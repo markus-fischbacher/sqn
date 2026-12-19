@@ -172,6 +172,8 @@ constexpr FunctionInfo kFunctions[] = {
     {"tri", Op::Tri, 1},     {"saw", Op::Saw, 1},     {"sqr", Op::Sqr, 2},     {"wrapdist", Op::Wrapdist, 2},
     {"smoothstep", Op::Smoothstep, 3}, {"gauss", Op::Gauss, 2},
     {"mtof", Op::Mtof, 1},   {"ftom", Op::Ftom, 1},   {"db", Op::Db, 1},
+    // Operators with state (SPEC "Mit Zustand"): never constant-folded, at most kMaxStateful per formula.
+    {"integ", Op::Integ, 1}, {"delay", Op::Delay, 2}, {"smooth", Op::Smooth, 2}, {"hold", Op::Hold, 2},
     // `ramp` was removed from the language (SPEC 1.0.1); the name stays unknown (E103).
 };
 
@@ -363,6 +365,9 @@ private:
             if (peek().kind != Tok::RParen) fail(peek(), "E102", "Missing closing bracket ')'");
             next();
             if (count != f->arity) fail(t, "E104", wrongArity(*f));
+            if (isStateful(f->op) && ++numStateful_ > kMaxStateful)
+                fail(t, "E113", "A slot can use at most " + std::to_string(kMaxStateful) +
+                                    " operators with memory (integ, delay, smooth, hold)");
             Node n;
             n.kind = NodeKind::Apply;
             n.op = f->op;
@@ -434,6 +439,7 @@ private:
     std::vector<Node>& nodes_;
     size_t pos_ = 0;
     int nesting_ = 0;
+    int numStateful_ = 0;
 };
 
 // ---------------------------------------------------------------- checks and folding
@@ -466,7 +472,8 @@ void fold(std::vector<Node>& nodes, int i) {
         allConst = allConst && nodes[n.kids[k]].kind == NodeKind::Num;
     }
     Node& m = nodes[i];  // vector does not grow during folding
-    if (allConst) {
+    // A stateful operator has memory: integ(1) is not a constant, so it is never folded.
+    if (allConst && !isStateful(m.op)) {
         const float a = nodes[m.kids[0]].value;
         const float b = m.numKids > 1 ? nodes[m.kids[1]].value : 0.0f;
         const float c = m.numKids > 2 ? nodes[m.kids[2]].value : 0.0f;
@@ -623,6 +630,10 @@ private:
             vary = vary || varying(ops[k]);
         }
         const bool argVaries = varying(ops[0]);
+        if (isStateful(n.op)) {
+            vary = true;  // the output changes over time even for constant arguments
+            p_.stateful.push_back(n.op);
+        }
         for (int k = 0; k < n.numKids; ++k) release(ops[k]);
         const int d = alloc(n.pos);
         setVarying(d, vary);
@@ -729,6 +740,10 @@ const char* opName(Op op) {
         case Op::Db: return "db";
         case Op::TanhAdaa: return "tanh_adaa";
         case Op::ClampAdaa: return "clamp_adaa";
+        case Op::Integ: return "integ";
+        case Op::Delay: return "delay";
+        case Op::Smooth: return "smooth";
+        case Op::Hold: return "hold";
     }
     return "?";
 }
@@ -738,7 +753,7 @@ int opArity(Op op) {
         case Op::Clamp: case Op::Select: case Op::ClampAdaa: case Op::Smoothstep: return 3;
         case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Pow: case Op::Mod: case Op::Lt:
         case Op::Le: case Op::Gt: case Op::Ge: case Op::Eq: case Op::Ne: case Op::Min: case Op::Max:
-        case Op::Sqr: case Op::Wrapdist: case Op::Gauss: return 2;
+        case Op::Sqr: case Op::Wrapdist: case Op::Gauss: case Op::Delay: case Op::Smooth: case Op::Hold: return 2;
         default: return 1;
     }
 }

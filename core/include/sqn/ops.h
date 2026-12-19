@@ -175,6 +175,79 @@ struct Ops {
         return x > 0.0f ? r : neg;
     }
 
+    // ---- Operators with state (SPEC "Mit Zustand"). Each is one step: it reads the state, writes the next one.
+    // The same functions run in both executors, in sample order, so the results are bit-identical.
+    // `dt` is the time step of the slot in seconds (1 / audio rate, 1 / oversampled rate or the control tick period).
+    static float finite(float a) { return (a - a == 0.0f) ? a : 0.0f; }
+
+    // integ(x): sum of x * dt, limited to +-10 000, state in double (SPEC, decided 2026-12-19). Output is the sum
+    // BEFORE this sample's x is added (left rectangle rule), so it is exactly 0 on the first sample of a note and
+    // integ(1) = t.
+    static float integ(OpState& s, float x, double dt) {
+        const double out = s.v;
+        double a = out + static_cast<double>(finite(x)) * dt;
+        a = a > kIntegLimit ? kIntegLimit : (a < -kIntegLimit ? -kIntegLimit : a);
+        s.v = a;
+        return static_cast<float>(out);
+    }
+
+    // delay(x, sek): x from `sek` seconds ago, linear interpolation between samples. sek is limited to
+    // [0, maxSec] (0.1 s audio rate, 1 s control rate) and to the ring size; before enough samples exist the output
+    // is 0. sek = 0 gives x itself. No ring memory (execute() without state) = pass through.
+    static float delay(OpState& s, float x, float sek, double dt) {
+        if (s.cap == 0 || !s.ring) return x;
+        s.ring[s.w] = finite(x);
+        s.w = s.w + 1 == s.cap ? 0 : s.w + 1;
+        if (s.count < s.cap) ++s.count;
+        double d = static_cast<double>(finite(sek)) / dt;
+        const double maxD = static_cast<double>(s.cap) - 2.0;
+        d = d < 0.0 ? 0.0 : d;
+        d = d > s.maxSec / dt ? s.maxSec / dt : d;
+        d = d > maxD ? maxD : d;
+        const uint32_t k = static_cast<uint32_t>(d);
+        const float fr = static_cast<float>(d - static_cast<double>(k));
+        auto tap = [&](uint32_t age) { return age < s.count ? s.ring[(s.w + s.cap - 1 - age) % s.cap] : 0.0f; };
+        return tap(k) * (1.0f - fr) + tap(k + 1) * fr;
+    }
+
+    // smooth(x, sek): one-pole low-pass, sek = time constant (63 % of a step after sek seconds), independent of the
+    // rate: y += (x - y) * (1 - exp(-dt / sek)). sek <= 0 passes x through. The first sample of a note starts at x
+    // (no glide up from 0).
+    static float smooth(OpState& s, float x, float sek, double dt) {
+        x = finite(x);
+        if (!s.flag) {
+            s.flag = true;
+            s.v = x;
+            return x;
+        }
+        sek = finite(sek);
+        if (s.w == 0 || s.held != sek) {  // the coefficient only depends on sek (dt is fixed per slot): reuse it while sek stays
+            float c = 1.0f;
+            if (sek > 1e-9f) {
+                const float a = static_cast<float>(dt / static_cast<double>(sek));
+                // Series for small a: 1 - exp(-a) would lose all digits there.
+                if (a < 1e-3f) c = a * (1.0f - a * (0.5f - a * (1.0f / 6.0f)));
+                else if (a < 16.0f) c = 1.0f - exp(-a);
+            }
+            s.coef = c;
+            s.held = sek;
+            s.w = 1;
+        }
+        const float coef = s.coef;
+        s.v += static_cast<double>(coef) * (static_cast<double>(x) - s.v);
+        return static_cast<float>(s.v);
+    }
+
+    // hold(x, trig): sample and hold. x is taken when trig rises through 0.5 (like select) and kept until the next
+    // rising edge. The held value is 0 until the first edge; trig already high on a note's first sample counts as an
+    // edge.
+    static float hold(OpState& s, float x, float trig) {
+        const bool hi = trig >= 0.5f;
+        if (hi && !s.flag) s.held = finite(x);
+        s.flag = hi;
+        return s.held;
+    }
+
     static float apply(Op op, float a, float b, float c) {
         switch (op) {
             case Op::Copy: return a;
@@ -227,6 +300,8 @@ struct Ops {
             // The executors handle the ADAA ops (they need history); this is the stateless meaning.
             case Op::TanhAdaa: return tanh(a);
             case Op::ClampAdaa: return clamp(a, b, c);
+            // The executors handle the stateful operators (they need the state).
+            case Op::Integ: case Op::Delay: case Op::Smooth: case Op::Hold: return a;
         }
         return 0.0f;
     }

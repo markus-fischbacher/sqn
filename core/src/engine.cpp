@@ -31,6 +31,10 @@ void sanitize(float* x, int n) {
     }
 }
 
+int controlPeriodFor(double sampleRate) {
+    return std::clamp(static_cast<int>(std::lround(sampleRate / kControlRateHz)), 4, kMaxBlock);
+}
+
 }  // namespace
 
 const char* roleName(Role r) {
@@ -122,6 +126,29 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     if (!hasOsc) res.errors.push_back({-1, patchDiag("E122", "A patch needs at least one Osc slot")});
     if (!res.errors.empty()) return res;
 
+    // Delay memory: one ring per delay operator and voice. Sized for the highest supported sample rate (times the
+    // oversampling factor), so the result never depends on the host's current rate (SPEC 1.0.2).
+    uint32_t stride = 0;
+    for (int s = 0; s < static_cast<int>(p->slots.size()); ++s) {
+        const CompiledSlot& cs = p->slots[s];
+        const double seconds = cs.audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds;
+        const double rate = cs.audioRate ? kMaxSampleRate * (1 << cs.osLog2) : kMaxControlRateHz;
+        const auto& ops = cs.program.stateful;
+        for (size_t k = 0; k < ops.size(); ++k) {
+            if (ops[k] != Op::Delay) continue;
+            const uint32_t cap = static_cast<uint32_t>(std::ceil(seconds * rate) + 2.0);
+            p->delayCap[s][k] = cap;
+            p->delayOffset[s][k] = stride;
+            stride += cap;
+            if (stride > static_cast<uint32_t>(kMaxDelayFloatsPerVoice)) {
+                res.errors.push_back({s, patchDiag("E125", "The delays of this patch need too much memory. Use fewer delay operators or put them in control-rate slots")});
+                return res;
+            }
+        }
+    }
+    p->delayStride = stride;
+    p->delayMem.assign(static_cast<size_t>(stride) * kStateVoices, 0.0f);
+
     for (int id = 0; id < kNumInputs; ++id)
         if (used[id] && !isVarying(id)) p->uniformInputs.push_back(static_cast<uint8_t>(id));
     res.patch = std::move(p);
@@ -154,7 +181,7 @@ Synth::~Synth() {
 
 void Synth::prepare(double sampleRate) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
-    controlPeriod_ = std::clamp(static_cast<int>(std::lround(sampleRate_ / kControlRateHz)), 4, kMaxBlock);
+    controlPeriod_ = controlPeriodFor(sampleRate_);
     voices_.assign(2 * kMaxPolyphony + 16, Voice{});
     inputBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     ctrlBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
@@ -168,6 +195,8 @@ void Synth::prepare(double sampleRate) {
     mixR_.assign(kMaxBlock, 0.0f);
     coef_.assign(static_cast<size_t>(3) * kMaxBlock, 0.0);
     audioCtx_.scratch = ctrlCtx_.scratch = osCtx_.scratch = temps_.data();
+    audioCtx_.dt = 1.0 / sampleRate_;
+    ctrlCtx_.dt = controlPeriod_ / sampleRate_;  // a control-rate slot runs once per tick
     for (int id = 0; id < kNumInputs; ++id) {
         float* a = id >= kInSlot0 ? buf(slotOut_, id - kInSlot0) : buf(inputBufs_, id);
         audioCtx_.inputs[id] = a;
@@ -205,12 +234,14 @@ void Synth::freeVoice(Voice& v) {
 
 void Synth::noteOn(int note, float velocity) {
     if (!current_) return;
-    int unison = std::min(current_->unison, polyphony_);
+    // A patch with delays has ring memory for kStateVoices voices only: 32 sounding plus those fading out.
+    const int poly = current_->delayStride ? std::min(polyphony_, kProductPolyphony) : polyphony_;
+    int unison = std::min(current_->unison, poly);
 
     // Voice limit: the oldest voices yield with a 2 ms fade. Unison voices count.
     int sounding = 0;
     for (const Voice& v : voices_) sounding += (v.active && !v.fading) ? 1 : 0;
-    while (sounding + unison > polyphony_) {
+    while (sounding + unison > poly) {
         Voice* oldest = nullptr;
         for (Voice& v : voices_)
             if (v.active && !v.fading && (!oldest || v.age < oldest->age)) oldest = &v;
@@ -219,17 +250,18 @@ void Synth::noteOn(int note, float velocity) {
         --sounding;
     }
 
+    const size_t usable = current_->delayStride ? std::min<size_t>(kStateVoices, voices_.size()) : voices_.size();
     const float freq = 440.0f * math::exp2((static_cast<float>(note) - 69.0f) / 12.0f);
     for (int u = 0; u < unison; ++u) {
         Voice* slot = nullptr;
-        for (Voice& v : voices_)
-            if (!v.active) {
-                slot = &v;
+        for (size_t i = 0; i < usable; ++i)
+            if (!voices_[i].active) {
+                slot = &voices_[i];
                 break;
             }
         if (!slot) {  // pool full of fading voices: cut the oldest one
-            for (Voice& v : voices_)
-                if (v.fading && (!slot || v.age < slot->age)) slot = &v;
+            for (size_t i = 0; i < usable; ++i)
+                if (voices_[i].fading && (!slot || voices_[i].age < slot->age)) slot = &voices_[i];
         }
         if (!slot) return;
 
@@ -242,6 +274,19 @@ void Synth::noteOn(int note, float velocity) {
         v.velocity = std::clamp(velocity, 0.0f, 1.0f);
         v.noteFreq = freq;
         v.age = ++ageCounter_;
+        // `v = Voice{}` above is the reset of every stateful operator (integ = 0, ...) at each note start; a voice
+        // that is stolen keeps its own state while it fades out, the new note gets fresh state.
+        // Legato (package 4) starts no new note, so the state keeps running (SPEC 1.0.2).
+        if (current_->delayStride) {
+            const size_t idx = static_cast<size_t>(slot - voices_.data());
+            for (int s = 0; s < kNumSlots; ++s)
+                for (int k = 0; k < kMaxStateful; ++k)
+                    if (const uint32_t cap = current_->delayCap[s][k]) {
+                        v.ops[s][k].cap = cap;
+                        v.ops[s][k].maxSec = static_cast<float>(current_->slots[s].audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds);
+                        v.ops[s][k].ring = current_->delayMem.data() + idx * current_->delayStride + current_->delayOffset[s][k];
+                    }
+        }
         const float spread = unison > 1 ? (2.0f * static_cast<float>(u) / static_cast<float>(unison - 1) - 1.0f) : 0.0f;
         v.detuneRatio = math::exp2(spread * current_->unisonDetuneCents / 1200.0f);
         const float pan = spread * current_->unisonWidth;           // -1..1
@@ -407,7 +452,8 @@ void Synth::runOversampled(Voice& v, int s, int n) {
                 for (int i = 0; i < c; ++i)
                     for (int k = 0; k < factor; ++k) dst[i * factor + k] = src[i];
         }
-        execute(slot.program, osCtx_, c * factor, osOut_.data(), mode_, math_, &v.adaa[s]);
+        osCtx_.dt = 1.0 / (sampleRate_ * factor);
+        execute(slot.program, osCtx_, c * factor, osOut_.data(), mode_, math_, &v.adaa[s], v.ops[s].data());
         sanitize(osOut_.data(), c * factor);
         osDown(v.osDown[s], log2, osOut_.data(), c, out + off);
     }
@@ -468,7 +514,7 @@ void Synth::renderVoice(Voice& v, int n) {
                 runOversampled(v, s, n);
                 continue;
             }
-            execute(slot.program, audio, n, out, mode_, math_, &v.adaa[s]);
+            execute(slot.program, audio, n, out, mode_, math_, &v.adaa[s], v.ops[s].data());
             sanitize(out, n);
             continue;
         }
@@ -486,7 +532,7 @@ void Synth::renderVoice(Voice& v, int n) {
                 else
                     for (int k = 0; k < numTicks; ++k) dst[k] = src[tickPos[k]];
             }
-            execute(slot.program, ctrl, numTicks, ctrlVals, mode_, math_);
+            execute(slot.program, ctrl, numTicks, ctrlVals, mode_, math_, nullptr, v.ops[s].data());
             sanitize(ctrlVals, numTicks);
         }
         float cur = v.ctrlCur[s], step = v.ctrlStep[s], target = v.ctrlTarget[s];

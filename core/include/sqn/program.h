@@ -24,6 +24,22 @@ inline constexpr int kMaxDepth = 32;      // nesting depth per formula
 inline constexpr int kMaxTemps = 32;
 inline constexpr int kMaxOperands = 255;  // operand indices fit in uint8_t
 inline constexpr int kMaxAdaa = 8;        // ADAA instructions per slot (each keeps one value per voice)
+inline constexpr int kMaxStateful = 16;   // stateful operators per slot (SPEC "Grenzen")
+inline constexpr double kIntegLimit = 10000.0;  // |integ| is limited to this (SPEC)
+// delay(x, sek): longest delay 0.1 s in audio-rate slots (Osc, Shaper), 1 s in control-rate slots, at every sample rate.
+// Ring memory is sized for the highest supported sample rate, so a patch is valid or invalid independent of the
+// host's current rate (SPEC 1.0.2).
+inline constexpr double kMaxDelayAudioSeconds = 0.1;
+inline constexpr double kMaxDelayControlSeconds = 1.0;
+inline constexpr double kMaxSampleRate = 192000.0;    // highest supported host rate; above it the delay is shortened, never unsafe
+inline constexpr double kMaxControlRateHz = 1600.0;   // control rate is sr / period: <= 1600 Hz for sr >= 8 kHz
+// Floats of delay rings per voice and patch, counted at kMaxSampleRate (1 MiB): e.g. 13 delays in Osc slots, 3 in a
+// 4x Shaper, 1 in an 8x Shaper, or every control-rate delay (1602 floats each) of a patch.
+inline constexpr int kMaxDelayFloatsPerVoice = 262144;
+inline constexpr int kProductPolyphony = 32;      // voice limit of the product (unison counts)
+// Voices that own delay memory: 32 sounding + up to 32 voices fading out (2 ms) after being stolen. If more fade
+// at the same time, the oldest fading voice is cut at once (an extreme burst of notes within 2 ms).
+inline constexpr int kStateVoices = 2 * kProductPolyphony;
 
 inline constexpr int kNumKnobs = 64;
 inline constexpr int kNumMacros = 8;
@@ -57,6 +73,24 @@ enum class Op : uint8_t {
     // Stateful ADAA variants of Tanh and Clamp, only emitted in Shaper slots. The n-th ADAA
     // instruction in code order owns history value n (the previous argument, per voice).
     TanhAdaa, ClampAdaa,
+    // Operators with state per voice (SPEC "Mit Zustand"). The n-th one in code order owns OpState n.
+    Integ, Delay, Smooth, Hold,
+};
+
+inline bool isStateful(Op op) { return op == Op::Integ || op == Op::Delay || op == Op::Smooth || op == Op::Hold; }
+
+// State of one stateful operator for one voice. A new note starts with a default-constructed one
+// (integ = 0, smooth/hold not started, delay ring empty).
+struct OpState {
+    double v = 0.0;        // integ: sum, smooth: output
+    float held = 0.0f;     // hold: held value, smooth: sek of the cached coefficient
+    float coef = 0.0f;     // smooth: cached coefficient (w != 0 = valid)
+    bool flag = false;     // smooth: started, hold: trigger was high
+    uint32_t w = 0;        // delay: next write position
+    uint32_t count = 0;    // delay: samples written so far (capped at cap); older reads give 0
+    uint32_t cap = 0;      // delay: ring size, 0 = no memory
+    float maxSec = 0.0f;   // delay: longest delay in seconds (0.1 audio rate, 1 control rate)
+    float* ring = nullptr; // delay: preallocated by the patch, see Patch::delayMem
 };
 
 // Per-voice history of the ADAA instructions of one slot (see Op::TanhAdaa).
@@ -84,6 +118,7 @@ struct Program {
     std::vector<float> constBlocks; // each constant repeated kMaxBlock times
     int numTemps = 0;
     int numAdaa = 0;                // number of ADAA instructions
+    std::vector<Op> stateful;       // the stateful instructions in code order (OpState index = position)
     uint8_t result = 0;             // operand that holds the formula value
 
     int firstConst() const { return static_cast<int>(inputIds.size()); }

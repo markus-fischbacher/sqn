@@ -30,6 +30,10 @@ build/sqn_bench --quick                                          # about 20 s
 build/sqn_bench --functions                                      # ns per call of every function (audio rate)
 ```
 
+Operators with state (`integ`, `delay`, `smooth`, `hold`, at most 16 per slot, error E113; delay memory per patch E125): state lives per voice and slot
+(`OpState`, reset by every note start), delay rings (0.1 s audio rate, 1 s control rate, sized at 192 kHz) are allocated with the compiled patch (`Patch::delayMem`), never on the audio thread.
+`sqn_bench --functions` also prints their cost and the 16-per-slot worst case.
+
 Reference render hashes (must be identical on every compiler and CPU, CI checks them): `kick 9e7f9d79ff714aef`,
 `bass 75e6e0111cd59feb`, `pad daa0d0cbc3e857d5`. Changing them is only allowed on purpose and must be documented.
 Benchmark details: [prototype README](../prototypes/interpreter/README.md).

@@ -206,20 +206,25 @@ inline double logCoshD(double x) {
     return ax < 40.0 ? ax - 0.6931471805599453 + log1pUnitD(expNegD(-2.0 * ax)) : ax - 0.6931471805599453;
 }
 
+// Input limit of the ADAA ops (inf would give inf / inf; NaN passes on and is handled below).
+inline float adaaLimit(float x) { return x > 1e30f ? 1e30f : (x < -1e30f ? -1e30f : x); }
+
+// The second half of tanhAdaa: x and x1 are already limited, f = ln(cosh(x)), f1 = ln(cosh(x1)).
+// Split off so the block executor can compute all ln(cosh) values in one vectorizable loop first.
+inline float tanhAdaaOut(float x, float x1, double f, double f1) {
+    const double dx = static_cast<double>(x) - static_cast<double>(x1);
+    if (!(dx >= kAdaaEps || dx <= -kAdaaEps)) return tanh(x1 != x1 ? x : 0.5f * (x + x1));
+    const double y = (f - f1) / dx;
+    return static_cast<float>(y > 1.0 ? 1.0 : (y < -1.0 ? -1.0 : y));
+}
+
 // tanh(x) averaged over the step from x1 to x. f1 holds ln(cosh(x1)) from the last call and is
 // updated (one ln(cosh) per sample). x1 = NaN means "no history yet" (note start): plain tanh(x).
 inline float tanhAdaa(float x, float x1, double& f1) {
-    x = x > 1e30f ? 1e30f : (x < -1e30f ? -1e30f : x);  // inf would give inf / inf; NaN passes on and is handled below
-    x1 = x1 > 1e30f ? 1e30f : (x1 < -1e30f ? -1e30f : x1);
+    x = adaaLimit(x);
+    x1 = adaaLimit(x1);
     const double f = logCoshD(x);
-    const double dx = static_cast<double>(x) - static_cast<double>(x1);
-    float out;
-    if (!(dx >= kAdaaEps || dx <= -kAdaaEps)) {
-        out = tanh(x1 != x1 ? x : 0.5f * (x + x1));
-    } else {
-        const double y = (f - f1) / dx;
-        out = static_cast<float>(y > 1.0 ? 1.0 : (y < -1.0 ? -1.0 : y));
-    }
+    const float out = tanhAdaaOut(x, x1, f, f1);
     f1 = f;
     return out;
 }

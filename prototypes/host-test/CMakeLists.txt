@@ -54,7 +54,7 @@ target_compile_definitions(sqn_host_test PUBLIC
 # no fast-math, no -march=native.
 target_compile_options(sqn_host_test PRIVATE -ffp-contract=off -fno-fast-math)
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SqnResignBundle.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/SqnResignBundle.cmake)
 foreach(fmt VST3 AU Standalone)
     if(TARGET sqn_host_test_${fmt})
         sqn_resign_bundle(sqn_host_test_${fmt})

@@ -104,4 +104,4 @@ Raw data: `results-m3pro.csv` (includes the measured display rate and the audio 
 - Not measured: Windows, an external 60 Hz display, a plugin host, the Metal-layer variant, GPU frame times, thermal throttling over minutes.
 - Real UI will repaint less than this probe (dirty regions, cached nodes), so the load here is an upper bound on drawing, but a real plugin also shares the host's CPU.
 
-The app bundle is re-signed ad hoc as the last build step (`../cmake/SqnResignBundle.cmake`) so `codesign --verify --deep --strict` passes.
+The app bundle is re-signed ad hoc as the last build step (`../../cmake/SqnResignBundle.cmake`) so `codesign --verify --deep --strict` passes.

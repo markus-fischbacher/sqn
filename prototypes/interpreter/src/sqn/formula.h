@@ -1,0 +1,46 @@
+// Formula compiler: text -> checked syntax tree -> bytecode.
+//
+// This is a prototype subset of the SQN formula language, not the language
+// specification (that is a separate Phase 0 document).
+//
+//   numbers     1, 0.5, 2.5e-3   (decimal point, never a comma)
+//   operators   + - * / ^ and unary minus, round brackets only
+//   inputs      t t_off gate beat phase note vel freq sr k1..k64 m1..m8 s1..s8
+//   constants   pi tau
+//   functions   sin cos tanh exp log sqrt abs floor (1 argument)
+//               pow min max mod (2 arguments), clamp (3 arguments)
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "program.h"
+
+namespace sqn {
+
+// Error codes follow the planned error catalog idea: a stable ID per kind.
+struct Diagnostic {
+    int pos = 0;      // byte offset in the formula text
+    int length = 1;
+    std::string code; // e.g. "E103"
+    std::string message;
+};
+
+struct CompileOptions {
+    // 0-based index of the slot this formula belongs to. The formula may
+    // only read slots below it (forward-only chaining): s1..s{slotIndex}.
+    int slotIndex = kNumSlots;
+};
+
+struct CompileResult {
+    bool ok = false;
+    Program program;
+    std::vector<Diagnostic> errors;
+    int nodeCount = 0;
+    int depth = 0;
+};
+
+CompileResult compileFormula(std::string_view source, const CompileOptions& options = {});
+
+}  // namespace sqn

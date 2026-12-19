@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  # Always runs, so required status checks never stay pending. Build jobs are skipped (counts as passing) for docs-only changes.
+  # Always runs, so required status checks never stay pending. The build job always runs too (a job skipped via if: loses its matrix name and the required check would stay pending), but its steps are skipped for docs-only changes.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -27,7 +27,6 @@ jobs:
 
   build-test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -43,14 +42,19 @@ jobs:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Configure
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v4
+      - if: needs.changes.outputs.code == 'true'
+        name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build
+      - if: needs.changes.outputs.code == 'true'
+        name: Build
         run: cmake --build build -j 4
-      - name: Test
+      - if: needs.changes.outputs.code == 'true'
+        name: Test
         run: ctest --test-dir build --output-on-failure
-      - name: Render hashes must match the reference (bit-identical across CPUs and compilers)
+      - if: needs.changes.outputs.code == 'true'
+        name: Render hashes must match the reference (bit-identical across CPUs and compilers)
         run: |
           ./build/sqn_bench --voices 1 --blocks 10 --mode block --math sqn | tee bench.txt
           for h in "kick  ba9492368b697757" "bass  21c0f0fbd9a02b03" "pad   ce1279c8323505af"; do

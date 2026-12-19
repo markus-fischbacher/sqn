@@ -147,6 +147,67 @@ inline float tanh(float x) {
     return std::fabs(x) < 0.25f ? series : ratio;
 }
 
+// ---- Functions in turns (1 turn = one full period) and inverse trigonometry.
+
+inline constexpr float kQuarterPi = 0.78539816339744830962f;
+
+// Reduces a phase in turns to r in [-0.25, 0.25] with sin1(x) = sin(2*pi*r) exactly mirrored (so sin1(0.5) = 0).
+inline float turnsToQuarter(float x) {
+    x = (x == x) ? x : 0.0f;
+    float r = x - floor(x + 0.5f);               // [-0.5, 0.5]
+    r = r > 0.25f ? 0.5f - r : r;
+    return r < -0.25f ? -0.5f - r : r;
+}
+
+// Triangle wave in turns: 0 at 0, 1 at 0.25, 0 at 0.5, -1 at 0.75 (same phase as sin1, within 1e-6 of
+// (2/pi) * arcsin(sin1(x))). Only +, -, *, floor: bit-identical everywhere.
+inline float tri(float x) {
+    x = (x == x) ? x : 0.0f;
+    float d = x - 0.25f;
+    d = d - floor(d + 0.5f);  // [-0.5, 0.5]
+    return 1.0f - 4.0f * std::fabs(d);
+}
+
+// arctan(x) for all x: reciprocal for |x| > 1, then the identity atan(t) = pi/4 + atan((t-1)/(t+1)) for
+// t > tan(pi/8), then the Taylor series on |u| <= 0.4142 (error below 1e-8).
+inline float atan(float x) {
+    x = (x == x) ? x : 0.0f;
+    const float ax = std::fabs(x);
+    const bool inv = ax > 1.0f;
+    const float t = inv ? 1.0f / ax : ax;
+    const bool hi = t > 0.41421356f;
+    const float u = hi ? (t - 1.0f) / (t + 1.0f) : t;
+    const float z = u * u;
+    float p = 1.0f / 17.0f;
+    p = p * z - 1.0f / 15.0f;
+    p = p * z + 1.0f / 13.0f;
+    p = p * z - 1.0f / 11.0f;
+    p = p * z + 1.0f / 9.0f;
+    p = p * z - 1.0f / 7.0f;
+    p = p * z + 1.0f / 5.0f;
+    p = p * z - 1.0f / 3.0f;
+    p = p * z + 1.0f;
+    float r = u * p;
+    r = hi ? r + kQuarterPi : r;
+    r = inv ? kHalfPi - r : r;
+    return x < 0.0f ? -r : r;
+}
+
+// arcsin and arccos: the argument is clamped to [-1, 1] first (rounding must never give NaN).
+inline float asin(float x) {
+    x = (x == x) ? x : 0.0f;
+    x = x > 1.0f ? 1.0f : (x < -1.0f ? -1.0f : x);
+    const float d = std::sqrt((1.0f - x) * (1.0f + x));  // exact 1-x near 1, no cancellation
+    return atan(x / (d < 1e-30f ? 1e-30f : d));
+}
+
+inline float acos(float x) {
+    x = (x == x) ? x : 0.0f;
+    x = x > 1.0f ? 1.0f : (x < -1.0f ? -1.0f : x);
+    const float den = 1.0f + x;
+    return 2.0f * atan(std::sqrt((1.0f - x) / (den < 1e-30f ? 1e-30f : den)));
+}
+
 // ---- First-order ADAA (antiderivative anti-aliasing) for tanh and clamp.
 //
 // Instead of f(x[n]) the output is the average of f between x[n-1] and x[n]:

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <functional>
 #include <iterator>
+#include <memory>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -19,6 +20,7 @@
 #include "sqn/formula.h"
 #include "alias_measure.h"
 #include "sqn/math.h"
+#include "sqn/ops.h"
 #include "sqn/oversample.h"
 #include "sqn/patches.h"
 
@@ -157,8 +159,8 @@ void testErrors() {
     CHECK(errorCode(std::string(5000, '1')) == "E105");
 
     // Errors point at the right place.
-    CompileResult r = compileFormula("sin(t) + bar");
-    CHECK(!r.ok && r.errors[0].pos == 9 && r.errors[0].length == 3);
+    CompileResult r = compileFormula("sin(t) + barr");
+    CHECK(!r.ok && r.errors[0].pos == 9 && r.errors[0].length == 4);
 }
 
 void testSafety() {
@@ -270,9 +272,9 @@ void testMathAccuracy() {
 // give bit-identical results for every valid formula.
 void testFuzz() {
     std::mt19937 rng(1234);
-    const char* atoms[] = {"t", "ph", "k1", "k2", "note", "vel", "1", "0", "2.5", "pi", "0.001", "s1"};
-    const char* unary[] = {"sin", "cos", "tanh", "exp", "log", "sqrt", "abs", "floor", "-"};
-    const char* binary[] = {"+", "-", "*", "/", "^", "%", "<", "<=", ">", ">=", "==", "!=", "pow", "min", "max", "mod"};
+    const char* atoms[] = {"t", "ph", "k1", "k2", "note", "vel", "1", "0", "2.5", "pi", "0.001", "s1", "beat_frac", "bar", "phi", "e"};
+    const char* unary[] = {"sin", "cos", "tanh", "exp", "log", "sqrt", "abs", "floor", "-", "sign", "ceil", "round", "frac", "exp2", "log2", "sin1", "cos1", "tan", "arcsin", "arccos", "arctan", "tri", "saw", "mtof", "ftom", "db"};
+    const char* binary[] = {"+", "-", "*", "/", "^", "%", "<", "<=", ">", ">=", "==", "!=", "pow", "min", "max", "mod", "sqr", "wrapdist", "gauss"};
     std::function<std::string(int)> gen = [&](int depth) -> std::string {
         const int kind = depth > 6 ? 0 : static_cast<int>(rng() % 4);
         if (kind == 0) return atoms[rng() % std::size(atoms)];
@@ -286,7 +288,7 @@ void testFuzz() {
                 return std::string(op) + "(" + gen(depth + 1) + ", " + gen(depth + 1) + ")";
             return "(" + gen(depth + 1) + " " + op + " " + gen(depth + 1) + ")";
         }
-        return std::string(rng() % 2 ? "clamp" : "select") + "(" + gen(depth + 1) + ", " + gen(depth + 1) + ", " +
+        return std::string(rng() % 3 == 0 ? "smoothstep" : (rng() % 2 ? "clamp" : "select")) + "(" + gen(depth + 1) + ", " + gen(depth + 1) + ", " +
                gen(depth + 1) + ")";
     };
 
@@ -300,6 +302,10 @@ void testFuzz() {
     e.set(kInKnob0 + 1, -1.3f);
     e.set(kInNote, 60.0f);
     e.set(kInVel, 0.8f);
+    for (int i = 0; i < kMaxBlock; ++i) {
+        e.inputs[static_cast<size_t>(kInBeatFrac) * kMaxBlock + i] = static_cast<float>(i) / kMaxBlock;
+        e.inputs[static_cast<size_t>(kInBar) * kMaxBlock + i] = static_cast<float>(i) * 0.03f;
+    }
 
     int valid = 0, mismatches = 0;
     for (int n = 0; n < 3000; ++n) {
@@ -1007,6 +1013,372 @@ void testAliasing() {
     CHECK(alias::measure(1013.0, 27.0f, 4, true).upTo20k < -60.0);
 }
 
+// ---------------------------------------------------------------- function library (spec), inputs
+
+// Evaluates "name(k1[, k2[, k3]])" with the knobs set to the given values, in all four executor/math
+// combinations. Block and per-sample must agree bit for bit. Returns the block/own-math result.
+float callFn(Evaluator& e, const char* name, int arity, float a, float b = 0.0f, float c = 0.0f) {
+    e.set(kInKnob0, a);
+    e.set(kInKnob0 + 1, b);
+    e.set(kInKnob0 + 2, c);
+    std::string src = std::string(name) + "(k1";
+    if (arity > 1) src += ", k2";
+    if (arity > 2) src += ", k3";
+    src += ")";
+    const float blk = e.eval(src, EvalMode::Block, MathKind::Sqn);
+    const float per = e.eval(src, EvalMode::PerSample, MathKind::Sqn);
+    CHECK(std::memcmp(&blk, &per, sizeof blk) == 0);
+    const float blkStd = e.eval(src, EvalMode::Block, MathKind::Std);
+    const float perStd = e.eval(src, EvalMode::PerSample, MathKind::Std);
+    CHECK(std::memcmp(&blkStd, &perStd, sizeof blk) == 0);
+    CHECK(std::isfinite(blk));
+    return blk;
+}
+
+// The same call with literal arguments: constant folding (own math) must equal the runtime result bit for bit.
+void checkFolding(Evaluator& e, const char* name, int arity, float a, float b = 0.0f, float c = 0.0f) {
+    char buf[200];
+    auto lit = [](float v, char* out) { std::snprintf(out, 40, "%s%.9g", std::signbit(v) ? "-" : "", std::fabs(v)); };
+    char la[40], lb[40], lc[40];
+    lit(a, la);
+    lit(b, lb);
+    lit(c, lc);
+    if (arity == 1) std::snprintf(buf, sizeof buf, "%s(%s)", name, la);
+    else if (arity == 2) std::snprintf(buf, sizeof buf, "%s(%s, %s)", name, la, lb);
+    else std::snprintf(buf, sizeof buf, "%s(%s, %s, %s)", name, la, lb, lc);
+    const float folded = e.eval(buf, EvalMode::Block, MathKind::Sqn);
+    const float runtime = callFn(e, name, arity, a, b, c);
+    CHECK(std::memcmp(&folded, &runtime, sizeof folded) == 0);
+}
+
+struct FnSpec {
+    const char* name;
+    int arity;
+};
+const FnSpec kNewFunctions[] = {
+    {"sign", 1}, {"ceil", 1}, {"round", 1}, {"frac", 1}, {"exp2", 1}, {"log2", 1}, {"sin1", 1}, {"cos1", 1},
+    {"tan", 1}, {"arcsin", 1}, {"arccos", 1}, {"arctan", 1}, {"tri", 1}, {"saw", 1}, {"sqr", 2},
+    {"wrapdist", 2}, {"smoothstep", 3}, {"gauss", 2}, {"mtof", 1}, {"ftom", 1}, {"db", 1},
+};
+
+// Exactly kMaxBlock sweep values: typical, edges, tiny, huge.
+std::vector<float> sweepValues() {
+    std::vector<float> v = {0.0f, -0.0f, 0.25f, -0.25f, 0.5f, -0.5f, 0.75f, -0.75f, 1.0f, -1.0f, 1.5f, -1.5f, 2.0f,
+                            -2.0f, 3.7f, -3.7f, 10.1f, -10.1f, 100.3f, -100.3f, 1e-10f, -1e-10f, 1e5f, -1e5f,
+                            1e20f, -1e20f, 2.9e38f, -2.9e38f, 0.49999997f, 0.9999999f, 69.0f, 60.5f, 440.0f, 1e-30f,
+                            1e-38f, 0.1f, 0.3333333f, 8388608.0f, 16777216.0f, -8388607.5f, 127.0f, -126.0f};
+    uint32_t state = 777;
+    while (static_cast<int>(v.size()) < kMaxBlock) {
+        state = state * 1664525u + 1013904223u;
+        v.push_back((static_cast<float>(state >> 8) / 8388608.0f - 1.0f) * 6.0f);
+    }
+    return v;
+}
+
+// Golden table: FNV-1a over the bit patterns of the block executor result with the own math. The values are
+// platform independent by design: CI on macOS arm64 and Linux x86 must both match.
+uint64_t sweepHash(const char* name, int arity) {
+    const std::vector<float> v = sweepValues();
+    Evaluator e;
+    for (int i = 0; i < kMaxBlock; ++i) {
+        e.inputs[static_cast<size_t>(kInKnob0) * kMaxBlock + i] = v[i];
+        e.inputs[static_cast<size_t>(kInKnob0 + 1) * kMaxBlock + i] = v[(i * 7 + 3) % kMaxBlock];
+        e.inputs[static_cast<size_t>(kInKnob0 + 2) * kMaxBlock + i] = v[(i * 11 + 5) % kMaxBlock];
+    }
+    std::string src = std::string(name) + "(k1";
+    if (arity > 1) src += ", k2";
+    if (arity > 2) src += ", k3";
+    src += ")";
+    CompileResult r = compileFormula(src);
+    CHECK(r.ok);
+    float blk[kMaxBlock], per[kMaxBlock];
+    execute(r.program, e.ctx(), kMaxBlock, blk, EvalMode::Block, MathKind::Sqn);
+    execute(r.program, e.ctx(), kMaxBlock, per, EvalMode::PerSample, MathKind::Sqn);
+    CHECK(std::memcmp(blk, per, sizeof blk) == 0);
+    uint64_t h = 1469598103934665603ull;
+    for (int i = 0; i < kMaxBlock; ++i) {
+        CHECK(std::isfinite(blk[i]));
+        uint32_t bits;
+        std::memcpy(&bits, &blk[i], 4);
+        for (int k = 0; k < 4; ++k) h = (h ^ ((bits >> (8 * k)) & 0xff)) * 1099511628211ull;
+    }
+    return h;
+}
+
+const struct { const char* name; uint64_t hash; } kGolden[] = {
+     {"sign", 0xcad1744c589fded3ull},
+    {"ceil", 0xf0a6834eee27de62ull},
+    {"round", 0xe90026215892974eull},
+    {"frac", 0xc66d223d905855e6ull},
+    {"exp2", 0x6be4b261e343ed9cull},
+    {"log2", 0xdfcda89877aa59d7ull},
+    {"sin1", 0xf2b643095e3e9a65ull},
+    {"cos1", 0xae71bc42387c2633ull},
+    {"tan", 0x87d1607a809e80c0ull},
+    {"arcsin", 0xf0b0344b9622914dull},
+    {"arccos", 0x35fc5e542f17541aull},
+    {"arctan", 0x277d0dee1a2b7923ull},
+    {"tri", 0x98f216a5e5220a18ull},
+    {"saw", 0x8720aade68ea1d4eull},
+    {"sqr", 0x8e60dd83bf436383ull},
+    {"wrapdist", 0x8b94762d171b4bb9ull},
+    {"smoothstep", 0x9cad96865d18404full},
+    {"gauss", 0x73e0ce908ee7e687ull},
+    {"mtof", 0x67ef76378ca842f4ull},
+    {"ftom", 0x1712a73311fe37caull},
+    {"db", 0x70bb935ce8ead4b8ull},
+};
+
+void testFunctionLibrary() {
+    Evaluator e;
+    auto f1 = [&](const char* n, float a) { return callFn(e, n, 1, a); };
+    auto f2 = [&](const char* n, float a, float b) { return callFn(e, n, 2, a, b); };
+    auto f3 = [&](const char* n, float a, float b, float c) { return callFn(e, n, 3, a, b, c); };
+
+    // sign, ceil, round, frac
+    CHECK(f1("sign", 3.0f) == 1.0f && f1("sign", -0.1f) == -1.0f && f1("sign", 0.0f) == 0.0f && f1("sign", -0.0f) == 0.0f);
+    CHECK(f1("ceil", 1.2f) == 2.0f && f1("ceil", -1.2f) == -1.0f && f1("ceil", 3.0f) == 3.0f && f1("ceil", 1e30f) == 1e30f);
+    CHECK(f1("round", 0.5f) == 1.0f && f1("round", -0.5f) == -1.0f);        // halves go away from zero
+    CHECK(f1("round", 1.5f) == 2.0f && f1("round", 2.5f) == 3.0f && f1("round", -2.5f) == -3.0f);
+    CHECK(f1("round", 0.49999997f) == 0.0f && f1("round", 0.4f) == 0.0f && f1("round", -0.6f) == -1.0f);
+    CHECK(f1("round", 8388608.0f) == 8388608.0f && f1("round", 3e38f) == 3e38f && f1("round", 0.0f) == 0.0f);
+    CHECK(near(f1("frac", 1.25f), 0.25f) && near(f1("frac", -0.25f), 0.75f) && f1("frac", 5.0f) == 0.0f);
+    CHECK(f1("frac", 1e20f) == 0.0f);
+    CHECK(f1("frac", -1e-10f) <= 1.0f && f1("frac", -1e-10f) >= 0.0f);
+
+    // exp2, log2: same safety rules as exp and log
+    CHECK(near(f1("exp2", 3.0f), 8.0f, 1e-5f) && near(f1("exp2", -1.0f), 0.5f) && near(f1("exp2", 0.0f), 1.0f));
+    CHECK(std::isfinite(f1("exp2", 1000.0f)) && f1("exp2", -1000.0f) >= 0.0f && std::isfinite(f1("exp2", 3e38f)));
+    CHECK(near(f1("log2", 8.0f), 3.0f, 1e-5f) && near(f1("log2", 1.0f), 0.0f));
+    CHECK(near(f1("log2", 0.0f), -99.6578f, 1e-2f) && near(f1("log2", -5.0f), -99.6578f, 1e-2f));  // floor 1e-30
+    CHECK(std::isfinite(f1("log2", 1e-38f)) && std::isfinite(f1("log2", 3e38f)));
+
+    // sin1, cos1: one turn is one period
+    CHECK(f1("sin1", 0.0f) == 0.0f && f1("sin1", 0.5f) == 0.0f && f1("sin1", 1.0f) == 0.0f && f1("sin1", -0.5f) == 0.0f);
+    CHECK(near(f1("sin1", 0.25f), 1.0f, 1e-6f) && near(f1("sin1", 0.75f), -1.0f, 1e-6f) && near(f1("sin1", -0.25f), -1.0f, 1e-6f));
+    CHECK(near(f1("cos1", 0.0f), 1.0f, 1e-6f) && f1("cos1", 0.25f) == 0.0f && near(f1("cos1", 0.5f), -1.0f, 1e-6f));
+    CHECK(near(f1("sin1", 1000.125f), std::sin(6.28318530718 * 0.125), 1e-6f));
+    CHECK(f1("sin1", 1e20f) == 0.0f && std::isfinite(f1("cos1", 3e38f)) && std::isfinite(f1("sin1", -3e38f)));
+
+    // tan, arcsin, arccos, arctan
+    CHECK(near(f1("tan", 0.0f), 0.0f) && near(f1("tan", 0.7853982f), 1.0f, 1e-5f) && near(f1("tan", -0.7853982f), -1.0f, 1e-5f));
+    CHECK(std::isfinite(f1("tan", 1.5707964f)) && std::isfinite(f1("tan", 1e5f)));  // cos near 0: division rule
+    CHECK(near(f1("arcsin", 0.5f), 0.5235988f, 1e-6f) && near(f1("arcsin", -1.0f), -1.5707964f, 1e-6f) && f1("arcsin", 0.0f) == 0.0f);
+    CHECK(near(f1("arcsin", 1.0000001f), 1.5707964f, 1e-6f) && near(f1("arcsin", 2.0f), 1.5707964f, 1e-6f));  // clamped, no NaN
+    CHECK(near(f1("arcsin", -1e30f), -1.5707964f, 1e-6f));
+    CHECK(near(f1("arccos", 0.5f), 1.0471976f, 1e-6f) && near(f1("arccos", 1.0f), 0.0f, 1e-6f) && near(f1("arccos", -1.0f), 3.1415927f, 1e-6f));
+    CHECK(near(f1("arccos", 0.0f), 1.5707964f, 1e-6f) && near(f1("arccos", 7.0f), 0.0f, 1e-6f) && near(f1("arccos", -7.0f), 3.1415927f, 1e-6f));
+    CHECK(near(f1("arctan", 1.0f), 0.7853982f, 1e-6f) && near(f1("arctan", -1.0f), -0.7853982f, 1e-6f) && f1("arctan", 0.0f) == 0.0f);
+    CHECK(near(f1("arctan", 1e30f), 1.5707964f, 1e-6f) && near(f1("arctan", -3e38f), -1.5707964f, 1e-6f) && near(f1("arctan", 0.3f), 0.2914568f, 1e-6f));
+
+    // tri, saw, sqr (naive shapes, input in turns)
+    CHECK(f1("tri", 0.0f) == 0.0f && f1("tri", 0.25f) == 1.0f && f1("tri", 0.5f) == 0.0f && f1("tri", 0.75f) == -1.0f);
+    CHECK(f1("tri", 1.0f) == 0.0f && f1("tri", -0.25f) == -1.0f && near(f1("tri", 0.125f), 0.5f) && near(f1("tri", 7.125f), 0.5f));
+    CHECK(f1("tri", 1e20f) >= -1.0f && f1("tri", 1e20f) <= 1.0f);
+    CHECK(f1("saw", 0.0f) == -1.0f && f1("saw", 0.5f) == 0.0f && near(f1("saw", 0.75f), 0.5f) && near(f1("saw", 1.25f), -0.5f));
+    CHECK(near(f1("saw", -0.25f), 0.5f) && f1("saw", 3.0f) == -1.0f && f1("saw", 1e20f) == -1.0f);
+    CHECK(f2("sqr", 0.0f, 0.5f) == 1.0f && f2("sqr", 0.25f, 0.5f) == 1.0f && f2("sqr", 0.5f, 0.5f) == -1.0f && f2("sqr", 0.75f, 0.5f) == -1.0f);
+    CHECK(f2("sqr", 0.2f, 0.1f) == -1.0f && f2("sqr", 0.05f, 0.1f) == 1.0f && f2("sqr", 1.25f, 0.5f) == 1.0f && f2("sqr", -0.25f, 0.5f) == -1.0f);
+    CHECK(f2("sqr", 0.3f, 0.0f) == -1.0f && f2("sqr", 0.3f, 1.0f) == 1.0f);       // width limited to [0, 1]
+    CHECK(f2("sqr", 0.3f, -4.0f) == -1.0f && f2("sqr", 0.99f, 9.0f) == 1.0f);
+
+    // wrapdist: wrapped distance from -0.5 to 0.5
+    CHECK(near(f2("wrapdist", 0.9f, 0.1f), -0.2f) && near(f2("wrapdist", 0.1f, 0.9f), 0.2f) && f2("wrapdist", 0.3f, 0.3f) == 0.0f);
+    CHECK(f2("wrapdist", 0.5f, 0.0f) == -0.5f && f2("wrapdist", -0.5f, 0.0f) == 0.5f && near(f2("wrapdist", 5.3f, 0.2f), 0.1f, 1e-5f));
+    CHECK(near(f2("wrapdist", 3.0f, 3.25f), -0.25f));
+
+    // smoothstep, gauss
+    CHECK(f3("smoothstep", 0.0f, 1.0f, 0.5f) == 0.5f && f3("smoothstep", 0.0f, 1.0f, -3.0f) == 0.0f && f3("smoothstep", 0.0f, 1.0f, 3.0f) == 1.0f);
+    CHECK(near(f3("smoothstep", 2.0f, 4.0f, 2.5f), 0.15625f) && near(f3("smoothstep", 4.0f, 2.0f, 2.5f), 0.84375f));
+    CHECK(f3("smoothstep", 1.0f, 1.0f, 0.9f) == 0.0f && f3("smoothstep", 1.0f, 1.0f, 1.1f) == 1.0f && f3("smoothstep", 1.0f, 1.0f, 1.0f) == 0.0f);
+    CHECK(std::isfinite(f3("smoothstep", -3e38f, 3e38f, 1e30f)));
+    CHECK(f2("gauss", 0.0f, 1.0f) == 1.0f && near(f2("gauss", 1.0f, 1.0f), 0.6065307f, 1e-6f) && near(f2("gauss", 2.0f, 2.0f), 0.6065307f, 1e-6f));
+    CHECK(f2("gauss", 0.0f, 0.0f) == 1.0f && f2("gauss", 1.0f, 0.0f) < 1e-30f && f2("gauss", -1.0f, 1.0f) == f2("gauss", 1.0f, 1.0f));
+    CHECK(f2("gauss", 1e30f, 1.0f) >= 0.0f && std::isfinite(f2("gauss", 3e38f, 1e-30f)));
+
+    // mtof, ftom, db
+    CHECK(near(f1("mtof", 69.0f), 440.0f, 1e-3f) && near(f1("mtof", 57.0f), 220.0f, 1e-3f) && near(f1("mtof", 60.0f), 261.62558f, 1e-2f));
+    CHECK(near(f1("mtof", 0.0f), 8.175799f, 1e-4f) && near(f1("mtof", 127.0f), 12543.854f, 1.0f) && near(f1("mtof", 69.5f), 452.89298f, 1e-2f));
+    CHECK(std::isfinite(f1("mtof", 1e30f)) && std::isfinite(f1("mtof", -1e30f)) && f1("mtof", -1e30f) >= 0.0f && std::isfinite(f1("mtof", 3e38f)));
+    CHECK(near(f1("ftom", 440.0f), 69.0f, 1e-4f) && near(f1("ftom", 880.0f), 81.0f, 1e-4f) && near(f1("ftom", 261.62558f), 60.0f, 1e-3f));
+    CHECK(std::isfinite(f1("ftom", 0.0f)) && std::isfinite(f1("ftom", -5.0f)) && std::isfinite(f1("ftom", 1e-38f)) && std::isfinite(f1("ftom", 3e38f)));
+    CHECK(near(f1("db", 0.0f), 1.0f, 1e-6f) && near(f1("db", -6.0206f), 0.5f, 1e-5f) && near(f1("db", 20.0f), 10.0f, 1e-4f) && near(f1("db", -20.0f), 0.1f, 1e-6f));
+    CHECK(std::isfinite(f1("db", 1e30f)) && std::isfinite(f1("db", -1e30f)) && f1("db", -1e30f) >= 0.0f && std::isfinite(f1("db", 3e38f)));
+
+    // Constant folding equals the runtime result bit for bit, for the sweep (and the golden hashes are stable).
+    const std::vector<float> v = sweepValues();
+    for (const FnSpec& fn : kNewFunctions)
+        for (int i = 0; i < kMaxBlock; i += 3)
+            checkFolding(e, fn.name, fn.arity, v[i], v[(i * 7 + 3) % kMaxBlock], v[(i * 11 + 5) % kMaxBlock]);
+
+    // Accuracy against double precision.
+    double maxAtan = 0, maxAsin = 0, maxAcos = 0, maxSin1 = 0, maxCos1 = 0, maxTri = 0;
+    for (int i = -100000; i <= 100000; ++i) {
+        const float a = static_cast<float>(i) * 0.0001f;  // -10..10
+        maxAtan = std::max(maxAtan, std::fabs(math::atan(a * 3.0f) - std::atan(static_cast<double>(a * 3.0f))));
+        const float u = static_cast<float>(i) * 0.00001f;  // -1..1
+        maxAsin = std::max(maxAsin, std::fabs(math::asin(u) - std::asin(static_cast<double>(u))));
+        maxAcos = std::max(maxAcos, std::fabs(math::acos(u) - std::acos(static_cast<double>(u))));
+        const float t = static_cast<float>(i) * 0.0001f;
+        maxSin1 = std::max(maxSin1, std::fabs(Ops<SqnMath>::sin1(t) - std::sin(6.283185307179586 * static_cast<double>(t))));
+        maxCos1 = std::max(maxCos1, std::fabs(Ops<SqnMath>::cos1(t) - std::cos(6.283185307179586 * static_cast<double>(t))));
+        maxTri = std::max(maxTri, std::fabs(math::tri(t) - 2.0 / 3.14159265358979323846 * std::asin(std::sin(6.283185307179586 * static_cast<double>(t)))));
+    }
+    std::printf("  own math max error: atan %.2e, asin %.2e, acos %.2e, sin1 %.2e, cos1 %.2e, tri vs asin(sin) %.2e\n", maxAtan,
+                maxAsin, maxAcos, maxSin1, maxCos1, maxTri);
+    CHECK(maxAtan < 1e-6 && maxAsin < 1e-6 && maxAcos < 1e-6 && maxSin1 < 5e-6 && maxCos1 < 5e-6);
+    CHECK(maxTri < 1e-5);  // PLAN: tri follows arcsin(sin) (float input error of the test sweep included)
+
+    // Golden values: bit-exact hashes.
+    for (const auto& g : kGolden) {
+        int arity = 1;
+        for (const FnSpec& fn : kNewFunctions)
+            if (std::string(fn.name) == g.name) arity = fn.arity;
+        const uint64_t h = sweepHash(g.name, arity);
+        if (h != g.hash) std::printf("  golden mismatch %s: %016llx\n", g.name, static_cast<unsigned long long>(h));
+        CHECK(h == g.hash);
+    }
+    CHECK(std::size(kGolden) == std::size(kNewFunctions));
+    for (const FnSpec& fn : kNewFunctions) CHECK(compileFormula(std::string(fn.name) + "()").errors[0].code == "E104");  // arity
+    CHECK(errorCode("sin1(1, 2)") == "E104" && errorCode("sqr(1)") == "E104" && errorCode("smoothstep(1, 2)") == "E104");
+    CHECK(errorCode("ramp(0.5)") == "E103");  // spec: unclear, not implemented
+    CHECK(errorCode("sign") == "E104" && errorCode("mtof") == "E104");  // function names need brackets
+
+    // Constants phi and e.
+    CHECK(near(e.eval("phi"), 1.6180340f, 1e-7f) && near(e.eval("e"), 2.7182817f, 1e-7f) && near(e.eval("exp(1) - e"), 0.0f, 1e-5f));
+    CHECK(near(e.eval("phi * phi - phi - 1"), 0.0f, 1e-6f));
+}
+
+void testTimeInputsAndX() {
+    // beat_frac and bar are allowed in every role; x only in Shaper slots.
+    for (Role role : {Role::Osc, Role::Pitch, Role::Amp, Role::Filter, Role::Shaper, Role::Gate}) {
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin1(ph)", -1}, {role, role == Role::Osc ? "beat_frac + bar" : "beat_frac + bar", -1}};
+        CHECK(compilePatch(p).patch != nullptr);
+    }
+    for (Role role : {Role::Osc, Role::Pitch, Role::Amp, Role::Filter, Role::Gate}) {
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin1(ph)"}, {role, "x"}};
+        auto c = compilePatch(p);
+        CHECK(!c.patch && !c.errors.empty() && c.errors[0].slot == 1 && c.errors[0].diag.code == "E112");
+    }
+    CompileOptions noX;
+    noX.allowX = false;
+    CHECK(compileFormula("x", noX).errors[0].code == "E112");
+
+    // x is the signal that enters the Shaper (nearest Osc or Shaper slot below): a Shaper with `x` is a pass-through.
+    for (int os : {1, 2, 4}) {
+        PatchDef a, b;
+        a.slots = {{Role::Pitch, "0"}, {Role::Osc, "sin1(ph)", 0}, {Role::Pitch, "0"}, {Role::Shaper, "x", -1, os}};
+        b.slots = {{Role::Pitch, "0"}, {Role::Osc, "sin1(ph)", 0}, {Role::Pitch, "0"}, {Role::Shaper, "s2", -1, os}};
+        auto ca = compilePatch(a), cb = compilePatch(b);
+        CHECK(ca.patch && cb.patch);
+        auto render = [](std::unique_ptr<Patch> patch) {
+            Synth s;
+            s.prepare(48000.0);
+            s.setPatch(std::move(patch));
+            s.noteOn(60, 1.0f);
+            std::vector<float> l(500), r(500);
+            s.process(l.data(), r.data(), 500);
+            return l;
+        };
+        const auto oa = render(std::move(ca.patch)), ob = render(std::move(cb.patch));
+        CHECK(oa == ob);
+        double energy = 0;
+        for (float v : oa) energy += static_cast<double>(v) * v;
+        CHECK(energy > 1.0);
+    }
+    // Two shapers in a row: the second reads the first one.
+    {
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin1(ph)"}, {Role::Shaper, "x * 0.5"}, {Role::Shaper, "x + 0.25"}};
+        auto c = compilePatch(p);
+        CHECK(c.patch && c.patch->slots[2].program.reads(kInSlot0 + 1) && !c.patch->slots[2].program.reads(kInSlot0));
+    }
+    // No audio slot below: x is 0 (spec: unclear).
+    {
+        PatchDef p;
+        p.slots = {{Role::Pitch, "0"}, {Role::Shaper, "x + 0.5"}, {Role::Osc, "sin1(ph)"}};
+        CHECK(compilePatch(p).patch != nullptr);
+    }
+
+    // beat_frac and bar from the internal beat counter (120 BPM): ranges and agreement with `beat`.
+    // The formula is 0 where everything is right, so any violation is audible as a click.
+    for (double perBar : {4.0, 3.0, 7.0}) {
+        for (EvalMode mode : {EvalMode::Block, EvalMode::PerSample}) {
+            const std::string len = std::to_string(perBar);
+            PatchDef bad, good;
+            bad.slots = {{Role::Osc, "1 - (beat_frac >= 0) * (beat_frac < 1) * (bar >= 0) * (bar < " + len + ")"}};
+            good.slots = {{Role::Osc, "(beat_frac >= 0) * (beat_frac < 1) * (bar >= 0) * (bar < " + len + ")"}};
+            PatchDef diff;
+            diff.slots = {{Role::Osc, "abs(beat_frac - frac(beat)) + abs(bar - mod(beat, " + len + "))"}};
+            double energy[3] = {};
+            int idx = 0;
+            for (const PatchDef* def : {&bad, &good, &diff}) {
+                Synth s;
+                s.prepare(48000.0);
+                s.setBeatsPerBar(perBar);
+                s.setEvalMode(mode);
+                auto c = compilePatch(*def);
+                CHECK(c.patch != nullptr);
+                if (!c.patch) break;
+                s.setPatch(std::move(c.patch));
+                s.noteOn(60, 1.0f);
+                std::vector<float> l(256), r(256);
+                for (int blk = 0; blk < 800; ++blk) {  // 4.3 s: 8.5 beats, wraps the bar in 3/4 twice
+                    s.process(l.data(), r.data(), 256);
+                    for (float v : l) energy[idx] = std::max(energy[idx], static_cast<double>(std::fabs(v)));
+                }
+                ++idx;
+            }
+            CHECK(energy[0] == 0.0);   // always in range
+            CHECK(energy[1] > 0.1);    // the control formula is audible
+            CHECK(energy[2] < 1e-4);   // beat_frac = frac(beat), bar = mod(beat, beats per bar)
+        }
+    }
+}
+
+void testFunctionPatchBlockInvariance() {
+    PatchDef p;
+    p.name = "functions";
+    p.slots = {{Role::Pitch, "round(3 * tri(beat_frac)) + 0.1 * sin1(bar * 0.25)"},
+               {Role::Amp, "smoothstep(0, 0.01, t) * db(-3 * frac(bar)) * (gate + (1 - gate) * exp2(-t_off * 20))"},
+               {Role::Osc, "0.6 * saw(ph) + 0.3 * sqr(ph, 0.3 + 0.2 * beat_frac) + 0.1 * cos1(ph * 2)", 0},
+               {Role::Shaper, "tanh(2 * x) + 0.1 * tri(x * 3) + 0.05 * arcsin(x * 0.9) + 0.05 * arctan(x)", -1, 2, true},
+               {Role::Filter, "30 + 12 * gauss(wrapdist(beat_frac, 0.5), 0.2) + ftom(mtof(note)) - note"},
+               {Role::Gate, "sign(1 - wrapdist(beat_frac, 0) * wrapdist(beat_frac, 0))"}};
+    auto c = compilePatch(p);
+    CHECK(c.patch != nullptr);
+    if (!c.patch) {
+        for (auto& er : c.errors) std::printf("  slot %d: %s\n", er.slot, er.diag.message.c_str());
+        return;
+    }
+    std::vector<Ev> events = {{0, 48, 0.8f}, {0, 55, 0.6f}, {4000, 60, 0.9f}, {9000, 48, 0.0f}, {9500, 55, 0.0f}, {20000, 60, 0.0f}};
+    const int total = 40000;
+    const std::vector<int> sizes[] = {{1}, {32}, {129}, {500}, {2048}};
+    for (EvalMode mode : {EvalMode::Block, EvalMode::PerSample}) {
+        const auto base = renderEvents(p, mode, MathKind::Sqn, events, total, {128});
+        double energy = 0;
+        for (float v : base) energy += static_cast<double>(v) * v;
+        CHECK(energy > 0.1);
+        for (const auto& cfg : sizes) CHECK(renderEvents(p, mode, MathKind::Sqn, events, total, cfg) == base);
+    }
+    CHECK(renderEvents(p, EvalMode::Block, MathKind::Sqn, events, total, {128}) ==
+          renderEvents(p, EvalMode::PerSample, MathKind::Sqn, events, total, {128}));
+    // No allocation while rendering with the new functions.
+    Synth s;
+    s.prepare(48000.0);
+    s.setPatch(compilePatch(p).patch);
+    s.noteOn(60, 1.0f);
+    std::vector<float> l(128), r(128);
+    s.process(l.data(), r.data(), 128);
+    gAllocations = 0;
+    gCountAllocations = true;
+    for (int i = 0; i < 100; ++i) s.process(l.data(), r.data(), 128);
+    gCountAllocations = false;
+    CHECK(gAllocations == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -1018,6 +1390,9 @@ int main() {
     testComparisonsAndOperators();
     std::printf("ph input\n");
     testPhaseInput();
+    std::printf("function library, time inputs, x\n");
+    testFunctionLibrary();
+    testTimeInputsAndX();
     std::printf("safety\n");
     testSafety();
     std::printf("math accuracy\n");
@@ -1041,6 +1416,7 @@ int main() {
     testAliasing();
     std::printf("block-size independence\n");
     testBlockSizeIndependence();
+    testFunctionPatchBlockInvariance();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

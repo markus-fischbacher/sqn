@@ -166,6 +166,14 @@ constexpr FunctionInfo kFunctions[] = {
     {"log", Op::Log, 1},   {"sqrt", Op::Sqrt, 1},   {"abs", Op::Abs, 1},   {"floor", Op::Floor, 1},
     {"pow", Op::Pow, 2},   {"min", Op::Min, 2},     {"max", Op::Max, 2},   {"mod", Op::Mod, 2},
     {"clamp", Op::Clamp, 3}, {"select", Op::Select, 3},
+    {"sign", Op::Sign, 1},   {"ceil", Op::Ceil, 1},   {"round", Op::Round, 1}, {"frac", Op::Frac, 1},
+    {"exp2", Op::Exp2, 1},   {"log2", Op::Log2, 1},   {"sin1", Op::Sin1, 1},   {"cos1", Op::Cos1, 1},
+    {"tan", Op::Tan, 1},     {"arcsin", Op::Arcsin, 1}, {"arccos", Op::Arccos, 1}, {"arctan", Op::Arctan, 1},
+    {"tri", Op::Tri, 1},     {"saw", Op::Saw, 1},     {"sqr", Op::Sqr, 2},     {"wrapdist", Op::Wrapdist, 2},
+    {"smoothstep", Op::Smoothstep, 3}, {"gauss", Op::Gauss, 2},
+    {"mtof", Op::Mtof, 1},   {"ftom", Op::Ftom, 1},   {"db", Op::Db, 1},
+    // spec: unclear - `ramp` is in the spec's function table without arguments or meaning, so it is not
+    // implemented yet (see the PR notes); the name stays unknown (E103) until Maxx defines it.
 };
 
 const FunctionInfo* findFunction(std::string_view name) {
@@ -369,13 +377,18 @@ private:
         Node n;
         n.pos = t.pos;
         n.len = t.len;
-        if (name == "pi" || name == "tau") {
+        if (name == "pi" || name == "tau" || name == "phi" || name == "e") {
             n.kind = NodeKind::Num;
-            n.value = name == "pi" ? math::kPi : math::kTau;
+            n.value = name == "pi" ? math::kPi : (name == "tau" ? math::kTau : (name == "phi" ? 1.61803398874989484820f : 2.71828182845904523536f));
             return add(n);
         }
-        n.kind = NodeKind::Var;
         n.input = resolveInput(t);
+        if (n.input < 0) {  // `x` without a source slot
+            n.kind = NodeKind::Num;
+            n.value = 0.0f;
+        } else {
+            n.kind = NodeKind::Var;
+        }
         return add(n);
     }
 
@@ -385,6 +398,15 @@ private:
         if (name == "t_off") return kInTOff;
         if (name == "gate") return kInGate;
         if (name == "beat") return kInBeat;
+        if (name == "beat_frac") return kInBeatFrac;
+        if (name == "bar") return kInBar;
+        if (name == "x") {
+            if (!opt_.allowX) fail(t, "E112", "'x' can only be read in Shaper slots");
+            // The signal that enters a Shaper is the output of the nearest Osc or Shaper slot below it.
+            // spec: unclear - which slot feeds `x`; with no audio-rate slot below, x is 0.
+            if (opt_.xSource < 0) return -1;
+            return kInSlot0 + opt_.xSource;
+        }
         if (name == "ph") {
             if (!opt_.allowPhase) fail(t, "E112", "'ph' can only be read in Osc slots");
             return kInPhase;
@@ -685,10 +707,41 @@ const char* opName(Op op) {
         case Op::Sqrt: return "sqrt";
         case Op::Abs: return "abs";
         case Op::Floor: return "floor";
+        case Op::Sign: return "sign";
+        case Op::Ceil: return "ceil";
+        case Op::Round: return "round";
+        case Op::Frac: return "frac";
+        case Op::Exp2: return "exp2";
+        case Op::Log2: return "log2";
+        case Op::Sin1: return "sin1";
+        case Op::Cos1: return "cos1";
+        case Op::Tan: return "tan";
+        case Op::Arcsin: return "arcsin";
+        case Op::Arccos: return "arccos";
+        case Op::Arctan: return "arctan";
+        case Op::Tri: return "tri";
+        case Op::Saw: return "saw";
+        case Op::Sqr: return "sqr";
+        case Op::Wrapdist: return "wrapdist";
+        case Op::Smoothstep: return "smoothstep";
+        case Op::Gauss: return "gauss";
+        case Op::Mtof: return "mtof";
+        case Op::Ftom: return "ftom";
+        case Op::Db: return "db";
         case Op::TanhAdaa: return "tanh_adaa";
         case Op::ClampAdaa: return "clamp_adaa";
     }
     return "?";
+}
+
+int opArity(Op op) {
+    switch (op) {
+        case Op::Clamp: case Op::Select: case Op::ClampAdaa: case Op::Smoothstep: return 3;
+        case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Pow: case Op::Mod: case Op::Lt:
+        case Op::Le: case Op::Gt: case Op::Ge: case Op::Eq: case Op::Ne: case Op::Min: case Op::Max:
+        case Op::Sqr: case Op::Wrapdist: case Op::Gauss: return 2;
+        default: return 1;
+    }
 }
 
 std::string disassemble(const Program& p) {
@@ -700,8 +753,8 @@ std::string disassemble(const Program& p) {
     std::string s;
     for (const Instr& in : p.code) {
         s += name(in.dst) + " = " + opName(in.op) + " " + name(in.a);
-        if (in.op != Op::Copy && in.op != Op::Neg && (in.op < Op::Sin || in.op == Op::ClampAdaa)) s += ", " + name(in.b);
-        if (in.op == Op::Clamp || in.op == Op::ClampAdaa || in.op == Op::Select) s += ", " + name(in.c);
+        if (opArity(in.op) >= 2) s += ", " + name(in.b);
+        if (opArity(in.op) >= 3) s += ", " + name(in.c);
         s += "\n";
     }
     s += "result " + name(p.result) + "\n";

@@ -11,6 +11,10 @@
 //   pow(0, y)  -> 0^0 = 1; 0^y = 0 for y > 0; 0^y for y < 0 is 1 / 0^|y| by the division rule
 //                 (= 1 / 1e-9 = 1e9, finite). Decided by Maxx 2026-12-19. Only an exactly-0 base.
 //   exp(x)     -> input limited to [-87, 88]
+//   log2(x)    -> x limited to at least 1e-30 (like log)
+//   arcsin, arccos -> argument clamped to [-1, 1]; tan = sin / cos with the division rule
+//   round(x)   -> halves away from zero (round(0.5) = 1, round(-0.5) = -1)
+//   mtof, db   -> exponent limited so the result is always finite; ftom -> f limited to at least 1e-30
 // Comparisons give 1.0 or 0.0, select(c, a, b) gives a if c >= 0.5, else b.
 // The engine also replaces any non-finite slot output by 0, as a last net.
 #pragma once
@@ -78,6 +82,74 @@ struct Ops {
     static float select(float c, float a, float b) { return c >= 0.5f ? a : b; }
     static float sin(float a) { return M::sin(a); }
     static float cos(float a) { return M::cos(a); }
+
+    // ---- Spec function library, stateless part.
+    // spec: unclear - sign(0): the spec gives no value. Conservative reading: 0 (the usual definition).
+    static float sign(float a) { return a > 0.0f ? 1.0f : (a < 0.0f ? -1.0f : 0.0f); }
+    static float ceil(float a) { return -math::floor(-a); }
+    // Halves go away from zero (spec). Computed as floor(|a|) plus a compare of the exact rest, because
+    // floor(|a| + 0.5) is wrong for 0.49999997 in float.
+    static float round(float a) {
+        const float aa = std::fabs(a);
+        const float f = math::floor(aa);
+        const float r = (aa - f >= 0.5f) ? f + 1.0f : f;
+        return a < 0.0f ? -r : r;
+    }
+    // spec: unclear - frac of a negative number. Conservative reading: x - floor(x), so always >= 0 like
+    // mod(x, 1) (frac(-0.25) = 0.75). For tiny negative x float rounds the result to exactly 1.0.
+    static float frac(float a) { return a - math::floor(a); }
+    static float exp2(float a) {
+        a = (a == a) ? a : 0.0f;
+        return M::exp2(a);  // input limited to [-126, 127] inside
+    }
+    static float log2(float a) {
+        a = (a < 1e-30f) ? 1e-30f : a;
+        return M::log2(a);
+    }
+    // sin1/cos1 take turns: one turn is one period.
+    static float sin1(float a) { return M::sin(math::kTau * math::turnsToQuarter(a)); }
+    static float cos1(float a) { return sin1(a + 0.25f); }
+    static float tan(float a) { return div(M::sin(a), M::cos(a)); }
+    static float arcsin(float a) { return math::asin(a); }
+    static float arccos(float a) { return math::acos(a); }
+    static float arctan(float a) { return math::atan(a); }
+    // spec: unclear - phase and shape of tri/saw/sqr. tri(0) = 0 rising to 1 at 0.25 (the phase of sin1 and
+    // (2/pi)*arcsin(sin1(x)), as PLAN.md describes it). saw(x) = 2*frac(x) - 1 like the reference bass patch
+    // (-1 at 0, jump at whole turns). sqr gives +1 while frac(x) < width, else -1; width limited to [0, 1].
+    // All three are naive (not band-limited), as specified.
+    static float tri(float a) { return math::tri(a); }
+    static float saw(float a) { return 2.0f * frac(a) - 1.0f; }
+    static float sqr(float a, float width) { return frac(a) < clamp(width, 0.0f, 1.0f) ? 1.0f : -1.0f; }
+    // (x - c) - round(x - c), from -0.5 to 0.5 (wrapped distance on a circle).
+    static float wrapdist(float a, float c) {
+        const float d = a - c;
+        return d - round(d);
+    }
+    // spec: unclear - smoothstep(a, b, x) for b <= a. Conservative reading: the division rule limits b - a, so
+    // a == b is a hard step at a and b < a gives the falling curve.
+    static float smoothstep(float a, float b, float x) {
+        const float t = clamp(div(x - a, b - a), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    }
+    // spec: unclear - gauss(d, width): the normalisation of the width. Conservative reading: the usual
+    // exp(-0.5 * (d / width)^2), peak 1, width = standard deviation; width 0 follows the division rule.
+    static float gauss(float d, float width) {
+        const float q = div(d, width);
+        return exp(-0.5f * q * q);
+    }
+    // spec: unclear - mtof(n): the spec says "A4 adjustable" but the language has no tuning input. Fixed
+    // 440 Hz here; the tuning needs a setting in the engine (decision for Maxx).
+    static float mtof(float n) {
+        float e = (n - 69.0f) * (1.0f / 12.0f);
+        e = e > 118.0f ? 118.0f : e;  // 440 * 2^118 is still below the float maximum
+        return 440.0f * exp2(e);
+    }
+    static float ftom(float f) {
+        f = (f < 1e-30f) ? 1e-30f : f;
+        return 69.0f + 12.0f * M::log2(f / 440.0f);
+    }
+    // dB to linear: 10^(x / 20).
+    static float db(float x) { return exp2(x * 0.16609640474436813f); }
     static float tanh(float a) { return M::tanh(a); }
     static float exp(float a) {
         a = a < -87.0f ? -87.0f : a;
@@ -133,6 +205,27 @@ struct Ops {
             case Op::Sqrt: return sqrt(a);
             case Op::Abs: return abs(a);
             case Op::Floor: return floor(a);
+            case Op::Sign: return sign(a);
+            case Op::Ceil: return ceil(a);
+            case Op::Round: return round(a);
+            case Op::Frac: return frac(a);
+            case Op::Exp2: return exp2(a);
+            case Op::Log2: return log2(a);
+            case Op::Sin1: return sin1(a);
+            case Op::Cos1: return cos1(a);
+            case Op::Tan: return tan(a);
+            case Op::Arcsin: return arcsin(a);
+            case Op::Arccos: return arccos(a);
+            case Op::Arctan: return arctan(a);
+            case Op::Tri: return tri(a);
+            case Op::Saw: return saw(a);
+            case Op::Sqr: return sqr(a, b);
+            case Op::Wrapdist: return wrapdist(a, b);
+            case Op::Smoothstep: return smoothstep(a, b, c);
+            case Op::Gauss: return gauss(a, b);
+            case Op::Mtof: return mtof(a);
+            case Op::Ftom: return ftom(a);
+            case Op::Db: return db(a);
             // The executors handle the ADAA ops (they need history); this is the stateless meaning.
             case Op::TanhAdaa: return tanh(a);
             case Op::ClampAdaa: return clamp(a, b, c);

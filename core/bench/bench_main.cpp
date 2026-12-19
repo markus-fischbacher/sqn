@@ -51,6 +51,7 @@ struct Options {
     int adaa = -1;              // -1 = as in the patch, 0 = off, 1 = on
     bool alias = false;
     bool worstCase = false;
+    bool functions = false;
     int blocks = 2000;
     int warmup = 200;
     int blockSize = 128;
@@ -90,6 +91,7 @@ void usage() {
         "  --os 0,1,2,4,8            oversampling of every Shaper slot (0 = as in the patch)\n"
         "  --adaa 0|1                ADAA in every Shaper slot (default: as in the patch)\n"
         "  --worst-case              patches at the per-slot limits (256 nodes, ...), 32 voices, block mode, own math\n"
+        "  --functions               cost of every function in ns per call (audio rate, block mode, own math)\n"
         "  --alias                   aliasing table (5 kHz and 1 kHz sine through tanh, k = 27) instead of CPU\n"
         "  --blocks N                measured blocks per run (default 2000)\n"
         "  --block-size N            samples per block, 1..2048 (default 128)\n"
@@ -133,6 +135,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         } else if (a == "--adaa") o.adaa = std::atoi(value().c_str()) != 0 ? 1 : 0;
         else if (a == "--alias") o.alias = true;
         else if (a == "--worst-case") o.worstCase = true;
+        else if (a == "--functions") o.functions = true;
         else if (a == "--blocks") o.blocks = std::max(10, std::atoi(value().c_str()));
         else if (a == "--block-size") o.blockSize = std::clamp(std::atoi(value().c_str()), 1, 2048);
         else if (a == "--sr") o.sampleRate = std::clamp(std::atof(value().c_str()), 8000.0, 384000.0);
@@ -503,6 +506,64 @@ void worstCase(const Options& o) {
     }
 }
 
+// Cost of one call of every function at audio rate: a block of 128 samples through the block executor with the
+// own math, best of 7 runs, minus the same formula with a plain copy (`s1`). Inputs are varying ramps.
+void functionCosts() {
+    struct F { const char* name; int arity; };
+    const F fns[] = {{"s1 + s2", 2}, {"s1 * s2", 2}, {"abs", 1}, {"min", 2}, {"floor", 1}, {"sqrt", 1}, {"sin", 1},
+                     {"cos", 1}, {"tanh", 1}, {"exp", 1}, {"log", 1}, {"pow", 2}, {"mod", 2}, {"s1 / s2", 2},
+                     {"sign", 1}, {"ceil", 1}, {"round", 1}, {"frac", 1}, {"exp2", 1}, {"log2", 1}, {"sin1", 1},
+                     {"cos1", 1}, {"tan", 1}, {"arcsin", 1}, {"arccos", 1}, {"arctan", 1}, {"tri", 1}, {"saw", 1},
+                     {"sqr", 2}, {"wrapdist", 2}, {"smoothstep", 3}, {"gauss", 2}, {"mtof", 1}, {"ftom", 1}, {"db", 1}};
+    std::vector<float> in(static_cast<size_t>(sqn::kNumInputs) * sqn::kMaxBlock, 0.0f);
+    std::vector<float> scratch(static_cast<size_t>(sqn::kMaxTemps) * sqn::kMaxBlock, 0.0f);
+    for (int i = 0; i < sqn::kMaxBlock; ++i) {
+        const float u = static_cast<float>(i) / sqn::kMaxBlock;
+        in[static_cast<size_t>(sqn::kInSlot0) * sqn::kMaxBlock + i] = 0.05f + 1.9f * u;                 // s1 in 0.05..1.95
+        in[static_cast<size_t>(sqn::kInSlot0 + 1) * sqn::kMaxBlock + i] = 0.4f + 0.7f * (1.0f - u);       // s2 in 0.4..1.1
+        in[static_cast<size_t>(sqn::kInSlot0 + 2) * sqn::kMaxBlock + i] = 2.0f + u;                       // s3
+    }
+    sqn::ExecContext ctx;
+    for (int id = 0; id < sqn::kNumInputs; ++id) ctx.inputs[id] = in.data() + static_cast<size_t>(id) * sqn::kMaxBlock;
+    ctx.scratch = scratch.data();
+
+    auto measure = [&](const std::string& src) {
+        const auto r = sqn::compileFormula(src);
+        if (!r.ok) {
+            std::fprintf(stderr, "cannot compile %s: %s\n", src.c_str(), r.errors[0].message.c_str());
+            std::exit(1);
+        }
+        float out[sqn::kMaxBlock];
+        double best = 1e30;
+        float sink = 0;
+        for (int run = 0; run < 7; ++run) {
+            const int iters = 20000;
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int k = 0; k < iters; ++k) {
+                sqn::execute(r.program, ctx, sqn::kMaxBlock, out, sqn::EvalMode::Block, sqn::MathKind::Sqn);
+                sink += out[k & 127];
+            }
+            const auto t1 = std::chrono::steady_clock::now();
+            best = std::min(best, std::chrono::duration<double, std::nano>(t1 - t0).count() / (static_cast<double>(iters) * sqn::kMaxBlock));
+        }
+        if (sink == 12345.678f) std::printf(" ");  // keeps the loop alive
+        return best;
+    };
+    const double base = measure("s1");
+    std::printf("Cost per call at audio rate, block mode, own math (ns per sample, copy baseline %.3f ns subtracted):\n", base);
+    std::printf("%-12s %8s\n", "function", "ns/call");
+    for (const F& f : fns) {
+        std::string src = f.name;
+        if (!std::strchr(f.name, ' ')) {
+            src += "(s1";
+            if (f.arity > 1) src += ", s2";
+            if (f.arity > 2) src += ", s3";
+            src += ")";
+        }
+        std::printf("%-12s %8.3f\n", f.name, std::max(0.0, measure(src) - base));
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -510,6 +571,10 @@ int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, o)) return 2;
     if (o.alias) {
         aliasTable();
+        return 0;
+    }
+    if (o.functions) {
+        functionCosts();
         return 0;
     }
     if (o.worstCase) {

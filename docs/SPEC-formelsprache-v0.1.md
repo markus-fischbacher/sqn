@@ -187,6 +187,8 @@ Alle 15 Befunde des Mathe-Reviews sind hier als verbindliche Regel der Sprache f
 
 **Regel für pow:** Ist der Exponent eine ganze Zahl, rechnet pow normal mit Vorzeichen: `(-2)^3` = −8, `(-2)^2` = 4. Bei einem krummen Exponenten gilt der Betrag der Basis: `(-8)^(1/3)` = 2. Ein Exponent zählt als ganzzahlig, wenn er genau eine ganze Zahl ist. Dadurch verhält sich `^` bei ganzen Exponenten wie in der Schulmathematik und liefert trotzdem nie NaN.
 
+**Regel für pow(0, y)** (entschieden am 19.12.2026): `0^0` = 1, `0^y` = 0 für y > 0, und `0^y` für y < 0 gilt wie `1 / 0^|y|` mit der Divisionsregel, also 1e9 (endlich, nie unendlich). Das gilt nur für eine Basis, die genau 0 ist.
+
 ### Befunde in den Vorlagen-Formeln
 
 | Nr. | Formel | Problem im Rechner | Regel der Sprache |

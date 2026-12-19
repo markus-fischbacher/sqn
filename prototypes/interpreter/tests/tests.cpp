@@ -191,7 +191,17 @@ void testSafety() {
         CHECK(near(e.eval("pow(k1, 0 - 3)", EvalMode::Block, m), -0.125f, 1e-4f));
         CHECK(near(e.eval("(0 - 8) ^ (1 / 3)", EvalMode::Block, m), 2.0f, 1e-3f));
         e.set(kInKnob0, 0.0f);
-        CHECK(e.eval("pow(k1, 0.5)", EvalMode::Block, m) == 0.0f);   // 0^y stays 0
+        CHECK(e.eval("pow(k1, 0.5)", EvalMode::Block, m) == 0.0f);   // 0^y = 0 for y > 0
+        CHECK(e.eval("pow(k1, 0)", EvalMode::Block, m) == 1.0f);     // 0^0 = 1
+        CHECK(e.eval("pow(k1, 2)", EvalMode::Block, m) == 0.0f);
+        CHECK(e.eval("pow(k1, 0 - 1)", EvalMode::Block, m) == 1e9f); // 1 / 0 by the division rule
+        CHECK(e.eval("k1 ^ (0 - 2.5)", EvalMode::Block, m) == 1e9f);
+        CHECK(e.eval("pow(0, 0)", EvalMode::Block, m) == 1.0f);      // constant folding agrees
+        CHECK(e.eval("pow(0, 0 - 1)", EvalMode::Block, m) == 1e9f);
+        CHECK(e.eval("pow(0, 3)", EvalMode::Block, m) == 0.0f);
+        // Tiny (not exactly 0) bases stay on the ordinary path and are finite.
+        CHECK(std::isfinite(e.eval("pow(1e-30, 0 - 1)", EvalMode::Block, m)));
+        CHECK(std::isfinite(e.eval("pow(1e-30, 0 - 5)", EvalMode::Block, m)));
     }
 
     // A patch full of dangerous formulas must still produce finite output.

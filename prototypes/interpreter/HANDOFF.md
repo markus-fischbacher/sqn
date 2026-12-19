@@ -67,7 +67,9 @@ Read `README.md` in this folder first for build, benchmark and design details.
    - Filter cutoff in semitones relative to the played note (keytracking); bass and pad formulas and knobs rewritten.
    - Precision checked: `t`, `t_off`, `beat` and phase are double until the float conversion at the interpreter
      input; nothing had to be fixed. Precedence (`-2^2 = -4`, `2^3^2 = 512`, unary `+`) already matched the spec.
-   - Limit values (nodes, depth, temporaries) are unchanged; they are set after the Phase 0 measurements.
+   - Limit values (nodes, depth, temporaries) are unchanged in code. The worst case was measured (`sqn_bench --worst-case`,
+     README): 256 nodes per slot cannot be kept inside the 25 % budget for every patch, so Maxx decides on a per-patch
+     weighted cost budget (proposal in the PR description). Nothing changed in code yet.
 2. **Licence:** no `LICENSE` file yet; AGPLv3 is decided, "-only" vs "-or-later" is not. Part of the repository
    basics task (README, CONTRIBUTING, SECURITY.md).
 3. **CI:** done for the prototype (see State). Windows/MSVC is not in the matrix yet; a Windows MSVC job is the planned next addition once Windows work resumes.
@@ -76,8 +78,9 @@ Read `README.md` in this folder first for build, benchmark and design details.
    cheaper polynomials, avoid computing both tanh branches.
 5. **Pitch bend** is not in the prototype. Without a pitch source the Osc plays the plain note (marked with a
    `shortcut:` comment in `Synth::computePhase`); the spec says note plus pitch bend.
-6. **`pow(0, y)`**: the prototype returns 0 for every y, also for y <= 0. The spec is silent; Maxx decides
-   (alternatives: 1 for y = 0, or limit like the division).
+6. **`pow(0, y)`**: decided by Maxx (2026-12-19): `0^0 = 1`, `0^y = 0` for y > 0, `0^y` for y < 0 is `1 / 0` under the
+   division rule (= 1e9). Done in `ops.h` with tests. A tiny non-zero base (1e-30) with a negative exponent still
+   goes the ordinary exp2/log2 path (finite, up to ~1.7e38), so it is not continuous with the 0 case; accepted.
 7. **Function library of the spec** is mostly missing (`mtof`, `tri`, `saw`, `sqr`, `wrapdist`, `round`, `sign`,
    `ceil`, `frac`, `integ`, `delay`, `smooth`, `hold`, `exp2`, `log2`, `sin1`, `cos1`, ...), also `x` for Shaper,
    `beat_frac`, `bar`, the error ID format `SQN-P012` and knob assignment of constants.

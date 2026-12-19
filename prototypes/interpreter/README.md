@@ -45,6 +45,7 @@ build/sqn_bench --quick                     # first look, about 20 seconds
 build/sqn_bench --patch bass --voices 16,32 --mode block --math sqn
 build/sqn_bench --voices 32 --mode block --math sqn --os 1,2,4,8 --adaa 1   # Shaper oversampling cost
 build/sqn_bench --alias                       # aliasing table (a few seconds)
+build/sqn_bench --worst-case                  # patches at the per-slot limits plus cost per instruction (about 1.5 minutes)
 ```
 
 (With Xcode or Visual Studio the binaries are in `build/Release/`.)
@@ -155,6 +156,33 @@ The output does not depend on how the host splits the audio into `process()` cal
 sample positions give bit-identical output for any block sizes (tested with 1 to 2048 and random sizes). Everything that
 runs over time is counted in whole samples per voice (`t`, `t_off`, control ticks, beat, voice end).
 
+### Worst case at the per-slot limits (`--worst-case`, M3 Pro, 2026-12-19)
+
+Every formula has exactly 256 nodes and reads only varying inputs (nothing is folded away). 32 voices, block mode, own
+math. The budget is 25 % of one core = 163 ns per voice and output sample. Ableton Live was running during the
+measurement, so expect about +-10 %.
+
+| Case | Load | x budget |
+|---|---|---|
+| realistic mix (Pitch, Pitch, Osc, Shaper 4x+ADAA, Amp, Filter, Gate, Pitch), cheap ops | 35 % | 1.4 |
+| same, Shaper 8x+ADAA | 61 % | 2.4 |
+| same, expensive ops (sin exp log tanh pow ...), Shaper 4x+ADAA | 366 % | 15 |
+| same, Shaper 8x+ADAA | 659 % | 26 |
+| same, expensive, deepest nesting (32) | 387 % | 15 |
+| 8 Osc slots, cheap / expensive | 41 % / 516 % | 1.6 / 21 |
+| 1 Osc + 7 Shaper 4x+ADAA, cheap / expensive | 194 % / 2095 % | 7.8 / 84 |
+| 1 Osc + 7 Shaper 8x+ADAA, expensive | 4162 % | 167 |
+
+Cost per bytecode instruction (audio rate, per sample; control rate per tick, one tick every 32 samples):
+`+ - * min max < abs clamp select` 0.2 ns (SIMD, about 5 billion per second); `floor sqrt` 0.3; `/` 0.8; `mod` 1.5;
+`log` 1.0, `exp` 1.2, `sin` 1.3, `cos` 1.4, `tanh` 1.9; **`pow` 9.4** (about 47 times a cheap op). Control rate: roughly
+0.8 ns (cheap) to 11 ns (`pow`) per tick, so about 7 to 27 times cheaper per sample than audio rate. A Shaper at
+2x / 4x / 8x with ADAA and a trivial formula costs 3.5 / 6.7 / 14 % of a core at 32 voices on top of the formula
+(which runs 2 / 4 / 8 times per sample). The engine itself (phase, filter, DC, limiter) is about 2.6 %.
+The 256-node limit reaches at most 7 temporaries (a complete tree of 128 leaves needs about 8), so the limit of 32 temporaries
+cannot be hit, and the nesting depth of 32 costs nothing extra. The 16 stateful operators of the spec do not exist yet
+and are not measured.
+
 ### How it works
 
 - **Halfband filters** (`src/sqn/oversample.h`): polyphase IIR allpass halfbands, cascaded: stage 0 between the base
@@ -243,8 +271,8 @@ Findings so far:
 - **Safety**: a denominator with |b| < 1e-9 becomes +-1e-9 (sign of b, exactly 0 becomes +1e-9); the quotient is
   limited to +-3e38, so it never overflows. `mod(x, y)` and `x % y` are `x - y*floor(x/y)` with the same limited
   denominator. `log` limits its argument to at least 1e-30, `sqrt(x < 0) = 0`, `pow` keeps the sign of the base for
-  a whole exponent and uses `abs(base)` otherwise (`(-8)^(1/3) = 2`), `pow(0, y) = 0` (the spec is silent), `exp`
-  input is limited. Every slot output is cleaned of NaN and infinity. At the end: DC filter and a soft limiter
+  a whole exponent and uses `abs(base)` otherwise (`(-8)^(1/3) = 2`), `pow(0, y)`: `0^0 = 1`, `0^y = 0` for y > 0, and for y < 0 it is `1 / 0` under the division rule
+  (= 1e9, finite); only an exactly-0 base, `exp` input is limited. Every slot output is cleaned of NaN and infinity. At the end: DC filter and a soft limiter
   with a -1 dBFS ceiling.
 - **Bytecode**: three-address instructions on one operand table (inputs, constants, temporaries), constant folding
   with the own math, `x^2`, `x^3`, `x^4` become multiplications, temporaries are reused.

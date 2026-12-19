@@ -15,16 +15,20 @@ Read `README.md` in this folder first for build, benchmark and design details.
 
 - `main` holds the prototype aligned with the formula language spec draft v0.1 (PR #3, see open point 1), the UI
   look mockups `docs/look-*.html` (PR #4) and the first CI job (PR #5).
-- Library, benchmark (`sqn_bench`), tests (`sqn_tests`, 20,205 checks) and the JUCE 9.0.7 app (`sqn_proto_app`,
+- Library, benchmark (`sqn_bench`), tests (`sqn_tests`, 20,405 checks) and the JUCE 9.0.7 app (`sqn_proto_app`,
   `-DSQN_BUILD_APP=ON`) build on the M3 Pro (AppleClang 21); tests pass. The app was built but not started.
 - CI (`.github/workflows/prototype.yml`) builds and tests on macOS arm64 (AppleClang) and Linux x86 GCC, and fails if a render hash differs from the reference below.
-- New M3 Pro results are in `README.md`: 32 voices, block evaluation, own math: kick 2.8 %, bass 4.2 %,
-  pad 3.9 % of one core (budget 25 %). Per-sample / own math: kick 5.7 %, bass 7.0 %, pad 8.4 %.
-- Render hashes (M3, own math) changed with the alignment: `kick ba9492368b697757`, `bass 21c0f0fbd9a02b03`,
-  `pad ce1279c8323505af` (before: `12c493cac6e0239f`, `e4da88573636b183`, `dfe596423978728c`). The first CI run
-  confirmed the same hashes on four builds (macOS arm64, Linux x86 GCC, Clang and GCC with AVX2; the matrix is now
-  macOS arm64 and Linux x86 GCC), so the aligned prototype is bit-identical on arm64 and x86.
-  When a change alters the sound on purpose, update the hashes in the workflow together with README and this note.
+- The Shaper slot has oversampling (1, 2, 4, 8 per slot, polyphase IIR halfband cascade, latency 0) and first-order
+  ADAA for `tanh` and `clamp` (see `README.md`, "Oversampling and ADAA"). Kick and bass use 2x + ADAA.
+- M3 Pro, 32 voices, block evaluation, own math, ADAA on: kick 5.0 / 10.9 / 19.9 / 36.4 % and bass 6.5 / 11.4 / 19.3 /
+  33.4 % for OS 1 / 2 / 4 / 8 (before: 3.2 and 4.7 %; budget 25 %). pad (no Shaper) 4.3 %.
+- Aliasing, 5 kHz sine through `tanh(27 x)/tanh(27)`, strongest alias up to 20 kHz: OS 1 -17.5 dB (ADAA on: -27.0),
+  OS 2 -25.9 (-44.4), OS 4 -36.2 (-57.0), OS 8 -55.6 (-80.5). The PLAN target (below -60 dB) needs 8x + ADAA here;
+  at 1 kHz 2x + ADAA is enough (-71 dB).
+- Render hashes (M3, own math): `kick 1b99ad4b527cdc27`, `bass 2cd8687f406c2f2f`, `pad ce1279c8323505af`
+  (before the Shaper work: `kick ba9492368b697757`, `bass 21c0f0fbd9a02b03`, pad unchanged). The workflow has the
+  new values; CI must confirm them on Linux x86 GCC. When a change alters the sound on purpose, update the hashes
+  in the workflow together with README and this note.
 
 ## Decisions by Maxx
 
@@ -32,8 +36,8 @@ Read `README.md` in this folder first for build, benchmark and design details.
 - Prototype scope: JUCE-free core library, console benchmark, small JUCE standalone; language subset only;
   reference patches kick, bass, pad (4x unison); 48 kHz, 128 samples, load in % of one core.
 - **Compute budget (Rechenbudget):** 32 voices of the heaviest reference patch at 48 kHz / 128 samples under
-  25 % of one M3 Pro core. Measured after the alignment: 2.8 to 4.2 % with block evaluation and own math (about 6x
-  headroom for oversampling, ADAA and effects). Recorded in `docs/PLAN.md`.
+  25 % of one M3 Pro core. Measured after the alignment: 2.8 to 4.2 % with block evaluation and own math; with the
+  Shaper oversampling as defined in the reference patches (2x + ADAA) 10 to 11 %. Recorded in `docs/PLAN.md`.
 - Windows measurements are set aside for now; work only on the M3 Pro. MSVC builds are untested.
 
 ## Open points
@@ -72,8 +76,31 @@ Read `README.md` in this folder first for build, benchmark and design details.
    not by listening. WAV renders old vs. new (notes 36, 48, 60, 72) were made for an A/B check; the new bass keeps
    the same RMS level across notes (the old one got darker upwards). Maxx still has to listen and adjust.
 
+10. **Proposals from the oversampling measurements (Maxx decides):**
+    - Upper bound for k in spec finding 7 (`tanh(k*sin)/tanh(k)`): **k <= 30**. From k = 27 on the tanh is nearly a
+      square wave, so more k does not change the sound but adds about 3 to 6 dB aliasing per doubling.
+    - Default oversampling for a distorting Shaper: **4x with ADAA**. At 5 kHz, k = 10 it gives -80 dB, at k = 27
+      -57 dB (3 dB short of the -60 dB target; 8x gives -80 dB), and 32 voices cost about 20 % of one core,
+      inside the 25 % budget. 2x + ADAA for mild drive (k <= 3: -94 dB at 5 kHz) or low notes; 8x as a "high quality"
+      choice, it does not fit the budget for 32 voices of one heavy patch (33 to 36 %).
+    - The PLAN sentence "5 kHz sine, tanh, k = 27, aliasing below -60 dB" holds with 8x + ADAA only. Either relax it
+      to "up to 20 kHz, 4x" (-57 dB) or accept 8x for that case.
+11. Unsure / not verified:
+    - The up/down filters delay the Shaper path by 3 (2x), 4 (4x) and 5 (8x) base samples (peak of the impulse
+      response). The IIR halfbands are causal and low-latency but not strictly minimum-phase, and the delay is not
+      reported to the host. Decide whether that is acceptable for "latency 0".
+    - Aliasing above 20 kHz is not removed (a harmonic at 25 kHz folds to 23 kHz); the table counts up to 20 kHz.
+    - Filter coefficients are fixed for a 20 kHz passband at 48 kHz; at 44.1 kHz the passband ends at 18.4 kHz, at
+      96 kHz and above oversampling is not needed.
+    - Held (not interpolated) copies of `t`, `gate` and control-rate inputs inside oversampled slots; fine for slow
+      values, a Shaper formula that uses a fast-moving `t` would see steps.
+    - The oversampling code is scalar (not vectorized), and it was only measured on the M3 with AppleClang. Linux
+      x86 GCC runs in CI (tests, hashes) but was not benchmarked.
+    - ADAA turns `clamp(...)` inside a Shaper slot into a half-sample-delayed average too (see README).
+
 ## Next steps (suggested)
 
 1. Maxx listens to the new bass and pad filter values (open point 9).
-2. Add oversampling and ADAA to the Shaper slot and re-measure against the budget.
+2. Maxx decides the proposals in open point 10 (k upper bound, default factor, PLAN sentence).
 3. Repository basics: `LICENSE`, CONTRIBUTING, SECURITY.md.
+4. Optional: vectorize or template the halfband cascade (cost per factor), oversampling for Osc slots.

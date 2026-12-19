@@ -131,6 +131,9 @@ struct Ops {
             case Op::Sqrt: return sqrt(a);
             case Op::Abs: return abs(a);
             case Op::Floor: return floor(a);
+            // The executors handle the ADAA ops (they need history); this is the stateless meaning.
+            case Op::TanhAdaa: return tanh(a);
+            case Op::ClampAdaa: return clamp(a, b, c);
         }
         return 0.0f;
     }

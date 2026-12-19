@@ -36,6 +36,8 @@ struct CompileOptions {
     int slotIndex = kNumSlots;
     // `ph` is only allowed in Osc slots.
     bool allowPhase = true;
+    // Emit ADAA variants of tanh and clamp (Shaper slots).
+    bool adaa = false;
 };
 
 struct CompileResult {

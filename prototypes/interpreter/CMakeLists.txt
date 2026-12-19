@@ -45,6 +45,7 @@ target_link_libraries(sqn_core PUBLIC sqn_flags)
 
 add_executable(sqn_bench bench/bench_main.cpp)
 target_link_libraries(sqn_bench PRIVATE sqn_core)
+target_include_directories(sqn_bench PRIVATE bench)
 target_compile_definitions(sqn_bench PRIVATE
     SQN_COMPILER_ID="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
     SQN_BUILD_FLAGS="${CMAKE_BUILD_TYPE} x86-level=${SQN_X86_LEVEL}")
@@ -52,6 +53,7 @@ target_compile_definitions(sqn_bench PRIVATE
 enable_testing()
 add_executable(sqn_tests tests/tests.cpp)
 target_link_libraries(sqn_tests PRIVATE sqn_core)
+target_include_directories(sqn_tests PRIVATE bench)
 add_test(NAME sqn_tests COMMAND sqn_tests)
 
 if(SQN_BUILD_APP)

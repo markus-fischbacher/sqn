@@ -9,7 +9,8 @@ PatchDef kickPatch() {
         {Role::Pitch, "k2 * exp(-(t * k3)^2)"},                          // s1: Gaussian drop in semitones
         {Role::Amp, "exp(-t * k4) * (gate + (1 - gate) * exp(-t_off * 60))"},  // s2
         {Role::Osc, "sin(tau * ph)", 0},                                // s3, pitch source s1
-        {Role::Shaper, "tanh(k1 * s3) / tanh(k1)"},                       // s4
+        // s4: mild drive (k1 = 3), the drop starts high, so 2x oversampling plus ADAA keeps aliasing far below -60 dB
+        {Role::Shaper, "tanh(k1 * s3) / tanh(k1)", -1, 2},
     };
     p.knobs[0] = 3.0f;   // k1 drive
     p.knobs[1] = 36.0f;  // k2 drop depth in semitones
@@ -25,7 +26,8 @@ PatchDef bassPatch() {
         {Role::Pitch, "0.08 * sin(tau * 5 * t) * min(t, 1)"},                       // s1: delayed vibrato
         {Role::Amp, "min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 20))"},   // s2
         {Role::Osc, "0.7 * (2 * ph - 1) + 0.3 * sin(tau * ph)", 0},                  // s3: saw plus sine, pitch source s1
-        {Role::Shaper, "tanh(k1 * s3)"},                                            // s4
+        // s4: soft drive (k1 = 1.5); 2x plus ADAA keeps the shaper's own aliasing at the measurement floor (more drive or high notes: 4x)
+        {Role::Shaper, "tanh(k1 * s3)", -1, 2},
         // s5: cutoff in semitones above the note: 12 base + velocity + a sweep that decays from k2 down to 0
         {Role::Filter, "12 + k4 * vel + k2 * exp(-t * k3)"},
     };

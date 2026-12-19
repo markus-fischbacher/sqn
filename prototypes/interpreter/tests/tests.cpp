@@ -17,7 +17,9 @@
 #include "sqn/engine.h"
 #include "sqn/exec.h"
 #include "sqn/formula.h"
+#include "alias_measure.h"
 #include "sqn/math.h"
+#include "sqn/oversample.h"
 #include "sqn/patches.h"
 
 // ---------------------------------------------------------------- allocation counter
@@ -630,6 +632,287 @@ void testPatchExchange() {
     CHECK(s.activeVoices() == 0);
 }
 
+
+// ---- Oversampling and ADAA -----------------------------------------------
+
+void testOversamplingFilters() {
+    for (int log2 = 1; log2 <= kMaxOsLog2; ++log2) {
+        const int f = 1 << log2;
+        // Zero latency: the impulse response starts at sample 0 (causal, no pre-ringing), and the
+        // round trip up -> down delays the impulse by only a few base samples.
+        OsState u, d;
+        std::vector<float> in(1000, 0.0f), up(1000 * f), out(1000);
+        in[0] = 1.0f;
+        osUp(u, log2, in.data(), 1000, up.data());
+        osDown(d, log2, up.data(), 1000, out.data());
+        CHECK(up[0] != 0.0f);
+        int peak = 0;
+        for (int i = 0; i < 1000; ++i)
+            if (std::fabs(out[i]) > std::fabs(out[peak])) peak = i;
+        CHECK(peak <= 6);
+        CHECK(std::fabs(out[999]) < 1e-9f);  // stable: the response decays
+
+        // Passband gain 1 (within 0.05 dB up to 19 kHz), DC gain 1.
+        for (double hz : {1000.0, 10000.0, 19000.0}) {
+            OsState u2, d2;
+            std::vector<float> x(4000), y(4000 * f), z(4000);
+            for (int i = 0; i < 4000; ++i) x[i] = static_cast<float>(std::sin(2.0 * 3.14159265358979 * hz / 48000.0 * i));
+            osUp(u2, log2, x.data(), 4000, y.data());
+            osDown(d2, log2, y.data(), 4000, z.data());
+            double e = 0, e2 = 0;
+            for (int i = 2000; i < 4000; ++i) {
+                e += static_cast<double>(z[i]) * z[i];
+                e2 += static_cast<double>(x[i]) * x[i];
+            }
+            CHECK(std::fabs(10.0 * std::log10(e / e2)) < 0.05);
+        }
+        OsState u3;
+        std::vector<float> ones(500, 1.0f), upOnes(500 * f);
+        osUp(u3, log2, ones.data(), 500, upOnes.data());
+        CHECK(std::fabs(upOnes[500 * f - 1] - 1.0f) < 1e-5f);
+
+        // Finite and bounded for any input, also huge values and noise; recovers afterwards.
+        OsState u4, d4;
+        std::mt19937 rng(7);
+        std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+        std::vector<float> wild(256), wildUp(256 * f), wildOut(256);
+        bool finite = true;
+        for (int round = 0; round < 200; ++round) {
+            const float scale = round % 3 == 0 ? 3.0e38f : (round % 3 == 1 ? 1.0e30f : 1.0f);
+            for (float& v : wild) v = dist(rng) * scale;
+            osUp(u4, log2, wild.data(), 256, wildUp.data());
+            osDown(d4, log2, wildUp.data(), 256, wildOut.data());
+            for (float v : wildUp) finite = finite && std::isfinite(v);
+            for (float v : wildOut) finite = finite && std::isfinite(v);
+        }
+        CHECK(finite);
+        std::fill(wild.begin(), wild.end(), 0.0f);
+        for (int round = 0; round < 20; ++round) {
+            osUp(u4, log2, wild.data(), 256, wildUp.data());
+            osDown(d4, log2, wildUp.data(), 256, wildOut.data());
+        }
+        CHECK(std::fabs(wildOut[255]) < 1e-6f);
+    }
+}
+
+void testAdaa() {
+    using namespace sqn::math;
+    // ln(cosh) against the library function (double), also far out where cosh overflows.
+    for (double x : {0.0, 1e-8, 0.3, 1.0, 5.0, 19.0, 39.9, 40.1, 300.0, 1e6}) CHECK(std::fabs(logCoshD(x) - std::log(std::cosh(x))) < 1e-9 || x > 300.0);
+    CHECK(std::fabs(logCoshD(1000.0) - (1000.0 - 0.6931471805599453)) < 1e-12);
+    CHECK(logCoshD(-3.0) == logCoshD(3.0));
+
+    // The quotient equals the average of tanh over the step (numeric integration).
+    for (float x1 : {-20.0f, -2.0f, -0.1f, 0.0f, 0.4f, 3.0f, 25.0f})
+        for (float x : {-26.0f, -1.0f, 0.05f, 0.5f, 2.0f, 9.0f}) {
+            if (std::fabs(static_cast<double>(x) - x1) < 1e-3) continue;
+            double acc = 0.0;
+            const int steps = 20000;
+            for (int i = 0; i < steps; ++i) acc += std::tanh(x1 + (static_cast<double>(x) - x1) * (i + 0.5) / steps);
+            double f1 = logCoshD(x1);
+            CHECK(std::fabs(tanhAdaa(x, x1, f1) - acc / steps) < 2e-6);
+            CHECK(f1 == logCoshD(x));  // the cache is updated
+        }
+
+    // Fallback at tiny steps (also exactly equal arguments): the plain function at the midpoint.
+    double f = logCoshD(0.7f);
+    CHECK(std::fabs(tanhAdaa(0.7f, 0.7f, f) - sqn::math::tanh(0.7f)) < 1e-7f);
+    f = logCoshD(0.7f);
+    CHECK(std::fabs(tanhAdaa(0.7f + 4e-6f, 0.7f, f) - std::tanh(0.7 + 2e-6)) < 2e-7);
+    // Just above the threshold the quotient must agree with the fallback (no jump).
+    f = logCoshD(1.3f);
+    const float above = tanhAdaa(1.3f + 2e-5f, 1.3f, f);
+    f = logCoshD(1.3f);
+    const float below = tanhAdaa(1.3f + 5e-6f, 1.3f, f);
+    CHECK(std::fabs(above - below) < 1e-5f);
+    // No history (NaN): plain tanh(x). Never NaN or inf for wild input.
+    double fn = 0.0;
+    CHECK(tanhAdaa(0.5f, std::numeric_limits<float>::quiet_NaN(), fn) == sqn::math::tanh(0.5f));
+    CHECK(fn == logCoshD(0.5f));
+    bool finite = true;
+    for (float x : {0.0f, 1e30f, -1e30f, 3e38f, -3e38f, 1e-30f, std::numeric_limits<float>::quiet_NaN(),
+                    std::numeric_limits<float>::infinity()})
+        for (float x1 : {0.0f, 1e30f, -3e38f, std::numeric_limits<float>::quiet_NaN(), -std::numeric_limits<float>::infinity()}) {
+            double ff = 0.0;
+            const float y = tanhAdaa(x, x1, ff);
+            finite = finite && std::isfinite(y) && std::fabs(y) <= 1.0f;
+            const float c = clampAdaa(x, x1, -1.0f, 1.0f);
+            finite = finite && (std::isnan(c) || (c >= -1.0f && c <= 1.0f));
+        }
+    CHECK(finite);
+
+    // clamp: average of the hard clip.
+    for (float x1 : {-3.0f, -0.5f, 0.2f, 2.0f})
+        for (float x : {-2.5f, -0.9f, 0.7f, 4.0f}) {
+            double acc = 0.0;
+            const int steps = 20000;
+            for (int i = 0; i < steps; ++i) acc += std::clamp(x1 + (static_cast<double>(x) - x1) * (i + 0.5) / steps, -1.0, 1.0);
+            CHECK(std::fabs(clampAdaa(x, x1, -1.0f, 1.0f) - acc / steps) < 1e-6);
+        }
+    CHECK(clampAdaa(3.0f, 2.0f, -1.0f, 1.0f) == 1.0f);   // fully inside the clipped region
+    CHECK(clampAdaa(0.5f, 0.5f, -1.0f, 1.0f) == 0.5f);   // fallback
+    CHECK(clampAdaa(0.5f, 0.0f, 1.0f, -1.0f) == -1.0f);  // lo > hi behaves like the plain clamp
+
+    // The compiler emits ADAA only in Shaper slots and only for values that vary.
+    CompileOptions shaper;
+    shaper.adaa = true;
+    CHECK(compileFormula("tanh(3 * s1) / tanh(k1)", shaper).program.numAdaa == 1);  // tanh(k1) is constant
+    CHECK(compileFormula("clamp(s1, -0.5, 0.5) + tanh(s1 * 2)", shaper).program.numAdaa == 2);
+    CHECK(compileFormula("tanh(3 * s1)").program.numAdaa == 0);
+    CHECK(disassemble(compileFormula("tanh(s1)", shaper).program).find("tanh_adaa") != std::string::npos);
+    std::string many = "tanh(s1)";
+    for (int i = 2; i <= kMaxAdaa + 2; ++i) many += " + tanh(s1 * " + std::to_string(i) + ")";
+    CHECK(compileFormula(many, shaper).program.numAdaa == kMaxAdaa);  // the rest stays plain
+}
+
+// Both executors, with ADAA history kept across calls and across different chunk splits.
+void testAdaaExecutors() {
+    CompileOptions shaper;
+    shaper.adaa = true;
+    const char* formulas[] = {"tanh(5 * s1) / tanh(5)", "clamp(3 * s1, -0.6, 0.8) + 0.5 * tanh(s1 * s1 * 4)"};
+    for (const char* src : formulas) {
+        CompileResult r = compileFormula(src, shaper);
+        CHECK(r.ok && r.program.numAdaa > 0);
+        std::vector<float> sig(512);
+        for (int i = 0; i < 512; ++i) sig[i] = static_cast<float>(std::sin(0.05 * i * (1.0 + 0.01 * i)));
+        auto run = [&](EvalMode mode, int chunk) {
+            Evaluator e;
+            AdaaState st;
+            std::vector<float> out(512);
+            for (int off = 0; off < 512; off += chunk) {
+                for (int i = 0; i < chunk; ++i) e.inputs[static_cast<size_t>(kInSlot0) * kMaxBlock + i] = sig[off + i];
+                execute(r.program, e.ctx(), chunk, out.data() + off, mode, MathKind::Sqn, &st);
+            }
+            return out;
+        };
+        const auto a = run(EvalMode::Block, 128), b = run(EvalMode::PerSample, 128), c = run(EvalMode::Block, 32),
+                   d = run(EvalMode::PerSample, 1);
+        CHECK(a == b);
+        CHECK(a == c);
+        CHECK(a == d);
+        bool finite = true;
+        for (float v : a) finite = finite && std::isfinite(v);
+        CHECK(finite);
+    }
+}
+
+PatchDef shaperPatch(const std::string& shaper, int os, bool adaa, float drive = 1.0f) {
+    PatchDef def;
+    def.name = "os-test";
+    def.slots = {{Role::Pitch, "0"}, {Role::Osc, "0.9 * sin(tau * ph) + 0.4 * (2 * ph - 1)", 0}, {Role::Shaper, shaper}};
+    def.slots[2].oversample = os;
+    def.slots[2].adaa = adaa;
+    def.knobs[0] = drive;
+    return def;
+}
+
+std::vector<float> renderOs(const PatchDef& def, EvalMode mode, int blockSize) {
+    Synth s;
+    s.prepare(48000.0);
+    s.setPatch(compilePatch(def).patch);
+    s.setEvalMode(mode);
+    std::vector<float> out, l(static_cast<size_t>(blockSize)), r(static_cast<size_t>(blockSize));
+    s.noteOn(52, 0.9f);
+    s.noteOn(76, 0.8f);
+    for (int b = 0; b < 12000 / blockSize; ++b) {
+        s.process(l.data(), r.data(), blockSize);
+        out.insert(out.end(), l.begin(), l.end());
+    }
+    return out;
+}
+
+void testOversampledSlot() {
+    for (int os : {1, 2, 4, 8})
+        for (bool adaa : {false, true}) {
+            const PatchDef fixed = shaperPatch("tanh(k1 * s2 * 4) / tanh(k1) + clamp(s2, -0.3, 0.3)", os, adaa, 2.0f);
+            const auto a = renderOs(fixed, EvalMode::Block, 128);
+            CHECK(a == renderOs(fixed, EvalMode::PerSample, 128));  // executors bit-identical
+            CHECK(a == renderOs(fixed, EvalMode::Block, 128));      // deterministic
+            double energy = 0;
+            bool finite = true;
+            for (float x : a) {
+                energy += static_cast<double>(x) * x;
+                finite = finite && std::isfinite(x);
+            }
+            CHECK(finite && energy > 1.0);
+        }
+
+    // No allocation while rendering oversampled voices (including a patch swap path via setPatch before).
+    {
+        PatchDef def = shaperPatch("tanh(k1 * s2) + clamp(s2, -0.5, 0.5)", 8, true, 5.0f);
+        Synth s;
+        s.prepare(48000.0);
+        s.setPatch(compilePatch(def).patch);
+        std::vector<float> l(128), r(128);
+        s.noteOn(48, 1.0f);
+        gAllocations = 0;
+        gCountAllocations = true;
+        for (int i = 0; i < 100; ++i) {
+            if (i == 50) s.noteOn(60, 1.0f);
+            s.process(l.data(), r.data(), 128);
+        }
+        gCountAllocations = false;
+        CHECK(gAllocations.load() == 0);
+    }
+
+    // Extreme drive stays finite and within the limiter.
+    for (int os : {1, 4, 8}) {
+        const auto out = renderOs(shaperPatch("tanh(k1 * s2) * 1e30", os, true, 1e30f), EvalMode::Block, 128);
+        bool ok = true;
+        for (float x : out) ok = ok && std::isfinite(x) && std::fabs(x) <= 1.0f;
+        CHECK(ok);
+    }
+
+    // `sr` inside an oversampled slot is the rate after oversampling (spec decision 9): a gain of sr/48000 scales the output by the factor.
+    double peak[4] = {};
+    int idx = 0;
+    for (int os : {1, 2, 4, 8}) {
+        const auto out = renderOs(shaperPatch("0.05 * s2 * sr / 48000", os, true), EvalMode::Block, 128);
+        for (size_t i = 6000; i < out.size(); ++i) peak[idx] = std::max(peak[idx], static_cast<double>(std::fabs(out[i])));
+        ++idx;
+    }
+    CHECK(std::fabs(peak[1] / peak[0] - 2.0) < 0.05 && std::fabs(peak[2] / peak[0] - 4.0) < 0.1 &&
+          std::fabs(peak[3] / peak[0] - 8.0) < 0.2);
+
+    // Patch rules: oversampling is 1, 2, 4 or 8 and only for Shaper slots.
+    CHECK(compilePatch(shaperPatch("s2", 3, true)).patch == nullptr);
+    PatchDef osc = shaperPatch("s2", 1, true);
+    osc.slots[1].oversample = 2;
+    CHECK(compilePatch(osc).patch == nullptr);
+
+    // Voice history resets at note start: the same note twice gives the same sound.
+    Synth s;
+    s.prepare(48000.0);
+    s.setPatch(compilePatch(shaperPatch("tanh(8 * s2)", 4, true)).patch);
+    std::vector<float> l(128), r(128), first, second;
+    for (int round = 0; round < 2; ++round) {
+        s.noteOn(60, 1.0f);
+        std::vector<float>& dst = round == 0 ? first : second;
+        for (int b = 0; b < 4; ++b) {
+            s.process(l.data(), r.data(), 128);
+            dst.insert(dst.end(), l.begin(), l.end());
+        }
+        s.allNotesOff();
+        for (int b = 0; b < 400; ++b) s.process(l.data(), r.data(), 128);  // let it ring out (no Amp: 2 ms fade)
+        s.setPatch(compilePatch(shaperPatch("tanh(8 * s2)", 4, true)).patch);  // fresh DC filter state as well
+    }
+    CHECK(first == second);
+}
+
+void testAliasing() {
+    // The measurement of the task: a 5 kHz sine through tanh(27 x)/tanh(27), strongest alias up to 20 kHz.
+    const double off1 = alias::measure(5000.0, 27.0f, 1, false).upTo20k;
+    const double on1 = alias::measure(5000.0, 27.0f, 1, true).upTo20k;
+    const double off4 = alias::measure(5000.0, 27.0f, 4, false).upTo20k;
+    const double on4 = alias::measure(5000.0, 27.0f, 4, true).upTo20k;
+    const double on8 = alias::measure(5000.0, 27.0f, 8, true).upTo20k;
+    CHECK(on1 < off1 - 5.0);   // ADAA alone helps
+    CHECK(off4 < off1 - 15.0); // oversampling helps
+    CHECK(on4 < off4 - 10.0);  // both together are best
+    CHECK(on8 < -60.0);        // the PLAN target
+    CHECK(alias::measure(1013.0, 27.0f, 4, true).upTo20k < -60.0);
+}
+
 }  // namespace
 
 int main() {
@@ -656,6 +939,12 @@ int main() {
     testFilterSemitones();
     std::printf("patch exchange\n");
     testPatchExchange();
+    std::printf("oversampling filters, ADAA\n");
+    testOversamplingFilters();
+    testAdaa();
+    testAdaaExecutors();
+    testOversampledSlot();
+    testAliasing();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

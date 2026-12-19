@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,7 @@ inline constexpr int kMaxNodes = 256;     // syntax tree size per formula
 inline constexpr int kMaxDepth = 32;      // nesting depth per formula
 inline constexpr int kMaxTemps = 32;
 inline constexpr int kMaxOperands = 255;  // operand indices fit in uint8_t
+inline constexpr int kMaxAdaa = 8;        // ADAA instructions per slot (each keeps one value per voice)
 
 inline constexpr int kNumKnobs = 64;
 inline constexpr int kNumMacros = 8;
@@ -47,6 +49,21 @@ enum InputId : int {
 enum class Op : uint8_t {
     Copy, Neg, Add, Sub, Mul, Div, Pow, Mod, Lt, Le, Gt, Ge, Eq, Ne, Min, Max, Clamp, Select,
     Sin, Cos, Tanh, Exp, Log, Sqrt, Abs, Floor,
+    // Stateful ADAA variants of Tanh and Clamp, only emitted in Shaper slots. The n-th ADAA
+    // instruction in code order owns history value n (the previous argument, per voice).
+    TanhAdaa, ClampAdaa,
+};
+
+// Per-voice history of the ADAA instructions of one slot (see Op::TanhAdaa).
+struct AdaaState {
+    float x[kMaxAdaa];   // previous argument, NaN = no history yet (note start)
+    double f[kMaxAdaa];  // tanh: ln(cosh) of that argument, so every sample needs only one
+    AdaaState() {
+        for (int i = 0; i < kMaxAdaa; ++i) {
+            x[i] = std::numeric_limits<float>::quiet_NaN();
+            f[i] = 0.0;
+        }
+    }
 };
 
 struct Instr {
@@ -61,6 +78,7 @@ struct Program {
     std::vector<float> constants;   // operand firstConst() + j
     std::vector<float> constBlocks; // each constant repeated kMaxBlock times
     int numTemps = 0;
+    int numAdaa = 0;                // number of ADAA instructions
     uint8_t result = 0;             // operand that holds the formula value
 
     int firstConst() const { return static_cast<int>(inputIds.size()); }
@@ -72,6 +90,11 @@ struct Program {
         return false;
     }
 };
+
+// Inputs that change inside a block (the rest is constant while a voice plays).
+inline bool isVarying(int id) {
+    return id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInPhase || id >= kInSlot0;
+}
 
 const char* opName(Op op);
 std::string disassemble(const Program& p);

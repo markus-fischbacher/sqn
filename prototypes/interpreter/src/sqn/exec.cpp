@@ -8,7 +8,7 @@ namespace sqn {
 namespace {
 
 template <class M>
-void runBlock(const Program& p, const ExecContext& ctx, int n, float* out) {
+void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaState* adaa) {
     using O = Ops<M>;
     const float* src[kMaxOperands + 1];
     const int ni = p.firstConst();
@@ -18,6 +18,7 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out) {
     for (int j = 0; j < nc; ++j) src[ni + j] = p.constBlocks.data() + j * kMaxBlock;
     for (int k = 0; k < p.numTemps; ++k) src[ft + k] = ctx.scratch + k * kMaxBlock;
 
+    int ai = 0;  // index of the next ADAA instruction
     for (const Instr& in : p.code) {
         float* d = ctx.scratch + (in.dst - ft) * kMaxBlock;
         const float* a = src[in.a];
@@ -50,13 +51,35 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out) {
             case Op::Sqrt: for (int i = 0; i < n; ++i) d[i] = O::sqrt(a[i]); break;
             case Op::Abs: for (int i = 0; i < n; ++i) d[i] = O::abs(a[i]); break;
             case Op::Floor: for (int i = 0; i < n; ++i) d[i] = O::floor(a[i]); break;
+            case Op::TanhAdaa: {
+                float prev = adaa->x[ai];
+                double f = adaa->f[ai];
+                for (int i = 0; i < n; ++i) {
+                    const float x = a[i];  // read first: d may share a's buffer
+                    d[i] = math::tanhAdaa(x, prev, f);
+                    prev = x;
+                }
+                adaa->x[ai] = prev;
+                adaa->f[ai++] = f;
+                break;
+            }
+            case Op::ClampAdaa: {
+                float prev = adaa->x[ai];
+                for (int i = 0; i < n; ++i) {
+                    const float x = a[i];
+                    d[i] = math::clampAdaa(x, prev, b[i], c[i]);
+                    prev = x;
+                }
+                adaa->x[ai++] = prev;
+                break;
+            }
         }
     }
     std::memcpy(out, src[p.result], sizeof(float) * static_cast<size_t>(n));
 }
 
 template <class M>
-void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out) {
+void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, AdaaState* adaa) {
     using O = Ops<M>;
     float v[kMaxOperands + 1] = {};
     const float* in[kMaxOperands + 1];
@@ -68,9 +91,17 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out) {
 
     for (int s = 0; s < n; ++s) {
         for (int i = 0; i < ni; ++i) v[i] = in[i][s];
+        int ai = 0;
         for (size_t k = 0; k < count; ++k) {
             const Instr& ins = code[k];
-            v[ins.dst] = O::apply(ins.op, v[ins.a], v[ins.b], v[ins.c]);
+            if (ins.op == Op::TanhAdaa || ins.op == Op::ClampAdaa) {
+                const float x = v[ins.a];
+                v[ins.dst] = ins.op == Op::TanhAdaa ? math::tanhAdaa(x, adaa->x[ai], adaa->f[ai])
+                                                    : math::clampAdaa(x, adaa->x[ai], v[ins.b], v[ins.c]);
+                adaa->x[ai++] = x;
+            } else {
+                v[ins.dst] = O::apply(ins.op, v[ins.a], v[ins.b], v[ins.c]);
+            }
         }
         out[s] = v[p.result];
     }
@@ -78,17 +109,20 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out) {
 
 }  // namespace
 
-void execute(const Program& p, const ExecContext& ctx, int n, float* out, EvalMode mode, MathKind math) {
+void execute(const Program& p, const ExecContext& ctx, int n, float* out, EvalMode mode, MathKind math,
+             AdaaState* adaa) {
+    AdaaState noHistory;
+    if (!adaa) adaa = &noHistory;
     if (mode == EvalMode::Block) {
         if (math == MathKind::Sqn)
-            runBlock<SqnMath>(p, ctx, n, out);
+            runBlock<SqnMath>(p, ctx, n, out, adaa);
         else
-            runBlock<StdMath>(p, ctx, n, out);
+            runBlock<StdMath>(p, ctx, n, out, adaa);
     } else {
         if (math == MathKind::Sqn)
-            runPerSample<SqnMath>(p, ctx, n, out);
+            runPerSample<SqnMath>(p, ctx, n, out, adaa);
         else
-            runPerSample<StdMath>(p, ctx, n, out);
+            runPerSample<StdMath>(p, ctx, n, out, adaa);
     }
 }
 

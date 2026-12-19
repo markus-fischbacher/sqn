@@ -107,14 +107,16 @@ inline float downRec(OsState& state, const float*& in) {
 template <int L>
 inline void upBlock(OsState& state, const float* __restrict in, int m, float* __restrict out) {
     OsState local = state;
-    for (int i = 0; i < m; ++i) upRec<0, L>(local, bound(in[i]), out);
+    float* o = out;  // upRec advances a plain pointer (GCC cannot bind a reference to a restrict one)
+    for (int i = 0; i < m; ++i) upRec<0, L>(local, bound(in[i]), o);
     state = local;
 }
 
 template <int L>
 inline void downBlock(OsState& state, const float* __restrict in, int m, float* __restrict out) {
     OsState local = state;
-    for (int i = 0; i < m; ++i) out[i] = downRec<0, L>(local, in);
+    const float* p = in;
+    for (int i = 0; i < m; ++i) out[i] = downRec<0, L>(local, p);
     state = local;
 }
 

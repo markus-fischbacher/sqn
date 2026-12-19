@@ -1,0 +1,296 @@
+{
+  "_comment": "Single source for all error IDs of the core (formula parser, checker, patch checker). Generated from this file: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (run core/tools/gen_errors.py). IDs are stable forever: never renumber, never reuse. A removed entry moves its id to 'retired'. next_free is the next unused number.",
+  "prefix": "SQN-P",
+  "next_free": 33,
+  "retired": [],
+  "errors": [
+    {
+      "id": 1, "name": "unknown_character", "params": ["char"],
+      "title": {"de": "Unbekanntes Zeichen", "en": "Unknown character"},
+      "message": {"de": "Unbekanntes Zeichen '{char}'", "en": "Unknown character '{char}'"},
+      "was": {"de": "In der Formel steht ein Zeichen, das die Formelsprache nicht kennt.", "en": "The formula contains a character the formula language does not know."},
+      "wo": {"de": "Das Zeichen ist in der Formel markiert. Nicht darstellbare Zeichen erscheinen als Hex-Wert, zum Beispiel 0xC3.", "en": "The character is marked in the formula. Characters that cannot be shown appear as a hex value, for example 0xC3."},
+      "tun": {"de": "Lösche das Zeichen. Erlaubt sind Ziffern, Buchstaben, Unterstrich, runde Klammern und die Zeichen + - * / % ^ < > = ! und das Komma zwischen Argumenten. Sonderzeichen aus Textverarbeitungen (typografische Anführungszeichen, lange Striche) sind nicht erlaubt.", "en": "Delete the character. Allowed are digits, letters, underscore, round brackets, the characters + - * / % ^ < > = ! and the comma between arguments. Special characters from word processors (typographic quotes, long dashes) are not allowed."},
+      "example": {"formula": "t $ 2", "args": ["$"]}
+    },
+    {
+      "id": 2, "name": "single_equals_or_bang", "params": ["char"],
+      "title": {"de": "Einzelnes = oder !", "en": "Single = or !"},
+      "message": {"de": "Ein einzelnes '{char}' ist nicht erlaubt. Zum Vergleichen nimmst du '==' oder '!='", "en": "A single '{char}' is not allowed. Use '==' or '!=' to compare"},
+      "was": {"de": "Ein einzelnes `=` oder `!` bedeutet in der Formelsprache nichts. Formeln haben keine Zuweisungen, und Verneinung gibt es als `!` nicht.", "en": "A single `=` or `!` has no meaning in the formula language. Formulas have no assignments, and there is no `!` negation."},
+      "wo": {"de": "Der Fehler liegt an dem markierten Zeichen.", "en": "The error is at the marked character."},
+      "tun": {"de": "Willst du vergleichen, schreibe `==` (gleich) oder `!=` (ungleich). Willst du etwas umkehren, nimm `select()` oder rechne `1 - x`.", "en": "To compare, write `==` (equal) or `!=` (not equal). To invert something, use `select()` or calculate `1 - x`."},
+      "example": {"formula": "1 = 2", "args": ["="]}
+    },
+    {
+      "id": 3, "name": "wrong_bracket_kind", "params": ["char"],
+      "title": {"de": "Falsche Klammerart", "en": "Wrong kind of bracket"},
+      "message": {"de": "Nur runde Klammern ( ) sind erlaubt, nicht '{char}'", "en": "Only round brackets ( ) are allowed, not '{char}'"},
+      "was": {"de": "Du hast eckige oder geschweifte Klammern benutzt. Die Formelsprache kennt nur runde Klammern.", "en": "You used square or curly brackets. The formula language only knows round brackets."},
+      "wo": {"de": "Der Fehler liegt an der markierten Klammer.", "en": "The error is at the marked bracket."},
+      "tun": {"de": "Ersetze `[ ]` und `{ }` durch `( )`.", "en": "Replace `[ ]` and `{ }` with `( )`."},
+      "example": {"formula": "[t]", "args": ["["]}
+    },
+    {
+      "id": 4, "name": "number_missing_digits", "params": [],
+      "title": {"de": "Ziffern nach dem Dezimalpunkt fehlen", "en": "Digits missing after the decimal point"},
+      "message": {"de": "Nach dem Dezimalpunkt fehlen Ziffern, zum Beispiel 1.0", "en": "A number needs digits after the decimal point, for example 1.0"},
+      "was": {"de": "Eine Zahl endet mit einem Punkt, nach dem keine Ziffer folgt.", "en": "A number ends with a point that is not followed by a digit."},
+      "wo": {"de": "Die Zahl mit dem Punkt ist markiert.", "en": "The number with the point is marked."},
+      "tun": {"de": "Schreibe `1.0` statt `1.`. Eine ganze Zahl brauchst du ohne Punkt: `1`.", "en": "Write `1.0` instead of `1.`. A whole number needs no point: `1`."},
+      "example": {"formula": "1. * t", "args": []}
+    },
+    {
+      "id": 5, "name": "number_no_leading_digit", "params": [],
+      "title": {"de": "Zahl beginnt mit einem Punkt", "en": "Number starts with a point"},
+      "message": {"de": "Eine Zahl muss mit einer Ziffer beginnen, zum Beispiel 0.5", "en": "A number must start with a digit, for example 0.5"},
+      "was": {"de": "Ein Punkt steht ohne Ziffer davor. Die Formelsprache verlangt die Null vor dem Dezimalpunkt.", "en": "A point stands without a digit before it. The formula language requires the zero before the decimal point."},
+      "wo": {"de": "Der Punkt ist markiert.", "en": "The point is marked."},
+      "tun": {"de": "Schreibe `0.5` statt `.5`.", "en": "Write `0.5` instead of `.5`."},
+      "example": {"formula": ".5 * t", "args": []}
+    },
+    {
+      "id": 6, "name": "number_too_large", "params": [],
+      "title": {"de": "Zahl zu groß", "en": "Number too large"},
+      "message": {"de": "Die Zahl ist zu groß", "en": "Number is too large"},
+      "was": {"de": "Die Zahl liegt außerhalb dessen, was die Rechnung mit 32-Bit-Kommazahlen darstellen kann (etwa 3e38).", "en": "The number is outside what the 32-bit floating point calculation can represent (about 3e38)."},
+      "wo": {"de": "Die Zahl ist markiert.", "en": "The number is marked."},
+      "tun": {"de": "Nimm eine kleinere Zahl oder schreibe sie als Rechnung, zum Beispiel `1000 * k1` statt einer riesigen Konstanten.", "en": "Use a smaller number or write it as a calculation, for example `1000 * k1` instead of a huge constant."},
+      "example": {"formula": "1e999", "args": []}
+    },
+    {
+      "id": 7, "name": "formula_empty", "params": [],
+      "title": {"de": "Formel ist leer", "en": "Formula is empty"},
+      "message": {"de": "Die Formel ist leer", "en": "Formula is empty"},
+      "was": {"de": "Im Slot steht keine Formel, nur Leerraum oder gar nichts.", "en": "The slot contains no formula, only blanks or nothing."},
+      "wo": {"de": "Der Fehler liegt am Anfang der Formel.", "en": "The error is at the start of the formula."},
+      "tun": {"de": "Schreibe eine Formel, zum Beispiel `sin(tau * ph)`, oder wähle für den Slot ein Preset.", "en": "Write a formula, for example `sin(tau * ph)`, or pick a preset for the slot."},
+      "example": {"formula": "", "args": []}
+    },
+    {
+      "id": 8, "name": "unexpected_comma", "params": [],
+      "title": {"de": "Unerwartetes Komma", "en": "Unexpected comma"},
+      "message": {"de": "Unerwartetes Komma. Der Dezimalpunkt ist '.', das Komma trennt nur Argumente einer Funktion", "en": "Unexpected ','. The decimal separator is '.', the comma only separates function arguments"},
+      "was": {"de": "Ein Komma steht an einer Stelle, an der kein Funktionsaufruf läuft. Meist ist es als Dezimalzeichen gedacht.", "en": "A comma stands where no function call is running. Most often it was meant as a decimal separator."},
+      "wo": {"de": "Das Komma ist markiert.", "en": "The comma is marked."},
+      "tun": {"de": "Schreibe `1.5` statt `1,5`. Das Komma brauchst du nur zwischen Argumenten, zum Beispiel `pow(2, 3)`.", "en": "Write `1.5` instead of `1,5`. You only need the comma between arguments, for example `pow(2, 3)`."},
+      "example": {"formula": "1,5 * t", "args": []}
+    },
+    {
+      "id": 9, "name": "missing_closing_bracket", "params": [],
+      "title": {"de": "Schließende Klammer fehlt", "en": "Closing bracket missing"},
+      "message": {"de": "Die schließende Klammer ')' fehlt", "en": "Missing closing bracket ')'"},
+      "was": {"de": "Eine Klammer wurde geöffnet und nicht wieder geschlossen.", "en": "A bracket was opened and not closed again."},
+      "wo": {"de": "Die Stelle ist da markiert, an der die Formel endet oder etwas anderes folgt, obwohl `)` nötig wäre.", "en": "The mark is where the formula ends or something else follows although `)` is needed."},
+      "tun": {"de": "Setze die fehlende `)` ein. Zähle die öffnenden und schließenden Klammern.", "en": "Add the missing `)`. Count the opening and closing brackets."},
+      "example": {"formula": "(1 + 2", "args": []}
+    },
+    {
+      "id": 10, "name": "unexpected_closing_bracket", "params": [],
+      "title": {"de": "Überzählige schließende Klammer", "en": "Unexpected closing bracket"},
+      "message": {"de": "Eine schließende Klammer ')' steht an der falschen Stelle", "en": "A closing bracket ')' is in the wrong place"},
+      "was": {"de": "Eine `)` hat keine passende öffnende Klammer, oder vor ihr fehlt ein Wert.", "en": "A `)` has no matching opening bracket, or a value is missing before it."},
+      "wo": {"de": "Die `)` ist markiert.", "en": "The `)` is marked."},
+      "tun": {"de": "Entferne die `)` oder setze die fehlende `(` oder den fehlenden Wert ein.", "en": "Remove the `)` or add the missing `(` or the missing value."},
+      "example": {"formula": "1 + 2)", "args": []}
+    },
+    {
+      "id": 11, "name": "formula_ends_too_early", "params": [],
+      "title": {"de": "Formel endet zu früh", "en": "Formula ends too early"},
+      "message": {"de": "Die Formel endet zu früh. Es fehlt ein Wert", "en": "Formula ends too early. A value is missing"},
+      "was": {"de": "Nach einem Rechenzeichen oder einer öffnenden Klammer folgt nichts mehr.", "en": "Nothing follows after an operator or an opening bracket."},
+      "wo": {"de": "Die Markierung steht am Ende der Formel.", "en": "The mark is at the end of the formula."},
+      "tun": {"de": "Ergänze den fehlenden Wert, zum Beispiel `1 + k1`, oder lösche das überzählige Rechenzeichen.", "en": "Add the missing value, for example `1 + k1`, or delete the extra operator."},
+      "example": {"formula": "1 +", "args": []}
+    },
+    {
+      "id": 12, "name": "expected_operator", "params": [],
+      "title": {"de": "Rechenzeichen fehlt", "en": "Operator missing"},
+      "message": {"de": "Vor dieser Stelle fehlt ein Rechenzeichen", "en": "Expected an operator before this"},
+      "was": {"de": "Zwei Werte stehen nebeneinander, ohne dass dazwischen ein Rechenzeichen steht.", "en": "Two values stand next to each other without an operator between them."},
+      "wo": {"de": "Der zweite Wert ist markiert.", "en": "The second value is marked."},
+      "tun": {"de": "Setze `+`, `-`, `*` oder `/` dazwischen. Ein Malzeichen darfst du nicht weglassen: `2 * t`, nicht `2t`.", "en": "Put `+`, `-`, `*` or `/` between them. You cannot leave out a multiplication sign: `2 * t`, not `2t`."},
+      "example": {"formula": "1 2", "args": []}
+    },
+    {
+      "id": 13, "name": "expected_value", "params": [],
+      "title": {"de": "Wert fehlt", "en": "Value missing"},
+      "message": {"de": "Hier fehlt eine Zahl, ein Eingang oder eine Funktion", "en": "Expected a number, an input or a function"},
+      "was": {"de": "An dieser Stelle muss ein Wert stehen, aber da steht ein Rechenzeichen oder etwas anderes.", "en": "A value must stand here, but there is an operator or something else."},
+      "wo": {"de": "Das störende Zeichen ist markiert.", "en": "The disturbing token is marked."},
+      "tun": {"de": "Setze einen Wert ein (Zahl, Eingang wie `t` oder `k1`, Funktion wie `sin(...)`) oder lösche das Zeichen.", "en": "Add a value (number, input such as `t` or `k1`, function such as `sin(...)`) or delete the token."},
+      "example": {"formula": "1 + * 2", "args": []}
+    },
+    {
+      "id": 14, "name": "unknown_name", "params": ["name"],
+      "title": {"de": "Unbekannter Name", "en": "Unknown name"},
+      "message": {"de": "Der Name '{name}' ist unbekannt", "en": "Unknown name '{name}'"},
+      "was": {"de": "Der Name ist weder ein Eingang (`t`, `ph`, `k1` bis `k64`, `m1` bis `m8`, `s1` bis `s8`, ...) noch eine Konstante (`pi`, `tau`, `phi`, `e`).", "en": "The name is neither an input (`t`, `ph`, `k1` to `k64`, `m1` to `m8`, `s1` to `s8`, ...) nor a constant (`pi`, `tau`, `phi`, `e`)."},
+      "wo": {"de": "Der Name ist markiert.", "en": "The name is marked."},
+      "tun": {"de": "Prüfe die Schreibweise (Kleinbuchstaben) und ob der Regler existiert: es gibt `k1` bis `k64`, nicht `k0` oder `k65`. Die Liste aller Namen steht in der Referenz.", "en": "Check the spelling (lowercase) and whether the knob exists: there are `k1` to `k64`, not `k0` or `k65`. The list of all names is in the reference."},
+      "example": {"formula": "foo", "args": ["foo"]}
+    },
+    {
+      "id": 15, "name": "unknown_function", "params": ["name"],
+      "title": {"de": "Unbekannte Funktion", "en": "Unknown function"},
+      "message": {"de": "Die Funktion '{name}' ist unbekannt", "en": "Unknown function '{name}'"},
+      "was": {"de": "Hinter dem Namen steht eine Klammer, aber es gibt keine Funktion mit diesem Namen.", "en": "A bracket follows the name, but there is no function with this name."},
+      "wo": {"de": "Der Funktionsname ist markiert.", "en": "The function name is marked."},
+      "tun": {"de": "Prüfe die Schreibweise. Die Liste aller Funktionen steht in der Referenz. Ist es ein Eingang (zum Beispiel `k1`), dann lass die Klammer weg.", "en": "Check the spelling. The list of all functions is in the reference. If it is an input (for example `k1`), leave out the bracket."},
+      "example": {"formula": "foo(t)", "args": ["foo"]}
+    },
+    {
+      "id": 16, "name": "wrong_argument_count", "params": ["name", "count"],
+      "title": {"de": "Falsche Anzahl Argumente", "en": "Wrong number of arguments"},
+      "message": {"de": "Falsche Anzahl Argumente bei {name}: erwartet werden {count}", "en": "Wrong number of arguments for {name}: expected {count}"},
+      "was": {"de": "Die Funktion wurde mit zu vielen oder zu wenigen Werten aufgerufen.", "en": "The function was called with too many or too few values."},
+      "wo": {"de": "Markiert ist der Funktionsname, bei zu vielen Argumenten das erste überzählige.", "en": "The function name is marked, with too many arguments the first extra one."},
+      "tun": {"de": "Gib genau so viele Werte an, wie die Meldung nennt, getrennt durch Kommas: `clamp(x, 0, 1)`. Die Referenz zeigt jede Funktion mit Beispiel.", "en": "Give exactly as many values as the message says, separated by commas: `clamp(x, 0, 1)`. The reference shows every function with an example."},
+      "example": {"formula": "sin(t, t)", "args": ["sin", "1"]}
+    },
+    {
+      "id": 17, "name": "function_needs_brackets", "params": ["name"],
+      "title": {"de": "Funktion ohne Klammern", "en": "Function without brackets"},
+      "message": {"de": "{name} braucht Klammern: {name}(...)", "en": "{name} needs brackets: {name}(...)"},
+      "was": {"de": "Der Name einer Funktion steht allein, ohne Klammern und Argumente.", "en": "The name of a function stands alone, without brackets and arguments."},
+      "wo": {"de": "Der Funktionsname ist markiert.", "en": "The function name is marked."},
+      "tun": {"de": "Rufe die Funktion mit Klammern auf: `sin(tau * ph)`. Meintest du einen Eingang? Funktionsnamen sind für Eingänge nicht verfügbar.", "en": "Call the function with brackets: `sin(tau * ph)`. Did you mean an input? Function names cannot be used as inputs."},
+      "example": {"formula": "sin", "args": ["sin"]}
+    },
+    {
+      "id": 18, "name": "source_too_long", "params": ["limit"],
+      "title": {"de": "Formeltext zu lang", "en": "Formula text too long"},
+      "message": {"de": "Der Formeltext ist zu lang (Grenze: {limit} Zeichen)", "en": "Formula text is too long (limit {limit} characters)"},
+      "was": {"de": "Der Text einer Formel ist länger als die erlaubten 4096 Zeichen. Die Länge wird geprüft, bevor die Formel gelesen wird.", "en": "The text of a formula is longer than the allowed 4096 characters. The length is checked before the formula is read."},
+      "wo": {"de": "Die Markierung steht an der Stelle, an der die Grenze überschritten wird.", "en": "The mark is where the limit is exceeded."},
+      "tun": {"de": "Teile die Formel auf mehrere Slots auf (Slots lesen ihre Vorgänger mit `s1`, `s2`, ...) oder kürze sie.", "en": "Split the formula over several slots (slots read their predecessors with `s1`, `s2`, ...) or shorten it."},
+      "example": {"gen": "source_4097_chars", "text": {"de": "Eine Formel aus 4097 Ziffern", "en": "A formula of 4097 digits"}, "args": ["4096"]}
+    },
+    {
+      "id": 19, "name": "formula_too_many_parts", "params": ["limit"],
+      "title": {"de": "Formel hat zu viele Teile", "en": "Formula has too many parts"},
+      "message": {"de": "Die Formel ist zu lang (Grenze: {limit} Teile)", "en": "Formula is too long (limit {limit} parts)"},
+      "was": {"de": "Die Formel besteht aus mehr Zahlen, Eingängen und Funktionen, als ein Slot verarbeiten kann.", "en": "The formula consists of more numbers, inputs and functions than a slot can process."},
+      "wo": {"de": "Die Markierung steht an dem Teil, der die Grenze überschreitet.", "en": "The mark is at the part that exceeds the limit."},
+      "tun": {"de": "Vereinfache die Formel oder teile sie auf mehrere Slots auf.", "en": "Simplify the formula or split it over several slots."},
+      "example": {"gen": "sum_of_200_terms", "text": {"de": "`t + t + t + ...` mit 200 Summanden", "en": "`t + t + t + ...` with 200 terms"}, "args": ["256"]}
+    },
+    {
+      "id": 20, "name": "nested_too_deep", "params": ["limit"],
+      "title": {"de": "Formel zu tief verschachtelt", "en": "Formula nested too deeply"},
+      "message": {"de": "Die Formel ist zu tief verschachtelt (Grenze: {limit} Ebenen)", "en": "Formula is nested too deeply (limit {limit} levels)"},
+      "was": {"de": "Klammern und Funktionsaufrufe stecken tiefer ineinander als erlaubt.", "en": "Brackets and function calls are nested deeper than allowed."},
+      "wo": {"de": "Die Markierung steht an der Stelle, an der die Grenze überschritten wird.", "en": "The mark is where the limit is exceeded."},
+      "tun": {"de": "Rechne Teilergebnisse in einem eigenen Slot aus und lies sie mit `s1`, `s2`, ... weiter.", "en": "Calculate partial results in a separate slot and read them on with `s1`, `s2`, ..."},
+      "example": {"gen": "nested_40_brackets", "text": {"de": "40 öffnende Klammern um `t`", "en": "40 opening brackets around `t`"}, "args": ["32"]}
+    },
+    {
+      "id": 21, "name": "slot_reads_forward", "params": ["slot", "target"],
+      "title": {"de": "Slot liest nach vorn", "en": "Slot reads forward"},
+      "message": {"de": "Slot {slot} kann Slot {target} nicht lesen. Ein Slot liest nur Slots unter seiner Nummer", "en": "Slot {slot} cannot read slot {target}. A slot can only read slots below its number"},
+      "was": {"de": "Eine Formel liest den eigenen oder einen späteren Slot. Slots werden von links nach rechts gerechnet, und eine Rückkopplung gibt es in Version 1 nicht.", "en": "A formula reads its own slot or a later one. Slots are calculated from left to right, and there is no feedback in version 1."},
+      "wo": {"de": "Der Name des gelesenen Slots (`s3`) ist markiert.", "en": "The name of the slot being read (`s3`) is marked."},
+      "tun": {"de": "Lies nur Slots mit kleinerer Nummer. Tausche gegebenenfalls die Reihenfolge der Slots.", "en": "Only read slots with a smaller number. If needed, swap the order of the slots."},
+      "example": {"formula": "s3", "slot": 3, "args": ["3", "3"]}
+    },
+    {
+      "id": 22, "name": "too_many_values", "params": [],
+      "title": {"de": "Zu viele verschiedene Werte", "en": "Too many different values"},
+      "message": {"de": "Die Formel braucht zu viele verschiedene Werte (Zahlen und Eingänge)", "en": "Formula uses too many different values"},
+      "was": {"de": "Die Formel enthält mehr verschiedene Zahlen und Eingänge, als die Rechnung eines Slots aufnehmen kann.", "en": "The formula contains more different numbers and inputs than the calculation of a slot can hold."},
+      "wo": {"de": "Der Fehler gilt für die ganze Formel, die Markierung steht am Anfang.", "en": "The error applies to the whole formula, the mark is at the start."},
+      "tun": {"de": "Benutze Zahlen mehrfach, statt viele ähnliche zu schreiben, oder teile die Formel auf mehrere Slots auf.", "en": "Reuse numbers instead of writing many similar ones, or split the formula over several slots."},
+      "defensive": true, "example": {"text": {"de": "Mit den heutigen Grenzen (256 Teile, 32 Ebenen) nicht auslösbar: Die Formel scheitert vorher an P019 oder P020. Die Prüfung bleibt als Sicherung.", "en": "Cannot be triggered with today's limits (256 parts, 32 levels): the formula fails earlier with P019 or P020. The check stays as a safety net."}, "args": []}
+    },
+    {
+      "id": 23, "name": "too_many_intermediate_values", "params": [],
+      "title": {"de": "Zu viele Zwischenwerte", "en": "Too many intermediate values"},
+      "message": {"de": "Die Formel braucht zu viele Zwischenwerte", "en": "Formula needs too many intermediate values"},
+      "was": {"de": "Die Formel hält gleichzeitig mehr Zwischenergebnisse, als ein Slot speichern kann.", "en": "The formula holds more intermediate results at the same time than a slot can store."},
+      "wo": {"de": "Die Markierung steht an dem Teil, der ein weiteres Zwischenergebnis braucht.", "en": "The mark is at the part that needs one more intermediate result."},
+      "tun": {"de": "Vereinfache die Formel, oder rechne einen Teil in einem eigenen Slot aus.", "en": "Simplify the formula, or calculate a part in a separate slot."},
+      "defensive": true, "example": {"text": {"de": "Mit den heutigen Grenzen (256 Teile, 32 Ebenen) nicht auslösbar: Die Formel scheitert vorher an P019 oder P020. Die Prüfung bleibt als Sicherung.", "en": "Cannot be triggered with today's limits (256 parts, 32 levels): the formula fails earlier with P019 or P020. The check stays as a safety net."}, "args": []}
+    },
+    {
+      "id": 24, "name": "chained_comparison", "params": [],
+      "title": {"de": "Verkettete Vergleiche", "en": "Chained comparisons"},
+      "message": {"de": "Vergleiche lassen sich nicht verketten. Nimm Klammern oder select()", "en": "Comparisons cannot be chained. Use brackets or select()"},
+      "was": {"de": "Zwei Vergleiche stehen ohne Klammern hintereinander, zum Beispiel `1 < 2 < 3`. Das rechnet nicht so, wie es in der Mathematik gelesen wird.", "en": "Two comparisons follow each other without brackets, for example `1 < 2 < 3`. It does not calculate the way it reads in mathematics."},
+      "wo": {"de": "Der zweite Vergleich ist markiert.", "en": "The second comparison is marked."},
+      "tun": {"de": "Setze Klammern, zum Beispiel `(1 < 2) * (2 < 3)`, oder benutze `select()`.", "en": "Add brackets, for example `(1 < 2) * (2 < 3)`, or use `select()`."},
+      "example": {"formula": "1 < 2 < 3", "args": []}
+    },
+    {
+      "id": 25, "name": "input_not_allowed", "params": ["name", "role"],
+      "title": {"de": "Eingang in dieser Rolle nicht lesbar", "en": "Input not readable in this role"},
+      "message": {"de": "'{name}' kann nur in {role}-Slots gelesen werden", "en": "'{name}' can only be read in {role} slots"},
+      "was": {"de": "`x` hat nur in Shaper-Slots einen Sinn (das Signal, das hineinläuft), `ph` nur in Osc-Slots (die Phase).", "en": "`x` only makes sense in Shaper slots (the signal that flows in), `ph` only in Osc slots (the phase)."},
+      "wo": {"de": "Der Name des Eingangs ist markiert.", "en": "The name of the input is marked."},
+      "tun": {"de": "Stelle die Rolle des Slots um, oder lies den Wert eines anderen Slots mit `s1`, `s2`, ...", "en": "Change the role of the slot, or read the value of another slot with `s1`, `s2`, ..."},
+      "example": {"formula": "ph", "role": "Shaper", "args": ["ph", "Osc"]}
+    },
+    {
+      "id": 26, "name": "too_many_stateful", "params": ["limit"],
+      "title": {"de": "Zu viele Operatoren mit Gedächtnis", "en": "Too many operators with memory"},
+      "message": {"de": "Ein Slot darf höchstens {limit} Operatoren mit Gedächtnis haben (integ, delay, smooth, hold)", "en": "A slot can use at most {limit} operators with memory (integ, delay, smooth, hold)"},
+      "was": {"de": "`integ`, `delay`, `smooth` und `hold` merken sich Werte, und dieser Speicher wird für jede Stimme belegt. Deshalb ist die Zahl pro Slot begrenzt.", "en": "`integ`, `delay`, `smooth` and `hold` remember values, and this memory is reserved for every voice. That is why the number per slot is limited."},
+      "wo": {"de": "Der Operator, der die Grenze überschreitet, ist markiert.", "en": "The operator that exceeds the limit is marked."},
+      "tun": {"de": "Verteile die Operatoren auf mehrere Slots oder verzichte auf einige.", "en": "Spread the operators over several slots or leave some out."},
+      "example": {"gen": "17_integ", "text": {"de": "17 mal `integ(t)` addiert", "en": "17 times `integ(t)` added"}, "args": ["16"]}
+    },
+    {
+      "id": 27, "name": "patch_slot_count", "params": ["max"],
+      "title": {"de": "Ungültige Slot-Anzahl", "en": "Invalid number of slots"},
+      "message": {"de": "Ein Patch braucht 1 bis {max} Slots", "en": "A patch needs 1 to {max} slots"},
+      "was": {"de": "Der Patch hat keinen Slot oder mehr Slots, als die Engine hat.", "en": "The patch has no slot or more slots than the engine has."},
+      "wo": {"de": "Der Fehler gilt für den ganzen Patch, nicht für einen einzelnen Slot.", "en": "The error applies to the whole patch, not to a single slot."},
+      "tun": {"de": "Lege zwischen 1 und 8 Slots an.", "en": "Create between 1 and 8 slots."},
+      "example": {"gen": "patch_9_slots", "text": {"de": "Ein Patch mit 9 Slots", "en": "A patch with 9 slots"}, "args": ["8"]}
+    },
+    {
+      "id": 28, "name": "duplicate_role", "params": ["role"],
+      "title": {"de": "Rolle doppelt", "en": "Role used twice"},
+      "message": {"de": "Pro Patch gibt es nur einen {role}-Slot", "en": "Only one {role} slot per patch"},
+      "was": {"de": "Amp, Filter und Gate dürfen in einem Patch nur einmal vorkommen. Weitere Slots mit derselben Rolle wären mehrdeutig.", "en": "Amp, Filter and Gate may only appear once in a patch. More slots with the same role would be ambiguous."},
+      "wo": {"de": "Der zweite Slot mit dieser Rolle ist gemeint.", "en": "The second slot with this role is meant."},
+      "tun": {"de": "Ändere die Rolle des zweiten Slots oder lösche ihn.", "en": "Change the role of the second slot or delete it."},
+      "example": {"gen": "patch_two_amp", "text": {"de": "Ein Patch mit zwei Amp-Slots", "en": "A patch with two Amp slots"}, "args": ["Amp"]}
+    },
+    {
+      "id": 29, "name": "no_osc_slot", "params": [],
+      "title": {"de": "Kein Osc-Slot", "en": "No Osc slot"},
+      "message": {"de": "Ein Patch braucht mindestens einen Osc-Slot", "en": "A patch needs at least one Osc slot"},
+      "was": {"de": "Ohne Osc-Slot gibt es keine Tonquelle, der Patch bliebe stumm.", "en": "Without an Osc slot there is no sound source, the patch would stay silent."},
+      "wo": {"de": "Der Fehler gilt für den ganzen Patch.", "en": "The error applies to the whole patch."},
+      "tun": {"de": "Stelle einen Slot auf die Rolle Osc.", "en": "Set a slot to the Osc role."},
+      "example": {"gen": "patch_no_osc", "text": {"de": "Ein Patch, der nur einen Amp-Slot hat", "en": "A patch that only has an Amp slot"}, "args": []}
+    },
+    {
+      "id": 30, "name": "bad_pitch_source", "params": [],
+      "title": {"de": "Ungültige Tonhöhen-Quelle", "en": "Invalid pitch source"},
+      "message": {"de": "Die Tonhöhen-Quelle eines Osc-Slots muss ein Pitch-Slot mit niedrigerer Nummer sein", "en": "The pitch source of an Osc slot must be a Pitch slot with a lower slot number"},
+      "was": {"de": "Ein Osc-Slot bekommt seine Tonhöhe von einem Slot, der kein Pitch-Slot ist oder weiter rechts steht.", "en": "An Osc slot gets its pitch from a slot that is not a Pitch slot or that stands further right."},
+      "wo": {"de": "Der Osc-Slot mit der falschen Quelle ist gemeint.", "en": "The Osc slot with the wrong source is meant."},
+      "tun": {"de": "Wähle einen Pitch-Slot mit kleinerer Nummer als Quelle, oder wähle keine Quelle (dann gilt die Note).", "en": "Choose a Pitch slot with a smaller number as the source, or choose no source (then the note is used)."},
+      "example": {"gen": "patch_pitch_source_forward", "text": {"de": "Osc in Slot 1 mit Slot 2 (Pitch) als Tonhöhen-Quelle", "en": "Osc in slot 1 with slot 2 (Pitch) as pitch source"}, "args": []}
+    },
+    {
+      "id": 31, "name": "bad_oversampling", "params": [],
+      "title": {"de": "Ungültige Überabtastung", "en": "Invalid oversampling"},
+      "message": {"de": "Überabtastung ist 1, 2, 4 oder 8 und gilt nur in Shaper-Slots", "en": "Oversampling is 1, 2, 4 or 8 and only works in Shaper slots"},
+      "was": {"de": "Der Slot hat eine Überabtastung, die es nicht gibt, oder er ist kein Shaper.", "en": "The slot has an oversampling value that does not exist, or it is not a Shaper."},
+      "wo": {"de": "Der betroffene Slot ist gemeint.", "en": "The affected slot is meant."},
+      "tun": {"de": "Wähle 1, 2, 4 oder 8, und nur bei Shaper-Slots einen Wert über 1.", "en": "Choose 1, 2, 4 or 8, and a value above 1 only for Shaper slots."},
+      "example": {"gen": "patch_osc_oversampling", "text": {"de": "Ein Osc-Slot mit Überabtastung 2", "en": "An Osc slot with oversampling 2"}, "args": []}
+    },
+    {
+      "id": 32, "name": "delay_memory_too_large", "params": [],
+      "title": {"de": "Delay-Speicher zu groß", "en": "Delay memory too large"},
+      "message": {"de": "Die Delays dieses Patches brauchen zu viel Speicher. Nimm weniger Delays oder setze sie in Slots mit langsamer Rechenrate", "en": "The delays of this patch need too much memory. Use fewer delay operators or put them in control-rate slots"},
+      "was": {"de": "Jeder `delay` belegt pro Stimme einen Ringspeicher, und in schnellen Slots (Osc, Shaper) ist er groß. Alle Delays zusammen überschreiten die Grenze von 1 MiB pro Stimme.", "en": "Every `delay` reserves a ring buffer per voice, and in fast slots (Osc, Shaper) it is large. All delays together exceed the limit of 1 MiB per voice."},
+      "wo": {"de": "Der Slot, in dem die Grenze überschritten wird, ist gemeint.", "en": "The slot in which the limit is exceeded is meant."},
+      "tun": {"de": "Nimm weniger `delay`, setze sie in Slots mit langsamer Rechenrate (Pitch, Amp, Filter, Gate) oder senke die Überabtastung.", "en": "Use fewer `delay` operators, put them in slots with slow compute rate (Pitch, Amp, Filter, Gate) or lower the oversampling."},
+      "example": {"gen": "patch_14_delays", "text": {"de": "14 Delays in Osc-Slots", "en": "14 delays in Osc slots"}, "args": []}
+    }
+  ]
+}

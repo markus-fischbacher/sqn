@@ -1,0 +1,38 @@
+# Fuzzing the formula parser, checker, compiler and engine
+
+Formula text will come from the MCP server, so it is untrusted. These checks look for crashes, hangs, undefined
+behaviour, unbounded memory, NaN or infinity at the output, executors that disagree, and output that depends on the
+block size. Details of what is checked: the comment at the top of `fuzz_common.h`.
+
+## 1. Seeded run (ctest, every build)
+
+`sqn_fuzz_run [--seed N] [--scale PERCENT]` is deterministic: the same seed gives the same inputs on every machine, so a failure
+can always be repeated (it prints the input). It runs, in this order: limit cases (nesting 32/33, 4096/4097 characters, 15/16/17 stateful
+operators, huge and deep inputs up to 1.5 MB, NUL, invalid UTF-8), random formulas from the grammar (all functions, inputs, stateful
+operators, roles; both executors and both math libraries compared bit by bit), byte-level mutations of valid formulas, pure garbage, and
+random whole patches (compiled, played with random notes, output checked for NaN/infinity, rendered twice with different `process()`
+splits and compared). Default budget (`--scale 100`): about 10 s in Release, about 40 s with sanitizers. For a longer local hunt use
+other seeds and `--scale 1000`.
+
+## 2. libFuzzer (coverage guided)
+
+`sqn_fuzz_libfuzzer` (`LLVMFuzzerTestOneInput` in `fuzz_libfuzzer.cpp`, input format in its header comment) is built with
+`-DSQN_FUZZ_LIBFUZZER=ON` only where the compiler has `-fsanitize=fuzzer`. AppleClang does not, so on a Mac use Homebrew LLVM,
+or let CI do it (job "Sanitizers + fuzzing Linux clang", 60 s per run):
+
+```sh
+brew install llvm
+cmake -S core -B build-fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSQN_SANITIZE=ON -DSQN_FUZZ_LIBFUZZER=ON \
+      -DCMAKE_CXX_COMPILER=$(brew --prefix llvm)/bin/clang++ -DCMAKE_C_COMPILER=$(brew --prefix llvm)/bin/clang
+cmake --build build-fuzz -j
+mkdir work-corpus && build-fuzz/sqn_fuzz_libfuzzer work-corpus core/fuzz/corpus -max_total_time=600 -max_len=4200
+```
+
+Without libFuzzer, `sqn_fuzz_replay` (always built, ctest `sqn_fuzz_corpus`) replays the seed corpus `corpus/` and any saved
+crash file: `build/sqn_fuzz_replay path/to/crash-file`. Fixed crashes get a regression test in `tests/` and their input can be
+added to `corpus/`. Regenerate the seeds with `sqn_fuzz_run --write-corpus core/fuzz/corpus`.
+
+## 3. Sanitizers
+
+`-DSQN_SANITIZE=ON` builds everything in `core/` with AddressSanitizer and UndefinedBehaviorSanitizer; any UB aborts.
+`ctest` then runs all tests with them.

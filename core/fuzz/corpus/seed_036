@@ -1,0 +1,5 @@
+€0.08 * sin(tau * 5 * t) * min(t, 1)
+min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 20))
+0.7 * (2 * ph - 1) + 0.3 * sin(tau * ph)
+Dtanh(k1 * s3)
+12 + k4 * vel + k2 * exp(-t * k3)

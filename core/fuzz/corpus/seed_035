@@ -1,0 +1,4 @@
+€k2 * exp(-(t * k3)^2)
+exp(-t * k4) * (gate + (1 - gate) * exp(-t_off * 60))
+sin(tau * ph)
+Dtanh(k1 * s3) / tanh(k1)

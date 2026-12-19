@@ -14,15 +14,6 @@ constexpr int kQuietSamples = 32;  // a released voice ends after this many sile
 }
 namespace {
 
-Diagnostic patchDiag(const char* code, std::string msg) {
-    Diagnostic d;
-    d.pos = 0;
-    d.length = 1;
-    d.code = code;
-    d.message = std::move(msg);
-    return d;
-}
-
 // Replaces NaN and infinity by 0. The last safety net after every slot.
 void sanitize(float* x, int n) {
     for (int i = 0; i < n; ++i) {
@@ -64,7 +55,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     p->filterResonance = std::clamp(def.filterResonance, 0.0f, 1.0f);
 
     if (def.slots.empty() || static_cast<int>(def.slots.size()) > kNumSlots) {
-        res.errors.push_back({-1, patchDiag("E120", "A patch needs 1 to 8 slots")});
+        res.errors.push_back({-1, makeDiagnostic(ErrorId::PatchSlotCount, 0, 1, {std::to_string(kNumSlots)})});
         return res;
     }
 
@@ -79,7 +70,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
         const int os = def.slots[s].oversample;
         if (os != 1 && (!(os == 2 || os == 4 || os == 8) || def.slots[s].role != Role::Shaper)) {
-            res.errors.push_back({static_cast<int>(s), patchDiag("E124", "Oversampling is 1, 2, 4 or 8 and only works in Shaper slots")});
+            res.errors.push_back({static_cast<int>(s), makeDiagnostic(ErrorId::BadOversampling, 0, 1)});
             continue;
         }
         CompileResult r = compileFormula(def.slots[s].formula, opt);
@@ -104,7 +95,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         const Role role = p->slots[s].role;
         auto single = [&](int& field, const char* name) {
             if (field >= 0)
-                res.errors.push_back({s, patchDiag("E121", std::string("Only one ") + name + " slot per patch")});
+                res.errors.push_back({s, makeDiagnostic(ErrorId::DuplicateRole, 0, 1, {name})});
             field = s;
         };
         switch (role) {
@@ -118,12 +109,12 @@ PatchCompileResult compilePatch(const PatchDef& def) {
                 if (const int src = p->slots[s].pitchSource;
                     src >= 0 && (src >= s || p->slots[src].role != Role::Pitch))
                     res.errors.push_back(
-                        {s, patchDiag("E123", "The pitch source of an Osc slot must be a Pitch slot with a lower slot number")});
+                        {s, makeDiagnostic(ErrorId::BadPitchSource, 0, 1)});
                 break;
             case Role::Shaper: p->signalSlot = s; break;
         }
     }
-    if (!hasOsc) res.errors.push_back({-1, patchDiag("E122", "A patch needs at least one Osc slot")});
+    if (!hasOsc) res.errors.push_back({-1, makeDiagnostic(ErrorId::NoOscSlot, 0, 1)});
     if (!res.errors.empty()) return res;
 
     // Delay memory: one ring per delay operator and voice. Sized for the highest supported sample rate (times the
@@ -141,7 +132,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
             p->delayOffset[s][k] = stride;
             stride += cap;
             if (stride > static_cast<uint32_t>(kMaxDelayFloatsPerVoice)) {
-                res.errors.push_back({s, patchDiag("E125", "The delays of this patch need too much memory. Use fewer delay operators or put them in control-rate slots")});
+                res.errors.push_back({s, makeDiagnostic(ErrorId::DelayMemoryTooLarge, 0, 1)});
                 return res;
             }
         }
@@ -388,7 +379,12 @@ void Synth::renderChunk(float* left, float* right, int n) {
     for (int ch = 0; ch < 2; ++ch) {
         double x1 = dcX_[ch], y1 = dcY_[ch];
         for (int i = 0; i < n; ++i) {
-            const double x = mixes[ch][i] * 0.5;
+            // Summing many huge voices can overflow float to infinity (or inf - inf = NaN). Clamp per sample, so the
+            // filter state stays finite and the output does not depend on how process() calls are split.
+            float m = mixes[ch][i];
+            m = m > 1e30f ? 1e30f : (m < -1e30f ? -1e30f : m);
+            if (m != m) m = 0.0f;
+            const double x = m * 0.5;
             const double y = x - x1 + r * y1;
             x1 = x;
             y1 = y;

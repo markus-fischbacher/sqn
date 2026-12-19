@@ -2,7 +2,16 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.0.2 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.0.3 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+
+### Änderungen in 1.0.3 (20.12.2026)
+
+Stabile Fehler-IDs und der Fehlerkatalog, entschieden im Auftrag von Markus Fischbacher (Paket 2, Schritt d). Die Sprache selbst ändert sich nicht, kein Patch ändert sich.
+
+- Alle Fehler des Kerns haben jetzt IDs im Format `SQN-P` plus drei Ziffern (`SQN-P014`). Die alten Kennungen E101 bis E125 entfallen (Zuordnung im neuen Abschnitt „Fehler-IDs“). Weil manche alten Kennungen mehrere verschiedene Fälle hatten, sind es jetzt 32 statt 19 Kennungen.
+- Der Fehlerkatalog steht in einer Datei (`core/errors/errors.json`). Daraus entstehen die Hilfeseiten (`docs/help/de/errors/`, `docs/help/en/errors/`) und die Tabelle im Kern. Ein Test prüft, dass jedes Beispiel seine ID auslöst.
+- Der Kern liefert nur ID, Position und Werte für die Platzhalter. Die Texte in Deutsch und Englisch stammen aus dem Katalog.
+- Die Grenze von 4096 Zeichen hat eine eigene ID (`SQN-P018`), getrennt von „zu viele Teile“ (`SQN-P019`).
 
 ### Änderungen in 1.0.2 (20.12.2026)
 
@@ -11,7 +20,7 @@ Festlegungen zu den Operatoren mit Zustand, entschieden von Markus Fischbacher. 
 - `integ` startet bei genau 0, `integ(1)` ist die Zeit seit dem Notenstart.
 - `delay`: höchstens 0,1 s in Audio-Rate-Slots (Osc, Shaper), 1 s in Control-Rate-Slots, bei jeder Samplerate. Der Speicher wird für die höchste unterstützte Samplerate (192 kHz) berechnet, damit ein Patch nie von der aktuellen Samplerate abhängt.
 - `smooth`: Zeitkonstante, startet beim ersten Eingangswert. `hold`: klassisches Sample-and-Hold bei steigender Flanke.
-- Legato: Operatoren mit Zustand laufen weiter. Fehler-IDs E113 (mehr als 16) und E125 (Delay-Grenze) gelten bis zur Umstellung auf `SQN-P012`.
+- Legato: Operatoren mit Zustand laufen weiter. Fehler-IDs: `SQN-P026` (mehr als 16) und `SQN-P032` (Delay-Grenze), seit 1.0.3.
 - Die Grenze von 16 Operatoren ist gemessen (Abschnitt „Grenzen“): Die Kostenregel muss sie mitzählen.
 
 ### Änderungen in 1.0.1 (19.12.2026)
@@ -192,7 +201,7 @@ Jede Funktion ist total: Sie liefert für jede Eingabe eine endliche Zahl (Regel
 Pro Slot gelten diese Grenzen (entschieden am 19.12.2026):
 
 - Höchstens 256 Knoten im Syntaxbaum, Verschachtelungstiefe 32, 32 Zwischenwerte und 4096 Zeichen.
-- Höchstens 16 Operatoren mit Zustand pro Slot (Fehler E113), weil jeder Speicher pro Stimme belegt. Gemessen am Produktcode (32 Stimmen, 16 Operatoren in jedem Slot, 25-Prozent-Budget): 1,2-faches Budget bei einem realistischen Slot-Mix, 1,5-faches bei 8 Osc-Slots und 3,0- bis 3,1-faches bei 1 Osc plus 7 Shapern. Die Grenze von 16 schützt also das Rechenbudget nicht. Die Kostenregel muss Operatoren mit Zustand mitzählen (Aufgabe von Paket 3).
+- Höchstens 16 Operatoren mit Zustand pro Slot (Fehler `SQN-P026`), weil jeder Speicher pro Stimme belegt. Gemessen am Produktcode (32 Stimmen, 16 Operatoren in jedem Slot, 25-Prozent-Budget): 1,2-faches Budget bei einem realistischen Slot-Mix, 1,5-faches bei 8 Osc-Slots und 3,0- bis 3,1-faches bei 1 Osc plus 7 Shapern. Die Grenze von 16 schützt also das Rechenbudget nicht. Die Kostenregel muss Operatoren mit Zustand mitzählen (Aufgabe von Paket 3).
 - Ein Aufruf mit falscher Argumentzahl oder unbekanntem Namen ist ein Parserfehler mit Vorschlag des nächsten passenden Namens.
 
 **Warum diese Grenzen:** Sie begrenzen die Übersetzungszeit von Parser und Compiler, nicht die Rechenlast. Die Messung am schlimmsten Fall hat gezeigt, dass die Tiefe keine Rechenzeit kostet und eine Formel mit 256 Knoten höchstens etwa 8 Zwischenwerte braucht. Die Rechenlast steuert die Kostenregel im nächsten Abschnitt.
@@ -206,11 +215,56 @@ Pro Slot gelten diese Grenzen (entschieden am 19.12.2026):
 | Notenstart | Jede neue Note beginnt mit leerem Zustand: `integ` bei 0, `delay` leer, `smooth` und `hold` ohne Vorgeschichte. Eine Stimme, die abgewürgt wird, behält ihren Zustand während der 2 ms Ausblendung, die neue Note bekommt frischen Zustand | Jede Note klingt gleich, egal was vorher gespielt wurde |
 | `integ(x)` | Summe von `x` mal Zeitschritt, begrenzt auf ±10 000, Zustand in doppelter Genauigkeit. Der Ausgang ist die Summe vor dem Addieren des aktuellen `x`, er beginnt also genau bei 0 und `integ(1)` ist die Zeit seit dem Notenstart | Der Wert ist die Fläche unter der Kurve seit dem Notenstart, und er passt zu `t` |
 | `delay(x, sek)` | `x` von vor `sek` Sekunden, mit Interpolation zwischen den Samples. `sek` ist auf 0 bis 0,1 s in Audio-Rate-Slots und 0 bis 1 s in Control-Rate-Slots begrenzt, bei jeder Samplerate. Am Anfang liefert er 0, bis genug Samples da sind | Die Grenze in Sekunden hält Patches zwischen Sampleraten gleich. Länger als 0,1 s braucht bei Audio-Rate zu viel Speicher pro Stimme |
-| Speicher von `delay` | Der Ring wird für die höchste unterstützte Samplerate (192 kHz) mal Oversampling-Faktor berechnet, nicht für die aktuelle Rate. Pro Stimme und Patch sind höchstens 262 144 Werte (1 MiB) erlaubt, sonst Fehler E125. Das sind 13 Delays in Osc-Slots, 3 in einem 4-fach-Shaper, 1 in einem 8-fach-Shaper, oder alle 128 Delays eines Patches in Control-Rate-Slots. Ein Patch ist damit bei jeder Samplerate gleich gültig. Speicher gibt es für 64 Stimmen (32 klingende plus bis zu 32 ausblendende); Patches mit Delay begrenzen die Stimmenzahl auf 32. Höchstens 64 MiB pro Plugin-Instanz | Der Audio-Thread darf nie Speicher anfordern, und ein Patch darf nicht allein wegen der Samplerate des Hosts ungültig werden. Mehr als 32 klingende Stimmen gibt es im Produkt nicht, jede Note, die eine Stimme verdrängt, hinterlässt für 2 ms eine ausblendende |
+| Speicher von `delay` | Der Ring wird für die höchste unterstützte Samplerate (192 kHz) mal Oversampling-Faktor berechnet, nicht für die aktuelle Rate. Pro Stimme und Patch sind höchstens 262 144 Werte (1 MiB) erlaubt, sonst Fehler `SQN-P032`. Das sind 13 Delays in Osc-Slots, 3 in einem 4-fach-Shaper, 1 in einem 8-fach-Shaper, oder alle 128 Delays eines Patches in Control-Rate-Slots. Ein Patch ist damit bei jeder Samplerate gleich gültig. Speicher gibt es für 64 Stimmen (32 klingende plus bis zu 32 ausblendende); Patches mit Delay begrenzen die Stimmenzahl auf 32. Höchstens 64 MiB pro Plugin-Instanz | Der Audio-Thread darf nie Speicher anfordern, und ein Patch darf nicht allein wegen der Samplerate des Hosts ungültig werden. Mehr als 32 klingende Stimmen gibt es im Produkt nicht, jede Note, die eine Stimme verdrängt, hinterlässt für 2 ms eine ausblendende |
 | `smooth(x, sek)` | Tiefpass erster Ordnung. `sek` ist die Zeitkonstante: Nach `sek` Sekunden hat der Ausgang 63 % einer Stufe erreicht, nach 3 mal `sek` etwa 95 %. `sek` kleiner oder gleich 0 reicht `x` unverändert durch. Der Ausgang startet beim ersten Eingangswert | Die 63-%-Regel ist die übliche Bedeutung einer Zeitkonstante. Der Start beim ersten Wert verhindert ein Hochgleiten von 0 am Notenanfang |
 | `hold(x, trig)` | Klassisches Sample-and-Hold: Steigt `trig` durch 0,5, wird `x` übernommen und bis zur nächsten steigenden Flanke gehalten. Vor der ersten Flanke ist der Wert 0. Ist `trig` schon im ersten Sample hoch, zählt das als Flanke | Gleiche Schwelle wie bei `select`, und der Wert bleibt zwischen den Flanken ruhig |
 | Legato | Ohne neuen Anschlag laufen alle Zustände weiter (Regel für Paket 4, Legato-Modus) | Ein Legato-Übergang ist keine neue Note, also gibt es keinen Neustart |
-| Fehler-IDs | E113 (mehr als 16 Operatoren in einem Slot) und E125 (Delay-Speicher des Patches zu groß) bleiben, bis die IDs auf das Muster `SQN-P012` umgestellt werden | Die Umstellung ist eine eigene Aufgabe |
+| Fehler-IDs | `SQN-P026` (mehr als 16 Operatoren in einem Slot) und `SQN-P032` (Delay-Speicher des Patches zu groß) | Seit 1.0.3 im Format `SQN-P012`, siehe „Fehler-IDs“ |
+
+### Fehler-IDs (1.0.3)
+
+Jede Meldung von Parser, Prüfer und Patch-Prüfer hat eine feste ID im Format `SQN-P012`. Das **P** steht für „Parser und Prüfer“ (Formeltext und Patch). Andere Bereiche bekommen später eigene Buchstaben (zum Beispiel M für den MCP-Server), jeweils mit drei Ziffern.
+
+Regeln, damit IDs verlässlich bleiben:
+
+- Eine ID wird nie wiederverwendet und nie umnummeriert, auch wenn der Fehler entfällt. Ein entfallener Eintrag wird in der Liste `retired` des Katalogs geführt. Ein Test (`gen_errors.py --check`) schlägt fehl, wenn eine Nummer fehlt oder doppelt vergeben ist. Bis zum ersten Release (vor der ersten Beta) darf noch umnummeriert werden, danach nicht mehr.
+- Eine Meldung nennt nach dem Muster aus dem Plan: was ist passiert, wo, was tun. Jede ID hat eine Hilfeseite in Deutsch und Englisch.
+- Der Kern gibt nur die ID, die Fundstelle (Position und Länge in Bytes) und die Werte der Platzhalter zurück. Die Oberfläche, die Hilfe und der MCP-Server holen sich die Texte aus dem Katalog.
+
+| Neue ID | Alt | Bedeutung |
+|---|---|---|
+| `SQN-P001` | E101 | Unbekanntes Zeichen |
+| `SQN-P002` | E101 | Einzelnes `=` oder `!` |
+| `SQN-P003` | E109 | Eckige oder geschweifte Klammer |
+| `SQN-P004` | E108 | Ziffern nach dem Dezimalpunkt fehlen (`1.`) |
+| `SQN-P005` | E108 | Zahl beginnt mit einem Punkt (`.5`) |
+| `SQN-P006` | E108 | Zahl zu groß |
+| `SQN-P007` | E102 | Formel ist leer |
+| `SQN-P008` | E102 | Unerwartetes Komma |
+| `SQN-P009` | E102 | Schließende Klammer fehlt |
+| `SQN-P010` | E102 | Schließende Klammer an falscher Stelle |
+| `SQN-P011` | E102 | Formel endet zu früh |
+| `SQN-P012` | E102 | Rechenzeichen fehlt |
+| `SQN-P013` | E102 | Wert fehlt |
+| `SQN-P014` | E103 | Unbekannter Name |
+| `SQN-P015` | E103 | Unbekannte Funktion |
+| `SQN-P016` | E104 | Falsche Anzahl Argumente |
+| `SQN-P017` | E104 | Funktion ohne Klammern |
+| `SQN-P018` | E105 | Formeltext länger als 4096 Zeichen |
+| `SQN-P019` | E105 | Mehr als 256 Teile |
+| `SQN-P020` | E106 | Verschachtelung tiefer als 32 |
+| `SQN-P021` | E107 | Slot liest einen Slot, der nicht unter ihm liegt |
+| `SQN-P022` | E110 | Zu viele verschiedene Werte (Sicherung, mit den heutigen Grenzen nicht auslösbar) |
+| `SQN-P023` | E110 | Zu viele Zwischenwerte (Sicherung, mit den heutigen Grenzen nicht auslösbar) |
+| `SQN-P024` | E111 | Verkettete Vergleiche |
+| `SQN-P025` | E112 | `x` oder `ph` in der falschen Rolle |
+| `SQN-P026` | E113 | Mehr als 16 Operatoren mit Zustand in einem Slot |
+| `SQN-P027` | E120 | Patch hat 0 oder mehr als 8 Slots |
+| `SQN-P028` | E121 | Rolle doppelt (Amp, Filter, Gate) |
+| `SQN-P029` | E122 | Kein Osc-Slot |
+| `SQN-P030` | E123 | Ungültige Tonhöhen-Quelle |
+| `SQN-P031` | E124 | Ungültige Überabtastung |
+| `SQN-P032` | E125 | Delay-Speicher des Patches zu groß |
 
 ### Rechenkosten und Stimmenzahl
 

@@ -60,3 +60,39 @@ jobs:
           for h in "kick  9e7f9d79ff714aef" "bass  75e6e0111cd59feb" "pad   daa0d0cbc3e857d5"; do
             grep -qF "$h" bench.txt || { echo "::error::render hash mismatch, expected: $h"; exit 1; }
           done
+
+  # New, not a required check (yet): core tests, the seeded fuzz run and a libFuzzer run with AddressSanitizer and
+  # UndefinedBehaviorSanitizer. Any UB or memory error aborts. Always runs (like the build jobs), steps skip for docs-only changes.
+  sanitizers:
+    needs: changes
+    name: Sanitizers + fuzzing Linux clang
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        name: Configure (ASan + UBSan, libFuzzer)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSQN_SANITIZE=ON -DSQN_FUZZ_LIBFUZZER=ON
+      - if: needs.changes.outputs.code == 'true'
+        name: Build
+        run: cmake --build build -j 4
+      - if: needs.changes.outputs.code == 'true'
+        name: Test (core tests, error catalogue, seeded fuzz run, corpus replay)
+        run: ctest --test-dir build --output-on-failure
+      - if: needs.changes.outputs.code == 'true'
+        name: libFuzzer, 60 s on the seed corpus
+        run: |
+          mkdir -p work-corpus
+          ./build/sqn_fuzz_libfuzzer work-corpus fuzz/corpus -max_total_time=60 -max_len=4200 -print_final_stats=1
+      - if: needs.changes.outputs.code == 'true' && failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes
+          path: core/crash-* core/oom-* core/timeout-*
+          if-no-files-found: ignore

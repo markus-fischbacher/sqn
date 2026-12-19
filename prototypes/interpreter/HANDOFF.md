@@ -13,16 +13,18 @@ Read `README.md` in this folder first for build, benchmark and design details.
 
 ## State
 
-- Branch `prototype/spec-v0.1-alignment` (from `main`, not committed or pushed yet): the prototype is aligned with
-  the formula language spec draft v0.1 (see open point 1 below, now done).
+- `main` holds the prototype aligned with the formula language spec draft v0.1 (PR #3, see open point 1), the UI
+  look mockups `docs/look-*.html` (PR #4) and the first CI job (PR #5).
 - Library, benchmark (`sqn_bench`), tests (`sqn_tests`, 20,205 checks) and the JUCE 9.0.7 app (`sqn_proto_app`,
   `-DSQN_BUILD_APP=ON`) build on the M3 Pro (AppleClang 21); tests pass. The app was built but not started.
-  Linux (GCC, Clang) was not re-checked after the alignment.
+- CI (`.github/workflows/prototype.yml`) builds and tests on macOS arm64 (AppleClang), Linux x86 GCC, Linux x86
+  Clang and Linux x86 GCC with AVX2, and fails if a render hash differs from the reference below.
 - New M3 Pro results are in `README.md`: 32 voices, block evaluation, own math: kick 2.8 %, bass 4.2 %,
   pad 3.9 % of one core (budget 25 %). Per-sample / own math: kick 5.7 %, bass 7.0 %, pad 8.4 %.
 - Render hashes (M3, own math) changed with the alignment: `kick ba9492368b697757`, `bass 21c0f0fbd9a02b03`,
-  `pad ce1279c8323505af` (before: `12c493cac6e0239f`, `e4da88573636b183`, `dfe596423978728c`). Equality with x86
-  builds is not re-checked.
+  `pad ce1279c8323505af` (before: `12c493cac6e0239f`, `e4da88573636b183`, `dfe596423978728c`). The first CI run
+  confirmed the same hashes on all four builds, so the aligned prototype is bit-identical on arm64 and x86.
+  When a change alters the sound on purpose, update the hashes in the workflow together with README and this note.
 
 ## Decisions by Maxx
 
@@ -51,8 +53,8 @@ Read `README.md` in this folder first for build, benchmark and design details.
      input; nothing had to be fixed. Precedence (`-2^2 = -4`, `2^3^2 = 512`, unary `+`) already matched the spec.
    - Limit values (nodes, depth, temporaries) are unchanged; they are set after the Phase 0 measurements.
 2. **Licence:** no `LICENSE` file yet; AGPLv3 is decided, "-only" vs "-or-later" is not. Part of the repository
-   basics task (README, CONTRIBUTING, SECURITY.md, CI skeleton).
-3. **No CI** yet.
+   basics task (README, CONTRIBUTING, SECURITY.md).
+3. **CI:** done for the prototype (see State). Windows/MSVC is not in the matrix yet.
 4. Own math is 20 to 40 % slower than Apple's libm on the M3 (faster on x86). Optional later optimization:
    check that Apple Clang vectorizes the own-math loops (`-Rpass-missed=loop-vectorize` on `src/sqn/exec.cpp`),
    cheaper polynomials, avoid computing both tanh branches.
@@ -67,10 +69,11 @@ Read `README.md` in this folder first for build, benchmark and design details.
    only says "interpolate linearly". Control-rate slots reading control-rate slots use tick values to avoid
    stacking delays; check that this is what the spec means.
 9. Unsure: the bass and pad filter knob values were chosen by ear-less estimate (same cutoff as before for note 48),
-   not by listening. Listen in the app and adjust.
+   not by listening. WAV renders old vs. new (notes 36, 48, 60, 72) were made for an A/B check; the new bass keeps
+   the same RMS level across notes (the old one got darker upwards). Maxx still has to listen and adjust.
 
 ## Next steps (suggested)
 
-1. Maxx reviews the alignment (branch `prototype/spec-v0.1-alignment`) and merges it.
+1. Maxx listens to the new bass and pad filter values (open point 9).
 2. Add oversampling and ADAA to the Shaper slot and re-measure against the budget.
-3. Repository basics and a first CI job (macOS build + tests).
+3. Repository basics: `LICENSE`, CONTRIBUTING, SECURITY.md.

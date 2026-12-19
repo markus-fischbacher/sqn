@@ -1,0 +1,31 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, what did you get?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: OS and version, CPU (for example macOS 15, Apple M3)
+    validations: { required: true }
+  - type: input
+    id: daw
+    attributes:
+      label: DAW and plugin format
+      description: For example Ableton Live 12, VST3. Leave empty for standalone or prototypes.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations: { required: true }

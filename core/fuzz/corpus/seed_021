@@ -1,0 +1,1 @@
+8exp(-t * k4) * (gate + (1 - gate) * exp(-t_off * 60))

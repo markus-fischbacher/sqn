@@ -1,0 +1,1 @@
+8clamp(t * 0.8, 0, 1) * (gate + (1 - gate) * exp(-t_off * 3))

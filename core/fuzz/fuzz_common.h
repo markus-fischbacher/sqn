@@ -1,0 +1,462 @@
+// Shared by the deterministic fuzz run (sqn_fuzz_run, ctest) and the libFuzzer harness.
+//
+// Invariants checked for every input (the source text is untrusted: it will come from the MCP server):
+//   - no crash, hang, UB or unbounded memory (the sanitizer builds watch this; a time limit watches hangs),
+//   - a rejected formula gives exactly one well-formed Diagnostic whose ID is in the catalogue,
+//   - an accepted formula runs in both executors with bit-identical results, with both math libraries,
+//   - an accepted patch renders without NaN or infinity at the output, and the output does not depend on how
+//     process() calls are split.
+#pragma once
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "sqn/engine.h"
+#include "sqn/exec.h"
+#include "sqn/formula.h"
+
+namespace sqn::fuzz {
+
+// ---------------------------------------------------------------- random numbers (same sequence everywhere)
+
+struct Rng {
+    uint64_t s;
+    explicit Rng(uint64_t seed) : s(seed * 0x9E3779B97F4A7C15ull + 0x1234567ull) {}
+    uint64_t next() {  // splitmix64
+        uint64_t z = (s += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    }
+    uint32_t below(uint32_t n) { return n == 0 ? 0 : static_cast<uint32_t>(next() % n); }
+    bool chance(uint32_t percent) { return below(100) < percent; }
+    double unit() { return static_cast<double>(next() >> 11) * (1.0 / 9007199254740992.0); }
+    template <class T, size_t N>
+    const T& pick(const T (&a)[N]) { return a[below(static_cast<uint32_t>(N))]; }
+};
+
+// ---------------------------------------------------------------- failure reporting
+
+struct Report {
+    int failures = 0;
+    bool abortOnFailure = false;  // libFuzzer: stop at the first failure so it saves the input
+};
+
+inline std::string escape(const std::string& s) {
+    std::string out;
+    char buf[8];
+    for (unsigned char c : s) {
+        if (c >= 0x20 && c < 0x7f && c != '\\' && c != '"') out += static_cast<char>(c);
+        else {
+            std::snprintf(buf, sizeof buf, "\\x%02x", c);
+            out += buf;
+        }
+        if (out.size() > 600) return out + "...";
+    }
+    return out;
+}
+
+inline void fail(Report& rep, const char* what, const std::string& input) {
+    ++rep.failures;
+    if (rep.failures <= 20) std::printf("FUZZ FAIL: %s\n  input (%zu bytes): \"%s\"\n", what, input.size(), escape(input).c_str());
+    if (rep.abortOnFailure) std::abort();
+}
+
+// ---------------------------------------------------------------- formula generator (structure aware)
+
+struct GenOptions {
+    int slotIndex = kNumSlots;  // slots s1..s{slotIndex} are readable
+    bool errors = false;        // sprinkle deliberate mistakes (otherwise ph, x and slot reads follow the role rules)
+    bool allowPh = true;        // ph only in Osc slots
+    bool allowX = true;         // x only in Shaper slots
+    int maxDepth = 8;
+};
+
+class Gen {
+public:
+    explicit Gen(Rng& rng) : r_(rng) {}
+
+    std::string formula(const GenOptions& o) {
+        o_ = o;
+        return expr(0);
+    }
+
+private:
+    Rng& r_;
+    GenOptions o_;
+
+    std::string number() {
+        static const char* kNums[] = {"0",     "1",      "2",     "0.5",       "0.001",   "100",     "1000000", "0.0",       "12.75",   "3.14159",
+                                      "1e-30", "1e30",   "2.5e-1", "1E+3",     "9999999999", "0.00000001", "3e38", "1e-45",   "0000.5", "007"};
+        if (r_.chance(70)) return r_.pick(kNums);
+        char buf[48];
+        std::snprintf(buf, sizeof buf, "%.*f", static_cast<int>(r_.below(6)), (r_.unit() - 0.5) * std::pow(10.0, static_cast<double>(r_.below(8)) - 3.0));
+        std::string s = buf;
+        return s[0] == '-' ? s.substr(1) : s;
+    }
+
+    std::string input() {
+        const uint32_t k = r_.below(100);
+        if (k < 30) {
+            static const char* kIn[] = {"t", "t_off", "gate", "beat", "beat_frac", "bar", "ph", "x", "note", "vel", "freq", "sr", "pi", "tau", "phi", "e"};
+            const std::string n = r_.pick(kIn);
+            if (!o_.errors && ((n == "ph" && !o_.allowPh) || (n == "x" && !o_.allowX))) return "t";
+            return n;
+        }
+        if (k < 55) return "k" + std::to_string(1 + r_.below(64));
+        if (k < 65) return "m" + std::to_string(1 + r_.below(8));
+        if (o_.slotIndex > 0 && (k < 75 || !o_.errors)) return "s" + std::to_string(1 + r_.below(static_cast<uint32_t>(o_.slotIndex)));
+        return o_.errors ? "s" + std::to_string(1 + r_.below(8)) : "t";
+    }
+
+    std::string atom() { return r_.chance(45) ? number() : input(); }
+
+    std::string call(int depth) {
+        const FunctionSig f = functionAt(static_cast<int>(r_.below(static_cast<uint32_t>(functionCount()))));
+        int arity = f.arity;
+        if (o_.errors && r_.chance(20)) arity = static_cast<int>(r_.below(5));
+        std::string s = f.name;
+        s += "(";
+        for (int i = 0; i < arity; ++i) s += (i ? ", " : "") + expr(depth + 1);
+        return s + ")";
+    }
+
+    std::string expr(int depth) {
+        if (depth >= o_.maxDepth) return atom();
+        const uint32_t k = r_.below(100);
+        if (k < 22) return atom();
+        if (k < 50) return call(depth);
+        if (k < 62) {
+            static const char* kOps[] = {"+", "-", "*", "/", "%", "^"};
+            return expr(depth + 1) + " " + r_.pick(kOps) + " " + expr(depth + 1);
+        }
+        if (k < 70) {
+            static const char* kCmp[] = {"<", "<=", ">", ">=", "==", "!="};
+            const std::string c = expr(depth + 1) + " " + r_.pick(kCmp) + " " + expr(depth + 1);
+            return o_.errors && r_.chance(20) ? c + " < " + expr(depth + 1) : "(" + c + ")";  // chained comparison is an error
+        }
+        if (k < 78) return "-" + expr(depth + 1);
+        if (k < 92) return "(" + expr(depth + 1) + ")";
+        // Operators with state, nested and combined (at most 16 per slot is the rule; exceeding it is an error case).
+        static const char* kState[] = {"integ(", "smooth(", "hold(", "delay("};
+        const char* st = r_.pick(kState);
+        std::string s = st;
+        s += expr(depth + 1);
+        if (st[0] != 'i') s += ", " + (r_.chance(60) ? number() : expr(depth + 1));
+        return s + ")";
+    }
+};
+
+// ---------------------------------------------------------------- byte-level mutations
+
+inline std::string mutate(Rng& r, std::string s, const std::vector<std::string>& seeds) {
+    static const char kInteresting[] = "()+-*/%^<>=!,. \t\n\r_0123456789tkmsx";
+    const int rounds = 1 + static_cast<int>(r.below(4));
+    for (int i = 0; i < rounds; ++i) {
+        switch (r.below(11)) {
+            case 0:  // flip a byte
+                if (!s.empty()) s[r.below(static_cast<uint32_t>(s.size()))] = static_cast<char>(r.below(256));
+                break;
+            case 1:  // insert any byte (NUL, control, invalid UTF-8)
+                s.insert(s.begin() + r.below(static_cast<uint32_t>(s.size() + 1)), static_cast<char>(r.below(256)));
+                break;
+            case 2:  // insert a syntax character
+                s.insert(s.begin() + r.below(static_cast<uint32_t>(s.size() + 1)), kInteresting[r.below(sizeof kInteresting - 1)]);
+                break;
+            case 3:  // delete a range
+                if (!s.empty()) {
+                    const uint32_t a = r.below(static_cast<uint32_t>(s.size()));
+                    s.erase(a, r.below(8) + 1);
+                }
+                break;
+            case 4:  // duplicate a range
+                if (!s.empty()) {
+                    const uint32_t a = r.below(static_cast<uint32_t>(s.size()));
+                    const std::string part = s.substr(a, r.below(16) + 1);
+                    s.insert(r.below(static_cast<uint32_t>(s.size() + 1)), part);
+                }
+                break;
+            case 5:  // truncate
+                s.resize(r.below(static_cast<uint32_t>(s.size() + 1)));
+                break;
+            case 6:  // splice another seed
+                if (!seeds.empty()) {
+                    const std::string& o = seeds[r.below(static_cast<uint32_t>(seeds.size()))];
+                    s = s.substr(0, r.below(static_cast<uint32_t>(s.size() + 1))) + o.substr(r.below(static_cast<uint32_t>(o.size() + 1)));
+                }
+                break;
+            case 7: {  // repeat a chunk many times (deep nesting, long chains, limit boundaries)
+                static const char* kChunks[] = {"(", ")", "-", "+t", "sin(", "^2", "integ(", "delay(t, ", "t+", "1,", "!", "k1*", "--", "(1+"};
+                const std::string chunk = r.pick(kChunks);
+                const uint32_t n = r.chance(50) ? r.below(60) : 1 + r.below(700);
+                std::string rep;
+                for (uint32_t k = 0; k < n; ++k) rep += chunk;
+                s.insert(r.below(static_cast<uint32_t>(s.size() + 1)), rep);
+                break;
+            }
+            case 8:  // invalid / overlong UTF-8 sequences
+                static const char* kUtf[] = {"\xC3\xA4", "\xC0\x80", "\xE2\x82", "\xF0\x9F\x98\x80", "\xFF\xFE", "\xED\xA0\x80", "\xC3", "\x80"};
+                s.insert(r.below(static_cast<uint32_t>(s.size() + 1)), r.pick(kUtf));
+                break;
+            case 9:  // NUL in the middle
+                s.insert(r.below(static_cast<uint32_t>(s.size() + 1)), std::string(1 + r.below(3), '\0'));
+                break;
+            default:  // swap two bytes
+                if (s.size() > 1) std::swap(s[r.below(static_cast<uint32_t>(s.size()))], s[r.below(static_cast<uint32_t>(s.size()))]);
+                break;
+        }
+    }
+    return s;
+}
+
+// ---------------------------------------------------------------- checks
+
+struct Stats {
+    uint64_t compiled = 0, accepted = 0, rejected = 0, executed = 0, patches = 0, patchesOk = 0, rendered = 0;
+    double slowestMs = 0;
+    std::string slowest;
+};
+
+inline bool catalogued(const std::string& code) {
+    for (const ErrorInfo& e : kErrorCatalog)
+        if (code == e.code) return true;
+    return false;
+}
+
+inline void checkDiagnostic(Report& rep, const Diagnostic& d, const std::string& source, bool patchLevel = false) {
+    const ErrorInfo& info = errorInfo(d.id);
+    if (!catalogued(d.code) || d.code != info.code) fail(rep, "diagnostic code not in the catalogue", source);
+    size_t params = *info.params ? 1 : 0;
+    for (const char* c = info.params; *c; ++c) params += *c == '|';
+    if (d.args.size() != params) fail(rep, "diagnostic args do not match the catalogue params", source);
+    bool braceArg = false;  // an argument may itself be '{' (wrong bracket kind)
+    for (const std::string& a : d.args) braceArg |= a.find('{') != std::string::npos;
+    if (d.message.empty() || (!braceArg && d.message.find('{') != std::string::npos)) fail(rep, "diagnostic message not rendered", source);
+    if (d.length < 1) fail(rep, "diagnostic length < 1", source);
+    if (!patchLevel && (d.pos < 0 || d.pos > static_cast<int>(source.size()))) fail(rep, "diagnostic position outside the source", source);
+    if (!patchLevel && d.pos + d.length > static_cast<int>(source.size()) + 1 && d.pos != 0) fail(rep, "diagnostic range outside the source", source);
+}
+
+// Random input buffers, finite but nasty: zeros, denormals, huge values, negative values.
+struct RuntimeBuffers {
+    std::vector<float> in = std::vector<float>(static_cast<size_t>(kNumInputs) * kMaxBlock);
+    std::vector<float> scratch = std::vector<float>(static_cast<size_t>(kMaxTemps) * kMaxBlock);
+    std::vector<float> outA = std::vector<float>(kMaxBlock), outB = std::vector<float>(kMaxBlock);
+
+    void fill(Rng& r) {
+        static const float kV[] = {0.0f, -0.0f, 1.0f, -1.0f, 0.5f, 1e-38f, 1e-45f, -1e-40f, 1e30f, -1e30f, 3.0e38f, -3.0e38f, 60.0f, 0.001f, 440.0f, 48000.0f, 127.0f};
+        for (int id = 0; id < kNumInputs; ++id) {
+            float* p = in.data() + static_cast<size_t>(id) * kMaxBlock;
+            const uint32_t mode = r.below(4);
+            const float base = r.pick(kV);
+            for (int i = 0; i < kMaxBlock; ++i) {
+                if (mode == 0) p[i] = base;
+                else if (mode == 1) p[i] = base + static_cast<float>(i) * 0.013f;
+                else if (mode == 2) p[i] = static_cast<float>((r.unit() - 0.5) * 20.0);
+                else p[i] = r.pick(kV);
+            }
+        }
+    }
+    ExecContext ctx(double dt) {
+        ExecContext c;
+        for (int id = 0; id < kNumInputs; ++id) c.inputs[id] = in.data() + static_cast<size_t>(id) * kMaxBlock;
+        c.scratch = scratch.data();
+        c.dt = dt;
+        return c;
+    }
+};
+
+inline void runProgram(Report& rep, Stats& st, Rng& r, RuntimeBuffers& buf, const Program& prog, const std::string& source) {
+    buf.fill(r);
+    static const double kDt[] = {1.0 / 44100, 1.0 / 48000, 1.0 / 192000, 1.0 / 32, 1.0 / 1500};
+    const double dt = r.pick(kDt);
+    const int n = r.chance(50) ? kMaxBlock : 1 + static_cast<int>(r.below(kMaxBlock));
+    for (MathKind m : {MathKind::Std, MathKind::Sqn}) {
+        // Fresh state for both runs, so stateful operators start identically.
+        std::vector<OpState> opsA(kMaxStateful), opsB(kMaxStateful);
+        AdaaState adaaA, adaaB;
+        execute(prog, buf.ctx(dt), n, buf.outA.data(), EvalMode::Block, m, &adaaA, opsA.data());
+        execute(prog, buf.ctx(dt), n, buf.outB.data(), EvalMode::PerSample, m, &adaaB, opsB.data());
+        if (std::memcmp(buf.outA.data(), buf.outB.data(), static_cast<size_t>(n) * sizeof(float)) != 0)
+            fail(rep, "executors differ (block vs per-sample)", source);
+    }
+    ++st.executed;
+}
+
+inline void checkFormula(Report& rep, Stats& st, Rng& r, RuntimeBuffers& buf, const std::string& source, const CompileOptions& opt, bool execute_ = true) {
+    const auto t0 = std::chrono::steady_clock::now();
+    const CompileResult res = compileFormula(source, opt);
+    ++st.compiled;
+    if (res.ok) {
+        ++st.accepted;
+        if (!res.errors.empty()) fail(rep, "ok result with errors", source);
+        if (res.program.numTemps > kMaxTemps || res.program.numOperands() > kMaxOperands) fail(rep, "program exceeds operand limits", source);
+        if (res.program.code.empty()) fail(rep, "empty program", source);
+        if (execute_) runProgram(rep, st, r, buf, res.program, source);
+    } else {
+        ++st.rejected;
+        if (res.errors.size() != 1) fail(rep, "rejected formula without exactly one diagnostic", source);
+        for (const Diagnostic& d : res.errors) checkDiagnostic(rep, d, source);
+        if (!res.program.code.empty()) fail(rep, "rejected formula left a program", source);
+    }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (ms > st.slowestMs) {
+        st.slowestMs = ms;
+        st.slowest = source.substr(0, 80);
+    }
+    if (ms > 2000.0) fail(rep, "formula took more than 2 s (hang?)", source);
+}
+
+// ---------------------------------------------------------------- patches and rendering
+
+inline Role randomRole(Rng& r) { return static_cast<Role>(r.below(6)); }  // Role has 6 members used by the engine
+
+inline std::string describe(const PatchDef& p) {
+    std::string s = "patch";
+    for (const SlotDef& d : p.slots) s += " | role " + std::to_string(static_cast<int>(d.role)) + " src " + std::to_string(d.pitchSource) + " os " + std::to_string(d.oversample) + ": " + d.formula;
+    return s;
+}
+
+struct NoteEvent {
+    int at;  // sample position
+    int kind;  // 0 noteOn, 1 noteOff, 2 allNotesOff, 3 macro
+    int a;
+    float b;
+};
+
+// Plays `events` and renders `total` samples; `blockSeed` decides how the samples are split into process() calls
+// (events always fall on a call boundary). Returns the left and right channel.
+inline void render(Synth& s, const std::vector<NoteEvent>& events, int total, uint64_t blockSeed, std::vector<float>& left, std::vector<float>& right) {
+    Rng br(blockSeed);
+    left.assign(static_cast<size_t>(total), 0.0f);
+    right.assign(static_cast<size_t>(total), 0.0f);
+    size_t next = 0;
+    int pos = 0;
+    while (pos < total) {
+        while (next < events.size() && events[next].at <= pos) {
+            const NoteEvent& e = events[next++];
+            if (e.kind == 0) s.noteOn(e.a, e.b);
+            else if (e.kind == 1) s.noteOff(e.a);
+            else if (e.kind == 2) s.allNotesOff();
+            else s.setMacro(e.a, e.b);
+        }
+        int n = blockSeed == 0 ? 128 : 1 + static_cast<int>(br.below(blockSeed % 2 ? 700 : 96));
+        n = std::min(n, total - pos);
+        if (next < events.size()) n = std::min(n, std::max(1, events[next].at - pos));
+        s.process(left.data() + pos, right.data() + pos, n);
+        pos += n;
+    }
+}
+
+inline bool allFinite(const std::vector<float>& v) {
+    for (float x : v)
+        if (!(x - x == 0.0f)) return false;
+    return true;
+}
+
+// Compiles `def`; if it is accepted, plays random notes and checks the output.
+inline void checkPatch(Report& rep, Stats& st, Rng& r, const PatchDef& def, bool checkSplit) {
+    ++st.patches;
+    const PatchCompileResult res = compilePatch(def);
+    if (!res.patch) {
+        if (res.errors.empty()) fail(rep, "patch rejected without errors", describe(def));
+        for (const SlotError& e : res.errors) checkDiagnostic(rep, e.diag, describe(def), true);
+        return;
+    }
+    if (!res.errors.empty()) fail(rep, "patch accepted with errors", describe(def));
+    ++st.patchesOk;
+
+    static const double kRates[] = {44100.0, 48000.0, 96000.0};
+    const double rate = r.pick(kRates);
+    std::vector<NoteEvent> events;
+    const int total = 2048 + static_cast<int>(r.below(6000));
+    const int numEvents = 1 + static_cast<int>(r.below(12));
+    for (int i = 0; i < numEvents; ++i) {
+        NoteEvent e;
+        e.at = static_cast<int>(r.below(static_cast<uint32_t>(total)));
+        const uint32_t k = r.below(10);
+        e.kind = k < 5 ? 0 : (k < 8 ? 1 : (k < 9 ? 2 : 3));
+        e.a = e.kind == 3 ? static_cast<int>(r.below(12)) - 2 : static_cast<int>(r.below(150)) - 10;  // out-of-range notes and macro indices on purpose
+        static const float kF[] = {0.0f, 1.0f, 0.5f, -1.0f, 2.0f, 1e30f, -1e30f, 100.0f, 0.001f};
+        e.b = e.kind == 0 ? static_cast<float>(r.unit() * 1.5 - 0.25) : r.pick(kF);
+        events.push_back(e);
+    }
+    std::sort(events.begin(), events.end(), [](const NoteEvent& a, const NoteEvent& b) { return a.at < b.at; });
+    events.insert(events.begin(), NoteEvent{0, 0, 40 + static_cast<int>(r.below(40)), 1.0f});  // always at least one note
+
+    const int poly = 1 + static_cast<int>(r.below(36));  // above 32 on purpose: must be clamped
+    const double beatsPerBar = r.chance(20) ? -3.0 : 4.0;
+    auto make = [&]() {
+        auto s = std::make_unique<Synth>();
+        s->prepare(rate);
+        s->setPolyphony(poly);
+        s->setBeatsPerBar(beatsPerBar);
+        s->setPatch(compilePatch(def).patch);
+        return s;
+    };
+    auto s1 = make();
+    std::vector<float> l1, r1;
+    render(*s1, events, total, 0, l1, r1);
+    ++st.rendered;
+    if (!allFinite(l1) || !allFinite(r1)) fail(rep, "NaN or infinity at the output", describe(def));
+    if (checkSplit) {
+        // The same notes with a different split into process() calls must give the same bits.
+        auto s2 = make();
+        std::vector<float> l2, r2;
+        const uint64_t splitSeed = r.next() | 1;
+        render(*s2, events, total, splitSeed, l2, r2);
+        if (l1 != l2 || r1 != r2) {
+            size_t i = 0;
+            while (i < l1.size() && l1[i] == l2[i] && r1[i] == r2[i]) ++i;
+            std::printf("  split seed %llu\n", static_cast<unsigned long long>(splitSeed));
+            std::printf("  split mismatch at sample %zu of %d: %g vs %g, rate %g, poly %d, beatsPerBar %g, unison %d\n", i, total, i < l1.size() ? l1[i] : 0.0f, i < l2.size() ? l2[i] : 0.0f, rate, poly, beatsPerBar, def.unison);
+            for (const NoteEvent& e : events) std::printf("    event at %d kind %d a %d b %g\n", e.at, e.kind, e.a, e.b);
+            fail(rep, "output depends on the block split", describe(def));
+        }
+    }
+}
+
+// A random patch: 0 to 9 slots, random roles, formulas from the generator, odd settings.
+inline PatchDef randomPatch(Rng& r, Gen& gen, bool errors) {
+    PatchDef p;
+    int n = 1 + static_cast<int>(r.below(8));
+    if (errors && r.chance(8)) n = r.chance(50) ? 0 : 9;
+    bool anyOsc = false;
+    for (int s = 0; s < n; ++s) {
+        SlotDef d;
+        d.role = (s == 0 || r.chance(35)) ? Role::Osc : randomRole(r);
+        if (errors && r.chance(5)) d.role = static_cast<Role>(r.below(8));  // out-of-range role values must not crash
+        anyOsc |= d.role == Role::Osc;
+        if (d.role == Role::Osc && s > 0 && r.chance(60)) d.pitchSource = static_cast<int>(r.below(static_cast<uint32_t>(s)));
+        if (errors && r.chance(5)) d.pitchSource = static_cast<int>(r.below(12)) - 2;
+        static const int kOs[] = {1, 2, 4, 8};
+        if (d.role == Role::Shaper) d.oversample = kOs[r.below(4)];
+        if (errors && r.chance(6)) d.oversample = static_cast<int>(r.below(10));
+        d.adaa = r.chance(50);
+        GenOptions o;
+        o.slotIndex = s;
+        o.allowPh = d.role == Role::Osc;
+        o.allowX = d.role == Role::Shaper;
+        o.errors = errors && r.chance(15);
+        o.maxDepth = 2 + static_cast<int>(r.below(6));
+        d.formula = gen.formula(o);
+        p.slots.push_back(std::move(d));
+    }
+    if (!anyOsc && !p.slots.empty() && !errors) p.slots[0].role = Role::Osc;
+    static const float kK[] = {0.0f, 1.0f, -1.0f, 0.5f, 100.0f, 1e-30f, 1e30f, -1e30f, 36.0f, 0.001f};
+    for (float& k : p.knobs) k = r.chance(30) ? r.pick(kK) : static_cast<float>(r.unit() * 4.0 - 2.0);
+    p.unison = errors ? static_cast<int>(r.below(20)) - 2 : 1 + static_cast<int>(r.below(16));
+    p.unisonDetuneCents = static_cast<float>(r.unit() * 120.0 - 10.0);
+    p.unisonWidth = static_cast<float>(r.unit() * 1.4 - 0.2);
+    p.filterResonance = static_cast<float>(r.unit() * 1.6 - 0.3);
+    return p;
+}
+
+}  // namespace sqn::fuzz

@@ -1,0 +1,1 @@
+8integ(1) + delay(sin(tau * ph), 0.01) + smooth(k1, 0.1) + hold(k2, gate)

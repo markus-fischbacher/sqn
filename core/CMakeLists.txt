@@ -41,6 +41,14 @@ else()
     endif()
 endif()
 
+# AddressSanitizer + UndefinedBehaviorSanitizer for the core and its tests (any UB aborts). Used by the sanitizer CI job
+# and for local runs: cmake -S core -B build-asan -DSQN_SANITIZE=ON
+option(SQN_SANITIZE "Build the core with ASan and UBSan" OFF)
+if(SQN_SANITIZE AND NOT MSVC)
+    target_compile_options(sqn_flags INTERFACE -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
+    target_link_options(sqn_flags INTERFACE -fsanitize=address,undefined)
+endif()
+
 # Warning flags are private to the core targets (consumers like JUCE targets must not inherit them).
 add_library(sqn_warnings INTERFACE)
 if(MSVC)
@@ -50,6 +58,7 @@ else()
 endif()
 
 add_library(sqn_core STATIC
+    src/errors.cpp
     src/formula.cpp
     src/exec.cpp
     src/engine.cpp
@@ -72,3 +81,43 @@ add_executable(sqn_core_tests tests/tests.cpp)
 target_link_libraries(sqn_core_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_core_tests PRIVATE bench)
 add_test(NAME sqn_core_tests COMMAND sqn_core_tests)
+
+# Error catalogue: example formulas must produce their IDs, help pages must exist.
+add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)
+target_link_libraries(sqn_error_catalog_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_error_catalog_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_error_catalog_tests COMMAND sqn_error_catalog_tests)
+
+# Generated files (error_catalog.h, docs/help/*/errors) must be up to date with core/errors/errors.json.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME sqn_error_catalog_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_errors.py --check)
+endif()
+
+# Fuzzing (see fuzz/README.md): deterministic seeded run for ctest.
+add_executable(sqn_fuzz_run fuzz/fuzz_main.cpp)
+target_link_libraries(sqn_fuzz_run PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_fuzz_run COMMAND sqn_fuzz_run)
+
+# The libFuzzer entry point plus a plain main: replays the seed corpus (and saved crash files) on every compiler.
+add_executable(sqn_fuzz_replay fuzz/fuzz_libfuzzer.cpp fuzz/fuzz_replay.cpp)
+target_link_libraries(sqn_fuzz_replay PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_fuzz_corpus COMMAND sqn_fuzz_replay ${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus)
+
+# libFuzzer harness: only where the compiler supports -fsanitize=fuzzer (Linux clang, Homebrew LLVM; not AppleClang).
+# Use together with -DSQN_SANITIZE=ON. Run: build/sqn_fuzz_libfuzzer fuzz/corpus -max_total_time=60
+option(SQN_FUZZ_LIBFUZZER "Build the libFuzzer harness" OFF)
+if(SQN_FUZZ_LIBFUZZER)
+    include(CheckCXXSourceCompiles)
+    set(CMAKE_REQUIRED_FLAGS "-fsanitize=fuzzer")
+    check_cxx_source_compiles("#include <cstddef>\n#include <cstdint>\nextern \"C\" int LLVMFuzzerTestOneInput(const uint8_t*, size_t) { return 0; }" SQN_HAS_LIBFUZZER)
+    unset(CMAKE_REQUIRED_FLAGS)
+    if(SQN_HAS_LIBFUZZER)
+        add_executable(sqn_fuzz_libfuzzer fuzz/fuzz_libfuzzer.cpp)
+        target_link_libraries(sqn_fuzz_libfuzzer PRIVATE sqn_core sqn_warnings)
+        target_compile_options(sqn_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer-no-link)
+        target_link_options(sqn_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer)
+    else()
+        message(WARNING "SQN_FUZZ_LIBFUZZER: this compiler has no -fsanitize=fuzzer (AppleClang?), harness not built. See core/fuzz/README.md")
+    endif()
+endif()

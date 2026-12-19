@@ -14,24 +14,33 @@
 //               arcsin arccos arctan tri saw mtof ftom db
 //               2 arguments: pow min max mod sqr wrapdist gauss
 //               3 arguments: clamp select smoothstep
-//               with state (at most 16 per slot, E113): integ(x) delay(x, sek) smooth(x, sek) hold(x, trig)
+//               with state (at most 16 per slot, SQN-P026): integ(x) delay(x, sek) smooth(x, sek) hold(x, trig)
 #pragma once
 
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "error_catalog.h"
 #include "program.h"
 
 namespace sqn {
 
-// Error codes follow the planned error catalog idea: a stable ID per kind.
+// One error of the parser, checker or patch checker. Language-neutral: ID + position + placeholder values.
+// The catalogue (core/errors/errors.json, generated error_catalog.h) holds the texts in German and English.
 struct Diagnostic {
     int pos = 0;      // byte offset in the formula text
     int length = 1;
-    std::string code; // e.g. "E103"
-    std::string message;
+    ErrorId id{};
+    std::string code; // stable ID, e.g. "SQN-P014"
+    std::vector<std::string> args; // placeholder values in the order of the catalogue entry's params
+    std::string message; // English text rendered from the catalogue (for logs and MCP, never shown as UI text)
 };
+
+// Builds a Diagnostic from the catalogue. `lang` of renderMessage: 'e' = English, 'd' = German.
+Diagnostic makeDiagnostic(ErrorId id, int pos, int length, std::vector<std::string> args = {});
+const ErrorInfo& errorInfo(ErrorId id);
+std::string renderMessage(ErrorId id, const std::vector<std::string>& args, char lang = 'e');
 
 struct CompileOptions {
     // 0-based index of the slot this formula belongs to. The formula may
@@ -54,6 +63,14 @@ struct CompileResult {
     int nodeCount = 0;
     int depth = 0;
 };
+
+// The function library as the parser knows it (name and number of arguments), for the reference, tests and fuzzing.
+struct FunctionSig {
+    const char* name;
+    int arity;
+};
+int functionCount();
+FunctionSig functionAt(int index);
 
 CompileResult compileFormula(std::string_view source, const CompileOptions& options = {});
 

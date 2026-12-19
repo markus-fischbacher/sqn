@@ -39,6 +39,12 @@ void* operator new(std::size_t n) {
     throw std::bad_alloc();
 }
 void* operator new[](std::size_t n) { return operator new(n); }
+// The nothrow forms too (std::stable_sort uses them): otherwise the sanitizer's own operator new is paired with our free().
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept {
+    if (gCountAllocations.load(std::memory_order_relaxed)) gAllocations.fetch_add(1, std::memory_order_relaxed);
+    return std::malloc(n ? n : 1);
+}
+void* operator new[](std::size_t n, const std::nothrow_t& t) noexcept { return operator new(n, t); }
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete[](void* p) noexcept { std::free(p); }
 void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
@@ -125,38 +131,38 @@ void testParser() {
 }
 
 void testErrors() {
-    CHECK(errorCode("") == "E102");
-    CHECK(errorCode("1 +") == "E102");
-    CHECK(errorCode("(1 + 2") == "E102");
-    CHECK(errorCode("1 + 2)") == "E102");
-    CHECK(errorCode("1,5 * t") == "E102");   // comma as decimal point
-    CHECK(errorCode("1. * t") == "E108");
-    CHECK(errorCode(".5 * t") == "E108");
-    CHECK(errorCode("[t]") == "E109");
-    CHECK(errorCode("{t}") == "E109");
-    CHECK(errorCode("t $ 2") == "E101");
-    CHECK(errorCode("foo") == "E103");
-    CHECK(errorCode("foo(t)") == "E103");
-    CHECK(errorCode("k65") == "E103");
-    CHECK(errorCode("k0") == "E103");
-    CHECK(errorCode("sin(t, t)") == "E104");
-    CHECK(errorCode("clamp(t, 1)") == "E104");
-    CHECK(errorCode("sin") == "E104");
-    CHECK(errorCode("s1", 0) == "E107");     // slot 1 cannot read itself
-    CHECK(errorCode("s3", 2) == "E107");     // slot 3 cannot read slot 3
+    CHECK(errorCode("") == "SQN-P007");
+    CHECK(errorCode("1 +") == "SQN-P011");
+    CHECK(errorCode("(1 + 2") == "SQN-P009");
+    CHECK(errorCode("1 + 2)") == "SQN-P010");
+    CHECK(errorCode("1,5 * t") == "SQN-P008");   // comma as decimal point
+    CHECK(errorCode("1. * t") == "SQN-P004");
+    CHECK(errorCode(".5 * t") == "SQN-P005");
+    CHECK(errorCode("[t]") == "SQN-P003");
+    CHECK(errorCode("{t}") == "SQN-P003");
+    CHECK(errorCode("t $ 2") == "SQN-P001");
+    CHECK(errorCode("foo") == "SQN-P014");
+    CHECK(errorCode("foo(t)") == "SQN-P015");
+    CHECK(errorCode("k65") == "SQN-P014");
+    CHECK(errorCode("k0") == "SQN-P014");
+    CHECK(errorCode("sin(t, t)") == "SQN-P016");
+    CHECK(errorCode("clamp(t, 1)") == "SQN-P016");
+    CHECK(errorCode("sin") == "SQN-P017");
+    CHECK(errorCode("s1", 0) == "SQN-P021");     // slot 1 cannot read itself
+    CHECK(errorCode("s3", 2) == "SQN-P021");     // slot 3 cannot read slot 3
     CHECK(errorCode("s2", 2) == "ok");       // slot 3 can read slot 2
 
     std::string deep;
     for (int i = 0; i < 40; ++i) deep += "(";
     deep += "t";
     for (int i = 0; i < 40; ++i) deep += ")";
-    CHECK(errorCode(deep) == "E106");
+    CHECK(errorCode(deep) == "SQN-P020");
 
     std::string longSum = "t";
     for (int i = 0; i < 200; ++i) longSum += " + t";
-    CHECK(errorCode(longSum) == "E105");
+    CHECK(errorCode(longSum) == "SQN-P019");
 
-    CHECK(errorCode(std::string(5000, '1')) == "E105");
+    CHECK(errorCode(std::string(5000, '1')) == "SQN-P018");
 
     // Errors point at the right place.
     CompileResult r = compileFormula("sin(t) + barr");
@@ -265,6 +271,7 @@ void testMathAccuracy() {
     CHECK(math::floor(-2.0f) == -2.0f);
     CHECK(math::floor(1e20f) == 1e20f);
     CHECK(std::isnan(math::floor(NAN)));
+    CHECK(math::exp(NAN) == 1.0f && math::exp2(NAN) == 1.0f);  // fuzz finding: NaN reached an int conversion (UB); NaN counts as 0 like in sin()
     CHECK(math::exp2(3.0f) == 8.0f);
 }
 
@@ -481,13 +488,13 @@ void testComparisonsAndOperators() {
     CHECK(e.eval("2 ^ 2 < 5") == 1.0f);
     CHECK(e.eval("(1 < 2) < 3") == 1.0f);         // brackets make a chain legal
     CHECK(e.eval("-1 < 0") == 1.0f);
-    CHECK(errorCode("1 < 2 < 3") == "E111");
-    CHECK(errorCode("1 == 1 != 0") == "E111");
-    CHECK(errorCode("1 < 2 == 1 > 0") == "E111");
+    CHECK(errorCode("1 < 2 < 3") == "SQN-P024");
+    CHECK(errorCode("1 == 1 != 0") == "SQN-P024");
+    CHECK(errorCode("1 < 2 == 1 > 0") == "SQN-P024");
     CHECK(errorCode("1 < 2 + 3") == "ok");
-    CHECK(errorCode("1 = 2") == "E101");
-    CHECK(errorCode("!1") == "E101");
-    CHECK(errorCode("1 <") == "E102");
+    CHECK(errorCode("1 = 2") == "SQN-P002");
+    CHECK(errorCode("!1") == "SQN-P002");
+    CHECK(errorCode("1 <") == "SQN-P011");
 
     // select: a if c >= 0.5, else b; both branches are always computed.
     CHECK(e.eval("select(1, 5, 7)") == 5.0f);
@@ -499,7 +506,7 @@ void testComparisonsAndOperators() {
     CHECK(std::isfinite(e.eval("select(1, 2, 1 / 0)")));
     e.set(kInKnob0, 1.0f);
     CHECK(e.eval("select(k1, 5, 7)", EvalMode::PerSample) == 5.0f);
-    CHECK(errorCode("select(1, 2)") == "E104");
+    CHECK(errorCode("select(1, 2)") == "SQN-P016");
 
     // % is mod() at * and / precedence, left associative.
     CHECK(near(e.eval("7 % 4"), 3.0f));
@@ -520,10 +527,10 @@ void testComparisonsAndOperators() {
 
 void testPhaseInput() {
     CHECK(errorCode("sin(tau * ph)") == "ok");
-    CHECK(errorCode("phase") == "E103");  // old name, no alias
+    CHECK(errorCode("phase") == "SQN-P014");  // old name, no alias
     CompileOptions notOsc;
     notOsc.allowPhase = false;
-    CHECK(!compileFormula("ph", notOsc).ok && compileFormula("ph", notOsc).errors[0].code == "E112");
+    CHECK(!compileFormula("ph", notOsc).ok && compileFormula("ph", notOsc).errors[0].code == "SQN-P025");
     CHECK(compileFormula("t + 1", notOsc).ok);
 
     // Only Osc slots may read ph, checked per role.
@@ -531,7 +538,7 @@ void testPhaseInput() {
         PatchDef p;
         p.slots = {{Role::Osc, "sin(tau * ph)"}, {role, "ph"}};
         auto c = compilePatch(p);
-        CHECK(!c.patch && !c.errors.empty() && c.errors[0].slot == 1 && c.errors[0].diag.code == "E112");
+        CHECK(!c.patch && !c.errors.empty() && c.errors[0].slot == 1 && c.errors[0].diag.code == "SQN-P025");
     }
 }
 
@@ -573,21 +580,21 @@ void testPitchSources() {
     // Validation: the source must be a Pitch slot with a lower number.
     PatchDef bad = p;
     bad.slots[2].pitchSource = 2;  // itself
-    CHECK(codeOf(bad) == "E123");
+    CHECK(codeOf(bad) == "SQN-P030");
     bad.slots[2].pitchSource = 3;  // later slot
-    CHECK(codeOf(bad) == "E123");
+    CHECK(codeOf(bad) == "SQN-P030");
     bad.slots.push_back({Role::Osc, "sin(tau * ph)", 2});  // source is an Osc slot
     bad.slots[2].pitchSource = 0;
-    CHECK(codeOf(bad) == "E123");
+    CHECK(codeOf(bad) == "SQN-P030");
     bad.slots[3].pitchSource = 1;
     CHECK(codeOf(bad) == "ok");
     PatchDef after = p;  // Pitch slot behind the Osc slot, used as source
     after.slots = {{Role::Osc, "sin(tau * ph)", 1}, {Role::Pitch, "0"}};
-    CHECK(codeOf(after) == "E123");
+    CHECK(codeOf(after) == "SQN-P030");
     PatchDef twoAmps = p;
     twoAmps.slots.push_back({Role::Amp, "1"});
     twoAmps.slots.push_back({Role::Amp, "1"});
-    CHECK(codeOf(twoAmps) == "E121");  // other roles stay single
+    CHECK(codeOf(twoAmps) == "SQN-P028");  // other roles stay single
 }
 
 void testControlRateInterpolation() {
@@ -949,6 +956,32 @@ std::vector<float> renderEvents(const PatchDef& def, EvalMode mode, MathKind mat
     return out;
 }
 
+// Fuzz finding: many voices of a huge signal summed to infinity in the mixer, and the DC filter then gave
+// different output depending on where process() calls split the block.
+bool bitEqual(const std::vector<float>& a, const std::vector<float>& b);
+
+void testHugeSignalBlockSplit() {
+    PatchDef def;
+    def.slots = {{Role::Osc, "3.0e38", -1}};
+    def.unison = 4;
+    auto render = [&](int block) {
+        Synth s;
+        s.prepare(44100.0);
+        s.setPatch(compilePatch(def).patch);
+        s.noteOn(56, 1.0f);
+        std::vector<float> out(3000), r(3000);
+        for (int pos = 0; pos < 3000; pos += block) {
+            if (pos == 1923) s.noteOn(60, 0.6f);
+            s.process(out.data() + pos, r.data() + pos, std::min(block, 3000 - pos));
+        }
+        return out;
+    };
+    const std::vector<float> a = render(128), b = render(1), c = render(37);
+    bool finite = true;
+    for (float v : a) finite = finite && v - v == 0.0f;
+    CHECK(finite && bitEqual(a, b) && bitEqual(a, c));
+}
+
 void testBlockSizeIndependence() {
     // Overlaps, releases, voice stealing (polyphony 6), repeated notes, long tail so voices end.
     std::vector<Ev> events;
@@ -1239,10 +1272,10 @@ void testFunctionLibrary() {
         CHECK(h == g.hash);
     }
     CHECK(std::size(kGolden) == std::size(kNewFunctions));
-    for (const FnSpec& fn : kNewFunctions) CHECK(compileFormula(std::string(fn.name) + "()").errors[0].code == "E104");  // arity
-    CHECK(errorCode("sin1(1, 2)") == "E104" && errorCode("sqr(1)") == "E104" && errorCode("smoothstep(1, 2)") == "E104");
-    CHECK(errorCode("ramp(0.5)") == "E103");  // removed from the language (SPEC 1.0.1)
-    CHECK(errorCode("sign") == "E104" && errorCode("mtof") == "E104");  // function names need brackets
+    for (const FnSpec& fn : kNewFunctions) CHECK(compileFormula(std::string(fn.name) + "()").errors[0].code == "SQN-P016");  // arity
+    CHECK(errorCode("sin1(1, 2)") == "SQN-P016" && errorCode("sqr(1)") == "SQN-P016" && errorCode("smoothstep(1, 2)") == "SQN-P016");
+    CHECK(errorCode("ramp(0.5)") == "SQN-P015");  // removed from the language (SPEC 1.0.1)
+    CHECK(errorCode("sign") == "SQN-P017" && errorCode("mtof") == "SQN-P017");  // function names need brackets
 
     // Constants phi and e.
     CHECK(near(e.eval("phi"), 1.6180340f, 1e-7f) && near(e.eval("e"), 2.7182817f, 1e-7f) && near(e.eval("exp(1) - e"), 0.0f, 1e-5f));
@@ -1260,11 +1293,11 @@ void testTimeInputsAndX() {
         PatchDef p;
         p.slots = {{Role::Osc, "sin1(ph)"}, {role, "x"}};
         auto c = compilePatch(p);
-        CHECK(!c.patch && !c.errors.empty() && c.errors[0].slot == 1 && c.errors[0].diag.code == "E112");
+        CHECK(!c.patch && !c.errors.empty() && c.errors[0].slot == 1 && c.errors[0].diag.code == "SQN-P025");
     }
     CompileOptions noX;
     noX.allowX = false;
-    CHECK(compileFormula("x", noX).errors[0].code == "E112");
+    CHECK(compileFormula("x", noX).errors[0].code == "SQN-P025");
 
     // x is the signal that enters the Shaper (nearest Osc or Shaper slot below): a Shaper with `x` is a pass-through.
     for (int os : {1, 2, 4}) {
@@ -1597,17 +1630,17 @@ void testStatefulOperators() {
         CHECK(bitEqual(r.out, per.out));
     }
 
-    // ---- limit of 16 per slot (E113) and delay memory per patch (E125).
+    // ---- limit of 16 per slot (SQN-P026) and delay memory per patch (SQN-P032).
     {
         std::string f16 = "integ(k1)", f17;
         for (int i = 1; i < 16; ++i) f16 += " + integ(k1 + " + std::to_string(i) + ".0)";
         f17 = f16 + " + hold(k1, k2)";
-        CHECK(errorCode(f16) == "ok" && errorCode(f17) == "E113");
+        CHECK(errorCode(f16) == "ok" && errorCode(f17) == "SQN-P026");
         CHECK(errorCode("smooth(integ(k1), 0.1)") == "ok");
         std::string nested = "k1";
         for (int i = 0; i < 17; ++i) nested = "smooth(" + nested + ", 0.01)";
-        CHECK(errorCode(nested) == "E113");
-        CHECK(errorCode("integ()") == "E104" && errorCode("delay(k1)") == "E104" && errorCode("hold(k1, k2, k3)") == "E104" && errorCode("smooth") == "E104");
+        CHECK(errorCode(nested) == "SQN-P026");
+        CHECK(errorCode("integ()") == "SQN-P016" && errorCode("delay(k1)") == "SQN-P016" && errorCode("hold(k1, k2, k3)") == "SQN-P016" && errorCode("smooth") == "SQN-P017");
 
         // Delay memory is counted at the highest supported sample rate (192 kHz), so it never depends on the host rate:
         // 0.1 s = 19202 floats per Osc delay (13 fit in 262144), 76802 per 4x Shaper delay (3 fit), 153602 per 8x (1 fits).
@@ -1620,9 +1653,9 @@ void testStatefulOperators() {
             for (int i = 0; i < ctrlSlots; ++i) p.slots.push_back({Role::Amp, "0.5 + 0.01 * delay(k1, 1.0)", -1});
             return compilePatch(p);
         };
-        CHECK(delays(13, 0).patch != nullptr && delays(14, 0).errors[0].diag.code == "E125");
-        CHECK(delays(3, 4).patch != nullptr && delays(4, 4).errors[0].diag.code == "E125");
-        CHECK(delays(1, 8).patch != nullptr && delays(2, 8).errors[0].diag.code == "E125");
+        CHECK(delays(13, 0).patch != nullptr && delays(14, 0).errors[0].diag.code == "SQN-P032");
+        CHECK(delays(3, 4).patch != nullptr && delays(4, 4).errors[0].diag.code == "SQN-P032");
+        CHECK(delays(1, 8).patch != nullptr && delays(2, 8).errors[0].diag.code == "SQN-P032");
         CHECK(delays(1, 2).patch != nullptr && delays(6, 2).patch != nullptr && delays(7, 2).patch == nullptr);  // 38402 per 2x delay
         PatchDef cp;  // 8 control-rate slots x 16 delays of 1 s (1602 floats each) fit
         for (int s = 0; s < 8; ++s) {
@@ -1819,6 +1852,7 @@ int main() {
     testAliasing();
     std::printf("block-size independence\n");
     testBlockSizeIndependence();
+    testHugeSignalBlockSplit();
     testFunctionPatchBlockInvariance();
     std::printf("operators with state\n");
     testStatefulOperators();

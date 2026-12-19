@@ -1,0 +1,1 @@
+8select(t < 1, tanh(x), clamp(x, -1, 1))

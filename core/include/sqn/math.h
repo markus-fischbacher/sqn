@@ -37,6 +37,7 @@ inline float floor(float x) {
 // 2^x. Splits x into a whole part (put into the exponent bits) and a rest
 // in [-0.5, 0.5] (a polynomial of degree 7, error about 1e-9).
 inline float exp2(float x) {
+    x = (x == x) ? x : 0.0f;  // NaN would reach an int conversion (undefined behaviour); same rule as sin()
     x = x < -126.0f ? -126.0f : x;
     x = x > 127.0f ? 127.0f : x;
     const float i = floor(x + 0.5f);
@@ -58,6 +59,7 @@ inline float exp2(float x) {
 inline float exp(float x) {
     constexpr float kLn2Hi = 0.693145751953125f;
     constexpr float kLn2Lo = 1.428606765330187045e-06f;
+    x = (x == x) ? x : 0.0f;  // NaN would reach an int conversion (undefined behaviour); same rule as sin()
     x = x < -87.0f ? -87.0f : x;
     x = x > 88.0f ? 88.0f : x;
     const float n = floor(x * kLog2e + 0.5f);

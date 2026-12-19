@@ -30,13 +30,8 @@ struct CompileError {
     Diagnostic diag;
 };
 
-Diagnostic makeDiag(int pos, int len, const char* code, std::string message) {
-    Diagnostic d;
-    d.pos = pos;
-    d.length = len < 1 ? 1 : len;
-    d.code = code;
-    d.message = std::move(message);
-    return d;
+Diagnostic makeDiag(int pos, int len, ErrorId id, std::vector<std::string> args = {}) {
+    return makeDiagnostic(id, pos, len, std::move(args));
 }
 
 bool isIdentStart(char c) { return std::isalpha(static_cast<unsigned char>(c)) || c == '_'; }
@@ -60,8 +55,7 @@ std::vector<Token> lex(std::string_view s) {
             if (j < s.size() && s[j] == '.') {
                 ++j;
                 if (j >= s.size() || !isDigit(s[j]))
-                    throw CompileError{makeDiag(t.pos, static_cast<int>(j - i), "E108",
-                                                "A number needs digits after the decimal point, for example 1.0")};
+                    throw CompileError{makeDiag(t.pos, static_cast<int>(j - i), ErrorId::NumberMissingDigits)};
                 while (j < s.size() && isDigit(s[j])) ++j;
             }
             if (j < s.size() && (s[j] == 'e' || s[j] == 'E')) {
@@ -75,7 +69,7 @@ std::vector<Token> lex(std::string_view s) {
             const std::string text(s.substr(i, j - i));
             const double v = std::strtod(text.c_str(), nullptr);
             if (!std::isfinite(v) || std::fabs(v) > 3.0e38)
-                throw CompileError{makeDiag(t.pos, static_cast<int>(j - i), "E108", "Number is too large")};
+                throw CompileError{makeDiag(t.pos, static_cast<int>(j - i), ErrorId::NumberTooLarge)};
             t.kind = Tok::Number;
             t.number = static_cast<float>(v);
             t.len = static_cast<int>(j - i);
@@ -109,24 +103,20 @@ std::vector<Token> lex(std::string_view s) {
                     break;
                 case '=': case '!':
                     if (i + 1 >= s.size() || s[i + 1] != '=')
-                        throw CompileError{makeDiag(t.pos, 1, "E101",
-                                                    c == '=' ? "A single '=' is not allowed. Use '==' to compare"
-                                                             : "A single '!' is not allowed. Use '!=' to compare")};
+                        throw CompileError{makeDiag(t.pos, 1, ErrorId::SingleEqualsOrBang, {std::string(1, c)})};
                     t.kind = c == '=' ? Tok::Eq : Tok::Ne;
                     t.len = 2;
                     break;
                 case '[': case ']': case '{': case '}':
-                    throw CompileError{makeDiag(t.pos, 1, "E109",
-                                                "Only round brackets ( ) are allowed")};
+                    throw CompileError{makeDiag(t.pos, 1, ErrorId::WrongBracketKind, {std::string(1, c)})};
                 case '.':
-                    throw CompileError{makeDiag(t.pos, 1, "E108",
-                                                "A number must start with a digit, for example 0.5")};
+                    throw CompileError{makeDiag(t.pos, 1, ErrorId::NumberNoLeadingDigit)};
                 default: {
-                    char buf[64];
-                    std::snprintf(buf, sizeof buf, "Unknown character '%c'", c);
-                    if (static_cast<unsigned char>(c) >= 0x80)
-                        std::snprintf(buf, sizeof buf, "Unknown character (not ASCII)");
-                    throw CompileError{makeDiag(t.pos, 1, "E101", buf)};
+                    // Printable ASCII is shown as is, everything else (NUL, control, UTF-8 bytes) as a hex value.
+                    char buf[8];
+                    if (c >= 0x20 && c < 0x7f) std::snprintf(buf, sizeof buf, "%c", c);
+                    else std::snprintf(buf, sizeof buf, "0x%02X", static_cast<unsigned>(static_cast<unsigned char>(c)));
+                    throw CompileError{makeDiag(t.pos, 1, ErrorId::UnknownCharacter, {buf})};
                 }
             }
             i += static_cast<size_t>(t.len);
@@ -174,7 +164,7 @@ constexpr FunctionInfo kFunctions[] = {
     {"mtof", Op::Mtof, 1},   {"ftom", Op::Ftom, 1},   {"db", Op::Db, 1},
     // Operators with state (SPEC "Mit Zustand"): never constant-folded, at most kMaxStateful per formula.
     {"integ", Op::Integ, 1}, {"delay", Op::Delay, 2}, {"smooth", Op::Smooth, 2}, {"hold", Op::Hold, 2},
-    // `ramp` was removed from the language (SPEC 1.0.1); the name stays unknown (E103).
+    // `ramp` was removed from the language (SPEC 1.0.1); the name stays unknown (SQN-P015 / SQN-P014).
 };
 
 const FunctionInfo* findFunction(std::string_view name) {
@@ -202,10 +192,9 @@ public:
         const int root = parseExpr();
         if (peek().kind != Tok::End) {
             const Token& t = peek();
-            if (t.kind == Tok::Comma)
-                fail(t, "E102", "Unexpected ','. Use '.' as decimal point, ',' only separates function arguments");
-            if (t.kind == Tok::RParen) fail(t, "E102", "Closing bracket without opening bracket");
-            fail(t, "E102", "Expected an operator before this");
+            if (t.kind == Tok::Comma) fail(t, ErrorId::UnexpectedComma);
+            if (t.kind == Tok::RParen) fail(t, ErrorId::UnexpectedClosingBracket);
+            fail(t, ErrorId::ExpectedOperator);
         }
         return root;
     }
@@ -214,23 +203,22 @@ private:
     const Token& peek() const { return toks_[pos_]; }
     const Token& next() { return toks_[pos_++]; }
 
-    [[noreturn]] void fail(const Token& t, const char* code, std::string msg) {
-        throw CompileError{makeDiag(t.pos, t.len, code, std::move(msg))};
+    [[noreturn]] void fail(const Token& t, ErrorId id, std::vector<std::string> args = {}) {
+        throw CompileError{makeDiag(t.pos, t.len, id, std::move(args))};
     }
 
     struct NestGuard {
         Parser& p;
         explicit NestGuard(Parser& parser, const Token& at) : p(parser) {
             if (++p.nesting_ > kMaxDepth)
-                p.fail(at, "E106", "Formula is nested too deeply (limit " + std::to_string(kMaxDepth) + ")");
+                p.fail(at, ErrorId::NestedTooDeep, {std::to_string(kMaxDepth)});
         }
         ~NestGuard() { --p.nesting_; }
     };
 
     int add(Node n) {
         if (static_cast<int>(nodes_.size()) >= kMaxNodes)
-            throw CompileError{makeDiag(n.pos, n.len, "E105",
-                                        "Formula is too long (limit " + std::to_string(kMaxNodes) + " parts)")};
+            throw CompileError{makeDiag(n.pos, n.len, ErrorId::FormulaTooManyParts, {std::to_string(kMaxNodes)})};
         nodes_.push_back(n);
         return static_cast<int>(nodes_.size()) - 1;
     }
@@ -254,7 +242,7 @@ private:
         next();
         const int right = parseAdditive();
         if (compareOp(peek().kind) != Op::Copy)
-            fail(peek(), "E111", "Comparisons cannot be chained. Use brackets or select()");
+            fail(peek(), ErrorId::ChainedComparison);
         return apply(cmp, op.pos, op.len, {left, right});
     }
 
@@ -331,29 +319,29 @@ private:
             case Tok::LParen: {
                 NestGuard g(*this, t);
                 const int inner = parseExpr();
-                if (peek().kind != Tok::RParen) fail(peek(), "E102", "Missing closing bracket ')'");
+                if (peek().kind != Tok::RParen) fail(peek(), ErrorId::MissingClosingBracket);
                 next();
                 return inner;
             }
             case Tok::Ident: return parseName(t);
-            case Tok::End: fail(t, "E102", "Formula ends too early");
-            case Tok::RParen: fail(t, "E102", "Expected a value before ')'");
-            case Tok::Comma: fail(t, "E102", "Unexpected ','. Use '.' as decimal point");
-            default: fail(t, "E102", "Expected a number, an input or a function");
+            case Tok::End: fail(t, ErrorId::FormulaEndsTooEarly);
+            case Tok::RParen: fail(t, ErrorId::UnexpectedClosingBracket);
+            case Tok::Comma: fail(t, ErrorId::UnexpectedComma);
+            default: fail(t, ErrorId::ExpectedValue);
         }
     }
 
     int parseName(const Token& t) {
         const std::string_view name = t.text;
         if (const FunctionInfo* f = findFunction(name)) {
-            if (peek().kind != Tok::LParen) fail(t, "E104", std::string(f->name) + " needs brackets: " + f->name + "(...)");
+            if (peek().kind != Tok::LParen) fail(t, ErrorId::FunctionNeedsBrackets, {f->name});
             NestGuard g(*this, t);
             next();
             int args[3];
             int count = 0;
             if (peek().kind != Tok::RParen) {
                 for (;;) {
-                    if (count == f->arity) fail(peek(), "E104", wrongArity(*f));
+                    if (count == f->arity) fail(peek(), ErrorId::WrongArgumentCount, {f->name, std::to_string(f->arity)});
                     args[count++] = parseExpr();
                     if (peek().kind == Tok::Comma) {
                         next();
@@ -362,12 +350,11 @@ private:
                     break;
                 }
             }
-            if (peek().kind != Tok::RParen) fail(peek(), "E102", "Missing closing bracket ')'");
+            if (peek().kind != Tok::RParen) fail(peek(), ErrorId::MissingClosingBracket);
             next();
-            if (count != f->arity) fail(t, "E104", wrongArity(*f));
+            if (count != f->arity) fail(t, ErrorId::WrongArgumentCount, {f->name, std::to_string(f->arity)});
             if (isStateful(f->op) && ++numStateful_ > kMaxStateful)
-                fail(t, "E113", "A slot can use at most " + std::to_string(kMaxStateful) +
-                                    " operators with memory (integ, delay, smooth, hold)");
+                fail(t, ErrorId::TooManyStateful, {std::to_string(kMaxStateful)});
             Node n;
             n.kind = NodeKind::Apply;
             n.op = f->op;
@@ -376,7 +363,7 @@ private:
             for (int i = 0; i < count; ++i) n.kids[n.numKids++] = args[i];
             return add(n);
         }
-        if (peek().kind == Tok::LParen) fail(t, "E103", "Unknown function '" + std::string(name) + "'");
+        if (peek().kind == Tok::LParen) fail(t, ErrorId::UnknownFunction, {std::string(name)});
 
         Node n;
         n.pos = t.pos;
@@ -405,14 +392,14 @@ private:
         if (name == "beat_frac") return kInBeatFrac;
         if (name == "bar") return kInBar;
         if (name == "x") {
-            if (!opt_.allowX) fail(t, "E112", "'x' can only be read in Shaper slots");
+            if (!opt_.allowX) fail(t, ErrorId::InputNotAllowed, {"x", "Shaper"});
             // The signal that enters a Shaper is the output of the nearest Osc or Shaper slot below it.
             // With no audio-rate slot below, x is 0 (SPEC 1.0.1).
             if (opt_.xSource < 0) return -1;
             return kInSlot0 + opt_.xSource;
         }
         if (name == "ph") {
-            if (!opt_.allowPhase) fail(t, "E112", "'ph' can only be read in Osc slots");
+            if (!opt_.allowPhase) fail(t, ErrorId::InputNotAllowed, {"ph", "Osc"});
             return kInPhase;
         }
         if (name == "note") return kInNote;
@@ -423,16 +410,12 @@ private:
         if (int m = indexedName(name, 'm', kNumMacros)) return kInMacro0 + m - 1;
         if (int s = indexedName(name, 's', kNumSlots)) {
             if (s - 1 >= opt_.slotIndex)
-                fail(t, "E107", "Slot " + std::to_string(opt_.slotIndex + 1) + " can only read slots below it (s1 to s" +
-                                    std::to_string(opt_.slotIndex) + ")");
+                fail(t, ErrorId::SlotReadsForward, {std::to_string(opt_.slotIndex + 1), std::to_string(s)});
             return kInSlot0 + s - 1;
         }
-        fail(t, "E103", "Unknown name '" + std::string(name) + "'");
+        fail(t, ErrorId::UnknownName, {std::string(name)});
     }
 
-    static std::string wrongArity(const FunctionInfo& f) {
-        return std::string(f.name) + " takes " + std::to_string(f.arity) + (f.arity == 1 ? " value" : " values");
-    }
 
     const std::vector<Token>& toks_;
     const CompileOptions& opt_;
@@ -505,7 +488,7 @@ public:
     void run(int root) {
         collect(root);
         if (p_.firstTemp() + 1 > kMaxOperands)
-            throw CompileError{makeDiag(0, 1, "E110", "Formula uses too many different values")};
+            throw CompileError{makeDiag(0, 1, ErrorId::TooManyValues)};
         int r = emit(root);
         if (!isTemp(r)) {  // plain input or constant: copy into a temporary
             const int d = alloc(0);
@@ -574,7 +557,7 @@ private:
         } else {
             t = maxTemps_++;
             if (maxTemps_ > kMaxTemps || p_.firstTemp() + maxTemps_ > kMaxOperands)
-                throw CompileError{makeDiag(pos, 1, "E110", "Formula needs too many intermediate values")};
+                throw CompileError{makeDiag(pos, 1, ErrorId::TooManyIntermediateValues)};
         }
         return p_.firstTemp() + t;
     }
@@ -657,15 +640,16 @@ private:
 
 }  // namespace
 
+int functionCount() { return static_cast<int>(sizeof(kFunctions) / sizeof(kFunctions[0])); }
+FunctionSig functionAt(int index) { return {kFunctions[index].name, kFunctions[index].arity}; }
+
 CompileResult compileFormula(std::string_view source, const CompileOptions& options) {
     CompileResult result;
     try {
         if (static_cast<int>(source.size()) > kMaxSourceLength)
-            throw CompileError{makeDiag(kMaxSourceLength, 1, "E105",
-                                        "Formula text is too long (limit " + std::to_string(kMaxSourceLength) +
-                                            " characters)")};
+            throw CompileError{makeDiag(kMaxSourceLength, 1, ErrorId::SourceTooLong, {std::to_string(kMaxSourceLength)})};
         const std::vector<Token> toks = lex(source);
-        if (toks.size() == 1) throw CompileError{makeDiag(0, 1, "E102", "Formula is empty")};
+        if (toks.size() == 1) throw CompileError{makeDiag(0, 1, ErrorId::FormulaEmpty)};
         std::vector<Node> nodes;
         nodes.reserve(64);
         Parser parser(toks, options, nodes);
@@ -673,8 +657,7 @@ CompileResult compileFormula(std::string_view source, const CompileOptions& opti
         result.nodeCount = countReachable(nodes, root);
         result.depth = treeDepth(nodes, root);
         if (result.depth > kMaxDepth)
-            throw CompileError{makeDiag(0, static_cast<int>(source.size()), "E106",
-                                        "Formula is nested too deeply (limit " + std::to_string(kMaxDepth) + ")")};
+            throw CompileError{makeDiag(0, static_cast<int>(source.size()), ErrorId::NestedTooDeep, {std::to_string(kMaxDepth)})};
         fold(nodes, root);
         CodeGen gen(nodes, result.program, options.adaa);
         gen.run(root);

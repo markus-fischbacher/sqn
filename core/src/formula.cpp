@@ -1,4 +1,4 @@
-#include "formula.h"
+#include "sqn/formula.h"
 
 #include <bit>
 #include <cctype>
@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <string>
 
-#include "ops.h"
+#include "sqn/ops.h"
 
 namespace sqn {
 namespace {

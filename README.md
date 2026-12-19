@@ -18,11 +18,12 @@ First hosts: Ableton Live and Logic Pro.
 | Path | Content |
 | --- | --- |
 | `docs/` | Planning documents and the formula language spec (German, authoritative) |
-| `prototypes/` | Phase 0 prototypes, currently the [interpreter prototype and benchmark](prototypes/interpreter/README.md) |
+| `core/` | JUCE-free language core: formula compiler, interpreter, own math, engine, tests, benchmark ([README](core/README.md)) |
+| `prototypes/` | Phase 0 prototypes (historical), e.g. the [interpreter prototype](prototypes/interpreter/README.md) |
 
 ## Build
 
-See [prototypes/interpreter/README.md](prototypes/interpreter/README.md). It needs CMake 3.22+ and a C++20 compiler.
+See [core/README.md](core/README.md). It needs CMake 3.22+ and a C++20 compiler.
 
 ## Licence
 

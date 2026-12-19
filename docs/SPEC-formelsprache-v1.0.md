@@ -171,7 +171,7 @@ Deshalb schätzt der Prüfer die Kosten eines Patches aus seinen Befehlen, bevor
 - **die Rechenrate:** Control-Rate ist viel billiger als Audio-Rate,
 - **den Oversampling-Faktor** des Shapers.
 
-Ist der Patch für die eingestellte Stimmenzahl zu teuer, **senkt SQN die höchste Stimmenzahl automatisch** und zeigt den Slot beziehungsweise den Patch **gelb** mit einer Meldung. Ein Patch wird **nur abgelehnt, wenn schon eine einzelne Stimme das Budget überschreitet.** So klingt ein teurer Patch mit weniger Stimmen, statt Aussetzer zu erzeugen, und nichts Hörbares wird still weggeschnitten.
+Ist der Patch für die eingestellte Stimmenzahl zu teuer, **senkt SQN die höchste Stimmenzahl automatisch** und zeigt den Slot beziehungsweise den Patch **gelb** mit einer Meldung. Ein Patch wird **nur abgelehnt, wenn schon eine einzelne Stimme das Budget überschreitet.** So klingen bei einem teuren Patch weniger Töne gleichzeitig, statt dass es Aussetzer gibt. Die gelbe Meldung sagt dir, dass und warum die Stimmenzahl gesenkt wurde.
 
 Die genauen Gewichte werden in Phase 1 an der echten Engine eingestellt. Das Modell aus Phase 0 unterschätzt die Kosten um 25 bis 30 %; die Gewichte müssen das ausgleichen.
 

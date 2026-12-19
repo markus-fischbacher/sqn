@@ -1,0 +1,91 @@
+#include "exec.h"
+
+#include <cstring>
+
+#include "ops.h"
+
+namespace sqn {
+namespace {
+
+template <class M>
+void runBlock(const Program& p, const ExecContext& ctx, int n, float* out) {
+    using O = Ops<M>;
+    const float* src[kMaxOperands + 1];
+    const int ni = p.firstConst();
+    const int nc = static_cast<int>(p.constants.size());
+    const int ft = p.firstTemp();
+    for (int i = 0; i < ni; ++i) src[i] = ctx.inputs[p.inputIds[i]];
+    for (int j = 0; j < nc; ++j) src[ni + j] = p.constBlocks.data() + j * kMaxBlock;
+    for (int k = 0; k < p.numTemps; ++k) src[ft + k] = ctx.scratch + k * kMaxBlock;
+
+    for (const Instr& in : p.code) {
+        float* d = ctx.scratch + (in.dst - ft) * kMaxBlock;
+        const float* a = src[in.a];
+        const float* b = src[in.b];
+        const float* c = src[in.c];
+        switch (in.op) {
+            case Op::Copy: for (int i = 0; i < n; ++i) d[i] = a[i]; break;
+            case Op::Neg: for (int i = 0; i < n; ++i) d[i] = O::neg(a[i]); break;
+            case Op::Add: for (int i = 0; i < n; ++i) d[i] = O::add(a[i], b[i]); break;
+            case Op::Sub: for (int i = 0; i < n; ++i) d[i] = O::sub(a[i], b[i]); break;
+            case Op::Mul: for (int i = 0; i < n; ++i) d[i] = O::mul(a[i], b[i]); break;
+            case Op::Div: for (int i = 0; i < n; ++i) d[i] = O::div(a[i], b[i]); break;
+            case Op::Pow: for (int i = 0; i < n; ++i) d[i] = O::pow(a[i], b[i]); break;
+            case Op::Mod: for (int i = 0; i < n; ++i) d[i] = O::mod(a[i], b[i]); break;
+            case Op::Min: for (int i = 0; i < n; ++i) d[i] = O::min(a[i], b[i]); break;
+            case Op::Max: for (int i = 0; i < n; ++i) d[i] = O::max(a[i], b[i]); break;
+            case Op::Clamp: for (int i = 0; i < n; ++i) d[i] = O::clamp(a[i], b[i], c[i]); break;
+            case Op::Sin: for (int i = 0; i < n; ++i) d[i] = O::sin(a[i]); break;
+            case Op::Cos: for (int i = 0; i < n; ++i) d[i] = O::cos(a[i]); break;
+            case Op::Tanh: for (int i = 0; i < n; ++i) d[i] = O::tanh(a[i]); break;
+            case Op::Exp: for (int i = 0; i < n; ++i) d[i] = O::exp(a[i]); break;
+            case Op::Log: for (int i = 0; i < n; ++i) d[i] = O::log(a[i]); break;
+            case Op::Sqrt: for (int i = 0; i < n; ++i) d[i] = O::sqrt(a[i]); break;
+            case Op::Abs: for (int i = 0; i < n; ++i) d[i] = O::abs(a[i]); break;
+            case Op::Floor: for (int i = 0; i < n; ++i) d[i] = O::floor(a[i]); break;
+        }
+    }
+    std::memcpy(out, src[p.result], sizeof(float) * static_cast<size_t>(n));
+}
+
+template <class M>
+void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out) {
+    using O = Ops<M>;
+    float v[kMaxOperands + 1] = {};
+    const float* in[kMaxOperands + 1];
+    const int ni = p.firstConst();
+    for (int i = 0; i < ni; ++i) in[i] = ctx.inputs[p.inputIds[i]];
+    for (size_t j = 0; j < p.constants.size(); ++j) v[ni + j] = p.constants[j];
+    const Instr* code = p.code.data();
+    const size_t count = p.code.size();
+
+    for (int s = 0; s < n; ++s) {
+        for (int i = 0; i < ni; ++i) v[i] = in[i][s];
+        for (size_t k = 0; k < count; ++k) {
+            const Instr& ins = code[k];
+            v[ins.dst] = O::apply(ins.op, v[ins.a], v[ins.b], v[ins.c]);
+        }
+        out[s] = v[p.result];
+    }
+}
+
+}  // namespace
+
+void execute(const Program& p, const ExecContext& ctx, int n, float* out, EvalMode mode, MathKind math) {
+    if (mode == EvalMode::Block) {
+        if (math == MathKind::Sqn)
+            runBlock<SqnMath>(p, ctx, n, out);
+        else
+            runBlock<StdMath>(p, ctx, n, out);
+    } else {
+        if (math == MathKind::Sqn)
+            runPerSample<SqnMath>(p, ctx, n, out);
+        else
+            runPerSample<StdMath>(p, ctx, n, out);
+    }
+}
+
+const char* toString(EvalMode m) { return m == EvalMode::Block ? "block" : "per-sample"; }
+const char* toString(MathKind m) { return m == MathKind::Sqn ? "sqn-math" : "std-math"; }
+
+}  // namespace sqn

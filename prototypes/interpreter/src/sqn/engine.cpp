@@ -1,0 +1,530 @@
+#include "engine.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "denormals.h"
+#include "math.h"
+
+namespace sqn {
+namespace {
+
+bool isVarying(int id) {
+    return id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInPhase || id >= kInSlot0;
+}
+
+Diagnostic patchDiag(const char* code, std::string msg) {
+    Diagnostic d;
+    d.pos = 0;
+    d.length = 1;
+    d.code = code;
+    d.message = std::move(msg);
+    return d;
+}
+
+// Replaces NaN and infinity by 0. The last safety net after every slot.
+void sanitize(float* x, int n) {
+    for (int i = 0; i < n; ++i) {
+        const float v = x[i];
+        x[i] = (v - v == 0.0f) ? v : 0.0f;  // false for NaN and +-inf
+    }
+}
+
+}  // namespace
+
+const char* roleName(Role r) {
+    switch (r) {
+        case Role::Osc: return "Osc";
+        case Role::Pitch: return "Pitch";
+        case Role::Amp: return "Amp";
+        case Role::Filter: return "Filter";
+        case Role::Shaper: return "Shaper";
+        case Role::Gate: return "Gate";
+    }
+    return "?";
+}
+
+bool isAudioRate(Role r) { return r == Role::Osc || r == Role::Pitch || r == Role::Amp || r == Role::Shaper; }
+
+// ---------------------------------------------------------------- patch compilation
+
+PatchCompileResult compilePatch(const PatchDef& def) {
+    PatchCompileResult res;
+    auto p = std::make_unique<Patch>();
+    p->name = def.name;
+    p->knobs = def.knobs;
+    p->unison = std::clamp(def.unison, 1, 16);
+    p->unisonDetuneCents = std::clamp(def.unisonDetuneCents, 0.0f, 100.0f);
+    p->unisonWidth = std::clamp(def.unisonWidth, 0.0f, 1.0f);
+    p->filterResonance = std::clamp(def.filterResonance, 0.0f, 1.0f);
+
+    if (def.slots.empty() || static_cast<int>(def.slots.size()) > kNumSlots) {
+        res.errors.push_back({-1, patchDiag("E120", "A patch needs 1 to 8 slots")});
+        return res;
+    }
+
+    bool used[kNumInputs] = {};
+    for (size_t s = 0; s < def.slots.size(); ++s) {
+        CompileOptions opt;
+        opt.slotIndex = static_cast<int>(s);
+        CompileResult r = compileFormula(def.slots[s].formula, opt);
+        if (!r.ok) {
+            for (auto& e : r.errors) res.errors.push_back({static_cast<int>(s), e});
+            continue;
+        }
+        for (uint8_t id : r.program.inputIds) used[id] = true;
+        p->instructionCount += static_cast<int>(r.program.code.size());
+        CompiledSlot cs;
+        cs.role = def.slots[s].role;
+        cs.audioRate = isAudioRate(cs.role);
+        cs.program = std::move(r.program);
+        p->slots.push_back(std::move(cs));
+    }
+    if (!res.errors.empty()) return res;
+
+    int firstOsc = -1;
+    for (int s = 0; s < static_cast<int>(p->slots.size()); ++s) {
+        const Role role = p->slots[s].role;
+        auto single = [&](int& field, const char* name) {
+            if (field >= 0)
+                res.errors.push_back({s, patchDiag("E121", std::string("Only one ") + name + " slot per patch")});
+            field = s;
+        };
+        switch (role) {
+            case Role::Pitch: single(p->pitchSlot, "Pitch"); break;
+            case Role::Amp: single(p->ampSlot, "Amp"); break;
+            case Role::Filter: single(p->filterSlot, "Filter"); break;
+            case Role::Gate: single(p->gateSlot, "Gate"); break;
+            case Role::Osc:
+                if (firstOsc < 0) firstOsc = s;
+                p->signalSlot = s;
+                break;
+            case Role::Shaper: p->signalSlot = s; break;
+        }
+    }
+    if (firstOsc < 0) res.errors.push_back({-1, patchDiag("E122", "A patch needs at least one Osc slot")});
+    if (p->pitchSlot >= 0 && firstOsc >= 0 && p->pitchSlot > firstOsc)
+        res.errors.push_back({p->pitchSlot, patchDiag("E123", "The Pitch slot must come before the first Osc slot")});
+    if (!res.errors.empty()) return res;
+
+    for (int id = 0; id < kNumInputs; ++id)
+        if (used[id] && !isVarying(id)) p->uniformInputs.push_back(static_cast<uint8_t>(id));
+    res.patch = std::move(p);
+    return res;
+}
+
+// ---------------------------------------------------------------- patch exchange
+
+PatchExchange::~PatchExchange() {
+    delete pending_.exchange(nullptr);
+    delete retired_.exchange(nullptr);
+}
+
+void PatchExchange::publish(std::unique_ptr<Patch> p) {
+    delete pending_.exchange(p.release(), std::memory_order_acq_rel);
+    collectGarbage();
+}
+
+void PatchExchange::collectGarbage() { delete retired_.exchange(nullptr, std::memory_order_acq_rel); }
+
+// ---------------------------------------------------------------- synth
+
+Synth::Synth() { prepare(48000.0); }
+
+Synth::~Synth() {
+    delete current_;
+    delete previous_;
+    delete incoming_;
+}
+
+void Synth::prepare(double sampleRate) {
+    sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
+    controlPeriod_ = std::clamp(static_cast<int>(std::lround(sampleRate_ / kControlRateHz)), 4, kMaxBlock);
+    voices_.assign(2 * kMaxPolyphony + 16, Voice{});
+    inputBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
+    ctrlBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
+    slotOut_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);
+    temps_.assign(static_cast<size_t>(kMaxTemps) * kMaxBlock, 0.0f);
+    work_.assign(static_cast<size_t>(4) * kMaxBlock, 0.0f);
+    mixL_.assign(kMaxBlock, 0.0f);
+    mixR_.assign(kMaxBlock, 0.0f);
+    coef_.assign(static_cast<size_t>(3) * kMaxBlock, 0.0);
+    audioCtx_.scratch = ctrlCtx_.scratch = temps_.data();
+    for (int id = 0; id < kNumInputs; ++id) {
+        float* a = id >= kInSlot0 ? buf(slotOut_, id - kInSlot0) : buf(inputBufs_, id);
+        audioCtx_.inputs[id] = a;
+        ctrlCtx_.inputs[id] = isVarying(id) ? buf(ctrlBufs_, id) : a;
+    }
+    dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
+}
+
+void Synth::setPatch(std::unique_ptr<Patch> patch) {
+    for (Voice& v : voices_) v = Voice{};
+    delete current_;
+    delete previous_;
+    delete incoming_;
+    previous_ = incoming_ = nullptr;
+    current_ = patch.release();
+}
+
+void Synth::setPolyphony(int voices) { polyphony_ = std::clamp(voices, 1, kMaxPolyphony); }
+
+void Synth::setMacro(int index, float value) {
+    if (index >= 0 && index < kNumMacros) macros_[index] = value;
+}
+
+void Synth::startFade(Voice& v) {
+    if (v.fading) return;
+    v.fading = true;
+    v.fadeStep = static_cast<float>(1.0 / (0.002 * sampleRate_));  // 2 ms
+}
+
+void Synth::freeVoice(Voice& v) {
+    v.active = false;
+    v.patch = nullptr;
+}
+
+void Synth::noteOn(int note, float velocity) {
+    if (!current_) return;
+    int unison = std::min(current_->unison, polyphony_);
+
+    // Voice limit: the oldest voices yield with a 2 ms fade. Unison voices count.
+    int sounding = 0;
+    for (const Voice& v : voices_) sounding += (v.active && !v.fading) ? 1 : 0;
+    while (sounding + unison > polyphony_) {
+        Voice* oldest = nullptr;
+        for (Voice& v : voices_)
+            if (v.active && !v.fading && (!oldest || v.age < oldest->age)) oldest = &v;
+        if (!oldest) break;
+        startFade(*oldest);
+        --sounding;
+    }
+
+    const float freq = 440.0f * math::exp2((static_cast<float>(note) - 69.0f) / 12.0f);
+    for (int u = 0; u < unison; ++u) {
+        Voice* slot = nullptr;
+        for (Voice& v : voices_)
+            if (!v.active) {
+                slot = &v;
+                break;
+            }
+        if (!slot) {  // pool full of fading voices: cut the oldest one
+            for (Voice& v : voices_)
+                if (v.fading && (!slot || v.age < slot->age)) slot = &v;
+        }
+        if (!slot) return;
+
+        Voice& v = *slot;
+        v = Voice{};
+        v.active = true;
+        v.gate = true;
+        v.patch = current_;
+        v.note = note;
+        v.velocity = std::clamp(velocity, 0.0f, 1.0f);
+        v.noteFreq = freq;
+        v.age = ++ageCounter_;
+        const float spread = unison > 1 ? (2.0f * static_cast<float>(u) / static_cast<float>(unison - 1) - 1.0f) : 0.0f;
+        v.detuneRatio = math::exp2(spread * current_->unisonDetuneCents / 1200.0f);
+        const float pan = spread * current_->unisonWidth;           // -1..1
+        const float angle = (pan + 1.0f) * (math::kPi * 0.25f);     // constant power, -3 dB in the middle
+        v.panL = math::cos(angle);
+        v.panR = math::sin(angle);
+        v.level = 1.0f / std::sqrt(static_cast<float>(unison));
+        if (unison > 1) {
+            // Own random generator (xorshift64*), so start phases are reproducible.
+            rng_ ^= rng_ >> 12;
+            rng_ ^= rng_ << 25;
+            rng_ ^= rng_ >> 27;
+            const uint64_t r = rng_ * 0x2545F4914F6CDD1Dull;
+            v.phase = static_cast<double>(r >> 11) * (1.0 / 9007199254740992.0);
+        }
+    }
+}
+
+void Synth::noteOff(int note) {
+    for (Voice& v : voices_) {
+        if (v.active && v.gate && v.note == note) {
+            v.gate = false;
+            v.tOff = 0.0;
+            if (!v.patch || v.patch->ampSlot < 0) startFade(v);
+        }
+    }
+}
+
+void Synth::allNotesOff() {
+    for (Voice& v : voices_)
+        if (v.active && v.gate) noteOff(v.note);
+}
+
+int Synth::activeVoices() const {
+    int c = 0;
+    for (const Voice& v : voices_) c += v.active ? 1 : 0;
+    return c;
+}
+
+bool Synth::patchInUse(const Patch* p) const {
+    for (const Voice& v : voices_)
+        if (v.active && v.patch == p) return true;
+    return false;
+}
+
+void Synth::pickUpPatches() {
+    if (!exchange_) return;
+    if (!incoming_) incoming_ = exchange_->takePending();
+    if (previous_ && !patchInUse(previous_) && exchange_->retire(previous_)) previous_ = nullptr;
+    if (incoming_ && !previous_) {
+        if (current_ && (patchInUse(current_) || !exchange_->retire(current_))) previous_ = current_;
+        current_ = incoming_;
+        incoming_ = nullptr;
+    }
+}
+
+void Synth::process(float* left, float* right, int n) {
+    ScopedFlushDenormals ftz;
+    pickUpPatches();
+    for (int off = 0; off < n;) {
+        const int chunk = std::min(kMaxBlock, n - off);
+        renderChunk(left + off, right + off, chunk);
+        off += chunk;
+    }
+}
+
+void Synth::renderChunk(float* left, float* right, int n) {
+    std::fill(mixL_.begin(), mixL_.begin() + n, 0.0f);
+    std::fill(mixR_.begin(), mixR_.begin() + n, 0.0f);
+
+    // Internal beat counter (the prototype has no host transport).
+    float* beat = buf(inputBufs_, kInBeat);
+    const double beatStep = bpm_ / 60.0 / sampleRate_;
+    for (int i = 0; i < n; ++i) beat[i] = static_cast<float>(beat_ + beatStep * i);
+    beat_ += beatStep * n;
+
+    for (Voice& v : voices_)
+        if (v.active) renderVoice(v, n);
+
+    // DC filter (about 5 Hz), master gain and soft limiter (ceiling -1 dBFS).
+    const double r = 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
+    const float ceiling = 0.891f;
+    const float knee = 0.5f * ceiling;
+    float* outs[2] = {left, right};
+    float* mixes[2] = {mixL_.data(), mixR_.data()};
+    for (int ch = 0; ch < 2; ++ch) {
+        double x1 = dcX_[ch], y1 = dcY_[ch];
+        for (int i = 0; i < n; ++i) {
+            const double x = mixes[ch][i] * 0.5;
+            const double y = x - x1 + r * y1;
+            x1 = x;
+            y1 = y;
+            const float yf = static_cast<float>(y);
+            const float a = std::fabs(yf);
+            const float soft = knee + knee * math::tanh((a - knee) / knee);
+            float o = a <= knee ? yf : (yf < 0.0f ? -soft : soft);
+            o = (o - o == 0.0f) ? o : 0.0f;
+            outs[ch][i] = o;
+        }
+        dcX_[ch] = std::isfinite(x1) ? x1 : 0.0;
+        dcY_[ch] = (std::isfinite(y1) && std::fabs(y1) > 1e-30) ? y1 : 0.0;
+    }
+}
+
+void Synth::computePhase(Voice& v, int n, const float* pitch) {
+    float* ph = buf(inputBufs_, kInPhase);
+    float* inc = buf(work_, 2);
+    const float base = static_cast<float>(v.noteFreq * v.detuneRatio / sampleRate_);
+    if (pitch) {
+        for (int i = 0; i < n; ++i) {
+            float st = pitch[i];
+            st = st < -120.0f ? -120.0f : (st > 120.0f ? 120.0f : st);
+            inc[i] = base * math::exp2(st * (1.0f / 12.0f));
+        }
+    } else {
+        for (int i = 0; i < n; ++i) inc[i] = base;
+    }
+    double p = v.phase;
+    for (int i = 0; i < n; ++i) {
+        ph[i] = static_cast<float>(p);
+        const float d = inc[i] > 0.5f ? 0.5f : (inc[i] < -0.5f ? -0.5f : inc[i]);
+        p += d;
+        // Phase in turns stays in [0, 1). |d| <= 0.5, so one step is enough
+        // (cheaper than floor(), which is a library call on plain x86-64).
+        p = p >= 1.0 ? p - 1.0 : (p < 0.0 ? p + 1.0 : p);
+    }
+    v.phase = p;
+}
+
+void Synth::renderVoice(Voice& v, int n) {
+    const Patch& p = *v.patch;
+    const double dt = 1.0 / sampleRate_;
+
+    // Varying inputs.
+    float* tB = buf(inputBufs_, kInT);
+    float* gateB = buf(inputBufs_, kInGate);
+    float* tOffB = buf(inputBufs_, kInTOff);
+    for (int i = 0; i < n; ++i) tB[i] = static_cast<float>(v.t + dt * i);
+    std::fill(gateB, gateB + n, v.gate ? 1.0f : 0.0f);
+    if (v.gate)
+        std::fill(tOffB, tOffB + n, 0.0f);
+    else
+        for (int i = 0; i < n; ++i) tOffB[i] = static_cast<float>(v.tOff + dt * i);
+
+    // Uniform inputs, broadcast only if some slot reads them.
+    for (uint8_t id : p.uniformInputs) {
+        float value = 0.0f;
+        if (id == kInNote) value = static_cast<float>(v.note);
+        else if (id == kInVel) value = v.velocity;
+        else if (id == kInFreq) value = v.noteFreq;
+        else if (id == kInSampleRate) value = static_cast<float>(sampleRate_);
+        else if (id >= kInKnob0 && id < kInKnob0 + kNumKnobs) value = p.knobs[id - kInKnob0];
+        else if (id >= kInMacro0 && id < kInMacro0 + kNumMacros) value = macros_[id - kInMacro0];
+        float* b = buf(inputBufs_, id);
+        std::fill(b, b + n, value);
+    }
+
+    const ExecContext& audio = audioCtx_;
+    const ExecContext& ctrl = ctrlCtx_;
+
+    // Control ticks inside this chunk.
+    int tickPos[kMaxBlock];
+    int numTicks = 0;
+    for (int pos = v.ticksIn; pos < n; pos += controlPeriod_) tickPos[numTicks++] = pos;
+    const bool firstTick = !v.ctrlStarted;
+    const float invPeriod = 1.0f / static_cast<float>(controlPeriod_);
+    float* ctrlVals = buf(work_, 3);
+
+    bool phaseReady = false;
+    const int numSlots = static_cast<int>(p.slots.size());
+    for (int s = 0; s < numSlots; ++s) {
+        const CompiledSlot& slot = p.slots[s];
+        float* out = buf(slotOut_, s);
+        if (!phaseReady && (slot.role == Role::Osc || slot.program.reads(kInPhase))) {
+            computePhase(v, n, (p.pitchSlot >= 0 && p.pitchSlot < s) ? buf(slotOut_, p.pitchSlot) : nullptr);
+            phaseReady = true;
+        }
+        if (slot.audioRate) {
+            execute(slot.program, audio, n, out, mode_, math_);
+            sanitize(out, n);
+            continue;
+        }
+        // Control rate: evaluate only at the ticks, then ramp linearly
+        // between them (one control period of delay, no audible steps).
+        if (numTicks > 0) {
+            for (uint8_t id : slot.program.inputIds) {
+                if (!isVarying(id)) continue;
+                const float* src = audio.inputs[id];
+                float* dst = buf(ctrlBufs_, id);
+                for (int k = 0; k < numTicks; ++k) dst[k] = src[tickPos[k]];
+            }
+            execute(slot.program, ctrl, numTicks, ctrlVals, mode_, math_);
+            sanitize(ctrlVals, numTicks);
+        }
+        float cur = v.ctrlCur[s], step = v.ctrlStep[s], target = v.ctrlTarget[s];
+        int k = 0;
+        for (int i = 0; i < n; ++i) {
+            if (k < numTicks && tickPos[k] == i) {
+                const float nv = ctrlVals[k++];
+                if (firstTick) {
+                    cur = nv;
+                    step = 0.0f;
+                } else {
+                    cur = target;
+                    step = (nv - cur) * invPeriod;
+                }
+                target = nv;
+            }
+            out[i] = cur;
+            cur += step;
+        }
+        v.ctrlCur[s] = cur;
+        v.ctrlStep[s] = step;
+        v.ctrlTarget[s] = target;
+    }
+    if (numTicks > 0) v.ctrlStarted = true;
+    v.ticksIn = (numTicks > 0 ? tickPos[numTicks - 1] + controlPeriod_ : v.ticksIn) - n;
+
+    // Signal path: last Osc/Shaper slot -> filter -> gate -> amp -> fade.
+    float* sig = buf(work_, 0);
+    std::memcpy(sig, buf(slotOut_, p.signalSlot), sizeof(float) * static_cast<size_t>(n));
+
+    if (p.filterSlot >= 0) {
+        // TPT state-variable low-pass (stable under fast cutoff changes).
+        const float* fc = buf(slotOut_, p.filterSlot);
+        float* g = buf(work_, 1);
+        const float nyq = static_cast<float>(0.45 * sampleRate_);
+        const float piOverSr = static_cast<float>(3.14159265358979 / sampleRate_);
+        for (int i = 0; i < n; ++i) {
+            float f = fc[i];
+            f = f < 20.0f ? 20.0f : (f > nyq ? nyq : f);
+            const float w = f * piOverSr;
+            g[i] = math::sin(w) / math::cos(w);
+        }
+        const double k = 2.0 - 2.0 * std::min(0.98, static_cast<double>(p.filterResonance));
+        // Coefficients first (vectorizable), then the serial filter loop.
+        double* a1s = coef_.data();
+        double* a2s = a1s + kMaxBlock;
+        double* a3s = a2s + kMaxBlock;
+        for (int i = 0; i < n; ++i) {
+            const double gg = g[i];
+            const double a1 = 1.0 / (1.0 + gg * (gg + k));
+            a1s[i] = a1;
+            a2s[i] = gg * a1;
+            a3s[i] = gg * a2s[i];
+        }
+        double ic1 = v.ic1, ic2 = v.ic2;
+        for (int i = 0; i < n; ++i) {
+            const double a1 = a1s[i], a2 = a2s[i], a3 = a3s[i];
+            const double v3 = sig[i] - ic2;
+            const double v1 = a1 * ic1 + a2 * v3;
+            const double v2 = ic2 + a2 * ic1 + a3 * v3;
+            ic1 = 2.0 * v1 - ic1;
+            ic2 = 2.0 * v2 - ic2;
+            sig[i] = static_cast<float>(v2);
+        }
+        v.ic1 = (std::isfinite(ic1) && std::fabs(ic1) > 1e-20) ? ic1 : 0.0;
+        v.ic2 = (std::isfinite(ic2) && std::fabs(ic2) > 1e-20) ? ic2 : 0.0;
+        sanitize(sig, n);
+    }
+
+    if (p.gateSlot >= 0) {
+        const float* gt = buf(slotOut_, p.gateSlot);
+        for (int i = 0; i < n; ++i) sig[i] *= std::clamp(gt[i], 0.0f, 1.0f);
+    }
+
+    float ampPeak = 1.0f;
+    if (p.ampSlot >= 0) {
+        const float* amp = buf(slotOut_, p.ampSlot);
+        ampPeak = 0.0f;
+        for (int i = 0; i < n; ++i) {
+            const float a = std::clamp(amp[i], 0.0f, 1.0f);
+            ampPeak = a > ampPeak ? a : ampPeak;
+            sig[i] *= a;
+        }
+    }
+
+    if (v.fading) {
+        float f = v.fade;
+        for (int i = 0; i < n; ++i) {
+            sig[i] *= f;
+            f -= v.fadeStep;
+            f = f < 0.0f ? 0.0f : f;
+        }
+        v.fade = f;
+    }
+
+    const float gl = v.panL * v.level;
+    const float gr = v.panR * v.level;
+    for (int i = 0; i < n; ++i) {
+        mixL_[i] += sig[i] * gl;
+        mixR_[i] += sig[i] * gr;
+    }
+
+    v.t += dt * n;
+    if (!v.gate) v.tOff += dt * n;
+
+    const bool released = !v.gate && p.ampSlot >= 0 && ampPeak < 1e-5f && v.tOff > 0.01;
+    const bool tooLong = !v.gate && v.tOff > 30.0;
+    const bool faded = v.fading && v.fade <= 0.0f;
+    if (released || tooLong || faded) freeVoice(v);
+}
+
+}  // namespace sqn

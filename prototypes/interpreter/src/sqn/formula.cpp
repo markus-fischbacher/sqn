@@ -1,0 +1,630 @@
+#include "formula.h"
+
+#include <bit>
+#include <cctype>
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstdio>
+#include <string>
+
+#include "ops.h"
+
+namespace sqn {
+namespace {
+
+// ---------------------------------------------------------------- lexer
+
+enum class Tok { Number, Ident, LParen, RParen, Comma, Plus, Minus, Star, Slash, Caret, End };
+
+struct Token {
+    Tok kind = Tok::End;
+    int pos = 0;
+    int len = 0;
+    float number = 0.0f;
+    std::string_view text;
+};
+
+struct CompileError {
+    Diagnostic diag;
+};
+
+Diagnostic makeDiag(int pos, int len, const char* code, std::string message) {
+    Diagnostic d;
+    d.pos = pos;
+    d.length = len < 1 ? 1 : len;
+    d.code = code;
+    d.message = std::move(message);
+    return d;
+}
+
+bool isIdentStart(char c) { return std::isalpha(static_cast<unsigned char>(c)) || c == '_'; }
+bool isIdentChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
+bool isDigit(char c) { return c >= '0' && c <= '9'; }
+
+std::vector<Token> lex(std::string_view s) {
+    std::vector<Token> out;
+    size_t i = 0;
+    while (i < s.size()) {
+        const char c = s[i];
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+            ++i;
+            continue;
+        }
+        Token t;
+        t.pos = static_cast<int>(i);
+        if (isDigit(c)) {
+            size_t j = i;
+            while (j < s.size() && isDigit(s[j])) ++j;
+            if (j < s.size() && s[j] == '.') {
+                ++j;
+                if (j >= s.size() || !isDigit(s[j]))
+                    throw CompileError{makeDiag(t.pos, static_cast<int>(j - i), "E108",
+                                                "A number needs digits after the decimal point, for example 1.0")};
+                while (j < s.size() && isDigit(s[j])) ++j;
+            }
+            if (j < s.size() && (s[j] == 'e' || s[j] == 'E')) {
+                size_t k = j + 1;
+                if (k < s.size() && (s[k] == '+' || s[k] == '-')) ++k;
+                if (k < s.size() && isDigit(s[k])) {
+                    while (k < s.size() && isDigit(s[k])) ++k;
+                    j = k;
+                }
+            }
+            const std::string text(s.substr(i, j - i));
+            const double v = std::strtod(text.c_str(), nullptr);
+            if (!std::isfinite(v) || std::fabs(v) > 3.0e38)
+                throw CompileError{makeDiag(t.pos, static_cast<int>(j - i), "E108", "Number is too large")};
+            t.kind = Tok::Number;
+            t.number = static_cast<float>(v);
+            t.len = static_cast<int>(j - i);
+            t.text = s.substr(i, j - i);
+            i = j;
+        } else if (isIdentStart(c)) {
+            size_t j = i;
+            while (j < s.size() && isIdentChar(s[j])) ++j;
+            t.kind = Tok::Ident;
+            t.len = static_cast<int>(j - i);
+            t.text = s.substr(i, j - i);
+            i = j;
+        } else {
+            t.len = 1;
+            switch (c) {
+                case '(': t.kind = Tok::LParen; break;
+                case ')': t.kind = Tok::RParen; break;
+                case ',': t.kind = Tok::Comma; break;
+                case '+': t.kind = Tok::Plus; break;
+                case '-': t.kind = Tok::Minus; break;
+                case '*': t.kind = Tok::Star; break;
+                case '/': t.kind = Tok::Slash; break;
+                case '^': t.kind = Tok::Caret; break;
+                case '[': case ']': case '{': case '}':
+                    throw CompileError{makeDiag(t.pos, 1, "E109",
+                                                "Only round brackets ( ) are allowed")};
+                case '.':
+                    throw CompileError{makeDiag(t.pos, 1, "E108",
+                                                "A number must start with a digit, for example 0.5")};
+                default: {
+                    char buf[64];
+                    std::snprintf(buf, sizeof buf, "Unknown character '%c'", c);
+                    if (static_cast<unsigned char>(c) >= 0x80)
+                        std::snprintf(buf, sizeof buf, "Unknown character (not ASCII)");
+                    throw CompileError{makeDiag(t.pos, 1, "E101", buf)};
+                }
+            }
+            ++i;
+        }
+        out.push_back(t);
+    }
+    Token end;
+    end.kind = Tok::End;
+    end.pos = static_cast<int>(s.size());
+    out.push_back(end);
+    return out;
+}
+
+// ---------------------------------------------------------------- syntax tree
+
+enum class NodeKind { Num, Var, Apply };
+
+struct Node {
+    NodeKind kind = NodeKind::Num;
+    int pos = 0;
+    int len = 1;
+    float value = 0.0f;  // Num
+    int input = 0;       // Var
+    Op op = Op::Copy;    // Apply
+    int kids[3] = {-1, -1, -1};
+    int numKids = 0;
+};
+
+struct FunctionInfo {
+    const char* name;
+    Op op;
+    int arity;
+};
+
+constexpr FunctionInfo kFunctions[] = {
+    {"sin", Op::Sin, 1},   {"cos", Op::Cos, 1},     {"tanh", Op::Tanh, 1}, {"exp", Op::Exp, 1},
+    {"log", Op::Log, 1},   {"sqrt", Op::Sqrt, 1},   {"abs", Op::Abs, 1},   {"floor", Op::Floor, 1},
+    {"pow", Op::Pow, 2},   {"min", Op::Min, 2},     {"max", Op::Max, 2},   {"mod", Op::Mod, 2},
+    {"clamp", Op::Clamp, 3},
+};
+
+const FunctionInfo* findFunction(std::string_view name) {
+    for (const auto& f : kFunctions)
+        if (name == f.name) return &f;
+    return nullptr;
+}
+
+// Parses "k12" style names. Returns the number or 0 if the name does not match.
+int indexedName(std::string_view name, char prefix, int maxIndex) {
+    if (name.size() < 2 || name[0] != prefix) return 0;
+    int v = 0;
+    const auto [ptr, ec] = std::from_chars(name.data() + 1, name.data() + name.size(), v);
+    if (ec != std::errc() || ptr != name.data() + name.size()) return 0;
+    if (name[1] == '0') return 0;  // no leading zeros
+    return (v >= 1 && v <= maxIndex) ? v : 0;
+}
+
+class Parser {
+public:
+    Parser(const std::vector<Token>& toks, const CompileOptions& opt, std::vector<Node>& nodes)
+        : toks_(toks), opt_(opt), nodes_(nodes) {}
+
+    int parse() {
+        const int root = parseExpr();
+        if (peek().kind != Tok::End) {
+            const Token& t = peek();
+            if (t.kind == Tok::Comma)
+                fail(t, "E102", "Unexpected ','. Use '.' as decimal point, ',' only separates function arguments");
+            if (t.kind == Tok::RParen) fail(t, "E102", "Closing bracket without opening bracket");
+            fail(t, "E102", "Expected an operator before this");
+        }
+        return root;
+    }
+
+private:
+    const Token& peek() const { return toks_[pos_]; }
+    const Token& next() { return toks_[pos_++]; }
+
+    [[noreturn]] void fail(const Token& t, const char* code, std::string msg) {
+        throw CompileError{makeDiag(t.pos, t.len, code, std::move(msg))};
+    }
+
+    struct NestGuard {
+        Parser& p;
+        explicit NestGuard(Parser& parser, const Token& at) : p(parser) {
+            if (++p.nesting_ > kMaxDepth)
+                p.fail(at, "E106", "Formula is nested too deeply (limit " + std::to_string(kMaxDepth) + ")");
+        }
+        ~NestGuard() { --p.nesting_; }
+    };
+
+    int add(Node n) {
+        if (static_cast<int>(nodes_.size()) >= kMaxNodes)
+            throw CompileError{makeDiag(n.pos, n.len, "E105",
+                                        "Formula is too long (limit " + std::to_string(kMaxNodes) + " parts)")};
+        nodes_.push_back(n);
+        return static_cast<int>(nodes_.size()) - 1;
+    }
+
+    int apply(Op op, int pos, int len, std::initializer_list<int> kids) {
+        Node n;
+        n.kind = NodeKind::Apply;
+        n.op = op;
+        n.pos = pos;
+        n.len = len;
+        for (int k : kids) n.kids[n.numKids++] = k;
+        return add(n);
+    }
+
+    // expr := term (('+' | '-') term)*
+    int parseExpr() {
+        int left = parseTerm();
+        while (peek().kind == Tok::Plus || peek().kind == Tok::Minus) {
+            const Token& op = next();
+            const int right = parseTerm();
+            left = apply(op.kind == Tok::Plus ? Op::Add : Op::Sub, op.pos, 1, {left, right});
+        }
+        return left;
+    }
+
+    // term := unary (('*' | '/') unary)*
+    int parseTerm() {
+        int left = parseUnary();
+        while (peek().kind == Tok::Star || peek().kind == Tok::Slash) {
+            const Token& op = next();
+            const int right = parseUnary();
+            left = apply(op.kind == Tok::Star ? Op::Mul : Op::Div, op.pos, 1, {left, right});
+        }
+        return left;
+    }
+
+    // unary := '-' unary | '+' unary | power      (so -x^2 = -(x^2))
+    int parseUnary() {
+        const Token& t = peek();
+        if (t.kind == Tok::Minus || t.kind == Tok::Plus) {
+            NestGuard g(*this, t);
+            next();
+            const int operand = parseUnary();
+            return t.kind == Tok::Minus ? apply(Op::Neg, t.pos, 1, {operand}) : operand;
+        }
+        return parsePower();
+    }
+
+    // power := primary ('^' unary)?    (right associative: 2^3^2 = 2^(3^2))
+    int parsePower() {
+        const int base = parsePrimary();
+        if (peek().kind == Tok::Caret) {
+            const Token& op = next();
+            NestGuard g(*this, op);
+            const int exponent = parseUnary();
+            return apply(Op::Pow, op.pos, 1, {base, exponent});
+        }
+        return base;
+    }
+
+    int parsePrimary() {
+        const Token& t = next();
+        switch (t.kind) {
+            case Tok::Number: {
+                Node n;
+                n.kind = NodeKind::Num;
+                n.value = t.number;
+                n.pos = t.pos;
+                n.len = t.len;
+                return add(n);
+            }
+            case Tok::LParen: {
+                NestGuard g(*this, t);
+                const int inner = parseExpr();
+                if (peek().kind != Tok::RParen) fail(peek(), "E102", "Missing closing bracket ')'");
+                next();
+                return inner;
+            }
+            case Tok::Ident: return parseName(t);
+            case Tok::End: fail(t, "E102", "Formula ends too early");
+            case Tok::RParen: fail(t, "E102", "Expected a value before ')'");
+            case Tok::Comma: fail(t, "E102", "Unexpected ','. Use '.' as decimal point");
+            default: fail(t, "E102", "Expected a number, an input or a function");
+        }
+    }
+
+    int parseName(const Token& t) {
+        const std::string_view name = t.text;
+        if (const FunctionInfo* f = findFunction(name)) {
+            if (peek().kind != Tok::LParen) fail(t, "E104", std::string(f->name) + " needs brackets: " + f->name + "(...)");
+            NestGuard g(*this, t);
+            next();
+            int args[3];
+            int count = 0;
+            if (peek().kind != Tok::RParen) {
+                for (;;) {
+                    if (count == f->arity) fail(peek(), "E104", wrongArity(*f));
+                    args[count++] = parseExpr();
+                    if (peek().kind == Tok::Comma) {
+                        next();
+                        continue;
+                    }
+                    break;
+                }
+            }
+            if (peek().kind != Tok::RParen) fail(peek(), "E102", "Missing closing bracket ')'");
+            next();
+            if (count != f->arity) fail(t, "E104", wrongArity(*f));
+            Node n;
+            n.kind = NodeKind::Apply;
+            n.op = f->op;
+            n.pos = t.pos;
+            n.len = t.len;
+            for (int i = 0; i < count; ++i) n.kids[n.numKids++] = args[i];
+            return add(n);
+        }
+        if (peek().kind == Tok::LParen) fail(t, "E103", "Unknown function '" + std::string(name) + "'");
+
+        Node n;
+        n.pos = t.pos;
+        n.len = t.len;
+        if (name == "pi" || name == "tau") {
+            n.kind = NodeKind::Num;
+            n.value = name == "pi" ? math::kPi : math::kTau;
+            return add(n);
+        }
+        n.kind = NodeKind::Var;
+        n.input = resolveInput(t);
+        return add(n);
+    }
+
+    int resolveInput(const Token& t) {
+        const std::string_view name = t.text;
+        if (name == "t") return kInT;
+        if (name == "t_off") return kInTOff;
+        if (name == "gate") return kInGate;
+        if (name == "beat") return kInBeat;
+        if (name == "phase") return kInPhase;
+        if (name == "note") return kInNote;
+        if (name == "vel") return kInVel;
+        if (name == "freq") return kInFreq;
+        if (name == "sr") return kInSampleRate;
+        if (int k = indexedName(name, 'k', kNumKnobs)) return kInKnob0 + k - 1;
+        if (int m = indexedName(name, 'm', kNumMacros)) return kInMacro0 + m - 1;
+        if (int s = indexedName(name, 's', kNumSlots)) {
+            if (s - 1 >= opt_.slotIndex)
+                fail(t, "E107", "Slot " + std::to_string(opt_.slotIndex + 1) + " can only read slots below it (s1 to s" +
+                                    std::to_string(opt_.slotIndex) + ")");
+            return kInSlot0 + s - 1;
+        }
+        fail(t, "E103", "Unknown name '" + std::string(name) + "'");
+    }
+
+    static std::string wrongArity(const FunctionInfo& f) {
+        return std::string(f.name) + " takes " + std::to_string(f.arity) + (f.arity == 1 ? " value" : " values");
+    }
+
+    const std::vector<Token>& toks_;
+    const CompileOptions& opt_;
+    std::vector<Node>& nodes_;
+    size_t pos_ = 0;
+    int nesting_ = 0;
+};
+
+// ---------------------------------------------------------------- checks and folding
+
+int treeDepth(const std::vector<Node>& nodes, int i) {
+    const Node& n = nodes[i];
+    int d = 0;
+    for (int k = 0; k < n.numKids; ++k) {
+        const int kd = treeDepth(nodes, n.kids[k]);
+        d = kd > d ? kd : d;
+    }
+    return d + 1;
+}
+
+int countReachable(const std::vector<Node>& nodes, int i) {
+    const Node& n = nodes[i];
+    int c = 1;
+    for (int k = 0; k < n.numKids; ++k) c += countReachable(nodes, n.kids[k]);
+    return c;
+}
+
+// Folds constant parts with the deterministic own math, so the result does
+// not depend on the platform. Also simplifies x^0 and x^1.
+void fold(std::vector<Node>& nodes, int i) {
+    Node& n = nodes[i];
+    if (n.kind != NodeKind::Apply) return;
+    bool allConst = true;
+    for (int k = 0; k < n.numKids; ++k) {
+        fold(nodes, n.kids[k]);
+        allConst = allConst && nodes[n.kids[k]].kind == NodeKind::Num;
+    }
+    Node& m = nodes[i];  // vector does not grow during folding
+    if (allConst) {
+        const float a = nodes[m.kids[0]].value;
+        const float b = m.numKids > 1 ? nodes[m.kids[1]].value : 0.0f;
+        const float c = m.numKids > 2 ? nodes[m.kids[2]].value : 0.0f;
+        const float v = Ops<SqnMath>::apply(m.op, a, b, c);
+        m.kind = NodeKind::Num;
+        m.value = std::isfinite(v) ? v : 0.0f;
+        m.numKids = 0;
+        return;
+    }
+    if (m.op == Op::Pow && nodes[m.kids[1]].kind == NodeKind::Num) {
+        const float e = nodes[m.kids[1]].value;
+        if (e == 0.0f) {
+            m.kind = NodeKind::Num;
+            m.value = 1.0f;
+            m.numKids = 0;
+        } else if (e == 1.0f) {
+            const Node base = nodes[m.kids[0]];
+            nodes[i] = base;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- code generation
+
+class CodeGen {
+public:
+    CodeGen(const std::vector<Node>& nodes, Program& p) : nodes_(nodes), p_(p) {}
+
+    void run(int root) {
+        collect(root);
+        if (p_.firstTemp() + 1 > kMaxOperands)
+            throw CompileError{makeDiag(0, 1, "E110", "Formula uses too many different values")};
+        int r = emit(root);
+        if (!isTemp(r)) {  // plain input or constant: copy into a temporary
+            const int d = alloc(0);
+            push(Op::Copy, d, r, 0, 0);
+            r = d;
+        }
+        p_.result = static_cast<uint8_t>(r);
+        p_.numTemps = maxTemps_;
+        p_.constBlocks.assign(p_.constants.size() * kMaxBlock, 0.0f);
+        for (size_t j = 0; j < p_.constants.size(); ++j)
+            for (int i = 0; i < kMaxBlock; ++i) p_.constBlocks[j * kMaxBlock + i] = p_.constants[j];
+    }
+
+private:
+    static bool isSmallPower(const Node& exponent) {
+        return exponent.kind == NodeKind::Num &&
+               (exponent.value == 2.0f || exponent.value == 3.0f || exponent.value == 4.0f);
+    }
+
+    void collect(int i) {
+        const Node& n = nodes_[i];
+        if (n.kind == NodeKind::Num) {
+            constOperandIndex(n.value, true);
+        } else if (n.kind == NodeKind::Var) {
+            bool found = false;
+            for (uint8_t id : p_.inputIds) found = found || id == n.input;
+            if (!found) p_.inputIds.push_back(static_cast<uint8_t>(n.input));
+        } else {
+            const bool smallPow = n.op == Op::Pow && isSmallPower(nodes_[n.kids[1]]);
+            collect(n.kids[0]);
+            for (int k = 1; k < n.numKids; ++k)
+                if (!(smallPow && k == 1)) collect(n.kids[k]);
+        }
+    }
+
+    int constOperandIndex(float v, bool create) {
+        const uint32_t bits = std::bit_cast<uint32_t>(v);
+        for (size_t j = 0; j < p_.constants.size(); ++j)
+            if (std::bit_cast<uint32_t>(p_.constants[j]) == bits) return p_.firstConst() + static_cast<int>(j);
+        if (!create) return -1;
+        p_.constants.push_back(v);
+        return p_.firstConst() + static_cast<int>(p_.constants.size()) - 1;
+    }
+
+    int inputOperandIndex(int input) const {
+        for (size_t j = 0; j < p_.inputIds.size(); ++j)
+            if (p_.inputIds[j] == input) return static_cast<int>(j);
+        return 0;  // unreachable: collect() added every input
+    }
+
+    bool isTemp(int operand) const { return operand >= p_.firstTemp(); }
+
+    int alloc(int pos) {
+        int t;
+        if (!free_.empty()) {
+            t = free_.back();
+            free_.pop_back();
+        } else {
+            t = maxTemps_++;
+            if (maxTemps_ > kMaxTemps || p_.firstTemp() + maxTemps_ > kMaxOperands)
+                throw CompileError{makeDiag(pos, 1, "E110", "Formula needs too many intermediate values")};
+        }
+        return p_.firstTemp() + t;
+    }
+
+    void release(int operand) {
+        if (isTemp(operand)) free_.push_back(operand - p_.firstTemp());
+    }
+
+    void push(Op op, int d, int a, int b, int c) {
+        p_.code.push_back(Instr{op, static_cast<uint8_t>(d), static_cast<uint8_t>(a), static_cast<uint8_t>(b),
+                                static_cast<uint8_t>(c)});
+    }
+
+    int emit(int i) {
+        const Node& n = nodes_[i];
+        if (n.kind == NodeKind::Num) return constOperandIndex(n.value, false);
+        if (n.kind == NodeKind::Var) return inputOperandIndex(n.input);
+
+        if (n.op == Op::Pow && isSmallPower(nodes_[n.kids[1]])) {
+            const int e = static_cast<int>(nodes_[n.kids[1]].value);
+            const int x = emit(n.kids[0]);
+            if (e == 2) {
+                release(x);
+                const int d = alloc(n.pos);
+                push(Op::Mul, d, x, x, 0);
+                return d;
+            }
+            const int sq = alloc(n.pos);
+            push(Op::Mul, sq, x, x, 0);
+            if (e == 3) {
+                const int d = alloc(n.pos);
+                push(Op::Mul, d, sq, x, 0);
+                release(x);
+                release(sq);
+                return d;
+            }
+            release(x);
+            release(sq);
+            const int d = alloc(n.pos);
+            push(Op::Mul, d, sq, sq, 0);
+            return d;
+        }
+
+        int ops[3] = {0, 0, 0};
+        for (int k = 0; k < n.numKids; ++k) ops[k] = emit(n.kids[k]);
+        for (int k = 0; k < n.numKids; ++k) release(ops[k]);
+        const int d = alloc(n.pos);
+        push(n.op, d, ops[0], ops[1], ops[2]);
+        return d;
+    }
+
+    const std::vector<Node>& nodes_;
+    Program& p_;
+    std::vector<int> free_;
+    int maxTemps_ = 0;
+};
+
+}  // namespace
+
+CompileResult compileFormula(std::string_view source, const CompileOptions& options) {
+    CompileResult result;
+    try {
+        if (static_cast<int>(source.size()) > kMaxSourceLength)
+            throw CompileError{makeDiag(kMaxSourceLength, 1, "E105",
+                                        "Formula text is too long (limit " + std::to_string(kMaxSourceLength) +
+                                            " characters)")};
+        const std::vector<Token> toks = lex(source);
+        if (toks.size() == 1) throw CompileError{makeDiag(0, 1, "E102", "Formula is empty")};
+        std::vector<Node> nodes;
+        nodes.reserve(64);
+        Parser parser(toks, options, nodes);
+        const int root = parser.parse();
+        result.nodeCount = countReachable(nodes, root);
+        result.depth = treeDepth(nodes, root);
+        if (result.depth > kMaxDepth)
+            throw CompileError{makeDiag(0, static_cast<int>(source.size()), "E106",
+                                        "Formula is nested too deeply (limit " + std::to_string(kMaxDepth) + ")")};
+        fold(nodes, root);
+        CodeGen gen(nodes, result.program);
+        gen.run(root);
+        result.ok = true;
+    } catch (const CompileError& e) {
+        result.ok = false;
+        result.program = Program{};
+        result.errors.push_back(e.diag);
+    }
+    return result;
+}
+
+// ---------------------------------------------------------------- debugging helpers
+
+const char* opName(Op op) {
+    switch (op) {
+        case Op::Copy: return "copy";
+        case Op::Neg: return "neg";
+        case Op::Add: return "add";
+        case Op::Sub: return "sub";
+        case Op::Mul: return "mul";
+        case Op::Div: return "div";
+        case Op::Pow: return "pow";
+        case Op::Mod: return "mod";
+        case Op::Min: return "min";
+        case Op::Max: return "max";
+        case Op::Clamp: return "clamp";
+        case Op::Sin: return "sin";
+        case Op::Cos: return "cos";
+        case Op::Tanh: return "tanh";
+        case Op::Exp: return "exp";
+        case Op::Log: return "log";
+        case Op::Sqrt: return "sqrt";
+        case Op::Abs: return "abs";
+        case Op::Floor: return "floor";
+    }
+    return "?";
+}
+
+std::string disassemble(const Program& p) {
+    auto name = [&](int o) {
+        if (o < p.firstConst()) return "in" + std::to_string(p.inputIds[o]);
+        if (o < p.firstTemp()) return std::to_string(p.constants[o - p.firstConst()]);
+        return "r" + std::to_string(o - p.firstTemp());
+    };
+    std::string s;
+    for (const Instr& in : p.code) {
+        s += name(in.dst) + " = " + opName(in.op) + " " + name(in.a);
+        if (in.op != Op::Copy && in.op != Op::Neg && in.op < Op::Sin) s += ", " + name(in.b);
+        if (in.op == Op::Clamp) s += ", " + name(in.c);
+        s += "\n";
+    }
+    s += "result " + name(p.result) + "\n";
+    return s;
+}
+
+}  // namespace sqn

@@ -154,7 +154,9 @@ private:
         float detuneRatio = 1.0f;
         float panL = 1.0f, panR = 1.0f;
         float level = 1.0f;
-        double t = 0.0, tOff = 0.0;
+        // Time as integer sample counts (t = tSamples / sr), so it does not depend on how process() is split.
+        uint64_t tSamples = 0, tOffSamples = 0;
+        int quiet = 0;  // consecutive samples with Amp below the silence threshold
         std::array<double, kNumSlots> phase{};  // one per Osc slot, in turns
         uint64_t age = 0;
         int ticksIn = 0;  // samples until the next control tick
@@ -193,7 +195,7 @@ private:
     std::vector<Voice> voices_;
     uint64_t ageCounter_ = 0;
     uint64_t rng_ = 0x853c49e6748fea9bull;
-    double beat_ = 0.0;
+    uint64_t beatSamples_ = 0;
     double bpm_ = 120.0;
     double dcX_[2] = {0, 0}, dcY_[2] = {0, 0};
 

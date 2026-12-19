@@ -25,10 +25,21 @@ Read `README.md` in this folder first for build, benchmark and design details.
 - Aliasing, 5 kHz sine through `tanh(27 x)/tanh(27)`, strongest alias up to 20 kHz: OS 1 -17.5 dB (ADAA on: -27.0),
   OS 2 -25.9 (-44.4), OS 4 -36.2 (-57.0), OS 8 -55.6 (-80.5). The PLAN target (below -60 dB) needs 8x + ADAA here;
   at 1 kHz 2x + ADAA is enough (-71 dB).
-- Render hashes (M3, own math): `kick 1b99ad4b527cdc27`, `bass 2cd8687f406c2f2f`, `pad ce1279c8323505af`
-  (before the Shaper work: `kick ba9492368b697757`, `bass 21c0f0fbd9a02b03`, pad unchanged). The workflow has the
+- Render hashes (M3, own math): `kick 9e7f9d79ff714aef`, `bass 75e6e0111cd59feb`, `pad daa0d0cbc3e857d5`
+  (before the block-size fix: `kick 1b99ad4b527cdc27`, `bass 2cd8687f406c2f2f`, `pad ce1279c8323505af`). The workflow has the
   new values; CI must confirm them on Linux x86 GCC. When a change alters the sound on purpose, update the hashes
   in the workflow together with README and this note.
+
+- **Block-size independence: fixed.** The output used to depend on the host block size (found while adding oversampling).
+  Causes: (1) uniform inputs were filled for `n` samples but an oversampled Shaper reads `n * factor`, so short blocks read
+  stale values; (2) `t`, `t_off` and the beat counter were summed per chunk in double (rounding depended on the chunk
+  length), now integer sample counters; (3) the first control tick rule applied to every tick of the first chunk, not
+  only the first; (4) voices were released/freed at chunk ends (a voice freed a chunk later mixes differently and can
+  take another slot, which changes the summing order), now the end is a sample-exact position (32 silent samples after
+  release, fade reaching 0, 30 s); (5) the 1e-20 / 1e-30 filter-state cut-offs ran per chunk, removed (flush-to-zero
+  covers denormals). Test: `testBlockSizeIndependence` (sizes 1 to 2048 and random, all patches, both executors, both
+  math kinds). Open: patch swaps via `PatchExchange` happen at the start of `process()`, so their exact moment still
+  depends on call boundaries (not part of the render-equality rule yet).
 
 ## Decisions by Maxx
 

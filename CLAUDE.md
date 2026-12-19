@@ -17,7 +17,7 @@ This file only holds the fixed rules. If the two disagree, ask Maxx and then fix
 - Name: **Sine Qua Non**, abbreviation **SQN**, bundle ID `com.klirrwerk.sqn`. Always show the name with the addition "Formel-Synthesizer" (en: "formula synthesizer") where users first see it.
 - VST3 plus AU (Mac), plus a standalone app and three own effects. JUCE, C++.
 - Targets: macOS **Apple Silicon only** (no Intel, no Universal Binary, no Rosetta), Windows (tested on the cheap Windows notebook). Linux is only built, not supported.
-- Hosts that must work first: Ableton Live and Logic Pro.
+- Hosts that must work first: Ableton Live and Logic Pro. Test in Live during a phase, add Logic at the end of each phase (before the gate counts as passed).
 - Licence: AGPLv3, public repo in the personal GitHub account `markus-fischbacher` (no organization). Preset bank gets its own licence, decided before milestone M3.
 - No AI code in the synth, no network requests, no API keys. AI access only through the MCP 2.0 server (off by default).
 - No automatic update check in v1. No telemetry.

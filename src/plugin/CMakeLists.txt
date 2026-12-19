@@ -24,8 +24,7 @@ target_compile_definitions(sqn_plugin PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_VST3_COMPONENT_CLASS="${SQN_VST3_COMPONENT_CLASS}"
-    JUCE_DISPLAY_SPLASH_SCREEN=0)
+    JUCE_VST3_COMPONENT_CLASS="${SQN_VST3_COMPONENT_CLASS}")
 
 target_link_libraries(sqn_plugin
     PRIVATE juce::juce_audio_utils

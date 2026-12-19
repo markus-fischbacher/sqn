@@ -1,6 +1,9 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 
+class SqnProcessor;
+juce::AudioProcessorEditor* createSqnEditor (SqnProcessor&);
+
 // Scaffold: MIDI in, stereo out, silence. No network, no telemetry.
 class SqnProcessor : public juce::AudioProcessor
 {

@@ -704,7 +704,7 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | Parameter-Test und Socket-Test in Live (AU und VST3) | bestanden (19.12.2026), mit den Folgen aus dem Host-Review |
 | Parameter-Test und Socket-Test in Logic | offen, am Ende der Phase |
 | Sprach-Spezifikation | freigegeben (19.12.2026), v1.0; offen nur Taktart in Logic (`docs/SPEC-formelsprache-v1.0.md`) |
-| Release-Probe | ohne Notarisierung (kein Apple-Developer-Konto, Entscheidung 19.12.2026), läuft |
+| Release-Probe | bestanden (19.12.2026), ohne Notarisierung: Tag → CI-Build → ad-hoc signiert → unsigniertes .pkg → GitHub-Pre-Release probe-v0.0.1, Download, Installation und Laden in Live erfolgreich |
 | Alle Windows-Teile (Notebook, Rechenbudget, Render-Probe, Host-Test, MSVC-Build) | zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon |
 
 Das Phase-0-Gate wird vorerst für den M3 Pro bewertet. Die Windows-Teile werden nachgeholt, sobald die Arbeit an Windows wieder aufgenommen wird. Windows bleibt Zielplattform.
@@ -1052,7 +1052,7 @@ Der Release-Ingenieur hat Build, CI, Signierung, Installer und Versionierung geg
 | Herkunft und Prüfsummen | Nutzer und Tester sollen prüfen können, dass eine Datei aus dem Repository stammt. | Zu jedem Release SHA-256-Prüfsummen, die Stückliste (SBOM) aus dem Plan und ein Herkunftsnachweis von GitHub (Build-Attestation). |
 | Beta-Verteilung | Ein öffentliches Repository hat öffentliche Releases. Eine „geschlossene Beta“ ist dann höchstens unbeworben, nicht geschlossen. | Die Beta erscheint als Vorabversion (Pre-Release) im öffentlichen Repository, der Link geht nur an Tester. Wer die Binärdateien wirklich beschränken will, braucht einen zweiten Weg und gibt dem Empfänger trotzdem den Quellcode. |
 | Skripte statt Workflow-Logik | Steckt die Logik in der Workflow-Datei, lässt sich ein Release nicht lokal nachbauen, wenn die CI ausfällt. | Die Workflows rufen nur Skripte im Repository auf (bauen, testen, signieren, paketieren). Dieselben Skripte laufen am M3. Das ist der Notfallweg für ein Release. |
-| Release-Probe früh | Identitätsprüfungen von Apple und der Signierdienste brauchen Tage bis Wochen, und Fehler in der Kette zeigen sich erst am Ende. | Am Ende von Phase 0 läuft der gesamte Weg mit dem Prototyp: Tag, Build, Signierung, Installer, GitHub-Release. Mac ad-hoc signiert ohne Notarisierung (kein Apple-Konto, Entscheidung 19.12.2026), Windows zunächst unsigniert. Die Notarisierung kommt später als ein Schritt dazu. Damit ist der Weg vor Meilenstein M1 erprobt. |
+| Release-Probe früh | Identitätsprüfungen von Apple und der Signierdienste brauchen Tage bis Wochen, und Fehler in der Kette zeigen sich erst am Ende. | Am Ende von Phase 0 läuft der gesamte Weg mit dem Prototyp: Tag, Build, Signierung, Installer, GitHub-Release. Mac ad-hoc signiert ohne Notarisierung (kein Apple-Konto, Entscheidung 19.12.2026), Windows zunächst unsigniert. Die Notarisierung kommt später als ein Schritt dazu. Damit ist der Weg vor Meilenstein M1 erprobt. Die Probe lief am 19.12.2026 einmal erfolgreich (Tag `probe-v0.0.1`, Installation aus dem Browser-Download mit Quarantäne-Flag, Laden in Live). |
 | Ablaufdaten | Zertifikate und Mitgliedschaften laufen ab, ein Ablauf kurz vor einem Release blockiert es. Windows-Zertifikate sind inzwischen auf 460 Tage begrenzt. | Alle Ablaufdaten (Apple-Mitgliedschaft, Developer-ID-Zertifikate, Windows-Zertifikat, Domain) stehen im Kalender mit Vorwarnung von vier Wochen. |
 
 ### Pipeline im Überblick

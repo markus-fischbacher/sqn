@@ -23,6 +23,8 @@ Read `README.md` in this folder first for build, benchmark and design details.
 - M3 Pro, 32 voices, block evaluation, own math, ADAA on, after the oversampler/ADAA speed-up (`perf/oversampling-simd`):
   kick 3.3 / 5.7 / 9.8 / 19.1 % and bass 4.7 / 6.7 / 9.8 / 17.4 % for OS 1 / 2 / 4 / 8 (before the speed-up kick
   4.7 / 9.7 / 17.7 / 32.8 and bass 6.1 / 10.5 / 17.9 / 31.3; budget 25 %). pad (no Shaper) 4.1 %. Render hashes unchanged.
+- **Release probe passed (2026-12-19), without notarization.** Tag `probe-v0.0.1` -> CI workflow `release-probe.yml` built the host test plugin (VST3 + AU, ad-hoc signed) -> unsigned `.pkg` installing into `/Library/Audio/Plug-Ins/{VST3,Components}` plus zip and SHA256SUMS -> GitHub pre-release `probe-v0.0.1`. Maxx downloaded the pkg in the browser (quarantine flag), installed it and loaded the plugin in Ableton Live.
+- **Left for Phase 0 on Apple Silicon:** only the Logic test (parameter, socket, time signature) at the end of the phase.
 - Aliasing, 5 kHz sine through `tanh(27 x)/tanh(27)`, strongest alias up to 20 kHz: OS 1 -17.5 dB (ADAA on: -27.0),
   OS 2 -25.9 (-44.4), OS 4 -36.2 (-57.0), OS 8 -55.6 (-80.5). The PLAN target (below -60 dB) needs 8x + ADAA here;
   at 1 kHz 2x + ADAA is enough (-71 dB).

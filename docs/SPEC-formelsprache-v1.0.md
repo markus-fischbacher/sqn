@@ -1,19 +1,21 @@
-# SQN-Formelsprache – Spezifikation v0.1
+# SQN-Formelsprache – Spezifikation v1.0
 
 2026-12-19 · Markus Fischbacher
 
+**Status:** Freigegeben am 19.12.2026 von Markus Fischbacher. Offen nur: Taktart in Logic (Entscheidung 7).
+
 ## Zweck und Geltungsbereich
 
-Diese Spezifikation legt die Sprachversion 1 der SQN-Formelsprache fest: Zeichen, Grammatik, Eingänge, Funktionen, Einheiten je Rolle und die Rechenregeln aus dem Mathe-Review. Sie ist das Phase-0-Ergebnis, auf dem Parser, Prüfer und Bytecode aufbauen, und noch ein Entwurf.
+Diese Spezifikation legt die Sprachversion 1 der SQN-Formelsprache fest: Zeichen, Grammatik, Eingänge, Funktionen, Einheiten je Rolle und die Rechenregeln aus dem Mathe-Review. Sie ist das Phase-0-Ergebnis, auf dem Parser, Prüfer und Bytecode aufbauen, und seit dem 19.12.2026 freigegeben.
 
 - **Quellen:** PLAN.md (Abschnitte Formelsprache, Engine und Rollen-Slots, Mathematik-Review, Host-Review, Redakteurs-Review) und CLAUDE.md, Stand 19.12.2026.
-- **Kennzeichnung:** **[Annahme]** markiert, was der Plan nicht festlegt und hier vorgeschlagen wird. **[Offen]** markiert, was du entscheiden musst. Beides ist in Abschnitt 5 gesammelt.
+- **Stand der Entscheidungen:** Alle Vorschläge des Entwurfs (früher als Annahme gekennzeichnet) sind am 19.12.2026 bestätigt und gelten als Regeln. Abschnitt 5 listet sie. Offen ist nur die Taktart in Logic (Entscheidung 7).
 - **Warum jetzt:** Jede spätere Änderung an der Sprache bricht gespeicherte Patches und braucht eine Migration. Deshalb wird alles, was Patches betrifft, vor dem ersten Code festgelegt.
 - **Sprache der Endfassung:** Die deutsche Fassung ist gültig (entschieden am 19.12.2026). Eine englische Übersetzung entsteht erst bei Bedarf, spätestens vor dem ersten öffentlichen Release.
 
 ## Begriffstabelle
 
-Ein Begriff pro Sache, gleich in Oberfläche, Hilfe, Doku, MCP und Code. Die Tabelle beseitigt die Doppelungen, die der Redakteurs-Review gefunden hat (Regler, Pool-Regler, Konstante, Parameter; Baustein, Knoten, Slot; „Takt“ für drei Dinge). Englische Begriffe mit **[Annahme]** sind Vorschläge.
+Ein Begriff pro Sache, gleich in Oberfläche, Hilfe, Doku, MCP und Code. Die Tabelle beseitigt die Doppelungen, die der Redakteurs-Review gefunden hat (Regler, Pool-Regler, Konstante, Parameter; Baustein, Knoten, Slot; „Takt“ für drei Dinge). 
 
 | Deutsch | Englisch | Bedeutung | Nicht verwenden für |
 |---|---|---|---|
@@ -23,7 +25,7 @@ Ein Begriff pro Sache, gleich in Oberfläche, Hilfe, Doku, MCP und Code. Die Tab
 | Sprachversion | language version | Ganze Zahl im Patch, die sagt, nach welcher Version eine Formel gelesen wird | Format-Version des Patches |
 | Slot | slot | Einer der 8 Plätze der Engine, mit einer Formel und einer Rolle | Knoten, Baustein |
 | Rolle | role | Die Aufgabe eines Slots, die festlegt, was seine Zahl bedeutet: Osc, Pitch, Amp, Filter, Shaper, Gate, Note-Index | Typ |
-| Baustein | block **[Annahme]** | Fertige, benannte Formel mit Metadaten, in einer Formel aufgerufen wie eine Funktion (`heartbeat()`) | Slot, Knoten |
+| Baustein | block | Fertige, benannte Formel mit Metadaten, in einer Formel aufgerufen wie eine Funktion (`heartbeat()`) | Slot, Knoten |
 | Funktion | function | Eingebaute Rechenvorschrift der Sprache (`sin`, `clamp`, `mtof`) | Baustein |
 | Operator mit Zustand | stateful operator | Eingebaute Funktion mit Gedächtnis pro Stimme (Integrator, Verzögerung, Glättung) | — |
 | Eingang | input | Vorgegebener Name mit Wert, den jede Formel lesen kann (`t`, `beat`, `note`) | Variable, Parameter |
@@ -47,7 +49,7 @@ Ein Begriff pro Sache, gleich in Oberfläche, Hilfe, Doku, MCP und Code. Die Tab
 | Stimme | voice | Eine klingende Note mit eigener Zeit und eigenem Zustand | Unison-Stimme ist auch eine Stimme |
 | Prüfer | validator | Teil des Compilers, der Grenzen, Verkettung und Raten prüft | Parser |
 | Programm | program | Fertig übersetzter, unveränderlicher Bytecode, der in den Audio-Thread wechselt | Patch |
-| Fehlerkennung | error ID | Kennung einer Meldung im Fehlerkatalog, zum Beispiel `SQN-P012` **[Annahme]** | — |
+| Fehlerkennung | error ID | Kennung einer Meldung im Fehlerkatalog, zum Beispiel `SQN-P012` | — |
 | Statusanzeige | status indicator | Grün, gelb oder rot pro Slot | — |
 | Totale Funktion | total function | Liefert für jede Eingabe eine endliche Zahl | — |
 | Kreisabstand | wrapped distance | Abstand auf einem Kreis, immer von −0,5 bis 0,5 | — |
@@ -69,11 +71,11 @@ Eine Formel ist genau ein Ausdruck ohne Schleifen, Rekursion, Zuweisungen oder e
 
 - **Zeichensatz:** Nur ASCII, damit keine Tottasten oder AltGr nötig sind (Host-Review). Leerzeichen und Zeilenumbrüche sind beliebig.
 - **Klammern:** Nur runde Klammern `( )`. Eckige und geschweifte Klammern sind Fehler.
-- **Zahlen:** Immer Dezimalpunkt, nie Komma (`0.5`). Das Komma trennt nur Argumente. Exponentschreibweise `1e-3` ist erlaubt **[Annahme]**. Eine Zahl braucht eine Ziffer vor dem Punkt (`0.5`, nicht `.5`) **[Annahme]**, die Fehlermeldung schlägt die Korrektur vor.
-- **Namen:** Kleinbuchstaben, Ziffern und `_`, Groß- und Kleinschreibung zählt **[Annahme]**. Alle Namen von Eingängen und Funktionen sind reserviert.
-- **Kommentare:** Keine in Version 1 **[Annahme]**. Sie lassen sich später ohne Migration ergänzen.
+- **Zahlen:** Immer Dezimalpunkt, nie Komma (`0.5`). Das Komma trennt nur Argumente. Exponentschreibweise `1e-3` ist erlaubt. Eine Zahl braucht eine Ziffer vor dem Punkt (`0.5`, nicht `.5`), die Fehlermeldung schlägt die Korrektur vor.
+- **Namen:** Kleinbuchstaben, Ziffern und `_`, Groß- und Kleinschreibung zählt. Alle Namen von Eingängen und Funktionen sind reserviert.
+- **Kommentare:** Keine in Version 1. Sie lassen sich später ohne Migration ergänzen.
 
-### Grammatik (Entwurf)
+### Grammatik
 
 ```
 formula    = expr
@@ -92,31 +94,31 @@ call       = name "(" [ expr { "," expr } ] ")"
 | Stufe (hoch zuerst) | Operatoren | Regel |
 |---|---|---|
 | 1 | `^` | Rechts gebunden: `2^3^2` = `2^(3^2)` = 512 |
-| 2 | Vorzeichen `-` `+` | `-2^2` = `-(2^2)` = −4, wie in der Mathematik **[Annahme]** |
+| 2 | Vorzeichen `-` `+` | `-2^2` = `-(2^2)` = −4, wie in der Mathematik |
 | 3 | `*` `/` `%` | Links gebunden. `%` ist dasselbe wie `mod()` (Rest mit Rundung nach unten) |
 | 4 | `+` `-` | Links gebunden |
-| 5 | `<` `<=` `>` `>=` `==` `!=` | Liefern 1 oder 0, nicht verkettbar **[Annahme]** |
+| 5 | `<` `<=` `>` `>=` `==` `!=` | Liefern 1 oder 0, nicht verkettbar |
 
-Vergleiche sind nötig, weil der Plan stückweise Formeln (Achterbahn) und Schwellen vorsieht, aber keine Bedingung nennt. Entschieden: `select(c, a, b)` liefert a, wenn c ≥ 0,5 ist, sonst b. Beide Zweige werden immer berechnet, damit der Aufwand fest bleibt **[Annahme]**.
+Vergleiche sind nötig, weil der Plan stückweise Formeln (Achterbahn) und Schwellen vorsieht, aber keine Bedingung nennt. Entschieden: `select(c, a, b)` liefert a, wenn c ≥ 0,5 ist, sonst b. Beide Zweige werden immer berechnet, damit der Aufwand fest bleibt.
 
 ### Eingänge
 
 | Name | Bedeutung | Einheit | Genauigkeit |
 |---|---|---|---|
 | `t` | Zeit seit Notenstart | Sekunden | doppelt |
-| `t_off` | Zeit seit dem Loslassen, 0 solange gehalten **[Annahme]** | Sekunden | doppelt |
+| `t_off` | Zeit seit dem Loslassen, 0 solange gehalten | Sekunden | doppelt |
 | `gate` | Taste gehalten | 1 oder 0 | — |
 | `beat` | Songposition (interner Zähler bei gestopptem Transport) | Beats | doppelt |
 | `beat_frac` | Nachkommaanteil von `beat` | 0 bis 1 | einfach |
 | `bar` | Position im Takt | 0 bis Taktlänge in Beats. Taktart aus der DAW, wenn alle Pflicht-DAWs sie zuverlässig melden, sonst im Plugin eingestellt | einfach |
 | `note` | Gespielte Note | Notennummer | einfach |
 | `freq` | Grundfrequenz einschließlich Pitch-Bend | Hz | einfach |
-| `vel` | Anschlagstärke | 0 bis 1 **[Annahme]** | einfach |
+| `vel` | Anschlagstärke | 0 bis 1 | einfach |
 | `sr` | Samplerate des Slots nach Oversampling | Hz | — |
 | `ph` | Phase, nur in Osc-Slots | Umdrehungen 0 bis 1 | doppelt |
-| `x` | Eingangssignal, nur in Shaper-Slots **[Annahme]** | −1 bis 1 | einfach |
+| `x` | Eingangssignal, nur in Shaper-Slots | −1 bis 1 | einfach |
 | `k1`–`k64` | Regler | Bereich je Regler | einfach |
-| `m1`–`m8` | Macros | 0 bis 1 **[Annahme]** | einfach |
+| `m1`–`m8` | Macros | 0 bis 1 | einfach |
 | `s1`–`s8` | Slot-Ausgänge, nur kleinere Slot-Nummern | Einheit der Rolle des Quellslots | einfach |
 | `pi`, `tau`, `phi`, `e` | Konstanten | — | doppelt |
 
@@ -128,21 +130,21 @@ Jede Funktion ist total: Sie liefert für jede Eingabe eine endliche Zahl (Regel
 |---|---|
 | Grundrechnung | `abs` `sign` `min` `max` `clamp(x, lo, hi)` `floor` `ceil` `round` `frac` `mod(x, y)` `select(c, a, b)` |
 | Potenz und Log | `pow(x, y)` und `^`, `exp` `exp2` `log` `log2` `sqrt` |
-| Trigonometrie in Umdrehungen | `sin1` `cos1` (eine Umdrehung = eine Periode) **[Annahme]** |
+| Trigonometrie in Umdrehungen | `sin1` `cos1` (eine Umdrehung = eine Periode) |
 | Trigonometrie in Radiant | `sin` `cos` `tan` `arcsin` `arccos` `arctan` `tanh` |
 | Wellen in Umdrehungen | `tri` `saw` `sqr(ph, breite)` `wrapdist(x, c)` (Kreisabstand) |
-| Kurven | `smoothstep(a, b, x)` `ramp` `gauss(d, breite)` **[Annahme]** |
+| Kurven | `smoothstep(a, b, x)` `ramp` `gauss(d, breite)` |
 | Musik | `mtof(n)` (Notennummer zu Hz, A4 einstellbar), `ftom(f)`, `db(x)` (dB zu linear) |
-| Mit Zustand | `integ(x)` (Integrator, Ersatz für `∫ x dt`), `delay(x, sek)`, `smooth(x, sek)`, `hold(x, trig)` **[Annahme]** |
+| Mit Zustand | `integ(x)` (Integrator, Ersatz für `∫ x dt`), `delay(x, sek)`, `smooth(x, sek)`, `hold(x, trig)` |
 | Bausteine | Aufruf wie Funktionen, z. B. `heartbeat(...)`, Argumente laut Metadaten |
 
-`round` rundet halbe Werte von null weg **[Annahme]**. Das muss festliegen, weil `round(0.5)` sonst je nach Bibliothek 0 oder 1 liefert.
+`round` rundet halbe Werte von null weg. Das muss festliegen, weil `round(0.5)` sonst je nach Bibliothek 0 oder 1 liefert.
 
 ### Verkettung und Raten
 
 - Slot n liest nur `s1` bis `s(n−1)`. Ein Verweis auf den eigenen oder einen höheren Slot ist ein Prüferfehler.
-- Osc und Shaper rechnen in Audio-Rate, alle anderen Rollen in Control-Rate. Die Control-Rate ist eine feste Blockgröße, etwa 32 Samples **[Annahme]**, endgültig nach den Messungen in Phase 0.
-- Liest ein Audio-Rate-Slot einen Control-Rate-Slot, wird linear über den Block interpoliert **[Annahme]**. Ohne Interpolation entstehen hörbare Stufen.
+- Osc und Shaper rechnen in Audio-Rate, alle anderen Rollen in Control-Rate. Die Control-Rate ist eine feste Blockgröße, etwa 32 Samples.
+- Liest ein Audio-Rate-Slot einen Control-Rate-Slot, wird linear über den Block interpoliert. Ohne Interpolation entstehen hörbare Stufen.
 - Meldet ein Baustein eine höhere Frequenz, als die Rate des Slots tragen kann, hebt der Prüfer den Slot auf Audio-Rate und zeigt eine gelbe Warnung (Befund 8).
 
 **Pitch zu Osc:** Jeder Osc-Slot wählt einen Pitch-Slot als Quelle. Dessen Halbtöne werden zur Note addiert, in Hz umgerechnet und zur Phase `ph` aufintegriert. Ohne Auswahl gilt die Note plus Pitch-Bend.
@@ -151,9 +153,27 @@ Jede Funktion ist total: Sie liefert für jede Eingabe eine endliche Zahl (Regel
 
 ### Grenzen
 
-- Höchstens 256 Knoten im Syntaxbaum und Verschachtelungstiefe 32 pro Slot **[Annahme]**, endgültig nach den Messungen zum Rechenbudget.
-- Höchstens 16 Operatoren mit Zustand pro Slot **[Annahme]**, weil jeder Speicher pro Stimme belegt.
+Pro Slot gelten diese Grenzen (entschieden am 19.12.2026):
+
+- Höchstens 256 Knoten im Syntaxbaum, Verschachtelungstiefe 32, 32 Zwischenwerte und 4096 Zeichen.
+- Höchstens 16 Operatoren mit Zustand, weil jeder Speicher pro Stimme belegt. Dieser Wert ist bestätigt, aber noch nicht gemessen, weil der Prototyp keine Operatoren mit Zustand hat.
 - Ein Aufruf mit falscher Argumentzahl oder unbekanntem Namen ist ein Parserfehler mit Vorschlag des nächsten passenden Namens.
+
+**Warum diese Grenzen:** Sie begrenzen die Übersetzungszeit von Parser und Compiler, nicht die Rechenlast. Die Messung am schlimmsten Fall hat gezeigt, dass die Tiefe keine Rechenzeit kostet und eine Formel mit 256 Knoten höchstens etwa 8 Zwischenwerte braucht. Die Rechenlast steuert die Kostenregel im nächsten Abschnitt.
+
+### Rechenkosten und Stimmenzahl
+
+Feste Grenzen pro Slot können das Rechenbudget nicht garantieren. Das Rechenbudget lautet: 32 Stimmen bei 48 kHz und 128 Samples unter 25 % eines Kerns des M3 Pro. Gemessen am schlimmsten Fall: Ein Patch, der alle Grenzen ausreizt, liegt mit einem 4-fachen Shaper beim 1,4-Fachen des Budgets, wenn er nur billige Rechenschritte nutzt, und beim 15- bis 84-Fachen mit teuren Funktionen wie `sin`, `exp` oder vor allem `pow`. Die Referenz-Patches liegen weit darunter.
+
+Deshalb schätzt der Prüfer die Kosten eines Patches aus seinen Befehlen, bevor er ihn abspielt. Die Schätzung gewichtet:
+
+- **die Funktion:** billige Rechenschritte (`+`, `-`, `*`, `min`, `max`) wenig, `sin`, `exp`, `log` und `tanh` mittel, `pow` sehr hoch (etwa das 47-Fache eines billigen Schritts),
+- **die Rechenrate:** Control-Rate ist viel billiger als Audio-Rate,
+- **den Oversampling-Faktor** des Shapers.
+
+Ist der Patch für die eingestellte Stimmenzahl zu teuer, **senkt SQN die höchste Stimmenzahl automatisch** und zeigt den Slot beziehungsweise den Patch **gelb** mit einer Meldung. Ein Patch wird **nur abgelehnt, wenn schon eine einzelne Stimme das Budget überschreitet.** So klingt ein teurer Patch mit weniger Stimmen, statt Aussetzer zu erzeugen, und nichts Hörbares wird still weggeschnitten.
+
+Die genauen Gewichte werden in Phase 1 an der echten Engine eingestellt. Das Modell aus Phase 0 unterschätzt die Kosten um 25 bis 30 %; die Gewichte müssen das ausgleichen.
 
 ### Konstanten und Regler
 
@@ -171,23 +191,25 @@ Alle 15 Befunde des Mathe-Reviews sind hier als verbindliche Regel der Sprache f
 
 | Regel | Festlegung | Warum |
 |---|---|---|
-| Division | Nenner mit Betrag unter 1e-9 wird zu ±1e-9 (Vorzeichen des Nenners, bei genau 0 plus **[Annahme]**) | Division durch null würde unendlich liefern |
+| Division | Nenner mit Betrag unter 1e-9 wird zu ±1e-9 (Vorzeichen des Nenners, bei genau 0 wird es +1e-9) | Division durch null würde unendlich liefern |
 | log | Argument mindestens 1e-30 | log(0) ist minus unendlich |
 | sqrt | Argument mindestens 0 | Wurzel aus negativen Zahlen ist keine Zahl |
-| pow | Ganzzahliger Exponent: Vorzeichen der Basis bleibt. Sonst Betrag der Basis | Negative Basis mit krummem Exponenten ist keine Zahl |
+| pow | Ganzzahliger Exponent: Vorzeichen der Basis bleibt. Sonst Betrag der Basis. Basis genau 0: `0^0` = 1, `0^y` = 0 für y > 0, `0^y` für y < 0 wie Division durch 0 (rund 1e9) | Negative Basis mit krummem Exponenten ist keine Zahl. Ein Regler, der auf 0 fährt (`pow(k1, 0)`, `k1^(-1)`), darf nie unendlich liefern |
 | arcsin, arccos | Argument auf −1 bis 1 geklemmt | Rundung liefert sonst 1,0000001 und damit NaN |
 | mod und `%` | x − y·floor(x/y), Ergebnis immer von 0 bis y, auch für negative x | C++ rundet zur Null hin, dann stimmen negative Werte nicht |
 | Notbremse | Ist ein Ergebnis trotzdem NaN oder unendlich, wird es 0, der Slot wird gelb: „Formel liefert ungültige Werte“ | NaN darf nie den Ausgang erreichen |
 | Denormale Zahlen | Flush-to-zero im Audio-Thread, auch auf Apple Silicon | Winzige Zahlen rechnen 10- bis 100-mal langsamer |
 | Phase | Umdrehungen 0 bis 1, doppelte Genauigkeit, nach jedem Sample reduziert. FM integriert, PM addiert | Große Phasenwerte verlieren Genauigkeit |
-| Integrator `integ` | Startet bei jeder Note bei 0, hat eine Obergrenze (Wert nach den Messungen in Phase 0) | Ein Gleichanteil lässt ihn sonst endlos wachsen |
+| Integrator `integ` | Startet bei jeder Note bei 0, Obergrenze ±10 000, innerer Zustand in doppelter Genauigkeit (entschieden am 19.12.2026) | Ein Gleichanteil lässt ihn sonst endlos wachsen. Über etwa 10 000 wird der Wert in einfacher Genauigkeit zu grob (Auflösung bei 10 000 etwa 0,001) |
 | Höchste Frequenz | Jeder Baustein deklariert sie, Verzerrer auch den Grad der Nichtlinearität | Der Prüfer kann Unterabtastung erkennen |
 | ADAA | Zusätzlich zum Oversampling für tanh, Clip und Wavefolder, mit Rückfall bei winzigen Unterschieden | Oversampling allein reicht bei starker Verzerrung nicht. Standard bei verzerrendem Shaper-Slot: 4-faches Oversampling plus ADAA. 2-fach genügt bei leichter Verzerrung, 8-fach gibt es als Qualitätsoption (sprengt bei 32 Stimmen das Rechenbudget) |
 | Mathe-Bibliothek | Eigene Funktionen aus +, −, ×, ÷, Genauigkeit etwa relativ 1e-7, gegen mpmath getestet | Systembibliotheken weichen in den letzten Stellen ab |
 
 **Regel für pow:** Ist der Exponent eine ganze Zahl, rechnet pow normal mit Vorzeichen: `(-2)^3` = −8, `(-2)^2` = 4. Bei einem krummen Exponenten gilt der Betrag der Basis: `(-8)^(1/3)` = 2. Ein Exponent zählt als ganzzahlig, wenn er genau eine ganze Zahl ist. Dadurch verhält sich `^` bei ganzen Exponenten wie in der Schulmathematik und liefert trotzdem nie NaN.
 
-**Regel für pow(0, y)** (entschieden am 19.12.2026): `0^0` = 1, `0^y` = 0 für y > 0, und `0^y` für y < 0 gilt wie `1 / 0^|y|` mit der Divisionsregel, also 1e9 (endlich, nie unendlich). Das gilt nur für eine Basis, die genau 0 ist.
+**Regel für pow(0, y)** (entschieden am 19.12.2026): `0^0` = 1, `0^y` = 0 für y > 0, und `0^y` für y < 0 gilt wie `1 / 0` mit der Divisionsregel: Der Nenner wird zu ±1e-9, das Ergebnis ist endlich und liegt bei etwa 1e9, nie unendlich. Das gilt nur für eine Basis, die genau 0 ist. Es ist wichtig, wenn ein Regler auf 0 fährt, zum Beispiel bei `pow(k1, 0)` oder `k1^(-1)`.
+
+**Regel für `integ(x)`** (entschieden am 19.12.2026): Der Integrator summiert `x` über die Zeit und startet bei jeder Note bei 0. Sein Wert ist auf ±10 000 begrenzt, sein innerer Zustand wird in doppelter Genauigkeit geführt. Warum: Hat `x` einen Gleichanteil, wüchse der Wert sonst ohne Ende. Und über etwa 10 000 wird eine Zahl in einfacher Genauigkeit zu grob, denn bei 10 000 beträgt die Auflösung nur noch etwa 0,001.
 
 ### Befunde in den Vorlagen-Formeln
 
@@ -223,29 +245,31 @@ Alle 15 Befunde des Mathe-Reviews sind hier als verbindliche Regel der Sprache f
 | Amp | — | linear 0 bis 1, `db()` als Hilfe. Muss den Ausklang nach dem Loslassen definieren | langsam |
 | Filter | — | Cutoff in Halbtönen relativ zur gespielten Note (Keytracking). Für einen festen Cutoff zieht die Formel `note` ab, z. B. `69 - note` für 440 Hz | langsam |
 | Shaper | `x` von −1 bis 1 | −1 bis 1 | schnell |
-| Gate | — | 0 oder 1, Schwelle 0,5 mit Hysterese, etwa 0,45 und 0,55 **[Annahme]** | langsam |
+| Gate | — | 0 oder 1, Schwelle 0,5 mit Hysterese, etwa 0,45 und 0,55 | langsam |
 | Note-Index | — | ganze Zahl, gerundet | langsam |
 
-## Entscheidungen und Annahmen
+## Entscheidungen
 
-Alle zehn Fragen sind am 19.12.2026 entschieden. Offen sind nur noch Zahlenwerte, die aus den Messungen in Phase 0 kommen, und die Prüfung der Taktart im Host-Test.
+Alle zehn Fragen sind am 19.12.2026 entschieden, außer dem Logic-Teil von Entscheidung 7. Das ist der einzige offene Punkt der Spezifikation: Live meldet die Taktart zuverlässig, Logic wird am Ende der Phase getestet. Die Annahmen des Entwurfs sind alle bestätigt (siehe unten).
 
 ### Entscheidungen vom 19.12.2026
 
-- [ ] **1. Determinismus:** Mathe-Bibliothek, Zufall und Chaos-Bausteine sind auf Mac und Windows bitgleich, der Ausgang des ganzen Patches darf um weniger als −100 dB abweichen. Jede eingebaute Funktion nutzt die eigene Mathe-Bibliothek.
-- [ ] **2. pow mit negativer Basis:** Bei ganzzahligem Exponenten bleibt das Vorzeichen (`(-2)^3` = −8), sonst gilt der Betrag der Basis.
-- [ ] **3. Bedingungen:** Vergleichsoperatoren und `select(c, a, b)` gehören zur Sprache.
-- [ ] **4. Konstanten als Regler:** Zahlen in Exponenten sowie 0, 1 und 2 bekommen keinen Regler, alle anderen schon. Im Editor lässt sich eine Zahl festpinnen.
-- [ ] **5. Verbindung Pitch zu Osc:** Jeder Osc-Slot wählt einen Pitch-Slot als Quelle, ohne Auswahl gilt die Note plus Pitch-Bend.
-- [ ] **6. Filter-Cutoff:** Halbtöne relativ zur gespielten Note, `note` hilft bei festen Werten.
-- [ ] **7. Taktart:** Aus der DAW, wenn alle Pflicht-DAWs sie zuverlässig melden, sonst im Plugin eingestellt. Geprüft im Host-Test in Phase 0. Ergebnis: Live meldet Taktart und Taktwechsel (3/4, 7/8, 6/8) zuverlässig (19.12.2026). Logic wird am Ende der Phase getestet.
-- [ ] **8. Rechengenauigkeit:** Einfache Genauigkeit, nur Zeit, Beat und Phase doppelt. Messung in Phase 0.
-- [ ] **9. `sr` bei Oversampling:** `sr` ist die Samplerate des Slots nach Oversampling.
-- [ ] **10. Grenzwerte:** Obergrenze von k ist entschieden: k ≤ 30, weil die Kurve ab etwa k = 27 fast ein Rechteck ist und das Aliasing bei jeder Verdopplung von k nur noch um 3 bis 6 dB wächst. Standard für einen verzerrenden Shaper-Slot ist 4-faches Oversampling mit ADAA (2-fach bei leichter Verzerrung, 8-fach als Qualitätsoption). Integrator-Obergrenze und Grenzen des Syntaxbaums bleiben offen und werden nach den Messungen zum Rechenbudget in Phase 0 festgelegt.
+- [x] **1. Determinismus:** Mathe-Bibliothek, Zufall und Chaos-Bausteine sind auf Mac und Windows bitgleich, der Ausgang des ganzen Patches darf um weniger als −100 dB abweichen. Jede eingebaute Funktion nutzt die eigene Mathe-Bibliothek.
+- [x] **2. pow mit negativer Basis:** Bei ganzzahligem Exponenten bleibt das Vorzeichen (`(-2)^3` = −8), sonst gilt der Betrag der Basis.
+- [x] **3. Bedingungen:** Vergleichsoperatoren und `select(c, a, b)` gehören zur Sprache.
+- [x] **4. Konstanten als Regler:** Zahlen in Exponenten sowie 0, 1 und 2 bekommen keinen Regler, alle anderen schon. Im Editor lässt sich eine Zahl festpinnen.
+- [x] **5. Verbindung Pitch zu Osc:** Jeder Osc-Slot wählt einen Pitch-Slot als Quelle, ohne Auswahl gilt die Note plus Pitch-Bend.
+- [x] **6. Filter-Cutoff:** Halbtöne relativ zur gespielten Note, `note` hilft bei festen Werten.
+- [ ] **7. Taktart:** Aus der DAW, wenn alle Pflicht-DAWs sie zuverlässig melden, sonst im Plugin eingestellt. Geprüft im Host-Test in Phase 0. **Noch offen.** Ergebnis: Live meldet Taktart und Taktwechsel (3/4, 7/8, 6/8) zuverlässig (19.12.2026). Logic wird am Ende der Phase getestet.
+- [x] **8. Rechengenauigkeit:** Einfache Genauigkeit, nur Zeit, Beat und Phase doppelt. Messung in Phase 0.
+- [x] **9. `sr` bei Oversampling:** `sr` ist die Samplerate des Slots nach Oversampling.
+- [x] **10. Grenzwerte:** Obergrenze von k ist entschieden: k ≤ 30, weil die Kurve ab etwa k = 27 fast ein Rechteck ist und das Aliasing bei jeder Verdopplung von k nur noch um 3 bis 6 dB wächst. Standard für einen verzerrenden Shaper-Slot ist 4-faches Oversampling mit ADAA (2-fach bei leichter Verzerrung, 8-fach als Qualitätsoption). Integrator-Obergrenze (±10 000), Grenzen pro Slot und Kostenregel sind am 19.12.2026 entschieden (siehe Abschnitte Grenzen und Rechenkosten).
 
-### Annahmen in diesem Entwurf
+### Bestätigt am 19.12.2026 (früher Annahmen)
 
-| Bereich | Annahme |
+Alle zehn Vorschläge des Entwurfs sind bestätigt und gelten als Regeln der Sprachversion 1.
+
+| Bereich | Regel |
 |---|---|
 | Zahlen | Exponentschreibweise erlaubt, Ziffer vor dem Punkt Pflicht |
 | Namen | Kleinbuchstaben, Groß- und Kleinschreibung zählt, keine Kommentare in Version 1 |
@@ -253,7 +277,7 @@ Alle zehn Fragen sind am 19.12.2026 entschieden. Offen sind nur noch Zahlenwerte
 | Eingänge | `t_off` ist 0 solange gehalten, `vel` und `m1`–`m8` von 0 bis 1, Shaper-Eingang heißt `x` |
 | Funktionen | `sin1`/`cos1` in Umdrehungen, `gauss`, `ramp`, `delay`, `smooth`, `hold` als Namen, `round` von null weg |
 | Raten | Control-Rate etwa alle 32 Samples, lineare Interpolation an der Kante zu Audio-Rate |
-| Grenzen | 256 Knoten, Tiefe 32, höchstens 16 Operatoren mit Zustand pro Slot |
+| Grenzen | 256 Knoten, Tiefe 32, 32 Zwischenwerte, 4096 Zeichen, höchstens 16 Operatoren mit Zustand pro Slot |
 | Gate | Hysterese bei 0,45 und 0,55 |
 | Begriffe | „Baustein“ heißt englisch „block“, Fehlerkennungen nach dem Muster `SQN-P012` |
 | Division | Nenner genau 0 wird zu +1e-9 |

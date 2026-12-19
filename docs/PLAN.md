@@ -703,6 +703,7 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | Render-Probe, 60 Bilder pro Sekunde auf dem M3 Pro | bestanden (19.12.2026). Windows-Notebook zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon. |
 | Parameter-Test und Socket-Test in Live (AU und VST3) | bestanden (19.12.2026), mit den Folgen aus dem Host-Review |
 | Parameter-Test und Socket-Test in Logic | offen, am Ende der Phase |
+| Sprach-Spezifikation | freigegeben (19.12.2026), v1.0; offen nur Taktart in Logic (`docs/SPEC-formelsprache-v1.0.md`) |
 | Alle Windows-Teile (Notebook, Rechenbudget, Render-Probe, Host-Test, MSVC-Build) | zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon |
 
 Das Phase-0-Gate wird vorerst für den M3 Pro bewertet. Die Windows-Teile werden nachgeholt, sobald die Arbeit an Windows wieder aufgenommen wird. Windows bleibt Zielplattform.

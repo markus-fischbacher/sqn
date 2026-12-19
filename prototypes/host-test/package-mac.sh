@@ -2,7 +2,7 @@
 # Builds the unsigned probe installer, the zip and the checksums from a finished Release build.
 # Usage: package-mac.sh <build-dir> <version> <out-dir>   (same script in CI and on the M3)
 set -euo pipefail
-build=$(cd "$1" && pwd); ver=$2; out=$3
+mkdir -p "$3"; build=$(cd "$1" && pwd); ver=$2; out=$(cd "$3" && pwd)
 art="$build/sqn_host_test_artefacts/Release"
 vst3="$art/VST3/SQN Host Test.vst3"; au="$art/AU/SQN Host Test.component"
 rm -rf "$out"; mkdir -p "$out/root/vst3" "$out/root/au" "$out/pkgs"

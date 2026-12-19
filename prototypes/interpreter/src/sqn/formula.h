@@ -1,7 +1,7 @@
 // Formula compiler: text -> checked syntax tree -> bytecode.
 //
 // This is a prototype subset of the SQN formula language, aligned with the
-// spec draft v0.1 (docs/SPEC-formelsprache-v0.1.md). The spec is authoritative.
+// spec v1.0 (docs/SPEC-formelsprache-v1.0.md). The spec is authoritative.
 //
 //   numbers     1, 0.5, 2.5e-3   (decimal point, never a comma)
 //   operators   ^ (right assoc.), unary - and +, * / %, + -, and one

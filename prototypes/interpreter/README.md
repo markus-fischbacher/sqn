@@ -254,7 +254,7 @@ Findings so far:
 ## Design notes
 
 - **Formula language subset** (`src/sqn/formula.h`), aligned with the spec draft v0.1
-  (`docs/SPEC-formelsprache-v0.1.md`, authoritative): numbers with a decimal point; operators by precedence `^`
+  (`docs/SPEC-formelsprache-v1.0.md`, authoritative): numbers with a decimal point; operators by precedence `^`
   (right associative), unary `-` and `+`, `* / %`, `+ -`, and at the lowest level one comparison
   `< <= > >= == !=` (result 1.0 or 0.0, not chainable); round brackets; inputs
   `t t_off gate beat ph note vel freq sr k1..k64 m1..m8 s1..s8` (`ph` only in Osc slots); constants `pi tau`;

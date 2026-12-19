@@ -5,7 +5,7 @@ Read `README.md` in this folder first for build, benchmark and design details.
 
 ## Context outside this repo
 
-- The full project plan (`docs/PLAN.md`, German), the formula language spec (`docs/SPEC-formelsprache-v0.1.md`)
+- The full project plan (`docs/PLAN.md`, German), the formula language spec v1.0 (`docs/SPEC-formelsprache-v1.0.md`, released 2026-12-19; only the time signature in Logic is open)
   and the fixed rules (`CLAUDE.md` in the repo root) are in this repo. Key rules: talk to Maxx in German, code/comments/docs in English, plan first,
   build and test locally before every push, no fast-math, `-ffp-contract=off`, no `-march=native`,
   audio thread never blocks/allocates/locks, Apple Silicon only on macOS.
@@ -13,7 +13,7 @@ Read `README.md` in this folder first for build, benchmark and design details.
 
 ## State
 
-- `main` holds the prototype aligned with the formula language spec draft v0.1 (PR #3, see open point 1), the UI
+- `main` holds the prototype aligned with the formula language spec (draft v0.1, now released as v1.0) (PR #3, see open point 1), the UI
   look mockups `docs/look-*.html` (PR #4) and the first CI job (PR #5).
 - Library, benchmark (`sqn_bench`), tests (`sqn_tests`, 20,405 checks) and the JUCE 9.0.7 app (`sqn_proto_app`,
   `-DSQN_BUILD_APP=ON`) build on the M3 Pro (AppleClang 21); tests pass. The app was built but not started.
@@ -54,7 +54,7 @@ Read `README.md` in this folder first for build, benchmark and design details.
 
 ## Open points
 
-1. **Align with the formula language spec draft v0.1: done** (scope approved by Maxx). What changed:
+1. **Align with the formula language spec: done** (scope approved by Maxx). What changed:
    - `pow`: whole exponent keeps the sign, non-whole exponent uses `abs(base)` (`(-8)^(1/3) = 2`).
    - Comparisons `< <= > >= == !=` (lowest precedence, not chainable, error E111) and `select(c, a, b)`
      (a if c >= 0.5, else b, both branches computed). New opcodes in all executors, constant folding, disassembler.
@@ -67,9 +67,9 @@ Read `README.md` in this folder first for build, benchmark and design details.
    - Filter cutoff in semitones relative to the played note (keytracking); bass and pad formulas and knobs rewritten.
    - Precision checked: `t`, `t_off`, `beat` and phase are double until the float conversion at the interpreter
      input; nothing had to be fixed. Precedence (`-2^2 = -4`, `2^3^2 = 512`, unary `+`) already matched the spec.
-   - Limit values (nodes, depth, temporaries) are unchanged in code. The worst case was measured (`sqn_bench --worst-case`,
-     README): 256 nodes per slot cannot be kept inside the 25 % budget for every patch, so Maxx decides on a per-patch
-     weighted cost budget (proposal in the PR description). Nothing changed in code yet.
+   - Limit values (256 nodes, depth 32, 32 temporaries, 4096 characters) are now fixed in spec v1.0 as parser/compiler
+     limits (they bound compile time, not CPU). The worst case was measured (`sqn_bench --worst-case`, README): limits
+     cannot keep a patch inside the 25 % budget, so spec v1.0 has a cost rule instead (see Next steps).
 2. **Licence:** no `LICENSE` file yet; AGPLv3 is decided, "-only" vs "-or-later" is not. Part of the repository
    basics task (README, CONTRIBUTING, SECURITY.md).
 3. **CI:** done for the prototype (see State). Windows/MSVC is not in the matrix yet; a Windows MSVC job is the planned next addition once Windows work resumes.
@@ -78,7 +78,7 @@ Read `README.md` in this folder first for build, benchmark and design details.
    cheaper polynomials, avoid computing both tanh branches.
 5. **Pitch bend** is not in the prototype. Without a pitch source the Osc plays the plain note (marked with a
    `shortcut:` comment in `Synth::computePhase`); the spec says note plus pitch bend.
-6. **`pow(0, y)`**: decided by Maxx (2026-12-19): `0^0 = 1`, `0^y = 0` for y > 0, `0^y` for y < 0 is `1 / 0` under the
+6. **`pow(0, y)`** (decided by Maxx 2026-12-19, written into spec v1.0): `0^0 = 1`, `0^y = 0` for y > 0, `0^y` for y < 0 is `1 / 0` under the
    division rule (= 1e9). Done in `ops.h` with tests. A tiny non-zero base (1e-30) with a negative exponent still
    goes the ordinary exp2/log2 path (finite, up to ~1.7e38), so it is not continuous with the 0 case; accepted.
 7. **Function library of the spec** is mostly missing (`mtof`, `tri`, `saw`, `sqr`, `wrapdist`, `round`, `sign`,
@@ -118,6 +118,8 @@ Read `README.md` in this folder first for build, benchmark and design details.
     - ADAA turns `clamp(...)` inside a Shaper slot into a half-sample-delayed average too (see README).
 
 ## Next steps (suggested)
+
+0. **Spec v1.0 is released** (2026-12-19). New Phase 1 topic: implement the **cost rule** (spec section "Rechenkosten und Stimmenzahl"). The validator estimates patch cost from the instructions (weights per function: cheap ops low, sin/exp/log/tanh medium, pow about 47x a cheap op; control rate much cheaper; Shaper oversampling factor), lowers the maximum voices automatically and shows the patch yellow, and rejects only if one voice alone exceeds the budget. Calibrate the weights on the real engine (the Phase 0 model under-predicts by 25 to 30 %). Also still to implement from the spec: `integ` bound of +-10,000 with a double state, 16 stateful operators per slot, 4096-character limit.
 
 1. Maxx listens to the new bass and pad filter values (open point 9).
 2. Open point 10 is decided (k <= 30, default 4x + ADAA, PLAN updated). Follow-ups: the reference patches still use 2x and the prototype has no automatic default factor yet; SIMD-optimise the oversampler.

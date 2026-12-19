@@ -236,7 +236,7 @@ Alle zehn Fragen sind am 19.12.2026 entschieden. Offen sind nur noch Zahlenwerte
 - [ ] **4. Konstanten als Regler:** Zahlen in Exponenten sowie 0, 1 und 2 bekommen keinen Regler, alle anderen schon. Im Editor lässt sich eine Zahl festpinnen.
 - [ ] **5. Verbindung Pitch zu Osc:** Jeder Osc-Slot wählt einen Pitch-Slot als Quelle, ohne Auswahl gilt die Note plus Pitch-Bend.
 - [ ] **6. Filter-Cutoff:** Halbtöne relativ zur gespielten Note, `note` hilft bei festen Werten.
-- [ ] **7. Taktart:** Aus der DAW, wenn alle Pflicht-DAWs sie zuverlässig melden, sonst im Plugin eingestellt. Geprüft im Host-Test in Phase 0.
+- [ ] **7. Taktart:** Aus der DAW, wenn alle Pflicht-DAWs sie zuverlässig melden, sonst im Plugin eingestellt. Geprüft im Host-Test in Phase 0. Ergebnis: Live meldet Taktart und Taktwechsel (3/4, 7/8, 6/8) zuverlässig (19.12.2026). Logic wird am Ende der Phase getestet.
 - [ ] **8. Rechengenauigkeit:** Einfache Genauigkeit, nur Zeit, Beat und Phase doppelt. Messung in Phase 0.
 - [ ] **9. `sr` bei Oversampling:** `sr` ist die Samplerate des Slots nach Oversampling.
 - [ ] **10. Grenzwerte:** Obergrenze von k ist entschieden: k ≤ 30, weil die Kurve ab etwa k = 27 fast ein Rechteck ist und das Aliasing bei jeder Verdopplung von k nur noch um 3 bis 6 dB wächst. Standard für einen verzerrenden Shaper-Slot ist 4-faches Oversampling mit ADAA (2-fach bei leichter Verzerrung, 8-fach als Qualitätsoption). Integrator-Obergrenze und Grenzen des Syntaxbaums bleiben offen und werden nach den Messungen zum Rechenbudget in Phase 0 festgelegt.

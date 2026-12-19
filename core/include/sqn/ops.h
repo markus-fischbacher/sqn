@@ -84,7 +84,7 @@ struct Ops {
     static float cos(float a) { return M::cos(a); }
 
     // ---- Spec function library, stateless part.
-    // spec: unclear - sign(0): the spec gives no value. Conservative reading: 0 (the usual definition).
+    // sign(0) = 0 (SPEC 1.0.1).
     static float sign(float a) { return a > 0.0f ? 1.0f : (a < 0.0f ? -1.0f : 0.0f); }
     static float ceil(float a) { return -math::floor(-a); }
     // Halves go away from zero (spec). Computed as floor(|a|) plus a compare of the exact rest, because
@@ -95,8 +95,7 @@ struct Ops {
         const float r = (aa - f >= 0.5f) ? f + 1.0f : f;
         return a < 0.0f ? -r : r;
     }
-    // spec: unclear - frac of a negative number. Conservative reading: x - floor(x), so always >= 0 like
-    // mod(x, 1) (frac(-0.25) = 0.75). For tiny negative x float rounds the result to exactly 1.0.
+    // frac(x) = x - floor(x), so always >= 0 like mod(x, 1) (frac(-0.25) = 0.75) (SPEC 1.0.1). For tiny negative x float rounds the result to exactly 1.0.
     static float frac(float a) { return a - math::floor(a); }
     static float exp2(float a) {
         a = (a == a) ? a : 0.0f;
@@ -113,40 +112,39 @@ struct Ops {
     static float arcsin(float a) { return math::asin(a); }
     static float arccos(float a) { return math::acos(a); }
     static float arctan(float a) { return math::atan(a); }
-    // spec: unclear - phase and shape of tri/saw/sqr. tri(0) = 0 rising to 1 at 0.25 (the phase of sin1 and
-    // (2/pi)*arcsin(sin1(x)), as PLAN.md describes it). saw(x) = 2*frac(x) - 1 like the reference bass patch
-    // (-1 at 0, jump at whole turns). sqr gives +1 while frac(x) < width, else -1; width limited to [0, 1].
+    // Shapes (SPEC 1.0.1): tri(0) = 0 rising to 1 at 0.25 (the phase of sin1 and (2/pi)*arcsin(sin1(x))).
+    // saw(x) = 2*frac(x + 0.5) - 1: 0 at phase 0, rising to +1 just before 0.5, jump to -1, same phase as
+    // sin1 and tri (no jump at note start). sqr gives +1 while frac(x) < width, else -1; width limited to [0, 1].
     // All three are naive (not band-limited), as specified.
     static float tri(float a) { return math::tri(a); }
-    static float saw(float a) { return 2.0f * frac(a) - 1.0f; }
+    static float saw(float a) { return 2.0f * frac(a + 0.5f) - 1.0f; }
     static float sqr(float a, float width) { return frac(a) < clamp(width, 0.0f, 1.0f) ? 1.0f : -1.0f; }
     // (x - c) - round(x - c), from -0.5 to 0.5 (wrapped distance on a circle).
     static float wrapdist(float a, float c) {
         const float d = a - c;
         return d - round(d);
     }
-    // spec: unclear - smoothstep(a, b, x) for b <= a. Conservative reading: the division rule limits b - a, so
+    // smoothstep(a, b, x) for b <= a (SPEC 1.0.1): the division rule limits b - a, so
     // a == b is a hard step at a and b < a gives the falling curve.
     static float smoothstep(float a, float b, float x) {
         const float t = clamp(div(x - a, b - a), 0.0f, 1.0f);
         return t * t * (3.0f - 2.0f * t);
     }
-    // spec: unclear - gauss(d, width): the normalisation of the width. Conservative reading: the usual
-    // exp(-0.5 * (d / width)^2), peak 1, width = standard deviation; width 0 follows the division rule.
+    // gauss(d, width) (SPEC 1.0.1): exp(-0.5 * (d / width)^2), peak 1, width = standard deviation; width 0 follows the division rule.
     static float gauss(float d, float width) {
         const float q = div(d, width);
         return exp(-0.5f * q * q);
     }
-    // spec: unclear - mtof(n): the spec says "A4 adjustable" but the language has no tuning input. Fixed
-    // 440 Hz here; the tuning needs a setting in the engine (decision for Maxx).
+    // A4 is a plugin setting (default 440 Hz, SPEC 1.0.1). Until the engine (package 4) sets it, it is fixed at
+    // math::kDefaultA4; mtof and ftom both read only that one name.
     static float mtof(float n) {
         float e = (n - 69.0f) * (1.0f / 12.0f);
-        e = e > 118.0f ? 118.0f : e;  // 440 * 2^118 is still below the float maximum
-        return 440.0f * exp2(e);
+        e = e > 118.0f ? 118.0f : e;  // A4 * 2^118 is still below the float maximum
+        return math::kDefaultA4 * exp2(e);
     }
     static float ftom(float f) {
         f = (f < 1e-30f) ? 1e-30f : f;
-        return 69.0f + 12.0f * M::log2(f / 440.0f);
+        return 69.0f + 12.0f * M::log2(f / math::kDefaultA4);
     }
     // dB to linear: 10^(x / 20).
     static float db(float x) { return exp2(x * 0.16609640474436813f); }

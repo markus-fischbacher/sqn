@@ -1119,7 +1119,7 @@ const struct { const char* name; uint64_t hash; } kGolden[] = {
     {"arccos", 0x35fc5e542f17541aull},
     {"arctan", 0x277d0dee1a2b7923ull},
     {"tri", 0x98f216a5e5220a18ull},
-    {"saw", 0x8720aade68ea1d4eull},
+    {"saw", 0x1c6a34ecb1036d67ull},
     {"sqr", 0x8e60dd83bf436383ull},
     {"wrapdist", 0x8b94762d171b4bb9ull},
     {"smoothstep", 0x9cad96865d18404full},
@@ -1175,8 +1175,8 @@ void testFunctionLibrary() {
     CHECK(f1("tri", 0.0f) == 0.0f && f1("tri", 0.25f) == 1.0f && f1("tri", 0.5f) == 0.0f && f1("tri", 0.75f) == -1.0f);
     CHECK(f1("tri", 1.0f) == 0.0f && f1("tri", -0.25f) == -1.0f && near(f1("tri", 0.125f), 0.5f) && near(f1("tri", 7.125f), 0.5f));
     CHECK(f1("tri", 1e20f) >= -1.0f && f1("tri", 1e20f) <= 1.0f);
-    CHECK(f1("saw", 0.0f) == -1.0f && f1("saw", 0.5f) == 0.0f && near(f1("saw", 0.75f), 0.5f) && near(f1("saw", 1.25f), -0.5f));
-    CHECK(near(f1("saw", -0.25f), 0.5f) && f1("saw", 3.0f) == -1.0f && f1("saw", 1e20f) == -1.0f);
+    CHECK(f1("saw", 0.0f) == 0.0f && f1("saw", 0.25f) == 0.5f && f1("saw", 0.5f) == -1.0f && near(f1("saw", 0.75f), -0.5f) && near(f1("saw", 1.25f), 0.5f));
+    CHECK(near(f1("saw", -0.25f), -0.5f) && f1("saw", 3.0f) == 0.0f && std::fabs(f1("saw", 1e20f)) <= 1.0f && near(f1("saw", 0.49999f), 1.0f, 1e-3f));
     CHECK(f2("sqr", 0.0f, 0.5f) == 1.0f && f2("sqr", 0.25f, 0.5f) == 1.0f && f2("sqr", 0.5f, 0.5f) == -1.0f && f2("sqr", 0.75f, 0.5f) == -1.0f);
     CHECK(f2("sqr", 0.2f, 0.1f) == -1.0f && f2("sqr", 0.05f, 0.1f) == 1.0f && f2("sqr", 1.25f, 0.5f) == 1.0f && f2("sqr", -0.25f, 0.5f) == -1.0f);
     CHECK(f2("sqr", 0.3f, 0.0f) == -1.0f && f2("sqr", 0.3f, 1.0f) == 1.0f);       // width limited to [0, 1]
@@ -1241,7 +1241,7 @@ void testFunctionLibrary() {
     CHECK(std::size(kGolden) == std::size(kNewFunctions));
     for (const FnSpec& fn : kNewFunctions) CHECK(compileFormula(std::string(fn.name) + "()").errors[0].code == "E104");  // arity
     CHECK(errorCode("sin1(1, 2)") == "E104" && errorCode("sqr(1)") == "E104" && errorCode("smoothstep(1, 2)") == "E104");
-    CHECK(errorCode("ramp(0.5)") == "E103");  // spec: unclear, not implemented
+    CHECK(errorCode("ramp(0.5)") == "E103");  // removed from the language (SPEC 1.0.1)
     CHECK(errorCode("sign") == "E104" && errorCode("mtof") == "E104");  // function names need brackets
 
     // Constants phi and e.
@@ -1295,7 +1295,7 @@ void testTimeInputsAndX() {
         auto c = compilePatch(p);
         CHECK(c.patch && c.patch->slots[2].program.reads(kInSlot0 + 1) && !c.patch->slots[2].program.reads(kInSlot0));
     }
-    // No audio slot below: x is 0 (spec: unclear).
+    // No audio slot below: x is 0.
     {
         PatchDef p;
         p.slots = {{Role::Pitch, "0"}, {Role::Shaper, "x + 0.5"}, {Role::Osc, "sin1(ph)"}};

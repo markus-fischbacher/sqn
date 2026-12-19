@@ -172,8 +172,7 @@ constexpr FunctionInfo kFunctions[] = {
     {"tri", Op::Tri, 1},     {"saw", Op::Saw, 1},     {"sqr", Op::Sqr, 2},     {"wrapdist", Op::Wrapdist, 2},
     {"smoothstep", Op::Smoothstep, 3}, {"gauss", Op::Gauss, 2},
     {"mtof", Op::Mtof, 1},   {"ftom", Op::Ftom, 1},   {"db", Op::Db, 1},
-    // spec: unclear - `ramp` is in the spec's function table without arguments or meaning, so it is not
-    // implemented yet (see the PR notes); the name stays unknown (E103) until Maxx defines it.
+    // `ramp` was removed from the language (SPEC 1.0.1); the name stays unknown (E103).
 };
 
 const FunctionInfo* findFunction(std::string_view name) {
@@ -403,7 +402,7 @@ private:
         if (name == "x") {
             if (!opt_.allowX) fail(t, "E112", "'x' can only be read in Shaper slots");
             // The signal that enters a Shaper is the output of the nearest Osc or Shaper slot below it.
-            // spec: unclear - which slot feeds `x`; with no audio-rate slot below, x is 0.
+            // With no audio-rate slot below, x is 0 (SPEC 1.0.1).
             if (opt_.xSource < 0) return -1;
             return kInSlot0 + opt_.xSource;
         }

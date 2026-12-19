@@ -135,16 +135,16 @@ struct Ops {
         const float q = div(d, width);
         return exp(-0.5f * q * q);
     }
-    // A4 is a plugin setting (default 440 Hz, SPEC 1.0.1). Until the engine (package 4) sets it, it is fixed at
-    // math::kDefaultA4; mtof and ftom both read only that one name.
-    static float mtof(float n) {
+    // A4 is an engine setting (default 440 Hz, SPEC 1.0.1): the executors pass ExecContext::a4, so mtof and ftom
+    // are never constant-folded by the compiler.
+    static float mtof(float n, float a4 = math::kDefaultA4) {
         float e = (n - 69.0f) * (1.0f / 12.0f);
         e = e > 118.0f ? 118.0f : e;  // A4 * 2^118 is still below the float maximum
-        return math::kDefaultA4 * exp2(e);
+        return a4 * exp2(e);
     }
-    static float ftom(float f) {
+    static float ftom(float f, float a4 = math::kDefaultA4) {
         f = (f < 1e-30f) ? 1e-30f : f;
-        return 69.0f + 12.0f * M::log2(f / math::kDefaultA4);
+        return 69.0f + 12.0f * M::log2(f / a4);
     }
     // dB to linear: 10^(x / 20).
     static float db(float x) { return exp2(x * 0.16609640474436813f); }
@@ -248,7 +248,7 @@ struct Ops {
         return s.held;
     }
 
-    static float apply(Op op, float a, float b, float c) {
+    static float apply(Op op, float a, float b, float c, float a4 = math::kDefaultA4) {
         switch (op) {
             case Op::Copy: return a;
             case Op::Neg: return neg(a);
@@ -294,8 +294,8 @@ struct Ops {
             case Op::Wrapdist: return wrapdist(a, b);
             case Op::Smoothstep: return smoothstep(a, b, c);
             case Op::Gauss: return gauss(a, b);
-            case Op::Mtof: return mtof(a);
-            case Op::Ftom: return ftom(a);
+            case Op::Mtof: return mtof(a, a4);
+            case Op::Ftom: return ftom(a, a4);
             case Op::Db: return db(a);
             // The executors handle the ADAA ops (they need history); this is the stateless meaning.
             case Op::TanhAdaa: return tanh(a);

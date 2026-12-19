@@ -2,7 +2,16 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.0.3 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.0.4 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+
+### Änderungen in 1.0.4 (20.12.2026)
+
+Festlegungen zu Stimmen-Modi, Pitch-Bend, Stimmton und Patch-Tausch (Paket 4, Schritt a), entschieden im Auftrag von Markus Fischbacher. Die Sprache selbst ändert sich nicht, kein Patch ändert sich.
+
+- Neuer Abschnitt „Stimmen-Modi und Eingänge (1.0.4)“: was `t`, `t_off`, `gate`, `note`, `vel` und `freq` in Poly, Mono und Legato bedeuten.
+- `freq` ändert sich jetzt innerhalb eines Blocks (Pitch-Bend, Glide). Ein Shaper-Slot, der `freq` in `tanh` oder `clamp` verwendet, bekommt dafür ADAA, wie bei jedem veränderlichen Eingang.
+- `mtof` und `ftom` lesen den Stimmton A4 der Engine zur Laufzeit und werden nie vorab ausgerechnet (auch nicht mit konstantem Argument).
+- Der Patch-Tausch ist von der Block-Unabhängigkeit ausgenommen (Abschnitt „Block-Unabhängigkeit und Patch-Tausch“).
 
 ### Änderungen in 1.0.3 (20.12.2026)
 
@@ -218,8 +227,33 @@ Pro Slot gelten diese Grenzen (entschieden am 19.12.2026):
 | Speicher von `delay` | Der Ring wird für die höchste unterstützte Samplerate (192 kHz) mal Oversampling-Faktor berechnet, nicht für die aktuelle Rate. Pro Stimme und Patch sind höchstens 262 144 Werte (1 MiB) erlaubt, sonst Fehler `SQN-P032`. Das sind 13 Delays in Osc-Slots, 3 in einem 4-fach-Shaper, 1 in einem 8-fach-Shaper, oder alle 128 Delays eines Patches in Control-Rate-Slots. Ein Patch ist damit bei jeder Samplerate gleich gültig. Speicher gibt es für 64 Stimmen (32 klingende plus bis zu 32 ausblendende); Patches mit Delay begrenzen die Stimmenzahl auf 32. Höchstens 64 MiB pro Plugin-Instanz | Der Audio-Thread darf nie Speicher anfordern, und ein Patch darf nicht allein wegen der Samplerate des Hosts ungültig werden. Mehr als 32 klingende Stimmen gibt es im Produkt nicht, jede Note, die eine Stimme verdrängt, hinterlässt für 2 ms eine ausblendende |
 | `smooth(x, sek)` | Tiefpass erster Ordnung. `sek` ist die Zeitkonstante: Nach `sek` Sekunden hat der Ausgang 63 % einer Stufe erreicht, nach 3 mal `sek` etwa 95 %. `sek` kleiner oder gleich 0 reicht `x` unverändert durch. Der Ausgang startet beim ersten Eingangswert | Die 63-%-Regel ist die übliche Bedeutung einer Zeitkonstante. Der Start beim ersten Wert verhindert ein Hochgleiten von 0 am Notenanfang |
 | `hold(x, trig)` | Klassisches Sample-and-Hold: Steigt `trig` durch 0,5, wird `x` übernommen und bis zur nächsten steigenden Flanke gehalten. Vor der ersten Flanke ist der Wert 0. Ist `trig` schon im ersten Sample hoch, zählt das als Flanke | Gleiche Schwelle wie bei `select`, und der Wert bleibt zwischen den Flanken ruhig |
-| Legato | Ohne neuen Anschlag laufen alle Zustände weiter (Regel für Paket 4, Legato-Modus) | Ein Legato-Übergang ist keine neue Note, also gibt es keinen Neustart |
+| Legato | Ohne neuen Anschlag laufen alle Zustände weiter (umgesetzt in 1.0.4, siehe „Stimmen-Modi und Eingänge“) | Ein Legato-Übergang ist keine neue Note, also gibt es keinen Neustart |
 | Fehler-IDs | `SQN-P026` (mehr als 16 Operatoren in einem Slot) und `SQN-P032` (Delay-Speicher des Patches zu groß) | Seit 1.0.3 im Format `SQN-P012`, siehe „Fehler-IDs“ |
+
+### Stimmen-Modi und Eingänge (1.0.4)
+
+Die Engine kennt drei Modi. Einstellungen (Plugin, nicht Formel): Modus, Glide-Zeit in Sekunden (0 bis 10, 0 = aus), Pitch-Bend-Bereich in Halbtönen (0 bis 24, Standard 2), Stimmton A4 (400 bis 480 Hz, Standard 440), Stimmenzahl (1 bis 32, Standard 16). Alle Einstellungen gelten ab dem nächsten Block, nie mitten in einem Block.
+
+| Eingang | Poly | Mono | Legato |
+|---|---|---|---|
+| `t` | Sekunden seit dem Anschlag der Stimme | wie Poly: jede neue Taste startet die Stimme neu, `t` beginnt bei 0 | läuft bei einem überlappenden Anschlag **weiter**, neu bei 0 nur wenn vorher keine Taste gehalten war |
+| `t_off` | 0 solange gehalten, danach Sekunden seit dem Loslassen | wie Poly (die abgelöste Stimme blendet in 2 ms aus) | bleibt 0 bei einem überlappenden Anschlag und beim Zurückfallen auf eine noch gehaltene Taste, zählt erst nach dem Loslassen der letzten Taste |
+| `gate` | 1 solange die Taste gehalten wird | 1 solange irgendeine Taste gehalten wird, Neustart der Stimme bei jedem Wechsel | bleibt 1 solange irgendeine Taste gehalten wird, auch beim Wechsel |
+| `note`, `vel` | Taste und Anschlagstärke | die der gerade klingenden Taste | wechseln beim Übergang **sofort** auf die neue Taste (`note` springt, `freq` gleitet) |
+| `freq` | Grundfrequenz mit Pitch-Bend | wie Poly | gleitet in der Glide-Zeit zur neuen Tonhöhe |
+| Zustand (`integ`, `delay`, `smooth`, `hold`) | leer bei jedem Anschlag | leer bei jedem Anschlag (neue Stimme) | läuft beim Übergang weiter, leer nur beim ersten Anschlag nach Stille |
+
+- **Mono:** eine Stimme (mit Unison, alle Unison-Stimmen zählen als eine), letzte Taste gewinnt. Gehaltene Tasten liegen auf einem Stapel. Wird die klingende Taste losgelassen und eine andere ist noch gehalten, klingt diese (neu angeschlagen, mit ihrer eigenen Anschlagstärke). Wird eine nicht klingende Taste losgelassen, verlässt sie nur den Stapel. Wird die letzte Taste losgelassen, beginnt die Release-Phase (`gate` = 0). Kein Glide.
+- **Legato:** wie Mono, aber ein Anschlag bei gehaltener Taste (und das Zurückfallen auf eine gehaltene Taste) startet keine neue Note. Die Stimme spielt weiter und gleitet in der Glide-Zeit zur neuen Tonhöhe (konstante Zeit, geradlinig in Halbtönen, unabhängig vom Intervall). Der erste Anschlag nach Stille gleitet nicht. Klingt eine Stimme nur noch nach (Taste losgelassen), startet ein neuer Anschlag eine neue Stimme, weil es nichts gibt, woran man bindet.
+- **Poly:** jede Taste bekommt eigene Stimmen, die ältesten weichen bei der Stimmengrenze mit 2 ms Ausblenden (genau 2 ms in Samples, unabhängig von der Blockgröße). Glide gilt nicht.
+- **Moduswechsel** gelten ab dem nächsten Block. Der Tastenstapel wird beim Wechsel geleert. Stimmen, die vorher gehalten wurden, werden von ihrer eigenen Taste losgelassen wie in Poly.
+- **Pitch-Bend** (−1 bis +1 mal Bereich) wird mit etwa 5 ms geglättet, damit es nicht knistert. `freq` enthält ihn; auch ein Osc-Slot mit Pitch-Slot als Quelle bekommt ihn (Note + Bend + Halbtöne des Pitch-Slots). Der Bend gilt für alle Stimmen gleich.
+- **Stimmton A4:** `freq` ist `A4 · 2^((Note + Bend − 69) / 12)`, und `mtof`/`ftom` verwenden dasselbe A4. Ändert man A4 während des Spielens, springt die Tonhöhe sofort (kein Glätten, weil es eine Einstellung ist und keine Spielgeste).
+- **Takt-Zähler:** `beat` ist die Songposition des Hosts, solange der Transport läuft. Steht der Transport, läuft ein interner Zähler im zuletzt bekannten Tempo (ohne bekanntes Tempo 120 BPM) weiter und rastet auf die Host-Position ein, sobald der Transport startet oder die Position springt. Das Aufnahme-Flag des Hosts wird nie benutzt. `bar` läuft von 0 bis zum Zähler der Taktart (Standard 4).
+
+#### Block-Unabhängigkeit und Patch-Tausch
+
+Der Klang darf nicht davon abhängen, in welche Blöcke der Host die Zeit zerlegt: derselbe Notenverlauf gibt bitgleiche Ausgabe bei Blockgröße 1, 128 oder 2048 (Test mit zufälligen Blöcken). Das gilt für Noten (sampleexakt innerhalb des Blocks), Pitch-Bend, Glide, Modi, Stimmenklau und Beat-Zähler. **Ausgenommen ist der Patch-Tausch:** er geschieht am Anfang des nächsten `process()`-Aufrufs. Der Grund: Ein Tausch kommt aus einer Änderung in der Oberfläche, nicht aus der Zeitleiste des Hosts, und es gibt keinen „richtigen“ Sample, an dem eine Bedienung stattfinden müsste. Beim Laden eines Projekts wird der Patch vor dem ersten Block gesetzt, deshalb bleibt ein Bounce identisch. Laufende Stimmen behalten ihren alten Patch bis zum Ende, neue Noten nutzen den neuen.
 
 ### Fehler-IDs (1.0.3)
 

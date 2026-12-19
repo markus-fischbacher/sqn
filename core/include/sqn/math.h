@@ -151,7 +151,7 @@ inline float tanh(float x) {
 
 // ---- Functions in turns (1 turn = one full period) and inverse trigonometry.
 
-// Tuning of A4 in Hz for mtof/ftom. The engine will make this a setting; 440 until then.
+// Default tuning of A4 in Hz; the engine setting (Synth::setTuning) and ExecContext::a4 override it at runtime.
 inline constexpr float kDefaultA4 = 440.0f;
 
 inline constexpr float kQuarterPi = 0.78539816339744830962f;

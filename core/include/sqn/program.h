@@ -24,6 +24,12 @@ inline constexpr int kMaxDepth = 32;      // nesting depth per formula
 inline constexpr int kMaxTemps = 32;
 inline constexpr int kMaxOperands = 255;  // operand indices fit in uint8_t
 inline constexpr int kMaxAdaa = 8;        // ADAA instructions per slot (each keeps one value per voice)
+inline constexpr int kMaxStateful = 16;   // stateful operators per slot (SPEC "Grenzen")
+inline constexpr double kIntegLimit = 10000.0;  // |integ| is limited to this (SPEC)
+inline constexpr double kMaxDelaySeconds = 1.0; // longest delay(x, sek); sek is limited to it (spec: unclear, see ops.h)
+inline constexpr int kMaxDelaySamples = 65536;  // ring size cap per delay operator (shortcut: 1 s only up to 64 kHz slot rate)
+inline constexpr int kMaxDelayFloatsPerVoice = 262144;  // all delay rings of one patch, per voice (1 MiB)
+inline constexpr int kStateVoices = 80;   // voices that own delay memory (32 sounding + fading headroom)
 
 inline constexpr int kNumKnobs = 64;
 inline constexpr int kNumMacros = 8;
@@ -57,6 +63,23 @@ enum class Op : uint8_t {
     // Stateful ADAA variants of Tanh and Clamp, only emitted in Shaper slots. The n-th ADAA
     // instruction in code order owns history value n (the previous argument, per voice).
     TanhAdaa, ClampAdaa,
+    // Operators with state per voice (SPEC "Mit Zustand"). The n-th one in code order owns OpState n.
+    Integ, Delay, Smooth, Hold,
+};
+
+inline bool isStateful(Op op) { return op == Op::Integ || op == Op::Delay || op == Op::Smooth || op == Op::Hold; }
+
+// State of one stateful operator for one voice. A new note starts with a default-constructed one
+// (integ = 0, smooth/hold not started, delay ring empty).
+struct OpState {
+    double v = 0.0;        // integ: sum, smooth: output
+    float held = 0.0f;     // hold: held value, smooth: sek of the cached coefficient
+    float coef = 0.0f;     // smooth: cached coefficient (w != 0 = valid)
+    bool flag = false;     // smooth: started, hold: trigger was high
+    uint32_t w = 0;        // delay: next write position
+    uint32_t count = 0;    // delay: samples written so far (capped at cap); older reads give 0
+    uint32_t cap = 0;      // delay: ring size, 0 = no memory
+    float* ring = nullptr; // delay: preallocated by the patch, see Patch::delayMem
 };
 
 // Per-voice history of the ADAA instructions of one slot (see Op::TanhAdaa).
@@ -84,6 +107,7 @@ struct Program {
     std::vector<float> constBlocks; // each constant repeated kMaxBlock times
     int numTemps = 0;
     int numAdaa = 0;                // number of ADAA instructions
+    std::vector<Op> stateful;       // the stateful instructions in code order (OpState index = position)
     uint8_t result = 0;             // operand that holds the formula value
 
     int firstConst() const { return static_cast<int>(inputIds.size()); }

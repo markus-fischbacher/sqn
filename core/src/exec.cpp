@@ -8,7 +8,7 @@ namespace sqn {
 namespace {
 
 template <class M>
-void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaState* adaa) {
+void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaState* adaa, OpState* ops) {
     using O = Ops<M>;
     const float* src[kMaxOperands + 1];
     const int ni = p.firstConst();
@@ -19,6 +19,8 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
     for (int k = 0; k < p.numTemps; ++k) src[ft + k] = ctx.scratch + k * kMaxBlock;
 
     int ai = 0;  // index of the next ADAA instruction
+    int si = 0;  // index of the next stateful instruction
+    const double dt = ctx.dt;
     for (const Instr& in : p.code) {
         float* d = ctx.scratch + (in.dst - ft) * kMaxBlock;
         const float* a = src[in.a];
@@ -72,6 +74,11 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             case Op::Wrapdist: for (int i = 0; i < n; ++i) d[i] = O::wrapdist(a[i], b[i]); break;
             case Op::Gauss: for (int i = 0; i < n; ++i) d[i] = O::gauss(a[i], b[i]); break;
             case Op::Smoothstep: for (int i = 0; i < n; ++i) d[i] = O::smoothstep(a[i], b[i], c[i]); break;
+            // State advances in sample order inside the loop (d may share a's buffer: read before write).
+            case Op::Integ: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::integ(st, a[i], dt); break; }
+            case Op::Delay: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::delay(st, a[i], b[i], dt); break; }
+            case Op::Smooth: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::smooth(st, a[i], b[i], dt); break; }
+            case Op::Hold: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::hold(st, a[i], b[i]); break; }
             case Op::TanhAdaa: {
                 // Two passes: all ln(cosh) values first, then the combination. Neither has a loop-carried
                 // dependency (index 0 holds the history), so both vectorize. Same arithmetic per sample as
@@ -103,7 +110,7 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
 }
 
 template <class M>
-void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, AdaaState* adaa) {
+void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, AdaaState* adaa, OpState* ops) {
     using O = Ops<M>;
     float v[kMaxOperands + 1] = {};
     const float* in[kMaxOperands + 1];
@@ -115,10 +122,17 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, A
 
     for (int s = 0; s < n; ++s) {
         for (int i = 0; i < ni; ++i) v[i] = in[i][s];
-        int ai = 0;
+        int ai = 0, si = 0;
         for (size_t k = 0; k < count; ++k) {
             const Instr& ins = code[k];
-            if (ins.op == Op::TanhAdaa || ins.op == Op::ClampAdaa) {
+            if (isStateful(ins.op)) {
+                OpState& st = ops[si++];
+                const float x = v[ins.a], y = v[ins.b];
+                v[ins.dst] = ins.op == Op::Integ   ? O::integ(st, x, ctx.dt)
+                             : ins.op == Op::Delay ? O::delay(st, x, y, ctx.dt)
+                             : ins.op == Op::Smooth ? O::smooth(st, x, y, ctx.dt)
+                                                    : O::hold(st, x, y);
+            } else if (ins.op == Op::TanhAdaa || ins.op == Op::ClampAdaa) {
                 const float x = v[ins.a];
                 v[ins.dst] = ins.op == Op::TanhAdaa ? math::tanhAdaa(x, adaa->x[ai], adaa->f[ai])
                                                     : math::clampAdaa(x, adaa->x[ai], v[ins.b], v[ins.c]);
@@ -134,19 +148,21 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, A
 }  // namespace
 
 void execute(const Program& p, const ExecContext& ctx, int n, float* out, EvalMode mode, MathKind math,
-             AdaaState* adaa) {
+             AdaaState* adaa, OpState* ops) {
     AdaaState noHistory;
     if (!adaa) adaa = &noHistory;
+    OpState noState[kMaxStateful];
+    if (!ops) ops = noState;
     if (mode == EvalMode::Block) {
         if (math == MathKind::Sqn)
-            runBlock<SqnMath>(p, ctx, n, out, adaa);
+            runBlock<SqnMath>(p, ctx, n, out, adaa, ops);
         else
-            runBlock<StdMath>(p, ctx, n, out, adaa);
+            runBlock<StdMath>(p, ctx, n, out, adaa, ops);
     } else {
         if (math == MathKind::Sqn)
-            runPerSample<SqnMath>(p, ctx, n, out, adaa);
+            runPerSample<SqnMath>(p, ctx, n, out, adaa, ops);
         else
-            runPerSample<StdMath>(p, ctx, n, out, adaa);
+            runPerSample<StdMath>(p, ctx, n, out, adaa, ops);
     }
 }
 

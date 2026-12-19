@@ -27,12 +27,15 @@ struct ExecContext {
     const float* inputs[kNumInputs] = {};
     // kMaxTemps * kMaxBlock floats, owned by the caller, allocated once.
     float* scratch = nullptr;
+    // Time step of this slot in seconds (1 / rate): the stateful operators integ, delay and smooth scale by it.
+    double dt = 1.0 / 48000.0;
 };
 
 // Evaluates the program for n samples (n <= kMaxBlock) and writes n values to out.
 // `adaa` is the voice's ADAA history for this slot; only needed for programs with ADAA
-// instructions (null = no history, nothing kept between calls).
+// instructions (null = no history, nothing kept between calls). `ops` is the voice's state for the slot's
+// stateful operators (kMaxStateful entries); null = fresh state that is dropped after the call.
 void execute(const Program& p, const ExecContext& ctx, int n, float* out, EvalMode mode, MathKind math,
-             AdaaState* adaa = nullptr);
+             AdaaState* adaa = nullptr, OpState* ops = nullptr);
 
 }  // namespace sqn

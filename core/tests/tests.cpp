@@ -1379,6 +1379,363 @@ void testFunctionPatchBlockInvariance() {
     CHECK(gAllocations == 0);
 }
 
+// ---------------------------------------------------------------- operators with state (integ, delay, smooth, hold)
+
+// Runs a formula over `total` samples in chunks, with persistent operator state and delay rings.
+// `in(i)` fills k1..k3 for sample i. dt is the slot's time step.
+struct StatefulRun {
+    std::vector<float> out;
+    std::vector<OpState> ops = std::vector<OpState>(kMaxStateful);
+    std::vector<std::vector<float>> rings;
+};
+
+StatefulRun runStateful(const std::string& src, EvalMode mode, int total, int chunk,
+                        const std::function<void(int, float*)>& in, double dt = 1.0 / 48000.0, uint32_t ringCap = 2048) {
+    StatefulRun run;
+    CompileResult r = compileFormula(src);
+    CHECK(r.ok);
+    if (!r.ok) return run;
+    run.rings.assign(kMaxStateful, std::vector<float>(ringCap, 0.0f));
+    for (size_t k = 0; k < r.program.stateful.size(); ++k)
+        if (r.program.stateful[k] == Op::Delay) {
+            run.ops[k].cap = ringCap;
+            run.ops[k].ring = run.rings[k].data();
+        }
+    Evaluator e;
+    float blk[kMaxBlock];
+    for (int pos = 0; pos < total; pos += chunk) {
+        const int n = std::min(chunk, total - pos);
+        for (int i = 0; i < n; ++i) {
+            float k[3] = {0, 0, 0};
+            if (in) in(pos + i, k);
+            for (int j = 0; j < 3; ++j) e.inputs[static_cast<size_t>(kInKnob0 + j) * kMaxBlock + i] = k[j];
+        }
+        ExecContext c = e.ctx();
+        c.dt = dt;
+        execute(r.program, c, n, blk, mode, MathKind::Sqn, nullptr, run.ops.data());
+        run.out.insert(run.out.end(), blk, blk + n);
+    }
+    return run;
+}
+
+bool bitEqual(const std::vector<float>& a, const std::vector<float>& b) {
+    return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(float)) == 0;
+}
+
+const struct { const char* name; const char* formula; uint64_t hash; } kStatefulGolden[] = {
+    {"integ", "integ(k1)", 0x97a4a4759ce59db6ull},
+    {"delay", "delay(k1, abs(k2) * 0.0001)", 0x36a8a254d9a74b44ull},
+    {"smooth", "smooth(k1, abs(k2) * 0.0001)", 0x4048f3615170f4ddull},
+    {"hold", "hold(k1, k2)", 0xaf27beb34f0fbe1eull},
+};
+
+uint64_t statefulHash(const char* formula) {
+    const std::vector<float> v = sweepValues();
+    auto in = [&](int i, float* k) {
+        k[0] = v[i % kMaxBlock];
+        k[1] = v[(i * 7 + 3) % kMaxBlock];
+    };
+    const auto blk = runStateful(formula, EvalMode::Block, 512, 128, in);
+    const auto per = runStateful(formula, EvalMode::PerSample, 512, 128, in);
+    const auto one = runStateful(formula, EvalMode::Block, 512, 1, in);
+    const auto odd = runStateful(formula, EvalMode::Block, 512, 37, in);
+    CHECK(bitEqual(blk.out, per.out));  // both executors
+    CHECK(bitEqual(blk.out, one.out) && bitEqual(blk.out, odd.out));  // chunk size independence
+    uint64_t h = 1469598103934665603ull;
+    for (float x : blk.out) {
+        CHECK(std::isfinite(x));
+        uint32_t bits;
+        std::memcpy(&bits, &x, 4);
+        for (int k = 0; k < 4; ++k) h = (h ^ ((bits >> (8 * k)) & 0xff)) * 1099511628211ull;
+    }
+    return h;
+}
+
+// Peak of the left channel in [t0, t1] seconds.
+float peakIn(const std::vector<float>& l, double sr, double t0, double t1) {
+    float m = 0;
+    for (size_t i = static_cast<size_t>(t0 * sr); i < static_cast<size_t>(t1 * sr) && i < l.size(); ++i) m = std::max(m, std::fabs(l[i]));
+    return m;
+}
+
+void testStatefulOperators() {
+    const double dt = 1.0 / 48000.0;
+    auto ones = [](int, float* k) { k[0] = 1.0f; };
+
+    // ---- integ: sum of x * dt, 0 on the first sample, so integ(1) = t.
+    {
+        const auto r = runStateful("integ(1.0)", EvalMode::Block, 1000, 128, nullptr);
+        CHECK(r.out[0] == 0.0f);
+        bool ok = true;
+        for (int i = 0; i < 1000; ++i) ok = ok && std::fabs(r.out[i] - static_cast<float>(i * dt)) < 1e-7f;
+        CHECK(ok);
+        const auto k2 = runStateful("integ(k1)", EvalMode::PerSample, 500, 7, [](int, float* k) { k[0] = 2.0f; });
+        CHECK(near(k2.out[480], static_cast<float>(480 * 2 * dt), 1e-7f));
+        const auto neg = runStateful("integ(-k1)", EvalMode::Block, 100, 100, ones);
+        CHECK(near(neg.out[99], static_cast<float>(-99 * dt), 1e-7f));
+    }
+    // Clamp at +-10 000, in the state (the output stays there with DC input; reversing works at once).
+    {
+        const auto up = runStateful("integ(k1)", EvalMode::Block, 6, 128, [](int, float* k) { k[0] = 1e5f; }, 1.0);
+        CHECK(up.out[0] == 0.0f && up.out[1] == 10000.0f && up.out[5] == 10000.0f);
+        const auto down = runStateful("integ(k1)", EvalMode::Block, 6, 128, [](int, float* k) { k[0] = -1e5f; }, 1.0);
+        CHECK(down.out[1] == -10000.0f && down.out[5] == -10000.0f);
+        // 60 s of DC 1000 at 48 kHz saturates at exactly 10 000 and comes back down without a "wound-up" delay.
+        const int n = 48000 * 60;
+        const auto sat = runStateful("integ(k1)", EvalMode::Block, n, 128,
+                                     [&](int i, float* k) { k[0] = i < n - 48000 ? 1000.0f : -1000.0f; });
+        CHECK(sat.out[n / 2] == 10000.0f);
+        CHECK(sat.out[n - 1] < 9100.0f && sat.out[n - 1] > 8900.0f);  // one second down at 1000/s from 10 000
+        const auto huge = runStateful("integ(k1)", EvalMode::Block, 10, 10, [](int, float* k) { k[0] = 3e38f; }, 1.0);
+        CHECK(huge.out[9] == 10000.0f);
+    }
+    // Precision: 10 minutes of a tiny DC at 48 kHz against the exact double result (state is double).
+    {
+        const int n = 48000 * 600;
+        Evaluator e;
+        CompileResult r = compileFormula("integ(k1)");
+        OpState st[kMaxStateful];
+        const float dc = 0.0000013f;
+        e.set(kInKnob0, dc);
+        float blk[kMaxBlock] = {};
+        ExecContext c = e.ctx();
+        c.dt = dt;
+        for (int pos = 0; pos < n; pos += kMaxBlock) execute(r.program, c, std::min(kMaxBlock, n - pos), blk, EvalMode::Block, MathKind::Sqn, nullptr, st);
+        const double exact = static_cast<double>(dc) * dt * static_cast<double>(n - 1);  // value before the last sample
+        std::printf("  integ 10 min: %.12g, exact %.12g, rel. error %.2e\n", static_cast<double>(blk[(n - 1) % kMaxBlock]), exact,
+                    std::fabs(blk[(n - 1) % kMaxBlock] - exact) / exact);
+        CHECK(std::fabs(blk[(n - 1) % kMaxBlock] - exact) / exact < 1e-6);  // limited by the float output only
+        CHECK(std::fabs(st[0].v - exact - static_cast<double>(dc) * dt) / exact < 1e-9);  // the double state itself
+    }
+
+    // ---- delay: x from sek seconds ago, linear interpolation, 0 before enough samples exist.
+    {
+        auto ramp = [](int i, float* k) { k[0] = static_cast<float>(i); };
+        auto d10 = runStateful("delay(k1, 10 * 0.00002083333333)", EvalMode::Block, 100, 128, ramp);  // 10 samples
+        CHECK(d10.out[9] == 0.0f && near(d10.out[10], 0.0f, 1e-3f) && near(d10.out[50], 40.0f, 1e-3f) && near(d10.out[99], 89.0f, 1e-3f));
+        auto d25 = runStateful("delay(k1, k2)", EvalMode::PerSample, 100, 13, [](int i, float* k) { k[0] = static_cast<float>(i); k[1] = 2.5f * 0.000020833333f; });
+        CHECK(near(d25.out[50], 47.5f, 1e-3f));  // fractional delay interpolates
+        auto d0 = runStateful("delay(k1, k2)", EvalMode::Block, 50, 50, [](int i, float* k) { k[0] = static_cast<float>(i) + 1; k[1] = 0.0f; });
+        CHECK(d0.out[7] == 8.0f);  // sek = 0: x itself
+        auto dneg = runStateful("delay(k1, k2)", EvalMode::Block, 50, 50, [](int i, float* k) { k[0] = static_cast<float>(i) + 1; k[1] = -3.0f; });
+        CHECK(dneg.out[7] == 8.0f);  // negative = 0
+        // Longer than the maximum (here the ring: 2048 samples, 2046 usable): limited, never a crash or NaN.
+        auto dbig = runStateful("delay(k1, k2)", EvalMode::Block, 4000, 128, [](int i, float* k) { k[0] = static_cast<float>(i); k[1] = 1e30f; });
+        CHECK(near(dbig.out[3000], 3000.0f - 2046.0f, 1e-2f) && dbig.out[1000] == 0.0f);
+        auto dhuge = runStateful("delay(k1, k2)", EvalMode::Block, 10, 10, [](int i, float* k) { k[0] = static_cast<float>(i); k[1] = 3e38f; });
+        CHECK(dhuge.out[9] == 0.0f);
+        // Same rate-independent meaning at 96 kHz: 5 ms = 480 samples.
+        auto d96 = runStateful("delay(k1, 0.005)", EvalMode::Block, 1000, 128, ramp, 1.0 / 96000.0);
+        CHECK(near(d96.out[900], 420.0f, 1e-2f));
+    }
+
+    // ---- smooth: one-pole, sek = time constant.
+    {
+        auto step = [](int i, float* k) { k[0] = i == 0 ? 0.0f : 1.0f; };
+        const auto s = runStateful("smooth(k1, 0.01)", EvalMode::Block, 600, 128, step);
+        CHECK(s.out[0] == 0.0f);
+        CHECK(near(s.out[480], 1.0f - std::exp(-1.0f) + 0.0f, 3e-3f));  // after one time constant: 63 %
+        CHECK(near(s.out[599], 1.0f - std::exp(-599.0f / 480.0f), 3e-3f));
+        const auto s96 = runStateful("smooth(k1, 0.01)", EvalMode::Block, 1200, 128, step, 1.0 / 96000.0);
+        CHECK(near(s96.out[960], s.out[480], 3e-3f));  // rate independent
+        const auto first = runStateful("smooth(k1, 0.01)", EvalMode::Block, 10, 10, ones);
+        CHECK(first.out[0] == 1.0f && first.out[9] == 1.0f);  // starts at the first input, no glide up from 0
+        const auto pass = runStateful("smooth(k1, k2)", EvalMode::Block, 20, 20, [](int i, float* k) { k[0] = static_cast<float>(i); k[1] = 0.0f; });
+        CHECK(pass.out[7] == 7.0f && pass.out[19] == 19.0f);  // sek 0 = pass through
+        const auto slow = runStateful("smooth(k1, 1e30)", EvalMode::Block, 200, 128, step);
+        CHECK(slow.out[199] >= 0.0f && slow.out[199] < 1e-6f && std::isfinite(slow.out[199]));  // tiny coefficient does not vanish into 0 * x
+        const auto slowish = runStateful("smooth(k1, 100)", EvalMode::Block, 48000, 128, step);
+        CHECK(near(slowish.out[47999], 1.0f - std::exp(-0.01f), 1e-4f));
+        const auto neg = runStateful("smooth(k1, -5)", EvalMode::Block, 10, 10, step);
+        CHECK(neg.out[5] == 1.0f);
+    }
+
+    // ---- hold: sample on the rising edge of trig (through 0.5).
+    {
+        auto f = [](int i, float* k) {
+            k[0] = static_cast<float>(i) + 1;
+            k[1] = (i >= 5 && i < 10) || (i >= 20 && i < 22) || i == 30 ? 1.0f : 0.0f;
+        };
+        const auto h = runStateful("hold(k1, k2)", EvalMode::Block, 40, 128, f);
+        CHECK(h.out[0] == 0.0f && h.out[4] == 0.0f);
+        CHECK(h.out[5] == 6.0f && h.out[9] == 6.0f && h.out[15] == 6.0f);  // held while trig stays high or falls
+        CHECK(h.out[20] == 21.0f && h.out[25] == 21.0f && h.out[30] == 31.0f && h.out[39] == 31.0f);
+        const auto first = runStateful("hold(k1, k2)", EvalMode::Block, 5, 5, [](int i, float* k) { k[0] = static_cast<float>(i) + 7; k[1] = 1.0f; });
+        CHECK(first.out[0] == 7.0f && first.out[4] == 7.0f);  // high on the first sample counts as an edge
+        const auto thr = runStateful("hold(k1, k2)", EvalMode::Block, 4, 4, [](int i, float* k) { k[0] = static_cast<float>(i) + 1; k[1] = i == 2 ? 0.49f : (i == 3 ? 0.5f : 0.0f); });
+        CHECK(thr.out[2] == 0.0f && thr.out[3] == 4.0f);
+    }
+
+    // ---- both executors, any chunk size, golden hashes (bit-identical on every platform).
+    for (const auto& g : kStatefulGolden) {
+        const uint64_t h = statefulHash(g.formula);
+        if (h != g.hash) std::printf("  golden stateful %s: 0x%016llxull\n", g.name, static_cast<unsigned long long>(h));
+        CHECK(h == g.hash);
+    }
+
+    // ---- never constant-folded; both select branches advance.
+    for (const char* f : {"integ(2.0)", "delay(1.0, 0.5)", "smooth(1.0, 0.5)", "hold(1.0, 1.0)", "integ(1.0) + 1.0 * 0.0"}) {
+        const CompileResult r = compileFormula(f);
+        CHECK(r.ok && r.program.stateful.size() == 1 && !r.program.code.empty());
+    }
+    CHECK(compileFormula("smooth(integ(1.0), 0.1) + hold(t, gate)").program.stateful.size() == 3);
+    {
+        // select(c, 0, integ(1)): c = 1 for the first half, then 0. After the switch integ shows the time since the
+        // note start although it was not selected before: its state advanced in the unused branch.
+        auto sw = [](int i, float* k) { k[0] = i < 100 ? 1.0f : 0.0f; };
+        const auto r = runStateful("select(k1, 5.0, integ(1.0))", EvalMode::Block, 200, 128, sw);
+        const auto per = runStateful("select(k1, 5.0, integ(1.0))", EvalMode::PerSample, 200, 33, sw);
+        CHECK(r.out[50] == 5.0f && near(r.out[100], static_cast<float>(100 * dt), 1e-7f) && near(r.out[150], static_cast<float>(150 * dt), 1e-7f));
+        CHECK(bitEqual(r.out, per.out));
+    }
+
+    // ---- limit of 16 per slot (E113) and delay memory per patch (E125).
+    {
+        std::string f16 = "integ(k1)", f17;
+        for (int i = 1; i < 16; ++i) f16 += " + integ(k1 + " + std::to_string(i) + ".0)";
+        f17 = f16 + " + hold(k1, k2)";
+        CHECK(errorCode(f16) == "ok" && errorCode(f17) == "E113");
+        CHECK(errorCode("smooth(integ(k1), 0.1)") == "ok");
+        std::string nested = "k1";
+        for (int i = 0; i < 17; ++i) nested = "smooth(" + nested + ", 0.01)";
+        CHECK(errorCode(nested) == "E113");
+        CHECK(errorCode("integ()") == "E104" && errorCode("delay(k1)") == "E104" && errorCode("hold(k1, k2, k3)") == "E104" && errorCode("smooth") == "E104");
+
+        auto delays = [](int n, Role role) {
+            std::string f = "sin1(ph)";
+            for (int i = 0; i < n; ++i) f += " + 0.01 * delay(k1, 0.5)";
+            PatchDef p;
+            p.slots = {{role, f, -1}};
+            return compilePatch(p);
+        };
+        CHECK(delays(5, Role::Osc).patch != nullptr);
+        const auto many = delays(6, Role::Osc);  // 6 x 48002 floats > 1 MiB per voice
+        CHECK(many.patch == nullptr && many.errors[0].diag.code == "E125");
+        PatchDef cp;  // the same 6 delays in a control-rate slot cost almost nothing
+        std::string f = "0.5";
+        for (int i = 0; i < 6; ++i) f += " + 0.01 * delay(k1, 0.5)";
+        cp.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Amp, f, -1}};
+        CHECK(compilePatch(cp).patch != nullptr);
+        const auto p5 = delays(5, Role::Osc);
+        std::printf("  delay memory: 5 audio-rate delays = %u floats per voice = %.2f MiB for %d voices\n", p5.patch->delayStride,
+                    p5.patch->delayStride * 4.0 * kStateVoices / 1048576.0, kStateVoices);
+    }
+}
+
+// An envelope built from integ in a control-rate, an audio-rate and an oversampled slot must have the same size
+// at every sample rate: the time step of each rate is right.
+void testStatefulRates() {
+    for (double sr : {44100.0, 48000.0, 96000.0}) {
+        for (int variant = 0; variant < 4; ++variant) {
+            PatchDef p;
+            if (variant == 0) p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Amp, "clamp(integ(2.0), 0, 1)", -1}};
+            else if (variant == 1) p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Shaper, "x * clamp(integ(2.0), 0, 1)", -1, 1, false}};
+            else if (variant == 2) p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Shaper, "x * clamp(integ(2.0), 0, 1)", -1, 4, false}};
+            else p.slots = {{Role::Osc, "sin1(ph) * clamp(integ(2.0), 0, 1)", -1}};
+            p.sampleRate = sr;
+            Synth s;
+            s.prepare(sr);
+            s.setPatch(compilePatch(p).patch);
+            s.noteOn(69, 1.0f);
+            std::vector<float> l(static_cast<size_t>(sr * 0.5)), r(l.size());
+            for (size_t off = 0; off < l.size(); off += 100) s.process(l.data() + off, r.data() + off, static_cast<int>(std::min<size_t>(100, l.size() - off)));
+            const float a = peakIn(l, sr, 0.19, 0.21), b = peakIn(l, sr, 0.39, 0.41);
+            const float ratio = b / a;  // integ(2): 0.4 -> 0.8
+            if (std::fabs(ratio - 2.0f) > 0.08f) std::printf("  rates: sr %.0f variant %d ratio %.3f\n", sr, variant, ratio);
+            CHECK(a > 0.05f && std::fabs(ratio - 2.0f) < 0.08f);
+        }
+    }
+}
+
+// A new note starts every integrator at 0, also when it steals a voice (polyphony 1); the stolen voice keeps its own state.
+void testStatefulVoices() {
+    // sin1(integ(freq)) is the same as sin1(freq * t) when the state starts at 0 with the note.
+    PatchDef withState, reference;
+    withState.slots = {{Role::Osc, "0.4 * sin1(integ(freq)) + 0.0 * ph", -1}};
+    reference.slots = {{Role::Osc, "0.4 * sin1(freq * t) + 0.0 * ph", -1}};
+    const std::vector<Ev> events = {{0, 57, 0.8f}, {3000, 64, 0.8f}, {7100, 57, 0.0f}, {7300, 60, 0.7f}, {12000, 60, 0.0f}, {12000, 64, 0.0f}};
+    for (int poly : {1, 8}) {
+        auto render = [&](const PatchDef& def) {
+            Synth s;
+            s.prepare(48000.0);
+            s.setPatch(compilePatch(def).patch);
+            s.setPolyphony(poly);
+            std::vector<float> out, l(128), r(128);
+            size_t next = 0;
+            for (int pos = 0; pos < 16000;) {
+                while (next < events.size() && events[next].pos == pos) {
+                    if (events[next].vel > 0) s.noteOn(events[next].note, events[next].vel);
+                    else s.noteOff(events[next].note);
+                    ++next;
+                }
+                int n = std::min(128, 16000 - pos);
+                if (next < events.size()) n = std::min(n, events[next].pos - pos);
+                s.process(l.data(), r.data(), n);
+                out.insert(out.end(), l.begin(), l.begin() + n);
+                pos += n;
+            }
+            return out;
+        };
+        const auto a = render(withState), b = render(reference);
+        double maxDiff = 0, energy = 0;
+        for (size_t i = 0; i < a.size(); ++i) {
+            maxDiff = std::max(maxDiff, static_cast<double>(std::fabs(a[i] - b[i])));
+            energy += static_cast<double>(a[i]) * a[i];
+        }
+        std::printf("  stateful voices (polyphony %d): max difference to freq*t %.2e\n", poly, maxDiff);
+        CHECK(energy > 10.0 && maxDiff < 3e-3);
+    }
+}
+
+void testStatefulPatchInvariance() {
+    PatchDef p;
+    p.name = "stateful";
+    p.slots = {{Role::Pitch, "hold(round(3 * sin1(2 * beat)), sin1(8 * beat)) + 0.3 * smooth(sin1(integ(3.0)), 0.02)"},
+               {Role::Amp, "smooth(gate, 0.01 + 0.01 * vel) * exp(-0.3 * integ(1.0))"},
+               {Role::Osc, "0.5 * sin1(ph + 0.2 * delay(sin1(ph), 0.003 + 0.001 * sin1(t)))", 0},
+               {Role::Shaper, "tanh(2 * x + 0.3 * delay(x, 0.0005) + 0.1 * smooth(x, 0.0002) + 0.01 * integ(x))", -1, 4, true},
+               {Role::Filter, "20 + 10 * smooth(sin1(t * 3), 0.1) + 0.5 * delay(sin1(t * 5), 0.01)"},
+               {Role::Gate, "1 - 0.1 * hold(vel, gate)"}};
+    auto c = compilePatch(p);
+    CHECK(c.patch != nullptr);
+    if (!c.patch) {
+        for (auto& er : c.errors) std::printf("  slot %d: %s\n", er.slot, er.diag.message.c_str());
+        return;
+    }
+    std::vector<Ev> events = {{0, 48, 0.8f}, {0, 55, 0.6f}, {4000, 60, 0.9f}, {9000, 48, 0.0f}, {9500, 55, 0.0f}, {12000, 62, 0.7f},
+                              {12100, 65, 0.7f}, {12200, 67, 0.7f}, {12300, 70, 0.7f}, {12400, 72, 0.7f}, {12500, 74, 0.7f},
+                              {13000, 76, 0.7f}, {20000, 60, 0.0f}};
+    const int total = 40000;
+    for (EvalMode mode : {EvalMode::Block, EvalMode::PerSample}) {
+        const auto base = renderEvents(p, mode, MathKind::Sqn, events, total, {128});
+        double energy = 0;
+        for (float v : base) energy += static_cast<double>(v) * v;
+        CHECK(energy > 0.1);
+        for (const auto& cfg : std::vector<std::vector<int>>{{1}, {32}, {129}, {500}, {2048}, {7, 300, 1, 64}})
+            CHECK(renderEvents(p, mode, MathKind::Sqn, events, total, cfg) == base);  // incl. steals at polyphony 6
+    }
+    CHECK(renderEvents(p, EvalMode::Block, MathKind::Sqn, events, total, {128}) ==
+          renderEvents(p, EvalMode::PerSample, MathKind::Sqn, events, total, {128}));
+
+    // No allocation while rendering, including note starts and steals (polyphony 4).
+    Synth s;
+    s.prepare(48000.0);
+    s.setPatch(compilePatch(p).patch);
+    s.setPolyphony(4);
+    std::vector<float> l(128), r(128);
+    s.noteOn(60, 1.0f);
+    s.process(l.data(), r.data(), 128);
+    gAllocations = 0;
+    gCountAllocations = true;
+    for (int i = 0; i < 100; ++i) {
+        if (i % 10 == 0) s.noteOn(50 + i % 30, 0.8f);
+        if (i % 25 == 24) s.allNotesOff();
+        s.process(l.data(), r.data(), 128);
+    }
+    gCountAllocations = false;
+    CHECK(gAllocations == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -1417,6 +1774,11 @@ int main() {
     std::printf("block-size independence\n");
     testBlockSizeIndependence();
     testFunctionPatchBlockInvariance();
+    std::printf("operators with state\n");
+    testStatefulOperators();
+    testStatefulRates();
+    testStatefulVoices();
+    testStatefulPatchInvariance();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

@@ -14,7 +14,7 @@
 //               arcsin arccos arctan tri saw mtof ftom db
 //               2 arguments: pow min max mod sqr wrapdist gauss
 //               3 arguments: clamp select smoothstep
-//               (stateful operators and `ramp` are not implemented yet)
+//               with state (at most 16 per slot, E113): integ(x) delay(x, sek) smooth(x, sek) hold(x, trig)
 #pragma once
 
 #include <string>

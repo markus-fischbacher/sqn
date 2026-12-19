@@ -53,6 +53,8 @@ struct PatchDef {
     float unisonDetuneCents = 0.0f;  // total spread, from -x to +x
     float unisonWidth = 0.0f;        // 0 = mono, 1 = full stereo spread
     float filterResonance = 0.2f;    // 0..1
+    // Sample rate the patch is compiled for. Only sizes the delay memory (the delay length is limited to what fits).
+    double sampleRate = 48000.0;
 };
 
 struct CompiledSlot {
@@ -74,6 +76,12 @@ struct Patch {
     int ampSlot = -1, filterSlot = -1, gateSlot = -1, signalSlot = -1;
     std::vector<uint8_t> uniformInputs;  // note, vel, freq, sr, knobs, macros read by any slot
     int instructionCount = 0;
+    // Delay memory for all voices, allocated here on the compiling (UI) thread so the audio thread never allocates:
+    // voice i, slot s, stateful operator k use delayCap[s][k] floats at delayMem[i * delayStride + delayOffset[s][k]].
+    // Only the first kStateVoices voices of the pool have memory; a patch with delays never uses the others.
+    std::array<std::array<uint32_t, kMaxStateful>, kNumSlots> delayCap{}, delayOffset{};
+    uint32_t delayStride = 0;  // floats per voice, 0 = patch has no delay
+    std::vector<float> delayMem;
 };
 
 struct SlotError {
@@ -167,6 +175,8 @@ private:
         // Per Shaper slot: history of the ADAA instructions (NaN = none yet) and the oversampling
         // filters (up: one per audio-rate input slot, down: one for the output).
         std::array<AdaaState, kNumSlots> adaa{};
+        // Per slot: state of the stateful operators (integ, delay, smooth, hold). Reset with the voice at every note.
+        std::array<std::array<OpState, kMaxStateful>, kNumSlots> ops{};
         std::array<std::array<OsState, kNumSlots>, kNumSlots> osUp{};
         std::array<OsState, kNumSlots> osDown{};
         float fade = 1.0f, fadeStep = 0.0f;

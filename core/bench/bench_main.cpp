@@ -508,7 +508,7 @@ void worstCase(const Options& o) {
 
 // Cost of one call of every function at audio rate: a block of 128 samples through the block executor with the
 // own math, best of 7 runs, minus the same formula with a plain copy (`s1`). Inputs are varying ramps.
-void functionCosts() {
+void functionCosts(const Options& o) {
     struct F { const char* name; int arity; };
     const F fns[] = {{"s1 + s2", 2}, {"s1 * s2", 2}, {"abs", 1}, {"min", 2}, {"floor", 1}, {"sqrt", 1}, {"sin", 1},
                      {"cos", 1}, {"tanh", 1}, {"exp", 1}, {"log", 1}, {"pow", 2}, {"mod", 2}, {"s1 / s2", 2},
@@ -527,7 +527,8 @@ void functionCosts() {
     for (int id = 0; id < sqn::kNumInputs; ++id) ctx.inputs[id] = in.data() + static_cast<size_t>(id) * sqn::kMaxBlock;
     ctx.scratch = scratch.data();
 
-    auto measure = [&](const std::string& src) {
+    std::vector<float> ring(65536, 0.0f);
+    auto measure = [&](const std::string& src, int n = sqn::kMaxBlock) {
         const auto r = sqn::compileFormula(src);
         if (!r.ok) {
             std::fprintf(stderr, "cannot compile %s: %s\n", src.c_str(), r.errors[0].message.c_str());
@@ -536,15 +537,18 @@ void functionCosts() {
         float out[sqn::kMaxBlock];
         double best = 1e30;
         float sink = 0;
+        sqn::OpState ops[sqn::kMaxStateful];
+        ops[0].cap = static_cast<uint32_t>(ring.size());  // only the first operator is a delay in these formulas
+        ops[0].ring = ring.data();
         for (int run = 0; run < 7; ++run) {
             const int iters = 20000;
             const auto t0 = std::chrono::steady_clock::now();
             for (int k = 0; k < iters; ++k) {
-                sqn::execute(r.program, ctx, sqn::kMaxBlock, out, sqn::EvalMode::Block, sqn::MathKind::Sqn);
+                sqn::execute(r.program, ctx, n, out, sqn::EvalMode::Block, sqn::MathKind::Sqn, nullptr, ops);
                 sink += out[k & 127];
             }
             const auto t1 = std::chrono::steady_clock::now();
-            best = std::min(best, std::chrono::duration<double, std::nano>(t1 - t0).count() / (static_cast<double>(iters) * sqn::kMaxBlock));
+            best = std::min(best, std::chrono::duration<double, std::nano>(t1 - t0).count() / (static_cast<double>(iters) * n));
         }
         if (sink == 12345.678f) std::printf(" ");  // keeps the loop alive
         return best;
@@ -562,6 +566,63 @@ void functionCosts() {
         }
         std::printf("%-12s %8.3f\n", f.name, std::max(0.0, measure(src) - base));
     }
+
+    // Operators with state: audio rate = 128 samples per call, control rate = 4 ticks per call (one chunk of
+    // 128 samples at a 32-sample period), so the control column includes the dispatch cost of a short call.
+    // The baseline is subtracted at the same n. The state advances in sample order: no SIMD across samples.
+    std::printf("\nOperators with state (ns per call; delay: 1 ms, ring of 65536 floats):\n%-14s %10s %10s\n", "operator", "audio", "control");
+    const double baseCtrl = measure("s1", 4);
+    for (const char* f : {"integ(s1)", "delay(s1, 0.001)", "smooth(s1, 0.01)", "hold(s1, s2 - 0.6)"})
+        std::printf("%-14s %10.3f %10.3f\n", f, std::max(0.0, measure(f) - base), std::max(0.0, measure(f, 4) - baseCtrl));
+
+    // Worst case: 16 operators with state in every slot, 32 voices (SPEC "Grenzen"). The memory rule allows 1 MiB of
+    // delay rings per voice, so only a few delays fit at audio rate: slots get 0 to 2 delays (all slots 4 in control rate).
+    using sqn::Role;
+    const double budgetUs = 1e6 * o.blockSize / o.sampleRate;
+    auto stateful16 = [&](int slot, bool audioRate, int delays) {
+        const std::string leaf = slot == 0 ? "t" : "s" + std::to_string(slot);
+        std::string f;
+        auto add = [&](const std::string& op) { f += (f.empty() ? "" : " + ") + op; };
+        for (int i = 0; i < delays; ++i) add("delay(" + leaf + ", 0.00" + std::to_string(3 + i) + ")");
+        const char* kinds[] = {"integ(%s)", "smooth(%s, 0.01)", "hold(%s, gate)"};
+        for (int i = 0; 16 - delays - i > 0; ++i) {
+            char buf[64];
+            std::snprintf(buf, sizeof buf, kinds[i % 3], leaf.c_str());
+            add(buf);
+        }
+        (void)audioRate;
+        return "0.01 * (" + f + ")";
+    };
+    struct Case { const char* label; std::vector<Role> roles; int os; std::vector<int> delays; };
+    const std::vector<Case> cases = {
+        {"realistic mix (Osc + Shaper 4x, 6 control slots), 16 per slot", {Role::Pitch, Role::Pitch, Role::Osc, Role::Shaper, Role::Amp, Role::Filter, Role::Gate, Role::Pitch}, 4, {3, 3, 2, 2, 3, 3, 3, 3}},
+        {"8 Osc slots (all audio rate), 16 per slot", std::vector<Role>(8, Role::Osc), 1, {1, 1, 1, 1, 1, 0, 0, 0}},
+        {"1 Osc + 7 Shaper 2x (all audio rate), 16 per slot", {Role::Osc, Role::Shaper, Role::Shaper, Role::Shaper, Role::Shaper, Role::Shaper, Role::Shaper, Role::Shaper}, 2, {1, 1, 1, 0, 0, 0, 0, 0}},
+    };
+    std::printf("\nWorst case, 16 stateful operators in every slot, 32 voices, block mode, own math, %d samples at %.0f Hz (budget %.0f %% of one core):\n",
+                o.blockSize, o.sampleRate, o.budget);
+    std::printf("%-62s %8s %10s\n", "case", "load %", "x budget");
+    for (const Case& c : cases) {
+        std::vector<sqn::SlotDef> slots;
+        for (size_t i = 0; i < c.roles.size(); ++i) {
+            sqn::SlotDef sd;
+            sd.role = c.roles[i];
+            sd.formula = stateful16(static_cast<int>(i), sqn::isAudioRate(c.roles[i]), c.delays[i]);
+            if (sd.role == Role::Shaper) sd.oversample = c.os;
+            slots.push_back(sd);
+        }
+        const auto def = makePatch(c.label, slots);
+        const auto compiled = sqn::compilePatch(def);
+        if (!compiled.patch) {
+            std::printf("%-62s  does not compile: %s\n", c.label, compiled.errors[0].diag.message.c_str());
+            continue;
+        }
+        const double load = bestLoad(def, o);
+        std::printf("%-62s %8.1f %9.2fx   (delay memory %.1f KiB per voice)\n", c.label, load, load / o.budget,
+                    compiled.patch->delayStride * 4.0 / 1024.0);
+        std::fflush(stdout);
+    }
+    (void)budgetUs;
 }
 
 }  // namespace
@@ -574,7 +635,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (o.functions) {
-        functionCosts();
+        functionCosts(o);
         return 0;
     }
     if (o.worstCase) {

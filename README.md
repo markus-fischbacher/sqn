@@ -32,3 +32,4 @@ SPDX-License-Identifier: `AGPL-3.0-only`. See [LICENSE](LICENSE) and [THIRD_PART
 
 Outside contributions are not accepted yet, see [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports are welcome.
 To report a security problem, see [SECURITY.md](SECURITY.md).
+

@@ -145,8 +145,12 @@ block / own math kick 9.8, bass 10.9; per-sample / own math kick 13.8, bass 14.4
 Cost split: ADAA alone about +1.5 to 2 points; each doubling of the factor about doubles the Shaper cost. The filters
 are plain scalar code, one sample at a time; nothing is vectorized yet.
 
-Render hashes (M3, arm64, AppleClang, own math): `kick 1b99ad4b527cdc27`, `bass 2cd8687f406c2f2f`,
-`pad ce1279c8323505af` (before: `ba9492368b697757`, `21c0f0fbd9a02b03`, unchanged for pad).
+Render hashes (M3, arm64, AppleClang, own math): `kick 9e7f9d79ff714aef`, `bass 75e6e0111cd59feb`,
+`pad daa0d0cbc3e857d5` (before the block-size fix: `1b99ad4b527cdc27`, `2cd8687f406c2f2f`, `ce1279c8323505af`).
+
+The output does not depend on how the host splits the audio into `process()` calls: the same note events at the same
+sample positions give bit-identical output for any block sizes (tested with 1 to 2048 and random sizes). Everything that
+runs over time is counted in whole samples per voice (`t`, `t_off`, control ticks, beat, voice end).
 
 ### How it works
 

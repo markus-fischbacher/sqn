@@ -899,6 +899,90 @@ void testOversampledSlot() {
     CHECK(first == second);
 }
 
+
+// The same note events at the same sample positions must give bit-identical output for any
+// sequence of process() sizes (realtime vs. offline bounce, varying host buffers).
+struct Ev { int pos; int note; float vel; };  // vel > 0: note on, vel == 0: note off
+
+std::vector<float> renderEvents(const PatchDef& def, EvalMode mode, MathKind math, const std::vector<Ev>& events,
+                                int total, const std::vector<int>& sizes) {
+    Synth s;
+    s.prepare(48000.0);
+    s.setPatch(compilePatch(def).patch);
+    s.setEvalMode(mode);
+    s.setMath(math);
+    s.setPolyphony(6);  // small, so that voice stealing happens
+    std::vector<float> out, l(kMaxBlock * 8), r(kMaxBlock * 8);
+    size_t next = 0, si = 0;
+    int pos = 0;
+    while (pos < total) {
+        while (next < events.size() && events[next].pos == pos) {
+            if (events[next].vel > 0.0f) s.noteOn(events[next].note, events[next].vel);
+            else s.noteOff(events[next].note);
+            ++next;
+        }
+        int n = std::min({sizes[si++ % sizes.size()], total - pos, static_cast<int>(l.size())});
+        if (next < events.size()) n = std::min(n, events[next].pos - pos);
+        s.process(l.data(), r.data(), n);
+        for (int i = 0; i < n; ++i) {
+            out.push_back(l[i]);
+            out.push_back(r[i]);
+        }
+        pos += n;
+    }
+    return out;
+}
+
+void testBlockSizeIndependence() {
+    // Overlaps, releases, voice stealing (polyphony 6), repeated notes, long tail so voices end.
+    std::vector<Ev> events;
+    const int notes[] = {36, 43, 48, 55, 60, 64, 67, 72, 40, 52, 59, 71};
+    for (int i = 0; i < 12; ++i) events.push_back({i * 1237 + (i % 3) * 5, notes[i], 0.5f + 0.04f * i});
+    for (int i = 0; i < 8; ++i) events.push_back({9000 + i * 2111, notes[i], 0.0f});
+    events.push_back({30000, 40, 0.0f});
+    events.push_back({30000, 52, 0.0f});
+    events.push_back({30001, 59, 0.0f});
+    events.push_back({31000, 36, 0.9f});
+    events.push_back({31300, 36, 0.0f});
+    std::stable_sort(events.begin(), events.end(), [](const Ev& a, const Ev& b) { return a.pos < b.pos; });
+    const int total = 100000;
+
+    std::vector<PatchDef> patches = referencePatches();
+    patches.push_back(shaperPatch("tanh(k1 * s2 * 4) / tanh(k1) + clamp(s2, -0.3, 0.3)", 4, true, 2.0f));
+    patches.push_back(shaperPatch("tanh(k1 * s2 * 4) / tanh(k1)", 1, true, 2.0f));
+    // Pseudo-random sizes from an own generator.
+    std::vector<int> random;
+    uint32_t state = 12345;
+    for (int i = 0; i < 400; ++i) {
+        state = state * 1664525u + 1013904223u;
+        random.push_back(1 + static_cast<int>((state >> 8) % 700));
+    }
+    const std::vector<std::vector<int>> configs = {{1}, {7}, {32}, {33}, {129}, {500}, {2048}, random};
+    for (const PatchDef& def : patches)
+        for (EvalMode mode : {EvalMode::Block, EvalMode::PerSample})
+            for (MathKind math : {MathKind::Sqn, MathKind::Std}) {
+                const auto base = renderEvents(def, mode, math, events, total, {128});
+                if (mode == EvalMode::Block && math == MathKind::Sqn) {
+                    double energy = 0;
+                    for (float x : base) energy += static_cast<double>(x) * x;
+                    CHECK(energy > 1.0);
+                }
+                if (mode == EvalMode::PerSample && math == MathKind::Sqn)  // executors equal
+                    CHECK(base == renderEvents(def, EvalMode::Block, math, events, total, {128}));
+                for (const auto& cfg : configs) {
+                    const auto got = renderEvents(def, mode, math, events, total, cfg);
+                    const bool same = got == base;
+                    if (!same) {
+                        size_t i = 0;
+                        while (i < base.size() && got[i] == base[i]) ++i;
+                        std::printf("  block-size dependence: patch %s, size %d, first difference at sample %zu\n", def.name.c_str(),
+                                    cfg[0], i / 2);
+                    }
+                    CHECK(same);
+                }
+            }
+}
+
 void testAliasing() {
     // The measurement of the task: a 5 kHz sine through tanh(27 x)/tanh(27), strongest alias up to 20 kHz.
     const double off1 = alias::measure(5000.0, 27.0f, 1, false).upTo20k;
@@ -945,6 +1029,8 @@ int main() {
     testAdaaExecutors();
     testOversampledSlot();
     testAliasing();
+    std::printf("block-size independence\n");
+    testBlockSizeIndependence();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

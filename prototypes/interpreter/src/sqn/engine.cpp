@@ -8,6 +8,10 @@
 #include "math.h"
 
 namespace sqn {
+
+namespace {
+constexpr int kQuietSamples = 32;  // a released voice ends after this many silent samples
+}
 namespace {
 
 Diagnostic patchDiag(const char* code, std::string msg) {
@@ -257,7 +261,7 @@ void Synth::noteOff(int note) {
     for (Voice& v : voices_) {
         if (v.active && v.gate && v.note == note) {
             v.gate = false;
-            v.tOff = 0.0;
+            v.tOffSamples = 0;
             if (!v.patch || v.patch->ampSlot < 0) startFade(v);
         }
     }
@@ -308,8 +312,8 @@ void Synth::renderChunk(float* left, float* right, int n) {
     // Internal beat counter (the prototype has no host transport).
     float* beat = buf(inputBufs_, kInBeat);
     const double beatStep = bpm_ / 60.0 / sampleRate_;
-    for (int i = 0; i < n; ++i) beat[i] = static_cast<float>(beat_ + beatStep * i);
-    beat_ += beatStep * n;
+    for (int i = 0; i < n; ++i) beat[i] = static_cast<float>(beatStep * static_cast<double>(beatSamples_ + i));
+    beatSamples_ += static_cast<uint64_t>(n);
 
     for (Voice& v : voices_)
         if (v.active) renderVoice(v, n);
@@ -335,7 +339,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
             outs[ch][i] = o;
         }
         dcX_[ch] = std::isfinite(x1) ? x1 : 0.0;
-        dcY_[ch] = (std::isfinite(y1) && std::fabs(y1) > 1e-30) ? y1 : 0.0;
+        dcY_[ch] = std::isfinite(y1) ? y1 : 0.0;
     }
 }
 
@@ -402,14 +406,18 @@ void Synth::renderVoice(Voice& v, int n) {
     float* tB = buf(inputBufs_, kInT);
     float* gateB = buf(inputBufs_, kInGate);
     float* tOffB = buf(inputBufs_, kInTOff);
-    for (int i = 0; i < n; ++i) tB[i] = static_cast<float>(v.t + dt * i);
+    for (int i = 0; i < n; ++i) tB[i] = static_cast<float>(dt * static_cast<double>(v.tSamples + i));
     std::fill(gateB, gateB + n, v.gate ? 1.0f : 0.0f);
     if (v.gate)
         std::fill(tOffB, tOffB + n, 0.0f);
     else
-        for (int i = 0; i < n; ++i) tOffB[i] = static_cast<float>(v.tOff + dt * i);
+        for (int i = 0; i < n; ++i) tOffB[i] = static_cast<float>(dt * static_cast<double>(v.tOffSamples + i));
 
-    // Uniform inputs, broadcast only if some slot reads them.
+    // Uniform inputs, broadcast only if some slot reads them. An oversampled slot reads n * factor
+    // entries of them, so fill that many (a short chunk must not read stale values).
+    int maxOs = 0;
+    for (const CompiledSlot& sl : p.slots) maxOs = std::max(maxOs, sl.osLog2);
+    const int fillN = std::min(kMaxBlock, n << maxOs);
     for (uint8_t id : p.uniformInputs) {
         float value = 0.0f;
         if (id == kInNote) value = static_cast<float>(v.note);
@@ -419,7 +427,7 @@ void Synth::renderVoice(Voice& v, int n) {
         else if (id >= kInKnob0 && id < kInKnob0 + kNumKnobs) value = p.knobs[id - kInKnob0];
         else if (id >= kInMacro0 && id < kInMacro0 + kNumMacros) value = macros_[id - kInMacro0];
         float* b = buf(inputBufs_, id);
-        std::fill(b, b + n, value);
+        std::fill(b, b + fillN, value);
     }
 
     const ExecContext& audio = audioCtx_;
@@ -429,7 +437,7 @@ void Synth::renderVoice(Voice& v, int n) {
     int tickPos[kMaxBlock];
     int numTicks = 0;
     for (int pos = v.ticksIn; pos < n; pos += controlPeriod_) tickPos[numTicks++] = pos;
-    const bool firstTick = !v.ctrlStarted;
+    bool firstTick = !v.ctrlStarted;
     const float invPeriod = 1.0f / static_cast<float>(controlPeriod_);
 
     const int numSlots = static_cast<int>(p.slots.size());
@@ -477,6 +485,7 @@ void Synth::renderVoice(Voice& v, int n) {
                     cur = target;
                     step = (nv - cur) * invPeriod;
                 }
+                firstTick = false;
                 target = nv;
             }
             out[i] = cur;
@@ -518,6 +527,7 @@ void Synth::renderVoice(Voice& v, int n) {
             a2s[i] = gg * a1;
             a3s[i] = gg * a2s[i];
         }
+        // No magnitude cut-off at the end of a chunk (it would depend on where chunks end); flush-to-zero handles denormals.
         double ic1 = v.ic1, ic2 = v.ic2;
         for (int i = 0; i < n; ++i) {
             const double a1 = a1s[i], a2 = a2s[i], a3 = a3s[i];
@@ -528,8 +538,8 @@ void Synth::renderVoice(Voice& v, int n) {
             ic2 = 2.0 * v2 - ic2;
             sig[i] = static_cast<float>(v2);
         }
-        v.ic1 = (std::isfinite(ic1) && std::fabs(ic1) > 1e-20) ? ic1 : 0.0;
-        v.ic2 = (std::isfinite(ic2) && std::fabs(ic2) > 1e-20) ? ic2 : 0.0;
+        v.ic1 = std::isfinite(ic1) ? ic1 : 0.0;
+        v.ic2 = std::isfinite(ic2) ? ic2 : 0.0;
         sanitize(sig, n);
     }
 
@@ -538,15 +548,23 @@ void Synth::renderVoice(Voice& v, int n) {
         for (int i = 0; i < n; ++i) sig[i] *= std::clamp(gt[i], 0.0f, 1.0f);
     }
 
-    float ampPeak = 1.0f;
+    // The voice ends at a sample position that depends only on the voice's own history, never on
+    // where this chunk ends: `end` is the number of samples of this chunk that still count.
+    int end = n;
+    bool ends = false;
+    const uint64_t offLimit = static_cast<uint64_t>(30.0 * sampleRate_), offMin = static_cast<uint64_t>(0.01 * sampleRate_);
     if (p.ampSlot >= 0) {
         const float* amp = buf(slotOut_, p.ampSlot);
-        ampPeak = 0.0f;
         for (int i = 0; i < n; ++i) {
             const float a = std::clamp(amp[i], 0.0f, 1.0f);
-            ampPeak = a > ampPeak ? a : ampPeak;
             sig[i] *= a;
+            v.quiet = a < 1e-5f ? v.quiet + 1 : 0;
+            if (!ends && !v.gate && v.quiet >= kQuietSamples && v.tOffSamples + i + 1 > offMin) end = i + 1, ends = true;
         }
+    }
+    if (!v.gate && v.tOffSamples + n > offLimit) {
+        end = std::min(end, static_cast<int>(offLimit > v.tOffSamples ? offLimit - v.tOffSamples + 1 : 1));
+        ends = true;
     }
 
     if (v.fading) {
@@ -555,24 +573,24 @@ void Synth::renderVoice(Voice& v, int n) {
             sig[i] *= f;
             f -= v.fadeStep;
             f = f < 0.0f ? 0.0f : f;
+            if (f <= 0.0f) {
+                end = std::min(end, i + 1);
+                ends = true;
+            }
         }
         v.fade = f;
     }
 
     const float gl = v.panL * v.level;
     const float gr = v.panR * v.level;
-    for (int i = 0; i < n; ++i) {
+    for (int i = 0; i < end; ++i) {
         mixL_[i] += sig[i] * gl;
         mixR_[i] += sig[i] * gr;
     }
 
-    v.t += dt * n;
-    if (!v.gate) v.tOff += dt * n;
-
-    const bool released = !v.gate && p.ampSlot >= 0 && ampPeak < 1e-5f && v.tOff > 0.01;
-    const bool tooLong = !v.gate && v.tOff > 30.0;
-    const bool faded = v.fading && v.fade <= 0.0f;
-    if (released || tooLong || faded) freeVoice(v);
+    v.tSamples += static_cast<uint64_t>(n);
+    if (!v.gate) v.tOffSamples += static_cast<uint64_t>(n);
+    if (ends) freeVoice(v);
 }
 
 }  // namespace sqn

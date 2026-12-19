@@ -147,4 +147,97 @@ inline float tanh(float x) {
     return std::fabs(x) < 0.25f ? series : ratio;
 }
 
+// ---- First-order ADAA (antiderivative anti-aliasing) for tanh and clamp.
+//
+// Instead of f(x[n]) the output is the average of f between x[n-1] and x[n]:
+// (F(x[n]) - F(x[n-1])) / (x[n] - x[n-1]) with F' = f. That smooths the sharp
+// bends of the curve and removes most of the aliasing a plain call would create.
+// All of it is double precision and uses only + - * /, so it is bit-identical
+// on every platform. Double, because F(x[n]) and F(x[n-1]) are nearly equal and
+// their difference loses about 7 digits in float (audible noise at small steps).
+
+// Below this step the quotient is replaced by f at the midpoint (the two agree to O(step^2)).
+inline constexpr double kAdaaEps = 1e-5;
+
+// e^x for x in [-80, 0], relative error about 3e-13 (degree 10).
+inline double expNegD(double x) {
+    const double y = x * 1.4426950408889634 - 0.5;  // round(x * log2 e), x <= 0
+    const int n = static_cast<int>(y);
+    const double r = x - n * 0.6931471805599453;  // |r| <= 0.347
+    double p = 1.0 / 3628800.0;
+    p = p * r + 1.0 / 362880.0;
+    p = p * r + 1.0 / 40320.0;
+    p = p * r + 1.0 / 5040.0;
+    p = p * r + 1.0 / 720.0;
+    p = p * r + 1.0 / 120.0;
+    p = p * r + 1.0 / 24.0;
+    p = p * r + 1.0 / 6.0;
+    p = p * r + 0.5;
+    p = p * r + 1.0;
+    p = p * r + 1.0;
+    return p * std::bit_cast<double>(static_cast<int64_t>(n + 1023) << 52);
+}
+
+// ln(1 + t) for t in [0, 1], absolute error about 1e-14.
+inline double log1pUnitD(double t) {
+    const double u = 1.0 + t;
+    const int64_t bits = std::bit_cast<int64_t>(u);
+    double e = static_cast<double>(((bits >> 52) & 0x7ff) - 1023);
+    double m = std::bit_cast<double>((bits & 0x000fffffffffffffll) | 0x3ff0000000000000ll);  // [1, 2)
+    const bool big = m > 1.4142135623730951;
+    m = big ? m * 0.5 : m;
+    e = big ? e + 1.0 : e;
+    const double s = (m - 1.0) / (m + 1.0);  // |s| <= 0.1716
+    const double s2 = s * s;
+    double p = 1.0 / 15.0;
+    p = p * s2 + 1.0 / 13.0;
+    p = p * s2 + 1.0 / 11.0;
+    p = p * s2 + 1.0 / 9.0;
+    p = p * s2 + 1.0 / 7.0;
+    p = p * s2 + 1.0 / 5.0;
+    p = p * s2 + 1.0 / 3.0;
+    p = p * s2 + 1.0;
+    return e * 0.6931471805599453 + 2.0 * s * p;
+}
+
+// ln(cosh(x)), the antiderivative of tanh, without overflow for large |x|.
+inline double logCoshD(double x) {
+    const double ax = x < 0.0 ? -x : x;
+    return ax < 40.0 ? ax - 0.6931471805599453 + log1pUnitD(expNegD(-2.0 * ax)) : ax - 0.6931471805599453;
+}
+
+// tanh(x) averaged over the step from x1 to x. f1 holds ln(cosh(x1)) from the last call and is
+// updated (one ln(cosh) per sample). x1 = NaN means "no history yet" (note start): plain tanh(x).
+inline float tanhAdaa(float x, float x1, double& f1) {
+    x = x > 1e30f ? 1e30f : (x < -1e30f ? -1e30f : x);  // inf would give inf / inf; NaN passes on and is handled below
+    x1 = x1 > 1e30f ? 1e30f : (x1 < -1e30f ? -1e30f : x1);
+    const double f = logCoshD(x);
+    const double dx = static_cast<double>(x) - static_cast<double>(x1);
+    float out;
+    if (!(dx >= kAdaaEps || dx <= -kAdaaEps)) {
+        out = tanh(x1 != x1 ? x : 0.5f * (x + x1));
+    } else {
+        const double y = (f - f1) / dx;
+        out = static_cast<float>(y > 1.0 ? 1.0 : (y < -1.0 ? -1.0 : y));
+    }
+    f1 = f;
+    return out;
+}
+
+// clamp(x, lo, hi) averaged over the step from x1 to x (antiderivative of the hard clip).
+inline float clampAdaa(float x, float x1, float lo, float hi) {
+    x = x > 1e30f ? 1e30f : (x < -1e30f ? -1e30f : x);
+    x1 = x1 > 1e30f ? 1e30f : (x1 < -1e30f ? -1e30f : x1);
+    const double dx = static_cast<double>(x) - static_cast<double>(x1);
+    if (!(dx >= kAdaaEps || dx <= -kAdaaEps) || !(lo <= hi)) {
+        const float m = (x1 != x1) ? x : 0.5f * (x + x1);
+        const float t = m < lo ? lo : m;
+        return t > hi ? hi : t;
+    }
+    const double l = lo, h = hi;
+    auto F = [&](double v) { return v < l ? l * v - 0.5 * l * l : (v > h ? h * v - 0.5 * h * h : 0.5 * v * v); };
+    const double y = (F(x) - F(x1)) / dx;
+    return static_cast<float>(y < l ? l : (y > h ? h : y));
+}
+
 }  // namespace sqn::math

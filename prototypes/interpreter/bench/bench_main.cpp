@@ -28,6 +28,7 @@
 #include <intrin.h>
 #endif
 
+#include "alias_measure.h"
 #include "sqn/engine.h"
 #include "sqn/patches.h"
 
@@ -45,6 +46,9 @@ struct Options {
     std::vector<int> voices = {1, 4, 8, 16, 32, 64};
     std::vector<sqn::EvalMode> modes = {sqn::EvalMode::PerSample, sqn::EvalMode::Block};
     std::vector<sqn::MathKind> maths = {sqn::MathKind::Std, sqn::MathKind::Sqn};
+    std::vector<int> os = {0};  // oversampling of every Shaper slot: 0 = as in the patch, else 1, 2, 4, 8
+    int adaa = -1;              // -1 = as in the patch, 0 = off, 1 = on
+    bool alias = false;
     int blocks = 2000;
     int warmup = 200;
     int blockSize = 128;
@@ -57,6 +61,7 @@ struct Result {
     std::string patch;
     sqn::EvalMode mode;
     sqn::MathKind math;
+    int os = 0;
     int voices = 0;
     int active = 0;
     double meanUs = 0, medianUs = 0, p99Us = 0, maxUs = 0;
@@ -80,6 +85,9 @@ void usage() {
         "  --voices 1,4,8,16,32,64   voice counts (unison voices count)\n"
         "  --mode block,per-sample   evaluation modes (default: both)\n"
         "  --math sqn,std            math libraries (default: both)\n"
+        "  --os 0,1,2,4,8            oversampling of every Shaper slot (0 = as in the patch)\n"
+        "  --adaa 0|1                ADAA in every Shaper slot (default: as in the patch)\n"
+        "  --alias                   aliasing table (5 kHz and 1 kHz sine through tanh, k = 27) instead of CPU\n"
         "  --blocks N                measured blocks per run (default 2000)\n"
         "  --block-size N            samples per block, 1..2048 (default 128)\n"
         "  --sr HZ                   sample rate (default 48000)\n"
@@ -116,7 +124,12 @@ bool parseArgs(int argc, char** argv, Options& o) {
                 else if (m == "std") o.maths.push_back(sqn::MathKind::Std);
                 else { std::fprintf(stderr, "unknown math %s\n", m.c_str()); return false; }
             }
-        } else if (a == "--blocks") o.blocks = std::max(10, std::atoi(value().c_str()));
+        } else if (a == "--os") {
+            o.os.clear();
+            for (auto& v : split(value())) o.os.push_back(std::atoi(v.c_str()));
+        } else if (a == "--adaa") o.adaa = std::atoi(value().c_str()) != 0 ? 1 : 0;
+        else if (a == "--alias") o.alias = true;
+        else if (a == "--blocks") o.blocks = std::max(10, std::atoi(value().c_str()));
         else if (a == "--block-size") o.blockSize = std::clamp(std::atoi(value().c_str()), 1, 2048);
         else if (a == "--sr") o.sampleRate = std::clamp(std::atof(value().c_str()), 8000.0, 384000.0);
         else if (a == "--budget") o.budget = std::clamp(std::atof(value().c_str()), 1.0, 100.0);
@@ -172,7 +185,7 @@ const char* archName() {
 #endif
 }
 
-Result runOne(const sqn::PatchDef& def, int voices, sqn::EvalMode mode, sqn::MathKind math, const Options& o) {
+Result runOne(const sqn::PatchDef& def, int os, int voices, sqn::EvalMode mode, sqn::MathKind math, const Options& o) {
     sqn::Synth synth;
     synth.prepare(o.sampleRate);
     auto compiled = sqn::compilePatch(def);
@@ -204,6 +217,7 @@ Result runOne(const sqn::PatchDef& def, int voices, sqn::EvalMode mode, sqn::Mat
 
     Result r;
     r.patch = def.name;
+    r.os = os;
     r.mode = mode;
     r.math = math;
     r.voices = voices;
@@ -250,11 +264,39 @@ uint64_t renderHash(const sqn::PatchDef& def) {
     return h;
 }
 
+bool hasShaper(const sqn::PatchDef& def) {
+    for (const auto& s : def.slots)
+        if (s.role == sqn::Role::Shaper) return true;
+    return false;
+}
+
+// Aliasing of tanh(k*x)/tanh(k) for a sine, per oversampling factor, ADAA off and on.
+void aliasTable() {
+    std::printf("Aliasing: sine through tanh(k*x)/tanh(k) at 48 kHz, strongest alias vs. fundamental in dB (lower is better).\n");
+    std::printf("Each cell: alias up to 20 kHz (full band in brackets), ADAA off | on.\n");
+    std::printf("%6s %4s |%28s |%28s |%28s |%28s\n", "f0 Hz", "k", "OS 1", "OS 2", "OS 4", "OS 8");
+    for (double f0 : {5000.0, 1013.0})
+        for (float k : {27.0f, 10.0f, 3.0f}) {
+            std::printf("%6.0f %4.0f |", f0, static_cast<double>(k));
+            for (int os : {1, 2, 4, 8}) {
+                const auto off = alias::measure(f0, k, os, false), on = alias::measure(f0, k, os, true);
+                char cell[64];
+                std::snprintf(cell, sizeof cell, "%6.1f (%5.1f) |%6.1f (%5.1f)", off.upTo20k, off.fullBand, on.upTo20k, on.fullBand);
+                std::printf(" %s |", cell);
+            }
+            std::printf("\n");
+        }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     Options o;
     if (!parseArgs(argc, argv, o)) return 2;
+    if (o.alias) {
+        aliasTable();
+        return 0;
+    }
 
     const auto all = sqn::referencePatches();
     const double budgetUs = 1e6 * o.blockSize / o.sampleRate;
@@ -266,15 +308,27 @@ int main(int argc, char** argv) {
     std::printf("Values:   mean load in %% of one core (p99 in brackets). Unison voices count.\n\n");
 
     std::vector<Result> results;
-    for (const auto& name : o.patches) {
-        const sqn::PatchDef* def = sqn::findPatch(all, name);
-        if (!def) {
+    for (const auto& name : o.patches)
+    for (int osv : o.os) {
+        const sqn::PatchDef* ref = sqn::findPatch(all, name);
+        if (!ref) {
             std::fprintf(stderr, "unknown patch %s\n", name.c_str());
             return 2;
         }
+        if (osv != o.os.front() && !hasShaper(*ref)) continue;  // nothing to vary
+        sqn::PatchDef variant = *ref;
+        for (auto& s : variant.slots)
+            if (s.role == sqn::Role::Shaper) {
+                if (osv > 0) s.oversample = osv;
+                if (o.adaa >= 0) s.adaa = o.adaa != 0;
+            }
+        const sqn::PatchDef* def = &variant;
         auto info = sqn::compilePatch(*def);
-        std::printf("Patch %s: %zu slots, %d instructions, unison %d\n", def->name.c_str(), info.patch->slots.size(),
-                    info.patch->instructionCount, info.patch->unison);
+        std::string label;
+        for (const auto& s : variant.slots)
+            if (s.role == sqn::Role::Shaper) label += " [shaper: oversampling " + std::to_string(s.oversample) + "x, ADAA " + (s.adaa ? "on" : "off") + "]";
+        std::printf("Patch %s: %zu slots, %d instructions, unison %d%s\n", def->name.c_str(), info.patch->slots.size(),
+                    info.patch->instructionCount, info.patch->unison, label.c_str());
 
         std::printf("%7s", "voices");
         for (auto mode : o.modes)
@@ -290,7 +344,7 @@ int main(int argc, char** argv) {
             std::printf("%7d", v);
             for (auto mode : o.modes)
                 for (auto math : o.maths) {
-                    Result r = runOne(*def, v, mode, math, o);
+                    Result r = runOne(*def, osv, v, mode, math, o);
                     char cell[64];
                     std::snprintf(cell, sizeof cell, "%6.1f %% (%6.1f %%)", r.load, 100.0 * r.p99Us / budgetUs);
                     std::printf(" | %22s", cell);
@@ -323,7 +377,7 @@ int main(int argc, char** argv) {
     bool identical = true;
     for (const Result& a : results)
         for (const Result& b : results)
-            if (a.patch == b.patch && a.voices == b.voices && a.math == b.math && a.mode != b.mode &&
+            if (a.patch == b.patch && a.os == b.os && a.voices == b.voices && a.math == b.math && a.mode != b.mode &&
                 a.checksum != b.checksum)
                 identical = false;
     std::printf("Output of per-sample and block mode %s.\n",

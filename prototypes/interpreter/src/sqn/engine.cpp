@@ -10,10 +10,6 @@
 namespace sqn {
 namespace {
 
-bool isVarying(int id) {
-    return id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInPhase || id >= kInSlot0;
-}
-
 Diagnostic patchDiag(const char* code, std::string msg) {
     Diagnostic d;
     d.pos = 0;
@@ -69,6 +65,12 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         CompileOptions opt;
         opt.slotIndex = static_cast<int>(s);
         opt.allowPhase = def.slots[s].role == Role::Osc;
+        opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
+        const int os = def.slots[s].oversample;
+        if (os != 1 && (!(os == 2 || os == 4 || os == 8) || def.slots[s].role != Role::Shaper)) {
+            res.errors.push_back({static_cast<int>(s), patchDiag("E124", "Oversampling is 1, 2, 4 or 8 and only works in Shaper slots")});
+            continue;
+        }
         CompileResult r = compileFormula(def.slots[s].formula, opt);
         if (!r.ok) {
             for (auto& e : r.errors) res.errors.push_back({static_cast<int>(s), e});
@@ -80,6 +82,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         cs.role = def.slots[s].role;
         cs.audioRate = isAudioRate(cs.role);
         cs.pitchSource = def.slots[s].pitchSource;
+        cs.osLog2 = os == 8 ? 3 : (os == 4 ? 2 : (os == 2 ? 1 : 0));
         cs.program = std::move(r.program);
         p->slots.push_back(std::move(cs));
     }
@@ -152,14 +155,17 @@ void Synth::prepare(double sampleRate) {
     tickVals_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);
     temps_.assign(static_cast<size_t>(kMaxTemps) * kMaxBlock, 0.0f);
     work_.assign(static_cast<size_t>(4) * kMaxBlock, 0.0f);
+    osBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
+    osOut_.assign(kMaxBlock, 0.0f);
     mixL_.assign(kMaxBlock, 0.0f);
     mixR_.assign(kMaxBlock, 0.0f);
     coef_.assign(static_cast<size_t>(3) * kMaxBlock, 0.0);
-    audioCtx_.scratch = ctrlCtx_.scratch = temps_.data();
+    audioCtx_.scratch = ctrlCtx_.scratch = osCtx_.scratch = temps_.data();
     for (int id = 0; id < kNumInputs; ++id) {
         float* a = id >= kInSlot0 ? buf(slotOut_, id - kInSlot0) : buf(inputBufs_, id);
         audioCtx_.inputs[id] = a;
         ctrlCtx_.inputs[id] = isVarying(id) ? buf(ctrlBufs_, id) : a;
+        osCtx_.inputs[id] = (isVarying(id) || id == kInSampleRate) ? buf(osBufs_, id) : a;
     }
     dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
 }
@@ -359,6 +365,35 @@ void Synth::computePhase(Voice& v, int slot, int n, const float* pitch) {
     v.phase[slot] = p;
 }
 
+// Runs a Shaper slot at 2^osLog2 times the sample rate, in pieces of at most kMaxBlock oversampled samples.
+// Inputs from audio-rate slots are upsampled with the halfband cascade; all other varying inputs
+// (t, gate, control-rate slots, ...) change slowly and are held for the factor's samples.
+void Synth::runOversampled(Voice& v, int s, int n) {
+    const Patch& p = *v.patch;
+    const CompiledSlot& slot = p.slots[s];
+    const int log2 = slot.osLog2, factor = 1 << log2, m = kMaxBlock >> log2;
+    float* out = buf(slotOut_, s);
+    float* srBuf = buf(osBufs_, kInSampleRate);
+    std::fill(srBuf, srBuf + kMaxBlock, static_cast<float>(sampleRate_ * factor));  // spec decision 9
+    for (int off = 0; off < n; off += m) {
+        const int c = std::min(m, n - off);
+        for (uint8_t id : slot.program.inputIds) {
+            if (!isVarying(id)) continue;
+            float* dst = buf(osBufs_, id);
+            const float* src = audioCtx_.inputs[id] + off;
+            if (id >= kInSlot0 && p.slots[id - kInSlot0].audioRate)
+                osUp(v.osUp[s][id - kInSlot0], log2, src, c, dst);
+            else
+                for (int i = 0; i < c; ++i)
+                    for (int k = 0; k < factor; ++k) dst[i * factor + k] = src[i];
+        }
+        execute(slot.program, osCtx_, c * factor, osOut_.data(), mode_, math_, &v.adaa[s]);
+        sanitize(osOut_.data(), c * factor);
+        osDown(v.osDown[s], log2, osOut_.data(), c, out + off);
+    }
+    sanitize(out, n);
+}
+
 void Synth::renderVoice(Voice& v, int n) {
     const Patch& p = *v.patch;
     const double dt = 1.0 / sampleRate_;
@@ -405,7 +440,11 @@ void Synth::renderVoice(Voice& v, int n) {
             // Each Osc slot integrates its own phase from its pitch source (interpolated semitones).
             if (slot.program.reads(kInPhase))
                 computePhase(v, s, n, slot.pitchSource >= 0 ? buf(slotOut_, slot.pitchSource) : nullptr);
-            execute(slot.program, audio, n, out, mode_, math_);
+            if (slot.osLog2 > 0) {
+                runOversampled(v, s, n);
+                continue;
+            }
+            execute(slot.program, audio, n, out, mode_, math_, &v.adaa[s]);
             sanitize(out, n);
             continue;
         }

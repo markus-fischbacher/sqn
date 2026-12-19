@@ -30,6 +30,9 @@ struct ExecContext {
 };
 
 // Evaluates the program for n samples (n <= kMaxBlock) and writes n values to out.
-void execute(const Program& p, const ExecContext& ctx, int n, float* out, EvalMode mode, MathKind math);
+// `adaa` is the voice's ADAA history for this slot; only needed for programs with ADAA
+// instructions (null = no history, nothing kept between calls).
+void execute(const Program& p, const ExecContext& ctx, int n, float* out, EvalMode mode, MathKind math,
+             AdaaState* adaa = nullptr);
 
 }  // namespace sqn

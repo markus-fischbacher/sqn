@@ -8,8 +8,9 @@ It contains:
 
 | Part | What it is |
 | --- | --- |
-| `src/sqn/` | JUCE-free C++20 library: formula parser and checker, bytecode compiler, two executors (per-sample and block), own deterministic math, a minimal voice engine |
-| `bench/` | `sqn_bench`, a console benchmark with three reference patches |
+| `src/sqn/` | JUCE-free C++20 library: formula parser and checker, bytecode compiler, two executors (per-sample and block), own deterministic math, oversampling filters, ADAA, a minimal voice engine |
+| `bench/` | `sqn_bench`, a console benchmark with three reference patches, and the aliasing measurement (`--alias`) |
+| `tools/` | `design_halfband.py`, the pure-Python design of the halfband filter coefficients |
 | `tests/` | `sqn_tests`, unit tests, fuzzing, determinism and no-allocation checks |
 | `app/` | `sqn_proto_app`, a small JUCE standalone app to listen and edit formulas (optional) |
 
@@ -42,6 +43,8 @@ Run the tests: `ctest --test-dir build -C Release --output-on-failure`
 build/sqn_bench --csv results.csv          # full run, a few minutes
 build/sqn_bench --quick                     # first look, about 20 seconds
 build/sqn_bench --patch bass --voices 16,32 --mode block --math sqn
+build/sqn_bench --voices 32 --mode block --math sqn --os 1,2,4,8 --adaa 1   # Shaper oversampling cost
+build/sqn_bench --alias                       # aliasing table (a few seconds)
 ```
 
 (With Xcode or Visual Studio the binaries are in `build/Release/`.)
@@ -69,13 +72,13 @@ power mode. Run it two or three times; the numbers vary by a few percent.
 
 | Patch | Slots | Notes |
 | --- | --- | --- |
-| kick | Pitch (Gaussian drop), Amp (exponential), Osc (sine), Shaper (tanh) | 21 instructions |
-| bass | Pitch (delayed vibrato), Amp, Osc (saw + sine), Shaper (tanh), Filter (keytracked, semitones) | 30 instructions, TPT low-pass |
+| kick | Pitch (Gaussian drop), Amp (exponential), Osc (sine), Shaper (tanh, 2x oversampling, ADAA) | 21 instructions |
+| bass | Pitch (delayed vibrato), Amp, Osc (saw + sine), Shaper (tanh, 2x oversampling, ADAA), Filter (keytracked, semitones) | 30 instructions, TPT low-pass |
 | pad | Pitch (drift), Amp (slow attack), Osc (three partials), Filter (keytracked, semitones) | 28 instructions, 4× unison |
 
 Every Osc slot of the reference patches names the Pitch slot `s1` as its pitch source.
 
-## Results on the M3 Pro (2026-12-19, after the spec v0.1 alignment)
+## Results on the M3 Pro (2026-12-19, after the spec v0.1 alignment, before the Shaper oversampling)
 
 Apple M3 Pro, AppleClang 21, arm64. Mean load, % of one core (p99 was close to the mean on this machine):
 
@@ -95,10 +98,81 @@ Apple M3 Pro, AppleClang 21, arm64. Mean load, % of one core (p99 was close to t
   every sample; the remaining per-sample work is now mostly Osc and Shaper).
 - Unlike on x86, the own math is 20 to 40 % slower than Apple's math library. It is still far inside the budget,
   and it is the price for bit-identical sound. Speeding it up is a later optimization.
-- Render hashes on the M3 (arm64, AppleClang): `kick ba9492368b697757`, `bass 21c0f0fbd9a02b03`,
-  `pad ce1279c8323505af`. The alignment changed rates and filter semantics, so these differ from the earlier ones
-  (`kick 12c493cac6e0239f`, `bass e4da88573636b183`, `pad dfe596423978728c`). Whether x86 builds still give the same
-  hashes has not been re-checked.
+- Render hashes: see "Oversampling and ADAA" below (the Shaper work changed kick and bass on purpose).
+
+## Oversampling and ADAA in the Shaper slot (M3 Pro, 2026-12-19)
+
+Each Shaper slot has two settings in the patch definition (`SlotDef::oversample` = 1, 2, 4 or 8, and `SlotDef::adaa`,
+default on). Any other factor, or a factor on a non-Shaper slot, is error E124. The kick and bass patches use 2x plus
+ADAA (see the comments in `patches.cpp`).
+
+### Aliasing
+
+`sqn_bench --alias`, or `alias::measure()` in `bench/alias_measure.h` (the tests use it too). A sine goes through
+`tanh(k*x)/tanh(k)` rendered by the real engine at 48 kHz. 16384 samples, Blackman-Harris window. The odd harmonics
+below Nyquist are wanted; the strongest other bin relative to the fundamental is the alias. Values in dB, lower is
+better; "-93 to -96" is the measurement floor (window sidelobes), not a real value. Alias up to 20 kHz, ADAA off | on:
+
+| f0, k | OS 1 | OS 2 | OS 4 | OS 8 |
+| --- | --- | --- | --- | --- |
+| 5 kHz, k = 27 | -17.5 \| -27.0 | -25.9 \| -44.4 | -36.2 \| -57.0 | -55.6 \| **-80.5** |
+| 5 kHz, k = 10 | -18.6 \| -28.8 | -33.2 \| -51.9 | -57.6 \| **-79.9** | -90.6 \| -91.1 |
+| 5 kHz, k = 3 | -30.7 \| -42.1 | -74.4 \| **-93.8** | floor | floor |
+| 1 kHz, k = 27 | -33.3 \| -39.5 | -57.8 \| **-71.1** | floor | floor |
+| 1 kHz, k = 10 | -49.8 \| -56.1 | floor | floor | floor |
+| 1 kHz, k = 3 | floor | floor | floor | floor |
+
+(The 1 kHz row is 1013 Hz, so the aliases do not land on the harmonics.) Bold: first setting below -60 dB.
+More k at ADAA on (5 kHz): k = 50 gives -26.6 / -43.4 / -53.2 / -69.3 and k = 100 gives -26.4 / -43.2 / -51.7 /
+-64.6 for OS 1 / 2 / 4 / 8. Above k = 27 the tanh is already nearly a square wave; more k only adds about 3 to 6 dB
+of aliasing per doubling.
+The measurement over the whole band is worse (about -28 dB at 5 kHz, k = 27, for every factor): the 5th harmonic at
+25 kHz folds to 23 kHz, a halfband filter cannot separate 23 kHz from 25 kHz, and that component stays above
+20 kHz. The table counts what is audible (up to 20 kHz); `--alias` prints the whole-band value in brackets.
+The PLAN target "5 kHz, k = 27 below -60 dB" is met with 8x plus ADAA (-80.5 dB), not with 4x (-57.0 dB).
+
+### CPU, 32 voices, block evaluation, own math (mean load, % of one core; budget 25 %)
+
+| Patch | OS 1, ADAA off (before) | OS 1 | OS 2 | OS 4 | OS 8 |
+| --- | --- | --- | --- | --- | --- |
+| kick | 3.2 | 5.0 | 10.9 | 19.9 | 36.4 |
+| bass | 4.7 | 6.5 | 11.4 | 19.3 | 33.4 |
+| pad (no Shaper) | 4.3 | | | | |
+
+The columns OS 1 to 8 have ADAA on. Runs vary by about 10 %. As defined (kick and bass with 2x + ADAA), 32 voices:
+block / own math kick 9.8, bass 10.9; per-sample / own math kick 13.8, bass 14.4. 4x fits the budget for 32 voices
+(about 20 %), 8x does not. In a real patch the Shaper is one slot of many, and the budget also has to carry effects.
+Cost split: ADAA alone about +1.5 to 2 points; each doubling of the factor about doubles the Shaper cost. The filters
+are plain scalar code, one sample at a time; nothing is vectorized yet.
+
+Render hashes (M3, arm64, AppleClang, own math): `kick 1b99ad4b527cdc27`, `bass 2cd8687f406c2f2f`,
+`pad ce1279c8323505af` (before: `ba9492368b697757`, `21c0f0fbd9a02b03`, unchanged for pad).
+
+### How it works
+
+- **Halfband filters** (`src/sqn/oversample.h`): polyphase IIR allpass halfbands, cascaded: stage 0 between the base
+  rate and 2x (5 allpass sections, -80 dB stopband), stage 1 for 4x (3 sections, -89 dB), stage 2 for 8x (2 sections,
+  -94 dB). Passband up to 0.4167 of the base rate (20 kHz at 48 kHz), flat within 0.01 dB. Coefficients come from
+  `tools/design_halfband.py` (own minimax fit). Why IIR: causal with a very short delay, so the plugin reports latency 0.
+  A linear-phase FIR with this sharpness would delay by tens of samples. Only `+ - * /` on floats, so bit-identical.
+  The delay of up plus down is 3 (2x), 4 (4x) and 5 (8x) base samples at the peak of the impulse response (about 0.06 to
+  0.1 ms at 48 kHz). It is not compensated and not reported to the host; the phase is not linear but smooth.
+- **In the engine** (`Synth::runOversampled`): the Shaper runs in pieces of at most 128 oversampled samples. Inputs
+  from audio-rate slots (the Osc) go through the up filter; every other varying input (`t`, `gate`, control-rate slots)
+  is held for the factor's samples. `sr` is the rate after oversampling (spec decision 9). The output goes through the
+  down filter. All state (filters, ADAA history) is per voice and Shaper slot inside the voice array, so nothing is
+  allocated on the audio thread; a new note starts with zeroed filters and no ADAA history.
+- **ADAA** (first order, `src/sqn/math.h`): the compiler turns `tanh` and `clamp` into stateful `tanh_adaa` and
+  `clamp_adaa` instructions, only in Shaper slots with `adaa` on, and only when the argument varies (`tanh(k1)` stays
+  plain). The n-th ADAA instruction in a program owns history slot n of the voice (`AdaaState`: previous argument and,
+  for tanh, its ln(cosh)); a program holds at most `kMaxAdaa` = 8 of them, more stay plain. Instead of `tanh(x[n])` the output is
+  `(F(x[n]) - F(x[n-1])) / (x[n] - x[n-1])` with `F = ln cosh` (for clamp: the integral of the hard clip). For steps
+  below 1e-5 it falls back to the function at the midpoint; with no history (note start) it is the plain function.
+  `ln cosh(x)` is `|x| + ln(1 + e^(-2|x|)) - ln 2`, which never overflows, computed in double with the own `+ - * /`
+  polynomials (`expNegD`, `log1pUnitD`) so it is bit-identical on every platform. Double, because the two values of F
+  are nearly equal and their difference loses about 7 digits in float. Both executors run the instruction in the same
+  order over the same values, so they stay bit-identical. The std-math variant uses the same own ADAA code.
+  ADAA smears a hard clip over one sample, so inside a Shaper slot `clamp(t * 0.8, 0, 1)`-style envelope maths gets a half-sample delay; put such maths into an Amp or Gate slot.
 
 ## First results (cloud Linux machine, not representative)
 
@@ -127,8 +201,7 @@ Findings so far:
    for the x86 baseline decision, if the notebook's CPU supports AVX2.
 4. GCC with SSE2, GCC with AVX2 and Clang give the same render hashes as AppleClang on the M3 (see above).
    MSVC is still to be checked.
-5. Oversampling and ADAA are not in the prototype yet. They multiply the cost of the Osc and Shaper slots, so the
-   final budget needs headroom for them (for example 2× to 4× for the Shaper slot).
+5. (Oversampling and ADAA were added later, see "Oversampling and ADAA in the Shaper slot".)
 
 ## Design notes
 
@@ -145,8 +218,8 @@ Findings so far:
 - **Error codes** (start of the planned error catalog): E101 unknown character, E102 syntax, E103 unknown name,
   E104 wrong number of arguments, E105 too long, E106 too deeply nested, E107 slot reads itself or a later slot,
   E108 malformed number, E109 square or curly bracket, E110 too many values, E111 chained comparison,
-  E112 `ph` read outside an Osc slot, E120 to E123 patch rules (E123: the pitch source of an Osc slot must be a
-  Pitch slot with a lower slot number).
+  E112 `ph` read outside an Osc slot, E120 to E124 patch rules (E123: the pitch source of an Osc slot must be a
+  Pitch slot with a lower slot number; E124: oversampling is 1, 2, 4 or 8 and only in Shaper slots).
 - **Safety**: a denominator with |b| < 1e-9 becomes +-1e-9 (sign of b, exactly 0 becomes +1e-9); the quotient is
   limited to +-3e38, so it never overflows. `mod(x, y)` and `x % y` are `x - y*floor(x/y)` with the same limited
   denominator. `log` limits its argument to at least 1e-30, `sqrt(x < 0) = 0`, `pow` keeps the sign of the base for
@@ -168,7 +241,7 @@ Findings so far:
   Hz = note frequency (without unison detune) * 2^(st/12), then limited to 20 Hz up to 0.45 * sample rate. A fixed
   cutoff of 440 Hz is `69 - note`.
 - **Precision**: the interpreter computes in float32. Time (`t`, `t_off`), `beat` and the phase are kept in double
-  and converted to float only at the interpreter input. `sr` is the host sample rate (no oversampling yet).
+  and converted to float only at the interpreter input. `sr` is the host sample rate, inside an oversampled Shaper slot the oversampled rate.
 - **Real time**: the audio path does not allocate (checked by a test that counts `operator new`). Patches are
   compiled on the UI thread and handed over with atomic pointers; held notes keep their old patch.
 - **Determinism**: `-ffp-contract=off`, no fast-math, no `-march=native`. `-fno-trapping-math` and
@@ -177,7 +250,7 @@ Findings so far:
 
 ## Not in the prototype
 
-Oversampling, ADAA, Mono/Legato and glide, pitch bend, the rest of the spec's function library, the Note-Index
+Oversampling of Osc slots, Mono/Legato and glide, pitch bend, the rest of the spec's function library, the Note-Index
 role and quantizer, effects, host tempo,
 knob editing in the app, cross-voice SIMD (evaluating 4 or 8 voices in one loop), a JIT. The app is a developer
 tool with English texts only.

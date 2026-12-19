@@ -472,7 +472,7 @@ void fold(std::vector<Node>& nodes, int i) {
 
 class CodeGen {
 public:
-    CodeGen(const std::vector<Node>& nodes, Program& p) : nodes_(nodes), p_(p) {}
+    CodeGen(const std::vector<Node>& nodes, Program& p, bool adaa) : nodes_(nodes), p_(p), adaa_(adaa) {}
 
     void run(int root) {
         collect(root);
@@ -530,6 +530,14 @@ private:
 
     bool isTemp(int operand) const { return operand >= p_.firstTemp(); }
 
+    // Does the value change from sample to sample? Constants and uniform inputs never do,
+    // and neither does anything computed only from them (no ADAA needed there).
+    bool varying(int operand) const {
+        if (isTemp(operand)) return tempVarying_[operand - p_.firstTemp()];
+        return operand < p_.firstConst() && isVarying(p_.inputIds[operand]);
+    }
+    void setVarying(int temp, bool v) { tempVarying_[temp - p_.firstTemp()] = v; }
+
     int alloc(int pos) {
         int t;
         if (!free_.empty()) {
@@ -560,16 +568,20 @@ private:
         if (n.op == Op::Pow && isSmallPower(nodes_[n.kids[1]])) {
             const int e = static_cast<int>(nodes_[n.kids[1]].value);
             const int x = emit(n.kids[0]);
+            const bool vx = varying(x);
             if (e == 2) {
                 release(x);
                 const int d = alloc(n.pos);
+                setVarying(d, vx);
                 push(Op::Mul, d, x, x, 0);
                 return d;
             }
             const int sq = alloc(n.pos);
+            setVarying(sq, vx);
             push(Op::Mul, sq, x, x, 0);
             if (e == 3) {
                 const int d = alloc(n.pos);
+                setVarying(d, vx);
                 push(Op::Mul, d, sq, x, 0);
                 release(x);
                 release(sq);
@@ -578,21 +590,36 @@ private:
             release(x);
             release(sq);
             const int d = alloc(n.pos);
+            setVarying(d, vx);
             push(Op::Mul, d, sq, sq, 0);
             return d;
         }
 
         int ops[3] = {0, 0, 0};
-        for (int k = 0; k < n.numKids; ++k) ops[k] = emit(n.kids[k]);
+        bool vary = false;
+        for (int k = 0; k < n.numKids; ++k) {
+            ops[k] = emit(n.kids[k]);
+            vary = vary || varying(ops[k]);
+        }
+        const bool argVaries = varying(ops[0]);
         for (int k = 0; k < n.numKids; ++k) release(ops[k]);
         const int d = alloc(n.pos);
-        push(n.op, d, ops[0], ops[1], ops[2]);
+        setVarying(d, vary);
+        Op op = n.op;
+        // shortcut: ADAA instructions beyond kMaxAdaa silently stay plain; raise the limit when a real formula needs more.
+        if (adaa_ && argVaries && (op == Op::Tanh || op == Op::Clamp) && p_.numAdaa < kMaxAdaa) {
+            op = op == Op::Tanh ? Op::TanhAdaa : Op::ClampAdaa;
+            ++p_.numAdaa;
+        }
+        push(op, d, ops[0], ops[1], ops[2]);
         return d;
     }
 
     const std::vector<Node>& nodes_;
     Program& p_;
+    bool adaa_;
     std::vector<int> free_;
+    bool tempVarying_[kMaxTemps] = {};
     int maxTemps_ = 0;
 };
 
@@ -617,7 +644,7 @@ CompileResult compileFormula(std::string_view source, const CompileOptions& opti
             throw CompileError{makeDiag(0, static_cast<int>(source.size()), "E106",
                                         "Formula is nested too deeply (limit " + std::to_string(kMaxDepth) + ")")};
         fold(nodes, root);
-        CodeGen gen(nodes, result.program);
+        CodeGen gen(nodes, result.program, options.adaa);
         gen.run(root);
         result.ok = true;
     } catch (const CompileError& e) {
@@ -658,6 +685,8 @@ const char* opName(Op op) {
         case Op::Sqrt: return "sqrt";
         case Op::Abs: return "abs";
         case Op::Floor: return "floor";
+        case Op::TanhAdaa: return "tanh_adaa";
+        case Op::ClampAdaa: return "clamp_adaa";
     }
     return "?";
 }
@@ -671,8 +700,8 @@ std::string disassemble(const Program& p) {
     std::string s;
     for (const Instr& in : p.code) {
         s += name(in.dst) + " = " + opName(in.op) + " " + name(in.a);
-        if (in.op != Op::Copy && in.op != Op::Neg && in.op < Op::Sin) s += ", " + name(in.b);
-        if (in.op == Op::Clamp || in.op == Op::Select) s += ", " + name(in.c);
+        if (in.op != Op::Copy && in.op != Op::Neg && (in.op < Op::Sin || in.op == Op::ClampAdaa)) s += ", " + name(in.b);
+        if (in.op == Op::Clamp || in.op == Op::ClampAdaa || in.op == Op::Select) s += ", " + name(in.c);
         s += "\n";
     }
     s += "result " + name(p.result) + "\n";

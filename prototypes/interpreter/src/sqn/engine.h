@@ -3,7 +3,9 @@
 // a TPT state-variable filter, unison, voice stealing with a 2 ms fade,
 // DC filter and a soft limiter at the end.
 //
-// Not in the prototype: oversampling, ADAA, Mono/Legato, pitch bend,
+// Shaper slots can run oversampled (2x, 4x, 8x) with ADAA on tanh and clamp.
+//
+// Not in the prototype: Mono/Legato, pitch bend,
 // Note-Index role, effects, host tempo.
 #pragma once
 
@@ -16,6 +18,7 @@
 
 #include "exec.h"
 #include "formula.h"
+#include "oversample.h"
 #include "program.h"
 
 namespace sqn {
@@ -36,6 +39,10 @@ struct SlotDef {
     // Osc slots only: index of the Pitch slot that drives this oscillator's
     // phase (must be a lower slot number), -1 = none (plain note).
     int pitchSource = -1;
+    // Shaper slots only: oversampling factor 1 (off), 2, 4 or 8, and ADAA on tanh/clamp.
+    // `sr` inside the slot is the rate after oversampling.
+    int oversample = 1;
+    bool adaa = true;
 };
 
 struct PatchDef {
@@ -52,6 +59,7 @@ struct CompiledSlot {
     Role role = Role::Osc;
     bool audioRate = true;
     int pitchSource = -1;  // Osc slots: Pitch slot index or -1
+    int osLog2 = 0;        // oversampling factor 2^osLog2 (Shaper slots)
     Program program;
 };
 
@@ -152,11 +160,17 @@ private:
         int ticksIn = 0;  // samples until the next control tick
         std::array<float, kNumSlots> ctrlCur{}, ctrlStep{}, ctrlTarget{};
         double ic1 = 0.0, ic2 = 0.0;  // filter state
+        // Per Shaper slot: history of the ADAA instructions (NaN = none yet) and the oversampling
+        // filters (up: one per audio-rate input slot, down: one for the output).
+        std::array<AdaaState, kNumSlots> adaa{};
+        std::array<std::array<OsState, kNumSlots>, kNumSlots> osUp{};
+        std::array<OsState, kNumSlots> osDown{};
         float fade = 1.0f, fadeStep = 0.0f;
     };
 
     void renderChunk(float* left, float* right, int n);
     void renderVoice(Voice& v, int n);
+    void runOversampled(Voice& v, int slot, int n);
     void computePhase(Voice& v, int slot, int n, const float* pitch);
     void startFade(Voice& v);
     void pickUpPatches();
@@ -190,10 +204,13 @@ private:
     std::vector<float> tickVals_;   // kNumSlots blocks (control-rate slots: values at the control ticks)
     std::vector<float> temps_;      // kMaxTemps blocks
     std::vector<float> work_;       // 4 blocks: voice signal, filter g, misc
+    std::vector<float> osBufs_;     // kNumInputs blocks (oversampled view of the varying inputs and sr)
+    std::vector<float> osOut_;      // 1 block: oversampled slot output
     std::vector<float> mixL_, mixR_;
     std::vector<double> coef_;      // 3 blocks: filter coefficients
     ExecContext audioCtx_;          // input pointers for audio-rate slots
     ExecContext ctrlCtx_;           // input pointers for control-rate slots
+    ExecContext osCtx_;             // input pointers for oversampled slots
 };
 
 }  // namespace sqn

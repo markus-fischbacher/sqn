@@ -106,7 +106,7 @@ void testParser() {
     CHECK(near(e.eval("min(3, max(1, 2))"), 2.0f));
 
     e.set(kInPhase, 0.25f);
-    CHECK(near(e.eval("sin(tau * phase)"), 1.0f));
+    CHECK(near(e.eval("sin(tau * ph)"), 1.0f));
     e.set(kInKnob0 + 2, 3.0f);
     CHECK(near(e.eval("k3 ^ 2"), 9.0f));
     CHECK(near(e.eval("k3 ^ 3"), 27.0f));
@@ -162,16 +162,34 @@ void testErrors() {
 void testSafety() {
     Evaluator e;
     for (MathKind m : {MathKind::Std, MathKind::Sqn}) {
-        CHECK(e.eval("1 / 0", EvalMode::Block, m) == 0.0f);
-        CHECK(e.eval("mod(3, 0)", EvalMode::Block, m) == 0.0f);
-        CHECK(std::isfinite(e.eval("log(0)", EvalMode::Block, m)));
-        CHECK(std::isfinite(e.eval("log(0 - 1)", EvalMode::Block, m)));
+        // Division: |denominator| < 1e-9 becomes +-1e-9 (exactly 0 becomes +1e-9).
+        CHECK(near(e.eval("1 / 0", EvalMode::Block, m), 1e9f, 1e3f));
+        CHECK(near(e.eval("1 / (0 - 1e-12)", EvalMode::Block, m), -1e9f, 1e3f));
+        CHECK(near(e.eval("1 / 1e-12", EvalMode::Block, m), 1e9f, 1e3f));
+        CHECK(near(e.eval("6 / 3", EvalMode::Block, m), 2.0f));
+        CHECK(e.eval("3e38 / 1e-12", EvalMode::Block, m) == 3.0e38f);     // overflow is limited, not inf
+        CHECK(e.eval("(0 - 3e38) / 0", EvalMode::Block, m) == -3.0e38f);
+        e.set(kInKnob0, 3.0e38f);
+        CHECK(std::isfinite(e.eval("k1 / 0", EvalMode::Block, m)));
+        CHECK(std::isfinite(e.eval("mod(k1, 0)", EvalMode::Block, m)));
+        CHECK(std::isfinite(e.eval("k1 % 1e-12", EvalMode::Block, m)));
+        CHECK(std::isfinite(e.eval("mod(3, 0)", EvalMode::Block, m)));
+        CHECK(near(e.eval("mod(3, 0)", EvalMode::Block, m), 0.0f, 1e-3f));
+        // log: argument floor 1e-30 (ln = -69.08).
+        CHECK(near(e.eval("log(0)", EvalMode::Block, m), -69.0776f, 1e-2f));
+        CHECK(near(e.eval("log(0 - 1)", EvalMode::Block, m), -69.0776f, 1e-2f));
+        CHECK(near(e.eval("log(1e-35)", EvalMode::Block, m), -69.0776f, 1e-2f));
         CHECK(e.eval("sqrt(0 - 4)", EvalMode::Block, m) == 0.0f);
         CHECK(std::isfinite(e.eval("exp(1000)", EvalMode::Block, m)));
         e.set(kInKnob0, -2.0f);
-        CHECK(e.eval("pow(k1, 0.5)", EvalMode::Block, m) == 0.0f);
+        // pow: a whole exponent keeps the sign, otherwise |base| is used.
+        CHECK(near(e.eval("pow(k1, 0.5)", EvalMode::Block, m), std::sqrt(2.0f), 1e-4f));
         CHECK(near(e.eval("pow(k1, 3)", EvalMode::Block, m), -8.0f, 1e-4f));
         CHECK(near(e.eval("pow(k1, 2)", EvalMode::Block, m), 4.0f, 1e-4f));
+        CHECK(near(e.eval("pow(k1, 0 - 3)", EvalMode::Block, m), -0.125f, 1e-4f));
+        CHECK(near(e.eval("(0 - 8) ^ (1 / 3)", EvalMode::Block, m), 2.0f, 1e-3f));
+        e.set(kInKnob0, 0.0f);
+        CHECK(e.eval("pow(k1, 0.5)", EvalMode::Block, m) == 0.0f);   // 0^y stays 0
     }
 
     // A patch full of dangerous formulas must still produce finite output.
@@ -179,9 +197,9 @@ void testSafety() {
     p.name = "danger";
     p.slots = {{Role::Pitch, "1 / (t - t)"},
                {Role::Amp, "exp(1000) * log(0)"},
-               {Role::Osc, "tan_missing_is_not_used + 0"}};
+               {Role::Osc, "tan_missing_is_not_used + 0", 0}};
     CHECK(!compilePatch(p).patch);  // unknown name is rejected
-    p.slots[2].formula = "pow(0 - phase, 0.5) + 1 / phase + log(phase)";
+    p.slots[2].formula = "pow(0 - ph, 0.5) + 1 / ph + log(ph)";
     p.slots.push_back({Role::Filter, "1e30 * s3"});
     auto c = compilePatch(p);
     CHECK(c.patch != nullptr);
@@ -240,9 +258,9 @@ void testMathAccuracy() {
 // give bit-identical results for every valid formula.
 void testFuzz() {
     std::mt19937 rng(1234);
-    const char* atoms[] = {"t", "phase", "k1", "k2", "note", "vel", "1", "0", "2.5", "pi", "0.001", "s1"};
+    const char* atoms[] = {"t", "ph", "k1", "k2", "note", "vel", "1", "0", "2.5", "pi", "0.001", "s1"};
     const char* unary[] = {"sin", "cos", "tanh", "exp", "log", "sqrt", "abs", "floor", "-"};
-    const char* binary[] = {"+", "-", "*", "/", "^", "pow", "min", "max", "mod"};
+    const char* binary[] = {"+", "-", "*", "/", "^", "%", "<", "<=", ">", ">=", "==", "!=", "pow", "min", "max", "mod"};
     std::function<std::string(int)> gen = [&](int depth) -> std::string {
         const int kind = depth > 6 ? 0 : static_cast<int>(rng() % 4);
         if (kind == 0) return atoms[rng() % std::size(atoms)];
@@ -256,7 +274,8 @@ void testFuzz() {
                 return std::string(op) + "(" + gen(depth + 1) + ", " + gen(depth + 1) + ")";
             return "(" + gen(depth + 1) + " " + op + " " + gen(depth + 1) + ")";
         }
-        return "clamp(" + gen(depth + 1) + ", " + gen(depth + 1) + ", " + gen(depth + 1) + ")";
+        return std::string(rng() % 2 ? "clamp" : "select") + "(" + gen(depth + 1) + ", " + gen(depth + 1) + ", " +
+               gen(depth + 1) + ")";
     };
 
     Evaluator e;
@@ -292,7 +311,7 @@ void testFuzz() {
     CHECK(mismatches == 0);
 
     // Garbage input: must not crash, must report an error or compile.
-    const char charset[] = "tk12345678.9+-*/^(),[]{} sincoexplgqrabmdfh_$e";
+    const char charset[] = "tk12345678.9+-*/%<>=!^(),[]{} sincoexplgqrabmdfh_$e";
     int rejected = 0;
     for (int n = 0; n < 20000; ++n) {
         std::string s;
@@ -400,9 +419,190 @@ void testEngine() {
 
     // Patch rules.
     PatchDef bad = bassPatch();
-    std::swap(bad.slots[0], bad.slots[2]);  // Osc before Pitch, Osc reads nothing illegal
-    bad.slots[3].formula = "tanh(k1 * s1)";
+    bad.slots[2].pitchSource = 3;  // a later slot
     CHECK(compilePatch(bad).patch == nullptr);
+}
+
+// ---- Spec v0.1 alignment ------------------------------------------------
+
+std::vector<float> renderLeft(const PatchDef& def, int note, int samples) {
+    Synth s;
+    s.prepare(48000.0);
+    s.setPatch(compilePatch(def).patch);
+    s.noteOn(note, 1.0f);
+    std::vector<float> out, l(128), r(128);
+    while (static_cast<int>(out.size()) < samples) {
+        s.process(l.data(), r.data(), 128);
+        out.insert(out.end(), l.begin(), l.end());
+    }
+    return out;
+}
+
+int risingCrossings(const std::vector<float>& x, size_t from) {
+    int c = 0;
+    for (size_t i = from + 1; i < x.size(); ++i) c += (x[i - 1] < 0.0f && x[i] >= 0.0f) ? 1 : 0;
+    return c;
+}
+
+double rms(const std::vector<float>& x, size_t from) {
+    double e = 0;
+    for (size_t i = from; i < x.size(); ++i) e += static_cast<double>(x[i]) * x[i];
+    return std::sqrt(e / static_cast<double>(x.size() - from));
+}
+
+void testComparisonsAndOperators() {
+    Evaluator e;
+    CHECK(e.eval("1 < 2") == 1.0f && e.eval("2 < 1") == 0.0f && e.eval("1 < 1") == 0.0f);
+    CHECK(e.eval("1 <= 1") == 1.0f && e.eval("2 <= 1") == 0.0f);
+    CHECK(e.eval("2 > 1") == 1.0f && e.eval("1 > 1") == 0.0f);
+    CHECK(e.eval("1 >= 1") == 1.0f && e.eval("0 >= 1") == 0.0f);
+    CHECK(e.eval("2 == 2") == 1.0f && e.eval("2 == 3") == 0.0f);
+    CHECK(e.eval("2 != 3") == 1.0f && e.eval("2 != 2") == 0.0f);
+    CHECK(e.eval("1 + 1 == 2") == 1.0f);          // comparisons have the lowest precedence
+    CHECK(e.eval("2 * 3 > 5") == 1.0f);
+    CHECK(e.eval("2 ^ 2 < 5") == 1.0f);
+    CHECK(e.eval("(1 < 2) < 3") == 1.0f);         // brackets make a chain legal
+    CHECK(e.eval("-1 < 0") == 1.0f);
+    CHECK(errorCode("1 < 2 < 3") == "E111");
+    CHECK(errorCode("1 == 1 != 0") == "E111");
+    CHECK(errorCode("1 < 2 == 1 > 0") == "E111");
+    CHECK(errorCode("1 < 2 + 3") == "ok");
+    CHECK(errorCode("1 = 2") == "E101");
+    CHECK(errorCode("!1") == "E101");
+    CHECK(errorCode("1 <") == "E102");
+
+    // select: a if c >= 0.5, else b; both branches are always computed.
+    CHECK(e.eval("select(1, 5, 7)") == 5.0f);
+    CHECK(e.eval("select(0.5, 5, 7)") == 5.0f);
+    CHECK(e.eval("select(0.49, 5, 7)") == 7.0f);
+    CHECK(e.eval("select(0, 5, 7)") == 7.0f);
+    CHECK(e.eval("select(0 - 1, 5, 7)") == 7.0f);
+    CHECK(e.eval("select(2 > 1, 5, 7)") == 5.0f);
+    CHECK(std::isfinite(e.eval("select(1, 2, 1 / 0)")));
+    e.set(kInKnob0, 1.0f);
+    CHECK(e.eval("select(k1, 5, 7)", EvalMode::PerSample) == 5.0f);
+    CHECK(errorCode("select(1, 2)") == "E104");
+
+    // % is mod() at * and / precedence, left associative.
+    CHECK(near(e.eval("7 % 4"), 3.0f));
+    CHECK(near(e.eval("-1 % 4"), 3.0f));
+    CHECK(near(e.eval("2 * 7 % 4"), 2.0f));       // (2 * 7) % 4
+    CHECK(near(e.eval("10 % 4 * 2"), 4.0f));      // (10 % 4) * 2
+    CHECK(near(e.eval("1 + 7 % 4"), 4.0f));
+    CHECK(near(e.eval("7 % 4 % 2"), 1.0f));
+    CHECK(near(e.eval("5.5 % 2"), e.eval("mod(5.5, 2)")));
+    CHECK(std::isfinite(e.eval("7 % 0")));
+
+    // Unary plus, right associative ^.
+    CHECK(near(e.eval("+3 * 2"), 6.0f));
+    CHECK(near(e.eval("2 * +3"), 6.0f));
+    CHECK(near(e.eval("-2^2"), -4.0f));
+    CHECK(near(e.eval("2^3^2"), 512.0f));
+}
+
+void testPhaseInput() {
+    CHECK(errorCode("sin(tau * ph)") == "ok");
+    CHECK(errorCode("phase") == "E103");  // old name, no alias
+    CompileOptions notOsc;
+    notOsc.allowPhase = false;
+    CHECK(!compileFormula("ph", notOsc).ok && compileFormula("ph", notOsc).errors[0].code == "E112");
+    CHECK(compileFormula("t + 1", notOsc).ok);
+
+    // Only Osc slots may read ph, checked per role.
+    for (Role role : {Role::Pitch, Role::Amp, Role::Filter, Role::Shaper, Role::Gate}) {
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin(tau * ph)"}, {role, "ph"}};
+        auto c = compilePatch(p);
+        CHECK(!c.patch && !c.errors.empty() && c.errors[0].slot == 1 && c.errors[0].diag.code == "E112");
+    }
+}
+
+void testPitchSources() {
+    // Role rates: only Osc and Shaper run at audio rate.
+    CHECK(isAudioRate(Role::Osc) && isAudioRate(Role::Shaper));
+    CHECK(!isAudioRate(Role::Pitch) && !isAudioRate(Role::Amp) && !isAudioRate(Role::Filter) &&
+          !isAudioRate(Role::Gate));
+
+    // Two Pitch slots (0 and +12 semitones), three Osc slots with different sources.
+    PatchDef p;
+    p.slots = {{Role::Pitch, "0"}, {Role::Pitch, "12"}, {Role::Osc, "sin(tau * ph)"}};
+    auto codeOf = [](const PatchDef& d) {
+        auto c = compilePatch(d);
+        return c.patch ? std::string("ok") : c.errors[0].diag.code;
+    };
+    CHECK(codeOf(p) == "ok");  // several Pitch slots are allowed, no source = plain note
+    const int samples = 48000;
+    const size_t half = samples / 2;
+    p.slots[2].pitchSource = 0;
+    const int none = risingCrossings(renderLeft(p, 69, samples), half);
+    CHECK(codeOf(p) == "ok");
+    const int c0 = risingCrossings(renderLeft(p, 69, samples), half);
+    p.slots[2].pitchSource = 1;
+    const int c12 = risingCrossings(renderLeft(p, 69, samples), half);
+    // 440 Hz over half a second = 220 periods; +12 semitones = 440.
+    CHECK(std::abs(none - 220) <= 2 && std::abs(c0 - 220) <= 2);
+    CHECK(std::abs(c12 - 440) <= 2);
+
+    // Each Osc slot has its own phase: the second Osc (source +12) must not be disturbed by the first.
+    PatchDef two;
+    two.slots = {{Role::Pitch, "0"},
+                 {Role::Pitch, "12"},
+                 {Role::Osc, "sin(tau * ph)", 0},
+                 {Role::Osc, "sin(tau * ph)", 1}};
+    CHECK(codeOf(two) == "ok");
+    CHECK(std::abs(risingCrossings(renderLeft(two, 69, samples), half) - 440) <= 2);
+
+    // Validation: the source must be a Pitch slot with a lower number.
+    PatchDef bad = p;
+    bad.slots[2].pitchSource = 2;  // itself
+    CHECK(codeOf(bad) == "E123");
+    bad.slots[2].pitchSource = 3;  // later slot
+    CHECK(codeOf(bad) == "E123");
+    bad.slots.push_back({Role::Osc, "sin(tau * ph)", 2});  // source is an Osc slot
+    bad.slots[2].pitchSource = 0;
+    CHECK(codeOf(bad) == "E123");
+    bad.slots[3].pitchSource = 1;
+    CHECK(codeOf(bad) == "ok");
+    PatchDef after = p;  // Pitch slot behind the Osc slot, used as source
+    after.slots = {{Role::Osc, "sin(tau * ph)", 1}, {Role::Pitch, "0"}};
+    CHECK(codeOf(after) == "E123");
+    PatchDef twoAmps = p;
+    twoAmps.slots.push_back({Role::Amp, "1"});
+    twoAmps.slots.push_back({Role::Amp, "1"});
+    CHECK(codeOf(twoAmps) == "E121");  // other roles stay single
+}
+
+void testControlRateInterpolation() {
+    // An Osc reading a control-rate slot sees a linear ramp, not steps.
+    PatchDef p;
+    p.slots = {{Role::Pitch, "20 * t"}, {Role::Osc, "s1"}};
+    const auto x = renderLeft(p, 60, 4096);
+    int jumps = 0;
+    for (size_t i = 1000; i < 3000; ++i) {
+        const float d = x[i] - x[i - 1], dp = x[i - 1] - x[i - 2];
+        jumps += std::fabs(d - dp) > 0.02f * std::fabs(d) ? 1 : 0;
+    }
+    CHECK(jumps == 0);
+    CHECK(x[3000] - x[2000] != 0.0f);
+}
+
+void testFilterSemitones() {
+    // Cutoff in semitones relative to the played note: with a sine at the note frequency, a cutoff of 0 gives the
+    // same attenuation (1 / (2 - 2 * resonance) = 0.625) for every note, +48 passes it, -36 blocks it.
+    auto level = [](int note, const char* filter) {
+        PatchDef p;
+        p.filterResonance = 0.2f;
+        p.slots = {{Role::Osc, "sin(tau * ph)"}};
+        const double dry = rms(renderLeft(p, note, 24000), 12000);
+        if (filter) p.slots.push_back({Role::Filter, filter});
+        return rms(renderLeft(p, note, 24000), 12000) / dry;
+    };
+    for (int note : {48, 60, 72}) {
+        CHECK(std::fabs(level(note, "0") - 0.625) < 0.03);
+        CHECK(level(note, "48") > 0.95);
+        CHECK(level(note, "0 - 36") < 0.04);  // (the engine floors the cutoff at 20 Hz)
+    }
+    CHECK(std::fabs(level(60, "69 - note") - level(60, "9")) < 0.01);  // 69 - note: fixed 440 Hz, here 9 above C4
 }
 
 void testPatchExchange() {
@@ -437,6 +637,10 @@ int main() {
     testParser();
     std::printf("errors\n");
     testErrors();
+    std::printf("comparisons and operators\n");
+    testComparisonsAndOperators();
+    std::printf("ph input\n");
+    testPhaseInput();
     std::printf("safety\n");
     testSafety();
     std::printf("math accuracy\n");
@@ -445,6 +649,11 @@ int main() {
     testFuzz();
     std::printf("engine\n");
     testEngine();
+    std::printf("pitch sources and rates\n");
+    testPitchSources();
+    testControlRateInterpolation();
+    std::printf("filter semitones\n");
+    testFilterSemitones();
     std::printf("patch exchange\n");
     testPatchExchange();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);

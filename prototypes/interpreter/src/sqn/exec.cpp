@@ -32,9 +32,16 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out) {
             case Op::Div: for (int i = 0; i < n; ++i) d[i] = O::div(a[i], b[i]); break;
             case Op::Pow: for (int i = 0; i < n; ++i) d[i] = O::pow(a[i], b[i]); break;
             case Op::Mod: for (int i = 0; i < n; ++i) d[i] = O::mod(a[i], b[i]); break;
+            case Op::Lt: for (int i = 0; i < n; ++i) d[i] = O::lt(a[i], b[i]); break;
+            case Op::Le: for (int i = 0; i < n; ++i) d[i] = O::le(a[i], b[i]); break;
+            case Op::Gt: for (int i = 0; i < n; ++i) d[i] = O::gt(a[i], b[i]); break;
+            case Op::Ge: for (int i = 0; i < n; ++i) d[i] = O::ge(a[i], b[i]); break;
+            case Op::Eq: for (int i = 0; i < n; ++i) d[i] = O::eq(a[i], b[i]); break;
+            case Op::Ne: for (int i = 0; i < n; ++i) d[i] = O::ne(a[i], b[i]); break;
             case Op::Min: for (int i = 0; i < n; ++i) d[i] = O::min(a[i], b[i]); break;
             case Op::Max: for (int i = 0; i < n; ++i) d[i] = O::max(a[i], b[i]); break;
             case Op::Clamp: for (int i = 0; i < n; ++i) d[i] = O::clamp(a[i], b[i], c[i]); break;
+            case Op::Select: for (int i = 0; i < n; ++i) d[i] = O::select(a[i], b[i], c[i]); break;
             case Op::Sin: for (int i = 0; i < n; ++i) d[i] = O::sin(a[i]); break;
             case Op::Cos: for (int i = 0; i < n; ++i) d[i] = O::cos(a[i]); break;
             case Op::Tanh: for (int i = 0; i < n; ++i) d[i] = O::tanh(a[i]); break;

@@ -16,7 +16,7 @@ namespace {
 
 // ---------------------------------------------------------------- lexer
 
-enum class Tok { Number, Ident, LParen, RParen, Comma, Plus, Minus, Star, Slash, Caret, End };
+enum class Tok { Number, Ident, LParen, RParen, Comma, Plus, Minus, Star, Slash, Percent, Caret, Lt, Le, Gt, Ge, Eq, Ne, End };
 
 struct Token {
     Tok kind = Tok::End;
@@ -98,7 +98,23 @@ std::vector<Token> lex(std::string_view s) {
                 case '-': t.kind = Tok::Minus; break;
                 case '*': t.kind = Tok::Star; break;
                 case '/': t.kind = Tok::Slash; break;
+                case '%': t.kind = Tok::Percent; break;
                 case '^': t.kind = Tok::Caret; break;
+                case '<': case '>':
+                    t.kind = c == '<' ? Tok::Lt : Tok::Gt;
+                    if (i + 1 < s.size() && s[i + 1] == '=') {
+                        t.kind = c == '<' ? Tok::Le : Tok::Ge;
+                        t.len = 2;
+                    }
+                    break;
+                case '=': case '!':
+                    if (i + 1 >= s.size() || s[i + 1] != '=')
+                        throw CompileError{makeDiag(t.pos, 1, "E101",
+                                                    c == '=' ? "A single '=' is not allowed. Use '==' to compare"
+                                                             : "A single '!' is not allowed. Use '!=' to compare")};
+                    t.kind = c == '=' ? Tok::Eq : Tok::Ne;
+                    t.len = 2;
+                    break;
                 case '[': case ']': case '{': case '}':
                     throw CompileError{makeDiag(t.pos, 1, "E109",
                                                 "Only round brackets ( ) are allowed")};
@@ -113,7 +129,7 @@ std::vector<Token> lex(std::string_view s) {
                     throw CompileError{makeDiag(t.pos, 1, "E101", buf)};
                 }
             }
-            ++i;
+            i += static_cast<size_t>(t.len);
         }
         out.push_back(t);
     }
@@ -149,7 +165,7 @@ constexpr FunctionInfo kFunctions[] = {
     {"sin", Op::Sin, 1},   {"cos", Op::Cos, 1},     {"tanh", Op::Tanh, 1}, {"exp", Op::Exp, 1},
     {"log", Op::Log, 1},   {"sqrt", Op::Sqrt, 1},   {"abs", Op::Abs, 1},   {"floor", Op::Floor, 1},
     {"pow", Op::Pow, 2},   {"min", Op::Min, 2},     {"max", Op::Max, 2},   {"mod", Op::Mod, 2},
-    {"clamp", Op::Clamp, 3},
+    {"clamp", Op::Clamp, 3}, {"select", Op::Select, 3},
 };
 
 const FunctionInfo* findFunction(std::string_view name) {
@@ -220,8 +236,33 @@ private:
         return add(n);
     }
 
-    // expr := term (('+' | '-') term)*
+    // expr := additive (comparison additive)?    (one comparison, no chaining)
     int parseExpr() {
+        const int left = parseAdditive();
+        const Token& op = peek();
+        const Op cmp = compareOp(op.kind);
+        if (cmp == Op::Copy) return left;
+        next();
+        const int right = parseAdditive();
+        if (compareOp(peek().kind) != Op::Copy)
+            fail(peek(), "E111", "Comparisons cannot be chained. Use brackets or select()");
+        return apply(cmp, op.pos, op.len, {left, right});
+    }
+
+    static Op compareOp(Tok k) {
+        switch (k) {
+            case Tok::Lt: return Op::Lt;
+            case Tok::Le: return Op::Le;
+            case Tok::Gt: return Op::Gt;
+            case Tok::Ge: return Op::Ge;
+            case Tok::Eq: return Op::Eq;
+            case Tok::Ne: return Op::Ne;
+            default: return Op::Copy;  // not a comparison
+        }
+    }
+
+    // additive := term (('+' | '-') term)*
+    int parseAdditive() {
         int left = parseTerm();
         while (peek().kind == Tok::Plus || peek().kind == Tok::Minus) {
             const Token& op = next();
@@ -231,13 +272,14 @@ private:
         return left;
     }
 
-    // term := unary (('*' | '/') unary)*
+    // term := unary (('*' | '/' | '%') unary)*
     int parseTerm() {
         int left = parseUnary();
-        while (peek().kind == Tok::Star || peek().kind == Tok::Slash) {
+        while (peek().kind == Tok::Star || peek().kind == Tok::Slash || peek().kind == Tok::Percent) {
             const Token& op = next();
             const int right = parseUnary();
-            left = apply(op.kind == Tok::Star ? Op::Mul : Op::Div, op.pos, 1, {left, right});
+            left = apply(op.kind == Tok::Star ? Op::Mul : (op.kind == Tok::Slash ? Op::Div : Op::Mod), op.pos, 1,
+                         {left, right});
         }
         return left;
     }
@@ -343,7 +385,10 @@ private:
         if (name == "t_off") return kInTOff;
         if (name == "gate") return kInGate;
         if (name == "beat") return kInBeat;
-        if (name == "phase") return kInPhase;
+        if (name == "ph") {
+            if (!opt_.allowPhase) fail(t, "E112", "'ph' can only be read in Osc slots");
+            return kInPhase;
+        }
         if (name == "note") return kInNote;
         if (name == "vel") return kInVel;
         if (name == "freq") return kInFreq;
@@ -595,9 +640,16 @@ const char* opName(Op op) {
         case Op::Div: return "div";
         case Op::Pow: return "pow";
         case Op::Mod: return "mod";
+        case Op::Lt: return "lt";
+        case Op::Le: return "le";
+        case Op::Gt: return "gt";
+        case Op::Ge: return "ge";
+        case Op::Eq: return "eq";
+        case Op::Ne: return "ne";
         case Op::Min: return "min";
         case Op::Max: return "max";
         case Op::Clamp: return "clamp";
+        case Op::Select: return "select";
         case Op::Sin: return "sin";
         case Op::Cos: return "cos";
         case Op::Tanh: return "tanh";
@@ -620,7 +672,7 @@ std::string disassemble(const Program& p) {
     for (const Instr& in : p.code) {
         s += name(in.dst) + " = " + opName(in.op) + " " + name(in.a);
         if (in.op != Op::Copy && in.op != Op::Neg && in.op < Op::Sin) s += ", " + name(in.b);
-        if (in.op == Op::Clamp) s += ", " + name(in.c);
+        if (in.op == Op::Clamp || in.op == Op::Select) s += ", " + name(in.c);
         s += "\n";
     }
     s += "result " + name(p.result) + "\n";

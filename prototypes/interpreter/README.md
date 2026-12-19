@@ -70,32 +70,40 @@ power mode. Run it two or three times; the numbers vary by a few percent.
 | Patch | Slots | Notes |
 | --- | --- | --- |
 | kick | Pitch (Gaussian drop), Amp (exponential), Osc (sine), Shaper (tanh) | 21 instructions |
-| bass | Pitch (delayed vibrato), Amp, Osc (saw + sine), Shaper (tanh), Filter at control rate | 32 instructions, TPT low-pass |
-| pad | Pitch (drift), Amp (slow attack), Osc (three partials), Filter at control rate | 28 instructions, 4× unison |
+| bass | Pitch (delayed vibrato), Amp, Osc (saw + sine), Shaper (tanh), Filter (keytracked, semitones) | 30 instructions, TPT low-pass |
+| pad | Pitch (drift), Amp (slow attack), Osc (three partials), Filter (keytracked, semitones) | 28 instructions, 4× unison |
 
-## Results on the M3 Pro (2026-12-19)
+Every Osc slot of the reference patches names the Pitch slot `s1` as its pitch source.
+
+## Results on the M3 Pro (2026-12-19, after the spec v0.1 alignment)
 
 Apple M3 Pro, AppleClang 21, arm64. Mean load, % of one core (p99 was close to the mean on this machine):
 
 | Patch, voices | per-sample / std | per-sample / sqn | block / std | block / sqn |
 | --- | --- | --- | --- | --- |
-| kick, 16 | 4.3 | 6.0 | 1.4 | 2.1 |
-| kick, 32 | 8.7 | 12.1 | 2.8 | 4.2 |
-| bass, 16 | 4.9 | 5.8 | 1.8 | 2.4 |
-| bass, 32 | 9.9 | 11.6 | 3.8 | 4.7 |
-| pad, 16 | 5.4 | 6.3 | 1.8 | 2.2 |
-| pad, 32 | 10.3 | 12.4 | 3.4 | 4.4 |
+| kick, 16 | 1.9 | 2.8 | 1.0 | 1.4 |
+| kick, 32 | 3.8 | 5.7 | 2.0 | 2.8 |
+| bass, 16 | 2.8 | 3.5 | 1.7 | 2.1 |
+| bass, 32 | 5.6 | 7.0 | 3.3 | 4.2 |
+| pad, 16 | 3.1 | 4.2 | 1.7 | 2.0 |
+| pad, 32 | 6.3 | 8.4 | 3.3 | 3.9 |
 
-- Block evaluation is about 2.5 to 3× faster than per-sample evaluation.
-- Unlike on x86, the own math is 20 to 50 % slower than Apple's math library. It is still far inside the budget,
+- 32 voices of the heaviest patch (block, own math) need 4.2 % of one core, far inside the 25 % budget.
+- The numbers are 10 to 35 % lower than before the alignment, because Pitch, Amp, Filter and Gate now run at control
+  rate. The first M3 table (before the alignment) had 4.2 to 4.7 % for 32 voices.
+- Block evaluation is about 1.7 to 2× faster than per-sample evaluation (it was 2.5 to 3× when Pitch and Amp ran
+  every sample; the remaining per-sample work is now mostly Osc and Shaper).
+- Unlike on x86, the own math is 20 to 40 % slower than Apple's math library. It is still far inside the budget,
   and it is the price for bit-identical sound. Speeding it up is a later optimization.
-- Render hashes on the M3 (arm64, AppleClang) are equal to the x86 hashes (GCC and Clang, SSE2 and AVX2):
-  `kick 12c493cac6e0239f`, `bass e4da88573636b183`, `pad dfe596423978728c`. The own math gives bit-identical
-  output across CPU architectures and compilers.
+- Render hashes on the M3 (arm64, AppleClang): `kick ba9492368b697757`, `bass 21c0f0fbd9a02b03`,
+  `pad ce1279c8323505af`. The alignment changed rates and filter semantics, so these differ from the earlier ones
+  (`kick 12c493cac6e0239f`, `bass e4da88573636b183`, `pad dfe596423978728c`). Whether x86 builds still give the same
+  hashes has not been re-checked.
 
 ## First results (cloud Linux machine, not representative)
 
-These numbers come from a shared cloud VM (Intel Xeon 2.1 GHz, GCC 13, plain x86-64 / SSE2 baseline). They only show
+These numbers come from a shared cloud VM (Intel Xeon 2.1 GHz, GCC 13, plain x86-64 / SSE2 baseline). **They predate
+the spec v0.1 alignment** (Pitch and Amp still ran every sample) and were not re-measured. They only show
 the relative differences. **The budget decision needs runs on the M3 Pro and on the Windows notebook.**
 
 Mean load, % of one core:
@@ -124,21 +132,43 @@ Findings so far:
 
 ## Design notes
 
-- **Formula language subset** (`src/sqn/formula.h`): numbers with a decimal point, `+ - * / ^`, unary minus, round
-  brackets, inputs `t t_off gate beat phase note vel freq sr k1..k64 m1..m8 s1..s8`, constants `pi tau`, functions
-  `sin cos tanh exp log sqrt abs floor pow min max mod clamp`. This is not the language specification, which is a
-  separate Phase 0 document.
+- **Formula language subset** (`src/sqn/formula.h`), aligned with the spec draft v0.1
+  (`docs/SPEC-formelsprache-v0.1.md`, authoritative): numbers with a decimal point; operators by precedence `^`
+  (right associative), unary `-` and `+`, `* / %`, `+ -`, and at the lowest level one comparison
+  `< <= > >= == !=` (result 1.0 or 0.0, not chainable); round brackets; inputs
+  `t t_off gate beat ph note vel freq sr k1..k64 m1..m8 s1..s8` (`ph` only in Osc slots); constants `pi tau`;
+  functions `sin cos tanh exp log sqrt abs floor pow min max mod clamp select`. `%` is the same as `mod()`.
+  `select(c, a, b)` gives a if c >= 0.5, else b; both branches are always computed. The rest of the spec's function
+  library, `x`, `beat_frac`, `bar` and pitch bend are not in the prototype.
 - **Checker limits**: 256 syntax-tree nodes, nesting depth 32, 32 intermediate values, 4096 characters. Forward-only
   chaining: slot n may only read `s1` to `s(n-1)`.
 - **Error codes** (start of the planned error catalog): E101 unknown character, E102 syntax, E103 unknown name,
   E104 wrong number of arguments, E105 too long, E106 too deeply nested, E107 slot reads itself or a later slot,
-  E108 malformed number, E109 square or curly bracket, E110 too many values, E120 to E123 patch rules.
-- **Safety**: `x/0 = 0`, `mod(x, 0) = 0`, `log(x <= 0)` is finite, `sqrt(x < 0) = 0`, `pow` of a negative base
-  with a non-whole exponent is 0, `exp` input is limited. Every slot output is cleaned of NaN and infinity. At the
-  end: DC filter and a soft limiter with a −1 dBFS ceiling.
+  E108 malformed number, E109 square or curly bracket, E110 too many values, E111 chained comparison,
+  E112 `ph` read outside an Osc slot, E120 to E123 patch rules (E123: the pitch source of an Osc slot must be a
+  Pitch slot with a lower slot number).
+- **Safety**: a denominator with |b| < 1e-9 becomes +-1e-9 (sign of b, exactly 0 becomes +1e-9); the quotient is
+  limited to +-3e38, so it never overflows. `mod(x, y)` and `x % y` are `x - y*floor(x/y)` with the same limited
+  denominator. `log` limits its argument to at least 1e-30, `sqrt(x < 0) = 0`, `pow` keeps the sign of the base for
+  a whole exponent and uses `abs(base)` otherwise (`(-8)^(1/3) = 2`), `pow(0, y) = 0` (the spec is silent), `exp`
+  input is limited. Every slot output is cleaned of NaN and infinity. At the end: DC filter and a soft limiter
+  with a -1 dBFS ceiling.
 - **Bytecode**: three-address instructions on one operand table (inputs, constants, temporaries), constant folding
   with the own math, `x^2`, `x^3`, `x^4` become multiplications, temporaries are reused.
-- **Rates**: Osc, Pitch, Amp and Shaper run every sample, Filter and Gate at about 1.5 kHz with linear ramps.
+- **Rates**: only Osc and Shaper run every sample. Pitch, Amp, Filter and Gate run at control rate (every 32
+  samples at 48 kHz, about 1.5 kHz). Whatever reads a control-rate value at audio rate (phase integration, the amp
+  stage, the filter, an Osc or Shaper formula reading `sN` of a control-rate slot) gets a linear ramp across the
+  control block, with one control period of delay. A control-rate slot reading another control-rate slot gets its
+  tick values directly.
+- **Pitch and phase**: a patch may have several Pitch slots (semitones relative to the note). Each Osc slot names
+  its Pitch slot (`SlotDef::pitchSource`, -1 = none, must be a lower slot number, else E123) and keeps its own
+  double-precision phase per voice, in turns. Without a source the Osc plays the plain note (the prototype has no
+  pitch bend, so bend is 0). Unison detune is applied on top.
+- **Filter**: the Filter slot outputs the cutoff in semitones relative to the played note (keytracking):
+  Hz = note frequency (without unison detune) * 2^(st/12), then limited to 20 Hz up to 0.45 * sample rate. A fixed
+  cutoff of 440 Hz is `69 - note`.
+- **Precision**: the interpreter computes in float32. Time (`t`, `t_off`), `beat` and the phase are kept in double
+  and converted to float only at the interpreter input. `sr` is the host sample rate (no oversampling yet).
 - **Real time**: the audio path does not allocate (checked by a test that counts `operator new`). Patches are
   compiled on the UI thread and handed over with atomic pointers; held notes keep their old patch.
 - **Determinism**: `-ffp-contract=off`, no fast-math, no `-march=native`. `-fno-trapping-math` and
@@ -147,6 +177,7 @@ Findings so far:
 
 ## Not in the prototype
 
-Oversampling, ADAA, Mono/Legato and glide, pitch bend, the Note-Index role and quantizer, effects, host tempo,
+Oversampling, ADAA, Mono/Legato and glide, pitch bend, the rest of the spec's function library, the Note-Index
+role and quantizer, effects, host tempo,
 knob editing in the app, cross-voice SIMD (evaluating 4 or 8 voices in one loop), a JIT. The app is a developer
 tool with English texts only.

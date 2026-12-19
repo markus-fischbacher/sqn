@@ -3,12 +3,14 @@
 // functions in the very same order, they give bit-identical results.
 //
 // Safety rules (the language must never produce NaN or infinity on its own):
-//   x / 0      -> 0
-//   mod(x, 0)  -> 0
-//   log(x<=0)  -> log(smallest normal float), about -87.3
+//   x / y      -> |y| < 1e-9 becomes +-1e-9 (sign of y, exactly 0 becomes +1e-9)
+//   mod(x, y)  -> x - y * floor(x / y) with the same limited y
+//   log(x)     -> x limited to at least 1e-30
 //   sqrt(x<0)  -> 0
-//   pow(x<0, y) with a non-whole y -> 0
+//   pow(x<0, y) with a non-whole y -> pow(|x|, y); a whole y keeps the sign
+//   pow(0, y)  -> 0 (the spec is silent; the safe choice)
 //   exp(x)     -> input limited to [-87, 88]
+// Comparisons give 1.0 or 0.0, select(c, a, b) gives a if c >= 0.5, else b.
 // The engine also replaces any non-finite slot output by 0, as a last net.
 #pragma once
 
@@ -48,9 +50,12 @@ struct Ops {
     static float add(float a, float b) { return a + b; }
     static float sub(float a, float b) { return a - b; }
     static float mul(float a, float b) { return a * b; }
+    // The limited denominator for / and mod.
+    static float safeDen(float b) { return std::fabs(b) < 1e-9f ? (b < 0.0f ? -1e-9f : 1e-9f) : b; }
     static float div(float a, float b) {
-        const float safeB = (b == 0.0f) ? 1.0f : b;
-        return (b == 0.0f) ? 0.0f : a / safeB;
+        const float q = a / safeDen(b);
+        // x / 1e-9 can overflow for huge x: limit to a large finite value.
+        return q > 3.0e38f ? 3.0e38f : (q < -3.0e38f ? -3.0e38f : q);
     }
     static float min(float a, float b) { return b < a ? b : a; }
     static float max(float a, float b) { return a < b ? b : a; }
@@ -59,9 +64,17 @@ struct Ops {
     static float abs(float a) { return std::fabs(a); }
     static float sqrt(float a) { return std::sqrt(a < 0.0f ? 0.0f : a); }
     static float mod(float a, float b) {
-        const float q = div(a, b);
-        return (b == 0.0f) ? 0.0f : a - b * math::floor(q);
+        const float sb = safeDen(b);
+        return a - sb * math::floor(div(a, sb));
     }
+    static float lt(float a, float b) { return a < b ? 1.0f : 0.0f; }
+    static float le(float a, float b) { return a <= b ? 1.0f : 0.0f; }
+    static float gt(float a, float b) { return a > b ? 1.0f : 0.0f; }
+    static float ge(float a, float b) { return a >= b ? 1.0f : 0.0f; }
+    static float eq(float a, float b) { return a == b ? 1.0f : 0.0f; }
+    static float ne(float a, float b) { return a != b ? 1.0f : 0.0f; }
+    // Both branches are always computed; this only picks one.
+    static float select(float c, float a, float b) { return c >= 0.5f ? a : b; }
     static float sin(float a) { return M::sin(a); }
     static float cos(float a) { return M::cos(a); }
     static float tanh(float a) { return M::tanh(a); }
@@ -71,7 +84,7 @@ struct Ops {
         return M::exp(a);
     }
     static float log(float a) {
-        a = (a < 1.17549435e-38f) ? 1.17549435e-38f : a;
+        a = (a < 1e-30f) ? 1e-30f : a;
         return M::log(a);
     }
     // pow(x, y) = 2^(y * log2|x|), with the sign rules of real powers.
@@ -85,7 +98,7 @@ struct Ops {
         const bool whole = math::floor(y) == y;
         const float half = y * 0.5f;
         const bool oddWhole = whole && (math::floor(half) != half);
-        const float neg = whole ? (oddWhole ? -r : r) : 0.0f;
+        const float neg = (whole && oddWhole) ? -r : r;  // non-whole: |x|
         // 0^y is 0, also for y <= 0 (instead of 1 or infinity): the safe choice.
         return x > 0.0f ? r : (x == 0.0f ? 0.0f : neg);
     }
@@ -100,9 +113,16 @@ struct Ops {
             case Op::Div: return div(a, b);
             case Op::Pow: return pow(a, b);
             case Op::Mod: return mod(a, b);
+            case Op::Lt: return lt(a, b);
+            case Op::Le: return le(a, b);
+            case Op::Gt: return gt(a, b);
+            case Op::Ge: return ge(a, b);
+            case Op::Eq: return eq(a, b);
+            case Op::Ne: return ne(a, b);
             case Op::Min: return min(a, b);
             case Op::Max: return max(a, b);
             case Op::Clamp: return clamp(a, b, c);
+            case Op::Select: return select(a, b, c);
             case Op::Sin: return sin(a);
             case Op::Cos: return cos(a);
             case Op::Tanh: return tanh(a);

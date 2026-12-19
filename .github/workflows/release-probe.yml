@@ -5,7 +5,6 @@ name: release probe
 on:
   push:
     tags: ['probe-v*']
-    branches: [ci/release-probe] # TEMP: test run before the workflow exists on main
   workflow_dispatch:
     inputs:
       dry_run:

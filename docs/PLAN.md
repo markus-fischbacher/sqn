@@ -479,7 +479,7 @@ Dieser Abschnitt prüft den Plan aus Sicht von jemandem, der Musik machen will u
 
 **8. Installation und Lizenz**
 
-- Ein Installer, der Plugin, Standalone-App und Presets zusammen einrichtet, auf dem Mac signiert und notarisiert, auf Windows signiert. Nach der Installation findet die DAW das Plugin ohne weiteren Schritt.
+- Ein Installer, der Plugin, Standalone-App und Presets zusammen einrichtet, auf dem Mac vorerst nur ad-hoc signiert und nicht notarisiert (kein bezahltes Apple-Developer-Konto, Entscheidung 19.12.2026), auf Windows unsigniert in der Beta. Nach der Installation findet die DAW das Plugin ohne weiteren Schritt.
 - **Lizenzschutz:** Der Synth sendet nichts an das Netz. Eine Online-Aktivierung ist damit ausgeschlossen. Möglich sind eine Offline-Lizenzdatei oder kein Kopierschutz. Das gehört zur offenen Frage „Preismodell und Vertrieb“.
 
 **9. Zugänglichkeit und Lesbarkeit**
@@ -529,7 +529,7 @@ Der Plan ist inhaltlich dicht, aber für eine einzelne Person sehr groß. Dieser
 
 **Aufgaben mit Wartezeit, die früh starten müssen**
 
-- Anmeldung beim Apple Developer Program und Klärung der Windows-Signierung (Identitätsprüfungen können dauern).
+- Klärung der Windows-Signierung (Identitätsprüfungen können dauern). Die Anmeldung beim Apple Developer Program ist zurückgestellt, Entscheidung 19.12.2026: kein bezahltes Konto vorerst.
 - Namens- und Markenrecherche, Domain, Konten in sozialen Netzwerken.
 - Auswahl eines Shops und Anlegen des GitHub-Repositorys mit CI. Die Lizenzfrage für den Start ist entschieden (AGPLv3).
 - Gewinnen der Beta-Tester (zum Beispiel in Foren und Gruppen von Produzenten).
@@ -539,7 +539,7 @@ Der Plan ist inhaltlich dicht, aber für eine einzelne Person sehr groß. Dieser
 | Posten | Stand |
 | --- | --- |
 | JUCE | Kostenlos unter AGPLv3, entschieden für den Start (Quellcode öffentlich). Für geschlossenen Code später eine JUCE-Lizenz nach Umsatzstufe, siehe Rechts-Abschnitt |
-| Apple Developer Program | Jahresgebühr, laut Apple 99 US-Dollar, vor dem Start prüfen |
+| Apple Developer Program | Jahresgebühr, laut Apple 99 US-Dollar. Zurückgestellt, Entscheidung 19.12.2026: wird vorerst nicht gekauft. Offen, spätestens vor Phase 5 |
 | Windows-Signierung | OV-Zertifikat 150 bis 300 US-Dollar im Jahr oder Azure Artifact Signing um 10 US-Dollar im Monat (für Einzelpersonen laut Microsoft nur USA und Kanada), siehe Rechts-Abschnitt |
 | Webseite, Domain, Shop | Laufende Gebühren, hängen vom Anbieter ab |
 | CI-Rechenzeit | Im öffentlichen GitHub-Repository sind die Standard-Runner für Linux, Windows und macOS kostenlos. Größere Runner kosten immer Geld und werden nicht genutzt |
@@ -616,7 +616,7 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 
 **7. Signierung und Plattformen**
 
-- Mac: Developer-ID-Zertifikat, Signierung und Notarisierung (Apple Developer Program).
+- Mac: Vorerst nur ad-hoc signiert, nicht notarisiert (Entscheidung 19.12.2026, siehe „Signierung ohne Notarisierung“). Mit Developer-ID-Zertifikat, Signierung und Notarisierung (Apple Developer Program) erst, wenn Maxx ein Konto kauft.
 - Windows: Laut Microsoft ist Azure Artifact Signing für Organisationen in den USA, Kanada, der EU und Großbritannien verfügbar, für Einzelpersonen derzeit nur in den USA und Kanada. Sonst bleibt ein OV-Zertifikat einer Zertifizierungsstelle (150 bis 300 US-Dollar im Jahr). In beiden Fällen baut sich der SmartScreen-Ruf erst mit der Zeit auf. Neue Versionen können anfangs Warnungen zeigen, die Installationsanleitung erklärt das.
 
 **Fragen für Anwalt und Steuerberater** (einmalig, vor Meilenstein M3): Welche JUCE-Stufe bei deinen Umsatzerwartungen? Rechtsform und Steuern beim Verkauf von Software? Wirkung der Produkthaftungsrichtlinie auf Haftungsklauseln? Betroffenheit durch den Cyber Resilience Act? Arbeitsvertrag und Nebentätigkeit? Prüfung von EULA und Widerrufstexten?
@@ -633,7 +633,7 @@ Quellen: [JUCE-8-Lizenz im Forum](https://forum.juce.com/t/amendments-to-the-juc
 
 - **Bei jedem Push:** Bau auf macOS (Apple Silicon), Windows und Linux, dazu Modultests, Eigenschaftstests, `pluginval` und die Klang-Referenztests aus der Teststrategie. Vor jedem Push oder Pull-Request baust und testest du lokal, danach läuft die CI in GitHub.
 - **Nachts:** Längere Läufe wie Fuzzing und Messtests. Dauerläufe laufen nicht in der CI, sondern werden bei Bedarf gezielt lokal getestet.
-- **Bei einem Versions-Tag:** Der Release-Ablauf baut, signiert, notarisiert, erstellt die Installer und hängt sie an ein GitHub-Release. Das ist auch der Weg, die Beta zu verteilen.
+- **Bei einem Versions-Tag:** Der Release-Ablauf baut, signiert (vorerst ad-hoc, notarisiert erst mit Apple-Konto), erstellt die Installer und hängt sie an ein GitHub-Release. Das ist auch der Weg, die Beta zu verteilen.
 - **Nur Apple Silicon:** Intel-Macs werden nicht unterstützt. Es gibt keinen Universal-Build und keinen Intel-Runner.
 - **Kostenkontrolle:** Mac-Minuten zählen bei privaten Repositories zehnfach. Sollte das Repository je privat werden, gilt die Kostenrechnung neu.
 
@@ -704,6 +704,7 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | Parameter-Test und Socket-Test in Live (AU und VST3) | bestanden (19.12.2026), mit den Folgen aus dem Host-Review |
 | Parameter-Test und Socket-Test in Logic | offen, am Ende der Phase |
 | Sprach-Spezifikation | freigegeben (19.12.2026), v1.0; offen nur Taktart in Logic (`docs/SPEC-formelsprache-v1.0.md`) |
+| Release-Probe | ohne Notarisierung (kein Apple-Developer-Konto, Entscheidung 19.12.2026), läuft |
 | Alle Windows-Teile (Notebook, Rechenbudget, Render-Probe, Host-Test, MSVC-Build) | zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon |
 
 Das Phase-0-Gate wird vorerst für den M3 Pro bewertet. Die Windows-Teile werden nachgeholt, sobald die Arbeit an Windows wieder aufgenommen wird. Windows bleibt Zielplattform.
@@ -711,7 +712,7 @@ Das Phase-0-Gate wird vorerst für den M3 Pro bewertet. Die Windows-Teile werden
 | 2 Morph und Oberfläche | Parameter-Automation in Live (VST3) und, am Ende der Phase, in Logic (AU) verlustfrei aufgezeichnet und abgespielt. Oberfläche bei 100, 150 und 200 Prozent Skalierung und bei Monitorwechsel korrekt. Undo und Redo über alle Befehle bestanden. Einfach-Ansicht von Einsteigern ohne Hilfe bedienbar (siehe Abschnitt Bedienung für Einsteiger). |
 | 3 Content und Würfel | 10 000 Würfe: Anteil abgelehnter Patches gemessen, keine stillen oder zu lauten Ergebnisse ausgegeben. Gleiche Seeds ergeben gleiche Patches. Jeder Baustein hat Tooltip und Referenz-Wiedergabe. |
 | 4 MCP-Server | Protokoll-Test gegen den offiziellen Inspector. Negativtests: falsches Token, falscher Origin, zu große Anfrage, Zugriff auf geschlossene Instanz. Zwei Instanzen gleichzeitig ohne Vermischung. |
-| 5 Release | Installation und Deinstallation auf sauberen Rechnern mit macOS und Windows. Der Linux-Build läuft in der CI durch. Mac-Build signiert und notarisiert, Windows-Build signiert. Keine offenen Fehler der Klasse A oder B. Lizenzliste vollständig. |
+| 5 Release | Installation und Deinstallation auf sauberen Rechnern mit macOS und Windows. Der Linux-Build läuft in der CI durch. Mac-Build signiert und notarisiert, falls Maxx bis dahin ein Apple-Developer-Konto kauft; sonst Mac-Build ad-hoc signiert mit Installationshinweis (Entscheidung offen, spätestens vor Phase 5). Windows-Build signiert. Keine offenen Fehler der Klasse A oder B. Lizenzliste vollständig. |
 
 **Fehlerklassen**
 
@@ -741,7 +742,7 @@ Das Plugin erscheint als VST3 für Mac und Windows und zusätzlich als AU auf de
 | JUCE-Lizenz | Dual lizenziert (Open Source mit Copyleft oder kommerziell mit Stufen) | Aktuelle Bedingungen und passende Stufe für den Verkauf |
 | VST3-SDK | Steinberg-Lizenz des SDK | Aktuelle Lizenzbedingungen für die Veröffentlichung |
 | Schriften | Gebündelt, fünf Schriften unter OFL | Lizenztext beilegen, OFL-Status prüfen |
-| Mac | Code-Signing und Notarisierung | Apple-Entwicklerkonto |
+| Mac | Code-Signing und Notarisierung | Apple-Entwicklerkonto (vorerst nicht vorhanden, Entscheidung 19.12.2026) |
 | Windows | Code-Signing | Zertifikat |
 | Installer | Je Plattform ein Installer | Auswahl der Werkzeuge |
 | Datenschutz | Keine Netzwerkanfragen nach außen, MCP nur lokal | Datenschutzhinweis für den MCP-Schalter |
@@ -1037,7 +1038,7 @@ Der Release-Ingenieur hat Build, CI, Signierung, Installer und Versionierung geg
 | Compiler und gleicher Klang | Der Plan verlangt gleichen Klang auf Mac und Windows. Apple-Silicon-Prozessoren und Compiler verschmelzen Multiplikation und Addition standardmäßig zu einer Anweisung, was Ergebnisse in der letzten Stelle ändert. Dasselbe gilt für Fast-Math und für Builds mit -march=native. Das Windows-Notebook ist vermutlich ein sehr günstiges Gerät, dessen Prozessor die neueren Befehlssätze (AVX) eventuell nicht hat. | Im Audiopfad: Verschmelzen ausschalten (-ffp-contract=off), kein Fast-Math, kein -march=native. Die x86-Basis wird am Windows-Notebook festgelegt (Vorschlag: SSE4.2), zurückgestellt bis Windows wieder dran ist (Entscheidung 19.12.2026: Fokus auf Apple Silicon), schnellere Pfade nur per Laufzeit-Umschaltung. MSVC mit /fp:precise ohne Verschmelzung. Die genauen Schalter je Compiler werden geprüft. |
 | Gleichheits-Test in der CI | Ohne Test fällt eine Abweichung erst bei einem Nutzer auf. | Eine CI-Stufe rendert auf dem macOS- und dem Windows-Runner dieselben Patches und vergleicht mit eingecheckten Referenzen. Zufallsgenerator, Chaos-Bausteine und die eigene Mathe-Bibliothek müssen exakt übereinstimmen, alles andere mit dem Grenzwert aus der Teststrategie. |
 | Windows-Signierung | Seit dem 1. Juni 2023 muss der Schlüssel eines Code-Signing-Zertifikats in zertifizierter Hardware oder einem Cloud-Schlüsselspeicher liegen. Eine .pfx-Datei als GitHub-Secret ist damit nicht vorgesehen. Der Plan nannte nur Zertifikatspreise. | Drei Wege: (1) Das SignPath-Foundation-Programm für Open Source ist kostenlos. Bedingungen laut deren Seite und Erfahrungsberichten: OSI-Lizenz ohne Doppellizenz, automatisierter Build, Mehrfaktor-Anmeldung bei GitHub und SignPath, und der Herausgeber im Zertifikat ist die SignPath Foundation, nicht du. Ein Erfahrungsbericht nennt ein vorheriges Release als Voraussetzung. (2) Ein Cloud-Dienst, der den Schlüssel im Cloud-Schlüsselspeicher hält und aus GitHub Actions signiert (zum Beispiel SSL.com eSigner, OV laut Anbieter ab 129 US-Dollar im Jahr). (3) Ein Zertifikat auf einem USB-Token, signiert wird dann von Hand am Windows-Notebook. Vorschlag: Weg 1 beantragen, sobald ein erstes Release existiert. Die Beta läuft bis dahin unsigniert mit Hinweis auf die SmartScreen-Warnung. Für einen späteren Verkauf mit geschlossenem Code entfällt Weg 1, dann gilt Weg 2. |
-| macOS-Signierung | Es braucht zwei verschiedene Zertifikate, eines für Programme und Bundles (Developer ID Application) und eines für das Installer-Paket (Developer ID Installer). Die Reihenfolge ist wichtig, sonst lehnt die Notarisierung ab. | Signiert wird erst, wenn das Bundle komplett ist, denn JUCE 9.0.7 schreibt nach dem Linken noch Dateien hinein (Befund aus dem Live-Test, siehe „Logic und Signierung“). Reihenfolge: Bundles mit gehärteter Laufzeit und Zeitstempel signieren, Paket bauen, Paket signieren, notarisieren, Beleg anheften. Notarisierung mit einem App-Store-Connect-Schlüssel statt mit dem Passwort deiner Apple-ID. In der CI ein temporärer Schlüsselbund, der nach dem Lauf verschwindet. Die Wartezeit der Notarisierung ist nicht vorhersehbar, der Job hat ein Zeitlimit und eine Wiederholung. |
+| macOS-Signierung | **Vorerst ohne Konto, siehe „Signierung ohne Notarisierung“.** Mit Konto: Es braucht zwei verschiedene Zertifikate, eines für Programme und Bundles (Developer ID Application) und eines für das Installer-Paket (Developer ID Installer). Die Reihenfolge ist wichtig, sonst lehnt die Notarisierung ab. | Signiert wird erst, wenn das Bundle komplett ist, denn JUCE 9.0.7 schreibt nach dem Linken noch Dateien hinein (Befund aus dem Live-Test, siehe „Logic und Signierung“). Reihenfolge: Bundles mit gehärteter Laufzeit und Zeitstempel signieren, Paket bauen, Paket signieren, notarisieren, Beleg anheften. Notarisierung mit einem App-Store-Connect-Schlüssel statt mit dem Passwort deiner Apple-ID. In der CI ein temporärer Schlüsselbund, der nach dem Lauf verschwindet. Die Wartezeit der Notarisierung ist nicht vorhersehbar, der Job hat ein Zeitlimit und eine Wiederholung. |
 | Freigabe des Releases | Wer den Signier-Job auslösen kann, kann in deinem Namen Software veröffentlichen. | Signierschlüssel liegen nur in einer GitHub-Umgebung („Environment“) mit Pflichtfreigabe durch dich. Release-Tags sind geschützt. Drittanbieter-Aktionen werden auf einen festen Commit festgelegt, die Rechte des Standard-Tokens sind minimal, und es gibt keinen Auslöser, der Fork-Code mit Secrets laufen lässt. |
 | Konto und Besitz | Dein GitHub-Konto ist zugleich der Weg zur Signatur. Ein Wechsel von Konto oder Name bricht später Links und Verweise. Der Abschnitt „Projektplanung“ ist angepasst: öffentliches Repository im persönlichen Konto. | Das Repository liegt im persönlichen GitHub-Konto markus-fischbacher, ohne Organisation. Zwei-Faktor-Anmeldung mit Passkey oder Sicherheitsschlüssel, Wiederherstellungscodes offline. Die Sicherung des Quellcodes an einem zweiten Ort gilt wie im Abschnitt „Projektplanung“. Zertifikate, Schlüssel und Wiederherstellungsdaten liegen zusätzlich verschlüsselt außerhalb von GitHub. |
 | Versionen | Hosts und Logic merken sich Plugin-Versionen. Eine Version, die zurückspringt, verwirrt den AU-Zwischenspeicher. | Versionsnummern nach SemVer mit Vorabversionen (zum Beispiel 0.1.0-beta.1). Die Nummer steht an einer einzigen Stelle in CMake, daraus entstehen Plugin-Version, AU-Version, Installer und Tag. Sie wird nie kleiner. Das Format des gespeicherten Zustands hat eine eigene Nummer. Jedes Release hat einen Eintrag in einer Änderungsliste. |
@@ -1051,14 +1052,14 @@ Der Release-Ingenieur hat Build, CI, Signierung, Installer und Versionierung geg
 | Herkunft und Prüfsummen | Nutzer und Tester sollen prüfen können, dass eine Datei aus dem Repository stammt. | Zu jedem Release SHA-256-Prüfsummen, die Stückliste (SBOM) aus dem Plan und ein Herkunftsnachweis von GitHub (Build-Attestation). |
 | Beta-Verteilung | Ein öffentliches Repository hat öffentliche Releases. Eine „geschlossene Beta“ ist dann höchstens unbeworben, nicht geschlossen. | Die Beta erscheint als Vorabversion (Pre-Release) im öffentlichen Repository, der Link geht nur an Tester. Wer die Binärdateien wirklich beschränken will, braucht einen zweiten Weg und gibt dem Empfänger trotzdem den Quellcode. |
 | Skripte statt Workflow-Logik | Steckt die Logik in der Workflow-Datei, lässt sich ein Release nicht lokal nachbauen, wenn die CI ausfällt. | Die Workflows rufen nur Skripte im Repository auf (bauen, testen, signieren, paketieren). Dieselben Skripte laufen am M3. Das ist der Notfallweg für ein Release. |
-| Release-Probe früh | Identitätsprüfungen von Apple und der Signierdienste brauchen Tage bis Wochen, und Fehler in der Kette zeigen sich erst am Ende. | Am Ende von Phase 0 läuft der gesamte Weg mit dem Prototyp: Tag, Build, Signierung, Notarisierung, Installer, GitHub-Release. Windows zunächst unsigniert. Damit ist der Weg vor Meilenstein M1 erprobt. |
+| Release-Probe früh | Identitätsprüfungen von Apple und der Signierdienste brauchen Tage bis Wochen, und Fehler in der Kette zeigen sich erst am Ende. | Am Ende von Phase 0 läuft der gesamte Weg mit dem Prototyp: Tag, Build, Signierung, Installer, GitHub-Release. Mac ad-hoc signiert ohne Notarisierung (kein Apple-Konto, Entscheidung 19.12.2026), Windows zunächst unsigniert. Die Notarisierung kommt später als ein Schritt dazu. Damit ist der Weg vor Meilenstein M1 erprobt. |
 | Ablaufdaten | Zertifikate und Mitgliedschaften laufen ab, ein Ablauf kurz vor einem Release blockiert es. Windows-Zertifikate sind inzwischen auf 460 Tage begrenzt. | Alle Ablaufdaten (Apple-Mitgliedschaft, Developer-ID-Zertifikate, Windows-Zertifikat, Domain) stehen im Kalender mit Vorwarnung von vier Wochen. |
 
 ### Pipeline im Überblick
 
 - **Bei jedem Push:** Bauen auf macOS (Apple Silicon), Windows und Linux, Modultests, Eigenschaftstests, pluginval, Gleichheits-Test auf macOS und Windows.
 - **Nachts:** Fuzzing und Messtests. Dauerläufe nur bei Bedarf und lokal.
-- **Bei einem Release-Tag:** Bauen, Freigabe durch dich, Signieren, Notarisieren, Installer bauen, Installationstest auf frischen Runnern, GitHub-Release mit Prüfsummen, Stückliste und Herkunftsnachweis.
+- **Bei einem Release-Tag:** Bauen, Freigabe durch dich, Signieren (Mac vorerst ad-hoc, Notarisieren erst mit Apple-Konto), Installer bauen, Installationstest auf frischen Runnern, GitHub-Release mit Prüfsummen, Stückliste und Herkunftsnachweis.
 - **Lokal am M3:** Vor jedem Push oder Pull-Request wird lokal gebaut und getestet. Dieselben Skripte dienen als Notfallweg für ein Release. Dauerläufe laufen nur bei Bedarf.
 
 ### Zu entscheiden
@@ -1069,6 +1070,7 @@ Der Release-Ingenieur hat Build, CI, Signierung, Installer und Versionierung geg
 4. **Kein automatischer Update-Check in Version 1** (entschieden).
 5. **Repository i**m persönlichen Konto markus-fischbacher, ohne Organisation (entschieden). Der Satz im Abschnitt „Projektplanung“ ist angepasst.
 6. **Dauerlauf nur bei Bedarf, gezielt lokal getestet, nicht in der CI (entschieden). Vor jedem Push oder Pull-Request wird lokal gebaut und getestet, danach läuft die CI**.
+7. **Signierung ohne Notarisierung (Entscheidung 19.12.2026):** Maxx hat kein bezahltes Apple-Developer-Konto und kauft vorerst keines. Ein kostenloses Apple-Konto hilft nicht, es signiert nur für die eigene Entwicklung, nicht für Verteilung oder Notarisierung. Deshalb sind die Mac-Builds bis auf Weiteres nur ad-hoc signiert und nicht notarisiert. Der Gatekeeper blockiert heruntergeladene Builds. Betas bekommen einen kurzen Installationshinweis: Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“, oder `xattr -dr com.apple.quarantine`. Bauen und Starten auf dem eigenen Mac ist nicht betroffen. Die Release-Probe am Ende von Phase 0 läuft so: Tag, CI-Build, Ad-hoc-Signatur, unsigniertes `.pkg` in die System-Plugin-Ordner, GitHub-Vorabversion. Die Notarisierung kommt später als ein Schritt dazu. Das entspricht der Windows-Regel (unsignierte Beta mit SmartScreen-Hinweis). **Offen für Maxx, spätestens vor Phase 5:** Konto vor dem ersten öffentlichen Release kaufen oder SQN ohne Notarisierung mit Installationshinweis veröffentlichen. Bis dahin gilt das Gate-Kriterium „Mac-Build signiert und notarisiert“ nur bedingt.
 
 ### Quellen
 

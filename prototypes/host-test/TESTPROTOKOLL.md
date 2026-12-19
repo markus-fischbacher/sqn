@@ -27,14 +27,14 @@ Trage Deine Beobachtungen in die Tabelle am Ende ein. Dauer: etwa 45 Minuten.
    ```sh
    rm -rf ~/Library/Audio/Plug-Ins/VST3/"SQN Host Test.vst3" ~/Library/Audio/Plug-Ins/Components/"SQN Host Test.component"
    ```
-5. Vor dem Live-Start: `lsof -nP -iTCP -sTCP:LISTEN | grep 478` darf nichts liefern.
+5. Vor dem Live-Start: `lsof -nP -iTCP:47800-47899 -sTCP:LISTEN` darf nichts liefern.
 6. Live starten, Einstellungen, Plug-ins: VST3 und Audio Units aktivieren und neu scannen. Notiere, ob der Scan ohne Meldung durchläuft.
 7. Neue MIDI-Spur, „SQN Host Test“ als **VST3** daraufziehen. Eine Note spielen: Du hörst einen leisen Sinus.
 
 ## 1. Scan öffnet keinen Port
 
 1. Neues, leeres Live-Set (ohne das Plugin), Plug-ins neu scannen.
-2. Terminal: `lsof -nP -iTCP -sTCP:LISTEN | grep 478`.
+2. Terminal: `lsof -nP -iTCP:47800-47899 -sTCP:LISTEN`.
 3. Erwartet: keine Zeile. Der Port öffnet erst, wenn eine Instanz Audio vorbereitet oder ihr Fenster öffnet.
 
 ## 2. Parameterliste (79 Stück)
@@ -78,7 +78,7 @@ Das Textfeld unten im Plugin. Darüber steht die Referenzformel (mit `^`, `(`, `
 3. „connections“ und „lines echoed“ im Plugin zählen mit.
 4. **Firewall:** Hat macOS einen Dialog „… eingehende Netzwerkverbindungen akzeptieren?“ gezeigt? Notiere wann und für welches Programm (Live oder Plugin). Das Plugin lauscht nur auf 127.0.0.1, ein Dialog wäre trotzdem wichtig.
 5. Zweite Instanz auf einer anderen Spur: Sie zeigt Port 47801, `nc 127.0.0.1 47801` antwortet getrennt von der ersten.
-6. Spur mit dem Plugin löschen. Dann `lsof -nP -iTCP -sTCP:LISTEN | grep 478`: Der Port der gelöschten Instanz ist frei. Danach Live beenden: Kein Port bleibt offen, Live hängt nicht und stürzt nicht ab.
+6. Spur mit dem Plugin löschen. Dann `lsof -nP -iTCP:47800-47899 -sTCP:LISTEN`: Der Port der gelöschten Instanz ist frei. Danach Live beenden: Kein Port bleibt offen, Live hängt nicht und stürzt nicht ab.
 7. Notiere Verzögerungen beim Öffnen des Sets oder Schließen von Live.
 
 ## 7. Transport und Taktart

@@ -5,8 +5,8 @@ Read `README.md` in this folder first for build, benchmark and design details.
 
 ## Context outside this repo
 
-- The full project plan (`PLAN.md`, German) and the fixed rules (`CLAUDE.md`) are not in this repo yet. They live in
-  the Claude project files. Key rules: talk to Maxx in German, code/comments/docs in English, plan first,
+- The full project plan (`docs/PLAN.md`, German), the formula language spec (`docs/SPEC-formelsprache-v0.1.md`)
+  and the fixed rules (`CLAUDE.md` in the repo root) are in this repo. Key rules: talk to Maxx in German, code/comments/docs in English, plan first,
   build and test locally before every push, no fast-math, `-ffp-contract=off`, no `-march=native`,
   audio thread never blocks/allocates/locks, Apple Silicon only on macOS.
 - Phase 0 = prototypes and measurements only.
@@ -27,7 +27,7 @@ Read `README.md` in this folder first for build, benchmark and design details.
   reference patches kick, bass, pad (4x unison); 48 kHz, 128 samples, load in % of one core.
 - **Compute budget (Rechenbudget):** 32 voices of the heaviest reference patch at 48 kHz / 128 samples under
   25 % of one M3 Pro core. Measured today: 4.2 to 4.7 % with block evaluation and own math (about 5x headroom
-  for oversampling, ADAA and effects). Recorded in `PLAN.md`.
+  for oversampling, ADAA and effects). Recorded in `docs/PLAN.md`.
 - Windows measurements are set aside for now; work only on the M3 Pro. MSVC builds are untested.
 
 ## Open points

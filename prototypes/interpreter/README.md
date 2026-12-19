@@ -73,6 +73,26 @@ power mode. Run it two or three times; the numbers vary by a few percent.
 | bass | Pitch (delayed vibrato), Amp, Osc (saw + sine), Shaper (tanh), Filter at control rate | 32 instructions, TPT low-pass |
 | pad | Pitch (drift), Amp (slow attack), Osc (three partials), Filter at control rate | 28 instructions, 4× unison |
 
+## Results on the M3 Pro (2026-12-19)
+
+Apple M3 Pro, AppleClang 21, arm64. Mean load, % of one core (p99 was close to the mean on this machine):
+
+| Patch, voices | per-sample / std | per-sample / sqn | block / std | block / sqn |
+| --- | --- | --- | --- | --- |
+| kick, 16 | 4.3 | 6.0 | 1.4 | 2.1 |
+| kick, 32 | 8.7 | 12.1 | 2.8 | 4.2 |
+| bass, 16 | 4.9 | 5.8 | 1.8 | 2.4 |
+| bass, 32 | 9.9 | 11.6 | 3.8 | 4.7 |
+| pad, 16 | 5.4 | 6.3 | 1.8 | 2.2 |
+| pad, 32 | 10.3 | 12.4 | 3.4 | 4.4 |
+
+- Block evaluation is about 2.5 to 3× faster than per-sample evaluation.
+- Unlike on x86, the own math is 20 to 50 % slower than Apple's math library. It is still far inside the budget,
+  and it is the price for bit-identical sound. Speeding it up is a later optimization.
+- Render hashes on the M3 (arm64, AppleClang) are equal to the x86 hashes (GCC and Clang, SSE2 and AVX2):
+  `kick 12c493cac6e0239f`, `bass e4da88573636b183`, `pad dfe596423978728c`. The own math gives bit-identical
+  output across CPU architectures and compilers.
+
 ## First results (cloud Linux machine, not representative)
 
 These numbers come from a shared cloud VM (Intel Xeon 2.1 GHz, GCC 13, plain x86-64 / SSE2 baseline). They only show
@@ -97,8 +117,8 @@ Findings so far:
    target (16 bass voices under 25 % of one core on the notebook) has a lot of headroom on this machine.
 3. With `-DSQN_X86_LEVEL=x86-64-v3` (AVX2) block/own math gets about another 1.3 to 1.5× faster. That is an input
    for the x86 baseline decision, if the notebook's CPU supports AVX2.
-4. GCC with SSE2, GCC with AVX2 and Clang give the same render hashes: the own math is bit-identical across
-   instruction sets and compilers. MSVC and Apple Clang on ARM are still to be checked.
+4. GCC with SSE2, GCC with AVX2 and Clang give the same render hashes as AppleClang on the M3 (see above).
+   MSVC is still to be checked.
 5. Oversampling and ADAA are not in the prototype yet. They multiply the cost of the Osc and Shaper slots, so the
    final budget needs headroom for them (for example 2× to 4× for the Shaper slot).
 

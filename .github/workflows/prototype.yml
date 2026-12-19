@@ -1,0 +1,39 @@
+name: interpreter prototype
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS arm64 AppleClang, os: macos-latest, cc: clang, cxx: clang++, x86: "" }
+          - { name: Linux x86 GCC, os: ubuntu-latest, cc: gcc, cxx: g++, x86: "" }
+          - { name: Linux x86 Clang, os: ubuntu-latest, cc: clang, cxx: clang++, x86: "" }
+          - { name: Linux x86 GCC AVX2, os: ubuntu-latest, cc: gcc, cxx: g++, x86: x86-64-v3 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: prototypes/interpreter
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSQN_X86_LEVEL=${{ matrix.x86 }}
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Render hashes must match the reference (bit-identical across CPUs and compilers)
+        run: |
+          ./build/sqn_bench --voices 1 --blocks 10 --mode block --math sqn | tee bench.txt
+          for h in "kick  ba9492368b697757" "bass  21c0f0fbd9a02b03" "pad   ce1279c8323505af"; do
+            grep -qF "$h" bench.txt || { echo "::error::render hash mismatch, expected: $h"; exit 1; }
+          done

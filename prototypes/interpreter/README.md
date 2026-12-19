@@ -133,17 +133,20 @@ The PLAN target "5 kHz, k = 27 below -60 dB" is met with 8x plus ADAA (-80.5 dB)
 
 ### CPU, 32 voices, block evaluation, own math (mean load, % of one core; budget 25 %)
 
-| Patch | OS 1, ADAA off (before) | OS 1 | OS 2 | OS 4 | OS 8 |
+| Patch | OS 1, ADAA off | OS 1 | OS 2 | OS 4 | OS 8 |
 | --- | --- | --- | --- | --- | --- |
-| kick | 3.2 | 5.0 | 10.9 | 19.9 | 36.4 |
-| bass | 4.7 | 6.5 | 11.4 | 19.3 | 33.4 |
-| pad (no Shaper) | 4.3 | | | | |
+| kick, before the SIMD work | 3.1 | 4.7 | 9.7 | 17.7 | 32.8 |
+| kick | 3.1 | 3.3 | 5.7 | 9.8 | 19.1 |
+| bass, before the SIMD work | 4.4 | 6.1 | 10.5 | 17.9 | 31.3 |
+| bass | 4.4 | 4.7 | 6.7 | 9.8 | 17.4 |
+| pad (no Shaper) | 4.1 | | | | |
 
-The columns OS 1 to 8 have ADAA on. Runs vary by about 10 %. As defined (kick and bass with 2x + ADAA), 32 voices:
-block / own math kick 9.8, bass 10.9; per-sample / own math kick 13.8, bass 14.4. 4x fits the budget for 32 voices
-(about 20 %), 8x does not. In a real patch the Shaper is one slot of many, and the budget also has to carry effects.
-Cost split: ADAA alone about +1.5 to 2 points; each doubling of the factor about doubles the Shaper cost. The filters
-are plain scalar code, one sample at a time; nothing is vectorized yet.
+The columns OS 1 to 8 have ADAA on. Runs vary by about 5 % (the "before" rows were measured on the same machine
+right before the change, 2026-12-19). With 4x + ADAA the cost went from about 18 % to about 10 %, so 32 voices of
+the heaviest reference patch fit the 25 % budget with 2.5x headroom, and 8x (17 to 19 %) now fits too. Per-sample
+mode is not optimised (it is the reference, not the product path).
+Cost split at 4x (bass, 32 voices): the formula itself at 4x rate about half, the two halfband cascades about 1.3
+points, ADAA about 1 point.
 
 Render hashes (M3, arm64, AppleClang, own math): `kick 9e7f9d79ff714aef`, `bass 75e6e0111cd59feb`,
 `pad daa0d0cbc3e857d5` (before the block-size fix: `1b99ad4b527cdc27`, `2cd8687f406c2f2f`, `ce1279c8323505af`).
@@ -166,6 +169,15 @@ runs over time is counted in whole samples per voice (`t`, `t_off`, control tick
   is held for the factor's samples. `sr` is the rate after oversampling (spec decision 9). The output goes through the
   down filter. All state (filters, ADAA history) is per voice and Shaper slot inside the voice array, so nothing is
   allocated on the audio thread; a new note starts with zeroed filters and no ADAA history.
+- **Why the oversampler is fast** (no SIMD intrinsics): an allpass section is serial in time, so one voice cannot be
+  vectorized over time; the engine renders one voice after the other, so lanes across voices are not available either.
+  What was slow was overhead: generic loops with runtime section counts, and the filter state living in memory
+  (the compiler could not prove that writing the output did not touch it, so every sample paid a store-to-load
+  delay). The cascade is now a recursion over template parameters (stage, chain), fully unrolled with constant
+  coefficients; the block loop works on a local copy of the state (`__restrict` in/out). The CPU can then overlap the
+  independent chains; the limit left is the latency of the slowest recurrence (about 10 cycles per section and sample
+  at the stage's rate). Every state sees the same inputs in the same order, so the result is bit-identical (render
+  hashes unchanged). These loops are serial and do not auto-vectorize; that is expected.
 - **ADAA** (first order, `src/sqn/math.h`): the compiler turns `tanh` and `clamp` into stateful `tanh_adaa` and
   `clamp_adaa` instructions, only in Shaper slots with `adaa` on, and only when the argument varies (`tanh(k1)` stays
   plain). The n-th ADAA instruction in a program owns history slot n of the voice (`AdaaState`: previous argument and,
@@ -176,6 +188,10 @@ runs over time is counted in whole samples per voice (`t`, `t_off`, control tick
   polynomials (`expNegD`, `log1pUnitD`) so it is bit-identical on every platform. Double, because the two values of F
   are nearly equal and their difference loses about 7 digits in float. Both executors run the instruction in the same
   order over the same values, so they stay bit-identical. The std-math variant uses the same own ADAA code.
+  The block executor splits the instruction into passes without a loop-carried dependency (clamp the input, ln(cosh)
+  of every sample, combine with the previous sample's value); the ln(cosh) loop vectorizes (2 doubles per NEON
+  register), the combine loop does not (cost model). `math::tanhAdaaOut` is the shared second half, so the per-sample
+  executor does the same arithmetic and the results are unchanged.
   ADAA smears a hard clip over one sample, so inside a Shaper slot `clamp(t * 0.8, 0, 1)`-style envelope maths gets a half-sample delay; put such maths into an Amp or Gate slot.
 
 ## First results (cloud Linux machine, not representative)

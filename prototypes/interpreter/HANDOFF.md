@@ -20,8 +20,9 @@ Read `README.md` in this folder first for build, benchmark and design details.
 - CI (`.github/workflows/prototype.yml`) builds and tests on macOS arm64 (AppleClang) and Linux x86 GCC, and fails if a render hash differs from the reference below.
 - The Shaper slot has oversampling (1, 2, 4, 8 per slot, polyphase IIR halfband cascade, latency 0) and first-order
   ADAA for `tanh` and `clamp` (see `README.md`, "Oversampling and ADAA"). Kick and bass use 2x + ADAA.
-- M3 Pro, 32 voices, block evaluation, own math, ADAA on: kick 5.0 / 10.9 / 19.9 / 36.4 % and bass 6.5 / 11.4 / 19.3 /
-  33.4 % for OS 1 / 2 / 4 / 8 (before: 3.2 and 4.7 %; budget 25 %). pad (no Shaper) 4.3 %.
+- M3 Pro, 32 voices, block evaluation, own math, ADAA on, after the oversampler/ADAA speed-up (`perf/oversampling-simd`):
+  kick 3.3 / 5.7 / 9.8 / 19.1 % and bass 4.7 / 6.7 / 9.8 / 17.4 % for OS 1 / 2 / 4 / 8 (before the speed-up kick
+  4.7 / 9.7 / 17.7 / 32.8 and bass 6.1 / 10.5 / 17.9 / 31.3; budget 25 %). pad (no Shaper) 4.1 %. Render hashes unchanged.
 - Aliasing, 5 kHz sine through `tanh(27 x)/tanh(27)`, strongest alias up to 20 kHz: OS 1 -17.5 dB (ADAA on: -27.0),
   OS 2 -25.9 (-44.4), OS 4 -36.2 (-57.0), OS 8 -55.6 (-80.5). The PLAN target (below -60 dB) needs 8x + ADAA here;
   at 1 kHz 2x + ADAA is enough (-71 dB).
@@ -91,13 +92,13 @@ Read `README.md` in this folder first for build, benchmark and design details.
     - Upper bound for k in spec finding 7 (`tanh(k*sin)/tanh(k)`): **k <= 30**. From k = 27 on the tanh is nearly a
       square wave, so more k does not change the sound but adds about 3 to 6 dB aliasing per doubling.
     - Default oversampling for a distorting Shaper: **4x with ADAA**. At 5 kHz, k = 10 it gives -80 dB, at k = 27
-      -57 dB (3 dB short of the -60 dB target; 8x gives -80 dB), and 32 voices cost about 20 % of one core,
-      inside the 25 % budget. 2x + ADAA for mild drive (k <= 3: -94 dB at 5 kHz) or low notes; 8x as a "high quality"
-      choice, it does not fit the budget for 32 voices of one heavy patch (33 to 36 %).
+      -57 dB (3 dB short of the -60 dB target; 8x gives -80 dB), and 32 voices cost about 10 % of one core
+      (about 18 % before the speed-up), inside the 25 % budget. 2x + ADAA for mild drive (k <= 3: -94 dB at 5 kHz) or low notes; 8x as a "high quality"
+      choice, it now fits the budget for 32 voices of one heavy patch (17 to 19 %, was 31 to 33 %).
     - Decided: the default 4x + ADAA accepts -57 dB in the 5 kHz / k = 27 worst case; the -60 dB target applies to
       the 8x quality option (PLAN sentence updated).
     - Still open after the decision: the prototype's reference patches still use 2x, the prototype has no automatic
-      default factor yet, and the oversampler should be SIMD-optimised.
+      default factor yet. The oversampler is optimised (see below).
 11. Unsure / not verified:
     - The up/down filters delay the Shaper path by 3 (2x), 4 (4x) and 5 (8x) base samples (peak of the impulse
       response). The IIR halfbands are causal and low-latency but not strictly minimum-phase, and the delay is not
@@ -107,7 +108,9 @@ Read `README.md` in this folder first for build, benchmark and design details.
       96 kHz and above oversampling is not needed.
     - Held (not interpolated) copies of `t`, `gate` and control-rate inputs inside oversampled slots; fine for slow
       values, a Shaper formula that uses a fast-moving `t` would see steps.
-    - The oversampling code is scalar (not vectorized), and it was only measured on the M3 with AppleClang. Linux
+    - The oversampler is not SIMD: it is unrolled scalar code (allpass sections are serial in time, voices are rendered one
+      by one), about 10 cycles of latency per section and sample is the floor. Real lanes would need cross-voice batching
+      (engine restructuring, listed in the README). It was only measured on the M3 with AppleClang. Linux
       x86 GCC runs in CI (tests, hashes) but was not benchmarked.
     - ADAA turns `clamp(...)` inside a Shaper slot into a half-sample-delayed average too (see README).
 
@@ -116,4 +119,4 @@ Read `README.md` in this folder first for build, benchmark and design details.
 1. Maxx listens to the new bass and pad filter values (open point 9).
 2. Open point 10 is decided (k <= 30, default 4x + ADAA, PLAN updated). Follow-ups: the reference patches still use 2x and the prototype has no automatic default factor yet; SIMD-optimise the oversampler.
 3. Repository basics: `LICENSE`, CONTRIBUTING, SECURITY.md.
-4. Optional: vectorize or template the halfband cascade (cost per factor), oversampling for Osc slots.
+4. Optional: cross-voice SIMD for the halfband cascades (needs batching voices), oversampling for Osc slots. The cascade is already templated and unrolled.

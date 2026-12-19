@@ -52,15 +52,18 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             case Op::Abs: for (int i = 0; i < n; ++i) d[i] = O::abs(a[i]); break;
             case Op::Floor: for (int i = 0; i < n; ++i) d[i] = O::floor(a[i]); break;
             case Op::TanhAdaa: {
-                float prev = adaa->x[ai];
-                double f = adaa->f[ai];
-                for (int i = 0; i < n; ++i) {
-                    const float x = a[i];  // read first: d may share a's buffer
-                    d[i] = math::tanhAdaa(x, prev, f);
-                    prev = x;
-                }
-                adaa->x[ai] = prev;
-                adaa->f[ai++] = f;
+                // Two passes: all ln(cosh) values first, then the combination. Neither has a loop-carried
+                // dependency (index 0 holds the history), so both vectorize. Same arithmetic per sample as
+                // math::tanhAdaa.
+                float xs[kMaxBlock + 1];
+                double fs[kMaxBlock + 1];
+                xs[0] = math::adaaLimit(adaa->x[ai]);
+                fs[0] = adaa->f[ai];
+                for (int i = 0; i < n; ++i) xs[i + 1] = math::adaaLimit(a[i]);  // read first: d may share a's buffer
+                for (int i = 0; i < n; ++i) fs[i + 1] = math::logCoshD(xs[i + 1]);
+                for (int i = 0; i < n; ++i) d[i] = math::tanhAdaaOut(xs[i + 1], xs[i], fs[i + 1], fs[i]);
+                adaa->x[ai] = xs[n];
+                adaa->f[ai++] = fs[n];
                 break;
             }
             case Op::ClampAdaa: {

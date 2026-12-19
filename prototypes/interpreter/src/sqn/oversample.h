@@ -50,59 +50,95 @@ inline float section(float a, float x, float& s) {
     return y;
 }
 
-// Runs x through the sections of one chain (first = 0 for A0, 1 for A1).
-inline float chain(int stage, int first, float x, float* st) {
-    const Stage& g = kStages[stage];
-    for (int k = first; k < g.n; k += 2) x = section(g.a[k], x, st[k]);
+// Runs x through the sections of one chain (FIRST = 0 for A0, 1 for A1) of stage ST. Stage and chain are
+// template parameters, so the loop unrolls and the coefficients become constants.
+template <int ST, int FIRST>
+inline float chain(float x, float* st) {
+    for (int k = FIRST; k < kStages[ST].n; k += 2) x = section(kStages[ST].a[k], x, st[k]);
     return x;
 }
 
 // Keeps the filter states bounded whatever comes in (slot outputs are sanitized, but can be huge).
 inline float bound(float x) { return x > 1e6f ? 1e6f : (x < -1e6f ? -1e6f : x); }
 
+// One input sample of stage ST (up): both chains, then the same for each of the two outputs in the next
+// stage, down to the last stage L, which writes 2 samples. The unrolled recursion keeps every section's
+// state in a register and lets the CPU overlap the independent chains (the old generic loops were
+// latency- and overhead-bound). Each state still sees its input samples in the same order, so the
+// result is bit-identical to running the stages one after the other.
+template <int ST, int L>
+inline void upRec(OsState& state, float x, float*& out) {
+    float* s = state.s + kStateOffset[ST];
+    const float y0 = chain<ST, 0>(x, s);
+    const float y1 = chain<ST, 1>(x, s);
+    if constexpr (ST + 1 < L) {
+        upRec<ST + 1, L>(state, y0, out);
+        upRec<ST + 1, L>(state, y1, out);
+    } else {
+        *out++ = y0;
+        *out++ = y1;
+    }
+}
+
+// The reverse (down): stage ST takes two samples (raw input at the last stage, else the results of two
+// calls of the next stage) and returns one.
+template <int ST, int L>
+inline float downRec(OsState& state, const float*& in) {
+    float x0, x1;
+    if constexpr (ST + 1 < L) {
+        x0 = downRec<ST + 1, L>(state, in);
+        x1 = downRec<ST + 1, L>(state, in);
+    } else {
+        x0 = bound(in[0]);
+        x1 = bound(in[1]);
+        in += 2;
+    }
+    float* s = state.s + kStateOffset[ST];
+    float& delay = state.s[kDelayOffset + ST];
+    const float even = chain<ST, 0>(x0, s);
+    const float odd = chain<ST, 1>(x1, s);
+    const float r = 0.5f * (even + delay);
+    delay = odd;
+    return r;
+}
+
+// The block loops work on a local copy of the state: through the output pointer the compiler could not
+// prove that stores to out[] leave the state alone, and would keep it in memory (store-forwarding stalls).
+template <int L>
+inline void upBlock(OsState& state, const float* __restrict in, int m, float* __restrict out) {
+    OsState local = state;
+    for (int i = 0; i < m; ++i) upRec<0, L>(local, bound(in[i]), out);
+    state = local;
+}
+
+template <int L>
+inline void downBlock(OsState& state, const float* __restrict in, int m, float* __restrict out) {
+    OsState local = state;
+    for (int i = 0; i < m; ++i) out[i] = downRec<0, L>(local, in);
+    state = local;
+}
+
 }  // namespace os_detail
 
 // m input samples -> m * 2^log2 output samples. Stateful, call with consecutive blocks.
 inline void osUp(OsState& state, int log2, const float* in, int m, float* out) {
     using namespace os_detail;
-    const int factor = 1 << log2;
-    float a[1 << kMaxOsLog2], b[1 << kMaxOsLog2];
-    for (int i = 0; i < m; ++i) {
-        a[0] = bound(in[i]);
-        int count = 1;
-        for (int st = 0; st < log2; ++st) {
-            float* s = state.s + kStateOffset[st];
-            for (int k = 0; k < count; ++k) {
-                b[2 * k] = chain(st, 0, a[k], s);
-                b[2 * k + 1] = chain(st, 1, a[k], s);
-            }
-            count *= 2;
-            for (int k = 0; k < count; ++k) a[k] = b[k];
-        }
-        for (int k = 0; k < factor; ++k) out[i * factor + k] = a[k];
+    switch (log2) {
+        case 1: upBlock<1>(state, in, m, out); break;
+        case 2: upBlock<2>(state, in, m, out); break;
+        case 3: upBlock<3>(state, in, m, out); break;
+        default: for (int i = 0; i < m; ++i) out[i] = bound(in[i]); break;
     }
 }
 
 // m * 2^log2 input samples -> m output samples.
 inline void osDown(OsState& state, int log2, const float* in, int m, float* out) {
     using namespace os_detail;
-    const int factor = 1 << log2;
-    float a[1 << kMaxOsLog2];
-    for (int i = 0; i < m; ++i) {
-        for (int k = 0; k < factor; ++k) a[k] = bound(in[i * factor + k]);
-        int count = factor;
-        for (int st = log2 - 1; st >= 0; --st) {
-            float* s = state.s + kStateOffset[st];
-            float& delay = state.s[kDelayOffset + st];
-            count /= 2;
-            for (int k = 0; k < count; ++k) {
-                const float even = chain(st, 0, a[2 * k], s);
-                const float odd = chain(st, 1, a[2 * k + 1], s);
-                a[k] = 0.5f * (even + delay);
-                delay = odd;
-            }
-        }
-        out[i] = a[0];
+    switch (log2) {
+        case 1: downBlock<1>(state, in, m, out); break;
+        case 2: downBlock<2>(state, in, m, out); break;
+        case 3: downBlock<3>(state, in, m, out); break;
+        default: for (int i = 0; i < m; ++i) out[i] = bound(in[i]); break;
     }
 }
 

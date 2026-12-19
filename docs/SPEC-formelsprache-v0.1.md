@@ -182,7 +182,7 @@ Alle 15 Befunde des Mathe-Reviews sind hier als verbindliche Regel der Sprache f
 | Phase | Umdrehungen 0 bis 1, doppelte Genauigkeit, nach jedem Sample reduziert. FM integriert, PM addiert | Große Phasenwerte verlieren Genauigkeit |
 | Integrator `integ` | Startet bei jeder Note bei 0, hat eine Obergrenze (Wert nach den Messungen in Phase 0) | Ein Gleichanteil lässt ihn sonst endlos wachsen |
 | Höchste Frequenz | Jeder Baustein deklariert sie, Verzerrer auch den Grad der Nichtlinearität | Der Prüfer kann Unterabtastung erkennen |
-| ADAA | Zusätzlich zum Oversampling für tanh, Clip und Wavefolder, mit Rückfall bei winzigen Unterschieden | Oversampling allein reicht bei starker Verzerrung nicht |
+| ADAA | Zusätzlich zum Oversampling für tanh, Clip und Wavefolder, mit Rückfall bei winzigen Unterschieden | Oversampling allein reicht bei starker Verzerrung nicht. Standard bei verzerrendem Shaper-Slot: 4-faches Oversampling plus ADAA. 2-fach genügt bei leichter Verzerrung, 8-fach gibt es als Qualitätsoption (sprengt bei 32 Stimmen das Rechenbudget) |
 | Mathe-Bibliothek | Eigene Funktionen aus +, −, ×, ÷, Genauigkeit etwa relativ 1e-7, gegen mpmath getestet | Systembibliotheken weichen in den letzten Stellen ab |
 
 **Regel für pow:** Ist der Exponent eine ganze Zahl, rechnet pow normal mit Vorzeichen: `(-2)^3` = −8, `(-2)^2` = 4. Bei einem krummen Exponenten gilt der Betrag der Basis: `(-8)^(1/3)` = 2. Ein Exponent zählt als ganzzahlig, wenn er genau eine ganze Zahl ist. Dadurch verhält sich `^` bei ganzen Exponenten wie in der Schulmathematik und liefert trotzdem nie NaN.
@@ -197,7 +197,7 @@ Alle 15 Befunde des Mathe-Reviews sind hier als verbindliche Regel der Sprache f
 | 4 | Arpeggio (arcsin(sin)) | sin liegt durch Rundung knapp über 1, arcsin liefert NaN. Stufen kommen als 0,9999999 | arcsin klemmt, Stufen werden gerundet statt abgeschnitten, eingebautes `tri()` ohne Trigonometrie |
 | 5 | Achterbahn (stückweise) | Negative Skalenindizes wie −7 runden in C++ zur Null hin, die Oktave stimmt nicht | Skalenindizes mit floor-Division und floor-Rest. Der Sprung am Zyklusende gehört zur Vorlage |
 | 6 | Klavier 2^((n−49)/12) | Wiederholtes Multiplizieren mit 2^(1/12) häuft Rundungsfehler an | `mtof()` rechnet direkt mit exp2, A4 einstellbar |
-| 7 | Distortion tanh(k·sin)/tanh(k) | Bei k nahe 0 entsteht 0/0. Bei k = 27 fast ein Rechteck, Aliasing bei hohen Tönen | Unter k = 0,001 linear, k nach oben begrenzt (Wert nach den Messungen in Phase 0), zusätzlich ADAA |
+| 7 | Distortion tanh(k·sin)/tanh(k) | Bei k nahe 0 entsteht 0/0. Bei k = 27 fast ein Rechteck, Aliasing bei hohen Tönen | Unter k = 0,001 linear, k nach oben auf 30 begrenzt (entschieden am 19.12.2026), zusätzlich ADAA. Standard ist 4-faches Oversampling mit ADAA |
 | 8 | 1/x-Sinus | Höchste Momentanfrequenz rund 1.240 Hz bei 140 BPM, Control-Rate tastet zu grob ab | Baustein nennt seine höchste Frequenz, Prüfer warnt oder hebt auf Audio-Rate |
 | 9 | Gravitationswelle (Chirp) | (t_c − t)^(−3/8) wird bei t_c unendlich | Abstand nach unten begrenzt, Phase geschlossen proportional zu −(t_c − t)^(5/8), kein Integrator |
 | 10 | Final Boss | Vorlage nennt nur den Herzschlag, Beats und Sekunden vermischt | Herzschlag steuert Lautstärke und Drive eines verzerrten Oszillators. `beat` und `t` sind getrennte Eingänge |
@@ -239,7 +239,7 @@ Alle zehn Fragen sind am 19.12.2026 entschieden. Offen sind nur noch Zahlenwerte
 - [ ] **7. Taktart:** Aus der DAW, wenn alle Pflicht-DAWs sie zuverlässig melden, sonst im Plugin eingestellt. Geprüft im Host-Test in Phase 0.
 - [ ] **8. Rechengenauigkeit:** Einfache Genauigkeit, nur Zeit, Beat und Phase doppelt. Messung in Phase 0.
 - [ ] **9. `sr` bei Oversampling:** `sr` ist die Samplerate des Slots nach Oversampling.
-- [ ] **10. Grenzwerte:** Integrator-Obergrenze, Obergrenze von k und Grenzen des Syntaxbaums werden nach den Messungen zum Rechenbudget in Phase 0 festgelegt.
+- [ ] **10. Grenzwerte:** Obergrenze von k ist entschieden: k ≤ 30, weil die Kurve ab etwa k = 27 fast ein Rechteck ist und das Aliasing bei jeder Verdopplung von k nur noch um 3 bis 6 dB wächst. Standard für einen verzerrenden Shaper-Slot ist 4-faches Oversampling mit ADAA (2-fach bei leichter Verzerrung, 8-fach als Qualitätsoption). Integrator-Obergrenze und Grenzen des Syntaxbaums bleiben offen und werden nach den Messungen zum Rechenbudget in Phase 0 festgelegt.
 
 ### Annahmen in diesem Entwurf
 

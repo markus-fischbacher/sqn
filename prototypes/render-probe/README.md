@@ -103,3 +103,5 @@ Raw data: `results-m3pro.csv` (includes the measured display rate and the audio 
 - Single 20 s runs; the table is not repeated. The `gl` hiccups and the `sw` 1440x900/150 % result (display rate dropped to 60 Hz) vary from run to run. Background load (indexing, other apps) was not controlled.
 - Not measured: Windows, an external 60 Hz display, a plugin host, the Metal-layer variant, GPU frame times, thermal throttling over minutes.
 - Real UI will repaint less than this probe (dirty regions, cached nodes), so the load here is an upper bound on drawing, but a real plugin also shares the host's CPU.
+
+The app bundle is re-signed ad hoc as the last build step (`../cmake/SqnResignBundle.cmake`) so `codesign --verify --deep --strict` passes.

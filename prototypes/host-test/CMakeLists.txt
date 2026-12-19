@@ -54,15 +54,12 @@ target_compile_definitions(sqn_host_test PUBLIC
 # no fast-math, no -march=native.
 target_compile_options(sqn_host_test PRIVATE -ffp-contract=off -fno-fast-math)
 
-# JUCE writes Contents/Resources/moduleinfo.json into the VST3 bundle in its own
-# POST_BUILD step, after the linker's ad-hoc signature. That breaks the bundle seal and
-# Live rejects it ("not a plugin"). Re-sign once the bundle is final.
-if(TARGET sqn_host_test_VST3)
-    add_custom_command(TARGET sqn_host_test_VST3 POST_BUILD
-        COMMAND codesign --force --sign - --timestamp=none
-            "$<GENEX_EVAL:$<TARGET_PROPERTY:sqn_host_test_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>"
-        VERBATIM)
-endif()
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SqnResignBundle.cmake)
+foreach(fmt VST3 AU Standalone)
+    if(TARGET sqn_host_test_${fmt})
+        sqn_resign_bundle(sqn_host_test_${fmt})
+    endif()
+endforeach()
 
 target_link_libraries(sqn_host_test
     PRIVATE juce::juce_audio_utils

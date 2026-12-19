@@ -126,16 +126,17 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     if (!hasOsc) res.errors.push_back({-1, patchDiag("E122", "A patch needs at least one Osc slot")});
     if (!res.errors.empty()) return res;
 
-    // Delay memory: one ring per delay operator and voice, sized for the slot's rate (SPEC: spec: unclear, 1 s).
-    const double sr = def.sampleRate > 0.0 ? def.sampleRate : 48000.0;
+    // Delay memory: one ring per delay operator and voice. Sized for the highest supported sample rate (times the
+    // oversampling factor), so the result never depends on the host's current rate (SPEC 1.0.2).
     uint32_t stride = 0;
     for (int s = 0; s < static_cast<int>(p->slots.size()); ++s) {
         const CompiledSlot& cs = p->slots[s];
-        const double rate = cs.audioRate ? sr * (1 << cs.osLog2) : sr / controlPeriodFor(sr);
+        const double seconds = cs.audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds;
+        const double rate = cs.audioRate ? kMaxSampleRate * (1 << cs.osLog2) : kMaxControlRateHz;
         const auto& ops = cs.program.stateful;
         for (size_t k = 0; k < ops.size(); ++k) {
             if (ops[k] != Op::Delay) continue;
-            const uint32_t cap = static_cast<uint32_t>(std::clamp(std::ceil(kMaxDelaySeconds * rate) + 2.0, 4.0, static_cast<double>(kMaxDelaySamples)));
+            const uint32_t cap = static_cast<uint32_t>(std::ceil(seconds * rate) + 2.0);
             p->delayCap[s][k] = cap;
             p->delayOffset[s][k] = stride;
             stride += cap;
@@ -233,12 +234,14 @@ void Synth::freeVoice(Voice& v) {
 
 void Synth::noteOn(int note, float velocity) {
     if (!current_) return;
-    int unison = std::min(current_->unison, polyphony_);
+    // A patch with delays has ring memory for kStateVoices voices only: 32 sounding plus those fading out.
+    const int poly = current_->delayStride ? std::min(polyphony_, kProductPolyphony) : polyphony_;
+    int unison = std::min(current_->unison, poly);
 
     // Voice limit: the oldest voices yield with a 2 ms fade. Unison voices count.
     int sounding = 0;
     for (const Voice& v : voices_) sounding += (v.active && !v.fading) ? 1 : 0;
-    while (sounding + unison > polyphony_) {
+    while (sounding + unison > poly) {
         Voice* oldest = nullptr;
         for (Voice& v : voices_)
             if (v.active && !v.fading && (!oldest || v.age < oldest->age)) oldest = &v;
@@ -247,7 +250,6 @@ void Synth::noteOn(int note, float velocity) {
         --sounding;
     }
 
-    // A patch with delays has memory only for the first kStateVoices voices of the pool.
     const size_t usable = current_->delayStride ? std::min<size_t>(kStateVoices, voices_.size()) : voices_.size();
     const float freq = 440.0f * math::exp2((static_cast<float>(note) - 69.0f) / 12.0f);
     for (int u = 0; u < unison; ++u) {
@@ -274,13 +276,14 @@ void Synth::noteOn(int note, float velocity) {
         v.age = ++ageCounter_;
         // `v = Voice{}` above is the reset of every stateful operator (integ = 0, ...) at each note start; a voice
         // that is stolen keeps its own state while it fades out, the new note gets fresh state.
-        // spec: unclear for Legato (no state reset without a new note): the engine has no Legato mode yet.
+        // Legato (package 4) starts no new note, so the state keeps running (SPEC 1.0.2).
         if (current_->delayStride) {
             const size_t idx = static_cast<size_t>(slot - voices_.data());
             for (int s = 0; s < kNumSlots; ++s)
                 for (int k = 0; k < kMaxStateful; ++k)
                     if (const uint32_t cap = current_->delayCap[s][k]) {
                         v.ops[s][k].cap = cap;
+                        v.ops[s][k].maxSec = static_cast<float>(current_->slots[s].audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds);
                         v.ops[s][k].ring = current_->delayMem.data() + idx * current_->delayStride + current_->delayOffset[s][k];
                     }
         }

@@ -53,8 +53,6 @@ struct PatchDef {
     float unisonDetuneCents = 0.0f;  // total spread, from -x to +x
     float unisonWidth = 0.0f;        // 0 = mono, 1 = full stereo spread
     float filterResonance = 0.2f;    // 0..1
-    // Sample rate the patch is compiled for. Only sizes the delay memory (the delay length is limited to what fits).
-    double sampleRate = 48000.0;
 };
 
 struct CompiledSlot {
@@ -78,7 +76,7 @@ struct Patch {
     int instructionCount = 0;
     // Delay memory for all voices, allocated here on the compiling (UI) thread so the audio thread never allocates:
     // voice i, slot s, stateful operator k use delayCap[s][k] floats at delayMem[i * delayStride + delayOffset[s][k]].
-    // Only the first kStateVoices voices of the pool have memory; a patch with delays never uses the others.
+    // Only the first kStateVoices (64) voices of the pool have memory; a patch with delays never uses the others and limits the polyphony to kProductPolyphony.
     std::array<std::array<uint32_t, kMaxStateful>, kNumSlots> delayCap{}, delayOffset{};
     uint32_t delayStride = 0;  // floats per voice, 0 = patch has no delay
     std::vector<float> delayMem;

@@ -1390,7 +1390,7 @@ struct StatefulRun {
 };
 
 StatefulRun runStateful(const std::string& src, EvalMode mode, int total, int chunk,
-                        const std::function<void(int, float*)>& in, double dt = 1.0 / 48000.0, uint32_t ringCap = 2048) {
+                        const std::function<void(int, float*)>& in, double dt = 1.0 / 48000.0, uint32_t ringCap = 2048, float maxSec = 0.1f) {
     StatefulRun run;
     CompileResult r = compileFormula(src);
     CHECK(r.ok);
@@ -1399,6 +1399,7 @@ StatefulRun runStateful(const std::string& src, EvalMode mode, int total, int ch
     for (size_t k = 0; k < r.program.stateful.size(); ++k)
         if (r.program.stateful[k] == Op::Delay) {
             run.ops[k].cap = ringCap;
+            run.ops[k].maxSec = maxSec;
             run.ops[k].ring = run.rings[k].data();
         }
     Evaluator e;
@@ -1524,9 +1525,16 @@ void testStatefulOperators() {
         CHECK(near(dbig.out[3000], 3000.0f - 2046.0f, 1e-2f) && dbig.out[1000] == 0.0f);
         auto dhuge = runStateful("delay(k1, k2)", EvalMode::Block, 10, 10, [](int i, float* k) { k[0] = static_cast<float>(i); k[1] = 3e38f; });
         CHECK(dhuge.out[9] == 0.0f);
-        // Same rate-independent meaning at 96 kHz: 5 ms = 480 samples.
-        auto d96 = runStateful("delay(k1, 0.005)", EvalMode::Block, 1000, 128, ramp, 1.0 / 96000.0);
-        CHECK(near(d96.out[900], 420.0f, 1e-2f));
+        // Same meaning in seconds at every rate: 5 ms = 240 / 480 / 960 samples at 48 / 96 / 192 kHz.
+        for (double sr : {44100.0, 48000.0, 96000.0, 192000.0}) {
+            auto d = runStateful("delay(k1, 0.005)", EvalMode::Block, 3000, 128, ramp, 1.0 / sr, 30000);
+            CHECK(near(d.out[2500], static_cast<float>(2500.0 - 0.005 * sr), 2e-2f));
+            // The maximum is 0.1 s at audio rate and 1 s at control rate, whatever the rate (ring is large enough).
+            auto m = runStateful("delay(k1, 5.0)", EvalMode::Block, 20000, 128, ramp, 1.0 / sr, 30000, 0.1f);
+            CHECK(near(m.out[19999], static_cast<float>(19999.0 - 0.1 * sr), 2e-2f * static_cast<float>(sr / 48000.0)));
+        }
+        auto ctrl = runStateful("delay(k1, 5.0)", EvalMode::Block, 4000, 128, ramp, 32.0 / 48000.0, 2048, 1.0f);
+        CHECK(near(ctrl.out[3999], 3999.0f - 1500.0f, 1e-2f));  // 1 s at 1500 ticks per second
     }
 
     // ---- smooth: one-pole, sek = time constant.
@@ -1601,38 +1609,45 @@ void testStatefulOperators() {
         CHECK(errorCode(nested) == "E113");
         CHECK(errorCode("integ()") == "E104" && errorCode("delay(k1)") == "E104" && errorCode("hold(k1, k2, k3)") == "E104" && errorCode("smooth") == "E104");
 
-        auto delays = [](int n, Role role) {
-            std::string f = "sin1(ph)";
-            for (int i = 0; i < n; ++i) f += " + 0.01 * delay(k1, 0.5)";
+        // Delay memory is counted at the highest supported sample rate (192 kHz), so it never depends on the host rate:
+        // 0.1 s = 19202 floats per Osc delay (13 fit in 262144), 76802 per 4x Shaper delay (3 fit), 153602 per 8x (1 fits).
+        auto delays = [](int n, int os, int ctrlSlots = 0) {
+            std::string f = "sin1(ph)", g = "x";
+            for (int i = 0; i < n; ++i) (os == 0 ? f : g) += " + 0.01 * delay(" + std::string(os == 0 ? "k1" : "x") + ", 0.01)";
             PatchDef p;
-            p.slots = {{role, f, -1}};
+            p.slots = {{Role::Osc, f, -1}};
+            if (os) p.slots.push_back({Role::Shaper, g, -1, os, false});
+            for (int i = 0; i < ctrlSlots; ++i) p.slots.push_back({Role::Amp, "0.5 + 0.01 * delay(k1, 1.0)", -1});
             return compilePatch(p);
         };
-        CHECK(delays(5, Role::Osc).patch != nullptr);
-        const auto many = delays(6, Role::Osc);  // 6 x 48002 floats > 1 MiB per voice
-        CHECK(many.patch == nullptr && many.errors[0].diag.code == "E125");
-        PatchDef cp;  // the same 6 delays in a control-rate slot cost almost nothing
-        std::string f = "0.5";
-        for (int i = 0; i < 6; ++i) f += " + 0.01 * delay(k1, 0.5)";
-        cp.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Amp, f, -1}};
+        CHECK(delays(13, 0).patch != nullptr && delays(14, 0).errors[0].diag.code == "E125");
+        CHECK(delays(3, 4).patch != nullptr && delays(4, 4).errors[0].diag.code == "E125");
+        CHECK(delays(1, 8).patch != nullptr && delays(2, 8).errors[0].diag.code == "E125");
+        CHECK(delays(1, 2).patch != nullptr && delays(6, 2).patch != nullptr && delays(7, 2).patch == nullptr);  // 38402 per 2x delay
+        PatchDef cp;  // 8 control-rate slots x 16 delays of 1 s (1602 floats each) fit
+        for (int s = 0; s < 8; ++s) {
+            std::string f = "0.5";
+            for (int i = 0; i < 16; ++i) f += " + 0.01 * delay(k1, 1.0)";
+            cp.slots.push_back({s == 0 ? Role::Osc : Role::Pitch, s == 0 ? "sin1(ph)" : f, -1});
+        }
         CHECK(compilePatch(cp).patch != nullptr);
-        const auto p5 = delays(5, Role::Osc);
-        std::printf("  delay memory: 5 audio-rate delays = %u floats per voice = %.2f MiB for %d voices\n", p5.patch->delayStride,
-                    p5.patch->delayStride * 4.0 * kStateVoices / 1048576.0, kStateVoices);
+        const auto p13 = delays(13, 0);
+        std::printf("  delay memory: 13 audio-rate delays = %u floats per voice = %.2f MiB per voice, %.1f MiB for %d voices\n",
+                    p13.patch->delayStride, p13.patch->delayStride * 4.0 / 1048576.0,
+                    p13.patch->delayStride * 4.0 * kStateVoices / 1048576.0, kStateVoices);
     }
 }
 
 // An envelope built from integ in a control-rate, an audio-rate and an oversampled slot must have the same size
 // at every sample rate: the time step of each rate is right.
 void testStatefulRates() {
-    for (double sr : {44100.0, 48000.0, 96000.0}) {
+    for (double sr : {44100.0, 48000.0, 96000.0, 192000.0}) {
         for (int variant = 0; variant < 4; ++variant) {
             PatchDef p;
             if (variant == 0) p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Amp, "clamp(integ(2.0), 0, 1)", -1}};
             else if (variant == 1) p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Shaper, "x * clamp(integ(2.0), 0, 1)", -1, 1, false}};
             else if (variant == 2) p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Shaper, "x * clamp(integ(2.0), 0, 1)", -1, 4, false}};
             else p.slots = {{Role::Osc, "sin1(ph) * clamp(integ(2.0), 0, 1)", -1}};
-            p.sampleRate = sr;
             Synth s;
             s.prepare(sr);
             s.setPatch(compilePatch(p).patch);
@@ -1684,6 +1699,37 @@ void testStatefulVoices() {
         }
         std::printf("  stateful voices (polyphony %d): max difference to freq*t %.2e\n", poly, maxDiff);
         CHECK(energy > 10.0 && maxDiff < 3e-3);
+    }
+}
+
+// delay(x, 0.01) is 10 ms at every host rate, in an Osc slot and in a 4x oversampled Shaper slot, and the same patch
+// compiles once for all rates.
+void testStatefulDelayTime() {
+    PatchDef osc, shaper, ref, refShaper;
+    osc.slots = {{Role::Osc, "0.5 * delay(sin1(ph), 0.01)", -1}};
+    shaper.slots = {{Role::Osc, "0.5 * sin1(ph)", -1}, {Role::Shaper, "delay(x, 0.01)", -1, 4, false}};
+    ref.slots = {{Role::Osc, "0.5 * sin1(ph - 4.4)", -1}};  // note 69 = 440 Hz: 10 ms = 4.4 turns
+    // The oversampling filters have their own small phase delay, so the Shaper is compared with a Shaper that has no delay.
+    refShaper.slots = {{Role::Osc, "0.5 * sin1(ph - 4.4)", -1}, {Role::Shaper, "x", -1, 4, false}};
+    for (const PatchDef* def : {&osc, &shaper}) {
+        std::shared_ptr<Patch> shared(compilePatch(*def).patch.release());
+        CHECK(shared != nullptr);
+        for (double sr : {44100.0, 48000.0, 96000.0, 192000.0}) {
+            auto render = [&](const PatchDef& d) {
+                Synth s;
+                s.prepare(sr);
+                s.setPatch(compilePatch(d).patch);
+                s.noteOn(69, 1.0f);
+                std::vector<float> l(static_cast<size_t>(sr * 0.06)), r(l.size());
+                for (size_t off = 0; off < l.size(); off += 100) s.process(l.data() + off, r.data() + off, static_cast<int>(std::min<size_t>(100, l.size() - off)));
+                return l;
+            };
+            const auto a = render(*def), b = render(def == &osc ? ref : refShaper);
+            double maxDiff = 0;
+            for (size_t i = static_cast<size_t>(0.03 * sr); i < a.size(); ++i) maxDiff = std::max(maxDiff, static_cast<double>(std::fabs(a[i] - b[i])));
+            if (maxDiff > 6e-3) std::printf("  delay time: %s sr %.0f diff %.2e\n", def == &osc ? "osc" : "shaper", sr, maxDiff);
+            CHECK(maxDiff < 6e-3 && peakIn(a, sr, 0.04, 0.06) > 0.05f);
+        }
     }
 }
 
@@ -1778,6 +1824,7 @@ int main() {
     testStatefulOperators();
     testStatefulRates();
     testStatefulVoices();
+    testStatefulDelayTime();
     testStatefulPatchInvariance();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

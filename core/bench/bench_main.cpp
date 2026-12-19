@@ -540,6 +540,7 @@ void functionCosts(const Options& o) {
         sqn::OpState ops[sqn::kMaxStateful];
         ops[0].cap = static_cast<uint32_t>(ring.size());  // only the first operator is a delay in these formulas
         ops[0].ring = ring.data();
+        ops[0].maxSec = 0.1f;
         for (int run = 0; run < 7; ++run) {
             const int iters = 20000;
             const auto t0 = std::chrono::steady_clock::now();
@@ -570,7 +571,7 @@ void functionCosts(const Options& o) {
     // Operators with state: audio rate = 128 samples per call, control rate = 4 ticks per call (one chunk of
     // 128 samples at a 32-sample period), so the control column includes the dispatch cost of a short call.
     // The baseline is subtracted at the same n. The state advances in sample order: no SIMD across samples.
-    std::printf("\nOperators with state (ns per call; delay: 1 ms, ring of 65536 floats):\n%-14s %10s %10s\n", "operator", "audio", "control");
+    std::printf("\nOperators with state (ns per call; delay: 1 ms):\n%-14s %10s %10s\n", "operator", "audio", "control");
     const double baseCtrl = measure("s1", 4);
     for (const char* f : {"integ(s1)", "delay(s1, 0.001)", "smooth(s1, 0.01)", "hold(s1, s2 - 0.6)"})
         std::printf("%-14s %10.3f %10.3f\n", f, std::max(0.0, measure(f) - base), std::max(0.0, measure(f, 4) - baseCtrl));

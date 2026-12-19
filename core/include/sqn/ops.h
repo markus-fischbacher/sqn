@@ -182,7 +182,7 @@ struct Ops {
 
     // integ(x): sum of x * dt, limited to +-10 000, state in double (SPEC, decided 2026-12-19). Output is the sum
     // BEFORE this sample's x is added (left rectangle rule), so it is exactly 0 on the first sample of a note and
-    // integ(1) = t. // spec: unclear (left or right rectangle rule): the SPEC only says "starts at 0".
+    // integ(1) = t.
     static float integ(OpState& s, float x, double dt) {
         const double out = s.v;
         double a = out + static_cast<double>(finite(x)) * dt;
@@ -192,8 +192,8 @@ struct Ops {
     }
 
     // delay(x, sek): x from `sek` seconds ago, linear interpolation between samples. sek is limited to
-    // [0, kMaxDelaySeconds] and to the ring size; before enough samples exist the output is 0. sek = 0 gives x itself.
-    // No ring memory (execute() without state) = pass through. // spec: unclear (maximum length, 1 s chosen).
+    // [0, maxSec] (0.1 s audio rate, 1 s control rate) and to the ring size; before enough samples exist the output
+    // is 0. sek = 0 gives x itself. No ring memory (execute() without state) = pass through.
     static float delay(OpState& s, float x, float sek, double dt) {
         if (s.cap == 0 || !s.ring) return x;
         s.ring[s.w] = finite(x);
@@ -202,7 +202,7 @@ struct Ops {
         double d = static_cast<double>(finite(sek)) / dt;
         const double maxD = static_cast<double>(s.cap) - 2.0;
         d = d < 0.0 ? 0.0 : d;
-        d = d > kMaxDelaySeconds / dt ? kMaxDelaySeconds / dt : d;
+        d = d > s.maxSec / dt ? s.maxSec / dt : d;
         d = d > maxD ? maxD : d;
         const uint32_t k = static_cast<uint32_t>(d);
         const float fr = static_cast<float>(d - static_cast<double>(k));
@@ -212,7 +212,7 @@ struct Ops {
 
     // smooth(x, sek): one-pole low-pass, sek = time constant (63 % of a step after sek seconds), independent of the
     // rate: y += (x - y) * (1 - exp(-dt / sek)). sek <= 0 passes x through. The first sample of a note starts at x
-    // (no glide up from 0). // spec: unclear (time constant meaning, start value).
+    // (no glide up from 0).
     static float smooth(OpState& s, float x, float sek, double dt) {
         x = finite(x);
         if (!s.flag) {
@@ -240,7 +240,7 @@ struct Ops {
 
     // hold(x, trig): sample and hold. x is taken when trig rises through 0.5 (like select) and kept until the next
     // rising edge. The held value is 0 until the first edge; trig already high on a note's first sample counts as an
-    // edge. // spec: unclear (edge-triggered sample&hold chosen, not track&hold).
+    // edge.
     static float hold(OpState& s, float x, float trig) {
         const bool hi = trig >= 0.5f;
         if (hi && !s.flag) s.held = finite(x);

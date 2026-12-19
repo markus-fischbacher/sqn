@@ -39,6 +39,7 @@ This file only holds the fixed rules. If the two disagree, ask Maxx and then fix
 - `-ffp-contract=off`, no fast-math, no `-march=native`. The x86 baseline is fixed in Phase 0.
 - Plugin IDs are frozen before the first beta: AU manufacturer `Klrw`, AU plugin `Sqn1`, fixed VST3 class ID.
 - Windows signing: unsigned beta with a SmartScreen note. Apply to SignPath Foundation after the first release.
+- macOS signing: ad-hoc only, not notarized, until Maxx decides about a paid Apple Developer account (at the latest before Phase 5); betas ship with an install note.
 - A long run (8 h) is only tested locally when needed. It is not a gate criterion.
 
 ## UI and docs

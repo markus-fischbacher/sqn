@@ -17,13 +17,13 @@ Read `README.md` in this folder first for build, benchmark and design details.
   look mockups `docs/look-*.html` (PR #4) and the first CI job (PR #5).
 - Library, benchmark (`sqn_bench`), tests (`sqn_tests`, 20,205 checks) and the JUCE 9.0.7 app (`sqn_proto_app`,
   `-DSQN_BUILD_APP=ON`) build on the M3 Pro (AppleClang 21); tests pass. The app was built but not started.
-- CI (`.github/workflows/prototype.yml`) builds and tests on macOS arm64 (AppleClang), Linux x86 GCC, Linux x86
-  Clang and Linux x86 GCC with AVX2, and fails if a render hash differs from the reference below.
+- CI (`.github/workflows/prototype.yml`) builds and tests on macOS arm64 (AppleClang) and Linux x86 GCC, and fails if a render hash differs from the reference below.
 - New M3 Pro results are in `README.md`: 32 voices, block evaluation, own math: kick 2.8 %, bass 4.2 %,
   pad 3.9 % of one core (budget 25 %). Per-sample / own math: kick 5.7 %, bass 7.0 %, pad 8.4 %.
 - Render hashes (M3, own math) changed with the alignment: `kick ba9492368b697757`, `bass 21c0f0fbd9a02b03`,
   `pad ce1279c8323505af` (before: `12c493cac6e0239f`, `e4da88573636b183`, `dfe596423978728c`). The first CI run
-  confirmed the same hashes on all four builds, so the aligned prototype is bit-identical on arm64 and x86.
+  confirmed the same hashes on four builds (macOS arm64, Linux x86 GCC, Clang and GCC with AVX2; the matrix is now
+  macOS arm64 and Linux x86 GCC), so the aligned prototype is bit-identical on arm64 and x86.
   When a change alters the sound on purpose, update the hashes in the workflow together with README and this note.
 
 ## Decisions by Maxx
@@ -54,7 +54,7 @@ Read `README.md` in this folder first for build, benchmark and design details.
    - Limit values (nodes, depth, temporaries) are unchanged; they are set after the Phase 0 measurements.
 2. **Licence:** no `LICENSE` file yet; AGPLv3 is decided, "-only" vs "-or-later" is not. Part of the repository
    basics task (README, CONTRIBUTING, SECURITY.md).
-3. **CI:** done for the prototype (see State). Windows/MSVC is not in the matrix yet.
+3. **CI:** done for the prototype (see State). Windows/MSVC is not in the matrix yet; a Windows MSVC job is the planned next addition once Windows work resumes.
 4. Own math is 20 to 40 % slower than Apple's libm on the M3 (faster on x86). Optional later optimization:
    check that Apple Clang vectorizes the own-math loops (`-Rpass-missed=loop-vectorize` on `src/sqn/exec.cpp`),
    cheaper polynomials, avoid computing both tanh branches.

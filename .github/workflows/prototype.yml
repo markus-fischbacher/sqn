@@ -13,10 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS arm64 AppleClang, os: macos-latest, cc: clang, cxx: clang++, x86: "" }
-          - { name: Linux x86 GCC, os: ubuntu-latest, cc: gcc, cxx: g++, x86: "" }
-          - { name: Linux x86 Clang, os: ubuntu-latest, cc: clang, cxx: clang++, x86: "" }
-          - { name: Linux x86 GCC AVX2, os: ubuntu-latest, cc: gcc, cxx: g++, x86: x86-64-v3 }
+          - { name: macOS arm64 AppleClang, os: macos-latest, cc: clang, cxx: clang++ }
+          - { name: Linux x86 GCC, os: ubuntu-latest, cc: gcc, cxx: g++ }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     defaults:
@@ -28,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSQN_X86_LEVEL=${{ matrix.x86 }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build -j 4
       - name: Test

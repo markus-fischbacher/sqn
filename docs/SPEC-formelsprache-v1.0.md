@@ -2,14 +2,14 @@
 
 2026-12-19 · Markus Fischbacher
 
-**Status:** Freigegeben am 19.12.2026 von Markus Fischbacher. Offen nur: Taktart in Logic (Entscheidung 7).
+**Status:** Freigegeben am 19.12.2026 von Markus Fischbacher. Alle Entscheidungen getroffen.
 
 ## Zweck und Geltungsbereich
 
 Diese Spezifikation legt die Sprachversion 1 der SQN-Formelsprache fest: Zeichen, Grammatik, Eingänge, Funktionen, Einheiten je Rolle und die Rechenregeln aus dem Mathe-Review. Sie ist das Phase-0-Ergebnis, auf dem Parser, Prüfer und Bytecode aufbauen, und seit dem 19.12.2026 freigegeben.
 
 - **Quellen:** PLAN.md (Abschnitte Formelsprache, Engine und Rollen-Slots, Mathematik-Review, Host-Review, Redakteurs-Review) und CLAUDE.md, Stand 19.12.2026.
-- **Stand der Entscheidungen:** Alle Vorschläge des Entwurfs (früher als Annahme gekennzeichnet) sind am 19.12.2026 bestätigt und gelten als Regeln. Abschnitt 5 listet sie. Offen ist nur die Taktart in Logic (Entscheidung 7).
+- **Stand der Entscheidungen:** Alle Vorschläge des Entwurfs (früher als Annahme gekennzeichnet) sind am 19.12.2026 bestätigt und gelten als Regeln. Abschnitt 5 listet sie. Alle Entscheidungen sind getroffen.
 - **Warum jetzt:** Jede spätere Änderung an der Sprache bricht gespeicherte Patches und braucht eine Migration. Deshalb wird alles, was Patches betrifft, vor dem ersten Code festgelegt.
 - **Sprache der Endfassung:** Die deutsche Fassung ist gültig (entschieden am 19.12.2026). Eine englische Übersetzung entsteht erst bei Bedarf, spätestens vor dem ersten öffentlichen Release.
 
@@ -250,7 +250,7 @@ Alle 15 Befunde des Mathe-Reviews sind hier als verbindliche Regel der Sprache f
 
 ## Entscheidungen
 
-Alle zehn Fragen sind am 19.12.2026 entschieden, außer dem Logic-Teil von Entscheidung 7. Das ist der einzige offene Punkt der Spezifikation: Live meldet die Taktart zuverlässig, Logic wird am Ende der Phase getestet. Die Annahmen des Entwurfs sind alle bestätigt (siehe unten).
+Alle zehn Fragen sind am 19.12.2026 entschieden. Die Annahmen des Entwurfs sind alle bestätigt (siehe unten).
 
 ### Entscheidungen vom 19.12.2026
 
@@ -260,7 +260,7 @@ Alle zehn Fragen sind am 19.12.2026 entschieden, außer dem Logic-Teil von Entsc
 - [x] **4. Konstanten als Regler:** Zahlen in Exponenten sowie 0, 1 und 2 bekommen keinen Regler, alle anderen schon. Im Editor lässt sich eine Zahl festpinnen.
 - [x] **5. Verbindung Pitch zu Osc:** Jeder Osc-Slot wählt einen Pitch-Slot als Quelle, ohne Auswahl gilt die Note plus Pitch-Bend.
 - [x] **6. Filter-Cutoff:** Halbtöne relativ zur gespielten Note, `note` hilft bei festen Werten.
-- [ ] **7. Taktart:** Aus der DAW, wenn alle Pflicht-DAWs sie zuverlässig melden, sonst im Plugin eingestellt. Geprüft im Host-Test in Phase 0. **Noch offen.** Ergebnis: Live meldet Taktart und Taktwechsel (3/4, 7/8, 6/8) zuverlässig (19.12.2026). Logic wird am Ende der Phase getestet.
+- [x] **7. Taktart:** Aus der DAW, wenn alle Pflicht-DAWs sie zuverlässig melden, sonst im Plugin eingestellt. Geprüft im Host-Test in Phase 0. **Entschieden:** Live und Logic melden die Taktart (Test 19.12.2026), sie kommt aus der DAW. Die Einstellung im Plugin bleibt als Rückfall für Hosts, die sie nicht melden.
 - [x] **8. Rechengenauigkeit:** Einfache Genauigkeit, nur Zeit, Beat und Phase doppelt. Messung in Phase 0.
 - [x] **9. `sr` bei Oversampling:** `sr` ist die Samplerate des Slots nach Oversampling.
 - [x] **10. Grenzwerte:** Obergrenze von k ist entschieden: k ≤ 30, weil die Kurve ab etwa k = 27 fast ein Rechteck ist und das Aliasing bei jeder Verdopplung von k nur noch um 3 bis 6 dB wächst. Standard für einen verzerrenden Shaper-Slot ist 4-faches Oversampling mit ADAA (2-fach bei leichter Verzerrung, 8-fach als Qualitätsoption). Integrator-Obergrenze (±10 000), Grenzen pro Slot und Kostenregel sind am 19.12.2026 entschieden (siehe Abschnitte Grenzen und Rechenkosten).

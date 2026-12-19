@@ -140,4 +140,6 @@ Wiederhole die Tests 2, 3 und 6 mit dem **AU** (neue Spur, „SQN Host Test“ a
 | 8   | Speichern/Laden                                   | alles wie vorher                            |                                                                        | ok  |
 | 9   | AU: Tests 2, 3, 6                                 | wie VST3                                    | ich habe mit AU getestet. VST3 sehe ich in Live nicht.                 | ok  |
 
+**Logic Pro (AU), 19.12.2026: alle Tests ok.**
+
 Offene Beobachtungen:

@@ -8,7 +8,8 @@
 //   log(x)     -> x limited to at least 1e-30
 //   sqrt(x<0)  -> 0
 //   pow(x<0, y) with a non-whole y -> pow(|x|, y); a whole y keeps the sign
-//   pow(0, y)  -> 0 (the spec is silent; the safe choice)
+//   pow(0, y)  -> 0^0 = 1; 0^y = 0 for y > 0; 0^y for y < 0 is 1 / 0^|y| by the division rule
+//                 (= 1 / 1e-9 = 1e9, finite). Decided by Maxx 2026-12-19. Only an exactly-0 base.
 //   exp(x)     -> input limited to [-87, 88]
 // Comparisons give 1.0 or 0.0, select(c, a, b) gives a if c >= 0.5, else b.
 // The engine also replaces any non-finite slot output by 0, as a last net.
@@ -99,8 +100,9 @@ struct Ops {
         const float half = y * 0.5f;
         const bool oddWhole = whole && (math::floor(half) != half);
         const float neg = (whole && oddWhole) ? -r : r;  // non-whole: |x|
-        // 0^y is 0, also for y <= 0 (instead of 1 or infinity): the safe choice.
-        return x > 0.0f ? r : (x == 0.0f ? 0.0f : neg);
+        // 0^0 = 1, 0^y = 0 for y > 0, y < 0 is 1 / 0^|y| = 1 / 0 under the division rule.
+        if (x == 0.0f) return y == 0.0f ? 1.0f : (y > 0.0f ? 0.0f : div(1.0f, 0.0f));
+        return x > 0.0f ? r : neg;
     }
 
     static float apply(Op op, float a, float b, float c) {

@@ -29,6 +29,7 @@
 #endif
 
 #include "alias_measure.h"
+#include "worst_case.h"
 #include "sqn/engine.h"
 #include "sqn/patches.h"
 
@@ -49,6 +50,7 @@ struct Options {
     std::vector<int> os = {0};  // oversampling of every Shaper slot: 0 = as in the patch, else 1, 2, 4, 8
     int adaa = -1;              // -1 = as in the patch, 0 = off, 1 = on
     bool alias = false;
+    bool worstCase = false;
     int blocks = 2000;
     int warmup = 200;
     int blockSize = 128;
@@ -87,6 +89,7 @@ void usage() {
         "  --math sqn,std            math libraries (default: both)\n"
         "  --os 0,1,2,4,8            oversampling of every Shaper slot (0 = as in the patch)\n"
         "  --adaa 0|1                ADAA in every Shaper slot (default: as in the patch)\n"
+        "  --worst-case              patches at the per-slot limits (256 nodes, ...), 32 voices, block mode, own math\n"
         "  --alias                   aliasing table (5 kHz and 1 kHz sine through tanh, k = 27) instead of CPU\n"
         "  --blocks N                measured blocks per run (default 2000)\n"
         "  --block-size N            samples per block, 1..2048 (default 128)\n"
@@ -129,6 +132,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
             for (auto& v : split(value())) o.os.push_back(std::atoi(v.c_str()));
         } else if (a == "--adaa") o.adaa = std::atoi(value().c_str()) != 0 ? 1 : 0;
         else if (a == "--alias") o.alias = true;
+        else if (a == "--worst-case") o.worstCase = true;
         else if (a == "--blocks") o.blocks = std::max(10, std::atoi(value().c_str()));
         else if (a == "--block-size") o.blockSize = std::clamp(std::atoi(value().c_str()), 1, 2048);
         else if (a == "--sr") o.sampleRate = std::clamp(std::atof(value().c_str()), 8000.0, 384000.0);
@@ -288,6 +292,217 @@ void aliasTable() {
         }
 }
 
+// ---------------------------------------------------------------- worst case at the limits
+
+double bestLoad(const sqn::PatchDef& def, const Options& o, int voices = 32, int runs = 3) {
+    // A short probe first: far over budget means a long run adds nothing, so keep those runs short.
+    Options q = o;
+    q.blocks = 15;
+    q.warmup = 5;
+    double best = runOne(def, 0, voices, sqn::EvalMode::Block, sqn::MathKind::Sqn, q).load;
+    if (best > 100.0) {
+        q.blocks = 40;
+        q.warmup = 20;
+        for (int i = 0; i < runs; ++i)
+            best = std::min(best, runOne(def, 0, voices, sqn::EvalMode::Block, sqn::MathKind::Sqn, q).load);
+        return best;
+    }
+    for (int i = 0; i < runs; ++i)
+        best = std::min(best, runOne(def, 0, voices, sqn::EvalMode::Block, sqn::MathKind::Sqn, o).load);
+    return best;
+}
+
+sqn::PatchDef makePatch(const std::string& name, const std::vector<sqn::SlotDef>& slots) {
+    sqn::PatchDef p;
+    p.name = name;
+    p.slots = slots;
+    for (int i = 0; i < sqn::kNumKnobs; ++i) p.knobs[static_cast<size_t>(i)] = 0.3f + 0.07f * static_cast<float>(i % 11);
+    return p;
+}
+
+// Cost model proposed for a per-patch complexity budget: ns per voice and output sample, from the per-op table.
+// Control-rate slots count 1/8, a Shaper counts its oversampling factor. Only the bench uses it (no limit in code).
+double opWeight(sqn::Op op) {
+    using sqn::Op;
+    switch (op) {
+        case Op::Div: return 0.75;
+        case Op::Mod: return 1.5;
+        case Op::Pow: return 9.4;
+        case Op::Sin: return 1.3;
+        case Op::Cos: return 1.4;
+        case Op::Tanh: case Op::TanhAdaa: return 1.9;
+        case Op::Exp: return 1.2;
+        case Op::Log: return 1.0;
+        case Op::Sqrt: case Op::Floor: return 0.3;
+        default: return 0.2;
+    }
+}
+
+double predictedNs(const sqn::PatchDef& def) {
+    const auto c = sqn::compilePatch(def);
+    double ns = 0;
+    for (const auto& slot : c.patch->slots) {
+        double sum = 0;
+        for (const auto& in : slot.program.code) sum += opWeight(in.op);
+        ns += sum * (slot.audioRate ? static_cast<double>(1 << slot.osLog2) : 0.125);
+    }
+    return ns;
+}
+
+struct Totals {
+    int instr = 0, temps = 0, depth = 0, nodes = 0;
+};
+
+// slots: roles in slot order. Every formula is exactly 256 nodes (or deep: as deep as the limit allows).
+sqn::PatchDef limitPatch(const std::string& name, const std::vector<sqn::Role>& roles, bool expensive, int os, bool adaa,
+                         bool deep, Totals* tot = nullptr) {
+    std::vector<sqn::SlotDef> slots;
+    int pitchSlot = -1;
+    for (size_t s = 0; s < roles.size(); ++s) {
+        if (roles[s] == sqn::Role::Pitch && pitchSlot < 0) pitchSlot = static_cast<int>(s);
+        const auto ops = expensive ? worst::kExpensive : worst::kCheap;
+        std::string f;
+        if (deep) {
+            f = worst::deepFormula(ops, static_cast<int>(s), roles[s]);
+        } else {
+            worst::Gen g(ops, static_cast<int>(s), roles[s] == sqn::Role::Osc);
+            f = g.build(sqn::kMaxNodes);
+        }
+        const auto r = worst::check(f, static_cast<int>(s), roles[s]);
+        if (!r.ok) {
+            std::fprintf(stderr, "worst-case formula does not compile (slot %zu): %s\n", s + 1,
+                         r.errors.empty() ? "?" : r.errors[0].message.c_str());
+            std::exit(1);
+        }
+        if (tot) {
+            tot->instr += static_cast<int>(r.program.code.size());
+            tot->temps = std::max(tot->temps, r.program.numTemps);
+            tot->depth = std::max(tot->depth, r.depth);
+            tot->nodes = std::max(tot->nodes, r.nodeCount);
+        }
+        sqn::SlotDef sd;
+        sd.role = roles[s];
+        sd.formula = f;
+        if (roles[s] == sqn::Role::Osc) sd.pitchSource = pitchSlot;
+        if (roles[s] == sqn::Role::Shaper) {
+            sd.oversample = os;
+            sd.adaa = adaa;
+        }
+        slots.push_back(sd);
+    }
+    return makePatch(name, slots);
+}
+
+void worstCase(const Options& o) {
+    using sqn::Role;
+    const double budgetUs = 1e6 * o.blockSize / o.sampleRate;
+    std::printf("Worst case at the per-slot limits: every formula has exactly %d nodes, all leaves vary.\n", sqn::kMaxNodes);
+    std::printf("32 voices, block mode, own math, %d samples at %.0f Hz; best of 3 runs (cases over 100 %%: 3 short runs); budget %.0f %% of one core.\n\n",
+                o.blockSize, o.sampleRate, o.budget);
+
+    const std::vector<Role> real = {Role::Pitch, Role::Pitch, Role::Osc, Role::Shaper, Role::Amp, Role::Filter, Role::Gate, Role::Pitch};
+    std::vector<Role> allShaper(8, Role::Shaper);
+    allShaper[0] = Role::Osc;
+    const std::vector<Role> allOsc(8, Role::Osc);
+
+    struct Case {
+        std::string label;
+        std::vector<Role> roles;
+        bool expensive;
+        int os;
+        bool deep;
+    };
+    const std::vector<Case> cases = {
+        {"realistic mix (2 audio, 6 control slots), cheap, Shaper 4x+ADAA", real, false, 4, false},
+        {"realistic mix, cheap, Shaper 8x+ADAA", real, false, 8, false},
+        {"realistic mix, expensive, Shaper 4x+ADAA", real, true, 4, false},
+        {"realistic mix, expensive, Shaper 8x+ADAA", real, true, 8, false},
+        {"realistic mix, expensive, deepest nesting, Shaper 4x+ADAA", real, true, 4, true},
+        {"8 Osc slots (all audio rate, no oversampling), cheap", allOsc, false, 1, false},
+        {"8 Osc slots, expensive", allOsc, true, 1, false},
+        {"1 Osc + 7 Shaper (all audio rate), cheap, 4x+ADAA", allShaper, false, 4, false},
+        {"1 Osc + 7 Shaper, expensive, 4x+ADAA", allShaper, true, 4, false},
+        {"1 Osc + 7 Shaper, expensive, 8x+ADAA", allShaper, true, 8, false},
+    };
+    std::printf("%-62s %6s %5s %5s %6s %9s %8s %8s\n", "case", "instr", "temps", "depth", "load %", "x budget", "ns/v-smp", "model ns");
+    for (const Case& c : cases) {
+        Totals t;
+        const auto def = limitPatch(c.label, c.roles, c.expensive, c.os, true, c.deep, &t);
+        const double load = bestLoad(def, o);
+        std::printf("%-62s %6d %5d %5d %6.1f %8.1fx %8.1f %8.1f\n", c.label.c_str(), t.instr, t.temps, t.depth, load, load / o.budget,
+                    load / 100.0 * budgetUs * 1000.0 / (32.0 * o.blockSize), predictedNs(def));
+        std::fflush(stdout);
+    }
+
+    // Cost per bytecode instruction. Unary ops: a tree of adds whose leaves are wrapped in the op; the cost of the
+    // adds is taken from the add measurement. Baseline = a trivial formula in the same patch shape.
+    std::fflush(stdout);
+    std::printf("\nCost per bytecode instruction, 32 voices, own math. Audio rate = Osc slot, per sample;\n");
+    std::printf("control rate = Pitch slot, per control tick (a tick is every %d samples).\n", 32);
+    std::printf("%-8s %6s %14s %14s\n", "op", "instr", "audio ns/samp", "ctrl ns/tick");
+    const double evalsAudio = o.blockSize, evalsCtrl = static_cast<double>(o.blockSize) / 32.0;
+    auto unitNs = [&](const std::string& f, bool audio) {  // ns per voice and formula evaluation, baseline removed
+        auto patch = audio ? makePatch("op", {{Role::Osc, f}})
+                           : makePatch("op", {{Role::Pitch, f}, {Role::Osc, "ph", 0}});
+        const double base = bestLoad(audio ? makePatch("b", {{Role::Osc, "ph"}}) : makePatch("b", {{Role::Pitch, "t"}, {Role::Osc, "ph", 0}}), o);
+        const double us = (bestLoad(patch, o) - base) / 100.0 * budgetUs;
+        return us * 1000.0 / (32.0 * (audio ? evalsAudio : evalsCtrl));
+    };
+    struct PerOp {
+        const char* name;
+        int arity;
+        bool infix;
+    };
+    const PerOp perOps[] = {{"+", 2, true},   {"-", 2, true},  {"*", 2, true},    {"min", 2, false},  {"max", 2, false},
+                            {"<", 2, true},   {"/", 2, true},  {"mod", 2, false}, {"pow", 2, false},  {"abs", 1, false},
+                            {"floor", 1, false}, {"sqrt", 1, false}, {"sin", 1, false}, {"cos", 1, false},
+                            {"tanh", 1, false}, {"exp", 1, false}, {"log", 1, false}, {"clamp", 3, false}, {"select", 3, false}};
+    double addA = 0, addC = 0;
+    for (const PerOp& op : perOps) {
+        double ns[2] = {0, 0};
+        int instr = 0;
+        for (int audio = 1; audio >= 0; --audio) {
+            const Role role = audio ? Role::Osc : Role::Pitch;
+            worst::Gen g({{"+", 2, true}}, 0, audio != 0);
+            int n;
+            double subtract = 0;
+            int count;
+            if (op.arity == 1) {
+                g.wrap = op.name;
+                n = 127;  // 64 wrapped leaves + 63 adds
+                count = 64;
+                subtract = 63 * (audio ? addA : addC);
+            } else {
+                g.ops = {{op.name, op.arity, op.infix}};
+                n = op.arity == 2 ? 255 : 121;  // complete trees, so every node has full arity
+                count = 0;
+            }
+            const std::string f = g.build(n);
+            const auto r = worst::check(f, 0, role);
+            if (!r.ok) {
+                std::fprintf(stderr, "per-op formula for %s does not compile\n", op.name);
+                std::exit(1);
+            }
+            if (op.arity != 1) count = static_cast<int>(r.program.code.size());
+            instr = static_cast<int>(r.program.code.size());
+            const double unit = unitNs(f, audio != 0);
+            ns[audio ? 0 : 1] = (unit - subtract) / count;
+            if (std::string(op.name) == "+") (audio ? addA : addC) = ns[audio ? 0 : 1];
+        }
+        std::printf("%-8s %6d %14.2f %14.1f\n", op.name, instr, ns[0], ns[1]);
+        std::fflush(stdout);
+    }
+    std::printf("\nEngine baseline: 1 Osc 'ph' only: %.2f %%; with Pitch/Amp/Filter/Gate slots: %.2f %% (ns/voice-sample: x %.1f)\n",
+                bestLoad(makePatch("b1", {{Role::Osc, "ph"}}), o),
+                bestLoad(makePatch("b2", {{Role::Pitch, "t"}, {Role::Amp, "exp(-t)"}, {Role::Osc, "ph", 0}, {Role::Filter, "12"}, {Role::Gate, "gate"}}), o),
+                budgetUs * 1000.0 / (100.0 * 32.0 * o.blockSize));
+    std::printf("\nShaper oversampling overhead (no formula cost): 1 Osc + 1 Shaper 'tanh(s1)', 32 voices, load in %% of one core:\n");
+    for (int os : {1, 2, 4, 8}) {
+        auto def = makePatch("os", {{Role::Osc, "ph"}, {Role::Shaper, os == 1 ? "s1" : "tanh(s1)", -1, os, true}});
+        std::printf("  %dx + ADAA: %5.2f %%\n", os, bestLoad(def, o));
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -295,6 +510,10 @@ int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, o)) return 2;
     if (o.alias) {
         aliasTable();
+        return 0;
+    }
+    if (o.worstCase) {
+        worstCase(o);
         return 0;
     }
 

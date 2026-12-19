@@ -31,7 +31,7 @@ Trage Deine Beobachtungen in die Tabelle am Ende ein. Dauer: etwa 45 Minuten.
    rm -rf ~/Library/Audio/Plug-Ins/VST3/"SQN Host Test.vst3" ~/Library/Audio/Plug-Ins/Components/"SQN Host Test.component"
    ```
 5. Vor dem Live-Start: `lsof -nP -iTCP:47800-47899 -sTCP:LISTEN` darf nichts liefern.
-6. Live starten, Einstellungen, Plug-ins: VST3 und Audio Units aktivieren und neu scannen. Notiere, ob der Scan ohne Meldung durchläuft.
+6. Live starten, Einstellungen, Plug-ins: VST3 und Audio Units aktivieren und neu scannen. Notiere, ob der Scan ohne Meldung durchläuft. Schalte dabei auch den **VST3-Benutzerordner** (`~/Library/Audio/Plug-Ins/VST3`) ein, nicht nur die Systemordner, denn dort liegt das Plugin. Steht ein VST3 in `~/Library/Preferences/Ableton/Live <Version>/PluginScanner.txt` als „not a plugin“, ist meist die Signatur kaputt. Prüfen mit `codesign --verify --deep --strict "<Pfad>"`.
 7. Neue MIDI-Spur, „SQN Host Test“ als **VST3** daraufziehen. Eine Note spielen: Du hörst einen leisen Sinus.
 
 ## 1. Scan öffnet keinen Port

@@ -29,3 +29,6 @@ cmake --build build/host-test
 Outputs are in `build/host-test/sqn_host_test_artefacts/Release/`. Nothing is installed automatically
 (`COPY_PLUGIN_AFTER_BUILD` is off). The German test protocol with copy commands is in
 [TESTPROTOKOLL.md](TESTPROTOKOLL.md). JUCE 9.0.7 is fetched by CMake (AGPLv3).
+
+The VST3 target is re-signed ad hoc after JUCE writes `moduleinfo.json` into the bundle; otherwise the seal
+is broken and Live rejects the plugin as "not a plugin".

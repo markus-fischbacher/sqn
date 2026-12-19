@@ -2,7 +2,13 @@
 # Builds the unsigned probe installer, the zip and the checksums from a finished Release build.
 # Usage: package-mac.sh <build-dir> <version> <out-dir>   (same script in CI and on the M3)
 set -euo pipefail
+[[ -n "${3:-}" ]] || { echo "usage: package-mac.sh <build-dir> <version> <out-dir>" >&2; exit 2; }
 mkdir -p "$3"; build=$(cd "$1" && pwd); ver=$2; out=$(cd "$3" && pwd)
+# Safety: $out is deleted below. Refuse anything that is, or contains, a place we must keep.
+repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+for keep in / "$HOME" "$repo" "$build" "$PWD"; do
+  [[ "$keep/" == "$out/"* ]] && { echo "refusing to delete '$out': it is or contains '$keep'" >&2; exit 2; }
+done
 art="$build/sqn_host_test_artefacts/Release"
 vst3="$art/VST3/SQN Host Test.vst3"; au="$art/AU/SQN Host Test.component"
 rm -rf "$out"; mkdir -p "$out/root/vst3" "$out/root/au" "$out/pkgs"

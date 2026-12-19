@@ -12,6 +12,7 @@ Trage Deine Beobachtungen in die Tabelle am Ende ein. Dauer: etwa 45 Minuten.
    cmake -S prototypes/host-test -B build/host-test -G Ninja
    cmake --build build/host-test
    ```
+
    Der erste Lauf lädt JUCE und dauert einige Minuten.
 2. Installieren (der Build kopiert nichts selbst):
    ```sh
@@ -105,37 +106,35 @@ Wiederhole die Tests 2, 3 und 6 mit dem **AU** (neue Spur, „SQN Host Test“ a
 
 ## Ergebnistabelle
 
-| Nr. | Test | erwartet | beobachtet | ok? |
-| --- | --- | --- | --- | --- |
-| 0 | auval (`aumu SqHt Klrw`) | AU VALIDATION SUCCEEDED | | |
-| 1 | Scan, kein Port | `lsof` leer | | |
-| 2a | Parameterliste vollständig | 79 Einträge | | |
-| 2b | Reihenfolge wie geplant | m, xy, fest, k1–k64 | | |
-| 3a | Umbenennen sichtbar | k1 heißt sofort `Ratio 1` | | |
-| 3b | Automation überlebt Umbenennung | Kurve läuft auf Ratio 1 weiter | | |
-| 3c | Umbenennung nach Neuladen | neuer Name beim Laden | | |
-| 4a | Gezeichnete Automation | Anzeige = Hüllkurve, 6 Stellen | | |
-| 4b | Aufgenommene Automation | Wiedergabe = Aufnahme | | |
-| 4c | Automation nach Speichern/Laden | unverändert | | |
-| 5a | Formel mit `^ ( ) .` (Klaviatur aus) | Match: YES | | |
-| 5b | dito, Computertastatur als Klaviatur an | Match: YES | | |
-| 5c | Leertaste / Buchstaben abgefangen? | nicht abgefangen | | |
-| 5d | Rechtsklick-Menü Kopieren/Einfügen/Rückgängig | funktioniert | | |
-| 5e | Cmd+C / V / Z / A | funktioniert | | |
-| 6a | Echo über `nc` | `echo: <Zeile>` | | |
-| 6b | Firewall-Dialog | keiner | | |
-| 6c | Zwei Instanzen | Ports 47800 und 47801, getrennt | | |
-| 6d | Aufräumen beim Löschen/Beenden | Port frei, kein Hänger | | |
-| 7a | Transport steht: Felder vorhanden | bpm, Taktart, beats `yes`, playing `NO` | | |
-| 7b | Note bei stehendem Transport | hörbar, beats stehen | | |
-| 7c | Taktart 3/4, 7/8, 6/8 | korrekt | | |
-| 7d | Taktart-Wechsel im Stück | folgt | | |
-| 7e | Tempo-Änderung | folgt | | |
-| 7f | Sprung und Loop | korrekt | | |
-| 7g | Aufnahme-Flag | `yes` | | |
-| 8 | Speichern/Laden | alles wie vorher | | |
-| 9 | AU: Tests 2, 3, 6 | wie VST3 | | |
+| Nr. | Test                                              | erwartet                                    | beobachtet                                                                        | ok? |
+| --- | ------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------- | --- |
+| 0   | auval (`aumu SqHt Klrw`)                        | AU VALIDATION SUCCEEDED                     |                                                                                   |     |
+| 1   | Scan, kein Port                                   | `lsof` leer                               |                                                                                   | ok  |
+| 2a  | Parameterliste vollständig                       | 79 Einträge                                |                                                                                   | ok  |
+| 2b  | Reihenfolge wie geplant                           | m, xy, fest, k1–k64                        |                                                                                   | ok  |
+| 3a  | Umbenennen sichtbar                               | k1 heißt sofort `Ratio 1`                |                                                                                   | ok  |
+| 3b  | Automation überlebt Umbenennung                  | Kurve läuft auf Ratio 1 weiter             |                                                                                   | ok  |
+| 3c  | Umbenennung nach Neuladen                         | neuer Name beim Laden                       |                                                                                   | ok  |
+| 4a  | Gezeichnete Automation                            | Anzeige = Hüllkurve, 6 Stellen             |                                                                                   | ok  |
+| 4b  | Aufgenommene Automation                           | Wiedergabe = Aufnahme                       |                                                                                   | ok  |
+| 4c  | Automation nach Speichern/Laden                   | unverändert                                |                                                                                   | ok  |
+| 5a  | Formel mit `^ ( ) .` (Klaviatur aus)            | Match: YES                                  | Referenz-Formel erscheint erst, wenn man ein Zeichen getippt hat                  | ok  |
+| 5b  | dito, Computertastatur als Klaviatur an           | Match: YES                                  | Referenz-Formel erscheint erst, wenn man ein Zeichen getippt hat                  | ok  |
+| 5c  | Leertaste / Buchstaben abgefangen?                | nicht abgefangen                            |                                                                                   | ok  |
+| 5d  | Rechtsklick-Menü Kopieren/Einfügen/Rückgängig | funktioniert                                |                                                                                   | ok  |
+| 5e  | Cmd+C / V / Z / A                                 | funktioniert                                |                                                                                   | ok  |
+| 6a  | Echo über `nc`                                 | `echo: <Zeile>`                           |                                                                                   | ok  |
+| 6b  | Firewall-Dialog                                   | keiner                                      |                                                                                   | ok  |
+| 6c  | Zwei Instanzen                                    | Ports 47800 und 47801, getrennt             |                                                                                   | ok  |
+| 6d  | Aufräumen beim Löschen/Beenden                  | Port frei, kein Hänger                     |                                                                                   | ok  |
+| 7a  | Transport steht: Felder vorhanden                 | bpm, Taktart, beats `yes`, playing `NO` |                                                                                   | ok  |
+| 7b  | Note bei stehendem Transport                      | hörbar, beats stehen                       | Transport steht, Note endet. In der Piano Roll kann man Töne beim Klicken hören | ?   |
+| 7c  | Taktart 3/4, 7/8, 6/8                             | korrekt                                     |                                                                                   | ok  |
+| 7d  | Taktart-Wechsel im Stück                         | folgt                                       |                                                                                   | ok  |
+| 7e  | Tempo-Änderung                                   | folgt                                       |                                                                                   | ok  |
+| 7f  | Sprung und Loop                                   | korrekt                                     |                                                                                   | ok  |
+| 7g  | Aufnahme-Flag                                     | `yes`                                     | wird nicht ins plugin übergeben. immer NO                                        | nok |
+| 8   | Speichern/Laden                                   | alles wie vorher                            |                                                                                   | ok  |
+| 9   | AU: Tests 2, 3, 6                                 | wie VST3                                    | ich habe mit AU getestet. VST3 sehe ich in Live nicht.                            | ?   |
 
 Offene Beobachtungen:
-
--

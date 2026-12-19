@@ -8,6 +8,7 @@ Trage Deine Beobachtungen in die Tabelle am Ende ein. Dauer: etwa 45 Minuten.
 ## 0. Vorbereitung
 
 1. Bauen (im Repo-Ordner):
+
    ```sh
    cmake -S prototypes/host-test -B build/host-test -G Ninja
    cmake --build build/host-test
@@ -15,6 +16,7 @@ Trage Deine Beobachtungen in die Tabelle am Ende ein. Dauer: etwa 45 Minuten.
 
    Der erste Lauf lädt JUCE und dauert einige Minuten.
 2. Installieren (der Build kopiert nichts selbst):
+
    ```sh
    OUT=build/host-test/sqn_host_test_artefacts/Release
    mkdir -p ~/Library/Audio/Plug-Ins/VST3 ~/Library/Audio/Plug-Ins/Components
@@ -24,6 +26,7 @@ Trage Deine Beobachtungen in die Tabelle am Ende ein. Dauer: etwa 45 Minuten.
 3. AU prüfen (geht erst nach dem Kopieren): `auval -v aumu SqHt Klrw`. Erwartet: am Ende `AU VALIDATION SUCCEEDED`.
    Ohne Installation konnten wir das nicht selbst laufen lassen. `pluginval` (Stufe 5, ohne GUI-Tests) lief auf dem VST3 ohne Fehler.
 4. Aufräumen nach den Tests:
+
    ```sh
    rm -rf ~/Library/Audio/Plug-Ins/VST3/"SQN Host Test.vst3" ~/Library/Audio/Plug-Ins/Components/"SQN Host Test.component"
    ```
@@ -106,35 +109,35 @@ Wiederhole die Tests 2, 3 und 6 mit dem **AU** (neue Spur, „SQN Host Test“ a
 
 ## Ergebnistabelle
 
-| Nr. | Test                                              | erwartet                                    | beobachtet                                                                        | ok? |
-| --- | ------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------- | --- |
-| 0   | auval (`aumu SqHt Klrw`)                        | AU VALIDATION SUCCEEDED                     |                                                                                   |     |
-| 1   | Scan, kein Port                                   | `lsof` leer                               |                                                                                   | ok  |
-| 2a  | Parameterliste vollständig                       | 79 Einträge                                |                                                                                   | ok  |
-| 2b  | Reihenfolge wie geplant                           | m, xy, fest, k1–k64                        |                                                                                   | ok  |
-| 3a  | Umbenennen sichtbar                               | k1 heißt sofort `Ratio 1`                |                                                                                   | ok  |
-| 3b  | Automation überlebt Umbenennung                  | Kurve läuft auf Ratio 1 weiter             |                                                                                   | ok  |
-| 3c  | Umbenennung nach Neuladen                         | neuer Name beim Laden                       |                                                                                   | ok  |
-| 4a  | Gezeichnete Automation                            | Anzeige = Hüllkurve, 6 Stellen             |                                                                                   | ok  |
-| 4b  | Aufgenommene Automation                           | Wiedergabe = Aufnahme                       |                                                                                   | ok  |
-| 4c  | Automation nach Speichern/Laden                   | unverändert                                |                                                                                   | ok  |
-| 5a  | Formel mit `^ ( ) .` (Klaviatur aus)            | Match: YES                                  | Referenz-Formel erscheint erst, wenn man ein Zeichen getippt hat                  | ok  |
-| 5b  | dito, Computertastatur als Klaviatur an           | Match: YES                                  | Referenz-Formel erscheint erst, wenn man ein Zeichen getippt hat                  | ok  |
-| 5c  | Leertaste / Buchstaben abgefangen?                | nicht abgefangen                            |                                                                                   | ok  |
-| 5d  | Rechtsklick-Menü Kopieren/Einfügen/Rückgängig | funktioniert                                |                                                                                   | ok  |
-| 5e  | Cmd+C / V / Z / A                                 | funktioniert                                |                                                                                   | ok  |
-| 6a  | Echo über `nc`                                 | `echo: <Zeile>`                           |                                                                                   | ok  |
-| 6b  | Firewall-Dialog                                   | keiner                                      |                                                                                   | ok  |
-| 6c  | Zwei Instanzen                                    | Ports 47800 und 47801, getrennt             |                                                                                   | ok  |
-| 6d  | Aufräumen beim Löschen/Beenden                  | Port frei, kein Hänger                     |                                                                                   | ok  |
-| 7a  | Transport steht: Felder vorhanden                 | bpm, Taktart, beats `yes`, playing `NO` |                                                                                   | ok  |
-| 7b  | Note bei stehendem Transport                      | hörbar, beats stehen                       | Transport steht, Note endet. In der Piano Roll kann man Töne beim Klicken hören | ?   |
-| 7c  | Taktart 3/4, 7/8, 6/8                             | korrekt                                     |                                                                                   | ok  |
-| 7d  | Taktart-Wechsel im Stück                         | folgt                                       |                                                                                   | ok  |
-| 7e  | Tempo-Änderung                                   | folgt                                       |                                                                                   | ok  |
-| 7f  | Sprung und Loop                                   | korrekt                                     |                                                                                   | ok  |
-| 7g  | Aufnahme-Flag                                     | `yes`                                     | wird nicht ins plugin übergeben. immer NO                                        | nok |
-| 8   | Speichern/Laden                                   | alles wie vorher                            |                                                                                   | ok  |
-| 9   | AU: Tests 2, 3, 6                                 | wie VST3                                    | ich habe mit AU getestet. VST3 sehe ich in Live nicht.                            | ?   |
+| Nr. | Test                                              | erwartet                                    | beobachtet                                                             | ok? |
+| --- | ------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------- | --- |
+| 0   | auval (`aumu SqHt Klrw`)                        | AU VALIDATION SUCCEEDED                     |                                                                        |     |
+| 1   | Scan, kein Port                                   | `lsof` leer                               |                                                                        | ok  |
+| 2a  | Parameterliste vollständig                       | 79 Einträge                                | Parameter müssen kurz verändert werden, damit sie in Live auftauchen | ok  |
+| 2b  | Reihenfolge wie geplant                           | m, xy, fest, k1–k64                        |                                                                        | ok  |
+| 3a  | Umbenennen sichtbar                               | k1 heißt sofort `Ratio 1`                |                                                                        | ok  |
+| 3b  | Automation überlebt Umbenennung                  | Kurve läuft auf Ratio 1 weiter             |                                                                        | ok  |
+| 3c  | Umbenennung nach Neuladen                         | neuer Name beim Laden                       |                                                                        | ok  |
+| 4a  | Gezeichnete Automation                            | Anzeige = Hüllkurve, 6 Stellen             |                                                                        | ok  |
+| 4b  | Aufgenommene Automation                           | Wiedergabe = Aufnahme                       |                                                                        | ok  |
+| 4c  | Automation nach Speichern/Laden                   | unverändert                                |                                                                        | ok  |
+| 5a  | Formel mit `^ ( ) .` (Klaviatur aus)            | Match: YES                                  | Referenz-Formel erscheint erst, wenn man ein Zeichen getippt hat       | ok  |
+| 5b  | dito, Computertastatur als Klaviatur an           | Match: YES                                  | Referenz-Formel erscheint erst, wenn man ein Zeichen getippt hat       | ok  |
+| 5c  | Leertaste / Buchstaben abgefangen?                | nicht abgefangen                            |                                                                        | ok  |
+| 5d  | Rechtsklick-Menü Kopieren/Einfügen/Rückgängig | funktioniert                                |                                                                        | ok  |
+| 5e  | Cmd+C / V / Z / A                                 | funktioniert                                |                                                                        | ok  |
+| 6a  | Echo über `nc`                                 | `echo: <Zeile>`                           |                                                                        | ok  |
+| 6b  | Firewall-Dialog                                   | keiner                                      |                                                                        | ok  |
+| 6c  | Zwei Instanzen                                    | Ports 47800 und 47801, getrennt             |                                                                        | ok  |
+| 6d  | Aufräumen beim Löschen/Beenden                  | Port frei, kein Hänger                     |                                                                        | ok  |
+| 7a  | Transport steht: Felder vorhanden                 | bpm, Taktart, beats `yes`, playing `NO` |                                                                        | ok  |
+| 7b  | Note bei stehendem Transport                      | hörbar, beats stehen                       |                                                                        | ok  |
+| 7c  | Taktart 3/4, 7/8, 6/8                             | korrekt                                     |                                                                        | ok  |
+| 7d  | Taktart-Wechsel im Stück                         | folgt                                       |                                                                        | ok  |
+| 7e  | Tempo-Änderung                                   | folgt                                       |                                                                        | ok  |
+| 7f  | Sprung und Loop                                   | korrekt                                     |                                                                        | ok  |
+| 7g  | Aufnahme-Flag                                     | `yes`                                     | wird nicht ins plugin übergeben. immer NO                             | nok |
+| 8   | Speichern/Laden                                   | alles wie vorher                            |                                                                        | ok  |
+| 9   | AU: Tests 2, 3, 6                                 | wie VST3                                    | ich habe mit AU getestet. VST3 sehe ich in Live nicht.                 | ok  |
 
 Offene Beobachtungen:

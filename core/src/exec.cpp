@@ -1,8 +1,8 @@
-#include "exec.h"
+#include "sqn/exec.h"
 
 #include <cstring>
 
-#include "ops.h"
+#include "sqn/ops.h"
 
 namespace sqn {
 namespace {

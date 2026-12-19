@@ -1,5 +1,7 @@
 # Handoff: interpreter prototype (state 2026-12-19)
 
+> Moved to `core/` on 2026-12-19 (Phase 1, package 2a): library in `core/include/sqn/` + `core/src/`, tests `core/tests/` (target `sqn_core_tests`), bench `core/bench/`, tools `core/tools/`. Older paths in this file refer to `prototypes/interpreter/`. Only `app/` stays here.
+
 Short note for the next session (for example Claude Code on Maxx's Mac) on where this work stands.
 Read `README.md` in this folder first for build, benchmark and design details.
 
@@ -72,8 +74,8 @@ Read `README.md` in this folder first for build, benchmark and design details.
    - Limit values (256 nodes, depth 32, 32 temporaries, 4096 characters) are now fixed in spec v1.0 as parser/compiler
      limits (they bound compile time, not CPU). The worst case was measured (`sqn_bench --worst-case`, README): limits
      cannot keep a patch inside the 25 % budget, so spec v1.0 has a cost rule instead (see Next steps).
-2. **Licence: decided** (AGPL-3.0-only, `LICENSE` in the repo root, SPDX line in the README). CONTRIBUTING and
-   SECURITY.md are still part of the repository basics task.
+2. **Licence: decided** (AGPL-3.0-only, `LICENSE` in the repo root, SPDX line in the README). CONTRIBUTING.md and
+   SECURITY.md exist in the repository root.
 3. **CI:** done for the prototype (see State). Windows/MSVC is not in the matrix yet; a Windows MSVC job is the planned next addition once Windows work resumes.
 4. Own math is 20 to 40 % slower than Apple's libm on the M3 (faster on x86). Optional later optimization:
    check that Apple Clang vectorizes the own-math loops (`-Rpass-missed=loop-vectorize` on `src/sqn/exec.cpp`),
@@ -125,5 +127,5 @@ Read `README.md` in this folder first for build, benchmark and design details.
 
 1. Maxx listens to the new bass and pad filter values (open point 9).
 2. Open point 10 is decided (k <= 30, default 4x + ADAA, PLAN updated). Follow-ups: the reference patches still use 2x and the prototype has no automatic default factor yet; SIMD-optimise the oversampler.
-3. Repository basics: `LICENSE`, CONTRIBUTING, SECURITY.md.
+3. Repository basics: done (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md` are in the repository root).
 4. Optional: cross-voice SIMD for the halfband cascades (needs batching voices), oversampling for Osc slots. The cascade is already templated and unrolled.

@@ -11,4 +11,4 @@ Only what the repository actually uses is listed here.
 - JUCE bundles some third-party code in certain modules, each with its own licence. The full list will be checked
   against the modules actually linked before the first release.
 
-The interpreter library (`prototypes/interpreter/src`), benchmark and tests use no third-party code.
+The language core (`core/`), benchmark and tests use no third-party code.

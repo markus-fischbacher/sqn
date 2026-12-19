@@ -22,7 +22,7 @@ Dieser Plan konkretisiert Phase 1 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 
 ## Arbeitspakete
 
-Kurzform der Spalte „aus dem Prototyp“: Der Prototyp liegt unter `prototypes/interpreter/` (JUCE-freie Bibliothek, Benchmark, Tests mit 20 405 Prüfungen) und `prototypes/host-test/`.
+Kurzform der Spalte „aus dem Prototyp“: Der Prototyp lag unter `prototypes/interpreter/` und liegt jetzt unter `core/` (JUCE-freie Bibliothek, Benchmark, Tests mit 20 405 Prüfungen) und `prototypes/host-test/`.
 
 ### Paket 1 – Produkt-Gerüst
 

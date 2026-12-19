@@ -25,11 +25,11 @@ add_library(sqn_flags INTERFACE)
 target_compile_options(sqn_flags INTERFACE -ffp-contract=off -fno-fast-math -fno-math-errno -fno-trapping-math -Wall -Wextra)
 
 # The real interpreter supplies the audio-rate data for the scopes.
-set(SQN_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../interpreter/src)
+set(SQN_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../../core)
 add_library(sqn_core STATIC
-    ${SQN_SRC}/sqn/formula.cpp ${SQN_SRC}/sqn/exec.cpp
-    ${SQN_SRC}/sqn/engine.cpp ${SQN_SRC}/sqn/patches.cpp)
-target_include_directories(sqn_core PUBLIC ${SQN_SRC})
+    ${SQN_SRC}/src/formula.cpp ${SQN_SRC}/src/exec.cpp
+    ${SQN_SRC}/src/engine.cpp ${SQN_SRC}/src/patches.cpp)
+target_include_directories(sqn_core PUBLIC ${SQN_SRC}/include)
 target_link_libraries(sqn_core PUBLIC sqn_flags)
 
 juce_add_gui_app(sqn_render_probe

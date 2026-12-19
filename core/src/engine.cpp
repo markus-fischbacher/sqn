@@ -1,11 +1,11 @@
-#include "engine.h"
+#include "sqn/engine.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-#include "denormals.h"
-#include "math.h"
+#include "sqn/denormals.h"
+#include "sqn/math.h"
 
 namespace sqn {
 

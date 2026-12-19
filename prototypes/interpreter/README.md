@@ -1,5 +1,7 @@
 # Interpreter prototype and benchmark (Phase 0)
 
+> **Moved on 2026-12-19:** the library, tests, benchmark and tools now live in [`core/`](../../core/README.md) (Phase 1, package 2a). This directory keeps this historical record and the optional JUCE listening app (`app/`). Paths below (`src/sqn/`, `bench/`, `tests/`, `tools/`) mean `core/include/sqn/` plus `core/src/`, `core/bench/`, `core/tests/`, `core/tools/`. The test binary is now `sqn_core_tests` (was `sqn_tests`).
+
 This is a Phase 0 prototype for **Sine Qua Non (formula synthesizer)**. It answers one question from the plan:
 **how many voices fit into how much CPU** with a small bytecode interpreter, and is block-wise (SIMD-friendly)
 evaluation worth it? It is a measurement tool, not the product code.
@@ -21,18 +23,18 @@ Requirements: CMake 3.22 or newer, a C++20 compiler. The JUCE app downloads JUCE
 macOS (Apple Silicon only):
 
 ```sh
-cmake -S prototypes/interpreter -B build -G Xcode          # or: -G Ninja
+cmake -S core -B build -G Xcode          # or: -G Ninja
 cmake --build build --config Release
 ```
 
 Windows (Visual Studio 2022, x64):
 
 ```bat
-cmake -S prototypes/interpreter -B build -G "Visual Studio 17 2022" -A x64
+cmake -S core -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ```
 
-Add `-DSQN_BUILD_APP=ON` to also build the JUCE app. On Linux the app needs the packages listed in JUCE's
+To also build the JUCE app use `cmake -S prototypes/interpreter -B build -DSQN_BUILD_APP=ON`. On Linux the app needs the packages listed in JUCE's
 `docs/Linux Dependencies.md`.
 
 Run the tests: `ctest --test-dir build -C Release --output-on-failure`

@@ -8,11 +8,13 @@ What it does:
 
 1. 79 parameters in the planned order: `m1`-`m8`, `xy_x`, `xy_y`, 5 fixed, `k1`-`k64`. A button renames
    `k1`-`k16` at runtime (`updateHostDisplay` with `withParameterInfoChanged`). The renamed state is saved in the project.
-2. Live readout of all values (6 decimals) to check automation.
-3. Formula text field that logs every key that reaches it. Built-in right-click menu: cut/copy/paste/undo/redo.
-4. Echo server on `127.0.0.1`, port 47800 (next free one up to 47899), own thread. Started on the first
+2. A scrollable slider panel (right side of the window) with one slider per parameter, so Live's Configure
+   mode can pick them up (Live does not list the parameters on its own). Names follow the runtime rename.
+3. Live readout of all values (6 decimals) to check automation.
+4. Formula text field that logs every key that reaches it. Built-in right-click menu: cut/copy/paste/undo/redo.
+5. Echo server on `127.0.0.1`, port 47800 (next free one up to 47899), own thread. Started on the first
    `prepareToPlay` or editor open, never in the constructor, so a plugin scan opens no port.
-5. Transport readout from the play head: BPM, beats, bar, time signature, playing/recording/looping,
+6. Transport readout from the play head: BPM, beats, bar, time signature, playing/recording/looping,
    with a yes/NO flag per field that tells whether the host reports it at all.
 
 Audio: a quiet sine per MIDI note-on (no allocation, no locks in `processBlock`).

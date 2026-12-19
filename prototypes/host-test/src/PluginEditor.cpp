@@ -12,7 +12,7 @@ const char* yn (bool b) { return b ? "yes" : "NO "; }
 
 HostTestEditor::HostTestEditor (HostTestProcessor& p) : AudioProcessorEditor (p), proc (p)
 {
-    setSize (780, 760);
+    setSize (1200, 760);
     const juce::Font mono (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain));
 
     addAndMakeVisible (renameButton);
@@ -51,6 +51,16 @@ HostTestEditor::HostTestEditor (HostTestProcessor& p) : AudioProcessorEditor (p)
                       juce::dontSendNotification);
     addAndMakeVisible (keyTitle);
 
+    for (auto* p : proc.params)
+    {
+        sliderList.addAndMakeVisible (rows.add (new ParamRow (*p)));
+        rows.getLast()->setBounds (0, (rows.size() - 1) * 24, 360, 24);
+    }
+    sliderList.setSize (360, rows.size() * 24);
+    sliderView.setViewedComponent (&sliderList, false);
+    sliderView.setScrollBarsShown (true, false);
+    addAndMakeVisible (sliderView);
+
     startTimerHz (10);
     timerCallback();
 }
@@ -58,6 +68,8 @@ HostTestEditor::HostTestEditor (HostTestProcessor& p) : AudioProcessorEditor (p)
 void HostTestEditor::resized()
 {
     auto r = getLocalBounds().reduced (8);
+    sliderView.setBounds (r.removeFromRight (400));  // scrollable, one slider per parameter
+    r.removeFromRight (8);
     renameButton.setBounds (r.removeFromTop (28).removeFromLeft (360));
     r.removeFromTop (6);
     status.setBounds (r.removeFromTop (380));
@@ -117,6 +129,7 @@ void HostTestEditor::timerCallback()
 {
     renameButton.setButtonText (proc.isKnobGroupRenamed() ? "Rename k1-k16 back to k1..k16"
                                                           : "Rename k1-k16 to 'Ratio 1..16'");
+    for (auto* row : rows) row->refreshName();
     const auto st = buildStatus();
     if (st != status.getText())
         status.setText (st, false);

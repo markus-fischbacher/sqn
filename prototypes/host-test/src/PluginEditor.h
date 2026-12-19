@@ -14,6 +14,38 @@ public:
     }
 };
 
+// One parameter: name (follows runtime renames), slider with value text. The attachment sends
+// begin/end gesture and value to the host, which is what Live's Configure mode listens for.
+class ParamRow : public juce::Component
+{
+public:
+    explicit ParamRow (HostTestParam& p) : param (p), attachment (p, slider)
+    {
+        slider.setSliderStyle (juce::Slider::LinearHorizontal);
+        slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
+        addAndMakeVisible (name);
+        addAndMakeVisible (slider);
+        refreshName();
+    }
+    void refreshName()
+    {
+        const auto n = param.getName (64);
+        if (n != name.getText()) name.setText (n, juce::dontSendNotification);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        name.setBounds (r.removeFromLeft (90));
+        slider.setBounds (r);
+    }
+
+private:
+    HostTestParam& param;
+    juce::Label name;
+    juce::Slider slider;
+    juce::SliderParameterAttachment attachment;
+};
+
 class HostTestEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -32,4 +64,7 @@ private:
     juce::Label formulaInfo, keyTitle;
     juce::StringArray keyLines;
     bool keyLogDirty = false;
+    juce::Viewport sliderView;
+    juce::Component sliderList;
+    juce::OwnedArray<ParamRow> rows;
 };

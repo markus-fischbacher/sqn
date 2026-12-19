@@ -919,7 +919,7 @@ Sortiert nach Rolle. „Muss“ gehört in Phase 1, „Soll“ in das Science-Pa
 - **Unabhängige Referenz:** Jede eingebaute Funktion wird in Python mit hoher Genauigkeit (mpmath) nachgebaut. Der Test vergleicht die C++-Funktion damit. Das ist dein Sicherheitsnetz, weil du die Mathematik nicht selbst nachrechnest.
 - **Geschlossene Phase:** Sie wird gegen eine numerische Integration geprüft. Nach 10 Sekunden darf die Abweichung unter 1e-6 Umdrehungen liegen.
 - **Chaos:** Die ersten 10.000 Werte von Lorenz und logistischer Abbildung sind auf Mac und Windows bitgleich.
-- **Aliasing:** Gemessen und entschieden am 19.12.2026: Standard ist 4-faches Oversampling mit ADAA. Ein 5-kHz-Sinus durch tanh erreicht damit bei k = 27 (Extremfall) −57 dB Alias-Anteile gegenüber dem Grundton, knapp über dem Ziel von −60 dB, bei k = 10 −80 dB. Die Qualitätsoption mit 8-fachem Oversampling erreicht bei k = 27 −80 dB. Das Ziel von −60 dB gilt also für die Qualitätsoption, der Standard nimmt im Extremfall −57 dB in Kauf.
+- **Aliasing:** Gemessen und entschieden am 19.12.2026: Standard ist 4-faches Oversampling mit ADAA. Ein 5-kHz-Sinus durch tanh erreicht damit bei k = 27 (Extremfall) −57 dB Alias-Anteile gegenüber dem Grundton und verfehlt das Ziel von −60 dB knapp, bei k = 10 −80 dB. Die Qualitätsoption mit 8-fachem Oversampling erreicht bei k = 27 −80 dB. Das Ziel von −60 dB gilt also für die Qualitätsoption, der Standard nimmt im Extremfall −57 dB in Kauf.
 - **Bandbreiten-Prüfung:** Ein Testfall mit dem 1/x-Sinus auf einem Control-Rate-Slot muss die Warnung auslösen.
 
 **Entschieden:** Die vier Empfehlungen aus diesem Review sind übernommen.

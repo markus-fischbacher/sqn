@@ -83,8 +83,8 @@ Read `README.md` in this folder first for build, benchmark and design details.
       -57 dB (3 dB short of the -60 dB target; 8x gives -80 dB), and 32 voices cost about 20 % of one core,
       inside the 25 % budget. 2x + ADAA for mild drive (k <= 3: -94 dB at 5 kHz) or low notes; 8x as a "high quality"
       choice, it does not fit the budget for 32 voices of one heavy patch (33 to 36 %).
-    - The PLAN sentence "5 kHz sine, tanh, k = 27, aliasing below -60 dB" holds with 8x + ADAA only. Either relax it
-      to "up to 20 kHz, 4x" (-57 dB) or accept 8x for that case.
+    - Decided: the default 4x + ADAA accepts -57 dB in the 5 kHz / k = 27 worst case; the -60 dB target applies to
+      the 8x quality option (PLAN sentence updated).
     - Still open after the decision: the prototype's reference patches still use 2x, the prototype has no automatic
       default factor yet, and the oversampler should be SIMD-optimised.
 11. Unsure / not verified:

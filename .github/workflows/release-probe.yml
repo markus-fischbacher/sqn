@@ -1,0 +1,63 @@
+name: release probe
+
+# Release probe: tag -> build -> installer -> GitHub pre-release, with the host test plugin as payload.
+# Not notarized (no paid Apple Developer account). Mac only for now.
+on:
+  push:
+    tags: ['probe-v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and upload as workflow artifact, no release
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: macos-latest # arm64
+    env:
+      JUCE_TAG: '9.0.7' # keep in sync with prototypes/host-test/CMakeLists.txt
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: ver
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then v="${GITHUB_REF_NAME#probe-v}"; else v="0.0.0-dryrun"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: build/_deps-cache
+          key: juce-${{ env.JUCE_TAG }}
+      - name: Build (Release, VST3 + AU)
+        run: |
+          cmake -S prototypes/host-test -B build/host-test -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_BASE_DIR="$PWD/build/_deps-cache"
+          cmake --build build/host-test
+      - name: Package (verifies signatures, builds pkg, zip, checksums)
+        run: prototypes/host-test/package-mac.sh build/host-test "${{ steps.ver.outputs.version }}" dist
+      - name: Release notes
+        run: cp prototypes/host-test/INSTALL.md dist/NOTES.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: probe-${{ steps.ver.outputs.version }}
+          path: dist
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag' && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: probe-${{ needs.build.outputs.version }}
+          path: dist
+      - name: Create pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "$GITHUB_REF_NAME" --notes-file dist/NOTES.md \
+            dist/SQN-Host-Test-*.pkg dist/SQN-Host-Test-*.zip dist/SHA256SUMS.txt

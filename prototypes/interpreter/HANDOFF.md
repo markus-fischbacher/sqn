@@ -72,8 +72,8 @@ Read `README.md` in this folder first for build, benchmark and design details.
    - Limit values (256 nodes, depth 32, 32 temporaries, 4096 characters) are now fixed in spec v1.0 as parser/compiler
      limits (they bound compile time, not CPU). The worst case was measured (`sqn_bench --worst-case`, README): limits
      cannot keep a patch inside the 25 % budget, so spec v1.0 has a cost rule instead (see Next steps).
-2. **Licence:** no `LICENSE` file yet; AGPLv3 is decided, "-only" vs "-or-later" is not. Part of the repository
-   basics task (README, CONTRIBUTING, SECURITY.md).
+2. **Licence: decided** (AGPL-3.0-only, `LICENSE` in the repo root, SPDX line in the README). CONTRIBUTING and
+   SECURITY.md are still part of the repository basics task.
 3. **CI:** done for the prototype (see State). Windows/MSVC is not in the matrix yet; a Windows MSVC job is the planned next addition once Windows work resumes.
 4. Own math is 20 to 40 % slower than Apple's libm on the M3 (faster on x86). Optional later optimization:
    check that Apple Clang vectorizes the own-math loops (`-Rpass-missed=loop-vectorize` on `src/sqn/exec.cpp`),

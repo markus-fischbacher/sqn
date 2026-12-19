@@ -113,7 +113,7 @@ Kurzform der Spalte „aus dem Prototyp“: Der Prototyp liegt unter `prototypes
 
 ### Paket 11 – Texte
 
-- **Inhalt:** Fehlerkatalog für Parser und Prüfer (Kennung, Text Deutsch und Englisch, Hilfeseite als Markdown, Aufbau „was, wo, was tun“). Erste Referenz aus den Metadaten der Funktionsbibliothek (Name, Rollen, Einheit, Bereich, Beispiel, ein Satz, zweisprachig), ein CI-Test meldet fehlende Einträge. README und Systemanforderungen (nur Apple Silicon, Mindestversion aus Phase 0 prüfen). Begriffstabelle gilt (Rechenrate, nie „Takt“). Lizenzdateien (`LICENSE`, CONTRIBUTING, SECURITY.md).
+- **Inhalt:** Fehlerkatalog für Parser und Prüfer (Kennung, Text Deutsch und Englisch, Hilfeseite als Markdown, Aufbau „was, wo, was tun“). Erste Referenz aus den Metadaten der Funktionsbibliothek (Name, Rollen, Einheit, Bereich, Beispiel, ein Satz, zweisprachig), ein CI-Test meldet fehlende Einträge. README und Systemanforderungen (nur Apple Silicon, Mindestversion aus Phase 0 prüfen). Begriffstabelle gilt (Rechenrate, nie „Takt“). CONTRIBUTING und SECURITY.md, Lizenzhinweis im README aktuell halten (`LICENSE` existiert, AGPL-3.0-only).
 - **Ergebnis:** Test: jede Fehler-ID hat beide Sprachen und eine Hilfeseite.
 - **Abhängigkeiten:** Paket 2 (Fehler-IDs und Funktionsliste). Läuft parallel ab dann.
 - **Quelle:** PLAN „Dokumentation und Texte“ (Befunde, Doku-Aufgaben je Phase), SPEC (Fehler-IDs), HANDOFF Punkt 2 und „Next steps“ 3.
@@ -144,7 +144,7 @@ Weiter gilt: Jedes Paket ist ein oder mehrere PRs, Sonnet-Threads bauen, der Hau
 4. **Dateiformat für Patches und Presets** (Paket 7): Der Plan nennt es als offenen Punkt (Parameter, Rollen, Tooltip, Version). Das Patch-Format ist Pflicht in Phase 1, das Baustein-Format erst Phase 3. Ich schlage vor, das Patch-Format zuerst als kurze deutsche Spezifikation zur Freigabe vorzulegen.
 5. **Latenz 0 und die 3 bis 5 Samples Verzögerung der Oversampling-Filter** (Paket 4): Als „Latenz 0“ ohne Meldung akzeptieren, oder die Zahl fest melden, oder die Filter strenger minimalphasig machen. Der Plan hat Latenz 0 entschieden, die genaue Auslegung ist offen.
 6. **Qualitätsstufen:** Plan: Live (2×), Standard (4×), Hoch (8×). Entschieden ist, dass die Stufe die Latenz nie ändert. Offen: ob alle drei schon in Phase 1 als Schalter sichtbar sind oder nur der Standard.
-7. **Offene Punkte des Plans, die Phase 1 berühren:** „Größe des Parameter-Pools“ (64 bleiben, messen an echten Patches), „Standard-Oversampling und ob 32 Stimmen laufen“ (teils entschieden, auf dem M3 gemessen), `LICENSE`: AGPLv3-only oder -or-later (HANDOFF Punkt 2, nötig für das README in Paket 11).
+7. **Offene Punkte des Plans, die Phase 1 berühren:** „Größe des Parameter-Pools“ (64 bleiben, messen an echten Patches), „Standard-Oversampling und ob 32 Stimmen laufen“ (teils entschieden, auf dem M3 gemessen).
 8. **Patch-Tausch und Blockgrenzen** (Paket 4): in die Gleichheitsregel aufnehmen oder ausnehmen. Empfehlung: aufnehmen, wenn es ohne Umbau geht, sonst beschreiben.
 
 ## Risiken für Phase 1

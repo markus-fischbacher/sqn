@@ -167,7 +167,7 @@ Alle Parameter sind von Anfang an in der DAW automatisierbar, auch die Konstante
 
 **Stabile Zuordnung:** Die Zuordnung von Konstante zu Pool-Regler hängt an einer festen Kennung der Konstante im Patch und nicht an ihrer Position im Text. Ändert sich die Formel, behalten unveränderte Konstanten ihren Regler und damit ihre Automation. Wird eine Konstante gelöscht, warnt das Plugin, bevor ihre Automation ins Leere läuft.
 
-**Host-Verhalten:** DAWs lesen Parameternamen unterschiedlich oft, und manche zeigen eine Umbenennung zur Laufzeit erst nach dem Neuladen oder gar nicht. Das testen wir in Phase 0 in Ableton Live und Logic Pro. Als Rückfallebene zeigt die Plugin-Oberfläche die Namen, und die DAW kennt nur `k1` bis `k64`.
+**Host-Verhalten:** DAWs lesen Parameternamen unterschiedlich oft, und manche zeigen eine Umbenennung zur Laufzeit erst nach dem Neuladen oder gar nicht. Das testen wir in Phase 0 in Ableton Live und am Ende der Phase zusätzlich in Logic Pro. Als Rückfallebene zeigt die Plugin-Oberfläche die Namen, und die DAW kennt nur `k1` bis `k64`.
 
 ## Oberfläche: Patch-Canvas, Formeleditor, HiDPI
 
@@ -314,7 +314,7 @@ Dieser Abschnitt prüft den Plan aus Sicht eines Produzenten, der damit täglich
 - **Gleicher Pegel:** Alle Presets werden auf einen gemeinsamen Pegel normalisiert (Zielwert in Phase 1), sonst ist jedes Preset anders laut. Dazu kommt ein Master-Regler.
 - **Preset-Verwaltung:** Kategorien nach Instrumenttyp, Tags, Suche, Favoriten, Vor und Zurück, A/B-Vergleich, Initialisieren, Speichern unter. Der Preset-Name erscheint in der DAW.
 - **Latenz:** Das Plugin meldet jede Latenz korrekt an die DAW. Ziel ist null Latenz. Entsteht sie durch Oversampling, gibt es einen Modus ohne Latenz für Live-Spiel.
-- **Bedienung in der DAW:** Ableton zeigt im „Konfigurieren“-Modus und Logic in der Parameterliste die ersten Parameter. Deshalb stehen die 8 Macros und die wichtigsten Regler ganz oben in der Liste. Beim Tippen im Formeleditor dürfen keine Host-Tastenkürzel ausgelöst werden (die Leertaste startet sonst die Wiedergabe). Das testen wir in Live und Logic.
+- **Bedienung in der DAW:** Ableton zeigt im „Konfigurieren“-Modus und Logic in der Parameterliste die ersten Parameter. Deshalb stehen die 8 Macros und die wichtigsten Regler ganz oben in der Liste. Beim Tippen im Formeleditor dürfen keine Host-Tastenkürzel ausgelöst werden (die Leertaste startet sonst die Wiedergabe). Das testen wir in Live, am Ende der Phase auch in Logic.
 - **Fehlertoleranz:** Ein Tippfehler in der Formel lässt den letzten funktionierenden Klang weiterlaufen und zeigt am Slot eine klare Meldung.
 
 **Später**
@@ -501,7 +501,7 @@ Der Plan ist inhaltlich dicht, aber für eine einzelne Person sehr groß. Dieser
 
 **Meilensteine mit Wirkung nach außen**
 
-- **M1 nach Phase 1, „Klingt“:** Kick, Bass und Arp aus Presets, im Standalone und in Live und Logic spielbar. Hörprobe für dich.
+- **M1 nach Phase 1, „Klingt“:** Kick, Bass und Arp aus Presets, im Standalone und in Live spielbar, am Ende der Phase auch in Logic. Hörprobe für dich.
 - **M2 nach Phase 2, interne Beta:** Du nutzt das Plugin in eigenen Tracks (steht schon im Plan).
 - **M3 nach Phase 3, geschlossene Beta:** Externe Tester und der erste Einsteiger-Test. Ab hier gibst du Software an Dritte weiter. Die AGPLv3 deckt das ab, solange der Quellcode zu jeder weitergegebenen Version öffentlich ist.
 - **M4 nach Phase 5, Release.**
@@ -686,15 +686,17 @@ Dieser Abschnitt stammt aus dem QA-Review. Er legt fest, woran wir erkennen, das
 | Windows | Ableton Live | VST3 |
 | Linux | keine (nur Build, nicht getestet) | VST3, nur gebaut, nicht getestet und nicht unterstützt; `pluginval` in der CI |
 
+**Reihenfolge der Tests (entschieden am 19.12.2026):** Während einer Phase wird nur in Ableton Live getestet. Logic Pro kommt am Ende jeder Phase dazu, und erst danach gilt das Gate als bestanden. Logic bleibt Pflicht-DAW für jeden Release.
+
 Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht unterstützt. Voraussetzung sind aktuelle Betriebssysteme. Die genauen Mindestversionen legen wir in Phase 0 fest, abhängig von JUCE und den Anforderungen der beiden DAWs. Weitere DAWs (Reaper, Bitwig, FL Studio) testen die Beta-Tester, sie sind keine Pflicht.
 
 **Abnahmekriterien je Phase** (Vorschlag, in Phase 0 mit Messwerten füllen)
 
 | Phase | Gate bestanden, wenn |
 | --- | --- |
-| 0 Prototyp | Sprach-Spezifikation freigegeben. Benchmark liefert das Rechenbudget. Render-Probe hält 60 Bilder pro Sekunde auf dem M3 Pro und dem Windows-Notebook. Parameter-Test und Socket-Test in Live und Logic ausgewertet. |
+| 0 Prototyp | Sprach-Spezifikation freigegeben. Benchmark liefert das Rechenbudget. Render-Probe hält 60 Bilder pro Sekunde auf dem M3 Pro und dem Windows-Notebook. Parameter-Test und Socket-Test in Live ausgewertet, am Ende der Phase auch in Logic. |
 | 1 Kern-Synth | Alle Presets rendern ohne NaN, Knackser und Clipping. Aliasing und Pegel im Grenzwert. Patch speichern und laden ist verlustfrei. Ein langer Dauerlauf ist kein Gate-Kriterium und wird nur bei Bedarf lokal getestet. pluginval und VST3-Validator bestanden. |
-| 2 Morph und Oberfläche | Parameter-Automation in Live (VST3) und Logic (AU) verlustfrei aufgezeichnet und abgespielt. Oberfläche bei 100, 150 und 200 Prozent Skalierung und bei Monitorwechsel korrekt. Undo und Redo über alle Befehle bestanden. Einfach-Ansicht von Einsteigern ohne Hilfe bedienbar (siehe Abschnitt Bedienung für Einsteiger). |
+| 2 Morph und Oberfläche | Parameter-Automation in Live (VST3) und, am Ende der Phase, in Logic (AU) verlustfrei aufgezeichnet und abgespielt. Oberfläche bei 100, 150 und 200 Prozent Skalierung und bei Monitorwechsel korrekt. Undo und Redo über alle Befehle bestanden. Einfach-Ansicht von Einsteigern ohne Hilfe bedienbar (siehe Abschnitt Bedienung für Einsteiger). |
 | 3 Content und Würfel | 10 000 Würfe: Anteil abgelehnter Patches gemessen, keine stillen oder zu lauten Ergebnisse ausgegeben. Gleiche Seeds ergeben gleiche Patches. Jeder Baustein hat Tooltip und Referenz-Wiedergabe. |
 | 4 MCP-Server | Protokoll-Test gegen den offiziellen Inspector. Negativtests: falsches Token, falscher Origin, zu große Anfrage, Zugriff auf geschlossene Instanz. Zwei Instanzen gleichzeitig ohne Vermischung. |
 | 5 Release | Installation und Deinstallation auf sauberen Rechnern mit macOS und Windows. Der Linux-Build läuft in der CI durch. Mac-Build signiert und notarisiert, Windows-Build signiert. Keine offenen Fehler der Klasse A oder B. Lizenzliste vollständig. |
@@ -785,7 +787,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 Das Review hat Lücken geschlossen (Formelsprache, Threading, Notenverlauf, Determinismus, MCP-Sicherheit). Alle Punkte sind entschieden:
 
 1. **Formelsprache ohne Schleifen und ohne eigenen Zustand:** Entschieden, weil sie Echtzeit-Sicherheit garantiert. Der Preis ist, dass Nutzer Zustand nur über eingebaute Operatoren bekommen.
-2. **Rechenbudget:** Der Wert (wie viele Stimmen bei welcher CPU-Last mindestens laufen) wird in Phase 0 aus Messungen auf M3 Pro und Windows-Notebook festgelegt. Er entscheidet, ob der Interpreter reicht oder ob wir optimieren. Entschieden am 19.12.2026 für den M3 Pro: 32 Stimmen des schwersten Referenz-Patches bei 48 kHz und 128 Samples unter 25 % eines Kerns. Gemessen mit dem Interpreter-Prototyp (Block-Auswertung, eigene Mathe): 4,2 bis 4,7 %, also etwa 5-fache Reserve für Oversampling, ADAA und Effekte. Das Windows-Notebook wird vorerst nicht gemessen.
+2. **Rechenbudget:** Der Wert (wie viele Stimmen bei welcher CPU-Last mindestens laufen) wird in Phase 0 aus Messungen auf M3 Pro und Windows-Notebook festgelegt. Er entscheidet, ob der Interpreter reicht oder ob wir optimieren. Entschieden am 19.12.2026 für den M3 Pro: 32 Stimmen des schwersten Referenz-Patches bei 48 kHz und 128 Samples unter 25 % eines Kerns. Gemessen mit dem Interpreter-Prototyp (Block-Auswertung, eigene Mathe, nach der Spec-Angleichung): 2,8 bis 4,2 %, also etwa 6-fache Reserve für Oversampling, ADAA und Effekte. Das Windows-Notebook wird vorerst nicht gemessen.
 3. **Ein MCP-Server pro DAW-Prozess statt pro Instanz:** Entschieden.
 4. **Release-Schnitt:** Die erste öffentliche Version enthält den MCP-Server (siehe Phasen).
 5. **Parameter-Pool:** Wenn eine DAW Umbenennungen zur Laufzeit ignoriert, zeigt die Plugin-Oberfläche die Namen und die DAW `k1` bis `k64`. Entschieden.
@@ -940,11 +942,11 @@ Der Host-Experte hat den Plan gegen das übliche Verhalten von Ableton Live, Log
 | Transport steht | Steht der Host-Transport, bleibt die Songposition stehen. Spielst du dann Noten, wäre beat eingefroren und alle Pump- und Rhythmus-Formeln klängen starr. | Bei stehendem Transport läuft ein interner Beat-Zähler mit dem letzten bekannten Tempo (sonst 120 BPM) weiter. Beim Start des Transports rastet er auf die Host-Position ein. Die Standalone-App nutzt denselben Beat-Zähler. |
 | Latenz | Oversampling mit linearer Phase erzeugt Latenz. Ändert sich die gemeldete Latenz zur Laufzeit, unterbrechen manche Hosts das Audio. Ein Limiter mit Vorausschau meldet ebenfalls Latenz. | Der Synth meldet Latenz 0: Oversampling mit minimaler Phase, Limiter ohne Vorausschau oder mit fester, einmal gemeldeter Latenz. Die Qualitätsstufe ändert die Latenz nie. |
 | Scan und MCP-Server | Hosts erzeugen beim Scannen Instanzen, ohne sie je zu benutzen. Würde dabei der MCP-Server starten, öffnet jeder Scan einen Port. Manche Hosts (zum Beispiel Bitwig) lassen Plugins in eigenen Prozessen laufen, dann gäbe es mehrere Server. | Der Server startet nur, wenn der MCP-Schalter an ist (Standard: aus), und nicht in der Konstruktor-Phase. Der Port wird dynamisch vergeben und in der Instanzliste eingetragen, mit Sperrdatei gegen Doppelbelegung. Der Start des Plugins bleibt schnell, ohne schwere statische Initialisierung. |
-| Parameterliste | Die Zahl der Parameter ist hoch (64 Pool-Regler, 8 Macros, XY, feste Regler, Effekte). Hosts zeigen lange Listen unterschiedlich, und manche haben Grenzen oder kürzen Namen. | Reihenfolge nach Wichtigkeit: Macros, XY-Pad, Effekte, feste Regler, dann der Pool. Parameternamen kurz und mit eindeutigem Anfang. Live und Logic werden in Phase 0 mit der vollen Liste getestet. |
+| Parameterliste | Die Zahl der Parameter ist hoch (64 Pool-Regler, 8 Macros, XY, feste Regler, Effekte). Hosts zeigen lange Listen unterschiedlich, und manche haben Grenzen oder kürzen Namen. | Reihenfolge nach Wichtigkeit: Macros, XY-Pad, Effekte, feste Regler, dann der Pool. Parameternamen kurz und mit eindeutigem Anfang. Live (während der Phase) und Logic (am Ende der Phase) werden in Phase 0 mit der vollen Liste getestet. |
 | Änderungen als Gesten | Ändert die Oberfläche, der Würfel oder ein MCP-Befehl einen Regler, muss der Host das als Geste erfahren, sonst nimmt Live keine Automation auf. Würfelt der Würfel 64 Regler auf einmal, entstehen sonst 64 Automationsereignisse. | Jede Änderung von innen läuft mit Beginn und Ende einer Geste. Der Würfel und MCP-Befehle schreiben nur dann Automation, wenn der Host sie aufnimmt. Das Dauer-Melden an den Host ist auf wenige Aufrufe pro Sekunde begrenzt. |
 | Schwanz und Leerlauf | Die Länge des Ausklangs hängt von Hall, Delay-Rückkopplung und der Amp-Formel ab, und die ist beliebig. Meldet das Plugin zu wenig, schneidet ein Bounce den Schwanz ab. Meldet es zu viel, rechnet es endlos. | Die Schwanzlänge wird aus den aktuellen Effekt-Einstellungen berechnet (bis der Pegel unter minus 80 dB fällt), mit einer Obergrenze von zehn Sekunden. Ohne Stimmen und ohne Schwanz rechnet das Plugin nichts und meldet Stille, damit die CPU-Anzeige im Leerlauf bei null liegt. |
 | Offline-Bounce | Beim Bounce rechnet der Host schneller als in Echtzeit und mit anderen Blockgrößen. Eine „bessere Qualität“ nur im Bounce widerspricht der Regel, dass Echtzeit und Offline gleich klingen. | Keine eigene Offline-Qualität. Blockgrößen von 1 Sample bis über 8192 Samples und Blöcke mit null Samples werden vertragen. Der Samplerate-Wechsel nach dem Start baut alles außerhalb des Audio-Threads neu auf. |
-| Tastatur und Formeleingabe | Live und Logic fangen Tasten für eigene Zwecke ab (Leertaste, Buchstaben als Klaviatur, Befehle). Auf der deutschen Tastatur ist ^ eine Tottaste, und eckige und geschweifte Klammern brauchen AltGr, das Hosts als Strg+Alt behandeln können. | Die Formelsprache braucht nur Zeichen ohne Sondertasten: Potenz gibt es als pow(x, y) und als ^, Klammern sind nur runde. Zahlen haben immer einen Punkt, unabhängig von der Spracheinstellung. Kopieren, Einfügen und Rückgängig gibt es zusätzlich im Rechtsklick-Menü, falls der Host die Tasten abfängt. Phase 0 testet das Tippen einer langen Formel in Live und Logic. |
+| Tastatur und Formeleingabe | Live und Logic fangen Tasten für eigene Zwecke ab (Leertaste, Buchstaben als Klaviatur, Befehle). Auf der deutschen Tastatur ist ^ eine Tottaste, und eckige und geschweifte Klammern brauchen AltGr, das Hosts als Strg+Alt behandeln können. | Die Formelsprache braucht nur Zeichen ohne Sondertasten: Potenz gibt es als pow(x, y) und als ^, Klammern sind nur runde. Zahlen haben immer einen Punkt, unabhängig von der Spracheinstellung. Kopieren, Einfügen und Rückgängig gibt es zusätzlich im Rechtsklick-Menü, falls der Host die Tasten abfängt. Phase 0 testet das Tippen einer langen Formel in Live, am Ende der Phase auch in Logic. |
 | Fenster und Zeichnen | Hosts öffnen und schließen das Fenster oft, Windows-Hosts haben pro Monitor eine andere Skalierung, und OpenGL-Zeichnen kollidiert in manchen Hosts mit mehreren Fenstern. Das billige Windows-Notebook rechnet vermutlich ohne Grafikbeschleunigung. | Der Prozessor arbeitet vollständig ohne Fenster, der Zustand der Oberfläche liegt im Prozessor. Kein OpenGL im Plugin, zuerst wird mit dem Software-Zeichner gemessen (die Render-Probe aus „Qualität“). Die Fenstergröße ist frei, mit festem Seitenverhältnis, und wird im Zustand gespeichert. |
 | MIDI | VST3 und AU transportieren Controller unterschiedlich. Hosts schicken Alle-Noten-aus und Controller-Reset, und einige setzen den Pitch-Bend-Bereich per RPN. | Pitch-Bend, Modrad, Sustain (CC 64), Alle-Noten-aus (CC 123) und Controller-Reset (CC 121) werden in jedem Host getestet. Der RPN für den Bend-Bereich wird angenommen und setzt die Plugin-Einstellung. MPE bleibt später. |
 | Mac-Architekturen | Der Mac-Build ist nur für Apple Silicon (arm64). Intel-Macs werden nicht unterstützt. | Nur arm64, kein Universal Binary. Das Plugin lädt nur in nativen Apple-Silicon-Hosts, Live und Logic laufen dort nativ. Die Voraussetzung steht in den Systemanforderungen und im Schnellstart. |
@@ -953,14 +955,14 @@ Der Host-Experte hat den Plan gegen das übliche Verhalten von Ableton Live, Log
 
 ### Host-Testliste
 
-Diese Liste läuft in Phase 0 mit dem Prototyp und danach vor jedem Release. Hosts: Live auf dem M3 (VST3 und AU), Logic Pro auf dem M3 (AU), Live auf dem Windows-Notebook (VST3), Standalone auf beiden Rechnern.
+Diese Liste läuft in Phase 0 mit dem Prototyp und danach vor jedem Release. Während einer Phase testen wir nur in Live, Logic kommt am Ende jeder Phase dazu, bevor das Gate als bestanden gilt. Hosts: Live auf dem M3 (VST3 und AU), Logic Pro auf dem M3 (AU), Live auf dem Windows-Notebook (VST3), Standalone auf beiden Rechnern.
 
 - **Scan und Start:** Das Plugin erscheint, lädt schnell und öffnet beim Scan keinen Port.
 - **Speichern und Laden:** Projekt speichern, schließen, öffnen. Klang ist gleich, auch bei einem Bounce direkt nach dem Öffnen.
 - **Automation:** Regler aufnehmen und abspielen. Würfel und Macros als Gesten. Eine Konstante umbenennen und löschen.
 - **Bounce:** Echtzeit gegen Offline vergleichen, mit Hall-Schwanz und Wechsel der Blockgröße.
 - **Transport:** Start, Stopp, Sprung, Loop, Tempo-Änderung. Noten bei stehendem Transport.
-- **Tippen:** Lange Formel mit Leerzeichen, Klammern und Punkt in Live und Logic. Kopieren und Einfügen.
+- **Tippen:** Lange Formel mit Leerzeichen, Klammern und Punkt in Live (Logic am Ende der Phase). Kopieren und Einfügen.
 - **Fenster:** Öffnen, Schließen, Größe ändern, Monitor wechseln, zwei Instanzen gleichzeitig.
 - **MIDI:** Pitch-Bend, Modrad, Sustain, Alle-Noten-aus, Legato und Mono.
 - **Validatoren:** pluginval, VST3-Validator und auval ohne Fehler.

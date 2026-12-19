@@ -270,7 +270,7 @@ Die gesamte KI-Anbindung läuft über einen MCP-Server im Plugin, der nach der S
 - **Ein Server pro DAW-Prozess:** Er hält die Instanzliste, vermeidet Port-Konflikte bei vielen Spuren und läuft, solange mindestens eine Instanz lebt. Instanzen melden sich an und ab.
 - **Message-Thread:** Anfragen gehen an den Message-Thread (siehe Threading). Ist er blockiert, etwa durch einen modalen Dialog, antwortet der Server mit einem klaren Fehler, statt zu hängen.
 - **Begrenzungen:** Maximale Anfragegröße, Rate-Limit und die Formel-Grenzen des Prüfers gelten auch für MCP.
-- **Host-Einschränkungen:** Manche DAWs oder Betriebssysteme schränken lauschende Sockets in Plugins ein (Firewall-Hinweis, Sandbox). Das testen wir in Phase 0 auf macOS und Windows. **Ergebnis Live auf dem M3 Pro (19.12.2026):** Der Server auf 127.0.0.1 (Ports ab 47800) antwortet, es erscheint kein Firewall-Dialog, zwei Instanzen bleiben getrennt, und der Port ist nach Löschen der Instanz und nach Beenden von Live frei. Beim Plugin-Scan wird kein Port geöffnet. Logic ist noch nicht getestet, Windows zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon.
+- **Host-Einschränkungen:** Manche DAWs oder Betriebssysteme schränken lauschende Sockets in Plugins ein (Firewall-Hinweis, Sandbox). Das testen wir in Phase 0 auf macOS und Windows. **Ergebnis Live auf dem M3 Pro (19.12.2026):** Der Server auf 127.0.0.1 (Ports ab 47800) antwortet, es erscheint kein Firewall-Dialog, zwei Instanzen bleiben getrennt, und der Port ist nach Löschen der Instanz und nach Beenden von Live frei. Beim Plugin-Scan wird kein Port geöffnet. Logic bestanden (Test 19.12.2026), Windows zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon.
 
 **Offen für die Umsetzung:** Ob eine fertige C++-Bibliothek für MCP 2.0 existiert, ist ungeklärt. Falls nicht, bauen wir die kleine HTTP-Schicht auf JSON-RPC selbst. Nicht jeder Client verbindet sich direkt mit einem lokalen Server, manche brauchen eine kleine Brücke. Beides prüfen wir zu Beginn gegen den dann aktuellen Stand.
 
@@ -310,7 +310,7 @@ Dieser Abschnitt prüft den Plan aus Sicht eines Produzenten, der damit täglich
 - **Mono, Legato und Glide:** 808-Slides und Bass-Linien brauchen einen monophonen Modus mit Portamento.
 - **Phase pro Note:** Ein Kick muss bei jedem Treffer gleich beginnen, sonst schwankt die Wucht. Pro Slot gibt es den Schalter „Phase zurücksetzen“. Pads laufen frei.
 - **Spielhilfen:** `vel`, Modulationsrad, Aftertouch, Pitch-Bend (Bereich einstellbar) und Sustain-Pedal sind Formel-Eingaben, damit sich der Synth spielen lässt.
-- **Tempo-Bezug:** `beat` treibt Pump-Effekte (Sidechain-Gefühl) und Gate-Muster. Sie bleiben zum Transport synchron, auch nach Loop-Sprüngen. Live meldet Taktart (3/4, 7/8, 6/8, Wechsel), Tempo-Wechsel, Sprung und Loop zuverlässig (Test 19.12.2026), bei stehendem Transport klingen Noten, und Tempo und Taktart sind vorhanden. Logic ist noch offen.
+- **Tempo-Bezug:** `beat` treibt Pump-Effekte (Sidechain-Gefühl) und Gate-Muster. Sie bleiben zum Transport synchron, auch nach Loop-Sprüngen. Live meldet Taktart (3/4, 7/8, 6/8, Wechsel), Tempo-Wechsel, Sprung und Loop zuverlässig (Test 19.12.2026), bei stehendem Transport klingen Noten, und Tempo und Taktart sind vorhanden. Logic meldet die Taktart ebenfalls (Test 19.12.2026).
 - **Gleicher Pegel:** Alle Presets werden auf einen gemeinsamen Pegel normalisiert (Zielwert in Phase 1), sonst ist jedes Preset anders laut. Dazu kommt ein Master-Regler.
 - **Preset-Verwaltung:** Kategorien nach Instrumenttyp, Tags, Suche, Favoriten, Vor und Zurück, A/B-Vergleich, Initialisieren, Speichern unter. Der Preset-Name erscheint in der DAW.
 - **Latenz:** Das Plugin meldet jede Latenz korrekt an die DAW. Ziel ist null Latenz. Entsteht sie durch Oversampling, gibt es einen Modus ohne Latenz für Live-Spiel.
@@ -696,18 +696,18 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | --- | --- |
 | 0 Prototyp | Sprach-Spezifikation freigegeben. Benchmark liefert das Rechenbudget. Render-Probe hält 60 Bilder pro Sekunde auf dem M3 Pro und dem Windows-Notebook. Parameter-Test und Socket-Test in Live ausgewertet, am Ende der Phase auch in Logic. |
 
-*Stand 19.12.2026 (Phase 0, Gate noch nicht bestanden):*
+*Stand 19.12.2026 (Phase 0, Gate für Apple Silicon bestanden):*
 
 | Prüfpunkt | Stand |
 | --- | --- |
 | Render-Probe, 60 Bilder pro Sekunde auf dem M3 Pro | bestanden (19.12.2026). Windows-Notebook zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon. |
 | Parameter-Test und Socket-Test in Live (AU und VST3) | bestanden (19.12.2026), mit den Folgen aus dem Host-Review |
-| Parameter-Test und Socket-Test in Logic | offen, am Ende der Phase |
-| Sprach-Spezifikation | freigegeben (19.12.2026), v1.0; offen nur Taktart in Logic (`docs/SPEC-formelsprache-v1.0.md`) |
+| Parameter-Test und Socket-Test in Logic | bestanden (19.12.2026), alle Tests ok |
+| Sprach-Spezifikation | freigegeben (19.12.2026), v1.0; Taktart aus der DAW entschieden (`docs/SPEC-formelsprache-v1.0.md`) |
 | Release-Probe | bestanden (19.12.2026), ohne Notarisierung: Tag → CI-Build → ad-hoc signiert → unsigniertes .pkg → GitHub-Pre-Release probe-v0.0.1, Download, Installation und Laden in Live erfolgreich |
 | Alle Windows-Teile (Notebook, Rechenbudget, Render-Probe, Host-Test, MSVC-Build) | zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon |
 
-Das Phase-0-Gate wird vorerst für den M3 Pro bewertet. Die Windows-Teile werden nachgeholt, sobald die Arbeit an Windows wieder aufgenommen wird. Windows bleibt Zielplattform.
+**Das Phase-0-Gate ist für Apple Silicon (M3 Pro) bestanden (19.12.2026).** Alle Windows-Teile sind zurückgestellt und müssen nachgeholt werden, bevor Windows unterstützt wird. Windows bleibt Zielplattform.
 | 1 Kern-Synth | Alle Presets rendern ohne NaN, Knackser und Clipping. Aliasing und Pegel im Grenzwert. Patch speichern und laden ist verlustfrei. Ein langer Dauerlauf ist kein Gate-Kriterium und wird nur bei Bedarf lokal getestet. pluginval und VST3-Validator bestanden. |
 | 2 Morph und Oberfläche | Parameter-Automation in Live (VST3) und, am Ende der Phase, in Logic (AU) verlustfrei aufgezeichnet und abgespielt. Oberfläche bei 100, 150 und 200 Prozent Skalierung und bei Monitorwechsel korrekt. Undo und Redo über alle Befehle bestanden. Einfach-Ansicht von Einsteigern ohne Hilfe bedienbar (siehe Abschnitt Bedienung für Einsteiger). |
 | 3 Content und Würfel | 10 000 Würfe: Anteil abgelehnter Patches gemessen, keine stillen oder zu lauten Ergebnisse ausgegeben. Gleiche Seeds ergeben gleiche Patches. Jeder Baustein hat Tooltip und Referenz-Wiedergabe. |

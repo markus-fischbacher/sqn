@@ -40,6 +40,8 @@ enum InputId : int {
     kInVel,        // velocity 0..1
     kInFreq,       // note frequency in Hz
     kInSampleRate, // sample rate in Hz
+    kInBeatFrac,   // fractional part of beat, 0..1
+    kInBar,        // position in the bar, 0..beats per bar
     kInKnob0,      // k1..k64
     kInMacro0 = kInKnob0 + kNumKnobs,  // m1..m8
     kInSlot0 = kInMacro0 + kNumMacros, // s1..s8
@@ -49,6 +51,9 @@ enum InputId : int {
 enum class Op : uint8_t {
     Copy, Neg, Add, Sub, Mul, Div, Pow, Mod, Lt, Le, Gt, Ge, Eq, Ne, Min, Max, Clamp, Select,
     Sin, Cos, Tanh, Exp, Log, Sqrt, Abs, Floor,
+    // Stateless functions of the spec's function library (docs/SPEC-formelsprache-v1.0.md).
+    Sign, Ceil, Round, Frac, Exp2, Log2, Sin1, Cos1, Tan, Arcsin, Arccos, Arctan,
+    Tri, Saw, Sqr, Wrapdist, Smoothstep, Gauss, Mtof, Ftom, Db,
     // Stateful ADAA variants of Tanh and Clamp, only emitted in Shaper slots. The n-th ADAA
     // instruction in code order owns history value n (the previous argument, per voice).
     TanhAdaa, ClampAdaa,
@@ -93,10 +98,11 @@ struct Program {
 
 // Inputs that change inside a block (the rest is constant while a voice plays).
 inline bool isVarying(int id) {
-    return id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInPhase || id >= kInSlot0;
+    return id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInBeatFrac || id == kInBar || id == kInPhase || id >= kInSlot0;
 }
 
 const char* opName(Op op);
+int opArity(Op op);  // number of operands the instruction reads (1 to 3)
 std::string disassemble(const Program& p);
 
 }  // namespace sqn

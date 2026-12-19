@@ -129,6 +129,8 @@ public:
     void setEvalMode(EvalMode m) { mode_ = m; }
     void setMath(MathKind m) { math_ = m; }
     void setMacro(int index, float value);
+    // Beats per bar for the `bar` input (4 = 4/4). Message thread or before rendering, like setMacro.
+    void setBeatsPerBar(double beats) { beatsPerBar_ = beats >= 1.0 && beats <= 64.0 ? beats : 4.0; }
 
     void noteOn(int note, float velocity);
     void noteOff(int note);
@@ -197,6 +199,7 @@ private:
     uint64_t rng_ = 0x853c49e6748fea9bull;
     uint64_t beatSamples_ = 0;
     double bpm_ = 120.0;
+    double beatsPerBar_ = 4.0;
     double dcX_[2] = {0, 0}, dcY_[2] = {0, 0};
 
     // Scratch memory, allocated in prepare().

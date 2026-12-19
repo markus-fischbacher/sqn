@@ -2,6 +2,17 @@
 
 2026-12-19 · Markus Fischbacher
 
+**Version:** 1.0.1 (19.12.2026). Die Sprachversion im Patch bleibt 1.
+
+### Änderungen in 1.0.1 (19.12.2026)
+
+Klarstellungen zur Funktionsbibliothek, entschieden von Markus Fischbacher. Kein Patch ändert sich, weil bisher keine Formel diese Funktionen nutzt.
+
+- `ramp` ist aus der Sprache gestrichen. `clamp` und `smoothstep` decken den Zweck ab.
+- `saw` startet bei 0 (Abschnitt „Klarstellungen zur Funktionsbibliothek“).
+- A4 für `mtof` und `ftom` ist eine Einstellung des Plugins, Standard 440 Hz.
+- Festgelegt: `sign(0)`, `frac` bei negativen Zahlen, `gauss`, `smoothstep` mit `b ≤ a`, `x` im Shaper, Form von `tri` und `sqr`.
+
 **Status:** Freigegeben am 19.12.2026 von Markus Fischbacher. Alle Entscheidungen getroffen.
 
 ## Zweck und Geltungsbereich
@@ -116,7 +127,7 @@ Vergleiche sind nötig, weil der Plan stückweise Formeln (Achterbahn) und Schwe
 | `vel` | Anschlagstärke | 0 bis 1 | einfach |
 | `sr` | Samplerate des Slots nach Oversampling | Hz | — |
 | `ph` | Phase, nur in Osc-Slots | Umdrehungen 0 bis 1 | doppelt |
-| `x` | Eingangssignal, nur in Shaper-Slots | −1 bis 1 | einfach |
+| `x` | Eingangssignal, nur in Shaper-Slots. Ausgang des nächsten Osc- oder Shaper-Slots darunter, 0 wenn keiner da ist | −1 bis 1 | einfach |
 | `k1`–`k64` | Regler | Bereich je Regler | einfach |
 | `m1`–`m8` | Macros | 0 bis 1 | einfach |
 | `s1`–`s8` | Slot-Ausgänge, nur kleinere Slot-Nummern | Einheit der Rolle des Quellslots | einfach |
@@ -133,12 +144,27 @@ Jede Funktion ist total: Sie liefert für jede Eingabe eine endliche Zahl (Regel
 | Trigonometrie in Umdrehungen | `sin1` `cos1` (eine Umdrehung = eine Periode) |
 | Trigonometrie in Radiant | `sin` `cos` `tan` `arcsin` `arccos` `arctan` `tanh` |
 | Wellen in Umdrehungen | `tri` `saw` `sqr(ph, breite)` `wrapdist(x, c)` (Kreisabstand) |
-| Kurven | `smoothstep(a, b, x)` `ramp` `gauss(d, breite)` |
-| Musik | `mtof(n)` (Notennummer zu Hz, A4 einstellbar), `ftom(f)`, `db(x)` (dB zu linear) |
+| Kurven | `smoothstep(a, b, x)` `gauss(d, breite)` |
+| Musik | `mtof(n)` (Notennummer zu Hz, A4 ist eine Plugin-Einstellung, Standard 440 Hz), `ftom(f)`, `db(x)` (dB zu linear) |
 | Mit Zustand | `integ(x)` (Integrator, Ersatz für `∫ x dt`), `delay(x, sek)`, `smooth(x, sek)`, `hold(x, trig)` |
 | Bausteine | Aufruf wie Funktionen, z. B. `heartbeat(...)`, Argumente laut Metadaten |
 
 `round` rundet halbe Werte von null weg. Das muss festliegen, weil `round(0.5)` sonst je nach Bibliothek 0 oder 1 liefert.
+
+#### Klarstellungen zur Funktionsbibliothek (1.0.1)
+
+| Funktion | Festlegung | Warum |
+|---|---|---|
+| `sign(x)` | −1, 0 oder 1; `sign(0)` = 0 | Die übliche Definition, und 0 bleibt neutral |
+| `frac(x)` | `x − floor(x)`, immer 0 bis 1; `frac(−0,25)` = 0,75 | Wie `mod(x, 1)`, damit beide dasselbe liefern |
+| `tri(x)` | Eingang in Umdrehungen. 0 bei 0, +1 bei 0,25, 0 bei 0,5, −1 bei 0,75 | Gleiche Phasenlage wie `sin1`, und sie folgt `arcsin(sin)` aus dem Plan |
+| `saw(x)` | `2·frac(x + 0,5) − 1`. 0 bei Phase 0, steigt bis kurz vor 0,5 auf +1, springt auf −1, steigt zurück auf 0 | Kein Sprung am Notenanfang, gleiche Phasenlage wie `sin1` und `tri` |
+| `sqr(x, breite)` | +1 solange `frac(x)` kleiner als `breite` ist, sonst −1; `breite` wird auf 0 bis 1 begrenzt | Pulsbreite einstellbar, 0,5 ist ein normales Rechteck |
+| `gauss(d, breite)` | `exp(−0,5·(d/breite)²)`, Spitze 1, `breite` ist die Standardabweichung. `breite` 0 folgt der Divisionsregel | Die übliche Glockenkurve, die Spitze bleibt bei 1 |
+| `smoothstep(a, b, x)` | Bei `a == b` eine harte Stufe bei `a`, bei `b < a` die fallende Kurve (Divisionsregel) | Nie ein Fehler oder NaN, und beide Richtungen sind brauchbar |
+| `mtof`, `ftom` | A4 ist eine Einstellung des Plugins (Name „Stimmton A4“), Standard 440 Hz, keine Eingabe der Formel | Ein Stimmton gilt für das ganze Instrument, nicht für eine einzelne Formel |
+
+`tri`, `saw` und `sqr` sind einfache (naive) Kurven und nicht bandbegrenzt. Bandbegrenzte Wellen kommen später als Baustein.
 
 ### Verkettung und Raten
 
@@ -275,7 +301,7 @@ Alle zehn Vorschläge des Entwurfs sind bestätigt und gelten als Regeln der Spr
 | Namen | Kleinbuchstaben, Groß- und Kleinschreibung zählt, keine Kommentare in Version 1 |
 | Vorrang | `-2^2` = −4, `^` rechts gebunden, Vergleiche nicht verkettbar |
 | Eingänge | `t_off` ist 0 solange gehalten, `vel` und `m1`–`m8` von 0 bis 1, Shaper-Eingang heißt `x` |
-| Funktionen | `sin1`/`cos1` in Umdrehungen, `gauss`, `ramp`, `delay`, `smooth`, `hold` als Namen, `round` von null weg |
+| Funktionen | `sin1`/`cos1` in Umdrehungen, `gauss`, `delay`, `smooth`, `hold` als Namen, `round` von null weg |
 | Raten | Control-Rate etwa alle 32 Samples, lineare Interpolation an der Kante zu Audio-Rate |
 | Grenzen | 256 Knoten, Tiefe 32, 32 Zwischenwerte, 4096 Zeichen, höchstens 16 Operatoren mit Zustand pro Slot |
 | Gate | Hysterese bei 0,45 und 0,55 |

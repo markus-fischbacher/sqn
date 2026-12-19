@@ -27,6 +27,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 build/sqn_bench --voices 1 --blocks 10 --mode block --math sqn   # render hashes
 build/sqn_bench --quick                                          # about 20 s
+build/sqn_bench --functions                                      # ns per call of every function (audio rate)
 ```
 
 Reference render hashes (must be identical on every compiler and CPU, CI checks them): `kick 9e7f9d79ff714aef`,

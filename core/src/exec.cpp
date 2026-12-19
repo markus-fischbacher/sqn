@@ -51,6 +51,27 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             case Op::Sqrt: for (int i = 0; i < n; ++i) d[i] = O::sqrt(a[i]); break;
             case Op::Abs: for (int i = 0; i < n; ++i) d[i] = O::abs(a[i]); break;
             case Op::Floor: for (int i = 0; i < n; ++i) d[i] = O::floor(a[i]); break;
+            case Op::Sign: for (int i = 0; i < n; ++i) d[i] = O::sign(a[i]); break;
+            case Op::Ceil: for (int i = 0; i < n; ++i) d[i] = O::ceil(a[i]); break;
+            case Op::Round: for (int i = 0; i < n; ++i) d[i] = O::round(a[i]); break;
+            case Op::Frac: for (int i = 0; i < n; ++i) d[i] = O::frac(a[i]); break;
+            case Op::Exp2: for (int i = 0; i < n; ++i) d[i] = O::exp2(a[i]); break;
+            case Op::Log2: for (int i = 0; i < n; ++i) d[i] = O::log2(a[i]); break;
+            case Op::Sin1: for (int i = 0; i < n; ++i) d[i] = O::sin1(a[i]); break;
+            case Op::Cos1: for (int i = 0; i < n; ++i) d[i] = O::cos1(a[i]); break;
+            case Op::Tan: for (int i = 0; i < n; ++i) d[i] = O::tan(a[i]); break;
+            case Op::Arcsin: for (int i = 0; i < n; ++i) d[i] = O::arcsin(a[i]); break;
+            case Op::Arccos: for (int i = 0; i < n; ++i) d[i] = O::arccos(a[i]); break;
+            case Op::Arctan: for (int i = 0; i < n; ++i) d[i] = O::arctan(a[i]); break;
+            case Op::Tri: for (int i = 0; i < n; ++i) d[i] = O::tri(a[i]); break;
+            case Op::Saw: for (int i = 0; i < n; ++i) d[i] = O::saw(a[i]); break;
+            case Op::Mtof: for (int i = 0; i < n; ++i) d[i] = O::mtof(a[i]); break;
+            case Op::Ftom: for (int i = 0; i < n; ++i) d[i] = O::ftom(a[i]); break;
+            case Op::Db: for (int i = 0; i < n; ++i) d[i] = O::db(a[i]); break;
+            case Op::Sqr: for (int i = 0; i < n; ++i) d[i] = O::sqr(a[i], b[i]); break;
+            case Op::Wrapdist: for (int i = 0; i < n; ++i) d[i] = O::wrapdist(a[i], b[i]); break;
+            case Op::Gauss: for (int i = 0; i < n; ++i) d[i] = O::gauss(a[i], b[i]); break;
+            case Op::Smoothstep: for (int i = 0; i < n; ++i) d[i] = O::smoothstep(a[i], b[i], c[i]); break;
             case Op::TanhAdaa: {
                 // Two passes: all ln(cosh) values first, then the combination. Neither has a loop-carried
                 // dependency (index 0 holds the history), so both vectorize. Same arithmetic per sample as

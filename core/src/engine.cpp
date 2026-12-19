@@ -69,6 +69,9 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         CompileOptions opt;
         opt.slotIndex = static_cast<int>(s);
         opt.allowPhase = def.slots[s].role == Role::Osc;
+        opt.allowX = def.slots[s].role == Role::Shaper;
+        for (int j = static_cast<int>(s) - 1; j >= 0 && opt.xSource < 0; --j)
+            if (isAudioRate(def.slots[j].role)) opt.xSource = j;  // `x` = the signal entering the Shaper
         opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
         const int os = def.slots[s].oversample;
         if (os != 1 && (!(os == 2 || os == 4 || os == 8) || def.slots[s].role != Role::Shaper)) {
@@ -312,7 +315,20 @@ void Synth::renderChunk(float* left, float* right, int n) {
     // Internal beat counter (the prototype has no host transport).
     float* beat = buf(inputBufs_, kInBeat);
     const double beatStep = bpm_ / 60.0 / sampleRate_;
-    for (int i = 0; i < n; ++i) beat[i] = static_cast<float>(beatStep * static_cast<double>(beatSamples_ + i));
+    float* beatFrac = buf(inputBufs_, kInBeatFrac);
+    float* bar = buf(inputBufs_, kInBar);
+    const float barMax = static_cast<float>(beatsPerBar_);
+    for (int i = 0; i < n; ++i) {
+        // beat, beat_frac and bar come from the double position, so they stay exact after hours of playing.
+        const double b = beatStep * static_cast<double>(beatSamples_ + i);
+        beat[i] = static_cast<float>(b);
+        const double fl = std::floor(b);
+        const float f = static_cast<float>(b - fl);
+        beatFrac[i] = f < 1.0f ? f : 0.99999994f;  // float rounding must not reach 1.0
+        const double inBar = b - std::floor(b / beatsPerBar_) * beatsPerBar_;
+        const float br = static_cast<float>(inBar);
+        bar[i] = br < barMax ? br : std::nextafter(barMax, 0.0f);
+    }
     beatSamples_ += static_cast<uint64_t>(n);
 
     for (Voice& v : voices_)

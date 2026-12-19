@@ -7,11 +7,14 @@
 //   operators   ^ (right assoc.), unary - and +, * / %, + -, and one
 //               comparison < <= > >= == != (lowest precedence, not chainable,
 //               result 1.0 or 0.0); round brackets only
-//   inputs      t t_off gate beat ph note vel freq sr k1..k64 m1..m8 s1..s8
-//               (ph only in Osc slots)
-//   constants   pi tau
-//   functions   sin cos tanh exp log sqrt abs floor (1 argument)
-//               pow min max mod (2 arguments), clamp select (3 arguments)
+//   inputs      t t_off gate beat beat_frac bar ph x note vel freq sr k1..k64 m1..m8 s1..s8
+//               (ph only in Osc slots, x only in Shaper slots)
+//   constants   pi tau phi e
+//   functions   1 argument: sin cos tan tanh exp exp2 log log2 sqrt abs sign floor ceil round frac sin1 cos1
+//               arcsin arccos arctan tri saw mtof ftom db
+//               2 arguments: pow min max mod sqr wrapdist gauss
+//               3 arguments: clamp select smoothstep
+//               (stateful operators and `ramp` are not implemented yet)
 #pragma once
 
 #include <string>
@@ -36,6 +39,10 @@ struct CompileOptions {
     int slotIndex = kNumSlots;
     // `ph` is only allowed in Osc slots.
     bool allowPhase = true;
+    // `x` is only allowed in Shaper slots. xSource is the slot whose output `x` reads (the nearest Osc or
+    // Shaper slot below the Shaper, -1 = none, then `x` is 0).
+    bool allowX = true;
+    int xSource = -1;
     // Emit ADAA variants of tanh and clamp (Shaper slots).
     bool adaa = false;
 };

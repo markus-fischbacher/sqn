@@ -787,7 +787,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 Das Review hat Lücken geschlossen (Formelsprache, Threading, Notenverlauf, Determinismus, MCP-Sicherheit). Alle Punkte sind entschieden:
 
 1. **Formelsprache ohne Schleifen und ohne eigenen Zustand:** Entschieden, weil sie Echtzeit-Sicherheit garantiert. Der Preis ist, dass Nutzer Zustand nur über eingebaute Operatoren bekommen.
-2. **Rechenbudget:** Der Wert (wie viele Stimmen bei welcher CPU-Last mindestens laufen) wird in Phase 0 aus Messungen auf M3 Pro und Windows-Notebook festgelegt. Er entscheidet, ob der Interpreter reicht oder ob wir optimieren. Entschieden am 19.12.2026 für den M3 Pro: 32 Stimmen des schwersten Referenz-Patches bei 48 kHz und 128 Samples unter 25 % eines Kerns. Gemessen mit dem Interpreter-Prototyp (Block-Auswertung, eigene Mathe, nach der Spec-Angleichung): 2,8 bis 4,2 %, also etwa 6-fache Reserve für Oversampling, ADAA und Effekte. Das Windows-Notebook wird vorerst nicht gemessen.
+2. **Rechenbudget:** Der Wert (wie viele Stimmen bei welcher CPU-Last mindestens laufen) wird in Phase 0 aus Messungen auf M3 Pro und Windows-Notebook festgelegt. Er entscheidet, ob der Interpreter reicht oder ob wir optimieren. Entschieden am 19.12.2026 für den M3 Pro: 32 Stimmen des schwersten Referenz-Patches bei 48 kHz und 128 Samples unter 25 % eines Kerns. Gemessen mit dem Interpreter-Prototyp (Block-Auswertung, eigene Mathe, nach der Spec-Angleichung): 2,8 bis 4,2 %, also etwa 6-fache Reserve für Oversampling, ADAA und Effekte. Ein Shaper mit dem Standard 4-faches Oversampling plus ADAA kostet allein etwa 20 % eines Kerns bei 32 Stimmen, die Reserve schrumpft damit auf etwa das 1,25-Fache. Gegenmaßnahme ist die geplante SIMD-Optimierung des Oversamplers. Das Windows-Notebook wird vorerst nicht gemessen.
 3. **Ein MCP-Server pro DAW-Prozess statt pro Instanz:** Entschieden.
 4. **Release-Schnitt:** Die erste öffentliche Version enthält den MCP-Server (siehe Phasen).
 5. **Parameter-Pool:** Wenn eine DAW Umbenennungen zur Laufzeit ignoriert, zeigt die Plugin-Oberfläche die Namen und die DAW `k1` bis `k64`. Entschieden.
@@ -919,7 +919,7 @@ Sortiert nach Rolle. „Muss“ gehört in Phase 1, „Soll“ in das Science-Pa
 - **Unabhängige Referenz:** Jede eingebaute Funktion wird in Python mit hoher Genauigkeit (mpmath) nachgebaut. Der Test vergleicht die C++-Funktion damit. Das ist dein Sicherheitsnetz, weil du die Mathematik nicht selbst nachrechnest.
 - **Geschlossene Phase:** Sie wird gegen eine numerische Integration geprüft. Nach 10 Sekunden darf die Abweichung unter 1e-6 Umdrehungen liegen.
 - **Chaos:** Die ersten 10.000 Werte von Lorenz und logistischer Abbildung sind auf Mac und Windows bitgleich.
-- **Aliasing:** Ein 5-kHz-Sinus durch tanh mit k = 27 hat danach Alias-Anteile unter −60 dB gegenüber dem Grundton (Vorschlag, in Phase 0 mit Messung bestätigen).
+- **Aliasing:** Gemessen und entschieden am 19.12.2026: Standard ist 4-faches Oversampling mit ADAA. Ein 5-kHz-Sinus durch tanh erreicht damit bei k = 27 (Extremfall) −57 dB Alias-Anteile gegenüber dem Grundton und verfehlt das Ziel von −60 dB knapp, bei k = 10 −80 dB. Die Qualitätsoption mit 8-fachem Oversampling erreicht bei k = 27 −80 dB. Das Ziel von −60 dB gilt also für die Qualitätsoption, der Standard nimmt im Extremfall −57 dB in Kauf.
 - **Bandbreiten-Prüfung:** Ein Testfall mit dem 1/x-Sinus auf einem Control-Rate-Slot muss die Warnung auslösen.
 
 **Entschieden:** Die vier Empfehlungen aus diesem Review sind übernommen.

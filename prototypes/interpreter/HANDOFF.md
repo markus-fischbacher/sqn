@@ -76,15 +76,17 @@ Read `README.md` in this folder first for build, benchmark and design details.
    not by listening. WAV renders old vs. new (notes 36, 48, 60, 72) were made for an A/B check; the new bass keeps
    the same RMS level across notes (the old one got darker upwards). Maxx still has to listen and adjust.
 
-10. **Proposals from the oversampling measurements (Maxx decides):**
+10. **Limits from the oversampling measurements (decided by Maxx on 2026-12-19: k <= 30, default 4x + ADAA):**
     - Upper bound for k in spec finding 7 (`tanh(k*sin)/tanh(k)`): **k <= 30**. From k = 27 on the tanh is nearly a
       square wave, so more k does not change the sound but adds about 3 to 6 dB aliasing per doubling.
     - Default oversampling for a distorting Shaper: **4x with ADAA**. At 5 kHz, k = 10 it gives -80 dB, at k = 27
       -57 dB (3 dB short of the -60 dB target; 8x gives -80 dB), and 32 voices cost about 20 % of one core,
       inside the 25 % budget. 2x + ADAA for mild drive (k <= 3: -94 dB at 5 kHz) or low notes; 8x as a "high quality"
       choice, it does not fit the budget for 32 voices of one heavy patch (33 to 36 %).
-    - The PLAN sentence "5 kHz sine, tanh, k = 27, aliasing below -60 dB" holds with 8x + ADAA only. Either relax it
-      to "up to 20 kHz, 4x" (-57 dB) or accept 8x for that case.
+    - Decided: the default 4x + ADAA accepts -57 dB in the 5 kHz / k = 27 worst case; the -60 dB target applies to
+      the 8x quality option (PLAN sentence updated).
+    - Still open after the decision: the prototype's reference patches still use 2x, the prototype has no automatic
+      default factor yet, and the oversampler should be SIMD-optimised.
 11. Unsure / not verified:
     - The up/down filters delay the Shaper path by 3 (2x), 4 (4x) and 5 (8x) base samples (peak of the impulse
       response). The IIR halfbands are causal and low-latency but not strictly minimum-phase, and the delay is not
@@ -101,6 +103,6 @@ Read `README.md` in this folder first for build, benchmark and design details.
 ## Next steps (suggested)
 
 1. Maxx listens to the new bass and pad filter values (open point 9).
-2. Maxx decides the proposals in open point 10 (k upper bound, default factor, PLAN sentence).
+2. Open point 10 is decided (k <= 30, default 4x + ADAA, PLAN updated). Follow-ups: the reference patches still use 2x and the prototype has no automatic default factor yet; SIMD-optimise the oversampler.
 3. Repository basics: `LICENSE`, CONTRIBUTING, SECURITY.md.
 4. Optional: vectorize or template the halfband cascade (cost per factor), oversampling for Osc slots.

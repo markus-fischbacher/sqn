@@ -45,7 +45,7 @@ const char* roleName(Role r) {
     return "?";
 }
 
-bool isAudioRate(Role r) { return r == Role::Osc || r == Role::Pitch || r == Role::Amp || r == Role::Shaper; }
+bool isAudioRate(Role r) { return r == Role::Osc || r == Role::Shaper; }
 
 // ---------------------------------------------------------------- patch compilation
 
@@ -68,6 +68,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     for (size_t s = 0; s < def.slots.size(); ++s) {
         CompileOptions opt;
         opt.slotIndex = static_cast<int>(s);
+        opt.allowPhase = def.slots[s].role == Role::Osc;
         CompileResult r = compileFormula(def.slots[s].formula, opt);
         if (!r.ok) {
             for (auto& e : r.errors) res.errors.push_back({static_cast<int>(s), e});
@@ -78,12 +79,13 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         CompiledSlot cs;
         cs.role = def.slots[s].role;
         cs.audioRate = isAudioRate(cs.role);
+        cs.pitchSource = def.slots[s].pitchSource;
         cs.program = std::move(r.program);
         p->slots.push_back(std::move(cs));
     }
     if (!res.errors.empty()) return res;
 
-    int firstOsc = -1;
+    bool hasOsc = false;
     for (int s = 0; s < static_cast<int>(p->slots.size()); ++s) {
         const Role role = p->slots[s].role;
         auto single = [&](int& field, const char* name) {
@@ -92,20 +94,22 @@ PatchCompileResult compilePatch(const PatchDef& def) {
             field = s;
         };
         switch (role) {
-            case Role::Pitch: single(p->pitchSlot, "Pitch"); break;
+            case Role::Pitch: break;  // any number of Pitch slots
             case Role::Amp: single(p->ampSlot, "Amp"); break;
             case Role::Filter: single(p->filterSlot, "Filter"); break;
             case Role::Gate: single(p->gateSlot, "Gate"); break;
             case Role::Osc:
-                if (firstOsc < 0) firstOsc = s;
+                hasOsc = true;
                 p->signalSlot = s;
+                if (const int src = p->slots[s].pitchSource;
+                    src >= 0 && (src >= s || p->slots[src].role != Role::Pitch))
+                    res.errors.push_back(
+                        {s, patchDiag("E123", "The pitch source of an Osc slot must be a Pitch slot with a lower slot number")});
                 break;
             case Role::Shaper: p->signalSlot = s; break;
         }
     }
-    if (firstOsc < 0) res.errors.push_back({-1, patchDiag("E122", "A patch needs at least one Osc slot")});
-    if (p->pitchSlot >= 0 && firstOsc >= 0 && p->pitchSlot > firstOsc)
-        res.errors.push_back({p->pitchSlot, patchDiag("E123", "The Pitch slot must come before the first Osc slot")});
+    if (!hasOsc) res.errors.push_back({-1, patchDiag("E122", "A patch needs at least one Osc slot")});
     if (!res.errors.empty()) return res;
 
     for (int id = 0; id < kNumInputs; ++id)
@@ -145,6 +149,7 @@ void Synth::prepare(double sampleRate) {
     inputBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     ctrlBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     slotOut_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);
+    tickVals_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);
     temps_.assign(static_cast<size_t>(kMaxTemps) * kMaxBlock, 0.0f);
     work_.assign(static_cast<size_t>(4) * kMaxBlock, 0.0f);
     mixL_.assign(kMaxBlock, 0.0f);
@@ -237,7 +242,7 @@ void Synth::noteOn(int note, float velocity) {
             rng_ ^= rng_ << 25;
             rng_ ^= rng_ >> 27;
             const uint64_t r = rng_ * 0x2545F4914F6CDD1Dull;
-            v.phase = static_cast<double>(r >> 11) * (1.0 / 9007199254740992.0);
+            v.phase.fill(static_cast<double>(r >> 11) * (1.0 / 9007199254740992.0));  // same start for every Osc slot
         }
     }
 }
@@ -328,9 +333,10 @@ void Synth::renderChunk(float* left, float* right, int n) {
     }
 }
 
-void Synth::computePhase(Voice& v, int n, const float* pitch) {
+void Synth::computePhase(Voice& v, int slot, int n, const float* pitch) {
     float* ph = buf(inputBufs_, kInPhase);
     float* inc = buf(work_, 2);
+    // shortcut: no pitch bend in the prototype (bend = 0), so the plain note is note + bend; add the bend here when it exists.
     const float base = static_cast<float>(v.noteFreq * v.detuneRatio / sampleRate_);
     if (pitch) {
         for (int i = 0; i < n; ++i) {
@@ -341,7 +347,7 @@ void Synth::computePhase(Voice& v, int n, const float* pitch) {
     } else {
         for (int i = 0; i < n; ++i) inc[i] = base;
     }
-    double p = v.phase;
+    double p = v.phase[slot];
     for (int i = 0; i < n; ++i) {
         ph[i] = static_cast<float>(p);
         const float d = inc[i] > 0.5f ? 0.5f : (inc[i] < -0.5f ? -0.5f : inc[i]);
@@ -350,7 +356,7 @@ void Synth::computePhase(Voice& v, int n, const float* pitch) {
         // (cheaper than floor(), which is a library call on plain x86-64).
         p = p >= 1.0 ? p - 1.0 : (p < 0.0 ? p + 1.0 : p);
     }
-    v.phase = p;
+    v.phase[slot] = p;
 }
 
 void Synth::renderVoice(Voice& v, int n) {
@@ -390,30 +396,32 @@ void Synth::renderVoice(Voice& v, int n) {
     for (int pos = v.ticksIn; pos < n; pos += controlPeriod_) tickPos[numTicks++] = pos;
     const bool firstTick = !v.ctrlStarted;
     const float invPeriod = 1.0f / static_cast<float>(controlPeriod_);
-    float* ctrlVals = buf(work_, 3);
 
-    bool phaseReady = false;
     const int numSlots = static_cast<int>(p.slots.size());
     for (int s = 0; s < numSlots; ++s) {
         const CompiledSlot& slot = p.slots[s];
         float* out = buf(slotOut_, s);
-        if (!phaseReady && (slot.role == Role::Osc || slot.program.reads(kInPhase))) {
-            computePhase(v, n, (p.pitchSlot >= 0 && p.pitchSlot < s) ? buf(slotOut_, p.pitchSlot) : nullptr);
-            phaseReady = true;
-        }
         if (slot.audioRate) {
+            // Each Osc slot integrates its own phase from its pitch source (interpolated semitones).
+            if (slot.program.reads(kInPhase))
+                computePhase(v, s, n, slot.pitchSource >= 0 ? buf(slotOut_, slot.pitchSource) : nullptr);
             execute(slot.program, audio, n, out, mode_, math_);
             sanitize(out, n);
             continue;
         }
         // Control rate: evaluate only at the ticks, then ramp linearly
         // between them (one control period of delay, no audible steps).
+        float* ctrlVals = buf(tickVals_, s);
         if (numTicks > 0) {
             for (uint8_t id : slot.program.inputIds) {
                 if (!isVarying(id)) continue;
                 const float* src = audio.inputs[id];
                 float* dst = buf(ctrlBufs_, id);
-                for (int k = 0; k < numTicks; ++k) dst[k] = src[tickPos[k]];
+                // A control-rate source slot is read at its tick values, not through its interpolation.
+                if (id >= kInSlot0 && !p.slots[id - kInSlot0].audioRate)
+                    std::memcpy(dst, buf(tickVals_, id - kInSlot0), sizeof(float) * static_cast<size_t>(numTicks));
+                else
+                    for (int k = 0; k < numTicks; ++k) dst[k] = src[tickPos[k]];
             }
             execute(slot.program, ctrl, numTicks, ctrlVals, mode_, math_);
             sanitize(ctrlVals, numTicks);
@@ -448,12 +456,13 @@ void Synth::renderVoice(Voice& v, int n) {
 
     if (p.filterSlot >= 0) {
         // TPT state-variable low-pass (stable under fast cutoff changes).
-        const float* fc = buf(slotOut_, p.filterSlot);
+        const float* fc = buf(slotOut_, p.filterSlot);  // semitones relative to the played note
         float* g = buf(work_, 1);
         const float nyq = static_cast<float>(0.45 * sampleRate_);
         const float piOverSr = static_cast<float>(3.14159265358979 / sampleRate_);
         for (int i = 0; i < n; ++i) {
-            float f = fc[i];
+            const float st = fc[i] < -120.0f ? -120.0f : (fc[i] > 120.0f ? 120.0f : fc[i]);
+            float f = v.noteFreq * math::exp2(st * (1.0f / 12.0f));  // keytracking, no unison detune
             f = f < 20.0f ? 20.0f : (f > nyq ? nyq : f);
             const float w = f * piOverSr;
             g[i] = math::sin(w) / math::cos(w);

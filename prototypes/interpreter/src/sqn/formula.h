@@ -1,14 +1,17 @@
 // Formula compiler: text -> checked syntax tree -> bytecode.
 //
-// This is a prototype subset of the SQN formula language, not the language
-// specification (that is a separate Phase 0 document).
+// This is a prototype subset of the SQN formula language, aligned with the
+// spec draft v0.1 (docs/SPEC-formelsprache-v0.1.md). The spec is authoritative.
 //
 //   numbers     1, 0.5, 2.5e-3   (decimal point, never a comma)
-//   operators   + - * / ^ and unary minus, round brackets only
-//   inputs      t t_off gate beat phase note vel freq sr k1..k64 m1..m8 s1..s8
+//   operators   ^ (right assoc.), unary - and +, * / %, + -, and one
+//               comparison < <= > >= == != (lowest precedence, not chainable,
+//               result 1.0 or 0.0); round brackets only
+//   inputs      t t_off gate beat ph note vel freq sr k1..k64 m1..m8 s1..s8
+//               (ph only in Osc slots)
 //   constants   pi tau
 //   functions   sin cos tanh exp log sqrt abs floor (1 argument)
-//               pow min max mod (2 arguments), clamp (3 arguments)
+//               pow min max mod (2 arguments), clamp select (3 arguments)
 #pragma once
 
 #include <string>
@@ -31,6 +34,8 @@ struct CompileOptions {
     // 0-based index of the slot this formula belongs to. The formula may
     // only read slots below it (forward-only chaining): s1..s{slotIndex}.
     int slotIndex = kNumSlots;
+    // `ph` is only allowed in Osc slots.
+    bool allowPhase = true;
 };
 
 struct CompileResult {

@@ -33,7 +33,7 @@ enum InputId : int {
     kInTOff,       // seconds since note release (0 while held)
     kInGate,       // 1 while the key is held, else 0
     kInBeat,       // position in beats
-    kInPhase,      // oscillator phase in turns, 0..1
+    kInPhase,      // oscillator phase `ph` in turns, 0..1 (Osc slots only)
     kInNote,       // MIDI note number
     kInVel,        // velocity 0..1
     kInFreq,       // note frequency in Hz
@@ -45,7 +45,7 @@ enum InputId : int {
 };
 
 enum class Op : uint8_t {
-    Copy, Neg, Add, Sub, Mul, Div, Pow, Mod, Min, Max, Clamp,
+    Copy, Neg, Add, Sub, Mul, Div, Pow, Mod, Lt, Le, Gt, Ge, Eq, Ne, Min, Max, Clamp, Select,
     Sin, Cos, Tanh, Exp, Log, Sqrt, Abs, Floor,
 };
 

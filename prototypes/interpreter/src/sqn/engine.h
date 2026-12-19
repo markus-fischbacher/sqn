@@ -1,5 +1,5 @@
 // Minimal voice engine around the interpreter, enough to measure realistic
-// voices: role slots, control rate with interpolation, phase in turns,
+// voices: role slots, control rate with interpolation, one phase per Osc slot,
 // a TPT state-variable filter, unison, voice stealing with a 2 ms fade,
 // DC filter and a soft limiter at the end.
 //
@@ -23,7 +23,8 @@ namespace sqn {
 enum class Role : uint8_t { Osc, Pitch, Amp, Filter, Shaper, Gate };
 
 const char* roleName(Role r);
-// Osc, Pitch, Amp and Shaper run every sample, the others at control rate.
+// Only Osc and Shaper run every sample, the others at control rate (about 1.5 kHz).
+// Audio-rate consumers see control-rate values linearly interpolated.
 bool isAudioRate(Role r);
 
 inline constexpr int kMaxPolyphony = 128;  // engine limit for measurements; the product range is 1 to 32
@@ -32,6 +33,9 @@ inline constexpr double kControlRateHz = 1500.0;
 struct SlotDef {
     Role role = Role::Osc;
     std::string formula;
+    // Osc slots only: index of the Pitch slot that drives this oscillator's
+    // phase (must be a lower slot number), -1 = none (plain note).
+    int pitchSource = -1;
 };
 
 struct PatchDef {
@@ -47,6 +51,7 @@ struct PatchDef {
 struct CompiledSlot {
     Role role = Role::Osc;
     bool audioRate = true;
+    int pitchSource = -1;  // Osc slots: Pitch slot index or -1
     Program program;
 };
 
@@ -58,7 +63,7 @@ struct Patch {
     float unisonDetuneCents = 0.0f;
     float unisonWidth = 0.0f;
     float filterResonance = 0.2f;
-    int pitchSlot = -1, ampSlot = -1, filterSlot = -1, gateSlot = -1, signalSlot = -1;
+    int ampSlot = -1, filterSlot = -1, gateSlot = -1, signalSlot = -1;
     std::vector<uint8_t> uniformInputs;  // note, vel, freq, sr, knobs, macros read by any slot
     int instructionCount = 0;
 };
@@ -141,7 +146,8 @@ private:
         float detuneRatio = 1.0f;
         float panL = 1.0f, panR = 1.0f;
         float level = 1.0f;
-        double t = 0.0, tOff = 0.0, phase = 0.0;
+        double t = 0.0, tOff = 0.0;
+        std::array<double, kNumSlots> phase{};  // one per Osc slot, in turns
         uint64_t age = 0;
         int ticksIn = 0;  // samples until the next control tick
         std::array<float, kNumSlots> ctrlCur{}, ctrlStep{}, ctrlTarget{};
@@ -151,7 +157,7 @@ private:
 
     void renderChunk(float* left, float* right, int n);
     void renderVoice(Voice& v, int n);
-    void computePhase(Voice& v, int n, const float* pitch);
+    void computePhase(Voice& v, int slot, int n, const float* pitch);
     void startFade(Voice& v);
     void pickUpPatches();
     bool patchInUse(const Patch* p) const;
@@ -180,7 +186,8 @@ private:
     // Scratch memory, allocated in prepare().
     std::vector<float> inputBufs_;  // kNumInputs blocks (audio-rate view)
     std::vector<float> ctrlBufs_;   // kNumInputs blocks (control-rate gathered view)
-    std::vector<float> slotOut_;    // kNumSlots blocks
+    std::vector<float> slotOut_;    // kNumSlots blocks (control-rate slots: interpolated per sample)
+    std::vector<float> tickVals_;   // kNumSlots blocks (control-rate slots: values at the control ticks)
     std::vector<float> temps_;      // kMaxTemps blocks
     std::vector<float> work_;       // 4 blocks: voice signal, filter g, misc
     std::vector<float> mixL_, mixR_;

@@ -33,12 +33,20 @@ set(SQN_X86_LEVEL "" CACHE STRING
 # GCC vectorize the branch-free own math (Clang does this by default).
 add_library(sqn_flags INTERFACE)
 if(MSVC)
-    target_compile_options(sqn_flags INTERFACE /fp:precise /W4 /permissive-)
+    target_compile_options(sqn_flags INTERFACE /fp:precise)
 else()
-    target_compile_options(sqn_flags INTERFACE -ffp-contract=off -fno-fast-math -fno-math-errno -fno-trapping-math -Wall -Wextra -Wpedantic)
+    target_compile_options(sqn_flags INTERFACE -ffp-contract=off -fno-fast-math -fno-math-errno -fno-trapping-math)
     if(SQN_X86_LEVEL AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         target_compile_options(sqn_flags INTERFACE -march=${SQN_X86_LEVEL})
     endif()
+endif()
+
+# Warning flags are private to the core targets (consumers like JUCE targets must not inherit them).
+add_library(sqn_warnings INTERFACE)
+if(MSVC)
+    target_compile_options(sqn_warnings INTERFACE /W4 /permissive-)
+else()
+    target_compile_options(sqn_warnings INTERFACE -Wall -Wextra -Wpedantic)
 endif()
 
 add_library(sqn_core STATIC
@@ -50,9 +58,10 @@ add_library(sqn_core STATIC
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
 target_link_libraries(sqn_core PUBLIC sqn_flags)
+target_link_libraries(sqn_core PRIVATE $<BUILD_INTERFACE:sqn_warnings>)
 
 add_executable(sqn_bench bench/bench_main.cpp)
-target_link_libraries(sqn_bench PRIVATE sqn_core)
+target_link_libraries(sqn_bench PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_bench PRIVATE bench)
 target_compile_definitions(sqn_bench PRIVATE
     SQN_COMPILER_ID="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
@@ -60,6 +69,6 @@ target_compile_definitions(sqn_bench PRIVATE
 
 enable_testing()
 add_executable(sqn_core_tests tests/tests.cpp)
-target_link_libraries(sqn_core_tests PRIVATE sqn_core)
+target_link_libraries(sqn_core_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_core_tests PRIVATE bench)
 add_test(NAME sqn_core_tests COMMAND sqn_core_tests)

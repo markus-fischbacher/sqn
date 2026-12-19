@@ -49,5 +49,5 @@ target_link_libraries(sqn_render_probe PRIVATE
     juce::juce_opengl
     juce::juce_recommended_warning_flags)
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SqnResignBundle.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/SqnResignBundle.cmake)
 sqn_resign_bundle(sqn_render_probe)

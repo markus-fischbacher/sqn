@@ -31,6 +31,6 @@ if(SQN_BUILD_APP)
         sqn_core
         juce::juce_audio_utils
         juce::juce_recommended_warning_flags)
-    include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SqnResignBundle.cmake)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/SqnResignBundle.cmake)
     sqn_resign_bundle(sqn_proto_app)
 endif()

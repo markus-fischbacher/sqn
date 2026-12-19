@@ -305,4 +305,4 @@ role and quantizer, effects, host tempo,
 knob editing in the app, cross-voice SIMD (evaluating 4 or 8 voices in one loop), a JIT. The app is a developer
 tool with English texts only.
 
-The app bundle is re-signed ad hoc as the last build step (`../cmake/SqnResignBundle.cmake`) so `codesign --verify --deep --strict` passes.
+The app bundle is re-signed ad hoc as the last build step (`../../cmake/SqnResignBundle.cmake`) so `codesign --verify --deep --strict` passes.

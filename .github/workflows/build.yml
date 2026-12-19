@@ -1,0 +1,101 @@
+name: product build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # Same docs-skip pattern as prototype.yml: always runs, build jobs always run but skip their steps for docs-only changes.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          # shortcut: a new branch or force push has no usable base, then we build. Fine for this repo.
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git diff --name-only "$BASE" "$HEAD" | grep -qvE '(\.md$|^docs/)'; then c=true; else c=false; fi
+          echo "code=$c" >> "$GITHUB_OUTPUT"
+
+  product-macos:
+    needs: changes
+    name: Product macOS arm64
+    runs-on: macos-latest # arm64, AppleClang
+    env:
+      JUCE_TAG: '9.0.7' # keep in sync with CMakeLists.txt
+      # pluginval is a separate GPLv3 tool, downloaded and run as a program, never linked or shipped.
+      PLUGINVAL_TAG: 'v1.0.4'
+    steps:
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/cache@v6
+        with:
+          path: build/_deps-cache
+          key: juce-${{ env.JUCE_TAG }}
+      - if: needs.changes.outputs.code == 'true'
+        name: Configure
+        run: |
+          cmake -S . -B build/product -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_BASE_DIR="$PWD/build/_deps-cache"
+      - if: needs.changes.outputs.code == 'true'
+        name: Build
+        run: cmake --build build/product
+      - if: needs.changes.outputs.code == 'true'
+        name: Test
+        run: ctest --test-dir build/product --output-on-failure
+      - if: needs.changes.outputs.code == 'true'
+        name: Verify signatures
+        run: |
+          for b in build/product/src/plugin/sqn_plugin_artefacts/Release/*/*.{vst3,component,app}; do
+            codesign --verify --deep --strict --verbose=2 "$b"
+          done
+      - if: needs.changes.outputs.code == 'true'
+        name: Install plug-ins for the runner user (CI machine only)
+        run: |
+          art="$PWD/build/product/src/plugin/sqn_plugin_artefacts/Release"
+          mkdir -p ~/Library/Audio/Plug-Ins/Components ~/Library/Audio/Plug-Ins/VST3
+          ditto "$art/AU/Sine Qua Non.component" ~/Library/Audio/Plug-Ins/Components/"Sine Qua Non.component"
+          ditto "$art/VST3/Sine Qua Non.vst3" ~/Library/Audio/Plug-Ins/VST3/"Sine Qua Non.vst3"
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+      - if: needs.changes.outputs.code == 'true'
+        name: auval
+        run: auval -v aumu Sqn1 Klrw
+      - if: needs.changes.outputs.code == 'true'
+        name: pluginval (strictness 5, VST3 and AU)
+        run: |
+          curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_TAG/pluginval_macOS.zip"
+          unzip -q pluginval.zip
+          pv=./pluginval.app/Contents/MacOS/pluginval
+          $pv --strictness-level 5 --validate ~/Library/Audio/Plug-Ins/VST3/"Sine Qua Non.vst3"
+          $pv --strictness-level 5 --validate ~/Library/Audio/Plug-Ins/Components/"Sine Qua Non.component"
+
+  # Linux builds only the JUCE-free parts (sqn_core and its tests, once core/ exists). The plugin needs many
+  # system libraries (X11, ALSA, freetype ...) that we do not support or test on Linux.
+  product-linux:
+    needs: changes
+    name: Product Linux x86 GCC
+    runs-on: ubuntu-latest
+    env:
+      CC: gcc
+      CXX: g++
+    steps:
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSQN_BUILD_PLUGIN=OFF
+      - if: needs.changes.outputs.code == 'true'
+        name: Build
+        run: cmake --build build -j 4
+      - if: needs.changes.outputs.code == 'true'
+        name: Test
+        run: ctest --test-dir build --output-on-failure

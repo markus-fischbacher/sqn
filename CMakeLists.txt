@@ -1,0 +1,41 @@
+cmake_minimum_required(VERSION 3.22)
+
+# Deployment target: macOS 11.0, the first release that runs on Apple Silicon (JUCE 9.0.7 lists
+# Apple Silicon macOS 11.0 as its minimum). We never build for Intel, so nothing older is useful.
+# Must be set before project(). Revisit if Live or Logic require a newer macOS.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "Apple Silicon only" FORCE)
+
+project(sqn VERSION 0.1.0 LANGUAGES C CXX)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Sound rules (CLAUDE.md); warnings are set per target (core: sqn_warnings, plugin: JUCE flags): no fused multiply-add, no fast-math, no -march=native.
+if(NOT MSVC)
+    add_compile_options(-ffp-contract=off -fno-fast-math)
+endif()
+
+enable_testing()
+
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt)
+    add_subdirectory(core)
+endif()
+
+# SQN_BUILD_PLUGIN=OFF builds only the JUCE-free parts (used on Linux CI, which has no JUCE system deps).
+option(SQN_BUILD_PLUGIN "Build the plugin and standalone (needs JUCE)" ON)
+if(SQN_BUILD_PLUGIN)
+    include(FetchContent)
+    # JUCE pinned to a release tag, used under AGPLv3. Keep in sync with the cache key in build.yml.
+    FetchContent_Declare(JUCE
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG 9.0.7
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(JUCE)
+    add_subdirectory(src/plugin)
+endif()

@@ -30,7 +30,7 @@ Outputs are in `build/host-test/sqn_host_test_artefacts/Release/`. Nothing is in
 (`COPY_PLUGIN_AFTER_BUILD` is off). The German test protocol with copy commands is in
 [TESTPROTOKOLL.md](TESTPROTOKOLL.md). JUCE 9.0.7 is fetched by CMake (AGPLv3).
 
-The VST3, AU and Standalone bundles are re-signed ad hoc as the last build step (`../cmake/SqnResignBundle.cmake`);
+The VST3, AU and Standalone bundles are re-signed ad hoc as the last build step (`../../cmake/SqnResignBundle.cmake`);
 otherwise the seal is broken (Live rejects the VST3 as "not a plugin") and `codesign --verify --deep --strict` fails.
 
 Install notes for the probe release: [INSTALL.md](INSTALL.md). The release workflow is `.github/workflows/release-probe.yml` (tag `probe-v*`).

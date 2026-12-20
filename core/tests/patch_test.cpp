@@ -259,6 +259,21 @@ void testSessionLoad() {
     CHECK(w.ok && warn.size() == 1 && warn[0].code == "SQN-F015" && warn[0].args[0] == "colour");
     const CommandResult broken = s.loadFromBytes(replace(kBase, "sin1(ph)", "sin1(ph"), &warn);
     CHECK(broken.ok && !s.status().ok() && s.status().published);
+    // Data safety: a state that fails to load (damaged, or from a newer SQN) is kept and saved back unchanged until a real change.
+    {
+        const std::string newer = replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 2") + "\n";
+        Session k(fromPatchDef(kickPatch()));
+        const std::string mine = k.save();
+        CHECK(!k.loadFromBytes(newer).ok && k.holdsRejectedState() && k.save() == newer);
+        CHECK(k.document() == fromPatchDef(kickPatch()));
+        CHECK(k.executeFromHost(SetParam{ParamKind::Knob, 0, 0.5f}).ok && k.save() == newer);  // host automation is not an edit
+        CHECK(!k.loadFromBytes("{broken").ok && k.save() == "{broken");                          // the latest rejected state wins
+        CHECK(!k.loadFromBytes("").ok && k.save() == "{broken");                                  // an empty block is not data
+        CHECK(k.execute(SetParam{ParamKind::Knob, 1, 2.0f}).ok && !k.holdsRejectedState() && k.save() != newer);
+        CHECK(!k.loadFromBytes(newer).ok && k.loadFromBytes(mine).ok && !k.holdsRejectedState() && k.save() == mine);
+        CHECK(!k.loadFromBytes(newer).ok && k.execute(SetParam{ParamKind::Knob, 1, 3.0f}).ok == true);
+        CHECK(!k.holdsRejectedState());
+    }
     // Calling from inside a listener is refused like every other change.
     struct Reenter : Listener {
         Session* s = nullptr;

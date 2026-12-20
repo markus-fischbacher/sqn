@@ -116,6 +116,8 @@ Weitere Regeln (streng nach RFC 8259):
 * Jeder Wert läuft durch dieselben Regeln wie die Befehle (`validateDocument`): Bereiche, Namen, Slot-Anzahl, Bindungen. Der erste Fehler wird gemeldet (`SQN-F` für das Format, `SQN-C` für Dokumentregeln). Es gibt keine Ausnahmen nach außen; bei einem Fehler bleibt der aktuelle Patch unverändert.
 * **Formeln werden beim Laden synchron kompiliert** (`Session::load`), bevor der erste Audioblock läuft. Eine Formel mit Fehler lädt trotzdem; der Slot fällt auf `0` zurück und `Session::status()` meldet den Fehler.
 
+**Datenschutz bei fehlgeschlagenem Laden (Regel):** Schlägt das Laden eines Zustands fehl (beschädigt, oder von einer neueren SQN-Version, `SQN-F010`/`F011`), bleibt der aktuelle Patch unverändert, **aber `Session::save()` gibt die ungeladenen Bytes unverändert zurück**, bis der Nutzer wirklich etwas ändert (jeder Befehl, Rückgängig/Wiederholen oder ein erfolgreiches Laden). Automation vom Host zählt nicht. **Warum:** Sonst speichert das nächste Projekt-Speichern den Standard-Patch über den echten Patch des Nutzers, und ein Projekt, das mit einer neueren SQN-Version gemacht wurde, verlöre beim Öffnen und Speichern in einer älteren Version seine Daten. Der Fehler wird protokolliert.
+
 ## 8. Fehler-IDs
 
 | ID | Bedeutung |

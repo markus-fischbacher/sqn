@@ -135,6 +135,7 @@ void Session::compileAndPublish() {
 
 void Session::commit(Cause cause, uint32_t mask) {
     ++revision_;
+    if (cause != Cause::Host) held_.clear();  // a real change: the rejected state no longer stands in for the patch
     // Fast path: with a Synth attached, knob and macro values (and names, ranges) go straight to its live block. The
     // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
     const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros)) == 0;
@@ -283,6 +284,7 @@ CommandResult Session::loadFromBytes(std::string_view bytes, std::vector<Diagnos
         CommandResult r;
         r.ok = false;
         r.errors = std::move(p.errors);
+        if (!bytes.empty()) held_.assign(bytes);
         return r;
     }
     return load(std::move(p.doc));

@@ -304,7 +304,14 @@ void SqnProcessor::setStateInformation (const void* data, int size)
     if (data == nullptr || size <= 0)
         return;  // new instance without state: keep the default patch
     const std::string bytes (static_cast<const char*> (data), static_cast<size_t> (size));
-    auto load = [this, &bytes] { session_.loadFromBytes (bytes); };  // a bad state keeps the current patch
+    // A bad state keeps the current patch, and the Session keeps the raw bytes so getStateInformation hands them back
+    // unchanged until the user edits (a project from a newer SQN is not overwritten by an older one).
+    auto load = [this, &bytes]
+    {
+        const auto r = session_.loadFromBytes (bytes);
+        if (! r.ok && ! r.errors.empty())
+            DBG ("SQN: state not loaded: " << r.errors[0].code << " " << r.errors[0].message);
+    };
     if (juce::MessageManager::getInstance()->isThisTheMessageThread())
         load();
     else

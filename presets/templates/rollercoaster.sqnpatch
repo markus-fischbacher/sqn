@@ -1,0 +1,37 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Roller coaster",
+  "meta": {
+    "description": "A pitch made of straight pieces: climbs for four beats, falls for four beats, locked to the song position. k1 height in semitones.",
+    "tags": ["template"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -7.227945804595947,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "k1 * select(mod(beat, 8) < 4, mod(beat, 8) / 4, 2 - mod(beat, 8) / 4)"},
+    {"id": 2, "role": "amp", "formula": "min(t * 50, 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph) + 0.3 * sin(2 * tau * ph)", "pitchSource": 1}
+  ],
+  "knobs": {
+    "k1": {"value": 12, "default": 12, "min": 0, "max": 36}
+  },
+  "macros": {},
+  "bindings": []
+}

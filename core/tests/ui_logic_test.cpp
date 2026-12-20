@@ -24,6 +24,17 @@ int gChecks = 0, gFailures = 0;
         }                                                               \
     } while (0)
 
+#define CHECKM(cond, ...)                                                       \
+    do {                                                                        \
+        ++gChecks;                                                              \
+        if (!(cond)) {                                                          \
+            ++gFailures;                                                        \
+            std::printf("FAIL %s:%d  %s   ", __FILE__, __LINE__, #cond);        \
+            std::printf(__VA_ARGS__);                                           \
+            std::printf("\n");                                                  \
+        }                                                                       \
+    } while (0)
+
 Diagnostic firstError(const std::string& formula, Role role = Role::Osc) {
     Session s;
     s.execute(AddSlot{0, -1, SlotDoc{0, "", role, formula}});
@@ -105,6 +116,42 @@ void testPresets() {
     }
 }
 
+// Every start template compiles without a message and sounds at once (C2 for a second): the start choice never gives a silent patch.
+void testTemplates() {
+    const auto& list = builtinTemplates();
+    CHECK(list.size() == 11 && list.back().id == std::string("empty"));
+    std::set<std::string> ids;
+    for (const BuiltinTemplate& t : list) {
+        CHECK(ids.insert(t.id).second);
+        CHECK(findTemplate(t.id) == &t);
+        CHECK(validateDocument(t.doc).empty());
+        std::ifstream f(std::string(SQN_REPO_ROOT) + "/presets/templates/" + t.id + kPatchFileExtension, std::ios::binary);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        CHECK(parsePatch(ss.str()).ok && parsePatch(ss.str()).doc == t.doc);  // the embedded text is the file
+        Synth synth;
+        Session s(t.doc);
+        CHECKM(s.status().ok(), "template %s: %zu slot problems", t.id, s.status().slots.size());
+        synth.prepare(48000.0);
+        synth.setPatch(compilePatch(toPatchDef(s.document())).patch);
+        s.setSynth(&synth);
+        synth.noteOn(36, 1.0f);
+        float peak = 0.0f;
+        bool finite = true;
+        std::vector<float> l(512), r(512);
+        for (int i = 0; i < 94; ++i) {
+            synth.process(l.data(), r.data(), 512);
+            for (int n = 0; n < 512; ++n) {
+                finite = finite && std::isfinite(l[static_cast<size_t>(n)]) && std::isfinite(r[static_cast<size_t>(n)]);
+                peak = std::max(peak, std::fabs(l[static_cast<size_t>(n)]));
+            }
+        }
+        CHECKM(finite && peak > 0.02f && peak < 1.0f, "template %s peak %.4f", t.id, static_cast<double>(peak));
+        s.setSynth(nullptr);
+    }
+    CHECK(findTemplate("nope") == nullptr);
+}
+
 // The Init sound makes sound at once and has no NaN. Level: normalized to -18 LUFS on its phrase (sqn_levels);
 // here A3 at velocity 1, a single soft note, far below the phrase level.
 void testInitLevel() {
@@ -137,6 +184,7 @@ int main() {
     testRange();
     testUsedKnobs();
     testPresets();
+    testTemplates();
     testInitLevel();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

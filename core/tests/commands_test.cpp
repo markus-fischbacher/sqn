@@ -54,11 +54,12 @@ struct Rng {
 };
 
 // Same hash as the benchmark (FNV-1a over the output bits), for "sounds the same" checks.
-uint64_t renderHash(std::unique_ptr<Patch> patch) {
+uint64_t renderHash(std::unique_ptr<Patch> patch, float macro0 = 0.0f) {
     Synth synth;
     synth.prepare(48000.0);
     synth.setPatch(std::move(patch));
     synth.setMath(MathKind::Sqn);
+    synth.setMacro(0, macro0);
     std::vector<float> l(128), r(128);
     uint64_t h = 1469598103934665603ull;
     for (int b = 0; b < 750; ++b) {
@@ -127,7 +128,7 @@ SlotDoc randomSlot(Rng& r, const Document& d) {
 Command randomCommand(Rng& r, const Document& d, int depth) {
     const ParamKind kind = r.chance(70) ? ParamKind::Knob : ParamKind::Macro;
     const int pidx = r.chance(90) ? r.below(kind == ParamKind::Knob ? 8 : 8) : r.below(80) - 8;
-    switch (r.below(22)) {
+    switch (r.below(24)) {
         case 0: return SetPatchName{r.chance(90) ? std::string("patch ") + std::to_string(r.below(5)) : std::string(80, 'x')};
         case 1: return SetSetting{static_cast<Setting>(r.below(5)), r.chance(90) ? r.below(300) / 10.0 - 2.0 : static_cast<double>(NAN)};
         case 2: return AddSlot{0, r.below(12) - 2, randomSlot(r, d)};
@@ -172,6 +173,8 @@ Command randomCommand(Rng& r, const Document& d, int depth) {
             const float lo = r.pick(kValues), hi = r.pick(kValues);
             return SetParamRange{kind, pidx, lo, hi, r.chance(30) ? std::optional<float>(r.pick(kValues)) : std::nullopt, std::nullopt};
         }
+        case 21: return BindMacro{r.below(10) - 1, r.below(10) - 1, r.pick(kValues), r.pick(kValues)};
+        case 22: return UnbindMacro{r.below(10) - 1};
         case 20: return makeFormulaEdit(d, pickSlot(r, d), r.chance(97) ? std::string(r.pick(kFormulas)) : std::string(20000, 'a'));
         default: {
             if (depth >= 5) return ResetParam{kind, pidx};
@@ -463,6 +466,66 @@ void testBindings() {
     CHECK(s.execute(RemoveSlot{2}).ok && s.document().bindings.size() == 1);
     s.undo();
     CHECK(s.document() == before);
+}
+
+// A knob driven by a macro (SPEC-oberflaeche 3): reads lo + m * (hi - lo), its own value is ignored, undo restores everything.
+void testMacroBindings() {
+    PatchDef p;
+    p.name = "mb";
+    p.slots = {{Role::Osc, "k1 * sin1(ph)", -1}, {Role::Amp, "exp(-t * 4.0)", -1}};
+    Document d = fromPatchDef(p);
+    d.knobs[0].value = d.knobs[0].def = 0.7f;
+    auto plain = [&](float v) { Document x = d; x.knobs[0].value = x.knobs[0].def = v; return renderHash(x); };
+    PatchExchange ex;
+    Session s(d, &ex);
+    delete ex.takePending();
+    const uint64_t h0 = renderHash(s.document());
+    CHECK(h0 == plain(0.7f));
+
+    auto r = s.execute(BindMacro{0, 0, 0.2f, 0.9f});
+    CHECK(r.ok && r.changed && s.document().macroBindings.size() == 1);
+    delete ex.takePending();
+    CHECK(s.status().ok());
+    // macro at 0 -> lo, macro at 1 -> hi; the knob's own value (0.7) does not count; halfway is the middle
+    CHECK(renderHash(compilePatch(toPatchDef(s.document())).patch, 0.0f) == plain(0.2f));
+    CHECK(renderHash(compilePatch(toPatchDef(s.document())).patch, 1.0f) == plain(0.9f));
+    CHECK(renderHash(compilePatch(toPatchDef(s.document())).patch, 0.0f) != h0);
+    s.execute(SetParam{ParamKind::Knob, 0, 0.1f});
+    CHECK(renderHash(compilePatch(toPatchDef(s.document())).patch, 1.0f) == plain(0.9f));
+
+    // replace the binding (range dragged), then remove it; every step has an inverse
+    CHECK(s.execute(BindMacro{0, 2, 0.5f, 0.1f}).ok);
+    CHECK(s.document().macroBindings.size() == 1 && s.document().macroBindings[0].macro == 2 && s.document().macroBindings[0].lo == 0.5f);
+    CHECK(s.execute(BindMacro{0, 2, 0.5f, 0.1f}).changed == false);
+    CHECK(s.execute(UnbindMacro{0}).ok && s.document().macroBindings.empty());
+    CHECK(s.execute(UnbindMacro{0}).changed == false);
+    CHECK(s.undo().ok && s.document().macroBindings.size() == 1 && s.document().macroBindings[0].hi == 0.1f);
+    CHECK(s.undo().ok && s.document().macroBindings[0].macro == 0 && s.document().macroBindings[0].hi == 0.9f);
+    CHECK(s.undo().ok && s.document().knobs[0].value == 0.7f && ! s.document().macroBindings.empty());
+    CHECK(s.undo().ok && s.document().macroBindings.empty());
+    CHECK(s.redo().ok && s.document().macroBindings.size() == 1);
+
+    // checks: indices and numbers
+    CHECK(s.execute(BindMacro{64, 0, 0.0f, 1.0f}).errors[0].code == "SQN-C012");
+    CHECK(s.execute(BindMacro{0, 8, 0.0f, 1.0f}).errors[0].code == "SQN-C012");
+    CHECK(s.execute(BindMacro{0, 0, NAN, 1.0f}).errors[0].code == "SQN-C010");
+    CHECK(s.execute(BindMacro{0, 0, 0.0f, 2.0e6f}).errors[0].code == "SQN-C011");
+    CHECK(s.execute(UnbindMacro{-1}).errors[0].code == "SQN-C012");
+
+    // the file keeps it (format 2), a patch without bindings still writes format 1
+    const std::string text = serializePatch(s.document());
+    CHECK(text.find("\"macroBindings\"") != std::string::npos && text.find("\"formatVersion\": 2") != std::string::npos);
+    auto back = parsePatch(text);
+    CHECK(back.ok && back.doc.macroBindings == s.document().macroBindings && back.warnings.empty());
+    CHECK(serializePatch(back.doc) == text);
+    CHECK(serializePatch(d).find("\"formatVersion\": 1") != std::string::npos);
+    std::string v1 = text;
+    v1.replace(v1.find("\"formatVersion\": 2"), 18, "\"formatVersion\": 1");
+    auto old = parsePatch(v1);
+    CHECK(old.ok && old.doc.macroBindings.empty() && ! old.warnings.empty());  // unknown in format 1: ignored with a warning
+    std::string bad = text;
+    bad.replace(bad.find("\"m1\""), 4, "\"m9\"");
+    CHECK(! parsePatch(bad).ok);
 }
 
 void testStructure() {
@@ -956,6 +1019,7 @@ int main() {
     testPublishing();
     testBrokenFormulas();
     testBindings();
+    testMacroBindings();
     std::printf("structure, listeners\n");
     testStructure();
     testListeners();

@@ -1,0 +1,38 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Water drop",
+  "meta": {
+    "description": "A bubble that rises in pitch while it fades, like a drop in water. k1 how fast the pitch rises, k2 fade speed.",
+    "tags": ["template"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 3.7457263469696045,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "12 * log2(1 + k1 * t)"},
+    {"id": 2, "role": "amp", "formula": "min(t * 400, 1) * exp(-t * k2) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1}
+  ],
+  "knobs": {
+    "k1": {"value": 6, "default": 6, "min": 0, "max": 40},
+    "k2": {"value": 9, "default": 9, "min": 0.5, "max": 40}
+  },
+  "macros": {},
+  "bindings": []
+}

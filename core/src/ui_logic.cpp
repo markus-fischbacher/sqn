@@ -101,7 +101,25 @@ struct FactoryFile {
 const FactoryFile kFactoryFiles[] = {
 #include "factory_presets.inc"
 };
+const FactoryFile kTemplateFiles[] = {
+#include "template_presets.inc"
+};
 }  // namespace
+
+const std::vector<BuiltinTemplate>& builtinTemplates() {
+    static const std::vector<BuiltinTemplate> list = [] {
+        std::vector<BuiltinTemplate> v;
+        for (const FactoryFile& f : kTemplateFiles) v.push_back({f.id, parsePatch(f.bytes).doc});  // checked by sqn_ui_logic_tests
+        return v;
+    }();
+    return list;
+}
+
+const BuiltinTemplate* findTemplate(std::string_view id) {
+    for (const BuiltinTemplate& t : builtinTemplates())
+        if (id == t.id) return &t;
+    return nullptr;
+}
 
 const std::vector<BuiltinPreset>& builtinPresets() {
     static const std::vector<BuiltinPreset> list = [] {

@@ -30,6 +30,18 @@ inline const Phrase* phrases(size_t& n) {
         {"bass", "0 C2 100 0.4; 0.5 C2 85 0.4; 1 C3 100 0.4; 1.5 C2 85 0.4; 2 Ds2 100 0.4; 2.5 F2 90 0.4; 3 G2 100 0.4; 3.5 As1 95 0.4", 0.6},
         {"arp", "0 C3 100 4; 0 Ds3 100 4; 0 G3 100 4", 0.6},
         {"pad", "0 C3 100 4.5; 0 G3 100 4.5; 0 As3 100 4.5; 0 Ds4 100 4.5", 1.5},
+        // presets/templates (the start choice): one phrase for all, two low held notes
+        {"empty", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"heartbeat", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"waterdrop", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"siren", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"arpeggio", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"rollercoaster", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"piano", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"distortion", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"inverse", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"gravity", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        {"finalboss", "0 C2 100 2; 2.4 G2 100 2", 1.0},
     };
     n = sizeof(defs) / sizeof(defs[0]);
     return defs;

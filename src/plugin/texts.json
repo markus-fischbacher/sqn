@@ -107,6 +107,94 @@
   "de": "Noch kein Regler in Benutzung. Schreibe zum Beispiel k1 in eine Formel, dann erscheint er hier.",
   "en": "No knob in use yet. Write k1 in a formula, for example, and it appears here."
  },
+ "macro.learn_button": {
+  "de": "Lernen",
+  "en": "Learn"
+ },
+ "macro.learn_hint": {
+  "de": "Lernmodus: Bewege einen Regler, um ihn mit {macro} zu verbinden. Esc oder ein weiterer Klick beendet.",
+  "en": "Learn mode: move a knob to connect it to {macro}. Esc or another click ends it."
+ },
+ "macro.learn_tooltip": {
+  "de": "Klick, dann bewege einen Regler im Tab „Regler“, um ihn mit diesem Macro zu verbinden. Esc beendet.",
+  "en": "Click, then move a knob in the “Knobs” tab to connect it to this macro. Esc ends it."
+ },
+ "macro.learned": {
+  "de": "{knob} ist jetzt mit {macro} verbunden.",
+  "en": "{knob} is now connected to {macro}."
+ },
+ "morph.corner_tooltip": {
+  "de": "Ziel {corner} des Pads: ein Slot oder Morph-Knoten. Erst wenn alle vier gesetzt sind, blendet das Pad.",
+  "en": "Target {corner} of the pad: a slot or morph node. The pad blends only when all four are set."
+ },
+ "morph.method_crossfade": {
+  "de": "Überblenden",
+  "en": "Crossfade"
+ },
+ "morph.method_params": {
+  "de": "Parameter-Morph",
+  "en": "Parameter morph"
+ },
+ "morph.method_tooltip": {
+  "de": "Überblenden mischt die Klänge der beiden Slots. Parameter-Morph blendet die Reglerwerte.",
+  "en": "Crossfade mixes the sounds of the two slots. Parameter morph blends the knob values."
+ },
+ "morph.node_tooltip": {
+  "de": "Wähle A und B (Slots oder Morph-Knoten mit kleinerer Nummer): dann blendet die Position zwischen beiden.",
+  "en": "Choose A and B (slots or lower-numbered morph nodes): then the position blends between them."
+ },
+ "morph.nodes_title": {
+  "de": "Morph-Knoten",
+  "en": "Morph nodes"
+ },
+ "morph.remove_tooltip": {
+  "de": "Löscht den Morph-Knoten {n}.",
+  "en": "Removes morph node {n}."
+ },
+ "morph.source_none": {
+  "de": "– nichts –",
+  "en": "– nothing –"
+ },
+ "morph.source_tooltip": {
+  "de": "{which} des Morph-Knotens {n}: ein Slot oder ein Knoten mit kleinerer Nummer.",
+  "en": "{which} of morph node {n}: a slot or a node with a lower number."
+ },
+ "morph.xy_clear": {
+  "de": "Ziele löschen",
+  "en": "Clear targets"
+ },
+ "morph.xy_corners": {
+  "de": "Ziele des Pads",
+  "en": "Pad targets"
+ },
+ "morph.xy_title": {
+  "de": "XY-Pad",
+  "en": "XY pad"
+ },
+ "morph.xy_tooltip": {
+  "de": "Zieh den Punkt: x und y blenden zwischen den vier Zielen A bis D.",
+  "en": "Drag the dot: x and y blend between the four targets A to D."
+ },
+ "param.band_tooltip": {
+  "de": "Zieh die Enden, um den Bereich zu ändern, den {macro} überstreicht.",
+  "en": "Drag the ends to change the range that {macro} sweeps."
+ },
+ "param.bound_slider_tooltip": {
+  "de": "Wird von {macro} gesteuert. Rechtsklick zum Lösen der Verbindung.",
+  "en": "Driven by {macro}. Right-click to disconnect."
+ },
+ "param.menu_connect": {
+  "de": "Mit Macro verbinden",
+  "en": "Connect to macro"
+ },
+ "param.menu_default": {
+  "de": "Standardwert",
+  "en": "Default value"
+ },
+ "param.menu_disconnect": {
+  "de": "Verbindung lösen",
+  "en": "Disconnect from macro"
+ },
  "param.rename_tooltip": {
   "de": "Doppelklick: umbenennen",
   "en": "Double-click to rename"
@@ -323,6 +411,14 @@
   "de": "Normale Note",
   "en": "Plain note"
  },
+ "slot.rate_fast": {
+  "de": "schnell",
+  "en": "fast"
+ },
+ "slot.rate_slow": {
+  "de": "langsam",
+  "en": "slow"
+ },
  "slot.remove": {
   "de": "Slot entfernen",
   "en": "Remove slot"
@@ -330,6 +426,42 @@
  "slot.role_tooltip": {
   "de": "Rolle des Slots: was die Formel im Klang macht",
   "en": "Role of the slot: what its formula does in the sound"
+ },
+ "slot.state_error": {
+  "de": "Fehler",
+  "en": "error"
+ },
+ "slot.state_ok": {
+  "de": "in Ordnung",
+  "en": "fine"
+ },
+ "slot.state_pending": {
+  "de": "wird geprüft",
+  "en": "being checked"
+ },
+ "slot.state_warn": {
+  "de": "Warnung",
+  "en": "warning"
+ },
+ "slot.status_error": {
+  "de": "Slot {n}: {message} ({code}). Der letzte gültige Klang läuft weiter.",
+  "en": "Slot {n}: {message} ({code}). The last valid sound keeps playing."
+ },
+ "slot.status_ok": {
+  "de": "Slot {n}: in Ordnung. Rechenrate: {rate}.",
+  "en": "Slot {n}: fine. Compute rate: {rate}."
+ },
+ "slot.status_pending": {
+  "de": "Slot {n}: Du tippst noch, die Prüfung folgt gleich.",
+  "en": "Slot {n}: You are still typing, the check follows in a moment."
+ },
+ "slot.status_tooltip": {
+  "de": "Status von Slot {n}: {state}. Klick zeigt die Meldung.",
+  "en": "Status of slot {n}: {state}. Click to show the message."
+ },
+ "slot.status_warn_dangling": {
+  "de": "Slot {n}: Ein Regler gehört zu einer Zahl, die nicht mehr in der Formel steht. Der Klang läuft weiter.",
+  "en": "Slot {n}: A knob belongs to a number that is no longer in the formula. The sound keeps playing."
  },
  "slot.up": {
   "de": "Slot nach oben",
@@ -348,8 +480,8 @@
   "en": "Macros"
  },
  "sound.settings": {
-  "de": "Einstellungen",
-  "en": "Settings"
+  "de": "Patch",
+  "en": "Patch"
  },
  "status.all_ok": {
   "de": "Alle Formeln in Ordnung",
@@ -375,9 +507,157 @@
   "de": "Regler k1–k64",
   "en": "Knobs k1–k64"
  },
+ "tab.morph": {
+  "de": "Morph",
+  "en": "Morph"
+ },
  "tab.sound": {
   "de": "Klang",
   "en": "Sound"
+ },
+ "template.desc_arp": {
+  "de": "Ein Muster aus Schritten, das Deine Akkorde abspielt.",
+  "en": "A step pattern that plays your chords."
+ },
+ "template.desc_arpeggio": {
+  "de": "Ein Dreieck wird zu Stufen: Achtel rauf und runter im Takt des Songs.",
+  "en": "A triangle turned into steps: eighth notes up and down in time with the song."
+ },
+ "template.desc_bass": {
+  "de": "Sägezahn und Sinus mit Filter, satt und tief.",
+  "en": "Saw and sine with a filter, deep and round."
+ },
+ "template.desc_distortion": {
+  "de": "Ein Sinus durch tanh(k·x): Je stärker, desto eckiger.",
+  "en": "A sine through tanh(k·x): the harder, the squarer."
+ },
+ "template.desc_empty": {
+  "de": "Nur ein Sinus mit kurzer Hüllkurve. Der kleinste Patch, der klingt.",
+  "en": "Just a sine with a short envelope. The smallest patch that sounds."
+ },
+ "template.desc_finalboss": {
+  "de": "Ein Herzschlag steuert Lautstärke und Verzerrung. Spiel eine tiefe Note.",
+  "en": "A heartbeat steers volume and distortion. Play a low note."
+ },
+ "template.desc_gravity": {
+  "de": "Ein Chirp wie bei zwei verschmelzenden schwarzen Löchern.",
+  "en": "A chirp like two merging black holes."
+ },
+ "template.desc_heartbeat": {
+  "de": "Zwei Glockenkurven pro Herzschlag, ein tiefer Sinus. Spiel eine tiefe Note.",
+  "en": "Two bell curves per heartbeat on a low sine. Play a low note."
+ },
+ "template.desc_inverse": {
+  "de": "Ein Sinus, den sin(1/x) verbiegt: erst zappelig, dann ruhig.",
+  "en": "A sine bent by sin(1/x): jittery first, then calm."
+ },
+ "template.desc_kick": {
+  "de": "Sinus mit schnellem Tonabfall und etwas Verzerrung.",
+  "en": "A sine with a fast pitch drop and a little drive."
+ },
+ "template.desc_pad": {
+  "de": "Vier verstimmte Stimmen, breit, mit langsamem Filter.",
+  "en": "Four detuned voices, wide, with a slow filter."
+ },
+ "template.desc_piano": {
+  "de": "Obertöne, die verschieden schnell verklingen, wie eine angeschlagene Saite.",
+  "en": "Harmonics that fade at different speeds, like a struck string."
+ },
+ "template.desc_rollercoaster": {
+  "de": "Eine Tonhöhe aus geraden Stücken: vier Schläge hoch, vier runter.",
+  "en": "A pitch made of straight pieces: four beats up, four down."
+ },
+ "template.desc_siren": {
+  "de": "Ein Ton, der weich auf und ab schwingt, ohne Knackser.",
+  "en": "A pitch that swings up and down smoothly, without clicks."
+ },
+ "template.desc_waterdrop": {
+  "de": "Eine Blase, deren Ton beim Abklingen steigt.",
+  "en": "A bubble whose pitch rises while it fades."
+ },
+ "template.keep": {
+  "de": "Beim Standard-Klang bleiben",
+  "en": "Keep the default sound"
+ },
+ "template.keep_tooltip": {
+  "de": "Schließt die Auswahl. Der Standard-Klang (Sinus) bleibt geladen.",
+  "en": "Closes the choice. The default sound (a sine) stays loaded."
+ },
+ "template.name_arp": {
+  "de": "Arp",
+  "en": "Arp"
+ },
+ "template.name_arpeggio": {
+  "de": "Arpeggio",
+  "en": "Arpeggio"
+ },
+ "template.name_bass": {
+  "de": "Bass",
+  "en": "Bass"
+ },
+ "template.name_distortion": {
+  "de": "Verzerrer",
+  "en": "Distortion"
+ },
+ "template.name_empty": {
+  "de": "Leer",
+  "en": "Empty"
+ },
+ "template.name_finalboss": {
+  "de": "Endgegner",
+  "en": "Final boss"
+ },
+ "template.name_gravity": {
+  "de": "Gravitationswelle",
+  "en": "Gravitational wave"
+ },
+ "template.name_heartbeat": {
+  "de": "Herzschlag",
+  "en": "Heartbeat"
+ },
+ "template.name_inverse": {
+  "de": "1/x-Sinus",
+  "en": "1/x sine"
+ },
+ "template.name_kick": {
+  "de": "Kick",
+  "en": "Kick"
+ },
+ "template.name_pad": {
+  "de": "Pad",
+  "en": "Pad"
+ },
+ "template.name_piano": {
+  "de": "Klavier",
+  "en": "Piano"
+ },
+ "template.name_rollercoaster": {
+  "de": "Achterbahn",
+  "en": "Roller coaster"
+ },
+ "template.name_siren": {
+  "de": "Sirene",
+  "en": "Siren"
+ },
+ "template.name_waterdrop": {
+  "de": "Wassertropfen",
+  "en": "Water drop"
+ },
+ "template.section_formulas": {
+  "de": "Formel-Vorlagen",
+  "en": "Formula templates"
+ },
+ "template.section_instruments": {
+  "de": "Instrumente",
+  "en": "Instruments"
+ },
+ "template.subtitle": {
+  "de": "Jede Auswahl klingt sofort. Später lässt sich alles ändern, auch mit Rückgängig.",
+  "en": "Every choice sounds right away. You can change everything later, and undo works too."
+ },
+ "template.title": {
+  "de": "Womit möchtest Du anfangen?",
+  "en": "What do you want to start with?"
  },
  "theme.glow": {
   "de": "Glow",

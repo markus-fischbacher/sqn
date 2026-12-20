@@ -66,10 +66,13 @@ SqnEditor::SqnEditor (SqnProcessor& p)
       proc (p),
       master (p, sqn::Setting::MasterGainDb, "Master", " dB", {}, [this] (const sqn::CommandResult& r) { showMessage (r); }),
       slots (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, [this] (const sqn::Diagnostic& d) { showHelp (d); },
-             [this] (const juce::KeyPress& k) { return handleShortcut (k); }),
-      sound (p, [this] (const sqn::CommandResult& r) { showMessage (r); }),
-      knobs (p, [this] (const sqn::CommandResult& r) { showMessage (r); })
+             [this] (const juce::KeyPress& k) { return handleShortcut (k); },
+             [this] (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }),
+      sound (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
+      knobs (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
+      morph (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn)
 {
+    learn.onChange = [this] { learnChanged(); };
     setLookAndFeel (look);
     setWantsKeyboardFocus (true);
     ui::reloadLangFromSettings();
@@ -90,11 +93,15 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     tabs.setTabBarDepth (28);
     tabs.addTab (ui::tr (ui::Text::tab_sound), ui::col::bg(), &soundView, false);  // applyTexts() renames them; the tab colour comes from applyTheme()
     tabs.addTab (ui::tr (ui::Text::tab_knobs), ui::col::bg(), &knobs, false);  // (JUCE refuses a tab without a name)
+    tabs.addTab (ui::tr (ui::Text::tab_morph), ui::col::bg(), &morphView, false);
     applyTexts();
 
     soundView.setViewedComponent (&sound, false);
     soundView.setScrollBarsShown (true, false);
     soundView.setScrollBarThickness (14);  // content below the fold must be easy to see at the minimum size
+    morphView.setViewedComponent (&morph, false);
+    morphView.setScrollBarsShown (true, false);
+    morphView.setScrollBarThickness (14);
     slotView.setScrollBarThickness (14);
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
@@ -106,6 +113,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     proc.session().addListener (this);
     applyTheme();
     refreshNow();
+    if (proc.startChoicePending())
+        openTemplatePicker();
 
     setResizable (true, true);
     setResizeLimits (800, 500, 4000, 3000);
@@ -122,7 +131,9 @@ SqnEditor::~SqnEditor()
     stopTimer();
     cancelPendingUpdate();
     slots.flush();  // a formula typed a moment ago must not get lost when the window closes
+    learn.onChange = nullptr;
     proc.session().removeListener (this);
+    picker.reset();
     helpOverlay.reset();
     setLookAndFeel (nullptr);
 }
@@ -197,6 +208,8 @@ void SqnEditor::resized()
     layoutSlots();
     if (helpOverlay != nullptr)
         helpOverlay->setBounds (getLocalBounds());
+    if (picker != nullptr)
+        picker->setBounds (getLocalBounds());
 }
 
 // Status line, help button and cost message. The only part refreshStatus() has to re-lay out.
@@ -216,6 +229,7 @@ void SqnEditor::layoutSlots()
 {
     slots.setSize (slotView.getMaximumVisibleWidth(), slots.preferredHeight());
     sound.setSize (soundView.getMaximumVisibleWidth(), ui::SoundPanel::kPreferredHeight);
+    morph.setSize (morphView.getMaximumVisibleWidth(), ui::MorphPanel::kPreferredHeight);
 }
 
 void SqnEditor::handleAsyncUpdate()
@@ -229,6 +243,7 @@ void SqnEditor::handleAsyncUpdate()
     layoutSlots();
     sound.refresh();
     knobs.refresh();
+    morph.refresh();
     refreshStatus();
 }
 
@@ -263,8 +278,8 @@ void SqnEditor::refreshStatus()
     if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil)
     {
         text = transient;
-        colour = transientHasDiag ? ui::col::warn() : ui::col::error();
-        if (transientHasDiag)  // a message with a help page (theme problem)
+        colour = transientInfo ? ui::col::text() : transientHasDiag && ! transientIsError ? ui::col::warn() : ui::col::error();
+        if (transientHasDiag)  // a message with a help page (theme problem, slot status)
         {
             statusHelp = transientDiag;
             statusHasHelp = true;
@@ -283,6 +298,14 @@ void SqnEditor::refreshStatus()
         statusHelp = *tooExpensive;
         statusHasHelp = true;
         text = ui::msg (*tooExpensive) + " (" + tooExpensive->code + ")";
+        colour = ui::col::error();
+    }
+    else if (! st.nodes.empty() && ! st.nodes[0].errors.empty())
+    {
+        // a morph node or the pad with a problem (SQN-P036..P039): the node plays silence or its last good control formula
+        statusHelp = st.nodes[0].errors[0];
+        statusHasHelp = true;
+        text = ui::msg (statusHelp) + " (" + statusHelp.code + ")";
         colour = ui::col::error();
     }
     else if (! st.slots.empty() && slots.anyErrorHeldBack())
@@ -318,8 +341,22 @@ void SqnEditor::showMessage (const sqn::CommandResult& r)
         showMessage (ui::msg (r.errors[0]) + " (" + r.errors[0].code + ")");
 }
 
+// A message behind a status mark, or from a mode: with a diagnostic it is an error with its help page, without one it is plain information.
+void SqnEditor::showStatusMessage (const juce::String& text, const sqn::Diagnostic* d)
+{
+    transientInfo = d == nullptr;
+    transientIsError = d != nullptr;
+    transientHasDiag = d != nullptr;
+    if (d != nullptr)
+        transientDiag = *d;
+    transient = text;
+    transientUntil = juce::Time::getMillisecondCounterHiRes() + 8000.0;
+    refreshStatus();
+}
+
 void SqnEditor::showMessage (const juce::String& text)
 {
+    transientInfo = transientIsError = false;
     transientHasDiag = false;
     transient = text;
     transientUntil = juce::Time::getMillisecondCounterHiRes() + 6000.0;
@@ -370,6 +407,7 @@ void SqnEditor::applyTexts()
     meter.setTooltip (ui::tr (ui::Text::header_meter_tooltip));
     tabs.setTabName (0, ui::tr (ui::Text::tab_sound));
     tabs.setTabName (1, ui::tr (ui::Text::tab_knobs));
+    tabs.setTabName (2, ui::tr (ui::Text::tab_morph));
 }
 
 // The language was changed (here or in another editor of this process): everything that shows a text is made new, open windows stay open.
@@ -380,11 +418,16 @@ void SqnEditor::languageChanged()
     slots.retext();
     sound.retext();
     knobs.retext();
+    morph.retext();
+    if (picker != nullptr)
+        picker->retext();
     if (helpOverlay != nullptr)
         helpOverlay->retext();
     transient = {};  // a message in the old language would stay for seconds
     transientHasDiag = false;
     updateThemeButton();
+    if (learn.active())
+        learnChanged();  // the hint again, in the new language
     refreshNow();
     layoutSlots();
     resized();
@@ -464,6 +507,7 @@ void SqnEditor::showNotice (const sqn::Diagnostic& d)
 {
     transientDiag = d;
     transientHasDiag = true;
+    transientInfo = transientIsError = false;
     transient = ui::msg (d) + " (" + d.code + ")";
     transientUntil = juce::Time::getMillisecondCounterHiRes() + 12000.0;
     refreshStatus();
@@ -553,6 +597,17 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
 
 bool SqnEditor::keyPressed (const juce::KeyPress& k)
 {
+    if (picker != nullptr && k == juce::KeyPress::escapeKey)
+    {
+        proc.startChoiceDone();
+        closeTemplatePicker();
+        return true;
+    }
+    if (learn.active() && k == juce::KeyPress::escapeKey)
+    {
+        learn.set (-1);
+        return true;
+    }
     if (helpOverlay != nullptr && k == juce::KeyPress::escapeKey)
     {
         closeHelp();
@@ -571,6 +626,65 @@ void SqnEditor::redo()
 {
     slots.flush();
     proc.redo();
+}
+
+// ------------------------------------------------------------------------------------------------ learn mode, start choice
+
+// The macro learn mode started, ended, or just connected a knob.
+void SqnEditor::learnChanged()
+{
+    sound.refresh();
+    knobs.refresh();
+    if (learn.active())
+    {
+        const auto macro = "M" + juce::String (learn.macro + 1);
+        showStatusMessage (ui::tr (ui::Text::macro_learn_hint, { { "macro", macro } }), nullptr);
+        transientUntil = juce::Time::getMillisecondCounterHiRes() + 600000.0;  // until it ends
+        learnMessageShown = true;
+        showTab (1);  // the knobs are on the other tab
+        grabKeyboardFocus();               // Esc ends it
+    }
+    else if (learnMessageShown)
+    {
+        learnMessageShown = false;
+        transient = {};
+        if (learn.lastKnob >= 0)
+        {
+            const auto& d = proc.session().document();
+            const auto& k = d.knobs[static_cast<size_t> (learn.lastKnob)];
+            const auto knob = k.name.empty() ? "k" + juce::String (learn.lastKnob + 1) : juce::String::fromUTF8 (k.name.c_str());
+            showStatusMessage (ui::tr (ui::Text::macro_learned, { { "knob", knob }, { "macro", "M" + juce::String (learn.lastMacro + 1) } }), nullptr);
+        }
+        learn.lastKnob = -1;
+        refreshStatus();
+    }
+}
+
+void SqnEditor::openTemplatePicker()
+{
+    if (picker != nullptr)
+        return;
+    picker = std::make_unique<ui::TemplatePicker> ([this] (const sqn::Document& d) { applyStartChoice (d); },
+                                                    [this] { proc.startChoiceDone(); juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->closeTemplatePicker(); }); });
+    addAndMakeVisible (*picker);
+    picker->setBounds (getLocalBounds());
+    picker->toFront (true);
+    picker->grabKeyboardFocus();
+}
+
+void SqnEditor::closeTemplatePicker()
+{
+    picker.reset();
+    grabKeyboardFocus();
+}
+
+// A choice from the start picker: loaded as one undoable step (Undo returns to the default sound), then the picker closes.
+void SqnEditor::applyStartChoice (const sqn::Document& d)
+{
+    slots.flush();
+    proc.startChoiceDone();
+    showMessage (proc.execute (sqn::makeSetPatch (d)));
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->closeTemplatePicker(); });  // not from inside its own button
 }
 
 // ------------------------------------------------------------------------------------------------ help, presets, files

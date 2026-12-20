@@ -109,6 +109,12 @@ struct MorphDef {
     std::string control;  // control formula ("" = none): replaces the host parameter as the source of the position
     float pos = 0.0f;     // position compiled in, used as long as the host parameter was never set (like PatchDef::knobs)
 };
+// A knob driven by a macro (SPEC-oberflaeche section 3, "Macro per Rechtsklick binden"): while bound, the knob reads
+// lo + macro * (hi - lo) and its own value (host parameter, automation) is ignored. macro < 0 = not bound.
+struct MacroBind {
+    int macro = -1;  // 0..7
+    float lo = 0.0f, hi = 1.0f;
+};
 struct XyDef {
     bool corners = false;  // the four inputs A (top left), B (top right), C (bottom left), D (bottom right) are set, or none
     std::array<NodeRef, 4> corner{};
@@ -122,6 +128,7 @@ struct PatchDef {
     std::array<MorphDef, kNumMorphs> morphs{};
     XyDef xy;
     std::array<float, kNumKnobs> knobs{};
+    std::array<MacroBind, kNumKnobs> macroBinds{};
     int unison = 1;
     float unisonDetuneCents = 0.0f;  // total spread, from -x to +x
     float unisonWidth = 0.0f;        // 0 = mono, 1 = full stereo spread
@@ -194,6 +201,7 @@ struct Patch {
         return ((u - kNumSlots) & 1) ? (n.hasControl ? &n.controlUnit : nullptr) : (n.method == NodeMethod::Params ? &n.paramUnit : nullptr);
     }
     std::array<float, kNumKnobs> knobs{};
+    std::array<MacroBind, kNumKnobs> macroBinds{};
     int unison = 1;
     float unisonDetuneCents = 0.0f;
     float unisonWidth = 0.0f;

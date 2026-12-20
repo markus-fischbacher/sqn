@@ -2,9 +2,11 @@
 // and used knobs on the right; status line at the bottom. The patch canvas comes in Phase 2.
 #pragma once
 #include "HelpPanel.h"
+#include "MorphPanel.h"
 #include "PluginProcessor.h"
 #include "SidePanels.h"
 #include "SlotPanel.h"
+#include "TemplatePicker.h"
 #include "ThemeDraw.h"
 #include "ThemeManager.h"
 #include "Ui.h"
@@ -84,8 +86,15 @@ public:
     void closeHelp();
     juce::Viewport& slotViewport() { return slotView; }
     juce::Viewport& soundViewport() { return soundView; }
+    ui::MorphPanel& morphPanel() { return morph; }
+    ui::MacroLearn& macroLearn() { return learn; }
+    // The start choice: an overlay inside the editor while a new instance has not chosen yet. Tests drive it through these.
+    ui::TemplatePicker* templatePicker() { return picker.get(); }
+    void closeTemplatePicker();
+    void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
-    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler
+    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph
+    int currentTab() const { return tabs.getCurrentTabIndex(); }
     // Themes: the menu behind the header button (ids: 1000+ themes, 2000+ glow, 3000 folder, 4000+ notices) and its choice.
     ui::ThemeManager& themeManager() { return *themes; }
     juce::PopupMenu buildThemeMenu();
@@ -116,6 +125,10 @@ private:
     void layoutFooter();
     void showMessage (const sqn::CommandResult&);
     void showMessage (const juce::String& text);
+    void showStatusMessage (const juce::String& text, const sqn::Diagnostic* d);  // with a help page when there is a diagnostic
+    void learnChanged();
+    void openTemplatePicker();
+    void applyStartChoice (const sqn::Document&);
     void showHelp (const sqn::Diagnostic&);
     bool openHelpPage (const std::string& file);
     void referenceMenu();
@@ -136,11 +149,15 @@ private:
     ui::SettingControl master;
     ui::MeterBar meter;
     ui::ClipLamp lamp;
+    ui::MacroLearn learn;  // before the panels: they keep a reference
     ui::SlotList slots;
     juce::Viewport slotView;
     ui::SoundPanel sound;
     juce::Viewport soundView;
     ui::KnobPanel knobs;
+    ui::MorphPanel morph;
+    juce::Viewport morphView;
+    std::unique_ptr<ui::TemplatePicker> picker;
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
 
     std::unique_ptr<juce::FileChooser> chooser;
@@ -151,6 +168,8 @@ private:
     juce::String transient;
     sqn::Diagnostic transientDiag;  // a message with a help page (theme problems)
     bool transientHasDiag = false;
+    bool transientInfo = false, transientIsError = false;  // how the transient message is coloured (plain information / an error with its help page)
+    bool learnMessageShown = false;
     double transientUntil = 0.0;
     double sizeShownUntil = 0.0;
     int lastWidth = 0, lastHeight = 0;  // the size overlay appears only when these change

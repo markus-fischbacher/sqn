@@ -24,6 +24,14 @@ private:
     GlowCache glow;
 };
 
+// The gear in the header: opens the plug-in settings (language). Drawn from the theme's colours, no glyph needed.
+class GearButton : public juce::Button
+{
+public:
+    GearButton() : juce::Button ({}) {}
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
 // Clip lamp: lights up when a sample reached 0 dBFS, stays on until clicked (peak hold for clipping).
 class ClipLamp : public juce::Component, public juce::SettableTooltipClient
 {
@@ -38,7 +46,7 @@ public:
 
 inline constexpr int kReferenceFirstId = 2;  // menu id of the first reference entry (1 = overview)
 
-class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener
+class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener
 {
 public:
     explicit SqnEditor (SqnProcessor&);
@@ -82,6 +90,10 @@ public:
     ui::ThemeManager& themeManager() { return *themes; }
     juce::PopupMenu buildThemeMenu();
     void applyThemeChoice (int menuId);
+    // Settings (gear): the language, global for all instances (ids 1 = Deutsch, 2 = English, 3 = System).
+    juce::PopupMenu buildSettingsMenu();
+    void applySettingsChoice (int menuId);
+    juce::String referenceMenuFirstText() { const auto m = buildReferenceMenu(); juce::PopupMenu::MenuItemIterator it (m); return it.next() ? it.getItem().text : juce::String(); }  // tests
     juce::String themeButtonText() const { return themeButton.getButtonText(); }
     bool statusHelpVisible() const { return helpButton.isVisible(); }
 
@@ -90,8 +102,11 @@ private:
     void themeChanged() override;
     void themeNotice (const sqn::Diagnostic& d) override { showNotice (d); }
     bool themeWatcherActive() override { return isShowing(); }
+    void languageChanged() override;
+    void applyTexts();  // every text of the editor's own parts; the panels do their own (retext)
     void applyTheme();
     void themeMenu();
+    void settingsMenu();
     void showNotice (const sqn::Diagnostic&);
     void updateThemeButton();
     void handleAsyncUpdate() override;
@@ -117,6 +132,7 @@ private:
 
     juce::Label title, subtitle, status, cost;
     juce::TextButton presetButton, undoButton, redoButton, referenceButton, themeButton, helpButton;
+    ui::GearButton settingsButton;
     ui::SettingControl master;
     ui::MeterBar meter;
     ui::ClipLamp lamp;
@@ -131,6 +147,7 @@ private:
     std::unique_ptr<ui::HelpPanel> helpOverlay;
     sqn::Diagnostic statusHelp;
     bool statusHasHelp = false;
+    bool errorsWereHeld = false;
     juce::String transient;
     sqn::Diagnostic transientDiag;  // a message with a help page (theme problems)
     bool transientHasDiag = false;

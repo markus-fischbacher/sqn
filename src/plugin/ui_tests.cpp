@@ -210,6 +210,10 @@ void runSuite (const juce::File& root, const std::string& themeId)
         ed.refreshNow();
         CHECK (session.document().slots[1].formula == "0.5 * sin(tau * ph");
         CHECK (! session.status().slots.empty() && session.status().slots[0].usingFallback);
+        // SPEC-oberflaeche 3: right after typing there is no error text yet, only a neutral outline; it appears 800 ms after the last key
+        CHECK (row.errorHeldBack() && row.errorText().isEmpty() && ! row.helpVisible());
+        CHECK (! ed.statusText().containsIgnoreCase ("slot"));  // the status line waits as well
+        pump (ui::SlotRow::kErrorDelayMs + 150);
         CHECK (row.errorText().contains ("SQN-P009"));
         CHECK (ed.statusText().containsIgnoreCase ("slot"));
         CHECK (row.helpVisible());
@@ -1007,6 +1011,80 @@ void themeTests (const juce::File&)
     themes.getChildFile ("mine.json").deleteFile();
     ui::UserSettings::set ("theme", "neon-cyber");
 }
+
+// The language setting (SPEC-oberflaeche section 9): the rules, the stored choice, global for all open editors, not in the patch.
+void languageTests()
+{
+    // the rules: a choice beats the system language, the environment beats everything, anything but German is English
+    CHECK (ui::resolveLanguage (ui::LangChoice::System, {}, "de-AT") == sqn::Lang::De);
+    CHECK (ui::resolveLanguage (ui::LangChoice::System, {}, "fr-FR") == sqn::Lang::En);
+    CHECK (ui::resolveLanguage (ui::LangChoice::De, {}, "en-US") == sqn::Lang::De);
+    CHECK (ui::resolveLanguage (ui::LangChoice::En, {}, "de-DE") == sqn::Lang::En);
+    CHECK (ui::resolveLanguage (ui::LangChoice::En, "de", "en-US") == sqn::Lang::De);
+
+    // every text has both languages, and placeholders are filled
+    for (int i = 0; i < ui::kTextCount; ++i)
+        CHECKM (juce::String (ui::kTexts[i].de).isNotEmpty() && juce::String (ui::kTexts[i].en).isNotEmpty(), "text %s lacks a language", ui::kTexts[i].key);
+    CHECK (! ui::tr (ui::Text::status_errors_in_slots, { { "count", "3" } }).contains ("{"));
+    CHECK (ui::tr (ui::Text::status_errors_in_slots, { { "count", "3" } }).contains ("3"));
+
+    ui::setLangEnvIgnoredForTests (true);  // ctest sets SQN_LANG for the other tests; here the stored setting has to count
+    ui::UserSettings::set ("language", "system");
+    CHECK (ui::langChoice() == ui::LangChoice::System);
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> a (proc.createEditor());
+        SqnProcessor proc2;
+        proc2.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> b (proc2.createEditor());
+        auto& ea = static_cast<SqnEditor&> (*a);
+        auto& eb = static_cast<SqnEditor&> (*b);
+
+        ea.applySettingsChoice (1);  // Deutsch
+        CHECK (ui::lang() == sqn::Lang::De && ui::UserSettings::get ("language") == "de");
+        CHECK (ea.statusText().startsWith ("Alle Formeln") && eb.statusText().startsWith ("Alle Formeln"));  // both editors, no reopening
+        CHECK (ea.voicesLabelText() == "Stimmen" && eb.voicesLabelText() == "Stimmen");
+        CHECK (ea.slotList().row (0)->helpVisible() == false);
+        CHECK (ea.referenceMenuFirstText() == "Übersicht");
+        ea.showHelpPage ("reference/index.md");
+        const auto titleDe = ea.helpPanel()->titleText();
+        ea.closeHelp();
+
+        eb.applySettingsChoice (2);  // English, chosen in the other editor
+        CHECK (ui::lang() == sqn::Lang::En && ui::UserSettings::get ("language") == "en");
+        CHECK (ea.statusText().startsWith ("All formulas") && eb.statusText().startsWith ("All formulas"));
+        CHECK (ea.voicesLabelText() == "Voices");
+        CHECK (ea.referenceMenuFirstText() == "Overview");
+        shot (ea, "language-en");
+        ea.showHelpPage ("reference/index.md");
+        CHECK (ea.helpPanel()->titleText() != titleDe);
+        ea.applySettingsChoice (1);  // the open help page is read again in the new language
+        CHECK (ea.helpPanel()->titleText() == titleDe);
+        shot (ea, "language-de-with-help");
+        ea.closeHelp();
+
+        // the menu shows the stored choice with a tick
+        int ticked = 0;
+        const auto settingsMenu = ea.buildSettingsMenu();  // the iterator keeps a reference to it
+        juce::PopupMenu::MenuItemIterator it (settingsMenu);
+        while (it.next())
+            if (it.getItem().isTicked)
+                ticked = it.getItem().itemID;
+        CHECK (ticked == 1);
+
+        // global setting, not part of the patch: the saved state does not know it
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        CHECK (state.toString().indexOf ("\"language\"") < 0);
+
+        ea.applySettingsChoice (3);  // System: the first system language
+        CHECK (ui::UserSettings::get ("language") == "system" && ui::langChoice() == ui::LangChoice::System);
+        CHECK (ui::lang() == ui::resolveLanguage (ui::LangChoice::System, {}, juce::SystemStats::getUserLanguage()));
+    }
+    ui::UserSettings::set ("language", "system");
+    ui::setLangEnvIgnoredForTests (false);
+}
 }  // namespace
 
 int main (int argc, char** argv)
@@ -1031,6 +1109,7 @@ int main (int argc, char** argv)
     shotDir = shotBase == juce::File() ? juce::File() : shotBase.getChildFile ("themes");
     shotNo = 0;
     themeTests (root);
+    languageTests();
     std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -19,7 +19,7 @@ void toDoc (SqnProcessor& proc, const sqn::Command& c, const std::function<void 
 
 SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::String& text, const juce::String& suffix, std::vector<juce::String> choices,
                                 std::function<void (const sqn::CommandResult&)> reportError)
-    : proc (p), setting (s), choices_ (! choices.empty())
+    : proc (p), setting (s), choices_ (! choices.empty()), baseText (text), unit (suffix)
 {
     const auto& si = sqn::settingInfo (s);
     label.setText (text, juce::dontSendNotification);
@@ -46,7 +46,6 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
         slider_.setTextValueSuffix (suffix);
         slider_.setNumDecimalPlacesToDisplay (si.integer ? 0 : 2);
         slider_.setDoubleClickReturnValue (true, si.def);
-        slider_.setTooltip (text + " (" + juce::String (si.min) + " … " + juce::String (si.max) + suffix + "). " + tr ("Doppelklick: Standardwert", "Double-click: default value"));
         slider_.onDragStart = [this] { proc.beginEdit(); };
         slider_.onDragEnd = [this] { proc.endEdit(); };
         slider_.onValueChange = [this, reportError]
@@ -56,8 +55,18 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
         };
         addAndMakeVisible (slider_);
     }
+    applyTexts();
     applyTheme();
     refresh();
+}
+
+// The slider's tooltip names the range in the current language; the other texts come from the owner (the label and the choices are arguments).
+void SettingControl::applyTexts()
+{
+    if (choices_)
+        return;
+    const auto& si = sqn::settingInfo (setting);
+    slider_.setTooltip (tr (Text::setting_range_tooltip, { { "label", baseText }, { "min", juce::String (si.min) }, { "max", juce::String (si.max) }, { "unit", unit } }));
 }
 
 void SettingControl::applyTheme()
@@ -90,7 +99,7 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     : proc (p), kind (k), index (i), rotary (rot)
 {
     caption.setEditable (false, true);  // double-click renames
-    caption.setTooltip (tr ("Doppelklick: umbenennen", "Double-click to rename"));
+    caption.setTooltip (tr (Text::param_rename_tooltip));  // the owner rebuilds the control when the language changes
     caption.setJustificationType (rotary ? juce::Justification::centred : juce::Justification::centredLeft);
     caption.onTextChange = [this, reportError]
     {
@@ -112,7 +121,7 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     if (! rotary)
         slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
     slider.setNumDecimalPlacesToDisplay (3);
-    slider.setTooltip (tr ("Ziehen ändert den Wert, Doppelklick setzt ihn zurück. Namen ändern: Doppelklick auf den Namen.", "Drag to change, double-click to reset. To rename: double-click the name."));
+    slider.setTooltip (tr (Text::param_slider_tooltip));
     slider.onDragStart = [this] { proc.beginEdit(); };
     slider.onDragEnd = [this] { proc.endEdit(); };
     slider.onValueChange = [this, reportError]
@@ -163,40 +172,55 @@ void ParamControl::resized()
 
 // ------------------------------------------------------------------------------------------------ SoundPanel
 
-SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re) : proc (p)
+SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re) : proc (p), reportError (std::move (re))
 {
-    macroTitle.setText (tr ("Macros", "Macros"), juce::dontSendNotification);
-    settingTitle.setText (tr ("Einstellungen", "Settings"), juce::dontSendNotification);
     for (auto* l : { &macroTitle, &settingTitle })
         addAndMakeVisible (l);
+    build();
+    applyTheme();
+}
+
+// Builds everything that carries a text. Called again when the language changes: the controls are simply made anew.
+void SoundPanel::build()
+{
+    const auto re = reportError;
+    macroTitle.setText (tr (Text::sound_macros), juce::dontSendNotification);
+    settingTitle.setText (tr (Text::sound_settings), juce::dontSendNotification);
+    macros.clear();
+    settings.clear();
     for (int i = 0; i < sqn::kNumMacros; ++i)
-        addAndMakeVisible (macros.add (new ParamControl (p, sqn::ParamKind::Macro, i, true, re)));
+        addAndMakeVisible (macros.add (new ParamControl (proc, sqn::ParamKind::Macro, i, true, re)));
 
     using S = sqn::Setting;
     auto add = [&] (S s, juce::String l, juce::String suffix = {}, std::vector<juce::String> choices = {})
-    { addAndMakeVisible (settings.add (new SettingControl (p, s, l, suffix, std::move (choices), re))); };
-    add (S::VoiceMode, tr ("Stimmen-Modus", "Voice mode"), {}, { tr ("Poly", "Poly"), "Mono", "Legato" });
-    add (S::Polyphony, tr ("Stimmen", "Voices"));
+    { addAndMakeVisible (settings.add (new SettingControl (proc, s, l, suffix, std::move (choices), re))); };
+    add (S::VoiceMode, tr (Text::setting_voice_mode), {}, { tr (Text::setting_poly), "Mono", "Legato" });
+    add (S::Polyphony, tr (Text::setting_voices));
     voices = settings.getLast();
-    add (S::GlideTime, tr ("Gleiten (Legato)", "Glide (legato)"), " s");
-    add (S::PitchBendRange, tr ("Pitch-Bend-Bereich", "Pitch bend range"), " st");
-    add (S::TuningA4, tr ("Stimmung A4", "Tuning A4"), " Hz");
-    add (S::Limiter, tr ("Limiter", "Limiter"), {}, { tr ("Aus", "Off"), tr ("An", "On") });
-    settings.getLast()->setTooltipText (tr ("Schützt vor Spitzen über −1 dBFS und biegt sie weich ab. Aus = der Ausgang bleibt unverändert und kann über 0 dBFS gehen (Master und Gleichanteil-Filter wirken weiter).",
-                                            "Protects against peaks above −1 dBFS by bending them softly. Off = the output stays unchanged and can exceed 0 dBFS (master and DC filter still apply)."));
-    add (S::FilterType, tr ("Filtertyp", "Filter type"), {}, { tr ("Tiefpass", "Low-pass"), tr ("Hochpass", "High-pass"), tr ("Bandpass", "Band-pass") });
-    add (S::FilterResonance, tr ("Resonanz", "Resonance"));
-    add (S::Unison, tr ("Unison-Stimmen", "Unison voices"));
-    add (S::UnisonDetuneCents, tr ("Unison-Verstimmung", "Unison detune"), " ct");
-    add (S::UnisonWidth, tr ("Unison-Breite", "Unison width"));
+    add (S::GlideTime, tr (Text::setting_glide), " s");
+    add (S::PitchBendRange, tr (Text::setting_bend_range), " st");
+    add (S::TuningA4, tr (Text::setting_tuning), " Hz");
+    add (S::Limiter, tr (Text::setting_limiter), {}, { tr (Text::common_off), tr (Text::common_on) });
+    settings.getLast()->setTooltipText (tr (Text::setting_limiter_tooltip));
+    add (S::FilterType, tr (Text::setting_filter_type), {}, { tr (Text::setting_lowpass), tr (Text::setting_highpass), tr (Text::setting_bandpass) });
+    add (S::FilterResonance, tr (Text::setting_resonance));
+    add (S::Unison, tr (Text::setting_unison_voices));
+    add (S::UnisonDetuneCents, tr (Text::setting_unison_detune), " ct");
+    add (S::UnisonWidth, tr (Text::setting_unison_width));
     std::vector<juce::String> scales, roots;
     for (int i = 0; i < sqn::scale::count(); ++i)
         scales.push_back (juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? sqn::scale::info (i).nameDe : sqn::scale::info (i).nameEn));
     for (const char* n : { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" })
         roots.push_back (n);
-    add (S::Scale, tr ("Skala (Note-Index)", "Scale (Note-Index)"), {}, std::move (scales));
-    add (S::ScaleRoot, tr ("Grundton (Note-Index)", "Root (Note-Index)"), {}, std::move (roots));
-    applyTheme();
+    add (S::Scale, tr (Text::setting_scale), {}, std::move (scales));
+    add (S::ScaleRoot, tr (Text::setting_scale_root), {}, std::move (roots));
+}
+
+void SoundPanel::retext()
+{
+    build();
+    refresh();
+    resized();
 }
 
 void SoundPanel::applyTheme()
@@ -218,7 +242,7 @@ void SoundPanel::refresh()
     const auto& st = proc.session().status();
     const int setting = static_cast<int> (proc.session().document().setting (sqn::Setting::Polyphony));
     const int cap = juce::jmin (setting, sqn::cost::voicesAtRate (st.cost.costPerVoice, proc.getSampleRate() > 0.0 ? proc.getSampleRate() : sqn::cost::kReferenceRate));
-    voices->setLabel (cap < setting ? tr ("Stimmen (wirksam ", "Voices (in force ") + juce::String (cap) + ")" : tr ("Stimmen", "Voices"));
+    voices->setLabel (cap < setting ? tr (Text::setting_voices_in_force, { { "count", juce::String (cap) } }) : tr (Text::setting_voices));
 }
 
 void SoundPanel::resized()
@@ -239,15 +263,22 @@ void SoundPanel::resized()
 
 KnobPanel::KnobPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re) : proc (p), reportError (std::move (re))
 {
-    empty.setText (tr ("Noch kein Regler in Benutzung. Schreibe zum Beispiel k1 in eine Formel, dann erscheint er hier.",
-                       "No knob in use yet. Write k1 in a formula, for example, and it appears here."),
-                   juce::dontSendNotification);
+    empty.setText (tr (Text::knobs_empty), juce::dontSendNotification);
     empty.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (empty);
     view.setViewedComponent (&content, false);
     view.setScrollBarsShown (true, false);
     addAndMakeVisible (view);
     applyTheme();
+}
+
+// The rows carry tooltips: they are made anew in the new language.
+void KnobPanel::retext()
+{
+    empty.setText (tr (Text::knobs_empty), juce::dontSendNotification);
+    rows.clear();
+    shown.clear();
+    refresh();
 }
 
 void KnobPanel::applyTheme()

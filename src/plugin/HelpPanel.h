@@ -32,6 +32,7 @@ public:
     int linkCount() const;  // clickable link areas on the current page (tests)
     bool clickFirstLink();  // follows the first link as a click would (tests)
     void close() { if (onClose) onClose(); }
+    void retext();  // the language changed
 
     // Selection and copy. The page is one flat plain text (paragraphs, "- "/"1. " list items, table rows tab-separated, code
     // verbatim); the selection is a range in it. Mouse drag, double-click (word), Cmd/Ctrl+A, Cmd/Ctrl+C, right-click menu.
@@ -58,6 +59,7 @@ public:
 
 private:
     void applyTheme();
+    void applyTexts();
     void show (const std::string& file, const std::string& markdown);
     void updateButtons();
 

@@ -37,6 +37,18 @@ void MeterBar::paint (juce::Graphics& g)
     g.drawRoundedRectangle (r, corner, theme().borderWidth);
 }
 
+void GearButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    const auto r = getLocalBounds().toFloat().reduced (4.0f);
+    const float outer = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
+    juce::Path gear;
+    gear.addStar (r.getCentre(), 8, outer * 0.72f, outer, 0.0f);
+    gear.addEllipse (juce::Rectangle<float> (outer * 0.7f, outer * 0.7f).withCentre (r.getCentre()));
+    gear.setUsingNonZeroWinding (false);  // the second shape is the hole
+    g.setColour (down || highlighted ? col::accent() : col::dim());
+    g.fillPath (gear);
+}
+
 void ClipLamp::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (3.0f);
@@ -60,36 +72,25 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 {
     setLookAndFeel (look);
     setWantsKeyboardFocus (true);
+    ui::reloadLangFromSettings();
 
     title.setText ("Sine Qua Non", juce::dontSendNotification);
-    subtitle.setText (ui::tr ("Formel-Synthesizer", "formula synthesizer"), juce::dontSendNotification);
 
     presetButton.onClick = [this] { presetMenu(); };
-    presetButton.setTooltip (ui::tr ("Preset wählen, Patch laden oder speichern", "Choose a preset, load or save a patch"));
-    undoButton.setButtonText (ui::tr ("Zurück", "Undo"));
-    redoButton.setButtonText (ui::tr ("Wieder", "Redo"));
-    undoButton.setTooltip (ui::tr ("Rückgängig (Cmd/Strg+Z)", "Undo (Cmd/Ctrl+Z)"));
-    redoButton.setTooltip (ui::tr ("Wiederholen (Umschalt+Cmd/Strg+Z)", "Redo (Shift+Cmd/Ctrl+Z)"));
     undoButton.onClick = [this] { undo(); };
     redoButton.onClick = [this] { redo(); };
-    referenceButton.setButtonText (ui::tr ("Referenz", "Reference"));
-    referenceButton.setTooltip (ui::tr ("Alle Funktionen, Eingänge und Konstanten der Formelsprache", "All functions, inputs and constants of the formula language"));
     referenceButton.onClick = [this] { referenceMenu(); };
-    helpButton.setButtonText (ui::tr ("Hilfe", "Help"));
     helpButton.onClick = [this] { if (statusHasHelp) showHelp (statusHelp); };
     helpButton.setVisible (false);
-
     themeButton.onClick = [this] { themeMenu(); };
-    themeButton.setTooltip (ui::tr ("Aussehen (Theme) wählen, Glow einstellen, eigene Themes", "Choose the look (theme), set the glow, your own themes"));
+    settingsButton.onClick = [this] { settingsMenu(); };
 
     cost.setJustificationType (juce::Justification::centredRight);
 
-    lamp.setTooltip (ui::tr ("Übersteuert (0 dBFS). Klick löscht die Anzeige.", "Clipped (0 dBFS). Click to clear."));
-    meter.setTooltip (ui::tr ("Ausgangspegel mit Spitzenhalt", "Output level with peak hold"));
-
     tabs.setTabBarDepth (28);
-    tabs.addTab (ui::tr ("Klang", "Sound"), ui::col::bg(), &soundView, false);  // the tab colour is set again by applyTheme()
-    tabs.addTab (ui::tr ("Regler k1–k64", "Knobs k1–k64"), ui::col::bg(), &knobs, false);
+    tabs.addTab (ui::tr (ui::Text::tab_sound), ui::col::bg(), &soundView, false);  // applyTexts() renames them; the tab colour comes from applyTheme()
+    tabs.addTab (ui::tr (ui::Text::tab_knobs), ui::col::bg(), &knobs, false);  // (JUCE refuses a tab without a name)
+    applyTexts();
 
     soundView.setViewedComponent (&sound, false);
     soundView.setScrollBarsShown (true, false);
@@ -98,7 +99,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &master, &meter, &lamp,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &master, &meter, &lamp,
                                                                         &slotView, &tabs, &status, &cost, &helpButton })
         addAndMakeVisible (c);
 
@@ -110,12 +111,14 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     setResizeLimits (800, 500, 4000, 3000);
     setSize (960, 600);
     startTimerHz (30);
+    ui::addLangListener (this);
     themes->addListener (this);  // last: it may deliver a message right away (a chosen theme that is gone)
 }
 
 SqnEditor::~SqnEditor()
 {
     themes->removeListener (this);
+    ui::removeLangListener (this);
     stopTimer();
     cancelPendingUpdate();
     slots.flush();  // a formula typed a moment ago must not get lost when the window closes
@@ -169,15 +172,17 @@ void SqnEditor::resized()
     // At the minimum width (800) the header is tight: the buttons and the meter get narrower so "Master" keeps room (found by sqn_ui_tests).
     // Three tiers: at the minimum width the theme button shows only "Theme" and the meter is short; the name needs the wide header.
     const bool narrow = getWidth() < 900, wide = getWidth() >= 1100;
-    presetButton.setBounds (head.removeFromLeft (narrow ? 116 : wide ? 190 : 150).reduced (0, 5));
+    presetButton.setBounds (head.removeFromLeft (narrow ? 100 : wide ? 190 : 150).reduced (0, 5));
     head.removeFromLeft (6);
-    undoButton.setBounds (head.removeFromLeft (narrow ? 58 : 62).reduced (0, 5));
+    undoButton.setBounds (head.removeFromLeft (narrow ? 54 : 62).reduced (0, 5));
     head.removeFromLeft (4);
-    redoButton.setBounds (head.removeFromLeft (narrow ? 58 : 62).reduced (0, 5));
+    redoButton.setBounds (head.removeFromLeft (narrow ? 54 : 62).reduced (0, 5));
     head.removeFromLeft (4);
-    referenceButton.setBounds (head.removeFromLeft (narrow ? 80 : 84).reduced (0, 5));
+    referenceButton.setBounds (head.removeFromLeft (narrow ? 76 : 84).reduced (0, 5));
     head.removeFromLeft (4);
     themeButton.setBounds (head.removeFromLeft (narrow ? 56 : wide ? 120 : 64).reduced (0, 5));
+    head.removeFromLeft (4);
+    settingsButton.setBounds (head.removeFromLeft (28).reduced (0, 5));
     lamp.setBounds (head.removeFromRight (20).reduced (0, 8));
     meter.setBounds (head.removeFromRight (narrow ? 56 : wide ? 130 : 80));
     head.removeFromRight (10);
@@ -280,22 +285,25 @@ void SqnEditor::refreshStatus()
         text = ui::msg (*tooExpensive) + " (" + tooExpensive->code + ")";
         colour = ui::col::error();
     }
+    else if (! st.slots.empty() && slots.anyErrorHeldBack())
+    {
+        // typed a moment ago: the slot errors are not shown yet (SPEC-oberflaeche 3), the timer asks again when they are
+        colour = ui::col::dim();
+    }
     else if (! st.slots.empty())
     {
-        text = ui::tr ("Fehler in ", "Errors in ") + juce::String (static_cast<int> (st.slots.size())) + ui::tr (" Slot(s). Der letzte funktionierende Klang bleibt.", " slot(s). The last working sound stays.");
+        text = ui::tr (ui::Text::status_errors_in_slots, { { "count", juce::String (static_cast<int> (st.slots.size())) } });
         colour = ui::col::error();
     }
     else if (proc.session().holdsRejectedState())
     {
-        text = ui::tr ("Der gespeicherte Zustand konnte nicht geladen werden. Er bleibt unverändert erhalten, bis Du etwas änderst.",
-                       "The saved state could not be loaded. It is kept unchanged until you change something.");
+        text = ui::tr (ui::Text::status_state_rejected);
         colour = ui::col::warn();
     }
     else
     {
-        text = ui::tr ("Alle Formeln in Ordnung", "All formulas are fine");
-        if (! st.danglingBindings.empty())
-            text += ui::tr (". Regler ohne Zahl in der Formel: ", ". Knobs without a number in the formula: ") + juce::String (static_cast<int> (st.danglingBindings.size()));
+        text = st.danglingBindings.empty() ? ui::tr (ui::Text::status_all_ok)
+                                           : ui::tr (ui::Text::status_all_ok_dangling, { { "count", juce::String (static_cast<int> (st.danglingBindings.size())) } });
     }
     status.setText (text, juce::dontSendNotification);
     status.setColour (juce::Label::textColourId, colour);
@@ -320,6 +328,10 @@ void SqnEditor::showMessage (const juce::String& text)
 
 void SqnEditor::timerCallback()
 {
+    const bool held = slots.anyErrorHeldBack();
+    if (errorsWereHeld && ! held)
+        refreshStatus();  // the delay is over: the errors show now
+    errorsWereHeld = held;
     meter.update (proc.takePeak(), 1.0f / 30.0f);
     if (sizeShownUntil > 0.0)
     {
@@ -337,6 +349,75 @@ void SqnEditor::timerCallback()
         transient = {};
         refreshStatus();
     }
+}
+
+// ------------------------------------------------------------------------------------------------ language
+
+void SqnEditor::applyTexts()
+{
+    subtitle.setText (ui::tr (ui::Text::header_subtitle), juce::dontSendNotification);
+    presetButton.setTooltip (ui::tr (ui::Text::header_preset_tooltip));
+    undoButton.setButtonText (ui::tr (ui::Text::header_undo));
+    redoButton.setButtonText (ui::tr (ui::Text::header_redo));
+    undoButton.setTooltip (ui::tr (ui::Text::header_undo_tooltip));
+    redoButton.setTooltip (ui::tr (ui::Text::header_redo_tooltip));
+    referenceButton.setButtonText (ui::tr (ui::Text::header_reference));
+    referenceButton.setTooltip (ui::tr (ui::Text::header_reference_tooltip));
+    helpButton.setButtonText (ui::tr (ui::Text::common_help));
+    themeButton.setTooltip (ui::tr (ui::Text::header_theme_tooltip));
+    settingsButton.setTooltip (ui::tr (ui::Text::header_settings_tooltip));
+    lamp.setTooltip (ui::tr (ui::Text::header_clip_tooltip));
+    meter.setTooltip (ui::tr (ui::Text::header_meter_tooltip));
+    tabs.setTabName (0, ui::tr (ui::Text::tab_sound));
+    tabs.setTabName (1, ui::tr (ui::Text::tab_knobs));
+}
+
+// The language was changed (here or in another editor of this process): everything that shows a text is made new, open windows stay open.
+void SqnEditor::languageChanged()
+{
+    applyTexts();
+    master.applyTexts();
+    slots.retext();
+    sound.retext();
+    knobs.retext();
+    if (helpOverlay != nullptr)
+        helpOverlay->retext();
+    transient = {};  // a message in the old language would stay for seconds
+    transientHasDiag = false;
+    updateThemeButton();
+    refreshNow();
+    layoutSlots();
+    resized();
+    repaint();
+}
+
+void SqnEditor::settingsMenu()
+{
+    buildSettingsMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&settingsButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int r) {
+        if (safe != nullptr && r != 0)
+            safe->applySettingsChoice (r);
+    });
+}
+
+juce::PopupMenu SqnEditor::buildSettingsMenu()
+{
+    const auto current = ui::langChoice();
+    juce::PopupMenu m;
+    m.addSectionHeader (ui::tr (ui::Text::settings_language));
+    m.addItem (1, ui::tr (ui::Text::settings_language_de), true, current == ui::LangChoice::De);
+    m.addItem (2, ui::tr (ui::Text::settings_language_en), true, current == ui::LangChoice::En);
+    m.addItem (3, ui::tr (ui::Text::settings_language_system), true, current == ui::LangChoice::System);
+    return m;
+}
+
+void SqnEditor::applySettingsChoice (int id)
+{
+    if (id == 1)
+        ui::setLangChoice (ui::LangChoice::De);
+    else if (id == 2)
+        ui::setLangChoice (ui::LangChoice::En);
+    else if (id == 3)
+        ui::setLangChoice (ui::LangChoice::System);
 }
 
 // ------------------------------------------------------------------------------------------------ theme
@@ -409,15 +490,15 @@ juce::PopupMenu SqnEditor::buildThemeMenu()
 
     m.addSeparator();
     juce::PopupMenu glow;
-    glow.addItem (2000, ui::tr ("Aus", "Off"), true, themes->glow() == 0);
-    glow.addItem (2001, ui::tr ("Schwach", "Weak"), true, themes->glow() == 1);
-    glow.addItem (2002, ui::tr ("Voll", "Full"), true, themes->glow() == 2);
-    m.addSubMenu (ui::tr ("Glow", "Glow"), glow);
-    m.addItem (3000, ui::tr ("Ordner mit eigenen Themes öffnen", "Open the folder with your themes"));
+    glow.addItem (2000, ui::tr (ui::Text::common_off), true, themes->glow() == 0);
+    glow.addItem (2001, ui::tr (ui::Text::theme_glow_weak), true, themes->glow() == 1);
+    glow.addItem (2002, ui::tr (ui::Text::theme_glow_full), true, themes->glow() == 2);
+    m.addSubMenu (ui::tr (ui::Text::theme_glow), glow);
+    m.addItem (3000, ui::tr (ui::Text::theme_open_folder));
     if (! themeNotices.empty())
     {
         m.addSeparator();
-        m.addSectionHeader (ui::tr ("Hinweise zu Themes", "Notes on themes"));
+        m.addSectionHeader (ui::tr (ui::Text::theme_notes));
         for (size_t n = 0; n < themeNotices.size(); ++n)
             m.addItem (4000 + static_cast<int> (n), shorten (warnSign + ui::msg (themeNotices[n]) + " (" + themeNotices[n].code + ")"));
     }
@@ -497,7 +578,7 @@ void SqnEditor::redo()
 void SqnEditor::showHelp (const sqn::Diagnostic& d)
 {
     if (! openHelpPage (sqn::helpPageFile (d)))
-        showMessage (ui::tr ("Zu dieser Meldung gibt es noch keine Hilfeseite: ", "There is no help page for this message yet: ") + juce::String (d.code));
+        showMessage (ui::tr (ui::Text::status_no_help_page, { { "code", juce::String (d.code) } }));
 }
 
 // Opens an embedded help page (in the UI language) in the overlay panel inside the editor; `file` is "SQN-P014.md" or "reference/clamp.md".
@@ -540,7 +621,7 @@ void SqnEditor::closeHelp()
 juce::PopupMenu SqnEditor::buildReferenceMenu()
 {
     juce::PopupMenu m;
-    m.addItem (1, ui::tr ("Übersicht", "Overview"));
+    m.addItem (1, ui::tr (ui::Text::reference_overview));
     m.addSeparator();
     for (const char* kind : { "function", "stateful", "input", "constant" })
     {
@@ -548,10 +629,10 @@ juce::PopupMenu SqnEditor::buildReferenceMenu()
         for (int i = 0; i < sqn::kReferenceCatalogSize; ++i)
             if (std::string (sqn::kReferenceCatalog[i].kind) == kind)
                 sub.addItem (kReferenceFirstId + i, juce::String::fromUTF8 (sqn::kReferenceCatalog[i].display));
-        const juce::String name = std::string (kind) == "function" ? ui::tr ("Funktionen", "Functions")
-                                : std::string (kind) == "stateful" ? ui::tr ("Mit Zustand", "With state")
-                                : std::string (kind) == "input"    ? ui::tr ("Eingänge", "Inputs")
-                                                                   : ui::tr ("Konstanten", "Constants");
+        const juce::String name = std::string (kind) == "function" ? ui::tr (ui::Text::reference_functions)
+                                : std::string (kind) == "stateful" ? ui::tr (ui::Text::reference_stateful)
+                                : std::string (kind) == "input"    ? ui::tr (ui::Text::reference_inputs)
+                                                                   : ui::tr (ui::Text::reference_constants);
         m.addSubMenu (name, sub);
     }
     return m;
@@ -589,8 +670,8 @@ juce::PopupMenu SqnEditor::buildPresetMenu()
     for (const auto& p : sqn::builtinPresets())
         m.addItem (id++, juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? p.nameDe.c_str() : p.nameEn.c_str()));
     m.addSeparator();
-    m.addItem (100, ui::tr ("Patch aus Datei laden …", "Load patch from file …"));
-    m.addItem (101, ui::tr ("Patch in Datei speichern …", "Save patch to file …"));
+    m.addItem (100, ui::tr (ui::Text::preset_load_file));
+    m.addItem (101, ui::tr (ui::Text::preset_save_file));
     return m;
 }
 
@@ -620,7 +701,7 @@ void SqnEditor::presetMenu()
 
 void SqnEditor::loadFile()
 {
-    chooser = std::make_unique<juce::FileChooser> (ui::tr ("Patch laden", "Load patch"), juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.sqnpatch");
+    chooser = std::make_unique<juce::FileChooser> (ui::tr (ui::Text::file_load_title), juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.sqnpatch");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<SqnEditor> (this)] (const juce::FileChooser& fc)
     {
         const auto f = fc.getResult();
@@ -628,13 +709,13 @@ void SqnEditor::loadFile()
             return;
         if (f.getSize() > static_cast<juce::int64> (sqn::kMaxPatchFileBytes))
         {
-            safe->showMessage (ui::tr ("Die Datei ist zu groß für einen Patch.", "The file is too large for a patch."));
+            safe->showMessage (ui::tr (ui::Text::file_too_large));
             return;
         }
         juce::MemoryBlock bytes;
         if (! f.loadFileAsData (bytes))
         {
-            safe->showMessage (ui::tr ("Die Datei konnte nicht gelesen werden.", "The file could not be read."));
+            safe->showMessage (ui::tr (ui::Text::file_unreadable));
             return;
         }
         auto parsed = sqn::parsePatch (std::string_view (static_cast<const char*> (bytes.getData()), bytes.getSize()));
@@ -654,7 +735,7 @@ void SqnEditor::saveFile()
     slots.flush();
     const auto& d = proc.session().document();
     const auto start = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (juce::String::fromUTF8 (d.name.empty() ? "patch" : d.name.c_str()) + sqn::kPatchFileExtension);
-    chooser = std::make_unique<juce::FileChooser> (ui::tr ("Patch speichern", "Save patch"), start, "*.sqnpatch");
+    chooser = std::make_unique<juce::FileChooser> (ui::tr (ui::Text::file_save_title), start, "*.sqnpatch");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                           [safe = juce::Component::SafePointer<SqnEditor> (this)] (const juce::FileChooser& fc)
     {
@@ -665,7 +746,7 @@ void SqnEditor::saveFile()
             f = f.withFileExtension (sqn::kPatchFileExtension);
         const std::string bytes = safe->proc.session().save();
         if (! f.replaceWithData (bytes.data(), bytes.size()))
-            safe->showMessage (ui::tr ("Die Datei konnte nicht geschrieben werden.", "The file could not be written."));
+            safe->showMessage (ui::tr (ui::Text::file_unwritable));
     });
 }
 

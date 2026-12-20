@@ -5,28 +5,45 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <cstdlib>
+#include <initializer_list>
 
+#include "Texts.h"
 #include "sqn/theme.h"
 #include "sqn/ui_logic.h"
 
 namespace ui
 {
-// UI language: the system language (the host gives plugins no language of its own). SQN_LANG=de|en overrides it (tests, screenshots).
-inline sqn::Lang lang()
-{
-    static const sqn::Lang l = []
-    {
-        juce::String s = juce::SystemStats::getUserLanguage();
-        if (const char* e = std::getenv ("SQN_LANG"))
-            s = e;
-        return s.startsWithIgnoreCase ("de") ? sqn::Lang::De : sqn::Lang::En;
-    }();
-    return l;
-}
+// UI language. The person's choice (Deutsch / English / System) is a user setting, global for all instances and not part of
+// a patch (SPEC-oberflaeche section 9). "System" = the first system language (the host gives plugins no language of its own).
+// SQN_LANG=de|en overrides everything (tests, screenshots). Message thread only.
+enum class LangChoice { System, De, En };
 
-// The string table: German first, English second, at the place where the text is used (grep-able, no key indirection).
-// Texts that exist in the error catalogue are never written here: they come from sqn::diagnosticMessage.
-inline juce::String tr (const char* de, const char* en) { return juce::String::fromUTF8 (lang() == sqn::Lang::De ? de : en); }
+LangChoice langChoice();                 // what is stored; System when nothing is
+void setLangChoice (LangChoice);         // stores it, switches lang() and tells every open editor
+sqn::Lang resolveLanguage (LangChoice, const juce::String& envValue, const juce::String& systemLanguage);  // the rules, without side effects
+void reloadLangFromSettings();           // a new editor picks up a choice another process may have stored
+void setLangEnvIgnoredForTests (bool);   // the language setting itself is tested with SQN_LANG set by ctest
+
+struct LangListener
+{
+    virtual ~LangListener() = default;
+    virtual void languageChanged() = 0;
+};
+void addLangListener (LangListener*);
+void removeLangListener (LangListener*);
+
+sqn::Lang& langStorage();  // resolved on first use
+inline sqn::Lang lang() { return langStorage(); }
+
+// All UI texts live in texts.json (generated Texts.h), keyed by Text ids, one whole sentence per entry. A placeholder {name} is
+// filled from the arguments. Texts that exist in the error catalogue are never in the table: they come from sqn::diagnosticMessage.
+struct TextArg
+{
+    const char* name;
+    juce::String value;
+};
+inline juce::String tr (Text t) { const auto& e = kTexts[static_cast<int> (t)]; return juce::String::fromUTF8 (lang() == sqn::Lang::De ? e.de : e.en); }
+juce::String tr (Text, std::initializer_list<TextArg>);
 inline juce::String msg (const sqn::Diagnostic& d) { return juce::String::fromUTF8 (sqn::diagnosticMessage (d, lang()).c_str()); }
 
 // ---- the current theme. Written by ThemeManager on the message thread only; everything that draws reads it.

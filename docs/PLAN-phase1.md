@@ -6,7 +6,7 @@ Dieser Plan konkretisiert Phase 1 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 
 ## Stand 20.12.2026
 
-Alle Pakete bis auf Paket 12 (Dein Hörtest, Live, Logic) sind gebaut und gemergt. Das Phase-1-Gate ist **nicht** bestanden: es fehlen Deine Hörprobe und der Host-Test (`docs/TESTPROTOKOLL-phase1.md`).
+Alle Pakete bis auf Paket 12 (Dein Hörtest, Live, Logic) sind gebaut und gemergt. Das Phase-1-Gate ist **nicht** bestanden: es fehlt der Host-Test (Deine Hörprobe ist am 20.12.2026 erledigt, Entscheidungen 18 bis 21) (`docs/TESTPROTOKOLL-phase1.md`).
 
 | Paket | Stand | PRs |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Alle Pakete bis auf Paket 12 (Dein Hörtest, Live, Logic) sind gebaut und gemerg
 | 6 Parameter-Pool | erledigt (Live-Prüfung steht im Testprotokoll, Schritt 5) | #36 |
 | 7 Speichern und Laden | erledigt (Live-Prüfung: Schritt 9) | #37 |
 | 8 Einfache Oberfläche | erledigt (Tastatur in Live und Logic: Schritte 3 und 12) | #39 |
-| 9 Presets (Init, Kick, Bass, Arp, Pad) | erledigt, Pegel **vorläufig** | #41 |
+| 9 Presets (Init, Kick, Bass, Arp, Pad) | erledigt, Pegel −18 LUFS (Hörtest 20.12.2026) | #41 |
 | 10 Messtests | Render-Werkzeug, Messtests, RealtimeSanitizer-Job erledigt (#38); `pluginval` und `auval` laufen in der CI seit Paket 1; **VST3-Validator** in der CI mit diesem Stand (Steinberg `validator`, SDK 3.8.0, 47 Tests bestanden) | #38, dieser PR |
 | 11 Texte (Fehlerkatalog, Referenz, README) | erledigt | #32, #43 |
 | 12 Abschluss | **offen**: Hörprobe, Live, Logic, Eintrag in `PLAN.md` | – |
@@ -39,16 +39,19 @@ Bitte prüfen. Jede Entscheidung ist änderbar, die Fundstelle steht dabei.
 10. **Automatische Überabtastung:** 1×, 2× oder 4× nach fester Regel aus der Formel (Regler zählen als 30), 8× nie automatisch; ein gesetzter Faktor gilt immer. SPEC „Automatischer Oversampling-Faktor (1.0.5)“.
 11. **Note-Index:** Rolle ohne Zugriff auf `freq` und andere Slots (`SQN-P035`), Wert wird gerundet und gehalten, Skalentabelle (chromatisch, Dur, natürliches und harmonisches Moll, Dorisch, Phrygisch, zwei Pentatoniken, zwei Dreiklänge), Einstellungen `scale` und `scale_root`. Der Arp nutzt sie (natürlich Moll, C). SPEC „Note-Index und Skalen (1.0.7)“.
 12. **Pegel-Normalisierung** über eine eigene Einstellung `patch_gain_db` (−24 bis +24 dB, nicht automatisierbar), nie über Formel oder Master; der Master bleibt Dein Lautstärkeregler (−6,02 dB Standard). `docs/messwerte-phase1.md`, „Factory-Presets“.
-13. **Vorläufige Pegelziele:** Spitze −6 dBFS, Kick (Tag `percussion`) −3 dBFS, Limiter-Ceiling −1 dBFS. Ob zusätzlich nach Lautheit normalisiert wird: Vorschlag nein (Init und Arp liegen 13 LU auseinander).
+13. ~~**Vorläufige Pegelziele:** Spitze −6 dBFS, Kick −3 dBFS.~~ **Ersetzt durch Entscheidung 18** (Hörtest 20.12.2026). Das Limiter-Ceiling von −1 dBFS bleibt.
 14. **Verlaufstiefe 200** für Rückgängig/Wiederholen (`core/include/sqn/session.h`).
 15. **Parameterliste und Reihenfolge für den Host sind eingefroren** (`core/include/sqn/host_params.h`, Test `host_param_ids.txt`): Macros, feste Regler, dann der Pool, nie umsortiert oder wiederverwendet.
 16. **Das Stimmen-Ausblenden** (2 ms) liegt hinter Weiche und Pan und folgt einer Kosinus-Kurve (behebt einen echten Knackser beim Pad). SPEC 1.0.7.
 17. **VST3-Validator:** läuft im Job „Product macOS arm64“ (kein eigener Job), SDK-Tag `v3.8.0_build_66` (dieselbe Version wie in JUCE eingebettet), nur Testwerkzeug, nicht ausgeliefert, MIT-Lizenz (`THIRD_PARTY_LICENSES.md`).
-18. **Keine Lautheitsziele, Pegel nach Spitze** — Maxx, Testprotokoll 2.7, 20.12.2026. Die Zahlenwerte (Spitze −6 dBFS, Kick −3 dBFS) bleiben vorläufig (Entscheidung 13, offen bis zur Bestätigung nach Gehör).
+18. **Pegel nach Lautheit: alle Werks-Presets −18 LUFS** (Maxx, Hörtest 20.12.2026; korrigiert Testprotokoll 2.7 „nicht nach Lautheit“, weil Du nach dem Vergleichen mit dem Ohr Reihe 2 „gleiche Lautheit“ gewählt hast). Gemessen auf der typischen Phrase jedes Presets (dieselben Phrasen wie in der Hörmappe, Zeile „lautheit“), nur über `patch_gain_db`. Ziel und Phrasen stehen an **einer** Stelle (`core/tools/level_target.h`), der ctest `sqn_factory_levels` prüft ±0,25 dB. Bedingung: Spitze der Phrase höchstens −1,5 dBFS, damit der Limiter (−1 dBFS) die Messung nicht verbiegt.
+19. **Aliasing: 4× reicht** (Maxx, Hörtest 20.12.2026). Schlechtester Fall bei `tanh(27·x)`: 4× −49,3 dB, 8× −64,7 dB. Die automatische Regel bleibt (1×/2×/4×, nie automatisch 8×); ein **60-dB-Ziel gilt nicht**. Der Regressionstest (höchstens 1 dB schlechter) bleibt.
+20. **Bass A, Pad A, Arp A:** die aktuellen Werte bleiben (Bass: k2 = 36, k3 = 6, k4 = 12, Resonanz 0,35; Pad: k1 = 44, k2 = 14, k3 = 0,2, Resonanz 0,15; Arp: Moll, 7 von 16, Stufen 0 2 4 6 7 6 4 2). Maxx, Hörtest 20.12.2026.
+21. **Knackser beim Stimmenklau:** ok, nichts gehört (Maxx, Hörtest 20.12.2026).
 
 ### Offen
 
-- **Dein Hörtest** (`docs/TESTPROTOKOLL-phase1.md`, Abschnitt 3, Hörmappe): Pegelwerte (Lautheit entschieden: keine Ziele); **Aliasing-Grenzwert**: Messwert im schlechtesten Fall 4× **−48,1 dB** (Grundton 10 kHz, `tanh(27·x)`), 8× **−60,8 dB** (Vorschlag 60 dB gilt für 8×); Filterwerte von Bass und Pad (Prototypwerte, nicht nach Gehör); Klang des Arp.
+- ~~Dein Hörtest~~ **entschieden am 20.12.2026** (Pegel, Aliasing, Bass, Pad, Arp, Knackser): Entscheidungen 18 bis 21.
 - **Test in Live (VST3 und AU), danach Logic (AU)**, dann Eintrag in `PLAN.md` (Gate-Tabelle, Stand-Block) und erst dann gilt Phase 1 als bestanden.
 - Die **Kosten-Gewichte** auf einem ruhigen Rechner noch einmal messen, bevor die Beta kommt (die Messung lief auf einem Rechner, der parallel baute).
 - **`-Wconversion`-Aufräumen** im Kern.
@@ -189,8 +192,8 @@ Weiter gilt: Jedes Paket ist ein oder mehrere PRs, Sonnet-Threads bauen, der Hau
 
 ## Entscheidungen, die du unterwegs triffst
 
-1. **Pegelziele** (bei Paket 9) – Lautheit **entschieden (20.12.2026): keine Lautheitsziele**, Spitzenwerte noch offen. Vorschlag aus dem Plan: Spitze −6 dBFS, Kicks und Percussion bis −3 dBFS, Limiter-Ceiling −1 dBFS. „Endgültig in Phase 1“ steht so im Plan.
-2. **Aliasing-Grenzwert** (bei Paket 10, nach Hörtest): Vorschlag 60 dB in der Standard-Stufe. Gemessen ist 4-fach mit ADAA bei −57 dB (5 kHz, k = 27), 3 dB knapp daneben. 8-fach liegt bei −80 dB. Entschieden ist schon: Standard 4× plus ADAA, k ≤ 30, das Ziel von 60 dB gilt für die 8×-Option. Du bestätigst oder änderst nach dem Hören.
+1. **Pegelziele** (bei Paket 9) – **entschieden (20.12.2026): gleiche Lautheit, −18 LUFS** (Entscheidung 18 oben).
+2. **Aliasing-Grenzwert** (bei Paket 10, nach Hörtest): Vorschlag 60 dB in der Standard-Stufe. Gemessen ist 4-fach mit ADAA bei −57 dB (5 kHz, k = 27), 3 dB knapp daneben. 8-fach liegt bei −80 dB. Entschieden ist schon: Standard 4× plus ADAA, k ≤ 30, das Ziel von 60 dB gilt für die 8×-Option. **Entschieden (20.12.2026): 4× reicht, kein 60-dB-Ziel** (Entscheidung 19 oben).
 3. **Prototyp-Code übernehmen oder neu schreiben** (jetzt, vor Paket 2): Empfehlung „übernehmen und härten“, weil er 20 405 Prüfungen, Block-Unabhängigkeit und einen gemessenen Oversampler mitbringt.
 4. **Dateiformat für Patches und Presets** (Paket 7): Der Plan nennt es als offenen Punkt (Parameter, Rollen, Tooltip, Version). Das Patch-Format ist Pflicht in Phase 1, das Baustein-Format erst Phase 3. Ich schlage vor, das Patch-Format zuerst als kurze deutsche Spezifikation zur Freigabe vorzulegen.
 5. **Latenz 0 und die 3 bis 5 Samples Verzögerung der Oversampling-Filter** (Paket 4) – **entschieden: Latenz 0 ohne Meldung** (gemessen unter 0,1 ms). Zur Wahl stand: Als „Latenz 0“ ohne Meldung akzeptieren, oder die Zahl fest melden, oder die Filter strenger minimalphasig machen. Der Plan hat Latenz 0 entschieden, die genaue Auslegung ist offen.

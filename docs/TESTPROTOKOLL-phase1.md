@@ -15,8 +15,8 @@ Trage das Ergebnis in die Spalte „Ergebnis“ ein (`ok` oder `nok`), Auffälli
 | 9.5 | Zustand speichern und laden | Host-Test (Zustands-Rundlauf); Live-Skript nur mit `--save-reopen` | CI `sqn_host_tests`; `run.py --save-reopen` |
 | 1.x, 6.x, 7.x (Audio), 8.x (Skalenwechsel) | Gebautes VST3 und AU wie ein DAW geladen: Parameter-IDs und Reihenfolge, Latenz 0, Presets bei 44,1/48/96 kHz, Blockgrößen, Pitch-Bend, Mono/Legato/Glide, Arp mit Skalenwechsel über den Zustand, schweres Patch begrenzt Stimmen, kaputter Zustand behält die Rohdaten | CI (und lokal) `sqn_host_tests` | `ctest --test-dir build/product --output-on-failure` |
 | 1.4 (Teil), 2.x, 3.1, 3.5–3.9, 4.x, 5.1–5.3, 5.7, 5.8, 6.x, 7.x (Bedienelemente), 9.1–9.3 | Editor im Prozess, über die Komponenten bedient: Layout bei 800×500 bis 960×600 ohne Überlappung oder Abschneiden, Formel tippen, Fehlermeldung mit ID und Hilfeseite, Rückgängig/Wiederholen, Referenz-Menü, Tooltips vorhanden, Umbenennen, Preset-Menü, Kostenregel, Bedienung der Stimmen-Einstellungen | CI `sqn_ui_tests` (Deutsch und Englisch); Screenshots als CI-Artefakt **`ui-shots`** (Actions, Lauf öffnen, Artefakte) | `ctest …`, Bilder in `build/product/ui-shots/` |
-| 2.6 | Pegel je Werks-Preset: Spitze von C3, Velocity 100, gegen das Ziel (−6 dBFS, Kick −3 dBFS); der Test schlägt an, wenn ein Preset mehr als 0,25 dB daneben liegt. Die Ziele stehen nur in `core/tools/sqn_levels.cpp` | ctest `sqn_factory_levels` (`sqn_levels --check`, läuft in `ctest` und CI) | `ctest --test-dir build/product -R sqn_factory_levels` |
-| 2.7, 10.1–10.8 | Hörentscheidungen: Lautheit (2.7, von Dir entschieden), Aliasing, Filter, Arp | Hörmappe (WAV-Dateien und eine Seite zum Anhören) | `cmake --build build/product --target hoermappe`, dann `build/hoermappe/index.html` |
+| 2.6 | Pegel je Werks-Preset: Lautheit der typischen Phrase gegen das Ziel −18 LUFS (Hörtest 20.12.2026); der Test schlägt an, wenn ein Preset mehr als 0,25 dB daneben liegt. Das Ziel steht nur in `core/tools/level_target.h` | ctest `sqn_factory_levels` (`sqn_levels --check`, läuft in `ctest` und CI) | `ctest --test-dir build/product -R sqn_factory_levels` |
+| 2.7, 10.1–10.8 | Hörentscheidungen: Lautheit (2.7, im Hörtest 20.12.2026 auf −18 LUFS korrigiert), Aliasing, Filter, Arp (alle entschieden) | Hörmappe (WAV-Dateien und eine Seite zum Anhören) | `cmake --build build/product --target hoermappe`, dann `build/hoermappe/index.html` |
 
 Was die Tests **nicht** erreichen: echte Tastatur (deutsche Tottaste `^`), Tastaturfang und Zwischenablage im Host, wie ein Fenster aussieht und sich anfühlt, Datei-Dialoge, alles, was Du nach Gehör beurteilst, und Logic.
 
@@ -68,8 +68,8 @@ Spiele jeweils C3 (Velocity etwa 100) und danach eine kurze Melodie und einen Ak
 | 2.3 | Preset **Bass** (C1 bis C2, Töne halten und wiederholen)                              | Bass mit Filter-Sweep, kein Knacken beim Wiederholen                                       | ok       |                              |
 | 2.4 | Preset **Arp**, Transport läuft, Akkord (z. B. C3 Es3 G3) halten                      | Muster aus 7 von 16 Schritten, steigt und fällt in C-Moll, läuft im Takt                 | ok       |                              |
 | 2.5 | Preset **Pad**, Akkord halten, Töne wechseln                                          | breit, langsame Attacke (etwa 1 s), kein Knacken beim Wechsel der Akkorde                  | ok       |                              |
-| 2.6 | **Pegel:** Alle fünf Presets nacheinander mit C3, Velocity 100                        | Du sagst: Welche sind zu laut, zu leise? Vorläufiges Ziel: Spitze −6 dBFS, Kick −3 dBFS |          | von Maxx nicht bewertet, wird gemessen (`sqn_factory_levels`) |
-| 2.7 | **Lautheit:** dasselbe. Der Arp ist laut Messung 13 LU leiser als Init (Spitze gleich) | Du sagst: Sollen die Ziele auch nach Lautheit gelten? (Vorschlag: nein)                    | ok       | nicht nach Lautheit          |
+| 2.6 | **Pegel:** Alle fünf Presets nacheinander mit C3, Velocity 100                        | Du sagst: Welche sind zu laut, zu leise? Ziel: −18 LUFS je Preset (Hörtest 20.12.2026) |          | von Maxx nicht bewertet, wird gemessen (`sqn_factory_levels`, jetzt gegen −18 LUFS) |
+| 2.7 | **Lautheit:** dasselbe. Der Arp ist laut Messung 13 LU leiser als Init (Spitze gleich) | Du sagst: Sollen die Ziele auch nach Lautheit gelten? (Vorschlag: nein)                    | ok       | nicht nach Lautheit (korrigiert im Hörtest 20.12.2026: −18 LUFS) |
 | 2.8 | Spitze: Akkord mit 6 Tönen, Velocity 127, bei jedem Preset                                  | Pegelanzeige geht nie über 0 dBFS, die Clip-Lampe bleibt aus                              | ok       |                              |
 | 2.9 | Klick auf die Clip-Lampe (falls sie leuchtet)                                                | Lampe geht aus                                                                             |          | sie leuchtet nicht           |
 
@@ -101,16 +101,19 @@ Nur, was kein Test erreicht. Plugin als **VST3** (Live: Plug-ins, VST3). Das Tes
 
 | Nr | Schritt | Erwartet | Ergebnis | Notiz |
 | --- | --- | --- | --- | --- |
-| 10.x | `cmake --build build/product --target hoermappe`, `build/hoermappe/index.html` öffnen (etwa 15 Minuten, Kopfhörer oder gute Monitore, mäßig laut). Aliasing 4× und 8×, Filter von Bass und Pad, Arp-Varianten, Stimmenklau. Am Ende **„Ergebnis kopieren“** und hier unten einfügen | Deine Entscheidungen: Aliasing-Grenzwert und Standard-Oversampling (10.5), Filterwerte (10.6, 10.7), Arp (10.8) |  |  |
+| 10.x | `cmake --build build/product --target hoermappe`, `build/hoermappe/index.html` öffnen (etwa 15 Minuten, Kopfhörer oder gute Monitore, mäßig laut). Aliasing 4× und 8×, Filter von Bass und Pad, Arp-Varianten, Stimmenklau. Am Ende **„Ergebnis kopieren“** und hier unten einfügen | Deine Entscheidungen: Aliasing-Grenzwert und Standard-Oversampling (10.5), Filterwerte (10.6, 10.7), Arp (10.8) | ok | Ergebnis siehe `docs/PLAN-phase1.md` (Entscheidungen 18–21) |
 
-2.7 ist beantwortet (oben): **keine** Lautheitsziele, der Pegel richtet sich nach der Spitze. 2.6 ist gemessen (Tabelle „Kurz vorweg“); die Zahlen −6 dBFS und Kick −3 dBFS bleiben **vorläufig**, bis Du sie nach Gehör bestätigst (Hörmappe, Abschnitt Pegel).
-
-Wichtig zum Pegel: Die Ziele gelten für **eine Note** (C3, Velocity 100). Akkorde erreichen das Limiter-Ceiling von −1 dBFS (Befund aus der Hörmappe); die Einzelnoten-Zahl sagt über Akkordspitzen nichts.
+2.7 wurde im Hörtest am 20.12.2026 korrigiert: **gleiche Lautheit, −18 LUFS** für alle Werks-Presets (Entscheidung 18 in `docs/PLAN-phase1.md`). 2.6 wird gegen dieses Ziel gemessen (`sqn_factory_levels`).
 
 Ergebnis der Hörmappe (eingefügt):
 
 ```
-(hier einfügen)
+## Hörmappe Phase 1: Ergebnis
+
+- Pegel: Reihe 2 (gleiche Lautheit), −18 LUFS
+- Aliasing: 4× reicht (schlechtester Fall tanh 27: 4× −49,3 dB, 8× −64,7 dB)
+- Bass: A (aktuell), Pad: A (aktuell), Arp: A (aktuell behalten)
+- Knackser: ok, nichts gehört
 ```
 
 ## 4. Logic (AU), am Ende der Phase
@@ -134,7 +137,8 @@ Nur der AU. Neues Projekt, Software-Instrument-Spur, „Sine Qua Non“ aus den 
 
 Entscheidungen aus der Hörprobe (bitte ausfüllen, ich trage sie in `docs/PLAN-phase1.md` und `docs/messwerte-phase1.md` ein):
 
-- Pegelziele (2.6): vorläufig −6 dBFS, Kick −3 dBFS, bitte bestätigen. Lautheit (2.7): keine Ziele, entschieden
-- Aliasing-Grenzwert und Standard-Oversampling (10.5):
-- Bass-/Pad-Filterwerte (10.6, 10.7):
-- Arp (10.8):
+- Pegelziele (2.6, 2.7): gleiche Lautheit, −18 LUFS (Hörtest 20.12.2026)
+- Aliasing-Grenzwert und Standard-Oversampling (10.5): 4× reicht, kein 60-dB-Ziel
+- Bass-/Pad-Filterwerte (10.6, 10.7): Bass A, Pad A (aktuell)
+- Arp (10.8): A (aktuell)
+- Knackser: ok

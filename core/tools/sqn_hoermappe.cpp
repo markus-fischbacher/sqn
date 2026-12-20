@@ -1,7 +1,7 @@
 // sqn_hoermappe: renders the listening folder ("Hörmappe") for the Phase 1 listening decisions: 24-bit WAV files plus one
 // offline index.html (template: hoermappe.html.in). Uses the real engine through render_lib.h, like sqn_render.
-//   sqn_hoermappe --presets presets/factory --out build/hoermappe [--template FILE] [--lufs -16]
-// Cases: levels (peak-normalized as now, and equal loudness), aliasing (4x / 8x), Bass and Pad filter variants, Arp variants,
+//   sqn_hoermappe --presets presets/factory --out build/hoermappe [--template FILE] [--lufs -18]
+// Cases: levels (the factory files, which are normalized to equal loudness, and a fresh equal-loudness check), aliasing (4x / 8x), Bass and Pad filter variants, Arp variants,
 // voice-stealing clicks. Every file is self-checked (length, no NaN/inf, peak under the ceiling, not silent); a failure exits with 1.
 #include <algorithm>
 #include <cmath>
@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "alias_measure.h"
+#include "level_target.h"
 #include "render_lib.h"
 
 namespace fs = std::filesystem;
@@ -94,33 +95,6 @@ struct Preset {
     double tail;
 };
 
-render::Audio play(const sqn::PatchDef& def, render::Options o, const std::string& script, double tail, long long* frames = nullptr) {
-    std::vector<render::Note> notes;
-    std::string e;
-    if (!render::parseScript(script, notes, e)) std::fprintf(stderr, "script error: %s\n", e.c_str()), std::exit(2);
-    o.tailSeconds = tail;
-    long long f = 0;
-    render::toEvents(notes, o.sampleRate, &f, tail);
-    if (frames) *frames = f;
-    return render::renderNotes(def, notes, o);
-}
-
-// Equal loudness: raise or lower the patch gain (before the limiter, like the real preset gain) until the integrated loudness
-// hits `target`; never let the peak go above `maxPeakDb` (then the target is missed and the result says so).
-double equalLoudness(const Preset& p, double target, double maxPeakDb, render::Audio& out) {
-    render::Options o = p.opt;
-    double gain = o.patchGainDb;
-    for (int it = 0; it < 6; ++it) {
-        o.patchGainDb = static_cast<float>(std::clamp(gain, -24.0, 24.0));
-        out = play(p.def, o, p.script, p.tail);
-        const render::Report r = render::measure(out);
-        const double step = std::min(target - r.lufs, maxPeakDb - r.peakDb);
-        if (std::fabs(step) < 0.02) break;
-        gain += step;
-    }
-    return o.patchGainDb;
-}
-
 // ---- patch variants (the knob numbers are the prototype values of the factory files)
 sqn::PatchDef withKnobs(sqn::PatchDef d, std::initializer_list<std::pair<int, float>> k) {
     for (const auto& x : k) d.knobs[static_cast<size_t>(x.first - 1)] = x.second;
@@ -134,7 +108,7 @@ int main(int argc, char** argv) {
 #ifdef SQN_HOERMAPPE_TEMPLATE
     tmplPath = SQN_HOERMAPPE_TEMPLATE;
 #endif
-    double lufsTarget = -18.0;  // all five phrases reach it below the limiter; the Arp chord is the limit (about -17 LUFS at peak -1.5)
+    double lufsTarget = leveltarget::kTargetLufs;  // shared with sqn_levels (level_target.h)
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : (std::fputs("missing value\n", stderr), std::exit(2), std::string()); };
@@ -151,21 +125,12 @@ int main(int argc, char** argv) {
         if (e.path().extension() == ".wav" || e.path().filename() == "index.html") fs::remove(e.path(), ec);
 
     // ---------------------------------------------------------------- presets and their phrases (120 bpm, so one beat = 0.5 s)
-    struct Def {
-        const char* key;
-        const char* script;
-        double tail;
-    };
-    const Def defs[] = {
-        {"init", "0 C3 100 0.4; 0.5 E3 100 0.4; 1 G3 100 0.4; 1.5 C4 100 0.4; 2.2 C3 100 1.8; 2.2 G3 100 1.8; 2.2 E4 100 1.8", 0.6},
-        {"kick", "0 C2 100 0.3; 0.5 C2 100 0.3; 1 C2 100 0.3; 1.5 C2 100 0.3; 2 C2 100 0.3; 2.5 C2 100 0.3; 3 C2 100 0.3; 3.5 C2 100 0.3", 0.6},
-        {"bass", "0 C2 100 0.4; 0.5 C2 85 0.4; 1 C3 100 0.4; 1.5 C2 85 0.4; 2 Ds2 100 0.4; 2.5 F2 90 0.4; 3 G2 100 0.4; 3.5 As1 95 0.4", 0.6},
-        {"arp", "0 C3 100 4; 0 Ds3 100 4; 0 G3 100 4", 0.6},
-        {"pad", "0 C3 100 4.5; 0 G3 100 4.5; 0 As3 100 4.5; 0 Ds4 100 4.5", 1.5},
-    };
+    size_t nDefs = 0;
+    const leveltarget::Phrase* defs = leveltarget::phrases(nDefs);
     const char* const names[] = {"Init", "Kick", "Bass", "Arp", "Pad"};
     std::vector<Preset> presets;
-    for (const Def& d : defs) {
+    for (size_t di = 0; di < nDefs; ++di) {
+        const leveltarget::Phrase& d = defs[di];
         Preset p;
         p.key = d.key;
         p.opt = render::refOptions();
@@ -179,7 +144,7 @@ int main(int argc, char** argv) {
 
     // ---------------------------------------------------------------- 1 levels (as normalized now)
     std::vector<render::Audio> now;
-    for (const Preset& p : presets) now.push_back(play(p.def, p.opt, p.script, p.tail));
+    for (const Preset& p : presets) now.push_back(leveltarget::play(p.def, p.opt, p.script, p.tail));
     for (size_t i = 0; i < presets.size(); ++i) add("pegel-" + presets[i].key, names[i], now[i], outDir);
     {
         std::vector<const render::Audio*> v;
@@ -191,7 +156,7 @@ int main(int argc, char** argv) {
     std::string eqExtra;
     for (size_t i = 0; i < presets.size(); ++i) {
         render::Audio a;
-        const double g = equalLoudness(presets[i], lufsTarget, -1.5, a);
+        const double g = leveltarget::solvePatchGain(presets[i].def, presets[i].opt, presets[i].script, presets[i].tail, lufsTarget, leveltarget::kMaxPeakDb, a);
         eq.push_back(a);
         add("lautheit-" + presets[i].key, names[i], a, outDir, -1,
             "\"patch_gain_db\": " + fnum(g) + ", \"patch_gain_now_db\": " + fnum(gainOf(presets[i])));
@@ -245,8 +210,8 @@ int main(int argc, char** argv) {
         const char* nm[] = {"1x (nur Vergleich)", "4x", "8x"};
         const int os[] = {1, 4, 8};
         for (int k = 0; k < 3; ++k) {
-            add(std::string("alias-dicht-") + (k == 0 ? "1x" : os[k] == 4 ? "4x" : "8x"), nm[k], play(aliasPatch(os[k]), o, dense, 0.4), outDir);
-            add(std::string("alias-duenn-") + (k == 0 ? "1x" : os[k] == 4 ? "4x" : "8x"), nm[k], play(aliasPatch(os[k]), o, sparse, 0.4), outDir);
+            add(std::string("alias-dicht-") + (k == 0 ? "1x" : os[k] == 4 ? "4x" : "8x"), nm[k], leveltarget::play(aliasPatch(os[k]), o, dense, 0.4), outDir);
+            add(std::string("alias-duenn-") + (k == 0 ? "1x" : os[k] == 4 ? "4x" : "8x"), nm[k], leveltarget::play(aliasPatch(os[k]), o, sparse, 0.4), outDir);
         }
         g_clips.push_back(Clip{"_alias_table", "", "", {}, {}, "\"table\": " + table + ", \"worst1\": " + fnum(worst1) + ", \"worst4\": " + fnum(worst4) + ", \"worst8\": " + fnum(worst8)});
     }
@@ -271,7 +236,7 @@ int main(int argc, char** argv) {
         for (auto& v : vs) {
             v.d.filterResonance = v.res;
             variantJson("bass", v.l, v.what);
-            add(std::string("bass-") + v.l, std::string("Bass ") + v.l, play(v.d, b.opt, b.script, b.tail), outDir);
+            add(std::string("bass-") + v.l, std::string("Bass ") + v.l, leveltarget::play(v.d, b.opt, b.script, b.tail), outDir);
         }
         const Preset& p = presets[4];
         struct W {
@@ -287,7 +252,7 @@ int main(int argc, char** argv) {
         for (auto& w : ws) {
             w.d.filterResonance = w.res;
             variantJson("pad", w.l, w.what);
-            add(std::string("pad-") + w.l, std::string("Pad ") + w.l, play(w.d, p.opt, p.script, p.tail), outDir);
+            add(std::string("pad-") + w.l, std::string("Pad ") + w.l, leveltarget::play(w.d, p.opt, p.script, p.tail), outDir);
         }
     }
     // ---------------------------------------------------------------- 5 Arp variants
@@ -302,9 +267,9 @@ int main(int argc, char** argv) {
         variantJson("arp", "a", "aktuell: Moll, Rhythmus 7 von 16, Stufen 0 2 4 6 7 6 4 2 (Terzen auf und ab)");
         variantJson("arp", "b", "ruhiger: Moll-Pentatonik, Rhythmus 7 von 16, Stufen 0 1 2 3 4 3 2 1 (keine Sprünge)");
         variantJson("arp", "c", "dichter: Dorisch, Rhythmus 9 von 16, Stufen wie aktuell");
-        add("arp-a", "Arp A", play(a.def, a.opt, a.script, a.tail), outDir);
-        add("arp-b", "Arp B", play(pent, a.opt, a.script, a.tail), outDir);
-        add("arp-c", "Arp C", play(busy, a.opt, a.script, a.tail), outDir);
+        add("arp-a", "Arp A", leveltarget::play(a.def, a.opt, a.script, a.tail), outDir);
+        add("arp-b", "Arp B", leveltarget::play(pent, a.opt, a.script, a.tail), outDir);
+        add("arp-c", "Arp C", leveltarget::play(busy, a.opt, a.script, a.tail), outDir);
     }
     variants += "}";
 
@@ -319,8 +284,8 @@ int main(int argc, char** argv) {
         render::Options oi = init.opt, op = pad.opt;
         oi.polyphony = 16, op.polyphony = 16;
         oi.masterGainDb -= 24.0f, op.masterGainDb -= 12.0f;  // many voices add up: keep the limiter out of the click test
-        add("klick-init", "Init, 28 Noten bei 16 Stimmen", play(init.def, oi, s1, 1.0), outDir);
-        add("klick-pad", "Pad, 10 Noten (Unison 4, 16 Stimmen)", play(pad.def, op, s2, 1.5), outDir);
+        add("klick-init", "Init, 28 Noten bei 16 Stimmen", leveltarget::play(init.def, oi, s1, 1.0), outDir);
+        add("klick-pad", "Pad, 10 Noten (Unison 4, 16 Stimmen)", leveltarget::play(pad.def, op, s2, 1.5), outDir);
     }
 
     // ---------------------------------------------------------------- ui shots (made by another thread, optional)

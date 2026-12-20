@@ -51,7 +51,13 @@ endif()
 file(GLOB SQN_FONT_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf)
 juce_add_binary_data(sqn_fonts NAMESPACE SqnFontData SOURCES ${SQN_FONT_FILES})
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp TemplatePicker.cpp MorphPanel.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp)
+# The commit shown in the app's about text (configure time; "unknown" outside a git checkout).
+execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} OUTPUT_VARIABLE SQN_GIT_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE SQN_GIT_RESULT)
+if(NOT SQN_GIT_RESULT EQUAL 0 OR SQN_GIT_COMMIT STREQUAL "")
+    set(SQN_GIT_COMMIT "unknown")
+endif()
+
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp TemplatePicker.cpp MorphPanel.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp AppUi.cpp)
 # Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists
 # nowhere else; nothing here touches a network.
 set(SQN_DEV_DEFS "")
@@ -63,7 +69,7 @@ if(SQN_DEV_TOOLS)
 endif()
 
 target_sources(sqn_plugin PRIVATE ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
-target_compile_definitions(sqn_plugin PRIVATE ${SQN_DEV_DEFS})
+target_compile_definitions(sqn_plugin PRIVATE ${SQN_DEV_DEFS} "SQN_GIT_COMMIT=\"${SQN_GIT_COMMIT}\"")
 target_include_directories(sqn_plugin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_compile_definitions(sqn_plugin PUBLIC
@@ -75,11 +81,20 @@ target_compile_definitions(sqn_plugin PUBLIC
     JUCE_VST3_COMPONENT_CLASS="${SQN_VST3_COMPONENT_CLASS}")
 
 target_link_libraries(sqn_plugin
-    PRIVATE juce::juce_audio_utils sqn_fonts ${SQN_DEV_LIBS}
+    PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic ${SQN_DEV_LIBS}
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 if(TARGET sqn_core)
     target_link_libraries(sqn_plugin PRIVATE sqn::core)
+endif()
+
+# The standalone app is our own thin shell (StandaloneApp.cpp) instead of JUCE's default window: own audio/MIDI settings in the editor's
+# language and theme, no input channels (so no microphone permission), the app's tempo, keyboard, recording and MIDI learn.
+if(TARGET sqn_plugin_Standalone)
+    target_sources(sqn_plugin_Standalone PRIVATE StandaloneApp.cpp)
+    target_compile_definitions(sqn_plugin_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
+    target_include_directories(sqn_plugin_Standalone PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(sqn_plugin_Standalone PRIVATE juce::juce_audio_utils sqn_app_logic sqn::core)
 endif()
 
 # Last POST_BUILD step of every bundle (JUCE writes into the bundle after linking).
@@ -97,7 +112,7 @@ juce_add_console_app(sqn_ui_tests PRODUCT_NAME "sqn_ui_tests")
 target_sources(sqn_ui_tests PRIVATE ui_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_ui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sqn_ui_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 foreach(lang de en)
     add_test(NAME sqn_ui_tests_${lang} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang})
     # SQN_USER_DIR: the test must never read or write the real user settings and Themes folder.

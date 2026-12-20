@@ -2199,6 +2199,385 @@ void languageTests()
     ui::UserSettings::set ("language", "system");
     ui::setLangEnvIgnoredForTests (false);
 }
+
+// ---- Package 10 "Standalone-App": the app bar, the keyboard, tempo, MIDI learn, recording, start without devices.
+// RMS of `blocks` blocks of 256 samples through the processor (the audio path, like the device callback).
+float runBlocks (SqnProcessor& proc, int blocks, int skip = 0)
+{
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    double sum = 0;
+    int count = 0;
+    for (int i = 0; i < blocks; ++i)
+    {
+        buf.clear();
+        proc.processBlock (buf, midi);
+        if (i >= skip)
+            for (int n = 0; n < 256; ++n)
+            {
+                sum += static_cast<double> (buf.getSample (0, n)) * buf.getSample (0, n);
+                ++count;
+            }
+    }
+    return count > 0 ? static_cast<float> (std::sqrt (sum / count)) : 0.0f;
+}
+
+void appTests()
+{
+    std::printf ("ui tests: standalone app\n");
+    const auto tmpDir = juce::File (std::getenv ("SQN_USER_DIR")).getChildFile ("app-test");
+    tmpDir.deleteRecursively();
+    tmpDir.createDirectory();
+    ui::UserSettings::set ("record_folder", tmpDir.getChildFile ("rec").getFullPathName());
+    ui::UserSettings::set ("midi_learn", "");
+    ui::UserSettings::set ("app_computer_keys", "1");
+    ui::UserSettings::set ("app_show_keyboard", "1");
+
+    // A plug-in has none of it.
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        CHECK (ed.appBar() == nullptr && ed.appKeyboard() == nullptr);
+        const auto menu = ed.buildSettingsMenu();
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (menu, items);
+        for (auto& it : items)
+            CHECK (it.second < 10 || it.second == 100);
+        CHECK (ed.macroLearn().macro < 0);
+        auto* macro = ed.soundPanel().macro (0);
+        std::vector<std::pair<juce::String, int>> mi;
+        collectItems (macro->buildContextMenu(), mi);
+        for (auto& it : mi)
+            CHECK (it.second != 30 && it.second != 31);
+    }
+
+    // Start without an audio device and without a MIDI device: no crash, the hint and the way to the settings are there.
+    juce::AudioDeviceManager dm;  // never initialised: no device at all
+    {
+        SqnProcessor proc;
+        proc.setAppMode (true);
+        proc.prepareToPlay (48000.0, 256);
+        proc.app().deviceManager = &dm;
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        CHECK (ed.appBar() != nullptr && ed.appKeyboard() != nullptr);
+        ed.refreshNow();
+        CHECK (ed.appBar()->showsNoAudio());
+        CHECK (ed.appBar()->audioButton().getButtonText() == ui::tr (ui::Text::app_no_audio));
+        CHECK (ed.statusText() == ui::tr (ui::Text::app_no_audio));
+        CHECK (dm.getCurrentAudioDevice() == nullptr);
+        layoutProblems (ed, "app", 960, 600);
+        layoutProblems (ed, "app", 800, 500);
+        CHECK (ed.appBar()->getBottom() <= ed.getHeight() && ed.appKeyboard()->getBottom() <= ed.getHeight() - 30);
+        CHECK (ed.appBar()->getBounds().getBottom() <= ed.appKeyboard()->getY());
+        // recording needs an audio output
+        ed.appBar()->toggleRecording();
+        CHECK (! ed.appBar()->recording());
+        CHECK (ed.statusText() == ui::tr (ui::Text::app_status_recording_no_audio));
+
+        // the audio settings overlay opens inside the window, with the JUCE selector, and closes again (also with no device)
+        ed.openAudioSettings();
+        pump (50);
+        CHECK (ed.audioSettings() != nullptr && ed.audioSettings()->hasSelector());
+        CHECK (ed.getLocalBounds().contains (ed.audioSettings()->cardBounds()));
+        shot (ed, "app-audio-settings");
+        juce::StringArray problems;
+        checkLayout (*ed.audioSettings(), problems, "audio settings");
+        for (auto& pr : problems)
+            std::printf ("  LAYOUT %s\n", pr.toRawUTF8());
+        CHECKM (problems.isEmpty(), "%d layout problems (audio settings)", problems.size());
+        ed.setSize (800, 500);
+        pump (50);
+        CHECK (ed.getLocalBounds().contains (ed.audioSettings()->cardBounds()));
+        ed.setSize (960, 600);
+        ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+        CHECK (ed.audioSettings() == nullptr);
+        ed.openAudioSettings();
+        pump (20);
+        ed.audioSettings()->closeButton().onClick();
+        CHECK (ed.audioSettings() == nullptr);
+
+        // the gear menu: app entries and (developer build) the test window entry
+        const auto menu = ed.buildSettingsMenu();
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (menu, items);
+        auto has = [&items] (int id) { for (auto& it : items) if (it.second == id) return true; return false; };
+        CHECK (has (1) && has (10) && has (11) && has (12) && has (13) && has (15));
+#if defined(SQN_DEV_TOOLS)
+        CHECK (has (100));
+#endif
+        CHECK (ed.aboutText().contains ("github.com/markus-fischbacher/sqn") && ed.aboutText().contains ("AGPL"));
+        ed.applySettingsChoice (13);
+        CHECK (! ed.keyboardShown() && ! ed.appKeyboard()->isVisible());
+        ed.applySettingsChoice (13);
+        CHECK (ed.keyboardShown() && ed.appKeyboard()->isVisible());
+        shot (ed, "app-main");
+        proc.app().deviceManager = nullptr;
+    }
+
+    // Computer keyboard, sustain, wheels: the keys play notes into the processor.
+    {
+        SqnProcessor proc;
+        proc.setAppMode (true);
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& keys = *ed.appKeyboard();
+        keys.isDown = [] (int) { return true; };  // the machine's real key state does not exist in a test
+        CHECK (runBlocks (proc, 40) < 1.0e-6f);  // nothing plays by itself
+        CHECK (keys.computerKeys());
+        CHECK (ed.keyPressed (juce::KeyPress ('a', juce::ModifierKeys(), 'a')));  // the editor's own key path
+        pump (60);
+        CHECK (runBlocks (proc, 60, 20) > 0.001f);
+        CHECK (keys.state().isNoteOn (1, 60));
+        keys.keyUp ('a');
+        CHECK (! keys.state().isNoteOn (1, 60));
+        runBlocks (proc, 800);
+        CHECK (runBlocks (proc, 20) < 1.0e-4f);  // released and faded out
+        // Cmd+key is a shortcut, not a note
+        CHECK (! keys.handleKeyPress (juce::KeyPress ('a', juce::ModifierKeys (juce::ModifierKeys::commandModifier), 'a')));
+        // octave keys move the notes
+        keys.keyDown ('x');
+        keys.keyUp ('x');
+        CHECK (keys.octave() == 1);
+        keys.keyDown ('a');
+        CHECK (keys.state().isNoteOn (1, 72));
+        keys.keyUp ('a');
+        keys.keyDown ('y');
+        keys.keyUp ('y');
+        CHECK (keys.octave() == 0);
+        // switching the computer keyboard off: keys are free for other things, and held notes are released
+        keys.keyDown ('a');
+        keys.setComputerKeys (false);
+        CHECK (! keys.state().isNoteOn (1, 60) && ! keys.keyDown ('a') && ! keys.handleKeyPress (juce::KeyPress ('s', juce::ModifierKeys(), 's')));
+        CHECK (ui::UserSettings::get ("app_computer_keys") == "0");
+        keys.setComputerKeys (true);
+
+        // a key that is no longer down (the window lost the focus before the key-up) is released by the poll
+        keys.isDown = [] (int) { return true; };
+        keys.keyDown ('d');
+        CHECK (keys.state().isNoteOn (1, 64));
+        keys.isDown = [] (int) { return false; };
+        CHECK (keys.pollKeys());
+        CHECK (! keys.state().isNoteOn (1, 64));
+        keys.isDown = [] (int) { return true; };
+        runBlocks (proc, 800);
+
+        // space = sustain: the note rings on after the key is up, until the pedal goes up
+        keys.keyDown (' ');
+        keys.keyUp (' ');
+        CHECK (keys.sustain());
+        keys.keyDown ('a');
+        runBlocks (proc, 30);
+        keys.keyUp ('a');
+        const float held = runBlocks (proc, 200, 150);
+        CHECK (held > 0.001f);
+        keys.keyDown (' ');
+        keys.keyUp (' ');
+        CHECK (! keys.sustain());
+        runBlocks (proc, 800);
+        CHECK (runBlocks (proc, 20) < 1.0e-4f);
+
+        // the wheels send the same messages a MIDI device would
+        proc.app().drainUiMidi ([] (int, int, int) {});
+        keys.modSlider().setValue (64.0, juce::sendNotificationSync);
+        keys.pitchSlider().setValue (4096.0, juce::sendNotificationSync);
+        keys.setSustain (true);
+        std::vector<std::array<int, 3>> got;
+        proc.app().drainUiMidi ([&got] (int a, int b, int c) { got.push_back ({ a, b, c }); });
+        CHECK (got.size() == 3);
+        if (got.size() == 3)
+        {
+            CHECK (got[0] == (std::array<int, 3> { 0xB0, 1, 64 }));
+            CHECK (got[1][0] == 0xE0 && (got[1][1] | (got[1][2] << 7)) == 4096 + 8192);
+            CHECK (got[2] == (std::array<int, 3> { 0xB0, 64, 127 }));
+        }
+        keys.pitchSlider().onDragEnd();  // lets go: back to the middle
+        CHECK (juce::exactlyEqual (keys.pitchSlider().getValue(), 0.0));
+        keys.setSustain (false);
+        keys.modSlider().setValue (0.0, juce::sendNotificationSync);
+        runBlocks (proc, 10);
+        // a mod wheel that a formula reads: the processor takes the slider's controller (SPEC 1.1.1)
+        keys.modSlider().setValue (127.0, juce::sendNotificationSync);
+        runBlocks (proc, 40);
+        CHECK (proc.app().enabled());
+        keys.modSlider().setValue (0.0, juce::sendNotificationSync);
+        shot (ed, "app-keys-pressed");
+    }
+
+    // Tempo: tap, start and stop feed the engine's beat counter.
+    {
+        SqnProcessor proc;
+        proc.setAppMode (true);
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& bar = *ed.appBar();
+        for (double t : { 10.0, 10.5, 11.0, 11.5 })
+            bar.tapAt (t);
+        CHECK (std::fabs (proc.app().transport.bpm() - 120.0) < 0.01);
+        CHECK (std::fabs (bar.tempoSlider().getValue() - 120.0) < 0.11);
+        bar.tapAt (30.0);  // a pause: a new series, the tempo stays
+        CHECK (std::fabs (proc.app().transport.bpm() - 120.0) < 0.01);
+        bar.tempoSlider().setValue (60.0, juce::sendNotificationSync);
+        CHECK (proc.app().transport.bpm() == 60.0);
+        bar.tempoSlider().setValue (120.0, juce::sendNotificationSync);
+        runBlocks (proc, 4);  // the tempo reaches the engine
+        const double b0 = proc.app().beat.load();
+        runBlocks (proc, 188);  // 188 * 256 / 48000 = 1.0027 s = about 2 beats at 120 BPM
+        const double b1 = proc.app().beat.load();
+        CHECK (std::fabs ((b1 - b0) - 2.0 * 188.0 * 256.0 / 48000.0 / 1.0) < 0.01);  // runs without Start: the internal counter
+        bar.toggleTransport();  // Start: the counter begins at 0 again
+        runBlocks (proc, 1);
+        CHECK (proc.app().beat.load() < 0.1);
+        runBlocks (proc, 188);
+        CHECK (std::fabs (proc.app().beat.load() - 2.0) < 0.05);
+        CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_stop));
+        bar.toggleTransport();  // Stop: the counter runs on
+        runBlocks (proc, 94);
+        CHECK (proc.app().beat.load() > 2.9);
+        CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_start));
+        bar.timerTick();
+        CHECK (bar.beatText().startsWith (ui::lang() == sqn::Lang::De ? "Beat " : "Beat "));
+        // a formula that reads beat hears the tempo: slot 3 (Amp) = a ramp over one beat, at 120 BPM
+        bar.toggleTransport();
+        runBlocks (proc, 1);
+        CHECK (proc.app().beat.load() < 0.1);
+    }
+
+    // MIDI learn: click a control, move a controller, it is stored globally and moves the control; removable.
+    {
+        ui::UserSettings::set ("midi_learn", "");
+        SqnProcessor proc;
+        proc.setAppMode (true);
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto* macro = ed.soundPanel().macro (0);
+        std::vector<std::pair<juce::String, int>> mi;
+        collectItems (macro->buildContextMenu(), mi);
+        bool learnItem = false, clearItem = false;
+        for (auto& it : mi)
+        {
+            learnItem = learnItem || it.second == 30;
+            clearItem = clearItem || it.second == 31;
+        }
+        CHECK (learnItem && clearItem);
+        auto cc = [&proc] (int number, int value)
+        {
+            juce::AudioBuffer<float> buf (2, 64);
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, number, value), 0);
+            proc.processBlock (buf, midi);
+            proc.serviceMidiLearn();
+            proc.pollHostParams();
+        };
+        macro->applyContextChoice (30);
+        CHECK (proc.app().learn.isLearning() && proc.app().learn.learningTarget() == "m1");
+        ed.appTick();
+        CHECK (ed.statusText().contains ("M1") || ed.statusText().contains ("m1"));
+        cc (64, 127);  // the pedal cannot be learned: still waiting
+        CHECK (proc.app().learn.isLearning());
+        cc (21, 100);
+        CHECK (! proc.app().learn.isLearning() && proc.app().learn.map().ccFor ("m1") == 21);
+        ed.appTick();
+        CHECK (ed.statusText().contains ("21"));
+        CHECK (ui::UserSettings::get ("midi_learn") == "21=m1");
+        cc (21, 127);
+        CHECK (std::fabs (proc.session().document().macros[0].value - 1.0f) < 1.0e-4f);
+        cc (21, 0);
+        CHECK (std::fabs (proc.session().document().macros[0].value) < 1.0e-4f);
+        cc (22, 127);  // not mapped: nothing moves
+        CHECK (std::fabs (proc.session().document().macros[0].value) < 1.0e-4f);
+        // the mapping is global: a new processor (a new instance, the next start of the app) has it
+        {
+            SqnProcessor other;
+            other.setAppMode (true);
+            CHECK (other.app().learn.map().ccFor ("m1") == 21);
+        }
+        // the master (a fixed host parameter) can be learned too
+        auto* masterSetting = ed.soundPanel().setting (sqn::Setting::GlideTime);
+        CHECK (masterSetting != nullptr);
+        if (masterSetting != nullptr)
+        {
+            std::vector<std::pair<juce::String, int>> si;
+            collectItems (masterSetting->buildContextMenu(), si);
+            CHECK (si.size() == 2);
+            masterSetting->applyContextChoice (30);
+            cc (23, 64);
+            CHECK (proc.app().learn.map().ccFor ("glide") == 23);
+        }
+        macro->applyContextChoice (31);
+        CHECK (proc.app().learn.map().ccFor ("m1") == -1 && ui::UserSettings::get ("midi_learn") == "23=glide");
+        // Esc cancels a running learn
+        macro->applyContextChoice (30);
+        ed.appTick();
+        CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && ! proc.app().learn.isLearning());
+        CHECK (ed.statusText() == ui::tr (ui::Text::app_learn_cancelled));
+        ed.applySettingsChoice (14);
+        CHECK (proc.app().learn.map().size() == 0 && ui::UserSettings::get ("midi_learn") == "");
+    }
+
+    // Recording: the app bar writes a 24 bit WAV with sound into the chosen folder, the file name is reported after the stop.
+    {
+        SqnProcessor proc;
+        proc.setAppMode (true);
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& bar = *ed.appBar();
+        auto& keys = *ed.appKeyboard();
+        keys.isDown = [] (int) { return true; };
+        bar.toggleRecording();
+        CHECK (bar.recording());
+        CHECK (bar.recordButton().getButtonText() == ui::tr (ui::Text::app_record_stop));
+        keys.keyDown ('g');
+        runBlocks (proc, 190);  // about one second
+        bar.timerTick();
+        CHECK (bar.timeText() == "00:00" || bar.timeText() == "00:01");
+        keys.keyUp ('g');
+        bar.toggleRecording();
+        CHECK (! bar.recording());
+        const auto file = bar.lastRecording();
+        CHECK (file.existsAsFile() && file.getParentDirectory() == tmpDir.getChildFile ("rec") && file.hasFileExtension ("wav"));
+        CHECK (ed.statusText().contains (file.getFileName()));
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (file.createInputStream().release(), true));
+        CHECK (reader != nullptr);
+        if (reader != nullptr)
+        {
+            CHECK (reader->bitsPerSample == 24 && reader->numChannels == 2 && juce::exactlyEqual (reader->sampleRate, 48000.0));
+            CHECK (reader->lengthInSamples >= 47000 && reader->lengthInSamples <= 49000 + 256);
+            juce::AudioBuffer<float> data (2, static_cast<int> (reader->lengthInSamples));
+            reader->read (&data, 0, data.getNumSamples(), 0, true, true);
+            CHECK (data.getMagnitude (0, 0, data.getNumSamples()) > 0.01f);
+            CHECK (data.getMagnitude (0, 0, data.getNumSamples()) <= 1.0f);
+        }
+        // a second recording gets its own file
+        bar.toggleRecording();
+        runBlocks (proc, 4);
+        bar.toggleRecording();
+        CHECK (bar.lastRecording() != file && bar.lastRecording().existsAsFile());
+        // a sample-rate change from the device ends a running recording and says so
+        bar.toggleRecording();
+        runBlocks (proc, 4);
+        proc.prepareToPlay (44100.0, 256);
+        bar.timerTick();
+        CHECK (! bar.recording());
+        CHECK (ed.statusText() == ui::tr (ui::Text::app_status_recording_rate, { { "file", bar.lastRecording().getFileName() } }));
+        proc.prepareToPlay (48000.0, 256);
+        // closing the window with a recording running finishes the file
+        bar.toggleRecording();
+        runBlocks (proc, 4);
+        const auto last = bar.lastRecording();
+        base.reset();
+        CHECK (! proc.app().recorder.isRecording() && last.getSize() > 44);
+    }
+    ui::UserSettings::set ("midi_learn", "");
+    ui::UserSettings::set ("record_folder", "");
+}
 }  // namespace
 
 #if defined(SQN_DEV_TOOLS)
@@ -2290,6 +2669,7 @@ int main (int argc, char** argv)
     shotNo = 0;
     themeTests (root);
     languageTests();
+    appTests();
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
 #endif

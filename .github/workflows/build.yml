@@ -75,6 +75,10 @@ jobs:
           for b in build/product/src/plugin/sqn_plugin_artefacts/Release/*/*.{vst3,component,app}; do
             codesign --verify --deep --strict --verbose=2 "$b"
           done
+      # The standalone app is built with everything else; it must start (usually without any audio or MIDI device on the runner) and must not ask for the microphone.
+      - if: needs.changes.outputs.code == 'true'
+        name: Standalone app smoke test
+        run: tools/standalone_smoke.sh "build/product/src/plugin/sqn_plugin_artefacts/Release/Standalone/Sine Qua Non.app" 6
       - if: needs.changes.outputs.code == 'true'
         name: Install plug-ins for the runner user (CI machine only)
         run: |

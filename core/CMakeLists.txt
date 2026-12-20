@@ -112,7 +112,7 @@ add_executable(sqn_render tools/sqn_render.cpp)
 target_link_libraries(sqn_render PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_render PRIVATE tools)
 
-# Preset level normalization: measures presets/factory with the protocol note and writes the master gain (--apply).
+# Preset level normalization: measures presets/factory with the protocol note and writes patch_gain_db (--apply).
 # Re-normalize to new targets: cmake --build build --target normalize_presets   (targets: see tools/sqn_levels.cpp)
 add_executable(sqn_levels tools/sqn_levels.cpp)
 target_link_libraries(sqn_levels PRIVATE sqn_core sqn_warnings)

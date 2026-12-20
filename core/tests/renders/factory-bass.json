@@ -4,14 +4,14 @@
   "sample_rate": 48000,
   "block_size": 128,
   "frames": 96000,
-  "peak_dbfs": -1.7565,
-  "true_peak_dbfs": -1.7559,
-  "lufs_integrated": -11.2974,
-  "rms_dbfs": -14.3470,
-  "dc_left": 297.4579,
-  "dc_right": 297.4579,
+  "peak_dbfs": -4.5887,
+  "true_peak_dbfs": -4.5872,
+  "lufs_integrated": -15.5722,
+  "rms_dbfs": -18.6124,
+  "dc_left": 1.9613,
+  "dc_right": 1.9613,
   "dc_unit": "1e-6 of full scale",
   "nan_count": 0,
   "inf_count": 0,
-  "hash": "ec7df12053d78a03"
+  "hash": "f630d0b61ca22a8f"
 }

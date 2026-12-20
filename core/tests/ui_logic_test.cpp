@@ -117,8 +117,8 @@ void testPresets() {
     }
 }
 
-// The Init sound makes sound at once and has no NaN. Level: normalized to -6 dBFS at C3, velocity 100 (sqn_levels);
-// here A3 at velocity 1, so about 4 dB lower.
+// The Init sound makes sound at once and has no NaN. Level: normalized to -18 LUFS on its phrase (sqn_levels);
+// here A3 at velocity 1, a single soft note, far below the phrase level.
 void testInitLevel() {
     Synth synth;
     Session s(initDocument());
@@ -139,7 +139,7 @@ void testInitLevel() {
     const double db = 20.0 * std::log10(static_cast<double>(peak));
     std::printf("init peak: %.2f dBFS\n", db);
     CHECK(peak > 0.0f);
-    CHECK(db > -14.0 && db < -2.0);
+    CHECK(db > -24.0 && db < -2.0);
     s.setSynth(nullptr);
 }
 }  // namespace

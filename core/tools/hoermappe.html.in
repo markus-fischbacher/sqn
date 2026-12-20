@@ -43,27 +43,20 @@
 </section>
 
 <section>
-  <h2>1. Pegel: wie laut sind die Presets jetzt?</h2>
-  <p>Jedes Werks-Preset spielt eine kurze, typische Phrase. Die Lautstärke ist die aktuelle, <b>vorläufige</b> Einstellung: jedes Preset ist so angepasst, dass eine einzelne Note C3 genau −6 dBFS Spitze erreicht (Kick −3 dBFS).</p>
+  <h2>1. Pegel: gleiche Lautheit (entschieden 20.12.2026)</h2>
+  <p>Entschieden: alle Werks-Presets liegen auf gleicher Lautheit, <span id="lufs"></span> LUFS (Maxx, Hörtest 20.12.2026). Jedes Preset spielt eine kurze, typische Phrase; die Zahl daneben zeigt Spitze und Lautheit. Die Spitze liegt je Preset woanders, weil Kick und Pad nach Spitze und nach Lautheit nie beide gleich sein können.</p>
   <div data-clips="pegel-init pegel-kick pegel-bass pegel-arp pegel-pad"></div>
   <h3>Alle fünf hintereinander</h3>
   <div data-clips="pegel-alle"></div>
-  <div class="listen"><b>Darauf hörst du:</b> Springt beim Umschalten ein Preset deutlich lauter oder leiser heraus? Der Arp ist dünn und spitz, er wirkt bei gleicher Spitze viel leiser als Init und Pad.
-    Achtung: Die Anpassung wurde mit einer <i>einzelnen</i> Note gemessen. In den Phrasen spielen Akkorde (Init, Arp, Pad): Töne addieren sich, die Spitze liegt dann höher als −6 dBFS und kann bis an den Limiter (−1 dBFS) kommen. Schau in die Zahlen.</div>
-  <div data-decide="pegel"></div>
+  <div class="listen"><b>Nur zum Gegenhören:</b> Wirkt eine Zeile jetzt zu laut oder zu leise? Dann sag es in einer Notiz; sonst ist hier nichts mehr zu entscheiden.</div>
 </section>
 
 <section>
-  <h2>2. Pegelziel-Alternative: gleiche Lautheit</h2>
-  <p>Dieselben fünf Phrasen, aber nicht nach Spitze, sondern nach <b>Lautheit</b> angeglichen: alle auf <span id="lufs"></span> LUFS. Dafür liegt die Spitze je Preset woanders (die Zahl daneben).
-     So kannst du „gleiche Spitze“ (Abschnitt 1) und „gleiche Lautheit“ direkt vergleichen.</p>
+  <h2>2. Dasselbe noch einmal (Kontrolle)</h2>
+  <p>Dieselben fünf Phrasen, frisch auf <span id="lufs2"></span> LUFS gerechnet (mit demselben Verfahren wie das Werkzeug <code>sqn_levels</code>). Sie müssen wie Abschnitt 1 klingen; weichen die Zahlen ab, stimmt die Datei im Repository nicht mehr.</p>
   <div data-clips="lautheit-init lautheit-kick lautheit-bass lautheit-arp lautheit-pad"></div>
   <h3>Alle fünf hintereinander</h3>
   <div data-clips="lautheit-alle"></div>
-  <div class="listen"><b>Darauf hörst du:</b> Klingen die fünf jetzt „gleich laut“, also so, wie du sie nacheinander im Song einsetzen würdest? Oder wirkt etwas zu laut (die Kick zum Beispiel, die kurz ist und trotzdem satt klingen soll)?
-    Welche der beiden Reihen (Abschnitt 1 oder 2) fühlt sich beim Durchschalten richtiger an?</div>
-  <p class="mut">Der Vorschlag im Plan ist „gleiche Spitze“, weil Kick und Pad nach Spitze und nach Lautheit nie beide gleich sein können.</p>
-  <div data-decide="pegel2"></div>
 </section>
 
 <section>
@@ -139,8 +132,6 @@ const de = (v, d = 1) => v === null || v === undefined ? "–" : Number(v).toFix
 
 // ---- the decisions Maxx has to make: key -> label, radio options, whether there is a value field, placeholder
 const DECIDE = {
-  pegel:  { label: "Pegelziel", options: ["gleiche Spitze (wie jetzt: −6 dBFS, Kick −3 dBFS)", "gleiche Lautheit"], text: "Wert (dBFS bei Spitze, LUFS bei Lautheit)" },
-  pegel2: { label: "Pegel: welche Reihe fühlt sich richtiger an?", options: ["Reihe 1 (gleiche Spitze)", "Reihe 2 (gleiche Lautheit)", "keine, andere Wünsche"], text: "Notiz zu einzelnen Presets, z. B. „Arp +3 dB“" },
   alias:  { label: "Aliasing", options: ["4× reicht", "8× nötig", "anderer Wert"], text: "Grenzwert in dB (Vorschlag −60) oder Notiz" },
   bass:   { label: "Bass", options: ["A (aktuell)", "B (dunkler)", "C (heller)", "keiner, eigener Wunsch"], text: "Notiz" },
   pad:    { label: "Pad", options: ["A (aktuell)", "B (dunkler)", "C (heller)", "keiner, eigener Wunsch"], text: "Notiz" },
@@ -151,6 +142,7 @@ const DECIDE = {
 
 document.getElementById("total").textContent = "Zusammen etwa " + Math.round(DATA.total_seconds / 6) / 10 + " Minuten Audio, mit Vergleichen und Wiederholen etwa 15 Minuten.";
 document.getElementById("lufs").textContent = de(DATA.lufs_target, 0);
+document.getElementById("lufs2").textContent = de(DATA.lufs_target, 0);
 
 // ---- players
 document.querySelectorAll("[data-clips]").forEach(box => {
@@ -215,8 +207,7 @@ function summary() {
     const d = DECIDE[k];
     L.push("- **" + d.label + ":** " + (store[k] || "(nicht gewählt)") + (extra ? " " + extra : "") + (store[k + "_text"] ? " – " + store[k + "_text"] : ""));
   };
-  line("pegel", "(aktuell: Ziel Spitze −6 / Kick −3 dBFS; Vergleichsziel " + de(DATA.lufs_target, 0) + " LUFS)");
-  line("pegel2");
+  L.push("- **Pegel:** gleiche Lautheit " + de(DATA.lufs_target, 0) + " LUFS (entschieden 20.12.2026)");
   line("alias", "(gemessen schlechtester Fall bei tanh 27: 4× " + de(DATA.alias.worst4) + " dB, 8× " + de(DATA.alias.worst8) + " dB)");
   const v = (key, x) => store[key] && store[key][0] !== "k" ? "[" + DATA.variants[x + "-" + store[key][0].toLowerCase()] + "]" : "";
   line("bass", v("bass", "bass"));

@@ -1,7 +1,7 @@
 # Messwerte Phase 1 (Paket 10, erster Teil)
 
 Stand: 2026-12-20, Apple clang 21, arm64, Release. Alle Zahlen kommen aus `sqn_render` und `sqn_measure_tests`.
-Die Aliasing-Grenze (Vorschlag 60 dB) ist **noch nicht entschieden**. Du entscheidest nach dem Hörtest, der Test schützt bis dahin nur vor Verschlechterung.
+Aliasing-Grenze: **entschieden am 20.12.2026: 4× reicht, kein 60-dB-Ziel** (Hörtest). Der Test schützt nur vor Verschlechterung. Bei der Hörmappe-Messung (anderer Melodie-Sweep) liegt der schlechteste Fall bei 4× −49,3 dB, 8× −64,7 dB.
 
 ## Neu erzeugen
 
@@ -88,24 +88,23 @@ Lokal nicht verfügbar: Apple clang 21 kennt `-fsanitize=realtime` nicht (erst L
 Echtzeit-Bereich (`__rtsan_realtime_enter`); ohne RTSan rendert er nur und meldet „nothing checked“. Aktivieren: `cmake -S core -B build-rtsan -DSQN_RTSAN=ON` mit clang ≥ 20.
 In der CI läuft ein neuer, nicht erforderlicher Job (`rtsan`, `continue-on-error`) mit clang-20 aus den Paketquellen des Runners. Ob dieser Job auf dem Runner läuft, zeigt erst der CI-Lauf.
 
-## Factory-Presets (Paket 9): Pegel vorläufig, Entscheidung nach Hörtest
+## Factory-Presets (Paket 9): Pegel −18 LUFS (Hörtest 20.12.2026)
 
 Die fünf Werks-Presets liegen als Dateien in `presets/factory/*.sqnpatch` (Init, Kick, Bass, Arp, Pad). Die Dateien sind die einzige Quelle: Die Oberfläche bettet sie beim Bauen ein (`builtinPresets()`), Init ist die Datei `init.sqnpatch`. Die Referenz-Patches in `presets/reference/` bleiben unverändert (Hash-Tests: kick `9e7f9d79ff714aef`, bass `75e6e0111cd59feb`, pad `27947519231769cb`).
 
-**Messprotokoll** (`sqn_levels`): Testnote C3, Velocity 100, 2 s gehalten (plus 0,5 s Ausklang), 48 kHz, Spitze und Lautheit nach BS.1770 wie bei `sqn_render`. **Vorläufige Ziele (Vorschlag aus dem Plan, „vorläufig, Entscheidung nach Hörtest“):** Spitze −6 dBFS, Presets mit dem Tag `percussion` (Kick) −3 dBFS. Angepasst wird **nur die neue Einstellung `patch_gain_db` in der Datei** (−24 bis +24 dB, Standard 0, nicht automatisierbar, wirkt in der Engine zusammen mit dem Master vor dem Limiter), nie eine Formel und **nicht der Master**: Der Master bleibt der freie Lautstärkeregler des Nutzers (Standard −6,02 dB in allen Werks-Presets). Der weiche Limiter kann die Spitze leicht biegen, darum wiederholt das Werkzeug die Messung, bis die Spitze auf 0,02 dB stimmt.
+**Messprotokoll** (`sqn_levels`, Ziel und Phrasen in `core/tools/level_target.h`): Jedes Preset spielt seine typische Phrase (120 BPM, 48 kHz, dieselben fünf Phrasen wie die Hörmappe; Init Arpeggio plus Akkord, Kick acht Schläge C2, Bass Linie, Arp Akkord C Es G, Pad Akkord), gemessen wird die Lautheit nach BS.1770 (integriert). **Ziel (Maxx, Hörtest 20.12.2026): −18 LUFS für alle fünf Presets**, ersetzt die vorläufigen Spitzenziele (−6 dBFS, Kick −3 dBFS; die frühere Messung mit einer einzelnen Note C3 entfällt als Ziel, die Spitze der Note steht nur noch zur Information in der Ausgabe). Nebenbedingung: Spitze der Phrase höchstens −1,5 dBFS, damit der Limiter (−1 dBFS) die Messung nicht verbiegt. Angepasst wird **nur die Einstellung `patch_gain_db` in der Datei** (−24 bis +24 dB, Standard 0, nicht automatisierbar, wirkt in der Engine zusammen mit dem Master vor dem Limiter), nie eine Formel und **nicht der Master**: Der Master bleibt der freie Lautstärkeregler des Nutzers (Standard −6,02 dB in allen Werks-Presets). Das Werkzeug wiederholt die Messung, bis die Lautheit auf etwa 0,02 dB stimmt.
 
-| Preset | Ziel | patch_gain_db vorher | Spitze vorher | Lautheit vorher | Zuschlag | patch_gain_db nachher | Spitze nachher | Lautheit nachher |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Init | −6 | 0 | −12,18 | −14,9 LUFS | +6,27 dB | 6,27 | −6,00 | −8,6 LUFS |
-| Kick | −3 | 0 | −9,03 | −19,0 LUFS | +8,38 dB | 8,38 | −3,01 | −12,5 LUFS |
-| Bass | −6 | 0 | −10,19 | −17,9 LUFS | +4,47 dB | 4,47 | −6,01 | −13,4 LUFS |
-| Arp | −6 | 0 | −12,58 | −27,3 LUFS | +6,58 dB | 6,58 | −6,00 | −20,7 LUFS |
-| Pad | −6 | 0 | −11,02 | −19,2 LUFS | +5,02 dB | 5,02 | −6,00 | −14,2 LUFS |
+| Preset | patch_gain_db vorher | Lautheit vorher | Änderung | patch_gain_db nachher | Lautheit nachher | Spitze der Phrase nachher | Spitze Einzelnote C3 (Info) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Init | 6,27 | −6,2 LUFS | −12,58 dB | −6,31 | −18,0 LUFS | −9,08 dBFS | −14,92 dBFS |
+| Kick | 8,38 | −9,3 LUFS | −9,09 dB | −0,71 | −18,0 LUFS | −9,10 dBFS | −9,08 dBFS |
+| Bass | 4,47 | −13,7 LUFS | −4,34 dB | 0,13 | −18,0 LUFS | −9,59 dBFS | −10,12 dBFS |
+| Arp | 6,58 | −16,2 LUFS | −1,97 dB | 4,61 | −18,0 LUFS | −1,76 dBFS | −7,96 dBFS |
+| Pad | 5,02 | −7,4 LUFS | −10,97 dB | −5,95 | −18,0 LUFS | −7,36 dBFS | −16,96 dBFS |
 
-- **Lautheit je Preset ist oben festgehalten** (Spalte „Lautheit nachher“); die Ziele gelten der Spitze, du entscheidest nach dem Hören, ob zusätzlich Lautheit zählt.
-- **Spitze ist nicht Lautheit.** Bei gleicher Spitze liegen die Lautheiten 13 LU auseinander (Init −8,6, Arp −20,7). Der Arp ist dünn und spitz (nur 7 von 16 Schritten klingen, jeder Schritt klingt schnell ab). Der Plan nennt als Ziel die Spitze, nicht die Lautheit. **Du entscheidest nach dem Hören**, ob die Ziele zusätzlich nach Lautheit gelten sollen (Vorschlag: nein, weil Kick und Pad nach Spitze und Lautheit nie beide gleich sein können).
-- **Kick:** Mit Anschlagstärke 127 liegt die Spitze bei −1,5 dBFS (Ceiling −1): nur 0,5 dB Luft, der Limiter greift dann ein.
-- **Neu normalisieren (ein Befehl):** `cmake --build build --target normalize_presets` schreibt die Zuschläge als `patch_gain_db` in die Dateien (und setzt den Master auf den Standard). Andere Ziele: `build/core/sqn_levels --dir presets/factory --peak -8 --perc-peak -4 --apply` (ohne `--apply` nur messen). Danach `cmake --build build --target approve_renders` (neue Referenz-Wiedergaben) und die Datei-Änderungen im PR zeigen. Der ctest `sqn_factory_levels` schlägt an, wenn ein Preset mehr als 0,25 dB neben dem Ziel liegt.
+- **Die Peaks bleiben alle unter dem Ceiling von −1 dBFS** (und unter der Messgrenze −1,5 dBFS). Der Arp ist der Engpass: Er ist dünn und spitz, bei −18 LUFS liegt seine Akkordspitze nur 0,26 dB unter der Messgrenze (−1,76 dBFS). Alle Phrasen bleiben unter dem Ceiling; bei Anschlagstärke 127 oder mehr Stimmen kann der Limiter eingreifen (das ist seine Aufgabe).
+- **Vorher** waren die Werte nach der Spitze einer einzelnen Note C3 (−6 dBFS, Kick −3 dBFS) eingestellt. Akkorde addieren sich, darum lagen Init und Pad in der Phrase bis −6 LUFS laut; die Lautheit-Normierung nimmt sie um 11 bis 13 dB zurück. Das ist gewollt: Die Presets waren in der Hörmappe nach Lautheit deutlich besser zusammen.
+- **Neu normalisieren (ein Befehl):** `cmake --build build --target normalize_presets` schreibt die Zuschläge als `patch_gain_db` in die Dateien (und setzt den Master auf den Standard). Anderes Ziel: `build/product/core/sqn_levels --dir presets/factory --lufs -20 --apply` (ohne `--apply` nur messen). Danach `cmake --build build --target approve_renders` (neue Referenz-Wiedergaben) und die Datei-Änderungen im PR zeigen. Der ctest `sqn_factory_levels` schlägt an, wenn ein Preset mehr als 0,25 dB neben dem Ziel liegt.
 - Referenz-Wiedergaben der Presets: `core/tests/renders/factory-<name>.json` (Skript „ref“, Master-Gain der Datei).
 
 ### Arp (Gestaltung)
@@ -114,23 +113,20 @@ Der Arp nutzt die Rolle Note-Index (seit Paket 4, Schritt c, SPEC 1.0.7): **Gate
 
 ### Preset-Checkliste (automatisch, `sqn_measure_tests`)
 
-Je Preset: Testnote unter dem Ceiling und ohne Gleichanteil; mono-kompatibel unter 150 Hz (vierte Ordnung Tiefpass, Akkord C1 G1 C2 E2, Mono-Summe höchstens 1 dB unter der mittleren Kanalleistung); Retrigger, Stimmen-Diebstahl und Note-Off ohne Knackser (Detektor wie oben); Tonumfang C-1 bis C8 bei Anschlagstärke 1 und 127 endlich und unter dem Ceiling; 44,1 und 96 kHz gleich (±0,5 dB, ±5 % Spektralschwerpunkt). Ergebnis (Stand 2026-12-20, nach den Korrekturen aus Paket 4 Schritt c): alle bestanden, ohne Ausnahme. Die Diebstahl-Spalte zeigt die neuen Werte, die beiden früheren Befunde (Pad 17,55, Init 1,38) sind behoben.
+Je Preset: Testnote unter dem Ceiling und ohne Gleichanteil; mono-kompatibel unter 150 Hz (vierte Ordnung Tiefpass, Akkord C1 G1 C2 E2, Mono-Summe höchstens 1 dB unter der mittleren Kanalleistung); Retrigger, Stimmen-Diebstahl und Note-Off ohne Knackser (Detektor wie oben); Tonumfang C-1 bis C8 bei Anschlagstärke 1 und 127 endlich und unter dem Ceiling; 44,1 und 96 kHz gleich (±0,5 dB, ±5 % Spektralschwerpunkt). Ergebnis (Stand 2026-12-20, nach den Korrekturen aus Paket 4 Schritt c): alle bestanden, ohne Ausnahme; die Spalten „Retrigger“ bis „Tonumfang“ sind nach der Lautheit-Normierung vom 20.12.2026 neu gemessen. Die Diebstahl-Spalte zeigt die neuen Werte, die beiden früheren Befunde (Pad 17,55, Init 1,38) sind behoben.
 
 | Preset | Mono < 150 Hz (Summe / Korrelation) | Retrigger | Diebstahl | Note-Off | Tonumfang, schlechteste Spitze | 44,1 / 96 kHz |
 | --- | --- | --- | --- | --- | --- | --- |
-| Init | 0,00 dB / 1,000 | 0,26 | 0,23 | 0,07 | −5,84 | +0,00 / −0,02 dB |
-| Kick | 0,00 dB / 1,000 | 0,68 | 0,67 | 0,02 | −1,50 | +0,00 / −0,02 dB |
-| Bass | 0,00 dB / 1,000 | 0,36 | 0,38 | 0,25 | −4,85 | +0,00 / −0,02 dB |
-| Arp | 0,00 dB / 1,000 | 0,21 | 0,45 | 0,58 | −5,66 | −0,03 / −0,02 dB |
-| Pad | −0,02 dB / 0,989 | 0,08 | 0,01 | 0,08 | −14,92 | +0,00 / −0,02 dB |
+| Init | 0,00 dB / 1,000 | 0,09 | 0,13 | 0,02 | −14,66 | +0,00 / −0,02 dB |
+| Kick | 0,00 dB / 1,000 | 0,59 | 0,64 | 0,01 | −6,74 | +0,00 / −0,02 dB |
+| Bass | 0,00 dB / 1,000 | 0,27 | 0,30 | 0,18 | −8,84 | +0,00 / −0,02 dB |
+| Arp | 0,00 dB / 1,000 | 0,07 | 0,36 | 0,59 | −7,84 | +0,00 / −0,02 dB |
+| Pad | −0,02 dB / 0,989 | 0,02 | 0,01 | 0,02 | −25,89 | +0,00 / −0,02 dB |
 
 (Knackser-Zahlen: Verhältnis Schritt zu Erlaubtem, höchstens 1,0 ist bestanden.)
 
 - **Diebstahl (Pad, Init):** früher 17,55 und 1,38, behoben durch die Ausblendung hinter Weiche und Pan mit Kosinus-Kurve (Abschnitt „Befund: Knackser bei Unison“ oben).
 
-### Maxx hört (nicht von mir entscheidbar)
+### Maxx hört: entschieden am 20.12.2026
 
-- **Bass:** Filterwerte (Sweep `k2` = 36 Halbtöne, Geschwindigkeit `k3` = 6, Velocity `k4` = 12, Resonanz 0,35) und Verzerrung `k1` = 1,5 sind die Prototypwerte, nicht nach Gehör eingestellt.
-- **Pad:** Filter (Mitte `k1` = 44, Tiefe `k2` = 14, Rate `k3` = 0,2, Resonanz 0,15), Unison (4 Stimmen, 14 Cent, Breite 0,8), Attacke 1,25 s: Prototypwerte.
-- **Arp:** Klangfarbe (vier Obertöne, Zupf-Filter), Rhythmus (7 auf 16) und Skala (natürlich Moll, Stufen 0 2 4 6 7 6 4 2) sind meine Wahl, ungehört.
-- **Alle Pegel:** die vorläufigen Ziele (−6 / −3 dBFS) nach Gehör, siehe oben.
+Bass A, Pad A, Arp A (aktuelle Werte bleiben), Knackser beim Stimmenklau ok, Pegel −18 LUFS, Aliasing 4× reicht. Siehe `docs/PLAN-phase1.md`, Entscheidungen 18 bis 21.

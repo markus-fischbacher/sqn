@@ -104,6 +104,8 @@ Estimate vs measured at 32 voices (ns per voice and sample; ratio = estimate / m
 | stateful: smooth + integ + delay | 111.3 | 62.5 | 1.78 | 32 | 9.6 % |
 | 8x oversampled drive | 139.3 | 104.0 | 1.34 | 32 | 16.0 % |
 
+Re-measured on 2026-12-20 (Phase 2, package 13; three runs of `--cost-check`, Release, Apple M3 Pro, not idle: Live and the window server were running, load average about 3): every measured value is within about 5 % of the table above (largest change: pow-heavy 133.4 -> 138.2 to 140.3 ns, 8 Osc expensive 3480 -> 3440 to 3547 ns), all 22 maximum voice counts are unchanged, the lowest ratio is 1.15 to 1.17. The weights stay as they are.
+
 The estimate is above the measurement in all 22 cases (lowest ratio 1.21; against the highest of the five repeats still at least 1.16). Reference patches keep 32 voices.
 The "load" column is measured at the allowed voice count and stays under the 25 % budget in all limited cases. The estimate is deliberately generous for patches that are
 mostly cheap instructions (linear model; the engine overlaps cheap instructions better). The model is not adapted to slower machines in version 1 (SPEC); the sample rate is (voice cap only).

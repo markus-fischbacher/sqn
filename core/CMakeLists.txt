@@ -62,7 +62,7 @@ add_library(sqn_warnings INTERFACE)
 if(MSVC)
     target_compile_options(sqn_warnings INTERFACE /W4 /permissive-)
 else()
-    target_compile_options(sqn_warnings INTERFACE -Wall -Wextra -Wpedantic)
+    target_compile_options(sqn_warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
 endif()
 
 # Factory presets (presets/factory/*.sqnpatch) are embedded as text: the files are the single source of the built-in

@@ -144,7 +144,7 @@ Command randomCommand(Rng& r, const Document& d, int depth) {
         }
         case 9: return SetSlotName{pickSlot(r, d), r.pick(kNames)};
         case 10:
-        case 11: return SetParam{kind, pidx, r.chance(60) ? r.below(1000) / 1000.0f : r.pick(kValues)};
+        case 11: return SetParam{kind, pidx, r.chance(60) ? static_cast<float>(r.below(1000)) / 1000.0f : r.pick(kValues)};
         case 12: return SetParamDefault{kind, pidx, r.pick(kValues)};
         case 13: return RenameParam{kind, pidx, r.pick(kNames)};
         case 14: return ResetParam{kind, pidx};
@@ -791,10 +791,10 @@ uint64_t renderAutomation(int block, bool viaAtomics) {
         std::vector<MidiEvent> ev;
         for (const auto& st : steps) {
             if (viaAtomics) {
-                if (st[0] == pos) synth.setKnob(0, st[1] / 100.0f);       // taken over at the start of the next call
+                if (st[0] == pos) synth.setKnob(0, static_cast<float>(st[1]) / 100.0f);       // taken over at the start of the next call
                 else if (st[0] > pos && st[0] < pos + n) n = st[0] - pos;  // end the call right before the next change
             } else if (st[0] >= pos && st[0] < pos + n) {
-                ev.push_back({st[0] - pos, MidiEvent::Type::Knob, 0, st[1] / 100.0f});
+                ev.push_back({st[0] - pos, MidiEvent::Type::Knob, 0, static_cast<float>(st[1]) / 100.0f});
             }
         }
         synth.process(l.data() + pos, r.data() + pos, n, nullptr, ev.data(), static_cast<int>(ev.size()));

@@ -117,6 +117,16 @@ int writeCorpus(const std::string& dir) {
                             "{\"format\":\"sqn-patch\",\"formatVersion\":2,\"languageVersion\":1,\"slots\":[]}",
                             "[[[[[[[[[[[[[[[[[[[[[", "{\"a\":1,\"a\":2}", "\xEF\xBB\xBF{\"name\":\"\\ud83d\\ude00\"}"})
         write(std::string(1, static_cast<char>(0xC0)) + odd);
+    // Event mode (patch mode with config bit 0 set): the same reference patches, played with random events. Written last so the
+    // numbers of the older seeds stay the same.
+    for (const PatchDef& p : referencePatches()) {
+        std::string bytes(1, static_cast<char>(0x81));
+        for (const SlotDef& d : p.slots) {
+            const int b = static_cast<int>(d.role) | ((d.pitchSource + 1) << 3) | (d.oversample == 2 ? 1 << 6 : 0);
+            bytes += static_cast<char>(b) + d.formula + "\n";
+        }
+        write(bytes);
+    }
     std::printf("wrote %d seeds\n", n);
     return 0;
 }
@@ -169,7 +179,7 @@ int main(int argc, char** argv) {
     // 3. Pure garbage bytes.
     for (int i = 0, n = budget(60000); i < n; ++i) {
         std::string s(r.below(r.chance(90) ? 40 : 600), '\0');
-        for (char& c : s) c = static_cast<char>(r.chance(70) ? "()+-*/%^<>=!,. 0123456789tkms_x"[r.below(31)] : r.below(256));
+        for (char& c : s) c = static_cast<char>(r.chance(70) ? static_cast<uint32_t>("()+-*/%^<>=!,. 0123456789tkms_x"[r.below(31)]) : r.below(256));
         checkFormula(rep, st, r, buf, s, CompileOptions{}, false);
     }
 
@@ -182,6 +192,18 @@ int main(int argc, char** argv) {
             for (float& k : p.knobs) k = static_cast<float>((r.unit() - 0.5) * 200.0);
             checkPatch(rep, st, r, p, true);
         }
+
+    // 5b. Voice modes and events: random note on/off, mode switches, bend, host info, block sizes, setters, patch swaps.
+    {
+        const std::vector<PatchDef> refs = referencePatches();
+        for (int i = 0, n = budget(250); i < n; ++i) {
+            std::vector<PatchDef> defs;
+            defs.push_back(i % 3 == 0 ? refs[r.below(static_cast<uint32_t>(refs.size()))] : randomPatch(r, gen, false));
+            for (uint32_t k = r.below(3); k > 0; --k) defs.push_back(randomPatch(r, gen, false));
+            checkEvents(rep, st, r, defs);
+        }
+        std::printf("  events: %llu scripts played twice\n", static_cast<unsigned long long>(st.eventRuns));
+    }
 
     // 6. Patch files (untrusted bytes from files, MCP and host state).
     {
@@ -228,7 +250,7 @@ int main(int argc, char** argv) {
         for (int i = 0, n = budget(60000); i < n; ++i) {
             std::string g(r.below(r.chance(90) ? 60 : 800), '\0');
             static const char kJson[] = "{}[]\":,.-+eE0123456789truefalsnl\\ u";
-            for (char& c : g) c = static_cast<char>(r.chance(75) ? kJson[r.below(sizeof kJson - 1)] : r.below(256));
+            for (char& c : g) c = static_cast<char>(r.chance(75) ? static_cast<uint32_t>(kJson[r.below(sizeof kJson - 1)]) : r.below(256));
             checkPatchFile(rep, st, r, g, false);
         }
     }

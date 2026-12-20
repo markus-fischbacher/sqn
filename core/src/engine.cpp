@@ -9,6 +9,7 @@
 #include "sqn/denormals.h"
 #include "sqn/math.h"
 #include "sqn/scale.h"
+#include "sqn/index.h"
 
 namespace sqn {
 
@@ -338,7 +339,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         opt.allowPhase = def.slots[s].role == Role::Osc;
         opt.allowX = def.slots[s].role == Role::Shaper;
         for (int j = static_cast<int>(s) - 1; j >= 0 && opt.xSource < 0; --j)
-            if (isAudioRate(def.slots[j].role)) opt.xSource = j;  // `x` = the signal entering the Shaper
+            if (isAudioRate(def.slots[uz(j)].role)) opt.xSource = j;  // `x` = the signal entering the Shaper
         opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
         opt.noteIndex = def.slots[s].role == Role::NoteIndex;
         const int os = def.slots[s].oversample;
@@ -371,7 +372,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
 
     bool hasOsc = false;
     for (int s = 0; s < static_cast<int>(p->slots.size()); ++s) {
-        const Role role = p->slots[s].role;
+        const Role role = p->slots[uz(s)].role;
         auto single = [&](int& field, const char* name) {
             if (field >= 0)
                 res.errors.push_back({s, makeDiagnostic(ErrorId::DuplicateRole, 0, 1, {name})});
@@ -386,8 +387,8 @@ PatchCompileResult compilePatch(const PatchDef& def) {
             case Role::Osc:
                 hasOsc = true;
                 p->signalSlot = s;
-                if (const int src = p->slots[s].pitchSource;
-                    src >= 0 && (src >= s || p->slots[src].role != Role::Pitch))
+                if (const int src = p->slots[uz(s)].pitchSource;
+                    src >= 0 && (src >= s || p->slots[uz(src)].role != Role::Pitch))
                     res.errors.push_back(
                         {s, makeDiagnostic(ErrorId::BadPitchSource, 0, 1)});
                 break;
@@ -558,10 +559,10 @@ void Synth::prepare(double sampleRate) {
     audioCtx_.scratch = ctrlCtx_.scratch = osCtx_.scratch = temps_.data();
     audioCtx_.dt = 1.0 / sampleRate_;
     audioCtx_.a4 = ctrlCtx_.a4 = osCtx_.a4 = a4_;
-    for (int i = 0; i < kNumKnobs; ++i) knobs_[i] = knobSet_[i].load(std::memory_order_relaxed);
-    for (int i = 0; i < kNumMacros; ++i) macros_[i] = macroSet_[i].load(std::memory_order_relaxed);
-    for (int i = 0; i < kNumMorphs; ++i) morphs_[i] = morphSet_[i].load(std::memory_order_relaxed);
-    for (int i = 0; i < 2; ++i) xy_[i] = xySet_[i].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumKnobs; ++i) knobs_[uz(i)] = knobSet_[uz(i)].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumMorphs; ++i) morphs_[uz(i)] = morphSet_[uz(i)].load(std::memory_order_relaxed);
+    for (int i = 0; i < 2; ++i) xy_[uz(i)] = xySet_[uz(i)].load(std::memory_order_relaxed);
     posCoef_ = 1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.010 * sampleRate_)));  // 10 ms time constant of the morph positions
     ctrlCtx_.dt = controlPeriod_ / sampleRate_;  // a control-rate slot runs once per tick
     for (int id = 0; id < kNumInputs; ++id) {
@@ -645,10 +646,10 @@ void Synth::applySettings() {
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
     limTarget_ = limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
     gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
-    for (int i = 0; i < kNumKnobs; ++i) knobs_[i] = knobSet_[i].load(std::memory_order_relaxed);
-    for (int i = 0; i < kNumMacros; ++i) macros_[i] = macroSet_[i].load(std::memory_order_relaxed);
-    for (int i = 0; i < kNumMorphs; ++i) morphs_[i] = morphSet_[i].load(std::memory_order_relaxed);
-    for (int i = 0; i < 2; ++i) xy_[i] = xySet_[i].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumKnobs; ++i) knobs_[uz(i)] = knobSet_[uz(i)].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumMorphs; ++i) morphs_[uz(i)] = morphSet_[uz(i)].load(std::memory_order_relaxed);
+    for (int i = 0; i < 2; ++i) xy_[uz(i)] = xySet_[uz(i)].load(std::memory_order_relaxed);
     const int poly = polyphonySet_.load(std::memory_order_relaxed);
     const bool limit = costLimitSet_.load(std::memory_order_relaxed);
     if (poly != polyphony_ || limit != costLimit_) {
@@ -669,17 +670,17 @@ int Synth::effectivePoly() const {
 }
 
 void Synth::setKnob(int index, float value) {
-    if (index >= 0 && index < kNumKnobs && std::isfinite(value)) knobSet_[index].store(value, std::memory_order_relaxed);
+    if (index >= 0 && index < kNumKnobs && std::isfinite(value)) knobSet_[uz(index)].store(value, std::memory_order_relaxed);
 }
 void Synth::setMacro(int index, float value) {
-    if (index >= 0 && index < kNumMacros) macroSet_[index].store(value, std::memory_order_relaxed);
+    if (index >= 0 && index < kNumMacros) macroSet_[uz(index)].store(value, std::memory_order_relaxed);
 }
 
 void Synth::setMorph(int index, float value) {
-    if (index >= 0 && index < kNumMorphs && value == value && std::isfinite(value)) morphSet_[index].store(std::clamp(value, 0.0f, 1.0f), std::memory_order_relaxed);
+    if (index >= 0 && index < kNumMorphs && value == value && std::isfinite(value)) morphSet_[uz(index)].store(std::clamp(value, 0.0f, 1.0f), std::memory_order_relaxed);
 }
 void Synth::setXy(int axis, float value) {
-    if (axis >= 0 && axis < 2 && value == value && std::isfinite(value)) xySet_[axis].store(std::clamp(value, 0.0f, 1.0f), std::memory_order_relaxed);
+    if (axis >= 0 && axis < 2 && value == value && std::isfinite(value)) xySet_[uz(axis)].store(std::clamp(value, 0.0f, 1.0f), std::memory_order_relaxed);
 }
 
 void Synth::startFade(Voice& v) {
@@ -743,11 +744,11 @@ void Synth::handleEvent(const MidiEvent& e) {
         case MidiEvent::Type::PitchBend: pitchBend(e.value); break;
         case MidiEvent::Type::Knob:  // also into the atomic, so the next process() call does not take an older value back
             setKnob(e.note, e.value);
-            if (e.note >= 0 && e.note < kNumKnobs && std::isfinite(e.value)) knobs_[e.note] = e.value;
+            if (e.note >= 0 && e.note < kNumKnobs && std::isfinite(e.value)) knobs_[uz(e.note)] = e.value;
             break;
         case MidiEvent::Type::Macro:
             setMacro(e.note, e.value);
-            if (e.note >= 0 && e.note < kNumMacros) macros_[e.note] = e.value;
+            if (e.note >= 0 && e.note < kNumMacros) macros_[uz(e.note)] = e.value;
             break;
     }
 }
@@ -763,8 +764,8 @@ void Synth::handleNoteOn(int note, float velocity) {
     // Mono and Legato: push on the note stack (a repeated note moves to the top).
     int k = 0;
     for (int i = 0; i < numHeld_; ++i)
-        if (held_[i].note != note) held_[k++] = held_[i];
-    held_[k++] = {note, velocity};
+        if (held_[uz(i)].note != note) held_[uz(k++)] = held_[uz(i)];
+    held_[uz(k++)] = {note, velocity};
     numHeld_ = k;
 
     bool anyHeld = false;
@@ -783,14 +784,14 @@ void Synth::handleNoteOn(int note, float velocity) {
 void Synth::handleNoteOff(int note) {
     note = std::clamp(note, 0, 127);
     if (voiceMode_ != VoiceMode::Poly && numHeld_ > 0) {
-        const bool wasTop = held_[numHeld_ - 1].note == note;
+        const bool wasTop = held_[uz(numHeld_ - 1)].note == note;
         int k = 0;
         for (int i = 0; i < numHeld_; ++i)
-            if (held_[i].note != note) held_[k++] = held_[i];
+            if (held_[uz(i)].note != note) held_[uz(k++)] = held_[uz(i)];
         numHeld_ = k;
         if (wasTop) {
             if (numHeld_ > 0) {  // back to the key still held
-                const HeldNote h = held_[numHeld_ - 1];
+                const HeldNote h = held_[uz(numHeld_ - 1)];
                 if (voiceMode_ == VoiceMode::Legato) {
                     bool any = false;
                     for (Voice& v : voices_)
@@ -859,10 +860,10 @@ void Synth::startNote(int note, float velocity, bool mono) {
             const size_t idx = static_cast<size_t>(slot - voices_.data());
             for (int u = 0; u < kNumUnits; ++u)
                 for (int k = 0; k < kMaxStateful; ++k)
-                    if (const uint32_t cap = current_->delayCap[u][k]) {
-                        v.ops[u][k].cap = cap;
-                        v.ops[u][k].maxSec = static_cast<float>(current_->unit(u)->audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds);
-                        v.ops[u][k].ring = current_->delayMem.data() + idx * current_->delayStride + current_->delayOffset[u][k];
+                    if (const uint32_t cap = current_->delayCap[uz(u)][uz(k)]) {
+                        v.ops[uz(u)][uz(k)].cap = cap;
+                        v.ops[uz(u)][uz(k)].maxSec = static_cast<float>(current_->unit(u)->audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds);
+                        v.ops[uz(u)][uz(k)].ring = current_->delayMem.data() + idx * current_->delayStride + current_->delayOffset[uz(u)][uz(k)];
                     }
         }
         v.phase0 = 0.0;
@@ -1004,7 +1005,7 @@ void Synth::computeBend(int n) {
         c += (target - c) * bendCoef_;
         const float d = target - c;
         if (d < 2e-3f && d > -2e-3f) c = target;  // settle exactly (0.2 cent, inaudible): the float one-pole would stall short of the target
-        bendBuf_[i] = c;
+        bendBuf_[uz(i)] = c;
     }
     bendCur_ = c;
 }
@@ -1021,7 +1022,7 @@ void Synth::computeFreq(Voice& v, int n, const float* step) {
         return;
     }
     for (int i = 0; i < n; ++i) {
-        fq[i] = a4_ * math::exp2(((step ? v.semis + step[i] : v.semis) + bendBuf_[i] - 69.0f) / 12.0f);
+        fq[i] = a4_ * math::exp2(((step ? v.semis + step[i] : v.semis) + bendBuf_[uz(i)] - 69.0f) / 12.0f);
         if (v.glideLeft > 0) {
             v.semis += v.glideStep;
             if (--v.glideLeft == 0) v.semis = v.semisTarget;
@@ -1040,7 +1041,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
     const float barMax = static_cast<float>(beatsPerBar_);
     for (int i = 0; i < n; ++i) {
         // beat, beat_frac and bar come from the double position, so they stay exact after hours of playing.
-        const double b = beatOrigin_ + beatStep_ * static_cast<double>(beatCount_ + i);
+        const double b = beatOrigin_ + beatStep_ * static_cast<double>(beatCount_ + static_cast<uint64_t>(i));
         beat[i] = static_cast<float>(b);
         const double fl = std::floor(b);
         const float f = static_cast<float>(b - fl);
@@ -1130,7 +1131,7 @@ void Synth::computePhase(Voice& v, int slot, int n, const float* pitch, const do
     } else {
         for (int i = 0; i < n; ++i) inc[i] = static_cast<float>(fq[i] * v.detuneRatio / sampleRate_);
     }
-    double p = v.phase[slot];
+    double p = v.phase[uz(slot)];
     for (int i = 0; i < n; ++i) {
         if (wake && wake[i] >= 0.0) p = wake[i];
         ph[i] = static_cast<float>(p);
@@ -1140,7 +1141,7 @@ void Synth::computePhase(Voice& v, int slot, int n, const float* pitch, const do
         // (cheaper than floor(), which is a library call on plain x86-64).
         p = p >= 1.0 ? p - 1.0 : (p < 0.0 ? p + 1.0 : p);
     }
-    v.phase[slot] = p;
+    v.phase[uz(slot)] = p;
 }
 
 // Runs a Shaper slot at 2^osLog2 times the sample rate, in pieces of at most kMaxBlock oversampled samples.
@@ -1165,7 +1166,7 @@ void Synth::runOversampled(Voice& v, int u, int n, float* out) {
             else if (id >= kInMorph0 && id < kInMorph0 + kNumMorphs) source = p.morphs[id - kInMorph0].audioRate ? kNumSlots + (id - kInMorph0) : -1;
             else if (id == kInXy) source = p.xy.audioRate ? kNumSlots + kNumMorphs : -1;
             if (source >= 0)
-                osUp(v.osUp[u][source], log2, src, c, dst);
+                osUp(v.osUp[uz(u)][uz(source)], log2, src, c, dst);
             else if (id == kInT || (id == kInTOff && !v.gate)) {
                 // Time is exact at the oversampled rate (not a held copy): sample j of this piece is
                 // (base samples so far * factor + j) / (sr * factor).
@@ -1188,10 +1189,10 @@ void Synth::runOversampled(Voice& v, int u, int n, float* out) {
             osCtx_.inputs[id] = dst;
         }
         osCtx_.dt = 1.0 / (sampleRate_ * factor);
-        execute(slot.program, osCtx_, c * factor, osOut_.data(), mode_, math_, &v.adaa[u], v.ops[u].data());
+        execute(slot.program, osCtx_, c * factor, osOut_.data(), mode_, math_, &v.adaa[uz(u)], v.ops[uz(u)].data());
         for (int o = 0; o < overrideCount_; ++o) osCtx_.inputs[kInKnob0 + overrideKnob_[o]] = saved[o];
         sanitize(osOut_.data(), c * factor);
-        osDown(v.osDown[u], log2, osOut_.data(), c, out + off);
+        osDown(v.osDown[uz(u)], log2, osOut_.data(), c, out + off);
     }
     sanitize(out, n);
 }
@@ -1223,7 +1224,7 @@ void Synth::evalTicks(Voice& v, int u, int numTicks, const int* tickPos) {
         ctrlCtx_.inputs[id] = dst;
     }
     float* vals = buf(tickVals_, u);
-    execute(slot.program, ctrlCtx_, numTicks, vals, mode_, math_, nullptr, v.ops[u].data());
+    execute(slot.program, ctrlCtx_, numTicks, vals, mode_, math_, nullptr, v.ops[uz(u)].data());
     for (int o = 0; o < overrideCount_; ++o) ctrlCtx_.inputs[kInKnob0 + overrideKnob_[o]] = saved[o];
     if (u < kNumSlots || ((u - kNumSlots) & 1) == 0) sanitize(vals, numTicks);  // the control formula of a node (odd) keeps NaN and infinity
 }
@@ -1270,12 +1271,12 @@ void Synth::renderVoice(Voice& v, int n) {
     float* tB = buf(inputBufs_, kInT);
     float* gateB = buf(inputBufs_, kInGate);
     float* tOffB = buf(inputBufs_, kInTOff);
-    for (int i = 0; i < n; ++i) tB[i] = static_cast<float>(dt * static_cast<double>(v.tSamples + i));
+    for (int i = 0; i < n; ++i) tB[i] = static_cast<float>(dt * static_cast<double>(v.tSamples + static_cast<uint64_t>(i)));
     std::fill(gateB, gateB + n, v.gate ? 1.0f : 0.0f);
     if (v.gate)
         std::fill(tOffB, tOffB + n, 0.0f);
     else
-        for (int i = 0; i < n; ++i) tOffB[i] = static_cast<float>(dt * static_cast<double>(v.tOffSamples + i));
+        for (int i = 0; i < n; ++i) tOffB[i] = static_cast<float>(dt * static_cast<double>(v.tOffSamples + static_cast<uint64_t>(i)));
 
     // Uniform inputs, broadcast only if some slot reads them. An oversampled slot reads n * factor
     // entries of them, so fill that many (a short chunk must not read stale values).
@@ -1315,7 +1316,7 @@ void Synth::renderVoice(Voice& v, int n) {
     // Morph nodes whose position does not wait for slots: positions and weights now, so that a slot that only they read can
     // be skipped when its weight is 0. The others (control formula reads slots or morph nodes) run when something needs them.
     for (int node = 0; node < kNumMorphs; ++node)
-        if (p.morphs[node].present && !p.morphs[node].failed && !p.morphs[node].controlNeedsSlots) prepareNode(v, node, n);
+        if (p.morphs[uz(node)].present && !p.morphs[uz(node)].failed && !p.morphs[uz(node)].controlNeedsSlots) prepareNode(v, node, n);
     prepareNode(v, kNumMorphs, n);
 
     const int numSlots = static_cast<int>(p.slots.size());
@@ -1389,10 +1390,10 @@ void Synth::renderVoice(Voice& v, int n) {
             const float a = std::clamp(amp[i], 0.0f, 1.0f);
             sig[i] *= a;
             v.quiet = a < 1e-5f ? v.quiet + 1 : 0;
-            if (!ends && !v.gate && v.quiet >= kQuietSamples && v.tOffSamples + i + 1 > offMin) end = i + 1, ends = true;
+            if (!ends && !v.gate && v.quiet >= kQuietSamples && v.tOffSamples + static_cast<uint64_t>(i) + 1 > offMin) end = i + 1, ends = true;
         }
     }
-    if (!v.gate && v.tOffSamples + n > offLimit) {
+    if (!v.gate && v.tOffSamples + static_cast<uint64_t>(n) > offLimit) {
         end = std::min(end, static_cast<int>(offLimit > v.tOffSamples ? offLimit - v.tOffSamples + 1 : 1));
         ends = true;
     }
@@ -1442,15 +1443,15 @@ void Synth::renderVoice(Voice& v, int n) {
             stage(st + 4, hp1, unused, hp2);
             const float lo = static_cast<float>(lp2), hi = static_cast<float>(hp2);
             const float f = fade ? fade[i] : 1.0f;
-            mixL_[i] += (lo * gm + hi * gl) * f;
-            mixR_[i] += (lo * gm + hi * gr) * f;
+            mixL_[uz(i)] += (lo * gm + hi * gl) * f;
+            mixR_[uz(i)] += (lo * gm + hi * gr) * f;
         }
         for (double& d : v.xo) d = std::isfinite(d) ? d : 0.0;
     } else {
         for (int i = 0; i < end; ++i) {
             const float f = fade ? fade[i] : 1.0f;
-            mixL_[i] += sig[i] * gl * f;
-            mixR_[i] += sig[i] * gr * f;
+            mixL_[uz(i)] += sig[i] * gl * f;
+            mixR_[uz(i)] += sig[i] * gr * f;
         }
     }
 

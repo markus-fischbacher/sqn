@@ -14,6 +14,7 @@
 #include "sqn/engine.h"
 #include "sqn/patch_file.h"
 #include "sqn/scale.h"
+#include "sqn/index.h"
 
 static std::atomic<long> gAllocations{0};
 static std::atomic<bool> gCountAllocations{false};
@@ -250,7 +251,7 @@ std::vector<float> renderArp(int block, EvalMode mode, VoiceMode vm = VoiceMode:
     rig.s.setVoiceMode(vm);
     rig.s.setGlideTime(0.02f);
     std::vector<float> out;
-    std::vector<float> l(block), r(block);
+    std::vector<float> l(uz(block)), r(uz(block));
     const int total = 96000;
     int pos = 0;
     while (pos < total) {

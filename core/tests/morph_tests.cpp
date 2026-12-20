@@ -13,6 +13,7 @@
 #include "sqn/formula.h"
 #include "sqn/patch_file.h"
 #include "sqn/session.h"
+#include "sqn/index.h"
 
 static int gFailures = 0, gChecks = 0;
 #define CHECK(cond)                                                     \
@@ -208,7 +209,7 @@ void testPad() {
     PatchDef p;
     p.slots = {{Role::Osc, "0.1", -1}, {Role::Osc, "0.2", -1}, {Role::Osc, "0.4", -1}, {Role::Osc, "0.8", -1}, {Role::Osc, "xy", -1}};
     p.xy.corners = true;
-    for (int i = 0; i < 4; ++i) p.xy.corner[i] = {false, i};
+    for (int i = 0; i < 4; ++i) p.xy.corner[uz(i)] = {false, i};
     p.xy.mix = MixKind::Linear;
     PatchDef ref = p;
     ref.slots[4].formula = "1.0";

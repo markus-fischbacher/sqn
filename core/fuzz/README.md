@@ -18,6 +18,12 @@ Patch files (`.sqnpatch`, untrusted) are fuzzed in the same run (section 6 of `f
 save -> load -> save byte-identically, every truncation and single-byte deletion of the reference files, byte mutations, limit
 cases (size, depth, value count, long numbers, BOM, NUL) and JSON-character garbage must give exactly one catalogued error or a valid document.
 
+Voice modes and events (section 5b of `fuzz_main.cpp`, `checkEvents` in `fuzz_common.h`): a random script of `process()` calls (block sizes
+0 to 2000, sorted events with out-of-range notes and NaN/infinity values, odd host tempo and position, 40 % of the calls with host info)
+and of setter calls between them (Poly/Mono/Legato switches, polyphony -4..40, glide, bend range, tuning, unison, knobs, macros, morph and
+XY positions, immediate note on/off, patch swaps between up to 4 patches). Checked: finite output, never above 0 dBFS (limiter on), never
+more voices than the pool, and the same script played twice gives the same bits. (The engine has no sustain pedal: sustain is not part of the core.)
+
 ## 2. libFuzzer (coverage guided)
 
 `sqn_fuzz_libfuzzer` (`LLVMFuzzerTestOneInput` in `fuzz_libfuzzer.cpp`, input format in its header comment) is built with

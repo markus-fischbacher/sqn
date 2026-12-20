@@ -52,13 +52,13 @@ private:
     struct NodeRow
     {
         std::unique_ptr<ParamControl> pos;
-        juce::ComboBox a, b, method;
+        NoWheelComboBox a, b, method;
         juce::TextButton remove { juce::CharPointer_UTF8 ("\xe2\x9c\x95") };
     };
     struct CornerRow
     {
         juce::Label label;
-        juce::ComboBox combo;
+        NoWheelComboBox combo;
     };
     void build();
     void applyTheme();

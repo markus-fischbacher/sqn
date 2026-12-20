@@ -477,6 +477,7 @@ Dieser Abschnitt prüft den Plan aus Sicht von jemandem, der Musik machen will u
 **7. Sprache der Oberfläche, Hilfe und Anleitung**
 
 - **Oberfläche:** Alle Texte stehen in Sprachdateien. Version 1 erscheint auf Englisch und Deutsch.
+- **Sprachauswahl** (entschieden 20.12.2026, Phase 2): Die Sprache folgt zunächst dem System (erste Sprache in den macOS-Einstellungen), weil Hosts Plugins keine eigene Sprache mitgeben. In den Plugin-Einstellungen lässt sie sich auf Deutsch oder Englisch festlegen, gespeichert für alle Instanzen und nicht im Patch. Grund: Viele Produzenten haben ein englisches System und wollen trotzdem eine deutsche Oberfläche, oder umgekehrt.
 - **Hilfe:** Eine Schnellstart-Anleitung (eine Seite), eine Hilfe in der App und kurze Videos zu den ersten fünf Minuten. Dazu eine Liste bekannter DAW-Besonderheiten und häufiger Fragen.
 - **Parameter in der DAW:** Automation zeigt dort im besten Fall musikalische Namen. Wo der Host Umbenennungen ignoriert, steht `k1` bis `k64` (siehe Host-Verhalten). Die wichtigsten Regler haben feste, lesbare Namen.
 
@@ -716,6 +717,19 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | Alle Windows-Teile (Notebook, Rechenbudget, Render-Probe, Host-Test, MSVC-Build) | zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon |
 
 **Das Phase-0-Gate ist für Apple Silicon (M3 Pro) bestanden (19.12.2026).** Alle Windows-Teile sind zurückgestellt und müssen nachgeholt werden, bevor Windows unterstützt wird. Windows bleibt Zielplattform.
+
+*Stand 20.12.2026 (Phase 1, Gate für Apple Silicon bestanden):*
+
+| Prüfpunkt | Stand |
+| --- | --- |
+| Presets ohne NaN, Knackser und Clipping | bestanden: Host-Tests in der CI, Hörprobe und Live-Test (20.12.2026) |
+| Aliasing und Pegel im Grenzwert | bestanden: 4× reicht, alle Werks-Presets −18 LUFS (ctest `sqn_factory_levels`), Entscheidungen 18 bis 21 in `docs/PLAN-phase1.md` |
+| Patch speichern und laden verlustfrei | bestanden: Host-Test (Zustands-Rundlauf), Live (Datei und Set) und Logic (Projekt) |
+| pluginval, `auval` und VST3-Validator | bestanden, alle drei laufen in der CI |
+| Live (VST3 und AU) | bestanden (20.12.2026), Live-Skript plus Handtest, `docs/TESTPROTOKOLL-phase1.md` |
+| Logic (AU) | bestanden (20.12.2026), alle Schritte ok |
+
+**Das Phase-1-Gate ist für Apple Silicon bestanden (20.12.2026), M1 „Klingt“ ist erreicht.** Windows bleibt zurückgestellt.
 
 **Fehlerklassen**
 

@@ -74,6 +74,7 @@ Calibration (local, Apple M3 Pro, Release, `sqn_bench --cost`; the machine was s
 build/sqn_bench --cost-ops        # weight per instruction, audio and control, measured and the table value; ADAA; stateful operators
 build/sqn_bench --cost-structure  # voice, slot, filter, crossover, oversampling chain
 build/sqn_bench --cost-check      # estimate vs measured for 22 patches, max voices, load at the allowed voice count
+build/sqn_bench --cost-nodes      # morph nodes and XY pad (not part of --cost)
 ```
 
 Estimate vs measured at 32 voices (ns per voice and sample; ratio = estimate / measured; max = allowed voices; load = measured load at that many voices, budget 25 %):
@@ -169,6 +170,19 @@ Spec details (German, authoritative): [SPEC, "Note-Index und Skalen (1.0.7)"](..
 - **Fade-out of a stolen voice:** raised cosine, applied to the voice output after the unison crossover and pan (`renderVoice`). Test: `sqn_measure_tests` clicks for every built-in preset, no exemptions.
 - `Synth::process()` carries `[[clang::nonblocking]]` (macro `SQN_NONBLOCKING`, empty for compilers without the attribute): RealtimeSanitizer (`-DSQN_RTSAN=ON`, clang >= 20) checks the real function. clang's static check (`-Wfunction-effects`) is not enabled: it would need the attribute on every private helper.
 - Tests: `sqn_noteindex_tests`.
+
+## Morph nodes and the XY pad (Phase 2, package 2)
+
+Spec (German, authoritative): [SPEC-formelsprache, "Morph-Knoten und XY-Pad (1.1.0)"](../docs/SPEC-formelsprache-v1.0.md) and [SPEC-patchformat, section 3a](../docs/SPEC-patchformat-v1.0.md). Code: `engine.cpp` (compile: `nodePrePass`, `buildNodes`), `engine_nodes.cpp` (run), `cost.cpp`, `patch_file.cpp`, `document.cpp`, `commands.cpp`, `session.cpp`.
+
+- **Names a formula can read:** `morph1`..`morph4`, `xy`, `xy_x`, `xy_y` (`program.h`: `kInMorph0`, `kInXy`, `kInXyX`, `kInXyY`). A slot at index n may read a node only if all its inputs are below n (SQN-P037, like `s1`..`s8`); a Note-Index slot reads no node (SQN-P035) but may read `xy_x`, `xy_y`. Node errors (P036 units differ, P038 parameter morph with different forms, P039 control formula) are warnings of the node: the patch builds and the node outputs 0 (`PatchCompileResult::nodeErrors`, `CompileStatus::nodes`).
+- **Run order:** lazily, per voice and chunk (`ensureSlot`, `runNode`): a slot runs when something needs it, after its inputs. Positions are smoothed per output sample (one-pole, 10 ms, starts at the target at the note start), so nothing depends on the block size.
+- **Sleeping:** an input with weight exactly 0 for the whole chunk is skipped (`Synth::sleptSlotRuns()` counts it). Only audio-rate slots without state (no `integ`/`delay`/`smooth`/`hold`, no ADAA, no oversampling) sleep; a slot that has state always runs, because the skipped samples would change what it does later. This is stricter than the spec on purpose. A slot that wakes up and reads `ph` takes the phase of its partner at the first sample with weight > 0.
+- **Document and commands:** `Document::morphs[4]`, `Document::xy`; `SetMorph`, `SetXy`, `SetParam` with `ParamKind::Morph/XyX/XyY`; errors SQN-C025..C027. See `docs/commands.md`.
+- **File:** format 2 only when a morph node exists or the pad is not the default; everything else is still written as format 1, byte for byte as before. The files of `tests/patch-archive/v2/` stay loadable for good.
+- **Host parameters:** `morph1`..`morph4` are appended after the 64 knobs (frozen list); `xy_x`, `xy_y` now drive the pad.
+- **Cost:** measured with `sqn_bench --cost-nodes` (Apple M3 Pro, Release, three runs): crossfade node +5.4..5.6 ns per voice and sample, pad with 4 inputs +24.9..25.7 (of which 2.7 for the pad position), parameter morph +2.5..2.7 over the plain slot, `xy_x` read by a slot +2.7. Model values (before the safety factor 1.15): `morphNode` 5.6, `xyNode` 23.1, `paramNode` 2.7, `xyPosition` 2.7. The worst case counts every input in full (a sleeping input is not counted as saved).
+- Tests: `sqn_morph_tests`.
 
 ## Error IDs and catalogue
 

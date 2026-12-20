@@ -261,7 +261,7 @@ void testSessionLoad() {
     CHECK(broken.ok && !s.status().ok() && s.status().published);
     // Data safety: a state that fails to load (damaged, or from a newer SQN) is kept and saved back unchanged until a real change.
     {
-        const std::string newer = replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 2") + "\n";
+        const std::string newer = replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 3") + "\n";
         Session k(fromPatchDef(kickPatch()));
         const std::string mine = k.save();
         CHECK(!k.loadFromBytes(newer).ok && k.holdsRejectedState() && k.save() == newer);
@@ -505,17 +505,17 @@ void testVersions() {
     expect("fractional version", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 1.5"), "SQN-F009");
     expect("version as string", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": \"1\""), "SQN-F013");
     expect("version null", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": null"), "SQN-F013");
-    expect("newer format", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 2"), "SQN-F010");
+    expect("newer format", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 3"), "SQN-F010");
     expect("much newer format", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 1e9"), "SQN-F010");
     expect("1.0 is version 1", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 1.0"), "");
     expect("newer language", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": 2"), "SQN-F011");
     expect("language 0", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": 0"), "SQN-F014");
     expect("language string", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": \"1\""), "SQN-F013");
     {
-        const ParseResult r = parsePatch(replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 2"));
-        CHECK(r.errors[0].args == (std::vector<std::string>{"2", "1"}));
+        const ParseResult r = parsePatch(replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 3"));
+        CHECK(r.errors[0].args == (std::vector<std::string>{"3", "2"}));
         // A newer file is rejected before anything else is looked at, so its different structure gives the clear message.
-        CHECK(parsePatch("{\"format\": \"sqn-patch\", \"formatVersion\": 2, \"languageVersion\": 1, \"slots\": 5}").errors[0].code == "SQN-F010");
+        CHECK(parsePatch("{\"format\": \"sqn-patch\", \"formatVersion\": 3, \"languageVersion\": 1, \"slots\": 5}").errors[0].code == "SQN-F010");
     }
 
     // Migration hook with a fake version 0: "title" was renamed to "name", slots had "type" instead of "role".
@@ -533,7 +533,7 @@ void testVersions() {
             return true;
         }
     };
-    const std::vector<Migration> table = {{0, Fake::v0}};
+    const std::vector<Migration> table = {{0, Fake::v0}, {1, [](json::Value&) { return true; }}};
     const std::string v0 =
         "{\"format\": \"sqn-patch\", \"formatVersion\": 0, \"languageVersion\": 1, \"title\": \"old\", \"slots\": [{\"id\": 1, \"type\": \"osc\", \"formula\": \"sin1(ph)\"}]}";
     ParseResult r = parsePatch(v0, table);

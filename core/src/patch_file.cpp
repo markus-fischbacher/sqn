@@ -84,9 +84,30 @@ void writeParams(std::string& o, const char* name, const char* prefix, const Par
     o += "}";
 }
 
+// Nodes (format 2). A source is {"slot": id} or {"morph": n}.
+void writeSource(std::string& o, const NodeInputDoc& in) {
+    o += in.morph ? "{\"morph\": " : "{\"slot\": ";
+    o += std::to_string(in.ref) + "}";
+}
+const char* mixKey(MixKind m) { return m == MixKind::Linear ? "linear" : m == MixKind::EqualPower ? "equal_power" : "auto"; }
+// A regler object like a macro's; written whole when anything differs from the default (value, default, name).
+bool reglerUsed(const ParamDoc& p, float standard) { return p.value != standard || p.def != standard || !p.name.empty(); }
+void writeRegler(std::string& o, const ParamDoc& d) {
+    o += "{\"value\": ";
+    json::writeFloat(o, d.value);
+    o += ", \"default\": ";
+    json::writeFloat(o, d.def);
+    if (!d.name.empty()) {
+        o += ", \"name\": ";
+        json::writeString(o, d.name);
+    }
+    o += "}";
+}
+
 // ---------------------------------------------------------------- reader
 
 struct Loader {
+    bool nodes = true;  // the file is format 2 or newer: "morphs" and "xy" are known (in a format 1 file they are unknown fields)
     std::vector<Diagnostic> warnings;
     Diagnostic err;
     bool failed = false;
@@ -182,6 +203,97 @@ struct Loader {
             if (const Value* nm = e.find("name"); nm && !getString(nm, p + ".name", d.name)) return false;
             unknown(e, p, prefix == 'k' ? std::initializer_list<const char*>{"value", "default", "name", "min", "max"} : std::initializer_list<const char*>{"value", "default", "name"});
         }
+        return true;
+    }
+
+    bool source(const Value* v, const std::string& path, NodeInputDoc& out) {
+        if (!v) return fail(ErrorId::FMissingField, {path});
+        if (!needType(v, Type::Object, path)) return false;
+        const Value* sl = v->find("slot");
+        const Value* mo = v->find("morph");
+        if ((sl != nullptr) == (mo != nullptr) || v->members.size() != 1) return fail(ErrorId::FBadValue, {path});
+        int64_t n = 0;
+        if (sl) {
+            if (!getInt(sl, path + ".slot", 1, kMaxId, n)) return false;
+        } else if (!getInt(mo, path + ".morph", 1, kNumMorphs, n)) {
+            return false;
+        }
+        out.morph = mo != nullptr;
+        out.ref = static_cast<uint32_t>(n);
+        return true;
+    }
+    bool regler(const Value* v, const std::string& path, ParamDoc& d, float standard) {
+        if (!needType(v, Type::Object, path)) return false;
+        d.value = d.def = standard;
+        const Value* val = v->find("value");
+        const Value* def = v->find("default");
+        if (val && !getFloat(val, path + ".value", 0.0, 1.0, d.value)) return false;
+        if (def && !getFloat(def, path + ".default", 0.0, 1.0, d.def)) return false;
+        if (!def) d.def = val ? d.value : standard;
+        if (!val && def) d.value = d.def;
+        if (const Value* nm = v->find("name"); nm && !getString(nm, path + ".name", d.name)) return false;
+        unknown(*v, path, {"value", "default", "name"});
+        return true;
+    }
+    bool mix(const Value* v, const std::string& path, MixKind& out) {
+        if (!v) return true;
+        std::string t;
+        if (!getString(v, path, t)) return false;
+        if (t == "auto") out = MixKind::Auto;
+        else if (t == "linear") out = MixKind::Linear;
+        else if (t == "equal_power") out = MixKind::EqualPower;
+        else return fail(ErrorId::FBadValue, {path});
+        return true;
+    }
+    bool morphs(const Value* v, Document& d) {
+        if (!v) return true;
+        if (!nodes) return warn("morphs"), true;
+        if (!needType(v, Type::Object, "morphs")) return false;
+        for (const auto& m : v->members) {
+            const std::string p = "morphs." + m.first;
+            const int idx = m.first.size() == 6 && m.first.compare(0, 5, "morph") == 0 ? m.first[5] - '1' : -1;
+            if (idx < 0 || idx >= kNumMorphs) return fail(ErrorId::FBadValue, {p});
+            const Value& e = m.second;
+            if (!needType(&e, Type::Object, p)) return false;
+            MorphDoc& o = d.morphs[static_cast<size_t>(idx)];
+            o.present = true;
+            if (!source(e.find("a"), p + ".a", o.a) || !source(e.find("b"), p + ".b", o.b)) return false;
+            if (const Value* x = e.find("method")) {
+                std::string t;
+                if (!getString(x, p + ".method", t)) return false;
+                if (t == "crossfade") o.method = NodeMethod::Crossfade;
+                else if (t == "params") o.method = NodeMethod::Params;
+                else return fail(ErrorId::FBadValue, {p + ".method"});
+            }
+            if (!mix(e.find("mix"), p + ".mix", o.mix)) return false;
+            if (const Value* x = e.find("pos"); x && !regler(x, p + ".pos", o.pos, 0.0f)) return false;
+            if (const Value* x = e.find("control")) {
+                if (!getString(x, p + ".control", o.control)) return false;
+                if (o.control.size() > static_cast<size_t>(kMaxMorphControlChars) * 4) return fail(ErrorId::FBadValue, {p + ".control"});
+            }
+            if (o.method == NodeMethod::Params) o.mix = MixKind::Auto;
+            unknown(e, p, {"a", "b", "method", "mix", "pos", "control"});
+        }
+        return true;
+    }
+    bool xy(const Value* v, Document& d) {
+        if (!v) return true;
+        if (!nodes) return warn("xy"), true;
+        if (!needType(v, Type::Object, "xy")) return false;
+        XyDoc& o = d.xy;
+        if (const Value* x = v->find("x"); x && !regler(x, "xy.x", o.x, 0.5f)) return false;
+        if (const Value* x = v->find("y"); x && !regler(x, "xy.y", o.y, 0.5f)) return false;
+        int have = 0;
+        const char* const names[4] = {"a", "b", "c", "d"};
+        for (int i = 0; i < 4; ++i)
+            if (const Value* x = v->find(names[i])) {
+                ++have;
+                if (!source(x, std::string("xy.") + names[i], o.corner[static_cast<size_t>(i)])) return false;
+            }
+        if (have != 0 && have != 4) return fail(ErrorId::FBadValue, {"xy"});  // all four corners or none
+        o.corners = have == 4;
+        if (!mix(v->find("mix"), "xy.mix", o.mix)) return false;
+        unknown(*v, "xy", {"x", "y", "a", "b", "c", "d", "mix"});
         return true;
     }
 
@@ -299,9 +411,10 @@ std::string versionText(const Value& v) { return v.type == Type::Number ? v.text
 
 }  // namespace
 
+// 1 -> 2 changes nothing: version 2 is version 1 plus optional fields (SPEC-patchformat 5), so only the number goes up.
 const std::vector<Migration>& builtinMigrations() {
-    static const std::vector<Migration> none;  // format version 1 is the first one
-    return none;
+    static const std::vector<Migration> table = {{1, [](json::Value&) { return true; }}};
+    return table;
 }
 
 std::string serializePatch(const Document& d) {
@@ -309,7 +422,9 @@ std::string serializePatch(const Document& d) {
     o.reserve(4096);
     o += "{\n";
     textField(o, 1, "format", "sqn-patch");
-    indent(o, 1), key(o, "formatVersion"), o += std::to_string(kPatchFormatVersion) + ",\n";
+    // The smallest version that can say it: 2 only with morph nodes or a pad that is not the default, so old presets stay
+    // byte-identical and a patch without nodes still opens in older programs.
+    indent(o, 1), key(o, "formatVersion"), o += std::to_string(usesNodes(d) ? 2 : 1) + ",\n";
     indent(o, 1), key(o, "languageVersion"), o += std::to_string(kPatchLanguageVersion) + ",\n";
     textField(o, 1, "name", d.name);
     if (!d.meta.empty()) {
@@ -377,6 +492,54 @@ std::string serializePatch(const Document& d) {
     o += ",\n";
     writeParams(o, "macros", "m", d.macros.data(), d.macros.size(), true);
     o += ",\n";
+    if (usesNodes(d)) {
+        bool any = false;
+        for (size_t i = 0; i < d.morphs.size(); ++i) any = any || d.morphs[i].present;
+        if (any) {
+            indent(o, 1), key(o, "morphs"), o += "{\n";
+            size_t left = 0;
+            for (const MorphDoc& m : d.morphs) left += m.present;
+            for (size_t i = 0; i < d.morphs.size(); ++i) {
+                const MorphDoc& m = d.morphs[i];
+                if (!m.present) continue;
+                indent(o, 2);
+                key(o, ("morph" + std::to_string(i + 1)).c_str());
+                o += "{\"a\": ";
+                writeSource(o, m.a);
+                o += ", \"b\": ";
+                writeSource(o, m.b);
+                if (m.method == NodeMethod::Params) o += ", \"method\": \"params\"";
+                else if (m.mix != MixKind::Auto) o += std::string(", \"mix\": \"") + mixKey(m.mix) + "\"";
+                if (reglerUsed(m.pos, 0.0f)) o += ", \"pos\": ", writeRegler(o, m.pos);
+                if (!m.control.empty()) o += ", \"control\": ", json::writeString(o, m.control);
+                o += --left ? "},\n" : "}\n";
+            }
+            indent(o, 1), o += "},\n";
+        }
+        if (!(d.xy == XyDoc{})) {
+            indent(o, 1), key(o, "xy"), o += "{";
+            std::string parts;
+            auto add = [&](const std::string& part) { parts += (parts.empty() ? "" : ", ") + part; };
+            if (reglerUsed(d.xy.x, 0.5f)) {
+                std::string t = "\"x\": ";
+                writeRegler(t, d.xy.x);
+                add(t);
+            }
+            if (reglerUsed(d.xy.y, 0.5f)) {
+                std::string t = "\"y\": ";
+                writeRegler(t, d.xy.y);
+                add(t);
+            }
+            if (d.xy.corners)
+                for (int i = 0; i < 4; ++i) {
+                    std::string t = std::string("\"") + "abcd"[i] + "\": ";
+                    writeSource(t, d.xy.corner[static_cast<size_t>(i)]);
+                    add(t);
+                }
+            if (d.xy.mix != MixKind::Auto) add(std::string("\"mix\": \"") + mixKey(d.xy.mix) + "\"");
+            o += parts + "},\n";
+        }
+    }
     indent(o, 1), key(o, "bindings");
     if (d.bindings.empty()) o += "[]\n";
     else {
@@ -425,6 +588,7 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
     if (ver->type != Type::Number) return L.fail(ErrorId::FWrongType, {"formatVersion"}), done();
     if (!ver->isInteger() || ver->asDouble() < 0) return L.fail(ErrorId::FVersionBad, {versionText(*ver)}), done();
     if (ver->asDouble() > kPatchFormatVersion) return L.fail(ErrorId::FVersionNewer, {versionText(*ver), std::to_string(kPatchFormatVersion)}), done();
+    L.nodes = ver->asDouble() >= 2;  // before the migration changes the number: a format 1 file does not know the node fields
     for (int v = static_cast<int>(ver->asDouble()); v < kPatchFormatVersion; ++v) {
         const Migration* m = nullptr;
         for (const Migration& x : migrations)
@@ -447,9 +611,10 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
     if (const Value* x = root.find("name"); x && !L.getString(x, "name", d.name)) return done();
     if (!L.meta(root.find("meta"), d.meta) || !L.settings(root.find("settings"), d) || !L.slots(slotsV, d) ||
         !L.params(root.find("knobs"), "knobs", 'k', d.knobs.data(), kNumKnobs, -kMaxKnobAbs, kMaxKnobAbs) ||
-        !L.params(root.find("macros"), "macros", 'm', d.macros.data(), kNumMacros, 0.0, 1.0) || !L.bindings(root.find("bindings"), d))
+        !L.params(root.find("macros"), "macros", 'm', d.macros.data(), kNumMacros, 0.0, 1.0) || !L.morphs(root.find("morphs"), d) ||
+        !L.xy(root.find("xy"), d) || !L.bindings(root.find("bindings"), d))
         return done();
-    L.unknown(root, "", {"format", "formatVersion", "languageVersion", "name", "meta", "settings", "slots", "knobs", "macros", "bindings"});
+    L.unknown(root, "", {"format", "formatVersion", "languageVersion", "name", "meta", "settings", "slots", "knobs", "macros", "morphs", "xy", "bindings"});
 
     for (const SlotDoc& s : d.slots) d.nextSlotId = std::max(d.nextSlotId, s.id + 1);
     for (const ConstBinding& b : d.bindings) d.nextConstId = std::max(d.nextConstId, b.id + 1);

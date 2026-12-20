@@ -117,12 +117,19 @@ struct Applier {
     }
     bool noSlot(SlotId id) { return fail(ErrorId::CmdSlotNotFound, {std::to_string(id)}); }
     ParamDoc* param(ParamKind k, int index) {
-        const int n = k == ParamKind::Knob ? kNumKnobs : kNumMacros;
+        const int n = k == ParamKind::Knob ? kNumKnobs : k == ParamKind::Macro ? kNumMacros : k == ParamKind::Morph ? kNumMorphs : 1;
         if (index < 0 || index >= n) {
             fail(ErrorId::CmdParamIndex, {std::to_string(index + 1)});
             return nullptr;
         }
-        return k == ParamKind::Knob ? &d.knobs[static_cast<size_t>(index)] : &d.macros[static_cast<size_t>(index)];
+        switch (k) {
+            case ParamKind::Knob: return &d.knobs[static_cast<size_t>(index)];
+            case ParamKind::Macro: return &d.macros[static_cast<size_t>(index)];
+            case ParamKind::Morph: return &d.morphs[static_cast<size_t>(index)].pos;
+            case ParamKind::XyX: return &d.xy.x;
+            case ParamKind::XyY: return &d.xy.y;
+        }
+        return nullptr;
     }
 
     bool operator()(const SetPatchName& c) {
@@ -170,6 +177,13 @@ struct Applier {
                         break;
                     }
         if (!readers.empty()) return fail(ErrorId::CmdSlotReferenced, {std::to_string(c.slot), readers});
+        // A morph node or the pad that reads it would lose its input (and with it the morph and its automation): refuse and say who.
+        std::string nodes;
+        auto reads = [&](const NodeInputDoc& in) { return !in.morph && in.ref == c.slot; };
+        for (size_t k = 0; k < d.morphs.size(); ++k)
+            if (d.morphs[k].present && (reads(d.morphs[k].a) || reads(d.morphs[k].b))) nodes += (nodes.empty() ? "" : ", ") + std::string("morph") + std::to_string(k + 1);
+        if (d.xy.corners && std::any_of(d.xy.corner.begin(), d.xy.corner.end(), reads)) nodes += (nodes.empty() ? "" : ", ") + std::string("xy");
+        if (!nodes.empty()) return fail(ErrorId::CmdSlotReadByNode, {std::to_string(c.slot), nodes});
         inverse = snapshotSlots(d);
         std::vector<int> moved(d.slots.size());
         for (size_t k = 0; k < moved.size(); ++k) moved[k] = static_cast<int>(k) < i ? static_cast<int>(k) : static_cast<int>(k) - 1;
@@ -276,7 +290,7 @@ struct Applier {
     bool operator()(const SetParamRange& c) {
         ParamDoc* p = param(c.kind, c.index);
         if (!p) return false;
-        if (c.kind == ParamKind::Macro) return fail(ErrorId::CmdMacroRangeFixed);
+        if (c.kind != ParamKind::Knob) return fail(ErrorId::CmdMacroRangeFixed);  // macros, morph positions and the pad are fixed at 0..1
         if (!std::isfinite(c.min) || !std::isfinite(c.max)) return fail(ErrorId::CmdValueNotFinite);
         if (c.min < -kMaxKnobAbs || c.max > kMaxKnobAbs) return fail(ErrorId::CmdValueOutOfRange, {"-1e+06", "1e+06"});
         if (!(c.min < c.max)) return fail(ErrorId::CmdBadRange, {numText(c.min), numText(c.max)});
@@ -364,6 +378,19 @@ struct Applier {
         d = std::move(next);
         return true;
     }
+    bool operator()(const SetMorph& c) {
+        if (c.index < 0 || c.index >= kNumMorphs) return fail(ErrorId::CmdParamIndex, {std::to_string(c.index + 1)});
+        inverse = SetMorph{c.index, d.morphs[static_cast<size_t>(c.index)]};
+        MorphDoc& m = d.morphs[static_cast<size_t>(c.index)];
+        m = c.morph;
+        if (m.method == NodeMethod::Params) m.mix = MixKind::Auto;  // a parameter morph has no mix (the file does not store it)
+        return true;
+    }
+    bool operator()(const SetXy& c) {
+        inverse = SetXy{d.xy};
+        d.xy = c.xy;
+        return true;
+    }
     bool operator()(const Batch& c) {
         const size_t n = c.items ? c.items->size() : 0;
         if (depth >= kMaxBatchDepth || n > kMaxBatchCommands) return fail(ErrorId::CmdBatchTooLarge, {std::to_string(kMaxBatchCommands)});
@@ -429,16 +456,20 @@ struct Mask {
     uint32_t operator()(const SetRole&) const { return ChangeSlots; }
     uint32_t operator()(const SetSlotOption&) const { return ChangeSlots; }
     uint32_t operator()(const SetSlotName&) const { return ChangeSlots; }
-    uint32_t operator()(const SetParam& c) const { return c.kind == ParamKind::Knob ? ChangeKnobs : ChangeMacros; }
+    uint32_t operator()(const SetParam& c) const {
+        return c.kind == ParamKind::Knob ? ChangeKnobs : c.kind == ParamKind::Macro ? ChangeMacros : ChangeMorphs;
+    }
     uint32_t operator()(const SetParamDefault& c) const { return (*this)(SetParam{c.kind, 0, 0}); }
     uint32_t operator()(const RenameParam& c) const { return (*this)(SetParam{c.kind, 0, 0}); }
     uint32_t operator()(const ResetParam& c) const { return (*this)(SetParam{c.kind, 0, 0}); }
-    uint32_t operator()(const SetParamRange&) const { return ChangeKnobs; }
+    uint32_t operator()(const SetParamRange& c) const { return c.kind == ParamKind::Knob ? ChangeKnobs : ChangeMorphs; }
     uint32_t operator()(const RebindConstants&) const { return ChangeBindings | ChangeKnobs; }
     uint32_t operator()(const BindConstant&) const { return ChangeBindings; }
     uint32_t operator()(const UnbindConstant&) const { return ChangeBindings; }
     uint32_t operator()(const ReplaceSlots&) const { return ChangeSlots | ChangeBindings; }
     uint32_t operator()(const SetPatch&) const { return ChangeAll; }
+    uint32_t operator()(const SetMorph&) const { return ChangeNodes; }
+    uint32_t operator()(const SetXy&) const { return ChangeNodes; }
     uint32_t operator()(const Batch& b) const {
         uint32_t m = 0;
         if (b.items)

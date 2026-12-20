@@ -130,6 +130,16 @@ std::vector<Diagnostic> runCommandGen(const std::string& key) {
         s.execute(SetParam{ParamKind::Knob, 0, 1.0f});
         return l.errors;
     }
+    if (key == "node_source_missing" || key == "node_source_order" || key == "slot_read_by_node") {
+        slot(Role::Amp, "1");
+        MorphDoc m;
+        m.present = true;
+        m.a = {false, 1};
+        m.b = {false, key == "node_source_missing" ? 99u : 2u};
+        if (key == "node_source_order") m.b = {true, 1};  // morph1 reads morph1
+        if (key == "slot_read_by_node") run(SetMorph{0, m});
+        return key == "slot_read_by_node" ? run(RemoveSlot{1}) : run(SetMorph{0, m});
+    }
     if (key == "bad_document") {
         slot(Role::Amp, "1");
         d.slots[1].id = d.slots[0].id;
@@ -166,7 +176,7 @@ std::vector<Diagnostic> runFileGen(const std::string& key) {
     if (key == "number_range") return errors("{\"a\":1e999}");
     if (key == "not_a_patch") return errors("{}");
     if (key == "version_zero") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 0"));
-    if (key == "version_newer") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 2"));
+    if (key == "version_newer") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 3"));
     if (key == "language_newer") return errors(with("\"languageVersion\": 1", "\"languageVersion\": 2"));
     if (key == "missing_field") return errors(with("\"languageVersion\": 1, ", ""));
     if (key == "wrong_type") return errors(with("\"slots\"", "\"name\": 5, \"slots\""));
@@ -196,6 +206,36 @@ std::string powSum(const char* in) {
 // Examples that are too long to put into the JSON file: returns the diagnostics of the first error.
 std::vector<Diagnostic> runGen(const std::string& key) {
     auto formula = [](const std::string& f) { return compileFormula(f).errors; };
+    auto nodes = [](PatchDef p) {
+        std::vector<Diagnostic> d;
+        for (auto& e : compilePatch(p).nodeErrors) d.push_back(e.diag);
+        return d;
+    };
+    auto morph = [](PatchDef& p, int a, int b) {
+        p.morphs[0].present = true;
+        p.morphs[0].a = {false, a};
+        p.morphs[0].b = {false, b};
+    };
+    if (key == "node_unit_mismatch") {
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Amp, "1", -1}, {Role::Osc, "morph1", -1}};
+        morph(p, 0, 1);
+        return nodes(p);
+    }
+    if (key == "morph_form_mismatch") {
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin1(ph) * k1", -1}, {Role::Osc, "saw(ph) * k1", -1}, {Role::Amp, "morph1", -1}};
+        morph(p, 0, 1);
+        p.morphs[0].method = NodeMethod::Params;
+        return nodes(p);
+    }
+    if (key == "morph_control_invalid") {
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Osc, "saw(ph)", -1}, {Role::Amp, "morph1", -1}};
+        morph(p, 0, 1);
+        p.morphs[0].control = "ph";
+        return nodes(p);
+    }
     auto patch = [](PatchDef p) {
         std::vector<Diagnostic> d;
         for (auto& e : compilePatch(p).errors) d.push_back(e.diag);

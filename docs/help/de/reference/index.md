@@ -116,6 +116,10 @@ Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in ein
 | [k1–k64](k.md) | Einer der 64 Regler k1 bis k64, die du automatisieren kannst. |
 | [m1–m8](m.md) | Eines der 8 Macros m1 bis m8, von 0 bis 1. |
 | [s1–s8](s.md) | Ausgang eines Slots mit kleinerer Nummer, zum Beispiel `s1`. |
+| [morph1–morph4](morph.md) | Ausgang eines Morph-Blocks: Überblendung zweier Slots, zum Beispiel `morph1`. |
+| [xy](xy.md) | Ausgang des XY-Pads: Mischung seiner vier Ecken. |
+| [xy_x](xy_x.md) | Waagrechte Position des XY-Pads, 0 links bis 1 rechts. |
+| [xy_y](xy_y.md) | Senkrechte Position des XY-Pads, 0 unten bis 1 oben. |
 
 ## Konstanten
 

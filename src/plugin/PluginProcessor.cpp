@@ -8,6 +8,34 @@
 
 namespace
 {
+// The document field behind a Macro, Knob, Morph or Xy host parameter (all of them are a ParamDoc); null for a fixed parameter.
+const sqn::ParamDoc* docParam (const sqn::Document& d, const sqn::HostParamSpec& s)
+{
+    const auto i = static_cast<size_t> (s.index);
+    switch (s.kind)
+    {
+        case sqn::HostParamKind::Macro: return &d.macros[i];
+        case sqn::HostParamKind::Knob: return &d.knobs[i];
+        case sqn::HostParamKind::Morph: return &d.morphs[i].pos;
+        case sqn::HostParamKind::Xy: return i == 0 ? &d.xy.x : &d.xy.y;
+        case sqn::HostParamKind::Fixed: break;
+    }
+    return nullptr;
+}
+
+sqn::ParamKind paramKindOf (const sqn::HostParamSpec& s)
+{
+    switch (s.kind)
+    {
+        case sqn::HostParamKind::Macro: return sqn::ParamKind::Macro;
+        case sqn::HostParamKind::Morph: return sqn::ParamKind::Morph;
+        case sqn::HostParamKind::Xy: return s.index == 0 ? sqn::ParamKind::XyX : sqn::ParamKind::XyY;
+        case sqn::HostParamKind::Knob:
+        case sqn::HostParamKind::Fixed: break;
+    }
+    return sqn::ParamKind::Knob;
+}
+
 float initialNorm (const sqn::HostParamSpec& s)
 {
     if (s.kind == sqn::HostParamKind::Fixed)
@@ -31,7 +59,7 @@ SqnParam::SqnParam (const sqn::HostParamSpec& s)
         defaultNorm = sqn::settingToNorm (setting, si.def);
     }
     else if (s.kind == sqn::HostParamKind::Xy)
-        defaultNorm = 0.5f;
+        defaultNorm = 0.5f;  // morph positions default to 0 (the member's own default)
 }
 
 juce::String SqnParam::getName (int maxLen) const
@@ -121,7 +149,8 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
                 else if (p.spec.index == static_cast<int> (sqn::Setting::GlideTime))
                     synth_.setGlideTime (v);
                 break;
-            case sqn::HostParamKind::Xy: break;
+            case sqn::HostParamKind::Morph: synth_.setMorph (p.spec.index, v); break;
+            case sqn::HostParamKind::Xy: synth_.setXy (p.spec.index, v); break;
         }
     }
 
@@ -188,15 +217,9 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
 float SqnProcessor::documentNorm (const SqnParam& p) const
 {
     const auto& d = session_.document();
-    const auto i = static_cast<size_t> (p.spec.index);
-    switch (p.spec.kind)
-    {
-        case sqn::HostParamKind::Macro: return sqn::paramToNorm (d.macros[i], d.macros[i].value);
-        case sqn::HostParamKind::Knob: return sqn::paramToNorm (d.knobs[i], d.knobs[i].value);
-        case sqn::HostParamKind::Fixed: return sqn::settingToNorm (static_cast<sqn::Setting> (p.spec.index), d.setting (static_cast<sqn::Setting> (p.spec.index)));
-        case sqn::HostParamKind::Xy: break;
-    }
-    return p.get();
+    if (const auto* pd = docParam (d, p.spec))
+        return sqn::paramToNorm (*pd, pd->value);
+    return sqn::settingToNorm (static_cast<sqn::Setting> (p.spec.index), d.setting (static_cast<sqn::Setting> (p.spec.index)));
 }
 
 void SqnProcessor::setHostValue (SqnParam& p, float norm)
@@ -227,10 +250,9 @@ void SqnProcessor::syncHostFromDocument (bool values)
     for (size_t pi = 0; pi < params_.size(); ++pi)
     {
         auto* p = params_[pi];
-        if (p->spec.kind == sqn::HostParamKind::Macro || p->spec.kind == sqn::HostParamKind::Knob)
+        if (const auto* pdp = docParam (d, p->spec))
         {
-            const bool macro = p->spec.kind == sqn::HostParamKind::Macro;
-            const sqn::ParamDoc& pd = macro ? d.macros[static_cast<size_t> (p->spec.index)] : d.knobs[static_cast<size_t> (p->spec.index)];
+            const sqn::ParamDoc& pd = *pdp;
             infoChanged |= p->setDisplayName (pd.name.empty() ? juce::String (p->spec.defaultName) : juce::String::fromUTF8 (pd.name.c_str()));
             const float defNorm = sqn::paramToNorm (pd, pd.def);
             infoChanged |= ! juce::exactlyEqual (p->rangeMin.load(), pd.min) || ! juce::exactlyEqual (p->rangeMax.load(), pd.max) || ! juce::exactlyEqual (p->defaultNorm.load(), defNorm);
@@ -238,7 +260,7 @@ void SqnProcessor::syncHostFromDocument (bool values)
             p->rangeMax = pd.max;
             p->defaultNorm = defNorm;
         }
-        if (values && p->spec.kind != sqn::HostParamKind::Xy)
+        if (values)
         {
             const float norm = documentNorm (*p);
             if (std::abs (p->get() - norm) > 1.0e-6f)
@@ -252,7 +274,7 @@ void SqnProcessor::syncHostFromDocument (bool values)
 
 void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
 {
-    if ((info.mask & (sqn::ChangeKnobs | sqn::ChangeMacros | sqn::ChangeSettings)) != 0)
+    if ((info.mask & (sqn::ChangeKnobs | sqn::ChangeMacros | sqn::ChangeMorphs | sqn::ChangeNodes | sqn::ChangeSettings)) != 0)
         syncHostFromDocument (info.cause != sqn::Cause::Host);
 }
 
@@ -287,7 +309,7 @@ void SqnProcessor::pollHostParams()
     for (size_t pi = 0; pi < params_.size(); ++pi)
     {
         auto* p = params_[pi];
-        if (p->spec.kind == sqn::HostParamKind::Xy || p->gestureOpen)
+        if (p->gestureOpen)
             continue;
         const float hostNorm = p->get();
         // Only a host move is acted on. The document may snap or clamp what it takes over (ranges, integer settings), so
@@ -298,18 +320,15 @@ void SqnProcessor::pollHostParams()
         if (std::abs (hostNorm - documentNorm (*p)) <= 1.0e-6f)
             continue;
         const auto& d = session_.document();
-        const auto i = static_cast<size_t> (p->spec.index);
-        switch (p->spec.kind)
+        if (const auto* pd = docParam (d, p->spec))
         {
-            case sqn::HostParamKind::Macro: session_.executeFromHost (sqn::SetParam { sqn::ParamKind::Macro, p->spec.index, sqn::paramFromNorm (d.macros[i], hostNorm) }); break;
-            case sqn::HostParamKind::Knob: session_.executeFromHost (sqn::SetParam { sqn::ParamKind::Knob, p->spec.index, sqn::paramFromNorm (d.knobs[i], hostNorm) }); break;
-            case sqn::HostParamKind::Fixed:
-            {
-                const auto s = static_cast<sqn::Setting> (p->spec.index);
-                session_.executeFromHost (sqn::SetSetting { s, sqn::settingFromNorm (s, hostNorm) });
-                break;
-            }
-            case sqn::HostParamKind::Xy: break;
+            // Macros, morph positions and the pad have the fixed range 0..1 (the document range of a knob is its own).
+            session_.executeFromHost (sqn::SetParam { paramKindOf (p->spec), p->spec.kind == sqn::HostParamKind::Xy ? 0 : p->spec.index, sqn::paramFromNorm (*pd, hostNorm) });
+        }
+        else
+        {
+            const auto s = static_cast<sqn::Setting> (p->spec.index);
+            session_.executeFromHost (sqn::SetSetting { s, sqn::settingFromNorm (s, hostNorm) });
         }
     }
 }

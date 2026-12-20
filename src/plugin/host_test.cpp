@@ -301,7 +301,7 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
             ps.push_back (q);
     std::printf ("  parameters: %d (of %d reported)\n", (int) ps.size(), first->getParameters().size());
     // VST3 (JUCE) appends 2080 emulated MIDI controller parameters (pitch bend reaches the plug-in through them in Live and others);
-    // they come after ours, so the DAW order of our 76 is unchanged.
+    // they come after ours, so the DAW order of our 80 is unchanged.
     CHECK (ps.size() >= frozen.size());
     if (ps.size() > frozen.size())
         std::printf ("  (+%d extra parameters after ours, first: '%s')\n", (int) (ps.size() - frozen.size()), ps[frozen.size()]->getName (64).toRawUTF8());
@@ -667,7 +667,7 @@ int main (int argc, char** argv)
         for (std::string line; std::getline (in, line);)
             if (! line.empty() && line[0] != '#') frozen.push_back (line);
     }
-    CHECK (frozen.size() == 76);  // 8 macros, 2 XY, 2 fixed, 64 knobs
+    CHECK (frozen.size() == 80);  // 8 macros, 2 XY, 2 fixed, 64 knobs, 4 morph positions (appended in 1.1.0)
 
     juce::AudioPluginFormatManager fm;
     fm.addFormat (std::make_unique<juce::VST3PluginFormat>());

@@ -96,6 +96,22 @@ int writeCorpus(const std::string& dir) {
     }
     // Patch files (mode 3): the reference patches and a few hand-made odd ones.
     for (const PatchDef& p : referencePatches()) write(std::string(1, static_cast<char>(0xC0)) + serializePatch(fromPatchDef(p)));
+    {  // format 2: two morph nodes (one with a control formula, one parameter morph) and a pad with corners
+        PatchDef m;
+        m.slots = {{Role::Osc, "sin1(ph) * k1", -1}, {Role::Osc, "sin1(ph) * k2", -1}, {Role::Osc, "morph1 * 0.5 + xy * 0.5", -1}};
+        m.morphs[0].present = true;
+        m.morphs[0].a = {false, 0};
+        m.morphs[0].b = {false, 1};
+        m.morphs[0].method = NodeMethod::Params;
+        m.morphs[0].control = "0.5 + 0.5 * sin1(t)";
+        m.morphs[1] = m.morphs[0];
+        m.morphs[1].method = NodeMethod::Crossfade;
+        m.morphs[1].control.clear();
+        m.xy.corners = true;
+        m.xy.corner = {NodeRef{false, 0}, NodeRef{false, 1}, NodeRef{false, 0}, NodeRef{false, 1}};
+        m.xy.x = 0.25f;
+        write(std::string(1, static_cast<char>(0xC0)) + serializePatch(fromPatchDef(m)));
+    }
     for (const char* odd : {"{\"format\":\"sqn-patch\",\"formatVersion\":1,\"languageVersion\":1,\"slots\":[{\"id\":1,\"role\":\"osc\",\"formula\":\"sin1(ph)\"}],\"x\":1}",
                             "{\"format\":\"sqn-patch\",\"formatVersion\":1,\"languageVersion\":1,\"slots\":[],\"knobs\":{\"k1\":{\"value\":1e7}}}",
                             "{\"format\":\"sqn-patch\",\"formatVersion\":2,\"languageVersion\":1,\"slots\":[]}",

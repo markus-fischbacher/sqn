@@ -107,7 +107,7 @@ private:
     std::string input() {
         const uint32_t k = r_.below(100);
         if (k < 30) {
-            static const char* kIn[] = {"t", "t_off", "gate", "beat", "beat_frac", "bar", "ph", "x", "note", "vel", "freq", "sr", "pi", "tau", "phi", "e"};
+            static const char* kIn[] = {"t", "t_off", "gate", "beat", "beat_frac", "bar", "ph", "x", "note", "vel", "freq", "sr", "pi", "tau", "phi", "e", "xy_x", "xy_y"};
             const std::string n = r_.pick(kIn);
             if (!o_.errors && ((n == "ph" && !o_.allowPh) || (n == "x" && !o_.allowX))) return "t";
             return n;
@@ -323,12 +323,19 @@ inline Role randomRole(Rng& r) { return static_cast<Role>(r.below(6)); }  // Rol
 inline std::string describe(const PatchDef& p) {
     std::string s = "patch";
     for (const SlotDef& d : p.slots) s += " | role " + std::to_string(static_cast<int>(d.role)) + " src " + std::to_string(d.pitchSource) + " os " + std::to_string(d.oversample) + ": " + d.formula;
+    for (size_t i = 0; i < p.morphs.size(); ++i) {
+        const MorphDef& m = p.morphs[i];
+        if (m.present)
+            s += " | morph" + std::to_string(i + 1) + " " + (m.a.morph ? "m" : "s") + std::to_string(m.a.index) + "," + (m.b.morph ? "m" : "s") + std::to_string(m.b.index) + (m.method == NodeMethod::Params ? " params" : " cross") +
+                 " mix " + std::to_string(static_cast<int>(m.mix)) + " ctl '" + m.control + "'";
+    }
+    if (p.xy.corners) s += " | xy corners " + std::to_string(p.xy.corner[0].index) + "," + std::to_string(p.xy.corner[1].index) + "," + std::to_string(p.xy.corner[2].index) + "," + std::to_string(p.xy.corner[3].index);
     return s;
 }
 
 struct NoteEvent {
     int at;  // sample position
-    int kind;  // 0 noteOn, 1 noteOff, 2 allNotesOff, 3 macro
+    int kind;  // 0 noteOn, 1 noteOff, 2 allNotesOff, 3 macro, 4 morph position, 5 pad position
     int a;
     float b;
 };
@@ -347,7 +354,9 @@ inline void render(Synth& s, const std::vector<NoteEvent>& events, int total, ui
             if (e.kind == 0) s.noteOn(e.a, e.b);
             else if (e.kind == 1) s.noteOff(e.a);
             else if (e.kind == 2) s.allNotesOff();
-            else s.setMacro(e.a, e.b);
+            else if (e.kind == 3) s.setMacro(e.a, e.b);
+            else if (e.kind == 4) s.setMorph(e.a, e.b);
+            else s.setXy(e.a, e.b);
         }
         int n = blockSeed == 0 ? 128 : 1 + static_cast<int>(br.below(blockSeed % 2 ? 700 : 96));
         n = std::min(n, total - pos);
@@ -385,7 +394,8 @@ inline void checkPatch(Report& rep, Stats& st, Rng& r, const PatchDef& def, bool
         e.at = static_cast<int>(r.below(static_cast<uint32_t>(total)));
         const uint32_t k = r.below(10);
         e.kind = k < 5 ? 0 : (k < 8 ? 1 : (k < 9 ? 2 : 3));
-        e.a = e.kind == 3 ? static_cast<int>(r.below(12)) - 2 : static_cast<int>(r.below(150)) - 10;  // out-of-range notes and macro indices on purpose
+        if (e.kind == 3 && r.chance(60)) e.kind = 4 + static_cast<int>(r.below(2));  // morph or pad position
+        e.a = e.kind >= 3 ? static_cast<int>(r.below(12)) - 2 : static_cast<int>(r.below(150)) - 10;  // out-of-range notes and macro indices on purpose
         static const float kF[] = {0.0f, 1.0f, 0.5f, -1.0f, 2.0f, 1e30f, -1e30f, 100.0f, 0.001f};
         e.b = e.kind == 0 ? static_cast<float>(r.unit() * 1.5 - 0.25) : r.pick(kF);
         events.push_back(e);
@@ -469,6 +479,57 @@ inline PatchDef randomPatch(Rng& r, Gen& gen, bool errors) {
         p.slots.push_back(std::move(d));
     }
     if (!anyOsc && !p.slots.empty() && !errors) p.slots[0].role = Role::Osc;
+
+    // Morph nodes and the pad (half of the patches): inputs from slots of one unit (Osc and Shaper, or one role), then a last
+    // Osc slot reads them. With `errors` the inputs may be anything.
+    if (r.chance(50) && !p.slots.empty()) {
+        auto group = [](Role role) { return role == Role::Osc || role == Role::Shaper ? 0 : 1 + static_cast<int>(role); };
+        std::vector<int> byGroup[12];  // roles can be out of range with `errors`
+        for (size_t i = 0; i < p.slots.size(); ++i)
+            if (static_cast<int>(p.slots[i].role) < 6 && p.slots[i].role != Role::Gate && p.slots[i].role != Role::NoteIndex) byGroup[group(p.slots[i].role)].push_back(static_cast<int>(i));
+        std::vector<int> pool;
+        for (auto& g : byGroup)
+            if (g.size() >= 2 && (pool.empty() || r.chance(50))) pool = g;
+        const int numSlots = static_cast<int>(p.slots.size());
+        auto pick = [&]() { return errors && r.chance(10) ? static_cast<int>(r.below(12)) - 2 : (pool.empty() ? 0 : pool[r.below(static_cast<uint32_t>(pool.size()))]); };
+        if (!pool.empty() || errors) {
+            static const MixKind kMix[] = {MixKind::Auto, MixKind::Linear, MixKind::EqualPower};
+            for (int m = 0; m < kNumMorphs; ++m) {
+                if (m > 0 && !r.chance(40)) break;
+                MorphDef& d = p.morphs[static_cast<size_t>(m)];
+                d.present = true;
+                d.a = {errors && r.chance(5) ? r.chance(50) : false, pick()};
+                d.b = {false, pick()};
+                if (m > 0 && r.chance(30)) d.b = {true, static_cast<int>(r.below(static_cast<uint32_t>(m)))};  // reads a lower morph
+                d.method = r.chance(25) ? NodeMethod::Params : NodeMethod::Crossfade;
+                d.mix = kMix[r.below(3)];
+                d.pos = static_cast<float>(r.unit() * 1.4 - 0.2);
+                if (r.chance(30)) {
+                    GenOptions o;
+                    o.slotIndex = numSlots;
+                    o.allowPh = false;
+                    o.errors = errors && r.chance(20);
+                    o.maxDepth = 2 + static_cast<int>(r.below(4));
+                    d.control = gen.formula(o);
+                }
+            }
+            if (r.chance(50)) {
+                p.xy.corners = true;
+                for (NodeRef& c : p.xy.corner) c = {false, pick()};
+                p.xy.mix = kMix[r.below(3)];
+            }
+            p.xy.x = static_cast<float>(r.unit() * 1.4 - 0.2);
+            p.xy.y = static_cast<float>(r.unit() * 1.4 - 0.2);
+            if (numSlots < kNumSlots) {  // a reader to the right of everything
+                std::string f;
+                for (int m = 0; m < kNumMorphs; ++m)
+                    if (p.morphs[static_cast<size_t>(m)].present && r.chance(60)) f += (f.empty() ? "" : " + ") + std::string("morph") + std::to_string(m + 1);
+                if (p.xy.corners && r.chance(60)) f += (f.empty() ? "" : " + ") + std::string("xy");
+                if (f.empty()) f = "0.0";
+                p.slots.push_back({Role::Osc, f, -1});
+            }
+        }
+    }
     static const float kK[] = {0.0f, 1.0f, -1.0f, 0.5f, 100.0f, 1e-30f, 1e30f, -1e30f, 36.0f, 0.001f};
     for (float& k : p.knobs) k = r.chance(30) ? r.pick(kK) : static_cast<float>(r.unit() * 4.0 - 2.0);
     p.unison = errors ? static_cast<int>(r.below(20)) - 2 : 1 + static_cast<int>(r.below(16));  // above 8 must be clamped

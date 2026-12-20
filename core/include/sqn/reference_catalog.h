@@ -235,6 +235,22 @@ inline constexpr ReferenceInfo kReferenceCatalog[] = {
      "Ausgang eines Slots mit kleinerer Nummer, zum Beispiel `s1`.",
      "Output of a slot with a lower number, for example `s1`.",
      "s1 * 0.5", "Amp", 2},
+    {"morph", "morph1–morph4", "input", "morph1 … morph4", -1, "Osc|Pitch|Amp|Filter|Shaper|Gate",
+     "Ausgang eines Morph-Blocks: Überblendung zweier Slots, zum Beispiel `morph1`.",
+     "Output of a morph: a blend of two slots, for example `morph1`.",
+     "morph1", "Osc", 3},
+    {"xy", "xy", "input", "xy", -1, "Osc|Pitch|Amp|Filter|Shaper|Gate",
+     "Ausgang des XY-Pads: Mischung seiner vier Ecken.",
+     "Output of the XY pad: a mix of its four corners.",
+     "xy", "Osc", 5},
+    {"xy_x", "xy_x", "input", "xy_x", -1, "all",
+     "Waagrechte Position des XY-Pads, 0 links bis 1 rechts.",
+     "Horizontal position of the XY pad, 0 left to 1 right.",
+     "xy_x * 0.5", "Amp", 2},
+    {"xy_y", "xy_y", "input", "xy_y", -1, "all",
+     "Senkrechte Position des XY-Pads, 0 unten bis 1 oben.",
+     "Vertical position of the XY pad, 0 bottom to 1 top.",
+     "xy_y * 0.5", "Amp", 2},
     {"pi", "pi", "constant", "pi", -1, "all",
      "Die Kreiszahl π, etwa 3.14159.",
      "The circle constant pi, about 3.14159.",
@@ -255,11 +271,12 @@ inline constexpr ReferenceInfo kReferenceCatalog[] = {
 
 inline constexpr int kReferenceCatalogSize = static_cast<int>(sizeof(kReferenceCatalog) / sizeof(kReferenceCatalog[0]));
 
-// Entry for a name as typed in a formula (k12 -> k, m3 -> m, s2 -> s), or nullptr.
+// Entry for a name as typed in a formula (k12 -> k, m3 -> m, s2 -> s, morph2 -> morph), or nullptr.
 inline const ReferenceInfo* findReference(const char* word) {
     char key[2] = {0, 0};
     const char* name = word;
-    if ((word[0] == 'k' || word[0] == 'm' || word[0] == 's') && word[1] >= '1' && word[1] <= '9') {
+    if (std::strlen(word) == 6 && std::strncmp(word, "morph", 5) == 0 && word[5] >= '1' && word[5] <= '4') name = "morph";
+    else if ((word[0] == 'k' || word[0] == 'm' || word[0] == 's') && word[1] >= '1' && word[1] <= '9') {
         const char* p = word + 1;
         while (*p >= '0' && *p <= '9') ++p;
         if (*p == 0) { key[0] = word[0]; name = key; }

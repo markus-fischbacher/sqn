@@ -38,7 +38,7 @@ int main() {
     // Order of groups: macros, XY, fixed, knobs. Names fit into narrow DAW fields. IDs are unique.
     std::set<std::string> seen;
     HostParamKind last = HostParamKind::Macro;
-    int macros = 0, knobs = 0;
+    int macros = 0, knobs = 0, morphs = 0;
     for (const HostParamSpec& s : specs) {
         CHECK(seen.insert(s.id).second);
         CHECK(s.version == static_cast<int>(seen.size()));  // AU orders by version hint: one ascending number per position
@@ -47,11 +47,14 @@ int main() {
         last = s.kind;
         macros += s.kind == HostParamKind::Macro;
         knobs += s.kind == HostParamKind::Knob;
+        morphs += s.kind == HostParamKind::Morph;
+        if (s.kind == HostParamKind::Morph) CHECK(s.id == "morph" + std::to_string(s.index + 1) && s.defaultName == "Morph" + std::to_string(s.index + 1));
         if (s.kind == HostParamKind::Macro) CHECK(s.id == "m" + std::to_string(s.index + 1) && s.defaultName == "M" + std::to_string(s.index + 1));
         if (s.kind == HostParamKind::Knob) CHECK(s.id == "k" + std::to_string(s.index + 1) && s.defaultName == "K" + std::to_string(s.index + 1));
         if (s.kind == HostParamKind::Fixed) CHECK(s.index >= 0 && s.index < kSettingCount);
     }
-    CHECK(macros == kNumMacros && knobs == kNumKnobs);
+    CHECK(macros == kNumMacros && knobs == kNumKnobs && morphs == kNumMorphs);
+    CHECK(specs.back().id == "morph4" && specs[specs.size() - kNumMorphs].id == "morph1");  // appended at the very end
 
     // Fixed settings map linearly onto their range.
     CHECK(settingFromNorm(Setting::GlideTime, 0.0f) == settingInfo(Setting::GlideTime).min);

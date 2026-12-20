@@ -33,7 +33,8 @@ enum class SlotOption : uint8_t { PitchSource, Oversample, Adaa };
 struct SetSlotOption { SlotId slot = 0; SlotOption option = SlotOption::Oversample; int value = 0; };  // PitchSource: SlotId or 0
 struct SetSlotName { SlotId slot = 0; std::string name; };
 
-enum class ParamKind : uint8_t { Knob, Macro };
+// Morph: the position of morph node `index` (0 = morph1), XyX/XyY: the pad position (index 0). All three run from 0 to 1 like macros.
+enum class ParamKind : uint8_t { Knob, Macro, Morph, XyX, XyY };
 struct SetParam { ParamKind kind = ParamKind::Knob; int index = 0; float value = 0.0f; };  // index 0-based (k1 = 0)
 struct SetParamDefault { ParamKind kind = ParamKind::Knob; int index = 0; float value = 0.0f; };
 struct RenameParam { ParamKind kind = ParamKind::Knob; int index = 0; std::string name; };
@@ -53,6 +54,12 @@ struct UnbindConstant { ConstId id = 0; };
 // Always issued together with SetFormula in one Batch, see makeFormulaEdit().
 struct RebindConstants { SlotId slot = 0; std::string oldFormula; };
 
+// Morph nodes and the XY pad (SPEC "Morph-Knoten und XY-Pad (1.1.0)"). SetMorph sets a node as a whole (index 0 = morph1; the
+// MorphDoc carries `present`, so this also removes a node), SetXy the pad. Their inputs are checked like everything else
+// (SQN-C025/C026). The position has its own commands: SetParam with ParamKind::Morph / XyX / XyY.
+struct SetMorph { int index = 0; MorphDoc morph; };
+struct SetXy { XyDoc xy; };
+
 // Replaces slots and bindings as a whole. This is the inverse of every slot-structure command, and it is also a
 // valid command for a UI that rebuilds the row (checked like everything else).
 struct ReplaceSlots { std::vector<SlotDoc> slots; std::vector<ConstBinding> bindings; };
@@ -66,7 +73,7 @@ struct Batch { std::shared_ptr<const std::vector<Command>> items; };
 struct Command {
     using Variant = std::variant<SetPatchName, SetSetting, AddSlot, RemoveSlot, MoveSlot, SetFormula, SetRole,
                                  SetSlotOption, SetSlotName, SetParam, SetParamDefault, RenameParam, ResetParam,
-                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch>;
+                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy>;
     Variant v;
     Command() : v(SetPatchName{}) {}
     template <class T, class = std::enable_if_t<!std::is_same_v<std::decay_t<T>, Command>>>
@@ -99,7 +106,9 @@ CommandResult applyCommand(Document& doc, const Command& cmd, bool checkChain = 
 enum ChangeMask : uint32_t {
     ChangeName = 1, ChangeSlots = 2, ChangeKnobs = 4, ChangeMacros = 8, ChangeSettings = 16, ChangeBindings = 32,
     ChangeStatus = 64,  // the compile status (errors, fallback, published) differs
-    ChangeAll = 127,
+    ChangeMorphs = 128, // a morph position or the pad position (values only, like knobs: no recompile)
+    ChangeNodes = 256,  // a morph node or the pad as a whole (recompile)
+    ChangeAll = 511,
 };
 uint32_t changeMask(const Command& cmd);
 

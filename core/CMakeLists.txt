@@ -83,6 +83,7 @@ add_library(sqn_core STATIC
     src/formula.cpp
     src/exec.cpp
     src/engine.cpp
+    src/engine_nodes.cpp
     src/patches.cpp
     src/document.cpp
     src/commands.cpp
@@ -151,6 +152,11 @@ add_test(NAME sqn_noteindex_tests COMMAND sqn_noteindex_tests)
 add_executable(sqn_command_tests tests/commands_test.cpp)
 target_link_libraries(sqn_command_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_command_tests COMMAND sqn_command_tests)
+
+# Morph nodes and the XY pad (Phase 2, package 2).
+add_executable(sqn_morph_tests tests/morph_tests.cpp)
+target_link_libraries(sqn_morph_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_morph_tests COMMAND sqn_morph_tests)
 
 # Filter types, unison, output stage, automatic oversampling (package 4, step b).
 add_executable(sqn_sound_tests tests/sound_tests.cpp)

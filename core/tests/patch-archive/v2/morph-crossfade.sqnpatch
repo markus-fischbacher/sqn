@@ -1,0 +1,35 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 1,
+  "name": "heart-to-siren",
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 0,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "osc", "formula": "sin1(ph)"},
+    {"id": 2, "role": "osc", "formula": "tri(ph)"},
+    {"id": 3, "role": "osc", "formula": "morph1"},
+    {"id": 4, "role": "amp", "formula": "exp(0.0 - 3.0 * t)"}
+  ],
+  "knobs": {},
+  "macros": {},
+  "morphs": {
+    "morph1": {"a": {"slot": 1}, "b": {"slot": 2}, "pos": {"value": 0.25, "default": 0.25}}
+  },
+  "bindings": []
+}

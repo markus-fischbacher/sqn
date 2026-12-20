@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "sqn/denormals.h"
 #include "sqn/math.h"
@@ -45,6 +46,262 @@ const char* roleName(Role r) {
 
 bool isAudioRate(Role r) { return r == Role::Osc || r == Role::Shaper; }
 
+
+// ---------------------------------------------------------------- morph nodes at compile time
+
+// Rate and unit group of a role for node inputs: Osc and Shaper are one group (audio), Pitch, Amp, Filter one each.
+// Gate and Note-Index are not allowed (-1): the middle of two steps is a value neither slot wanted.
+int roleGroup(Role r) {
+    switch (r) {
+        case Role::Osc: case Role::Shaper: return 0;
+        case Role::Pitch: return 1;
+        case Role::Amp: return 2;
+        case Role::Filter: return 3;
+        case Role::Gate: case Role::NoteIndex: return -1;
+    }
+    return -1;
+}
+
+std::string nodeName(int node) { return node < kNumMorphs ? "morph" + std::to_string(node + 1) : "xy"; }
+
+// What the node pass learns before the slots are compiled: the "lage" of every node (the slots need it for the forward rule).
+struct NodePre {
+    std::array<int, kNumMorphs> lage{-1, -1, -1, -1};
+    int xyLage = -1;
+    std::array<bool, kNumMorphs> bad{};  // an error of the structure or the group: the node outputs 0
+    bool xyBad = false;
+    std::array<int, kNumMorphs> group{-1, -1, -1, -1};
+    int xyGroup = -1;
+    std::array<CompileResult, kNumMorphs> control;  // compiled control formulas (ok = usable)
+};
+
+void nodePrePass(const PatchDef& def, NodePre& pre, PatchCompileResult& res) {
+    const int ns = static_cast<int>(def.slots.size());
+    auto report = [&](int node, ErrorId id, std::vector<std::string> args, int pos = 0, int len = 1) {
+        res.nodeErrors.push_back({node, makeDiagnostic(id, pos, len, std::move(args))});
+    };
+    // One input: adds its lage, its group and its name for the message. `bad`: the input cannot be read at all.
+    auto input = [&](int node, const NodeRef& r, int& lage, int& group, bool& mixed, std::string& roles, bool& bad) {
+        auto addGroup = [&](int g) {
+            if (g < 0) mixed = true;
+            else if (group < 0) group = g;
+            else if (g != group) mixed = true;
+        };
+        auto addName = [&](const std::string& name) {
+            if (roles.find(name) == std::string::npos) roles += (roles.empty() ? "" : ", ") + name;
+        };
+        if (!r.morph) {
+            if (r.index < 0 || r.index >= ns) {
+                bad = true;
+                report(node, ErrorId::NodeNotReadable, {nodeName(node)});
+                return;
+            }
+            lage = std::max(lage, r.index);
+            const Role role = def.slots[static_cast<size_t>(r.index)].role;
+            addName(roleName(role));
+            addGroup(roleGroup(role));
+            return;
+        }
+        const int j = r.index;
+        if (!(j >= 0 && j < kNumMorphs && def.morphs[static_cast<size_t>(j)].present && (node >= kNumMorphs || j < node))) {
+            bad = true;
+            report(node, ErrorId::NodeNotReadable, {nodeName(node)});
+            return;
+        }
+        lage = std::max(lage, pre.lage[static_cast<size_t>(j)]);
+        addName(nodeName(j));
+        addGroup(pre.group[static_cast<size_t>(j)]);
+    };
+    for (int i = 0; i < kNumMorphs; ++i) {
+        const MorphDef& m = def.morphs[static_cast<size_t>(i)];
+        if (!m.present) continue;
+        int lage = -1, group = -1;
+        bool mixed = false, bad = false;
+        std::string roles;
+        input(i, m.a, lage, group, mixed, roles, bad);
+        input(i, m.b, lage, group, mixed, roles, bad);
+        if (!bad && (mixed || group < 0)) {
+            bad = true;
+            report(i, ErrorId::NodeUnitMismatch, {nodeName(i), roles});
+        }
+        pre.group[static_cast<size_t>(i)] = bad ? -1 : group;
+        if (!m.control.empty()) {
+            CompileOptions opt;
+            opt.slotIndex = ns;  // may read every slot that exists (counts towards the lage), and morph nodes with a lower number
+            opt.allowPhase = false;
+            opt.allowX = false;
+            for (int j = 0; j < i; ++j)
+                if (def.morphs[static_cast<size_t>(j)].present) opt.morphLage[static_cast<size_t>(j)] = pre.lage[static_cast<size_t>(j)];
+            CompileResult c = compileFormula(m.control, opt);
+            if (!c.ok) {
+                const Diagnostic& e = c.errors.front();
+                report(i, ErrorId::MorphControlInvalid, {nodeName(i), e.code}, e.pos, e.length);
+            } else {
+                for (uint8_t id : c.program.inputIds) {
+                    if (isSlotInput(id)) lage = std::max(lage, id - kInSlot0);
+                    else if (id >= kInMorph0 && id < kInMorph0 + kNumMorphs) lage = std::max(lage, pre.lage[static_cast<size_t>(id - kInMorph0)]);
+                }
+                pre.control[static_cast<size_t>(i)] = std::move(c);
+            }
+        }
+        pre.bad[static_cast<size_t>(i)] = bad;
+        pre.lage[static_cast<size_t>(i)] = std::max(lage, 0);
+    }
+    if (def.xy.corners) {
+        int lage = -1, group = -1;
+        bool mixed = false, bad = false;
+        std::string roles;
+        for (const NodeRef& r : def.xy.corner) input(kNumMorphs, r, lage, group, mixed, roles, bad);
+        if (!bad && (mixed || group < 0)) {
+            bad = true;
+            report(kNumMorphs, ErrorId::NodeUnitMismatch, {nodeName(kNumMorphs), roles});
+        }
+        pre.xyBad = bad;
+        pre.xyGroup = bad ? -1 : group;
+        pre.xyLage = std::max(lage, 0);
+    }
+}
+
+// Same form (SPEC): the same role and the same program except for knob inputs (a number that has a knob). Numbers without a
+// knob (0, 1, 2, exponents, pinned numbers) must be equal. `pairs` (optional) gets the knob indices that differ.
+bool sameForm(const CompiledSlot& a, const CompiledSlot& b, std::vector<std::pair<uint8_t, uint8_t>>* pairs) {
+    if (a.role != b.role) return false;
+    const Program &x = a.program, &y = b.program;
+    if (x.code.size() != y.code.size() || x.inputIds.size() != y.inputIds.size() || x.constants.size() != y.constants.size() ||
+        x.numTemps != y.numTemps || x.result != y.result || x.stateful != y.stateful)
+        return false;
+    for (size_t i = 0; i < x.code.size(); ++i) {
+        const Instr &p = x.code[i], &q = y.code[i];
+        const int n = opArity(p.op);
+        if (p.op != q.op || p.dst != q.dst || p.a != q.a || (n >= 2 && p.b != q.b) || (n >= 3 && p.c != q.c)) return false;
+    }
+    for (size_t i = 0; i < x.constants.size(); ++i)
+        if (std::memcmp(&x.constants[i], &y.constants[i], sizeof(float)) != 0) return false;
+    auto isKnob = [](int id) { return id >= kInKnob0 && id < kInKnob0 + kNumKnobs; };
+    for (size_t i = 0; i < x.inputIds.size(); ++i) {
+        const int p = x.inputIds[i], q = y.inputIds[i];
+        if (p == q) continue;
+        if (!isKnob(p) || !isKnob(q)) return false;
+        if (pairs) pairs->push_back({static_cast<uint8_t>(p - kInKnob0), static_cast<uint8_t>(q - kInKnob0)});
+    }
+    return true;
+}
+
+// Builds the compiled nodes, decides which slots may sleep, and reports errors of the nodes (the patch still builds).
+void buildNodes(const PatchDef& def, Patch& p, NodePre& pre, PatchCompileResult& res) {
+    auto report = [&](int node, ErrorId id, std::vector<std::string> args) {
+        res.nodeErrors.push_back({node, makeDiagnostic(id, 0, 1, std::move(args))});
+    };
+    auto slotOf = [&](const NodeRef& r) -> const CompiledSlot* {
+        return !r.morph && r.index >= 0 && r.index < static_cast<int>(p.slots.size()) ? &p.slots[static_cast<size_t>(r.index)] : nullptr;
+    };
+    auto fill = [&](CompiledNode& n, const NodeRef* refs, int numIn, bool bad, int group, int lage, MixKind mix, int node) {
+        n.present = true;
+        n.failed = bad;
+        n.audioRate = group == 0;
+        n.numIn = numIn;
+        for (int j = 0; j < numIn; ++j) n.in[j] = refs[j];
+        n.lage = lage;
+        if (bad) return;
+        bool same = true;  // all inputs are slots of the same form
+        for (int j = 0; j < numIn && same; ++j) same = slotOf(refs[j]) && (j == 0 || sameForm(*slotOf(refs[0]), *slotOf(refs[j]), nullptr));
+        n.equalPower = mix == MixKind::EqualPower || (mix == MixKind::Auto && !same);
+        (void)node;
+    };
+    int xyReads = 0;
+    for (int i = 0; i < kNumMorphs; ++i) {
+        const MorphDef& m = def.morphs[static_cast<size_t>(i)];
+        if (!m.present) continue;
+        CompiledNode& n = p.morphs[static_cast<size_t>(i)];
+        const NodeRef refs[2] = {m.a, m.b};
+        fill(n, refs, 2, pre.bad[static_cast<size_t>(i)], pre.group[static_cast<size_t>(i)], pre.lage[static_cast<size_t>(i)], m.mix, i);
+        n.method = m.method;
+        n.pos0 = m.pos == m.pos ? std::clamp(m.pos, 0.0f, 1.0f) : 0.0f;
+        if (!n.failed && m.method == NodeMethod::Params) {
+            const CompiledSlot *a = slotOf(m.a), *b = slotOf(m.b);
+            if (!a || !b || !sameForm(*a, *b, &n.pairs)) {
+                n.failed = true;
+                n.pairs.clear();
+                report(i, ErrorId::MorphFormMismatch, {nodeName(i)});
+            } else {
+                n.paramUnit = *a;  // role, oversampling and ADAA come from slot A (SPEC), the knobs of B only as values
+            }
+        }
+        CompileResult& c = pre.control[static_cast<size_t>(i)];
+        if (c.ok && !n.failed) {
+            n.hasControl = true;
+            n.controlUnit.role = Role::Pitch;  // control rate, like Pitch/Amp/Filter
+            n.controlUnit.audioRate = false;
+            n.controlUnit.program = std::move(c.program);
+            for (uint8_t id : n.controlUnit.program.inputIds)
+                if (isSlotInput(id) || (id >= kInMorph0 && id < kInMorph0 + kNumMorphs)) n.controlNeedsSlots = true;
+            p.instructionCount += static_cast<int>(n.controlUnit.program.code.size());
+        }
+    }
+    if (def.xy.corners) {
+        p.xy.present = true;
+        fill(p.xy, def.xy.corner.data(), 4, pre.xyBad, pre.xyGroup, pre.xyLage, def.xy.mix, kNumMorphs);
+        xyReads = p.xy.failed ? 0 : 1;
+    }
+    (void)xyReads;
+
+    // Who reads each slot.
+    std::array<bool, kNumSlots> readByProgram{}, paramReader{};
+    auto scan = [&](const Program& pr, int self) {
+        for (uint8_t id : pr.inputIds)
+            if (isSlotInput(id) && id - kInSlot0 != self) readByProgram[static_cast<size_t>(id - kInSlot0)] = true;
+    };
+    for (int s = 0; s < static_cast<int>(p.slots.size()); ++s) {
+        scan(p.slots[static_cast<size_t>(s)].program, s);
+        if (const int src = p.slots[static_cast<size_t>(s)].role == Role::Osc ? p.slots[static_cast<size_t>(s)].pitchSource : -1; src >= 0 && src < kNumSlots) readByProgram[static_cast<size_t>(src)] = true;
+    }
+    for (const CompiledNode& n : p.morphs) {
+        if (!n.present || n.failed) continue;
+        if (n.hasControl) scan(n.controlUnit.program, -1);
+        if (n.method == NodeMethod::Params) scan(n.paramUnit.program, -1);
+    }
+    std::array<uint32_t, kNumSlots> cross{};
+    bool anyControlSlots = false;
+    std::array<bool, kNumSlots> blocked{};  // a reader whose control formula needs slots: its inputs never sleep
+    for (int node = 0; node <= kNumMorphs; ++node) {
+        const CompiledNode& n = node < kNumMorphs ? p.morphs[static_cast<size_t>(node)] : p.xy;
+        if (!n.present || n.failed) continue;
+        for (int j = 0; j < n.numIn; ++j) {
+            const NodeRef& r = n.in[j];
+            if (r.morph || r.index < 0 || r.index >= kNumSlots) continue;
+            if (n.method == NodeMethod::Params) paramReader[static_cast<size_t>(r.index)] = true;
+            else cross[static_cast<size_t>(r.index)] |= 1u << (node * 4 + j);
+            if (n.controlNeedsSlots) blocked[static_cast<size_t>(r.index)] = true, anyControlSlots = true;
+        }
+    }
+    (void)anyControlSlots;
+    for (int s = 0; s < static_cast<int>(p.slots.size()); ++s) {
+        const size_t u = static_cast<size_t>(s);
+        const CompiledSlot& cs = p.slots[u];
+        const bool structural = s == p.ampSlot || s == p.filterSlot || s == p.gateSlot || s == p.noteSlot || s == p.signalSlot;
+        p.slotMode[u] = SlotMode::Normal;
+        if (structural || readByProgram[u]) continue;
+        if (cross[u] && !paramReader[u]) {
+            // Only a slot without memory may sleep: a sleeping filter, ADAA history or operator state would be stale at the
+            // wake-up, and the sound would depend on the path of the knob (SPEC decision 3). Control-rate slots keep their ramp.
+            if (cs.audioRate && cs.program.stateful.empty() && cs.program.numAdaa == 0 && cs.osLog2 == 0 && !blocked[u]) {
+                p.slotMode[u] = SlotMode::Sleepable;
+                p.sleepReaders[u] = cross[u];
+            }
+        } else if (paramReader[u] && !cross[u]) {
+            p.slotMode[u] = SlotMode::ParamOnly;
+        }
+    }
+    for (const CompiledNode& n : p.morphs)
+        if (n.present && !n.failed && n.method == NodeMethod::Params && n.in[0].index >= 0 && n.in[0].index < static_cast<int>(p.slots.size()) &&
+            p.slots[static_cast<size_t>(n.in[0].index)].program.reads(kInPhase))
+            p.phaseAlways[static_cast<size_t>(n.in[0].index)] = true;
+    auto readsXy = [](const Program& pr) { return pr.reads(kInXyX) || pr.reads(kInXyY); };
+    for (const CompiledSlot& cs : p.slots) p.usesXyPos = p.usesXyPos || readsXy(cs.program);
+    for (const CompiledNode& n : p.morphs) p.usesXyPos = p.usesXyPos || (n.hasControl && readsXy(n.controlUnit.program));
+    p.usesXyPos = p.usesXyPos || (p.xy.present && !p.xy.failed);
+}
+
 // ---------------------------------------------------------------- patch compilation
 
 PatchCompileResult compilePatch(const PatchDef& def) {
@@ -59,17 +316,24 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     p->filterType = def.filterType;
     p->scale = std::clamp(def.scale, 0, scale::count() - 1);
     p->scaleRoot = std::clamp(def.scaleRoot, 0, 11);
+    p->xyPos0 = {def.xy.x == def.xy.x ? std::clamp(def.xy.x, 0.0f, 1.0f) : 0.5f, def.xy.y == def.xy.y ? std::clamp(def.xy.y, 0.0f, 1.0f) : 0.5f};
 
     if (def.slots.empty() || static_cast<int>(def.slots.size()) > kNumSlots) {
         res.errors.push_back({-1, makeDiagnostic(ErrorId::PatchSlotCount, 0, 1, {std::to_string(kNumSlots)})});
         return res;
     }
 
+    NodePre pre;
+    nodePrePass(def, pre, res);  // the lage of every node, before the slots are compiled (they need it for the forward rule)
+
     bool used[kNumInputs] = {};
     std::vector<Role> roles;
     for (size_t s = 0; s < def.slots.size(); ++s) {
         CompileOptions opt;
         opt.slotIndex = static_cast<int>(s);
+        for (int i = 0; i < kNumMorphs; ++i)
+            if (def.morphs[static_cast<size_t>(i)].present) opt.morphLage[static_cast<size_t>(i)] = pre.lage[static_cast<size_t>(i)];
+        opt.xyLage = def.xy.corners ? pre.xyLage : -1;
         opt.allowPhase = def.slots[s].role == Role::Osc;
         opt.allowX = def.slots[s].role == Role::Shaper;
         for (int j = static_cast<int>(s) - 1; j >= 0 && opt.xSource < 0; --j)
@@ -132,22 +396,28 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     if (!hasOsc) res.errors.push_back({-1, makeDiagnostic(ErrorId::NoOscSlot, 0, 1)});
     if (!res.errors.empty()) return res;
 
+    buildNodes(def, *p, pre, res);
+    for (const CompiledNode& n : p->morphs)
+        if (n.hasControl)
+            for (uint8_t id : n.controlUnit.program.inputIds) used[id] = true;
+
     // Delay memory: one ring per delay operator and voice. Sized for the highest supported sample rate (times the
     // oversampling factor), so the result never depends on the host's current rate (SPEC 1.0.2).
     uint32_t stride = 0;
-    for (int s = 0; s < static_cast<int>(p->slots.size()); ++s) {
-        const CompiledSlot& cs = p->slots[s];
-        const double seconds = cs.audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds;
-        const double rate = cs.audioRate ? kMaxSampleRate * (1 << cs.osLog2) : kMaxControlRateHz;
-        const auto& ops = cs.program.stateful;
+    for (int u = 0; u < kNumUnits; ++u) {
+        const CompiledSlot* cs = p->unit(u);
+        if (!cs) continue;
+        const double seconds = cs->audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds;
+        const double rate = cs->audioRate ? kMaxSampleRate * (1 << cs->osLog2) : kMaxControlRateHz;
+        const auto& ops = cs->program.stateful;
         for (size_t k = 0; k < ops.size(); ++k) {
             if (ops[k] != Op::Delay) continue;
             const uint32_t cap = static_cast<uint32_t>(std::ceil(seconds * rate) + 2.0);
-            p->delayCap[s][k] = cap;
-            p->delayOffset[s][k] = stride;
+            p->delayCap[static_cast<size_t>(u)][k] = cap;
+            p->delayOffset[static_cast<size_t>(u)][k] = stride;
             stride += cap;
             if (stride > static_cast<uint32_t>(kMaxDelayFloatsPerVoice)) {
-                res.errors.push_back({s, makeDiagnostic(ErrorId::DelayMemoryTooLarge, 0, 1)});
+                res.errors.push_back({u < kNumSlots ? u : p->morphs[static_cast<size_t>((u - kNumSlots) / 2)].lage, makeDiagnostic(ErrorId::DelayMemoryTooLarge, 0, 1)});
                 return res;
             }
         }
@@ -240,7 +510,11 @@ void PatchExchange::collectGarbage() { delete retired_.exchange(nullptr, std::me
 Synth::Synth() {
     for (auto& k : knobSet_) k.store(std::nanf(""), std::memory_order_relaxed);  // NaN = never set: the patch value counts
     for (auto& m : macroSet_) m.store(0.0f, std::memory_order_relaxed);
+    for (auto& m : morphSet_) m.store(std::nanf(""), std::memory_order_relaxed);
+    for (auto& m : xySet_) m.store(std::nanf(""), std::memory_order_relaxed);
     knobs_.fill(std::nanf(""));
+    morphs_.fill(std::nanf(""));
+    xy_.fill(std::nanf(""));
     prepare(48000.0);
 }
 
@@ -266,7 +540,13 @@ void Synth::prepare(double sampleRate) {
     inputBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     ctrlBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     slotOut_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);
-    tickVals_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);
+    tickVals_.assign(static_cast<size_t>(kNumUnits) * kMaxBlock, 0.0f);
+    nodeBufs_.assign(static_cast<size_t>(kNumNodeInputs) * kMaxBlock, 0.0f);
+    nodeW_.assign(static_cast<size_t>(kNumMorphs + 1) * 4 * kMaxBlock, 0.0f);
+    phaseBufs_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);
+    nodePos_.assign(static_cast<size_t>(kNumMorphs + 2) * kMaxBlock, 0.0f);   // positions of the morph nodes, then two scratch blocks
+    nodeTarget_.assign(static_cast<size_t>(kMaxBlock), 0.0f);
+    knobMorph_.assign(static_cast<size_t>(kNumKnobs) * kMaxBlock, 0.0f);
     temps_.assign(static_cast<size_t>(kMaxTemps) * kMaxBlock, 0.0f);
     work_.assign(static_cast<size_t>(4) * kMaxBlock, 0.0f);
     osBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
@@ -279,9 +559,12 @@ void Synth::prepare(double sampleRate) {
     audioCtx_.a4 = ctrlCtx_.a4 = osCtx_.a4 = a4_;
     for (int i = 0; i < kNumKnobs; ++i) knobs_[i] = knobSet_[i].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMacros; ++i) macros_[i] = macroSet_[i].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumMorphs; ++i) morphs_[i] = morphSet_[i].load(std::memory_order_relaxed);
+    for (int i = 0; i < 2; ++i) xy_[i] = xySet_[i].load(std::memory_order_relaxed);
+    posCoef_ = 1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.010 * sampleRate_)));  // 10 ms time constant of the morph positions
     ctrlCtx_.dt = controlPeriod_ / sampleRate_;  // a control-rate slot runs once per tick
     for (int id = 0; id < kNumInputs; ++id) {
-        float* a = id >= kInSlot0 ? buf(slotOut_, id - kInSlot0) : buf(inputBufs_, id);
+        float* a = id >= kInMorph0 ? buf(nodeBufs_, id - kInMorph0) : id >= kInSlot0 ? buf(slotOut_, id - kInSlot0) : buf(inputBufs_, id);
         audioCtx_.inputs[id] = a;
         ctrlCtx_.inputs[id] = isVarying(id) ? buf(ctrlBufs_, id) : a;
         osCtx_.inputs[id] = (isVarying(id) || id == kInSampleRate) ? buf(osBufs_, id) : a;
@@ -363,6 +646,8 @@ void Synth::applySettings() {
     gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
     for (int i = 0; i < kNumKnobs; ++i) knobs_[i] = knobSet_[i].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMacros; ++i) macros_[i] = macroSet_[i].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumMorphs; ++i) morphs_[i] = morphSet_[i].load(std::memory_order_relaxed);
+    for (int i = 0; i < 2; ++i) xy_[i] = xySet_[i].load(std::memory_order_relaxed);
     const int poly = polyphonySet_.load(std::memory_order_relaxed);
     const bool limit = costLimitSet_.load(std::memory_order_relaxed);
     if (poly != polyphony_ || limit != costLimit_) {
@@ -387,6 +672,13 @@ void Synth::setKnob(int index, float value) {
 }
 void Synth::setMacro(int index, float value) {
     if (index >= 0 && index < kNumMacros) macroSet_[index].store(value, std::memory_order_relaxed);
+}
+
+void Synth::setMorph(int index, float value) {
+    if (index >= 0 && index < kNumMorphs && value == value && std::isfinite(value)) morphSet_[index].store(std::clamp(value, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+void Synth::setXy(int axis, float value) {
+    if (axis >= 0 && axis < 2 && value == value && std::isfinite(value)) xySet_[axis].store(std::clamp(value, 0.0f, 1.0f), std::memory_order_relaxed);
 }
 
 void Synth::startFade(Voice& v) {
@@ -564,14 +856,15 @@ void Synth::startNote(int note, float velocity, bool mono) {
         // Legato starts no new note (glideTo), so the state keeps running (SPEC 1.0.2).
         if (current_->delayStride) {
             const size_t idx = static_cast<size_t>(slot - voices_.data());
-            for (int s = 0; s < kNumSlots; ++s)
+            for (int u = 0; u < kNumUnits; ++u)
                 for (int k = 0; k < kMaxStateful; ++k)
-                    if (const uint32_t cap = current_->delayCap[s][k]) {
-                        v.ops[s][k].cap = cap;
-                        v.ops[s][k].maxSec = static_cast<float>(current_->slots[s].audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds);
-                        v.ops[s][k].ring = current_->delayMem.data() + idx * current_->delayStride + current_->delayOffset[s][k];
+                    if (const uint32_t cap = current_->delayCap[u][k]) {
+                        v.ops[u][k].cap = cap;
+                        v.ops[u][k].maxSec = static_cast<float>(current_->unit(u)->audioRate ? kMaxDelayAudioSeconds : kMaxDelayControlSeconds);
+                        v.ops[u][k].ring = current_->delayMem.data() + idx * current_->delayStride + current_->delayOffset[u][k];
                     }
         }
+        v.phase0 = 0.0;
         const float spread = unison > 1 ? (2.0f * static_cast<float>(u) / static_cast<float>(unison - 1) - 1.0f) : 0.0f;
         v.detuneRatio = math::exp2(spread * detuneCents / 1200.0f);
         const float pan = spread * width;                           // -1..1
@@ -586,6 +879,7 @@ void Synth::startNote(int note, float velocity, bool mono) {
             // (the level rule 1/sqrt(N)) for N = 2..8 and the first three harmonics.
             static constexpr double kStartPhase[kMaxUnison] = {0.0, 0.9057, 0.29, 0.8472, 0.1911, 0.2093, 0.7465, 0.1593};
             v.phase.fill(kStartPhase[u]);
+            v.phase0 = kStartPhase[u];
             v.split = width > 0.0f;
             v.lowGain = v.level * 0.70710678f;
         }
@@ -818,8 +1112,11 @@ void Synth::renderChunk(float* left, float* right, int n) {
     }
 }
 
-void Synth::computePhase(Voice& v, int slot, int n, const float* pitch) {
-    float* ph = buf(inputBufs_, kInPhase);
+// Phase of an Osc slot in turns for the n samples of the chunk, written to the slot's own block (`ph` of that slot). `wake`
+// (optional, one entry per sample): a value of 0 or more is the phase the slot takes at that sample, because it just woke up
+// next to a partner (SPEC "Phasenabgleich"); a negative entry changes nothing.
+void Synth::computePhase(Voice& v, int slot, int n, const float* pitch, const double* wake) {
+    float* ph = buf(phaseBufs_, slot);
     float* inc = buf(work_, 2);
     // freq (note, glide and pitch bend) was computed for this chunk by renderVoice; unison detune is added here.
     const float* fq = buf(inputBufs_, kInFreq);
@@ -834,6 +1131,7 @@ void Synth::computePhase(Voice& v, int slot, int n, const float* pitch) {
     }
     double p = v.phase[slot];
     for (int i = 0; i < n; ++i) {
+        if (wake && wake[i] >= 0.0) p = wake[i];
         ph[i] = static_cast<float>(p);
         const float d = inc[i] > 0.5f ? 0.5f : (inc[i] < -0.5f ? -0.5f : inc[i]);
         p += d;
@@ -848,11 +1146,10 @@ void Synth::computePhase(Voice& v, int slot, int n, const float* pitch) {
 // Inputs from audio-rate slots are upsampled with the halfband cascade; all other varying inputs
 // (gate, control-rate slots, freq, beat, ...) change slowly and are held for the factor's samples; `t` and `t_off`
 // are computed exactly at the oversampled rate.
-void Synth::runOversampled(Voice& v, int s, int n) {
+void Synth::runOversampled(Voice& v, int u, int n, float* out) {
     const Patch& p = *v.patch;
-    const CompiledSlot& slot = p.slots[s];
+    const CompiledSlot& slot = *p.unit(u);
     const int log2 = slot.osLog2, factor = 1 << log2, m = kMaxBlock >> log2;
-    float* out = buf(slotOut_, s);
     float* srBuf = buf(osBufs_, kInSampleRate);
     std::fill(srBuf, srBuf + kMaxBlock, static_cast<float>(sampleRate_ * factor));  // spec decision 9
     for (int off = 0; off < n; off += m) {
@@ -861,8 +1158,13 @@ void Synth::runOversampled(Voice& v, int s, int n) {
             if (!isVarying(id)) continue;
             float* dst = buf(osBufs_, id);
             const float* src = audioCtx_.inputs[id] + off;
-            if (id >= kInSlot0 && p.slots[id - kInSlot0].audioRate)
-                osUp(v.osUp[s][id - kInSlot0], log2, src, c, dst);
+            // Audio-rate sources (slots, node outputs of the audio group) go through the up-sampling filter, one per source.
+            int source = -1;
+            if (isSlotInput(id)) source = p.slots[id - kInSlot0].audioRate ? id - kInSlot0 : -1;
+            else if (id >= kInMorph0 && id < kInMorph0 + kNumMorphs) source = p.morphs[id - kInMorph0].audioRate ? kNumSlots + (id - kInMorph0) : -1;
+            else if (id == kInXy) source = p.xy.audioRate ? kNumSlots + kNumMorphs : -1;
+            if (source >= 0)
+                osUp(v.osUp[u][source], log2, src, c, dst);
             else if (id == kInT || (id == kInTOff && !v.gate)) {
                 // Time is exact at the oversampled rate (not a held copy): sample j of this piece is
                 // (base samples so far * factor + j) / (sr * factor).
@@ -873,32 +1175,56 @@ void Synth::runOversampled(Voice& v, int s, int n) {
                 for (int i = 0; i < c; ++i)
                     for (int k = 0; k < factor; ++k) dst[i * factor + k] = src[i];
         }
+        // Knobs that a parameter morph moves: held copies of their per-sample values, in place of the uniform block.
+        const float* saved[kNumKnobs];
+        for (int o = 0; o < overrideCount_; ++o) {
+            const int id = kInKnob0 + overrideKnob_[o];
+            float* dst = buf(osBufs_, id);
+            const float* src = buf(knobMorph_, overrideKnob_[o]) + off;
+            for (int i = 0; i < c; ++i)
+                for (int k = 0; k < factor; ++k) dst[i * factor + k] = src[i];
+            saved[o] = osCtx_.inputs[id];
+            osCtx_.inputs[id] = dst;
+        }
         osCtx_.dt = 1.0 / (sampleRate_ * factor);
-        execute(slot.program, osCtx_, c * factor, osOut_.data(), mode_, math_, &v.adaa[s], v.ops[s].data());
+        execute(slot.program, osCtx_, c * factor, osOut_.data(), mode_, math_, &v.adaa[u], v.ops[u].data());
+        for (int o = 0; o < overrideCount_; ++o) osCtx_.inputs[kInKnob0 + overrideKnob_[o]] = saved[o];
         sanitize(osOut_.data(), c * factor);
-        osDown(v.osDown[s], log2, osOut_.data(), c, out + off);
+        osDown(v.osDown[u], log2, osOut_.data(), c, out + off);
     }
     sanitize(out, n);
 }
 
-// Runs a control-rate slot at the ticks of this chunk: gathers the varying inputs at the tick positions and evaluates the
-// slot into tickVals_ (one value per tick).
-void Synth::evalTicks(Voice& v, int s, int numTicks, const int* tickPos) {
+// Runs a control-rate unit (a slot, or the control formula or parameter morph of a node) at the ticks of this chunk: gathers the
+// varying inputs at the tick positions and evaluates the program into tickVals_ (one value per tick). `keepRaw`: leave NaN and
+// infinity in the values (a node's control formula decides for itself what they mean).
+void Synth::evalTicks(Voice& v, int u, int numTicks, const int* tickPos) {
     const Patch& p = *v.patch;
-    const CompiledSlot& slot = p.slots[s];
+    const CompiledSlot& slot = *p.unit(u);
     for (uint8_t id : slot.program.inputIds) {
         if (!isVarying(id)) continue;
         const float* src = audioCtx_.inputs[id];
         float* dst = buf(ctrlBufs_, id);
         // A control-rate source slot is read at its tick values, not through its interpolation.
-        if (id >= kInSlot0 && !p.slots[id - kInSlot0].audioRate)
+        if (isSlotInput(id) && !p.slots[id - kInSlot0].audioRate && p.slotMode[id - kInSlot0] != SlotMode::ParamOnly)
             std::memcpy(dst, buf(tickVals_, id - kInSlot0), sizeof(float) * static_cast<size_t>(numTicks));
         else
             for (int k = 0; k < numTicks; ++k) dst[k] = src[tickPos[k]];
     }
-    float* vals = buf(tickVals_, s);
-    execute(slot.program, ctrlCtx_, numTicks, vals, mode_, math_, nullptr, v.ops[s].data());
-    sanitize(vals, numTicks);
+    // Knobs that a parameter morph moves: their value at each tick.
+    const float* saved[kNumKnobs];
+    for (int o = 0; o < overrideCount_; ++o) {
+        const int id = kInKnob0 + overrideKnob_[o];
+        float* dst = buf(ctrlBufs_, id);
+        const float* src = buf(knobMorph_, overrideKnob_[o]);
+        for (int k = 0; k < numTicks; ++k) dst[k] = src[tickPos[k]];
+        saved[o] = ctrlCtx_.inputs[id];
+        ctrlCtx_.inputs[id] = dst;
+    }
+    float* vals = buf(tickVals_, u);
+    execute(slot.program, ctrlCtx_, numTicks, vals, mode_, math_, nullptr, v.ops[u].data());
+    for (int o = 0; o < overrideCount_; ++o) ctrlCtx_.inputs[kInKnob0 + overrideKnob_[o]] = saved[o];
+    if (u < kNumSlots || ((u - kNumSlots) & 1) == 0) sanitize(vals, numTicks);  // the control formula of a node (odd) keeps NaN and infinity
 }
 
 // The Note-Index slot (SPEC 1.0.7). Its value is rounded to a whole number (half away from zero, like round()) at every
@@ -970,62 +1296,31 @@ void Synth::renderVoice(Voice& v, int n) {
     }
 
     // Control ticks inside this chunk.
-    int tickPos[kMaxBlock];
-    int numTicks = 0;
-    for (int pos = v.ticksIn; pos < n; pos += controlPeriod_) tickPos[numTicks++] = pos;
+    numTicks_ = 0;
+    for (int pos = v.ticksIn; pos < n; pos += controlPeriod_) tickPos_[numTicks_++] = pos;
+    const int* tickPos = tickPos_;
+    const int numTicks = numTicks_;
+
+    // xy_x and xy_y first: the Note-Index slot may read them. The other node work needs `freq`, so it comes after.
+    nodesBegin(v, n);
 
     // Note-Index first (after the uniform inputs it may read): its step is part of the pitch (`freq`) that every other slot sees.
     const float* step = p.noteSlot >= 0 ? runNoteIndex(v, n, tickPos, numTicks) : nullptr;
     computeFreq(v, n, step);
 
-    const ExecContext& audio = audioCtx_;
+    // Quirk kept from the first engine (the reference renders depend on it): the first control tick of a voice is "first" for
+    // the first control slot only; the others start their ramp from 0.
+    firstTick_ = !v.ctrlStarted;
 
-    bool firstTick = !v.ctrlStarted;
-    const float invPeriod = 1.0f / static_cast<float>(controlPeriod_);
+    // Morph nodes whose position does not wait for slots: positions and weights now, so that a slot that only they read can
+    // be skipped when its weight is 0. The others (control formula reads slots or morph nodes) run when something needs them.
+    for (int node = 0; node < kNumMorphs; ++node)
+        if (p.morphs[node].present && !p.morphs[node].failed && !p.morphs[node].controlNeedsSlots) prepareNode(v, node, n);
+    prepareNode(v, kNumMorphs, n);
 
     const int numSlots = static_cast<int>(p.slots.size());
-    for (int s = 0; s < numSlots; ++s) {
-        const CompiledSlot& slot = p.slots[s];
-        float* out = buf(slotOut_, s);
-        if (slot.role == Role::NoteIndex) continue;  // done above
-        if (slot.audioRate) {
-            // Each Osc slot integrates its own phase from its pitch source (interpolated semitones).
-            if (slot.program.reads(kInPhase))
-                computePhase(v, s, n, slot.pitchSource >= 0 ? buf(slotOut_, slot.pitchSource) : nullptr);
-            if (slot.osLog2 > 0) {
-                runOversampled(v, s, n);
-                continue;
-            }
-            execute(slot.program, audio, n, out, mode_, math_, &v.adaa[s], v.ops[s].data());
-            sanitize(out, n);
-            continue;
-        }
-        // Control rate: evaluate only at the ticks, then ramp linearly
-        // between them (one control period of delay, no audible steps).
-        float* ctrlVals = buf(tickVals_, s);
-        if (numTicks > 0) evalTicks(v, s, numTicks, tickPos);
-        float cur = v.ctrlCur[s], step = v.ctrlStep[s], target = v.ctrlTarget[s];
-        int k = 0;
-        for (int i = 0; i < n; ++i) {
-            if (k < numTicks && tickPos[k] == i) {
-                const float nv = ctrlVals[k++];
-                if (firstTick) {
-                    cur = nv;
-                    step = 0.0f;
-                } else {
-                    cur = target;
-                    step = (nv - cur) * invPeriod;
-                }
-                firstTick = false;
-                target = nv;
-            }
-            out[i] = cur;
-            cur += step;
-        }
-        v.ctrlCur[s] = cur;
-        v.ctrlStep[s] = step;
-        v.ctrlTarget[s] = target;
-    }
+    for (int s = 0; s < numSlots; ++s) ensureSlot(v, s, n);
+    finishNodes(v, n);
     if (numTicks > 0) v.ctrlStarted = true;
     v.ticksIn = (numTicks > 0 ? tickPos[numTicks - 1] + controlPeriod_ : v.ticksIn) - n;
 

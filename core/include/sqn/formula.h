@@ -8,6 +8,7 @@
 //               comparison < <= > >= == != (lowest precedence, not chainable,
 //               result 1.0 or 0.0); round brackets only
 //   inputs      t t_off gate beat beat_frac bar ph x note vel freq sr k1..k64 m1..m8 s1..s8
+//               morph1..morph4 xy xy_x xy_y   (morph nodes and XY pad, SPEC 1.1.0)
 //               (ph only in Osc slots, x only in Shaper slots)
 //   constants   pi tau phi e
 //   functions   1 argument: sin cos tan tanh exp exp2 log log2 sqrt abs sign floor ceil round frac sin1 cos1
@@ -17,6 +18,7 @@
 //               with state (at most 16 per slot, SQN-P026): integ(x) delay(x, sek) smooth(x, sek) hold(x, trig)
 #pragma once
 
+#include <array>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -57,6 +59,11 @@ struct CompileOptions {
     bool noteIndex = false;
     // Emit ADAA variants of tanh and clamp (Shaper slots).
     bool adaa = false;
+    // Morph nodes and the XY pad (SPEC "Morph-Knoten und XY-Pad"). The "lage" of a node is the highest slot index among
+    // its inputs (and its control formula); a slot may read the node only if the lage is below its own index (SQN-P037),
+    // so there is no loop. -1 = the node does not exist: reading it is SQN-P037 as well. `xy_x` and `xy_y` are always readable.
+    std::array<int, kNumMorphs> morphLage = {-1, -1, -1, -1};
+    int xyLage = -1;
 };
 
 struct CompileResult {

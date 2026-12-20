@@ -15,7 +15,7 @@
 
 namespace sqn {
 
-inline constexpr int kPatchFormatVersion = 1;  // "formatVersion" this build writes and reads without migration
+inline constexpr int kPatchFormatVersion = 2;  // newest "formatVersion" this build reads; it writes 1 unless the patch has morph nodes or a XY pad (2)
 inline constexpr int kPatchLanguageVersion = 1;  // "languageVersion": the formula language (SPEC-formelsprache)
 // Why 1 MiB: the largest legal patch is 8 formulas of 16 KiB plus 72 parameters and meta text, about 200 KiB even
 // with every character escaped; 1 MiB leaves 5x headroom and still bounds memory and time for hostile input.
@@ -27,7 +27,7 @@ inline constexpr const char* kPatchFileExtension = ".sqnpatch";
 std::string serializePatch(const Document& doc);
 
 // One step of the upgrade chain: turns a file of format version `from` into version `from + 1` by editing the parsed
-// JSON tree. Returns false if the content does not fit the old format (SQN-F016). There are none yet; the table is
+// JSON tree. Returns false if the content does not fit the old format (SQN-F016). 1 -> 2 only raises the number; the table is
 // the hook (see SPEC-patchformat "Versionen und Migration"). Tests pass their own table.
 struct Migration {
     int from;

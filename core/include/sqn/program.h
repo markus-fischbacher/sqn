@@ -44,6 +44,7 @@ inline constexpr int kStateVoices = 2 * kProductPolyphony;
 inline constexpr int kNumKnobs = 64;
 inline constexpr int kNumMacros = 8;
 inline constexpr int kNumSlots = 8;
+inline constexpr int kNumMorphs = 4;  // morph nodes morph1..morph4 (SPEC "Morph-Knoten und XY-Pad")
 
 // Inputs a formula can read.
 enum InputId : int {
@@ -61,8 +62,14 @@ enum InputId : int {
     kInKnob0,      // k1..k64
     kInMacro0 = kInKnob0 + kNumKnobs,  // m1..m8
     kInSlot0 = kInMacro0 + kNumMacros, // s1..s8
-    kNumInputs = kInSlot0 + kNumSlots,
+    kInMorph0 = kInSlot0 + kNumSlots,  // morph1..morph4: outputs of the morph nodes
+    kInXy = kInMorph0 + kNumMorphs,    // xy: output of the XY pad
+    kInXyX,                            // xy_x, xy_y: position of the pad (0..1, smoothed per voice)
+    kInXyY,
+    kNumInputs,
 };
+inline constexpr int kNumNodeInputs = kNumInputs - kInMorph0;  // the five node outputs and xy_x, xy_y
+inline bool isSlotInput(int id) { return id >= kInSlot0 && id < kInSlot0 + kNumSlots; }
 
 enum class Op : uint8_t {
     Copy, Neg, Add, Sub, Mul, Div, Pow, Mod, Lt, Le, Gt, Ge, Eq, Ne, Min, Max, Clamp, Select,
@@ -133,7 +140,7 @@ struct Program {
 
 // Inputs that change inside a block (the rest is constant while a voice plays). `freq` changes with pitch bend and glide.
 inline bool isVarying(int id) {
-    return id == kInFreq || id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInBeatFrac || id == kInBar || id == kInPhase || id >= kInSlot0;
+    return id == kInFreq || id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInBeatFrac || id == kInBar || id == kInPhase || id >= kInSlot0;  // slots, node outputs and xy_x/xy_y
 }
 
 const char* opName(Op op);

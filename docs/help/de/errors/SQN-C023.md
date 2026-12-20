@@ -1,11 +1,11 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# SQN-C023: Macro-Bereich fest
+# SQN-C023: Bereich fest
 
-**Meldung:** Macros haben immer den Bereich 0 bis 1
+**Meldung:** Macros, Morph-Positionen und das XY-Pad haben immer den Bereich 0 bis 1
 
 ## Was ist passiert
 
-Nur die Pool-Regler (`k1` bis `k64`) haben einen eigenen Bereich. Macros laufen immer von 0 bis 1, damit sie in jedem Patch gleich zu bedienen sind.
+Nur die Pool-Regler (`k1` bis `k64`) haben einen eigenen Bereich. Macros, die Positionen der Morph-Knoten und das XY-Pad laufen immer von 0 bis 1, damit sie in jedem Patch gleich zu bedienen sind.
 
 ## Wo
 

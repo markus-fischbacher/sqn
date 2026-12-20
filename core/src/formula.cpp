@@ -409,6 +409,15 @@ private:
             return kInFreq;
         }
         if (name == "sr") return kInSampleRate;
+        if (name == "xy_x") return kInXyX;
+        if (name == "xy_y") return kInXyY;
+        if (name == "xy" || (name.size() == 6 && name.substr(0, 5) == "morph" && name[5] >= '1' && name[5] <= '4')) {
+            if (opt_.noteIndex) fail(t, ErrorId::NoteIndexInput, {std::string(name)});  // runs before everything, like s1..s8
+            const bool pad = name == "xy";
+            const int lage = pad ? opt_.xyLage : opt_.morphLage[static_cast<size_t>(name[5] - '1')];
+            if (lage < 0 || lage >= opt_.slotIndex) fail(t, ErrorId::NodeNotReadable, {std::string(name)});
+            return pad ? kInXy : kInMorph0 + (name[5] - '1');
+        }
         if (int k = indexedName(name, 'k', kNumKnobs)) return kInKnob0 + k - 1;
         if (int m = indexedName(name, 'm', kNumMacros)) return kInMacro0 + m - 1;
         if (int s = indexedName(name, 's', kNumSlots)) {

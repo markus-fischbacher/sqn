@@ -620,8 +620,7 @@ int main (int argc, char** argv)
                 counter.n = 0;
                 // like Live: it writes every parameter back with the value it just read
                 for (auto* hp : proc.hostParams())
-                    if (hp->spec.kind != sqn::HostParamKind::Xy)
-                        hp->setValueNotifyingHost (hp->get());
+                    hp->setValueNotifyingHost (hp->get());
                 for (int t = 0; t < 60; ++t)
                     proc.pollHostParams();
                 session.removeListener (&counter);
@@ -637,8 +636,7 @@ int main (int argc, char** argv)
                 for (float norm : { 0.0f, 0.1234567f, 0.37f, 0.5f, 0.8888f, 1.0f })
                 {
                     for (auto* hp : proc.hostParams())
-                        if (hp->spec.kind != sqn::HostParamKind::Xy)
-                            hp->setValueNotifyingHost (norm);
+                        hp->setValueNotifyingHost (norm);
                     proc.pollHostParams();  // takes the new values over
                     session.addListener (&counter);
                     counter.n = 0;

@@ -111,12 +111,43 @@ struct PatchMeta {
     bool operator==(const PatchMeta&) const = default;
 };
 
+// Morph nodes and the XY pad (SPEC "Morph-Knoten und XY-Pad (1.1.0)"). A node belongs to the patch, not to a slot. Its inputs
+// point to slots by id (so moving slots breaks nothing) or to a morph node with a lower number.
+struct NodeInputDoc {
+    bool morph = false;  // false: `ref` is a SlotId; true: `ref` is the morph node number 1..4
+    uint32_t ref = 0;    // 0 = not set
+    bool operator==(const NodeInputDoc&) const = default;
+};
+inline constexpr int kMaxMorphControlChars = 4096;  // the formula limit (SQN-P018) also holds for a control formula
+struct MorphDoc {
+    bool present = false;  // the node exists (a and b are set); the position `pos` exists as a host parameter either way
+    NodeInputDoc a, b;
+    NodeMethod method = NodeMethod::Crossfade;
+    MixKind mix = MixKind::Auto;
+    std::string control;  // control formula, "" = none; it replaces `pos` (may contain errors, like a slot formula)
+    ParamDoc pos;         // morph position 0..1, default 0 (host parameter morph1..morph4)
+    bool operator==(const MorphDoc&) const = default;
+};
+struct XyDoc {
+    bool corners = false;  // A (top left), B (top right), C (bottom left), D (bottom right) are set, or none of them
+    std::array<NodeInputDoc, 4> corner{};
+    MixKind mix = MixKind::Auto;
+    ParamDoc x, y;  // position 0..1, default 0.5 (host parameters xy_x, xy_y)
+    XyDoc() { x.value = x.def = y.value = y.def = 0.5f; }
+    bool operator==(const XyDoc&) const = default;
+};
+// The patch needs file format 2 (SPEC-patchformat 5): a morph node, or a pad that differs from the default.
+struct Document;
+bool usesNodes(const Document& d);
+
 struct Document {
     std::string name;
     PatchMeta meta;
     std::vector<SlotDoc> slots;  // s1 is the first entry
     std::array<ParamDoc, kNumKnobs> knobs{};
     std::array<ParamDoc, kNumMacros> macros{};
+    std::array<MorphDoc, kNumMorphs> morphs{};
+    XyDoc xy;
     std::array<double, kSettingCount> settings{};  // filled with the defaults by the constructor
     std::vector<ConstBinding> bindings;
     // Allocation counters. They only grow, so ids are never reused. They are bookkeeping, not content:
@@ -141,7 +172,8 @@ std::string effectiveFormula(const Document& d, const SlotDoc& s);
 // Pushes the document's engine settings (voices, mode, glide, pitch bend, A4) into a Synth. Message thread; the Synth
 // setters are atomics. Session::setSynth() calls this after every change.
 void applyEngineSettings(const Document& d, Synth& synth);
-// Pushes the 64 knob and 8 macro values into the Synth's live block (the fast path, no recompile).
+// Pushes the 64 knob and 8 macro values, the morph positions and the pad position into the Synth's live block (the fast path,
+// no recompile).
 void applyParams(const Document& d, Synth& synth);
 
 // Rewrites every `sN` in `text` to `map[N]` (N = 1..map.size()-1; other N stay). Only the digit changes, all other

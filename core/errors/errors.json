@@ -1,7 +1,7 @@
 {
   "_comment": "Single source for all error IDs of the core (formula parser, checker, patch checker). Generated from this file: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (run core/tools/gen_errors.py). IDs are stable forever: never renumber, never reuse. A removed entry moves its id to 'retired'. next_free is the next unused number.",
   "prefix": "SQN-P",
-  "next_free": 36,
+  "next_free": 40,
   "retired": [],
   "errors": [
     {
@@ -318,6 +318,42 @@
       "wo": {"de": "Der Name des Eingangs ist markiert.", "en": "The name of the input is marked."},
       "tun": {"de": "Rechne die Stufe aus Zeit (`t`, `beat`, `beat_frac`, `bar`), der Note (`note`), der Anschlagstärke (`vel`), `gate`, Reglern und Macros. Willst Du einen anderen Slot lesen, lege die Rechnung in den Note-Index-Slot.", "en": "Calculate the step from time (`t`, `beat`, `beat_frac`, `bar`), the note (`note`), the velocity (`vel`), `gate`, knobs and macros. If you want to read another slot, move that calculation into the Note-Index slot."},
       "example": {"formula": "freq", "role": "Note-Index", "args": ["freq"]}
+    },
+    {
+      "id": 36, "name": "node_unit_mismatch", "params": ["node", "roles"],
+      "title": {"de": "Knoten-Eingänge passen nicht zusammen", "en": "Node inputs do not match"},
+      "message": {"de": "Die Eingänge von {node} passen nicht zusammen: {roles}", "en": "The inputs of {node} do not match: {roles}"},
+      "was": {"de": "Ein Morph-Knoten und das XY-Pad überblenden Eingänge, und das geht nur, wenn alle dieselbe Einheit haben. Osc und Shaper zählen als eine Gruppe (Audio), Pitch, Amp und Filter sind je eine eigene Gruppe. Gate und Note-Index sind nie erlaubt: ein Gate ist eine Ja-Nein-Entscheidung und ein Note-Index eine ganze Zahl, das Mittel zweier Stufen wäre ein Wert, den keiner der beiden Slots wollte.", "en": "A morph node and the XY pad blend inputs, and that only makes sense if all of them have the same unit. Osc and Shaper count as one group (audio), Pitch, Amp and Filter are a group each. Gate and Note-Index are never allowed: a gate is a yes-no decision and a note index is a whole number, the average of two steps would be a value neither slot wanted."},
+      "wo": {"de": "Der Knoten liefert 0, der Patch läuft sonst weiter. Die Meldung gehört zum Knoten, nicht zu einem Slot.", "en": "The node outputs 0, the patch otherwise keeps running. The message belongs to the node, not to a slot."},
+      "tun": {"de": "Wähle Eingänge mit derselben Einheit (zum Beispiel zwei Osc-Slots) oder lass die Überblendung per `select` in der Formel eines Slots machen.", "en": "Choose inputs with the same unit (for example two Osc slots), or do the switching with `select` in the formula of a slot."},
+      "example": {"gen": "node_unit_mismatch", "text": {"de": "Morph-Knoten zwischen einem Osc- und einem Amp-Slot", "en": "Morph node between an Osc slot and an Amp slot"}, "args": ["morph1", "Osc, Amp"]}
+    },
+    {
+      "id": 37, "name": "node_not_readable", "params": ["name"],
+      "title": {"de": "Knoten hier nicht lesbar", "en": "Node cannot be read here"},
+      "message": {"de": "'{name}' kann hier nicht gelesen werden: Der Knoten fehlt, oder seine Eingänge liegen nicht weit genug links", "en": "'{name}' cannot be read here: the node does not exist, or its inputs are not far enough to the left"},
+      "was": {"de": "Ein Slot darf einen Morph-Knoten oder das XY-Pad nur lesen, wenn alle Eingänge des Knotens (und der Steuerformel) in Slots mit kleinerer Nummer liegen als der lesende Slot. So gibt es keine Schleife und keine Rückkopplung, wie bei `s1` bis `s8`. Ein Knoten darf außerdem nur Morph-Knoten mit kleinerer Nummer lesen, und kein Knoten liest das XY-Pad. Beim Verschieben von Slots wird die Regel neu geprüft.", "en": "A slot may only read a morph node or the XY pad if all inputs of the node (and of its control formula) sit in slots with a lower number than the reading slot. That way there is no loop and no feedback, as with `s1` to `s8`. A node may also only read morph nodes with a lower number, and no node reads the XY pad. The rule is checked again when slots are moved."},
+      "wo": {"de": "Der Name ist in der Formel markiert. Bei einem Knoten, der selbst einen späteren Knoten liest, steht die Meldung am Knoten.", "en": "The name is marked in the formula. For a node that itself reads a later node, the message belongs to the node."},
+      "tun": {"de": "Lege den lesenden Slot rechts von den Eingängen des Knotens, lege den Knoten an (Eingänge setzen) oder lies einen Knoten mit kleinerer Nummer.", "en": "Put the reading slot to the right of the node's inputs, create the node (set its inputs), or read a node with a lower number."},
+      "example": {"formula": "morph1", "role": "Osc", "args": ["morph1"]}
+    },
+    {
+      "id": 38, "name": "morph_form_mismatch", "params": ["node"],
+      "title": {"de": "Parameter-Morph: nicht die gleiche Form", "en": "Parameter morph: not the same form"},
+      "message": {"de": "Der Parameter-Morph {node} braucht zwei Slots mit der gleichen Form", "en": "The parameter morph {node} needs two slots with the same form"},
+      "was": {"de": "Beim Parameter-Morph rechnet der Knoten nur eine Formel (die von Slot A) und blendet ihre Regler von den Werten in A zu den Werten in B. Das geht nur, wenn beide Slots dieselbe Rolle haben und ihre Formeln sich nur in Zahlen unterscheiden, die einen Regler haben. Zahlen ohne Regler (0, 1, 2, Exponenten, festgepinnte Zahlen) müssen gleich sein.", "en": "With a parameter morph the node calculates just one formula (the one of slot A) and fades its knobs from the values in A to the values in B. That only works if both slots have the same role and their formulas differ only in numbers that have a knob. Numbers without a knob (0, 1, 2, exponents, pinned numbers) must be equal."},
+      "wo": {"de": "Der Knoten liefert 0, der Patch läuft sonst weiter.", "en": "The node outputs 0, the patch otherwise keeps running."},
+      "tun": {"de": "Gleiche die Formeln an, bis sie sich nur noch in Reglerzahlen unterscheiden, oder stelle das Verfahren auf Crossfade um.", "en": "Make the formulas match until they differ only in knob numbers, or switch the method to crossfade."},
+      "example": {"gen": "morph_form_mismatch", "text": {"de": "Parameter-Morph zwischen `sin1(ph)` und `tri(ph)`", "en": "Parameter morph between `sin1(ph)` and `tri(ph)`"}, "args": ["morph1"]}
+    },
+    {
+      "id": 39, "name": "morph_control_invalid", "params": ["node", "code"],
+      "title": {"de": "Steuerformel des Knotens ungültig", "en": "Node control formula invalid"},
+      "message": {"de": "Die Steuerformel von {node} ist ungültig ({code})", "en": "The control formula of {node} is invalid ({code})"},
+      "was": {"de": "Die Steuerformel ersetzt den Parameter für die Morph-Position und hat dieselben Regeln wie ein Slot mit langsamer Rechenrate. Sie darf `t`, `beat`, `note`, `vel`, `gate`, Regler, Macros, `xy_x`, `xy_y` sowie Slots und Morph-Knoten mit kleinerer Nummer lesen, aber weder `ph` noch `x`. In der Meldung steht die ID des eigentlichen Fehlers.", "en": "The control formula replaces the parameter for the morph position and follows the same rules as a slot with slow compute rate. It may read `t`, `beat`, `note`, `vel`, `gate`, knobs, macros, `xy_x`, `xy_y` and slots and morph nodes with a lower number, but neither `ph` nor `x`. The message names the ID of the actual error."},
+      "wo": {"de": "Die Stelle im Text der Steuerformel ist markiert. Die Position bleibt, wie sie zuletzt war (die letzte Steuerformel, die ging, sonst der Parameter).", "en": "The place in the text of the control formula is marked. The position stays as it was (the last control formula that worked, otherwise the parameter)."},
+      "tun": {"de": "Schlage die ID des eigentlichen Fehlers nach und korrigiere die Formel.", "en": "Look up the ID of the actual error and correct the formula."},
+      "example": {"gen": "morph_control_invalid", "text": {"de": "Steuerformel `ph` in einem Morph-Knoten", "en": "Control formula `ph` in a morph node"}, "args": ["morph1", "SQN-P025"]}
     }
   ]
 }

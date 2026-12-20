@@ -117,8 +117,14 @@ int Document::slotIndex(SlotId id) const {
 }
 
 bool Document::operator==(const Document& o) const {
-    return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && settings == o.settings &&
-           bindings == o.bindings;
+    return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && morphs == o.morphs && xy == o.xy &&
+           settings == o.settings && bindings == o.bindings;
+}
+
+bool usesNodes(const Document& d) {
+    for (const MorphDoc& m : d.morphs)
+        if (m.present) return true;
+    return !(d.xy == XyDoc{});
 }
 
 FormulaScan scanFormula(std::string_view t) {
@@ -207,6 +213,28 @@ PatchDef toPatchDef(const Document& d) {
         p.slots.push_back(std::move(sd));
     }
     for (size_t i = 0; i < p.knobs.size(); ++i) p.knobs[i] = d.knobs[i].value;
+    auto ref = [&](const NodeInputDoc& in) {
+        NodeRef r;
+        r.morph = in.morph;
+        r.index = in.morph ? static_cast<int>(in.ref) - 1 : d.slotIndex(in.ref);
+        return r;
+    };
+    for (size_t i = 0; i < d.morphs.size(); ++i) {
+        const MorphDoc& m = d.morphs[i];
+        MorphDef& o = p.morphs[i];
+        o.present = m.present;
+        o.a = ref(m.a);
+        o.b = ref(m.b);
+        o.method = m.method;
+        o.mix = m.mix;
+        o.control = m.control;
+        o.pos = m.pos.value;
+    }
+    p.xy.corners = d.xy.corners;
+    for (size_t i = 0; i < 4; ++i) p.xy.corner[i] = ref(d.xy.corner[i]);
+    p.xy.mix = d.xy.mix;
+    p.xy.x = d.xy.x.value;
+    p.xy.y = d.xy.y.value;
     p.unison = static_cast<int>(d.setting(Setting::Unison));
     p.unisonDetuneCents = static_cast<float>(d.setting(Setting::UnisonDetuneCents));
     p.unisonWidth = static_cast<float>(d.setting(Setting::UnisonWidth));
@@ -248,6 +276,30 @@ Document fromPatchDef(const PatchDef& p) {
         d.knobs[i].min = r.min;
         d.knobs[i].max = r.max;
     }
+    auto doc = [&](const NodeRef& r) {
+        NodeInputDoc in;
+        in.morph = r.morph;
+        in.ref = r.morph ? static_cast<uint32_t>(r.index + 1) : (r.index >= 0 && r.index < static_cast<int>(d.slots.size()) ? d.slots[static_cast<size_t>(r.index)].id : 0);
+        return in;
+    };
+    for (size_t i = 0; i < p.morphs.size(); ++i) {
+        const MorphDef& m = p.morphs[i];
+        MorphDoc& o = d.morphs[i];
+        o.pos.value = o.pos.def = m.pos;
+        if (!m.present) continue;  // an absent node has no inputs, no method and no control formula (validateDocument)
+        o.present = true;
+        o.a = doc(m.a);
+        o.b = doc(m.b);
+        o.method = m.method;
+        o.mix = m.method == NodeMethod::Params ? MixKind::Auto : m.mix;  // a parameter morph has no mix; the file does not store it
+        o.control = m.control;
+    }
+    d.xy.corners = p.xy.corners;
+    if (p.xy.corners)
+        for (size_t i = 0; i < 4; ++i) d.xy.corner[i] = doc(p.xy.corner[i]);
+    d.xy.mix = p.xy.mix;
+    d.xy.x.value = d.xy.x.def = p.xy.x;
+    d.xy.y.value = d.xy.y.def = p.xy.y;
     d.settings[static_cast<size_t>(Setting::Unison)] = p.unison;
     d.settings[static_cast<size_t>(Setting::UnisonDetuneCents)] = decimalOf(p.unisonDetuneCents);
     d.settings[static_cast<size_t>(Setting::UnisonWidth)] = decimalOf(p.unisonWidth);
@@ -261,6 +313,9 @@ Document fromPatchDef(const PatchDef& p) {
 void applyParams(const Document& d, Synth& synth) {
     for (int i = 0; i < kNumKnobs; ++i) synth.setKnob(i, d.knobs[static_cast<size_t>(i)].value);
     for (int i = 0; i < kNumMacros; ++i) synth.setMacro(i, d.macros[static_cast<size_t>(i)].value);
+    for (int i = 0; i < kNumMorphs; ++i) synth.setMorph(i, d.morphs[static_cast<size_t>(i)].pos.value);
+    synth.setXy(0, d.xy.x.value);
+    synth.setXy(1, d.xy.y.value);
 }
 
 std::vector<Diagnostic> validateDocument(const Document& d) {
@@ -293,6 +348,39 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
         if (auto e = checkParam(p, false); !e.empty()) return e;
     for (const ParamDoc& p : d.macros)
         if (auto e = checkParam(p, true); !e.empty()) return e;
+    // Morph nodes and the pad (SQN-C025/C026): every input points to a slot or morph node that exists, a morph node only reads
+    // slots and morph nodes with a lower number, and no node reads the pad.
+    auto nodeName = [](int i) { return "morph" + std::to_string(i + 1); };
+    auto checkInput = [&](const NodeInputDoc& in, int self /* -1: the pad */, const std::string& name) -> std::vector<Diagnostic> {
+        if (in.ref == 0) return {err(ErrorId::CmdNodeSourceMissing, {name})};
+        if (!in.morph) return d.slotIndex(in.ref) < 0 ? std::vector<Diagnostic>{err(ErrorId::CmdNodeSourceMissing, {name})} : std::vector<Diagnostic>{};
+        if (in.ref > static_cast<uint32_t>(kNumMorphs) || !d.morphs[in.ref - 1].present) return {err(ErrorId::CmdNodeSourceMissing, {name})};
+        if (self >= 0 && static_cast<int>(in.ref) - 1 >= self) return {err(ErrorId::CmdNodeSourceOrder, {name})};
+        return {};
+    };
+    for (int i = 0; i < kNumMorphs; ++i) {
+        const MorphDoc& m = d.morphs[static_cast<size_t>(i)];
+        if (auto e = checkParam(m.pos, true); !e.empty()) return e;
+        if (m.control.size() > kMaxFormulaBytes) return {err(ErrorId::CmdFormulaTooLong, {std::to_string(kMaxFormulaBytes)})};
+        if (!(m.method == NodeMethod::Crossfade || m.method == NodeMethod::Params) || static_cast<int>(m.mix) > static_cast<int>(MixKind::EqualPower))
+            return {err(ErrorId::CmdBadDocument)};
+        if (!m.present) {
+            if (m.a != NodeInputDoc{} || m.b != NodeInputDoc{} || !m.control.empty()) return {err(ErrorId::CmdBadDocument)};
+            continue;
+        }
+        for (const NodeInputDoc* in : {&m.a, &m.b})
+            if (auto e = checkInput(*in, i, nodeName(i)); !e.empty()) return e;
+    }
+    if (auto e = checkParam(d.xy.x, true); !e.empty()) return e;
+    if (auto e = checkParam(d.xy.y, true); !e.empty()) return e;
+    if (static_cast<int>(d.xy.mix) > static_cast<int>(MixKind::EqualPower)) return {err(ErrorId::CmdBadDocument)};
+    for (const NodeInputDoc& in : d.xy.corner) {
+        if (!d.xy.corners) {
+            if (in != NodeInputDoc{}) return {err(ErrorId::CmdBadDocument)};
+            continue;
+        }
+        if (auto e = checkInput(in, -1, "xy"); !e.empty()) return e;
+    }
     for (int i = 0; i < kSettingCount; ++i) {
         const double v = d.settings[static_cast<size_t>(i)];
         const SettingInfo& si = kSettings[i];

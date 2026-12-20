@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "id": "oszilloskop",
+  "name": {
+    "de": "Oszilloskop",
+    "en": "Oscilloscope"
+  },
+  "author": "Klirrwerk",
+  "colors": {
+    "bg": "#040906",
+    "panel": "#050C07",
+    "field": "#040906",
+    "curveBg": "#030705",
+    "raised": "#0A170D",
+    "line": "#1E5130",
+    "text": "#CFFFDC",
+    "dim": "#72BB88",
+    "accent": "#4DFF88",
+    "onAccent": "#040906",
+    "signalAudio": "#4DFF88",
+    "signalPitch": "#FFB02E",
+    "signalControl": "#5FD4FF",
+    "handle": "#FFB02E",
+    "good": "#4DFF88",
+    "warn": "#FFB02E",
+    "error": "#FF6B5F"
+  },
+  "syntax": {
+    "function": "#4DFF88",
+    "stateful": "#FFB02E",
+    "input": "#5FD4FF",
+    "knob": "#FFB02E",
+    "constant": "#5FD4FF",
+    "number": "#CFFFDC",
+    "operator": "#72BB88",
+    "comment": "#72BB88"
+  },
+  "geometry": {
+    "radiusControl": 0,
+    "radiusNode": 0,
+    "borderWidth": 1,
+    "curveWidth": 1.6,
+    "wireWidth": 2.1,
+    "gridSize": 24,
+    "gridColor": "#4DFF8814"
+  },
+  "fonts": {
+    "ui": "Share Tech Mono",
+    "mono": "Share Tech Mono",
+    "sizeBody": 12,
+    "sizeLabel": 10
+  },
+  "style": {
+    "background": "grid",
+    "nodeHead": "outline",
+    "wireEnds": "round",
+    "signalDots": true,
+    "decoration": "none"
+  },
+  "glow": {
+    "strength": 1.0,
+    "radius": 3,
+    "halo": 0.16,
+    "selection": 0.3
+  }
+}

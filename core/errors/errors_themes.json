@@ -1,0 +1,321 @@
+{
+  "_comment": "Error IDs of the theme loader (core/include/sqn/theme.h, docs/SPEC-themes-v1.0.md). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. SQN-T004 to T007 are warnings (the theme is still offered). Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
+  "prefix": "SQN-T",
+  "id_offset": 3000,
+  "next_free": 9,
+  "retired": [],
+  "errors": [
+    {
+      "id": 1,
+      "name": "t_file_unreadable",
+      "params": [
+        "file",
+        "line"
+      ],
+      "title": {
+        "de": "Theme-Datei nicht lesbar",
+        "en": "Theme file unreadable"
+      },
+      "message": {
+        "de": "Die Theme-Datei {file} lässt sich nicht lesen (Zeile {line})",
+        "en": "The theme file {file} cannot be read (line {line})"
+      },
+      "was": {
+        "de": "Die Datei ist kein gültiges JSON (ein Komma, eine Klammer oder ein Anführungszeichen fehlt oder ist zu viel), sie enthält kein Objekt, sie ist größer als 256 KB oder sie lässt sich nicht öffnen. Zeile 0 heißt: Die Datei ist zu groß oder nicht lesbar.",
+        "en": "The file is not valid JSON (a comma, bracket or quotation mark is missing or extra), it does not contain an object, it is larger than 256 KB, or it cannot be opened. Line 0 means: the file is too large or not readable."
+      },
+      "wo": {
+        "de": "Das Theme wird nicht angeboten. Ist es gerade aktiv, bleibt das bisher gültige Theme; beim Start gilt Neon Cyber. Die Datei wird nie verändert.",
+        "en": "The theme is not offered. If it is the active one, the last valid theme stays; at start-up Neon Cyber is used. The file is never changed."
+      },
+      "tun": {
+        "de": "Prüfe die genannte Zeile. Eine Vorlage zum Kopieren liegt im Themes-Ordner (_vorlage.json). Sobald Du die Datei speicherst, wird sie neu gelesen.",
+        "en": "Check the line mentioned. A template to copy is in the Themes folder (_vorlage.json). As soon as you save the file it is read again."
+      },
+      "example": {
+        "gen": "theme_not_json",
+        "text": {
+          "de": "Eine Datei mit einem Komma zu viel: {\"a\":1,}",
+          "en": "A file with one comma too many: {\"a\":1,}"
+        },
+        "args": [
+          "example.json",
+          "1"
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "name": "t_format_unknown",
+      "params": [
+        "file",
+        "found"
+      ],
+      "title": {
+        "de": "Theme-Format unbekannt",
+        "en": "Theme format unknown"
+      },
+      "message": {
+        "de": "Das Theme {file} hat die Formatversion {found}. Es ist für eine neuere Version von SQN oder die Angabe fehlt",
+        "en": "The theme {file} has format version {found}. It is for a newer version of SQN, or the entry is missing"
+      },
+      "was": {
+        "de": "In \"format\" steht eine höhere Zahl, als diese Version von SQN kennt, oder der Eintrag fehlt oder ist keine ganze Zahl (dann steht – als gefundener Wert). Dieses Theme ist für eine neuere Version von SQN.",
+        "en": "\"format\" holds a higher number than this version of SQN knows, or the entry is missing or not a whole number (the found value is then shown as –). This theme is for a newer version of SQN."
+      },
+      "wo": {
+        "de": "Das Theme wird nicht angeboten.",
+        "en": "The theme is not offered."
+      },
+      "tun": {
+        "de": "Aktualisiere SQN, oder schreibe in der Datei \"format\": 1.",
+        "en": "Update SQN, or write \"format\": 1 in the file."
+      },
+      "example": {
+        "gen": "theme_format_newer",
+        "text": {
+          "de": "Eine Datei mit \"format\": 2",
+          "en": "A file with \"format\": 2"
+        },
+        "args": [
+          "example.json",
+          "2"
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "t_required_missing",
+      "params": [
+        "file",
+        "field"
+      ],
+      "title": {
+        "de": "Pflichtangabe im Theme fehlt",
+        "en": "Theme entry missing"
+      },
+      "message": {
+        "de": "Im Theme {file} fehlt die Angabe {field}, sie ist ungültig oder doppelt vergeben",
+        "en": "In the theme {file} the entry {field} is missing, invalid or used twice"
+      },
+      "was": {
+        "de": "\"id\" (nur a–z, 0–9 und Minus, höchstens 48 Zeichen) oder \"name\" (mit \"de\" und/oder \"en\") fehlt oder ist ungültig, oder eine andere Theme-Datei hat dieselbe \"id\".",
+        "en": "\"id\" (only a–z, 0–9 and minus, at most 48 characters) or \"name\" (with \"de\" and/or \"en\") is missing or invalid, or another theme file has the same \"id\"."
+      },
+      "wo": {
+        "de": "Das Theme wird nicht angeboten. Bei doppelter \"id\" gewinnt die Datei, die im Alphabet zuerst kommt.",
+        "en": "The theme is not offered. With a duplicate \"id\" the file that comes first in the alphabet wins."
+      },
+      "tun": {
+        "de": "Ergänze oder ändere die Angabe. Jede Theme-Datei braucht eine eigene \"id\".",
+        "en": "Add or change the entry. Every theme file needs its own \"id\"."
+      },
+      "example": {
+        "gen": "theme_no_id",
+        "text": {
+          "de": "Eine Datei ohne \"id\"",
+          "en": "A file without \"id\""
+        },
+        "args": [
+          "example.json",
+          "id"
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "name": "t_token_invalid",
+      "params": [
+        "file",
+        "token"
+      ],
+      "title": {
+        "de": "Theme-Wert fehlerhaft",
+        "en": "Theme value invalid"
+      },
+      "message": {
+        "de": "Im Theme {file} ist der Wert {token} fehlerhaft. Es gilt der Wert von Neon Cyber oder die Grenze",
+        "en": "In the theme {file} the value {token} is invalid. The value of Neon Cyber or the limit is used"
+      },
+      "was": {
+        "de": "Der Wert fehlt, hat den falschen Typ, ist keine gültige Farbe (\"#RRGGBB\" oder \"#RRGGBBAA\") oder liegt außerhalb der erlaubten Grenzen.",
+        "en": "The value is missing, has the wrong type, is not a valid colour (\"#RRGGBB\" or \"#RRGGBBAA\"), or is outside the allowed limits."
+      },
+      "wo": {
+        "de": "Das Theme wird trotzdem angeboten und trägt ein Warnzeichen. Nur dieser Wert wird ersetzt: Farben und Schalter nehmen den Wert von Neon Cyber, Zahlen außerhalb der Grenzen werden auf die Grenze gesetzt.",
+        "en": "The theme is offered anyway and shows a warning sign. Only this value is replaced: colours and switches take the value of Neon Cyber, numbers outside the limits are set to the limit."
+      },
+      "tun": {
+        "de": "Korrigiere den genannten Wert. Die Grenzen stehen in der Theme-Spezifikation und in der Vorlage _vorlage.json.",
+        "en": "Correct the value named. The limits are in the theme specification and in the template _vorlage.json."
+      },
+      "example": {
+        "gen": "theme_bad_color",
+        "text": {
+          "de": "\"bg\": \"red\" statt einer Farbe wie \"#0A0A14\"",
+          "en": "\"bg\": \"red\" instead of a colour like \"#0A0A14\""
+        },
+        "args": [
+          "example.json",
+          "colors.bg"
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "name": "t_font_unknown",
+      "params": [
+        "file",
+        "token",
+        "allowed"
+      ],
+      "title": {
+        "de": "Schrift nicht verfügbar",
+        "en": "Font not available"
+      },
+      "message": {
+        "de": "Im Theme {file} ist die Schrift bei {token} nicht gebündelt. Erlaubt: {allowed}",
+        "en": "In the theme {file} the font at {token} is not bundled. Allowed: {allowed}"
+      },
+      "was": {
+        "de": "SQN bringt fünf Schriften mit und erlaubt nur diese. Fremde Schriften könnten auf einem anderen Rechner fehlen, und ihre Lizenz ist nicht geprüft.",
+        "en": "SQN ships five fonts and allows only these. Other fonts could be missing on another computer, and their licence is not checked."
+      },
+      "wo": {
+        "de": "Das Theme wird angeboten. Für diese Angabe gilt die Schrift von Neon Cyber.",
+        "en": "The theme is offered. For this entry the font of Neon Cyber is used."
+      },
+      "tun": {
+        "de": "Schreibe einen der erlaubten Namen genau so, wie er in der Meldung steht.",
+        "en": "Write one of the allowed names exactly as it appears in the message."
+      },
+      "example": {
+        "gen": "theme_bad_font",
+        "text": {
+          "de": "\"ui\": \"Comic Sans\"",
+          "en": "\"ui\": \"Comic Sans\""
+        },
+        "args": [
+          "example.json",
+          "fonts.ui",
+          "Space Grotesk, JetBrains Mono, Barlow Condensed, IBM Plex Mono, Share Tech Mono"
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "name": "t_unknown_entry",
+      "params": [
+        "file",
+        "name"
+      ],
+      "title": {
+        "de": "Unbekannter Eintrag im Theme",
+        "en": "Unknown entry in theme"
+      },
+      "message": {
+        "de": "Im Theme {file} ist der Eintrag {name} unbekannt oder hat einen unbekannten Wert",
+        "en": "In the theme {file} the entry {name} is unknown or has an unknown value"
+      },
+      "was": {
+        "de": "Ein Feld steht nicht in der Theme-Spezifikation (vielleicht ein Tippfehler, oder es stammt aus einer neueren Version), oder ein Stil-Schalter hat einen Wert, den es nicht gibt.",
+        "en": "A field is not in the theme specification (maybe a typo, or it comes from a newer version), or a style switch has a value that does not exist."
+      },
+      "wo": {
+        "de": "Ein unbekanntes Feld wird ignoriert. Bei einem unbekannten Schalterwert gilt der Wert von Neon Cyber.",
+        "en": "An unknown field is ignored. For an unknown switch value the value of Neon Cyber is used."
+      },
+      "tun": {
+        "de": "Prüfe die Schreibweise. Eigene Notizen gehören in das Feld \"note\".",
+        "en": "Check the spelling. Your own notes belong in the field \"note\"."
+      },
+      "example": {
+        "gen": "theme_unknown_field",
+        "text": {
+          "de": "Ein Eintrag \"colour\" ganz oben",
+          "en": "An entry \"colour\" at the top"
+        },
+        "args": [
+          "example.json",
+          "colour"
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "name": "t_contrast_low",
+      "params": [
+        "file",
+        "pairs"
+      ],
+      "title": {
+        "de": "Kontrast zu niedrig",
+        "en": "Contrast too low"
+      },
+      "message": {
+        "de": "Im Theme {file} ist der Kontrast zu niedrig: {pairs}",
+        "en": "In the theme {file} the contrast is too low: {pairs}"
+      },
+      "was": {
+        "de": "Text oder Syntaxfarben haben auf ihrem Hintergrund weniger als 4,5 : 1, oder Signalfarben, Griffe und die Akzentfarbe weniger als 3 : 1 (Formel des WCAG-Standards). In der Meldung steht je Paar das gemessene Verhältnis.",
+        "en": "Text or syntax colours have less than 4.5 : 1 on their background, or signal colours, handles and the accent colour have less than 3 : 1 (WCAG formula). The message shows the measured ratio for each pair."
+      },
+      "wo": {
+        "de": "Das Theme wird trotzdem angewendet und trägt ein Warnzeichen. SQN meldet nur und entscheidet nicht über Geschmack.",
+        "en": "The theme is applied anyway and shows a warning sign. SQN only reports and does not decide on taste."
+      },
+      "tun": {
+        "de": "Mache die erste Farbe des Paares heller oder dunkler, oder ändere den Hintergrund. Die Farbe \"line\" ist von der Prüfung ausgenommen.",
+        "en": "Make the first colour of the pair lighter or darker, or change the background. The colour \"line\" is exempt from the check."
+      },
+      "example": {
+        "gen": "theme_low_contrast",
+        "text": {
+          "de": "\"comment\" in \"syntax\" fast so dunkel wie das Formelfeld",
+          "en": "\"comment\" in \"syntax\" almost as dark as the formula field"
+        },
+        "args": [
+          "example.json",
+          "syntax.comment/field 1.8"
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "name": "t_builtin_invalid",
+      "params": [
+        "id"
+      ],
+      "title": {
+        "de": "Mitgeliefertes Theme ungültig",
+        "en": "Built-in theme invalid"
+      },
+      "message": {
+        "de": "Das mitgelieferte Theme {id} ist ungültig. SQN benutzt feste Notwerte",
+        "en": "The built-in theme {id} is invalid. SQN uses fixed fallback values"
+      },
+      "was": {
+        "de": "Eine der eingebauten Theme-Dateien enthält einen Fehler. Das ist ein Programmfehler von SQN, kein Fehler von Dir.",
+        "en": "One of the built-in theme files contains an error. This is a bug in SQN, not a mistake of yours."
+      },
+      "wo": {
+        "de": "Neon Cyber läuft mit festen Werten im Programm, damit das Fenster lesbar bleibt. Ein defektes Industrial oder Oszilloskop wird nicht angeboten.",
+        "en": "Neon Cyber runs with fixed values built into the program so the window stays readable. A broken Industrial or Oscilloscope is not offered."
+      },
+      "tun": {
+        "de": "Melde den Fehler mit der Kennung. Eigene Themes sind nicht betroffen.",
+        "en": "Report the error with its ID. Your own themes are not affected."
+      },
+      "defensive": true,
+      "example": {
+        "text": {
+          "de": "Mit den mitgelieferten Dateien nicht auslösbar: Ein Test in CI prüft, dass jedes mitgelieferte Theme gültig ist und die Kontrastregel erfüllt. Die Prüfung bleibt als Sicherung.",
+          "en": "Cannot be triggered with the shipped files: a CI test checks that every built-in theme is valid and meets the contrast rule. The check stays as a safety net."
+        },
+        "args": [
+          "industrial"
+        ]
+      }
+    }
+  ]
+}

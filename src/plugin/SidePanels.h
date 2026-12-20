@@ -17,12 +17,14 @@ public:
     void setTooltipText (const juce::String& text) { label.setTooltip (text); combo.setTooltip (text); slider_.setTooltip (text); }
     juce::String labelText() const { return label.getText(); }
     void resized() override;
+    void lookAndFeelChanged() override { applyTheme(); }
     juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
     juce::ComboBox* comboBox() { return choices_ ? &combo : nullptr; }  // tests
     sqn::Setting settingId() const { return setting; }
     static constexpr int kHeight = 28;
 
 private:
+    void applyTheme();
     SqnProcessor& proc;
     sqn::Setting setting;
     bool choices_;
@@ -40,9 +42,11 @@ public:
     void refresh();
     juce::Label& captionLabel() { return caption; }  // tests: the name that a double-click edits
     void resized() override;
+    void lookAndFeelChanged() override { applyTheme(); }
     static constexpr int kRowHeight = 28;
 
 private:
+    void applyTheme();
     SqnProcessor& proc;
     sqn::ParamKind kind;
     int index;
@@ -61,9 +65,11 @@ public:
     ParamControl* macro (int i) { return macros[i]; }  // tests
     SettingControl* setting (sqn::Setting s) { for (auto* c : settings) if (c->settingId() == s) return c; return nullptr; }
     void resized() override;
+    void lookAndFeelChanged() override { applyTheme(); }
     static constexpr int kPreferredHeight = 22 + 2 * 88 + 6 + 22 + 13 * SettingControl::kHeight + 8;
 
 private:
+    void applyTheme();
     SqnProcessor& proc;
     SettingControl* voices = nullptr;  // its label shows the voice cap of the cost rule
     juce::OwnedArray<ParamControl> macros;
@@ -79,8 +85,10 @@ public:
     int shownKnobs() const { return rows.size(); }
     ParamControl* row (int i) { return rows[i]; }  // tests
     void resized() override;
+    void lookAndFeelChanged() override { applyTheme(); }
 
 private:
+    void applyTheme();
     SqnProcessor& proc;
     std::function<void (const sqn::CommandResult&)> reportError;
     std::vector<int> shown;

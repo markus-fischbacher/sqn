@@ -80,6 +80,14 @@ enum class ErrorId : uint16_t {
     FBadValue = 2014,  // SQN-F014
     FUnknownField = 2015,  // SQN-F015
     FMigrationFailed = 2016,  // SQN-F016
+    TFileUnreadable = 3001,  // SQN-T001
+    TFormatUnknown = 3002,  // SQN-T002
+    TRequiredMissing = 3003,  // SQN-T003
+    TTokenInvalid = 3004,  // SQN-T004
+    TFontUnknown = 3005,  // SQN-T005
+    TUnknownEntry = 3006,  // SQN-T006
+    TContrastLow = 3007,  // SQN-T007
+    TBuiltinInvalid = 3008,  // SQN-T008
 };
 
 struct ErrorInfo {
@@ -475,6 +483,46 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Die Datei der Format-Version {from} lässt sich nicht auf die aktuelle Version umstellen",
      "The file of format version {from} cannot be upgraded to the current version",
      nullptr, "migration_failed", 0, nullptr, "0", false},
+    {ErrorId::TFileUnreadable, "SQN-T001", "t_file_unreadable", "file|line",
+     "Theme-Datei nicht lesbar", "Theme file unreadable",
+     "Die Theme-Datei {file} lässt sich nicht lesen (Zeile {line})",
+     "The theme file {file} cannot be read (line {line})",
+     nullptr, "theme_not_json", 0, nullptr, "example.json|1", false},
+    {ErrorId::TFormatUnknown, "SQN-T002", "t_format_unknown", "file|found",
+     "Theme-Format unbekannt", "Theme format unknown",
+     "Das Theme {file} hat die Formatversion {found}. Es ist für eine neuere Version von SQN oder die Angabe fehlt",
+     "The theme {file} has format version {found}. It is for a newer version of SQN, or the entry is missing",
+     nullptr, "theme_format_newer", 0, nullptr, "example.json|2", false},
+    {ErrorId::TRequiredMissing, "SQN-T003", "t_required_missing", "file|field",
+     "Pflichtangabe im Theme fehlt", "Theme entry missing",
+     "Im Theme {file} fehlt die Angabe {field}, sie ist ungültig oder doppelt vergeben",
+     "In the theme {file} the entry {field} is missing, invalid or used twice",
+     nullptr, "theme_no_id", 0, nullptr, "example.json|id", false},
+    {ErrorId::TTokenInvalid, "SQN-T004", "t_token_invalid", "file|token",
+     "Theme-Wert fehlerhaft", "Theme value invalid",
+     "Im Theme {file} ist der Wert {token} fehlerhaft. Es gilt der Wert von Neon Cyber oder die Grenze",
+     "In the theme {file} the value {token} is invalid. The value of Neon Cyber or the limit is used",
+     nullptr, "theme_bad_color", 0, nullptr, "example.json|colors.bg", false},
+    {ErrorId::TFontUnknown, "SQN-T005", "t_font_unknown", "file|token|allowed",
+     "Schrift nicht verfügbar", "Font not available",
+     "Im Theme {file} ist die Schrift bei {token} nicht gebündelt. Erlaubt: {allowed}",
+     "In the theme {file} the font at {token} is not bundled. Allowed: {allowed}",
+     nullptr, "theme_bad_font", 0, nullptr, "example.json|fonts.ui|Space Grotesk, JetBrains Mono, Barlow Condensed, IBM Plex Mono, Share Tech Mono", false},
+    {ErrorId::TUnknownEntry, "SQN-T006", "t_unknown_entry", "file|name",
+     "Unbekannter Eintrag im Theme", "Unknown entry in theme",
+     "Im Theme {file} ist der Eintrag {name} unbekannt oder hat einen unbekannten Wert",
+     "In the theme {file} the entry {name} is unknown or has an unknown value",
+     nullptr, "theme_unknown_field", 0, nullptr, "example.json|colour", false},
+    {ErrorId::TContrastLow, "SQN-T007", "t_contrast_low", "file|pairs",
+     "Kontrast zu niedrig", "Contrast too low",
+     "Im Theme {file} ist der Kontrast zu niedrig: {pairs}",
+     "In the theme {file} the contrast is too low: {pairs}",
+     nullptr, "theme_low_contrast", 0, nullptr, "example.json|syntax.comment/field 1.8", false},
+    {ErrorId::TBuiltinInvalid, "SQN-T008", "t_builtin_invalid", "id",
+     "Mitgeliefertes Theme ungültig", "Built-in theme invalid",
+     "Das mitgelieferte Theme {id} ist ungültig. SQN benutzt feste Notwerte",
+     "The built-in theme {id} is invalid. SQN uses fixed fallback values",
+     nullptr, nullptr, 0, nullptr, "industrial", true},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

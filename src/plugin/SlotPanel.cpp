@@ -36,9 +36,9 @@ const char* defaultFormula (sqn::Role r)
     return "0";
 }
 
-void styleLabel (juce::Label& l, float size, juce::Colour c = col::dim)
+void styleLabel (juce::Label& l, float size, juce::Colour c)
 {
-    l.setFont (juce::FontOptions (size));
+    l.setFont (uiFont (size));
     l.setColour (juce::Label::textColourId, c);
     l.setMinimumHorizontalScale (1.0f);
 }
@@ -51,10 +51,21 @@ FormulaEditor::FormulaEditor()
     setMultiLine (true, true);
     setReturnKeyStartsNewLine (true);
     setScrollbarsShown (true);
-    setFont (mono (14.0f));
     setInputRestrictions (8000);
-    setTextToShowWhenEmpty (tr ("Formel", "Formula"), col::dim);
     addAndMakeVisible (overlay);
+    applyTheme();
+}
+
+void FormulaEditor::applyTheme()
+{
+    applyFontToAllText (mono (14.0f), true);
+    setTextToShowWhenEmpty (tr ("Formel", "Formula"), col::dim());
+}
+
+void FormulaEditor::lookAndFeelChanged()
+{
+    juce::TextEditor::lookAndFeelChanged();
+    applyTheme();
 }
 
 void FormulaEditor::resized()
@@ -75,7 +86,7 @@ void FormulaEditor::Overlay::paint (juce::Graphics& g)
 {
     if (owner.errorRange.isEmpty())
         return;
-    g.setColour (col::error);
+    g.setColour (col::error());
     for (const auto& r : owner.getTextBounds (owner.errorRange))
         g.fillRect (r.getX(), r.getBottom() - 2, juce::jmax (r.getWidth(), 6), 2);
 }
@@ -104,7 +115,6 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     : proc (p), id_ (id), reportError (std::move (re)), showHelp (std::move (sh))
 {
     formula.onShortcut = std::move (shortcut);
-    styleLabel (index, 16.0f, col::accent);
     for (auto r : kRoles)
         role.addItem (roleText (r), static_cast<int> (r) + 1);
     role.onChange = [this]
@@ -113,7 +123,6 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
             run (sqn::SetRole { id_, static_cast<sqn::Role> (role.getSelectedId() - 1) });
     };
 
-    name.setTextToShowWhenEmpty (tr ("Name (optional)", "Name (optional)"), col::dim);
     name.setInputRestrictions (sqn::kMaxSlotNameChars);
     auto commitName = [this]
     {
@@ -154,7 +163,6 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     formula.onFocusLost = [this] { flush(); };
 
     pitchLabel.setText (tr ("Tonhöhe von", "Pitch from"), juce::dontSendNotification);
-    styleLabel (pitchLabel, 12.0f);
     pitch.onChange = [this]
     {
         if (! refreshing)
@@ -162,7 +170,6 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     };
 
     osLabel.setText (tr ("Überabtastung", "Oversampling"), juce::dontSendNotification);
-    styleLabel (osLabel, 12.0f);
     oversample.addItem (tr ("Automatisch", "Automatic"), 1);
     oversample.addItem (tr ("Aus (1×)", "Off (1×)"), 2);
     oversample.addItem (juce::String::fromUTF8 ("2×"), 3);  // plain "2×" in a char* literal would be read as Latin-1 and show as "2Ã—"
@@ -186,7 +193,6 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     };
 
     errorLabel.setJustificationType (juce::Justification::topLeft);
-    styleLabel (errorLabel, 13.0f, col::error);
     help.setButtonText (tr ("Hilfe", "Help"));
     help.onClick = [this] { if (hasError) showHelp (shownError); };
     help.setVisible (false);
@@ -194,9 +200,21 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &role, &name, &up, &down, &remove, &formula, &pitchLabel, &pitch, &osLabel,
                                                                         &oversample, &adaa, &errorLabel, &help })
         addAndMakeVisible (c);
+    applyTheme();
     refresh();
 }
 
+// Colours and fonts from the theme: once at the start and again whenever the theme changes (lookAndFeelChanged).
+void SlotRow::applyTheme()
+{
+    styleLabel (index, 16.0f, col::accent());
+    styleLabel (pitchLabel, 12.0f, col::dim());
+    styleLabel (osLabel, 12.0f, col::dim());
+    styleLabel (errorLabel, 13.0f, col::error());
+    name.applyFontToAllText (uiFont (14.0f), true);
+    name.setTextToShowWhenEmpty (tr ("Name (optional)", "Name (optional)"), col::dim());
+    formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : col::line());
+}
 void SlotRow::run (const sqn::Command& c)
 {
     const auto r = proc.execute (c);
@@ -297,7 +315,7 @@ void SlotRow::refresh()
     errorLabel.setText (text, juce::dontSendNotification);
     help.setVisible (hasError);
     formula.setErrorRange (range);
-    formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error : col::line);
+    formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : col::line());
     formula.repaint();
 }
 
@@ -333,10 +351,11 @@ void SlotRow::resized()
 
 void SlotRow::paint (juce::Graphics& g)
 {
-    g.setColour (col::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (2.0f), 6.0f);
-    g.setColour (hasError ? col::error.withAlpha (0.6f) : col::line);
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2.0f), 6.0f, 1.0f);
+    const float radius = theme().radiusNode;  // a slot block is the counterpart of a canvas node
+    g.setColour (col::panel());
+    g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (2.0f), radius);
+    g.setColour (hasError ? col::error().withAlpha (0.6f) : col::line());
+    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2.0f), radius, theme().borderWidth);
 }
 
 // ------------------------------------------------------------------------------------------------ SlotList

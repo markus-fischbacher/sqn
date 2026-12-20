@@ -1,12 +1,15 @@
 // UI tests: processor + editor in-process (no window, no host), driven through the component API like a person would
 // (docs/TESTPROTOKOLL-phase1.md steps 1.4, 2.x, 3.x, 4.x, 5.1-5.3, 5.7-5.8, 6.x, 7.x, 9.1-9.3). Writes a PNG of every state for Maxx to look at.
 //   sqn_ui_tests <repo root> [screenshot dir]        language: SQN_LANG=de|en (ctest runs both)
+// The whole run is repeated for each built-in theme (pictures in <screenshot dir>/<theme>/), then the theme tests run once.
 // No golden-image comparison on purpose (fonts differ between machines): the pictures are for eyes, the checks are on data and bounds.
 #include <cstdio>
 #include <fstream>
 
 #include "PluginEditor.h"
 #include "HelpPages.h"
+#include "ThemeDraw.h"
+#include "UserSettings.h"
 #include "sqn/markdown.h"
 #include "sqn/reference_catalog.h"
 
@@ -163,18 +166,17 @@ void collectMissingTooltips (juce::Component& c, juce::StringArray& missing)
 }
 }
 
-int main (int argc, char** argv)
+namespace
 {
-    juce::ScopedJuceInitialiser_GUI gui;
-    const juce::File root (argc > 1 ? argv[1] : ".");
-    if (argc > 2)
-        shotDir = juce::File (argv[2]);
-    std::printf ("ui tests: language %s\n", ui::lang() == sqn::Lang::De ? "de" : "en");
+// The whole suite with the theme that is stored in the user settings (the editor loads it at its creation).
+void runSuite (const juce::File& root, const std::string& themeId)
+{
     {
         SqnProcessor proc;
         proc.prepareToPlay (48000.0, 256);
         std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
         auto& ed = static_cast<SqnEditor&> (*base);
+        CHECKM (ed.themeManager().activeKey() == themeId && ui::theme().id == themeId, "theme %s expected, %s active", themeId.c_str(), ed.themeManager().activeKey().c_str());
         auto& session = proc.session();
         const juce::KeyPress undoKey ('z', juce::ModifierKeys::commandModifier, 0);
         const juce::KeyPress redoKey ('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
@@ -694,6 +696,343 @@ int main (int argc, char** argv)
         base.reset();
         CHECK (session.document().slots[0].formula == "gate * 0.5");
     }
+}
+
+// ---- themes (docs/SPEC-themes-v1.0.md): switching restyles everything, user themes, fallbacks, glow, fonts, nothing global per patch
+juce::File userThemesFolder() { return juce::File (std::getenv ("SQN_USER_DIR")).getChildFile ("Themes"); }
+
+std::vector<juce::Colour> palette (const sqn::Theme& t)
+{
+    std::vector<juce::Colour> p;
+    for (auto c : { t.bg, t.panel, t.field, t.curveBg, t.raised, t.line, t.text, t.dim, t.accent, t.onAccent, t.signalAudio, t.signalPitch, t.signalControl, t.handle,
+                    t.good, t.warn, t.error, t.synFunction, t.synStateful, t.synInput, t.synKnob, t.synConstant, t.synNumber, t.synOperator, t.synComment, t.gridColor })
+        p.push_back (ui::toColour (c));
+    return p;
+}
+bool inPalette (const std::vector<juce::Colour>& p, juce::Colour c)
+{
+    if (c.isTransparent())  // "no colour" is fine
+        return true;
+    for (auto q : p)
+        if (q == c || q.withAlpha (1.0f) == c.withAlpha (1.0f))
+            return true;
+    return false;
+}
+// Every colour a component holds comes from the current theme (nothing keeps the colours of the previous one).
+void checkAllColoursFromTheme (juce::Component& root, const char* label)
+{
+    const auto p = palette (ui::theme());
+    std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
+    {
+        if (auto* l = dynamic_cast<juce::Label*> (&c))
+        {
+            CHECKM (inPalette (p, l->findColour (juce::Label::textColourId)), "%s: label '%s' has a colour that is not in the theme", label, l->getText().substring (0, 20).toRawUTF8());
+            const auto name = l->getFont().getTypefacePtr() != nullptr ? l->getFont().getTypefacePtr()->getName() : juce::String();
+            CHECKM (name.contains (ui::theme().fontUi) || name.contains (ui::theme().fontMono), "%s: label '%s' has the font '%s', not one of the theme", label, l->getText().substring (0, 20).toRawUTF8(), name.toRawUTF8());
+        }
+        if (auto* e = dynamic_cast<juce::TextEditor*> (&c))
+            CHECKM (inPalette (p, e->findColour (juce::TextEditor::backgroundColourId)) && inPalette (p, e->findColour (juce::TextEditor::outlineColourId)) && inPalette (p, e->findColour (juce::TextEditor::textColourId)),
+                    "%s: text field with a colour that is not in the theme", label);
+        if (auto* b = dynamic_cast<juce::TextButton*> (&c))
+            CHECKM (inPalette (p, b->findColour (juce::TextButton::buttonColourId)) && inPalette (p, b->findColour (juce::TextButton::textColourOffId)), "%s: button '%s' has a colour that is not in the theme", label, b->getButtonText().toRawUTF8());
+        if (auto* b = dynamic_cast<juce::ComboBox*> (&c))
+            CHECKM (inPalette (p, b->findColour (juce::ComboBox::backgroundColourId)) && inPalette (p, b->findColour (juce::ComboBox::textColourId)), "%s: combo box with a colour that is not in the theme", label);
+        if (auto* s = dynamic_cast<juce::Slider*> (&c))
+            CHECKM (inPalette (p, s->findColour (juce::Slider::rotarySliderFillColourId)) && inPalette (p, s->findColour (juce::Slider::trackColourId)), "%s: slider with a colour that is not in the theme", label);
+        for (auto* k : c.getChildren())
+            walk (*k);
+    };
+    walk (root);
+}
+
+int litPixels (const juce::Image& img, int minAlpha)
+{
+    int n = 0;
+    for (int y = 0; y < img.getHeight(); ++y)
+        for (int x = 0; x < img.getWidth(); ++x)
+            n += img.getPixelAt (x, y).getAlpha() >= minAlpha;
+    return n;
+}
+
+void themeTests (const juce::File&)
+{
+    const auto themes = userThemesFolder();
+    const auto write = [&] (const char* file, const std::string& text) { CHECK (themes.getChildFile (file).replaceWithText (juce::String::fromUTF8 (text.c_str()))); };
+    // a valid user theme: Neon Cyber with another id, name and accent
+    auto userTheme = [] (const char* id, sqn::Rgba accent)
+    {
+        sqn::Theme t = sqn::neonCyberTheme();
+        t.id = id;
+        t.nameDe = t.nameEn = std::string ("Mein ") + id;
+        t.accent = accent;
+        t.signalAudio = accent;
+        t.synFunction = accent;
+        return sqn::serializeTheme (t);
+    };
+    const sqn::Rgba red { 0xFF, 0x20, 0x20 };
+
+    themes.getParentDirectory().getChildFile ("settings.xml").deleteFile();
+    themes.deleteRecursively();
+    ui::UserSettings::set ("theme", "neon-cyber");
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& tm = ed.themeManager();
+
+        // First start: the folder, a README and the template are created once; the template is not offered as a theme.
+        CHECK (themes.isDirectory() && themes.getChildFile ("README.txt").existsAsFile() && themes.getChildFile ("_vorlage.json").existsAsFile());
+        CHECK (sqn::parseTheme (themes.getChildFile ("_vorlage.json").loadFileAsString().toStdString(), "_vorlage.json").theme == sqn::neonCyberTheme());
+        CHECK (tm.catalog().entries.size() == 3 && tm.catalog().rejected.empty());
+        const auto readme = themes.getChildFile ("README.txt").loadFileAsString();
+        themes.getChildFile ("README.txt").replaceWithText ("changed by the person");  // never overwritten
+        CHECK (ui::theme() == sqn::neonCyberTheme() && tm.activeKey() == "neon-cyber");
+
+        // The fonts are the bundled files, not a fallback.
+        auto family = [] (const juce::Font& f) { return f.getTypefacePtr() != nullptr ? f.getTypefacePtr()->getName() : juce::String(); };
+        CHECKM (family (ui::uiFont (12.0f)).contains ("Space Grotesk") && family (ui::mono (12.0f)).contains ("JetBrains Mono"), "neon fonts: '%s' '%s'", family (ui::uiFont (12.0f)).toRawUTF8(), family (ui::mono (12.0f)).toRawUTF8());
+
+        // Switching: everything restyles, the choice is stored, nothing else changes (not the patch, no host parameter).
+        const std::string before = proc.session().save();
+        const int paramsBefore = static_cast<int> (proc.hostParams().size());
+        auto menu = ed.buildThemeMenu();
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (menu, items);
+        int themeItems = 0;
+        for (auto& [text, id] : items)
+            themeItems += id >= 1000 && id < 2000;
+        CHECK (themeItems == 3);
+        const char* const ids[] = { "neon-cyber", "industrial", "oszilloskop" };
+        const char* const uiFonts[] = { "Space Grotesk", "Barlow Condensed", "Share Tech Mono" };
+        const char* const monoFonts[] = { "JetBrains Mono", "IBM Plex Mono", "Share Tech Mono" };
+        ed.showTab (1);
+        for (int round = 0; round < 2; ++round)
+            for (int i = 0; i < 3; ++i)
+            {
+                ed.applyThemeChoice (1000 + i);
+                ed.refreshNow();
+                CHECK (ui::theme().id == ids[i] && tm.activeKey() == ids[i] && ui::UserSettings::get ("theme") == ids[i]);
+                CHECK (ed.getLookAndFeel().findColour (juce::TextButton::buttonColourId) == ui::col::raised());
+                CHECK (ed.getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId) == ui::col::bg());
+                CHECKM (family (ui::uiFont (12.0f)).contains (uiFonts[i]) && family (ui::mono (12.0f)).contains (monoFonts[i]), "theme %s fonts: '%s' '%s'", ids[i], family (ui::uiFont (12.0f)).toRawUTF8(), family (ui::mono (12.0f)).toRawUTF8());
+                checkAllColoursFromTheme (ed, ids[i]);
+                CHECK (ed.themeButtonText().isNotEmpty());
+                if (round == 0)
+                {
+                    shot (ed, (std::string ("switched-") + ids[i]).c_str());
+                    ed.showTab (0);
+                    shot (ed, (std::string ("switched-") + ids[i] + "-sound").c_str());
+                    ed.showTab (1);
+                }
+            }
+        ed.showTab (0);
+        CHECK (proc.session().save() == before);                          // a theme is no part of the patch
+        CHECK (proc.session().save().find ("theme") == std::string::npos);
+        CHECK (static_cast<int> (proc.hostParams().size()) == paramsBefore);
+        ed.applyPresetChoice (4);                                         // loading a preset does not touch the look
+        CHECK (ui::theme().id == "oszilloskop");
+        ed.applyPresetChoice (1);
+
+        // A theme change with the help open lays the page out again, in the new colours.
+        CHECK (ed.showHelpPage ("reference/index.md"));
+        ed.applyThemeChoice (1000);
+        CHECK (ed.helpPanel() != nullptr);
+        shot (ed, "help-open-after-theme-change");
+        ed.closeHelp();
+
+        // User themes: found, offered, applied; a half-saved file keeps the last valid theme (no jump to Neon Cyber).
+        write ("mine.json", userTheme ("mine", red));
+        write ("_ignored.json", userTheme ("ignored", red));
+        write (".hidden.json", "not json at all");
+        tm.rescanNow();
+        CHECK (tm.catalog().entries.size() == 4 && tm.catalog().find ("user:mine") != nullptr && tm.catalog().find ("user:ignored") == nullptr);
+        ed.applyThemeChoice (1003);
+        CHECK (tm.activeKey() == "user:mine" && ui::theme().accent == red && ui::col::accent() == ui::toColour (red));
+        CHECK (ui::UserSettings::get ("theme") == "user:mine" && ui::UserSettings::get ("themeFile") == "mine.json");
+        checkAllColoursFromTheme (ed, "user theme");
+        shot (ed, "user-theme");
+
+        const auto good = userTheme ("mine", red);
+        write ("mine.json", good.substr (0, good.size() / 2));  // saved half way
+        tm.rescanNow();
+        CHECK (ui::theme().accent == red && tm.activeKey() == "user:mine");
+        CHECKM (ed.statusText().contains ("SQN-T001"), "status: %s", ed.statusText().toRawUTF8());
+        CHECK (ed.statusHelpVisible() && ed.statusHelpFile() == "SQN-T001.md" && SqnEditor::hasHelpPage ("SQN-T001.md"));
+        shot (ed, "user-theme-broken-file");
+        write ("mine.json", good);
+        tm.rescanNow();
+        CHECK (ui::theme().accent == red);
+
+        // One broken token: only this token takes the Neon Cyber value, the theme stays and carries a warning.
+        std::string bad = good;
+        bad.replace (bad.find ("\"accent\": \"#FF2020\""), 19, "\"accent\": \"red\"");
+        write ("mine.json", bad);
+        tm.rescanNow();
+        CHECK (ui::theme().accent == sqn::neonCyberTheme().accent && ui::theme().signalAudio == red && tm.activeKey() == "user:mine");
+        CHECK (ed.statusText().contains ("SQN-T004") && ed.statusText().contains ("accent"));
+        CHECK (! tm.catalog().find ("user:mine")->diagnostics.empty());
+        int warnItems = 0;
+        {
+            std::vector<std::pair<juce::String, int>> its;
+            collectItems (ed.buildThemeMenu(), its);
+            for (auto& [text, id] : its)
+                warnItems += id >= 4000;
+        }
+        CHECK (warnItems == 1);
+        ed.applyThemeChoice (4000);  // the note in the menu shows the message again, with its help page
+        CHECK (ed.statusText().contains ("SQN-T004") && ed.statusHelpFile() == "SQN-T004.md");
+        shot (ed, "user-theme-broken-token");
+
+        // The id inside the file is edited: the theme follows the file.
+        write ("mine.json", userTheme ("renamed", red));
+        tm.rescanNow();
+        CHECK (tm.activeKey() == "user:renamed" && tm.selectedKey() == "user:renamed" && ui::UserSettings::get ("theme") == "user:renamed");
+        // The file disappears: the theme in use stays, with a message.
+        themes.getChildFile ("mine.json").deleteFile();
+        tm.rescanNow();
+        CHECK (ui::theme().accent == red && ed.statusText().contains ("SQN-T001"));
+        // A second file with the same id: the first by name wins, the second is not offered (SQN-T003).
+        write ("a-first.json", userTheme ("twin", red));
+        write ("b-second.json", userTheme ("twin", sqn::Rgba { 0x20, 0xFF, 0x20 }));
+        tm.rescanNow();
+        CHECK (tm.catalog().find ("user:twin") != nullptr && tm.catalog().find ("user:twin")->file == "a-first.json");
+        bool t003 = false;
+        for (const auto& r : tm.catalog().rejected)
+            t003 = t003 || (r.file == "b-second.json" && r.diagnostics.size() == 1 && r.diagnostics[0].code == "SQN-T003");
+        CHECK (t003);
+        // A user theme with the id of a built-in one never replaces it; the name gets "(eigene)".
+        write ("c-neon.json", userTheme ("neon-cyber", sqn::Rgba { 0x20, 0xFF, 0x20 }));
+        tm.rescanNow();
+        CHECK (tm.catalog().entries[0].builtin && tm.catalog().entries[0].theme == sqn::neonCyberTheme());
+        CHECK (tm.catalog().find ("user:neon-cyber")->displayName (sqn::Lang::De).find ("(eigene)") != std::string::npos);
+        // Limits: the 65th file and a file over 256 KB are skipped / refused without reading.
+        write ("zz-big.json", std::string (sqn::kMaxThemeFileBytes + 10, ' '));
+        tm.rescanNow();
+        bool big = false;
+        for (const auto& r : tm.catalog().rejected)
+            big = big || (r.file == "zz-big.json" && r.diagnostics[0].code == "SQN-T001");
+        CHECK (big);
+        themes.getChildFile ("zz-big.json").deleteFile();
+        for (int i = 0; i < 70; ++i)
+            write (("many-" + std::string (i < 10 ? "0" : "") + std::to_string (i) + ".json").c_str(), userTheme (("many" + std::to_string (i)).c_str(), red));
+        tm.rescanNow();
+        CHECK (tm.catalog().entries.size() + tm.catalog().rejected.size() <= 3 + static_cast<size_t> (sqn::kMaxThemeFiles));
+        for (auto& f : themes.findChildFiles (juce::File::findFiles, false, "many-*.json"))
+            f.deleteFile();
+        themes.getChildFile ("a-first.json").deleteFile();
+        themes.getChildFile ("b-second.json").deleteFile();
+        themes.getChildFile ("c-neon.json").deleteFile();
+
+        // Glow: off draws nothing and caches nothing; weak is half as strong as full; the user's choice wins over the theme.
+        ed.applyThemeChoice (1000);
+        const juce::Rectangle<float> shape (30.0f, 20.0f, 60.0f, 14.0f);
+        auto glowPixels = [&] (int minAlpha, int* maxAlpha = nullptr)
+        {
+            juce::Image img (juce::Image::ARGB, 120, 60, true);
+            juce::Graphics g (img);
+            ui::GlowCache cache;
+            cache.paint (g, shape, 3.0f, ui::col::accent(), 1.0f);
+            if (maxAlpha != nullptr)
+            {
+                *maxAlpha = 0;
+                for (int y = 0; y < img.getHeight(); ++y)
+                    for (int x = 0; x < img.getWidth(); ++x)
+                        *maxAlpha = juce::jmax (*maxAlpha, static_cast<int> (img.getPixelAt (x, y).getAlpha()));
+            }
+            return litPixels (img, minAlpha);
+        };
+        int full = 0, weak = 0, off = 0;
+        tm.setGlow (2);
+        const int fullPixels = glowPixels (4, &full);
+        tm.setGlow (1);
+        glowPixels (4, &weak);
+        tm.setGlow (0);
+        const int offPixels = glowPixels (1, &off);
+        CHECKM (fullPixels > 200 && full > 20 && off == 0 && offPixels == 0 && weak > 0 && weak < full, "glow: full %d px (max %d), weak max %d, off %d px", fullPixels, full, weak, offPixels);
+        CHECK (ui::glowStrength() == 0.0f && ui::UserSettings::get ("glow") == "0");
+        tm.setGlow (2);
+        ed.applyThemeChoice (1001);  // Industrial has glow strength 0: nothing even at "Voll"
+        CHECK (ui::glowStrength() == 0.0f && glowPixels (1) == 0);
+        ed.applyThemeChoice (1000);
+
+        // Background and decoration come from the theme (pictures show them; here: they draw something, or nothing for "none").
+        for (int i = 0; i < 3; ++i)
+        {
+            ed.applyThemeChoice (1000 + i);
+            juce::Image img (juce::Image::ARGB, 200, 100, true);
+            juce::Graphics g (img);
+            ui::paintBackground (g, img.getBounds());
+            CHECKM (litPixels (img, 1) > 20, "theme %s: background pattern", ids[i]);
+            juce::Image strip (juce::Image::ARGB, 200, 4, true);
+            juce::Graphics gs (strip);
+            ui::paintDecoration (gs, strip.getBounds());
+            CHECKM ((litPixels (strip, 1) > 0) == (std::string (ids[i]) == "industrial"), "theme %s: decoration", ids[i]);
+        }
+        ed.applyThemeChoice (1000);
+        base.reset();
+    }
+
+    // Start with a chosen theme that is gone: Neon Cyber with one message; the choice is kept and works again when the file is back.
+    write ("mine.json", userTheme ("mine", red));
+    ui::UserSettings::set ("theme", "user:mine");
+    ui::UserSettings::set ("themeFile", "mine.json");
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        CHECK (ui::theme().accent == red && ed.themeManager().activeKey() == "user:mine");
+        base.reset();
+    }
+    themes.getChildFile ("mine.json").deleteFile();
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& tm = ed.themeManager();
+        CHECK (ui::theme() == sqn::neonCyberTheme() && tm.activeKey() == "neon-cyber");
+        CHECKM (ed.statusText().contains ("SQN-T001") && ed.statusHelpVisible(), "status: %s", ed.statusText().toRawUTF8());
+        CHECK (ui::UserSettings::get ("theme") == "user:mine");  // not overwritten
+        shot (ed, "start-theme-missing");
+        write ("mine.json", userTheme ("mine", red));
+        tm.rescanNow();
+        CHECK (tm.activeKey() == "user:mine" && ui::theme().accent == red);
+        base.reset();
+    }
+    // A theme file that is broken at the start: Neon Cyber, the message names the file.
+    write ("mine.json", "{ \"format\": 1,");
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        CHECK (ui::theme() == sqn::neonCyberTheme());
+        CHECK (ed.statusText().contains ("mine.json") && ed.statusText().contains ("SQN-T001"));
+        base.reset();
+    }
+    themes.getChildFile ("mine.json").deleteFile();
+    ui::UserSettings::set ("theme", "neon-cyber");
+}
+}  // namespace
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::File root (argc > 1 ? argv[1] : ".");
+    juce::File shotBase;
+    if (argc > 2)
+        shotBase = juce::File (argv[2]);
+    if (std::getenv ("SQN_USER_DIR") == nullptr)  // run by hand: never touch the real settings and Themes folder
+        setenv ("SQN_USER_DIR", juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sqn-ui-tests-user").getFullPathName().toRawUTF8(), 1);
+    juce::File (std::getenv ("SQN_USER_DIR")).deleteRecursively();
+    std::printf ("ui tests: language %s\n", ui::lang() == sqn::Lang::De ? "de" : "en");
+    for (const char* id : { "neon-cyber", "industrial", "oszilloskop" })
+    {
+        std::printf ("ui tests: theme %s\n", id);
+        ui::UserSettings::set ("theme", id);
+        shotDir = shotBase == juce::File() ? juce::File() : shotBase.getChildFile (id);
+        shotNo = 0;
+        runSuite (root, id);
+    }
+    shotDir = shotBase == juce::File() ? juce::File() : shotBase.getChildFile ("themes");
+    shotNo = 0;
+    themeTests (root);
     std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

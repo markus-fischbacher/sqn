@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Fehlerkatalog: Parser, Prüfer, Befehle und Dateien
+# Fehlerkatalog: Parser, Prüfer, Befehle, Dateien und Themes
 
-Jede Meldung von Parser, Prüfer, Befehlsschicht und Patch-Datei hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
+Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
 
 | Fehler-ID | Titel |
 |---|---|
@@ -80,3 +80,11 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht und Patch-Datei hat eine feste 
 | [SQN-F014](SQN-F014.md) | Ungültiger Wert |
 | [SQN-F015](SQN-F015.md) | Unbekannter Eintrag (Warnung) |
 | [SQN-F016](SQN-F016.md) | Umstellung fehlgeschlagen |
+| [SQN-T001](SQN-T001.md) | Theme-Datei nicht lesbar |
+| [SQN-T002](SQN-T002.md) | Theme-Format unbekannt |
+| [SQN-T003](SQN-T003.md) | Pflichtangabe im Theme fehlt |
+| [SQN-T004](SQN-T004.md) | Theme-Wert fehlerhaft |
+| [SQN-T005](SQN-T005.md) | Schrift nicht verfügbar |
+| [SQN-T006](SQN-T006.md) | Unbekannter Eintrag im Theme |
+| [SQN-T007](SQN-T007.md) | Kontrast zu niedrig |
+| [SQN-T008](SQN-T008.md) | Mitgeliefertes Theme ungültig |

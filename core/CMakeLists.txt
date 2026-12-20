@@ -78,6 +78,18 @@ foreach(_id IN LISTS SQN_FACTORY_PRESETS)
 endforeach()
 file(GENERATE OUTPUT ${SQN_FACTORY_INC} CONTENT "${_sqn_inc}")
 
+# Built-in themes (themes/*.json) are embedded as text too: the files are the single source (id = file name). Order = menu order.
+set(SQN_BUILTIN_THEMES neon-cyber industrial oszilloskop)
+set(SQN_THEMES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../themes)
+set(SQN_THEMES_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/builtin_themes.inc)
+set(_sqn_theme_inc "")
+foreach(_id IN LISTS SQN_BUILTIN_THEMES)
+    file(READ ${SQN_THEMES_DIR}/${_id}.json _bytes)
+    string(APPEND _sqn_theme_inc "{\"${_id}\", R\"SQNTHEME(${_bytes})SQNTHEME\"},\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SQN_THEMES_DIR}/${_id}.json)
+endforeach()
+file(GENERATE OUTPUT ${SQN_THEMES_INC} CONTENT "${_sqn_theme_inc}")
+
 add_library(sqn_core STATIC
     src/errors.cpp
     src/formula.cpp
@@ -94,6 +106,7 @@ add_library(sqn_core STATIC
     src/patch_file.cpp
     src/ui_logic.cpp
     src/markdown.cpp
+    src/theme.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -250,3 +263,9 @@ add_executable(sqn_markdown_tests tests/markdown_test.cpp)
 target_link_libraries(sqn_markdown_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_markdown_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_markdown_tests COMMAND sqn_markdown_tests)
+
+# Theme loader (JUCE-free): format, limits, fallbacks, catalogue, and the contrast rule for the shipped themes (SPEC-themes).
+add_executable(sqn_theme_tests tests/theme_test.cpp)
+target_link_libraries(sqn_theme_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_theme_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_theme_tests COMMAND sqn_theme_tests)

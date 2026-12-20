@@ -47,7 +47,12 @@ if(NOT SQN_HELP_OLD STREQUAL SQN_HELP_CPP)
     file(WRITE ${SQN_HELP_OUT} "${SQN_HELP_CPP}")
 endif()
 
-target_sources(sqn_plugin PRIVATE PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp SidePanels.cpp ${SQN_HELP_OUT})
+# The bundled fonts (src/plugin/fonts, SIL OFL 1.1, unmodified; licence texts in fonts/licenses and THIRD_PARTY_LICENSES.md) as binary data.
+file(GLOB SQN_FONT_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf)
+juce_add_binary_data(sqn_fonts NAMESPACE SqnFontData SOURCES ${SQN_FONT_FILES})
+
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp SidePanels.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp)
+target_sources(sqn_plugin PRIVATE ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_plugin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_compile_definitions(sqn_plugin PUBLIC
@@ -57,7 +62,7 @@ target_compile_definitions(sqn_plugin PUBLIC
     JUCE_VST3_COMPONENT_CLASS="${SQN_VST3_COMPONENT_CLASS}")
 
 target_link_libraries(sqn_plugin
-    PRIVATE juce::juce_audio_utils
+    PRIVATE juce::juce_audio_utils sqn_fonts
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 if(TARGET sqn_core)
@@ -72,17 +77,24 @@ foreach(fmt VST3 AU Standalone)
 endforeach()
 
 # UI tests: create the editor in-process, drive it through the component API like a person would, check the document, the
-# sound, the messages and the layout, and write a PNG of every state (build/.../ui-shots/<language>/, for people to look at).
+# sound, the messages and the layout, and write a PNG of every state (build/.../ui-shots/<language>/<theme>/, for people to look at).
+# The whole run is repeated for each built-in theme.
 # The sources are compiled into the test itself (the plugin's static library would pull the JUCE modules in twice).
 juce_add_console_app(sqn_ui_tests PRODUCT_NAME "sqn_ui_tests")
-target_sources(sqn_ui_tests PRIVATE ui_tests.cpp PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp SidePanels.cpp ${SQN_HELP_OUT})
+target_sources(sqn_ui_tests PRIVATE ui_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_ui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sqn_ui_tests PRIVATE JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn::core juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn::core juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 foreach(lang de en)
     add_test(NAME sqn_ui_tests_${lang} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang})
-    set_tests_properties(sqn_ui_tests_${lang} PROPERTIES ENVIRONMENT SQN_LANG=${lang})
+    # SQN_USER_DIR: the test must never read or write the real user settings and Themes folder.
+    set_tests_properties(sqn_ui_tests_${lang} PROPERTIES ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}")
 endforeach()
+
+# No component may have colours or fonts of its own (SPEC-oberflaeche section 1): a scan of the UI sources.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME sqn_no_hardcoded_colours COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_no_hardcoded_colours.py ${PROJECT_SOURCE_DIR})
+endif()
 
 # Host test: loads the BUILT VST3 and AU bundles through JUCE's plug-in hosting (like a DAW) and checks sound, parameters,
 # state and voice rules in the real binaries. Hosting is enabled for this target only; the plug-in itself never hosts anything.
@@ -93,3 +105,5 @@ target_link_libraries(sqn_host_tests PRIVATE juce::juce_audio_utils sqn::core ju
 add_dependencies(sqn_host_tests sqn_plugin_VST3 sqn_plugin_AU)
 add_test(NAME sqn_host_tests COMMAND sqn_host_tests ${PROJECT_SOURCE_DIR}
     "$<TARGET_BUNDLE_DIR:sqn_plugin_VST3>" "$<TARGET_BUNDLE_DIR:sqn_plugin_AU>")
+# The host test creates editors too: keep it away from the real user settings and Themes folder.
+set_tests_properties(sqn_host_tests PROPERTIES ENVIRONMENT "SQN_USER_DIR=${CMAKE_BINARY_DIR}/host-tests-user")

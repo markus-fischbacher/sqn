@@ -110,20 +110,19 @@ Der Arp nutzt die Rolle Note-Index (seit Paket 4, Schritt c, SPEC 1.0.7): **Gate
 
 ### Preset-Checkliste (automatisch, `sqn_measure_tests`)
 
-Je Preset: Testnote unter dem Ceiling und ohne Gleichanteil; mono-kompatibel unter 150 Hz (vierte Ordnung Tiefpass, Akkord C1 G1 C2 E2, Mono-Summe höchstens 1 dB unter der mittleren Kanalleistung); Retrigger, Stimmen-Diebstahl und Note-Off ohne Knackser (Detektor wie oben); Tonumfang C-1 bis C8 bei Anschlagstärke 1 und 127 endlich und unter dem Ceiling; 44,1 und 96 kHz gleich (±0,5 dB, ±5 % Spektralschwerpunkt). Ergebnis (Stand 2026-12-20): alle bestanden, mit zwei bekannten Befunden.
+Je Preset: Testnote unter dem Ceiling und ohne Gleichanteil; mono-kompatibel unter 150 Hz (vierte Ordnung Tiefpass, Akkord C1 G1 C2 E2, Mono-Summe höchstens 1 dB unter der mittleren Kanalleistung); Retrigger, Stimmen-Diebstahl und Note-Off ohne Knackser (Detektor wie oben); Tonumfang C-1 bis C8 bei Anschlagstärke 1 und 127 endlich und unter dem Ceiling; 44,1 und 96 kHz gleich (±0,5 dB, ±5 % Spektralschwerpunkt). Ergebnis (Stand 2026-12-20, nach den Korrekturen aus Paket 4 Schritt c): alle bestanden, ohne Ausnahme. Die Diebstahl-Spalte zeigt die neuen Werte, die beiden früheren Befunde (Pad 17,55, Init 1,38) sind behoben.
 
 | Preset | Mono < 150 Hz (Summe / Korrelation) | Retrigger | Diebstahl | Note-Off | Tonumfang, schlechteste Spitze | 44,1 / 96 kHz |
 | --- | --- | --- | --- | --- | --- | --- |
-| Init | 0,00 dB / 1,000 | 0,26 | **1,38 (bekannt)** | 0,07 | −5,84 | +0,00 / −0,02 dB |
+| Init | 0,00 dB / 1,000 | 0,26 | 0,23 | 0,07 | −5,84 | +0,00 / −0,02 dB |
 | Kick | 0,00 dB / 1,000 | 0,68 | 0,67 | 0,02 | −1,50 | +0,00 / −0,02 dB |
 | Bass | 0,00 dB / 1,000 | 0,36 | 0,38 | 0,25 | −4,85 | +0,00 / −0,02 dB |
 | Arp | 0,00 dB / 1,000 | 0,21 | 0,45 | 0,58 | −5,66 | −0,03 / −0,02 dB |
-| Pad | −0,02 dB / 0,989 | 0,08 | **17,55 (bekannt)** | 0,08 | −14,92 | +0,00 / −0,02 dB |
+| Pad | −0,02 dB / 0,989 | 0,08 | 0,01 | 0,08 | −14,92 | +0,00 / −0,02 dB |
 
 (Knackser-Zahlen: Verhältnis Schritt zu Erlaubtem, höchstens 1,0 ist bestanden.)
 
-- **Pad, Diebstahl:** der bekannte Befund der Engine (Unison-Weiche, siehe oben). Mit dem höheren Pegel des Presets (Patch-Gain) ist der Schritt proportional größer (0,040 statt 0,022); der Test rechnet das heraus.
-- **Init, Diebstahl:** Die lineare 2-ms-Ausblendung eines lauten, gehaltenen tiefen Sinus endet in einem Knick der Steigung (zweite Differenz 0,005 = −46 dBFS, kein Sprung). Das Verhältnis 1,38 liegt knapp über der Grenze, weil der Maßstab (Noten allein) bei einem reinen Sinus sehr klein ist. Vermutlich unhörbar; ob eine Ausblendung mit Kosinus-Kurve nötig ist, entscheidest du nach dem Hören (Engine-Änderung, nicht in diesem PR).
+- **Diebstahl (Pad, Init):** früher 17,55 und 1,38, behoben durch die Ausblendung hinter Weiche und Pan mit Kosinus-Kurve (Abschnitt „Befund: Knackser bei Unison“ oben).
 
 ### Maxx hört (nicht von mir entscheidbar)
 

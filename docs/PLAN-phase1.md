@@ -4,6 +4,56 @@
 
 Dieser Plan konkretisiert Phase 1 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Wo der Plan etwas offen lässt, steht es unter „Entscheidungen, die du unterwegs triffst“. Gilt wie immer nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
 
+## Stand 20.12.2026
+
+Alle Pakete bis auf Paket 12 (Dein Hörtest, Live, Logic) sind gebaut und gemergt. Das Phase-1-Gate ist **nicht** bestanden: es fehlen Deine Hörprobe und der Host-Test (`docs/TESTPROTOKOLL-phase1.md`).
+
+| Paket | Stand | PRs |
+| --- | --- | --- |
+| 1 Produkt-Gerüst | erledigt | #29 |
+| 2 Sprachkern (Funktionen, Operatoren mit Zustand, Fehler-IDs, Fuzzing) | erledigt | #28, #30, #31, #32 |
+| 3 Kostenregel | erledigt | #40 |
+| 4 Engine (Stimmen und Modi, Filter, Unison, Ausgangsstufe, Note-Index) | erledigt | #33, #35, #42 |
+| 5 Befehlsschicht | erledigt | #34 |
+| 6 Parameter-Pool | erledigt (Live-Prüfung steht im Testprotokoll, Schritt 5) | #36 |
+| 7 Speichern und Laden | erledigt (Live-Prüfung: Schritt 9) | #37 |
+| 8 Einfache Oberfläche | erledigt (Tastatur in Live und Logic: Schritte 3 und 12) | #39 |
+| 9 Presets (Init, Kick, Bass, Arp, Pad) | erledigt, Pegel **vorläufig** | #41 |
+| 10 Messtests | Render-Werkzeug, Messtests, RealtimeSanitizer-Job erledigt (#38); `pluginval` und `auval` laufen in der CI seit Paket 1; **VST3-Validator** in der CI mit diesem Stand (Steinberg `validator`, SDK 3.8.0, 47 Tests bestanden) | #38, dieser PR |
+| 11 Texte (Fehlerkatalog, Referenz, README) | erledigt | #32, #43 |
+| 12 Abschluss | **offen**: Hörprobe, Live, Logic, Eintrag in `PLAN.md` | – |
+
+### Entscheidungen, die der Hauptthread über Nacht in Deinem Auftrag getroffen hat
+
+Bitte prüfen. Jede Entscheidung ist änderbar, die Fundstelle steht dabei.
+
+1. **Latenz bleibt 0**, ohne Meldung (Verzögerung der Oversampling-Filter unter 0,1 ms). Siehe Paket 4 oben und `core/README.md`, „Latency“.
+2. **Patch-Tausch ist von der Blockgrößen-Gleichheit ausgenommen** (er kommt aus der Oberfläche, nicht aus der Zeitleiste). `core/README.md`, „Determinism rules“; SPEC 1.0.4.
+3. **`saw` startet bei 0** (Du hast das entschieden), SPEC „Klarstellungen zur Funktionsbibliothek“.
+4. **Legato behält die Anschlagstärke des ersten Anschlags**, ein Legato-Übergang ist keine neue Note. SPEC „Stimmen-Modi und Eingänge“.
+5. **Delay-Grenzen:** 0,1 s bei Audio-Rate, 1 s bei Control-Rate, Speicher für 192 kHz bemessen, höchstens 16 Operatoren mit Zustand je Slot. SPEC „Operatoren mit Zustand (1.0.2)“.
+6. **Stimmen-Pool 64** (32 klingende plus bis zu 32 ausblendende), Patches mit Delay begrenzen auf 32 Stimmen. SPEC „Operatoren mit Zustand“, Zeile „Speicher von `delay`“.
+7. **Patch-Dateiformat:** JSON, `.sqnpatch`, ein Format für Datei und Plugin-Zustand, eigener strenger JSON-Leser. **Datenverlust-Regel:** ein fehlgeschlagenes Laden behält die Rohdaten, `save()` gibt sie unverändert zurück, bis wirklich etwas bearbeitet wurde (kaputte oder neuere Projekte gehen nie verloren). `docs/SPEC-patchformat-v1.0.md`, Abschnitte 2 und 10.
+8. **Unbekannte Felder** im Patch werden ignoriert und mit Warnung `SQN-F015` gemeldet, aber beim Speichern **nicht** aufgehoben. Unbekannte Reglerschlüssel (`k65`) sind ein Fehler. SPEC Patchformat, Abschnitt 6.
+9. **Kostenregel:** Gewichte an der echten Engine gemessen, Sicherheitsfaktor **1,15**, Budget 5208 ns je Ausgabesample (32 Stimmen, 48 kHz, 25 % eines M3-Pro-Kerns). Die Stimmen-Obergrenze **skaliert mit der Abtastrate** des Hosts (96 kHz etwa halb, 192 kHz etwa ein Viertel), die **Ablehnung** (`SQN-P033`) gilt fest bei 48 kHz, damit ein Patch nicht wegen der Rate des Hosts ungültig wird. Gelb: `SQN-P034`. SPEC „Rechenkosten und Stimmenzahl“, `core/README.md`, „Cost rule“.
+10. **Automatische Überabtastung:** 1×, 2× oder 4× nach fester Regel aus der Formel (Regler zählen als 30), 8× nie automatisch; ein gesetzter Faktor gilt immer. SPEC „Automatischer Oversampling-Faktor (1.0.5)“.
+11. **Note-Index:** Rolle ohne Zugriff auf `freq` und andere Slots (`SQN-P035`), Wert wird gerundet und gehalten, Skalentabelle (chromatisch, Dur, natürliches und harmonisches Moll, Dorisch, Phrygisch, zwei Pentatoniken, zwei Dreiklänge), Einstellungen `scale` und `scale_root`. Der Arp nutzt sie (natürlich Moll, C). SPEC „Note-Index und Skalen (1.0.7)“.
+12. **Pegel-Normalisierung** über eine eigene Einstellung `patch_gain_db` (−24 bis +24 dB, nicht automatisierbar), nie über Formel oder Master; der Master bleibt Dein Lautstärkeregler (−6,02 dB Standard). `docs/messwerte-phase1.md`, „Factory-Presets“.
+13. **Vorläufige Pegelziele:** Spitze −6 dBFS, Kick (Tag `percussion`) −3 dBFS, Limiter-Ceiling −1 dBFS. Ob zusätzlich nach Lautheit normalisiert wird: Vorschlag nein (Init und Arp liegen 13 LU auseinander).
+14. **Verlaufstiefe 200** für Rückgängig/Wiederholen (`core/include/sqn/session.h`).
+15. **Parameterliste und Reihenfolge für den Host sind eingefroren** (`core/include/sqn/host_params.h`, Test `host_param_ids.txt`): Macros, feste Regler, dann der Pool, nie umsortiert oder wiederverwendet.
+16. **Das Stimmen-Ausblenden** (2 ms) liegt hinter Weiche und Pan und folgt einer Kosinus-Kurve (behebt einen echten Knackser beim Pad). SPEC 1.0.7.
+17. **VST3-Validator:** läuft im Job „Product macOS arm64“ (kein eigener Job), SDK-Tag `v3.8.0_build_66` (dieselbe Version wie in JUCE eingebettet), nur Testwerkzeug, nicht ausgeliefert, MIT-Lizenz (`THIRD_PARTY_LICENSES.md`).
+
+### Offen
+
+- **Dein Hörtest** (`docs/TESTPROTOKOLL-phase1.md`, Abschnitte 2 und 10): Pegelziele; **Aliasing-Grenzwert**: Messwert im schlechtesten Fall 4× **−48,1 dB** (Grundton 10 kHz, `tanh(27·x)`), 8× **−60,8 dB** (Vorschlag 60 dB gilt für 8×); Filterwerte von Bass und Pad (Prototypwerte, nicht nach Gehör); Klang des Arp.
+- **Test in Live (VST3 und AU), danach Logic (AU)**, dann Eintrag in `PLAN.md` (Gate-Tabelle, Stand-Block) und erst dann gilt Phase 1 als bestanden.
+- Die **Kosten-Gewichte** auf einem ruhigen Rechner noch einmal messen, bevor die Beta kommt (die Messung lief auf einem Rechner, der parallel baute).
+- **`-Wconversion`-Aufräumen** im Kern.
+- **Fuzzing erweitern** um Stimmen-Modi und Ereignisse (heute: Formeln, Patches, Dateien).
+- **Oberflächentexte** in eine Tabelle (heute stehen die Texte als `tr(de, en)` im Code, Phase 2 braucht eine Quelle).
+
 ## Ziel und Gate
 
 **Meilenstein M1 „Klingt“:** Kick, Bass und Arp aus Presets, im Standalone und in Live spielbar, am Ende der Phase auch in Logic. Dazu eine Hörprobe für dich.

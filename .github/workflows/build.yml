@@ -33,6 +33,9 @@ jobs:
       JUCE_TAG: '9.0.7' # keep in sync with CMakeLists.txt
       # pluginval is a separate GPLv3 tool, downloaded and run as a program, never linked or shipped.
       PLUGINVAL_TAG: 'v1.0.4'
+      # Steinberg VST3 SDK (MIT since 3.8), only its `validator` test program is built here. Never linked or shipped.
+      # JUCE 9.0.7 bundles SDK 3.8.0 without the hosting samples, so we fetch the same version in full.
+      VST3SDK_TAG: 'v3.8.0_build_66'
     steps:
       - if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v7
@@ -77,6 +80,26 @@ jobs:
           pv=./pluginval.app/Contents/MacOS/pluginval
           $pv --strictness-level 5 --validate ~/Library/Audio/Plug-Ins/VST3/"Sine Qua Non.vst3"
           $pv --strictness-level 5 --validate ~/Library/Audio/Plug-Ins/Components/"Sine Qua Non.component"
+      - if: needs.changes.outputs.code == 'true'
+        name: Cache VST3 validator
+        id: validator-cache
+        uses: actions/cache@v6
+        with:
+          path: build/vst3-validator
+          key: vst3-validator-${{ env.VST3SDK_TAG }}-${{ runner.arch }}
+      - if: needs.changes.outputs.code == 'true' && steps.validator-cache.outputs.cache-hit != 'true'
+        name: Build VST3 validator
+        run: |
+          git clone -q --depth 1 --branch "$VST3SDK_TAG" --recurse-submodules --shallow-submodules \
+            https://github.com/steinbergmedia/vst3sdk.git build/vst3sdk
+          cmake -S build/vst3sdk -B build/vst3sdk/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF -DSMTG_ENABLE_VST3_HOSTING_EXAMPLES=ON \
+            -DSMTG_CREATE_PLUGIN_LINK=OFF -DSMTG_RUN_VST_VALIDATOR=OFF
+          cmake --build build/vst3sdk/b --target validator
+          mkdir -p build/vst3-validator && cp build/vst3sdk/b/bin/Release/validator build/vst3-validator/
+      - if: needs.changes.outputs.code == 'true'
+        name: VST3 validator (Steinberg)
+        run: build/vst3-validator/validator build/product/src/plugin/sqn_plugin_artefacts/Release/VST3/"Sine Qua Non.vst3"
 
   # Linux builds only the JUCE-free parts (sqn_core and its tests, once core/ exists). The plugin needs many
   # system libraries (X11, ALSA, freetype ...) that we do not support or test on Linux.

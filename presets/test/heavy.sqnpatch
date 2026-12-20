@@ -1,0 +1,62 @@
+{
+ "format": "sqn-patch",
+ "formatVersion": 1,
+ "languageVersion": 1,
+ "name": "Heavy test",
+ "meta": {
+  "description": "Test patch for the cost rule: many pow() calls in an 8x shaper. SQN must play fewer voices and show the yellow message SQN-P034. Not a factory preset.",
+  "tags": [
+   "test"
+  ]
+ },
+ "settings": {
+  "unison": 2,
+  "unison_detune_cents": 20,
+  "unison_width": 0.8,
+  "filter_resonance": 0.15,
+  "polyphony": 16,
+  "voice_mode": 0,
+  "glide_time": 0,
+  "pitch_bend_range": 2,
+  "tuning_a4": 440,
+  "filter_type": 0,
+  "master_gain_db": -6.020599913279624,
+  "limiter_ceiling_db": -1,
+  "patch_gain_db": 0,
+  "scale": 0,
+  "scale_root": 0
+ },
+ "slots": [
+  {
+   "id": 1,
+   "role": "amp",
+   "formula": "clamp(t * 20, 0, 1) * (gate + (1 - gate) * exp(-t_off * 4))"
+  },
+  {
+   "id": 2,
+   "role": "osc",
+   "formula": "0.12 * (pow(abs(sin(tau * 1 * ph)), 1.1) / 1 + pow(abs(sin(tau * 2 * ph)), 1.2) / 2 + pow(abs(sin(tau * 3 * ph)), 1.3) / 3 + pow(abs(sin(tau * 4 * ph)), 1.4) / 4 + pow(abs(sin(tau * 5 * ph)), 1.5) / 5 + pow(abs(sin(tau * 6 * ph)), 1.6) / 6 + pow(abs(sin(tau * 7 * ph)), 1.7) / 7 + pow(abs(sin(tau * 8 * ph)), 1.8) / 8)"
+  },
+  {
+   "id": 3,
+   "role": "shaper",
+   "formula": "tanh(k1 * x) + 0.2 * tanh(k1 * pow(abs(x), 0.5)) + 0.1 * tanh(k1 * pow(abs(x), 0.7))",
+   "oversample": 8
+  },
+  {
+   "id": 4,
+   "role": "filter",
+   "formula": "60 + 20 * sin(tau * 0.5 * t)"
+  }
+ ],
+ "knobs": {
+  "k1": {
+   "value": 3,
+   "default": 3,
+   "min": 0.1,
+   "max": 30
+  }
+ },
+ "macros": {},
+ "bindings": []
+}

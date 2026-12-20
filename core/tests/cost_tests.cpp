@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -15,6 +17,7 @@
 #include "sqn/engine.h"
 #include "sqn/patches.h"
 #include "sqn/session.h"
+#include "sqn/ui_logic.h"
 
 namespace {
 using namespace sqn;
@@ -296,6 +299,21 @@ void testPatchSwap() {
     CHECK(soundingVoices(s) == limit);
 }
 
+// presets/test/heavy.sqnpatch is used by Maxx's test protocol (step 6): it must parse and trigger the yellow cost message.
+void testHeavyTestPatch() {
+    std::ifstream f(std::string(SQN_REPO_ROOT) + "/presets/test/heavy.sqnpatch");
+    std::stringstream buf;
+    buf << f.rdbuf();
+    CHECK(!buf.str().empty());
+    Session s(initDocument());
+    s.setSampleRate(48000.0);
+    CHECK(s.loadFromBytes(buf.str()).ok);
+    const CompileStatus& st = s.status();
+    CHECK(st.published && st.slots.empty());
+    CHECK(st.cost.limited && st.cost.maxVoices >= 1 && st.cost.maxVoices < 32);
+    CHECK(st.limitNote.code == "SQN-P034");
+}
+
 void testSession() {
     for (const PatchDef& d : referencePatches()) {
         Session s(fromPatchDef(d));
@@ -436,6 +454,7 @@ int main() {
     testSampleRates();
     testPatchSwap();
     testSession();
+    testHeavyTestPatch();
     testProperties();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

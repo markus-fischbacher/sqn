@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P019: Formula has too many parts
 
 **Message:** Formula is too long (limit 256 parts)

@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P019: Formel hat zu viele Teile
 
 **Meldung:** Die Formel ist zu lang (Grenze: 256 Teile)

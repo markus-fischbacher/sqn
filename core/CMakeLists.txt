@@ -63,6 +63,9 @@ add_library(sqn_core STATIC
     src/exec.cpp
     src/engine.cpp
     src/patches.cpp
+    src/document.cpp
+    src/commands.cpp
+    src/session.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -86,6 +89,11 @@ add_test(NAME sqn_core_tests COMMAND sqn_core_tests)
 add_executable(sqn_voices_tests tests/voices_tests.cpp)
 target_link_libraries(sqn_voices_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_voices_tests COMMAND sqn_voices_tests)
+
+# Command layer: random command sequences with undo/redo, gestures, publishing, broken formulas.
+add_executable(sqn_command_tests tests/commands_test.cpp)
+target_link_libraries(sqn_command_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_command_tests COMMAND sqn_command_tests)
 
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)

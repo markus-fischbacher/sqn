@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P020: Formel zu tief verschachtelt
 
 **Meldung:** Die Formel ist zu tief verschachtelt (Grenze: 32 Ebenen)

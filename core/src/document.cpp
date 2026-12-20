@@ -1,0 +1,227 @@
+#include "sqn/document.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <unordered_set>
+
+namespace sqn {
+
+namespace {
+
+const SettingInfo kSettings[kSettingCount] = {
+    {"unison", 1, 16, 1, true},
+    {"unison_detune_cents", 0, 100, 0, false},
+    {"unison_width", 0, 1, 0, false},
+    {"filter_resonance", 0, 1, 0.2, false},
+};
+
+bool isIdentStart(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
+bool isDigit(char c) { return c >= '0' && c <= '9'; }
+
+std::string num(double v) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%g", v);
+    return b;
+}
+
+Diagnostic err(ErrorId id, std::vector<std::string> args = {}) { return makeDiagnostic(id, 0, 1, std::move(args)); }
+
+// Counts code points; false for invalid UTF-8 or control characters.
+bool nameChars(const std::string& s, int& count) {
+    count = 0;
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
+        if (n == 0 || i + n > s.size() || c < 0x20 || c == 0x7f) return false;
+        for (size_t k = 1; k < n; ++k)
+            if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) return false;
+        // Overlong forms, surrogates and values above U+10FFFF are not valid UTF-8.
+        if ((n == 2 && c < 0xC2) || (n == 3 && c == 0xE0 && static_cast<unsigned char>(s[i + 1]) < 0xA0) ||
+            (n == 3 && c == 0xED && static_cast<unsigned char>(s[i + 1]) >= 0xA0) ||
+            (n == 4 && ((c == 0xF0 && static_cast<unsigned char>(s[i + 1]) < 0x90) || c > 0xF4 ||
+                        (c == 0xF4 && static_cast<unsigned char>(s[i + 1]) >= 0x90))))
+            return false;
+        i += n;
+        ++count;
+    }
+    return true;
+}
+
+std::vector<Diagnostic> checkName(const std::string& s, int maxChars) {
+    int n = 0;
+    if (!nameChars(s, n)) return {err(ErrorId::CmdNameBadChars)};
+    if (n > maxChars) return {err(ErrorId::CmdNameTooLong, {std::to_string(maxChars)})};
+    return {};
+}
+
+std::vector<Diagnostic> checkParam(const ParamDoc& p, bool macro) {
+    for (float v : {p.value, p.def}) {
+        if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
+        const float lo = macro ? 0.0f : -kMaxKnobAbs, hi = macro ? 1.0f : kMaxKnobAbs;
+        if (v < lo || v > hi) return {err(ErrorId::CmdValueOutOfRange, {num(lo), num(hi)})};
+    }
+    return checkName(p.name, kMaxKnobNameChars);
+}
+
+}  // namespace
+
+const SettingInfo& settingInfo(Setting s) { return kSettings[static_cast<size_t>(s)]; }
+
+Document::Document() {
+    for (int i = 0; i < kSettingCount; ++i) settings[static_cast<size_t>(i)] = kSettings[i].def;
+}
+
+int Document::slotIndex(SlotId id) const {
+    for (size_t i = 0; i < slots.size(); ++i)
+        if (slots[i].id == id) return static_cast<int>(i);
+    return -1;
+}
+
+bool Document::operator==(const Document& o) const {
+    return name == o.name && slots == o.slots && knobs == o.knobs && macros == o.macros && settings == o.settings &&
+           bindings == o.bindings;
+}
+
+FormulaScan scanFormula(std::string_view t) {
+    FormulaScan out;
+    size_t i = 0;
+    while (i < t.size()) {
+        const char c = t[i];
+        if (isIdentStart(c)) {
+            const size_t b = i;
+            while (i < t.size() && (isIdentStart(t[i]) || isDigit(t[i]))) ++i;
+            // `s1`..`s8`: a read of a slot output.
+            if (i - b == 2 && t[b] == 's' && t[b + 1] >= '1' && t[b + 1] <= '8') out.slotReads.push_back(t[b + 1] - '0');
+        } else if (isDigit(c) || (c == '.' && i + 1 < t.size() && isDigit(t[i + 1]))) {
+            const size_t b = i;
+            const bool leadingDot = c == '.';
+            while (i < t.size() && isDigit(t[i])) ++i;
+            if (i < t.size() && t[i] == '.') {
+                ++i;
+                while (i < t.size() && isDigit(t[i])) ++i;
+            }
+            if (i < t.size() && (t[i] == 'e' || t[i] == 'E')) {
+                size_t j = i + 1;
+                if (j < t.size() && (t[j] == '+' || t[j] == '-')) ++j;
+                if (j < t.size() && isDigit(t[j])) {
+                    while (j < t.size() && isDigit(t[j])) ++j;
+                    i = j;
+                }
+            }
+            if (!leadingDot) out.literals.push_back({static_cast<int>(b), static_cast<int>(i - b)});  // ".5" is a syntax error, not a constant
+        } else {
+            ++i;
+        }
+    }
+    return out;
+}
+
+std::string effectiveFormula(const Document& d, const SlotDoc& s) {
+    std::vector<const ConstBinding*> mine;
+    for (const ConstBinding& b : d.bindings)
+        if (b.slot == s.id) mine.push_back(&b);
+    if (mine.empty()) return s.formula;
+    std::sort(mine.begin(), mine.end(), [](auto* a, auto* b) { return a->ordinal < b->ordinal; });
+    const FormulaScan scan = scanFormula(s.formula);
+    std::string out;
+    size_t from = 0;
+    for (const ConstBinding* b : mine) {
+        if (b->ordinal < 0 || b->ordinal >= static_cast<int>(scan.literals.size())) continue;  // dangling
+        const auto sp = scan.literals[static_cast<size_t>(b->ordinal)];
+        out.append(s.formula, from, static_cast<size_t>(sp.pos) - from);
+        out += "k" + std::to_string(b->knob + 1);
+        from = static_cast<size_t>(sp.pos + sp.len);
+    }
+    out.append(s.formula, from, std::string::npos);
+    return out;
+}
+
+PatchDef toPatchDef(const Document& d) {
+    PatchDef p;
+    p.name = d.name;
+    for (const SlotDoc& s : d.slots) {
+        SlotDef sd;
+        sd.role = s.role;
+        sd.formula = effectiveFormula(d, s);
+        sd.pitchSource = s.pitchSource == 0 ? -1 : d.slotIndex(s.pitchSource);
+        sd.oversample = s.oversample;
+        sd.adaa = s.adaa;
+        p.slots.push_back(std::move(sd));
+    }
+    for (size_t i = 0; i < p.knobs.size(); ++i) p.knobs[i] = d.knobs[i].value;
+    p.unison = static_cast<int>(d.setting(Setting::Unison));
+    p.unisonDetuneCents = static_cast<float>(d.setting(Setting::UnisonDetuneCents));
+    p.unisonWidth = static_cast<float>(d.setting(Setting::UnisonWidth));
+    p.filterResonance = static_cast<float>(d.setting(Setting::FilterResonance));
+    return p;
+}
+
+Document fromPatchDef(const PatchDef& p) {
+    Document d;
+    d.name = p.name;
+    for (size_t i = 0; i < p.slots.size(); ++i) {
+        SlotDoc s;
+        s.id = d.nextSlotId++;
+        s.role = p.slots[i].role;
+        s.formula = p.slots[i].formula;
+        s.oversample = p.slots[i].oversample;
+        s.adaa = p.slots[i].adaa;
+        d.slots.push_back(std::move(s));
+    }
+    for (size_t i = 0; i < p.slots.size(); ++i) {
+        const int src = p.slots[i].pitchSource;
+        if (src >= 0 && src < static_cast<int>(p.slots.size())) d.slots[i].pitchSource = d.slots[static_cast<size_t>(src)].id;
+    }
+    for (size_t i = 0; i < p.knobs.size(); ++i) d.knobs[i].value = d.knobs[i].def = p.knobs[i];
+    d.settings[static_cast<size_t>(Setting::Unison)] = p.unison;
+    d.settings[static_cast<size_t>(Setting::UnisonDetuneCents)] = p.unisonDetuneCents;
+    d.settings[static_cast<size_t>(Setting::UnisonWidth)] = p.unisonWidth;
+    d.settings[static_cast<size_t>(Setting::FilterResonance)] = p.filterResonance;
+    return d;
+}
+
+std::vector<Diagnostic> validateDocument(const Document& d) {
+    if (d.slots.size() > static_cast<size_t>(kNumSlots)) return {err(ErrorId::CmdSlotLimit, {std::to_string(kNumSlots)})};
+    if (auto e = checkName(d.name, kMaxPatchNameChars); !e.empty()) return e;
+    std::unordered_set<SlotId> ids;
+    for (size_t i = 0; i < d.slots.size(); ++i) {
+        const SlotDoc& s = d.slots[i];
+        if (s.id == 0 || !ids.insert(s.id).second) return {err(ErrorId::CmdBadDocument)};
+        if (auto e = checkName(s.name, kMaxSlotNameChars); !e.empty()) return e;
+        if (s.formula.size() > kMaxFormulaBytes) return {err(ErrorId::CmdFormulaTooLong, {std::to_string(kMaxFormulaBytes)})};
+        if (!(s.oversample == 1 || s.oversample == 2 || s.oversample == 4 || s.oversample == 8))
+            return {err(ErrorId::CmdBadOversamplingValue, {std::to_string(s.oversample)})};
+        if (s.oversample > 1 && s.role != Role::Shaper)
+            return {err(ErrorId::CmdOptionNotForRole, {"oversampling", roleName(s.role)})};
+        if (s.pitchSource != 0) {
+            if (s.role != Role::Osc) return {err(ErrorId::CmdOptionNotForRole, {"pitch source", roleName(s.role)})};
+            const int j = d.slotIndex(s.pitchSource);
+            if (j < 0 || j >= static_cast<int>(i) || d.slots[static_cast<size_t>(j)].role != Role::Pitch)
+                return {err(ErrorId::CmdBadPitchSource, {std::to_string(s.id)})};
+        }
+    }
+    for (const ParamDoc& p : d.knobs)
+        if (auto e = checkParam(p, false); !e.empty()) return e;
+    for (const ParamDoc& p : d.macros)
+        if (auto e = checkParam(p, true); !e.empty()) return e;
+    for (int i = 0; i < kSettingCount; ++i) {
+        const double v = d.settings[static_cast<size_t>(i)];
+        const SettingInfo& si = kSettings[i];
+        if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
+        if (v < si.min || v > si.max) return {err(ErrorId::CmdValueOutOfRange, {num(si.min), num(si.max)})};
+    }
+    std::unordered_set<ConstId> bindIds;
+    std::unordered_set<int> knobs;
+    std::unordered_set<uint64_t> literals;
+    for (const ConstBinding& b : d.bindings) {
+        if (b.id == 0 || !bindIds.insert(b.id).second || d.slotIndex(b.slot) < 0 || b.ordinal < 0) return {err(ErrorId::CmdBadDocument)};
+        if (b.knob < 0 || b.knob >= kNumKnobs) return {err(ErrorId::CmdParamIndex, {std::to_string(b.knob + 1)})};
+        if (!knobs.insert(b.knob).second) return {err(ErrorId::CmdKnobAlreadyBound, {std::to_string(b.knob + 1)})};
+        if (!literals.insert((static_cast<uint64_t>(b.slot) << 32) | static_cast<uint32_t>(b.ordinal)).second)
+            return {err(ErrorId::CmdConstantAlreadyBound, {std::to_string(b.ordinal)})};
+    }
+    return {};
+}
+
+}  // namespace sqn

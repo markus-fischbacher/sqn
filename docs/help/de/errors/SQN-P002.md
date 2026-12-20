@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P002: Einzelnes = oder !
 
 **Meldung:** Ein einzelnes '=' ist nicht erlaubt. Zum Vergleichen nimmst du '==' oder '!='

@@ -1,0 +1,167 @@
+# Command layer (package 5)
+
+This is the contract that the UI, the dice and the MCP server build on. UI, dice and MCP never touch the patch
+directly. Every change is a `Command`; validation, undo and redo exist once, here.
+
+Code: `core/include/sqn/{document,commands,session}.h`, `core/src/{document,commands,session}.cpp`.
+Tests: `core/tests/commands_test.cpp`, `core/tests/error_catalog_test.cpp` (error examples).
+JUCE-free. Nothing here runs on the audio thread.
+
+## Threading
+
+| Thread | May do |
+| --- | --- |
+| Message thread | Everything in `Session`: `execute`, `undo`, `redo`, `load`, gestures, listeners. The single writer. |
+| Audio thread | Only `PatchExchange::takePending()` / `retire()` (engine.h). It never sees a `Document`. |
+| MCP / background | Must queue work to the message thread and wait there; never call `Session` directly. |
+
+`Session` is not thread safe on purpose. A command executes completely (validate, apply, compile, publish, notify)
+before `execute` returns.
+
+## Document model (`document.h`)
+
+A `Document` is a plain value: `name`, `slots` (up to 8, in order), `knobs[64]`, `macros[8]`, `settings[]`, `bindings`.
+No pointers, copy is cheap (about 80 short strings). `operator==` compares content only, not the id counters.
+
+* **Slot** (`SlotDoc`): stable `SlotId`, optional `name`, `role`, `formula` (as typed), `pitchSource` (a `SlotId`, 0 =
+  none), `oversample` (1/2/4/8), `adaa`. Commands address slots by id, never by index, so moving a slot never
+  re-targets a later command. Ids are never reused (the counter only grows, also across undo).
+* **Knobs and macros** (`ParamDoc`): `value`, `def` (reset target), `name` (at most 14 characters, UTF-8). Their id is
+  their index (`k1` = 0, `m1` = 0) and never changes. Knob values are finite and within ±1e6, macros within 0..1.
+* **Settings**: `Setting` enum + one row in `settingTable` (name, min, max, default, integer). Today: unison, unison
+  detune, unison width, filter resonance. To add one (voices, mode, glide, pitch bend, A4): an enumerator before
+  `Count`, a table row in `document.cpp`, and the mapping line in `toPatchDef()`. Commands, undo, validation and
+  notification need no change.
+* **Constant bindings** (`ConstBinding`): stable `ConstId`, slot, `ordinal` (the n-th numeric literal in the formula,
+  0-based, left to right) and a knob. At compile time that literal is replaced by `k<n>` (`effectiveFormula`).
+  A knob drives at most one constant and a constant has at most one knob. Editing a formula does not touch bindings. If
+  the literal is gone the binding is *dangling*: ignored by the compiler, listed in `CompileStatus::danglingBindings`.
+  Re-matching constants after an edit (package 6) is a command or batch on top of this, not a hidden side effect.
+* `toPatchDef()`, `fromPatchDef()`: conversion to and from the engine's `PatchDef` (presets, tests).
+
+## Commands (`commands.h`)
+
+`Command` is a `std::variant` of small value structs. Replaying `CommandResult::resolved` always gives the same result
+(allocated ids are filled in).
+
+| Command | Effect | Inverse |
+| --- | --- | --- |
+| `SetPatchName` | patch name | same, old name |
+| `SetSetting` | a patch setting (integer settings are rounded) | same, old value |
+| `AddSlot` (`index` -1 = end) | inserts a slot, allocates an id | `RemoveSlot` |
+| `RemoveSlot` | removes slot and its bindings | `ReplaceSlots` |
+| `MoveSlot` | moves a slot to an index | `MoveSlot` back |
+| `SetFormula` | formula text; errors in the text are fine | same, old text |
+| `SetRole` | role; the slot's own options that no longer fit are cleared | `ReplaceSlots` |
+| `SetSlotOption` (`PitchSource`, `Oversample`, `Adaa`) | one slot option | same, old value |
+| `SetSlotName` | slot label | same, old name |
+| `SetParam` | knob or macro value | same, old value |
+| `SetParamDefault` | reset target | same, old default |
+| `RenameParam` | knob or macro name | same, old name |
+| `ResetParam` | value := default | `SetParam` |
+| `BindConstant` / `UnbindConstant` | bind a literal to a knob / release it | each other. An explicit `id` in `BindConstant` means "restore", it skips the ordinal check (the binding may be dangling) |
+| `ReplaceSlots` | replaces slots and bindings as a whole (also the universal inverse of slot structure changes) | `ReplaceSlots` |
+| `SetPatch` | loads or dices a whole patch, one undo step | `SetPatch` (old document) |
+| `Batch` | a group, all or nothing, in order. At most 1024 commands, 4 levels deep | reversed inverses |
+
+`applyCommand(doc, cmd)` is the pure function (usable for dry runs and tests); `Session::execute` adds history,
+publishing and notification.
+
+## Validation and error model
+
+Every command is validated before it changes anything and is applied atomically (on a copy). It returns a
+`CommandResult`:
+
+* `ok == false`: nothing changed; `errors` holds catalogued `Diagnostic`s with `SQN-Cnnn` IDs (language-neutral: ID +
+  placeholder values, texts come from the catalogue, `docs/help/{de,en}/errors/`).
+* `ok && !changed`: the command is valid but a no-op (same value). No history entry, no publish, no notification.
+* `ok && changed`: applied. `resolved` and `inverse` are filled in.
+
+What is *invalid* (rejected): an unknown slot or constant, indices out of range, more than 8 slots, names that are
+too long or contain control characters or invalid UTF-8, NaN/infinite/out-of-range values, an invalid oversampling
+or a pitch source that is not a Pitch slot to the left, a formula text above 16 KiB, bindings that collide, groups that
+are too large, and chain breaks (see below).
+
+What is *not* invalid: formula content. A formula with a syntax error or a read of a slot to its right (SQN-P021) is
+stored; see "Broken formulas".
+
+Chain rule: `AddSlot`, `RemoveSlot`, `MoveSlot` and `ReplaceSlots` are rejected with `SQN-C007` if they would make a
+formula that was fine before read a slot to its right (`sN` with N above its own number). Slot references in formulas
+are by position and are **not rewritten** by these commands.
+
+| ID | Meaning |
+| --- | --- |
+| C001 | slot not found |
+| C002 | position out of range |
+| C003 | more than 8 slots |
+| C004 | oversampling is not 1, 2, 4 or 8 |
+| C005 | option does not fit the role |
+| C006 | pitch source is not a Pitch slot to the left |
+| C007 | chain break: formula would read to its right |
+| C008, C009 | name too long / bad characters |
+| C010, C011 | value not finite / out of range |
+| C012 | knob or macro number does not exist |
+| C013 | formula text too long (stored limit) |
+| C014 | constant binding not found |
+| C015 | no such constant in the formula |
+| C016, C017 | knob / constant already bound |
+| C018 | command issued from inside a listener notification |
+| C019 | whole patch is inconsistent (duplicate ids, ...) |
+| C020 | group too large or too deep |
+
+IDs are stable forever (same rules as SQN-P). Source: `core/errors/errors_commands.json`; regenerate with
+`core/tools/gen_errors.py`. Every ID has an example that the catalogue test runs.
+
+## Broken formulas
+
+The document always stores what the user typed. After each change the session compiles the document:
+
+1. Clean compile: the patch is published. `status().ok()`.
+2. A slot has errors: that slot falls back to its **last formula that compiled** (or `0` if it never had one), the
+   rest compiles and is published. `status().slots` lists the slot id, the errors (positions refer to the text as
+   typed, also when bound constants are in front) and `usingFallback`. The other slots keep changing normally.
+3. The patch cannot compile even then (no Osc slot, two Amp slots, ...): **nothing is published**, the audio keeps the
+   previous patch. `status().patch` has the errors, `status().published == false`.
+
+The status is state of the session, not part of the history: undo and redo recompile from the document.
+
+## History
+
+* Each executed, changed command is one undo step (`Entry`: resolved commands + inverses).
+* **Gestures**: `beginGesture()` / `endGesture()` (nestable) turn everything in between into one step. Commands still
+  apply and publish at once, so a knob drag is audible. Inside a gesture, repeated `SetParam`, `SetSetting` and
+  `SetFormula` on the same target merge (the oldest inverse is kept), so a 1000-event drag stores one command.
+  Invalid and no-op commands inside a gesture record nothing; an empty gesture adds no step.
+* A new command clears the redo stack. `undo()`, `redo()` and `load()` end an open gesture first.
+* **Depth: 200 steps** (`kDefaultHistoryDepth`, per `Session`, constructor argument). Reason: a long editing session of
+  one patch; an entry is two formula texts (a few KiB at most), so 200 steps stay well below 2 MiB, only a `SetPatch` step
+  holds a whole document (about 40 KiB at most). Older steps are dropped silently.
+* `load(Document)` (file, preset) is not a command: it validates, clears history and compiles and publishes
+  **synchronously**, so the first audio block already uses it. Dice results are `SetPatch` commands (undoable).
+* `revision()` counts every content change (execute, undo, redo, load). MCP clients name the revision they build on.
+
+## Snapshots to the audio thread
+
+After every changed command, undo, redo and load the session compiles the document (`compilePatch(toPatchDef(doc))`,
+message thread) and calls `PatchExchange::publish`. The audio thread picks it up at the start of the next block
+(engine.h), nothing is allocated or locked there. A compile happens per change, also for each step of a knob drag; a
+later optimisation can publish knob and macro values without recompiling, without changing this interface.
+
+## Listeners
+
+`Session::addListener(Listener*)`. After the document, snapshot and status are up to date, each listener gets
+`ChangeInfo { revision, cause (Command/Undo/Redo/Load), mask }`; the mask (`ChangeName`, `ChangeSlots`, `ChangeKnobs`,
+`ChangeMacros`, `ChangeSettings`, `ChangeBindings`, `ChangeStatus`) says what to re-read. Listeners run on the message
+thread. Calling `execute`/`undo`/`redo`/`load` from inside a notification returns `SQN-C018` and does nothing; queue it
+(`beginGesture`/`endGesture` are ignored there).
+
+## Rules for new commands
+
+1. A value struct in `commands.h`, added to the `Command` variant, `changeMask`, and (if it is a continuous edit)
+   `coalesceKey`.
+2. A handler in `commands.cpp` that looks things up (returns a catalogued error), mutates, and sets `inverse`
+   (and `resolved` if it allocates ids or normalises its input). Value and structure rules belong in
+   `validateDocument`, which runs after every command, so the same rules cover `SetPatch`, `ReplaceSlots` and files.
+3. New error IDs go into `errors_commands.json` with DE and EN texts and an example (`runCommandGen` in
+   `error_catalog_test.cpp`); never renumber.
+4. The random-sequence test in `commands_test.cpp` must produce the command (`randomCommand`).

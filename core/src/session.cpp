@@ -1,0 +1,250 @@
+#include "sqn/session.h"
+
+#include <algorithm>
+
+namespace sqn {
+
+namespace {
+
+// Diagnostics come from the compiled text, where bound constants read `k<n>`. Maps a position back to the text as
+// typed, so the UI marks the right characters.
+Diagnostic toTyped(const Document& d, const SlotDoc& s, Diagnostic e) {
+    std::vector<const ConstBinding*> mine;
+    for (const ConstBinding& b : d.bindings)
+        if (b.slot == s.id) mine.push_back(&b);
+    if (mine.empty()) return e;
+    std::sort(mine.begin(), mine.end(), [](auto* a, auto* b) { return a->ordinal < b->ordinal; });
+    const FormulaScan scan = scanFormula(s.formula);
+    int delta = 0;  // compiled position - typed position, before the current literal
+    for (const ConstBinding* b : mine) {
+        if (b->ordinal >= static_cast<int>(scan.literals.size())) continue;
+        const auto sp = scan.literals[static_cast<size_t>(b->ordinal)];
+        const int effPos = sp.pos + delta;
+        const int effLen = static_cast<int>(std::to_string(b->knob + 1).size()) + 1;
+        if (e.pos < effPos) break;
+        if (e.pos < effPos + effLen) {
+            e.pos = sp.pos;
+            e.length = sp.len;
+            return e;
+        }
+        delta += effLen - sp.len;
+    }
+    e.pos -= delta;
+    return e;
+}
+
+std::string signature(const CompileStatus& s) {
+    std::string out = s.published ? "P" : "-";
+    for (const SlotProblem& p : s.slots) {
+        out += "|s" + std::to_string(p.slot) + (p.usingFallback ? "f" : "");
+        for (const Diagnostic& e : p.errors) out += "," + e.code + "@" + std::to_string(e.pos);
+    }
+    for (const Diagnostic& e : s.patch) out += "|" + e.code;
+    for (ConstId id : s.danglingBindings) out += "|d" + std::to_string(id);
+    return out;
+}
+
+CommandResult busy() {
+    CommandResult r;
+    r.ok = false;
+    r.errors.push_back(makeDiagnostic(ErrorId::CmdBusy, 0, 1));
+    return r;
+}
+
+}  // namespace
+
+Session::Session(PatchExchange* exchange, size_t maxHistory) : exchange_(exchange), maxHistory_(std::max<size_t>(1, maxHistory)) {
+    compileAndPublish();
+}
+Session::Session(Document initial, PatchExchange* exchange, size_t maxHistory)
+    : doc_(std::move(initial)), exchange_(exchange), maxHistory_(std::max<size_t>(1, maxHistory)) {
+    compileAndPublish();
+}
+
+void Session::addListener(Listener* l) {
+    if (l && std::find(listeners_.begin(), listeners_.end(), l) == listeners_.end()) listeners_.push_back(l);
+}
+void Session::removeListener(Listener* l) { listeners_.erase(std::remove(listeners_.begin(), listeners_.end(), l), listeners_.end()); }
+
+// Compiles the document and hands it to the audio thread. A slot whose formula has errors keeps its last good
+// formula ("0" if it never had one), so one typo does not freeze the other slots or silence the patch.
+// If the document cannot be compiled even then (no Osc slot, two Amp slots, ...), nothing is published.
+void Session::compileAndPublish() {
+    CompileStatus st;
+    bool retrying = false;
+    PatchDef def = toPatchDef(doc_);
+    PatchCompileResult res = compilePatch(def);
+    // Collects the errors into `st` and returns the indices of the slots that have some. In a retry, slots that
+    // are already reported keep their first (typed-text) errors.
+    auto collect = [&](const std::vector<SlotError>& errs) {
+        std::vector<size_t> bad;
+        for (const SlotError& e : errs) {
+            if (e.slot < 0 || e.slot >= static_cast<int>(doc_.slots.size())) {
+                if (std::none_of(st.patch.begin(), st.patch.end(), [&](auto& d) { return d.code == e.diag.code; })) st.patch.push_back(e.diag);
+                continue;
+            }
+            const size_t i = static_cast<size_t>(e.slot);
+            if (std::find(bad.begin(), bad.end(), i) == bad.end()) bad.push_back(i);
+            const SlotDoc& sd = doc_.slots[i];
+            auto it = std::find_if(st.slots.begin(), st.slots.end(), [&](auto& p) { return p.slot == sd.id; });
+            if (it == st.slots.end()) {
+                st.slots.push_back({sd.id, {}, false});
+                it = st.slots.end() - 1;
+            } else if (retrying) {
+                continue;
+            }
+            it->errors.push_back(toTyped(doc_, sd, e.diag));
+        }
+        return bad;
+    };
+    std::vector<size_t> bad = res.patch ? std::vector<size_t>{} : collect(res.errors);
+    // Slots without errors compile as typed: remember them, the next typo falls back to this.
+    for (size_t i = 0; i < doc_.slots.size(); ++i)
+        if (std::find(bad.begin(), bad.end(), i) == bad.end()) lastGood_[doc_.slots[i].id] = def.slots[i].formula;
+    // Replace the broken formulas (last good one, else "0") and try again. A second round covers a last-good
+    // formula that no longer fits (e.g. after a slot move).
+    for (int round = 0; round < 2 && !res.patch && !bad.empty(); ++round) {
+        retrying = true;
+        for (size_t i : bad) {
+            const auto g = lastGood_.find(doc_.slots[i].id);
+            def.slots[i].formula = round == 0 && g != lastGood_.end() ? g->second : "0";
+        }
+        res = compilePatch(def);
+        bad = res.patch ? std::vector<size_t>{} : collect(res.errors);
+    }
+    if (res.patch) {
+        for (SlotProblem& p : st.slots) p.usingFallback = true;
+        st.published = true;
+        if (exchange_) exchange_->publish(std::move(res.patch));
+    }
+    for (const ConstBinding& b : doc_.bindings) {
+        const int si = doc_.slotIndex(b.slot);
+        if (si >= 0 && b.ordinal >= static_cast<int>(scanFormula(doc_.slots[static_cast<size_t>(si)].formula).literals.size()))
+            st.danglingBindings.push_back(b.id);
+    }
+    status_ = std::move(st);
+}
+
+void Session::commit(Cause cause, uint32_t mask) {
+    const std::string before = signature(status_);
+    ++revision_;
+    compileAndPublish();
+    if (signature(status_) != before) mask |= ChangeStatus;
+    const ChangeInfo info{revision_, cause, mask};
+    notifying_ = true;
+    const std::vector<Listener*> copy = listeners_;
+    for (Listener* l : copy)
+        if (std::find(listeners_.begin(), listeners_.end(), l) != listeners_.end()) l->documentChanged(info);
+    notifying_ = false;
+}
+
+void Session::record(const CommandResult& r, const Command&) {
+    const uint64_t key = coalesceKey(r.resolved);
+    if (gestureDepth_ > 0) {
+        if (!open_) {
+            open_.emplace();
+            redo_.clear();
+        }
+        Entry& e = *open_;
+        // Same knob/setting/formula again: one edit. Only looks back to the last command that is not mergeable,
+        // because only mergeable ones are known to commute.
+        if (key != 0) {
+            for (size_t i = e.keys.size(); i-- > 0 && e.keys[i] != 0;)
+                if (e.keys[i] == key) {
+                    e.forward[i] = r.resolved;  // keep the older inverse
+                    return;
+                }
+        }
+        e.forward.push_back(r.resolved);
+        e.keys.push_back(key);
+        e.inverse.insert(e.inverse.begin(), r.inverse);
+        return;
+    }
+    redo_.clear();
+    undo_.push_back(Entry{{r.resolved}, {r.inverse}, {key}});
+    while (undo_.size() > maxHistory_) undo_.pop_front();
+}
+
+void Session::beginGesture() {
+    if (!notifying_) ++gestureDepth_;
+}
+void Session::endGesture() {
+    if (notifying_ || gestureDepth_ == 0) return;
+    if (--gestureDepth_ == 0) closeGesture();
+}
+void Session::closeGesture() {
+    gestureDepth_ = 0;
+    if (open_) {
+        undo_.push_back(std::move(*open_));
+        open_.reset();
+        while (undo_.size() > maxHistory_) undo_.pop_front();
+    }
+}
+
+CommandResult Session::execute(const Command& cmd) {
+    if (notifying_) return busy();
+    CommandResult r = applyCommand(doc_, cmd);
+    if (!r.ok || !r.changed) return r;
+    record(r, cmd);
+    commit(Cause::Command, changeMask(r.resolved));
+    return r;
+}
+
+// Applies a whole history entry atomically. These restore states that were valid, so a failure here means a bug;
+// then the history is dropped rather than left inconsistent.
+CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing) {
+    CommandResult r;
+    if (notifying_) return busy();
+    closeGesture();
+    if (from.empty()) {
+        r.ok = false;
+        return r;
+    }
+    Entry e = std::move(from.back());
+    from.pop_back();
+    Document tmp = doc_;
+    uint32_t mask = 0;
+    for (const Command& c : undoing ? e.inverse : e.forward) {
+        CommandResult x = applyCommand(tmp, c, false);
+        if (!x.ok) {
+            undo_.clear();
+            redo_.clear();
+            r.ok = false;
+            r.errors = std::move(x.errors);
+            return r;
+        }
+        mask |= changeMask(c);
+    }
+    r.changed = !(tmp == doc_);
+    doc_ = std::move(tmp);
+    to.push_back(std::move(e));
+    if (r.changed) commit(undoing ? Cause::Undo : Cause::Redo, mask);
+    return r;
+}
+
+CommandResult Session::undo() { return step(undo_, redo_, true); }
+CommandResult Session::redo() { return step(redo_, undo_, false); }
+
+CommandResult Session::load(Document d) {
+    if (notifying_) return busy();
+    CommandResult r;
+    if (auto errs = validateDocument(d); !errs.empty()) {
+        r.ok = false;
+        r.errors = std::move(errs);
+        return r;
+    }
+    closeGesture();
+    for (const SlotDoc& s : d.slots) d.nextSlotId = std::max(d.nextSlotId, s.id + 1);
+    for (const ConstBinding& b : d.bindings) d.nextConstId = std::max(d.nextConstId, b.id + 1);
+    d.nextSlotId = std::max(d.nextSlotId, doc_.nextSlotId);
+    d.nextConstId = std::max(d.nextConstId, doc_.nextConstId);
+    doc_ = std::move(d);
+    undo_.clear();
+    redo_.clear();
+    lastGood_.clear();
+    r.changed = true;
+    commit(Cause::Load, ChangeAll);
+    return r;
+}
+
+}  // namespace sqn

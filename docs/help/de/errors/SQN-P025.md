@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P025: Eingang in dieser Rolle nicht lesbar
 
 **Meldung:** 'ph' kann nur in Osc-Slots gelesen werden

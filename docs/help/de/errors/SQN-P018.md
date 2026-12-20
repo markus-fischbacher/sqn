@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P018: Formeltext zu lang
 
 **Meldung:** Der Formeltext ist zu lang (Grenze: 4096 Zeichen)

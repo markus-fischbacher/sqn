@@ -6,7 +6,7 @@ Dieser Plan konkretisiert Phase 1 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 
 ## Stand 20.12.2026
 
-Alle Pakete bis auf Paket 12 (Dein Hörtest, Live, Logic) sind gebaut und gemergt. Das Phase-1-Gate ist **nicht** bestanden: es fehlt der Host-Test (Deine Hörprobe ist am 20.12.2026 erledigt, Entscheidungen 18 bis 21) (`docs/TESTPROTOKOLL-phase1.md`).
+**Das Phase-1-Gate ist bestanden (20.12.2026).** Alle Pakete sind gebaut und gemergt. Hörprobe, Live (VST3 und AU) und Logic (AU) sind ok, das Protokoll steht in `docs/TESTPROTOKOLL-phase1.md`. M1 „Klingt“ ist erreicht.
 
 | Paket | Stand | PRs |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Alle Pakete bis auf Paket 12 (Dein Hörtest, Live, Logic) sind gebaut und gemerg
 | 9 Presets (Init, Kick, Bass, Arp, Pad) | erledigt, Pegel −18 LUFS (Hörtest 20.12.2026) | #41 |
 | 10 Messtests | Render-Werkzeug, Messtests, RealtimeSanitizer-Job erledigt (#38); `pluginval` und `auval` laufen in der CI seit Paket 1; **VST3-Validator** in der CI mit diesem Stand (Steinberg `validator`, SDK 3.8.0, 47 Tests bestanden) | #38, dieser PR |
 | 11 Texte (Fehlerkatalog, Referenz, README) | erledigt | #32, #43 |
-| 12 Abschluss | **offen**: Hörprobe, Live, Logic, Eintrag in `PLAN.md` | – |
+| 12 Abschluss | erledigt: Hörprobe, Live (VST3, AU), Logic (AU), Eintrag in `PLAN.md` | #51, #52, dieser PR |
 
 ### Entscheidungen, die der Hauptthread über Nacht in Deinem Auftrag getroffen hat
 
@@ -49,11 +49,12 @@ Bitte prüfen. Jede Entscheidung ist änderbar, die Fundstelle steht dabei.
 20. **Bass A, Pad A, Arp A:** die aktuellen Werte bleiben (Bass: k2 = 36, k3 = 6, k4 = 12, Resonanz 0,35; Pad: k1 = 44, k2 = 14, k3 = 0,2, Resonanz 0,15; Arp: Moll, 7 von 16, Stufen 0 2 4 6 7 6 4 2). Maxx, Hörtest 20.12.2026.
 21. **Knackser beim Stimmenklau:** ok, nichts gehört (Maxx, Hörtest 20.12.2026).
 22. **Limiter abschaltbar:** Patch-Einstellung `limiter`, Standard an, kein Host-Parameter (Maxx, 20.12.2026). Umschalten blendet in 10 ms über. Die Datei enthält das Feld nur, wenn der Limiter aus ist; Patches ohne Feld bleiben an. Bei den Werks-Presets (−18 LUFS) greift er nicht. SPEC 1.0.8, PR #53.
+23. **Sprache der Oberfläche folgt dem System** (erste Sprache in den macOS-Einstellungen), weil Hosts Plugins keine eigene Sprache mitgeben. Testschritt 4.3 (englische Tooltips bei englischem System) gilt deshalb als ok. Eine **Sprachauswahl im Plugin** (Deutsch oder Englisch unabhängig vom System) kommt in Phase 2 (Maxx, 20.12.2026). `src/plugin/Ui.h`, `PLAN.md` Abschnitt „Sprache der Oberfläche, Hilfe und Anleitung“.
 
 ### Offen
 
 - ~~Dein Hörtest~~ **entschieden am 20.12.2026** (Pegel, Aliasing, Bass, Pad, Arp, Knackser): Entscheidungen 18 bis 21; Limiter-Schalter: Entscheidung 22.
-- **Test in Live (VST3 und AU), danach Logic (AU)**, dann Eintrag in `PLAN.md` (Gate-Tabelle, Stand-Block) und erst dann gilt Phase 1 als bestanden.
+- ~~Test in Live (VST3 und AU), danach Logic (AU)~~ **bestanden am 20.12.2026**, Eintrag in `PLAN.md` erledigt.
 - Die **Kosten-Gewichte** auf einem ruhigen Rechner noch einmal messen, bevor die Beta kommt (die Messung lief auf einem Rechner, der parallel baute).
 - **`-Wconversion`-Aufräumen** im Kern.
 - **Fuzzing erweitern** um Stimmen-Modi und Ereignisse (heute: Formeln, Patches, Dateien).

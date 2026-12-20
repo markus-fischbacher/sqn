@@ -1,7 +1,7 @@
 # Spezifikation Patch-Dateiformat v1.0 (`.sqnpatch`)
 
 **Status:** Entwurf, vom Hauptthread nach Maxx' Vorgabe entschieden (20.12.2026), Review durch Maxx ausstehend.
-**Dokument-Version:** 1.1.0 (20.12.2026, Entwurf für Phase 2, Freigabe durch Maxx ausstehend). Das ist die Version dieser Spezifikation; die Zahl `formatVersion` in der Datei ist ein anderer Zähler und steht in Abschnitt 5.
+**Dokument-Version:** 1.1.0 (20.12.2026, für Phase 2, freigegeben von Maxx am 20.12.2026). Das ist die Version dieser Spezifikation; die Zahl `formatVersion` in der Datei ist ein anderer Zähler und steht in Abschnitt 5.
 **Format-Version:** 1 (bisher) und **2** (nur Patches mit Morph-Knoten oder XY, Abschnitt 3a). **Sprachversion:** 1 (siehe `SPEC-formelsprache-v1.0.md`, Abschnitt „Morph-Knoten und XY-Pad (1.1.0)“).
 Code: `core/include/sqn/patch_file.h`, `json.h`. Tests: `core/tests/patch_test.cpp`. Fehlerkatalog: `SQN-F001` bis `SQN-F016`.
 
@@ -36,7 +36,7 @@ Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
 | `knobs` | Objekt | nein | Nur Regler, die nicht „0, Standard 0, ohne Namen“ sind. Schlüssel `k1` bis `k64`. |
 | `macros` | Objekt | nein | Wie `knobs`, Schlüssel `m1` bis `m8`, Werte 0 bis 1. |
 | `bindings` | Liste | nein | Konstanten, die an Regler gebunden sind. |
-| `morphs` | Objekt | nein | Morph-Knoten `mo1` bis `mo4`, siehe Abschnitt 3a (ab Format 2). |
+| `morphs` | Objekt | nein | Morph-Knoten `morph1` bis `morph4`, siehe Abschnitt 3a (ab Format 2). |
 | `xy` | Objekt | nein | XY-Pad: Position und Ecken A bis D, siehe Abschnitt 3a (ab Format 2). |
 
 **Slot:** `id` (stabile Zahl 1 bis 1 000 000 000, bleibt beim Verschieben, **Pflicht**, weil Bindungen und Tonhöhen-Quellen darauf zeigen), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`, `note_index`; **Pflicht**), `formula` (Text, **Pflicht**, auch mit Fehlern erlaubt: sie werden beim Kompilieren gemeldet, nicht beim Laden), `name` (nur wenn nicht leer), `pitchSource` (Slot-`id`, nur Osc, fehlt = 0), `oversample` (0 = automatisch, 1, 2, 4, 8; fehlt = 0), `adaa` (`false`; fehlt = `true`).
@@ -51,9 +51,9 @@ Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
 
 Regeln der Knoten: `SPEC-formelsprache-v1.0.md`, Abschnitt „Morph-Knoten und XY-Pad (1.1.0)“. Hier nur, wie sie in der Datei stehen. Alle Felder sind optional; ein Patch ohne Knoten hat keines davon.
 
-**Quelle eines Eingangs** ist ein Objekt `{"slot": 3}` (Slot-`id`, **nicht** die Position, damit Verschieben nichts bricht) oder `{"morph": 1}` (Knoten `mo1`).
+**Quelle eines Eingangs** ist ein Objekt `{"slot": 3}` (Slot-`id`, **nicht** die Position, damit Verschieben nichts bricht) oder `{"morph": 1}` (Knoten `morph1`).
 
-**`morphs`:** Schlüssel `mo1` bis `mo4`, unbekannte Schlüssel sind ein Fehler (`SQN-F014`, wie bei `knobs`: ein Tippfehler würde sonst eine Automation still verlieren). Je Knoten:
+**`morphs`:** Schlüssel `morph1` bis `morph4`, unbekannte Schlüssel sind ein Fehler (`SQN-F014`, wie bei `knobs`: ein Tippfehler würde sonst eine Automation still verlieren). Je Knoten:
 
 | Feld | Typ | Pflicht | Bedeutung |
 | --- | --- | --- | --- |
@@ -132,7 +132,7 @@ Alle Felder in Benutzung: siehe `core/tests/patch-archive/v1/rich.sqnpatch` (Met
 * **Neuere `formatVersion` als SQN kennt:** Fehler `SQN-F010`, es wird nichts geladen. **Warum:** Lüde SQN die Datei trotzdem, ginge beim nächsten Speichern still etwas verloren.
 * **Ältere Version:** Die Datei wird beim Laden Schritt für Schritt umgestellt (Version n → n+1), mit einer eigenen Funktion je Schritt (`Migration` in `patch_file.h`). Ist ein Schritt nicht vorhanden: `SQN-F009`. Schlägt einer fehl: `SQN-F016`. Die Originaldatei wird nie verändert. Der Mechanismus ist mit einer erfundenen Version 0 getestet.
 * **Migration 1 → 2 (neu in 1.1.0):** Version 2 ist Version 1 **plus optionale Felder** (`morphs`, `xy`). Die Migration ändert deshalb **nichts**: Sie hebt nur die Nummer, es wird nichts hinzugefügt oder umgerechnet. Jeder Patch der Version 1 lädt dadurch unverändert und klingt bitgleich (Test: alle Dateien in `patch-archive/v1/` mit unverändertem Render-Hash).
-* **Welche Version wird geschrieben (geändert in 1.1.0, Frage 10 der Formelsprache-Spezifikation):** nicht mehr „immer die aktuelle“, sondern die **kleinste Version, die den Patch ausdrückt**: Format 2 nur, wenn `morphs` oder `xy` vorkommen (`xy` wird nur geschrieben, wenn Position oder Ecken vom Standard abweichen), sonst Format 1. **Warum:** (a) Alle bisherigen Presets und Archivdateien bleiben beim erneuten Speichern Byte für Byte gleich (die Regel „Speichern, Laden, Speichern ist byte-identisch“ gilt weiter), und (b) ein Patch ohne Morph lässt sich weiter in älteren Programmen öffnen.
+* **Welche Version wird geschrieben (geändert in 1.1.0, Entscheidung 10 der Formelsprache-Spezifikation):** nicht mehr „immer die aktuelle“, sondern die **kleinste Version, die den Patch ausdrückt**: Format 2 nur, wenn `morphs` oder `xy` vorkommen (`xy` wird nur geschrieben, wenn Position oder Ecken vom Standard abweichen), sonst Format 1. **Warum:** (a) Alle bisherigen Presets und Archivdateien bleiben beim erneuten Speichern Byte für Byte gleich (die Regel „Speichern, Laden, Speichern ist byte-identisch“ gilt weiter), und (b) ein Patch ohne Morph lässt sich weiter in älteren Programmen öffnen.
 * **Warum Format 2 und nicht nur ein Zusatzfeld:** Die Regel unten („Zusätze steigen nicht“) setzt voraus, dass ein älteres Programm das Feld **ohne Klangänderung** ignorieren kann. Ein Patch mit Morph klänge in einem 1.0-Programm anders (der Knoten fehlt), und beim Speichern ginge er verloren. Darum liest ein 1.0-Programm Format 2 als „neuer als ich“ (`SQN-F010`, nichts wird geladen). Die Datenschutzregel in Abschnitt 7 schützt dann die Bytes.
 * **Neue `languageVersion`:** Fehler `SQN-F011`.
 * **Wann steigt `formatVersion`?** Nur bei einer Änderung, die alte Programme falsch lesen würden (Feld umbenannt, Bedeutung geändert, Pflichtfeld neu) **oder die ein älteres Programm nicht ohne Klangänderung ignorieren kann** (Morph, XY, seit 1.1.0). **Zusätze**, die den Klang nicht ändern (neues optionales Feld wie Meta, neue Einstellung mit Standardwert), steigen **nicht**: ältere Programme ignorieren sie mit Warnung.

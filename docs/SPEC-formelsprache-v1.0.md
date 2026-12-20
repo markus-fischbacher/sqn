@@ -2,7 +2,18 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.0.8 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.1.0 (20.12.2026, **Entwurf**, Freigabe durch Maxx ausstehend). Die Sprachversion im Patch bleibt 1.
+
+### Änderungen in 1.1.0 (20.12.2026)
+
+Morph-Knoten und XY-Pad (Phase 2, Paket 1, Teil A), Entwurf im Auftrag von Markus Fischbacher. Die Grammatik und alle bisherigen Funktionen und Eingänge ändern sich nicht: **kein bestehender Patch ändert sich, kein Hash ändert sich**. Neu sind Namen, die eine Formel lesen kann, und Knoten im Patch.
+
+- Neuer Abschnitt „Morph-Knoten und XY-Pad (1.1.0)“ mit allen Regeln und am Ende den **offenen Fragen für Maxx**.
+- Neue Eingänge `mo1` bis `mo4` (Ausgang eines Morph-Knotens), `xy` (Ausgang des XY-Pads), `xy_x` und `xy_y` (Position des Pads, 0 bis 1, geglättet).
+- Zwei Morph-Verfahren: Ausgangs-Crossfade und Parameter-Morph. **Warp ist nicht Teil von 1.1** (Entscheidung Phase 2).
+- Kostenregel: Die Stimmenzahl hängt nie von der Reglerstellung ab, beide Eingänge zählen voll (Abschnitt „Rechenkosten“ in der neuen Regel).
+- Vorgesehene Fehler-IDs `SQN-P036` bis `SQN-P039`. Patchformat: siehe `SPEC-patchformat-v1.0.md` (Dokument-Version 1.1.0).
+- Der Plan fordert „Equal-Power **und** Phasenabgleich“; Mathe-Review Befund 11 löst den Widerspruch (gleiche Form: linear, verschiedene Formeln: Equal-Power, umschaltbar). Diese Spezifikation folgt Befund 11.
 
 ### Änderungen in 1.0.8 (20.12.2026)
 
@@ -110,6 +121,11 @@ Ein Begriff pro Sache, gleich in Oberfläche, Hilfe, Doku, MCP und Code. Die Tab
 | Slot-Ausgang | slot output | Wert eines anderen Slots, gelesen als `s1` bis `s8` | Kabel |
 | Verkettung | chaining | Ein Slot liest den Ausgang eines Slots mit kleinerer Nummer | Feedback |
 | Knoten | node | Element im Patch-Canvas (Slot, Morph, Macro, Output) | Slot, Baustein |
+| Morph-Knoten | morph node | Knoten im Patch, der zwei Slots stufenlos überblendet (`mo1` bis `mo4`) | Slot, Baustein |
+| XY-Pad | XY pad | Knoten im Patch, der vier Eingänge (A bis D) nach der Position des Pads mischt | Morph-Knoten |
+| Morph-Position | morph position | Wert 0 bis 1 eines Morph-Knotens: 0 = nur Eingang A, 1 = nur Eingang B | Macro |
+| Crossfade | crossfade | Überblenden der **Ausgänge** zweier Slots; beide rechnen | Parameter-Morph |
+| Parameter-Morph | parameter morph | Überblenden der **Reglerwerte** zweier Slots gleicher Form; es rechnet nur eine Formel | Crossfade |
 | Kabel | cable | Sichtbare Verbindung zwischen Knoten im Canvas | — |
 | Rechenrate schnell / langsam | compute rate fast / slow | In der Oberfläche für Audio-Rate und Control-Rate | Takt |
 | Audio-Rate, Control-Rate | audio rate, control rate | Fachbegriffe in Doku und Code für dieselbe Sache | — |
@@ -194,6 +210,9 @@ Vergleiche sind nötig, weil der Plan stückweise Formeln (Achterbahn) und Schwe
 | `k1`–`k64` | Regler | Bereich je Regler | einfach |
 | `m1`–`m8` | Macros | 0 bis 1 | einfach |
 | `s1`–`s8` | Slot-Ausgänge, nur kleinere Slot-Nummern | Einheit der Rolle des Quellslots | einfach |
+| `mo1`–`mo4` | Ausgang eines Morph-Knotens, nur wenn dessen Lage kleiner ist als der lesende Slot (Abschnitt „Morph-Knoten und XY-Pad“) | Einheit der Rolle der Knoten-Eingänge | einfach |
+| `xy` | Ausgang des XY-Pads, gleiche Regel wie `mo1` | wie bei `mo1` | einfach |
+| `xy_x`, `xy_y` | Position des XY-Pads, geglättet (nicht der rohe Host-Wert) | 0 bis 1 | einfach |
 | `pi`, `tau`, `phi`, `e` | Konstanten | — | doppelt |
 
 ### Funktionsbibliothek (Kern)
@@ -432,6 +451,116 @@ Deshalb schätzt der Prüfer die Kosten eines Patches aus seinen Befehlen, bevor
 - Das Budget gilt für den M3 Pro. Ein langsamerer Rechner wird nicht angepasst: dort kann ein Patch mit voller erlaubter Stimmenzahl mehr als 25 % eines Kerns brauchen. Der Rechner wird nicht gemessen, damit dieselbe Zahl überall gilt.
 - Die Unison-Einstellung, die ein Aufrufer am `Synth` mit `setUnison` über den Patch legt, geht nicht in die Schätzung ein (das Produkt nutzt sie nicht; der Wert kommt aus dem Patch).
 - Vorschlag für später (nicht gebaut): ein Regler „Rechenbudget“ in den Einstellungen (zum Beispiel 25 % als Standard, einstellbar bis 100 %), der das Budget skaliert. Das ist eine Zeile im Kern.
+
+### Morph-Knoten und XY-Pad (1.1.0)
+
+**Status:** Entwurf, wartet auf Deine Freigabe. Quellen: `PLAN.md` (Abschnitte „Morph-Baustein und XY-Pad“, „Verkettung“, „Automatisierung“, Mathe-Review Befund 11) und `PLAN-phase2.md`. Wo der Plan schweigt, steht die Frage am Ende des Abschnitts („Offene Fragen für Maxx“) und die Regel hier ist ein **Vorschlag**.
+
+Ein Knoten gehört dem Patch, nicht einem Slot: Es gibt weiter genau 8 Slots. Ein Knoten liest Ausgänge von Slots (oder anderen Knoten) und liefert einen eigenen Ausgang, den eine spätere Formel unter einem Namen liest (wie `s1`).
+
+| Knoten | Anzahl | Eingänge | Steuerung | Ausgang (Name) |
+|---|---|---|---|---|
+| Morph-Knoten | bis zu 4 | 2 (A, B) | Morph-Position `p` von 0 bis 1 | `mo1` bis `mo4` |
+| XY-Pad | 1 | 4 (A, B, C, D) | `xy_x`, `xy_y`, je 0 bis 1 | `xy` |
+
+Der Klang kommt weiter vom **letzten** Osc- oder Shaper-Slot. Ein Knoten ist kein Klangausgang: Soll ein Morph hörbar sein, liest ihn ein späterer Osc- oder Shaper-Slot (zum Beispiel Slot 4 mit der Formel `mo1`). Das ist dasselbe Muster wie beim Final Boss (Slot 3 ist `s1 + s2`).
+
+#### Rollen und Einheiten
+
+Alle Eingänge eines Knotens haben dieselbe **Einheit** (Abschnitt „Einheiten je Rolle“): Osc und Shaper zählen als eine Gruppe „Audio“ (beide −1 bis 1, Audio-Rate), Pitch, Amp und Filter sind je eine eigene Gruppe. Der Ausgang hat die Einheit und die Rechenrate der Gruppe. **Gate und Note-Index sind nicht erlaubt.** Gemischte Gruppen sind der Fehler `SQN-P036`.
+
+**Warum:** Eine Überblendung von Halbtönen mit Lautstärke wäre sinnlos. Ein Gate ist eine Ja-Nein-Entscheidung und ein Note-Index eine ganze Zahl: das Mittel zweier Stufen wäre ein Wert, den keiner der beiden Slots wollte. Dafür gibt es `select` in der Formel.
+
+#### Verfahren 1: Crossfade (beide Eingänge rechnen)
+
+Der Knoten bildet `out = gA · A + gB · B` mit den Gewichten `gA`, `gB` aus der geglätteten Morph-Position `p`. An den Enden ist `p = 0` exakt „nur A“ und `p = 1` exakt „nur B“.
+
+| Mischart (`mix`) | Gewichte | Wann |
+|---|---|---|
+| `equal_power` | `gA = cos(p · π/2)`, `gB = sin(p · π/2)` | verschiedene Formeln. `gA² + gB² = 1` an jeder Stelle |
+| `linear` | `gA = 1 − p`, `gB = p` | gleiche Form, nach Phasenabgleich |
+| `auto` (Standard) | `linear` bei gleicher Form, sonst `equal_power` | Befund 11 |
+
+**Warum zwei Arten (in einfachen Worten):** Zwei **unabhängige** Klänge (Herzschlag und Sirene) addieren sich nicht in der Lautstärke, sondern in der Leistung, also im Quadrat. Eine gerade Überblendung (`1 − p` und `p`) fiele deshalb in der Mitte um etwa 3 dB ab. Mit Kosinus und Sinus bleibt die Summe der Quadrate immer 1, die Lautstärke gleich. Zwei **fast gleiche** Klänge (derselbe Sinus mit anderer Breite) liegen nach dem Phasenabgleich übereinander und addieren sich in der Lautstärke: dort würde Equal-Power die Mitte um bis zu 3 dB anheben, die gerade Überblendung bleibt gleich laut. `mix` lässt sich im Knoten umstellen (Plan: „Der Nutzer kann umschalten“). `sin` und `cos` kommen aus der eigenen Mathe-Bibliothek (bitgleich auf Mac und Windows).
+
+**Gleiche Form:** Zwei Slots haben die gleiche Form, wenn sie dieselbe Rolle haben und ihre Syntaxbäume sich **nur in Zahlen unterscheiden, die einen Regler haben** (Abschnitt „Konstanten und Regler“). Zahlen ohne Regler (0, 1, 2, Exponenten, festgepinnte Zahlen) müssen gleich sein. Der Plan spricht von „gleichem Bausteintyp“; Bausteine gibt es erst mit dem Science-Pack (Phase 3), deshalb gilt bis dahin diese prüfbare Definition.
+
+**Phasenabgleich (nur Osc-Slots, deren Phase `ph` der Knoten liest):** Ein Slot, der nicht gebraucht wird, schläft (Abschnitt „Enden“). Wacht ein Osc-Slot auf, übernimmt er die **Phase des anderen Eingangs** (beim XY-Pad: des Eingangs mit dem größten Gewicht, der gerade rechnet). Danach laufen beide mit ihrer eigenen Tonhöhenquelle weiter. **Warum:** Zwei Sinus gleicher Tonhöhe, die gegeneinander verschoben starten, löschen sich bei einer Verschiebung um eine halbe Umdrehung in der Mitte der Überblendung aus. Weil die Phase in Umdrehungen (0 bis 1) gespeichert ist, ist der Abgleich eine einfache Kopie der Zahl. Gibt es keinen laufenden anderen Osc-Eingang (zum Beispiel ist der andere ein Shaper), startet die Phase wie bei einem Notenstart.
+
+#### Verfahren 2: Parameter-Morph (eine Formel rechnet)
+
+`method = params`: Beide Slots müssen die **gleiche Form** haben, sonst `SQN-P038`. Der Knoten rechnet **eine** Formel, die des Slots A, aber jede Reglerkonstante hat den Wert `wertA + (wertB − wertA) · p`. Die Werte sind die aktuellen Werte der Regler von A und B (also auch deren Automation). Rolle, Oversampling und ADAA bestimmt Slot A; die von B zählen nicht.
+
+**Warum:** Das klingt am glattesten (ein breiter weicher Herzschlag wird stetig zum schmalen harten) und kostet keine zusätzliche Rechenzeit. **Warum linear in den Reglerwerten:** Die Regler sind in der Oberfläche linear; ein Morph, der anders läuft als der Regler, wäre schwer zu verstehen (Frage 7).
+
+Ein Slot rechnet „was gelesen wird“: Liest außer dem Parameter-Morph noch eine andere Formel `s_A`, rechnet A zusätzlich mit seinen **eigenen** Reglerwerten; B rechnet nur, wenn ihn etwas anderes liest.
+
+#### Steuerung und Glättung
+
+- **Morph-Position:** Ein eigener automatisierbarer Host-Parameter `morph1` bis `morph4` (0 bis 1, Standard 0, hinten an die eingefrorene Liste angehängt). Zusätzlich kann der Knoten eine **Steuerformel** haben (eine Formel mit denselben Regeln wie ein Control-Rate-Slot, Ergebnis auf 0 bis 1 geklemmt). Ist sie gesetzt, **ersetzt** sie den Parameter; die Oberfläche zeigt den Regler dann abgeblendet. Die Formel darf `t`, `beat`, `note`, `vel`, `gate`, `k`, `m`, `xy_x`, `xy_y` lesen (so wird eine Note vom Herzschlag zur Sirene) und `s`/`mo` nach der Vorwärtsregel. Sie läuft pro Stimme.
+- **Rollen der Namen:** `xy_x` und `xy_y` sind überall lesbar (jede Rolle), wie Macros. `mo1` bis `mo4` und `xy` sind lesbar wie `s1` bis `s8`: in jeder Rolle außer Note-Index (die Rolle läuft vor allem anderen, wie bei `SQN-P035`).
+- **Glättung aller Morph-Regler:** Morph-Position (aus Parameter **und** Formel), `xy_x` und `xy_y` laufen durch einen Tiefpass erster Ordnung mit **10 ms Zeitkonstante**, **je Stimme und je Ausgabe-Sample** gerechnet: `s += (ziel − s) · (1 − e^(−1/(0,010 · sr)))`. Mit Zeitkonstante ist die Glättung bei jeder Samplerate gleich; je Sample gerechnet bleibt der Klang unabhängig von der Blockgröße (Regel „Block-Unabhängigkeit“). **Warum überhaupt:** Ein Regler, der in Stufen springt (DAW-Automation, Steuerformel alle 32 Samples), ändert die Gewichte sprunghaft, und das knackt. Bei einem Notenstart beginnt die Glättung **beim Zielwert**, nicht bei 0 (sonst fährt jeder Anschlag einmal durch den ganzen Morph). Wie die Gewichte intern gerechnet werden (je Sample oder je Control-Tick mit Interpolation) legt Paket 2 fest, solange sie stetig und blockgrößen-unabhängig sind.
+
+#### Enden: nur ein Eingang wird gerechnet
+
+Liegt die geglättete Position bis auf **1e-4** an einem Ende, wird sie auf das Ende **eingerastet** (exakt 0 oder 1, das Gewicht des anderen Eingangs ist dann exakt 0). Der Eingang mit Gewicht 0 **schläft**: seine Formel läuft nicht. Beim XY-Pad gilt das je Achse, es rechnen nur die Ecken mit Gewicht über 0 (in einer Ecke eine, am Rand zwei, innen vier). Der Eingang wacht auf, sobald das Gewicht über 0 liegt; sein erstes Gewicht ist höchstens 1,6e-4 (etwa −76 dB), das ist nicht hörbar.
+
+Ein Slot schläft **nur**, wenn er (a) ausschließlich von Knoten gelesen wird (nicht von einem anderen Slot, nicht über `x`, nicht als `pitchSource`) und (b) **keinen Operator mit Zustand** enthält (`integ`, `delay`, `smooth`, `hold`). **Warum (b):** Ein schlafender Operator hätte beim Aufwachen entweder leeren Zustand (dann wäre `integ(1)` nicht mehr die Zeit seit Notenstart, und derselbe Patch klänge je nach Reglerweg anders) oder müsste weiterrechnen (dann spart das Schlafen nichts). Die Regel hält den Klang vom Reglerweg unabhängig (Frage 3).
+
+#### XY-Pad
+
+Vier Eingänge in den Ecken (Lesereihenfolge: **A oben links, B oben rechts, C unten links, D unten rechts**), die Position `(x, y)` mischt sie bilinear, `x` nach rechts, `y` nach oben (0 bis 1).
+
+| Mischart | Gewicht der Ecken A, B, C, D |
+|---|---|
+| `linear` | `(1−x)·y`, `x·y`, `(1−x)·(1−y)`, `x·(1−y)` (Summe immer 1) |
+| `equal_power` | je Achse Kosinus und Sinus wie im Crossfade, dann multipliziert: `cos(x·π/2)·sin(y·π/2)` usw. (Summe der Quadrate immer 1) |
+
+`mix` und `auto` gelten wie im Crossfade (`linear`, wenn alle vier die gleiche Form haben). **Warum so statt der Quadratwurzel der linearen Gewichte:** Die Wurzel hätte an den Enden unendliche Steigung, ein Eingang käme beim Aufwachen sofort mit hoher Lautstärke. Kosinus und Sinus steigen sanft an. Ein Pad ohne Eingänge (nur die Position als Eingänge `xy_x`, `xy_y`) ist erlaubt; die Ecken sind entweder **alle vier** gesetzt oder keine. Eingänge der Ecken sind Slots oder Morph-Knoten (kein Parameter-Morph über vier Eingänge in 1.1).
+
+#### Verkettung: nur vorwärts
+
+Jeder Knoten hat eine **Lage**: die größte Slot-Nummer unter seinen Eingängen (bei Knoten als Eingang zählt deren Lage). Ein Slot `n` darf einen Knoten nur lesen, wenn dessen Lage **kleiner als n** ist, sonst `SQN-P037`. Ein Morph-Knoten darf nur Slots und Morph-Knoten mit **kleinerer Nummer** lesen, das XY-Pad liest Slots und Morph-Knoten, aber kein Knoten liest das XY-Pad. Damit gibt es keine Schleife, kein Feedback (wie in Version 1 verlangt), und die Reihenfolge der Berechnung bleibt die sortierte Liste des Plans. Beim Verschieben von Slots prüft der Prüfer die Regel neu.
+
+#### Rechenkosten und Stimmenzahl
+
+- **Die Stimmenzahl hängt nie von der Position ab.** Der Prüfer rechnet den **schlimmsten Fall**: Beim Crossfade zählen beide Eingänge voll, beim XY-Pad alle vier, auch wenn sie an einem Ende schlafen. **Warum:** Hinge die Stimmenzahl von der Position ab, würde ein Regler in die Mitte gezogen mehr Rechenzeit brauchen als das Budget erlaubt, genau die Aussetzer, die die Kostenregel verhindern soll. Die Ersparnis an den Enden ist echte Entlastung des Prozessors, aber kein Grund für mehr Stimmen.
+- **Parameter-Morph:** Es zählt Slot A einmal, B nur, wenn ihn etwas anderes liest, A ein zweites Mal, wenn ihn etwas anderes liest (siehe oben).
+- **Knoten selbst:** ein fester Zuschlag je Knoten und Stimme (Mischen, Glättung, Phasenabgleich), im Kern in der Gewichte-Tabelle (`core/src/cost.cpp`) und **gemessen**, nicht geschätzt. Die Zahl legt Paket 2 aus der Messung fest; Sicherheitsfaktor 1,15 und Eichung gelten unverändert. Eine Steuerformel kostet wie ein Control-Rate-Slot.
+- **Warnung:** Senkt ein Morph die Stimmengrenze unter die Einstellung, gilt wie bisher die gelbe Meldung `SQN-P034`; ein Patch wird abgelehnt (`SQN-P033`), wenn eine Stimme im schlimmsten Fall das ganze Budget überschreitet.
+
+#### NaN, Unendlich und Fehler
+
+- Jeder Eingang des Knotens wird vor dem Mischen auf **±1e30 begrenzt, NaN wird 0** (wie die Summe in der Ausgangsstufe). **Warum:** Ein Slot kann bis zur Float-Grenze liefern; zwei solche Werte addiert wären Unendlich, und Unendlich mal Gewicht 0 ergibt NaN.
+- Eine Steuerformel mit NaN setzt die Position auf den letzten gültigen Wert (am Notenstart 0); Unendlich wird auf 0 bis 1 geklemmt. Die Gewichte sind immer endlich und höchstens 1.
+- Hat ein Eingang-Slot einen Formelfehler, liefert er wie bisher die letzte funktionierende Fassung oder 0, der Knoten rechnet weiter. Hat ein Knoten selbst einen Fehler (`SQN-P036` bis `SQN-P038`), liefert er 0 und der Patch läuft sonst weiter, wie bei jedem Formelfehler.
+- Ändert sich ein Patch im Betrieb, gilt die Regel „Patch-Tausch“ (Abschnitt „Block-Unabhängigkeit“): laufende Stimmen behalten den alten Knoten, neue Noten den neuen.
+
+#### Neue Fehler-IDs (Vorschlag, Nummern werden mit dem Katalog in Paket 2 bestätigt)
+
+| ID | Bedeutung |
+|---|---|
+| `SQN-P036` | Knoten-Eingänge haben verschiedene Einheit oder eine nicht erlaubte Rolle (Gate, Note-Index) |
+| `SQN-P037` | Slot liest einen Knoten, dessen Lage nicht kleiner ist (Vorwärtsregel), oder ein Knoten liest einen späteren |
+| `SQN-P038` | Parameter-Morph: die Slots haben nicht die gleiche Form |
+| `SQN-P039` | Steuerformel des Knotens ungültig (Fehler im Text; Position bleibt wie zuletzt) |
+
+Dokumentregeln (Eingang zeigt auf einen Slot, den es nicht gibt; Slot löschen, den ein Knoten liest) bekommen die nächsten freien `SQN-C`-Nummern. Ein Slot, den ein Knoten liest, lässt sich nicht löschen, bis der Knoten ihn nicht mehr braucht; die Oberfläche bietet an, den Knoten mitzulöschen. **Warum:** Wie bei Bindungen soll keine Automation und kein Morph still verloren gehen.
+
+#### Offene Fragen für Maxx
+
+Jede Frage mit meiner Empfehlung. Bis Du entscheidest, gilt die Empfehlung als Arbeitsannahme.
+
+1. **Wie viele Morph-Knoten?** Plan sagt nur „beliebige Slots“. **Empfehlung: 4** (`morph1` bis `morph4`). Mehr lässt sich später hinten anhängen, weniger nicht.
+2. **Namen in Formeln:** `mo1` bis `mo4`, `xy`, `xy_x`, `xy_y`. Der Plan nennt keine. `mo` ist leicht mit `m` (Macro) zu verwechseln; die Tabelle der Eingänge trennt sie, der Editor färbt sie verschieden. **Empfehlung: so lassen** (kurz, `xy_x`/`xy_y` sind schon die Host-Namen).
+3. **Slots mit Zustand schlafen nie** (Abschnitt „Enden“). Alternative: Zustand beim Aufwachen leeren, dann spart auch ein Slot mit `smooth` an den Enden, aber derselbe Patch klingt je nach Reglerweg anders. **Empfehlung: schlafen nie.** Das gilt nur für die Ersparnis, nicht für die Stimmenzahl.
+4. **Knoten als direkter Klangausgang?** Heute kommt der Klang vom letzten Osc/Shaper. **Empfehlung: nein**, ein Durchreich-Slot (`mo1`) kostet fast nichts und lässt Engine und Ausgangsstufe unverändert.
+5. **Eckenreihenfolge des XY-Pads:** A oben links, B oben rechts, C unten links, D unten rechts (Lesereihenfolge). Alternative: A unten links wie im Koordinatensystem. **Empfehlung: Lesereihenfolge.**
+6. **Glättungszeit:** 10 ms, nicht einstellbar. Schneller als etwa 5 ms knackt es bei Stufen, länger als 20 ms fühlt sich träge an. **Empfehlung: fest 10 ms**; einstellbar nur, wenn der Hörtest es verlangt.
+7. **Parameter-Morph linear in den Reglerwerten** (nicht logarithmisch). Für Zeit- und Frequenzwerte klänge „gleiche Schritte in Oktaven“ gleichmäßiger, wäre aber vom Regler abweichend. **Empfehlung: linear in 1.1**, logarithmisch als spätere Zusatzoption.
+8. **Steuerformel ersetzt den Parameter** (statt ihn zu multiplizieren oder zu addieren). **Empfehlung: ersetzen**, einfachste Regel; wer beides will, baut ein Macro (`m1`) in die Formel ein.
+9. **Gate und Note-Index sind keine Morph-Eingänge.** Der Plan sagt „beliebige Slots“. **Empfehlung: ausschließen** (Begründung oben), später lockerbar.
+10. **Format-Version nur bei Bedarf erhöhen:** Der Schreiber schreibt `formatVersion` 2 **nur**, wenn der Patch Morph oder ein vom Standard abweichendes XY-Pad enthält; alle anderen Patches bleiben Byte für Byte wie bisher (Version 1). Siehe `SPEC-patchformat-v1.0.md`. **Empfehlung: ja**, sonst ändert sich jeder Preset im Repository.
 
 ### Konstanten und Regler
 

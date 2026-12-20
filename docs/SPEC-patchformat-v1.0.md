@@ -1,7 +1,8 @@
 # Spezifikation Patch-Dateiformat v1.0 (`.sqnpatch`)
 
 **Status:** Entwurf, vom Hauptthread nach Maxx' Vorgabe entschieden (20.12.2026), Review durch Maxx ausstehend.
-**Format-Version:** 1. **Sprachversion:** 1 (siehe `SPEC-formelsprache-v1.0.md`).
+**Dokument-Version:** 1.1.0 (20.12.2026, Entwurf für Phase 2, Freigabe durch Maxx ausstehend). Das ist die Version dieser Spezifikation; die Zahl `formatVersion` in der Datei ist ein anderer Zähler und steht in Abschnitt 5.
+**Format-Version:** 1 (bisher) und **2** (nur Patches mit Morph-Knoten oder XY, Abschnitt 3a). **Sprachversion:** 1 (siehe `SPEC-formelsprache-v1.0.md`, Abschnitt „Morph-Knoten und XY-Pad (1.1.0)“).
 Code: `core/include/sqn/patch_file.h`, `json.h`. Tests: `core/tests/patch_test.cpp`. Fehlerkatalog: `SQN-F001` bis `SQN-F016`.
 
 ## 1. Wofür das Format da ist
@@ -35,6 +36,8 @@ Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
 | `knobs` | Objekt | nein | Nur Regler, die nicht „0, Standard 0, ohne Namen“ sind. Schlüssel `k1` bis `k64`. |
 | `macros` | Objekt | nein | Wie `knobs`, Schlüssel `m1` bis `m8`, Werte 0 bis 1. |
 | `bindings` | Liste | nein | Konstanten, die an Regler gebunden sind. |
+| `morphs` | Objekt | nein | Morph-Knoten `mo1` bis `mo4`, siehe Abschnitt 3a (ab Format 2). |
+| `xy` | Objekt | nein | XY-Pad: Position und Ecken A bis D, siehe Abschnitt 3a (ab Format 2). |
 
 **Slot:** `id` (stabile Zahl 1 bis 1 000 000 000, bleibt beim Verschieben, **Pflicht**, weil Bindungen und Tonhöhen-Quellen darauf zeigen), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`, `note_index`; **Pflicht**), `formula` (Text, **Pflicht**, auch mit Fehlern erlaubt: sie werden beim Kompilieren gemeldet, nicht beim Laden), `name` (nur wenn nicht leer), `pitchSource` (Slot-`id`, nur Osc, fehlt = 0), `oversample` (0 = automatisch, 1, 2, 4, 8; fehlt = 0), `adaa` (`false`; fehlt = `true`).
 
@@ -43,6 +46,47 @@ Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
 **Bindung:** `id`, `slot` (Slot-`id`), `ordinal` (die wievielte Zahl der Formel, von 0 links nach rechts; **65536 + `id`** heißt: die Zahl ist aus der Formel verschwunden, die Bindung bleibt „hängend“, damit keine Automation still verloren geht), `knob` (Text `"k1"` bis `"k64"`).
 
 **Regel „fehlt = Standard“:** Alles Optionale wird nur geschrieben, wenn es vom Standard abweicht. **Warum:** kürzere Dateien, kleinere Diffs, und neue optionale Felder ändern alte Dateien nicht.
+
+## 3a. Morph-Knoten und XY-Pad (Format 2, neu in 1.1.0)
+
+Regeln der Knoten: `SPEC-formelsprache-v1.0.md`, Abschnitt „Morph-Knoten und XY-Pad (1.1.0)“. Hier nur, wie sie in der Datei stehen. Alle Felder sind optional; ein Patch ohne Knoten hat keines davon.
+
+**Quelle eines Eingangs** ist ein Objekt `{"slot": 3}` (Slot-`id`, **nicht** die Position, damit Verschieben nichts bricht) oder `{"morph": 1}` (Knoten `mo1`).
+
+**`morphs`:** Schlüssel `mo1` bis `mo4`, unbekannte Schlüssel sind ein Fehler (`SQN-F014`, wie bei `knobs`: ein Tippfehler würde sonst eine Automation still verlieren). Je Knoten:
+
+| Feld | Typ | Pflicht | Bedeutung |
+| --- | --- | --- | --- |
+| `a`, `b` | Quelle | ja | Die zwei Eingänge. |
+| `method` | `"crossfade"` oder `"params"` | nein (`crossfade`) | Verfahren. |
+| `mix` | `"auto"`, `"linear"`, `"equal_power"` | nein (`auto`) | Mischart; bei `params` ohne Wirkung und wird nicht geschrieben. |
+| `pos` | Regler-Objekt (wie Macro: `value`, `default`, `name`) | nein (0, Standard 0) | Morph-Position 0 bis 1; Host-Parameter `morph1` bis `morph4`. |
+| `control` | Text | nein | Steuerformel (Control-Rate, Grenzen wie ein Slot); ersetzt `pos`. Fehler werden beim Kompilieren gemeldet, nicht beim Laden. |
+
+**`xy`:** `x`, `y` (Regler-Objekte, Standard und Wert 0,5), `a`, `b`, `c`, `d` (Quellen, **entweder alle vier oder keine**, sonst `SQN-F014`), `mix` wie oben. Ein Pad ohne Ecken speichert nur die Position (die Formeln lesen `xy_x`, `xy_y`); auch das ist Format 2, weil ein älteres Programm diese Namen nicht kennt.
+
+**Prüfung beim Laden** (`validateDocument`, Fehler `SQN-C…`, nächste freie Nummern): Quelle zeigt auf einen Slot oder Knoten, den es nicht gibt; ein Knoten liest sich selbst oder einen Knoten mit höherer Nummer. Die Regeln, die erst der Compiler prüft (gleiche Einheit, gleiche Form, Vorwärtsregel, `SQN-P036` bis `SQN-P038`), sind wie Formelfehler **Warnungen des Slots/Knotens, kein Ladefehler**: der Patch lädt, der Knoten liefert 0. **Warum:** Dasselbe wie bei Formeln: eine halbfertige Datei soll sich öffnen und reparieren lassen.
+
+Beispiel (Herzschlag in Slot 1, Sirene in Slot 2, Slot 3 liest den Morph):
+
+```json
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 1,
+  "name": "heart-to-siren",
+  "slots": [
+    {"id": 1, "role": "osc", "formula": "sin(tau * ph)"},
+    {"id": 2, "role": "osc", "formula": "tri(ph)"},
+    {"id": 3, "role": "osc", "formula": "mo1"}
+  ],
+  "morphs": {
+    "mo1": {"a": {"slot": 1}, "b": {"slot": 2}, "pos": {"value": 0.25, "default": 0, "name": "Morph"}}
+  }
+}
+```
+
+**Standardwerte und „fehlt = Standard“:** Fehlt `method`, `mix`, `pos` oder `control`, gilt der Standard und der Schreiber schreibt das Feld nicht. Ein Knoten wird geschrieben, sobald er existiert (er ist durch `a` und `b` definiert, auch bei Position 0).
 
 ## 4. Vollständiges Beispiel (Referenz-Patch Kick, so schreibt es SQN)
 
@@ -86,10 +130,13 @@ Alle Felder in Benutzung: siehe `core/tests/patch-archive/v1/rich.sqnpatch` (Met
 ## 5. Versionen und Migration
 
 * **Neuere `formatVersion` als SQN kennt:** Fehler `SQN-F010`, es wird nichts geladen. **Warum:** Lüde SQN die Datei trotzdem, ginge beim nächsten Speichern still etwas verloren.
-* **Ältere Version:** Die Datei wird beim Laden Schritt für Schritt umgestellt (Version n → n+1), mit einer eigenen Funktion je Schritt (`Migration` in `patch_file.h`). Ist ein Schritt nicht vorhanden: `SQN-F009`. Schlägt einer fehl: `SQN-F016`. Gespeichert wird immer die aktuelle Version. Die Originaldatei wird nie verändert. Es gibt noch keine Migration (Version 1 ist die erste); der Mechanismus ist mit einer erfundenen Version 0 getestet.
+* **Ältere Version:** Die Datei wird beim Laden Schritt für Schritt umgestellt (Version n → n+1), mit einer eigenen Funktion je Schritt (`Migration` in `patch_file.h`). Ist ein Schritt nicht vorhanden: `SQN-F009`. Schlägt einer fehl: `SQN-F016`. Die Originaldatei wird nie verändert. Der Mechanismus ist mit einer erfundenen Version 0 getestet.
+* **Migration 1 → 2 (neu in 1.1.0):** Version 2 ist Version 1 **plus optionale Felder** (`morphs`, `xy`). Die Migration ändert deshalb **nichts**: Sie hebt nur die Nummer, es wird nichts hinzugefügt oder umgerechnet. Jeder Patch der Version 1 lädt dadurch unverändert und klingt bitgleich (Test: alle Dateien in `patch-archive/v1/` mit unverändertem Render-Hash).
+* **Welche Version wird geschrieben (geändert in 1.1.0, Frage 10 der Formelsprache-Spezifikation):** nicht mehr „immer die aktuelle“, sondern die **kleinste Version, die den Patch ausdrückt**: Format 2 nur, wenn `morphs` oder `xy` vorkommen (`xy` wird nur geschrieben, wenn Position oder Ecken vom Standard abweichen), sonst Format 1. **Warum:** (a) Alle bisherigen Presets und Archivdateien bleiben beim erneuten Speichern Byte für Byte gleich (die Regel „Speichern, Laden, Speichern ist byte-identisch“ gilt weiter), und (b) ein Patch ohne Morph lässt sich weiter in älteren Programmen öffnen.
+* **Warum Format 2 und nicht nur ein Zusatzfeld:** Die Regel unten („Zusätze steigen nicht“) setzt voraus, dass ein älteres Programm das Feld **ohne Klangänderung** ignorieren kann. Ein Patch mit Morph klänge in einem 1.0-Programm anders (der Knoten fehlt), und beim Speichern ginge er verloren. Darum liest ein 1.0-Programm Format 2 als „neuer als ich“ (`SQN-F010`, nichts wird geladen). Die Datenschutzregel in Abschnitt 7 schützt dann die Bytes.
 * **Neue `languageVersion`:** Fehler `SQN-F011`.
-* **Wann steigt `formatVersion`?** Nur bei einer Änderung, die alte Programme falsch lesen würden (Feld umbenannt, Bedeutung geändert, Pflichtfeld neu). **Zusätze** (neues optionales Feld, neue Einstellung) steigen **nicht**: ältere Programme ignorieren sie mit Warnung.
-* **Archiv:** `core/tests/patch-archive/v1/` enthält die ersten Version-1-Dateien samt `manifest.txt` (Dateiname und Render-Hash). Der Test lädt **jede** Datei dort. Dateien werden nie gelöscht oder geändert; eine neue Format-Version bekommt einen Ordner `v2/` und ändert `v1/` nicht.
+* **Wann steigt `formatVersion`?** Nur bei einer Änderung, die alte Programme falsch lesen würden (Feld umbenannt, Bedeutung geändert, Pflichtfeld neu) **oder die ein älteres Programm nicht ohne Klangänderung ignorieren kann** (Morph, XY, seit 1.1.0). **Zusätze**, die den Klang nicht ändern (neues optionales Feld wie Meta, neue Einstellung mit Standardwert), steigen **nicht**: ältere Programme ignorieren sie mit Warnung.
+* **Archiv:** `core/tests/patch-archive/v1/` enthält die ersten Version-1-Dateien samt `manifest.txt` (Dateiname und Render-Hash). Der Test lädt **jede** Datei dort. Dateien werden nie gelöscht oder geändert; eine neue Format-Version bekommt einen Ordner `v2/` und ändert `v1/` nicht. `v2/` enthält mit 1.1.0 die ersten Morph- und XY-Dateien samt `manifest.txt`; der Test lädt `v1/` **und** `v2/` und prüft den Render-Hash.
 
 ## 6. Unbekannte Felder
 
@@ -116,7 +163,7 @@ Weitere Regeln (streng nach RFC 8259):
 * Jeder Wert läuft durch dieselben Regeln wie die Befehle (`validateDocument`): Bereiche, Namen, Slot-Anzahl, Bindungen. Der erste Fehler wird gemeldet (`SQN-F` für das Format, `SQN-C` für Dokumentregeln). Es gibt keine Ausnahmen nach außen; bei einem Fehler bleibt der aktuelle Patch unverändert.
 * **Formeln werden beim Laden synchron kompiliert** (`Session::load`), bevor der erste Audioblock läuft. Eine Formel mit Fehler lädt trotzdem; der Slot fällt auf `0` zurück und `Session::status()` meldet den Fehler.
 
-**Datenschutz bei fehlgeschlagenem Laden (Regel):** Schlägt das Laden eines Zustands fehl (beschädigt, oder von einer neueren SQN-Version, `SQN-F010`/`F011`), bleibt der aktuelle Patch unverändert, **aber `Session::save()` gibt die ungeladenen Bytes unverändert zurück**, bis der Nutzer wirklich etwas ändert (jeder Befehl, Rückgängig/Wiederholen oder ein erfolgreiches Laden). Automation vom Host zählt nicht. **Warum:** Sonst speichert das nächste Projekt-Speichern den Standard-Patch über den echten Patch des Nutzers, und ein Projekt, das mit einer neueren SQN-Version gemacht wurde, verlöre beim Öffnen und Speichern in einer älteren Version seine Daten. Der Fehler wird protokolliert.
+**Datenschutz bei fehlgeschlagenem Laden (Regel):** Schlägt das Laden eines Zustands fehl (beschädigt, oder von einer neueren SQN-Version, `SQN-F010`/`F011`), bleibt der aktuelle Patch unverändert, **aber `Session::save()` gibt die ungeladenen Bytes unverändert zurück**, bis der Nutzer wirklich etwas ändert (jeder Befehl, Rückgängig/Wiederholen oder ein erfolgreiches Laden). Automation vom Host zählt nicht. **Warum:** Sonst speichert das nächste Projekt-Speichern den Standard-Patch über den echten Patch des Nutzers, und ein Projekt, das mit einer neueren SQN-Version gemacht wurde, verlöre beim Öffnen und Speichern in einer älteren Version seine Daten. Der Fehler wird protokolliert. **Gilt unverändert für Format 2:** Ein 1.0-Programm, das eine Morph-Datei nicht laden kann (`SQN-F010`), gibt beim Speichern die ursprünglichen Bytes zurück. Ebenso bleiben die Bytes erhalten, wenn eine Format-2-Datei in den neuen Feldern ungültig ist (zum Beispiel `{"slot": 99}` ohne Slot 99).
 
 ## 8. Fehler-IDs
 
@@ -131,7 +178,7 @@ Weitere Regeln (streng nach RFC 8259):
 | F007 | Zahl zu groß oder zu lang |
 | F008 | keine SQN-Patch-Datei |
 | F009 | Format-Version ungültig oder kein Weg zur aktuellen |
-| F010 | Datei neuer als SQN |
+| F010 | Datei neuer als SQN (auch: Format 2 in einem Programm, das nur Format 1 kennt) |
 | F011 | Formelsprache neuer als SQN |
 | F012 | Pflichtfeld fehlt |
 | F013 | falscher Typ |

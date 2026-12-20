@@ -1,0 +1,4 @@
+Å0.03 * sin(tau * 0.3 * t)
+clamp(t * 0.8, 0, 1) * (gate + (1 - gate) * exp(-t_off * 3))
+0.5 * sin(tau * ph) + 0.3 * sin(2 * tau * ph) + 0.2 * (2 * ph - 1)
+k1 + k2 * sin(tau * k3 * t)

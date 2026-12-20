@@ -83,6 +83,7 @@ enum class Setting : uint8_t {
     Polyphony, VoiceMode, GlideTime, PitchBendRange, TuningA4,  // VoiceMode: 0 Poly, 1 Mono, 2 Legato
     FilterType,  // 0 low-pass, 1 high-pass, 2 band-pass (sqn::FilterType)
     MasterGainDb, LimiterCeilingDb,  // output stage (Synth setters); ceiling default -1 dBFS is provisional
+    PatchGainDb,  // level normalization of the preset (sqn_levels writes it); not a host parameter, the user's master stays free
     Count
 };
 inline constexpr int kSettingCount = static_cast<int>(Setting::Count);

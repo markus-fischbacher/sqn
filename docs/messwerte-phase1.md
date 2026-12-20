@@ -82,19 +82,20 @@ In der CI läuft ein neuer, nicht erforderlicher Job (`rtsan`, `continue-on-erro
 
 Die fünf Werks-Presets liegen als Dateien in `presets/factory/*.sqnpatch` (Init, Kick, Bass, Arp, Pad). Die Dateien sind die einzige Quelle: Die Oberfläche bettet sie beim Bauen ein (`builtinPresets()`), Init ist die Datei `init.sqnpatch`. Die Referenz-Patches in `presets/reference/` bleiben unverändert (Hash-Tests: kick `9e7f9d79ff714aef`, bass `75e6e0111cd59feb`, pad `27947519231769cb`).
 
-**Messprotokoll** (`sqn_levels`): Testnote C3, Velocity 100, 2 s gehalten (plus 0,5 s Ausklang), 48 kHz, Spitze und Lautheit nach BS.1770 wie bei `sqn_render`. **Vorläufige Ziele (Vorschlag aus dem Plan, „vorläufig, Entscheidung nach Hörtest“):** Spitze −6 dBFS, Presets mit dem Tag `percussion` (Kick) −3 dBFS. Angepasst wird **nur die Einstellung `master_gain_db` in der Datei**, nie eine Formel. Der weiche Limiter kann die Spitze leicht biegen, darum wiederholt das Werkzeug die Messung, bis die Spitze auf 0,02 dB stimmt.
+**Messprotokoll** (`sqn_levels`): Testnote C3, Velocity 100, 2 s gehalten (plus 0,5 s Ausklang), 48 kHz, Spitze und Lautheit nach BS.1770 wie bei `sqn_render`. **Vorläufige Ziele (Vorschlag aus dem Plan, „vorläufig, Entscheidung nach Hörtest“):** Spitze −6 dBFS, Presets mit dem Tag `percussion` (Kick) −3 dBFS. Angepasst wird **nur die neue Einstellung `patch_gain_db` in der Datei** (−24 bis +24 dB, Standard 0, nicht automatisierbar, wirkt in der Engine zusammen mit dem Master vor dem Limiter), nie eine Formel und **nicht der Master**: Der Master bleibt der freie Lautstärkeregler des Nutzers (Standard −6,02 dB in allen Werks-Presets). Der weiche Limiter kann die Spitze leicht biegen, darum wiederholt das Werkzeug die Messung, bis die Spitze auf 0,02 dB stimmt.
 
-| Preset | Ziel | master_gain_db vorher | Spitze vorher | Lautheit vorher | Zuschlag | master_gain_db nachher | Spitze nachher | Lautheit nachher |
+| Preset | Ziel | patch_gain_db vorher | Spitze vorher | Lautheit vorher | Zuschlag | patch_gain_db nachher | Spitze nachher | Lautheit nachher |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Init | −6 | −6,02 | −12,18 | −14,9 LUFS | +6,27 dB | 0,25 | −6,00 | −8,6 LUFS |
-| Kick | −3 | −6,02 | −9,03 | −19,0 LUFS | +8,38 dB | 2,36 | −3,01 | −12,5 LUFS |
-| Bass | −6 | −6,02 | −10,19 | −17,9 LUFS | +4,47 dB | −1,55 | −6,01 | −13,4 LUFS |
-| Arp | −6 | −6,02 | −12,71 | −28,1 LUFS | +6,71 dB | 0,69 | −6,01 | −21,4 LUFS |
-| Pad | −6 | −6,02 | −11,02 | −19,2 LUFS | +5,02 dB | −1,00 | −6,00 | −14,2 LUFS |
+| Init | −6 | 0 | −12,18 | −14,9 LUFS | +6,27 dB | 6,27 | −6,00 | −8,6 LUFS |
+| Kick | −3 | 0 | −9,03 | −19,0 LUFS | +8,38 dB | 8,38 | −3,01 | −12,5 LUFS |
+| Bass | −6 | 0 | −10,19 | −17,9 LUFS | +4,47 dB | 4,47 | −6,01 | −13,4 LUFS |
+| Arp | −6 | 0 | −12,71 | −28,1 LUFS | +6,71 dB | 6,71 | −6,01 | −21,4 LUFS |
+| Pad | −6 | 0 | −11,02 | −19,2 LUFS | +5,02 dB | 5,02 | −6,00 | −14,2 LUFS |
 
+- **Lautheit je Preset ist oben festgehalten** (Spalte „Lautheit nachher“); die Ziele gelten der Spitze, du entscheidest nach dem Hören, ob zusätzlich Lautheit zählt.
 - **Spitze ist nicht Lautheit.** Bei gleicher Spitze liegen die Lautheiten 13 LU auseinander (Init −8,6, Arp −21,4). Der Arp ist dünn und spitz (nur 7 von 16 Schritten klingen, jeder Schritt klingt schnell ab). Der Plan nennt als Ziel die Spitze, nicht die Lautheit. **Du entscheidest nach dem Hören**, ob die Ziele zusätzlich nach Lautheit gelten sollen (Vorschlag: nein, weil Kick und Pad nach Spitze und Lautheit nie beide gleich sein können).
 - **Kick:** Mit Anschlagstärke 127 liegt die Spitze bei −1,5 dBFS (Ceiling −1): nur 0,5 dB Luft, der Limiter greift dann ein.
-- **Neu normalisieren (ein Befehl):** `cmake --build build --target normalize_presets` schreibt die Zuschläge in die Dateien. Andere Ziele: `build/core/sqn_levels --dir presets/factory --peak -8 --perc-peak -4 --apply` (ohne `--apply` nur messen). Danach `cmake --build build --target approve_renders` (neue Referenz-Wiedergaben) und die Datei-Änderungen im PR zeigen. Der ctest `sqn_factory_levels` schlägt an, wenn ein Preset mehr als 0,25 dB neben dem Ziel liegt.
+- **Neu normalisieren (ein Befehl):** `cmake --build build --target normalize_presets` schreibt die Zuschläge als `patch_gain_db` in die Dateien (und setzt den Master auf den Standard). Andere Ziele: `build/core/sqn_levels --dir presets/factory --peak -8 --perc-peak -4 --apply` (ohne `--apply` nur messen). Danach `cmake --build build --target approve_renders` (neue Referenz-Wiedergaben) und die Datei-Änderungen im PR zeigen. Der ctest `sqn_factory_levels` schlägt an, wenn ein Preset mehr als 0,25 dB neben dem Ziel liegt.
 - Referenz-Wiedergaben der Presets: `core/tests/renders/factory-<name>.json` (Skript „ref“, Master-Gain der Datei).
 
 ### Arp (Gestaltung)
@@ -115,7 +116,7 @@ Je Preset: Testnote unter dem Ceiling und ohne Gleichanteil; mono-kompatibel unt
 
 (Knackser-Zahlen: Verhältnis Schritt zu Erlaubtem, höchstens 1,0 ist bestanden.)
 
-- **Pad, Diebstahl:** der bekannte Befund der Engine (Unison-Weiche, siehe oben). Mit dem höheren Master-Gain des Presets ist der Schritt proportional größer (0,040 statt 0,022); der Test rechnet das heraus.
+- **Pad, Diebstahl:** der bekannte Befund der Engine (Unison-Weiche, siehe oben). Mit dem höheren Pegel des Presets (Patch-Gain) ist der Schritt proportional größer (0,040 statt 0,022); der Test rechnet das heraus.
 - **Init, Diebstahl:** Die lineare 2-ms-Ausblendung eines lauten, gehaltenen tiefen Sinus endet in einem Knick der Steigung (zweite Differenz 0,005 = −46 dBFS, kein Sprung). Das Verhältnis 1,38 liegt knapp über der Grenze, weil der Maßstab (Noten allein) bei einem reinen Sinus sehr klein ist. Vermutlich unhörbar; ob eine Ausblendung mit Kosinus-Kurve nötig ist, entscheidest du nach dem Hören (Engine-Änderung, nicht in diesem PR).
 
 ### Maxx hört (nicht von mir entscheidbar)

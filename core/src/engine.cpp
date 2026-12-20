@@ -290,7 +290,7 @@ void Synth::prepare(double sampleRate) {
         xoA3_ = g * xoA2_;
     }
     gainCoef_ = 1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.010 * sampleRate_)));  // about 10 ms
-    gainCur_ = gainTarget_ = masterGainSet_.load(std::memory_order_relaxed);
+    gainCur_ = gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
 }
 
 void Synth::setPatch(std::unique_ptr<Patch> patch) {
@@ -326,6 +326,9 @@ void Synth::setMasterGainDb(float db) {
     if (db != db) return;
     masterGainSet_.store(db <= -90.0f ? 0.0f : math::exp2(std::min(db, 12.0f) * 0.16609640474436813f), std::memory_order_relaxed);
 }
+void Synth::setPatchGainDb(float db) {
+    if (db == db) patchGainSet_.store(math::exp2(std::clamp(db, -24.0f, 24.0f) * 0.16609640474436813f), std::memory_order_relaxed);
+}
 void Synth::setLimiterCeilingDb(float db) {
     if (db == db) ceilingSet_.store(math::exp2(std::clamp(db, -24.0f, 0.0f) * 0.16609640474436813f), std::memory_order_relaxed);
 }
@@ -346,7 +349,7 @@ void Synth::applySettings() {
     unisonDetune_ = unisonDetuneSet_.load(std::memory_order_relaxed);
     unisonWidth_ = unisonWidthSet_.load(std::memory_order_relaxed);
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
-    gainTarget_ = masterGainSet_.load(std::memory_order_relaxed);
+    gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
     const int poly = polyphonySet_.load(std::memory_order_relaxed);
     const bool limit = costLimitSet_.load(std::memory_order_relaxed);
     if (poly != polyphony_ || limit != costLimit_) {

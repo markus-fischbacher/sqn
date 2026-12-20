@@ -204,6 +204,7 @@ public:
     // Output stage. Master gain in dB (-90 or lower = silence, max +12, default -6.02 = 0.5), smoothed over about 10 ms.
     // Limiter ceiling in dBFS (-24..0, default 0.891 = -1 dBFS, the plan's value: final level targets follow the listening test).
     void setMasterGainDb(float db);
+    void setPatchGainDb(float db);  // preset level, -24..+24 dB, multiplies with the master gain (same smoothing, before the limiter)
     void setLimiterCeilingDb(float db);
     // The cost limit of the patch (Patch::maxVoices) lowers the polyphony. On by default; measurements switch it off to
     // run patches at any voice count. Safe from any thread, taken over at the start of process().
@@ -318,7 +319,7 @@ private:
     std::atomic<bool> unisonOverrideSet_{false};
     std::atomic<int> unisonVoicesSet_{1};
     std::atomic<float> unisonDetuneSet_{0.0f}, unisonWidthSet_{0.0f};
-    std::atomic<float> masterGainSet_{0.5f}, ceilingSet_{0.891f};
+    std::atomic<float> masterGainSet_{0.5f}, patchGainSet_{1.0f}, ceilingSet_{0.891f};
     bool unisonOverride_ = false;
     int unisonVoices_ = 1;
     float unisonDetune_ = 0.0f, unisonWidth_ = 0.0f;

@@ -388,11 +388,11 @@ void testFactoryPresets() {
             const double ratio = clickRatio(fp.def, sc, &step, &allowed, fp.opt);
             // Known: (pad) the unison crossover tail, see docs; (init) the 2 ms linear fade of a loud, sustained low sine ends in a
             // slope kink of -46 dBFS (second difference), no jump. Both are bounded "not worse than today", scaled by the master gain
-            // relative to the default -6.02 dB (the earlier measurements ran at the default).
+            // (incl. patch gain) relative to the default -6.02 dB (the earlier measurements ran at the default).
             const bool stealCase = std::string(sc.name) == "voice steal";
             const double limit = fp.id == "pad" ? 0.03 : 0.005;
             const bool known = stealCase && (fp.id == "pad" || fp.id == "init");
-            const double scale = std::pow(10.0, (static_cast<double>(fp.opt.masterGainDb) + 6.0206) / 20.0);
+            const double scale = std::pow(10.0, (static_cast<double>(fp.opt.masterGainDb) + fp.opt.patchGainDb + 6.0206) / 20.0);
             std::printf("  %-15s step %.5f  allowed %.5f  ratio %.2f%s\n", sc.name, step, allowed, ratio,
                         known && ratio > 1.0 ? (fp.id == "pad" ? "  KNOWN ISSUE (unison crossover tail)" : "  KNOWN (fade kink)") : "");
             CHECK(known ? step / scale < limit : ratio <= 1.0);

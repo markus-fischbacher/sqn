@@ -1,7 +1,7 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Fehlerkatalog: Parser und Prüfer
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
+# Fehlerkatalog: Parser, Prüfer und Befehle
 
-Jede Meldung von Parser und Prüfer hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
+Jede Meldung von Parser, Prüfer und Befehlsschicht hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
 
 | Fehler-ID | Titel |
 |---|---|
@@ -37,3 +37,24 @@ Jede Meldung von Parser und Prüfer hat eine feste ID. Die ID ändert sich nie u
 | [SQN-P030](SQN-P030.md) | Ungültige Tonhöhen-Quelle |
 | [SQN-P031](SQN-P031.md) | Ungültige Überabtastung |
 | [SQN-P032](SQN-P032.md) | Delay-Speicher zu groß |
+| [SQN-C001](SQN-C001.md) | Slot nicht gefunden |
+| [SQN-C002](SQN-C002.md) | Position außerhalb |
+| [SQN-C003](SQN-C003.md) | Zu viele Slots |
+| [SQN-C004](SQN-C004.md) | Ungültige Überabtastung |
+| [SQN-C005](SQN-C005.md) | Einstellung passt nicht zur Rolle |
+| [SQN-C006](SQN-C006.md) | Ungültige Tonhöhen-Quelle |
+| [SQN-C007](SQN-C007.md) | Slot liest nach rechts |
+| [SQN-C008](SQN-C008.md) | Name zu lang |
+| [SQN-C009](SQN-C009.md) | Ungültiges Zeichen im Namen |
+| [SQN-C010](SQN-C010.md) | Wert keine Zahl |
+| [SQN-C011](SQN-C011.md) | Wert außerhalb des Bereichs |
+| [SQN-C012](SQN-C012.md) | Regler oder Macro gibt es nicht |
+| [SQN-C013](SQN-C013.md) | Formeltext zu lang |
+| [SQN-C014](SQN-C014.md) | Konstante nicht gefunden |
+| [SQN-C015](SQN-C015.md) | Konstante nicht in der Formel |
+| [SQN-C016](SQN-C016.md) | Regler schon belegt |
+| [SQN-C017](SQN-C017.md) | Konstante schon zugeordnet |
+| [SQN-C018](SQN-C018.md) | Befehl während einer Änderungsmeldung |
+| [SQN-C019](SQN-C019.md) | Patch ungültig |
+| [SQN-C020](SQN-C020.md) | Befehlsgruppe zu groß |
+| [SQN-C021](SQN-C021.md) | Slot wird gelesen |

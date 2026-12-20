@@ -1,6 +1,7 @@
 // Checks the error catalogue (core/errors/errors.json -> error_catalog.h) against the real core:
 // every entry's example produces exactly that ID with the documented placeholder values, IDs are unique,
 // every ID has both help pages, and the 4096-character limit has its own ID.
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <functional>
@@ -10,6 +11,7 @@
 
 #include "sqn/engine.h"
 #include "sqn/formula.h"
+#include "sqn/session.h"
 
 namespace {
 using namespace sqn;
@@ -51,6 +53,84 @@ std::string repeat(const std::string& unit, int n, const std::string& first = ""
     std::string s = first;
     for (int i = 0; i < n; ++i) s += unit;
     return s;
+}
+
+// Examples of the command layer: the last command of each case must fail with exactly the catalogued ID.
+std::vector<Diagnostic> runCommandGen(const std::string& key) {
+    Document d;
+    auto slot = [&](Role r, const char* f, SlotId pitch = 0) {
+        SlotDoc s;
+        s.id = d.nextSlotId++;
+        s.role = r;
+        s.formula = f;
+        s.pitchSource = pitch;
+        d.slots.push_back(s);
+    };
+    auto run = [&](const Command& c) { return applyCommand(d, c).errors; };
+    slot(Role::Osc, "0.5 * sin1(ph) + 0.25");
+    if (key == "slot_missing") return run(SetFormula{99, "1"});
+    if (key == "index_out_of_range") return run(AddSlot{0, 5, {}});
+    if (key == "slot_limit") {
+        for (int i = 1; i < 8; ++i) slot(Role::Amp, "1");
+        return run(AddSlot{});
+    }
+    if (key == "oversampling_3") {
+        slot(Role::Shaper, "x");
+        return run(SetSlotOption{2, SlotOption::Oversample, 3});
+    }
+    if (key == "option_wrong_role") return run(SetSlotOption{1, SlotOption::Oversample, 2});
+    if (key == "bad_pitch_source") {
+        d.slots[0].role = Role::Pitch;
+        d.slots[0].formula = "0";
+        slot(Role::Osc, "sin1(ph)", 1);
+        return run(RemoveSlot{1});
+    }
+    if (key == "chain_forward_read") {
+        slot(Role::Amp, "s1");
+        return run(MoveSlot{1, 1});
+    }
+    if (key == "slot_referenced") {
+        slot(Role::Amp, "s1");
+        return run(RemoveSlot{1});
+    }
+    if (key == "name_too_long") return run(RenameParam{ParamKind::Knob, 0, std::string(15, 'a')});
+    if (key == "name_bad_chars") return run(RenameParam{ParamKind::Knob, 0, "a\nb"});
+    if (key == "value_nan") return run(SetParam{ParamKind::Knob, 0, NAN});
+    if (key == "value_range") return run(SetParam{ParamKind::Macro, 0, 2.0f});
+    if (key == "param_index") return run(SetParam{ParamKind::Macro, 8, 0.5f});
+    if (key == "formula_too_long") return run(SetFormula{1, std::string(20000, '1')});
+    if (key == "constant_missing") return run(UnbindConstant{42});
+    if (key == "constant_ordinal") return run(BindConstant{0, 1, 3, 0});
+    if (key == "knob_bound") {
+        run(BindConstant{0, 1, 0, 0});
+        return run(BindConstant{0, 1, 1, 0});
+    }
+    if (key == "constant_bound") {
+        run(BindConstant{0, 1, 0, 0});
+        return run(BindConstant{0, 1, 0, 1});
+    }
+    if (key == "busy") {
+        struct Reenter : Listener {
+            Session* s = nullptr;
+            std::vector<Diagnostic> errors;
+            void documentChanged(const ChangeInfo&) override { errors = s->execute(SetParam{ParamKind::Knob, 1, 1.0f}).errors; }
+        } l;
+        Session s(d);
+        l.s = &s;
+        s.addListener(&l);
+        s.execute(SetParam{ParamKind::Knob, 0, 1.0f});
+        return l.errors;
+    }
+    if (key == "bad_document") {
+        slot(Role::Amp, "1");
+        d.slots[1].id = d.slots[0].id;
+        Document dup = d;
+        Document empty;
+        return applyCommand(empty, makeSetPatch(dup)).errors;
+    }
+    if (key == "batch_too_large") return run(makeBatch(std::vector<Command>(1025, ResetParam{ParamKind::Knob, 0})));
+    std::printf("unknown command example '%s'\n", key.c_str());
+    return {};
 }
 
 // Examples that are too long to put into the JSON file: returns the diagnostics of the first error.
@@ -107,7 +187,7 @@ int main() {
     std::set<std::string> codes, names;
     for (const ErrorInfo& info : kErrorCatalog) {
         const std::string code = info.code;
-        CHECK(code.rfind("SQN-P", 0) == 0 && code.size() == 8);
+        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0) && code.size() == 8);
         CHECK(codes.insert(code).second);  // no duplicate IDs
         CHECK(names.insert(info.name).second);
         CHECK(&errorInfo(info.id) == &info);
@@ -136,7 +216,8 @@ int main() {
             }
             errs = compileFormula(info.exampleFormula, opt).errors;
         } else {
-            errs = runGen(info.exampleGen ? info.exampleGen : "");
+            const std::string key = info.exampleGen ? info.exampleGen : "";
+            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : runGen(key);
         }
         CHECK(errs.size() == 1);
         if (errs.size() == 1) {

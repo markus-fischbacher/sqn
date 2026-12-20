@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P021: Slot liest nach vorn
 
 **Meldung:** Slot 3 kann Slot 3 nicht lesen. Ein Slot liest nur Slots unter seiner Nummer

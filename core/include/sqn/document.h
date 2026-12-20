@@ -1,0 +1,126 @@
+// The patch document: the editable, serializable state of one patch on the message thread.
+//
+// A Document is a plain value (no pointers, no references into it), cheap enough to copy (8 slots, 72 short
+// strings). The command layer (commands.h) is the only writer; the audio thread never sees a Document, only the
+// immutable compiled Patch (engine.h) built from it. Contract and rules: core/docs/commands.md.
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "engine.h"
+
+namespace sqn {
+
+using SlotId = uint32_t;   // stable, never reused inside a document lineage, 0 = none
+using ConstId = uint32_t;  // stable id of a constant<->knob binding, same rules
+
+inline constexpr int kMaxKnobNameChars = 14;   // also macros: they sit in narrow DAW fields
+inline constexpr int kMaxSlotNameChars = 24;
+inline constexpr int kMaxPatchNameChars = 64;
+// Formula text is stored even when it has errors, so it needs a hard bound (the language limit of 4096 gives a
+// readable error SQN-P018 at compile time; this one only stops absurd input).
+inline constexpr size_t kMaxFormulaBytes = 16384;
+inline constexpr float kMaxKnobAbs = 1e6f;
+
+struct SlotDoc {
+    SlotId id = 0;
+    std::string name;  // optional label, may be empty
+    Role role = Role::Osc;
+    std::string formula;  // as typed; may contain errors
+    // Osc only: id of the Pitch slot to its left that drives the phase, 0 = plain note.
+    // (By id, not by index, so moving slots does not silently re-point it.)
+    SlotId pitchSource = 0;
+    int oversample = 1;  // Shaper only: 1, 2, 4, 8
+    bool adaa = true;    // only has an effect in Shaper slots
+    bool operator==(const SlotDoc&) const = default;
+};
+
+// A pool knob (k1..k64) or a macro (m1..m8). The id is the index: these never move and are never reused.
+struct ParamDoc {
+    float value = 0.0f;
+    float def = 0.0f;   // "reset" target
+    std::string name;   // empty = unnamed ("k1")
+    bool operator==(const ParamDoc&) const = default;
+};
+
+// Binds the `ordinal`-th numeric literal (0-based, counted left to right) of a slot's formula to a pool knob: when
+// the patch is compiled, that literal is replaced by `k<knob+1>`. The id is stable. If an edit removes the literal,
+// the binding stays, is ignored by the compiler and reported as "dangling" (CompileStatus), so no automation is lost
+// silently. Re-matching constants after an edit is the job of the parameter pool (package 6), as commands.
+struct ConstBinding {
+    ConstId id = 0;
+    SlotId slot = 0;
+    int ordinal = 0;
+    int knob = 0;  // 0-based
+    bool operator==(const ConstBinding&) const = default;
+};
+
+// Patch-wide numeric settings. To add one: a new enumerator before Count, a row in settingTable(), and the mapping
+// in toPatchDef(). Nothing else (commands, undo, validation, notification all go through the table).
+// The last five go to the Synth (applyEngineSettings), with the same ranges as its setters.
+enum class Setting : uint8_t {
+    Unison, UnisonDetuneCents, UnisonWidth, FilterResonance,
+    Polyphony, VoiceMode, GlideTime, PitchBendRange, TuningA4,  // VoiceMode: 0 Poly, 1 Mono, 2 Legato
+    Count
+};
+inline constexpr int kSettingCount = static_cast<int>(Setting::Count);
+
+struct SettingInfo {
+    const char* name;  // stable key for files and MCP
+    double min, max, def;
+    bool integer;  // values are rounded to whole numbers
+};
+const SettingInfo& settingInfo(Setting s);
+
+struct Document {
+    std::string name;
+    std::vector<SlotDoc> slots;  // s1 is the first entry
+    std::array<ParamDoc, kNumKnobs> knobs{};
+    std::array<ParamDoc, kNumMacros> macros{};
+    std::array<double, kSettingCount> settings{};  // filled with the defaults by the constructor
+    std::vector<ConstBinding> bindings;
+    // Allocation counters. They only grow, so ids are never reused. They are bookkeeping, not content:
+    // operator== ignores them.
+    SlotId nextSlotId = 1;
+    ConstId nextConstId = 1;
+
+    Document();
+    int slotIndex(SlotId id) const;  // -1 if unknown
+    double setting(Setting s) const { return settings[static_cast<size_t>(s)]; }
+    bool operator==(const Document& o) const;
+};
+
+// Conversion to and from the engine's patch description. toPatchDef() substitutes bound constants (see
+// ConstBinding); formulas keep their error state, nothing is compiled here.
+PatchDef toPatchDef(const Document& d);
+Document fromPatchDef(const PatchDef& p);  // for presets and tests: new slot ids 1..n, knob defaults = values
+
+// The effective formula text of a slot after constant binding.
+std::string effectiveFormula(const Document& d, const SlotDoc& s);
+
+// Pushes the document's engine settings (voices, mode, glide, pitch bend, A4) into a Synth. Message thread; the Synth
+// setters are atomics. Session::setSynth() calls this after every change.
+void applyEngineSettings(const Document& d, Synth& synth);
+
+// Rewrites every `sN` in `text` to `map[N]` (N = 1..map.size()-1; other N stay). Only the digit changes, all other
+// characters of the text are kept as typed.
+std::string remapSlotReads(const std::string& text, const std::vector<int>& map);
+
+// Where numbers and slot reads are in a formula text (the same tokens the parser sees, but tolerant of errors).
+struct FormulaScan {
+    struct Span { int pos, len; };
+    std::vector<Span> literals;  // numeric literals, left to right
+    struct Read { int pos, n; };
+    std::vector<Read> slotReads;  // every `sN` identifier: position and N (1-based)
+};
+FormulaScan scanFormula(std::string_view text);
+
+// Structure and value check of a whole document (everything a command must keep true). Returns the first problem
+// or an empty vector. Formulas are NOT checked: a formula with errors is valid document content.
+std::vector<Diagnostic> validateDocument(const Document& d);
+
+}  // namespace sqn

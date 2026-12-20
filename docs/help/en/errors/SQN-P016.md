@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P016: Wrong number of arguments
 
 **Message:** Wrong number of arguments for sin: expected 1

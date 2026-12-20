@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P018: Formula text too long
 
 **Message:** Formula text is too long (limit 4096 characters)

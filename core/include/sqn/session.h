@@ -1,0 +1,117 @@
+// Session: the one object per plugin instance that owns the Document. Message thread only (except the exchange,
+// which is the lock-free hand-over to the audio thread). UI, dice and MCP all go through execute().
+// Contract: core/docs/commands.md.
+#pragma once
+
+#include <cstddef>
+#include <deque>
+#include <optional>
+#include <unordered_map>
+#include <vector>
+
+#include "commands.h"
+
+namespace sqn {
+
+// Default history depth. Why 200: a long editing session of one patch, small enough to be cheap (an entry is two
+// formula texts, at most a few KiB; 200 entries are well below 2 MiB, a SetPatch entry holds a whole document of
+// about 40 KiB at most), and old enough steps are not worth keeping.
+inline constexpr size_t kDefaultHistoryDepth = 200;
+
+// How the compiled patch relates to the document. A formula with errors is stored in the document, but the
+// audio keeps using the last version of that slot that compiled ("fallback"; "0" if there never was one).
+struct SlotProblem {
+    SlotId slot = 0;
+    std::vector<Diagnostic> errors;  // positions refer to the text as typed (bound constants make no difference)
+    bool usingFallback = false;
+};
+struct CompileStatus {
+    bool published = false;  // a snapshot of the current document went to the audio thread
+    std::vector<SlotProblem> slots;     // only slots with errors
+    std::vector<Diagnostic> patch;      // patch-level errors (no Osc slot, two Amp slots, ...): nothing is published
+    std::vector<ConstId> danglingBindings;  // bindings whose literal no longer exists
+    bool ok() const { return published && slots.empty() && patch.empty(); }
+};
+
+enum class Cause : uint8_t { Command, Undo, Redo, Load };
+struct ChangeInfo {
+    uint64_t revision = 0;
+    Cause cause = Cause::Command;
+    uint32_t mask = 0;  // ChangeMask bits
+};
+
+// Listeners run on the message thread, after the document, the snapshot and the status are up to date. They must
+// not call execute/undo/redo/load from inside (they get SQN-C018); queue the work instead.
+class Listener {
+public:
+    virtual ~Listener() = default;
+    virtual void documentChanged(const ChangeInfo& info) = 0;
+};
+
+class Session {
+public:
+    // `exchange` may be null (dry runs, tests); it must outlive the session.
+    explicit Session(PatchExchange* exchange = nullptr, size_t maxHistory = kDefaultHistoryDepth);
+    explicit Session(Document initial, PatchExchange* exchange = nullptr, size_t maxHistory = kDefaultHistoryDepth);
+
+    const Document& document() const { return doc_; }
+    // Counts every change of the content (command, undo, redo, load). MCP clients name it to detect conflicts.
+    uint64_t revision() const { return revision_; }
+    const CompileStatus& status() const { return status_; }
+
+    // Validates, applies, publishes, records for undo, notifies. A command that does not change anything returns
+    // ok with changed == false and does none of that.
+    CommandResult execute(const Command& cmd);
+
+    // Gestures (knob drags): everything between begin and end is one undo step. Each command still applies at once.
+    // Nesting is counted. Undo, redo and load close an open gesture first.
+    void beginGesture();
+    void endGesture();
+    bool inGesture() const { return gestureDepth_ > 0; }
+
+    bool canUndo() const { return !undo_.empty() || open_; }
+    bool canRedo() const { return !redo_.empty() && !open_; }
+    CommandResult undo();  // ok == false with empty `errors` if there is nothing to undo
+    CommandResult redo();
+    size_t undoDepth() const { return undo_.size() + (open_ ? 1 : 0); }
+    size_t maxHistory() const { return maxHistory_; }
+
+    // Replaces the document (file load, preset). Not a command: the history is cleared. Compiles and publishes
+    // synchronously, so the first audio block already uses the loaded patch.
+    CommandResult load(Document d);
+
+    // The Synth that gets the document's engine settings (voices, mode, glide, pitch bend, A4): once now and after
+    // every change of the settings (also undo, redo, load). Message thread; the Synth must outlive the session or be
+    // detached with nullptr.
+    void setSynth(Synth* synth);
+
+    void addListener(Listener* l);
+    void removeListener(Listener* l);
+
+private:
+    struct Entry {
+        std::vector<Command> forward;  // in application order
+        std::vector<Command> inverse;  // in undo order (newest first)
+        std::vector<uint64_t> keys;    // coalesce key per forward command
+    };
+    void record(const CommandResult& r, const Command& original);
+    void closeGesture();
+    void commit(Cause cause, uint32_t mask);
+    void compileAndPublish();
+    CommandResult step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing);
+
+    Document doc_;
+    PatchExchange* exchange_;
+    Synth* synth_ = nullptr;
+    size_t maxHistory_;
+    uint64_t revision_ = 0;
+    CompileStatus status_;
+    std::unordered_map<SlotId, std::string> lastGood_;  // last formula text per slot that compiled
+    std::deque<Entry> undo_, redo_;
+    std::optional<Entry> open_;  // the entry of the open gesture
+    int gestureDepth_ = 0;
+    bool notifying_ = false;
+    std::vector<Listener*> listeners_;
+};
+
+}  // namespace sqn

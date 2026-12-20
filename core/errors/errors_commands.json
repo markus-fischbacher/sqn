@@ -1,0 +1,780 @@
+{
+  "_comment": "Error IDs of the command layer (core/include/sqn/commands.h). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id (so they never collide with SQN-P). Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
+  "prefix": "SQN-C",
+  "id_offset": 1000,
+  "next_free": 22,
+  "retired": [],
+  "errors": [
+    {
+      "id": 1,
+      "name": "cmd_slot_not_found",
+      "params": [
+        "slot"
+      ],
+      "title": {
+        "de": "Slot nicht gefunden",
+        "en": "Slot not found"
+      },
+      "message": {
+        "de": "Es gibt keinen Slot mit der Kennung {slot}",
+        "en": "There is no slot with the ID {slot}"
+      },
+      "was": {
+        "de": "Der Befehl nennt einen Slot, den es im Patch nicht (mehr) gibt.",
+        "en": "The command names a slot that does not (or no longer) exist in the patch."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Lies die Slot-Liste neu ein und nimm eine aktuelle Kennung. Slots behalten ihre Kennung beim Verschieben, ein gelöschter Slot ist weg.",
+        "en": "Read the slot list again and use a current ID. Slots keep their ID when moved, a deleted slot is gone."
+      },
+      "example": {
+        "gen": "slot_missing",
+        "text": {
+          "de": "Formel in einem Slot setzen, den es nicht gibt",
+          "en": "Set the formula of a slot that does not exist"
+        },
+        "args": [
+          "99"
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "name": "cmd_index_out_of_range",
+      "params": [
+        "index",
+        "max"
+      ],
+      "title": {
+        "de": "Position außerhalb",
+        "en": "Position out of range"
+      },
+      "message": {
+        "de": "Die Position {index} gibt es nicht, erlaubt sind 0 bis {max}",
+        "en": "Position {index} does not exist, allowed are 0 to {max}"
+      },
+      "was": {
+        "de": "Beim Einfügen oder Verschieben liegt die Zielposition außerhalb der Slot-Reihe.",
+        "en": "The target position of an insert or move is outside the row of slots."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Nimm eine Position von 0 (ganz links) bis zur Zahl der Slots (ganz rechts).",
+        "en": "Use a position from 0 (far left) to the number of slots (far right)."
+      },
+      "example": {
+        "gen": "index_out_of_range",
+        "text": {
+          "de": "Slot an Position 5 einfügen, es gibt nur einen Slot",
+          "en": "Insert a slot at position 5 when there is only one slot"
+        },
+        "args": [
+          "5",
+          "1"
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "cmd_slot_limit",
+      "params": [
+        "max"
+      ],
+      "title": {
+        "de": "Zu viele Slots",
+        "en": "Too many slots"
+      },
+      "message": {
+        "de": "Ein Patch hat höchstens {max} Slots",
+        "en": "A patch has at most {max} slots"
+      },
+      "was": {
+        "de": "Der Patch hat schon die größte erlaubte Zahl von Slots.",
+        "en": "The patch already has the largest allowed number of slots."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Lösche einen Slot oder fasse zwei Formeln in einem Slot zusammen.",
+        "en": "Delete a slot or combine two formulas in one slot."
+      },
+      "example": {
+        "gen": "slot_limit",
+        "text": {
+          "de": "Einen neunten Slot hinzufügen",
+          "en": "Add a ninth slot"
+        },
+        "args": [
+          "8"
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "name": "cmd_bad_oversampling_value",
+      "params": [
+        "value"
+      ],
+      "title": {
+        "de": "Ungültige Überabtastung",
+        "en": "Invalid oversampling"
+      },
+      "message": {
+        "de": "Überabtastung {value} gibt es nicht, erlaubt sind 1, 2, 4 und 8",
+        "en": "Oversampling {value} does not exist, allowed are 1, 2, 4 and 8"
+      },
+      "was": {
+        "de": "Die Überabtastung eines Slots kann nur 1 (aus), 2, 4 oder 8 sein.",
+        "en": "The oversampling of a slot can only be 1 (off), 2, 4 or 8."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Wähle 1, 2, 4 oder 8.",
+        "en": "Choose 1, 2, 4 or 8."
+      },
+      "example": {
+        "gen": "oversampling_3",
+        "text": {
+          "de": "Überabtastung 3 an einem Shaper-Slot",
+          "en": "Oversampling 3 on a Shaper slot"
+        },
+        "args": [
+          "3"
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "name": "cmd_option_not_for_role",
+      "params": [
+        "option",
+        "role"
+      ],
+      "title": {
+        "de": "Einstellung passt nicht zur Rolle",
+        "en": "Option does not fit the role"
+      },
+      "message": {
+        "de": "Die Einstellung '{option}' gibt es für die Rolle {role} nicht",
+        "en": "The option '{option}' does not exist for the role {role}"
+      },
+      "was": {
+        "de": "Überabtastung gilt nur für Shaper-Slots, die Tonhöhen-Quelle nur für Osc-Slots.",
+        "en": "Oversampling only applies to Shaper slots, the pitch source only to Osc slots."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Ändere zuerst die Rolle des Slots oder lass die Einstellung auf dem Standardwert.",
+        "en": "Change the role of the slot first or leave the option at its default."
+      },
+      "example": {
+        "gen": "option_wrong_role",
+        "text": {
+          "de": "Überabtastung 2 an einem Osc-Slot",
+          "en": "Oversampling 2 on an Osc slot"
+        },
+        "args": [
+          "oversampling",
+          "Osc"
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "name": "cmd_bad_pitch_source",
+      "params": [
+        "slot"
+      ],
+      "title": {
+        "de": "Ungültige Tonhöhen-Quelle",
+        "en": "Invalid pitch source"
+      },
+      "message": {
+        "de": "Die Tonhöhen-Quelle von Slot {slot} wäre kein Pitch-Slot links davon",
+        "en": "The pitch source of slot {slot} would not be a Pitch slot to its left"
+      },
+      "was": {
+        "de": "Ein Osc-Slot darf seine Tonhöhe nur von einem Pitch-Slot mit kleinerer Nummer bekommen. Das passiert auch, wenn der Pitch-Slot gelöscht, verschoben oder umgestellt würde.",
+        "en": "An Osc slot may only take its pitch from a Pitch slot with a lower number. This also happens when the Pitch slot would be deleted, moved or changed."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Wähle eine andere Quelle oder entferne sie zuerst am Osc-Slot.",
+        "en": "Choose another source, or remove it from the Osc slot first."
+      },
+      "example": {
+        "gen": "bad_pitch_source",
+        "text": {
+          "de": "Einen Pitch-Slot löschen, den ein Osc-Slot als Quelle nutzt",
+          "en": "Delete a Pitch slot that an Osc slot uses as its source"
+        },
+        "args": [
+          "2"
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "name": "cmd_chain_forward_read",
+      "params": [
+        "slot"
+      ],
+      "title": {
+        "de": "Slot liest nach rechts",
+        "en": "Slot reads to the right"
+      },
+      "message": {
+        "de": "Slot {slot} würde einen Slot rechts von sich lesen. Slots lesen nur nach links",
+        "en": "Slot {slot} would read a slot to its right. Slots only read to the left"
+      },
+      "was": {
+        "de": "Slots dürfen nur Slots mit kleinerer Nummer lesen (Verkettung nur vorwärts). Durch Einfügen, Löschen, Verschieben oder Umstellen würde eine Formel auf einen Slot rechts von ihr zeigen.",
+        "en": "Slots may only read slots with a lower number (forward-only chaining). Inserting, deleting, moving or changing would make a formula point at a slot to its right."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Ändere zuerst die Formel, die `s1` bis `s8` benutzt, oder verschiebe den Slot an eine andere Stelle.",
+        "en": "Change the formula that uses `s1` to `s8` first, or move the slot somewhere else."
+      },
+      "example": {
+        "gen": "chain_forward_read",
+        "text": {
+          "de": "Slot 1 hinter einen Slot schieben, der `s1` liest",
+          "en": "Move slot 1 behind a slot that reads `s1`"
+        },
+        "args": [
+          "2"
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "name": "cmd_name_too_long",
+      "params": [
+        "max"
+      ],
+      "title": {
+        "de": "Name zu lang",
+        "en": "Name too long"
+      },
+      "message": {
+        "de": "Der Name darf höchstens {max} Zeichen haben",
+        "en": "The name can have at most {max} characters"
+      },
+      "was": {
+        "de": "Namen von Reglern und Macros sind kurz, weil sie in der DAW in schmalen Feldern stehen.",
+        "en": "Names of knobs and macros are short because they appear in narrow fields in the DAW."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Kürze den Namen.",
+        "en": "Shorten the name."
+      },
+      "example": {
+        "gen": "name_too_long",
+        "text": {
+          "de": "Einen Regler mit 15 Zeichen umbenennen",
+          "en": "Rename a knob to 15 characters"
+        },
+        "args": [
+          "14"
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "name": "cmd_name_bad_chars",
+      "params": [],
+      "title": {
+        "de": "Ungültiges Zeichen im Namen",
+        "en": "Invalid character in name"
+      },
+      "message": {
+        "de": "Der Name enthält ein Steuerzeichen",
+        "en": "The name contains a control character"
+      },
+      "was": {
+        "de": "Namen dürfen keine Steuerzeichen wie Zeilenumbruch oder Tabulator enthalten und müssen gültiges UTF-8 sein.",
+        "en": "Names must not contain control characters such as line break or tab and must be valid UTF-8."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Nimm normale Buchstaben, Ziffern und Satzzeichen.",
+        "en": "Use normal letters, digits and punctuation."
+      },
+      "example": {
+        "gen": "name_bad_chars",
+        "text": {
+          "de": "Ein Regler-Name mit Zeilenumbruch",
+          "en": "A knob name with a line break"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 10,
+      "name": "cmd_value_not_finite",
+      "params": [],
+      "title": {
+        "de": "Wert keine Zahl",
+        "en": "Value is not a number"
+      },
+      "message": {
+        "de": "Der Wert ist keine endliche Zahl",
+        "en": "The value is not a finite number"
+      },
+      "was": {
+        "de": "Reglerwerte und Einstellungen müssen echte Zahlen sein, nicht NaN und nicht unendlich.",
+        "en": "Knob values and settings must be real numbers, not NaN and not infinite."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Sende eine normale Zahl.",
+        "en": "Send a normal number."
+      },
+      "example": {
+        "gen": "value_nan",
+        "text": {
+          "de": "Einen Regler auf NaN setzen",
+          "en": "Set a knob to NaN"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 11,
+      "name": "cmd_value_out_of_range",
+      "params": [
+        "min",
+        "max"
+      ],
+      "title": {
+        "de": "Wert außerhalb des Bereichs",
+        "en": "Value out of range"
+      },
+      "message": {
+        "de": "Der Wert muss zwischen {min} und {max} liegen",
+        "en": "The value must be between {min} and {max}"
+      },
+      "was": {
+        "de": "Der Wert liegt außerhalb des erlaubten Bereichs, zum Beispiel ein Macro über 1.",
+        "en": "The value is outside the allowed range, for example a macro above 1."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Nimm einen Wert im genannten Bereich.",
+        "en": "Use a value in the range given."
+      },
+      "example": {
+        "gen": "value_range",
+        "text": {
+          "de": "Ein Macro auf 2 setzen",
+          "en": "Set a macro to 2"
+        },
+        "args": [
+          "0",
+          "1"
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "name": "cmd_param_index",
+      "params": [
+        "index"
+      ],
+      "title": {
+        "de": "Regler oder Macro gibt es nicht",
+        "en": "No such knob or macro"
+      },
+      "message": {
+        "de": "Regler oder Macro Nummer {index} gibt es nicht",
+        "en": "Knob or macro number {index} does not exist"
+      },
+      "was": {
+        "de": "Regler gibt es von 1 bis 64 (`k1` bis `k64`), Macros von 1 bis 8 (`m1` bis `m8`).",
+        "en": "Knobs go from 1 to 64 (`k1` to `k64`), macros from 1 to 8 (`m1` to `m8`)."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Nimm eine Nummer im erlaubten Bereich.",
+        "en": "Use a number in the allowed range."
+      },
+      "example": {
+        "gen": "param_index",
+        "text": {
+          "de": "Macro 9 setzen",
+          "en": "Set macro 9"
+        },
+        "args": [
+          "9"
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "name": "cmd_formula_too_long",
+      "params": [
+        "max"
+      ],
+      "title": {
+        "de": "Formeltext zu lang",
+        "en": "Formula text too long"
+      },
+      "message": {
+        "de": "Der Formeltext darf höchstens {max} Bytes haben",
+        "en": "The formula text can have at most {max} bytes"
+      },
+      "was": {
+        "de": "Ein Formeltext wird gespeichert, auch wenn er Fehler hat. Damit das nicht unbegrenzt Speicher braucht, gibt es eine Obergrenze. Sie liegt weit über der Formelgrenze von 4096 Zeichen.",
+        "en": "A formula text is stored even when it has errors. To keep memory bounded there is an upper limit. It is far above the formula limit of 4096 characters."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Kürze den Text. Eine Formel dieser Länge ist ohnehin zu groß.",
+        "en": "Shorten the text. A formula of this length is too large anyway."
+      },
+      "example": {
+        "gen": "formula_too_long",
+        "text": {
+          "de": "Ein Formeltext mit 20000 Zeichen",
+          "en": "A formula text with 20000 characters"
+        },
+        "args": [
+          "16384"
+        ]
+      }
+    },
+    {
+      "id": 14,
+      "name": "cmd_constant_not_found",
+      "params": [
+        "id"
+      ],
+      "title": {
+        "de": "Konstante nicht gefunden",
+        "en": "Constant not found"
+      },
+      "message": {
+        "de": "Es gibt keine Konstante mit der Kennung {id}",
+        "en": "There is no constant with the ID {id}"
+      },
+      "was": {
+        "de": "Die Zuordnung einer Konstante zu einem Regler gibt es nicht (mehr).",
+        "en": "The binding of a constant to a knob does not (or no longer) exist."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Lies die Zuordnungen neu ein.",
+        "en": "Read the bindings again."
+      },
+      "example": {
+        "gen": "constant_missing",
+        "text": {
+          "de": "Eine Zuordnung lösen, die es nicht gibt",
+          "en": "Remove a binding that does not exist"
+        },
+        "args": [
+          "42"
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "name": "cmd_bad_constant_ordinal",
+      "params": [
+        "ordinal",
+        "count"
+      ],
+      "title": {
+        "de": "Konstante nicht in der Formel",
+        "en": "Constant not in the formula"
+      },
+      "message": {
+        "de": "Die Formel hat keine Konstante Nummer {ordinal}, sie enthält {count}",
+        "en": "The formula has no constant number {ordinal}, it contains {count}"
+      },
+      "was": {
+        "de": "Konstanten werden in der Formel von links nach rechts ab 0 gezählt. Die genannte Nummer gibt es nicht.",
+        "en": "Constants are counted in the formula from left to right starting at 0. The number given does not exist."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Nimm eine Nummer von 0 bis zur Zahl der Konstanten minus 1.",
+        "en": "Use a number from 0 to the number of constants minus 1."
+      },
+      "example": {
+        "gen": "constant_ordinal",
+        "text": {
+          "de": "Konstante 3 in einer Formel mit zwei Konstanten",
+          "en": "Constant 3 in a formula with two constants"
+        },
+        "args": [
+          "3",
+          "2"
+        ]
+      }
+    },
+    {
+      "id": 16,
+      "name": "cmd_knob_already_bound",
+      "params": [
+        "knob"
+      ],
+      "title": {
+        "de": "Regler schon belegt",
+        "en": "Knob already bound"
+      },
+      "message": {
+        "de": "Regler k{knob} ist schon einer anderen Konstante zugeordnet",
+        "en": "Knob k{knob} is already bound to another constant"
+      },
+      "was": {
+        "de": "Ein Regler kann nur eine Konstante steuern.",
+        "en": "A knob can only drive one constant."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Nimm einen freien Regler oder löse zuerst die alte Zuordnung.",
+        "en": "Use a free knob or remove the old binding first."
+      },
+      "example": {
+        "gen": "knob_bound",
+        "text": {
+          "de": "Regler 1 an eine zweite Konstante binden",
+          "en": "Bind knob 1 to a second constant"
+        },
+        "args": [
+          "1"
+        ]
+      }
+    },
+    {
+      "id": 17,
+      "name": "cmd_constant_already_bound",
+      "params": [
+        "ordinal"
+      ],
+      "title": {
+        "de": "Konstante schon zugeordnet",
+        "en": "Constant already bound"
+      },
+      "message": {
+        "de": "Konstante Nummer {ordinal} dieses Slots hat schon einen Regler",
+        "en": "Constant number {ordinal} of this slot already has a knob"
+      },
+      "was": {
+        "de": "Eine Konstante hat höchstens einen Regler.",
+        "en": "A constant has at most one knob."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Löse zuerst die bestehende Zuordnung.",
+        "en": "Remove the existing binding first."
+      },
+      "example": {
+        "gen": "constant_bound",
+        "text": {
+          "de": "Dieselbe Konstante zweimal binden",
+          "en": "Bind the same constant twice"
+        },
+        "args": [
+          "0"
+        ]
+      }
+    },
+    {
+      "id": 18,
+      "name": "cmd_busy",
+      "params": [],
+      "title": {
+        "de": "Befehl während einer Änderungsmeldung",
+        "en": "Command during a change notification"
+      },
+      "message": {
+        "de": "Während eine Änderung gemeldet wird, sind keine neuen Befehle möglich",
+        "en": "No new commands are possible while a change is being reported"
+      },
+      "was": {
+        "de": "Ein Zuhörer hat versucht, aus seiner Änderungsmeldung heraus einen Befehl auszuführen.",
+        "en": "A listener tried to run a command from inside its change notification."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Führe den Befehl nach der Meldung aus, zum Beispiel über die Ereignisschleife.",
+        "en": "Run the command after the notification, for example through the event loop."
+      },
+      "example": {
+        "gen": "busy",
+        "text": {
+          "de": "Ein Zuhörer führt in der Meldung einen Befehl aus",
+          "en": "A listener runs a command inside the notification"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 19,
+      "name": "cmd_bad_document",
+      "params": [],
+      "title": {
+        "de": "Patch ungültig",
+        "en": "Patch not valid"
+      },
+      "message": {
+        "de": "Der Patch ist in sich nicht stimmig: Slot-Kennungen doppelt, Zuordnungen ohne Slot oder zu viele Slots",
+        "en": "The patch is not consistent: duplicate slot IDs, bindings without a slot, or too many slots"
+      },
+      "was": {
+        "de": "Ein ganzer Patch (Laden oder Würfeln) besteht die Struktur-Prüfung nicht. Formeln mit Fehlern sind dagegen erlaubt, sie werden gespeichert und gemeldet.",
+        "en": "A whole patch (load or dice) fails the structure check. Formulas with errors, on the other hand, are allowed: they are stored and reported."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Nimm einen anderen Patch. Bei einer Datei: sie ist beschädigt oder stammt von einer anderen Version.",
+        "en": "Use another patch. For a file: it is damaged or comes from another version."
+      },
+      "example": {
+        "gen": "bad_document",
+        "text": {
+          "de": "Ein Patch mit zwei Slots gleicher Kennung",
+          "en": "A patch with two slots of the same ID"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 20,
+      "name": "cmd_batch_too_large",
+      "params": [
+        "max"
+      ],
+      "title": {
+        "de": "Befehlsgruppe zu groß",
+        "en": "Command group too large"
+      },
+      "message": {
+        "de": "Eine Befehlsgruppe hat höchstens {max} Befehle und ist höchstens 4 Ebenen tief",
+        "en": "A command group has at most {max} commands and is at most 4 levels deep"
+      },
+      "was": {
+        "de": "Eine Gruppe von Befehlen ist größer oder tiefer verschachtelt als erlaubt. Die Grenze schützt vor Anfragen, die nur Rechenzeit verbrauchen.",
+        "en": "A group of commands is larger or more deeply nested than allowed. The limit protects against requests that only burn CPU time."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Teile die Gruppe in mehrere Befehle.",
+        "en": "Split the group into several commands."
+      },
+      "example": {
+        "gen": "batch_too_large",
+        "text": {
+          "de": "Eine Gruppe mit 1025 Befehlen",
+          "en": "A group of 1025 commands"
+        },
+        "args": [
+          "1024"
+        ]
+      }
+    },
+    {
+      "id": 21,
+      "name": "cmd_slot_referenced",
+      "params": [
+        "slot",
+        "readers"
+      ],
+      "title": {
+        "de": "Slot wird gelesen",
+        "en": "Slot is read by others"
+      },
+      "message": {
+        "de": "Slot {slot} wird von Slot {readers} gelesen und kann nicht gelöscht werden",
+        "en": "Slot {slot} is read by slot {readers} and cannot be deleted"
+      },
+      "was": {
+        "de": "Eine andere Formel benutzt die Ausgabe dieses Slots (`s1` bis `s8`). Nach dem Löschen würde sie stillschweigend einen anderen Slot lesen.",
+        "en": "Another formula uses the output of this slot (`s1` to `s8`). After deleting it, that formula would silently read a different slot."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Ändere zuerst die Formeln der genannten Slots, sodass sie diesen Slot nicht mehr lesen, und lösche dann den Slot.",
+        "en": "First change the formulas of the slots named so they no longer read this slot, then delete the slot."
+      },
+      "example": {
+        "gen": "slot_referenced",
+        "text": {
+          "de": "Slot 1 löschen, den Slot 2 mit `s1` liest",
+          "en": "Delete slot 1 that slot 2 reads with `s1`"
+        },
+        "args": [
+          "1",
+          "2"
+        ]
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Error catalogue: parser and checker
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
+# Error catalogue: parser, checker and commands
 
-Every message from the parser and checker has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
+Every message from the parser, checker and command layer has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
 
 | Error ID | Title |
 |---|---|
@@ -37,3 +37,24 @@ Every message from the parser and checker has a fixed ID. The ID never changes a
 | [SQN-P030](SQN-P030.md) | Invalid pitch source |
 | [SQN-P031](SQN-P031.md) | Invalid oversampling |
 | [SQN-P032](SQN-P032.md) | Delay memory too large |
+| [SQN-C001](SQN-C001.md) | Slot not found |
+| [SQN-C002](SQN-C002.md) | Position out of range |
+| [SQN-C003](SQN-C003.md) | Too many slots |
+| [SQN-C004](SQN-C004.md) | Invalid oversampling |
+| [SQN-C005](SQN-C005.md) | Option does not fit the role |
+| [SQN-C006](SQN-C006.md) | Invalid pitch source |
+| [SQN-C007](SQN-C007.md) | Slot reads to the right |
+| [SQN-C008](SQN-C008.md) | Name too long |
+| [SQN-C009](SQN-C009.md) | Invalid character in name |
+| [SQN-C010](SQN-C010.md) | Value is not a number |
+| [SQN-C011](SQN-C011.md) | Value out of range |
+| [SQN-C012](SQN-C012.md) | No such knob or macro |
+| [SQN-C013](SQN-C013.md) | Formula text too long |
+| [SQN-C014](SQN-C014.md) | Constant not found |
+| [SQN-C015](SQN-C015.md) | Constant not in the formula |
+| [SQN-C016](SQN-C016.md) | Knob already bound |
+| [SQN-C017](SQN-C017.md) | Constant already bound |
+| [SQN-C018](SQN-C018.md) | Command during a change notification |
+| [SQN-C019](SQN-C019.md) | Patch not valid |
+| [SQN-C020](SQN-C020.md) | Command group too large |
+| [SQN-C021](SQN-C021.md) | Slot is read by others |

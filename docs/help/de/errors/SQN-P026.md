@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P026: Zu viele Operatoren mit Gedächtnis
 
 **Meldung:** Ein Slot darf höchstens 16 Operatoren mit Gedächtnis haben (integ, delay, smooth, hold)

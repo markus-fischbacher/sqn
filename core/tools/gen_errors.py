@@ -16,11 +16,13 @@ import re
 import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SRC = os.path.join(ROOT, "core", "errors", "errors.json")
+# Parser/checker IDs (SQN-P) and command-layer IDs (SQN-C). Each file has its own prefix and numbering; the ErrorId
+# enum value is id_offset + id, so the series never collide.
+SRCS = [os.path.join(ROOT, "core", "errors", n) for n in ("errors.json", "errors_commands.json")]
 HEADER = os.path.join(ROOT, "core", "include", "sqn", "error_catalog.h")
 HELP = os.path.join(ROOT, "docs", "help")
 LANGS = ("de", "en")
-GEN_NOTE = "GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand."
+GEN_NOTE = "GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand."
 
 
 def fail(msg):
@@ -32,9 +34,19 @@ def placeholders(text):
 
 
 def load():
-    with open(SRC, encoding="utf-8") as f:
-        cat = json.load(f)
+    out = []
+    for src in SRCS:
+        with open(src, encoding="utf-8") as f:
+            out += load_one(json.load(f))
+    names = [e["name"] for e in out]
+    if len(set(names)) != len(names):
+        fail("duplicate name across catalogue files")
+    return out
+
+
+def load_one(cat):
     prefix, errs = cat["prefix"], cat["errors"]
+    offset = cat.get("id_offset", 0)
     ids = [e["id"] for e in errs]
     if len(set(ids)) != len(ids):
         fail("duplicate id")
@@ -48,6 +60,7 @@ def load():
     if len(set(names)) != len(names):
         fail("duplicate name")
     for e in errs:
+        e["_prefix"], e["_offset"] = prefix, offset
         tag = "%s%03d" % (prefix, e["id"])
         if not re.fullmatch(r"[a-z][a-z0-9_]*", e["name"]):
             fail(tag + ": name must be snake_case")
@@ -78,7 +91,11 @@ def load():
                 for lang in LANGS:
                     if not ex["text"].get(lang):
                         fail(tag + ": example.text missing")
-    return prefix, errs
+    return errs
+
+
+def tagof(e):
+    return "%s%03d" % (e["_prefix"], e["id"])
 
 
 def camel(name):
@@ -96,11 +113,11 @@ def render_example_msg(e, lang):
     return msg
 
 
-def make_header(prefix, errs):
+def make_header(errs):
     out = ["#pragma once", "// " + GEN_NOTE, "#include <cstdint>", "", "namespace sqn {", ""]
     out.append("enum class ErrorId : uint16_t {")
     for e in errs:
-        out.append("    %s = %d,  // %s%03d" % (camel(e["name"]), e["id"], prefix, e["id"]))
+        out.append("    %s = %d,  // %s" % (camel(e["name"]), e["_offset"] + e["id"], tagof(e)))
     out += ["};", ""]
     out += [
         "struct ErrorInfo {",
@@ -124,7 +141,7 @@ def make_header(prefix, errs):
     ]
     for e in errs:
         ex = e["example"]
-        out.append("    {ErrorId::%s, \"%s%03d\", \"%s\", %s," % (camel(e["name"]), prefix, e["id"], e["name"], cstr("|".join(e["params"]))))
+        out.append("    {ErrorId::%s, \"%s\", \"%s\", %s," % (camel(e["name"]), tagof(e), e["name"], cstr("|".join(e["params"]))))
         out.append("     %s, %s," % (cstr(e["title"]["de"]), cstr(e["title"]["en"])))
         out.append("     %s," % cstr(e["message"]["de"]))
         out.append("     %s," % cstr(e["message"]["en"]))
@@ -141,17 +158,17 @@ def make_header(prefix, errs):
 
 LABELS = {
     "de": {"msg": "Meldung", "was": "Was ist passiert", "wo": "Wo", "tun": "Was tun", "ex": "Beispiel", "back": "Alle Fehler", "inf": "Fehler-ID", "ti": "Titel",
-           "idx_title": "Fehlerkatalog: Parser und Prüfer", "idx_intro": "Jede Meldung von Parser und Prüfer hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.",
+           "idx_title": "Fehlerkatalog: Parser, Prüfer und Befehle", "idx_intro": "Jede Meldung von Parser, Prüfer und Befehlsschicht hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.",
            "defensive": "Dieser Fehler ist eine interne Sicherung."},
     "en": {"msg": "Message", "was": "What happened", "wo": "Where", "tun": "What to do", "ex": "Example", "back": "All errors", "inf": "Error ID", "ti": "Title",
-           "idx_title": "Error catalogue: parser and checker", "idx_intro": "Every message from the parser and checker has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.",
+           "idx_title": "Error catalogue: parser, checker and commands", "idx_intro": "Every message from the parser, checker and command layer has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.",
            "defensive": "This error is an internal safety net."},
 }
 
 
-def make_page(prefix, e, lang):
+def make_page(e, lang):
     L = LABELS[lang]
-    tag = "%s%03d" % (prefix, e["id"])
+    tag = tagof(e)
     ex = e["example"]
     out = ["<!-- " + GEN_NOTE + " -->", "# %s: %s" % (tag, e["title"][lang]), ""]
     shown = e["message"][lang] if e.get("defensive") else render_example_msg(e, lang)
@@ -164,24 +181,24 @@ def make_page(prefix, e, lang):
     return "\n".join(out)
 
 
-def make_index(prefix, errs, lang):
+def make_index(errs, lang):
     L = LABELS[lang]
     out = ["<!-- " + GEN_NOTE + " -->", "# " + L["idx_title"], "", L["idx_intro"], "", "| %s | %s |" % (L["inf"], L["ti"]), "|---|---|"]
     for e in errs:
-        tag = "%s%03d" % (prefix, e["id"])
+        tag = tagof(e)
         out.append("| [%s](%s.md) | %s |" % (tag, tag, e["title"][lang]))
     out.append("")
     return "\n".join(out)
 
 
 def build():
-    prefix, errs = load()
-    files = {HEADER: make_header(prefix, errs)}
+    errs = load()
+    files = {HEADER: make_header(errs)}
     for lang in LANGS:
         d = os.path.join(HELP, lang, "errors")
-        files[os.path.join(d, "index.md")] = make_index(prefix, errs, lang)
+        files[os.path.join(d, "index.md")] = make_index(errs, lang)
         for e in errs:
-            files[os.path.join(d, "%s%03d.md" % (prefix, e["id"]))] = make_page(prefix, e, lang)
+            files[os.path.join(d, tagof(e) + ".md")] = make_page(e, lang)
     return files
 
 

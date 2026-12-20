@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P004: Ziffern nach dem Dezimalpunkt fehlen
 
 **Meldung:** Nach dem Dezimalpunkt fehlen Ziffern, zum Beispiel 1.0

@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P030: Ungültige Tonhöhen-Quelle
 
 **Meldung:** Die Tonhöhen-Quelle eines Osc-Slots muss ein Pitch-Slot mit niedrigerer Nummer sein

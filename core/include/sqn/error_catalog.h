@@ -1,5 +1,5 @@
 #pragma once
-// GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand.
+// GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand.
 #include <cstdint>
 
 namespace sqn {
@@ -37,6 +37,27 @@ enum class ErrorId : uint16_t {
     BadPitchSource = 30,  // SQN-P030
     BadOversampling = 31,  // SQN-P031
     DelayMemoryTooLarge = 32,  // SQN-P032
+    CmdSlotNotFound = 1001,  // SQN-C001
+    CmdIndexOutOfRange = 1002,  // SQN-C002
+    CmdSlotLimit = 1003,  // SQN-C003
+    CmdBadOversamplingValue = 1004,  // SQN-C004
+    CmdOptionNotForRole = 1005,  // SQN-C005
+    CmdBadPitchSource = 1006,  // SQN-C006
+    CmdChainForwardRead = 1007,  // SQN-C007
+    CmdNameTooLong = 1008,  // SQN-C008
+    CmdNameBadChars = 1009,  // SQN-C009
+    CmdValueNotFinite = 1010,  // SQN-C010
+    CmdValueOutOfRange = 1011,  // SQN-C011
+    CmdParamIndex = 1012,  // SQN-C012
+    CmdFormulaTooLong = 1013,  // SQN-C013
+    CmdConstantNotFound = 1014,  // SQN-C014
+    CmdBadConstantOrdinal = 1015,  // SQN-C015
+    CmdKnobAlreadyBound = 1016,  // SQN-C016
+    CmdConstantAlreadyBound = 1017,  // SQN-C017
+    CmdBusy = 1018,  // SQN-C018
+    CmdBadDocument = 1019,  // SQN-C019
+    CmdBatchTooLarge = 1020,  // SQN-C020
+    CmdSlotReferenced = 1021,  // SQN-C021
 };
 
 struct ErrorInfo {
@@ -217,6 +238,111 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Die Delays dieses Patches brauchen zu viel Speicher. Nimm weniger Delays oder setze sie in Slots mit langsamer Rechenrate",
      "The delays of this patch need too much memory. Use fewer delay operators or put them in control-rate slots",
      nullptr, "patch_14_delays", 0, nullptr, "", false},
+    {ErrorId::CmdSlotNotFound, "SQN-C001", "cmd_slot_not_found", "slot",
+     "Slot nicht gefunden", "Slot not found",
+     "Es gibt keinen Slot mit der Kennung {slot}",
+     "There is no slot with the ID {slot}",
+     nullptr, "slot_missing", 0, nullptr, "99", false},
+    {ErrorId::CmdIndexOutOfRange, "SQN-C002", "cmd_index_out_of_range", "index|max",
+     "Position außerhalb", "Position out of range",
+     "Die Position {index} gibt es nicht, erlaubt sind 0 bis {max}",
+     "Position {index} does not exist, allowed are 0 to {max}",
+     nullptr, "index_out_of_range", 0, nullptr, "5|1", false},
+    {ErrorId::CmdSlotLimit, "SQN-C003", "cmd_slot_limit", "max",
+     "Zu viele Slots", "Too many slots",
+     "Ein Patch hat höchstens {max} Slots",
+     "A patch has at most {max} slots",
+     nullptr, "slot_limit", 0, nullptr, "8", false},
+    {ErrorId::CmdBadOversamplingValue, "SQN-C004", "cmd_bad_oversampling_value", "value",
+     "Ungültige Überabtastung", "Invalid oversampling",
+     "Überabtastung {value} gibt es nicht, erlaubt sind 1, 2, 4 und 8",
+     "Oversampling {value} does not exist, allowed are 1, 2, 4 and 8",
+     nullptr, "oversampling_3", 0, nullptr, "3", false},
+    {ErrorId::CmdOptionNotForRole, "SQN-C005", "cmd_option_not_for_role", "option|role",
+     "Einstellung passt nicht zur Rolle", "Option does not fit the role",
+     "Die Einstellung '{option}' gibt es für die Rolle {role} nicht",
+     "The option '{option}' does not exist for the role {role}",
+     nullptr, "option_wrong_role", 0, nullptr, "oversampling|Osc", false},
+    {ErrorId::CmdBadPitchSource, "SQN-C006", "cmd_bad_pitch_source", "slot",
+     "Ungültige Tonhöhen-Quelle", "Invalid pitch source",
+     "Die Tonhöhen-Quelle von Slot {slot} wäre kein Pitch-Slot links davon",
+     "The pitch source of slot {slot} would not be a Pitch slot to its left",
+     nullptr, "bad_pitch_source", 0, nullptr, "2", false},
+    {ErrorId::CmdChainForwardRead, "SQN-C007", "cmd_chain_forward_read", "slot",
+     "Slot liest nach rechts", "Slot reads to the right",
+     "Slot {slot} würde einen Slot rechts von sich lesen. Slots lesen nur nach links",
+     "Slot {slot} would read a slot to its right. Slots only read to the left",
+     nullptr, "chain_forward_read", 0, nullptr, "2", false},
+    {ErrorId::CmdNameTooLong, "SQN-C008", "cmd_name_too_long", "max",
+     "Name zu lang", "Name too long",
+     "Der Name darf höchstens {max} Zeichen haben",
+     "The name can have at most {max} characters",
+     nullptr, "name_too_long", 0, nullptr, "14", false},
+    {ErrorId::CmdNameBadChars, "SQN-C009", "cmd_name_bad_chars", "",
+     "Ungültiges Zeichen im Namen", "Invalid character in name",
+     "Der Name enthält ein Steuerzeichen",
+     "The name contains a control character",
+     nullptr, "name_bad_chars", 0, nullptr, "", false},
+    {ErrorId::CmdValueNotFinite, "SQN-C010", "cmd_value_not_finite", "",
+     "Wert keine Zahl", "Value is not a number",
+     "Der Wert ist keine endliche Zahl",
+     "The value is not a finite number",
+     nullptr, "value_nan", 0, nullptr, "", false},
+    {ErrorId::CmdValueOutOfRange, "SQN-C011", "cmd_value_out_of_range", "min|max",
+     "Wert außerhalb des Bereichs", "Value out of range",
+     "Der Wert muss zwischen {min} und {max} liegen",
+     "The value must be between {min} and {max}",
+     nullptr, "value_range", 0, nullptr, "0|1", false},
+    {ErrorId::CmdParamIndex, "SQN-C012", "cmd_param_index", "index",
+     "Regler oder Macro gibt es nicht", "No such knob or macro",
+     "Regler oder Macro Nummer {index} gibt es nicht",
+     "Knob or macro number {index} does not exist",
+     nullptr, "param_index", 0, nullptr, "9", false},
+    {ErrorId::CmdFormulaTooLong, "SQN-C013", "cmd_formula_too_long", "max",
+     "Formeltext zu lang", "Formula text too long",
+     "Der Formeltext darf höchstens {max} Bytes haben",
+     "The formula text can have at most {max} bytes",
+     nullptr, "formula_too_long", 0, nullptr, "16384", false},
+    {ErrorId::CmdConstantNotFound, "SQN-C014", "cmd_constant_not_found", "id",
+     "Konstante nicht gefunden", "Constant not found",
+     "Es gibt keine Konstante mit der Kennung {id}",
+     "There is no constant with the ID {id}",
+     nullptr, "constant_missing", 0, nullptr, "42", false},
+    {ErrorId::CmdBadConstantOrdinal, "SQN-C015", "cmd_bad_constant_ordinal", "ordinal|count",
+     "Konstante nicht in der Formel", "Constant not in the formula",
+     "Die Formel hat keine Konstante Nummer {ordinal}, sie enthält {count}",
+     "The formula has no constant number {ordinal}, it contains {count}",
+     nullptr, "constant_ordinal", 0, nullptr, "3|2", false},
+    {ErrorId::CmdKnobAlreadyBound, "SQN-C016", "cmd_knob_already_bound", "knob",
+     "Regler schon belegt", "Knob already bound",
+     "Regler k{knob} ist schon einer anderen Konstante zugeordnet",
+     "Knob k{knob} is already bound to another constant",
+     nullptr, "knob_bound", 0, nullptr, "1", false},
+    {ErrorId::CmdConstantAlreadyBound, "SQN-C017", "cmd_constant_already_bound", "ordinal",
+     "Konstante schon zugeordnet", "Constant already bound",
+     "Konstante Nummer {ordinal} dieses Slots hat schon einen Regler",
+     "Constant number {ordinal} of this slot already has a knob",
+     nullptr, "constant_bound", 0, nullptr, "0", false},
+    {ErrorId::CmdBusy, "SQN-C018", "cmd_busy", "",
+     "Befehl während einer Änderungsmeldung", "Command during a change notification",
+     "Während eine Änderung gemeldet wird, sind keine neuen Befehle möglich",
+     "No new commands are possible while a change is being reported",
+     nullptr, "busy", 0, nullptr, "", false},
+    {ErrorId::CmdBadDocument, "SQN-C019", "cmd_bad_document", "",
+     "Patch ungültig", "Patch not valid",
+     "Der Patch ist in sich nicht stimmig: Slot-Kennungen doppelt, Zuordnungen ohne Slot oder zu viele Slots",
+     "The patch is not consistent: duplicate slot IDs, bindings without a slot, or too many slots",
+     nullptr, "bad_document", 0, nullptr, "", false},
+    {ErrorId::CmdBatchTooLarge, "SQN-C020", "cmd_batch_too_large", "max",
+     "Befehlsgruppe zu groß", "Command group too large",
+     "Eine Befehlsgruppe hat höchstens {max} Befehle und ist höchstens 4 Ebenen tief",
+     "A command group has at most {max} commands and is at most 4 levels deep",
+     nullptr, "batch_too_large", 0, nullptr, "1024", false},
+    {ErrorId::CmdSlotReferenced, "SQN-C021", "cmd_slot_referenced", "slot|readers",
+     "Slot wird gelesen", "Slot is read by others",
+     "Slot {slot} wird von Slot {readers} gelesen und kann nicht gelöscht werden",
+     "Slot {slot} is read by slot {readers} and cannot be deleted",
+     nullptr, "slot_referenced", 0, nullptr, "1|2", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

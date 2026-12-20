@@ -1,4 +1,4 @@
-<!-- GENERATED from core/errors/errors.json by core/tools/gen_errors.py. Do not edit by hand. -->
+<!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-P032: Delay memory too large
 
 **Message:** The delays of this patch need too much memory. Use fewer delay operators or put them in control-rate slots

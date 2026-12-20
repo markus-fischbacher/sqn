@@ -16,6 +16,7 @@ public:
     void setErrorRange (juce::Range<int> r);
     bool keyPressed (const juce::KeyPress&) override;
     void resized() override;
+    juce::String getTooltip() override;  // short help for the function, input or constant under the mouse
 
 private:
     struct Overlay : juce::Component

@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include "HelpPages.h"
+#include "sqn/reference_catalog.h"
 
 namespace ui
 {
@@ -114,6 +115,9 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     redoButton.setTooltip (ui::tr ("Wiederholen (Umschalt+Cmd/Strg+Z)", "Redo (Shift+Cmd/Ctrl+Z)"));
     undoButton.onClick = [this] { undo(); };
     redoButton.onClick = [this] { redo(); };
+    referenceButton.setButtonText (ui::tr ("Referenz", "Reference"));
+    referenceButton.setTooltip (ui::tr ("Alle Funktionen, Eingänge und Konstanten der Formelsprache", "All functions, inputs and constants of the formula language"));
+    referenceButton.onClick = [this] { referenceMenu(); };
     helpButton.setButtonText (ui::tr ("Hilfe", "Help"));
     helpButton.onClick = [this] { if (statusHasHelp) showHelp (statusHelp); };
     helpButton.setVisible (false);
@@ -135,7 +139,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &master, &meter, &lamp,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &master, &meter, &lamp,
                                                                         &slotView, &tabs, &status, &cost, &helpButton })
         addAndMakeVisible (c);
 
@@ -179,6 +183,8 @@ void SqnEditor::resized()
     undoButton.setBounds (head.removeFromLeft (62).reduced (0, 5));
     head.removeFromLeft (4);
     redoButton.setBounds (head.removeFromLeft (62).reduced (0, 5));
+    head.removeFromLeft (4);
+    referenceButton.setBounds (head.removeFromLeft (84).reduced (0, 5));
     lamp.setBounds (head.removeFromRight (20).reduced (0, 8));
     meter.setBounds (head.removeFromRight (130));
     head.removeFromRight (10);
@@ -329,17 +335,54 @@ void SqnEditor::redo()
 
 void SqnEditor::showHelp (const sqn::Diagnostic& d)
 {
+    showHelpFile (sqn::helpPageFile (d), juce::String (d.code));
+}
+
+// Opens an embedded help page in the UI language; `file` is "SQN-P014.md" or "reference/clamp.md".
+void SqnEditor::showHelpFile (const std::string& file, const juce::String& pageTitle)
+{
     const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
-    const std::string file = sqn::helpPageFile (d);
     for (int i = 0; i < sqn_help::kPageCount; ++i)
         if (file == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
         {
             helpWindow.reset();
-            helpWindow = std::make_unique<ui::HelpWindow> (juce::String (d.code), sqn::parseHelpMarkdown (sqn_help::kPages[i].text),
+            helpWindow = std::make_unique<ui::HelpWindow> (pageTitle, sqn::parseHelpMarkdown (sqn_help::kPages[i].text),
                                                            [safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->helpWindow.reset(); });
             return;
         }
-    showMessage (ui::tr ("Zu dieser Meldung gibt es noch keine Hilfeseite: ", "There is no help page for this message yet: ") + juce::String (d.code));
+    showMessage (ui::tr ("Zu dieser Meldung gibt es noch keine Hilfeseite: ", "There is no help page for this message yet: ") + pageTitle);
+}
+
+// Reference: the index first, then every entry (short text as the menu line), grouped like the index.
+void SqnEditor::referenceMenu()
+{
+    juce::PopupMenu m;
+    m.addItem (1, ui::tr ("Übersicht", "Overview"));
+    m.addSeparator();
+    const int firstId = 2;
+    for (const char* kind : { "function", "stateful", "input", "constant" })
+    {
+        juce::PopupMenu sub;
+        for (int i = 0; i < sqn::kReferenceCatalogSize; ++i)
+            if (std::string (sqn::kReferenceCatalog[i].kind) == kind)
+                sub.addItem (firstId + i, juce::String::fromUTF8 (sqn::kReferenceCatalog[i].display));
+        const juce::String name = std::string (kind) == "function" ? ui::tr ("Funktionen", "Functions")
+                                : std::string (kind) == "stateful" ? ui::tr ("Mit Zustand", "With state")
+                                : std::string (kind) == "input"    ? ui::tr ("Eingänge", "Inputs")
+                                                                   : ui::tr ("Konstanten", "Constants");
+        m.addSubMenu (name, sub);
+    }
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&referenceButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int r) {
+        if (safe == nullptr || r == 0)
+            return;
+        if (r == 1)
+            safe->showHelpFile ("reference/index.md", ui::tr ("Referenz", "Reference"));
+        else
+        {
+            const auto& e = sqn::kReferenceCatalog[r - firstId];
+            safe->showHelpFile (std::string ("reference/") + e.name + ".md", juce::String::fromUTF8 (e.display));
+        }
+    });
 }
 
 void SqnEditor::presetMenu()

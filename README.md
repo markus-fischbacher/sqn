@@ -2,22 +2,39 @@
 
 SQN is a synthesizer whose sound is described by formulas. Each voice is built from a small chain of formula slots
 (oscillator, pitch, amplitude, filter, shaper, gate, note index), compiled to bytecode and played in real time.
+You type `sin1(ph) * exp(-t * 5.0)` and hear it. The UI is German or English, the formula language has a
+[built-in reference](docs/help/en/reference/index.md) (also in German: [Referenz](docs/help/de/reference/index.md)),
+which is also the tooltip text under the mouse in the formula field.
 
-**Status: Phase 0, prototypes and measurements. Not usable yet.** There is no release and no plugin to download.
+**Status: pre-alpha, Phase 1 (the first playable instrument). There is no release and no download yet.**
+Sounds and file formats can still change.
 
-## Targets
+## System requirements
 
-- macOS, **Apple Silicon only** (VST3 and AU, plus a standalone app)
-- Windows (VST3)
-- Linux: only built in CI, not tested and not supported
+- **macOS 11 (Big Sur) or newer on Apple Silicon (M1 and later) only.** No Intel Macs, no Rosetta, no Universal Binary.
+- Formats: VST3, AU (Audio Unit) and a standalone app.
+- Tested hosts: **Ableton Live** and **Logic Pro** (Logic: AU). Other hosts may work but are not tested.
+- Windows (VST3) is planned but **not supported yet**. Linux is only built in CI, not tested and not supported.
 
-First hosts: Ableton Live and Logic Pro.
+## Installing a build (unsigned)
+
+Builds are not notarized by Apple (ad-hoc signed only) and, on Windows later, unsigned. macOS therefore blocks the first start:
+
+1. Copy `Sine Qua Non.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and `Sine Qua Non.component` to `~/Library/Audio/Plug-Ins/Components/` (use `ditto`, not a copy that drops the signature).
+2. Start the host once. If macOS says the plug-in cannot be opened: **System Settings → Privacy & Security**, scroll down to the message about "Sine Qua Non" and choose **Open Anyway**.
+3. If a downloaded file is quarantined and the message does not appear, remove the flag in Terminal: `xattr -dr com.apple.quarantine "Sine Qua Non.vst3"` (same for the `.component` and the `.app`).
+
+Host notes:
+
+- **Ableton Live** does not scan the VST3 user folder by default: enable the VST3 user folder in Live's plug-in settings, then rescan.
+- Live may not list every SQN parameter for automation by default. Press **Konfigurieren** (Configure) in the plug-in's title bar, then touch a knob in SQN to add it to Live's parameter list.
+- **Logic Pro** loads the AU. If Logic does not list it, run *Reset & Rescan Selection* in the Plug-in Manager.
 
 ## Repository layout
 
 | Path | Content |
 | --- | --- |
-| `docs/` | Planning documents and the formula language spec (German, authoritative) |
+| `docs/` | Planning documents and the formula language spec (German, authoritative), help pages (`docs/help/{de,en}`: error catalogue, function reference; generated) |
 | `core/` | JUCE-free language core: formula compiler, interpreter, own math, engine, tests, benchmark ([README](core/README.md)) |
 | `src/plugin/`, `cmake/` | Product plugin and standalone (Phase 1 scaffold), shared CMake helpers, frozen IDs in `cmake/SqnIds.cmake` |
 | `prototypes/` | Phase 0 prototypes (historical), e.g. the [interpreter prototype](prototypes/interpreter/README.md) |
@@ -44,7 +61,7 @@ ditto "$art/VST3/Sine Qua Non.vst3" ~/Library/Audio/Plug-Ins/VST3/"Sine Qua Non.
 ditto "$art/AU/Sine Qua Non.component" ~/Library/Audio/Plug-Ins/Components/"Sine Qua Non.component"
 ```
 
-Ableton Live does not scan the VST3 user folder by default: enable the VST3 user folder in Live's plug-in settings first. Use `ditto`, not `cp`, so the signature survives. The language core and its benchmark can also be built alone, see [core/README.md](core/README.md).
+Use `ditto`, not `cp`, so the signature survives (host notes: see "Installing a build"). The function reference pages are generated: edit `core/reference/functions.json`, then run `python3 core/tools/gen_reference.py` (ctest checks that they are up to date). The language core and its benchmark can also be built alone, see [core/README.md](core/README.md).
 
 ## Licence
 

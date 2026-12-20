@@ -191,7 +191,14 @@ add_test(NAME sqn_error_catalog_tests COMMAND sqn_error_catalog_tests)
 find_package(Python3 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME sqn_error_catalog_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_errors.py --check)
+    add_test(NAME sqn_reference_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_reference.py --check)
 endif()
+
+# Function reference (core/reference/functions.json): every parser name has an entry, every example compiles, pages exist.
+add_executable(sqn_reference_tests tests/reference_test.cpp)
+target_link_libraries(sqn_reference_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_reference_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_reference_tests COMMAND sqn_reference_tests)
 
 # Fuzzing (see fuzz/README.md): deterministic seeded run for ctest.
 add_executable(sqn_fuzz_run fuzz/fuzz_main.cpp)

@@ -62,6 +62,8 @@ private:
     void showMessage (const sqn::CommandResult&);
     void showMessage (const juce::String& text);
     void showHelp (const sqn::Diagnostic&);
+    void showHelpFile (const std::string& file, const juce::String& pageTitle);
+    void referenceMenu();
     void presetMenu();
     void loadFile();
     void saveFile();
@@ -72,7 +74,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::Label title, subtitle, status, cost;
-    juce::TextButton presetButton, undoButton, redoButton, helpButton;
+    juce::TextButton presetButton, undoButton, redoButton, referenceButton, helpButton;
     ui::SettingControl master;
     ui::MeterBar meter;
     ui::ClipLamp lamp;

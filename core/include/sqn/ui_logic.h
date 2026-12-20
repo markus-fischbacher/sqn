@@ -19,6 +19,13 @@ std::string diagnosticMessage(const Diagnostic& d, Lang lang);
 // Name of the help page file inside docs/help/<lang>/errors/, e.g. "SQN-P014.md".
 std::string helpPageFile(const Diagnostic& d);
 
+// Tooltip for the word at byte offset `pos` of a formula (a function, input or constant of the reference), e.g.
+// "clamp(x, lo, hi): Klemmt x auf den Bereich von lo bis hi." Empty when the word is not part of the language.
+// Texts come from core/reference/functions.json (generated reference_catalog.h). The page name is `referencePageFile(word)`.
+std::string referenceTooltip(std::string_view formula, size_t pos, Lang lang);
+// Page of the reference for a word of the language, e.g. "reference/clamp.md" (k12 -> "reference/k.md"); empty if unknown.
+std::string referencePageFile(std::string_view word);
+
 // Position of a diagnostic as a range of characters (not bytes) inside `text`, clamped to the text: [first, first + count).
 // The formula field of the UI counts characters. count is at least 1 unless the text is empty; a position behind the end
 // (e.g. "closing bracket missing") marks the last character.

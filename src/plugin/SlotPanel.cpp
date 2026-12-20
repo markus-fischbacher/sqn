@@ -78,6 +78,14 @@ void FormulaEditor::Overlay::paint (juce::Graphics& g)
         g.fillRect (r.getX(), r.getBottom() - 2, juce::jmax (r.getWidth(), 6), 2);
 }
 
+juce::String FormulaEditor::getTooltip()
+{
+    const auto text = getText();
+    const int idx = getTextIndexAt (getMouseXYRelative());
+    const auto bytePos = static_cast<size_t> (text.substring (0, idx).getNumBytesAsUTF8());
+    return juce::String::fromUTF8 (sqn::referenceTooltip (text.toStdString(), bytePos, lang()).c_str());
+}
+
 bool FormulaEditor::keyPressed (const juce::KeyPress& k)
 {
     if (onShortcut && onShortcut (k))

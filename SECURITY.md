@@ -9,4 +9,4 @@ You will get a reply as soon as the maintainer can, but this is a one-person hob
 
 ## Supported versions
 
-None yet. SQN has no release (Phase 0, prototypes only). Once there is a release, this table will list the supported versions.
+None yet. SQN has no release (pre-alpha, Phase 1). Once there is a release, this table will list the supported versions.

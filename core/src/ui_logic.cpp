@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "sqn/patch_file.h"
+#include "sqn/reference_catalog.h"
 
 namespace sqn {
 
@@ -14,6 +15,30 @@ std::string diagnosticTitle(const Diagnostic& d, Lang lang) {
 std::string diagnosticMessage(const Diagnostic& d, Lang lang) { return renderMessage(d.id, d.args, static_cast<char>(lang)); }
 
 std::string helpPageFile(const Diagnostic& d) { return d.code + ".md"; }
+
+namespace {
+// The identifier (letters, digits, underscore) around `pos`; a position just behind a word counts for that word.
+std::string wordAt(std::string_view t, size_t pos) {
+    auto isWord = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; };
+    if (pos > t.size()) pos = t.size();
+    size_t b = pos, e = pos;
+    while (b > 0 && isWord(t[b - 1])) --b;
+    while (e < t.size() && isWord(t[e])) ++e;
+    return std::string(t.substr(b, e - b));
+}
+}  // namespace
+
+std::string referenceTooltip(std::string_view formula, size_t pos, Lang lang) {
+    const ReferenceInfo* r = findReference(wordAt(formula, pos).c_str());
+    if (!r) return {};
+    return std::string(r->sig) + ": " + (lang == Lang::De ? r->shortDe : r->shortEn);
+}
+
+std::string referencePageFile(std::string_view word) {
+    const std::string w(word);
+    const ReferenceInfo* r = findReference(w.c_str());
+    return r ? std::string("reference/") + r->name + ".md" : std::string();
+}
 
 CharRange diagnosticRange(const std::string& text, const Diagnostic& d) {
     // Character index of a byte offset: count the bytes that are not UTF-8 continuation bytes.

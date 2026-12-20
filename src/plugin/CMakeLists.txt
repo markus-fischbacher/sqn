@@ -69,11 +69,25 @@ foreach(fmt VST3 AU Standalone)
     endif()
 endforeach()
 
-# UI smoke test: creates the editor in-process, edits through the component API, checks the document (no window needed).
+# UI tests: create the editor in-process, drive it through the component API like a person would, check the document, the
+# sound, the messages and the layout, and write a PNG of every state (build/.../ui-shots/<language>/, for people to look at).
 # The sources are compiled into the test itself (the plugin's static library would pull the JUCE modules in twice).
-juce_add_console_app(sqn_ui_smoke PRODUCT_NAME "sqn_ui_smoke")
-target_sources(sqn_ui_smoke PRIVATE ui_smoke_test.cpp PluginProcessor.cpp PluginEditor.cpp SlotPanel.cpp SidePanels.cpp ${SQN_HELP_OUT})
-target_include_directories(sqn_ui_smoke PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(sqn_ui_smoke PRIVATE JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(sqn_ui_smoke PRIVATE juce::juce_audio_utils sqn::core juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
-add_test(NAME sqn_ui_smoke COMMAND sqn_ui_smoke)
+juce_add_console_app(sqn_ui_tests PRODUCT_NAME "sqn_ui_tests")
+target_sources(sqn_ui_tests PRIVATE ui_tests.cpp PluginProcessor.cpp PluginEditor.cpp SlotPanel.cpp SidePanels.cpp ${SQN_HELP_OUT})
+target_include_directories(sqn_ui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(sqn_ui_tests PRIVATE JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn::core juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+foreach(lang de en)
+    add_test(NAME sqn_ui_tests_${lang} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang})
+    set_tests_properties(sqn_ui_tests_${lang} PROPERTIES ENVIRONMENT SQN_LANG=${lang})
+endforeach()
+
+# Host test: loads the BUILT VST3 and AU bundles through JUCE's plug-in hosting (like a DAW) and checks sound, parameters,
+# state and voice rules in the real binaries. Hosting is enabled for this target only; the plug-in itself never hosts anything.
+juce_add_console_app(sqn_host_tests PRODUCT_NAME "sqn_host_tests")
+target_sources(sqn_host_tests PRIVATE host_test.cpp)
+target_compile_definitions(sqn_host_tests PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(sqn_host_tests PRIVATE juce::juce_audio_utils sqn::core juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+add_dependencies(sqn_host_tests sqn_plugin_VST3 sqn_plugin_AU)
+add_test(NAME sqn_host_tests COMMAND sqn_host_tests ${PROJECT_SOURCE_DIR}
+    "$<TARGET_BUNDLE_DIR:sqn_plugin_VST3>" "$<TARGET_BUNDLE_DIR:sqn_plugin_AU>")

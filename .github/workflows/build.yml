@@ -52,9 +52,17 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         name: Build
         run: cmake --build build/product
+      # Includes sqn_ui_tests (editor in-process, screenshots) and sqn_host_tests (the built VST3 and AU loaded like a DAW does).
       - if: needs.changes.outputs.code == 'true'
         name: Test
         run: ctest --test-dir build/product --output-on-failure
+      # Screenshots of every UI state (German and English), for people to look at. No image comparison.
+      - if: always() && needs.changes.outputs.code == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-shots
+          path: build/product/ui-shots
+          if-no-files-found: ignore
       - if: needs.changes.outputs.code == 'true'
         name: Verify signatures
         run: |

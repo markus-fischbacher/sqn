@@ -1,154 +1,475 @@
-// UI smoke test: processor + editor in-process, driven through the component API. Checks that the UI edits the document
-// through commands, that a typo keeps the last sound and shows the message, that undo works, and that the Init patch plays.
+// UI tests: processor + editor in-process (no window, no host), driven through the component API like a person would
+// (docs/TESTPROTOKOLL-phase1.md steps 1.4, 2.x, 3.x, 4.x, 5.1-5.3, 5.7-5.8, 6.x, 7.x, 9.1-9.3). Writes a PNG of every state for Maxx to look at.
+//   sqn_ui_tests <repo root> [screenshot dir]        language: SQN_LANG=de|en (ctest runs both)
+// No golden-image comparison on purpose (fonts differ between machines): the pictures are for eyes, the checks are on data and bounds.
 #include <cstdio>
+#include <fstream>
 
 #include "PluginEditor.h"
+#include "sqn/reference_catalog.h"
 
 namespace
 {
-int failures = 0;
-#define CHECK(c) do { if (! (c)) { ++failures; std::printf ("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c); } } while (0)
+int failures = 0, checks = 0;
+#define CHECK(c) do { ++checks; if (! (c)) { ++failures; std::printf ("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c); } } while (0)
+#define CHECKM(c, ...) do { ++checks; if (! (c)) { ++failures; std::printf ("FAIL %s:%d  %s   ", __FILE__, __LINE__, #c); std::printf (__VA_ARGS__); std::printf ("\n"); } } while (0)
 
 void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
-}
 
-// Optional: `sqn_ui_smoke <dir>` also writes screenshots (software-rendered snapshot of the editor) for the PR description.
-static void snapshot (SqnEditor& ed, const juce::File& f)
+juce::File shotDir;
+int shotNo = 0;
+// Software-rendered snapshot of the editor in its current state: NN-name.png
+void shot (SqnEditor& ed, const char* name)
 {
+    if (shotDir == juce::File())
+        return;
+    ed.refreshNow();
     pump (100);
+    shotDir.createDirectory();
+    const auto f = shotDir.getChildFile (juce::String::formatted ("%02d-", ++shotNo) + name + ".png");
     f.deleteFile();
     juce::FileOutputStream out (f);
     juce::PNGImageFormat().writeImageToStream (ed.createComponentSnapshot (ed.getLocalBounds(), true, 2.0f), out);
 }
 
+// Plays C3 for a moment through the audio path and returns the RMS: "the sound", as a number.
+float soundRms (SqnProcessor& proc, int note = 57)
+{
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), 0);
+    double sum = 0;
+    for (int i = 0; i < 32; ++i)
+    {
+        buf.clear();
+        proc.processBlock (buf, midi);
+        midi.clear();
+        if (i >= 8)
+            for (int ch = 0; ch < 2; ++ch)
+                for (int n = 0; n < 256; ++n)
+                    sum += static_cast<double> (buf.getSample (ch, n)) * buf.getSample (ch, n);
+    }
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+    juce::AudioBuffer<float> big (2, 1024);
+    for (int i = 0; i < 160; ++i)  // 3.4 s of silence: no release tail leaks into the next measurement
+    {
+        big.clear();
+        proc.processBlock (big, midi);
+        midi.clear();
+    }
+    return static_cast<float> (std::sqrt (sum / (2.0 * 24 * 256)));
+}
+
+// Types text key by key into the field (the path of a real keyboard: keyPressed -> onTouched -> text change), ^ ( ) . included.
+void typeInto (juce::TextEditor& field, const juce::String& text)
+{
+    for (auto c : text)
+        field.keyPressed (juce::KeyPress (static_cast<int> (c), juce::ModifierKeys(), c));
+}
+void replaceFormula (ui::SlotRow& row, const juce::String& text)
+{
+    row.formulaField().setText ("", false);
+    typeInto (row.formulaField(), text);
+}
+
+// ---- layout: nothing overlaps, nothing sticks out, fixed texts fit ("nichts abgeschnitten, nichts überlappt")
+bool leafWidget (juce::Component* c)
+{
+    return dynamic_cast<juce::TextEditor*> (c) || dynamic_cast<juce::Slider*> (c) || dynamic_cast<juce::ComboBox*> (c) || dynamic_cast<juce::Button*> (c)
+        || dynamic_cast<juce::Label*> (c) || dynamic_cast<juce::ScrollBar*> (c) || dynamic_cast<juce::TabbedButtonBar*> (c);
+}
+juce::String describe (juce::Component* c)
+{
+    juce::String s = juce::String (typeid (*c).name());
+    if (auto* b = dynamic_cast<juce::Button*> (c)) s << " '" << b->getButtonText() << "'";
+    if (auto* l = dynamic_cast<juce::Label*> (c)) s << " '" << l->getText().substring (0, 24) << "'";
+    return s << " " << c->getBounds().toString();
+}
+float textWidth (const juce::Font& f, const juce::String& t)
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (f, t, 0.0f, 0.0f);
+    return ga.getBoundingBox (0, -1, true).getWidth();
+}
+void checkLayout (juce::Component& c, juce::StringArray& problems, const juce::String& where)
+{
+    std::vector<juce::Component*> kids;
+    for (auto* k : c.getChildren())
+        if (k->isVisible() && ! k->getBounds().isEmpty())
+            kids.push_back (k);
+    const bool viewportInternals = dynamic_cast<juce::Viewport*> (&c) != nullptr;
+    for (auto* k : kids)
+    {
+        if (! viewportInternals && dynamic_cast<juce::Viewport*> (c.getParentComponent()) == nullptr && ! c.getLocalBounds().contains (k->getBounds()))
+            problems.add (where + ": sticks out of its parent: " + describe (k) + " in " + c.getLocalBounds().toString());
+        // Fixed single-line texts must fit into their component.
+        const int w = k->getWidth();
+        if (auto* b = dynamic_cast<juce::TextButton*> (k))
+        {
+            const auto font = b->getLookAndFeel().getTextButtonFont (*b, b->getHeight());
+            if (textWidth (font, b->getButtonText()) > static_cast<float> (w) - 6.0f)
+                problems.add (where + ": button text cut off: " + describe (k));
+        }
+        else if (auto* l = dynamic_cast<juce::Label*> (k))
+        {
+            if (l->getText().length() < 40 && ! l->isBeingEdited() && textWidth (l->getFont(), l->getText()) > static_cast<float> (w - l->getBorderSize().getLeftAndRight()))
+                problems.add (where + ": label text cut off: " + describe (k));
+        }
+    }
+    if (! viewportInternals)
+        for (size_t i = 0; i < kids.size(); ++i)
+            for (size_t j = i + 1; j < kids.size(); ++j)
+            {
+                const auto o = kids[i]->getBounds().getIntersection (kids[j]->getBounds());
+                if (o.getWidth() > 1 && o.getHeight() > 1)
+                    problems.add (where + ": overlap " + describe (kids[i]) + "  <->  " + describe (kids[j]));
+            }
+    for (auto* k : kids)
+        if (! leafWidget (k))
+            checkLayout (*k, problems, where);
+}
+
+
+void collectItems (const juce::PopupMenu& m, std::vector<std::pair<juce::String, int>>& out)
+{
+    juce::PopupMenu::MenuItemIterator it (m);
+    while (it.next())
+    {
+        auto& item = it.getItem();
+        if (item.subMenu != nullptr)
+            collectItems (*item.subMenu, out);
+        else if (item.itemID != 0)
+            out.push_back ({ item.text, item.itemID });
+    }
+}
+
+// Tooltips: every visible button, slider and combo says what it does.
+void collectMissingTooltips (juce::Component& c, juce::StringArray& missing)
+{
+    for (auto* k : c.getChildren())
+    {
+        if (! k->isVisible())
+            continue;
+        if (dynamic_cast<juce::TabbedButtonBar*> (k))
+            continue;  // the tab titles say what they are
+        if (dynamic_cast<juce::Button*> (k) || dynamic_cast<juce::Slider*> (k) || dynamic_cast<juce::ComboBox*> (k))
+            if (auto* tc = dynamic_cast<juce::TooltipClient*> (k))
+                if (tc->getTooltip().isEmpty())
+                    missing.add (describe (k));
+        collectMissingTooltips (*k, missing);
+    }
+}
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    const juce::File root (argc > 1 ? argv[1] : ".");
+    if (argc > 2)
+        shotDir = juce::File (argv[2]);
+    std::printf ("ui tests: language %s\n", ui::lang() == sqn::Lang::De ? "de" : "en");
     {
         SqnProcessor proc;
         proc.prepareToPlay (48000.0, 256);
         std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
         auto& ed = static_cast<SqnEditor&> (*base);
-        CHECK (ed.getWidth() == 960 && ed.getHeight() == 600);
+        auto& session = proc.session();
+        const juce::KeyPress undoKey ('z', juce::ModifierKeys::commandModifier, 0);
+        const juce::KeyPress redoKey ('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
 
-        // "Sofort Ton": a new instance has the Init patch, compiled, and the UI shows its two slots.
-        CHECK (proc.session().status().ok());
+        // ---- 1.x "Sofort Ton": a new instance has the Init patch, compiled, and the UI shows its two slots.
+        CHECK (ed.getWidth() == 960 && ed.getHeight() == 600);
+        CHECK (session.status().ok());
         CHECK (ed.slotList().rowCount() == 2);
         CHECK (ed.statusText().isNotEmpty());
         CHECK (ed.knobPanel().shownKnobs() == 3);  // k1, k2, k3 are used by the Init formulas
+        const float initRms = soundRms (proc);
+        CHECKM (initRms > 0.05f, "Init rms %.4f", initRms);
+        shot (ed, "init");
 
-        // A note makes sound (peak meter fed by the audio thread path).
-        {
-            juce::AudioBuffer<float> buf (2, 512);
-            juce::MidiBuffer midi;
-            midi.addEvent (juce::MidiMessage::noteOn (1, 57, 1.0f), 0);
-            for (int i = 0; i < 20; ++i)
-            {
-                buf.clear();
-                proc.processBlock (buf, midi);
-                midi.clear();
-            }
-            CHECK (proc.takePeak() > 0.05f);
-        }
-
-        // Typing a formula: committed after the pause, as one command.
-        const auto id = proc.session().document().slots[1].id;
-        const auto before = proc.session().document().slots[1].formula;
+        // ---- 3.1 formulas with ^ ( ) . typed key by key into the Osc slot, committed after the pause
         auto& row = *ed.slotList().row (1);
-        row.formulaField().setText ("k1 * sin(tau * ph) * 0.5", true);
+        const juce::String typed = "0.5 * sin(tau * ph) ^ 2";
+        replaceFormula (row, typed);
+        CHECK (row.formulaField().getText() == typed);  // every character arrived
         pump (600);
-        CHECK (proc.session().document().slots[1].formula == "k1 * sin(tau * ph) * 0.5");
-        CHECK (proc.session().status().ok());
+        CHECK (session.document().slots[1].formula == typed.toStdString());
+        CHECK (session.status().ok());
+        const float sqRms = soundRms (proc);
+        CHECKM (std::abs (sqRms - initRms) > 0.01f, "the sound did not change (%.4f vs %.4f)", sqRms, initRms);
+        shot (ed, "formula-typed");
 
-        // A typo: stored, the last sound keeps playing, the message shows at the slot (in the UI language, with ID and position).
-        row.formulaField().setText ("k1 * sin(tau * ph", true);
-        pump (50);  // the text-change callback comes one message later
+        // ---- 3.5 / 3.6 / 3.7 a typo: stored, last sound plays on, message with ID and a help page; then fixed
+        replaceFormula (row, "0.5 * sin(tau * ph");
+        pump (50);
         row.flush();
         ed.refreshNow();
-        CHECK (proc.session().document().slots[1].formula == "k1 * sin(tau * ph");
-        CHECK (! proc.session().status().slots.empty() && proc.session().status().slots[0].usingFallback);
+        CHECK (session.document().slots[1].formula == "0.5 * sin(tau * ph");
+        CHECK (! session.status().slots.empty() && session.status().slots[0].usingFallback);
         CHECK (row.errorText().contains ("SQN-P009"));
-        CHECK (ed.statusText().isNotEmpty() && ed.statusText().containsIgnoreCase ("slot"));
+        CHECK (ed.statusText().containsIgnoreCase ("slot"));
+        CHECK (row.helpVisible());
+        CHECKM (SqnEditor::hasHelpPage (row.helpFile()), "no help page '%s'", row.helpFile().c_str());
+        CHECK (ed.statusHelpFile().empty() || SqnEditor::hasHelpPage (ed.statusHelpFile()));
+        const float typoRms = soundRms (proc);
+        CHECKM (std::abs (typoRms - sqRms) < 1.0e-4f, "last good sound changed: %.5f vs %.5f", typoRms, sqRms);
+        shot (ed, "typo-error");
 
-        if (argc > 1)
-        {
-            ed.setBounds (0, 0, 960, 600);
-            ed.resized();
-            snapshot (ed, juce::File (argv[1]).getChildFile ("error.png"));
-        }
+        row.formulaField().setCaretPosition (row.formulaField().getText().length());
+        typeInto (row.formulaField(), ")");
+        pump (600);
+        ed.refreshNow();
+        const juce::String fixedText = "0.5 * sin(tau * ph)";
+        CHECK (session.document().slots[1].formula == fixedText.toStdString());
+        CHECK (session.status().ok());
+        CHECK (row.errorText().isEmpty() && ! row.helpVisible());
+        const float fixedRms = soundRms (proc);
+        CHECKM (fixedRms > 0.05f && std::abs (fixedRms - sqRms) > 0.005f, "the fixed formula should sound different (%.4f vs %.4f)", fixedRms, sqRms);
+        shot (ed, "typo-fixed");
 
-        // Cmd+Z through the formula field goes to the patch history and restores the text.
-        const juce::KeyPress undoKey ('z', juce::ModifierKeys::commandModifier, 0);
+        // ---- 3.8 / 3.9 undo / redo (Cmd+Z, Shift+Cmd+Z in the field, and the editor's own functions): text and sound come back
+        replaceFormula (row, "k1 * sin(tau * ph)");
+        pump (600);
+        const float plainRms = soundRms (proc);
+        CHECK (session.document().slots[1].formula == "k1 * sin(tau * ph)");
         CHECK (row.formulaField().keyPressed (undoKey));
         ed.refreshNow();
-        CHECK (proc.session().document().slots[1].formula == "k1 * sin(tau * ph) * 0.5");
-        CHECK (row.formulaField().getText() == "k1 * sin(tau * ph) * 0.5");
-        CHECK (proc.session().status().ok());
-        (void) id; (void) before;
+        CHECK (session.document().slots[1].formula == fixedText.toStdString());
+        CHECK (row.formulaField().getText() == fixedText);
+        CHECK (std::abs (soundRms (proc) - fixedRms) < 1.0e-4f);
+        CHECK (row.formulaField().keyPressed (redoKey));
+        ed.refreshNow();
+        CHECK (session.document().slots[1].formula == "k1 * sin(tau * ph)");
+        CHECK (row.formulaField().getText() == "k1 * sin(tau * ph)");
+        CHECK (std::abs (soundRms (proc) - plainRms) < 1.0e-4f);
+        ed.undo();
+        ed.refreshNow();
+        CHECK (session.document().slots[1].formula == fixedText.toStdString());
+        ed.redo();
+        ed.refreshNow();
+        CHECK (session.document().slots[1].formula == "k1 * sin(tau * ph)");
 
-        if (argc > 1)
+        // ---- 4.x reference menu, help pages, tooltips
         {
-            auto& pad = proc.session();
-            pad.execute (sqn::makeSetPatch (sqn::builtinPresets()[4].doc));
-            ed.refreshNow();
-            ed.setBounds (0, 0, 960, 600);
-            ed.resized();
-            snapshot (ed, juce::File (argv[1]).getChildFile ("pad.png"));
-            pad.undo();
+            std::vector<std::pair<juce::String, int>> items;
+            collectItems (ed.buildReferenceMenu(), items);
+            CHECKM ((int) items.size() == sqn::kReferenceCatalogSize + 1, "%d menu entries", (int) items.size());
+            int clampId = 0;
+            for (auto& [text, id] : items)
+                if (text == "clamp" || text.startsWith ("clamp"))
+                    clampId = id;
+            CHECK (clampId != 0);
+            CHECK (ed.referenceChoiceFile (clampId) == "reference/clamp.md");
+            int missingPages = 0;
+            for (auto& [text, id] : items)
+                if (! SqnEditor::hasHelpPage (ed.referenceChoiceFile (id)))
+                    ++missingPages, std::printf ("  no help page for reference entry '%s'\n", text.toRawUTF8());
+            CHECK (missingPages == 0);
+            // tooltip: one sentence for the function under the mouse (FormulaEditor::getTooltip asks exactly this)
+            const std::string f = "0.5 * clamp(x, 0, 1)";
+            CHECK (! sqn::referenceTooltip (f, 8, ui::lang()).empty());
+            CHECK (! sqn::referenceTooltip ("sin(tau * ph)", 1, ui::lang()).empty());
+            CHECK (sqn::referenceTooltip ("0.5 * 2", 1, ui::lang()).empty());
+        }
+        {
+            juce::StringArray missing;
+            collectMissingTooltips (ed, missing);
+            for (auto& m : missing)
+                std::printf ("  no tooltip: %s\n", m.toRawUTF8());
+            CHECKM (missing.isEmpty(), "%d controls without a tooltip", missing.size());  // 4.4
+            for (auto* k : ed.getChildren())  // the header buttons, meter and lamp
+                if (k->isVisible() && (dynamic_cast<juce::TextButton*> (k) || dynamic_cast<ui::MeterBar*> (k) || dynamic_cast<ui::ClipLamp*> (k)))
+                    CHECKM (dynamic_cast<juce::TooltipClient*> (k)->getTooltip().isNotEmpty(), "no tooltip: %s", describe (k).toRawUTF8());
+        }
+
+        // ---- 5.x rename a knob and a macro (double-click on the name), empty name goes back; host parameter name follows
+        auto hostName = [&] (const char* id)
+        {
+            for (auto* hp : proc.hostParams())
+                if (hp->spec.id == id)
+                    return hp->getName (64);
+            return juce::String ("?");
+        };
+        {
+            ed.showTab (1);
+            auto* knob = ed.knobPanel().row (0);  // k1
+            CHECK (knob != nullptr);
+            knob->captionLabel().setText ("Cutoff", juce::sendNotificationSync);
+            CHECK (session.document().knobs[0].name == "Cutoff");
+            CHECK (hostName ("k1") == "Cutoff");
+            shot (ed, "knob-renamed");
+            knob->captionLabel().setText ("", juce::sendNotificationSync);
+            CHECK (session.document().knobs[0].name.empty());
+            CHECK (hostName ("k1") == "K1");
+            CHECK (knob->captionLabel().getText() == "k1");
+            ed.showTab (0);
+            auto* macro = ed.soundPanel().macro (0);
+            macro->captionLabel().setText ("Sweep", juce::sendNotificationSync);
+            CHECK (session.document().macros[0].name == "Sweep" && hostName ("m1") == "Sweep");
+            shot (ed, "macro-renamed");
+            macro->captionLabel().setText ("", juce::sendNotificationSync);
+            CHECK (hostName ("m1") == "M1");
+            ed.undo();
+            ed.undo();
             ed.refreshNow();
         }
 
-        // Structure through the UI commands: add a slot, then the list follows.
-        CHECK (proc.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } }).ok);
-        ed.refreshNow();
-        CHECK (ed.slotList().rowCount() == 3);
-
-        // Presets replace the patch (undoable).
-        CHECK (proc.execute (sqn::makeSetPatch (sqn::builtinPresets()[1].doc)).ok);
-        ed.refreshNow();
-        CHECK (proc.session().document().name == "Kick" && ed.slotList().rowCount() == 4);
-        ed.undo();
-        ed.refreshNow();
-        CHECK (ed.slotList().rowCount() == 3);
-
-        // Cost rule in the UI: a demanding patch lowers the voice count (yellow message SQN-P034, cap shown next to the voices
-        // setting), a patch that is too demanding is refused (red SQN-P033, the last sound stays).
-        auto powSum = [] (int n)
+        // ---- 2.x preset menu: Init, Kick, Bass, Arp, Pad, each loads, compiles, makes sound, and is undoable
         {
-            std::string t = "pow(abs(s1) + 13.5, 1.3)";
-            for (int i = 2; i <= n; ++i)
-                t = "(" + t + " + pow(abs(s1) + " + std::to_string (i * 13) + ".5, 1.3))";
-            return t;
-        };
-        auto heavy = [&] (int shapers, int terms)
-        {
-            sqn::PatchDef d;
-            d.name = "heavy";
-            d.slots = { { sqn::Role::Osc, "sin1(ph)", -1 } };
-            for (int i = 0; i < shapers; ++i)
-                d.slots.push_back ({ sqn::Role::Shaper, powSum (terms), -1, 8, true });
-            return sqn::makeSetPatch (sqn::fromPatchDef (d));
-        };
-        CHECK (ed.costText().isEmpty());
-        CHECK (proc.execute (heavy (1, 8)).ok);
-        ed.refreshNow();
-        CHECK (proc.session().status().cost.limited);
-        CHECK (ed.costText().contains ("SQN-P034"));
-        CHECK (ed.voicesLabelText().contains (juce::String (proc.session().status().cost.maxVoices)));
-        CHECK (proc.execute (heavy (5, 14)).ok);
-        ed.refreshNow();
-        CHECK (! proc.session().status().ok() && ed.statusText().contains ("SQN-P033"));
-        ed.undo();
-        ed.undo();
-        ed.refreshNow();
-        CHECK (ed.costText().isEmpty());
+            std::vector<std::pair<juce::String, int>> items;
+            collectItems (ed.buildPresetMenu(), items);
+            const auto& list = sqn::builtinPresets();
+            const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
+            CHECK (list.size() == 5 && items.size() == 5 + 2);
+            for (size_t i = 0; i < 5 && i < list.size(); ++i)
+                CHECK (std::string (list[i].id) == expected[i]);
+            session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });
+            ed.refreshNow();
+            for (size_t i = 0; i < 5 && i < items.size(); ++i)
+            {
+                ed.applyPresetChoice (items[i].second);
+                ed.refreshNow();
+                const auto& name = session.document().name;
+                CHECKM (name == list[i].doc.name, "preset %d: document '%s'", (int) i, name.c_str());
+                CHECK (items[i].first == juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? list[i].nameDe.c_str() : list[i].nameEn.c_str()));
+                CHECK (session.status().ok());
+                CHECK (ed.slotList().rowCount() == (int) list[i].doc.slots.size());
+                const float r = soundRms (proc, (i == 1 || i == 2) ? 36 : 48);
+                CHECKM (r > 0.003f, "preset %s is silent (rms %.5f)", list[i].id, r);
+                CHECK (ed.statusText().isNotEmpty() && ! ed.statusText().contains ("SQN-"));
+                shot (ed, (std::string ("preset-") + list[i].id).c_str());
+            }
+            ed.undo();  // the Pad load goes back to the Arp, as in 9.3 for files
+            ed.refreshNow();
+            CHECK (session.document().name == list[3].doc.name);
+            ed.applyPresetChoice (items[0].second);
+            ed.refreshNow();
+        }
 
-        // Edits that are pending when the window closes are not lost.
+        // ---- 7.x voice mode, glide, pitch bend range, voices, unison, filter type through the controls
+        {
+            using S = sqn::Setting;
+            auto& sp = ed.soundPanel();
+            ed.showTab (0);
+            auto combo = [&] (S s, int id)
+            {
+                sp.setting (s)->comboBox()->setSelectedId (id, juce::sendNotificationSync);
+                return session.document().setting (s);
+            };
+            auto slider = [&] (S s, double v)
+            {
+                sp.setting (s)->slider()->setValue (v, juce::sendNotificationSync);
+                return session.document().setting (s);
+            };
+            CHECK (combo (S::VoiceMode, 2) == 1.0);  // Mono
+            shot (ed, "mode-mono");
+            CHECK (combo (S::VoiceMode, 3) == 2.0);  // Legato
+            CHECK (std::abs (slider (S::GlideTime, 0.2) - 0.2) < 1.0e-6);
+            shot (ed, "mode-legato-glide");
+            CHECK (slider (S::GlideTime, 0.0) == 0.0);
+            CHECK (combo (S::VoiceMode, 1) == 0.0);  // Poly again
+            CHECK (slider (S::PitchBendRange, 12) == 12.0);
+            CHECK (slider (S::PitchBendRange, 24) == 24.0);
+            CHECK (slider (S::PitchBendRange, 2) == 2.0);
+            CHECK (slider (S::Polyphony, 1) == 1.0);
+            CHECK (slider (S::Polyphony, 32) == 32.0);
+            CHECK (slider (S::Unison, 4) == 4.0);
+            CHECK (std::abs (slider (S::UnisonWidth, 0.8) - 0.8) < 1.0e-6);
+            CHECK (combo (S::FilterType, 2) == 1.0 && combo (S::FilterType, 3) == 2.0);
+            CHECK (session.status().ok());
+            CHECK (soundRms (proc) > 0.003f);
+            while (session.canUndo()) ed.undo();
+            ed.refreshNow();
+        }
+
+        // ---- 6.x cost rule: the real heavy test patch, and a patch that is too expensive
+        {
+            std::ifstream in (root.getChildFile ("presets/test/heavy.sqnpatch").getFullPathName().toStdString(), std::ios::binary);
+            const std::string bytes ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+            auto parsed = sqn::parsePatch (bytes);
+            CHECK (parsed.ok);
+            CHECK (ed.costText().isEmpty());
+            CHECK (proc.execute (sqn::makeSetPatch (std::move (parsed.doc))).ok);
+            ed.refreshNow();
+            std::printf ("  heavy patch: voice cap %d, text '%s'\n", session.status().cost.maxVoices, ed.costText().toRawUTF8());
+            CHECK (session.status().cost.limited);
+            CHECK (session.status().cost.maxVoices == 8);  // the protocol (6.1) promises 8
+            CHECK (ed.costText().contains ("SQN-P034"));
+            CHECK (ed.voicesLabelText().contains ("8"));
+            CHECK (session.status().ok());
+            shot (ed, "heavy-cost-warning");
+            ed.applyPresetChoice (1);  // Init
+            ed.refreshNow();
+            CHECK (ed.costText().isEmpty());  // 6.3
+
+            auto powSum = [] (int n)
+            {
+                std::string t = "pow(abs(s1) + 13.5, 1.3)";
+                for (int i = 2; i <= n; ++i)
+                    t = "(" + t + " + pow(abs(s1) + " + std::to_string (i * 13) + ".5, 1.3))";
+                return t;
+            };
+            auto heavy = [&] (int shapers, int terms)
+            {
+                sqn::PatchDef d;
+                d.name = "heavy";
+                d.slots = { { sqn::Role::Osc, "sin1(ph)", -1 } };
+                for (int i = 0; i < shapers; ++i)
+                    d.slots.push_back ({ sqn::Role::Shaper, powSum (terms), -1, 8, true });
+                return sqn::makeSetPatch (sqn::fromPatchDef (d));
+            };
+            CHECK (proc.execute (heavy (5, 14)).ok);
+            ed.refreshNow();
+            CHECK (! session.status().ok() && ed.statusText().contains ("SQN-P033"));  // 6.4: refused, the old sound stays
+            CHECK (ed.statusHelpFile().empty() || SqnEditor::hasHelpPage (ed.statusHelpFile()));
+            shot (ed, "too-expensive");
+            ed.undo();  // back to Init
+            ed.refreshNow();
+            CHECK (ed.costText().isEmpty());
+        }
+
+        // ---- 1.4 window sizes: nothing overlaps, nothing sticks out, fixed texts fit (also with the Arp's five slots, and with an error showing)
+        {
+            auto resizeAndCheck = [&] (int w, int h, const char* label)
+            {
+                ed.setSize (w, h);
+                ed.refreshNow();
+                pump (50);
+                CHECK (ed.getWidth() == w && ed.getHeight() == h);
+                juce::StringArray problems;
+                checkLayout (ed, problems, juce::String (label) + " " + juce::String (w) + "x" + juce::String (h));
+                for (auto& p : problems)
+                    std::printf ("  LAYOUT %s\n", p.toRawUTF8());
+                CHECKM (problems.isEmpty(), "%d layout problems", problems.size());
+                shot (ed, (std::string ("size-") + std::to_string (w) + "x" + std::to_string (h) + "-" + label).c_str());
+            };
+            CHECK (ed.getConstrainer() != nullptr && ed.getConstrainer()->getMinimumWidth() == 800 && ed.getConstrainer()->getMinimumHeight() == 500);
+            for (auto [w, h] : { std::pair { 800, 500 }, std::pair { 960, 600 }, std::pair { 1400, 900 } })
+                resizeAndCheck (w, h, "init");
+            ed.applyPresetChoice (4);  // Arp: five slots
+            ed.refreshNow();
+            ed.showTab (1);
+            for (auto [w, h] : { std::pair { 800, 500 }, std::pair { 960, 600 } })
+                resizeAndCheck (w, h, "arp-knobs");
+            ed.showTab (0);
+            replaceFormula (*ed.slotList().row (0), "min(t * 200, 1) * (gate");
+            ed.slotList().flush();
+            ed.refreshNow();
+            CHECK (! session.status().ok());
+            for (auto [w, h] : { std::pair { 800, 500 }, std::pair { 960, 600 } })
+                resizeAndCheck (w, h, "arp-error");
+            ed.undo();
+            ed.setSize (960, 600);
+            ed.applyPresetChoice (1);
+            ed.refreshNow();
+        }
+
+        // ---- edits that are pending when the window closes are not lost
         ed.slotList().row (0)->formulaField().setText ("gate * 0.5", true);
         pump (50);
         base.reset();
-        CHECK (proc.session().document().slots[0].formula == "gate * 0.5");
+        CHECK (session.document().slots[0].formula == "gate * 0.5");
     }
-    std::printf (failures == 0 ? "ui smoke: ok\n" : "ui smoke: %d failures\n", failures);
+    std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

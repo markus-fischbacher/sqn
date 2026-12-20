@@ -184,6 +184,9 @@ Die Oberfläche erscheint in zwei Stufen: zuerst eine schlichte Slot-Ansicht, da
 **Formeleditor**
 
 - Doppelklick auf einen Knoten öffnet Text mit Syntaxfarben und Fehleranzeige direkt in der Zeile.
+- **Vervollständigung** (entschieden 20.12.2026, Phase 2): Nach zwei Buchstaben erscheint eine Liste der passenden Funktionen, Eingänge, Regler und Konstanten, gefiltert nach der Rolle des Slots (im Note-Index also ohne `freq` und `s1`–`s8`), jeweils mit dem Einzeiler aus der Referenz. Tab oder Enter übernimmt und setzt bei Funktionen die Klammern. Grund: Die Formeleingabe per Text bleibt auf Dauer, und ohne Hilfe müsste man 58 Funktionen auswendig kennen; auf der deutschen Tastatur spart jede nicht getippte Klammer und jedes `^` Mühe.
+- **Hinweis zu den Argumenten** (entschieden 20.12.2026, Phase 2): In einer offenen Klammer steht die Signatur, etwa `clamp(x, lo, hi)`, das fällige Argument hervorgehoben.
+- **Hilfe beim Überfahren:** Ein Funktionsname zeigt seinen Einzeiler, Cmd-Klick öffnet die Hilfeseite. Alles stammt aus derselben Quelle wie Referenz und Tooltips (`core/reference/functions.json`).
 - Die Kurve wird live gezeichnet, ihre Griffe lassen sich mit der Maus ziehen und verändern die Konstanten.
 - Konstanten werden automatisch zu Reglern aus dem Pool.
 

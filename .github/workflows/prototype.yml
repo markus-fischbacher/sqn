@@ -96,3 +96,32 @@ jobs:
           name: fuzz-crashes
           path: core/crash-* core/oom-* core/timeout-*
           if-no-files-found: ignore
+
+  # New, not a required check: RealtimeSanitizer (clang >= 20) runs Synth::process() in a real-time scope; any malloc, lock or
+  # other blocking call aborts. continue-on-error until we know the runner image has a usable clang 20 (Apple clang has no
+  # -fsanitize=realtime, so this cannot run on the Mac).
+  rtsan:
+    needs: changes
+    name: RealtimeSanitizer Linux clang 20
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        name: Install clang 20
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-20
+      - if: needs.changes.outputs.code == 'true'
+        name: Configure (RTSan)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSQN_RTSAN=ON -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20
+      - if: needs.changes.outputs.code == 'true'
+        name: Build
+        run: cmake --build build -j 4
+      - if: needs.changes.outputs.code == 'true'
+        name: Test (voice, sound and rtsan tests)
+        run: ctest --test-dir build --output-on-failure -R "voices|sound|rtsan"

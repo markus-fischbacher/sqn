@@ -49,6 +49,14 @@ if(SQN_SANITIZE AND NOT MSVC)
     target_link_options(sqn_flags INTERFACE -fsanitize=address,undefined)
 endif()
 
+# RealtimeSanitizer (clang >= 20): the rtsan test runs Synth::process() in a real-time scope, any malloc/lock aborts.
+# Not combinable with ASan. cmake -S core -B build-rtsan -DSQN_RTSAN=ON (CC=clang-20 CXX=clang++-20)
+option(SQN_RTSAN "Build the core with RealtimeSanitizer (clang >= 20)" OFF)
+if(SQN_RTSAN AND NOT SQN_SANITIZE AND NOT MSVC)
+    target_compile_options(sqn_flags INTERFACE -fsanitize=realtime -fno-omit-frame-pointer -g)
+    target_link_options(sqn_flags INTERFACE -fsanitize=realtime)
+endif()
+
 # Warning flags are private to the core targets (consumers like JUCE targets must not inherit them).
 add_library(sqn_warnings INTERFACE)
 if(MSVC)
@@ -82,6 +90,11 @@ target_compile_definitions(sqn_bench PRIVATE
     SQN_COMPILER_ID="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
     SQN_BUILD_FLAGS="${CMAKE_BUILD_TYPE} x86-level=${SQN_X86_LEVEL}")
 
+# Offline render tool: patch + note script -> WAV + report (peak, true peak, LUFS, DC, hash). Measurement tests use the same header.
+add_executable(sqn_render tools/sqn_render.cpp)
+target_link_libraries(sqn_render PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_render PRIVATE tools)
+
 enable_testing()
 add_executable(sqn_core_tests tests/tests.cpp)
 target_link_libraries(sqn_core_tests PRIVATE sqn_core sqn_warnings)
@@ -102,6 +115,22 @@ add_test(NAME sqn_command_tests COMMAND sqn_command_tests)
 add_executable(sqn_sound_tests tests/sound_tests.cpp)
 target_link_libraries(sqn_sound_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_sound_tests COMMAND sqn_sound_tests)
+
+# Measurement tests (package 10): level, DC, clicks, sample rates, block sizes, aliasing sweep, reference renders.
+add_executable(sqn_measure_tests tests/measure_tests.cpp)
+target_link_libraries(sqn_measure_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_measure_tests PRIVATE bench tools)
+target_compile_definitions(sqn_measure_tests PRIVATE SQN_RENDERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/renders")
+add_test(NAME sqn_measure_tests COMMAND sqn_measure_tests)
+
+# Deliberate re-approval of the reference renders (hash + report per reference patch): cmake --build build --target approve_renders
+add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders DEPENDS sqn_render
+    COMMENT "Writing reference renders to core/tests/renders")
+
+# Real-time scope run (checks something only with -DSQN_RTSAN=ON and clang >= 20, else it just renders).
+add_executable(sqn_rtsan_tests tests/rtsan_test.cpp)
+target_link_libraries(sqn_rtsan_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_rtsan_tests COMMAND sqn_rtsan_tests)
 
 # Host parameter list: IDs and order are frozen (core/tests/host_param_ids.txt).
 add_executable(sqn_host_params_tests tests/host_params_test.cpp)

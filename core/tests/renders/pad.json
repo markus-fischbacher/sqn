@@ -1,0 +1,17 @@
+{
+  "patch": "pad",
+  "script": "ref",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -7.7624,
+  "true_peak_dbfs": -7.7623,
+  "lufs_integrated": -19.5693,
+  "rms_dbfs": -21.7036,
+  "dc_left": 5.2299,
+  "dc_right": -0.7088,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "27947519231769cb"
+}

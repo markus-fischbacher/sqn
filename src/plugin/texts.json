@@ -831,6 +831,46 @@
   "de": "Womit möchtest Du anfangen?",
   "en": "What do you want to start with?"
  },
+ "testwin.conflict": {
+  "de": "Zeile {nr} wurde in der Datei geändert und nicht überschrieben. Die Datei ist neu geladen.",
+  "en": "Row {nr} was changed in the file and not overwritten. The file was reloaded."
+ },
+ "testwin.error": {
+  "de": "Speichern fehlgeschlagen: {error}",
+  "en": "Saving failed: {error}"
+ },
+ "testwin.menu_open": {
+  "de": "Testfenster öffnen (Entwickler-Build)",
+  "en": "Open test window (developer build)"
+ },
+ "testwin.missing": {
+  "de": "Eine Zeile gibt es in der Datei nicht mehr. Die Datei ist neu geladen.",
+  "en": "A row no longer exists in the file. The file was reloaded."
+ },
+ "testwin.no_file": {
+  "de": "Kein Testprotokoll gefunden (docs/TESTPROTOKOLL-phase*.md).",
+  "en": "No test protocol found (docs/TESTPROTOKOLL-phase*.md)."
+ },
+ "testwin.note_hint": {
+  "de": "Notiz",
+  "en": "Note"
+ },
+ "testwin.only_open": {
+  "de": "Nur offene",
+  "en": "Only open"
+ },
+ "testwin.progress": {
+  "de": "{done} von {total} Zeilen geprüft",
+  "en": "{done} of {total} rows checked"
+ },
+ "testwin.reload": {
+  "de": "Neu laden",
+  "en": "Reload"
+ },
+ "testwin.title": {
+  "de": "Testprotokoll",
+  "en": "Test protocol"
+ },
  "theme.glow": {
   "de": "Glow",
   "en": "Glow"

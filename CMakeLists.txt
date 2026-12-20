@@ -34,6 +34,18 @@ if(Python3_Interpreter_FOUND AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/live-t
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tools/live-test/tests)
 endif()
 
+# Reader/writer of the test protocol (docs/TESTPROTOKOLL-phase*.md), plain C++. Only the tests are always built; the plugin links the
+# library only with SQN_DEV_TOOLS=ON (see src/plugin/CMakeLists.txt).
+add_library(sqn_protocol_file STATIC tools/protocol/ProtocolFile.cpp)
+target_include_directories(sqn_protocol_file PUBLIC tools/protocol)
+add_executable(sqn_protocol_tests tools/protocol/protocol_test.cpp)
+target_link_libraries(sqn_protocol_tests PRIVATE sqn_protocol_file)
+add_test(NAME sqn_protocol_tests COMMAND sqn_protocol_tests)
+
+# Developer tools (the hand-test window with the test protocol, gear menu). OFF by default and OFF in CI and releases:
+# test tooling must not ship. Only set it in a local build (tools/live-test/cycle.sh does).
+option(SQN_DEV_TOOLS "Build the developer test window into the plugin (never for CI artefacts or releases)" OFF)
+
 # SQN_BUILD_PLUGIN=OFF builds only the JUCE-free parts (used on Linux CI, which has no JUCE system deps).
 option(SQN_BUILD_PLUGIN "Build the plugin and standalone (needs JUCE)" ON)
 if(SQN_BUILD_PLUGIN)

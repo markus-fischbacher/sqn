@@ -37,6 +37,7 @@ Host notes:
 | `docs/` | Planning documents and the formula language spec (German, authoritative), help pages (`docs/help/{de,en}`: error catalogue, function reference; generated) |
 | `core/` | JUCE-free language core: formula compiler, interpreter, own math, engine, tests, benchmark ([README](core/README.md)) |
 | `src/plugin/`, `cmake/` | Product plugin and standalone (Phase 1 scaffold), shared CMake helpers, frozen IDs in `cmake/SqnIds.cmake` |
+| `tools/live-test/` | Ableton Live remote test ([README](tools/live-test/README.md), derived from MidiBakery by the same author), German guide [docs/live-test.md](docs/live-test.md) |
 | `prototypes/` | Phase 0 prototypes (historical), e.g. the [interpreter prototype](prototypes/interpreter/README.md) |
 
 ## Build

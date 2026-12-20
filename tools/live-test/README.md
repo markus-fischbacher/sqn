@@ -1,0 +1,47 @@
+# SQN live test (Ableton Live remote control)
+
+Automates the Live part of [`docs/TESTPROTOKOLL-phase1.md`](../../docs/TESTPROTOKOLL-phase1.md). German setup guide: [`docs/live-test.md`](../../docs/live-test.md).
+
+```
+Live <- SQN_Test (Remote Script, inside Live) <-- 127.0.0.1:47691 + token -- run.py (outside Live) -> build/live-test/report.md + WAVs
+```
+
+- `SQN_Test/` is a Live Remote Script (Control Surface). It listens on **127.0.0.1 only** (port 47691, `SQN_TEST_PORT` overrides), writes a random token to `~/Library/Application Support/SQN_Test/token.json` (mode 0600) at start and deletes it on exit. Every request needs the token. Wire format: line-delimited JSON, `{"hello": token}` first, then `{"id", "op", "params", "timeout"}`. All Live Object Model access runs on Live's main thread: `update_display` drains a job queue (30 ms budget per tick), slow ops are generators that yield between ticks, so Live never blocks. It only addresses tracks named `SQN_TEST_*` and only creates/deletes those. No network beyond loopback, no telemetry.
+- `run.py` (Python 3.9+, stdlib only) runs the steps for VST3, then AU. It records the master output through an audio track with input "Resampling", analyses the WAVs (`wav_analysis.py`: silence, NaN/Inf, peak against the −1 dBFS limiter ceiling, click check on the second difference) and writes the German report.
+- `tests/`: unit tests without Live (`python3 -m unittest discover -s tools/live-test/tests`; also ctest test `sqn_live_test_tools` when Python 3 is found).
+
+## Use
+
+```sh
+tools/live-test/install.sh                     # symlink into ~/Music/Ableton/User Library/Remote Scripts
+# Live > Settings > Link, Tempo & MIDI > Control Surface: SQN_Test (Input/Output: None)
+python3 tools/live-test/run.py --dry-run       # connection, plugin found?
+python3 tools/live-test/run.py                 # the run
+python3 tools/live-test/run.py --formats VST3 --save-reopen
+python3 tools/live-test/run.py --list-params   # what the LOM shows for a fresh SQN
+tools/live-test/uninstall.sh
+```
+
+Run it in an otherwise idle Live. It sets tempo 120 and launch quantization "None", creates `SQN_TEST_*` tracks, plays through the speakers, and at the end (also after an error) deletes its tracks and restores tempo and quantization.
+
+## Automated
+
+| Protocol | Step |
+| --- | --- |
+| 1.1, 1.2, 11.1 | plugin found under VST3 / Audio Units in Live's browser, loads on a MIDI track |
+| 1.3, 2.1, 11.1 | Init: note C3 recorded (2 bars): not silent, no NaN, peak ≤ −1 dBFS (+0.1 dB margin), no clicks |
+| 2.8 | 6-note chord at velocity 127: peak ≤ −1 dBFS (Init preset only) |
+| 5.5 | m1, k1, Master visible in the LOM parameter list |
+| 5.2–5.4 | k1 (else Master) low vs high: level differs by > 1 dB; m1 set and read back |
+| 5.6 | clip envelope on k1: parameter follows while playing, level falls in the recording |
+| 9.5, 11.2 | `--save-reopen`: Set saved under `build/live-test/set/`, opened again, track and k1 compared |
+
+The rest stays manual; the report lists each step with its reason (GUI, hearing decisions, Logic, SQN reports one host program so presets cannot be chosen from outside, Live's API has no pitch-bend envelope).
+
+## The "Konfigurieren" issue
+
+Live gives a Remote Script only the parameters of a VST3/AU that were *configured* (Configure button), plus "Device On". SQN has 75 host parameters, so a fresh instance probably shows one. This is **not verified in a running Live yet**: `run.py --list-params` prints what the LOM returns and the report records it. If k1/Master/m1 are missing, the parameter steps are reported as `manuell` (not `nok`) and the one-time workaround from `docs/live-test.md` applies.
+
+## Provenance
+
+Socket server, executor, browser walk and clip-envelope writing are derived from MidiBakery, a Remote Script by the same author, used here under AGPL-3.0-only with the author's agreement.

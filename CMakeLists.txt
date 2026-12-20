@@ -27,6 +27,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt)
     add_subdirectory(core)
 endif()
 
+# Unit tests of the Live test tooling (tools/live-test, no Live needed). Only if Python 3 is found: no new CI dependency.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/live-test/tests)
+    add_test(NAME sqn_live_test_tools
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tools/live-test/tests)
+endif()
+
 # SQN_BUILD_PLUGIN=OFF builds only the JUCE-free parts (used on Linux CI, which has no JUCE system deps).
 option(SQN_BUILD_PLUGIN "Build the plugin and standalone (needs JUCE)" ON)
 if(SQN_BUILD_PLUGIN)

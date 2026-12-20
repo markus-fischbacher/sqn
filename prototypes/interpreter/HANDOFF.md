@@ -19,7 +19,7 @@ Read `README.md` in this folder first for build, benchmark and design details.
   look mockups `docs/look-*.html` (PR #4) and the first CI job (PR #5).
 - Library, benchmark (`sqn_bench`), tests (`sqn_tests`, 20,405 checks) and the JUCE 9.0.7 app (`sqn_proto_app`,
   `-DSQN_BUILD_APP=ON`) build on the M3 Pro (AppleClang 21); tests pass. The app was built but not started.
-- CI (`.github/workflows/prototype.yml`) builds and tests on macOS arm64 (AppleClang) and Linux x86 GCC, and fails if a render hash differs from the reference below.
+- CI (then `.github/workflows/prototype.yml`, now `core.yml`) builds and tests on macOS arm64 (AppleClang) and Linux x86 GCC, and fails if a render hash differs from the reference below.
 - The Shaper slot has oversampling (1, 2, 4, 8 per slot, polyphase IIR halfband cascade, latency 0) and first-order
   ADAA for `tanh` and `clamp` (see `README.md`, "Oversampling and ADAA"). Kick and bass use 2x + ADAA.
 - M3 Pro, 32 voices, block evaluation, own math, ADAA on, after the oversampler/ADAA speed-up (`perf/oversampling-simd`):

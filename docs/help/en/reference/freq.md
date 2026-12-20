@@ -5,13 +5,13 @@ Fundamental frequency of the note in Hz, including pitch bend.
 
 - **Syntax:** `freq`
 - **Group:** Inputs: note
-- **Roles:** all roles
+- **Roles:** Osc, Pitch, Amp, Filter, Shaper, Gate
 - **Unit:** Hz
 - **Value range:** above 0
 
 ## What for
 
-With it you build your own oscillators with `integ(freq)` or calculate frequency ratios. In legato mode it glides to the new pitch in the glide time.
+With it you build your own oscillators with `integ(freq)` or calculate frequency ratios. In legato mode it glides to the new pitch in the glide time. It also contains the step of the Note-Index slot; that slot itself cannot read `freq` (SQN-P035).
 
 ## Example (in an Osc slot)
 

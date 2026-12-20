@@ -434,6 +434,73 @@ void testSwitching() {
     }
 }
 
+// ---------------------------------------------------------------- preset change: tails ring out, nothing is cut
+void testPresetChange() {
+    const std::vector<std::pair<int, MidiEvent>> script = {{100, MidiEvent{0, MidiEvent::Type::NoteOn, 57, 0.9f}}, {14400, MidiEvent{0, MidiEvent::Type::NoteOff, 57, 0.0f}}};
+    const FxValues wet = values({{Fx::DelayOn, 1}, {Fx::DelayMix, 0.6}, {Fx::DelayFeedback, 0.5}, {Fx::ReverbOn, 1}, {Fx::ReverbMix, 0.6}, {Fx::ReverbDecay, 3.0}, {Fx::ChorusOn, 1}});
+    // A: the new preset turns every effect off. B: the same, but the user switches the effects off with their own controls.
+    PatchDef quick = tonePatch();  // the note dies quickly, so that only the effects are left to hear after it
+    quick.slots[0].formula = "gate + (1 - gate) * exp(-t_off * 80)";
+    for (int mode = 0; mode < 3; ++mode) {
+        Rig g(kSr, quick);
+        setAll(g.s, wet);
+        Out o = render(g, 24000, 256, script);  // note ends at 0.3 s, then 0.2 s of silence: only the tails sound
+        const double tailBefore = rms(o.l, 19200, 24000);
+        FxValues next = wet;  // mode 2: the preset keeps the reverb on but with other settings
+        if (mode < 2) next = fxDefaults();
+        else {
+            next[static_cast<size_t>(Fx::ReverbDecay)] = 6.0f;
+            next[static_cast<size_t>(Fx::ReverbDamping)] = 0.9f;
+            next[static_cast<size_t>(Fx::DelayTimeMs)] = 700.0f;
+            next[static_cast<size_t>(Fx::DelaySync)] = 0.0f;
+            next[static_cast<size_t>(Fx::ChorusMix)] = 0.9f;
+        }
+        setAll(g.s, next);
+        if (mode != 1) g.s.markEffectsPatchSwap();
+        Out p = render(g, 6 * 48000, 256, {});
+        const double soon = rms(p.l, 2400, 14400);          // 50..300 ms after the change
+        const double jumpBefore = std::max(maxJump(o.l, 9000, 24000), maxJump(o.r, 9000, 24000));
+        const double jumpAfter = std::max(maxJump(p.l, 0, p.l.size()), maxJump(p.r, 0, p.r.size()));
+        const char* names[] = {"preset turns effects off", "user turns effects off", "preset keeps the reverb on"};
+        std::printf("  %-28s tail before %.1f dB, 50..300 ms after %.1f dB, last second %.1f dB, largest step %.5f (before %.5f)\n", names[mode], db(tailBefore), db(soon), db(rms(p.l, 5 * 48000, 6 * 48000)), jumpAfter, jumpBefore);
+        CHECK(allFinite(p));
+        CHECK(tailBefore > 1e-3);
+        CHECK(jumpAfter <= 2.0 * jumpBefore + 0.002);  // no click, in none of the three
+        if (mode == 1) CHECK(soon < 0.02 * tailBefore);  // the user control fades in 50 ms
+        else CHECK(soon > 0.3 * tailBefore);              // the tail goes on after a preset change
+        if (mode == 0) {
+            // it decays naturally and stops (the reverb of 3 s, the delay of 350 ms at 0.5 are below -80 dB after 6 s), then costs nothing
+            CHECK(rms(p.l, 5 * 48000, 6 * 48000) < 1e-4);
+            CHECK(!g.s.fxActiveForTest());
+            // decaying monotonically in coarse steps: no new energy appears
+            CHECK(rms(p.l, 24000, 48000) < rms(p.l, 2400, 14400) + 1e-9);
+        }
+    }
+    // A preset change with a new patch (Session path): SetPatch carries the swap flag, a single setting change does not.
+    {
+        Rig g(kSr, quick);
+        PatchExchange ex;  // the patches the session publishes are not taken: the rig keeps its tone patch
+        Session sess(&ex);
+        sess.setSynth(&g.s);
+        Document d = sess.document();
+        d.settings[static_cast<size_t>(Setting::ReverbOn)] = 1;
+        d.settings[static_cast<size_t>(Setting::ReverbMix)] = 0.6;
+        CHECK(sess.execute(makeSetPatch(d)).ok);
+        Out o = render(g, 24000, 256, script);
+        CHECK(rms(o.l, 19200, 24000) > 1e-4);
+        CHECK(sess.execute(makeSetPatch(Document{})).ok);  // effects off in the new preset
+        Out p = render(g, 24000, 256, {});
+        CHECK(rms(p.l, 2400, 14400) > 0.3 * rms(o.l, 19200, 24000));
+        CHECK(sess.execute(SetSetting{Setting::ReverbOn, 1.0}).ok);  // user switches on, then off
+        const std::vector<std::pair<int, MidiEvent>> shortNote = {{100, MidiEvent{0, MidiEvent::Type::NoteOn, 57, 0.9f}}, {2000, MidiEvent{0, MidiEvent::Type::NoteOff, 57, 0.0f}}};
+        Out q = render(g, 9600, 256, shortNote);
+        CHECK(sess.execute(SetSetting{Setting::ReverbOn, 0.0}).ok);
+        Out r = render(g, 24000, 256, {});
+        CHECK(rms(q.l, 7200, 9600) > 1e-4);
+        CHECK(rms(r.l, 2400, 24000) < 0.02 * rms(q.l, 7200, 9600));  // a user switch fades out in 50 ms
+    }
+}
+
 // ---------------------------------------------------------------- tempo sync
 
 void testSync() {
@@ -603,6 +670,7 @@ int main() {
     testFuzz();
     testTails();
     testSwitching();
+    testPresetChange();
     testSync();
     testLevel();
     testDocumentAndFile();

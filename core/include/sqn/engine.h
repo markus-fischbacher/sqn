@@ -319,6 +319,10 @@ public:
     // Effects (effects.h): the fixed chain Chorus, Delay, Hall between the voice mix and the output stage. Same rules as the
     // other settings (atomics, taken over at the start of process()). Values are clamped to their range, NaN is ignored.
     void setEffect(Fx which, float value);
+    // Call after the effect settings of a whole patch were set (a preset change, not a user move of one control): an effect the new
+    // patch turns off then rings out its tail instead of fading out (spec effects, section 5). Any thread.
+    bool fxActiveForTest() const { return fx_.active(); }  // tests: does the effects chain still run?
+    void markEffectsPatchSwap() { fxSwapGen_.fetch_add(1, std::memory_order_release); }
     // Tail the effects add after the input stops (seconds until -80 dB, at most 10), from the settings in force. Safe from any thread.
     double effectsTailSeconds() const;
     // Model cost of the enabled effects in ns per output sample (cost.h), it lowers the voice cap. Safe from any thread.
@@ -481,6 +485,8 @@ private:
     std::array<std::atomic<float>, kFxCount> fxSet_;
     std::atomic<double> bpmSet_{120.0};  // the last tempo (message and audio thread: for the tail length)
     FxValues fxCur_ = fxDefaults();
+    std::atomic<uint32_t> fxSwapGen_{0};
+    uint32_t fxSwapSeen_ = 0;
     double fxCostNs_ = 0.0;
     EffectsChain fx_;
     bool unisonOverride_ = false;

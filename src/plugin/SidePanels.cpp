@@ -17,6 +17,30 @@ void toDoc (SqnProcessor& proc, const sqn::Command& c, const std::function<void 
 
 // ------------------------------------------------------------------------------------------------ SettingControl
 
+void addMidiLearnItems (juce::PopupMenu& m, SqnProcessor& proc, const std::string& id)
+{
+    if (! proc.appMode() || id.empty())
+        return;
+    const int cc = proc.app().learn.map().ccFor (id);
+    m.addSeparator();
+    m.addItem (30, tr (Text::app_learn_menu), true, proc.app().learn.learningTarget() == id);
+    m.addItem (31, tr (Text::app_learn_clear, { { "cc", juce::String (cc) } }), cc >= 0);
+}
+
+bool applyMidiLearnChoice (SqnProcessor& proc, const std::string& id, int menuId)
+{
+    if (menuId == 30)
+        proc.app().learn.startLearn (id);  // the editor's timer sees it and says what to do
+    else if (menuId == 31)
+    {
+        proc.app().learn.map().clearParam (id);
+        proc.storeMidiLearnMap();
+    }
+    else
+        return false;
+    return true;
+}
+
 SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::String& text, const juce::String& suffix, std::vector<juce::String> choices,
                                 std::function<void (const sqn::CommandResult&)> reportError)
     : proc (p), setting (s), choices_ (! choices.empty()), baseText (text), unit (suffix)
@@ -58,6 +82,31 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
     applyTexts();
     applyTheme();
     refresh();
+    if (proc.appMode() && ! choices_)
+        addMouseListener (this, true);  // right-click: MIDI learn
+}
+
+juce::PopupMenu SettingControl::buildContextMenu()
+{
+    juce::PopupMenu m;
+    addMidiLearnItems (m, proc, SqnProcessor::hostParamIdOfSetting (setting));
+    return m;
+}
+
+void SettingControl::applyContextChoice (int id)
+{
+    applyMidiLearnChoice (proc, SqnProcessor::hostParamIdOfSetting (setting), id);
+}
+
+void SettingControl::mouseDown (const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu() || ! proc.appMode() || SqnProcessor::hostParamIdOfSetting (setting).empty())
+        return;
+    buildContextMenu().showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<SettingControl> (this)] (int r)
+    {
+        if (safe != nullptr && r != 0)
+            safe->applyContextChoice (r);
+    });
 }
 
 // The slider's tooltip names the range in the current language; the other texts come from the owner (the label and the choices are arguments).
@@ -282,6 +331,8 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
         addChildComponent (band);
         addMouseListener (this, true);  // right-click anywhere on the row opens the menu
     }
+    else if (proc.appMode())
+        addMouseListener (this, true);  // macros and morph positions: the menu holds MIDI learn only
     applyTheme();
     refresh();
 }
@@ -372,24 +423,32 @@ void ParamControl::resized()
 
 void ParamControl::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu() && kind == sqn::ParamKind::Knob)
+    if (e.mods.isPopupMenu() && (kind == sqn::ParamKind::Knob || proc.appMode()))
         showContextMenu();
 }
 
 juce::PopupMenu ParamControl::buildContextMenu()
 {
     juce::PopupMenu m, sub;
-    for (int i = 0; i < sqn::kNumMacros; ++i)
-        sub.addItem (1 + i, macroTitle (i), true, boundMacro == i);
-    m.addSubMenu (tr (Text::param_menu_connect), sub);
-    m.addItem (20, tr (Text::param_menu_disconnect), boundMacro >= 0);
-    m.addSeparator();
-    m.addItem (21, tr (Text::param_menu_default));
+    if (kind == sqn::ParamKind::Knob)
+    {
+        for (int i = 0; i < sqn::kNumMacros; ++i)
+            sub.addItem (1 + i, macroTitle (i), true, boundMacro == i);
+        m.addSubMenu (tr (Text::param_menu_connect), sub);
+        m.addItem (20, tr (Text::param_menu_disconnect), boundMacro >= 0);
+        m.addSeparator();
+        m.addItem (21, tr (Text::param_menu_default));
+    }
+    else
+        m.addItem (21, tr (Text::param_menu_default));
+    addMidiLearnItems (m, proc, SqnProcessor::hostParamId (kind, index));
     return m;
 }
 
 void ParamControl::applyContextChoice (int id)
 {
+    if (applyMidiLearnChoice (proc, SqnProcessor::hostParamId (kind, index), id))
+        return;
     if (id >= 1 && id <= sqn::kNumMacros)
         bindTo (id - 1);
     else if (id == 20)

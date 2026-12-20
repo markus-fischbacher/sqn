@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "UserSettings.h"
 #include "sqn/ui_logic.h"
 
 // ---------------------------------------------------------------- host parameter
@@ -172,6 +173,10 @@ SqnProcessor::~SqnProcessor()
 void SqnProcessor::prepareToPlay (double sampleRate, int)
 {
     synth_.prepare (sampleRate);
+    app_.sampleRate.store (sampleRate, std::memory_order_relaxed);
+    // A recording is a file with one sample rate: a device change to another rate ends it (the editor reports it).
+    if (app_.recorder.isRecording() && app_.recorder.sampleRate() != static_cast<int> (std::lround (sampleRate)))
+        app_.recorder.requestStop();
 }
 
 void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -205,13 +210,15 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     }
 
     events_.clear();
-    for (const auto meta : midi)
+    // One MIDI message (from the host or, in the app, from the screen) to an engine event. Controllers also go to MIDI learn in the app.
+    auto addMessage = [this] (const juce::MidiMessage& m, int offset)
     {
         if (events_.size() == events_.capacity())
-            break;  // never grow on the audio thread
-        const auto m = meta.getMessage();
+            return;  // never grow on the audio thread
+        if (app_.enabled() && m.isController())
+            app_.pushController (m.getControllerNumber(), m.getControllerValue());
         sqn::MidiEvent e;
-        e.offset = meta.samplePosition;
+        e.offset = offset;
         if (m.isNoteOn())
         {
             e.type = sqn::MidiEvent::Type::NoteOn;
@@ -245,9 +252,16 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
             e.value = static_cast<float> (m.getPitchWheelValue() - 8192) / 8192.0f;
         }
         else
-            continue;
+            return;
         events_.push_back (e);
-    }
+    };
+    // The app's own messages first (offset 0, so the list stays sorted), then the device's.
+    if (app_.enabled())
+        app_.drainUiMidi ([&addMessage] (int status, int d1, int d2) { addMessage (juce::MidiMessage (status, d1, d2), 0); });
+    if (app_.enabled() && ! midi.isEmpty())
+        app_.midiSeen.store (true, std::memory_order_relaxed);
+    for (const auto meta : midi)
+        addMessage (meta.getMessage(), meta.samplePosition);
     midi.clear();
 
     sqn::HostInfo host;
@@ -260,12 +274,31 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
             if (auto ts = pos->getTimeSignature())
                 host.beatsPerBar = ts->denominator > 0 ? 4.0 * ts->numerator / ts->denominator : 0.0;
         }
+    if (app_.enabled() && ! host.tempoKnown)  // the app has no DAW: its own tempo; a start sends the beat counter back to 0 once
+    {
+        const auto t = app_.transport.take();
+        host.tempoKnown = true;
+        host.bpm = t.bpm;
+        host.playing = t.playing;
+        if (t.restart)
+        {
+            host.positionKnown = true;
+            host.beatPosition = 0.0;
+        }
+    }
 
     const int n = buffer.getNumSamples();
     if (buffer.getNumChannels() >= 2)
         synth_.process (buffer.getWritePointer (0), buffer.getWritePointer (1), n, &host, events_.data(), static_cast<int> (events_.size()));
     else
         buffer.clear();
+
+    if (app_.enabled())
+    {
+        app_.beat.store (synth_.beatPosition(), std::memory_order_relaxed);
+        if (buffer.getNumChannels() >= 2)
+            app_.recorder.push (buffer.getReadPointer (0), buffer.getReadPointer (1), n);  // after the limiter: what is heard
+    }
 
     float peak = 0.0f;  // meter: no locks, no allocation
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
@@ -366,7 +399,12 @@ void SqnProcessor::endEdit()
 
 // Host-moved values (automation, the host's own parameter UI) become document values. Not undoable, see
 // Session::executeFromHost. Polling is on purpose: it needs no cross-thread queue, and 75 reads at 30 Hz cost nothing.
-void SqnProcessor::timerCallback() { pollHostParams(); }
+void SqnProcessor::timerCallback()
+{
+    if (app_.enabled())
+        serviceMidiLearn();
+    pollHostParams();
+}
 
 void SqnProcessor::pollHostParams()
 {
@@ -427,3 +465,82 @@ void SqnProcessor::setStateInformation (const void* data, int size)
 juce::AudioProcessorEditor* SqnProcessor::createEditor() { return createSqnEditor (*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SqnProcessor(); }
+
+// ---------------------------------------------------------------- standalone app: MIDI learn, host parameter IDs
+
+void SqnProcessor::setAppMode (bool on)
+{
+    app_.setEnabled (on);
+    if (on)
+    {
+        app_.learn.map() = sqn::app::MidiLearnMap::parse (ui::UserSettings::get ("midi_learn").toStdString());
+        app_.learn.noteChanged();
+    }
+}
+
+std::string SqnProcessor::hostParamId (sqn::ParamKind kind, int index)
+{
+    for (const auto& s : sqn::hostParamSpecs())
+    {
+        const bool match = (kind == sqn::ParamKind::Macro && s.kind == sqn::HostParamKind::Macro && s.index == index)
+                        || (kind == sqn::ParamKind::Knob && s.kind == sqn::HostParamKind::Knob && s.index == index)
+                        || (kind == sqn::ParamKind::Morph && s.kind == sqn::HostParamKind::Morph && s.index == index)
+                        || (kind == sqn::ParamKind::XyX && s.kind == sqn::HostParamKind::Xy && s.index == 0)
+                        || (kind == sqn::ParamKind::XyY && s.kind == sqn::HostParamKind::Xy && s.index == 1);
+        if (match)
+            return s.id;
+    }
+    return {};
+}
+
+std::string SqnProcessor::hostParamIdOfSetting (sqn::Setting setting)
+{
+    for (const auto& s : sqn::hostParamSpecs())
+        if ((s.kind == sqn::HostParamKind::Fixed || s.kind == sqn::HostParamKind::Effect) && s.index == static_cast<int> (setting))
+            return s.id;
+    return {};
+}
+
+juce::String SqnProcessor::hostParamName (const std::string& id) const
+{
+    for (auto* p : params_)
+        if (p->spec.id == id)
+            return p->getName (64);
+    return {};
+}
+
+bool SqnProcessor::setHostParamNorm (const std::string& id, float norm)
+{
+    for (auto* p : params_)
+        if (p->spec.id == id)
+        {
+            setHostValue (*p, juce::jlimit (0.0f, 1.0f, norm));
+            return true;
+        }
+    return false;
+}
+
+void SqnProcessor::serviceMidiLearn()
+{
+    int cc = 0, value = 0;
+    bool mapChanged = false;
+    while (app_.popController (cc, value))
+    {
+        std::string id;
+        float norm = 0.0f;
+        switch (app_.learn.onController (cc, value, id, norm))
+        {
+            case sqn::app::MidiLearn::Result::Learned: mapChanged = true; break;
+            case sqn::app::MidiLearn::Result::Moved: setHostParamNorm (id, norm); break;
+            case sqn::app::MidiLearn::Result::Ignored: break;
+        }
+    }
+    if (mapChanged)
+        storeMidiLearnMap();
+}
+
+void SqnProcessor::storeMidiLearnMap()
+{
+    app_.learn.noteChanged();
+    ui::UserSettings::set ("midi_learn", juce::String (app_.learn.map().serialize()));
+}

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <vector>
 
+#include "AppSupport.h"
 #include "sqn/engine.h"
 #include "sqn/host_params.h"
 #include "sqn/session.h"
@@ -114,6 +115,21 @@ public:
     bool startChoicePending() const { return startChoicePending_.load(); }
     void startChoiceDone() { startChoicePending_.store (false); }
 
+    // ---- Standalone app (SPEC-oberflaeche section 10). Everything here is off in a plug-in.
+    // setAppMode (true) turns on the app's own tempo, the UI MIDI queue and MIDI learn (the map is read from the user settings).
+    void setAppMode (bool on);
+    bool appMode() const { return app_.enabled(); }
+    AppSupport& app() { return app_; }
+    // The host-parameter ID ("m1", "k3", "master") of a control, "" when it is no host parameter (then it cannot be learned).
+    static std::string hostParamId (sqn::ParamKind, int index);
+    static std::string hostParamIdOfSetting (sqn::Setting);
+    juce::String hostParamName (const std::string& id) const;  // what the control is called now ("" = unknown ID)
+    // Moves a host parameter as a gesture (the way a controller moves it); false for an unknown ID. Message thread.
+    bool setHostParamNorm (const std::string& id, float norm);
+    // One step of the learn service: takes the controllers the audio thread saw, learns or moves. The timer calls it; tests too.
+    void serviceMidiLearn();
+    void storeMidiLearnMap();  // after a change of app().learn.map(): into the user settings (global, not in the patch)
+
     // Latency is fixed at 0 (default); nothing to report.
 private:
     void documentChanged (const sqn::ChangeInfo&) override;
@@ -134,6 +150,7 @@ private:
     std::atomic<float> peak_ { 0.0f };
     std::atomic<bool> clip_ { false };
     std::atomic<bool> startChoicePending_ { true };
+    AppSupport app_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnProcessor)
 };

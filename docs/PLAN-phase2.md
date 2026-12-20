@@ -63,7 +63,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 7 Kurvenanzeige | fertig, PR offen | Vorschau auf dem Message-Thread aus der kompilierten Formel (`core/include/sqn/curves.h`), kein Audio-Thread-Zugriff; Datenweg freigegeben 20.12.2026. Offen als Folgeaufgabe: Live-Marke der laufenden Stimme (braucht die lock-free Warteschlange) |
 | 8 Patch-Canvas | offen | – |
 | 9 Fenster | offen | – |
-| 10 Standalone-App | offen | – |
+| 10 Standalone-App | fertig, PR offen | eigene App-Hülle (`StandaloneApp.cpp`) statt JUCE-Standardfenster; reine Logik in `src/app_logic`; Handtest siehe `TESTPROTOKOLL-phase2.md` Abschnitt 6 |
 | 11 Effekte | fertig, PR offen | Spec `SPEC-effekte-v1.0.md` (Entwurf). Abweichung vom Plan: Effekt-Regler stehen am **Ende** der eingefrorenen Parameterliste (nicht hinter den Macros), Macro-Bindung für Effekt-Regler offen. Hörtest und Live-Bounce stehen aus |
 | 12 Testfenster | erledigt (Handtest in Live steht aus) | siehe PR |
 | 13 Rest aus Phase 1 | offen | – |

@@ -7,6 +7,11 @@
 
 namespace ui
 {
+// The MIDI-learn items of a control's context menu (the app only, SPEC-oberflaeche section 10): "MIDI-Learn" and "remove the assignment".
+// `id` is the host parameter ID; ids 30 and 31 are the items.
+void addMidiLearnItems (juce::PopupMenu&, SqnProcessor&, const std::string& hostParamId);
+bool applyMidiLearnChoice (SqnProcessor&, const std::string& hostParamId, int menuId);  // true when the id was one of the two
+
 // A slider or a combo that edits one patch setting (sqn::Setting).
 class SettingControl : public juce::Component
 {
@@ -20,6 +25,9 @@ public:
     juce::String labelText() const { return label.getText(); }
     void resized() override;
     void lookAndFeelChanged() override { applyTheme(); }
+    juce::PopupMenu buildContextMenu();  // MIDI learn, in the app, for the settings that are host parameters (master, glide)
+    void applyContextChoice (int id);
+    void mouseDown (const juce::MouseEvent&) override;
     juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
     juce::ComboBox* comboBox() { return choices_ ? &combo : nullptr; }  // tests
     sqn::Setting settingId() const { return setting; }

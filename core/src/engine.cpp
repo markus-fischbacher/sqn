@@ -680,8 +680,11 @@ void Synth::applySettings() {
     for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMorphs; ++i) morphs_[uz(i)] = morphSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < 2; ++i) xy_[uz(i)] = xySet_[uz(i)].load(std::memory_order_relaxed);
+    const uint32_t swapGen = fxSwapGen_.load(std::memory_order_acquire);  // read before the values: a new generation means all values are new
+    const bool patchSwap = swapGen != fxSwapSeen_;
+    fxSwapSeen_ = swapGen;
     fxCur_ = loadFx(fxSet_);
-    fx_.setValues(fxCur_);
+    fx_.setValues(fxCur_, patchSwap);
     const double fxCost = cost::effectsNs(fxCur_);
     const int poly = polyphonySet_.load(std::memory_order_relaxed);
     const bool limit = costLimitSet_.load(std::memory_order_relaxed);

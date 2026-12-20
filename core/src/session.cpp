@@ -211,7 +211,10 @@ void Session::commit(Cause cause, uint32_t mask) {
         updateCost(status_, status_.cost.costPerVoice);
         if (signature(status_) != before) mask |= ChangeStatus;
     }
-    if (synth_ && (mask & (ChangeSettings | ChangeEffects))) applyEngineSettings(doc_, *synth_);
+    if (synth_ && (mask & (ChangeSettings | ChangeEffects))) {
+        applyEngineSettings(doc_, *synth_);
+        if (mask == ChangeAll) synth_->markEffectsPatchSwap();  // a whole patch came in (preset, load, undo of one): tails ring out
+    }
     if (synth_ && (mask & (ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeNodes))) applyParams(doc_, *synth_);
     const ChangeInfo info{revision_, cause, mask};
     notifying_ = true;

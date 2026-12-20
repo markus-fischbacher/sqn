@@ -63,21 +63,48 @@ Was die Tests nicht erreichen: echtes Aussehen, Tastatur und Fokus im Host, Maus
 | 5.1 | Mauszeiger über eine Auswahlbox (z. B. Modus), Mausrad drehen | Die Auswahl ändert sich **nicht**, das Rad scrollt das Fenster | | |
 | 5.2 | Auswahlbox anklicken und eine Zeile wählen | Funktioniert wie gewohnt | | |
 
-## 6. Effekte (Paket 11)
+## 6. Standalone-App (Paket 10)
+
+Die App liegt im Build unter `src/plugin/sqn_plugin_artefacts/Release/Standalone/Sine Qua Non.app`. Mit `SQN_DEV_TOOLS=ON` gebaut hat sie auch das Testfenster (Zahnrad-Menü).
+
+| Nr | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 6.1 | App starten, ohne Anleitung: Ausgang wählen, auf der Computertastatur spielen (A S D F G H J K L, W E T Z U) | Beim ersten Start erscheint die Vorlagen-Auswahl, Tasten klingen sofort, die Bildschirm-Klaviatur leuchtet mit | | |
+| 6.2 | App mit abgezogenem Audiogerät oder ohne MIDI-Gerät starten | Kein Absturz; Knopf „Kein Audioausgang gewählt“ führt zu den Einstellungen | | |
+| 6.3 | Audio und MIDI öffnen: Ausgang, Samplerate, Puffergröße wählen, App beenden und neu starten | Auswahl bleibt erhalten; die Texte des Dialogs sind in der gewählten Sprache | | |
+| 6.4 | Kopfhörer oder USB-Interface im Betrieb abziehen und wieder anstecken | Kein Absturz, Meldung in der Statuszeile; nach dem Anstecken wieder Ton oder Weg über „Audio und MIDI“ | | |
+| 6.5 | Beim ersten Start prüfen, ob macOS nach dem Mikrofon fragt | Es fragt nicht | | |
+| 6.6 | Tippen in einem Formelfeld (z. B. `a`, `s`, `d`) | Es erscheinen Buchstaben, es klingt kein Ton; danach Klick auf den Hintergrund, Tasten spielen wieder | | |
+| 6.7 | Y und X drücken; Schalter „Computertastatur“ aus und an | Oktave ändert sich (Anzeige); aus: Tasten spielen nicht mehr | | |
+| 6.8 | Leertaste drücken, Taste spielen und loslassen, Leertaste noch mal | Ton hält, solange „Halten“ an ist; Schalter folgt der Leertaste | | |
+| 6.9 | Mod-Schieber ziehen (mit einem Patch, der `modwheel` liest); Pitch-Rad ziehen und loslassen | Klang folgt dem Schieber; Pitch federt zurück | | |
+| 6.10 | Tempo auf 100 BPM stellen, „Start“ drücken, später „Stopp“ | Beat-Anzeige zählt bei Start ab 0 im Tempo, bleibt nach Stopp nicht stehen; ein Arpeggio-Preset folgt dem Tempo | | |
+| 6.11 | Fünfmal im Takt auf „Tap“ klicken | Tempo übernimmt den Takt; nach 2 s Pause beginnt eine neue Reihe | | |
+| 6.12 | Rechtsklick auf Macro M1: „MIDI-Learn“, dann Regler am Controller bewegen | Statuszeile nennt den Controller; Macro folgt dem Regler; nach Neustart gilt die Zuordnung noch | | |
+| 6.13 | Rechtsklick auf M1: „MIDI-Zuordnung löschen“; Zahnrad: „Alle MIDI-Zuordnungen löschen“ | Regler bewegt das Macro nicht mehr | | |
+| 6.14 | Esc während MIDI-Learn | „MIDI-Learn abgebrochen“, nichts zugeordnet | | |
+| 6.15 | „Aufnehmen“, spielen, „Aufnahme stoppen“ | Datei `SQN …wav` in `~/Musik/Sine Qua Non`; Name in der Statuszeile; in einem Audioprogramm 24 Bit, stereo, klingt wie gehört | | |
+| 6.16 | Aufnahme-Ordner im Zahnrad-Menü ändern, erneut aufnehmen | Datei liegt im gewählten Ordner | | |
+| 6.17 | Samplerate im Dialog „Audio und MIDI“ während der Aufnahme ändern | Aufnahme endet mit Meldung, Datei ist abspielbar | | |
+| 6.18 | Zahnrad: „Über Sine Qua Non …“ | Name, Version, Commit, Quellcode-Link, Lizenz | | |
+| 6.19 | Sprache auf English stellen | Leiste, Klaviatur, Menüs und Auswahldialog wechseln sofort (Dialog beim nächsten Öffnen) | | |
+| 6.20 | Entwickler-Build: Zahnrad-Menü „Testfenster“ öffnen | Testfenster erscheint vor der App und schreibt ins Protokoll | | |
+
+## 7. Effekte (Paket 11)
 
 Hören entscheidet über die Standardwerte (`SPEC-effekte-v1.0.md`, Abschnitt 3; alle sind Vorschläge). Preset „Pad“ oder „Pluck“ laden, Tab „Effekte“.
 
 | Nr | Schritt | Erwartet | Ergebnis | Notiz |
 | --- | --- | --- | --- | --- |
-| 6.1 | Chorus an (Standard: Mix 30 %, 0,6 Hz, Tiefe 50 %), Akkord halten | Klang wird breiter, kein Rauschen, keine Tonhöhen-Sprünge; Tiefe und Rate hörbar; der Bass bleibt mittig | | |
-| 6.2 | Delay an, Tempo-synchron 1/8, dann 1/4., dann „Frei“ 350 ms | Echos im Takt der DAW, Wechsel des Notenwerts knackt nicht und springt nicht in der Tonhöhe | | |
-| 6.3 | Delay: Rückkopplung bis zum Anschlag, Ping-Pong an, Tief- und Hochschnitt bewegen | Echos hüpfen links und rechts, schwingen nie auf (Rückkopplung bleibt unter 100 %), die Echos werden mit jeder Wiederholung dumpfer | | |
-| 6.4 | Hall an (Standard: Mix 20 %, 2 s, Dämpfung 50 %), eine kurze Note spielen | Der Hall klingt nach dem Loslassen aus, nicht metallisch, nicht schwebend; Nachhallzeit und Dämpfung hörbar | | |
-| 6.5 | Hall-Qualität Niedrig, Normal, Hoch im Wechsel (mitten im Schwanz) | Wechsel blendet kurz aus und ein, kein Knacken; Hoch klingt dichter; Unterschied Niedrig zu Hoch beurteilen | | |
-| 6.6 | Preset wechseln, während der Hall klingt (Effekte bleiben an) | Der Schwanz klingt weiter, kein Abschneiden, kein Knacken | | |
-| 6.7 | Alle drei Effekte aus, während sie klingen | Schwanz blendet in etwa 50 ms aus, kein Knacken; „Aus“ im Leerlauf zeigt keine CPU in Live | | |
-| 6.8 | Live: Clip mit kurzer Note, Export (Bounce) mit Hall, Rückkopplung 0,9 | Der Hall und die Echos sind im Export bis zum Ende zu hören (Schwanzlänge wird gemeldet), Exportzeit ändert sich nicht | | |
-| 6.9 | Live: Effekt-Regler im Parameterfenster (nach „Konfigurieren“) automatisieren (z. B. Reverb Mix, Delay Feedback) | Die Parameter heißen „Chorus On“ … „Reverb Quality“, stehen am Ende der Liste, Automation folgt ohne Knacken, Schalter sind Aus/An | | |
-| 6.10 | Live: Projekt mit Effekten speichern, Live neu starten, laden | Effekte und Regler sind wie gespeichert; ein altes Projekt aus Phase 1 klingt wie vorher (Effekte aus) | | |
-| 6.11 | Delay-Tempo: Live-Tempo ändern, bei laufender Wiedergabe | Echos folgen dem Tempo, überblenden ohne Knacken | | |
-| 6.12 | Standardwerte beurteilen: Chorus 30 %, Delay 25 % / 35 %, Hall 20 % / 2 s | Pegel passen zum trockenen Klang (kein Lautstärkesprung beim Einschalten), Werte notieren, wenn nicht | | |
+| 7.1 | Chorus an (Standard: Mix 30 %, 0,6 Hz, Tiefe 50 %), Akkord halten | Klang wird breiter, kein Rauschen, keine Tonhöhen-Sprünge; Tiefe und Rate hörbar; der Bass bleibt mittig | | |
+| 7.2 | Delay an, Tempo-synchron 1/8, dann 1/4., dann „Frei“ 350 ms | Echos im Takt der DAW, Wechsel des Notenwerts knackt nicht und springt nicht in der Tonhöhe | | |
+| 7.3 | Delay: Rückkopplung bis zum Anschlag, Ping-Pong an, Tief- und Hochschnitt bewegen | Echos hüpfen links und rechts, schwingen nie auf (Rückkopplung bleibt unter 100 %), die Echos werden mit jeder Wiederholung dumpfer | | |
+| 7.4 | Hall an (Standard: Mix 20 %, 2 s, Dämpfung 50 %), eine kurze Note spielen | Der Hall klingt nach dem Loslassen aus, nicht metallisch, nicht schwebend; Nachhallzeit und Dämpfung hörbar | | |
+| 7.5 | Hall-Qualität Niedrig, Normal, Hoch im Wechsel (mitten im Schwanz) | Wechsel blendet kurz aus und ein, kein Knacken; Hoch klingt dichter; Unterschied Niedrig zu Hoch beurteilen | | |
+| 7.6 | Preset wechseln, während der Hall und das Delay klingen: (a) das neue Preset hat die Effekte aus, (b) es hat sie an mit anderen Werten | (a) Die Schwänze klingen natürlich aus, nichts wird abgeschnitten, kein Knacken; (b) der Schwanz geht ohne Unterbrechung in die neuen Werte über | | |
+| 7.7 | Alle drei Effekte mit ihren eigenen Ein/Aus-Schaltern ausschalten, während sie klingen | Schwanz blendet in etwa 50 ms aus (Vorschlag), kein Knacken; „Aus“ im Leerlauf zeigt keine CPU in Live | | |
+| 7.8 | Live: Clip mit kurzer Note, Export (Bounce) mit Hall, Rückkopplung 0,9 | Der Hall und die Echos sind im Export bis zum Ende zu hören (Schwanzlänge wird gemeldet), Exportzeit ändert sich nicht | | |
+| 7.9 | Live: Effekt-Regler im Parameterfenster (nach „Konfigurieren“) automatisieren (z. B. Reverb Mix, Delay Feedback) | Die Parameter heißen „Chorus On“ … „Reverb Quality“, stehen am Ende der Liste, Automation folgt ohne Knacken, Schalter sind Aus/An | | |
+| 7.10 | Live: Projekt mit Effekten speichern, Live neu starten, laden | Effekte und Regler sind wie gespeichert; ein altes Projekt aus Phase 1 klingt wie vorher (Effekte aus) | | |
+| 7.11 | Delay-Tempo: Live-Tempo ändern, bei laufender Wiedergabe | Echos folgen dem Tempo, überblenden ohne Knacken | | |
+| 7.12 | Standardwerte beurteilen: Chorus 30 %, Delay 25 % / 35 %, Hall 20 % / 2 s | Pegel passen zum trockenen Klang (kein Lautstärkesprung beim Einschalten), Werte notieren, wenn nicht | | |

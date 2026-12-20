@@ -1,4 +1,240 @@
 {
+ "app.about_text": {
+  "de": "Sine Qua Non – Formel-Synthesizer\nVersion {version} (Commit {commit})\n\nQuellcode: https://github.com/markus-fischbacher/sqn\nLizenz: AGPL-3.0. Die Schriften stehen unter der SIL Open Font License 1.1; die Lizenztexte liegen im Quellcode unter src/plugin/fonts/licenses und in THIRD_PARTY_LICENSES.md.\n\nKein Netzwerkzugriff, keine Telemetrie.",
+  "en": "Sine Qua Non – formula synthesizer\nVersion {version} (commit {commit})\n\nSource code: https://github.com/markus-fischbacher/sqn\nLicence: AGPL-3.0. The fonts use the SIL Open Font License 1.1; the licence texts are in the source under src/plugin/fonts/licenses and in THIRD_PARTY_LICENSES.md.\n\nNo network access, no telemetry."
+ },
+ "app.about_title": {
+  "de": "Über Sine Qua Non",
+  "en": "About Sine Qua Non"
+ },
+ "app.audio_button": {
+  "de": "Audio und MIDI …",
+  "en": "Audio and MIDI …"
+ },
+ "app.audio_button_tooltip": {
+  "de": "Öffnet die Einstellungen für Audioausgang, Samplerate, Puffergröße und MIDI-Eingang.",
+  "en": "Opens the settings for audio output, sample rate, buffer size and MIDI input."
+ },
+ "app.beat": {
+  "de": "Beat {beat}",
+  "en": "Beat {beat}"
+ },
+ "app.beat_tooltip": {
+  "de": "Position im Beat-Zähler (Viertelnoten). Das ist der Wert, den Formeln als beat lesen.",
+  "en": "Position of the beat counter (quarter notes). This is the value formulas read as beat."
+ },
+ "app.juce_translations": {
+  "de": "language: german\n\"(no audio input channels found)\" = \"(keine Eingangskanäle gefunden)\"\n\"(no audio output channels found)\" = \"(keine Ausgangskanäle gefunden)\"\n\"Active input channels:\" = \"Aktive Eingangskanäle:\"\n\"Active MIDI inputs:\" = \"Aktive MIDI-Eingänge:\"\n\"Active output channels:\" = \"Aktive Ausgangskanäle:\"\n\"Audio buffer size:\" = \"Puffergröße:\"\n\"Audio device type:\" = \"Audio-Treiber:\"\n\"Bluetooth MIDI\" = \"Bluetooth-MIDI\"\n\"Control Panel\" = \"Geräte-Einstellungen\"\n\"Device:\" = \"Gerät:\"\n\"Error when trying to open audio device!\" = \"Das Audiogerät lässt sich nicht öffnen!\"\n\"Input:\" = \"Eingang:\"\n\"MIDI Output:\" = \"MIDI-Ausgang:\"\n\"No MIDI inputs available\" = \"Keine MIDI-Eingänge vorhanden\"\n\"none\" = \"keiner\"\n\"OK\" = \"OK\"\n\"Opens the device's own control panel\" = \"Öffnet die eigenen Einstellungen des Geräts\"\n\"Output:\" = \"Ausgang:\"\n\"Plays a test tone\" = \"Spielt einen Testton\"\n\"Reset Device\" = \"Gerät zurücksetzen\"\n\"Sample rate:\" = \"Samplerate:\"\n\"Scan for bluetooth MIDI devices\" = \"Nach Bluetooth-MIDI-Geräten suchen\"\n\"Show advanced settings...\" = \"Erweiterte Einstellungen anzeigen …\"\n\"Test\" = \"Test\"\n",
+  "en": "language: english\n"
+ },
+ "app.keys_computer": {
+  "de": "Computertastatur",
+  "en": "Computer keyboard"
+ },
+ "app.keys_computer_tooltip": {
+  "de": "A S D F G H J K L spielen die weißen Tasten, W E T Z U die schwarzen. Y und X ändern die Oktave, die Leertaste hält die Töne. Ein Textfeld mit Fokus bekommt die Tasten selbst.",
+  "en": "A S D F G H J K L play the white keys, W E T Z U the black ones. Y and X change the octave, the space bar holds the notes. A text field with focus gets the keys itself."
+ },
+ "app.keys_mod": {
+  "de": "Mod",
+  "en": "Mod"
+ },
+ "app.keys_mod_tooltip": {
+  "de": "Modulationsrad (MIDI-Controller 1). Formeln lesen es als modwheel. Es bleibt stehen, wo Du es lässt.",
+  "en": "Mod wheel (MIDI controller 1). Formulas read it as modwheel. It stays where you leave it."
+ },
+ "app.keys_octave": {
+  "de": "Oktave {n} (Y/X)",
+  "en": "Octave {n} (Y/X)"
+ },
+ "app.keys_pitch": {
+  "de": "Pitch",
+  "en": "Pitch"
+ },
+ "app.keys_pitch_tooltip": {
+  "de": "Tonhöhenrad: Ziehen verbiegt die Tonhöhe, beim Loslassen springt es zurück.",
+  "en": "Pitch wheel: drag to bend the pitch, it springs back when you let go."
+ },
+ "app.keys_sustain": {
+  "de": "Halten",
+  "en": "Hold"
+ },
+ "app.keys_sustain_tooltip": {
+  "de": "Haltepedal (MIDI-Controller 64): An hält die Töne, auch wenn Du die Taste loslässt. Tastenkürzel: Leertaste.",
+  "en": "Sustain pedal (MIDI controller 64): on holds the notes after you release the key. Shortcut: space bar."
+ },
+ "app.learn_all_cleared": {
+  "de": "Alle MIDI-Zuordnungen gelöscht.",
+  "en": "All MIDI assignments removed."
+ },
+ "app.learn_cancelled": {
+  "de": "MIDI-Learn abgebrochen.",
+  "en": "MIDI learn cancelled."
+ },
+ "app.learn_clear": {
+  "de": "MIDI-Zuordnung löschen (Controller {cc})",
+  "en": "Remove MIDI assignment (controller {cc})"
+ },
+ "app.learn_done": {
+  "de": "{control} hört jetzt auf MIDI-Controller {cc}.",
+  "en": "{control} now listens to MIDI controller {cc}."
+ },
+ "app.learn_menu": {
+  "de": "MIDI-Learn",
+  "en": "MIDI learn"
+ },
+ "app.learn_waiting": {
+  "de": "MIDI-Learn für {control}: Bewege jetzt einen Regler an Deinem MIDI-Gerät. Esc bricht ab.",
+  "en": "MIDI learn for {control}: move a knob on your MIDI device now. Esc cancels."
+ },
+ "app.menu_about": {
+  "de": "Über Sine Qua Non …",
+  "en": "About Sine Qua Non …"
+ },
+ "app.menu_audio": {
+  "de": "Audio und MIDI …",
+  "en": "Audio and MIDI …"
+ },
+ "app.menu_clear_midi": {
+  "de": "Alle MIDI-Zuordnungen löschen",
+  "en": "Clear all MIDI assignments"
+ },
+ "app.menu_computer_keys": {
+  "de": "Computertastatur spielt Noten",
+  "en": "Computer keyboard plays notes"
+ },
+ "app.menu_record_folder": {
+  "de": "Aufnahme-Ordner wählen …",
+  "en": "Choose recording folder …"
+ },
+ "app.menu_show_keyboard": {
+  "de": "Klaviatur zeigen",
+  "en": "Show keyboard"
+ },
+ "app.midi_lamp_tooltip": {
+  "de": "Leuchtet, wenn ein MIDI-Gerät etwas sendet.",
+  "en": "Lights up when a MIDI device sends something."
+ },
+ "app.no_audio": {
+  "de": "Kein Audioausgang gewählt",
+  "en": "No audio output selected"
+ },
+ "app.no_audio_tooltip": {
+  "de": "Ohne Audioausgang hörst Du nichts. Ein Klick öffnet die Einstellungen, dort wählst Du ein Gerät aus.",
+  "en": "Without an audio output you hear nothing. Click to open the settings and choose a device."
+ },
+ "app.record": {
+  "de": "Aufnehmen",
+  "en": "Record"
+ },
+ "app.record_stop": {
+  "de": "Aufnahme stoppen",
+  "en": "Stop recording"
+ },
+ "app.record_stop_tooltip": {
+  "de": "Beendet die Aufnahme und schließt die Datei.",
+  "en": "Ends the recording and closes the file."
+ },
+ "app.record_time_tooltip": {
+  "de": "Länge der laufenden Aufnahme.",
+  "en": "Length of the running recording."
+ },
+ "app.record_tooltip": {
+  "de": "Nimmt auf, was Du hörst, als WAV-Datei (24 Bit) in Deinen Aufnahme-Ordner.",
+  "en": "Records what you hear as a WAV file (24 bit) into your recording folder."
+ },
+ "app.settings_choose": {
+  "de": "Wählen …",
+  "en": "Choose …"
+ },
+ "app.settings_choose_tooltip": {
+  "de": "Hier landen Deine Aufnahmen (WAV, 24 Bit).",
+  "en": "Your recordings (WAV, 24 bit) end up here."
+ },
+ "app.settings_close": {
+  "de": "Fertig",
+  "en": "Done"
+ },
+ "app.settings_hint": {
+  "de": "Es gibt keinen Audio-Eingang. Sine Qua Non fragt deshalb nie nach dem Mikrofon.",
+  "en": "There is no audio input. Sine Qua Non therefore never asks for the microphone."
+ },
+ "app.settings_no_manager": {
+  "de": "Die Geräteverwaltung ist nicht verfügbar.",
+  "en": "The device manager is not available."
+ },
+ "app.settings_record_folder": {
+  "de": "Aufnahme-Ordner",
+  "en": "Recording folder"
+ },
+ "app.settings_title": {
+  "de": "Audio und MIDI",
+  "en": "Audio and MIDI"
+ },
+ "app.start": {
+  "de": "Start",
+  "en": "Start"
+ },
+ "app.start_tooltip": {
+  "de": "Startet den Beat-Zähler bei 0. Das Tempo läuft mit dem eingestellten Wert.",
+  "en": "Starts the beat counter at 0, running at the set tempo."
+ },
+ "app.status_device_changed": {
+  "de": "Audiogerät gewechselt: {name}",
+  "en": "Audio device changed: {name}"
+ },
+ "app.status_device_lost": {
+  "de": "Das Audiogerät ist weg. Wähle in den Einstellungen einen neuen Audioausgang.",
+  "en": "The audio device is gone. Choose a new audio output in the settings."
+ },
+ "app.status_folder_set": {
+  "de": "Aufnahme-Ordner: {folder}",
+  "en": "Recording folder: {folder}"
+ },
+ "app.status_recording": {
+  "de": "Aufnahme läuft: {file}",
+  "en": "Recording: {file}"
+ },
+ "app.status_recording_cannot": {
+  "de": "Die Aufnahme kann nicht starten: Die Datei lässt sich nicht anlegen. Ordner: {folder}",
+  "en": "The recording cannot start: the file cannot be created. Folder: {folder}"
+ },
+ "app.status_recording_failed": {
+  "de": "Die Aufnahme konnte nicht geschrieben werden (Platte voll oder Ordner weg). Gespeichert ist: {file}",
+  "en": "The recording could not be written (disk full or folder gone). Saved so far: {file}"
+ },
+ "app.status_recording_no_audio": {
+  "de": "Aufnehmen geht erst, wenn ein Audioausgang läuft.",
+  "en": "Recording needs a running audio output."
+ },
+ "app.status_recording_rate": {
+  "de": "Die Aufnahme wurde beendet, weil sich die Samplerate des Geräts geändert hat. Gespeichert: {file}",
+  "en": "The recording ended because the device changed its sample rate. Saved: {file}"
+ },
+ "app.status_recording_saved": {
+  "de": "Aufnahme gespeichert: {file}",
+  "en": "Recording saved: {file}"
+ },
+ "app.stop": {
+  "de": "Stopp",
+  "en": "Stop"
+ },
+ "app.stop_tooltip": {
+  "de": "Hält den Start an. Der Beat-Zähler läuft weiter, damit Pump- und Rhythmus-Formeln nicht stehen bleiben.",
+  "en": "Stops the run. The beat counter keeps running, so pump and rhythm formulas do not freeze."
+ },
+ "app.tap": {
+  "de": "Tap",
+  "en": "Tap"
+ },
+ "app.tap_tooltip": {
+  "de": "Im Takt antippen: Das Tempo ergibt sich aus den letzten Tipps. Nach einer Pause von zwei Sekunden beginnt eine neue Reihe.",
+  "en": "Tap in time: the tempo is taken from the last taps. After a two second pause a new series starts."
+ },
+ "app.tempo_tooltip": {
+  "de": "Tempo in Schlägen pro Minute (BPM). Ziehen oder doppelt klicken und eintippen. Das Tempo gilt für Beat, Arpeggios und synchrone Effekte.",
+  "en": "Tempo in beats per minute (BPM). Drag, or double-click and type. The tempo drives beat, arpeggios and synced effects."
+ },
  "common.help": {
   "de": "Hilfe",
   "en": "Help"

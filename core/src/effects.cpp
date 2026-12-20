@@ -420,6 +420,10 @@ struct EffectsChain::Impl {
         float gain = 0.0f, mixCur = 0.0f, mixTgt = 0.0f, sideLp = 0.0f;
         float lastM = -1.0f, gDry = 1.0f, gWet = 0.0f;  // equal-power gains for the mix m (cached: they only change while m moves)
         uint32_t silent = 0;
+        // Ring-out after a preset change turned the effect off: no input, settings frozen, dry returns smoothly, then it stops.
+        bool drain = false;
+        float drainDry = 1.0f;
+        uint32_t drainCount = 0;
     };
     double sr = 48000.0, bpm = 120.0;
     FxValues v = fxDefaults();
@@ -445,8 +449,16 @@ struct EffectsChain::Impl {
             e.reset();
         }
         const uint32_t tailN = e.tailSamples(0.0);
+        const uint32_t drainN = std::max(tailN, static_cast<uint32_t>(0.2 * sr));
         for (int i = 0; i < n; ++i) {
-            if (c.on) {
+            if (c.drain) {
+                if (++c.drainCount > drainN) {
+                    c = Common{};  // done: bypassed (the dry signal is back at full level since long)
+                    e.reset();
+                    break;
+                }
+                c.drainDry += (1.0f - c.drainDry) * mixSmooth;
+            } else if (c.on) {
                 if (c.gain < 1.0f) c.gain = std::min(1.0f, c.gain + onStep);
             } else {
                 c.gain -= onStep;
@@ -459,14 +471,15 @@ struct EffectsChain::Impl {
             c.mixCur += (c.mixTgt - c.mixCur) * mixSmooth;
             if (std::fabs(c.mixTgt - c.mixCur) < 1e-5f) c.mixCur = c.mixTgt;
             const float m = c.mixCur * c.gain;
-            if (m != c.lastM) {  // Dry/Wet crossfade with equal power: the level stays about the same for unrelated signals
+            if (m != c.lastM && !c.drain) {  // Dry/Wet crossfade with equal power: the level stays about the same for unrelated signals
                 c.lastM = m;
                 const float ang = m * (math::kPi * 0.5f);
                 c.gDry = m >= 1.0f ? 0.0f : math::sin(ang + math::kHalfPi);
                 c.gWet = m <= 0.0f ? 0.0f : math::sin(ang);
             }
             const float inL = l[i], inR = r[i];
-            const bool quiet = std::fabs(inL) <= 1e-7f && std::fabs(inR) <= 1e-7f;
+            const float eL = c.drain ? 0.0f : inL, eR = c.drain ? 0.0f : inR;  // what the effect itself hears
+            const bool quiet = std::fabs(eL) <= 1e-7f && std::fabs(eR) <= 1e-7f;
             if (c.idle && !quiet) {
                 c.idle = false;
                 c.silent = 0;
@@ -475,7 +488,7 @@ struct EffectsChain::Impl {
             }
             float wl = 0.0f, wr = 0.0f;
             if (!c.idle) {
-                e.step(inL, inR, wl, wr);
+                e.step(eL, eR, wl, wr);
                 if (quiet) {
                     if (++c.silent > tailN) c.idle = true;
                 } else {
@@ -494,8 +507,9 @@ struct EffectsChain::Impl {
                     c.bad = true;
                 }
             }
-            l[i] = inL * c.gDry + wl * c.gWet;
-            r[i] = inR * c.gDry + wr * c.gWet;
+            const float dry = c.drain ? c.drainDry : c.gDry;
+            l[i] = inL * dry + wl * c.gWet;
+            r[i] = inR * dry + wr * c.gWet;
         }
         if (c.bad) {  // a non-finite value was seen: start the effect over (clean state), nothing bad leaves it
             c.bad = false;
@@ -504,19 +518,41 @@ struct EffectsChain::Impl {
         }
     }
 
-    void applyValues() {
+    // Takes the new on/off state of one effect. Returns true when its other settings may be applied (false: it rings out, settings frozen).
+    static bool takeOn(Common& c, bool wantOn, bool patchSwap) {
+        if (c.drain) {
+            if (!wantOn) return false;  // still ringing out
+            c.drain = false;            // switched on again before it ended: it just goes on, gain is 1
+            c.on = true;
+            return true;
+        }
+        if (patchSwap && c.on && !wantOn && c.running) {  // a new preset turns it off: ring out instead of fading
+            c.drain = true;
+            c.drainDry = c.gDry;
+            c.drainCount = 0;
+            c.on = false;
+            return false;
+        }
+        c.on = wantOn;
+        return true;
+    }
+    void applyValues(bool patchSwap = false) {
         const auto V = [this](Fx f) { return static_cast<double>(v[uz(static_cast<int>(f))]); };
-        cc.on = V(Fx::ChorusOn) >= 0.5;
-        cc.mixTgt = static_cast<float>(V(Fx::ChorusMix));
-        chorus.set(V(Fx::ChorusRate), V(Fx::ChorusDepth));
-        cd.on = V(Fx::DelayOn) >= 0.5;
-        cd.mixTgt = static_cast<float>(V(Fx::DelayMix));
-        applyDelayTime();
-        cr.on = V(Fx::ReverbOn) >= 0.5;
-        cr.mixTgt = static_cast<float>(V(Fx::ReverbMix));
-        reverb.set(V(Fx::ReverbDecay), V(Fx::ReverbDamping), V(Fx::ReverbPredelay), static_cast<int>(std::lround(V(Fx::ReverbQuality))));
+        if (takeOn(cc, V(Fx::ChorusOn) >= 0.5, patchSwap)) {
+            cc.mixTgt = static_cast<float>(V(Fx::ChorusMix));
+            chorus.set(V(Fx::ChorusRate), V(Fx::ChorusDepth));
+        }
+        if (takeOn(cd, V(Fx::DelayOn) >= 0.5, patchSwap)) {
+            cd.mixTgt = static_cast<float>(V(Fx::DelayMix));
+            applyDelayTime();
+        }
+        if (takeOn(cr, V(Fx::ReverbOn) >= 0.5, patchSwap)) {
+            cr.mixTgt = static_cast<float>(V(Fx::ReverbMix));
+            reverb.set(V(Fx::ReverbDecay), V(Fx::ReverbDamping), V(Fx::ReverbPredelay), static_cast<int>(std::lround(V(Fx::ReverbQuality))));
+        }
     }
     void applyDelayTime() {
+        if (cd.drain) return;
         const auto V = [this](Fx f) { return static_cast<double>(v[uz(static_cast<int>(f))]); };
         const double seconds = V(Fx::DelaySync) >= 0.5 ? delayNoteBeats(static_cast<int>(std::lround(V(Fx::DelayNote)))) * 60.0 / bpm : V(Fx::DelayTimeMs) * 0.001;
         delay.set(seconds, V(Fx::DelayFeedback), V(Fx::DelayPingPong) >= 0.5, V(Fx::DelayLowCut), V(Fx::DelayHighCut));
@@ -568,7 +604,7 @@ void EffectsChain::prepare(double sampleRate) {
     s.reverb.reset();
 }
 
-void EffectsChain::setValues(const FxValues& in) {
+void EffectsChain::setValues(const FxValues& in, bool patchSwap) {
     Impl& s = *impl_;
     FxValues v{};
     for (int i = 0; i < kFxCount; ++i) {
@@ -579,7 +615,7 @@ void EffectsChain::setValues(const FxValues& in) {
     if (s.haveValues && v == s.v) return;
     s.v = v;
     s.haveValues = true;
-    if (s.prepared) s.applyValues();
+    if (s.prepared) s.applyValues(patchSwap);
 }
 
 void EffectsChain::setBpm(double bpm) {

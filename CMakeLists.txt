@@ -42,6 +42,23 @@ add_executable(sqn_protocol_tests tools/protocol/protocol_test.cpp)
 target_link_libraries(sqn_protocol_tests PRIVATE sqn_protocol_file)
 add_test(NAME sqn_protocol_tests COMMAND sqn_protocol_tests)
 
+# The standalone app's pure logic (computer keyboard layout, tap tempo, MIDI-learn map, app transport, WAV writer, recorder): plain C++, no
+# JUCE, so it is built and tested on every platform including the Linux CI job.
+find_package(Threads REQUIRED)
+add_library(sqn_app_logic STATIC src/app_logic/KeyMap.cpp src/app_logic/MidiLearnMap.cpp src/app_logic/WavWriter.cpp src/app_logic/Recorder.cpp)
+target_include_directories(sqn_app_logic PUBLIC src/app_logic)
+target_compile_features(sqn_app_logic PUBLIC cxx_std_20)
+target_link_libraries(sqn_app_logic PUBLIC Threads::Threads)
+if(NOT MSVC)
+    target_compile_options(sqn_app_logic PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+endif()
+add_executable(sqn_app_logic_tests src/app_logic/app_logic_tests.cpp)
+target_link_libraries(sqn_app_logic_tests PRIVATE sqn_app_logic)
+if(NOT MSVC)
+    target_compile_options(sqn_app_logic_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME sqn_app_logic_tests COMMAND sqn_app_logic_tests)
+
 # Developer tools (the hand-test window with the test protocol, gear menu). OFF by default and OFF in CI and releases:
 # test tooling must not ship. Only set it in a local build (tools/live-test/cycle.sh does).
 option(SQN_DEV_TOOLS "Build the developer test window into the plugin (never for CI artefacts or releases)" OFF)

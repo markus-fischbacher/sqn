@@ -66,7 +66,9 @@ public:
     // Not real-time safe: allocates all memory, clears all state.
     void prepare(double sampleRate);
     // Real-time safe. Values outside the ranges are clamped, NaN keeps the default.
-    void setValues(const FxValues& v);
+    // patchSwap: the values are those of a new preset. An effect that goes from on to off then stops taking input and rings out
+    // (tail, then idle) instead of fading out in 50 ms; its settings stay frozen while it rings out.
+    void setValues(const FxValues& v, bool patchSwap = false);
     void setBpm(double bpm);
     // In place on the voice mix. Real-time safe. Does nothing at all (not a single sample touched) while every effect is off.
     void process(float* l, float* r, int n) noexcept;

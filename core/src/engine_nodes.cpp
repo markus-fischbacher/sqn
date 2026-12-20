@@ -12,6 +12,7 @@
 
 #include "sqn/engine.h"
 #include "sqn/math.h"
+#include "sqn/index.h"
 
 namespace sqn {
 
@@ -360,7 +361,7 @@ void Synth::runUnit(Voice& v, int u, const CompiledSlot& cs, int n, float* out) 
             saved[o] = audioCtx_.inputs[id];
             audioCtx_.inputs[id] = buf(knobMorph_, overrideKnob_[o]);
         }
-        execute(cs.program, audioCtx_, n, out, mode_, math_, &v.adaa[u], v.ops[u].data());
+        execute(cs.program, audioCtx_, n, out, mode_, math_, &v.adaa[uz(u)], v.ops[uz(u)].data());
         for (int o = 0; o < overrideCount_; ++o) audioCtx_.inputs[kInKnob0 + overrideKnob_[o]] = saved[o];
         sanitize(out, n);
         return;
@@ -369,7 +370,7 @@ void Synth::runUnit(Voice& v, int u, const CompiledSlot& cs, int n, float* out) 
     const float invPeriod = 1.0f / static_cast<float>(controlPeriod_);
     float* ctrlVals = buf(tickVals_, u);
     if (numTicks_ > 0) evalTicks(v, u, numTicks_, tickPos_);
-    float cur = v.ctrlCur[u], step = v.ctrlStep[u], target = v.ctrlTarget[u];
+    float cur = v.ctrlCur[uz(u)], step = v.ctrlStep[uz(u)], target = v.ctrlTarget[uz(u)];
     int k = 0;
     for (int i = 0; i < n; ++i) {
         if (k < numTicks_ && tickPos_[k] == i) {
@@ -387,9 +388,9 @@ void Synth::runUnit(Voice& v, int u, const CompiledSlot& cs, int n, float* out) 
         out[i] = cur;
         cur += step;
     }
-    v.ctrlCur[u] = cur;
-    v.ctrlStep[u] = step;
-    v.ctrlTarget[u] = target;
+    v.ctrlCur[uz(u)] = cur;
+    v.ctrlStep[uz(u)] = step;
+    v.ctrlTarget[uz(u)] = target;
 }
 
 }  // namespace sqn

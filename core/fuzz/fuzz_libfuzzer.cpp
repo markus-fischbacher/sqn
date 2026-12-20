@@ -3,6 +3,8 @@
 //   bits 6-7 = 0 or 1: payload is one formula. bits 0-2 = role, bits 3-5 = slot index it is compiled in.
 //   bits 6-7 = 2:      payload is a patch, one slot per line; the first byte of each line picks role, pitch source
 //                      and oversampling, the rest of the line is the formula.
+//                      With bit 0 of the config byte set, the patch is played with a random event script instead (voice modes,
+//                      notes, bend, host info, block sizes, setters), seeded from the input bytes.
 //   bits 6-7 = 3:      payload is the bytes of a patch file (.sqnpatch, JSON), loaded like a user file.
 // Every invariant violation aborts, so libFuzzer saves the input.
 #include <cstddef>
@@ -61,6 +63,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         }
         start = end + 1;
     }
-    checkPatch(rep, st, r, def, true);
+    if (cfg & 1) checkEvents(rep, st, r, {def});
+    else checkPatch(rep, st, r, def, true);
     return 0;
 }

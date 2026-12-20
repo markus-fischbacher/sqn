@@ -55,9 +55,9 @@ Bitte prüfen. Jede Entscheidung ist änderbar, die Fundstelle steht dabei.
 
 - ~~Dein Hörtest~~ **entschieden am 20.12.2026** (Pegel, Aliasing, Bass, Pad, Arp, Knackser): Entscheidungen 18 bis 21; Limiter-Schalter: Entscheidung 22.
 - ~~Test in Live (VST3 und AU), danach Logic (AU)~~ **bestanden am 20.12.2026**, Eintrag in `PLAN.md` erledigt.
-- Die **Kosten-Gewichte** auf einem ruhigen Rechner noch einmal messen, bevor die Beta kommt (die Messung lief auf einem Rechner, der parallel baute).
-- **`-Wconversion`-Aufräumen** im Kern.
-- **Fuzzing erweitern** um Stimmen-Modi und Ereignisse (heute: Formeln, Patches, Dateien).
+- ~~Die **Kosten-Gewichte** auf einem ruhigen Rechner noch einmal messen~~ **erledigt in Phase 2, Paket 13** (dreimal `sqn_bench --cost-check`, Abweichung höchstens etwa 5 % gegen die Tabelle, Gewichte unverändert; `core/README.md`).
+- ~~**`-Wconversion`-Aufräumen** im Kern.~~ **erledigt in Phase 2, Paket 13** (`-Wconversion -Wsign-conversion` für alle Kern-Ziele, Index-Hilfe `uz()` in `sqn/index.h`).
+- ~~**Fuzzing erweitern** um Stimmen-Modi und Ereignisse~~ **erledigt in Phase 2, Paket 13** (`checkEvents`, `core/fuzz/README.md`).
 - **Oberflächentexte** in eine Tabelle (heute stehen die Texte als `tr(de, en)` im Code, Phase 2 braucht eine Quelle).
 
 ## Ziel und Gate

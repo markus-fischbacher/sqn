@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "sqn/ops.h"
+#include "sqn/index.h"
 
 namespace sqn {
 namespace {
@@ -14,7 +15,7 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
     const int ni = p.firstConst();
     const int nc = static_cast<int>(p.constants.size());
     const int ft = p.firstTemp();
-    for (int i = 0; i < ni; ++i) src[i] = ctx.inputs[p.inputIds[i]];
+    for (int i = 0; i < ni; ++i) src[i] = ctx.inputs[p.inputIds[uz(i)]];
     for (int j = 0; j < nc; ++j) src[ni + j] = p.constBlocks.data() + j * kMaxBlock;
     for (int k = 0; k < p.numTemps; ++k) src[ft + k] = ctx.scratch + k * kMaxBlock;
 
@@ -116,8 +117,8 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, A
     float v[kMaxOperands + 1] = {};
     const float* in[kMaxOperands + 1];
     const int ni = p.firstConst();
-    for (int i = 0; i < ni; ++i) in[i] = ctx.inputs[p.inputIds[i]];
-    for (size_t j = 0; j < p.constants.size(); ++j) v[ni + j] = p.constants[j];
+    for (int i = 0; i < ni; ++i) in[i] = ctx.inputs[p.inputIds[uz(i)]];
+    for (size_t j = 0; j < p.constants.size(); ++j) v[uz(ni) + j] = p.constants[j];
     const Instr* code = p.code.data();
     const size_t count = p.code.size();
 

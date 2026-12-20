@@ -5,7 +5,11 @@
 //   - a rejected formula gives exactly one well-formed Diagnostic whose ID is in the catalogue,
 //   - an accepted formula runs in both executors with bit-identical results, with both math libraries,
 //   - an accepted patch renders without NaN or infinity at the output, and the output does not depend on how
-//     process() calls are split.
+//     process() calls are split,
+//   - a random sequence of host and MIDI events (note on/off in all three voice modes, mode switches, pitch bend, all
+//     notes off, polyphony, glide, tuning, unison, knobs, macros, morph and XY positions, patch swaps, odd transport info,
+//     block sizes 0..2000) gives finite output below the limiter ceiling, never more voices than the pool, and the same
+//     bits when the same sequence is played twice (checkEvents).
 #pragma once
 
 #include <algorithm>
@@ -14,6 +18,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -54,7 +59,8 @@ struct Report {
 inline std::string escape(const std::string& s) {
     std::string out;
     char buf[8];
-    for (unsigned char c : s) {
+    for (const char ch : s) {
+        const auto c = static_cast<unsigned char>(ch);
         if (c >= 0x20 && c < 0x7f && c != '\\' && c != '"') out += static_cast<char>(c);
         else {
             std::snprintf(buf, sizeof buf, "\\x%02x", c);
@@ -221,7 +227,7 @@ inline std::string mutate(Rng& r, std::string s, const std::vector<std::string>&
 // ---------------------------------------------------------------- checks
 
 struct Stats {
-    uint64_t compiled = 0, accepted = 0, rejected = 0, executed = 0, patches = 0, patchesOk = 0, rendered = 0, files = 0, filesOk = 0, roundTrips = 0;
+    uint64_t compiled = 0, accepted = 0, rejected = 0, executed = 0, patches = 0, patchesOk = 0, rendered = 0, eventRuns = 0, files = 0, filesOk = 0, roundTrips = 0;
     double slowestMs = 0;
     std::string slowest;
 };
@@ -611,6 +617,142 @@ inline void checkPatchFile(Report& rep, Stats& st, Rng& r, const std::string& by
         if (!pt) fail(rep, "patch file: published without a pending patch", bytes);
         checkPatch(rep, st, r, toPatchDef(p.doc), false);
     }
+}
+
+// ---------------------------------------------------------------- voice modes and events
+
+// One call of process(): settings that are changed before it, the host info, the events and the block size.
+struct EventStep {
+    int n = 0;
+    bool useHost = false;
+    HostInfo host;
+    std::vector<MidiEvent> events;       // sorted by offset
+    std::vector<std::function<void(Synth&)>> before;  // setters and immediate events (message-thread style calls)
+    int swapTo = -1;                     // index into the patch pool, -1 = keep
+};
+
+inline std::vector<EventStep> randomEventScript(Rng& r, int numPatches) {
+    static const float kBend[] = {-2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f, NAN, INFINITY, -INFINITY};
+    static const float kVel[] = {0.0f, 0.01f, 0.5f, 1.0f, 1.5f, -0.25f, NAN, INFINITY};
+    static const float kVal[] = {0.0f, 1.0f, 0.5f, -1.0f, 2.0f, 1e30f, -1e30f, 100.0f, 0.001f, NAN, INFINITY};
+    static const float kGlide[] = {-1.0f, 0.0f, 0.01f, 0.5f, 10.0f, 100.0f, NAN, INFINITY};
+    static const float kRange[] = {-5.0f, 0.0f, 2.0f, 12.0f, 24.0f, 100.0f, NAN, INFINITY};
+    static const float kTune[] = {0.0f, 400.0f, 440.0f, 480.0f, 1e9f, NAN, -440.0f};
+    static const double kBpm[] = {120.0, 0.0, -10.0, 20.0, 999.0, 1e9, NAN, INFINITY};
+    static const double kBeat[] = {0.0, 3.5, -5.0, 1e6, 1e12, NAN, INFINITY};
+    static const double kSig[] = {0.0, 4.0, 3.0, -1.0, 7.0, 100.0, NAN};
+    auto note = [&] { return static_cast<int>(r.below(150)) - 10; };  // out of range on purpose
+
+    std::vector<EventStep> script(1 + r.below(40));
+    for (EventStep& st : script) {
+        st.n = r.chance(5) ? 0 : (r.chance(50) ? 1 + static_cast<int>(r.below(130)) : 1 + static_cast<int>(r.below(2000)));
+        if (r.chance(40)) {
+            st.useHost = true;
+            st.host.tempoKnown = r.chance(80);
+            st.host.bpm = r.chance(70) ? 100.0 + r.unit() * 60.0 : r.pick(kBpm);
+            st.host.positionKnown = r.chance(70);
+            st.host.beatPosition = r.chance(70) ? r.unit() * 64.0 : r.pick(kBeat);
+            st.host.playing = r.chance(60);
+            st.host.beatsPerBar = r.pick(kSig);
+        }
+        const int numEvents = r.chance(30) ? 0 : static_cast<int>(r.below(10));
+        for (int i = 0; i < numEvents; ++i) {
+            MidiEvent e;
+            e.offset = static_cast<int>(r.below(static_cast<uint32_t>(std::max(st.n, 1) + 4))) - 2;  // clamped by the engine
+            const uint32_t k = r.below(20);
+            if (k < 8) e = MidiEvent{e.offset, MidiEvent::Type::NoteOn, note(), r.chance(80) ? static_cast<float>(r.unit()) : r.pick(kVel)};
+            else if (k < 14) e = MidiEvent{e.offset, MidiEvent::Type::NoteOff, note(), 0.0f};
+            else if (k < 15) e = MidiEvent{e.offset, MidiEvent::Type::AllNotesOff, 0, 0.0f};
+            else if (k < 17) e = MidiEvent{e.offset, MidiEvent::Type::PitchBend, 0, r.chance(70) ? static_cast<float>(r.unit() * 2.0 - 1.0) : r.pick(kBend)};
+            else if (k < 19) e = MidiEvent{e.offset, MidiEvent::Type::Knob, static_cast<int>(r.below(70)) - 3, r.pick(kVal)};
+            else e = MidiEvent{e.offset, MidiEvent::Type::Macro, static_cast<int>(r.below(12)) - 2, r.pick(kVal)};
+            st.events.push_back(e);
+        }
+        std::stable_sort(st.events.begin(), st.events.end(), [](const MidiEvent& a, const MidiEvent& b) { return a.offset < b.offset; });
+
+        const int numOps = r.chance(40) ? 0 : 1 + static_cast<int>(r.below(4));
+        for (int i = 0; i < numOps; ++i) {
+            switch (r.below(16)) {
+                case 0: case 1: {
+                    const VoiceMode m = static_cast<VoiceMode>(r.below(3));
+                    st.before.push_back([m](Synth& s) { s.setVoiceMode(m); });
+                    break;
+                }
+                case 2: { const int v = static_cast<int>(r.below(45)) - 4; st.before.push_back([v](Synth& s) { s.setPolyphony(v); }); break; }
+                case 3: { const float g = r.pick(kGlide); st.before.push_back([g](Synth& s) { s.setGlideTime(g); }); break; }
+                case 4: { const float g = r.pick(kRange); st.before.push_back([g](Synth& s) { s.setPitchBendRange(g); }); break; }
+                case 5: { const float g = r.pick(kTune); st.before.push_back([g](Synth& s) { s.setTuning(g); }); break; }
+                case 6: {
+                    const int v = static_cast<int>(r.below(12)) - 1;
+                    const float d = static_cast<float>(r.unit() * 120.0 - 10.0), w = static_cast<float>(r.unit() * 1.4 - 0.2);
+                    st.before.push_back([v, d, w](Synth& s) { s.setUnison(v, d, w); });
+                    break;
+                }
+                case 7: st.before.push_back([](Synth& s) { s.useUnisonFromPatch(); }); break;
+                case 8: { const int n = note(); const float v = r.pick(kVel); st.before.push_back([n, v](Synth& s) { s.noteOn(n, v); }); break; }
+                case 9: { const int n = note(); st.before.push_back([n](Synth& s) { s.noteOff(n); }); break; }
+                case 10: st.before.push_back([](Synth& s) { s.allNotesOff(); }); break;
+                case 11: { const float v = r.pick(kBend); st.before.push_back([v](Synth& s) { s.pitchBend(v); }); break; }
+                case 12: { const int n = static_cast<int>(r.below(70)) - 3; const float v = r.pick(kVal); st.before.push_back([n, v](Synth& s) { s.setKnob(n, v); }); break; }
+                case 13: { const int n = static_cast<int>(r.below(12)) - 2; const float v = r.pick(kVal); st.before.push_back([n, v](Synth& s) { s.setMacro(n, v); }); break; }
+                case 14: {
+                    const int n = static_cast<int>(r.below(6)) - 1;
+                    const float v = r.pick(kVal);
+                    const bool xy = r.chance(40);
+                    st.before.push_back([n, v, xy](Synth& s) { if (xy) s.setXy(n, v); else s.setMorph(n, v); });
+                    break;
+                }
+                default: if (numPatches > 0) st.swapTo = static_cast<int>(r.below(static_cast<uint32_t>(numPatches))); break;
+            }
+        }
+    }
+    return script;
+}
+
+// Plays the script and returns left and right (all blocks one after the other). Fails on a voice count above the pool.
+inline void playEventScript(Report& rep, const std::vector<EventStep>& script, const std::vector<PatchDef>& patches, double rate, const std::string& what,
+                            std::vector<float>& left, std::vector<float>& right) {
+    auto synth = std::make_unique<Synth>();
+    synth->prepare(rate);
+    synth->setPatch(compilePatch(patches[0]).patch);
+    left.clear();
+    right.clear();
+    std::vector<float> l, r;
+    for (const EventStep& st : script) {
+        for (const auto& op : st.before) op(*synth);
+        if (st.swapTo >= 0) synth->setPatch(compilePatch(patches[static_cast<size_t>(st.swapTo)]).patch);
+        l.assign(static_cast<size_t>(st.n), 0.0f);
+        r.assign(static_cast<size_t>(st.n), 0.0f);
+        synth->process(l.data(), r.data(), st.n, st.useHost ? &st.host : nullptr, st.events.data(), static_cast<int>(st.events.size()));
+        if (synth->activeVoices() > synth->voicePoolSize()) fail(rep, "more active voices than the pool holds", what);
+        left.insert(left.end(), l.begin(), l.end());
+        right.insert(right.end(), r.begin(), r.end());
+    }
+}
+
+// Drives one engine with random events (see the header). `defs` are compiled patches; the first one is played, the others
+// are swapped in at random. Rejected patches are skipped.
+inline void checkEvents(Report& rep, Stats& st, Rng& r, const std::vector<PatchDef>& defs) {
+    std::vector<PatchDef> ok;
+    for (const PatchDef& d : defs)
+        if (compilePatch(d).patch) ok.push_back(d);
+    if (ok.empty()) return;
+    ++st.eventRuns;
+    static const double kRates[] = {44100.0, 48000.0, 96000.0};
+    const double rate = r.pick(kRates);
+    const std::vector<EventStep> script = randomEventScript(r, static_cast<int>(ok.size()));
+    const std::string what = describe(ok[0]);
+    std::vector<float> l1, r1, l2, r2;
+    playEventScript(rep, script, ok, rate, what, l1, r1);
+    if (!allFinite(l1) || !allFinite(r1)) fail(rep, "events: NaN or infinity at the output", what);
+    // The limiter is on (default): the ceiling is never exceeded, whatever the voices do.
+    for (size_t i = 0; i < l1.size(); ++i)
+        if (std::fabs(l1[i]) > 1.0f || std::fabs(r1[i]) > 1.0f) {
+            fail(rep, "events: output above 0 dBFS", what);
+            break;
+        }
+    playEventScript(rep, script, ok, rate, what, l2, r2);
+    if (l1 != l2 || r1 != r2) fail(rep, "events: the same event sequence gives different output", what);
 }
 
 }  // namespace sqn::fuzz

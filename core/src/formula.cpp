@@ -10,6 +10,7 @@
 #include <string>
 
 #include "sqn/ops.h"
+#include "sqn/index.h"
 
 namespace sqn {
 namespace {
@@ -441,7 +442,7 @@ private:
 // ---------------------------------------------------------------- checks and folding
 
 int treeDepth(const std::vector<Node>& nodes, int i) {
-    const Node& n = nodes[i];
+    const Node& n = nodes[uz(i)];
     int d = 0;
     for (int k = 0; k < n.numKids; ++k) {
         const int kd = treeDepth(nodes, n.kids[k]);
@@ -451,7 +452,7 @@ int treeDepth(const std::vector<Node>& nodes, int i) {
 }
 
 int countReachable(const std::vector<Node>& nodes, int i) {
-    const Node& n = nodes[i];
+    const Node& n = nodes[uz(i)];
     int c = 1;
     for (int k = 0; k < n.numKids; ++k) c += countReachable(nodes, n.kids[k]);
     return c;
@@ -460,35 +461,35 @@ int countReachable(const std::vector<Node>& nodes, int i) {
 // Folds constant parts with the deterministic own math, so the result does
 // not depend on the platform. Also simplifies x^0 and x^1.
 void fold(std::vector<Node>& nodes, int i) {
-    Node& n = nodes[i];
+    Node& n = nodes[uz(i)];
     if (n.kind != NodeKind::Apply) return;
     bool allConst = true;
     for (int k = 0; k < n.numKids; ++k) {
         fold(nodes, n.kids[k]);
-        allConst = allConst && nodes[n.kids[k]].kind == NodeKind::Num;
+        allConst = allConst && nodes[uz(n.kids[k])].kind == NodeKind::Num;
     }
-    Node& m = nodes[i];  // vector does not grow during folding
+    Node& m = nodes[uz(i)];  // vector does not grow during folding
     // A stateful operator has memory: integ(1) is not a constant, so it is never folded. mtof and ftom depend on the
     // A4 setting at runtime, so they are never folded either.
     if (allConst && !isStateful(m.op) && m.op != Op::Mtof && m.op != Op::Ftom) {
-        const float a = nodes[m.kids[0]].value;
-        const float b = m.numKids > 1 ? nodes[m.kids[1]].value : 0.0f;
-        const float c = m.numKids > 2 ? nodes[m.kids[2]].value : 0.0f;
+        const float a = nodes[uz(m.kids[0])].value;
+        const float b = m.numKids > 1 ? nodes[uz(m.kids[1])].value : 0.0f;
+        const float c = m.numKids > 2 ? nodes[uz(m.kids[2])].value : 0.0f;
         const float v = Ops<SqnMath>::apply(m.op, a, b, c);
         m.kind = NodeKind::Num;
         m.value = std::isfinite(v) ? v : 0.0f;
         m.numKids = 0;
         return;
     }
-    if (m.op == Op::Pow && nodes[m.kids[1]].kind == NodeKind::Num) {
-        const float e = nodes[m.kids[1]].value;
+    if (m.op == Op::Pow && nodes[uz(m.kids[1])].kind == NodeKind::Num) {
+        const float e = nodes[uz(m.kids[1])].value;
         if (e == 0.0f) {
             m.kind = NodeKind::Num;
             m.value = 1.0f;
             m.numKids = 0;
         } else if (e == 1.0f) {
-            const Node base = nodes[m.kids[0]];
-            nodes[i] = base;
+            const Node base = nodes[uz(m.kids[0])];
+            nodes[uz(i)] = base;
         }
     }
 }
@@ -513,7 +514,7 @@ public:
         p_.numTemps = maxTemps_;
         p_.constBlocks.assign(p_.constants.size() * kMaxBlock, 0.0f);
         for (size_t j = 0; j < p_.constants.size(); ++j)
-            for (int i = 0; i < kMaxBlock; ++i) p_.constBlocks[j * kMaxBlock + i] = p_.constants[j];
+            for (int i = 0; i < kMaxBlock; ++i) p_.constBlocks[j * kMaxBlock + uz(i)] = p_.constants[j];
     }
 
 private:
@@ -523,7 +524,7 @@ private:
     }
 
     void collect(int i) {
-        const Node& n = nodes_[i];
+        const Node& n = nodes_[uz(i)];
         if (n.kind == NodeKind::Num) {
             constOperandIndex(n.value, true);
         } else if (n.kind == NodeKind::Var) {
@@ -531,7 +532,7 @@ private:
             for (uint8_t id : p_.inputIds) found = found || id == n.input;
             if (!found) p_.inputIds.push_back(static_cast<uint8_t>(n.input));
         } else {
-            const bool smallPow = n.op == Op::Pow && isSmallPower(nodes_[n.kids[1]]);
+            const bool smallPow = n.op == Op::Pow && isSmallPower(nodes_[uz(n.kids[1])]);
             collect(n.kids[0]);
             for (int k = 1; k < n.numKids; ++k)
                 if (!(smallPow && k == 1)) collect(n.kids[k]);
@@ -559,7 +560,7 @@ private:
     // and neither does anything computed only from them (no ADAA needed there).
     bool varying(int operand) const {
         if (isTemp(operand)) return tempVarying_[operand - p_.firstTemp()];
-        return operand < p_.firstConst() && isVarying(p_.inputIds[operand]);
+        return operand < p_.firstConst() && isVarying(p_.inputIds[uz(operand)]);
     }
     void setVarying(int temp, bool v) { tempVarying_[temp - p_.firstTemp()] = v; }
 
@@ -586,12 +587,12 @@ private:
     }
 
     int emit(int i) {
-        const Node& n = nodes_[i];
+        const Node& n = nodes_[uz(i)];
         if (n.kind == NodeKind::Num) return constOperandIndex(n.value, false);
         if (n.kind == NodeKind::Var) return inputOperandIndex(n.input);
 
-        if (n.op == Op::Pow && isSmallPower(nodes_[n.kids[1]])) {
-            const int e = static_cast<int>(nodes_[n.kids[1]].value);
+        if (n.op == Op::Pow && isSmallPower(nodes_[uz(n.kids[1])])) {
+            const int e = static_cast<int>(nodes_[uz(n.kids[1])].value);
             const int x = emit(n.kids[0]);
             const bool vx = varying(x);
             if (e == 2) {
@@ -757,8 +758,8 @@ int opArity(Op op) {
 
 std::string disassemble(const Program& p) {
     auto name = [&](int o) {
-        if (o < p.firstConst()) return "in" + std::to_string(p.inputIds[o]);
-        if (o < p.firstTemp()) return std::to_string(p.constants[o - p.firstConst()]);
+        if (o < p.firstConst()) return "in" + std::to_string(p.inputIds[uz(o)]);
+        if (o < p.firstTemp()) return std::to_string(p.constants[uz(o - p.firstConst())]);
         return "r" + std::to_string(o - p.firstTemp());
     };
     std::string s;

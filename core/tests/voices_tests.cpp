@@ -17,6 +17,7 @@
 #include "sqn/exec.h"
 #include "sqn/formula.h"
 #include "sqn/patches.h"
+#include "sqn/index.h"
 
 // ---------------------------------------------------------------- allocation counter (as in tests.cpp)
 
@@ -239,8 +240,8 @@ std::vector<float> renderScript(const PatchDef& def, EvalMode mode, const std::v
         h.beatsPerBar = 3.0;
         s.process(l.data(), r.data(), n, useHost ? &h : nullptr, ev.data(), static_cast<int>(ev.size()));
         for (int i = 0; i < n; ++i) {
-            out.push_back(l[i]);
-            out.push_back(r[i]);
+            out.push_back(l[uz(i)]);
+            out.push_back(r[uz(i)]);
         }
         pos += n;
     }
@@ -295,7 +296,7 @@ void testBlockSizeIndependence() {
     const auto configs = splitConfigs();
     for (const PatchDef& def : patches)
         for (uint32_t seed = 1; seed <= 3; ++seed) {
-            const auto script = randomScript(seed * 977 + def.slots.size(), total, false);
+            const auto script = randomScript(seed * 977 + static_cast<uint32_t>(def.slots.size()), total, false);
             const bool host = def.name == "beat" || seed == 2;
             const auto base = renderScript(def, EvalMode::Block, script, total, {128}, true, host);
             double energy = 0;

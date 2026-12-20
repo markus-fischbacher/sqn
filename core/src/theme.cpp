@@ -157,8 +157,10 @@ bool validId(const std::string& s) {
 
 bool plainText(const std::string& s, size_t maxBytes) {  // no control characters (valid UTF-8 is guaranteed by the JSON reader)
     if (s.size() > maxBytes) return false;
-    for (unsigned char c : s)
+    for (const char ch : s) {
+        const auto c = static_cast<unsigned char>(ch);
         if (c < 0x20 || c == 0x7F) return false;
+    }
     return true;
 }
 

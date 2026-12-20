@@ -507,9 +507,9 @@ void functionCosts(const Options& o) {
     std::vector<float> scratch(static_cast<size_t>(sqn::kMaxTemps) * sqn::kMaxBlock, 0.0f);
     for (int i = 0; i < sqn::kMaxBlock; ++i) {
         const float u = static_cast<float>(i) / sqn::kMaxBlock;
-        in[static_cast<size_t>(sqn::kInSlot0) * sqn::kMaxBlock + i] = 0.05f + 1.9f * u;                 // s1 in 0.05..1.95
-        in[static_cast<size_t>(sqn::kInSlot0 + 1) * sqn::kMaxBlock + i] = 0.4f + 0.7f * (1.0f - u);       // s2 in 0.4..1.1
-        in[static_cast<size_t>(sqn::kInSlot0 + 2) * sqn::kMaxBlock + i] = 2.0f + u;                       // s3
+        in[static_cast<size_t>(sqn::kInSlot0) * sqn::kMaxBlock + static_cast<size_t>(i)] = 0.05f + 1.9f * u;                 // s1 in 0.05..1.95
+        in[static_cast<size_t>(sqn::kInSlot0 + 1) * sqn::kMaxBlock + static_cast<size_t>(i)] = 0.4f + 0.7f * (1.0f - u);       // s2 in 0.4..1.1
+        in[static_cast<size_t>(sqn::kInSlot0 + 2) * sqn::kMaxBlock + static_cast<size_t>(i)] = 2.0f + u;                       // s3
     }
     sqn::ExecContext ctx;
     for (int id = 0; id < sqn::kNumInputs; ++id) ctx.inputs[id] = in.data() + static_cast<size_t>(id) * sqn::kMaxBlock;
@@ -1044,7 +1044,7 @@ int main(int argc, char** argv) {
         auto info = sqn::compilePatch(*def);
         std::string label;
         for (const auto& s : variant.slots)
-            if (s.role == sqn::Role::Shaper) label += " [shaper: oversampling " + std::to_string(1 << info.patch->slots[&s - variant.slots.data()].osLog2) + "x" + (s.oversample == 0 ? " (automatic)" : "") + ", ADAA " + (s.adaa ? "on" : "off") + "]";
+            if (s.role == sqn::Role::Shaper) label += " [shaper: oversampling " + std::to_string(1 << info.patch->slots[static_cast<size_t>(&s - variant.slots.data())].osLog2) + "x" + (s.oversample == 0 ? " (automatic)" : "") + ", ADAA " + (s.adaa ? "on" : "off") + "]";
         std::printf("Patch %s: %zu slots, %d instructions, unison %d%s\n", def->name.c_str(), info.patch->slots.size(),
                     info.patch->instructionCount, info.patch->unison, label.c_str());
 

@@ -35,7 +35,7 @@ struct Gen {
     Gen(std::vector<OpSpec> o, int slot, bool osc) : ops(std::move(o)) {
         for (int s = 1; s <= slot; ++s) leaves.push_back("s" + std::to_string(s));
         for (const char* l : {"t", "gate", "k1", "beat", "vel", "note", "k2", "k3", "k4", "m1", "k5", "k6"}) leaves.push_back(l);
-        if (osc) leaves.insert(leaves.begin() + std::min<size_t>(leaves.size(), 2), "ph");
+        if (osc) leaves.insert(leaves.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(leaves.size(), 2)), "ph");
     }
     std::string leaf() {
         std::string l = leaves[leafIdx++ % leaves.size()];

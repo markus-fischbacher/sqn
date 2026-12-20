@@ -295,6 +295,8 @@ void Synth::prepare(double sampleRate) {
         xoA2_ = g * xoA1_;
         xoA3_ = g * xoA2_;
     }
+    limStep_ = 1.0 / (0.010 * sampleRate_);  // full crossfade in about 10 ms
+    limMix_ = limTarget_ = limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
     gainCoef_ = 1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.010 * sampleRate_)));  // about 10 ms
     gainCur_ = gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
 }
@@ -339,6 +341,8 @@ void Synth::setLimiterCeilingDb(float db) {
     if (db == db) ceilingSet_.store(math::exp2(std::clamp(db, -24.0f, 0.0f) * 0.16609640474436813f), std::memory_order_relaxed);
 }
 
+void Synth::setLimiterEnabled(bool on) { limiterSet_.store(on, std::memory_order_relaxed); }
+
 // Takes over the settings other threads wrote. Called at the start of process() and of every immediate event.
 void Synth::applySettings() {
     const VoiceMode m = voiceModeSet_.load(std::memory_order_relaxed);
@@ -355,6 +359,7 @@ void Synth::applySettings() {
     unisonDetune_ = unisonDetuneSet_.load(std::memory_order_relaxed);
     unisonWidth_ = unisonWidthSet_.load(std::memory_order_relaxed);
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
+    limTarget_ = limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
     gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
     for (int i = 0; i < kNumKnobs; ++i) knobs_[i] = knobSet_[i].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMacros; ++i) macros_[i] = macroSet_[i].load(std::memory_order_relaxed);
@@ -768,6 +773,18 @@ void Synth::renderChunk(float* left, float* right, int n) {
         gainBuf_[static_cast<size_t>(i)] = g;
     }
     gainCur_ = g;
+    // Limiter share: 1 = limiter fully in, 0 = bypassed. Moves linearly by limStep_ per sample towards the target, so a
+    // switch is a ~10 ms crossfade between the unlimited and the limited signal (no step in the waveform), and the ramp
+    // advances per sample, so the result does not depend on how process() calls are split.
+    double lm = limMix_;
+    for (int i = 0; i < n; ++i) {
+        if (lm != limTarget_) {
+            lm += lm < limTarget_ ? limStep_ : -limStep_;
+            lm = limTarget_ >= 1.0 ? (lm > 1.0 ? 1.0 : lm) : (lm < 0.0 ? 0.0 : lm);  // stop exactly at the target
+        }
+        limBuf_[static_cast<size_t>(i)] = static_cast<float>(lm);
+    }
+    limMix_ = lm;
     const double r = 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
     const float ceiling = ceiling_;
     const float knee = 0.5f * ceiling;
@@ -791,6 +808,8 @@ void Synth::renderChunk(float* left, float* right, int n) {
             const float soft = knee + knee * math::tanh((a - knee) / knee);
             float o = a <= knee ? yf : (yf < 0.0f ? -soft : soft);
             o = o > ceiling ? ceiling : (o < -ceiling ? -ceiling : o);  // the ceiling is a hard guarantee, not only the tanh limit
+            const float lmx = limBuf_[static_cast<size_t>(i)];
+            if (lmx < 1.0f) o = lmx <= 0.0f ? yf : yf + lmx * (o - yf);  // bypassed or crossfading; at 1 the line above stays bit-identical
             o = (o - o == 0.0f) ? o : 0.0f;
             outs[ch][i] = o;
         }

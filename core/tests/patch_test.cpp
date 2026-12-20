@@ -563,6 +563,21 @@ void testFiles() {
     const std::map<std::string, uint64_t> golden = {{"kick", 0x9e7f9d79ff714aefull}, {"bass", 0x75e6e0111cd59febull}, {"pad", 0x27947519231769cbull}};
     for (const auto& [name, h] : golden) CHECK(renderHash(parsePatch(readFile(ref / (name + ".sqnpatch"))).doc) == h);
 
+    // Setting `limiter` (SPEC 1.0.8): the archive patch with it off loads as off and is written back with the field; a patch with
+    // it on (the default) is written without the field, so files of older versions stay byte-identical.
+    {
+        const ParseResult r = parsePatch(readFile(kRoot / "core" / "tests" / "patch-archive" / "v1" / "limiter-off.sqnpatch"));
+        CHECK(r.ok && r.warnings.empty() && r.doc.setting(Setting::Limiter) == 0.0);
+        const std::string out = serializePatch(r.doc);
+        CHECK(out.find("\"limiter\": 0\n") != std::string::npos);
+        const ParseResult back = parsePatch(out);
+        CHECK(back.ok && back.doc == r.doc && serializePatch(back.doc) == out);
+        Document on = r.doc;
+        on.settings[static_cast<size_t>(Setting::Limiter)] = 1.0;
+        CHECK(serializePatch(on).find("\"limiter\":") == std::string::npos);
+        CHECK(parsePatch(serializePatch(on)).doc.setting(Setting::Limiter) == 1.0);
+        CHECK(parsePatch(replace(kBase, "\"slots\"", "\"settings\": {\"limiter\": 2}, \"slots\"")).errors[0].code == "SQN-F014");
+    }
     // Archive: every file loads, renders as recorded in manifest.txt, and every file is listed there. Never delete or
     // edit archive files; a new format version adds a new folder (v2/) and keeps v1/.
     const fs::path arch = kRoot / "core" / "tests" / "patch-archive";

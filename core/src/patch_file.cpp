@@ -342,11 +342,17 @@ std::string serializePatch(const Document& d) {
         indent(o, 1), o += "},\n";
     }
     indent(o, 1), key(o, "settings"), o += "{\n";
-    for (int i = 0; i < kSettingCount; ++i) {
+    // `limiter` is written only when it is off (SPEC 1.0.8): files with the limiter on, the default, stay byte-identical to
+    // what older versions wrote, so existing presets and archive patches do not change.
+    std::vector<int> written;
+    for (int i = 0; i < kSettingCount; ++i)
+        if (!(static_cast<Setting>(i) == Setting::Limiter && d.settings[static_cast<size_t>(i)] >= 0.5)) written.push_back(i);
+    for (size_t n = 0; n < written.size(); ++n) {
+        const int i = written[n];
         indent(o, 2);
         key(o, settingInfo(static_cast<Setting>(i)).name);
         json::writeDouble(o, d.settings[static_cast<size_t>(i)]);
-        o += i + 1 < kSettingCount ? ",\n" : "\n";
+        o += n + 1 < written.size() ? ",\n" : "\n";
     }
     indent(o, 1), o += "},\n";
     indent(o, 1), key(o, "slots");

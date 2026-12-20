@@ -376,6 +376,15 @@ int main (int argc, char** argv)
             CHECK (slider (S::Unison, 4) == 4.0);
             CHECK (std::abs (slider (S::UnisonWidth, 0.8) - 0.8) < 1.0e-6);
             CHECK (combo (S::FilterType, 2) == 1.0 && combo (S::FilterType, 3) == 2.0);
+            // limiter toggle: default on, off and on again through the control, undoable
+            CHECK (session.document().setting (S::Limiter) == 1.0 && sp.setting (S::Limiter)->comboBox()->getSelectedId() == 2);
+            CHECK (combo (S::Limiter, 1) == 0.0);
+            shot (ed, "limiter-off");
+            CHECK (session.canUndo());
+            ed.undo();
+            ed.refreshNow();
+            CHECK (session.document().setting (S::Limiter) == 1.0 && sp.setting (S::Limiter)->comboBox()->getSelectedId() == 2);
+            CHECK (combo (S::Limiter, 2) == 1.0);
             CHECK (session.status().ok());
             CHECK (soundRms (proc) > 0.003f);
             while (session.canUndo()) ed.undo();

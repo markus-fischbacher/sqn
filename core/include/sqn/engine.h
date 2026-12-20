@@ -220,6 +220,9 @@ public:
     void setMasterGainDb(float db);
     void setPatchGainDb(float db);  // preset level, -24..+24 dB, multiplies with the master gain (same smoothing, before the limiter)
     void setLimiterCeilingDb(float db);
+    // Limiter on/off (default on). Off: the limiter stage is bypassed, DC filter, master gain and the NaN/inf guard stay, the output may
+    // exceed 0 dBFS. Switching crossfades over about 10 ms (per-sample ramp), so it does not click.
+    void setLimiterEnabled(bool on);
     // The cost limit of the patch (Patch::maxVoices) lowers the polyphony. On by default; measurements switch it off to
     // run patches at any voice count. Safe from any thread, taken over at the start of process().
     void setCostLimit(bool on) { costLimitSet_.store(on, std::memory_order_relaxed); }
@@ -337,10 +340,12 @@ private:
     std::atomic<int> unisonVoicesSet_{1};
     std::atomic<float> unisonDetuneSet_{0.0f}, unisonWidthSet_{0.0f};
     std::atomic<float> masterGainSet_{0.5f}, patchGainSet_{1.0f}, ceilingSet_{0.891f};
+    std::atomic<bool> limiterSet_{true};
     bool unisonOverride_ = false;
     int unisonVoices_ = 1;
     float unisonDetune_ = 0.0f, unisonWidth_ = 0.0f;
     float ceiling_ = 0.891f;
+    double limTarget_ = 1.0, limMix_ = 1.0, limStep_ = 0.002;  // limiter share 0..1: ramp state, per-sample step
     double gainCur_ = 0.5, gainTarget_ = 0.5, gainCoef_ = 0.002;
     // Pitch bend: target (-1..1) and the smoothed value in semitones, one value per sample of the current chunk.
     float bendNorm_ = 0.0f, bendCur_ = 0.0f, bendCoef_ = 0.01f;
@@ -383,6 +388,7 @@ private:
     std::vector<float> osOut_;      // 1 block: oversampled slot output
     std::vector<float> mixL_, mixR_;
     std::vector<double> coef_;      // 3 blocks: filter coefficients
+    std::array<float, kMaxBlock> limBuf_{};  // limiter share per sample of the chunk
     std::array<double, kMaxBlock> gainBuf_{};  // master gain per sample of the chunk
     double xoA1_ = 0, xoA2_ = 0, xoA3_ = 0;    // crossover coefficients (120 Hz, Butterworth, two stages = Linkwitz-Riley 4th order)
     ExecContext audioCtx_;          // input pointers for audio-rate slots

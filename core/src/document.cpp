@@ -27,6 +27,7 @@ const SettingInfo kSettings[kSettingCount] = {
     {"patch_gain_db", -24, 24, 0, false},       // preset level normalization, multiplies with master before the limiter
     {"scale", 0, 9, 0, true},  // index into sqn::scale (scale.h); the upper bound must be count() - 1 (checked in the tests)
     {"scale_root", 0, 11, 0, true},
+    {"limiter", 0, 1, 1, true},  // output limiter on/off, default on (SPEC 1.0.8)
 };
 
 bool isIdentStart(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
@@ -163,6 +164,7 @@ void applyEngineSettings(const Document& d, Synth& s) {
     s.setMasterGainDb(static_cast<float>(d.setting(Setting::MasterGainDb)));
     s.setLimiterCeilingDb(static_cast<float>(d.setting(Setting::LimiterCeilingDb)));
     s.setPatchGainDb(static_cast<float>(d.setting(Setting::PatchGainDb)));
+    s.setLimiterEnabled(d.setting(Setting::Limiter) >= 0.5);
 }
 
 std::string remapSlotReads(const std::string& text, const std::vector<int>& map) {

@@ -14,6 +14,7 @@ public:
                     std::function<void (const sqn::CommandResult&)> reportError = {});
     void refresh();
     void setLabel (const juce::String& text) { label.setText (text, juce::dontSendNotification); }
+    void setTooltipText (const juce::String& text) { label.setTooltip (text); combo.setTooltip (text); slider_.setTooltip (text); }
     juce::String labelText() const { return label.getText(); }
     void resized() override;
     juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
@@ -60,7 +61,7 @@ public:
     ParamControl* macro (int i) { return macros[i]; }  // tests
     SettingControl* setting (sqn::Setting s) { for (auto* c : settings) if (c->settingId() == s) return c; return nullptr; }
     void resized() override;
-    static constexpr int kPreferredHeight = 22 + 2 * 88 + 6 + 22 + 12 * SettingControl::kHeight + 8;
+    static constexpr int kPreferredHeight = 22 + 2 * 88 + 6 + 22 + 13 * SettingControl::kHeight + 8;
 
 private:
     SqnProcessor& proc;

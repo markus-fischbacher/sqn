@@ -7,7 +7,7 @@
 //
 // Voice modes Poly/Mono/Legato with glide, pitch bend, A4 tuning, host transport with an internal beat counter and
 // sample-accurate MIDI events (package 4, step a); filter types, unison, output stage and the default oversampling
-// factor (step b). Not here yet: Note-Index role, effects.
+// factor (step b); Note-Index role and scale table (step c). Not here yet: effects.
 #pragma once
 
 #include <array>
@@ -22,12 +22,22 @@
 #include "oversample.h"
 #include "program.h"
 
+// Real-time contract of Synth::process(): clang's function-effect analysis and RealtimeSanitizer (clang >= 20) check it.
+#if defined(__clang__) && defined(__has_cpp_attribute)
+#if __has_cpp_attribute(clang::nonblocking)
+#define SQN_NONBLOCKING [[clang::nonblocking]]
+#endif
+#endif
+#ifndef SQN_NONBLOCKING
+#define SQN_NONBLOCKING
+#endif
+
 namespace sqn {
 
-enum class Role : uint8_t { Osc, Pitch, Amp, Filter, Shaper, Gate };
+enum class Role : uint8_t { Osc, Pitch, Amp, Filter, Shaper, Gate, NoteIndex };
 
 const char* roleName(Role r);
-// Only Osc and Shaper run every sample, the others at control rate (about 1.5 kHz).
+// Only Osc and Shaper run every sample, the others (also Note-Index) at control rate (about 1.5 kHz).
 // Audio-rate consumers see control-rate values linearly interpolated.
 bool isAudioRate(Role r);
 
@@ -91,6 +101,9 @@ struct PatchDef {
     float unisonWidth = 0.0f;        // 0 = mono, 1 = full stereo spread
     float filterResonance = 0.2f;    // 0..1
     FilterType filterType = FilterType::LowPass;
+    // Note-Index role (scale.h): table index and key root (pitch class 0..11, 0 = C). Chromatic by default.
+    int scale = 0;
+    int scaleRoot = 0;
     // Measurements only (sqn_bench): do not reject a patch whose single voice is over the cost budget (SQN-P033).
     bool skipCostRejection = false;
 };
@@ -113,7 +126,8 @@ struct Patch {
     float unisonWidth = 0.0f;
     float filterResonance = 0.2f;
     FilterType filterType = FilterType::LowPass;
-    int ampSlot = -1, filterSlot = -1, gateSlot = -1, signalSlot = -1;
+    int scale = 0, scaleRoot = 0;
+    int ampSlot = -1, filterSlot = -1, gateSlot = -1, signalSlot = -1, noteSlot = -1;
     std::vector<uint8_t> uniformInputs;  // note, vel, freq, sr, knobs, macros read by any slot
     int instructionCount = 0;
     // Cost rule (cost.h): model cost of one voice and the highest voice count that fits the compute budget (1..32). The Synth
@@ -228,9 +242,9 @@ public:
     void pitchBend(float value);                  // -1..+1 of the bend range, smoothed (about 5 ms)
 
     // Adds nothing, overwrites: writes n samples to left and right.
-    void process(float* left, float* right, int n);
+    void process(float* left, float* right, int n) noexcept SQN_NONBLOCKING;
     // With host transport (may be null) and sample-accurate events (sorted by offset). Real-time safe.
-    void process(float* left, float* right, int n, const HostInfo* host, const MidiEvent* events, int numEvents);
+    void process(float* left, float* right, int n, const HostInfo* host, const MidiEvent* events, int numEvents) noexcept SQN_NONBLOCKING;
 
     // Position in beats of the next sample to render (host position while playing, else the internal counter).
     double beatPosition() const { return beatOrigin_ + beatStep_ * static_cast<double>(beatCount_); }
@@ -266,6 +280,7 @@ private:
         int quiet = 0;  // consecutive samples with Amp below the silence threshold
         std::array<double, kNumSlots> phase{};  // one per Osc slot, in turns
         uint64_t age = 0;
+        int noteIdx = 0;      // Note-Index: the held integer value of the last control tick
         int ticksIn = 0;  // samples until the next control tick
         std::array<float, kNumSlots> ctrlCur{}, ctrlStep{}, ctrlTarget{};
         double ic1 = 0.0, ic2 = 0.0;  // filter state
@@ -293,7 +308,9 @@ private:
     void releaseVoice(Voice& v);
     void stealOldest(int keep);
     void computeBend(int n);
-    void computeFreq(Voice& v, int n);
+    void computeFreq(Voice& v, int n, const float* step);
+    void evalTicks(Voice& v, int slot, int numTicks, const int* tickPos);
+    const float* runNoteIndex(Voice& v, int n, const int* tickPos, int numTicks);
     void renderChunk(float* left, float* right, int n);
     void renderVoice(Voice& v, int n);
     void runOversampled(Voice& v, int slot, int n);

@@ -222,9 +222,26 @@ void SqnEditor::handleAsyncUpdate()
     refreshStatus();
 }
 
-// The cost rule lands in a parallel PR. Until then the yellow slot stays empty; when it exists, it returns the message of
-// Session::status() here (everyday words from the catalogue) and nothing else in the UI has to change.
-juce::String SqnEditor::costMessage() const { return {}; }
+// The yellow message of the cost rule (SQN-P034, text from the catalogue) while the voice count is lowered, else empty.
+juce::String SqnEditor::costMessage() const
+{
+    const auto& st = proc.session().status();
+    if (! st.cost.limited)
+        return {};
+    return ui::msg (st.limitNote) + " (" + st.limitNote.code + ")";
+}
+
+namespace
+{
+const sqn::Diagnostic* findDiagnostic (const sqn::CompileStatus& st, sqn::ErrorId id)
+{
+    for (const auto& s : st.slots)
+        for (const auto& d : s.errors)
+            if (d.id == id)
+                return &d;
+    return nullptr;
+}
+}
 
 void SqnEditor::refreshStatus()
 {
@@ -243,6 +260,14 @@ void SqnEditor::refreshStatus()
         statusHelp = st.patch[0];
         statusHasHelp = true;
         text = ui::msg (st.patch[0]) + " (" + st.patch[0].code + ")";
+        colour = ui::col::error;
+    }
+    else if (const sqn::Diagnostic* tooExpensive = findDiagnostic (st, sqn::ErrorId::PatchTooExpensive))
+    {
+        // SQN-P033: the whole patch is over the budget. The message says so in plain words; the slot with the largest share is marked.
+        statusHelp = *tooExpensive;
+        statusHasHelp = true;
+        text = ui::msg (*tooExpensive) + " (" + tooExpensive->code + ")";
         colour = ui::col::error;
     }
     else if (! st.slots.empty())

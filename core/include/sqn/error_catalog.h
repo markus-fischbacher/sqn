@@ -39,6 +39,7 @@ enum class ErrorId : uint16_t {
     DelayMemoryTooLarge = 32,  // SQN-P032
     PatchTooExpensive = 33,  // SQN-P033
     VoicesLimited = 34,  // SQN-P034
+    NoteIndexInput = 35,  // SQN-P035
     CmdSlotNotFound = 1001,  // SQN-C001
     CmdIndexOutOfRange = 1002,  // SQN-C002
     CmdSlotLimit = 1003,  // SQN-C003
@@ -269,6 +270,11 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Dein Patch ist rechenintensiv: SQN spielt höchstens {max} Stimmen gleichzeitig",
      "Your patch is demanding: SQN plays at most {max} voices at the same time",
      nullptr, "patch_limited", 0, nullptr, "1", false},
+    {ErrorId::NoteIndexInput, "SQN-P035", "note_index_input", "name",
+     "Note-Index kann das nicht lesen", "Note-Index cannot read this",
+     "Ein Note-Index-Slot kann '{name}' nicht lesen",
+     "A Note-Index slot cannot read '{name}'",
+     "freq", nullptr, 0, "Note-Index", "freq", false},
     {ErrorId::CmdSlotNotFound, "SQN-C001", "cmd_slot_not_found", "slot",
      "Slot nicht gefunden", "Slot not found",
      "Es gibt keinen Slot mit der Kennung {slot}",

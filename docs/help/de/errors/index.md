@@ -39,6 +39,7 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht und Patch-Datei hat eine feste 
 | [SQN-P032](SQN-P032.md) | Delay-Speicher zu groß |
 | [SQN-P033](SQN-P033.md) | Patch zu rechenintensiv |
 | [SQN-P034](SQN-P034.md) | Stimmenzahl gesenkt (Rechenlast) |
+| [SQN-P035](SQN-P035.md) | Note-Index kann das nicht lesen |
 | [SQN-C001](SQN-C001.md) | Slot nicht gefunden |
 | [SQN-C002](SQN-C002.md) | Position außerhalb |
 | [SQN-C003](SQN-C003.md) | Zu viele Slots |

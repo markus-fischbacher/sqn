@@ -1,7 +1,7 @@
 {
   "_comment": "Single source for all error IDs of the core (formula parser, checker, patch checker). Generated from this file: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (run core/tools/gen_errors.py). IDs are stable forever: never renumber, never reuse. A removed entry moves its id to 'retired'. next_free is the next unused number.",
   "prefix": "SQN-P",
-  "next_free": 35,
+  "next_free": 36,
   "retired": [],
   "errors": [
     {
@@ -309,6 +309,15 @@
       "wo": {"de": "Die Meldung gilt für den ganzen Patch. Die Einstellung \"Stimmen\" bleibt wie sie ist; wirksam ist der kleinere Wert.", "en": "The message applies to the whole patch. The \"Voices\" setting stays as it is; the smaller value is in force."},
       "tun": {"de": "Willst Du mehr Stimmen, mach den Patch billiger: weniger teure Funktionen (`pow`, `tan`, `sin1`, `cos1`), eine kleinere Überabtastung im Shaper, weniger Unison-Stimmen oder Rechnungen in Slots mit langsamer Rechenrate. Sonst nichts tun, der Patch klingt wie er ist.", "en": "To get more voices, make the patch cheaper: fewer expensive functions (`pow`, `tan`, `sin1`, `cos1`), a lower oversampling in the Shaper, fewer unison voices or calculations in slots with slow compute rate. Otherwise do nothing, the patch sounds as it is."},
       "example": {"gen": "patch_limited", "text": {"de": "Patch mit teurem Shaper und 16 eingestellten Stimmen", "en": "A patch with an expensive Shaper and 16 voices set"}, "args": ["1"]}
+    },
+    {
+      "id": 35, "name": "note_index_input", "params": ["name"],
+      "title": {"de": "Note-Index kann das nicht lesen", "en": "Note-Index cannot read this"},
+      "message": {"de": "Ein Note-Index-Slot kann '{name}' nicht lesen", "en": "A Note-Index slot cannot read '{name}'"},
+      "was": {"de": "Der Note-Index-Slot legt fest, welche Stufe der Skala die Note spielt, und das passiert vor allen anderen Slots. Darum darf er weder die Tonhöhe (`freq`, sie hängt von ihm selbst ab) noch den Wert eines anderen Slots (`s1`, `s2`, ...) lesen.", "en": "The Note-Index slot decides which step of the scale the note plays, and that happens before all other slots. So it may not read the pitch (`freq`, it depends on the slot itself) or the value of another slot (`s1`, `s2`, ...)."},
+      "wo": {"de": "Der Name des Eingangs ist markiert.", "en": "The name of the input is marked."},
+      "tun": {"de": "Rechne die Stufe aus Zeit (`t`, `beat`, `beat_frac`, `bar`), der Note (`note`), der Anschlagstärke (`vel`), `gate`, Reglern und Macros. Willst Du einen anderen Slot lesen, lege die Rechnung in den Note-Index-Slot.", "en": "Calculate the step from time (`t`, `beat`, `beat_frac`, `bar`), the note (`note`), the velocity (`vel`), `gate`, knobs and macros. If you want to read another slot, move that calculation into the Note-Index slot."},
+      "example": {"formula": "freq", "role": "Note-Index", "args": ["freq"]}
     }
   ]
 }

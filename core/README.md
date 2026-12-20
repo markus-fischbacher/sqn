@@ -10,8 +10,8 @@ Phase 0 prototype (`prototypes/interpreter/`, history kept) without behaviour ch
 | Path | Content |
 | --- | --- |
 | `include/sqn/` | public headers, included as `#include "sqn/engine.h"` |
-| `src/` | implementation (`formula`, `exec`, `engine`, `cost`, `patches`, `document`, `commands`, `session`) |
-| `tests/` | `sqn_cost_tests` (cost rule), `sqn_core_tests` (ctest): unit, fuzz, determinism, no-allocation, executor equality, block-size independence; `sqn_voices_tests`: voices, modes, glide, pitch bend, tuning, beat counter, events; `sqn_sound_tests`: filter response, unison, output stage, limiter, automatic oversampling; `sqn_measure_tests`: level, DC, clicks, sample rates, block sizes, aliasing sweep, reference renders (`tests/renders/`); `sqn_rtsan_tests`: process() in a real-time scope (RealtimeSanitizer with `-DSQN_RTSAN=ON`, clang >= 20) |
+| `src/` | implementation (`formula`, `exec`, `engine`, `cost`, `scale`, `patches`, `document`, `commands`, `session`) |
+| `tests/` | `sqn_cost_tests` (cost rule), `sqn_core_tests` (ctest): unit, fuzz, determinism, no-allocation, executor equality, block-size independence; `sqn_voices_tests`: voices, modes, glide, pitch bend, tuning, beat counter, events; `sqn_sound_tests`: filter response, unison, output stage, limiter, automatic oversampling; `sqn_noteindex_tests`: scale table, Note-Index pitch rules, block independence; `sqn_measure_tests`: level, DC, clicks, sample rates, block sizes, aliasing sweep, reference renders (`tests/renders/`); `sqn_rtsan_tests`: process() in a real-time scope (RealtimeSanitizer with `-DSQN_RTSAN=ON`, clang >= 20) |
 | `bench/` | `sqn_bench`: CPU benchmark, aliasing measurement, render hashes |
 | `tools/` | `sqn_levels` (preset level normalization), `design_halfband.py` (halfband filter design), `gen_errors.py` (error catalogue generator), `sqn_render` (offline render CLI: patch + note script to WAV + report) with `render_lib.h` (renderer, BS.1770 loudness, true peak, WAV writer; also used by the measurement tests) |
 | `errors/` | `errors.json`: the one source of all error IDs and texts (DE + EN) |
@@ -159,6 +159,16 @@ Reference render hashes (must be identical on every compiler and CPU, CI checks 
 `bass 75e6e0111cd59feb`, `pad 27947519231769cb`. Changing them is only allowed on purpose and must be documented.
 `pad` changed in package 4 step b (was `daa0d0cbc3e857d5`) on purpose: its unison voices now start from the fixed phase table and are split by the 120 Hz crossover. `kick` and `bass` did not change (filter low-pass path, limiter, DC filter and master gain give the same bits as before).
 Benchmark details: [prototype README](../prototypes/interpreter/README.md).
+
+## Note-Index, scales, fade-out (package 4, step c)
+
+Spec details (German, authoritative): [SPEC, "Note-Index und Skalen (1.0.7)"](../docs/SPEC-formelsprache-v1.0.md).
+
+- **Role `Role::NoteIndex`:** at most one per patch (`Patch::noteSlot`). Control-rate, the value is rounded (half away from zero) at every tick and held, no interpolation. It runs before all other slots (it may read time, beat, `note`, `vel`, `gate`, knobs and macros, not `freq` and not other slots: SQN-P035), so its step is part of `freq` for every slot. Code: `Synth::runNoteIndex`, `computeFreq(v, n, step)` in `engine.cpp`. Without a Note-Index slot `freq` is bit-identical to before (hashes unchanged).
+- **Scales:** `scale.h` / `scale.cpp`, a table of interval lists (chromatic, major, natural/harmonic minor, dorian, phrygian, both pentatonics, two triads); settings `scale` and `scale_root` in the document (patch file: by name, missing = chromatic/C). `scale::stepOffset(scale, root, note, step)` is integer-only.
+- **Fade-out of a stolen voice:** raised cosine, applied to the voice output after the unison crossover and pan (`renderVoice`). Test: `sqn_measure_tests` clicks for every built-in preset, no exemptions.
+- `Synth::process()` carries `[[clang::nonblocking]]` (macro `SQN_NONBLOCKING`, empty for compilers without the attribute): RealtimeSanitizer (`-DSQN_RTSAN=ON`, clang >= 20) checks the real function. clang's static check (`-Wfunction-effects`) is not enabled: it would need the attribute on every private helper.
+- Tests: `sqn_noteindex_tests`.
 
 ## Error IDs and catalogue
 

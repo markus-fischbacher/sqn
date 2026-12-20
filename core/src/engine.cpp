@@ -7,6 +7,7 @@
 
 #include "sqn/denormals.h"
 #include "sqn/math.h"
+#include "sqn/scale.h"
 
 namespace sqn {
 
@@ -37,6 +38,7 @@ const char* roleName(Role r) {
         case Role::Filter: return "Filter";
         case Role::Shaper: return "Shaper";
         case Role::Gate: return "Gate";
+        case Role::NoteIndex: return "Note-Index";
     }
     return "?";
 }
@@ -55,6 +57,8 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     p->unisonWidth = std::clamp(def.unisonWidth, 0.0f, 1.0f);
     p->filterResonance = def.filterResonance == def.filterResonance ? std::clamp(def.filterResonance, 0.0f, 1.0f) : 0.2f;
     p->filterType = def.filterType;
+    p->scale = std::clamp(def.scale, 0, scale::count() - 1);
+    p->scaleRoot = std::clamp(def.scaleRoot, 0, 11);
 
     if (def.slots.empty() || static_cast<int>(def.slots.size()) > kNumSlots) {
         res.errors.push_back({-1, makeDiagnostic(ErrorId::PatchSlotCount, 0, 1, {std::to_string(kNumSlots)})});
@@ -71,6 +75,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         for (int j = static_cast<int>(s) - 1; j >= 0 && opt.xSource < 0; --j)
             if (isAudioRate(def.slots[j].role)) opt.xSource = j;  // `x` = the signal entering the Shaper
         opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
+        opt.noteIndex = def.slots[s].role == Role::NoteIndex;
         const int os = def.slots[s].oversample;
         if (os != 0 && os != 1 && (!(os == 2 || os == 4 || os == 8) || def.slots[s].role != Role::Shaper)) {
             res.errors.push_back({static_cast<int>(s), makeDiagnostic(ErrorId::BadOversampling, 0, 1)});
@@ -112,6 +117,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
             case Role::Amp: single(p->ampSlot, "Amp"); break;
             case Role::Filter: single(p->filterSlot, "Filter"); break;
             case Role::Gate: single(p->gateSlot, "Gate"); break;
+            case Role::NoteIndex: single(p->noteSlot, "Note-Index"); break;
             case Role::Osc:
                 hasOsc = true;
                 p->signalSlot = s;
@@ -350,6 +356,8 @@ void Synth::applySettings() {
     unisonWidth_ = unisonWidthSet_.load(std::memory_order_relaxed);
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
     gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumKnobs; ++i) knobs_[i] = knobSet_[i].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumMacros; ++i) macros_[i] = macroSet_[i].load(std::memory_order_relaxed);
     const int poly = polyphonySet_.load(std::memory_order_relaxed);
     const bool limit = costLimitSet_.load(std::memory_order_relaxed);
     if (poly != polyphony_ || limit != costLimit_) {
@@ -632,9 +640,9 @@ void Synth::pickUpPatches() {
     }
 }
 
-void Synth::process(float* left, float* right, int n) { process(left, right, n, nullptr, nullptr, 0); }
+void Synth::process(float* left, float* right, int n) noexcept SQN_NONBLOCKING { process(left, right, n, nullptr, nullptr, 0); }
 
-void Synth::process(float* left, float* right, int n, const HostInfo* host, const MidiEvent* events, int numEvents) {
+void Synth::process(float* left, float* right, int n, const HostInfo* host, const MidiEvent* events, int numEvents) noexcept SQN_NONBLOCKING {
     ScopedFlushDenormals ftz;
     applySettings();
     updateTransport(host);
@@ -701,17 +709,19 @@ void Synth::computeBend(int n) {
     bendCur_ = c;
 }
 
-// freq = A4 * 2^((semis + bend - 69) / 12) for every sample; the glide advances per sample. Without glide and with a
-// settled bend, one value for the whole chunk (the same expression, so the same bits).
-void Synth::computeFreq(Voice& v, int n) {
+// freq = A4 * 2^((semis + step + bend - 69) / 12) for every sample; `step` is the Note-Index step in semitones (null = no
+// Note-Index slot, then the same bits as without the term); the glide advances per sample. Without glide, with a settled
+// bend and a constant step, one value for the whole chunk (the same expression, so the same bits).
+void Synth::computeFreq(Voice& v, int n, const float* step) {
     float* fq = buf(inputBufs_, kInFreq);
-    if (v.glideLeft == 0 && bendConst_) {
-        const float f = a4_ * math::exp2((v.semis + bendBuf_[0] - 69.0f) / 12.0f);
+    const bool stepConst = !step || std::all_of(step + 1, step + n, [step](float x) { return x == step[0]; });
+    if (v.glideLeft == 0 && bendConst_ && stepConst) {
+        const float f = a4_ * math::exp2(((step ? v.semis + step[0] : v.semis) + bendBuf_[0] - 69.0f) / 12.0f);
         std::fill(fq, fq + n, f);
         return;
     }
     for (int i = 0; i < n; ++i) {
-        fq[i] = a4_ * math::exp2((v.semis + bendBuf_[i] - 69.0f) / 12.0f);
+        fq[i] = a4_ * math::exp2(((step ? v.semis + step[i] : v.semis) + bendBuf_[i] - 69.0f) / 12.0f);
         if (v.glideLeft > 0) {
             v.semis += v.glideStep;
             if (--v.glideLeft == 0) v.semis = v.semisTarget;
@@ -852,6 +862,60 @@ void Synth::runOversampled(Voice& v, int s, int n) {
     sanitize(out, n);
 }
 
+// Runs a control-rate slot at the ticks of this chunk: gathers the varying inputs at the tick positions and evaluates the
+// slot into tickVals_ (one value per tick).
+void Synth::evalTicks(Voice& v, int s, int numTicks, const int* tickPos) {
+    const Patch& p = *v.patch;
+    const CompiledSlot& slot = p.slots[s];
+    for (uint8_t id : slot.program.inputIds) {
+        if (!isVarying(id)) continue;
+        const float* src = audioCtx_.inputs[id];
+        float* dst = buf(ctrlBufs_, id);
+        // A control-rate source slot is read at its tick values, not through its interpolation.
+        if (id >= kInSlot0 && !p.slots[id - kInSlot0].audioRate)
+            std::memcpy(dst, buf(tickVals_, id - kInSlot0), sizeof(float) * static_cast<size_t>(numTicks));
+        else
+            for (int k = 0; k < numTicks; ++k) dst[k] = src[tickPos[k]];
+    }
+    float* vals = buf(tickVals_, s);
+    execute(slot.program, ctrlCtx_, numTicks, vals, mode_, math_, nullptr, v.ops[s].data());
+    sanitize(vals, numTicks);
+}
+
+// The Note-Index slot (SPEC 1.0.7). Its value is rounded to a whole number (half away from zero, like round()) at every
+// control tick and then held until the next tick: no interpolation, because a ramp between two steps would play the
+// notes in between. Returns the pitch step in semitones for every sample of the chunk (scale.h), and fills the slot's
+// own output (the held integer) for slots that read it. The step is recomputed at the start of every chunk and at every
+// tick, so it follows a Legato note change at once and does not depend on how process() is split.
+const float* Synth::runNoteIndex(Voice& v, int n, const int* tickPos, int numTicks) {
+    const Patch& p = *v.patch;
+    const int s = p.noteSlot;
+    float* held = buf(slotOut_, s);
+    float* step = buf(work_, 3);
+    if (numTicks > 0) evalTicks(v, s, numTicks, tickPos);
+    float* vals = buf(tickVals_, s);
+    // The sounding pitch stays inside the MIDI range 0..127 (a huge step would otherwise reach absurd frequencies).
+    auto offset = [&] {
+        const int o = scale::stepOffset(p.scale, p.scaleRoot, v.note, v.noteIdx);
+        return static_cast<float>(std::clamp(v.note + o, 0, 127) - v.note);
+    };
+    float cur = offset();
+    int k = 0;
+    for (int i = 0; i < n; ++i) {
+        if (k < numTicks && tickPos[k] == i) {
+            const float r = vals[k];  // finite (sanitized); clamp before the cast
+            const float c = r > 1000.0f ? 1000.0f : (r < -1000.0f ? -1000.0f : r);
+            v.noteIdx = static_cast<int>(std::round(c));
+            vals[k] = static_cast<float>(v.noteIdx);
+            cur = offset();
+            ++k;
+        }
+        held[i] = static_cast<float>(v.noteIdx);
+        step[i] = cur;
+    }
+    return step;
+}
+
 void Synth::renderVoice(Voice& v, int n) {
     const Patch& p = *v.patch;
     const double dt = 1.0 / sampleRate_;
@@ -866,8 +930,6 @@ void Synth::renderVoice(Voice& v, int n) {
         std::fill(tOffB, tOffB + n, 0.0f);
     else
         for (int i = 0; i < n; ++i) tOffB[i] = static_cast<float>(dt * static_cast<double>(v.tOffSamples + i));
-
-    computeFreq(v, n);
 
     // Uniform inputs, broadcast only if some slot reads them. An oversampled slot reads n * factor
     // entries of them, so fill that many (a short chunk must not read stale values).
@@ -888,13 +950,17 @@ void Synth::renderVoice(Voice& v, int n) {
         std::fill(b, b + fillN, value);
     }
 
-    const ExecContext& audio = audioCtx_;
-    const ExecContext& ctrl = ctrlCtx_;
-
     // Control ticks inside this chunk.
     int tickPos[kMaxBlock];
     int numTicks = 0;
     for (int pos = v.ticksIn; pos < n; pos += controlPeriod_) tickPos[numTicks++] = pos;
+
+    // Note-Index first (after the uniform inputs it may read): its step is part of the pitch (`freq`) that every other slot sees.
+    const float* step = p.noteSlot >= 0 ? runNoteIndex(v, n, tickPos, numTicks) : nullptr;
+    computeFreq(v, n, step);
+
+    const ExecContext& audio = audioCtx_;
+
     bool firstTick = !v.ctrlStarted;
     const float invPeriod = 1.0f / static_cast<float>(controlPeriod_);
 
@@ -902,6 +968,7 @@ void Synth::renderVoice(Voice& v, int n) {
     for (int s = 0; s < numSlots; ++s) {
         const CompiledSlot& slot = p.slots[s];
         float* out = buf(slotOut_, s);
+        if (slot.role == Role::NoteIndex) continue;  // done above
         if (slot.audioRate) {
             // Each Osc slot integrates its own phase from its pitch source (interpolated semitones).
             if (slot.program.reads(kInPhase))
@@ -917,20 +984,7 @@ void Synth::renderVoice(Voice& v, int n) {
         // Control rate: evaluate only at the ticks, then ramp linearly
         // between them (one control period of delay, no audible steps).
         float* ctrlVals = buf(tickVals_, s);
-        if (numTicks > 0) {
-            for (uint8_t id : slot.program.inputIds) {
-                if (!isVarying(id)) continue;
-                const float* src = audio.inputs[id];
-                float* dst = buf(ctrlBufs_, id);
-                // A control-rate source slot is read at its tick values, not through its interpolation.
-                if (id >= kInSlot0 && !p.slots[id - kInSlot0].audioRate)
-                    std::memcpy(dst, buf(tickVals_, id - kInSlot0), sizeof(float) * static_cast<size_t>(numTicks));
-                else
-                    for (int k = 0; k < numTicks; ++k) dst[k] = src[tickPos[k]];
-            }
-            execute(slot.program, ctrl, numTicks, ctrlVals, mode_, math_, nullptr, v.ops[s].data());
-            sanitize(ctrlVals, numTicks);
-        }
+        if (numTicks > 0) evalTicks(v, s, numTicks, tickPos);
         float cur = v.ctrlCur[s], step = v.ctrlStep[s], target = v.ctrlTarget[s];
         int k = 0;
         for (int i = 0; i < n; ++i) {
@@ -1029,16 +1083,22 @@ void Synth::renderVoice(Voice& v, int n) {
         ends = true;
     }
 
+    // Fade-out of a stolen voice: exactly fadeLen_ samples, raised cosine (gain 1 at the first sample, slope 0 at both
+    // ends, so no kink), a function of the sample count only, so it does not depend on the block size. The gain is applied
+    // to the output of the voice (after the unison crossover and panning), not to its input: the crossover keeps a tail of
+    // a few ms, and a voice that is freed while the tail is still in the filter would be cut off with a step.
+    float* fade = nullptr;
     if (v.fading) {
-        // Exactly fadeLen_ samples, gain fadeLeft / fadeLen_ (1 at the first sample), independent of the block size.
-        const float inv = 1.0f / static_cast<float>(fadeLen_);
+        fade = buf(work_, 1);  // free again: the filter coefficients are done
+        const float w = math::kPi / static_cast<float>(fadeLen_);
         for (int i = 0; i < n && v.fadeLeft > 0; ++i) {
-            sig[i] *= static_cast<float>(v.fadeLeft) * inv;
+            fade[i] = 0.5f + 0.5f * math::cos(w * static_cast<float>(fadeLen_ - v.fadeLeft));
             if (--v.fadeLeft == 0) {
                 end = std::min(end, i + 1);
                 ends = true;
             }
         }
+        for (int i = std::max(0, end); i < n; ++i) fade[i] = 0.0f;  // not mixed (i >= end), but keep the buffer defined
     }
 
     const float gl = v.panL * v.level;
@@ -1067,14 +1127,16 @@ void Synth::renderVoice(Voice& v, int n) {
             stage(st + 2, lp1, lp2, unused);
             stage(st + 4, hp1, unused, hp2);
             const float lo = static_cast<float>(lp2), hi = static_cast<float>(hp2);
-            mixL_[i] += lo * gm + hi * gl;
-            mixR_[i] += lo * gm + hi * gr;
+            const float f = fade ? fade[i] : 1.0f;
+            mixL_[i] += (lo * gm + hi * gl) * f;
+            mixR_[i] += (lo * gm + hi * gr) * f;
         }
         for (double& d : v.xo) d = std::isfinite(d) ? d : 0.0;
     } else {
         for (int i = 0; i < end; ++i) {
-            mixL_[i] += sig[i] * gl;
-            mixR_[i] += sig[i] * gr;
+            const float f = fade ? fade[i] : 1.0f;
+            mixL_[i] += sig[i] * gl * f;
+            mixR_[i] += sig[i] * gr * f;
         }
     }
 

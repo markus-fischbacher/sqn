@@ -24,11 +24,12 @@ const char* roleKey(Role r) {
         case Role::Filter: return "filter";
         case Role::Shaper: return "shaper";
         case Role::Gate: return "gate";
+        case Role::NoteIndex: return "note_index";
     }
     return "osc";
 }
 bool roleFromKey(std::string_view s, Role& out) {
-    for (Role r : {Role::Osc, Role::Pitch, Role::Amp, Role::Filter, Role::Shaper, Role::Gate})
+    for (Role r : {Role::Osc, Role::Pitch, Role::Amp, Role::Filter, Role::Shaper, Role::Gate, Role::NoteIndex})
         if (s == roleKey(r)) return out = r, true;
     return false;
 }

@@ -51,6 +51,7 @@ public:
     ui::KnobPanel& knobPanel() { return knobs; }
     juce::String statusText() const { return status.getText(); }
     juce::String costText() const { return cost.getText(); }
+    juce::String voicesLabelText() const { return sound.voicesLabelText(); }
     void refreshNow() { cancelPendingUpdate(); handleAsyncUpdate(); }
 
 private:

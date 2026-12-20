@@ -404,11 +404,15 @@ private:
         }
         if (name == "note") return kInNote;
         if (name == "vel") return kInVel;
-        if (name == "freq") return kInFreq;
+        if (name == "freq") {
+            if (opt_.noteIndex) fail(t, ErrorId::NoteIndexInput, {"freq"});
+            return kInFreq;
+        }
         if (name == "sr") return kInSampleRate;
         if (int k = indexedName(name, 'k', kNumKnobs)) return kInKnob0 + k - 1;
         if (int m = indexedName(name, 'm', kNumMacros)) return kInMacro0 + m - 1;
         if (int s = indexedName(name, 's', kNumSlots)) {
+            if (opt_.noteIndex) fail(t, ErrorId::NoteIndexInput, {std::string(name)});
             if (s - 1 >= opt_.slotIndex)
                 fail(t, ErrorId::SlotReadsForward, {std::to_string(opt_.slotIndex + 1), std::to_string(s)});
             return kInSlot0 + s - 1;

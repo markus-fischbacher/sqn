@@ -52,6 +52,9 @@ struct CompileOptions {
     // Shaper slot below the Shaper, -1 = none, then `x` is 0).
     bool allowX = true;
     int xSource = -1;
+    // Note-Index slots run before all other slots (they set the pitch), so they cannot read `freq`, `s1`..`s8`, `ph` or `x`
+    // (SQN-P035).
+    bool noteIndex = false;
     // Emit ADAA variants of tanh and clamp (Shaper slots).
     bool adaa = false;
 };

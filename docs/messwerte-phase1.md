@@ -64,13 +64,19 @@ Blöcke von 400 ms mit 75 % Überlappung, absolutes Tor −70 LUFS, relatives To
 Stereo-Sinus 997 Hz, −23 dBFS Spitze gibt −23,000 LUFS (bei 44,1, 48 und 96 kHz). True Peak: vierfach überabgetastet (48-Tap-Sinc mit Blackman-Fenster, nicht der Filter der Norm);
 auf einem Sinus bei Fs/4 mit 45° Phase zeigt er +0,09 dB zu viel (Tech 3341 erlaubt +0,2 / −0,4 dB). Bei den Referenz-Patches liegt er höchstens 0,002 dB über der Sample-Spitze.
 
-## Befund: Knackser bei Unison mit Stereobreite (Engine)
+## Befund: Knackser bei Unison mit Stereobreite (behoben in Paket 4, Schritt c)
 
-Der Test hat einen echten Fehler gefunden. Wird ein Unison-Patch mit Breite > 0 überspielt (Stimme wird gestohlen oder im Mono-Modus neu angeschlagen), endet die 2-ms-Ausblendung,
-bevor die Weiche bei 120 Hz (Linkwitz-Riley) ihren Nachlauf abgegeben hat. Die Stimme wird dann abgeschnitten: Schritt von etwa 0,022 (−33 dBFS) beim Pad, zehnmal größer als erlaubt.
-Ursache in `core/src/engine.cpp`: die Ausblendung wirkt vor der Weiche, `freeVoice` beendet die Stimme zugleich mit dem Ende der Ausblendung.
-Vorschlag: die Stimme noch etwa 4 ms (Nachlauf der Weiche) mit Eingang 0 weiterlaufen lassen, oder die Ausblendung hinter die Weiche legen. Das ist eine Änderung an der Engine (Zustand mit Hashes), darum nicht in diesem PR.
-Bis dahin gilt im Test für „pad, Stimmen-Diebstahl“ und „pad, Mono neu anschlagen“ nur: Schritt unter 0,03 (nicht schlechter als heute), die Ausgabe nennt „KNOWN ISSUE“. Alle anderen Fälle (Poly neu anschlagen, Legato, Note-Off, kick, bass) sind unter dem Grenzwert.
+Der Test hatte einen echten Fehler gefunden: Wird ein Unison-Patch mit Breite > 0 überspielt (Stimme gestohlen oder im Mono-Modus neu angeschlagen), endete die 2-ms-Ausblendung, bevor die Weiche bei 120 Hz (Linkwitz-Riley) ihren Nachlauf abgegeben hatte, und die Stimme wurde abgeschnitten (Schritt etwa 0,022 = −33 dBFS beim Pad, Verhältnis 10,4).
+**Behoben:** die Ausblendung wirkt jetzt hinter Weiche und Pan (auf den Ausgang der Stimme), und sie folgt einer Kosinus-Kurve (Anfang und Ende ohne Knick) statt einer Geraden. Die Ausnahme im Test ist entfernt.
+Verhältnis Schritt zu Grenzwert, alle Werkspresets (Init, kick, bass, pad), alle Ereignisse, ohne Ausnahme geprüft (Grenzwert 1,0):
+
+| Preset | Ereignis | vorher | nachher |
+| --- | --- | --- | --- |
+| Init | Stimmenklau / Mono neu anschlagen | 0,88 | **0,23** |
+| pad | Stimmenklau / Mono neu anschlagen | **10,38** | **0,01** |
+| alle anderen 20 Fälle | | unverändert (kick 0,00–0,64, bass 0,18–0,63, pad 0,05–0,59, Init 0,03–0,40) | gleich |
+
+Der Init-Wert 0,88 kam vom Knick am Ende der geraden Ausblendung (Init hat ein sauberes Signal, darin sieht man den Knick). Die Hashes von kick, bass und pad ändern sich nicht (die Referenzskripte haben keinen Stimmenklau).
 
 ## RealtimeSanitizer
 

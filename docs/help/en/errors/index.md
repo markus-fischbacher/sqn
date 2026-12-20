@@ -39,6 +39,7 @@ Every message from the parser, checker, command layer and patch file loader has 
 | [SQN-P032](SQN-P032.md) | Delay memory too large |
 | [SQN-P033](SQN-P033.md) | Patch too demanding |
 | [SQN-P034](SQN-P034.md) | Voice count lowered (compute load) |
+| [SQN-P035](SQN-P035.md) | Note-Index cannot read this |
 | [SQN-C001](SQN-C001.md) | Slot not found |
 | [SQN-C002](SQN-C002.md) | Position out of range |
 | [SQN-C003](SQN-C003.md) | Too many slots |

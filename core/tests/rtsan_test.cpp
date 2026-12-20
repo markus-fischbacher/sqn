@@ -15,16 +15,13 @@
 
 namespace {
 // RTSan checks the body of every function marked [[clang::nonblocking]] at run time (malloc, free, locks, sleeps abort).
-// The compile time check of that attribute (-Wfunction-effects) would complain that Synth::process() is not annotated; the
-// annotation belongs to the engine later, here only the run time check is wanted.
+// Synth::process() carries the attribute itself (engine.h), so the real path is checked, including everything it calls.
+// This wrapper adds the settings calls the host thread makes around it.
 #ifdef SQN_HAVE_RTSAN
 #pragma clang diagnostic ignored "-Wfunction-effects"
-#define SQN_NONBLOCKING [[clang::nonblocking]]
-#else
-#define SQN_NONBLOCKING
 #endif
 
-void processRealtime(sqn::Synth& synth, float* l, float* r, int n, const sqn::MidiEvent* ev, int numEvents) SQN_NONBLOCKING {
+void processRealtime(sqn::Synth& synth, float* l, float* r, int n, const sqn::MidiEvent* ev, int numEvents) noexcept SQN_NONBLOCKING {
     synth.setMasterGainDb(-6.0f - static_cast<float>(n % 3));
     synth.setPolyphony(4 + n % 12);
     synth.process(l, r, n, nullptr, ev, numEvents);
@@ -39,9 +36,14 @@ int main() {
     synth.attachExchange(&exchange);
     synth.setPatch(compilePatch(padPatch()).patch);
     std::vector<float> l(256), r(256);
-    const auto all = referencePatches();
+    auto all = referencePatches();
+    PatchDef arp;  // Note-Index with a scale, a stolen voice now and then, the step moves with the beat
+    arp.name = "arp";
+    arp.slots = {{Role::NoteIndex, "mod(floor(beat * 4), 5) + k1"}, {Role::Amp, "gate + (1 - gate) * exp(-t_off * 20)"}, {Role::Osc, "0.4 * sin1(ph)", -1}};
+    arp.scale = 6;
+    all.push_back(arp);
     int blocks = 0;
-    for (int round = 0; round < 3; ++round) {
+    for (int round = 0; round < 4; ++round) {
         exchange.publish(compilePatch(all[static_cast<size_t>(round)]).patch);  // UI thread work: outside the scope
         synth.setVoiceMode(round == 1 ? VoiceMode::Mono : VoiceMode::Poly);
         for (int b = 0; b < 200; ++b, ++blocks) {

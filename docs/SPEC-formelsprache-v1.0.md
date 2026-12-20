@@ -2,7 +2,16 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.0.6 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.0.7 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+
+### Änderungen in 1.0.7 (20.12.2026)
+
+Die Rolle Note-Index, die Skalentabelle und zwei Korrekturen am Ausblenden einer abgelösten Stimme (Paket 4, Schritt c), entschieden im Auftrag von Markus Fischbacher. Die Formelsprache selbst (Grammatik, Funktionen) ändert sich nicht, kein Patch ändert sich, die Hashes von kick, bass und pad bleiben gleich.
+
+- Neuer Abschnitt „Note-Index und Skalen (1.0.7)“: die Rolle liefert eine Stufe, die Skala macht daraus Halbtöne, das Ergebnis wirkt auf `freq`. Zwei neue Patch-Einstellungen `scale` und `scale_root` (additiv: Dateien ohne sie laden mit Chromatisch und C).
+- Neue Fehler-ID `SQN-P035`: ein Note-Index-Slot darf `freq` und andere Slots nicht lesen.
+- Das Ausblenden einer abgelösten Stimme (Stimmenklau, Mono-Neuanschlag, Absenken der Stimmenzahl) liegt jetzt **hinter** der 120-Hz-Weiche und dem Pan, nicht davor, und folgt einer Kosinus-Kurve statt einer Geraden (Abschnitt „Stimmen-Modi“). Vorher wurde die Stimme beim Pad mit Unison-Breite abgeschnitten, solange die Weiche noch Nachlauf hatte (Schritt etwa −33 dBFS), und die Gerade hatte am Ende einen kleinen Knick.
+- Eine Korrektur an der Engine: Regler und Macros, die mit `setKnob`/`setMacro` aus einem anderen Thread gesetzt werden, kamen nie im Audio-Thread an (nur Ereignisse im Block). Sie werden jetzt zu Beginn jedes `process()`-Aufrufs übernommen, wie im Kopf von `engine.h` beschrieben.
 
 ### Änderungen in 1.0.6 (20.12.2026)
 
@@ -263,6 +272,7 @@ Die Engine kennt drei Modi. Einstellungen (Plugin, nicht Formel): Modus, Glide-Z
 - **Mono:** eine Stimme (mit Unison, alle Unison-Stimmen zählen als eine), letzte Taste gewinnt. Gehaltene Tasten liegen auf einem Stapel. Wird die klingende Taste losgelassen und eine andere ist noch gehalten, klingt diese (neu angeschlagen, mit ihrer eigenen Anschlagstärke). Wird eine nicht klingende Taste losgelassen, verlässt sie nur den Stapel. Wird die letzte Taste losgelassen, beginnt die Release-Phase (`gate` = 0). Kein Glide.
 - **Legato:** wie Mono, aber ein Anschlag bei gehaltener Taste (und das Zurückfallen auf eine gehaltene Taste) startet keine neue Note. Die Stimme spielt weiter und gleitet in der Glide-Zeit zur neuen Tonhöhe (konstante Zeit, geradlinig in Halbtönen, unabhängig vom Intervall). Der erste Anschlag nach Stille gleitet nicht. Klingt eine Stimme nur noch nach (Taste losgelassen), startet ein neuer Anschlag eine neue Stimme, weil es nichts gibt, woran man bindet.
 - **Poly:** jede Taste bekommt eigene Stimmen, die ältesten weichen bei der Stimmengrenze mit 2 ms Ausblenden (genau 2 ms in Samples, unabhängig von der Blockgröße). Glide gilt nicht.
+- **Ausblenden (1.0.7):** Die Verstärkung ist `0,5 + 0,5·cos(π·k/L)` mit `k` = Anzahl der schon ausgeblendeten Samples und `L` = Länge in Samples (96 bei 48 kHz): 1 am ersten Sample, Steigung 0 an beiden Enden (kein Knick). Sie wirkt auf den **Ausgang der Stimme**, hinter Unison-Weiche und Pan. Grund: Die 120-Hz-Weiche hat einige Millisekunden Nachlauf; blendete man vor ihr aus und gäbe die Stimme am Ende der Ausblendung frei, würde dieser Nachlauf abgeschnitten (Schritt von etwa −33 dBFS beim Pad). Stimmen, die nicht ausgeblendet werden, bleiben bitgleich (der Faktor 1,0 ändert keine Zahl).
 - **Moduswechsel** gelten ab dem nächsten Block. Der Tastenstapel wird beim Wechsel geleert. Stimmen, die vorher gehalten wurden, werden von ihrer eigenen Taste losgelassen wie in Poly.
 - **Pitch-Bend** (−1 bis +1 mal Bereich) wird mit etwa 5 ms geglättet, damit es nicht knistert. `freq` enthält ihn; auch ein Osc-Slot mit Pitch-Slot als Quelle bekommt ihn (Note + Bend + Halbtöne des Pitch-Slots). Der Bend gilt für alle Stimmen gleich.
 - **Stimmton A4:** `freq` ist `A4 · 2^((Note + Bend − 69) / 12)`, und `mtof`/`ftom` verwenden dasselbe A4. Ändert man A4 während des Spielens, springt die Tonhöhe sofort (kein Glätten, weil es eine Einstellung ist und keine Spielgeste).
@@ -290,6 +300,25 @@ Das sind Einstellungen von Patch und Plugin, keine Formeln. Die Rolle Filter lie
 | Master | In dB, −90 oder weniger = Stille, höchstens +12, Standard −6,02 dB (Faktor 0,5, Spielraum für die Stimmensumme). Weich über etwa 10 ms, sodass es nicht knackt | Die Oberfläche braucht einen Master-Regler, und ein Sprung im Pegel würde knacken |
 | Limiter | Weicher Knick ohne Vorausschau (keine Latenz): unter der halben Ceiling passiert nichts, darüber biegt `tanh` weich zur Ceiling, die nie überschritten wird. Ceiling einstellbar von −24 bis 0 dBFS, **vorläufiger Standard 0,891 = −1 dBFS** (Wert aus dem Plan) | Er fängt Unfälle ab und macht nichts lauter. **Die endgültigen Pegelziele legt Maxx nach dem Hörtest fest** (Paket 9) |
 | Schutz | Die Summe wird je Sample auf ±1e30 begrenzt, NaN wird 0. Danach Master, DC-Filter, Limiter, und ein Endcheck lässt nur endliche Werte durch | Viele riesige Stimmen können Float zu Unendlich überlaufen lassen; die Grenze hält den Filterzustand endlich und das Ergebnis unabhängig von der Blockgröße |
+
+### Note-Index und Skalen (1.0.7)
+
+Die Rolle **Note-Index** wählt die Stufe in einer Skala (oder einem Akkord), relativ zur gespielten Note. Das ist die Rolle für Arpeggios: ein Slot, der zählt (`mod(floor(beat * 4), 4)` gibt 0 1 2 3 0 1 …), und eine Skala, die aus der Zahl einen Ton macht. Es darf höchstens ein Note-Index-Slot im Patch stehen (sonst `SQN-P028`, wie bei Amp, Filter und Gate).
+
+| Teil | Festlegung | Warum |
+|---|---|---|
+| Wert | Eine ganze Zahl: das Ergebnis der Formel, gerundet (`round`, halb von null weg), auf −1000 bis 1000 begrenzt. Danach auf die Stufen −64 bis 64 begrenzt. NaN wird 0 | Eine Stufe ist eine ganze Zahl. Ohne Grenze könnte eine absurde Zahl den Ton in einen Bereich schieben, den es nicht gibt |
+| Rate | Langsam (Control-Rate). Der gerundete Wert wird an jedem Tick **gehalten**, nicht zwischen den Ticks interpoliert | Eine Rampe zwischen zwei Stufen würde die Töne dazwischen spielen. Die Stufe springt am Tick, auf etwa 0,7 ms genau |
+| Eingänge | Alles außer `freq`, `ph`, `x` und `s1`…`s8`: also `t`, `t_off`, `gate`, `beat`, `beat_frac`, `bar`, `note`, `vel`, `sr`, Regler und Macros. Sonst Fehler `SQN-P035` | Der Slot setzt die Tonhöhe und läuft deshalb **vor allen anderen Slots** (egal an welcher Stelle er steht). `freq` hängt von ihm selbst ab, und ein anderer Slot ist zu diesem Zeitpunkt noch nicht gerechnet. Die Regel kann in einer späteren Version gelockert werden |
+| Gelesen von anderen | Andere Slots dürfen `sN` des Note-Index-Slots lesen (vorwärts wie immer). Sie sehen die gehaltene ganze Zahl, auch in Audio-Rate-Slots (keine Interpolation) | Zum Beispiel ein Akzent auf Stufe 0 in der Amp-Formel |
+| Skala und Grundton | Zwei Einstellungen des Patches: `scale` (Nummer in der Tabelle unten, Standard 0 = Chromatisch) und `scale_root` (0 bis 11, 0 = C). Beide ganzzahlig. Das Plugin liest keine Tonart aus der DAW | Entschieden im Plan („Skalen-Quantisierer“): Tonart und Skala gelten global und werden im Plugin eingestellt |
+| Regel | Die gespielte Note zählt als Stufe `d0` = der nächste Skalenton **auf oder unter** ihr (in der Tonart des Grundtons). Stufe `n` ist der Skalenton `d0 + n`; hinter dem letzten Ton einer Oktave geht es in der nächsten Oktave weiter, negative Stufen gehen abwärts (Rest und Division mit Abrunden, keine Spiegelung an 0). Der Versatz in Halbtönen ist (Ton `d0 + n`) minus (Ton `d0`). **Stufe 0 ist immer genau die gespielte Note**, auch wenn sie nicht in der Skala liegt (dann behält sie ihren Abstand zum Ton darunter) | Eine Note in der Tonart ist genau ihre Stufe, die Arpeggio-Töne bleiben in der Tonart. Dass Stufe 0 die gespielte Note ist, hält Einzelnoten unverändert. Ganze Zahlen rechnen auf jedem System gleich |
+| Wirkung | Der Versatz in Halbtönen wird zur Tonhöhe der Stimme addiert, **vor** Pitch-Bend und Pitch-Slot: `freq = A4 · 2^((Halbton + Versatz + Bend − 69)/12)`. `freq` enthält ihn also für **alle** Slots, die Filter-Keytracking-Rechnung eingeschlossen, und ein Osc-Slot mit Pitch-Slot als Quelle addiert die Halbtöne des Pitch-Slots darauf. Die Tonhöhe bleibt zwischen 0 und 127 (MIDI), `note` bleibt die gespielte Note | Pitch-Slot und Bend sind kleine Bewegungen um die Stufe herum (Vibrato, Drop), der Index wählt den Ton |
+| Glide (Legato) | Der Versatz wird relativ zur **neuen** Note gerechnet, sobald sie angeschlagen ist; der Glide bringt die Tonhöhe zur neuen Note, der Versatz kommt als Sprung darauf (Stufen springen immer, auch mit Glide) | Eine Stufe ist ein Treppenschritt, kein Gleiten. Die Skala gehört zur Note, die gerade gilt |
+| Kosten | Die Rechenkosten kommen aus den Befehlen der Formel (Control-Rate) plus 1,0 ns je Stimme und Ausgangs-Sample für Halten, Skalen-Nachschlagen und `freq` je Sample. Der Zuschlag ist nicht einzeln gemessen, sondern ein vorsichtiger Wert (die Kosten der Formel selbst stecken im Modell) | Der Schätzer soll nie unter der Messung liegen |
+| Offen | Skalen-Stärke 0 bis 100 % und Glide zwischen Stufen (Plan „Skalen-Quantisierer“), die kontinuierliche Eingangsart, Kick-auf-Grundton, Akkord-Modus aus gehaltenen MIDI-Noten und eigene Tonlisten gehören **nicht** zu Phase 1 | Die Tonliste kommt aus einer Tabelle (`core/include/sqn/scale.h`), die später austauschbar wird |
+
+Tabelle der Skalen (Nummer = Wert von `scale`; neue Einträge kommen nur hinten dazu, sonst ändern alte Patches ihren Klang): 0 Chromatisch, 1 Dur, 2 Natürlich Moll, 3 Harmonisch Moll, 4 Dorisch, 5 Phrygisch, 6 Pentatonik Dur, 7 Pentatonik Moll, 8 Dreiklang Dur (0 4 7), 9 Dreiklang Moll (0 3 7). Akkorde sind Skalen mit weniger Tönen: Stufe 3 eines Dreiklangs ist der Grundton eine Oktave höher.
 
 ### Automatischer Oversampling-Faktor (1.0.5)
 
@@ -359,6 +388,7 @@ Regeln, damit IDs verlässlich bleiben:
 | `SQN-P030` | E123 | Ungültige Tonhöhen-Quelle |
 | `SQN-P031` | E124 | Ungültige Überabtastung |
 | `SQN-P032` | E125 | Delay-Speicher des Patches zu groß |
+| `SQN-P035` | neu | Note-Index-Slot liest `freq` oder einen anderen Slot (1.0.7) |
 
 ### Rechenkosten und Stimmenzahl
 
@@ -465,7 +495,7 @@ Alle 15 Befunde des Mathe-Reviews sind hier als verbindliche Regel der Sprache f
 | Filter | — | Cutoff in Halbtönen relativ zur gespielten Note (Keytracking). Für einen festen Cutoff zieht die Formel `note` ab, z. B. `69 - note` für 440 Hz. Typ (Tiefpass, Hochpass, Bandpass) und Resonanz sind Einstellungen des Patches, siehe „Filter, Unison und Ausgangsstufe“ | langsam |
 | Shaper | `x` von −1 bis 1 | −1 bis 1 | schnell |
 | Gate | — | 0 oder 1, Schwelle 0,5 mit Hysterese, etwa 0,45 und 0,55 | langsam |
-| Note-Index | — | ganze Zahl, gerundet | langsam |
+| Note-Index | — | ganze Zahl, gerundet (halb von null weg), Stufe in der Skala; wirkt auf die Tonhöhe, siehe „Note-Index und Skalen (1.0.7)“ | langsam |
 
 ## Entscheidungen
 

@@ -13,7 +13,9 @@ from test_wav import sine, write_wav, RATE  # noqa: E402
 
 
 class StubLive(object):
-    def __init__(self, tmp, params=("m1", "k1", "Master")):
+    def __init__(self, tmp, params=("m1", "k1", "Master"), rack=False, bare_params=None, refuse_envelope=False):
+        self.rack, self.bare_params, self.refuse_envelope = rack, bare_params, refuse_envelope
+        self.loaded, self.calls = [], []
         self.tmp, self.names, self.values, self.pending, self.n = tmp, params, {}, {}, 0
         self.automated = False
         self.reads = 0
@@ -29,12 +31,25 @@ class StubLive(object):
 
     def call(self, op, params=None, timeout=0):
         params = params or {}
+        self.calls.append((op, params))
+        if op == "browser.search" and params.get("category") == "user_library":
+            assert params["under"] == run.RACK_UNDER
+            return {"items": [{"name": "SQN Test VST3.adg", "path": ["user_library"] + run.RACK_UNDER + ["SQN Test VST3.adg"]}]
+                    if self.rack and "vst3" in params["query"].lower() else []}
+        if op == "browser.load":
+            self.loaded.append(params["path"])
+        if op in ("device.params", "device.param", "clip.envelope"):
+            in_rack = "chain" in params
+            assert in_rack == (self.rack and self.loaded[-1][0] == "user_library"), params
+            if in_rack:
+                assert (params["device"], params["chain"], params["inner"]) == (0, 0, 0)
         if op == "browser.search":
             return {"items": [{"name": "Sine Qua Non", "path": ["plugins", "VST3", "Sine Qua Non"]},
                               {"name": "Sine Qua Non", "path": ["plugins", "Audio Units", "Sine Qua Non"]}]}
         if op == "device.params":
-            return {"name": "Sine Qua Non", "class_name": "PluginDevice", "count": len(self.names),
-                    "parameters": [{"index": i, "name": n} for i, n in enumerate(self.names)]}
+            names = self.names if "chain" in params or self.bare_params is None else self.bare_params
+            return {"name": "Sine Qua Non", "class_name": "PluginDevice", "count": len(names),
+                    "parameters": [{"index": i, "name": n} for i, n in enumerate(names)]}
         if op == "device.param":
             name = params["parameter"]
             if "value" in params:
@@ -44,6 +59,8 @@ class StubLive(object):
                 return {"value": max(0.0, 1.0 - 0.1 * self.reads), "min": 0.0, "max": 1.0}
             return {"value": self.values.get(name, 0.6), "min": 0.0, "max": 1.0}
         if op == "clip.envelope":
+            if self.refuse_envelope:
+                raise run.LiveError({"code": "LIVE_ERROR", "message": "no envelope"})
             self.automated, self.reads = True, 0
             return {"mode": "events"}
         if op == "record.resample":
@@ -63,9 +80,35 @@ class RunTests(unittest.TestCase):
     def go(self, **kw):
         with tempfile.TemporaryDirectory() as tmp:
             rep = run.Report()
-            r = run.Runner(StubLive(tmp, **kw), rep, tmp, "000000")
+            live = StubLive(tmp, **kw)
+            r = run.Runner(live, rep, tmp, "000000")
             r.run_format("VST3", "VST3", "1.1, 1.2", "1.3", "5")
+            self.live = live
             return rep.rows, r
+
+    def test_rack_is_used_and_addressed(self):
+        rows, r = self.go(rack=True)
+        self.assertEqual([x for x in rows if x[2] != "ok"], [], rows)
+        self.assertEqual(self.live.loaded[0][0], "user_library")
+        self.assertIn("Rack", r.lom_note["VST3"])
+        self.assertTrue(any(op == "clip.envelope" and "chain" in p for op, p in self.live.calls))
+
+    def test_missing_rack_falls_back_to_bare_plugin(self):
+        rows, r = self.go(rack=False)
+        self.assertEqual(self.live.loaded[0][0], "plugins")
+        self.assertIn("nicht in der User Library", r.lom_note["VST3"])
+        self.assertEqual([x for x in rows if x[2] == "nok"], [])
+
+    def test_unconfigured_rack_falls_back(self):
+        rows, r = self.go(rack=True, params=("Device On",), bare_params=("m1", "k1", "Master"))
+        self.assertEqual([p[0] for p in self.live.loaded], ["user_library", "plugins"])
+        self.assertIn("nur 1 Parameter", r.lom_note["VST3"])
+        self.assertEqual([x for x in rows if x[2] != "ok"], [], rows)
+
+    def test_envelope_refused_is_manual(self):
+        rows, _ = self.go(rack=True, refuse_envelope=True)
+        self.assertEqual([x[0] for x in rows if x[2] == "manuell"], ["5.6"])
+        self.assertEqual([x for x in rows if x[2] == "nok"], [])
 
     def test_happy_path_all_ok(self):
         rows, r = self.go()

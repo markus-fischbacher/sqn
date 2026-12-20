@@ -38,9 +38,14 @@ Run it in an otherwise idle Live. It sets tempo 120 and launch quantization "Non
 
 The rest stays manual; the report lists each step with its reason (GUI, hearing decisions, Logic, SQN reports one host program so presets cannot be chosen from outside, Live's API has no pitch-bend envelope).
 
-## The "Konfigurieren" issue
+## The "Konfigurieren" issue and the racks
 
-Live gives a Remote Script only the parameters of a VST3/AU that were *configured* (Configure button), plus "Device On". SQN has 75 host parameters, so a fresh instance probably shows one. This is **not verified in a running Live yet**: `run.py --list-params` prints what the LOM returns and the report records it. If k1/Master/m1 are missing, the parameter steps are reported as `manuell` (not `nok`) and the one-time workaround from `docs/live-test.md` applies.
+Live gives a Remote Script only the parameters of a VST3/AU that were *configured* (Configure button), plus "Device On". SQN has 75 host parameters, so a fresh instance shows one, and plugin-native presets do not keep the configuration. Workaround: two Instrument Racks with SQN configured (Master, m1, k1), saved in the user library as `Presets/Instruments/Instrument Rack/SQN Test VST3` and `SQN Test AU` (how to build them: `docs/live-test.md`).
+
+- `run.py` looks them up with `browser.search {category: "user_library", under: [Presets, Instruments, Instrument Rack]}`, loads the rack and addresses the plugin as device 0 → chain 0 → device 0. Device ops (`device.params`, `device.param`, `clip.envelope`) take optional `chain` and `inner` next to `device` for this.
+- No rack (or the plugin inside shows only "Device On"): falls back to the bare plugin; parameter steps are then `manuell`, not `nok`. The report names the way that was used ("Ladeweg").
+- `run.py --list-params` and `--dry-run` also say whether the rack was found.
+- Not verified in a running Live: that `clip.automation_envelope` works for a plugin parameter inside a rack. If Live refuses, step 5.6 is reported `manuell`.
 
 ## Provenance
 

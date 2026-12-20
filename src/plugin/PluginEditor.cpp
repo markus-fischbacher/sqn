@@ -136,6 +136,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 
     soundView.setViewedComponent (&sound, false);
     soundView.setScrollBarsShown (true, false);
+    soundView.setScrollBarThickness (14);  // content below the fold must be easy to see at the minimum size
+    slotView.setScrollBarThickness (14);
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
@@ -170,8 +172,25 @@ void SqnEditor::paint (juce::Graphics& g)
     g.drawHorizontalLine (getHeight() - 30, 0.0f, static_cast<float> (getWidth()));
 }
 
+void SqnEditor::paintOverChildren (juce::Graphics& g)
+{
+    if (juce::Time::getMillisecondCounterHiRes() >= sizeShownUntil)
+        return;
+    const auto text = juce::String (getWidth()) + juce::String (juce::CharPointer_UTF8 (" \xc3\x97 ")) + juce::String (getHeight());
+    auto r = juce::Rectangle<int> (86, 22).withCentre ({ getWidth() / 2, getHeight() / 2 });
+    g.setColour (ui::col::panel.withAlpha (0.92f));
+    g.fillRoundedRectangle (r.toFloat(), 4.0f);
+    g.setColour (ui::col::accent);
+    g.drawRoundedRectangle (r.toFloat(), 4.0f, 1.0f);
+    g.setColour (ui::col::text);
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawText (text, r, juce::Justification::centred);
+}
+
 void SqnEditor::resized()
 {
+    if (isShowing())
+        sizeShownUntil = juce::Time::getMillisecondCounterHiRes() + 1200.0;
     auto r = getLocalBounds();
     auto head = r.removeFromTop (48).reduced (10, 6);
     auto name = head.removeFromLeft (150);
@@ -313,6 +332,12 @@ void SqnEditor::showMessage (const juce::String& text)
 void SqnEditor::timerCallback()
 {
     meter.update (proc.takePeak(), 1.0f / 30.0f);
+    if (sizeShownUntil > 0.0)
+    {
+        repaint();  // draws the size, and once more to remove it
+        if (juce::Time::getMillisecondCounterHiRes() >= sizeShownUntil)
+            sizeShownUntil = 0.0;
+    }
     if (proc.takeClip() && ! lamp.lit)
     {
         lamp.lit = true;

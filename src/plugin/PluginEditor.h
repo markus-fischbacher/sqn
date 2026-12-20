@@ -40,6 +40,7 @@ public:
     ~SqnEditor() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;  // the size, shown briefly while the window is resized
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
 
@@ -103,6 +104,7 @@ private:
     bool statusHasHelp = false;
     juce::String transient;
     double transientUntil = 0.0;
+    double sizeShownUntil = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnEditor)
 };

@@ -371,6 +371,28 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         CHECK (s.finite && s.peak <= 1.0f && s.peak <= ceilingLin);
     }
 
+    // ---- 1.4 editor through the format wrapper: what size does the plug-in's own view end up with when the host asks for less than the minimum?
+    {
+        auto g = makeRig (t, 48000.0);
+        if (auto* ed = g.p->createEditorAndMakeActive())
+        {
+            std::printf ("  hosted editor: initial %dx%d, resizable %d\n", ed->getWidth(), ed->getHeight(), (int) ed->isResizable());
+            CHECK (ed->getWidth() == 960 && ed->getHeight() == 600);
+            for (auto [w, h] : { std::pair { 800, 500 }, std::pair { 600, 400 }, std::pair { 300, 200 } })
+            {
+                ed->setSize (w, h);
+                pump (50);
+                std::printf ("  hosted editor: host asks %dx%d -> editor is %dx%d\n", w, h, ed->getWidth(), ed->getHeight());
+            }
+            // Informational only: the wrapper's setSize does not go through the plug-in's constrainer (a host's drag does, via checkSizeConstraint).
+            std::printf ("  (the hosted wrapper has no way to show what Live does when the user drags the window)\n");
+            g.p->editorBeingDeleted (ed);
+            delete ed;
+        }
+        else
+            std::printf ("  (no hosted editor available in this environment)\n");
+    }
+
     // ---- block sizes: the same output for 32 / 512 / variable / one call
     {
         std::vector<float> ref;

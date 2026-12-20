@@ -348,7 +348,7 @@ void SqnEditor::presetMenu()
     juce::PopupMenu m;
     int id = 1;
     for (const auto& p : sqn::builtinPresets())
-        m.addItem (id++, juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? p.nameDe : p.nameEn));
+        m.addItem (id++, juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? p.nameDe.c_str() : p.nameEn.c_str()));
     m.addSeparator();
     m.addItem (100, ui::tr ("Patch aus Datei laden …", "Load patch from file …"));
     m.addItem (101, ui::tr ("Patch in Datei speichern …", "Save patch to file …"));

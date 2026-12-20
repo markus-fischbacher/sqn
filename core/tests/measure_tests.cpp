@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -176,9 +177,8 @@ struct Scenario {
 // Click test: renders the scenario, the notes alone (without the event: the first note alone, the second note alone,
 // at the same times) and compares the biggest step in a window around the event. What the notes do on their own
 // (attack, pitch drop) is the allowance; anything above 1.5 x that, and above -54 dBFS, is a click.
-double clickRatio(const sqn::PatchDef& def, const Scenario& sc, double* stepOut, double* allowedOut) {
+double clickRatio(const sqn::PatchDef& def, const Scenario& sc, double* stepOut, double* allowedOut, Options o = refOptions()) {
     const std::vector<Note> notes = notesOf(sc.script);
-    Options o = refOptions();
     o.mode = sc.mode;
     o.tailSeconds = 0.3;
     o.polyphony = sc.steal ? std::max(1, def.unison) : 0;
@@ -310,15 +310,132 @@ void testAliasing() {
     std::printf("  worst over the sweep: 4x %.2f dB, 8x %.2f dB (60 dB goal: 4x %s, 8x %s)\n", worst4, worst8, worst4 <= -60 ? "met" : "missed", worst8 <= -60 ? "met" : "missed");
 }
 
+// ---------------------------------------------------------------- factory presets (preset checklist, PLAN "Produzenten-Review")
+
+#ifdef SQN_PRESETS_DIR
+struct Factory {
+    std::string id;  // file name without extension
+    sqn::PatchDef def;
+    Options opt;     // reference options plus the file's master gain
+};
+
+std::vector<Factory> loadFactory() {
+    std::vector<std::string> files;
+    for (const auto& e : std::filesystem::directory_iterator(SQN_PRESETS_DIR))
+        if (e.path().extension() == sqn::kPatchFileExtension) files.push_back(e.path().string());
+    std::sort(files.begin(), files.end());
+    std::vector<Factory> out;
+    for (const std::string& f : files) {
+        Factory x;
+        x.id = std::filesystem::path(f).stem().string();
+        x.opt = refOptions();
+        const std::string err = loadPatchFile(f, x.def, nullptr, &x.opt);
+        if (!err.empty()) std::printf("FAIL: %s\n", err.c_str());
+        CHECK(err.empty());
+        out.push_back(std::move(x));
+    }
+    CHECK(out.size() >= 5);
+    return out;
+}
+
+// Second-order low-pass (RBJ cookbook, Butterworth), run twice = 4th order, 24 dB per octave.
+std::vector<double> lowpass150(const std::vector<float>& x, double sr) {
+    const double w = 2 * kPi * 150.0 / sr, c = std::cos(w), al = std::sin(w) / (2 * std::sqrt(0.5));
+    const double b0 = (1 - c) / 2, b1 = 1 - c, b2 = b0, a0 = 1 + al, a1 = -2 * c, a2 = 1 - al;
+    std::vector<double> y(x.begin(), x.end());
+    for (int pass = 0; pass < 2; ++pass) {
+        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (double& v : y) {
+            const double in = v, out = (b0 * in + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+            x2 = x1, x1 = in, y2 = y1, y1 = out, v = out;
+        }
+    }
+    return y;
+}
+
+void testFactoryPresets() {
+    std::printf("factory presets (checklist; level targets are provisional, see docs/messwerte-phase1.md):\n");
+    const Scenario scs[] = {
+        {"poly retrigger", "0 C2 100 1.5; 0.5 C2 100 1.0", sqn::VoiceMode::Poly, false, false},
+        {"voice steal", "0 C2 100 1.5; 0.5 G2 100 1.0", sqn::VoiceMode::Poly, true, false},
+        {"note-off", "0 C2 100 0.5", sqn::VoiceMode::Poly, false, true},
+    };
+    for (const Factory& fp : loadFactory()) {
+        std::printf(" %s:\n", fp.id.c_str());
+        // Test note (C3, velocity 100, 2 s): finite, under the ceiling, no DC.
+        Options o = fp.opt;
+        o.tailSeconds = 0.5;
+        const Report t = measure(renderNotes(fp.def, notesOf("0 C3 100 2"), o));
+        std::printf("  test note: peak %.2f dBFS, LUFS %.1f, DC %.1e / %.1e\n", t.peakDb, t.lufs, t.dcLeft, t.dcRight);
+        CHECK(t.nanCount == 0 && t.infCount == 0 && std::pow(10.0, t.peakDb / 20.0) <= kCeiling + 1e-6);
+        CHECK(std::fabs(t.dcLeft) < kDcLimit && std::fabs(t.dcRight) < kDcLimit);
+        CHECK(t.lufs > -40.0);  // not silent
+
+        // Mono compatibility below 150 Hz: a chord of low notes, both channels low-passed. The mono sum may lose at most 1 dB
+        // against the average power of the two channels (PLAN: "Kompatibilitaetstest").
+        const Audio low = renderNotes(fp.def, notesOf("0 C1 100 1.5; 0 G1 100 1.5; 0 C2 100 1.5; 0 E2 100 1.5"), o);
+        const auto l = lowpass150(low.l, low.sampleRate), r = lowpass150(low.r, low.sampleRate);
+        double el = 0, er = 0, em = 0, elr = 0;
+        for (size_t i = 4800; i < l.size(); ++i) el += l[i] * l[i], er += r[i] * r[i], em += 0.25 * (l[i] + r[i]) * (l[i] + r[i]), elr += l[i] * r[i];
+        const double lossDb = 10.0 * std::log10(std::max(1e-30, em / ((el + er) / 2)));
+        const double corr = elr / std::sqrt(std::max(1e-30, el * er));
+        std::printf("  mono below 150 Hz: sum %.2f dB vs channel power, correlation %.3f\n", lossDb, corr);
+        CHECK(el + er > 1e-9 && lossDb > -1.0);
+
+        // Retrigger and note-off clicks (same detector as above). Known: unison with stereo width steals with a step (docs).
+        for (const Scenario& sc : scs) {
+            double step = 0, allowed = 0;
+            const double ratio = clickRatio(fp.def, sc, &step, &allowed, fp.opt);
+            // Known: (pad) the unison crossover tail, see docs; (init) the 2 ms linear fade of a loud, sustained low sine ends in a
+            // slope kink of -46 dBFS (second difference), no jump. Both are bounded "not worse than today", scaled by the master gain
+            // relative to the default -6.02 dB (the earlier measurements ran at the default).
+            const bool stealCase = std::string(sc.name) == "voice steal";
+            const double limit = fp.id == "pad" ? 0.03 : 0.005;
+            const bool known = stealCase && (fp.id == "pad" || fp.id == "init");
+            const double scale = std::pow(10.0, (static_cast<double>(fp.opt.masterGainDb) + 6.0206) / 20.0);
+            std::printf("  %-15s step %.5f  allowed %.5f  ratio %.2f%s\n", sc.name, step, allowed, ratio,
+                        known && ratio > 1.0 ? (fp.id == "pad" ? "  KNOWN ISSUE (unison crossover tail)" : "  KNOWN (fade kink)") : "");
+            CHECK(known ? step / scale < limit : ratio <= 1.0);
+        }
+
+        // Note range C-1 (0) to C8 (108), velocity 1 and 127: finite and under the ceiling.
+        double worst = -200;
+        long long bad = 0;
+        for (int note = 0; note <= 108; note += 12)
+            for (double vel : {1.0, 127.0}) {
+                Options on = fp.opt;
+                on.tailSeconds = 0.2;
+                const Report rr = measure(renderNotes(fp.def, {Note{0.0, 0.4, note, vel}}, on));
+                bad += rr.nanCount + rr.infCount + (std::pow(10.0, rr.peakDb / 20.0) > kCeiling + 1e-6 ? 1 : 0);
+                worst = std::max(worst, rr.peakDb);
+            }
+        std::printf("  range C-1..C8: worst peak %.2f dBFS, bad renders %lld\n", worst, bad);
+        CHECK(bad == 0);
+
+        // 44.1 and 96 kHz sound the same as 48 kHz (loudness and spectral centroid, same limits as above).
+        const Audio base = renderNotes(fp.def, notesOf("ref"), fp.opt);
+        const Report br = measure(base);
+        const double bc = centroid(base);
+        for (double sr : {44100.0, 96000.0}) {
+            Options os = fp.opt;
+            os.sampleRate = sr;
+            const Audio a = renderNotes(fp.def, notesOf("ref"), os);
+            const Report rr = measure(a);
+            const double c = centroid(a);
+            std::printf("  %6.0f Hz: LUFS %+.2f dB, centroid %+.1f %%\n", sr, rr.lufs - br.lufs, 100.0 * (c / bc - 1.0));
+            CHECK(rr.nanCount == 0 && std::fabs(rr.lufs - br.lufs) < kLevelTolDb && std::fabs(c / bc - 1.0) < kCentroidTol);
+        }
+    }
+}
+#endif
+
 // ---------------------------------------------------------------- reference renders
 
 #ifdef SQN_RENDERS_DIR
-void testReferences() {
-    std::printf("reference renders (%s):\n", SQN_RENDERS_DIR);
-    for (const auto& def : sqn::referencePatches()) {
-        const Options o = refOptions();
+void checkReference(const std::string& name, const sqn::PatchDef& def, const Options& o) {
+    {
         const Report r = measure(renderNotes(def, notesOf("ref"), o));
-        const std::string path = std::string(SQN_RENDERS_DIR) + "/" + def.name + ".json";
+        const std::string path = std::string(SQN_RENDERS_DIR) + "/" + name + ".json";
         std::ifstream f(path);
         std::stringstream ss;
         ss << f.rdbuf();
@@ -328,7 +445,7 @@ void testReferences() {
         char now[32];
         std::snprintf(now, sizeof now, "%016llx", static_cast<unsigned long long>(r.hash));
         const bool ok = jsonValue(stored, "hash", hash) && hash == now;
-        std::printf("  %-5s hash %s, stored %s%s\n", def.name.c_str(), now, hash.c_str(), ok ? "" : "  MISMATCH (re-approve on purpose: target approve_renders)");
+        std::printf("  %-5s hash %s, stored %s%s\n", name.c_str(), now, hash.c_str(), ok ? "" : "  MISMATCH (re-approve on purpose: target approve_renders)");
         CHECK(ok);
         // The numbers in the file (dB values) must still match: they are what the protocol quotes. Tolerance 0.02 dB because
         // the analysis (not the sound) uses double precision library math (log10, sin) that may differ in the last digits.
@@ -339,6 +456,15 @@ void testReferences() {
         }
     }
 }
+
+void testReferences() {
+    std::printf("reference renders (%s):\n", SQN_RENDERS_DIR);
+    for (const auto& def : sqn::referencePatches()) checkReference(def.name, def, refOptions());
+#ifdef SQN_PRESETS_DIR
+    for (const Factory& f : loadFactory()) checkReference("factory-" + f.id, f.def, f.opt);
+#endif
+}
+
 #endif
 
 }  // namespace
@@ -347,6 +473,9 @@ int main() {
     testToolPieces();
     testLevelDc();
     testClicks();
+#ifdef SQN_PRESETS_DIR
+    testFactoryPresets();
+#endif
     testSampleRates();
     testBlocks();
     testAliasing();

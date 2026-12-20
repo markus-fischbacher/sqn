@@ -39,17 +39,19 @@ std::vector<HelpLine> parseHelpMarkdown(std::string_view md);
 // Knobs that matter in the UI: read by a formula (after constant binding) as `k1`..`k64`, or bound to a constant. Ascending, 0-based.
 std::vector<int> usedKnobs(const Document& d);
 
-// Built-in presets (kick, bass, pad from the reference patches, plus Init). `id` is stable, the names are shown in the UI.
+// Built-in presets: the factory files in presets/factory/*.sqnpatch, embedded at build time (Init first). `id` is the
+// file name without extension and stays stable; the name shown in the UI is the patch name from the file (both
+// languages for now). `file` is the embedded file text.
 struct BuiltinPreset {
     const char* id;
-    const char* nameDe;
-    const char* nameEn;
+    std::string nameDe, nameEn;
     Document doc;
+    const char* file;
 };
 const std::vector<BuiltinPreset>& builtinPresets();
 
-// "Sofort Ton": what a new instance loads. A sine with a little second harmonic and a short attack/release envelope.
-// k1 level, k2 harmonic, k3 release speed. Peak about -12 dBFS at the default master gain (measured in the test).
+// "Sofort Ton": what a new instance loads, the Init factory preset (presets/factory/init.sqnpatch). A sine with a
+// little second harmonic and a short attack/release envelope. k1 level, k2 harmonic, k3 release speed.
 Document initDocument();
 
 }  // namespace sqn

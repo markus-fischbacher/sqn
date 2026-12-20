@@ -11,14 +11,17 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <limits>
 #include <random>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include "sqn/document.h"
 #include "sqn/engine.h"
 #include "sqn/exec.h"
+#include "sqn/patch_file.h"
 
 namespace render {
 
@@ -92,6 +95,7 @@ struct Options {
     sqn::EvalMode eval = sqn::EvalMode::Block;
     int polyphony = 0;            // 0 = engine default
     sqn::VoiceMode mode = sqn::VoiceMode::Poly;
+    float masterGainDb = std::numeric_limits<float>::quiet_NaN();  // NaN = engine default; presets set it (loadPatchFile)
 };
 
 // Options of the reference renders (core/tests/renders): the benchmark setup, 2 s at 48 kHz in blocks of 128, so the
@@ -145,6 +149,7 @@ Audio renderEvents(const sqn::PatchDef& def, const std::vector<TimedEvent>& ev, 
     synth.setEvalMode(o.eval);
     synth.setVoiceMode(o.mode);
     if (o.polyphony > 0) synth.setPolyphony(o.polyphony);
+    if (std::isfinite(o.masterGainDb)) synth.setMasterGainDb(o.masterGainDb);
     configure(synth);
     synth.setPatch(sqn::compilePatch(def).patch);
 
@@ -362,6 +367,23 @@ inline bool jsonValue(const std::string& text, const std::string& key, std::stri
     while (e < text.size() && text[e] != (quoted ? '"' : ',') && text[e] != '\n') ++e;
     out = text.substr(i, e - i);
     return true;
+}
+
+// ---------------------------------------------------------------- patch files
+
+// Reads a .sqnpatch. Fills the engine description and the document; `o` (if given) gets the file's master gain, so the
+// render sounds like the plugin. Returns an error text, empty if ok.
+inline std::string loadPatchFile(const std::string& path, sqn::PatchDef& def, sqn::Document* docOut = nullptr, Options* o = nullptr) {
+    std::ifstream pf(path, std::ios::binary);
+    std::ostringstream bytes;
+    bytes << pf.rdbuf();
+    if (!pf) return "cannot read " + path;
+    const sqn::ParseResult pr = sqn::parsePatch(bytes.str());
+    if (!pr.ok) return path + ": " + (pr.errors.empty() ? "invalid patch" : pr.errors[0].code);
+    def = sqn::toPatchDef(pr.doc);
+    if (o) o->masterGainDb = static_cast<float>(pr.doc.setting(sqn::Setting::MasterGainDb));
+    if (docOut) *docOut = pr.doc;
+    return "";
 }
 
 // ---------------------------------------------------------------- WAV (32-bit float, stereo)

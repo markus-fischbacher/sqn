@@ -1,0 +1,17 @@
+{
+  "patch": "factory-kick",
+  "script": "ref",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -1.2137,
+  "true_peak_dbfs": -1.2130,
+  "lufs_integrated": -8.5425,
+  "rms_dbfs": -13.9383,
+  "dc_left": -37.4481,
+  "dc_right": -37.4481,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "195452539d54e37b"
+}

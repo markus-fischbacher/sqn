@@ -1,0 +1,17 @@
+{
+  "patch": "factory-init",
+  "script": "ref",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -1.6625,
+  "true_peak_dbfs": -1.6624,
+  "lufs_integrated": -7.6600,
+  "rms_dbfs": -9.5462,
+  "dc_left": -2791.5819,
+  "dc_right": -2791.5819,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "8fff633e2261637f"
+}

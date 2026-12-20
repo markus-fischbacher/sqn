@@ -1,0 +1,17 @@
+{
+  "patch": "factory-arp",
+  "script": "ref",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -3.1564,
+  "true_peak_dbfs": -3.1564,
+  "lufs_integrated": -20.0850,
+  "rms_dbfs": -23.5936,
+  "dc_left": -8.1664,
+  "dc_right": -8.1664,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "12a5ade91dea434b"
+}

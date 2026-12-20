@@ -1,0 +1,17 @@
+{
+  "patch": "factory-pad",
+  "script": "ref",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -3.1445,
+  "true_peak_dbfs": -3.1445,
+  "lufs_integrated": -14.5610,
+  "rms_dbfs": -16.6949,
+  "dc_left": 2.2970,
+  "dc_right": 55.8149,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "d6e0728f063c530e"
+}

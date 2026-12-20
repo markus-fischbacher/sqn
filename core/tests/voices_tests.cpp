@@ -490,7 +490,7 @@ void testLegato() {
     rig.run(1);
     v = rig.heldVoice();
     CHECK(rig.held() == 1 && rig.s.activeVoices() == 1);
-    CHECK(v.gate && v.tSamples == 4801 && v.tOffSamples == 0 && v.note == 72 && std::fabs(v.velocity - 0.9f) < 1e-6f);
+    CHECK(v.gate && v.tSamples == 4801 && v.tOffSamples == 0 && v.note == 72 && std::fabs(v.velocity - 0.5f) < 1e-6f);  // vel stays that of the first note
     rig.run(2399);  // 50 ms: halfway (constant time, linear in semitones)
     v = rig.heldVoice();
     CHECK(std::fabs(v.semis - 66.0f) < 0.01f);
@@ -548,6 +548,18 @@ void testLegato() {
         f.run(9600);
         CHECK(close(estimateFreq(f.out, a, f.out.size(), kSr), 440.0, 0.01));
     }
+    // vel stays that of the first note, so a vel-dependent amplitude does not step at the transition.
+    Rig vr(probePatch("sin1(ph) * vel"));
+    vr.s.setVoiceMode(VoiceMode::Legato);
+    vr.s.noteOn(69, 0.8f);
+    vr.run(4800);
+    const size_t v0 = vr.out.size();
+    vr.s.noteOn(69 + 12, 0.1f);
+    vr.run(4800);
+    float pk0 = 0.0f, pk1 = 0.0f;
+    for (size_t i = v0 - 960; i < v0; ++i) pk0 = std::max(pk0, std::fabs(vr.out[i]));
+    for (size_t i = v0; i < v0 + 960; ++i) pk1 = std::max(pk1, std::fabs(vr.out[i]));
+    CHECK(vr.heldVoice().velocity == 0.8f && pk1 > 0.8f * pk0);
     // Poly mode ignores the glide time.
     Rig poly(probePatch());
     poly.s.setGlideTime(1.0f);

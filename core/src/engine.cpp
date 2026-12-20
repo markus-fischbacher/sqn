@@ -334,7 +334,7 @@ void Synth::handleNoteOn(int note, float velocity) {
         if (v.active && v.mono && v.gate && !v.fading) anyHeld = true;
     if (voiceMode_ == VoiceMode::Legato && anyHeld) {
         for (Voice& v : voices_)
-            if (v.active && v.mono && v.gate && !v.fading) glideTo(v, note, velocity);
+            if (v.active && v.mono && v.gate && !v.fading) glideTo(v, note);
         return;
     }
     for (Voice& v : voices_)
@@ -356,7 +356,7 @@ void Synth::handleNoteOff(int note) {
                 if (voiceMode_ == VoiceMode::Legato) {
                     bool any = false;
                     for (Voice& v : voices_)
-                        if (v.active && v.mono && v.gate && !v.fading) glideTo(v, h.note, h.velocity), any = true;
+                        if (v.active && v.mono && v.gate && !v.fading) glideTo(v, h.note), any = true;
                     if (any) return;
                 } else {
                     for (Voice& v : voices_)
@@ -445,9 +445,8 @@ void Synth::startNote(int note, float velocity, bool mono) {
 }
 
 // Legato transition: the same voice plays on with a new pitch. Nothing restarts.
-void Synth::glideTo(Voice& v, int note, float velocity) {
-    v.note = note;
-    v.velocity = velocity;
+void Synth::glideTo(Voice& v, int note) {
+    v.note = note;  // vel keeps the value of the note that started the voice (no step in Amp formulas, no click)
     v.semisTarget = static_cast<float>(note);
     if (glideSeconds_ > 0.0f) {
         v.glideLeft = std::max(1, static_cast<int>(std::lround(static_cast<double>(glideSeconds_) * sampleRate_)));

@@ -239,7 +239,7 @@ Die Engine kennt drei Modi. Einstellungen (Plugin, nicht Formel): Modus, Glide-Z
 | `t` | Sekunden seit dem Anschlag der Stimme | wie Poly: jede neue Taste startet die Stimme neu, `t` beginnt bei 0 | läuft bei einem überlappenden Anschlag **weiter**, neu bei 0 nur wenn vorher keine Taste gehalten war |
 | `t_off` | 0 solange gehalten, danach Sekunden seit dem Loslassen | wie Poly (die abgelöste Stimme blendet in 2 ms aus) | bleibt 0 bei einem überlappenden Anschlag und beim Zurückfallen auf eine noch gehaltene Taste, zählt erst nach dem Loslassen der letzten Taste |
 | `gate` | 1 solange die Taste gehalten wird | 1 solange irgendeine Taste gehalten wird, Neustart der Stimme bei jedem Wechsel | bleibt 1 solange irgendeine Taste gehalten wird, auch beim Wechsel |
-| `note`, `vel` | Taste und Anschlagstärke | die der gerade klingenden Taste | wechseln beim Übergang **sofort** auf die neue Taste (`note` springt, `freq` gleitet) |
+| `note`, `vel` | Taste und Anschlagstärke | die der gerade klingenden Taste | `note` wechselt beim Übergang **sofort** auf die neue Taste (`freq` gleitet), `vel` behält den Wert der Note, die die Stimme gestartet hat (kein Sprung in Amp-Formeln, kein Knacken) |
 | `freq` | Grundfrequenz mit Pitch-Bend | wie Poly | gleitet in der Glide-Zeit zur neuen Tonhöhe |
 | Zustand (`integ`, `delay`, `smooth`, `hold`) | leer bei jedem Anschlag | leer bei jedem Anschlag (neue Stimme) | läuft beim Übergang weiter, leer nur beim ersten Anschlag nach Stille |
 

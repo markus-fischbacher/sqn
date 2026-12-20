@@ -39,8 +39,8 @@ inline constexpr double kControlRateHz = 1500.0;
 //           (the old voice fades in 2 ms, the new one starts with t = 0). Releasing the sounding note while others
 //           are held retriggers the most recent held one. No glide.
 //   Legato: like Mono, but a new note (or the return to a held note) while a key is held starts no new note:
-//           `t` keeps running, `gate` stays 1, `t_off` stays 0, stateful operators keep their state, `note` and `vel`
-//           change to the new key and `freq` glides to the new pitch in the glide time (constant time, linear in
+//           `t` keeps running, `gate` stays 1, `t_off` stays 0, stateful operators keep their state, `note`
+//           changes to the new key, `vel` keeps the value of the note that started the voice and `freq` glides to the new pitch in the glide time (constant time, linear in
 //           semitones). The first note after silence has no glide.
 enum class VoiceMode : uint8_t { Poly, Mono, Legato };
 
@@ -247,7 +247,7 @@ private:
     void handleNoteOff(int note);
     void handleAllNotesOff();
     void startNote(int note, float velocity, bool mono);
-    void glideTo(Voice& v, int note, float velocity);
+    void glideTo(Voice& v, int note);
     void releaseVoice(Voice& v);
     void stealOldest(int keep);
     void computeBend(int n);

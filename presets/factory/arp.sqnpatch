@@ -4,7 +4,7 @@
   "languageVersion": 1,
   "name": "Arp",
   "meta": {
-    "description": "Euclidean 7-of-16 rhythm (Gate) stepping through a minor-seventh arpeggio (Pitch), locked to the song position. Hold a chord: every note plays the pattern. k1 step decay, k2 and k3 filter base and pluck, k4 pluck speed.",
+    "description": "Euclidean 7-of-16 rhythm (Gate) stepping up and down the C natural minor scale in thirds (Note-Index: scale degrees 0 2 4 6 7 6 4 2), locked to the song position. Hold a chord: every note plays the pattern. k1 step decay, k2 and k3 filter base and pluck, k4 pluck speed.",
     "tags": ["arp", "sequence"]
   },
   "settings": {
@@ -20,13 +20,15 @@
     "filter_type": 0,
     "master_gain_db": -6.020599913279624,
     "limiter_ceiling_db": -1,
-    "patch_gain_db": 6.71
+    "patch_gain_db": 6.58,
+    "scale": 2,
+    "scale_root": 0
   },
   "slots": [
     {"id": 1, "role": "gate", "formula": "floor((mod(floor(beat * 4), 16) + 1) * 7 / 16) - floor(mod(floor(beat * 4), 16) * 7 / 16)"},
-    {"id": 2, "role": "pitch", "formula": "select(4 - abs(mod(floor(beat * 4), 8) - 4) < 1, 0, select(4 - abs(mod(floor(beat * 4), 8) - 4) < 2, 3, select(4 - abs(mod(floor(beat * 4), 8) - 4) < 3, 7, select(4 - abs(mod(floor(beat * 4), 8) - 4) < 4, 10, 12))))"},
+    {"id": 2, "role": "note_index", "formula": "min(2 * (4 - abs(mod(floor(beat * 4), 8) - 4)), 7)"},
     {"id": 3, "role": "amp", "formula": "min(frac(beat * 4) * 200, 1) * clamp((0.7 - frac(beat * 4)) * 30, 0, 1) * exp(-frac(beat * 4) * k1) * (gate + (1 - gate) * exp(-t_off * 30))"},
-    {"id": 4, "role": "osc", "formula": "0.45 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph) + 0.25 * sin(4 * tau * ph))", "pitchSource": 2},
+    {"id": 4, "role": "osc", "formula": "0.45 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph) + 0.25 * sin(4 * tau * ph))"},
     {"id": 5, "role": "filter", "formula": "k2 + k3 * exp(-frac(beat * 4) * k4)"}
   ],
   "knobs": {

@@ -74,6 +74,7 @@ add_library(sqn_core STATIC
     src/document.cpp
     src/commands.cpp
     src/session.cpp
+    src/cost.cpp
     src/host_params.cpp
     src/json.cpp
     src/patch_file.cpp
@@ -132,6 +133,12 @@ add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_S
 add_executable(sqn_rtsan_tests tests/rtsan_test.cpp)
 target_link_libraries(sqn_rtsan_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_rtsan_tests COMMAND sqn_rtsan_tests)
+
+# Cost rule: estimate, limit on voices, rejection, Session status (package 3). Calibration is local: sqn_bench --cost.
+add_executable(sqn_cost_tests tests/cost_tests.cpp)
+target_link_libraries(sqn_cost_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_cost_tests PRIVATE bench)
+add_test(NAME sqn_cost_tests COMMAND sqn_cost_tests)
 
 # Host parameter list: IDs and order are frozen (core/tests/host_param_ids.txt).
 add_executable(sqn_host_params_tests tests/host_params_test.cpp)

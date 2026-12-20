@@ -37,6 +37,8 @@ enum class ErrorId : uint16_t {
     BadPitchSource = 30,  // SQN-P030
     BadOversampling = 31,  // SQN-P031
     DelayMemoryTooLarge = 32,  // SQN-P032
+    PatchTooExpensive = 33,  // SQN-P033
+    VoicesLimited = 34,  // SQN-P034
     CmdSlotNotFound = 1001,  // SQN-C001
     CmdIndexOutOfRange = 1002,  // SQN-C002
     CmdSlotLimit = 1003,  // SQN-C003
@@ -257,6 +259,16 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Die Delays dieses Patches brauchen zu viel Speicher. Nimm weniger Delays oder setze sie in Slots mit langsamer Rechenrate",
      "The delays of this patch need too much memory. Use fewer delay operators or put them in control-rate slots",
      nullptr, "patch_14_delays", 0, nullptr, "", false},
+    {ErrorId::PatchTooExpensive, "SQN-P033", "patch_too_expensive", "",
+     "Patch zu rechenintensiv", "Patch too demanding",
+     "Dieser Patch ist zu rechenintensiv: Schon eine einzelne Stimme braucht mehr als das ganze Rechenbudget",
+     "This patch is too demanding: a single voice alone needs more than the whole compute budget",
+     nullptr, "patch_too_expensive", 0, nullptr, "", false},
+    {ErrorId::VoicesLimited, "SQN-P034", "voices_limited", "max",
+     "Stimmenzahl gesenkt (Rechenlast)", "Voice count lowered (compute load)",
+     "Dein Patch ist rechenintensiv: SQN spielt höchstens {max} Stimmen gleichzeitig",
+     "Your patch is demanding: SQN plays at most {max} voices at the same time",
+     nullptr, "patch_limited", 0, nullptr, "1", false},
     {ErrorId::CmdSlotNotFound, "SQN-C001", "cmd_slot_not_found", "slot",
      "Slot nicht gefunden", "Slot not found",
      "Es gibt keinen Slot mit der Kennung {slot}",

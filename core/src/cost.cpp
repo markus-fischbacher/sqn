@@ -1,0 +1,109 @@
+#include "sqn/cost.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace sqn::cost {
+
+// Measured on the real engine (32 voices, block mode, own math, Apple M3 Pro, `sqn_bench --cost-ops`), see core/README.md.
+// Each value is the cost of one executed instruction with everything else in the probe formula subtracted. Cheap
+// instructions cost the same dispatch (about 0.2 ns audio), so they share one line. A function that works on many
+// samples at once is much cheaper per sample than the single-value cost in `sqn_bench --functions` suggests.
+OpCost opCost(Op op) {
+    switch (op) {
+        case Op::Copy: case Op::Neg: case Op::Add: case Op::Sub: case Op::Mul: case Op::Min: case Op::Max:
+        case Op::Lt: case Op::Le: case Op::Gt: case Op::Ge: case Op::Eq: case Op::Ne: case Op::Clamp: case Op::Select:
+            return {0.20, 0.9};
+        case Op::Abs: return {0.35, 0.9};
+        case Op::Sign: return {0.45, 1.1};
+        case Op::Sqrt: return {0.5, 1.4};
+        case Op::Div: return {0.8, 1.4};
+        case Op::Floor: return {0.9, 1.4};
+        case Op::Frac: return {1.0, 1.4};
+        case Op::Ceil: return {1.1, 1.6};
+        case Op::Round: return {1.5, 1.7};
+        case Op::Mod: return {1.6, 3.0};
+        case Op::Tri: return {1.7, 1.6};
+        case Op::Saw: return {1.2, 1.2};
+        case Op::Sqr: case Op::Wrapdist: return {1.0, 1.9};
+        case Op::Smoothstep: return {1.0, 1.7};
+        case Op::Log: return {2.6, 2.8};
+        case Op::Log2: return {2.9, 3.2};
+        case Op::Exp2: return {3.1, 3.6};
+        case Op::Exp: return {3.6, 4.4};
+        case Op::Db: return {3.4, 4.0};
+        case Op::Ftom: return {3.5, 4.3};
+        case Op::Arctan: return {3.6, 4.1};
+        case Op::Sin: return {3.7, 4.4};
+        case Op::Gauss: return {3.7, 6.2};
+        case Op::Cos: return {3.9, 4.0};
+        case Op::Mtof: return {3.9, 4.6};
+        case Op::Arccos: return {4.8, 5.7};
+        case Op::Arcsin: return {5.5, 6.0};
+        case Op::Tanh: return {5.4, 5.8};
+        case Op::Sin1: return {6.7, 6.6};
+        case Op::Cos1: return {7.1, 7.2};
+        case Op::Tan: return {8.3, 9.0};
+        case Op::Pow: return {9.5, 12.0};
+        case Op::TanhAdaa: return {7.5, 5.8};   // only emitted in Shaper slots (audio rate); the control value is for completeness
+        case Op::ClampAdaa: return {3.8, 1.0};
+        // Operators with state: the probes (one op type, 16 in a slot) give 1.5 / 2.0 / 4.7 / 0.3 ns, but in a whole patch
+        // the per-voice state and the delay rings (up to 1 MiB per voice) fall out of the cache; the table has +50 %.
+        case Op::Integ: return {2.3, 1.5};
+        case Op::Delay: return {3.2, 3.2};
+        case Op::Smooth: return {7.0, 3.5};
+        case Op::Hold: return {0.5, 1.5};
+    }
+    return {12.0, 14.0};  // an unknown instruction counts as expensive, never as free
+}
+
+const Model& model() {
+    static constexpr Model m = {1.15, 5.0, 2.2, 0.6, 9.0, 7.5, {0.0, 3.0, 7.5, 27.5}, {0.0, 3.5, 5.8, 8.0}};
+    return m;
+}
+
+int voicesFor(double perVoice) {
+    if (!(perVoice > 0.0)) return kProductPolyphony;
+    if (perVoice > kBudget) return 0;
+    return static_cast<int>(std::clamp(std::floor(kBudget / perVoice), 1.0, static_cast<double>(kProductPolyphony)));  // clamp before the cast: a tiny cost gives a huge quotient
+}
+
+Estimate estimate(const Patch& p) {
+    const Model& m = model();
+    Estimate e;
+    double sum = m.voice;
+    double worst = -1.0;
+    for (int s = 0; s < static_cast<int>(p.slots.size()); ++s) {
+        const CompiledSlot& cs = p.slots[static_cast<size_t>(s)];
+        double slot = 0.0;
+        if (cs.audioRate) {
+            double instr = 0.0;
+            for (const Instr& in : cs.program.code) instr += opCost(in.op).audio;
+            const double factor = static_cast<double>(1 << cs.osLog2);  // the Shaper runs this many times per output sample
+            slot = m.audioSlot + instr * factor;
+            if (cs.role == Role::Shaper && cs.osLog2 > 0) {
+                int audioInputs = 0;
+                for (uint8_t id : cs.program.inputIds)
+                    if (id >= kInSlot0 && static_cast<size_t>(id - kInSlot0) < p.slots.size() && p.slots[static_cast<size_t>(id - kInSlot0)].audioRate) ++audioInputs;
+                slot += m.oversample[cs.osLog2] + m.oversampleInput[cs.osLog2] * audioInputs;
+            }
+        } else {
+            double instr = 0.0;
+            for (const Instr& in : cs.program.code) instr += opCost(in.op).control;
+            slot = m.controlSlot + instr / kReferencePeriod;
+        }
+        sum += slot;
+        if (slot > worst) {
+            worst = slot;
+            e.worstSlot = s;
+        }
+    }
+    if (p.filterSlot >= 0) sum += m.filter;
+    if (p.unison > 1 && p.unisonWidth > 0.0f) sum += m.crossover;
+    e.perVoice = sum * m.safety;
+    e.maxVoices = voicesFor(e.perVoice);
+    e.rejected = e.maxVoices == 0;
+    return e;
+}
+
+}  // namespace sqn::cost

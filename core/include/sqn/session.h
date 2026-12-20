@@ -26,7 +26,15 @@ struct SlotProblem {
     std::vector<Diagnostic> errors;  // positions refer to the text as typed (bound constants make no difference)
     bool usingFallback = false;
 };
+// Cost rule (cost.h, SPEC "Rechenkosten und Stimmenzahl"): what the published patch costs and how many voices fit.
+struct CostStatus {
+    double costPerVoice = 0.0;  // model ns per voice and output sample (reference machine), 0 = nothing published
+    int maxVoices = kProductPolyphony;  // the patch allows at most this many voices (1..32), unison voices count
+    bool limited = false;       // maxVoices is below the Polyphony setting: the yellow message SQN-P034 applies
+};
 struct CompileStatus {
+    CostStatus cost;
+    Diagnostic limitNote;  // SQN-P034 (yellow), only meaningful if cost.limited
     bool published = false;  // a snapshot of the current document went to the audio thread
     std::vector<SlotProblem> slots;     // only slots with errors
     std::vector<Diagnostic> patch;      // patch-level errors (no Osc slot, two Amp slots, ...): nothing is published

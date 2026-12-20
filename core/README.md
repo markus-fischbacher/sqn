@@ -10,8 +10,8 @@ Phase 0 prototype (`prototypes/interpreter/`, history kept) without behaviour ch
 | Path | Content |
 | --- | --- |
 | `include/sqn/` | public headers, included as `#include "sqn/engine.h"` |
-| `src/` | implementation (`formula`, `exec`, `engine`, `patches`, `document`, `commands`, `session`) |
-| `tests/` | `sqn_core_tests` (ctest): unit, fuzz, determinism, no-allocation, executor equality, block-size independence; `sqn_voices_tests`: voices, modes, glide, pitch bend, tuning, beat counter, events; `sqn_sound_tests`: filter response, unison, output stage, limiter, automatic oversampling; `sqn_measure_tests`: level, DC, clicks, sample rates, block sizes, aliasing sweep, reference renders (`tests/renders/`); `sqn_rtsan_tests`: process() in a real-time scope (RealtimeSanitizer with `-DSQN_RTSAN=ON`, clang >= 20) |
+| `src/` | implementation (`formula`, `exec`, `engine`, `cost`, `patches`, `document`, `commands`, `session`) |
+| `tests/` | `sqn_cost_tests` (cost rule), `sqn_core_tests` (ctest): unit, fuzz, determinism, no-allocation, executor equality, block-size independence; `sqn_voices_tests`: voices, modes, glide, pitch bend, tuning, beat counter, events; `sqn_sound_tests`: filter response, unison, output stage, limiter, automatic oversampling; `sqn_measure_tests`: level, DC, clicks, sample rates, block sizes, aliasing sweep, reference renders (`tests/renders/`); `sqn_rtsan_tests`: process() in a real-time scope (RealtimeSanitizer with `-DSQN_RTSAN=ON`, clang >= 20) |
 | `bench/` | `sqn_bench`: CPU benchmark, aliasing measurement, render hashes |
 | `tools/` | `design_halfband.py` (halfband filter design), `gen_errors.py` (error catalogue generator), `sqn_render` (offline render CLI: patch + note script to WAV + report) with `render_lib.h` (renderer, BS.1770 loudness, true peak, WAV writer; also used by the measurement tests) |
 | `errors/` | `errors.json`: the one source of all error IDs and texts (DE + EN) |
@@ -45,6 +45,70 @@ cmake --build build --target approve_renders    # re-approve core/tests/renders/
 ```
 
 Measured values, thresholds and reasons: [`docs/messwerte-phase1.md`](../docs/messwerte-phase1.md).
+
+## Cost rule (package 3)
+
+Spec (German, authoritative): [SPEC, "Rechenkosten und Stimmenzahl"](../docs/SPEC-formelsprache-v1.0.md). `cost.h` / `cost.cpp`.
+
+`compilePatch()` estimates the cost of one voice from the compiled instructions (`cost::estimate`) and stores it in `Patch::costPerVoice`
+and `Patch::maxVoices`. The estimate is a deterministic model (no clock, no machine data): **model ns per voice and output sample on
+the reference machine (M3 Pro, 48 kHz)**. Budget: 32 voices at 48 kHz / 128 samples under 25 % of one core = 5208 ns per output sample for all
+voices (`cost::kBudget`).
+
+- `cost = 1.15 * (voice 5.0 + audio slots 2.2 + control slots 0.6 + filter 9.0 + unison crossover 7.5 + instruction weights)`. An audio-rate
+  instruction counts its weight per sample, in a Shaper at oversampling N N times (plus the halfband chain 3.0 / 7.5 / 27.5 ns and 3.5 / 5.8 / 8.0 ns per
+  audio-rate slot it reads at 2x / 4x / 8x). A control-rate instruction counts its per-tick weight divided by the control period (32).
+- Weights per instruction: `opCost(Op)` in `cost.cpp` (audio, control). Stateful operators have +50 % over the measured probe (state and delay rings fall out of the cache).
+- `maxVoices = floor(5208 / cost)` clamped to 1..32. The Synth plays at most `min(polyphony, maxVoices)` voices (`Synth::effectivePolyphony()`, no
+  allocation; a patch swap to a patch with a lower limit fades the oldest voices out in 2 ms). `Synth::setCostLimit(false)` switches the rule off
+  (measurements). Unison voices count (a note takes at most `maxVoices` of them).
+- One voice over the budget (`cost > 5208`): `compilePatch` fails with `SQN-P033` on the slot with the largest share; in a `Session` the slot keeps its last good formula.
+  `PatchDef::skipCostRejection` is for measurements only.
+- `Session::status().cost` = `{costPerVoice, maxVoices, limited}`; if `limited` (limit below the Polyphony setting) `status().limitNote` is the yellow `SQN-P034`
+  ("Dein Patch ist rechenintensiv: SQN spielt höchstens N Stimmen gleichzeitig"). A change of `limited` or of the limit sets `ChangeStatus`.
+
+Calibration (local, Apple M3 Pro, Release, `sqn_bench --cost`; the machine was shared with builds, so each value is the lowest of five medians of nine runs):
+
+```sh
+build/sqn_bench --cost-ops        # weight per instruction, audio and control, measured and the table value; ADAA; stateful operators
+build/sqn_bench --cost-structure  # voice, slot, filter, crossover, oversampling chain
+build/sqn_bench --cost-check      # estimate vs measured for 22 patches, max voices, load at the allowed voice count
+```
+
+Estimate vs measured at 32 voices (ns per voice and sample; ratio = estimate / measured; max = allowed voices; load = measured load at that many voices, budget 25 %):
+
+| Case | estimate | measured | ratio | max | load |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| worst: realistic mix, cheap, Shaper 4x | 357 | 240 | 1.49 | 14 | 16.0 % |
+| worst: realistic mix, cheap, Shaper 8x | 626 | 411 | 1.52 | 8 | 15.9 % |
+| worst: realistic mix, expensive, Shaper 4x | 3144 | 2478 | 1.27 | 1 | 12.2 % |
+| worst: realistic mix, expensive, Shaper 8x | 5558 | 4432 | 1.25 | rejected | (1 voice 21.8 %) |
+| worst: realistic mix, expensive, deepest nesting, 4x | 3255 | 2612 | 1.25 | 1 | 12.4 % |
+| worst: 8 Osc slots, cheap | 380 | 273 | 1.39 | 13 | 16.9 % |
+| worst: 8 Osc slots, expensive | 4648 | 3480 | 1.34 | 1 | 16.9 % |
+| worst: 1 Osc + 7 Shaper, cheap, 4x | 2037 | 1269 | 1.60 | 2 | 12.3 % |
+| worst: 1 Osc + 7 Shaper, expensive, 4x | 17569 | 14235 | 1.23 | rejected | (1 voice 70 %) |
+| worst: 1 Osc + 7 Shaper, expensive, 8x | 34519 | 27745 | 1.24 | rejected | (1 voice 132 %) |
+| worst: 16 stateful per slot, realistic mix | 386 | 211 | 1.83 | 13 | 13.1 % |
+| worst: 16 stateful per slot, 8 Osc slots | 533 | 268 | 1.99 | 9 | 11.3 % |
+| worst: 16 stateful per slot, 1 Osc + 7 Shaper 2x | 1024 | 531 | 1.93 | 5 | 12.6 % |
+| kick | 57.0 | 38.2 | 1.49 | 32 | 5.9 % |
+| bass | 55.1 | 43.6 | 1.26 | 32 | 6.7 % |
+| pad (unison 4) | 40.8 | 33.6 | 1.21 | 32 | 5.2 % |
+| pad, unison 8 | 40.8 | 33.4 | 1.22 | 32 | 5.1 % |
+| bass, Shaper 8x | 141.6 | 113.0 | 1.25 | 32 | 17.4 % |
+| FM: 2 Osc, 4x Shaper, filter, unison 4 | 121.7 | 99.5 | 1.22 | 32 | 15.3 % |
+| 6 pow in Osc, 2x Shaper with 3 pow | 161.8 | 133.4 | 1.21 | 32 | 20.5 % |
+| stateful: smooth + integ + delay | 111.3 | 62.5 | 1.78 | 32 | 9.6 % |
+| 8x oversampled drive | 139.3 | 104.0 | 1.34 | 32 | 16.0 % |
+
+The estimate is above the measurement in all 22 cases (lowest ratio 1.21; against the highest of the five repeats still at least 1.16). Reference patches keep 32 voices.
+The "load" column is measured at the allowed voice count and stays under the 25 % budget in all limited cases. The estimate is deliberately generous for patches that are
+mostly cheap instructions (linear model; the engine overlaps cheap instructions better). The model is not adapted to slower machines or other sample rates in version 1 (SPEC).
+
+Finding during calibration: the Phase 0 per-instruction probes (`--worst-case`, "Cost per bytecode instruction") counted 64 wrapped leaves, but the compiler merges
+identical sub-expressions, so only about 14 distinct instructions ran: unary functions were measured 2 to 3 times too cheap (`sin` 1.4 instead of 3.7 ns,
+`tanh` 1.9 instead of 5.4). `sqn_bench --cost-ops` counts the executed instructions in the compiled program. The old table in `--worst-case` is left as it was.
 
 ## Voices, modes, host transport (package 4, step a)
 

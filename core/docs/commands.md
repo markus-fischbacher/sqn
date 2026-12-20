@@ -154,6 +154,14 @@ After every changed command, undo, redo and load the session compiles the docume
 message thread) and calls `PatchExchange::publish`. The audio thread picks it up at the start of the next block
 (engine.h), nothing is allocated or locked there. A compile happens per change, except knob and macro values with a Synth attached (see Parameter pool).
 
+## Cost rule in the status
+
+`Session::status().cost` is `{costPerVoice, maxVoices, limited}` of the published patch (cost.h, README "Cost rule"). `limited` means the patch
+allows fewer voices than the Polyphony setting; then `status().limitNote` is the yellow `SQN-P034` ("SQN plays at most N voices at the same time"; N
+is `args[0]`). It is not a slot error and not an error at all: the patch plays, with fewer voices. A change of `limited` or `maxVoices` sets
+`ChangeStatus`. A patch whose single voice is over the budget is rejected with `SQN-P033` on the slot with the largest share: it is a
+slot problem like a formula error (`usingFallback`, the last good formula stays).
+
 ## Listeners
 
 `Session::addListener(Listener*)`. After the document, snapshot and status are up to date, each listener gets

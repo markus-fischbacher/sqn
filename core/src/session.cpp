@@ -35,6 +35,7 @@ Diagnostic toTyped(const Document& d, const SlotDoc& s, Diagnostic e) {
 
 std::string signature(const CompileStatus& s) {
     std::string out = s.published ? "P" : "-";
+    if (s.cost.limited) out += "L" + std::to_string(s.cost.maxVoices);  // a changed limit is a status change (yellow message)
     for (const SlotProblem& p : s.slots) {
         out += "|s" + std::to_string(p.slot) + (p.usingFallback ? "f" : "");
         for (const Diagnostic& e : p.errors) out += "," + e.code + "@" + std::to_string(e.pos);
@@ -123,6 +124,10 @@ void Session::compileAndPublish() {
     if (res.patch) {
         for (SlotProblem& p : st.slots) p.usingFallback = true;
         st.published = true;
+        st.cost.costPerVoice = res.patch->costPerVoice;
+        st.cost.maxVoices = res.patch->maxVoices;
+        st.cost.limited = res.patch->maxVoices < static_cast<int>(doc_.setting(Setting::Polyphony));
+        if (st.cost.limited) st.limitNote = makeDiagnostic(ErrorId::VoicesLimited, 0, 1, {std::to_string(st.cost.maxVoices)});
         if (exchange_) exchange_->publish(std::move(res.patch));
     }
     for (const ConstBinding& b : doc_.bindings) {

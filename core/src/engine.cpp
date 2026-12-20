@@ -1,4 +1,5 @@
 #include "sqn/engine.h"
+#include "sqn/cost.h"
 
 #include <algorithm>
 #include <cmath>
@@ -144,6 +145,16 @@ PatchCompileResult compilePatch(const PatchDef& def) {
                 return res;
             }
         }
+    }
+    {
+        // Cost rule: a patch where even one voice is over the budget is rejected, the slot with the largest share is blamed.
+        const cost::Estimate est = cost::estimate(*p);
+        if (est.rejected && !def.skipCostRejection) {
+            res.errors.push_back({est.worstSlot, makeDiagnostic(ErrorId::PatchTooExpensive, 0, 1)});
+            return res;
+        }
+        p->costPerVoice = est.perVoice;
+        p->maxVoices = std::max(est.maxVoices, 1);
     }
     p->delayStride = stride;
     p->delayMem.assign(static_cast<size_t>(stride) * kStateVoices, 0.0f);
@@ -337,10 +348,22 @@ void Synth::applySettings() {
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
     gainTarget_ = masterGainSet_.load(std::memory_order_relaxed);
     const int poly = polyphonySet_.load(std::memory_order_relaxed);
-    if (poly != polyphony_) {
+    const bool limit = costLimitSet_.load(std::memory_order_relaxed);
+    if (poly != polyphony_ || limit != costLimit_) {
         polyphony_ = poly;
-        stealOldest(current_ && current_->delayStride ? std::min(poly, kProductPolyphony) : poly);
+        costLimit_ = limit;
+        stealOldest(effectivePoly());
     }
+}
+
+// Polyphony after the cost rule. A patch with delays has ring memory for kStateVoices voices only: 32 sounding plus those fading out.
+int Synth::effectivePoly() const {
+    int poly = polyphony_;
+    if (current_) {
+        if (costLimit_) poly = std::min(poly, current_->maxVoices);
+        if (current_->delayStride) poly = std::min(poly, kProductPolyphony);
+    }
+    return poly;
 }
 
 void Synth::setKnob(int index, float value) {
@@ -488,8 +511,7 @@ void Synth::handleAllNotesOff() {
 
 // Starts the voices (unison count) of one note. The oldest sounding voices yield at the voice limit.
 void Synth::startNote(int note, float velocity, bool mono) {
-    // A patch with delays has ring memory for kStateVoices voices only: 32 sounding plus those fading out.
-    const int poly = current_->delayStride ? std::min(polyphony_, kProductPolyphony) : polyphony_;
+    const int poly = effectivePoly();
     int unison = std::min(unisonOverride_ ? unisonVoices_ : current_->unison, poly);
     const float detuneCents = unisonOverride_ ? unisonDetune_ : current_->unisonDetuneCents;
     const float width = unisonOverride_ ? unisonWidth_ : current_->unisonWidth;
@@ -603,6 +625,7 @@ void Synth::pickUpPatches() {
         if (current_ && (patchInUse(current_) || !exchange_->retire(current_))) previous_ = current_;
         current_ = incoming_;
         incoming_ = nullptr;
+        stealOldest(effectivePoly());  // the new patch may allow fewer voices (cost rule)
     }
 }
 

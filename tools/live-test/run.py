@@ -20,9 +20,10 @@ from lt_client import Client, LiveError  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 PREFIX = "SQN_TEST_"
-FORMATS = {"VST3": ("vst3",), "AU": ("audiounit", "au")}
+FORMATS = {"VST3": ("vst3",), "AU": ("audiounit", "au", "auv2")}  # Live 12 lists AUs under "AUv2"
 BEATS = 8  # two bars of 4/4
 C3, CHORD = 60, [48, 55, 60, 64, 67, 72]  # Live names MIDI 60 "C3"
+# Notes start on beat 1, not 0: recording starts with the clip, so an onset at 0 gets cut mid-wave (false click).
 
 # What stays manual, and why. (protocol number, step, reason)
 MANUAL = [
@@ -121,12 +122,12 @@ class Runner(object):
         self.lom_findings.append((tag, dev["count"], names[:12]))
 
         # 1.3 / 2.1: Init sound
-        s, wav, _ = self.take(midi, rec, [{"pitch": C3, "start_time": 0, "duration": 6, "velocity": 100}], tag + "_init")
+        s, wav, _ = self.take(midi, rec, [{"pitch": C3, "start_time": 1, "duration": 6, "velocity": 100}], tag + "_init")
         bad = wa.problems(s)
         rep.add(nr_sound, "Init: Note C3 aufnehmen, nicht still, kein NaN, Spitze, kein Knacken (%s)" % tag,
                 "nok" if bad else "ok", "; ".join(bad) or self.stats_note(s, wav))
         # 2.8: chord, velocity 127
-        s, wav, _ = self.take(midi, rec, [{"pitch": p, "start_time": 0, "duration": 3, "velocity": 127} for p in CHORD],
+        s, wav, _ = self.take(midi, rec, [{"pitch": p, "start_time": 1, "duration": 2, "velocity": 127} for p in CHORD],
                               tag + "_chord", beats=4, length=4)
         bad = wa.problems(s)
         rep.add("2.8", "Akkord mit 6 Tönen, Velocity 127, Preset Init: Spitze ≤ −1 dBFS (%s)" % tag,
@@ -148,7 +149,7 @@ class Runner(object):
         info = c.call("device.param", {"track": midi, "device": 0, "parameter": target})
         span = info["max"] - info["min"]
         original = info["value"]
-        notes = [{"pitch": C3, "start_time": 0, "duration": 3.5, "velocity": 100}]
+        notes = [{"pitch": C3, "start_time": 1, "duration": 2.5, "velocity": 100}]
         rms = {}
         for label, frac in (("tief", 0.25), ("hoch", 0.75)):
             c.call("device.param", {"track": midi, "device": 0, "parameter": target, "value": info["min"] + frac * span})
@@ -165,7 +166,7 @@ class Runner(object):
         # 5.6: automation ramp down, played back
         c.call("device.param", {"track": midi, "device": 0, "parameter": target, "value": info["max"]})
         c.call("clip.create", {"track": midi, "slot": 0, "length": BEATS, "loop": True,
-                               "notes": [{"pitch": C3, "start_time": 0, "duration": BEATS - 0.5, "velocity": 100}]})
+                               "notes": [{"pitch": C3, "start_time": 1, "duration": BEATS - 1.5, "velocity": 100}]})
         env = c.call("clip.envelope", {"track": midi, "slot": 0, "device": 0, "parameter": target,
                                        "points": [[0, 1.0], [BEATS, 0.0]]})
 

@@ -40,50 +40,6 @@ void ClipLamp::paint (juce::Graphics& g)
     g.setColour (lit ? col::error : col::line);
     g.fillEllipse (r);
 }
-
-namespace
-{
-// Help page viewer: the Markdown of the error page in a read-only text field (scrolls, text can be copied).
-class HelpWindow : public juce::DocumentWindow
-{
-public:
-    HelpWindow (const juce::String& title, const std::vector<sqn::HelpLine>& lines, std::function<void()> closed)
-        : DocumentWindow (title, col::bg, DocumentWindow::closeButton), onClosed (std::move (closed))
-    {
-        setLookAndFeel (look);
-        text.setMultiLine (true, true);
-        text.setReadOnly (true);
-        text.setScrollbarsShown (true);
-        text.setColour (juce::TextEditor::backgroundColourId, col::panel);
-        for (const auto& l : lines)
-        {
-            if (l.kind == sqn::HelpLine::Kind::Heading)
-                text.setFont (juce::FontOptions (l.level == 1 ? 22.0f : 17.0f, juce::Font::bold));
-            else if (l.kind == sqn::HelpLine::Kind::Code)
-                text.setFont (mono (14.0f));
-            else
-                text.setFont (juce::FontOptions (15.0f));
-            text.setColour (juce::TextEditor::textColourId, l.kind == sqn::HelpLine::Kind::Heading ? col::accent : l.kind == sqn::HelpLine::Kind::Code ? col::good : col::text);
-            text.insertTextAtCaret (juce::String::fromUTF8 (l.text.c_str()) + "\n");
-        }
-        text.moveCaretToTop (false);
-        text.setSize (520, 420);
-        setContentNonOwned (&text, true);
-        setUsingNativeTitleBar (true);
-        setResizable (true, false);
-        setResizeLimits (320, 200, 1200, 1000);
-        centreWithSize (520, 420);
-        setVisible (true);
-    }
-    ~HelpWindow() override { setLookAndFeel (nullptr); }
-    void closeButtonPressed() override { juce::MessageManager::callAsync ([f = onClosed] { f(); }); }
-
-private:
-    juce::SharedResourcePointer<Look> look;
-    juce::TextEditor text;
-    std::function<void()> onClosed;
-};
-}
 }
 
 // ------------------------------------------------------------------------------------------------ editor
@@ -160,7 +116,7 @@ SqnEditor::~SqnEditor()
     cancelPendingUpdate();
     slots.flush();  // a formula typed a moment ago must not get lost when the window closes
     proc.session().removeListener (this);
-    helpWindow.reset();
+    helpOverlay.reset();
     setLookAndFeel (nullptr);
 }
 
@@ -222,6 +178,8 @@ void SqnEditor::resized()
     tabs.setBounds (right.reduced (4));
     slotView.setBounds (r.reduced (4));
     layoutSlots();
+    if (helpOverlay != nullptr)
+        helpOverlay->setBounds (getLocalBounds());
 }
 
 void SqnEditor::layoutSlots()
@@ -370,7 +328,15 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
     return false;
 }
 
-bool SqnEditor::keyPressed (const juce::KeyPress& k) { return handleShortcut (k); }
+bool SqnEditor::keyPressed (const juce::KeyPress& k)
+{
+    if (helpOverlay != nullptr && k == juce::KeyPress::escapeKey)
+    {
+        closeHelp();
+        return true;
+    }
+    return handleShortcut (k);
+}
 
 void SqnEditor::undo()
 {
@@ -388,22 +354,44 @@ void SqnEditor::redo()
 
 void SqnEditor::showHelp (const sqn::Diagnostic& d)
 {
-    showHelpFile (sqn::helpPageFile (d), juce::String (d.code));
+    if (! openHelpPage (sqn::helpPageFile (d)))
+        showMessage (ui::tr ("Zu dieser Meldung gibt es noch keine Hilfeseite: ", "There is no help page for this message yet: ") + juce::String (d.code));
 }
 
-// Opens an embedded help page in the UI language; `file` is "SQN-P014.md" or "reference/clamp.md".
-void SqnEditor::showHelpFile (const std::string& file, const juce::String& pageTitle)
+// Opens an embedded help page (in the UI language) in the overlay panel inside the editor; `file` is "SQN-P014.md" or "reference/clamp.md".
+bool SqnEditor::openHelpPage (const std::string& file)
 {
-    const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
-    for (int i = 0; i < sqn_help::kPageCount; ++i)
-        if (file == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
-        {
-            helpWindow.reset();
-            helpWindow = std::make_unique<ui::HelpWindow> (pageTitle, sqn::parseHelpMarkdown (sqn_help::kPages[i].text),
-                                                           [safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->helpWindow.reset(); });
-            return;
-        }
-    showMessage (ui::tr ("Zu dieser Meldung gibt es noch keine Hilfeseite: ", "There is no help page for this message yet: ") + pageTitle);
+    if (! hasHelpPage (file))
+        return false;
+    if (helpOverlay == nullptr)
+    {
+        helpOverlay = std::make_unique<ui::HelpPanel> (
+            [] (const std::string& f, std::string& md)
+            {
+                const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
+                for (int i = 0; i < sqn_help::kPageCount; ++i)
+                    if (f == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
+                    {
+                        md = sqn_help::kPages[i].text;
+                        return true;
+                    }
+                return false;
+            },
+            [safe = juce::Component::SafePointer<SqnEditor> (this)]
+            {
+                juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeHelp(); });  // not from inside its own button
+            });
+        addAndMakeVisible (*helpOverlay);
+        helpOverlay->setBounds (getLocalBounds());
+    }
+    helpOverlay->toFront (true);
+    return helpOverlay->open (file);
+}
+
+void SqnEditor::closeHelp()
+{
+    helpOverlay.reset();
+    grabKeyboardFocus();
 }
 
 // Reference: the index first, then every entry (short text as the menu line), grouped like the index.
@@ -448,8 +436,7 @@ void SqnEditor::referenceMenu()
     buildReferenceMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&referenceButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int r) {
         if (safe == nullptr || r == 0)
             return;
-        const juce::String pageTitle = r == 1 ? ui::tr ("Referenz", "Reference") : juce::String::fromUTF8 (sqn::kReferenceCatalog[r - kReferenceFirstId].display);
-        safe->showHelpFile (safe->referenceChoiceFile (r), pageTitle);
+        safe->openHelpPage (safe->referenceChoiceFile (r));
     });
 }
 

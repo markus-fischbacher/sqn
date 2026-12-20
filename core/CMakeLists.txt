@@ -93,6 +93,7 @@ add_library(sqn_core STATIC
     src/json.cpp
     src/patch_file.cpp
     src/ui_logic.cpp
+    src/markdown.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -243,3 +244,9 @@ if(SQN_FUZZ_LIBFUZZER)
         message(WARNING "SQN_FUZZ_LIBFUZZER: this compiler has no -fsanitize=fuzzer (AppleClang?), harness not built. See core/fuzz/README.md")
     endif()
 endif()
+
+# Markdown reader of the help pages (JUCE-free): every feature, malformed input, all shipped pages without fallback warnings.
+add_executable(sqn_markdown_tests tests/markdown_test.cpp)
+target_link_libraries(sqn_markdown_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_markdown_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_markdown_tests COMMAND sqn_markdown_tests)

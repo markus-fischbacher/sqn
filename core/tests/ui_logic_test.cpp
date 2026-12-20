@@ -69,18 +69,6 @@ void testRange() {
     CHECK(r.first == 0 && r.count == 1);
 }
 
-void testHelpMarkdown() {
-    const auto l = parseHelpMarkdown("<!-- GENERATED -->\n# SQN-P014: Titel\n\n**Meldung:** Der Name 'foo'\n\n## Was tun\n\nPruefe `k1` und [Referenz](ref.md).\n\n```\nfoo\n```\n\n[Alle Fehler](index.md)\n");
-    CHECK(l.size() == 9);
-    CHECK(l[0].kind == HelpLine::Kind::Heading && l[0].level == 1 && l[0].text == "SQN-P014: Titel");
-    CHECK(l[2].text == "Meldung: Der Name 'foo'");
-    CHECK(l[4].kind == HelpLine::Kind::Heading && l[4].level == 2);
-    CHECK(l[6].text == "Pruefe k1 und Referenz.");
-    CHECK(l[8].kind == HelpLine::Kind::Code && l[8].text == "foo");
-    CHECK(parseHelpMarkdown("").empty());
-    CHECK(parseHelpMarkdown("[x](unclosed").size() == 1);
-}
-
 void testUsedKnobs() {
     Document d;
     CHECK(usedKnobs(d).empty());
@@ -147,7 +135,6 @@ void testInitLevel() {
 int main() {
     testTexts();
     testRange();
-    testHelpMarkdown();
     testUsedKnobs();
     testPresets();
     testInitLevel();

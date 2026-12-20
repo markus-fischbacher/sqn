@@ -732,6 +732,8 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 
 **Testinfrastruktur.** CI baut und testet bei jedem Commit auf macOS, Windows und Linux. Nachts laufen längere Tests (Fuzzing, Messtests). Dauerläufe laufen nicht in der CI, sondern werden bei Bedarf gezielt lokal getestet. Fehlgeschlagene Läufe speichern Audio-Dateien und Patches als Anhang, damit sich jeder Fehler nachstellen lässt. Jede behobene Panne bekommt einen Test, der sie in Zukunft abfängt.
 
+**Testfenster für Handtests (entschieden 20.12.2026, Phase 2).** Entwickler-Builds bekommen ein eigenes kleines Fenster, das immer vor dem Plugin bleibt. Es zeigt die Zeilen des Testprotokolls der laufenden Phase, je Zeile mit „ok“/„nok“ und einem Kommentarfeld, und schreibt die Ergebnisse direkt in die Protokolldatei zurück. Es ist ein eigenes Fenster und kein Overlay, weil ein Overlay genau die Oberfläche verdecken würde, die getestet wird. Grund: Beim Handtest in Live muss Maxx sonst ständig zwischen DAW und Editor wechseln. Das Fenster wird nur mit einem CMake-Schalter gebaut, der in CI-Artefakten und Releases aus ist, weil Testwerkzeug nicht ins ausgelieferte Plugin gehört.
+
 **Definition of Done für jedes Feature:** Tests geschrieben und grün, Speicherformat und Migration geprüft, automatisierbar oder bewusst ausgenommen, Tooltip und Doku vorhanden, in mindestens einer Pflicht-DAW per Hand geprüft.
 
 ## Formate, Build, Lizenzen

@@ -150,8 +150,7 @@ The status is state of the session, not part of the history: undo and redo recom
 
 After every changed command, undo, redo and load the session compiles the document (`compilePatch(toPatchDef(doc))`,
 message thread) and calls `PatchExchange::publish`. The audio thread picks it up at the start of the next block
-(engine.h), nothing is allocated or locked there. A compile happens per change, also for each step of a knob drag; a
-later optimisation can publish knob and macro values without recompiling, without changing this interface.
+(engine.h), nothing is allocated or locked there. A compile happens per change, except knob and macro values with a Synth attached (see Parameter pool).
 
 ## Listeners
 
@@ -172,10 +171,35 @@ thread. Calling `execute`/`undo`/`redo`/`load` from inside a notification return
    `error_catalog_test.cpp`); never renumber.
 4. The random-sequence test in `commands_test.cpp` must produce the command (`randomCommand`).
 
-## Planned (package 6)
+## Parameter pool (package 6)
 
-* Knob and macro drags recompile the whole patch today. Package 6 adds a separate lock-free block of knob and macro
-  values on the audio side and publishes those without recompiling; this interface stays.
-* `RebindConstants` command (re-match constants after a formula edit), combined with `SetFormula` in a `Batch`.
-* Per-knob range (`min`, `max` in `ParamDoc`).
+**Fast path.** With a `Synth` attached (`Session::setSynth`), a change that only touches knob or macro values, names or
+ranges does **not** recompile: the session writes the 72 values into the Synth's lock-free live block (`Synth::setKnob`,
+`setMacro`, atomics). The audio thread copies them at the start of every `process()` call (like the other settings),
+so host automation is block-quantised. A `MidiEvent` of type `Knob`/`Macro` is the sample-accurate way (offline render,
+later MCP); with it the output does not depend on how `process()` is split (tested). A knob never set reads the value
+compiled into the patch. Without a Synth every change is still published (tests, dry runs). No smoothing in the engine:
+a formula may use `smooth()`.
+
+**Ranges.** `ParamDoc::min/max` (default 0..1, macros fixed 0..1). `value` and `def` always lie inside (else SQN-C011).
+`SetParamRange` clamps value and default into the new range (or takes explicit ones; its inverse does). The host sees
+0..1 and maps linearly (`paramFromNorm`/`paramToNorm`). `fromPatchDef` picks a round range that fits each number.
+
+**Constants.** `makeFormulaEdit(doc, slot, text)` = `Batch{SetFormula, RebindConstants}` = one undo step. Rule of
+`RebindConstants`: (1) literals with the same value keep their binding (longest common sequence, in order); (2) between
+two such anchors, equally many old and new literals mean "number edited": the binding stays and the knob takes the new
+number as value and default (range grows if needed; text = default value, PLAN); (3) anything else is lost: the binding
+becomes dangling with ordinal `kDanglingOrdinal + id` (never deleted, never hits another literal). Above 1024 literals
+only equal counts are matched by position. `boundConstantWarnings(doc, cmd)` lists, before the command, the bound
+constants it would lose (SQN-C024); the plugin shows it for automated knobs.
+
+**Host values.** `Session::executeFromHost` applies a `SetParam`/`SetSetting` the host moved, without history
+(`Cause::Host`). Host parameter list and IDs: `core/include/sqn/host_params.h` (frozen, `core/tests/host_param_ids.txt`).
+
+| ID | Meaning |
+| --- | --- |
+| C022 | range invalid (min not below max) |
+| C023 | macro range is fixed 0..1 |
+| C024 | warning: a bound constant would be lost |
+
 * Names are not Unicode-normalised (accepted): control characters and invalid UTF-8 are rejected, nothing more.

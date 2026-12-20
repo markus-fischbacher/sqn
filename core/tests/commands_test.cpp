@@ -809,6 +809,27 @@ void testFastPath() {
     CHECK(whole != 0);
 }
 
+void testHost() {
+    Session s(basicDoc());
+    CHECK(s.execute(SetParam{ParamKind::Knob, 0, 0.1f}).ok);
+    const size_t depth = s.undoDepth();
+    struct L : Listener {
+        Cause last = Cause::Command;
+        int n = 0;
+        void documentChanged(const ChangeInfo& i) override { last = i.cause; ++n; }
+    } l;
+    s.addListener(&l);
+    CHECK(s.executeFromHost(SetParam{ParamKind::Knob, 0, 0.9f}).changed);
+    CHECK(l.n == 1 && l.last == Cause::Host && s.document().knobs[0].value == 0.9f && s.undoDepth() == depth);  // not in the history
+    CHECK(s.executeFromHost(SetSetting{Setting::MasterGainDb, -12.0}).changed && s.document().setting(Setting::MasterGainDb) == -12.0);
+    CHECK(!s.executeFromHost(SetFormula{1, "1"}).ok);  // only values
+    CHECK(!s.executeFromHost(SetParam{ParamKind::Knob, 0, 5.0f}).ok);  // still validated
+    // Output stage settings reach the Synth.
+    Synth synth;
+    s.setSynth(&synth);
+    CHECK(s.execute(SetSetting{Setting::LimiterCeilingDb, -3.0}).ok && !s.execute(SetSetting{Setting::LimiterCeilingDb, 1.0}).ok);
+}
+
 void testRange() {
     ParamDoc p;
     p.min = 20.0f;
@@ -942,6 +963,7 @@ int main() {
     std::printf("parameter pool\n");
     testFastPath();
     testRange();
+    testHost();
     testRebind();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

@@ -37,8 +37,8 @@ struct HostParamSpec {
 
 // All host parameters in DAW order: 8 macros, 2 XY, the fixed ones, 64 knobs.
 //
-// Fixed parameters today: only `glide` (Setting::GlideTime), because it is the only setting the audio thread
-// takes over live (an atomic in the Synth). Filter resonance, unison detune and unison width are part of the compiled
+// Fixed parameters today: `master` (Setting::MasterGainDb) and `glide` (Setting::GlideTime), the settings the audio
+// thread takes over live (atomics in the Synth). The limiter ceiling is a safety setting, not automatable. Filter resonance, unison detune and unison width are part of the compiled
 // patch: a change reaches new notes only, held notes would ignore the automation, so they join once the engine takes
 // them live. Voices, mode, pitch bend range and A4 are not automatable on purpose (a change steals voices or resets held
 // notes, or is a one-time tuning choice, not a musical gesture).

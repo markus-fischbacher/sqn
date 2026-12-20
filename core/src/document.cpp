@@ -20,6 +20,8 @@ const SettingInfo kSettings[kSettingCount] = {
     {"pitch_bend_range", 0, 24, 2, false},
     {"tuning_a4", 400, 480, 440, false},
     {"filter_type", 0, 2, 0, true},
+    {"master_gain_db", -60, 12, -6.020599913279624, false},  // engine default 0.5 linear; below -60 dB is silence in practice
+    {"limiter_ceiling_db", -24, 0, -1, false},  // provisional until the listening test
 };
 
 bool isIdentStart(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
@@ -153,6 +155,8 @@ void applyEngineSettings(const Document& d, Synth& s) {
     s.setGlideTime(static_cast<float>(d.setting(Setting::GlideTime)));
     s.setPitchBendRange(static_cast<float>(d.setting(Setting::PitchBendRange)));
     s.setTuning(static_cast<float>(d.setting(Setting::TuningA4)));
+    s.setMasterGainDb(static_cast<float>(d.setting(Setting::MasterGainDb)));
+    s.setLimiterCeilingDb(static_cast<float>(d.setting(Setting::LimiterCeilingDb)));
 }
 
 std::string remapSlotReads(const std::string& text, const std::vector<int>& map) {

@@ -10,6 +10,7 @@ const std::vector<HostParamSpec>& hostParamSpecs() {
         for (int i = 0; i < kNumMacros; ++i) v.push_back({"m" + std::to_string(i + 1), "M" + std::to_string(i + 1), HostParamKind::Macro, i});
         v.push_back({"xy_x", "XY X", HostParamKind::Xy, 0});
         v.push_back({"xy_y", "XY Y", HostParamKind::Xy, 1});
+        v.push_back({"master", "Master", HostParamKind::Fixed, static_cast<int>(Setting::MasterGainDb)});
         v.push_back({"glide", "Glide", HostParamKind::Fixed, static_cast<int>(Setting::GlideTime)});
         for (int i = 0; i < kNumKnobs; ++i) v.push_back({"k" + std::to_string(i + 1), "K" + std::to_string(i + 1), HostParamKind::Knob, i});
         return v;

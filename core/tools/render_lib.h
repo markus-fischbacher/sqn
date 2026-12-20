@@ -425,4 +425,31 @@ inline bool writeWav(const std::string& path, const Audio& a) {
     return std::fclose(f) == 0;
 }
 
+// 24-bit PCM stereo (for listening files). The caller keeps the signal below full scale; values are rounded, not dithered.
+inline bool writeWav24(const std::string& path, const Audio& a) {
+    std::FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return false;
+    auto u32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) std::fputc(static_cast<int>((v >> (8 * i)) & 0xff), f); };
+    auto u16 = [&](uint16_t v) { for (int i = 0; i < 2; ++i) std::fputc(static_cast<int>((v >> (8 * i)) & 0xff), f); };
+    const uint32_t frames = static_cast<uint32_t>(a.l.size()), dataBytes = frames * 6;
+    std::fwrite("RIFF", 1, 4, f);
+    u32(4 + 8 + 16 + 8 + dataBytes);
+    std::fwrite("WAVEfmt ", 1, 8, f);
+    u32(16);
+    u16(1);  // PCM
+    u16(2);
+    u32(static_cast<uint32_t>(a.sampleRate));
+    u32(static_cast<uint32_t>(a.sampleRate) * 6);
+    u16(6);
+    u16(24);
+    std::fwrite("data", 1, 4, f);
+    u32(dataBytes);
+    for (size_t i = 0; i < a.l.size(); ++i)
+        for (const float v : {a.l[i], a.r[i]}) {
+            const int32_t q = static_cast<int32_t>(std::lround(std::clamp(static_cast<double>(v), -1.0, 1.0) * 8388607.0));
+            for (int k = 0; k < 3; ++k) std::fputc((q >> (8 * k)) & 0xff, f);
+        }
+    return std::fclose(f) == 0;
+}
+
 }  // namespace render

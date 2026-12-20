@@ -121,6 +121,15 @@ add_custom_target(normalize_presets COMMAND sqn_levels --dir ${CMAKE_CURRENT_SOU
     COMMENT "Normalizing the master gain of presets/factory")
 add_test(NAME sqn_factory_levels COMMAND sqn_levels --dir ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --check)
 
+# Listening folder for the Phase 1 decisions (levels, aliasing, filter variants, Arp, clicks): WAV files plus one offline page.
+# cmake --build build/product --target hoermappe   -> build/hoermappe/index.html
+add_executable(sqn_hoermappe tools/sqn_hoermappe.cpp)
+target_link_libraries(sqn_hoermappe PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_hoermappe PRIVATE tools bench)
+target_compile_definitions(sqn_hoermappe PRIVATE SQN_HOERMAPPE_TEMPLATE="${CMAKE_CURRENT_SOURCE_DIR}/tools/hoermappe.html.in")
+add_custom_target(hoermappe COMMAND sqn_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe
+    DEPENDS sqn_hoermappe COMMENT "Rendering the listening folder into build/hoermappe")
+
 enable_testing()
 add_executable(sqn_core_tests tests/tests.cpp)
 target_link_libraries(sqn_core_tests PRIVATE sqn_core sqn_warnings)

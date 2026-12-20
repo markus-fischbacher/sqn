@@ -18,6 +18,10 @@ Referenzdateien: die Hashes und Berichte liegen in `core/tests/renders/` (je Pat
 Der Test `sqn_measure_tests` rendert neu und vergleicht Hash (exakt) und Pegelzahlen (0,02 dB) mit den gespeicherten Berichten. Ändert sich der Klang absichtlich:
 `approve_renders` ausführen, die geänderten `.json` im PR zeigen und begründen.
 
+## Hörmappe (Hörprobe ohne Live)
+
+`cmake --build build/product --target hoermappe` schreibt `build/hoermappe/` (24-Bit-WAV bei 48 kHz und `index.html`, alles offline). Die Seite führt in etwa 15 Minuten durch Pegel (gleiche Spitze gegen gleiche Lautheit), Aliasing (1×, 4×, 8×), Filtervarianten von Bass und Pad (A/B/C), Arp-Varianten und den Knackser-Test beim Stimmenklau; die Entscheidungen werden im Browser gespeichert und lassen sich als Markdown kopieren. Jede Datei wird beim Erzeugen geprüft (Länge, keine NaN/Unendlich, Spitze unter dem Ceiling, nicht stumm). Quelle: `core/tools/sqn_hoermappe.cpp`, Seitenvorlage `core/tools/hoermappe.html.in`. Liegt ein Ordner `build/ui-shots/` mit PNGs, zeigt die Seite sie am Ende. Die Ausgabe ist Build-Ergebnis und nicht im Repository.
+
 ## Referenz-Patches (Skript „ref“: 2 s bei 48 kHz, zwei Noten, wie die Hashes des Benchmarks)
 
 | Patch | Spitze | True Peak (4×) | Lautheit (BS.1770-4) | Gleichanteil (Mittelwert) | Hash |

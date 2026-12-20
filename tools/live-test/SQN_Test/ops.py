@@ -179,10 +179,12 @@ def track_create(song, params):
 @op("track.delete")
 def track_delete(song, params):
     track = find_track(song, params.get("track"))
+    name = track.name
+    # Track == Track fails in Live 12 (no C++ overload); prefixed names are unique, see track_create.
     for index, candidate in enumerate(song.tracks):
-        if candidate == track:
+        if candidate.name == name:
             song.delete_track(index)
-            return {"deleted": track.name}
+            return {"deleted": name}
     raise OpError("NOT_FOUND", "Track vanished")
 
 

@@ -533,6 +533,9 @@ void Synth::prepare(double sampleRate) {
     bendCoef_ = 1.0f - math::exp(-1.0f / static_cast<float>(0.005 * sampleRate_));  // one-pole, time constant 5 ms
     bendCur_ = 0.0f;
     bendConst_ = true;
+    modCoef_ = 1.0f - math::exp(-1.0f / static_cast<float>(0.010 * sampleRate_));  // mod wheel: one-pole, time constant 10 ms (SPEC 1.1.1)
+    modCur_ = modTarget_ = 0.0f;  // wheel 0 and pedal up at load and at every prepareToPlay
+    pedal_ = false;
     numHeld_ = 0;
     bpm_ = 120.0;
     beatOrigin_ = 0.0;
@@ -633,6 +636,12 @@ void Synth::applySettings() {
     const VoiceMode m = voiceModeSet_.load(std::memory_order_relaxed);
     if (m != voiceMode_) {
         voiceMode_ = m;
+        // Keys the pedal holds fall off the stack, their voices stay held by the pedal (SPEC 1.1.1, rule 14).
+        if (pedal_)
+            for (int i = 0; i < numHeld_; ++i)
+                if (held_[uz(i)].sustained)
+                    for (Voice& v : voices_)
+                        if (v.active && v.mono && v.gate && !v.fading && v.note == held_[uz(i)].note) v.sustained = true;
         numHeld_ = 0;  // keys held before the switch are not tracked by the new mode
     }
     glideSeconds_ = glideSet_.load(std::memory_order_relaxed);
@@ -685,18 +694,21 @@ void Synth::setXy(int axis, float value) {
 
 void Synth::startFade(Voice& v) {
     if (v.fading) return;
+    v.sustained = false;
     v.fading = true;
     v.fadeLeft = fadeLen_;
 }
 
-// Fades out the oldest sounding voices until at most `keep` are left.
+// Fades out sounding voices until at most `keep` are left. Order (SPEC 1.1.1, rule 6): voices already in their release first,
+// then voices the pedal holds, then played voices; within each group the oldest first.
 void Synth::stealOldest(int keep) {
     int sounding = 0;
     for (const Voice& v : voices_) sounding += (v.active && !v.fading) ? 1 : 0;
+    auto tier = [](const Voice& v) { return !v.gate ? 0 : (v.sustained ? 1 : 2); };
     while (sounding > keep) {
         Voice* oldest = nullptr;
         for (Voice& v : voices_)
-            if (v.active && !v.fading && (!oldest || v.age < oldest->age)) oldest = &v;
+            if (v.active && !v.fading && (!oldest || tier(v) < tier(*oldest) || (tier(v) == tier(*oldest) && v.age < oldest->age))) oldest = &v;
         if (!oldest) break;
         startFade(*oldest);
         --sounding;
@@ -705,6 +717,7 @@ void Synth::stealOldest(int keep) {
 
 void Synth::releaseVoice(Voice& v) {
     v.gate = false;
+    v.sustained = false;
     v.tOffSamples = 0;
     if (!v.patch || v.patch->ampSlot < 0) startFade(v);
 }
@@ -729,6 +742,23 @@ void Synth::allNotesOff() {
     handleAllNotesOff();
 }
 
+void Synth::allSoundOff() {
+    applySettings();
+    handleAllSoundOff();
+}
+
+void Synth::resetControllers() {
+    applySettings();
+    handleResetControllers();
+}
+
+void Synth::modWheel(int value) { modTarget_ = static_cast<float>(std::clamp(value, 0, 127)) / 127.0f; }
+
+void Synth::sustainPedal(int value) {
+    if (value >= 64) pedal_ = true;
+    else pedalUp();
+}
+
 void Synth::pitchBend(float value) {
     if (value == value) bendNorm_ = std::clamp(value, -1.0f, 1.0f);
 }
@@ -741,6 +771,10 @@ void Synth::handleEvent(const MidiEvent& e) {
             break;
         case MidiEvent::Type::NoteOff: handleNoteOff(e.note); break;
         case MidiEvent::Type::AllNotesOff: handleAllNotesOff(); break;
+        case MidiEvent::Type::AllSoundOff: handleAllSoundOff(); break;
+        case MidiEvent::Type::ResetControllers: handleResetControllers(); break;
+        case MidiEvent::Type::ModWheel: modWheel(e.value == e.value ? static_cast<int>(std::lround(std::clamp(e.value, 0.0f, 127.0f))) : 0); break;
+        case MidiEvent::Type::Sustain: sustainPedal(e.value == e.value ? static_cast<int>(std::lround(std::clamp(e.value, 0.0f, 127.0f))) : 0); break;
         case MidiEvent::Type::PitchBend: pitchBend(e.value); break;
         case MidiEvent::Type::Knob:  // also into the atomic, so the next process() call does not take an older value back
             setKnob(e.note, e.value);
@@ -758,6 +792,9 @@ void Synth::handleNoteOn(int note, float velocity) {
     note = std::clamp(note, 0, 127);
     velocity = velocity == velocity ? std::clamp(velocity, 0.0f, 1.0f) : 0.0f;
     if (voiceMode_ == VoiceMode::Poly) {
+        // The same key again while the pedal holds its voice: the old voice is released normally, the key gets a new one.
+        for (Voice& v : voices_)
+            if (v.active && v.sustained && v.note == note) releaseVoice(v);
         startNote(note, velocity, false);
         return;
     }
@@ -765,7 +802,7 @@ void Synth::handleNoteOn(int note, float velocity) {
     int k = 0;
     for (int i = 0; i < numHeld_; ++i)
         if (held_[uz(i)].note != note) held_[uz(k++)] = held_[uz(i)];
-    held_[uz(k++)] = {note, velocity};
+    held_[uz(k++)] = {note, velocity, false};
     numHeld_ = k;
 
     bool anyHeld = false;
@@ -784,6 +821,14 @@ void Synth::handleNoteOn(int note, float velocity) {
 void Synth::handleNoteOff(int note) {
     note = std::clamp(note, 0, 127);
     if (voiceMode_ != VoiceMode::Poly && numHeld_ > 0) {
+        for (int i = 0; i < numHeld_; ++i)
+            if (held_[uz(i)].note == note) {
+                if (held_[uz(i)].sustained) return;  // the key is already up, the pedal holds it
+                if (pedal_) {
+                    held_[uz(i)].sustained = true;  // stays on the stack as if it were still pressed
+                    return;
+                }
+            }
         const bool wasTop = held_[uz(numHeld_ - 1)].note == note;
         int k = 0;
         for (int i = 0; i < numHeld_; ++i)
@@ -791,17 +836,7 @@ void Synth::handleNoteOff(int note) {
         numHeld_ = k;
         if (wasTop) {
             if (numHeld_ > 0) {  // back to the key still held
-                const HeldNote h = held_[uz(numHeld_ - 1)];
-                if (voiceMode_ == VoiceMode::Legato) {
-                    bool any = false;
-                    for (Voice& v : voices_)
-                        if (v.active && v.mono && v.gate && !v.fading) glideTo(v, h.note), any = true;
-                    if (any) return;
-                } else {
-                    for (Voice& v : voices_)
-                        if (v.active && v.mono && v.gate && !v.fading) startFade(v);
-                }
-                if (current_) startNote(h.note, h.velocity, true);
+                monoSwitchToTop();
             } else {
                 for (Voice& v : voices_)
                     if (v.active && v.mono && v.gate) releaseVoice(v);
@@ -809,14 +844,70 @@ void Synth::handleNoteOff(int note) {
             return;
         }
     }
-    for (Voice& v : voices_)
-        if (v.active && v.gate && v.note == note) releaseVoice(v);
+    for (Voice& v : voices_) {
+        if (!v.active || !v.gate || v.note != note || v.sustained) continue;  // a sustained voice has its key up already
+        if (pedal_ && !v.fading) v.sustained = true;  // the pedal holds it: gate stays 1, t_off stays 0
+        else releaseVoice(v);
+    }
 }
 
+// Mono and Legato: the sounding key is gone, play the key now on top of the stack.
+void Synth::monoSwitchToTop() {
+    const HeldNote h = held_[uz(numHeld_ - 1)];
+    if (voiceMode_ == VoiceMode::Legato) {
+        bool any = false;
+        for (Voice& v : voices_)
+            if (v.active && v.mono && v.gate && !v.fading) glideTo(v, h.note), any = true;
+        if (any) return;
+    } else {
+        for (Voice& v : voices_)
+            if (v.active && v.mono && v.gate && !v.fading) startFade(v);
+    }
+    if (current_) startNote(h.note, h.velocity, true);
+}
+
+// Pedal up: every voice the pedal holds is released in this sample (a normal release).
+void Synth::pedalUp() {
+    pedal_ = false;
+    for (Voice& v : voices_)
+        if (v.active && v.sustained) releaseVoice(v);
+    if (voiceMode_ == VoiceMode::Poly || numHeld_ == 0) return;
+    const bool topSustained = held_[uz(numHeld_ - 1)].sustained;
+    int k = 0;
+    for (int i = 0; i < numHeld_; ++i)
+        if (!held_[uz(i)].sustained) held_[uz(k++)] = held_[uz(i)];
+    const bool removed = k != numHeld_;
+    numHeld_ = k;
+    if (!removed) return;
+    if (numHeld_ == 0) {
+        for (Voice& v : voices_)
+            if (v.active && v.mono && v.gate) releaseVoice(v);
+    } else if (topSustained) {
+        monoSwitchToTop();
+    }
+}
+
+// CC 123: everything is released (normal release), the pedal goes up.
 void Synth::handleAllNotesOff() {
     numHeld_ = 0;
+    pedal_ = false;
     for (Voice& v : voices_)
         if (v.active && v.gate) releaseVoice(v);
+}
+
+// CC 120: everything yields with the 2 ms fade (like voice stealing), the pedal goes up.
+void Synth::handleAllSoundOff() {
+    numHeld_ = 0;
+    pedal_ = false;
+    for (Voice& v : voices_)
+        if (v.active && !v.fading) startFade(v);
+}
+
+// CC 121: pedal up, mod wheel and pitch bend back to 0 (both smoothed), held keys stay held.
+void Synth::handleResetControllers() {
+    pedalUp();
+    modTarget_ = 0.0f;
+    bendNorm_ = 0.0f;
 }
 
 // Starts the voices (unison count) of one note. The oldest sounding voices yield at the voice limit.
@@ -915,6 +1006,7 @@ VoiceInfo Synth::voiceInfo(int index) const {
     i.gate = v.gate;
     i.fading = v.fading;
     i.mono = v.mono;
+    i.sustained = v.sustained;
     i.note = v.note;
     i.velocity = v.velocity;
     i.semis = v.semis;
@@ -1010,6 +1102,25 @@ void Synth::computeBend(int n) {
     bendCur_ = c;
 }
 
+// Smoothed mod wheel for each sample of the chunk (`modwheel` input): one-pole with 10 ms, per sample like the morph positions,
+// so the result does not depend on how process() is split. One state for all voices.
+void Synth::computeMod(int n) {
+    float* out = buf(inputBufs_, kInModwheel);
+    const float target = modTarget_;
+    if (modCur_ == target) {
+        std::fill(out, out + n, target);
+        return;
+    }
+    float c = modCur_;
+    for (int i = 0; i < n; ++i) {
+        c += (target - c) * modCoef_;
+        const float d = target - c;
+        if (d < 1e-4f && d > -1e-4f) c = target;  // settle exactly (0.01 %, inaudible): the float one-pole would stall short of the target
+        out[i] = c;
+    }
+    modCur_ = c;
+}
+
 // freq = A4 * 2^((semis + step + bend - 69) / 12) for every sample; `step` is the Note-Index step in semitones (null = no
 // Note-Index slot, then the same bits as without the term); the glide advances per sample. Without glide, with a settled
 // bend and a constant step, one value for the whole chunk (the same expression, so the same bits).
@@ -1052,6 +1163,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
     }
     beatCount_ += static_cast<uint64_t>(n);
     computeBend(n);
+    computeMod(n);
 
     for (Voice& v : voices_)
         if (v.active) renderVoice(v, n);

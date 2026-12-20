@@ -90,7 +90,7 @@ int main() {
     }
 
     // Every input and constant the parser knows (SPEC "Eingänge") has an entry.
-    for (const char* w : {"t", "t_off", "gate", "beat", "beat_frac", "bar", "x", "ph", "note", "vel", "freq", "sr", "k1", "k64", "m1", "m8", "s1", "s8", "morph1", "morph4", "xy", "xy_x", "xy_y", "pi", "tau", "phi", "e"}) {
+    for (const char* w : {"t", "t_off", "gate", "beat", "beat_frac", "bar", "x", "ph", "note", "vel", "freq", "sr", "k1", "k64", "m1", "m8", "s1", "s8", "morph1", "morph4", "xy", "xy_x", "xy_y", "modwheel", "pi", "tau", "phi", "e"}) {
         if (!findReference(w)) std::printf("input '%s' has no reference entry\n", w);
         CHECK(findReference(w) != nullptr);
     }

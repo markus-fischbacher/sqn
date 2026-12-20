@@ -73,11 +73,14 @@ struct HostInfo {
 
 // A MIDI-like event at a sample position inside one process() call.
 struct MidiEvent {
-    enum class Type : uint8_t { NoteOn, NoteOff, AllNotesOff, PitchBend, Knob, Macro };
+    // Controllers (SPEC 1.1.1), values are the raw MIDI numbers 0..127 (the core checks and clamps them):
+    //   ModWheel = CC 1 (value/127 is `modwheel`), Sustain = CC 64 (>= 64 = pedal down), AllNotesOff = CC 123,
+    //   AllSoundOff = CC 120, ResetControllers = CC 121.
+    enum class Type : uint8_t { NoteOn, NoteOff, AllNotesOff, PitchBend, Knob, Macro, ModWheel, Sustain, AllSoundOff, ResetControllers };
     int offset = 0;  // sample position in the block; clamped to the block. Events must be sorted by offset.
     Type type = Type::NoteOn;
     int note = 0;      // NoteOn, NoteOff (0..127); Knob: 0..63 (k1..k64); Macro: 0..7 (m1..m8)
-    float value = 0.0f;  // NoteOn: velocity 0..1 (0 counts as note off); PitchBend: -1..+1 of the bend range; Knob, Macro: the value
+    float value = 0.0f;  // NoteOn: velocity 0..1 (0 counts as note off); PitchBend: -1..+1 of the bend range; Knob, Macro: the value; ModWheel, Sustain: raw 0..127
 };
 
 struct SlotDef {
@@ -270,6 +273,7 @@ private:
 // Read-only view of one entry of the voice pool (for tests and a voice display).
 struct VoiceInfo {
     bool active = false, gate = false, fading = false, mono = false;
+    bool sustained = false;  // key is up, the sustain pedal holds the voice (gate stays 1)
     int note = 0;
     float velocity = 0.0f;
     float semis = 0.0f;  // pitch in semitones before pitch bend (glides in Legato)
@@ -336,7 +340,11 @@ public:
     // Immediate events, taking effect at the start of the next process() call (same thread as process()).
     void noteOn(int note, float velocity);
     void noteOff(int note);
-    void allNotesOff();
+    void allNotesOff();                           // CC 123: release everything, pedal up
+    void allSoundOff();                           // CC 120: fade everything out (2 ms), pedal up
+    void resetControllers();                      // CC 121: pedal up, mod wheel 0, pitch bend 0, held keys stay
+    void modWheel(int value);                     // CC 1, 0..127
+    void sustainPedal(int value);                 // CC 64, >= 64 = down
     void pitchBend(float value);                  // -1..+1 of the bend range, smoothed (about 5 ms)
 
     // Adds nothing, overwrites: writes n samples to left and right.
@@ -350,6 +358,8 @@ public:
     int activeVoices() const;  // sounding voices including fading ones
     int voicePoolSize() const { return static_cast<int>(voices_.size()); }
     VoiceInfo voiceInfo(int index) const;
+    float modWheelValue() const { return modCur_; }          // smoothed mod wheel as of the last rendered sample
+    bool pedalDown() const { return pedal_; }
     float pitchBendSemitones() const { return bendCur_; }  // smoothed bend as of the last rendered sample
     const Patch* currentPatch() const { return current_; }
     double sampleRate() const { return sampleRate_; }
@@ -359,6 +369,7 @@ private:
         bool active = false;
         bool fading = false;
         bool gate = false;
+        bool sustained = false;  // key up, pedal down: still gate = 1 for every formula (SPEC 1.1.1)
         bool ctrlStarted = false;
         const Patch* patch = nullptr;
         int note = 0;
@@ -400,7 +411,7 @@ private:
         int fadeLeft = 0;  // samples left of the 2 ms fade after a steal (exactly fadeLen_ in total)
     };
 
-    struct HeldNote { int note; float velocity; };
+    struct HeldNote { int note; float velocity; bool sustained = false; };  // sustained: key up, held by the pedal
 
     void applySettings();
     int effectivePoly() const;
@@ -409,9 +420,14 @@ private:
     void handleNoteOn(int note, float velocity);
     void handleNoteOff(int note);
     void handleAllNotesOff();
+    void handleAllSoundOff();
+    void handleResetControllers();
     void startNote(int note, float velocity, bool mono);
     void glideTo(Voice& v, int note);
     void releaseVoice(Voice& v);
+    void pedalUp();
+    void monoSwitchToTop();
+    void computeMod(int n);
     void stealOldest(int keep);
     void computeBend(int n);
     void computeFreq(Voice& v, int n, const float* step);
@@ -463,6 +479,9 @@ private:
     // Pitch bend: target (-1..1) and the smoothed value in semitones, one value per sample of the current chunk.
     float bendNorm_ = 0.0f, bendCur_ = 0.0f, bendCoef_ = 0.01f;
     bool bendConst_ = true;
+    // Mod wheel (CC 1): target 0..1 and the smoothed value (one-pole, 10 ms, per sample). Sustain pedal state (global).
+    float modTarget_ = 0.0f, modCur_ = 0.0f, modCoef_ = 0.01f;
+    bool pedal_ = false;
     std::array<float, kMaxBlock> bendBuf_{};
     // Mono/Legato note stack, last pressed at the back. Every MIDI note is in it at most once.
     std::array<HeldNote, 128> held_{};

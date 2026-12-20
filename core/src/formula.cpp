@@ -392,6 +392,7 @@ private:
         if (name == "beat") return kInBeat;
         if (name == "beat_frac") return kInBeatFrac;
         if (name == "bar") return kInBar;
+        if (name == "modwheel") return kInModwheel;  // every role may read it (SPEC 1.1.1)
         if (name == "x") {
             if (!opt_.allowX) fail(t, ErrorId::InputNotAllowed, {"x", "Shaper"});
             // The signal that enters a Shaper is the output of the nearest Osc or Shaper slot below it.

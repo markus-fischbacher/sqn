@@ -120,6 +120,7 @@ Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in ein
 | [xy](xy.md) | Ausgang des XY-Pads: Mischung seiner vier Ecken. |
 | [xy_x](xy_x.md) | Waagrechte Position des XY-Pads, 0 links bis 1 rechts. |
 | [xy_y](xy_y.md) | Senkrechte Position des XY-Pads, 0 unten bis 1 oben. |
+| [modwheel](modwheel.md) | Modulationsrad (MIDI CC 1), 0 unten bis 1 oben, für alle Stimmen gleich. |
 
 ## Konstanten
 

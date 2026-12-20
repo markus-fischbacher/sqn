@@ -573,7 +573,8 @@ void testFiles() {
             CHECK(again.ok && again.doc == r.doc);
             PatchExchange ex;
             Session s(&ex);
-            CHECK(s.loadFromBytes(bytes).ok && ex.takePending() != nullptr);
+            CHECK(s.loadFromBytes(bytes).ok);
+            CHECK(std::unique_ptr<Patch>(ex.takePending()) != nullptr);
         }
         for (const auto& [name, h] : manifest) CHECK(fs::exists(dir.path() / name));  // nothing may disappear
     }

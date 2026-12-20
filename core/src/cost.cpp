@@ -68,9 +68,26 @@ int voicesFor(double perVoice) {
     return static_cast<int>(std::clamp(std::floor(kBudget / perVoice), 1.0, static_cast<double>(kProductPolyphony)));  // clamp before the cast: a tiny cost gives a huge quotient
 }
 
-int voicesAtRate(double perVoice, double sampleRate) {
+int voicesAtRate(double perVoice, double sampleRate, double fixedNs) {
     if (!(sampleRate > 0.0) || !(perVoice > 0.0)) return kProductPolyphony;
-    return static_cast<int>(std::clamp(std::floor(kBudget * kReferenceRate / sampleRate / perVoice), 1.0, static_cast<double>(kProductPolyphony)));
+    const double room = kBudget * kReferenceRate / sampleRate - (fixedNs > 0.0 ? fixedNs : 0.0);
+    return static_cast<int>(std::clamp(std::floor(room / perVoice), 1.0, static_cast<double>(kProductPolyphony)));
+}
+
+// Measured with `sqn_bench --cost-effects` (core/README.md), already with the safety factor.
+const EffectsModel& effectsModel() {
+    static constexpr EffectsModel m = {32.0, 11.0, 11.0, {21.0, 57.0, 140.0}};
+    return m;
+}
+
+double effectsNs(const FxValues& v) {
+    const EffectsModel& m = effectsModel();
+    auto on = [&](Fx f) { return v[static_cast<size_t>(f)] >= 0.5f; };
+    double ns = 0.0;
+    if (on(Fx::ChorusOn)) ns += m.chorus;
+    if (on(Fx::DelayOn)) ns += on(Fx::DelayPingPong) ? m.delayPingPong : m.delay;
+    if (on(Fx::ReverbOn)) ns += m.reverb[std::clamp(static_cast<int>(std::lround(v[static_cast<size_t>(Fx::ReverbQuality)])), 0, kReverbQualities - 1)];
+    return ns;
 }
 
 Estimate estimate(const Patch& p) {

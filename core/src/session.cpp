@@ -80,7 +80,9 @@ void Session::setSynth(Synth* synth) {
 // The cap at the current sample rate (rejection is defined at 48 kHz in compilePatch, the cap scales with the rate).
 void Session::updateCost(CompileStatus& st, double costPerVoice) {
     st.cost.costPerVoice = costPerVoice;
-    st.cost.maxVoices = cost::voicesAtRate(costPerVoice, sampleRate_);
+    FxValues fx{};
+    for (int i = 0; i < kFxCount; ++i) fx[static_cast<size_t>(i)] = static_cast<float>(doc_.setting(settingOf(static_cast<Fx>(i))));
+    st.cost.maxVoices = cost::voicesAtRate(costPerVoice, sampleRate_, cost::effectsNs(fx));
     st.cost.limited = st.cost.maxVoices < static_cast<int>(doc_.setting(Setting::Polyphony));
     st.limitNote = st.cost.limited ? makeDiagnostic(ErrorId::VoicesLimited, 0, 1, {std::to_string(st.cost.maxVoices)}) : Diagnostic{};
 }
@@ -197,13 +199,19 @@ void Session::commit(Cause cause, uint32_t mask) {
     if (cause != Cause::Host) held_.clear();  // a real change: the rejected state no longer stands in for the patch
     // Fast path: with a Synth attached, knob and macro values (and names, ranges) go straight to its live block. The
     // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
-    const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs)) == 0;
+    const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeEffects)) == 0;
     if (!valuesOnly) {
         const std::string before = signature(status_);
         compileAndPublish();
         if (signature(status_) != before) mask |= ChangeStatus;
     }
-    if (synth_ && (mask & ChangeSettings)) applyEngineSettings(doc_, *synth_);
+    // An effect setting changes the voice cap (the effects take compute budget): update the status without recompiling.
+    if (valuesOnly && (mask & ChangeEffects) && status_.published) {
+        const std::string before = signature(status_);
+        updateCost(status_, status_.cost.costPerVoice);
+        if (signature(status_) != before) mask |= ChangeStatus;
+    }
+    if (synth_ && (mask & (ChangeSettings | ChangeEffects))) applyEngineSettings(doc_, *synth_);
     if (synth_ && (mask & (ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeNodes))) applyParams(doc_, *synth_);
     const ChangeInfo info{revision_, cause, mask};
     notifying_ = true;

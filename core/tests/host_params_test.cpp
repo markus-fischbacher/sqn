@@ -52,9 +52,16 @@ int main() {
         if (s.kind == HostParamKind::Macro) CHECK(s.id == "m" + std::to_string(s.index + 1) && s.defaultName == "M" + std::to_string(s.index + 1));
         if (s.kind == HostParamKind::Knob) CHECK(s.id == "k" + std::to_string(s.index + 1) && s.defaultName == "K" + std::to_string(s.index + 1));
         if (s.kind == HostParamKind::Fixed) CHECK(s.index >= 0 && s.index < kSettingCount);
+        if (s.kind == HostParamKind::Effect) CHECK(s.index >= kFirstEffectSetting && s.index < kSettingCount && s.id.rfind("fx_", 0) == 0);
     }
     CHECK(macros == kNumMacros && knobs == kNumKnobs && morphs == kNumMorphs);
-    CHECK(specs.back().id == "morph4" && specs[specs.size() - kNumMorphs].id == "morph1");  // appended at the very end
+    // The effects (1.2.0) come after the morph positions (also appended at the end of the frozen list), all of them, in the order of Fx.
+    CHECK(specs.size() > static_cast<size_t>(kFxCount) && specs[specs.size() - kFxCount - 1].id == "morph4" && specs[specs.size() - kFxCount - kNumMorphs].id == "morph1");
+    for (int i = 0; i < kFxCount; ++i) {
+        const HostParamSpec& s = specs[specs.size() - static_cast<size_t>(kFxCount) + static_cast<size_t>(i)];
+        CHECK(s.kind == HostParamKind::Effect && s.index == static_cast<int>(settingOf(static_cast<Fx>(i))) && s.id == fxInfo(static_cast<Fx>(i)).hostId);
+    }
+    CHECK(specs.size() == 8 + 2 + 2 + 64 + 4 + 19);
 
     // Fixed settings map linearly onto their range.
     CHECK(settingFromNorm(Setting::GlideTime, 0.0f) == settingInfo(Setting::GlideTime).min);

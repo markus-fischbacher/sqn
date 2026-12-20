@@ -512,6 +512,7 @@ void PatchExchange::collectGarbage() { delete retired_.exchange(nullptr, std::me
 Synth::Synth() {
     for (auto& k : knobSet_) k.store(std::nanf(""), std::memory_order_relaxed);  // NaN = never set: the patch value counts
     for (auto& m : macroSet_) m.store(0.0f, std::memory_order_relaxed);
+    for (int i = 0; i < kFxCount; ++i) fxSet_[static_cast<size_t>(i)].store(fxCur_[static_cast<size_t>(i)], std::memory_order_relaxed);
     for (auto& m : morphSet_) m.store(std::nanf(""), std::memory_order_relaxed);
     for (auto& m : xySet_) m.store(std::nanf(""), std::memory_order_relaxed);
     knobs_.fill(std::nanf(""));
@@ -575,6 +576,11 @@ void Synth::prepare(double sampleRate) {
         osCtx_.inputs[id] = (isVarying(id) || id == kInSampleRate) ? buf(osBufs_, id) : a;
     }
     dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
+    fx_.prepare(sampleRate_);
+    for (int i = 0; i < kFxCount; ++i) fxCur_[static_cast<size_t>(i)] = fxSet_[static_cast<size_t>(i)].load(std::memory_order_relaxed);
+    fx_.setValues(fxCur_);
+    fx_.setBpm(bpm_);
+    fxCostNs_ = effectsCostNs();
     {   // 120 Hz crossover of the unison spread: bilinear state-variable filter, Butterworth (k = sqrt 2)
         const float w = static_cast<float>(3.14159265358979 * kUnisonMonoBelowHz / sampleRate_);
         const double g = math::sin(w) / math::cos(w);
@@ -631,6 +637,21 @@ void Synth::setLimiterCeilingDb(float db) {
 
 void Synth::setLimiterEnabled(bool on) { limiterSet_.store(on, std::memory_order_relaxed); }
 
+void Synth::setEffect(Fx which, float value) {
+    const int i = static_cast<int>(which);
+    if (i < 0 || i >= kFxCount || value != value) return;
+    const FxInfo& fi = fxInfo(which);
+    fxSet_[static_cast<size_t>(i)].store(static_cast<float>(std::clamp(static_cast<double>(value), fi.min, fi.max)), std::memory_order_relaxed);
+}
+
+static FxValues loadFx(const std::array<std::atomic<float>, kFxCount>& a) {
+    FxValues v{};
+    for (size_t i = 0; i < v.size(); ++i) v[i] = a[i].load(std::memory_order_relaxed);
+    return v;
+}
+double Synth::effectsTailSeconds() const { return sqn::effectsTailSeconds(loadFx(fxSet_), bpmSet_.load(std::memory_order_relaxed)); }
+double Synth::effectsCostNs() const { return cost::effectsNs(loadFx(fxSet_)); }
+
 // Takes over the settings other threads wrote. Called at the start of process() and of every immediate event.
 void Synth::applySettings() {
     const VoiceMode m = voiceModeSet_.load(std::memory_order_relaxed);
@@ -659,11 +680,15 @@ void Synth::applySettings() {
     for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMorphs; ++i) morphs_[uz(i)] = morphSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < 2; ++i) xy_[uz(i)] = xySet_[uz(i)].load(std::memory_order_relaxed);
+    fxCur_ = loadFx(fxSet_);
+    fx_.setValues(fxCur_);
+    const double fxCost = cost::effectsNs(fxCur_);
     const int poly = polyphonySet_.load(std::memory_order_relaxed);
     const bool limit = costLimitSet_.load(std::memory_order_relaxed);
-    if (poly != polyphony_ || limit != costLimit_) {
+    if (poly != polyphony_ || limit != costLimit_ || fxCost != fxCostNs_) {
         polyphony_ = poly;
         costLimit_ = limit;
+        fxCostNs_ = fxCost;
         stealOldest(effectivePoly());
     }
 }
@@ -672,7 +697,7 @@ void Synth::applySettings() {
 int Synth::effectivePoly() const {
     int poly = polyphony_;
     if (current_) {
-        if (costLimit_) poly = std::min(poly, cost::voicesAtRate(current_->costPerVoice, sampleRate_));  // pure arithmetic, no allocation
+        if (costLimit_) poly = std::min(poly, cost::voicesAtRate(current_->costPerVoice, sampleRate_, fxCostNs_));  // pure arithmetic, no allocation
         if (current_->delayStride) poly = std::min(poly, kProductPolyphony);
     }
     return poly;
@@ -1082,6 +1107,8 @@ void Synth::updateTransport(const HostInfo* host) {
         beatCount_ = 0;
         beatStep_ = bpm_ / 60.0 / sampleRate_;
     }
+    bpmSet_.store(bpm_, std::memory_order_relaxed);
+    fx_.setBpm(bpm_);
 }
 
 // Smoothed pitch bend in semitones for each sample of the chunk (one-pole, about 5 ms).
@@ -1167,6 +1194,10 @@ void Synth::renderChunk(float* left, float* right, int n) {
 
     for (Voice& v : voices_)
         if (v.active) renderVoice(v, n);
+
+    // Effects on the voice mix (nothing happens while all are off). The tail goes on after the notes end, so it lives here and
+    // not in the voices.
+    fx_.process(mixL_.data(), mixR_.data(), n);
 
     // Output stage on the sum of all voices: master gain (smoothed per sample), DC filter (about 5 Hz, first order),
     // soft limiter. One DC filter on the bus instead of one per voice: the filter is linear, so the sum of the per-voice

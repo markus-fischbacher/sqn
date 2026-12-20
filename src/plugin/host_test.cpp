@@ -302,7 +302,7 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
             ps.push_back (q);
     std::printf ("  parameters: %d (of %d reported)\n", (int) ps.size(), first->getParameters().size());
     // VST3 (JUCE) appends 2080 emulated MIDI controller parameters (pitch bend reaches the plug-in through them in Live and others);
-    // they come after ours, so the DAW order of our 80 is unchanged.
+    // they come after ours, so the DAW order of our 99 is unchanged.
     CHECK (ps.size() >= frozen.size());
     if (ps.size() > frozen.size())
         std::printf ("  (+%d extra parameters after ours, first: '%s')\n", (int) (ps.size() - frozen.size()), ps[frozen.size()]->getName (64).toRawUTF8());
@@ -679,6 +679,78 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         CHECK (tailDiff (all, eight) < 1.0e-4);
         CHECK (tailDiff (initAll, initEight) > 1.0e-3);
     }
+
+    // ---- 11: effects (package 11): the 19 controls come last in the list, are switches/choices/values for the host, the plug-in reports
+    // the tail of the reverb, and the effects give the same samples for every block size
+    {
+        auto idx = [&] (const char* id) { for (size_t i = 0; i < frozen.size(); ++i) if (frozen[i] == id) return i; return frozen.size(); };
+        std::vector<juce::AudioProcessorParameter*> ps2;
+        for (auto* q : base.p->getParameters())
+            if (! q->getName (64).equalsIgnoreCase ("Bypass"))
+                ps2.push_back (q);
+        const size_t firstFx = idx ("fx_chorus_on");
+        CHECK (firstFx == 80 && ps2.size() >= 99);
+        for (int i = 0; i < sqn::kFxCount && firstFx + (size_t) i < ps2.size(); ++i)
+        {
+            const auto& fi = sqn::fxInfo (static_cast<sqn::Fx> (i));
+            auto* q = ps2[firstFx + (size_t) i];
+            CHECKM (q->getName (64) == fi.hostName, "effect parameter %d is '%s', expected '%s'", i, q->getName (64).toRawUTF8(), fi.hostName);
+            // defaults and discrete steps: effects are off, the switches are switches
+            const float defNorm = (float) ((fi.def - fi.min) / (fi.max - fi.min));
+            CHECKM (std::abs (q->getDefaultValue() - defNorm) < 1.0e-5f, "default of %s", fi.hostName);
+            if (fi.integer && fi.max == 1.0)
+                CHECKM (q->getNumSteps() == 2, "%s should be a two-step switch (steps %d)", fi.hostName, q->getNumSteps());
+        }
+        CHECK (ps2[idx ("fx_delay_note")]->getText (5.0f / 12.0f, 16) == "1/8");
+        CHECK (ps2[idx ("fx_reverb_qual")]->getText (1.0f, 16) == "High");
+        CHECK (ps2[idx ("fx_reverb_on")]->getText (1.0f, 16) == "On");
+
+        // The tail: 0 with everything off, about decay * 4/3 + predelay with the reverb on (decay 2 s: 0.010 + 2.667 s).
+        auto g = makeRig (t, 48000.0);
+        pump (50);
+        g.run (512, 512);
+        CHECK (g.p->getTailLengthSeconds() == 0.0);
+        g.setParam (idx ("fx_reverb_on"), 1.0f);
+        g.run (512, 512);
+        std::printf ("  tail with the reverb on: %.3f s\n", g.p->getTailLengthSeconds());
+        CHECKM (std::abs (g.p->getTailLengthSeconds() - 2.677) < 0.05, "tail length %.3f s", g.p->getTailLengthSeconds());
+        g.setParam (idx ("fx_reverb_decay"), 1.0f);  // 10 s decay: capped at 10 s
+        g.run (512, 512);
+        CHECK (g.p->getTailLengthSeconds() <= 10.0 + 1.0e-9 && g.p->getTailLengthSeconds() > 9.9);
+        g.setParam (idx ("fx_reverb_on"), 0.0f);
+        g.run (512, 512);
+        CHECK (g.p->getTailLengthSeconds() == 0.0);
+
+        // The reverb rings on after the note ends; without it the output is silent then.
+        auto render = [&] (bool fx, int block, double sr)
+        {
+            auto r = makeRig (t, sr);
+            loadDoc (t, r, presets[2].doc, templ);  // Bass
+            if (fx)
+            {
+                r.setParam (idx ("fx_chorus_on"), 1.0f);
+                r.setParam (idx ("fx_delay_on"), 1.0f);
+                r.setParam (idx ("fx_reverb_on"), 1.0f);
+                r.setParam (idx ("fx_reverb_mix"), 0.5f);
+                r.setParam (idx ("fx_delay_pp"), 1.0f);
+            }
+            r.note (0, 6000, 40);
+            r.run (int (sr * 1.5), block);
+            return r;
+        };
+        const auto plain = render (false, 512, 48000.0);
+        const auto wet = render (true, 512, 48000.0);
+        const size_t from = 36000, to = 60000;  // 0.75 s .. 1.25 s: the note ended after 0.125 s plus the bass release
+        std::printf ("  after the note: plain %.1f dBFS, with effects %.1f dBFS\n", db (stats (plain.l, plain.r, from, to).rms), db (stats (wet.l, wet.r, from, to).rms));
+        CHECK (stats (wet.l, wet.r).finite && stats (wet.l, wet.r).peak <= 1.0f);
+        CHECK (stats (wet.l, wet.r, from, to).rms > 4.0f * stats (plain.l, plain.r, from, to).rms + 1.0e-5f);
+        for (double sr : { 44100.0, 96000.0 })
+            CHECK (stats (render (true, 512, sr).l, render (true, 512, sr).r).finite);
+        // Realtime = offline: other block sizes give the very same samples (the settings are taken over at the start of the first call)
+        const auto var = render (true, 0, 48000.0), big = render (true, 4096, 48000.0), small = render (true, 64, 48000.0);
+        CHECKM (maxDiff (wet.l, var.l) == 0.0 && maxDiff (wet.r, var.r) == 0.0, "variable blocks differ by %g", maxDiff (wet.l, var.l));
+        CHECKM (maxDiff (wet.l, big.l) == 0.0 && maxDiff (wet.l, small.l) == 0.0, "block sizes 4096/64 differ by %g / %g", maxDiff (wet.l, big.l), maxDiff (wet.l, small.l));
+    }
 }
 
 #if JUCE_MAC
@@ -718,7 +790,7 @@ int main (int argc, char** argv)
         for (std::string line; std::getline (in, line);)
             if (! line.empty() && line[0] != '#') frozen.push_back (line);
     }
-    CHECK (frozen.size() == 80);  // 8 macros, 2 XY, 2 fixed, 64 knobs, 4 morph positions (appended in 1.1.0)
+    CHECK (frozen.size() == 99);  // 8 macros, 2 XY, 2 fixed, 64 knobs, 4 morph positions (appended in 1.1.0), 19 effect controls (appended in 1.2.0)
 
     juce::AudioPluginFormatManager fm;
     fm.addFormat (std::make_unique<juce::VST3PluginFormat>());

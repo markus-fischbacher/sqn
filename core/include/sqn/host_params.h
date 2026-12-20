@@ -29,6 +29,7 @@ enum class HostParamKind : uint8_t {
     Fixed,  // an automatable patch setting
     Knob,   // k1..k64, pool knobs, mapped onto the knob's own range
     Morph,  // morph1..morph4, morph node positions (0..1), appended after the knobs (frozen list: new IDs only go to the end)
+    Effect, // fx_*: the fixed effect controls (effects.h), appended after the morph positions (since 1.2.0). Like Fixed: `index` is the Setting
 };
 
 struct HostParamSpec {
@@ -39,7 +40,9 @@ struct HostParamSpec {
     int version = 0;  // version hint = position in the list + 1, set by hostParamSpecs()
 };
 
-// All host parameters in DAW order: 8 macros, 2 XY, the fixed ones, 64 knobs, then (since 1.1.0) 4 morph positions. The morph
+// All host parameters in DAW order: 8 macros, 2 XY, the fixed ones, 64 knobs, then (since 1.1.0) 4 morph positions and (since 1.2.0)
+// the 19 effect controls. PLAN.md wanted the effects "right behind the macros"; that would reorder released parameters (AU
+// version hints, saved automation), so they are last (SPEC-effekte, deviation). The morph
 // positions are last although they are "important": the order of released parameters is frozen (AU version hints).
 //
 // Fixed parameters today: `master` (Setting::MasterGainDb) and `glide` (Setting::GlideTime), the settings the audio

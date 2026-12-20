@@ -1,6 +1,6 @@
 # Testprotokoll Phase 2: Sine Qua Non – Formel-Synthesizer
 
-Stand: 20.12.2026. Handtests der Phase 2 „Morph und Oberfläche“ (`docs/PLAN-phase2.md`). Zuerst **Ableton Live** (VST3), am Ende der Phase **Logic Pro** (AU) und die Standalone-App. Apple Silicon, kein Windows.
+Stand: 21.12.2026. Handtests der Phase 2 „Morph und Oberfläche“ (`docs/PLAN-phase2.md`). Zuerst **Ableton Live** (VST3), am Ende der Phase **Logic Pro** (AU) und die Standalone-App. Apple Silicon, kein Windows.
 Die Tabellen haben dieselben Spalten wie im Protokoll von Phase 1. Trage das Ergebnis in „Ergebnis“ ein (`ok` oder `nok`), Auffälligkeiten in „Notiz“. Bei `nok` bitte Schritt, Host und was Du gesehen oder gehört hast notieren.
 
 **Mit dem Testfenster:** Im Entwickler-Build (`SQN_DEV_TOOLS=ON`, setzt `tools/live-test/cycle.sh`) öffnet Zahnrad-Menü, „Testfenster öffnen“ ein kleines Fenster, das vor dem Plugin bleibt. Es zeigt diese Zeilen mit `ok` / `nok` und Notiz und schreibt in diese Datei zurück. Von Hand in der Datei geht weiterhin.
@@ -11,7 +11,7 @@ Die Tabellen haben dieselben Spalten wie im Protokoll von Phase 1. Trage das Erg
 | --- | --- |
 | Sustain-Pedal (CC 64) und Modulationsrad (CC 1), CC 120, 121, 123 | `sqn_host_tests` und Kern-Tests. Maxx hat keine Hardware dafür; von Hand nur in der Standalone-App (Paket 10, Schieber und Schalter) |
 | Layout 800×500 bis 960×600, Texte in Deutsch und Englisch, Theme-Wechsel, Sprachwahl im Zahnrad-Menü (Logik), Makro-Bindung, Vorlagenwahl, Slot-Status, Morph-Regler, Formel-Vervollständigung (Logik) | `sqn_ui_tests`, Bilder als CI-Artefakt `ui-shots` |
-| Parameter-IDs, Morph und XY-Pad im Host geladen | `sqn_host_tests` |
+| Parameter-IDs, Morph und XY-Pad im Host geladen; 19 Effekt-Regler (Namen, Schalter, Texte), Schwanzlänge, Hall klingt nach dem Notenende, gleiche Samples für jede Blockgröße, Tab „Effekte“ | `sqn_host_tests`, `sqn_effects_tests`, `sqn_ui_tests` |
 
 Was die Tests nicht erreichen: echtes Aussehen, Tastatur und Fokus im Host, Maus und Mausrad, Hören.
 
@@ -62,3 +62,22 @@ Was die Tests nicht erreichen: echtes Aussehen, Tastatur und Fokus im Host, Maus
 | --- | --- | --- | --- | --- |
 | 5.1 | Mauszeiger über eine Auswahlbox (z. B. Modus), Mausrad drehen | Die Auswahl ändert sich **nicht**, das Rad scrollt das Fenster | | |
 | 5.2 | Auswahlbox anklicken und eine Zeile wählen | Funktioniert wie gewohnt | | |
+
+## 6. Effekte (Paket 11)
+
+Hören entscheidet über die Standardwerte (`SPEC-effekte-v1.0.md`, Abschnitt 3; alle sind Vorschläge). Preset „Pad“ oder „Pluck“ laden, Tab „Effekte“.
+
+| Nr | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 6.1 | Chorus an (Standard: Mix 30 %, 0,6 Hz, Tiefe 50 %), Akkord halten | Klang wird breiter, kein Rauschen, keine Tonhöhen-Sprünge; Tiefe und Rate hörbar; der Bass bleibt mittig | | |
+| 6.2 | Delay an, Tempo-synchron 1/8, dann 1/4., dann „Frei“ 350 ms | Echos im Takt der DAW, Wechsel des Notenwerts knackt nicht und springt nicht in der Tonhöhe | | |
+| 6.3 | Delay: Rückkopplung bis zum Anschlag, Ping-Pong an, Tief- und Hochschnitt bewegen | Echos hüpfen links und rechts, schwingen nie auf (Rückkopplung bleibt unter 100 %), die Echos werden mit jeder Wiederholung dumpfer | | |
+| 6.4 | Hall an (Standard: Mix 20 %, 2 s, Dämpfung 50 %), eine kurze Note spielen | Der Hall klingt nach dem Loslassen aus, nicht metallisch, nicht schwebend; Nachhallzeit und Dämpfung hörbar | | |
+| 6.5 | Hall-Qualität Niedrig, Normal, Hoch im Wechsel (mitten im Schwanz) | Wechsel blendet kurz aus und ein, kein Knacken; Hoch klingt dichter; Unterschied Niedrig zu Hoch beurteilen | | |
+| 6.6 | Preset wechseln, während der Hall klingt (Effekte bleiben an) | Der Schwanz klingt weiter, kein Abschneiden, kein Knacken | | |
+| 6.7 | Alle drei Effekte aus, während sie klingen | Schwanz blendet in etwa 50 ms aus, kein Knacken; „Aus“ im Leerlauf zeigt keine CPU in Live | | |
+| 6.8 | Live: Clip mit kurzer Note, Export (Bounce) mit Hall, Rückkopplung 0,9 | Der Hall und die Echos sind im Export bis zum Ende zu hören (Schwanzlänge wird gemeldet), Exportzeit ändert sich nicht | | |
+| 6.9 | Live: Effekt-Regler im Parameterfenster (nach „Konfigurieren“) automatisieren (z. B. Reverb Mix, Delay Feedback) | Die Parameter heißen „Chorus On“ … „Reverb Quality“, stehen am Ende der Liste, Automation folgt ohne Knacken, Schalter sind Aus/An | | |
+| 6.10 | Live: Projekt mit Effekten speichern, Live neu starten, laden | Effekte und Regler sind wie gespeichert; ein altes Projekt aus Phase 1 klingt wie vorher (Effekte aus) | | |
+| 6.11 | Delay-Tempo: Live-Tempo ändern, bei laufender Wiedergabe | Echos folgen dem Tempo, überblenden ohne Knacken | | |
+| 6.12 | Standardwerte beurteilen: Chorus 30 %, Delay 25 % / 35 %, Hall 20 % / 2 s | Pegel passen zum trockenen Klang (kein Lautstärkesprung beim Einschalten), Werte notieren, wenn nicht | | |

@@ -113,6 +113,7 @@ add_library(sqn_core STATIC
     src/commands.cpp
     src/session.cpp
     src/cost.cpp
+    src/effects.cpp
     src/scale.cpp
     src/host_params.cpp
     src/json.cpp
@@ -211,6 +212,11 @@ add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_S
 add_executable(sqn_rtsan_tests tests/rtsan_test.cpp)
 target_link_libraries(sqn_rtsan_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_rtsan_tests COMMAND sqn_rtsan_tests)
+
+# Effects: chorus, delay, reverb (Phase 2, package 11).
+add_executable(sqn_effects_tests tests/effects_tests.cpp)
+target_link_libraries(sqn_effects_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_effects_tests COMMAND sqn_effects_tests)
 
 # Cost rule: estimate, limit on voices, rejection, Session status (package 3). Calibration is local: sqn_bench --cost.
 add_executable(sqn_cost_tests tests/cost_tests.cpp)

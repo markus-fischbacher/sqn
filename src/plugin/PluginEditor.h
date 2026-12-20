@@ -88,13 +88,14 @@ public:
     juce::Viewport& slotViewport() { return slotView; }
     juce::Viewport& soundViewport() { return soundView; }
     ui::MorphPanel& morphPanel() { return morph; }
+    ui::EffectsPanel& effectsPanel() { return effects; }
     ui::MacroLearn& macroLearn() { return learn; }
     // The start choice: an overlay inside the editor while a new instance has not chosen yet. Tests drive it through these.
     ui::TemplatePicker* templatePicker() { return picker.get(); }
     void closeTemplatePicker();
     void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
-    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen
+    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte
     ui::FormulaAssist& formulaAssist() { return assist; }
     ui::FunctionPanel& functionPanel() { return functions; }
     int currentTab() const { return tabs.getCurrentTabIndex(); }
@@ -161,6 +162,8 @@ private:
     ui::KnobPanel knobs;
     ui::MorphPanel morph;
     juce::Viewport morphView;
+    ui::EffectsPanel effects;
+    juce::Viewport effectsView;
     ui::FunctionPanel functions { assist };
     std::unique_ptr<ui::TemplatePicker> picker;
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };

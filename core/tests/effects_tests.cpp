@@ -1,0 +1,612 @@
+// Effects (Phase 2, package 11): chorus, delay, reverb. Off = bypass, block-size independence (bit-identical), finite output under
+// fuzz, bounded feedback, tails, clicks at switching, tempo sync, patch file format 3, host parameter list, cost rule.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "sqn/cost.h"
+#include "sqn/effects.h"
+#include "sqn/engine.h"
+#include "sqn/host_params.h"
+#include "sqn/patch_file.h"
+#include "sqn/patches.h"
+#include "sqn/session.h"
+
+static int gChecks = 0, gFailures = 0;
+#define CHECK(cond)                                                     \
+    do {                                                                \
+        ++gChecks;                                                      \
+        if (!(cond)) {                                                  \
+            ++gFailures;                                                \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); \
+        }                                                               \
+    } while (0)
+
+using namespace sqn;
+
+namespace {
+
+constexpr double kSr = 48000.0;
+
+struct Rng {
+    uint64_t s;
+    explicit Rng(uint64_t seed) : s(seed * 0x9E3779B97F4A7C15ull + 1) {}
+    uint64_t next() {
+        uint64_t z = (s += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    }
+    double unit() { return static_cast<double>(next() >> 11) * (1.0 / 9007199254740992.0); }
+    uint32_t below(uint32_t n) { return static_cast<uint32_t>(next() % n); }
+};
+
+FxValues values(std::initializer_list<std::pair<Fx, double>> set) {
+    FxValues v = fxDefaults();
+    for (const auto& p : set) v[static_cast<size_t>(p.first)] = static_cast<float>(p.second);
+    return v;
+}
+FxValues allOn() {
+    return values({{Fx::ChorusOn, 1}, {Fx::DelayOn, 1}, {Fx::ReverbOn, 1}});
+}
+
+void setAll(Synth& s, const FxValues& v) {
+    for (int i = 0; i < kFxCount; ++i) s.setEffect(static_cast<Fx>(i), v[static_cast<size_t>(i)]);
+}
+
+PatchDef tonePatch() {
+    PatchDef p;
+    p.name = "tone";
+    p.slots = {{Role::Amp, "gate + (1 - gate) * exp(-t_off * 8)"}, {Role::Osc, "0.4 * sin1(ph) + 0.2 * sin1(2 * ph)", -1}};
+    return p;
+}
+
+struct Rig {
+    Synth s;
+    explicit Rig(double sr = kSr, const PatchDef& def = tonePatch()) {
+        s.prepare(sr);
+        s.setPatch(compilePatch(def).patch);
+    }
+};
+
+struct Out {
+    std::vector<float> l, r;
+    void add(const float* a, const float* b, int n) {
+        l.insert(l.end(), a, a + n);
+        r.insert(r.end(), b, b + n);
+    }
+    bool operator==(const Out& o) const { return l == o.l && r == o.r; }
+};
+
+// Renders `total` samples in calls of `block` samples with a fixed event list (absolute sample positions) and fixed host tempo.
+Out render(Rig& g, int total, int block, const std::vector<std::pair<int, MidiEvent>>& events, bool useHost = false, double bpm = 133.0) {
+    Out out;
+    std::vector<float> a(static_cast<size_t>(block)), b(static_cast<size_t>(block));
+    for (int pos = 0; pos < total; pos += block) {
+        const int n = std::min(block, total - pos);
+        std::vector<MidiEvent> ev;
+        for (const auto& e : events)
+            if (e.first >= pos && e.first < pos + n) {
+                MidiEvent m = e.second;
+                m.offset = e.first - pos;
+                ev.push_back(m);
+            }
+        HostInfo h;
+        h.tempoKnown = true;
+        h.bpm = bpm;
+        h.positionKnown = true;
+        h.playing = true;
+        h.beatPosition = static_cast<double>(pos) / kSr * bpm / 60.0;
+        g.s.process(a.data(), b.data(), n, useHost ? &h : nullptr, ev.data(), static_cast<int>(ev.size()));
+        out.add(a.data(), b.data(), n);
+    }
+    return out;
+}
+
+std::vector<std::pair<int, MidiEvent>> noteScript() {
+    std::vector<std::pair<int, MidiEvent>> e;
+    auto on = [&](int at, int note) { e.push_back({at, MidiEvent{0, MidiEvent::Type::NoteOn, note, 0.9f}}); };
+    auto off = [&](int at, int note) { e.push_back({at, MidiEvent{0, MidiEvent::Type::NoteOff, note, 0.0f}}); };
+    on(100, 57), on(5000, 64), off(14400, 57), off(19200, 64), on(30001, 45), off(36000, 45);
+    return e;
+}
+
+bool allFinite(const Out& o) {
+    for (size_t i = 0; i < o.l.size(); ++i)
+        if (!std::isfinite(o.l[i]) || !std::isfinite(o.r[i])) return false;
+    return true;
+}
+double peak(const std::vector<float>& x, size_t a, size_t b) {
+    double p = 0;
+    for (size_t i = a; i < std::min(b, x.size()); ++i) p = std::max(p, static_cast<double>(std::fabs(x[i])));
+    return p;
+}
+double rms(const std::vector<float>& x, size_t a, size_t b) {
+    double s = 0;
+    b = std::min(b, x.size());
+    for (size_t i = a; i < b; ++i) s += static_cast<double>(x[i]) * x[i];
+    return std::sqrt(s / static_cast<double>(std::max<size_t>(1, b - a)));
+}
+double db(double x) { return 20.0 * std::log10(std::max(x, 1e-12)); }
+double maxJump(const std::vector<float>& x, size_t a, size_t b) {
+    double m = 0;
+    for (size_t i = std::max<size_t>(a, 1); i < std::min(b, x.size()); ++i) m = std::max(m, static_cast<double>(std::fabs(x[i] - x[i - 1])));
+    return m;
+}
+
+// ---------------------------------------------------------------- tables
+
+void testTables() {
+    CHECK(kFxCount == 19);
+    for (int i = 0; i < kFxCount; ++i) {
+        const FxInfo& f = fxInfo(static_cast<Fx>(i));
+        CHECK(f.min < f.max && f.def >= f.min && f.def <= f.max);
+        CHECK(std::strlen(f.hostName) > 0 && std::strlen(f.hostName) <= 14);
+        for (int j = i + 1; j < kFxCount; ++j) CHECK(std::strcmp(f.name, fxInfo(static_cast<Fx>(j)).name) != 0 && std::strcmp(f.hostId, fxInfo(static_cast<Fx>(j)).hostId) != 0);
+        // The patch setting is the same control (name, range, default).
+        const SettingInfo& si = settingInfo(settingOf(static_cast<Fx>(i)));
+        CHECK(std::strcmp(si.name, f.name) == 0 && si.min == f.min && si.max == f.max && si.def == f.def && si.integer == f.integer);
+    }
+    CHECK(fxInfo(Fx::DelayFeedback).max < 1.0);  // feedback is always below 100 %
+    for (int i = 1; i < kDelayNoteCount; ++i) CHECK(delayNoteBeats(i) > delayNoteBeats(i - 1));
+    CHECK(delayNoteBeats(5) == 0.5 && delayNoteBeats(8) == 1.0);
+    // everything is off by default
+    const FxValues d = fxDefaults();
+    CHECK(d[static_cast<size_t>(Fx::ChorusOn)] == 0 && d[static_cast<size_t>(Fx::DelayOn)] == 0 && d[static_cast<size_t>(Fx::ReverbOn)] == 0);
+}
+
+// ---------------------------------------------------------------- off = bypass
+
+void testBypass() {
+    // The chain alone: all off does not touch a single sample, and says it is not active.
+    {
+        EffectsChain c;
+        c.prepare(kSr);
+        c.setValues(fxDefaults());
+        std::vector<float> l(500), r(500);
+        for (size_t i = 0; i < l.size(); ++i) l[i] = static_cast<float>(std::sin(0.1 * static_cast<double>(i))), r[i] = -l[i] * 0.5f;
+        const auto l0 = l, r0 = r;
+        c.process(l.data(), r.data(), 500);
+        CHECK(l == l0 && r == r0 && !c.active());
+    }
+    // Whole synth: effects on for a while, then off; after the fade (50 ms) the output is bit-identical to a synth that never had any.
+    Rig plain, used;
+    const auto script = noteScript();
+    const Out a = render(plain, 60000, 256, script);
+    // 1) phase: on, 2) off (a single block boundary), compare the end of the render
+    Out b;
+    {
+        std::vector<float> l(256), r(256);
+        int pos = 0;
+        for (; pos < 60000; pos += 256) {
+            if (pos == 0) setAll(used.s, allOn());
+            if (pos == 10240) setAll(used.s, fxDefaults());
+            const int n = std::min(256, 60000 - pos);
+            std::vector<MidiEvent> ev;
+            for (const auto& e : script)
+                if (e.first >= pos && e.first < pos + n) {
+                    MidiEvent m = e.second;
+                    m.offset = e.first - pos;
+                    ev.push_back(m);
+                }
+            used.s.process(l.data(), r.data(), n, nullptr, ev.data(), static_cast<int>(ev.size()));
+            b.add(l.data(), r.data(), n);
+        }
+    }
+    CHECK(a.l.size() == b.l.size());
+    bool differsWhileOn = false;
+    for (size_t i = 5000; i < 10000; ++i) differsWhileOn = differsWhileOn || a.l[i] != b.l[i];
+    CHECK(differsWhileOn);
+    // The effects are gone a few hundred ms after switching off. What stays is the memory of the output stage (the 5 Hz DC filter,
+    // 32 ms time constant), which decays: 0.5 s later the two renders agree to 1e-6, and the effect chain no longer runs.
+    double worst = 0;
+    for (size_t i = 10240 + 24000; i < a.l.size(); ++i) worst = std::max(worst, static_cast<double>(std::max(std::fabs(a.l[i] - b.l[i]), std::fabs(a.r[i] - b.r[i]))));
+    CHECK(worst < 1e-6);
+}
+
+// ---------------------------------------------------------------- block size independence
+
+void testBlockSizes() {
+    struct Case {
+        const char* name;
+        FxValues v;
+    };
+    const std::vector<Case> cases = {
+        {"chorus", values({{Fx::ChorusOn, 1}, {Fx::ChorusMix, 0.6}, {Fx::ChorusRate, 2.3}, {Fx::ChorusDepth, 0.9}})},
+        {"delay free", values({{Fx::DelayOn, 1}, {Fx::DelaySync, 0}, {Fx::DelayTimeMs, 137}, {Fx::DelayFeedback, 0.7}})},
+        {"delay sync ping-pong", values({{Fx::DelayOn, 1}, {Fx::DelayNote, 4}, {Fx::DelayPingPong, 1}, {Fx::DelayFeedback, 0.6}, {Fx::DelayLowCut, 300}, {Fx::DelayHighCut, 3000}})},
+        {"reverb low", values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 0}, {Fx::ReverbMix, 0.5}})},
+        {"reverb normal", values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 1}, {Fx::ReverbDecay, 4.0}, {Fx::ReverbPredelay, 37}, {Fx::ReverbMix, 0.5}})},
+        {"reverb high", values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 2}, {Fx::ReverbDamping, 0.9}, {Fx::ReverbMix, 0.5}})},
+        {"all", values({{Fx::ChorusOn, 1}, {Fx::DelayOn, 1}, {Fx::ReverbOn, 1}, {Fx::ReverbMix, 0.4}, {Fx::DelayPingPong, 1}})},
+    };
+    const auto script = noteScript();
+    for (const Case& c : cases) {
+        for (const bool host : {false, true}) {
+            Out ref;
+            for (const int block : {4096, 1, 7, 64, 333}) {
+                Rig g;
+                setAll(g.s, c.v);
+                const Out o = render(g, 40000, block, script, host);
+                CHECK(allFinite(o));
+                if (block == 4096) {
+                    ref = o;
+                    CHECK(peak(o.l, 0, o.l.size()) > 0.01);
+                } else if (!(o == ref)) {
+                    std::printf("  block size %d differs for %s (host %d)\n", block, c.name, host);
+                    CHECK(false);
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- finite output and bounded feedback under fuzz
+
+void testFuzz() {
+    Rng rng(7);
+    for (int run = 0; run < 24; ++run) {
+        EffectsChain c;
+        const double sr = run % 3 == 0 ? 44100.0 : run % 3 == 1 ? 48000.0 : 96000.0;
+        c.prepare(sr);
+        std::vector<float> l, r;
+        bool ok = true;
+        for (int blockNo = 0; blockNo < 60; ++blockNo) {
+            FxValues v{};
+            for (int i = 0; i < kFxCount; ++i) {
+                const FxInfo& f = fxInfo(static_cast<Fx>(i));
+                const uint32_t k = rng.below(10);
+                double x = f.min + rng.unit() * (f.max - f.min);
+                if (k == 0) x = f.min;
+                if (k == 1) x = f.max;
+                if (k == 2) x = f.max * 100.0 + 5.0;  // out of range: clamped
+                if (k == 3) x = std::nan("");
+                if (f.integer) x = std::floor(x + 0.5);
+                v[static_cast<size_t>(i)] = static_cast<float>(x);
+            }
+            c.setBpm(rng.below(4) == 0 ? 1e9 : 20.0 + rng.unit() * 280.0);
+            c.setValues(v);
+            const int n = rng.below(5) == 0 ? 0 : static_cast<int>(1 + rng.below(1500));
+            l.assign(static_cast<size_t>(n), 0.0f);
+            r.assign(static_cast<size_t>(n), 0.0f);
+            for (int i = 0; i < n; ++i) {
+                const uint32_t k = rng.below(1000);
+                float x = static_cast<float>(rng.unit() * 2.0 - 1.0);
+                if (k == 0) x = 1e30f;
+                if (k == 1) x = -3e38f;
+                if (k == 2) x = std::nanf("");
+                if (k == 3) x = INFINITY;
+                if (blockNo % 7 == 3) x = 0.0f;  // silence: idle detection
+                l[static_cast<size_t>(i)] = x;
+                r[static_cast<size_t>(i)] = k % 5 == 0 ? -x : static_cast<float>(rng.unit() - 0.5);
+            }
+            const bool wasActive = c.active();  // a fully bypassed chain leaves the (hostile) input alone: the output stage guards it
+            c.process(l.data(), r.data(), n);
+            for (int i = 0; i < n && wasActive; ++i) {
+                const bool fin = std::isfinite(l[static_cast<size_t>(i)]) && std::isfinite(r[static_cast<size_t>(i)]);
+                if (!fin && ok) {
+                    std::printf("  non-finite output: run %d block %d sample %d (%g, %g); values:", run, blockNo, i, static_cast<double>(l[static_cast<size_t>(i)]), static_cast<double>(r[static_cast<size_t>(i)]));
+                    for (int q = 0; q < kFxCount; ++q) std::printf(" %g", static_cast<double>(v[static_cast<size_t>(q)]));
+                    std::printf("\n");
+                }
+                ok = ok && fin;
+            }
+        }
+        CHECK(ok);
+    }
+    // Feedback at the top of the range stays bounded and decays: an impulse of 1 never gets above a few, and is quiet later.
+    for (const int pp : {0, 1}) {
+        EffectsChain c;
+        c.prepare(kSr);
+        c.setBpm(120.0);
+        c.setValues(values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelaySync, 0}, {Fx::DelayTimeMs, 20}, {Fx::DelayFeedback, 1.0 /* clamped to the maximum */}, {Fx::DelayPingPong, pp}, {Fx::DelayHighCut, 20000}}));
+        std::vector<float> l(static_cast<size_t>(kSr) * 40), r(static_cast<size_t>(kSr) * 40);
+        l[0] = r[0] = 1.0f;
+        for (size_t at = 0; at < l.size(); at += 480) c.process(l.data() + at, r.data() + at, 480);
+        const double early = std::max(peak(l, 0, 48000), peak(r, 0, 48000));
+        CHECK(early > 0.5 && early < 2.0);
+        const double late = std::max(peak(l, l.size() - 4800, l.size()), peak(r, r.size() - 4800, r.size()));
+        CHECK(late < 0.05 * early);  // 0.95^(40 s / 20 ms) is far below
+    }
+}
+
+// ---------------------------------------------------------------- tails
+
+// An impulse through the chain; the output may not be above the -80 dB line after the reported tail length.
+void testTails() {
+    struct Case {
+        const char* name;
+        FxValues v;
+    };
+    const std::vector<Case> cases = {
+        {"delay 350 ms fb 0.35", values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelaySync, 0}})},
+        {"delay 120 ms fb 0.9", values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelaySync, 0}, {Fx::DelayTimeMs, 120}, {Fx::DelayFeedback, 0.9}, {Fx::DelayHighCut, 20000}})},
+        {"reverb 2 s", values({{Fx::ReverbOn, 1}, {Fx::ReverbMix, 1}})},
+        {"reverb 6 s high", values({{Fx::ReverbOn, 1}, {Fx::ReverbMix, 1}, {Fx::ReverbDecay, 6}, {Fx::ReverbQuality, 2}, {Fx::ReverbDamping, 0.2}})},
+        {"reverb 0.3 s low", values({{Fx::ReverbOn, 1}, {Fx::ReverbMix, 1}, {Fx::ReverbDecay, 0.3}, {Fx::ReverbQuality, 0}})},
+        {"all", allOn()},
+    };
+    for (const Case& cs : cases) {
+        EffectsChain c;
+        c.prepare(kSr);
+        c.setBpm(120.0);
+        FxValues v = cs.v;
+        v[static_cast<size_t>(Fx::ChorusMix)] = 1.0f;
+        c.setValues(v);
+        const double tail = effectsTailSeconds(v, 120.0);
+        CHECK(tail > 0.0 && tail <= kMaxTailSeconds);
+        const size_t total = static_cast<size_t>((tail + 2.0) * kSr);
+        std::vector<float> l(total), r(total);
+        l[0] = r[0] = 1.0f;
+        for (size_t at = 0; at < total; at += 512) c.process(l.data() + at, r.data() + at, static_cast<int>(std::min<size_t>(512, total - at)));
+        const double early = std::max(peak(l, 100, 24000), peak(r, 100, 24000));
+        const size_t from = static_cast<size_t>(tail * kSr);
+        const double late = std::max(peak(l, from, total), peak(r, from, total));
+        std::printf("  tail %-22s reported %.2f s, peak before %.4f, after %.2e (%.0f dB)\n", cs.name, tail, early, late, db(late / early));
+        CHECK(early > 1e-3);
+        if (tail < kMaxTailSeconds) CHECK(db(late / early) < -70.0);  // the reported length (-80 dB, in RMS terms) leaves at most -70 dB peaks
+    }
+    // The tail is cut at 10 s, off effects add nothing, the length follows the tempo of a synced delay.
+    CHECK(effectsTailSeconds(values({{Fx::ReverbOn, 1}, {Fx::ReverbDecay, 10}, {Fx::DelayOn, 1}, {Fx::DelayFeedback, 0.95}}), 120.0) == kMaxTailSeconds);
+    CHECK(effectsTailSeconds(fxDefaults(), 120.0) == 0.0);
+    const FxValues sync = values({{Fx::DelayOn, 1}, {Fx::DelaySync, 1}, {Fx::DelayNote, 8}, {Fx::DelayFeedback, 0.2}});
+    CHECK(effectsTailSeconds(sync, 60.0) > 1.9 * effectsTailSeconds(sync, 120.0) * 0.99);
+    // Through the Synth (the number the plugin gives the host)
+    Synth s;
+    s.prepare(kSr);
+    CHECK(s.effectsTailSeconds() == 0.0);
+    setAll(s, values({{Fx::ReverbOn, 1}, {Fx::ReverbDecay, 3}}));
+    CHECK(std::fabs(s.effectsTailSeconds() - (0.010 + 4.0)) < 1e-6);
+    s.setEffect(Fx::ReverbDecay, std::nanf(""));  // ignored
+    CHECK(std::fabs(s.effectsTailSeconds() - (0.010 + 4.0)) < 1e-6);
+    // After the tail the effect stops by itself: no sound and no state (idle): input silence gives exact zeros.
+    EffectsChain c;
+    c.prepare(kSr);
+    c.setValues(values({{Fx::ReverbOn, 1}, {Fx::ReverbMix, 1}, {Fx::DelayOn, 1}, {Fx::ChorusOn, 1}}));
+    std::vector<float> l(static_cast<size_t>(kSr * 14)), r(l.size());
+    l[10] = r[10] = 1.0f;
+    for (size_t at = 0; at < l.size(); at += 480) c.process(l.data() + at, r.data() + at, 480);
+    CHECK(peak(l, l.size() - 24000, l.size()) == 0.0 && peak(r, r.size() - 24000, r.size()) == 0.0);
+}
+
+// ---------------------------------------------------------------- clicks
+
+void testSwitching() {
+    // A held sine through chorus + delay + reverb; the largest sample step must not jump when something is switched.
+    struct Change {
+        const char* name;
+        std::vector<std::pair<Fx, double>> set;
+    };
+    const std::vector<Change> changes = {
+        {"reverb off", {{Fx::ReverbOn, 0}}},
+        {"delay off", {{Fx::DelayOn, 0}}},
+        {"chorus off", {{Fx::ChorusOn, 0}}},
+        {"all off", {{Fx::ChorusOn, 0}, {Fx::DelayOn, 0}, {Fx::ReverbOn, 0}}},
+        {"reverb quality", {{Fx::ReverbQuality, 2}}},
+        {"reverb decay", {{Fx::ReverbDecay, 8.0}, {Fx::ReverbDamping, 0.9}}},
+        {"delay time", {{Fx::DelaySync, 0}, {Fx::DelayTimeMs, 777}}},
+        {"delay note", {{Fx::DelayNote, 2}}},
+        {"ping-pong", {{Fx::DelayPingPong, 1}}},
+        {"mixes", {{Fx::ChorusMix, 1.0}, {Fx::DelayMix, 0.9}, {Fx::ReverbMix, 0.9}}},
+        {"chorus depth", {{Fx::ChorusDepth, 1.0}, {Fx::ChorusRate, 4.0}}},
+        {"feedback", {{Fx::DelayFeedback, 0.9}}},
+        {"cuts", {{Fx::DelayLowCut, 800}, {Fx::DelayHighCut, 1500}}},
+    };
+    for (const Change& ch : changes) {
+        Rig g;
+        FxValues v = allOn();
+        v[static_cast<size_t>(Fx::ChorusMix)] = 0.5f;
+        setAll(g.s, v);
+        g.s.noteOn(57, 0.8f);  // A3: 220 Hz
+        Out o;
+        std::vector<float> a(256), b(256);
+        for (int blk = 0; blk < 400; ++blk) {
+            if (blk == 200)
+                for (const auto& p : ch.set) g.s.setEffect(p.first, static_cast<float>(p.second));
+            g.s.process(a.data(), b.data(), 256);
+            o.add(a.data(), b.data(), 256);
+        }
+        const size_t sw = 200 * 256;
+        const double before = std::max(maxJump(o.l, 20000, sw), maxJump(o.r, 20000, sw));
+        const double after = std::max(maxJump(o.l, sw, o.l.size()), maxJump(o.r, sw, o.r.size()));
+        std::printf("  switch %-16s largest step before %.4f, after %.4f\n", ch.name, before, after);
+        CHECK(allFinite(o));
+        // A tone with a full wet signal has steps of this size anyway; a click would be several times bigger.
+        CHECK(after < 2.0 * before + 0.01);
+    }
+    // A reverb that is switched off while it rings fades out in 50 ms and then costs nothing.
+    {
+        EffectsChain c;
+        c.prepare(kSr);
+        c.setValues(values({{Fx::ReverbOn, 1}, {Fx::ReverbMix, 1}}));
+        std::vector<float> l(24000), r(24000);
+        for (size_t i = 0; i < 4800; ++i) l[i] = r[i] = static_cast<float>(0.5 * std::sin(0.05 * static_cast<double>(i)));
+        c.process(l.data(), r.data(), 24000);
+        CHECK(c.active());
+        c.setValues(fxDefaults());
+        std::vector<float> a(24000), b(24000);
+        c.process(a.data(), b.data(), 24000);
+        CHECK(!c.active());
+        CHECK(peak(a, 3000, 24000) == 0.0);  // after 50 ms the (dry) input is silence and the wet part is gone
+    }
+}
+
+// ---------------------------------------------------------------- tempo sync
+
+void testSync() {
+    // An impulse through a synced delay (1/8 at 120 BPM = 250 ms) and through the same time in ms: same samples.
+    auto run = [](const FxValues& v, double bpm) {
+        EffectsChain c;
+        c.prepare(kSr);
+        c.setBpm(bpm);
+        c.setValues(v);
+        std::vector<float> l(48000), r(48000);
+        l[0] = r[0] = 1.0f;
+        c.process(l.data(), r.data(), 48000);
+        return l;
+    };
+    const auto a = run(values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelaySync, 1}, {Fx::DelayNote, 5}, {Fx::DelayFeedback, 0}}), 120.0);
+    const auto b = run(values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelaySync, 0}, {Fx::DelayTimeMs, 250}, {Fx::DelayFeedback, 0}}), 77.0);
+    CHECK(a == b);
+    size_t at = 0;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (std::fabs(a[i]) > std::fabs(a[at])) at = i;
+    CHECK(at >= 11990 && at <= 12010);  // 250 ms
+    // a tempo change moves the echo with a crossfade, not a jump: no large step in a held tone
+    EffectsChain c;
+    c.prepare(kSr);
+    c.setBpm(100.0);
+    c.setValues(values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelayFeedback, 0.6}}));
+    std::vector<float> l(96000), r(96000);
+    for (size_t i = 0; i < l.size(); ++i) l[i] = r[i] = static_cast<float>(0.4 * std::sin(0.0288 * static_cast<double>(i)));
+    for (size_t at2 = 0; at2 < l.size(); at2 += 480) {
+        if (at2 == 48000) c.setBpm(140.0);
+        c.process(l.data() + at2, r.data() + at2, 480);
+    }
+    CHECK(maxJump(l, 50000, 96000) < 1.5 * maxJump(l, 20000, 48000) + 0.01);
+}
+
+// ---------------------------------------------------------------- levels
+
+void testLevel() {
+    // Wet signal level with pink-ish noise and a held chord: documents the starting values (docs/messwerte).
+    Rng rng(3);
+    for (const char* which : {"chorus", "delay", "reverb"}) {
+        FxValues v = fxDefaults();
+        if (std::strcmp(which, "chorus") == 0) v = values({{Fx::ChorusOn, 1}, {Fx::ChorusMix, 1}});
+        if (std::strcmp(which, "delay") == 0) v = values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelayFeedback, 0}});
+        if (std::strcmp(which, "reverb") == 0) v = values({{Fx::ReverbOn, 1}, {Fx::ReverbMix, 1}});
+        EffectsChain c;
+        c.prepare(kSr);
+        c.setValues(v);
+        std::vector<float> l(96000), r(96000), dl, dr;
+        float lp = 0, lp2 = 0;
+        for (size_t i = 0; i < l.size(); ++i) {
+            const float w = static_cast<float>(rng.unit() * 2.0 - 1.0);
+            lp += 0.1f * (w - lp), lp2 += 0.1f * (static_cast<float>(rng.unit() * 2.0 - 1.0) - lp2);
+            l[i] = 0.5f * lp * 3.0f;
+            r[i] = 0.5f * lp2 * 3.0f;
+        }
+        dl = l, dr = r;
+        c.process(l.data(), r.data(), 96000);
+        const double in = 0.5 * (rms(dl, 48000, 96000) + rms(dr, 48000, 96000)), out = 0.5 * (rms(l, 48000, 96000) + rms(r, 48000, 96000));
+        std::printf("  level %-7s wet 100%%: input %.4f, output %.4f (%.1f dB)\n", which, in, out, db(out / in));
+        CHECK(db(out / in) > -9.0 && db(out / in) < 3.0);
+    }
+}
+
+// ---------------------------------------------------------------- settings, patch file, host parameters, cost
+
+bool has(const std::string& s, const char* what) { return s.find(what) != std::string::npos; }
+
+void testDocumentAndFile() {
+    Document d = fromPatchDef(kickPatch());
+    const std::string plain = serializePatch(d);
+    CHECK(has(plain, "\"formatVersion\": 1") && !has(plain, "chorus") && !has(plain, "delay_") && !has(plain, "reverb"));
+    CHECK(usesEffects(d) == false);
+
+    PatchExchange ex;
+    Session s(d, &ex);
+    std::unique_ptr<Patch> first(ex.takePending());
+    CHECK(first != nullptr);
+    Synth synth;
+    synth.prepare(kSr);
+    s.setSynth(&synth);
+    CHECK(synth.effectsTailSeconds() == 0.0);
+
+    // An effect setting is a values-only change: no recompile, no new patch for the audio thread, but the Synth has it.
+    const uint64_t rev = s.revision();
+    CHECK(s.execute(SetSetting{Setting::ReverbOn, 1}).ok);
+    CHECK(s.revision() == rev + 1 && ex.takePending() == nullptr);
+    CHECK(synth.effectsTailSeconds() > 2.0);
+    CHECK(!s.execute(SetSetting{Setting::ReverbDecay, 99.0}).ok);  // out of range is refused like every setting
+    CHECK(s.execute(SetSetting{Setting::ReverbDecay, 2.5}).ok);
+    CHECK(s.execute(SetSetting{Setting::DelayOn, 1}).ok && s.execute(SetSetting{Setting::DelayNote, 8.4}).ok);
+    CHECK(s.document().setting(Setting::DelayNote) == 8.0);  // integer settings are rounded
+    const std::string withFx = s.save();
+    CHECK(has(withFx, "\"formatVersion\": 3") && has(withFx, "\"reverb_on\": 1") && has(withFx, "\"delay_on\": 1") && has(withFx, "\"delay_note\": 8"));
+    CHECK(!has(withFx, "chorus"));  // still default: not written
+    CHECK(has(withFx, "\"master_gain_db\""));
+    const ParseResult back = parsePatch(withFx);
+    CHECK(back.ok && back.warnings.empty() && back.doc == s.document() && serializePatch(back.doc) == withFx);
+    CHECK(usesEffects(back.doc));
+
+    // Undo takes the effect back, the file goes back to version 1, byte-identical to the plain one.
+    CHECK(s.undo().ok && s.undo().ok && s.undo().ok && s.undo().ok);
+    CHECK(synth.effectsTailSeconds() == 0.0 && s.save() == plain);
+
+    // Old files (format 1 and 2) load with the effects off; nothing changes in the document.
+    const ParseResult old = parsePatch(plain);
+    CHECK(old.ok && old.doc.setting(Setting::ReverbOn) == 0 && old.doc.setting(Setting::ChorusMix) == fxInfo(Fx::ChorusMix).def);
+    auto swap = [](std::string text, const std::string& from, const std::string& to) {
+        const size_t at = text.find(from);
+        if (at == std::string::npos) std::printf("test bug: '%s' not found\n", from.c_str());
+        else text.replace(at, from.size(), to);
+        return text;
+    };
+    const std::string v2 = swap(plain, "\"formatVersion\": 1", "\"formatVersion\": 2");
+    CHECK(parsePatch(v2).ok && parsePatch(v2).doc == old.doc);
+    // A format 3 file: range and type checks like every setting; an unknown effect key is a warning.
+    CHECK(!parsePatch(swap(withFx, "\"reverb_on\": 1", "\"reverb_on\": 7")).ok);
+    CHECK(!parsePatch(swap(withFx, "\"delay_note\": 8", "\"delay_note\": 8.5")).ok);
+    const ParseResult u = parsePatch(swap(withFx, "\"delay_on\": 1", "\"delay_on\": 1, \"delay_wobble\": 3"));
+    CHECK(u.ok && u.warnings.size() == 1 && u.warnings[0].code == "SQN-F015");
+    // A patch from a newer SQN (format 4) is still refused.
+    CHECK(!parsePatch(swap(withFx, "\"formatVersion\": 3", "\"formatVersion\": 4")).ok);
+    // Effects are part of a loaded document: SetPatch/load puts them into the Synth too.
+    CHECK(s.load(back.doc).ok);
+    CHECK(synth.effectsTailSeconds() > 2.0);
+    CHECK(s.load(old.doc).ok && synth.effectsTailSeconds() == 0.0);
+}
+
+void testCost() {
+    CHECK(cost::effectsNs(fxDefaults()) == 0.0);
+    const FxValues one = values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 0}}), two = values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 2}});
+    CHECK(cost::effectsNs(one) > 0.0 && cost::effectsNs(two) > cost::effectsNs(one));
+    CHECK(cost::effectsNs(allOn()) > cost::effectsNs(values({{Fx::ReverbOn, 1}})));
+    CHECK(cost::effectsNs(allOn()) < 0.1 * cost::kBudget);  // the effects stay a small part of the budget
+    // The effects come off the budget: fewer (never zero) voices.
+    const double c = 150.0;
+    CHECK(cost::voicesAtRate(c, kSr, 0.0) == cost::voicesAtRate(c, kSr));
+    CHECK(cost::voicesAtRate(c, kSr, cost::effectsNs(allOn())) <= cost::voicesAtRate(c, kSr, 0.0));
+    CHECK(cost::voicesAtRate(c, kSr, 1e9) == 1);
+    // The Synth uses it: a patch that fills the budget plays fewer voices with the reverb on.
+    PatchDef heavy = kickPatch();
+    heavy.skipCostRejection = true;
+    heavy.unison = 1;
+    Synth s;
+    s.prepare(kSr);
+    auto p = compilePatch(padPatch());
+    CHECK(p.patch != nullptr);
+    const double perVoice = p.patch->costPerVoice;
+    s.setPatch(std::move(p.patch));
+    s.setPolyphony(32);
+    std::vector<float> l(64), r(64);
+    s.process(l.data(), r.data(), 64);
+    const int without = s.effectivePolyphony();
+    CHECK(without == std::min(32, cost::voicesAtRate(perVoice, kSr)));
+    setAll(s, allOn());
+    s.process(l.data(), r.data(), 64);
+    CHECK(s.effectivePolyphony() == std::min(32, cost::voicesAtRate(perVoice, kSr, s.effectsCostNs())));
+    CHECK(s.effectivePolyphony() <= without && s.effectsCostNs() == cost::effectsNs(allOn()));
+}
+
+}  // namespace
+
+int main() {
+    testTables();
+    testBypass();
+    testBlockSizes();
+    testFuzz();
+    testTails();
+    testSwitching();
+    testSync();
+    testLevel();
+    testDocumentAndFile();
+    testCost();
+    std::printf("%d checks, %d failures\n", gChecks, gFailures);
+    return gFailures == 0 ? 0 : 1;
+}

@@ -601,6 +601,72 @@ void simpleViewTests()
         CHECK (p2.session().document().macroBindings == session.document().macroBindings);
     }
 
+    // ---- effects: the "Effekte" tab (package 11)
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        using S = sqn::Setting;
+        ed.showTab (4);
+        ed.refreshNow();
+        auto& fx = ed.effectsPanel();
+        CHECK (fx.numControls() == sqn::kFxCount);
+        shot (ed, "effects-tab");
+        layoutProblems (ed, "effects", 960, 600);
+        layoutProblems (ed, "effects", 800, 500);
+        ed.setSize (960, 600);
+        ed.refreshNow();
+        // every effect control is a patch setting and a host parameter at the same time
+        for (int i = 0; i < sqn::kFxCount; ++i)
+            CHECK (fx.setting (sqn::settingOf (static_cast<sqn::Fx> (i))) != nullptr);
+        auto hostNorm = [&] (const char* id)
+        {
+            for (auto* hp : proc.hostParams())
+                if (hp->spec.id == id)
+                    return hp->get();
+            return -1.0f;
+        };
+        CHECK (session.document().setting (S::ReverbOn) == 0.0 && hostNorm ("fx_reverb_on") == 0.0f && proc.getTailLengthSeconds() == 0.0);
+        const size_t depth = session.undoDepth();
+        fx.setting (S::ReverbOn)->comboBox()->setSelectedId (2, juce::sendNotificationSync);  // "An"
+        CHECK (session.document().setting (S::ReverbOn) == 1.0 && session.undoDepth() == depth + 1);
+        CHECK (hostNorm ("fx_reverb_on") == 1.0f);
+        CHECK (proc.getTailLengthSeconds() > 2.0 && proc.getTailLengthSeconds() < 3.0);
+        auto* decay = fx.setting (S::ReverbDecay)->slider();
+        decay->onDragStart();
+        decay->setValue (4.0, juce::sendNotificationSync);
+        decay->onDragEnd();
+        CHECK (std::abs (session.document().setting (S::ReverbDecay) - 4.0) < 1.0e-9 && proc.getTailLengthSeconds() > 5.0);
+        // the delay time that does not count is dimmed: free time with "Frei", note value with "Tempo-synchron"
+        ed.refreshNow();
+        CHECK (session.document().setting (S::DelaySync) == 1.0 && ! fx.setting (S::DelayTimeMs)->isEnabled() && fx.setting (S::DelayNote)->isEnabled());
+        fx.setting (S::DelaySync)->comboBox()->setSelectedId (1, juce::sendNotificationSync);
+        ed.refreshNow();
+        CHECK (fx.setting (S::DelayTimeMs)->isEnabled() && ! fx.setting (S::DelayNote)->isEnabled());
+        fx.setting (S::DelayNote)->comboBox()->setSelectedId (9, juce::sendNotificationSync);  // 1/4
+        CHECK (session.document().setting (S::DelayNote) == 8.0);
+        // a host move (automation) shows in the control, and an effect change does not recompile the patch (the status stays)
+        const auto before = session.revision();
+        for (auto* hp : proc.hostParams())
+            if (hp->spec.id == "fx_chorus_on")
+                hp->setValueNotifyingHost (1.0f);
+        proc.pollHostParams();
+        ed.refreshNow();
+        CHECK (session.document().setting (S::ChorusOn) == 1.0 && fx.setting (S::ChorusOn)->comboBox()->getSelectedId() == 2 && session.revision() > before);
+        CHECK (session.status().ok());
+        shot (ed, "effects-tab-on");
+        // undo takes the reverb switch back, and the host parameter follows
+        while (session.canUndo())
+            ed.undo();
+        ed.refreshNow();
+        CHECKM (session.document().setting (S::ReverbOn) == 0.0 && hostNorm ("fx_reverb_on") == 0.0f, "reverb switch after undo: doc %g, host %g", session.document().setting (S::ReverbOn), (double) hostNorm ("fx_reverb_on"));
+        CHECKM (proc.getTailLengthSeconds() < 0.1, "tail after undo %.3f s", proc.getTailLengthSeconds());  // only the chorus (30 ms) may remain: the host move is not part of the undo stack
+        CHECK (fx.setting (S::ReverbOn)->comboBox()->getSelectedId() == 1);
+    }
+
     // ---- morph and XY: the "Morph" tab
     {
         SqnProcessor proc;

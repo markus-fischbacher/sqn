@@ -154,6 +154,30 @@ private:
     juce::Label macroTitle, settingTitle;
 };
 
+// The effects (package 11): chorus, delay, reverb. One section each, built from the fixed effect settings (sqn::Fx). Every control is
+// a SettingControl, so it is a patch setting, undoable, and a host parameter (automation, MIDI learn) at the same time.
+class EffectsPanel : public juce::Component
+{
+public:
+    EffectsPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
+    void refresh();
+    void retext();  // the language changed
+    SettingControl* setting (sqn::Setting s) { for (auto* c : controls) if (c->settingId() == s) return c; return nullptr; }  // tests
+    int numControls() const { return controls.size(); }
+    void resized() override;
+    void lookAndFeelChanged() override { applyTheme(); }
+    static constexpr int kHintHeight = 56;
+    static constexpr int kPreferredHeight = 8 + kHintHeight + 3 * (22 + 6) + (4 + 9 + 6) * SettingControl::kHeight + 8;
+
+private:
+    void applyTheme();
+    void build();
+    SqnProcessor& proc;
+    std::function<void (const sqn::CommandResult&)> reportError;
+    juce::OwnedArray<SettingControl> controls;
+    juce::Label hint, chorusTitle, delayTitle, reverbTitle;
+};
+
 class KnobPanel : public juce::Component  // only the knobs a formula reads or a constant is bound to
 {
 public:

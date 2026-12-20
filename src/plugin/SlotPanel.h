@@ -1,6 +1,7 @@
 // The slot list: one row per slot, in slot order, top to bottom. Every edit is a Session command (through the processor).
 #pragma once
 #include "PluginProcessor.h"
+#include "NoWheelComboBox.h"
 #include "Ui.h"
 
 namespace ui
@@ -76,7 +77,7 @@ private:
     bool hasError = false;
 
     juce::Label index;
-    juce::ComboBox role, pitch, oversample;
+    NoWheelComboBox role, pitch, oversample;
     juce::TextEditor name;
     juce::TextButton up { juce::CharPointer_UTF8 ("\xe2\x96\xb2") }, down { juce::CharPointer_UTF8 ("\xe2\x96\xbc") },
         remove { juce::CharPointer_UTF8 ("\xe2\x9c\x95") }, help;

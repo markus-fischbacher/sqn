@@ -2,6 +2,7 @@
 // Changes from the UI are host gestures: begin on drag start, end on drag end (SqnProcessor::beginEdit/endEdit).
 #pragma once
 #include "PluginProcessor.h"
+#include "NoWheelComboBox.h"
 #include "Ui.h"
 
 namespace ui
@@ -33,7 +34,7 @@ private:
     juce::String baseText, unit;
     juce::Label label;
     juce::Slider slider_;
-    juce::ComboBox combo;
+    NoWheelComboBox combo;
 };
 
 // A value with a name: macro (rotary) or used knob (linear row). Double-click on the name renames it.

@@ -59,7 +59,7 @@ voices (`cost::kBudget`).
   instruction counts its weight per sample, in a Shaper at oversampling N N times (plus the halfband chain 3.0 / 7.5 / 27.5 ns and 3.5 / 5.8 / 8.0 ns per
   audio-rate slot it reads at 2x / 4x / 8x). A control-rate instruction counts its per-tick weight divided by the control period (32).
 - Weights per instruction: `opCost(Op)` in `cost.cpp` (audio, control). Stateful operators have +50 % over the measured probe (state and delay rings fall out of the cache).
-- `maxVoices = floor(5208 / cost)` clamped to 1..32. The Synth plays at most `min(polyphony, maxVoices)` voices (`Synth::effectivePolyphony()`, no
+- `maxVoices = floor(5208 / cost)` clamped to 1..32 (defined at 48 kHz; also the basis of the rejection, which never depends on the sample rate). The cap in force scales with the host rate: `cost::voicesAtRate(cost, sr) = floor(5208 * 48000 / sr / cost)`, 1..32 (96 kHz about half, 192 kHz about a quarter); the Synth computes it per `effectivePoly()` call (one division, no allocation), `Session::setSampleRate()` / `setSynth()` make `status().cost` report it. The Synth plays at most `min(polyphony, maxVoices)` voices (`Synth::effectivePolyphony()`, no
   allocation; a patch swap to a patch with a lower limit fades the oldest voices out in 2 ms). `Synth::setCostLimit(false)` switches the rule off
   (measurements). Unison voices count (a note takes at most `maxVoices` of them).
 - One voice over the budget (`cost > 5208`): `compilePatch` fails with `SQN-P033` on the slot with the largest share; in a `Session` the slot keeps its last good formula.
@@ -104,7 +104,7 @@ Estimate vs measured at 32 voices (ns per voice and sample; ratio = estimate / m
 
 The estimate is above the measurement in all 22 cases (lowest ratio 1.21; against the highest of the five repeats still at least 1.16). Reference patches keep 32 voices.
 The "load" column is measured at the allowed voice count and stays under the 25 % budget in all limited cases. The estimate is deliberately generous for patches that are
-mostly cheap instructions (linear model; the engine overlaps cheap instructions better). The model is not adapted to slower machines or other sample rates in version 1 (SPEC).
+mostly cheap instructions (linear model; the engine overlaps cheap instructions better). The model is not adapted to slower machines in version 1 (SPEC); the sample rate is (voice cap only).
 
 Finding during calibration: the Phase 0 per-instruction probes (`--worst-case`, "Cost per bytecode instruction") counted 64 wrapped leaves, but the compiler merges
 identical sub-expressions, so only about 14 distinct instructions ran: unary functions were measured 2 to 3 times too cheap (`sin` 1.4 instead of 3.7 ns,

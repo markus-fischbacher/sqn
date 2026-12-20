@@ -68,6 +68,11 @@ int voicesFor(double perVoice) {
     return static_cast<int>(std::clamp(std::floor(kBudget / perVoice), 1.0, static_cast<double>(kProductPolyphony)));  // clamp before the cast: a tiny cost gives a huge quotient
 }
 
+int voicesAtRate(double perVoice, double sampleRate) {
+    if (!(sampleRate > 0.0) || !(perVoice > 0.0)) return kProductPolyphony;
+    return static_cast<int>(std::clamp(std::floor(kBudget * kReferenceRate / sampleRate / perVoice), 1.0, static_cast<double>(kProductPolyphony)));
+}
+
 Estimate estimate(const Patch& p) {
     const Model& m = model();
     Estimate e;

@@ -233,6 +233,48 @@ void testEngineCap() {
     CHECK(soundingVoices(c) == 32);
 }
 
+void testSampleRates() {
+    // The cap scales with 48000 / rate; validity does not.
+    const double c = cost::kBudget / 20.0;  // 20 voices at 48 kHz
+    CHECK(cost::voicesAtRate(c, 48000.0) == 20);
+    CHECK(cost::voicesAtRate(c, 44100.0) == 21);
+    CHECK(cost::voicesAtRate(c, 96000.0) == 10);
+    CHECK(cost::voicesAtRate(c, 192000.0) == 5);
+    CHECK(cost::voicesAtRate(cost::kBudget, 192000.0) == 1);  // valid at 48 kHz: at least one voice at any rate
+    CHECK(cost::voicesAtRate(0.001, 192000.0) == kProductPolyphony);
+    auto heavy = [] { return compiled(heavyPatch(8)); };
+    const int at48 = heavy()->maxVoices;
+    CHECK(compilePatch(heavyPatch(8)).patch != nullptr);  // compile result does not depend on any rate
+    for (double sr : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        const int expect = cost::voicesAtRate(heavy()->costPerVoice, sr);
+        Synth s;
+        s.prepare(sr);
+        s.setPatch(heavy());
+        s.setPolyphony(32);
+        for (int n = 0; n < 32; ++n) s.noteOn(30 + n, 0.8f);
+        run(s, 8);
+        CHECK(s.effectivePolyphony() == expect && soundingVoices(s) == expect);
+        Session ses(fromPatchDef(heavyPatch(8)));
+        ses.setSampleRate(sr);
+        CHECK(ses.status().cost.maxVoices == expect);
+    }
+    CHECK(cost::voicesAtRate(heavy()->costPerVoice, 96000.0) <= at48 / 2 + 1);
+    // A Session with a Synth takes the rate from it and follows changes (status change, listeners told).
+    Synth s;
+    s.prepare(96000.0);
+    Session ses(fromPatchDef(heavyPatch(8)));
+    ses.setSynth(&s);
+    const int m96 = ses.status().cost.maxVoices;
+    CHECK(m96 == cost::voicesAtRate(heavy()->costPerVoice, 96000.0));
+    struct L : Listener {
+        uint32_t mask = 0;
+        void documentChanged(const ChangeInfo& i) override { mask = i.mask; }
+    } l;
+    ses.addListener(&l);
+    ses.setSampleRate(48000.0);
+    CHECK(ses.status().cost.maxVoices == at48 && (l.mask & ChangeStatus) != 0);
+}
+
 void testPatchSwap() {
     PatchExchange ex;
     Synth s;
@@ -391,6 +433,7 @@ int main() {
     testDeterministic();
     testRejection();
     testEngineCap();
+    testSampleRates();
     testPatchSwap();
     testSession();
     testProperties();

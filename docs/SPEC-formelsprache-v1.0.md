@@ -9,6 +9,7 @@
 Die Kostenregel hat jetzt ihr konkretes Modell (Paket 3), entschieden im Auftrag von Markus Fischbacher. Die Sprache selbst ändert sich nicht, kein Patch ändert sich, kein Hash ändert sich.
 
 - Der Abschnitt „Rechenkosten und Stimmenzahl“ ist neu geschrieben: Einheit, Budget, Gewichte, Aufschläge, Stimmenzahl, Ablehnung und die Grenzen des Modells.
+- Die Stimmen-Obergrenze skaliert mit der Abtastrate des Hosts (Abschnitt „Abtastrate“); die Ablehnung bleibt bei 48 kHz festgelegt.
 - Zwei neue Fehler-IDs: `SQN-P033` (Patch zu rechenintensiv, wird abgelehnt) und `SQN-P034` (gelb: Stimmenzahl gesenkt).
 - Die Gewichte stehen in einer Tabelle im Kern (`core/src/cost.cpp`) und stammen aus Messungen an der echten Engine, nicht mehr aus dem Modell von Phase 0. Das Phase-0-Modell unterschätzte, weil seine Messung gleiche Teilausdrücke nur einmal zählte, die der Compiler zusammenfasst.
 
@@ -383,14 +384,15 @@ Deshalb schätzt der Prüfer die Kosten eines Patches aus seinen Befehlen, bevor
 
 **Meldung:** Ist die Grenze kleiner als die Einstellung, zeigt SQN den Patch **gelb** mit der Meldung `SQN-P034` („Dein Patch ist rechenintensiv: SQN spielt höchstens N Stimmen gleichzeitig“). Die Meldung ist eine Warnung, kein Fehler: Der Patch klingt, wie er ist, es spielen nur weniger Stimmen gleichzeitig. Mit ihr meldet die Sitzung (`Session::status().cost`) die Kosten pro Stimme, die Grenze und ob sie wirkt.
 
+**Abtastrate:** Dieselbe Stimmenzahl braucht bei 96 kHz doppelt so viel Rechenzeit pro Sekunde wie bei 48 kHz. Deshalb gilt die **Obergrenze der Stimmen für die Abtastrate des Hosts**: Budget × 48 000 / Abtastrate geteilt durch die Kosten einer Stimme, abgerundet, 1 bis 32 (44,1 kHz: etwas mehr als bei 48 kHz, 96 kHz: etwa die Hälfte, 192 kHz: etwa ein Viertel). Der Synth rechnet sie beim Setzen der Abtastrate und im Betrieb nur mit einer Division (kein Speicher, keine Sperre); die Sitzung meldet die Grenze für die aktuelle Rate. Warum nur die Grenze und nicht die Ablehnung: Ein Patch darf **nie** von der Abtastrate abhängen, ob er gültig ist (gleiches Prinzip wie bei der Delay-Regel). Ein gültiger Patch (Kosten bis 5208 bei 48 kHz) hat deshalb bei jeder Rate mindestens eine Stimme, bei sehr hohen Raten oft nur wenige.
+
 **Ablehnung:** Ein Patch wird **nur abgelehnt, wenn schon eine einzelne Stimme das ganze Budget überschreitet** (Kosten einer Stimme über 5208). Das ist `SQN-P033`. Der Slot mit dem größten Anteil an den Kosten wird markiert; wie bei jedem Formelfehler bleibt dort die letzte Fassung, die ging (oder `0`), und die anderen Slots laufen weiter.
 
 **Grenzen des Modells in Version 1:**
 
 - Das Budget gilt für den M3 Pro. Ein langsamerer Rechner wird nicht angepasst: dort kann ein Patch mit voller erlaubter Stimmenzahl mehr als 25 % eines Kerns brauchen. Der Rechner wird nicht gemessen, damit dieselbe Zahl überall gilt.
-- Die Kosten sind für 48 kHz gerechnet. Bei 96 kHz braucht dieselbe Stimmenzahl etwa doppelt so viel Rechenzeit pro Sekunde; auch das wird in Version 1 nicht angepasst.
 - Die Unison-Einstellung, die ein Aufrufer am `Synth` mit `setUnison` über den Patch legt, geht nicht in die Schätzung ein (das Produkt nutzt sie nicht; der Wert kommt aus dem Patch).
-- Vorschlag für später (nicht gebaut): ein Regler „Rechenbudget“ in den Einstellungen (zum Beispiel 25 % als Standard, einstellbar bis 100 %), der das Budget skaliert, und das Budget mit `48 000 / Samplerate` multiplizieren. Beides ist je eine Zeile im Kern.
+- Vorschlag für später (nicht gebaut): ein Regler „Rechenbudget“ in den Einstellungen (zum Beispiel 25 % als Standard, einstellbar bis 100 %), der das Budget skaliert. Das ist eine Zeile im Kern.
 
 ### Konstanten und Regler
 

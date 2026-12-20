@@ -360,7 +360,7 @@ void Synth::applySettings() {
 int Synth::effectivePoly() const {
     int poly = polyphony_;
     if (current_) {
-        if (costLimit_) poly = std::min(poly, current_->maxVoices);
+        if (costLimit_) poly = std::min(poly, cost::voicesAtRate(current_->costPerVoice, sampleRate_));  // pure arithmetic, no allocation
         if (current_->delayStride) poly = std::min(poly, kProductPolyphony);
     }
     return poly;

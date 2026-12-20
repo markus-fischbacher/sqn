@@ -54,5 +54,8 @@ Estimate estimate(const Patch& p);
 
 // maxVoices for a cost per voice (the conversion alone, for tests).
 int voicesFor(double perVoice);
+// Voice cap at the host's sample rate: the same cost needs sr/48000 times the compute time per second, so the cap is
+// floor(budget * 48000 / sr / cost), 1..32. Never 0: validity (rejection) is defined at 48 kHz only and must not depend on the rate.
+int voicesAtRate(double perVoice, double sampleRate);
 
 }  // namespace sqn::cost

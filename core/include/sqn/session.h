@@ -111,6 +111,9 @@ public:
     // every change of the settings (also undo, redo, load). Message thread; the Synth must outlive the session or be
     // detached with nullptr.
     void setSynth(Synth* synth);
+    // Sample rate for the cost cap in status().cost (the Synth applies the same rule itself); setSynth takes it from the Synth.
+    // Call when the host rate changes. Message thread.
+    void setSampleRate(double sampleRate);
 
     void addListener(Listener* l);
     void removeListener(Listener* l);
@@ -131,6 +134,8 @@ private:
     std::string held_;  // raw state that failed to load, see save()
     PatchExchange* exchange_;
     Synth* synth_ = nullptr;
+    double sampleRate_ = 48000.0;
+    void updateCost(CompileStatus& st, double costPerVoice);
     size_t maxHistory_;
     uint64_t revision_ = 0;
     CompileStatus status_;

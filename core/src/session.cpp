@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "sqn/cost.h"
+
 namespace sqn {
 
 namespace {
@@ -65,8 +67,32 @@ Session::Session(Document initial, PatchExchange* exchange, size_t maxHistory)
 void Session::setSynth(Synth* synth) {
     synth_ = synth;
     if (synth_) {
+        setSampleRate(synth_->sampleRate());
         applyEngineSettings(doc_, *synth_);
         applyParams(doc_, *synth_);
+    }
+}
+
+// The cap at the current sample rate (rejection is defined at 48 kHz in compilePatch, the cap scales with the rate).
+void Session::updateCost(CompileStatus& st, double costPerVoice) {
+    st.cost.costPerVoice = costPerVoice;
+    st.cost.maxVoices = cost::voicesAtRate(costPerVoice, sampleRate_);
+    st.cost.limited = st.cost.maxVoices < static_cast<int>(doc_.setting(Setting::Polyphony));
+    st.limitNote = st.cost.limited ? makeDiagnostic(ErrorId::VoicesLimited, 0, 1, {std::to_string(st.cost.maxVoices)}) : Diagnostic{};
+}
+
+void Session::setSampleRate(double sampleRate) {
+    if (!(sampleRate > 0.0) || sampleRate == sampleRate_) return;
+    sampleRate_ = sampleRate;
+    if (!status_.published) return;
+    const std::string before = signature(status_);
+    updateCost(status_, status_.cost.costPerVoice);
+    if (signature(status_) != before) {
+        const ChangeInfo info{revision_, Cause::Host, ChangeStatus};
+        const std::vector<Listener*> copy = listeners_;
+        notifying_ = true;
+        for (Listener* l : copy) l->documentChanged(info);
+        notifying_ = false;
     }
 }
 
@@ -124,10 +150,7 @@ void Session::compileAndPublish() {
     if (res.patch) {
         for (SlotProblem& p : st.slots) p.usingFallback = true;
         st.published = true;
-        st.cost.costPerVoice = res.patch->costPerVoice;
-        st.cost.maxVoices = res.patch->maxVoices;
-        st.cost.limited = res.patch->maxVoices < static_cast<int>(doc_.setting(Setting::Polyphony));
-        if (st.cost.limited) st.limitNote = makeDiagnostic(ErrorId::VoicesLimited, 0, 1, {std::to_string(st.cost.maxVoices)});
+        updateCost(st, res.patch->costPerVoice);
         if (exchange_) exchange_->publish(std::move(res.patch));
     }
     for (const ConstBinding& b : doc_.bindings) {

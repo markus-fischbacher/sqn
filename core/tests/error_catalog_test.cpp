@@ -97,6 +97,12 @@ std::vector<Diagnostic> runCommandGen(const std::string& key) {
     if (key == "name_bad_chars") return run(RenameParam{ParamKind::Knob, 0, "a\nb"});
     if (key == "value_nan") return run(SetParam{ParamKind::Knob, 0, NAN});
     if (key == "value_range") return run(SetParam{ParamKind::Macro, 0, 2.0f});
+    if (key == "range_bad") return run(SetParamRange{ParamKind::Knob, 0, 5.0f, 5.0f});
+    if (key == "range_macro") return run(SetParamRange{ParamKind::Macro, 0, 0.0f, 2.0f});
+    if (key == "constant_lost") {
+        run(BindConstant{0, 1, 0, 0});
+        return boundConstantWarnings(d, SetFormula{1, "sin1(ph)"});
+    }
     if (key == "param_index") return run(SetParam{ParamKind::Macro, 8, 0.5f});
     if (key == "formula_too_long") return run(SetFormula{1, std::string(20000, '1')});
     if (key == "constant_missing") return run(UnbindConstant{42});

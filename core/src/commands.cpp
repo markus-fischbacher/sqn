@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <unordered_set>
 
@@ -11,8 +13,20 @@ Command makeBatch(std::vector<Command> items) {
     return Batch{std::make_shared<const std::vector<Command>>(std::move(items))};
 }
 Command makeSetPatch(Document d) { return SetPatch{std::make_shared<const Document>(std::move(d))}; }
+Command makeFormulaEdit(const Document& d, SlotId slot, std::string text) {
+    const int i = d.slotIndex(slot);
+    if (i < 0) return SetFormula{slot, std::move(text)};
+    std::string old = d.slots[static_cast<size_t>(i)].formula;
+    return makeBatch({SetFormula{slot, std::move(text)}, RebindConstants{slot, std::move(old)}});
+}
 
 namespace {
+
+std::string numText(float v) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%g", static_cast<double>(v));
+    return buf;
+}
 
 Diagnostic err(ErrorId id, std::vector<std::string> args = {}) { return makeDiagnostic(id, 0, 1, std::move(args)); }
 
@@ -43,6 +57,48 @@ void remapFormulas(Document& d, const std::vector<int>& newIndexOf) {
     std::vector<int> map(newIndexOf.size() + 1, 0);
     for (size_t i = 0; i < newIndexOf.size(); ++i) map[i + 1] = newIndexOf[i] + 1;
     for (SlotDoc& s : d.slots) s.formula = remapSlotReads(s.formula, map);
+}
+
+std::vector<double> literalValues(const std::string& text) {
+    std::vector<double> out;
+    for (const auto& sp : scanFormula(text).literals) out.push_back(std::strtod(text.substr(static_cast<size_t>(sp.pos), static_cast<size_t>(sp.len)).c_str(), nullptr));
+    return out;
+}
+
+// Old literal index -> new literal index (-1 = lost), and which of the matches are an edited number.
+struct LiteralMatch {
+    std::vector<int> toNew;
+    std::vector<bool> edited;
+};
+LiteralMatch matchLiterals(const std::vector<double>& a, const std::vector<double>& b) {
+    const size_t n = a.size(), m = b.size();
+    LiteralMatch r{std::vector<int>(n, -1), std::vector<bool>(n, false)};
+    // shortcut: above the cap only equal counts are matched (by position); upgrade if long formulas need more.
+    constexpr size_t kCap = 1024;  // the table of (n+1)*(m+1) uint16 stays below 2 MiB
+    if (n > kCap || m > kCap) {
+        for (size_t i = 0; n == m && i < n; ++i) r.toNew[i] = static_cast<int>(i), r.edited[i] = a[i] != b[i];
+        return r;
+    }
+    std::vector<uint16_t> t((n + 1) * (m + 1), 0);
+    auto at = [&](size_t i, size_t j) -> uint16_t& { return t[i * (m + 1) + j]; };
+    for (size_t i = n; i-- > 0;)
+        for (size_t j = m; j-- > 0;) at(i, j) = a[i] == b[j] ? static_cast<uint16_t>(at(i + 1, j + 1) + 1) : std::max(at(i + 1, j), at(i, j + 1));
+    std::vector<std::pair<int, int>> anchors;  // equal values, in order
+    for (size_t i = 0, j = 0; i < n && j < m;) {
+        if (a[i] == b[j]) anchors.push_back({static_cast<int>(i++), static_cast<int>(j++)});
+        else if (at(i + 1, j) >= at(i, j + 1)) ++i;
+        else ++j;
+    }
+    for (auto [i, j] : anchors) r.toNew[static_cast<size_t>(i)] = j;
+    anchors.insert(anchors.begin(), {-1, -1});
+    anchors.push_back({static_cast<int>(n), static_cast<int>(m)});
+    for (size_t k = 0; k + 1 < anchors.size(); ++k) {  // gaps of equal size between anchors: edited numbers
+        const int oi = anchors[k].first + 1, ni = anchors[k].second + 1;
+        const int on = anchors[k + 1].first - oi, nn = anchors[k + 1].second - ni;
+        if (on == nn)
+            for (int x = 0; x < on; ++x) r.toNew[static_cast<size_t>(oi + x)] = ni + x, r.edited[static_cast<size_t>(oi + x)] = true;
+    }
+    return r;
 }
 
 struct Applier {
@@ -217,6 +273,52 @@ struct Applier {
         p->value = p->def;
         return true;
     }
+    bool operator()(const SetParamRange& c) {
+        ParamDoc* p = param(c.kind, c.index);
+        if (!p) return false;
+        if (c.kind == ParamKind::Macro) return fail(ErrorId::CmdMacroRangeFixed);
+        if (!std::isfinite(c.min) || !std::isfinite(c.max)) return fail(ErrorId::CmdValueNotFinite);
+        if (c.min < -kMaxKnobAbs || c.max > kMaxKnobAbs) return fail(ErrorId::CmdValueOutOfRange, {"-1e+06", "1e+06"});
+        if (!(c.min < c.max)) return fail(ErrorId::CmdBadRange, {numText(c.min), numText(c.max)});
+        inverse = SetParamRange{c.kind, c.index, p->min, p->max, p->value, p->def};
+        p->min = c.min;
+        p->max = c.max;
+        p->value = c.value ? *c.value : std::clamp(p->value, c.min, c.max);
+        p->def = c.def ? *c.def : std::clamp(p->def, c.min, c.max);
+        resolved = SetParamRange{c.kind, c.index, c.min, c.max, p->value, p->def};
+        return true;
+    }
+    bool operator()(const RebindConstants& c) {
+        SlotDoc* s = slot(c.slot);
+        if (!s) return noSlot(c.slot);
+        if (c.oldFormula.size() > kMaxFormulaBytes) return fail(ErrorId::CmdFormulaTooLong, {std::to_string(kMaxFormulaBytes)});
+        const std::vector<double> oldLits = literalValues(c.oldFormula), newLits = literalValues(s->formula);
+        const LiteralMatch m = matchLiterals(oldLits, newLits);
+        std::vector<Command> undo{snapshotSlots(d)};
+        for (ConstBinding& b : d.bindings) {
+            if (b.slot != c.slot || b.ordinal < 0 || b.ordinal >= static_cast<int>(oldLits.size())) continue;  // other slot, or already dangling
+            const size_t o = static_cast<size_t>(b.ordinal);
+            int to = m.toNew[o];
+            if (to >= 0 && m.edited[o]) {  // the number was edited: it becomes the knob's value and default
+                const double v = newLits[static_cast<size_t>(to)];
+                if (!std::isfinite(v) || std::fabs(v) > kMaxKnobAbs) {
+                    to = -1;
+                } else {
+                    ParamDoc& k = d.knobs[static_cast<size_t>(b.knob)];
+                    undo.push_back(SetParamRange{ParamKind::Knob, b.knob, k.min, k.max, k.value, k.def});
+                    if (v < k.min || v > k.max) {
+                        const ParamDoc r = rangeFor(static_cast<float>(v));
+                        k.min = std::min(k.min, r.min);
+                        k.max = std::max(k.max, r.max);
+                    }
+                    k.value = k.def = static_cast<float>(v);
+                }
+            }
+            b.ordinal = to >= 0 ? to : kDanglingOrdinal + static_cast<int>(b.id);
+        }
+        inverse = makeBatch(std::move(undo));
+        return true;
+    }
     bool operator()(const BindConstant& c) {
         SlotDoc* s = slot(c.slot);
         if (!s) return noSlot(c.slot);
@@ -331,6 +433,8 @@ struct Mask {
     uint32_t operator()(const SetParamDefault& c) const { return (*this)(SetParam{c.kind, 0, 0}); }
     uint32_t operator()(const RenameParam& c) const { return (*this)(SetParam{c.kind, 0, 0}); }
     uint32_t operator()(const ResetParam& c) const { return (*this)(SetParam{c.kind, 0, 0}); }
+    uint32_t operator()(const SetParamRange&) const { return ChangeKnobs; }
+    uint32_t operator()(const RebindConstants&) const { return ChangeBindings | ChangeKnobs; }
     uint32_t operator()(const BindConstant&) const { return ChangeBindings; }
     uint32_t operator()(const UnbindConstant&) const { return ChangeBindings; }
     uint32_t operator()(const ReplaceSlots&) const { return ChangeSlots | ChangeBindings; }
@@ -349,6 +453,22 @@ struct Key {
     template <class T> uint64_t operator()(const T&) const { return 0; }
 };
 }  // namespace
+
+std::vector<Diagnostic> boundConstantWarnings(const Document& d, const Command& cmd) {
+    auto live = [](const Document& doc, const ConstBinding& b) {
+        const int i = doc.slotIndex(b.slot);
+        return i >= 0 && b.ordinal < static_cast<int>(scanFormula(doc.slots[static_cast<size_t>(i)].formula).literals.size());
+    };
+    Document after = d;
+    if (!applyCommand(after, cmd, false).ok) return {};
+    std::vector<Diagnostic> out;
+    for (const ConstBinding& b : d.bindings) {
+        if (!live(d, b)) continue;
+        const auto it = std::find_if(after.bindings.begin(), after.bindings.end(), [&](const ConstBinding& x) { return x.id == b.id; });
+        if (it == after.bindings.end() || !live(after, *it)) out.push_back(err(ErrorId::CmdConstantWouldBeLost, {std::to_string(b.knob + 1), std::to_string(b.slot)}));
+    }
+    return out;
+}
 
 uint32_t changeMask(const Command& cmd) { return std::visit(Mask{}, cmd.v); }
 uint64_t coalesceKey(const Command& cmd) { return std::visit(Key{}, cmd.v); }

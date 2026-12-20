@@ -1,0 +1,51 @@
+// The parameters the plugin shows to the host (DAW): which ones exist, in which order, with which IDs.
+// JUCE-free on purpose, so a test can freeze the list (core/tests/host_param_ids.txt).
+//
+// Order in the DAW (PLAN "Plugin-Host: Review des Host-Experten"): macros, XY pad, fixed parameters, then the pool.
+// DAWs list parameters in this order and cut long lists, so the important ones come first.
+//
+// FROZEN: IDs are never renamed, reordered, reused or removed once a version is released (saved projects and
+// automation refer to them). New parameters are only appended to their group's end of the table below AND get a new
+// line at the end of core/tests/host_param_ids.txt; changing a line of that file means breaking saved projects.
+// Display names are NOT part of this: the user renames them at runtime (RenameParam), the ID stays.
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "document.h"
+
+namespace sqn {
+
+// The "version hint" that VST3 and AU get with every parameter ID (JUCE ParameterID). Raise it only together with
+// a new parameter set that needs it; today every parameter is version 1.
+inline constexpr int kHostParamVersion = 1;
+
+enum class HostParamKind : uint8_t {
+    Macro,  // m1..m8, document macros (0..1)
+    Xy,     // xy_x, xy_y: reserved for the XY pad (PLAN: own automatable parameters). No document field and no effect yet.
+    Fixed,  // an automatable patch setting
+    Knob,   // k1..k64, pool knobs, mapped onto the knob's own range
+};
+
+struct HostParamSpec {
+    std::string id;           // frozen string ID
+    std::string defaultName;  // shown as long as the document has no name for it; at most kMaxKnobNameChars
+    HostParamKind kind;
+    int index;  // Macro, Knob: 0-based; Xy: 0 = x, 1 = y; Fixed: the Setting
+};
+
+// All host parameters in DAW order: 8 macros, 2 XY, the fixed ones, 64 knobs.
+//
+// Fixed parameters today: only `glide` (Setting::GlideTime), because it is the only setting the audio thread
+// takes over live (an atomic in the Synth). Filter resonance, unison detune and unison width are part of the compiled
+// patch: a change reaches new notes only, held notes would ignore the automation, so they join once the engine takes
+// them live. Voices, mode, pitch bend range and A4 are not automatable on purpose (a change steals voices or resets held
+// notes, or is a one-time tuning choice, not a musical gesture).
+const std::vector<HostParamSpec>& hostParamSpecs();
+
+// Fixed settings map linearly: normalised 0..1 <-> [min, max] of settingInfo().
+double settingFromNorm(Setting s, float norm);
+float settingToNorm(Setting s, double value);
+
+}  // namespace sqn

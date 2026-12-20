@@ -2,7 +2,7 @@
   "_comment": "Error IDs of the command layer (core/include/sqn/commands.h). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id (so they never collide with SQN-P). Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
   "prefix": "SQN-C",
   "id_offset": 1000,
-  "next_free": 22,
+  "next_free": 25,
   "retired": [],
   "errors": [
     {
@@ -773,6 +773,117 @@
         "args": [
           "1",
           "2"
+        ]
+      }
+    },
+    {
+      "id": 22,
+      "name": "cmd_bad_range",
+      "params": [
+        "min",
+        "max"
+      ],
+      "title": {
+        "de": "Ungültiger Bereich",
+        "en": "Invalid range"
+      },
+      "message": {
+        "de": "Der Bereich {min} bis {max} ist ungültig: der kleinste Wert muss unter dem größten liegen",
+        "en": "The range {min} to {max} is invalid: the smallest value must be below the largest"
+      },
+      "was": {
+        "de": "Der Bereich eines Reglers hat keine Breite oder ist verkehrt herum. Der Host bildet 0 bis 1 auf diesen Bereich ab, das geht nur mit einem kleinsten Wert unter dem größten.",
+        "en": "The range of a knob has no width or is the wrong way round. The host maps 0 to 1 onto this range, which needs a smallest value below the largest."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Nimm einen kleinsten Wert, der kleiner ist als der größte.",
+        "en": "Use a smallest value that is below the largest."
+      },
+      "example": {
+        "gen": "range_bad",
+        "text": {
+          "de": "Den Bereich eines Reglers auf 5 bis 5 setzen",
+          "en": "Set the range of a knob to 5 to 5"
+        },
+        "args": [
+          "5",
+          "5"
+        ]
+      }
+    },
+    {
+      "id": 23,
+      "name": "cmd_macro_range_fixed",
+      "params": [],
+      "title": {
+        "de": "Macro-Bereich fest",
+        "en": "Macro range is fixed"
+      },
+      "message": {
+        "de": "Macros haben immer den Bereich 0 bis 1",
+        "en": "Macros always have the range 0 to 1"
+      },
+      "was": {
+        "de": "Nur die Pool-Regler (`k1` bis `k64`) haben einen eigenen Bereich. Macros laufen immer von 0 bis 1, damit sie in jedem Patch gleich zu bedienen sind.",
+        "en": "Only the pool knobs (`k1` to `k64`) have their own range. Macros always run from 0 to 1, so they work the same in every patch."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Ändere den Bereich eines Pool-Reglers statt eines Macros.",
+        "en": "Change the range of a pool knob instead of a macro."
+      },
+      "example": {
+        "gen": "range_macro",
+        "text": {
+          "de": "Den Bereich eines Macros ändern",
+          "en": "Change the range of a macro"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 24,
+      "name": "cmd_constant_would_be_lost",
+      "params": [
+        "knob",
+        "slot"
+      ],
+      "title": {
+        "de": "Automatisierte Konstante geht verloren",
+        "en": "Bound constant would be lost"
+      },
+      "message": {
+        "de": "Die Konstante, die an Regler k{knob} (Slot {slot}) hängt, verschwindet aus der Formel",
+        "en": "The constant bound to knob k{knob} (slot {slot}) disappears from the formula"
+      },
+      "was": {
+        "de": "Die Änderung entfernt eine Zahl, die an einen Pool-Regler gebunden ist. Der Regler bleibt mit seiner Automation bestehen, wirkt aber nicht mehr auf den Klang, bis Du ihn an eine Zahl bindest.",
+        "en": "The change removes a number that is bound to a pool knob. The knob and its automation stay, but no longer affect the sound until you bind it to a number."
+      },
+      "wo": {
+        "de": "Nichts wurde geändert: Die Warnung kommt vor dem Befehl (`boundConstantWarnings`), die Oberfläche fragt nach.",
+        "en": "Nothing was changed: the warning comes before the command (`boundConstantWarnings`), the UI asks first."
+      },
+      "tun": {
+        "de": "Das ist eine Warnung, kein Fehler. Du kannst die Änderung trotzdem ausführen. Willst Du die Automation behalten, lass die Zahl in der Formel stehen.",
+        "en": "This is a warning, not an error. You can still carry out the change. To keep the automation, leave the number in the formula."
+      },
+      "example": {
+        "gen": "constant_lost",
+        "text": {
+          "de": "Eine Formel ändern, sodass eine gebundene Zahl wegfällt",
+          "en": "Edit a formula so that a bound number is removed"
+        },
+        "args": [
+          "1",
+          "1"
         ]
       }
     }

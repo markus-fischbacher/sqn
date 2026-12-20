@@ -63,7 +63,10 @@ Session::Session(Document initial, PatchExchange* exchange, size_t maxHistory)
 
 void Session::setSynth(Synth* synth) {
     synth_ = synth;
-    if (synth_) applyEngineSettings(doc_, *synth_);
+    if (synth_) {
+        applyEngineSettings(doc_, *synth_);
+        applyParams(doc_, *synth_);
+    }
 }
 
 void Session::addListener(Listener* l) {
@@ -131,11 +134,17 @@ void Session::compileAndPublish() {
 }
 
 void Session::commit(Cause cause, uint32_t mask) {
-    const std::string before = signature(status_);
     ++revision_;
-    compileAndPublish();
-    if (signature(status_) != before) mask |= ChangeStatus;
+    // Fast path: with a Synth attached, knob and macro values (and names, ranges) go straight to its live block. The
+    // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
+    const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros)) == 0;
+    if (!valuesOnly) {
+        const std::string before = signature(status_);
+        compileAndPublish();
+        if (signature(status_) != before) mask |= ChangeStatus;
+    }
     if (synth_ && (mask & ChangeSettings)) applyEngineSettings(doc_, *synth_);
+    if (synth_ && (mask & (ChangeKnobs | ChangeMacros))) applyParams(doc_, *synth_);
     const ChangeInfo info{revision_, cause, mask};
     notifying_ = true;
     const std::vector<Listener*> copy = listeners_;
@@ -193,6 +202,19 @@ CommandResult Session::execute(const Command& cmd) {
     if (!r.ok || !r.changed) return r;
     record(r, cmd);
     commit(Cause::Command, changeMask(r.resolved));
+    return r;
+}
+
+CommandResult Session::executeFromHost(const Command& cmd) {
+    if (notifying_) return busy();
+    if (!std::holds_alternative<SetParam>(cmd.v) && !std::holds_alternative<SetSetting>(cmd.v)) {
+        CommandResult r;
+        r.ok = false;
+        r.errors.push_back(makeDiagnostic(ErrorId::CmdBadDocument, 0, 1));
+        return r;
+    }
+    CommandResult r = applyCommand(doc_, cmd);
+    if (r.ok && r.changed) commit(Cause::Host, changeMask(r.resolved));
     return r;
 }
 

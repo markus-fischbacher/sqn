@@ -66,6 +66,7 @@ add_library(sqn_core STATIC
     src/document.cpp
     src/commands.cpp
     src/session.cpp
+    src/host_params.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -99,6 +100,12 @@ add_test(NAME sqn_command_tests COMMAND sqn_command_tests)
 add_executable(sqn_sound_tests tests/sound_tests.cpp)
 target_link_libraries(sqn_sound_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_sound_tests COMMAND sqn_sound_tests)
+
+# Host parameter list: IDs and order are frozen (core/tests/host_param_ids.txt).
+add_executable(sqn_host_params_tests tests/host_params_test.cpp)
+target_link_libraries(sqn_host_params_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_host_params_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_host_params_tests COMMAND sqn_host_params_tests)
 
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)

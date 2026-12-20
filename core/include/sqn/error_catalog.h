@@ -58,6 +58,9 @@ enum class ErrorId : uint16_t {
     CmdBadDocument = 1019,  // SQN-C019
     CmdBatchTooLarge = 1020,  // SQN-C020
     CmdSlotReferenced = 1021,  // SQN-C021
+    CmdBadRange = 1022,  // SQN-C022
+    CmdMacroRangeFixed = 1023,  // SQN-C023
+    CmdConstantWouldBeLost = 1024,  // SQN-C024
 };
 
 struct ErrorInfo {
@@ -343,6 +346,21 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Slot {slot} wird von Slot {readers} gelesen und kann nicht gelöscht werden",
      "Slot {slot} is read by slot {readers} and cannot be deleted",
      nullptr, "slot_referenced", 0, nullptr, "1|2", false},
+    {ErrorId::CmdBadRange, "SQN-C022", "cmd_bad_range", "min|max",
+     "Ungültiger Bereich", "Invalid range",
+     "Der Bereich {min} bis {max} ist ungültig: der kleinste Wert muss unter dem größten liegen",
+     "The range {min} to {max} is invalid: the smallest value must be below the largest",
+     nullptr, "range_bad", 0, nullptr, "5|5", false},
+    {ErrorId::CmdMacroRangeFixed, "SQN-C023", "cmd_macro_range_fixed", "",
+     "Macro-Bereich fest", "Macro range is fixed",
+     "Macros haben immer den Bereich 0 bis 1",
+     "Macros always have the range 0 to 1",
+     nullptr, "range_macro", 0, nullptr, "", false},
+    {ErrorId::CmdConstantWouldBeLost, "SQN-C024", "cmd_constant_would_be_lost", "knob|slot",
+     "Automatisierte Konstante geht verloren", "Bound constant would be lost",
+     "Die Konstante, die an Regler k{knob} (Slot {slot}) hängt, verschwindet aus der Formel",
+     "The constant bound to knob k{knob} (slot {slot}) disappears from the formula",
+     nullptr, "constant_lost", 0, nullptr, "1|1", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

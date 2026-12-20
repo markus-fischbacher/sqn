@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -89,6 +90,15 @@ Document basicDoc() {
     return fromPatchDef(p);
 }
 
+SetParamRange range(int index, float lo, float hi, bool macro = false) {
+    SetParamRange c;
+    c.kind = macro ? ParamKind::Macro : ParamKind::Knob;
+    c.index = index;
+    c.min = lo;
+    c.max = hi;
+    return c;
+}
+
 // ---------------------------------------------------------------- random commands
 
 const char* const kFormulas[] = {"sin1(ph)", "0.5 * sin1(ph)", "s1 * 0.5", "s2", "s3 + 0.25", "tanh(x * 2.5)", "1.0 - exp(-t * 8.0)",
@@ -117,7 +127,7 @@ SlotDoc randomSlot(Rng& r, const Document& d) {
 Command randomCommand(Rng& r, const Document& d, int depth) {
     const ParamKind kind = r.chance(70) ? ParamKind::Knob : ParamKind::Macro;
     const int pidx = r.chance(90) ? r.below(kind == ParamKind::Knob ? 8 : 8) : r.below(80) - 8;
-    switch (r.below(20)) {
+    switch (r.below(22)) {
         case 0: return SetPatchName{r.chance(90) ? std::string("patch ") + std::to_string(r.below(5)) : std::string(80, 'x')};
         case 1: return SetSetting{static_cast<Setting>(r.below(5)), r.chance(90) ? r.below(300) / 10.0 - 2.0 : static_cast<double>(NAN)};
         case 2: return AddSlot{0, r.below(12) - 2, randomSlot(r, d)};
@@ -158,6 +168,11 @@ Command randomCommand(Rng& r, const Document& d, int depth) {
             }
             return SetPatchName{"x"};
         }
+        case 19: {
+            const float lo = r.pick(kValues), hi = r.pick(kValues);
+            return SetParamRange{kind, pidx, lo, hi, r.chance(30) ? std::optional<float>(r.pick(kValues)) : std::nullopt, std::nullopt};
+        }
+        case 20: return makeFormulaEdit(d, pickSlot(r, d), r.chance(97) ? std::string(r.pick(kFormulas)) : std::string(20000, 'a'));
         default: {
             if (depth >= 5) return ResetParam{kind, pidx};
             std::vector<Command> items;
@@ -279,7 +294,7 @@ void testGestures() {
 
     // Without a gesture every command is its own step. Undo closes an open gesture, a new command clears redo.
     s.execute(SetParam{ParamKind::Knob, 5, 1.0f});
-    s.execute(SetParam{ParamKind::Knob, 5, 2.0f});
+    s.execute(SetParam{ParamKind::Knob, 5, 0.5f});
     CHECK(s.undoDepth() == 3);
     s.beginGesture();
     s.execute(SetParam{ParamKind::Knob, 6, 1.0f});
@@ -300,14 +315,14 @@ void testGestures() {
 void testHistoryBound() {
     Session s(basicDoc(), nullptr, 5);
     CHECK(s.maxHistory() == 5);
-    for (int i = 1; i <= 20; ++i) s.execute(SetParam{ParamKind::Knob, 0, static_cast<float>(i)});
+    for (int i = 1; i <= 20; ++i) s.execute(SetParam{ParamKind::Knob, 0, static_cast<float>(i) / 20.0f});
     CHECK(s.undoDepth() == 5);
     for (int i = 0; i < 5; ++i) CHECK(s.undo().ok);
-    CHECK(!s.canUndo() && s.document().knobs[0].value == 15.0f);
+    CHECK(!s.canUndo() && s.document().knobs[0].value == 0.75f);
     CHECK(Session().maxHistory() == kDefaultHistoryDepth && kDefaultHistoryDepth == 200);
     Session z(basicDoc(), nullptr, 0);  // 0 is raised to 1
     z.execute(SetParam{ParamKind::Knob, 0, 1.0f});
-    z.execute(SetParam{ParamKind::Knob, 0, 2.0f});
+    z.execute(SetParam{ParamKind::Knob, 0, 0.5f});
     CHECK(z.undoDepth() == 1);
 }
 
@@ -516,6 +531,8 @@ void testStructure() {
     CHECK(v.execute(RenameParam{ParamKind::Macro, 0, std::string(15, 'a')}).errors[0].code == "SQN-C008");
     CHECK(v.execute(RenameParam{ParamKind::Macro, 0, "a\nb"}).errors[0].code == "SQN-C009");
     CHECK(v.execute(SetParam{ParamKind::Macro, 0, 1.5f}).errors[0].code == "SQN-C011");
+    CHECK(v.execute(SetParam{ParamKind::Knob, 0, 5.0f}).errors[0].code == "SQN-C011");  // default range 0..1
+    CHECK(v.execute(range(0, 0.0f, 10.0f)).ok);
     CHECK(v.execute(SetParam{ParamKind::Knob, 0, 5.0f}).ok && v.execute(SetParamDefault{ParamKind::Knob, 0, 2.0f}).ok);
     CHECK(v.execute(ResetParam{ParamKind::Knob, 0}).ok && v.document().knobs[0].value == 2.0f);
     v.undo();
@@ -676,6 +693,237 @@ void testListeners() {
 
 }  // namespace
 
+
+// ---------------------------------------------------------------- parameter pool (package 6)
+
+uint64_t fnv(uint64_t h, float v) {
+    uint32_t w;
+    std::memcpy(&w, &v, 4);
+    for (int k = 0; k < 4; ++k) {
+        h ^= (w >> (8 * k)) & 0xffu;
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
+// Osc whose level is the bound knob k1 and a macro in the Amp slot; k1 moves at the given sample positions, either by
+// event (sample accurate) or, when `viaAtomics` is set, by setKnob() between process() calls that end at those positions.
+uint64_t renderAutomation(int block, bool viaAtomics) {
+    Document d = basicDoc();  // "0.5 * sin1(ph)" and "exp(-t * 4.0)"
+    d.slots[0].formula = "k1 * sin1(ph) * (0.5 + m1)";
+    d.knobs[0].value = d.knobs[0].def = 0.25f;
+    PatchExchange ex;
+    Synth synth;
+    synth.prepare(48000.0);
+    synth.attachExchange(&ex);
+    Session s(d, &ex);
+    s.setSynth(&synth);
+    const int total = 4096;
+    const int steps[][2] = {{100, 50}, {777, 100}, {2000, 25}, {2001, 90}};  // {position, value * 100}
+    std::vector<float> l(total), r(total);
+    synth.noteOn(48, 0.8f);
+    uint64_t h = 1469598103934665603ull;
+    for (int pos = 0; pos < total;) {
+        int n = std::min(block, total - pos);
+        std::vector<MidiEvent> ev;
+        for (const auto& st : steps) {
+            if (viaAtomics) {
+                if (st[0] == pos) synth.setKnob(0, st[1] / 100.0f);       // taken over at the start of the next call
+                else if (st[0] > pos && st[0] < pos + n) n = st[0] - pos;  // end the call right before the next change
+            } else if (st[0] >= pos && st[0] < pos + n) {
+                ev.push_back({st[0] - pos, MidiEvent::Type::Knob, 0, st[1] / 100.0f});
+            }
+        }
+        synth.process(l.data() + pos, r.data() + pos, n, nullptr, ev.data(), static_cast<int>(ev.size()));
+        pos += n;
+    }
+    for (int i = 0; i < total; ++i) h = fnv(fnv(h, l[static_cast<size_t>(i)]), r[static_cast<size_t>(i)]);
+    return h;
+}
+
+void testFastPath() {
+    // Knob and macro edits do not recompile: nothing new is published once a Synth is attached.
+    PatchExchange ex;
+    Synth synth;
+    synth.attachExchange(&ex);
+    Document d = basicDoc();
+    d.slots[0].formula = "k1 * sin1(ph) * (0.5 + m1)";
+    Session s(d, &ex);
+    s.setSynth(&synth);
+    std::vector<float> l(256), r(256);
+    synth.process(l.data(), r.data(), 128);  // picks up the first patch
+    CHECK(ex.takePending() == nullptr);
+    CHECK(s.execute(SetParam{ParamKind::Knob, 0, 0.5f}).changed);
+    CHECK(s.execute(SetParam{ParamKind::Macro, 0, 0.5f}).changed);
+    CHECK(s.execute(RenameParam{ParamKind::Knob, 0, "Level"}).changed);
+    CHECK(s.execute(range(0, 0.0f, 4.0f)).changed);
+    CHECK(ex.takePending() == nullptr);
+    // A formula edit still publishes, a setting that is part of the patch too.
+    CHECK(s.execute(SetFormula{1, "k1 * sin1(ph)"}).changed);
+    std::unique_ptr<Patch> p(ex.takePending());
+    CHECK(p != nullptr);
+    CHECK(s.execute(SetSetting{Setting::UnisonWidth, 0.5}).changed);
+    CHECK(ex.takePending() != nullptr);
+    // Without a Synth the old behaviour stays: every change is published (tests and dry runs read the patch).
+    PatchExchange ex2;
+    Session t(d, &ex2);
+    delete ex2.takePending();
+    t.execute(SetParam{ParamKind::Knob, 0, 0.5f});
+    std::unique_ptr<Patch> q(ex2.takePending());
+    CHECK(q && q->knobs[0] == 0.5f);
+
+    // The live value is what sounds: same output as a patch compiled with the value (one voice, one second of notes).
+    auto renderWith = [&](bool live) {
+        Document dd = basicDoc();
+        dd.slots[0].formula = "k1 * sin1(ph)";
+        dd.knobs[0].value = dd.knobs[0].def = 0.25f;
+        PatchExchange e;
+        Synth sy;
+        sy.prepare(48000.0);
+        sy.attachExchange(&e);
+        Session ss(dd, &e);
+        ss.setSynth(&sy);
+        if (live) ss.execute(SetParam{ParamKind::Knob, 0, 0.75f});
+        else {
+            Document x = dd;
+            x.knobs[0].value = 0.75f;
+            ss.load(x);
+        }
+        sy.noteOn(55, 0.7f);
+        uint64_t h = 1469598103934665603ull;
+        std::vector<float> a(512), b(512);
+        for (int i = 0; i < 20; ++i) {
+            sy.process(a.data(), b.data(), 512);
+            for (int k = 0; k < 512; ++k) h = fnv(fnv(h, a[static_cast<size_t>(k)]), b[static_cast<size_t>(k)]);
+        }
+        return h;
+    };
+    CHECK(renderWith(true) == renderWith(false));
+
+    // Sample-accurate events: the output does not depend on how the block is split. Atomic changes are taken over at
+    // the start of a process() call, so when the calls end exactly at the change positions the output is the same.
+    const uint64_t whole = renderAutomation(4096, false);
+    for (int block : {1, 7, 64, 127, 128, 129, 500, 1024}) CHECK(renderAutomation(block, false) == whole);
+    CHECK(renderAutomation(4096, true) == whole);
+    CHECK(renderAutomation(333, true) == whole);
+    CHECK(whole != 0);
+}
+
+void testRange() {
+    ParamDoc p;
+    p.min = 20.0f;
+    p.max = 120.0f;
+    CHECK(paramFromNorm(p, 0.0f) == 20.0f && paramFromNorm(p, 1.0f) == 120.0f && paramFromNorm(p, 0.5f) == 70.0f);
+    CHECK(paramFromNorm(p, -1.0f) == 20.0f && paramFromNorm(p, 7.0f) == 120.0f && paramFromNorm(p, NAN) == 20.0f);
+    CHECK(paramToNorm(p, 70.0f) == 0.5f && paramToNorm(p, 5.0f) == 0.0f && paramToNorm(p, 500.0f) == 1.0f);
+    CHECK(rangeFor(0.3f).min == 0.0f && rangeFor(0.3f).max == 1.0f && rangeFor(1.0f).max == 1.0f);
+    CHECK(rangeFor(440.0f).max == 1000.0f && rangeFor(-0.2f).min == -1.0f && rangeFor(-30.0f).min == -100.0f);
+
+    Session s(basicDoc());
+    CHECK(s.document().knobs[0].min == 0.0f && s.document().knobs[0].max == 1.0f);
+    CHECK(s.execute(SetParam{ParamKind::Knob, 0, 0.5f}).ok);
+    // Range commands: the value follows (clamped), the inverse restores everything, also for a disjoint new range.
+    CHECK(s.execute(range(0, 5.0f, 10.0f)).ok);
+    CHECK(s.document().knobs[0].value == 5.0f && s.document().knobs[0].def == 5.0f);
+    s.undo();
+    CHECK(s.document().knobs[0].value == 0.5f && s.document().knobs[0].min == 0.0f && s.document().knobs[0].max == 1.0f);
+    s.redo();
+    CHECK(s.document().knobs[0].value == 5.0f);
+    CHECK(s.execute(SetParamRange{ParamKind::Knob, 0, 0.0f, 1.0f, 0.25f, 0.5f}).ok && s.document().knobs[0].value == 0.25f);
+    // Errors.
+    CHECK(s.execute(range(0, 3.0f, 3.0f)).errors[0].code == "SQN-C022");
+    CHECK(s.execute(range(0, 3.0f, 2.0f)).errors[0].code == "SQN-C022");
+    CHECK(s.execute(range(0, 0.0f, 2e6f)).errors[0].code == "SQN-C011");
+    CHECK(s.execute(range(0, NAN, 1.0f)).errors[0].code == "SQN-C010");
+    CHECK(s.execute(range(0, 0.0f, 1.0f, true)).errors[0].code == "SQN-C023");
+    CHECK(s.execute(range(64, 0.0f, 1.0f)).errors[0].code == "SQN-C012");
+    CHECK(s.execute(SetParamRange{ParamKind::Knob, 0, 0.0f, 1.0f, 2.0f, std::nullopt}).errors[0].code == "SQN-C011");  // explicit value outside
+    CHECK(s.execute(SetParam{ParamKind::Knob, 0, 1.5f}).errors[0].code == "SQN-C011");
+    CHECK(s.execute(SetParamDefault{ParamKind::Knob, 0, -0.5f}).errors[0].code == "SQN-C011");
+    // Presets get a range that fits their numbers.
+    PatchDef pd;
+    pd.slots = {{Role::Osc, "k1 * sin1(ph)", -1}, {Role::Amp, "1", -1}};
+    pd.knobs[0] = 440.0f;
+    pd.knobs[1] = -0.3f;
+    pd.knobs[2] = 0.3f;
+    const Document fd = fromPatchDef(pd);
+    CHECK(validateDocument(fd).empty() && fd.knobs[0].max == 1000.0f && fd.knobs[1].min == -1.0f && fd.knobs[2].max == 1.0f);
+}
+
+// Documents the rule of RebindConstants in examples. The slot formula is edited through makeFormulaEdit (one step).
+void testRebind() {
+    auto make = [](const char* f) {
+        Document d = basicDoc();
+        d.slots[0].formula = f;
+        return d;
+    };
+    auto edit = [](Session& s, const std::string& text) { return s.execute(makeFormulaEdit(s.document(), 1, text)); };
+    auto ordinals = [](const Document& d) {
+        std::vector<int> o;
+        for (const ConstBinding& b : d.bindings) o.push_back(b.ordinal);
+        return o;
+    };
+
+    // "0.5 * sin1(ph) + 0.25": bind 0.5 -> k1 (ordinal 0) and 0.25 -> k2 (ordinal 1).
+    Session s(make("0.5 * sin1(ph) + 0.25"));
+    s.execute(BindConstant{0, 1, 0, 0});
+    s.execute(BindConstant{0, 1, 1, 1});
+    // 1. A number is inserted in front: the others keep their knob (same values, shifted ordinals).
+    const size_t depth0 = s.undoDepth();
+    CHECK(edit(s, "2.0 * 0.5 * sin1(ph) + 0.25").ok);
+    CHECK(ordinals(s.document()) == std::vector<int>({1, 2}) && s.document().bindings[0].knob == 0 && s.document().bindings[1].knob == 1);
+    CHECK(effectiveFormula(s.document(), s.document().slots[0]) == "2.0 * k1 * sin1(ph) + k2");
+    CHECK(s.undoDepth() == depth0 + 1);  // formula and rebind are one step
+    s.undo();
+    CHECK(ordinals(s.document()) == std::vector<int>({0, 1}) && s.document().slots[0].formula == "0.5 * sin1(ph) + 0.25");
+    s.redo();
+    CHECK(ordinals(s.document()) == std::vector<int>({1, 2}));
+    // 2. A number is edited in place: the binding stays, the knob takes the new number (value and default), range grows.
+    CHECK(edit(s, "2.0 * 0.5 * sin1(ph) + 3.0").ok);
+    CHECK(ordinals(s.document()) == std::vector<int>({1, 2}));
+    CHECK(s.document().knobs[1].value == 3.0f && s.document().knobs[1].def == 3.0f && s.document().knobs[1].max == 10.0f);
+    CHECK(s.document().knobs[0].value == 0.0f);  // untouched
+    s.undo();
+    CHECK(s.document().knobs[1].value == 0.0f && s.document().knobs[1].max == 1.0f);
+    s.redo();
+    // 3. A bound number is deleted: the binding becomes dangling (and is reported), nothing is dropped. The warning
+    //    comes before and names it. Putting the number back does not re-capture it by accident.
+    const auto w = boundConstantWarnings(s.document(), makeFormulaEdit(s.document(), 1, "2.0 * sin1(ph) + 3.0"));
+    CHECK(w.size() == 1 && w[0].code == "SQN-C024" && w[0].args[0] == "1");
+    CHECK(edit(s, "2.0 * sin1(ph) + 3.0").ok);
+    CHECK(s.document().bindings.size() == 2 && s.document().bindings[0].ordinal >= kDanglingOrdinal && s.document().bindings[1].ordinal == 1);
+    CHECK(s.status().danglingBindings.size() == 1 && s.status().published);
+    CHECK(edit(s, "2.0 * 0.5 * sin1(ph) + 3.0").ok && s.document().bindings[0].ordinal >= kDanglingOrdinal);
+    CHECK(s.document().bindings[1].ordinal == 2);
+    // The same edit without rebinding (plain SetFormula) would shift knobs silently: that is what the warning check sees too.
+    CHECK(boundConstantWarnings(s.document(), SetFormula{1, "sin1(ph)"}).size() == 1);  // only the live one
+    CHECK(boundConstantWarnings(s.document(), SetParam{ParamKind::Knob, 0, 0.5f}).empty());
+    CHECK(boundConstantWarnings(s.document(), RemoveSlot{99}).empty());  // invalid command: nothing to warn about
+    // 4. Different counts without a matching number: lost (conservative), the text keeps its numbers, no knob jumps.
+    Session t(make("0.5 * sin1(ph)"));
+    t.execute(BindConstant{0, 1, 0, 0});
+    CHECK(edit(t, "0.7 * sin1(ph) + 0.1").ok);
+    CHECK(t.document().bindings[0].ordinal >= kDanglingOrdinal && t.document().knobs[0].value == 0.0f);
+    // 5. Repeated equal values: order decides.
+    Session u(make("0.5 + 0.5 + 0.5"));
+    u.execute(BindConstant{0, 1, 1, 7});
+    CHECK(edit(u, "0.5 + 0.5").ok);  // a number at the end went away: the middle one is still the second
+    CHECK(ordinals(u.document()) == std::vector<int>({1}));
+    // 6. Other slots and unrelated edits: nothing changes, no history entry for a rebind that changes nothing alone.
+    Session v(make("0.5 * sin1(ph)"));
+    v.execute(BindConstant{0, 2, 0, 0});  // bound in slot 2 ("exp(-t * 4.0)" has the literal 4.0)
+    CHECK(edit(v, "0.9 * sin1(ph)").ok && v.document().bindings[0].ordinal == 0 && v.document().bindings[0].slot == 2);
+    // Errors: unknown slot; no extra literals.
+    Document dd = make("1");
+    CHECK(applyCommand(dd, RebindConstants{99, "1"}).errors[0].code == "SQN-C001");
+    CHECK(applyCommand(dd, RebindConstants{1, std::string(20000, '1')}).errors[0].code == "SQN-C013");
+    // Typed positions of errors still work with rebound constants (status refers to the text as typed).
+    Session e(make("0.5 * sin1(ph)"));
+    e.execute(BindConstant{0, 1, 0, 0});
+    edit(e, "0.5 * 2.0 * sin1(ph) + $");
+    CHECK(e.status().slots.size() == 1 && e.status().slots[0].errors[0].pos == 23);
+}
+
 int main() {
     std::printf("random command sequences\n");
     testRandomSequences();
@@ -691,6 +939,10 @@ int main() {
     testListeners();
     testSlotRewrite();
     testEngineSettings();
+    std::printf("parameter pool\n");
+    testFastPath();
+    testRange();
+    testRebind();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

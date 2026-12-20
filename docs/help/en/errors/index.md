@@ -58,3 +58,6 @@ Every message from the parser, checker and command layer has a fixed ID. The ID 
 | [SQN-C019](SQN-C019.md) | Patch not valid |
 | [SQN-C020](SQN-C020.md) | Command group too large |
 | [SQN-C021](SQN-C021.md) | Slot is read by others |
+| [SQN-C022](SQN-C022.md) | Invalid range |
+| [SQN-C023](SQN-C023.md) | Macro range is fixed |
+| [SQN-C024](SQN-C024.md) | Bound constant would be lost |

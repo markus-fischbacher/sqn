@@ -1,6 +1,7 @@
 // Checks the error catalogue (core/errors/errors.json -> error_catalog.h) against the real core:
 // every entry's example produces exactly that ID with the documented placeholder values, IDs are unique,
 // every ID has both help pages, and the 4096-character limit has its own ID.
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <functional>

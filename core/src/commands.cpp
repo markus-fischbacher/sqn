@@ -67,7 +67,7 @@ struct Applier {
         return true;
     }
     bool operator()(const SetSetting& c) {
-        if (static_cast<int>(c.setting) < 0 || static_cast<int>(c.setting) >= kSettingCount) return fail(ErrorId::CmdBadDocument);
+        if (static_cast<int>(c.setting) >= kSettingCount) return fail(ErrorId::CmdBadDocument);
         if (!std::isfinite(c.value)) return fail(ErrorId::CmdValueNotFinite);
         const SettingInfo& si = settingInfo(c.setting);
         const double v = si.integer ? std::round(c.value) : c.value;

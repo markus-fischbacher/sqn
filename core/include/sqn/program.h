@@ -54,7 +54,7 @@ enum InputId : int {
     kInPhase,      // oscillator phase `ph` in turns, 0..1 (Osc slots only)
     kInNote,       // MIDI note number
     kInVel,        // velocity 0..1
-    kInFreq,       // note frequency in Hz
+    kInFreq,       // note frequency in Hz, including pitch bend and glide
     kInSampleRate, // sample rate in Hz
     kInBeatFrac,   // fractional part of beat, 0..1
     kInBar,        // position in the bar, 0..beats per bar
@@ -131,9 +131,9 @@ struct Program {
     }
 };
 
-// Inputs that change inside a block (the rest is constant while a voice plays).
+// Inputs that change inside a block (the rest is constant while a voice plays). `freq` changes with pitch bend and glide.
 inline bool isVarying(int id) {
-    return id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInBeatFrac || id == kInBar || id == kInPhase || id >= kInSlot0;
+    return id == kInFreq || id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInBeatFrac || id == kInBar || id == kInPhase || id >= kInSlot0;
 }
 
 const char* opName(Op op);

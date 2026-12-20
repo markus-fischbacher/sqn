@@ -82,6 +82,11 @@ target_link_libraries(sqn_core_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_core_tests PRIVATE bench)
 add_test(NAME sqn_core_tests COMMAND sqn_core_tests)
 
+# Voices, modes, pitch bend, tuning, host transport (package 4).
+add_executable(sqn_voices_tests tests/voices_tests.cpp)
+target_link_libraries(sqn_voices_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_voices_tests COMMAND sqn_voices_tests)
+
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)
 target_link_libraries(sqn_error_catalog_tests PRIVATE sqn_core sqn_warnings)

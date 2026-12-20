@@ -21,6 +21,7 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
     int ai = 0;  // index of the next ADAA instruction
     int si = 0;  // index of the next stateful instruction
     const double dt = ctx.dt;
+    const float a4 = ctx.a4;
     for (const Instr& in : p.code) {
         float* d = ctx.scratch + (in.dst - ft) * kMaxBlock;
         const float* a = src[in.a];
@@ -67,8 +68,8 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             case Op::Arctan: for (int i = 0; i < n; ++i) d[i] = O::arctan(a[i]); break;
             case Op::Tri: for (int i = 0; i < n; ++i) d[i] = O::tri(a[i]); break;
             case Op::Saw: for (int i = 0; i < n; ++i) d[i] = O::saw(a[i]); break;
-            case Op::Mtof: for (int i = 0; i < n; ++i) d[i] = O::mtof(a[i]); break;
-            case Op::Ftom: for (int i = 0; i < n; ++i) d[i] = O::ftom(a[i]); break;
+            case Op::Mtof: for (int i = 0; i < n; ++i) d[i] = O::mtof(a[i], a4); break;
+            case Op::Ftom: for (int i = 0; i < n; ++i) d[i] = O::ftom(a[i], a4); break;
             case Op::Db: for (int i = 0; i < n; ++i) d[i] = O::db(a[i]); break;
             case Op::Sqr: for (int i = 0; i < n; ++i) d[i] = O::sqr(a[i], b[i]); break;
             case Op::Wrapdist: for (int i = 0; i < n; ++i) d[i] = O::wrapdist(a[i], b[i]); break;
@@ -138,7 +139,7 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, A
                                                     : math::clampAdaa(x, adaa->x[ai], v[ins.b], v[ins.c]);
                 adaa->x[ai++] = x;
             } else {
-                v[ins.dst] = O::apply(ins.op, v[ins.a], v[ins.b], v[ins.c]);
+                v[ins.dst] = O::apply(ins.op, v[ins.a], v[ins.b], v[ins.c], ctx.a4);
             }
         }
         out[s] = v[p.result];

@@ -455,8 +455,9 @@ void fold(std::vector<Node>& nodes, int i) {
         allConst = allConst && nodes[n.kids[k]].kind == NodeKind::Num;
     }
     Node& m = nodes[i];  // vector does not grow during folding
-    // A stateful operator has memory: integ(1) is not a constant, so it is never folded.
-    if (allConst && !isStateful(m.op)) {
+    // A stateful operator has memory: integ(1) is not a constant, so it is never folded. mtof and ftom depend on the
+    // A4 setting at runtime, so they are never folded either.
+    if (allConst && !isStateful(m.op) && m.op != Op::Mtof && m.op != Op::Ftom) {
         const float a = nodes[m.kids[0]].value;
         const float b = m.numKids > 1 ? nodes[m.kids[1]].value : 0.0f;
         const float c = m.numKids > 2 ? nodes[m.kids[2]].value : 0.0f;

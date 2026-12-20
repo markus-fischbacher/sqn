@@ -29,6 +29,8 @@ struct ExecContext {
     float* scratch = nullptr;
     // Time step of this slot in seconds (1 / rate): the stateful operators integ, delay and smooth scale by it.
     double dt = 1.0 / 48000.0;
+    // Tuning of A4 in Hz for mtof and ftom (engine setting, SPEC 1.0.1).
+    float a4 = 440.0f;
 };
 
 // Evaluates the program for n samples (n <= kMaxBlock) and writes n values to out.

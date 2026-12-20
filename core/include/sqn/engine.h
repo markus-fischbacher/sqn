@@ -5,8 +5,8 @@
 //
 // Shaper slots can run oversampled (2x, 4x, 8x) with ADAA on tanh and clamp.
 //
-// Not in the prototype: Mono/Legato, pitch bend,
-// Note-Index role, effects, host tempo.
+// Voice modes Poly/Mono/Legato with glide, pitch bend, A4 tuning, host transport with an internal beat counter and
+// sample-accurate MIDI events (package 4, step a). Not here yet: Note-Index role, effects.
 #pragma once
 
 #include <array>
@@ -32,6 +32,36 @@ bool isAudioRate(Role r);
 
 inline constexpr int kMaxPolyphony = 128;  // engine limit for measurements; the product range is 1 to 32
 inline constexpr double kControlRateHz = 1500.0;
+
+// How notes map to voices (see Synth). Unison voices of one note always count as one logical voice.
+//   Poly:   every note gets its own voice(s); the oldest yield at the voice limit (2 ms fade).
+//   Mono:   one logical voice, last-note priority with a note stack. A new note while others are held retriggers
+//           (the old voice fades in 2 ms, the new one starts with t = 0). Releasing the sounding note while others
+//           are held retriggers the most recent held one. No glide.
+//   Legato: like Mono, but a new note (or the return to a held note) while a key is held starts no new note:
+//           `t` keeps running, `gate` stays 1, `t_off` stays 0, stateful operators keep their state, `note`
+//           changes to the new key, `vel` keeps the value of the note that started the voice and `freq` glides to the new pitch in the glide time (constant time, linear in
+//           semitones). The first note after silence has no glide.
+enum class VoiceMode : uint8_t { Poly, Mono, Legato };
+
+// What the host tells the engine once per process() call (all values for the first sample of the call).
+struct HostInfo {
+    bool tempoKnown = false;
+    double bpm = 120.0;           // only read if tempoKnown
+    bool positionKnown = false;
+    double beatPosition = 0.0;    // position in beats (quarter notes) of the first sample; only read if positionKnown
+    bool playing = false;         // transport running. The host's "recording" flag is never used.
+    double beatsPerBar = 0.0;     // time signature numerator in quarter beats; 0 = unknown (keep the last/set value)
+};
+
+// A MIDI-like event at a sample position inside one process() call.
+struct MidiEvent {
+    enum class Type : uint8_t { NoteOn, NoteOff, AllNotesOff, PitchBend };
+    int offset = 0;  // sample position in the block; clamped to the block. Events must be sorted by offset.
+    Type type = Type::NoteOn;
+    int note = 0;      // NoteOn, NoteOff (0..127)
+    float value = 0.0f;  // NoteOn: velocity 0..1 (0 counts as note off); PitchBend: -1..+1 of the bend range
+};
 
 struct SlotDef {
     Role role = Role::Osc;
@@ -115,6 +145,15 @@ private:
     std::atomic<Patch*> retired_{nullptr};
 };
 
+// Read-only view of one entry of the voice pool (for tests and a voice display).
+struct VoiceInfo {
+    bool active = false, gate = false, fading = false, mono = false;
+    int note = 0;
+    float velocity = 0.0f;
+    float semis = 0.0f;  // pitch in semitones before pitch bend (glides in Legato)
+    uint64_t tSamples = 0, tOffSamples = 0;
+};
+
 class Synth {
 public:
     Synth();
@@ -131,21 +170,37 @@ public:
     // they end, new notes use the new one (no hard switch, no click).
     void attachExchange(PatchExchange* exchange) { exchange_ = exchange; }
 
-    void setPolyphony(int voices);
+    // Settings. Safe to call from another thread at any time (atomics, no allocation); the audio thread takes them
+    // over once at the start of every process() call, so a setting never changes in the middle of a call.
+    void setPolyphony(int voices);                // 1..kMaxPolyphony (product range 1..32). Lowering fades out the oldest voices.
+    void setVoiceMode(VoiceMode m) { voiceModeSet_.store(m, std::memory_order_relaxed); }
+    void setGlideTime(float seconds);             // Legato glide, 0..10 s, 0 = off
+    void setPitchBendRange(float semitones);      // 0..24, default 2
+    void setTuning(float a4Hz);                   // A4 in Hz, 400..480, default 440: `freq`, `mtof`, `ftom`
     void setEvalMode(EvalMode m) { mode_ = m; }
     void setMath(MathKind m) { math_ = m; }
     void setMacro(int index, float value);
     // Beats per bar for the `bar` input (4 = 4/4). Message thread or before rendering, like setMacro.
     void setBeatsPerBar(double beats) { beatsPerBar_ = beats >= 1.0 && beats <= 64.0 ? beats : 4.0; }
 
+    // Immediate events, taking effect at the start of the next process() call (same thread as process()).
     void noteOn(int note, float velocity);
     void noteOff(int note);
     void allNotesOff();
+    void pitchBend(float value);                  // -1..+1 of the bend range, smoothed (about 5 ms)
 
     // Adds nothing, overwrites: writes n samples to left and right.
     void process(float* left, float* right, int n);
+    // With host transport (may be null) and sample-accurate events (sorted by offset). Real-time safe.
+    void process(float* left, float* right, int n, const HostInfo* host, const MidiEvent* events, int numEvents);
+
+    // Position in beats of the next sample to render (host position while playing, else the internal counter).
+    double beatPosition() const { return beatOrigin_ + beatStep_ * static_cast<double>(beatCount_); }
 
     int activeVoices() const;  // sounding voices including fading ones
+    int voicePoolSize() const { return static_cast<int>(voices_.size()); }
+    VoiceInfo voiceInfo(int index) const;
+    float pitchBendSemitones() const { return bendCur_; }  // smoothed bend as of the last rendered sample
     const Patch* currentPatch() const { return current_; }
     double sampleRate() const { return sampleRate_; }
 
@@ -158,7 +213,10 @@ private:
         const Patch* patch = nullptr;
         int note = 0;
         float velocity = 0.0f;
-        float noteFreq = 0.0f;
+        bool mono = false;       // started in Mono or Legato mode
+        float semis = 0.0f;      // pitch in semitones (MIDI note number, gliding in Legato); freq = A4 * 2^((semis + bend - 69) / 12)
+        float semisTarget = 0.0f, glideStep = 0.0f;
+        int glideLeft = 0;       // samples until the glide reaches semisTarget
         float detuneRatio = 1.0f;
         float panL = 1.0f, panR = 1.0f;
         float level = 1.0f;
@@ -177,9 +235,23 @@ private:
         std::array<std::array<OpState, kMaxStateful>, kNumSlots> ops{};
         std::array<std::array<OsState, kNumSlots>, kNumSlots> osUp{};
         std::array<OsState, kNumSlots> osDown{};
-        float fade = 1.0f, fadeStep = 0.0f;
+        int fadeLeft = 0;  // samples left of the 2 ms fade after a steal (exactly fadeLen_ in total)
     };
 
+    struct HeldNote { int note; float velocity; };
+
+    void applySettings();
+    void updateTransport(const HostInfo* host);
+    void handleEvent(const MidiEvent& e);
+    void handleNoteOn(int note, float velocity);
+    void handleNoteOff(int note);
+    void handleAllNotesOff();
+    void startNote(int note, float velocity, bool mono);
+    void glideTo(Voice& v, int note);
+    void releaseVoice(Voice& v);
+    void stealOldest(int keep);
+    void computeBend(int n);
+    void computeFreq(Voice& v, int n);
     void renderChunk(float* left, float* right, int n);
     void renderVoice(Voice& v, int n);
     void runOversampled(Voice& v, int slot, int n);
@@ -192,7 +264,21 @@ private:
 
     double sampleRate_ = 48000.0;
     int controlPeriod_ = 32;
+    int fadeLen_ = 96;  // 2 ms in samples
     int polyphony_ = 16;
+    VoiceMode voiceMode_ = VoiceMode::Poly;
+    float glideSeconds_ = 0.0f, bendRange_ = 2.0f, a4_ = 440.0f;
+    // Settings written by other threads, taken over by applySettings().
+    std::atomic<int> polyphonySet_{16};
+    std::atomic<VoiceMode> voiceModeSet_{VoiceMode::Poly};
+    std::atomic<float> glideSet_{0.0f}, bendRangeSet_{2.0f}, a4Set_{440.0f};
+    // Pitch bend: target (-1..1) and the smoothed value in semitones, one value per sample of the current chunk.
+    float bendNorm_ = 0.0f, bendCur_ = 0.0f, bendCoef_ = 0.01f;
+    bool bendConst_ = true;
+    std::array<float, kMaxBlock> bendBuf_{};
+    // Mono/Legato note stack, last pressed at the back. Every MIDI note is in it at most once.
+    std::array<HeldNote, 128> held_{};
+    int numHeld_ = 0;
     EvalMode mode_ = EvalMode::Block;
     MathKind math_ = MathKind::Sqn;
     std::array<float, kNumMacros> macros_{};
@@ -205,8 +291,10 @@ private:
     std::vector<Voice> voices_;
     uint64_t ageCounter_ = 0;
     uint64_t rng_ = 0x853c49e6748fea9bull;
-    uint64_t beatSamples_ = 0;
-    double bpm_ = 120.0;
+    // Beat counter: position = beatOrigin_ + beatStep_ * beatCount_ (re-based at a tempo change or a host snap).
+    double beatOrigin_ = 0.0, beatStep_ = 120.0 / 60.0 / 48000.0;
+    uint64_t beatCount_ = 0;
+    double bpm_ = 120.0;  // last known tempo
     double beatsPerBar_ = 4.0;
     double dcX_[2] = {0, 0}, dcY_[2] = {0, 0};
 

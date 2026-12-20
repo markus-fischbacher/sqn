@@ -10,7 +10,7 @@ Ein Theme ist eine JSON-Datei mit benannten Werten (**Design-Token**), kein Code
 
 Regeln für den Code (Paket 3): Jede Komponente liest ihre Werte nur aus dem aktuellen Theme. Ein zentraler Theme-Manager meldet jeden Wechsel, alles zeichnet sich neu. Die Farben in `src/plugin/Ui.h` (`ui::col`) entfallen; Neon Cyber ist danach nur noch eine eingebaute Datei.
 
-Die Mockups bestehen aus etwa 35 Werten je Theme. Die Auswertung der drei Dateien ergibt die Token unten (40, weil Syntaxfarben und Raster dazukommen). Werte mit **Vorschlag** stehen nicht in den Mockups und sind von mir gesetzt.
+Die Mockups bestehen aus etwa 35 Werten je Theme. Die Auswertung der drei Dateien ergibt die Token unten (40, weil Syntaxfarben und Raster dazukommen). Werte, die nicht in den Mockups stehen (Syntaxfarben, einzelne Farben von Industrial und Oszilloskop, Raster 24, `nodeHead`, `wireEnds`), sind am 20.12.2026 von Maxx freigegeben und dürfen im Paket 3 am Bildschirm feinjustiert werden.
 
 ## 2. Dateiaufbau
 
@@ -51,19 +51,19 @@ Die Mockups bestehen aus etwa 35 Werten je Theme. Die Auswertung der drei Dateie
 | `onAccent` | Farbe | Text und Symbole auf `accent` | `#04141A` | `#111111` | `#040906` |
 | `signalAudio` | Farbe | Kabel und Port für Audio | `#22E6FF` | `#FFC400` | `#4DFF88` |
 | `signalPitch` | Farbe | Kabel und Port für Tonhöhe | `#FF2BD6` | `#FF4A1C` | `#FFB02E` |
-| `signalControl` | Farbe | Kabel und Port für Steuerung | `#B6FF3C` | `#F4F4F4` (Vorschlag) | `#5FD4FF` |
+| `signalControl` | Farbe | Kabel und Port für Steuerung | `#B6FF3C` | `#F4F4F4` | `#5FD4FF` |
 | `handle` | Farbe | Griffe der Kurve (Füllung ist `bg`, Rand dies) | `#FF2BD6` | `#FF4A1C` | `#FFB02E` |
-| `good` | Farbe | Status „in Ordnung“ | `#B6FF3C` | `#6FD36B` (Vorschlag) | `#4DFF88` |
+| `good` | Farbe | Status „in Ordnung“ | `#B6FF3C` | `#6FD36B` | `#4DFF88` |
 | `warn` | Farbe | Status „Warnung“ | `#FFD23F` | `#FFC400` | `#FFB02E` |
-| `error` | Farbe | Status „Fehler“, Fehlerunterstrich | `#FF6B8A` | `#FF4A1C` | `#FF6B5F` (Vorschlag) |
+| `error` | Farbe | Status „Fehler“, Fehlerunterstrich | `#FF6B8A` | `#FF4A1C` | `#FF6B5F` |
 
-Herkunft: Alle Werte außer den markierten stehen in den Mockups. `warn` und `error` von Neon Cyber stammen aus `Ui.h`. Die Zuordnung der Signalfarben zu Audio, Tonhöhe, Steuerung ist aus der Verwendung in den Mockups abgeleitet (Frage 1). Industrial hat nur zwei Akzentfarben; die dritte Signalfarbe ist Weiß, was unproblematisch ist, weil der Signaltyp ohnehin über Linienstil und Port-Form erkennbar bleibt.
+Herkunft: Alle Werte außer den markierten stehen in den Mockups. `warn` und `error` von Neon Cyber stammen aus `Ui.h`. Die Zuordnung der Signalfarben zu Audio, Tonhöhe, Steuerung ist aus der Verwendung in den Mockups abgeleitet . Industrial hat nur zwei Akzentfarben; die dritte Signalfarbe ist Weiß, was unproblematisch ist, weil der Signaltyp ohnehin über Linienstil und Port-Form erkennbar bleibt.
 
 **Kontrast (gemessen an `bg`, WCAG-Formel):** Text mindestens 16,9 : 1, `dim` 7,5 bis 8,8 : 1, alle Signalfarben mindestens 5,6 : 1, `onAccent` auf `accent` mindestens 11,8 : 1. Alle drei Themes erfüllen also die Regel „Text 4,5 : 1, Anzeigen und Griffe 3 : 1“. `line` hat nur 1,5 bis 2,2 : 1 und ist deshalb als reine Dekoration ausgenommen.
 
 ### 3.2 Syntaxfarben (`syntax`)
 
-Nicht in den Mockups. Alle Werte sind **Vorschlag**, aus der Palette des Themes gewählt, jeder Wert mindestens 4,5 : 1 auf `field`.
+Nicht in den Mockups. Alle Werte sind aus der Palette des Themes gewählt, jeder Wert mindestens 4,5 : 1 auf `field`.
 
 | Token | Bedeutung | Neon Cyber | Industrial | Oszilloskop |
 | --- | --- | --- | --- | --- |
@@ -87,7 +87,7 @@ Syntaxfarben werden nie allein genutzt: Funktionen stehen im selben Text wie ihr
 | `borderWidth` | Zahl > 0 | Rahmenstärke von Knöpfen, Feldern, Knoten | 1 | 2 | 1 |
 | `curveWidth` | Zahl > 0 | Linienstärke der Kurven | 2.5 | 3 | 1.6 |
 | `wireWidth` | Zahl > 0 | Kabelstärke | 2.5 | 4.5 | 2.1 |
-| `gridSize` | Zahl > 0 | Abstand von Punkten oder Linien im Hintergrund | 24 (Vorschlag) | 24 (Vorschlag) | 24 (Vorschlag) |
+| `gridSize` | Zahl > 0 | Abstand von Punkten oder Linien im Hintergrund | 24 | 24 | 24 |
 | `gridColor` | Farbe | Farbe der Punkte oder Linien | `#2C2C5E` | `#242424` | `#4DFF8814` |
 
 Grenzen: Radien 0–24, Stärken 0.5–12, `gridSize` 8–96. Werte außerhalb werden auf die Grenze gesetzt (Meldung `SQN-T004`). **Warum Grenzen:** Ein Tippfehler wie `wireWidth: 400` darf das Canvas nicht unbenutzbar machen. Die Werte für `curveWidth` und `wireWidth` sind aus den Mockups abgelesen und beim Bau am Bildschirm zu prüfen.
@@ -111,11 +111,11 @@ Fünf Schalter decken die Unterschiede ab, die Farben nicht erklären.
 | --- | --- | --- | --- | --- |
 | `background` | `dots`, `grid`, `none` | `dots` | `grid` | `grid` |
 | `nodeHead` | `filled`, `outline` | `filled` (`raised`) | `filled` (`accent`, Text `onAccent`) | `outline` |
-| `wireEnds` | `round`, `square`, `plug` | `round` | `square` (Vorschlag) | `round` |
+| `wireEnds` | `round`, `square`, `plug` | `round` | `square` | `round` |
 | `signalDots` | `true`, `false` | `true` | `false` | `true` |
 | `decoration` | `none`, `hazardStripes` | `none` | `hazardStripes` | `none` |
 
-Bedeutung: `signalDots` sind die wandernden Punkte, die das Signal auf einem Kabel zeigen. `hazardStripes` sind die gelb-schwarzen Warnstreifen (im Mockup unter dem gewählten Knoten, `accent` und `#111`). Die Zuweisung von `nodeHead` und `wireEnds` je Theme ist aus dem Charakter in `PLAN.md` abgeleitet, die Mockups zeigen sie nur teilweise (Frage 2).
+Bedeutung: `signalDots` sind die wandernden Punkte, die das Signal auf einem Kabel zeigen. `hazardStripes` sind die gelb-schwarzen Warnstreifen (im Mockup unter dem gewählten Knoten, `accent` und `#111`). Die Zuweisung von `nodeHead` und `wireEnds` je Theme ist aus dem Charakter in `PLAN.md` abgeleitet, die Mockups zeigen sie nur teilweise .
 
 ### 3.6 Glow (`glow`)
 
@@ -138,11 +138,11 @@ Bedeutung: `signalDots` sind die wandernden Punkte, die das Signal auf einem Kab
 
 Die drei sind in das Plugin eingebaut (nicht auf der Festplatte nötig) und können nicht überschrieben werden. Eine Benutzerdatei mit gleicher `id` erscheint mit dem Zusatz „(eigene)“ und ersetzt das eingebaute Theme nie. **Warum:** Neon Cyber muss immer existieren, weil es der Fallback ist.
 
-Die Wahl: Dropdown in der Kopfzeile (Live-Vorschau beim Überfahren ist optional, Frage 4). Sie gilt **global** für Plugin und Standalone-App und nicht pro Preset, gespeichert in der Benutzereinstellung (wie die Sprache). Ein Preset trägt kein Aussehen.
+Die Wahl: Dropdown in der Kopfzeile (Live-Vorschau beim Überfahren ist optional, in Phase 2 nicht). Sie gilt **global** für Plugin und Standalone-App und nicht pro Preset, gespeichert in der Benutzereinstellung (wie die Sprache). Ein Preset trägt kein Aussehen.
 
 ## 5. Benutzerordner und eigene Themes
 
-- **macOS:** `~/Library/Application Support/Klirrwerk/SQN/Themes/` (Vorschlag, Frage 3). Der Ordner wird beim ersten Start angelegt und enthält eine Datei `README.txt` und `_vorlage.json` (Kopie von Neon Cyber zum Ändern).
+- **macOS:** `~/Library/Application Support/Klirrwerk/SQN/Themes/`. Der Ordner wird beim ersten Start angelegt und enthält eine Datei `README.txt` und `_vorlage.json` (Kopie von Neon Cyber zum Ändern).
 - **Windows** (zurückgestellt): `%APPDATA%\Klirrwerk\SQN\Themes\`.
 - Dateien `*.json` direkt in diesem Ordner, nicht in Unterordnern. Höchstens 64 Dateien und 256 KB je Datei werden gelesen (alles darüber wird übersprungen). **Warum:** Eine zufällig abgelegte Riesendatei darf das Öffnen des Plugin-Fensters nicht verzögern.
 - **Änderungen sofort übernehmen** (Entscheidung `PLAN.md`): Der Theme-Manager prüft den Ordner im Abstand von etwa einer Sekunde, solange das Fenster sichtbar ist (Zeitstempel und Größe), und lädt geänderte Dateien neu. Während Du eine Datei speicherst, ist sie manchmal halb geschrieben; eine ungültige Datei bei einem Neuladen behält deshalb das bisher gültige Theme (Abschnitt 6), statt zum Fallback zu springen.
@@ -150,7 +150,7 @@ Die Wahl: Dropdown in der Kopfzeile (Live-Vorschau beim Überfahren ist optional
 
 ## 6. Prüfung und Ausweichregeln
 
-Grundsatz: **Ein kaputtes Theme darf das Plugin nie zum Absturz bringen und nie unbenutzbar machen.** Die Prüfung läuft im Parser, nicht beim Zeichnen; das Zeichnen sieht nur geprüfte Werte. Jede Meldung steht mit Kennung und Hilfeseite im Fehlerkatalog (zweisprachig, Alltagstext, Reihenfolge Was, Wo, Was tun). Kennungen `SQN-T001` ff. sind **Vorschlag**, der Bereich muss im Katalog frei sein.
+Grundsatz: **Ein kaputtes Theme darf das Plugin nie zum Absturz bringen und nie unbenutzbar machen.** Die Prüfung läuft im Parser, nicht beim Zeichnen; das Zeichnen sieht nur geprüfte Werte. Jede Meldung steht mit Kennung und Hilfeseite im Fehlerkatalog (zweisprachig, Alltagstext, Reihenfolge Was, Wo, Was tun). Kennungen `SQN-T001` ff.: der Bereich muss im Katalog frei sein (beim Umsetzen prüfen).
 
 | Kennung | Fall | Folge |
 | --- | --- | --- |
@@ -160,7 +160,7 @@ Grundsatz: **Ein kaputtes Theme darf das Plugin nie zum Absturz bringen und nie 
 | `SQN-T004` | Einzelner Token fehlt, hat falschen Typ, ist keine gültige Farbe oder liegt außerhalb der Grenzen | **Nur dieser Token** nimmt den Wert von Neon Cyber (Zahlen außerhalb der Grenzen werden auf die Grenze gesetzt). Das Theme wird angeboten und trägt ein Warnzeichen. Meldung nennt den Token. |
 | `SQN-T005` | `fonts` nennt eine Schrift, die nicht gebündelt ist | Dieser Token nimmt die Schrift von Neon Cyber. Meldung nennt die erlaubten Namen. |
 | `SQN-T006` | Unbekanntes Feld, unbekannter Wert eines Stil-Schalters | Unbekanntes Feld wird ignoriert (Hinweis). Unbekannter Schalterwert nimmt den Wert von Neon Cyber. |
-| `SQN-T007` | Kontrast zu niedrig (Text oder Syntaxfarbe unter 4,5 : 1 auf `field`/`bg`/`panel`, `signal*`, `handle`, `accent` unter 3 : 1 auf `bg`) | Das Theme wird **trotzdem angewendet** und trägt ein Warnzeichen mit Liste der Paare. `line` ist ausgenommen. **Warum nicht ablehnen:** Der Prüfer meldet, entscheidet aber nicht über Geschmack (Frage 5). |
+| `SQN-T007` | Kontrast zu niedrig (Text oder Syntaxfarbe unter 4,5 : 1 auf `field`/`bg`/`panel`, `signal*`, `handle`, `accent` unter 3 : 1 auf `bg`) | Das Theme wird **trotzdem angewendet** und trägt ein Warnzeichen mit Liste der Paare. `line` ist ausgenommen. **Warum nicht ablehnen:** Der Prüfer meldet, entscheidet aber nicht über Geschmack . |
 | `SQN-T008` | Mitgeliefertes Theme selbst ist beim Start ungültig (Programmierfehler) | Fest eingebaute Notwerte für Neon Cyber im Code, damit auch dann ein lesbares Fenster erscheint; ein Test in CI verhindert, dass es dazu kommt. |
 
 - **Wo die Meldung steht:** In der Theme-Auswahl neben dem betroffenen Theme (Warnzeichen, Klick zeigt Text mit „Hilfe“) und in der Statuszeile beim Wechsel. Nie als modaler Dialog, der den Host blockiert.
@@ -179,17 +179,19 @@ Alle fünf Schriften aus den Mockups werden im Plugin gebündelt (Binärdaten im
 | IBM Plex Mono | Industrial, `mono` | 400, 500, 600 | OFL 1.1 | offen |
 | Share Tech Mono | Oszilloskop, `ui` und `mono` | nur Regular (die Mockups zeigen 600/700 als künstlich verstärkte Schrift; im Plugin entfällt das) | OFL 1.1 | offen |
 
-OFL-Punkte, die bei der Prüfung abzuhaken sind: Einbettung in Software erlaubt; Lizenztext und Urheberhinweis mitliefern; die Schrift darf nicht allein verkauft werden; bei Änderungen an der Schriftdatei gilt ein eventuell reservierter Name („Reserved Font Name“), deshalb unverändert bündeln und, wenn nötig, nur Teilmengen mit erlaubter Umbenennung erzeugen; Kompatibilität der OFL mit der AGPL des Programms (Schriften sind Daten, keine Programmteile). Kosten: etwa 15 Schnitte als TTF vergrößern das Plugin um grob 1–2 MB (Schätzung, beim Bau messen; Frage 6). Pro Schrift entsteht ein Eintrag in der Lizenzliste (Name, Version, Quelle, Lizenz, Prüfdatum).
+OFL-Punkte, die bei der Prüfung abzuhaken sind: Einbettung in Software erlaubt; Lizenztext und Urheberhinweis mitliefern; die Schrift darf nicht allein verkauft werden; bei Änderungen an der Schriftdatei gilt ein eventuell reservierter Name („Reserved Font Name“), deshalb unverändert bündeln und, wenn nötig, nur Teilmengen mit erlaubter Umbenennung erzeugen; Kompatibilität der OFL mit der AGPL des Programms (Schriften sind Daten, keine Programmteile). Kosten: etwa 15 Schnitte als TTF vergrößern das Plugin um grob 1–2 MB (Schätzung, beim Bau messen). Pro Schrift entsteht ein Eintrag in der Lizenzliste (Name, Version, Quelle, Lizenz, Prüfdatum).
 
 Eigene Themes dürfen nur diese fünf Namen verwenden.
 
-## Offene Fragen für Maxx
+## Entscheidungen (Maxx, 20.12.2026)
 
-1. **Zuordnung der Signalfarben:** Ich habe Cyan/Magenta/Limette (Neon), Gelb/Rot/Weiß (Industrial), Grün/Amber/Blau (Oszilloskop) als Audio/Tonhöhe/Steuerung gesetzt, abgeleitet aus den Mockups. Empfehlung: so übernehmen, sofern Dir beim Anschauen der Canvas-Mockups keine andere Zuordnung auffällt; Industrial braucht eine dritte Farbe (Weiß, Vorschlag).
-2. **Knotenkopf und Kabelenden je Theme** (3.5): Neon gefüllt/rund, Industrial gefüllt gelb/eckig, Oszilloskop Umriss/rund. Empfehlung: so übernehmen; der Mockup-Stand zeigt es nur teilweise, am fertigen Canvas (Paket 8) nachjustieren, das kostet nur eine JSON-Zeile.
-3. **Ordnerort:** `~/Library/Application Support/Klirrwerk/SQN/Themes/`. Empfehlung: so, derselbe Eltern-Ordner für Themes, Spracheinstellung und MIDI-Learn-Zuordnungen der App. Alternative wäre `~/Documents`, aber dort liegen Dateien, die Nutzer verschieben.
-4. **Live-Vorschau** beim Überfahren der Theme-Auswahl: PLAN sagt „optional“. Empfehlung: nicht in Phase 2; der Wechsel ist ein Klick und lässt sich zurücknehmen.
-5. **Kontrastprüfung ablehnend oder warnend?** Empfehlung: warnend (wie in 6), damit Dein Geschmack nicht blockiert wird; die drei mitgelieferten Themes müssen sie erfüllen (CI-Test).
-6. **Schriftgrößen und Dateiumfang:** Alle Schnitte bündeln oder nur die in den Mockups benutzten? Empfehlung: nur die benutzten (Tabelle in 7), bei jeder Erweiterung neu prüfen.
-7. **Syntaxfarben** (3.2) sind mein Vorschlag, die Mockups haben keinen Formeleditor mit Farben. Empfehlung: für Phase 2 so lassen und am echten Editor (Paket 6) mit Dir durchsehen.
-8. **Kennungen `SQN-T001`–`T008`:** Empfehlung: so in den Fehlerkatalog aufnehmen, falls der Bereich frei ist (ich habe den Katalog hier nicht geprüft).
+Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.2026; die Werte dürfen im umsetzenden Paket am Bildschirm feinjustiert werden.
+
+1. **Signalfarben:** Zuordnung wie in 3.1; Industrial bekommt Weiß als dritte Signalfarbe.
+2. **Knotenkopf und Kabelenden** je Theme wie in 3.5.
+3. **Ordnerort:** `~/Library/Application Support/Klirrwerk/SQN/Themes/`, derselbe Elternordner auch für Spracheinstellung und MIDI-Learn-Zuordnungen der App.
+4. **Live-Vorschau** beim Überfahren der Theme-Auswahl: nicht in Phase 2.
+5. **Kontrastprüfung** warnt nur; die drei mitgelieferten Themes müssen sie in CI erfüllen.
+6. **Schriften:** nur die in den Mockups benutzten Schnitte bündeln (Tabelle in Abschnitt 7).
+7. **Syntaxfarben** wie in 3.2; mit Maxx am echten Editor (Paket 6) durchsehen.
+8. **Kennungen `SQN-T001`–`T008`** in den Fehlerkatalog aufnehmen, sofern der Bereich frei ist (beim Umsetzen prüfen).

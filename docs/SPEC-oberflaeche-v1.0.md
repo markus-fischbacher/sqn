@@ -4,7 +4,7 @@
 **Gilt für:** Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows bleibt Ziel, ist aber zurückgestellt (19.12.2026).
 **Quellen:** `PLAN.md` (Abschnitte „Oberfläche: Patch-Canvas, Formeleditor, HiDPI“, „Bedienung für Einsteiger“, „Bedienung und Oberfläche“, „Dokumentation und Texte“, „Effekte und Standalone-App“, „Teststrategie und Abnahme“), `PLAN-phase2.md`, `UI-einfach.md` (Stand Phase 1). Farben, Schriften und Formen stehen in `SPEC-themes-v1.0.md`, nicht hier.
 
-Diese Spec erfindet keine Produktentscheidungen. Wo `PLAN.md` etwas offen lässt, steht ein Vorschlag mit Kennzeichnung „Vorschlag“ und ein Eintrag in „Offene Fragen für Maxx“.
+Diese Spec erfindet keine Produktentscheidungen. Wo `PLAN.md` etwas offen lässt, steht die Festlegung von Maxx in „Entscheidungen“; die früheren Vorschläge sind am 20.12.2026 freigegeben.
 
 **Spalte „Paket“** nennt das Arbeitspaket aus `PLAN-phase2.md`, das die Regel umsetzt. Pakete: 3 Themes, 4 Texte und Sprache, 5 Einfach-Ansicht, 6 Formeleditor, 7 Kurvenanzeige, 8 Patch-Canvas, 9 Fenster, 10 Standalone-App, 11 Effekte, 12 Testfenster.
 
@@ -34,11 +34,11 @@ Diese Spec erfindet keine Produktentscheidungen. Wo `PLAN.md` etwas offen lässt
 | Thema | Regel | Warum | Paket |
 | --- | --- | --- | --- |
 | **Macro per Rechtsklick binden** | Rechtsklick auf einen Regler öffnet ein Menü mit „Mit Macro verbinden“ → M1 bis M8 und „Verbindung lösen“. Der Regler zeigt einen Ring mit dem Bereich, den das Macro überstreicht. Der Ring lässt sich ziehen. Eine Liste in „Regler“ zeigt alle Verbindungen. Macros sind je Preset umbenennbar. | Macros an Regler zu binden ist die wichtigste Bedienung der Einfach-Ansicht; ohne sie bleiben die acht Macros leer. | 5 |
-| **Macro-Lernmodus** | Macro anklicken, dann den Regler bewegen: Beide sind verbunden. Der Modus endet mit Esc oder zweitem Klick. Ob der Lernmodus in Phase 2 oder später kommt, ist offen (Frage 1). | Zweiter Weg aus dem Review; für manche natürlicher als ein Menü. | 5 |
+| **Macro-Lernmodus** | Macro anklicken, dann den Regler bewegen: Beide sind verbunden. Der Modus endet mit Esc oder zweitem Klick. Der Lernmodus kommt in Phase 2. | Zweiter Weg aus dem Review; für manche natürlicher als ein Menü. | 5 |
 | **Vorlagen-Auswahl beim leeren Start** | Eine neue Instanz zeigt zuerst eine Auswahl: die zehn Vorlagen-Formeln, einige Instrumenttypen, „Leer“. Jede Vorlage klingt sofort. Das Plugin öffnet nie mit einem stummen Patch. Ein geladener Host-Zustand überspringt die Auswahl. | Ein leeres oder stummes Plugin wirkt kaputt. | 5 |
 | **Statusanzeige je Slot** | Ein kleiner Punkt je Slot: grün (in Ordnung), gelb (Warnung, Klang läuft), rot (Fehler, letzter gültiger Klang läuft weiter). Klick zeigt die Meldung in einfachen Worten mit Fehler-ID und „Hilfe“. Die Rechenrate des Slots (schnell/langsam) steht im Experten-Kopf des Slots, mit dem Grund, wenn sie angehoben wurde. Die Farbe wird nie allein genutzt: Punkt, Haken (✓), Dreieck (!) und Kreuz (✕) unterscheiden die Zustände zusätzlich. | Warnungen aus den Mathe-Regeln brauchen einen Platz, sonst bleiben sie unsichtbar; Farbe allein reicht nicht bei Rot-Grün-Schwäche. | 5 |
 | **Rückgängig und Wiederholen** | Zwei Knöpfe in der Kopfzeile, grau wenn nichts zu tun ist. Tasten (Cmd/Strg+Z, Umschalt+Cmd/Strg+Z, Cmd/Strg+Y) wirken nur im Plugin-Fenster mit Fokus. Ein Tippschub im Formelfeld ist ein Schritt. Preset-Wechsel und „Patch laden“ sind ein Schritt. Die Hilfe sagt, dass der Verlauf pro Plugin-Instanz gilt und nicht der des Hosts ist. | Hosts fangen Tasten oft ab; Knöpfe gehen immer. | 5 |
-| **Wann klingt eine Änderung** | Eine gültige Formel wird nach 400 ms ohne Tippen übernommen (Anzeige „übernommen“). Fehler erscheinen erst nach etwa 800 ms; davor nur eine neutrale Markierung. Bis dahin spielt der letzte gültige Klang. | Unfertiger Text soll nicht klingen, und rote Fehler beim Tippen schrecken Einsteiger ab. Der Stand aus Phase 1 nutzt 350 ms; die Spec setzt die Review-Werte. | 5, 6 |
+| **Wann klingt eine Änderung** | Eine gültige Formel wird nach 400 ms ohne Tippen übernommen (Anzeige „übernommen“). Fehler erscheinen erst nach etwa 800 ms; davor nur eine neutrale Markierung. Bis dahin spielt der letzte gültige Klang. | Unfertiger Text soll nicht klingen, und rote Fehler beim Tippen schrecken Einsteiger ab. Der Code nutzt heute 350 ms (`src/plugin/SlotPanel.cpp`); Paket 5 ändert das auf 400 ms. | 5, 6 |
 | **Eine Wahrheit für Konstanten** | Die Zahl im Text ist der Standardwert, der Regler der aktuelle Wert, der Kurvengriff bewegt den Regler. Weicht der Regler ab, steht ein Punkt neben der Zahl; „Wert in Formel übernehmen“ gleicht den Text an. Ändert man die Zahl im Text, springt der Regler auf den neuen Standard. | Sonst weiß man nicht, was gespeichert wird. | 5, 6, 7 |
 
 ## 4. Formeleditor
@@ -50,7 +50,7 @@ Alle Funktions-, Eingangs-, Regler- und Konstantendaten kommen aus `core/referen
 | **Syntaxfarben** | Eigene Farbe je Art: Funktion, Zustandsoperator (`stateful`), Eingang (`freq`, `s1` …), Regler (`k1`–`k64`, `m1`–`m8`), Konstante, Zahl, Operator und Klammer, Kommentar. Die Farben sind Theme-Token (`syntax*`). Fehlerstelle: roter Unterstrich plus Symbol am Rand, nicht nur Farbe. | 3, 6 |
 | **Vervollständigung** | Nach zwei Buchstaben erscheint eine Liste der passenden Funktionen, Eingänge, Regler und Konstanten, **gefiltert nach der Rolle des Slots** (Note-Index ohne `freq` und `s1`–`s8`). Jede Zeile zeigt den Einzeiler aus der Referenz. Pfeiltasten wählen, Tab oder Enter übernimmt und setzt bei Funktionen die Klammern, Esc schließt. Die Liste öffnet sich nicht in Kommentaren und nicht mitten in Zahlen. | 6 |
 | **Hinweis zu den Argumenten** | In einer offenen Klammer steht die Signatur (`sig` aus der Referenz), etwa `clamp(x, lo, hi)`, das fällige Argument fett. Bei verschachtelten Klammern gilt die innerste offene. | 6 |
-| **Hilfe beim Überfahren** | Ein Funktionsname zeigt nach kurzer Verzögerung Signatur, Einheit und Einzeiler. **Cmd-Klick** (Windows: Strg-Klick) öffnet die Hilfeseite der Funktion in der Hilfe-Ebene im Fenster. Ohne Maus: Cursor auf den Namen, Tastenkürzel (Vorschlag: F1) zeigt dasselbe. | 6 |
+| **Hilfe beim Überfahren** | Ein Funktionsname zeigt nach kurzer Verzögerung Signatur, Einheit und Einzeiler. **Cmd-Klick** (Windows: Strg-Klick) öffnet die Hilfeseite der Funktion in der Hilfe-Ebene im Fenster. Ohne Maus: Cursor auf den Namen, Tastenkürzel (F1) zeigt dasselbe. | 6 |
 | **Panel „Funktionen“** | Suchfeld, Liste nach Rolle und Gruppe sortiert. Klick fügt an der Schreibmarke ein, Hovern zeigt dieselbe Zeile wie die Vervollständigung. Funktionen, die für die Rolle des Slots nicht gelten, sind ausgegraut mit Grund. | 6 |
 | **Fehler** | Wie in Phase 1: Alltagstext aus dem Fehlerkatalog, Position als Unterstrich und „bei Zeichen N“, Fehler-ID, Knopf „Hilfe“. | 6 |
 
@@ -61,7 +61,7 @@ Alle Funktions-, Eingangs-, Regler- und Konstantendaten kommen aus `core/referen
 | Osc | eine Periode der Wellenform | Umdrehungen (0–1) waagerecht, Pegel senkrecht |
 | Pitch | Verlauf über die Zählzeit | Halbtöne senkrecht |
 | Amp | Verlauf über die Zählzeit | linear senkrecht |
-| Filter, Shaper | Übertragungskurve oder Wirkung auf eine Beispielwelle (Vorschlag, Frage 3) | linear |
+| Filter, Shaper | Übertragungskurve oder Wirkung auf eine Beispielwelle | linear |
 | Gate | Pulse | Ein/Aus |
 | Note-Index | Stufen | Stufennummer |
 
@@ -81,11 +81,11 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout, Knoten auf ein Kab
 | --- | --- | --- |
 | **a) Graph anzeigen** | Knoten für alle Slots, Kabel für jede Verkettung. Knoten stehen von links nach rechts in der Reihenfolge der Slot-Nummer. Der Knoten zeigt Nummer, Rolle, Name, Statuspunkt und die Ein-/Ausgänge. Doppelklick öffnet den Formeleditor des Slots. Das Canvas liest denselben Graphen wie die Slot-Liste. | 8 |
 | **b) Kabel mit Typprüfung** | Kabel ziehen vom Ausgang zum Eingang. Beim Ziehen leuchten nur passende Eingänge auf. Nur vorwärts: Beim Ziehen von Slot m sind die Eingänge aller Slots mit Nummer m oder kleiner ausgegraut, ein Hinweis nennt den Grund („Ein Slot liest nur Slots mit kleinerer Nummer“). Eine falsche Verbindung ist unmöglich, nicht nur verboten. Kabel lösen: auswählen, Entf oder Rückschritt. Alles ist ein Undo-Schritt. | 8 |
-| **c) Knoten ziehen, Zoom, Pan** | Knoten frei verschiebbar; die Slot-Nummer bleibt sichtbar, und die Reihenfolge links nach rechts ist ein Hinweis, kein Zwang. Die Lage wird im Patch gespeichert (Frage 4). Zwei-Finger-Scrollen verschiebt, Zusammenziehen oder Cmd/Strg plus Rad zoomt, Leertaste plus Ziehen verschiebt. Knöpfe „Alles zeigen“ und „Auf Auswahl zoomen“. Nichts verlangt die mittlere Maustaste. | 8 |
+| **c) Knoten ziehen, Zoom, Pan** | Knoten frei verschiebbar; die Slot-Nummer bleibt sichtbar, und die Reihenfolge links nach rechts ist ein Hinweis, kein Zwang. Die Lage wird im Patch gespeichert. Zwei-Finger-Scrollen verschiebt, Zusammenziehen oder Cmd/Strg plus Rad zoomt, Leertaste plus Ziehen verschiebt. Knöpfe „Alles zeigen“ und „Auf Auswahl zoomen“. Nichts verlangt die mittlere Maustaste. | 8 |
 
 **Signaltypen** (Audio, Tonhöhe, Steuerung) unterscheiden sich nie nur durch die Farbe:
 
-| Signaltyp | Linienstil (Vorschlag) | Port-Form (Vorschlag) |
+| Signaltyp | Linienstil | Port-Form |
 | --- | --- | --- |
 | Audio | durchgezogen | Kreis |
 | Tonhöhe | gestrichelt | Raute |
@@ -101,7 +101,7 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout, Knoten auf ein Kab
 | Umschalt beim Ziehen | fein |
 | Doppelklick | Wert eintippen |
 | Alt/Opt plus Klick | auf Standardwert zurück |
-| Mausrad | nur bei gedrückter Taste (Vorschlag: Cmd/Strg) |
+| Mausrad | nur bei gedrückter Taste (Cmd/Strg) |
 | Pfeiltasten (mit Fokus) | Wert ändern |
 | Rechtsklick | Menü: Macro verbinden, MIDI-Learn (Standalone, Abschnitt 10), Standardwert |
 
@@ -113,7 +113,7 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout, Knoten auf ein Kab
 | --- | --- | --- | --- |
 | Größe | Standard 960×600 logische Punkte, Minimum 800×500, frei skalierbar. Beim Öffnen wird die Größe auf den Monitor begrenzt. | Ein günstiges Notebook hat wenig Platz (rund 1093×614 nutzbar bei 1366×768 und 125 %). | 9 |
 | Kompaktes Layout | Unter 960×600 (Breite oder Höhe) wechselt das Layout: rechte Spalte als Tabs statt Nebeneinander, Kopfzeile ohne Beschriftungen (nur Symbole mit Tooltip), Slot-Liste einspaltig. Die Einfach-Ansicht ist im Minimum 800×500 vollständig nutzbar; der Experte darf dort scrollen. Der Wechsel hat 20 Punkte Hysterese gegen Flackern. | Kein Bedienelement darf außerhalb liegen. | 9 |
-| HiDPI | 100, 150 und 200 Prozent: Linien, Kurven, Glow und Text bleiben scharf, Linienstärken aus den Theme-Token sind logische Punkte. Zusätzlich gibt es eine Zoomfunktion in der Kopfzeile (Vorschlag: 75–200 %, gespeichert global). | Gate-Kriterium. Die Mockups zeigen „150 %“ und „HiDPI“ in der Kopfzeile. | 9 |
+| HiDPI | 100, 150 und 200 Prozent: Linien, Kurven, Glow und Text bleiben scharf, Linienstärken aus den Theme-Token sind logische Punkte. Zusätzlich gibt es eine Zoomfunktion in der Kopfzeile (75–200 %, global gespeichert). | Gate-Kriterium. Die Mockups zeigen „150 %“ und „HiDPI“ in der Kopfzeile. | 9 |
 | Monitorwechsel | Zieht man das Fenster auf einen Monitor mit anderer Skalierung (oder ändert man sie), werden Glow-Zwischenspeicher, Schriften und Bitmaps neu erzeugt, ohne dass das Fenster springt oder verschwommen bleibt. | Gate-Kriterium. Glow ist ein Zwischenspeicher und hängt an der Pixeldichte. | 3, 9 |
 | Hilfe-Ebene | Die Hilfe öffnet innerhalb des Plugin-Fensters, nie als eigenes Fenster. | Hosts können Zusatzfenster verdecken. Bleibt wie in Phase 1. | 6 |
 
@@ -134,7 +134,7 @@ Aus demselben Code wie das Plugin. Pakete: 10 (Bedienung), 11 (Effekte), 12 (Tes
 | --- | --- |
 | **Start** | Öffnet ohne Audiogerät und ohne MIDI-Gerät, ohne Absturz, mit Hinweis „Kein Audioausgang gewählt“ und Weg zu den Einstellungen. Die App fragt nicht nach dem Mikrofon (kein Audio-Eingang). Beim ersten Start erscheint die Vorlagen-Auswahl (Abschnitt 3), und es klingt sofort. |
 | **Audio und MIDI** | Treiber, Ausgang, Samplerate, Puffergröße, MIDI-Eingang. Die Wahl wird gespeichert. Gerätewechsel im Betrieb (Kopfhörer abziehen) geht ohne Absturz; die App meldet ihn kurz in der Statuszeile. |
-| **Klaviatur** | Bildschirm-Klaviatur unten, einblendbar. Computertastatur als Klaviatur (ein Schalter, Standard an in der App), Oktave mit Y/X (Vorschlag, Frage 5). Nur in der App; im Plugin gehört die Tastatur dem Host. |
+| **Klaviatur** | Bildschirm-Klaviatur unten, einblendbar. Computertastatur als Klaviatur (ein Schalter, Standard an in der App), Oktave mit Y/X . Nur in der App; im Plugin gehört die Tastatur dem Host. |
 | **Tempo** | Eigenes Tempo mit Start, Stopp und Tap in der Kopfzeile. Stoppt es, läuft der interne Beat-Zähler weiter (Regel aus `CLAUDE.md`), die Anzeige sagt „Beat“. |
 | **MIDI-Learn** | Regler per Rechtsklick „MIDI-Learn“ anklicken, am Controller bewegen, Zuordnung gespeichert und wieder löschbar. Gilt auch für Macros. |
 | **Aufnahme** | Knopf „Aufnehmen“ mit Zeitanzeige, schreibt WAV 24 Bit in einen gewählten Ordner. Der Dateiname steht nach dem Stopp in der Statuszeile. |
@@ -146,13 +146,16 @@ Aus demselben Code wie das Plugin. Pakete: 10 (Bedienung), 11 (Effekte), 12 (Tes
 
 Warp-Morph, Canvas-Auto-Layout, Knoten auf Kabel ziehen, Theme-Editor in der App, MCP-Anzeige und Aktivitätsprotokoll (Phase 4), Würfel (Phase 3), Screenreader.
 
-## Offene Fragen für Maxx
+## Entscheidungen (Maxx, 20.12.2026)
 
-1. **Macro-Lernmodus in Phase 2?** Empfehlung: Ja, das Menü im Paket 5 und der Lernmodus teilen sich fast den ganzen Code, und der Lernmodus ist für die Testperson ohne DAW der schnellere Weg.
-2. **Entscheidungspunkt Zoom in der Kopfzeile:** Zusätzlich zur HiDPI-Skalierung ein eigener Zoom (75–200 %)? Der Plan sagt „frei skalierbar mit Zoomfunktion“, nennt aber keinen Bereich. Empfehlung: 75–200 %, global gespeichert.
-3. **Kurve für Filter und Shaper:** Der Review nennt nur Osc, Pitch, Amp, Gate, Note-Index. Empfehlung: Shaper zeigt die Übertragungskurve (Eingang gegen Ausgang), Filter die Reaktion auf einen Beispielton; wenn Dir das für Phase 2 zu viel ist, bleibt die Kurve dort leer mit Hinweis.
-4. **Knotenlage im Patch speichern?** Das Patchformat 1.0 kennt nur Slots. Empfehlung: Lage im Patchformat 1.1 ablegen (passt zur Migration in Paket 2), sonst springen die Knoten bei jedem Laden zurück.
-5. **Tasten der Computer-Klaviatur in der App:** Empfehlung: Reihe A–L als weiße, W E T Z U als schwarze Tasten, Y/X für die Oktave (deutsche Belegung). Die Tasten gehören nur der App.
-6. **Linienstil und Port-Form je Signaltyp** (Abschnitt 6) sind mein Vorschlag, `PLAN.md` legt sie nicht fest. Empfehlung: so übernehmen.
-7. **Platzhalter in der Kopfzeile** für CPU, MIDI und MCP schon in Phase 2? Empfehlung: Nur die CPU-Anzeige jetzt (Messung läuft ohnehin), MIDI-Lampe in der App, MCP erst in Phase 4.
-8. **Hilfe per Tastatur (F1):** Hosts fangen Funktionstasten ab. Empfehlung: F1 versuchen und zusätzlich ein Symbol „?“ im Tooltip; kein eigenes Kürzel erfinden, bis der Live-Test es zeigt.
+Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.2026; die Werte dürfen im umsetzenden Paket am Bildschirm feinjustiert werden.
+
+1. **Macro-Lernmodus** kommt in Phase 2 (Paket 5), zusammen mit dem Menü.
+2. **Zoom** in der Kopfzeile: 75–200 %, global gespeichert.
+3. **Kurve für Filter und Shaper:** Shaper zeigt die Übertragungskurve, Filter die Reaktion auf einen Beispielton.
+4. **Knotenlage** wird im Patchformat 1.1 gespeichert.
+5. **Computer-Klaviatur in der App:** Reihe A–L weiß, W E T Z U schwarz, Y/X für die Oktave; die Tasten gehören nur der App.
+6. **Linienstil und Port-Form** je Signaltyp wie in Abschnitt 6 (durchgezogen/Kreis, gestrichelt/Raute, gepunktet/Quadrat).
+7. **Kopfzeile:** nur die CPU-Anzeige jetzt, MIDI-Lampe in der App, MCP-Anzeige erst in Phase 4.
+8. **Funktionshilfe per Tastatur:** F1 versuchen, dazu das Symbol „?“ im Tooltip; kein eigenes Kürzel, bis der Live-Test es zeigt.
+9. **Zeiten der Formelübernahme:** 400 ms bis zur Übernahme, etwa 800 ms bis ein Fehler erscheint. Der Code nutzt heute noch 350 ms (`src/plugin/SlotPanel.cpp`); Paket 5 ändert das.

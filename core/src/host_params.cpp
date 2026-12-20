@@ -13,6 +13,7 @@ const std::vector<HostParamSpec>& hostParamSpecs() {
         v.push_back({"master", "Master", HostParamKind::Fixed, static_cast<int>(Setting::MasterGainDb)});
         v.push_back({"glide", "Glide", HostParamKind::Fixed, static_cast<int>(Setting::GlideTime)});
         for (int i = 0; i < kNumKnobs; ++i) v.push_back({"k" + std::to_string(i + 1), "K" + std::to_string(i + 1), HostParamKind::Knob, i});
+        for (size_t i = 0; i < v.size(); ++i) v[i].version = static_cast<int>(i) + 1;
         return v;
     }();
     return specs;

@@ -11,6 +11,7 @@
 
 #include "sqn/engine.h"
 #include "sqn/formula.h"
+#include "sqn/patch_file.h"
 #include "sqn/session.h"
 
 namespace {
@@ -139,6 +140,44 @@ std::vector<Diagnostic> runCommandGen(const std::string& key) {
     return {};
 }
 
+// Examples of the patch file format: the file text is built here, the loader must give exactly the catalogued ID.
+// SQN-F015 is a warning, so its example reads the warnings.
+std::vector<Diagnostic> runFileGen(const std::string& key) {
+    const std::string base =
+        "{\"format\": \"sqn-patch\", \"formatVersion\": 1, \"languageVersion\": 1, \"slots\": [{\"id\": 1, \"role\": \"osc\", \"formula\": \"sin1(ph)\"}]}";
+    auto with = [&](const std::string& a, const std::string& b) {
+        std::string s = base;
+        const size_t at = s.find(a);
+        return at == std::string::npos ? s : s.replace(at, a.size(), b);
+    };
+    auto errors = [](const std::string& bytes) { return parsePatch(bytes).errors; };
+    if (key == "file_too_large") return errors(std::string((1u << 20) + 1, ' '));
+    if (key == "json_trailing_comma") return errors("{\"a\":1,}");
+    if (key == "bad_utf8") return errors("{\"name\":\"\xff\"}");
+    if (key == "too_deep") return errors(std::string(40, '['));
+    if (key == "too_many_values") {
+        std::string s = "[";
+        for (int i = 0; i < 20001; ++i) s += "0,";
+        return errors(s + "0]");
+    }
+    if (key == "duplicate_key") return errors("{\"format\": \"a\", \"format\": \"b\"}");
+    if (key == "number_range") return errors("{\"a\":1e999}");
+    if (key == "not_a_patch") return errors("{}");
+    if (key == "version_zero") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 0"));
+    if (key == "version_newer") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 2"));
+    if (key == "language_newer") return errors(with("\"languageVersion\": 1", "\"languageVersion\": 2"));
+    if (key == "missing_field") return errors(with("\"languageVersion\": 1, ", ""));
+    if (key == "wrong_type") return errors(with("\"slots\"", "\"name\": 5, \"slots\""));
+    if (key == "bad_value") return errors(with("\"osc\"", "\"banjo\""));
+    if (key == "unknown_field") return parsePatch(with("\"slots\"", "\"colour\": 1, \"slots\"")).warnings;
+    if (key == "migration_failed") {
+        const std::vector<Migration> table = {{0, [](json::Value&) { return false; }}};
+        return parsePatch(with("\"formatVersion\": 1", "\"formatVersion\": 0"), table).errors;
+    }
+    std::printf("unknown file example '%s'\n", key.c_str());
+    return {};
+}
+
 // Examples that are too long to put into the JSON file: returns the diagnostics of the first error.
 std::vector<Diagnostic> runGen(const std::string& key) {
     auto formula = [](const std::string& f) { return compileFormula(f).errors; };
@@ -193,7 +232,7 @@ int main() {
     std::set<std::string> codes, names;
     for (const ErrorInfo& info : kErrorCatalog) {
         const std::string code = info.code;
-        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0) && code.size() == 8);
+        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0) && code.size() == 8);
         CHECK(codes.insert(code).second);  // no duplicate IDs
         CHECK(names.insert(info.name).second);
         CHECK(&errorInfo(info.id) == &info);
@@ -223,7 +262,7 @@ int main() {
             errs = compileFormula(info.exampleFormula, opt).errors;
         } else {
             const std::string key = info.exampleGen ? info.exampleGen : "";
-            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : runGen(key);
+            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : code.rfind("SQN-F", 0) == 0 ? runFileGen(key) : runGen(key);
         }
         CHECK(errs.size() == 1);
         if (errs.size() == 1) {

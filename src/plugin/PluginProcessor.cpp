@@ -292,6 +292,32 @@ void SqnProcessor::timerCallback()
     }
 }
 
+void SqnProcessor::getStateInformation (juce::MemoryBlock& dest)
+{
+    // Hosts call this on the message thread (the Session is message-thread state); the bytes are the file as is.
+    const std::string bytes = session_.save();
+    dest.replaceAll (bytes.data(), bytes.size());
+}
+
+void SqnProcessor::setStateInformation (const void* data, int size)
+{
+    if (data == nullptr || size <= 0)
+        return;  // new instance without state: keep the default patch
+    const std::string bytes (static_cast<const char*> (data), static_cast<size_t> (size));
+    // A bad state keeps the current patch, and the Session keeps the raw bytes so getStateInformation hands them back
+    // unchanged until the user edits (a project from a newer SQN is not overwritten by an older one).
+    auto load = [this, &bytes]
+    {
+        const auto r = session_.loadFromBytes (bytes);
+        if (! r.ok && ! r.errors.empty())
+            DBG ("SQN: state not loaded: " << r.errors[0].code << " " << r.errors[0].message);
+    };
+    if (juce::MessageManager::getInstance()->isThisTheMessageThread())
+        load();
+    else
+        juce::MessageManager::getInstance()->callFunctionOnMessageThread ([] (void* f) -> void* { (*static_cast<decltype (load)*> (f)) (); return nullptr; }, &load);
+}
+
 juce::AudioProcessorEditor* SqnProcessor::createEditor() { return createSqnEditor (*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SqnProcessor(); }

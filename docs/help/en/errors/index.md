@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Error catalogue: parser, checker and commands
+# Error catalogue: parser, checker, commands and files
 
-Every message from the parser, checker and command layer has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
+Every message from the parser, checker, command layer and patch file loader has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
 
 | Error ID | Title |
 |---|---|
@@ -61,3 +61,19 @@ Every message from the parser, checker and command layer has a fixed ID. The ID 
 | [SQN-C022](SQN-C022.md) | Invalid range |
 | [SQN-C023](SQN-C023.md) | Macro range is fixed |
 | [SQN-C024](SQN-C024.md) | Bound constant would be lost |
+| [SQN-F001](SQN-F001.md) | File too large |
+| [SQN-F002](SQN-F002.md) | Not valid JSON |
+| [SQN-F003](SQN-F003.md) | Invalid characters |
+| [SQN-F004](SQN-F004.md) | Nested too deeply |
+| [SQN-F005](SQN-F005.md) | Too many values |
+| [SQN-F006](SQN-F006.md) | Duplicate key |
+| [SQN-F007](SQN-F007.md) | Number out of range |
+| [SQN-F008](SQN-F008.md) | Not an SQN patch file |
+| [SQN-F009](SQN-F009.md) | File version unreadable |
+| [SQN-F010](SQN-F010.md) | File is newer than SQN |
+| [SQN-F011](SQN-F011.md) | Formula language is newer than SQN |
+| [SQN-F012](SQN-F012.md) | Entry missing |
+| [SQN-F013](SQN-F013.md) | Wrong type |
+| [SQN-F014](SQN-F014.md) | Invalid value |
+| [SQN-F015](SQN-F015.md) | Unknown entry (warning) |
+| [SQN-F016](SQN-F016.md) | Upgrade failed |

@@ -1,5 +1,7 @@
 #include "sqn/document.h"
 
+#include "sqn/json.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -36,12 +38,12 @@ std::string num(double v) {
 Diagnostic err(ErrorId id, std::vector<std::string> args = {}) { return makeDiagnostic(id, 0, 1, std::move(args)); }
 
 // Counts code points; false for invalid UTF-8 or control characters.
-bool nameChars(const std::string& s, int& count) {
+bool nameChars(const std::string& s, int& count, bool multiline = false) {
     count = 0;
     for (size_t i = 0; i < s.size();) {
         const unsigned char c = static_cast<unsigned char>(s[i]);
         size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
-        if (n == 0 || i + n > s.size() || c < 0x20 || c == 0x7f) return false;
+        if (n == 0 || i + n > s.size() || ((c < 0x20 || c == 0x7f) && !(multiline && (c == '\n' || c == '\t')))) return false;
         for (size_t k = 1; k < n; ++k)
             if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) return false;
         // Overlong forms, surrogates and values above U+10FFFF are not valid UTF-8.
@@ -56,9 +58,9 @@ bool nameChars(const std::string& s, int& count) {
     return true;
 }
 
-std::vector<Diagnostic> checkName(const std::string& s, int maxChars) {
+std::vector<Diagnostic> checkName(const std::string& s, int maxChars, bool multiline = false) {
     int n = 0;
-    if (!nameChars(s, n)) return {err(ErrorId::CmdNameBadChars)};
+    if (!nameChars(s, n, multiline)) return {err(ErrorId::CmdNameBadChars)};
     if (n > maxChars) return {err(ErrorId::CmdNameTooLong, {std::to_string(maxChars)})};
     return {};
 }
@@ -111,7 +113,7 @@ int Document::slotIndex(SlotId id) const {
 }
 
 bool Document::operator==(const Document& o) const {
-    return name == o.name && slots == o.slots && knobs == o.knobs && macros == o.macros && settings == o.settings &&
+    return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && settings == o.settings &&
            bindings == o.bindings;
 }
 
@@ -207,6 +209,15 @@ PatchDef toPatchDef(const Document& d) {
     return p;
 }
 
+// The settings are doubles, the engine's values are floats. Going through the shortest float text keeps 0.35f as 0.35
+// (not 0.3499999940395355) in files; the cast back to float is the same float.
+static double decimalOf(float f) {
+    json::Value v;
+    v.type = json::Value::Type::Number;
+    json::writeFloat(v.text, f);
+    return v.asDouble();
+}
+
 Document fromPatchDef(const PatchDef& p) {
     Document d;
     d.name = p.name;
@@ -230,9 +241,9 @@ Document fromPatchDef(const PatchDef& p) {
         d.knobs[i].max = r.max;
     }
     d.settings[static_cast<size_t>(Setting::Unison)] = p.unison;
-    d.settings[static_cast<size_t>(Setting::UnisonDetuneCents)] = p.unisonDetuneCents;
-    d.settings[static_cast<size_t>(Setting::UnisonWidth)] = p.unisonWidth;
-    d.settings[static_cast<size_t>(Setting::FilterResonance)] = p.filterResonance;
+    d.settings[static_cast<size_t>(Setting::UnisonDetuneCents)] = decimalOf(p.unisonDetuneCents);
+    d.settings[static_cast<size_t>(Setting::UnisonWidth)] = decimalOf(p.unisonWidth);
+    d.settings[static_cast<size_t>(Setting::FilterResonance)] = decimalOf(p.filterResonance);
     d.settings[static_cast<size_t>(Setting::FilterType)] = static_cast<double>(p.filterType);
     return d;
 }
@@ -245,6 +256,12 @@ void applyParams(const Document& d, Synth& synth) {
 std::vector<Diagnostic> validateDocument(const Document& d) {
     if (d.slots.size() > static_cast<size_t>(kNumSlots)) return {err(ErrorId::CmdSlotLimit, {std::to_string(kNumSlots)})};
     if (auto e = checkName(d.name, kMaxPatchNameChars); !e.empty()) return e;
+    if (auto e = checkName(d.meta.author, kMaxAuthorChars); !e.empty()) return e;
+    if (auto e = checkName(d.meta.licence, kMaxLicenceChars); !e.empty()) return e;
+    if (auto e = checkName(d.meta.description, kMaxDescriptionChars, true); !e.empty()) return e;
+    if (d.meta.tags.size() > static_cast<size_t>(kMaxTags)) return {err(ErrorId::CmdBadDocument)};
+    for (const std::string& t : d.meta.tags)
+        if (auto e = checkName(t, kMaxTagChars); !e.empty()) return e;
     std::unordered_set<SlotId> ids;
     for (size_t i = 0; i < d.slots.size(); ++i) {
         const SlotDoc& s = d.slots[i];

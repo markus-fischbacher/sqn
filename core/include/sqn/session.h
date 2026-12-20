@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "commands.h"
+#include "patch_file.h"
 
 namespace sqn {
 
@@ -85,6 +86,19 @@ public:
     // synchronously, so the first audio block already uses the loaded patch.
     CommandResult load(Document d);
 
+    // File and plug-in state (patch_file.h): the same bytes for .sqnpatch files, VST3, AU and the standalone app.
+    // save() is the document as it is now. loadFromBytes() parses strictly (untrusted input) and then load()s, so
+    // the formulas are compiled and published synchronously before it returns. On a format error nothing changes
+    // (`errors` has SQN-F or SQN-C, the same shape as a failed command). `warnings` (optional) gets SQN-F015
+    // for ignored unknown fields.
+    //
+    // Data safety: if loadFromBytes() fails (damaged file, or saved by a newer SQN: SQN-F010/F011), the bytes are
+    // kept, and save() returns them unchanged until a real change happens (any command, undo, redo, or a successful
+    // load; host automation does not count). So re-saving a project in an older SQN never overwrites the user's patch.
+    std::string save() const { return held_.empty() ? serializePatch(doc_) : held_; }
+    bool holdsRejectedState() const { return !held_.empty(); }
+    CommandResult loadFromBytes(std::string_view bytes, std::vector<Diagnostic>* warnings = nullptr);
+
     // The Synth that gets the document's engine settings (voices, mode, glide, pitch bend, A4): once now and after
     // every change of the settings (also undo, redo, load). Message thread; the Synth must outlive the session or be
     // detached with nullptr.
@@ -106,6 +120,7 @@ private:
     CommandResult step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing);
 
     Document doc_;
+    std::string held_;  // raw state that failed to load, see save()
     PatchExchange* exchange_;
     Synth* synth_ = nullptr;
     size_t maxHistory_;

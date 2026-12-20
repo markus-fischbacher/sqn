@@ -75,9 +75,11 @@ public:
     const juce::String getProgramName (int) override { return "Default"; }
     void changeProgramName (int, const juce::String&) override {}
 
-    // State is package 7 (patch file format); until then nothing is saved.
-    void getStateInformation (juce::MemoryBlock&) override {}
-    void setStateInformation (const void*, int) override {}
+    // State = the patch file (docs/SPEC-patchformat-v1.0.md): the same JSON bytes as a .sqnpatch file.
+    // setStateInformation compiles synchronously (Session::loadFromBytes) before the next block, then the document
+    // listener moves the host parameters to the loaded values (no undo step: load clears the history).
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
 
     // ---- Message thread: the way the UI, the dice and MCP change the patch. ----
     sqn::Session& session() { return session_; }

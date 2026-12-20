@@ -18,7 +18,7 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 # Parser/checker IDs (SQN-P) and command-layer IDs (SQN-C). Each file has its own prefix and numbering; the ErrorId
 # enum value is id_offset + id, so the series never collide.
-SRCS = [os.path.join(ROOT, "core", "errors", n) for n in ("errors.json", "errors_commands.json")]
+SRCS = [os.path.join(ROOT, "core", "errors", n) for n in ("errors.json", "errors_commands.json", "errors_files.json")]
 HEADER = os.path.join(ROOT, "core", "include", "sqn", "error_catalog.h")
 HELP = os.path.join(ROOT, "docs", "help")
 LANGS = ("de", "en")
@@ -158,10 +158,10 @@ def make_header(errs):
 
 LABELS = {
     "de": {"msg": "Meldung", "was": "Was ist passiert", "wo": "Wo", "tun": "Was tun", "ex": "Beispiel", "back": "Alle Fehler", "inf": "Fehler-ID", "ti": "Titel",
-           "idx_title": "Fehlerkatalog: Parser, Prüfer und Befehle", "idx_intro": "Jede Meldung von Parser, Prüfer und Befehlsschicht hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.",
+           "idx_title": "Fehlerkatalog: Parser, Prüfer, Befehle und Dateien", "idx_intro": "Jede Meldung von Parser, Prüfer, Befehlsschicht und Patch-Datei hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.",
            "defensive": "Dieser Fehler ist eine interne Sicherung."},
     "en": {"msg": "Message", "was": "What happened", "wo": "Where", "tun": "What to do", "ex": "Example", "back": "All errors", "inf": "Error ID", "ti": "Title",
-           "idx_title": "Error catalogue: parser, checker and commands", "idx_intro": "Every message from the parser, checker and command layer has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.",
+           "idx_title": "Error catalogue: parser, checker, commands and files", "idx_intro": "Every message from the parser, checker, command layer and patch file loader has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.",
            "defensive": "This error is an internal safety net."},
 }
 

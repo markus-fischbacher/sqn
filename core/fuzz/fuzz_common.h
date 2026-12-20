@@ -21,6 +21,8 @@
 #include "sqn/engine.h"
 #include "sqn/exec.h"
 #include "sqn/formula.h"
+#include "sqn/patch_file.h"
+#include "sqn/session.h"
 
 namespace sqn::fuzz {
 
@@ -219,7 +221,7 @@ inline std::string mutate(Rng& r, std::string s, const std::vector<std::string>&
 // ---------------------------------------------------------------- checks
 
 struct Stats {
-    uint64_t compiled = 0, accepted = 0, rejected = 0, executed = 0, patches = 0, patchesOk = 0, rendered = 0;
+    uint64_t compiled = 0, accepted = 0, rejected = 0, executed = 0, patches = 0, patchesOk = 0, rendered = 0, files = 0, filesOk = 0, roundTrips = 0;
     double slowestMs = 0;
     std::string slowest;
 };
@@ -475,6 +477,79 @@ inline PatchDef randomPatch(Rng& r, Gen& gen, bool errors) {
     p.unisonWidth = static_cast<float>(r.unit() * 1.4 - 0.2);
     p.filterResonance = static_cast<float>(r.unit() * 1.6 - 0.3);
     return p;
+}
+
+// A random valid document with every feature of the file format (names, meta, knobs, macros, settings, bindings).
+// Empty slots if randomPatch gave something the command rules reject (e.g. a pitch source that is not a Pitch slot).
+inline Document randomDocument(Rng& r, Gen& gen) {
+    Document d = fromPatchDef(randomPatch(r, gen, false));
+    static const char* const kText[] = {"", "Drive", "a\"b", "back\\slash", ("Gr\xC3\xB6\xC3\x9F" "e"), "\xF0\x9F\x98\x80", "a/b", "{x}"};
+    static const float kV[] = {0.0f, -0.0f, 1.0f, 0.1f, 1e-40f, 123456.7f, -999999.9f, 3.14159265f, 1e-7f, 65504.0f};
+    d.name = r.pick(kText);
+    d.meta.author = r.pick(kText);
+    d.meta.licence = r.pick(kText);
+    d.meta.description = r.chance(50) ? std::string(r.pick(kText)) + "\n\t" + r.pick(kText) : "";
+    for (uint32_t i = r.below(4); i > 0; --i) d.meta.tags.push_back(r.pick(kText));
+    for (SlotDoc& sd : d.slots) {
+        if (r.chance(30)) sd.name = r.pick(kText);
+        const int src = d.slotIndex(sd.pitchSource);
+        if (src < 0 || d.slots[static_cast<size_t>(src)].role != Role::Pitch) sd.pitchSource = 0;
+    }
+    for (ParamDoc& k : d.knobs) {
+        k.min = -kMaxKnobAbs;
+        k.max = kMaxKnobAbs;
+        k.value = std::clamp(k.value, -kMaxKnobAbs, kMaxKnobAbs);
+        k.def = r.chance(50) ? k.value : r.pick(kV);
+        if (r.chance(20)) k.name = r.pick(kText);
+    }
+    for (ParamDoc& m : d.macros) {
+        m.value = static_cast<float>(r.unit());
+        m.def = r.chance(50) ? m.value : static_cast<float>(r.unit());
+        if (r.chance(20)) m.name = r.pick(kText);
+    }
+    for (int i = 0; i < kSettingCount; ++i) {
+        const SettingInfo& si = settingInfo(static_cast<Setting>(i));
+        double v = si.min + r.unit() * (si.max - si.min);
+        if (si.integer) v = std::floor(v + 0.5);
+        d.settings[static_cast<size_t>(i)] = std::clamp(v, si.min, si.max);
+    }
+    int knob = 0;
+    for (const SlotDoc& sd : d.slots) {
+        const auto scan = scanFormula(sd.formula);
+        if (!scan.literals.empty() && r.chance(40) && knob < kNumKnobs)
+            d.bindings.push_back({d.nextConstId++, sd.id, static_cast<int>(r.below(static_cast<uint32_t>(scan.literals.size()))), knob++});
+    }
+    return d;
+}
+
+// Patch file bytes (untrusted): must never crash or hang, must give exactly one catalogued error or a valid document,
+// and a valid document must survive save -> load -> save unchanged and load into a session.
+inline void checkPatchFile(Report& rep, Stats& st, Rng& r, const std::string& bytes, bool render) {
+    ++st.files;
+    const ParseResult p = parsePatch(bytes);
+    if (p.ok != p.errors.empty()) fail(rep, "patch file: ok and errors disagree", bytes);
+    for (const Diagnostic& w : p.warnings)
+        if (w.id != ErrorId::FUnknownField) fail(rep, "patch file: warning that is not SQN-F015", bytes);
+    for (const Diagnostic& w : p.warnings) checkDiagnostic(rep, w, bytes, true);
+    if (!p.ok) {
+        if (p.errors.size() != 1) fail(rep, "patch file rejected without exactly one error", bytes);
+        for (const Diagnostic& e : p.errors) checkDiagnostic(rep, e, bytes, true);
+        return;
+    }
+    ++st.filesOk;
+    if (!validateDocument(p.doc).empty()) fail(rep, "patch file accepted but the document is invalid", bytes);
+    const std::string again = serializePatch(p.doc);
+    const ParseResult q = parsePatch(again);
+    if (!q.ok || !(q.doc == p.doc) || !q.warnings.empty()) fail(rep, "patch file: save -> load changed the document", bytes);
+    else if (serializePatch(q.doc) != again) fail(rep, "patch file: save -> load -> save is not byte-identical", bytes);
+    PatchExchange ex;
+    Session s(&ex);
+    if (!s.load(p.doc).ok) fail(rep, "patch file: Session::load rejected an accepted document", bytes);
+    if (render && s.status().published) {
+        std::unique_ptr<Patch> pt(ex.takePending());
+        if (!pt) fail(rep, "patch file: published without a pending patch", bytes);
+        checkPatch(rep, st, r, toPatchDef(p.doc), false);
+    }
 }
 
 }  // namespace sqn::fuzz

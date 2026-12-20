@@ -59,7 +59,8 @@ jobs:
         run: ctest --test-dir build/product --output-on-failure
       - if: needs.changes.outputs.code == 'true'
         name: Host test summary (did the AU run?)
-        run: ctest --test-dir build/product -R sqn_host_tests -V | grep -E "^[0-9]+: (AU: |=== |host tests:)"
+        run: |
+          ctest --test-dir build/product -R sqn_host_tests -V | grep -E "^[0-9]+: (AU: |=== |host tests:)"
       # Screenshots of every UI state (German and English), for people to look at. No image comparison.
       - if: always() && needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v7

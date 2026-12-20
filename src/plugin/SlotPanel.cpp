@@ -16,7 +16,7 @@ juce::String roleText (sqn::Role r)
         case sqn::Role::Filter: return "Filter";
         case sqn::Role::Shaper: return tr ("Shaper (Verzerrer)", "Shaper (distortion)");
         case sqn::Role::Gate: return "Gate";
-        case sqn::Role::NoteIndex: return tr ("Note-Index (Stufe in der Skala)", "Note-Index (scale step)");
+        case sqn::Role::NoteIndex: return tr ("Note-Index (Skalenstufe)", "Note-Index (step)");
     }
     return {};
 }

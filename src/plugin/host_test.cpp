@@ -653,6 +653,8 @@ int main (int argc, char** argv)
             if (t.isAu)
             {
                 std::printf ("\n=== AU === SKIPPED: the system does not know the component (not registered): %s\n", argv[i]);
+                std::printf ("AU: skipped\n");
+                CHECKM (std::getenv ("SQN_REQUIRE_AU") == nullptr, "SQN_REQUIRE_AU is set but the AU is not registered");
                 continue;
             }
             CHECKM (false, "no plug-in found in %s", argv[i]);
@@ -666,6 +668,8 @@ int main (int argc, char** argv)
             if (t.isAu)
             {
                 std::printf ("\n=== AU === SKIPPED: could not be instantiated (%s)\n", err.toRawUTF8());
+                std::printf ("AU: skipped\n");
+                CHECKM (std::getenv ("SQN_REQUIRE_AU") == nullptr, "SQN_REQUIRE_AU is set but the AU cannot be instantiated");
                 continue;
             }
             CHECKM (false, "cannot load %s: %s", argv[i], err.toRawUTF8());
@@ -673,6 +677,8 @@ int main (int argc, char** argv)
         }
         probe.reset();
         ++ran;
+        if (t.isAu)
+            std::printf ("AU: ran\n");
         testFormat (t, root, frozen);
     }
     CHECK (ran >= 1);

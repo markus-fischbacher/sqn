@@ -30,6 +30,7 @@ jobs:
     name: Product macOS arm64
     runs-on: macos-latest # arm64, AppleClang
     env:
+      SQN_REQUIRE_AU: '1' # the host test must run the AU here, a skip is a failure
       JUCE_TAG: '9.0.7' # keep in sync with CMakeLists.txt
       # pluginval is a separate GPLv3 tool, downloaded and run as a program, never linked or shipped.
       PLUGINVAL_TAG: 'v1.0.4'
@@ -56,6 +57,9 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         name: Test
         run: ctest --test-dir build/product --output-on-failure
+      - if: needs.changes.outputs.code == 'true'
+        name: Host test summary (did the AU run?)
+        run: ctest --test-dir build/product -R sqn_host_tests -V | grep -E "^[0-9]+: (AU: |=== |host tests:)"
       # Screenshots of every UI state (German and English), for people to look at. No image comparison.
       - if: always() && needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v7

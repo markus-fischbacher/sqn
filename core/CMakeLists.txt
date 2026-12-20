@@ -121,6 +121,7 @@ add_library(sqn_core STATIC
     src/formula_assist.cpp
     src/markdown.cpp
     src/theme.cpp
+    src/curves.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -254,6 +255,11 @@ add_executable(sqn_reference_tests tests/reference_test.cpp)
 target_link_libraries(sqn_reference_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_reference_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_reference_tests COMMAND sqn_reference_tests)
+
+# Curve display per role: sampling a compiled formula, handles and dragging (Phase 2, package 7).
+add_executable(sqn_curves_tests tests/curves_test.cpp)
+target_link_libraries(sqn_curves_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_curves_tests COMMAND sqn_curves_tests)
 
 add_executable(sqn_formula_assist_tests tests/formula_assist_test.cpp)
 target_link_libraries(sqn_formula_assist_tests PRIVATE sqn_core sqn_warnings)

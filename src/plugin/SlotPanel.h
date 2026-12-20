@@ -1,6 +1,7 @@
 // The slot list: one row per slot, in slot order, top to bottom. Every edit is a Session command (through the processor).
 #pragma once
 #include "PluginProcessor.h"
+#include "CurveView.h"
 #include "NoWheelComboBox.h"
 #include "Ui.h"
 
@@ -73,7 +74,7 @@ class SlotRow : public juce::Component, private juce::Timer
 public:
     // showStatus: the message behind the status mark and the diagnostic it belongs to (null for messages without a help page).
     using ShowStatus = std::function<void (const juce::String&, const sqn::Diagnostic*)>;
-    SlotRow (SqnProcessor&, sqn::SlotId, std::function<void (const sqn::CommandResult&)> reportError,
+    SlotRow (SqnProcessor&, sqn::curves::CurveSource&, sqn::SlotId, std::function<void (const sqn::CommandResult&)> reportError,
              std::function<void (const sqn::Diagnostic&)> showHelp, std::function<bool (const juce::KeyPress&)> shortcut, ShowStatus showStatus);
     ~SlotRow() override { flush(); }
 
@@ -86,10 +87,11 @@ public:
     std::string helpFile() const { return hasError ? sqn::helpPageFile (shownError) : std::string(); }  // tests: the page behind the "Hilfe" button
     bool helpVisible() const { return help.isVisible(); }
     StatusDot& statusDot() { return dot; }  // tests
+    CurveView& curveView() { return curves; }
     void resized() override;
     void paint (juce::Graphics&) override;
     void lookAndFeelChanged() override { applyTheme(); }
-    static constexpr int kHeight = 148;
+    static constexpr int kHeight = 184;  // top row, formula and curve block (84), options, message
     // SPEC-oberflaeche section 3: a valid formula sounds 400 ms after the last key, an error is shown only 800 ms after it
     // (a red message while typing scares beginners; until then there is only a neutral outline).
     static constexpr int kCommitPauseMs = 400, kErrorDelayMs = 800;
@@ -123,6 +125,7 @@ private:
     juce::TextButton up { juce::CharPointer_UTF8 ("\xe2\x96\xb2") }, down { juce::CharPointer_UTF8 ("\xe2\x96\xbc") },
         remove { juce::CharPointer_UTF8 ("\xe2\x9c\x95") }, help;
     FormulaEditor formula;
+    CurveView curves;
     juce::ToggleButton adaa;
     juce::Label pitchLabel, osLabel, errorLabel;
 };
@@ -139,6 +142,7 @@ public:
     int rowCount() const { return rows.size(); }
     bool anyErrorHeldBack() const { for (auto* r : rows) if (r->errorHeldBack()) return true; return false; }
     SlotRow* row (int i) { return rows[i]; }
+    sqn::curves::CurveSource& curves() { return curveSource; }
     void resized() override;
     int preferredHeight() const;
 
@@ -150,6 +154,7 @@ private:
     std::function<bool (const juce::KeyPress&)> shortcut;
     SlotRow::ShowStatus showStatus;
     FormulaAssist* assist = nullptr;
+    sqn::curves::CurveSource curveSource;  // compiled once for all curves of the list
     juce::OwnedArray<SlotRow> rows;
     juce::TextButton add;
 };

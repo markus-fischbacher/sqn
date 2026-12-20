@@ -51,7 +51,7 @@ endif()
 file(GLOB SQN_FONT_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf)
 juce_add_binary_data(sqn_fonts NAMESPACE SqnFontData SOURCES ${SQN_FONT_FILES})
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp FormulaAssist.cpp SidePanels.cpp TemplatePicker.cpp MorphPanel.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp)
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp TemplatePicker.cpp MorphPanel.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp)
 target_sources(sqn_plugin PRIVATE ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_plugin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 

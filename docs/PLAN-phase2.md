@@ -60,7 +60,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 4 Texte und Sprache | erledigt (auch 400/800 ms Formelübernahme) | #70 |
 | 5 Einfach-Ansicht | offen | – |
 | 6 Formeleditor | erledigt (F1 und Tastatur im Host: Live-Test steht aus) | siehe PR |
-| 7 Kurvenanzeige | offen | – |
+| 7 Kurvenanzeige | fertig, PR offen | Vorschau auf dem Message-Thread aus der kompilierten Formel (`core/include/sqn/curves.h`), kein Audio-Thread-Zugriff |
 | 8 Patch-Canvas | offen | – |
 | 9 Fenster | offen | – |
 | 10 Standalone-App | offen | – |

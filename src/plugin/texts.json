@@ -11,6 +11,126 @@
   "de": "An",
   "en": "On"
  },
+ "curve.fallback": {
+  "de": "Die Formel hat einen Fehler. Die Kurve zeigt die letzte Formel, die funktionierte.",
+  "en": "The formula has an error. The curve shows the last formula that worked."
+ },
+ "curve.handle_locked": {
+  "de": "k{k} wird von Macro m{m} gesteuert. Der Macro-Regler hat Vorrang; der Griff ändert nichts.",
+  "en": "k{k} is driven by macro m{m}. The macro wins; this handle changes nothing."
+ },
+ "curve.handle_tooltip": {
+  "de": "Ziehen ändert den Regler k{k} (nicht den Text). Doppelklick: Standardwert.",
+  "en": "Dragging changes knob k{k} (not the text). Double-click: default value."
+ },
+ "curve.none": {
+  "de": "Keine Kurve: Der Patch lässt sich noch nicht berechnen.",
+  "en": "No curve: the patch cannot be calculated yet."
+ },
+ "curve.title_amp": {
+  "de": "S{n} · y(t)",
+  "en": "S{n} · y(t)"
+ },
+ "curve.title_filter": {
+  "de": "S{n} · Reaktion",
+  "en": "S{n} · response"
+ },
+ "curve.title_gate": {
+  "de": "S{n} · Gate(t)",
+  "en": "S{n} · gate(t)"
+ },
+ "curve.title_noteindex": {
+  "de": "S{n} · Stufe(t)",
+  "en": "S{n} · step(t)"
+ },
+ "curve.title_osc": {
+  "de": "S{n} · y(ph)",
+  "en": "S{n} · y(ph)"
+ },
+ "curve.title_pitch": {
+  "de": "S{n} · y(t)",
+  "en": "S{n} · y(t)"
+ },
+ "curve.title_shaper": {
+  "de": "S{n} · y(x)",
+  "en": "S{n} · y(x)"
+ },
+ "curve.tone": {
+  "de": "A4",
+  "en": "A4"
+ },
+ "curve.tooltip": {
+  "de": "Kurve von s{n}: {what} Die Griffe ziehen die Regler, nicht den Text.",
+  "en": "Curve of s{n}: {what} The handles move the knobs, not the text."
+ },
+ "curve.what_amp": {
+  "de": "Lautstärke über die ersten vier Beats; die Taste wird nach drei Beats losgelassen.",
+  "en": "Level over the first four beats; the key is released after three beats."
+ },
+ "curve.what_filter": {
+  "de": "Wie das Filter einen Ton verstärkt oder dämpft (der Strich ist der Beispielton A4, die schwache Linie das Filter einen Beat später).",
+  "en": "How the filter boosts or cuts a tone (the line marks the example tone A4, the faint curve is the filter one beat later)."
+ },
+ "curve.what_gate": {
+  "de": "Pulse über die ersten vier Beats.",
+  "en": "Pulses over the first four beats."
+ },
+ "curve.what_noteindex": {
+  "de": "Stufen über die ersten vier Beats.",
+  "en": "Steps over the first four beats."
+ },
+ "curve.what_osc": {
+  "de": "Eine Periode der Wellenform.",
+  "en": "One period of the waveform."
+ },
+ "curve.what_pitch": {
+  "de": "Tonhöhe in Halbtönen über die ersten vier Beats.",
+  "en": "Pitch in semitones over the first four beats."
+ },
+ "curve.what_shaper": {
+  "de": "Übertragungskurve: Ausgang über dem Eingang x.",
+  "en": "Transfer curve: output over the input x."
+ },
+ "curve.x_beats": {
+  "de": "Beats",
+  "en": "beats"
+ },
+ "curve.x_hz": {
+  "de": "Hz",
+  "en": "Hz"
+ },
+ "curve.x_input": {
+  "de": "Eingang x",
+  "en": "input x"
+ },
+ "curve.x_turns": {
+  "de": "Umdrehungen",
+  "en": "turns"
+ },
+ "curve.y_db": {
+  "de": "dB",
+  "en": "dB"
+ },
+ "curve.y_level": {
+  "de": "Pegel",
+  "en": "level"
+ },
+ "curve.y_linear": {
+  "de": "linear",
+  "en": "linear"
+ },
+ "curve.y_onoff": {
+  "de": "Ein/Aus",
+  "en": "on/off"
+ },
+ "curve.y_semitones": {
+  "de": "Halbtöne",
+  "en": "semitones"
+ },
+ "curve.y_step": {
+  "de": "Stufe",
+  "en": "step"
+ },
  "file.load_title": {
   "de": "Patch laden",
   "en": "Load patch"

@@ -57,7 +57,7 @@ if [ "$no_build" -eq 0 ]; then
     echo "  $(tail -n 1 "$logdir/build.log")"
     step "tests" ctest ctest --test-dir build/product --output-on-failure
     echo "  $(grep 'tests passed' "$logdir/ctest.log" | tail -n 1)"
-    tests=$(sed -n 's/.*tests failed out of \([0-9][0-9]*\).*/\1/p' "$logdir/ctest.log" | tail -n 1)
+    tests=$(sed -n 's/.*tests passed.* out of \([0-9][0-9]*\).*/\1/p' "$logdir/ctest.log" | tail -n 1)
     [ -n "$tests" ] || die "no ctest summary line found"
 fi
 

@@ -75,6 +75,16 @@ struct ConstBinding {
     bool operator==(const ConstBinding&) const = default;
 };
 
+// A pool knob driven by a macro: the knob reads lo + m * (hi - lo) (m = the macro's value) and its own value does not count while
+// the binding exists. At most one per knob; a macro may drive many knobs. Sorted by knob. lo and hi lie within ±kMaxKnobAbs
+// (they may be in either order: lo > hi turns the knob the other way). SPEC-oberflaeche section 3.
+struct MacroBinding {
+    int knob = 0;   // 0-based
+    int macro = 0;  // 0-based
+    float lo = 0.0f, hi = 1.0f;
+    bool operator==(const MacroBinding&) const = default;
+};
+
 // Patch-wide numeric settings. To add one: a new enumerator before Count, a row in settingTable(), and the mapping
 // in toPatchDef(). Nothing else (commands, undo, validation, notification all go through the table).
 // The engine settings from Polyphony to TuningA4 and the output stage go to the Synth (applyEngineSettings), with the same ranges as its setters.
@@ -150,6 +160,7 @@ struct Document {
     XyDoc xy;
     std::array<double, kSettingCount> settings{};  // filled with the defaults by the constructor
     std::vector<ConstBinding> bindings;
+    std::vector<MacroBinding> macroBindings;
     // Allocation counters. They only grow, so ids are never reused. They are bookkeeping, not content:
     // operator== ignores them.
     SlotId nextSlotId = 1;

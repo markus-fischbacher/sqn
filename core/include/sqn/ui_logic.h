@@ -46,6 +46,16 @@ struct BuiltinPreset {
 };
 const std::vector<BuiltinPreset>& builtinPresets();
 
+// Start templates (presets/templates/*.sqnpatch): what the choice for a new patch offers. The ten formula templates of the plan,
+// then "empty" (a bare sine with a short envelope: the smallest patch that still sounds, never a silent patch). `id` is the file
+// name without extension; the UI shows its own texts per id (both languages), the patch name in the file is English.
+struct BuiltinTemplate {
+    const char* id;
+    Document doc;
+};
+const std::vector<BuiltinTemplate>& builtinTemplates();
+const BuiltinTemplate* findTemplate(std::string_view id);
+
 // "Sofort Ton": what a new instance loads, the Init factory preset (presets/factory/init.sqnpatch). A sine with a
 // little second harmonic and a short attack/release envelope. k1 level, k2 harmonic, k3 release speed.
 Document initDocument();

@@ -359,6 +359,35 @@ struct Applier {
         d.bindings.erase(it);
         return true;
     }
+    bool operator()(const BindMacro& c) {
+        if (c.knob < 0 || c.knob >= kNumKnobs) return fail(ErrorId::CmdParamIndex, {std::to_string(c.knob + 1)});
+        if (c.macro < 0 || c.macro >= kNumMacros) return fail(ErrorId::CmdParamIndex, {std::to_string(c.macro + 1)});
+        for (float v : {c.lo, c.hi}) {
+            if (!std::isfinite(v)) return fail(ErrorId::CmdValueNotFinite);
+            if (v < -kMaxKnobAbs || v > kMaxKnobAbs) return fail(ErrorId::CmdValueOutOfRange, {numText(-kMaxKnobAbs), numText(kMaxKnobAbs)});
+        }
+        auto it = std::find_if(d.macroBindings.begin(), d.macroBindings.end(), [&](const MacroBinding& b) { return b.knob == c.knob; });
+        if (it != d.macroBindings.end()) {
+            inverse = BindMacro{it->knob, it->macro, it->lo, it->hi};
+            *it = {c.knob, c.macro, c.lo, c.hi};
+        } else {
+            inverse = UnbindMacro{c.knob};
+            d.macroBindings.push_back({c.knob, c.macro, c.lo, c.hi});
+            std::sort(d.macroBindings.begin(), d.macroBindings.end(), [](auto& a, auto& b) { return a.knob < b.knob; });
+        }
+        return true;
+    }
+    bool operator()(const UnbindMacro& c) {
+        const auto it = std::find_if(d.macroBindings.begin(), d.macroBindings.end(), [&](const MacroBinding& b) { return b.knob == c.knob; });
+        if (it == d.macroBindings.end()) {
+            if (c.knob < 0 || c.knob >= kNumKnobs) return fail(ErrorId::CmdParamIndex, {std::to_string(c.knob + 1)});
+            inverse = UnbindMacro{c.knob};  // nothing to remove: a no-op
+            return true;
+        }
+        inverse = BindMacro{it->knob, it->macro, it->lo, it->hi};
+        d.macroBindings.erase(it);
+        return true;
+    }
     bool operator()(const ReplaceSlots& c) {
         inverse = snapshotSlots(d);
         d.slots = c.slots;
@@ -466,6 +495,8 @@ struct Mask {
     uint32_t operator()(const RebindConstants&) const { return ChangeBindings | ChangeKnobs; }
     uint32_t operator()(const BindConstant&) const { return ChangeBindings; }
     uint32_t operator()(const UnbindConstant&) const { return ChangeBindings; }
+    uint32_t operator()(const BindMacro&) const { return ChangeBindings; }
+    uint32_t operator()(const UnbindMacro&) const { return ChangeBindings; }
     uint32_t operator()(const ReplaceSlots&) const { return ChangeSlots | ChangeBindings; }
     uint32_t operator()(const SetPatch&) const { return ChangeAll; }
     uint32_t operator()(const SetMorph&) const { return ChangeNodes; }

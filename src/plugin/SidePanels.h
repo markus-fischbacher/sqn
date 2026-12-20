@@ -37,32 +37,101 @@ private:
     NoWheelComboBox combo;
 };
 
-// A value with a name: macro (rotary) or used knob (linear row). Double-click on the name renames it.
+// Macro learn mode (SPEC-oberflaeche section 3): click "Learn" on a macro, then move a knob: both are connected. One object per editor,
+// shared by the macro cells and the knob rows. `macro` is 0-based, -1 = not learning. onChange tells the editor (message, refresh).
+struct MacroLearn
+{
+    int macro = -1;
+    int lastKnob = -1, lastMacro = -1;  // the connection a learn made just now (for the message), -1 = none
+    std::function<void()> onChange;
+    bool active() const { return macro >= 0; }
+    void set (int m)
+    {
+        if (macro == m)
+            return;
+        macro = m;
+        if (onChange)
+            onChange();
+    }
+};
+
+// The range a macro sweeps on a knob: a bar under the knob's row with two handles (drag them, or the bar to shift both) and a mark at the
+// macro's current position. The macro runs lo..hi in the knob's own units, drawn over the knob's min..max.
+class RangeBand : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    std::function<void()> onBegin, onEnd;
+    std::function<void (float lo, float hi)> onChange;  // while dragging
+    void setState (float min, float max, float lo, float hi, float macroValue);
+    float lo() const { return lo_; }
+    float hi() const { return hi_; }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    static constexpr int kHeight = 12;
+    static constexpr int kHandlePad = 6;
+
+private:
+    float xOf (float v) const;
+    float valueAt (float x) const;
+    float min_ = 0.0f, max_ = 1.0f, lo_ = 0.0f, hi_ = 1.0f, macro_ = 0.0f;
+    enum class Grab { None, Lo, Hi, Both } grab = Grab::None;
+    float grabOffsetLo = 0.0f, grabOffsetHi = 0.0f;
+};
+
+// A value with a name: macro (rotary), used knob (linear row) or a morph position (linear row). Double-click on the name renames it.
+// A knob row has a context menu (right-click): connect to a macro M1..M8, disconnect, default value. A connected knob shows the macro's
+// range as a band under the row and its slider is read-only (the macro drives it).
 class ParamControl : public juce::Component
 {
 public:
-    ParamControl (SqnProcessor&, sqn::ParamKind, int index, bool rotary, std::function<void (const sqn::CommandResult&)> reportError);
+    ParamControl (SqnProcessor&, sqn::ParamKind, int index, bool rotary, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
     void refresh();
+    void retext();  // a language change that does not rebuild the control (the learn button)
     juce::Label& captionLabel() { return caption; }  // tests: the name that a double-click edits
+    juce::Slider& sliderRef() { return slider; }
+    juce::TextButton& learnButtonRef() { return learnButton; }
+    RangeBand& rangeBand() { return band; }
+    int preferredHeight() const;
+    juce::String rangeLabelText() const { return range.getText(); }  // tests: "min … max", or the macro when connected
+    // Context menu of a knob row (ids: 1..8 connect to M1..M8, 20 disconnect, 21 default value) and its action. Tests call these.
+    juce::PopupMenu buildContextMenu();
+    void applyContextChoice (int id);
+    bool isBound() const { return boundMacro >= 0; }
+    int boundMacroIndex() const { return boundMacro; }
+    void moveBand (float lo, float hi);  // what dragging the band does, as one command
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
     void lookAndFeelChanged() override { applyTheme(); }
     static constexpr int kRowHeight = 28;
+    static constexpr int kMacroCellHeight = 104;
 
 private:
     void applyTheme();
+    void showContextMenu();
+    void bindTo (int macro);
+    void learnToThis();  // learn mode: this knob was touched
+    juce::String macroTitle (int macro) const;
     SqnProcessor& proc;
     sqn::ParamKind kind;
     int index;
     bool rotary;
     bool refreshing = false;
+    bool dragIgnored = false;  // a drag that only served to pick the knob in learn mode
+    int boundMacro = -1;
+    MacroLearn& learn;
+    std::function<void (const sqn::CommandResult&)> reportError;
     juce::Label caption, range;
     juce::Slider slider;
+    juce::TextButton learnButton;
+    RangeBand band;
 };
 
 class SoundPanel : public juce::Component  // macros m1..m8 + settings
 {
 public:
-    SoundPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
+    SoundPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
     void refresh();
     void retext();  // the language changed
     juce::String voicesLabelText() const { return voices->labelText(); }
@@ -70,13 +139,14 @@ public:
     SettingControl* setting (sqn::Setting s) { for (auto* c : settings) if (c->settingId() == s) return c; return nullptr; }
     void resized() override;
     void lookAndFeelChanged() override { applyTheme(); }
-    static constexpr int kPreferredHeight = 22 + 2 * 88 + 6 + 22 + 13 * SettingControl::kHeight + 8;
+    static constexpr int kPreferredHeight = 22 + 2 * ParamControl::kMacroCellHeight + 6 + 22 + 13 * SettingControl::kHeight + 8;
 
 private:
     void applyTheme();
     void build();
     SqnProcessor& proc;
     std::function<void (const sqn::CommandResult&)> reportError;
+    MacroLearn& learn;
     SettingControl* voices = nullptr;  // its label shows the voice cap of the cost rule
     juce::OwnedArray<ParamControl> macros;
     juce::OwnedArray<SettingControl> settings;
@@ -86,7 +156,7 @@ private:
 class KnobPanel : public juce::Component  // only the knobs a formula reads or a constant is bound to
 {
 public:
-    KnobPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
+    KnobPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
     void refresh();
     void retext();  // the language changed
     int shownKnobs() const { return rows.size(); }
@@ -98,6 +168,7 @@ private:
     void applyTheme();
     SqnProcessor& proc;
     std::function<void (const sqn::CommandResult&)> reportError;
+    MacroLearn& learn;
     std::vector<int> shown;
     juce::OwnedArray<ParamControl> rows;
     juce::Label empty;

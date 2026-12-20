@@ -168,13 +168,541 @@ void collectMissingTooltips (juce::Component& c, juce::StringArray& missing)
 
 namespace
 {
+
+// An editor of a processor that has been through the start choice (the choice is tested on its own).
+juce::AudioProcessorEditor* openEditor (SqnProcessor& p)
+{
+    p.startChoiceDone();
+    return p.createEditor();
+}
+
+// ---- Package 5 "Einfach-Ansicht": start choice, macro binding (menu, band, learn mode), slot status marks, undo/redo buttons, morph and XY.
+juce::TextButton* findTextButton (juce::Component& c, const juce::String& text)
+{
+    for (auto* k : c.getChildren())
+        if (auto* b = dynamic_cast<juce::TextButton*> (k); b != nullptr && b->getButtonText() == text)
+            return b;
+    return nullptr;
+}
+juce::Label* findLabelText (juce::Component& c, const juce::String& text)
+{
+    for (auto* k : c.getChildren())
+    {
+        if (auto* l = dynamic_cast<juce::Label*> (k); l != nullptr && l->getText() == text)
+            return l;
+        if (auto* f = findLabelText (*k, text))
+            return f;
+    }
+    return nullptr;
+}
+void layoutProblems (SqnEditor& ed, const char* label, int w, int h)
+{
+    ed.setSize (w, h);
+    ed.refreshNow();
+    pump (50);
+    juce::StringArray problems;
+    checkLayout (ed, problems, juce::String (label) + " " + juce::String (w) + "x" + juce::String (h));
+    for (auto& p : problems)
+        std::printf ("  LAYOUT %s\n", p.toRawUTF8());
+    CHECKM (problems.isEmpty(), "%d layout problems (%s)", problems.size(), label);
+    shot (ed, (std::string ("size-") + std::to_string (w) + "x" + std::to_string (h) + "-" + label).c_str());
+}
+// The picker covers the editor, so only the picker itself is checked (nothing overlaps, nothing sticks out, every text fits).
+void pickerLayout (SqnEditor& ed, int w, int h)
+{
+    ed.setSize (w, h);
+    ed.refreshNow();
+    pump (50);
+    juce::StringArray problems;
+    if (ed.templatePicker() != nullptr)
+        checkLayout (*ed.templatePicker(), problems, "start-choice " + juce::String (w) + "x" + juce::String (h));
+    for (auto& p : problems)
+        std::printf ("  LAYOUT %s\n", p.toRawUTF8());
+    CHECKM (problems.isEmpty(), "%d layout problems (start-choice %dx%d)", problems.size(), w, h);
+    CHECK (ed.templatePicker() != nullptr && ed.getLocalBounds().contains (ed.templatePicker()->cardBounds()));
+}
+
+// C2 held for a second, from a fresh voice: the RMS over the whole second (a beat-locked pattern needs time to start, a drop fades quickly).
+float heldRms (SqnProcessor& proc, int note)
+{
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.9f), 0);
+    double sum = 0;
+    int count = 0;
+    for (int i = 0; i < 188; ++i)
+    {
+        buf.clear();
+        proc.processBlock (buf, midi);
+        midi.clear();
+        if (i >= 0)
+            for (int n = 0; n < 256; ++n)
+            {
+                sum += static_cast<double> (buf.getSample (0, n)) * buf.getSample (0, n);
+                ++count;
+            }
+    }
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+    juce::AudioBuffer<float> big (2, 1024);
+    for (int i = 0; i < 100; ++i)
+    {
+        big.clear();
+        proc.processBlock (big, midi);
+        midi.clear();
+    }
+    return static_cast<float> (std::sqrt (sum / count));
+}
+
+std::string stateOf (SqnProcessor& p)
+{
+    juce::MemoryBlock b;
+    p.getStateInformation (b);
+    return std::string (static_cast<const char*> (b.getData()), b.getSize());
+}
+
+void simpleViewTests()
+{
+    using ui::Text;
+    using ui::tr;
+
+    // ---- start choice: a new instance shows it; every choice loads one undoable step and sounds; "keep" and Esc leave the default sound
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        CHECK (proc.startChoicePending());
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        auto* pick = ed.templatePicker();
+        CHECK (pick != nullptr);
+        if (pick != nullptr)
+        {
+            CHECK (pick->getParentComponent() == &ed && ! pick->isOnDesktop());
+            CHECK (pick->getBounds() == ed.getLocalBounds());
+            CHECK (pick->choiceCount() == 15);  // ten formulas, four instruments, Empty
+            for (int i = 0; i < pick->choiceCount(); ++i)
+                CHECKM (pick->choiceButton (i)->getButtonText().isNotEmpty() && pick->choiceButton (i)->getTooltip().isNotEmpty(), "choice %d has no text or tooltip", i);
+            CHECK (pick->keepButton().getButtonText() == tr (Text::template_keep));
+            shot (ed, "start-choice");
+            pickerLayout (ed, 960, 600);
+            pickerLayout (ed, 800, 500);
+            shot (ed, "start-choice-800x500");
+            ed.setSize (960, 600);
+            // the first choice, through the editor: loaded as one step, the picker goes away, the start is done
+            CHECK (pick->choose (0));
+            pump (50);
+            ed.refreshNow();
+            CHECK (ed.templatePicker() == nullptr && ! proc.startChoicePending());
+            CHECK (session.document().name == "Heartbeat" && session.status().ok());
+            CHECK (ed.slotList().rowCount() == 2);
+            CHECK (ed.statusText().isNotEmpty() && ! ed.statusText().contains ("SQN-"));
+            CHECK (session.canUndo());
+            ed.undo();  // one step back: the default sound
+            CHECK (session.document().name == "Init");
+            ed.redo();
+            CHECK (session.document().name == "Heartbeat");
+            shot (ed, "start-choice-chosen");
+        }
+        // all fifteen choices through a picker of their own: each loads, compiles without a message and sounds
+        {
+            const auto& list = ui::TemplatePicker::choices();
+            CHECK (list.size() == 15);
+            for (size_t i = 0; i < list.size(); ++i)
+            {
+                SqnProcessor p2;
+                p2.prepareToPlay (48000.0, 256);
+                ui::TemplatePicker tp ([&] (const sqn::Document& d) { CHECK (p2.execute (sqn::makeSetPatch (d)).ok); }, [] {});
+                CHECK (tp.choose (static_cast<int> (i)));
+                CHECKM (p2.session().status().ok(), "choice %s: not ok", list[i].id.c_str());
+                const float r = heldRms (p2, 36);  // C2
+                CHECKM (r > 0.003f, "choice %s is silent (rms %.5f)", list[i].id.c_str(), r);
+                CHECK (p2.session().canUndo());
+            }
+        }
+        // "keep the default sound" and Esc close it without a change; a host state skips it
+        {
+            SqnProcessor p2;
+            std::unique_ptr<juce::AudioProcessorEditor> b2 (p2.createEditor());
+            auto& e2 = static_cast<SqnEditor&> (*b2);
+            CHECK (e2.templatePicker() != nullptr);
+            e2.templatePicker()->keepButton().onClick();
+            pump (50);
+            CHECK (e2.templatePicker() == nullptr && ! p2.startChoicePending() && p2.session().document().name == "Init" && ! p2.session().canUndo());
+            SqnProcessor p3;
+            std::unique_ptr<juce::AudioProcessorEditor> b3 (p3.createEditor());
+            auto& e3 = static_cast<SqnEditor&> (*b3);
+            CHECK (e3.templatePicker() != nullptr);
+            CHECK (e3.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+            CHECK (e3.templatePicker() == nullptr && ! p3.startChoicePending() && p3.session().document().name == "Init");
+            // a loaded state: no picker, the loaded patch stays
+            const std::string state = stateOf (proc);
+            SqnProcessor p4;
+            p4.setStateInformation (state.data(), static_cast<int> (state.size()));
+            CHECK (! p4.startChoicePending() && p4.session().document().name == "Heartbeat");
+            std::unique_ptr<juce::AudioProcessorEditor> b4 (p4.createEditor());
+            CHECK (static_cast<SqnEditor&> (*b4).templatePicker() == nullptr);
+        }
+    }
+
+    // ---- header: undo and redo buttons, enabled only when there is something to do, clicking works
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto* undoB = findTextButton (ed, tr (Text::header_undo));
+        auto* redoB = findTextButton (ed, tr (Text::header_redo));
+        CHECK (undoB != nullptr && redoB != nullptr);
+        if (undoB != nullptr && redoB != nullptr)
+        {
+            ed.refreshNow();
+            CHECK (! undoB->isEnabled() && ! redoB->isEnabled());
+            CHECK (proc.execute (sqn::SetPatchName { "Moved" }).ok);
+            ed.refreshNow();
+            CHECK (undoB->isEnabled() && ! redoB->isEnabled());
+            undoB->onClick();
+            ed.refreshNow();
+            CHECK (proc.session().document().name == "Init" && ! undoB->isEnabled() && redoB->isEnabled());
+            redoB->onClick();
+            ed.refreshNow();
+            CHECK (proc.session().document().name == "Moved" && undoB->isEnabled() && ! redoB->isEnabled());
+        }
+        // the patch settings panel no longer carries the name of the gear's menu
+        juce::String gearTip;
+        for (auto* k : ed.getChildren())
+            if (dynamic_cast<ui::GearButton*> (k) != nullptr)
+                gearTip = dynamic_cast<juce::TooltipClient*> (k)->getTooltip();
+        CHECK (findLabelText (ed, "Patch") != nullptr);
+        CHECK (findLabelText (ed, "Einstellungen") == nullptr && findLabelText (ed, "Settings") == nullptr);
+        CHECK (gearTip.isNotEmpty() && findLabelText (ed, gearTip) == nullptr);
+    }
+
+    // ---- slot status marks: fine / pending while typing / error / warning (a knob lost its number); the click shows the message
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        using State = ui::StatusDot::State;
+        auto& dot0 = ed.slotList().row (0)->statusDot();
+        auto& dot1 = ed.slotList().row (1)->statusDot();
+        CHECK (dot0.state() == State::Ok && dot1.state() == State::Ok);
+        CHECK (dot0.getTooltip().isNotEmpty() && dot0.getWidth() >= 16);
+        dot1.onClick();
+        CHECK (ed.statusText().contains ("2") && ed.statusText().contains (tr (Text::slot_rate_fast)));  // Osc: audio rate
+        dot0.onClick();
+        CHECK (ed.statusText().contains (tr (Text::slot_rate_slow)));  // Amp: control rate
+        shot (ed, "status-ok");
+        // typing a typo: first the neutral mark, after 800 ms the red one with ID and help
+        auto& row = *ed.slotList().row (1);
+        replaceFormula (row, "0.5 * sin(tau * ph");
+        row.flush();
+        ed.refreshNow();
+        CHECK (dot1.state() == State::Pending);
+        dot1.onClick();
+        CHECK (ed.statusText() == tr (Text::slot_status_pending, { { "n", "2" } }));
+        pump (ui::SlotRow::kErrorDelayMs + 150);
+        CHECK (dot1.state() == State::Error && dot0.state() == State::Ok);
+        dot1.onClick();
+        CHECK (ed.statusText().contains ("SQN-P009") && ed.statusText().contains ("2") && ed.helpButtonVisible());
+        CHECK (ed.statusHelpFile() == "SQN-P009.md" && SqnEditor::hasHelpPage (ed.statusHelpFile()));
+        shot (ed, "status-error");
+        layoutProblems (ed, "status-error", 800, 500);
+        ed.setSize (960, 600);
+        // fixed again
+        replaceFormula (row, "0.5 * sin(tau * ph)");
+        pump (600);
+        ed.refreshNow();
+        CHECK (dot1.state() == State::Ok);
+        // warning: a knob bound to a number that is then removed from the formula
+        const auto id = session.document().slots[1].id;
+        CHECK (session.execute (sqn::BindConstant { 0, id, 0, 5 }).ok);
+        CHECK (session.execute (sqn::SetFormula { id, "sin(tau * ph)" }).ok);  // not through makeFormulaEdit: the binding dangles
+        ed.refreshNow();
+        CHECK (dot1.state() == State::Warn && dot0.state() == State::Ok);
+        dot1.onClick();
+        CHECK (ed.statusText() == tr (Text::slot_status_warn_dangling, { { "n", "2" } }));
+        CHECK (dot1.getTooltip().contains (tr (Text::slot_state_warn)));
+        shot (ed, "status-warning");
+        // the three states differ by more than their colour: draw each into an image and compare the pixels with the colours made equal
+        {
+            auto render = [&] (State st)
+            {
+                dot1.setState (st);
+                return dot1.createComponentSnapshot (dot1.getLocalBounds(), false, 1.0f);
+            };
+            auto gray = [] (juce::Image im)
+            {
+                im.desaturate();
+                return im;
+            };
+            const auto a = gray (render (State::Ok)), w = gray (render (State::Warn)), e = gray (render (State::Error));
+            auto differ = [] (const juce::Image& x, const juce::Image& y)
+            {
+                int n = 0;
+                for (int yy = 0; yy < x.getHeight(); ++yy)
+                    for (int xx = 0; xx < x.getWidth(); ++xx)
+                        n += std::abs (x.getPixelAt (xx, yy).getBrightness() - y.getPixelAt (xx, yy).getBrightness()) > 0.15f ? 1 : 0;
+                return n;
+            };
+            // shape differences: the warning is a triangle, the other two are circles with a different glyph
+            CHECK (differ (a, w) > 10 && differ (a, e) > 10 && differ (w, e) > 10);
+        }
+    }
+
+    // ---- macro binding: right-click menu, effective value, band, undo, learn mode, file round trip
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        ed.showTab (1);
+        ed.refreshNow();
+        auto* k1 = ed.knobPanel().row (0);
+        auto* k2 = ed.knobPanel().row (1);
+        CHECK (k1 != nullptr && k2 != nullptr && ed.knobPanel().shownKnobs() == 3);
+        const float plainRms = soundRms (proc);
+        CHECK (plainRms > 0.05f);
+
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (k1->buildContextMenu(), items);
+        CHECK (items.size() == sqn::kNumMacros + 2);  // M1..M8, disconnect, default value
+        CHECK (items[0].first == "M1" && items[7].first == "M8");
+        const auto ctxMenu = k1->buildContextMenu();
+        juce::PopupMenu::MenuItemIterator it (ctxMenu);
+        bool disconnectEnabled = true;
+        while (it.next())
+            if (it.getItem().itemID == 20)
+                disconnectEnabled = it.getItem().isEnabled;
+        CHECK (! disconnectEnabled && ! k1->isBound());
+
+        // connect k1 (the level) to M1: it sweeps the whole range 0..1; the macro at 0 means silence, at 1 full level
+        const uint64_t before = session.revision();
+        k1->applyContextChoice (1);
+        ed.refreshNow();
+        CHECK (session.revision() > before);
+        CHECK (session.document().macroBindings.size() == 1 && session.document().macroBindings[0].knob == 0 && session.document().macroBindings[0].macro == 0);
+        CHECK (session.document().macroBindings[0].lo == 0.0f && session.document().macroBindings[0].hi == 1.0f);
+        CHECK (k1->isBound() && k1->boundMacroIndex() == 0 && k1->rangeBand().isVisible() && ! k1->sliderRef().isEnabled());
+        CHECK (k1->preferredHeight() > ui::ParamControl::kRowHeight);
+        CHECK (session.status().ok());
+        CHECK (soundRms (proc) < 0.001f);  // macro 0
+        CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 0, 1.0f }).ok);
+        ed.refreshNow();
+        const float fullRms = soundRms (proc);
+        const float expectFull = plainRms * (1.0f / session.document().knobs[0].def);  // k1 sounds with 0.6 by default, the macro at 1 gives 1.0
+        CHECKM (std::abs (fullRms - expectFull) < 0.01f, "macro 1 should give the knob's top level: %.4f vs %.4f", fullRms, expectFull);
+        CHECK (std::abs (k1->sliderRef().getValue() - 1.0) < 1.0e-6);  // the row shows what the knob reads now
+        CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 0, 0.5f }).ok);
+        ed.refreshNow();
+        CHECK (std::abs (k1->sliderRef().getValue() - 0.5) < 1.0e-6);
+        shot (ed, "macro-bound");
+        // the other knob rows are untouched and have no band
+        CHECK (! k2->isBound() && ! k2->rangeBand().isVisible() && k2->sliderRef().isEnabled());
+        layoutProblems (ed, "macro-bound", 800, 500);
+        layoutProblems (ed, "macro-bound", 960, 600);
+
+        // the range can be dragged: one gesture, one undo step; the ends stay within the knob's range
+        const size_t depth = session.undoDepth();
+        proc.beginEdit();
+        k1->moveBand (0.1f, 0.9f);
+        k1->moveBand (0.2f, 0.8f);
+        k1->moveBand (0.25f, 0.75f);
+        proc.endEdit();
+        ed.refreshNow();
+        CHECK (session.undoDepth() == depth + 1);
+        CHECK (session.document().macroBindings[0].lo == 0.25f && session.document().macroBindings[0].hi == 0.75f);
+        CHECK (std::abs (k1->sliderRef().getValue() - 0.5) < 1.0e-6);  // macro 0.5 -> middle of 0.25..0.75
+        CHECK (k1->rangeBand().lo() == 0.25f && k1->rangeBand().hi() == 0.75f);
+        ed.undo();
+        ed.refreshNow();
+        CHECK (session.document().macroBindings[0].lo == 0.0f && session.document().macroBindings[0].hi == 1.0f);
+        ed.redo();
+        ed.refreshNow();
+        // connecting to another macro keeps the range
+        k1->applyContextChoice (3);
+        ed.refreshNow();
+        CHECK (session.document().macroBindings[0].macro == 2 && session.document().macroBindings[0].lo == 0.25f);
+        CHECK (k1->rangeLabelText().contains ("M3"));
+        // the macro's name shows in the menu and in the row
+        CHECK (session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 2, "Punch" }).ok);
+        ed.refreshNow();
+        items.clear();
+        collectItems (k1->buildContextMenu(), items);
+        CHECK (items[2].first == "M3 Punch" && k1->rangeLabelText().contains ("Punch"));
+        // disconnect: the knob reads its own value again, the band is gone
+        k1->applyContextChoice (20);
+        ed.refreshNow();
+        CHECK (session.document().macroBindings.empty() && ! k1->isBound() && ! k1->rangeBand().isVisible() && k1->sliderRef().isEnabled());
+        CHECK (std::abs (soundRms (proc) - plainRms) < 0.02f);
+        CHECK (k1->preferredHeight() == ui::ParamControl::kRowHeight);
+        // "default value" from the menu
+        CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.2f }).ok);
+        k1->applyContextChoice (21);
+        CHECK (session.document().knobs[0].value == session.document().knobs[0].def);
+        // every step above is undoable back to the start
+        while (session.canUndo())
+            ed.undo();
+        CHECK (session.document().macroBindings.empty() && session.document().macros[2].name.empty());
+
+        // ---- learn mode: click "Learn" on a macro, then touch a knob
+        ed.showTab (0);
+        ed.refreshNow();
+        auto* m3 = ed.soundPanel().macro (2);
+        CHECK (m3 != nullptr && m3->learnButtonRef().isVisible() && m3->learnButtonRef().getTooltip().isNotEmpty());
+        m3->learnButtonRef().onClick();
+        CHECK (ed.macroLearn().macro == 2 && m3->learnButtonRef().getToggleState());
+        CHECK (ed.currentTab() == 1);  // the knobs are on the other tab
+        CHECK (ed.statusText() == tr (Text::macro_learn_hint, { { "macro", "M3" } }));
+        shot (ed, "macro-learn");
+        m3->learnButtonRef().onClick();  // a second click ends it
+        CHECK (! ed.macroLearn().active() && ! m3->learnButtonRef().getToggleState() && ! ed.statusText().contains ("M3"));
+        m3->learnButtonRef().onClick();
+        CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));  // Esc ends it as well
+        CHECK (! ed.macroLearn().active() && session.document().macroBindings.empty());
+        // learn, then move k2: both are connected (one step), learning ends, a message says so
+        ed.showTab (0);
+        m3->learnButtonRef().onClick();
+        CHECK (ed.macroLearn().active());
+        const float k2Value = session.document().knobs[1].value;
+        k2->sliderRef().onDragStart();
+        k2->sliderRef().setValue (k2->sliderRef().getValue() + 0.1, juce::sendNotificationSync);  // the drag that follows must not change the knob
+        k2->sliderRef().onDragEnd();
+        ed.refreshNow();
+        CHECK (! ed.macroLearn().active());
+        CHECK (session.document().macroBindings.size() == 1 && session.document().macroBindings[0].knob == 1 && session.document().macroBindings[0].macro == 2);
+        CHECK (session.document().knobs[1].value == k2Value);
+        CHECK (ed.statusText() == tr (Text::macro_learned, { { "knob", "k2" }, { "macro", "M3" } }));
+        CHECK (k2->isBound());
+        ed.undo();
+        ed.refreshNow();
+        CHECK (session.document().macroBindings.empty() && ! k2->isBound());
+        ed.redo();
+        ed.refreshNow();
+
+        // ---- the connection is part of the patch file and survives save and load, with its range
+        const std::string state = stateOf (proc);
+        CHECK (state.find ("macroBindings") != std::string::npos);
+        SqnProcessor p2;
+        p2.setStateInformation (state.data(), static_cast<int> (state.size()));
+        CHECK (p2.session().document().macroBindings == session.document().macroBindings);
+    }
+
+    // ---- morph and XY: the "Morph" tab
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        // four oscillators with different timbres and an envelope: sources for the pad and the nodes
+        sqn::PatchDef d;
+        d.name = "morph-test";
+        d.slots = { { sqn::Role::Osc, "sin1(ph)", -1 }, { sqn::Role::Osc, "saw(ph) * 0.5", -1 }, { sqn::Role::Osc, "sqr(ph, 0.5) * 0.4", -1 },
+                    { sqn::Role::Osc, "tri(ph)", -1 }, { sqn::Role::Amp, "min(t * 200.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 30.0))", -1 } };
+        CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (d))).ok);
+        ed.showTab (2);
+        ed.refreshNow();
+        auto& mp = ed.morphPanel();
+        shot (ed, "morph-tab-empty");
+        layoutProblems (ed, "morph-empty", 960, 600);
+        layoutProblems (ed, "morph-empty", 800, 500);
+        ed.setSize (960, 600);
+        ed.refreshNow();
+
+        // XY pad: dragging the dot moves both host parameters as one step
+        auto& pad = mp.pad();
+        CHECK (pad.getWidth() >= 100 && pad.getTooltip().isNotEmpty());
+        const size_t depth = session.undoDepth();
+        proc.beginEdit();
+        pad.setFromPoint (pad.pointForValue (0.2f, 0.9f));
+        pad.setFromPoint (pad.pointForValue (0.25f, 0.75f));
+        proc.endEdit();
+        CHECK (std::abs (session.document().xy.x.value - 0.25f) < 1.0e-4f && std::abs (session.document().xy.y.value - 0.75f) < 1.0e-4f);
+        CHECK (session.undoDepth() == depth + 1);
+        float hostX = -1.0f, hostY = -1.0f;
+        for (auto* hp : proc.hostParams())
+        {
+            if (hp->spec.id == "xy_x") hostX = hp->get();
+            if (hp->spec.id == "xy_y") hostY = hp->get();
+        }
+        CHECK (std::abs (hostX - 0.25f) < 1.0e-3f && std::abs (hostY - 0.75f) < 1.0e-3f);  // the host sees the move
+        ed.undo();
+        CHECK (session.document().xy.x.value == 0.5f && session.document().xy.y.value == 0.5f);
+        // targets: three of four do nothing, the fourth makes the pad blend
+        for (int i = 0; i < 3; ++i)
+            mp.cornerCombo (i).setSelectedId (10 + i, juce::sendNotificationSync);
+        CHECK (! session.document().xy.corners);
+        mp.cornerCombo (3).setSelectedId (13, juce::sendNotificationSync);
+        ed.refreshNow();
+        CHECK (session.document().xy.corners && session.document().xy.corner[3].ref == session.document().slots[3].id);
+        CHECK (session.status().ok());
+        const float xyRms = soundRms (proc, 48);
+        CHECKM (xyRms > 0.003f, "the pad blends to silence (%.5f)", xyRms);
+        CHECK (pad.hasTargets && mp.clearCornersButton().isEnabled());
+        pad.setFromPoint (pad.pointForValue (1.0f, 1.0f));
+        CHECK (session.document().xy.x.value == 1.0f && session.document().xy.y.value == 1.0f);
+        shot (ed, "morph-tab-xy");
+        mp.clearCornersButton().onClick();
+        ed.refreshNow();
+        CHECK (! session.document().xy.corners && ! mp.clearCornersButton().isEnabled());
+        ed.undo();  // the clear
+        ed.refreshNow();
+        CHECK (session.document().xy.corners);
+
+        // morph node 1: A alone does nothing, B completes it; the position slider moves; removing deletes the node, undo brings it back
+        mp.sourceCombo (0, false).setSelectedId (10, juce::sendNotificationSync);
+        CHECK (! session.document().morphs[0].present);
+        mp.sourceCombo (0, true).setSelectedId (11, juce::sendNotificationSync);
+        ed.refreshNow();
+        CHECK (session.document().morphs[0].present && session.document().morphs[0].a.ref == session.document().slots[0].id && session.document().morphs[0].b.ref == session.document().slots[1].id);
+        CHECK (session.status().ok());
+        auto* pos = mp.positionControl (0);
+        CHECK (pos != nullptr && pos->sliderRef().isEnabled());
+        pos->sliderRef().onDragStart();
+        pos->sliderRef().setValue (0.7, juce::sendNotificationSync);
+        pos->sliderRef().onDragEnd();
+        CHECK (std::abs (session.document().morphs[0].pos.value - 0.7f) < 1.0e-6f);
+        // node 2 may read node 1 (a smaller number), node 1 may not offer itself
+        ed.refreshNow();
+        bool offersItself = false, offersNode1 = false;
+        for (int i = 0; i < mp.sourceCombo (0, false).getNumItems(); ++i)
+            offersItself = offersItself || mp.sourceCombo (0, false).getItemId (i) == 30;
+        for (int i = 0; i < mp.sourceCombo (1, false).getNumItems(); ++i)
+            offersNode1 = offersNode1 || mp.sourceCombo (1, false).getItemId (i) == 30;
+        CHECK (! offersItself && offersNode1);
+        mp.methodCombo (0).setSelectedId (2, juce::sendNotificationSync);  // parameter morph needs equal slots: a message, not a crash
+        ed.refreshNow();
+        CHECK (session.document().morphs[0].method == sqn::NodeMethod::Params);
+        CHECK (! session.status().nodes.empty() && ed.statusText().contains ("SQN-P038") && ed.helpButtonVisible());
+        shot (ed, "morph-tab-node-error");
+        mp.methodCombo (0).setSelectedId (1, juce::sendNotificationSync);
+        ed.refreshNow();
+        CHECK (session.status().ok() && ! ed.statusText().contains ("SQN-"));
+        shot (ed, "morph-tab-node");
+        layoutProblems (ed, "morph-node", 800, 500);
+        layoutProblems (ed, "morph-node", 960, 600);
+        mp.removeButton (0).onClick();
+        ed.refreshNow();
+        CHECK (! session.document().morphs[0].present);
+        ed.undo();
+        ed.refreshNow();
+        CHECK (session.document().morphs[0].present);
+    }
+}
+
 // The whole suite with the theme that is stored in the user settings (the editor loads it at its creation).
 void runSuite (const juce::File& root, const std::string& themeId)
 {
     {
         SqnProcessor proc;
         proc.prepareToPlay (48000.0, 256);
-        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
         auto& ed = static_cast<SqnEditor&> (*base);
         CHECKM (ed.themeManager().activeKey() == themeId && ui::theme().id == themeId, "theme %s expected, %s active", themeId.c_str(), ed.themeManager().activeKey().c_str());
         auto& session = proc.session();
@@ -698,6 +1226,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         base.reset();
         CHECK (session.document().slots[0].formula == "gate * 0.5");
     }
+    simpleViewTests();
 }
 
 // ---- themes (docs/SPEC-themes-v1.0.md): switching restyles everything, user themes, fallbacks, glow, fonts, nothing global per patch
@@ -779,7 +1308,7 @@ void themeTests (const juce::File&)
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
     {
-        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
         auto& ed = static_cast<SqnEditor&> (*base);
         auto& tm = ed.themeManager();
 
@@ -980,14 +1509,14 @@ void themeTests (const juce::File&)
     ui::UserSettings::set ("theme", "user:mine");
     ui::UserSettings::set ("themeFile", "mine.json");
     {
-        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
         auto& ed = static_cast<SqnEditor&> (*base);
         CHECK (ui::theme().accent == red && ed.themeManager().activeKey() == "user:mine");
         base.reset();
     }
     themes.getChildFile ("mine.json").deleteFile();
     {
-        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
         auto& ed = static_cast<SqnEditor&> (*base);
         auto& tm = ed.themeManager();
         CHECK (ui::theme() == sqn::neonCyberTheme() && tm.activeKey() == "neon-cyber");
@@ -1002,7 +1531,7 @@ void themeTests (const juce::File&)
     // A theme file that is broken at the start: Neon Cyber, the message names the file.
     write ("mine.json", "{ \"format\": 1,");
     {
-        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
         auto& ed = static_cast<SqnEditor&> (*base);
         CHECK (ui::theme() == sqn::neonCyberTheme());
         CHECK (ed.statusText().contains ("mine.json") && ed.statusText().contains ("SQN-T001"));
@@ -1034,10 +1563,10 @@ void languageTests()
     {
         SqnProcessor proc;
         proc.prepareToPlay (48000.0, 256);
-        std::unique_ptr<juce::AudioProcessorEditor> a (proc.createEditor());
+        std::unique_ptr<juce::AudioProcessorEditor> a (openEditor (proc));
         SqnProcessor proc2;
         proc2.prepareToPlay (48000.0, 256);
-        std::unique_ptr<juce::AudioProcessorEditor> b (proc2.createEditor());
+        std::unique_ptr<juce::AudioProcessorEditor> b (openEditor (proc2));
         auto& ea = static_cast<SqnEditor&> (*a);
         auto& eb = static_cast<SqnEditor&> (*b);
 

@@ -65,6 +65,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | `RenameParam` | knob or macro name | same, old name |
 | `ResetParam` | value := default | `SetParam` |
 | `BindConstant` / `UnbindConstant` | bind a literal to a knob / release it | each other. An explicit `id` in `BindConstant` means "restore", it skips the ordinal check (the binding may be dangling) |
+| `BindMacro` (`knob`, `macro`, `lo`, `hi`) / `UnbindMacro` (`knob`) | a pool knob reads `lo + m * (hi - lo)` from macro `m` (its own value is ignored while bound); replaces an earlier binding of the knob, `UnbindMacro` without a binding is a no-op. Needs a recompile (`ChangeBindings`); the macro value itself stays on the fast path. Errors: `SQN-C012` (knob or macro number), `SQN-C010`/`SQN-C011` (`lo`/`hi` not finite or beyond ±1e6) | each other (`BindMacro` with the old values, or `UnbindMacro`) |
 | `ReplaceSlots` | replaces slots and bindings as a whole (also the universal inverse of slot structure changes) | `ReplaceSlots` |
 | `SetPatch` | loads or dices a whole patch, one undo step | `SetPatch` (old document) |
 | `Batch` | a group, all or nothing, in order. At most 1024 commands, 4 levels deep | reversed inverses |

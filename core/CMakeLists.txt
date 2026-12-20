@@ -78,6 +78,18 @@ foreach(_id IN LISTS SQN_FACTORY_PRESETS)
 endforeach()
 file(GENERATE OUTPUT ${SQN_FACTORY_INC} CONTENT "${_sqn_inc}")
 
+# Start templates (presets/templates/*.sqnpatch, the choice shown for a new patch) are embedded the same way. Order = picker order.
+set(SQN_TEMPLATES heartbeat waterdrop siren arpeggio rollercoaster piano distortion inverse gravity finalboss empty)
+set(SQN_TEMPLATES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../presets/templates)
+set(SQN_TEMPLATES_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/template_presets.inc)
+set(_sqn_tpl_inc "")
+foreach(_id IN LISTS SQN_TEMPLATES)
+    file(READ ${SQN_TEMPLATES_DIR}/${_id}.sqnpatch _bytes)
+    string(APPEND _sqn_tpl_inc "{\"${_id}\", R\"SQNPATCH(${_bytes})SQNPATCH\"},\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SQN_TEMPLATES_DIR}/${_id}.sqnpatch)
+endforeach()
+file(GENERATE OUTPUT ${SQN_TEMPLATES_INC} CONTENT "${_sqn_tpl_inc}")
+
 # Built-in themes (themes/*.json) are embedded as text too: the files are the single source (id = file name). Order = menu order.
 set(SQN_BUILTIN_THEMES neon-cyber industrial oszilloskop)
 set(SQN_THEMES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../themes)
@@ -134,6 +146,7 @@ target_link_libraries(sqn_levels PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_levels PRIVATE tools)
 add_custom_target(normalize_presets COMMAND sqn_levels --dir ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --apply DEPENDS sqn_levels
     COMMENT "Normalizing the master gain of presets/factory")
+add_test(NAME sqn_template_levels COMMAND sqn_levels --dir ${CMAKE_CURRENT_SOURCE_DIR}/../presets/templates --check)
 add_test(NAME sqn_factory_levels COMMAND sqn_levels --dir ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --check)
 
 # Listening folder for the Phase 1 decisions (levels, aliasing, filter variants, Arp, clicks): WAV files plus one offline page.

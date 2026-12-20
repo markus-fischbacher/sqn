@@ -118,7 +118,7 @@ int Document::slotIndex(SlotId id) const {
 
 bool Document::operator==(const Document& o) const {
     return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && morphs == o.morphs && xy == o.xy &&
-           settings == o.settings && bindings == o.bindings;
+           settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings;
 }
 
 bool usesNodes(const Document& d) {
@@ -213,6 +213,8 @@ PatchDef toPatchDef(const Document& d) {
         p.slots.push_back(std::move(sd));
     }
     for (size_t i = 0; i < p.knobs.size(); ++i) p.knobs[i] = d.knobs[i].value;
+    for (const MacroBinding& b : d.macroBindings)
+        if (b.knob >= 0 && b.knob < kNumKnobs) p.macroBinds[static_cast<size_t>(b.knob)] = {b.macro, b.lo, b.hi};
     auto ref = [&](const NodeInputDoc& in) {
         NodeRef r;
         r.morph = in.morph;
@@ -386,6 +388,18 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
         const SettingInfo& si = kSettings[i];
         if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
         if (v < si.min || v > si.max) return {err(ErrorId::CmdValueOutOfRange, {num(si.min), num(si.max)})};
+    }
+    {
+        int last = -1;
+        for (const MacroBinding& b : d.macroBindings) {
+            if (b.knob < 0 || b.knob >= kNumKnobs) return {err(ErrorId::CmdParamIndex, {std::to_string(b.knob + 1)})};
+            if (b.macro < 0 || b.macro >= kNumMacros) return {err(ErrorId::CmdParamIndex, {std::to_string(b.macro + 1)})};
+            if (b.knob <= last) return {err(ErrorId::CmdBadDocument)};  // sorted, one per knob
+            last = b.knob;
+            for (float v : {b.lo, b.hi})
+                if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
+                else if (v < -kMaxKnobAbs || v > kMaxKnobAbs) return {err(ErrorId::CmdValueOutOfRange, {num(-kMaxKnobAbs), num(kMaxKnobAbs)})};
+        }
     }
     std::unordered_set<ConstId> bindIds;
     std::unordered_set<int> knobs;

@@ -8,6 +8,7 @@
 #include <initializer_list>
 
 #include "Texts.h"
+#include "sqn/formula_assist.h"
 #include "sqn/theme.h"
 #include "sqn/ui_logic.h"
 
@@ -85,6 +86,23 @@ inline juce::Colour good() { return toColour (theme().good); }
 inline juce::Colour warn() { return toColour (theme().warn); }
 inline juce::Colour error() { return toColour (theme().error); }
 inline juce::Colour gridColour() { return toColour (theme().gridColor); }
+// Syntax colour of a formula token (theme tokens syntax*); names the language does not know use the text colour.
+inline juce::Colour syntax (sqn::SyntaxKind k)
+{
+    switch (k)
+    {
+        case sqn::SyntaxKind::Function: return toColour (theme().synFunction);
+        case sqn::SyntaxKind::Stateful: return toColour (theme().synStateful);
+        case sqn::SyntaxKind::Input: return toColour (theme().synInput);
+        case sqn::SyntaxKind::Knob: return toColour (theme().synKnob);
+        case sqn::SyntaxKind::Constant: return toColour (theme().synConstant);
+        case sqn::SyntaxKind::Number: return toColour (theme().synNumber);
+        case sqn::SyntaxKind::Operator: return toColour (theme().synOperator);
+        case sqn::SyntaxKind::Comment: return toColour (theme().synComment);
+        case sqn::SyntaxKind::Plain: break;
+    }
+    return toColour (theme().text);
+}
 }
 
 // Fonts of the theme (bundled files, see Fonts.cpp). `size` is in logical points at the default body size (12): the theme's

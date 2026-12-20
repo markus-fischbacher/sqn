@@ -58,7 +58,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 3 Themes | erledigt (Schriften OFL 1.1 geprüft) | #68 |
 | 4 Texte und Sprache | erledigt (auch 400/800 ms Formelübernahme) | #70 |
 | 5 Einfach-Ansicht | offen | – |
-| 6 Formeleditor | offen | – |
+| 6 Formeleditor | erledigt (F1 und Tastatur im Host: Live-Test steht aus) | siehe PR |
 | 7 Kurvenanzeige | offen | – |
 | 8 Patch-Canvas | offen | – |
 | 9 Fenster | offen | – |

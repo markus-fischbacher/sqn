@@ -98,6 +98,7 @@ public:
     // Context menu of a knob row (ids: 1..8 connect to M1..M8, 20 disconnect, 21 default value) and its action. Tests call these.
     juce::PopupMenu buildContextMenu();
     void applyContextChoice (int id);
+    juce::String automationHint() { return range.getTooltip(); }  // tests: the note on a bound row, empty otherwise
     bool isBound() const { return boundMacro >= 0; }
     int boundMacroIndex() const { return boundMacro; }
     void moveBand (float lo, float hi);  // what dragging the band does, as one command

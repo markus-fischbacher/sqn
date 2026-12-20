@@ -90,7 +90,7 @@ def display(e):
     return e.get("display", e["name"])
 
 
-def make_header(entries):
+def make_header(groups, entries):
     out = ["#pragma once", "// " + GEN_NOTE, "#include <cstring>", "", "namespace sqn {", "",
            "struct ReferenceInfo {",
            "    const char* name;      // page name and language name; k, m, s stand for k1-k64, m1-m8, s1-s8",
@@ -104,14 +104,31 @@ def make_header(entries):
            "    const char* exampleFormula;",
            "    const char* exampleRole;",
            "    int exampleSlot;       // 1-based slot the example compiles in",
-           "};", "", "inline constexpr ReferenceInfo kReferenceCatalog[] = {"]
+           "    const char* group;     // key of kReferenceGroups",
+           "    const char* unitDe;    // unit of the value, may be empty",
+           "    const char* unitEn;",
+           "};", "",
+           "struct ReferenceGroup {",
+           "    const char* key;",
+           "    const char* nameDe;",
+           "    const char* nameEn;",
+           "};", "",
+           "// In the order of functions.json (the order of the Functions panel).",
+           "inline constexpr ReferenceGroup kReferenceGroups[] = {"]
+    for key, g in groups.items():
+        out.append("    {%s, %s, %s}," % (cstr(key), cstr(g["de"]), cstr(g["en"])))
+    out += ["};", "",
+            "inline constexpr int kReferenceGroupCount = static_cast<int>(sizeof(kReferenceGroups) / sizeof(kReferenceGroups[0]));", "",
+            "inline constexpr ReferenceInfo kReferenceCatalog[] = {"]
     for e in entries:
         roles = "all" if e["roles"] == "all" else "|".join(e["roles"])
         ex = e["example"]
         out.append("    {%s, %s, %s, %s, %d, %s," % (cstr(e["name"]), cstr(display(e)), cstr(e["kind"]), cstr(e["sig"]), e.get("arity", -1), cstr(roles)))
         out.append("     %s," % cstr(e["short"]["de"]))
         out.append("     %s," % cstr(e["short"]["en"]))
-        out.append("     %s, %s, %d}," % (cstr(ex["formula"]), cstr(ex["role"]), ex["slot"]))
+        unit = e.get("unit", {})
+        out.append("     %s, %s, %d," % (cstr(ex["formula"]), cstr(ex["role"]), ex["slot"]))
+        out.append("     %s, %s, %s}," % (cstr(e["group"]), cstr(unit.get("de", "")), cstr(unit.get("en", ""))))
     out += ["};", "",
             "inline constexpr int kReferenceCatalogSize = static_cast<int>(sizeof(kReferenceCatalog) / sizeof(kReferenceCatalog[0]));", "",
             "// Entry for a name as typed in a formula (k12 -> k, m3 -> m, s2 -> s, morph2 -> morph), or nullptr.",
@@ -181,7 +198,7 @@ def make_index(entries, groups, lang):
 def build():
     groups, entries = load()
     byname = {e["name"]: e for e in entries}
-    files = {HEADER: make_header(entries)}
+    files = {HEADER: make_header(groups, entries)}
     for lang in LANGS:
         d = os.path.join(HELP, lang, "reference")
         files[os.path.join(d, "index.md")] = make_index(entries, groups, lang)

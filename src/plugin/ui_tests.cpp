@@ -824,6 +824,7 @@ void formulaEditorTests()
         CHECK (f.keyPressed (juce::KeyPress (juce::KeyPress::upKey)) && assist.completionPopup().selected() == 0);
         CHECK (f.keyPressed (escKey));
         CHECK (! assist.popupVisible() && f.getText() == "si");
+        CHECK (f.keyPressed (tabKey) && f.getText() == "si");  // no popup: Tab is consumed, not passed to the host
         typeInto (f, "n");
         CHECK (assist.popupVisible());  // typing opens it again
         replaceFormula (osc, "2 * cl");

@@ -252,6 +252,9 @@ bool FormulaEditor::keyPressed (const juce::KeyPress& k)
         return true;
     if (assist != nullptr && assist->handleKey (*this, k))
         return true;
+    // Tab never leaves the field: an unhandled key goes back to the host, and Live uses Tab to switch its own view.
+    if (k.getKeyCode() == juce::KeyPress::tabKey)
+        return true;
     if (onTouched)
         onTouched();
     const bool handled = juce::TextEditor::keyPressed (k);

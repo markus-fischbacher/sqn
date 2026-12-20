@@ -36,6 +36,7 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
             if (! refreshing)
                 toDoc (proc, sqn::SetSetting { setting, static_cast<double> (combo.getSelectedId() - 1) }, reportError);
         };
+        combo.setTooltip (text);
         addAndMakeVisible (combo);
     }
     else
@@ -46,6 +47,7 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
         slider_.setTextValueSuffix (suffix);
         slider_.setNumDecimalPlacesToDisplay (si.integer ? 0 : 2);
         slider_.setDoubleClickReturnValue (true, si.def);
+        slider_.setTooltip (text + " (" + juce::String (si.min) + " … " + juce::String (si.max) + suffix + "). " + tr ("Doppelklick: Standardwert", "Double-click: default value"));
         slider_.onDragStart = [this] { proc.beginEdit(); };
         slider_.onDragEnd = [this] { proc.endEdit(); };
         slider_.onValueChange = [this, reportError]
@@ -71,7 +73,7 @@ void SettingControl::refresh()
 void SettingControl::resized()
 {
     auto r = getLocalBounds();
-    label.setBounds (r.removeFromLeft (juce::jmin (130, getWidth() / 3)));
+    label.setBounds (r.removeFromLeft (juce::jmin (150, getWidth() * 45 / 100)));
     (choices_ ? static_cast<juce::Component&> (combo) : static_cast<juce::Component&> (slider_)).setBounds (r.reduced (0, 2));
 }
 
@@ -106,6 +108,7 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     if (! rotary)
         slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
     slider.setNumDecimalPlacesToDisplay (3);
+    slider.setTooltip (tr ("Ziehen ändert den Wert, Doppelklick setzt ihn zurück. Namen ändern: Doppelklick auf den Namen.", "Drag to change, double-click to reset. To rename: double-click the name."));
     slider.onDragStart = [this] { proc.beginEdit(); };
     slider.onDragEnd = [this] { proc.endEdit(); };
     slider.onValueChange = [this, reportError]

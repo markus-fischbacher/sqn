@@ -17,6 +17,8 @@ public:
     juce::String labelText() const { return label.getText(); }
     void resized() override;
     juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
+    juce::ComboBox* comboBox() { return choices_ ? &combo : nullptr; }  // tests
+    sqn::Setting settingId() const { return setting; }
     static constexpr int kHeight = 28;
 
 private:
@@ -35,6 +37,7 @@ class ParamControl : public juce::Component
 public:
     ParamControl (SqnProcessor&, sqn::ParamKind, int index, bool rotary, std::function<void (const sqn::CommandResult&)> reportError);
     void refresh();
+    juce::Label& captionLabel() { return caption; }  // tests: the name that a double-click edits
     void resized() override;
     static constexpr int kRowHeight = 28;
 
@@ -54,6 +57,8 @@ public:
     SoundPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
     void refresh();
     juce::String voicesLabelText() const { return voices->labelText(); }
+    ParamControl* macro (int i) { return macros[i]; }  // tests
+    SettingControl* setting (sqn::Setting s) { for (auto* c : settings) if (c->settingId() == s) return c; return nullptr; }
     void resized() override;
     static constexpr int kPreferredHeight = 22 + 2 * 88 + 6 + 22 + 12 * SettingControl::kHeight + 8;
 
@@ -71,6 +76,7 @@ public:
     KnobPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
     void refresh();
     int shownKnobs() const { return rows.size(); }
+    ParamControl* row (int i) { return rows[i]; }  // tests
     void resized() override;
 
 private:

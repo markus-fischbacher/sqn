@@ -136,6 +136,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 
     soundView.setViewedComponent (&sound, false);
     soundView.setScrollBarsShown (true, false);
+    soundView.setScrollBarThickness (14);  // content below the fold must be easy to see at the minimum size
+    slotView.setScrollBarThickness (14);
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
@@ -170,27 +172,47 @@ void SqnEditor::paint (juce::Graphics& g)
     g.drawHorizontalLine (getHeight() - 30, 0.0f, static_cast<float> (getWidth()));
 }
 
+void SqnEditor::paintOverChildren (juce::Graphics& g)
+{
+    if (juce::Time::getMillisecondCounterHiRes() >= sizeShownUntil)
+        return;
+    const auto text = juce::String (getWidth()) + juce::String (juce::CharPointer_UTF8 (" \xc3\x97 ")) + juce::String (getHeight());
+    auto r = juce::Rectangle<int> (86, 22).withCentre ({ getWidth() / 2, getHeight() / 2 });
+    g.setColour (ui::col::panel.withAlpha (0.92f));
+    g.fillRoundedRectangle (r.toFloat(), 4.0f);
+    g.setColour (ui::col::accent);
+    g.drawRoundedRectangle (r.toFloat(), 4.0f, 1.0f);
+    g.setColour (ui::col::text);
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawText (text, r, juce::Justification::centred);
+}
+
 void SqnEditor::resized()
 {
+    if (isShowing())
+        sizeShownUntil = juce::Time::getMillisecondCounterHiRes() + 1200.0;
     auto r = getLocalBounds();
     auto head = r.removeFromTop (48).reduced (10, 6);
     auto name = head.removeFromLeft (150);
     title.setBounds (name.removeFromTop (26));
     subtitle.setBounds (name);
     head.removeFromLeft (8);
-    presetButton.setBounds (head.removeFromLeft (190).reduced (0, 5));
+    // At the minimum width (800) the header is tight: the buttons and the meter get narrower so "Master" keeps room (found by sqn_ui_tests).
+    const bool narrow = getWidth() < 900;
+    presetButton.setBounds (head.removeFromLeft (narrow ? 140 : 190).reduced (0, 5));
     head.removeFromLeft (6);
-    undoButton.setBounds (head.removeFromLeft (62).reduced (0, 5));
+    undoButton.setBounds (head.removeFromLeft (narrow ? 58 : 62).reduced (0, 5));
     head.removeFromLeft (4);
-    redoButton.setBounds (head.removeFromLeft (62).reduced (0, 5));
+    redoButton.setBounds (head.removeFromLeft (narrow ? 58 : 62).reduced (0, 5));
     head.removeFromLeft (4);
-    referenceButton.setBounds (head.removeFromLeft (84).reduced (0, 5));
+    referenceButton.setBounds (head.removeFromLeft (narrow ? 80 : 84).reduced (0, 5));
     lamp.setBounds (head.removeFromRight (20).reduced (0, 8));
-    meter.setBounds (head.removeFromRight (130));
+    meter.setBounds (head.removeFromRight (narrow ? 60 : 130));
     head.removeFromRight (10);
     master.setBounds (head.removeFromRight (juce::jmin (300, head.getWidth())).withHeight (ui::SettingControl::kHeight).withY (head.getY() + 5));
 
     auto foot = r.removeFromBottom (30).reduced (10, 3);
+    foot.removeFromRight (18);  // the window's resize grip sits in the corner: keep the message clear of it
     cost.setBounds (foot.removeFromRight (juce::jmin (360, foot.getWidth() / 2)));
     if (helpButton.isVisible())
         helpButton.setBounds (foot.removeFromRight (60));
@@ -310,6 +332,12 @@ void SqnEditor::showMessage (const juce::String& text)
 void SqnEditor::timerCallback()
 {
     meter.update (proc.takePeak(), 1.0f / 30.0f);
+    if (sizeShownUntil > 0.0)
+    {
+        repaint();  // draws the size, and once more to remove it
+        if (juce::Time::getMillisecondCounterHiRes() >= sizeShownUntil)
+            sizeShownUntil = 0.0;
+    }
     if (proc.takeClip() && ! lamp.lit)
     {
         lamp.lit = true;
@@ -379,40 +407,54 @@ void SqnEditor::showHelpFile (const std::string& file, const juce::String& pageT
 }
 
 // Reference: the index first, then every entry (short text as the menu line), grouped like the index.
-void SqnEditor::referenceMenu()
+juce::PopupMenu SqnEditor::buildReferenceMenu()
 {
     juce::PopupMenu m;
     m.addItem (1, ui::tr ("Übersicht", "Overview"));
     m.addSeparator();
-    const int firstId = 2;
     for (const char* kind : { "function", "stateful", "input", "constant" })
     {
         juce::PopupMenu sub;
         for (int i = 0; i < sqn::kReferenceCatalogSize; ++i)
             if (std::string (sqn::kReferenceCatalog[i].kind) == kind)
-                sub.addItem (firstId + i, juce::String::fromUTF8 (sqn::kReferenceCatalog[i].display));
+                sub.addItem (kReferenceFirstId + i, juce::String::fromUTF8 (sqn::kReferenceCatalog[i].display));
         const juce::String name = std::string (kind) == "function" ? ui::tr ("Funktionen", "Functions")
                                 : std::string (kind) == "stateful" ? ui::tr ("Mit Zustand", "With state")
                                 : std::string (kind) == "input"    ? ui::tr ("Eingänge", "Inputs")
                                                                    : ui::tr ("Konstanten", "Constants");
         m.addSubMenu (name, sub);
     }
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&referenceButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int r) {
+    return m;
+}
+
+std::string SqnEditor::referenceChoiceFile (int r) const
+{
+    if (r == 1)
+        return "reference/index.md";
+    return std::string ("reference/") + sqn::kReferenceCatalog[r - kReferenceFirstId].name + ".md";
+}
+
+bool SqnEditor::hasHelpPage (const std::string& file)
+{
+    const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
+    for (int i = 0; i < sqn_help::kPageCount; ++i)
+        if (file == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
+            return true;
+    return false;
+}
+
+void SqnEditor::referenceMenu()
+{
+    buildReferenceMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&referenceButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int r) {
         if (safe == nullptr || r == 0)
             return;
-        if (r == 1)
-            safe->showHelpFile ("reference/index.md", ui::tr ("Referenz", "Reference"));
-        else
-        {
-            const auto& e = sqn::kReferenceCatalog[r - firstId];
-            safe->showHelpFile (std::string ("reference/") + e.name + ".md", juce::String::fromUTF8 (e.display));
-        }
+        const juce::String pageTitle = r == 1 ? ui::tr ("Referenz", "Reference") : juce::String::fromUTF8 (sqn::kReferenceCatalog[r - kReferenceFirstId].display);
+        safe->showHelpFile (safe->referenceChoiceFile (r), pageTitle);
     });
 }
 
-void SqnEditor::presetMenu()
+juce::PopupMenu SqnEditor::buildPresetMenu()
 {
-    slots.flush();
     juce::PopupMenu m;
     int id = 1;
     for (const auto& p : sqn::builtinPresets())
@@ -420,20 +462,30 @@ void SqnEditor::presetMenu()
     m.addSeparator();
     m.addItem (100, ui::tr ("Patch aus Datei laden …", "Load patch from file …"));
     m.addItem (101, ui::tr ("Patch in Datei speichern …", "Save patch to file …"));
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int result)
+    return m;
+}
+
+void SqnEditor::applyPresetChoice (int result)
+{
+    if (result == 100)
+        loadFile();
+    else if (result == 101)
+        saveFile();
+    else
     {
-        if (safe == nullptr || result == 0)
-            return;
-        if (result == 100)
-            safe->loadFile();
-        else if (result == 101)
-            safe->saveFile();
-        else
-        {
-            const auto& list = sqn::builtinPresets();
-            if (result >= 1 && result <= static_cast<int> (list.size()))
-                safe->showMessage (safe->proc.execute (sqn::makeSetPatch (list[static_cast<size_t> (result - 1)].doc)));  // undoable
-        }
+        const auto& list = sqn::builtinPresets();
+        if (result >= 1 && result <= static_cast<int> (list.size()))
+            showMessage (proc.execute (sqn::makeSetPatch (list[static_cast<size_t> (result - 1)].doc)));  // undoable
+    }
+}
+
+void SqnEditor::presetMenu()
+{
+    slots.flush();
+    buildPresetMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int result)
+    {
+        if (safe != nullptr && result != 0)
+            safe->applyPresetChoice (result);
     });
 }
 

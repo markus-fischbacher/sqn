@@ -4,3 +4,6 @@ build-*/
 .vscode/
 .idea/
 out/
+
+# Claude Code agent worktrees
+.claude/worktrees/

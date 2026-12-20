@@ -17,9 +17,11 @@
 
 namespace sqn {
 
-// The "version hint" that VST3 and AU get with every parameter ID (JUCE ParameterID). Raise it only together with
-// a new parameter set that needs it; today every parameter is version 1.
-inline constexpr int kHostParamVersion = 1;
+// The "version hint" that VST3 and AU get with every parameter ID (JUCE ParameterID). Why it is the position in the
+// list (1, 2, 3 ...): the AU wrapper does NOT list parameters in our order but sorts them by version hint first and by
+// the ID hash second (found by sqn_host_tests: with one hint for all, Live and Logic got k1..k9 before the macros).
+// A distinct, ascending hint per position gives the DAW order below in AU as well. Appended parameters get the next
+// number; a released parameter keeps its hint forever (it is part of the frozen contract with the ID).
 
 enum class HostParamKind : uint8_t {
     Macro,  // m1..m8, document macros (0..1)
@@ -33,6 +35,7 @@ struct HostParamSpec {
     std::string defaultName;  // shown as long as the document has no name for it; at most kMaxKnobNameChars
     HostParamKind kind;
     int index;  // Macro, Knob: 0-based; Xy: 0 = x, 1 = y; Fixed: the Setting
+    int version = 0;  // version hint = position in the list + 1, set by hostParamSpecs()
 };
 
 // All host parameters in DAW order: 8 macros, 2 XY, the fixed ones, 64 knobs.

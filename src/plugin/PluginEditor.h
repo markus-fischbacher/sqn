@@ -31,6 +31,8 @@ public:
 };
 }
 
+inline constexpr int kReferenceFirstId = 2;  // menu id of the first reference entry (1 = overview)
+
 class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer
 {
 public:
@@ -38,6 +40,7 @@ public:
     ~SqnEditor() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;  // the size, shown briefly while the window is resized
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
 
@@ -49,10 +52,19 @@ public:
     // For the smoke test (and nothing else): the parts of the UI, and an immediate refresh instead of the queued one.
     ui::SlotList& slotList() { return slots; }
     ui::KnobPanel& knobPanel() { return knobs; }
+    ui::SoundPanel& soundPanel() { return sound; }
     juce::String statusText() const { return status.getText(); }
     juce::String costText() const { return cost.getText(); }
     juce::String voicesLabelText() const { return sound.voicesLabelText(); }
     void refreshNow() { cancelPendingUpdate(); handleAsyncUpdate(); }
+    juce::PopupMenu buildPresetMenu();
+    void applyPresetChoice (int menuId);
+    juce::PopupMenu buildReferenceMenu();
+    std::string referenceChoiceFile (int menuId) const;  // "reference/clamp.md"
+    static bool hasHelpPage (const std::string& file);  // embedded, in the UI language
+    std::string statusHelpFile() const { return statusHasHelp ? sqn::helpPageFile (statusHelp) : std::string(); }
+    bool helpButtonVisible() const { return helpButton.isVisible(); }
+    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler
 
 private:
     void documentChanged (const sqn::ChangeInfo&) override { triggerAsyncUpdate(); }
@@ -92,6 +104,7 @@ private:
     bool statusHasHelp = false;
     juce::String transient;
     double transientUntil = 0.0;
+    double sizeShownUntil = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnEditor)
 };

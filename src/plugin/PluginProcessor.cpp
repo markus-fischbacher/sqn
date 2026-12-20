@@ -17,7 +17,7 @@ float initialNorm (const sqn::HostParamSpec& s)
 }
 
 SqnParam::SqnParam (const sqn::HostParamSpec& s)
-    : juce::AudioParameterFloat (juce::ParameterID { s.id, sqn::kHostParamVersion }, s.defaultName,
+    : juce::AudioParameterFloat (juce::ParameterID { s.id, s.version }, s.defaultName,
                                  juce::NormalisableRange<float> (0.0f, 1.0f), initialNorm (s)),
       spec (s),
       displayName (s.defaultName)

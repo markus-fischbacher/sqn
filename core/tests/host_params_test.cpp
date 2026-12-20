@@ -41,6 +41,7 @@ int main() {
     int macros = 0, knobs = 0;
     for (const HostParamSpec& s : specs) {
         CHECK(seen.insert(s.id).second);
+        CHECK(s.version == static_cast<int>(seen.size()));  // AU orders by version hint: one ascending number per position
         CHECK(static_cast<int>(s.defaultName.size()) <= kMaxKnobNameChars && !s.defaultName.empty());
         CHECK(static_cast<int>(s.kind) >= static_cast<int>(last));
         last = s.kind;
@@ -51,7 +52,6 @@ int main() {
         if (s.kind == HostParamKind::Fixed) CHECK(s.index >= 0 && s.index < kSettingCount);
     }
     CHECK(macros == kNumMacros && knobs == kNumKnobs);
-    CHECK(kHostParamVersion == 1);
 
     // Fixed settings map linearly onto their range.
     CHECK(settingFromNorm(Setting::GlideTime, 0.0f) == settingInfo(Setting::GlideTime).min);

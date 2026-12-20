@@ -16,7 +16,7 @@ juce::String roleText (sqn::Role r)
         case sqn::Role::Filter: return "Filter";
         case sqn::Role::Shaper: return tr ("Shaper (Verzerrer)", "Shaper (distortion)");
         case sqn::Role::Gate: return "Gate";
-        case sqn::Role::NoteIndex: return tr ("Note-Index (Stufe in der Skala)", "Note-Index (scale step)");
+        case sqn::Role::NoteIndex: return tr ("Note-Index (Skalenstufe)", "Note-Index (step)");
     }
     return {};
 }
@@ -165,15 +165,18 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     styleLabel (osLabel, 12.0f);
     oversample.addItem (tr ("Automatisch", "Automatic"), 1);
     oversample.addItem (tr ("Aus (1×)", "Off (1×)"), 2);
-    oversample.addItem ("2×", 3);
-    oversample.addItem ("4×", 4);
-    oversample.addItem ("8×", 5);
+    oversample.addItem (juce::String::fromUTF8 ("2×"), 3);  // plain "2×" in a char* literal would be read as Latin-1 and show as "2Ã—"
+    oversample.addItem (juce::String::fromUTF8 ("4×"), 4);
+    oversample.addItem (juce::String::fromUTF8 ("8×"), 5);
     static constexpr int factors[] = { 0, 1, 2, 4, 8 };
     oversample.onChange = [this]
     {
         if (! refreshing)
             run (sqn::SetSlotOption { id_, sqn::SlotOption::Oversample, factors[juce::jlimit (0, 4, oversample.getSelectedId() - 1)] });
     };
+    role.setTooltip (tr ("Rolle des Slots: was die Formel im Klang macht", "Role of the slot: what its formula does in the sound"));
+    pitch.setTooltip (tr ("Welcher Pitch-Slot die Tonhöhe für diesen Oszillator liefert", "Which Pitch slot drives this oscillator"));
+    oversample.setTooltip (tr ("Überabtastung gegen Aliasing: höher klingt sauberer und kostet Rechenzeit", "Oversampling against aliasing: higher sounds cleaner and costs CPU time"));
     adaa.setButtonText ("ADAA");
     adaa.setTooltip (tr ("Weniger Aliasing bei tanh und clamp", "Less aliasing for tanh and clamp"));
     adaa.onClick = [this]
@@ -343,6 +346,7 @@ SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResul
     : proc (p), reportError (std::move (re)), showHelp (std::move (sh)), shortcut (std::move (sc))
 {
     add.setButtonText (tr ("+ Slot hinzufügen", "+ Add slot"));
+    add.setTooltip (tr ("Neuen Slot am Ende der Liste anhängen", "Append a new slot at the end of the list"));
     add.onClick = [this]
     {
         flush();

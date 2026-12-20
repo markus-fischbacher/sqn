@@ -48,10 +48,11 @@ Bitte prüfen. Jede Entscheidung ist änderbar, die Fundstelle steht dabei.
 19. **Aliasing: 4× reicht** (Maxx, Hörtest 20.12.2026). Schlechtester Fall bei `tanh(27·x)`: 4× −49,3 dB, 8× −64,7 dB. Die automatische Regel bleibt (1×/2×/4×, nie automatisch 8×); ein **60-dB-Ziel gilt nicht**. Der Regressionstest (höchstens 1 dB schlechter) bleibt.
 20. **Bass A, Pad A, Arp A:** die aktuellen Werte bleiben (Bass: k2 = 36, k3 = 6, k4 = 12, Resonanz 0,35; Pad: k1 = 44, k2 = 14, k3 = 0,2, Resonanz 0,15; Arp: Moll, 7 von 16, Stufen 0 2 4 6 7 6 4 2). Maxx, Hörtest 20.12.2026.
 21. **Knackser beim Stimmenklau:** ok, nichts gehört (Maxx, Hörtest 20.12.2026).
+22. **Limiter abschaltbar:** Patch-Einstellung `limiter`, Standard an, kein Host-Parameter (Maxx, 20.12.2026). Umschalten blendet in 10 ms über. Die Datei enthält das Feld nur, wenn der Limiter aus ist; Patches ohne Feld bleiben an. Bei den Werks-Presets (−18 LUFS) greift er nicht. SPEC 1.0.8, PR #53.
 
 ### Offen
 
-- ~~Dein Hörtest~~ **entschieden am 20.12.2026** (Pegel, Aliasing, Bass, Pad, Arp, Knackser): Entscheidungen 18 bis 21.
+- ~~Dein Hörtest~~ **entschieden am 20.12.2026** (Pegel, Aliasing, Bass, Pad, Arp, Knackser): Entscheidungen 18 bis 21; Limiter-Schalter: Entscheidung 22.
 - **Test in Live (VST3 und AU), danach Logic (AU)**, dann Eintrag in `PLAN.md` (Gate-Tabelle, Stand-Block) und erst dann gilt Phase 1 als bestanden.
 - Die **Kosten-Gewichte** auf einem ruhigen Rechner noch einmal messen, bevor die Beta kommt (die Messung lief auf einem Rechner, der parallel baute).
 - **`-Wconversion`-Aufräumen** im Kern.

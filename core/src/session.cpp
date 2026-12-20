@@ -61,6 +61,11 @@ Session::Session(Document initial, PatchExchange* exchange, size_t maxHistory)
     compileAndPublish();
 }
 
+void Session::setSynth(Synth* synth) {
+    synth_ = synth;
+    if (synth_) applyEngineSettings(doc_, *synth_);
+}
+
 void Session::addListener(Listener* l) {
     if (l && std::find(listeners_.begin(), listeners_.end(), l) == listeners_.end()) listeners_.push_back(l);
 }
@@ -130,6 +135,7 @@ void Session::commit(Cause cause, uint32_t mask) {
     ++revision_;
     compileAndPublish();
     if (signature(status_) != before) mask |= ChangeStatus;
+    if (synth_ && (mask & ChangeSettings)) applyEngineSettings(doc_, *synth_);
     const ChangeInfo info{revision_, cause, mask};
     notifying_ = true;
     const std::vector<Listener*> copy = listeners_;

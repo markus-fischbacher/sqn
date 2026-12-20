@@ -57,3 +57,4 @@ Jede Meldung von Parser, Prüfer und Befehlsschicht hat eine feste ID. Die ID ä
 | [SQN-C018](SQN-C018.md) | Befehl während einer Änderungsmeldung |
 | [SQN-C019](SQN-C019.md) | Patch ungültig |
 | [SQN-C020](SQN-C020.md) | Befehlsgruppe zu groß |
+| [SQN-C021](SQN-C021.md) | Slot wird gelesen |

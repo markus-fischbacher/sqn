@@ -498,7 +498,7 @@ void testStructure() {
     Session c(basicDoc());
     CHECK(c.execute(SetFormula{2, "s1 * 0.5"}).ok);
     CHECK(c.execute(MoveSlot{1, 1}).errors[0].code == "SQN-C007");
-    CHECK(c.execute(RemoveSlot{1}).errors[0].code == "SQN-C007");  // slot 2 would become s1 and read itself
+    CHECK(c.execute(RemoveSlot{1}).errors[0].code == "SQN-C021");  // slot 2 reads it
     CHECK(c.execute(AddSlot{0, 0, {}}).ok);                          // inserting on the left moves the reader right, s1 stays a read to the left
     // A formula that already reads to the right is not made worse and not blamed: it is stored with an error.
     Session f(basicDoc());
@@ -537,6 +537,86 @@ void testStructure() {
     CHECK(w.document() == old);
     w.redo();
     CHECK(w.execute(AddSlot{}).ok && w.document().slots.back().id > w.document().slots[0].id);
+}
+
+// Moving, inserting and removing slots must not change what a formula reads: only the digits of `sN` change.
+void testSlotRewrite() {
+    PatchDef p;
+    p.slots = {{Role::Pitch, "t", -1}, {Role::Osc, "sin1(ph)", -1}, {Role::Amp, "  s2*  s1 + s2", -1}};
+    Session s(fromPatchDef(p));
+    const Document d0 = s.document();
+    CHECK(s.execute(MoveSlot{1, 1}).ok);  // Pitch behind Osc
+    CHECK(s.document().slots[2].formula == "  s1*  s2 + s1");
+    s.undo();
+    CHECK(s.document() == d0 && s.document().slots[2].formula == "  s2*  s1 + s2");
+    CHECK(s.execute(AddSlot{0, 0, SlotDoc{0, "", Role::Filter, "1.0", 0, 1, true}}).ok);
+    CHECK(s.document().slots[3].formula == "  s3*  s2 + s3");
+    s.undo();
+    CHECK(s.document() == d0);
+    // Delete: refused while another formula reads the slot, and it names the readers.
+    auto r = s.execute(RemoveSlot{2});
+    CHECK(!r.ok && r.errors[0].code == "SQN-C021" && r.errors[0].args[1] == "3" && s.document() == d0);
+    CHECK(s.execute(RemoveSlot{3}).ok);
+    // Unreferenced slot in front of a reader: the reader's numbers follow.
+    PatchDef q;
+    q.slots = {{Role::Filter, "1.0", -1}, {Role::Osc, "sin1(ph)", -1}, {Role::Amp, "s2", -1}};
+    Session t(fromPatchDef(q));
+    CHECK(t.execute(RemoveSlot{1}).ok && t.document().slots[1].formula == "s1");
+    t.undo();
+    CHECK(t.document().slots[2].formula == "s2");
+    // The sound stays the same when slots are moved around (Pitch slot moved away and back).
+    const uint64_t h = renderHash(d0);
+    Session m(d0);
+    CHECK(m.execute(MoveSlot{1, 1}).ok && renderHash(m.document()) == h);
+}
+
+uint64_t twoNotes(Synth& syn) {
+    std::vector<float> l(256), r(256);
+    uint64_t h = 1469598103934665603ull;
+    for (int b = 0; b < 40; ++b) {
+        if (b == 0) syn.noteOn(48, 0.8f);
+        if (b == 5) syn.noteOn(55, 0.8f);
+        syn.process(l.data(), r.data(), 256);
+        for (int i = 0; i < 256; ++i) {
+            uint32_t w;
+            std::memcpy(&w, &l[static_cast<size_t>(i)], 4);
+            h = (h ^ w) * 1099511628211ull;
+        }
+    }
+    return h;
+}
+
+void testEngineSettings() {
+    Document doc = basicDoc();
+    auto make = [&](Synth& syn) {
+        syn.prepare(48000.0);
+        syn.setPatch(compilePatch(toPatchDef(doc)).patch);
+    };
+    Synth plain, viaSession, manual;
+    make(plain);
+    make(viaSession);
+    make(manual);
+    Session s(doc);
+    s.setSynth(&viaSession);
+    CHECK(s.execute(SetSetting{Setting::TuningA4, 432.0}).ok);
+    CHECK(s.execute(SetSetting{Setting::VoiceMode, 1}).ok);
+    CHECK(s.execute(SetSetting{Setting::Polyphony, 4}).ok);
+    CHECK(s.execute(SetSetting{Setting::GlideTime, 0.2}).ok && s.execute(SetSetting{Setting::PitchBendRange, 12}).ok);
+    manual.setTuning(432.0f);
+    manual.setVoiceMode(VoiceMode::Mono);
+    manual.setPolyphony(4);
+    manual.setGlideTime(0.2f);
+    manual.setPitchBendRange(12.0f);
+    const uint64_t hp = twoNotes(plain), hs = twoNotes(viaSession), hm = twoNotes(manual);
+    CHECK(hs == hm && hs != hp);
+    // Undo everything: back to the engine defaults.
+    for (int i = 0; i < 5; ++i) s.undo();
+    Synth back;
+    make(back);
+    s.setSynth(&back);  // attaching applies the current (default) settings at once
+    CHECK(twoNotes(back) == hp);
+    CHECK(!s.execute(SetSetting{Setting::TuningA4, 500.0}).ok && !s.execute(SetSetting{Setting::Polyphony, 33.0}).ok);
+    CHECK(settingInfo(Setting::Polyphony).def == 16 && settingInfo(Setting::PitchBendRange).def == 2 && settingInfo(Setting::TuningA4).def == 440);
 }
 
 struct Spy : Listener {
@@ -609,6 +689,8 @@ int main() {
     std::printf("structure, listeners\n");
     testStructure();
     testListeners();
+    testSlotRewrite();
+    testEngineSettings();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

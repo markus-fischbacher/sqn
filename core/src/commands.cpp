@@ -22,8 +22,8 @@ Command snapshotSlots(const Document& d) { return ReplaceSlots{d.slots, d.bindin
 std::unordered_set<SlotId> forwardReaders(const Document& d) {
     std::unordered_set<SlotId> out;
     for (size_t i = 0; i < d.slots.size(); ++i)
-        for (int n : scanFormula(d.slots[i].formula).slotReads)
-            if (n > static_cast<int>(i)) out.insert(d.slots[i].id);
+        for (const auto& r : scanFormula(d.slots[i].formula).slotReads)
+            if (r.n > static_cast<int>(i)) out.insert(d.slots[i].id);
     return out;
 }
 
@@ -35,6 +35,14 @@ bool affectsChain(const Command& c) {
         for (const Command& x : *b->items)
             if (affectsChain(x)) return true;
     return false;
+}
+
+// After the slots changed position: every formula keeps pointing at the same slots. `newIndexOf[i]` is the new index of
+// the slot that was at old index i (-1 = removed). Only digits of `sN` change; the rest of the text stays as typed.
+void remapFormulas(Document& d, const std::vector<int>& newIndexOf) {
+    std::vector<int> map(newIndexOf.size() + 1, 0);
+    for (size_t i = 0; i < newIndexOf.size(); ++i) map[i + 1] = newIndexOf[i] + 1;
+    for (SlotDoc& s : d.slots) s.formula = remapSlotReads(s.formula, map);
 }
 
 struct Applier {
@@ -86,15 +94,32 @@ struct Applier {
         s.id = c.id != 0 ? c.id : d.nextSlotId;
         d.nextSlotId = std::max(d.nextSlotId, s.id + 1);
         resolved = AddSlot{s.id, index, s};
-        inverse = RemoveSlot{s.id};
+        inverse = snapshotSlots(d);  // exact texts, also for reads beyond the last slot that remapping leaves alone
+        std::vector<int> moved(static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i) moved[static_cast<size_t>(i)] = i < index ? i : i + 1;
+        remapFormulas(d, moved);
         d.slots.insert(d.slots.begin() + index, std::move(s));
         return true;
     }
     bool operator()(const RemoveSlot& c) {
         const int i = d.slotIndex(c.slot);
         if (i < 0) return noSlot(c.slot);
+        // Other slots that read it would silently read something else: refuse and say who.
+        std::string readers;
+        for (size_t k = 0; k < d.slots.size(); ++k)
+            if (static_cast<int>(k) != i)
+                for (const auto& r : scanFormula(d.slots[k].formula).slotReads)
+                    if (r.n == i + 1) {
+                        readers += (readers.empty() ? "" : ", ") + std::to_string(d.slots[k].id);
+                        break;
+                    }
+        if (!readers.empty()) return fail(ErrorId::CmdSlotReferenced, {std::to_string(c.slot), readers});
         inverse = snapshotSlots(d);
+        std::vector<int> moved(d.slots.size());
+        for (size_t k = 0; k < moved.size(); ++k) moved[k] = static_cast<int>(k) < i ? static_cast<int>(k) : static_cast<int>(k) - 1;
+        moved[static_cast<size_t>(i)] = -1;
         d.slots.erase(d.slots.begin() + i);
+        remapFormulas(d, moved);
         std::erase_if(d.bindings, [&](const ConstBinding& b) { return b.slot == c.slot; });
         return true;
     }
@@ -104,9 +129,18 @@ struct Applier {
         const int n = static_cast<int>(d.slots.size());
         if (c.toIndex < 0 || c.toIndex >= n) return fail(ErrorId::CmdIndexOutOfRange, {std::to_string(c.toIndex), std::to_string(n - 1)});
         inverse = MoveSlot{c.slot, i};
+        std::vector<int> moved(static_cast<size_t>(n));
+        for (int k = 0; k < n; ++k) {
+            int to = k;
+            if (k == i) to = c.toIndex;
+            else if (i < c.toIndex && k > i && k <= c.toIndex) to = k - 1;
+            else if (i > c.toIndex && k < i && k >= c.toIndex) to = k + 1;
+            moved[static_cast<size_t>(k)] = to;
+        }
         SlotDoc s = std::move(d.slots[static_cast<size_t>(i)]);
         d.slots.erase(d.slots.begin() + i);
         d.slots.insert(d.slots.begin() + c.toIndex, std::move(s));
+        remapFormulas(d, moved);
         return true;
     }
     bool operator()(const SetFormula& c) {

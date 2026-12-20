@@ -61,7 +61,12 @@ struct ConstBinding {
 
 // Patch-wide numeric settings. To add one: a new enumerator before Count, a row in settingTable(), and the mapping
 // in toPatchDef(). Nothing else (commands, undo, validation, notification all go through the table).
-enum class Setting : uint8_t { Unison, UnisonDetuneCents, UnisonWidth, FilterResonance, Count };
+// The last five go to the Synth (applyEngineSettings), with the same ranges as its setters.
+enum class Setting : uint8_t {
+    Unison, UnisonDetuneCents, UnisonWidth, FilterResonance,
+    Polyphony, VoiceMode, GlideTime, PitchBendRange, TuningA4,  // VoiceMode: 0 Poly, 1 Mono, 2 Legato
+    Count
+};
 inline constexpr int kSettingCount = static_cast<int>(Setting::Count);
 
 struct SettingInfo {
@@ -97,11 +102,20 @@ Document fromPatchDef(const PatchDef& p);  // for presets and tests: new slot id
 // The effective formula text of a slot after constant binding.
 std::string effectiveFormula(const Document& d, const SlotDoc& s);
 
+// Pushes the document's engine settings (voices, mode, glide, pitch bend, A4) into a Synth. Message thread; the Synth
+// setters are atomics. Session::setSynth() calls this after every change.
+void applyEngineSettings(const Document& d, Synth& synth);
+
+// Rewrites every `sN` in `text` to `map[N]` (N = 1..map.size()-1; other N stay). Only the digit changes, all other
+// characters of the text are kept as typed.
+std::string remapSlotReads(const std::string& text, const std::vector<int>& map);
+
 // Where numbers and slot reads are in a formula text (the same tokens the parser sees, but tolerant of errors).
 struct FormulaScan {
     struct Span { int pos, len; };
     std::vector<Span> literals;  // numeric literals, left to right
-    std::vector<int> slotReads;  // N for every `sN` identifier (1-based)
+    struct Read { int pos, n; };
+    std::vector<Read> slotReads;  // every `sN` identifier: position and N (1-based)
 };
 FormulaScan scanFormula(std::string_view text);
 

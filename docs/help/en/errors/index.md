@@ -57,3 +57,4 @@ Every message from the parser, checker and command layer has a fixed ID. The ID 
 | [SQN-C018](SQN-C018.md) | Command during a change notification |
 | [SQN-C019](SQN-C019.md) | Patch not valid |
 | [SQN-C020](SQN-C020.md) | Command group too large |
+| [SQN-C021](SQN-C021.md) | Slot is read by others |

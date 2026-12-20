@@ -14,6 +14,11 @@ const SettingInfo kSettings[kSettingCount] = {
     {"unison_detune_cents", 0, 100, 0, false},
     {"unison_width", 0, 1, 0, false},
     {"filter_resonance", 0, 1, 0.2, false},
+    {"polyphony", 1, kProductPolyphony, 16, true},
+    {"voice_mode", 0, 2, 0, true},
+    {"glide_time", 0, 10, 0, false},
+    {"pitch_bend_range", 0, 24, 2, false},
+    {"tuning_a4", 400, 480, 440, false},
 };
 
 bool isIdentStart(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
@@ -92,7 +97,7 @@ FormulaScan scanFormula(std::string_view t) {
             const size_t b = i;
             while (i < t.size() && (isIdentStart(t[i]) || isDigit(t[i]))) ++i;
             // `s1`..`s8`: a read of a slot output.
-            if (i - b == 2 && t[b] == 's' && t[b + 1] >= '1' && t[b + 1] <= '8') out.slotReads.push_back(t[b + 1] - '0');
+            if (i - b == 2 && t[b] == 's' && t[b + 1] >= '1' && t[b + 1] <= '8') out.slotReads.push_back({static_cast<int>(b), t[b + 1] - '0'});
         } else if (isDigit(c) || (c == '.' && i + 1 < t.size() && isDigit(t[i + 1]))) {
             const size_t b = i;
             const bool leadingDot = c == '.';
@@ -114,6 +119,21 @@ FormulaScan scanFormula(std::string_view t) {
             ++i;
         }
     }
+    return out;
+}
+
+void applyEngineSettings(const Document& d, Synth& s) {
+    s.setPolyphony(static_cast<int>(d.setting(Setting::Polyphony)));
+    s.setVoiceMode(static_cast<VoiceMode>(static_cast<int>(d.setting(Setting::VoiceMode))));
+    s.setGlideTime(static_cast<float>(d.setting(Setting::GlideTime)));
+    s.setPitchBendRange(static_cast<float>(d.setting(Setting::PitchBendRange)));
+    s.setTuning(static_cast<float>(d.setting(Setting::TuningA4)));
+}
+
+std::string remapSlotReads(const std::string& text, const std::vector<int>& map) {
+    std::string out = text;
+    for (const auto& r : scanFormula(text).slotReads)
+        if (r.n >= 1 && r.n < static_cast<int>(map.size())) out[static_cast<size_t>(r.pos) + 1] = static_cast<char>('0' + map[static_cast<size_t>(r.n)]);
     return out;
 }
 

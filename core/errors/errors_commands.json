@@ -2,7 +2,7 @@
   "_comment": "Error IDs of the command layer (core/include/sqn/commands.h). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id (so they never collide with SQN-P). Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
   "prefix": "SQN-C",
   "id_offset": 1000,
-  "next_free": 21,
+  "next_free": 22,
   "retired": [],
   "errors": [
     {
@@ -734,6 +734,45 @@
         },
         "args": [
           "1024"
+        ]
+      }
+    },
+    {
+      "id": 21,
+      "name": "cmd_slot_referenced",
+      "params": [
+        "slot",
+        "readers"
+      ],
+      "title": {
+        "de": "Slot wird gelesen",
+        "en": "Slot is read by others"
+      },
+      "message": {
+        "de": "Slot {slot} wird von Slot {readers} gelesen und kann nicht gelöscht werden",
+        "en": "Slot {slot} is read by slot {readers} and cannot be deleted"
+      },
+      "was": {
+        "de": "Eine andere Formel benutzt die Ausgabe dieses Slots (`s1` bis `s8`). Nach dem Löschen würde sie stillschweigend einen anderen Slot lesen.",
+        "en": "Another formula uses the output of this slot (`s1` to `s8`). After deleting it, that formula would silently read a different slot."
+      },
+      "wo": {
+        "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command that caused the message was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Ändere zuerst die Formeln der genannten Slots, sodass sie diesen Slot nicht mehr lesen, und lösche dann den Slot.",
+        "en": "First change the formulas of the slots named so they no longer read this slot, then delete the slot."
+      },
+      "example": {
+        "gen": "slot_referenced",
+        "text": {
+          "de": "Slot 1 löschen, den Slot 2 mit `s1` liest",
+          "en": "Delete slot 1 that slot 2 reads with `s1`"
+        },
+        "args": [
+          "1",
+          "2"
         ]
       }
     }

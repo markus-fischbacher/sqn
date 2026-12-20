@@ -89,6 +89,10 @@ std::vector<Diagnostic> runCommandGen(const std::string& key) {
         slot(Role::Amp, "s1");
         return run(MoveSlot{1, 1});
     }
+    if (key == "slot_referenced") {
+        slot(Role::Amp, "s1");
+        return run(RemoveSlot{1});
+    }
     if (key == "name_too_long") return run(RenameParam{ParamKind::Knob, 0, std::string(15, 'a')});
     if (key == "name_bad_chars") return run(RenameParam{ParamKind::Knob, 0, "a\nb"});
     if (key == "value_nan") return run(SetParam{ParamKind::Knob, 0, NAN});

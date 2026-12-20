@@ -28,10 +28,12 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
   re-targets a later command. Ids are never reused (the counter only grows, also across undo).
 * **Knobs and macros** (`ParamDoc`): `value`, `def` (reset target), `name` (at most 14 characters, UTF-8). Their id is
   their index (`k1` = 0, `m1` = 0) and never changes. Knob values are finite and within ±1e6, macros within 0..1.
-* **Settings**: `Setting` enum + one row in `settingTable` (name, min, max, default, integer). Today: unison, unison
-  detune, unison width, filter resonance. To add one (voices, mode, glide, pitch bend, A4): an enumerator before
-  `Count`, a table row in `document.cpp`, and the mapping line in `toPatchDef()`. Commands, undo, validation and
-  notification need no change.
+* **Settings**: `Setting` enum + one row in the table in `document.cpp` (name, min, max, default, integer). Today: unison,
+  unison detune, unison width, filter resonance (go into the compiled `Patch`) and polyphony, voice mode, glide time,
+  pitch bend range, A4 (ranges and defaults as the `Synth` setters). To add one: an enumerator before `Count`, a table
+  row, and a mapping line in `toPatchDef()` or `applyEngineSettings()`. Commands, undo, validation and notification
+  need no change. `Session::setSynth(Synth*)` keeps a synth in sync with the engine settings (once at attach, then
+  after every change of settings, undo, redo, load).
 * **Constant bindings** (`ConstBinding`): stable `ConstId`, slot, `ordinal` (the n-th numeric literal in the formula,
   0-based, left to right) and a knob. At compile time that literal is replaced by `k<n>` (`effectiveFormula`).
   A knob drives at most one constant and a constant has at most one knob. Editing a formula does not touch bindings. If
@@ -48,7 +50,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | --- | --- | --- |
 | `SetPatchName` | patch name | same, old name |
 | `SetSetting` | a patch setting (integer settings are rounded) | same, old value |
-| `AddSlot` (`index` -1 = end) | inserts a slot, allocates an id | `RemoveSlot` |
+| `AddSlot` (`index` -1 = end) | inserts a slot, allocates an id | `ReplaceSlots` |
 | `RemoveSlot` | removes slot and its bindings | `ReplaceSlots` |
 | `MoveSlot` | moves a slot to an index | `MoveSlot` back |
 | `SetFormula` | formula text; errors in the text are fine | same, old text |
@@ -85,9 +87,12 @@ are too large, and chain breaks (see below).
 What is *not* invalid: formula content. A formula with a syntax error or a read of a slot to its right (SQN-P021) is
 stored; see "Broken formulas".
 
-Chain rule: `AddSlot`, `RemoveSlot`, `MoveSlot` and `ReplaceSlots` are rejected with `SQN-C007` if they would make a
-formula that was fine before read a slot to its right (`sN` with N above its own number). Slot references in formulas
-are by position and are **not rewritten** by these commands.
+Slot references: formulas read slots by position (`s1`..`s8`), so `AddSlot`, `MoveSlot` and `RemoveSlot` **rewrite
+every `sN` in all formulas** so each keeps pointing at the same slot, inside the same command (one undo step; the
+inverse restores the exact original texts). Only the digit of `sN` changes, the rest of the text stays as typed
+(`remapSlotReads`). Pitch sources are ids and need no rewrite. `RemoveSlot` of a slot that other formulas read is
+rejected with `SQN-C021`, naming the reading slots. Chain rule: `AddSlot`, `RemoveSlot`, `MoveSlot` and `ReplaceSlots`
+are also rejected with `SQN-C007` if a formula that was fine before would then read a slot to its right.
 
 | ID | Meaning |
 | --- | --- |
@@ -108,6 +113,7 @@ are by position and are **not rewritten** by these commands.
 | C018 | command issued from inside a listener notification |
 | C019 | whole patch is inconsistent (duplicate ids, ...) |
 | C020 | group too large or too deep |
+| C021 | slot is read by other formulas, cannot be deleted |
 
 IDs are stable forever (same rules as SQN-P). Source: `core/errors/errors_commands.json`; regenerate with
 `core/tools/gen_errors.py`. Every ID has an example that the catalogue test runs.
@@ -165,3 +171,11 @@ thread. Calling `execute`/`undo`/`redo`/`load` from inside a notification return
 3. New error IDs go into `errors_commands.json` with DE and EN texts and an example (`runCommandGen` in
    `error_catalog_test.cpp`); never renumber.
 4. The random-sequence test in `commands_test.cpp` must produce the command (`randomCommand`).
+
+## Planned (package 6)
+
+* Knob and macro drags recompile the whole patch today. Package 6 adds a separate lock-free block of knob and macro
+  values on the audio side and publishes those without recompiling; this interface stays.
+* `RebindConstants` command (re-match constants after a formula edit), combined with `SetFormula` in a `Batch`.
+* Per-knob range (`min`, `max` in `ParamDoc`).
+* Names are not Unicode-normalised (accepted): control characters and invalid UTF-8 are rejected, nothing more.

@@ -57,6 +57,7 @@ enum class ErrorId : uint16_t {
     CmdBusy = 1018,  // SQN-C018
     CmdBadDocument = 1019,  // SQN-C019
     CmdBatchTooLarge = 1020,  // SQN-C020
+    CmdSlotReferenced = 1021,  // SQN-C021
 };
 
 struct ErrorInfo {
@@ -337,6 +338,11 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Eine Befehlsgruppe hat höchstens {max} Befehle und ist höchstens 4 Ebenen tief",
      "A command group has at most {max} commands and is at most 4 levels deep",
      nullptr, "batch_too_large", 0, nullptr, "1024", false},
+    {ErrorId::CmdSlotReferenced, "SQN-C021", "cmd_slot_referenced", "slot|readers",
+     "Slot wird gelesen", "Slot is read by others",
+     "Slot {slot} wird von Slot {readers} gelesen und kann nicht gelöscht werden",
+     "Slot {slot} is read by slot {readers} and cannot be deleted",
+     nullptr, "slot_referenced", 0, nullptr, "1|2", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

@@ -80,6 +80,11 @@ public:
     // synchronously, so the first audio block already uses the loaded patch.
     CommandResult load(Document d);
 
+    // The Synth that gets the document's engine settings (voices, mode, glide, pitch bend, A4): once now and after
+    // every change of the settings (also undo, redo, load). Message thread; the Synth must outlive the session or be
+    // detached with nullptr.
+    void setSynth(Synth* synth);
+
     void addListener(Listener* l);
     void removeListener(Listener* l);
 
@@ -97,6 +102,7 @@ private:
 
     Document doc_;
     PatchExchange* exchange_;
+    Synth* synth_ = nullptr;
     size_t maxHistory_;
     uint64_t revision_ = 0;
     CompileStatus status_;

@@ -1,11 +1,14 @@
 // Non-visual UI logic (package 8): diagnostic texts, error ranges, used knobs, built-in presets, the Init sound level.
 #include <cmath>
+#include <fstream>
+#include <sstream>
 #include <cstdio>
 #include <set>
 #include <string>
 
 #include "sqn/engine.h"
 #include "sqn/session.h"
+#include "sqn/patch_file.h"
 #include "sqn/ui_logic.h"
 
 namespace {
@@ -102,10 +105,20 @@ void testPresets() {
         CHECK(s.status().ok());
         CHECK(validateDocument(p.doc).empty());
     }
-    CHECK(ids.count("init") == 1 && builtinPresets().size() == 4);
+    CHECK(builtinPresets().size() == 5 && builtinPresets().front().id == std::string("init"));
+    // The embedded text is the file in the repository (a stale build would differ) and the file is in canonical form.
+    for (const BuiltinPreset& p : builtinPresets()) {
+        std::ifstream f(std::string(SQN_REPO_ROOT) + "/presets/factory/" + p.id + kPatchFileExtension, std::ios::binary);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        CHECK(ss.str() == p.file);
+        CHECK(serializePatch(p.doc) == p.file);
+        CHECK(!p.doc.name.empty() && p.nameDe == p.doc.name);
+    }
 }
 
-// The Init sound makes sound at once, stays near -12 dBFS (at velocity 1, default master gain) and has no NaN.
+// The Init sound makes sound at once and has no NaN. Level: normalized to -6 dBFS at C3, velocity 100 (sqn_levels);
+// here A3 at velocity 1, so about 4 dB lower.
 void testInitLevel() {
     Synth synth;
     Session s(initDocument());
@@ -126,7 +139,7 @@ void testInitLevel() {
     const double db = 20.0 * std::log10(static_cast<double>(peak));
     std::printf("init peak: %.2f dBFS\n", db);
     CHECK(peak > 0.0f);
-    CHECK(db > -14.0 && db < -10.0);
+    CHECK(db > -14.0 && db < -2.0);
     s.setSynth(nullptr);
 }
 }  // namespace

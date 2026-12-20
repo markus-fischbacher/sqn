@@ -1,7 +1,9 @@
 // sqn_render: renders a patch offline with the real engine, writes a 32-bit float WAV and a measurement report.
 // See the usage text below. JUCE-free.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -22,13 +24,14 @@ static void usage() {
         "  --tail SEC          seconds rendered after the last note-off (default 0.667, i.e. 2 s total with the ref script)\n"
         "  --math sqn|std      math library (default sqn, the bit-identical one)\n"
         "  --approve DIR       write the reference reports (hash + numbers) of all reference patches into DIR\n"
+        "  --presets DIR       with --approve: also one report factory-<file name>.json per .sqnpatch in DIR (ref script, master gain of the file)\n"
         "  --out FILE.wav      write the audio (32-bit float, stereo)\n"
         "  --report FILE.json  write the report (default: print to stdout)\n"
         "report: peak, true peak (4x), integrated LUFS (ITU-R BS.1770-4), DC, NaN/inf count, FNV-1a hash.");
 }
 
 int main(int argc, char** argv) {
-    std::string patch, script = "ref", out, reportPath, approveDir;
+    std::string patch, script = "ref", out, reportPath, approveDir, presetsDir;
     render::Options o = render::refOptions();  // tail 0.667 s so that the default render equals the benchmark hash
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -48,6 +51,7 @@ int main(int argc, char** argv) {
         else if (a == "--math") o.math = next() == "std" ? sqn::MathKind::Std : sqn::MathKind::Sqn;
         else if (a == "--out") out = next();
         else if (a == "--approve") approveDir = next();
+        else if (a == "--presets") presetsDir = next();
         else if (a == "--report") reportPath = next();
         else return usage(), a == "--help" ? 0 : 2;
     }
@@ -62,6 +66,23 @@ int main(int argc, char** argv) {
             if (!f) return std::fprintf(stderr, "cannot write into %s\n", approveDir.c_str()), 1;
             std::printf("approved %s\n", p.name.c_str());
         }
+        if (!presetsDir.empty()) {
+            std::vector<std::string> files;
+            for (const auto& e : std::filesystem::directory_iterator(presetsDir))
+                if (e.path().extension() == sqn::kPatchFileExtension) files.push_back(e.path().string());
+            std::sort(files.begin(), files.end());
+            for (const std::string& file : files) {
+                sqn::PatchDef def;
+                render::Options ro = render::refOptions();
+                const std::string e = render::loadPatchFile(file, def, nullptr, &ro);
+                if (!e.empty()) return std::fprintf(stderr, "%s\n", e.c_str()), 1;
+                const std::string stem = std::filesystem::path(file).stem().string();
+                std::ofstream f(approveDir + "/factory-" + stem + ".json");
+                f << render::toJson(render::measure(render::renderNotes(def, refNotes, ro)), "factory-" + stem, "ref", ro);
+                if (!f) return std::fprintf(stderr, "cannot write into %s\n", approveDir.c_str()), 1;
+                std::printf("approved factory-%s\n", stem.c_str());
+            }
+        }
         return 0;
     }
     if (patch.empty() || !(o.sampleRate >= 8000 && o.sampleRate <= 384000) || o.blockSize < 1) return usage(), 2;
@@ -70,13 +91,8 @@ int main(int argc, char** argv) {
     sqn::PatchDef fromFile;
     const sqn::PatchDef* def = sqn::findPatch(all, patch);
     if (!def && patch.size() > 9 && patch.compare(patch.size() - 9, 9, sqn::kPatchFileExtension) == 0) {  // a .sqnpatch file
-        std::ifstream pf(patch, std::ios::binary);
-        std::ostringstream bytes;
-        bytes << pf.rdbuf();
-        if (!pf) return std::fprintf(stderr, "cannot read %s\n", patch.c_str()), 2;
-        const sqn::ParseResult pr = sqn::parsePatch(bytes.str());
-        if (!pr.ok) return std::fprintf(stderr, "%s: %s\n", patch.c_str(), pr.errors.empty() ? "invalid patch" : pr.errors[0].code.c_str()), 2;
-        fromFile = sqn::toPatchDef(pr.doc);
+        const std::string e = render::loadPatchFile(patch, fromFile, nullptr, &o);  // also takes the file's master gain
+        if (!e.empty()) return std::fprintf(stderr, "%s\n", e.c_str()), 2;
         def = &fromFile;
     }
     if (!def) return std::fprintf(stderr, "unknown patch '%s'\n", patch.c_str()), 2;

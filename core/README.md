@@ -13,7 +13,7 @@ Phase 0 prototype (`prototypes/interpreter/`, history kept) without behaviour ch
 | `src/` | implementation (`formula`, `exec`, `engine`, `cost`, `patches`, `document`, `commands`, `session`) |
 | `tests/` | `sqn_cost_tests` (cost rule), `sqn_core_tests` (ctest): unit, fuzz, determinism, no-allocation, executor equality, block-size independence; `sqn_voices_tests`: voices, modes, glide, pitch bend, tuning, beat counter, events; `sqn_sound_tests`: filter response, unison, output stage, limiter, automatic oversampling; `sqn_measure_tests`: level, DC, clicks, sample rates, block sizes, aliasing sweep, reference renders (`tests/renders/`); `sqn_rtsan_tests`: process() in a real-time scope (RealtimeSanitizer with `-DSQN_RTSAN=ON`, clang >= 20) |
 | `bench/` | `sqn_bench`: CPU benchmark, aliasing measurement, render hashes |
-| `tools/` | `design_halfband.py` (halfband filter design), `gen_errors.py` (error catalogue generator), `sqn_render` (offline render CLI: patch + note script to WAV + report) with `render_lib.h` (renderer, BS.1770 loudness, true peak, WAV writer; also used by the measurement tests) |
+| `tools/` | `sqn_levels` (preset level normalization), `design_halfband.py` (halfband filter design), `gen_errors.py` (error catalogue generator), `sqn_render` (offline render CLI: patch + note script to WAV + report) with `render_lib.h` (renderer, BS.1770 loudness, true peak, WAV writer; also used by the measurement tests) |
 | `errors/` | `errors.json`: the one source of all error IDs and texts (DE + EN) |
 | `fuzz/` | fuzzing: seeded generator run (`sqn_fuzz_run`, ctest) and libFuzzer harness |
 
@@ -41,7 +41,8 @@ Operators with state (`integ`, `delay`, `smooth`, `hold`, at most 16 per slot, e
 ```sh
 build/sqn_render --patch kick --script "0 C2 100 1; 0.5 G2 90 1" --sr 44100 --block 256 --out kick.wav   # report (JSON) on stdout
 build/sqn_render --patch my.sqnpatch --random-blocks 7 --report r.json
-cmake --build build --target approve_renders    # re-approve core/tests/renders/*.json on purpose
+cmake --build build --target approve_renders    # re-approve core/tests/renders/*.json on purpose (reference patches and presets/factory)
+cmake --build build --target normalize_presets  # measure presets/factory (C3, velocity 100, 2 s) and write patch_gain_db (preset level) to the level targets
 ```
 
 Measured values, thresholds and reasons: [`docs/messwerte-phase1.md`](../docs/messwerte-phase1.md).

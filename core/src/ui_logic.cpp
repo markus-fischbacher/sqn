@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "sqn/patches.h"
+#include "sqn/patch_file.h"
 
 namespace sqn {
 
@@ -123,29 +123,29 @@ std::vector<int> usedKnobs(const Document& d) {
     return out;
 }
 
-Document initDocument() {
-    PatchDef p;
-    p.name = "Init";
-    p.slots = {
-        {Role::Amp, "min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * k3))"},
-        {Role::Osc, "k1 * (sin(tau * ph) + k2 * sin(2 * tau * ph))", -1},
-    };
-    p.knobs[0] = 0.6f;   // k1 level
-    p.knobs[1] = 0.3f;   // k2 second harmonic
-    p.knobs[2] = 12.0f;  // k3 release speed (higher = shorter)
-    return fromPatchDef(p);
-}
+namespace {
+// presets/factory/*.sqnpatch embedded by CMake (core/CMakeLists.txt), menu order.
+struct FactoryFile {
+    const char* id;
+    const char* bytes;
+};
+const FactoryFile kFactoryFiles[] = {
+#include "factory_presets.inc"
+};
+}  // namespace
 
 const std::vector<BuiltinPreset>& builtinPresets() {
     static const std::vector<BuiltinPreset> list = [] {
         std::vector<BuiltinPreset> v;
-        v.push_back({"init", "Init", "Init", initDocument()});
-        v.push_back({"kick", "Kick", "Kick", fromPatchDef(kickPatch())});
-        v.push_back({"bass", "Bass", "Bass", fromPatchDef(bassPatch())});
-        v.push_back({"pad", "Pad", "Pad", fromPatchDef(padPatch())});
+        for (const FactoryFile& f : kFactoryFiles) {
+            const ParseResult pr = parsePatch(f.bytes);  // checked by sqn_ui_logic_tests: every file parses and compiles
+            v.push_back({f.id, pr.doc.name, pr.doc.name, pr.doc, f.bytes});
+        }
         return v;
     }();
     return list;
 }
+
+Document initDocument() { return builtinPresets().front().doc; }
 
 }  // namespace sqn

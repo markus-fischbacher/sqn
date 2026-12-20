@@ -89,7 +89,7 @@ int main (int argc, char** argv)
         if (argc > 1)
         {
             auto& pad = proc.session();
-            pad.execute (sqn::makeSetPatch (sqn::builtinPresets()[3].doc));
+            pad.execute (sqn::makeSetPatch (sqn::builtinPresets()[4].doc));
             ed.refreshNow();
             ed.setBounds (0, 0, 960, 600);
             ed.resized();
@@ -106,7 +106,7 @@ int main (int argc, char** argv)
         // Presets replace the patch (undoable).
         CHECK (proc.execute (sqn::makeSetPatch (sqn::builtinPresets()[1].doc)).ok);
         ed.refreshNow();
-        CHECK (proc.session().document().name == "kick" && ed.slotList().rowCount() == 4);
+        CHECK (proc.session().document().name == "Kick" && ed.slotList().rowCount() == 4);
         ed.undo();
         ed.refreshNow();
         CHECK (ed.slotList().rowCount() == 3);

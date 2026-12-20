@@ -65,6 +65,19 @@ else()
     target_compile_options(sqn_warnings INTERFACE -Wall -Wextra -Wpedantic)
 endif()
 
+# Factory presets (presets/factory/*.sqnpatch) are embedded as text: the files are the single source of the built-in
+# presets. Order = menu order (Init first). A change of a file re-runs cmake and regenerates the include.
+set(SQN_FACTORY_PRESETS init kick bass arp pad)
+set(SQN_FACTORY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory)
+set(SQN_FACTORY_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/factory_presets.inc)
+set(_sqn_inc "")
+foreach(_id IN LISTS SQN_FACTORY_PRESETS)
+    file(READ ${SQN_FACTORY_DIR}/${_id}.sqnpatch _bytes)
+    string(APPEND _sqn_inc "{\"${_id}\", R\"SQNPATCH(${_bytes})SQNPATCH\"},\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SQN_FACTORY_DIR}/${_id}.sqnpatch)
+endforeach()
+file(GENERATE OUTPUT ${SQN_FACTORY_INC} CONTENT "${_sqn_inc}")
+
 add_library(sqn_core STATIC
     src/errors.cpp
     src/formula.cpp
@@ -82,6 +95,7 @@ add_library(sqn_core STATIC
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
+target_include_directories(sqn_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(sqn_core PUBLIC sqn_flags)
 target_link_libraries(sqn_core PRIVATE $<BUILD_INTERFACE:sqn_warnings>)
 
@@ -96,6 +110,15 @@ target_compile_definitions(sqn_bench PRIVATE
 add_executable(sqn_render tools/sqn_render.cpp)
 target_link_libraries(sqn_render PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_render PRIVATE tools)
+
+# Preset level normalization: measures presets/factory with the protocol note and writes the master gain (--apply).
+# Re-normalize to new targets: cmake --build build --target normalize_presets   (targets: see tools/sqn_levels.cpp)
+add_executable(sqn_levels tools/sqn_levels.cpp)
+target_link_libraries(sqn_levels PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_levels PRIVATE tools)
+add_custom_target(normalize_presets COMMAND sqn_levels --dir ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --apply DEPENDS sqn_levels
+    COMMENT "Normalizing the master gain of presets/factory")
+add_test(NAME sqn_factory_levels COMMAND sqn_levels --dir ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --check)
 
 enable_testing()
 add_executable(sqn_core_tests tests/tests.cpp)
@@ -122,11 +145,11 @@ add_test(NAME sqn_sound_tests COMMAND sqn_sound_tests)
 add_executable(sqn_measure_tests tests/measure_tests.cpp)
 target_link_libraries(sqn_measure_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_measure_tests PRIVATE bench tools)
-target_compile_definitions(sqn_measure_tests PRIVATE SQN_RENDERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/renders")
+target_compile_definitions(sqn_measure_tests PRIVATE SQN_RENDERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/renders" SQN_PRESETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory")
 add_test(NAME sqn_measure_tests COMMAND sqn_measure_tests)
 
 # Deliberate re-approval of the reference renders (hash + report per reference patch): cmake --build build --target approve_renders
-add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders DEPENDS sqn_render
+add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory DEPENDS sqn_render
     COMMENT "Writing reference renders to core/tests/renders")
 
 # Real-time scope run (checks something only with -DSQN_RTSAN=ON and clang >= 20, else it just renders).
@@ -155,6 +178,7 @@ add_test(NAME sqn_patch_tests COMMAND sqn_patch_tests)
 # Non-visual UI logic (package 8): texts, error ranges, used knobs, built-in presets, Init level.
 add_executable(sqn_ui_logic_tests tests/ui_logic_test.cpp)
 target_link_libraries(sqn_ui_logic_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_ui_logic_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_ui_logic_tests COMMAND sqn_ui_logic_tests)
 
 # Error catalogue: example formulas must produce their IDs, help pages must exist.

@@ -59,6 +59,7 @@ enum InputId : int {
     kInSampleRate, // sample rate in Hz
     kInBeatFrac,   // fractional part of beat, 0..1
     kInBar,        // position in the bar, 0..beats per bar
+    kInModwheel,   // mod wheel (MIDI CC 1) 0..1, smoothed 10 ms, the same for all voices (SPEC 1.1.1)
     kInKnob0,      // k1..k64
     kInMacro0 = kInKnob0 + kNumKnobs,  // m1..m8
     kInSlot0 = kInMacro0 + kNumMacros, // s1..s8
@@ -140,7 +141,7 @@ struct Program {
 
 // Inputs that change inside a block (the rest is constant while a voice plays). `freq` changes with pitch bend and glide.
 inline bool isVarying(int id) {
-    return id == kInFreq || id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInBeatFrac || id == kInBar || id == kInPhase || id >= kInSlot0;  // slots, node outputs and xy_x/xy_y
+    return id == kInFreq || id == kInT || id == kInTOff || id == kInGate || id == kInBeat || id == kInBeatFrac || id == kInBar || id == kInModwheel || id == kInPhase || id >= kInSlot0;  // slots, node outputs and xy_x/xy_y
 }
 
 const char* opName(Op op);

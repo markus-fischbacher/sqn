@@ -120,6 +120,7 @@ All functions, stateful operators, inputs and constants you can write in a formu
 | [xy](xy.md) | Output of the XY pad: a mix of its four corners. |
 | [xy_x](xy_x.md) | Horizontal position of the XY pad, 0 left to 1 right. |
 | [xy_y](xy_y.md) | Vertical position of the XY pad, 0 bottom to 1 top. |
+| [modwheel](modwheel.md) | Mod wheel (MIDI CC 1), 0 down to 1 up, the same for all voices. |
 
 ## Constants
 

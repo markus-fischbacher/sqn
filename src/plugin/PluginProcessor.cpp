@@ -173,8 +173,22 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
             e.type = sqn::MidiEvent::Type::NoteOff;
             e.note = m.getNoteNumber();
         }
-        else if (m.isAllNotesOff() || m.isAllSoundOff())
+        else if (m.isAllNotesOff())  // CC 123
             e.type = sqn::MidiEvent::Type::AllNotesOff;
+        else if (m.isAllSoundOff())  // CC 120
+            e.type = sqn::MidiEvent::Type::AllSoundOff;
+        else if (m.isController() && m.getControllerNumber() == 121)  // reset all controllers
+            e.type = sqn::MidiEvent::Type::ResetControllers;
+        else if (m.isController() && m.getControllerNumber() == 1)  // mod wheel, MSB only (SPEC 1.1.1: CC 33 is ignored)
+        {
+            e.type = sqn::MidiEvent::Type::ModWheel;
+            e.value = static_cast<float> (m.getControllerValue());
+        }
+        else if (m.isController() && m.getControllerNumber() == 64)  // sustain pedal, >= 64 is down
+        {
+            e.type = sqn::MidiEvent::Type::Sustain;
+            e.value = static_cast<float> (m.getControllerValue());
+        }
         else if (m.isPitchWheel())
         {
             e.type = sqn::MidiEvent::Type::PitchBend;

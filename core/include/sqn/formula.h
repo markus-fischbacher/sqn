@@ -8,6 +8,7 @@
 //               comparison < <= > >= == != (lowest precedence, not chainable,
 //               result 1.0 or 0.0); round brackets only
 //   inputs      t t_off gate beat beat_frac bar ph x note vel freq sr k1..k64 m1..m8 s1..s8
+//               modwheel (mod wheel, MIDI CC 1, SPEC 1.1.1)
 //               morph1..morph4 xy xy_x xy_y   (morph nodes and XY pad, SPEC 1.1.0)
 //               (ph only in Osc slots, x only in Shaper slots)
 //   constants   pi tau phi e

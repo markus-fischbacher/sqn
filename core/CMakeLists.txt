@@ -175,6 +175,11 @@ add_executable(sqn_noteindex_tests tests/noteindex_tests.cpp)
 target_link_libraries(sqn_noteindex_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_noteindex_tests COMMAND sqn_noteindex_tests)
 
+# Mod wheel and sustain pedal (package 15, SPEC 1.1.1).
+add_executable(sqn_sustain_tests tests/sustain_tests.cpp)
+target_link_libraries(sqn_sustain_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_sustain_tests COMMAND sqn_sustain_tests)
+
 # Command layer: random command sequences with undo/redo, gestures, publishing, broken formulas.
 add_executable(sqn_command_tests tests/commands_test.cpp)
 target_link_libraries(sqn_command_tests PRIVATE sqn_core sqn_warnings)

@@ -59,6 +59,8 @@ target_compile_definitions(sqn_plugin PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
+    # Kept on purpose: VST3 delivers CC 1 (mod wheel), CC 64 (sustain) and pitch bend as hidden parameters that JUCE turns back into MIDI.
+    JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS=1
     JUCE_VST3_COMPONENT_CLASS="${SQN_VST3_COMPONENT_CLASS}")
 
 target_link_libraries(sqn_plugin

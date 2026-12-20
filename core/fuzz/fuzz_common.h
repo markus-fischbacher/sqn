@@ -659,7 +659,15 @@ inline std::vector<EventStep> randomEventScript(Rng& r, int numPatches) {
         for (int i = 0; i < numEvents; ++i) {
             MidiEvent e;
             e.offset = static_cast<int>(r.below(static_cast<uint32_t>(std::max(st.n, 1) + 4))) - 2;  // clamped by the engine
-            const uint32_t k = r.below(20);
+            const uint32_t k = r.below(27);
+            static const float kCc[] = {0.0f, 1.0f, 63.0f, 63.6f, 64.0f, 127.0f, 128.0f, 1000.0f, -5.0f, 1e30f, -1e30f, NAN, INFINITY};
+            if (k >= 20) {  // CC 1, 64, 120, 121, 123 (SPEC 1.1.1): raw values, out of range on purpose
+                static const MidiEvent::Type kTypes[] = {MidiEvent::Type::ModWheel, MidiEvent::Type::ModWheel, MidiEvent::Type::Sustain, MidiEvent::Type::Sustain,
+                                                         MidiEvent::Type::Sustain, MidiEvent::Type::AllSoundOff, MidiEvent::Type::ResetControllers};
+                e = MidiEvent{e.offset, kTypes[k - 20], 0, r.pick(kCc)};
+                st.events.push_back(e);
+                continue;
+            }
             if (k < 8) e = MidiEvent{e.offset, MidiEvent::Type::NoteOn, note(), r.chance(80) ? static_cast<float>(r.unit()) : r.pick(kVel)};
             else if (k < 14) e = MidiEvent{e.offset, MidiEvent::Type::NoteOff, note(), 0.0f};
             else if (k < 15) e = MidiEvent{e.offset, MidiEvent::Type::AllNotesOff, 0, 0.0f};
@@ -672,7 +680,7 @@ inline std::vector<EventStep> randomEventScript(Rng& r, int numPatches) {
 
         const int numOps = r.chance(40) ? 0 : 1 + static_cast<int>(r.below(4));
         for (int i = 0; i < numOps; ++i) {
-            switch (r.below(16)) {
+            switch (r.below(20)) {
                 case 0: case 1: {
                     const VoiceMode m = static_cast<VoiceMode>(r.below(3));
                     st.before.push_back([m](Synth& s) { s.setVoiceMode(m); });
@@ -702,6 +710,10 @@ inline std::vector<EventStep> randomEventScript(Rng& r, int numPatches) {
                     st.before.push_back([n, v, xy](Synth& s) { if (xy) s.setXy(n, v); else s.setMorph(n, v); });
                     break;
                 }
+                case 15: { const int v = static_cast<int>(r.below(140)) - 6; st.before.push_back([v](Synth& s) { s.modWheel(v); }); break; }
+                case 16: { const int v = static_cast<int>(r.below(140)) - 6; st.before.push_back([v](Synth& s) { s.sustainPedal(v); }); break; }
+                case 17: st.before.push_back([](Synth& s) { s.allSoundOff(); }); break;
+                case 18: st.before.push_back([](Synth& s) { s.resetControllers(); }); break;
                 default: if (numPatches > 0) st.swapTo = static_cast<int>(r.below(static_cast<uint32_t>(numPatches))); break;
             }
         }
@@ -725,6 +737,12 @@ inline void playEventScript(Report& rep, const std::vector<EventStep>& script, c
         r.assign(static_cast<size_t>(st.n), 0.0f);
         synth->process(l.data(), r.data(), st.n, st.useHost ? &st.host : nullptr, st.events.data(), static_cast<int>(st.events.size()));
         if (synth->activeVoices() > synth->voicePoolSize()) fail(rep, "more active voices than the pool holds", what);
+        for (int i = 0; i < synth->voicePoolSize(); ++i) {
+            const VoiceInfo vi = synth->voiceInfo(i);
+            // A voice the pedal holds keeps gate = 1, and with the pedal up no voice is held by it (SPEC 1.1.1).
+            if (vi.sustained && (!vi.gate || !synth->pedalDown())) fail(rep, "events: pedal state and voice state disagree", what);
+        }
+        if (!(synth->modWheelValue() >= 0.0f && synth->modWheelValue() <= 1.0f)) fail(rep, "events: mod wheel outside 0..1", what);
         left.insert(left.end(), l.begin(), l.end());
         right.insert(right.end(), r.begin(), r.end());
     }

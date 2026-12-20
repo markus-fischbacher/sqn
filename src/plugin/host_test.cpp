@@ -126,6 +126,7 @@ struct Rig
     void on (int at, int n, float vel = 100.0f / 127.0f) { evs.push_back ({ at, juce::MidiMessage::noteOn (1, n, vel) }); }
     void off (int at, int n) { evs.push_back ({ at, juce::MidiMessage::noteOff (1, n) }); }
     void bend (int at, int v14) { evs.push_back ({ at, juce::MidiMessage::pitchWheel (1, v14) }); }
+    void cc (int at, int number, int value) { evs.push_back ({ at, juce::MidiMessage::controllerEvent (1, number, value) }); }
 
     // Host parameter by position in the frozen list (the hosted instance may list extra parameters after ours).
     void setParam (size_t index, float norm)
@@ -443,6 +444,56 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         CHECK (std::abs (f0 / midiHz (57) - 1.0) < 0.01);
         CHECK (std::abs (f1 / f0 / std::pow (2.0, 2.0 / 12.0) - 1.0) < 0.01);
     }
+    // ---- 7.y: mod wheel (CC 1), sustain pedal (CC 64) and CC 123 arrive as MIDI (SPEC 1.1.1; no host parameter exists for them)
+    {
+        auto ampDoc = [&] (const char* formula)
+        {
+            auto dd = sqn::initDocument();
+            dd.slots[0].formula = formula;  // the Amp slot
+            auto g = makeRig (t, 48000.0);
+            loadDoc (t, g, dd, templ);
+            return g;
+        };
+        auto rms = [] (const Rig& g, int from, int to) { return stats (g.l, g.r, (size_t) from, (size_t) to).rms; };
+        for (int block : { 256, 0 })
+        {
+            // Pedal: the key is up at 12000, the sound holds until the pedal goes up at 30000 (the Amp formula is just `gate`).
+            auto held = ampDoc ("gate"), plain = ampDoc ("gate");
+            for (auto* g : { &held, &plain })
+            {
+                if (g == &held) g->cc (0, 64, 127);
+                g->on (100, 57);
+                g->off (12000, 57);
+                if (g == &held) g->cc (30000, 64, 0);
+                g->run (48000, block);
+            }
+            std::printf ("  sustain pedal (block %d): held %.1f dBFS while down, %.1f dBFS after up; without pedal %.1f dBFS\n", block, db (rms (held, 14000, 28000)),
+                         db (rms (held, 32000, 40000)), db (rms (plain, 14000, 28000)));
+            CHECK (rms (held, 14000, 28000) > 0.01f);
+            CHECK (rms (held, 32000, 40000) < 1.0e-4f);
+            CHECK (rms (plain, 14000, 28000) < 1.0e-4f);
+
+            // CC 123 releases a pedal-held voice and puts the pedal up.
+            auto panic = ampDoc ("gate");
+            panic.cc (0, 64, 127);
+            panic.on (100, 57);
+            panic.off (4000, 57);
+            panic.cc (20000, 123, 0);
+            panic.run (48000, block);
+            CHECK (rms (panic, 10000, 19000) > 0.01f);
+            CHECK (rms (panic, 24000, 40000) < 1.0e-4f);
+
+            // Mod wheel: Amp = modwheel, silent at 0, loud after CC 1 = 127 (smoothed, so not before the event).
+            auto wheel = ampDoc ("modwheel");
+            wheel.on (0, 57);
+            wheel.cc (24000, 1, 127);
+            wheel.run (48000, block);
+            std::printf ("  mod wheel (block %d): %.1f dBFS before CC 1, %.1f dBFS after\n", block, db (rms (wheel, 10000, 23900)), db (rms (wheel, 40000, 47000)));
+            CHECK (rms (wheel, 10000, 23900) < 1.0e-4f);
+            CHECK (rms (wheel, 40000, 47000) > 0.01f);
+        }
+    }
+
     {
         // Slow attack so a restarted envelope is audible as a dip: amp = clamp(t, 0, 1) * release.
         auto doc = sqn::initDocument();

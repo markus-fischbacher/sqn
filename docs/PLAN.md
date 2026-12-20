@@ -700,7 +700,7 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | --- | --- |
 | 0 Prototyp | Sprach-Spezifikation freigegeben. Benchmark liefert das Rechenbudget. Render-Probe hält 60 Bilder pro Sekunde auf dem M3 Pro und dem Windows-Notebook. Parameter-Test und Socket-Test in Live ausgewertet, am Ende der Phase auch in Logic. |
 | 1 Kern-Synth | Alle Presets rendern ohne NaN, Knackser und Clipping. Aliasing und Pegel im Grenzwert. Patch speichern und laden ist verlustfrei. Ein langer Dauerlauf ist kein Gate-Kriterium und wird nur bei Bedarf lokal getestet. pluginval und VST3-Validator bestanden. |
-| 2 Morph und Oberfläche | Parameter-Automation in Live (VST3) und, am Ende der Phase, in Logic (AU) verlustfrei aufgezeichnet und abgespielt. Oberfläche bei 100, 150 und 200 Prozent Skalierung und bei Monitorwechsel korrekt. Undo und Redo über alle Befehle bestanden. Einfach-Ansicht von Einsteigern ohne Hilfe bedienbar (siehe Abschnitt Bedienung für Einsteiger). |
+| 2 Morph und Oberfläche | Parameter-Automation in Live (VST3) und, am Ende der Phase, in Logic (AU) verlustfrei aufgezeichnet und abgespielt. Oberfläche bei 100, 150 und 200 Prozent Skalierung und bei Monitorwechsel korrekt. Undo und Redo über alle Befehle bestanden. Einfach-Ansicht ohne Hilfe bedienbar, geprüft von einer Testperson mit der Standalone-App (entschieden 20.12.2026; die Abnahme mit fünf Einsteigern vor dem Release bleibt, siehe Abschnitt Bedienung für Einsteiger). |
 | 3 Content und Würfel | 10 000 Würfe: Anteil abgelehnter Patches gemessen, keine stillen oder zu lauten Ergebnisse ausgegeben. Gleiche Seeds ergeben gleiche Patches. Jeder Baustein hat Tooltip und Referenz-Wiedergabe. |
 | 4 MCP-Server | Protokoll-Test gegen den offiziellen Inspector. Negativtests: falsches Token, falscher Origin, zu große Anfrage, Zugriff auf geschlossene Instanz. Zwei Instanzen gleichzeitig ohne Vermischung. |
 | 5 Release | Installation und Deinstallation auf sauberen Rechnern mit macOS und Windows. Der Linux-Build läuft in der CI durch. Mac-Build signiert und notarisiert, falls Maxx bis dahin ein Apple-Developer-Konto kauft; sonst Mac-Build ad-hoc signiert mit Installationshinweis (Entscheidung offen, spätestens vor Phase 5). Windows-Build signiert. Keine offenen Fehler der Klasse A oder B. Lizenzliste vollständig. |
@@ -768,7 +768,7 @@ Das Plugin erscheint als VST3 für Mac und Windows und zusätzlich als AU auf de
 
 ## Phasen und Meilensteine
 
-Das Projekt läuft in sechs Phasen, und jede endet an einem Gate, das sich hören oder messen lässt. Dauern nennen wir bewusst nicht, weil sie von deiner Zeit abhängen. Wir setzen sie, sobald Phase 0 den Aufwand gezeigt hat. Der detaillierte Plan für Phase 1 steht in `docs/PLAN-phase1.md`.
+Das Projekt läuft in sechs Phasen, und jede endet an einem Gate, das sich hören oder messen lässt. Dauern nennen wir bewusst nicht, weil sie von deiner Zeit abhängen. Wir setzen sie, sobald Phase 0 den Aufwand gezeigt hat. Der detaillierte Plan für Phase 1 steht in `docs/PLAN-phase1.md`. Der Plan für Phase 2 steht in `docs/PLAN-phase2.md`.
 
 **Empfehlung:** Nach Phase 2 gibt es einen ersten internen Beta-Build für eigene Tracks, denn nur echte Nutzung zeigt, ob Klang und Bedienung tragen. Entschieden: Die erste öffentliche Version enthält den MCP-Server. Phase 4 liegt deshalb vor dem Release, und der Release-Schnitt wird erst nach Phase 5 gezogen.
 

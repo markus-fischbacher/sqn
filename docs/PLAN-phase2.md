@@ -1,0 +1,69 @@
+# SQN – Plan für Phase 2 „Morph und Oberfläche“
+
+20.12.2026 · Status: freigegeben (Maxx, 20.12.2026)
+
+Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Gilt nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
+
+## Ziel und Gate
+
+**Ziel:** M2 „interne Beta“. Morph, XY-Pad und die echte Oberfläche, gut genug, dass Du das Plugin in eigenen Tracks nutzt.
+
+**Gate-Kriterien aus `PLAN.md`:**
+
+- Parameter-Automation in Live (VST3) und am Ende der Phase in Logic (AU) verlustfrei aufgezeichnet und abgespielt.
+- Oberfläche bei 100, 150 und 200 Prozent Skalierung und beim Monitorwechsel korrekt.
+- Undo und Redo über alle Befehle bestanden.
+- Einfach-Ansicht ohne Hilfe bedienbar: In dieser Phase testet **eine Person mit der Standalone-App** (keine DAW, interessiert an Mathe). Die Abnahme mit fünf Einsteigern vor dem Release bleibt.
+
+**Reihenfolge der Tests:** Während der Phase nur in Live, Logic kommt am Ende dazu.
+
+## Entscheidungen (Maxx, 20.12.2026)
+
+1. **Warp**, die dritte Morph-Art, kommt später. Phase 2 baut Crossfade und Parameter-Morph.
+2. **Patch-Canvas:** Etappen a bis c (anzeigen, Kabel mit Typprüfung, Knoten ziehen mit Zoom und Pan). Feinschliff wie Auto-Layout und Knoten auf Kabel ziehen kommt später.
+3. **Einsteiger-Test:** eine Testperson mit der Standalone-App. Weil sie keine DAW hat, muss die App vor dem Test fertig sein; deshalb bleiben Standalone und Effekte in Phase 2 (keine eigene Phase 2b). Die Person ist an Mathe interessiert und damit keine typische Einsteigerin. Was sie leicht findet, ist für Einsteiger ohne Mathe nicht automatisch leicht; das prüft die Abnahme vor dem Release.
+
+## Arbeitspakete in Reihenfolge
+
+1. **Specs zuerst (Deutsch, Du gibst frei):** Morph-Knoten und XY-Pad in Formelsprache und Patchformat, Oberflächen-Spezifikation aus dem UI/UX-Review (Abschnitt „Bedienung und Oberfläche“ in `PLAN.md`), Theme-Format.
+2. **Morph-Knoten und XY-Pad im Kern:** Crossfade mit gleicher Leistung und Phasenabgleich, Parameter-Morph, Glättung aller Morph-Regler, Kostenregel (doppelte Rechenzeit außer an den Enden), Patchformat 1.1 mit Migration alter Patches. `xy_x` und `xy_y` sind schon Host-Parameter.
+3. **Theme-System:** Design-Token als JSON, die drei Themes Neon Cyber (Standard), Industrial, Oszilloskop, Benutzerordner für eigene Themes. Schriften gebündelt, OFL-Lizenz geprüft und beigelegt. Keine festen Farben im Code.
+4. **Texte und Sprache:** Alle Oberflächentexte in eine Tabelle statt `tr(de, en)` im Code. Sprachauswahl in den Einstellungen (Deutsch, Englisch, System), gilt für alle Instanzen, nicht im Patch.
+5. **Einfach-Ansicht:** Macro per Rechtsklick an einen Regler binden, Vorlagen-Auswahl beim leeren Start, Statusanzeige je Slot, Knöpfe für Rückgängig und Wiederholen in der Kopfzeile.
+6. **Formeleditor:** Syntaxfarben, Vervollständigung, Hinweis zu den Argumenten, Hilfe beim Überfahren mit Cmd-Klick zur Hilfeseite, Panel „Funktionen“. Alles aus `core/reference/functions.json`.
+7. **Kurvenanzeige je Rolle** mit ziehbaren Griffen, die die Konstanten ändern. Daten kommen lock-free aus dem Audio-Thread, gezeichnet mit etwa 60 Bildern pro Sekunde.
+8. **Patch-Canvas in Etappen:** a) Graph anzeigen, b) Kabel mit Typprüfung (nur vorwärts, Signaltyp auch über Linienstil und Port-Form), c) Knoten ziehen, Zoom und Pan auch per Trackpad.
+9. **Fenster:** HiDPI bei 100, 150 und 200 Prozent, Monitorwechsel, kompaktes Layout unter 960×600.
+10. **Standalone-App:** Audio- und MIDI-Wahl (gespeichert, Gerätewechsel im Betrieb ohne Absturz), Bildschirm-Klaviatur und Computertastatur, eigenes Tempo mit Start, Stopp und Tap, MIDI-Learn, WAV-Aufnahme (24 Bit).
+11. **Effekte am Ende der Phase:** Chorus, Delay, Hall vor dem Limiter, je Dry/Wet und Ein/Aus. Schwanzlänge an den Host, Überblenden beim Presetwechsel, feste Regler in der Parameterliste hinter den Macros.
+12. **Testfenster** für Handtests im Entwickler-Build (siehe `PLAN.md`, „Teststrategie und Abnahme“).
+13. **Rest aus Phase 1:** Kosten-Gewichte auf ruhigem Rechner neu messen, `-Wconversion` im Kern, Fuzzing für Stimmen-Modi und Ereignisse, Comboboxen ohne Mausrad.
+14. **Abschluss:** Test mit der Testperson (Standalone), Live (VST3 und AU), dann Logic (AU), Eintrag in `PLAN.md`.
+
+**Achtung bei der Parameterliste:** Die Host-Parameter sind eingefroren (Phase 1, Entscheidung 15). Neue Parameter wie die Effekt-Regler kommen nur **hinten** dazu, mit neuer Versionsangabe, damit alte Projekte ihre Automation behalten.
+
+## Arbeitsweise
+
+- Jedes Paket ein oder mehrere PRs, gebaut von Agenten (Sonnet für Engine, Editor, Audio und Tests; Haiku für mechanische Teile). Der Hauptthread prüft und merged.
+- Specs (Paket 1) gibst Du frei, bevor Code dazu entsteht.
+- Nach jedem Merge läuft `tools/live-test/cycle.sh`. Das Live-Skript lernt Morph und XY-Pad.
+- Paket 1 zuerst; danach 2 bis 4 teils parallel; 5 bis 9 bauen auf 3 und 4 auf; 10 vor dem Test mit der Testperson; 11 am Ende.
+
+## Stand 20.12.2026
+
+| Paket | Stand | PRs |
+| --- | --- | --- |
+| 1 Specs | offen | – |
+| 2 Morph und XY-Pad | offen | – |
+| 3 Themes | offen | – |
+| 4 Texte und Sprache | offen | – |
+| 5 Einfach-Ansicht | offen | – |
+| 6 Formeleditor | offen | – |
+| 7 Kurvenanzeige | offen | – |
+| 8 Patch-Canvas | offen | – |
+| 9 Fenster | offen | – |
+| 10 Standalone-App | offen | – |
+| 11 Effekte | offen | – |
+| 12 Testfenster | offen | – |
+| 13 Rest aus Phase 1 | offen | – |
+| 14 Abschluss | offen | – |

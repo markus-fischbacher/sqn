@@ -34,7 +34,7 @@ struct SlotDoc {
     // Osc only: id of the Pitch slot to its left that drives the phase, 0 = plain note.
     // (By id, not by index, so moving slots does not silently re-point it.)
     SlotId pitchSource = 0;
-    int oversample = 1;  // Shaper only: 1, 2, 4, 8
+    int oversample = 0;  // Shaper only: 0 = automatic (the compiler picks, SPEC 1.0.5), 1, 2, 4, 8
     bool adaa = true;    // only has an effect in Shaper slots
     bool operator==(const SlotDoc&) const = default;
 };
@@ -65,6 +65,7 @@ struct ConstBinding {
 enum class Setting : uint8_t {
     Unison, UnisonDetuneCents, UnisonWidth, FilterResonance,
     Polyphony, VoiceMode, GlideTime, PitchBendRange, TuningA4,  // VoiceMode: 0 Poly, 1 Mono, 2 Legato
+    FilterType,  // 0 low-pass, 1 high-pass, 2 band-pass (sqn::FilterType)
     Count
 };
 inline constexpr int kSettingCount = static_cast<int>(Setting::Count);

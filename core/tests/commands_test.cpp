@@ -349,7 +349,7 @@ void testPublishing() {
     // The reference patches go through the document bit-identically (golden hashes of the core README).
     CHECK(renderHash(fromPatchDef(kickPatch())) == 0x9e7f9d79ff714aefull);
     CHECK(renderHash(fromPatchDef(bassPatch())) == 0x75e6e0111cd59febull);
-    CHECK(renderHash(fromPatchDef(padPatch())) == 0xdaa0d0cbc3e857d5ull);
+    CHECK(renderHash(fromPatchDef(padPatch())) == 0x27947519231769cbull);
 }
 
 bool hasProblem(const CompileStatus& st, SlotId id, const char* code) {

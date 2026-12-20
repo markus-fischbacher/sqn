@@ -10,7 +10,7 @@ namespace sqn {
 namespace {
 
 const SettingInfo kSettings[kSettingCount] = {
-    {"unison", 1, 16, 1, true},
+    {"unison", 1, kMaxUnison, 1, true},
     {"unison_detune_cents", 0, 100, 0, false},
     {"unison_width", 0, 1, 0, false},
     {"filter_resonance", 0, 1, 0.2, false},
@@ -19,6 +19,7 @@ const SettingInfo kSettings[kSettingCount] = {
     {"glide_time", 0, 10, 0, false},
     {"pitch_bend_range", 0, 24, 2, false},
     {"tuning_a4", 400, 480, 440, false},
+    {"filter_type", 0, 2, 0, true},
 };
 
 bool isIdentStart(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
@@ -174,6 +175,7 @@ PatchDef toPatchDef(const Document& d) {
     p.unisonDetuneCents = static_cast<float>(d.setting(Setting::UnisonDetuneCents));
     p.unisonWidth = static_cast<float>(d.setting(Setting::UnisonWidth));
     p.filterResonance = static_cast<float>(d.setting(Setting::FilterResonance));
+    p.filterType = static_cast<FilterType>(static_cast<int>(d.setting(Setting::FilterType)));
     return p;
 }
 
@@ -198,6 +200,7 @@ Document fromPatchDef(const PatchDef& p) {
     d.settings[static_cast<size_t>(Setting::UnisonDetuneCents)] = p.unisonDetuneCents;
     d.settings[static_cast<size_t>(Setting::UnisonWidth)] = p.unisonWidth;
     d.settings[static_cast<size_t>(Setting::FilterResonance)] = p.filterResonance;
+    d.settings[static_cast<size_t>(Setting::FilterType)] = static_cast<double>(p.filterType);
     return d;
 }
 
@@ -210,7 +213,7 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
         if (s.id == 0 || !ids.insert(s.id).second) return {err(ErrorId::CmdBadDocument)};
         if (auto e = checkName(s.name, kMaxSlotNameChars); !e.empty()) return e;
         if (s.formula.size() > kMaxFormulaBytes) return {err(ErrorId::CmdFormulaTooLong, {std::to_string(kMaxFormulaBytes)})};
-        if (!(s.oversample == 1 || s.oversample == 2 || s.oversample == 4 || s.oversample == 8))
+        if (!(s.oversample == 0 || s.oversample == 1 || s.oversample == 2 || s.oversample == 4 || s.oversample == 8))
             return {err(ErrorId::CmdBadOversamplingValue, {std::to_string(s.oversample)})};
         if (s.oversample > 1 && s.role != Role::Shaper)
             return {err(ErrorId::CmdOptionNotForRole, {"oversampling", roleName(s.role)})};

@@ -3,6 +3,7 @@
 #include <map>
 
 #include "BinaryData.h"
+#include "UserSettings.h"
 
 namespace ui
 {
@@ -173,5 +174,73 @@ void Look::applyTheme()
     setColour (TooltipWindow::backgroundColourId, col::panel());
     setColour (TooltipWindow::textColourId, col::text());
     setColour (TooltipWindow::outlineColourId, col::line());
+}
+
+// ------------------------------------------------------------------------------------------------ language
+
+namespace
+{
+constexpr const char* kLangKey = "language";
+bool envIgnored = false;
+
+juce::ListenerList<LangListener>& langListeners()
+{
+    static juce::ListenerList<LangListener> l;
+    return l;
+}
+
+const char* choiceName (LangChoice c) { return c == LangChoice::De ? "de" : c == LangChoice::En ? "en" : "system"; }
+
+sqn::Lang resolveNow()
+{
+    const char* e = envIgnored ? nullptr : std::getenv ("SQN_LANG");
+    return resolveLanguage (langChoice(), e != nullptr ? juce::String (e) : juce::String(), juce::SystemStats::getUserLanguage());
+}
+}
+
+sqn::Lang resolveLanguage (LangChoice c, const juce::String& envValue, const juce::String& systemLanguage)
+{
+    juce::String s = c == LangChoice::De ? "de" : c == LangChoice::En ? "en" : systemLanguage;
+    if (envValue.isNotEmpty())
+        s = envValue;
+    return s.startsWithIgnoreCase ("de") ? sqn::Lang::De : sqn::Lang::En;  // every language but German falls back to English
+}
+
+LangChoice langChoice()
+{
+    const auto v = UserSettings::get (kLangKey, "system");
+    return v == "de" ? LangChoice::De : v == "en" ? LangChoice::En : LangChoice::System;
+}
+
+sqn::Lang& langStorage()
+{
+    static sqn::Lang l = resolveNow();
+    return l;
+}
+
+void setLangChoice (LangChoice c)
+{
+    UserSettings::set (kLangKey, choiceName (c));
+    langStorage() = resolveNow();
+    langListeners().call ([] (LangListener& l) { l.languageChanged(); });
+}
+
+void reloadLangFromSettings() { langStorage() = resolveNow(); }
+
+void setLangEnvIgnoredForTests (bool b)
+{
+    envIgnored = b;
+    langStorage() = resolveNow();
+}
+
+void addLangListener (LangListener* l) { langListeners().add (l); }
+void removeLangListener (LangListener* l) { langListeners().remove (l); }
+
+juce::String tr (Text t, std::initializer_list<TextArg> args)
+{
+    auto s = tr (t);
+    for (const auto& a : args)
+        s = s.replace ("{" + juce::String (a.name) + "}", a.value);
+    return s;
 }
 }  // namespace ui

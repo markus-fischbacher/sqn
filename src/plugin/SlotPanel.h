@@ -14,6 +14,7 @@ public:
     std::function<bool (const juce::KeyPress&)> onShortcut;
     std::function<void()> onTouched;  // a key reached the field: the text may change (the text-change callback itself comes one message later)
     void setErrorRange (juce::Range<int> r);
+    void applyTexts();
     bool keyPressed (const juce::KeyPress&) override;
     void resized() override;
     juce::String getTooltip() override;  // short help for the function, input or constant under the mouse
@@ -39,6 +40,7 @@ public:
 
     sqn::SlotId id() const { return id_; }
     void refresh();  // from the document and the compile status
+    void retext();   // the language changed
     void flush();    // commit a formula edit that is still waiting for its pause
     FormulaEditor& formulaField() { return formula; }
     juce::String errorText() const { return errorLabel.getText(); }
@@ -48,9 +50,14 @@ public:
     void paint (juce::Graphics&) override;
     void lookAndFeelChanged() override { applyTheme(); }
     static constexpr int kHeight = 148;
+    // SPEC-oberflaeche section 3: a valid formula sounds 400 ms after the last key, an error is shown only 800 ms after it
+    // (a red message while typing scares beginners; until then there is only a neutral outline).
+    static constexpr int kCommitPauseMs = 400, kErrorDelayMs = 800;
+    bool errorHeldBack() const { return heldBack; }  // tests
 
 private:
     void applyTheme();
+    void applyTexts();
     void timerCallback() override { flush(); }
     void run (const sqn::Command&);
 
@@ -58,7 +65,13 @@ private:
     sqn::SlotId id_;
     std::function<void (const sqn::CommandResult&)> reportError;
     std::function<void (const sqn::Diagnostic&)> showHelp;
-    bool refreshing = false, pending = false;
+    bool refreshing = false, pending = false, heldBack = false;
+    double typedAt = -1.0e9;  // millisecond counter of the last key
+    struct Reveal : juce::Timer
+    {
+        std::function<void()> onTime;
+        void timerCallback() override { stopTimer(); onTime(); }
+    } reveal;  // shows a held-back error once the delay is over
     sqn::Diagnostic shownError;
     bool hasError = false;
 
@@ -78,13 +91,16 @@ public:
     SlotList (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError, std::function<void (const sqn::Diagnostic&)> showHelp,
               std::function<bool (const juce::KeyPress&)> shortcut);
     void refresh();
+    void retext();  // the language changed
     void flush();
     int rowCount() const { return rows.size(); }
+    bool anyErrorHeldBack() const { for (auto* r : rows) if (r->errorHeldBack()) return true; return false; }
     SlotRow* row (int i) { return rows[i]; }
     void resized() override;
     int preferredHeight() const;
 
 private:
+    void applyTexts();
     SqnProcessor& proc;
     std::function<void (const sqn::CommandResult&)> reportError;
     std::function<void (const sqn::Diagnostic&)> showHelp;

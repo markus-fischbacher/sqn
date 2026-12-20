@@ -13,6 +13,7 @@ public:
     SettingControl (SqnProcessor&, sqn::Setting, const juce::String& label, const juce::String& suffix, std::vector<juce::String> choices = {},
                     std::function<void (const sqn::CommandResult&)> reportError = {});
     void refresh();
+    void applyTexts();  // for a control that outlives a language change (the master)
     void setLabel (const juce::String& text) { label.setText (text, juce::dontSendNotification); }
     void setTooltipText (const juce::String& text) { label.setTooltip (text); combo.setTooltip (text); slider_.setTooltip (text); }
     juce::String labelText() const { return label.getText(); }
@@ -29,6 +30,7 @@ private:
     sqn::Setting setting;
     bool choices_;
     bool refreshing = false;
+    juce::String baseText, unit;
     juce::Label label;
     juce::Slider slider_;
     juce::ComboBox combo;
@@ -61,6 +63,7 @@ class SoundPanel : public juce::Component  // macros m1..m8 + settings
 public:
     SoundPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
     void refresh();
+    void retext();  // the language changed
     juce::String voicesLabelText() const { return voices->labelText(); }
     ParamControl* macro (int i) { return macros[i]; }  // tests
     SettingControl* setting (sqn::Setting s) { for (auto* c : settings) if (c->settingId() == s) return c; return nullptr; }
@@ -70,7 +73,9 @@ public:
 
 private:
     void applyTheme();
+    void build();
     SqnProcessor& proc;
+    std::function<void (const sqn::CommandResult&)> reportError;
     SettingControl* voices = nullptr;  // its label shows the voice cap of the cost rule
     juce::OwnedArray<ParamControl> macros;
     juce::OwnedArray<SettingControl> settings;
@@ -82,6 +87,7 @@ class KnobPanel : public juce::Component  // only the knobs a formula reads or a
 public:
     KnobPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
     void refresh();
+    void retext();  // the language changed
     int shownKnobs() const { return rows.size(); }
     ParamControl* row (int i) { return rows[i]; }  // tests
     void resized() override;

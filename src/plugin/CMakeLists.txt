@@ -91,6 +91,12 @@ foreach(lang de en)
     set_tests_properties(sqn_ui_tests_${lang} PROPERTIES ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}")
 endforeach()
 
+# Every UI text lives in texts.json (both languages): the generated Texts.h is current, every entry has de and en with the same
+# placeholders, and no id is missing or unused in the code.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME sqn_texts_generated COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/gen_texts.py --check)
+endif()
+
 # No component may have colours or fonts of its own (SPEC-oberflaeche section 1): a scan of the UI sources.
 if(Python3_Interpreter_FOUND)
     add_test(NAME sqn_no_hardcoded_colours COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_no_hardcoded_colours.py ${PROJECT_SOURCE_DIR})

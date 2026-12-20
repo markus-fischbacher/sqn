@@ -10,13 +10,13 @@ juce::String roleText (sqn::Role r)
 {
     switch (r)
     {
-        case sqn::Role::Osc: return tr ("Osc (Oszillator)", "Osc (oscillator)");
-        case sqn::Role::Pitch: return tr ("Pitch (Tonhöhe)", "Pitch");
-        case sqn::Role::Amp: return tr ("Amp (Lautstärke)", "Amp (loudness)");
+        case sqn::Role::Osc: return tr (Text::role_osc);
+        case sqn::Role::Pitch: return tr (Text::role_pitch);
+        case sqn::Role::Amp: return tr (Text::role_amp);
         case sqn::Role::Filter: return "Filter";
-        case sqn::Role::Shaper: return tr ("Shaper (Verzerrer)", "Shaper (distortion)");
+        case sqn::Role::Shaper: return tr (Text::role_shaper);
         case sqn::Role::Gate: return "Gate";
-        case sqn::Role::NoteIndex: return tr ("Note-Index (Skalenstufe)", "Note-Index (step)");
+        case sqn::Role::NoteIndex: return tr (Text::role_note_index);
     }
     return {};
 }
@@ -59,7 +59,13 @@ FormulaEditor::FormulaEditor()
 void FormulaEditor::applyTheme()
 {
     applyFontToAllText (mono (14.0f), true);
-    setTextToShowWhenEmpty (tr ("Formel", "Formula"), col::dim());
+    applyTexts();
+}
+
+// The placeholder is set together with its colour, so a theme change and a language change both go through here.
+void FormulaEditor::applyTexts()
+{
+    setTextToShowWhenEmpty (tr (Text::slot_formula_placeholder), col::dim());
 }
 
 void FormulaEditor::lookAndFeelChanged()
@@ -115,8 +121,6 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     : proc (p), id_ (id), reportError (std::move (re)), showHelp (std::move (sh))
 {
     formula.onShortcut = std::move (shortcut);
-    for (auto r : kRoles)
-        role.addItem (roleText (r), static_cast<int> (r) + 1);
     role.onChange = [this]
     {
         if (! refreshing)
@@ -132,9 +136,6 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     name.onReturnKey = commitName;
     name.onFocusLost = commitName;
 
-    up.setTooltip (tr ("Slot nach oben", "Move slot up"));
-    down.setTooltip (tr ("Slot nach unten", "Move slot down"));
-    remove.setTooltip (tr ("Slot entfernen", "Remove slot"));
     up.onClick = [this]
     {
         flush();
@@ -156,36 +157,27 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
         if (refreshing)
             return;
         pending = true;  // "maybe changed": flush() compares with the document, and refresh() leaves the field alone
-        startTimer (350);  // commit after a typing pause: one undo step per burst, not per key
+        typedAt = juce::Time::getMillisecondCounterHiRes();
+        startTimer (kCommitPauseMs);  // commit after a typing pause: one undo step per burst, not per key
     };
     formula.onTextChange = touched;
     formula.onTouched = touched;
+    reveal.onTime = [this] { refresh(); };
     formula.onFocusLost = [this] { flush(); };
 
-    pitchLabel.setText (tr ("Tonhöhe von", "Pitch from"), juce::dontSendNotification);
     pitch.onChange = [this]
     {
         if (! refreshing)
             run (sqn::SetSlotOption { id_, sqn::SlotOption::PitchSource, pitch.getSelectedId() - 1 });  // item id = slot id + 1, 1 = none
     };
 
-    osLabel.setText (tr ("Überabtastung", "Oversampling"), juce::dontSendNotification);
-    oversample.addItem (tr ("Automatisch", "Automatic"), 1);
-    oversample.addItem (tr ("Aus (1×)", "Off (1×)"), 2);
-    oversample.addItem (juce::String::fromUTF8 ("2×"), 3);  // plain "2×" in a char* literal would be read as Latin-1 and show as "2Ã—"
-    oversample.addItem (juce::String::fromUTF8 ("4×"), 4);
-    oversample.addItem (juce::String::fromUTF8 ("8×"), 5);
     static constexpr int factors[] = { 0, 1, 2, 4, 8 };
     oversample.onChange = [this]
     {
         if (! refreshing)
             run (sqn::SetSlotOption { id_, sqn::SlotOption::Oversample, factors[juce::jlimit (0, 4, oversample.getSelectedId() - 1)] });
     };
-    role.setTooltip (tr ("Rolle des Slots: was die Formel im Klang macht", "Role of the slot: what its formula does in the sound"));
-    pitch.setTooltip (tr ("Welcher Pitch-Slot die Tonhöhe für diesen Oszillator liefert", "Which Pitch slot drives this oscillator"));
-    oversample.setTooltip (tr ("Überabtastung gegen Aliasing: höher klingt sauberer und kostet Rechenzeit", "Oversampling against aliasing: higher sounds cleaner and costs CPU time"));
     adaa.setButtonText ("ADAA");
-    adaa.setTooltip (tr ("Weniger Aliasing bei tanh und clamp", "Less aliasing for tanh and clamp"));
     adaa.onClick = [this]
     {
         if (! refreshing)
@@ -193,14 +185,46 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     };
 
     errorLabel.setJustificationType (juce::Justification::topLeft);
-    help.setButtonText (tr ("Hilfe", "Help"));
     help.onClick = [this] { if (hasError) showHelp (shownError); };
     help.setVisible (false);
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &role, &name, &up, &down, &remove, &formula, &pitchLabel, &pitch, &osLabel,
                                                                         &oversample, &adaa, &errorLabel, &help })
         addAndMakeVisible (c);
+    applyTexts();
     applyTheme();
+    refresh();
+}
+
+// The texts of the row: once at the start and again when the language changes (the items are rebuilt, refresh() selects them again).
+void SlotRow::applyTexts()
+{
+    role.clear (juce::dontSendNotification);
+    for (auto r : kRoles)
+        role.addItem (roleText (r), static_cast<int> (r) + 1);
+    oversample.clear (juce::dontSendNotification);
+    oversample.addItem (tr (Text::slot_os_auto), 1);
+    oversample.addItem (tr (Text::slot_os_off), 2);
+    oversample.addItem (juce::String::fromUTF8 ("2×"), 3);  // plain "2×" in a char* literal would be read as Latin-1 and show as "2Ã—"
+    oversample.addItem (juce::String::fromUTF8 ("4×"), 4);
+    oversample.addItem (juce::String::fromUTF8 ("8×"), 5);
+    up.setTooltip (tr (Text::slot_up));
+    down.setTooltip (tr (Text::slot_down));
+    remove.setTooltip (tr (Text::slot_remove));
+    pitchLabel.setText (tr (Text::slot_pitch_from), juce::dontSendNotification);
+    osLabel.setText (tr (Text::slot_oversampling), juce::dontSendNotification);
+    role.setTooltip (tr (Text::slot_role_tooltip));
+    pitch.setTooltip (tr (Text::slot_pitch_tooltip));
+    oversample.setTooltip (tr (Text::slot_os_tooltip));
+    adaa.setTooltip (tr (Text::slot_adaa_tooltip));
+    help.setButtonText (tr (Text::common_help));
+    name.setTextToShowWhenEmpty (tr (Text::slot_name_placeholder), col::dim());
+    formula.applyTexts();
+}
+
+void SlotRow::retext()
+{
+    applyTexts();
     refresh();
 }
 
@@ -212,7 +236,7 @@ void SlotRow::applyTheme()
     styleLabel (osLabel, 12.0f, col::dim());
     styleLabel (errorLabel, 13.0f, col::error());
     name.applyFontToAllText (uiFont (14.0f), true);
-    name.setTextToShowWhenEmpty (tr ("Name (optional)", "Name (optional)"), col::dim());
+    name.setTextToShowWhenEmpty (tr (Text::slot_name_placeholder), col::dim());  // setting the colour again needs the text
     formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : col::line());
 }
 void SlotRow::run (const sqn::Command& c)
@@ -274,7 +298,7 @@ void SlotRow::refresh()
     if (isOsc)
     {
         pitch.clear (juce::dontSendNotification);
-        pitch.addItem (tr ("Normale Note", "Plain note"), 1);
+        pitch.addItem (tr (Text::slot_plain_note), 1);
         for (int i = 0; i < idx; ++i)
             if (d.slots[static_cast<size_t> (i)].role == sqn::Role::Pitch)
                 pitch.addItem ("s" + juce::String (i + 1) + (d.slots[static_cast<size_t> (i)].name.empty() ? juce::String() : " " + juce::String::fromUTF8 (d.slots[static_cast<size_t> (i)].name.c_str())),
@@ -290,32 +314,41 @@ void SlotRow::refresh()
 
     // Error display: the first error of this slot, in everyday words, with the position marked and the help page one click away.
     hasError = false;
+    heldBack = false;
     juce::String text;
     juce::Range<int> range;
+    const double wait = typedAt + kErrorDelayMs - juce::Time::getMillisecondCounterHiRes();
     for (const auto& sp : proc.session().status().slots)
         if (sp.slot == id_ && ! sp.errors.empty())
         {
+            if (wait > 0.0)
+            {
+                heldBack = true;
+                reveal.startTimer (static_cast<int> (wait) + 1);
+                break;
+            }
             shownError = sp.errors[0];
             hasError = true;
-            text = tr ("Fehler", "Error");
             const bool inSync = formula.getText().toStdString() == s.formula;  // positions refer to the stored text
+            const bool more = sp.errors.size() > 1;
+            juce::String position;
             if (inSync)
             {
                 const auto cr = sqn::diagnosticRange (s.formula, shownError);
                 range = { cr.first, cr.first + cr.count };
-                text += tr (" bei Zeichen ", " at character ") + juce::String (cr.first + 1);
+                position = juce::String (cr.first + 1);
             }
-            text += ": " + msg (shownError) + " (" + shownError.code + ")";
-            if (sp.errors.size() > 1)
-                text += tr (" – und ", " – and ") + juce::String (static_cast<int> (sp.errors.size()) - 1) + tr (" weitere", " more");
+            const auto key = inSync ? (more ? Text::slot_error_at_more : Text::slot_error_at) : (more ? Text::slot_error_plain_more : Text::slot_error_plain);
+            text = tr (key, { { "position", position }, { "message", msg (shownError) }, { "code", juce::String (shownError.code) },
+                              { "count", juce::String (static_cast<int> (sp.errors.size()) - 1) } });
             if (sp.usingFallback)
-                text += tr (". Bis es stimmt, klingt der letzte funktionierende Stand weiter.", ". Until it is fixed, the last working version keeps playing.");
+                text += ". " + tr (Text::slot_fallback);
             break;
         }
     errorLabel.setText (text, juce::dontSendNotification);
     help.setVisible (hasError);
     formula.setErrorRange (range);
-    formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : col::line());
+    formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : heldBack ? col::dim() : col::line());
     formula.repaint();
 }
 
@@ -364,8 +397,7 @@ SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResul
                     std::function<bool (const juce::KeyPress&)> sc)
     : proc (p), reportError (std::move (re)), showHelp (std::move (sh)), shortcut (std::move (sc))
 {
-    add.setButtonText (tr ("+ Slot hinzufügen", "+ Add slot"));
-    add.setTooltip (tr ("Neuen Slot am Ende der Liste anhängen", "Append a new slot at the end of the list"));
+    applyTexts();
     add.onClick = [this]
     {
         flush();
@@ -386,6 +418,19 @@ SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResul
             reportError (res);
     };
     addAndMakeVisible (add);
+}
+
+void SlotList::applyTexts()
+{
+    add.setButtonText (tr (Text::slots_add));
+    add.setTooltip (tr (Text::slots_add_tooltip));
+}
+
+void SlotList::retext()
+{
+    applyTexts();
+    for (auto* r : rows)
+        r->retext();
 }
 
 void SlotList::flush()

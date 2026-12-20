@@ -1,0 +1,402 @@
+{
+ "common.help": {
+  "de": "Hilfe",
+  "en": "Help"
+ },
+ "common.off": {
+  "de": "Aus",
+  "en": "Off"
+ },
+ "common.on": {
+  "de": "An",
+  "en": "On"
+ },
+ "file.load_title": {
+  "de": "Patch laden",
+  "en": "Load patch"
+ },
+ "file.save_title": {
+  "de": "Patch speichern",
+  "en": "Save patch"
+ },
+ "file.too_large": {
+  "de": "Die Datei ist zu groß für einen Patch.",
+  "en": "The file is too large for a patch."
+ },
+ "file.unreadable": {
+  "de": "Die Datei konnte nicht gelesen werden.",
+  "en": "The file could not be read."
+ },
+ "file.unwritable": {
+  "de": "Die Datei konnte nicht geschrieben werden.",
+  "en": "The file could not be written."
+ },
+ "header.clip_tooltip": {
+  "de": "Übersteuert (0 dBFS). Klick löscht die Anzeige.",
+  "en": "Clipped (0 dBFS). Click to clear."
+ },
+ "header.meter_tooltip": {
+  "de": "Ausgangspegel mit Spitzenhalt",
+  "en": "Output level with peak hold"
+ },
+ "header.preset_tooltip": {
+  "de": "Preset wählen, Patch laden oder speichern",
+  "en": "Choose a preset, load or save a patch"
+ },
+ "header.redo": {
+  "de": "Wieder",
+  "en": "Redo"
+ },
+ "header.redo_tooltip": {
+  "de": "Wiederholen (Umschalt+Cmd/Strg+Z)",
+  "en": "Redo (Shift+Cmd/Ctrl+Z)"
+ },
+ "header.reference": {
+  "de": "Referenz",
+  "en": "Reference"
+ },
+ "header.reference_tooltip": {
+  "de": "Alle Funktionen, Eingänge und Konstanten der Formelsprache",
+  "en": "All functions, inputs and constants of the formula language"
+ },
+ "header.settings_tooltip": {
+  "de": "Einstellungen des Plugins (Sprache)",
+  "en": "Plugin settings (language)"
+ },
+ "header.subtitle": {
+  "de": "Formel-Synthesizer",
+  "en": "formula synthesizer"
+ },
+ "header.theme_tooltip": {
+  "de": "Aussehen (Theme) wählen, Glow einstellen, eigene Themes",
+  "en": "Choose the look (theme), set the glow, your own themes"
+ },
+ "header.undo": {
+  "de": "Zurück",
+  "en": "Undo"
+ },
+ "header.undo_tooltip": {
+  "de": "Rückgängig (Cmd/Strg+Z)",
+  "en": "Undo (Cmd/Ctrl+Z)"
+ },
+ "help.back_tooltip": {
+  "de": "Zurück zur vorherigen Seite",
+  "en": "Back to the previous page"
+ },
+ "help.close": {
+  "de": "Schließen",
+  "en": "Close"
+ },
+ "help.close_tooltip": {
+  "de": "Hilfe schließen (Esc)",
+  "en": "Close the help (Esc)"
+ },
+ "help.copy": {
+  "de": "Kopieren",
+  "en": "Copy"
+ },
+ "help.forward_tooltip": {
+  "de": "Vor zur nächsten Seite",
+  "en": "Forward to the next page"
+ },
+ "help.select_all": {
+  "de": "Alles auswählen",
+  "en": "Select all"
+ },
+ "knobs.empty": {
+  "de": "Noch kein Regler in Benutzung. Schreibe zum Beispiel k1 in eine Formel, dann erscheint er hier.",
+  "en": "No knob in use yet. Write k1 in a formula, for example, and it appears here."
+ },
+ "param.rename_tooltip": {
+  "de": "Doppelklick: umbenennen",
+  "en": "Double-click to rename"
+ },
+ "param.slider_tooltip": {
+  "de": "Ziehen ändert den Wert, Doppelklick setzt ihn zurück. Namen ändern: Doppelklick auf den Namen.",
+  "en": "Drag to change, double-click to reset. To rename: double-click the name."
+ },
+ "preset.load_file": {
+  "de": "Patch aus Datei laden …",
+  "en": "Load patch from file …"
+ },
+ "preset.save_file": {
+  "de": "Patch in Datei speichern …",
+  "en": "Save patch to file …"
+ },
+ "reference.constants": {
+  "de": "Konstanten",
+  "en": "Constants"
+ },
+ "reference.functions": {
+  "de": "Funktionen",
+  "en": "Functions"
+ },
+ "reference.inputs": {
+  "de": "Eingänge",
+  "en": "Inputs"
+ },
+ "reference.overview": {
+  "de": "Übersicht",
+  "en": "Overview"
+ },
+ "reference.stateful": {
+  "de": "Mit Zustand",
+  "en": "With state"
+ },
+ "role.amp": {
+  "de": "Amp (Lautstärke)",
+  "en": "Amp (loudness)"
+ },
+ "role.note_index": {
+  "de": "Note-Index (Skalenstufe)",
+  "en": "Note-Index (step)"
+ },
+ "role.osc": {
+  "de": "Osc (Oszillator)",
+  "en": "Osc (oscillator)"
+ },
+ "role.pitch": {
+  "de": "Pitch (Tonhöhe)",
+  "en": "Pitch"
+ },
+ "role.shaper": {
+  "de": "Shaper (Verzerrer)",
+  "en": "Shaper (distortion)"
+ },
+ "setting.bandpass": {
+  "de": "Bandpass",
+  "en": "Band-pass"
+ },
+ "setting.bend_range": {
+  "de": "Pitch-Bend-Bereich",
+  "en": "Pitch bend range"
+ },
+ "setting.filter_type": {
+  "de": "Filtertyp",
+  "en": "Filter type"
+ },
+ "setting.glide": {
+  "de": "Gleiten (Legato)",
+  "en": "Glide (legato)"
+ },
+ "setting.highpass": {
+  "de": "Hochpass",
+  "en": "High-pass"
+ },
+ "setting.limiter": {
+  "de": "Limiter",
+  "en": "Limiter"
+ },
+ "setting.limiter_tooltip": {
+  "de": "Schützt vor Spitzen über −1 dBFS und biegt sie weich ab. Aus = der Ausgang bleibt unverändert und kann über 0 dBFS gehen (Master und Gleichanteil-Filter wirken weiter).",
+  "en": "Protects against peaks above −1 dBFS by bending them softly. Off = the output stays unchanged and can exceed 0 dBFS (master and DC filter still apply)."
+ },
+ "setting.lowpass": {
+  "de": "Tiefpass",
+  "en": "Low-pass"
+ },
+ "setting.poly": {
+  "de": "Poly",
+  "en": "Poly"
+ },
+ "setting.range_tooltip": {
+  "de": "{label} ({min} … {max}{unit}). Doppelklick: Standardwert",
+  "en": "{label} ({min} … {max}{unit}). Double-click: default value"
+ },
+ "setting.resonance": {
+  "de": "Resonanz",
+  "en": "Resonance"
+ },
+ "setting.scale": {
+  "de": "Skala (Note-Index)",
+  "en": "Scale (Note-Index)"
+ },
+ "setting.scale_root": {
+  "de": "Grundton (Note-Index)",
+  "en": "Root (Note-Index)"
+ },
+ "setting.tuning": {
+  "de": "Stimmung A4",
+  "en": "Tuning A4"
+ },
+ "setting.unison_detune": {
+  "de": "Unison-Verstimmung",
+  "en": "Unison detune"
+ },
+ "setting.unison_voices": {
+  "de": "Unison-Stimmen",
+  "en": "Unison voices"
+ },
+ "setting.unison_width": {
+  "de": "Unison-Breite",
+  "en": "Unison width"
+ },
+ "setting.voice_mode": {
+  "de": "Stimmen-Modus",
+  "en": "Voice mode"
+ },
+ "setting.voices": {
+  "de": "Stimmen",
+  "en": "Voices"
+ },
+ "setting.voices_in_force": {
+  "de": "Stimmen (wirksam {count})",
+  "en": "Voices (in force {count})"
+ },
+ "settings.language": {
+  "de": "Sprache",
+  "en": "Language"
+ },
+ "settings.language_de": {
+  "de": "Deutsch",
+  "en": "Deutsch"
+ },
+ "settings.language_en": {
+  "de": "English",
+  "en": "English"
+ },
+ "settings.language_system": {
+  "de": "System",
+  "en": "System"
+ },
+ "slot.adaa_tooltip": {
+  "de": "Weniger Aliasing bei tanh und clamp",
+  "en": "Less aliasing for tanh and clamp"
+ },
+ "slot.down": {
+  "de": "Slot nach unten",
+  "en": "Move slot down"
+ },
+ "slot.error_at": {
+  "de": "Fehler bei Zeichen {position}: {message} ({code})",
+  "en": "Error at character {position}: {message} ({code})"
+ },
+ "slot.error_at_more": {
+  "de": "Fehler bei Zeichen {position}: {message} ({code}) – und {count} weitere",
+  "en": "Error at character {position}: {message} ({code}) – and {count} more"
+ },
+ "slot.error_plain": {
+  "de": "Fehler: {message} ({code})",
+  "en": "Error: {message} ({code})"
+ },
+ "slot.error_plain_more": {
+  "de": "Fehler: {message} ({code}) – und {count} weitere",
+  "en": "Error: {message} ({code}) – and {count} more"
+ },
+ "slot.fallback": {
+  "de": "Bis es stimmt, klingt der letzte funktionierende Stand weiter.",
+  "en": "Until it is fixed, the last working version keeps playing."
+ },
+ "slot.formula_placeholder": {
+  "de": "Formel",
+  "en": "Formula"
+ },
+ "slot.name_placeholder": {
+  "de": "Name (optional)",
+  "en": "Name (optional)"
+ },
+ "slot.os_auto": {
+  "de": "Automatisch",
+  "en": "Automatic"
+ },
+ "slot.os_off": {
+  "de": "Aus (1×)",
+  "en": "Off (1×)"
+ },
+ "slot.os_tooltip": {
+  "de": "Überabtastung gegen Aliasing: höher klingt sauberer und kostet Rechenzeit",
+  "en": "Oversampling against aliasing: higher sounds cleaner and costs CPU time"
+ },
+ "slot.oversampling": {
+  "de": "Überabtastung",
+  "en": "Oversampling"
+ },
+ "slot.pitch_from": {
+  "de": "Tonhöhe von",
+  "en": "Pitch from"
+ },
+ "slot.pitch_tooltip": {
+  "de": "Welcher Pitch-Slot die Tonhöhe für diesen Oszillator liefert",
+  "en": "Which Pitch slot drives this oscillator"
+ },
+ "slot.plain_note": {
+  "de": "Normale Note",
+  "en": "Plain note"
+ },
+ "slot.remove": {
+  "de": "Slot entfernen",
+  "en": "Remove slot"
+ },
+ "slot.role_tooltip": {
+  "de": "Rolle des Slots: was die Formel im Klang macht",
+  "en": "Role of the slot: what its formula does in the sound"
+ },
+ "slot.up": {
+  "de": "Slot nach oben",
+  "en": "Move slot up"
+ },
+ "slots.add": {
+  "de": "+ Slot hinzufügen",
+  "en": "+ Add slot"
+ },
+ "slots.add_tooltip": {
+  "de": "Neuen Slot am Ende der Liste anhängen",
+  "en": "Append a new slot at the end of the list"
+ },
+ "sound.macros": {
+  "de": "Macros",
+  "en": "Macros"
+ },
+ "sound.settings": {
+  "de": "Einstellungen",
+  "en": "Settings"
+ },
+ "status.all_ok": {
+  "de": "Alle Formeln in Ordnung",
+  "en": "All formulas are fine"
+ },
+ "status.all_ok_dangling": {
+  "de": "Alle Formeln in Ordnung. Regler ohne Zahl in der Formel: {count}",
+  "en": "All formulas are fine. Knobs without a number in the formula: {count}"
+ },
+ "status.errors_in_slots": {
+  "de": "Fehler in {count} Slot(s). Der letzte funktionierende Klang bleibt.",
+  "en": "Errors in {count} slot(s). The last working sound stays."
+ },
+ "status.no_help_page": {
+  "de": "Zu dieser Meldung gibt es noch keine Hilfeseite: {code}",
+  "en": "There is no help page for this message yet: {code}"
+ },
+ "status.state_rejected": {
+  "de": "Der gespeicherte Zustand konnte nicht geladen werden. Er bleibt unverändert erhalten, bis Du etwas änderst.",
+  "en": "The saved state could not be loaded. It is kept unchanged until you change something."
+ },
+ "tab.knobs": {
+  "de": "Regler k1–k64",
+  "en": "Knobs k1–k64"
+ },
+ "tab.sound": {
+  "de": "Klang",
+  "en": "Sound"
+ },
+ "theme.glow": {
+  "de": "Glow",
+  "en": "Glow"
+ },
+ "theme.glow_full": {
+  "de": "Voll",
+  "en": "Full"
+ },
+ "theme.glow_weak": {
+  "de": "Schwach",
+  "en": "Weak"
+ },
+ "theme.notes": {
+  "de": "Hinweise zu Themes",
+  "en": "Notes on themes"
+ },
+ "theme.open_folder": {
+  "de": "Ordner mit eigenen Themes öffnen",
+  "en": "Open the folder with your themes"
+ }
+}

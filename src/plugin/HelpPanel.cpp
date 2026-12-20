@@ -548,10 +548,7 @@ HelpPanel::HelpPanel (Loader l, std::function<void()> c) : load (std::move (l)),
     titleLabel.setMinimumHorizontalScale (0.8f);
     backButton.setButtonText (juce::String::fromUTF8 ("\xe2\x97\x80"));
     forwardButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xb6"));
-    closeButton.setButtonText (tr ("Schließen", "Close"));
-    backButton.setTooltip (tr ("Zurück zur vorherigen Seite", "Back to the previous page"));
-    forwardButton.setTooltip (tr ("Vor zur nächsten Seite", "Forward to the next page"));
-    closeButton.setTooltip (tr ("Hilfe schließen (Esc)", "Close the help (Esc)"));
+    applyTexts();
     backButton.onClick = [this] { goBack(); };
     forwardButton.onClick = [this] { goForward(); };
     closeButton.onClick = [this] { close(); };
@@ -579,6 +576,27 @@ void HelpPanel::lookAndFeelChanged()
     {
         const auto keep = viewport.getViewPosition();
         body->setSize (viewport.getMaximumVisibleWidth(), body->layoutFor (viewport.getMaximumVisibleWidth()));
+        viewport.setViewPosition (keep);
+    }
+}
+
+void HelpPanel::applyTexts()
+{
+    closeButton.setButtonText (tr (Text::help_close));
+    backButton.setTooltip (tr (Text::help_back_tooltip));
+    forwardButton.setTooltip (tr (Text::help_forward_tooltip));
+    closeButton.setTooltip (tr (Text::help_close_tooltip));
+}
+
+// The language changed: the buttons, and the page that is open is read again in the new language (history and scroll position stay).
+void HelpPanel::retext()
+{
+    applyTexts();
+    std::string md;
+    if (pos >= 0 && load (history[(size_t) pos], md))
+    {
+        const auto keep = viewport.getViewPosition();
+        show (history[(size_t) pos], md);
         viewport.setViewPosition (keep);
     }
 }
@@ -744,8 +762,8 @@ void HelpPanel::copySelection()
 void HelpPanel::showContextMenu()
 {
     juce::PopupMenu m;
-    m.addItem (1, tr ("Kopieren", "Copy"), body->hasSelection());
-    m.addItem (2, tr ("Alles auswählen", "Select all"));
+    m.addItem (1, tr (Text::help_copy), body->hasSelection());
+    m.addItem (2, tr (Text::help_select_all));
     m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<HelpPanel> (this)] (int r)
     {
         if (safe == nullptr)

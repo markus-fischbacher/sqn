@@ -38,7 +38,7 @@ Diese Spec erfindet keine Produktentscheidungen. Wo `PLAN.md` etwas offen lässt
 | **Vorlagen-Auswahl beim leeren Start** | Eine neue Instanz zeigt zuerst eine Auswahl: die zehn Vorlagen-Formeln, einige Instrumenttypen, „Leer“. Jede Vorlage klingt sofort. Das Plugin öffnet nie mit einem stummen Patch. Ein geladener Host-Zustand überspringt die Auswahl. | Ein leeres oder stummes Plugin wirkt kaputt. | 5 |
 | **Statusanzeige je Slot** | Ein kleiner Punkt je Slot: grün (in Ordnung), gelb (Warnung, Klang läuft), rot (Fehler, letzter gültiger Klang läuft weiter). Klick zeigt die Meldung in einfachen Worten mit Fehler-ID und „Hilfe“. Die Rechenrate des Slots (schnell/langsam) steht im Experten-Kopf des Slots, mit dem Grund, wenn sie angehoben wurde. Die Farbe wird nie allein genutzt: Punkt, Haken (✓), Dreieck (!) und Kreuz (✕) unterscheiden die Zustände zusätzlich. | Warnungen aus den Mathe-Regeln brauchen einen Platz, sonst bleiben sie unsichtbar; Farbe allein reicht nicht bei Rot-Grün-Schwäche. | 5 |
 | **Rückgängig und Wiederholen** | Zwei Knöpfe in der Kopfzeile, grau wenn nichts zu tun ist. Tasten (Cmd/Strg+Z, Umschalt+Cmd/Strg+Z, Cmd/Strg+Y) wirken nur im Plugin-Fenster mit Fokus. Ein Tippschub im Formelfeld ist ein Schritt. Preset-Wechsel und „Patch laden“ sind ein Schritt. Die Hilfe sagt, dass der Verlauf pro Plugin-Instanz gilt und nicht der des Hosts ist. | Hosts fangen Tasten oft ab; Knöpfe gehen immer. | 5 |
-| **Wann klingt eine Änderung** | Eine gültige Formel wird nach 400 ms ohne Tippen übernommen (Anzeige „übernommen“). Fehler erscheinen erst nach etwa 800 ms; davor nur eine neutrale Markierung. Bis dahin spielt der letzte gültige Klang. | Unfertiger Text soll nicht klingen, und rote Fehler beim Tippen schrecken Einsteiger ab. Der Code nutzt heute 350 ms (`src/plugin/SlotPanel.cpp`); Paket 5 ändert das auf 400 ms. | 5, 6 |
+| **Wann klingt eine Änderung** | Eine gültige Formel wird nach 400 ms ohne Tippen übernommen (Anzeige „übernommen“). Fehler erscheinen erst nach etwa 800 ms; davor nur eine neutrale Markierung. Bis dahin spielt der letzte gültige Klang. | Unfertiger Text soll nicht klingen, und rote Fehler beim Tippen schrecken Einsteiger ab. Umgesetzt in Paket 4 (`SlotRow::kCommitPauseMs` und `kErrorDelayMs` in `src/plugin/SlotPanel.h`); die Statuszeile zeigt in der Wartezeit ebenfalls nichts Rotes. | 5, 6 |
 | **Eine Wahrheit für Konstanten** | Die Zahl im Text ist der Standardwert, der Regler der aktuelle Wert, der Kurvengriff bewegt den Regler. Weicht der Regler ab, steht ein Punkt neben der Zahl; „Wert in Formel übernehmen“ gleicht den Text an. Ändert man die Zahl im Text, springt der Regler auf den neuen Standard. | Sonst weiß man nicht, was gespeichert wird. | 5, 6, 7 |
 
 ## 4. Formeleditor
@@ -119,12 +119,13 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout, Knoten auf ein Kab
 
 ## 9. Sprachauswahl
 
-- **Auswahl:** „System“ (Standard), „Deutsch“, „Englisch“, in den Plugin-Einstellungen (Zahnrad in der Kopfzeile). „System“ nimmt die erste Sprache aus den macOS-Einstellungen; andere Sprachen als Deutsch gehen auf Englisch.
+- **Auswahl:** „System“ (Standard), „Deutsch“, „English“ (Sprachnamen in der eigenen Sprache, damit man sie in jeder Oberfläche findet), in den Plugin-Einstellungen (Zahnrad in der Kopfzeile). „System“ nimmt die erste Sprache aus den macOS-Einstellungen; andere Sprachen als Deutsch gehen auf Englisch.
 - **Gilt global:** Eine Benutzereinstellung auf der Festplatte, für alle Instanzen und die Standalone-App, **nicht im Patch und nicht im Host-Zustand**. Zwei geöffnete Instanzen wechseln gemeinsam.
 - **Wechsel im Betrieb:** Alle Texte aktualisieren sich sofort ohne Neuöffnen. Die Hilfe-Ebene lädt die Seite in der neuen Sprache neu.
 - **Umgebungsvariable** `SQN_LANG=de|en` bleibt für Tests und Screenshots und hat Vorrang.
 - **Warum nicht im Patch:** Ein Preset von einem englischen Kollegen darf Deine Oberfläche nicht umstellen. **Warum eine Auswahl:** Viele Produzenten haben ein englisches System und wollen trotzdem Deutsch (Entscheidung 20.12.2026).
-- Paket: 4. Neue Texte kommen nur in die Tabelle; ein Test prüft, dass jeder Eintrag beide Sprachen hat.
+- Paket: 4. Neue Texte kommen nur in die Tabelle `src/plugin/texts.json` (daraus erzeugt `tools/gen_texts.py` die Datei `Texts.h`); der ctest `sqn_texts_generated` prüft, dass jeder Eintrag beide Sprachen und dieselben Platzhalter hat und dass keine Id fehlt oder unbenutzt ist.
+- **Umsetzung:** Instanzen im selben Prozess wechseln sofort gemeinsam. Eine Instanz in einem anderen Prozess (ein Host, der Plugins in eigenen Prozessen laufen lässt) übernimmt die Wahl beim nächsten Öffnen des Fensters.
 
 ## 10. Standalone-App
 
@@ -158,4 +159,4 @@ Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.20
 6. **Linienstil und Port-Form** je Signaltyp wie in Abschnitt 6 (durchgezogen/Kreis, gestrichelt/Raute, gepunktet/Quadrat).
 7. **Kopfzeile:** nur die CPU-Anzeige jetzt, MIDI-Lampe in der App, MCP-Anzeige erst in Phase 4.
 8. **Funktionshilfe per Tastatur:** F1 versuchen, dazu das Symbol „?“ im Tooltip; kein eigenes Kürzel, bis der Live-Test es zeigt.
-9. **Zeiten der Formelübernahme:** 400 ms bis zur Übernahme, etwa 800 ms bis ein Fehler erscheint. Der Code nutzt heute noch 350 ms (`src/plugin/SlotPanel.cpp`); Paket 5 ändert das.
+9. **Zeiten der Formelübernahme:** 400 ms bis zur Übernahme, etwa 800 ms bis ein Fehler erscheint. Umgesetzt in Paket 4 (`src/plugin/SlotPanel.h`).

@@ -25,6 +25,7 @@ inline constexpr int kMaxPatchNameChars = 64;
 // readable error SQN-P018 at compile time; this one only stops absurd input).
 inline constexpr size_t kMaxFormulaBytes = 16384;
 inline constexpr float kMaxKnobAbs = 1e6f;
+inline constexpr int kDanglingOrdinal = 65536;  // far above the literal count a 16 KiB formula can have
 
 struct SlotDoc {
     SlotId id = 0;
@@ -40,17 +41,32 @@ struct SlotDoc {
 };
 
 // A pool knob (k1..k64) or a macro (m1..m8). The id is the index: these never move and are never reused.
+//
+// Range: `value` and `def` always lie in [min, max]. The host sees the knob as 0..1 and maps it linearly onto this
+// range (paramFromNorm / paramToNorm). Why per knob: constants are 0.3 or 440 or 12, one fixed host range would
+// make most of them unusable. Macros are fixed at 0..1.
 struct ParamDoc {
     float value = 0.0f;
     float def = 0.0f;   // "reset" target
     std::string name;   // empty = unnamed ("k1")
+    float min = 0.0f, max = 1.0f;
     bool operator==(const ParamDoc&) const = default;
 };
+// A round range that contains v: [0,1] or [-1,1] up to |v| = 1, else [0,10^n] or [-10^n,10^n] (v >= 0 / v < 0).
+// Used when a knob takes over a number from a formula (fromPatchDef, RebindConstants).
+ParamDoc rangeFor(float v);  // only min and max are set
+// Host mapping: normalised 0..1 <-> value in [min,max]. Out-of-range input is clamped, NaN gives the default (0).
+float paramFromNorm(const ParamDoc& p, float norm);
+float paramToNorm(const ParamDoc& p, float value);
+// The same mapping on plain numbers (no strings, safe on the audio thread).
+float mapFromNorm(float min, float max, float norm);
+float mapToNorm(float min, float max, float value);
 
 // Binds the `ordinal`-th numeric literal (0-based, counted left to right) of a slot's formula to a pool knob: when
 // the patch is compiled, that literal is replaced by `k<knob+1>`. The id is stable. If an edit removes the literal,
 // the binding stays, is ignored by the compiler and reported as "dangling" (CompileStatus), so no automation is lost
-// silently. Re-matching constants after an edit is the job of the parameter pool (package 6), as commands.
+// silently. Re-matching constants after an edit is the command RebindConstants (commands.h). It moves a lost binding
+// to ordinal kDanglingOrdinal + id, so it can never hit another literal by accident.
 struct ConstBinding {
     ConstId id = 0;
     SlotId slot = 0;
@@ -66,6 +82,7 @@ enum class Setting : uint8_t {
     Unison, UnisonDetuneCents, UnisonWidth, FilterResonance,
     Polyphony, VoiceMode, GlideTime, PitchBendRange, TuningA4,  // VoiceMode: 0 Poly, 1 Mono, 2 Legato
     FilterType,  // 0 low-pass, 1 high-pass, 2 band-pass (sqn::FilterType)
+    MasterGainDb, LimiterCeilingDb,  // output stage (Synth setters); ceiling default -1 dBFS is provisional
     Count
 };
 inline constexpr int kSettingCount = static_cast<int>(Setting::Count);
@@ -106,6 +123,8 @@ std::string effectiveFormula(const Document& d, const SlotDoc& s);
 // Pushes the document's engine settings (voices, mode, glide, pitch bend, A4) into a Synth. Message thread; the Synth
 // setters are atomics. Session::setSynth() calls this after every change.
 void applyEngineSettings(const Document& d, Synth& synth);
+// Pushes the 64 knob and 8 macro values into the Synth's live block (the fast path, no recompile).
+void applyParams(const Document& d, Synth& synth);
 
 // Rewrites every `sN` in `text` to `map[N]` (N = 1..map.size()-1; other N stay). Only the digit changes, all other
 // characters of the text are kept as typed.

@@ -20,6 +20,8 @@ const SettingInfo kSettings[kSettingCount] = {
     {"pitch_bend_range", 0, 24, 2, false},
     {"tuning_a4", 400, 480, 440, false},
     {"filter_type", 0, 2, 0, true},
+    {"master_gain_db", -60, 12, -6.020599913279624, false},  // engine default 0.5 linear; below -60 dB is silence in practice
+    {"limiter_ceiling_db", -24, 0, -1, false},  // provisional until the listening test
 };
 
 bool isIdentStart(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
@@ -62,17 +64,41 @@ std::vector<Diagnostic> checkName(const std::string& s, int maxChars) {
 }
 
 std::vector<Diagnostic> checkParam(const ParamDoc& p, bool macro) {
-    for (float v : {p.value, p.def}) {
+    for (float v : {p.value, p.def, p.min, p.max})
         if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
-        const float lo = macro ? 0.0f : -kMaxKnobAbs, hi = macro ? 1.0f : kMaxKnobAbs;
-        if (v < lo || v > hi) return {err(ErrorId::CmdValueOutOfRange, {num(lo), num(hi)})};
-    }
+    if (macro && (p.min != 0.0f || p.max != 1.0f)) return {err(ErrorId::CmdMacroRangeFixed)};
+    if (p.min < -kMaxKnobAbs || p.max > kMaxKnobAbs) return {err(ErrorId::CmdValueOutOfRange, {num(-kMaxKnobAbs), num(kMaxKnobAbs)})};
+    if (!(p.min < p.max)) return {err(ErrorId::CmdBadRange, {num(p.min), num(p.max)})};
+    for (float v : {p.value, p.def})
+        if (v < p.min || v > p.max) return {err(ErrorId::CmdValueOutOfRange, {num(p.min), num(p.max)})};
     return checkName(p.name, kMaxKnobNameChars);
 }
 
 }  // namespace
 
 const SettingInfo& settingInfo(Setting s) { return kSettings[static_cast<size_t>(s)]; }
+
+ParamDoc rangeFor(float v) {
+    ParamDoc r;
+    const float a = std::fabs(v);
+    float hi = 1.0f;
+    while (hi < a && hi < kMaxKnobAbs) hi *= 10.0f;
+    r.max = hi;
+    r.min = v < 0.0f ? -hi : 0.0f;
+    return r;
+}
+
+float mapFromNorm(float min, float max, float norm) {
+    if (!(norm == norm)) norm = 0.0f;
+    norm = std::clamp(norm, 0.0f, 1.0f);
+    return std::clamp(min + norm * (max - min), min, max);  // rounding must not leave the range
+}
+float mapToNorm(float min, float max, float value) {
+    if (!(value == value) || !(max > min)) return 0.0f;
+    return std::clamp((value - min) / (max - min), 0.0f, 1.0f);
+}
+float paramFromNorm(const ParamDoc& p, float norm) { return mapFromNorm(p.min, p.max, norm); }
+float paramToNorm(const ParamDoc& p, float value) { return mapToNorm(p.min, p.max, value); }
 
 Document::Document() {
     for (int i = 0; i < kSettingCount; ++i) settings[static_cast<size_t>(i)] = kSettings[i].def;
@@ -129,6 +155,8 @@ void applyEngineSettings(const Document& d, Synth& s) {
     s.setGlideTime(static_cast<float>(d.setting(Setting::GlideTime)));
     s.setPitchBendRange(static_cast<float>(d.setting(Setting::PitchBendRange)));
     s.setTuning(static_cast<float>(d.setting(Setting::TuningA4)));
+    s.setMasterGainDb(static_cast<float>(d.setting(Setting::MasterGainDb)));
+    s.setLimiterCeilingDb(static_cast<float>(d.setting(Setting::LimiterCeilingDb)));
 }
 
 std::string remapSlotReads(const std::string& text, const std::vector<int>& map) {
@@ -195,13 +223,23 @@ Document fromPatchDef(const PatchDef& p) {
         const int src = p.slots[i].pitchSource;
         if (src >= 0 && src < static_cast<int>(p.slots.size())) d.slots[i].pitchSource = d.slots[static_cast<size_t>(src)].id;
     }
-    for (size_t i = 0; i < p.knobs.size(); ++i) d.knobs[i].value = d.knobs[i].def = p.knobs[i];
+    for (size_t i = 0; i < p.knobs.size(); ++i) {
+        const ParamDoc r = rangeFor(p.knobs[i]);
+        d.knobs[i].value = d.knobs[i].def = p.knobs[i];
+        d.knobs[i].min = r.min;
+        d.knobs[i].max = r.max;
+    }
     d.settings[static_cast<size_t>(Setting::Unison)] = p.unison;
     d.settings[static_cast<size_t>(Setting::UnisonDetuneCents)] = p.unisonDetuneCents;
     d.settings[static_cast<size_t>(Setting::UnisonWidth)] = p.unisonWidth;
     d.settings[static_cast<size_t>(Setting::FilterResonance)] = p.filterResonance;
     d.settings[static_cast<size_t>(Setting::FilterType)] = static_cast<double>(p.filterType);
     return d;
+}
+
+void applyParams(const Document& d, Synth& synth) {
+    for (int i = 0; i < kNumKnobs; ++i) synth.setKnob(i, d.knobs[static_cast<size_t>(i)].value);
+    for (int i = 0; i < kNumMacros; ++i) synth.setMacro(i, d.macros[static_cast<size_t>(i)].value);
 }
 
 std::vector<Diagnostic> validateDocument(const Document& d) {

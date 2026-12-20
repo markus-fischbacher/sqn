@@ -220,7 +220,12 @@ void PatchExchange::collectGarbage() { delete retired_.exchange(nullptr, std::me
 
 // ---------------------------------------------------------------- synth
 
-Synth::Synth() { prepare(48000.0); }
+Synth::Synth() {
+    for (auto& k : knobSet_) k.store(std::nanf(""), std::memory_order_relaxed);  // NaN = never set: the patch value counts
+    for (auto& m : macroSet_) m.store(0.0f, std::memory_order_relaxed);
+    knobs_.fill(std::nanf(""));
+    prepare(48000.0);
+}
 
 Synth::~Synth() {
     delete current_;
@@ -255,6 +260,8 @@ void Synth::prepare(double sampleRate) {
     audioCtx_.scratch = ctrlCtx_.scratch = osCtx_.scratch = temps_.data();
     audioCtx_.dt = 1.0 / sampleRate_;
     audioCtx_.a4 = ctrlCtx_.a4 = osCtx_.a4 = a4_;
+    for (int i = 0; i < kNumKnobs; ++i) knobs_[i] = knobSet_[i].load(std::memory_order_relaxed);
+    for (int i = 0; i < kNumMacros; ++i) macros_[i] = macroSet_[i].load(std::memory_order_relaxed);
     ctrlCtx_.dt = controlPeriod_ / sampleRate_;  // a control-rate slot runs once per tick
     for (int id = 0; id < kNumInputs; ++id) {
         float* a = id >= kInSlot0 ? buf(slotOut_, id - kInSlot0) : buf(inputBufs_, id);
@@ -336,8 +343,11 @@ void Synth::applySettings() {
     }
 }
 
+void Synth::setKnob(int index, float value) {
+    if (index >= 0 && index < kNumKnobs && std::isfinite(value)) knobSet_[index].store(value, std::memory_order_relaxed);
+}
 void Synth::setMacro(int index, float value) {
-    if (index >= 0 && index < kNumMacros) macros_[index] = value;
+    if (index >= 0 && index < kNumMacros) macroSet_[index].store(value, std::memory_order_relaxed);
 }
 
 void Synth::startFade(Voice& v) {
@@ -399,6 +409,14 @@ void Synth::handleEvent(const MidiEvent& e) {
         case MidiEvent::Type::NoteOff: handleNoteOff(e.note); break;
         case MidiEvent::Type::AllNotesOff: handleAllNotesOff(); break;
         case MidiEvent::Type::PitchBend: pitchBend(e.value); break;
+        case MidiEvent::Type::Knob:  // also into the atomic, so the next process() call does not take an older value back
+            setKnob(e.note, e.value);
+            if (e.note >= 0 && e.note < kNumKnobs && std::isfinite(e.value)) knobs_[e.note] = e.value;
+            break;
+        case MidiEvent::Type::Macro:
+            setMacro(e.note, e.value);
+            if (e.note >= 0 && e.note < kNumMacros) macros_[e.note] = e.value;
+            break;
     }
 }
 
@@ -835,7 +853,10 @@ void Synth::renderVoice(Voice& v, int n) {
         if (id == kInNote) value = static_cast<float>(v.note);
         else if (id == kInVel) value = v.velocity;
         else if (id == kInSampleRate) value = static_cast<float>(sampleRate_);
-        else if (id >= kInKnob0 && id < kInKnob0 + kNumKnobs) value = p.knobs[id - kInKnob0];
+        else if (id >= kInKnob0 && id < kInKnob0 + kNumKnobs) {
+            const float live = knobs_[id - kInKnob0];
+            value = live == live ? live : p.knobs[id - kInKnob0];
+        }
         else if (id >= kInMacro0 && id < kInMacro0 + kNumMacros) value = macros_[id - kInMacro0];
         float* b = buf(inputBufs_, id);
         std::fill(b, b + fillN, value);

@@ -1,0 +1,32 @@
+#include "sqn/host_params.h"
+
+#include <algorithm>
+
+namespace sqn {
+
+const std::vector<HostParamSpec>& hostParamSpecs() {
+    static const std::vector<HostParamSpec> specs = [] {
+        std::vector<HostParamSpec> v;
+        for (int i = 0; i < kNumMacros; ++i) v.push_back({"m" + std::to_string(i + 1), "M" + std::to_string(i + 1), HostParamKind::Macro, i});
+        v.push_back({"xy_x", "XY X", HostParamKind::Xy, 0});
+        v.push_back({"xy_y", "XY Y", HostParamKind::Xy, 1});
+        v.push_back({"master", "Master", HostParamKind::Fixed, static_cast<int>(Setting::MasterGainDb)});
+        v.push_back({"glide", "Glide", HostParamKind::Fixed, static_cast<int>(Setting::GlideTime)});
+        for (int i = 0; i < kNumKnobs; ++i) v.push_back({"k" + std::to_string(i + 1), "K" + std::to_string(i + 1), HostParamKind::Knob, i});
+        return v;
+    }();
+    return specs;
+}
+
+double settingFromNorm(Setting s, float norm) {
+    const SettingInfo& si = settingInfo(s);
+    const double n = norm == norm ? std::clamp(static_cast<double>(norm), 0.0, 1.0) : 0.0;
+    return std::clamp(si.min + n * (si.max - si.min), si.min, si.max);
+}
+float settingToNorm(Setting s, double value) {
+    const SettingInfo& si = settingInfo(s);
+    if (!(value == value)) return 0.0f;
+    return static_cast<float>(std::clamp((value - si.min) / (si.max - si.min), 0.0, 1.0));
+}
+
+}  // namespace sqn

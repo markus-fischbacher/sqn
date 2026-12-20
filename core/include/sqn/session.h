@@ -33,7 +33,7 @@ struct CompileStatus {
     bool ok() const { return published && slots.empty() && patch.empty(); }
 };
 
-enum class Cause : uint8_t { Command, Undo, Redo, Load };
+enum class Cause : uint8_t { Command, Undo, Redo, Load, Host };  // Host: a value the host automation moved (executeFromHost)
 struct ChangeInfo {
     uint64_t revision = 0;
     Cause cause = Cause::Command;
@@ -62,6 +62,11 @@ public:
     // Validates, applies, publishes, records for undo, notifies. A command that does not change anything returns
     // ok with changed == false and does none of that.
     CommandResult execute(const Command& cmd);
+
+    // A value that the host moved (automation, the host's own parameter UI). Only SetParam and SetSetting (anything
+    // else: ok == false, SQN-C019). Applies like execute() but is NOT recorded: automation must not fill the undo history,
+    // and an undo must not fight it. Revision and listeners (Cause::Host) as usual. Message thread.
+    CommandResult executeFromHost(const Command& cmd);
 
     // Gestures (knob drags): everything between begin and end is one undo step. Each command still applies at once.
     // Nesting is counted. Undo, redo and load close an open gesture first.

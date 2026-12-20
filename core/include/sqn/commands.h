@@ -4,6 +4,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -37,9 +38,20 @@ struct SetParam { ParamKind kind = ParamKind::Knob; int index = 0; float value =
 struct SetParamDefault { ParamKind kind = ParamKind::Knob; int index = 0; float value = 0.0f; };
 struct RenameParam { ParamKind kind = ParamKind::Knob; int index = 0; std::string name; };
 struct ResetParam { ParamKind kind = ParamKind::Knob; int index = 0; };  // value := default
+// Range of a pool knob (macros are fixed at 0..1: SQN-C023). min < max, both within ±kMaxKnobAbs (SQN-C022/C011).
+// Without `value`/`def` they are clamped into the new range; with them they are taken as given (the inverse does that,
+// and the UI, to move range and value in one step). The resolved command always carries both.
+struct SetParamRange { ParamKind kind = ParamKind::Knob; int index = 0; float min = 0.0f, max = 1.0f; std::optional<float> value = std::nullopt, def = std::nullopt; };
 
 struct BindConstant { ConstId id = 0; SlotId slot = 0; int ordinal = 0; int knob = 0; };  // id 0 = allocate
 struct UnbindConstant { ConstId id = 0; };
+// Re-matches the constant bindings of one slot after its formula text changed: `oldFormula` is the text the bindings
+// were made for, the slot's current formula is the new one. Rule (details in core/docs/commands.md): literals with the
+// same number keep their binding in order of appearance (longest common sequence of values); between two such anchors,
+// as many old as new literals mean "the number was edited": the binding stays, the knob takes the new number as value
+// and default (text = default value); anything else is lost, the binding becomes dangling (never silently deleted).
+// Always issued together with SetFormula in one Batch, see makeFormulaEdit().
+struct RebindConstants { SlotId slot = 0; std::string oldFormula; };
 
 // Replaces slots and bindings as a whole. This is the inverse of every slot-structure command, and it is also a
 // valid command for a UI that rebuilds the row (checked like everything else).
@@ -54,7 +66,7 @@ struct Batch { std::shared_ptr<const std::vector<Command>> items; };
 struct Command {
     using Variant = std::variant<SetPatchName, SetSetting, AddSlot, RemoveSlot, MoveSlot, SetFormula, SetRole,
                                  SetSlotOption, SetSlotName, SetParam, SetParamDefault, RenameParam, ResetParam,
-                                 BindConstant, UnbindConstant, ReplaceSlots, SetPatch, Batch>;
+                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch>;
     Variant v;
     Command() : v(SetPatchName{}) {}
     template <class T, class = std::enable_if_t<!std::is_same_v<std::decay_t<T>, Command>>>
@@ -63,6 +75,12 @@ struct Command {
 
 Command makeBatch(std::vector<Command> items);
 Command makeSetPatch(Document d);
+// SetFormula + RebindConstants for the slot's current text: the way to edit a formula that may have bound constants.
+Command makeFormulaEdit(const Document& d, SlotId slot, std::string text);
+// Warnings before a command: the bound constants it would remove or make dangling (SQN-C024, one per constant, args:
+// knob number, slot id). Empty if the command is invalid or harms none. Nothing is changed. The core does not know which
+// knobs the host automates: the plugin shows the warning for those (or for all). Not an error: execute() still works.
+std::vector<Diagnostic> boundConstantWarnings(const Document& d, const Command& cmd);
 
 struct CommandResult {
     bool ok = true;       // false: nothing changed, `errors` has SQN-Cnnn

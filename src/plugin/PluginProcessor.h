@@ -1,16 +1,60 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
+#include <atomic>
+#include <vector>
+
+#include "sqn/engine.h"
+#include "sqn/host_params.h"
+#include "sqn/session.h"
+
 class SqnProcessor;
 juce::AudioProcessorEditor* createSqnEditor (SqnProcessor&);
 
-// Scaffold: MIDI in, stereo out, silence. No network, no telemetry.
-class SqnProcessor : public juce::AudioProcessor
+// One host parameter. Always 0..1 towards the host; the real value is min + norm * (max - min) with the range of the
+// document's knob (macros 0..1, fixed parameters: the range of their setting). The display name can change at run time
+// (host-test pattern, tested in Live and Logic): the ID stays, only the name changes.
+class SqnParam : public juce::AudioParameterFloat
+{
+public:
+    explicit SqnParam (const sqn::HostParamSpec& s);
+
+    juce::String getName (int maxLen) const override;
+    bool setDisplayName (const juce::String& n);  // message thread; true if it changed
+    juce::String getText (float norm, int maxLen) const override;
+    float getValueForText (const juce::String& text) const override;
+    float getDefaultValue() const override { return defaultNorm.load (std::memory_order_relaxed); }
+
+    float realFromNorm (float norm) const
+    {
+        return sqn::mapFromNorm (rangeMin.load (std::memory_order_relaxed), rangeMax.load (std::memory_order_relaxed), norm);
+    }
+    float normFromReal (float v) const
+    {
+        return sqn::mapToNorm (rangeMin.load (std::memory_order_relaxed), rangeMax.load (std::memory_order_relaxed), v);
+    }
+
+    const sqn::HostParamSpec spec;
+    // Written on the message thread, read on any thread.
+    std::atomic<float> rangeMin { 0.0f }, rangeMax { 1.0f }, defaultNorm { 0.0f };
+    bool gestureOpen = false;  // message thread: a host gesture is open for this parameter
+
+private:
+    mutable juce::SpinLock nameLock;  // names are read on host and message threads, never on the audio thread
+    juce::String displayName;
+};
+
+// MIDI in, stereo out. Owns the Synth, the PatchExchange and the Session (the document). Threads:
+//   audio thread:   processBlock only: host automation -> Synth fast path (atomics), MIDI, rendering. Nothing else.
+//   message thread: Session, the UI, the timer that carries host-moved values into the document.
+class SqnProcessor : public juce::AudioProcessor, private juce::Timer, private sqn::Listener
 {
 public:
     SqnProcessor();
+    ~SqnProcessor() override;
 
-    void prepareToPlay (double, int) override {}
+    void prepareToPlay (double sampleRate, int) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& l) const override
     {
@@ -31,10 +75,40 @@ public:
     const juce::String getProgramName (int) override { return "Default"; }
     void changeProgramName (int, const juce::String&) override {}
 
+    // State is package 7 (patch file format); until then nothing is saved.
     void getStateInformation (juce::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 
+    // ---- Message thread: the way the UI, the dice and MCP change the patch. ----
+    sqn::Session& session() { return session_; }
+    // Everything that changes the document from inside the plugin goes through these. A change that moves host parameters
+    // is reported to the host as a gesture (begin, value, end): one per command, or, between beginEdit and endEdit
+    // (a knob drag, the dice), one per parameter for the whole edit. Nesting is counted.
+    sqn::CommandResult execute (const sqn::Command& cmd) { return session_.execute (cmd); }
+    sqn::CommandResult undo() { return session_.undo(); }
+    sqn::CommandResult redo() { return session_.redo(); }
+    sqn::CommandResult load (sqn::Document d) { return session_.load (std::move (d)); }
+    void beginEdit();
+    void endEdit();
+
+    const std::vector<SqnParam*>& hostParams() const { return params_; }
+
     // Latency is fixed at 0 (default); nothing to report.
 private:
+    void documentChanged (const sqn::ChangeInfo&) override;
+    void timerCallback() override;
+    void syncHostFromDocument (bool values);
+    void setHostValue (SqnParam&, float norm);
+    float documentNorm (const SqnParam&) const;
+
+    sqn::PatchExchange exchange_;
+    sqn::Synth synth_;
+    sqn::Session session_ { &exchange_ };
+    std::vector<SqnParam*> params_;  // owned by the AudioProcessor (addParameter), in DAW order
+    std::vector<SqnParam*> openGestures_;
+    int editDepth_ = 0;
+    std::vector<float> lastNorm_;  // audio thread only: last value handed to the Synth
+    std::vector<sqn::MidiEvent> events_;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnProcessor)
 };

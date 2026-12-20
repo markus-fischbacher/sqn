@@ -62,11 +62,11 @@ struct HostInfo {
 
 // A MIDI-like event at a sample position inside one process() call.
 struct MidiEvent {
-    enum class Type : uint8_t { NoteOn, NoteOff, AllNotesOff, PitchBend };
+    enum class Type : uint8_t { NoteOn, NoteOff, AllNotesOff, PitchBend, Knob, Macro };
     int offset = 0;  // sample position in the block; clamped to the block. Events must be sorted by offset.
     Type type = Type::NoteOn;
-    int note = 0;      // NoteOn, NoteOff (0..127)
-    float value = 0.0f;  // NoteOn: velocity 0..1 (0 counts as note off); PitchBend: -1..+1 of the bend range
+    int note = 0;      // NoteOn, NoteOff (0..127); Knob: 0..63 (k1..k64); Macro: 0..7 (m1..m8)
+    float value = 0.0f;  // NoteOn: velocity 0..1 (0 counts as note off); PitchBend: -1..+1 of the bend range; Knob, Macro: the value
 };
 
 struct SlotDef {
@@ -201,6 +201,10 @@ public:
     void setLimiterCeilingDb(float db);
     void setEvalMode(EvalMode m) { mode_ = m; }
     void setMath(MathKind m) { math_ = m; }
+    // Live values of k1..k64 and m1..m8 (the fast path, no recompile). Safe from any thread (atomics); the audio thread
+    // takes them over at the start of every process() call, like the settings. A Knob/Macro MidiEvent is the sample-accurate
+    // way (same thread as process()). A knob that was never set reads the value compiled into the patch.
+    void setKnob(int index, float value);  // non-finite values are ignored
     void setMacro(int index, float value);
     // Beats per bar for the `bar` input (4 = 4/4). Message thread or before rendering, like setMacro.
     void setBeatsPerBar(double beats) { beatsPerBar_ = beats >= 1.0 && beats <= 64.0 ? beats : 4.0; }
@@ -315,6 +319,11 @@ private:
     int numHeld_ = 0;
     EvalMode mode_ = EvalMode::Block;
     MathKind math_ = MathKind::Sqn;
+    // Knob/macro values: written by other threads (…Set_), copied by applySettings() into the plain arrays the voices
+    // read. A knob that is NaN there has never been set and reads the patch value.
+    std::array<std::atomic<float>, kNumKnobs> knobSet_;
+    std::array<std::atomic<float>, kNumMacros> macroSet_;
+    std::array<float, kNumKnobs> knobs_;
     std::array<float, kNumMacros> macros_{};
 
     Patch* current_ = nullptr;

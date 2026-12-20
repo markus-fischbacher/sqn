@@ -1035,6 +1035,250 @@ void formulaEditorTests()
     ed.setSize (960, 600);
 }
 
+
+// ---- Package 7 "Kurvenanzeige je Rolle": one curve per slot, handles that move knobs (one undo step per drag), nothing computed or drawn while hidden.
+void shotComponent (juce::Component& c, const char* name)
+{
+    if (shotDir == juce::File())
+        return;
+    shotDir.createDirectory();
+    const auto f = shotDir.getChildFile (juce::String::formatted ("%02d-", ++shotNo) + name + ".png");
+    f.deleteFile();
+    juce::FileOutputStream out (f);
+    juce::PNGImageFormat().writeImageToStream (c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f), out);
+}
+
+void curveTests()
+{
+    using ui::Text;
+    using ui::tr;
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+
+    // Eight slots, one of every role (two Pitch): every formula reads a knob, so every curve has a handle.
+    sqn::Document d;
+    const std::pair<sqn::Role, const char*> slots[] = { { sqn::Role::Osc, "k1 * sin(tau * ph)" }, { sqn::Role::Pitch, "k2 * beat" }, { sqn::Role::Pitch, "k8 * 0.5 * beat" },
+                                                       { sqn::Role::Shaper, "tanh(x * k3)" }, { sqn::Role::Filter, "k4 * 12" }, { sqn::Role::Amp, "gate * k5" },
+                                                       { sqn::Role::Gate, "beat_frac < k6" }, { sqn::Role::NoteIndex, "floor(beat * k7)" } };
+    for (const auto& s : slots)
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = s.first;
+        sd.formula = s.second;
+        d.slots.push_back (sd);
+    }
+    // k1 osc level, k2 pitch slope, k3 shaper drive, k4 filter cutoff, k5 amp level, k6 gate width, k7 steps per beat, k8 second pitch slope
+    const float knobValues[8] = { 0.6f, 2.0f, 3.0f, 0.0f, 0.8f, 0.5f, 1.0f, 0.5f }, knobMax[8] = { 1.0f, 12.0f, 20.0f, 3.0f, 1.0f, 1.0f, 4.0f, 1.0f }, knobMin[8] = { 0.0f, 0.0f, 0.1f, -2.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    for (int k = 0; k < 8; ++k)
+    {
+        d.knobs[static_cast<size_t> (k)].value = d.knobs[static_cast<size_t> (k)].def = knobValues[k];
+        d.knobs[static_cast<size_t> (k)].min = knobMin[k];
+        d.knobs[static_cast<size_t> (k)].max = knobMax[k];
+    }
+    session.load (d);
+    ed.refreshNow();
+    ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
+    CHECK (ed.slotList().rowCount() == 8);
+
+    // ---- every role shows its own curve, with the slot, the role and the unit in it
+    const sqn::Role roles[8] = { sqn::Role::Osc, sqn::Role::Pitch, sqn::Role::Pitch, sqn::Role::Shaper, sqn::Role::Filter, sqn::Role::Amp, sqn::Role::Gate, sqn::Role::NoteIndex };
+    for (int i = 0; i < 8; ++i)
+    {
+        auto& view = ed.slotList().row (i)->curveView();
+        const auto& c = view.curve();
+        CHECKM (c.valid && c.role == roles[i] && c.slot == i, "curve of slot %d", i + 1);
+        CHECKM (! c.handles.empty(), "slot %d has no handle", i + 1);
+        CHECK (view.getTooltip().contains (tr (Text::curve_tooltip, { { "n", juce::String (i + 1) }, { "what", "" } }).upToFirstOccurrenceOf (":", false, false)));
+        CHECK (view.isVisible() && view.getWidth() >= 150 && view.getHeight() >= 80);
+        for (int h = 0; h < static_cast<int> (c.handles.size()); ++h)
+            CHECK (view.plotArea().expanded (1.0f).contains (view.handlePosition (h)));
+    }
+    auto curveOf = [&] (int i) -> const sqn::curves::Curve& { return ed.slotList().row (i)->curveView().curve(); };
+    CHECK (curveOf (0).xMin == 0.0f && curveOf (0).xMax == 1.0f);                                  // Osc: one period in turns
+    CHECK (curveOf (1).xMax == sqn::curves::kBeats && curveOf (1).yMin < 0.0f && curveOf (1).yMax > 0.0f);  // Pitch: beats, semitones
+    CHECK (curveOf (3).xMin == -1.0f && curveOf (3).xMax == 1.0f);                                  // Shaper: transfer curve over x
+    CHECK (curveOf (4).logX && curveOf (4).hasMarker);                                              // Filter: response to the example tone
+    CHECK (curveOf (5).y[0] > 0.7f && curveOf (5).y[sqn::curves::kPoints - 1] == 0.0f);             // Amp: held, then released
+    for (float v : curveOf (6).y)
+        CHECK (v == 0.0f || v == 1.0f);                                                             // Gate: pulses
+    for (float v : curveOf (7).y)
+        CHECK (v == std::round (v));                                                                // Note-Index: steps
+    CHECK (ed.slotList().row (0)->curveView().getTooltip() != ed.slotList().row (4)->curveView().getTooltip());
+
+    // ---- screenshots of all eight curves (the list as one picture), at both window sizes
+    shotComponent (ed.slotList(), "curves-all-roles");
+    layoutProblems (ed, "curves", 960, 600);
+    layoutProblems (ed, "curves", 800, 500);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+
+    // ---- dragging a handle: the knob follows the mouse, the whole drag is one undo step
+    {
+        auto& view = ed.slotList().row (0)->curveView();
+        const auto& c = view.curve();
+        const int knob = c.handles[0].knob;
+        CHECK (knob == 0);
+        const auto hp = view.handlePosition (0);
+        const float before = session.document().knobs[0].value;
+        const auto depth = session.undoDepth();
+        CHECK (view.startDrag (hp));
+        CHECK (view.isDragging());
+        const auto up = view.pointForAxis (c.handles[0].x, std::copysign (0.9f, c.handles[0].y));
+        view.dragTo ({ hp.x, (hp.y + up.y) * 0.5f });
+        view.dragTo (up);
+        view.dragTo ({ up.x, up.y + 2.0f });
+        view.endDrag();
+        CHECK (! view.isDragging());
+        const float after = session.document().knobs[0].value;
+        CHECKM (std::abs (after - 0.9f) < 0.08f, "knob after the drag: %.3f (expected about 0.9)", static_cast<double> (after));
+        CHECKM (session.undoDepth() == depth + 1, "undo depth %d -> %d: a drag must be one step", static_cast<int> (depth), static_cast<int> (session.undoDepth()));
+        ed.refreshNow();
+        CHECK (std::abs (view.curve().y[32] - after * std::sin (6.2831853f * view.curve().x[32])) < 1e-3f);  // the curve follows the knob
+        session.undo();
+        CHECK (session.document().knobs[0].value == before);
+        ed.refreshNow();
+
+        // the slot's formula text did not change: the handle moves the knob, not the text
+        CHECK (session.document().slots[0].formula == "k1 * sin(tau * ph)");
+
+        // double-click on the handle: back to the default value, one step
+        session.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.2f });
+        ed.refreshNow();
+        const auto depth2 = session.undoDepth();
+        CHECK (view.resetAt (view.handlePosition (0)));
+        CHECK (session.document().knobs[0].value == session.document().knobs[0].def);
+        CHECK (session.undoDepth() == depth2 + 1);
+        CHECK (! view.resetAt ({ 1.0f, 1.0f }));  // nothing there
+        session.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.6f });
+        ed.refreshNow();
+    }
+
+    // ---- the Filter handle sits on the cutoff and moves its knob sideways; the Shaper handle bends the curve
+    {
+        auto& view = ed.slotList().row (4)->curveView();
+        const auto& c = view.curve();
+        CHECK (c.handles.size() == 1 && c.handles[0].knob == 3);
+        const auto hp = view.handlePosition (0);
+        CHECK (view.startDrag (hp));
+        view.dragTo (view.pointForAxis (c.handles[0].x * 2.0f, c.handles[0].y));  // one octave up
+        view.endDrag();
+        CHECKM (std::abs (session.document().knobs[3].value - 1.0f) < 0.1f, "cutoff knob %.3f", static_cast<double> (session.document().knobs[3].value));
+        session.undo();
+        auto& shaper = ed.slotList().row (3)->curveView();
+        ed.refreshNow();
+        const float k3 = session.document().knobs[2].value;
+        const auto sp = shaper.handlePosition (0);
+        CHECK (shaper.startDrag (sp));
+        shaper.dragTo ({ sp.x + (shaper.plotArea().getCentreX() - sp.x) * 0.5f, sp.y });
+        shaper.endDrag();
+        CHECKM (session.document().knobs[2].value > k3 + 0.5f, "pulling the shaper handle to the middle did not steepen it (%.2f -> %.2f)", static_cast<double> (k3), static_cast<double> (session.document().knobs[2].value));
+        session.undo();
+        ed.refreshNow();
+    }
+
+    // ---- a macro drives the knob: the macro wins, the handle is dim, does nothing, and says why
+    {
+        CHECK (session.execute (sqn::BindMacro { 5, 1, 0.0f, 1.0f }).ok);  // k6 (gate width) <- m2
+        ed.refreshNow();
+        auto& view = ed.slotList().row (6)->curveView();
+        const auto& c = view.curve();
+        CHECK (! c.handles.empty() && c.handles[0].locked && c.handles[0].macro == 1);
+        const auto depth = session.undoDepth();
+        const float before = session.document().knobs[5].value;
+        CHECK (! view.startDrag (view.handlePosition (0)));
+        CHECK (! view.resetAt (view.handlePosition (0)));
+        CHECK (session.undoDepth() == depth && session.document().knobs[5].value == before);
+        CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "k", "6" }, { "m", "2" } }));
+        CHECK (view.tooltipForHandle (0).contains ("m2"));
+        session.execute (sqn::UnbindMacro { 5 });
+        ed.refreshNow();
+        CHECK (! ed.slotList().row (6)->curveView().curve().handles[0].locked);
+        CHECK (ed.slotList().row (6)->curveView().tooltipForHandle (0) == tr (Text::curve_handle_tooltip, { { "k", "6" } }));
+    }
+
+    // ---- an error in the formula: the curve of the last working formula stays, marked; no patch to show: a note instead of a curve
+    {
+        auto& row = *ed.slotList().row (5);
+        replaceFormula (row, "gate * (");
+        pump (ui::SlotRow::kErrorDelayMs + 400);
+        ed.refreshNow();
+        CHECK (row.curveView().curve().valid && row.curveView().curve().fallback);
+        CHECK (row.curveView().getTooltip().contains (tr (Text::curve_fallback)));
+        shotComponent (row, "curve-fallback");
+        replaceFormula (row, "gate * k5");
+        pump (ui::SlotRow::kCommitPauseMs + 300);
+        ed.refreshNow();
+        CHECK (! row.curveView().curve().fallback);
+    }
+
+    // ---- hidden: nothing is computed and nothing is drawn; shown again: computed once and drawn
+    {
+        auto& view = ed.slotList().row (0)->curveView();
+        shot (ed, "curves-visible");
+        const int paints0 = view.paintCount(), computes0 = view.computeCount();
+        CHECK (paints0 > 0);
+        view.setVisible (false);
+        for (int i = 0; i < 5; ++i)
+        {
+            session.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.3f + 0.05f * static_cast<float> (i) });
+            ed.refreshNow();
+            pump (30);
+        }
+        shot (ed, "curves-hidden");
+        CHECKM (view.paintCount() == paints0 && view.computeCount() == computes0, "a hidden curve was drawn (%d -> %d) or computed (%d -> %d)", paints0, view.paintCount(), computes0, view.computeCount());
+        view.setVisible (true);
+        shot (ed, "curves-shown-again");
+        CHECK (view.paintCount() > paints0 && view.computeCount() == computes0 + 1);
+        // scrolled out of the slot view: the same
+        auto& last = ed.slotList().row (7)->curveView();
+        auto& sv = ed.slotViewport();
+        sv.setViewPosition (0, 0);
+        ed.refreshNow();
+        pump (50);
+        const int lp = last.paintCount(), lc = last.computeCount();
+        session.execute (sqn::SetParam { sqn::ParamKind::Knob, 6, 0.9f });
+        ed.refreshNow();
+        shot (ed, "curves-top");
+        CHECKM (last.paintCount() == lp && last.computeCount() == lc, "a curve outside the viewport was drawn or computed");
+        sv.setViewPosition (0, sv.getViewedComponent()->getHeight());
+        shot (ed, "curves-bottom");
+        CHECK (last.paintCount() > lp && last.computeCount() > lc);
+        sv.setViewPosition (0, 0);
+    }
+
+    // ---- cost: eight visible curves. Computing and drawing one frame, as measured here (software renderer, so drawing is the pessimistic part).
+    {
+        auto& list = ed.slotList();
+        const int frames = 120;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        for (int f = 0; f < frames; ++f)
+        {
+            session.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.3f + 0.002f * static_cast<float> (f) });
+            for (int i = 0; i < 8; ++i)
+                list.row (i)->curveView().curve();
+            for (int i = 0; i < 8; ++i)
+                list.row (i)->curveView().refresh();
+        }
+        const auto t1 = juce::Time::getMillisecondCounterHiRes();
+        const auto computeMs = (t1 - t0) / frames;
+        for (int i = 0; i < 8; ++i)
+            list.row (i)->curveView().curve();
+        const auto t2 = juce::Time::getMillisecondCounterHiRes();
+        for (int f = 0; f < 20; ++f)
+        {
+            for (int i = 0; i < 8; ++i)
+                list.row (i)->curveView().createComponentSnapshot (list.row (i)->curveView().getLocalBounds(), false, 1.0f);
+        }
+        const auto drawMs = (juce::Time::getMillisecondCounterHiRes() - t2) / 20.0;
+        std::printf ("CURVE-COST 8 visible curves: compute %.3f ms/frame, draw (software renderer) %.3f ms/frame -> at 60 fps while dragging about %.1f %% of one core, 0 %% when idle\n",
+                     computeMs, drawMs, (computeMs + drawMs) * 60.0 / 10.0);
+    }
+}
+
 void runSuite (const juce::File& root, const std::string& themeId)
 {
     {
@@ -1567,6 +1811,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     }
     simpleViewTests();
     formulaEditorTests();
+    curveTests();
 }
 
 // ---- themes (docs/SPEC-themes-v1.0.md): switching restyles everything, user themes, fallbacks, glow, fonts, nothing global per patch

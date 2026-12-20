@@ -314,9 +314,9 @@ void StatusDot::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
 // ------------------------------------------------------------------------------------------------ SlotRow
 
-SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn::CommandResult&)> re,
+SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id, std::function<void (const sqn::CommandResult&)> re,
                   std::function<void (const sqn::Diagnostic&)> sh, std::function<bool (const juce::KeyPress&)> shortcut, ShowStatus ss)
-    : proc (p), id_ (id), reportError (std::move (re)), showHelp (std::move (sh)), showStatus (std::move (ss))
+    : proc (p), id_ (id), reportError (std::move (re)), showHelp (std::move (sh)), showStatus (std::move (ss)), curves (p, cs, id)
 {
     formula.onShortcut = std::move (shortcut);
     formula.slotInfo = [this]
@@ -411,7 +411,7 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
         }
     };
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &dot, &role, &name, &up, &down, &remove, &formula, &pitchLabel, &pitch, &osLabel,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &dot, &role, &name, &up, &down, &remove, &formula, &curves, &pitchLabel, &pitch, &osLabel,
                                                                         &oversample, &adaa, &errorLabel, &help })
         addAndMakeVisible (c);
     applyTexts();
@@ -494,6 +494,7 @@ void SlotRow::refresh()
         return;
     const auto& s = d.slots[static_cast<size_t> (idx)];
     const juce::ScopedValueSetter<bool> guard (refreshing, true);
+    curves.refresh();
 
     index.setText ("s" + juce::String (idx + 1), juce::dontSendNotification);
     role.setSelectedId (static_cast<int> (s.role) + 1, juce::dontSendNotification);
@@ -604,7 +605,10 @@ void SlotRow::resized()
     top.removeFromRight (8);
     name.setBounds (top);
     r.removeFromTop (4);
-    formula.setBounds (r.removeFromTop (46));
+    auto block = r.removeFromTop (84);  // the formula and, to its right, the curve of the slot
+    curves.setBounds (block.removeFromRight (juce::jlimit (150, 250, r.getWidth() * 2 / 5)));
+    block.removeFromRight (6);
+    formula.setBounds (block);
     r.removeFromTop (4);
     auto opts = r.removeFromTop (24);
     pitchLabel.setBounds (opts.removeFromLeft (90));
@@ -698,10 +702,11 @@ void SlotList::refresh()
         rows.clear();
         for (const auto& s : d.slots)
         {
-            addAndMakeVisible (rows.add (new SlotRow (proc, s.id, reportError, showHelp, shortcut, showStatus)));
+            addAndMakeVisible (rows.add (new SlotRow (proc, curveSource, s.id, reportError, showHelp, shortcut, showStatus)));
             rows.getLast()->formulaField().assist = assist;
         }
     }
+    curveSource.update (d);  // compiles only when a formula, role or node changed, not for a knob move
     for (auto* r : rows)
         r->refresh();
     add.setEnabled (d.slots.size() < static_cast<size_t> (sqn::kNumSlots));

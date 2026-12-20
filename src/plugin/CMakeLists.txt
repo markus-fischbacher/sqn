@@ -51,7 +51,7 @@ endif()
 file(GLOB SQN_FONT_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf)
 juce_add_binary_data(sqn_fonts NAMESPACE SqnFontData SOURCES ${SQN_FONT_FILES})
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp FormulaAssist.cpp SidePanels.cpp TemplatePicker.cpp MorphPanel.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp)
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp TemplatePicker.cpp MorphPanel.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp)
 # Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists
 # nowhere else; nothing here touches a network.
 set(SQN_DEV_DEFS "")

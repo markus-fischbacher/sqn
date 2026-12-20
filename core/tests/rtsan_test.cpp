@@ -9,18 +9,26 @@
 
 #if defined(__has_feature)
 #if __has_feature(realtime_sanitizer)
-#include <sanitizer/rtsan_interface.h>
 #define SQN_HAVE_RTSAN 1
 #endif
 #endif
 
 namespace {
-struct RtScope {
+// RTSan checks the body of every function marked [[clang::nonblocking]] at run time (malloc, free, locks, sleeps abort).
+// The compile time check of that attribute (-Wfunction-effects) would complain that Synth::process() is not annotated; the
+// annotation belongs to the engine later, here only the run time check is wanted.
 #ifdef SQN_HAVE_RTSAN
-    RtScope() { __rtsan_realtime_enter(); }
-    ~RtScope() { __rtsan_realtime_exit(); }
+#pragma clang diagnostic ignored "-Wfunction-effects"
+#define SQN_NONBLOCKING [[clang::nonblocking]]
+#else
+#define SQN_NONBLOCKING
 #endif
-};
+
+void processRealtime(sqn::Synth& synth, float* l, float* r, int n, const sqn::MidiEvent* ev, int numEvents) SQN_NONBLOCKING {
+    synth.setMasterGainDb(-6.0f - static_cast<float>(n % 3));
+    synth.setPolyphony(4 + n % 12);
+    synth.process(l, r, n, nullptr, ev, numEvents);
+}
 }  // namespace
 
 int main() {
@@ -43,10 +51,7 @@ int main() {
             if (b % 20 == 10) ev[n].offset = 100, ev[n].type = MidiEvent::Type::NoteOff, ev[n].note = 36 + (b / 20) * 3, ++n;
             if (b % 50 == 5) ev[n].offset = 50, ev[n].type = MidiEvent::Type::Knob, ev[n].note = 0, ev[n].value = 2.0f, ++n;
             if (b % 50 == 6) ev[n].offset = 50, ev[n].type = MidiEvent::Type::PitchBend, ev[n].value = 0.5f, ++n;
-            [[maybe_unused]] RtScope scope;
-            synth.setMasterGainDb(-6.0f - static_cast<float>(b % 3));
-            synth.setPolyphony(4 + b % 12);
-            synth.process(l.data(), r.data(), 256, nullptr, ev, n);
+            processRealtime(synth, l.data(), r.data(), 254 + b % 3, ev, n);
         }
         exchange.collectGarbage();
     }

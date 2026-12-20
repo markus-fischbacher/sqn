@@ -69,6 +69,9 @@ public:
     ui::HelpPanel* helpPanel() { return helpOverlay.get(); }
     bool showHelpPage (const std::string& file) { return openHelpPage (file); }
     void closeHelp();
+    juce::Viewport& slotViewport() { return slotView; }
+    juce::Viewport& soundViewport() { return soundView; }
+    bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
     void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler
 
 private:
@@ -77,6 +80,7 @@ private:
     void timerCallback() override;
     void refreshStatus();
     void layoutSlots();
+    void layoutFooter();
     void showMessage (const sqn::CommandResult&);
     void showMessage (const juce::String& text);
     void showHelp (const sqn::Diagnostic&);
@@ -110,6 +114,7 @@ private:
     juce::String transient;
     double transientUntil = 0.0;
     double sizeShownUntil = 0.0;
+    int lastWidth = 0, lastHeight = 0;  // the size overlay appears only when these change
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnEditor)
 };

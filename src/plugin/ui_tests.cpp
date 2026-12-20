@@ -602,6 +602,92 @@ int main (int argc, char** argv)
             ed.refreshNow();
         }
 
+
+        // ---- Scroll must stay put (Live report: view jumped to the top, "W x H" overlay kept flashing).
+        // Idle for 60 timer ticks: nothing may change the document; and a change may not move the scrolled views.
+        {
+            struct Counter : sqn::Listener
+            {
+                int n = 0;
+                void documentChanged (const sqn::ChangeInfo&) override { ++n; }
+            } counter;
+            for (const auto& bp : sqn::builtinPresets())
+            {
+                ed.applyPresetChoice (1);
+                session.load (bp.doc);
+                ed.refreshNow();
+                session.addListener (&counter);
+                counter.n = 0;
+                // like Live: it writes every parameter back with the value it just read
+                for (auto* hp : proc.hostParams())
+                    if (hp->spec.kind != sqn::HostParamKind::Xy)
+                        hp->setValueNotifyingHost (hp->get());
+                for (int t = 0; t < 60; ++t)
+                    proc.pollHostParams();
+                session.removeListener (&counter);
+                CHECKM (counter.n == 0, "preset %s: %d document changes while idle", bp.id, counter.n);
+            }
+
+            // Live moves parameters to arbitrary positions (its own UI, automation lanes); once the document has taken the
+            // value over, further ticks must find nothing to do.
+            for (const auto& bp : sqn::builtinPresets())
+            {
+                session.load (bp.doc);
+                ed.refreshNow();
+                for (float norm : { 0.0f, 0.1234567f, 0.37f, 0.5f, 0.8888f, 1.0f })
+                {
+                    for (auto* hp : proc.hostParams())
+                        if (hp->spec.kind != sqn::HostParamKind::Xy)
+                            hp->setValueNotifyingHost (norm);
+                    proc.pollHostParams();  // takes the new values over
+                    session.addListener (&counter);
+                    counter.n = 0;
+                    for (int t = 0; t < 60; ++t)
+                        proc.pollHostParams();
+                    session.removeListener (&counter);
+                    CHECKM (counter.n == 0, "preset %s, host norm %.4f: %d document changes while idle", bp.id, static_cast<double>(norm), counter.n);
+                    if (counter.n != 0)
+                        for (auto* hp : proc.hostParams())
+                            std::printf ("   param %s host %.7f\n", hp->spec.id.c_str(), static_cast<double>(hp->get()));
+                }
+            }
+            session.load (sqn::initDocument());
+            ed.applyPresetChoice (4);  // Arp: five slots, scrollable
+            ed.setSize (800, 500);
+            ed.refreshNow();
+            ed.addToDesktop (0);
+            ed.setVisible (true);
+            pump (50);
+            ed.setSize (800, 500);
+            pump (1500);  // the overlay of the size change dies out
+            auto& sv = ed.slotViewport();
+            auto& ov = ed.soundViewport();
+            sv.setViewPosition (0, 120);
+            ov.setViewPosition (0, 80);
+            const auto sp = sv.getViewPosition(), op = ov.getViewPosition();
+            CHECKM (sp.y > 0 && op.y > 0, "views are not scrollable here (%d, %d)", sp.y, op.y);
+            session.addListener (&counter);
+            counter.n = 0;
+            for (int t = 0; t < 60; ++t)
+            {
+                proc.pollHostParams();
+                ed.refreshNow();
+            }
+            session.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.3f });
+            ed.refreshNow();
+            pump (50);
+            session.removeListener (&counter);
+            CHECKM (sv.getViewPosition() == sp, "slot view jumped: y %d -> %d", sp.y, sv.getViewPosition().y);
+            CHECKM (ov.getViewPosition() == op, "sound view jumped: y %d -> %d", op.y, ov.getViewPosition().y);
+            CHECKM (! ed.sizeOverlayShown(), "size overlay shown without a size change (showing=%d)", ed.isShowing() ? 1 : 0);
+            ed.setSize (900, 560);
+            CHECK (ed.sizeOverlayShown() || ! ed.isShowing());
+            ed.removeFromDesktop();
+            ed.setSize (960, 600);
+            ed.applyPresetChoice (1);
+            ed.refreshNow();
+        }
+
         // ---- edits that are pending when the window closes are not lost
         ed.slotList().row (0)->formulaField().setText ("gate * 0.5", true);
         pump (50);

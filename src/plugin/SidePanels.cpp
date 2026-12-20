@@ -42,6 +42,7 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
     else
     {
         slider_.setSliderStyle (juce::Slider::LinearHorizontal);
+        slider_.setScrollWheelEnabled (false);  // the wheel scrolls the panel; it must not change values on the way
         slider_.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 22);
         slider_.setRange (si.min, si.max, si.integer ? 1.0 : 0.0);
         slider_.setTextValueSuffix (suffix);
@@ -103,6 +104,7 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     if (! rotary)
         addAndMakeVisible (range);
 
+    slider.setScrollWheelEnabled (false);  // the wheel scrolls the panel; it must not change values on the way
     slider.setSliderStyle (rotary ? juce::Slider::RotaryVerticalDrag : juce::Slider::LinearHorizontal);
     slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 18);
     if (! rotary)

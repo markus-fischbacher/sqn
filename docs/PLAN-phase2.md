@@ -39,6 +39,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 12. **Testfenster** für Handtests im Entwickler-Build (siehe `PLAN.md`, „Teststrategie und Abnahme“).
 13. **Rest aus Phase 1:** Kosten-Gewichte auf ruhigem Rechner neu messen, `-Wconversion` im Kern, Fuzzing für Stimmen-Modi und Ereignisse, Comboboxen ohne Mausrad.
 14. **Abschluss:** Test mit der Testperson (Standalone), Live (VST3 und AU), dann Logic (AU), Eintrag in `PLAN.md`.
+15. **Sustain und Modrad** (neu am 20.12.2026, entschieden von Maxx): Sustain-Pedal (MIDI CC 64) und Modulationsrad (CC 1, Eingang `modwheel`) samt CC 120, 121 und 123, Spec 1.1.1 zuerst (Maxx gibt frei, bevor Code entsteht), dann Kern, Tests und Live-Test. **Grund:** `PLAN.md` fordert in der Host-Testliste „MIDI: Pitch-Bend, Modrad, Sustain, Alle-Noten-aus“ und nennt beide als Formel-Eingänge, im Kern und im Plugin gibt es aber weder CC 1 noch CC 64. Der Ereignis-Fuzzer (`core/fuzz`, `checkEvents`) muss um CC 1, 64, 120 und 123 (und 121) erweitert werden. Die Standalone-App bekommt Schieber und Schalter dafür (Paket 10, siehe Offene Fragen der Spec). Paket 15 steht vor dem Abschluss (14); die Nummer bleibt 15, damit keine andere Nummer sich ändert.
 
 **Achtung bei der Parameterliste:** Die Host-Parameter sind eingefroren (Phase 1, Entscheidung 15). Neue Parameter wie die Effekt-Regler kommen nur **hinten** dazu, mit neuer Versionsangabe, damit alte Projekte ihre Automation behalten.
 
@@ -67,3 +68,4 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 12 Testfenster | offen | – |
 | 13 Rest aus Phase 1 | offen | – |
 | 14 Abschluss | offen | – |
+| 15 Sustain und Modrad | offen (Spec 1.1.1 zur Freigabe) | – |

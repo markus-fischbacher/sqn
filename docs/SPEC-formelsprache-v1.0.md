@@ -2,7 +2,17 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.1.0 (20.12.2026, freigegeben von Maxx am 20.12.2026). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.1.1 (20.12.2026, **Entwurf zur Freigabe durch Maxx**; 1.1.0 ist freigegeben). Die Sprachversion im Patch bleibt 1.
+
+### Änderungen in 1.1.1 (20.12.2026, Entwurf)
+
+Modrad und Sustain-Pedal (Phase 2, Paket 15), entschieden von Maxx am 20.12.2026. Die Grammatik und alle bisherigen Eingänge ändern sich nicht: **kein bestehender Patch ändert sich, kein Hash ändert sich**. Ein Patch, der den neuen Namen nicht benutzt, klingt bitgleich wie vorher (ohne Pedal und ohne Rad im Spiel gibt es keinen neuen Rechenschritt, der eine Zahl ändert).
+
+- Neuer Eingang `modwheel` (Modulationsrad, MIDI CC 1, 0 bis 1, geglättet). **Der Name ist nicht `mod`**, weil `mod(x, y)` schon eine Funktion ist und Namen von Eingängen und Funktionen einen gemeinsamen Namensraum haben (siehe Offene Fragen, Punkt 1).
+- Neuer Abschnitt „Modrad und Sustain-Pedal (1.1.1)“ mit allen Regeln: Zustand „gehalten durch Pedal“ je Stimme, Verhalten in Poly, Mono und Legato, Stimmenklau, Unison, CC 120, 121 und 123, Block-Unabhängigkeit.
+- Der Eingang `gate` bleibt 1, solange das Pedal eine losgelassene Taste hält. Kein bestehender Patch braucht deshalb eine Änderung, damit das Pedal funktioniert.
+- Keine neuen Fehler-IDs, kein neuer Host-Parameter (die Parameterliste bleibt eingefroren), Patchformat unverändert.
+- Der Ablauf-Test „Block-Unabhängigkeit“ gilt auch für Rad und Pedal.
 
 ### Änderungen in 1.1.0 (20.12.2026)
 
@@ -213,6 +223,7 @@ Vergleiche sind nötig, weil der Plan stückweise Formeln (Achterbahn) und Schwe
 | `morph1`–`morph4` | Ausgang eines Morph-Knotens, nur wenn dessen Lage kleiner ist als der lesende Slot (Abschnitt „Morph-Knoten und XY-Pad“) | Einheit der Rolle der Knoten-Eingänge | einfach |
 | `xy` | Ausgang des XY-Pads, gleiche Regel wie `morph1` | wie bei `morph1` | einfach |
 | `xy_x`, `xy_y` | Position des XY-Pads, geglättet (nicht der rohe Host-Wert) | 0 bis 1 | einfach |
+| `modwheel` | Modulationsrad (MIDI CC 1), geglättet, gilt für alle Stimmen gleich (Abschnitt „Modrad und Sustain-Pedal“) | 0 bis 1 | einfach |
 | `pi`, `tau`, `phi`, `e` | Konstanten | — | doppelt |
 
 ### Funktionsbibliothek (Kern)
@@ -308,7 +319,66 @@ Die Engine kennt drei Modi. Einstellungen (Plugin, nicht Formel): Modus, Glide-Z
 
 #### Block-Unabhängigkeit und Patch-Tausch
 
-Der Klang darf nicht davon abhängen, in welche Blöcke der Host die Zeit zerlegt: derselbe Notenverlauf gibt bitgleiche Ausgabe bei Blockgröße 1, 128 oder 2048 (Test mit zufälligen Blöcken). Das gilt für Noten (sampleexakt innerhalb des Blocks), Pitch-Bend, Glide, Modi, Stimmenklau und Beat-Zähler. **Ausgenommen ist der Patch-Tausch:** er geschieht am Anfang des nächsten `process()`-Aufrufs. Der Grund: Ein Tausch kommt aus einer Änderung in der Oberfläche, nicht aus der Zeitleiste des Hosts, und es gibt keinen „richtigen“ Sample, an dem eine Bedienung stattfinden müsste. Beim Laden eines Projekts wird der Patch vor dem ersten Block gesetzt, deshalb bleibt ein Bounce identisch. Laufende Stimmen behalten ihren alten Patch bis zum Ende, neue Noten nutzen den neuen.
+Der Klang darf nicht davon abhängen, in welche Blöcke der Host die Zeit zerlegt: derselbe Notenverlauf gibt bitgleiche Ausgabe bei Blockgröße 1, 128 oder 2048 (Test mit zufälligen Blöcken). Das gilt für Noten (sampleexakt innerhalb des Blocks), Pitch-Bend, Modrad, Sustain-Pedal, Glide, Modi, Stimmenklau und Beat-Zähler. **Ausgenommen ist der Patch-Tausch:** er geschieht am Anfang des nächsten `process()`-Aufrufs. Der Grund: Ein Tausch kommt aus einer Änderung in der Oberfläche, nicht aus der Zeitleiste des Hosts, und es gibt keinen „richtigen“ Sample, an dem eine Bedienung stattfinden müsste. Beim Laden eines Projekts wird der Patch vor dem ersten Block gesetzt, deshalb bleibt ein Bounce identisch. Laufende Stimmen behalten ihren alten Patch bis zum Ende, neue Noten nutzen den neuen.
+
+### Modrad und Sustain-Pedal (1.1.1)
+
+Zwei Spielhilfen, die fast jede Tastatur hat. Beide kommen als MIDI-Controller (CC) vom Host oder vom Gerät. Sie sind **keine Host-Parameter** (die Liste ist eingefroren) und stehen nicht im Patch: Sie sind eine Spielgeste, wie die Tasten selbst.
+
+#### Modrad: Eingang `modwheel`
+
+| Teil | Festlegung | Warum |
+|---|---|---|
+| Quelle | MIDI CC 1, Wert 0 bis 127, abgebildet auf 0 bis 1 (`Wert / 127`). **Nur das MSB**; CC 33 (LSB) wird in 1.1.1 ignoriert | 127 Stufen genügen, weil die Glättung die Stufen verwischt (nächste Zeile). Fast kein Gerät sendet das LSB. Wer mehr braucht, bekommt es später, ohne dass ein Patch sich ändert |
+| Glättung | Tiefpass erster Ordnung, **10 ms Zeitkonstante, je Ausgabe-Sample** gerechnet, mit derselben Formel wie die Morph-Regler: `s += (ziel − s) · (1 − e^(−1/(0,010 · sr)))` | Ein Rad springt in Stufen von 1/127. Ohne Glättung hörst Du jede Stufe als feines Knistern („Zipper-Rauschen“), wenn das Rad einen Filter oder eine Lautstärke steuert. Je Sample gerechnet bleibt der Klang unabhängig von der Blockgröße |
+| Geltung | **Global**: ein Wert für alle Stimmen und alle MIDI-Kanäle (Omni). Es gibt **einen** Glättungszustand, nicht einen je Stimme | Eine Hand, ein Rad. Neue Stimmen sehen sofort den aktuellen geglätteten Wert, ohne bei 0 zu beginnen (sonst klänge jede Note beim Anschlag anders, wenn das Rad oben steht). Kanal-Trennung gehört zu MPE und kommt später |
+| Wertebereich | 0 bis 1, immer endlich | Eine Formel darf sich auf diesen Bereich verlassen, wie bei `vel` |
+| Startwert | **0** beim Laden des Plugins, bei `prepareToPlay` (Samplerate- oder Blockgrößen-Wechsel) und nach CC 121 „Controller zurücksetzen“ | Ein Rad hat keinen Zustand, den das Plugin kennen könnte, bevor das erste CC kommt. 0 ist die Ruhestellung der meisten Räder |
+| Patch-Wechsel | Das Rad behält seinen Wert (kein Zurücksetzen) | Das Rad steht in Deiner Hand, nicht im Patch. Ein Presetwechsel mitten im Spiel darf den Klang nicht plötzlich ändern |
+| Rollen | **Alle Rollen** dürfen `modwheel` lesen, auch Pitch und Note-Index (Eingänge der Pitch-Rolle verbieten nur `freq`, `ph`, `x`, `s1`…`s8`; die des Note-Index ebenso, siehe Zeile „Eingänge“) | Das Rad ist ein reiner Spielwert ohne Abhängigkeit von anderen Slots, deshalb gibt es keinen Grund für eine Einschränkung |
+| Rate | In Audio-Rate-Slots je Sample, in Control-Rate-Slots der Wert am Tick (wie die anderen geglätteten Eingänge) | Die Rechenrate eines Slots folgt seiner Rolle, nicht dem Eingang |
+| Kosten | Wie ein Regler (ein Ladevorgang), kein Zuschlag | Der Wert wird einmal je Sample für alle Stimmen gerechnet |
+
+#### Sustain-Pedal (CC 64)
+
+**Pedalzustand:** Wert 64 bis 127 = unten, 0 bis 63 = oben (Schwelle genau 64, wie der MIDI-Standard sie nennt). Das Pedal ist **global** (alle Kanäle). Es gibt nur diese zwei Zustände, kein Halbpedal. Beim Start des Plugins und nach `prepareToPlay` ist es oben.
+
+**Warum ein dritter Stimmenzustand?** Ohne Pedal hat eine Stimme zwei Zustände: gehalten (Taste unten) und losgelassen (Release läuft). Das Pedal macht aus „Taste losgelassen“ ein „noch nicht wirklich losgelassen“. Deshalb gibt es jetzt drei Zustände:
+
+| Zustand | Taste | Pedal | `gate` | `t_off` |
+|---|---|---|---|---|
+| gehalten | unten | egal | 1 | 0 |
+| **gehalten durch Pedal** | oben | unten | **1** | **0** |
+| losgelassen | oben | oben (oder war schon beim Loslassen oben) | 0 | zählt hoch |
+
+Für jede Formel sieht eine Stimme, die das Pedal hält, **genau so aus wie eine gedrückte Taste**. Das ist Absicht: Die Stimme klingt weiter wie ein gehaltener Ton, ohne dass ein Patch etwas über das Pedal wissen muss. Der Übergang „gehalten durch Pedal“ nach „losgelassen“ geschieht im Sample, in dem das Pedal oben ankommt, und ist dann ein ganz normales Loslassen (`gate` auf 0, `t_off` beginnt bei 0).
+
+**Regeln:**
+
+1. **Taste loslassen bei Pedal unten:** Die Stimme geht in „gehalten durch Pedal“. Nichts ändert sich im Klang.
+2. **Taste loslassen bei Pedal oben:** wie bisher, die Stimme wird losgelassen. **Wichtig:** Ob das Pedal beim Loslassen unten war, entscheidet der Moment des Loslassens. Wird das Pedal erst später gedrückt, kommt eine schon losgelassene Stimme nicht zurück (sie klingt im Release aus). Das entspricht jedem Klavier.
+3. **Pedal hoch:** Alle Stimmen in „gehalten durch Pedal“ werden im selben Sample losgelassen. Tasten, die noch physisch unten sind, bleiben gehalten.
+4. **Pedal runter:** Sonst nichts. Die gerade gehaltenen Tasten halten ihre Stimmen ab jetzt über das Loslassen hinaus.
+5. **Poly, dieselbe Taste noch einmal anschlagen, während ihre Stimme durch das Pedal gehalten wird:** Die gehaltene Stimme dieser Taste wird **normal losgelassen** (Release, kein Abwürgen, kein Ausblenden in 2 ms), und die Taste bekommt eine **neue Stimme**. Empfehlung und Grund: Ein Neustart derselben Stimme müsste ihre Phase und den Zustand von `integ`/`delay` mitten im Ton zurücksetzen und würde knacken. Eine neue Stimme ist dasselbe wie jeder andere Anschlag und damit schon getestet. Die alte loszulassen verhindert, dass bei schnell wiederholten Noten mit gehaltenem Pedal die Stimmen sich stapeln: Höchstens eine pedalgehaltene Stimme je Taste (und Unison-Gruppe).
+6. **Stimmenklau (Stimmengrenze erreicht):** Die Reihenfolge, wen eine neue Note verdrängt, ist: (a) Stimmen, die schon im Release sind (wie bisher, falls der Kern heute anders ordnet, gilt zuerst das Bestehende und die Umsetzung meldet die Abweichung), (b) Stimmen „gehalten durch Pedal“, die älteste zuerst, (c) wirklich gespielte Stimmen, die älteste zuerst. **Grund:** Eine Stimme, deren Taste schon oben ist, vermisst man weniger als eine, die Du gerade noch drückst. Die Ausblendung bleibt 2 ms.
+7. **Unison:** Alle Unison-Stimmen einer Note sind eine Einheit. Sie gehen gemeinsam in „gehalten durch Pedal“ und gemeinsam heraus, und sie zählen wie bisher einzeln zur Stimmengrenze (Regel 6 verdrängt sie also einzeln, die älteste zuerst, wie bei jedem Stimmenklau).
+8. **Mono:** Eine pedalgehaltene Taste **bleibt auf dem Tastenstapel**, als wäre sie noch gedrückt (Zustand „gehalten durch Pedal“ der Taste). Die letzte Taste gewinnt weiter. Die Stimme verlässt die Release-Phase nicht, solange eine Taste gedrückt **oder** durch das Pedal gehalten ist. Pedal hoch: alle durch das Pedal gehaltenen Tasten verlassen den Stapel. Ist danach keine Taste mehr physisch unten, beginnt das Release (`gate` 0). Ist noch eine unten und ist sie nicht die klingende, springt der Klang auf sie zurück (wie beim normalen Loslassen der obersten Taste, neu angeschlagen mit ihrer Anschlagstärke). Dieselbe Taste noch einmal anschlagen heißt wie in Mono immer: Stimme startet neu (kein Sonderfall, die Taste liegt dann nur einmal, ganz oben, auf dem Stapel).
+9. **Legato:** Wie Mono, und eine durch das Pedal gehaltene Taste zählt für „überlappenden Anschlag“ als gehalten. Mit gedrücktem Pedal bindet also **jeder** neue Anschlag an die klingende Stimme und gleitet (`t` läuft weiter, `gate` bleibt 1, Zustand von `integ` und `delay` läuft weiter). Das ist die erwartete Wirkung eines Pedals im Legato-Modus; nach Pedal hoch fällt der Klang auf eine noch gedrückte Taste zurück oder löst aus.
+10. **CC 123 „Alle Noten aus“:** Alle gehaltenen und pedalgehaltenen Stimmen werden normal losgelassen (Release, kein hartes Abschneiden). Der Pedalzustand wird dabei auf „oben“ gesetzt. Ein später eintreffendes CC 64 mit Wert 64 oder mehr drückt das Pedal wieder. **Grund:** Hosts schicken CC 123 bei Transport-Stopp, damit nichts hängen bleibt; ein Pedal, das dabei „unten“ bliebe, ließe die nächsten Noten ewig stehen.
+11. **CC 120 „Alles Klingende aus“:** Alle Stimmen werden mit 2 ms Ausblendung abgelöst (wie beim Stimmenklau), Pedal oben. **Grund:** Das ist der „Panik“-Befehl, er soll sofort schweigen, ohne zu knacken.
+12. **CC 121 „Controller zurücksetzen“:** Pedal oben (also Regel 3: pedalgehaltene Stimmen werden losgelassen), `modwheel` auf 0 (wird weich geglättet, springt nicht), Pitch-Bend auf 0 (ebenfalls schon geglättet). Gehaltene Tasten bleiben gehalten. Das steht so im Plan („Alle-Noten-aus und Controller-Reset“) und hängt eng mit dem Pedal zusammen.
+13. **Transport Stopp und Start:** keine Wirkung auf Pedal und Rad. Hosts schicken bei Bedarf selbst CC 123 und CC 64 mit Wert 0 (siehe Regel 10). Ohne diese Nachricht bleibt das Pedal, wo es ist: Der Zustand gehört zum Spielen, nicht zur Zeitleiste.
+14. **Patch-Tausch und Moduswechsel:** Der Pedalzustand bleibt. Beim Patch-Tausch behalten laufende Stimmen ihren alten Patch bis zum Ende (Regel aus „Block-Unabhängigkeit und Patch-Tausch“), also auch pedalgehaltene. Beim Moduswechsel wird der Tastenstapel geleert (alte Regel) und pedalgehaltene **Stimmen** bleiben gehalten, bis das Pedal oben ist; pedalgehaltene Tasten im Stapel entfallen mit dem Stapel, ihre Stimmen werden dabei behandelt wie „von ihrer eigenen Taste losgelassen“ und bleiben deshalb vom Pedal gehalten, falls es unten ist.
+15. **Polyphonie-Grenze und Kosten:** Pedalgehaltene Stimmen sind ganz normale klingende Stimmen und zählen zur Grenze (Stimmenzahl 1 bis 32) und zu den Kosten. Die Stimmenzahl hängt nie vom Pedal ab. Ein Patch mit sehr langem Release und gedrücktem Pedal belegt die Stimmen so lange, bis das Pedal oben ist oder sie verdrängt werden (Regel 6).
+
+#### Zeitliche Genauigkeit und Block-Unabhängigkeit
+
+- **Sampleexakt:** CC 1, 64, 120, 121 und 123 kommen mit einem Zeitpunkt (Offset im Block) wie Noten und werden in genau diesem Sample wirksam. Das Pedal schaltet daher auch mitten im Block, nicht erst am Blockanfang.
+- **Gleicher Zeitpunkt:** Mehrere Ereignisse im selben Sample laufen **in der Reihenfolge, in der der Host sie liefert**. Eine Note-Off vor einem Pedal-Down im selben Sample lässt die Stimme los, umgekehrt hält das Pedal sie. Der Kern sortiert nicht um, sonst wäre das Ergebnis vom Host abhängig.
+- **Deterministisch offline:** `modwheel` (Glättung je Sample) und der Pedalzustand sind reine Funktionen von Ereignisliste und Samplerate. Derselbe Verlauf liefert bitgleiche Ausgabe bei Blockgröße 1, 128 oder 2048 und beim Bounce. Der Test mit zufälligen Blöcken umfasst CC 1, 64, 120, 121 und 123.
+- **Beginn eines Bounce:** Das Plugin beginnt mit Rad 0 und Pedal oben (siehe oben). Steht das Rad oder Pedal im Projekt schon vor der Startposition, ist es Sache des Hosts, den Zustand vor dem Start zu senden („Chase“). Das Plugin errät ihn nicht.
+- **Standalone-App:** Ereignisse von einem MIDI-Gerät gelten wie im Plugin. Weil nicht jeder Nutzer ein Rad oder Pedal hat, siehe Offene Fragen, Punkt 5.
+- **Nach MIDI-Kanal:** CC 1 und 64 gelten für alle Kanäle gleich (Omni). Eingehende MIDI-Daten werden vom Kern **geprüft und begrenzt** (Werte 0 bis 127, andere Controller ignoriert, wie bisher): Der Fuzz-Test `checkEvents` wird um diese Controller erweitert.
 
 ### Filter, Unison und Ausgangsstufe (1.0.5)
 
@@ -670,3 +740,17 @@ Alle zehn Vorschläge des Entwurfs sind bestätigt und gelten als Regeln der Spr
 | Division | Nenner genau 0 wird zu +1e-9 |
 
 Nebenbei: CLAUDE.md nennt „8 role slots“ und zählt sieben Rollen auf. Das ist kein Widerspruch (8 Slots, 7 Rollen), sollte dort aber klarer formuliert werden.
+
+## Offene Fragen für Maxx (Modrad und Sustain, 1.1.1)
+
+Dieser Abschnitt gehört zum Entwurf 1.1.1 und entfällt nach Deiner Freigabe (die Antworten wandern dann in „Entscheidungen“).
+
+1. **Name des Eingangs: `modwheel` statt `mod`?** Es gibt schon die Funktion `mod(x, y)`, und Namen von Eingängen und Funktionen sind ein gemeinsamer, reservierter Namensraum. Ein Eingang `mod` würde die Funktion verdecken oder zu Fehlern führen (`mod(x, 1)` wäre unklar). *Empfehlung:* `modwheel` (eindeutig, passt zu `morph1`, `xy_x`). Alternativ `mw`, aber das liest keiner. Der Entwurf benutzt `modwheel`.
+2. **14 Bit (CC 33 als Feinanteil)?** *Empfehlung:* nein in 1.1.1. 127 Stufen mit 10 ms Glättung klingen glatt, und kaum ein Gerät sendet das LSB. Nachrüsten geht später ohne Patch-Änderung.
+3. **Eingang für das Pedal selbst (`pedal`, 0 oder 1)?** Der Plan nennt das Sustain-Pedal unter den „Formel-Eingängen“, doch dieser Entwurf lässt `gate` 1, solange das Pedal hält, und braucht deshalb keinen. *Empfehlung:* jetzt nicht. Wer Pedal-abhängigen Klang will (z. B. Resonanz bei Pedal), bekommt `pedal` später als reine Ergänzung, ohne dass irgendetwas bricht. Sag Bescheid, wenn Du ihn schon jetzt willst; er wäre global, 0 oder 1, ungeglättet.
+4. **Dieselbe Taste noch einmal bei Pedal unten (Poly):** alte Stimme normal loslassen und neue Stimme starten (Regel 5), oder beide weiterklingen lassen? *Empfehlung:* wie im Entwurf. Beide klingen zu lassen stapelt bei schnellen Wiederholungen Stimmen, und der Stimmenklau (Regel 6) müsste öfter eingreifen. Ein Neustart derselben Stimme würde knacken.
+5. **Standalone ohne Rad und Pedal:** Der Plan sagt dazu nichts. Die Testperson hat keine DAW und wahrscheinlich keine Controller-Hardware. *Empfehlung:* In der Bildschirm-Klaviatur ein senkrechter Schieber „Mod“ (0 bis 1) neben dem Pitch-Rad und ein Schalter „Sustain“ (Umschalter, Tastenkürzel Leertaste). Beide senden dasselbe interne Ereignis wie ein MIDI-Gerät (und werden gespeichert wie die anderen Einstellungen der App nicht, weil es Spielgesten sind). Gehört zu Paket 10 (Standalone-App).
+6. **Pedal bei Transport-Stopp zurücksetzen?** Entwurf: nein, nur CC 123 und CC 121 setzen es zurück (Regeln 10 bis 13). *Empfehlung:* so lassen. Hosts, die beim Stopp nichts senden, würden sonst ein absichtlich gehaltenes Pedal (Live-Spiel, Pause im Song) abrupt loslassen. Falls im Live-Test ein Host hängende Stimmen hinterlässt, wird das gemessen und neu entschieden.
+7. **Stimmenklau-Reihenfolge (Regel 6):** ausklingende, dann pedalgehaltene, dann gespielte Stimmen. *Empfehlung:* so. Falls der Kern heute anders ordnet (Prüfung bei der Umsetzung), bleibt das Bestehende für „ausklingend“ und nur (b) kommt neu dazu.
+8. **Controller-Reset CC 121 (Regel 12):** Der Plan nennt ihn im Host-Test, aber die Aufgabe nennt nur CC 1, 64, 120, 123. *Empfehlung:* mit aufnehmen (dieselbe Mechanik, wenig Aufwand, manche Hosts schicken ihn beim Start).
+9. **Host-Test:** In Live (VST3) prüfen, dass CC 1 und 64 wirklich als MIDI ankommen (VST3 bildet Controller teils über eine Zuordnungsschnittstelle ab; der Pitch-Bend ist ein Beispiel, das schon geht). Wichtig, weil die Host-Parameter eingefroren sind und **kein** Parameter für Rad oder Pedal dazukommen darf. *Empfehlung:* eigener Eintrag im Handtest-Fenster (Paket 12) und im Live-Skript.

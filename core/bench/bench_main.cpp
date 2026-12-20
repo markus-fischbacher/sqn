@@ -49,6 +49,7 @@ struct Options {
     std::vector<sqn::MathKind> maths = {sqn::MathKind::Std, sqn::MathKind::Sqn};
     std::vector<int> os = {0};  // oversampling of every Shaper slot: 0 = as in the patch, else 1, 2, 4, 8
     int adaa = -1;              // -1 = as in the patch, 0 = off, 1 = on
+    int unison = 0;             // 0 = as in the patch, else 1..8 voices per note
     bool alias = false;
     bool worstCase = false;
     bool functions = false;
@@ -89,6 +90,7 @@ void usage() {
         "  --mode block,per-sample   evaluation modes (default: both)\n"
         "  --math sqn,std            math libraries (default: both)\n"
         "  --os 0,1,2,4,8            oversampling of every Shaper slot (0 = as in the patch)\n"
+        "  --unison N                unison voices per note, 1..8 (default: as in the patch)\n"
         "  --adaa 0|1                ADAA in every Shaper slot (default: as in the patch)\n"
         "  --worst-case              patches at the per-slot limits (256 nodes, ...), 32 voices, block mode, own math\n"
         "  --functions               cost of every function in ns per call (audio rate, block mode, own math)\n"
@@ -132,7 +134,8 @@ bool parseArgs(int argc, char** argv, Options& o) {
         } else if (a == "--os") {
             o.os.clear();
             for (auto& v : split(value())) o.os.push_back(std::atoi(v.c_str()));
-        } else if (a == "--adaa") o.adaa = std::atoi(value().c_str()) != 0 ? 1 : 0;
+        } else if (a == "--unison") o.unison = std::clamp(std::atoi(value().c_str()), 1, sqn::kMaxUnison);
+        else if (a == "--adaa") o.adaa = std::atoi(value().c_str()) != 0 ? 1 : 0;
         else if (a == "--alias") o.alias = true;
         else if (a == "--worst-case") o.worstCase = true;
         else if (a == "--functions") o.functions = true;
@@ -663,6 +666,10 @@ int main(int argc, char** argv) {
         }
         if (osv != o.os.front() && !hasShaper(*ref)) continue;  // nothing to vary
         sqn::PatchDef variant = *ref;
+        if (o.unison > 0) {
+            variant.unison = o.unison;
+            if (o.unison > 1 && variant.unisonWidth == 0.0f) variant.unisonWidth = 0.8f, variant.unisonDetuneCents = 14.0f;
+        }
         for (auto& s : variant.slots)
             if (s.role == sqn::Role::Shaper) {
                 if (osv > 0) s.oversample = osv;
@@ -672,7 +679,7 @@ int main(int argc, char** argv) {
         auto info = sqn::compilePatch(*def);
         std::string label;
         for (const auto& s : variant.slots)
-            if (s.role == sqn::Role::Shaper) label += " [shaper: oversampling " + std::to_string(s.oversample) + "x, ADAA " + (s.adaa ? "on" : "off") + "]";
+            if (s.role == sqn::Role::Shaper) label += " [shaper: oversampling " + std::to_string(1 << info.patch->slots[&s - variant.slots.data()].osLog2) + "x" + (s.oversample == 0 ? " (automatic)" : "") + ", ADAA " + (s.adaa ? "on" : "off") + "]";
         std::printf("Patch %s: %zu slots, %d instructions, unison %d%s\n", def->name.c_str(), info.patch->slots.size(),
                     info.patch->instructionCount, info.patch->unison, label.c_str());
 

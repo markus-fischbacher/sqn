@@ -49,10 +49,11 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     auto p = std::make_unique<Patch>();
     p->name = def.name;
     p->knobs = def.knobs;
-    p->unison = std::clamp(def.unison, 1, 16);
+    p->unison = std::clamp(def.unison, 1, kMaxUnison);
     p->unisonDetuneCents = std::clamp(def.unisonDetuneCents, 0.0f, 100.0f);
     p->unisonWidth = std::clamp(def.unisonWidth, 0.0f, 1.0f);
-    p->filterResonance = std::clamp(def.filterResonance, 0.0f, 1.0f);
+    p->filterResonance = def.filterResonance == def.filterResonance ? std::clamp(def.filterResonance, 0.0f, 1.0f) : 0.2f;
+    p->filterType = def.filterType;
 
     if (def.slots.empty() || static_cast<int>(def.slots.size()) > kNumSlots) {
         res.errors.push_back({-1, makeDiagnostic(ErrorId::PatchSlotCount, 0, 1, {std::to_string(kNumSlots)})});
@@ -60,6 +61,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     }
 
     bool used[kNumInputs] = {};
+    std::vector<Role> roles;
     for (size_t s = 0; s < def.slots.size(); ++s) {
         CompileOptions opt;
         opt.slotIndex = static_cast<int>(s);
@@ -69,7 +71,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
             if (isAudioRate(def.slots[j].role)) opt.xSource = j;  // `x` = the signal entering the Shaper
         opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
         const int os = def.slots[s].oversample;
-        if (os != 1 && (!(os == 2 || os == 4 || os == 8) || def.slots[s].role != Role::Shaper)) {
+        if (os != 0 && os != 1 && (!(os == 2 || os == 4 || os == 8) || def.slots[s].role != Role::Shaper)) {
             res.errors.push_back({static_cast<int>(s), makeDiagnostic(ErrorId::BadOversampling, 0, 1)});
             continue;
         }
@@ -86,6 +88,12 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         cs.pitchSource = def.slots[s].pitchSource;
         cs.osLog2 = os == 8 ? 3 : (os == 4 ? 2 : (os == 2 ? 1 : 0));
         cs.program = std::move(r.program);
+        if (os == 0 && cs.role == Role::Shaper) {
+            roles.clear();
+            for (const SlotDef& d : def.slots) roles.push_back(d.role);
+            cs.osLog2 = autoOversampleLog2(cs.program, roles);
+            cs.osAuto = true;
+        }
         p->slots.push_back(std::move(cs));
     }
     if (!res.errors.empty()) return res;
@@ -144,6 +152,56 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         if (used[id] && !isVarying(id)) p->uniformInputs.push_back(static_cast<uint8_t>(id));
     res.patch = std::move(p);
     return res;
+}
+
+// ---------------------------------------------------------------- default oversampling factor
+
+// Which part of the formula acts on the audio signal decides how much aliasing the Shaper can make:
+//   hard:   jumps (sign, round, floor, ceil, frac, mod, select, comparisons, saw, sqr, wrapdist, hold) -> 4x
+//   smooth: bends the curve without a jump (tanh, clamp, min, max, abs, sin, cos, exp, pow, ...)
+//           -> 2x if the largest number in the formula is at most 4 (light drive), else 4x
+//   none:   only + - * / and operations on control values -> 1x
+// "On the audio signal" = one of the arguments comes from an audio-rate source (`ph`, `x`, an Osc or Shaper slot).
+// A product or quotient of two audio signals (ring modulation) counts as smooth. A knob or macro in the formula counts
+// as 30 (the highest allowed drive), because it can be turned up while playing. 8x is never chosen automatically.
+int autoOversampleLog2(const Program& p, const std::vector<Role>& slotRoles) {
+    const int nIn = static_cast<int>(p.inputIds.size());
+    std::vector<char> audio(static_cast<size_t>(p.numOperands()), 0);
+    double drive = 0.0;
+    for (int i = 0; i < nIn; ++i) {
+        const int id = p.inputIds[static_cast<size_t>(i)];
+        if (id == kInPhase) audio[static_cast<size_t>(i)] = 1;
+        else if (id >= kInSlot0) {
+            const size_t j = static_cast<size_t>(id - kInSlot0);
+            audio[static_cast<size_t>(i)] = j < slotRoles.size() && isAudioRate(slotRoles[j]);
+        } else if (id >= kInKnob0 && id < kInSlot0) drive = 30.0;  // knobs and macros
+    }
+    for (float c : p.constants) drive = std::max(drive, std::fabs(static_cast<double>(c)));
+    bool hard = false, smooth = false;
+    for (const Instr& in : p.code) {
+        const int n = opArity(in.op);
+        const bool aa = audio[in.a], ab = n >= 2 && audio[in.b], ac = n >= 3 && audio[in.c];
+        audio[in.dst] = aa || ab || ac;
+        if (!audio[in.dst]) continue;
+        switch (in.op) {
+            case Op::Sign: case Op::Round: case Op::Floor: case Op::Ceil: case Op::Frac: case Op::Mod: case Op::Select:
+            case Op::Lt: case Op::Le: case Op::Gt: case Op::Ge: case Op::Eq: case Op::Ne: case Op::Saw: case Op::Sqr:
+            case Op::Wrapdist: case Op::Hold:
+                hard = true;
+                break;
+            case Op::Mul: case Op::Div: smooth = smooth || (aa && ab); break;
+            case Op::Tanh: case Op::TanhAdaa: case Op::Clamp: case Op::ClampAdaa: case Op::Min: case Op::Max: case Op::Abs:
+            case Op::Sin: case Op::Cos: case Op::Sin1: case Op::Cos1: case Op::Tan: case Op::Arcsin: case Op::Arccos:
+            case Op::Arctan: case Op::Exp: case Op::Exp2: case Op::Log: case Op::Log2: case Op::Sqrt: case Op::Pow: case Op::Tri:
+            case Op::Smoothstep: case Op::Gauss:
+                smooth = true;
+                break;
+            default: break;
+        }
+    }
+    if (hard) return 2;
+    if (smooth) return drive > 4.0 ? 2 : 1;
+    return 0;
 }
 
 // ---------------------------------------------------------------- patch exchange
@@ -205,6 +263,16 @@ void Synth::prepare(double sampleRate) {
         osCtx_.inputs[id] = (isVarying(id) || id == kInSampleRate) ? buf(osBufs_, id) : a;
     }
     dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
+    {   // 120 Hz crossover of the unison spread: bilinear state-variable filter, Butterworth (k = sqrt 2)
+        const float w = static_cast<float>(3.14159265358979 * kUnisonMonoBelowHz / sampleRate_);
+        const double g = math::sin(w) / math::cos(w);
+        const double k = 1.4142135623730951;
+        xoA1_ = 1.0 / (1.0 + g * (g + k));
+        xoA2_ = g * xoA1_;
+        xoA3_ = g * xoA2_;
+    }
+    gainCoef_ = 1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.010 * sampleRate_)));  // about 10 ms
+    gainCur_ = gainTarget_ = masterGainSet_.load(std::memory_order_relaxed);
 }
 
 void Synth::setPatch(std::unique_ptr<Patch> patch) {
@@ -230,6 +298,20 @@ void Synth::setTuning(float a4Hz) {
     if (a4Hz == a4Hz) a4Set_.store(std::clamp(a4Hz, 400.0f, 480.0f), std::memory_order_relaxed);
 }
 
+void Synth::setUnison(int voices, float detuneCents, float width) {
+    unisonVoicesSet_.store(std::clamp(voices, 1, kMaxUnison), std::memory_order_relaxed);
+    unisonDetuneSet_.store(detuneCents == detuneCents ? std::clamp(detuneCents, 0.0f, 100.0f) : 0.0f, std::memory_order_relaxed);
+    unisonWidthSet_.store(width == width ? std::clamp(width, 0.0f, 1.0f) : 0.0f, std::memory_order_relaxed);
+    unisonOverrideSet_.store(true, std::memory_order_relaxed);
+}
+void Synth::setMasterGainDb(float db) {
+    if (db != db) return;
+    masterGainSet_.store(db <= -90.0f ? 0.0f : math::exp2(std::min(db, 12.0f) * 0.16609640474436813f), std::memory_order_relaxed);
+}
+void Synth::setLimiterCeilingDb(float db) {
+    if (db == db) ceilingSet_.store(math::exp2(std::clamp(db, -24.0f, 0.0f) * 0.16609640474436813f), std::memory_order_relaxed);
+}
+
 // Takes over the settings other threads wrote. Called at the start of process() and of every immediate event.
 void Synth::applySettings() {
     const VoiceMode m = voiceModeSet_.load(std::memory_order_relaxed);
@@ -241,6 +323,12 @@ void Synth::applySettings() {
     bendRange_ = bendRangeSet_.load(std::memory_order_relaxed);
     a4_ = a4Set_.load(std::memory_order_relaxed);
     audioCtx_.a4 = ctrlCtx_.a4 = osCtx_.a4 = a4_;
+    unisonOverride_ = unisonOverrideSet_.load(std::memory_order_relaxed);
+    unisonVoices_ = unisonVoicesSet_.load(std::memory_order_relaxed);
+    unisonDetune_ = unisonDetuneSet_.load(std::memory_order_relaxed);
+    unisonWidth_ = unisonWidthSet_.load(std::memory_order_relaxed);
+    ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
+    gainTarget_ = masterGainSet_.load(std::memory_order_relaxed);
     const int poly = polyphonySet_.load(std::memory_order_relaxed);
     if (poly != polyphony_) {
         polyphony_ = poly;
@@ -384,7 +472,9 @@ void Synth::handleAllNotesOff() {
 void Synth::startNote(int note, float velocity, bool mono) {
     // A patch with delays has ring memory for kStateVoices voices only: 32 sounding plus those fading out.
     const int poly = current_->delayStride ? std::min(polyphony_, kProductPolyphony) : polyphony_;
-    int unison = std::min(current_->unison, poly);
+    int unison = std::min(unisonOverride_ ? unisonVoices_ : current_->unison, poly);
+    const float detuneCents = unisonOverride_ ? unisonDetune_ : current_->unisonDetuneCents;
+    const float width = unisonOverride_ ? unisonWidth_ : current_->unisonWidth;
 
     // Voice limit: the oldest voices yield with a 2 ms fade. Unison voices count.
     stealOldest(poly - unison);
@@ -427,19 +517,21 @@ void Synth::startNote(int note, float velocity, bool mono) {
                     }
         }
         const float spread = unison > 1 ? (2.0f * static_cast<float>(u) / static_cast<float>(unison - 1) - 1.0f) : 0.0f;
-        v.detuneRatio = math::exp2(spread * current_->unisonDetuneCents / 1200.0f);
-        const float pan = spread * current_->unisonWidth;           // -1..1
+        v.detuneRatio = math::exp2(spread * detuneCents / 1200.0f);
+        const float pan = spread * width;                           // -1..1
         const float angle = (pan + 1.0f) * (math::kPi * 0.25f);     // constant power, -3 dB in the middle
         v.panL = math::cos(angle);
         v.panR = math::sin(angle);
         v.level = 1.0f / std::sqrt(static_cast<float>(unison));
         if (unison > 1) {
-            // Own random generator (xorshift64*), so start phases are reproducible.
-            rng_ ^= rng_ >> 12;
-            rng_ ^= rng_ << 25;
-            rng_ ^= rng_ >> 27;
-            const uint64_t r = rng_ * 0x2545F4914F6CDD1Dull;
-            v.phase.fill(static_cast<double>(r >> 11) * (1.0 / 9007199254740992.0));  // same start for every Osc slot
+            // Fixed start phase per unison index (voice 0 starts at 0): the same for every note and every run. Evenly
+            // spaced phases would cancel at zero detune (8 voices at 1/8 turn apart add up to nothing), so the table is
+            // irregular: found by a seeded search so that the first N voices add up to within 2.6 dB of sqrt(N)
+            // (the level rule 1/sqrt(N)) for N = 2..8 and the first three harmonics.
+            static constexpr double kStartPhase[kMaxUnison] = {0.0, 0.9057, 0.29, 0.8472, 0.1911, 0.2093, 0.7465, 0.1593};
+            v.phase.fill(kStartPhase[u]);
+            v.split = width > 0.0f;
+            v.lowGain = v.level * 0.70710678f;
         }
     }
 }
@@ -609,9 +701,21 @@ void Synth::renderChunk(float* left, float* right, int n) {
     for (Voice& v : voices_)
         if (v.active) renderVoice(v, n);
 
-    // DC filter (about 5 Hz), master gain and soft limiter (ceiling -1 dBFS).
+    // Output stage on the sum of all voices: master gain (smoothed per sample), DC filter (about 5 Hz, first order),
+    // soft limiter. One DC filter on the bus instead of one per voice: the filter is linear, so the sum of the per-voice
+    // results is the same, at 2 instead of up to 64 filters. The limiter has no look-ahead (no latency): below half the
+    // ceiling it does nothing, above it bends smoothly (tanh) towards the ceiling and never passes it.
+    double g = gainCur_;
+    for (int i = 0; i < n; ++i) {
+        if (g != gainTarget_) {
+            g += (gainTarget_ - g) * gainCoef_;
+            if (std::fabs(gainTarget_ - g) < 1e-6) g = gainTarget_;
+        }
+        gainBuf_[static_cast<size_t>(i)] = g;
+    }
+    gainCur_ = g;
     const double r = 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
-    const float ceiling = 0.891f;
+    const float ceiling = ceiling_;
     const float knee = 0.5f * ceiling;
     float* outs[2] = {left, right};
     float* mixes[2] = {mixL_.data(), mixR_.data()};
@@ -619,11 +723,12 @@ void Synth::renderChunk(float* left, float* right, int n) {
         double x1 = dcX_[ch], y1 = dcY_[ch];
         for (int i = 0; i < n; ++i) {
             // Summing many huge voices can overflow float to infinity (or inf - inf = NaN). Clamp per sample, so the
-            // filter state stays finite and the output does not depend on how process() calls are split.
+            // filter state stays finite and the output does not depend on how process() calls are split. 1e30 is far
+            // above any useful level and leaves room for the sum of 128 voices and the master gain.
             float m = mixes[ch][i];
             m = m > 1e30f ? 1e30f : (m < -1e30f ? -1e30f : m);
             if (m != m) m = 0.0f;
-            const double x = m * 0.5;
+            const double x = m * gainBuf_[static_cast<size_t>(i)];
             const double y = x - x1 + r * y1;
             x1 = x;
             y1 = y;
@@ -631,6 +736,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
             const float a = std::fabs(yf);
             const float soft = knee + knee * math::tanh((a - knee) / knee);
             float o = a <= knee ? yf : (yf < 0.0f ? -soft : soft);
+            o = o > ceiling ? ceiling : (o < -ceiling ? -ceiling : o);  // the ceiling is a hard guarantee, not only the tanh limit
             o = (o - o == 0.0f) ? o : 0.0f;
             outs[ch][i] = o;
         }
@@ -667,7 +773,8 @@ void Synth::computePhase(Voice& v, int slot, int n, const float* pitch) {
 
 // Runs a Shaper slot at 2^osLog2 times the sample rate, in pieces of at most kMaxBlock oversampled samples.
 // Inputs from audio-rate slots are upsampled with the halfband cascade; all other varying inputs
-// (t, gate, control-rate slots, ...) change slowly and are held for the factor's samples.
+// (gate, control-rate slots, freq, beat, ...) change slowly and are held for the factor's samples; `t` and `t_off`
+// are computed exactly at the oversampled rate.
 void Synth::runOversampled(Voice& v, int s, int n) {
     const Patch& p = *v.patch;
     const CompiledSlot& slot = p.slots[s];
@@ -683,7 +790,13 @@ void Synth::runOversampled(Voice& v, int s, int n) {
             const float* src = audioCtx_.inputs[id] + off;
             if (id >= kInSlot0 && p.slots[id - kInSlot0].audioRate)
                 osUp(v.osUp[s][id - kInSlot0], log2, src, c, dst);
-            else
+            else if (id == kInT || (id == kInTOff && !v.gate)) {
+                // Time is exact at the oversampled rate (not a held copy): sample j of this piece is
+                // (base samples so far * factor + j) / (sr * factor).
+                const uint64_t base = (id == kInT ? v.tSamples : v.tOffSamples) * static_cast<uint64_t>(factor) + static_cast<uint64_t>(off) * static_cast<uint64_t>(factor);
+                const double dtFine = 1.0 / (sampleRate_ * factor);
+                for (int j = 0; j < c * factor; ++j) dst[j] = static_cast<float>(dtFine * static_cast<double>(base + static_cast<uint64_t>(j)));
+            } else
                 for (int i = 0; i < c; ++i)
                     for (int k = 0; k < factor; ++k) dst[i * factor + k] = src[i];
         }
@@ -801,7 +914,8 @@ void Synth::renderVoice(Voice& v, int n) {
     std::memcpy(sig, buf(slotOut_, p.signalSlot), sizeof(float) * static_cast<size_t>(n));
 
     if (p.filterSlot >= 0) {
-        // TPT state-variable low-pass (stable under fast cutoff changes).
+        // TPT state-variable filter (stable under fast cutoff changes). Resonance 0..1 -> damping k = 2 - 2 * min(res, 0.98),
+        // so Q runs from 0.5 to 25: it never self-oscillates, the poles stay inside the unit circle for every cutoff.
         const float* fc = buf(slotOut_, p.filterSlot);  // semitones relative to the played note
         float* g = buf(work_, 1);
         const float* fq = buf(inputBufs_, kInFreq);
@@ -815,6 +929,7 @@ void Synth::renderVoice(Voice& v, int n) {
             g[i] = math::sin(w) / math::cos(w);
         }
         const double k = 2.0 - 2.0 * std::min(0.98, static_cast<double>(p.filterResonance));
+        const FilterType type = p.filterType;
         // Coefficients first (vectorizable), then the serial filter loop.
         double* a1s = coef_.data();
         double* a2s = a1s + kMaxBlock;
@@ -835,7 +950,8 @@ void Synth::renderVoice(Voice& v, int n) {
             const double v2 = ic2 + a2 * ic1 + a3 * v3;
             ic1 = 2.0 * v1 - ic1;
             ic2 = 2.0 * v2 - ic2;
-            sig[i] = static_cast<float>(v2);
+            // Low-pass v2, band-pass k*v1 (gain 1 at the cutoff), high-pass x - k*v1 - v2.
+            sig[i] = static_cast<float>(type == FilterType::LowPass ? v2 : (type == FilterType::BandPass ? k * v1 : sig[i] - k * v1 - v2));
         }
         v.ic1 = std::isfinite(ic1) ? ic1 : 0.0;
         v.ic2 = std::isfinite(ic2) ? ic2 : 0.0;
@@ -880,9 +996,39 @@ void Synth::renderVoice(Voice& v, int n) {
 
     const float gl = v.panL * v.level;
     const float gr = v.panR * v.level;
-    for (int i = 0; i < end; ++i) {
-        mixL_[i] += sig[i] * gl;
-        mixR_[i] += sig[i] * gr;
+    if (v.split) {
+        // Unison spread only above 120 Hz: a Linkwitz-Riley crossover (two Butterworth stages) splits the voice. The low
+        // part goes to both channels with the same gain, the high part is panned. Low and high add up to an allpass, so the
+        // level stays flat. The first stage serves both branches (its low-pass and high-pass outputs).
+        const double a1 = xoA1_, a2 = xoA2_, a3 = xoA3_, k = 1.4142135623730951;
+        double* st = v.xo.data();
+        const float gm = v.lowGain;
+        for (int i = 0; i < end; ++i) {
+            const double x = sig[i];
+            double lp1, hp1, lp2, hp2;
+            auto stage = [&](double* s2, double in, double& lp, double& hp) {
+                const double v3 = in - s2[1];
+                const double v1 = a1 * s2[0] + a2 * v3;
+                const double v2 = s2[1] + a2 * s2[0] + a3 * v3;
+                s2[0] = 2.0 * v1 - s2[0];
+                s2[1] = 2.0 * v2 - s2[1];
+                lp = v2;
+                hp = in - k * v1 - v2;
+            };
+            double unused;
+            stage(st, x, lp1, hp1);
+            stage(st + 2, lp1, lp2, unused);
+            stage(st + 4, hp1, unused, hp2);
+            const float lo = static_cast<float>(lp2), hi = static_cast<float>(hp2);
+            mixL_[i] += lo * gm + hi * gl;
+            mixR_[i] += lo * gm + hi * gr;
+        }
+        for (double& d : v.xo) d = std::isfinite(d) ? d : 0.0;
+    } else {
+        for (int i = 0; i < end; ++i) {
+            mixL_[i] += sig[i] * gl;
+            mixR_[i] += sig[i] * gr;
+        }
     }
 
     v.tSamples += static_cast<uint64_t>(n);

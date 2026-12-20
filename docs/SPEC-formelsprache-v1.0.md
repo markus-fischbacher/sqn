@@ -2,7 +2,15 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.0.4 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.0.5 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+
+### Änderungen in 1.0.5 (20.12.2026)
+
+Festlegungen zu Filter, Unison, Ausgangsstufe und dem automatischen Standard-Oversampling (Paket 4, Schritt b), im Auftrag von Markus Fischbacher. Die Sprache selbst ändert sich nicht. Kein Patch der Vorlagen ändert sich, außer dass `pad` wegen der neuen Unison-Startphasen und der 120-Hz-Weiche einen neuen Referenz-Hash hat (siehe `core/README.md`).
+
+- Neuer Abschnitt „Filter, Unison und Ausgangsstufe (1.0.5)“: Filtertyp (Tiefpass, Hochpass, Bandpass), Resonanz, Unison mit Mono-Bass unter 120 Hz, DC-Filter, Master und Limiter.
+- Neuer Abschnitt „Automatischer Oversampling-Faktor (1.0.5)“: Setzt ein Shaper-Slot keinen Faktor, wählt der Compiler 1-, 2- oder 4-fach nach einer festen Regel. Ein ausdrücklich gesetzter Faktor gilt immer.
+- `t` und `t_off` sind in Oversampling-Slots jetzt auf der erhöhten Rate genau, nicht mehr als festgehaltene Kopie. `gate`, `freq`, `beat` und Control-Rate-Slots bleiben festgehaltene Kopien (siehe „Aliasing über dem Durchlassband“).
 
 ### Änderungen in 1.0.4 (20.12.2026)
 
@@ -255,6 +263,49 @@ Die Engine kennt drei Modi. Einstellungen (Plugin, nicht Formel): Modus, Glide-Z
 
 Der Klang darf nicht davon abhängen, in welche Blöcke der Host die Zeit zerlegt: derselbe Notenverlauf gibt bitgleiche Ausgabe bei Blockgröße 1, 128 oder 2048 (Test mit zufälligen Blöcken). Das gilt für Noten (sampleexakt innerhalb des Blocks), Pitch-Bend, Glide, Modi, Stimmenklau und Beat-Zähler. **Ausgenommen ist der Patch-Tausch:** er geschieht am Anfang des nächsten `process()`-Aufrufs. Der Grund: Ein Tausch kommt aus einer Änderung in der Oberfläche, nicht aus der Zeitleiste des Hosts, und es gibt keinen „richtigen“ Sample, an dem eine Bedienung stattfinden müsste. Beim Laden eines Projekts wird der Patch vor dem ersten Block gesetzt, deshalb bleibt ein Bounce identisch. Laufende Stimmen behalten ihren alten Patch bis zum Ende, neue Noten nutzen den neuen.
 
+### Filter, Unison und Ausgangsstufe (1.0.5)
+
+Das sind Einstellungen von Patch und Plugin, keine Formeln. Die Rolle Filter liefert weiter nur den Cutoff in Halbtönen relativ zur Note.
+
+| Teil | Festlegung | Warum |
+|---|---|---|
+| Filtertyp | Tiefpass, Hochpass oder Bandpass, eine Einstellung des Patches (Standard Tiefpass). Zustandsvariablen-Filter in der Form von Zavalishin (TPT) | Diese Form bleibt stabil, auch wenn der Cutoff schnell wechselt, und die drei Antworten kommen aus demselben Filter |
+| Cutoff | Note mal 2^(Halbtöne/12), untere Grenze 20 Hz, obere Grenze 0,45 mal Samplerate. Pitch-Bend und Glide wirken mit, das Unison-Detune nicht | Der Filter folgt der gespielten Tonhöhe. Über 0,45 mal Samplerate wird die Rechnung ungenau |
+| Resonanz | 0 bis 1, die Dämpfung ist `k = 2 − 2·min(Resonanz, 0,98)`, also Güte Q = 1/k von 0,5 bis 25. Bei 0 Gain 0,5 (−6 dB) am Cutoff, Butterworth (−3 dB) bei 0,293, bei 1 Güte 25 | Es gibt keine Selbst-Schwingung, die Pole bleiben für jeden Cutoff im stabilen Bereich. NaN und Unendlich erreichen den Ausgang nie |
+| Gain am Cutoff | Tiefpass und Hochpass 1/k, Bandpass genau 1 | Der Bandpass ist auf 1 am Cutoff normiert, damit er nicht mit der Güte lauter wird |
+| Samplerate | Der Cutoff liegt bei 44,1, 48 und 96 kHz an derselben Stelle (Abweichung am Cutoff unter 0,001 dB, eine Oktave daneben höchstens 0,3 dB gegen die analoge Kurve) | Derselbe Patch klingt bei jeder Samplerate gleich. Der Filter rechnet vorverzerrt (bilinear), deshalb stimmt der Cutoff genau |
+| Unison | 1 bis 8 Stimmen pro Note, Detune 0 bis 100 Cent (gesamte Spreizung −x bis +x), Breite 0 bis 1. Die Stimmen zählen zum Limit. Pegel `1/√N`. Pan mit konstanter Leistung (−3 dB in der Mitte). Einstellbar am Patch oder am Synth (gilt für neue Noten) | Mehr als 8 Stimmen kosten Rechenzeit, ohne dass es besser klingt |
+| Startphasen | Jede Unison-Stimme hat eine feste Startphase aus einer Tabelle (Stimme 0 bei 0). Dieselbe Note klingt in jedem Lauf und bei jedem Anschlag gleich | Gleichmäßig verteilte Phasen löschen sich bei Detune 0 aus (8 Stimmen im Abstand 1/8 Umdrehung ergeben null). Die Tabelle ist unregelmäßig und so gesucht, dass N Stimmen für N = 2 bis 8 auf höchstens 2,6 dB an `√N` herankommen |
+| Mono-Bass | Bei Breite > 0 trennt eine Weiche (Linkwitz-Riley, 4. Ordnung, 24 dB pro Oktave, Eckfrequenz 120 Hz) jede Stimme. Der Teil darunter geht gleich laut in beide Kanäle, nur der Teil darüber wird verteilt | Bass wird sonst bei Mono-Wiedergabe schwächer oder löscht sich aus. Gemessen: Seitensignal bei 58 Hz und tiefer unter −30 dB, bei 77 Hz −19 dB, bei 120 Hz −6 dB (Eckfrequenz); die Mitte weicht höchstens 0,2 dB von der ohne Breite ab |
+| DC-Filter | Hochpass erster Ordnung bei 5 Hz, **einmal auf der Summe** hinter allen Stimmen und vor dem Limiter | Er ist linear, die Summe der Ergebnisse je Stimme wäre dasselbe, aber mit 2 statt bis zu 64 Filtern. Er sitzt vor dem Limiter, damit Gleichanteil keinen Spielraum frisst |
+| Master | In dB, −90 oder weniger = Stille, höchstens +12, Standard −6,02 dB (Faktor 0,5, Spielraum für die Stimmensumme). Weich über etwa 10 ms, sodass es nicht knackt | Die Oberfläche braucht einen Master-Regler, und ein Sprung im Pegel würde knacken |
+| Limiter | Weicher Knick ohne Vorausschau (keine Latenz): unter der halben Ceiling passiert nichts, darüber biegt `tanh` weich zur Ceiling, die nie überschritten wird. Ceiling einstellbar von −24 bis 0 dBFS, **vorläufiger Standard 0,891 = −1 dBFS** (Wert aus dem Plan) | Er fängt Unfälle ab und macht nichts lauter. **Die endgültigen Pegelziele legt Maxx nach dem Hörtest fest** (Paket 9) |
+| Schutz | Die Summe wird je Sample auf ±1e30 begrenzt, NaN wird 0. Danach Master, DC-Filter, Limiter, und ein Endcheck lässt nur endliche Werte durch | Viele riesige Stimmen können Float zu Unendlich überlaufen lassen; die Grenze hält den Filterzustand endlich und das Ergebnis unabhängig von der Blockgröße |
+
+### Automatischer Oversampling-Faktor (1.0.5)
+
+Setzt ein Shaper-Slot keinen Faktor (Standard), wählt der Compiler einen aus der fertigen Formel. Die Regel ist fest und hängt nur von der Formel ab, nicht vom Patch, von der Samplerate oder von Reglerwerten.
+
+| Formel im Shaper-Slot | Faktor | Warum |
+|---|---|---|
+| Keine Verzerrung: nur `+ − × ÷`, oder Funktionen, die nur auf Zeit, Regler oder Control-Rate-Slots wirken (`x * exp(-t * 5)`) | 1-fach | Nichts erzeugt neue Obertöne |
+| Weiche Verzerrung (`tanh`, `clamp`, `min`, `max`, `abs`, `sin`, `cos`, `exp`, `pow`, `tri`, `smoothstep` und ähnliche) auf dem Signal, **und** die größte Zahl in der Formel ist höchstens 4. Ein Produkt zweier Audio-Signale (Ringmodulation) zählt auch als weich | 2-fach | Leichte Verzerrung erzeugt wenige Obertöne, 2-fach plus ADAA reicht (gemessen für k = 3) |
+| Weiche Verzerrung mit einer Zahl über 4, oder ein Regler `k1`–`k64` oder Macro `m1`–`m8` in der Formel (zählt als 30, die höchste erlaubte Stärke, weil man ihn beim Spielen aufdrehen kann) | 4-fach | Das ist der Standard aus dem Plan für verzerrende Shaper: 4-fach plus ADAA |
+| Eine Unstetigkeit auf dem Signal: `sign`, `round`, `floor`, `ceil`, `frac`, `mod`, `select`, Vergleiche, `saw`, `sqr`, `wrapdist`, `hold` | 4-fach | Sprünge erzeugen unendlich viele Obertöne, ADAA hilft dort nicht |
+
+- „Auf dem Signal“ heißt: ein Argument stammt aus einer Audio-Rate-Quelle (`ph`, `x`, ein Osc- oder Shaper-Slot). `tau` zählt als 6,28.
+- 8-fach wird nie automatisch gewählt, es ist die Qualitätsoption und muss gesetzt werden.
+- Ein ausdrücklich gesetzter Faktor (1, 2, 4, 8) gilt immer, in beiden Richtungen. Auch wenn er schlechter klingt als die Automatik, entscheidet der Nutzer.
+- Nur Shaper-Slots haben Oversampling, bei allen anderen Rollen bleibt es 1-fach (ein gesetzter Faktor 2, 4 oder 8 ist weiter der Fehler `SQN-P031`).
+- Die Oberfläche zeigt den gewählten Faktor an (im Patch als „automatisch“ markiert).
+- **Warum nicht aus den Reglerwerten:** Der Faktor soll sich beim Spielen nie ändern, sonst würde sich beim Drehen an einem Regler die Latenz des Pfades und der Zustand der Filter ändern und es klickt.
+
+### Aliasing über dem Durchlassband (1.0.5, offener Punkt aus dem Prototyp geschlossen)
+
+Die Halbband-Filter des Oversamplings sind für 48 kHz entworfen. Ihr Durchlassband endet bei 0,4167 mal der Samplerate des Slots, das sind **18,4 kHz bei 44,1 kHz, 20,0 kHz bei 48 kHz, 36,8 kHz bei 88,2 kHz und 40,0 kHz bei 96 kHz**. Oberhalb davon wird der Pegel zur halben Samplerate hin abgesenkt, nicht ganz unterdrückt: Obertöne zwischen dem Ende des Durchlassbandes und der halben Samplerate können in dieses schmale Band zurückfalten. Das ist bei 44,1 kHz der Bereich 18,4 bis 22,05 kHz. Entschieden: Die Koeffizienten bleiben, weil der hörbare Bereich bis 18 kHz bei jeder Samplerate geschützt ist und ein eigener Satz je Samplerate Latenz, Hashes und Tests vervielfacht. Das Aliasing-Maß der Messtests zählt bis 20 kHz.
+
+Festgehaltene Kopien in Oversampling-Slots: `gate`, `freq`, `beat`, `beat_frac`, `bar` und Control-Rate-Slots ändern sich langsam und werden für die Samples des Faktors gleich gehalten. Das ist hörbar nicht von einer Interpolation zu unterscheiden, weil jede dieser Größen nur auf der Basis-Samplerate Sprünge haben kann. `t` und `t_off` sind genau (siehe oben).
+
 ### Fehler-IDs (1.0.3)
 
 Jede Meldung von Parser, Prüfer und Patch-Prüfer hat eine feste ID im Format `SQN-P012`. Das **P** steht für „Parser und Prüfer“ (Formeltext und Patch). Andere Bereiche bekommen später eigene Buchstaben (zum Beispiel M für den MCP-Server), jeweils mit drei Ziffern.
@@ -382,7 +433,7 @@ Alle 15 Befunde des Mathe-Reviews sind hier als verbindliche Regel der Sprache f
 | Osc | `ph` in Umdrehungen, 0 bis 1 | −1 bis 1 | schnell |
 | Pitch | — | Halbtöne relativ zur Note, Hz nur über `mtof()` | langsam |
 | Amp | — | linear 0 bis 1, `db()` als Hilfe. Muss den Ausklang nach dem Loslassen definieren | langsam |
-| Filter | — | Cutoff in Halbtönen relativ zur gespielten Note (Keytracking). Für einen festen Cutoff zieht die Formel `note` ab, z. B. `69 - note` für 440 Hz | langsam |
+| Filter | — | Cutoff in Halbtönen relativ zur gespielten Note (Keytracking). Für einen festen Cutoff zieht die Formel `note` ab, z. B. `69 - note` für 440 Hz. Typ (Tiefpass, Hochpass, Bandpass) und Resonanz sind Einstellungen des Patches, siehe „Filter, Unison und Ausgangsstufe“ | langsam |
 | Shaper | `x` von −1 bis 1 | −1 bis 1 | schnell |
 | Gate | — | 0 oder 1, Schwelle 0,5 mit Hysterese, etwa 0,45 und 0,55 | langsam |
 | Note-Index | — | ganze Zahl, gerundet | langsam |

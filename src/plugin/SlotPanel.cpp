@@ -114,11 +114,61 @@ bool FormulaEditor::keyPressed (const juce::KeyPress& k)
     return juce::TextEditor::keyPressed (k);
 }
 
+// ------------------------------------------------------------------------------------------------ StatusDot
+
+void StatusDot::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    auto r = getLocalBounds().toFloat().reduced (3.0f);
+    const float side = juce::jmin (r.getWidth(), r.getHeight());
+    r = juce::Rectangle<float> (side, side).withCentre (r.getCentre());
+    const auto colour = state_ == State::Ok ? col::good() : state_ == State::Warn ? col::warn() : state_ == State::Error ? col::error() : col::dim();
+    const float stroke = juce::jmax (1.5f, side * 0.14f);
+    if (hasKeyboardFocus (true))
+    {
+        g.setColour (col::accent());
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), theme().radiusControl, theme().borderWidth);
+    }
+    g.setColour (highlighted || down ? colour.brighter (0.2f) : colour);
+    const auto c = r.getCentre();
+    juce::Path glyph;
+    if (state_ == State::Warn)  // triangle with an exclamation mark
+    {
+        juce::Path tri;
+        tri.addTriangle (c.x, r.getY(), r.getRight(), r.getBottom(), r.getX(), r.getBottom());
+        g.fillPath (tri.createPathWithRoundedCorners (2.0f));
+        g.setColour (col::bg());
+        g.fillRect (c.x - stroke * 0.5f, r.getY() + side * 0.36f, stroke, side * 0.30f);
+        g.fillRect (c.x - stroke * 0.5f, r.getY() + side * 0.74f, stroke, stroke);
+        return;
+    }
+    if (state_ == State::Pending)  // a ring: nothing to say yet
+    {
+        g.drawEllipse (r.reduced (stroke * 0.5f), stroke * 0.8f);
+        return;
+    }
+    g.fillEllipse (r);
+    g.setColour (col::bg());
+    if (state_ == State::Ok)  // check
+    {
+        glyph.startNewSubPath (r.getX() + side * 0.26f, r.getY() + side * 0.52f);
+        glyph.lineTo (r.getX() + side * 0.43f, r.getY() + side * 0.69f);
+        glyph.lineTo (r.getX() + side * 0.75f, r.getY() + side * 0.33f);
+    }
+    else  // cross
+    {
+        glyph.startNewSubPath (r.getX() + side * 0.30f, r.getY() + side * 0.30f);
+        glyph.lineTo (r.getX() + side * 0.70f, r.getY() + side * 0.70f);
+        glyph.startNewSubPath (r.getX() + side * 0.70f, r.getY() + side * 0.30f);
+        glyph.lineTo (r.getX() + side * 0.30f, r.getY() + side * 0.70f);
+    }
+    g.strokePath (glyph, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
 // ------------------------------------------------------------------------------------------------ SlotRow
 
 SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn::CommandResult&)> re,
-                  std::function<void (const sqn::Diagnostic&)> sh, std::function<bool (const juce::KeyPress&)> shortcut)
-    : proc (p), id_ (id), reportError (std::move (re)), showHelp (std::move (sh))
+                  std::function<void (const sqn::Diagnostic&)> sh, std::function<bool (const juce::KeyPress&)> shortcut, ShowStatus ss)
+    : proc (p), id_ (id), reportError (std::move (re)), showHelp (std::move (sh)), showStatus (std::move (ss))
 {
     formula.onShortcut = std::move (shortcut);
     role.onChange = [this]
@@ -187,8 +237,27 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     errorLabel.setJustificationType (juce::Justification::topLeft);
     help.onClick = [this] { if (hasError) showHelp (shownError); };
     help.setVisible (false);
+    dot.onClick = [this]
+    {
+        const auto& d = proc.session().document();
+        const int idx = d.slotIndex (id_);
+        if (idx < 0 || ! showStatus)
+            return;
+        const auto n = juce::String (idx + 1);
+        switch (dot.state())
+        {
+            case StatusDot::State::Error:
+                showStatus (tr (Text::slot_status_error, { { "n", n }, { "message", msg (shownError) }, { "code", juce::String (shownError.code) } }), &shownError);
+                break;
+            case StatusDot::State::Warn: showStatus (tr (Text::slot_status_warn_dangling, { { "n", n } }), nullptr); break;
+            case StatusDot::State::Pending: showStatus (tr (Text::slot_status_pending, { { "n", n } }), nullptr); break;
+            case StatusDot::State::Ok:
+                showStatus (tr (Text::slot_status_ok, { { "n", n }, { "rate", tr (sqn::isAudioRate (d.slots[static_cast<size_t> (idx)].role) ? Text::slot_rate_fast : Text::slot_rate_slow) } }), nullptr);
+                break;
+        }
+    };
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &role, &name, &up, &down, &remove, &formula, &pitchLabel, &pitch, &osLabel,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &dot, &role, &name, &up, &down, &remove, &formula, &pitchLabel, &pitch, &osLabel,
                                                                         &oversample, &adaa, &errorLabel, &help })
         addAndMakeVisible (c);
     applyTexts();
@@ -346,6 +415,18 @@ void SlotRow::refresh()
             break;
         }
     errorLabel.setText (text, juce::dontSendNotification);
+    {
+        // The mark: error (revealed), pending (an error is held back while typing), warning (a knob lost its number), else fine.
+        bool dangling = false;
+        for (sqn::ConstId cid : proc.session().status().danglingBindings)
+            for (const auto& b : d.bindings)
+                dangling = dangling || (b.id == cid && b.slot == id_);
+        const auto state = hasError ? StatusDot::State::Error : heldBack ? StatusDot::State::Pending : dangling ? StatusDot::State::Warn : StatusDot::State::Ok;
+        dot.setState (state);
+        const auto stateText = state == StatusDot::State::Error ? Text::slot_state_error : state == StatusDot::State::Warn ? Text::slot_state_warn
+                             : state == StatusDot::State::Pending ? Text::slot_state_pending : Text::slot_state_ok;
+        dot.setTooltip (tr (Text::slot_status_tooltip, { { "n", juce::String (idx + 1) }, { "state", tr (stateText) } }));
+    }
     help.setVisible (hasError);
     formula.setErrorRange (range);
     formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : heldBack ? col::dim() : col::line());
@@ -357,7 +438,9 @@ void SlotRow::resized()
     auto r = getLocalBounds().reduced (8, 6);
     auto top = r.removeFromTop (26);
     index.setBounds (top.removeFromLeft (34));
-    role.setBounds (top.removeFromLeft (170));
+    dot.setBounds (top.removeFromLeft (24));
+    top.removeFromLeft (4);
+    role.setBounds (top.removeFromLeft (140));
     top.removeFromLeft (8);
     remove.setBounds (top.removeFromRight (28));
     top.removeFromRight (4);
@@ -394,8 +477,8 @@ void SlotRow::paint (juce::Graphics& g)
 // ------------------------------------------------------------------------------------------------ SlotList
 
 SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re, std::function<void (const sqn::Diagnostic&)> sh,
-                    std::function<bool (const juce::KeyPress&)> sc)
-    : proc (p), reportError (std::move (re)), showHelp (std::move (sh)), shortcut (std::move (sc))
+                    std::function<bool (const juce::KeyPress&)> sc, SlotRow::ShowStatus ss)
+    : proc (p), reportError (std::move (re)), showHelp (std::move (sh)), shortcut (std::move (sc)), showStatus (std::move (ss))
 {
     applyTexts();
     add.onClick = [this]
@@ -453,7 +536,7 @@ void SlotList::refresh()
         flush();
         rows.clear();
         for (const auto& s : d.slots)
-            addAndMakeVisible (rows.add (new SlotRow (proc, s.id, reportError, showHelp, shortcut)));
+            addAndMakeVisible (rows.add (new SlotRow (proc, s.id, reportError, showHelp, shortcut, showStatus)));
     }
     for (auto* r : rows)
         r->refresh();

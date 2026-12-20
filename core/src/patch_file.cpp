@@ -378,6 +378,35 @@ struct Loader {
         return true;
     }
 
+    // "macroBindings": [{"knob": "k3", "macro": "m1", "min": 0, "max": 1}] (format 2): the knob reads min + m * (max - min).
+    bool macroBindings(const Value* v, Document& d) {
+        if (!v) return true;
+        if (!nodes) return warn("macroBindings"), true;
+        if (!needType(v, Type::Array, "macroBindings")) return false;
+        if (v->items.size() > static_cast<size_t>(kNumKnobs)) return fail(ErrorId::FBadValue, {"macroBindings"});
+        for (size_t i = 0; i < v->items.size(); ++i) {
+            const std::string p = "macroBindings[" + std::to_string(i) + "]";
+            const Value& e = v->items[i];
+            if (!needType(&e, Type::Object, p)) return false;
+            for (const char* f : {"knob", "macro", "min", "max"})
+                if (!e.find(f)) return fail(ErrorId::FMissingField, {p + "." + f});
+            MacroBinding b;
+            std::string k, m;
+            if (!getString(e.find("knob"), p + ".knob", k) || !getString(e.find("macro"), p + ".macro", m)) return false;
+            b.knob = poolIndex(k, 'k', kNumKnobs);
+            b.macro = poolIndex(m, 'm', kNumMacros);
+            if (b.knob < 0) return fail(ErrorId::FBadValue, {p + ".knob"});
+            if (b.macro < 0) return fail(ErrorId::FBadValue, {p + ".macro"});
+            double lo = 0, hi = 0;
+            if (!getDouble(e.find("min"), p + ".min", -kMaxKnobAbs, kMaxKnobAbs, lo) || !getDouble(e.find("max"), p + ".max", -kMaxKnobAbs, kMaxKnobAbs, hi)) return false;
+            b.lo = static_cast<float>(lo);
+            b.hi = static_cast<float>(hi);
+            unknown(e, p, {"knob", "macro", "min", "max"});
+            d.macroBindings.push_back(b);
+        }
+        return true;
+    }
+
     bool bindings(const Value* v, Document& d) {
         if (!v) return true;
         if (!needType(v, Type::Array, "bindings")) return false;
@@ -424,7 +453,7 @@ std::string serializePatch(const Document& d) {
     textField(o, 1, "format", "sqn-patch");
     // The smallest version that can say it: 2 only with morph nodes or a pad that is not the default, so old presets stay
     // byte-identical and a patch without nodes still opens in older programs.
-    indent(o, 1), key(o, "formatVersion"), o += std::to_string(usesNodes(d) ? 2 : 1) + ",\n";
+    indent(o, 1), key(o, "formatVersion"), o += std::to_string(usesNodes(d) || !d.macroBindings.empty() ? 2 : 1) + ",\n";
     indent(o, 1), key(o, "languageVersion"), o += std::to_string(kPatchLanguageVersion) + ",\n";
     textField(o, 1, "name", d.name);
     if (!d.meta.empty()) {
@@ -540,6 +569,19 @@ std::string serializePatch(const Document& d) {
             o += parts + "},\n";
         }
     }
+    if (!d.macroBindings.empty()) {
+        indent(o, 1), key(o, "macroBindings"), o += "[\n";
+        for (size_t i = 0; i < d.macroBindings.size(); ++i) {
+            const MacroBinding& b = d.macroBindings[i];
+            indent(o, 2);
+            o += "{\"knob\": \"k" + std::to_string(b.knob + 1) + "\", \"macro\": \"m" + std::to_string(b.macro + 1) + "\", \"min\": ";
+            json::writeFloat(o, b.lo);
+            o += ", \"max\": ";
+            json::writeFloat(o, b.hi);
+            o += i + 1 < d.macroBindings.size() ? "},\n" : "}\n";
+        }
+        indent(o, 1), o += "],\n";
+    }
     indent(o, 1), key(o, "bindings");
     if (d.bindings.empty()) o += "[]\n";
     else {
@@ -612,9 +654,9 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
     if (!L.meta(root.find("meta"), d.meta) || !L.settings(root.find("settings"), d) || !L.slots(slotsV, d) ||
         !L.params(root.find("knobs"), "knobs", 'k', d.knobs.data(), kNumKnobs, -kMaxKnobAbs, kMaxKnobAbs) ||
         !L.params(root.find("macros"), "macros", 'm', d.macros.data(), kNumMacros, 0.0, 1.0) || !L.morphs(root.find("morphs"), d) ||
-        !L.xy(root.find("xy"), d) || !L.bindings(root.find("bindings"), d))
+        !L.xy(root.find("xy"), d) || !L.macroBindings(root.find("macroBindings"), d) || !L.bindings(root.find("bindings"), d))
         return done();
-    L.unknown(root, "", {"format", "formatVersion", "languageVersion", "name", "meta", "settings", "slots", "knobs", "macros", "morphs", "xy", "bindings"});
+    L.unknown(root, "", {"format", "formatVersion", "languageVersion", "name", "meta", "settings", "slots", "knobs", "macros", "morphs", "xy", "macroBindings", "bindings"});
 
     for (const SlotDoc& s : d.slots) d.nextSlotId = std::max(d.nextSlotId, s.id + 1);
     for (const ConstBinding& b : d.bindings) d.nextConstId = std::max(d.nextConstId, b.id + 1);

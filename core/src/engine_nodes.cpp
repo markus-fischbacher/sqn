@@ -57,6 +57,12 @@ inline void crossWeights(float p, bool equalPower, float& a, float& b) {
 }  // namespace
 
 float Synth::liveKnob(const Patch& p, int index) const {
+    const MacroBind& mb = p.macroBinds[static_cast<size_t>(index)];
+    if (mb.macro >= 0) {  // driven by a macro: its own value does not count
+        const float m = macros_[static_cast<size_t>(mb.macro)];
+        const float v = mb.lo + (m == m ? m : 0.0f) * (mb.hi - mb.lo);
+        return std::isfinite(v) ? v : mb.lo;
+    }
     const float live = knobs_[static_cast<size_t>(index)];
     return live == live ? live : p.knobs[static_cast<size_t>(index)];
 }

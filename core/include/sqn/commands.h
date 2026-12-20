@@ -44,6 +44,11 @@ struct ResetParam { ParamKind kind = ParamKind::Knob; int index = 0; };  // valu
 // and the UI, to move range and value in one step). The resolved command always carries both.
 struct SetParamRange { ParamKind kind = ParamKind::Knob; int index = 0; float min = 0.0f, max = 1.0f; std::optional<float> value = std::nullopt, def = std::nullopt; };
 
+// Drives pool knob `knob` by macro `macro`: the knob reads lo + m * (hi - lo). Replaces an earlier binding of the knob (the inverse
+// restores it). UnbindMacro removes it; the knob then reads its own value again.
+struct BindMacro { int knob = 0; int macro = 0; float lo = 0.0f, hi = 1.0f; };  // both 0-based
+struct UnbindMacro { int knob = 0; };
+
 struct BindConstant { ConstId id = 0; SlotId slot = 0; int ordinal = 0; int knob = 0; };  // id 0 = allocate
 struct UnbindConstant { ConstId id = 0; };
 // Re-matches the constant bindings of one slot after its formula text changed: `oldFormula` is the text the bindings
@@ -73,7 +78,7 @@ struct Batch { std::shared_ptr<const std::vector<Command>> items; };
 struct Command {
     using Variant = std::variant<SetPatchName, SetSetting, AddSlot, RemoveSlot, MoveSlot, SetFormula, SetRole,
                                  SetSlotOption, SetSlotName, SetParam, SetParamDefault, RenameParam, ResetParam,
-                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy>;
+                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro>;
     Variant v;
     Command() : v(SetPatchName{}) {}
     template <class T, class = std::enable_if_t<!std::is_same_v<std::decay_t<T>, Command>>>
@@ -108,7 +113,7 @@ enum ChangeMask : uint32_t {
     ChangeStatus = 64,  // the compile status (errors, fallback, published) differs
     ChangeMorphs = 128, // a morph position or the pad position (values only, like knobs: no recompile)
     ChangeNodes = 256,  // a morph node or the pad as a whole (recompile)
-    ChangeAll = 511,
+    ChangeAll = 511,  // (ChangeBindings also covers macro bindings)
 };
 uint32_t changeMask(const Command& cmd);
 

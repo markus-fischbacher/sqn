@@ -103,6 +103,11 @@ public:
     float takePeak() { return peak_.exchange (0.0f, std::memory_order_relaxed); }
     bool takeClip() { return clip_.exchange (false, std::memory_order_relaxed); }
 
+    // The start choice (templates, SPEC-oberflaeche section 3) is offered while this is true: a new instance that has neither loaded
+    // a host state nor been through the choice. The editor clears it when the choice was made or closed.
+    bool startChoicePending() const { return startChoicePending_.load(); }
+    void startChoiceDone() { startChoicePending_.store (false); }
+
     // Latency is fixed at 0 (default); nothing to report.
 private:
     void documentChanged (const sqn::ChangeInfo&) override;
@@ -122,6 +127,7 @@ private:
     std::vector<sqn::MidiEvent> events_;
     std::atomic<float> peak_ { 0.0f };
     std::atomic<bool> clip_ { false };
+    std::atomic<bool> startChoicePending_ { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnProcessor)
 };

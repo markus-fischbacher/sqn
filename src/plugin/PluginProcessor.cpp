@@ -344,6 +344,7 @@ void SqnProcessor::setStateInformation (const void* data, int size)
 {
     if (data == nullptr || size <= 0)
         return;  // new instance without state: keep the default patch
+    startChoicePending_.store (false);  // a state from the host: the person has been here before, no start choice
     const std::string bytes (static_cast<const char*> (data), static_cast<size_t> (size));
     // A bad state keeps the current patch, and the Session keeps the raw bytes so getStateInformation hands them back
     // unchanged until the user edits (a project from a newer SQN is not overwritten by an older one).

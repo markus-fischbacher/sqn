@@ -93,15 +93,132 @@ void SettingControl::resized()
     (choices_ ? static_cast<juce::Component&> (combo) : static_cast<juce::Component&> (slider_)).setBounds (r.reduced (0, 2));
 }
 
+// ------------------------------------------------------------------------------------------------ RangeBand
+
+float RangeBand::xOf (float v) const
+{
+    const float w = static_cast<float> (getWidth() - 2 * kHandlePad);
+    return kHandlePad + (max_ > min_ ? (v - min_) / (max_ - min_) : 0.0f) * w;
+}
+
+float RangeBand::valueAt (float x) const
+{
+    const float w = static_cast<float> (getWidth() - 2 * kHandlePad);
+    return juce::jlimit (min_, max_, min_ + (x - kHandlePad) / juce::jmax (1.0f, w) * (max_ - min_));
+}
+
+void RangeBand::setState (float mn, float mx, float lo, float hi, float macroValue)
+{
+    min_ = mn;
+    max_ = mx;
+    lo_ = lo;
+    hi_ = hi;
+    macro_ = macroValue;
+    repaint();
+}
+
+void RangeBand::paint (juce::Graphics& g)
+{
+    const float cy = static_cast<float> (getHeight()) * 0.5f;
+    const float x0 = xOf (juce::jmin (lo_, hi_)), x1 = xOf (juce::jmax (lo_, hi_));
+    g.setColour (col::field());  // the whole knob range
+    g.fillRoundedRectangle (static_cast<float> (kHandlePad), cy - 2.0f, static_cast<float> (getWidth() - 2 * kHandlePad), 4.0f, 2.0f);
+    g.setColour (col::accent().withAlpha (0.55f));  // the range the macro sweeps
+    g.fillRoundedRectangle (x0, cy - 2.0f, juce::jmax (1.0f, x1 - x0), 4.0f, 2.0f);
+    const float markX = xOf (lo_ + juce::jlimit (0.0f, 1.0f, macro_) * (hi_ - lo_));  // where the macro stands now
+    g.setColour (col::text());
+    g.fillRect (markX - 1.0f, cy - 5.0f, 2.0f, 10.0f);
+    const float hw = static_cast<float> (kHandlePad);  // the handles: a rounded block each, the "low" end a little taller (direction)
+    for (int e = 0; e < 2; ++e)
+    {
+        const float x = xOf (e == 0 ? lo_ : hi_);
+        g.setColour (col::handle());
+        g.fillRoundedRectangle (x - hw * 0.5f, cy - (e == 0 ? 5.0f : 4.0f), hw, e == 0 ? 10.0f : 8.0f, 1.5f);
+    }
+}
+
+void RangeBand::mouseDown (const juce::MouseEvent& e)
+{
+    const float x = static_cast<float> (e.x);
+    const float dLo = std::abs (x - xOf (lo_)), dHi = std::abs (x - xOf (hi_));
+    if (juce::jmin (dLo, dHi) <= 8.0f)
+        grab = dLo <= dHi ? Grab::Lo : Grab::Hi;
+    else
+    {
+        grab = Grab::Both;
+        grabOffsetLo = lo_ - valueAt (x);
+        grabOffsetHi = hi_ - valueAt (x);
+    }
+    if (onBegin)
+        onBegin();
+}
+
+void RangeBand::mouseDrag (const juce::MouseEvent& e)
+{
+    if (grab == Grab::None)
+        return;
+    const float v = valueAt (static_cast<float> (e.x));
+    float lo = lo_, hi = hi_;
+    if (grab == Grab::Lo)
+        lo = v;
+    else if (grab == Grab::Hi)
+        hi = v;
+    else
+    {
+        const float span = hi_ - lo_;
+        lo = juce::jlimit (min_, max_, v + grabOffsetLo);
+        hi = lo + span;
+        if (hi > max_ || hi < min_)  // keep the width at the edges
+        {
+            hi = juce::jlimit (min_, max_, hi);
+            lo = hi - span;
+        }
+    }
+    if (onChange)
+        onChange (lo, hi);
+}
+
+void RangeBand::mouseUp (const juce::MouseEvent&)
+{
+    if (grab == Grab::None)
+        return;
+    grab = Grab::None;
+    if (onEnd)
+        onEnd();
+}
+
 // ------------------------------------------------------------------------------------------------ ParamControl
 
-ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, std::function<void (const sqn::CommandResult&)> reportError)
-    : proc (p), kind (k), index (i), rotary (rot)
+namespace
+{
+const sqn::ParamDoc& paramDocOf (const sqn::Document& d, sqn::ParamKind kind, int index)
+{
+    const auto i = static_cast<size_t> (index);
+    switch (kind)
+    {
+        case sqn::ParamKind::Macro: return d.macros[i];
+        case sqn::ParamKind::Morph: return d.morphs[i].pos;
+        case sqn::ParamKind::XyX: return d.xy.x;
+        case sqn::ParamKind::XyY: return d.xy.y;
+        case sqn::ParamKind::Knob: break;
+    }
+    return d.knobs[i];
+}
+
+juce::String defaultParamName (sqn::ParamKind kind, int index)
+{
+    return kind == sqn::ParamKind::Macro ? "M" + juce::String (index + 1) : kind == sqn::ParamKind::Morph ? "morph" + juce::String (index + 1)
+         : kind == sqn::ParamKind::XyX ? juce::String ("xy_x") : kind == sqn::ParamKind::XyY ? juce::String ("xy_y") : "k" + juce::String (index + 1);
+}
+}
+
+ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, std::function<void (const sqn::CommandResult&)> re, MacroLearn& ml)
+    : proc (p), kind (k), index (i), rotary (rot), learn (ml), reportError (std::move (re))
 {
     caption.setEditable (false, true);  // double-click renames
     caption.setTooltip (tr (Text::param_rename_tooltip));  // the owner rebuilds the control when the language changes
     caption.setJustificationType (rotary ? juce::Justification::centred : juce::Justification::centredLeft);
-    caption.onTextChange = [this, reportError]
+    caption.onTextChange = [this]
     {
         if (refreshing)
             return;
@@ -122,14 +239,49 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
         slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
     slider.setNumDecimalPlacesToDisplay (3);
     slider.setTooltip (tr (Text::param_slider_tooltip));
-    slider.onDragStart = [this] { proc.beginEdit(); };
-    slider.onDragEnd = [this] { proc.endEdit(); };
-    slider.onValueChange = [this, reportError]
+    slider.onDragStart = [this]
     {
-        if (! refreshing)
+        if (kind == sqn::ParamKind::Knob && learn.active())  // learn mode: this touch only picks the knob
+        {
+            dragIgnored = true;
+            learnToThis();
+            return;
+        }
+        proc.beginEdit();
+    };
+    slider.onDragEnd = [this]
+    {
+        if (dragIgnored)
+        {
+            dragIgnored = false;
+            refresh();
+            return;
+        }
+        proc.endEdit();
+    };
+    slider.onValueChange = [this]
+    {
+        if (! refreshing && ! dragIgnored)
             toDoc (proc, sqn::SetParam { kind, index, static_cast<float> (slider.getValue()) }, reportError);
     };
     addAndMakeVisible (slider);
+
+    if (rotary && kind == sqn::ParamKind::Macro)
+    {
+        learnButton.setButtonText (tr (Text::macro_learn_button));
+        learnButton.setTooltip (tr (Text::macro_learn_tooltip));
+        learnButton.setClickingTogglesState (false);
+        learnButton.onClick = [this] { learn.set (learn.macro == index ? -1 : index); };
+        addAndMakeVisible (learnButton);
+    }
+    if (! rotary && kind == sqn::ParamKind::Knob)
+    {
+        band.onBegin = [this] { proc.beginEdit(); };
+        band.onEnd = [this] { proc.endEdit(); };
+        band.onChange = [this] (float lo, float hi) { moveBand (lo, hi); };
+        addChildComponent (band);
+        addMouseListener (this, true);  // right-click anywhere on the row opens the menu
+    }
     applyTheme();
     refresh();
 }
@@ -140,21 +292,59 @@ void ParamControl::applyTheme()
     caption.setColour (juce::Label::textColourId, col::text());
     range.setFont (labelFont());
     range.setColour (juce::Label::textColourId, col::dim());
+    learnButton.setColour (juce::TextButton::buttonOnColourId, col::accent());
+    learnButton.setColour (juce::TextButton::textColourOnId, col::onAccent());
+}
+
+void ParamControl::retext()
+{
+    learnButton.setButtonText (tr (Text::macro_learn_button));
+    learnButton.setTooltip (tr (Text::macro_learn_tooltip));
+}
+
+juce::String ParamControl::macroTitle (int macro) const
+{
+    const auto& m = proc.session().document().macros[static_cast<size_t> (macro)];
+    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + juce::String::fromUTF8 (m.name.c_str()));
 }
 
 void ParamControl::refresh()
 {
     const auto& d = proc.session().document();
-    const sqn::ParamDoc& pd = kind == sqn::ParamKind::Macro ? d.macros[static_cast<size_t> (index)] : d.knobs[static_cast<size_t> (index)];
+    const sqn::ParamDoc& pd = paramDocOf (d, kind, index);
     const juce::ScopedValueSetter<bool> guard (refreshing, true);
-    const juce::String def = (kind == sqn::ParamKind::Macro ? "M" : "k") + juce::String (index + 1);
+    const juce::String def = defaultParamName (kind, index);
     if (! caption.isBeingEdited())
         caption.setText (pd.name.empty() ? def : juce::String::fromUTF8 (pd.name.c_str()), juce::dontSendNotification);
     slider.setRange (pd.min, pd.max, 0.0);
     slider.setDoubleClickReturnValue (true, pd.def);
-    slider.setValue (pd.value, juce::dontSendNotification);
-    range.setText (juce::String (pd.min, 2) + " … " + juce::String (pd.max, 2), juce::dontSendNotification);
+
+    boundMacro = -1;
+    float shown = pd.value;
+    if (kind == sqn::ParamKind::Knob)
+        for (const auto& b : d.macroBindings)
+            if (b.knob == index)
+            {
+                boundMacro = b.macro;
+                shown = b.lo + d.macros[static_cast<size_t> (b.macro)].value * (b.hi - b.lo);  // what the knob reads now
+                band.setState (pd.min, pd.max, b.lo, b.hi, d.macros[static_cast<size_t> (b.macro)].value);
+                band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }));
+                slider.setTooltip (tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }));
+            }
+    if (boundMacro < 0)
+        slider.setTooltip (tr (Text::param_slider_tooltip));
+    slider.setEnabled (boundMacro < 0);
+    slider.setValue (shown, juce::dontSendNotification);
+    const bool bandWas = band.isVisible();
+    band.setVisible (boundMacro >= 0);
+    range.setText (boundMacro >= 0 ? juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + macroTitle (boundMacro) : juce::String (pd.min, 2) + " … " + juce::String (pd.max, 2), juce::dontSendNotification);
+    if (rotary && kind == sqn::ParamKind::Macro)
+        learnButton.setToggleState (learn.macro == index, juce::dontSendNotification);
+    if (bandWas != band.isVisible())
+        resized();
 }
+
+int ParamControl::preferredHeight() const { return rotary ? kMacroCellHeight : kRowHeight + (boundMacro >= 0 ? RangeBand::kHeight : 0); }
 
 void ParamControl::resized()
 {
@@ -162,17 +352,86 @@ void ParamControl::resized()
     if (rotary)
     {
         caption.setBounds (r.removeFromTop (18));
+        if (learnButton.isShowing() || kind == sqn::ParamKind::Macro)
+            learnButton.setBounds (r.removeFromBottom (18).reduced (6, 0));
         slider.setBounds (r);
         return;
     }
+    if (boundMacro >= 0)
+        band.setBounds (r.removeFromBottom (RangeBand::kHeight));
     caption.setBounds (r.removeFromLeft (110));
     range.setBounds (r.removeFromRight (96));
     slider.setBounds (r);
 }
 
+void ParamControl::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() && kind == sqn::ParamKind::Knob)
+        showContextMenu();
+}
+
+juce::PopupMenu ParamControl::buildContextMenu()
+{
+    juce::PopupMenu m, sub;
+    for (int i = 0; i < sqn::kNumMacros; ++i)
+        sub.addItem (1 + i, macroTitle (i), true, boundMacro == i);
+    m.addSubMenu (tr (Text::param_menu_connect), sub);
+    m.addItem (20, tr (Text::param_menu_disconnect), boundMacro >= 0);
+    m.addSeparator();
+    m.addItem (21, tr (Text::param_menu_default));
+    return m;
+}
+
+void ParamControl::applyContextChoice (int id)
+{
+    if (id >= 1 && id <= sqn::kNumMacros)
+        bindTo (id - 1);
+    else if (id == 20)
+        toDoc (proc, sqn::UnbindMacro { index }, reportError);
+    else if (id == 21)
+        toDoc (proc, sqn::ResetParam { kind, index }, reportError);
+}
+
+void ParamControl::showContextMenu()
+{
+    buildContextMenu().showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<ParamControl> (this)] (int r)
+    {
+        if (safe != nullptr && r != 0)
+            safe->applyContextChoice (r);
+    });
+}
+
+// Connect to a macro: an existing connection keeps its range, a new one sweeps the knob's whole range.
+void ParamControl::bindTo (int macro)
+{
+    const auto& d = proc.session().document();
+    float lo = d.knobs[static_cast<size_t> (index)].min, hi = d.knobs[static_cast<size_t> (index)].max;
+    for (const auto& b : d.macroBindings)
+        if (b.knob == index)
+            lo = b.lo, hi = b.hi;
+    toDoc (proc, sqn::BindMacro { index, macro, lo, hi }, reportError);
+}
+
+void ParamControl::moveBand (float lo, float hi)
+{
+    if (boundMacro >= 0)
+        toDoc (proc, sqn::BindMacro { index, boundMacro, lo, hi }, reportError);
+}
+
+void ParamControl::learnToThis()
+{
+    const int macro = learn.macro;
+    if (macro < 0)
+        return;
+    bindTo (macro);
+    learn.lastKnob = index;
+    learn.lastMacro = macro;
+    learn.set (-1);
+}
+
 // ------------------------------------------------------------------------------------------------ SoundPanel
 
-SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re) : proc (p), reportError (std::move (re))
+SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re, MacroLearn& ml) : proc (p), reportError (std::move (re)), learn (ml)
 {
     for (auto* l : { &macroTitle, &settingTitle })
         addAndMakeVisible (l);
@@ -189,7 +448,7 @@ void SoundPanel::build()
     macros.clear();
     settings.clear();
     for (int i = 0; i < sqn::kNumMacros; ++i)
-        addAndMakeVisible (macros.add (new ParamControl (proc, sqn::ParamKind::Macro, i, true, re)));
+        addAndMakeVisible (macros.add (new ParamControl (proc, sqn::ParamKind::Macro, i, true, re, learn)));
 
     using S = sqn::Setting;
     auto add = [&] (S s, juce::String l, juce::String suffix = {}, std::vector<juce::String> choices = {})
@@ -249,10 +508,10 @@ void SoundPanel::resized()
 {
     auto r = getLocalBounds().reduced (8, 4);
     macroTitle.setBounds (r.removeFromTop (22));
-    auto grid = r.removeFromTop (2 * 88);
+    auto grid = r.removeFromTop (2 * ParamControl::kMacroCellHeight);
     const int w = grid.getWidth() / 4;
     for (int i = 0; i < macros.size(); ++i)
-        macros[i]->setBounds (grid.getX() + (i % 4) * w, grid.getY() + (i / 4) * 88, w, 88);
+        macros[i]->setBounds (grid.getX() + (i % 4) * w, grid.getY() + (i / 4) * ParamControl::kMacroCellHeight, w, ParamControl::kMacroCellHeight);
     r.removeFromTop (6);
     settingTitle.setBounds (r.removeFromTop (22));
     for (auto* s : settings)
@@ -261,7 +520,7 @@ void SoundPanel::resized()
 
 // ------------------------------------------------------------------------------------------------ KnobPanel
 
-KnobPanel::KnobPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re) : proc (p), reportError (std::move (re))
+KnobPanel::KnobPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re, MacroLearn& ml) : proc (p), reportError (std::move (re)), learn (ml)
 {
     empty.setText (tr (Text::knobs_empty), juce::dontSendNotification);
     empty.setJustificationType (juce::Justification::topLeft);
@@ -295,12 +554,13 @@ void KnobPanel::refresh()
         shown = now;
         rows.clear();
         for (int k : shown)
-            content.addAndMakeVisible (rows.add (new ParamControl (proc, sqn::ParamKind::Knob, k, false, reportError)));
+            content.addAndMakeVisible (rows.add (new ParamControl (proc, sqn::ParamKind::Knob, k, false, reportError, learn)));
         resized();
     }
     for (auto* r : rows)
         r->refresh();
     empty.setVisible (rows.isEmpty());
+    resized();  // a connected knob has a taller row (the range band)
 }
 
 void KnobPanel::resized()
@@ -309,8 +569,12 @@ void KnobPanel::resized()
     empty.setBounds (r.removeFromTop (60));
     view.setBounds (getLocalBounds().reduced (4));
     const int w = view.getMaximumVisibleWidth();
-    content.setSize (w, juce::jmax (1, rows.size() * ParamControl::kRowHeight));
-    for (int i = 0; i < rows.size(); ++i)
-        rows[i]->setBounds (0, i * ParamControl::kRowHeight, w, ParamControl::kRowHeight);
+    int y = 0;
+    for (auto* row : rows)
+    {
+        row->setBounds (0, y, w, row->preferredHeight());
+        y += row->preferredHeight();
+    }
+    content.setSize (w, juce::jmax (1, y));
 }
 }

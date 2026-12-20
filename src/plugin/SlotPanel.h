@@ -31,11 +31,29 @@ private:
     juce::Range<int> errorRange;
 };
 
+// The status of a slot as a small mark (SPEC-oberflaeche section 3): green dot with a check (fine), yellow triangle with ! (warning,
+// the sound plays), red dot with a cross (error, the last valid sound plays on), a dim ring while a typed formula is still being checked.
+// The colour is never the only sign: the shape and the glyph differ too. Click: the message (the owner shows it in the status line).
+class StatusDot : public juce::Button
+{
+public:
+    enum class State { Ok, Warn, Error, Pending };
+    StatusDot() : juce::Button ({}) {}
+    void setState (State s) { if (s != state_) { state_ = s; repaint(); } }
+    State state() const { return state_; }
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    State state_ = State::Ok;
+};
+
 class SlotRow : public juce::Component, private juce::Timer
 {
 public:
+    // showStatus: the message behind the status mark and the diagnostic it belongs to (null for messages without a help page).
+    using ShowStatus = std::function<void (const juce::String&, const sqn::Diagnostic*)>;
     SlotRow (SqnProcessor&, sqn::SlotId, std::function<void (const sqn::CommandResult&)> reportError,
-             std::function<void (const sqn::Diagnostic&)> showHelp, std::function<bool (const juce::KeyPress&)> shortcut);
+             std::function<void (const sqn::Diagnostic&)> showHelp, std::function<bool (const juce::KeyPress&)> shortcut, ShowStatus showStatus);
     ~SlotRow() override { flush(); }
 
     sqn::SlotId id() const { return id_; }
@@ -46,6 +64,7 @@ public:
     juce::String errorText() const { return errorLabel.getText(); }
     std::string helpFile() const { return hasError ? sqn::helpPageFile (shownError) : std::string(); }  // tests: the page behind the "Hilfe" button
     bool helpVisible() const { return help.isVisible(); }
+    StatusDot& statusDot() { return dot; }  // tests
     void resized() override;
     void paint (juce::Graphics&) override;
     void lookAndFeelChanged() override { applyTheme(); }
@@ -65,6 +84,7 @@ private:
     sqn::SlotId id_;
     std::function<void (const sqn::CommandResult&)> reportError;
     std::function<void (const sqn::Diagnostic&)> showHelp;
+    ShowStatus showStatus;
     bool refreshing = false, pending = false, heldBack = false;
     double typedAt = -1.0e9;  // millisecond counter of the last key
     struct Reveal : juce::Timer
@@ -76,6 +96,7 @@ private:
     bool hasError = false;
 
     juce::Label index;
+    StatusDot dot;
     juce::ComboBox role, pitch, oversample;
     juce::TextEditor name;
     juce::TextButton up { juce::CharPointer_UTF8 ("\xe2\x96\xb2") }, down { juce::CharPointer_UTF8 ("\xe2\x96\xbc") },
@@ -89,7 +110,7 @@ class SlotList : public juce::Component
 {
 public:
     SlotList (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError, std::function<void (const sqn::Diagnostic&)> showHelp,
-              std::function<bool (const juce::KeyPress&)> shortcut);
+              std::function<bool (const juce::KeyPress&)> shortcut, SlotRow::ShowStatus showStatus);
     void refresh();
     void retext();  // the language changed
     void flush();
@@ -105,6 +126,7 @@ private:
     std::function<void (const sqn::CommandResult&)> reportError;
     std::function<void (const sqn::Diagnostic&)> showHelp;
     std::function<bool (const juce::KeyPress&)> shortcut;
+    SlotRow::ShowStatus showStatus;
     juce::OwnedArray<SlotRow> rows;
     juce::TextButton add;
 };

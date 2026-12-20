@@ -1,0 +1,34 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Empty",
+  "meta": {
+    "description": "A bare sine with a short envelope: the smallest patch that sounds. Start your own formulas from here.",
+    "tags": ["template"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -6.0469560623168945,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 300, 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 2, "role": "osc", "formula": "sin(tau * ph)"}
+  ],
+  "knobs": {},
+  "macros": {},
+  "bindings": []
+}

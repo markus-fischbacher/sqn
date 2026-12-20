@@ -1,0 +1,37 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Gravitational wave",
+  "meta": {
+    "description": "A chirp like two black holes spiralling into each other: pitch and level rise until the merge. k1 time to the merge in seconds.",
+    "tags": ["template"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -1.5034559965133667,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "-4.5 * log2(max(k1 - t, 0.05) / k1)"},
+    {"id": 2, "role": "amp", "formula": "min(t * 100, 1) * (0.15 + 0.85 * min(t / k1, 1)) * select(t > k1, exp(-(t - k1) * 25), 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1}
+  ],
+  "knobs": {
+    "k1": {"value": 2.5, "default": 2.5, "min": 0.5, "max": 10}
+  },
+  "macros": {},
+  "bindings": []
+}

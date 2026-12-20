@@ -309,6 +309,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     auto p = std::make_unique<Patch>();
     p->name = def.name;
     p->knobs = def.knobs;
+    p->macroBinds = def.macroBinds;
     p->unison = std::clamp(def.unison, 1, kMaxUnison);
     p->unisonDetuneCents = std::clamp(def.unisonDetuneCents, 0.0f, 100.0f);
     p->unisonWidth = std::clamp(def.unisonWidth, 0.0f, 1.0f);
@@ -1287,8 +1288,7 @@ void Synth::renderVoice(Voice& v, int n) {
         else if (id == kInVel) value = v.velocity;
         else if (id == kInSampleRate) value = static_cast<float>(sampleRate_);
         else if (id >= kInKnob0 && id < kInKnob0 + kNumKnobs) {
-            const float live = knobs_[id - kInKnob0];
-            value = live == live ? live : p.knobs[id - kInKnob0];
+            value = liveKnob(p, id - kInKnob0);
         }
         else if (id >= kInMacro0 && id < kInMacro0 + kNumMacros) value = macros_[id - kInMacro0];
         float* b = buf(inputBufs_, id);

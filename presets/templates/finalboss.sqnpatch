@@ -1,0 +1,38 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Final boss",
+  "meta": {
+    "description": "A heartbeat steers volume and drive of a distorted oscillator. Play a low note. k1 how hard the beat drives the distortion, k2 beats per second.",
+    "tags": ["template"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 0.7811874151229858,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "(gauss((t * k2 - 0.1) - round(t * k2 - 0.1), 0.04) + 0.7 * gauss((t * k2 - 0.32) - round(t * k2 - 0.32), 0.05)) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 2, "role": "osc", "formula": "sin(tau * ph) + 0.4 * sin(2 * tau * ph)"},
+    {"id": 3, "role": "shaper", "formula": "tanh((1 + k1 * s1) * s2) / tanh(1 + k1)", "oversample": 2}
+  ],
+  "knobs": {
+    "k1": {"value": 6, "default": 6, "min": 0, "max": 20},
+    "k2": {"value": 1.8, "default": 1.8, "min": 0.5, "max": 4}
+  },
+  "macros": {},
+  "bindings": []
+}

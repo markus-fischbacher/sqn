@@ -16,6 +16,7 @@
 #include "alias_measure.h"
 #include "render_lib.h"
 #include "sqn/patches.h"
+#include "sqn/ui_logic.h"
 
 static int gFailures = 0;
 static int gChecks = 0;
@@ -213,18 +214,16 @@ void testClicks() {
         {"note-off", "0 C2 100 0.5", sqn::VoiceMode::Poly, false, true},
         {"note-off high", "0 C5 100 0.5", sqn::VoiceMode::Poly, false, true},
     };
-    for (const auto& def : sqn::referencePatches())
+    // Every factory preset (Init and the reference patches, plus whatever the preset list gets later), no exemptions.
+    for (const auto& preset : sqn::builtinPresets()) {
+        const sqn::PatchDef def = sqn::toPatchDef(preset.doc);
         for (const Scenario& sc : scs) {
             double step = 0, allowed = 0;
             const double ratio = clickRatio(def, sc, &step, &allowed);
-            // Known finding (reported in docs/messwerte-phase1.md): a unison voice with stereo width ends its 2 ms fade
-            // while the 120 Hz crossover still holds its tail, which gives a step of about -33 dBFS when a pad voice is
-            // stolen or retriggered. Until the engine is fixed the test only guards that it does not get worse.
-            const bool known = def.name == "pad" && (std::string(sc.name) == "mono retrigger" || std::string(sc.name) == "voice steal");
-            std::printf("  %-5s %-15s step %.5f  allowed %.5f  ratio %.2f%s\n", def.name.c_str(), sc.name, step, allowed, ratio,
-                        known && ratio > 1.0 ? "  KNOWN ISSUE (unison crossover tail)" : "");
-            CHECK(known ? step < 0.03 : ratio <= 1.0);
+            std::printf("  %-5s %-15s step %.5f  allowed %.5f  ratio %.2f\n", def.name.c_str(), sc.name, step, allowed, ratio);
+            CHECK(ratio <= 1.0);
         }
+    }
 
     // The detector does find a click: a 0.02 step (-34 dBFS) in a quiet 100 Hz sine.
     std::vector<float> x(4800);

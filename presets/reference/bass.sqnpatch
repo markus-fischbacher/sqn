@@ -16,7 +16,9 @@
     "filter_type": 0,
     "master_gain_db": -6.020599913279624,
     "limiter_ceiling_db": -1,
-    "patch_gain_db": 0
+    "patch_gain_db": 0,
+    "scale": 0,
+    "scale_root": 0
   },
   "slots": [
     {"id": 1, "role": "pitch", "formula": "0.08 * sin(tau * 5 * t) * min(t, 1)"},

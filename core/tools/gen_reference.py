@@ -23,7 +23,7 @@ HEADER = os.path.join(ROOT, "core", "include", "sqn", "reference_catalog.h")
 HELP = os.path.join(ROOT, "docs", "help")
 LANGS = ("de", "en")
 KINDS = ("function", "stateful", "input", "constant")
-ROLES = ("Osc", "Pitch", "Amp", "Filter", "Shaper", "Gate")  # TODO: add "NoteIndex" when the Note-Index role is merged
+ROLES = ("Osc", "Pitch", "Amp", "Filter", "Shaper", "Gate", "NoteIndex")
 GEN_NOTE = "GENERATED from core/reference/functions.json by core/tools/gen_reference.py. Do not edit by hand."
 # Terminology table (SPEC): synonyms that must not appear in German texts.
 FORBIDDEN_DE = ("Takt", "Pool-Regler", "Variable", "Winkel", "Knoten", "Kabel")

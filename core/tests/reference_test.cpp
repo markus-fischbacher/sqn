@@ -29,6 +29,7 @@ CompileOptions optionsFor(const std::string& role, int slot) {
     o.slotIndex = slot - 1;
     o.allowPhase = role == "Osc";
     o.allowX = role == "Shaper";
+    o.noteIndex = role == "NoteIndex";
     o.xSource = role == "Shaper" ? 0 : -1;
     return o;
 }
@@ -59,7 +60,7 @@ int main() {
         if (kind == "input" || kind == "constant") {
             const std::string word = std::string(r.name) == "k" ? "k1" : std::string(r.name) == "m" ? "m1" : std::string(r.name) == "s" ? "s1" : r.name;
             CHECK(findReference(word.c_str()) == &r);
-            for (const char* role : {"Osc", "Pitch", "Amp", "Filter", "Shaper", "Gate"}) {
+            for (const char* role : {"Osc", "Pitch", "Amp", "Filter", "Shaper", "Gate", "NoteIndex"}) {
                 const bool allowed = std::string(r.roles) == "all" || std::string(r.roles).find(role) != std::string::npos;
                 CHECK(compileFormula(word, optionsFor(role, 2)).ok == allowed);
             }

@@ -4,7 +4,7 @@ namespace ui
 {
 namespace
 {
-constexpr sqn::Role kRoles[] = { sqn::Role::Osc, sqn::Role::Pitch, sqn::Role::Amp, sqn::Role::Filter, sqn::Role::Shaper, sqn::Role::Gate };
+constexpr sqn::Role kRoles[] = { sqn::Role::Osc, sqn::Role::Pitch, sqn::Role::Amp, sqn::Role::Filter, sqn::Role::Shaper, sqn::Role::Gate, sqn::Role::NoteIndex };
 
 juce::String roleText (sqn::Role r)
 {
@@ -16,6 +16,7 @@ juce::String roleText (sqn::Role r)
         case sqn::Role::Filter: return "Filter";
         case sqn::Role::Shaper: return tr ("Shaper (Verzerrer)", "Shaper (distortion)");
         case sqn::Role::Gate: return "Gate";
+        case sqn::Role::NoteIndex: return tr ("Note-Index (Stufe in der Skala)", "Note-Index (scale step)");
     }
     return {};
 }
@@ -30,6 +31,7 @@ const char* defaultFormula (sqn::Role r)
         case sqn::Role::Filter: return "48";
         case sqn::Role::Shaper: return "tanh(x)";
         case sqn::Role::Gate: return "1";
+        case sqn::Role::NoteIndex: return "0";
     }
     return "0";
 }

@@ -25,6 +25,8 @@ const SettingInfo kSettings[kSettingCount] = {
     {"master_gain_db", -60, 12, -6.020599913279624, false},  // engine default 0.5 linear; below -60 dB is silence in practice
     {"limiter_ceiling_db", -24, 0, -1, false},  // provisional until the listening test
     {"patch_gain_db", -24, 24, 0, false},       // preset level normalization, multiplies with master before the limiter
+    {"scale", 0, 9, 0, true},  // index into sqn::scale (scale.h); the upper bound must be count() - 1 (checked in the tests)
+    {"scale_root", 0, 11, 0, true},
 };
 
 bool isIdentStart(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
@@ -208,6 +210,8 @@ PatchDef toPatchDef(const Document& d) {
     p.unisonWidth = static_cast<float>(d.setting(Setting::UnisonWidth));
     p.filterResonance = static_cast<float>(d.setting(Setting::FilterResonance));
     p.filterType = static_cast<FilterType>(static_cast<int>(d.setting(Setting::FilterType)));
+    p.scale = static_cast<int>(d.setting(Setting::Scale));
+    p.scaleRoot = static_cast<int>(d.setting(Setting::ScaleRoot));
     return p;
 }
 
@@ -247,6 +251,8 @@ Document fromPatchDef(const PatchDef& p) {
     d.settings[static_cast<size_t>(Setting::UnisonWidth)] = decimalOf(p.unisonWidth);
     d.settings[static_cast<size_t>(Setting::FilterResonance)] = decimalOf(p.filterResonance);
     d.settings[static_cast<size_t>(Setting::FilterType)] = static_cast<double>(p.filterType);
+    d.settings[static_cast<size_t>(Setting::Scale)] = p.scale;
+    d.settings[static_cast<size_t>(Setting::ScaleRoot)] = p.scaleRoot;
     return d;
 }
 

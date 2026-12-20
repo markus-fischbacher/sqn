@@ -37,6 +37,7 @@ struct Model {
     double controlSlot;           // per control-rate slot: tick gathering and the linear ramp per sample
     double filter;                // state-variable filter (Filter slot present), per sample
     double crossover;             // unison voice with width > 0: 120 Hz crossover and panning, per unison voice
+    double noteIndex;             // Note-Index slot present: held step buffer, step lookup, freq per sample while the step changes (not calibrated separately, see cost.cpp)
     double oversample[4];         // per Shaper slot at factor 1, 2, 4, 8 (up/down halfband chains, held copies), per output sample
     double oversampleInput[4];    // per audio-rate slot that the oversampled Shaper reads (extra up chain), per output sample
 };

@@ -58,7 +58,7 @@ OpCost opCost(Op op) {
 }
 
 const Model& model() {
-    static constexpr Model m = {1.15, 5.0, 2.2, 0.6, 9.0, 7.5, {0.0, 3.0, 7.5, 27.5}, {0.0, 3.5, 5.8, 8.0}};
+    static constexpr Model m = {1.15, 5.0, 2.2, 0.6, 9.0, 7.5, 1.0, {0.0, 3.0, 7.5, 27.5}, {0.0, 3.5, 5.8, 8.0}};
     return m;
 }
 
@@ -104,6 +104,7 @@ Estimate estimate(const Patch& p) {
         }
     }
     if (p.filterSlot >= 0) sum += m.filter;
+    if (p.noteSlot >= 0) sum += m.noteIndex;
     if (p.unison > 1 && p.unisonWidth > 0.0f) sum += m.crossover;
     e.perVoice = sum * m.safety;
     e.maxVoices = voicesFor(e.perVoice);

@@ -77,13 +77,14 @@ struct ConstBinding {
 
 // Patch-wide numeric settings. To add one: a new enumerator before Count, a row in settingTable(), and the mapping
 // in toPatchDef(). Nothing else (commands, undo, validation, notification all go through the table).
-// The last five go to the Synth (applyEngineSettings), with the same ranges as its setters.
+// The engine settings from Polyphony to TuningA4 and the output stage go to the Synth (applyEngineSettings), with the same ranges as its setters.
 enum class Setting : uint8_t {
     Unison, UnisonDetuneCents, UnisonWidth, FilterResonance,
     Polyphony, VoiceMode, GlideTime, PitchBendRange, TuningA4,  // VoiceMode: 0 Poly, 1 Mono, 2 Legato
     FilterType,  // 0 low-pass, 1 high-pass, 2 band-pass (sqn::FilterType)
     MasterGainDb, LimiterCeilingDb,  // output stage (Synth setters); ceiling default -1 dBFS is provisional
     PatchGainDb,  // level normalization of the preset (sqn_levels writes it); not a host parameter, the user's master stays free
+    Scale, ScaleRoot,  // Note-Index role: index into the scale table (scale.h, 0 = chromatic) and key root (pitch class 0..11, 0 = C)
     Count
 };
 inline constexpr int kSettingCount = static_cast<int>(Setting::Count);

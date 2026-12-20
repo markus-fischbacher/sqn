@@ -13,6 +13,8 @@ public:
     SettingControl (SqnProcessor&, sqn::Setting, const juce::String& label, const juce::String& suffix, std::vector<juce::String> choices = {},
                     std::function<void (const sqn::CommandResult&)> reportError = {});
     void refresh();
+    void setLabel (const juce::String& text) { label.setText (text, juce::dontSendNotification); }
+    juce::String labelText() const { return label.getText(); }
     void resized() override;
     juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
     static constexpr int kHeight = 28;
@@ -51,10 +53,13 @@ class SoundPanel : public juce::Component  // macros m1..m8 + settings
 public:
     SoundPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
     void refresh();
+    juce::String voicesLabelText() const { return voices->labelText(); }
     void resized() override;
-    static constexpr int kPreferredHeight = 22 + 2 * 88 + 6 + 22 + 10 * SettingControl::kHeight + 8;
+    static constexpr int kPreferredHeight = 22 + 2 * 88 + 6 + 22 + 12 * SettingControl::kHeight + 8;
 
 private:
+    SqnProcessor& proc;
+    SettingControl* voices = nullptr;  // its label shows the voice cap of the cost rule
     juce::OwnedArray<ParamControl> macros;
     juce::OwnedArray<SettingControl> settings;
     juce::Label macroTitle, settingTitle;

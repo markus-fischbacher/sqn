@@ -1,5 +1,8 @@
 #include "SidePanels.h"
 
+#include "sqn/cost.h"
+#include "sqn/scale.h"
+
 namespace ui
 {
 namespace
@@ -144,7 +147,7 @@ void ParamControl::resized()
 
 // ------------------------------------------------------------------------------------------------ SoundPanel
 
-SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re)
+SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re) : proc (p)
 {
     macroTitle.setText (tr ("Macros", "Macros"), juce::dontSendNotification);
     settingTitle.setText (tr ("Einstellungen", "Settings"), juce::dontSendNotification);
@@ -162,6 +165,7 @@ SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandR
     { addAndMakeVisible (settings.add (new SettingControl (p, s, l, suffix, std::move (choices), re))); };
     add (S::VoiceMode, tr ("Stimmen-Modus", "Voice mode"), {}, { tr ("Poly", "Poly"), "Mono", "Legato" });
     add (S::Polyphony, tr ("Stimmen", "Voices"));
+    voices = settings.getLast();
     add (S::GlideTime, tr ("Gleiten (Legato)", "Glide (legato)"), " s");
     add (S::PitchBendRange, tr ("Pitch-Bend-Bereich", "Pitch bend range"), " st");
     add (S::TuningA4, tr ("Stimmung A4", "Tuning A4"), " Hz");
@@ -170,6 +174,13 @@ SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandR
     add (S::Unison, tr ("Unison-Stimmen", "Unison voices"));
     add (S::UnisonDetuneCents, tr ("Unison-Verstimmung", "Unison detune"), " ct");
     add (S::UnisonWidth, tr ("Unison-Breite", "Unison width"));
+    std::vector<juce::String> scales, roots;
+    for (int i = 0; i < sqn::scale::count(); ++i)
+        scales.push_back (juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? sqn::scale::info (i).nameDe : sqn::scale::info (i).nameEn));
+    for (const char* n : { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" })
+        roots.push_back (n);
+    add (S::Scale, tr ("Skala (Note-Index)", "Scale (Note-Index)"), {}, std::move (scales));
+    add (S::ScaleRoot, tr ("Grundton (Note-Index)", "Root (Note-Index)"), {}, std::move (roots));
 }
 
 void SoundPanel::refresh()
@@ -178,6 +189,11 @@ void SoundPanel::refresh()
         m->refresh();
     for (auto* s : settings)
         s->refresh();
+    // Voice cap of the cost rule at the host's sample rate: the smaller of the setting and what the patch allows.
+    const auto& st = proc.session().status();
+    const int setting = static_cast<int> (proc.session().document().setting (sqn::Setting::Polyphony));
+    const int cap = juce::jmin (setting, sqn::cost::voicesAtRate (st.cost.costPerVoice, proc.getSampleRate() > 0.0 ? proc.getSampleRate() : sqn::cost::kReferenceRate));
+    voices->setLabel (cap < setting ? tr ("Stimmen (wirksam ", "Voices (in force ") + juce::String (cap) + ")" : tr ("Stimmen", "Voices"));
 }
 
 void SoundPanel::resized()

@@ -48,6 +48,7 @@ Role roleFromName(const char* n) {
     if (s == "Amp") return Role::Amp;
     if (s == "Filter") return Role::Filter;
     if (s == "Shaper") return Role::Shaper;
+    if (s == "Note-Index") return Role::NoteIndex;
     return Role::Gate;
 }
 
@@ -283,6 +284,7 @@ int main() {
                 const Role r = roleFromName(info.exampleRole);
                 opt.allowPhase = r == Role::Osc;
                 opt.allowX = r == Role::Shaper;
+                opt.noteIndex = r == Role::NoteIndex;
             }
             errs = compileFormula(info.exampleFormula, opt).errors;
         } else {

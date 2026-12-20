@@ -111,6 +111,38 @@ int main (int argc, char** argv)
         ed.refreshNow();
         CHECK (ed.slotList().rowCount() == 3);
 
+        // Cost rule in the UI: a demanding patch lowers the voice count (yellow message SQN-P034, cap shown next to the voices
+        // setting), a patch that is too demanding is refused (red SQN-P033, the last sound stays).
+        auto powSum = [] (int n)
+        {
+            std::string t = "pow(abs(s1) + 13.5, 1.3)";
+            for (int i = 2; i <= n; ++i)
+                t = "(" + t + " + pow(abs(s1) + " + std::to_string (i * 13) + ".5, 1.3))";
+            return t;
+        };
+        auto heavy = [&] (int shapers, int terms)
+        {
+            sqn::PatchDef d;
+            d.name = "heavy";
+            d.slots = { { sqn::Role::Osc, "sin1(ph)", -1 } };
+            for (int i = 0; i < shapers; ++i)
+                d.slots.push_back ({ sqn::Role::Shaper, powSum (terms), -1, 8, true });
+            return sqn::makeSetPatch (sqn::fromPatchDef (d));
+        };
+        CHECK (ed.costText().isEmpty());
+        CHECK (proc.execute (heavy (1, 8)).ok);
+        ed.refreshNow();
+        CHECK (proc.session().status().cost.limited);
+        CHECK (ed.costText().contains ("SQN-P034"));
+        CHECK (ed.voicesLabelText().contains (juce::String (proc.session().status().cost.maxVoices)));
+        CHECK (proc.execute (heavy (5, 14)).ok);
+        ed.refreshNow();
+        CHECK (! proc.session().status().ok() && ed.statusText().contains ("SQN-P033"));
+        ed.undo();
+        ed.undo();
+        ed.refreshNow();
+        CHECK (ed.costText().isEmpty());
+
         // Edits that are pending when the window closes are not lost.
         ed.slotList().row (0)->formulaField().setText ("gate * 0.5", true);
         pump (50);

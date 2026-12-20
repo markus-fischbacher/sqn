@@ -64,13 +64,19 @@ Blöcke von 400 ms mit 75 % Überlappung, absolutes Tor −70 LUFS, relatives To
 Stereo-Sinus 997 Hz, −23 dBFS Spitze gibt −23,000 LUFS (bei 44,1, 48 und 96 kHz). True Peak: vierfach überabgetastet (48-Tap-Sinc mit Blackman-Fenster, nicht der Filter der Norm);
 auf einem Sinus bei Fs/4 mit 45° Phase zeigt er +0,09 dB zu viel (Tech 3341 erlaubt +0,2 / −0,4 dB). Bei den Referenz-Patches liegt er höchstens 0,002 dB über der Sample-Spitze.
 
-## Befund: Knackser bei Unison mit Stereobreite (Engine)
+## Befund: Knackser bei Unison mit Stereobreite (behoben in Paket 4, Schritt c)
 
-Der Test hat einen echten Fehler gefunden. Wird ein Unison-Patch mit Breite > 0 überspielt (Stimme wird gestohlen oder im Mono-Modus neu angeschlagen), endet die 2-ms-Ausblendung,
-bevor die Weiche bei 120 Hz (Linkwitz-Riley) ihren Nachlauf abgegeben hat. Die Stimme wird dann abgeschnitten: Schritt von etwa 0,022 (−33 dBFS) beim Pad, zehnmal größer als erlaubt.
-Ursache in `core/src/engine.cpp`: die Ausblendung wirkt vor der Weiche, `freeVoice` beendet die Stimme zugleich mit dem Ende der Ausblendung.
-Vorschlag: die Stimme noch etwa 4 ms (Nachlauf der Weiche) mit Eingang 0 weiterlaufen lassen, oder die Ausblendung hinter die Weiche legen. Das ist eine Änderung an der Engine (Zustand mit Hashes), darum nicht in diesem PR.
-Bis dahin gilt im Test für „pad, Stimmen-Diebstahl“ und „pad, Mono neu anschlagen“ nur: Schritt unter 0,03 (nicht schlechter als heute), die Ausgabe nennt „KNOWN ISSUE“. Alle anderen Fälle (Poly neu anschlagen, Legato, Note-Off, kick, bass) sind unter dem Grenzwert.
+Der Test hatte einen echten Fehler gefunden: Wird ein Unison-Patch mit Breite > 0 überspielt (Stimme gestohlen oder im Mono-Modus neu angeschlagen), endete die 2-ms-Ausblendung, bevor die Weiche bei 120 Hz (Linkwitz-Riley) ihren Nachlauf abgegeben hatte, und die Stimme wurde abgeschnitten (Schritt etwa 0,022 = −33 dBFS beim Pad, Verhältnis 10,4).
+**Behoben:** die Ausblendung wirkt jetzt hinter Weiche und Pan (auf den Ausgang der Stimme), und sie folgt einer Kosinus-Kurve (Anfang und Ende ohne Knick) statt einer Geraden. Die Ausnahme im Test ist entfernt.
+Verhältnis Schritt zu Grenzwert, alle Werkspresets (Init, kick, bass, pad), alle Ereignisse, ohne Ausnahme geprüft (Grenzwert 1,0):
+
+| Preset | Ereignis | vorher | nachher |
+| --- | --- | --- | --- |
+| Init | Stimmenklau / Mono neu anschlagen | 0,88 | **0,23** |
+| pad | Stimmenklau / Mono neu anschlagen | **10,38** | **0,01** |
+| alle anderen 20 Fälle | | unverändert (kick 0,00–0,64, bass 0,18–0,63, pad 0,05–0,59, Init 0,03–0,40) | gleich |
+
+Der Init-Wert 0,88 kam vom Knick am Ende der geraden Ausblendung (Init hat ein sauberes Signal, darin sieht man den Knick). Die Hashes von kick, bass und pad ändern sich nicht (die Referenzskripte haben keinen Stimmenklau).
 
 ## RealtimeSanitizer
 
@@ -89,18 +95,18 @@ Die fünf Werks-Presets liegen als Dateien in `presets/factory/*.sqnpatch` (Init
 | Init | −6 | 0 | −12,18 | −14,9 LUFS | +6,27 dB | 6,27 | −6,00 | −8,6 LUFS |
 | Kick | −3 | 0 | −9,03 | −19,0 LUFS | +8,38 dB | 8,38 | −3,01 | −12,5 LUFS |
 | Bass | −6 | 0 | −10,19 | −17,9 LUFS | +4,47 dB | 4,47 | −6,01 | −13,4 LUFS |
-| Arp | −6 | 0 | −12,71 | −28,1 LUFS | +6,71 dB | 6,71 | −6,01 | −21,4 LUFS |
+| Arp | −6 | 0 | −12,58 | −27,3 LUFS | +6,58 dB | 6,58 | −6,00 | −20,7 LUFS |
 | Pad | −6 | 0 | −11,02 | −19,2 LUFS | +5,02 dB | 5,02 | −6,00 | −14,2 LUFS |
 
 - **Lautheit je Preset ist oben festgehalten** (Spalte „Lautheit nachher“); die Ziele gelten der Spitze, du entscheidest nach dem Hören, ob zusätzlich Lautheit zählt.
-- **Spitze ist nicht Lautheit.** Bei gleicher Spitze liegen die Lautheiten 13 LU auseinander (Init −8,6, Arp −21,4). Der Arp ist dünn und spitz (nur 7 von 16 Schritten klingen, jeder Schritt klingt schnell ab). Der Plan nennt als Ziel die Spitze, nicht die Lautheit. **Du entscheidest nach dem Hören**, ob die Ziele zusätzlich nach Lautheit gelten sollen (Vorschlag: nein, weil Kick und Pad nach Spitze und Lautheit nie beide gleich sein können).
+- **Spitze ist nicht Lautheit.** Bei gleicher Spitze liegen die Lautheiten 13 LU auseinander (Init −8,6, Arp −20,7). Der Arp ist dünn und spitz (nur 7 von 16 Schritten klingen, jeder Schritt klingt schnell ab). Der Plan nennt als Ziel die Spitze, nicht die Lautheit. **Du entscheidest nach dem Hören**, ob die Ziele zusätzlich nach Lautheit gelten sollen (Vorschlag: nein, weil Kick und Pad nach Spitze und Lautheit nie beide gleich sein können).
 - **Kick:** Mit Anschlagstärke 127 liegt die Spitze bei −1,5 dBFS (Ceiling −1): nur 0,5 dB Luft, der Limiter greift dann ein.
 - **Neu normalisieren (ein Befehl):** `cmake --build build --target normalize_presets` schreibt die Zuschläge als `patch_gain_db` in die Dateien (und setzt den Master auf den Standard). Andere Ziele: `build/core/sqn_levels --dir presets/factory --peak -8 --perc-peak -4 --apply` (ohne `--apply` nur messen). Danach `cmake --build build --target approve_renders` (neue Referenz-Wiedergaben) und die Datei-Änderungen im PR zeigen. Der ctest `sqn_factory_levels` schlägt an, wenn ein Preset mehr als 0,25 dB neben dem Ziel liegt.
 - Referenz-Wiedergaben der Presets: `core/tests/renders/factory-<name>.json` (Skript „ref“, Master-Gain der Datei).
 
 ### Arp (Gestaltung)
 
-Der Plan sieht für den Arp die Rolle Note-Index vor. **Diese Rolle gibt es in der Engine noch nicht** (`Role` kennt Osc, Pitch, Amp, Filter, Shaper, Gate). Der Arp läuft deshalb ohne Engine-Änderung so: **Gate** = Euklid-Rhythmus 7 auf 16 Schritte (`hit(i) = floor((i+1)·7/16) − floor(i·7/16)`, Schritt `i` = 16tel aus `beat`), **Pitch** = Schritt durch einen Mollseptakkord hoch und runter (0, 3, 7, 10, 12, 10, 7, 3 Halbtöne) mit `4 − abs(mod(floor(beat·4), 8) − 4)` als Zähler, **Amp** = kurze Hüllkurve pro Schritt (kein Knackser an den Schrittgrenzen), **Filter** = Zupf-Hüllkurve pro Schritt. Alles hängt an `beat`, nicht am Notenstart: Mit gehaltenem Akkord spielt jede Stimme dasselbe Muster. Gemessen (4 s, C3, 120 BPM): Treffer in den Schritten 2, 4, 6, 9, 11, 13, 15, Pausen dazwischen, Muster wiederholt sich alle 16 Schritte.
+Der Arp nutzt die Rolle Note-Index (seit Paket 4, Schritt c, SPEC 1.0.7): **Gate** = Euklid-Rhythmus 7 auf 16 Schritte (`hit(i) = floor((i+1)·7/16) − floor(i·7/16)`, Schritt `i` = 16tel aus `beat`), **Note-Index** = Stufen einer Skala hoch und runter (0, 2, 4, 6, 7, 6, 4, 2) in **natürlich Moll, Grundton C** (`scale` = 2, `scale_root` = 0; für C-Moll-Noten sind das dieselben Töne wie vorher: 0, 3, 7, 10, 12, 10, 7, 3 Halbtöne, bei anderen Noten bleibt das Muster in der Tonart), **Amp** = kurze Hüllkurve pro Schritt (kein Knackser an den Schrittgrenzen), **Filter** = Zupf-Hüllkurve pro Schritt. Alles hängt an `beat`, nicht am Notenstart: Mit gehaltenem Akkord spielt jede Stimme dasselbe Muster. Der Pitch-Slot entfällt. Neu gemessen: Hash `a42e2d18da73460b` (vorher `48d9caac0f140f77`), Klicktest (alle sechs Ereignisse) Verhältnis höchstens 0,63.
 
 ### Preset-Checkliste (automatisch, `sqn_measure_tests`)
 
@@ -123,5 +129,5 @@ Je Preset: Testnote unter dem Ceiling und ohne Gleichanteil; mono-kompatibel unt
 
 - **Bass:** Filterwerte (Sweep `k2` = 36 Halbtöne, Geschwindigkeit `k3` = 6, Velocity `k4` = 12, Resonanz 0,35) und Verzerrung `k1` = 1,5 sind die Prototypwerte, nicht nach Gehör eingestellt.
 - **Pad:** Filter (Mitte `k1` = 44, Tiefe `k2` = 14, Rate `k3` = 0,2, Resonanz 0,15), Unison (4 Stimmen, 14 Cent, Breite 0,8), Attacke 1,25 s: Prototypwerte.
-- **Arp:** Klangfarbe (vier Obertöne, Zupf-Filter), Rhythmus (7 auf 16) und Akkord (Moll-7) sind meine Wahl, ungehört.
+- **Arp:** Klangfarbe (vier Obertöne, Zupf-Filter), Rhythmus (7 auf 16) und Skala (natürlich Moll, Stufen 0 2 4 6 7 6 4 2) sind meine Wahl, ungehört.
 - **Alle Pegel:** die vorläufigen Ziele (−6 / −3 dBFS) nach Gehör, siehe oben.

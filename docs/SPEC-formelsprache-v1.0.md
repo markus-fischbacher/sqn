@@ -2,7 +2,16 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.0.7 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.0.8 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+
+### Änderungen in 1.0.8 (20.12.2026)
+
+Der Limiter der Ausgangsstufe ist schaltbar, entschieden von Maxx am 20.12.2026. Die Sprache selbst ändert sich nicht, kein Patch und kein Hash ändert sich.
+
+- Neue Patch-Einstellung `limiter` (1 = an, 0 = aus, **Standard an**). Sie ist eine Einstellung des Patches wie `oversample`, **kein** Host-Parameter (die Liste der Host-Parameter bleibt eingefroren). Dateien ohne das Feld laden mit Limiter an, also verhalten sich alle bisherigen Patches und Presets wie vorher. Beim Speichern wird `limiter` nur geschrieben, wenn er **aus** ist; Dateien mit Limiter an bleiben Byte für Byte gleich.
+- Aus: die Limiter-Stufe wird ganz übergangen. DC-Filter, Master, Patch-Pegel und der NaN-/Unendlich-Schutz bleiben; der Ausgang kann über 0 dBFS gehen, bleibt aber immer endlich.
+- Das Umschalten im Betrieb blendet über etwa 10 ms ab (Abschnitt „Filter, Unison und Ausgangsstufe“, Zeile Limiter), damit nichts knackt.
+- Oberfläche: Schalter „Limiter“ (An/Aus) im Klang-Tab; er ist ein Befehl wie jede Einstellung und lässt sich rückgängig machen.
 
 ### Änderungen in 1.0.7 (20.12.2026)
 
@@ -298,8 +307,8 @@ Das sind Einstellungen von Patch und Plugin, keine Formeln. Die Rolle Filter lie
 | Mono-Bass | Bei Breite > 0 trennt eine Weiche (Linkwitz-Riley, 4. Ordnung, 24 dB pro Oktave, Eckfrequenz 120 Hz) jede Stimme. Der Teil darunter geht gleich laut in beide Kanäle, nur der Teil darüber wird verteilt | Bass wird sonst bei Mono-Wiedergabe schwächer oder löscht sich aus. Gemessen: Seitensignal bei 58 Hz und tiefer unter −30 dB, bei 77 Hz −19 dB, bei 120 Hz −6 dB (Eckfrequenz); die Mitte weicht höchstens 0,2 dB von der ohne Breite ab |
 | DC-Filter | Hochpass erster Ordnung bei 5 Hz, **einmal auf der Summe** hinter allen Stimmen und vor dem Limiter | Er ist linear, die Summe der Ergebnisse je Stimme wäre dasselbe, aber mit 2 statt bis zu 64 Filtern. Er sitzt vor dem Limiter, damit Gleichanteil keinen Spielraum frisst |
 | Master | In dB, −90 oder weniger = Stille, höchstens +12, Standard −6,02 dB (Faktor 0,5, Spielraum für die Stimmensumme). Weich über etwa 10 ms, sodass es nicht knackt | Die Oberfläche braucht einen Master-Regler, und ein Sprung im Pegel würde knacken |
-| Limiter | Weicher Knick ohne Vorausschau (keine Latenz): unter der halben Ceiling passiert nichts, darüber biegt `tanh` weich zur Ceiling, die nie überschritten wird. Ceiling einstellbar von −24 bis 0 dBFS, **vorläufiger Standard 0,891 = −1 dBFS** (Wert aus dem Plan) | Er fängt Unfälle ab und macht nichts lauter. **Die endgültigen Pegelziele legt Maxx nach dem Hörtest fest** (Paket 9) |
-| Schutz | Die Summe wird je Sample auf ±1e30 begrenzt, NaN wird 0. Danach Master, DC-Filter, Limiter, und ein Endcheck lässt nur endliche Werte durch | Viele riesige Stimmen können Float zu Unendlich überlaufen lassen; die Grenze hält den Filterzustand endlich und das Ergebnis unabhängig von der Blockgröße |
+| Limiter | Weicher Knick ohne Vorausschau (keine Latenz): unter der halben Ceiling passiert nichts, darüber biegt `tanh` weich zur Ceiling, die nie überschritten wird. Ceiling einstellbar von −24 bis 0 dBFS, **vorläufiger Standard 0,891 = −1 dBFS** (Wert aus dem Plan). **Schaltbar (1.0.8):** Patch-Einstellung `limiter`, Standard an. Aus = die Stufe wird übergangen, der Ausgang kann über 0 dBFS gehen. Beim Umschalten wechselt ein Anteil (0 bis 1) linear in etwa 10 ms, je Sample weitergerechnet (unabhängig von der Blockgröße); der Ausgang ist dazwischen die Mischung aus unbegrenztem und begrenztem Signal. Der Wechsel greift am Anfang des nächsten `process()`-Aufrufs | Er fängt Unfälle ab und macht nichts lauter. **Die endgültigen Pegelziele legt Maxx nach dem Hörtest fest** (Paket 9) |
+| Schutz | Die Summe wird je Sample auf ±1e30 begrenzt, NaN wird 0. Danach Master, DC-Filter, Limiter (wenn an), und ein Endcheck lässt nur endliche Werte durch, auch bei ausgeschaltetem Limiter | Viele riesige Stimmen können Float zu Unendlich überlaufen lassen; die Grenze hält den Filterzustand endlich und das Ergebnis unabhängig von der Blockgröße |
 
 ### Note-Index und Skalen (1.0.7)
 

@@ -494,6 +494,63 @@ void testNoAllocation() {
     CHECK(gAllocations.load() == 0);
 }
 
+// ---------------------------------------------------------------- limiter switch (SPEC 1.0.8)
+
+void testLimiterSwitch() {
+    PatchDef hot;
+    hot.slots = {{Role::Osc, "30 * sin1(ph)", -1}};
+    auto render = [&](int startAt, bool endOn, int block, bool startOn = true) {
+        Rig g(hot);
+        g.s.setMasterGainDb(0.0f);
+        g.s.setLimiterEnabled(startOn);
+        g.s.noteOn(48, 1.0f);
+        g.s.noteOn(55, 1.0f);
+        g.run(startAt, 512);  // the switch point is a call boundary in every variant
+        g.s.setLimiterEnabled(endOn);
+        g.run(24000, block);
+        return std::make_pair(g.l, g.r);
+    };
+    auto peakOf = [](const std::vector<float>& v, size_t from) {
+        double p = 0;
+        for (size_t i = from; i < v.size(); ++i) p = std::max(p, static_cast<double>(std::fabs(v[i])));
+        return p;
+    };
+    auto maxStep = [](const std::vector<float>& v, size_t from, size_t to) {
+        double m = 0;
+        for (size_t i = from + 1; i < to; ++i) m = std::max(m, static_cast<double>(std::fabs(v[i] - v[i - 1])));
+        return m;
+    };
+    const auto on = render(4096, true, 512), off = render(4096, false, 512, false);
+    std::printf("limiter switch: on peak %.3f, off peak %.3f\n", peakOf(on.first, 4096), peakOf(off.first, 4096));
+    CHECK(peakOf(on.first, 0) <= kCeiling);
+    CHECK(peakOf(off.first, 0) > 1.0);  // off: above 0 dBFS is allowed
+    for (float v : off.first) CHECK(std::isfinite(v));
+    // Quiet signal: on and off are bit-identical (the limiter does nothing below half the ceiling).
+    PatchDef quiet;
+    quiet.slots = {{Role::Osc, "0.1 * sin1(ph)", -1}};
+    Rig qa(quiet), qb(quiet);
+    qb.s.setLimiterEnabled(false);
+    qa.s.noteOn(60, 1.0f);
+    qb.s.noteOn(60, 1.0f);
+    qa.run(9600);
+    qb.run(9600);
+    CHECK(qa.l == qb.l && qa.r == qb.r);
+    // No click: switching while playing never makes a step bigger than the larger of the two steady signals' own steps.
+    const size_t from = 4096, to = 4096 + 2400;
+    const double steady = std::max(maxStep(on.first, from, to), maxStep(off.first, from, to));
+    const auto toOff = render(4096, false, 512, true), toOn = render(4096, true, 512, false);
+    const double s1 = maxStep(toOff.first, from, to), s2 = maxStep(toOn.first, from, to);
+    std::printf("limiter switch: max step steady %.4f, on->off %.4f, off->on %.4f\n", steady, s1, s2);
+    CHECK(s1 <= steady * 1.05 && s2 <= steady * 1.05);
+    CHECK(peakOf(toOn.first, 4096 + 1000) <= kCeiling);  // after the 10 ms crossfade the ceiling holds again
+    CHECK(peakOf(toOff.first, 4096 + 1000) > 1.0);
+    // Block-size independence of the crossfade, with the switch at the same call boundary.
+    for (int block : {1, 7, 100, 4096}) {
+        const auto a = render(4096, false, block, true);
+        CHECK(a.first == toOff.first && a.second == toOff.second);
+    }
+}
+
 // ---------------------------------------------------------------- 6. automatic oversampling factor
 
 int autoLog2(const std::string& shaper, int explicitOs = 0, bool* isAuto = nullptr) {
@@ -570,6 +627,7 @@ int main() {
     testBlockSizeAndExecutors();
     testNoAllocation();
     testAutoOversampling();
+    testLimiterSwitch();
     std::printf("sound tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

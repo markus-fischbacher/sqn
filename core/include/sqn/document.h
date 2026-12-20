@@ -85,6 +85,7 @@ enum class Setting : uint8_t {
     MasterGainDb, LimiterCeilingDb,  // output stage (Synth setters); ceiling default -1 dBFS is provisional
     PatchGainDb,  // level normalization of the preset (sqn_levels writes it); not a host parameter, the user's master stays free
     Scale, ScaleRoot,  // Note-Index role: index into the scale table (scale.h, 0 = chromatic) and key root (pitch class 0..11, 0 = C)
+    Limiter,  // output limiter 1 = on (default), 0 = off (SPEC 1.0.8); patch setting, not a host parameter
     Count
 };
 inline constexpr int kSettingCount = static_cast<int>(Setting::Count);

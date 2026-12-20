@@ -172,6 +172,9 @@ SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandR
     add (S::GlideTime, tr ("Gleiten (Legato)", "Glide (legato)"), " s");
     add (S::PitchBendRange, tr ("Pitch-Bend-Bereich", "Pitch bend range"), " st");
     add (S::TuningA4, tr ("Stimmung A4", "Tuning A4"), " Hz");
+    add (S::Limiter, tr ("Limiter", "Limiter"), {}, { tr ("Aus", "Off"), tr ("An", "On") });
+    settings.getLast()->setTooltipText (tr ("Schützt vor Spitzen über −1 dBFS und biegt sie weich ab. Aus = der Ausgang bleibt unverändert und kann über 0 dBFS gehen (Master und Gleichanteil-Filter wirken weiter).",
+                                            "Protects against peaks above −1 dBFS by bending them softly. Off = the output stays unchanged and can exceed 0 dBFS (master and DC filter still apply)."));
     add (S::FilterType, tr ("Filtertyp", "Filter type"), {}, { tr ("Tiefpass", "Low-pass"), tr ("Hochpass", "High-pass"), tr ("Bandpass", "Band-pass") });
     add (S::FilterResonance, tr ("Resonanz", "Resonance"));
     add (S::Unison, tr ("Unison-Stimmen", "Unison voices"));

@@ -49,7 +49,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | Command | Effect | Inverse |
 | --- | --- | --- |
 | `SetPatchName` | patch name | same, old name |
-| `SetSetting` | a patch setting (integer settings are rounded) | same, old value |
+| `SetSetting` | a patch setting (integer settings are rounded); `Limiter` (0/1) is one of them, a patch setting without a host parameter | same, old value |
 | `AddSlot` (`index` -1 = end) | inserts a slot, allocates an id | `ReplaceSlots` |
 | `RemoveSlot` | removes slot and its bindings | `ReplaceSlots` |
 | `MoveSlot` | moves a slot to an index | `MoveSlot` back |

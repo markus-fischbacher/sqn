@@ -341,6 +341,28 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         CHECK (stats (g.l, g.r, 0, (size_t) (sr * 0.01)).peak > 0.001f);
     }
 
+    // ---- limiter switch (patch setting, SPEC 1.0.8): loud chord, on stays <= -1 dBFS, off may exceed it but stays finite
+    {
+        auto loud = sqn::initDocument();
+        loud.slots[1].formula = "30 * sin(tau * ph)";  // far above full scale
+        loud.settings[(size_t) sqn::Setting::MasterGainDb] = 0.0;
+        loud.settings[(size_t) sqn::Setting::PatchGainDb] = 0.0;
+        auto render = [&] (bool limiterOn)
+        {
+            auto dd = loud;
+            dd.settings[(size_t) sqn::Setting::Limiter] = limiterOn ? 1.0 : 0.0;
+            auto g = makeRig (t, 48000.0);
+            loadDoc (t, g, dd, templ);
+            for (int n : { 48, 52, 55, 60 }) g.note (0, 24000, n);
+            g.run (36000, 512);
+            return stats (g.l, g.r);
+        };
+        const auto on = render (true), off = render (false);
+        std::printf ("  limiter: on peak %.1f dBFS, off peak %.1f dBFS\n", db (on.peak), db (off.peak));
+        CHECK (on.finite && on.peak > 0.5f && on.peak <= ceilingLin);
+        CHECK (off.finite && off.peak > 1.0f);  // not limited: well above the -1 dBFS ceiling and above 0 dBFS
+    }
+
     const auto& presets = sqn::builtinPresets();
     for (const auto& pr : presets)
         for (double sr : { 44100.0, 48000.0, 96000.0 })

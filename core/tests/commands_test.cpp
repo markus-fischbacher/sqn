@@ -763,7 +763,8 @@ void testFastPath() {
     std::unique_ptr<Patch> p(ex.takePending());
     CHECK(p != nullptr);
     CHECK(s.execute(SetSetting{Setting::UnisonWidth, 0.5}).changed);
-    CHECK(ex.takePending() != nullptr);
+    std::unique_ptr<Patch> p2(ex.takePending());
+    CHECK(p2 != nullptr);
     // Without a Synth the old behaviour stays: every change is published (tests and dry runs read the patch).
     PatchExchange ex2;
     Session t(d, &ex2);

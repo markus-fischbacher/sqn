@@ -1,0 +1,80 @@
+// Right side: macros and patch settings ("Klang"), and the used knobs k1..k64 ("Regler").
+// Changes from the UI are host gestures: begin on drag start, end on drag end (SqnProcessor::beginEdit/endEdit).
+#pragma once
+#include "PluginProcessor.h"
+#include "Ui.h"
+
+namespace ui
+{
+// A slider or a combo that edits one patch setting (sqn::Setting).
+class SettingControl : public juce::Component
+{
+public:
+    SettingControl (SqnProcessor&, sqn::Setting, const juce::String& label, const juce::String& suffix, std::vector<juce::String> choices = {},
+                    std::function<void (const sqn::CommandResult&)> reportError = {});
+    void refresh();
+    void resized() override;
+    juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
+    static constexpr int kHeight = 28;
+
+private:
+    SqnProcessor& proc;
+    sqn::Setting setting;
+    bool choices_;
+    bool refreshing = false;
+    juce::Label label;
+    juce::Slider slider_;
+    juce::ComboBox combo;
+};
+
+// A value with a name: macro (rotary) or used knob (linear row). Double-click on the name renames it.
+class ParamControl : public juce::Component
+{
+public:
+    ParamControl (SqnProcessor&, sqn::ParamKind, int index, bool rotary, std::function<void (const sqn::CommandResult&)> reportError);
+    void refresh();
+    void resized() override;
+    static constexpr int kRowHeight = 28;
+
+private:
+    SqnProcessor& proc;
+    sqn::ParamKind kind;
+    int index;
+    bool rotary;
+    bool refreshing = false;
+    juce::Label caption, range;
+    juce::Slider slider;
+};
+
+class SoundPanel : public juce::Component  // macros m1..m8 + settings
+{
+public:
+    SoundPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
+    void refresh();
+    void resized() override;
+    static constexpr int kPreferredHeight = 22 + 2 * 88 + 6 + 22 + 10 * SettingControl::kHeight + 8;
+
+private:
+    juce::OwnedArray<ParamControl> macros;
+    juce::OwnedArray<SettingControl> settings;
+    juce::Label macroTitle, settingTitle;
+};
+
+class KnobPanel : public juce::Component  // only the knobs a formula reads or a constant is bound to
+{
+public:
+    KnobPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
+    void refresh();
+    int shownKnobs() const { return rows.size(); }
+    void resized() override;
+
+private:
+    SqnProcessor& proc;
+    std::function<void (const sqn::CommandResult&)> reportError;
+    std::vector<int> shown;
+    juce::OwnedArray<ParamControl> rows;
+    juce::Label empty;
+    juce::Viewport view;
+    juce::Component content;
+};
+}

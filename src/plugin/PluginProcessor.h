@@ -95,6 +95,11 @@ public:
 
     const std::vector<SqnParam*>& hostParams() const { return params_; }
 
+    // Output level for the meter. The audio thread only does relaxed atomic stores; the UI timer takes and resets them.
+    // takePeak(): largest absolute sample since the last call (linear). takeClip(): a sample reached 0 dBFS since the last call.
+    float takePeak() { return peak_.exchange (0.0f, std::memory_order_relaxed); }
+    bool takeClip() { return clip_.exchange (false, std::memory_order_relaxed); }
+
     // Latency is fixed at 0 (default); nothing to report.
 private:
     void documentChanged (const sqn::ChangeInfo&) override;
@@ -111,6 +116,8 @@ private:
     int editDepth_ = 0;
     std::vector<float> lastNorm_;  // audio thread only: last value handed to the Synth
     std::vector<sqn::MidiEvent> events_;
+    std::atomic<float> peak_ { 0.0f };
+    std::atomic<bool> clip_ { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnProcessor)
 };

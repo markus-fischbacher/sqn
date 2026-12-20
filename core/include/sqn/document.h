@@ -94,8 +94,23 @@ struct SettingInfo {
 };
 const SettingInfo& settingInfo(Setting s);
 
+// Free text about the patch (file format `meta`). Never executed. No command edits it yet; a SetPatch (file load,
+// preset) carries it. Limits: kMax*Chars below, at most kMaxTags tags.
+inline constexpr int kMaxAuthorChars = 64;
+inline constexpr int kMaxLicenceChars = 64;
+inline constexpr int kMaxDescriptionChars = 1024;  // may contain line breaks
+inline constexpr int kMaxTags = 16;
+inline constexpr int kMaxTagChars = 32;
+struct PatchMeta {
+    std::string author, description, licence;
+    std::vector<std::string> tags;
+    bool empty() const { return author.empty() && description.empty() && licence.empty() && tags.empty(); }
+    bool operator==(const PatchMeta&) const = default;
+};
+
 struct Document {
     std::string name;
+    PatchMeta meta;
     std::vector<SlotDoc> slots;  // s1 is the first entry
     std::array<ParamDoc, kNumKnobs> knobs{};
     std::array<ParamDoc, kNumMacros> macros{};

@@ -1,0 +1,158 @@
+# Spezifikation Patch-Dateiformat v1.0 (`.sqnpatch`)
+
+**Status:** Entwurf, vom Hauptthread nach Maxx' Vorgabe entschieden (20.12.2026), Review durch Maxx ausstehend.
+**Format-Version:** 1. **Sprachversion:** 1 (siehe `SPEC-formelsprache-v1.0.md`).
+Code: `core/include/sqn/patch_file.h`, `json.h`. Tests: `core/tests/patch_test.cpp`. Fehlerkatalog: `SQN-F001` bis `SQN-F016`.
+
+## 1. Wofür das Format da ist
+
+Eine Datei, ein Format, überall: die Patch-Datei, der Zustand im VST3, im AU und in der Standalone-App, Presets im Repository und das, was ein MCP-Client liest und schreibt. **Warum eins:** Jedes zweite Format wäre eine zweite Fehlerquelle und ein zweiter Migrationspfad.
+
+## 2. Grundentscheidungen und warum
+
+| Entscheidung | Warum |
+| --- | --- |
+| **UTF-8 JSON**, lesbar eingerückt, feste Schlüsselreihenfolge, ein Slot pro Zeile | Presets liegen in git: Änderungen müssen als Zeilen-Diff lesbar sein. MCP-Clients und Menschen können Patches ohne Werkzeug lesen und schreiben. |
+| Dateiendung `.sqnpatch` | Eindeutig, vom Betriebssystem zuordenbar. |
+| **Plugin-Zustand = dieselben Bytes**, ohne eigenen Vorspann | Hosts speichern einen undurchsichtigen Block. Das JSON beginnt mit `{` und enthält Format und Version selbst; ein zusätzlicher Binär-Vorspann (Magic, Länge) würde nur eine zweite Versionsangabe schaffen. Zusätze fürs Plugin (z. B. Fenstergröße) kommen später als optionale Felder, die alte Versionen mit Warnung ignorieren. |
+| Einstellungen **mit stabilem Namen**, nicht mit Nummer | Neue Einstellungen (zum Beispiel `master_gain_db`) brauchen keine neue Format-Version, und die Reihenfolge der Aufzählung im Code darf sich ändern. |
+| **Eigener strenger JSON-Leser** statt Bibliothek | Die Eingabe ist nicht vertrauenswürdig (Dateien, MCP, Host). Wir brauchen harte Grenzen, doppelte Schlüssel als Fehler, geprüftes UTF-8 und Fehlerpositionen für den Fehlerkatalog. Das sind rund 300 Zeilen, werden mit dem Rest des Kerns gefuzzt und bringen keine neue Lizenz ins Projekt (nichts in `THIRD_PARTY_LICENSES.md`). |
+| Zahlen: **kürzeste Schreibweise, die bitgleich zurückgelesen wird**, immer mit Punkt | Speichern, Laden, Speichern muss byte-identisch sein, und der Klang nach dem Laden bitgleich. Die Zahlen werden unabhängig von der Spracheinstellung des Rechners geschrieben und gelesen. |
+
+## 3. Aufbau
+
+Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
+
+| Feld | Typ | Pflicht | Bedeutung |
+| --- | --- | --- | --- |
+| `format` | Text `"sqn-patch"` | ja | Erkennt SQN-Dateien. |
+| `formatVersion` | ganze Zahl ab 1 | ja | Version dieses Formats. |
+| `languageVersion` | ganze Zahl ab 1 | ja | Nach welcher Formelsprache die Formeln gelesen werden. |
+| `name` | Text, bis 64 Zeichen | nein (leer) | Patch-Name. |
+| `meta` | Objekt | nein | Freier Text, wird nie ausgeführt: `author` (64), `description` (1024, darf Zeilenumbrüche haben), `licence` (64), `tags` (Liste, höchstens 16 Texte zu je 32 Zeichen). Es wird nur geschrieben, was nicht leer ist. |
+| `settings` | Objekt | nein | Zahlen nach Namen: `unison`, `unison_detune_cents`, `unison_width`, `filter_resonance`, `polyphony`, `voice_mode`, `glide_time`, `pitch_bend_range`, `tuning_a4`, `filter_type`, später weitere. Fehlt eine, gilt ihr Standardwert. Bereiche wie in den Befehlen; ganzzahlige Einstellungen müssen ganze Zahlen sein. |
+| `slots` | Liste, höchstens 8 | ja | Ein Objekt pro Slot, in Reihenfolge von links (s1) nach rechts. |
+| `knobs` | Objekt | nein | Nur Regler, die nicht „0, Standard 0, ohne Namen“ sind. Schlüssel `k1` bis `k64`. |
+| `macros` | Objekt | nein | Wie `knobs`, Schlüssel `m1` bis `m8`, Werte 0 bis 1. |
+| `bindings` | Liste | nein | Konstanten, die an Regler gebunden sind. |
+
+**Slot:** `id` (stabile Zahl 1 bis 1 000 000 000, bleibt beim Verschieben, **Pflicht**, weil Bindungen und Tonhöhen-Quellen darauf zeigen), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`; **Pflicht**), `formula` (Text, **Pflicht**, auch mit Fehlern erlaubt: sie werden beim Kompilieren gemeldet, nicht beim Laden), `name` (nur wenn nicht leer), `pitchSource` (Slot-`id`, nur Osc, fehlt = 0), `oversample` (0 = automatisch, 1, 2, 4, 8; fehlt = 0), `adaa` (`false`; fehlt = `true`).
+
+**Regler/Macro:** `{"value": x, "default": y, "name": "…"}`. Der Schreiber schreibt `value` und `default` immer, `name` nur wenn nicht leer. Beim Lesen nimmt ein fehlendes von beiden den Wert des anderen, beide fehlen = 0. Regler: −1 000 000 bis 1 000 000, Name bis 14 Zeichen.
+
+**Bindung:** `id`, `slot` (Slot-`id`), `ordinal` (die wievielte Zahl der Formel, von 0 links nach rechts), `knob` (Text `"k1"` bis `"k64"`).
+
+**Regel „fehlt = Standard“:** Alles Optionale wird nur geschrieben, wenn es vom Standard abweicht. **Warum:** kürzere Dateien, kleinere Diffs, und neue optionale Felder ändern alte Dateien nicht.
+
+## 4. Vollständiges Beispiel (Referenz-Patch Kick, so schreibt es SQN)
+
+```json
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "kick",
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "k2 * exp(-(t * k3)^2)"},
+    {"id": 2, "role": "amp", "formula": "exp(-t * k4) * (gate + (1 - gate) * exp(-t_off * 60))"},
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1},
+    {"id": 4, "role": "shaper", "formula": "tanh(k1 * s3) / tanh(k1)", "oversample": 2}
+  ],
+  "knobs": {
+    "k1": {"value": 3, "default": 3},
+    "k2": {"value": 36, "default": 36},
+    "k3": {"value": 25, "default": 25},
+    "k4": {"value": 7, "default": 7}
+  },
+  "macros": {},
+  "bindings": []
+}
+```
+
+Alle Felder in Benutzung: siehe `core/tests/patch-archive/v1/rich.sqnpatch` (Meta, Namen, Bindungen, Macros, Sonderzahlen).
+
+## 5. Versionen und Migration
+
+* **Neuere `formatVersion` als SQN kennt:** Fehler `SQN-F010`, es wird nichts geladen. **Warum:** Lüde SQN die Datei trotzdem, ginge beim nächsten Speichern still etwas verloren.
+* **Ältere Version:** Die Datei wird beim Laden Schritt für Schritt umgestellt (Version n → n+1), mit einer eigenen Funktion je Schritt (`Migration` in `patch_file.h`). Ist ein Schritt nicht vorhanden: `SQN-F009`. Schlägt einer fehl: `SQN-F016`. Gespeichert wird immer die aktuelle Version. Die Originaldatei wird nie verändert. Es gibt noch keine Migration (Version 1 ist die erste); der Mechanismus ist mit einer erfundenen Version 0 getestet.
+* **Neue `languageVersion`:** Fehler `SQN-F011`.
+* **Wann steigt `formatVersion`?** Nur bei einer Änderung, die alte Programme falsch lesen würden (Feld umbenannt, Bedeutung geändert, Pflichtfeld neu). **Zusätze** (neues optionales Feld, neue Einstellung) steigen **nicht**: ältere Programme ignorieren sie mit Warnung.
+* **Archiv:** `core/tests/patch-archive/v1/` enthält die ersten Version-1-Dateien samt `manifest.txt` (Dateiname und Render-Hash). Der Test lädt **jede** Datei dort. Dateien werden nie gelöscht oder geändert; eine neue Format-Version bekommt einen Ordner `v2/` und ändert `v1/` nicht.
+
+## 6. Unbekannte Felder
+
+Unbekannte Felder (Tippfehler, Zusätze neuerer Version 1-Programme) werden **ignoriert und mit Warnung `SQN-F015` gemeldet**, der Patch lädt trotzdem. Sie werden **nicht aufgehoben**: beim nächsten Speichern fehlen sie. **Warum nicht aufheben:** Das Dokument müsste einen JSON-Baum mitschleppen, den Befehle, Rückgängig und Vergleich nicht kennen; und weil neuere Formate ohnehin abgelehnt werden, geht damit nichts verloren, was ein älteres Programm verstehen könnte. Eigene Notizen gehören nach `meta`. Unbekannte Schlüssel in `knobs`/`macros` (`k65`, `x1`) sind dagegen ein **Fehler** (`SQN-F014`): ein Tippfehler dort würde sonst eine Automation still verlieren.
+
+## 7. Laden ist Eingabe von außen
+
+Alles, was geladen wird, gilt als nicht vertrauenswürdig (Datei, MCP, Host-Zustand).
+
+| Grenze | Wert | Warum |
+| --- | --- | --- |
+| Dateigröße | **1 MiB** (`SQN-F001`) | Der größte gültige Patch: 8 Formeln zu 16 KiB plus Parameter und Meta, auch mit lauter Maskierungen rund 200 KiB. 1 MiB ist fünffach Luft und begrenzt Speicher und Zeit. |
+| Verschachtelung | **16 Ebenen** (`SQN-F004`) | Ein Patch braucht 4. |
+| Anzahl Werte | **20 000** (`SQN-F005`) | Ein Patch hat unter 2000. Begrenzt Speicher bei bösartigen Listen. |
+| Zahl | höchstens 40 Zeichen, endlich (`SQN-F007`) | Kein `1e999`, keine Zahl mit tausend Stellen. |
+| Rekursion | keine tiefer als die Verschachtelung | Kein Stapelüberlauf. |
+
+Weitere Regeln (streng nach RFC 8259):
+
+* Keine Kommentare, keine Kommas am Ende, keine Einzelanführungszeichen, kein `NaN`/`Infinity`, keine führenden Nullen, nur `.` als Dezimalzeichen: `SQN-F002` mit Byte-Position.
+* **UTF-8 wird geprüft** (keine Überlängen, keine Surrogate, nichts über U+10FFFF): `SQN-F003`. `\u`-Maskierungen müssen gültige Paare sein. Rohe Steuerzeichen in Texten sind verboten, geschrieben werden sie als `\n`, `\t`, `\u00XX`. Ungültige Bytes in Formeln schreibt SQN als U+FFFD, nie als ungültige Datei.
+* **Doppelte Schlüssel** im selben Objekt: Fehler `SQN-F006`. **Warum:** Zwei Leser, die sich für verschiedene Einträge entscheiden, wären eine Lücke.
+* **BOM:** Ein UTF-8-BOM am Anfang wird ignoriert (Windows-Editoren fügen es ein), SQN schreibt nie eines.
+* Jeder Wert läuft durch dieselben Regeln wie die Befehle (`validateDocument`): Bereiche, Namen, Slot-Anzahl, Bindungen. Der erste Fehler wird gemeldet (`SQN-F` für das Format, `SQN-C` für Dokumentregeln). Es gibt keine Ausnahmen nach außen; bei einem Fehler bleibt der aktuelle Patch unverändert.
+* **Formeln werden beim Laden synchron kompiliert** (`Session::load`), bevor der erste Audioblock läuft. Eine Formel mit Fehler lädt trotzdem; der Slot fällt auf `0` zurück und `Session::status()` meldet den Fehler.
+
+## 8. Fehler-IDs
+
+| ID | Bedeutung |
+| --- | --- |
+| F001 | Datei zu groß |
+| F002 | kein gültiges JSON (Byte-Position) |
+| F003 | ungültiges UTF-8 |
+| F004 | zu tief verschachtelt |
+| F005 | zu viele Werte |
+| F006 | doppelter Schlüssel |
+| F007 | Zahl zu groß oder zu lang |
+| F008 | keine SQN-Patch-Datei |
+| F009 | Format-Version ungültig oder kein Weg zur aktuellen |
+| F010 | Datei neuer als SQN |
+| F011 | Formelsprache neuer als SQN |
+| F012 | Pflichtfeld fehlt |
+| F013 | falscher Typ |
+| F014 | ungültiger Wert |
+| F015 | unbekanntes Feld (**Warnung**, Patch lädt) |
+| F016 | Migration fehlgeschlagen |
+
+Texte (DE/EN) und Hilfeseiten: `core/errors/errors_files.json`, erzeugt nach `docs/help/{de,en}/errors/`.
+
+## 9. Programmierschnittstelle
+
+```cpp
+std::string serializePatch(const Document&);                 // deterministisch
+ParseResult parsePatch(std::string_view bytes);              // {ok, doc, errors, warnings}
+CommandResult Session::loadFromBytes(std::string_view, std::vector<Diagnostic>* warnings = nullptr);
+std::string Session::save() const;
+```
+
+Das Plugin ruft `save()` in `getStateInformation` und `loadFromBytes()` in `setStateInformation` (Nachrichten-Thread; ein leerer Block = neue Instanz, Standard-Patch behalten). Die Datei-Auswahl der Oberfläche liest Bytes, ruft `loadFromBytes` und zeigt den Fehler samt Hilfeseite. Details: `core/docs/commands.md`.
+
+## 10. Entscheidungen, die Maxx prüfen sollte
+
+1. Unbekannte Felder verwerfen statt aufheben (Abschnitt 6).
+2. Ein einziges Format für Datei und Plugin-Zustand ohne Vorspann (Abschnitt 2).
+3. Eigener JSON-Leser statt Bibliothek.
+4. Die Grenzen aus Abschnitt 7.

@@ -14,6 +14,10 @@ random whole patches (compiled, played with random notes, output checked for NaN
 splits and compared). Default budget (`--scale 100`): about 10 s in Release, about 40 s with sanitizers. For a longer local hunt use
 other seeds and `--scale 1000`.
 
+Patch files (`.sqnpatch`, untrusted) are fuzzed in the same run (section 6 of `fuzz_main.cpp`): random valid documents must survive
+save -> load -> save byte-identically, every truncation and single-byte deletion of the reference files, byte mutations, limit
+cases (size, depth, value count, long numbers, BOM, NUL) and JSON-character garbage must give exactly one catalogued error or a valid document.
+
 ## 2. libFuzzer (coverage guided)
 
 `sqn_fuzz_libfuzzer` (`LLVMFuzzerTestOneInput` in `fuzz_libfuzzer.cpp`, input format in its header comment) is built with

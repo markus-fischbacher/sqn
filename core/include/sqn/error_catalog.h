@@ -61,6 +61,22 @@ enum class ErrorId : uint16_t {
     CmdBadRange = 1022,  // SQN-C022
     CmdMacroRangeFixed = 1023,  // SQN-C023
     CmdConstantWouldBeLost = 1024,  // SQN-C024
+    FFileTooLarge = 2001,  // SQN-F001
+    FNotJson = 2002,  // SQN-F002
+    FBadUtf8 = 2003,  // SQN-F003
+    FTooDeep = 2004,  // SQN-F004
+    FTooManyValues = 2005,  // SQN-F005
+    FDuplicateKey = 2006,  // SQN-F006
+    FNumberRange = 2007,  // SQN-F007
+    FNotAPatch = 2008,  // SQN-F008
+    FVersionBad = 2009,  // SQN-F009
+    FVersionNewer = 2010,  // SQN-F010
+    FLanguageNewer = 2011,  // SQN-F011
+    FMissingField = 2012,  // SQN-F012
+    FWrongType = 2013,  // SQN-F013
+    FBadValue = 2014,  // SQN-F014
+    FUnknownField = 2015,  // SQN-F015
+    FMigrationFailed = 2016,  // SQN-F016
 };
 
 struct ErrorInfo {
@@ -361,6 +377,86 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Die Konstante, die an Regler k{knob} (Slot {slot}) hängt, verschwindet aus der Formel",
      "The constant bound to knob k{knob} (slot {slot}) disappears from the formula",
      nullptr, "constant_lost", 0, nullptr, "1|1", false},
+    {ErrorId::FFileTooLarge, "SQN-F001", "f_file_too_large", "max",
+     "Datei zu groß", "File too large",
+     "Die Datei ist größer als {max} Bytes",
+     "The file is larger than {max} bytes",
+     nullptr, "file_too_large", 0, nullptr, "1048576", false},
+    {ErrorId::FNotJson, "SQN-F002", "f_not_json", "pos",
+     "Kein gültiges JSON", "Not valid JSON",
+     "Die Datei ist kein gültiges JSON (Fehler bei Byte {pos})",
+     "The file is not valid JSON (error at byte {pos})",
+     nullptr, "json_trailing_comma", 0, nullptr, "7", false},
+    {ErrorId::FBadUtf8, "SQN-F003", "f_bad_utf8", "pos",
+     "Ungültige Zeichen", "Invalid characters",
+     "Die Datei enthält ungültigen Text (UTF-8) bei Byte {pos}",
+     "The file contains invalid text (UTF-8) at byte {pos}",
+     nullptr, "bad_utf8", 0, nullptr, "9", false},
+    {ErrorId::FTooDeep, "SQN-F004", "f_too_deep", "max",
+     "Zu tief verschachtelt", "Nested too deeply",
+     "Die Datei ist tiefer als {max} Ebenen verschachtelt",
+     "The file is nested deeper than {max} levels",
+     nullptr, "too_deep", 0, nullptr, "16", false},
+    {ErrorId::FTooManyValues, "SQN-F005", "f_too_many_values", "max",
+     "Zu viele Werte", "Too many values",
+     "Die Datei enthält mehr als {max} Werte",
+     "The file contains more than {max} values",
+     nullptr, "too_many_values", 0, nullptr, "20000", false},
+    {ErrorId::FDuplicateKey, "SQN-F006", "f_duplicate_key", "key",
+     "Doppelter Schlüssel", "Duplicate key",
+     "Der Schlüssel \"{key}\" kommt zweimal im selben Objekt vor",
+     "The key \"{key}\" appears twice in the same object",
+     nullptr, "duplicate_key", 0, nullptr, "format", false},
+    {ErrorId::FNumberRange, "SQN-F007", "f_number_range", "pos",
+     "Zahl außerhalb des Bereichs", "Number out of range",
+     "Die Zahl bei Byte {pos} ist zu groß oder zu lang",
+     "The number at byte {pos} is too large or too long",
+     nullptr, "number_range", 0, nullptr, "5", false},
+    {ErrorId::FNotAPatch, "SQN-F008", "f_not_a_patch", "",
+     "Keine SQN-Patch-Datei", "Not an SQN patch file",
+     "Die Datei ist keine SQN-Patch-Datei",
+     "The file is not an SQN patch file",
+     nullptr, "not_a_patch", 0, nullptr, "", false},
+    {ErrorId::FVersionBad, "SQN-F009", "f_version_bad", "version",
+     "Dateiversion nicht lesbar", "File version unreadable",
+     "Die Format-Version {version} ist keine gültige Version",
+     "The format version {version} is not a valid version",
+     nullptr, "version_zero", 0, nullptr, "0", false},
+    {ErrorId::FVersionNewer, "SQN-F010", "f_version_newer", "found|supported",
+     "Datei ist neuer als SQN", "File is newer than SQN",
+     "Die Datei hat die Format-Version {found}, diese SQN-Version versteht bis {supported}",
+     "The file has format version {found}, this SQN version understands up to {supported}",
+     nullptr, "version_newer", 0, nullptr, "2|1", false},
+    {ErrorId::FLanguageNewer, "SQN-F011", "f_language_newer", "found|supported",
+     "Formelsprache ist neuer als SQN", "Formula language is newer than SQN",
+     "Die Datei braucht die Formelsprache {found}, diese SQN-Version kennt bis {supported}",
+     "The file needs formula language {found}, this SQN version knows up to {supported}",
+     nullptr, "language_newer", 0, nullptr, "2|1", false},
+    {ErrorId::FMissingField, "SQN-F012", "f_missing_field", "field",
+     "Eintrag fehlt", "Entry missing",
+     "Der Eintrag \"{field}\" fehlt",
+     "The entry \"{field}\" is missing",
+     nullptr, "missing_field", 0, nullptr, "languageVersion", false},
+    {ErrorId::FWrongType, "SQN-F013", "f_wrong_type", "field",
+     "Falscher Typ", "Wrong type",
+     "Der Eintrag \"{field}\" hat den falschen Typ",
+     "The entry \"{field}\" has the wrong type",
+     nullptr, "wrong_type", 0, nullptr, "name", false},
+    {ErrorId::FBadValue, "SQN-F014", "f_bad_value", "field",
+     "Ungültiger Wert", "Invalid value",
+     "Der Eintrag \"{field}\" hat einen ungültigen Wert",
+     "The entry \"{field}\" has an invalid value",
+     nullptr, "bad_value", 0, nullptr, "slots[0].role", false},
+    {ErrorId::FUnknownField, "SQN-F015", "f_unknown_field", "field",
+     "Unbekannter Eintrag (Warnung)", "Unknown entry (warning)",
+     "Der Eintrag \"{field}\" ist in dieser Version unbekannt und wird ignoriert",
+     "The entry \"{field}\" is unknown in this version and is ignored",
+     nullptr, "unknown_field", 0, nullptr, "colour", false},
+    {ErrorId::FMigrationFailed, "SQN-F016", "f_migration_failed", "from",
+     "Umstellung fehlgeschlagen", "Upgrade failed",
+     "Die Datei der Format-Version {from} lässt sich nicht auf die aktuelle Version umstellen",
+     "The file of format version {from} cannot be upgraded to the current version",
+     nullptr, "migration_failed", 0, nullptr, "0", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

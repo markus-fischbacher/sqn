@@ -67,6 +67,8 @@ add_library(sqn_core STATIC
     src/commands.cpp
     src/session.cpp
     src/host_params.cpp
+    src/json.cpp
+    src/patch_file.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -106,6 +108,12 @@ add_executable(sqn_host_params_tests tests/host_params_test.cpp)
 target_link_libraries(sqn_host_params_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_host_params_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_host_params_tests COMMAND sqn_host_params_tests)
+
+# Patch file format: round trip, exact floats, malformed input, versions, reference and archive files.
+add_executable(sqn_patch_tests tests/patch_test.cpp)
+target_link_libraries(sqn_patch_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_patch_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_patch_tests COMMAND sqn_patch_tests)
 
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)

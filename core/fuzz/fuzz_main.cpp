@@ -5,6 +5,7 @@
 #include <string>
 
 #include "fuzz_common.h"
+#include "sqn/patch_file.h"
 #include "sqn/patches.h"
 
 using namespace sqn;
@@ -93,6 +94,13 @@ int writeCorpus(const std::string& dir) {
         }
         write(bytes);
     }
+    // Patch files (mode 3): the reference patches and a few hand-made odd ones.
+    for (const PatchDef& p : referencePatches()) write(std::string(1, static_cast<char>(0xC0)) + serializePatch(fromPatchDef(p)));
+    for (const char* odd : {"{\"format\":\"sqn-patch\",\"formatVersion\":1,\"languageVersion\":1,\"slots\":[{\"id\":1,\"role\":\"osc\",\"formula\":\"sin1(ph)\"}],\"x\":1}",
+                            "{\"format\":\"sqn-patch\",\"formatVersion\":1,\"languageVersion\":1,\"slots\":[],\"knobs\":{\"k1\":{\"value\":1e7}}}",
+                            "{\"format\":\"sqn-patch\",\"formatVersion\":2,\"languageVersion\":1,\"slots\":[]}",
+                            "[[[[[[[[[[[[[[[[[[[[[", "{\"a\":1,\"a\":2}", "\xEF\xBB\xBF{\"name\":\"\\ud83d\\ude00\"}"})
+        write(std::string(1, static_cast<char>(0xC0)) + odd);
     std::printf("wrote %d seeds\n", n);
     return 0;
 }
@@ -158,6 +166,58 @@ int main(int argc, char** argv) {
             for (float& k : p.knobs) k = static_cast<float>((r.unit() - 0.5) * 200.0);
             checkPatch(rep, st, r, p, true);
         }
+
+    // 6. Patch files (untrusted bytes from files, MCP and host state).
+    {
+        std::vector<std::string> files;
+        for (const PatchDef& p : referencePatches()) files.push_back(serializePatch(fromPatchDef(p)));
+        for (int i = 0; i < 20; ++i) {
+            Document d = randomDocument(r, gen);
+            if (validateDocument(d).empty()) files.push_back(serializePatch(d));
+        }
+        // 6a. Structured: random valid documents survive save -> load -> save and load into a session.
+        for (int i = 0, n = budget(3000); i < n; ++i) {
+            Document d = randomDocument(r, gen);
+            if (!validateDocument(d).empty()) continue;
+            ++st.roundTrips;
+            const std::string bytes = serializePatch(d);
+            checkPatchFile(rep, st, r, bytes, i % 50 == 0);
+            const ParseResult back = parsePatch(bytes);
+            if (!back.ok || !(back.doc == d)) fail(rep, "random document does not survive save -> load", bytes);
+        }
+        // 6b. Every truncation of the reference files, and every single-byte deletion of the shortest.
+        for (const std::string& f : files)
+            for (size_t n = 0; n < f.size(); n += 1 + f.size() / 600) checkPatchFile(rep, st, r, f.substr(0, n), false);
+        for (size_t at = 0; at < files[0].size(); ++at) {
+            std::string g = files[0];
+            g.erase(at, 1);
+            checkPatchFile(rep, st, r, g, false);
+        }
+        // 6c. Byte-level mutations (flip, insert, delete, duplicate, truncate, splice) of valid files.
+        for (int i = 0, n = budget(60000); i < n; ++i) checkPatchFile(rep, st, r, mutate(r, files[r.below(static_cast<uint32_t>(files.size()))], files), r.chance(1));
+        // 6d. Limits: size, depth, value count, long strings and numbers, BOMs, NUL.
+        checkPatchFile(rep, st, r, std::string((1u << 20), ' '), false);
+        checkPatchFile(rep, st, r, std::string((1u << 20) + 1, ' '), false);
+        checkPatchFile(rep, st, r, std::string(1u << 20, '['), false);
+        checkPatchFile(rep, st, r, std::string(300000, '{'), false);
+        std::string objs, nums = "[";
+        for (int i = 0; i < 150000; ++i) objs += "{\"a\":", nums += "1,";
+        checkPatchFile(rep, st, r, objs, false);
+        checkPatchFile(rep, st, r, nums + "1]", false);
+        checkPatchFile(rep, st, r, "{\"format\":\"sqn-patch\",\"formatVersion\":1,\"languageVersion\":1,\"slots\":[],\"name\":\"" + std::string(900000, 'a') + "\"}", false);
+        checkPatchFile(rep, st, r, "{\"format\":\"sqn-patch\",\"formatVersion\":" + std::string(900000, '9') + "}", false);
+        checkPatchFile(rep, st, r, std::string("\0\0\0", 3), false);
+        checkPatchFile(rep, st, r, "\xEF\xBB\xBF\xEF\xBB\xBF", false);
+        // 6e. Garbage made of JSON characters.
+        for (int i = 0, n = budget(60000); i < n; ++i) {
+            std::string g(r.below(r.chance(90) ? 60 : 800), '\0');
+            static const char kJson[] = "{}[]\":,.-+eE0123456789truefalsnl\\ u";
+            for (char& c : g) c = static_cast<char>(r.chance(75) ? kJson[r.below(sizeof kJson - 1)] : r.below(256));
+            checkPatchFile(rep, st, r, g, false);
+        }
+    }
+    std::printf("  patch files: %llu loaded or rejected, %llu accepted, %llu random documents round-tripped\n", static_cast<unsigned long long>(st.files),
+                static_cast<unsigned long long>(st.filesOk), static_cast<unsigned long long>(st.roundTrips));
 
     std::printf("  formulas: %llu compiled, %llu accepted, %llu rejected, %llu executor runs\n", static_cast<unsigned long long>(st.compiled),
                 static_cast<unsigned long long>(st.accepted), static_cast<unsigned long long>(st.rejected), static_cast<unsigned long long>(st.executed));

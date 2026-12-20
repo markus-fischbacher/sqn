@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Fehlerkatalog: Parser, Prüfer und Befehle
+# Fehlerkatalog: Parser, Prüfer, Befehle und Dateien
 
-Jede Meldung von Parser, Prüfer und Befehlsschicht hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
+Jede Meldung von Parser, Prüfer, Befehlsschicht und Patch-Datei hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
 
 | Fehler-ID | Titel |
 |---|---|
@@ -61,3 +61,19 @@ Jede Meldung von Parser, Prüfer und Befehlsschicht hat eine feste ID. Die ID ä
 | [SQN-C022](SQN-C022.md) | Ungültiger Bereich |
 | [SQN-C023](SQN-C023.md) | Macro-Bereich fest |
 | [SQN-C024](SQN-C024.md) | Automatisierte Konstante geht verloren |
+| [SQN-F001](SQN-F001.md) | Datei zu groß |
+| [SQN-F002](SQN-F002.md) | Kein gültiges JSON |
+| [SQN-F003](SQN-F003.md) | Ungültige Zeichen |
+| [SQN-F004](SQN-F004.md) | Zu tief verschachtelt |
+| [SQN-F005](SQN-F005.md) | Zu viele Werte |
+| [SQN-F006](SQN-F006.md) | Doppelter Schlüssel |
+| [SQN-F007](SQN-F007.md) | Zahl außerhalb des Bereichs |
+| [SQN-F008](SQN-F008.md) | Keine SQN-Patch-Datei |
+| [SQN-F009](SQN-F009.md) | Dateiversion nicht lesbar |
+| [SQN-F010](SQN-F010.md) | Datei ist neuer als SQN |
+| [SQN-F011](SQN-F011.md) | Formelsprache ist neuer als SQN |
+| [SQN-F012](SQN-F012.md) | Eintrag fehlt |
+| [SQN-F013](SQN-F013.md) | Falscher Typ |
+| [SQN-F014](SQN-F014.md) | Ungültiger Wert |
+| [SQN-F015](SQN-F015.md) | Unbekannter Eintrag (Warnung) |
+| [SQN-F016](SQN-F016.md) | Umstellung fehlgeschlagen |

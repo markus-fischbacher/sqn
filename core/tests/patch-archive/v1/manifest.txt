@@ -1,0 +1,4 @@
+bass.sqnpatch 75e6e0111cd59feb
+kick.sqnpatch 9e7f9d79ff714aef
+pad.sqnpatch 27947519231769cb
+rich.sqnpatch 3aaac6688fef5b8b

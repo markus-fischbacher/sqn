@@ -1,0 +1,601 @@
+{
+  "_comment": "Error IDs of the patch file format (core/include/sqn/patch_file.h, docs/SPEC-patchformat-v1.0.md). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. SQN-F015 is a warning (the file still loads). Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
+  "prefix": "SQN-F",
+  "id_offset": 2000,
+  "next_free": 17,
+  "retired": [],
+  "errors": [
+    {
+      "id": 1,
+      "name": "f_file_too_large",
+      "params": [
+        "max"
+      ],
+      "title": {
+        "de": "Datei zu groß",
+        "en": "File too large"
+      },
+      "message": {
+        "de": "Die Datei ist größer als {max} Bytes",
+        "en": "The file is larger than {max} bytes"
+      },
+      "was": {
+        "de": "Eine Patch-Datei ist nie so groß. Vermutlich ist es keine SQN-Datei oder sie ist beschädigt.",
+        "en": "A patch file is never this big. It is probably not an SQN file, or it is damaged."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Prüfe, ob Du die richtige Datei gewählt hast. Eine echte Patch-Datei hat die Endung .sqnpatch.",
+        "en": "Check that you picked the right file. A real patch file ends in .sqnpatch."
+      },
+      "example": {
+        "gen": "file_too_large",
+        "text": {
+          "de": "Eine Datei mit 1 MiB und einem Byte",
+          "en": "A file of 1 MiB plus one byte"
+        },
+        "args": [
+          "1048576"
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "name": "f_not_json",
+      "params": [
+        "pos"
+      ],
+      "title": {
+        "de": "Kein gültiges JSON",
+        "en": "Not valid JSON"
+      },
+      "message": {
+        "de": "Die Datei ist kein gültiges JSON (Fehler bei Byte {pos})",
+        "en": "The file is not valid JSON (error at byte {pos})"
+      },
+      "was": {
+        "de": "Die Datei lässt sich nicht lesen: ein Komma, eine Klammer oder ein Anführungszeichen fehlt oder ist zu viel, oder die Datei ist abgeschnitten.",
+        "en": "The file cannot be read: a comma, bracket or quotation mark is missing or extra, or the file is cut off."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Öffne die Datei in einem Texteditor und gehe zu der genannten Stelle. Kommentare und ein Komma vor der schließenden Klammer sind in JSON nicht erlaubt. Ist die Datei abgeschnitten, nimm die Sicherung.",
+        "en": "Open the file in a text editor and go to the position named. Comments and a comma before a closing bracket are not allowed in JSON. If the file is cut off, use your backup."
+      },
+      "example": {
+        "gen": "json_trailing_comma",
+        "text": {
+          "de": "Ein Komma vor der schließenden Klammer",
+          "en": "A comma before the closing bracket"
+        },
+        "args": [
+          "7"
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "f_bad_utf8",
+      "params": [
+        "pos"
+      ],
+      "title": {
+        "de": "Ungültige Zeichen",
+        "en": "Invalid characters"
+      },
+      "message": {
+        "de": "Die Datei enthält ungültigen Text (UTF-8) bei Byte {pos}",
+        "en": "The file contains invalid text (UTF-8) at byte {pos}"
+      },
+      "was": {
+        "de": "Patch-Dateien sind Text in UTF-8. An dieser Stelle steht eine Bytefolge, die kein gültiges Zeichen ist, oft durch einen falsch eingestellten Editor.",
+        "en": "Patch files are UTF-8 text. At this position there is a byte sequence that is not a valid character, often caused by an editor with the wrong encoding."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Speichere die Datei im Editor als UTF-8 und entferne das fehlerhafte Zeichen.",
+        "en": "Save the file as UTF-8 in your editor and remove the faulty character."
+      },
+      "example": {
+        "gen": "bad_utf8",
+        "text": {
+          "de": "Ein Name mit dem ungültigen Byte 0xFF",
+          "en": "A name with the invalid byte 0xFF"
+        },
+        "args": [
+          "9"
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "name": "f_too_deep",
+      "params": [
+        "max"
+      ],
+      "title": {
+        "de": "Zu tief verschachtelt",
+        "en": "Nested too deeply"
+      },
+      "message": {
+        "de": "Die Datei ist tiefer als {max} Ebenen verschachtelt",
+        "en": "The file is nested deeper than {max} levels"
+      },
+      "was": {
+        "de": "Ein Patch braucht nur wenige Ebenen. So viele Klammern ineinander sind ein Zeichen für eine beschädigte oder bösartige Datei.",
+        "en": "A patch needs only a few levels. This many nested brackets are a sign of a damaged or malicious file."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Nimm eine andere Datei oder die Sicherung.",
+        "en": "Use another file or your backup."
+      },
+      "example": {
+        "gen": "too_deep",
+        "text": {
+          "de": "40 öffnende eckige Klammern",
+          "en": "40 opening square brackets"
+        },
+        "args": [
+          "16"
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "name": "f_too_many_values",
+      "params": [
+        "max"
+      ],
+      "title": {
+        "de": "Zu viele Werte",
+        "en": "Too many values"
+      },
+      "message": {
+        "de": "Die Datei enthält mehr als {max} Werte",
+        "en": "The file contains more than {max} values"
+      },
+      "was": {
+        "de": "Ein Patch hat höchstens einige Hundert Werte. Eine Datei mit viel mehr ist beschädigt oder keine SQN-Datei.",
+        "en": "A patch has a few hundred values at most. A file with far more is damaged or not an SQN file."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Nimm eine andere Datei oder die Sicherung.",
+        "en": "Use another file or your backup."
+      },
+      "example": {
+        "gen": "too_many_values",
+        "text": {
+          "de": "Eine Liste mit 20 001 Zahlen",
+          "en": "A list of 20,001 numbers"
+        },
+        "args": [
+          "20000"
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "name": "f_duplicate_key",
+      "params": [
+        "key"
+      ],
+      "title": {
+        "de": "Doppelter Schlüssel",
+        "en": "Duplicate key"
+      },
+      "message": {
+        "de": "Der Schlüssel \"{key}\" kommt zweimal im selben Objekt vor",
+        "en": "The key \"{key}\" appears twice in the same object"
+      },
+      "was": {
+        "de": "Zwei Einträge haben denselben Namen. Welcher gelten soll, ist nicht eindeutig, deshalb lädt SQN die Datei nicht.",
+        "en": "Two entries have the same name. It is not clear which one should count, so SQN does not load the file."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Lösche einen der beiden Einträge im Texteditor.",
+        "en": "Delete one of the two entries in a text editor."
+      },
+      "example": {
+        "gen": "duplicate_key",
+        "text": {
+          "de": "Der Schlüssel \"format\" steht zweimal",
+          "en": "The key \"format\" appears twice"
+        },
+        "args": [
+          "format"
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "name": "f_number_range",
+      "params": [
+        "pos"
+      ],
+      "title": {
+        "de": "Zahl außerhalb des Bereichs",
+        "en": "Number out of range"
+      },
+      "message": {
+        "de": "Die Zahl bei Byte {pos} ist zu groß oder zu lang",
+        "en": "The number at byte {pos} is too large or too long"
+      },
+      "was": {
+        "de": "Eine Zahl in der Datei ist nicht endlich (zum Beispiel 1e999) oder hat unsinnig viele Stellen.",
+        "en": "A number in the file is not finite (for example 1e999) or has an absurd number of digits."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Ersetze die Zahl durch einen sinnvollen Wert.",
+        "en": "Replace the number with a sensible value."
+      },
+      "example": {
+        "gen": "number_range",
+        "text": {
+          "de": "Die Zahl 1e999",
+          "en": "The number 1e999"
+        },
+        "args": [
+          "5"
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "name": "f_not_a_patch",
+      "params": [],
+      "title": {
+        "de": "Keine SQN-Patch-Datei",
+        "en": "Not an SQN patch file"
+      },
+      "message": {
+        "de": "Die Datei ist keine SQN-Patch-Datei",
+        "en": "The file is not an SQN patch file"
+      },
+      "was": {
+        "de": "Die Datei ist gültiges JSON, aber ganz oben fehlt der Eintrag \"format\": \"sqn-patch\".",
+        "en": "The file is valid JSON, but the entry \"format\": \"sqn-patch\" is missing at the top."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Prüfe, ob Du die richtige Datei gewählt hast.",
+        "en": "Check that you picked the right file."
+      },
+      "example": {
+        "gen": "not_a_patch",
+        "text": {
+          "de": "Eine leere JSON-Datei {}",
+          "en": "An empty JSON file {}"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 9,
+      "name": "f_version_bad",
+      "params": [
+        "version"
+      ],
+      "title": {
+        "de": "Dateiversion nicht lesbar",
+        "en": "File version unreadable"
+      },
+      "message": {
+        "de": "Die Format-Version {version} ist keine gültige Version",
+        "en": "The format version {version} is not a valid version"
+      },
+      "was": {
+        "de": "\"formatVersion\" fehlt, ist keine ganze Zahl ab 1, oder für diese Version gibt es keinen Weg zur aktuellen Version.",
+        "en": "\"formatVersion\" is missing, is not a whole number from 1, or there is no upgrade path from this version to the current one."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Schreibe die Version, mit der die Datei gespeichert wurde. Das ist meist 1.",
+        "en": "Write the version the file was saved with. That is usually 1."
+      },
+      "example": {
+        "gen": "version_zero",
+        "text": {
+          "de": "Die Format-Version 0",
+          "en": "Format version 0"
+        },
+        "args": [
+          "0"
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "name": "f_version_newer",
+      "params": [
+        "found",
+        "supported"
+      ],
+      "title": {
+        "de": "Datei ist neuer als SQN",
+        "en": "File is newer than SQN"
+      },
+      "message": {
+        "de": "Die Datei hat die Format-Version {found}, diese SQN-Version versteht bis {supported}",
+        "en": "The file has format version {found}, this SQN version understands up to {supported}"
+      },
+      "was": {
+        "de": "Die Datei wurde mit einer neueren SQN-Version gespeichert. Würde diese Version sie trotzdem laden, könnte sie Teile still verwerfen.",
+        "en": "The file was saved with a newer SQN version. If this version loaded it anyway, it could silently drop parts of it."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Aktualisiere SQN auf die neueste Version.",
+        "en": "Update SQN to the latest version."
+      },
+      "example": {
+        "gen": "version_newer",
+        "text": {
+          "de": "Die Format-Version 2",
+          "en": "Format version 2"
+        },
+        "args": [
+          "2",
+          "1"
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "name": "f_language_newer",
+      "params": [
+        "found",
+        "supported"
+      ],
+      "title": {
+        "de": "Formelsprache ist neuer als SQN",
+        "en": "Formula language is newer than SQN"
+      },
+      "message": {
+        "de": "Die Datei braucht die Formelsprache {found}, diese SQN-Version kennt bis {supported}",
+        "en": "The file needs formula language {found}, this SQN version knows up to {supported}"
+      },
+      "was": {
+        "de": "Die Formeln der Datei nutzen eine neuere Sprachversion. Eine ältere SQN-Version würde sie falsch lesen und anders klingen.",
+        "en": "The formulas in the file use a newer language version. An older SQN version would read them wrongly and sound different."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Aktualisiere SQN auf die neueste Version.",
+        "en": "Update SQN to the latest version."
+      },
+      "example": {
+        "gen": "language_newer",
+        "text": {
+          "de": "Die Sprachversion 2",
+          "en": "Language version 2"
+        },
+        "args": [
+          "2",
+          "1"
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "name": "f_missing_field",
+      "params": [
+        "field"
+      ],
+      "title": {
+        "de": "Eintrag fehlt",
+        "en": "Entry missing"
+      },
+      "message": {
+        "de": "Der Eintrag \"{field}\" fehlt",
+        "en": "The entry \"{field}\" is missing"
+      },
+      "was": {
+        "de": "Ein Pflichteintrag steht nicht in der Datei.",
+        "en": "A required entry is not in the file."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Ergänze den Eintrag. Die Beispieldatei in der Anleitung zeigt, wie er aussieht.",
+        "en": "Add the entry. The example file in the guide shows what it looks like."
+      },
+      "example": {
+        "gen": "missing_field",
+        "text": {
+          "de": "Ein Patch ohne \"languageVersion\"",
+          "en": "A patch without \"languageVersion\""
+        },
+        "args": [
+          "languageVersion"
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "name": "f_wrong_type",
+      "params": [
+        "field"
+      ],
+      "title": {
+        "de": "Falscher Typ",
+        "en": "Wrong type"
+      },
+      "message": {
+        "de": "Der Eintrag \"{field}\" hat den falschen Typ",
+        "en": "The entry \"{field}\" has the wrong type"
+      },
+      "was": {
+        "de": "Der Eintrag ist da, aber es steht zum Beispiel eine Zahl, wo Text erwartet wird, oder eine Liste statt eines Objekts.",
+        "en": "The entry is there, but it holds for example a number where text is expected, or a list instead of an object."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Korrigiere den Eintrag: Text steht in Anführungszeichen, Zahlen nicht, Ja/Nein ist true oder false.",
+        "en": "Fix the entry: text is in quotation marks, numbers are not, yes/no is true or false."
+      },
+      "example": {
+        "gen": "wrong_type",
+        "text": {
+          "de": "Ein Name, der eine Zahl ist",
+          "en": "A name that is a number"
+        },
+        "args": [
+          "name"
+        ]
+      }
+    },
+    {
+      "id": 14,
+      "name": "f_bad_value",
+      "params": [
+        "field"
+      ],
+      "title": {
+        "de": "Ungültiger Wert",
+        "en": "Invalid value"
+      },
+      "message": {
+        "de": "Der Eintrag \"{field}\" hat einen ungültigen Wert",
+        "en": "The entry \"{field}\" has an invalid value"
+      },
+      "was": {
+        "de": "Der Wert hat den richtigen Typ, ist aber nicht erlaubt: außerhalb des Bereichs, keine ganze Zahl, wo eine nötig ist, oder ein unbekannter Name (zum Beispiel eine Rolle).",
+        "en": "The value has the right type but is not allowed: out of range, not a whole number where one is needed, or an unknown name (for example a role)."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Setze einen erlaubten Wert. Rollen sind osc, pitch, amp, filter, shaper und gate.",
+        "en": "Use an allowed value. Roles are osc, pitch, amp, filter, shaper and gate."
+      },
+      "example": {
+        "gen": "bad_value",
+        "text": {
+          "de": "Eine Rolle \"banjo\"",
+          "en": "A role \"banjo\""
+        },
+        "args": [
+          "slots[0].role"
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "name": "f_unknown_field",
+      "params": [
+        "field"
+      ],
+      "title": {
+        "de": "Unbekannter Eintrag (Warnung)",
+        "en": "Unknown entry (warning)"
+      },
+      "message": {
+        "de": "Der Eintrag \"{field}\" ist in dieser Version unbekannt und wird ignoriert",
+        "en": "The entry \"{field}\" is unknown in this version and is ignored"
+      },
+      "was": {
+        "de": "Die Datei enthält einen Eintrag, den SQN nicht kennt, zum Beispiel einen Tippfehler oder ein Zusatzfeld eines anderen Programms. Das ist eine Warnung, kein Fehler.",
+        "en": "The file contains an entry SQN does not know, for example a typo or an extra field from another program. This is a warning, not an error."
+      },
+      "wo": {
+        "de": "Der Patch wird geladen, der Eintrag geht beim nächsten Speichern verloren.",
+        "en": "The patch is loaded; the entry is lost the next time you save."
+      },
+      "tun": {
+        "de": "Prüfe die Schreibweise. Eigene Notizen gehören nach \"meta\".",
+        "en": "Check the spelling. Your own notes belong in \"meta\"."
+      },
+      "example": {
+        "gen": "unknown_field",
+        "text": {
+          "de": "Ein Eintrag \"colour\" ganz oben",
+          "en": "An entry \"colour\" at the top"
+        },
+        "args": [
+          "colour"
+        ]
+      }
+    },
+    {
+      "id": 16,
+      "name": "f_migration_failed",
+      "params": [
+        "from"
+      ],
+      "title": {
+        "de": "Umstellung fehlgeschlagen",
+        "en": "Upgrade failed"
+      },
+      "message": {
+        "de": "Die Datei der Format-Version {from} lässt sich nicht auf die aktuelle Version umstellen",
+        "en": "The file of format version {from} cannot be upgraded to the current version"
+      },
+      "was": {
+        "de": "Alte Dateien werden beim Laden Schritt für Schritt umgestellt. Bei dieser Datei ist das nicht gelungen, weil sie nicht dem alten Format entspricht.",
+        "en": "Old files are upgraded step by step on load. This did not work for this file because it does not match the old format."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht geladen. Der aktuelle Patch bleibt unverändert.",
+        "en": "The file was not loaded. The current patch stays unchanged."
+      },
+      "tun": {
+        "de": "Nimm eine andere Datei. Die Originaldatei wird nie verändert.",
+        "en": "Use another file. The original file is never changed."
+      },
+      "example": {
+        "gen": "migration_failed",
+        "text": {
+          "de": "Eine Datei der Version 0 mit kaputtem Inhalt",
+          "en": "A version 0 file with broken content"
+        },
+        "args": [
+          "0"
+        ]
+      }
+    }
+  ]
+}

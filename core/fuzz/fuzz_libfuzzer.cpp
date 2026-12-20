@@ -1,8 +1,9 @@
 // libFuzzer harness (built with -DSQN_FUZZ_LIBFUZZER=ON, needs clang with -fsanitize=fuzzer).
 // Input format: byte 0 is a config byte, the rest is the payload.
 //   bits 6-7 = 0 or 1: payload is one formula. bits 0-2 = role, bits 3-5 = slot index it is compiled in.
-//   bits 6-7 = 2 or 3: payload is a patch, one slot per line; the first byte of each line picks role, pitch source
+//   bits 6-7 = 2:      payload is a patch, one slot per line; the first byte of each line picks role, pitch source
 //                      and oversampling, the rest of the line is the formula.
+//   bits 6-7 = 3:      payload is the bytes of a patch file (.sqnpatch, JSON), loaded like a user file.
 // Every invariant violation aborts, so libFuzzer saves the input.
 #include <cstddef>
 #include <cstdint>
@@ -21,7 +22,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     }();
     static Stats st;
     static RuntimeBuffers buf;
-    if (size < 1 || size > 20000) return 0;
+    if (size < 1 || size > (1u << 20) + 16) return 0;
 
     uint64_t h = 1469598103934665603ull;  // FNV-1a: the same input always gets the same runtime values
     for (size_t i = 0; i < size; ++i) h = (h ^ data[i]) * 1099511628211ull;
@@ -38,6 +39,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         o.xSource = o.allowX && o.slotIndex > 0 ? 0 : -1;
         o.adaa = role == Role::Shaper;
         checkFormula(rep, st, r, buf, payload, o);
+        return 0;
+    }
+    if ((cfg >> 6) == 3) {
+        checkPatchFile(rep, st, r, payload, true);
         return 0;
     }
     PatchDef def;

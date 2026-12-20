@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "commands.h"
+#include "patch_file.h"
 
 namespace sqn {
 
@@ -84,6 +85,14 @@ public:
     // Replaces the document (file load, preset). Not a command: the history is cleared. Compiles and publishes
     // synchronously, so the first audio block already uses the loaded patch.
     CommandResult load(Document d);
+
+    // File and plug-in state (patch_file.h): the same bytes for .sqnpatch files, VST3, AU and the standalone app.
+    // save() is the document as it is now. loadFromBytes() parses strictly (untrusted input) and then load()s, so
+    // the formulas are compiled and published synchronously before it returns. On a format error nothing changes
+    // (`errors` has SQN-F or SQN-C, the same shape as a failed command). `warnings` (optional) gets SQN-F015
+    // for ignored unknown fields.
+    std::string save() const { return serializePatch(doc_); }
+    CommandResult loadFromBytes(std::string_view bytes, std::vector<Diagnostic>* warnings = nullptr);
 
     // The Synth that gets the document's engine settings (voices, mode, glide, pitch bend, A4): once now and after
     // every change of the settings (also undo, redo, load). Message thread; the Synth must outlive the session or be

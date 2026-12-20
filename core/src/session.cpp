@@ -275,4 +275,17 @@ CommandResult Session::load(Document d) {
     return r;
 }
 
+CommandResult Session::loadFromBytes(std::string_view bytes, std::vector<Diagnostic>* warnings) {
+    if (notifying_) return busy();
+    ParseResult p = parsePatch(bytes);
+    if (warnings) *warnings = std::move(p.warnings);
+    if (!p.ok) {
+        CommandResult r;
+        r.ok = false;
+        r.errors = std::move(p.errors);
+        return r;
+    }
+    return load(std::move(p.doc));
+}
+
 }  // namespace sqn

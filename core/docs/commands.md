@@ -115,6 +115,8 @@ are also rejected with `SQN-C007` if a formula that was fine before would then r
 | C020 | group too large or too deep |
 | C021 | slot is read by other formulas, cannot be deleted |
 
+File format errors are `SQN-F001`..`F016` (`errors_files.json`, listed in the patch format spec).
+
 IDs are stable forever (same rules as SQN-P). Source: `core/errors/errors_commands.json`; regenerate with
 `core/tools/gen_errors.py`. Every ID has an example that the catalogue test runs.
 
@@ -201,5 +203,17 @@ constants it would lose (SQN-C024); the plugin shows it for automated knobs.
 | C022 | range invalid (min not below max) |
 | C023 | macro range is fixed 0..1 |
 | C024 | warning: a bound constant would be lost |
+
+## Save and load (package 7)
+
+`Session::save()` returns the document as `.sqnpatch` JSON, `Session::loadFromBytes(bytes, &warnings)` parses it strictly
+(`parsePatch`, errors `SQN-F`/`SQN-C`, unknown fields are warnings `SQN-F015`) and then calls `load()`, so formulas are compiled
+and published synchronously. Format: `docs/SPEC-patchformat-v1.0.md`. How the plugin uses it (not wired yet): `getStateInformation`
+writes `save()` into the host block as is; `setStateInformation` calls `loadFromBytes()` on the message thread (empty block = keep
+the default patch); a failed load keeps the current patch and shows the error with its help page. The file dialog does the same
+with file bytes. Presets: `presets/reference/*.sqnpatch` are exactly `serializePatch(fromPatchDef(...))` of the reference patches
+(a test keeps them in sync); `core/tests/patch-archive/vN/` holds files that must load forever.
+
+## Planned (package 6)
 
 * Names are not Unicode-normalised (accepted): control characters and invalid UTF-8 are rejected, nothing more.

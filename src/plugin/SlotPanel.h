@@ -40,6 +40,8 @@ public:
     void flush();    // commit a formula edit that is still waiting for its pause
     FormulaEditor& formulaField() { return formula; }
     juce::String errorText() const { return errorLabel.getText(); }
+    std::string helpFile() const { return hasError ? sqn::helpPageFile (shownError) : std::string(); }  // tests: the page behind the "Hilfe" button
+    bool helpVisible() const { return help.isVisible(); }
     void resized() override;
     void paint (juce::Graphics&) override;
     static constexpr int kHeight = 148;

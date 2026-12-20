@@ -354,6 +354,63 @@ int main (int argc, char** argv)
             CHECK (ed.helpPanel() == nullptr);
         }
 
+        // ---- 4.6 help text can be selected and copied (drag, double-click, Cmd+A, Cmd+C, link click still navigates)
+        {
+            ed.setSize (960, 600);
+            ed.refreshNow();
+            CHECK (ed.showHelpPage ("reference/index.md"));
+            auto* hp = ed.helpPanel();
+            CHECK (hp != nullptr);
+            if (hp != nullptr)
+            {
+                std::string copied;
+                hp->clipboardSink = [&] (const juce::String& t) { copied = t.toStdString(); };
+                const juce::String page = hp->pageText();
+                CHECK (page.isNotEmpty() && ! page.endsWith ("\n") && page.contains ("\t"));  // table rows are tab-separated
+                // drag across the first words of the first paragraph / table
+                const int i0 = page.indexOfIgnoreCase ("clamp");
+                CHECK (i0 > 0);
+                const int i1 = i0 + 5;
+                hp->simulateDrag (hp->pointForIndex (i0), hp->pointForIndex (i1 - 1) + juce::Point<float> (7.0f, 0.0f));  // right half of the last letter = after it
+                CHECK (hp->selectedText() == page.substring (i0, i1));
+                CHECK (hp->selectedText().equalsIgnoreCase ("clamp"));
+                hp->copySelection();
+                CHECK (copied == hp->selectedText().toStdString());
+                // a drag over several blocks yields text with line breaks, in order
+                hp->selectBetweenIndices (2, page.length() / 2);
+                CHECK (hp->selectedText() == page.substring (2, page.length() / 2) && hp->selectedText().contains ("\n"));
+                shot (ed, "help-selection");
+                // a plain click clears the selection; double-click selects a word
+                hp->simulateClick ({ 2.0f, 2.0f });
+                CHECK (hp->selectedText().isEmpty());
+                hp->simulateDoubleClick (hp->pointForIndex (i0 + 2));
+                CHECK (hp->selectedText().equalsIgnoreCase ("clamp"));
+                // Cmd+A, Cmd+C: the whole page on the clipboard
+                copied.clear();
+                CHECK (hp->keyPressed (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0)));
+                CHECK (hp->selectedText() == page);
+                CHECK (hp->keyPressed (juce::KeyPress ('c', juce::ModifierKeys::commandModifier, 0)));
+                CHECK (copied == page.toStdString());
+                // the real system clipboard (no sink)
+                hp->clipboardSink = nullptr;
+                hp->copySelection();
+                CHECK (juce::SystemClipboard::getTextFromClipboard() == page);
+                // a click on a link still navigates; a drag that starts on a link only selects
+                const auto lp = hp->firstLinkPoint();
+                CHECK (lp.x >= 0.0f);
+                const std::string before = hp->currentFile();
+                hp->simulateDrag (lp, lp + juce::Point<float> (30.0f, 0.0f));
+                CHECK (hp->currentFile() == before && hp->selectedText().isNotEmpty());
+                hp->clearSelection();
+                hp->simulateClick (lp);
+                CHECK (hp->currentFile() != before && hp->canGoBack());
+                // list items and code on a function page
+                CHECK (ed.showHelpPage ("reference/clamp.md"));
+                CHECK (hp->pageText().isNotEmpty());
+                CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+            }
+        }
+
         // ---- 5.x rename a knob and a macro (double-click on the name), empty name goes back; host parameter name follows
         auto hostName = [&] (const char* id)
         {

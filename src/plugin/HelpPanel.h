@@ -33,6 +33,23 @@ public:
     bool clickFirstLink();  // follows the first link as a click would (tests)
     void close() { if (onClose) onClose(); }
 
+    // Selection and copy. The page is one flat plain text (paragraphs, "- "/"1. " list items, table rows tab-separated, code
+    // verbatim); the selection is a range in it. Mouse drag, double-click (word), Cmd/Ctrl+A, Cmd/Ctrl+C, right-click menu.
+    juce::String pageText() const;
+    juce::String selectedText() const;
+    void selectAll();
+    void clearSelection();
+    void copySelection();  // to clipboardSink, default: the system clipboard
+    void showContextMenu();
+    std::function<void (const juce::String&)> clipboardSink;
+    // tests: select by character indices / synthesised mouse input in body coordinates
+    void selectBetweenIndices (int from, int to);
+    juce::Point<float> pointForIndex (int index) const;
+    juce::Point<float> firstLinkPoint() const;
+    void simulateDrag (juce::Point<float> from, juce::Point<float> to);
+    void simulateClick (juce::Point<float>);
+    void simulateDoubleClick (juce::Point<float>);
+
     void paint (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;

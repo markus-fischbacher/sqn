@@ -27,6 +27,7 @@ struct HelpItem
     struct Link { juce::Range<int> chars; std::string target; };
     std::vector<Link> links;
     juce::String marker;          // Marker: bullet or number, drawn at `area`
+    int textStart = -1, textLen = 0;  // where this item's text sits in the flat plain text of the page (-1: none)
 };
 
 class HelpBody : public juce::Component
@@ -34,12 +35,13 @@ class HelpBody : public juce::Component
 public:
     explicit HelpBody (HelpPanel& o) : owner (o) {}
 
-    void setDocument (const sqn::md::Document* d) { doc = d; layoutFor (getWidth()); }
+    void setDocument (const sqn::md::Document* d) { doc = d; selA = selB = -1; layoutFor (getWidth()); }
 
     // Lays out for `width` and returns the height.
     int layoutFor (int width)
     {
         items.clear();
+        text = {};
         float y = 6.0f;
         const float w = (float) juce::jmax (120, width - 16);
         const float x0 = 8.0f;
@@ -66,6 +68,9 @@ public:
                     m.deco = HelpItem::Deco::Marker;
                     m.marker = b.kind == Block::Kind::Bullet ? juce::String::fromUTF8 ("\xe2\x80\xa2") : juce::String (b.number) + ".";
                     m.area = { x0 + 4.0f, y, 22.0f, 20.0f };
+                    m.textStart = text.length();
+                    m.textLen = b.kind == Block::Kind::Bullet ? 2 : (juce::String (b.number) + ". ").length();
+                    text += b.kind == Block::Kind::Bullet ? juce::String ("- ") : juce::String (b.number) + ". ";
                     y = addText (b.spans, x0 + 28.0f, y, w - 28.0f, kText, false, col::text, Deco::None) + 4.0f;
                     break;
                 }
@@ -79,6 +84,9 @@ public:
                         t += juce::String::fromUTF8 (b.lines[i].c_str()) + (i + 1 < b.lines.size() ? "\n" : "");
                     as.append (t, fontFor (kText, false, false, true), col::good);
                     auto& it = items.emplace_back();
+                    it.textStart = text.length();
+                    it.textLen = t.length();
+                    text += t;
                     it.layout.createLayout (as, w - 20.0f);
                     const float h = it.layout.getHeight();
                     it.deco = HelpItem::Deco::CodeBox;
@@ -99,7 +107,14 @@ public:
                     y = addTable (b, x0, y, w) + 12.0f;
                     break;
             }
+            if (b.kind == Block::Kind::Bullet || b.kind == Block::Kind::Numbered || b.kind == Block::Kind::Table)
+                text += "\n";
+            else if (b.kind != Block::Kind::Rule)
+                text += "\n\n";
         }
+        text = text.trimCharactersAtEnd ("\n");
+        selA = juce::jmin (selA, text.length());
+        selB = juce::jmin (selB, text.length());
         return (int) std::ceil (y) + 8;
     }
 
@@ -136,6 +151,12 @@ public:
                     break;
                 case HelpItem::Deco::None:
                     break;
+            }
+            if (selA != selB && selA >= 0)
+            {
+                g.setColour (col::accent.withAlpha (0.38f));
+                for (const auto& r : selectionRects (it))
+                    g.fillRect (r);
             }
             if (it.layout.getNumLines() > 0)
                 it.layout.draw (g, juce::Rectangle<float> (it.origin.x, it.origin.y, it.layout.getWidth(), it.layout.getHeight()));
@@ -175,13 +196,91 @@ public:
         return c;
     }
 
+    // ---- selection: a [lo, hi) range of the flat plain text of the page
+    const juce::String& pageText() const { return text; }
+    juce::String selectedText() const { return hasSelection() ? text.substring (juce::jmin (selA, selB), juce::jmax (selA, selB)) : juce::String(); }
+    bool hasSelection() const { return selA >= 0 && selB >= 0 && selA != selB; }
+    void selectAll() { selA = 0; selB = text.length(); repaint(); }
+    void clearSelection() { selA = selB = -1; repaint(); }
+    void selectBetween (juce::Point<float> a, juce::Point<float> b) { selA = indexAt (a); selB = indexAt (b); repaint(); }
+    // Left edge of the character `index` (body coordinates), for tests.
+    juce::Point<float> pointForIndex (int index) const
+    {
+        for (const auto& it : items)
+        {
+            if (it.textStart < 0 || it.layout.getNumLines() == 0 || index < it.textStart || index >= it.textStart + it.textLen)
+                continue;
+            const int local = index - it.textStart;
+            for (const auto& line : it.layout)
+                for (const auto* run : line.runs)
+                    if (run != nullptr && run->stringRange.contains (local) && local - run->stringRange.getStart() < run->glyphs.size())
+                    {
+                        const auto& gl = run->glyphs.getReference (local - run->stringRange.getStart());
+                        const auto lb = line.getLineBounds();
+                        return { it.origin.x + gl.anchor.x + 0.5f, it.origin.y + lb.getCentreY() };
+                    }
+        }
+        return { -1.0f, -1.0f };
+    }
+    // Synthesised mouse input for tests (a click, or a drag from a to b).
+    void simulateClick (juce::Point<float> p) { auto e = makeEvent (p, p, false, 1); mouseDown (e); mouseUp (e); }
+    void simulateDrag (juce::Point<float> a, juce::Point<float> b)
+    {
+        mouseDown (makeEvent (a, a, false, 1));
+        mouseDrag (makeEvent (b, a, true, 1));
+        mouseUp (makeEvent (b, a, true, 1));
+    }
+    void simulateDoubleClick (juce::Point<float> p) { mouseDoubleClick (makeEvent (p, p, false, 2)); }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        owner.grabKeyboardFocus();  // so Cmd+C / Cmd+A reach the panel and not the host
+        beginDragAutoRepeat (40);
+        if (e.mods.isPopupMenu())
+        {
+            owner.showContextMenu();
+            return;
+        }
+        clearSelection();
+    }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu() || ! e.mouseWasDraggedSinceMouseDown())
+            return;
+        selA = indexAt (e.mouseDownPosition);
+        selB = indexAt (e.position);
+        if (auto* vp = findParentComponentOfClass<juce::Viewport>())
+        {
+            const auto ev = e.getEventRelativeTo (vp);
+            vp->autoScroll (ev.x, ev.y, 20, 12);
+        }
+        repaint();
+    }
+    void mouseDoubleClick (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+            return;
+        const int i = indexAt (e.position);
+        if (i < 0 || i >= text.length())
+            return;
+        auto isWord = [] (juce::juce_wchar c) { return juce::CharacterFunctions::isLetterOrDigit (c) || c == '_'; };
+        if (! isWord (text[i]))
+            return;
+        int a = i, b = i + 1;
+        while (a > 0 && isWord (text[a - 1])) --a;
+        while (b < text.length() && isWord (text[b])) ++b;
+        selA = a;
+        selB = b;
+        repaint();
+    }
+
     void mouseMove (const juce::MouseEvent& e) override
     {
         setMouseCursor (linkAt (e.position).empty() ? juce::MouseCursor::NormalCursor : juce::MouseCursor::PointingHandCursor);
     }
     void mouseUp (const juce::MouseEvent& e) override
     {
-        if (e.mouseWasDraggedSinceMouseDown())
+        if (e.mouseWasDraggedSinceMouseDown() || e.mods.isPopupMenu() || e.getNumberOfClicks() > 1)
             return;
         const auto t = linkAt (e.position);
         if (! t.empty())
@@ -222,6 +321,9 @@ private:
         juce::AttributedString as;
         as.setLineSpacing (3.0f);
         buildText (spans, size, bold, colour, as, it.links);
+        it.textStart = text.length();
+        it.textLen = as.getText().length();
+        text += as.getText();
         it.layout.createLayout (as, w);
         it.origin = { x, y };
         return y + it.layout.getHeight();
@@ -284,6 +386,10 @@ private:
                 as.setLineSpacing (2.0f);
                 if (c < cells.size())
                     buildText (cells[c], kText, head, head ? col::accent : col::text, as, it.links);
+                it.textStart = text.length();
+                it.textLen = as.getText().length();
+                text += as.getText();
+                text += c + 1 < cols ? "\t" : "\n";
                 it.layout.createLayout (as, juce::jmax (20.0f, width[c] - 2.0f * pad));
                 it.origin = { cx + pad, rowY + 5.0f };
                 it.area = { cx, rowY, width[c], 0.0f };
@@ -323,9 +429,115 @@ private:
         return out;
     }
 
+    juce::MouseEvent makeEvent (juce::Point<float> p, juce::Point<float> down, bool dragged, int clicks)
+    {
+        const auto now = juce::Time::getCurrentTime();
+        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                 this, this, now, down, now, clicks, dragged);
+    }
+
+    // Where the text of the item sits (body coordinates); the cell for table cells.
+    static juce::Rectangle<float> itemRect (const HelpItem& it)
+    {
+        if (it.deco == Deco::Cell || it.deco == Deco::HeadCell)
+            return it.area;
+        return { it.origin.x, it.origin.y, juce::jmax (1.0f, it.layout.getWidth()), it.layout.getHeight() };
+    }
+
+    // Character index in the flat text nearest to a point (the gap between two characters, like a text cursor).
+    int indexAt (juce::Point<float> p) const
+    {
+        const HelpItem* best = nullptr;
+        float bestD = 1.0e30f;
+        for (const auto& it : items)
+        {
+            if (it.textStart < 0 || it.layout.getNumLines() == 0)
+                continue;
+            const auto r = itemRect (it);
+            const float dx = juce::jmax (r.getX() - p.x, 0.0f, p.x - r.getRight());
+            const float dy = juce::jmax (r.getY() - p.y, 0.0f, p.y - r.getBottom());
+            const float d = dx * dx + dy * dy * 4.0f;  // rows count more than columns: a click beside a line belongs to that line
+            if (d < bestD)
+                bestD = d, best = &it;
+        }
+        if (best == nullptr)
+            return p.y < 0.0f ? 0 : text.length();
+        const HelpItem& it = *best;
+        if (p.y < it.origin.y)
+            return it.textStart;
+        // the line at the point's height (the last one if below)
+        const juce::TextLayout::Line* line = nullptr;
+        for (const auto& l : it.layout)
+        {
+            line = &l;
+            const auto lb = l.getLineBounds();
+            if (p.y <= it.origin.y + lb.getBottom())
+                break;
+        }
+        if (line == nullptr)
+            return it.textStart;
+        const float x = p.x - it.origin.x;
+        int idx = line->stringRange.getEnd();
+        bool placed = false;
+        for (const auto* run : line->runs)
+        {
+            if (run == nullptr)
+                continue;
+            for (int i = 0; i < run->glyphs.size() && ! placed; ++i)
+            {
+                const auto& gl = run->glyphs.getReference (i);
+                if (x < gl.anchor.x + gl.width * 0.5f)
+                    idx = run->stringRange.getStart() + i, placed = true;
+            }
+            if (placed)
+                break;
+        }
+        if (! placed && ! line->runs.isEmpty() && line->runs.getLast() != nullptr)
+            idx = juce::jmin (idx, line->stringRange.getEnd());
+        return it.textStart + juce::jlimit (0, it.textLen, idx);
+    }
+
+    // Highlight rectangles of the selected part of an item (body coordinates).
+    std::vector<juce::Rectangle<float>> selectionRects (const HelpItem& it) const
+    {
+        std::vector<juce::Rectangle<float>> out;
+        if (it.textStart < 0)
+            return out;
+        const int lo = juce::jmax (juce::jmin (selA, selB), it.textStart) - it.textStart;
+        const int hi = juce::jmin (juce::jmax (selA, selB), it.textStart + it.textLen) - it.textStart;
+        if (lo >= hi)
+            return out;
+        if (it.layout.getNumLines() == 0)  // a list marker: highlighted when its whole text is
+        {
+            if (lo == 0 && hi == it.textLen)
+                out.push_back (it.area);
+            return out;
+        }
+        for (const auto& line : it.layout)
+        {
+            const auto lb = line.getLineBounds();
+            for (const auto* run : line.runs)
+            {
+                if (run == nullptr || run->glyphs.isEmpty())
+                    continue;
+                const int rs = run->stringRange.getStart();
+                const int a = juce::jmax (lo, rs) - rs, b = juce::jmin (hi, run->stringRange.getEnd()) - rs;
+                if (a >= b || a >= run->glyphs.size())
+                    continue;
+                const auto& g0 = run->glyphs.getReference (a);
+                const auto& g1 = run->glyphs.getReference (juce::jmin (b, run->glyphs.size()) - 1);
+                const float x1 = g0.anchor.x, x2 = g1.anchor.x + g1.width;
+                out.push_back ({ it.origin.x + x1, it.origin.y + lb.getY(), x2 - x1, lb.getHeight() });
+            }
+        }
+        return out;
+    }
+
     HelpPanel& owner;
     const sqn::md::Document* doc = nullptr;
     std::vector<HelpItem> items;
+    juce::String text;  // the whole page as plain text (see HelpPanel::pageText)
+    int selA = -1, selB = -1;  // selection: anchor and caret, indices into `text`
 };
 
 // ------------------------------------------------------------------------------------------------ panel
@@ -451,6 +663,20 @@ void HelpPanel::resized()
 
 bool HelpPanel::keyPressed (const juce::KeyPress& k)
 {
+    if (k.getModifiers().isCommandDown() && ! k.getModifiers().isAltDown())
+    {
+        const int c = juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) k.getKeyCode());
+        if (c == 'C')
+        {
+            copySelection();
+            return true;
+        }
+        if (c == 'A')
+        {
+            selectAll();
+            return true;
+        }
+    }
     if (k == juce::KeyPress::escapeKey)
     {
         close();
@@ -481,6 +707,50 @@ bool HelpPanel::keyPressed (const juce::KeyPress& k)
     }
     return true;  // the help is modal in spirit: no shortcut reaches the editor behind it
 }
+
+juce::String HelpPanel::pageText() const { return body->pageText(); }
+juce::String HelpPanel::selectedText() const { return body->selectedText(); }
+void HelpPanel::selectAll() { body->selectAll(); }
+void HelpPanel::clearSelection() { body->clearSelection(); }
+
+void HelpPanel::copySelection()
+{
+    const auto t = body->selectedText();
+    if (t.isEmpty())
+        return;
+    if (clipboardSink)
+        clipboardSink (t);
+    else
+        juce::SystemClipboard::copyTextToClipboard (t);
+}
+
+void HelpPanel::showContextMenu()
+{
+    juce::PopupMenu m;
+    m.addItem (1, tr ("Kopieren", "Copy"), body->hasSelection());
+    m.addItem (2, tr ("Alles auswählen", "Select all"));
+    m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<HelpPanel> (this)] (int r)
+    {
+        if (safe == nullptr)
+            return;
+        if (r == 1)
+            safe->copySelection();
+        else if (r == 2)
+            safe->selectAll();
+        if (r != 0)
+            safe->grabKeyboardFocus();
+    });
+}
+
+void HelpPanel::selectBetweenIndices (int from, int to)
+{
+    body->selectBetween (body->pointForIndex (from), body->pointForIndex (to));
+}
+juce::Point<float> HelpPanel::pointForIndex (int i) const { return body->pointForIndex (i); }
+void HelpPanel::simulateDrag (juce::Point<float> a, juce::Point<float> b) { body->simulateDrag (a, b); }
+void HelpPanel::simulateClick (juce::Point<float> p) { body->simulateClick (p); }
+void HelpPanel::simulateDoubleClick (juce::Point<float> p) { body->simulateDoubleClick (p); }
+juce::Point<float> HelpPanel::firstLinkPoint() const { return body->firstLinkCentre(); }
 
 void HelpPanel::mouseDown (const juce::MouseEvent& e)
 {

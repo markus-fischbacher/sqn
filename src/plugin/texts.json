@@ -31,6 +31,50 @@
   "de": "Die Datei konnte nicht geschrieben werden.",
   "en": "The file could not be written."
  },
+ "formula.hover_help": {
+  "de": "? {mod}-Klick oder F1 öffnet die Hilfeseite",
+  "en": "? {mod}-click or F1 opens the help page"
+ },
+ "formula.hover_unit": {
+  "de": "Einheit: {unit}",
+  "en": "Unit: {unit}"
+ },
+ "functions.for_slot": {
+  "de": "Gilt für s{n} · {role}",
+  "en": "For s{n} · {role}"
+ },
+ "functions.list_name": {
+  "de": "Liste der Funktionen",
+  "en": "List of functions"
+ },
+ "functions.no_match": {
+  "de": "Nichts gefunden.",
+  "en": "Nothing found."
+ },
+ "functions.no_slot": {
+  "de": "Es gibt noch keinen Slot. Lege zuerst einen an.",
+  "en": "There is no slot yet. Add one first."
+ },
+ "functions.not_for_role": {
+  "de": "Gilt nicht für {role}",
+  "en": "Does not apply to {role}"
+ },
+ "functions.only_in": {
+  "de": "Nur in: {roles}",
+  "en": "Only in: {roles}"
+ },
+ "functions.row_tooltip": {
+  "de": "Klick fügt an der Schreibmarke ein",
+  "en": "Click inserts at the caret"
+ },
+ "functions.search_placeholder": {
+  "de": "Funktion suchen",
+  "en": "Search functions"
+ },
+ "functions.search_tooltip": {
+  "de": "Sucht nach Name, Schreibweise, Beschreibung und Gruppe",
+  "en": "Searches by name, syntax, description and group"
+ },
  "header.clip_tooltip": {
   "de": "Übersteuert (0 dBFS). Klick löscht die Anzeige.",
   "en": "Clipped (0 dBFS). Click to clear."
@@ -174,6 +218,10 @@
  "morph.xy_tooltip": {
   "de": "Zieh den Punkt: x und y blenden zwischen den vier Zielen A bis D.",
   "en": "Drag the dot: x and y blend between the four targets A to D."
+ },
+ "param.automation_paused": {
+  "de": "Automation ruht, solange {macro} steuert.",
+  "en": "Automation paused while {macro} controls this."
  },
  "param.band_tooltip": {
   "de": "Zieh die Enden, um den Bereich zu ändern, den {macro} überstreicht.",
@@ -502,6 +550,10 @@
  "status.state_rejected": {
   "de": "Der gespeicherte Zustand konnte nicht geladen werden. Er bleibt unverändert erhalten, bis Du etwas änderst.",
   "en": "The saved state could not be loaded. It is kept unchanged until you change something."
+ },
+ "tab.functions": {
+  "de": "Funktionen",
+  "en": "Functions"
  },
  "tab.knobs": {
   "de": "Regler k1–k64",

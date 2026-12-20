@@ -1,6 +1,7 @@
 // The simple editor (package 8): header with preset, undo/redo, master and meter; slot list on the left; macros, settings
 // and used knobs on the right; status line at the bottom. The patch canvas comes in Phase 2.
 #pragma once
+#include "FormulaAssist.h"
 #include "HelpPanel.h"
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
@@ -93,7 +94,9 @@ public:
     void closeTemplatePicker();
     void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
-    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph
+    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen
+    ui::FormulaAssist& formulaAssist() { return assist; }
+    ui::FunctionPanel& functionPanel() { return functions; }
     int currentTab() const { return tabs.getCurrentTabIndex(); }
     // Themes: the menu behind the header button (ids: 1000+ themes, 2000+ glow, 3000 folder, 4000+ notices) and its choice.
     ui::ThemeManager& themeManager() { return *themes; }
@@ -150,6 +153,7 @@ private:
     ui::MeterBar meter;
     ui::ClipLamp lamp;
     ui::MacroLearn learn;  // before the panels: they keep a reference
+    ui::FormulaAssist assist { *this };  // popup and hint are children of the window; before the slot list, which points at it
     ui::SlotList slots;
     juce::Viewport slotView;
     ui::SoundPanel sound;
@@ -157,6 +161,7 @@ private:
     ui::KnobPanel knobs;
     ui::MorphPanel morph;
     juce::Viewport morphView;
+    ui::FunctionPanel functions { assist };
     std::unique_ptr<ui::TemplatePicker> picker;
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
 

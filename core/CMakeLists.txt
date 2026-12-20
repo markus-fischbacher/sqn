@@ -118,6 +118,7 @@ add_library(sqn_core STATIC
     src/json.cpp
     src/patch_file.cpp
     src/ui_logic.cpp
+    src/formula_assist.cpp
     src/markdown.cpp
     src/theme.cpp
 )
@@ -248,6 +249,10 @@ add_executable(sqn_reference_tests tests/reference_test.cpp)
 target_link_libraries(sqn_reference_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_reference_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_reference_tests COMMAND sqn_reference_tests)
+
+add_executable(sqn_formula_assist_tests tests/formula_assist_test.cpp)
+target_link_libraries(sqn_formula_assist_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_formula_assist_tests COMMAND sqn_formula_assist_tests)
 
 # Fuzzing (see fuzz/README.md): deterministic seeded run for ctest.
 add_executable(sqn_fuzz_run fuzz/fuzz_main.cpp)

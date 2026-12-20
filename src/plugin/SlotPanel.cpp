@@ -1,12 +1,9 @@
 #include "SlotPanel.h"
+#include "FormulaAssist.h"
 
 namespace ui
 {
-namespace
-{
-constexpr sqn::Role kRoles[] = { sqn::Role::Osc, sqn::Role::Pitch, sqn::Role::Amp, sqn::Role::Filter, sqn::Role::Shaper, sqn::Role::Gate, sqn::Role::NoteIndex };
-
-juce::String roleText (sqn::Role r)
+juce::String roleDisplayName (sqn::Role r)
 {
     switch (r)
     {
@@ -20,6 +17,10 @@ juce::String roleText (sqn::Role r)
     }
     return {};
 }
+
+namespace
+{
+constexpr sqn::Role kRoles[] = { sqn::Role::Osc, sqn::Role::Pitch, sqn::Role::Amp, sqn::Role::Filter, sqn::Role::Shaper, sqn::Role::Gate, sqn::Role::NoteIndex };
 
 const char* defaultFormula (sqn::Role r)
 {
@@ -58,6 +59,10 @@ FormulaEditor::FormulaEditor()
 
 void FormulaEditor::applyTheme()
 {
+    // The field's own text is invisible: the overlay draws every character again in its syntax colour (same font, same place).
+    setColour (juce::TextEditor::textColourId, juce::Colour());
+    setColour (juce::TextEditor::highlightedTextColourId, juce::Colour());
+    applyColourToAllText (juce::Colour(), true);
     applyFontToAllText (mono (14.0f), true);
     applyTexts();
 }
@@ -88,8 +93,43 @@ void FormulaEditor::setErrorRange (juce::Range<int> r)
     overlay.repaint();
 }
 
+namespace
+{
+int charIndexOfByte (const std::string& s, int byteEnd)
+{
+    int n = 0;
+    for (int i = 0; i < byteEnd && i < static_cast<int> (s.size()); ++i)
+        if ((static_cast<unsigned char> (s[static_cast<size_t> (i)]) & 0xC0) != 0x80)
+            ++n;
+    return n;
+}
+}
+
 void FormulaEditor::Overlay::paint (juce::Graphics& g)
 {
+    const auto text = owner.getText();
+    if (text.isNotEmpty())
+    {
+        const std::string utf8 = text.toStdString();
+        const auto font = mono (14.0f);  // the same as applyTheme() gives the field
+        g.setFont (font);
+        const int ascent = static_cast<int> (font.getAscent());
+        for (const auto& s : sqn::syntaxSpans (utf8))
+        {
+            const int from = charIndexOfByte (utf8, s.begin), to = charIndexOfByte (utf8, s.end);
+            g.setColour (col::syntax (s.kind));
+            const auto rects = owner.getTextBounds ({ from, to });
+            if (rects.getNumRectangles() == 1)
+            {
+                const auto r = rects.getRectangle (0);
+                g.drawSingleLineText (text.substring (from, to), r.getX(), r.getY() + ascent);
+            }
+            else  // a name that wraps over two lines: character by character
+                for (int c = from; c < to; ++c)
+                    for (const auto& r : owner.getTextBounds ({ c, c + 1 }))
+                        g.drawSingleLineText (text.substring (c, c + 1), r.getX(), r.getY() + ascent);
+        }
+    }
     if (owner.errorRange.isEmpty())
         return;
     g.setColour (col::error());
@@ -97,21 +137,126 @@ void FormulaEditor::Overlay::paint (juce::Graphics& g)
         g.fillRect (r.getX(), r.getBottom() - 2, juce::jmax (r.getWidth(), 6), 2);
 }
 
-juce::String FormulaEditor::getTooltip()
+juce::Colour FormulaEditor::syntaxColourAt (int charIndex) const
 {
     const auto text = getText();
-    const int idx = getTextIndexAt (getMouseXYRelative());
-    const auto bytePos = static_cast<size_t> (text.substring (0, idx).getNumBytesAsUTF8());
-    return juce::String::fromUTF8 (sqn::referenceTooltip (text.toStdString(), bytePos, lang()).c_str());
+    const std::string utf8 = text.toStdString();
+    for (const auto& s : sqn::syntaxSpans (utf8))
+        if (charIndex >= charIndexOfByte (utf8, s.begin) && charIndex < charIndexOfByte (utf8, s.end))
+            return col::syntax (s.kind);
+    return col::text();
+}
+
+// Hover help: signature, one-liner, unit, and the "?" line for the help page (SPEC-oberflaeche section 4, decision 8).
+juce::String FormulaEditor::hoverTextAt (int charIndex) const
+{
+    const auto text = getText();
+    const auto h = sqn::hoverHelp (text.toStdString(), static_cast<size_t> (text.substring (0, charIndex).getNumBytesAsUTF8()), lang());
+    if (! h)
+        return {};
+    auto s = juce::String::fromUTF8 (h->sig.c_str()) + ": " + juce::String::fromUTF8 (h->shortText.c_str());
+    if (! h->unit.empty())
+        s += "\n" + tr (Text::formula_hover_unit, { { "unit", juce::String::fromUTF8 (h->unit.c_str()) } });
+    if (! h->page.empty())
+    {
+#if JUCE_MAC
+        const juce::String mod = "Cmd";
+#else
+        const juce::String mod = lang() == sqn::Lang::De ? "Strg" : "Ctrl";
+#endif
+        s += "\n" + tr (Text::formula_hover_help, { { "mod", mod } });
+    }
+    return s;
+}
+
+juce::String FormulaEditor::getTooltip()
+{
+    const auto p = getMouseXYRelative();
+    const int idx = getTextIndexAt (p);
+    // Only on the word itself, not on the empty space behind the text.
+    const auto w = sqn::wordRangeAt (getText().toStdString(), static_cast<size_t> (getText().substring (0, idx).getNumBytesAsUTF8()));
+    if (w.empty())
+        return {};
+    const auto utf8 = getText().toStdString();
+    const auto rects = getTextBounds ({ charIndexOfByte (utf8, w.begin), charIndexOfByte (utf8, w.end) });
+    if (! rects.containsPoint (p.x, p.y))
+        return {};
+    return hoverTextAt (idx);
+}
+
+bool FormulaEditor::commandClickAt (int charIndex)
+{
+    if (assist == nullptr)
+        return false;
+    const auto text = getText();
+    const auto utf8 = text.toStdString();
+    const auto w = sqn::wordRangeAt (utf8, static_cast<size_t> (text.substring (0, charIndex).getNumBytesAsUTF8()));
+    if (w.empty())
+        return false;
+    return assist->openHelpFor (*this, sqn::referencePageFile (utf8.substr (static_cast<size_t> (w.begin), static_cast<size_t> (w.end - w.begin))));
+}
+
+void FormulaEditor::mouseDown (const juce::MouseEvent& e)
+{
+    // Cmd-click (Ctrl-click on Windows) on a name: its help page. Anything else is a normal click.
+    if (e.mods.isCommandDown() && ! e.mods.isPopupMenu() && commandClickAt (getTextIndexAt (e.getPosition())))
+        return;
+    juce::TextEditor::mouseDown (e);
+}
+
+void FormulaEditor::mouseUp (const juce::MouseEvent& e)
+{
+    juce::TextEditor::mouseUp (e);
+    updateAssist();
+}
+
+void FormulaEditor::focusGained (FocusChangeType t)
+{
+    juce::TextEditor::focusGained (t);
+    if (assist != nullptr)
+        assist->fieldFocusGained (*this);
+}
+
+void FormulaEditor::focusLost (FocusChangeType t)
+{
+    juce::TextEditor::focusLost (t);
+    if (assist != nullptr)
+        assist->fieldFocusLost (*this);
+}
+
+void FormulaEditor::updateAssist()
+{
+    if (assist != nullptr)
+        assist->update (*this);
+}
+
+void FormulaEditor::insertTextAtCaret (const juce::String& t)
+{
+    juce::TextEditor::insertTextAtCaret (t);
+    updateAssist();
+}
+
+void FormulaEditor::replaceRange (juce::Range<int> range, const juce::String& text, int caretFromEnd)
+{
+    setHighlightedRegion (range);
+    juce::TextEditor::insertTextAtCaret (text);
+    setCaretPosition (getCaretPosition() - caretFromEnd);
+    if (onTouched)
+        onTouched();
+    updateAssist();
 }
 
 bool FormulaEditor::keyPressed (const juce::KeyPress& k)
 {
     if (onShortcut && onShortcut (k))
         return true;
+    if (assist != nullptr && assist->handleKey (*this, k))
+        return true;
     if (onTouched)
         onTouched();
-    return juce::TextEditor::keyPressed (k);
+    const bool handled = juce::TextEditor::keyPressed (k);
+    updateAssist();  // the caret may have moved without a change of the text
+    return handled;
 }
 
 // ------------------------------------------------------------------------------------------------ StatusDot
@@ -171,6 +316,12 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::SlotId id, std::function<void (const sqn
     : proc (p), id_ (id), reportError (std::move (re)), showHelp (std::move (sh)), showStatus (std::move (ss))
 {
     formula.onShortcut = std::move (shortcut);
+    formula.slotInfo = [this]
+    {
+        const auto& d = proc.session().document();
+        const int i = d.slotIndex (id_);
+        return FormulaEditor::SlotInfo { i >= 0 ? d.slots[static_cast<size_t> (i)].role : sqn::Role::Osc, juce::jmax (0, i) };
+    };
     role.onChange = [this]
     {
         if (! refreshing)
@@ -270,7 +421,7 @@ void SlotRow::applyTexts()
 {
     role.clear (juce::dontSendNotification);
     for (auto r : kRoles)
-        role.addItem (roleText (r), static_cast<int> (r) + 1);
+        role.addItem (roleDisplayName (r), static_cast<int> (r) + 1);
     oversample.clear (juce::dontSendNotification);
     oversample.addItem (tr (Text::slot_os_auto), 1);
     oversample.addItem (tr (Text::slot_os_off), 2);
@@ -503,6 +654,13 @@ SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResul
     addAndMakeVisible (add);
 }
 
+void SlotList::setAssist (FormulaAssist* a)
+{
+    assist = a;
+    for (auto* r : rows)
+        r->formulaField().assist = a;
+}
+
 void SlotList::applyTexts()
 {
     add.setButtonText (tr (Text::slots_add));
@@ -536,7 +694,10 @@ void SlotList::refresh()
         flush();
         rows.clear();
         for (const auto& s : d.slots)
+        {
             addAndMakeVisible (rows.add (new SlotRow (proc, s.id, reportError, showHelp, shortcut, showStatus)));
+            rows.getLast()->formulaField().assist = assist;
+        }
     }
     for (auto* r : rows)
         r->refresh();

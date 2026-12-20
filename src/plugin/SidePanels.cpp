@@ -328,11 +328,17 @@ void ParamControl::refresh()
                 boundMacro = b.macro;
                 shown = b.lo + d.macros[static_cast<size_t> (b.macro)].value * (b.hi - b.lo);  // what the knob reads now
                 band.setState (pd.min, pd.max, b.lo, b.hi, d.macros[static_cast<size_t> (b.macro)].value);
-                band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }));
-                slider.setTooltip (tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }));
+                // The macro wins: the knob's own host automation is ignored while it is bound (Maxx, 20.12.2026). Say so on the row.
+                const auto paused = tr (Text::param_automation_paused, { { "macro", macroTitle (b.macro) } });
+                band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
+                slider.setTooltip (tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
+                range.setTooltip (paused);
             }
     if (boundMacro < 0)
+    {
         slider.setTooltip (tr (Text::param_slider_tooltip));
+        range.setTooltip ({});
+    }
     slider.setEnabled (boundMacro < 0);
     slider.setValue (shown, juce::dontSendNotification);
     const bool bandWas = band.isVisible();

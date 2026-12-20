@@ -20,6 +20,8 @@ Live lädt ein kleines **Remote Script** `SQN_Test` (abgeleitet von MidiBakery).
    `run.py` findet die Racks dort selbst, lädt sie und spricht das Plugin als Gerät 0 → Kette 0 → Gerät 0 an. Fehlt das Rack, oder zeigt das Plugin darin nur „Device On“, lädt es das nackte Plugin und meldet die Parameter-Schritte als `manuell`. Im Report steht unter „Ladeweg“, welcher Weg benutzt wurde. `python3 tools/live-test/run.py --list-params` zeigt, was Live im Rack liefert.
 **Live neu starten** (nach einer Plugin-Installation oder einer Änderung an SQN_Test, denn Live behält beides bis zum Neustart im Speicher): `tools/live-test/restart_live.sh`. Es beendet Live, beantwortet „Save changes?“ mit **Don't Save** und die Frage nach den temporären Aufnahmen mit **Delete**, und startet Live wieder. Nur für Test-Sets gedacht. Das Terminal braucht dafür das Bedienungshilfen-Recht.
 
+**Alles in einem Lauf:** `tools/live-test/cycle.sh` führt Konfigurieren, Bauen, `ctest`, Installation von VST3 und AU, `codesign`, `auval`, Live-Neustart und `run.py` nacheinander aus und bricht beim ersten Fehler ab (dann steht die volle Ausgabe des Schritts im Terminal). Mit `--no-build` nur installieren (ohne cmake und ctest), mit `--no-live` ohne Live-Neustart und ohne Live-Lauf. Auch hier gilt: nur Test-Sets, Live wird ohne Speichern beendet.
+
 ## Lauf
 
 ```sh

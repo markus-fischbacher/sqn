@@ -16,6 +16,7 @@ Live <- SQN_Test (Remote Script, inside Live) <-- 127.0.0.1:47691 + token -- run
 tools/live-test/install.sh                     # symlink into ~/Music/Ableton/User Library/Remote Scripts
 # Live > Settings > Link, Tempo & MIDI > Control Surface: SQN_Test (Input/Output: None)
 tools/live-test/restart_live.sh               # quit Live (Don't Save, delete temp recordings), start again
+tools/live-test/cycle.sh                       # all of it: build, ctest, install VST3+AU, codesign, auval, restart Live, run.py (--no-build, --no-live)
 python3 tools/live-test/run.py --dry-run       # connection, plugin found?
 python3 tools/live-test/run.py                 # the run
 python3 tools/live-test/run.py --formats VST3 --save-reopen

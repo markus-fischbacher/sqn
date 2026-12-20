@@ -53,10 +53,10 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 
 | Paket | Stand | PRs |
 | --- | --- | --- |
-| 1 Specs | offen | – |
-| 2 Morph und XY-Pad | offen | – |
-| 3 Themes | offen | – |
-| 4 Texte und Sprache | offen | – |
+| 1 Specs | erledigt (freigegeben 20.12.2026) | #66, #67 |
+| 2 Morph und XY-Pad | erledigt (Live-Test der Automation von `morph1`–`morph4` steht aus) | #69 |
+| 3 Themes | erledigt (Schriften OFL 1.1 geprüft) | #68 |
+| 4 Texte und Sprache | erledigt (auch 400/800 ms Formelübernahme) | #70 |
 | 5 Einfach-Ansicht | offen | – |
 | 6 Formeleditor | offen | – |
 | 7 Kurvenanzeige | offen | – |

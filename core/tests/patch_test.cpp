@@ -99,7 +99,11 @@ Document richDoc() {
     d.knobs[2].def = 3.0f;
     d.knobs[4].value = -0.0f;
     d.knobs[5].value = 1e-40f;  // denormal
+    d.knobs[63].min = -1e6f;
+    d.knobs[63].max = 1e6f;
     d.knobs[63].value = -999999.5f;
+    d.knobs[2].min = -5.0f;
+    d.knobs[2].max = 123.5f;
     d.macros[0].value = 0.3f;
     d.macros[0].def = 0.7f;
     d.macros[7].name = "Big \xC3\xB6";
@@ -157,7 +161,7 @@ void testRoundTrip() {
     // Stable text: spot check the layout the spec shows.
     const std::string k = serializePatch(fromPatchDef(kickPatch()));
     CHECK(k.rfind("{\n  \"format\": \"sqn-patch\",\n  \"formatVersion\": 1,\n  \"languageVersion\": 1,\n  \"name\": \"kick\",\n  \"settings\": {\n", 0) == 0);
-    CHECK(k.find("    \"k1\": {\"value\": 3, \"default\": 3}") != std::string::npos);
+    CHECK(k.find("    \"k1\": {\"value\": 3, \"default\": 3, \"min\": 0, \"max\": 10}") != std::string::npos);
     // Ids survive (they are content): a document with non-contiguous ids.
     Document d = fromPatchDef(bassPatch());
     Session s(d);
@@ -178,6 +182,8 @@ void testExactFloats() {
     int tested = 0;
     for (int round = 0; round < 400; ++round) {
         for (ParamDoc& p : d.knobs) {
+            p.min = -kMaxKnobAbs;
+            p.max = kMaxKnobAbs;
             float f;
             do {
                 const uint32_t b = static_cast<uint32_t>(next());
@@ -350,6 +356,16 @@ void testMalformed() {
     expect("knob float overflow", replace(kBase, "\"slots\"", "\"knobs\": {\"k1\": {\"value\": 3.5e38}}, \"slots\""), "SQN-F014");
     expect("knob string NaN", replace(kBase, "\"slots\"", "\"knobs\": {\"k1\": {\"value\": \"NaN\"}}, \"slots\""), "SQN-F013");
     expect("knob null", replace(kBase, "\"slots\"", "\"knobs\": {\"k1\": {\"value\": null}}, \"slots\""), "SQN-F013");
+    expect("knob value outside its range", replace(kBase, "\"slots\"", "\"knobs\": {\"k1\": {\"min\": 0, \"max\": 1, \"value\": 2}}, \"slots\""), "SQN-C011");
+    expect("knob without range gets a fitting one", replace(kBase, "\"slots\"", "\"knobs\": {\"k1\": {\"value\": 36, \"default\": -2}}, \"slots\""), "");
+    {
+        const ParseResult r = parsePatch(replace(kBase, "\"slots\"", "\"knobs\": {\"k1\": {\"value\": 36, \"default\": -2}}, \"slots\""));
+        CHECK(r.ok && r.doc.knobs[0].min == -10.0f && r.doc.knobs[0].max == 100.0f && r.doc.knobs[0].value == 36.0f && r.doc.knobs[0].def == -2.0f);
+    }
+    expect("knob range ok", replace(kBase, "\"slots\"", "\"knobs\": {\"k1\": {\"min\": -5, \"max\": 5, \"value\": 2}}, \"slots\""), "");
+    expect("knob range min >= max", replace(kBase, "\"slots\"", "\"knobs\": {\"k1\": {\"min\": 1, \"max\": 1}}, \"slots\""), "SQN-C022");
+    expect("macro with a range", replace(kBase, "\"slots\"", "\"macros\": {\"m1\": {\"min\": 1}}, \"slots\""), "");  // unknown field: warning only
+    expect("dangling binding", replace(kBase, "\"slots\"", "\"bindings\": [{\"id\": 5, \"slot\": 1, \"ordinal\": 65541, \"knob\": \"k1\"}], \"slots\""), "");
     expect("macro above 1", replace(kBase, "\"slots\"", "\"macros\": {\"m1\": {\"value\": 1.5}}, \"slots\""), "SQN-F014");
     expect("macro name too long", replace(kBase, "\"slots\"", "\"macros\": {\"m1\": {\"name\": \"" + std::string(15, 'a') + "\"}}, \"slots\""), "SQN-C008");
     expect("setting out of range", replace(kBase, "\"slots\"", "\"settings\": {\"polyphony\": 99}, \"slots\""), "SQN-F014");

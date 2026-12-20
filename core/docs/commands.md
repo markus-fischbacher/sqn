@@ -208,7 +208,7 @@ constants it would lose (SQN-C024); the plugin shows it for automated knobs.
 
 `Session::save()` returns the document as `.sqnpatch` JSON, `Session::loadFromBytes(bytes, &warnings)` parses it strictly
 (`parsePatch`, errors `SQN-F`/`SQN-C`, unknown fields are warnings `SQN-F015`) and then calls `load()`, so formulas are compiled
-and published synchronously. Format: `docs/SPEC-patchformat-v1.0.md`. How the plugin uses it (not wired yet): `getStateInformation`
+and published synchronously. Format: `docs/SPEC-patchformat-v1.0.md`. How the plugin uses it (`src/plugin/PluginProcessor.cpp`): `getStateInformation`
 writes `save()` into the host block as is; `setStateInformation` calls `loadFromBytes()` on the message thread (empty block = keep
 the default patch); a failed load keeps the current patch and shows the error with its help page. The file dialog does the same
 with file bytes. Presets: `presets/reference/*.sqnpatch` are exactly `serializePatch(fromPatchDef(...))` of the reference patches

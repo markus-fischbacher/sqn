@@ -30,7 +30,7 @@ Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
 | `languageVersion` | ganze Zahl ab 1 | ja | Nach welcher Formelsprache die Formeln gelesen werden. |
 | `name` | Text, bis 64 Zeichen | nein (leer) | Patch-Name. |
 | `meta` | Objekt | nein | Freier Text, wird nie ausgeführt: `author` (64), `description` (1024, darf Zeilenumbrüche haben), `licence` (64), `tags` (Liste, höchstens 16 Texte zu je 32 Zeichen). Es wird nur geschrieben, was nicht leer ist. |
-| `settings` | Objekt | nein | Zahlen nach Namen: `unison`, `unison_detune_cents`, `unison_width`, `filter_resonance`, `polyphony`, `voice_mode`, `glide_time`, `pitch_bend_range`, `tuning_a4`, `filter_type`, später weitere. Fehlt eine, gilt ihr Standardwert. Bereiche wie in den Befehlen; ganzzahlige Einstellungen müssen ganze Zahlen sein. |
+| `settings` | Objekt | nein | Zahlen nach Namen: `unison`, `unison_detune_cents`, `unison_width`, `filter_resonance`, `polyphony`, `voice_mode`, `glide_time`, `pitch_bend_range`, `tuning_a4`, `filter_type`, `master_gain_db`, `limiter_ceiling_db`, später weitere. Fehlt eine, gilt ihr Standardwert. Bereiche wie in den Befehlen; ganzzahlige Einstellungen müssen ganze Zahlen sein. |
 | `slots` | Liste, höchstens 8 | ja | Ein Objekt pro Slot, in Reihenfolge von links (s1) nach rechts. |
 | `knobs` | Objekt | nein | Nur Regler, die nicht „0, Standard 0, ohne Namen“ sind. Schlüssel `k1` bis `k64`. |
 | `macros` | Objekt | nein | Wie `knobs`, Schlüssel `m1` bis `m8`, Werte 0 bis 1. |
@@ -38,9 +38,9 @@ Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
 
 **Slot:** `id` (stabile Zahl 1 bis 1 000 000 000, bleibt beim Verschieben, **Pflicht**, weil Bindungen und Tonhöhen-Quellen darauf zeigen), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`; **Pflicht**), `formula` (Text, **Pflicht**, auch mit Fehlern erlaubt: sie werden beim Kompilieren gemeldet, nicht beim Laden), `name` (nur wenn nicht leer), `pitchSource` (Slot-`id`, nur Osc, fehlt = 0), `oversample` (0 = automatisch, 1, 2, 4, 8; fehlt = 0), `adaa` (`false`; fehlt = `true`).
 
-**Regler/Macro:** `{"value": x, "default": y, "name": "…"}`. Der Schreiber schreibt `value` und `default` immer, `name` nur wenn nicht leer. Beim Lesen nimmt ein fehlendes von beiden den Wert des anderen, beide fehlen = 0. Regler: −1 000 000 bis 1 000 000, Name bis 14 Zeichen.
+**Regler/Macro:** `{"value": x, "default": y, "min": a, "max": b, "name": "…"}`. Der Schreiber schreibt `value` und `default` immer, `min` und `max` nur bei Reglern mit einem anderen Bereich als 0 bis 1 (Macros haben immer 0 bis 1 und kein `min`/`max`), `name` nur wenn nicht leer. Beim Lesen nimmt ein fehlendes von `value`/`default` den Wert des anderen, beide fehlen = 0. **Fehlen `min` und `max` bei einem Regler** (handgeschriebene Datei), wählt SQN einen runden Bereich, der Wert und Standard enthält (wie beim Übernehmen einer Zahl aus der Formel, `rangeFor`). Regler-Grenzen: −1 000 000 bis 1 000 000, `min` < `max`, Wert und Standard liegen im Bereich (sonst `SQN-C011`/`SQN-C022`), Name bis 14 Zeichen. **Warum der Bereich in der Datei steht:** Der Host sieht Regler als 0..1 und bildet linear auf `min`..`max` ab; ohne Bereich würde dieselbe Datei in der Automation anders klingen.
 
-**Bindung:** `id`, `slot` (Slot-`id`), `ordinal` (die wievielte Zahl der Formel, von 0 links nach rechts), `knob` (Text `"k1"` bis `"k64"`).
+**Bindung:** `id`, `slot` (Slot-`id`), `ordinal` (die wievielte Zahl der Formel, von 0 links nach rechts; **65536 + `id`** heißt: die Zahl ist aus der Formel verschwunden, die Bindung bleibt „hängend“, damit keine Automation still verloren geht), `knob` (Text `"k1"` bis `"k64"`).
 
 **Regel „fehlt = Standard“:** Alles Optionale wird nur geschrieben, wenn es vom Standard abweicht. **Warum:** kürzere Dateien, kleinere Diffs, und neue optionale Felder ändern alte Dateien nicht.
 
@@ -148,7 +148,7 @@ CommandResult Session::loadFromBytes(std::string_view, std::vector<Diagnostic>* 
 std::string Session::save() const;
 ```
 
-Das Plugin ruft `save()` in `getStateInformation` und `loadFromBytes()` in `setStateInformation` (Nachrichten-Thread; ein leerer Block = neue Instanz, Standard-Patch behalten). Die Datei-Auswahl der Oberfläche liest Bytes, ruft `loadFromBytes` und zeigt den Fehler samt Hilfeseite. Details: `core/docs/commands.md`.
+Das Plugin (`src/plugin/PluginProcessor.cpp`) ruft `save()` in `getStateInformation` und `loadFromBytes()` in `setStateInformation` (Nachrichten-Thread; ein leerer Block = neue Instanz, Standard-Patch behalten). Nach dem Laden schiebt der Dokument-Listener die geladenen Werte in die Host-Parameter, ohne Undo-Schritt. Die Datei-Auswahl der Oberfläche liest Bytes, ruft `loadFromBytes` und zeigt den Fehler samt Hilfeseite. Details: `core/docs/commands.md`.
 
 ## 10. Entscheidungen, die Maxx prüfen sollte
 

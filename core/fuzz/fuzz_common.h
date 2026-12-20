@@ -496,6 +496,8 @@ inline Document randomDocument(Rng& r, Gen& gen) {
         if (src < 0 || d.slots[static_cast<size_t>(src)].role != Role::Pitch) sd.pitchSource = 0;
     }
     for (ParamDoc& k : d.knobs) {
+        k.min = -kMaxKnobAbs;
+        k.max = kMaxKnobAbs;
         k.value = std::clamp(k.value, -kMaxKnobAbs, kMaxKnobAbs);
         k.def = r.chance(50) ? k.value : r.pick(kV);
         if (r.chance(20)) k.name = r.pick(kText);

@@ -14,7 +14,7 @@ using json::Value;
 using Type = Value::Type;
 
 constexpr int64_t kMaxId = 1000000000;  // ids stay far from uint32 overflow
-constexpr int kMaxOrdinal = 1000000;
+constexpr int64_t kMaxOrdinal = kMaxId + kDanglingOrdinal;  // dangling bindings sit at kDanglingOrdinal + id
 
 const char* roleKey(Role r) {
     switch (r) {
@@ -47,12 +47,13 @@ void textField(std::string& o, int ind, const char* k, const std::string& v, boo
     o += last ? "\n" : ",\n";
 }
 
-void writeParams(std::string& o, const char* name, const char* prefix, const ParamDoc* p, size_t n) {
+void writeParams(std::string& o, const char* name, const char* prefix, const ParamDoc* p, size_t n, bool macro_) {
     indent(o, 1);
     key(o, name);
     std::vector<size_t> used;
     for (size_t i = 0; i < n; ++i)
-        if (p[i].value != 0.0f || std::signbit(p[i].value) || p[i].def != 0.0f || std::signbit(p[i].def) || !p[i].name.empty()) used.push_back(i);
+        if (p[i].value != 0.0f || std::signbit(p[i].value) || p[i].def != 0.0f || std::signbit(p[i].def) || !p[i].name.empty() || p[i].min != 0.0f || p[i].max != 1.0f)
+            used.push_back(i);
     if (used.empty()) {
         o += "{}";
         return;
@@ -66,6 +67,12 @@ void writeParams(std::string& o, const char* name, const char* prefix, const Par
         json::writeFloat(o, d.value);
         o += ", \"default\": ";
         json::writeFloat(o, d.def);
+        if (macro_ ? false : (d.min != 0.0f || d.max != 1.0f)) {
+            o += ", \"min\": ";
+            json::writeFloat(o, d.min);
+            o += ", \"max\": ";
+            json::writeFloat(o, d.max);
+        }
         if (!d.name.empty()) {
             o += ", \"name\": ";
             json::writeString(o, d.name);
@@ -156,14 +163,23 @@ struct Loader {
             const Value& e = m.second;
             if (!needType(&e, Type::Object, p)) return false;
             ParamDoc& d = out[idx];
+            if (prefix == 'k') {  // macros have the fixed range 0..1
+                if (const Value* x = e.find("min"); x && !getFloat(x, p + ".min", lo, hi, d.min)) return false;
+                if (const Value* x = e.find("max"); x && !getFloat(x, p + ".max", lo, hi, d.max)) return false;
+            }
             const Value* val = e.find("value");
             const Value* def = e.find("default");
             if (val && !getFloat(val, p + ".value", lo, hi, d.value)) return false;
             if (def && !getFloat(def, p + ".default", lo, hi, d.def)) return false;
+            if (prefix == 'k' && !e.find("min") && !e.find("max")) {  // hand-written or older file: pick a round range that fits
+                const ParamDoc rv = rangeFor(d.value), rd = rangeFor(def ? d.def : d.value);
+                d.min = std::min(rv.min, rd.min);
+                d.max = std::max(rv.max, rd.max);
+            }
             if (!def) d.def = d.value;  // hand-written files: a missing one of the two takes the other
             if (!val && def) d.value = d.def;
             if (const Value* nm = e.find("name"); nm && !getString(nm, p + ".name", d.name)) return false;
-            unknown(e, p, {"value", "default", "name"});
+            unknown(e, p, prefix == 'k' ? std::initializer_list<const char*>{"value", "default", "name", "min", "max"} : std::initializer_list<const char*>{"value", "default", "name"});
         }
         return true;
     }
@@ -350,9 +366,9 @@ std::string serializePatch(const Document& d) {
         }
         indent(o, 1), o += "],\n";
     }
-    writeParams(o, "knobs", "k", d.knobs.data(), d.knobs.size());
+    writeParams(o, "knobs", "k", d.knobs.data(), d.knobs.size(), false);
     o += ",\n";
-    writeParams(o, "macros", "m", d.macros.data(), d.macros.size());
+    writeParams(o, "macros", "m", d.macros.data(), d.macros.size(), true);
     o += ",\n";
     indent(o, 1), key(o, "bindings");
     if (d.bindings.empty()) o += "[]\n";

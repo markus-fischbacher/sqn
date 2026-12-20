@@ -62,3 +62,30 @@ Was die Tests nicht erreichen: echtes Aussehen, Tastatur und Fokus im Host, Maus
 | --- | --- | --- | --- | --- |
 | 5.1 | Mauszeiger über eine Auswahlbox (z. B. Modus), Mausrad drehen | Die Auswahl ändert sich **nicht**, das Rad scrollt das Fenster | | |
 | 5.2 | Auswahlbox anklicken und eine Zeile wählen | Funktioniert wie gewohnt | | |
+
+## 6. Standalone-App (Paket 10)
+
+Die App liegt im Build unter `src/plugin/sqn_plugin_artefacts/Release/Standalone/Sine Qua Non.app`. Mit `SQN_DEV_TOOLS=ON` gebaut hat sie auch das Testfenster (Zahnrad-Menü).
+
+| Nr | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 6.1 | App starten, ohne Anleitung: Ausgang wählen, auf der Computertastatur spielen (A S D F G H J K L, W E T Z U) | Beim ersten Start erscheint die Vorlagen-Auswahl, Tasten klingen sofort, die Bildschirm-Klaviatur leuchtet mit | | |
+| 6.2 | App mit abgezogenem Audiogerät oder ohne MIDI-Gerät starten | Kein Absturz; Knopf „Kein Audioausgang gewählt“ führt zu den Einstellungen | | |
+| 6.3 | Audio und MIDI öffnen: Ausgang, Samplerate, Puffergröße wählen, App beenden und neu starten | Auswahl bleibt erhalten; die Texte des Dialogs sind in der gewählten Sprache | | |
+| 6.4 | Kopfhörer oder USB-Interface im Betrieb abziehen und wieder anstecken | Kein Absturz, Meldung in der Statuszeile; nach dem Anstecken wieder Ton oder Weg über „Audio und MIDI“ | | |
+| 6.5 | Beim ersten Start prüfen, ob macOS nach dem Mikrofon fragt | Es fragt nicht | | |
+| 6.6 | Tippen in einem Formelfeld (z. B. `a`, `s`, `d`) | Es erscheinen Buchstaben, es klingt kein Ton; danach Klick auf den Hintergrund, Tasten spielen wieder | | |
+| 6.7 | Y und X drücken; Schalter „Computertastatur“ aus und an | Oktave ändert sich (Anzeige); aus: Tasten spielen nicht mehr | | |
+| 6.8 | Leertaste drücken, Taste spielen und loslassen, Leertaste noch mal | Ton hält, solange „Halten“ an ist; Schalter folgt der Leertaste | | |
+| 6.9 | Mod-Schieber ziehen (mit einem Patch, der `modwheel` liest); Pitch-Rad ziehen und loslassen | Klang folgt dem Schieber; Pitch federt zurück | | |
+| 6.10 | Tempo auf 100 BPM stellen, „Start“ drücken, später „Stopp“ | Beat-Anzeige zählt bei Start ab 0 im Tempo, bleibt nach Stopp nicht stehen; ein Arpeggio-Preset folgt dem Tempo | | |
+| 6.11 | Fünfmal im Takt auf „Tap“ klicken | Tempo übernimmt den Takt; nach 2 s Pause beginnt eine neue Reihe | | |
+| 6.12 | Rechtsklick auf Macro M1: „MIDI-Learn“, dann Regler am Controller bewegen | Statuszeile nennt den Controller; Macro folgt dem Regler; nach Neustart gilt die Zuordnung noch | | |
+| 6.13 | Rechtsklick auf M1: „MIDI-Zuordnung löschen“; Zahnrad: „Alle MIDI-Zuordnungen löschen“ | Regler bewegt das Macro nicht mehr | | |
+| 6.14 | Esc während MIDI-Learn | „MIDI-Learn abgebrochen“, nichts zugeordnet | | |
+| 6.15 | „Aufnehmen“, spielen, „Aufnahme stoppen“ | Datei `SQN …wav` in `~/Musik/Sine Qua Non`; Name in der Statuszeile; in einem Audioprogramm 24 Bit, stereo, klingt wie gehört | | |
+| 6.16 | Aufnahme-Ordner im Zahnrad-Menü ändern, erneut aufnehmen | Datei liegt im gewählten Ordner | | |
+| 6.17 | Samplerate im Dialog „Audio und MIDI“ während der Aufnahme ändern | Aufnahme endet mit Meldung, Datei ist abspielbar | | |
+| 6.18 | Zahnrad: „Über Sine Qua Non …“ | Name, Version, Commit, Quellcode-Link, Lizenz | | |
+| 6.19 | Sprache auf English stellen | Leiste, Klaviatur, Menüs und Auswahldialog wechseln sofort (Dialog beim nächsten Öffnen) | | |
+| 6.20 | Entwickler-Build: Zahnrad-Menü „Testfenster“ öffnen | Testfenster erscheint vor der App und schreibt ins Protokoll | | |

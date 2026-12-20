@@ -2,6 +2,7 @@
 
 #include "HelpPages.h"
 #include "TestWindow.h"
+#include "UserSettings.h"
 #include "sqn/reference_catalog.h"
 
 namespace ui
@@ -80,6 +81,17 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 
     title.setText ("Sine Qua Non", juce::dontSendNotification);
 
+    if (proc.appMode())
+    {
+        keyboardVisible = ui::UserSettings::get ("app_show_keyboard", "1") != "0";
+        appBarPtr = std::make_unique<ui::AppBar> (proc, [this] (const juce::String& t) { showMessage (t); }, [this] { openAudioSettings(); });
+        appKeys = std::make_unique<ui::AppKeyboard> (proc);
+        appKeys->setVisible (keyboardVisible);
+        addAndMakeVisible (*appBarPtr);
+        addChildComponent (*appKeys);
+        appKeys->setVisible (keyboardVisible);
+    }
+
     presetButton.onClick = [this] { presetMenu(); };
     undoButton.onClick = [this] { undo(); };
     redoButton.onClick = [this] { redo(); };
@@ -121,6 +133,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     refreshNow();
     if (proc.startChoicePending())
         openTemplatePicker();
+    if (appBarPtr != nullptr && appBarPtr->showsNoAudio())
+        showMessage (ui::tr (ui::Text::app_no_audio));  // the first start without a device: the way to the settings is the button
 
     setResizable (true, true);
     setResizeLimits (800, 500, 4000, 3000);
@@ -141,6 +155,9 @@ SqnEditor::~SqnEditor()
     proc.session().removeListener (this);
     picker.reset();
     helpOverlay.reset();
+    audioPanel.reset();
+    appKeys.reset();  // releases every note and the pedal
+    appBarPtr.reset();
     setLookAndFeel (nullptr);
 }
 
@@ -207,6 +224,7 @@ void SqnEditor::resized()
 
     r.removeFromBottom (30);
     layoutFooter();
+    layoutApp (r);
 
     auto right = r.removeFromRight (juce::jlimit (340, 440, getWidth() * 36 / 100));
     tabs.setBounds (right.reduced (4));
@@ -216,6 +234,18 @@ void SqnEditor::resized()
         helpOverlay->setBounds (getLocalBounds());
     if (picker != nullptr)
         picker->setBounds (getLocalBounds());
+    if (audioPanel != nullptr)
+        audioPanel->setBounds (getLocalBounds());
+}
+
+void SqnEditor::layoutApp (juce::Rectangle<int>& area)
+{
+    if (appBarPtr == nullptr)
+        return;
+    area.removeFromTop (3);  // the theme's decoration line stays visible above the bar
+    appBarPtr->setBounds (area.removeFromTop (ui::AppBar::kHeight));
+    if (keyboardVisible)
+        appKeys->setBounds (area.removeFromBottom (ui::AppKeyboard::kHeight));
 }
 
 // Status line, help button and cost message. The only part refreshStatus() has to re-lay out.
@@ -376,6 +406,7 @@ void SqnEditor::timerCallback()
     if (errorsWereHeld && ! held)
         refreshStatus();  // the delay is over: the errors show now
     errorsWereHeld = held;
+    appTick();
     meter.update (proc.takePeak(), 1.0f / 30.0f);
     if (sizeShownUntil > 0.0)
     {
@@ -432,6 +463,12 @@ void SqnEditor::languageChanged()
         picker->retext();
     if (helpOverlay != nullptr)
         helpOverlay->retext();
+    if (appBarPtr != nullptr)
+        appBarPtr->retext();
+    if (appKeys != nullptr)
+        appKeys->retext();
+    if (audioPanel != nullptr)
+        audioPanel->retext();
     transient = {};  // a message in the old language would stay for seconds
     transientHasDiag = false;
     updateThemeButton();
@@ -459,6 +496,17 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
     m.addItem (1, ui::tr (ui::Text::settings_language_de), true, current == ui::LangChoice::De);
     m.addItem (2, ui::tr (ui::Text::settings_language_en), true, current == ui::LangChoice::En);
     m.addItem (3, ui::tr (ui::Text::settings_language_system), true, current == ui::LangChoice::System);
+    if (proc.appMode())
+    {
+        m.addSeparator();
+        m.addItem (10, ui::tr (ui::Text::app_menu_audio));
+        m.addItem (11, ui::tr (ui::Text::app_menu_record_folder));
+        m.addItem (12, ui::tr (ui::Text::app_menu_computer_keys), true, appKeys != nullptr && appKeys->computerKeys());
+        m.addItem (13, ui::tr (ui::Text::app_menu_show_keyboard), true, keyboardVisible);
+        m.addItem (14, ui::tr (ui::Text::app_menu_clear_midi), proc.app().learn.map().size() > 0);
+        m.addSeparator();
+        m.addItem (15, ui::tr (ui::Text::app_menu_about));
+    }
 #if defined(SQN_DEV_TOOLS)
     m.addSeparator();
     m.addItem (100, ui::tr (ui::Text::testwin_menu_open));
@@ -474,6 +522,22 @@ void SqnEditor::applySettingsChoice (int id)
         ui::setLangChoice (ui::LangChoice::En);
     else if (id == 3)
         ui::setLangChoice (ui::LangChoice::System);
+    else if (id == 10)
+        openAudioSettings();
+    else if (id == 11 && appBarPtr != nullptr)
+        appBarPtr->chooseRecordFolder();
+    else if (id == 12 && appKeys != nullptr)
+        appKeys->setComputerKeys (! appKeys->computerKeys());
+    else if (id == 13)
+        setKeyboardShown (! keyboardVisible);
+    else if (id == 14)
+    {
+        proc.app().learn.map().clearAll();
+        proc.storeMidiLearnMap();
+        showMessage (ui::tr (ui::Text::app_learn_all_cleared));
+    }
+    else if (id == 15)
+        showAbout();
 #if defined(SQN_DEV_TOOLS)
     else if (id == 100)
         ui::dev::TestWindow::show();
@@ -625,12 +689,30 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
         learn.set (-1);
         return true;
     }
+    if (audioPanel != nullptr && k == juce::KeyPress::escapeKey)
+    {
+        closeAudioSettings();
+        return true;
+    }
+    if (proc.appMode() && k == juce::KeyPress::escapeKey && proc.app().learn.isLearning())
+    {
+        proc.app().learn.cancelLearn();
+        appTick();
+        return true;
+    }
+    if (appKeys != nullptr && audioPanel == nullptr && appKeys->handleKeyPress (k))
+        return true;  // the computer keyboard plays (a text field with focus never gets here: it keeps its keys)
     if (helpOverlay != nullptr && k == juce::KeyPress::escapeKey)
     {
         closeHelp();
         return true;
     }
     return handleShortcut (k);
+}
+
+bool SqnEditor::keyStateChanged (bool)
+{
+    return appKeys != nullptr && appKeys->pollKeys();
 }
 
 void SqnEditor::undo()
@@ -882,3 +964,77 @@ void SqnEditor::saveFile()
 }
 
 juce::AudioProcessorEditor* createSqnEditor (SqnProcessor& p) { return new SqnEditor (p); }
+
+// ------------------------------------------------------------------------------------------------ standalone app
+
+void SqnEditor::openAudioSettings()
+{
+    if (appBarPtr == nullptr || audioPanel != nullptr)
+        return;
+    audioPanel = std::make_unique<ui::AudioSettingsPanel> (proc, [this] { return appBarPtr->recordFolder().getFullPathName(); },
+                                                           [this] { appBarPtr->chooseRecordFolder(); }, [safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->closeAudioSettings(); });
+    addAndMakeVisible (*audioPanel);
+    audioPanel->setBounds (getLocalBounds());
+    audioPanel->grabKeyboardFocus();
+}
+
+void SqnEditor::closeAudioSettings()
+{
+    audioPanel.reset();
+    grabKeyboardFocus();
+}
+
+void SqnEditor::setKeyboardShown (bool shown)
+{
+    keyboardVisible = shown;
+    ui::UserSettings::set ("app_show_keyboard", shown ? "1" : "0");
+    if (appKeys != nullptr)
+        appKeys->setVisible (shown);
+    resized();
+}
+
+// What the timer does in the app: keys that went up without the editor hearing it (the window lost the focus), and the MIDI learn messages.
+void SqnEditor::appTick()
+{
+    if (! proc.appMode())
+        return;
+    if (appKeys != nullptr)
+        appKeys->pollKeys();
+    auto& lr = proc.app().learn;
+    const bool learning = lr.isLearning();
+    if (learning && ! wasLearning)
+    {
+        learnTarget = lr.learningTarget();
+        learnChangesAtStart = lr.changeCount();
+        showMessage (ui::tr (ui::Text::app_learn_waiting, { { "control", proc.hostParamName (learnTarget) } }));
+        transientUntil = juce::Time::getMillisecondCounterHiRes() + 120000.0;  // stays until a controller moves or Esc
+    }
+    else if (! learning && wasLearning)
+    {
+        if (lr.changeCount() != learnChangesAtStart && lr.lastLearnedParam() == learnTarget)
+            showMessage (ui::tr (ui::Text::app_learn_done, { { "control", proc.hostParamName (learnTarget) }, { "cc", juce::String (lr.lastLearnedCc()) } }));
+        else
+            showMessage (ui::tr (ui::Text::app_learn_cancelled));
+    }
+    wasLearning = learning;
+}
+
+juce::String SqnEditor::aboutText()
+{
+#if defined(JucePlugin_VersionString)
+    const juce::String version = JucePlugin_VersionString;
+#else
+    const juce::String version = "0.1.0";
+#endif
+#if defined(SQN_GIT_COMMIT)
+    const juce::String commit = SQN_GIT_COMMIT;
+#else
+    const juce::String commit = "unknown";
+#endif
+    return ui::tr (ui::Text::app_about_text, { { "version", version }, { "commit", commit } });
+}
+
+void SqnEditor::showAbout()
+{
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::InfoIcon, ui::tr (ui::Text::app_about_title), aboutText(), ui::tr (ui::Text::app_settings_close), this), nullptr);
+}

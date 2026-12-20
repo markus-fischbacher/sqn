@@ -1,6 +1,7 @@
 // The simple editor (package 8): header with preset, undo/redo, master and meter; slot list on the left; macros, settings
 // and used knobs on the right; status line at the bottom. The patch canvas comes in Phase 2.
 #pragma once
+#include "AppUi.h"
 #include "FormulaAssist.h"
 #include "HelpPanel.h"
 #include "MorphPanel.h"
@@ -59,6 +60,7 @@ public:
     void paintOverChildren (juce::Graphics&) override;  // the size, shown briefly while the window is resized
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
+    bool keyStateChanged (bool isKeyDown) override;  // the app: a key of the computer keyboard went up
     void lookAndFeelChanged() override;
 
     // The same for the editor's shortcuts and for the text fields inside it.
@@ -109,6 +111,18 @@ public:
     juce::String themeButtonText() const { return themeButton.getButtonText(); }
     bool statusHelpVisible() const { return helpButton.isVisible(); }
 
+    // The standalone app's parts (null in a plug-in), the audio settings overlay and the about text. Tests drive them through these.
+    ui::AppBar* appBar() { return appBarPtr.get(); }
+    ui::AppKeyboard* appKeyboard() { return appKeys.get(); }
+    ui::AudioSettingsPanel* audioSettings() { return audioPanel.get(); }
+    void openAudioSettings();
+    void closeAudioSettings();
+    void setKeyboardShown (bool shown);
+    bool keyboardShown() const { return keyboardVisible; }
+    void appTick();  // what the timer does for the app (computer keys still down, MIDI learn messages); tests call it
+    void showAbout();
+    static juce::String aboutText();
+
 private:
     void documentChanged (const sqn::ChangeInfo&) override { triggerAsyncUpdate(); }
     void themeChanged() override;
@@ -126,6 +140,7 @@ private:
     void refreshStatus();
     void layoutSlots();
     void layoutFooter();
+    void layoutApp (juce::Rectangle<int>& area);  // the app bar and the keyboard strip take their rows from `area`
     void showMessage (const sqn::CommandResult&);
     void showMessage (const juce::String& text);
     void showStatusMessage (const juce::String& text, const sqn::Diagnostic* d);  // with a help page when there is a diagnostic
@@ -167,6 +182,13 @@ private:
 
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<ui::HelpPanel> helpOverlay;
+    std::unique_ptr<ui::AppBar> appBarPtr;
+    std::unique_ptr<ui::AppKeyboard> appKeys;
+    std::unique_ptr<ui::AudioSettingsPanel> audioPanel;
+    bool keyboardVisible = true;
+    bool wasLearning = false;
+    std::string learnTarget;
+    unsigned learnChangesAtStart = 0;
     sqn::Diagnostic statusHelp;
     bool statusHasHelp = false;
     bool errorsWereHeld = false;

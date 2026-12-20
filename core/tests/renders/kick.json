@@ -1,0 +1,17 @@
+{
+  "patch": "kick",
+  "script": "ref",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -6.3017,
+  "true_peak_dbfs": -6.3017,
+  "lufs_integrated": -16.2006,
+  "rms_dbfs": -21.5277,
+  "dc_left": -0.0036,
+  "dc_right": -0.0036,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "9e7f9d79ff714aef"
+}

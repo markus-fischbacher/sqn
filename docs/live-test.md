@@ -22,6 +22,8 @@ Live lädt ein kleines **Remote Script** `SQN_Test` (abgeleitet von MidiBakery).
 
 **Alles in einem Lauf:** `tools/live-test/cycle.sh` führt Konfigurieren, Bauen, `ctest`, Installation von VST3 und AU, `codesign`, `auval`, Live-Neustart und `run.py` nacheinander aus und bricht beim ersten Fehler ab (dann steht die volle Ausgabe des Schritts im Terminal). Mit `--no-build` nur installieren (ohne cmake und ctest), mit `--no-live` ohne Live-Neustart und ohne Live-Lauf. Auch hier gilt: nur Test-Sets, Live wird ohne Speichern beendet.
 
+**Testfenster:** `cycle.sh` konfiguriert mit `-DSQN_DEV_TOOLS=ON`. Dieser Build hat im Zahnrad-Menü den Eintrag „Testfenster öffnen“: ein kleines, eigenes Fenster, das immer vor dem Plugin bleibt, die Zeilen des neuesten `docs/TESTPROTOKOLL-phase*.md` mit ok/nok und Notiz zeigt (Datei wählbar, „Nur offene“) und Ergebnisse sofort in die Datei zurückschreibt (atomar; ändert jemand die Datei gleichzeitig, wird zusammengeführt, eine fremd geänderte Zeile wird nicht überschrieben und gemeldet). Schließen versteckt es nur. Von Hand bauen: `cmake -S . -B build/product -DSQN_DEV_TOOLS=ON`. CI und Releases bauen ohne den Schalter; `ctest` (`sqn_dev_tools_guard`) prüft, dass das Plugin dann nichts davon enthält.
+
 ## Lauf
 
 ```sh

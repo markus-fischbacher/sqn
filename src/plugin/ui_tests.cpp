@@ -7,6 +7,7 @@
 #include <fstream>
 
 #include "PluginEditor.h"
+#include "TestWindow.h"
 #include "HelpPages.h"
 #include "ThemeDraw.h"
 #include "UserSettings.h"
@@ -1955,6 +1956,72 @@ void languageTests()
 }
 }  // namespace
 
+#if defined(SQN_DEV_TOOLS)
+// The developer test window: always on top, shows the protocol rows, writes ok/nok and notes back, one window per process,
+// closing only hides it, a change of the file by somebody else is not overwritten.
+static void testWindowTests()
+{
+    const auto dir = juce::File (std::getenv ("SQN_USER_DIR")).getChildFile ("testwin-docs");
+    dir.deleteRecursively();
+    dir.createDirectory();
+    const juce::String doc = juce::String::fromUTF8 (
+        "# Testprotokoll Phase 1\n\n## A\n\n| Nr | Schritt | Erwartet | Ergebnis | Notiz |\n| -- | -- | -- | -- | -- |\n| 1.1 | alt | x | ok | |\n");
+    const juce::String doc2 = juce::String::fromUTF8 (
+        "# Testprotokoll Phase 2\n\nText \xc3\xa4\xc3\xb6\xc3\xbc bleibt.\n\n## Themes\n\n"
+        "| Nr  | Schritt            | Erwartet       | Ergebnis | Notiz |\n| --- | ------------------ | -------------- | -------- | ----- |\n"
+        "| 3.1 | Theme wechseln     | Farben \xc3\xa4ndern |          |       |\n"
+        "| 3.2 | Glow aus           | kein Leuchten  |          |       |\n");
+    CHECK (dir.getChildFile ("TESTPROTOKOLL-phase1.md").replaceWithText (doc));
+    const auto f2 = dir.getChildFile ("TESTPROTOKOLL-phase2.md");
+    CHECK (f2.replaceWithText (doc2));
+
+    CHECK (ui::dev::TestWindow::instance() == nullptr);
+    auto& w = ui::dev::TestWindow::show (dir);
+    pump (100);
+    CHECK (&w == ui::dev::TestWindow::instance());
+    CHECK (w.isAlwaysOnTop());
+    CHECK (w.isVisible());
+    CHECK (w.currentFile().getFileName() == "TESTPROTOKOLL-phase2.md");  // the newest one
+    CHECK (w.rowCount() == 2 && w.row (0).nr == "3.1");
+
+    w.setResult (0, "ok");  // saved at once
+    juce::String disk = f2.loadFileAsString();
+    CHECK (disk.contains ("| 3.1 | Theme wechseln     | Farben \xc3\xa4ndern | ok       |       |") || disk.contains (juce::CharPointer_UTF8 ("| ok ")));
+    CHECK (disk.startsWith ("# Testprotokoll Phase 2"));
+    CHECK (disk.contains (juce::CharPointer_UTF8 ("Text \xc3\xa4\xc3\xb6\xc3\xbc bleibt.")));
+    w.setNote (1, juce::CharPointer_UTF8 ("Leuchten bleibt \xc3\xbc" "brig"));
+    w.setResult (1, "nok");
+    w.flush();
+    disk = f2.loadFileAsString();
+    CHECK (disk.contains (juce::CharPointer_UTF8 ("Leuchten bleibt \xc3\xbc" "brig")) && disk.contains ("nok"));
+    CHECK (w.row (1).result == "nok" && w.row (0).result == "ok");
+
+    // somebody else edits the file while the window is open: the window takes it over
+    f2.replaceWithText (disk.replace ("| nok ", "| ok  "));
+    w.reload();
+    CHECK (w.row (1).result == "ok");
+
+    // closing hides, does not delete; show again brings the same window back
+    w.closeButtonPressed();
+    CHECK (!w.isVisible());
+    CHECK (&ui::dev::TestWindow::show (dir) == &w && w.isVisible() && w.isAlwaysOnTop());
+
+    // the gear menu has the entry in a developer build
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        const auto menu = ed.buildSettingsMenu();
+        juce::PopupMenu::MenuItemIterator it (menu);
+        bool found = false;
+        while (it.next())
+            found = found || it.getItem().itemID == 100;
+        CHECK (found);
+    }
+}
+#endif
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -1978,6 +2045,9 @@ int main (int argc, char** argv)
     shotNo = 0;
     themeTests (root);
     languageTests();
+#if defined(SQN_DEV_TOOLS)
+    testWindowTests();
+#endif
     std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

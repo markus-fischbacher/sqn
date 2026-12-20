@@ -4,6 +4,7 @@
 # and auval, restart Ableton Live and run the automatic Live test (run.py).
 # Stops at the first failing step; on failure the full output of that step is printed.
 # Options: --no-build (install the existing build only), --no-live (no Live restart, no Live run).
+# The local build has the developer test window (SQN_DEV_TOOLS=ON, gear menu "Testfenster öffnen"); CI and releases never set it.
 # Live is quit without saving (test Sets only, see restart_live.sh).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -52,7 +53,7 @@ step() {
 }
 
 if [ "$no_build" -eq 0 ]; then
-    step "configure" configure cmake -S . -B build/product -G Ninja -DCMAKE_BUILD_TYPE=Release
+    step "configure" configure cmake -S . -B build/product -G Ninja -DCMAKE_BUILD_TYPE=Release -DSQN_DEV_TOOLS=ON
     step "build" build cmake --build build/product
     echo "  $(tail -n 1 "$logdir/build.log")"
     step "tests" ctest ctest --test-dir build/product --output-on-failure

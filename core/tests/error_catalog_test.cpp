@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "sqn/cost.h"
 #include "sqn/engine.h"
 #include "sqn/formula.h"
 #include "sqn/patch_file.h"
@@ -178,6 +179,19 @@ std::vector<Diagnostic> runFileGen(const std::string& key) {
     return {};
 }
 
+// 36 different `pow` terms on a Shaper input: about 78 model ns each at 8x oversampling (cost rule examples).
+std::string powSum(const char* in) {
+    std::vector<std::string> t;
+    for (int i = 1; i <= 36; ++i) t.push_back(std::string("pow(abs(") + in + ") + " + std::to_string(i * 13) + ".5, 1.3)");
+    while (t.size() > 1) {  // a balanced sum: a left-nested one would be 36 levels deep
+        std::vector<std::string> next;
+        for (size_t i = 0; i + 1 < t.size(); i += 2) next.push_back("(" + t[i] + " + " + t[i + 1] + ")");
+        if (t.size() % 2) next.push_back(t.back());
+        t = std::move(next);
+    }
+    return t[0];
+}
+
 // Examples that are too long to put into the JSON file: returns the diagnostics of the first error.
 std::vector<Diagnostic> runGen(const std::string& key) {
     auto formula = [](const std::string& f) { return compileFormula(f).errors; };
@@ -219,6 +233,17 @@ std::vector<Diagnostic> runGen(const std::string& key) {
         PatchDef p;
         p.slots = {{Role::Osc, "sin1(ph)" + repeat(" + 0.01 * delay(k1, 0.01)", 14), -1}};
         return patch(p);
+    }
+    if (key == "patch_too_expensive") {  // two Shaper slots at 8x: one voice is over the whole budget
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Shaper, powSum("s1"), -1, 8, true}, {Role::Shaper, powSum("s2"), -1, 8, true}};
+        return patch(p);
+    }
+    if (key == "patch_limited") {  // one such Shaper: affordable, but only one voice, the Polyphony setting is 16
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin1(ph)", -1}, {Role::Shaper, powSum("s1"), -1, 8, true}};
+        Session s(fromPatchDef(p));
+        return s.status().cost.limited ? std::vector<Diagnostic>{s.status().limitNote} : std::vector<Diagnostic>{};
     }
     std::printf("unknown example generator '%s'\n", key.c_str());
     return {};

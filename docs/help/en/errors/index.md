@@ -37,6 +37,8 @@ Every message from the parser, checker, command layer and patch file loader has 
 | [SQN-P030](SQN-P030.md) | Invalid pitch source |
 | [SQN-P031](SQN-P031.md) | Invalid oversampling |
 | [SQN-P032](SQN-P032.md) | Delay memory too large |
+| [SQN-P033](SQN-P033.md) | Patch too demanding |
+| [SQN-P034](SQN-P034.md) | Voice count lowered (compute load) |
 | [SQN-C001](SQN-C001.md) | Slot not found |
 | [SQN-C002](SQN-C002.md) | Position out of range |
 | [SQN-C003](SQN-C003.md) | Too many slots |

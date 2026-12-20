@@ -2,7 +2,16 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.0.5 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.0.6 (20.12.2026). Die Sprachversion im Patch bleibt 1.
+
+### Änderungen in 1.0.6 (20.12.2026)
+
+Die Kostenregel hat jetzt ihr konkretes Modell (Paket 3), entschieden im Auftrag von Markus Fischbacher. Die Sprache selbst ändert sich nicht, kein Patch ändert sich, kein Hash ändert sich.
+
+- Der Abschnitt „Rechenkosten und Stimmenzahl“ ist neu geschrieben: Einheit, Budget, Gewichte, Aufschläge, Stimmenzahl, Ablehnung und die Grenzen des Modells.
+- Die Stimmen-Obergrenze skaliert mit der Abtastrate des Hosts (Abschnitt „Abtastrate“); die Ablehnung bleibt bei 48 kHz festgelegt.
+- Zwei neue Fehler-IDs: `SQN-P033` (Patch zu rechenintensiv, wird abgelehnt) und `SQN-P034` (gelb: Stimmenzahl gesenkt).
+- Die Gewichte stehen in einer Tabelle im Kern (`core/src/cost.cpp`) und stammen aus Messungen an der echten Engine, nicht mehr aus dem Modell von Phase 0. Das Phase-0-Modell unterschätzte, weil seine Messung gleiche Teilausdrücke nur einmal zählte, die der Compiler zusammenfasst.
 
 ### Änderungen in 1.0.5 (20.12.2026)
 
@@ -353,17 +362,37 @@ Regeln, damit IDs verlässlich bleiben:
 
 ### Rechenkosten und Stimmenzahl
 
-Feste Grenzen pro Slot können das Rechenbudget nicht garantieren. Das Rechenbudget lautet: 32 Stimmen bei 48 kHz und 128 Samples unter 25 % eines Kerns des M3 Pro. Gemessen am schlimmsten Fall: Ein Patch, der alle Grenzen ausreizt, liegt mit einem 4-fachen Shaper beim 1,4-Fachen des Budgets, wenn er nur billige Rechenschritte nutzt, und beim 15- bis 84-Fachen mit teuren Funktionen wie `sin`, `exp` oder vor allem `pow`. Die Referenz-Patches liegen weit darunter.
+Feste Grenzen pro Slot können das Rechenbudget nicht garantieren. Gemessen am schlimmsten Fall: Ein Patch, der alle Grenzen ausreizt, liegt mit einem 4-fachen Shaper beim 1,5-Fachen des Budgets, wenn er nur billige Rechenschritte nutzt, und beim 15- bis 86-Fachen mit teuren Funktionen wie `sin`, `exp` oder vor allem `pow` (mit 8-fachem Shaper bis zum 172-Fachen). Die Referenz-Patches liegen weit darunter (kick, bass und pad brauchen 5 bis 7 % eines Kerns bei 32 Stimmen).
 
-Deshalb schätzt der Prüfer die Kosten eines Patches aus seinen Befehlen, bevor er ihn abspielt. Die Schätzung gewichtet:
+Deshalb schätzt der Prüfer die Kosten eines Patches aus seinen Befehlen, bevor er ihn abspielt, und leitet daraus die höchste Stimmenzahl ab.
 
-- **die Funktion:** billige Rechenschritte (`+`, `-`, `*`, `min`, `max`) wenig, `sin`, `exp`, `log` und `tanh` mittel, `pow` sehr hoch (etwa das 47-Fache eines billigen Schritts),
-- **die Rechenrate:** Control-Rate ist viel billiger als Audio-Rate,
-- **den Oversampling-Faktor** des Shapers.
+**Budget (entschieden am 19.12.2026):** 32 Stimmen bei 48 kHz und 128 Samples unter 25 % eines Kerns des M3 Pro. Das sind pro Ausgabe-Sample 25 % von 1/48 000 s = **5208 ns für alle Stimmen zusammen**.
 
-Ist der Patch für die eingestellte Stimmenzahl zu teuer, **senkt SQN die höchste Stimmenzahl automatisch** und zeigt den Slot beziehungsweise den Patch **gelb** mit einer Meldung. Ein Patch wird **nur abgelehnt, wenn schon eine einzelne Stimme das Budget überschreitet.** So klingen bei einem teuren Patch weniger Töne gleichzeitig, statt dass es Aussetzer gibt. Die gelbe Meldung sagt dir, dass und warum die Stimmenzahl gesenkt wurde.
+**Einheit:** Die Schätzung rechnet in „ns pro Stimme und Ausgabe-Sample auf dem M3 Pro bei 48 kHz“. Das ist ein Modell, keine Messung zur Laufzeit: Derselbe Patch ergibt auf jedem Rechner dieselbe Zahl. Warum so: Der Patch soll überall gleich viele Stimmen bekommen (ein Preset klingt dann auf dem Mac und auf dem Windows-Notebook gleich), und ein Messwert zur Laufzeit würde schwanken, sobald der Rechner nebenbei etwas anderes tut.
 
-Die genauen Gewichte werden in Phase 1 an der echten Engine eingestellt. Das Modell aus Phase 0 unterschätzt die Kosten um 25 bis 30 %; die Gewichte müssen das ausgleichen.
+**Kosten einer Stimme** = Sicherheitsfaktor 1,15 × (Grundkosten der Stimme 5,0 + Summe über alle Slots + Filter 9,0 falls ein Filter-Slot da ist + Unison-Weiche 7,5 falls Unison größer 1 und Breite größer 0). Jeder Slot kostet:
+
+- **Audio-Rate-Slot (Osc, Shaper):** 2,2 plus die Summe der Gewichte seiner Befehle, pro Sample. Ein Shaper mit Oversampling-Faktor N rechnet seine Befehle N-mal pro Ausgabe-Sample, die Summe zählt also N-fach. Dazu kommt die Oversampling-Kette (2-fach 3,0 / 4-fach 7,5 / 8-fach 27,5) und je gelesenem Audio-Rate-Slot eine eigene Hochrechnung (3,5 / 5,8 / 8,0).
+- **Control-Rate-Slot (Pitch, Amp, Filter, Gate):** 0,6 plus die Summe der Control-Gewichte seiner Befehle, geteilt durch die Control-Periode von 32 Samples. Ein Control-Befehl kostet pro Auswertung etwas mehr als ein Audio-Befehl pro Sample (Aufruf-Aufwand für wenige Werte), wird aber nur alle 32 Samples ausgewertet.
+- **Gewichte der Befehle** (Audio-Rate, ns pro Stimme und Sample, gemessen an der echten Engine; alle anderen Funktionen in der Tabelle im Kern): `+ - * min max`, Vergleiche, `select`, `clamp` 0,2 · `abs` 0,35 · `/` 0,8 · `floor` 0,9 · `mod` 1,6 · `log` 2,6 · `exp` 3,6 · `sin` 3,7 · `cos` 3,9 · `tanh` 5,4 (mit ADAA 7,5) · `sin1`, `cos1` 6,7 bis 7,1 · `tan` 8,3 · `pow` 9,5. `pow` ist damit etwa das 47-Fache eines billigen Schritts, wie im Plan vorhergesagt.
+- **Operatoren mit Zustand** (`integ`, `delay`, `smooth`, `hold`): 2,3 / 3,2 / 7,0 / 0,5. Das sind die gemessenen Werte plus die Hälfte, weil der Zustand jeder Stimme und die Delay-Speicher (bis 1 MiB pro Stimme) im Prozessor-Cache oft nicht mehr Platz haben und die Laufzeit dann stärker schwankt.
+- **Unison:** Jede Unison-Stimme zählt als eigene Stimme. Die Kosten einer Stimme gelten für eine einzelne Stimme des Pools, die Unison-Weiche (7,5) kommt dazu. Eine Note mit 8 Unison-Stimmen braucht also 8 von den erlaubten Stimmen; erlaubt der Patch weniger als 8, bekommt die Note so viele Unison-Stimmen, wie erlaubt sind.
+
+**Sicherheitsfaktor und Eichung:** Die Schätzung darf nie unter der Messung liegen, sonst gäbe es doch Aussetzer. Eingestellt ist sie an 22 Fällen der echten Engine (die zehn Fälle von `sqn_bench --worst-case`, drei Fälle mit 16 Zustandsoperatoren pro Slot, die drei Referenz-Patches mit Varianten und fünf typische Patches). Verglichen wird mit dem niedrigsten von fünf Messwerten (der Mittelwert von neun Läufen je Messwert; der Rechner ist nie ganz leer, Störungen machen die Messung nur langsamer). Ergebnis: Die Schätzung liegt in allen 22 Fällen über der Messung, am knappsten beim 1,21-Fachen, bei den schlimmsten Fällen bis zum 1,6-Fachen. Die Zahlen und die Messung stehen in `core/README.md`; `sqn_bench --cost` wiederholt sie. Ein Test (`sqn_cost_tests`) hält die Modellzahlen fest, damit eine Änderung eines Gewichts eine bewusste Entscheidung ist.
+
+**Stimmenzahl:** Höchste Stimmenzahl des Patches = Budget geteilt durch die Kosten einer Stimme, abgerundet, mindestens 1 und höchstens 32. Gespielt werden höchstens so viele Stimmen wie der kleinere Wert aus der Einstellung „Stimmen“ und dieser Grenze. Die Einstellung selbst bleibt unverändert; wird der Patch billiger oder die Einstellung kleiner, gilt sie wieder. Wechselt ein Patch zu einem mit kleinerer Grenze, geben die ältesten Stimmen mit dem 2-ms-Ausblenden nach (wie bei jeder Stimmenzahl-Senkung). Die Anpassung braucht keinen Speicher und keine Sperre.
+
+**Meldung:** Ist die Grenze kleiner als die Einstellung, zeigt SQN den Patch **gelb** mit der Meldung `SQN-P034` („Dein Patch ist rechenintensiv: SQN spielt höchstens N Stimmen gleichzeitig“). Die Meldung ist eine Warnung, kein Fehler: Der Patch klingt, wie er ist, es spielen nur weniger Stimmen gleichzeitig. Mit ihr meldet die Sitzung (`Session::status().cost`) die Kosten pro Stimme, die Grenze und ob sie wirkt.
+
+**Abtastrate:** Dieselbe Stimmenzahl braucht bei 96 kHz doppelt so viel Rechenzeit pro Sekunde wie bei 48 kHz. Deshalb gilt die **Obergrenze der Stimmen für die Abtastrate des Hosts**: Budget × 48 000 / Abtastrate geteilt durch die Kosten einer Stimme, abgerundet, 1 bis 32 (44,1 kHz: etwas mehr als bei 48 kHz, 96 kHz: etwa die Hälfte, 192 kHz: etwa ein Viertel). Der Synth rechnet sie beim Setzen der Abtastrate und im Betrieb nur mit einer Division (kein Speicher, keine Sperre); die Sitzung meldet die Grenze für die aktuelle Rate. Warum nur die Grenze und nicht die Ablehnung: Ein Patch darf **nie** von der Abtastrate abhängen, ob er gültig ist (gleiches Prinzip wie bei der Delay-Regel). Ein gültiger Patch (Kosten bis 5208 bei 48 kHz) hat deshalb bei jeder Rate mindestens eine Stimme, bei sehr hohen Raten oft nur wenige.
+
+**Ablehnung:** Ein Patch wird **nur abgelehnt, wenn schon eine einzelne Stimme das ganze Budget überschreitet** (Kosten einer Stimme über 5208). Das ist `SQN-P033`. Der Slot mit dem größten Anteil an den Kosten wird markiert; wie bei jedem Formelfehler bleibt dort die letzte Fassung, die ging (oder `0`), und die anderen Slots laufen weiter.
+
+**Grenzen des Modells in Version 1:**
+
+- Das Budget gilt für den M3 Pro. Ein langsamerer Rechner wird nicht angepasst: dort kann ein Patch mit voller erlaubter Stimmenzahl mehr als 25 % eines Kerns brauchen. Der Rechner wird nicht gemessen, damit dieselbe Zahl überall gilt.
+- Die Unison-Einstellung, die ein Aufrufer am `Synth` mit `setUnison` über den Patch legt, geht nicht in die Schätzung ein (das Produkt nutzt sie nicht; der Wert kommt aus dem Patch).
+- Vorschlag für später (nicht gebaut): ein Regler „Rechenbudget“ in den Einstellungen (zum Beispiel 25 % als Standard, einstellbar bis 100 %), der das Budget skaliert. Das ist eine Zeile im Kern.
 
 ### Konstanten und Regler
 

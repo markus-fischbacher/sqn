@@ -30,6 +30,7 @@
 
 #include "alias_measure.h"
 #include "worst_case.h"
+#include "sqn/cost.h"
 #include "sqn/engine.h"
 #include "sqn/patches.h"
 
@@ -51,6 +52,7 @@ struct Options {
     int adaa = -1;              // -1 = as in the patch, 0 = off, 1 = on
     int unison = 0;             // 0 = as in the patch, else 1..8 voices per note
     bool alias = false;
+    int costMode = 0;  // --cost: bit 1 = ops, 2 = structure, 4 = check
     bool worstCase = false;
     bool functions = false;
     int blocks = 2000;
@@ -93,6 +95,8 @@ void usage() {
         "  --unison N                unison voices per note, 1..8 (default: as in the patch)\n"
         "  --adaa 0|1                ADAA in every Shaper slot (default: as in the patch)\n"
         "  --worst-case              patches at the per-slot limits (256 nodes, ...), 32 voices, block mode, own math\n"
+        "  --cost                    cost rule: per-instruction weights, structure costs and estimate vs. measured (local, takes minutes)\n"
+        "  --cost-ops, --cost-structure, --cost-check   one part of --cost\n"
         "  --functions               cost of every function in ns per call (audio rate, block mode, own math)\n"
         "  --alias                   aliasing table (5 kHz and 1 kHz sine through tanh, k = 27) instead of CPU\n"
         "  --blocks N                measured blocks per run (default 2000)\n"
@@ -138,6 +142,10 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--adaa") o.adaa = std::atoi(value().c_str()) != 0 ? 1 : 0;
         else if (a == "--alias") o.alias = true;
         else if (a == "--worst-case") o.worstCase = true;
+        else if (a == "--cost") o.costMode = 7;
+        else if (a == "--cost-ops") o.costMode = 1;
+        else if (a == "--cost-structure") o.costMode = 2;
+        else if (a == "--cost-check") o.costMode = 4;
         else if (a == "--functions") o.functions = true;
         else if (a == "--blocks") o.blocks = std::max(10, std::atoi(value().c_str()));
         else if (a == "--block-size") o.blockSize = std::clamp(std::atoi(value().c_str()), 1, 2048);
@@ -205,6 +213,7 @@ Result runOne(const sqn::PatchDef& def, int os, int voices, sqn::EvalMode mode, 
     }
     const int unison = compiled.patch->unison;
     synth.setPatch(std::move(compiled.patch));
+    synth.setCostLimit(false);  // measure at the requested voice count, whatever the patch costs
     synth.setPolyphony(voices);
     synth.setEvalMode(mode);
     synth.setMath(math);
@@ -322,38 +331,13 @@ sqn::PatchDef makePatch(const std::string& name, const std::vector<sqn::SlotDef>
     sqn::PatchDef p;
     p.name = name;
     p.slots = slots;
+    p.skipCostRejection = true;  // the worst cases are meant to be over budget
     for (int i = 0; i < sqn::kNumKnobs; ++i) p.knobs[static_cast<size_t>(i)] = 0.3f + 0.07f * static_cast<float>(i % 11);
     return p;
 }
 
-// Cost model proposed for a per-patch complexity budget: ns per voice and output sample, from the per-op table.
-// Control-rate slots count 1/8, a Shaper counts its oversampling factor. Only the bench uses it (no limit in code).
-double opWeight(sqn::Op op) {
-    using sqn::Op;
-    switch (op) {
-        case Op::Div: return 0.75;
-        case Op::Mod: return 1.5;
-        case Op::Pow: return 9.4;
-        case Op::Sin: return 1.3;
-        case Op::Cos: return 1.4;
-        case Op::Tanh: case Op::TanhAdaa: return 1.9;
-        case Op::Exp: return 1.2;
-        case Op::Log: return 1.0;
-        case Op::Sqrt: case Op::Floor: return 0.3;
-        default: return 0.2;
-    }
-}
-
-double predictedNs(const sqn::PatchDef& def) {
-    const auto c = sqn::compilePatch(def);
-    double ns = 0;
-    for (const auto& slot : c.patch->slots) {
-        double sum = 0;
-        for (const auto& in : slot.program.code) sum += opWeight(in.op);
-        ns += sum * (slot.audioRate ? static_cast<double>(1 << slot.osLog2) : 0.125);
-    }
-    return ns;
-}
+// Model cost of one voice (ns per voice and output sample): the cost rule's estimate, for the "model ns" column.
+double predictedNs(const sqn::PatchDef& def) { return sqn::cost::estimate(*sqn::compilePatch(def).patch).perVoice; }
 
 struct Totals {
     int instr = 0, temps = 0, depth = 0, nodes = 0;
@@ -629,6 +613,327 @@ void functionCosts(const Options& o) {
     (void)budgetUs;
 }
 
+// ---------------------------------------------------------------- cost rule: calibration and check (--cost)
+
+// Median over `runs` runs of the time of one process() call, in ns per sounding voice and output sample (32 voices,
+// unison voices count, cost limit off). Heavy patches get fewer blocks per run (each run takes about 25 ms or one block).
+double measureNs(const sqn::PatchDef& def, int voices = 32, int runs = 9) {
+    sqn::Synth synth;
+    synth.prepare(48000.0);
+    auto compiled = sqn::compilePatch(def);
+    if (!compiled.patch) {
+        std::fprintf(stderr, "patch %s does not compile: %s\n", def.name.c_str(), compiled.errors.empty() ? "?" : compiled.errors[0].diag.message.c_str());
+        std::exit(1);
+    }
+    const int unison = compiled.patch->unison;
+    synth.setPatch(std::move(compiled.patch));
+    synth.setCostLimit(false);
+    synth.setPolyphony(voices);
+    const int notes = std::max(1, (voices + unison - 1) / unison);
+    for (int i = 0; i < notes; ++i) synth.noteOn(36 + (i * 7) % 48, 0.8f);
+    std::vector<float> l(128), r(128);
+    auto blockNs = [&] {
+        const auto t0 = std::chrono::steady_clock::now();
+        synth.process(l.data(), r.data(), 128);
+        return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count();
+    };
+    for (int b = 0; b < 10; ++b) blockNs();
+    double probe = 1e30;
+    for (int b = 0; b < 3; ++b) probe = std::min(probe, blockNs());
+    const int blocks = std::clamp(static_cast<int>(25e6 / probe), 1, 400);
+    std::vector<double> t;
+    for (int run = 0; run < runs; ++run) {
+        double sum = 0;
+        for (int b = 0; b < blocks; ++b) sum += blockNs();
+        t.push_back(sum / blocks);
+    }
+    std::sort(t.begin(), t.end());
+    return t[t.size() / 2] / (std::max(1, synth.activeVoices()) * 128.0);
+}
+
+sqn::PatchDef costPatch(const std::string& name, std::vector<sqn::SlotDef> slots) { return makePatch(name, std::move(slots)); }
+
+// One instruction type, alone: ns per instruction, audio rate (Osc slot, per output sample) and control rate (Pitch
+// slot, per tick of 32 samples). The baseline patch without the formula is subtracted.
+struct OpProbe {
+    std::string name;
+    int arity;
+    bool infix;
+};
+
+void costOps() {
+    using sqn::Role;
+    std::vector<OpProbe> ops = {{"+", 2, true}, {"-", 2, true}, {"*", 2, true}, {"/", 2, true}, {"<", 2, true}};
+    for (int i = 0; i < sqn::functionCount(); ++i) {
+        const auto f = sqn::functionAt(i);
+        if (std::string(f.name) == "integ" || std::string(f.name) == "delay" || std::string(f.name) == "smooth" || std::string(f.name) == "hold") continue;
+        ops.push_back({f.name, f.arity, false});
+    }
+    const double baseA = measureNs(costPatch("b", {{Role::Osc, "ph"}}));
+    const double baseC = measureNs(costPatch("b", {{Role::Pitch, "t"}, {Role::Osc, "ph", 0}}));
+    double addA = 0, addC = 0;
+    std::printf("Per instruction on the real engine (32 voices, own math, block mode). audio: ns per voice and sample (Osc slot);\n");
+    std::printf("control: ns per voice and tick (Pitch slot, tick every 32 samples). Table in core/src/cost.cpp.\n");
+    std::printf("The compiler merges identical sub-expressions, so the instructions of every probe are counted in the compiled program\n");
+    std::printf("and everything that is not the probed instruction is subtracted at the price of an add.\n");
+    std::printf("%-12s %6s %10s %10s %10s %10s\n", "instruction", "count", "audio", "table", "control", "table");
+    for (const OpProbe& op : ops) {
+        // The opcode this probe compiles to.
+        sqn::Op code = sqn::Op::Add;
+        {
+            const std::string src = op.infix ? "s1 " + op.name + " s2" : op.name + "(s1" + (op.arity > 1 ? ", s2" : "") + (op.arity > 2 ? ", s3" : "") + ")";
+            sqn::CompileOptions opt;
+            opt.slotIndex = 3;
+            const auto r = sqn::compileFormula(src, opt);
+            if (r.ok && !r.program.code.empty()) code = r.program.code.back().op;
+        }
+        double ns[2] = {0, 0};
+        int shownCount = 0;
+        for (int audio = 1; audio >= 0; --audio) {
+            worst::Gen g({{"+", 2, true}}, 0, audio != 0);
+            std::string f;
+            if (op.arity == 1) {  // 48 terms op(leaf * c) with distinct c, so nothing merges; a balanced sum (depth limit)
+                std::vector<std::string> terms;
+                for (int i = 0; i < 48; ++i) {
+                    const std::string c = std::to_string(1.0 + 0.37 * i);
+                    terms.push_back(op.name + "(" + g.leaf() + " * " + c.substr(0, c.find('.') + 3) + ")");
+                }
+                while (terms.size() > 1) {
+                    std::vector<std::string> next;
+                    for (size_t i = 0; i + 1 < terms.size(); i += 2) next.push_back("(" + terms[i] + " + " + terms[i + 1] + ")");
+                    if (terms.size() % 2) next.push_back(terms.back());
+                    terms = std::move(next);
+                }
+                f = terms[0];
+            } else {
+                g.ops = {{op.name.c_str(), op.arity, op.infix}};
+                f = g.build(op.arity == 2 ? 255 : 121);
+            }
+            const auto r = worst::check(f, 0, audio ? Role::Osc : Role::Pitch);
+            if (!r.ok) {
+                std::fprintf(stderr, "probe for %s does not compile: %s\n", op.name.c_str(), r.errors.empty() ? "?" : r.errors[0].message.c_str());
+                std::exit(1);
+            }
+            int count = 0;
+            for (const auto& in : r.program.code) count += in.op == code;
+            const int other = static_cast<int>(r.program.code.size()) - count;
+            auto patch = audio ? costPatch("op", {{Role::Osc, f}}) : costPatch("op", {{Role::Pitch, f}, {Role::Osc, "ph", 0}});
+            const double perSample = measureNs(patch) - (audio ? baseA : baseC);
+            const double perEval = audio ? perSample : perSample * 32.0;  // control: per tick
+            ns[audio ? 0 : 1] = (perEval - other * (audio ? addA : addC)) / count;
+            if (op.name == "+") (audio ? addA : addC) = perEval / static_cast<double>(r.program.code.size());
+            shownCount = count;
+        }
+        const sqn::cost::OpCost t = sqn::cost::opCost(code);
+        std::printf("%-12s %6d %10.2f %10.2f %10.1f %10.1f\n", op.name.c_str(), shownCount, ns[0], t.audio, ns[1], t.control);
+        std::fflush(stdout);
+    }
+
+    // ADAA variants (Shaper slot, 1x): 8 per slot, compared with the plain function.
+    std::printf("\nADAA (Shaper 1x, 8 per slot, minus the same slot without ADAA, plus the table value of the plain op):\n");
+    for (const char* fn : {"tanh", "clamp"}) {
+        std::string f;
+        for (int i = 0; i < 8; ++i) f += std::string(i ? " + " : "") + (std::string(fn) == "tanh" ? "tanh(s1 * " + std::to_string(1 + i) + ")" : "clamp(s1 * " + std::to_string(1 + i) + ", -0.5, 0.5)");
+        auto mk = [&](bool adaa) { return costPatch("adaa", {{Role::Osc, "ph"}, {Role::Shaper, f, -1, 1, adaa}}); };
+        const double on = measureNs(mk(true)), off = measureNs(mk(false));
+        const double empty = measureNs(costPatch("e", {{Role::Osc, "ph"}, {Role::Shaper, "s1 + 0.1", -1, 1, true}}));
+        const sqn::Op plain = std::string(fn) == "tanh" ? sqn::Op::Tanh : sqn::Op::Clamp;
+        const auto r = worst::check(f, 1, Role::Shaper);
+        const int other = static_cast<int>(r.program.code.size()) - 8;
+        std::printf("  %-6s per instruction, ADAA on %.2f, off %.2f (table: plain %.2f, ADAA %.2f)\n", fn, (on - empty - (other - 1) * addA) / 8.0,
+                    (off - empty - (other - 1) * addA) / 8.0, sqn::cost::opCost(plain).audio,
+                    sqn::cost::opCost(std::string(fn) == "tanh" ? sqn::Op::TanhAdaa : sqn::Op::ClampAdaa).audio);
+    }
+
+    // Operators with state: 16 per slot (delay: 8 at audio rate, memory); everything else in the slot is subtracted at the price of an add.
+    std::printf("\nOperators with state (per instruction; table in brackets):\n");
+    struct St { const char* name; const char* pat; int audioCount; sqn::Op op; };
+    for (const St& st : {St{"integ", "integ(t * %s)", 16, sqn::Op::Integ}, St{"delay", "delay(t * %s, 0.003)", 8, sqn::Op::Delay},
+                         St{"smooth", "smooth(t * %s, 0.01)", 16, sqn::Op::Smooth}, St{"hold", "hold(t * %s, gate)", 16, sqn::Op::Hold}}) {
+        double ns[2];
+        for (int audio = 1; audio >= 0; --audio) {
+            const int cnt = audio ? st.audioCount : 16;
+            std::string f = "0.01 * (";
+            for (int i = 0; i < cnt; ++i) {
+                char buf[96];
+                std::snprintf(buf, sizeof buf, st.pat, std::to_string(1 + i).c_str());
+                f += std::string(i ? " + " : "") + buf;
+            }
+            f += ")";
+            const auto r = worst::check(f, 0, audio ? Role::Osc : Role::Pitch);
+            int count = 0;
+            for (const auto& in : r.program.code) count += in.op == st.op;
+            const int other = static_cast<int>(r.program.code.size()) - count;
+            auto patch = audio ? costPatch("st", {{Role::Osc, f}}) : costPatch("st", {{Role::Pitch, f}, {Role::Osc, "ph", 0}});
+            const double per = measureNs(patch) - (audio ? baseA : baseC);
+            ns[audio ? 0 : 1] = ((audio ? per : per * 32.0) - other * (audio ? addA : addC)) / count;
+        }
+        const auto t = sqn::cost::opCost(st.op);
+        std::printf("  %-8s audio %6.2f (%5.2f)   control %6.1f (%5.1f)\n", st.name, ns[0], t.audio, ns[1], t.control);
+        std::fflush(stdout);
+    }
+}
+
+void costStructure() {
+    using sqn::Role;
+    const auto m = sqn::cost::model();
+    std::printf("Everything that is not an instruction (ns per voice and output sample; model value in brackets):\n");
+    const double osc = measureNs(costPatch("osc", {{Role::Osc, "ph"}}));
+    std::printf("  one Osc slot 'ph' (voice + audio slot + 1 copy): %.2f   (voice %.1f + audioSlot %.1f + copy %.1f)\n", osc, m.voice, m.audioSlot, sqn::cost::opCost(sqn::Op::Copy).audio);
+    const double osc2 = measureNs(costPatch("osc2", {{Role::Osc, "ph"}, {Role::Osc, "ph"}}));
+    std::printf("  second Osc slot: +%.2f   (audioSlot %.1f)\n", osc2 - osc, m.audioSlot);
+    auto ctrl = [&](const char* label, Role r, const char* f) {
+        const double v = measureNs(costPatch("c", {{Role::Osc, "ph"}, {r, f}})) - osc;
+        std::printf("  + %-8s slot '%s': +%.2f   (controlSlot %.1f + 1 instr/32)\n", label, f, v, m.controlSlot);
+    };
+    ctrl("Gate", Role::Gate, "1");
+    ctrl("Amp", Role::Amp, "1");
+    ctrl("Filter", Role::Filter, "12");
+    ctrl("Pitch", Role::Pitch, "1");
+    const double filter = measureNs(costPatch("f", {{Role::Osc, "ph"}, {Role::Filter, "12"}}));
+    const double pitch = measureNs(costPatch("f", {{Role::Osc, "ph"}, {Role::Pitch, "12"}}));
+    std::printf("  filter itself (Filter slot minus Pitch slot): %.2f   (model %.1f)\n", filter - pitch, m.filter);
+    for (int w = 0; w < 2; ++w) {
+        auto p = costPatch("u", {{Role::Osc, "ph"}});
+        p.unison = 4;
+        p.unisonDetuneCents = 14.0f;
+        p.unisonWidth = w ? 0.8f : 0.0f;
+        std::printf("  unison 4, width %.1f: %.2f%s\n", static_cast<double>(p.unisonWidth), measureNs(p), w ? "" : "");
+    }
+    {
+        auto a = costPatch("u", {{Role::Osc, "ph"}});
+        a.unison = 4;
+        a.unisonDetuneCents = 14.0f;
+        auto b = a;
+        b.unisonWidth = 0.8f;
+        std::printf("  crossover per unison voice: +%.2f   (model %.1f)\n", measureNs(b) - measureNs(a), m.crossover);
+    }
+    std::printf("  Shaper 's1 + 0.1' behind one Osc, ADAA on (overhead = measured - Osc - Osc slot - factor * 1 add):\n");
+    for (int os : {1, 2, 4, 8}) {
+        const double v = measureNs(costPatch("s", {{Role::Osc, "ph"}, {Role::Shaper, "s1 + 0.1", -1, os, true}}));
+        const double v2 = measureNs(costPatch("s", {{Role::Osc, "ph"}, {Role::Osc, "ph"}, {Role::Shaper, "s1 + s2", -1, os, true}}));
+        const double add = sqn::cost::opCost(sqn::Op::Add).audio * os;
+        std::printf("    %dx: slot total %.2f -> overhead %.2f (model %.1f);  reading 2 audio slots: second input +%.2f (model %.1f)\n", os, v - osc,
+                    v - osc - m.audioSlot - add, os == 1 ? 0.0 : m.oversample[os == 2 ? 1 : (os == 4 ? 2 : 3)], v2 - osc2 - (v - osc) + m.audioSlot * 0 + 0.0,
+                    os == 1 ? 0.0 : m.oversampleInput[os == 2 ? 1 : (os == 4 ? 2 : 3)]);
+    }
+}
+
+// The 16 stateful operators per slot cases of --functions (delays limited by memory).
+sqn::PatchDef stateful16Patch(const std::string& label, const std::vector<sqn::Role>& roles, int os, const std::vector<int>& delays) {
+    std::vector<sqn::SlotDef> slots;
+    for (size_t i = 0; i < roles.size(); ++i) {
+        const std::string leaf = i == 0 ? "t" : "s" + std::to_string(i);
+        std::string f;
+        auto add = [&](const std::string& op) { f += (f.empty() ? "" : " + ") + op; };
+        for (int d = 0; d < delays[i]; ++d) add("delay(" + leaf + ", 0.00" + std::to_string(3 + d) + ")");
+        const char* kinds[] = {"integ(%s)", "smooth(%s, 0.01)", "hold(%s, gate)"};
+        for (int k = 0; 16 - delays[i] - k > 0; ++k) {
+            char buf[64];
+            std::snprintf(buf, sizeof buf, kinds[k % 3], leaf.c_str());
+            add(buf);
+        }
+        sqn::SlotDef sd;
+        sd.role = roles[i];
+        sd.formula = "0.01 * (" + f + ")";
+        if (roles[i] == sqn::Role::Shaper) sd.oversample = os;
+        slots.push_back(sd);
+    }
+    return makePatch(label, slots);
+}
+
+void costCheck(const Options& o) {
+    using sqn::Role;
+    (void)o;
+    struct Case {
+        sqn::PatchDef def;
+        std::string group;
+    };
+    std::vector<Case> cases;
+    const std::vector<Role> real = {Role::Pitch, Role::Pitch, Role::Osc, Role::Shaper, Role::Amp, Role::Filter, Role::Gate, Role::Pitch};
+    std::vector<Role> allShaper(8, Role::Shaper);
+    allShaper[0] = Role::Osc;
+    const std::vector<Role> allOsc(8, Role::Osc);
+    struct W { const char* label; std::vector<Role> roles; bool expensive; int os; bool deep; };
+    for (const W& w : {W{"worst: realistic mix, cheap, Shaper 4x", real, false, 4, false}, W{"worst: realistic mix, cheap, Shaper 8x", real, false, 8, false},
+                       W{"worst: realistic mix, expensive, Shaper 4x", real, true, 4, false}, W{"worst: realistic mix, expensive, Shaper 8x", real, true, 8, false},
+                       W{"worst: realistic mix, expensive, deepest, 4x", real, true, 4, true}, W{"worst: 8 Osc slots, cheap", allOsc, false, 1, false},
+                       W{"worst: 8 Osc slots, expensive", allOsc, true, 1, false}, W{"worst: 1 Osc + 7 Shaper, cheap, 4x", allShaper, false, 4, false},
+                       W{"worst: 1 Osc + 7 Shaper, expensive, 4x", allShaper, true, 4, false}, W{"worst: 1 Osc + 7 Shaper, expensive, 8x", allShaper, true, 8, false}})
+        cases.push_back({limitPatch(w.label, w.roles, w.expensive, w.os, true, w.deep), "worst"});
+    cases.push_back({stateful16Patch("worst: 16 stateful/slot, realistic mix, 4x", real, 4, {3, 3, 2, 2, 3, 3, 3, 3}), "worst"});
+    cases.push_back({stateful16Patch("worst: 16 stateful/slot, 8 Osc slots", allOsc, 1, {1, 1, 1, 1, 1, 0, 0, 0}), "worst"});
+    cases.push_back({stateful16Patch("worst: 16 stateful/slot, 1 Osc + 7 Shaper 2x", allShaper, 2, {1, 1, 1, 0, 0, 0, 0, 0}), "worst"});
+    for (const auto& ref : sqn::referencePatches()) {
+        sqn::PatchDef d = ref;
+        d.skipCostRejection = true;
+        cases.push_back({d, "reference"});
+    }
+    {
+        auto pad8 = sqn::padPatch();
+        pad8.name = "pad, unison 8";
+        pad8.unison = 8;
+        pad8.skipCostRejection = true;
+        cases.push_back({pad8, "reference"});
+        auto bass8 = sqn::bassPatch();
+        bass8.name = "bass, Shaper 8x";
+        bass8.slots[3].oversample = 8;
+        bass8.skipCostRejection = true;
+        cases.push_back({bass8, "reference"});
+    }
+    // Typical user patches between "reference" and "worst case".
+    {
+        sqn::PatchDef fm = makePatch("fm: 2 Osc (FM), 4x Shaper, filter, unison 4", {
+            {Role::Pitch, "0.05 * sin(tau * 5 * t)"}, {Role::Amp, "exp(-t * 3)"},
+            {Role::Osc, "sin(tau * ph)", 0}, {Role::Osc, "sin(tau * (ph + 2.0 * s3))", 0},
+            {Role::Shaper, "tanh(k1 * s4) + 0.2 * sin(tau * 2 * s3)", -1, 4, true}, {Role::Filter, "k2 + 12 * exp(-t * 4)"}});
+        fm.unison = 4; fm.unisonDetuneCents = 12.0f; fm.unisonWidth = 0.7f;
+        cases.push_back({fm, "user"});
+        sqn::PatchDef pw = makePatch("pow-heavy: 6 pow in Osc, 2x Shaper with 3 pow", {
+            {Role::Osc, "pow(abs(sin(tau * ph)), 0.5 + k1) + pow(ph, 2.0) + pow(ph + 0.5, 3.0) + pow(1.0 - ph, k2) + pow(ph, 1.5) + pow(abs(sin(tau * ph)), 2.5)"},
+            {Role::Shaper, "tanh(pow(abs(s1) + 0.1, 0.7) * k3 + pow(abs(s1), 1.3) + pow(abs(s1) + 0.2, 0.9))", -1, 2, true}});
+        cases.push_back({pw, "user"});
+        sqn::PatchDef st = makePatch("stateful: smooth + integ + delay in Osc/Shaper 2x", {
+            {Role::Osc, "sin1(ph) + 0.3 * smooth(sin1(ph * 2), 0.002) + 0.1 * delay(sin1(ph), 0.004) + 0.01 * integ(sin1(ph))"},
+            {Role::Shaper, "tanh(2 * s1 + smooth(s1, 0.001))", -1, 2, true}, {Role::Filter, "30 + 10 * smooth(gate, 0.05)"}, {Role::Amp, "hold(1, gate)"}});
+        cases.push_back({st, "user"});
+        sqn::PatchDef eight = makePatch("8x oversampled drive", {{Role::Osc, "sin1(ph) + 0.5 * sin1(ph * 3)"}, {Role::Shaper, "tanh(20 * s1)", -1, 8, true}, {Role::Amp, "1"}});
+        cases.push_back({eight, "user"});
+    }
+
+    std::printf("Cost rule check: estimate (model ns per voice and sample, with safety factor %.2f) against the real engine,\n", sqn::cost::model().safety);
+    std::printf("32 voices, own math, block mode, cost limit off; measured = lowest of 5 medians of 9 runs (idle reference core; the highest is shown). ratio = estimate / measured (must be >= 1).\n");
+    std::printf("max voices: from the estimate. load@max: measured load in %% of one core at that many voices (budget %.0f %%).\n\n", sqn::cost::kBudgetFraction * 100.0);
+    std::printf("%-50s %9s %9s %9s %6s %5s %9s\n", "case", "estimate", "measured", "(highest)", "ratio", "max", "load@max");
+    double minRatio = 1e9;
+    for (const Case& c : cases) {
+        const auto comp = sqn::compilePatch(c.def);
+        if (!comp.patch) {
+            std::fprintf(stderr, "case %s does not compile: slot %d: %s\n", c.def.name.c_str(), comp.errors[0].slot + 1, comp.errors[0].diag.message.c_str());
+            std::exit(1);
+        }
+        const auto est = sqn::cost::estimate(*comp.patch);
+        // The machine is shared with other work (a DAW, builds): five separate measurements (each a median of 9 runs). The
+        // lowest counts, because the budget is defined for an otherwise idle reference core and interference only adds time
+        // (same rule as "best of 3" in --worst-case); the highest is shown to see the spread.
+        double ns = 1e30, nsHigh = 0;
+        for (int rep = 0; rep < 5; ++rep) {
+            const double v = measureNs(c.def);
+            ns = std::min(ns, v);
+            nsHigh = std::max(nsHigh, v);
+        }
+        const int maxV = std::max(1, est.maxVoices);
+        double atMax = maxV == 32 ? ns : 1e30;
+        for (int rep = 0; rep < 5 && maxV != 32; ++rep) atMax = std::min(atMax, measureNs(c.def, maxV, 7));
+        const double load = 100.0 * atMax * maxV / (1e9 / 48000.0);
+        minRatio = std::min(minRatio, est.perVoice / ns);
+        std::printf("%-50s %9.1f %9.1f %9.1f %6.2f %5s %8.1f%%%s\n", c.def.name.c_str(), est.perVoice, ns, nsHigh, est.perVoice / ns,
+                    est.rejected ? "rej." : std::to_string(est.maxVoices).c_str(), load, est.perVoice < ns ? "   UNDER-PREDICTED" : "");
+        std::fflush(stdout);
+    }
+    std::printf("\nlowest ratio %.2f\n", minRatio);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -636,6 +941,12 @@ int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, o)) return 2;
     if (o.alias) {
         aliasTable();
+        return 0;
+    }
+    if (o.costMode) {
+        if (o.costMode & 1) costOps();
+        if (o.costMode & 2) { std::printf("\n"); costStructure(); }
+        if (o.costMode & 4) { std::printf("\n"); costCheck(o); }
         return 0;
     }
     if (o.functions) {

@@ -26,7 +26,15 @@ struct SlotProblem {
     std::vector<Diagnostic> errors;  // positions refer to the text as typed (bound constants make no difference)
     bool usingFallback = false;
 };
+// Cost rule (cost.h, SPEC "Rechenkosten und Stimmenzahl"): what the published patch costs and how many voices fit.
+struct CostStatus {
+    double costPerVoice = 0.0;  // model ns per voice and output sample (reference machine), 0 = nothing published
+    int maxVoices = kProductPolyphony;  // the patch allows at most this many voices (1..32), unison voices count
+    bool limited = false;       // maxVoices is below the Polyphony setting: the yellow message SQN-P034 applies
+};
 struct CompileStatus {
+    CostStatus cost;
+    Diagnostic limitNote;  // SQN-P034 (yellow), only meaningful if cost.limited
     bool published = false;  // a snapshot of the current document went to the audio thread
     std::vector<SlotProblem> slots;     // only slots with errors
     std::vector<Diagnostic> patch;      // patch-level errors (no Osc slot, two Amp slots, ...): nothing is published
@@ -103,6 +111,9 @@ public:
     // every change of the settings (also undo, redo, load). Message thread; the Synth must outlive the session or be
     // detached with nullptr.
     void setSynth(Synth* synth);
+    // Sample rate for the cost cap in status().cost (the Synth applies the same rule itself); setSynth takes it from the Synth.
+    // Call when the host rate changes. Message thread.
+    void setSampleRate(double sampleRate);
 
     void addListener(Listener* l);
     void removeListener(Listener* l);
@@ -123,6 +134,8 @@ private:
     std::string held_;  // raw state that failed to load, see save()
     PatchExchange* exchange_;
     Synth* synth_ = nullptr;
+    double sampleRate_ = 48000.0;
+    void updateCost(CompileStatus& st, double costPerVoice);
     size_t maxHistory_;
     uint64_t revision_ = 0;
     CompileStatus status_;

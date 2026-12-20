@@ -91,6 +91,8 @@ struct PatchDef {
     float unisonWidth = 0.0f;        // 0 = mono, 1 = full stereo spread
     float filterResonance = 0.2f;    // 0..1
     FilterType filterType = FilterType::LowPass;
+    // Measurements only (sqn_bench): do not reject a patch whose single voice is over the cost budget (SQN-P033).
+    bool skipCostRejection = false;
 };
 
 struct CompiledSlot {
@@ -114,6 +116,10 @@ struct Patch {
     int ampSlot = -1, filterSlot = -1, gateSlot = -1, signalSlot = -1;
     std::vector<uint8_t> uniformInputs;  // note, vel, freq, sr, knobs, macros read by any slot
     int instructionCount = 0;
+    // Cost rule (cost.h): model cost of one voice and the highest voice count that fits the compute budget (1..32). The Synth
+    // plays at most min(polyphony, maxVoices) voices.
+    double costPerVoice = 0.0;
+    int maxVoices = kProductPolyphony;
     // Delay memory for all voices, allocated here on the compiling (UI) thread so the audio thread never allocates:
     // voice i, slot s, stateful operator k use delayCap[s][k] floats at delayMem[i * delayStride + delayOffset[s][k]].
     // Only the first kStateVoices (64) voices of the pool have memory; a patch with delays never uses the others and limits the polyphony to kProductPolyphony.
@@ -199,6 +205,11 @@ public:
     // Limiter ceiling in dBFS (-24..0, default 0.891 = -1 dBFS, the plan's value: final level targets follow the listening test).
     void setMasterGainDb(float db);
     void setLimiterCeilingDb(float db);
+    // The cost limit of the patch (Patch::maxVoices) lowers the polyphony. On by default; measurements switch it off to
+    // run patches at any voice count. Safe from any thread, taken over at the start of process().
+    void setCostLimit(bool on) { costLimitSet_.store(on, std::memory_order_relaxed); }
+    // The voice limit in force: min(polyphony, cost limit of the current patch). Message thread reads are racy, use for display.
+    int effectivePolyphony() const { return effectivePoly(); }
     void setEvalMode(EvalMode m) { mode_ = m; }
     void setMath(MathKind m) { math_ = m; }
     // Live values of k1..k64 and m1..m8 (the fast path, no recompile). Safe from any thread (atomics); the audio thread
@@ -270,6 +281,7 @@ private:
     struct HeldNote { int note; float velocity; };
 
     void applySettings();
+    int effectivePoly() const;
     void updateTransport(const HostInfo* host);
     void handleEvent(const MidiEvent& e);
     void handleNoteOn(int note, float velocity);
@@ -299,6 +311,8 @@ private:
     float glideSeconds_ = 0.0f, bendRange_ = 2.0f, a4_ = 440.0f;
     // Settings written by other threads, taken over by applySettings().
     std::atomic<int> polyphonySet_{16};
+    std::atomic<bool> costLimitSet_{true};
+    bool costLimit_ = true;
     std::atomic<VoiceMode> voiceModeSet_{VoiceMode::Poly};
     std::atomic<float> glideSet_{0.0f}, bendRangeSet_{2.0f}, a4Set_{440.0f};
     std::atomic<bool> unisonOverrideSet_{false};

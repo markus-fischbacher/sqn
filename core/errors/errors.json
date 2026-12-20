@@ -1,7 +1,7 @@
 {
   "_comment": "Single source for all error IDs of the core (formula parser, checker, patch checker). Generated from this file: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (run core/tools/gen_errors.py). IDs are stable forever: never renumber, never reuse. A removed entry moves its id to 'retired'. next_free is the next unused number.",
   "prefix": "SQN-P",
-  "next_free": 33,
+  "next_free": 35,
   "retired": [],
   "errors": [
     {
@@ -291,6 +291,24 @@
       "wo": {"de": "Der Slot, in dem die Grenze überschritten wird, ist gemeint.", "en": "The slot in which the limit is exceeded is meant."},
       "tun": {"de": "Nimm weniger `delay`, setze sie in Slots mit langsamer Rechenrate (Pitch, Amp, Filter, Gate) oder senke die Überabtastung.", "en": "Use fewer `delay` operators, put them in slots with slow compute rate (Pitch, Amp, Filter, Gate) or lower the oversampling."},
       "example": {"gen": "patch_14_delays", "text": {"de": "14 Delays in Osc-Slots", "en": "14 delays in Osc slots"}, "args": []}
+    },
+    {
+      "id": 33, "name": "patch_too_expensive", "params": [],
+      "title": {"de": "Patch zu rechenintensiv", "en": "Patch too demanding"},
+      "message": {"de": "Dieser Patch ist zu rechenintensiv: Schon eine einzelne Stimme braucht mehr als das ganze Rechenbudget", "en": "This patch is too demanding: a single voice alone needs more than the whole compute budget"},
+      "was": {"de": "SQN schätzt die Rechenzeit einer Stimme aus den Befehlen der Formeln, der Rechenrate, der Überabtastung, den Operatoren mit Zustand, dem Filter und dem Unison. Schon eine einzelne Stimme würde mehr als ein Viertel eines Prozessorkerns brauchen (Referenz: M3 Pro, 48 kHz). Dann gäbe es Aussetzer, und auch eine einzige Stimme lässt sich nicht retten.", "en": "SQN estimates the compute time of one voice from the instructions of the formulas, the compute rate, the oversampling, the operators with state, the filter and the unison. A single voice alone would need more than a quarter of one processor core (reference: M3 Pro, 48 kHz). That would cause dropouts, and even one voice cannot be saved."},
+      "wo": {"de": "Der Slot mit dem größten Anteil an den Kosten ist markiert. Die Formel dieses Slots wird nicht übernommen; es bleibt die letzte Version, die ging.", "en": "The slot with the largest share of the cost is marked. The formula of this slot is not accepted; the last version that worked stays."},
+      "tun": {"de": "Nimm weniger teure Funktionen (`pow`, `tan`, `sin1` und `cos1` kosten viel), senke die Überabtastung im Shaper (8-fach kostet das Achtfache der Formel), nimm weniger Slots mit schneller Rechenrate (Osc, Shaper) oder verschiebe Rechnungen in Slots mit langsamer Rechenrate (Pitch, Amp, Filter, Gate).", "en": "Use fewer expensive functions (`pow`, `tan`, `sin1` and `cos1` cost a lot), lower the oversampling of the Shaper (8x costs eight times the formula), use fewer slots with fast compute rate (Osc, Shaper) or move calculations into slots with slow compute rate (Pitch, Amp, Filter, Gate)."},
+      "example": {"gen": "patch_too_expensive", "text": {"de": "Osc und Shaper mit 8-facher Überabtastung und vielen `pow` in jedem Slot", "en": "Osc and Shaper with 8x oversampling and many `pow` in every slot"}, "args": []}
+    },
+    {
+      "id": 34, "name": "voices_limited", "params": ["max"],
+      "title": {"de": "Stimmenzahl gesenkt (Rechenlast)", "en": "Voice count lowered (compute load)"},
+      "message": {"de": "Dein Patch ist rechenintensiv: SQN spielt höchstens {max} Stimmen gleichzeitig", "en": "Your patch is demanding: SQN plays at most {max} voices at the same time"},
+      "was": {"de": "Das ist eine Warnung (gelb), kein Fehler. Mit der eingestellten Stimmenzahl würde der Patch mehr als ein Viertel eines Prozessorkerns brauchen (Referenz: M3 Pro, 48 kHz). Damit es keine Aussetzer gibt, senkt SQN die höchste Stimmenzahl selbst. Gezählt werden alle Stimmen, auch die des Unison. Bei mehr gleichzeitigen Noten gibt die älteste Stimme nach.", "en": "This is a warning (yellow), not an error. With the set number of voices the patch would need more than a quarter of one processor core (reference: M3 Pro, 48 kHz). To avoid dropouts, SQN lowers the highest voice count by itself. All voices count, also those of the unison. With more notes at once, the oldest voice yields."},
+      "wo": {"de": "Die Meldung gilt für den ganzen Patch. Die Einstellung \"Stimmen\" bleibt wie sie ist; wirksam ist der kleinere Wert.", "en": "The message applies to the whole patch. The \"Voices\" setting stays as it is; the smaller value is in force."},
+      "tun": {"de": "Willst Du mehr Stimmen, mach den Patch billiger: weniger teure Funktionen (`pow`, `tan`, `sin1`, `cos1`), eine kleinere Überabtastung im Shaper, weniger Unison-Stimmen oder Rechnungen in Slots mit langsamer Rechenrate. Sonst nichts tun, der Patch klingt wie er ist.", "en": "To get more voices, make the patch cheaper: fewer expensive functions (`pow`, `tan`, `sin1`, `cos1`), a lower oversampling in the Shaper, fewer unison voices or calculations in slots with slow compute rate. Otherwise do nothing, the patch sounds as it is."},
+      "example": {"gen": "patch_limited", "text": {"de": "Patch mit teurem Shaper und 16 eingestellten Stimmen", "en": "A patch with an expensive Shaper and 16 voices set"}, "args": ["1"]}
     }
   ]
 }

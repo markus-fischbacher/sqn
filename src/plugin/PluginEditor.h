@@ -5,6 +5,8 @@
 #include "PluginProcessor.h"
 #include "SidePanels.h"
 #include "SlotPanel.h"
+#include "ThemeDraw.h"
+#include "ThemeManager.h"
 #include "Ui.h"
 
 namespace ui
@@ -19,6 +21,7 @@ public:
 
 private:
     float holdAge = 0.0f;
+    GlowCache glow;
 };
 
 // Clip lamp: lights up when a sample reached 0 dBFS, stays on until clicked (peak hold for clipping).
@@ -27,6 +30,7 @@ class ClipLamp : public juce::Component, public juce::SettableTooltipClient
 public:
     bool lit = false;
     std::function<void()> onReset;
+    GlowCache glow;
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override { lit = false; repaint(); if (onReset) onReset(); }
 };
@@ -34,7 +38,7 @@ public:
 
 inline constexpr int kReferenceFirstId = 2;  // menu id of the first reference entry (1 = overview)
 
-class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer
+class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener
 {
 public:
     explicit SqnEditor (SqnProcessor&);
@@ -44,6 +48,7 @@ public:
     void paintOverChildren (juce::Graphics&) override;  // the size, shown briefly while the window is resized
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
+    void lookAndFeelChanged() override;
 
     // The same for the editor's shortcuts and for the text fields inside it.
     bool handleShortcut (const juce::KeyPress&);
@@ -73,9 +78,22 @@ public:
     juce::Viewport& soundViewport() { return soundView; }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
     void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler
+    // Themes: the menu behind the header button (ids: 1000+ themes, 2000+ glow, 3000 folder, 4000+ notices) and its choice.
+    ui::ThemeManager& themeManager() { return *themes; }
+    juce::PopupMenu buildThemeMenu();
+    void applyThemeChoice (int menuId);
+    juce::String themeButtonText() const { return themeButton.getButtonText(); }
+    bool statusHelpVisible() const { return helpButton.isVisible(); }
 
 private:
     void documentChanged (const sqn::ChangeInfo&) override { triggerAsyncUpdate(); }
+    void themeChanged() override;
+    void themeNotice (const sqn::Diagnostic& d) override { showNotice (d); }
+    bool themeWatcherActive() override { return isShowing(); }
+    void applyTheme();
+    void themeMenu();
+    void showNotice (const sqn::Diagnostic&);
+    void updateThemeButton();
     void handleAsyncUpdate() override;
     void timerCallback() override;
     void refreshStatus();
@@ -92,11 +110,13 @@ private:
     juce::String costMessage() const;
 
     SqnProcessor& proc;
+    juce::SharedResourcePointer<ui::ThemeManager> themes;  // before the look: the look is built from the theme it loads
     juce::SharedResourcePointer<ui::Look> look;
+    std::vector<sqn::Diagnostic> themeNotices;  // what the menu lists under "Hinweise"
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::Label title, subtitle, status, cost;
-    juce::TextButton presetButton, undoButton, redoButton, referenceButton, helpButton;
+    juce::TextButton presetButton, undoButton, redoButton, referenceButton, themeButton, helpButton;
     ui::SettingControl master;
     ui::MeterBar meter;
     ui::ClipLamp lamp;
@@ -112,6 +132,8 @@ private:
     sqn::Diagnostic statusHelp;
     bool statusHasHelp = false;
     juce::String transient;
+    sqn::Diagnostic transientDiag;  // a message with a help page (theme problems)
+    bool transientHasDiag = false;
     double transientUntil = 0.0;
     double sizeShownUntil = 0.0;
     int lastWidth = 0, lastHeight = 0;  // the size overlay appears only when these change

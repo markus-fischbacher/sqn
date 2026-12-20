@@ -1,10 +1,12 @@
-// Shared bits of the simple UI: language, colours (one palette, "Neon Cyber" from the mockups, no per-component colours),
-// the look-and-feel. Themes as data files come with Phase 2; until then colours live only here.
+// Shared bits of the UI: language, the current theme (colours, fonts, shapes), the look-and-feel.
+// No component has a colour, font or shape of its own: everything comes from the current theme (docs/SPEC-themes-v1.0.md).
+// ThemeManager (ThemeManager.h) loads and switches themes and tells the editors; until one exists the theme is Neon Cyber.
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <cstdlib>
 
+#include "sqn/theme.h"
 #include "sqn/ui_logic.h"
 
 namespace ui
@@ -27,60 +29,70 @@ inline sqn::Lang lang()
 inline juce::String tr (const char* de, const char* en) { return juce::String::fromUTF8 (lang() == sqn::Lang::De ? de : en); }
 inline juce::String msg (const sqn::Diagnostic& d) { return juce::String::fromUTF8 (sqn::diagnosticMessage (d, lang()).c_str()); }
 
+// ---- the current theme. Written by ThemeManager on the message thread only; everything that draws reads it.
+inline sqn::Theme& themeStorage()
+{
+    static sqn::Theme t = sqn::neonCyberTheme();
+    return t;
+}
+inline const sqn::Theme& theme() { return themeStorage(); }
+
+// User setting "Glow": 0 off, 1 weak, 2 full. Global, not part of a theme; the user's choice always wins over the theme.
+inline int& glowSetting()
+{
+    static int s = 2;
+    return s;
+}
+// Theme strength times the user's choice (0, 0.5, 1). 0 = nothing is drawn and nothing is cached.
+inline float glowStrength() { return theme().glowStrength * (glowSetting() == 0 ? 0.0f : glowSetting() == 1 ? 0.5f : 1.0f); }
+
+inline juce::Colour toColour (sqn::Rgba c) { return juce::Colour::fromRGBA (c.r, c.g, c.b, c.a); }  // theme-exempt: converts the theme's own value
+
 namespace col
 {
-inline const juce::Colour bg { 0xff0a0a14 }, panel { 0xff10102a }, field { 0xff0f0f28 }, raised { 0xff1a1a42 }, line { 0xff2c2c5e },
-    text { 0xffececff }, dim { 0xff9c9ccb }, accent { 0xff22e6ff }, good { 0xffb6ff3c }, error { 0xffff6b8a }, warn { 0xffffd23f };
+inline juce::Colour bg() { return toColour (theme().bg); }
+inline juce::Colour panel() { return toColour (theme().panel); }
+inline juce::Colour field() { return toColour (theme().field); }
+inline juce::Colour curveBg() { return toColour (theme().curveBg); }
+inline juce::Colour raised() { return toColour (theme().raised); }
+inline juce::Colour line() { return toColour (theme().line); }
+inline juce::Colour text() { return toColour (theme().text); }
+inline juce::Colour dim() { return toColour (theme().dim); }
+inline juce::Colour accent() { return toColour (theme().accent); }
+inline juce::Colour onAccent() { return toColour (theme().onAccent); }
+inline juce::Colour signalAudio() { return toColour (theme().signalAudio); }
+inline juce::Colour signalPitch() { return toColour (theme().signalPitch); }
+inline juce::Colour signalControl() { return toColour (theme().signalControl); }
+inline juce::Colour handle() { return toColour (theme().handle); }
+inline juce::Colour good() { return toColour (theme().good); }
+inline juce::Colour warn() { return toColour (theme().warn); }
+inline juce::Colour error() { return toColour (theme().error); }
+inline juce::Colour gridColour() { return toColour (theme().gridColor); }
 }
+
+// Fonts of the theme (bundled files, see Fonts.cpp). `size` is in logical points at the default body size (12): the theme's
+// sizeBody scales all of them. bold picks the heaviest style the family has up to 700.
+juce::Font uiFont (float size, bool bold = false);
+juce::Font mono (float size, bool bold = false);
+void releaseFontCache();
+juce::Font labelFont (bool bold = false);  // small labels and units: the theme's sizeLabel
 
 class Look : public juce::LookAndFeel_V4
 {
 public:
-    Look()
-    {
-        using namespace juce;
-        setColour (ResizableWindow::backgroundColourId, col::bg);
-        setColour (DocumentWindow::textColourId, col::text);
-        setColour (Label::textColourId, col::text);
-        setColour (Label::textWhenEditingColourId, col::text);
-        setColour (Label::backgroundWhenEditingColourId, col::field);
-        setColour (TextEditor::backgroundColourId, col::field);
-        setColour (TextEditor::textColourId, col::text);
-        setColour (TextEditor::outlineColourId, col::line);
-        setColour (TextEditor::focusedOutlineColourId, col::accent);
-        setColour (TextEditor::highlightColourId, col::line);
-        setColour (TextEditor::highlightedTextColourId, col::text);
-        setColour (CaretComponent::caretColourId, col::accent);
-        setColour (TextButton::buttonColourId, col::raised);
-        setColour (TextButton::buttonOnColourId, col::line);
-        setColour (TextButton::textColourOffId, col::text);
-        setColour (TextButton::textColourOnId, col::text);
-        setColour (ToggleButton::textColourId, col::text);
-        setColour (ToggleButton::tickColourId, col::accent);
-        setColour (ToggleButton::tickDisabledColourId, col::dim);
-        setColour (ComboBox::backgroundColourId, col::raised);
-        setColour (ComboBox::textColourId, col::text);
-        setColour (ComboBox::outlineColourId, col::line);
-        setColour (ComboBox::arrowColourId, col::accent);
-        setColour (PopupMenu::backgroundColourId, col::panel);
-        setColour (PopupMenu::textColourId, col::text);
-        setColour (PopupMenu::highlightedBackgroundColourId, col::line);
-        setColour (PopupMenu::highlightedTextColourId, col::text);
-        setColour (Slider::thumbColourId, col::accent);
-        setColour (Slider::trackColourId, col::accent);
-        setColour (Slider::rotarySliderFillColourId, col::accent);
-        setColour (Slider::rotarySliderOutlineColourId, col::line);
-        setColour (Slider::backgroundColourId, col::line);
-        setColour (Slider::textBoxTextColourId, col::text);
-        setColour (Slider::textBoxBackgroundColourId, col::field);
-        setColour (Slider::textBoxOutlineColourId, col::line);
-        setColour (ScrollBar::thumbColourId, col::line);
-        setColour (TabbedButtonBar::tabOutlineColourId, col::line);
-        setColour (TabbedButtonBar::frontOutlineColourId, col::accent);
-        setColour (TabbedComponent::backgroundColourId, col::bg);
-        setColour (TabbedComponent::outlineColourId, col::line);
-    }
-};
+    Look() { applyTheme(); }
+    void applyTheme();  // sets all colours from the current theme; the editor calls it, then sendLookAndFeelChange()
 
-inline juce::Font mono (float h) { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), h, juce::Font::plain)); }
+    juce::Font getTextButtonFont (juce::TextButton&, int) override { return uiFont (13.0f); }
+    juce::Font getComboBoxFont (juce::ComboBox&) override { return uiFont (13.0f); }
+    juce::Font getPopupMenuFont() override { return uiFont (14.0f); }
+    juce::Font getSliderPopupFont (juce::Slider&) override { return uiFont (13.0f, true); }
+    juce::Font getTabButtonFont (juce::TabBarButton&, float) override { return uiFont (14.0f); }
+    juce::Label* createSliderTextBox (juce::Slider&) override;
+    // Corner radius and border width of buttons, fields and boxes come from the theme (radiusControl, borderWidth).
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;
+    void drawComboBox (juce::Graphics&, int width, int height, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
+    void fillTextEditorBackground (juce::Graphics&, int width, int height, juce::TextEditor&) override;
+    void drawTextEditorOutline (juce::Graphics&, int width, int height, juce::TextEditor&) override;
+};
 }  // namespace ui

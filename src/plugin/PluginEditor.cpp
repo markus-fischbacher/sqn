@@ -22,22 +22,27 @@ void MeterBar::update (float peakLinear, float dt)
 void MeterBar::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (0, 5);
-    g.setColour (col::field);
-    g.fillRoundedRectangle (r, 3.0f);
+    const float corner = juce::jmin (theme().radiusControl, r.getHeight() * 0.5f);
+    const auto level = levelDb > -3.0f ? col::error() : levelDb > -12.0f ? col::warn() : col::good();
+    glow.paint (g, r, corner, level, juce::jlimit (0.0f, 1.0f, (levelDb + 60.0f) / 60.0f));  // a halo that grows with the level
+    g.setColour (col::field());
+    g.fillRoundedRectangle (r, corner);
     auto x = [&] (float db) { return r.getX() + r.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f); };
-    g.setColour (levelDb > -3.0f ? col::error : levelDb > -12.0f ? col::warn : col::good);
-    g.fillRoundedRectangle (r.withRight (x (levelDb)), 3.0f);
-    g.setColour (col::text);
+    g.setColour (level);
+    g.fillRoundedRectangle (r.withRight (x (levelDb)), corner);
+    g.setColour (col::text());
     if (holdDb > -59.0f)
         g.fillRect (x (holdDb) - 1.0f, r.getY(), 2.0f, r.getHeight());
-    g.setColour (col::line);
-    g.drawRoundedRectangle (r, 3.0f, 1.0f);
+    g.setColour (col::line());
+    g.drawRoundedRectangle (r, corner, theme().borderWidth);
 }
 
 void ClipLamp::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (3.0f);
-    g.setColour (lit ? col::error : col::line);
+    if (lit)
+        glow.paint (g, r, r.getHeight() * 0.5f, col::error(), 1.0f);
+    g.setColour (lit ? col::error() : col::line());
     g.fillEllipse (r);
 }
 }
@@ -57,11 +62,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     setWantsKeyboardFocus (true);
 
     title.setText ("Sine Qua Non", juce::dontSendNotification);
-    title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
-    title.setColour (juce::Label::textColourId, ui::col::accent);
     subtitle.setText (ui::tr ("Formel-Synthesizer", "formula synthesizer"), juce::dontSendNotification);
-    subtitle.setFont (juce::FontOptions (12.0f));
-    subtitle.setColour (juce::Label::textColourId, ui::col::dim);
 
     presetButton.onClick = [this] { presetMenu(); };
     presetButton.setTooltip (ui::tr ("Preset wählen, Patch laden oder speichern", "Choose a preset, load or save a patch"));
@@ -78,17 +79,17 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     helpButton.onClick = [this] { if (statusHasHelp) showHelp (statusHelp); };
     helpButton.setVisible (false);
 
-    status.setFont (juce::FontOptions (13.0f));
-    cost.setFont (juce::FontOptions (13.0f));
-    cost.setColour (juce::Label::textColourId, ui::col::warn);
+    themeButton.onClick = [this] { themeMenu(); };
+    themeButton.setTooltip (ui::tr ("Aussehen (Theme) wählen, Glow einstellen, eigene Themes", "Choose the look (theme), set the glow, your own themes"));
+
     cost.setJustificationType (juce::Justification::centredRight);
 
     lamp.setTooltip (ui::tr ("Übersteuert (0 dBFS). Klick löscht die Anzeige.", "Clipped (0 dBFS). Click to clear."));
     meter.setTooltip (ui::tr ("Ausgangspegel mit Spitzenhalt", "Output level with peak hold"));
 
     tabs.setTabBarDepth (28);
-    tabs.addTab (ui::tr ("Klang", "Sound"), ui::col::bg, &soundView, false);
-    tabs.addTab (ui::tr ("Regler k1–k64", "Knobs k1–k64"), ui::col::bg, &knobs, false);
+    tabs.addTab (ui::tr ("Klang", "Sound"), ui::col::bg(), &soundView, false);  // the tab colour is set again by applyTheme()
+    tabs.addTab (ui::tr ("Regler k1–k64", "Knobs k1–k64"), ui::col::bg(), &knobs, false);
 
     soundView.setViewedComponent (&sound, false);
     soundView.setScrollBarsShown (true, false);
@@ -97,21 +98,24 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &master, &meter, &lamp,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &master, &meter, &lamp,
                                                                         &slotView, &tabs, &status, &cost, &helpButton })
         addAndMakeVisible (c);
 
     proc.session().addListener (this);
+    applyTheme();
     refreshNow();
 
     setResizable (true, true);
     setResizeLimits (800, 500, 4000, 3000);
     setSize (960, 600);
     startTimerHz (30);
+    themes->addListener (this);  // last: it may deliver a message right away (a chosen theme that is gone)
 }
 
 SqnEditor::~SqnEditor()
 {
+    themes->removeListener (this);
     stopTimer();
     cancelPendingUpdate();
     slots.flush();  // a formula typed a moment ago must not get lost when the window closes
@@ -122,10 +126,15 @@ SqnEditor::~SqnEditor()
 
 void SqnEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (ui::col::bg);
-    g.setColour (ui::col::line);
+    g.fillAll (ui::col::bg());
+    ui::paintBackground (g, getLocalBounds().withTrimmedTop (48).withTrimmedBottom (30));
+    g.setColour (ui::col::panel());  // header and status line are panels (SPEC-themes 3.1)
+    g.fillRect (0, 0, getWidth(), 48);
+    g.fillRect (0, getHeight() - 30, getWidth(), 30);
+    g.setColour (ui::col::line());
     g.drawHorizontalLine (48, 0.0f, static_cast<float> (getWidth()));
     g.drawHorizontalLine (getHeight() - 30, 0.0f, static_cast<float> (getWidth()));
+    ui::paintDecoration (g, { 0, 49, getWidth(), 3 });
 }
 
 void SqnEditor::paintOverChildren (juce::Graphics& g)
@@ -134,12 +143,12 @@ void SqnEditor::paintOverChildren (juce::Graphics& g)
         return;
     const auto text = juce::String (getWidth()) + juce::String (juce::CharPointer_UTF8 (" \xc3\x97 ")) + juce::String (getHeight());
     auto r = juce::Rectangle<int> (86, 22).withCentre ({ getWidth() / 2, getHeight() / 2 });
-    g.setColour (ui::col::panel.withAlpha (0.92f));
-    g.fillRoundedRectangle (r.toFloat(), 4.0f);
-    g.setColour (ui::col::accent);
-    g.drawRoundedRectangle (r.toFloat(), 4.0f, 1.0f);
-    g.setColour (ui::col::text);
-    g.setFont (juce::FontOptions (13.0f));
+    g.setColour (ui::col::panel().withAlpha (0.92f));
+    g.fillRoundedRectangle (r.toFloat(), ui::theme().radiusControl);
+    g.setColour (ui::col::accent());
+    g.drawRoundedRectangle (r.toFloat(), ui::theme().radiusControl, ui::theme().borderWidth);
+    g.setColour (ui::col::text());
+    g.setFont (ui::uiFont (13.0f));
     g.drawText (text, r, juce::Justification::centred);
 }
 
@@ -150,6 +159,7 @@ void SqnEditor::resized()
         sizeShownUntil = juce::Time::getMillisecondCounterHiRes() + 1200.0;
     lastWidth = getWidth();
     lastHeight = getHeight();
+    updateThemeButton();
     auto r = getLocalBounds();
     auto head = r.removeFromTop (48).reduced (10, 6);
     auto name = head.removeFromLeft (150);
@@ -157,16 +167,19 @@ void SqnEditor::resized()
     subtitle.setBounds (name);
     head.removeFromLeft (8);
     // At the minimum width (800) the header is tight: the buttons and the meter get narrower so "Master" keeps room (found by sqn_ui_tests).
-    const bool narrow = getWidth() < 900;
-    presetButton.setBounds (head.removeFromLeft (narrow ? 140 : 190).reduced (0, 5));
+    // Three tiers: at the minimum width the theme button shows only "Theme" and the meter is short; the name needs the wide header.
+    const bool narrow = getWidth() < 900, wide = getWidth() >= 1100;
+    presetButton.setBounds (head.removeFromLeft (narrow ? 116 : wide ? 190 : 150).reduced (0, 5));
     head.removeFromLeft (6);
     undoButton.setBounds (head.removeFromLeft (narrow ? 58 : 62).reduced (0, 5));
     head.removeFromLeft (4);
     redoButton.setBounds (head.removeFromLeft (narrow ? 58 : 62).reduced (0, 5));
     head.removeFromLeft (4);
     referenceButton.setBounds (head.removeFromLeft (narrow ? 80 : 84).reduced (0, 5));
+    head.removeFromLeft (4);
+    themeButton.setBounds (head.removeFromLeft (narrow ? 56 : wide ? 120 : 64).reduced (0, 5));
     lamp.setBounds (head.removeFromRight (20).reduced (0, 8));
-    meter.setBounds (head.removeFromRight (narrow ? 60 : 130));
+    meter.setBounds (head.removeFromRight (narrow ? 56 : wide ? 130 : 80));
     head.removeFromRight (10);
     master.setBounds (head.removeFromRight (juce::jmin (300, head.getWidth())).withHeight (ui::SettingControl::kHeight).withY (head.getY() + 5));
 
@@ -240,19 +253,24 @@ void SqnEditor::refreshStatus()
     const auto& st = proc.session().status();
     statusHasHelp = false;
     juce::String text;
-    juce::Colour colour = ui::col::good;
+    juce::Colour colour = ui::col::good();
 
     if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil)
     {
         text = transient;
-        colour = ui::col::error;
+        colour = transientHasDiag ? ui::col::warn() : ui::col::error();
+        if (transientHasDiag)  // a message with a help page (theme problem)
+        {
+            statusHelp = transientDiag;
+            statusHasHelp = true;
+        }
     }
     else if (! st.patch.empty())
     {
         statusHelp = st.patch[0];
         statusHasHelp = true;
         text = ui::msg (st.patch[0]) + " (" + st.patch[0].code + ")";
-        colour = ui::col::error;
+        colour = ui::col::error();
     }
     else if (const sqn::Diagnostic* tooExpensive = findDiagnostic (st, sqn::ErrorId::PatchTooExpensive))
     {
@@ -260,18 +278,18 @@ void SqnEditor::refreshStatus()
         statusHelp = *tooExpensive;
         statusHasHelp = true;
         text = ui::msg (*tooExpensive) + " (" + tooExpensive->code + ")";
-        colour = ui::col::error;
+        colour = ui::col::error();
     }
     else if (! st.slots.empty())
     {
         text = ui::tr ("Fehler in ", "Errors in ") + juce::String (static_cast<int> (st.slots.size())) + ui::tr (" Slot(s). Der letzte funktionierende Klang bleibt.", " slot(s). The last working sound stays.");
-        colour = ui::col::error;
+        colour = ui::col::error();
     }
     else if (proc.session().holdsRejectedState())
     {
         text = ui::tr ("Der gespeicherte Zustand konnte nicht geladen werden. Er bleibt unverändert erhalten, bis Du etwas änderst.",
                        "The saved state could not be loaded. It is kept unchanged until you change something.");
-        colour = ui::col::warn;
+        colour = ui::col::warn();
     }
     else
     {
@@ -294,6 +312,7 @@ void SqnEditor::showMessage (const sqn::CommandResult& r)
 
 void SqnEditor::showMessage (const juce::String& text)
 {
+    transientHasDiag = false;
     transient = text;
     transientUntil = juce::Time::getMillisecondCounterHiRes() + 6000.0;
     refreshStatus();
@@ -318,6 +337,117 @@ void SqnEditor::timerCallback()
         transient = {};
         refreshStatus();
     }
+}
+
+// ------------------------------------------------------------------------------------------------ theme
+
+// Fonts and colours of the editor's own parts. Runs at the start and on every theme change (lookAndFeelChanged); the children
+// restyle themselves the same way.
+void SqnEditor::applyTheme()
+{
+    title.setFont (ui::uiFont (20.0f, true));
+    title.setColour (juce::Label::textColourId, ui::col::accent());
+    subtitle.setFont (ui::uiFont (12.0f));
+    subtitle.setColour (juce::Label::textColourId, ui::col::dim());
+    status.setFont (ui::uiFont (13.0f));
+    cost.setFont (ui::uiFont (13.0f));
+    cost.setColour (juce::Label::textColourId, ui::col::warn());
+    for (int i = 0; i < tabs.getNumTabs(); ++i)
+        tabs.setTabBackgroundColour (i, ui::col::bg());
+    updateThemeButton();
+}
+
+void SqnEditor::lookAndFeelChanged()
+{
+    juce::AudioProcessorEditor::lookAndFeelChanged();
+    applyTheme();
+}
+
+void SqnEditor::themeChanged()
+{
+    look->applyTheme();    // the colours of all JUCE widgets, then every component restyles itself in lookAndFeelChanged()
+    sendLookAndFeelChange();
+    refreshStatus();       // the status colour comes from the theme
+    repaint();
+}
+
+void SqnEditor::updateThemeButton()
+{
+    const auto* e = themes->catalog().find (themes->activeKey());
+    const juce::String name = e != nullptr ? juce::String::fromUTF8 (e->displayName (ui::lang()).c_str()) : juce::String ("Theme");
+    // Only the wide header has room for the name.
+    themeButton.setButtonText (getWidth() < 1100 ? juce::String ("Theme") : name + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
+}
+
+void SqnEditor::showNotice (const sqn::Diagnostic& d)
+{
+    transientDiag = d;
+    transientHasDiag = true;
+    transient = ui::msg (d) + " (" + d.code + ")";
+    transientUntil = juce::Time::getMillisecondCounterHiRes() + 12000.0;
+    refreshStatus();
+}
+
+juce::PopupMenu SqnEditor::buildThemeMenu()
+{
+    const juce::String warnSign = juce::String (juce::CharPointer_UTF8 ("\xe2\x9a\xa0 "));
+    auto shorten = [] (juce::String t) { return t.length() > 100 ? t.substring (0, 99) + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")) : t; };
+    const auto& cat = themes->catalog();
+    juce::PopupMenu m;
+    themeNotices.clear();
+    int i = 0;
+    for (const auto& e : cat.entries)
+    {
+        const bool warn = ! e.diagnostics.empty();
+        m.addItem (1000 + i++, (warn ? warnSign : juce::String()) + juce::String::fromUTF8 (e.displayName (ui::lang()).c_str()), true, e.key == themes->activeKey());
+        themeNotices.insert (themeNotices.end(), e.diagnostics.begin(), e.diagnostics.end());
+    }
+    for (const auto& r : cat.rejected)
+        themeNotices.insert (themeNotices.end(), r.diagnostics.begin(), r.diagnostics.end());
+    for (const auto& d : cat.builtinProblems)
+        themeNotices.push_back (d);
+
+    m.addSeparator();
+    juce::PopupMenu glow;
+    glow.addItem (2000, ui::tr ("Aus", "Off"), true, themes->glow() == 0);
+    glow.addItem (2001, ui::tr ("Schwach", "Weak"), true, themes->glow() == 1);
+    glow.addItem (2002, ui::tr ("Voll", "Full"), true, themes->glow() == 2);
+    m.addSubMenu (ui::tr ("Glow", "Glow"), glow);
+    m.addItem (3000, ui::tr ("Ordner mit eigenen Themes öffnen", "Open the folder with your themes"));
+    if (! themeNotices.empty())
+    {
+        m.addSeparator();
+        m.addSectionHeader (ui::tr ("Hinweise zu Themes", "Notes on themes"));
+        for (size_t n = 0; n < themeNotices.size(); ++n)
+            m.addItem (4000 + static_cast<int> (n), shorten (warnSign + ui::msg (themeNotices[n]) + " (" + themeNotices[n].code + ")"));
+    }
+    return m;
+}
+
+void SqnEditor::applyThemeChoice (int id)
+{
+    if (id >= 1000 && id < 2000)
+    {
+        const auto& entries = themes->catalog().entries;
+        if (id - 1000 < static_cast<int> (entries.size()))
+            themes->select (entries[static_cast<size_t> (id - 1000)].key);
+    }
+    else if (id >= 2000 && id <= 2002)
+        themes->setGlow (id - 2000);
+    else if (id == 3000)
+        themes->themesFolder().revealToUser();
+    else if (id >= 4000 && id - 4000 < static_cast<int> (themeNotices.size()))
+        showNotice (themeNotices[static_cast<size_t> (id - 4000)]);
+}
+
+void SqnEditor::themeMenu()
+{
+    themes->rescanNow();  // the list is current when the menu opens, not up to a second old
+    buildThemeMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&themeButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int result)
+    {
+        if (safe != nullptr && result != 0)
+            safe->applyThemeChoice (result);
+    });
 }
 
 // ------------------------------------------------------------------------------------------------ keyboard

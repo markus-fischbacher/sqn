@@ -23,8 +23,6 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
 {
     const auto& si = sqn::settingInfo (s);
     label.setText (text, juce::dontSendNotification);
-    label.setFont (juce::FontOptions (13.0f));
-    label.setColour (juce::Label::textColourId, col::dim);
     addAndMakeVisible (label);
     if (choices_)
     {
@@ -58,7 +56,14 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
         };
         addAndMakeVisible (slider_);
     }
+    applyTheme();
     refresh();
+}
+
+void SettingControl::applyTheme()
+{
+    label.setFont (uiFont (13.0f));
+    label.setColour (juce::Label::textColourId, col::dim());
 }
 
 void SettingControl::refresh()
@@ -74,7 +79,8 @@ void SettingControl::refresh()
 void SettingControl::resized()
 {
     auto r = getLocalBounds();
-    label.setBounds (r.removeFromLeft (juce::jmin (150, getWidth() * 45 / 100)));
+    // Room for the widest label in the widest bundled font; the narrow header control (Master) keeps its old split.
+    label.setBounds (r.removeFromLeft (getWidth() < 250 ? juce::jmin (150, getWidth() * 45 / 100) : juce::jmin (176, getWidth() * 55 / 100)));
     (choices_ ? static_cast<juce::Component&> (combo) : static_cast<juce::Component&> (slider_)).setBounds (r.reduced (0, 2));
 }
 
@@ -83,8 +89,6 @@ void SettingControl::resized()
 ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, std::function<void (const sqn::CommandResult&)> reportError)
     : proc (p), kind (k), index (i), rotary (rot)
 {
-    caption.setFont (juce::FontOptions (13.0f));
-    caption.setColour (juce::Label::textColourId, col::text);
     caption.setEditable (false, true);  // double-click renames
     caption.setTooltip (tr ("Doppelklick: umbenennen", "Double-click to rename"));
     caption.setJustificationType (rotary ? juce::Justification::centred : juce::Justification::centredLeft);
@@ -98,8 +102,6 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     };
     addAndMakeVisible (caption);
 
-    range.setFont (juce::FontOptions (11.0f));
-    range.setColour (juce::Label::textColourId, col::dim);
     range.setJustificationType (juce::Justification::centredRight);
     if (! rotary)
         addAndMakeVisible (range);
@@ -119,7 +121,16 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
             toDoc (proc, sqn::SetParam { kind, index, static_cast<float> (slider.getValue()) }, reportError);
     };
     addAndMakeVisible (slider);
+    applyTheme();
     refresh();
+}
+
+void ParamControl::applyTheme()
+{
+    caption.setFont (uiFont (13.0f));
+    caption.setColour (juce::Label::textColourId, col::text());
+    range.setFont (labelFont());
+    range.setColour (juce::Label::textColourId, col::dim());
 }
 
 void ParamControl::refresh()
@@ -157,11 +168,7 @@ SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandR
     macroTitle.setText (tr ("Macros", "Macros"), juce::dontSendNotification);
     settingTitle.setText (tr ("Einstellungen", "Settings"), juce::dontSendNotification);
     for (auto* l : { &macroTitle, &settingTitle })
-    {
-        l->setFont (juce::FontOptions (14.0f, juce::Font::bold));
-        l->setColour (juce::Label::textColourId, col::accent);
         addAndMakeVisible (l);
-    }
     for (int i = 0; i < sqn::kNumMacros; ++i)
         addAndMakeVisible (macros.add (new ParamControl (p, sqn::ParamKind::Macro, i, true, re)));
 
@@ -189,6 +196,16 @@ SoundPanel::SoundPanel (SqnProcessor& p, std::function<void (const sqn::CommandR
         roots.push_back (n);
     add (S::Scale, tr ("Skala (Note-Index)", "Scale (Note-Index)"), {}, std::move (scales));
     add (S::ScaleRoot, tr ("Grundton (Note-Index)", "Root (Note-Index)"), {}, std::move (roots));
+    applyTheme();
+}
+
+void SoundPanel::applyTheme()
+{
+    for (auto* l : { &macroTitle, &settingTitle })
+    {
+        l->setFont (uiFont (14.0f, true));
+        l->setColour (juce::Label::textColourId, col::accent());
+    }
 }
 
 void SoundPanel::refresh()
@@ -226,11 +243,17 @@ KnobPanel::KnobPanel (SqnProcessor& p, std::function<void (const sqn::CommandRes
                        "No knob in use yet. Write k1 in a formula, for example, and it appears here."),
                    juce::dontSendNotification);
     empty.setJustificationType (juce::Justification::topLeft);
-    empty.setColour (juce::Label::textColourId, col::dim);
     addAndMakeVisible (empty);
     view.setViewedComponent (&content, false);
     view.setScrollBarsShown (true, false);
     addAndMakeVisible (view);
+    applyTheme();
+}
+
+void KnobPanel::applyTheme()
+{
+    empty.setFont (uiFont (13.0f));
+    empty.setColour (juce::Label::textColourId, col::dim());
 }
 
 void KnobPanel::refresh()

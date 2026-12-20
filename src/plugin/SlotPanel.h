@@ -17,8 +17,10 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void resized() override;
     juce::String getTooltip() override;  // short help for the function, input or constant under the mouse
+    void lookAndFeelChanged() override;
 
 private:
+    void applyTheme();
     struct Overlay : juce::Component
     {
         explicit Overlay (FormulaEditor& e) : owner (e) { setInterceptsMouseClicks (false, false); }
@@ -44,9 +46,11 @@ public:
     bool helpVisible() const { return help.isVisible(); }
     void resized() override;
     void paint (juce::Graphics&) override;
+    void lookAndFeelChanged() override { applyTheme(); }
     static constexpr int kHeight = 148;
 
 private:
+    void applyTheme();
     void timerCallback() override { flush(); }
     void run (const sqn::Command&);
 

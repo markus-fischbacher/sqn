@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "id": "neon-cyber",
+  "name": {
+    "de": "Neon Cyber",
+    "en": "Neon Cyber"
+  },
+  "author": "Klirrwerk",
+  "colors": {
+    "bg": "#0A0A14",
+    "panel": "#10102A",
+    "field": "#0F0F28",
+    "curveBg": "#0B0B1E",
+    "raised": "#1A1A42",
+    "line": "#2C2C5E",
+    "text": "#ECECFF",
+    "dim": "#9C9CCB",
+    "accent": "#22E6FF",
+    "onAccent": "#04141A",
+    "signalAudio": "#22E6FF",
+    "signalPitch": "#FF2BD6",
+    "signalControl": "#B6FF3C",
+    "handle": "#FF2BD6",
+    "good": "#B6FF3C",
+    "warn": "#FFD23F",
+    "error": "#FF6B8A"
+  },
+  "syntax": {
+    "function": "#22E6FF",
+    "stateful": "#FF2BD6",
+    "input": "#B6FF3C",
+    "knob": "#FFD23F",
+    "constant": "#FF2BD6",
+    "number": "#B6FF3C",
+    "operator": "#9C9CCB",
+    "comment": "#9C9CCB"
+  },
+  "geometry": {
+    "radiusControl": 5,
+    "radiusNode": 10,
+    "borderWidth": 1,
+    "curveWidth": 2.5,
+    "wireWidth": 2.5,
+    "gridSize": 24,
+    "gridColor": "#2C2C5E"
+  },
+  "fonts": {
+    "ui": "Space Grotesk",
+    "mono": "JetBrains Mono",
+    "sizeBody": 12,
+    "sizeLabel": 10
+  },
+  "style": {
+    "background": "dots",
+    "nodeHead": "filled",
+    "wireEnds": "round",
+    "signalDots": true,
+    "decoration": "none"
+  },
+  "glow": {
+    "strength": 1.0,
+    "radius": 3,
+    "halo": 0.16,
+    "selection": 0.35
+  }
+}

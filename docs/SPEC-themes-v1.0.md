@@ -1,6 +1,6 @@
 # Spezifikation Theme-Format v1.0 (Phase 2, Paket 3)
 
-**Status:** Entwurf, Review durch Maxx ausstehend.
+**Status:** Freigegeben (Maxx, 20.12.2026), umgesetzt in Phase 2, Paket 3 (Abweichungen und Ergänzungen: Abschnitt „Umsetzung“ am Ende).
 **Format-Version:** 1.
 **Quellen:** `PLAN.md` (Abschnitt „Themes“, Review „Bedienung und Oberfläche“), die drei Mockups `look-a-neon-cyber.html`, `look-b-industrial.html`, `look-c-oszilloskop.html` und `src/plugin/Ui.h` (heutige Farben).
 
@@ -169,17 +169,17 @@ Grundsatz: **Ein kaputtes Theme darf das Plugin nie zum Absturz bringen und nie 
 
 ## 7. Schriften und Lizenzen
 
-Alle fünf Schriften aus den Mockups werden im Plugin gebündelt (Binärdaten im Programm, keine Installation auf dem Rechner). Nach meinem Kenntnisstand stehen alle fünf unter der **SIL Open Font License 1.1 (OFL)**. **Das ist vor dem Bündeln für jede Datei einzeln aus der Quelle zu prüfen**, und der Lizenztext samt Urheberhinweis liegt dem Installer und dem Über-Dialog bei (`PLAN.md`, Review „Recht und Lizenzen“). Ich habe die Lizenz hier nicht aus den Schriftdateien geprüft.
+Alle fünf Schriften aus den Mockups werden im Plugin gebündelt (Binärdaten im Programm, keine Installation auf dem Rechner). **Alle fünf sind am 20.12.2026 aus der Quelle geprüft und stehen unter der SIL Open Font License 1.1 (OFL).** Geprüft wurden: die Lizenzdatei im Repository der Schrift, die Lizenzerkennung von GitHub (SPDX `OFL-1.1`), bei den Google-Fonts-Schriften der Eintrag `license: "OFL"` in `google/fonts`, und die Lizenzangabe in den Schriftdateien selbst. Der Lizenztext samt Urheberhinweis liegt im Quellcode neben den Schriften (`src/plugin/fonts/licenses/`) und wird in `THIRD_PARTY_LICENSES.md` mit Quelle und Version geführt; dem Installer und dem Über-Dialog muss er vor dem ersten Release beigelegt werden (`PLAN.md`, Review „Recht und Lizenzen“).
 
-| Schrift | Genutzt von | Schnitte (aus den Mockups) | Lizenz (nach meinem Kenntnisstand) | Prüfstatus |
+| Schrift | Genutzt von | Schnitte (aus den Mockups) | Lizenz | Prüfstatus (20.12.2026) |
 | --- | --- | --- | --- | --- |
-| Space Grotesk | Neon Cyber, `ui` | 400, 500, 700 | OFL 1.1 | offen |
-| JetBrains Mono | Neon Cyber, `mono` | 400, 500, 600 | OFL 1.1 | offen |
-| Barlow Condensed | Industrial, `ui` | 500, 600, 700 | OFL 1.1 | offen |
-| IBM Plex Mono | Industrial, `mono` | 400, 500, 600 | OFL 1.1 | offen |
-| Share Tech Mono | Oszilloskop, `ui` und `mono` | nur Regular (die Mockups zeigen 600/700 als künstlich verstärkte Schrift; im Plugin entfällt das) | OFL 1.1 | offen |
+| Space Grotesk 2.000 | Neon Cyber, `ui` | 400, 500, 700 | OFL 1.1 | geprüft, gebündelt (Quelle: `floriankarsten/space-grotesk`) |
+| JetBrains Mono 2.305 | Neon Cyber, `mono` | 400, 500, 600 | OFL 1.1 | geprüft, gebündelt (Quelle: `JetBrains/JetBrainsMono`) |
+| Barlow Condensed 1.422 | Industrial, `ui` | 500, 600, 700 | OFL 1.1 | geprüft, gebündelt (Quelle: `jpt/barlow`) |
+| IBM Plex Mono 2.005 | Industrial, `mono` | 400, 500, 600 | OFL 1.1 (Reserved Font Name „Plex“) | geprüft, gebündelt (Quelle: `IBM/plex`) |
+| Share Tech Mono 1.003 | Oszilloskop, `ui` und `mono` | nur Regular (die Mockups zeigen 600/700 als künstlich verstärkte Schrift; im Plugin entfällt das) | OFL 1.1 (Reserved Font Name „Share“) | geprüft, gebündelt (Quelle: `google/fonts`, `ofl/sharetechmono`) |
 
-OFL-Punkte, die bei der Prüfung abzuhaken sind: Einbettung in Software erlaubt; Lizenztext und Urheberhinweis mitliefern; die Schrift darf nicht allein verkauft werden; bei Änderungen an der Schriftdatei gilt ein eventuell reservierter Name („Reserved Font Name“), deshalb unverändert bündeln und, wenn nötig, nur Teilmengen mit erlaubter Umbenennung erzeugen; Kompatibilität der OFL mit der AGPL des Programms (Schriften sind Daten, keine Programmteile). Kosten: etwa 15 Schnitte als TTF vergrößern das Plugin um grob 1–2 MB (Schätzung, beim Bau messen). Pro Schrift entsteht ein Eintrag in der Lizenzliste (Name, Version, Quelle, Lizenz, Prüfdatum).
+OFL-Punkte, die bei der Prüfung abzuhaken sind: Einbettung in Software erlaubt; Lizenztext und Urheberhinweis mitliefern; die Schrift darf nicht allein verkauft werden; bei Änderungen an der Schriftdatei gilt ein eventuell reservierter Name („Reserved Font Name“), deshalb unverändert bündeln und, wenn nötig, nur Teilmengen mit erlaubter Umbenennung erzeugen; Kompatibilität der OFL mit der AGPL des Programms (Schriften sind Daten, keine Programmteile). Kosten: die 13 gebündelten Schnitte sind zusammen rund 2,1 MB (gemessen). Pro Schrift entsteht ein Eintrag in der Lizenzliste (Name, Version, Quelle, Lizenz, Prüfdatum).
 
 Eigene Themes dürfen nur diese fünf Namen verwenden.
 
@@ -195,3 +195,20 @@ Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.20
 6. **Schriften:** nur die in den Mockups benutzten Schnitte bündeln (Tabelle in Abschnitt 7).
 7. **Syntaxfarben** wie in 3.2; mit Maxx am echten Editor (Paket 6) durchsehen.
 8. **Kennungen `SQN-T001`–`T008`** in den Fehlerkatalog aufnehmen, sofern der Bereich frei ist (beim Umsetzen prüfen).
+
+## Umsetzung (Paket 3, 20.12.2026)
+
+Was beim Bau anders oder genauer ist als im Entwurf, und warum:
+
+1. **Anzahl Token:** Es sind 45, nicht 40 (17 Farben, 8 Syntaxfarben, 7 Maße, 4 Schriftwerte, 5 Schalter, 4 Glow-Werte). Die Zahl 40 im Entwurf war eine Schätzung.
+2. **Dateien, die mit `_` oder `.` beginnen, werden nicht gelesen.** Sonst erschiene `_vorlage.json` (Kopie von Neon Cyber) als zweites „Neon Cyber (eigene)“, und macOS-Nebendateien (`._x.json`) würden als kaputte Themes gemeldet. Die `README.txt` im Ordner sagt das.
+3. **Schlüssel der Auswahl:** Eingebaute Themes heißen nach ihrer `id`, Benutzer-Themes `user:<id>`. Damit kann eine Benutzerdatei mit der `id` `neon-cyber` das eingebaute Theme nie ersetzen (Entwurf, Abschnitt 4). Gespeichert werden Schlüssel und Dateiname; folgt eine Datei einer geänderten `id`, folgt die gespeicherte Wahl mit.
+4. **Kontrastprüfung:** Zusätzlich zu den Paaren aus Abschnitt 6 prüft `SQN-T007` `onAccent` auf `accent` (Text auf dem Akzent, 4,5 : 1), weil Knopf- und Knotentexte darauf stehen. Gemessen ist der Wert von `text` auf `bg` bei Neon Cyber 16,89 : 1 (der Entwurf rundet auf 16,9). Verhältnisse in der Meldung werden auf eine Stelle **abgerundet**, damit ein durchgefallenes Paar nie als „4,5“ erscheint.
+5. **Meldungen der Kennungen:** `SQN-T001` nennt die Zeile des JSON-Fehlers (Zeile 0 = Datei zu groß oder nicht lesbar). `SQN-T003` gilt auch für die doppelte `id` (Feld „id“). Fehlt ein ganzer Abschnitt, meldet `SQN-T004` jeden seiner Token einzeln.
+6. **Beim Start fehlende oder kaputte Datei:** Neon Cyber mit der Meldung der Datei (`SQN-T001`/`T002`/`T003`); die Wahl bleibt gespeichert. Während des Betriebs bleibt das bisher gültige Theme (auch wenn die Datei gelöscht wird), mit Meldung.
+7. **Meldungen mit Hilfe:** Die Statuszeile zeigt sie 12 Sekunden lang in der Warnfarbe mit dem Knopf „Hilfe“; das Menü der Theme-Auswahl listet alle Meldungen aller Themes unter „Hinweise zu Themes“, ein Klick zeigt sie erneut. Themes mit Meldungen tragen im Menü ein Warnzeichen.
+8. **Einstellungsdatei:** `~/Library/Application Support/Klirrwerk/SQN/settings.xml` (Schlüssel `theme`, `themeFile`, `glow`; Paket 4 hängt die Sprache an). Die Umgebungsvariable `SQN_USER_DIR` ersetzt den Ordner `Klirrwerk/SQN` (Tests, Screenshots).
+9. **Schriften:** Die gebündelten Schriften haben keine Kursivschnitte; kursiver Text der Hilfeseiten erscheint aufrecht. `sizeBody` skaliert alle Schriftgrößen der Oberfläche (Grundgröße 12 = Faktor 1), `sizeLabel` bestimmt die Größe kleiner Beschriftungen.
+10. **Glow:** Der Zwischenspeicher (`GlowCache` in `src/plugin/ThemeDraw.h`) ist fertig und im Einsatz an Pegelanzeige und Clip-Lampe; der Aus-Schalter („Aus / Schwach / Voll“) steht im Theme-Menü. Kurven und Kabel (Pakete 7 und 8) benutzen dieselbe Klasse. Die Werte `halo` und `selection` und die Stil-Schalter `nodeHead`, `wireEnds`, `signalDots` sowie die Maße `curveWidth` und `wireWidth` sind geladen und geprüft, werden aber erst vom Canvas und der Kurvenanzeige gezeichnet (noch nichts zu zeichnen). Hintergrundmuster (`background`) und Warnstreifen (`decoration`) sind schon sichtbar.
+11. **Kopfzeile:** Der Theme-Knopf zeigt den Namen erst ab 1100 Punkten Breite, darunter nur „Theme“ (die Kopfzeile ist bei 800 Punkten voll; das kompakte Layout kommt in Paket 9).
+12. **Tests:** `sqn_theme_tests` (Kern: Format, Token-Ausweichwerte, Fuzz, Katalog, Kontrast der drei mitgelieferten Themes), `sqn_error_catalog_tests` (Beispiele T001–T007), `sqn_ui_tests_de/en` (alles je Theme, Wechsel im laufenden Fenster, Benutzer-Themes, Ausweichregeln, Glow, Schriften), `sqn_no_hardcoded_colours` (Quelltext-Prüfung).

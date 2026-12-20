@@ -14,6 +14,7 @@
 #include "sqn/formula.h"
 #include "sqn/patch_file.h"
 #include "sqn/session.h"
+#include "sqn/theme.h"
 
 namespace {
 using namespace sqn;
@@ -144,6 +145,24 @@ std::vector<Diagnostic> runCommandGen(const std::string& key) {
 
 // Examples of the patch file format: the file text is built here, the loader must give exactly the catalogued ID.
 // SQN-F015 is a warning, so its example reads the warnings.
+// Examples of the theme loader: a file derived from Neon Cyber with exactly one fault.
+std::vector<Diagnostic> runThemeGen(const std::string& key) {
+    std::string t = serializeTheme(neonCyberTheme());
+    auto swap = [&](const std::string& from, const std::string& to) {
+        const size_t at = t.find(from);
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) t.replace(at, from.size(), to);
+    };
+    if (key == "theme_not_json") t = "{\"a\":1,}";
+    else if (key == "theme_format_newer") swap("\"format\": 1", "\"format\": 2");
+    else if (key == "theme_no_id") swap("  \"id\": \"neon-cyber\",\n", "");
+    else if (key == "theme_bad_color") swap("\"bg\": \"#0A0A14\"", "\"bg\": \"red\"");
+    else if (key == "theme_bad_font") swap("\"ui\": \"Space Grotesk\"", "\"ui\": \"Comic Sans\"");
+    else if (key == "theme_unknown_field") swap("{\n", "{\n  \"colour\": 1,\n");
+    else if (key == "theme_low_contrast") swap("\"comment\": \"#9C9CCB\"", "\"comment\": \"#3A3A70\"");
+    return parseTheme(t, "example.json").diagnostics;
+}
+
 std::vector<Diagnostic> runFileGen(const std::string& key) {
     const std::string base =
         "{\"format\": \"sqn-patch\", \"formatVersion\": 1, \"languageVersion\": 1, \"slots\": [{\"id\": 1, \"role\": \"osc\", \"formula\": \"sin1(ph)\"}]}";
@@ -258,7 +277,7 @@ int main() {
     std::set<std::string> codes, names;
     for (const ErrorInfo& info : kErrorCatalog) {
         const std::string code = info.code;
-        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0) && code.size() == 8);
+        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0 || code.rfind("SQN-T", 0) == 0) && code.size() == 8);
         CHECK(codes.insert(code).second);  // no duplicate IDs
         CHECK(names.insert(info.name).second);
         CHECK(&errorInfo(info.id) == &info);
@@ -289,7 +308,7 @@ int main() {
             errs = compileFormula(info.exampleFormula, opt).errors;
         } else {
             const std::string key = info.exampleGen ? info.exampleGen : "";
-            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : code.rfind("SQN-F", 0) == 0 ? runFileGen(key) : runGen(key);
+            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : code.rfind("SQN-F", 0) == 0 ? runFileGen(key) : code.rfind("SQN-T", 0) == 0 ? runThemeGen(key) : runGen(key);
         }
         CHECK(errs.size() == 1);
         if (errs.size() == 1) {

@@ -7,12 +7,12 @@ namespace
 using sqn::md::Block;
 constexpr float kText = 15.0f;
 
-juce::Font fontFor (float size, bool bold, bool italic, bool code, bool underline = false)
+// The bundled fonts have no italic style, so italic text is shown upright.
+juce::Font fontFor (float size, bool bold, bool, bool code, bool underline = false)
 {
-    int style = (bold ? juce::Font::bold : 0) | (italic ? juce::Font::italic : 0) | (underline ? juce::Font::underlined : 0);
-    if (code)
-        return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), size - 1.0f, style));
-    return juce::Font (juce::FontOptions (size, style));
+    auto f = code ? mono (size - 1.0f, bold) : uiFont (size, bold);
+    f.setUnderline (underline);
+    return f;
 }
 }
 
@@ -55,11 +55,11 @@ public:
                 {
                     y += b.level == 1 ? 0.0f : 14.0f;
                     const float size = b.level == 1 ? 24.0f : b.level == 2 ? 18.0f : 16.0f;
-                    y = addText (b.spans, x0, y, w, size, true, b.level == 1 ? col::accent : col::text, Deco::None) + 6.0f;
+                    y = addText (b.spans, x0, y, w, size, true, b.level == 1 ? col::accent() : col::text(), Deco::None) + 6.0f;
                     break;
                 }
                 case Block::Kind::Paragraph:
-                    y = addText (b.spans, x0, y, w, kText, false, col::text, Deco::None) + 8.0f;
+                    y = addText (b.spans, x0, y, w, kText, false, col::text(), Deco::None) + 8.0f;
                     break;
                 case Block::Kind::Bullet:
                 case Block::Kind::Numbered:
@@ -71,7 +71,7 @@ public:
                     m.textStart = text.length();
                     m.textLen = b.kind == Block::Kind::Bullet ? 2 : (juce::String (b.number) + ". ").length();
                     text += b.kind == Block::Kind::Bullet ? juce::String ("- ") : juce::String (b.number) + ". ";
-                    y = addText (b.spans, x0 + 28.0f, y, w - 28.0f, kText, false, col::text, Deco::None) + 4.0f;
+                    y = addText (b.spans, x0 + 28.0f, y, w - 28.0f, kText, false, col::text(), Deco::None) + 4.0f;
                     break;
                 }
                 case Block::Kind::Code:
@@ -82,7 +82,7 @@ public:
                     juce::String t;
                     for (size_t i = 0; i < b.lines.size(); ++i)
                         t += juce::String::fromUTF8 (b.lines[i].c_str()) + (i + 1 < b.lines.size() ? "\n" : "");
-                    as.append (t, fontFor (kText, false, false, true), col::good);
+                    as.append (t, fontFor (kText, false, false, true), col::good());
                     auto& it = items.emplace_back();
                     it.textStart = text.length();
                     it.textLen = t.length();
@@ -125,28 +125,28 @@ public:
             switch (it.deco)
             {
                 case HelpItem::Deco::CodeBox:
-                    g.setColour (col::field);
-                    g.fillRoundedRectangle (it.area, 4.0f);
-                    g.setColour (col::line);
-                    g.drawRoundedRectangle (it.area, 4.0f, 1.0f);
+                    g.setColour (col::field());
+                    g.fillRoundedRectangle (it.area, theme().radiusControl);
+                    g.setColour (col::line());
+                    g.drawRoundedRectangle (it.area, theme().radiusControl, 1.0f);
                     break;
                 case HelpItem::Deco::Rule:
-                    g.setColour (col::line);
+                    g.setColour (col::line());
                     g.fillRect (it.area);
                     break;
                 case HelpItem::Deco::Marker:
-                    g.setColour (col::accent);
-                    g.setFont (juce::FontOptions (kText));
+                    g.setColour (col::accent());
+                    g.setFont (uiFont (kText));
                     g.drawText (it.marker, it.area, juce::Justification::topRight, false);
                     break;
                 case HelpItem::Deco::HeadCell:
-                    g.setColour (col::raised);
+                    g.setColour (col::raised());
                     g.fillRect (it.area);
-                    g.setColour (col::line);
+                    g.setColour (col::line());
                     g.drawRect (it.area, 1.0f);
                     break;
                 case HelpItem::Deco::Cell:
-                    g.setColour (col::line);
+                    g.setColour (col::line());
                     g.drawRect (it.area, 1.0f);
                     break;
                 case HelpItem::Deco::None:
@@ -154,7 +154,7 @@ public:
             }
             if (selA != selB && selA >= 0)
             {
-                g.setColour (col::accent.withAlpha (0.38f));
+                g.setColour (col::accent().withAlpha (0.38f));
                 for (const auto& r : selectionRects (it))
                     g.fillRect (r);
             }
@@ -302,16 +302,16 @@ private:
                 const bool external = sqn::md::isExternal (s.link);
                 if (external)  // shown as text only: the address stays visible, nothing is opened
                 {
-                    as.append (text + " (" + juce::String::fromUTF8 (s.link.c_str()) + ")", fontFor (size, bold || s.bold, s.italic, false, true), col::dim);
+                    as.append (text + " (" + juce::String::fromUTF8 (s.link.c_str()) + ")", fontFor (size, bold || s.bold, s.italic, false, true), col::dim());
                 }
                 else
                 {
-                    as.append (text, fontFor (size, bold || s.bold, s.italic, false, true), col::accent);
+                    as.append (text, fontFor (size, bold || s.bold, s.italic, false, true), col::accent());
                     links.push_back ({ { start, start + text.length() }, s.link });
                 }
             }
             else
-                as.append (text, fontFor (size, bold || s.bold, s.italic, s.code), s.code ? col::good : colour);
+                as.append (text, fontFor (size, bold || s.bold, s.italic, s.code), s.code ? col::good() : colour);
         }
     }
 
@@ -341,7 +341,7 @@ private:
         {
             juce::AttributedString as;
             std::vector<HelpItem::Link> dummy;
-            buildText (s, kText, false, col::text, as, dummy);
+            buildText (s, kText, false, col::text(), as, dummy);
             as.setWordWrap (juce::AttributedString::WordWrap::none);
             juce::TextLayout l;
             l.createLayout (as, 100000.0f);
@@ -385,7 +385,7 @@ private:
                 juce::AttributedString as;
                 as.setLineSpacing (2.0f);
                 if (c < cells.size())
-                    buildText (cells[c], kText, head, head ? col::accent : col::text, as, it.links);
+                    buildText (cells[c], kText, head, head ? col::accent() : col::text(), as, it.links);
                 it.textStart = text.length();
                 it.textLen = as.getText().length();
                 text += as.getText();
@@ -545,8 +545,6 @@ private:
 HelpPanel::HelpPanel (Loader l, std::function<void()> c) : load (std::move (l)), onClose (std::move (c))
 {
     setWantsKeyboardFocus (true);
-    titleLabel.setFont (juce::FontOptions (17.0f, juce::Font::bold));
-    titleLabel.setColour (juce::Label::textColourId, col::accent);
     titleLabel.setMinimumHorizontalScale (0.8f);
     backButton.setButtonText (juce::String::fromUTF8 ("\xe2\x97\x80"));
     forwardButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xb6"));
@@ -563,7 +561,26 @@ HelpPanel::HelpPanel (Loader l, std::function<void()> c) : load (std::move (l)),
     viewport.setViewedComponent (body.get(), false);
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (10);
+    applyTheme();
     updateButtons();
+}
+
+void HelpPanel::applyTheme()
+{
+    titleLabel.setFont (uiFont (17.0f, true));
+    titleLabel.setColour (juce::Label::textColourId, col::accent());
+}
+
+// A theme change while the help is open: the layout holds fonts and colours, so lay the page out again.
+void HelpPanel::lookAndFeelChanged()
+{
+    applyTheme();
+    if (body != nullptr && viewport.getWidth() > 0)
+    {
+        const auto keep = viewport.getViewPosition();
+        body->setSize (viewport.getMaximumVisibleWidth(), body->layoutFor (viewport.getMaximumVisibleWidth()));
+        viewport.setViewPosition (keep);
+    }
 }
 
 HelpPanel::~HelpPanel() { viewport.setViewedComponent (nullptr, false); }
@@ -635,11 +652,11 @@ void HelpPanel::updateButtons()
 
 void HelpPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black.withAlpha (0.62f));
-    g.setColour (col::panel);
-    g.fillRoundedRectangle (card.toFloat(), 8.0f);
-    g.setColour (col::accent.withAlpha (0.7f));
-    g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 8.0f, 1.0f);
+    g.fillAll (col::bg().withAlpha (0.86f));  // dims what is behind, in the theme's own colour
+    g.setColour (col::panel());
+    g.fillRoundedRectangle (card.toFloat(), theme().radiusNode);
+    g.setColour (col::accent().withAlpha (0.7f));
+    g.drawRoundedRectangle (card.toFloat().reduced (0.5f), theme().radiusNode, theme().borderWidth);
 }
 
 void HelpPanel::resized()

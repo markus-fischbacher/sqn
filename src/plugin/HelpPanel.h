@@ -52,10 +52,12 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
     bool keyPressed (const juce::KeyPress&) override;
     void mouseDown (const juce::MouseEvent&) override;  // outside the card: close
 
 private:
+    void applyTheme();
     void show (const std::string& file, const std::string& markdown);
     void updateButtons();
 

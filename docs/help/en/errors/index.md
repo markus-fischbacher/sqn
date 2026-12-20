@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Error catalogue: parser, checker, commands and files
+# Error catalogue: parser, checker, commands, files and themes
 
-Every message from the parser, checker, command layer and patch file loader has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
+Every message from the parser, checker, command layer and patch file and theme loader has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
 
 | Error ID | Title |
 |---|---|
@@ -80,3 +80,11 @@ Every message from the parser, checker, command layer and patch file loader has 
 | [SQN-F014](SQN-F014.md) | Invalid value |
 | [SQN-F015](SQN-F015.md) | Unknown entry (warning) |
 | [SQN-F016](SQN-F016.md) | Upgrade failed |
+| [SQN-T001](SQN-T001.md) | Theme file unreadable |
+| [SQN-T002](SQN-T002.md) | Theme format unknown |
+| [SQN-T003](SQN-T003.md) | Theme entry missing |
+| [SQN-T004](SQN-T004.md) | Theme value invalid |
+| [SQN-T005](SQN-T005.md) | Font not available |
+| [SQN-T006](SQN-T006.md) | Unknown entry in theme |
+| [SQN-T007](SQN-T007.md) | Contrast too low |
+| [SQN-T008](SQN-T008.md) | Built-in theme invalid |

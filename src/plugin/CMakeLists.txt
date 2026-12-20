@@ -52,7 +52,18 @@ file(GLOB SQN_FONT_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.t
 juce_add_binary_data(sqn_fonts NAMESPACE SqnFontData SOURCES ${SQN_FONT_FILES})
 
 set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp FormulaAssist.cpp SidePanels.cpp TemplatePicker.cpp MorphPanel.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp)
+# Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists
+# nowhere else; nothing here touches a network.
+set(SQN_DEV_DEFS "")
+set(SQN_DEV_LIBS "")
+if(SQN_DEV_TOOLS)
+    list(APPEND SQN_UI_SOURCES TestWindow.cpp)
+    set(SQN_DEV_DEFS SQN_DEV_TOOLS=1 "SQN_DEV_REPO_DIR=\"${PROJECT_SOURCE_DIR}\"")
+    set(SQN_DEV_LIBS sqn_protocol_file)
+endif()
+
 target_sources(sqn_plugin PRIVATE ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
+target_compile_definitions(sqn_plugin PRIVATE ${SQN_DEV_DEFS})
 target_include_directories(sqn_plugin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_compile_definitions(sqn_plugin PUBLIC
@@ -64,7 +75,7 @@ target_compile_definitions(sqn_plugin PUBLIC
     JUCE_VST3_COMPONENT_CLASS="${SQN_VST3_COMPONENT_CLASS}")
 
 target_link_libraries(sqn_plugin
-    PRIVATE juce::juce_audio_utils sqn_fonts
+    PRIVATE juce::juce_audio_utils sqn_fonts ${SQN_DEV_LIBS}
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 if(TARGET sqn_core)
@@ -85,8 +96,8 @@ endforeach()
 juce_add_console_app(sqn_ui_tests PRODUCT_NAME "sqn_ui_tests")
 target_sources(sqn_ui_tests PRIVATE ui_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_ui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(sqn_ui_tests PRIVATE JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn::core juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_compile_definitions(sqn_ui_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 foreach(lang de en)
     add_test(NAME sqn_ui_tests_${lang} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang})
     # SQN_USER_DIR: the test must never read or write the real user settings and Themes folder.
@@ -115,3 +126,12 @@ add_test(NAME sqn_host_tests COMMAND sqn_host_tests ${PROJECT_SOURCE_DIR}
     "$<TARGET_BUNDLE_DIR:sqn_plugin_VST3>" "$<TARGET_BUNDLE_DIR:sqn_plugin_AU>")
 # The host test creates editors too: keep it away from the real user settings and Themes folder.
 set_tests_properties(sqn_host_tests PROPERTIES ENVIRONMENT "SQN_USER_DIR=${CMAKE_BINARY_DIR}/host-tests-user")
+
+# Test tooling must not ship: the plugin binaries of a build without SQN_DEV_TOOLS contain none of the test window (a scan for its
+# marker strings). With the option ON the same scan must find them, which proves the scan itself works.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME sqn_dev_tools_guard
+        COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_dev_tools_absent.py
+            $<IF:$<BOOL:${SQN_DEV_TOOLS}>,--expect-present,--expect-absent>
+            "$<TARGET_BUNDLE_DIR:sqn_plugin_VST3>" "$<TARGET_BUNDLE_DIR:sqn_plugin_AU>")
+endif()

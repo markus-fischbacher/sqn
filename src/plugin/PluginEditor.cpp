@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include "HelpPages.h"
+#include "TestWindow.h"
 #include "sqn/reference_catalog.h"
 
 namespace ui
@@ -458,6 +459,10 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
     m.addItem (1, ui::tr (ui::Text::settings_language_de), true, current == ui::LangChoice::De);
     m.addItem (2, ui::tr (ui::Text::settings_language_en), true, current == ui::LangChoice::En);
     m.addItem (3, ui::tr (ui::Text::settings_language_system), true, current == ui::LangChoice::System);
+#if defined(SQN_DEV_TOOLS)
+    m.addSeparator();
+    m.addItem (100, ui::tr (ui::Text::testwin_menu_open));
+#endif
     return m;
 }
 
@@ -469,6 +474,10 @@ void SqnEditor::applySettingsChoice (int id)
         ui::setLangChoice (ui::LangChoice::En);
     else if (id == 3)
         ui::setLangChoice (ui::LangChoice::System);
+#if defined(SQN_DEV_TOOLS)
+    else if (id == 100)
+        ui::dev::TestWindow::show();
+#endif
 }
 
 // ------------------------------------------------------------------------------------------------ theme

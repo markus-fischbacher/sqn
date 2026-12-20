@@ -65,7 +65,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 9 Fenster | offen | – |
 | 10 Standalone-App | offen | – |
 | 11 Effekte | offen | – |
-| 12 Testfenster | offen | – |
+| 12 Testfenster | erledigt (Handtest in Live steht aus) | siehe PR |
 | 13 Rest aus Phase 1 | offen | – |
 | 14 Abschluss | offen | – |
 | 15 Sustain und Modrad | Spec 1.1.1 freigegeben (#74), Kern und Plugin umgesetzt, PR offen (Live-Test offen) | #74 |

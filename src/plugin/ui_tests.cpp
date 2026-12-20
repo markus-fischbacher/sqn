@@ -20,6 +20,12 @@ int failures = 0, checks = 0;
 #define CHECKM(c, ...) do { ++checks; if (! (c)) { ++failures; std::printf ("FAIL %s:%d  %s   ", __FILE__, __LINE__, #c); std::printf (__VA_ARGS__); std::printf ("\n"); } } while (0)
 
 void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+// Waits until cond holds (or maxMs passed): fixed waits are flaky on slow CI runners.
+template <typename Cond> void pumpUntil (Cond cond, int maxMs)
+{
+    for (int waited = 0; ! cond() && waited < maxMs; waited += 20)
+        pump (20);
+}
 
 juce::File shotDir;
 int shotNo = 0;
@@ -1072,6 +1078,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         CHECK (row.errorHeldBack() && row.errorText().isEmpty() && ! row.helpVisible());
         CHECK (! ed.statusText().containsIgnoreCase ("slot"));  // the status line waits as well
         pump (ui::SlotRow::kErrorDelayMs + 150);
+        pumpUntil ([&] { return row.errorText().contains ("SQN-P009") && ed.statusText().containsIgnoreCase ("slot"); }, 3000);
         CHECK (row.errorText().contains ("SQN-P009"));
         CHECK (ed.statusText().containsIgnoreCase ("slot"));
         CHECK (row.helpVisible());

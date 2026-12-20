@@ -203,7 +203,7 @@ class Runner(object):
             return
         missing = [n for n in ("m1", "k1", "Master") if not have(n)]
         rep.add(param_nr + ".5", "Parameter in Lives Liste: m1, k1, Master (%s)" % tag, "nok" if missing else "ok",
-                ("fehlt: %s; " % ", ".join(missing) if missing else "") + "LOM zeigt %d von 75 Host-Parametern" % dev["count"])
+                ("fehlt: %s; " % ", ".join(missing) if missing else "") + "LOM zeigt %d von 80 Host-Parametern" % dev["count"])
         info = c.call("device.param", self.dp(midi, parameter=target))
         span = info["max"] - info["min"]
         original = info["value"]
@@ -220,6 +220,18 @@ class Runner(object):
             c.call("device.param", self.dp(midi, parameter=name("m1"), value=0.0))
             back = c.call("device.param", self.dp(midi, parameter=name("m1"), value=0.7))["value"]
             rep.add("5.3", "Macro m1 setzen und zurücklesen (%s)" % tag, "ok" if abs(back - 0.7) < 0.02 else "nok", "gelesen %.3f" % back)
+        # Phase 2: morph and XY pad host params (configured in the racks since 20.12.2026)
+        morph = [n for n in ("Morph1", "XY X", "XY Y") if have(n)]
+        if morph:
+            read = {}
+            for n in morph:
+                old = c.call("device.param", self.dp(midi, parameter=name(n)))["value"]
+                read[n] = c.call("device.param", self.dp(midi, parameter=name(n), value=0.6))["value"]
+                c.call("device.param", self.dp(midi, parameter=name(n), value=old))
+            bad = [n for n in morph if abs(read[n] - 0.6) >= 0.02]
+            rep.add("P2.1", "Morph1, XY X, XY Y setzen und zurücklesen (%s)" % tag, "nok" if bad or len(morph) < 3 else "ok",
+                    ", ".join("%s %.3f" % (n, read[n]) for n in morph) + ("; fehlt im Rack: %s" % ", ".join(
+                        n for n in ("Morph1", "XY X", "XY Y") if n not in morph) if len(morph) < 3 else ""))
 
         # 5.6: automation ramp down, played back
         c.call("device.param", self.dp(midi, parameter=target, value=info["max"]))

@@ -32,17 +32,6 @@ std::string referencePageFile(std::string_view word);
 struct CharRange { int first = 0, count = 0; };
 CharRange diagnosticRange(const std::string& text, const Diagnostic& d);
 
-// The help pages (docs/help/<lang>/errors/*.md) are shown in a plain viewer, so only the few Markdown forms they use are
-// understood: headings, code blocks, paragraphs. `**`, backticks and `[text](link)` are reduced to their text, the HTML
-// comment on top and the link line back to the index are dropped. Blank lines are kept as empty Body lines (no doubles).
-struct HelpLine {
-    enum class Kind { Heading, Body, Code };
-    Kind kind = Kind::Body;
-    int level = 0;  // Heading: 1 or 2 (more # count as 2)
-    std::string text;
-};
-std::vector<HelpLine> parseHelpMarkdown(std::string_view md);
-
 // Knobs that matter in the UI: read by a formula (after constant binding) as `k1`..`k64`, or bound to a constant. Ascending, 0-based.
 std::vector<int> usedKnobs(const Document& d);
 

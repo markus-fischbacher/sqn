@@ -6,6 +6,8 @@
 #include <fstream>
 
 #include "PluginEditor.h"
+#include "HelpPages.h"
+#include "sqn/markdown.h"
 #include "sqn/reference_catalog.h"
 
 namespace
@@ -280,6 +282,76 @@ int main (int argc, char** argv)
             for (auto* k : ed.getChildren())  // the header buttons, meter and lamp
                 if (k->isVisible() && (dynamic_cast<juce::TextButton*> (k) || dynamic_cast<ui::MeterBar*> (k) || dynamic_cast<ui::ClipLamp*> (k)))
                     CHECKM (dynamic_cast<juce::TooltipClient*> (k)->getTooltip().isNotEmpty(), "no tooltip: %s", describe (k).toRawUTF8());
+        }
+
+        // ---- 4.5 help viewer: an overlay inside the editor (not a window of its own), rendered Markdown, internal links work
+        {
+            ed.setSize (960, 600);
+            ed.refreshNow();
+            CHECK (ed.helpPanel() == nullptr);
+            CHECK (ed.showHelpPage ("reference/index.md"));
+            auto* hp = ed.helpPanel();
+            CHECK (hp != nullptr);
+            if (hp != nullptr)
+            {
+                CHECK (hp->getParentComponent() == &ed);  // a child of the editor ...
+                CHECK (! hp->isOnDesktop() && dynamic_cast<juce::TopLevelWindow*> (hp) == nullptr);  // ... not a window behind the host's
+                CHECK (hp->isVisible() && ed.getLocalBounds().contains (hp->getBounds()));
+                CHECK (hp->getBounds() == ed.getLocalBounds());
+                CHECK (hp->warningCount() == 0 && hp->titleText().isNotEmpty());
+                CHECK (hp->linkCount() > 50);  // the overview is a table full of links
+                shot (ed, "help-overview");
+                CHECK (hp->clickFirstLink());
+                CHECK (hp->currentFile() != "reference/index.md" && hp->currentFile().rfind ("reference/", 0) == 0 && hp->canGoBack());
+                hp->goBack();
+                CHECK (hp->currentFile() == "reference/index.md" && hp->canGoForward());
+                CHECK (ed.showHelpPage ("reference/clamp.md"));
+                CHECK (ed.helpPanel() == hp && hp->warningCount() == 0);
+                shot (ed, "help-function-clamp");
+                CHECK (ed.showHelpPage ("SQN-P014.md"));
+                CHECK (hp->warningCount() == 0);
+                shot (ed, "help-error-P014");
+                ed.setSize (800, 500);
+                ed.refreshNow();
+                CHECK (hp->getBounds() == ed.getLocalBounds() && hp->cardBounds().getWidth() <= 800 && hp->cardBounds().getHeight() <= 500);
+                CHECK (ed.showHelpPage ("errors/index.md"));
+                shot (ed, "help-error-index-800x500");
+                ed.setSize (960, 600);
+                CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+                CHECK (ed.helpPanel() == nullptr);
+            }
+            CHECK (! ed.showHelpPage ("reference/does-not-exist.md") && ed.helpPanel() == nullptr);
+            // every link on every embedded page of this language leads to an embedded page; every page parses without fallback
+            {
+                const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
+                int pages = 0, badLinks = 0, warned = 0;
+                for (int i = 0; i < sqn_help::kPageCount; ++i)
+                {
+                    if (std::string (sqn_help::kPages[i].lang) != langCode)
+                        continue;
+                    ++pages;
+                    const auto doc = sqn::md::parse (sqn_help::kPages[i].text);
+                    warned += doc.warnings.empty() ? 0 : 1;
+                    auto check = [&] (const sqn::md::Spans& sp)
+                    {
+                        for (auto& x : sp)
+                            if (! x.link.empty() && ! sqn::md::isExternal (x.link) && ! SqnEditor::hasHelpPage (sqn::md::resolveLink (sqn_help::kPages[i].file, x.link)))
+                                ++badLinks, std::printf ("  broken link '%s' on %s\n", x.link.c_str(), sqn_help::kPages[i].file);
+                    };
+                    for (auto& b : doc.blocks)
+                    {
+                        check (b.spans);
+                        for (auto& h : b.header) check (h);
+                        for (auto& r : b.rows) for (auto& c : r) check (c);
+                    }
+                }
+                CHECK (pages > 100 && badLinks == 0 && warned == 0);
+            }
+            // the error "Hilfe" button path opens the same panel
+            ed.showHelpPage ("SQN-P014.md");
+            CHECK (ed.helpPanel() != nullptr);
+            ed.closeHelp();
+            CHECK (ed.helpPanel() == nullptr);
         }
 
         // ---- 5.x rename a knob and a macro (double-click on the name), empty name goes back; host parameter name follows

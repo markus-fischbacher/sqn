@@ -59,62 +59,6 @@ CharRange diagnosticRange(const std::string& text, const Diagnostic& d) {
     return {first, last - first};
 }
 
-namespace {
-// `**x**` -> x, `code` -> code, [text](link) -> text.
-std::string plainInline(std::string_view in) {
-    std::string out;
-    for (size_t i = 0; i < in.size(); ++i) {
-        if (in[i] == '*' && i + 1 < in.size() && in[i + 1] == '*') { ++i; continue; }
-        if (in[i] == '`') continue;
-        if (in[i] == '[') {
-            const size_t close = in.find("](", i);
-            const size_t end = close == std::string_view::npos ? close : in.find(')', close);
-            if (end != std::string_view::npos) {
-                out += in.substr(i + 1, close - i - 1);
-                i = end;
-                continue;
-            }
-        }
-        out += in[i];
-    }
-    return out;
-}
-}  // namespace
-
-std::vector<HelpLine> parseHelpMarkdown(std::string_view md) {
-    std::vector<HelpLine> out;
-    bool code = false;
-    size_t pos = 0;
-    while (pos <= md.size()) {
-        size_t nl = md.find('\n', pos);
-        if (nl == std::string_view::npos) nl = md.size();
-        std::string_view line = md.substr(pos, nl - pos);
-        pos = nl + 1;
-        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-        if (line.rfind("```", 0) == 0) { code = !code; continue; }
-        HelpLine h;
-        if (code) {
-            h.kind = HelpLine::Kind::Code;
-            h.text = std::string(line);
-        } else if (line.rfind("<!--", 0) == 0 || line.find("](index.md)") != std::string_view::npos) {
-            continue;
-        } else if (line.rfind("#", 0) == 0) {
-            size_t n = 0;
-            while (n < line.size() && line[n] == '#') ++n;
-            h.kind = HelpLine::Kind::Heading;
-            h.level = n == 1 ? 1 : 2;
-            h.text = plainInline(line.substr(n < line.size() && line[n] == ' ' ? n + 1 : n));
-        } else {
-            h.text = plainInline(line);
-            if (h.text.empty() && (out.empty() || (out.back().kind == HelpLine::Kind::Body && out.back().text.empty()))) continue;
-        }
-        out.push_back(std::move(h));
-        if (pos > md.size()) break;
-    }
-    while (!out.empty() && out.back().kind == HelpLine::Kind::Body && out.back().text.empty()) out.pop_back();
-    return out;
-}
-
 std::vector<int> usedKnobs(const Document& d) {
     std::vector<bool> used(kNumKnobs, false);
     for (const ConstBinding& b : d.bindings)

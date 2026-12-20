@@ -1,6 +1,7 @@
 // The simple editor (package 8): header with preset, undo/redo, master and meter; slot list on the left; macros, settings
 // and used knobs on the right; status line at the bottom. The patch canvas comes in Phase 2.
 #pragma once
+#include "HelpPanel.h"
 #include "PluginProcessor.h"
 #include "SidePanels.h"
 #include "SlotPanel.h"
@@ -64,6 +65,10 @@ public:
     static bool hasHelpPage (const std::string& file);  // embedded, in the UI language
     std::string statusHelpFile() const { return statusHasHelp ? sqn::helpPageFile (statusHelp) : std::string(); }
     bool helpButtonVisible() const { return helpButton.isVisible(); }
+    // The help lives inside the editor (an overlay child), never in a window of its own.
+    ui::HelpPanel* helpPanel() { return helpOverlay.get(); }
+    bool showHelpPage (const std::string& file) { return openHelpPage (file); }
+    void closeHelp();
     void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler
 
 private:
@@ -75,7 +80,7 @@ private:
     void showMessage (const sqn::CommandResult&);
     void showMessage (const juce::String& text);
     void showHelp (const sqn::Diagnostic&);
-    void showHelpFile (const std::string& file, const juce::String& pageTitle);
+    bool openHelpPage (const std::string& file);
     void referenceMenu();
     void presetMenu();
     void loadFile();
@@ -99,7 +104,7 @@ private:
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
 
     std::unique_ptr<juce::FileChooser> chooser;
-    std::unique_ptr<juce::DocumentWindow> helpWindow;
+    std::unique_ptr<ui::HelpPanel> helpOverlay;
     sqn::Diagnostic statusHelp;
     bool statusHasHelp = false;
     juce::String transient;

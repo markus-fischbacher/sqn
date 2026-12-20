@@ -69,6 +69,7 @@ add_library(sqn_core STATIC
     src/host_params.cpp
     src/json.cpp
     src/patch_file.cpp
+    src/ui_logic.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -114,6 +115,11 @@ add_executable(sqn_patch_tests tests/patch_test.cpp)
 target_link_libraries(sqn_patch_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_patch_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_patch_tests COMMAND sqn_patch_tests)
+
+# Non-visual UI logic (package 8): texts, error ranges, used knobs, built-in presets, Init level.
+add_executable(sqn_ui_logic_tests tests/ui_logic_test.cpp)
+target_link_libraries(sqn_ui_logic_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_ui_logic_tests COMMAND sqn_ui_logic_tests)
 
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)

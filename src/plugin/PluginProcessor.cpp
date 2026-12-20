@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "sqn/ui_logic.h"
+
 // ---------------------------------------------------------------- host parameter
 
 namespace
@@ -73,6 +75,7 @@ SqnProcessor::SqnProcessor()
     events_.reserve (4096);
     synth_.attachExchange (&exchange_);
     session_.setSynth (&synth_);
+    session_.load (sqn::initDocument());  // "Sofort Ton": a new instance plays at once (a saved state replaces it)
     session_.addListener (this);
     syncHostFromDocument (true);
     for (auto* p : params_)
@@ -169,6 +172,14 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         synth_.process (buffer.getWritePointer (0), buffer.getWritePointer (1), n, &host, events_.data(), static_cast<int> (events_.size()));
     else
         buffer.clear();
+
+    float peak = 0.0f;  // meter: no locks, no allocation
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        peak = juce::jmax (peak, buffer.getMagnitude (ch, 0, n));
+    if (peak > peak_.load (std::memory_order_relaxed))
+        peak_.store (peak, std::memory_order_relaxed);
+    if (peak >= 0.999f)
+        clip_.store (true, std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------------- document <-> host parameters (message thread)

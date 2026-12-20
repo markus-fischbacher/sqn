@@ -1,0 +1,94 @@
+// The simple editor (package 8): header with preset, undo/redo, master and meter; slot list on the left; macros, settings
+// and used knobs on the right; status line at the bottom. The patch canvas comes in Phase 2.
+#pragma once
+#include "PluginProcessor.h"
+#include "SidePanels.h"
+#include "SlotPanel.h"
+#include "Ui.h"
+
+namespace ui
+{
+// Level bar with peak hold. Values in dBFS, -60..0.
+class MeterBar : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    void update (float peakLinear, float dtSeconds);
+    void paint (juce::Graphics&) override;
+    float levelDb = -90.0f, holdDb = -90.0f;
+
+private:
+    float holdAge = 0.0f;
+};
+
+// Clip lamp: lights up when a sample reached 0 dBFS, stays on until clicked (peak hold for clipping).
+class ClipLamp : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    bool lit = false;
+    std::function<void()> onReset;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override { lit = false; repaint(); if (onReset) onReset(); }
+};
+}
+
+class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer
+{
+public:
+    explicit SqnEditor (SqnProcessor&);
+    ~SqnEditor() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+    // The same for the editor's shortcuts and for the text fields inside it.
+    bool handleShortcut (const juce::KeyPress&);
+    void undo();
+    void redo();
+
+    // For the smoke test (and nothing else): the parts of the UI, and an immediate refresh instead of the queued one.
+    ui::SlotList& slotList() { return slots; }
+    ui::KnobPanel& knobPanel() { return knobs; }
+    juce::String statusText() const { return status.getText(); }
+    juce::String costText() const { return cost.getText(); }
+    void refreshNow() { cancelPendingUpdate(); handleAsyncUpdate(); }
+
+private:
+    void documentChanged (const sqn::ChangeInfo&) override { triggerAsyncUpdate(); }
+    void handleAsyncUpdate() override;
+    void timerCallback() override;
+    void refreshStatus();
+    void layoutSlots();
+    void showMessage (const sqn::CommandResult&);
+    void showMessage (const juce::String& text);
+    void showHelp (const sqn::Diagnostic&);
+    void presetMenu();
+    void loadFile();
+    void saveFile();
+    juce::String costMessage() const;
+
+    SqnProcessor& proc;
+    juce::SharedResourcePointer<ui::Look> look;
+    juce::TooltipWindow tooltips { this, 600 };
+
+    juce::Label title, subtitle, status, cost;
+    juce::TextButton presetButton, undoButton, redoButton, helpButton;
+    ui::SettingControl master;
+    ui::MeterBar meter;
+    ui::ClipLamp lamp;
+    ui::SlotList slots;
+    juce::Viewport slotView;
+    ui::SoundPanel sound;
+    juce::Viewport soundView;
+    ui::KnobPanel knobs;
+    juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
+
+    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<juce::DocumentWindow> helpWindow;
+    sqn::Diagnostic statusHelp;
+    bool statusHasHelp = false;
+    juce::String transient;
+    double transientUntil = 0.0;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnEditor)
+};

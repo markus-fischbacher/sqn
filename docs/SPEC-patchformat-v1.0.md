@@ -1,6 +1,6 @@
 # Spezifikation Patch-Dateiformat v1.0 (`.sqnpatch`)
 
-**Status:** Entwurf, vom Hauptthread nach Maxx' Vorgabe entschieden (20.12.2026), Review durch Maxx ausstehend.
+**Status:** Phase-1-Teil: Entwurf, vom Hauptthread nach Maxx' Vorgabe entschieden (20.12.2026). Teil 1.1.0 (Morph, XY): freigegeben von Maxx am 20.12.2026.
 **Dokument-Version:** 1.1.0 (20.12.2026, für Phase 2, freigegeben von Maxx am 20.12.2026). Das ist die Version dieser Spezifikation; die Zahl `formatVersion` in der Datei ist ein anderer Zähler und steht in Abschnitt 5.
 **Format-Version:** 1 (bisher) und **2** (nur Patches mit Morph-Knoten oder XY, Abschnitt 3a). **Sprachversion:** 1 (siehe `SPEC-formelsprache-v1.0.md`, Abschnitt „Morph-Knoten und XY-Pad (1.1.0)“).
 Code: `core/include/sqn/patch_file.h`, `json.h`. Tests: `core/tests/patch_test.cpp`. Fehlerkatalog: `SQN-F001` bis `SQN-F016`.

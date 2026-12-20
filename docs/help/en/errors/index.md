@@ -40,6 +40,10 @@ Every message from the parser, checker, command layer and patch file and theme l
 | [SQN-P033](SQN-P033.md) | Patch too demanding |
 | [SQN-P034](SQN-P034.md) | Voice count lowered (compute load) |
 | [SQN-P035](SQN-P035.md) | Note-Index cannot read this |
+| [SQN-P036](SQN-P036.md) | Node inputs do not match |
+| [SQN-P037](SQN-P037.md) | Node cannot be read here |
+| [SQN-P038](SQN-P038.md) | Parameter morph: not the same form |
+| [SQN-P039](SQN-P039.md) | Node control formula invalid |
 | [SQN-C001](SQN-C001.md) | Slot not found |
 | [SQN-C002](SQN-C002.md) | Position out of range |
 | [SQN-C003](SQN-C003.md) | Too many slots |
@@ -62,8 +66,11 @@ Every message from the parser, checker, command layer and patch file and theme l
 | [SQN-C020](SQN-C020.md) | Command group too large |
 | [SQN-C021](SQN-C021.md) | Slot is read by others |
 | [SQN-C022](SQN-C022.md) | Invalid range |
-| [SQN-C023](SQN-C023.md) | Macro range is fixed |
+| [SQN-C023](SQN-C023.md) | Range is fixed |
 | [SQN-C024](SQN-C024.md) | Bound constant would be lost |
+| [SQN-C025](SQN-C025.md) | Node input points to nothing |
+| [SQN-C026](SQN-C026.md) | Node reads itself or a later one |
+| [SQN-C027](SQN-C027.md) | Slot is read by a node |
 | [SQN-F001](SQN-F001.md) | File too large |
 | [SQN-F002](SQN-F002.md) | Not valid JSON |
 | [SQN-F003](SQN-F003.md) | Invalid characters |

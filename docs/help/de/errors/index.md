@@ -40,6 +40,10 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader ha
 | [SQN-P033](SQN-P033.md) | Patch zu rechenintensiv |
 | [SQN-P034](SQN-P034.md) | Stimmenzahl gesenkt (Rechenlast) |
 | [SQN-P035](SQN-P035.md) | Note-Index kann das nicht lesen |
+| [SQN-P036](SQN-P036.md) | Knoten-Eingänge passen nicht zusammen |
+| [SQN-P037](SQN-P037.md) | Knoten hier nicht lesbar |
+| [SQN-P038](SQN-P038.md) | Parameter-Morph: nicht die gleiche Form |
+| [SQN-P039](SQN-P039.md) | Steuerformel des Knotens ungültig |
 | [SQN-C001](SQN-C001.md) | Slot nicht gefunden |
 | [SQN-C002](SQN-C002.md) | Position außerhalb |
 | [SQN-C003](SQN-C003.md) | Zu viele Slots |
@@ -62,8 +66,11 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader ha
 | [SQN-C020](SQN-C020.md) | Befehlsgruppe zu groß |
 | [SQN-C021](SQN-C021.md) | Slot wird gelesen |
 | [SQN-C022](SQN-C022.md) | Ungültiger Bereich |
-| [SQN-C023](SQN-C023.md) | Macro-Bereich fest |
+| [SQN-C023](SQN-C023.md) | Bereich fest |
 | [SQN-C024](SQN-C024.md) | Automatisierte Konstante geht verloren |
+| [SQN-C025](SQN-C025.md) | Eingang des Knotens zeigt ins Leere |
+| [SQN-C026](SQN-C026.md) | Knoten liest sich selbst oder einen späteren |
+| [SQN-C027](SQN-C027.md) | Slot wird von einem Knoten gelesen |
 | [SQN-F001](SQN-F001.md) | Datei zu groß |
 | [SQN-F002](SQN-F002.md) | Kein gültiges JSON |
 | [SQN-F003](SQN-F003.md) | Ungültige Zeichen |

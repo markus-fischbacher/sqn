@@ -40,6 +40,12 @@ struct Model {
     double noteIndex;             // Note-Index slot present: held step buffer, step lookup, freq per sample while the step changes (not calibrated separately, see cost.cpp)
     double oversample[4];         // per Shaper slot at factor 1, 2, 4, 8 (up/down halfband chains, held copies), per output sample
     double oversampleInput[4];    // per audio-rate slot that the oversampled Shaper reads (extra up chain), per output sample
+    // Morph nodes and the XY pad (SPEC "Rechenkosten"; measured with sqn_bench --cost-nodes, see core/README.md). Per voice and
+    // output sample, worst case: all inputs count in full, whatever the position (the cost never depends on it).
+    double morphNode;             // crossfade node with 2 inputs: smoothing of the position, weights, mix
+    double xyNode;                // the pad with 4 inputs
+    double paramNode;             // extra of a parameter morph (the per-sample knob values); the formula itself is a unit of its own
+    double xyPosition;            // smoothing of xy_x and xy_y, once per voice when some formula or the pad reads them
 };
 const Model& model();
 

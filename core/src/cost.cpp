@@ -58,7 +58,7 @@ OpCost opCost(Op op) {
 }
 
 const Model& model() {
-    static constexpr Model m = {1.15, 5.0, 2.2, 0.6, 9.0, 7.5, 1.0, {0.0, 3.0, 7.5, 27.5}, {0.0, 3.5, 5.8, 8.0}};
+    static constexpr Model m = {1.15, 5.0, 2.2, 0.6, 9.0, 7.5, 1.0, {0.0, 3.0, 7.5, 27.5}, {0.0, 3.5, 5.8, 8.0}, 5.6, 23.1, 2.7, 2.7};
     return m;
 }
 
@@ -78,8 +78,8 @@ Estimate estimate(const Patch& p) {
     Estimate e;
     double sum = m.voice;
     double worst = -1.0;
-    for (int s = 0; s < static_cast<int>(p.slots.size()); ++s) {
-        const CompiledSlot& cs = p.slots[static_cast<size_t>(s)];
+    // One program run as an audio-rate or control-rate unit (a slot or a unit of a node).
+    auto unitCost = [&](const CompiledSlot& cs) {
         double slot = 0.0;
         if (cs.audioRate) {
             double instr = 0.0;
@@ -89,7 +89,7 @@ Estimate estimate(const Patch& p) {
             if (cs.role == Role::Shaper && cs.osLog2 > 0) {
                 int audioInputs = 0;
                 for (uint8_t id : cs.program.inputIds)
-                    if (id >= kInSlot0 && static_cast<size_t>(id - kInSlot0) < p.slots.size() && p.slots[static_cast<size_t>(id - kInSlot0)].audioRate) ++audioInputs;
+                    if (isSlotInput(id) && static_cast<size_t>(id - kInSlot0) < p.slots.size() && p.slots[static_cast<size_t>(id - kInSlot0)].audioRate) ++audioInputs;
                 slot += m.oversample[cs.osLog2] + m.oversampleInput[cs.osLog2] * audioInputs;
             }
         } else {
@@ -97,12 +97,35 @@ Estimate estimate(const Patch& p) {
             for (const Instr& in : cs.program.code) instr += opCost(in.op).control;
             slot = m.controlSlot + instr / kReferencePeriod;
         }
+        return slot;
+    };
+    for (int s = 0; s < static_cast<int>(p.slots.size()); ++s) {
+        // A slot that only a parameter morph reads never runs; the node runs the formula (counted with the node below).
+        if (p.slotMode[static_cast<size_t>(s)] == SlotMode::ParamOnly) continue;
+        const double slot = unitCost(p.slots[static_cast<size_t>(s)]);
         sum += slot;
         if (slot > worst) {
             worst = slot;
             e.worstSlot = s;
         }
     }
+    // Nodes, in the worst case: a crossfade counts both inputs (they sit in the slots above, even if one sleeps at the ends),
+    // the pad all four. A parameter morph runs slot A's formula once more (B only if something else reads it, and then it is in
+    // the slot sum already). A control formula costs like a control-rate slot.
+    bool anyNode = false;
+    for (const CompiledNode& n : p.morphs) {
+        if (!n.present || n.failed) continue;
+        anyNode = true;
+        sum += m.morphNode;
+        if (n.method == NodeMethod::Params) sum += m.paramNode + unitCost(n.paramUnit);
+        if (n.hasControl) sum += unitCost(n.controlUnit);
+    }
+    if (p.xy.present && !p.xy.failed) {
+        anyNode = true;
+        sum += p.xy.numIn > 0 ? m.xyNode : 0.0;
+    }
+    (void)anyNode;
+    if (p.usesXyPos) sum += m.xyPosition;
     if (p.filterSlot >= 0) sum += m.filter;
     if (p.noteSlot >= 0) sum += m.noteIndex;
     if (p.unison > 1 && p.unisonWidth > 0.0f) sum += m.crossover;

@@ -2,7 +2,7 @@
   "_comment": "Error IDs of the command layer (core/include/sqn/commands.h). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id (so they never collide with SQN-P). Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
   "prefix": "SQN-C",
   "id_offset": 1000,
-  "next_free": 25,
+  "next_free": 28,
   "retired": [],
   "errors": [
     {
@@ -820,16 +820,16 @@
       "name": "cmd_macro_range_fixed",
       "params": [],
       "title": {
-        "de": "Macro-Bereich fest",
-        "en": "Macro range is fixed"
+        "de": "Bereich fest",
+        "en": "Range is fixed"
       },
       "message": {
-        "de": "Macros haben immer den Bereich 0 bis 1",
-        "en": "Macros always have the range 0 to 1"
+        "de": "Macros, Morph-Positionen und das XY-Pad haben immer den Bereich 0 bis 1",
+        "en": "Macros, morph positions and the XY pad always have the range 0 to 1"
       },
       "was": {
-        "de": "Nur die Pool-Regler (`k1` bis `k64`) haben einen eigenen Bereich. Macros laufen immer von 0 bis 1, damit sie in jedem Patch gleich zu bedienen sind.",
-        "en": "Only the pool knobs (`k1` to `k64`) have their own range. Macros always run from 0 to 1, so they work the same in every patch."
+        "de": "Nur die Pool-Regler (`k1` bis `k64`) haben einen eigenen Bereich. Macros, die Positionen der Morph-Knoten und das XY-Pad laufen immer von 0 bis 1, damit sie in jedem Patch gleich zu bedienen sind.",
+        "en": "Only the pool knobs (`k1` to `k64`) have their own range. Macros, the positions of the morph nodes and the XY pad always run from 0 to 1, so they work the same in every patch."
       },
       "wo": {
         "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
@@ -884,6 +884,119 @@
         "args": [
           "1",
           "1"
+        ]
+      }
+    },
+    {
+      "id": 25,
+      "name": "cmd_node_source_missing",
+      "params": [
+        "node"
+      ],
+      "title": {
+        "de": "Eingang des Knotens zeigt ins Leere",
+        "en": "Node input points to nothing"
+      },
+      "message": {
+        "de": "Ein Eingang von {node} zeigt auf einen Slot oder Knoten, den es nicht gibt",
+        "en": "An input of {node} points to a slot or node that does not exist"
+      },
+      "was": {
+        "de": "Ein Morph-Knoten und das XY-Pad lesen Slots (nach Kennung) und andere Morph-Knoten. Hier fehlt das Ziel eines Eingangs, oder es fehlt ein Eingang.",
+        "en": "A morph node and the XY pad read slots (by ID) and other morph nodes. The target of an input is missing here, or an input is missing."
+      },
+      "wo": {
+        "de": "Der Befehl wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Nimm eine Slot-Kennung, die es gibt, oder einen Morph-Knoten, der angelegt ist.",
+        "en": "Use a slot ID that exists, or a morph node that is defined."
+      },
+      "example": {
+        "gen": "node_source_missing",
+        "text": {
+          "de": "Morph-Knoten anlegen, dessen Eingang Slot 99 liest",
+          "en": "Create a morph node whose input reads slot 99"
+        },
+        "args": [
+          "morph1"
+        ]
+      }
+    },
+    {
+      "id": 26,
+      "name": "cmd_node_source_order",
+      "params": [
+        "node"
+      ],
+      "title": {
+        "de": "Knoten liest sich selbst oder einen späteren",
+        "en": "Node reads itself or a later one"
+      },
+      "message": {
+        "de": "{node} darf nur Morph-Knoten mit kleinerer Nummer lesen",
+        "en": "{node} may only read morph nodes with a lower number"
+      },
+      "was": {
+        "de": "Ein Morph-Knoten darf sich nicht selbst und keinen Knoten mit höherer Nummer lesen, das XY-Pad darf kein Knoten lesen. So gibt es keine Schleife und keine Rückkopplung.",
+        "en": "A morph node may not read itself or a node with a higher number, and no node may read the XY pad. That way there is no loop and no feedback."
+      },
+      "wo": {
+        "de": "Der Befehl wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Lies einen Morph-Knoten mit kleinerer Nummer oder Slots.",
+        "en": "Read a morph node with a lower number, or slots."
+      },
+      "example": {
+        "gen": "node_source_order",
+        "text": {
+          "de": "Morph-Knoten 1 liest sich selbst",
+          "en": "Morph node 1 reads itself"
+        },
+        "args": [
+          "morph1"
+        ]
+      }
+    },
+    {
+      "id": 27,
+      "name": "cmd_slot_read_by_node",
+      "params": [
+        "slot",
+        "nodes"
+      ],
+      "title": {
+        "de": "Slot wird von einem Knoten gelesen",
+        "en": "Slot is read by a node"
+      },
+      "message": {
+        "de": "Slot {slot} wird von {nodes} gelesen und kann nicht gelöscht werden",
+        "en": "Slot {slot} is read by {nodes} and cannot be deleted"
+      },
+      "was": {
+        "de": "Ein Morph-Knoten oder das XY-Pad benutzt die Ausgabe dieses Slots. Mit dem Slot würden auch die Automation und der Morph still verloren gehen.",
+        "en": "A morph node or the XY pad uses the output of this slot. Deleting the slot would silently lose the automation and the morph."
+      },
+      "wo": {
+        "de": "Der Befehl wurde nicht ausgeführt. Der Patch ist unverändert.",
+        "en": "The command was not carried out. The patch is unchanged."
+      },
+      "tun": {
+        "de": "Lösche zuerst den Knoten oder nimm den Slot aus seinen Eingängen, dann den Slot. Die Oberfläche bietet an, den Knoten mitzulöschen.",
+        "en": "First delete the node or take the slot out of its inputs, then the slot. The user interface offers to delete the node as well."
+      },
+      "example": {
+        "gen": "slot_read_by_node",
+        "text": {
+          "de": "Slot 1 löschen, den `morph1` liest",
+          "en": "Delete slot 1 that `morph1` reads"
+        },
+        "args": [
+          "1",
+          "morph1"
         ]
       }
     }

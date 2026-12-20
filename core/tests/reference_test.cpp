@@ -31,6 +31,8 @@ CompileOptions optionsFor(const std::string& role, int slot) {
     o.allowX = role == "Shaper";
     o.noteIndex = role == "NoteIndex";
     o.xSource = role == "Shaper" ? 0 : -1;
+    o.morphLage.fill(0);  // every node exists and sits at the very left, so a slot from number 2 on may read it
+    o.xyLage = 0;
     return o;
 }
 
@@ -58,7 +60,7 @@ int main() {
 
         // Roles: `ph` and `x` are rejected in every other role, everything else compiles in all roles.
         if (kind == "input" || kind == "constant") {
-            const std::string word = std::string(r.name) == "k" ? "k1" : std::string(r.name) == "m" ? "m1" : std::string(r.name) == "s" ? "s1" : r.name;
+            const std::string word = std::string(r.name) == "k" ? "k1" : std::string(r.name) == "m" ? "m1" : std::string(r.name) == "s" ? "s1" : std::string(r.name) == "morph" ? "morph1" : r.name;
             CHECK(findReference(word.c_str()) == &r);
             for (const char* role : {"Osc", "Pitch", "Amp", "Filter", "Shaper", "Gate", "NoteIndex"}) {
                 const bool allowed = std::string(r.roles) == "all" || std::string(r.roles).find(role) != std::string::npos;
@@ -88,12 +90,12 @@ int main() {
     }
 
     // Every input and constant the parser knows (SPEC "Eingänge") has an entry.
-    for (const char* w : {"t", "t_off", "gate", "beat", "beat_frac", "bar", "x", "ph", "note", "vel", "freq", "sr", "k1", "k64", "m1", "m8", "s1", "s8", "pi", "tau", "phi", "e"}) {
+    for (const char* w : {"t", "t_off", "gate", "beat", "beat_frac", "bar", "x", "ph", "note", "vel", "freq", "sr", "k1", "k64", "m1", "m8", "s1", "s8", "morph1", "morph4", "xy", "xy_x", "xy_y", "pi", "tau", "phi", "e"}) {
         if (!findReference(w)) std::printf("input '%s' has no reference entry\n", w);
         CHECK(findReference(w) != nullptr);
     }
     // Words that are not part of the language have no entry.
-    for (const char* w : {"ramp", "k0", "s09", "sinn", ""}) CHECK(findReference(w) == nullptr);
+    for (const char* w : {"ramp", "k0", "s09", "sinn", "morph0", "morph5", ""}) CHECK(findReference(w) == nullptr);
 
     // Tooltip and page lookup used by the formula field and the Reference menu.
     const std::string f = "0.5 * clamp(k12, 0.0, 1.0)";

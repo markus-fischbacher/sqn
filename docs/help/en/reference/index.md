@@ -116,6 +116,10 @@ All functions, stateful operators, inputs and constants you can write in a formu
 | [k1–k64](k.md) | One of the 64 knobs k1 to k64 that you can automate. |
 | [m1–m8](m.md) | One of the 8 macros m1 to m8, from 0 to 1. |
 | [s1–s8](s.md) | Output of a slot with a lower number, for example `s1`. |
+| [morph1–morph4](morph.md) | Output of a morph: a blend of two slots, for example `morph1`. |
+| [xy](xy.md) | Output of the XY pad: a mix of its four corners. |
+| [xy_x](xy_x.md) | Horizontal position of the XY pad, 0 left to 1 right. |
+| [xy_y](xy_y.md) | Vertical position of the XY pad, 0 bottom to 1 top. |
 
 ## Constants
 

@@ -3,6 +3,7 @@
 // Contract: core/docs/commands.md.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <deque>
 #include <optional>
@@ -32,14 +33,22 @@ struct CostStatus {
     int maxVoices = kProductPolyphony;  // the patch allows at most this many voices (1..32), unison voices count
     bool limited = false;       // maxVoices is below the Polyphony setting: the yellow message SQN-P034 applies
 };
+// A morph node (0..3) or the pad (4) with errors: SQN-P036..P038 (the node outputs 0) or SQN-P039 (control formula; the position
+// keeps its last good control formula, else the host parameter: `usingFallback`). Positions refer to the control formula text.
+struct NodeProblem {
+    int node = 0;
+    std::vector<Diagnostic> errors;
+    bool usingFallback = false;
+};
 struct CompileStatus {
     CostStatus cost;
     Diagnostic limitNote;  // SQN-P034 (yellow), only meaningful if cost.limited
     bool published = false;  // a snapshot of the current document went to the audio thread
     std::vector<SlotProblem> slots;     // only slots with errors
+    std::vector<NodeProblem> nodes;     // only nodes with errors
     std::vector<Diagnostic> patch;      // patch-level errors (no Osc slot, two Amp slots, ...): nothing is published
     std::vector<ConstId> danglingBindings;  // bindings whose literal no longer exists
-    bool ok() const { return published && slots.empty() && patch.empty(); }
+    bool ok() const { return published && slots.empty() && patch.empty() && nodes.empty(); }
 };
 
 enum class Cause : uint8_t { Command, Undo, Redo, Load, Host };  // Host: a value the host automation moved (executeFromHost)
@@ -140,6 +149,7 @@ private:
     uint64_t revision_ = 0;
     CompileStatus status_;
     std::unordered_map<SlotId, std::string> lastGood_;  // last formula text per slot that compiled
+    std::array<std::string, kNumMorphs> lastGoodControl_;  // last control formula per morph node that compiled ("" = none)
     std::deque<Entry> undo_, redo_;
     std::optional<Entry> open_;  // the entry of the open gesture
     int gestureDepth_ = 0;

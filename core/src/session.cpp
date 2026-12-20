@@ -43,6 +43,10 @@ std::string signature(const CompileStatus& s) {
         for (const Diagnostic& e : p.errors) out += "," + e.code + "@" + std::to_string(e.pos);
     }
     for (const Diagnostic& e : s.patch) out += "|" + e.code;
+    for (const NodeProblem& n : s.nodes) {
+        out += "|n" + std::to_string(n.node) + (n.usingFallback ? "f" : "");
+        for (const Diagnostic& e : n.errors) out += "," + e.code + "@" + std::to_string(e.pos);
+    }
     for (ConstId id : s.danglingBindings) out += "|d" + std::to_string(id);
     return out;
 }
@@ -109,6 +113,31 @@ void Session::compileAndPublish() {
     bool retrying = false;
     PatchDef def = toPatchDef(doc_);
     PatchCompileResult res = compilePatch(def);
+    // Errors of morph nodes do not stop the patch. Those of the first pass are the ones typed (later passes use fallback texts).
+    auto collectNodes = [&](const std::vector<NodeError>& errs, bool retry) {
+        for (const NodeError& e : errs) {
+            auto it = std::find_if(st.nodes.begin(), st.nodes.end(), [&](auto& p) { return p.node == e.node; });
+            if (it == st.nodes.end()) {
+                st.nodes.push_back({e.node, {}, false});
+                it = st.nodes.end() - 1;
+            } else if (retry) {
+                continue;
+            }
+            it->errors.push_back(e.diag);
+        }
+    };
+    collectNodes(res.nodeErrors, false);
+    // A control formula with errors keeps the last good one (or none: then the host parameter drives the position).
+    for (const NodeProblem& np : std::vector<NodeProblem>(st.nodes)) {
+        if (np.node >= kNumMorphs || std::none_of(np.errors.begin(), np.errors.end(), [](auto& e) { return e.id == ErrorId::MorphControlInvalid; })) continue;
+        def.morphs[static_cast<size_t>(np.node)].control = lastGoodControl_[static_cast<size_t>(np.node)];
+        for (NodeProblem& q : st.nodes)
+            if (q.node == np.node) q.usingFallback = true;
+    }
+    if (!st.nodes.empty()) {
+        res = compilePatch(def);
+        collectNodes(res.nodeErrors, true);
+    }
     // Collects the errors into `st` and returns the indices of the slots that have some. In a retry, slots that
     // are already reported keep their first (typed-text) errors.
     auto collect = [&](const std::vector<SlotError>& errs) {
@@ -136,6 +165,8 @@ void Session::compileAndPublish() {
     // Slots without errors compile as typed: remember them, the next typo falls back to this.
     for (size_t i = 0; i < doc_.slots.size(); ++i)
         if (std::find(bad.begin(), bad.end(), i) == bad.end()) lastGood_[doc_.slots[i].id] = def.slots[i].formula;
+    for (size_t i = 0; i < doc_.morphs.size(); ++i)
+        if (std::none_of(st.nodes.begin(), st.nodes.end(), [&](auto& q) { return q.node == static_cast<int>(i) && q.usingFallback; })) lastGoodControl_[i] = doc_.morphs[i].control;
     // Replace the broken formulas (last good one, else "0") and try again. A second round covers a last-good
     // formula that no longer fits (e.g. after a slot move).
     for (int round = 0; round < 2 && !res.patch && !bad.empty(); ++round) {
@@ -166,14 +197,14 @@ void Session::commit(Cause cause, uint32_t mask) {
     if (cause != Cause::Host) held_.clear();  // a real change: the rejected state no longer stands in for the patch
     // Fast path: with a Synth attached, knob and macro values (and names, ranges) go straight to its live block. The
     // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
-    const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros)) == 0;
+    const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs)) == 0;
     if (!valuesOnly) {
         const std::string before = signature(status_);
         compileAndPublish();
         if (signature(status_) != before) mask |= ChangeStatus;
     }
     if (synth_ && (mask & ChangeSettings)) applyEngineSettings(doc_, *synth_);
-    if (synth_ && (mask & (ChangeKnobs | ChangeMacros))) applyParams(doc_, *synth_);
+    if (synth_ && (mask & (ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeNodes))) applyParams(doc_, *synth_);
     const ChangeInfo info{revision_, cause, mask};
     notifying_ = true;
     const std::vector<Listener*> copy = listeners_;
@@ -299,6 +330,7 @@ CommandResult Session::load(Document d) {
     undo_.clear();
     redo_.clear();
     lastGood_.clear();
+    for (std::string& c : lastGoodControl_) c.clear();
     r.changed = true;
     commit(Cause::Load, ChangeAll);
     return r;

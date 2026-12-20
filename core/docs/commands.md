@@ -20,7 +20,7 @@ before `execute` returns.
 
 ## Document model (`document.h`)
 
-A `Document` is a plain value: `name`, `slots` (up to 8, in order), `knobs[64]`, `macros[8]`, `settings[]`, `bindings`.
+A `Document` is a plain value: `name`, `slots` (up to 8, in order), `knobs[64]`, `macros[8]`, `morphs[4]`, `xy`, `settings[]`, `bindings`.
 No pointers, copy is cheap (about 80 short strings). `operator==` compares content only, not the id counters.
 
 * **Slot** (`SlotDoc`): stable `SlotId`, optional `name`, `role`, `formula` (as typed), `pitchSource` (a `SlotId`, 0 =
@@ -39,6 +39,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
   A knob drives at most one constant and a constant has at most one knob. Editing a formula does not touch bindings. If
   the literal is gone the binding is *dangling*: ignored by the compiler, listed in `CompileStatus::danglingBindings`.
   Re-matching constants after an edit (package 6) is a command or batch on top of this, not a hidden side effect.
+* **Morph nodes and the pad** (`MorphDoc`, `XyDoc`): inputs are `NodeInputDoc` (a `SlotId` or the number of a lower morph node), so moving slots breaks nothing. The position is a `ParamDoc` with the fixed range 0..1 (morph default 0, pad default 0.5) and a host parameter of its own. `validateDocument` checks that every input exists and that a node reads only lower nodes (SQN-C025/C026); a parameter morph has no mix (`mix` stays `Auto`). A node with compile errors is no document error (`Session::status().nodes`).
 * `toPatchDef()`, `fromPatchDef()`: conversion to and from the engine's `PatchDef` (presets, tests).
 
 ## Commands (`commands.h`)
@@ -57,7 +58,9 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | `SetRole` | role; the slot's own options that no longer fit are cleared | `ReplaceSlots` |
 | `SetSlotOption` (`PitchSource`, `Oversample`, `Adaa`) | one slot option | same, old value |
 | `SetSlotName` | slot label | same, old name |
-| `SetParam` | knob or macro value | same, old value |
+| `SetParam` | knob, macro, morph position (`ParamKind::Morph`, index 0..3) or pad position (`XyX`, `XyY`, index 0) | same, old value |
+| `SetMorph` (`index` 0..3) | a morph node as a whole (inputs, method, mix, control formula; `present = false` removes it) | `SetMorph`, old node |
+| `SetXy` | the pad as a whole (corners, mix, position) | `SetXy`, old pad |
 | `SetParamDefault` | reset target | same, old default |
 | `RenameParam` | knob or macro name | same, old name |
 | `ResetParam` | value := default | `SetParam` |
@@ -209,8 +212,11 @@ constants it would lose (SQN-C024); the plugin shows it for automated knobs.
 | ID | Meaning |
 | --- | --- |
 | C022 | range invalid (min not below max) |
-| C023 | macro range is fixed 0..1 |
+| C023 | the range of a macro, morph position or the pad is fixed 0..1 |
 | C024 | warning: a bound constant would be lost |
+| C025 | a morph node or the pad reads a slot or node that does not exist |
+| C026 | a morph node reads itself or a node with a higher number (or the pad) |
+| C027 | a slot cannot be removed: a morph node or the pad reads it |
 
 ## Save and load (package 7)
 

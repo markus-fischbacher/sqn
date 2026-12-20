@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "exec.h"
@@ -92,9 +93,34 @@ struct SlotDef {
     bool adaa = true;
 };
 
+// Morph nodes and the XY pad belong to the patch, not to a slot (SPEC "Morph-Knoten und XY-Pad (1.1.0)"). A node reads
+// slot outputs (or other morph nodes) and gives one output that a later formula reads as morph1..morph4 or xy.
+enum class NodeMethod : uint8_t { Crossfade, Params };      // Params: one formula (slot A's) with knob values faded from A to B
+enum class MixKind : uint8_t { Auto, Linear, EqualPower };  // Auto: linear for slots of the same form, else equal power
+struct NodeRef {
+    bool morph = false;  // false: a slot, `index` is its 0-based position; true: morph node `index` (0..3)
+    int index = -1;      // -1 = not set
+};
+struct MorphDef {
+    bool present = false;
+    NodeRef a, b;
+    NodeMethod method = NodeMethod::Crossfade;
+    MixKind mix = MixKind::Auto;
+    std::string control;  // control formula ("" = none): replaces the host parameter as the source of the position
+    float pos = 0.0f;     // position compiled in, used as long as the host parameter was never set (like PatchDef::knobs)
+};
+struct XyDef {
+    bool corners = false;  // the four inputs A (top left), B (top right), C (bottom left), D (bottom right) are set, or none
+    std::array<NodeRef, 4> corner{};
+    MixKind mix = MixKind::Auto;
+    float x = 0.5f, y = 0.5f;
+};
+
 struct PatchDef {
     std::string name;
     std::vector<SlotDef> slots;  // s1 is the first entry
+    std::array<MorphDef, kNumMorphs> morphs{};
+    XyDef xy;
     std::array<float, kNumKnobs> knobs{};
     int unison = 1;
     float unisonDetuneCents = 0.0f;  // total spread, from -x to +x
@@ -117,9 +143,56 @@ struct CompiledSlot {
     Program program;
 };
 
+// Units: the things that own a formula program and per-voice state. The slots (0..7), then per morph node its parameter
+// morph (kNumSlots + 2 * node) and its control formula (kNumSlots + 2 * node + 1).
+inline constexpr int kNumUnits = kNumSlots + 2 * kNumMorphs;
+inline constexpr int paramUnitIndex(int node) { return kNumSlots + 2 * node; }
+inline constexpr int controlUnitIndex(int node) { return kNumSlots + 2 * node + 1; }
+// Sources an oversampled Shaper reads through its own up-sampling filter: the 8 slots, 4 morph outputs and the pad.
+inline constexpr int kOsSources = kNumSlots + kNumMorphs + 1;
+
+// How a slot takes part when only nodes read it (set by the compiler, see SPEC "Enden: nur ein Eingang wird gerechnet").
+enum class SlotMode : uint8_t {
+    Normal,     // always runs
+    Sleepable,  // read only by crossfade nodes or the pad: runs only while one of them gives it a weight above 0
+    ParamOnly,  // read only by parameter morphs: the node runs the formula, the slot itself never does
+};
+
+// A morph node (index 0..3) or the XY pad, compiled.
+struct CompiledNode {
+    bool present = false;
+    bool failed = false;        // an error (SQN-P036..P038): the node outputs 0
+    bool audioRate = true;      // rate group of the inputs (Osc/Shaper); the others are control rate
+    NodeMethod method = NodeMethod::Crossfade;
+    bool equalPower = false;    // the mix after resolving Auto
+    int numIn = 0;              // 2 for a morph node, 4 or 0 for the pad (0 = position only)
+    NodeRef in[4];
+    int lage = -1;              // highest slot index among the inputs and the control formula
+    bool hasControl = false;    // controlUnit is valid
+    bool controlNeedsSlots = false;  // the control formula reads slots or morph nodes: it runs after its inputs
+    float pos0 = 0.0f;
+    CompiledSlot paramUnit;     // method Params: slot A's program, run by the node
+    CompiledSlot controlUnit;   // control formula (control rate)
+    std::vector<std::pair<uint8_t, uint8_t>> pairs;  // Params: knob index in A, knob index in B (they differ at the same place)
+};
+
 struct Patch {
     std::string name;
     std::vector<CompiledSlot> slots;
+    std::array<CompiledNode, kNumMorphs> morphs{};
+    CompiledNode xy;
+    std::array<SlotMode, kNumSlots> slotMode{};
+    std::array<uint32_t, kNumSlots> sleepReaders{};  // Sleepable slots: bit (node * 4 + input) for every crossfade/pad input that reads the slot (node 4 = pad)
+    std::array<bool, kNumSlots> phaseAlways{};       // Osc slot read by a parameter morph that uses `ph`: its phase runs even if the slot does not
+    std::array<float, 2> xyPos0{0.5f, 0.5f};         // pad position compiled in (used until the host parameters were set)
+    bool usesXyPos = false;                          // some program reads xy_x/xy_y, or the pad has inputs: the voices smooth the position
+    // The program of unit u (slot, parameter morph, control formula), null if it does not exist.
+    const CompiledSlot* unit(int u) const {
+        if (u < kNumSlots) return u < static_cast<int>(slots.size()) ? &slots[static_cast<size_t>(u)] : nullptr;
+        const CompiledNode& n = morphs[static_cast<size_t>((u - kNumSlots) / 2)];
+        if (!n.present || n.failed) return nullptr;
+        return ((u - kNumSlots) & 1) ? (n.hasControl ? &n.controlUnit : nullptr) : (n.method == NodeMethod::Params ? &n.paramUnit : nullptr);
+    }
     std::array<float, kNumKnobs> knobs{};
     int unison = 1;
     float unisonDetuneCents = 0.0f;
@@ -137,7 +210,7 @@ struct Patch {
     // Delay memory for all voices, allocated here on the compiling (UI) thread so the audio thread never allocates:
     // voice i, slot s, stateful operator k use delayCap[s][k] floats at delayMem[i * delayStride + delayOffset[s][k]].
     // Only the first kStateVoices (64) voices of the pool have memory; a patch with delays never uses the others and limits the polyphony to kProductPolyphony.
-    std::array<std::array<uint32_t, kMaxStateful>, kNumSlots> delayCap{}, delayOffset{};
+    std::array<std::array<uint32_t, kMaxStateful>, kNumUnits> delayCap{}, delayOffset{};
     uint32_t delayStride = 0;  // floats per voice, 0 = patch has no delay
     std::vector<float> delayMem;
 };
@@ -147,9 +220,16 @@ struct SlotError {
     Diagnostic diag;
 };
 
+// An error of a node, which does not stop the patch: the node outputs 0 (or keeps its last position for SQN-P039).
+struct NodeError {
+    int node = 0;  // 0..3 = morph1..morph4, 4 = the XY pad
+    Diagnostic diag;
+};
+
 struct PatchCompileResult {
     std::unique_ptr<Patch> patch;  // null if there were errors
     std::vector<SlotError> errors;
+    std::vector<NodeError> nodeErrors;  // only for nodes; the patch is still built
 };
 
 PatchCompileResult compilePatch(const PatchDef& def);
@@ -235,6 +315,13 @@ public:
     // way (same thread as process()). A knob that was never set reads the value compiled into the patch.
     void setKnob(int index, float value);  // non-finite values are ignored
     void setMacro(int index, float value);
+    // Live positions of the morph nodes (0..3, value 0..1) and of the XY pad (axis 0 = x, 1 = y, value 0..1). The same thread
+    // rules as setKnob. A position that was never set reads the value compiled into the patch. Non-finite values are
+    // ignored, the rest is clamped to 0..1. A control formula of a morph node replaces its parameter.
+    void setMorph(int index, float value);
+    void setXy(int axis, float value);
+    // How often a sleeping slot was skipped (slot and chunk of one voice), for tests; message thread reads are racy.
+    uint64_t sleptSlotRuns() const { return sleptRuns_; }
     // Beats per bar for the `bar` input (4 = 4/4). Message thread or before rendering, like setMacro.
     void setBeatsPerBar(double beats) { beatsPerBar_ = beats >= 1.0 && beats <= 64.0 ? beats : 4.0; }
 
@@ -282,18 +369,26 @@ private:
         uint64_t tSamples = 0, tOffSamples = 0;
         int quiet = 0;  // consecutive samples with Amp below the silence threshold
         std::array<double, kNumSlots> phase{};  // one per Osc slot, in turns
+        double phase0 = 0.0;  // start phase of this voice (unison index), also where a woken Osc slot starts without a partner
         uint64_t age = 0;
         int noteIdx = 0;      // Note-Index: the held integer value of the last control tick
         int ticksIn = 0;  // samples until the next control tick
-        std::array<float, kNumSlots> ctrlCur{}, ctrlStep{}, ctrlTarget{};
+        std::array<float, kNumUnits> ctrlCur{}, ctrlStep{}, ctrlTarget{};
         double ic1 = 0.0, ic2 = 0.0;  // filter state
         // Per Shaper slot: history of the ADAA instructions (NaN = none yet) and the oversampling
         // filters (up: one per audio-rate input slot, down: one for the output).
-        std::array<AdaaState, kNumSlots> adaa{};
+        std::array<AdaaState, kNumUnits> adaa{};
         // Per slot: state of the stateful operators (integ, delay, smooth, hold). Reset with the voice at every note.
-        std::array<std::array<OpState, kMaxStateful>, kNumSlots> ops{};
-        std::array<std::array<OsState, kNumSlots>, kNumSlots> osUp{};
-        std::array<OsState, kNumSlots> osDown{};
+        std::array<std::array<OpState, kMaxStateful>, kNumUnits> ops{};
+        std::array<std::array<OsState, kOsSources>, kNumUnits> osUp{};
+        std::array<OsState, kNumUnits> osDown{};
+        // Morph nodes and the XY pad (SPEC 1.1.0): positions are smoothed per voice and sample (10 ms), starting at the target.
+        std::array<bool, kNumMorphs> mInit{};    // the smoothing of this position has started (at its target)
+        bool xyInit = false;
+        std::array<double, kNumMorphs> mPos{};   // smoothed morph positions
+        double xyX = 0.5, xyY = 0.5;             // smoothed pad position
+        std::array<float, kNumMorphs> mCtl{};    // last valid value of each control formula (0 at note start)
+        std::array<float, (kNumMorphs + 1) * 4> lastW{};  // weight of every node input at the last sample of the previous chunk
         int fadeLeft = 0;  // samples left of the 2 ms fade after a steal (exactly fadeLen_ in total)
     };
 
@@ -312,12 +407,22 @@ private:
     void stealOldest(int keep);
     void computeBend(int n);
     void computeFreq(Voice& v, int n, const float* step);
-    void evalTicks(Voice& v, int slot, int numTicks, const int* tickPos);
+    void evalTicks(Voice& v, int unit, int numTicks, const int* tickPos);
     const float* runNoteIndex(Voice& v, int n, const int* tickPos, int numTicks);
     void renderChunk(float* left, float* right, int n);
     void renderVoice(Voice& v, int n);
-    void runOversampled(Voice& v, int slot, int n);
-    void computePhase(Voice& v, int slot, int n, const float* pitch);
+    void runOversampled(Voice& v, int unit, int n, float* out);
+    void computePhase(Voice& v, int slot, int n, const float* pitch, const double* wake = nullptr);
+    // Morph nodes (engine_nodes.cpp): per chunk and voice. All lazy: a unit runs when something reads it.
+    void nodesBegin(Voice& v, int n);
+    void finishNodes(Voice& v, int n);
+    void prepareNode(Voice& v, int node, int n);
+    void runNode(Voice& v, int node, int n);
+    void ensureSlot(Voice& v, int slot, int n);
+    void ensureInputs(Voice& v, const Program& prog, int n);
+    void runSlot(Voice& v, int slot, int n);
+    void runUnit(Voice& v, int unit, const CompiledSlot& cs, int n, float* out);
+    float liveKnob(const Patch& p, int index) const;
     void startFade(Voice& v);
     void pickUpPatches();
     bool patchInUse(const Patch* p) const;
@@ -362,6 +467,12 @@ private:
     std::array<std::atomic<float>, kNumMacros> macroSet_;
     std::array<float, kNumKnobs> knobs_;
     std::array<float, kNumMacros> macros_{};
+    // Morph positions and the pad: like the knobs, a NaN means "never set, the patch value counts".
+    std::array<std::atomic<float>, kNumMorphs> morphSet_;
+    std::array<std::atomic<float>, 2> xySet_;
+    std::array<float, kNumMorphs> morphs_{};
+    std::array<float, 2> xy_{};
+    double posCoef_ = 0.002;  // smoothing coefficient 1 - exp(-1 / (0.010 * sr)), per output sample
 
     Patch* current_ = nullptr;
     Patch* previous_ = nullptr;  // still used by voices that started before a swap
@@ -387,6 +498,19 @@ private:
     std::vector<float> osBufs_;     // kNumInputs blocks (oversampled view of the varying inputs and sr)
     std::vector<float> osOut_;      // 1 block: oversampled slot output
     std::vector<float> mixL_, mixR_;
+    // Morph nodes: output blocks (morph1..4, xy, xy_x, xy_y), weights of the 5 nodes with 4 inputs each, a block per slot phase
+    // (the slots' `ph`), smoothed positions, and bookkeeping of what already ran in this chunk.
+    std::vector<float> nodeBufs_, nodeW_, phaseBufs_, nodePos_, nodeTarget_, knobMorph_;
+    std::array<uint8_t, kNumSlots> slotState_{};  // per chunk and voice: 0 not started, 1 running, 2 done
+    std::array<bool, kNumMorphs + 1> nodeDone_{}, nodePrepared_{};
+    int nodeFirst_[kNumMorphs + 1][4]{};  // per node input: first sample with a weight above 0 in this chunk, -1 = none
+    int tickPos_[kMaxBlock]{};            // control ticks of the voice's current chunk
+    int numTicks_ = 0;
+    bool firstTick_ = true;               // no control slot has had its first tick yet in this voice (see renderVoice)
+    uint64_t sleptRuns_ = 0;
+    // Knob values that a parameter morph overrides while its unit runs: knob index -> block of knobMorph_ (null = no override).
+    int overrideCount_ = 0;
+    int overrideKnob_[kNumKnobs]{};
     std::vector<double> coef_;      // 3 blocks: filter coefficients
     std::array<float, kMaxBlock> limBuf_{};  // limiter share per sample of the chunk
     std::array<double, kMaxBlock> gainBuf_{};  // master gain per sample of the chunk

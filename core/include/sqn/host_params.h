@@ -25,20 +25,22 @@ namespace sqn {
 
 enum class HostParamKind : uint8_t {
     Macro,  // m1..m8, document macros (0..1)
-    Xy,     // xy_x, xy_y: reserved for the XY pad (PLAN: own automatable parameters). No document field and no effect yet.
+    Xy,     // xy_x, xy_y: the XY pad position (document field `xy`, read by formulas as xy_x / xy_y)
     Fixed,  // an automatable patch setting
     Knob,   // k1..k64, pool knobs, mapped onto the knob's own range
+    Morph,  // morph1..morph4, morph node positions (0..1), appended after the knobs (frozen list: new IDs only go to the end)
 };
 
 struct HostParamSpec {
     std::string id;           // frozen string ID
     std::string defaultName;  // shown as long as the document has no name for it; at most kMaxKnobNameChars
     HostParamKind kind;
-    int index;  // Macro, Knob: 0-based; Xy: 0 = x, 1 = y; Fixed: the Setting
+    int index;  // Macro, Knob, Morph: 0-based; Xy: 0 = x, 1 = y; Fixed: the Setting
     int version = 0;  // version hint = position in the list + 1, set by hostParamSpecs()
 };
 
-// All host parameters in DAW order: 8 macros, 2 XY, the fixed ones, 64 knobs.
+// All host parameters in DAW order: 8 macros, 2 XY, the fixed ones, 64 knobs, then (since 1.1.0) 4 morph positions. The morph
+// positions are last although they are "important": the order of released parameters is frozen (AU version hints).
 //
 // Fixed parameters today: `master` (Setting::MasterGainDb) and `glide` (Setting::GlideTime), the settings the audio
 // thread takes over live (atomics in the Synth). The limiter ceiling is a safety setting, not automatable. Filter resonance, unison detune and unison width are part of the compiled

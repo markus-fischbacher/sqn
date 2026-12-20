@@ -40,6 +40,10 @@ enum class ErrorId : uint16_t {
     PatchTooExpensive = 33,  // SQN-P033
     VoicesLimited = 34,  // SQN-P034
     NoteIndexInput = 35,  // SQN-P035
+    NodeUnitMismatch = 36,  // SQN-P036
+    NodeNotReadable = 37,  // SQN-P037
+    MorphFormMismatch = 38,  // SQN-P038
+    MorphControlInvalid = 39,  // SQN-P039
     CmdSlotNotFound = 1001,  // SQN-C001
     CmdIndexOutOfRange = 1002,  // SQN-C002
     CmdSlotLimit = 1003,  // SQN-C003
@@ -64,6 +68,9 @@ enum class ErrorId : uint16_t {
     CmdBadRange = 1022,  // SQN-C022
     CmdMacroRangeFixed = 1023,  // SQN-C023
     CmdConstantWouldBeLost = 1024,  // SQN-C024
+    CmdNodeSourceMissing = 1025,  // SQN-C025
+    CmdNodeSourceOrder = 1026,  // SQN-C026
+    CmdSlotReadByNode = 1027,  // SQN-C027
     FFileTooLarge = 2001,  // SQN-F001
     FNotJson = 2002,  // SQN-F002
     FBadUtf8 = 2003,  // SQN-F003
@@ -283,6 +290,26 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Ein Note-Index-Slot kann '{name}' nicht lesen",
      "A Note-Index slot cannot read '{name}'",
      "freq", nullptr, 0, "Note-Index", "freq", false},
+    {ErrorId::NodeUnitMismatch, "SQN-P036", "node_unit_mismatch", "node|roles",
+     "Knoten-Eingänge passen nicht zusammen", "Node inputs do not match",
+     "Die Eingänge von {node} passen nicht zusammen: {roles}",
+     "The inputs of {node} do not match: {roles}",
+     nullptr, "node_unit_mismatch", 0, nullptr, "morph1|Osc, Amp", false},
+    {ErrorId::NodeNotReadable, "SQN-P037", "node_not_readable", "name",
+     "Knoten hier nicht lesbar", "Node cannot be read here",
+     "'{name}' kann hier nicht gelesen werden: Der Knoten fehlt, oder seine Eingänge liegen nicht weit genug links",
+     "'{name}' cannot be read here: the node does not exist, or its inputs are not far enough to the left",
+     "morph1", nullptr, 0, "Osc", "morph1", false},
+    {ErrorId::MorphFormMismatch, "SQN-P038", "morph_form_mismatch", "node",
+     "Parameter-Morph: nicht die gleiche Form", "Parameter morph: not the same form",
+     "Der Parameter-Morph {node} braucht zwei Slots mit der gleichen Form",
+     "The parameter morph {node} needs two slots with the same form",
+     nullptr, "morph_form_mismatch", 0, nullptr, "morph1", false},
+    {ErrorId::MorphControlInvalid, "SQN-P039", "morph_control_invalid", "node|code",
+     "Steuerformel des Knotens ungültig", "Node control formula invalid",
+     "Die Steuerformel von {node} ist ungültig ({code})",
+     "The control formula of {node} is invalid ({code})",
+     nullptr, "morph_control_invalid", 0, nullptr, "morph1|SQN-P025", false},
     {ErrorId::CmdSlotNotFound, "SQN-C001", "cmd_slot_not_found", "slot",
      "Slot nicht gefunden", "Slot not found",
      "Es gibt keinen Slot mit der Kennung {slot}",
@@ -394,15 +421,30 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "The range {min} to {max} is invalid: the smallest value must be below the largest",
      nullptr, "range_bad", 0, nullptr, "5|5", false},
     {ErrorId::CmdMacroRangeFixed, "SQN-C023", "cmd_macro_range_fixed", "",
-     "Macro-Bereich fest", "Macro range is fixed",
-     "Macros haben immer den Bereich 0 bis 1",
-     "Macros always have the range 0 to 1",
+     "Bereich fest", "Range is fixed",
+     "Macros, Morph-Positionen und das XY-Pad haben immer den Bereich 0 bis 1",
+     "Macros, morph positions and the XY pad always have the range 0 to 1",
      nullptr, "range_macro", 0, nullptr, "", false},
     {ErrorId::CmdConstantWouldBeLost, "SQN-C024", "cmd_constant_would_be_lost", "knob|slot",
      "Automatisierte Konstante geht verloren", "Bound constant would be lost",
      "Die Konstante, die an Regler k{knob} (Slot {slot}) hängt, verschwindet aus der Formel",
      "The constant bound to knob k{knob} (slot {slot}) disappears from the formula",
      nullptr, "constant_lost", 0, nullptr, "1|1", false},
+    {ErrorId::CmdNodeSourceMissing, "SQN-C025", "cmd_node_source_missing", "node",
+     "Eingang des Knotens zeigt ins Leere", "Node input points to nothing",
+     "Ein Eingang von {node} zeigt auf einen Slot oder Knoten, den es nicht gibt",
+     "An input of {node} points to a slot or node that does not exist",
+     nullptr, "node_source_missing", 0, nullptr, "morph1", false},
+    {ErrorId::CmdNodeSourceOrder, "SQN-C026", "cmd_node_source_order", "node",
+     "Knoten liest sich selbst oder einen späteren", "Node reads itself or a later one",
+     "{node} darf nur Morph-Knoten mit kleinerer Nummer lesen",
+     "{node} may only read morph nodes with a lower number",
+     nullptr, "node_source_order", 0, nullptr, "morph1", false},
+    {ErrorId::CmdSlotReadByNode, "SQN-C027", "cmd_slot_read_by_node", "slot|nodes",
+     "Slot wird von einem Knoten gelesen", "Slot is read by a node",
+     "Slot {slot} wird von {nodes} gelesen und kann nicht gelöscht werden",
+     "Slot {slot} is read by {nodes} and cannot be deleted",
+     nullptr, "slot_read_by_node", 0, nullptr, "1|morph1", false},
     {ErrorId::FFileTooLarge, "SQN-F001", "f_file_too_large", "max",
      "Datei zu groß", "File too large",
      "Die Datei ist größer als {max} Bytes",
@@ -452,7 +494,7 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Datei ist neuer als SQN", "File is newer than SQN",
      "Die Datei hat die Format-Version {found}, diese SQN-Version versteht bis {supported}",
      "The file has format version {found}, this SQN version understands up to {supported}",
-     nullptr, "version_newer", 0, nullptr, "2|1", false},
+     nullptr, "version_newer", 0, nullptr, "3|2", false},
     {ErrorId::FLanguageNewer, "SQN-F011", "f_language_newer", "found|supported",
      "Formelsprache ist neuer als SQN", "Formula language is newer than SQN",
      "Die Datei braucht die Formelsprache {found}, diese SQN-Version kennt bis {supported}",

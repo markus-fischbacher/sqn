@@ -96,7 +96,7 @@ void usage() {
         "  --adaa 0|1                ADAA in every Shaper slot (default: as in the patch)\n"
         "  --worst-case              patches at the per-slot limits (256 nodes, ...), 32 voices, block mode, own math\n"
         "  --cost                    cost rule: per-instruction weights, structure costs and estimate vs. measured (local, takes minutes)\n"
-        "  --cost-ops, --cost-structure, --cost-check   one part of --cost\n"
+        "  --cost-ops, --cost-structure, --cost-check   one part of --cost; --cost-nodes: morph nodes and XY pad (not part of --cost)\n"
         "  --functions               cost of every function in ns per call (audio rate, block mode, own math)\n"
         "  --alias                   aliasing table (5 kHz and 1 kHz sine through tanh, k = 27) instead of CPU\n"
         "  --blocks N                measured blocks per run (default 2000)\n"
@@ -146,6 +146,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--cost-ops") o.costMode = 1;
         else if (a == "--cost-structure") o.costMode = 2;
         else if (a == "--cost-check") o.costMode = 4;
+        else if (a == "--cost-nodes") o.costMode = 8;
         else if (a == "--functions") o.functions = true;
         else if (a == "--blocks") o.blocks = std::max(10, std::atoi(value().c_str()));
         else if (a == "--block-size") o.blockSize = std::clamp(std::atoi(value().c_str()), 1, 2048);
@@ -819,6 +820,58 @@ void costStructure() {
     }
 }
 
+// Morph nodes and the XY pad (Phase 2, package 2): the surcharge of a node over the same patch with a plain slot read, with the
+// position in the middle so that no input sleeps (the worst case; the cost never depends on the position).
+void costNodes() {
+    using sqn::Role;
+    const auto m = sqn::cost::model();
+    auto morph = [](int a, int b, sqn::NodeMethod method) {
+        sqn::MorphDef d;
+        d.present = true;
+        d.a = {false, a};
+        d.b = {false, b};
+        d.method = method;
+        d.pos = 0.5f;
+        return d;
+    };
+    std::printf("Morph nodes and XY pad (ns per voice and output sample; model value in brackets):\n");
+    {
+        auto ref = costPatch("ref", {{Role::Osc, "sin1(ph)"}, {Role::Osc, "tri(ph)"}, {Role::Osc, "s1"}});
+        auto node = ref;
+        node.slots[2].formula = "morph1";
+        node.morphs[0] = morph(0, 1, sqn::NodeMethod::Crossfade);
+        node.morphs[0].mix = sqn::MixKind::EqualPower;
+        const double a = measureNs(ref), b = measureNs(node);
+        std::printf("  crossfade node, 2 audio inputs, equal power: +%.2f   (morphNode %.1f)\n", b - a, m.morphNode);
+        node.morphs[0].mix = sqn::MixKind::Linear;
+        std::printf("  crossfade node, linear:                      +%.2f\n", measureNs(node) - a);
+    }
+    {
+        auto ref = costPatch("ref", {{Role::Osc, "sin1(ph)"}, {Role::Osc, "tri(ph)"}, {Role::Osc, "saw(ph)"}, {Role::Osc, "sin1(ph * 2.0)"}, {Role::Osc, "s1"}});
+        auto node = ref;
+        node.slots[4].formula = "xy";
+        node.xy.corners = true;
+        for (int i = 0; i < 4; ++i) node.xy.corner[static_cast<size_t>(i)] = {false, i};
+        node.xy.mix = sqn::MixKind::EqualPower;
+        const double a = measureNs(ref), b = measureNs(node);
+        std::printf("  XY pad, 4 audio inputs, equal power (with the position smoothing): +%.2f   (xyNode %.1f + xyPosition %.1f)\n", b - a, m.xyNode, m.xyPosition);
+        node.slots[4].formula = "s1 + 0.0 * xy_x";
+        node.xy.corners = false;
+        const double c = measureNs(node);
+        std::printf("  position only (xy_x read by a slot):   +%.2f   (xyPosition %.1f)\n", c - a, m.xyPosition);
+    }
+    {
+        auto ref = costPatch("ref", {{Role::Osc, "sin1(ph) * k1"}, {Role::Osc, "s1"}});
+        auto node = costPatch("node", {{Role::Osc, "sin1(ph) * k1"}, {Role::Osc, "sin1(ph) * k2"}, {Role::Osc, "morph1"}});
+        node.morphs[0] = morph(0, 1, sqn::NodeMethod::Params);
+        node.knobs[0] = 0.2f;
+        node.knobs[1] = 0.6f;
+        ref.knobs = node.knobs;
+        const double a = measureNs(ref), b = measureNs(node);
+        std::printf("  parameter morph, 1 differing knob (A and B never run; the node runs A's formula): +%.2f   (paramNode %.1f)\n", b - a, m.paramNode);
+    }
+}
+
 // The 16 stateful operators per slot cases of --functions (delays limited by memory).
 sqn::PatchDef stateful16Patch(const std::string& label, const std::vector<sqn::Role>& roles, int os, const std::vector<int>& delays) {
     std::vector<sqn::SlotDef> slots;
@@ -947,6 +1000,7 @@ int main(int argc, char** argv) {
         if (o.costMode & 1) costOps();
         if (o.costMode & 2) { std::printf("\n"); costStructure(); }
         if (o.costMode & 4) { std::printf("\n"); costCheck(o); }
+        if (o.costMode & 8) costNodes();
         return 0;
     }
     if (o.functions) {

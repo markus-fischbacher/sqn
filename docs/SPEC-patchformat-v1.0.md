@@ -78,10 +78,10 @@ Beispiel (Herzschlag in Slot 1, Sirene in Slot 2, Slot 3 liest den Morph):
   "slots": [
     {"id": 1, "role": "osc", "formula": "sin(tau * ph)"},
     {"id": 2, "role": "osc", "formula": "tri(ph)"},
-    {"id": 3, "role": "osc", "formula": "mo1"}
+    {"id": 3, "role": "osc", "formula": "morph1"}
   ],
   "morphs": {
-    "mo1": {"a": {"slot": 1}, "b": {"slot": 2}, "pos": {"value": 0.25, "default": 0, "name": "Morph"}}
+    "morph1": {"a": {"slot": 1}, "b": {"slot": 2}, "pos": {"value": 0.25, "default": 0, "name": "Morph"}}
   }
 }
 ```

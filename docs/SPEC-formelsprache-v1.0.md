@@ -491,7 +491,7 @@ Der Knoten bildet `out = gA · A + gB · B` mit den Gewichten `gA`, `gB` aus der
 
 `method = params`: Beide Slots müssen die **gleiche Form** haben, sonst `SQN-P038`. Der Knoten rechnet **eine** Formel, die des Slots A, aber jede Reglerkonstante hat den Wert `wertA + (wertB − wertA) · p`. Die Werte sind die aktuellen Werte der Regler von A und B (also auch deren Automation). Rolle, Oversampling und ADAA bestimmt Slot A; die von B zählen nicht.
 
-**Warum:** Das klingt am glattesten (ein breiter weicher Herzschlag wird stetig zum schmalen harten) und kostet keine zusätzliche Rechenzeit. **Warum linear in den Reglerwerten:** Die Regler sind in der Oberfläche linear; ein Morph, der anders läuft als der Regler, wäre schwer zu verstehen (Frage 7).
+**Warum:** Das klingt am glattesten (ein breiter weicher Herzschlag wird stetig zum schmalen harten) und kostet keine zusätzliche Rechenzeit. **Warum linear in den Reglerwerten:** Die Regler sind in der Oberfläche linear; ein Morph, der anders läuft als der Regler, wäre schwer zu verstehen (Entscheidung 7).
 
 Ein Slot rechnet „was gelesen wird“: Liest außer dem Parameter-Morph noch eine andere Formel `s_A`, rechnet A zusätzlich mit seinen **eigenen** Reglerwerten; B rechnet nur, wenn ihn etwas anderes liest.
 
@@ -505,7 +505,7 @@ Ein Slot rechnet „was gelesen wird“: Liest außer dem Parameter-Morph noch e
 
 Liegt die geglättete Position bis auf **1e-4** an einem Ende, wird sie auf das Ende **eingerastet** (exakt 0 oder 1, das Gewicht des anderen Eingangs ist dann exakt 0). Der Eingang mit Gewicht 0 **schläft**: seine Formel läuft nicht. Beim XY-Pad gilt das je Achse, es rechnen nur die Ecken mit Gewicht über 0 (in einer Ecke eine, am Rand zwei, innen vier). Der Eingang wacht auf, sobald das Gewicht über 0 liegt; sein erstes Gewicht ist höchstens 1,6e-4 (etwa −76 dB), das ist nicht hörbar.
 
-Ein Slot schläft **nur**, wenn er (a) ausschließlich von Knoten gelesen wird (nicht von einem anderen Slot, nicht über `x`, nicht als `pitchSource`) und (b) **keinen Operator mit Zustand** enthält (`integ`, `delay`, `smooth`, `hold`). **Warum (b):** Ein schlafender Operator hätte beim Aufwachen entweder leeren Zustand (dann wäre `integ(1)` nicht mehr die Zeit seit Notenstart, und derselbe Patch klänge je nach Reglerweg anders) oder müsste weiterrechnen (dann spart das Schlafen nichts). Die Regel hält den Klang vom Reglerweg unabhängig (Frage 3).
+Ein Slot schläft **nur**, wenn er (a) ausschließlich von Knoten gelesen wird (nicht von einem anderen Slot, nicht über `x`, nicht als `pitchSource`) und (b) **keinen Operator mit Zustand** enthält (`integ`, `delay`, `smooth`, `hold`). **Warum (b):** Ein schlafender Operator hätte beim Aufwachen entweder leeren Zustand (dann wäre `integ(1)` nicht mehr die Zeit seit Notenstart, und derselbe Patch klänge je nach Reglerweg anders) oder müsste weiterrechnen (dann spart das Schlafen nichts). Die Regel hält den Klang vom Reglerweg unabhängig (Entscheidung 3).
 
 #### XY-Pad
 

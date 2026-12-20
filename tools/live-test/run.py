@@ -189,8 +189,11 @@ class Runner(object):
                 "nok" if bad else "ok", "; ".join(bad) or self.stats_note(s, wav))
 
         # parameters (5.x)
-        have = lambda n: n in names
-        target = "k1" if have("k1") else ("Master" if have("Master") else None)
+        # Live shows plugin params with its own capitalisation ("K1", "M1"); match names case-insensitively.
+        actual = {n.lower(): n for n in names}
+        have = lambda n: n.lower() in actual
+        name = lambda n: actual.get(n.lower(), n)
+        target = name("k1") if have("k1") else (name("Master") if have("Master") else None)
         if target is None:
             for nr, step in ((param_nr + ".5", "Parameter in Lives Liste"), ("5.2/5.4", "Parameter setzen, Klang ändert sich"),
                              ("5.6", "Automation spielt und Parameter folgt")):
@@ -214,8 +217,8 @@ class Runner(object):
         rep.add("5.2/5.4", "Parameter '%s' setzen: Pegel ändert sich messbar (%s)" % (target, tag), "ok" if diff > 1.0 else "nok",
                 "RMS tief %s dBFS, hoch %s dBFS (Differenz %.1f dB, erwartet > 1)" % (fmt_db(rms["tief"]), fmt_db(rms["hoch"]), diff))
         if have("m1"):
-            c.call("device.param", self.dp(midi, parameter="m1", value=0.0))
-            back = c.call("device.param", self.dp(midi, parameter="m1", value=0.7))["value"]
+            c.call("device.param", self.dp(midi, parameter=name("m1"), value=0.0))
+            back = c.call("device.param", self.dp(midi, parameter=name("m1"), value=0.7))["value"]
             rep.add("5.3", "Macro m1 setzen und zurücklesen (%s)" % tag, "ok" if abs(back - 0.7) < 0.02 else "nok", "gelesen %.3f" % back)
 
         # 5.6: automation ramp down, played back
@@ -256,8 +259,8 @@ class Runner(object):
             rep.add("9.5", "Set speichern und neu öffnen", "übersprungen", "keine Plugin-Spur vorhanden")
             return
         midi = midi[0]
-        before = c.call("device.param", self.dp(midi, parameter="k1"))["value"] \
-            if any(p["name"] == "k1" for p in c.call("device.params", self.dp(midi))["parameters"]) else None
+        k1 = next((p["name"] for p in c.call("device.params", self.dp(midi))["parameters"] if p["name"].lower() == "k1"), None)
+        before = c.call("device.param", self.dp(midi, parameter=k1))["value"] if k1 else None
         set_dir = os.path.join(self.out, "set")
         os.makedirs(set_dir, exist_ok=True)
         name = "sqn_live_test_%s" % self.run_id
@@ -288,7 +291,7 @@ class Runner(object):
         try:
             c.connect(wait=90)
             names = [t["name"] for t in c.call("tracks.list", timeout=30)["tracks"]]
-            after = c.call("device.param", self.dp(midi, parameter="k1"))["value"] if before is not None else None
+            after = c.call("device.param", self.dp(midi, parameter=k1))["value"] if before is not None else None
         except (ConnectionError, LiveError, OSError) as exc:
             rep.add("9.5", "Set neu öffnen, Spur und Parameter noch da (%s)" % tag, "nok", str(exc))
             return

@@ -1,12 +1,13 @@
-// Minimal voice engine around the interpreter, enough to measure realistic
-// voices: role slots, control rate with interpolation, one phase per Osc slot,
-// a TPT state-variable filter, unison, voice stealing with a 2 ms fade,
-// DC filter and a soft limiter at the end.
+// Voice engine around the interpreter: role slots, control rate with interpolation, one phase per Osc slot,
+// a TPT state-variable filter (low-, high-, bandpass), unison (detune, constant-power spread, mono below 120 Hz),
+// voice stealing with a 2 ms fade, and the output stage (DC filter, master gain, soft limiter) at the end.
 //
-// Shaper slots can run oversampled (2x, 4x, 8x) with ADAA on tanh and clamp.
+// Shaper slots can run oversampled (2x, 4x, 8x) with ADAA on tanh and clamp. If a slot sets no factor, the compiler
+// picks one (see autoOversampleLog2).
 //
 // Voice modes Poly/Mono/Legato with glide, pitch bend, A4 tuning, host transport with an internal beat counter and
-// sample-accurate MIDI events (package 4, step a). Not here yet: Note-Index role, effects.
+// sample-accurate MIDI events (package 4, step a); filter types, unison, output stage and the default oversampling
+// factor (step b). Not here yet: Note-Index role, effects.
 #pragma once
 
 #include <array>
@@ -32,6 +33,11 @@ bool isAudioRate(Role r);
 
 inline constexpr int kMaxPolyphony = 128;  // engine limit for measurements; the product range is 1 to 32
 inline constexpr double kControlRateHz = 1500.0;
+inline constexpr int kMaxUnison = 8;                 // unison voices per note (they count toward the polyphony)
+inline constexpr double kUnisonMonoBelowHz = 120.0;  // below this frequency the unison voices stay in the middle
+
+// Response of the Filter role (state-variable filter). Bandpass has gain 1 at the cutoff.
+enum class FilterType : uint8_t { LowPass, HighPass, BandPass };
 
 // How notes map to voices (see Synth). Unison voices of one note always count as one logical voice.
 //   Poly:   every note gets its own voice(s); the oldest yield at the voice limit (2 ms fade).
@@ -69,9 +75,10 @@ struct SlotDef {
     // Osc slots only: index of the Pitch slot that drives this oscillator's
     // phase (must be a lower slot number), -1 = none (plain note).
     int pitchSource = -1;
-    // Shaper slots only: oversampling factor 1 (off), 2, 4 or 8, and ADAA on tanh/clamp.
+    // Shaper slots only: oversampling factor 0 (automatic, the default), 1 (off), 2, 4 or 8, and ADAA on tanh/clamp.
+    // Automatic: the compiler picks 1, 2 or 4 from the formula (autoOversampleLog2). An explicit factor always wins.
     // `sr` inside the slot is the rate after oversampling.
-    int oversample = 1;
+    int oversample = 0;
     bool adaa = true;
 };
 
@@ -83,13 +90,15 @@ struct PatchDef {
     float unisonDetuneCents = 0.0f;  // total spread, from -x to +x
     float unisonWidth = 0.0f;        // 0 = mono, 1 = full stereo spread
     float filterResonance = 0.2f;    // 0..1
+    FilterType filterType = FilterType::LowPass;
 };
 
 struct CompiledSlot {
     Role role = Role::Osc;
     bool audioRate = true;
     int pitchSource = -1;  // Osc slots: Pitch slot index or -1
-    int osLog2 = 0;        // oversampling factor 2^osLog2 (Shaper slots)
+    int osLog2 = 0;        // oversampling factor 2^osLog2 (Shaper slots), after the automatic choice
+    bool osAuto = false;   // the factor was chosen by the compiler, not set in the slot
     Program program;
 };
 
@@ -101,6 +110,7 @@ struct Patch {
     float unisonDetuneCents = 0.0f;
     float unisonWidth = 0.0f;
     float filterResonance = 0.2f;
+    FilterType filterType = FilterType::LowPass;
     int ampSlot = -1, filterSlot = -1, gateSlot = -1, signalSlot = -1;
     std::vector<uint8_t> uniformInputs;  // note, vel, freq, sr, knobs, macros read by any slot
     int instructionCount = 0;
@@ -123,6 +133,10 @@ struct PatchCompileResult {
 };
 
 PatchCompileResult compilePatch(const PatchDef& def);
+
+// The oversampling factor (as log2: 0, 1 or 2) the compiler picks for a Shaper slot that sets none. Deterministic, from
+// the compiled formula only (rule and reasons: SPEC 1.0.5). `slotRoles` gives the role of every slot below the formula.
+int autoOversampleLog2(const Program& program, const std::vector<Role>& slotRoles);
 
 // Lock-free hand-over of compiled patches from the UI thread to the audio
 // thread. The audio thread never allocates or frees: patches it no longer
@@ -177,6 +191,14 @@ public:
     void setGlideTime(float seconds);             // Legato glide, 0..10 s, 0 = off
     void setPitchBendRange(float semitones);      // 0..24, default 2
     void setTuning(float a4Hz);                   // A4 in Hz, 400..480, default 440: `freq`, `mtof`, `ftom`
+    // Unison of new notes, replacing the values stored in the patch (until useUnisonFromPatch()). Voices 1..kMaxUnison,
+    // detune 0..100 cents (total spread, -x to +x), width 0 (mono) to 1 (full stereo). Notes already playing keep theirs.
+    void setUnison(int voices, float detuneCents, float width);
+    void useUnisonFromPatch() { unisonOverrideSet_.store(false, std::memory_order_relaxed); }
+    // Output stage. Master gain in dB (-90 or lower = silence, max +12, default -6.02 = 0.5), smoothed over about 10 ms.
+    // Limiter ceiling in dBFS (-24..0, default 0.891 = -1 dBFS, the plan's value: final level targets follow the listening test).
+    void setMasterGainDb(float db);
+    void setLimiterCeilingDb(float db);
     void setEvalMode(EvalMode m) { mode_ = m; }
     void setMath(MathKind m) { math_ = m; }
     void setMacro(int index, float value);
@@ -220,6 +242,9 @@ private:
         float detuneRatio = 1.0f;
         float panL = 1.0f, panR = 1.0f;
         float level = 1.0f;
+        float lowGain = 0.0f;    // unison voice, width > 0: gain of the part below 120 Hz (the same in both channels)
+        bool split = false;      // unison voice with stereo spread: crossover at 120 Hz, the low part stays in the middle
+        std::array<double, 6> xo{};  // crossover state: 3 state-variable stages (2 values each)
         // Time as integer sample counts (t = tSamples / sr), so it does not depend on how process() is split.
         uint64_t tSamples = 0, tOffSamples = 0;
         int quiet = 0;  // consecutive samples with Amp below the silence threshold
@@ -272,6 +297,15 @@ private:
     std::atomic<int> polyphonySet_{16};
     std::atomic<VoiceMode> voiceModeSet_{VoiceMode::Poly};
     std::atomic<float> glideSet_{0.0f}, bendRangeSet_{2.0f}, a4Set_{440.0f};
+    std::atomic<bool> unisonOverrideSet_{false};
+    std::atomic<int> unisonVoicesSet_{1};
+    std::atomic<float> unisonDetuneSet_{0.0f}, unisonWidthSet_{0.0f};
+    std::atomic<float> masterGainSet_{0.5f}, ceilingSet_{0.891f};
+    bool unisonOverride_ = false;
+    int unisonVoices_ = 1;
+    float unisonDetune_ = 0.0f, unisonWidth_ = 0.0f;
+    float ceiling_ = 0.891f;
+    double gainCur_ = 0.5, gainTarget_ = 0.5, gainCoef_ = 0.002;
     // Pitch bend: target (-1..1) and the smoothed value in semitones, one value per sample of the current chunk.
     float bendNorm_ = 0.0f, bendCur_ = 0.0f, bendCoef_ = 0.01f;
     bool bendConst_ = true;
@@ -290,7 +324,6 @@ private:
 
     std::vector<Voice> voices_;
     uint64_t ageCounter_ = 0;
-    uint64_t rng_ = 0x853c49e6748fea9bull;
     // Beat counter: position = beatOrigin_ + beatStep_ * beatCount_ (re-based at a tempo change or a host snap).
     double beatOrigin_ = 0.0, beatStep_ = 120.0 / 60.0 / 48000.0;
     uint64_t beatCount_ = 0;
@@ -309,6 +342,8 @@ private:
     std::vector<float> osOut_;      // 1 block: oversampled slot output
     std::vector<float> mixL_, mixR_;
     std::vector<double> coef_;      // 3 blocks: filter coefficients
+    std::array<double, kMaxBlock> gainBuf_{};  // master gain per sample of the chunk
+    double xoA1_ = 0, xoA2_ = 0, xoA3_ = 0;    // crossover coefficients (120 Hz, Butterworth, two stages = Linkwitz-Riley 4th order)
     ExecContext audioCtx_;          // input pointers for audio-rate slots
     ExecContext ctrlCtx_;           // input pointers for control-rate slots
     ExecContext osCtx_;             // input pointers for oversampled slots

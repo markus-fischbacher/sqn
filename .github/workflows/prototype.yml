@@ -57,7 +57,7 @@ jobs:
         name: Render hashes must match the reference (bit-identical across CPUs and compilers)
         run: |
           ./build/sqn_bench --voices 1 --blocks 10 --mode block --math sqn | tee bench.txt
-          for h in "kick  9e7f9d79ff714aef" "bass  75e6e0111cd59feb" "pad   daa0d0cbc3e857d5"; do
+          for h in "kick  9e7f9d79ff714aef" "bass  75e6e0111cd59feb" "pad   27947519231769cb"; do
             grep -qF "$h" bench.txt || { echo "::error::render hash mismatch, expected: $h"; exit 1; }
           done
 

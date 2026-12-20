@@ -157,7 +157,7 @@ struct Applier {
         inverse = snapshotSlots(d);
         s->role = c.role;
         if (c.role != Role::Osc) s->pitchSource = 0;
-        if (c.role != Role::Shaper) s->oversample = 1;
+        if (c.role != Role::Shaper) s->oversample = 0;
         return true;
     }
     bool operator()(const SetSlotOption& c) {

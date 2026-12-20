@@ -277,7 +277,7 @@
     {
       "id": 31, "name": "bad_oversampling", "params": [],
       "title": {"de": "Ungültige Überabtastung", "en": "Invalid oversampling"},
-      "message": {"de": "Überabtastung ist 1, 2, 4 oder 8 und gilt nur in Shaper-Slots", "en": "Oversampling is 1, 2, 4 or 8 and only works in Shaper slots"},
+      "message": {"de": "Überabtastung ist 0 (automatisch), 1, 2, 4 oder 8 und gilt nur in Shaper-Slots", "en": "Oversampling is 0 (automatic), 1, 2, 4 or 8 and only works in Shaper slots"},
       "was": {"de": "Der Slot hat eine Überabtastung, die es nicht gibt, oder er ist kein Shaper.", "en": "The slot has an oversampling value that does not exist, or it is not a Shaper."},
       "wo": {"de": "Der betroffene Slot ist gemeint.", "en": "The affected slot is meant."},
       "tun": {"de": "Wähle 1, 2, 4 oder 8, und nur bei Shaper-Slots einen Wert über 1.", "en": "Choose 1, 2, 4 or 8, and a value above 1 only for Shaper slots."},

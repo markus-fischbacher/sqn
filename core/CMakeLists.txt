@@ -95,6 +95,11 @@ add_executable(sqn_command_tests tests/commands_test.cpp)
 target_link_libraries(sqn_command_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_command_tests COMMAND sqn_command_tests)
 
+# Filter types, unison, output stage, automatic oversampling (package 4, step b).
+add_executable(sqn_sound_tests tests/sound_tests.cpp)
+target_link_libraries(sqn_sound_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_sound_tests COMMAND sqn_sound_tests)
+
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)
 target_link_libraries(sqn_error_catalog_tests PRIVATE sqn_core sqn_warnings)

@@ -129,20 +129,20 @@
         "en": "Invalid oversampling"
       },
       "message": {
-        "de": "Überabtastung {value} gibt es nicht, erlaubt sind 1, 2, 4 und 8",
-        "en": "Oversampling {value} does not exist, allowed are 1, 2, 4 and 8"
+        "de": "Überabtastung {value} gibt es nicht, erlaubt sind 0 (automatisch), 1, 2, 4 und 8",
+        "en": "Oversampling {value} does not exist, allowed are 0 (automatic), 1, 2, 4 and 8"
       },
       "was": {
-        "de": "Die Überabtastung eines Slots kann nur 1 (aus), 2, 4 oder 8 sein.",
-        "en": "The oversampling of a slot can only be 1 (off), 2, 4 or 8."
+        "de": "Die Überabtastung eines Slots kann nur 0 (automatisch), 1 (aus), 2, 4 oder 8 sein.",
+        "en": "The oversampling of a slot can only be 0 (automatic), 1 (off), 2, 4 or 8."
       },
       "wo": {
         "de": "Der Befehl, der die Meldung ausgelöst hat, wurde nicht ausgeführt. Der Patch ist unverändert.",
         "en": "The command that caused the message was not carried out. The patch is unchanged."
       },
       "tun": {
-        "de": "Wähle 1, 2, 4 oder 8.",
-        "en": "Choose 1, 2, 4 or 8."
+        "de": "Wähle 0 (automatisch), 1, 2, 4 oder 8.",
+        "en": "Choose 0 (automatic), 1, 2, 4 or 8."
       },
       "example": {
         "gen": "oversampling_3",

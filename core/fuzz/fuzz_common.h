@@ -393,10 +393,19 @@ inline void checkPatch(Report& rep, Stats& st, Rng& r, const PatchDef& def, bool
 
     const int poly = 1 + static_cast<int>(r.below(36));  // above 32 on purpose: must be clamped
     const double beatsPerBar = r.chance(20) ? -3.0 : 4.0;
+    static const float kGainDb[] = {-6.0206f, 0.0f, 12.0f, -90.0f, 100.0f};
+    static const float kCeilDb[] = {-1.0f, -6.0f, 0.0f, -24.0f, -100.0f};
+    const float gainDb = r.chance(50) ? kGainDb[r.below(5)] : -6.0206f, ceilDb = r.chance(50) ? kCeilDb[r.below(5)] : -1.0f;
+    const bool setUnison = r.chance(30);
+    const int unisonVoices = static_cast<int>(r.below(12)) - 1;
+    const float unisonDetune = static_cast<float>(r.unit() * 120.0 - 10.0), unisonWidth = static_cast<float>(r.unit() * 1.4 - 0.2);
     auto make = [&]() {
         auto s = std::make_unique<Synth>();
         s->prepare(rate);
         s->setPolyphony(poly);
+        s->setMasterGainDb(gainDb);
+        s->setLimiterCeilingDb(ceilDb);
+        if (setUnison) s->setUnison(unisonVoices, unisonDetune, unisonWidth);
         s->setBeatsPerBar(beatsPerBar);
         s->setPatch(compilePatch(def).patch);
         return s;
@@ -406,6 +415,14 @@ inline void checkPatch(Report& rep, Stats& st, Rng& r, const PatchDef& def, bool
     render(*s1, events, total, 0, l1, r1);
     ++st.rendered;
     if (!allFinite(l1) || !allFinite(r1)) fail(rep, "NaN or infinity at the output", describe(def));
+    {   // the limiter ceiling (setting clamped to -24..0 dBFS) is never exceeded
+        const float ceiling = std::pow(10.0f, std::clamp(ceilDb, -24.0f, 0.0f) / 20.0f) * 1.0002f;
+        for (size_t i = 0; i < l1.size(); ++i)
+            if (std::fabs(l1[i]) > ceiling || std::fabs(r1[i]) > ceiling) {
+                fail(rep, "output above the limiter ceiling", describe(def));
+                break;
+            }
+    }
     if (checkSplit) {
         // The same notes with a different split into process() calls must give the same bits.
         auto s2 = make();
@@ -436,8 +453,8 @@ inline PatchDef randomPatch(Rng& r, Gen& gen, bool errors) {
         anyOsc |= d.role == Role::Osc;
         if (d.role == Role::Osc && s > 0 && r.chance(60)) d.pitchSource = static_cast<int>(r.below(static_cast<uint32_t>(s)));
         if (errors && r.chance(5)) d.pitchSource = static_cast<int>(r.below(12)) - 2;
-        static const int kOs[] = {1, 2, 4, 8};
-        if (d.role == Role::Shaper) d.oversample = kOs[r.below(4)];
+        static const int kOs[] = {0, 0, 1, 2, 4, 8};  // 0 = automatic
+        if (d.role == Role::Shaper) d.oversample = kOs[r.below(6)];
         if (errors && r.chance(6)) d.oversample = static_cast<int>(r.below(10));
         d.adaa = r.chance(50);
         GenOptions o;
@@ -452,7 +469,8 @@ inline PatchDef randomPatch(Rng& r, Gen& gen, bool errors) {
     if (!anyOsc && !p.slots.empty() && !errors) p.slots[0].role = Role::Osc;
     static const float kK[] = {0.0f, 1.0f, -1.0f, 0.5f, 100.0f, 1e-30f, 1e30f, -1e30f, 36.0f, 0.001f};
     for (float& k : p.knobs) k = r.chance(30) ? r.pick(kK) : static_cast<float>(r.unit() * 4.0 - 2.0);
-    p.unison = errors ? static_cast<int>(r.below(20)) - 2 : 1 + static_cast<int>(r.below(16));
+    p.unison = errors ? static_cast<int>(r.below(20)) - 2 : 1 + static_cast<int>(r.below(16));  // above 8 must be clamped
+    p.filterType = static_cast<FilterType>(r.below(3));
     p.unisonDetuneCents = static_cast<float>(r.unit() * 120.0 - 10.0);
     p.unisonWidth = static_cast<float>(r.unit() * 1.4 - 0.2);
     p.filterResonance = static_cast<float>(r.unit() * 1.6 - 0.3);

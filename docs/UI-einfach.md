@@ -4,7 +4,7 @@ Stand der Oberfläche vor dem Canvas (Phase 2). Das ist die Beschreibung für Di
 
 ## Aufbau (960×600, Minimum 800×500, frei skalierbar)
 
-- **Kopfzeile:** Name und „Formel-Synthesizer“, Preset-Menü (Init, Kick, Bass, Pad, Patch laden, Patch speichern), Zurück/Wieder, Master-Regler, Pegelanzeige mit Spitzenhalt und Clip-Lampe (Klick löscht sie).
+- **Kopfzeile:** Name und „Formel-Synthesizer“, Preset-Menü (Init, Kick, Bass, Arp, Pad, Patch laden, Patch speichern), Zurück/Wieder, Master-Regler, Pegelanzeige mit Spitzenhalt und Clip-Lampe (Klick löscht sie).
 - **Links, Slot-Liste:** Ein Block je Slot, von oben nach unten in Slot-Reihenfolge. Je Slot: Rolle, Name, Formelfeld (mehrzeilig), bei Osc die Tonhöhen-Quelle, bei Shaper Überabtastung (Automatisch, Aus, 2×, 4×, 8×) und ADAA, Pfeile zum Verschieben, Entfernen. Darunter „Slot hinzufügen“.
 - **Fehler am Slot:** Alltagstext aus dem Fehlerkatalog (Deutsch oder Englisch), Position als roter Unterstrich im Text und „bei Zeichen N“, Fehler-ID, Knopf „Hilfe“ öffnet die Markdown-Hilfeseite in einem einfachen Fenster. Ein Tippfehler lässt den letzten funktionierenden Klang stehen und sagt das dazu.
 - **Rechts, Tab „Klang“:** Macros M1–M8, Stimmen-Modus, Stimmen, Gleiten, Pitch-Bend-Bereich, A4, Filtertyp, Resonanz, Unison (Stimmen, Verstimmung, Breite).

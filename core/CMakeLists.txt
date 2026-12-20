@@ -167,6 +167,7 @@ add_test(NAME sqn_rtsan_tests COMMAND sqn_rtsan_tests)
 add_executable(sqn_cost_tests tests/cost_tests.cpp)
 target_link_libraries(sqn_cost_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_cost_tests PRIVATE bench)
+target_compile_definitions(sqn_cost_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_cost_tests COMMAND sqn_cost_tests)
 
 # Host parameter list: IDs and order are frozen (core/tests/host_param_ids.txt).

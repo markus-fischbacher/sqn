@@ -44,10 +44,11 @@ Bitte prüfen. Jede Entscheidung ist änderbar, die Fundstelle steht dabei.
 15. **Parameterliste und Reihenfolge für den Host sind eingefroren** (`core/include/sqn/host_params.h`, Test `host_param_ids.txt`): Macros, feste Regler, dann der Pool, nie umsortiert oder wiederverwendet.
 16. **Das Stimmen-Ausblenden** (2 ms) liegt hinter Weiche und Pan und folgt einer Kosinus-Kurve (behebt einen echten Knackser beim Pad). SPEC 1.0.7.
 17. **VST3-Validator:** läuft im Job „Product macOS arm64“ (kein eigener Job), SDK-Tag `v3.8.0_build_66` (dieselbe Version wie in JUCE eingebettet), nur Testwerkzeug, nicht ausgeliefert, MIT-Lizenz (`THIRD_PARTY_LICENSES.md`).
+18. **Keine Lautheitsziele, Pegel nach Spitze** — Maxx, Testprotokoll 2.7, 20.12.2026. Die Zahlenwerte (Spitze −6 dBFS, Kick −3 dBFS) bleiben vorläufig (Entscheidung 13, offen bis zur Bestätigung nach Gehör).
 
 ### Offen
 
-- **Dein Hörtest** (`docs/TESTPROTOKOLL-phase1.md`, Abschnitte 2 und 10): Pegelziele; **Aliasing-Grenzwert**: Messwert im schlechtesten Fall 4× **−48,1 dB** (Grundton 10 kHz, `tanh(27·x)`), 8× **−60,8 dB** (Vorschlag 60 dB gilt für 8×); Filterwerte von Bass und Pad (Prototypwerte, nicht nach Gehör); Klang des Arp.
+- **Dein Hörtest** (`docs/TESTPROTOKOLL-phase1.md`, Abschnitt 3, Hörmappe): Pegelwerte (Lautheit entschieden: keine Ziele); **Aliasing-Grenzwert**: Messwert im schlechtesten Fall 4× **−48,1 dB** (Grundton 10 kHz, `tanh(27·x)`), 8× **−60,8 dB** (Vorschlag 60 dB gilt für 8×); Filterwerte von Bass und Pad (Prototypwerte, nicht nach Gehör); Klang des Arp.
 - **Test in Live (VST3 und AU), danach Logic (AU)**, dann Eintrag in `PLAN.md` (Gate-Tabelle, Stand-Block) und erst dann gilt Phase 1 als bestanden.
 - Die **Kosten-Gewichte** auf einem ruhigen Rechner noch einmal messen, bevor die Beta kommt (die Messung lief auf einem Rechner, der parallel baute).
 - **`-Wconversion`-Aufräumen** im Kern.
@@ -188,7 +189,7 @@ Weiter gilt: Jedes Paket ist ein oder mehrere PRs, Sonnet-Threads bauen, der Hau
 
 ## Entscheidungen, die du unterwegs triffst
 
-1. **Pegelziele** (bei Paket 9): Vorschlag aus dem Plan: Spitze −6 dBFS, Kicks und Percussion bis −3 dBFS, Limiter-Ceiling −1 dBFS. „Endgültig in Phase 1“ steht so im Plan.
+1. **Pegelziele** (bei Paket 9) – Lautheit **entschieden (20.12.2026): keine Lautheitsziele**, Spitzenwerte noch offen. Vorschlag aus dem Plan: Spitze −6 dBFS, Kicks und Percussion bis −3 dBFS, Limiter-Ceiling −1 dBFS. „Endgültig in Phase 1“ steht so im Plan.
 2. **Aliasing-Grenzwert** (bei Paket 10, nach Hörtest): Vorschlag 60 dB in der Standard-Stufe. Gemessen ist 4-fach mit ADAA bei −57 dB (5 kHz, k = 27), 3 dB knapp daneben. 8-fach liegt bei −80 dB. Entschieden ist schon: Standard 4× plus ADAA, k ≤ 30, das Ziel von 60 dB gilt für die 8×-Option. Du bestätigst oder änderst nach dem Hören.
 3. **Prototyp-Code übernehmen oder neu schreiben** (jetzt, vor Paket 2): Empfehlung „übernehmen und härten“, weil er 20 405 Prüfungen, Block-Unabhängigkeit und einen gemessenen Oversampler mitbringt.
 4. **Dateiformat für Patches und Presets** (Paket 7): Der Plan nennt es als offenen Punkt (Parameter, Rollen, Tooltip, Version). Das Patch-Format ist Pflicht in Phase 1, das Baustein-Format erst Phase 3. Ich schlage vor, das Patch-Format zuerst als kurze deutsche Spezifikation zur Freigabe vorzulegen.

@@ -76,6 +76,11 @@ if ! grep -q "AU VALIDATION SUCCEEDED" "$logdir/auval.log"; then
     die "auval: no 'AU VALIDATION SUCCEEDED'"
 fi
 
+# A locked screen hides Live's quit dialogs from the accessibility API, so Live would hang mid-quit.
+if [ "$no_live" -eq 0 ] && ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked | grep -q '<true/>'; then
+    echo "screen is locked: skipping the Live restart and Live test"
+    no_live=1; live_skip_reason=" (screen locked)"
+fi
 if [ "$no_live" -eq 0 ]; then
     step "restart Live" live-restart tools/live-test/restart_live.sh
     step "Live test" live-test python3 tools/live-test/run.py --connect-wait 120
@@ -89,6 +94,6 @@ if [ "$no_live" -eq 0 ]; then
 fi
 
 if [ "$no_build" -eq 1 ]; then build_part="build skipped"; else build_part="$tests tests"; fi
-if [ "$no_live" -eq 1 ]; then live_part="Live skipped"; else live_part="Live $nok nok"; fi
+if [ "$no_live" -eq 1 ]; then live_part="Live skipped${live_skip_reason:-}"; else live_part="Live $nok nok"; fi
 echo "cycle ok: $build_part, auval ok, $live_part"
 exit 0

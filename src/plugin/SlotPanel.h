@@ -6,6 +6,11 @@
 
 namespace ui
 {
+class FormulaAssist;
+
+// Name of a role in the UI language ("Osc", "Pitch", ..., "Note-Index" / "Notenindex").
+juce::String roleDisplayName (sqn::Role);
+
 // Formula field. Cmd/Ctrl+Z and Shift+Cmd+Z (Ctrl+Y) go to the patch history, not to the field's own undo.
 // Errors are marked by a red underline on the character range (overlay, the text itself is not touched).
 class FormulaEditor : public juce::TextEditor
@@ -13,16 +18,31 @@ class FormulaEditor : public juce::TextEditor
 public:
     FormulaEditor();
     std::function<bool (const juce::KeyPress&)> onShortcut;
+    // Formula help (FormulaAssist.h): the owner sets these; the field only reports what happens in it.
+    FormulaAssist* assist = nullptr;
+    struct SlotInfo { sqn::Role role = sqn::Role::Osc; int index = 0; };  // index: 0-based position of the slot
+    std::function<SlotInfo()> slotInfo;
     std::function<void()> onTouched;  // a key reached the field: the text may change (the text-change callback itself comes one message later)
     void setErrorRange (juce::Range<int> r);
     void applyTexts();
     bool keyPressed (const juce::KeyPress&) override;
     void resized() override;
-    juce::String getTooltip() override;  // short help for the function, input or constant under the mouse
+    juce::String getTooltip() override;  // signature, one-liner and unit of the function, input or constant under the mouse
+    void insertTextAtCaret (const juce::String&) override;  // typing, dead keys and paste all end up here
+    // Replaces the characters [range) by `text` and puts the caret `caretFromEnd` characters before the end of the new text.
+    void replaceRange (juce::Range<int> range, const juce::String& text, int caretFromEnd);
+    void mouseDown (const juce::MouseEvent&) override;  // Cmd/Ctrl-click on a name opens its help page
+    void mouseUp (const juce::MouseEvent&) override;
+    void focusGained (FocusChangeType) override;
+    void focusLost (FocusChangeType) override;
+    juce::Colour syntaxColourAt (int charIndex) const;
+    juce::String hoverTextAt (int charIndex) const;  // what the tooltip shows over that character (empty: not a name of the language)
+    bool commandClickAt (int charIndex);             // the Cmd/Ctrl-click on a name: opens its help page, false when there is none  // tests: the colour the overlay draws a character in
     void lookAndFeelChanged() override;
 
 private:
     void applyTheme();
+    void updateAssist();
     struct Overlay : juce::Component
     {
         explicit Overlay (FormulaEditor& e) : owner (e) { setInterceptsMouseClicks (false, false); }
@@ -115,6 +135,7 @@ public:
     void refresh();
     void retext();  // the language changed
     void flush();
+    void setAssist (FormulaAssist*);  // formula help for every field (the editor owns it)
     int rowCount() const { return rows.size(); }
     bool anyErrorHeldBack() const { for (auto* r : rows) if (r->errorHeldBack()) return true; return false; }
     SlotRow* row (int i) { return rows[i]; }
@@ -128,6 +149,7 @@ private:
     std::function<void (const sqn::Diagnostic&)> showHelp;
     std::function<bool (const juce::KeyPress&)> shortcut;
     SlotRow::ShowStatus showStatus;
+    FormulaAssist* assist = nullptr;
     juce::OwnedArray<SlotRow> rows;
     juce::TextButton add;
 };

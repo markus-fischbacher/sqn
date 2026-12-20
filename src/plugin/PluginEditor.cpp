@@ -94,6 +94,11 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     tabs.addTab (ui::tr (ui::Text::tab_sound), ui::col::bg(), &soundView, false);  // applyTexts() renames them; the tab colour comes from applyTheme()
     tabs.addTab (ui::tr (ui::Text::tab_knobs), ui::col::bg(), &knobs, false);  // (JUCE refuses a tab without a name)
     tabs.addTab (ui::tr (ui::Text::tab_morph), ui::col::bg(), &morphView, false);
+    tabs.addTab (ui::tr (ui::Text::tab_functions), ui::col::bg(), &functions, false);
+    slots.setAssist (&assist);
+    assist.fallbackField = [this] () -> ui::FormulaEditor* { auto* r = slots.row (0); return r != nullptr ? &r->formulaField() : nullptr; };
+    assist.openHelpPage = [this] (const std::string& file) { return openHelpPage (file); };
+    assist.onActiveChanged = [this] { functions.refresh(); };
     applyTexts();
 
     soundView.setViewedComponent (&sound, false);
@@ -244,6 +249,7 @@ void SqnEditor::handleAsyncUpdate()
     sound.refresh();
     knobs.refresh();
     morph.refresh();
+    functions.refresh();
     refreshStatus();
 }
 
@@ -408,6 +414,7 @@ void SqnEditor::applyTexts()
     tabs.setTabName (0, ui::tr (ui::Text::tab_sound));
     tabs.setTabName (1, ui::tr (ui::Text::tab_knobs));
     tabs.setTabName (2, ui::tr (ui::Text::tab_morph));
+    tabs.setTabName (3, ui::tr (ui::Text::tab_functions));
 }
 
 // The language was changed (here or in another editor of this process): everything that shows a text is made new, open windows stay open.
@@ -419,6 +426,7 @@ void SqnEditor::languageChanged()
     sound.retext();
     knobs.retext();
     morph.retext();
+    functions.retext();
     if (picker != nullptr)
         picker->retext();
     if (helpOverlay != nullptr)

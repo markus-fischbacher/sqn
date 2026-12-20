@@ -106,7 +106,7 @@ void checkLayout (juce::Component& c, juce::StringArray& problems, const juce::S
 {
     std::vector<juce::Component*> kids;
     for (auto* k : c.getChildren())
-        if (k->isVisible() && ! k->getBounds().isEmpty())
+        if (k->isVisible() && ! k->getBounds().isEmpty() && dynamic_cast<ui::CompletionPopup*> (k) == nullptr && dynamic_cast<ui::HintBar*> (k) == nullptr)  // these two float over the window by design
             kids.push_back (k);
     const bool viewportInternals = dynamic_cast<juce::Viewport*> (&c) != nullptr;
     for (auto* k : kids)
@@ -495,6 +495,8 @@ void simpleViewTests()
         CHECK (session.document().macroBindings[0].lo == 0.0f && session.document().macroBindings[0].hi == 1.0f);
         CHECK (k1->isBound() && k1->boundMacroIndex() == 0 && k1->rangeBand().isVisible() && ! k1->sliderRef().isEnabled());
         CHECK (k1->preferredHeight() > ui::ParamControl::kRowHeight);
+        CHECK (k1->automationHint() == tr (Text::param_automation_paused, { { "macro", "M1" } }) || k1->automationHint().contains ("M1"));
+        CHECK (k1->sliderRef().getTooltip().contains (k1->automationHint()) && k1->rangeBand().getTooltip().contains (k1->automationHint()));
         CHECK (session.status().ok());
         CHECK (soundRms (proc) < 0.001f);  // macro 0
         CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 0, 1.0f }).ok);
@@ -508,7 +510,7 @@ void simpleViewTests()
         CHECK (std::abs (k1->sliderRef().getValue() - 0.5) < 1.0e-6);
         shot (ed, "macro-bound");
         // the other knob rows are untouched and have no band
-        CHECK (! k2->isBound() && ! k2->rangeBand().isVisible() && k2->sliderRef().isEnabled());
+        CHECK (! k2->isBound() && ! k2->rangeBand().isVisible() && k2->sliderRef().isEnabled() && k2->automationHint().isEmpty());
         layoutProblems (ed, "macro-bound", 800, 500);
         layoutProblems (ed, "macro-bound", 960, 600);
 
@@ -703,6 +705,334 @@ void simpleViewTests()
 }
 
 // The whole suite with the theme that is stored in the user settings (the editor loads it at its creation).
+
+// ---- Package 6 "Formeleditor": syntax colours, completion by role, argument hint, hover help, Cmd-click, F1, the "Funktionen" panel.
+std::vector<juce::String> popupNames (ui::FormulaAssist& a)
+{
+    std::vector<juce::String> n;
+    for (int i = 0; i < a.completionPopup().count(); ++i)
+        n.push_back (juce::String::fromUTF8 (a.completionPopup().item (i).name.c_str()));
+    return n;
+}
+bool contains (const std::vector<juce::String>& v, const juce::String& s) { return std::find (v.begin(), v.end(), s) != v.end(); }
+
+int pixelsNear (const juce::Image& img, juce::Colour c, int tolerance)
+{
+    int n = 0;
+    for (int y = 0; y < img.getHeight(); ++y)
+        for (int x = 0; x < img.getWidth(); ++x)
+        {
+            const auto p = img.getPixelAt (x, y);
+            if (std::abs (p.getRed() - c.getRed()) <= tolerance && std::abs (p.getGreen() - c.getGreen()) <= tolerance && std::abs (p.getBlue() - c.getBlue()) <= tolerance)
+                ++n;
+        }
+    return n;
+}
+
+void formulaEditorTests()
+{
+    using ui::Text;
+    using ui::tr;
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    auto& assist = ed.formulaAssist();
+    const juce::KeyPress undoKey ('z', juce::ModifierKeys::commandModifier, 0);
+    const juce::KeyPress escKey (juce::KeyPress::escapeKey), tabKey (juce::KeyPress::tabKey), returnKey (juce::KeyPress::returnKey),
+        downKey (juce::KeyPress::downKey), f1Key (juce::KeyPress::F1Key);
+    CHECK (session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::NoteIndex, "0" } }).ok);
+    ed.refreshNow();
+    CHECK (ed.slotList().rowCount() == 3);
+    auto& osc = *ed.slotList().row (1);        // slot 2, role Osc
+    auto& noteIndex = *ed.slotList().row (2);  // slot 3, role Note-Index
+    auto& f = osc.formulaField();
+    auto& fn = noteIndex.formulaField();
+    CHECK (f.assist == &assist);
+    const bool de = ui::lang() == sqn::Lang::De;
+    auto shortOf = [&] (const char* name) { const auto* r = sqn::findReference (name); return juce::String::fromUTF8 (de ? r->shortDe : r->shortEn); };
+
+    // ---- syntax colours: one colour per kind from the theme, the field's own text is not drawn
+    {
+        replaceFormula (osc, "sin(k1 * 2.5) + pi - ph");
+        CHECK (f.syntaxColourAt (0) == ui::col::syntax (sqn::SyntaxKind::Function));
+        CHECK (f.syntaxColourAt (4) == ui::col::syntax (sqn::SyntaxKind::Knob));
+        CHECK (f.syntaxColourAt (9) == ui::col::syntax (sqn::SyntaxKind::Number));
+        CHECK (f.syntaxColourAt (7) == ui::col::syntax (sqn::SyntaxKind::Operator));
+        CHECK (f.syntaxColourAt (16) == ui::col::syntax (sqn::SyntaxKind::Constant));
+        CHECK (f.syntaxColourAt (21) == ui::col::syntax (sqn::SyntaxKind::Input));
+        CHECK (ui::col::syntax (sqn::SyntaxKind::Function) == ui::toColour (ui::theme().synFunction));
+        CHECK (ui::col::syntax (sqn::SyntaxKind::Knob) == ui::toColour (ui::theme().synKnob));
+        CHECK (f.findColour (juce::TextEditor::textColourId).isTransparent());
+        assist.hide();
+        const auto img = f.createComponentSnapshot (f.getLocalBounds(), false, 1.0f);
+        CHECKM (pixelsNear (img, ui::col::syntax (sqn::SyntaxKind::Function), 12) > 5, "no pixel in the function colour");
+        CHECKM (pixelsNear (img, ui::col::syntax (sqn::SyntaxKind::Number), 12) > 3 || ui::theme().synNumber == ui::theme().synInput, "no pixel in the number colour");
+        pump (600);
+    }
+
+    // ---- completion: after two letters, filtered by the role, with the one-liner from the reference
+    {
+        replaceFormula (osc, "f");
+        CHECK (! assist.popupVisible());  // one letter
+        typeInto (f, "r");
+        CHECK (assist.popupVisible());
+        auto names = popupNames (assist);
+        CHECK (contains (names, "freq") && contains (names, "frac"));
+        for (int i = 0; i < assist.completionPopup().count(); ++i)
+            if (assist.completionPopup().item (i).name == "frac")
+                CHECK (juce::String::fromUTF8 (assist.completionPopup().item (i).shortText.c_str()) == shortOf ("frac"));
+        CHECK (assist.completionPopup().getWidth() > 200 && ed.getLocalBounds().contains (assist.completionPopup().getBounds()));
+        CHECK (assist.completionPopup().getParentComponent() == &ed);
+        shot (ed, "formula-completion");
+        replaceFormula (noteIndex, "fr");  // Note-Index: no freq
+        names = popupNames (assist);
+        CHECK (assist.popupVisible() && contains (names, "frac") && ! contains (names, "freq"));
+        replaceFormula (noteIndex, "xy");
+        names = popupNames (assist);
+        CHECK (contains (names, "xy_x") && ! contains (names, "xy") && ! contains (names, "morph1"));
+        replaceFormula (noteIndex, "mo");
+        names = popupNames (assist);
+        CHECK (contains (names, "mod") && ! contains (names, "morph1"));
+        replaceFormula (noteIndex, "s1");
+        CHECK (! assist.popupVisible());  // no s1..s8 in the note index
+        replaceFormula (noteIndex, "ph");
+        names = popupNames (assist);
+        CHECK (contains (names, "phi") && ! contains (names, "ph"));  // `ph` only in Osc
+        replaceFormula (osc, "ph");
+        CHECK (contains (popupNames (assist), "ph"));
+        replaceFormula (osc, "mo");
+        names = popupNames (assist);
+        CHECK (contains (names, "morph1") && contains (names, "morph4") && contains (names, "mod"));
+        // not in the middle of a number, not for one letter
+        replaceFormula (osc, "2e");
+        CHECK (! assist.popupVisible());
+        replaceFormula (osc, "1.5e");
+        CHECK (! assist.popupVisible());
+        replaceFormula (osc, "sin(tau * ph) + 2e");
+        CHECK (! assist.popupVisible());
+        replaceFormula (noteIndex, "0");  // the tries above must not leave an error behind in this slot
+        pump (600);
+    }
+
+    // ---- keys: Up/Down choose, Esc closes (and the text stays), Tab and Enter insert with brackets
+    {
+        replaceFormula (osc, "si");
+        CHECK (assist.popupVisible() && assist.completionPopup().selected() == 0);
+        CHECK (f.keyPressed (downKey) && assist.completionPopup().selected() == 1);
+        CHECK (f.keyPressed (juce::KeyPress (juce::KeyPress::upKey)) && assist.completionPopup().selected() == 0);
+        CHECK (f.keyPressed (escKey));
+        CHECK (! assist.popupVisible() && f.getText() == "si");
+        typeInto (f, "n");
+        CHECK (assist.popupVisible());  // typing opens it again
+        replaceFormula (osc, "2 * cl");
+        CHECK (f.keyPressed (tabKey));
+        CHECK (f.getText() == "2 * clamp()" && f.getCaretPosition() == 10 && ! assist.popupVisible());
+        CHECK (assist.hintVisible() && assist.hint().sigText() == "clamp(x, lo, hi)" && assist.hint().argText() == "x");
+        shot (ed, "formula-hint");
+        typeInto (f, "k1, ");
+        CHECK (assist.hint().argText() == "lo");
+        typeInto (f, "0.0, ");
+        CHECK (assist.hint().argText() == "hi");
+        typeInto (f, "1.0");
+        CHECK (f.getText() == "2 * clamp(k1, 0.0, 1.0)");
+        pump (600);
+        CHECKM (session.document().slots[1].formula == "2 * clamp(k1, 0.0, 1.0)" && session.status().ok(), "doc '%s' ok %d", session.document().slots[1].formula.c_str(), session.status().ok() ? 1 : 0);  // the commit path works as before
+        f.setCaretPosition (f.getText().length());
+        assist.hide();
+        // nested brackets: the innermost call
+        replaceFormula (osc, "clamp(sin(tau * ph), 0.0, mi");
+        CHECK (assist.popupVisible());  // min / mix... : the list comes first
+        CHECK (f.keyPressed (returnKey));
+        CHECKM (! f.getText().contains ("\n") && f.getText() == "clamp(sin(tau * ph), 0.0, min()", "text '%s'", f.getText().toRawUTF8());
+        CHECK (assist.hint().sigText() == "min(a, b)" && assist.hint().argText() == "a");
+        replaceFormula (osc, "clamp(sin(tau * ");
+        CHECK (assist.hintVisible() && assist.hint().sigText() == "sin(x)" && assist.hint().argText() == "x");
+        replaceFormula (osc, "mod(1.0, 2.0, 3.0");
+        CHECK (assist.hintVisible() && assist.hint().argText().isEmpty());  // too many arguments: nothing highlighted
+        replaceFormula (osc, "sin(tau)");
+        f.setCaretPosition (f.getText().length());
+        f.keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
+        CHECK (! assist.hintVisible());  // behind the closing bracket
+        pump (600);
+    }
+
+    // ---- the keys of Phase 1 (rows 3.1-3.8): ^, space and brackets still arrive, Cmd+Z stays with the patch history
+    {
+        replaceFormula (osc, "sin(tau * ph)");
+        pump (600);
+        const std::string before = session.document().slots[1].formula;
+        replaceFormula (osc, "k1 ^ 2");
+        CHECK (f.getText() == "k1 ^ 2");
+        f.insertTextAtCaret (juce::String::charToString (0x5e));  // a dead key arrives as inserted text, not as a key press
+        CHECK (f.getText() == "k1 ^ 2^");
+        typeInto (f, " + ta");
+        CHECK (assist.popupVisible());
+        CHECK (f.keyPressed (undoKey));  // with the list open: to the patch history, not to the field and not to the list
+        ed.refreshNow();
+        CHECK (session.document().slots[1].formula == before && f.getText() == juce::String (before));
+        CHECK (! f.getText().contains ("tanh"));
+        pump (600);
+    }
+
+    // ---- hover help: signature, one-liner, unit, and the "?" line; Cmd-click and F1 open the help page
+    {
+        replaceFormula (osc, "0.5 * clamp(k12, 0.0, 1.0)");
+        pump (600);
+        const auto tip = f.hoverTextAt (8);
+        CHECK (tip.contains ("clamp(x, lo, hi)") && tip.contains (shortOf ("clamp")));
+        CHECK (tip.contains (tr (Text::formula_hover_unit, { { "unit", juce::String::fromUTF8 (de ? sqn::findReference ("clamp")->unitDe : sqn::findReference ("clamp")->unitEn) } })));
+        CHECK (tip.contains ("?") && tip.contains ("F1"));
+        CHECK (f.hoverTextAt (0).isEmpty() && f.hoverTextAt (4).isEmpty());  // a number and a space
+        CHECK (f.hoverTextAt (f.getText().indexOf ("k12") + 1).contains ("k1"));
+        CHECK (f.getTooltip().isEmpty());  // the mouse is not over the field
+        CHECK (ed.helpPanel() == nullptr);
+        CHECK (! f.commandClickAt (0));    // a number: a normal click
+        CHECK (f.commandClickAt (8));
+        CHECK (ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == "reference/clamp.md");
+        ed.closeHelp();
+        CHECK (ed.helpPanel() == nullptr);
+        f.setCaretPosition (f.getText().indexOf ("k12") + 1);
+        CHECK (f.keyPressed (f1Key));
+        CHECK (ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == "reference/k.md");
+        ed.closeHelp();
+        f.setCaretPosition (f.getText().indexOf ("0.0") + 1);  // on a number inside the call: the page of the call
+        CHECK (f.keyPressed (f1Key) && ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == "reference/clamp.md");
+        ed.closeHelp();
+        f.setCaretPosition (0);
+        CHECK (! f.keyPressed (f1Key) && ed.helpPanel() == nullptr);  // nothing to show: the key is not taken
+    }
+
+    // ---- the "Funktionen" panel: search, role, order, insert at the caret
+    {
+        replaceFormula (osc, "1 + ");
+        f.setCaretPosition (f.getText().length());
+        assist.hide();
+        ed.showTab (3);
+        pump (50);
+        auto& panel = ed.functionPanel();
+        panel.refresh();
+        CHECK (panel.isShowing() || panel.isVisible());
+        CHECK (panel.roleLineText() == tr (Text::functions_for_slot, { { "n", "2" }, { "role", ui::roleDisplayName (sqn::Role::Osc) } }));
+        CHECK (panel.rowCount() > 60);
+        CHECK (panel.rowInfo (0).header && panel.rowInfo (0).title == juce::String::fromUTF8 (de ? sqn::kReferenceGroups[0].nameDe : sqn::kReferenceGroups[0].nameEn));
+        // group headers appear in the order of functions.json; what does not apply to the role comes last, greyed out with the reason
+        int lastGroup = -1, headers = 0, greyHeaders = 0;
+        for (int i = 0; i < panel.rowCount(); ++i)
+        {
+            const auto r = panel.rowInfo (i);
+            if (! r.header)
+            {
+                CHECK (r.title.isNotEmpty() && r.detail.isNotEmpty() && r.ref != nullptr);
+                continue;
+            }
+            ++headers;
+            if (! r.enabled)
+            {
+                ++greyHeaders;
+                CHECK (r.title == tr (Text::functions_not_for_role, { { "role", ui::roleDisplayName (sqn::Role::Osc) } }));
+                continue;
+            }
+            int g = -1;
+            for (int k = 0; k < sqn::kReferenceGroupCount; ++k)
+                if (r.title == juce::String::fromUTF8 (de ? sqn::kReferenceGroups[k].nameDe : sqn::kReferenceGroups[k].nameEn))
+                    g = k;
+            CHECKM (g > lastGroup, "group order: %s", r.title.toRawUTF8());
+            lastGroup = g;
+        }
+        CHECK (headers > 8 && greyHeaders == 1);
+        int xRow = -1, phRow = -1, clampRow = -1;
+        for (int i = 0; i < panel.rowCount(); ++i)
+        {
+            const auto r = panel.rowInfo (i);
+            if (r.ref == nullptr)
+                continue;
+            if (juce::String (r.ref->name) == "x") xRow = i;
+            if (juce::String (r.ref->name) == "ph") phRow = i;
+            if (juce::String (r.ref->name) == "clamp") clampRow = i;
+        }
+        CHECK (xRow > phRow && phRow > 0 && clampRow > 0);
+        CHECK (! panel.rowInfo (xRow).enabled && panel.rowInfo (xRow).detail.contains ("Shaper") && panel.rowInfo (phRow).enabled);
+        CHECK (! panel.clickRow (xRow) && f.getText() == "1 + ");  // greyed out: nothing happens
+        CHECK (panel.tooltipForRow (clampRow).contains (shortOf ("clamp")) && panel.tooltipForRow (xRow).contains ("Shaper"));
+        shot (ed, "functions-panel");
+        CHECK (panel.clickRow (clampRow));
+        CHECK (f.getText() == "1 + clamp()" && f.getCaretPosition() == 10);
+        CHECK (assist.hintVisible() && assist.hint().argText() == "x");
+        CHECK (ed.currentTab() == 3);
+        pump (600);
+        CHECK (session.document().slots[1].formula == "1 + clamp()");  // the click goes through the same commit as typing
+        // search
+        panel.searchField().setText (de ? "klemm" : "clamps", true);
+        pump (20);
+        int found = 0;
+        bool clampFound = false;
+        for (int i = 0; i < panel.rowCount(); ++i)
+            if (! panel.rowInfo (i).header)
+            {
+                ++found;
+                clampFound |= juce::String (panel.rowInfo (i).ref->name) == "clamp";
+            }
+        CHECK (clampFound && found >= 1 && found < 8);
+        shot (ed, "functions-panel-search");
+        panel.searchField().setText ("zzzzqq", true);
+        pump (20);
+        CHECK (panel.rowCount() == 0);
+        panel.searchField().setText ("", true);
+        pump (20);
+        CHECK (panel.rowCount() > 60);
+        // the role of the active field decides: in the Note-Index `freq` is greyed out, `frac` is not
+        replaceFormula (noteIndex, "0");
+        assist.hide();
+        panel.refresh();
+        CHECK (panel.roleLineText() == tr (Text::functions_for_slot, { { "n", "3" }, { "role", ui::roleDisplayName (sqn::Role::NoteIndex) } }));
+        int freqRow = -1, fracRow = -1, s1Row = -1;
+        for (int i = 0; i < panel.rowCount(); ++i)
+        {
+            const auto r = panel.rowInfo (i);
+            if (r.ref == nullptr) continue;
+            if (juce::String (r.ref->name) == "freq") freqRow = i;
+            if (juce::String (r.ref->name) == "frac") fracRow = i;
+            if (juce::String (r.ref->name) == "s") s1Row = i;
+        }
+        CHECK (freqRow > 0 && ! panel.rowInfo (freqRow).enabled && panel.rowInfo (fracRow).enabled && ! panel.rowInfo (s1Row).enabled);
+        const auto before = fn.getText();
+        CHECK (! panel.clickRow (freqRow) && fn.getText() == before);
+        CHECK (panel.clickRow (fracRow) && fn.getText() == "0frac()");
+        // the panel works without a focused field too: it uses the first slot
+        ed.showTab (0);
+        pump (600);
+    }
+
+    // ---- layout in the two window sizes with the panel and the popup open
+    for (auto [w, h] : { std::pair { 960, 600 }, std::pair { 800, 500 } })
+    {
+        ed.setSize (w, h);
+        ed.showTab (3);
+        ed.refreshNow();
+        pump (50);
+        ed.functionPanel().refresh();
+        juce::StringArray problems;
+        checkLayout (ed, problems, "functions-panel " + juce::String (w) + "x" + juce::String (h));
+        for (auto& p : problems)
+            std::printf ("  LAYOUT %s\n", p.toRawUTF8());
+        CHECKM (problems.isEmpty(), "%d layout problems (functions panel %dx%d)", problems.size(), w, h);
+        shot (ed, (std::string ("functions-panel-") + std::to_string (w) + "x" + std::to_string (h)).c_str());
+        ed.showTab (0);
+        auto& ff = ed.slotList().row (1)->formulaField();
+        replaceFormula (*ed.slotList().row (1), "clamp(si");
+        CHECK (assist.popupVisible() && ed.getLocalBounds().contains (assist.completionPopup().getBounds()));
+        shot (ed, (std::string ("formula-completion-") + std::to_string (w) + "x" + std::to_string (h)).c_str());
+        CHECK (ff.keyPressed (escKey));
+        CHECK (assist.hintVisible() && ed.getLocalBounds().contains (assist.hint().getBounds()));
+        shot (ed, (std::string ("formula-hint-") + std::to_string (w) + "x" + std::to_string (h)).c_str());
+        assist.hide();
+        pump (600);
+    }
+    ed.setSize (960, 600);
+}
+
 void runSuite (const juce::File& root, const std::string& themeId)
 {
     {
@@ -1234,6 +1564,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         CHECK (session.document().slots[0].formula == "gate * 0.5");
     }
     simpleViewTests();
+    formulaEditorTests();
 }
 
 // ---- themes (docs/SPEC-themes-v1.0.md): switching restyles everything, user themes, fallbacks, glow, fonts, nothing global per patch

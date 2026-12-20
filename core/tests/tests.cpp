@@ -23,6 +23,7 @@
 #include "sqn/ops.h"
 #include "sqn/oversample.h"
 #include "sqn/patches.h"
+#include "sqn/index.h"
 
 // ---------------------------------------------------------------- allocation counter
 
@@ -73,7 +74,7 @@ struct Evaluator {
     std::vector<float> scratch = std::vector<float>(static_cast<size_t>(kMaxTemps) * kMaxBlock, 0.0f);
 
     void set(int id, float v) {
-        for (int i = 0; i < kMaxBlock; ++i) inputs[static_cast<size_t>(id) * kMaxBlock + i] = v;
+        for (int i = 0; i < kMaxBlock; ++i) inputs[static_cast<size_t>(id) * kMaxBlock + uz(i)] = v;
     }
     ExecContext ctx() {
         ExecContext c;
@@ -231,8 +232,8 @@ void testSafety() {
     bool finite = true;
     for (int b = 0; b < 50; ++b) {
         s.process(l.data(), r.data(), 256);
-        for (int i = 0; i < 256; ++i) finite = finite && std::isfinite(l[i]) && std::isfinite(r[i]) &&
-                                               std::fabs(l[i]) <= 1.0f && std::fabs(r[i]) <= 1.0f;
+        for (int i = 0; i < 256; ++i) finite = finite && std::isfinite(l[uz(i)]) && std::isfinite(r[uz(i)]) &&
+                                               std::fabs(l[uz(i)]) <= 1.0f && std::fabs(r[uz(i)]) <= 1.0f;
     }
     CHECK(finite);
 }
@@ -301,17 +302,17 @@ void testFuzz() {
 
     Evaluator e;
     for (int i = 0; i < kMaxBlock; ++i) {
-        e.inputs[static_cast<size_t>(kInT) * kMaxBlock + i] = static_cast<float>(i) * 0.013f - 0.3f;
-        e.inputs[static_cast<size_t>(kInPhase) * kMaxBlock + i] = static_cast<float>(i) / kMaxBlock;
-        e.inputs[static_cast<size_t>(kInSlot0) * kMaxBlock + i] = std::sin(static_cast<float>(i) * 0.1f) * 3.0f;
+        e.inputs[static_cast<size_t>(kInT) * kMaxBlock + uz(i)] = static_cast<float>(i) * 0.013f - 0.3f;
+        e.inputs[static_cast<size_t>(kInPhase) * kMaxBlock + uz(i)] = static_cast<float>(i) / kMaxBlock;
+        e.inputs[static_cast<size_t>(kInSlot0) * kMaxBlock + uz(i)] = std::sin(static_cast<float>(i) * 0.1f) * 3.0f;
     }
     e.set(kInKnob0, 0.7f);
     e.set(kInKnob0 + 1, -1.3f);
     e.set(kInNote, 60.0f);
     e.set(kInVel, 0.8f);
     for (int i = 0; i < kMaxBlock; ++i) {
-        e.inputs[static_cast<size_t>(kInBeatFrac) * kMaxBlock + i] = static_cast<float>(i) / kMaxBlock;
-        e.inputs[static_cast<size_t>(kInBar) * kMaxBlock + i] = static_cast<float>(i) * 0.03f;
+        e.inputs[static_cast<size_t>(kInBeatFrac) * kMaxBlock + uz(i)] = static_cast<float>(i) / kMaxBlock;
+        e.inputs[static_cast<size_t>(kInBar) * kMaxBlock + uz(i)] = static_cast<float>(i) * 0.03f;
     }
 
     int valid = 0, mismatches = 0;
@@ -664,41 +665,41 @@ void testOversamplingFilters() {
         // Zero latency: the impulse response starts at sample 0 (causal, no pre-ringing), and the
         // round trip up -> down delays the impulse by only a few base samples.
         OsState u, d;
-        std::vector<float> in(1000, 0.0f), up(1000 * f), out(1000);
+        std::vector<float> in(1000, 0.0f), up(uz(1000 * f)), out(1000);
         in[0] = 1.0f;
         osUp(u, log2, in.data(), 1000, up.data());
         osDown(d, log2, up.data(), 1000, out.data());
         CHECK(up[0] != 0.0f);
         int peak = 0;
         for (int i = 0; i < 1000; ++i)
-            if (std::fabs(out[i]) > std::fabs(out[peak])) peak = i;
+            if (std::fabs(out[uz(i)]) > std::fabs(out[uz(peak)])) peak = i;
         CHECK(peak <= 6);
         CHECK(std::fabs(out[999]) < 1e-9f);  // stable: the response decays
 
         // Passband gain 1 (within 0.05 dB up to 19 kHz), DC gain 1.
         for (double hz : {1000.0, 10000.0, 19000.0}) {
             OsState u2, d2;
-            std::vector<float> x(4000), y(4000 * f), z(4000);
-            for (int i = 0; i < 4000; ++i) x[i] = static_cast<float>(std::sin(2.0 * 3.14159265358979 * hz / 48000.0 * i));
+            std::vector<float> x(4000), y(uz(4000 * f)), z(4000);
+            for (int i = 0; i < 4000; ++i) x[uz(i)] = static_cast<float>(std::sin(2.0 * 3.14159265358979 * hz / 48000.0 * i));
             osUp(u2, log2, x.data(), 4000, y.data());
             osDown(d2, log2, y.data(), 4000, z.data());
             double e = 0, e2 = 0;
             for (int i = 2000; i < 4000; ++i) {
-                e += static_cast<double>(z[i]) * z[i];
-                e2 += static_cast<double>(x[i]) * x[i];
+                e += static_cast<double>(z[uz(i)]) * z[uz(i)];
+                e2 += static_cast<double>(x[uz(i)]) * x[uz(i)];
             }
             CHECK(std::fabs(10.0 * std::log10(e / e2)) < 0.05);
         }
         OsState u3;
-        std::vector<float> ones(500, 1.0f), upOnes(500 * f);
+        std::vector<float> ones(500, 1.0f), upOnes(uz(500 * f));
         osUp(u3, log2, ones.data(), 500, upOnes.data());
-        CHECK(std::fabs(upOnes[500 * f - 1] - 1.0f) < 1e-5f);
+        CHECK(std::fabs(upOnes[uz(500 * f - 1)] - 1.0f) < 1e-5f);
 
         // Finite and bounded for any input, also huge values and noise; recovers afterwards.
         OsState u4, d4;
         std::mt19937 rng(7);
         std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
-        std::vector<float> wild(256), wildUp(256 * f), wildOut(256);
+        std::vector<float> wild(256), wildUp(uz(256 * f)), wildOut(256);
         bool finite = true;
         for (int round = 0; round < 200; ++round) {
             const float scale = round % 3 == 0 ? 3.0e38f : (round % 3 == 1 ? 1.0e30f : 1.0f);
@@ -797,13 +798,13 @@ void testAdaaExecutors() {
         CompileResult r = compileFormula(src, shaper);
         CHECK(r.ok && r.program.numAdaa > 0);
         std::vector<float> sig(512);
-        for (int i = 0; i < 512; ++i) sig[i] = static_cast<float>(std::sin(0.05 * i * (1.0 + 0.01 * i)));
+        for (int i = 0; i < 512; ++i) sig[uz(i)] = static_cast<float>(std::sin(0.05 * i * (1.0 + 0.01 * i)));
         auto run = [&](EvalMode mode, int chunk) {
             Evaluator e;
             AdaaState st;
             std::vector<float> out(512);
             for (int off = 0; off < 512; off += chunk) {
-                for (int i = 0; i < chunk; ++i) e.inputs[static_cast<size_t>(kInSlot0) * kMaxBlock + i] = sig[off + i];
+                for (int i = 0; i < chunk; ++i) e.inputs[static_cast<size_t>(kInSlot0) * kMaxBlock + uz(i)] = sig[uz(off + i)];
                 execute(r.program, e.ctx(), chunk, out.data() + off, mode, MathKind::Sqn, &st);
             }
             return out;
@@ -948,8 +949,8 @@ std::vector<float> renderEvents(const PatchDef& def, EvalMode mode, MathKind mat
         if (next < events.size()) n = std::min(n, events[next].pos - pos);
         s.process(l.data(), r.data(), n);
         for (int i = 0; i < n; ++i) {
-            out.push_back(l[i]);
-            out.push_back(r[i]);
+            out.push_back(l[uz(i)]);
+            out.push_back(r[uz(i)]);
         }
         pos += n;
     }
@@ -986,7 +987,7 @@ void testBlockSizeIndependence() {
     // Overlaps, releases, voice stealing (polyphony 6), repeated notes, long tail so voices end.
     std::vector<Ev> events;
     const int notes[] = {36, 43, 48, 55, 60, 64, 67, 72, 40, 52, 59, 71};
-    for (int i = 0; i < 12; ++i) events.push_back({i * 1237 + (i % 3) * 5, notes[i], 0.5f + 0.04f * i});
+    for (int i = 0; i < 12; ++i) events.push_back({i * 1237 + (i % 3) * 5, notes[i], 0.5f + 0.04f * static_cast<float>(i)});
     for (int i = 0; i < 8; ++i) events.push_back({9000 + i * 2111, notes[i], 0.0f});
     events.push_back({30000, 40, 0.0f});
     events.push_back({30000, 52, 0.0f});
@@ -1114,9 +1115,9 @@ uint64_t sweepHash(const char* name, int arity) {
     const std::vector<float> v = sweepValues();
     Evaluator e;
     for (int i = 0; i < kMaxBlock; ++i) {
-        e.inputs[static_cast<size_t>(kInKnob0) * kMaxBlock + i] = v[i];
-        e.inputs[static_cast<size_t>(kInKnob0 + 1) * kMaxBlock + i] = v[(i * 7 + 3) % kMaxBlock];
-        e.inputs[static_cast<size_t>(kInKnob0 + 2) * kMaxBlock + i] = v[(i * 11 + 5) % kMaxBlock];
+        e.inputs[static_cast<size_t>(kInKnob0) * kMaxBlock + uz(i)] = v[uz(i)];
+        e.inputs[static_cast<size_t>(kInKnob0 + 1) * kMaxBlock + uz(i)] = v[uz((i * 7 + 3) % kMaxBlock)];
+        e.inputs[static_cast<size_t>(kInKnob0 + 2) * kMaxBlock + uz(i)] = v[uz((i * 11 + 5) % kMaxBlock)];
     }
     std::string src = std::string(name) + "(k1";
     if (arity > 1) src += ", k2";
@@ -1190,7 +1191,7 @@ void testFunctionLibrary() {
     CHECK(f1("sin1", 0.0f) == 0.0f && f1("sin1", 0.5f) == 0.0f && f1("sin1", 1.0f) == 0.0f && f1("sin1", -0.5f) == 0.0f);
     CHECK(near(f1("sin1", 0.25f), 1.0f, 1e-6f) && near(f1("sin1", 0.75f), -1.0f, 1e-6f) && near(f1("sin1", -0.25f), -1.0f, 1e-6f));
     CHECK(near(f1("cos1", 0.0f), 1.0f, 1e-6f) && f1("cos1", 0.25f) == 0.0f && near(f1("cos1", 0.5f), -1.0f, 1e-6f));
-    CHECK(near(f1("sin1", 1000.125f), std::sin(6.28318530718 * 0.125), 1e-6f));
+    CHECK(near(f1("sin1", 1000.125f), static_cast<float>(std::sin(6.28318530718 * 0.125)), 1e-6f));
     CHECK(f1("sin1", 1e20f) == 0.0f && std::isfinite(f1("cos1", 3e38f)) && std::isfinite(f1("sin1", -3e38f)));
 
     // tan, arcsin, arccos, arctan
@@ -1242,7 +1243,7 @@ void testFunctionLibrary() {
     const std::vector<float> v = sweepValues();
     for (const FnSpec& fn : kNewFunctions)
         for (int i = 0; i < kMaxBlock; i += 3)
-            checkFolding(e, fn.name, fn.arity, v[i], v[(i * 7 + 3) % kMaxBlock], v[(i * 11 + 5) % kMaxBlock]);
+            checkFolding(e, fn.name, fn.arity, v[uz(i)], v[uz((i * 7 + 3) % kMaxBlock)], v[uz((i * 11 + 5) % kMaxBlock)]);
 
     // Accuracy against double precision.
     double maxAtan = 0, maxAsin = 0, maxAcos = 0, maxSin1 = 0, maxCos1 = 0, maxTri = 0;
@@ -1442,7 +1443,7 @@ StatefulRun runStateful(const std::string& src, EvalMode mode, int total, int ch
         for (int i = 0; i < n; ++i) {
             float k[3] = {0, 0, 0};
             if (in) in(pos + i, k);
-            for (int j = 0; j < 3; ++j) e.inputs[static_cast<size_t>(kInKnob0 + j) * kMaxBlock + i] = k[j];
+            for (int j = 0; j < 3; ++j) e.inputs[static_cast<size_t>(kInKnob0 + j) * kMaxBlock + uz(i)] = k[j];
         }
         ExecContext c = e.ctx();
         c.dt = dt;
@@ -1466,8 +1467,8 @@ const struct { const char* name; const char* formula; uint64_t hash; } kStateful
 uint64_t statefulHash(const char* formula) {
     const std::vector<float> v = sweepValues();
     auto in = [&](int i, float* k) {
-        k[0] = v[i % kMaxBlock];
-        k[1] = v[(i * 7 + 3) % kMaxBlock];
+        k[0] = v[uz(i % kMaxBlock)];
+        k[1] = v[uz((i * 7 + 3) % kMaxBlock)];
     };
     const auto blk = runStateful(formula, EvalMode::Block, 512, 128, in);
     const auto per = runStateful(formula, EvalMode::PerSample, 512, 128, in);
@@ -1501,7 +1502,7 @@ void testStatefulOperators() {
         const auto r = runStateful("integ(1.0)", EvalMode::Block, 1000, 128, nullptr);
         CHECK(r.out[0] == 0.0f);
         bool ok = true;
-        for (int i = 0; i < 1000; ++i) ok = ok && std::fabs(r.out[i] - static_cast<float>(i * dt)) < 1e-7f;
+        for (int i = 0; i < 1000; ++i) ok = ok && std::fabs(r.out[uz(i)] - static_cast<float>(i * dt)) < 1e-7f;
         CHECK(ok);
         const auto k2 = runStateful("integ(k1)", EvalMode::PerSample, 500, 7, [](int, float* k) { k[0] = 2.0f; });
         CHECK(near(k2.out[480], static_cast<float>(480 * 2 * dt), 1e-7f));

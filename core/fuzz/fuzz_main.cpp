@@ -169,7 +169,7 @@ int main(int argc, char** argv) {
     // 3. Pure garbage bytes.
     for (int i = 0, n = budget(60000); i < n; ++i) {
         std::string s(r.below(r.chance(90) ? 40 : 600), '\0');
-        for (char& c : s) c = static_cast<char>(r.chance(70) ? "()+-*/%^<>=!,. 0123456789tkms_x"[r.below(31)] : r.below(256));
+        for (char& c : s) c = static_cast<char>(r.chance(70) ? static_cast<uint32_t>("()+-*/%^<>=!,. 0123456789tkms_x"[r.below(31)]) : r.below(256));
         checkFormula(rep, st, r, buf, s, CompileOptions{}, false);
     }
 
@@ -228,7 +228,7 @@ int main(int argc, char** argv) {
         for (int i = 0, n = budget(60000); i < n; ++i) {
             std::string g(r.below(r.chance(90) ? 60 : 800), '\0');
             static const char kJson[] = "{}[]\":,.-+eE0123456789truefalsnl\\ u";
-            for (char& c : g) c = static_cast<char>(r.chance(75) ? kJson[r.below(sizeof kJson - 1)] : r.below(256));
+            for (char& c : g) c = static_cast<char>(r.chance(75) ? static_cast<uint32_t>(kJson[r.below(sizeof kJson - 1)]) : r.below(256));
             checkPatchFile(rep, st, r, g, false);
         }
     }

@@ -54,7 +54,8 @@ struct Report {
 inline std::string escape(const std::string& s) {
     std::string out;
     char buf[8];
-    for (unsigned char c : s) {
+    for (const char ch : s) {
+        const auto c = static_cast<unsigned char>(ch);
         if (c >= 0x20 && c < 0x7f && c != '\\' && c != '"') out += static_cast<char>(c);
         else {
             std::snprintf(buf, sizeof buf, "\\x%02x", c);

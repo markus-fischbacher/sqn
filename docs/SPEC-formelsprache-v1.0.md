@@ -2,9 +2,9 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.1.1 (20.12.2026, **Entwurf zur Freigabe durch Maxx**; 1.1.0 ist freigegeben). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.1.1 (20.12.2026, freigegeben von Maxx am 20.12.2026). Die Sprachversion im Patch bleibt 1.
 
-### Änderungen in 1.1.1 (20.12.2026, Entwurf)
+### Änderungen in 1.1.1 (20.12.2026)
 
 Modrad und Sustain-Pedal (Phase 2, Paket 15), entschieden von Maxx am 20.12.2026. Die Grammatik und alle bisherigen Eingänge ändern sich nicht: **kein bestehender Patch ändert sich, kein Hash ändert sich**. Ein Patch, der den neuen Namen nicht benutzt, klingt bitgleich wie vorher (ohne Pedal und ohne Rad im Spiel gibt es keinen neuen Rechenschritt, der eine Zahl ändert).
 
@@ -741,9 +741,9 @@ Alle zehn Vorschläge des Entwurfs sind bestätigt und gelten als Regeln der Spr
 
 Nebenbei: CLAUDE.md nennt „8 role slots“ und zählt sieben Rollen auf. Das ist kein Widerspruch (8 Slots, 7 Rollen), sollte dort aber klarer formuliert werden.
 
-## Offene Fragen für Maxx (Modrad und Sustain, 1.1.1)
+## Entscheidungen (Maxx, 20.12.2026): Modrad und Sustain, 1.1.1
 
-Dieser Abschnitt gehört zum Entwurf 1.1.1 und entfällt nach Deiner Freigabe (die Antworten wandern dann in „Entscheidungen“).
+Alle neun Empfehlungen sind angenommen (Maxx, 20.12.2026). Die Fragen stehen unten mit ihrer Begründung; jeweils die *Empfehlung* gilt als Regel.
 
 1. **Name des Eingangs: `modwheel` statt `mod`?** Es gibt schon die Funktion `mod(x, y)`, und Namen von Eingängen und Funktionen sind ein gemeinsamer, reservierter Namensraum. Ein Eingang `mod` würde die Funktion verdecken oder zu Fehlern führen (`mod(x, 1)` wäre unklar). *Empfehlung:* `modwheel` (eindeutig, passt zu `morph1`, `xy_x`). Alternativ `mw`, aber das liest keiner. Der Entwurf benutzt `modwheel`.
 2. **14 Bit (CC 33 als Feinanteil)?** *Empfehlung:* nein in 1.1.1. 127 Stufen mit 10 ms Glättung klingen glatt, und kaum ein Gerät sendet das LSB. Nachrüsten geht später ohne Patch-Änderung.

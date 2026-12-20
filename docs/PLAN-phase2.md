@@ -68,4 +68,4 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 12 Testfenster | offen | – |
 | 13 Rest aus Phase 1 | offen | – |
 | 14 Abschluss | offen | – |
-| 15 Sustain und Modrad | offen (Spec 1.1.1 zur Freigabe) | – |
+| 15 Sustain und Modrad | Spec 1.1.1 freigegeben (#74), Umsetzung offen | #74 |

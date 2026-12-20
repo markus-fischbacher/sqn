@@ -70,6 +70,7 @@ SqnProcessor::SqnProcessor()
         auto* p = new SqnParam (spec);
         addParameter (p);
         params_.push_back (p);
+        lastHostNorm_.push_back (p->get());
     }
 
     events_.reserve (4096);
@@ -223,8 +224,9 @@ void SqnProcessor::syncHostFromDocument (bool values)
 {
     const auto& d = session_.document();
     bool infoChanged = false;
-    for (auto* p : params_)
+    for (size_t pi = 0; pi < params_.size(); ++pi)
     {
+        auto* p = params_[pi];
         if (p->spec.kind == sqn::HostParamKind::Macro || p->spec.kind == sqn::HostParamKind::Knob)
         {
             const bool macro = p->spec.kind == sqn::HostParamKind::Macro;
@@ -241,6 +243,7 @@ void SqnProcessor::syncHostFromDocument (bool values)
             const float norm = documentNorm (*p);
             if (std::abs (p->get() - norm) > 1.0e-6f)
                 setHostValue (*p, norm);
+            lastHostNorm_[pi] = p->get();  // our own write is not a host move
         }
     }
     if (infoChanged)
@@ -277,13 +280,21 @@ void SqnProcessor::endEdit()
 
 // Host-moved values (automation, the host's own parameter UI) become document values. Not undoable, see
 // Session::executeFromHost. Polling is on purpose: it needs no cross-thread queue, and 75 reads at 30 Hz cost nothing.
-void SqnProcessor::timerCallback()
+void SqnProcessor::timerCallback() { pollHostParams(); }
+
+void SqnProcessor::pollHostParams()
 {
-    for (auto* p : params_)
+    for (size_t pi = 0; pi < params_.size(); ++pi)
     {
+        auto* p = params_[pi];
         if (p->spec.kind == sqn::HostParamKind::Xy || p->gestureOpen)
             continue;
         const float hostNorm = p->get();
+        // Only a host move is acted on. The document may snap or clamp what it takes over (ranges, integer settings), so
+        // "host != document" can stay true for good; comparing with the last host value ends that for every parameter.
+        if (juce::exactlyEqual (hostNorm, lastHostNorm_[pi]))
+            continue;
+        lastHostNorm_[pi] = hostNorm;
         if (std::abs (hostNorm - documentNorm (*p)) <= 1.0e-6f)
             continue;
         const auto& d = session_.document();

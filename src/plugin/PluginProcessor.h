@@ -95,6 +95,9 @@ public:
 
     const std::vector<SqnParam*>& hostParams() const { return params_; }
 
+    // One step of the 30 Hz timer: carries host-moved parameter values into the document. Public for the tests.
+    void pollHostParams();
+
     // Output level for the meter. The audio thread only does relaxed atomic stores; the UI timer takes and resets them.
     // takePeak(): largest absolute sample since the last call (linear). takeClip(): a sample reached 0 dBFS since the last call.
     float takePeak() { return peak_.exchange (0.0f, std::memory_order_relaxed); }
@@ -107,6 +110,7 @@ private:
     void syncHostFromDocument (bool values);
     void setHostValue (SqnParam&, float norm);
     float documentNorm (const SqnParam&) const;
+    std::vector<float> lastHostNorm_;  // message thread: the host value each parameter had at the last poll or sync
 
     sqn::PatchExchange exchange_;
     sqn::Synth synth_;

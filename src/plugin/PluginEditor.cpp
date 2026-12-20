@@ -145,8 +145,11 @@ void SqnEditor::paintOverChildren (juce::Graphics& g)
 
 void SqnEditor::resized()
 {
-    if (isShowing())
+    // The size overlay is for a real size change only (not for the re-layouts a document change causes).
+    if (isShowing() && (getWidth() != lastWidth || getHeight() != lastHeight))
         sizeShownUntil = juce::Time::getMillisecondCounterHiRes() + 1200.0;
+    lastWidth = getWidth();
+    lastHeight = getHeight();
     auto r = getLocalBounds();
     auto head = r.removeFromTop (48).reduced (10, 6);
     auto name = head.removeFromLeft (150);
@@ -167,12 +170,8 @@ void SqnEditor::resized()
     head.removeFromRight (10);
     master.setBounds (head.removeFromRight (juce::jmin (300, head.getWidth())).withHeight (ui::SettingControl::kHeight).withY (head.getY() + 5));
 
-    auto foot = r.removeFromBottom (30).reduced (10, 3);
-    foot.removeFromRight (18);  // the window's resize grip sits in the corner: keep the message clear of it
-    cost.setBounds (foot.removeFromRight (juce::jmin (360, foot.getWidth() / 2)));
-    if (helpButton.isVisible())
-        helpButton.setBounds (foot.removeFromRight (60));
-    status.setBounds (foot);
+    r.removeFromBottom (30);
+    layoutFooter();
 
     auto right = r.removeFromRight (juce::jlimit (340, 440, getWidth() * 36 / 100));
     tabs.setBounds (right.reduced (4));
@@ -182,10 +181,23 @@ void SqnEditor::resized()
         helpOverlay->setBounds (getLocalBounds());
 }
 
+// Status line, help button and cost message. The only part refreshStatus() has to re-lay out.
+void SqnEditor::layoutFooter()
+{
+    auto foot = getLocalBounds().removeFromBottom (30).reduced (10, 3);
+    foot.removeFromRight (18);  // the window's resize grip sits in the corner: keep the message clear of it
+    cost.setBounds (foot.removeFromRight (juce::jmin (360, foot.getWidth() / 2)));
+    if (helpButton.isVisible())
+        helpButton.setBounds (foot.removeFromRight (60));
+    status.setBounds (foot);
+}
+
+// Only the size: setBounds (0, 0, ...) would put the viewed component back to the top and undo the user's scrolling.
+// The Viewport keeps the position inside the content when the content gets shorter.
 void SqnEditor::layoutSlots()
 {
-    slots.setBounds (0, 0, slotView.getMaximumVisibleWidth(), slots.preferredHeight());
-    sound.setBounds (0, 0, soundView.getMaximumVisibleWidth(), ui::SoundPanel::kPreferredHeight);
+    slots.setSize (slotView.getMaximumVisibleWidth(), slots.preferredHeight());
+    sound.setSize (soundView.getMaximumVisibleWidth(), ui::SoundPanel::kPreferredHeight);
 }
 
 void SqnEditor::handleAsyncUpdate()
@@ -271,7 +283,7 @@ void SqnEditor::refreshStatus()
     status.setColour (juce::Label::textColourId, colour);
     helpButton.setVisible (statusHasHelp);
     cost.setText (costMessage(), juce::dontSendNotification);
-    resized();
+    layoutFooter();
 }
 
 void SqnEditor::showMessage (const sqn::CommandResult& r)

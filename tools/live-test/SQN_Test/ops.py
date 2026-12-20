@@ -57,12 +57,27 @@ def find_slot(song, params):
 
 
 def find_device(song, params):
+    """`device` is an index on the track. With `chain` (and `inner`, default 0) the device is looked up inside
+    the rack at `device`: track.devices[device].chains[chain].devices[inner]. Racks inside racks: not needed."""
     track = find_track(song, params.get("track"))
     devices = list(track.devices)
     index = int(params.get("device", 0))
     if not 0 <= index < len(devices):
         raise OpError("NOT_FOUND", "No device %d on '%s' (it has %d)" % (index, track.name, len(devices)))
-    return track, devices[index]
+    device = devices[index]
+    if params.get("chain") is None:
+        return track, device
+    chain_index, inner_index = int(params["chain"]), int(params.get("inner", 0))
+    chains = list(getattr(device, "chains", None) or [])
+    if not chains:
+        raise OpError("NOT_FOUND", "Device '%s' is not a rack (no chains)" % device.name)
+    if not 0 <= chain_index < len(chains):
+        raise OpError("NOT_FOUND", "No chain %d in '%s' (it has %d)" % (chain_index, device.name, len(chains)))
+    inner = list(chains[chain_index].devices)
+    if not 0 <= inner_index < len(inner):
+        raise OpError("NOT_FOUND", "No device %d in chain %d of '%s' (it has %d)" % (
+            inner_index, chain_index, device.name, len(inner)))
+    return track, inner[inner_index]
 
 
 def find_param(device, key):
@@ -205,18 +220,26 @@ def _children(item):
 @op("browser.search", multi_tick=True)
 def browser_search(song, params):
     """Items whose name contains every word of `query`, breadth first. Plugins live under
-    plugins/<VST3 | Audio Units>/..., so path[1] tells the format."""
+    plugins/<VST3 | Audio Units>/..., so path[1] tells the format. `under` (list of folder names below the
+    category) narrows the walk, e.g. user_library/Presets/Instruments/Instrument Rack for saved racks."""
     category = params.get("category", "plugins")
     if category not in BROWSER_ROOTS:
         raise OpError("INVALID_PARAMS", "category must be one of %s" % ", ".join(BROWSER_ROOTS))
     terms = str(params.get("query", "")).lower().split()
     limit = int(params.get("limit", 20))
-    queue = [([category], getattr(_browser(), category))]
+    start = [category]
+    root = getattr(_browser(), category)
+    for name in params.get("under") or []:  # e.g. ["Presets", "Instruments", "Instrument Rack"]: search only there
+        root = next((c for c in _children(root) if c.name == name), None)
+        if root is None:
+            raise OpError("NOT_FOUND", "No browser folder '%s' under %s" % (name, "/".join(start)))
+        start = start + [name]
+    queue = [(start, root)]
     found, visited = [], 0
     while queue and len(found) < limit and visited < MAX_NODES:
         path, item = queue.pop(0)
         visited += 1
-        if len(path) > 1 and item.is_loadable and all(t in item.name.lower() for t in terms):
+        if item is not root and item.is_loadable and all(t in item.name.lower() for t in terms):
             found.append({"name": item.name, "path": path, "uri": getattr(item, "uri", "")})
         queue.extend((path + [c.name], c) for c in _children(item))
         if visited % NODES_PER_TICK == 0:
@@ -274,6 +297,10 @@ def device_params(song, params):
     plist = list(device.parameters)
     data = {"name": device.name, "class_name": device.class_name, "count": len(plist),
             "parameters": [describe_param(i, p) for i, p in enumerate(plist)]}
+    chains = getattr(device, "chains", None)
+    if chains:
+        data["chains"] = [{"name": ch.name, "devices": [{"name": d.name, "class_name": d.class_name} for d in ch.devices]}
+                          for ch in chains]
     for attr in ("presets", "selected_preset_index"):  # newer Live builds list a plugin's own programs
         try:
             data[attr] = list(getattr(device, attr)) if attr == "presets" else getattr(device, attr)

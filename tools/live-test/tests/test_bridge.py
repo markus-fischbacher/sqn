@@ -21,6 +21,30 @@ class FakeTrack(object):
         self.name, self.has_midi_input, self.devices, self.clip_slots = "x", midi, [], []
 
 
+class FakeParam(object):
+    is_quantized, is_enabled = False, True
+
+    def __init__(self, name, value=0.5):
+        self.name, self.value, self.min, self.max = name, value, 0.0, 1.0
+
+    def str_for_value(self, v): return "%.2f" % v
+
+
+class FakeDevice(object):
+    def __init__(self, name, class_name, names=(), chains=()):
+        self.name, self.class_name, self.chains = name, class_name, list(chains)
+        self.parameters = [FakeParam(n) for n in names]
+
+
+class FakeChain(object):
+    def __init__(self, name, devices): self.name, self.devices = name, devices
+
+
+class FakeItem(object):
+    def __init__(self, name, children=(), loadable=False):
+        self.name, self.children, self.is_loadable, self.uri = name, list(children), loadable, name
+
+
 class FakeSong(object):
     def __init__(self):
         self.tempo, self.is_playing, self.record_mode = 100.0, False, False
@@ -112,6 +136,53 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(len(self.song.tracks), 1)
         listed = self.client.call("tracks.list")["tracks"]
         self.assertEqual([t["managed"] for t in listed], [False])
+
+    def _rack_track(self):
+        self.client.call("track.create", {"name": "SQN_TEST_r", "kind": "midi"})
+        inner = FakeDevice("Sine Qua Non", "PluginDevice", ("Device On", "Master", "m1", "k1"))
+        rack = FakeDevice("SQN Test VST3", "InstrumentGroupDevice", ("Macro 1",), [FakeChain("Chain", [inner])])
+        self.song.tracks[-1].devices = [rack]
+        return inner
+
+    def test_device_inside_rack(self):
+        inner = self._rack_track()
+        base = {"track": "SQN_TEST_r", "device": 0, "chain": 0, "inner": 0}
+        got = self.client.call("device.params", base)
+        self.assertEqual((got["name"], got["count"]), ("Sine Qua Non", 4))
+        got = self.client.call("device.param", dict(base, parameter="k1", value=0.25))
+        self.assertEqual(got["value"], 0.25)
+        self.assertEqual(inner.parameters[3].value, 0.25)
+        outer = self.client.call("device.params", {"track": "SQN_TEST_r", "device": 0})  # without chain: the rack
+        self.assertEqual(outer["name"], "SQN Test VST3")
+        self.assertEqual(outer["chains"][0]["devices"][0]["name"], "Sine Qua Non")
+        for bad in ({"chain": 1}, {"chain": 0, "inner": 3}):
+            with self.assertRaises(LiveError) as ctx:
+                self.client.call("device.params", dict(base, **bad))
+            self.assertIn("NOT_FOUND", str(ctx.exception))
+        self.song.tracks[-1].devices = [inner]  # a bare plugin has no chains
+        with self.assertRaises(LiveError):
+            self.client.call("device.params", base)
+
+    def test_browser_search_under_folder(self):
+        from SQN_Test import ops
+        rack_dir = FakeItem("Instrument Rack", [FakeItem("SQN Test VST3.adg", loadable=True),
+                                                FakeItem("SQN Test AU.adg", loadable=True)])
+        tree = FakeItem("user_library", [FakeItem("Presets", [FakeItem("Instruments", [rack_dir])]),
+                                         FakeItem("Samples", [FakeItem("sqn test au.wav", loadable=True)])])
+        browser = type("B", (), {"user_library": tree, "plugins": FakeItem("plugins")})()
+        real, ops._browser = ops._browser, lambda: browser
+        try:
+            under = ["Presets", "Instruments", "Instrument Rack"]
+            hits = self.client.call("browser.search", {"category": "user_library", "query": "sqn test au",
+                                                      "under": under})["items"]
+            self.assertEqual([h["path"] for h in hits],
+                             [["user_library"] + under + ["SQN Test AU.adg"]])
+            everywhere = self.client.call("browser.search", {"category": "user_library", "query": "sqn test au"})["items"]
+            self.assertEqual(len(everywhere), 2)
+            with self.assertRaises(LiveError):
+                self.client.call("browser.search", {"category": "user_library", "query": "x", "under": ["Nope"]})
+        finally:
+            ops._browser = real
 
     def test_unknown_op_and_bad_params(self):
         with self.assertRaises(LiveError) as ctx:

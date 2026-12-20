@@ -22,6 +22,10 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 PREFIX = "SQN_TEST_"
 FORMATS = {"VST3": ("vst3",), "AU": ("audiounit", "au", "auv2")}  # Live 12 lists AUs under "AUv2"
 BEATS = 8  # two bars of 4/4
+RACKS = {"VST3": "SQN Test VST3", "AU": "SQN Test AU"}  # Instrument Racks Maxx saved with the plugin configured
+RACK_UNDER = ["Presets", "Instruments", "Instrument Rack"]
+RACK_ADDR = {"device": 0, "chain": 0, "inner": 0}  # rack -> chain 0 -> plugin
+BARE_ADDR = {"device": 0}
 C3, CHORD = 60, [48, 55, 60, 64, 67, 72]  # Live names MIDI 60 "C3"
 # Notes start on beat 1, not 0: recording starts with the clip, so an onset at 0 gets cut mid-wave (false click).
 
@@ -74,6 +78,8 @@ class Runner(object):
         self.c, self.rep, self.out, self.run_id = client, report, out_dir, run_id
         self.created = []
         self.lom_findings = []  # (format, parameter count, first names)
+        self.addr = BARE_ADDR  # where the plugin sits on the MIDI track
+        self.lom_note = {}  # tag -> how the plugin was loaded
 
     # ---- helpers
     def new_track(self, kind, label):
@@ -99,6 +105,59 @@ class Runner(object):
         _, _, channels = wa.read_wav(dst)
         return wa.analyze(channels), dst, seen
 
+    def dp(self, track, **extra):
+        """Params for a device op: track plus the plugin's address (rack or bare)."""
+        d = {"track": track}
+        d.update(self.addr)
+        d.update(extra)
+        return d
+
+    def find_rack(self, fmt):
+        """Browser path of the saved rack for `fmt` in the user library, or None."""
+        want = RACKS[fmt].lower()
+        try:
+            hits = self.c.call("browser.search", {"category": "user_library", "query": RACKS[fmt], "under": RACK_UNDER,
+                                                  "limit": 20}, timeout=120)["items"]
+        except LiveError:
+            return None
+        for h in hits:
+            if h["name"].lower() in (want, want + ".adg"):
+                return h["path"]
+        return None
+
+    def load_plugin(self, fmt, tag, nr_load, plugin_path):
+        """New MIDI + REC track, plugin loaded: via the saved rack when it exists and works, else bare.
+        Returns (midi, rec, dev) and sets self.addr."""
+        rep, c = self.rep, self.c
+        midi, rec = self.new_track("midi", fmt + "_MIDI"), self.new_track("audio", fmt + "_REC")
+        rack, why = self.find_rack(fmt), ""
+        if rack:
+            try:
+                c.call("browser.load", {"track": midi, "path": rack}, timeout=60)
+                self.addr = RACK_ADDR
+                dev = c.call("device.params", self.dp(midi))
+                if dev["count"] < 2:  # only "Device On": the rack was saved without a configured plugin
+                    why = "Rack geladen, aber das Plugin darin zeigt nur %d Parameter" % dev["count"]
+                else:
+                    how = "Rack '%s' (%s)" % (RACKS[fmt], "/".join(rack))
+            except LiveError as exc:
+                why = "Rack lässt sich nicht laden/adressieren: %s" % exc
+            if why:
+                self.c.call("track.delete", {"track": midi})
+                self.created.remove(midi)
+                midi = self.new_track("midi", fmt + "_MIDI")
+        else:
+            why = "Rack '%s' nicht in der User Library (Presets/Instruments/Instrument Rack) gefunden" % RACKS[fmt]
+        if why:
+            self.addr = BARE_ADDR
+            c.call("browser.load", {"track": midi, "path": plugin_path}, timeout=60)
+            dev = c.call("device.params", self.dp(midi))
+            how = "nacktes Plugin (%s); Parameter-Schritte „manuell“, wenn die LOM sie nicht zeigt" % why
+        self.lom_note[tag] = how
+        rep.add(nr_load, "Plugin auf MIDI-Spur laden (%s)" % tag, "ok",
+                "Weg: %s. Gerät '%s' (%s), Preset-Liste: %s" % (how, dev["name"], dev["class_name"], dev.get("presets", "nicht in LOM")))
+        return midi, rec, dev
+
     def stats_note(self, s, wav):
         return "Spitze %s dBFS, RMS %s dBFS, Knack-Verhältnis %.1f, %s" % (
             fmt_db(s["peak_dbfs"]), fmt_db(s["rms_dbfs"]), s["click_ratio"], os.path.basename(wav))
@@ -113,11 +172,7 @@ class Runner(object):
                     "nicht gefunden; Treffer: %s" % [h["path"] for h in hits])
             return
         rep.add(nr_load, "Plugin im Live-Browser (%s)" % tag, "ok", "/".join(mine[0]["path"]))
-        midi, rec = self.new_track("midi", fmt + "_MIDI"), self.new_track("audio", fmt + "_REC")
-        loaded = c.call("browser.load", {"track": midi, "path": mine[0]["path"]}, timeout=60)
-        dev = c.call("device.params", {"track": midi, "device": 0})
-        rep.add(nr_load, "Plugin auf MIDI-Spur laden (%s)" % tag, "ok",
-                "Gerät '%s' (%s), Preset-Liste: %s" % (dev["name"], dev["class_name"], dev.get("presets", "nicht in LOM")))
+        midi, rec, dev = self.load_plugin(fmt, tag, nr_load, mine[0]["path"])
         names = [p["name"] for p in dev["parameters"]]
         self.lom_findings.append((tag, dev["count"], names[:12]))
 
@@ -146,35 +201,41 @@ class Runner(object):
         missing = [n for n in ("m1", "k1", "Master") if not have(n)]
         rep.add(param_nr + ".5", "Parameter in Lives Liste: m1, k1, Master (%s)" % tag, "nok" if missing else "ok",
                 ("fehlt: %s; " % ", ".join(missing) if missing else "") + "LOM zeigt %d von 75 Host-Parametern" % dev["count"])
-        info = c.call("device.param", {"track": midi, "device": 0, "parameter": target})
+        info = c.call("device.param", self.dp(midi, parameter=target))
         span = info["max"] - info["min"]
         original = info["value"]
         notes = [{"pitch": C3, "start_time": 1, "duration": 2.5, "velocity": 100}]
         rms = {}
         for label, frac in (("tief", 0.25), ("hoch", 0.75)):
-            c.call("device.param", {"track": midi, "device": 0, "parameter": target, "value": info["min"] + frac * span})
+            c.call("device.param", self.dp(midi, parameter=target, value=info["min"] + frac * span))
             s, wav, _ = self.take(midi, rec, notes, "%s_%s_%s" % (tag, target, label), beats=4, length=4)
             rms[label] = s["rms_dbfs"]
         diff = abs(rms["hoch"] - rms["tief"])
         rep.add("5.2/5.4", "Parameter '%s' setzen: Pegel ändert sich messbar (%s)" % (target, tag), "ok" if diff > 1.0 else "nok",
                 "RMS tief %s dBFS, hoch %s dBFS (Differenz %.1f dB, erwartet > 1)" % (fmt_db(rms["tief"]), fmt_db(rms["hoch"]), diff))
         if have("m1"):
-            c.call("device.param", {"track": midi, "device": 0, "parameter": "m1", "value": 0.0})
-            back = c.call("device.param", {"track": midi, "device": 0, "parameter": "m1", "value": 0.7})["value"]
+            c.call("device.param", self.dp(midi, parameter="m1", value=0.0))
+            back = c.call("device.param", self.dp(midi, parameter="m1", value=0.7))["value"]
             rep.add("5.3", "Macro m1 setzen und zurücklesen (%s)" % tag, "ok" if abs(back - 0.7) < 0.02 else "nok", "gelesen %.3f" % back)
 
         # 5.6: automation ramp down, played back
-        c.call("device.param", {"track": midi, "device": 0, "parameter": target, "value": info["max"]})
+        c.call("device.param", self.dp(midi, parameter=target, value=info["max"]))
         c.call("clip.create", {"track": midi, "slot": 0, "length": BEATS, "loop": True,
                                "notes": [{"pitch": C3, "start_time": 1, "duration": BEATS - 1.5, "velocity": 100}]})
-        env = c.call("clip.envelope", {"track": midi, "slot": 0, "device": 0, "parameter": target,
-                                       "points": [[0, 1.0], [BEATS, 0.0]]})
+        try:
+            env = c.call("clip.envelope", dict(self.dp(midi, parameter=target), slot=0, points=[[0, 1.0], [BEATS, 0.0]]))
+        except LiveError as exc:  # unverified: Live may refuse envelopes for a device parameter inside a rack
+            rep.add("5.6", "Automation auf '%s' (%s)" % (target, tag), "manuell",
+                    "Live legt keine Hüllkurve an (%s); Fallback von Hand: Master am Rack-Makro automatisieren" % exc)
+            c.call("clip.delete", {"track": midi, "slot": 0})
+            c.call("device.param", self.dp(midi, parameter=target, value=original))
+            return
 
         def poll():
             values = []
             for _ in range(10):
                 time.sleep(0.3)
-                values.append(c.call("device.param", {"track": midi, "device": 0, "parameter": target})["value"])
+                values.append(c.call("device.param", self.dp(midi, parameter=target))["value"])
             return values
         s, wav, values = self._record(midi, rec, tag + "_automation", BEATS, during=poll)
         falling = len(set(round(v, 3) for v in values)) >= 4 and values[-1] < values[0] - 0.2 * span
@@ -185,7 +246,7 @@ class Runner(object):
                 "Parameter %s → %s; RMS 1. Hälfte %s, 2. Hälfte %s dBFS" % (
                     round(values[0], 3), round(values[-1], 3), fmt_db(h[0]), fmt_db(h[1])))
         c.call("clip.delete", {"track": midi, "slot": 0})
-        c.call("device.param", {"track": midi, "device": 0, "parameter": target, "value": original})
+        c.call("device.param", self.dp(midi, parameter=target, value=original))
 
     def save_reopen(self, tag):
         """9.5 / 11.2: save the Set under build/live-test, open it again, compare a parameter. macOS only."""
@@ -195,8 +256,8 @@ class Runner(object):
             rep.add("9.5", "Set speichern und neu öffnen", "übersprungen", "keine Plugin-Spur vorhanden")
             return
         midi = midi[0]
-        before = c.call("device.param", {"track": midi, "device": 0, "parameter": "k1"})["value"] \
-            if any(p["name"] == "k1" for p in c.call("device.params", {"track": midi, "device": 0})["parameters"]) else None
+        before = c.call("device.param", self.dp(midi, parameter="k1"))["value"] \
+            if any(p["name"] == "k1" for p in c.call("device.params", self.dp(midi))["parameters"]) else None
         set_dir = os.path.join(self.out, "set")
         os.makedirs(set_dir, exist_ok=True)
         name = "sqn_live_test_%s" % self.run_id
@@ -227,7 +288,7 @@ class Runner(object):
         try:
             c.connect(wait=90)
             names = [t["name"] for t in c.call("tracks.list", timeout=30)["tracks"]]
-            after = c.call("device.param", {"track": midi, "device": 0, "parameter": "k1"})["value"] if before is not None else None
+            after = c.call("device.param", self.dp(midi, parameter="k1"))["value"] if before is not None else None
         except (ConnectionError, LiveError, OSError) as exc:
             rep.add("9.5", "Set neu öffnen, Spur und Parameter noch da (%s)" % tag, "nok", str(exc))
             return
@@ -255,8 +316,11 @@ def list_params(c, fmt):
         if not mine:
             print("plugin not found in the browser (%s)" % fmt)
             return 1
-        c.call("browser.load", {"track": name, "path": mine[0]["path"]}, timeout=60)
-        dev = c.call("device.params", {"track": name, "device": 0})
+        rack = Runner(c, None, "", "").find_rack(fmt)
+        addr = RACK_ADDR if rack else BARE_ADDR
+        print("%s: %s" % (fmt, ("rack " + "/".join(rack)) if rack else "no saved rack '%s', bare plugin" % RACKS[fmt]))
+        c.call("browser.load", {"track": name, "path": rack or mine[0]["path"]}, timeout=60)
+        dev = c.call("device.params", dict(addr, track=name))
         print("%s: %s (%s), %d parameters, presets: %s" % (fmt, dev["name"], dev["class_name"], dev["count"], dev.get("presets")))
         for p in dev["parameters"]:
             print("  %3d %-24s %s .. %s  value %s" % (p["index"], p["name"], p["min"], p["max"], p["value"]))
@@ -293,6 +357,8 @@ def main(argv=None):
             hits = c.call("browser.search", {"query": "Sine Qua Non", "category": "plugins", "limit": 20}, timeout=60)["items"]
             mine = [h["path"] for h in hits if len(h["path"]) > 1 and h["path"][1].lower().replace(" ", "") in FORMATS[f]]
             print("[%s] plugin in browser: %s" % (f, "/".join(mine[0]) if mine else "NOT FOUND"))
+            rack = Runner(c, None, "", "").find_rack(f)
+            print("[%s] saved rack: %s" % (f, "/".join(rack) if rack else "not found (bare plugin, parameter steps manual)"))
         print("Would, per format: create tracks %sMIDI_*/%sREC_*, load plugin, record Init (8 beats) and a 6-note chord,"
               % (PREFIX, PREFIX))
         print("set a parameter low/high and compare level, write an automation ramp and read it back, record it;")
@@ -330,6 +396,7 @@ def main(argv=None):
         datetime.date.today().isoformat(), ".".join(map(str, info["live"])), info["script"], ", ".join(formats))]
     extra = ["", "## Befund: was die LOM von SQN zeigt", "", "| Format | Parameter in der LOM | erste Namen |", "| --- | --- | --- |"]
     extra += ["| %s | %d von 75 | %s |" % (t, n, ", ".join(names)) for t, n, names in runner.lom_findings]
+    extra += ["", "Ladeweg: " + "; ".join("%s: %s" % kv for kv in sorted(runner.lom_note.items()))]
     path = os.path.join(out, "report.md")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(rep.markdown(header, extra))

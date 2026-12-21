@@ -50,7 +50,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 - Nach jedem Merge läuft `tools/live-test/cycle.sh`. Das Live-Skript lernt Morph und XY-Pad.
 - Paket 1 zuerst; danach 2 bis 4 teils parallel; 5 bis 9 bauen auf 3 und 4 auf; 10 vor dem Test mit der Testperson; 11 am Ende.
 
-## Stand 20.12.2026
+## Stand 21.12.2026
 
 | Paket | Stand | PRs |
 | --- | --- | --- |
@@ -58,14 +58,14 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 2 Morph und XY-Pad | erledigt (Live-Test der Automation von `morph1`–`morph4` steht aus) | #69 |
 | 3 Themes | erledigt (Schriften OFL 1.1 geprüft) | #68 |
 | 4 Texte und Sprache | erledigt (auch 400/800 ms Formelübernahme) | #70 |
-| 5 Einfach-Ansicht | offen | – |
-| 6 Formeleditor | erledigt (F1 und Tastatur im Host: Live-Test steht aus) | siehe PR |
-| 7 Kurvenanzeige | fertig, PR offen | Vorschau auf dem Message-Thread aus der kompilierten Formel (`core/include/sqn/curves.h`), kein Audio-Thread-Zugriff; Datenweg freigegeben 20.12.2026. Offen als Folgeaufgabe: Live-Marke der laufenden Stimme (braucht die lock-free Warteschlange) |
-| 8 Patch-Canvas | Etappen a bis c fertig, PR offen | Tab „Canvas“ (nimmt die volle Breite, ersetzt die Slot-Liste solange er offen ist); Graph aus `core/include/sqn/graph.h` (eine Wahrheit, keine eigene Datenhaltung), Kabel-Befehle mit Undo, Knotenlage im Patch (`layout`, Spec 1.2.1 Abschnitt 3b, kein neues Format). Noch offen: Auto-Layout, Knoten auf Kabel ziehen, Mini-Kurve im Knoten, Neuanlegen von Morph-Knoten im Canvas (Entscheidung 20.12.2026). Zuordnung Kabel zu Formel: Vorschlag, von Maxx zu bestätigen (21.12.2026), siehe `core/docs/commands.md` Abschnitt „Canvas“ |
-| 9 Fenster | fertig, PR offen | Zoom 75–200 % (Editor-Maßstab, global gespeichert), kompaktes Layout unter 960×600 mit Symbolen in der Kopfzeile, Monitor begrenzt Zoom und Größe, Fenstergröße (Plugin) und Fensterlage (App) werden gespeichert; Tab „Regler“ gekürzt, weil sechs Tabs nicht passten. Handtest Monitorwechsel: `TESTPROTOKOLL-phase2.md` Abschnitt 9. Vorschläge in `SPEC-oberflaeche-v1.0.md` Abschnitt 8 |
-| 10 Standalone-App | fertig, PR offen | eigene App-Hülle (`StandaloneApp.cpp`) statt JUCE-Standardfenster; reine Logik in `src/app_logic`; Handtest siehe `TESTPROTOKOLL-phase2.md` Abschnitt 6 |
-| 11 Effekte | fertig, PR offen | Spec `SPEC-effekte-v1.0.md` (Entwurf). Abweichung vom Plan: Effekt-Regler stehen am **Ende** der eingefrorenen Parameterliste (nicht hinter den Macros), Macro-Bindung für Effekt-Regler offen. Hörtest und Live-Bounce stehen aus |
-| 12 Testfenster | erledigt (Handtest in Live steht aus) | siehe PR |
-| 13 Rest aus Phase 1 | offen | – |
+| 5 Einfach-Ansicht | erledigt (Macro hat Vorrang vor Automation, Hinweis am Regler: Maxx 20.12.2026) | #73 |
+| 6 Formeleditor | erledigt; Tab, F1 und Cmd-Klick in Live ok (Maxx 20.12.2026, Tab nach #80) | #76, #80 |
+| 7 Kurvenanzeige | erledigt; Datenweg im Oberflächen-Thread freigegeben (Maxx 20.12.2026); offen: Live-Marke der laufenden Stimme | #81 |
+| 8 Patch-Canvas | erledigt (Etappen a bis c); 9 Vorschläge zur Bestätigung in SPEC-oberflaeche und SPEC-patchformat | #85 |
+| 9 Fenster | erledigt (Zoom 75–200 %, kompaktes Layout, Monitorgrenzen); Handtest Abschnitt 9 | #86 |
+| 10 Standalone-App | erledigt; Handtest Abschnitt 6 | #84 |
+| 11 Effekte | erledigt; Effekt-Regler am Ende der Parameterliste; Klangwerte und Vorschläge zur Bestätigung | #83 |
+| 12 Testfenster | erledigt (Handtest in Live steht aus) | #82 |
+| 13 Rest aus Phase 1 | erledigt (Gewichte unverändert, < 10 % Abweichung) | #72 |
 | 14 Abschluss | offen | – |
-| 15 Sustain und Modrad | Spec 1.1.1 freigegeben (#74), Kern und Plugin umgesetzt, PR offen (Live-Test offen) | #74 |
+| 15 Sustain und Modrad | erledigt (Host-Test VST3 und AU; Handtest in der Standalone-App) | #74, #78 |

@@ -583,6 +583,106 @@ void SoundPanel::resized()
         s->setBounds (r.removeFromTop (SettingControl::kHeight));
 }
 
+// ------------------------------------------------------------------------------------------------ EffectsPanel
+
+EffectsPanel::EffectsPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re) : proc (p), reportError (std::move (re))
+{
+    for (auto* l : { &hint, &chorusTitle, &delayTitle, &reverbTitle })
+        addAndMakeVisible (l);
+    hint.setJustificationType (juce::Justification::topLeft);
+    build();
+    applyTheme();
+}
+
+void EffectsPanel::build()
+{
+    const auto re = reportError;
+    hint.setText (tr (Text::fx_hint), juce::dontSendNotification);
+    chorusTitle.setText (tr (Text::fx_chorus), juce::dontSendNotification);
+    delayTitle.setText (tr (Text::fx_delay), juce::dontSendNotification);
+    reverbTitle.setText (tr (Text::fx_reverb), juce::dontSendNotification);
+    controls.clear();
+    using S = sqn::Setting;
+    const std::vector<juce::String> offOn { tr (Text::common_off), tr (Text::common_on) };
+    auto add = [&] (S s, juce::String l, juce::String suffix = {}, std::vector<juce::String> choices = {}, juce::String tooltip = {})
+    {
+        addAndMakeVisible (controls.add (new SettingControl (proc, s, l, suffix, std::move (choices), re)));
+        if (tooltip.isNotEmpty())
+            controls.getLast()->setTooltipText (tooltip);
+    };
+    add (S::ChorusOn, tr (Text::fx_onoff), {}, offOn);
+    add (S::ChorusMix, tr (Text::fx_mix));
+    add (S::ChorusRate, tr (Text::fx_chorus_rate), " Hz");
+    add (S::ChorusDepth, tr (Text::fx_chorus_depth));
+
+    add (S::DelayOn, tr (Text::fx_onoff), {}, offOn);
+    add (S::DelayMix, tr (Text::fx_mix));
+    add (S::DelaySync, tr (Text::fx_delay_sync), {}, { tr (Text::fx_sync_free), tr (Text::fx_sync_tempo) });
+    add (S::DelayTimeMs, tr (Text::fx_delay_time), " ms", {}, tr (Text::fx_delay_time_tooltip));
+    std::vector<juce::String> notes;
+    for (int i = 0; i < sqn::kDelayNoteCount; ++i)
+        notes.push_back (sqn::delayNoteName (i));
+    add (S::DelayNote, tr (Text::fx_delay_note), {}, std::move (notes), tr (Text::fx_delay_note_tooltip));
+    add (S::DelayFeedback, tr (Text::fx_delay_feedback), {}, {}, tr (Text::fx_delay_feedback_tooltip));
+    add (S::DelayPingPong, tr (Text::fx_delay_pingpong), {}, offOn);
+    add (S::DelayLowCut, tr (Text::fx_delay_lowcut), " Hz", {}, tr (Text::fx_delay_lowcut_tooltip));
+    add (S::DelayHighCut, tr (Text::fx_delay_highcut), " Hz", {}, tr (Text::fx_delay_highcut_tooltip));
+
+    add (S::ReverbOn, tr (Text::fx_onoff), {}, offOn);
+    add (S::ReverbMix, tr (Text::fx_mix));
+    add (S::ReverbDecay, tr (Text::fx_reverb_decay), " s");
+    add (S::ReverbDamping, tr (Text::fx_reverb_damping));
+    add (S::ReverbPredelay, tr (Text::fx_reverb_predelay), " ms");
+    add (S::ReverbQuality, tr (Text::fx_reverb_quality), {}, { tr (Text::fx_quality_low), tr (Text::fx_quality_normal), tr (Text::fx_quality_high) }, tr (Text::fx_reverb_quality_tooltip));
+}
+
+void EffectsPanel::retext()
+{
+    build();
+    refresh();
+    resized();
+}
+
+void EffectsPanel::applyTheme()
+{
+    for (auto* l : { &chorusTitle, &delayTitle, &reverbTitle })
+    {
+        l->setFont (uiFont (14.0f, true));
+        l->setColour (juce::Label::textColourId, col::accent());
+    }
+    hint.setFont (uiFont (12.0f));
+    hint.setColour (juce::Label::textColourId, col::dim());
+}
+
+void EffectsPanel::refresh()
+{
+    for (auto* c : controls)
+        c->refresh();
+    // The delay time that does not count right now is dimmed: free time (ms) or the note value (tempo).
+    const bool synced = proc.session().document().setting (sqn::Setting::DelaySync) >= 0.5;
+    if (auto* t = setting (sqn::Setting::DelayTimeMs))
+        t->setEnabled (! synced);
+    if (auto* n = setting (sqn::Setting::DelayNote))
+        n->setEnabled (synced);
+}
+
+void EffectsPanel::resized()
+{
+    auto r = getLocalBounds().reduced (8, 4);
+    hint.setBounds (r.removeFromTop (kHintHeight));
+    int i = 0;
+    auto section = [&] (juce::Label& title, int rows)
+    {
+        title.setBounds (r.removeFromTop (22));
+        for (int k = 0; k < rows; ++k)
+            controls[i++]->setBounds (r.removeFromTop (SettingControl::kHeight));
+        r.removeFromTop (6);
+    };
+    section (chorusTitle, 4);
+    section (delayTitle, 9);
+    section (reverbTitle, 6);
+}
+
 // ------------------------------------------------------------------------------------------------ KnobPanel
 
 KnobPanel::KnobPanel (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re, MacroLearn& ml) : proc (p), reportError (std::move (re)), learn (ml)

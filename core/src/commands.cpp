@@ -500,7 +500,7 @@ CommandResult applyCommand(Document& doc, const Command& cmd, bool checkChain) {
 namespace {
 struct Mask {
     uint32_t operator()(const SetPatchName&) const { return ChangeName; }
-    uint32_t operator()(const SetSetting&) const { return ChangeSettings; }
+    uint32_t operator()(const SetSetting& c) const { return isEffectSetting(c.setting) ? ChangeEffects : ChangeSettings; }
     uint32_t operator()(const AddSlot&) const { return ChangeSlots; }
     uint32_t operator()(const RemoveSlot&) const { return ChangeSlots | ChangeBindings; }
     uint32_t operator()(const MoveSlot&) const { return ChangeSlots; }

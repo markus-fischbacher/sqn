@@ -595,6 +595,126 @@
   "de": "Sucht nach Name, Schreibweise, Beschreibung und Gruppe",
   "en": "Searches by name, syntax, description and group"
  },
+ "fx.chorus": {
+  "de": "Chorus",
+  "en": "Chorus"
+ },
+ "fx.chorus_depth": {
+  "de": "Tiefe",
+  "en": "Depth"
+ },
+ "fx.chorus_rate": {
+  "de": "Geschwindigkeit",
+  "en": "Rate"
+ },
+ "fx.delay": {
+  "de": "Delay",
+  "en": "Delay"
+ },
+ "fx.delay_feedback": {
+  "de": "Rückkopplung",
+  "en": "Feedback"
+ },
+ "fx.delay_feedback_tooltip": {
+  "de": "Wie viel vom Echo zurückkommt. Bleibt immer unter 100 %, damit nichts aufschaukelt.",
+  "en": "How much of the echo comes back. Always below 100 %, so nothing can run away."
+ },
+ "fx.delay_highcut": {
+  "de": "Höhen abschneiden",
+  "en": "High cut"
+ },
+ "fx.delay_highcut_tooltip": {
+  "de": "Filter in der Rückkopplung: Die Echos werden dumpfer.",
+  "en": "Filter in the feedback: the echoes get duller."
+ },
+ "fx.delay_lowcut": {
+  "de": "Tiefen abschneiden",
+  "en": "Low cut"
+ },
+ "fx.delay_lowcut_tooltip": {
+  "de": "Filter in der Rückkopplung: Die Echos verlieren Tiefen.",
+  "en": "Filter in the feedback: the echoes lose low frequencies."
+ },
+ "fx.delay_note": {
+  "de": "Notenwert (Tempo)",
+  "en": "Note value (tempo)"
+ },
+ "fx.delay_note_tooltip": {
+  "de": "Gilt bei „Tempo-synchron“ (Tempo des Hosts oder der App). Ein T ist eine Triole, ein Punkt macht die Note um die Hälfte länger.",
+  "en": "Used with “Tempo synced” (tempo of the host or the app). T is a triplet, a dot makes the note half as long again."
+ },
+ "fx.delay_pingpong": {
+  "de": "Ping-Pong",
+  "en": "Ping-pong"
+ },
+ "fx.delay_sync": {
+  "de": "Zeit-Modus",
+  "en": "Time mode"
+ },
+ "fx.delay_time": {
+  "de": "Zeit (frei)",
+  "en": "Time (free)"
+ },
+ "fx.delay_time_tooltip": {
+  "de": "Gilt bei „Frei (ms)“. Bei „Tempo-synchron“ zählt der Notenwert.",
+  "en": "Used with “Free (ms)”. With “Tempo synced” the note value counts."
+ },
+ "fx.hint": {
+  "de": "Feste Kette nach den Stimmen: Chorus → Delay → Hall → Limiter. Ein Effekt, der aus ist, kostet keine Rechenzeit. Beim Ausschalten blendet er in 50 ms aus, der Nachhall wird nicht abgeschnitten.",
+  "en": "Fixed chain after the voices: chorus → delay → reverb → limiter. An effect that is off costs no CPU. Switching it off fades it out in 50 ms, the tail is not cut."
+ },
+ "fx.mix": {
+  "de": "Dry/Wet",
+  "en": "Dry/Wet"
+ },
+ "fx.onoff": {
+  "de": "Schalter",
+  "en": "Switch"
+ },
+ "fx.quality_high": {
+  "de": "Hoch",
+  "en": "High"
+ },
+ "fx.quality_low": {
+  "de": "Niedrig",
+  "en": "Low"
+ },
+ "fx.quality_normal": {
+  "de": "Normal",
+  "en": "Normal"
+ },
+ "fx.reverb": {
+  "de": "Hall",
+  "en": "Reverb"
+ },
+ "fx.reverb_damping": {
+  "de": "Dämpfung (Höhen)",
+  "en": "Damping (highs)"
+ },
+ "fx.reverb_decay": {
+  "de": "Nachhallzeit",
+  "en": "Decay"
+ },
+ "fx.reverb_predelay": {
+  "de": "Vorverzögerung",
+  "en": "Pre-delay"
+ },
+ "fx.reverb_quality": {
+  "de": "Qualität",
+  "en": "Quality"
+ },
+ "fx.reverb_quality_tooltip": {
+  "de": "Niedrig, Normal, Hoch: mehr Verzögerungsleitungen klingen dichter, kosten aber mehr Rechenzeit (und damit Stimmen).",
+  "en": "Low, normal, high: more delay lines sound denser but cost more CPU (and so voices)."
+ },
+ "fx.sync_free": {
+  "de": "Frei (ms)",
+  "en": "Free (ms)"
+ },
+ "fx.sync_tempo": {
+  "de": "Tempo-synchron",
+  "en": "Tempo synced"
+ },
  "header.clip_tooltip": {
   "de": "Übersteuert (0 dBFS). Klick löscht die Anzeige.",
   "en": "Clipped (0 dBFS). Click to clear."
@@ -1074,6 +1194,10 @@
  "tab.canvas": {
   "de": "Canvas",
   "en": "Canvas"
+ },
+ "tab.effects": {
+  "de": "Effekte",
+  "en": "Effects"
  },
  "tab.functions": {
   "de": "Funktionen",

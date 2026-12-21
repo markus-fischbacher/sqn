@@ -11,7 +11,7 @@ Phase 0 prototype (`prototypes/interpreter/`, history kept) without behaviour ch
 | --- | --- |
 | `include/sqn/` | public headers, included as `#include "sqn/engine.h"` |
 | `src/` | implementation (`formula`, `exec`, `engine`, `cost`, `scale`, `patches`, `document`, `commands`, `session`) |
-| `tests/` | `sqn_cost_tests` (cost rule), `sqn_core_tests` (ctest): unit, fuzz, determinism, no-allocation, executor equality, block-size independence; `sqn_voices_tests`: voices, modes, glide, pitch bend, tuning, beat counter, events; `sqn_sound_tests`: filter response, unison, output stage, limiter, automatic oversampling; `sqn_sustain_tests`: mod wheel and sustain pedal (CC 1, 64, 120, 121, 123), pedal state per voice, Mono/Legato stack, steal order, block independence; `sqn_noteindex_tests`: scale table, Note-Index pitch rules, block independence; `sqn_measure_tests`: level, DC, clicks, sample rates, block sizes, aliasing sweep, reference renders (`tests/renders/`); `sqn_rtsan_tests`: process() in a real-time scope (RealtimeSanitizer with `-DSQN_RTSAN=ON`, clang >= 20) |
+| `tests/` | `sqn_cost_tests` (cost rule), `sqn_core_tests` (ctest): unit, fuzz, determinism, no-allocation, executor equality, block-size independence; `sqn_voices_tests`: voices, modes, glide, pitch bend, tuning, beat counter, events; `sqn_sound_tests`: filter response, unison, output stage, limiter, automatic oversampling; `sqn_sustain_tests`: mod wheel and sustain pedal (CC 1, 64, 120, 121, 123), pedal state per voice, Mono/Legato stack, steal order, block independence; `sqn_noteindex_tests`: scale table, Note-Index pitch rules, block independence; `sqn_measure_tests`: level, DC, clicks, sample rates, block sizes, aliasing sweep, reference renders (`tests/renders/`); `sqn_effects_tests`: chorus, delay, reverb (bypass, block sizes, fuzz, tails, switching clicks, tempo sync, levels, patch file, cost); `sqn_rtsan_tests`: process() in a real-time scope (RealtimeSanitizer with `-DSQN_RTSAN=ON`, clang >= 20) |
 | `bench/` | `sqn_bench`: CPU benchmark, aliasing measurement, render hashes |
 | `tools/` | `sqn_levels` (preset level normalization), `design_halfband.py` (halfband filter design), `gen_errors.py` (error catalogue generator), `sqn_render` (offline render CLI: patch + note script to WAV + report) with `render_lib.h` (renderer, BS.1770 loudness, true peak, WAV writer; also used by the measurement tests) |
 | `errors/` | `errors.json`: the one source of all error IDs and texts (DE + EN) |
@@ -186,6 +186,19 @@ Spec (German, authoritative): [SPEC-formelsprache, "Morph-Knoten und XY-Pad (1.1
 - **Host parameters:** `morph1`..`morph4` are appended after the 64 knobs (frozen list); `xy_x`, `xy_y` now drive the pad.
 - **Cost:** measured with `sqn_bench --cost-nodes` (Apple M3 Pro, Release, three runs): crossfade node +5.4..5.6 ns per voice and sample, pad with 4 inputs +24.9..25.7 (of which 2.7 for the pad position), parameter morph +2.5..2.7 over the plain slot, `xy_x` read by a slot +2.7. Model values (before the safety factor 1.15): `morphNode` 5.6, `xyNode` 23.1, `paramNode` 2.7, `xyPosition` 2.7. The worst case counts every input in full (a sleeping input is not counted as saved).
 - Tests: `sqn_morph_tests`.
+
+## Effects (Phase 2, package 11)
+
+Spec (German, authoritative): [SPEC-effekte](../docs/SPEC-effekte-v1.0.md). Code: `include/sqn/effects.h`, `src/effects.cpp`; wired in `Synth::renderChunk` (after the voice mix, before the output stage), `document.cpp` (19 `Setting`s, from `fxInfo()`), `host_params.cpp` (19 host parameters appended at the end of the frozen list), `patch_file.cpp` (format 3).
+
+- **Chain:** Chorus -> Delay -> Reverb, then master gain, DC filter, limiter. All state is per sample, so the output is identical for every block size (`sqn_effects_tests`: 1/7/64/333/4096, with and without host tempo). Settings are taken over once per `process()` call (atomics, like all settings) and smoothed per sample.
+- **Off costs nothing:** with all three off, `EffectsChain::process` returns before it touches a sample. An effect that is switched off fades out in 50 ms and then stops; one that gets silence for longer than its tail goes idle and wakes on the first sample above 1e-7.
+- **Safety:** input is sanitised (NaN -> 0, clamp +-1e30) while any effect runs; a non-finite value inside an effect zeroes the wet signal and resets the effect at the end of the chunk. Delay feedback is clamped to 0.95. No allocation after `prepare()`.
+- **Tail:** `effectsTailSeconds()` (-80 dB, at most 10 s) feeds `getTailLengthSeconds()`.
+- **Cost:** `cost::effectsNs()` is taken off the voice budget (`voicesAtRate(perVoice, sr, fixedNs)`); the patch rejection (`SQN-P033`) ignores it. Measured with `sqn_bench --cost-effects` (Apple M3 Pro, Release, two runs, ns per output sample at 48 kHz): chorus 26.7..28.4, delay 9.1..9.4 (ping-pong the same), reverb low 17.9..18.2, normal 48.4..49.4, high 120.4..121.0, all three with reverb normal 85.8. Model values (measurement times 1.15, rounded up, `cost::effectsModel()`): chorus 32, delay 11, ping-pong 11, reverb 21 / 57 / 140. The model is above the measurement in every case.
+- **File:** the 19 effect settings are written only when they differ from the default; format 3 is written only when one does. Format 1 and 2 files and all factory presets stay byte for byte as before. Archive: `tests/patch-archive/v3/`.
+- **Host parameters:** appended after the morph positions (positions 81..99, version hints 81..99); the plan said "behind the macros", which would renumber a frozen list.
+- Tests: `sqn_effects_tests`, `sqn_host_tests`, `sqn_ui_tests`, fuzzers, `sqn_rtsan_tests`.
 
 ## Error IDs and catalogue
 

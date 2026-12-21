@@ -24,6 +24,14 @@ namespace {
 void processRealtime(sqn::Synth& synth, float* l, float* r, int n, const sqn::MidiEvent* ev, int numEvents) noexcept SQN_NONBLOCKING {
     synth.setMasterGainDb(-6.0f - static_cast<float>(n % 3));
     synth.setPolyphony(4 + n % 12);
+    // Effects (package 11): switched on and off, times, quality and tempo-synced delay changing under the audio thread.
+    synth.setEffect(sqn::Fx::ChorusOn, static_cast<float>(n % 4 != 0));
+    synth.setEffect(sqn::Fx::DelayOn, static_cast<float>(n % 3 != 0));
+    synth.setEffect(sqn::Fx::ReverbOn, static_cast<float>(n % 5 != 0));
+    synth.setEffect(sqn::Fx::DelayNote, static_cast<float>(n % sqn::kDelayNoteCount));
+    synth.setEffect(sqn::Fx::DelayPingPong, static_cast<float>(n % 2));
+    synth.setEffect(sqn::Fx::ReverbQuality, static_cast<float>(n % 3));
+    synth.setEffect(sqn::Fx::ReverbDecay, 0.5f + static_cast<float>(n % 7));
     synth.process(l, r, n, nullptr, ev, numEvents);
 }
 }  // namespace

@@ -60,7 +60,7 @@ public:
     void currentTabChanged (int, const juce::String&) override { if (onChange) onChange(); }
 };
 
-inline constexpr int kTabCanvas = 4;  // tab indices: 0 Klang, 1 Regler, 2 Morph, 3 Funktionen, 4 Canvas
+inline constexpr int kTabEffects = 4, kTabCanvas = 5;  // tab indices: 0 Klang, 1 Regler, 2 Morph, 3 Funktionen, 4 Effekte, 5 Canvas
 
 class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener
 {
@@ -102,13 +102,14 @@ public:
     juce::Viewport& slotViewport() { return slotView; }
     juce::Viewport& soundViewport() { return soundView; }
     ui::MorphPanel& morphPanel() { return morph; }
+    ui::EffectsPanel& effectsPanel() { return effects; }
     ui::MacroLearn& macroLearn() { return learn; }
     // The start choice: an overlay inside the editor while a new instance has not chosen yet. Tests drive it through these.
     ui::TemplatePicker* templatePicker() { return picker.get(); }
     void closeTemplatePicker();
     void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
-    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Canvas
+    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte, 5 = Canvas
     ui::CanvasView& canvasView() { return canvas; }
     bool canvasWide() const { return tabs.getCurrentTabIndex() == kTabCanvas; }  // the canvas tab replaces the slot list while it is shown
     ui::FormulaAssist& formulaAssist() { return assist; }
@@ -190,6 +191,8 @@ private:
     ui::KnobPanel knobs;
     ui::MorphPanel morph;
     juce::Viewport morphView;
+    ui::EffectsPanel effects;
+    juce::Viewport effectsView;
     ui::FunctionPanel functions { assist };
     std::unique_ptr<ui::TemplatePicker> picker;
     ui::CanvasView canvas;

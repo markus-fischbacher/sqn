@@ -14,6 +14,10 @@ const std::vector<HostParamSpec>& hostParamSpecs() {
         v.push_back({"glide", "Glide", HostParamKind::Fixed, static_cast<int>(Setting::GlideTime)});
         for (int i = 0; i < kNumKnobs; ++i) v.push_back({"k" + std::to_string(i + 1), "K" + std::to_string(i + 1), HostParamKind::Knob, i});
         for (int i = 0; i < kNumMorphs; ++i) v.push_back({"morph" + std::to_string(i + 1), "Morph" + std::to_string(i + 1), HostParamKind::Morph, i});
+        for (int i = 0; i < kFxCount; ++i) {
+            const FxInfo& f = fxInfo(static_cast<Fx>(i));
+            v.push_back({f.hostId, f.hostName, HostParamKind::Effect, static_cast<int>(settingOf(static_cast<Fx>(i)))});
+        }
         for (size_t i = 0; i < v.size(); ++i) v[i].version = static_cast<int>(i) + 1;
         return v;
     }();

@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "effects.h"
 #include "engine.h"
 
 namespace sqn {
@@ -96,6 +97,10 @@ enum class Setting : uint8_t {
     PatchGainDb,  // level normalization of the preset (sqn_levels writes it); not a host parameter, the user's master stays free
     Scale, ScaleRoot,  // Note-Index role: index into the scale table (scale.h, 0 = chromatic) and key root (pitch class 0..11, 0 = C)
     Limiter,  // output limiter 1 = on (default), 0 = off (SPEC 1.0.8); patch setting, not a host parameter
+    // Effects (SPEC-effekte): the same order as sqn::Fx (effects.h), appended at the end. All host parameters (appended after the morphs).
+    ChorusOn, ChorusMix, ChorusRate, ChorusDepth,
+    DelayOn, DelayMix, DelaySync, DelayTimeMs, DelayNote, DelayFeedback, DelayPingPong, DelayLowCut, DelayHighCut,
+    ReverbOn, ReverbMix, ReverbDecay, ReverbDamping, ReverbPredelay, ReverbQuality,
     Count
 };
 inline constexpr int kSettingCount = static_cast<int>(Setting::Count);
@@ -106,6 +111,11 @@ struct SettingInfo {
     bool integer;  // values are rounded to whole numbers
 };
 const SettingInfo& settingInfo(Setting s);
+// The effect settings (ChorusOn .. ReverbQuality) are the sqn::Fx controls in the same order.
+inline constexpr int kFirstEffectSetting = static_cast<int>(Setting::ChorusOn);
+inline bool isEffectSetting(Setting s) { return static_cast<int>(s) >= kFirstEffectSetting; }
+inline constexpr Fx effectOf(Setting s) { return static_cast<Fx>(static_cast<int>(s) - kFirstEffectSetting); }
+inline constexpr Setting settingOf(Fx f) { return static_cast<Setting>(static_cast<int>(f) + kFirstEffectSetting); }
 
 // Free text about the patch (file format `meta`). Never executed. No command edits it yet; a SetPatch (file load,
 // preset) carries it. Limits: kMax*Chars below, at most kMaxTags tags.
@@ -149,6 +159,8 @@ struct XyDoc {
 // The patch needs file format 2 (SPEC-patchformat 5): a morph node, or a pad that differs from the default.
 struct Document;
 bool usesNodes(const Document& d);
+// The patch needs file format 3 (SPEC-patchformat 5): some effect setting differs from its default.
+bool usesEffects(const Document& d);
 
 // Position of a node in the patch canvas (package 8, SPEC-oberflaeche section 6c). Logical canvas units, not pixels; the view's zoom and
 // scroll are not part of the patch. A node without an entry sits at its default place (graph.h defaultNodePos). Slots are addressed by

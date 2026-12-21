@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-F010: Datei ist neuer als SQN
 
-**Meldung:** Die Datei hat die Format-Version 3, diese SQN-Version versteht bis 2
+**Meldung:** Die Datei hat die Format-Version 4, diese SQN-Version versteht bis 3
 
 ## Was ist passiert
 
@@ -17,6 +17,6 @@ Aktualisiere SQN auf die neueste Version.
 
 ## Beispiel
 
-Die Format-Version 3
+Die Format-Version 4
 
 [Alle Fehler](index.md)

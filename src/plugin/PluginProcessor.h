@@ -26,6 +26,10 @@ public:
     juce::String getText (float norm, int maxLen) const override;
     float getValueForText (const juce::String& text) const override;
     float getDefaultValue() const override { return defaultNorm.load (std::memory_order_relaxed); }
+    // Switches and choices (effect on/off, note value, quality) are steps for the host, so it can show a switch or a list.
+    int getNumSteps() const override;
+    bool isDiscrete() const override { return getNumSteps() != juce::AudioProcessor::getDefaultNumParameterSteps(); }
+    bool isBoolean() const override { return getNumSteps() == 2; }
 
     float realFromNorm (float norm) const
     {
@@ -69,7 +73,9 @@ public:
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    // The effects' tail (reverb, delay feedback), from the current settings: the host keeps rendering after the last note so an
+    // offline bounce does not cut it. 0 with all effects off. Atomics only: any thread.
+    double getTailLengthSeconds() const override { return synth_.effectsTailSeconds(); }
     int getNumPrograms() override { return 1; }  // some hosts dislike zero programs
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}

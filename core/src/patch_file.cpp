@@ -479,9 +479,9 @@ std::string versionText(const Value& v) { return v.type == Type::Number ? v.text
 
 }  // namespace
 
-// 1 -> 2 changes nothing: version 2 is version 1 plus optional fields (SPEC-patchformat 5), so only the number goes up.
+// 1 -> 2 and 2 -> 3 change nothing: each version is the one before plus optional fields (SPEC-patchformat 5), so only the number goes up.
 const std::vector<Migration>& builtinMigrations() {
-    static const std::vector<Migration> table = {{1, [](json::Value&) { return true; }}};
+    static const std::vector<Migration> table = {{1, [](json::Value&) { return true; }}, {2, [](json::Value&) { return true; }}};
     return table;
 }
 
@@ -492,7 +492,7 @@ std::string serializePatch(const Document& d) {
     textField(o, 1, "format", "sqn-patch");
     // The smallest version that can say it: 2 only with morph nodes or a pad that is not the default, so old presets stay
     // byte-identical and a patch without nodes still opens in older programs.
-    indent(o, 1), key(o, "formatVersion"), o += std::to_string(usesNodes(d) || !d.macroBindings.empty() ? 2 : 1) + ",\n";
+    indent(o, 1), key(o, "formatVersion"), o += std::to_string(usesEffects(d) ? 3 : (usesNodes(d) || !d.macroBindings.empty() ? 2 : 1)) + ",\n";
     indent(o, 1), key(o, "languageVersion"), o += std::to_string(kPatchLanguageVersion) + ",\n";
     textField(o, 1, "name", d.name);
     if (!d.meta.empty()) {
@@ -525,11 +525,16 @@ std::string serializePatch(const Document& d) {
         indent(o, 1), o += "},\n";
     }
     indent(o, 1), key(o, "settings"), o += "{\n";
-    // `limiter` is written only when it is off (SPEC 1.0.8): files with the limiter on, the default, stay byte-identical to
-    // what older versions wrote, so existing presets and archive patches do not change.
+    // `limiter` is written only when it is off (SPEC 1.0.8), the effect settings only when they differ from their default
+    // (SPEC-effekte): files without them stay byte-identical to what older versions wrote, so existing presets and archive
+    // patches do not change.
     std::vector<int> written;
-    for (int i = 0; i < kSettingCount; ++i)
-        if (!(static_cast<Setting>(i) == Setting::Limiter && d.settings[static_cast<size_t>(i)] >= 0.5)) written.push_back(i);
+    for (int i = 0; i < kSettingCount; ++i) {
+        const Setting st = static_cast<Setting>(i);
+        if (st == Setting::Limiter && d.settings[static_cast<size_t>(i)] >= 0.5) continue;
+        if (isEffectSetting(st) && d.settings[static_cast<size_t>(i)] == settingInfo(st).def) continue;
+        written.push_back(i);
+    }
     for (size_t n = 0; n < written.size(); ++n) {
         const int i = written[n];
         indent(o, 2);

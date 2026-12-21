@@ -118,8 +118,9 @@ enum ChangeMask : uint32_t {
     ChangeStatus = 64,  // the compile status (errors, fallback, published) differs
     ChangeMorphs = 128, // a morph position or the pad position (values only, like knobs: no recompile)
     ChangeNodes = 256,  // a morph node or the pad as a whole (recompile)
-    ChangeLayout = 512, // a canvas node position (no recompile, no effect on the sound)
-    ChangeAll = 1023,  // (ChangeBindings also covers macro bindings)
+    ChangeEffects = 512,  // an effect setting (chorus, delay, reverb): values only, like knobs: no recompile
+    ChangeLayout = 1024, // a canvas node position (no recompile, no effect on the sound)
+    ChangeAll = 2047,  // (ChangeBindings also covers macro bindings)
 };
 uint32_t changeMask(const Command& cmd);
 

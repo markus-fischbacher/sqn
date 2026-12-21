@@ -62,11 +62,13 @@ public:
     juce::String rangeLabelText() const { return range.getText(); }  // tests: "← M1 name" when bound
     juce::String automationHint() { return range.getTooltip(); }  // tests: the note on a bound row, empty otherwise
     void moveBand (float lo, float hi);  // what dragging the band does, as one command
-    int preferredHeight() const { return kHeight + (boundMacro >= 0 ? RangeBand::kHeight : 0); }
+    int preferredHeight() const { return kHeight + (boundMacro >= 0 ? RangeBand::kHeight + kHintHeight : 0); }
+    juce::String automationHintText() const { return hint.isVisible() ? hint.getText() : juce::String(); }  // tests: the visible note
     juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
     juce::ComboBox* comboBox() { return choices_ ? &combo : nullptr; }  // tests
     sqn::Setting settingId() const { return setting; }
     static constexpr int kHeight = 28;
+    static constexpr int kHintHeight = 14;
 
 private:
     void applyTheme();
@@ -79,7 +81,7 @@ private:
     int boundMacro = -1;
     std::function<void (const sqn::CommandResult&)> reportErrorFn;
     juce::String baseText, unit;
-    juce::Label label, range;
+    juce::Label label, range, hint;
     juce::Slider slider_;
     NoWheelComboBox combo;
     RangeBand band;
@@ -188,6 +190,7 @@ public:
     void refresh();
     void retext();  // the language changed
     SettingControl* setting (sqn::Setting s) { for (auto* c : controls) if (c->settingId() == s) return c; return nullptr; }  // tests
+    juce::String controlLabel (sqn::Setting s) { auto* c = setting (s); return c != nullptr ? c->labelText() : juce::String(); }  // the name in the status line
     int numControls() const { return controls.size(); }
     void resized() override;
     void lookAndFeelChanged() override { applyTheme(); }

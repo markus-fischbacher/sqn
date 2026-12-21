@@ -172,7 +172,13 @@ SqnProcessor::SqnProcessor()
     {
         knobBound_[static_cast<size_t> (k)].store (-1, std::memory_order_relaxed);
         ignoredCount_[static_cast<size_t> (k)].store (0, std::memory_order_relaxed);
-        ownWrite_[static_cast<size_t> (k)].store (false, std::memory_order_relaxed);
+        ownWrite_[static_cast<size_t> (k)].store (std::nanf (""), std::memory_order_relaxed);
+    }
+    for (int f = 0; f < sqn::kFxCount; ++f)
+    {
+        fxBound_[static_cast<size_t> (f)].store (-1, std::memory_order_relaxed);
+        fxIgnoredCount_[static_cast<size_t> (f)].store (0, std::memory_order_relaxed);
+        fxOwnWrite_[static_cast<size_t> (f)].store (std::nanf (""), std::memory_order_relaxed);
     }
     events_.reserve (4096);
     synth_.attachExchange (&exchange_);
@@ -223,18 +229,29 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         {
             case sqn::HostParamKind::Macro: synth_.setMacro (p.spec.index, v); break;
             case sqn::HostParamKind::Knob:
+            {
                 synth_.setKnob (p.spec.index, v);  // a bound knob ignores it in the engine: the macro wins
-                if (knobBound_[static_cast<size_t> (p.spec.index)].load (std::memory_order_relaxed) >= 0
-                    && ! ownWrite_[static_cast<size_t> (p.spec.index)].exchange (false, std::memory_order_relaxed))
-                    ignoredCount_[static_cast<size_t> (p.spec.index)].fetch_add (1, std::memory_order_relaxed);
+                const auto ki = static_cast<size_t> (p.spec.index);
+                const bool own = std::abs (ownWrite_[ki].exchange (std::nanf (""), std::memory_order_relaxed) - norm) < 1.0e-6f;  // always consumed, bound or not
+                if (knobBound_[ki].load (std::memory_order_relaxed) >= 0 && ! own)
+                    ignoredCount_[ki].fetch_add (1, std::memory_order_relaxed);
                 break;
+            }
             case sqn::HostParamKind::Fixed:
                 if (p.spec.index == static_cast<int> (sqn::Setting::MasterGainDb))
                     synth_.setMasterGainDb (v);
                 else if (p.spec.index == static_cast<int> (sqn::Setting::GlideTime))
                     synth_.setGlideTime (v);
                 break;
-            case sqn::HostParamKind::Effect: synth_.setEffect (sqn::effectOf (static_cast<sqn::Setting> (p.spec.index)), v); break;
+            case sqn::HostParamKind::Effect:
+            {
+                const auto fx = static_cast<size_t> (sqn::effectOf (static_cast<sqn::Setting> (p.spec.index)));
+                synth_.setEffect (sqn::effectOf (static_cast<sqn::Setting> (p.spec.index)), v);  // a bound control ignores it in the engine: the macro wins
+                const bool own = std::abs (fxOwnWrite_[fx].exchange (std::nanf (""), std::memory_order_relaxed) - norm) < 1.0e-6f;
+                if (fxBound_[fx].load (std::memory_order_relaxed) >= 0 && ! own)
+                    fxIgnoredCount_[fx].fetch_add (1, std::memory_order_relaxed);
+                break;
+            }
             case sqn::HostParamKind::Morph: synth_.setMorph (p.spec.index, v); break;
             case sqn::HostParamKind::SlotOn: synth_.setSlotBypassBit (p.spec.index, norm < 0.5f); break;  // fades in the Synth, lock-free
             case sqn::HostParamKind::Xy: synth_.setXy (p.spec.index, v); break;
@@ -360,7 +377,9 @@ float SqnProcessor::documentNorm (const SqnParam& p) const
 void SqnProcessor::setHostValue (SqnParam& p, float norm)
 {
     if (p.spec.kind == sqn::HostParamKind::Knob && std::abs (p.get() - norm) > 1.0e-6f)
-        ownWrite_[static_cast<size_t> (p.spec.index)].store (true, std::memory_order_relaxed);  // our write, not automation
+        ownWrite_[static_cast<size_t> (p.spec.index)].store (norm, std::memory_order_relaxed);  // our write, not automation
+    else if (p.spec.kind == sqn::HostParamKind::Effect && std::abs (p.get() - norm) > 1.0e-6f)
+        fxOwnWrite_[static_cast<size_t> (sqn::effectOf (static_cast<sqn::Setting> (p.spec.index)))].store (norm, std::memory_order_relaxed);
     if (editDepth_ > 0)
     {
         if (! p.gestureOpen)
@@ -418,6 +437,13 @@ void SqnProcessor::updateKnobBindings()
             bound[static_cast<size_t> (b.knob)] = b.macro;
     for (size_t k = 0; k < bound.size(); ++k)
         knobBound_[k].store (bound[k], std::memory_order_relaxed);
+    std::array<int, sqn::kFxCount> fxBound;
+    fxBound.fill (-1);
+    for (const auto& b : session_.document().fxMacroBindings)
+        if (b.fx >= 0 && b.fx < sqn::kFxCount)
+            fxBound[static_cast<size_t> (b.fx)] = b.macro;
+    for (size_t f = 0; f < fxBound.size(); ++f)
+        fxBound_[f].store (fxBound[f], std::memory_order_relaxed);
 }
 
 // Message thread: a counted host move of a bound knob becomes one status message per knob and 2 s.
@@ -436,7 +462,20 @@ void SqnProcessor::serviceIgnoredAutomation (double nowMs)
             continue;  // inside the pause: dropped; a burst that goes on is reported at its next move after the pause
         lastIgnoredShown_[k] = nowMs;
         if (onAutomationIgnored)
-            onAutomationIgnored (static_cast<int> (k), macro);
+            onAutomationIgnored (false, static_cast<int> (k), macro);
+    }
+    for (size_t f = 0; f < fxIgnoredCount_.size(); ++f)
+    {
+        const auto c = fxIgnoredCount_[f].load (std::memory_order_relaxed);
+        if (c == fxSeenIgnored_[f])
+            continue;
+        fxSeenIgnored_[f] = c;
+        const int macro = fxBound_[f].load (std::memory_order_relaxed);
+        if (macro < 0 || (fxLastShown_[f] > 0.0 && nowMs - fxLastShown_[f] < kIgnoredAutomationIntervalMs))
+            continue;
+        fxLastShown_[f] = nowMs;
+        if (onAutomationIgnored)
+            onAutomationIgnored (true, static_cast<int> (f), macro);
     }
 }
 

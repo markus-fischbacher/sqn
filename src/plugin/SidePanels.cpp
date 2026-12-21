@@ -51,6 +51,7 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
     range.setJustificationType (juce::Justification::centredRight);
     range.setMinimumHorizontalScale (0.6f);
     addChildComponent (range);
+    addChildComponent (hint);
     addChildComponent (band);
     band.onBegin = [this] { proc.beginEdit(); };
     band.onEnd = [this] { proc.endEdit(); };
@@ -185,6 +186,8 @@ void SettingControl::applyTheme()
     label.setColour (juce::Label::textColourId, col::dim());
     range.setFont (labelFont());
     range.setColour (juce::Label::textColourId, col::dim());
+    hint.setFont (labelFont());
+    hint.setColour (juce::Label::textColourId, col::dim());
 }
 
 void SettingControl::refresh()
@@ -207,6 +210,7 @@ void SettingControl::refresh()
                 band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
                 range.setText (juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + macroTitle (b.macro), juce::dontSendNotification);
                 range.setTooltip (paused);
+                hint.setText (paused, juce::dontSendNotification);  // visible on the row, not only a tooltip
                 const auto tip = tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused;
                 combo.setTooltip (tip);
                 slider_.setTooltip (tip);
@@ -215,6 +219,7 @@ void SettingControl::refresh()
     {
         range.setText ({}, juce::dontSendNotification);
         range.setTooltip ({});
+        hint.setText ({}, juce::dontSendNotification);
         combo.setTooltip (baseText);
         applyTexts();
     }
@@ -226,6 +231,7 @@ void SettingControl::refresh()
         slider_.setValue (v, juce::dontSendNotification);
     range.setVisible (boundMacro >= 0);
     band.setVisible (boundMacro >= 0);
+    hint.setVisible (boundMacro >= 0);
     if (wasBound != boundMacro)
         resized();
 }
@@ -235,6 +241,7 @@ void SettingControl::resized()
     auto r = getLocalBounds();
     if (boundMacro >= 0)
     {
+        hint.setBounds (r.removeFromBottom (kHintHeight));
         band.setBounds (r.removeFromBottom (RangeBand::kHeight));
         range.setBounds (r.removeFromRight (96));
     }

@@ -39,7 +39,7 @@ Was die Tests nicht erreichen: echtes Aussehen, Tastatur und Fokus im Host, Maus
 | 3.1 | Rechtsklick auf einen Regler, an ein Macro binden | Regler ist gebunden, die Bindung ist sichtbar | | |
 | 3.2 | Macro-Lernen: Regler wählen, dann Macro bewegen | Der Regler wird an das bewegte Macro gebunden | | |
 | 3.3 | Gebundenen Regler ansehen | Bereichsbalken zeigt den Bereich; Hinweis zum gesteuerten Regler (das Macro hat Vorrang) | | |
-| 3.4 | Gebundenen Regler automatisieren (Live) | Hinweis „Automation ruht“ erscheint | | |
+| 3.4 | Gebundenen Regler automatisieren (Live) | Hinweis „Automation ruht, solange M1 steuert.“ steht sichtbar unter der Zeile des Reglers; bewegt die Automation den Regler, erscheint zusätzlich (höchstens alle 2 s) die Meldung „K1: Automation ruht, solange M1 steuert.“ in der Statuszeile (gilt auch für gebundene Effekt-Regler) | | |
 | 3.5 | Leerer Start: Vorlagen-Auswahl | Vorlage wählen lädt den passenden Patch, Klang ist sofort da | | |
 | 3.6 | Statusanzeige je Slot, Formel mit Fehler tippen und beheben | Status wechselt zwischen ok und Fehler, Fehler mit ID und Hilfeseite | | |
 | 3.7 | Tab „Morph“: Morph-Regler und XY-Pad bewegen, Automation in Live | Klang ändert sich glatt, kein Knacken, Regler folgt der Automation | | |

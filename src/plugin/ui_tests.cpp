@@ -614,7 +614,7 @@ void simpleViewTests()
             CHECK (hk1 != nullptr && hk2 != nullptr);
             auto oldCb = proc.onAutomationIgnored;
             int shown = 0, lastKnob = -1, lastMacro = -1;
-            proc.onAutomationIgnored = [&] (int knob, int macro) { ++shown; lastKnob = knob; lastMacro = macro; oldCb (knob, macro); };
+            proc.onAutomationIgnored = [&] (bool effect, int knob, int macro) { if (! effect) { ++shown; lastKnob = knob; lastMacro = macro; } oldCb (effect, knob, macro); };
             auto block = [&]
             {
                 juce::AudioBuffer<float> b (2, 128);
@@ -852,10 +852,49 @@ void simpleViewTests()
         CHECK (decay->isBound() && decay->boundMacroIndex() == 2 && decay->rangeBand().isVisible() && ! decay->slider()->isEnabled());
         CHECK (decay->rangeLabelText().contains ("M3") && decay->rangeLabelText().contains ("Space"));
         CHECK (decay->automationHint() == tr (Text::param_automation_paused, { { "macro", "M3 Space" } }));
+        CHECK (decay->automationHintText() == decay->automationHint() && other->automationHintText().isEmpty());  // visible on the row
         CHECK (decay->slider()->getTooltip().contains (decay->automationHint()) && decay->rangeBand().getTooltip().contains (decay->automationHint()));
-        CHECK (decay->preferredHeight() == ui::SettingControl::kHeight + ui::RangeBand::kHeight && fx.getHeight() == baseHeight + ui::RangeBand::kHeight && fx.getHeight() == fx.preferredHeight());
+        CHECK (decay->preferredHeight() == ui::SettingControl::kHeight + ui::RangeBand::kHeight + ui::SettingControl::kHintHeight && fx.getHeight() == baseHeight + ui::RangeBand::kHeight + ui::SettingControl::kHintHeight && fx.getHeight() == fx.preferredHeight());
         CHECK (! other->isBound() && other->slider()->isEnabled() && ! other->rangeBand().isVisible() && other->automationHint().isEmpty());
         CHECK (decay->slider()->getBounds().getBottom() <= decay->rangeBand().getY() && decay->rangeBand().getBottom() <= decay->getHeight());
+        {
+            // host automation of the bound effect control is ignored and says so once per burst (2 s), like a knob
+            SqnParam* hd = nullptr;
+            for (auto* hp : proc.hostParams())
+                if (hp->spec.kind == sqn::HostParamKind::Effect && hp->spec.index == static_cast<int> (sqn::Setting::ReverbDecay))
+                    hd = hp;
+            CHECK (hd != nullptr);
+            auto oldCb = proc.onAutomationIgnored;
+            int shown = 0, lastIndex = -1, lastMacro = -1;
+            proc.onAutomationIgnored = [&] (bool effect, int index, int macro) { if (effect) { ++shown; lastIndex = index; lastMacro = macro; } oldCb (effect, index, macro); };
+            auto block = [&]
+            {
+                juce::AudioBuffer<float> b (2, 128);
+                juce::MidiBuffer m;
+                proc.processBlock (b, m);
+            };
+            block();
+            proc.serviceIgnoredAutomation (juce::Time::getMillisecondCounterHiRes() + 1000.0);
+            shown = 0;
+            const double t0 = juce::Time::getMillisecondCounterHiRes() + 100000.0;
+            if (hd != nullptr)
+            {
+                hd->setValueNotifyingHost (0.9f);
+                block();
+                proc.serviceIgnoredAutomation (t0);
+                CHECK (shown == 1 && lastIndex == fxIndex && lastMacro == 2);
+                CHECK (ed.statusText().contains ("M3"));
+                hd->setValueNotifyingHost (0.2f);
+                block();
+                proc.serviceIgnoredAutomation (t0 + 500.0);
+                CHECK (shown == 1);
+                hd->setValueNotifyingHost (0.6f);
+                block();
+                proc.serviceIgnoredAutomation (t0 + 2500.0);
+                CHECK (shown == 2);
+            }
+            proc.onAutomationIgnored = oldCb;
+        }
         shot (ed, "effects-macro-bound");
         layoutProblems (ed, "effects-macro-bound", 800, 500);
         ed.setSize (960, 600);

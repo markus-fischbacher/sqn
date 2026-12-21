@@ -108,7 +108,7 @@ public:
     // Host automation that tries to move a knob while a macro controls it (the macro wins, SPEC-oberflaeche section 3). The audio thread only
     // bumps a per-knob atomic counter; the message thread (timer, or a test) turns it into at most one onAutomationIgnored call per knob
     // and 2 s. Message thread only.
-    std::function<void (int knob, int macro)> onAutomationIgnored;
+    std::function<void (bool effect, int index, int macro)> onAutomationIgnored;  // index: knob 0..63, or the sqn::Fx of an effect control
     void serviceIgnoredAutomation (double nowMs);
     void serviceIgnoredAutomation() { serviceIgnoredAutomation (juce::Time::getMillisecondCounterHiRes()); }
     static constexpr double kIgnoredAutomationIntervalMs = 2000.0;
@@ -163,12 +163,18 @@ private:
     std::vector<float> lastNorm_;  // audio thread only: last value handed to the Synth
     // Bound knobs and ignored host moves: knobBound_ (macro index or -1) is written by the message thread when the document changes and
     // read by the audio thread; ignoredCount_ counts host moves of a bound knob (audio thread), seenIgnored_ and lastIgnoredShown_ are message thread.
-    // ownWrite_: the message thread is about to write the host value itself (undo, load), which is no automation.
+    // ownWrite_: the host value the message thread wrote itself (undo, load) is no automation; matched by value, so a stale entry cannot swallow a real move.
     std::array<std::atomic<int>, sqn::kNumKnobs> knobBound_;
     std::array<std::atomic<uint32_t>, sqn::kNumKnobs> ignoredCount_;
-    std::array<std::atomic<bool>, sqn::kNumKnobs> ownWrite_;
+    std::array<std::atomic<float>, sqn::kNumKnobs> ownWrite_;  // the norm the message thread wrote itself (NaN = none)
     std::array<uint32_t, sqn::kNumKnobs> seenIgnored_ {};
     std::array<double, sqn::kNumKnobs> lastIgnoredShown_ {};
+    // The same for the effect controls (bound per effect, indexed by sqn::Fx).
+    std::array<std::atomic<int>, sqn::kFxCount> fxBound_;
+    std::array<std::atomic<uint32_t>, sqn::kFxCount> fxIgnoredCount_;
+    std::array<std::atomic<float>, sqn::kFxCount> fxOwnWrite_;
+    std::array<uint32_t, sqn::kFxCount> fxSeenIgnored_ {};
+    std::array<double, sqn::kFxCount> fxLastShown_ {};
     void updateKnobBindings();
     std::vector<sqn::MidiEvent> events_;
     std::atomic<float> peak_ { 0.0f };

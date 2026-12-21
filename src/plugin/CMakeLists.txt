@@ -3,7 +3,7 @@ include(${PROJECT_SOURCE_DIR}/cmake/SqnResignBundle.cmake)
 
 # Plug-in formats: AU exists only on macOS. Windows builds VST3 and the standalone app.
 if(APPLE)
-    set(SQN_FORMATS ${SQN_FORMATS})
+    set(SQN_FORMATS VST3 AU Standalone)
 else()
     set(SQN_FORMATS VST3 Standalone)
 endif()
@@ -154,9 +154,10 @@ endif()
 # Test tooling must not ship: the plugin binaries of a build without SQN_DEV_TOOLS contain none of the test window (a scan for its
 # marker strings). With the option ON the same scan must find them, which proves the scan itself works.
 if(Python3_Interpreter_FOUND)
-    set(SQN_GUARD_BUNDLES "$<TARGET_BUNDLE_DIR:sqn_plugin_VST3>")
     if(APPLE)
-        list(APPEND SQN_GUARD_BUNDLES "$<TARGET_BUNDLE_DIR:sqn_plugin_AU>")
+        set(SQN_GUARD_BUNDLES "$<TARGET_BUNDLE_DIR:sqn_plugin_VST3>" "$<TARGET_BUNDLE_DIR:sqn_plugin_AU>")
+    else()  # Windows: no bundle dir, scan the folders of the built binaries (the VST3's Contents/x86_64-win and the standalone's)
+        set(SQN_GUARD_BUNDLES "$<TARGET_FILE_DIR:sqn_plugin_VST3>" "$<TARGET_FILE_DIR:sqn_plugin_Standalone>")
     endif()
     add_test(NAME sqn_dev_tools_guard
         COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_dev_tools_absent.py

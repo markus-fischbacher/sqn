@@ -4,6 +4,7 @@ namespace ui
 {
 namespace
 {
+constexpr float kMarkerStrength[sqn::kLiveMaxVoices] = { 1.0f, 0.6f, 0.4f, 0.28f };  // newest voice brightest, older ones dimmer
 Text titleText (sqn::Role r)
 {
     switch (r)
@@ -62,6 +63,101 @@ Text yUnit (sqn::Role r)
 CurveView::CurveView (SqnProcessor& p, sqn::curves::CurveSource& s, sqn::SlotId slot) : proc (p), source (s), id (slot)
 {
     setRepaintsOnMouseActivity (false);
+}
+
+bool CurveView::hasTimeMarkers() const
+{
+    return cur.valid && (cur.role == sqn::Role::Pitch || cur.role == sqn::Role::Amp || cur.role == sqn::Role::Gate || cur.role == sqn::Role::NoteIndex);
+}
+
+void CurveView::syncLive()
+{
+    const bool want = animateCurvesSetting() && isShowing();
+    if (want && ! isTimerRunning())
+        startTimerHz (30);
+    else if (! want)
+    {
+        stopTimer();
+        if (live.count > 0 || glowLevel > 0.0f)
+        {
+            live = {};
+            glowLevel = 0.0f;
+            repaint();
+        }
+    }
+}
+
+void CurveView::applyLive (const sqn::LiveState& s)
+{
+    const bool had = live.count > 0;
+    live = s;
+    float level = 0.0f;
+    for (uint32_t i = 0; i < live.count; ++i)
+        level = juce::jmax (level, live.voice[i].level);
+    glowLevel = level;
+    if (live.count > 0 || had)  // nothing sounds and nothing was drawn: no repaint at all
+        repaint();
+}
+
+void CurveView::tickLive()
+{
+    if (! animateCurvesSetting() || ! isShowing())
+    {
+        syncLive();
+        return;
+    }
+    ++ticks;
+    sqn::LiveState s;
+    if (proc.liveSnapshot().read (s))
+        applyLive (s);
+}
+
+float CurveView::xFor (const sqn::LiveVoice& v, float back) const
+{
+    const float perSecond = static_cast<float> (sqn::curves::kBpm / 60.0);
+    if (v.gate != 0)
+        return juce::jlimit (0.0f, sqn::curves::kHeldBeats - 0.01f, (v.t - back) * perSecond);
+    return sqn::curves::kHeldBeats + (v.tOff - back) * perSecond;
+}
+
+float CurveView::curveYAt (float x) const
+{
+    const bool stairs = cur.role == sqn::Role::Gate || cur.role == sqn::Role::NoteIndex;
+    for (int i = 0; i + 1 < sqn::curves::kPoints; ++i)
+    {
+        const auto a = static_cast<size_t> (i), b = a + 1;
+        if (x <= cur.x[b])
+        {
+            if (stairs)
+                return cur.y[a];
+            const float span = cur.x[b] - cur.x[a];
+            return span > 0.0f ? cur.y[a] + (cur.y[b] - cur.y[a]) * juce::jlimit (0.0f, 1.0f, (x - cur.x[a]) / span) : cur.y[b];
+        }
+    }
+    return cur.y[sqn::curves::kPoints - 1];
+}
+
+std::vector<CurveView::Marker> CurveView::markers()
+{
+    std::vector<Marker> out;
+    curve();
+    if (! hasTimeMarkers() || ! animateCurvesSetting())
+        return out;
+    for (uint32_t i = 0; i < live.count && i < sqn::kLiveMaxVoices; ++i)
+    {
+        const auto& v = live.voice[i];
+        const float x = xFor (v, 0.0f);
+        if (x > cur.xMax)  // the voice is past the end of the example curve
+            continue;
+        Marker m;
+        m.x = x;
+        m.y = curveYAt (x);
+        m.pos = pointForAxis (m.x, m.y);
+        m.strength = kMarkerStrength[i];
+        m.gate = v.gate != 0;
+        out.push_back (m);
+    }
+    return out;
 }
 
 int CurveView::slotIndex() const { return proc.session().document().slotIndex (id); }
@@ -203,7 +299,7 @@ void CurveView::paint (juce::Graphics& g)
 
         {
             juce::Graphics::ScopedSaveState state (g);
-            g.reduceClipRegion (pl.expanded (0.0f, 2.0f).toNearestInt());
+            g.reduceClipRegion (pl.expanded (6.0f, 6.0f).toNearestInt());
             const bool stairs = cur.role == sqn::Role::Gate || cur.role == sqn::Role::NoteIndex;
             const float alpha = cur.fallback ? 0.45f : 1.0f;
             if (cur.hasGhost)
@@ -220,13 +316,51 @@ void CurveView::paint (juce::Graphics& g)
                 g.fillEllipse (m.x - 2.5f, m.y - 2.5f, 5.0f, 5.0f);
             }
             const auto path = pathFor (cur.y, stairs);
+            // A voice sounds and this curve has no running dot (Osc, Shaper, Filter): the whole curve glows, brighter with the level.
+            const float live01 = hasTimeMarkers() || ! animateCurvesSetting() ? 0.0f : glowLevel;
             if (glowStrength() > 0.001f)  // a soft halo around the line (the box halo above is the cached image)
             {
-                g.setColour (signal.withAlpha (0.22f * glowStrength() * alpha));
-                g.strokePath (path, juce::PathStrokeType (theme().curveWidth * 2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.setColour (signal.withAlpha ((0.22f + 0.5f * live01) * glowStrength() * alpha));
+                g.strokePath (path, juce::PathStrokeType (theme().curveWidth * (2.6f + 1.4f * live01), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             }
-            g.setColour (signal.withAlpha (alpha));
+            g.setColour (signal.interpolatedWith (col::text(), 0.55f * live01).withAlpha (alpha));  // glow "Aus": the line itself gets brighter
             g.strokePath (path, juce::PathStrokeType (theme().curveWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+            if (hasTimeMarkers() && live.count > 0 && animateCurvesSetting())
+            {
+                const float gs = glowStrength();
+                const float perSecond = 0.03f;  // trail: eight points, 30 ms apart
+                for (uint32_t vi = 0; vi < live.count && vi < sqn::kLiveMaxVoices; ++vi)
+                {
+                                    const auto& v = live.voice[vi];
+                    const float st = kMarkerStrength[vi];
+                    if (xFor (v, 0.0f) > cur.xMax)
+                        continue;
+                    for (int k = 7; k >= 1; --k)  // the trail first, oldest and faintest at the back
+                    {
+                        const float x = xFor (v, perSecond * static_cast<float> (k));
+                        if (x < cur.xMin || x > cur.xMax)
+                            continue;
+                        const auto q = pointForAxis (x, curveYAt (x));
+                        const float f = 1.0f - static_cast<float> (k) / 8.0f;
+                        const float r = 1.0f + 2.5f * f;
+                        g.setColour (signal.withAlpha (0.45f * f * st * alpha));
+                        g.fillEllipse (q.x - r, q.y - r, 2.0f * r, 2.0f * r);
+                    }
+                    const float x = xFor (v, 0.0f);
+                    const auto m = pointForAxis (x, curveYAt (x));
+                    const float r = 3.0f + 1.5f * st;
+                    if (gs > 0.001f)  // the glow of the dot: two soft discs (glow "Aus" draws the plain dot only)
+                    {
+                        g.setColour (signal.withAlpha (0.16f * gs * st));
+                        g.fillEllipse (m.x - r * 3.2f, m.y - r * 3.2f, r * 6.4f, r * 6.4f);
+                        g.setColour (signal.withAlpha (0.30f * gs * st));
+                        g.fillEllipse (m.x - r * 1.9f, m.y - r * 1.9f, r * 3.8f, r * 3.8f);
+                    }
+                    g.setColour (signal.interpolatedWith (col::text(), 0.7f).withAlpha (juce::jlimit (0.35f, 1.0f, st + 0.2f)));
+                    g.fillEllipse (m.x - r, m.y - r, 2.0f * r, 2.0f * r);
+                }
+            }
         }
 
         for (int i = 0; i < static_cast<int> (cur.handles.size()); ++i)
@@ -364,6 +498,8 @@ juce::String CurveView::getTooltip()
     auto t = tr (Text::curve_tooltip, { { "n", juce::String (cur.slot + 1) }, { "what", tr (whatText (cur.role)) } });
     if (cur.fallback)
         t << "\n" << tr (Text::curve_fallback);
+    if (animateCurvesSetting())
+        t << "\n" << tr (Text::curve_live_note);
     return t;
 }
 }

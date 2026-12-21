@@ -3318,22 +3318,22 @@ void appTests()
         runBlocks (proc, 188);  // 188 * 256 / 48000 = 1.0027 s = about 2 beats at 120 BPM
         const double b1 = proc.app().beat.load();
         CHECK (std::fabs ((b1 - b0) - 2.0 * 188.0 * 256.0 / 48000.0 / 1.0) < 0.01);  // runs without Start: the internal counter
-        bar.toggleTransport();  // Start: the counter begins at 0 again
+        CHECK (proc.app().transport.running());  // the app opens running
+        CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_stop));
+        bar.toggleTransport();  // Stop: `beat` stands still
+        runBlocks (proc, 2);
+        const double frozen = proc.app().beat.load();
+        runBlocks (proc, 188);
+        CHECK (proc.app().beat.load() == frozen);
+        CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_start));
+        bar.timerTick();
+        CHECK (bar.beatText().startsWith ("Beat "));
+        bar.toggleTransport();  // Start: the counter begins at 0 again and runs
         runBlocks (proc, 1);
         CHECK (proc.app().beat.load() < 0.1);
         runBlocks (proc, 188);
         CHECK (std::fabs (proc.app().beat.load() - 2.0) < 0.05);
         CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_stop));
-        bar.toggleTransport();  // Stop: the counter runs on
-        runBlocks (proc, 94);
-        CHECK (proc.app().beat.load() > 2.9);
-        CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_start));
-        bar.timerTick();
-        CHECK (bar.beatText().startsWith (ui::lang() == sqn::Lang::De ? "Beat " : "Beat "));
-        // a formula that reads beat hears the tempo: slot 3 (Amp) = a ramp over one beat, at 120 BPM
-        bar.toggleTransport();
-        runBlocks (proc, 1);
-        CHECK (proc.app().beat.load() < 0.1);
     }
 
     // MIDI learn: click a control, move a controller, it is stored globally and moves the control; removable.

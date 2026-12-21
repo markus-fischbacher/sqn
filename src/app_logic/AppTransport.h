@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The app's own tempo and transport (there is no DAW): tempo in BPM, start (the beat counter begins again at 0) and stop (the counter keeps
-// running, CLAUDE.md "Engine rules"). The message thread writes, the audio thread reads once per block, all without locks. Plain C++, no JUCE.
+// The app's own tempo and transport (there is no DAW): tempo in BPM, start (the beat counter begins again at 0) and stop (the beat stands still
+// until the next start: in the app there is no DAW, so the "stopped host -> internal counter" rule of CLAUDE.md does not apply). The message thread writes, the audio thread reads once per block, all without locks. Plain C++, no JUCE.
 #pragma once
 #include <algorithm>
 #include <atomic>
@@ -44,7 +44,7 @@ public:
 
 private:
     std::atomic<double> bpm_ { kDefaultBpm };
-    std::atomic<bool> running_ { false };
+    std::atomic<bool> running_ { true };  // the app opens running, so arp presets sound alive at once
     std::atomic<uint32_t> starts_ { 0 };
     uint32_t seenStarts_ = 0;  // audio thread only
 };

@@ -69,6 +69,7 @@ struct HostInfo {
     bool positionKnown = false;
     double beatPosition = 0.0;    // position in beats (quarter notes) of the first sample; only read if positionKnown
     bool playing = false;         // transport running. The host's "recording" flag is never used.
+    bool holdBeat = false;        // the standalone app only: its own transport is stopped, so `beat` stands still (a plugin host never sets this)
     double beatsPerBar = 0.0;     // time signature numerator in quarter beats; 0 = unknown (keep the last/set value)
 };
 
@@ -530,6 +531,7 @@ private:
     // Beat counter: position = beatOrigin_ + beatStep_ * beatCount_ (re-based at a tempo change or a host snap).
     double beatOrigin_ = 0.0, beatStep_ = 120.0 / 60.0 / 48000.0;
     uint64_t beatCount_ = 0;
+    bool beatHeld_ = false;  // HostInfo::holdBeat of the last call
     double bpm_ = 120.0;  // last known tempo
     double beatsPerBar_ = 4.0;
     double dcX_[2] = {0, 0}, dcY_[2] = {0, 0};

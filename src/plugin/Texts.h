@@ -429,7 +429,7 @@ inline constexpr TextEntry kTexts[] = {
     { "app.status_recording_rate", "Die Aufnahme wurde beendet, weil sich die Samplerate des Geräts geändert hat. Gespeichert: {file}", "The recording ended because the device changed its sample rate. Saved: {file}" },
     { "app.status_recording_saved", "Aufnahme gespeichert: {file}", "Recording saved: {file}" },
     { "app.stop", "Stopp", "Stop" },
-    { "app.stop_tooltip", "Hält den Start an. Der Beat-Zähler läuft weiter, damit Pump- und Rhythmus-Formeln nicht stehen bleiben.", "Stops the run. The beat counter keeps running, so pump and rhythm formulas do not freeze." },
+    { "app.stop_tooltip", "Hält den Beat-Zähler an. `beat`, Arpeggios und Rhythmus-Formeln bleiben stehen, bis Du „Start“ drückst.", "Stops the beat counter. `beat`, arpeggios and rhythm formulas stand still until you press Start." },
     { "app.tap", "Tap", "Tap" },
     { "app.tap_tooltip", "Im Takt antippen: Das Tempo ergibt sich aus den letzten Tipps. Nach einer Pause von zwei Sekunden beginnt eine neue Reihe.", "Tap in time: the tempo is taken from the last taps. After a two second pause a new series starts." },
     { "app.tempo_tooltip", "Tempo in Schlägen pro Minute (BPM). Ziehen oder doppelt klicken und eintippen. Das Tempo gilt für Beat, Arpeggios und synchrone Effekte.", "Tempo in beats per minute (BPM). Drag, or double-click and type. The tempo drives beat, arpeggios and synced effects." },

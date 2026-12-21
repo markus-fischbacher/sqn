@@ -229,7 +229,7 @@
     {"name": "beat", "kind": "input", "group": "time", "sig": "beat", "roles": "all",
      "unit": {"de": "Beats (Viertelnoten)", "en": "beats (quarter notes)"}, "range": {"de": "0 und größer", "en": "0 and up"},
      "short": {"de": "Position im Song in Beats. Bei gestopptem Transport zählt ein interner Zähler.", "en": "Position in the song in beats. With the transport stopped an internal counter runs."},
-     "what": {"de": "Damit bindest du einen Klang an das Tempo der DAW, zum Beispiel `mod(beat, 1.0)` für einen Puls pro Beat. Der interne Zähler läuft im letzten bekannten Tempo (ohne bekanntes Tempo 120 BPM).", "en": "This ties a sound to the tempo of the DAW, for example `mod(beat, 1.0)` for one pulse per beat. The internal counter runs at the last known tempo (120 BPM if none is known)."},
+     "what": {"de": "Damit bindest du einen Klang an das Tempo der DAW, zum Beispiel `mod(beat, 1.0)` für einen Puls pro Beat. Der interne Zähler läuft im letzten bekannten Tempo (ohne bekanntes Tempo 120 BPM). In der Standalone-App gibt es keinen Host: Dort hält „Stopp“ den Zähler an, bis „Start“ gedrückt wird.", "en": "This ties a sound to the tempo of the DAW, for example `mod(beat, 1.0)` for one pulse per beat. The internal counter runs at the last known tempo (120 BPM if none is known). The standalone app has no host: there Stop holds the counter until you press Start."},
      "example": {"formula": "1.0 - mod(beat, 1.0)", "role": "Amp", "slot": 1}, "related": ["beat_frac", "bar", "mod"]},
     {"name": "beat_frac", "kind": "input", "group": "time", "sig": "beat_frac", "roles": "all",
      "unit": {"de": "ohne Einheit", "en": "no unit"}, "range": {"de": "0 bis 1", "en": "0 to 1"},

@@ -1093,6 +1093,7 @@ void Synth::process(float* left, float* right, int n, const HostInfo* host, cons
 void Synth::updateTransport(const HostInfo* host) {
     double pos = beatPosition();
     bool rebase = false;
+    beatHeld_ = host && host->holdBeat;
     if (host) {
         if (host->tempoKnown && std::isfinite(host->bpm) && host->bpm >= 1.0 && host->bpm <= 999.0 && host->bpm != bpm_) {
             bpm_ = host->bpm;
@@ -1182,7 +1183,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
     const float barMax = static_cast<float>(beatsPerBar_);
     for (int i = 0; i < n; ++i) {
         // beat, beat_frac and bar come from the double position, so they stay exact after hours of playing.
-        const double b = beatOrigin_ + beatStep_ * static_cast<double>(beatCount_ + static_cast<uint64_t>(i));
+        const double b = beatOrigin_ + beatStep_ * static_cast<double>(beatCount_ + (beatHeld_ ? 0u : static_cast<uint64_t>(i)));
         beat[i] = static_cast<float>(b);
         const double fl = std::floor(b);
         const float f = static_cast<float>(b - fl);
@@ -1191,7 +1192,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
         const float br = static_cast<float>(inBar);
         bar[i] = br < barMax ? br : std::nextafter(barMax, 0.0f);
     }
-    beatCount_ += static_cast<uint64_t>(n);
+    if (!beatHeld_) beatCount_ += static_cast<uint64_t>(n);  // held (app transport stopped): beat stands still
     computeBend(n);
     computeMod(n);
 

@@ -1777,17 +1777,11 @@ void curveLiveTests()
         CHECKM (std::fabs (m[0].x - t * static_cast<float> (sqn::curves::kBpm / 60.0)) < 1e-4f, "row %d: dot x %.4f", r + 1, m[0].x);
         const auto expectPos = view (r).pointForAxis (m[0].x, m[0].y);
         CHECK (std::fabs (m[0].pos.x - expectPos.x) < 0.01f && view (r).plotArea().expanded (1.0f).contains (m[0].pos));
-        // y: the curve's own value at that x (the data the view already has, nothing from the audio thread)
-        float expectY = c.y[sqn::curves::kPoints - 1];
-        for (int i = 0; i + 1 < sqn::curves::kPoints; ++i)
-            if (m[0].x <= c.x[static_cast<size_t> (i + 1)])
-            {
-                const float a = c.y[static_cast<size_t> (i)], b = c.y[static_cast<size_t> (i + 1)];
-                const float span = c.x[static_cast<size_t> (i + 1)] - c.x[static_cast<size_t> (i)];
-                expectY = r == kGate || r == kNoteIdx ? a : a + (b - a) * (m[0].x - c.x[static_cast<size_t> (i)]) / span;
-                break;
-            }
+        // y: the REAL value of this slot in the voice (from the snapshot the audio thread wrote), shaped like the engine uses it
+        const float real = s.voice[0].slot[static_cast<size_t> (r)];
+        const float expectY = r == kGate ? juce::jlimit (0.0f, 1.0f, real) : r == kNoteIdx ? std::round (real) : real;
         CHECKM (std::fabs (m[0].y - expectY) < 1e-4f, "row %d: dot y %.4f expected %.4f", r + 1, m[0].y, expectY);
+        (void) c;
     }
     CHECK (std::fabs (view (kAmp).markers()[0].y - 0.8f) < 1e-3f);  // k5 * gate: the Amp curve is at 0.8 while held
     for (int r : glowRows)
@@ -1816,38 +1810,37 @@ void curveLiveTests()
     ed.themeManager().setGlow (2);
     pump (30);
     shotComponent (list, "curves-live-held");
+    // The empty states above let the traces end (the voice was "gone"): let them expire and start again with the real voice
+    for (int i = 0; i < 7; ++i)
+        view (i).setClockForTests (juce::Time::getMillisecondCounterHiRes() + 5000.0);
+    tickAll();
+    for (int i = 0; i < 7; ++i)
+        view (i).setClockForTests (-1.0);
+    tickAll();
 
-    // ---- long held: the dot waits where the release starts. Released: it is in the release part, moving on (as the Amp curve shows it)
-    run (400);  // 2.1 s
+    // ---- long held: the live line goes on past the preview's release point (no more waiting at beat 3); at the right edge it scrolls
+    run (400);  // 2.1 s = 4.2 beats
     tickAll();
     {
         auto m = view (kAmp).markers();
-        CHECK (m.size() == 1 && m[0].x < sqn::curves::kHeldBeats && m[0].x > sqn::curves::kHeldBeats - 0.02f);
-    }
-    midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
-    run (24);  // 0.128 s after note off: 0.256 beats into the release
-    tickAll();
-    float releaseX = 0.0f;
-    {
-        auto m = view (kAmp).markers();
-        CHECK (m.size() == 1 && ! m[0].gate);
+        CHECK (m.size() == 1 && m[0].gate);
+        CHECK (view (kAmp).traceScrollBeats() > 0.1f);              // the window has moved
         if (! m.empty())
-        {
-            releaseX = m[0].x;
-            CHECK (std::fabs (m[0].x - (sqn::curves::kHeldBeats + 0.256f)) < 0.01f);
-            CHECK (m[0].y < 0.8f && m[0].y > 0.0f);  // on the falling part
-        }
+            CHECK (std::fabs (m[0].x - view (kAmp).curve().xMax) < 0.01f);  // the head stays at the right edge
     }
-    shotComponent (list, "curves-live-release");
+    shotComponent (list, "curves-trace-scrolling");
+    midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
     run (24);
     tickAll();
     {
         auto m = view (kAmp).markers();
-        CHECK (m.size() == 1 && m[0].x > releaseX);
+        CHECK (m.size() == 1 && ! m[0].gate);
+        CHECK (m[0].y < 0.8f && m[0].y > 0.0f);  // on the falling part: the real value
     }
-    run (160);  // 0.85 s later the voice is beyond the 4 beats of the curve: no dot (and soon no voice)
+    run (900);  // the voice ends (exp(-4 t_off) falls below the silence threshold after about 2.8 s)
     tickAll();
     CHECK (view (kAmp).markers().empty());
+    CHECK (view (kAmp).traceEnded());
 
     // ---- several voices: one dot each, at most four, the newest brightest
     midi.clear();
@@ -1872,7 +1865,7 @@ void curveLiveTests()
         CHECK (! ui::animateCurvesSetting() && ui::UserSettings::get ("animateCurves") == "0");
         pump (120);
         for (int i = 0; i < 7; ++i)
-            CHECKM (! view (i).liveRunning() && view (i).markers().empty() && view (i).liveGlow() == 0.0f, "row %d still animated with the setting off", i + 1);
+            CHECKM (! view (i).liveRunning() && view (i).markers().empty() && view (i).liveGlow() == 0.0f && view (i).traceSize() == 0, "row %d still animated with the setting off", i + 1);
         const int ticks = view (kAmp).liveTicks();
         run (6);
         pump (100);
@@ -1898,6 +1891,194 @@ void curveLiveTests()
     ed.removeFromDesktop();
     midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
     run (4);
+}
+
+// ---- Live recording (EKG) and the note-off marker (SPEC "Live-Aufzeichnung"): a second line draws what the voice REALLY does, the preview stays; the
+// end of a voice is marked; the preview's note-off point can be dragged. The audio path is real (notes through processBlock).
+void curveTraceTests()
+{
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ui::animateCurvesSetting() = true;
+    ui::CurveView::setHold (3.0f, true);
+
+    // Amp: a slow pendulum in the held part, then a release that reaches 0 after 0.2 s: the voice ends exactly there.
+    sqn::Document d;
+    const std::pair<sqn::Role, const char*> slots[] = { { sqn::Role::Osc, "0.3 * sin(tau * ph)" }, { sqn::Role::Pitch, "2.0 * sin(t * 3.0)" },
+                                                       { sqn::Role::Amp, "(0.6 + 0.4 * sin(t * 2.0)) * (gate + (1 - gate) * clamp(1.0 - t_off * 5.0, 0.0, 1.0))" }, { sqn::Role::Gate, "gate" } };
+    for (const auto& sl : slots)
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = sl.first;
+        sd.formula = sl.second;
+        d.slots.push_back (sd);
+    }
+    session.load (d);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (50);
+    auto& list = ed.slotList();
+    auto view = [&] (int i) -> ui::CurveView& { return list.row (i)->curveView(); };
+    enum { kOsc, kPitch, kAmp, kGate };
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    auto run = [&] (int blocks, int tickEvery = 0)
+    {
+        for (int i = 0; i < blocks; ++i)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            midi.clear();
+            if (tickEvery > 0 && i % tickEvery == 0)
+                for (int r : { kPitch, kAmp, kGate })
+                    view (r).tickLive();
+        }
+    };
+    auto tickAll = [&] { for (int r : { kPitch, kAmp, kGate }) view (r).tickLive(); };
+    run (4);
+    tickAll();
+    for (int r : { kPitch, kAmp, kGate })
+        CHECK (view (r).traceSize() == 0 && ! view (r).traceEnded());
+
+    // ---- the preview stays: key released at 3 beats, the axis is 4 beats; the marker sits there
+    CHECK (std::fabs (view (kAmp).curve().holdBeats - 3.0f) < 1e-6f && std::fabs (view (kAmp).curve().xMax - 4.0f) < 1e-6f);
+    CHECK (std::fabs (view (kAmp).noteOffX() - view (kAmp).pointForAxis (3.0f, 0.0f).x) < 0.01f);
+    const float previewAt35 = [&]
+    {
+        const auto& c = view (kAmp).curve();
+        for (int i = 0; i < sqn::curves::kPoints; ++i)
+            if (c.x[static_cast<size_t> (i)] >= 3.5f)
+                return c.y[static_cast<size_t> (i)];
+        return -1.0f;
+    }();
+    CHECK (previewAt35 < 0.5f);  // the preview is already falling there
+
+    // ---- a held note: the trace starts at the note-on, runs in real time, the dot is at its head
+    midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+    run (160, 3);  // 0.85 s: 1.7 beats
+    CHECK (view (kAmp).traceSize() > 10 && view (kAmp).traceVoice() != 0 && ! view (kAmp).traceEnded());
+    {
+        const auto first = view (kAmp).tracePoint (0), last = view (kAmp).tracePoint (view (kAmp).traceSize() - 1);
+        CHECK (first.t < 0.05f && last.t > 0.8f);
+        const auto m = view (kAmp).markers();
+        CHECK (m.size() == 1 && std::fabs (m[0].x - last.t * 2.0f) < 1e-4f && std::fabs (m[0].y - last.v) < 1e-5f);
+        CHECK (std::fabs (last.v - (0.6f + 0.4f * std::sin (last.t * 2.0f))) < 0.02f);  // the real Amp value (control rate: a little smoothing)
+    }
+    shotComponent (list, "curves-trace-running");
+
+    // ---- held longer than the preview's release point: the trace goes on at the held value, the preview falls: they differ
+    run (240, 3);  // 2.1 s in: 4.2 beats, past the axis; the window scrolls
+    tickAll();
+    {
+        auto& v = view (kAmp);
+        CHECK (v.traceScrollBeats() > 0.1f);
+        const auto m = v.markers();
+        CHECK (m.size() == 1 && m[0].gate && std::fabs (m[0].x - v.curve().xMax) < 0.01f);
+        // The point of the trace at 3.5 beats (t = 1.75 s) is the held value, the preview at 3.5 beats is falling
+        float traceAt35 = -1.0f;
+        for (int i = 0; i < v.traceSize(); ++i)
+            if (v.tracePoint (i).t >= 1.75f)
+            {
+                traceAt35 = v.tracePoint (i).v;
+                break;
+            }
+        CHECKM (traceAt35 > previewAt35 + 0.15f, "trace %.3f preview %.3f", traceAt35, previewAt35);
+        // the preview did not move
+        CHECK (std::fabs (v.curve().holdBeats - 3.0f) < 1e-6f);
+    }
+    shotComponent (list, "curves-trace-scrolled");
+
+    // ---- release: the voice ends where the Amp formula reaches 0 (0.2 s after note-off) and the End mark sits there
+    const float tOffEvent = 400.0f * 256.0f / 48000.0f;  // the note-off goes in at the start of the next block: t = 400 blocks
+    midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
+    run (40, 1);  // 0.21 s
+    tickAll();
+    {
+        auto& v = view (kAmp);
+        CHECK (v.traceEnded());
+        const float expectEnd = (tOffEvent + 0.2f + 32.0f / 48000.0f) * 2.0f;  // beats; 32 silent samples after the zero
+        CHECKM (std::fabs (v.traceEndBeats() - expectEnd) < 0.03f, "End mark at %.4f beats, expected %.4f", v.traceEndBeats(), expectEnd);
+        sqn::LiveState s;
+        CHECK (proc.liveSnapshot().read (s) && s.count == 0 && s.endedTotal >= 1 && s.ended[0].id == v.traceVoice());
+        CHECK (std::fabs (s.ended[0].t * 2.0f - v.traceEndBeats()) < 1e-4f);
+        CHECK (v.markers().empty() && v.traceSize() > 0);  // the finished trace stays
+        for (int r : { kPitch, kGate })
+            CHECK (view (r).traceEnded());
+    }
+    shotComponent (list, "curves-trace-end");
+    // ... for about two seconds, then it goes; a new note starts a new trace at the left
+    view (kAmp).setClockForTests (juce::Time::getMillisecondCounterHiRes() + 1000.0);
+    tickAll();
+    CHECK (view (kAmp).traceEnded() && view (kAmp).traceSize() > 0);
+    view (kAmp).setClockForTests (juce::Time::getMillisecondCounterHiRes() + 2500.0);
+    tickAll();
+    CHECK (view (kAmp).traceSize() == 0 && ! view (kAmp).traceEnded());
+    view (kAmp).setClockForTests (-1.0);
+    const uint32_t oldVoice = [&] { sqn::LiveState s; (void) proc.liveSnapshot().read (s); return s.ended[0].id; }();
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+    run (4);
+    tickAll();
+    CHECK (view (kAmp).traceVoice() > oldVoice && view (kAmp).traceSize() >= 1 && view (kAmp).tracePoint (0).t < 0.03f);
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+    run (400, 4);
+    tickAll();
+
+    // ---- the note-off marker: drag it along the time axis, the preview changes, the axis grows, the value is stored for all curves
+    {
+        auto& v = view (kAmp);
+        const auto pl = v.plotArea();
+        const juce::Point<float> grab (v.noteOffX(), pl.getCentreY());
+        CHECK (! v.startHoldDrag ({ pl.getX() + 3.0f, pl.getCentreY() }));  // not on the marker
+        const auto before = v.curve().y;
+        CHECK (v.startHoldDrag (grab) && v.isHoldDragging());
+        v.holdDragTo ({ pl.getRight(), pl.getCentreY() });  // the far right of the 4 beat axis
+        CHECK (std::fabs (v.noteOffBeats() - 4.0f) < 1e-6f);
+        CHECK (std::fabs (v.curve().xMax - 5.0f) < 1e-6f);  // the axis grew to hold + 1
+        CHECK (v.curve().y != before);                      // the preview was rendered again with the new hold time
+        v.endHoldDrag();
+        CHECK (! v.isHoldDragging());
+        CHECK (std::fabs (ui::UserSettings::get ("curveHoldBeats").getFloatValue() - 4.0f) < 1e-4f);
+        for (int r : { kPitch, kGate })
+            CHECK (std::fabs (view (r).curve().holdBeats - 4.0f) < 1e-6f && std::fabs (view (r).curve().xMax - 5.0f) < 1e-6f);  // one global value
+        // The preview itself: the Gate stairs fall at 4 beats now
+        {
+            const auto& g = view (kGate).curve();
+            float fall = -1.0f;
+            for (int i = 1; i < sqn::curves::kPoints; ++i)
+                if (g.y[static_cast<size_t> (i)] < g.y[static_cast<size_t> (i - 1)])
+                {
+                    fall = g.x[static_cast<size_t> (i)];
+                    break;
+                }
+            CHECKM (fall > 0.0f && std::fabs (fall - 4.0f) < 0.1f, "Gate preview falls at %.3f", fall);
+        }
+        shotComponent (list, "curves-trace-hold-dragged");
+        // A longer drag: up to the limit
+        ui::CurveView::setHold (99.0f, true);
+        CHECK (std::fabs (v.curve().holdBeats - sqn::curves::kMaxHoldBeats) < 1e-6f && std::fabs (v.curve().xMax - (sqn::curves::kMaxHoldBeats + 1.0f)) < 1e-5f);
+        // Double-click on the marker: back to three beats, also stored
+        CHECK (v.resetHoldAt ({ v.noteOffX(), pl.getCentreY() }));
+        CHECK (std::fabs (v.curve().holdBeats - 3.0f) < 1e-6f && std::fabs (view (kPitch).curve().holdBeats - 3.0f) < 1e-6f);
+        CHECK (std::fabs (ui::UserSettings::get ("curveHoldBeats").getFloatValue() - 3.0f) < 1e-4f);
+        CHECK (v.tooltipForHold().isNotEmpty());
+    }
+
+    // ---- the setting "Kurven animieren" off: no trace, no timer
+    ed.applySettingsChoice (20);
+    pump (120);
+    for (int r : { kPitch, kAmp, kGate })
+        CHECK (! view (r).liveRunning() && view (r).traceSize() == 0 && view (r).markers().empty());
+    ed.applySettingsChoice (20);
+    pump (50);
+    ed.removeFromDesktop();
+    ui::CurveView::setHold (3.0f, true);
 }
 
 // ---- Package 8 "Patch-Canvas", stages a to c: the graph is shown, cables are dragged with a type and order check, nodes are moved, the view zooms and pans.
@@ -3228,6 +3409,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     formulaEditorTests();
     curveTests();
     curveLiveTests();
+    curveTraceTests();
     legendTests();
     canvasTests();
     windowTests();

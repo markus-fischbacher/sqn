@@ -50,7 +50,7 @@ struct Runner {
 
     float* at(int id) { return in.data() + uz(id) * kPoints; }
 
-    Runner(const Document& d, const std::vector<Program>& progs, Role role, int slot) : programs(progs), in(uz(kNumInputs) * kPoints, 0.0f), scratch(uz(kMaxTemps) * kMaxBlock) {
+    Runner(const Document& d, const std::vector<Program>& progs, Role role, int slot, float hold, float axis) : programs(progs), in(uz(kNumInputs) * kPoints, 0.0f), scratch(uz(kMaxTemps) * kMaxBlock) {
         const bool audio = role == Role::Osc || role == Role::Shaper;
         for (int i = 0; i < kPoints; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kPoints - 1);
@@ -61,10 +61,10 @@ struct Runner {
                 beat = static_cast<float>(static_cast<double>(t) * kBpm / 60.0);
                 xAxis[uz(i)] = role == Role::Shaper ? -1.0f + 2.0f * u : u;
             } else {
-                beat = u * kBeats;
+                beat = u * axis;
                 t = static_cast<float>(static_cast<double>(beat) * 60.0 / kBpm);
-                gate = beat < kHeldBeats ? 1.0f : 0.0f;
-                tOff = beat < kHeldBeats ? 0.0f : static_cast<float>(static_cast<double>(beat - kHeldBeats) * 60.0 / kBpm);
+                gate = beat < hold ? 1.0f : 0.0f;
+                tOff = beat < hold ? 0.0f : static_cast<float>(static_cast<double>(beat - hold) * 60.0 / kBpm);
                 xAxis[uz(i)] = beat;
             }
             at(kInT)[i] = t;
@@ -136,6 +136,7 @@ void shape(Role role, const Series& raw, Series& disp) {
 }
 
 void setAxes(Curve& c, const Series& disp) {
+    const float kBeats = c.axisLen;  // the time axis: the key is held for `holdBeats`, then the release room
     float lo = disp[0], hi = disp[0];
     for (float v : disp) {
         lo = std::min(lo, v);
@@ -217,6 +218,11 @@ float filterResponseDb(FilterType type, float resonance, float cutoffHz, float h
     return static_cast<float>(20.0 * std::log10(std::max(num / den, 1.0e-6)));
 }
 
+float clampHold(float beats) {
+    if (!(beats == beats)) return kHeldBeats;
+    return std::clamp(beats, kMinHoldBeats, kMaxHoldBeats);
+}
+
 float Curve::normX(float v) const {
     if (logX) return xMax > xMin && v > 0.0f ? std::log(v / xMin) / std::log(xMax / xMin) : 0.0f;
     return xMax > xMin ? (v - xMin) / (xMax - xMin) : 0.0f;
@@ -279,9 +285,11 @@ bool CurveSource::update(const Document& d) {
 
 // ------------------------------------------------------------------------------------------------ curves
 
-Curve CurveSource::curve(const Document& d, int slot) const {
+Curve CurveSource::curve(const Document& d, int slot, float holdBeats, float axisLen) const {
     Curve c;
     c.slot = slot;
+    c.holdBeats = clampHold(holdBeats);
+    c.axisLen = std::max(axisLen, axisBeats(c.holdBeats));
     if (!ok_ || slot < 0 || slot >= static_cast<int>(programs_.size()) || programs_.size() != d.slots.size() || d.slots[uz(slot)].role != roles_[uz(slot)])
         return c;
     const Role role = roles_[uz(slot)];
@@ -289,7 +297,7 @@ Curve CurveSource::curve(const Document& d, int slot) const {
     c.valid = true;
     c.fallback = uz(slot) < fallback_.size() && fallback_[uz(slot)];
 
-    Runner r(d, programs_, role, slot);
+    Runner r(d, programs_, role, slot, c.holdBeats, c.axisLen);
     for (int j = 0; j < slot; ++j) r.run(j, r.out[uz(j)].data());
     Series raw{}, disp{};
     r.run(slot, raw.data(), {}, true);
@@ -300,7 +308,7 @@ Curve CurveSource::curve(const Document& d, int slot) const {
     const std::vector<int> used = knobsRead(programs_[uz(slot)]);
 
     if (role == Role::Filter) {
-        const int kGhost = static_cast<int>(std::lround(static_cast<double>(kPoints - 1) / kBeats));  // one beat later
+        const int kGhost = static_cast<int>(std::lround(static_cast<double>(kPoints - 1) / c.axisLen));  // one beat later
         setAxes(c, raw);
         const float fc0 = filterCutoffHz(raw[0]), fc1 = filterCutoffHz(raw[uz(kGhost)]);
         for (int i = 0; i < kPoints; ++i) {
@@ -389,7 +397,7 @@ std::optional<float> CurveSource::dragKnob(const Document& d, int slot, int knob
     const Role role = roles_[uz(slot)];
     const ParamDoc& pd = d.knobs[uz(knob)];
     if (!(pd.max > pd.min)) return std::nullopt;
-    Runner r(d, programs_, role, slot);
+    Runner r(d, programs_, role, slot, axes.holdBeats, axes.axisLen);
     for (int j = 0; j < slot; ++j) r.run(j, r.out[uz(j)].data());
     FilterState fs;
     fs.type = static_cast<FilterType>(static_cast<int>(d.setting(Setting::FilterType)));

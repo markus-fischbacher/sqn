@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "UserSettings.h"
+#include "sqn/curves.h"
 
 namespace ui
 {
@@ -29,6 +30,7 @@ ThemeManager::ThemeManager()
     createFolderOnce();
     glowSetting() = juce::jlimit (0, 2, UserSettings::get ("glow", "2").getIntValue());
     animateCurvesSetting() = UserSettings::get ("animateCurves", "1") != "0";
+    curveHoldSetting() = sqn::curves::clampHold (UserSettings::get ("curveHoldBeats", "3").getFloatValue());
     signature = signatureOf (listFolder());
     cat = sqn::buildThemeCatalog (readFolder());
     selected = UserSettings::get ("theme", "neon-cyber").toStdString();

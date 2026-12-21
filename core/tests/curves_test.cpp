@@ -130,6 +130,32 @@ void timeRoles() {
     CHECK(n.yMax >= 4.5f);
 }
 
+void holdTime() {
+    // The note-off marker: the key is released at `hold` beats, the axis is hold + one beat of release room (longer when asked for).
+    Document d = makeDoc({{Role::Osc, "sin1(ph)"}, {Role::Amp, "gate * 0.5 + (1 - gate) * exp(-t_off * 4)"}, {Role::Gate, "gate"}});
+    CurveSource src;
+    src.update(d);
+    const Curve def = src.curve(d, 1);
+    NEAR(def.holdBeats, kHeldBeats, 0);
+    NEAR(def.xMax, kBeats, 0);
+    const Curve c = src.curve(d, 1, 8.0f);
+    NEAR(c.holdBeats, 8.0f, 0);
+    NEAR(c.xMax, 9.0f, 0);
+    NEAR(c.x[kPoints - 1], 9.0f, 1e-5);
+    for (int i = 0; i < kPoints; ++i)
+        if (c.x[static_cast<size_t>(i)] < 7.9f) NEAR(c.y[static_cast<size_t>(i)], 0.5f, 1e-6);  // held
+    CHECK(c.y[kPoints - 1] < 0.5f * 0.5f);  // released in the last beat: falling
+    const Curve g = src.curve(d, 2, 8.0f);
+    CHECK(g.y[static_cast<size_t>(kPoints * 7 / 9 - 3)] == 1.0f && g.y[kPoints - 1] == 0.0f);
+    // Clamped to the range, NaN gives the default.
+    NEAR(src.curve(d, 1, 99.0f).holdBeats, kMaxHoldBeats, 0);
+    NEAR(src.curve(d, 1, 0.0f).holdBeats, kMinHoldBeats, 0);
+    NEAR(src.curve(d, 1, std::nanf("")).holdBeats, kHeldBeats, 0);
+    // A longer axis than hold + release stays (the axis stands still while the marker is dragged); never shorter.
+    NEAR(src.curve(d, 1, 3.0f, 10.0f).xMax, 10.0f, 0);
+    NEAR(src.curve(d, 1, 9.0f, 5.0f).xMax, 10.0f, 0);
+}
+
 void shaperCurve() {
     Document d = makeDoc({{Role::Osc, "sin1(ph)"}, {Role::Shaper, "tanh(x * k1)"}});
     setKnob(d, 0, 2.0f, 0.1f, 20.0f);
@@ -280,6 +306,7 @@ void lowerSlotsAndLimits() {
 int main() {
     oscCurve();
     timeRoles();
+    holdTime();
     shaperCurve();
     filterCurve();
     macroLock();

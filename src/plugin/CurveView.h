@@ -12,6 +12,17 @@
 // audio thread never evaluates a formula for the display. Curves over time (Pitch, Amp, Gate, Note-Index) get a glowing dot with a
 // short trail per voice (at most 4, newest brightest); curves over one period or over a level (Osc, Shaper) and the Filter curve
 // (its x axis is frequency, not time) glow as a whole, brightness following the Amp level of the loudest voice.
+//
+// Live recording ("EKG", SPEC "Live-Aufzeichnung", decision Maxx 21.12.2026 "Weg A"): the time curves show TWO things. The preview (the
+// formula over the whole axis, with the example key released at the note-off marker) stays fixed. Over it a second line draws the REAL
+// value of this slot for the newest voice, from the note-on at the left in real time to the right, with the glowing dot at its head;
+// at the right edge it scrolls (window = axis length). The other voices (up to 3) are dots at their real value and time. When the
+// voice ends the trace stops with an "End" mark and stays, dimmed, until the next note or two seconds. The values come from the live
+// snapshot (core/include/sqn/live.h: the last sample of every slot per voice, plus "ended" events), read by the timer into a fixed
+// ring (no allocation per frame).
+//
+// The note-off marker (the dashed line where the preview releases the key) is draggable along the time axis; the axis grows with it.
+// The hold time is one global setting (curveHoldSetting(), settings.xml "curveHoldBeats"): all curve views show the same one.
 #pragma once
 #include "PluginProcessor.h"
 #include "ThemeDraw.h"
@@ -24,6 +35,7 @@ class CurveView : public juce::Component, public juce::TooltipClient, private ju
 {
 public:
     CurveView (SqnProcessor&, sqn::curves::CurveSource&, sqn::SlotId);
+    ~CurveView() override;
     void refresh();  // the document changed (values, formulas, settings): computed again at the next paint
     void retext() { repaint(); }
     void lookAndFeelChanged() override
@@ -55,13 +67,40 @@ public:
     void applyLive (const sqn::LiveState&);
     struct Marker
     {
-        float x = 0, y = 0;  // axis units on the curve
+        float x = 0, y = 0;  // axis units on the curve: x in beats since the note-on (the head of the newest voice: minus the EKG scroll), y the REAL value
         juce::Point<float> pos;  // component coordinates
         float strength = 1.0f;   // 1 newest, then dimmer
         bool gate = true;
     };
     bool hasTimeMarkers() const;                // this role shows dots (Pitch, Amp, Gate, Note-Index)
-    std::vector<Marker> markers();              // the dots now (empty when none or outside the curve)
+    std::vector<Marker> markers();              // the dots now: the head of the trace first, then the other voices (empty when none or outside the curve)
+
+    // ---- Live recording (EKG). The trace of the newest voice: points (seconds since note on, real value of this slot), oldest first.
+    struct TracePoint
+    {
+        float t = 0, v = 0;
+    };
+    static constexpr int kTraceCap = 1024;           // fixed ring; at 60 Hz this is 17 s, more than the longest window (17 beats = 8.5 s)
+    static constexpr double kTraceKeepMs = 2000.0;   // a finished trace stays this long (proposal, to be confirmed)
+    int traceSize() const { return traceCount; }
+    TracePoint tracePoint (int i) const;             // 0 = oldest kept
+    bool traceEnded() const { return traceDone; }
+    float traceEndBeats() const { return traceEndT * static_cast<float> (sqn::curves::kBpm / 60.0); }
+    float traceScrollBeats() const;                  // how far the EKG window has moved to the right (0 until the head reaches the edge)
+    uint32_t traceVoice() const { return traceId; }
+    void setClockForTests (double ms) { clockMs = ms; }  // < 0: the real clock
+
+    // ---- The note-off marker of the preview (time curves only).
+    bool hasNoteOffMarker() const { return hasTimeMarkers(); }
+    float noteOffX() const;                          // component coordinates
+    bool startHoldDrag (juce::Point<float>);         // false: not on the marker
+    void holdDragTo (juce::Point<float>);
+    void endHoldDrag();
+    bool resetHoldAt (juce::Point<float>);           // double-click on the marker: 3 beats again
+    bool isHoldDragging() const { return holdDrag; }
+    static void setHold (float beats, bool store);   // all curve views; `store`: also into settings.xml
+    juce::String tooltipForHold() const;
+    float noteOffBeats() { return curve().holdBeats; }
     float liveGlow() const { return glowLevel; }  // 0..1, the whole-curve glow of Osc/Shaper/Filter
     bool liveRunning() const { return isTimerRunning(); }
     int liveTicks() const { return ticks; }
@@ -80,11 +119,17 @@ public:
 
 private:
     void timerCallback() override { tickLive(); }
-    // Position on the curve's x axis (beats at the example tempo): held notes stand still at the end of the held part, a released note
-    // is in the release part, `back` seconds earlier (the trail).
-    float xFor (const sqn::LiveVoice&, float back) const;
-    float curveYAt (float x) const;
+    void startTrace (uint32_t voiceId);
+    void clearTrace();
+    void addTracePoint (float t, float v);
+    float shapedValue (float raw) const;  // Gate: 0..1, Note-Index: whole numbers (what the engine uses), the others as they are
+    double nowMs() const { return clockMs >= 0.0 ? clockMs : juce::Time::getMillisecondCounterHiRes(); }
+    bool overHoldMarker (juce::Point<float>);
+    juce::Colour traceColour() const;
+    void paintNoteOff (juce::Graphics&, juce::Colour);
+    void paintTrace (juce::Graphics&, bool stairs, float alpha);
     int slotIndex() const;
+    static std::vector<CurveView*>& allViews();  // message thread: every curve view (a hold change refreshes them all)
     int handleAt (juce::Point<float>);
     void compute();
     juce::Colour lineColour() const;
@@ -99,6 +144,14 @@ private:
     sqn::curves::Curve dragAxes;
     GlowCache glow;
     sqn::LiveState live;     // the last snapshot taken (message thread)
+    std::array<TracePoint, kTraceCap> trace{};
+    int traceHead = 0, traceCount = 0;  // ring: next write position, points kept
+    uint32_t traceId = 0;               // the voice the trace follows (0 = none)
+    bool traceDone = false;
+    float traceEndT = 0.0f;             // seconds since note on at which the voice ended
+    double traceDoneAtMs = 0.0, clockMs = -1.0;
+    bool holdDrag = false, hoverHold = false;
+    float holdDragAxis = 0.0f;          // the axis stands still during a marker drag
     float glowLevel = 0.0f;  // from it: the loudest voice's level, 0 with no voice
     int ticks = 0;
 };

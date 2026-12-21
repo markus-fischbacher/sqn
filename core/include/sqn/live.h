@@ -8,6 +8,13 @@
 // did, it tries again a few times and then gives up for this tick (the UI just shows the last picture). The reader never blocks
 // the writer. All words are atomics (relaxed), so there is no data race even while the reader is torn.
 //
+// Live recording (EKG, SPEC-oberflaeche "Live-Aufzeichnung"): per published voice the audio thread also writes the current output of
+// every slot (kLiveSlots floats) and, for voices that ended, an "ended" event (voice id and time since note on), the last
+// kLiveMaxEnded of them newest first. The UI draws the real value of a slot over time from successive snapshots.
+// Value source: the LAST SAMPLE of the slot's output in the process() call (not the mean: the mean would lag by half a block, and the
+// last sample is what the sound has at the moment the snapshot is taken). A slot that sleeps (not evaluated in this call) keeps its
+// last value. Raw formula values: Amp is not clamped here (the UI shows what the formula says, like the preview).
+//
 // Why a copy of plain numbers and not a pointer into the voices: the UI must never touch memory the audio thread changes.
 #pragma once
 
@@ -29,6 +36,8 @@
 namespace sqn {
 
 inline constexpr int kLiveMaxVoices = 4;
+inline constexpr int kLiveSlots = 8;     // = kNumSlots (engine.h checks it)
+inline constexpr int kLiveMaxEnded = 8;
 
 struct LiveVoice {
     uint32_t id = 0;     // start counter of the voice (grows with every note): the same voice keeps its id
@@ -37,7 +46,12 @@ struct LiveVoice {
     float t = 0.0f;      // seconds since note on
     float tOff = 0.0f;   // seconds since note off (0 while the gate is 1)
     float level = 0.0f;  // Amp slot output of the voice at the end of the call, clamped 0..1 (1 when the patch has no Amp slot)
-    uint32_t pad = 0;
+    std::array<float, kLiveSlots> slot{};  // output of every slot at the end of the call (last sample); 0 for slots the patch does not have
+};
+
+struct LiveEnd {
+    uint32_t id = 0;   // LiveVoice::id of the voice that ended (0 = empty entry; voice ids start at 1)
+    float t = 0.0f;    // seconds since note on at which it ended
 };
 
 struct LiveState {
@@ -45,6 +59,8 @@ struct LiveState {
     uint32_t count = 0;   // voices in `voice`, newest first
     uint32_t serial = 0;  // grows with every publish (the UI sees that something was written)
     std::array<LiveVoice, kLiveMaxVoices> voice{};
+    uint32_t endedTotal = 0;  // voices that ended since the start (grows)
+    std::array<LiveEnd, kLiveMaxEnded> ended{};  // the last ones, newest first (min(endedTotal, kLiveMaxEnded) entries are filled)
 };
 static_assert(std::is_trivially_copyable_v<LiveState>);
 static_assert(sizeof(LiveState) % 4 == 0);

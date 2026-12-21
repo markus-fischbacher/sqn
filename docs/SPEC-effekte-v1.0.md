@@ -98,7 +98,7 @@ Ein **Feedback Delay Network (FDN)**: 4, 8 oder 16 Verzögerungsleitungen mit Pr
   - Getestet in `sqn_effects_tests` („Presetwechsel“): Schwanz klingt nach dem Wechsel weiter (nicht unter 30 % in den ersten 300 ms), fällt danach unter −130 dB, kein Knacken; auch der Weg über die `Session` (`SetPatch`).
 - **Aus mit dem eigenen Schalter ist 50 ms Ausblenden**, dann steht der Effekt (null Rechenzeit, Abschnitt 2). Ein Hall, der klingt und mit dem Ein/Aus-Schalter des Effekts (oder per Automation) ausgeschaltet wird, endet also nach 50 ms. **Freigegeben (Maxx, 21.12.2026):** Ein Schalter, den Du selbst bedienst, soll sofort wirken. Ein „Ausklingen lassen“ auch hier wäre die Alternative.
 - Die **Stimmen** eines alten Patches laufen beim Patch-Wechsel weiter (wie bisher); der Effekt hört sie wie jede andere Stimme.
-- **Noten-Aus-Befehle** (CC 123 und CC 120) betreffen nur die Stimmen. Auch „Alle Töne aus“ (CC 120) schneidet den Hall-Schwanz **nicht** ab. **Vorschlag:** so lassen. Der **Panik-Knopf** (SPEC-oberflaeche, Abschnitt 2) löscht dagegen auch die Schwänze: Er blendet die Effekt-Ausgabe in etwa 30 ms aus und leert danach die Puffer. **Vorschlag, von Maxx zu bestätigen (21.12.2026).**
+- **Noten-Aus-Befehle** (CC 123 und CC 120) betreffen nur die Stimmen. Auch „Alle Töne aus“ (CC 120) schneidet den Hall-Schwanz **nicht** ab. **Vorschlag:** so lassen. Der **Panik-Knopf** (SPEC-oberflaeche, Abschnitt 2) löscht dagegen auch die Schwänze: Er blendet die Effekt-Ausgabe in etwa 30 ms aus und leert danach die Puffer. **Freigegeben (Maxx, 21.12.2026).**
 
 ## 6. Schwanzlänge für den Host
 
@@ -135,7 +135,7 @@ Die Kosten (Modell, Referenzrechner Apple M3 Pro, ns je Ausgabe-Sample, mit Sich
 
 `PLAN.md` sagt: Die Effekt-Regler stehen „in der Parameterliste direkt hinter den Macros“. **Das geht nicht**, ohne freigegebene Parameter umzusortieren: Die Liste ist seit Phase 1 eingefroren (Entscheidung 15, Test `host_param_ids.txt`), und AU sortiert nach dem Versionshinweis, der die Position in der Liste ist. Eine Umordnung ließe alte Projekte ihre Automation verlieren.
 
-**Festlegung:** Die 19 Effekt-Regler stehen **am Ende**, hinter den Morph-Positionen (Positionen 81 bis 99), mit den Versionshinweisen 81 bis 99. Alte Projekte behalten ihre Automation. Die Reihenfolge in der Oberfläche ist davon unabhängig (eigener Tab „Effekte“).
+**Festlegung (Entschieden, Maxx, 21.12.2026):** Die 19 Effekt-Regler stehen **am Ende**, hinter den Morph-Positionen (Positionen 81 bis 99), mit den Versionshinweisen 81 bis 99. Alte Projekte behalten ihre Automation. Die Reihenfolge in der Oberfläche ist davon unabhängig (eigener Tab „Effekte“).
 
 Folge: Live zeigt die Parameter nur nach „Konfigurieren“ (Phase-1-Befund); die Effekt-Regler müssen deshalb in SQNs eigenem Fenster bedienbar sein (sind sie, Tab „Effekte“).
 

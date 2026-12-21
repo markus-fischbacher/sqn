@@ -21,6 +21,11 @@ if(NOT MSVC)
     add_compile_options(-ffp-contract=off -fno-fast-math)
 endif()
 
+# Windows: static MSVC runtime (/MT), so the test person needs no VC++ redistributable. Must be set before the first target (JUCE reads it).
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 enable_testing()
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt)

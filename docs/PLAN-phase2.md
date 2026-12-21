@@ -69,3 +69,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 13 Rest aus Phase 1 | erledigt (Gewichte unverändert, < 10 % Abweichung) | #72 |
 | 14 Abschluss | offen | – |
 | 15 Sustain und Modrad | erledigt (Host-Test VST3 und AU; Handtest in der Standalone-App) | #74, #78 |
+
+## Windows-Vorabbuild für die Testperson, 21.12.2026
+
+Maxx' Testperson hat keine DAW und möchte sofort etwas ausprobieren. Darum baut der Job `product-windows` in `build.yml` (MSVC, x64, Release, statische Laufzeit `/MT`, `/fp:precise`, keine Architektur-Schalter, weil die x86-Basis noch nicht festgelegt ist) die Standalone-App und das VST3 und lädt sie als Artefakt `sqn-windows-x64` (7 Tage) hoch. Getestet werden dort alle JUCE-freien Tests; der Host-Test bleibt vorerst Mac-only. Das ist kein vollständiger Windows-Support: die Entscheidung vom 19.12.2026 (Windows zurückgestellt) gilt weiter, der Job ist keine Pflicht-Prüfung.

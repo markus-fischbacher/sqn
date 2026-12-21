@@ -97,6 +97,7 @@ private:
     int paints = 0, computes = 0;
     int hoverKnob = -1, dragKnob = -1;
     sqn::curves::Curve dragAxes;
+    juce::Point<float> grabOffset;  // handle centre minus pointer at the moment of the grab
     GlowCache glow;
     sqn::LiveState live;     // the last snapshot taken (message thread)
     float glowLevel = 0.0f;  // from it: the loudest voice's level, 0 with no voice

@@ -279,6 +279,29 @@ bool CurveSource::update(const Document& d) {
 
 // ------------------------------------------------------------------------------------------------ curves
 
+// The place on the curve a knob moves most, found between the samples (parabola through the sensitivity peak, then a linear
+// look-up of x and y). Picking only the best sample index would make the handle hop from sample to sample (about 1.7 px
+// each) and the knob follow it in jerks while it is dragged.
+struct Peak { float x, y; };
+Peak sensitivePeak(const Series& xs, const Series& da, const Series& db, const Series& shown) {
+    int at = 0;
+    float sens = 0.0f;
+    Series s{};
+    for (int i = 0; i < kPoints; ++i) {
+        s[uz(i)] = std::fabs(db[uz(i)] - da[uz(i)]);
+        if (s[uz(i)] > sens * 1.000001f) { sens = s[uz(i)]; at = i; }
+    }
+    float f = static_cast<float>(at);
+    if (at > 0 && at < kPoints - 1) {
+        const float a = s[uz(at - 1)], b = s[uz(at)], c = s[uz(at + 1)];
+        const float den = a - 2.0f * b + c;
+        if (den < -1.0e-12f) f += std::clamp(0.5f * (a - c) / den, -0.5f, 0.5f);
+    }
+    const int i0 = std::clamp(static_cast<int>(std::floor(f)), 0, kPoints - 2);
+    const float t = f - static_cast<float>(i0);
+    return {xs[uz(i0)] + t * (xs[uz(i0 + 1)] - xs[uz(i0)]), shown[uz(i0)] + t * (shown[uz(i0 + 1)] - shown[uz(i0)])};
+}
+
 Curve CurveSource::curve(const Document& d, int slot) const {
     Curve c;
     c.slot = slot;
@@ -363,13 +386,10 @@ Curve CurveSource::curve(const Document& d, int slot) const {
         r.run(slot, b.data(), {k, v + e}, true);
         shape(role, a, da);
         shape(role, b, db);
-        int at = 0;
         float sens = 0.0f;
-        for (int i = 0; i < kPoints; ++i) {
-            const float s = std::fabs(db[uz(i)] - da[uz(i)]);
-            if (s > sens * 1.000001f) { sens = s; at = i; }
-        }
+        for (int i = 0; i < kPoints; ++i) sens = std::max(sens, std::fabs(db[uz(i)] - da[uz(i)]));
         if (sens < 1.0e-3f * span) continue;  // the knob does not move this curve (visibly)
+        const Peak pk = sensitivePeak(c.x, da, db, disp);
         Handle h;
         h.knob = k;
         h.value = v;
@@ -377,8 +397,8 @@ Curve CurveSource::curve(const Document& d, int slot) const {
         h.locked = m >= 0;
         h.min = pd.min;
         h.max = pd.max;
-        h.x = c.x[uz(at)];
-        h.y = disp[uz(at)];
+        h.x = pk.x;
+        h.y = pk.y;
         c.handles.push_back(h);
     }
     return c;
@@ -411,13 +431,8 @@ std::optional<float> CurveSource::dragKnob(const Document& d, int slot, int knob
         shape(role, a, da);
         shape(role, b, db);
         shape(role, raw, dm);
-        int at = 0;
-        float sens = 0.0f;
-        for (int i = 0; i < kPoints; ++i) {
-            const float s = std::fabs(db[uz(i)] - da[uz(i)]);
-            if (s > sens * 1.000001f) { sens = s; at = i; }
-        }
-        return {axes.normX(axes.x[uz(at)]), axes.normY(dm[uz(at)])};
+        const Peak pk = sensitivePeak(axes.x, da, db, dm);
+        return {axes.normX(pk.x), axes.normY(pk.y)};
     };
     const float gx = axes.normX(tx), gy = axes.normY(ty);
     auto dist = [&](float v) {

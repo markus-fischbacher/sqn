@@ -3733,6 +3733,27 @@ void themeTests (const juce::File&)
         themes.getChildFile ("README.txt").replaceWithText ("changed by the person");  // never overwritten
         CHECK (ui::theme() == sqn::neonCyberTheme() && tm.activeKey() == "neon-cyber");
 
+        // The very first look of the number boxes next to knobs and sliders is the theme's look, not JUCE's default grey (hand test
+        // 21.12.2026: the first glow change "restyled" them, and "Voll" never looked like the start again).
+        {
+            int boxes = 0, wrong = 0;
+            std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
+            {
+                if (auto* sl = dynamic_cast<juce::Slider*> (&c))
+                    for (auto* ch : sl->getChildren())
+                        if (auto* lab = dynamic_cast<juce::Label*> (ch))
+                        {
+                            ++boxes;
+                            if (lab->findColour (juce::Label::outlineColourId) != ui::col::line() || lab->findColour (juce::Label::backgroundColourId) != ui::col::field())
+                                ++wrong;
+                        }
+                for (auto* ch : c.getChildren())
+                    walk (*ch);
+            };
+            walk (ed);
+            CHECKM (boxes > 10 && wrong == 0, "number boxes: %d, with the default colours at the start: %d", boxes, wrong);
+        }
+
         // The fonts are the bundled files, not a fallback.
         auto family = [] (const juce::Font& f) { return f.getTypefacePtr() != nullptr ? f.getTypefacePtr()->getName() : juce::String(); };
         CHECKM (family (ui::uiFont (12.0f)).contains ("Space Grotesk") && family (ui::mono (12.0f)).contains ("JetBrains Mono"), "neon fonts: '%s' '%s'", family (ui::uiFont (12.0f)).toRawUTF8(), family (ui::mono (12.0f)).toRawUTF8());
@@ -3899,6 +3920,88 @@ void themeTests (const juce::File&)
         ed.applyThemeChoice (1001);  // Industrial has glow strength 0: nothing even at "Voll"
         CHECK (ui::glowStrength() == 0.0f && glowPixels (1) == 0);
         ed.applyThemeChoice (1000);
+
+        // The way back up (hand test 21.12.2026): in every theme, Voll -> Aus -> Schwach -> Voll through the menu's own ids. After every step
+        // the setting, the saved value, the ticked menu item and the drawn halo follow, and Voll is as strong as it was before.
+        {
+            auto tickedGlowId = [&]
+            {
+                int ticked = -1, count = 0;
+                auto menu = ed.buildThemeMenu();
+                for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+                    if (it.getItem().subMenu != nullptr)
+                    {
+                        for (juce::PopupMenu::MenuItemIterator sub (*it.getItem().subMenu); sub.next();)
+                            if (sub.getItem().itemID >= 2000 && sub.getItem().itemID <= 2002)
+                            {
+                                CHECK (sub.getItem().isEnabled);
+                                if (sub.getItem().isTicked)
+                                    ticked = sub.getItem().itemID, ++count;
+                            }
+                    }
+                return count == 1 ? ticked : -1;
+            };
+            const int themeCount = static_cast<int> (tm.catalog().entries.size());
+            for (int t = 0; t < themeCount; ++t)
+            {
+                ed.applyThemeChoice (1000 + t);
+                ed.applyThemeChoice (2002);
+                int fullMax = 0;
+                glowPixels (1, &fullMax);
+                const float themeStrength = ui::theme().glowStrength;
+                int lastMax = fullMax;
+                for (int step : { 0, 1, 2, 0, 2, 1, 2 })  // down, up, and the jump from Aus straight to Voll
+                {
+                    ed.applyThemeChoice (2000 + step);
+                    int mx = 0;
+                    glowPixels (1, &mx);
+                    const float expect = themeStrength * (step == 0 ? 0.0f : step == 1 ? 0.5f : 1.0f);
+                    CHECKM (tm.glow() == step && ui::glowSetting() == step && ui::UserSettings::get ("glow") == juce::String (step) && tickedGlowId() == 2000 + step
+                                && juce::approximatelyEqual (ui::glowStrength(), expect),
+                            "theme %d: glow %d -> setting %d, saved %s, ticked %d, strength %.2f (want %.2f)", t, step, tm.glow(), ui::UserSettings::get ("glow").toRawUTF8(), tickedGlowId(), ui::glowStrength(), expect);
+                    if (themeStrength > 0.0f)
+                    {
+                        CHECKM (step == 0 ? mx == 0 : (step == 1 ? mx > 0 && mx < fullMax : mx == fullMax), "theme %d: halo max alpha %d at glow %d (full %d)", t, mx, step, fullMax);
+                        if (step == 2)
+                            CHECKM (mx >= lastMax || lastMax == fullMax, "theme %d: Voll is weaker than before", t);
+                    }
+                    lastMax = mx;
+                }
+            }
+            // The whole editor, on every tab: Voll after the way down and up looks exactly like Voll before, and Schwach differs from both.
+            auto shot = [&] { return ed.createComponentSnapshot (ed.getLocalBounds(), false, 1.0f); };
+            auto same = [] (const juce::Image& a, const juce::Image& b)
+            {
+                if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight())
+                    return false;
+                for (int y = 0; y < a.getHeight(); ++y)
+                    for (int x = 0; x < a.getWidth(); ++x)
+                        if (a.getPixelAt (x, y) != b.getPixelAt (x, y))
+                            return false;
+                return true;
+            };
+            for (int t = 0; t < themeCount; ++t)
+            {
+                ed.applyThemeChoice (1000 + t);
+                for (int tab = 0; tab < 6; ++tab)
+                {
+                    ed.showTab (tab);
+                    ed.applyThemeChoice (2002);
+                    const auto full1 = shot();
+                    ed.applyThemeChoice (2001);
+                    const auto weak = shot();
+                    ed.applyThemeChoice (2000);
+                    ed.applyThemeChoice (2002);
+                    const auto full2 = shot();
+                    CHECKM (same (full1, full2), "theme %d, tab %d: Voll looks different after Voll -> Schwach -> Aus -> Voll", t, tab);
+                    if (ui::theme().glowStrength > 0.0f)
+                        CHECKM (! same (full1, weak), "theme %d, tab %d: Schwach looks like Voll", t, tab);
+                }
+            }
+            ed.showTab (0);
+            ed.applyThemeChoice (1000);
+            ed.applyThemeChoice (2002);
+        }
 
         // Background and decoration come from the theme (pictures show them; here: they draw something, or nothing for "none").
         for (int i = 0; i < 3; ++i)

@@ -1127,6 +1127,7 @@ juce::PopupMenu SqnEditor::buildPresetMenu()
     for (const auto& p : sqn::builtinPresets())
         m.addItem (id++, juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? p.nameDe.c_str() : p.nameEn.c_str()));
     m.addSeparator();
+    m.addItem (102, ui::tr (ui::Text::preset_templates));
     m.addItem (100, ui::tr (ui::Text::preset_load_file));
     m.addItem (101, ui::tr (ui::Text::preset_save_file));
     return m;
@@ -1138,6 +1139,8 @@ void SqnEditor::applyPresetChoice (int result)
         loadFile();
     else if (result == 101)
         saveFile();
+    else if (result == 102)
+        openTemplatePicker();  // the start picker, on request; a choice is one undoable step as at the start
     else
     {
         const auto& list = sqn::builtinPresets();

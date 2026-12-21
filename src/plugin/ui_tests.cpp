@@ -319,6 +319,26 @@ void simpleViewTests()
             ed.redo();
             CHECK (session.document().name == "Heartbeat");
             shot (ed, "start-choice-chosen");
+            // later on request: "Vorlagen und Instrumente" in the preset menu opens the same picker; "keep" changes nothing
+            std::vector<std::pair<juce::String, int>> menuItems;
+            collectItems (ed.buildPresetMenu(), menuItems);
+            const bool hasEntry = std::any_of (menuItems.begin(), menuItems.end(), [] (const auto& e) { return e.second == 102; });
+            CHECKM (hasEntry, "preset menu has %d items, no id 102", static_cast<int> (menuItems.size()));
+            ed.applyPresetChoice (102);
+            CHECK (ed.templatePicker() != nullptr);
+            if (auto* again = ed.templatePicker())
+            {
+                again->keepButton().triggerClick();
+                pump (50);
+            }
+            CHECK (ed.templatePicker() == nullptr && session.document().name == "Heartbeat");
+            ed.applyPresetChoice (102);
+            if (auto* again = ed.templatePicker())
+                CHECK (again->choose (1));
+            pump (50);
+            CHECK (ed.templatePicker() == nullptr && session.document().name != "Heartbeat");
+            ed.undo();
+            CHECK (session.document().name == "Heartbeat");  // a later choice is one undoable step as well
         }
         // all fifteen choices through a picker of their own: each loads, compiles without a message and sounds
         {
@@ -2436,7 +2456,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             collectItems (ed.buildPresetMenu(), items);
             const auto& list = sqn::builtinPresets();
             const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
-            CHECK (list.size() == 5 && items.size() == 5 + 2);
+            CHECK (list.size() == 5 && items.size() == 5 + 3);  // presets, templates, load, save
             for (size_t i = 0; i < 5 && i < list.size(); ++i)
                 CHECK (std::string (list[i].id) == expected[i]);
             session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });
@@ -3301,22 +3321,22 @@ void appTests()
         runBlocks (proc, 188);  // 188 * 256 / 48000 = 1.0027 s = about 2 beats at 120 BPM
         const double b1 = proc.app().beat.load();
         CHECK (std::fabs ((b1 - b0) - 2.0 * 188.0 * 256.0 / 48000.0 / 1.0) < 0.01);  // runs without Start: the internal counter
-        bar.toggleTransport();  // Start: the counter begins at 0 again
+        CHECK (proc.app().transport.running());  // the app opens running
+        CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_stop));
+        bar.toggleTransport();  // Stop: `beat` stands still
+        runBlocks (proc, 2);
+        const double frozen = proc.app().beat.load();
+        runBlocks (proc, 188);
+        CHECK (proc.app().beat.load() == frozen);
+        CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_start));
+        bar.timerTick();
+        CHECK (bar.beatText().startsWith ("Beat "));
+        bar.toggleTransport();  // Start: the counter begins at 0 again and runs
         runBlocks (proc, 1);
         CHECK (proc.app().beat.load() < 0.1);
         runBlocks (proc, 188);
         CHECK (std::fabs (proc.app().beat.load() - 2.0) < 0.05);
         CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_stop));
-        bar.toggleTransport();  // Stop: the counter runs on
-        runBlocks (proc, 94);
-        CHECK (proc.app().beat.load() > 2.9);
-        CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_start));
-        bar.timerTick();
-        CHECK (bar.beatText().startsWith (ui::lang() == sqn::Lang::De ? "Beat " : "Beat "));
-        // a formula that reads beat hears the tempo: slot 3 (Amp) = a ramp over one beat, at 120 BPM
-        bar.toggleTransport();
-        runBlocks (proc, 1);
-        CHECK (proc.app().beat.load() < 0.1);
     }
 
     // MIDI learn: click a control, move a controller, it is stored globally and moves the control; removable.

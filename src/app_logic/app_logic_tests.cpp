@@ -172,7 +172,8 @@ static void transportTests()
 {
     AppTransport t;
     auto b = t.take();
-    CHECK(b.bpm == 120.0 && !b.playing && !b.restart);
+    CHECK(b.bpm == 120.0 && b.playing && !b.restart);  // the app opens running
+    CHECK(t.running());
     t.setBpm(90.0);
     t.start();
     b = t.take();
@@ -181,7 +182,13 @@ static void transportTests()
     CHECK(b.playing && !b.restart);  // the restart is one block only
     t.stop();
     b = t.take();
-    CHECK(!b.playing && !b.restart);
+    CHECK(!b.playing && !b.restart);  // stopped: the processor holds `beat` (HostInfo::holdBeat)
+    CHECK(!t.running());
+    b = t.take();
+    CHECK(!b.playing && !b.restart);  // stays stopped for any number of blocks
+    t.start();
+    b = t.take();
+    CHECK(b.playing && b.restart);  // Start resets to 0 (one block)
     t.start();
     t.start();
     CHECK(t.take().restart && !t.take().restart);

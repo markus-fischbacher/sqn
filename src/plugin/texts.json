@@ -220,8 +220,8 @@
   "en": "Stop"
  },
  "app.stop_tooltip": {
-  "de": "Hält den Start an. Der Beat-Zähler läuft weiter, damit Pump- und Rhythmus-Formeln nicht stehen bleiben.",
-  "en": "Stops the run. The beat counter keeps running, so pump and rhythm formulas do not freeze."
+  "de": "Hält den Beat-Zähler an. `beat`, Arpeggios und Rhythmus-Formeln bleiben stehen, bis Du „Start“ drückst.",
+  "en": "Stops the beat counter. `beat`, arpeggios and rhythm formulas stand still until you press Start."
  },
  "app.tap": {
   "de": "Tap",
@@ -902,6 +902,10 @@
  "preset.load_file": {
   "de": "Patch aus Datei laden …",
   "en": "Load patch from file …"
+ },
+ "preset.templates": {
+  "de": "Vorlagen und Instrumente …",
+  "en": "Templates and instruments …"
  },
  "preset.save_file": {
   "de": "Patch in Datei speichern …",

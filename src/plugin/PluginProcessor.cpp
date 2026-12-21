@@ -280,6 +280,7 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         host.tempoKnown = true;
         host.bpm = t.bpm;
         host.playing = t.playing;
+        host.holdBeat = ! t.playing;  // the app's own transport is the only one: Stop freezes `beat` (a plugin in a DAW never does)
         if (t.restart)
         {
             host.positionKnown = true;

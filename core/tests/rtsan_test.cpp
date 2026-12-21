@@ -81,7 +81,7 @@ int main() {
             MidiEvent ev[1];
             int n = 0;
             if (b % 20 == 0) ev[n].offset = 10, ev[n].type = MidiEvent::Type::NoteOn, ev[n].note = 40 + b / 20, ev[n].value = 0.8f, ++n;
-            processRealtime(synth, l.data(), r.data(), 255 + b % 3, ev, n);
+            processRealtime(synth, l.data(), r.data(), 254 + b % 3, ev, n);
         }
         exchange.collectGarbage();
     }

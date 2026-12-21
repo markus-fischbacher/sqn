@@ -21,6 +21,17 @@ struct ReferenceInfo {
     const char* unitEn;
 };
 
+// What the value of a slot formula means in a role (the legend of the slot in the UI, reference/roles.md).
+struct RoleOutputInfo {
+    const char* role;      // Osc | Pitch | Amp | Filter | Shaper | Gate | NoteIndex (the names of sqn::Role)
+    const char* unitDe;
+    const char* unitEn;
+    const char* rangeDe;
+    const char* rangeEn;
+    const char* textDe;    // a few sentences
+    const char* textEn;
+};
+
 struct ReferenceGroup {
     const char* key;
     const char* nameDe;
@@ -363,6 +374,50 @@ inline constexpr ReferenceInfo kReferenceCatalog[] = {
      "e ^ (-t * 5.0)", "Amp", 1,
      "const", "ohne Einheit", "no unit"},
 };
+
+inline constexpr RoleOutputInfo kRoleOutputs[] = {
+    {"Osc",
+     "Pegel (Klangsignal)", "Level (sound signal)",
+     "−1 bis 1, 0 ist Stille", "-1 to 1, 0 is silence",
+     "Das Klangsignal der Stimme, für jedes einzelne Sample neu berechnet. Hier schreibst du die Wellenform, zum Beispiel `sin(tau * ph)`.",
+     "The sound signal of the voice, recalculated for every single sample. This is where you write the waveform, for example `sin(tau * ph)`."},
+    {"Pitch",
+     "Halbtöne", "semitones",
+     "0 = die gespielte Note, 12 = eine Oktave höher", "0 = the played note, 12 = one octave up",
+     "Die Zahl wird zur Note addiert. Damit baust du Vibrato oder einen Tonhöhen-Fall. Wirkt auf die Osc-Slots, die diesen Slot als Tonhöhen-Quelle wählen.",
+     "The number is added to the note. Use it for vibrato or a pitch drop. It acts on the Osc slots that pick this slot as their pitch source."},
+    {"Amp",
+     "Lautstärke (linear)", "volume (linear)",
+     "0 bis 1, 0 ist stumm, 1 ist volle Lautstärke", "0 to 1, 0 is silent, 1 is full volume",
+     "Das Signal wird mit dieser Zahl multipliziert. Werte außerhalb von 0 bis 1 werden abgeschnitten. Die Formel legt auch den Ausklang nach dem Loslassen fest: Die Stimme endet, wenn sie nach dem Loslassen leise genug ist.",
+     "The signal is multiplied by this number. Values outside 0 to 1 are cut off. The formula also sets the decay after the key is released: the voice ends once it is quiet enough after the release."},
+    {"Filter",
+     "Halbtöne über oder unter der gespielten Note", "semitones above or below the played note",
+     "0 = Eckfrequenz auf der Note, 12 = eine Oktave darüber", "0 = cutoff on the note, 12 = one octave above",
+     "Die Eckfrequenz des Filters, relativ zur Note: Das Filter folgt der gespielten Tonhöhe. Für eine feste Frequenz ziehst du `note` ab, zum Beispiel `69 - note` für 440 Hz. Typ und Resonanz sind Einstellungen des Patches. Die Eckfrequenz bleibt zwischen 20 Hz und knapp unter der halben Samplerate.",
+     "The cutoff frequency of the filter, relative to the note: the filter follows the played pitch. For a fixed frequency subtract `note`, for example `69 - note` for 440 Hz. Type and resonance are patch settings. The cutoff stays between 20 Hz and just below half the sample rate."},
+    {"Shaper",
+     "Pegel (Signal)", "level (signal)",
+     "−1 bis 1, wie der Eingang x", "-1 to 1, like the input x",
+     "Aus dem hereinkommenden Signal `x` wird ein neues Signal: x → y. So verformst du die Welle, zum Beispiel `tanh(3 * x)` macht sie sanft kantig. Rechnet für jedes Sample.",
+     "The incoming signal `x` becomes a new signal: x → y. This is how you bend the wave, for example `tanh(3 * x)` makes it softly edgy. Calculated for every sample."},
+    {"Gate",
+     "Schalter", "switch",
+     "0 = still, 1 = offen", "0 = closed, 1 = open",
+     "Das Signal wird mit dieser Zahl multipliziert, Werte außerhalb von 0 bis 1 werden abgeschnitten. Mit 0 und 1 baust du Rhythmen, zum Beispiel `select(frac(beat * 2) < 0.5, 1, 0)`.",
+     "The signal is multiplied by this number, values outside 0 to 1 are cut off. With 0 and 1 you build rhythms, for example `select(frac(beat * 2) < 0.5, 1, 0)`."},
+    {"NoteIndex",
+     "Stufe in der Skala", "step in the scale",
+     "ganze Zahl, −64 bis 64, 0 = die gespielte Note", "whole number, -64 to 64, 0 = the played note",
+     "Die Zahl wird auf eine ganze Zahl gerundet und wählt die Stufe in der eingestellten Skala, relativ zur gespielten Note. Das ist die Rolle für Arpeggios, zum Beispiel `mod(floor(beat * 4), 4)`. Dieser Slot läuft vor allen anderen und liest deshalb keine Slots, kein `freq`, `ph` und `x`.",
+     "The number is rounded to a whole number and picks the step in the chosen scale, relative to the played note. This is the role for arpeggios, for example `mod(floor(beat * 4), 4)`. This slot runs before all others, so it reads no slots and no `freq`, `ph` or `x`."},
+};
+
+inline const RoleOutputInfo* findRoleOutput(const char* role) {
+    for (const RoleOutputInfo& r : kRoleOutputs)
+        if (std::strcmp(r.role, role) == 0) return &r;
+    return nullptr;
+}
 
 inline constexpr int kReferenceCatalogSize = static_cast<int>(sizeof(kReferenceCatalog) / sizeof(kReferenceCatalog[0]));
 

@@ -185,6 +185,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
         }
     };
     slots.setAssist (&assist);
+    slots.onHeightChanged = [this] { layoutSlots(); };
     assist.fallbackField = [this] () -> ui::FormulaEditor* { auto* r = slots.row (0); return r != nullptr ? &r->formulaField() : nullptr; };
     assist.openHelpPage = [this] (const std::string& file) { return openHelpPage (file); };
     assist.onActiveChanged = [this] { functions.refresh(); };
@@ -389,7 +390,8 @@ void SqnEditor::layoutFooter()
 // The Viewport keeps the position inside the content when the content gets shorter.
 void SqnEditor::layoutSlots()
 {
-    slots.setSize (slotView.getMaximumVisibleWidth(), slots.preferredHeight());
+    slots.setSize (slotView.getMaximumVisibleWidth(), slots.preferredHeight (slotView.getMaximumVisibleWidth()));
+    slots.resized();  // a legend can change the height of a row while the size of the list stays the same
     sound.setSize (soundView.getMaximumVisibleWidth(), ui::SoundPanel::kPreferredHeight);
     morph.setSize (morphView.getMaximumVisibleWidth(), ui::MorphPanel::kPreferredHeight);
     effects.setSize (effectsView.getMaximumVisibleWidth(), ui::EffectsPanel::kPreferredHeight);
@@ -753,6 +755,7 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
     m.addItem (2, ui::tr (ui::Text::settings_language_en), true, current == ui::LangChoice::En);
     m.addItem (3, ui::tr (ui::Text::settings_language_system), true, current == ui::LangChoice::System);
     m.addSeparator();
+    m.addItem (4, ui::tr (ui::Text::settings_legends_always), true, slots.legendDefault());
     m.addItem (20, ui::tr (ui::Text::settings_animate_curves), true, ui::animateCurvesSetting());
     if (proc.appMode())
     {
@@ -780,6 +783,12 @@ void SqnEditor::applySettingsChoice (int id)
         ui::setLangChoice (ui::LangChoice::En);
     else if (id == 3)
         ui::setLangChoice (ui::LangChoice::System);
+    else if (id == 4)
+    {
+        const bool on = ! slots.legendDefault();
+        ui::UserSettings::set ("slot_legends", on ? "1" : "0");
+        slots.setLegendDefault (on);
+    }
     else if (id == 20)
         themes->setAnimateCurves (! ui::animateCurvesSetting());
     else if (id == 10)

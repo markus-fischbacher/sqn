@@ -60,6 +60,19 @@ Alle Funktions-, Eingangs-, Regler- und Konstantendaten kommen aus `core/referen
 | **Umsetzung Paket 6** | Abweichungen und Auslegung: (1) Die Sprache kennt in Version 1 keine Kommentare; die Farbe `syntaxComment` bleibt für später, und es gibt keine Sonderregel „nicht in Kommentaren“. (2) Der Argumenthinweis nimmt die innerste offene Klammer, die zu einer Funktion gehört; einfache Gruppierungsklammern werden übersprungen, damit `clamp(x * (1 + ` weiter `clamp` zeigt. (3) F1 öffnet die Hilfeseite des Namens an der Schreibmarke (oder des Aufrufs, in dem sie steht); ob das Kürzel im Host ankommt, zeigt der Live-Test. (4) Die Vervollständigung bietet `s1` bis `s<n-1>` nur für Slots darunter, `k1`–`k64`, `m1`–`m8`, `morph1`–`morph4` einzeln an. (5) Das Panel „Funktionen“ ist ein vierter Reiter rechts neben „Klang“, „Regler“ und „Morph“. | Festgehalten, damit die Spec den Code beschreibt. | 6 |
 | **Fehler** | Wie in Phase 1: Alltagstext aus dem Fehlerkatalog, Position als Unterstrich und „bei Zeichen N“, Fehler-ID, Knopf „Hilfe“. | 6 |
 
+### Legende am Slot (21.12.2026)
+
+Jeder Slot hat in der Kopfzeile einen Schalter „Legende“ (mindestens 18 Punkt hoch, ebenso im kompakten Layout). Er zeigt oder versteckt unter der Formel eine kleine Tafel für die **aktuelle Rolle** des Slots. Die Tafel folgt einem Rollenwechsel sofort. Wünsche der Testperson (ohne Synthesizer-Wissen, mag Mathe): Sie soll an jedem Slot sehen, was die Formel lesen darf und was ihr Wert bedeutet, ohne die Referenz zu öffnen.
+
+| Teil | Regel | Warum |
+| --- | --- | --- |
+| **Eingänge** | Eine Zeile je Eingang, den die Rolle lesen darf: Name, Einzeiler, Einheit in eckigen Klammern (alles aus `functions.json`, Arten `input`, Spalte `roles`). `k1`–`k64` und `m1`–`m8` je eine Zeile. `s1` bis `s(n−1)`: eine Zeile je Slot **davor** mit Rolle, Name und Einheit seines Ausgangs; beim ersten Slot und beim Note-Index-Slot (läuft vor allen anderen) steht „keine“ mit Grund. `morph1`–`morph4` und `xy` stehen nur, wenn der Knoten existiert und seine Eingänge unter diesem Slot liegen (dieselbe Regel wie bei den Kabeln, `SQN-P037`). | Die Liste ist genau das, was der Prüfer zulässt: dieselbe Quelle wie Vervollständigung und Referenz |
+| **Ausgang** | Name der Rolle, Einheit und Wertebereich fett, darunter der Text, was der Wert bewirkt und wie er begrenzt wird. Die Texte stehen unter `role_outputs` in `functions.json` (Deutsch und Englisch), daraus entstehen auch der Katalog und die Referenzseite `reference/roles.md`. Nichts davon steht im UI-Code | Eine Quelle für Referenz, Tooltips, Editor und MCP |
+| **Klick auf einen Namen** | Schreibt den Namen an der Cursor-Stelle in die Formel, wie Tippen (eine Rückgängig-Stufe nach der Tipp-Pause). `k1–k64` fügt `k1` ein, `m1–m8` fügt `m1` ein | Weniger Tippfehler, und die Testperson lernt die Namen |
+| **Höhe** | Die Tafel bricht Zeilen um und macht die Slot-Zeile entsprechend höher; die Liste scrollt. Geprüft bei 960×600 und 800×500, 100 % Zoom, Deutsch und Englisch | Nichts abgeschnitten |
+| **Voreinstellung** | Versteckt. Zahnrad-Menü „Legenden immer zeigen“ (gespeichert in `settings.xml`, Schlüssel `slot_legends`) setzt die Voreinstellung für alle Slots und hebt frühere Einzelwahlen auf. Der Schalter am Slot gilt danach nur für diese Sitzung | **Vorschlag, von Maxx zu bestätigen (21.12.2026)** |
+| **Weitere offene Punkte** | (1) Zwei Spalten bei breitem Fenster statt einer langen Liste. (2) Konstanten (`pi`, `tau`, `phi`, `e`) stehen nicht in der Tafel, nur in der Referenz. (3) Der Name der Rolle im Ausgang nutzt den Namen aus dem Rollen-Menü | **Vorschlag, von Maxx zu bestätigen (21.12.2026)** |
+
 ## 5. Kurvenanzeige je Rolle
 
 | Rolle | Zeigt | Einheit der Achsen |

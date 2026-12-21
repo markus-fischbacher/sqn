@@ -3,6 +3,8 @@
 
 Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in einer Formel schreiben kannst. Jede Seite sagt, wozu der Eintrag gut ist, in welchen Rollen er gilt und zeigt eine Beispielformel.
 
+[Was der Wert einer Slot-Formel bedeutet](roles.md)
+
 ## Grundrechnung
 
 | Name | Kurz |

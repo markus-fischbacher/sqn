@@ -214,6 +214,12 @@ add_test(NAME sqn_measure_tests COMMAND sqn_measure_tests)
 add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory DEPENDS sqn_render
     COMMENT "Writing reference renders to core/tests/renders")
 
+# Live markers: snapshot (writer/reader) and what the engine writes into it.
+find_package(Threads REQUIRED)
+add_executable(sqn_live_tests tests/live_tests.cpp)
+target_link_libraries(sqn_live_tests PRIVATE sqn_core sqn_warnings Threads::Threads)
+add_test(NAME sqn_live_tests COMMAND sqn_live_tests)
+
 # Real-time scope run (checks something only with -DSQN_RTSAN=ON and clang >= 20, else it just renders).
 add_executable(sqn_rtsan_tests tests/rtsan_test.cpp)
 target_link_libraries(sqn_rtsan_tests PRIVATE sqn_core sqn_warnings)

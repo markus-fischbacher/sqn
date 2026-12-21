@@ -64,6 +64,13 @@ inline int& glowSetting()
 // Theme strength times the user's choice (0, 0.5, 1). 0 = nothing is drawn and nothing is cached.
 inline float glowStrength() { return theme().glowStrength * (glowSetting() == 0 ? 0.0f : glowSetting() == 1 ? 0.5f : 1.0f); }
 
+// User setting "Kurven animieren": live markers on the curves (CurveView). Global, default on, kept in settings.xml ("animateCurves").
+inline bool& animateCurvesSetting()
+{
+    static bool s = true;
+    return s;
+}
+
 inline juce::Colour toColour (sqn::Rgba c) { return juce::Colour::fromRGBA (c.r, c.g, c.b, c.a); }  // theme-exempt: converts the theme's own value
 
 // How much of a switched-off (bypassed) slot is still drawn, in the slot list and on the canvas.

@@ -154,18 +154,32 @@ Die Tests in `sqn_ui_tests` prüfen Maße, Zoom und gespeicherte Werte und rende
 | 9.14 | Alle Ansichten bei 800×500 und Zoom 200 % auf einem Retina-Monitor durchsehen: Klang, Regler, Morph, Funktionen, Effekte, Canvas, Hilfe, Vervollständigung, Vorlagenwahl (neue Instanz), App-Leiste und Klaviatur | Nichts abgeschnitten oder überlappend, Canvas und Kurven scharf, Texte lesbar | | |
 | 9.15 | Alle drei Themes bei 150 % (Leuchten voll) | Leuchten scharf und ohne Rand-Artefakte; Industrial ohne Leuchten | | |
 
-## 10. Slot an/aus (Bypass)
+## 10. Live-Marker auf den Kurven (Paket 7, Nachtrag)
+
+| Nr. | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 10.1 | Patch mit Pitch, Amp (mit Release), Gate und Note-Index laden, in der Standalone-App eine Taste halten | Auf Pitch, Amp, Gate und Note-Index läuft ein leuchtender Punkt mit kurzem Schweif von links nach rechts und bleibt bei Beat 3 stehen, solange die Taste gehalten wird | | |
+| 10.2 | Taste loslassen | Der Punkt springt in den Release-Teil (ab Beat 3) und folgt der Kurve; hinter Beat 4 verschwindet er | | |
+| 10.3 | Akkord mit 6 Tönen nacheinander anschlagen | Höchstens 4 Punkte je Kurve, der neueste am hellsten, ältere dunkler | | |
+| 10.4 | Osc-, Shaper- und Filter-Kurve beobachten, während Noten klingen | Keine Punkte; die ganze Kurve leuchtet heller, je lauter die Stimme (folgt dem Amp-Pegel); ohne Ton wieder normal | | |
+| 10.5 | Zahnrad: „Kurven animieren“ ausschalten | Alle Punkte und das Leuchten sind weg, die Kurven bleiben; Schalter ist wieder an nach Wiedereinschalten und bleibt nach Neustart erhalten (gilt für alle Instanzen) | | |
+| 10.6 | Theme-Menü, Glow „Aus“, dann eine Note halten | Einfacher Punkt ohne Leuchten und ohne Halo; die Kurve wird beim Klingen nur heller | | |
+| 10.7 | Alle drei Themes mit gehaltener Note ansehen | Farben kommen aus dem Theme, nichts wirkt fremd; Industrial ohne Glow lesbar | | |
+| 10.8 | Plugin-Fenster in Live schließen und öffnen, Note spielen; Live-Spur bei geschlossenem Fenster | Kein Knacksen, Klang unverändert, CPU-Last des Plugins mit offenem Fenster nur wenig höher als ohne Animation | | |
+| 10.9 | Tempo im Host auf 60 und 200 BPM, Note halten | Der Punkt läuft nach **Sekunden** (Kurve zeigt 4 Beats bei 120 BPM), nicht nach dem Host-Tempo; Abweichung zur Kurve ist erwartet | | |
+
+## 11. Slot an/aus (Bypass)
 
 Schalter in der Kopfzeile jedes Slots und die Host-Parameter „Slot 1 On“ bis „Slot 8 On“. Die Tests in `sqn_bypass_tests`, `sqn_ui_tests` und `sqn_host_tests` prüfen Werte, Überblendung, Maße und die Parameter; von Hand bleiben Gehör, Zeigerführung und die Host-Automation.
 
 | Nr | Schritt | Erwartet | Ergebnis | Notiz |
 | --- | --- | --- | --- | --- |
-| 10.1 | Experte-Ansicht, Preset „Pad“, Taste halten, den Schalter des Osc-Slots aus- und einschalten | Der Klang blendet in wenigen Millisekunden aus und ein, **kein Klick**; Kopfzeile, Formel und Kurve des Slots sind abgeblendet, die Formel bleibt | | |
-| 10.2 | Nacheinander Filter-, Shaper-, Gate-, Pitch- und Amp-Slot ausschalten (Taste gehalten) | Filter: Signal ungefiltert; Shaper: kein Verzerren; Gate: keine Gate-Hüllkurve; Pitch: reine Note; Amp: konstante Lautstärke; immer ohne Klick | | |
-| 10.3 | Amp ausschalten, Taste loslassen | Die Stimme endet nach ein paar Millisekunden (wie ein Patch ohne Amp), nichts hängt | | |
-| 10.4 | Strg/Cmd+Z und Umschalt+Strg/Cmd+Z nach dem Umschalten | Ein Schritt macht den Schalter rückgängig, ein Schritt stellt ihn wieder her | | |
-| 10.5 | Fenster auf 800×500: der Schalter ist in jedem Slot sichtbar und gut zu treffen; Tooltip nennt den Zustand | Nichts verdeckt oder abgeschnitten | | |
-| 10.6 | Canvas: Slot ausschalten | Knoten abgeblendet, Kabel bleiben | | |
-| 10.7 | Live (VST3): „Slot 1 On“ in der Parameterliste suchen (nach „Effekt“-Reglern, 100 bis 107), automatisieren und abspielen | Schalter schaltet mit Überblendung; Schalten in der Oberfläche wird als Automation aufgenommen | | |
-| 10.8 | Patch mit ausgeschaltetem Slot speichern, Projekt neu laden; einen anderen Patch laden | „Slot n On“ zeigt jeweils den Zustand des Patches, kein Undo-Eintrag durch die Parameter | | |
-| 10.9 | Logic (AU): dieselbe Parameterliste, „Slot 1 On“ bis „Slot 8 On“ am Ende | Namen und Reihenfolge stimmen, Schalter lässt sich automatisieren | | |
+| 11.1 | Experte-Ansicht, Preset „Pad“, Taste halten, den Schalter des Osc-Slots aus- und einschalten | Der Klang blendet in wenigen Millisekunden aus und ein, **kein Klick**; Kopfzeile, Formel und Kurve des Slots sind abgeblendet, die Formel bleibt | | |
+| 11.2 | Nacheinander Filter-, Shaper-, Gate-, Pitch- und Amp-Slot ausschalten (Taste gehalten) | Filter: Signal ungefiltert; Shaper: kein Verzerren; Gate: keine Gate-Hüllkurve; Pitch: reine Note; Amp: konstante Lautstärke; immer ohne Klick | | |
+| 11.3 | Amp ausschalten, Taste loslassen | Die Stimme endet nach ein paar Millisekunden (wie ein Patch ohne Amp), nichts hängt | | |
+| 11.4 | Strg/Cmd+Z und Umschalt+Strg/Cmd+Z nach dem Umschalten | Ein Schritt macht den Schalter rückgängig, ein Schritt stellt ihn wieder her | | |
+| 11.5 | Fenster auf 800×500: der Schalter ist in jedem Slot sichtbar und gut zu treffen; Tooltip nennt den Zustand | Nichts verdeckt oder abgeschnitten | | |
+| 11.6 | Canvas: Slot ausschalten | Knoten abgeblendet, Kabel bleiben | | |
+| 11.7 | Live (VST3): „Slot 1 On“ in der Parameterliste suchen (nach „Effekt“-Reglern, 100 bis 107), automatisieren und abspielen | Schalter schaltet mit Überblendung; Schalten in der Oberfläche wird als Automation aufgenommen | | |
+| 11.8 | Patch mit ausgeschaltetem Slot speichern, Projekt neu laden; einen anderen Patch laden | „Slot n On“ zeigt jeweils den Zustand des Patches, kein Undo-Eintrag durch die Parameter | | |
+| 11.9 | Logic (AU): dieselbe Parameterliste, „Slot 1 On“ bis „Slot 8 On“ am Ende | Namen und Reihenfolge stimmen, Schalter lässt sich automatisieren | | |

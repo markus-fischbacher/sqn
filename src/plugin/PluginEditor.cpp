@@ -732,6 +732,8 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
     m.addItem (1, ui::tr (ui::Text::settings_language_de), true, current == ui::LangChoice::De);
     m.addItem (2, ui::tr (ui::Text::settings_language_en), true, current == ui::LangChoice::En);
     m.addItem (3, ui::tr (ui::Text::settings_language_system), true, current == ui::LangChoice::System);
+    m.addSeparator();
+    m.addItem (20, ui::tr (ui::Text::settings_animate_curves), true, ui::animateCurvesSetting());
     if (proc.appMode())
     {
         m.addSeparator();
@@ -758,6 +760,8 @@ void SqnEditor::applySettingsChoice (int id)
         ui::setLangChoice (ui::LangChoice::En);
     else if (id == 3)
         ui::setLangChoice (ui::LangChoice::System);
+    else if (id == 20)
+        themes->setAnimateCurves (! ui::animateCurvesSetting());
     else if (id == 10)
         openAudioSettings();
     else if (id == 11 && appBarPtr != nullptr)

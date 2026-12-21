@@ -1429,6 +1429,212 @@ void curveTests()
     }
 }
 
+// ---- Live markers on the curves (SPEC-oberflaeche section 5): dots at the voice's real place, one per voice (at most 4), whole-curve glow for Osc, Shaper
+// and Filter, hidden by the setting "Kurven animieren". The audio path is real: notes go through processBlock, the snapshot is read like the timer does.
+void curveLiveTests()
+{
+    using ui::Text;
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ui::animateCurvesSetting() = true;
+
+    sqn::Document d;
+    const std::pair<sqn::Role, const char*> slots[] = { { sqn::Role::Osc, "k1 * sin(tau * ph)" }, { sqn::Role::Pitch, "k2 * beat" }, { sqn::Role::Shaper, "tanh(x * k3)" },
+                                                       { sqn::Role::Filter, "k4 * 12" }, { sqn::Role::Amp, "k5 * (gate + (1 - gate) * exp(-t_off * 4))" }, { sqn::Role::Gate, "beat_frac < k6" },
+                                                       { sqn::Role::NoteIndex, "floor(beat * k7)" } };
+    for (const auto& s : slots)
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = s.first;
+        sd.formula = s.second;
+        d.slots.push_back (sd);
+    }
+    const float knobValues[7] = { 0.6f, 2.0f, 3.0f, 0.0f, 0.8f, 0.5f, 1.0f }, knobMax[7] = { 1.0f, 12.0f, 20.0f, 3.0f, 1.0f, 1.0f, 4.0f }, knobMin[7] = { 0.0f, 0.0f, 0.1f, -2.0f, 0.0f, 0.0f, 0.0f };
+    for (size_t k = 0; k < 7; ++k)
+    {
+        d.knobs[k].value = d.knobs[k].def = knobValues[k];
+        d.knobs[k].min = knobMin[k];
+        d.knobs[k].max = knobMax[k];
+    }
+    session.load (d);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (50);
+    auto& list = ed.slotList();
+    auto view = [&] (int i) -> ui::CurveView& { return list.row (i)->curveView(); };
+    enum { kOsc, kPitch, kShaper, kFilter, kAmp, kGate, kNoteIdx };
+    const int timeRows[] = { kPitch, kAmp, kGate, kNoteIdx }, glowRows[] = { kOsc, kShaper, kFilter };
+
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    auto run = [&] (int blocks)
+    {
+        for (int i = 0; i < blocks; ++i)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            midi.clear();
+        }
+    };
+    auto tickAll = [&] { for (int i = 0; i < 7; ++i) view (i).tickLive(); };
+    auto noteOn = [&] (int note) { midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), 0); };
+
+    // ---- the timer runs while the curve is on screen and the setting is on; with no voice there is nothing to draw
+    for (int i = 0; i < 7; ++i)
+        CHECKM (view (i).liveRunning(), "curve %d: no live timer although shown", i + 1);
+    run (4);
+    tickAll();
+    for (int i = 0; i < 7; ++i)
+        CHECK (view (i).markers().empty() && view (i).liveGlow() == 0.0f);
+
+    // ---- a held note: the dot sits at the voice's own time (t seconds = t * 2 beats at the example tempo) on the curve, at the curve's value there
+    noteOn (57);
+    run (24);  // 6144 samples = 0.128 s
+    sqn::LiveState s;
+    CHECK (proc.liveSnapshot().read (s) && s.count == 1 && s.voice[0].gate == 1 && s.voice[0].note == 57);
+    const float t = s.voice[0].t;
+    CHECK (std::fabs (t - 24.0f * 256.0f / 48000.0f) < 1e-4f);
+    tickAll();
+    for (int r : timeRows)
+    {
+        auto m = view (r).markers();
+        CHECKM (m.size() == 1, "row %d has %d dots", r + 1, static_cast<int> (m.size()));
+        if (m.size() != 1)
+            continue;
+        const auto& c = view (r).curve();
+        CHECKM (std::fabs (m[0].x - t * static_cast<float> (sqn::curves::kBpm / 60.0)) < 1e-4f, "row %d: dot x %.4f", r + 1, m[0].x);
+        const auto expectPos = view (r).pointForAxis (m[0].x, m[0].y);
+        CHECK (std::fabs (m[0].pos.x - expectPos.x) < 0.01f && view (r).plotArea().expanded (1.0f).contains (m[0].pos));
+        // y: the curve's own value at that x (the data the view already has, nothing from the audio thread)
+        float expectY = c.y[sqn::curves::kPoints - 1];
+        for (int i = 0; i + 1 < sqn::curves::kPoints; ++i)
+            if (m[0].x <= c.x[static_cast<size_t> (i + 1)])
+            {
+                const float a = c.y[static_cast<size_t> (i)], b = c.y[static_cast<size_t> (i + 1)];
+                const float span = c.x[static_cast<size_t> (i + 1)] - c.x[static_cast<size_t> (i)];
+                expectY = r == kGate || r == kNoteIdx ? a : a + (b - a) * (m[0].x - c.x[static_cast<size_t> (i)]) / span;
+                break;
+            }
+        CHECKM (std::fabs (m[0].y - expectY) < 1e-4f, "row %d: dot y %.4f expected %.4f", r + 1, m[0].y, expectY);
+    }
+    CHECK (std::fabs (view (kAmp).markers()[0].y - 0.8f) < 1e-3f);  // k5 * gate: the Amp curve is at 0.8 while held
+    for (int r : glowRows)
+        CHECKM (view (r).markers().empty() && view (r).liveGlow() > 0.7f, "row %d: glow %.2f", r + 1, view (r).liveGlow());  // no dot, the whole curve glows
+
+    // ---- the picture changes with a voice (dot, trail, glow), at glow Full and glow Off
+    auto pixelsDiffer = [] (juce::Component& c, const std::function<void()>& prepare, const std::function<void()>& change)
+    {
+        prepare();
+        const auto before = c.createComponentSnapshot (c.getLocalBounds(), false, 1.0f);
+        change();
+        const auto after = c.createComponentSnapshot (c.getLocalBounds(), false, 1.0f);
+        for (int y = 0; y < before.getHeight(); ++y)
+            for (int x = 0; x < before.getWidth(); ++x)
+                if (before.getPixelAt (x, y) != after.getPixelAt (x, y))
+                    return true;
+        return false;
+    };
+    for (int g : { 2, 0 })
+    {
+        ed.themeManager().setGlow (g);
+        pump (30);
+        for (int r : { kAmp, kOsc })
+            CHECKM (pixelsDiffer (view (r), [&] { view (r).applyLive (sqn::LiveState {}); }, [&] { view (r).applyLive (s); }) , "row %d unchanged by a voice at glow %d", r + 1, g);
+    }
+    ed.themeManager().setGlow (2);
+    pump (30);
+    shotComponent (list, "curves-live-held");
+
+    // ---- long held: the dot waits where the release starts. Released: it is in the release part, moving on (as the Amp curve shows it)
+    run (400);  // 2.1 s
+    tickAll();
+    {
+        auto m = view (kAmp).markers();
+        CHECK (m.size() == 1 && m[0].x < sqn::curves::kHeldBeats && m[0].x > sqn::curves::kHeldBeats - 0.02f);
+    }
+    midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
+    run (24);  // 0.128 s after note off: 0.256 beats into the release
+    tickAll();
+    float releaseX = 0.0f;
+    {
+        auto m = view (kAmp).markers();
+        CHECK (m.size() == 1 && ! m[0].gate);
+        if (! m.empty())
+        {
+            releaseX = m[0].x;
+            CHECK (std::fabs (m[0].x - (sqn::curves::kHeldBeats + 0.256f)) < 0.01f);
+            CHECK (m[0].y < 0.8f && m[0].y > 0.0f);  // on the falling part
+        }
+    }
+    shotComponent (list, "curves-live-release");
+    run (24);
+    tickAll();
+    {
+        auto m = view (kAmp).markers();
+        CHECK (m.size() == 1 && m[0].x > releaseX);
+    }
+    run (160);  // 0.85 s later the voice is beyond the 4 beats of the curve: no dot (and soon no voice)
+    tickAll();
+    CHECK (view (kAmp).markers().empty());
+
+    // ---- several voices: one dot each, at most four, the newest brightest
+    midi.clear();
+    for (int i = 0; i < 6; ++i)
+    {
+        noteOn (48 + i);
+        run (6);
+    }
+    tickAll();
+    for (int r : timeRows)
+    {
+        auto m = view (r).markers();
+        CHECKM (m.size() == 4, "row %d: %d dots with six notes held", r + 1, static_cast<int> (m.size()));
+        for (size_t i = 1; i < m.size(); ++i)
+            CHECK (m[i].strength < m[i - 1].strength && m[i].x > m[i - 1].x);  // older voices have run longer
+    }
+    shotComponent (list, "curves-live-four-voices");
+
+    // ---- the setting hides everything and stops the timers
+    {
+        ed.applySettingsChoice (20);  // the menu item "Kurven animieren"
+        CHECK (! ui::animateCurvesSetting() && ui::UserSettings::get ("animateCurves") == "0");
+        pump (120);
+        for (int i = 0; i < 7; ++i)
+            CHECKM (! view (i).liveRunning() && view (i).markers().empty() && view (i).liveGlow() == 0.0f, "row %d still animated with the setting off", i + 1);
+        const int ticks = view (kAmp).liveTicks();
+        run (6);
+        pump (100);
+        CHECK (view (kAmp).liveTicks() == ticks);
+        shotComponent (list, "curves-live-off");
+        ed.applySettingsChoice (20);
+        CHECK (ui::animateCurvesSetting() && ui::UserSettings::get ("animateCurves") == "1");
+        pump (120);
+        for (int i = 0; i < 7; ++i)
+            CHECK (view (i).liveRunning());
+        pumpUntil ([&] { return view (kAmp).liveTicks() > ticks; }, 500);
+        CHECK (view (kAmp).liveTicks() > ticks);
+    }
+
+    // ---- a hidden window runs no timer
+    ed.setVisible (false);
+    pump (50);
+    for (int i = 0; i < 7; ++i)
+        CHECK (! view (i).liveRunning());
+    ed.setVisible (true);
+    pump (50);
+    CHECK (view (kAmp).liveRunning());
+    ed.removeFromDesktop();
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+    run (4);
+}
+
 // ---- Package 8 "Patch-Canvas", stages a to c: the graph is shown, cables are dragged with a type and order check, nodes are moved, the view zooms and pans.
 sqn::PatchDef canvasPatchDef()
 {
@@ -2756,6 +2962,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     simpleViewTests();
     formulaEditorTests();
     curveTests();
+    curveLiveTests();
     canvasTests();
     windowTests();
 }
@@ -3129,7 +3336,7 @@ void languageTests()
         const auto settingsMenu = ea.buildSettingsMenu();  // the iterator keeps a reference to it
         juce::PopupMenu::MenuItemIterator it (settingsMenu);
         while (it.next())
-            if (it.getItem().isTicked)
+            if (it.getItem().isTicked && it.getItem().itemID < 10)  // the language entries (20 = animate curves is a switch of its own)
                 ticked = it.getItem().itemID;
         CHECK (ticked == 1);
 
@@ -3190,7 +3397,7 @@ void appTests()
         std::vector<std::pair<juce::String, int>> items;
         collectItems (menu, items);
         for (auto& it : items)
-            CHECK (it.second < 10 || it.second == 100);
+            CHECK (it.second < 10 || it.second == 20 || it.second == 100);
         CHECK (ed.macroLearn().macro < 0);
         auto* macro = ed.soundPanel().macro (0);
         std::vector<std::pair<juce::String, int>> mi;

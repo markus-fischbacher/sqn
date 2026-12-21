@@ -26,13 +26,13 @@ Regel für eine Zeile mit mehreren Behauptungen: Sie ist nur A, B oder C, wenn *
 
 ### Zählung
 
-(Stand nach Paket 1, 22.12.2026: Beim Zuordnen habe ich die Behauptungen der Zeilen gegen die `CHECK`-Zeilen gehalten. 10 Zeilen sind von A auf B gefallen, 4 von B/C auf A gestiegen; Begründung je Zeile in Abschnitt 2, Gesamtbild in Abschnitt 7. Vorher: 83/23/8/12 und 92/26/9/22.)
+(Stand nach Paket 1, 22.12.2026: Beim Zuordnen habe ich die Behauptungen der Zeilen gegen die `CHECK`-Zeilen gehalten. 10 Zeilen sind von A auf B gefallen, 5 von B/C auf A gestiegen (davon 1.2 durch den Fix-PR #104); Begründung je Zeile in Abschnitt 2, Gesamtbild in Abschnitt 7. Vorher: 83/23/8/12 und 92/26/9/22.)
 
 | | A | B | C | D | Summe |
 | --- | --- | --- | --- | --- | --- |
-| Phase 2 | 77 | 30 | 7 | 12 | 126 |
+| Phase 2 | 78 | 29 | 7 | 12 | 126 |
 | Phase 1 (nur die noch von Hand gebliebenen, gebündelte Zeilen) | 9 | 3 | 1 | 10 | 23 |
-| **Zusammen** | **86 (58 %)** | **33 (22 %)** | **8 (5 %)** | **22 (15 %)** | **149** |
+| **Zusammen** | **87 (58 %)** | **32 (21 %)** | **8 (5 %)** | **22 (15 %)** | **149** |
 
 Die 14 Phase-1-Zeilen aus Abschnitt 1 und „Kurz vorweg“ des Protokolls (Laden, Ton, Pegel, Zustand speichern) sind schon A (`run.py`, `sqn_host_tests`, `sqn_factory_levels`) und stehen hier nicht noch einmal.
 
@@ -45,7 +45,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | Nr | Titel | Kl. | Wie |
 | --- | --- | --- | --- |
 | 1.1 | Theme wechseln, alles ändert sich | A | UI `themeTests`: `checkAllColoursFromTheme` geht alle Komponenten durch und verlangt Theme-Farben; läuft für alle drei Themes |
-| 1.2 | Leuchten Aus/Schwach/Voll **(nok)** | B | UI: Menüfolge Voll → Schwach → Voll → Aus → Voll im Editor durchklicken und die Einstellung prüfen. Der Fehler muss zuerst repariert werden (eigener Fix-PR) |
+| 1.2 | Leuchten Aus/Schwach/Voll **(nok)** | A | UI: Menüfolge Voll → Schwach → Voll → Aus → Voll im Editor durchklicken und die Einstellung prüfen. Der Fehler muss zuerst repariert werden (eigener Fix-PR) **Paket 1 (22.12.): Der Fix und der Test „the way back up“ (PR #104) sind auf main; `themeTests` geht Voll → Aus → Schwach → Voll in jedem Theme durch und prüft Einstellung, gespeicherten Wert, Haken im Menü und das gezeichnete Halo. Maxx' `nok` (Handtest) ist damit überholt, bleibt aber stehen: nur er ändert es.** |
 | 1.3 | Wahl bleibt nach Neustart | B | UI `themeTests` (gewähltes Theme bleibt, neuer Editor startet damit); `UserSettings` für das Leuchten. **Paket 1 (22.12.): Das Theme nach Neustart prüft `themeTests`, das Leuchten nach Neustart wird nirgends geprüft (nur „gespeichert“). Test fehlt** |
 
 ### 2 Sprache
@@ -378,9 +378,9 @@ Die 22 Zeilen am Ende sind echte D-Zeilen: Hören (7.4, Hörtest), echte Monitor
 - Neue `ctest`-Prüfungen: `sqn_auto_fill_tests` (Regeln, Beispiele) und `sqn_row_ids` (jede Kennung in den Quellen gibt es in einem Protokoll, ein Tippfehler deckte sonst still nichts ab; das war schon der erste Fund: siehe unten).
 - **Fund beim Bauen:** Die Tabelle „10. Live-Marker“ im Protokoll hatte die Kopfzeile „Nr.“ (mit Punkt). `ProtocolFile` kannte nur „Nr“, darum fehlten 21 Zeilen (10.1 bis 10.20) im Testfenster. Behoben (beides gilt jetzt), mit Test.
 
-**Zuordnung:** 76 der 77 A-Zeilen aus Phase 2 haben jetzt Abschnitte, dazu 6 neue Zeilen (7.13 bis 7.18, Macros auf Effekte, noch nicht im ersten Plan) und 6 Zeilen aus Phase 1 (1.4 zweite, 3.5–3.7, 4.3, 7.5–7.7, 7.8, 9.1–9.4). Die 3 anderen A-Zeilen aus Phase 1 (7.1–7.4/10.9, 8.1–8.4/8.7, 8.5–8.6) hängen an Host-Tests und Stimmen-Tests; die Zuordnung fehlt noch (Paket 2). Die eine A-Zeile aus Phase 2 ohne Kennung ist 6.5 (Skript). Welche Abschnitte zu welcher Zeile gehören, zeigt `grep -rn SQN_COVERS core/tests src`.
+**Zuordnung:** 77 der 78 A-Zeilen aus Phase 2 haben jetzt Abschnitte, dazu 6 neue Zeilen (7.13 bis 7.18, Macros auf Effekte, noch nicht im ersten Plan) und 6 Zeilen aus Phase 1 (1.4 zweite, 3.5–3.7, 4.3, 7.5–7.7, 7.8, 9.1–9.4). Die 3 anderen A-Zeilen aus Phase 1 (7.1–7.4/10.9, 8.1–8.4/8.7, 8.5–8.6) hängen an Host-Tests und Stimmen-Tests; die Zuordnung fehlt noch (Paket 2). Die eine A-Zeile aus Phase 2 ohne Kennung ist 6.5 (Skript). Welche Abschnitte zu welcher Zeile gehören, zeigt `grep -rn SQN_COVERS core/tests src`.
 
-**Heraufgestuft (Test gab es schon):** 2.2, 7.6, 9.9, 6.17. **Herabgestuft von A auf B** (der Test deckt die Behauptung nicht): 1.3, 6.18, 6.19, 6.24, 8.1, 10.1, 10.6, 10.14, 10.17, 10.18. Die Gründe stehen in der Tabelle in Abschnitt 2. Zu 8.10 und 8.14 (bleiben B): `canvasTests` prüft das Verschieben mit Leertaste und dass der Canvas im verborgenen Zustand nicht läuft, aber nicht das Ziehen der leeren Fläche und nicht den Timer nach einem Tab-Wechsel.
+**Heraufgestuft:** 2.2, 7.6, 9.9, 6.17 (Test gab es schon) und 1.2 (Fix und Test kamen mit PR #104). **Herabgestuft von A auf B** (der Test deckt die Behauptung nicht): 1.3, 6.18, 6.19, 6.24, 8.1, 10.1, 10.6, 10.14, 10.17, 10.18. Die Gründe stehen in der Tabelle in Abschnitt 2. Zu 8.10 und 8.14 (bleiben B): `canvasTests` prüft das Verschieben mit Leertaste und dass der Canvas im verborgenen Zustand nicht läuft, aber nicht das Ziehen der leeren Fläche und nicht den Timer nach einem Tab-Wechsel.
 
 **Ehrlich zur Tiefe:** Eine Zeile gilt als abgedeckt, wenn ein Abschnitt Prüfungen enthält, die die Behauptungen der Zeile prüfen. Ob „kein Knacken“ oder „klingt gleich“ wirklich so gemessen wird, wie Du es hören würdest, ist damit nicht bewiesen. Dort stehen Tests wie `maxJump` im Kern (größter Sprung zwischen Samples). Die Stichprobe unten soll genau das prüfen.
 

@@ -181,6 +181,22 @@ Die Tests in `sqn_ui_tests` prüfen Maße, Zoom und gespeicherte Werte und rende
 | 10.9 | Tempo im Host auf 60 und 200 BPM, Note halten | Der Punkt läuft nach **Sekunden** (Kurve zeigt 4 Beats bei 120 BPM), nicht nach dem Host-Tempo; Abweichung zur Kurve ist erwartet | | |
 | 10.10 | Standalone, Preset „Init“ (oder „Bass“), Amp-Kurve: den Release-Griff und den Sustain-Griff langsam, dann schnell mit Maus und mit Trackpad ziehen, dabei eine Note halten | Der Griff bleibt vom ersten Pixel an unter dem Zeiger (auch wenn Du ihn am Rand packst, kein Sprung), der Wert folgt jeder Bewegung glatt ohne Ruckeln, Kurve und Klang gehen mit; Loslassen und Cmd+Z macht die ganze Bewegung in einem Schritt rückgängig | | |
 
+**Nachtrag 21.12.2026: Live-Aufzeichnung (EKG) und Note-Off-Marke** (Weg A, Spezifikation „Live-Aufzeichnung“). Der Punkt aus 10.1 und 10.2 ist durch die Live-Linie ersetzt; 10.3 bis 10.9 gelten weiter.
+
+| Nr. | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 10.10 | Patch mit Amp `(0.6 + 0.4 * sin(t * 2.0)) * (...Release...)`, Taste länger als 3 Beats halten (mehr als 1,5 s) | Die Vorschau bleibt stehen. Eine zweite Linie in anderer Farbe läuft ab dem Anschlag nach rechts, pendelt weiter (auch nach Beat 3, wo die Vorschau schon fällt) und endet in einem leuchtenden Punkt | | |
+| 10.11 | Weiter halten, bis die Linie den rechten Rand erreicht | Die Linie scrollt wie ein EKG nach links, der Punkt bleibt am rechten Rand, die Vorschau bleibt fest | | |
+| 10.12 | Taste loslassen und warten, bis der Ton endet | Die Linie folgt dem echten Release, bleibt stehen, an der Stelle steht „Ende“; abgedunkelt bleibt sie bis zur nächsten Note, höchstens etwa 2 s | | |
+| 10.13 | Amp-Formel mit Nullstelle im Release (z. B. `clamp(1.0 - t_off * 5.0, 0.0, 1.0)`), Taste kurz spielen | „Ende“ steht bei der Nullstelle (0,2 s nach Loslassen), nicht am Rand der Achse | | |
+| 10.14 | Mehrere Töne nacheinander anschlagen | Neueste Stimme mit Linie und Punkt, die älteren (bis zu 3) nur als Punkte an ihrem echten Wert und ihrer Zeit | | |
+| 10.15 | Gestrichelte Note-Off-Marke auf einer Zeitkurve nach rechts ziehen (bis 8 oder 16 Beats), loslassen | Die Vorschau wird laufend neu gerechnet, die Achse wächst, alle Zeitkurven zeigen dieselbe Marke; Wert bleibt nach Neustart erhalten | | |
+| 10.16 | Doppelklick auf die Marke | Zurück auf 3 Beats | | |
+| 10.17 | „Kurven animieren“ aus | Keine Live-Linie, kein Punkt, keine Ende-Marke; Vorschau und Marke bleiben, Marke lässt sich weiter ziehen | | |
+| 10.18 | Tooltip über Kurve und über der Marke | Erklärt Vorschau und Live-Linie bzw. die Marke (Ziehen, Doppelklick, gilt für alle Kurven) | | |
+| 10.19 | Drei Themes, Glow aus und voll | Live-Linie, Marke und Ende-Text lesbar und aus Theme-Farben; ohne Glow keine Halos | | |
+| 10.20 | In Live: Klang mit offenem Fenster und Live-Linie gegen geschlossenes Fenster | Klang unverändert, keine Aussetzer, CPU nur wenig höher | | |
+
 ## 11. Slot an/aus (Bypass)
 
 Schalter in der Kopfzeile jedes Slots und die Host-Parameter „Slot 1 On“ bis „Slot 8 On“. Die Tests in `sqn_bypass_tests`, `sqn_ui_tests` und `sqn_host_tests` prüfen Werte, Überblendung, Maße und die Parameter; von Hand bleiben Gehör, Zeigerführung und die Host-Automation.

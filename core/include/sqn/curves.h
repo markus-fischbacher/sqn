@@ -23,8 +23,12 @@
 namespace sqn::curves {
 
 inline constexpr int kPoints = 128;      // samples per curve (one evaluator block)
-inline constexpr float kBeats = 4.0f;    // length of the time axis in beats
-inline constexpr float kHeldBeats = 3.0f;  // the example note is held for this long, then released (shows the release of Amp)
+inline constexpr float kHeldBeats = 3.0f;  // the example note is held for this long (default), then released (shows the release of Amp)
+inline constexpr float kReleaseBeats = 1.0f;  // room after the note-off on the time axis
+inline constexpr float kBeats = kHeldBeats + kReleaseBeats;  // length of the time axis with the default hold, in beats
+inline constexpr float kMinHoldBeats = 0.25f, kMaxHoldBeats = 16.0f;  // range of the draggable note-off marker (proposal, to be confirmed)
+inline float axisBeats(float holdBeats) { return holdBeats + kReleaseBeats; }  // time axis = hold + release room
+float clampHold(float beats);  // into kMinHoldBeats..kMaxHoldBeats (NaN = default)
 inline constexpr double kBpm = 120.0;
 inline constexpr float kExampleNote = 69.0f;  // A4: the example tone of the Filter curve and the `note` of every curve
 inline constexpr float kExampleHz = 440.0f;
@@ -46,6 +50,8 @@ struct Curve {
     bool fallback = false;  // the slot's formula has errors: the curve shows the last formula that worked
     sqn::Role role = sqn::Role::Osc;
     int slot = 0;
+    float holdBeats = kHeldBeats;  // the example key is released here (time curves)
+    float axisLen = kBeats;        // length of the time axis in beats: holdBeats + kReleaseBeats, or longer (kept fixed while the marker is dragged)
     // Axis ranges in axis units. The x axis of the Filter curve is logarithmic (Hz).
     float xMin = 0, xMax = 1, yMin = -1, yMax = 1;
     bool logX = false;
@@ -71,7 +77,9 @@ public:
     // nodes). Knob moves, setting changes (filter type, resonance) and renames do not. Returns true if it recompiled.
     bool update(const Document& d);
     // The curve of slot `slot` (0-based) for the document `d` (knob values are read from `d`, so a knob drag needs no recompile).
-    Curve curve(const Document& d, int slot) const;
+    // `holdBeats`: where the example key is released (the draggable note-off marker); the axis grows with it.
+    // `axisLen`: at least this long (0 = hold + release room), so the axis can stand still while the marker is dragged.
+    Curve curve(const Document& d, int slot, float holdBeats = kHeldBeats, float axisLen = 0.0f) const;
     // The value of knob `handle.knob` (inside its range) that brings the handle's place on the curve closest to (tx, ty) in axis
     // units. `axes` is the curve the drag started on: its axis ranges give the distance its meaning, so they stay still during a drag.
     // nullopt when the slot or knob does not exist.

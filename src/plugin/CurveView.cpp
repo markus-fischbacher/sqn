@@ -1,5 +1,10 @@
 #include "CurveView.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include "UserSettings.h"
+
 namespace ui
 {
 namespace
@@ -60,9 +65,34 @@ Text yUnit (sqn::Role r)
 }
 }
 
+std::vector<CurveView*>& CurveView::allViews()
+{
+    static std::vector<CurveView*> v;
+    return v;
+}
+
 CurveView::CurveView (SqnProcessor& p, sqn::curves::CurveSource& s, sqn::SlotId slot) : proc (p), source (s), id (slot)
 {
     setRepaintsOnMouseActivity (false);
+    allViews().push_back (this);
+}
+
+CurveView::~CurveView()
+{
+    auto& v = allViews();
+    v.erase (std::remove (v.begin(), v.end(), this), v.end());
+}
+
+void CurveView::setHold (float beats, bool store)
+{
+    const float h = sqn::curves::clampHold (beats);
+    const bool changed = std::fabs (h - curveHoldSetting()) > 1.0e-6f;
+    curveHoldSetting() = h;
+    if (store)
+        UserSettings::set ("curveHoldBeats", juce::String (h, 3));
+    if (changed)
+        for (auto* v : allViews())
+            v->refresh();
 }
 
 bool CurveView::hasTimeMarkers() const
@@ -78,24 +108,119 @@ void CurveView::syncLive()
     else if (! want)
     {
         stopTimer();
-        if (live.count > 0 || glowLevel > 0.0f)
+        if (live.count > 0 || glowLevel > 0.0f || traceCount > 0 || traceId != 0)
         {
             live = {};
             glowLevel = 0.0f;
+            clearTrace();
             repaint();
         }
     }
 }
 
+void CurveView::clearTrace()
+{
+    traceHead = traceCount = 0;
+    traceId = 0;
+    traceDone = false;
+    traceEndT = 0.0f;
+}
+
+void CurveView::startTrace (uint32_t voiceId)
+{
+    clearTrace();
+    traceId = voiceId;
+}
+
+CurveView::TracePoint CurveView::tracePoint (int i) const
+{
+    const int first = (traceHead - traceCount + kTraceCap) % kTraceCap;
+    return trace[static_cast<size_t> ((first + i) % kTraceCap)];
+}
+
+void CurveView::addTracePoint (float t, float v)
+{
+    if (traceCount > 0 && t <= tracePoint (traceCount - 1).t)
+        return;  // no new time since the last point (the audio thread has not rendered a block since)
+    trace[static_cast<size_t> (traceHead)] = { t, v };
+    traceHead = (traceHead + 1) % kTraceCap;
+    traceCount = juce::jmin (traceCount + 1, kTraceCap);
+}
+
+float CurveView::shapedValue (float raw) const
+{
+    if (! std::isfinite (raw))
+        return 0.0f;
+    switch (cur.role)
+    {
+        case sqn::Role::Gate: return juce::jlimit (0.0f, 1.0f, raw);                              // what the engine multiplies with
+        case sqn::Role::NoteIndex: return std::round (juce::jlimit (-1000.0f, 1000.0f, raw));    // half away from zero, like the engine
+        case sqn::Role::Osc: case sqn::Role::Pitch: case sqn::Role::Amp: case sqn::Role::Filter: case sqn::Role::Shaper: break;
+    }
+    return juce::jlimit (-1.0e6f, 1.0e6f, raw);
+}
+
+float CurveView::traceScrollBeats() const
+{
+    if (traceCount == 0 || ! cur.valid)
+        return 0.0f;
+    const float perSecond = static_cast<float> (sqn::curves::kBpm / 60.0);
+    const float head = (traceDone ? traceEndT : tracePoint (traceCount - 1).t) * perSecond;
+    return juce::jmax (0.0f, head - (cur.xMax - cur.xMin));
+}
+
 void CurveView::applyLive (const sqn::LiveState& s)
 {
-    const bool had = live.count > 0;
+    const bool had = live.count > 0 || traceCount > 0;
     live = s;
     float level = 0.0f;
     for (uint32_t i = 0; i < live.count; ++i)
         level = juce::jmax (level, live.voice[i].level);
     glowLevel = level;
-    if (live.count > 0 || had)  // nothing sounds and nothing was drawn: no repaint at all
+
+    if (hasTimeMarkers())
+    {
+        const int si = slotIndex();
+        if (traceDone && nowMs() - traceDoneAtMs > kTraceKeepMs)  // a finished trace stays for a while
+            clearTrace();
+        if (live.count > 0 && (traceId == 0 || live.voice[0].id > traceId))  // a new note: the trace starts again at the left
+            startTrace (live.voice[0].id);
+        if (traceId != 0 && ! traceDone)
+        {
+            const sqn::LiveVoice* mine = nullptr;
+            for (uint32_t i = 0; i < live.count && i < sqn::kLiveMaxVoices; ++i)
+                if (live.voice[i].id == traceId)
+                    mine = &live.voice[i];
+            if (mine != nullptr)
+            {
+                if (si >= 0 && si < sqn::kLiveSlots)
+                    addTracePoint (mine->t, shapedValue (mine->slot[static_cast<size_t> (si)]));
+            }
+            else  // the voice is gone: the engine told when it ended (else: where the trace stopped)
+            {
+                float endT = traceCount > 0 ? tracePoint (traceCount - 1).t : 0.0f;
+                for (uint32_t i = 0; i < juce::jmin<uint32_t> (live.endedTotal, sqn::kLiveMaxEnded); ++i)
+                    if (live.ended[i].id == traceId)
+                    {
+                        endT = live.ended[i].t;
+                        break;
+                    }
+                if (traceCount > 0 && endT > tracePoint (traceCount - 1).t)  // the last stretch up to the end keeps the last value
+                    addTracePoint (endT, tracePoint (traceCount - 1).v);
+                traceDone = true;
+                traceEndT = endT;
+                traceDoneAtMs = nowMs();
+            }
+        }
+        // 60 Hz while something is drawn, 30 Hz while it is quiet
+        if (isTimerRunning())
+        {
+            const int hz = live.count > 0 ? 60 : 30;
+            if (getTimerInterval() != 1000 / hz)
+                startTimerHz (hz);
+        }
+    }
+    if (live.count > 0 || had || traceCount > 0)  // nothing sounds and nothing was drawn: no repaint at all
         repaint();
 }
 
@@ -112,46 +237,34 @@ void CurveView::tickLive()
         applyLive (s);
 }
 
-float CurveView::xFor (const sqn::LiveVoice& v, float back) const
-{
-    const float perSecond = static_cast<float> (sqn::curves::kBpm / 60.0);
-    if (v.gate != 0)
-        return juce::jlimit (0.0f, sqn::curves::kHeldBeats - 0.01f, (v.t - back) * perSecond);
-    return sqn::curves::kHeldBeats + (v.tOff - back) * perSecond;
-}
-
-float CurveView::curveYAt (float x) const
-{
-    const bool stairs = cur.role == sqn::Role::Gate || cur.role == sqn::Role::NoteIndex;
-    for (int i = 0; i + 1 < sqn::curves::kPoints; ++i)
-    {
-        const auto a = static_cast<size_t> (i), b = a + 1;
-        if (x <= cur.x[b])
-        {
-            if (stairs)
-                return cur.y[a];
-            const float span = cur.x[b] - cur.x[a];
-            return span > 0.0f ? cur.y[a] + (cur.y[b] - cur.y[a]) * juce::jlimit (0.0f, 1.0f, (x - cur.x[a]) / span) : cur.y[b];
-        }
-    }
-    return cur.y[sqn::curves::kPoints - 1];
-}
-
 std::vector<CurveView::Marker> CurveView::markers()
 {
     std::vector<Marker> out;
     curve();
     if (! hasTimeMarkers() || ! animateCurvesSetting())
         return out;
+    const float perSecond = static_cast<float> (sqn::curves::kBpm / 60.0);
+    const int si = slotIndex();
+    if (si < 0 || si >= sqn::kLiveSlots)
+        return out;
     for (uint32_t i = 0; i < live.count && i < sqn::kLiveMaxVoices; ++i)
     {
         const auto& v = live.voice[i];
-        const float x = xFor (v, 0.0f);
-        if (x > cur.xMax)  // the voice is past the end of the example curve
-            continue;
         Marker m;
-        m.x = x;
-        m.y = curveYAt (x);
+        const bool head = v.id == traceId && traceCount > 0;
+        if (head)
+        {
+            const auto last = tracePoint (traceCount - 1);
+            m.x = last.t * perSecond - traceScrollBeats();
+            m.y = last.v;
+        }
+        else
+        {
+            m.x = v.t * perSecond;
+            m.y = shapedValue (v.slot[static_cast<size_t> (si)]);
+        }
+        if (m.x > cur.xMax)  // beyond the end of the axis
+            continue;
         m.pos = pointForAxis (m.x, m.y);
         m.strength = kMarkerStrength[i];
         m.gate = v.gate != 0;
@@ -172,7 +285,7 @@ void CurveView::compute()
 {
     const auto& d = proc.session().document();
     const int idx = d.slotIndex (id);
-    cur = idx >= 0 ? source.curve (d, idx) : sqn::curves::Curve {};
+    cur = idx >= 0 ? source.curve (d, idx, curveHoldSetting(), holdDrag ? holdDragAxis : 0.0f) : sqn::curves::Curve {};
     if (dragKnob >= 0 && cur.valid)  // the axes stand still during a drag, so the handle stays under the mouse
     {
         cur.xMin = dragAxes.xMin;
@@ -255,6 +368,100 @@ juce::Path CurveView::pathFor (const std::array<float, sqn::curves::kPoints>& ys
     return path;
 }
 
+juce::Colour CurveView::traceColour() const { return col::accent(); }
+
+float CurveView::noteOffX() const { return pointForAxis (cur.holdBeats, 0.0f).x; }
+
+// The note-off marker: a dashed line where the preview releases the key, with a grip at the top.
+void CurveView::paintNoteOff (juce::Graphics& g, juce::Colour)
+{
+    const auto pl = plotArea();
+    const float x = noteOffX();
+    const bool hot = hoverHold || holdDrag;
+    g.setColour (col::warn().withAlpha (hot ? 0.9f : 0.5f));
+    const float dash[] = { 3.0f, 3.0f };
+    g.drawDashedLine (juce::Line<float> (x, pl.getY(), x, pl.getBottom()), dash, 2, hot ? 1.5f : 1.0f);
+    juce::Path grip;  // a small triangle pointing down, hung on the top edge
+    const float r = hot ? 5.0f : 4.0f;
+    grip.addTriangle (x - r, pl.getY(), x + r, pl.getY(), x, pl.getY() + r * 1.4f);
+    g.fillPath (grip);
+}
+
+// The live recording: the real value of this slot over time for the newest voice (a second line, EKG), the head dot, the other voices
+// as dots, the End mark. Drawn over the preview, which stays where it is.
+void CurveView::paintTrace (juce::Graphics& g, bool stairs, float alpha)
+{
+    juce::ignoreUnused (alpha);
+    const auto pl = plotArea();
+    const float perSecond = static_cast<float> (sqn::curves::kBpm / 60.0);
+    const float gs = glowStrength();
+    const auto tc = traceColour();
+    const float scroll = traceScrollBeats();
+    const float fade = traceDone ? 0.45f : 1.0f;  // a finished trace is dimmed
+
+    if (traceCount > 0)
+    {
+        juce::Path path;
+        float lastY = 0.0f;
+        for (int i = 0; i < traceCount; ++i)
+        {
+            const auto pt = tracePoint (i);
+            const auto p = pointForAxis (pt.t * perSecond - scroll, pt.v);
+            if (i == 0)
+                path.startNewSubPath (p);
+            else
+            {
+                if (stairs)
+                    path.lineTo (p.x, lastY);
+                path.lineTo (p);
+            }
+            lastY = p.y;
+        }
+        if (gs > 0.001f)
+        {
+            g.setColour (tc.withAlpha (0.2f * gs * fade));
+            g.strokePath (path, juce::PathStrokeType (theme().curveWidth * 2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        g.setColour (tc.withAlpha (fade));
+        g.strokePath (path, juce::PathStrokeType (juce::jmax (1.5f, theme().curveWidth * 0.8f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    if (traceDone && traceCount > 0)  // the End mark: a small tick and the word at the place where the voice ended
+    {
+        const float x = pointForAxis (traceEndT * perSecond - scroll, 0.0f).x;
+        g.setColour (tc.withAlpha (0.8f * fade + 0.2f));
+        g.drawVerticalLine (juce::roundToInt (x), pl.getBottom() - 12.0f, pl.getBottom());
+        g.setFont (labelFont());
+        const auto word = tr (Text::curve_trace_end);
+        juce::GlyphArrangement ga;
+        ga.addLineOfText (labelFont(), word, 0.0f, 0.0f);
+        const float w = ga.getBoundingBox (0, -1, true).getWidth() + 4.0f;
+        const bool left = x + w + 2.0f > pl.getRight();
+        g.setColour (col::dim());
+        g.drawText (word, juce::Rectangle<float> (left ? x - w - 2.0f : x + 2.0f, pl.getBottom() - 13.0f, w, 12.0f), left ? juce::Justification::centredRight : juce::Justification::centredLeft, false);
+    }
+
+    if (live.count > 0)
+    {
+        const auto ms = markers();
+        for (size_t i = ms.size(); i-- > 0;)  // the oldest voice first, the newest on top
+        {
+            const auto& m = ms[i];
+            const float st = m.strength;
+            const float r = 3.0f + 1.5f * st;
+            if (gs > 0.001f)  // the glow of the dot: two soft discs (glow "Aus" draws the plain dot only)
+            {
+                g.setColour (tc.withAlpha (0.16f * gs * st));
+                g.fillEllipse (m.pos.x - r * 3.2f, m.pos.y - r * 3.2f, r * 6.4f, r * 6.4f);
+                g.setColour (tc.withAlpha (0.30f * gs * st));
+                g.fillEllipse (m.pos.x - r * 1.9f, m.pos.y - r * 1.9f, r * 3.8f, r * 3.8f);
+            }
+            g.setColour (tc.interpolatedWith (col::text(), 0.7f).withAlpha (juce::jlimit (0.35f, 1.0f, st + 0.2f)));
+            g.fillEllipse (m.pos.x - r, m.pos.y - r, 2.0f * r, 2.0f * r);
+        }
+    }
+}
+
 void CurveView::paint (juce::Graphics& g)
 {
     ++paints;
@@ -326,41 +533,10 @@ void CurveView::paint (juce::Graphics& g)
             g.setColour (signal.interpolatedWith (col::text(), 0.55f * live01).withAlpha (alpha));  // glow "Aus": the line itself gets brighter
             g.strokePath (path, juce::PathStrokeType (theme().curveWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-            if (hasTimeMarkers() && live.count > 0 && animateCurvesSetting())
-            {
-                const float gs = glowStrength();
-                const float perSecond = 0.03f;  // trail: eight points, 30 ms apart
-                for (uint32_t vi = 0; vi < live.count && vi < sqn::kLiveMaxVoices; ++vi)
-                {
-                                    const auto& v = live.voice[vi];
-                    const float st = kMarkerStrength[vi];
-                    if (xFor (v, 0.0f) > cur.xMax)
-                        continue;
-                    for (int k = 7; k >= 1; --k)  // the trail first, oldest and faintest at the back
-                    {
-                        const float x = xFor (v, perSecond * static_cast<float> (k));
-                        if (x < cur.xMin || x > cur.xMax)
-                            continue;
-                        const auto q = pointForAxis (x, curveYAt (x));
-                        const float f = 1.0f - static_cast<float> (k) / 8.0f;
-                        const float r = 1.0f + 2.5f * f;
-                        g.setColour (signal.withAlpha (0.45f * f * st * alpha));
-                        g.fillEllipse (q.x - r, q.y - r, 2.0f * r, 2.0f * r);
-                    }
-                    const float x = xFor (v, 0.0f);
-                    const auto m = pointForAxis (x, curveYAt (x));
-                    const float r = 3.0f + 1.5f * st;
-                    if (gs > 0.001f)  // the glow of the dot: two soft discs (glow "Aus" draws the plain dot only)
-                    {
-                        g.setColour (signal.withAlpha (0.16f * gs * st));
-                        g.fillEllipse (m.x - r * 3.2f, m.y - r * 3.2f, r * 6.4f, r * 6.4f);
-                        g.setColour (signal.withAlpha (0.30f * gs * st));
-                        g.fillEllipse (m.x - r * 1.9f, m.y - r * 1.9f, r * 3.8f, r * 3.8f);
-                    }
-                    g.setColour (signal.interpolatedWith (col::text(), 0.7f).withAlpha (juce::jlimit (0.35f, 1.0f, st + 0.2f)));
-                    g.fillEllipse (m.x - r, m.y - r, 2.0f * r, 2.0f * r);
-                }
-            }
+            if (hasTimeMarkers())
+                paintNoteOff (g, signal);
+            if (hasTimeMarkers() && animateCurvesSetting())
+                paintTrace (g, stairs, alpha);
         }
 
         for (int i = 0; i < static_cast<int> (cur.handles.size()); ++i)
@@ -405,25 +581,85 @@ void CurveView::paint (juce::Graphics& g)
 
 // ---- mouse
 
+bool CurveView::overHoldMarker (juce::Point<float> p)
+{
+    curve();
+    if (! hasNoteOffMarker() || handleAt (p) >= 0)  // a handle on the curve wins over the marker line
+        return false;
+    const auto pl = plotArea();
+    return p.y >= pl.getY() - 2.0f && p.y <= pl.getBottom() + 2.0f && std::fabs (p.x - noteOffX()) <= kHitRadius;
+}
+
 void CurveView::mouseMove (const juce::MouseEvent& e)
 {
     const int h = handleAt (e.position);
     const int knob = h >= 0 ? cur.handles[static_cast<size_t> (h)].knob : -1;
-    if (knob != hoverKnob)
+    const bool hold = overHoldMarker (e.position);
+    if (knob != hoverKnob || hold != hoverHold)
     {
         hoverKnob = knob;
-        setMouseCursor (h >= 0 && ! cur.handles[static_cast<size_t> (h)].locked ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        hoverHold = hold;
+        setMouseCursor (hold ? juce::MouseCursor::LeftRightResizeCursor
+                             : h >= 0 && ! cur.handles[static_cast<size_t> (h)].locked ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
         repaint();
     }
 }
 
 void CurveView::mouseExit (const juce::MouseEvent&)
 {
-    if (hoverKnob >= 0 && dragKnob < 0)
+    if ((hoverKnob >= 0 || hoverHold) && dragKnob < 0 && ! holdDrag)
     {
         hoverKnob = -1;
+        hoverHold = false;
         repaint();
     }
+}
+
+// ---- the note-off marker
+
+bool CurveView::startHoldDrag (juce::Point<float> p)
+{
+    if (! overHoldMarker (p))
+        return false;
+    holdDrag = true;
+    holdDragAxis = cur.axisLen;  // the axis stands still, so the marker stays under the mouse
+    repaint();
+    return true;
+}
+
+void CurveView::holdDragTo (juce::Point<float> p)
+{
+    if (! holdDrag)
+        return;
+    const auto pl = plotArea();
+    const float nx = juce::jlimit (0.0f, 1.0f, (p.x - pl.getX()) / pl.getWidth());
+    const float beats = std::round (nx * holdDragAxis * 4.0f) / 4.0f;  // quarter beats
+    setHold (beats, false);
+}
+
+void CurveView::endHoldDrag()
+{
+    if (! holdDrag)
+        return;
+    holdDrag = false;
+    setHold (curveHoldSetting(), true);  // into settings.xml
+    refresh();                           // the axis takes its own length again
+}
+
+bool CurveView::resetHoldAt (juce::Point<float> p)
+{
+    if (! overHoldMarker (p))
+        return false;
+    setHold (sqn::curves::kHeldBeats, true);
+    return true;
+}
+
+juce::String CurveView::tooltipForHold() const
+{
+    auto beats = juce::String (curveHoldSetting(), 2);
+    while (beats.contains (".") && (beats.endsWithChar ('0') || beats.endsWithChar ('.')))
+        beats = beats.dropLastCharacters (1);
+    return tr (Text::curve_hold_tooltip, { { "beats", beats } });
 }
 
 bool CurveView::startDrag (juce::Point<float> p)
@@ -477,12 +713,24 @@ bool CurveView::resetAt (juce::Point<float> p)
 
 void CurveView::mouseDown (const juce::MouseEvent& e)
 {
-    if (! e.mods.isPopupMenu())
-        startDrag (e.position);
+    if (! e.mods.isPopupMenu() && ! startDrag (e.position))
+        startHoldDrag (e.position);
 }
-void CurveView::mouseDrag (const juce::MouseEvent& e) { dragTo (e.position); }
-void CurveView::mouseUp (const juce::MouseEvent&) { endDrag(); }
-void CurveView::mouseDoubleClick (const juce::MouseEvent& e) { resetAt (e.position); }
+void CurveView::mouseDrag (const juce::MouseEvent& e)
+{
+    dragTo (e.position);
+    holdDragTo (e.position);
+}
+void CurveView::mouseUp (const juce::MouseEvent&)
+{
+    endDrag();
+    endHoldDrag();
+}
+void CurveView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (! resetAt (e.position))
+        resetHoldAt (e.position);
+}
 
 juce::String CurveView::tooltipForHandle (int i)
 {
@@ -500,6 +748,8 @@ juce::String CurveView::getTooltip()
     for (int i = 0; i < static_cast<int> (cur.handles.size()); ++i)
         if (cur.handles[static_cast<size_t> (i)].knob == hoverKnob)
             return tooltipForHandle (i);
+    if (hoverHold)
+        return tooltipForHold();
     auto t = tr (Text::curve_tooltip, { { "n", juce::String (cur.slot + 1) }, { "what", tr (whatText (cur.role)) } });
     if (cur.fallback)
         t << "\n" << tr (Text::curve_fallback);

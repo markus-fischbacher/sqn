@@ -71,6 +71,14 @@ inline bool& animateCurvesSetting()
     return s;
 }
 
+// User setting "Note-Off der Kurven": where the example key is released on the time curves, in beats. One value for all curve views
+// (proposal, to be confirmed by Maxx 21.12.2026: global, not per slot), kept in settings.xml ("curveHoldBeats"). Default 3.
+inline float& curveHoldSetting()
+{
+    static float s = 3.0f;
+    return s;
+}
+
 inline juce::Colour toColour (sqn::Rgba c) { return juce::Colour::fromRGBA (c.r, c.g, c.b, c.a); }  // theme-exempt: converts the theme's own value
 
 // How much of a switched-off (bypassed) slot is still drawn, in the slot list and on the canvas.

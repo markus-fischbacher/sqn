@@ -423,9 +423,13 @@
   "de": "Ziehen ändert den Regler k{k} (nicht den Text). Doppelklick: Standardwert.",
   "en": "Dragging changes knob k{k} (not the text). Double-click: default value."
  },
+ "curve.hold_tooltip": {
+  "de": "Note-Off der Vorschau bei {beats} Beats. Ziehen verschiebt die Marke (gilt für alle Kurven), Doppelklick: 3 Beats.",
+  "en": "Preview note-off at {beats} beats. Drag to move the mark (applies to all curves), double-click: 3 beats."
+ },
  "curve.live_note": {
-  "de": "Live-Marke: der Punkt läuft mit der gespielten Stimme.",
-  "en": "Live marker: the dot follows the voice that is playing."
+  "de": "Helle Linie: Vorschau aus der Formel, mit Note-Off an der gestrichelten Marke. Zweite Linie: was die Stimme wirklich spielt (Live-Aufzeichnung); sie läuft von links und scrollt am rechten Rand.",
+  "en": "Bright line: preview from the formula, key released at the dashed mark. Second line: what the voice really plays (live recording); it runs from the left and scrolls at the right edge."
  },
  "curve.none": {
   "de": "Keine Kurve: Der Patch lässt sich noch nicht berechnen.",
@@ -466,6 +470,10 @@
  "curve.tooltip": {
   "de": "Kurve von s{n}: {what} Die Griffe ziehen die Regler, nicht den Text.",
   "en": "Curve of s{n}: {what} The handles move the knobs, not the text."
+ },
+ "curve.trace_end": {
+  "de": "Ende",
+  "en": "End"
  },
  "curve.what_amp": {
   "de": "Lautstärke über die ersten vier Beats; die Taste wird nach drei Beats losgelassen.",

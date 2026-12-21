@@ -162,6 +162,7 @@ struct CompiledSlot {
 // Units: the things that own a formula program and per-voice state. The slots (0..7), then per morph node its parameter
 // morph (kNumSlots + 2 * node) and its control formula (kNumSlots + 2 * node + 1).
 inline constexpr int kNumUnits = kNumSlots + 2 * kNumMorphs;
+static_assert(kLiveSlots == kNumSlots, "the live snapshot carries one value per slot");
 inline constexpr int paramUnitIndex(int node) { return kNumSlots + 2 * node; }
 inline constexpr int controlUnitIndex(int node) { return kNumSlots + 2 * node + 1; }
 // Sources an oversampled Shaper reads through its own up-sampling filter: the 8 slots, 4 morph outputs and the pad.
@@ -424,6 +425,7 @@ private:
         uint64_t tSamples = 0, tOffSamples = 0;
         int quiet = 0;  // consecutive samples with Amp below the silence threshold
         float liveLevel = 1.0f;  // Amp output at the last sample rendered (clamped 0..1), for the live markers only
+        std::array<float, kLiveSlots> liveSlot{};  // output of every slot at the last sample rendered, for the live recording only (live.h)
         std::array<double, kNumSlots> phase{};  // one per Osc slot, in turns
         double phase0 = 0.0;  // start phase of this voice (unison index), also where a woken Osc slot starts without a partner
         uint64_t age = 0;
@@ -471,6 +473,7 @@ private:
     void evalTicks(Voice& v, int unit, int numTicks, const int* tickPos);
     const float* runNoteIndex(Voice& v, int n, const int* tickPos, int numTicks);
     void publishLive() noexcept;
+    void noteEnded(const Voice&, uint64_t tEndSamples) noexcept;
     void renderChunk(float* left, float* right, int n);
     void renderVoice(Voice& v, int n);
     void runOversampled(Voice& v, int unit, int n, float* out);
@@ -573,6 +576,8 @@ private:
     uint64_t ageCounter_ = 0;
     LiveSnapshot live_;
     uint32_t liveSerial_ = 0;
+    std::array<LiveEnd, kLiveMaxEnded> endedRing_{};  // voices that ended (for the live recording): ring, written by the audio thread
+    uint32_t endedCount_ = 0;
     // Beat counter: position = beatOrigin_ + beatStep_ * beatCount_ (re-based at a tempo change or a host snap).
     double beatOrigin_ = 0.0, beatStep_ = 120.0 / 60.0 / 48000.0;
     uint64_t beatCount_ = 0;

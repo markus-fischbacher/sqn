@@ -1143,7 +1143,10 @@ void Synth::publishLive() noexcept {
         o.t = static_cast<float>(inv * static_cast<double>(v.tSamples));
         o.tOff = v.gate ? 0.0f : static_cast<float>(inv * static_cast<double>(v.tOffSamples));
         o.level = v.liveLevel;
+        o.slot = v.liveSlot;
     }
+    s.endedTotal = endedCount_;
+    for (uint32_t i = 0; i < std::min<uint32_t>(endedCount_, kLiveMaxEnded); ++i) s.ended[uz(static_cast<int>(i))] = endedRing_[(endedCount_ - 1 - i) % kLiveMaxEnded];
     live_.publish(s);
 }
 
@@ -1579,6 +1582,14 @@ void Synth::renderVoice(Voice& v, int n) {
     const int numSlots = static_cast<int>(p.slots.size());
     for (int s = 0; s < numSlots; ++s) ensureSlot(v, s, n);
     finishNodes(v, n);
+    // The live recording (live.h): the last sample of every slot that was evaluated normally in this chunk. Slots that sleep or that
+    // only a morph node reads keep their last value (their block holds stale data from another voice).
+    if (n > 0)
+        for (int s = 0; s < numSlots && s < kLiveSlots; ++s) {
+            if (p.slots[uz(s)].role != Role::NoteIndex && p.slotMode[uz(s)] != SlotMode::Normal) continue;
+            const float x = buf(slotOut_, s)[n - 1];
+            v.liveSlot[uz(s)] = std::isfinite(x) ? x : 0.0f;
+        }
     if (numTicks > 0) v.ctrlStarted = true;
     v.ticksIn = (numTicks > 0 ? tickPos[numTicks - 1] + controlPeriod_ : v.ticksIn) - n;
 
@@ -1727,7 +1738,18 @@ void Synth::renderVoice(Voice& v, int n) {
 
     v.tSamples += static_cast<uint64_t>(n);
     if (!v.gate) v.tOffSamples += static_cast<uint64_t>(n);
-    if (ends) freeVoice(v);
+    if (ends) {
+        noteEnded(v, v.tSamples - static_cast<uint64_t>(n) + static_cast<uint64_t>(std::max(end, 0)));
+        freeVoice(v);
+    }
+}
+
+// A voice ended (silence after its release, the 30 s limit, or the end of a steal fade): the live recording marks the place.
+void Synth::noteEnded(const Voice& v, uint64_t tEndSamples) noexcept {
+    LiveEnd& e = endedRing_[endedCount_ % kLiveMaxEnded];
+    e.id = static_cast<uint32_t>(v.age);
+    e.t = static_cast<float>(static_cast<double>(tEndSamples) / sampleRate_);
+    ++endedCount_;
 }
 
 }  // namespace sqn

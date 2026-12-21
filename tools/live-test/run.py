@@ -203,7 +203,7 @@ class Runner(object):
             return
         missing = [n for n in ("m1", "k1", "Master") if not have(n)]
         rep.add(param_nr + ".5", "Parameter in Lives Liste: m1, k1, Master (%s)" % tag, "nok" if missing else "ok",
-                ("fehlt: %s; " % ", ".join(missing) if missing else "") + "LOM zeigt %d von 80 Host-Parametern" % dev["count"])
+                ("fehlt: %s; " % ", ".join(missing) if missing else "") + "LOM zeigt %d von 107 Host-Parametern" % dev["count"])
         info = c.call("device.param", self.dp(midi, parameter=target))
         span = info["max"] - info["min"]
         original = info["value"]

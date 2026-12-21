@@ -414,6 +414,60 @@ void simpleViewTests()
         CHECK (gearTip.isNotEmpty() && findLabelText (ed, gearTip) == nullptr);
     }
 
+    // ---- slot on/off switch (bypass): in the header and in bounds at both sizes, click = one undo step, dims the slot, host parameter follows
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        auto& row = *ed.slotList().row (1);
+        auto& power = row.powerButton();
+        CHECK (power.isOn() && ! row.shownDimmed() && ! session.document().slots[1].bypass);
+        CHECK (power.getTooltip().isNotEmpty());
+        for (auto size : { std::pair<int, int> { 960, 600 }, std::pair<int, int> { 800, 500 } })
+        {
+            layoutProblems (ed, "slot-switch", size.first, size.second);
+            CHECK (power.isShowing() || power.getWidth() > 0);
+            CHECK (power.getWidth() >= 18 && power.getHeight() >= 18);
+            CHECK (row.getLocalBounds().contains (power.getBounds()));
+        }
+        ed.setSize (960, 600);
+        const auto depth = session.undoDepth();
+        const auto onTip = power.getTooltip();
+        power.onClick();
+        ed.refreshNow();
+        CHECK (session.document().slots[1].bypass && ! power.isOn() && row.shownDimmed());
+        CHECK (session.undoDepth() == depth + 1 && power.getTooltip() != onTip);
+        shot (ed, "slot-off");
+        layoutProblems (ed, "slot-off", 800, 500);
+        ed.setSize (960, 600);
+        // the host parameter "Slot 2 On" followed (by position) and the Synth is told
+        const auto* param = proc.hostParams()[proc.hostParams().size() - 8 + 1];
+        CHECK (param != nullptr && param->spec.id == "slot2_on" && param->get() < 0.5f);
+        CHECK (session.undo().ok);
+        ed.refreshNow();
+        CHECK (! session.document().slots[1].bypass && power.isOn() && ! row.shownDimmed() && param->get() > 0.5f);
+        CHECK (session.redo().ok);
+        ed.refreshNow();
+        CHECK (power.isOn() == false && param->get() < 0.5f);
+        // a host move of the parameter (automation) switches the slot, without an undo step
+        const auto d2 = session.undoDepth();
+        const_cast<SqnParam*> (param)->setValueNotifyingHost (1.0f);
+        proc.pollHostParams();
+        ed.refreshNow();
+        CHECK (! session.document().slots[1].bypass && session.undoDepth() == d2 && power.isOn());
+        // loading a patch with a switched-off slot sets the parameters
+        auto doc = session.document();
+        doc.slots[0].bypass = true;
+        proc.load (doc);
+        ed.refreshNow();
+        CHECK (proc.hostParams()[proc.hostParams().size() - 8]->get() < 0.5f && proc.hostParams()[proc.hostParams().size() - 8 + 1]->get() > 0.5f);
+        // and a slot position without a slot does nothing: slot 8 is not there (the init patch has fewer slots)
+        CHECK (proc.hostParams().back()->get() > 0.5f);
+    }
+
     // ---- slot status marks: fine / pending while typing / error / warning (a knob lost its number); the click shows the message
     {
         SqnProcessor proc;

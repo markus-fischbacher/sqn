@@ -180,3 +180,18 @@ Die Tests in `sqn_ui_tests` prüfen Maße, Zoom und gespeicherte Werte und rende
 | 10.8 | Plugin-Fenster in Live schließen und öffnen, Note spielen; Live-Spur bei geschlossenem Fenster | Kein Knacksen, Klang unverändert, CPU-Last des Plugins mit offenem Fenster nur wenig höher als ohne Animation | | |
 | 10.9 | Tempo im Host auf 60 und 200 BPM, Note halten | Der Punkt läuft nach **Sekunden** (Kurve zeigt 4 Beats bei 120 BPM), nicht nach dem Host-Tempo; Abweichung zur Kurve ist erwartet | | |
 
+## 11. Slot an/aus (Bypass)
+
+Schalter in der Kopfzeile jedes Slots und die Host-Parameter „Slot 1 On“ bis „Slot 8 On“. Die Tests in `sqn_bypass_tests`, `sqn_ui_tests` und `sqn_host_tests` prüfen Werte, Überblendung, Maße und die Parameter; von Hand bleiben Gehör, Zeigerführung und die Host-Automation.
+
+| Nr | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 11.1 | Experte-Ansicht, Preset „Pad“, Taste halten, den Schalter des Osc-Slots aus- und einschalten | Der Klang blendet in wenigen Millisekunden aus und ein, **kein Klick**; Kopfzeile, Formel und Kurve des Slots sind abgeblendet, die Formel bleibt | | |
+| 11.2 | Nacheinander Filter-, Shaper-, Gate-, Pitch- und Amp-Slot ausschalten (Taste gehalten) | Filter: Signal ungefiltert; Shaper: kein Verzerren; Gate: keine Gate-Hüllkurve; Pitch: reine Note; Amp: konstante Lautstärke; immer ohne Klick | | |
+| 11.3 | Amp ausschalten, Taste loslassen | Die Stimme endet nach ein paar Millisekunden (wie ein Patch ohne Amp), nichts hängt | | |
+| 11.4 | Strg/Cmd+Z und Umschalt+Strg/Cmd+Z nach dem Umschalten | Ein Schritt macht den Schalter rückgängig, ein Schritt stellt ihn wieder her | | |
+| 11.5 | Fenster auf 800×500: der Schalter ist in jedem Slot sichtbar und gut zu treffen; Tooltip nennt den Zustand | Nichts verdeckt oder abgeschnitten | | |
+| 11.6 | Canvas: Slot ausschalten | Knoten abgeblendet, Kabel bleiben | | |
+| 11.7 | Live (VST3): „Slot 1 On“ in der Parameterliste suchen (nach „Effekt“-Reglern, 100 bis 107), automatisieren und abspielen | Schalter schaltet mit Überblendung; Schalten in der Oberfläche wird als Automation aufgenommen | | |
+| 11.8 | Patch mit ausgeschaltetem Slot speichern, Projekt neu laden; einen anderen Patch laden | „Slot n On“ zeigt jeweils den Zustand des Patches, kein Undo-Eintrag durch die Parameter | | |
+| 11.9 | Logic (AU): dieselbe Parameterliste, „Slot 1 On“ bis „Slot 8 On“ am Ende | Namen und Reihenfolge stimmen, Schalter lässt sich automatisieren | | |

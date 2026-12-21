@@ -173,6 +173,11 @@ add_executable(sqn_voices_tests tests/voices_tests.cpp)
 target_link_libraries(sqn_voices_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_voices_tests COMMAND sqn_voices_tests)
 
+# Slot bypass (mute): neutral value per role, fade, patch file field, command.
+add_executable(sqn_bypass_tests tests/bypass_tests.cpp)
+target_link_libraries(sqn_bypass_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_bypass_tests COMMAND sqn_bypass_tests)
+
 # Note-Index role, scale table (package 4, step c).
 add_executable(sqn_noteindex_tests tests/noteindex_tests.cpp)
 target_link_libraries(sqn_noteindex_tests PRIVATE sqn_core sqn_warnings)

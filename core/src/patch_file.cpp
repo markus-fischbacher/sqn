@@ -372,7 +372,8 @@ struct Loader {
                 s.oversample = static_cast<int>(n);
             }
             if (const Value* x = e.find("adaa"); x && !getBool(x, p + ".adaa", s.adaa)) return false;
-            unknown(e, p, {"id", "role", "name", "formula", "pitchSource", "oversample", "adaa"});
+            if (const Value* x = e.find("bypass"); x && !getBool(x, p + ".bypass", s.bypass)) return false;
+            unknown(e, p, {"id", "role", "name", "formula", "pitchSource", "oversample", "adaa", "bypass"});
             d.slots.push_back(std::move(s));
         }
         return true;
@@ -557,6 +558,7 @@ std::string serializePatch(const Document& d) {
             if (s.pitchSource != 0) o += ", \"pitchSource\": " + std::to_string(s.pitchSource);
             if (s.oversample != 0) o += ", \"oversample\": " + std::to_string(s.oversample);
             if (!s.adaa) o += ", \"adaa\": false";
+            if (s.bypass) o += ", \"bypass\": true";
             o += i + 1 < d.slots.size() ? "},\n" : "}\n";
         }
         indent(o, 1), o += "],\n";

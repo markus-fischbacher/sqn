@@ -358,6 +358,10 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         cs.role = def.slots[s].role;
         cs.audioRate = isAudioRate(cs.role);
         cs.pitchSource = def.slots[s].pitchSource;
+        if (def.slots[s].bypass) p->bypassMask |= 1u << s;
+        if (cs.role == Role::Shaper)
+            for (int j = static_cast<int>(s) - 1; j >= 0 && cs.xSource < 0; --j)
+                if (isAudioRate(def.slots[uz(j)].role)) cs.xSource = j;
         cs.osLog2 = os == 8 ? 3 : (os == 4 ? 2 : (os == 2 ? 1 : 0));
         cs.program = std::move(r.program);
         if (os == 0 && cs.role == Role::Shaper) {
@@ -555,6 +559,9 @@ void Synth::prepare(double sampleRate) {
     knobMorph_.assign(static_cast<size_t>(kNumKnobs) * kMaxBlock, 0.0f);
     temps_.assign(static_cast<size_t>(kMaxTemps) * kMaxBlock, 0.0f);
     work_.assign(static_cast<size_t>(4) * kMaxBlock, 0.0f);
+    bypassBufs_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);
+    bypassStep_ = 1.0 / (kBypassFadeSeconds * sampleRate_);
+    for (int s = 0; s < kNumSlots; ++s) bypassCur_[uz(s)] = (bypassTarget_ >> s) & 1u ? 1.0 : 0.0;  // no fade after a re-prepare
     osBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     osOut_.assign(kMaxBlock, 0.0f);
     mixL_.assign(kMaxBlock, 0.0f);
@@ -603,6 +610,9 @@ void Synth::setPatch(std::unique_ptr<Patch> patch) {
     delete incoming_;
     previous_ = incoming_ = nullptr;
     current_ = patch.release();
+    bypassValid_.store(false, std::memory_order_relaxed);
+    bypassTarget_ = current_ ? current_->bypassMask : 0;  // a hard switch: no fade
+    for (int s = 0; s < kNumSlots; ++s) bypassCur_[uz(s)] = (bypassTarget_ >> s) & 1u ? 1.0 : 0.0;
 }
 
 void Synth::setPolyphony(int voices) { polyphonySet_.store(std::clamp(voices, 1, kMaxPolyphony), std::memory_order_relaxed); }
@@ -665,6 +675,7 @@ void Synth::applySettings() {
                         if (v.active && v.mono && v.gate && !v.fading && v.note == held_[uz(i)].note) v.sustained = true;
         numHeld_ = 0;  // keys held before the switch are not tracked by the new mode
     }
+    if (bypassValid_.load(std::memory_order_acquire)) bypassTarget_ = bypassMaskSet_.load(std::memory_order_relaxed);
     glideSeconds_ = glideSet_.load(std::memory_order_relaxed);
     bendRange_ = bendRangeSet_.load(std::memory_order_relaxed);
     a4_ = a4Set_.load(std::memory_order_relaxed);
@@ -754,7 +765,8 @@ void Synth::releaseVoice(Voice& v) {
     v.gate = false;
     v.sustained = false;
     v.tOffSamples = 0;
-    if (!v.patch || v.patch->ampSlot < 0) startFade(v);
+    // No Amp slot, or its Amp is bypassed (it then acts as 1): nothing shapes the release, the voice fades out in 2 ms.
+    if (!v.patch || v.patch->ampSlot < 0 || ((bypassTarget_ >> v.patch->ampSlot) & 1u)) startFade(v);
 }
 
 void Synth::freeVoice(Voice& v) {
@@ -1064,6 +1076,7 @@ void Synth::pickUpPatches() {
         if (current_ && (patchInUse(current_) || !exchange_->retire(current_))) previous_ = current_;
         current_ = incoming_;
         incoming_ = nullptr;
+        if (!bypassValid_.load(std::memory_order_acquire)) bypassTarget_ = current_->bypassMask;  // slots that were switched on or off fade (about 8 ms), also in voices on the old patch
         stealOldest(effectivePoly());  // the new patch may allow fewer voices (cost rule)
     }
 }
@@ -1241,6 +1254,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
     if (!beatHeld_) beatCount_ += static_cast<uint64_t>(n);  // held (app transport stopped): beat stands still
     computeBend(n);
     computeMod(n);
+    bypassChunk(n);
 
     for (Voice& v : voices_)
         if (v.active) renderVoice(v, n);
@@ -1316,6 +1330,30 @@ void Synth::renderChunk(float* left, float* right, int n) {
         }
         dcX_[ch] = std::isfinite(x1) ? x1 : 0.0;
         dcY_[ch] = std::isfinite(y1) ? y1 : 0.0;
+    }
+}
+
+// Slot bypass weights for this chunk: per slot a linear ramp of fixed step towards the target (a function of the sample count only).
+void Synth::bypassChunk(int n) {
+    for (int s = 0; s < kNumSlots; ++s) {
+        const double target = (bypassTarget_ >> s) & 1u ? 1.0 : 0.0;
+        double cur = bypassCur_[uz(s)];
+        if (cur == target) {
+            bypassFull_[uz(s)] = target == 1.0;
+            bypassNone_[uz(s)] = target == 0.0;
+            continue;
+        }
+        float* w = buf(bypassBufs_, s);
+        for (int i = 0; i < n; ++i) {
+            if (cur != target) {
+                cur += cur < target ? bypassStep_ : -bypassStep_;
+                cur = target >= 1.0 ? (cur > 1.0 ? 1.0 : cur) : (cur < 0.0 ? 0.0 : cur);
+            }
+            w[i] = static_cast<float>(cur);
+        }
+        bypassCur_[uz(s)] = cur;
+        bypassFull_[uz(s)] = false;
+        bypassNone_[uz(s)] = false;
     }
 }
 
@@ -1444,6 +1482,14 @@ const float* Synth::runNoteIndex(Voice& v, int n, const int* tickPos, int numTic
     const int s = p.noteSlot;
     float* held = buf(slotOut_, s);
     float* step = buf(work_, 3);
+    if (bypassFull_[uz(s)]) {  // bypassed: plain note, the held index is 0 (nothing is evaluated)
+        float* vals0 = buf(tickVals_, s);
+        std::fill(vals0, vals0 + numTicks, 0.0f);
+        std::fill(held, held + n, 0.0f);
+        std::fill(step, step + n, 0.0f);
+        v.noteIdx = 0;
+        return step;
+    }
     if (numTicks > 0) evalTicks(v, s, numTicks, tickPos);
     float* vals = buf(tickVals_, s);
     // The sounding pitch stays inside the MIDI range 0..127 (a huge step would otherwise reach absurd frequencies).
@@ -1464,6 +1510,12 @@ const float* Synth::runNoteIndex(Voice& v, int n, const int* tickPos, int numTic
         }
         held[i] = static_cast<float>(v.noteIdx);
         step[i] = cur;
+    }
+    if (!bypassNone_[uz(s)]) {  // fading: the pitch step (and the index others read) moves to the neutral value 0
+        const float* w = buf(bypassBufs_, s);
+        for (int i = 0; i < n; ++i) held[i] -= w[i] * held[i], step[i] -= w[i] * step[i];
+        float* tv = buf(tickVals_, s);
+        for (int j = 0; j < numTicks; ++j) tv[j] -= w[tickPos[j]] * tv[j];
     }
     return step;
 }
@@ -1534,7 +1586,14 @@ void Synth::renderVoice(Voice& v, int n) {
     float* sig = buf(work_, 0);
     std::memcpy(sig, buf(slotOut_, p.signalSlot), sizeof(float) * static_cast<size_t>(n));
 
-    if (p.filterSlot >= 0) {
+    const bool filterOff = p.filterSlot >= 0 && bypassFull_[uz(p.filterSlot)];
+    if (filterOff) {
+        v.ic1 = v.ic2 = 0.0;  // bypassed: the signal passes unchanged; the state is cleared, switching on starts from silence in the filter
+    } else if (p.filterSlot >= 0) {
+        // Fading in or out of bypass: keep the dry signal, the result crossfades below.
+        const bool fadeF = !bypassNone_[uz(p.filterSlot)];
+        float* dry = buf(work_, 2);
+        if (fadeF) std::memcpy(dry, sig, sizeof(float) * static_cast<size_t>(n));
         // TPT state-variable filter (stable under fast cutoff changes). Resonance 0..1 -> damping k = 2 - 2 * min(res, 0.98),
         // so Q runs from 0.5 to 25: it never self-oscillates, the poles stay inside the unit circle for every cutoff.
         const float* fc = buf(slotOut_, p.filterSlot);  // semitones relative to the played note
@@ -1577,6 +1636,10 @@ void Synth::renderVoice(Voice& v, int n) {
         v.ic1 = std::isfinite(ic1) ? ic1 : 0.0;
         v.ic2 = std::isfinite(ic2) ? ic2 : 0.0;
         sanitize(sig, n);
+        if (fadeF) {
+            const float* w = buf(bypassBufs_, p.filterSlot);
+            for (int i = 0; i < n; ++i) sig[i] += w[i] * (dry[i] - sig[i]);
+        }
     }
 
     if (p.gateSlot >= 0) {
@@ -1586,6 +1649,7 @@ void Synth::renderVoice(Voice& v, int n) {
 
     // The voice ends at a sample position that depends only on the voice's own history, never on
     // where this chunk ends: `end` is the number of samples of this chunk that still count.
+    if (!v.gate && p.ampSlot >= 0 && ((bypassTarget_ >> p.ampSlot) & 1u)) startFade(v);  // the Amp was switched off while the voice released
     int end = n;
     bool ends = false;
     const uint64_t offLimit = static_cast<uint64_t>(30.0 * sampleRate_), offMin = static_cast<uint64_t>(0.01 * sampleRate_);

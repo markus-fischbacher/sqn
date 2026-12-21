@@ -71,6 +71,21 @@ int main() {
         }
         exchange.collectGarbage();
     }
+    // Slot bypass: a slot toggled on and off while notes play (the fade runs on the audio thread, the patch comes through the exchange).
+    for (int round = 0; round < 6; ++round) {
+        PatchDef toggled = arp;
+        toggled.slots[0].bypass = round % 2 == 0;
+        toggled.slots[1].bypass = round % 3 == 1;
+        toggled.slots[2].bypass = round % 4 == 3;
+        exchange.publish(compilePatch(toggled).patch);
+        for (int b = 0; b < 60; ++b, ++blocks) {
+            MidiEvent ev[1];
+            int n = 0;
+            if (b % 20 == 0) ev[n].offset = 10, ev[n].type = MidiEvent::Type::NoteOn, ev[n].note = 40 + b / 20, ev[n].value = 0.8f, ++n;
+            processRealtime(synth, l.data(), r.data(), 254 + b % 3, ev, n);
+        }
+        exchange.collectGarbage();
+    }
 #ifdef SQN_HAVE_RTSAN
     std::printf("rtsan: %d blocks rendered inside a real-time scope, no violation\n", blocks);
 #else

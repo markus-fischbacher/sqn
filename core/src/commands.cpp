@@ -247,6 +247,10 @@ struct Applier {
                 inverse = SetSlotOption{c.slot, c.option, s->adaa ? 1 : 0};
                 s->adaa = c.value != 0;
                 break;
+            case SlotOption::Bypass:
+                inverse = SetSlotOption{c.slot, c.option, s->bypass ? 1 : 0};
+                s->bypass = c.value != 0;
+                break;
             default: return fail(ErrorId::CmdBadDocument);
         }
         return true;

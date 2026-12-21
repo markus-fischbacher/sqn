@@ -119,6 +119,7 @@ Estimate estimate(const Patch& p) {
     for (int s = 0; s < static_cast<int>(p.slots.size()); ++s) {
         // A slot that only a parameter morph reads never runs; the node runs the formula (counted with the node below).
         if (p.slotMode[static_cast<size_t>(s)] == SlotMode::ParamOnly) continue;
+        if ((p.bypassMask >> s) & 1u) continue;  // a bypassed slot is not run
         const double slot = unitCost(p.slots[static_cast<size_t>(s)]);
         sum += slot;
         if (slot > worst) {
@@ -143,8 +144,8 @@ Estimate estimate(const Patch& p) {
     }
     (void)anyNode;
     if (p.usesXyPos) sum += m.xyPosition;
-    if (p.filterSlot >= 0) sum += m.filter;
-    if (p.noteSlot >= 0) sum += m.noteIndex;
+    if (p.filterSlot >= 0 && !((p.bypassMask >> p.filterSlot) & 1u)) sum += m.filter;
+    if (p.noteSlot >= 0 && !((p.bypassMask >> p.noteSlot) & 1u)) sum += m.noteIndex;
     if (p.unison > 1 && p.unisonWidth > 0.0f) sum += m.crossover;
     e.perVoice = sum * m.safety;
     e.maxVoices = voicesFor(e.perVoice);

@@ -20,6 +20,7 @@ const sqn::ParamDoc* docParam (const sqn::Document& d, const sqn::HostParamSpec&
         case sqn::HostParamKind::Morph: return &d.morphs[i].pos;
         case sqn::HostParamKind::Xy: return i == 0 ? &d.xy.x : &d.xy.y;
         case sqn::HostParamKind::Fixed:
+        case sqn::HostParamKind::SlotOn:
         case sqn::HostParamKind::Effect: break;
     }
     return nullptr;
@@ -34,6 +35,7 @@ sqn::ParamKind paramKindOf (const sqn::HostParamSpec& s)
         case sqn::HostParamKind::Xy: return s.index == 0 ? sqn::ParamKind::XyX : sqn::ParamKind::XyY;
         case sqn::HostParamKind::Knob:
         case sqn::HostParamKind::Fixed:
+        case sqn::HostParamKind::SlotOn:
         case sqn::HostParamKind::Effect: break;
     }
     return sqn::ParamKind::Knob;
@@ -43,6 +45,8 @@ float initialNorm (const sqn::HostParamSpec& s)
 {
     if (s.kind == sqn::HostParamKind::Fixed || s.kind == sqn::HostParamKind::Effect)
         return sqn::settingToNorm (static_cast<sqn::Setting> (s.index), sqn::settingInfo (static_cast<sqn::Setting> (s.index)).def);
+    if (s.kind == sqn::HostParamKind::SlotOn)
+        return 1.0f;  // on
     return s.kind == sqn::HostParamKind::Xy ? 0.5f : 0.0f;
 }
 }
@@ -61,6 +65,8 @@ SqnParam::SqnParam (const sqn::HostParamSpec& s)
         rangeMax = static_cast<float> (si.max);
         defaultNorm = sqn::settingToNorm (setting, si.def);
     }
+    else if (s.kind == sqn::HostParamKind::SlotOn)
+        defaultNorm = 1.0f;
     else if (s.kind == sqn::HostParamKind::Xy)
         defaultNorm = 0.5f;  // morph positions default to 0 (the member's own default)
 }
@@ -82,6 +88,8 @@ bool SqnParam::setDisplayName (const juce::String& n)
 
 int SqnParam::getNumSteps() const
 {
+    if (spec.kind == sqn::HostParamKind::SlotOn)
+        return 2;
     if (spec.kind == sqn::HostParamKind::Effect)
     {
         const auto& si = sqn::settingInfo (static_cast<sqn::Setting> (spec.index));
@@ -94,6 +102,8 @@ int SqnParam::getNumSteps() const
 juce::String SqnParam::getText (float norm, int maxLen) const
 {
     const int len = maxLen > 0 ? maxLen : 32;
+    if (spec.kind == sqn::HostParamKind::SlotOn)
+        return juce::String (norm >= 0.5f ? "On" : "Off").substring (0, len);
     if (spec.kind == sqn::HostParamKind::Effect)
     {
         const auto setting = static_cast<sqn::Setting> (spec.index);
@@ -118,6 +128,11 @@ juce::String SqnParam::getText (float norm, int maxLen) const
 
 float SqnParam::getValueForText (const juce::String& text) const
 {
+    if (spec.kind == sqn::HostParamKind::SlotOn)
+    {
+        const auto t = text.trim().toLowerCase();
+        return (t == "off" || t == "0" || t == "aus" || t == "false") ? 0.0f : 1.0f;
+    }
     if (spec.kind == sqn::HostParamKind::Effect && sqn::settingInfo (static_cast<sqn::Setting> (spec.index)).integer)
     {
         const auto t = text.trim().toLowerCase();
@@ -205,6 +220,7 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
                 break;
             case sqn::HostParamKind::Effect: synth_.setEffect (sqn::effectOf (static_cast<sqn::Setting> (p.spec.index)), v); break;
             case sqn::HostParamKind::Morph: synth_.setMorph (p.spec.index, v); break;
+            case sqn::HostParamKind::SlotOn: synth_.setSlotBypassBit (p.spec.index, norm < 0.5f); break;  // fades in the Synth, lock-free
             case sqn::HostParamKind::Xy: synth_.setXy (p.spec.index, v); break;
         }
     }
@@ -317,6 +333,11 @@ float SqnProcessor::documentNorm (const SqnParam& p) const
     const auto& d = session_.document();
     if (const auto* pd = docParam (d, p.spec))
         return sqn::paramToNorm (*pd, pd->value);
+    if (p.spec.kind == sqn::HostParamKind::SlotOn)  // by position: a position without a slot reads "on" and does nothing
+    {
+        const auto i = static_cast<size_t> (p.spec.index);
+        return i < d.slots.size() && d.slots[i].bypass ? 0.0f : 1.0f;
+    }
     return sqn::settingToNorm (static_cast<sqn::Setting> (p.spec.index), d.setting (static_cast<sqn::Setting> (p.spec.index)));
 }
 
@@ -372,7 +393,7 @@ void SqnProcessor::syncHostFromDocument (bool values)
 
 void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
 {
-    if ((info.mask & (sqn::ChangeKnobs | sqn::ChangeMacros | sqn::ChangeMorphs | sqn::ChangeNodes | sqn::ChangeSettings | sqn::ChangeEffects)) != 0)
+    if ((info.mask & (sqn::ChangeSlots | sqn::ChangeKnobs | sqn::ChangeMacros | sqn::ChangeMorphs | sqn::ChangeNodes | sqn::ChangeSettings | sqn::ChangeEffects)) != 0)
         syncHostFromDocument (info.cause != sqn::Cause::Host);
 }
 
@@ -427,6 +448,12 @@ void SqnProcessor::pollHostParams()
         {
             // Macros, morph positions and the pad have the fixed range 0..1 (the document range of a knob is its own).
             session_.executeFromHost (sqn::SetParam { paramKindOf (p->spec), p->spec.kind == sqn::HostParamKind::Xy ? 0 : p->spec.index, sqn::paramFromNorm (*pd, hostNorm) });
+        }
+        else if (p->spec.kind == sqn::HostParamKind::SlotOn)
+        {
+            const auto i = static_cast<size_t> (p->spec.index);
+            if (i < d.slots.size())  // a position without a slot: the parameter does nothing
+                session_.executeFromHost (sqn::SetSlotOption { d.slots[i].id, sqn::SlotOption::Bypass, hostNorm < 0.5f ? 1 : 0 });
         }
         else
         {

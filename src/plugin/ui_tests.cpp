@@ -3553,7 +3553,14 @@ int main (int argc, char** argv)
     if (argc > 2)
         shotBase = juce::File (argv[2]);
     if (std::getenv ("SQN_USER_DIR") == nullptr)  // run by hand: never touch the real settings and Themes folder
-        setenv ("SQN_USER_DIR", juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sqn-ui-tests-user").getFullPathName().toRawUTF8(), 1);
+    {
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sqn-ui-tests-user").getFullPathName();
+#if JUCE_WINDOWS
+        _putenv_s ("SQN_USER_DIR", dir.toRawUTF8());
+#else
+        setenv ("SQN_USER_DIR", dir.toRawUTF8(), 1);
+#endif
+    }
     juce::File (std::getenv ("SQN_USER_DIR")).deleteRecursively();
     SqnEditor::forceDisplay ({ 0, 0, 3840, 2160 });  // the real display (a small CI runner) must not decide what the tests see
     SqnEditor::storeWindowSize = false;  // the tests set sizes all the time; the window tests switch it on for themselves

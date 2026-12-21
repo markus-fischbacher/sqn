@@ -1463,6 +1463,157 @@ void legendTests()
     ui::UserSettings::set ("slot_legends", "0");
 }
 
+// ---- Amp envelope handles follow the pointer pixel by pixel (Maxx, 21.12.2026: "ruckhaft")
+void curveDragSmoothTests()
+{
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    sqn::Document d;
+    const std::pair<sqn::Role, const char*> slots[] = { { sqn::Role::Osc, "sin(tau * ph)" },
+                                                       { sqn::Role::Amp, "min(t * 200, 1) * k2 * (gate + (1 - gate) * exp(-t_off * k1))" } };
+    for (const auto& s : slots)
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = s.first;
+        sd.formula = s.second;
+        d.slots.push_back (sd);
+    }
+    const float vals[2] = { 8.0f, 0.3f }, mins[2] = { 1.0f, 0.0f }, maxs[2] = { 60.0f, 1.0f };
+    for (int k = 0; k < 2; ++k)
+    {
+        auto& kn = d.knobs[static_cast<size_t> (k)];
+        kn.value = kn.def = vals[k];
+        kn.min = mins[k];
+        kn.max = maxs[k];
+    }
+    session.load (d);
+    ed.refreshNow();
+    ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
+    auto& view = ed.slotList().row (1)->curveView();
+    const auto& c = view.curve();
+    CHECK (c.valid && c.handles.size() >= 2);
+    int relH = -1, susH = -1;
+    for (int i = 0; i < static_cast<int> (c.handles.size()); ++i)
+        (c.handles[static_cast<size_t> (i)].knob == 0 ? relH : susH) = i;
+    CHECK (relH >= 0 && susH >= 0);
+    if (relH < 0 || susH < 0)
+        return;
+    auto knobValue = [&] (int k) { return session.document().knobs[static_cast<size_t> (k)].value; };
+
+    // release handle: the pointer walks along the drawn path one pixel at a time; every pixel must change the knob, in one direction
+    {
+        std::vector<juce::Point<float>> path;  // the handle's place for a falling release rate (it moves right)
+        for (int i = 0; i <= 600; ++i)
+        {
+            sqn::Document dd = d;
+            dd.knobs[0].value = 8.0f - 6.9f * static_cast<float> (i) / 600.0f;
+            session.load (dd);
+            ed.refreshNow();
+            path.push_back (view.handlePosition (relH));
+        }
+        session.load (d);
+        ed.refreshNow();
+        const auto hp = view.handlePosition (relH);
+        auto pathY = [&] (float x)
+        {
+            for (size_t i = 1; i < path.size(); ++i)
+                if (path[i].x >= x)
+                    return path[i - 1].y + (path[i].y - path[i - 1].y) * (x - path[i - 1].x) / std::max (1.0e-6f, path[i].x - path[i - 1].x);
+            return path.back().y;
+        };
+        const auto depth = session.undoDepth();
+        CHECK (view.startDrag (hp));
+        float prev = knobValue (0);
+        int stuck = 0;
+        float worst = 0.0f;
+        for (int px = 1; px <= 20; ++px)
+        {
+            const juce::Point<float> target { hp.x + static_cast<float> (px), pathY (hp.x + static_cast<float> (px)) };
+            view.dragTo (target);
+            const float v = knobValue (0);
+            if (! (v < prev))
+                ++stuck;
+            prev = v;
+            worst = std::max (worst, view.handlePosition (relH).getDistanceFrom (target));
+        }
+        view.endDrag();
+        CHECKM (stuck == 0, "release handle: %d of 20 pixels changed nothing or went back", stuck);
+        CHECKM (worst < 1.5f, "release handle is up to %.2f px away from the pointer", static_cast<double> (worst));
+        CHECK (session.undoDepth() == depth + 1);
+        session.undo();
+        ed.refreshNow();
+    }
+    // sustain handle: straight up, one pixel at a time; the handle is exactly under the pointer
+    {
+        const auto hp = view.handlePosition (susH);
+        const auto depth = session.undoDepth();
+        // grabbed 3 px off-centre: no jump
+        CHECK (view.startDrag ({ hp.x + 2.0f, hp.y + 3.0f }));
+        float prev = knobValue (1);
+        int stuck = 0;
+        float worst = 0.0f;
+        for (int px = 1; px <= 20; ++px)
+        {
+            const juce::Point<float> target { hp.x + 2.0f, hp.y + 3.0f - static_cast<float> (px) };
+            view.dragTo (target);
+            const float v = knobValue (1);
+            if (! (v > prev))
+                ++stuck;
+            prev = v;
+            worst = std::max (worst, std::abs (view.handlePosition (susH).y - (hp.y - static_cast<float> (px))));
+            if (px == 1)
+                CHECKM (std::abs (knobValue (1) - 0.3f) < 0.03f, "first pixel moved the knob by %.3f (a jump)", static_cast<double> (knobValue (1) - 0.3f));
+        }
+        view.endDrag();
+        CHECKM (stuck == 0, "sustain handle: %d of 20 pixels changed nothing", stuck);
+        CHECKM (worst < 1.0f, "sustain handle is %.2f px away from the pointer", static_cast<double> (worst));
+        CHECK (session.undoDepth() == depth + 1);
+        session.undo();
+        ed.refreshNow();
+    }
+    // cost of one mouse event (knob search + curve recompute) for every handle of every factory preset
+    {
+        double worstMs = 0.0, totalMs = 0.0;
+        int events = 0;
+        for (const auto& preset : sqn::builtinPresets())
+        {
+            CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+            ed.refreshNow();
+            ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
+            for (int r = 0; r < ed.slotList().rowCount(); ++r)
+            {
+                auto& cv = ed.slotList().row (r)->curveView();
+                for (int h = 0; h < static_cast<int> (cv.curve().handles.size()); ++h)
+                {
+                    if (cv.curve().handles[static_cast<size_t> (h)].locked)
+                        continue;
+                    const auto hp = cv.handlePosition (h);
+                    if (! cv.startDrag (hp))
+                        continue;
+                    for (int px = 1; px <= 12; ++px)
+                    {
+                        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                        cv.dragTo ({ hp.x + static_cast<float> (px), hp.y - static_cast<float> (px) });
+                        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+                        worstMs = std::max (worstMs, ms);
+                        totalMs += ms;
+                        ++events;
+                    }
+                    cv.endDrag();
+                }
+            }
+        }
+        std::printf ("  curve drag: %d mouse events, mean %.3f ms, worst %.3f ms\n", events, totalMs / std::max (1, events), worstMs);
+        CHECK (events > 0);
+        CHECKM (totalMs / std::max (1, events) < 4.0, "one dragTo takes %.3f ms on average", totalMs / std::max (1, events));
+        while (session.canUndo()) ed.undo();
+    }
+}
+
 void curveTests()
 {
     using ui::Text;
@@ -3227,6 +3378,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     simpleViewTests();
     formulaEditorTests();
     curveTests();
+    curveDragSmoothTests();
     curveLiveTests();
     legendTests();
     canvasTests();

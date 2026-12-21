@@ -179,6 +179,7 @@ Die Tests in `sqn_ui_tests` prüfen Maße, Zoom und gespeicherte Werte und rende
 | 10.7 | Alle drei Themes mit gehaltener Note ansehen | Farben kommen aus dem Theme, nichts wirkt fremd; Industrial ohne Glow lesbar | | |
 | 10.8 | Plugin-Fenster in Live schließen und öffnen, Note spielen; Live-Spur bei geschlossenem Fenster | Kein Knacksen, Klang unverändert, CPU-Last des Plugins mit offenem Fenster nur wenig höher als ohne Animation | | |
 | 10.9 | Tempo im Host auf 60 und 200 BPM, Note halten | Der Punkt läuft nach **Sekunden** (Kurve zeigt 4 Beats bei 120 BPM), nicht nach dem Host-Tempo; Abweichung zur Kurve ist erwartet | | |
+| 10.10 | Standalone, Preset „Init“ (oder „Bass“), Amp-Kurve: den Release-Griff und den Sustain-Griff langsam, dann schnell mit Maus und mit Trackpad ziehen, dabei eine Note halten | Der Griff bleibt vom ersten Pixel an unter dem Zeiger (auch wenn Du ihn am Rand packst, kein Sprung), der Wert folgt jeder Bewegung glatt ohne Ruckeln, Kurve und Klang gehen mit; Loslassen und Cmd+Z macht die ganze Bewegung in einem Schritt rückgängig | | |
 
 ## 11. Slot an/aus (Bypass)
 

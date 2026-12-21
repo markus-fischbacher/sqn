@@ -1,0 +1,363 @@
+# SQN – Plan Testautomatik
+
+21.12.2026 · Status: **freigegeben von Maxx (21.12.2026)**, Punkt 5 (Bedienungshilfen) zurückgestellt. Pakete 1 und 2 werden zuerst gebaut.
+
+Auslöser (Maxx, 21.12.2026): „Tests abgeschlossen. Das ist ein recht großer Aufwand. Das müssen wir so bald als möglich automatisieren.“ Das Handprotokoll von Phase 2 hat 126 Zeilen, dazu kommen die Handzeilen aus Phase 1. Ziel: Du machst nur noch, was Ohren, Geschmack oder echte Hardware verlangt. Alles andere läuft per Knopfdruck und trägt sein Ergebnis selbst ins Protokoll ein.
+
+Grundlage: `docs/TESTPROTOKOLL-phase2.md` (Stand mit Deinen Ergebnissen vom 21.12.2026: 124 ok, 2 nok; liegt auf dem Zweig `docs/protocol-phase2-results`), `docs/TESTPROTOKOLL-phase1.md`, `src/plugin/ui_tests.cpp`, `src/plugin/host_test.cpp`, die Kerntests in `core/tests/`, `src/app_logic/app_logic_tests.cpp`, `tools/live-test/` (Live-Fernsteuerung), `tools/protocol/` (Testfenster).
+
+## 0. Das Wichtigste vorweg
+
+- **Die meisten Zeilen sind schon automatisiert, Du siehst es nur nicht.** Von 149 Zeilen (126 aus Phase 2, 23 gebündelte Zeilen aus Phase 1) decken bestehende Tests 92 ab (62 %). Es fehlt die Verbindung: Kein Test weiß, zu welcher Protokollzeile er gehört. Darum musstest Du alles noch einmal von Hand durchklicken. Das ist der größte Hebel (Paket 1).
+- **Ehrlichkeit zur Einstufung:** Ich habe für jede Zeile den passenden Testabschnitt in `ui_tests.cpp` (Kommentar „---- …“), den Kerntest oder die Host-Prüfung gesucht und gelesen, wofür er da ist. Ich habe **nicht** jede einzelne `CHECK`-Zeile gegen den Erwartet-Text gehalten. Klasse A heißt deshalb „der Test ist da und deckt das Thema ab“. Ob er jede Behauptung der Zeile abdeckt, zeigt erst Paket 1: Dort bekommt jede Behauptung eine Zeilen-Kennung im Test, und was keine bekommt, fällt sofort auf.
+- **Zwei nok-Zeilen zeigen die Lücke:** 1.2 (Leuchten lässt sich von „Schwach“ nicht zurück auf „Voll“ stellen) ist ein echter Fehler, den `themeTests` nicht fand, weil er nur „Voll“ und „Aus“ je für sich prüft, nie die Reihenfolge Voll → Schwach → Voll. 3.4 („Automation ruht“ ist nirgends zu sehen) ist keine Testlücke, sondern eine offene Spezifikationsfrage (siehe Abschnitt 3).
+- **Zwei Arten von Handtests.** (1) Erstbeurteilung („klingt der Hall gut?“, „ist der Text verständlich?“): Das machst Du einmal, wenn etwas neu ist. (2) Regression („geht das nach der Änderung immer noch?“): Das soll nie wieder von Hand laufen. Fast alles, was Du gerade durchgeklickt hast, war Regression.
+
+## 1. Die Klassen
+
+| Klasse | Bedeutung |
+| --- | --- |
+| **A** | Schon durch einen automatischen Test abgedeckt (Test und Art der Abdeckung stehen dabei). |
+| **B** | Mit vorhandenen Werkzeugen machbar, der Test fehlt nur: Test im Editor-Prozess (`sqn_ui_tests`), Render mit Messung (Kern, `measure`), Host-Test, Live über `run.py` und `SQN_Test`. |
+| **C** | Braucht ein neues Werkzeug (steht dabei, welches). |
+| **D** | Bleibt von Hand (Grund steht dabei). |
+
+Regel für eine Zeile mit mehreren Behauptungen: Sie ist nur A, B oder C, wenn **alles** davon automatisch geht. Sonst D, und die automatisierbaren Teile stehen in der Spalte „Wie“.
+
+### Zählung
+
+| | A | B | C | D | Summe |
+| --- | --- | --- | --- | --- | --- |
+| Phase 2 | 83 | 23 | 8 | 12 | 126 |
+| Phase 1 (nur die noch von Hand gebliebenen, gebündelte Zeilen) | 9 | 3 | 1 | 10 | 23 |
+| **Zusammen** | **92 (62 %)** | **26 (17 %)** | **9 (6 %)** | **22 (15 %)** | **149** |
+
+Die 14 Phase-1-Zeilen aus Abschnitt 1 und „Kurz vorweg“ des Protokolls (Laden, Ton, Pegel, Zustand speichern) sind schon A (`run.py`, `sqn_host_tests`, `sqn_factory_levels`) und stehen hier nicht noch einmal.
+
+## 2. Tabelle Phase 2 (alle 126 Zeilen)
+
+Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, simulierte Klicks und Tasten; Abschnitt = Kommentar „---- …“ in `ui_tests.cpp`), **Host** = `sqn_host_tests` (VST3 und AU wie von einer DAW geladen), **Kern** = die Kerntests in `core/tests/`, **App** = `sqn_app_logic_tests`, **Live** = `tools/live-test/run.py` mit dem Remote Script `SQN_Test`. Die Zeilennummern 10.10 gibt es zweimal (alte Handzeile und Nachtrag); ich nenne sie 10.10a und 10.10b (siehe Paket 1, dort bekommen alle Zeilen eindeutige Kennungen).
+
+### 1 Themes und Leuchten
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 1.1 | Theme wechseln, alles ändert sich | A | UI `themeTests`: `checkAllColoursFromTheme` geht alle Komponenten durch und verlangt Theme-Farben; läuft für alle drei Themes |
+| 1.2 | Leuchten Aus/Schwach/Voll **(nok)** | B | UI: Menüfolge Voll → Schwach → Voll → Aus → Voll im Editor durchklicken und die Einstellung prüfen. Der Fehler muss zuerst repariert werden (eigener Fix-PR) |
+| 1.3 | Wahl bleibt nach Neustart | A | UI `themeTests` (gewähltes Theme bleibt, neuer Editor startet damit); `UserSettings` für das Leuchten |
+
+### 2 Sprache
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 2.1 | Deutsch/English/System | A | UI `languageTests`: Regeln (Wahl schlägt Systemsprache), jeder Text in beiden Sprachen, Platzhalter; `sqn_texts_generated`; Tooltips über `collectMissingTooltips` |
+| 2.2 | Zweite Instanz übernimmt die Sprache | B | UI: zwei Editoren im selben Prozess, Sprache im ersten ändern, zweiter liest sie (die Einstellung ist global) |
+
+### 3 Einfach-Ansicht
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 3.1 | Regler an Macro binden | A | UI „macro binding“ (Rechtsklick-Menü, Undo, Dateirundlauf); Kern `commands_test` |
+| 3.2 | Macro-Lernen | A | UI „macro binding“ (Lern-Modus) |
+| 3.3 | Bereichsbalken, Hinweis gesteuerter Regler | A | UI „macro binding“ (Band, wirksamer Wert) und „a macro drives the knob“ bei den Kurven (Macro gewinnt, Griff abgeblendet, sagt warum) |
+| 3.4 | Automation eines gebundenen Reglers ruht **(nok)** | B | Erst Entscheidung nötig, wo „Automation ruht“ steht (Abschnitt 3). Dann: UI (Hinweis sichtbar) und Live (k1 und m1 gebunden, k1 per Clip-Hüllkurve automatisieren, Aufnahme: Pegel folgt k1 **nicht**) |
+| 3.5 | Vorlagenwahl beim leeren Start | A | UI „start choice“ (jede Wahl lädt einen Undo-Schritt und klingt; Esc/„behalten“) |
+| 3.6 | Slot-Status, Fehler mit ID und Hilfe | A | UI „slot status marks“ (ok, wartend, Fehler, Warnung; Klick zeigt Meldung); `sqn_error_catalog_tests` |
+| 3.7 | Morph-Regler und XY-Pad, Automation in Live | B | Oberfläche und Glätten: UI „the Morph tab“, Kern `morph_tests` (Glättung, Gewichte, kein NaN). Offen ist nur Automation in Live: `run.py` Hüllkurve auf dem Morph-Parameter, Aufnahme auf Knackser prüfen |
+| 3.8 | Zurück/Wieder in der Kopfzeile | A | UI „header: undo and redo buttons“ |
+
+### 4 Formeleditor
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 4.1 | Tab übernimmt, Fokus bleibt im Feld (Live) | D | Die Übernahme prüft UI „keys: … Tab and Enter insert“. Der Fokus **in Live** (Live darf die Taste nicht fangen) ist nur im echten Host sichtbar. Möglich später per Tastatursonde (Paket 6, Machbarkeit offen) |
+| 4.2 | Enter übernimmt, kein Zeilenumbruch | A | UI „keys“ |
+| 4.3 | Esc schließt die Liste, geht nicht an Live | D | Liste und Text: UI „keys“ (Esc schließt, Text bleibt). „Nicht an Live“ nur im Host, wie 4.1 |
+| 4.4 | Argument-Hinweis bei `clamp(` | A | Kern `sqn_formula_assist_tests` („argument hint“), UI Paket-6-Abschnitt (aktuelles Argument hervorgehoben, zu viele Argumente: nichts) |
+| 4.5 | Hinweis über Funktionsnamen | A | UI „hover help“ |
+| 4.6 | Cmd-Klick öffnet Hilfeseite | A | UI „hover help … Cmd-click and F1 open the help page“ |
+| 4.7 | F1 öffnet Hilfeseite | A | wie 4.6 |
+| 4.8 | Tab „Funktionen“ | A | UI „the Funktionen panel“ (Suche, Rolle, Einfügen an der Cursor-Stelle) |
+| 4.9 | Legende ein/aus | A | UI Legenden-Tests („hidden by default“, „show one“: Zeile wächst, nichts überlappt) |
+| 4.10 | Legende folgt dem Rollenwechsel | A | UI „a role change rewrites the legend“ |
+| 4.11 | Legende zeigt Slots davor | A | UI „every role lists exactly the inputs of the catalog“ (mit Namen, Rollen, „keine“ im ersten Slot) |
+| 4.12 | Klick auf Namen fügt ein, ein Undo-Schritt | A | UI „a click on a name writes it into the formula“ |
+| 4.13 | „Legenden immer zeigen“ | A | UI „the gear menu sets the default for all slots“ und „the stored default is read when the list is built“ |
+| 4.14 | Legenden bei 800×500, Texte verständlich | A | Layout: UI „fits at both window sizes“. Die Verständlichkeit hast Du einmal beurteilt (Erstbeurteilung, gilt bis sich der Text ändert) |
+
+### 5 Bedienung
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 5.1 | Mausrad über Auswahlbox ändert nichts | B | UI: `mouseWheelMove` auf eine `NoWheelComboBox` schicken, Auswahl unverändert, Wheel geht an den Eltern-Viewport. Es gibt bisher keinen Test dafür |
+| 5.2 | Auswahlbox anklicken und wählen | B | UI, im selben Test |
+
+### 6 Standalone-App
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 6.1 | Erster Start, Tasten klingen | A | UI `appTests` („computer keyboard“, Klaviatur leuchtet) und „start choice“ |
+| 6.2 | Kein Audio-/MIDI-Gerät | A | UI `appTests` „start without an audio device“ (Hinweis, Weg zu den Einstellungen) |
+| 6.3 | Audio/MIDI-Wahl bleibt nach Neustart, Texte in Sprache | C | Standalone-Testmodus (Paket 4): App starten, Wahl setzen, beenden, neu starten, Einstellungsdatei lesen. Dialogtexte per Bild (Galerie) |
+| 6.4 | Kopfhörer/Interface im Betrieb abziehen | D | Echte Hardware. Das Verhalten ohne Gerät deckt 6.2 ab |
+| 6.5 | Keine Mikrofon-Abfrage | A | `tools/standalone_smoke.sh`: `Info.plist` ohne `NSMicrophoneUsageDescription` |
+| 6.6 | Tippen im Formelfeld spielt keine Töne | B | UI: Fokus ins Formelfeld, `a s d` tippen, Prozessor bleibt still, nach Klick auf den Hintergrund spielen die Tasten. Bisher prüft `appTests` nur die Tasten und Esc ohne Feld |
+| 6.7 | Oktave Y/X, Computertastatur aus/an | A | UI `appTests` „computer keyboard“ |
+| 6.8 | Leertaste = Halten | A | UI `appTests`; Kern `sqn_sustain_tests` |
+| 6.9 | Mod-Schieber, Pitch-Rad federt zurück | A | UI `appTests` („the wheels send the same messages a MIDI device would“, `modwheel`) |
+| 6.10 | Tempo, Stopp/Start, Arpeggio folgt | A | UI `appTests` „Tempo: tap, start and stop feed the engine's beat counter“; `AppTransport` in App-Tests |
+| 6.11 | Tap-Tempo | A | App `TapTempo` (inkl. 2 s Pause), UI `appTests` |
+| 6.12 | MIDI-Learn auf M1, bleibt nach Neustart | A | UI `appTests` „MIDI learn“ (global gespeichert, bewegt das Bedienelement); App `MidiLearnMap`. Echter Controller nicht nötig |
+| 6.13 | Zuordnung löschen | A | wie 6.12 („removable“) |
+| 6.14 | Esc bricht MIDI-Learn ab | A | UI `appTests` „MIDI learn“ |
+| 6.15 | Aufnahme als 24-Bit-WAV | A | UI `appTests` „Recording“ (WAV mit Ton im Ordner, Name in der Statuszeile); App `WavWriter`, `Recorder` |
+| 6.16 | Aufnahme-Ordner ändern | A | wie 6.15 (`record_folder`) |
+| 6.17 | Samplerate-Wechsel während der Aufnahme | C | Standalone-Testmodus (Paket 4): Aufnahme starten, die Samplerate des echten Geräts per Skript umstellen. Die Logik „Aufnahme endet, Datei abspielbar“ prüft App `Recorder` |
+| 6.18 | „Über Sine Qua Non …“ | A | UI `appTests` (`aboutText()` mit Quellcode-Link und AGPL) |
+| 6.19 | Sprache English in der App | A | UI `languageTests` und `appTests` |
+| 6.20 | Testfenster öffnen | A | UI `testWindowTests` (nur Entwickler-Build); `sqn_protocol_tests` |
+| 6.21 | Warnung SQN-P040 bei Amp `1` | A | UI `panicTests` (Warnung, Hilfeseite); `sqn_error_catalog_tests` |
+| 6.22 | Panik-Knopf, Schwänze weg nach 30 ms | A | UI `panicTests` (Amp `1`, Hall, Pedal gehalten: alles still, Schwanz endet) |
+| 6.23 | Esc = Panik, Halten aus | A | UI `panicTests` „App: Esc is Panic …, held keys are released and do not restart“ |
+| 6.24 | Esc im Formelfeld löst keine Panik aus | A | UI `panicTests` (derselbe Abschnitt, „not with a text field focused“) |
+| 6.25 | Panik-Knopf bei 800×500 und 960×600 | A | UI `panicTests` „The button: present, in the header, big enough, no overlap“ |
+| 6.26 | Plugin: Panik, Esc tut nichts | A | UI `panicTests` „Plug-in: … no Esc shortcut“ |
+
+### 7 Effekte
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 7.1 | Chorus: breiter, kein Rauschen, Bass mittig | B | Render und Messung: Seitensignal (L−R) wird größer, Bass unter 120 Hz bleibt mono, Tonhöhe stabil (kein Sprung im Frequenzverlauf). Kern `effects_tests` prüft schon: endlich, blockgrößenunabhängig. „Klingt gut“ war eine Erstbeurteilung |
+| 7.2 | Delay synchron, Notenwertwechsel ohne Knacken | A | Kern `effects_tests` (Tempo-Sync, „clicks at switching“) |
+| 7.3 | Rückkopplung, Ping-Pong, dumpfer pro Echo | B | Kern `effects_tests` prüft „bounded feedback“. Dazu: Render eines Impulses, Echos wechseln den Kanal, Schwerpunkt des Spektrums sinkt je Echo |
+| 7.4 | Hall klingt aus, nicht metallisch | D | Ausklingen prüft Kern `effects_tests` („tails“) und Host (Schwanzlänge). „Nicht metallisch, nicht schwebend“ ist Hörurteil. Hörmappe-Seite für Effekte (Paket 2) macht es in 5 Minuten statt in Live |
+| 7.5 | Hall-Qualität umschalten ohne Knacken | A | Kern `effects_tests` („clicks at switching“); „Hoch klingt dichter“ war Erstbeurteilung |
+| 7.6 | Preset wechseln, Schwänze laufen weiter | B | Render im Kern: Hall-Schwanz läuft, Patch tauschen (a) Effekte aus, (b) andere Werte; Sprünge im Signal messen |
+| 7.7 | Effekte ausschalten, 50 ms, kein Knacken, Leerlauf ohne CPU | A | Kern `effects_tests` („Off = bypass“, Schalten), `sqn_cost_tests` (Kostenregel) |
+| 7.8 | Export mit Hall bis zum Ende | B | Schwanzlänge meldet Host `sqn_host_tests`. In Live: `run.py` stellt Reverb On per Parameter ein, spielt eine kurze Note, nimmt über die Resampling-Spur weiter auf, misst, dass der Schwanz nach dem Notenende da ist. Lives Export-Dialog selbst wird nicht bedient |
+| 7.9 | Effekt-Regler im Parameterfenster, Automation | B | Namen, Reihenfolge, Schalter: Host `sqn_host_tests` und `sqn_host_params_tests`. In Live: `device.params` prüfen und `clip.envelope` auf „Reverb Mix“, Aufnahme auf Knackser prüfen |
+| 7.10 | Live-Projekt mit Effekten speichern und laden | B | `run.py --save-reopen` erweitern: Effekt-Parameter setzen, speichern, neu öffnen, vergleichen. Altes Phase-1-Projekt: Kern `patch_test` (Archiv `core/tests/patch-archive`) |
+| 7.11 | Live-Tempo ändern, Delay folgt | B | Kern `effects_tests` (Tempo-Sync); in Live: `song.set` Tempo, Aufnahme, Echoabstand messen |
+| 7.12 | Standardwerte: kein Lautstärkesprung beim Einschalten | B | Render: Pegel (LUFS-Messung wie `sqn_levels`) mit und ohne Effekt bei Standardwerten, Grenzwert in dB. Ob die Werte „schön“ sind, hast Du entschieden |
+
+### 8 Patch-Canvas
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 8.1 | Knoten, Macros, XY-Pad, Kabel mit Linienstil | A | UI `canvasTests` a) (jedes Werks-Preset: Knoten je Slot in Reihenfolge, jedes Kabel zwischen vorhandenen Knoten) und Bilder |
+| 8.2 | Doppelklick öffnet die Formel | A | UI `canvasTests` („a double-click on a slot opens its formula“) |
+| 8.3 | Ziehen: nur passende Eingänge leuchten | A | UI `canvasTests` b) (Kabel, graue Eingänge, Grund sichtbar) |
+| 8.4 | Loslassen auf Eingang: Kabel, Formel, Undo | A | UI `canvasTests` b) |
+| 8.5 | Kabel löschen | A | UI `canvasTests` b) |
+| 8.6 | Loslassen auf grauem Eingang | A | UI `canvasTests` b) („drop on a refused input: nothing changes“) |
+| 8.7 | Pitch-Quelle ziehen und lösen | A | UI `canvasTests` („pitch source“) |
+| 8.8 | Knoten ziehen, Undo, Lage gespeichert | A | UI `canvasTests` c) (ein Undo-Schritt, Rundlauf über die Datei) |
+| 8.9 | Trackpad: zwei Finger, Pinch, Cmd+Rad | D | Zoom und Verschieben sind getestet (UI „zoom and pan“ ruft `zoomAt`, den gemeinsamen Endpunkt von Pinch und Cmd+Rad). Dass macOS die echten Trackpad-Gesten dorthin liefert, geht nur mit echtem Trackpad |
+| 8.10 | Leertaste halten und ziehen, leere Fläche ziehen | B | UI: Taste und Mausereignisse in den Canvas schicken, Ansicht verschiebt sich, keine mittlere Taste nötig (im Test bisher nicht) |
+| 8.11 | „Alles zeigen“, „Auf Auswahl zoomen“ | A | UI `canvasTests` („zoom and pan“) |
+| 8.12 | Morph-Eingänge und -Knoten | A | UI `canvasTests` („morph nodes and the XY pad“) |
+| 8.13 | Themes im Canvas (Industrial gelb mit Streifen) | C | Bildergalerie (Paket 5). Farben aus dem Theme prüft schon UI `themeTests`; das Aussehen ist Sache der Galerie |
+| 8.14 | 800×500, Punkte laufen nur sichtbar | B | Layout: UI Fenster-Tests (alle Tabs bei 800×500, A). Neu: UI-Test, dass der Canvas-Timer stoppt, wenn der Tab verborgen ist (wie bei den Kurven, dort „a hidden window runs no timer“) |
+
+### 9 Fenster, HiDPI, Monitorwechsel
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 9.1 | Live VST3 auf 100-%- und Retina-Monitor scharf | D | Echte Monitore, Schärfe ist ein Augenurteil. Die Bild-Erzeugung bei Pixeldichte 1, 1,5, 2 prüft UI „HiDPI: the glow image is rendered at the display's pixel density“ |
+| 9.2 | Dasselbe mit AU in Live | D | wie 9.1 |
+| 9.3 | Dasselbe in der Standalone-App | D | wie 9.1 |
+| 9.4 | macOS „Mehr Fläche“, verschiedene Auflösungen | A | UI Fenster-Tests: Zoom und Größe werden von einer kleinen Anzeige begrenzt (`forceDisplay`, 1366×768 bei 125 %), Statuszeile nennt den Wert, wieder frei auf einer großen. Dass macOS die Auflösung wirklich so meldet, ist Systemverhalten |
+| 9.5 | Fenster zwischen Monitoren ziehen (VST3) | D | Echte zwei Monitore |
+| 9.6 | Zurück und mit AU | D | wie 9.5 |
+| 9.7 | Standalone zwischen Monitoren | D | wie 9.5 |
+| 9.8 | Zoom-Knopf 75 bis 200 %: Live-Fenster wächst mit | C | Teil „alles vollständig sichtbar“: UI (jeder Tab bei drei Zoomstufen). Teil „Live-Fenster wächst“: neue Fenstersonde (Paket 6: AppleScript/Accessibility liest die Fenstergröße des Plugin-Fensters in Live) |
+| 9.9 | Zoom global, Cmd+Plus/Minus/0 | B | Global gespeichert: UI „the zoom: stored globally, restored by a new editor“ (A). Die Tastenkürzel haben bisher keinen Test: UI `keyPressed` mit Cmd+Plus/Minus/0 im Editor. Dass Live sie nicht fängt, lässt sich nicht prüfen; die Zeile sagt dafür schon „sonst Knopf benutzen“ |
+| 9.10 | Zoom 200 % auf kleiner Anzeige | A | UI „the zoom … limited by a small display and freed again on a large one“ |
+| 9.11 | Umschaltpunkt 960×600 mit Hysterese | A | UI „compact layout: symbols without labels below 960x600 … hysteresis of 20 points“ |
+| 9.12 | Fenstergröße speichern, kaputter Wert | A | UI „the window size: stored, restored, limited, damaged values ignored“ |
+| 9.13 | Standalone: Lage merken, fehlender Monitor | B | Funktion „Fenster auf vorhandene Anzeigen setzen“ (`WindowLayout`) als Test mit mehreren künstlichen Anzeigen (`forceDisplay` kann schon eine; auf mehrere erweitern). Das echte Abziehen eines Monitors bleibt aus |
+| 9.14 | Alle Ansichten bei 800×500, 200 %, scharf | C | Layout: UI (A). „Scharf, lesbar“: Bildergalerie (Paket 5) |
+| 9.15 | Drei Themes bei 150 %, Leuchten ohne Randartefakte | C | Bildergalerie (Paket 5): drei Themes × Leuchten × 150 % |
+
+### 10 Live-Marker und Live-Linie
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 10.1 | Leuchtender Punkt läuft, bleibt bei Beat 3 | A | UI `curveLiveTests`/`curveTraceTests` („a held note: the dot sits at the voice's own time“); Kern `sqn_live_tests` |
+| 10.2 | Loslassen: Punkt in den Release-Teil | A | wie 10.1 |
+| 10.3 | Sechs Töne: höchstens 4 Punkte | A | UI „several voices: one dot each, at most four, the newest brightest“ |
+| 10.4 | Osc/Shaper/Filter: Kurve leuchtet mit dem Pegel | A | UI „the picture changes with a voice (dot, trail, glow)“ |
+| 10.5 | „Kurven animieren“ aus, bleibt gespeichert | A | UI „the setting hides everything and stops the timers“, „the setting … off: no trace, no timer“ |
+| 10.6 | Leuchten Aus: einfacher Punkt | A | UI „… at glow Full and glow Off“ |
+| 10.7 | Drei Themes mit gehaltener Note | C | Bildergalerie (Paket 5); Farben aus dem Theme: UI `themeTests` |
+| 10.8 | Fenster offen/zu: Klang gleich, CPU kaum höher | B | Neu: Host-Test rendert dieselbe Note mit offenem und ohne Editor, Ausgabe bitgleich (Oberfläche rührt das Audio nicht an). CPU: UI misst schon die Kosten pro Bild („cost: eight visible curves“, „cost of one mouse event“) und bekommt eine Obergrenze; der Vergleich in Lives Anzeige entfällt |
+| 10.9 | Tempo 60/200: Punkt läuft nach Sekunden | A | UI „a held note … t seconds = t * 2 beats at the example tempo“ |
+| 10.10a | Release- und Sustain-Griff ziehen | A | UI `curveDragSmoothTests` („release handle … one pixel at a time“, „sustain handle … exactly under the pointer“), ein Undo-Schritt in `curveTests`. Das Gefühl mit echtem Trackpad war Erstbeurteilung |
+| 10.10b | Pendel-Amp, Taste lange halten | A | UI `curveTraceTests` („Amp: a slow pendulum in the held part“) |
+| 10.11 | Linie scrollt am rechten Rand | A | UI „long held: the live line goes on …; at the right edge it scrolls“ |
+| 10.12 | Loslassen: Linie folgt Release, „Ende“ | A | UI `curveTraceTests` „release: the voice ends where the Amp formula reaches 0“ |
+| 10.13 | „Ende“ bei der Nullstelle | A | wie 10.12 (Amp `clamp(1 - t_off * 5, 0, 1)`: 0,2 s) |
+| 10.14 | Mehrere Töne: neueste mit Linie | A | UI „several voices“ |
+| 10.15 | Note-Off-Marke ziehen | A | UI „the note-off marker: drag it along the time axis“ (Vorschau neu gerechnet, Achse wächst, für alle Kurven gespeichert) |
+| 10.16 | Doppelklick zurück auf 3 Beats | A | UI (derselbe Abschnitt: „Double-click on the marker: back to three beats, also stored“) |
+| 10.17 | „Kurven animieren“ aus: Vorschau und Marke bleiben | A | UI „the setting … off: no trace, no timer“, Marke weiter ziehbar |
+| 10.18 | Tooltips über Kurve und Marke | A | UI (`collectMissingTooltips`, Tooltip der Kurve) |
+| 10.19 | Drei Themes, Leuchten aus und voll | C | Bildergalerie (Paket 5) |
+| 10.20 | Live: Klang mit offenem/geschlossenem Fenster | B | wie 10.8 |
+
+### 11 Slot an/aus
+
+| Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 11.1 | Osc-Slot aus/an ohne Klick, abgeblendet | A | Kern `sqn_bypass_tests` (Überblendung, kein Klick); UI „slot on/off switch“ (`shownDimmed`) |
+| 11.2 | Filter, Shaper, Gate, Pitch, Amp aus | A | Kern `sqn_bypass_tests` („neutral value per role“) |
+| 11.3 | Amp aus, Stimme endet | A | Kern `sqn_bypass_tests` („voice end without a running Amp“) |
+| 11.4 | Undo/Redo des Schalters | A | UI „one undo step“; Kern `sqn_bypass_tests` („command with undo“) |
+| 11.5 | 800×500: Schalter sichtbar und treffbar | A | UI „in the header and in bounds at both sizes“; `collectSmallTargets` |
+| 11.6 | Canvas: Slot aus, Knoten abgeblendet, Kabel bleiben | B | UI `canvasTests` um einen Fall erweitern (Knoten `dimmed`, Kabelanzahl unverändert) |
+| 11.7 | Live: „Slot 1 On“ automatisieren | B | Parameter-IDs 100–107: Host `sqn_host_tests`, `sqn_host_params_tests`. In Live: `run.py` Hüllkurve auf „Slot 1 On“, Aufnahme (Pegel springt ohne Knackser). „Schalten in der Oberfläche wird aufgenommen“: Host-Test mit Parameter-Listener |
+| 11.8 | Speichern/Laden, kein Undo durch Parameter | A | Kern `sqn_bypass_tests` und `sqn_patch_tests` (Datei), Host `sqn_host_tests` (Zustandsrundlauf); UI „host parameter follows“ |
+| 11.9 | Logic (AU): Parameterliste, Automation | D | Namen und Reihenfolge prüft Host (AU wird geladen, A). Logic selbst lässt sich nicht fernsteuern |
+
+## 3. Phase 1: die noch von Hand gebliebenen Zeilen (gebündelt wie im Protokoll)
+
+| Alte Nr | Titel | Kl. | Wie |
+| --- | --- | --- | --- |
+| 1.4 | Fenstergröße, Größenanzeige, nichts abgeschnitten | A | UI Fenster-Tests (jeder Tab, drei Größen, Mindestgröße); Größenanzeige beim Ziehen |
+| 3.1–3.3 | `^ ( ) .` mit deutscher Tottaste, Leertaste im Feld | D | Echte Tastatur und Layout. Die Zeichen im Feld prüft UI „the keys of Phase 1 (rows 3.1-3.8)“; die Tottaste nur von Hand |
+| 3.4 | Cmd+C/V/A, Rechtsklick-Menü im Host | D | Zwischenablage und Host-Tastatur. UI-Tests teilen sich die Zwischenablage und laufen seriell, darum nicht im Host nachstellen |
+| 3.5–3.7 | Tippfehler, Fehler-ID, Hilfe-Ebene | A | UI „slot status marks“, Hilfe-Panel (UI), `sqn_markdown_tests` |
+| 3.8 | Cmd+Z geht an die Patch-Historie, Live verschiebt nichts | D | Routing im Editor: UI (Cmd+Z bleibt bei der Historie). „Live verschiebt nichts“ nur im Host |
+| 4.3 | Tooltips in Systemsprache | A | UI `languageTests` und Tooltip-Prüfung |
+| 5.7 | Regler umbenennen, Name in Lives Parameterliste | C | Braucht die Dev-Fernsteuerung im Plugin (Paket 3): Namen setzen, dann `device.params` in Live lesen |
+| 6.1–6.2 | `heavy.sqnpatch` laden, höchstens 8 Stimmen | B | Host `sqn_host_tests` („schweres Patch begrenzt Stimmen“) und Kern `sqn_voices_tests`; Datei laden im Editor-Test ohne Dateidialog (Paket 2) |
+| 9.1–9.4 | Patch speichern/laden, kaputte Datei | A | Kern `sqn_patch_tests`, `sqn_error_catalog_tests` (SQN-F…), Fuzz-Korpus |
+| 7.1–7.4, 10.9 | Mono, Legato, Gleiten, Filterarten | A | Kern `sqn_voices_tests`, `sqn_sound_tests` |
+| 7.5–7.7 | Pitch-Bend ±2/12/24, 1 bis 32 Stimmen | A | Kern `sqn_voices_tests`, Host `sqn_host_tests` |
+| 7.8 | Unison, Breite, Bass mittig | A | Kern `sqn_sound_tests` (Unison) |
+| 8.1–8.4, 8.7 | Arp, Skalenwechsel | A | Host `sqn_host_tests` (Arp mit Skalenwechsel über den Zustand) |
+| 8.5–8.6 | Transport gestoppt, interner Beat-Zähler | A | Host, UI `appTests` (Beat-Zähler) |
+| 9.6 | Zwei Instanzen, verschiedene Presets | B | Host-Test mit zwei Prozessoren im selben Prozess, getrennte Klänge |
+| 9.5 | Live-Set speichern und öffnen | B | `run.py --save-reopen` läuft schon für k1; um Name und Automation erweitern (Paket 3) |
+| 11.2 | AU in Live: 3.1 und 3.5 | D | Echte Tastatur im Host (wie 3.1) |
+| Logic 12.13, 12.1, 12.4/12.6, 12.7, 12.11 | Logic: Prüfen, Laden, Tippen, Parameterreihenfolge, Speichern | D | Logic ist nicht fernsteuerbar. `auval` läuft im Zyklus (`cycle.sh`), die Parameterreihenfolge prüft der Host-Test für AU |
+| Hörtest 10.x | Hörmappe | D | Nur Gehör. Bleibt (und die Entscheidungen sind gefallen) |
+
+**Zu 3.4 (Phase 2, nok):** Der Test kann erst entstehen, wenn feststeht, *wo* „Automation ruht“ erscheinen soll. Vorschlag (von Maxx zu bestätigen): Der gesteuerte Regler zeigt einen kleinen Hinweis im Tooltip und eine abgeblendete Kante, genau wie der Griff der Kurve schon sagt, dass das Macro Vorrang hat. Sonst bleibt die Zeile bei „nur im VST sichtbar“, und der Test prüft nur das Verhalten (Automation ändert den Klang nicht).
+
+## 4. Werkzeuge, nach Wirkung geordnet
+
+Aufwand: **S** ≈ ein halber Tag, **M** ≈ ein bis zwei Tage, **L** ≈ drei bis fünf Tage (Entwicklung mit Claude, ohne Deine Zeit).
+
+| Rang | Werkzeug | Entlastet | Aufwand |
+| --- | --- | --- | --- |
+| 1 | **(a) Zeilenkennung und Auto-Eintrag** | 92 Zeilen (alle A) | M |
+| 2 | **(e) Lücken im Editor-Prozess und Render-Messungen** (Tests für die B-Zeilen ohne Live, inkl. Effekt-Messungen und eine Effekt-Hörmappe) | 18 Zeilen (B) | M |
+| 3 | **(b) Live-Prüfungen über `run.py`** (Host-Zeilen: Automation, Bypass-Parameter, Morph, Effekte, Schwanz, Speichern) | 8 Zeilen (B) | M bis L |
+| 4 | **(d) Bildergalerie mit Vergleichsbildern** | 5 Zeilen (C) als „nur Abweichungen ansehen“, und die Aussehens-Regression aller A-Zeilen | M bis L |
+| 5 | **(c) Testmodus der Standalone-App** | 2 Zeilen (C), dazu Ende-zu-Ende-Sicherheit | L |
+| 6 | **(f1) Dev-Fernsteuerung im Plugin** (Datei-Postfach, nur Entwickler-Build) | 1 Zeile (5.7), macht Live-Prüfungen mit festem Preset möglich | M |
+| 7 | **(f2) Fenster- und Tastatursonde für Live** (Spike, Machbarkeit offen) | 1 sicher (9.8); bis zu 7 weitere (D: Tab/Esc/Fokus, Cmd+C/V, Cmd+Z in Live) | M als Spike |
+
+### (a) Zeilenkennung und Auto-Eintrag
+
+Idee in einfachen Worten: Jede Protokollzeile bekommt eine **feste Kennung** (z. B. `P2-4.9`). Ein Test sagt nach jeder Behauptung, zu welcher Zeile sie gehört: `ROW ("P2-4.9", legendOpens)`. Läuft `ctest`, sammelt ein kleines Werkzeug diese Meldungen. Es trägt in die Spalte „Ergebnis“ ein: `auto ok` oder `auto nok`, in die Notiz Datum und Testname. Die Zeile aus Deinem Handprotokoll bleibt dabei erhalten (Deine eigenen `ok`/`nok` überschreibt es nie, es setzt sie nur daneben).
+
+- **Wie die Meldung entsteht:** Ein Makro `ROWCHECK(id, bedingung)` in einem gemeinsamen Header der Tests. Es zählt wie `CHECK`, schreibt aber zusätzlich `build/rows/<test>.jsonl` (Kennung, ok/nok, Testname, Datei:Zeile). Gilt nur in Tests, nicht in Produktcode.
+- **Die Zuordnung** steht nicht im Testcode verstreut, sondern auch als Liste `tools/protocol/rows.json` (Kennung → erwartete Tests). So sieht man auf einen Blick: Zeile ohne Test = Lücke; Test ohne Zeile = ungenutzt.
+- **Das Werkzeug** `tools/protocol/auto_fill.py` liest die `rows.jsonl`-Dateien und `rows.json`, schreibt die Ergebnisse in die Protokolldatei und druckt „Noch von Hand: N Zeilen“ mit ihrer Liste. Es erkennt veraltete Ergebnisse: Ein `auto ok` ist nur gültig, wenn es aus dem aktuellen Commit stammt (Notiz enthält den Commit).
+- **Das Testfenster** (`TestWindow`, Entwickler-Build) zeigt Zeilen mit `auto ok` abgeblendet und blendet sie mit einem Schalter „nur offene“ ganz aus. `ProtocolFile` liest/schreibt die Spalte schon; die Werte `auto ok`/`auto nok` sind neu (Vorschlag: gleiche Spalte, damit sich die Tabelle nicht ändert).
+- **Eindeutige Kennungen:** Phase 2 hat zwei Zeilen 10.10. Die neue Kennung `P2-10.10a`/`P2-10.10b` ist ein reines Etikett; die sichtbaren Nummern bleiben (Ergebnisse nachvollziehbar).
+- **Aufwand:** Werkzeug und Makro S, aber das **Zuordnen von 92 Zeilen zu ihren Testabschnitten** ist die eigentliche Arbeit (M). Dabei fällt jede Lücke auf (siehe Abschnitt 0, Ehrlichkeit).
+- **Regel für die Zukunft:** Jede neue Protokollzeile bekommt schon beim Schreiben eine Klasse A–D. Nur D-Zeilen gehen ohne Test in ein Protokoll.
+- **Nicht ins Release:** Das Makro schreibt nur in Tests. Das `TestWindow` bleibt hinter `SQN_DEV_TOOLS` und unter dem Wächter `sqn_dev_tools_guard` (neue Marker-Texte dort eintragen).
+
+### (e) Lücken im Editor-Prozess und Render-Messungen
+
+- **Editor-Prozess (`sqn_ui_tests`):** 1.2, 2.2, 5.1, 5.2, 6.6, 8.10, 8.14, 9.9, 9.13, 11.6, P1 6.1–6.2. Alles klein, je ein Abschnitt im bestehenden Muster. Die UI-Tests teilen sich die Zwischenablage und laufen deshalb weiter **seriell** in einer Binärdatei; neue Tests kommen in diese Datei und nicht in parallel laufende.
+- **Render und Messung (Kern):** 7.1 (Seitensignal, Bass mono), 7.3 (Echos wechseln den Kanal, dumpfer pro Echo), 7.6 (Preset-Wechsel mit Schwanz), 7.12 (Pegelsprung beim Einschalten), 10.8/10.20 (Ausgabe bitgleich mit und ohne Editor). Alle laufen ohne Fenster, deterministisch, wie `measure_tests`.
+- **Effekt-Hörmappe:** eine zweite Seite wie `hoermappe` mit je 10 Sekunden Chorus, Delay, Hall (Qualität Niedrig/Normal/Hoch). So beurteilst Du 7.4 bei Bedarf in fünf Minuten, ohne Live zu starten.
+
+### (b) Live-Prüfungen über `run.py`
+
+Vorhanden: Plugin finden und laden, Note aufnehmen (Pegel, NaN, Knackser), Regler k1/m1 lesen und setzen, Clip-Hüllkurve auf einem Parameter, Zustand speichern und öffnen, Aufnahme der Summe über die Resampling-Spur (`record_resample`). Neu in `run.py` (jeweils ein Schritt im Bericht):
+
+1. Effekt-Parameter („Chorus On“ … „Reverb Quality“): Namen und Reihenfolge in `device.params` (7.9), Hüllkurve auf „Reverb Mix“, Aufnahme ohne Knackser.
+2. Schwanz: Reverb On, kurze Note, Aufnahme läuft weiter, Pegel nach dem Notenende messbar (7.8).
+3. Delay-Tempo: `song.set` Tempo 120 → 90, Echoabstand in der Aufnahme messen (7.11).
+4. Bypass: Hüllkurve auf „Slot 1 On“ (Parameter 100): Pegel schaltet ohne Knackser (11.7).
+5. Morph: Hüllkurve auf dem Morph-Parameter, Aufnahme glatt (3.7).
+6. Gebundener Regler: k1 an m1 binden (nur mit Dev-Fernsteuerung (f1) oder einem Patch-Zustand aus dem Rack), k1 automatisieren, Pegel folgt nicht (3.4).
+7. `--save-reopen` erweitern: Effekt-Parameter und umbenannte Namen (7.10, P1 9.5).
+
+Randbedingungen (Wiederholung aus dem Bestand): Live läuft nur bei entsperrtem Bildschirm; `cycle.sh` überspringt Live sonst. Dann steht im Protokoll **„nicht gelaufen (Live gesperrt)“**, nie `auto ok`. Live darf neu gestartet werden (Antwort „Nicht sichern“), siehe `restart_live.sh`. Die Racks „SQN Test VST3/AU“ konfigurieren nur Master, m1, k1: Für die Effekt- und Slot-Parameter müssen sie um diese Parameter erweitert werden (einmal von Hand: in Lives „Konfigurieren“ die Parameter anklicken und das Rack neu speichern, Schritte kommen in `docs/live-test.md`).
+
+### (d) Bildergalerie mit Vergleichsbildern
+
+Heute gilt in `ui_tests.cpp` bewusst „kein Vergleich mit Referenzbildern, weil Schriften auf jedem Rechner anders sind“. Das ist inzwischen anders: Schriften sind gebündelt (Theme-Paket), und es gibt nur Apple Silicon.
+
+- **Aufnahme:** `sqn_ui_tests` schreibt schon Bilder jedes Zustands (`shot`). Neu: eine feste Liste von Zuständen mit festen Namen (Tab × Theme × Leuchten × Zoom/Dichte × Sprache), erzeugt im Software-Renderer.
+- **Vergleich:** `tools/gallery/compare.py` (Python, nur Standardbibliothek plus Pillow falls vorhanden, sonst ein kleiner C++-Vergleicher im Test) vergleicht jedes Bild mit dem Vergleichsbild: pro Pixel Toleranz (z. B. Abweichung ≤ 4 von 255) und eine zulässige Zahl abweichender Pixel (z. B. 0,05 %). Alles darunter gilt als gleich.
+- **Plattform:** Die Vergleichsbilder werden **je Plattform** gehalten (`tests/golden/macos-arm64/`); Windows kommt später mit eigenem Satz. Bei einem macOS-Update können Texte minimal anders gerendert werden: Dann bleibt der Lauf bei „abweichend“ und Du bestätigst per Knopf („Neue Bilder übernehmen“, wie `approve_renders` für die Klänge).
+- **Ausgabe für Dich:** eine HTML-Seite `build/gallery/index.html` zeigt **nur die abweichenden Bilder**: alt, neu und Differenz nebeneinander, mit den Knöpfen „in Ordnung“ und „Fehler“. Alles Gleiche taucht nicht auf. So beurteilst Du das Aussehen in Minuten und nur, wenn sich etwas geändert hat.
+- **Menge:** etwa 40 bis 60 PNG (je 20 bis 60 KB, also 1 bis 3 MB). Vorschlag: im Repo, nicht in Git LFS.
+- **Grenze:** Die Galerie fängt Änderungen am Aussehen, nicht „sieht es gut aus“. Das erste Mal beurteilst Du die Bilder, danach nur noch Abweichungen.
+
+### (c) Testmodus der Standalone-App (nur `SQN_DEV_TOOLS`)
+
+Die App ist durch `appTests` im Prozess schon gut abgedeckt (22 von 26 Zeilen in Abschnitt 6 sind A). Der Testmodus bringt Ende-zu-Ende-Sicherheit für das, was nur die echte App tut: Gerät wählen, Einstellungen über einen Neustart, MIDI aus dem System, Aufnahme.
+
+- **Start:** `Sine Qua Non --sqn-test-script <datei>` (nur im Entwickler-Build; Marker-Texte in `check_dev_tools_absent.py` eintragen). Das Skript ist eine Zeilenliste: `key a down`, `key a up`, `transport stop`, `record start`, `wait 2.0`, `record stop`, `measure rms > 0.01`, `quit`. Kein Netzwerk, kein Zugriff außerhalb von `SQN_USER_DIR` und dem Skriptordner.
+- **Tasten:** über die vorhandene `KeyMap` (nicht über echte Tastenanschläge, die bräuchten Bedienungshilfen-Rechte).
+- **MIDI ohne Hardware:** ein winziges Hilfsprogramm legt per CoreMIDI eine **virtuelle MIDI-Quelle** an (kein IAC-Treiber und keine Einstellung in „Audio MIDI Setup“ nötig), schickt Noten und CC, die App sieht sie als Eingangsgerät. Damit lassen sich MIDI-Learn (6.12) und Pedal/Modrad auch durch das System prüfen.
+- **Aufnehmen und messen:** Die App schreibt die WAV (wie 6.15), das Skript misst Pegel, NaN, Knackser mit denselben Funktionen wie `wav_analysis.py`.
+- **Audiogerät:** das eingebaute Gerät des Macs. Samplerate-Wechsel während der Aufnahme (6.17) schaltet das Skript über die Geräteeinstellung der App.
+- **Läuft:** nur lokal (`cycle.sh --app`), nicht in CI (dort gibt es kein Audiogerät; die Rauchprobe `standalone_smoke.sh` bleibt).
+
+### (f) Weiteres
+
+1. **Dev-Fernsteuerung im Plugin (f1):** Live kann kein Preset im Plugin wählen und keinen Regler umbenennen. Vorschlag, nur mit `SQN_DEV_TOOLS` und ohne Netzwerk: Das Testfenster fragt alle 200 ms ein Postfach `SQN_USER_DIR/dev/commands/` ab (eine Befehlsdatei je Auftrag: Patch laden, Formel setzen, Regler umbenennen, Screenshot des Editors). `run.py` schreibt die Datei und wartet auf `results/`. Nicht in Releases (Wächter-Test). Das schaltet Live-Prüfungen mit festem Preset frei (Pad für die Effekte) und P1 5.7.
+2. **Tastatur- und Fenstersonde für Live (f2, nur ein Spike):** `osascript`/Bedienungshilfen können Tasten an Live schicken und Fenstergrößen lesen. Das bräuchte die Freigabe „Bedienungshilfen“ für das Terminal (eine Systemeinstellung, die Du erteilen müsstest), entsperrten Bildschirm und ist von Natur aus empfindlich (Fokus, Tempo der Oberfläche). Erst ein Spike mit 9.8 (Fenstergröße) und 4.1 (Tab und Fokus). Fällt er schlecht aus, bleiben diese Zeilen von Hand.
+3. **Ein Befehl für alles:** `tools/test-all.sh` (oder ein Schalter in `cycle.sh`): baut, `ctest`, Live-Lauf, Galerie, `auto_fill.py`, öffnet am Ende nur das Protokoll mit den offenen Zeilen und die Galerie-Seite. Das ist die Oberfläche der ganzen Automatik für Dich.
+4. **Ältere Phase-1-Protokollzeilen mit aufnehmen:** `rows.json` bekommt auch die Phase-1-Kennungen, damit ein Lauf das Gate-Protokoll beider Phasen füllt.
+5. **Prüfregel gegen stilles Veralten:** Ein Test, der prüft, dass jede Kennung in `rows.json` in einem Protokoll vorkommt und umgekehrt (läuft in `ctest`).
+
+## 5. Was CLAUDE.md und die Plan-Regeln für die Werkzeuge bedeuten
+
+- **Kein Netzwerk, keine Telemetrie.** Das Live-Skript bleibt auf `127.0.0.1` mit Token (wie heute). Das Postfach (f1) ist eine Datei, kein Socket.
+- **Entwicklerwerkzeuge nie im Release.** Alles Neue im Plugin und in der App (Postfach, Testmodus, Zeilen-Makro im Plugincode, falls es eines gibt) hängt an `SQN_DEV_TOOLS`. Der Wächter `sqn_dev_tools_guard` bekommt die neuen Marker-Strings und läuft in beiden Richtungen (mit der Option an: Marker gefunden; ohne: nicht gefunden).
+- **UI-Tests teilen sich die Zwischenablage und laufen seriell.** Neue UI-Tests gehören in `sqn_ui_tests`, nicht in ein zweites Programm, das parallel läuft. `RUN_SERIAL` bleibt.
+- **Live nicht bei gesperrtem Bildschirm.** `cycle.sh` überspringt Live dann; der Auto-Eintrag muss das als „nicht gelaufen“ ausweisen und nicht als Erfolg.
+- **Audio-Thread-Regeln gelten weiter.** Neue Messungen laufen offline im Testprozess und fassen den Audio-Pfad nicht an.
+- **Gebaut und lokal getestet vor jedem Push.** Pakete 1 bis 3 ändern nur Tests und Werkzeuge. Fehler, die ein neuer Test findet (wie 1.2), werden in einem **eigenen** PR repariert, nicht im Testpaket.
+
+## 6. Reihenfolge der Arbeitspakete
+
+Jedes Paket ist ein PR in sinnvoller Größe. Der Anteil „von Hand“ ist der Rest von 149 Zeilen (B+C+D, später nur noch D und was nicht läuft). Er gilt, **wenn alle Pakete bis dahin fertig sind und die Zuordnung den A-Zeilen standhält** (siehe Ehrlichkeit in Abschnitt 0).
+
+| Nr | Paket | Inhalt | Aufwand | Von Hand danach |
+| --- | --- | --- | --- | --- |
+| 0 | Fehler 1.2 beheben | Leuchten Voll → Schwach → Voll, mit dem Test aus Paket 2 zusammen oder davor als Fix | S | unverändert |
+| 1 | **Zeilenkennung und Auto-Eintrag** (a) | `ROWCHECK`, `rows.json`, `auto_fill.py`, Testfenster „nur offene“, Zuordnung der 92 A-Zeilen, `test-all.sh` | M (Werkzeug S, Zuordnung M) | **57 von 149 (38 %)** |
+| 2 | **Lücken im Editor-Prozess und Render-Messungen** (e) | 18 B-Zeilen ohne Live; Effekt-Hörmappe | M | **39 (26 %)** |
+| 3 | **Live-Prüfungen** (b) und Dev-Postfach (f1) | 8 B-Zeilen in `run.py`, Racks erweitern, Postfach für 5.7 | M bis L | **30 (20 %)** |
+| 4 | **Bildergalerie** (d) | Aufnahme, Vergleich, HTML „nur Abweichungen“ | M bis L | **25 (17 %)**, davon 5 als „nur bei Abweichung ansehen“ |
+| 5 | **Testmodus Standalone** (c) | Skript, virtuelle MIDI-Quelle, Aufnahme und Messung | L | **23 (15 %)** |
+| 6 | **Fenster- und Tastatursonde** (f2, Spike) | 9.8, vielleicht 4.1, 4.3, P1 3.x, 3.8, 11.2 | M | **22 (15 %)**, bei Erfolg des Spikes bis zu **15 (10 %)** |
+
+Die 22 Zeilen am Ende sind echte D-Zeilen: Hören (7.4, Hörtest), echte Monitore (9.1–9.3, 9.5–9.7), echtes Trackpad (8.9), echte Hardware (6.4), Logic (11.9, 5 Zeilen aus Phase 1), Host-Tastatur und Fokus (4.1, 4.3, P1 3.1–3.4, 3.8, 11.2).
+
+**Die drei wirksamsten Pakete** (nach entlasteten Zeilen): 1 (92 Zeilen, 62 %), 2 (18 Zeilen, 12 %), 3 (9 Zeilen, 6 %). Paket 4 bringt zwar nur 5 Zeilen, ist aber das einzige, das **Aussehensfehler** (wie 1.2) fängt, und wirkt auf alle A-Zeilen mit Aussehensanteil.
+
+### Was Du entscheiden musst
+
+**Entschieden (Maxx, 21.12.2026):** 1, 2, 3, 4, 7 und 8 wie vorgeschlagen. 5 ist zurückgestellt (Paket 6 wartet). 6 ist erledigt: Der Hinweis steht sichtbar am Regler („← M1 · Automation ruht“) und als Meldung in der Statuszeile, wenn die DAW einen gebundenen Regler bewegen will.
+
+1. **Reihenfolge** wie in der Tabelle (zuerst Paket 1, dann 2 und 3, danach Galerie und Standalone-Modus, Spike zuletzt)?
+2. **`auto ok` in dieselbe Spalte „Ergebnis“** (Deine `ok`/`nok` bleiben unberührt) oder eine eigene Spalte? Vorschlag: dieselbe Spalte, damit `ProtocolFile` und Testfenster nicht umgebaut werden müssen.
+3. **Vergleichsbilder im Repo** (etwa 1 bis 3 MB) oder nur lokal bei Dir? Vorschlag: im Repo, je Plattform ein Ordner.
+4. **Dev-Postfach im Plugin (f1)**: darf es im Entwickler-Build ein Verzeichnis `SQN_USER_DIR/dev/commands/` abfragen? (Nur Datei, kein Socket, nie im Release.) Ohne es entfallen P1 5.7 und Live-Prüfungen mit festem Preset.
+5. **Spike Tastatur- und Fenstersonde (f2):** Willst Du dem Terminal die Freigabe „Bedienungshilfen“ in den Systemeinstellungen geben, damit der Spike laufen kann? Wenn nicht, entfällt Paket 6.
+6. **3.4 „Automation ruht“:** Wo soll der Hinweis stehen (Vorschlag in Abschnitt 3 oben)? Ohne Entscheidung entsteht nur ein Verhaltenstest.
+7. **Erstbeurteilungen:** Gilt der Grundsatz „Geschmack wird einmal beurteilt und danach nur bei Änderung (Hörmappe, Galerie)“? Er macht 7.1, 7.12 und die Texte der Legende zu Regression.
+8. **Stichprobe:** Nach Paket 1 prüfst Du 5 bis 10 zufällige A-Zeilen von Hand gegen ihren Test (ich nenne sie Dir), um dem Mapping zu trauen.

@@ -73,7 +73,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
       sound (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
       knobs (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
       morph (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
-      effects (p, [this] (const sqn::CommandResult& r) { showMessage (r); })
+      effects (p, [this] (const sqn::CommandResult& r) { showMessage (r); }),
+      canvas (p, [this] (const sqn::CommandResult& r) { showMessage (r); })
 {
     learn.onChange = [this] { learnChanged(); };
     setLookAndFeel (look);
@@ -110,6 +111,18 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     tabs.addTab (ui::tr (ui::Text::tab_morph), ui::col::bg(), &morphView, false);
     tabs.addTab (ui::tr (ui::Text::tab_functions), ui::col::bg(), &functions, false);
     tabs.addTab (ui::tr (ui::Text::tab_effects), ui::col::bg(), &effectsView, false);  // appended: the indices of the other tabs stay
+    tabs.addTab (ui::tr (ui::Text::tab_canvas), ui::col::bg(), &canvas, false);
+    tabs.onChange = [this] { resized(); };  // the canvas takes the whole width, the other tabs share the right side
+    canvas.onOpenSlot = [this] (sqn::SlotId id)
+    {
+        showTab (0);
+        const int i = proc.session().document().slotIndex (id);
+        if (auto* row = slots.row (i))
+        {
+            slotView.setViewPosition (0, row->getY());
+            row->formulaField().grabKeyboardFocus();
+        }
+    };
     slots.setAssist (&assist);
     assist.fallbackField = [this] () -> ui::FormulaEditor* { auto* r = slots.row (0); return r != nullptr ? &r->formulaField() : nullptr; };
     assist.openHelpPage = [this] (const std::string& file) { return openHelpPage (file); };
@@ -231,9 +244,18 @@ void SqnEditor::resized()
     layoutFooter();
     layoutApp (r);
 
-    auto right = r.removeFromRight (juce::jlimit (340, 440, getWidth() * 36 / 100));
-    tabs.setBounds (right.reduced (4));
-    slotView.setBounds (r.reduced (4));
+    if (canvasWide())  // the canvas needs room: it replaces the slot list while its tab is open (the tab bar stays, to get back)
+    {
+        slotView.setVisible (false);
+        tabs.setBounds (r.reduced (4));
+    }
+    else
+    {
+        slotView.setVisible (true);
+        auto right = r.removeFromRight (juce::jlimit (340, 440, getWidth() * 36 / 100));
+        tabs.setBounds (right.reduced (4));
+        slotView.setBounds (r.reduced (4));
+    }
     layoutSlots();
     if (helpOverlay != nullptr)
         helpOverlay->setBounds (getLocalBounds());
@@ -288,6 +310,7 @@ void SqnEditor::handleAsyncUpdate()
     morph.refresh();
     effects.refresh();
     functions.refresh();
+    canvas.refresh();
     refreshStatus();
 }
 
@@ -455,6 +478,7 @@ void SqnEditor::applyTexts()
     tabs.setTabName (2, ui::tr (ui::Text::tab_morph));
     tabs.setTabName (3, ui::tr (ui::Text::tab_functions));
     tabs.setTabName (4, ui::tr (ui::Text::tab_effects));
+    tabs.setTabName (5, ui::tr (ui::Text::tab_canvas));
 }
 
 // The language was changed (here or in another editor of this process): everything that shows a text is made new, open windows stay open.
@@ -468,6 +492,7 @@ void SqnEditor::languageChanged()
     morph.retext();
     effects.retext();
     functions.retext();
+    canvas.retext();
     if (picker != nullptr)
         picker->retext();
     if (helpOverlay != nullptr)

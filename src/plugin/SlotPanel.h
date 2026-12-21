@@ -64,6 +64,7 @@ public:
     void setState (State s) { if (s != state_) { state_ = s; repaint(); } }
     State state() const { return state_; }
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+    static void paintMark (juce::Graphics&, juce::Rectangle<float> area, State, bool lit);  // the mark alone (the canvas draws it in its nodes)
 
 private:
     State state_ = State::Ok;

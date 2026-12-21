@@ -200,7 +200,8 @@ void Session::commit(Cause cause, uint32_t mask) {
     // Fast path: with a Synth attached, knob and macro values (and names, ranges) go straight to its live block. The
     // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
     const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeEffects)) == 0;
-    if (!valuesOnly) {
+    const bool layoutOnly = (mask & ~uint32_t{ChangeLayout}) == 0;  // a canvas position: nothing to compile, the sound cannot change
+    if (!valuesOnly && !layoutOnly) {
         const std::string before = signature(status_);
         compileAndPublish();
         if (signature(status_) != before) mask |= ChangeStatus;

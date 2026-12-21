@@ -108,3 +108,24 @@ Hören entscheidet über die Standardwerte (`SPEC-effekte-v1.0.md`, Abschnitt 3;
 | 7.10 | Live: Projekt mit Effekten speichern, Live neu starten, laden | Effekte und Regler sind wie gespeichert; ein altes Projekt aus Phase 1 klingt wie vorher (Effekte aus) | | |
 | 7.11 | Delay-Tempo: Live-Tempo ändern, bei laufender Wiedergabe | Echos folgen dem Tempo, überblenden ohne Knacken | | |
 | 7.12 | Standardwerte beurteilen: Chorus 30 %, Delay 25 % / 35 %, Hall 20 % / 2 s | Pegel passen zum trockenen Klang (kein Lautstärkesprung beim Einschalten), Werte notieren, wenn nicht | | |
+
+## 8. Patch-Canvas (Paket 8)
+
+Tab „Canvas“. Die Tests in `sqn_ui_tests` prüfen Logik, Maße und Bilder; von Hand bleiben Zeigerführung, Trackpad und Aussehen.
+
+| Nr | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 8.1 | Tab „Canvas“ öffnen (Preset „Kick“) | Knoten für alle Slots von links nach rechts, Macros oben, XY-Pad unten, Ausgang rechts; Kabel mit Linienstil und Anschlussform je Signaltyp (Legende oben rechts) | | |
+| 8.2 | Doppelklick auf einen Slot | Wechsel zur Slot-Liste, Cursor steht in der Formel des Slots | | |
+| 8.3 | Von der rechten Seite eines Slots ziehen | Nur passende Eingänge leuchten, die Eingänge von Slots mit gleicher oder kleinerer Nummer sind grau, unten steht „Ein Slot liest nur Slots mit kleinerer Nummer.“ | | |
+| 8.4 | Auf einen leuchtenden Eingang loslassen | Kabel erscheint und ist gewählt, die Formel des Ziels liest den Slot (im Tab „Klang“ prüfen), Klang ändert sich, ein Rückgängig stellt alles her | | |
+| 8.5 | Kabel anklicken, Entf oder Rückschritt | Kabel verschwindet, Formel ohne den Term, ein Rückgängig bringt es zurück | | |
+| 8.6 | Auf einen grauen Eingang loslassen | Nichts ändert sich, Grund bleibt sichtbar | | |
+| 8.7 | Pitch-Slot auf den Tonhöhen-Eingang eines Osc ziehen, wieder lösen | Tonhöhenquelle im Slot-Eintrag folgt | | |
+| 8.8 | Knoten ziehen, loslassen, Rückgängig | Knoten bleibt an der Stelle, ein Rückgängig ist ein Schritt und setzt ihn zurück; Patch speichern und laden: Lage bleibt | | |
+| 8.9 | Zwei Finger auf dem Trackpad ziehen; zusammenziehen; Cmd + Mausrad | Verschieben; Zoomen um die Zeigerstelle; Zoomen | | |
+| 8.10 | Leertaste halten und ziehen; leere Fläche ziehen | Ansicht verschiebt sich; nichts verlangt die mittlere Maustaste | | |
+| 8.11 | „Alles zeigen“, Knoten anklicken, „Auf Auswahl zoomen“ | Alle Knoten sichtbar; gewählter Knoten groß | | |
+| 8.12 | Morph-Preset oder -Patch (Tab „Morph“ anlegen): Kabel auf Morph-Eingang ziehen; Entf auf einem Morph-Eingang; Entf auf dem Morph-Knoten | Eingang wird ersetzt; Entf auf dem Eingang meldet den Grund; Entf auf dem Knoten entfernt ihn (Rückgängig bringt ihn) | | |
+| 8.13 | Themes wechseln (Neon Cyber, Industrial, Oszilloskop) | Knotenköpfe, Kabelenden, Hintergrund und Leuchten wechseln; Industrial mit gelben Köpfen und Streifen unter dem gewählten Knoten | | |
+| 8.14 | Fenster auf 800×500 verkleinern; Canvas in anderem Tab verstecken | Nichts abgeschnitten; die Punkte auf den Kabeln laufen nur, wenn das Canvas sichtbar ist (CPU in der Aktivitätsanzeige prüfen) | | |

@@ -266,20 +266,24 @@ bool FormulaEditor::keyPressed (const juce::KeyPress& k)
 
 void StatusDot::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
-    auto r = getLocalBounds().toFloat().reduced (3.0f);
-    const float side = juce::jmin (r.getWidth(), r.getHeight());
-    r = juce::Rectangle<float> (side, side).withCentre (r.getCentre());
-    const auto colour = state_ == State::Ok ? col::good() : state_ == State::Warn ? col::warn() : state_ == State::Error ? col::error() : col::dim();
-    const float stroke = juce::jmax (1.5f, side * 0.14f);
     if (hasKeyboardFocus (true))
     {
         g.setColour (col::accent());
         g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), theme().radiusControl, theme().borderWidth);
     }
-    g.setColour (highlighted || down ? colour.brighter (0.2f) : colour);
+    paintMark (g, getLocalBounds().toFloat().reduced (3.0f), state_, highlighted || down);
+}
+
+void StatusDot::paintMark (juce::Graphics& g, juce::Rectangle<float> r, State state, bool lit)
+{
+    const float side = juce::jmin (r.getWidth(), r.getHeight());
+    r = juce::Rectangle<float> (side, side).withCentre (r.getCentre());
+    const auto colour = state == State::Ok ? col::good() : state == State::Warn ? col::warn() : state == State::Error ? col::error() : col::dim();
+    const float stroke = juce::jmax (1.5f, side * 0.14f);
+    g.setColour (lit ? colour.brighter (0.2f) : colour);
     const auto c = r.getCentre();
     juce::Path glyph;
-    if (state_ == State::Warn)  // triangle with an exclamation mark
+    if (state == State::Warn)  // triangle with an exclamation mark
     {
         juce::Path tri;
         tri.addTriangle (c.x, r.getY(), r.getRight(), r.getBottom(), r.getX(), r.getBottom());
@@ -289,14 +293,14 @@ void StatusDot::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.fillRect (c.x - stroke * 0.5f, r.getY() + side * 0.74f, stroke, stroke);
         return;
     }
-    if (state_ == State::Pending)  // a ring: nothing to say yet
+    if (state == State::Pending)  // a ring: nothing to say yet
     {
         g.drawEllipse (r.reduced (stroke * 0.5f), stroke * 0.8f);
         return;
     }
     g.fillEllipse (r);
     g.setColour (col::bg());
-    if (state_ == State::Ok)  // check
+    if (state == State::Ok)  // check
     {
         glyph.startNewSubPath (r.getX() + side * 0.26f, r.getY() + side * 0.52f);
         glyph.lineTo (r.getX() + side * 0.43f, r.getY() + side * 0.69f);

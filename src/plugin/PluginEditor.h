@@ -2,6 +2,7 @@
 // and used knobs on the right; status line at the bottom. The patch canvas comes in Phase 2.
 #pragma once
 #include "AppUi.h"
+#include "CanvasView.h"
 #include "FormulaAssist.h"
 #include "HelpPanel.h"
 #include "MorphPanel.h"
@@ -50,6 +51,17 @@ public:
 
 inline constexpr int kReferenceFirstId = 2;  // menu id of the first reference entry (1 = overview)
 
+// The tab bar: tells the editor when the tab changed (the canvas tab takes the whole width, the others share the right side).
+class ViewTabs : public juce::TabbedComponent
+{
+public:
+    using juce::TabbedComponent::TabbedComponent;
+    std::function<void()> onChange;
+    void currentTabChanged (int, const juce::String&) override { if (onChange) onChange(); }
+};
+
+inline constexpr int kTabEffects = 4, kTabCanvas = 5;  // tab indices: 0 Klang, 1 Regler, 2 Morph, 3 Funktionen, 4 Effekte, 5 Canvas
+
 class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener
 {
 public:
@@ -97,7 +109,9 @@ public:
     void closeTemplatePicker();
     void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
-    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte
+    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte, 5 = Canvas
+    ui::CanvasView& canvasView() { return canvas; }
+    bool canvasWide() const { return tabs.getCurrentTabIndex() == kTabCanvas; }  // the canvas tab replaces the slot list while it is shown
     ui::FormulaAssist& formulaAssist() { return assist; }
     ui::FunctionPanel& functionPanel() { return functions; }
     int currentTab() const { return tabs.getCurrentTabIndex(); }
@@ -181,7 +195,8 @@ private:
     juce::Viewport effectsView;
     ui::FunctionPanel functions { assist };
     std::unique_ptr<ui::TemplatePicker> picker;
-    juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
+    ui::CanvasView canvas;
+    ViewTabs tabs { juce::TabbedButtonBar::TabsAtTop };
 
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<ui::HelpPanel> helpOverlay;

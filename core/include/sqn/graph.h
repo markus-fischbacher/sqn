@@ -1,0 +1,142 @@
+// The patch as a graph: what the canvas shows (package 8, SPEC-oberflaeche section 6). JUCE-free, so the core tests cover it on every platform.
+//
+// One source of truth: the graph is derived from the Document on every call (buildGraph), nothing is stored. Nodes are the slots, the
+// morph nodes, the XY pad, the eight macros and the output. A cable is something the patch really reads:
+//   * a slot formula reads `s2`, `m1`, `morph1`, `xy`, `xy_x` (a "Read" cable),
+//   * an Osc slot takes its pitch from a Pitch slot (`pitchSource`),
+//   * a morph node or a pad corner takes a slot or morph node as input,
+//   * a macro drives a knob that a formula reads (derived, not editable here),
+//   * the output takes the sound and the voice controls (derived).
+// A change of a cable is a Command (connectCommand / disconnectCommand): the canvas has no state of its own. Why: Undo, Redo, host
+// gestures and MCP changes then work exactly as for the slot list. Rules and the mapping of a cable to a formula edit: core/docs/commands.md
+// ("Canvas") and SPEC-oberflaeche section 6.
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "commands.h"
+#include "document.h"
+
+namespace sqn {
+
+// Three kinds of signal. They are never told apart by colour alone: line style and port shape differ too (SPEC-oberflaeche 6).
+//   audio: solid line, circle (Osc, Shaper, a morph of audio);  pitch: dashed, diamond (Pitch);  control: dotted, square (Amp, Filter, Gate, Note-Index, macros).
+enum class SignalType : uint8_t { Audio, Pitch, Control };
+SignalType signalOf(Role role);
+
+// Morph nodes mix only inputs of the same unit (SPEC-formelsprache "Rollen und Einheiten"): Osc and Shaper are one group "Audio".
+enum class UnitGroup : uint8_t { Audio, Pitch, Amp, Filter, None };  // None: Gate and Note-Index (not allowed in a morph)
+UnitGroup unitGroupOf(Role role);
+
+// What a port does. Every node has at most one port per function, so (node, function) names a port.
+enum class PortFn : uint8_t {
+    Out,          // the node's output (slot, morph node, pad, macro)
+    XyPosOut,     // pad: its position `xy_x`, `xy_y` as a control signal
+    Read,         // slot: the formula reads this (a cable here adds a read to the formula)
+    PitchSource,  // Osc slot: the Pitch slot that drives the phase
+    MorphA, MorphB,
+    CornerA, CornerB, CornerC, CornerD,
+    MorphPos,     // morph node: the control formula reads this (only shown while a control formula exists; not connectable)
+    AudioIn,      // output: the sound (not connectable)
+    VoiceIn,      // output: the slots that shape the voice (Amp, Filter, Gate, Note-Index; not connectable)
+};
+bool isOutputPort(PortFn fn);
+bool isConnectable(PortFn fn);  // can the user drag a cable onto it
+
+struct PortRef {
+    CanvasKind kind = CanvasKind::Slot;
+    uint32_t id = 0;
+    PortFn fn = PortFn::Out;
+    bool operator==(const PortRef&) const = default;
+};
+struct GraphPort {
+    PortFn fn = PortFn::Out;
+    SignalType type = SignalType::Audio;  // for an input: the shape it is drawn with; what it accepts is decided by checkConnection
+};
+struct GraphNode {
+    CanvasKind kind = CanvasKind::Slot;
+    uint32_t id = 0;
+    int slotIndex = -1;  // slots: position 0..7 (slot number = slotIndex + 1)
+    Role role = Role::Osc;  // slots
+    std::vector<GraphPort> ports;  // inputs first (top to bottom), then outputs
+};
+
+enum class EdgeKind : uint8_t {
+    Read,         // a formula reads the source: removable with a cable edit
+    PitchSource,  // removable
+    MorphInput,   // replaceable, not removable (a morph node needs both inputs)
+    Corner,       // replaceable, not removable (the pad needs all four corners)
+    Derived,      // macro -> knob -> formula, a control formula, the output: shown, not editable on the canvas
+};
+struct GraphEdge {
+    PortRef from, to;
+    SignalType type = SignalType::Audio;
+    EdgeKind kind = EdgeKind::Read;
+    int viaKnob = -1;  // Derived by a macro binding: the knob (0-based)
+    bool operator==(const GraphEdge&) const = default;
+};
+
+struct Graph {
+    std::vector<GraphNode> nodes;  // slots in order, then morph nodes, the pad, the macros, the output
+    std::vector<GraphEdge> edges;
+    const GraphNode* find(CanvasKind kind, uint32_t id) const;
+    const GraphPort* port(const PortRef&) const;
+};
+Graph buildGraph(const Document& d);
+
+// ---- sizes and default places (canvas units). The canvas draws nodes with these sizes and places a node without a stored position
+// by defaultNodePos(): slots left to right in the order of their number, macros above, morph nodes and the pad below, the output right.
+inline constexpr float kNodeW = 108.0f, kSlotH = 58.0f, kMorphH = 58.0f, kXyH = 74.0f, kMacroW = 52.0f, kMacroH = 26.0f, kOutputW = 88.0f, kOutputH = 58.0f;
+inline constexpr float kColumn = 164.0f;  // distance between two slot columns (the gap is room for the cables)
+void nodeSize(CanvasKind kind, float& w, float& h);
+struct Point2 { float x = 0, y = 0; };
+Point2 defaultNodePos(const Document& d, CanvasKind kind, uint32_t id);
+Point2 nodePos(const Document& d, CanvasKind kind, uint32_t id);  // stored, else default
+
+// ---- connections
+enum class ConnectIssue : uint8_t {
+    None,
+    NotAnOutput,      // the cable does not start at an output
+    NotAnInput,       // the target is not an input a cable can go to
+    SameNode,
+    Backward,         // "A slot reads only slots with a smaller number" (also nodes: their place is the largest slot number among their inputs)
+    WrongType,        // the Pitch input takes only Pitch slots
+    WrongUnit,        // a morph node or pad mixes only signals of one unit
+    NoteIndex,        // a Note-Index slot runs before everything: it reads only macros and the pad position
+    NodeNotAllowed,   // Gate and Note-Index slots are not allowed as morph inputs
+    PadNeedsCorners,  // the pad has no corners yet (set them in the Morph tab first)
+    AlreadyConnected,
+    NoSuchNode,
+};
+// Can a cable from output `from` go to input `to` of this patch? None = yes. Impossible connections are refused here, not only in the UI.
+ConnectIssue checkConnection(const Document& d, const PortRef& from, const PortRef& to);
+// All input ports a cable from `from` could end at (the ones that light up while dragging), and the refused ones with their reason (greyed
+// out, the first reason of the first refused port in the row is the hint).
+struct PortCheck {
+    PortRef to;
+    ConnectIssue issue = ConnectIssue::None;
+};
+std::vector<PortCheck> checkAllInputs(const Document& d, const PortRef& from);
+
+// The edit for a new cable (the command to execute with Session::execute, one undo step). nullopt with `issue` set if impossible.
+//   Read: the target formula gets `+ <source>` (a formula that is only `0` or empty becomes `<source>`; one with comparison or logic
+//   operators is put in brackets first). The Pitch input sets the pitch source. A morph or pad input is replaced (SetMorph / SetXy).
+std::optional<Command> connectCommand(const Document& d, const PortRef& from, const PortRef& to, ConnectIssue* issue = nullptr);
+
+enum class DisconnectIssue : uint8_t { None, Derived, NeedsInput, NoSuchEdge };
+// The edit that removes a cable. Read: every read of the source is taken out of the formula (a simple `+ s1` term disappears, otherwise the
+// read becomes `0`, so the formula stays valid). A morph input and a pad corner cannot be removed (replace the cable instead); derived cables
+// belong to a macro binding or to the output.
+std::optional<Command> disconnectCommand(const Document& d, const GraphEdge& e, DisconnectIssue* issue = nullptr);
+// Delete on a selected morph node removes the node (SetMorph with present = false); false for everything else (a slot cannot be removed here).
+std::optional<Command> removeNodeCommand(const Document& d, CanvasKind kind, uint32_t id);
+
+// Formula text edits behind the cable commands, public for tests. The token is the name that is read (`s2`, `m1`, `morph1`, `xy`, `xy_x`).
+std::string formulaWithRead(const std::string& text, std::string_view token);
+std::string formulaWithoutRead(const std::string& text, std::string_view token);
+std::string readTokenFor(const Document& d, const PortRef& from);
+
+}  // namespace sqn

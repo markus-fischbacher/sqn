@@ -1,0 +1,163 @@
+// The "Canvas" tab (package 8, stages a to c): the patch as nodes and cables. It reads the same graph as everything else (sqn::buildGraph from the
+// Session's document, nothing of its own); every change goes through the command layer (connectCommand, disconnectCommand, SetNodePos) and so has undo.
+//   a) nodes for the slots, morph nodes, the XY pad, the macros and the output; cables for what the patch reads; double-click opens a slot's formula
+//   b) drag from an output to an input: only matching inputs light up, the others are greyed out with the reason; Delete removes the selected cable
+//   c) drag nodes (one undo step, the place is saved in the patch), zoom (Cmd/Ctrl + wheel, pinch), pan (two fingers, Space + drag, drag on the empty canvas)
+// Signal types differ by line style and port shape as well as by colour: audio solid + circle, pitch dashed + diamond, control dotted + square.
+// No timer runs while the canvas is hidden.
+#pragma once
+#include "PluginProcessor.h"
+#include "SlotPanel.h"
+#include "ThemeDraw.h"
+#include "Ui.h"
+#include "sqn/graph.h"
+
+namespace ui
+{
+class CanvasView : public juce::Component, public juce::TooltipClient, private juce::Timer
+{
+public:
+    CanvasView (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
+    ~CanvasView() override;
+
+    std::function<void (sqn::SlotId)> onOpenSlot;  // double-click on a slot node
+
+    void refresh();  // the document changed (or the theme/language did)
+    void retext();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void lookAndFeelChanged() override { applyTheme(); repaint(); }
+    void visibilityChanged() override { updateTimer(); }
+    void parentHierarchyChanged() override { updateTimer(); }
+    void mouseDown (const juce::MouseEvent& e) override { press (e.position, juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey)); }
+    void mouseDrag (const juce::MouseEvent& e) override { dragTo (e.position); }
+    void mouseUp (const juce::MouseEvent& e) override { release (e.position); }
+    void mouseMove (const juce::MouseEvent& e) override { hover (e.position); }
+    void mouseExit (const juce::MouseEvent&) override { hoverTip = {}; }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { doubleClick (e.position); }
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseMagnify (const juce::MouseEvent& e, float scaleFactor) override { zoomAt (e.position, scaleFactor); }
+    bool keyPressed (const juce::KeyPress&) override;
+    juce::String getTooltip() override { return hoverTip; }
+
+    // ---- the view: canvas units -> screen: screen = area.topLeft + (canvas - origin) * zoom. Not part of the patch.
+    float zoom() const { return zoom_; }
+    juce::Point<float> viewOrigin() const { return origin; }
+    juce::Rectangle<int> canvasArea() const;
+    void fitAll();
+    void fitSelection();
+    void zoomAt (juce::Point<float> screen, float factor);  // pinch and Cmd/Ctrl + wheel; the point under the cursor stays
+    void panBy (float dxScreen, float dyScreen);            // two-finger scroll: the content follows the fingers
+    juce::Point<float> toScreen (juce::Point<float> canvas) const;
+    juce::Point<float> toCanvas (juce::Point<float> screen) const;
+    static constexpr float kMinZoom = 0.35f, kMaxZoom = 2.5f;
+
+    // ---- what the mouse handlers do, as calls (the tests use these instead of synthesising events). Positions are in this component's coordinates.
+    void press (juce::Point<float> screen, bool spaceHeld);
+    void dragTo (juce::Point<float> screen);
+    void release (juce::Point<float> screen);
+    void hover (juce::Point<float> screen);
+    void doubleClick (juce::Point<float> screen);
+    bool deleteSelection();
+
+    // ---- inspection (tests, and the editor)
+    const sqn::Graph& graph() const { return graph_; }
+    juce::Rectangle<float> nodeRect (sqn::CanvasKind, uint32_t id) const;  // canvas units, with a drag in progress applied
+    juce::Point<float> portScreenPos (const sqn::PortRef&) const;
+    juce::String hint() const { return hintText; }
+    bool isDraggingCable() const { return drag == Drag::Cable; }
+    bool isDraggingNode() const { return drag == Drag::Node; }
+    bool portLit (const sqn::PortRef&) const;     // while a cable is dragged: a valid target
+    bool portGreyed (const sqn::PortRef&) const;  // while a cable is dragged: refused
+    bool hasSelection() const { return sel != Sel::None; }
+    bool selectedNode (sqn::CanvasKind&, uint32_t&) const;
+    bool selectedEdge (sqn::GraphEdge&) const;
+    void selectNode (sqn::CanvasKind, uint32_t id);
+    void selectEdge (const sqn::GraphEdge&);
+    void clearSelection();
+    juce::Button& fitAllButton() { return fitAllBtn; }
+    juce::Button& fitSelectionButton() { return fitSelBtn; }
+    bool animating() const { return isTimerRunning(); }
+    static juce::String issueText (sqn::ConnectIssue);
+
+private:
+    enum class Drag { None, Cable, Node, Pan };
+    enum class Sel { None, Node, Edge };
+    struct NodeView
+    {
+        sqn::GraphNode node;
+        juce::Rectangle<float> rect;
+    };
+    struct Hit
+    {
+        enum Kind { None, Port, Node, Edge } kind = None;
+        sqn::PortRef port;
+        sqn::CanvasKind nodeKind = sqn::CanvasKind::Slot;
+        uint32_t nodeId = 0;
+        int edge = -1;
+    };
+    struct Geom
+    {
+        juce::Point<float> p0, c0, c1, p1;
+        juce::Path path() const;
+        juce::Point<float> at (float t) const;
+    };
+
+    void applyTheme();
+    void updateTimer();
+    void timerCallback() override;
+    NodeView* viewOf (sqn::CanvasKind, uint32_t id);
+    const NodeView* viewOf (sqn::CanvasKind, uint32_t id) const;
+    juce::Point<float> portPos (const NodeView&, sqn::PortFn) const;
+    Geom geomOf (const sqn::GraphEdge&) const;
+    Hit hitAt (juce::Point<float> screen) const;
+    bool portConnected (const sqn::PortRef&) const;
+    sqn::DisconnectIssue cutEdge (const sqn::GraphEdge&);
+    void connect (const sqn::PortRef& from, const sqn::PortRef& to);
+    void setHint (const juce::String& t) { if (t != hintText) { hintText = t; repaint(); } }
+    juce::String nodeName (sqn::CanvasKind, uint32_t id) const;
+    juce::String portName (const sqn::PortRef&) const;
+    static juce::String signalName (sqn::SignalType);
+    juce::Colour signalColour (sqn::SignalType) const;
+    juce::String hintFor() const;
+    void paintNode (juce::Graphics&, const NodeView&, bool selected);
+    void paintPort (juce::Graphics&, juce::Point<float> c, sqn::SignalType, bool filled, int state /* 0 normal, 1 lit, 2 greyed */) const;
+    void paintEdge (juce::Graphics&, const sqn::GraphEdge&, bool selected) const;
+    void paintWireEnd (juce::Graphics&, juce::Point<float> p, juce::Colour) const;
+    void paintLegend (juce::Graphics&, juce::Rectangle<int> area) const;
+    void paintGrid (juce::Graphics&, juce::Rectangle<int> area) const;
+    void rebuildViews();
+    juce::Rectangle<float> contentBounds() const;
+    void zoomToRect (juce::Rectangle<float> canvasRect, float maxZoom);
+
+    SqnProcessor& proc;
+    std::function<void (const sqn::CommandResult&)> reportError;
+    juce::TextButton fitAllBtn, fitSelBtn;
+    sqn::Graph graph_;
+    std::vector<NodeView> views;
+    float zoom_ = 1.0f;
+    juce::Point<float> origin;  // canvas point at the top left of the canvas area
+    bool needsFit = true;
+    float phase = 0.0f;  // moving signal dots
+
+    Sel sel = Sel::None;
+    sqn::CanvasKind selKind = sqn::CanvasKind::Slot;
+    uint32_t selId = 0;
+    sqn::GraphEdge selEdge;
+
+    Drag drag = Drag::None;
+    sqn::PortRef cableFrom;
+    juce::Point<float> cableEnd;  // screen
+    std::vector<sqn::PortCheck> checks;
+    sqn::CanvasKind dragKind = sqn::CanvasKind::Slot;
+    uint32_t dragId = 0;
+    juce::Point<float> dragGrab;  // canvas offset of the mouse inside the node
+    bool dragMoved = false;
+    juce::Point<float> panLast;
+
+    juce::String hintText, hoverTip;
+    GlowCache selectionGlow;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CanvasView)
+};
+}

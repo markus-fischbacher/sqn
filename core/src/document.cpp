@@ -134,7 +134,25 @@ int Document::slotIndex(SlotId id) const {
 
 bool Document::operator==(const Document& o) const {
     return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && morphs == o.morphs && xy == o.xy &&
-           settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings;
+           settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && canvas == o.canvas;
+}
+
+const CanvasPos* Document::canvasPos(CanvasKind kind, uint32_t id) const {
+    for (const CanvasPos& p : canvas)
+        if (p.kind == kind && p.id == id) return &p;
+    return nullptr;
+}
+void Document::setCanvasPos(CanvasKind kind, uint32_t id, float x, float y) {
+    for (CanvasPos& p : canvas)
+        if (p.kind == kind && p.id == id) {
+            p.x = x, p.y = y;
+            return;
+        }
+    canvas.push_back({kind, id, x, y});
+    std::sort(canvas.begin(), canvas.end(), [](const CanvasPos& a, const CanvasPos& b) { return a.kind != b.kind ? a.kind < b.kind : a.id < b.id; });
+}
+void Document::clearCanvasPos(CanvasKind kind, uint32_t id) {
+    canvas.erase(std::remove_if(canvas.begin(), canvas.end(), [&](const CanvasPos& p) { return p.kind == kind && p.id == id; }), canvas.end());
 }
 
 bool usesNodes(const Document& d) {
@@ -422,6 +440,19 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
             for (float v : {b.lo, b.hi})
                 if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
                 else if (v < -kMaxKnobAbs || v > kMaxKnobAbs) return {err(ErrorId::CmdValueOutOfRange, {num(-kMaxKnobAbs), num(kMaxKnobAbs)})};
+        }
+    }
+    {
+        // Canvas positions: finite and within the canvas, a valid number for the kind, sorted by (kind, id), one per node.
+        const CanvasPos* prev = nullptr;
+        for (const CanvasPos& p : d.canvas) {
+            for (float v : {p.x, p.y})
+                if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
+                else if (std::fabs(v) > kMaxCanvasCoord) return {err(ErrorId::CmdValueOutOfRange, {num(-kMaxCanvasCoord), num(kMaxCanvasCoord)})};
+            const uint32_t maxId = p.kind == CanvasKind::Slot ? 1000000000u : p.kind == CanvasKind::Morph ? kNumMorphs : p.kind == CanvasKind::Macro ? kNumMacros : 1u;
+            if (p.id < 1 || p.id > maxId || static_cast<int>(p.kind) > static_cast<int>(CanvasKind::Output)) return {err(ErrorId::CmdBadDocument)};
+            if (prev && !(prev->kind < p.kind || (prev->kind == p.kind && prev->id < p.id))) return {err(ErrorId::CmdBadDocument)};
+            prev = &p;
         }
     }
     std::unordered_set<ConstId> bindIds;

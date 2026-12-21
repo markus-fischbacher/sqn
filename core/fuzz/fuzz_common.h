@@ -209,10 +209,11 @@ inline std::string mutate(Rng& r, std::string s, const std::vector<std::string>&
                 s.insert(r.below(static_cast<uint32_t>(s.size() + 1)), rep);
                 break;
             }
-            case 8:  // invalid / overlong UTF-8 sequences
+            case 8: {  // invalid / overlong UTF-8 sequences (braces: MSVC rejects a jump past the initialisation)
                 static const char* kUtf[] = {"\xC3\xA4", "\xC0\x80", "\xE2\x82", "\xF0\x9F\x98\x80", "\xFF\xFE", "\xED\xA0\x80", "\xC3", "\x80"};
                 s.insert(r.below(static_cast<uint32_t>(s.size() + 1)), r.pick(kUtf));
                 break;
+            }
             case 9:  // NUL in the middle
                 s.insert(r.below(static_cast<uint32_t>(s.size() + 1)), std::string(1 + r.below(3), '\0'));
                 break;

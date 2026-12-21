@@ -1,6 +1,13 @@
 include(${PROJECT_SOURCE_DIR}/cmake/SqnIds.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/SqnResignBundle.cmake)
 
+# Plug-in formats: AU exists only on macOS. Windows builds VST3 and the standalone app.
+if(APPLE)
+    set(SQN_FORMATS VST3 AU Standalone)
+else()
+    set(SQN_FORMATS VST3 Standalone)
+endif()
+
 # COPY_PLUGIN_AFTER_BUILD stays off: nothing is installed automatically.
 juce_add_plugin(sqn_plugin
     PRODUCT_NAME "${SQN_PRODUCT_NAME}"
@@ -9,7 +16,7 @@ juce_add_plugin(sqn_plugin
     PLUGIN_MANUFACTURER_CODE ${SQN_AU_MANUFACTURER}
     PLUGIN_CODE ${SQN_AU_PLUGIN_CODE}
     VERSION ${PROJECT_VERSION}
-    FORMATS VST3 AU Standalone
+    FORMATS ${SQN_FORMATS}
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -99,7 +106,7 @@ endif()
 
 # Last POST_BUILD step of every bundle (JUCE writes into the bundle after linking).
 foreach(fmt VST3 AU Standalone)
-    if(TARGET sqn_plugin_${fmt})
+    if(APPLE AND TARGET sqn_plugin_${fmt})
         sqn_resign_bundle(sqn_plugin_${fmt})
     endif()
 endforeach()
@@ -130,7 +137,8 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME sqn_no_hardcoded_colours COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_no_hardcoded_colours.py ${PROJECT_SOURCE_DIR})
 endif()
 
-# Host test: loads the BUILT VST3 and AU bundles through JUCE's plug-in hosting (like a DAW) and checks sound, parameters,
+if(APPLE)
+# Host test (macOS only for now: it also loads the AU): loads the BUILT VST3 and AU bundles through JUCE's plug-in hosting (like a DAW) and checks sound, parameters,
 # state and voice rules in the real binaries. Hosting is enabled for this target only; the plug-in itself never hosts anything.
 juce_add_console_app(sqn_host_tests PRODUCT_NAME "sqn_host_tests")
 target_sources(sqn_host_tests PRIVATE host_test.cpp)
@@ -141,12 +149,18 @@ add_test(NAME sqn_host_tests COMMAND sqn_host_tests ${PROJECT_SOURCE_DIR}
     "$<TARGET_BUNDLE_DIR:sqn_plugin_VST3>" "$<TARGET_BUNDLE_DIR:sqn_plugin_AU>")
 # The host test creates editors too: keep it away from the real user settings and Themes folder.
 set_tests_properties(sqn_host_tests PROPERTIES ENVIRONMENT "SQN_USER_DIR=${CMAKE_BINARY_DIR}/host-tests-user")
+endif()
 
 # Test tooling must not ship: the plugin binaries of a build without SQN_DEV_TOOLS contain none of the test window (a scan for its
 # marker strings). With the option ON the same scan must find them, which proves the scan itself works.
 if(Python3_Interpreter_FOUND)
+    if(APPLE)
+        set(SQN_GUARD_BUNDLES "$<TARGET_BUNDLE_DIR:sqn_plugin_VST3>" "$<TARGET_BUNDLE_DIR:sqn_plugin_AU>")
+    else()  # Windows: no bundle dir, scan the folders of the built binaries (the VST3's Contents/x86_64-win and the standalone's)
+        set(SQN_GUARD_BUNDLES "$<TARGET_FILE_DIR:sqn_plugin_VST3>" "$<TARGET_FILE_DIR:sqn_plugin_Standalone>")
+    endif()
     add_test(NAME sqn_dev_tools_guard
         COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_dev_tools_absent.py
             $<IF:$<BOOL:${SQN_DEV_TOOLS}>,--expect-present,--expect-absent>
-            "$<TARGET_BUNDLE_DIR:sqn_plugin_VST3>" "$<TARGET_BUNDLE_DIR:sqn_plugin_AU>")
+            ${SQN_GUARD_BUNDLES})
 endif()

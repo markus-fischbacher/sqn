@@ -166,10 +166,17 @@ SqnProcessor::SqnProcessor()
         lastHostNorm_.push_back (p->get());
     }
 
+    for (int k = 0; k < sqn::kNumKnobs; ++k)
+    {
+        knobBound_[static_cast<size_t> (k)].store (-1, std::memory_order_relaxed);
+        ignoredCount_[static_cast<size_t> (k)].store (0, std::memory_order_relaxed);
+        ownWrite_[static_cast<size_t> (k)].store (false, std::memory_order_relaxed);
+    }
     events_.reserve (4096);
     synth_.attachExchange (&exchange_);
     session_.setSynth (&synth_);
     session_.load (sqn::initDocument());  // "Sofort Ton": a new instance plays at once (a saved state replaces it)
+    updateKnobBindings();
     session_.addListener (this);
     syncHostFromDocument (true);
     for (auto* p : params_)
@@ -211,7 +218,12 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         switch (p.spec.kind)
         {
             case sqn::HostParamKind::Macro: synth_.setMacro (p.spec.index, v); break;
-            case sqn::HostParamKind::Knob: synth_.setKnob (p.spec.index, v); break;
+            case sqn::HostParamKind::Knob:
+                synth_.setKnob (p.spec.index, v);  // a bound knob ignores it in the engine: the macro wins
+                if (knobBound_[static_cast<size_t> (p.spec.index)].load (std::memory_order_relaxed) >= 0
+                    && ! ownWrite_[static_cast<size_t> (p.spec.index)].exchange (false, std::memory_order_relaxed))
+                    ignoredCount_[static_cast<size_t> (p.spec.index)].fetch_add (1, std::memory_order_relaxed);
+                break;
             case sqn::HostParamKind::Fixed:
                 if (p.spec.index == static_cast<int> (sqn::Setting::MasterGainDb))
                     synth_.setMasterGainDb (v);
@@ -343,6 +355,8 @@ float SqnProcessor::documentNorm (const SqnParam& p) const
 
 void SqnProcessor::setHostValue (SqnParam& p, float norm)
 {
+    if (p.spec.kind == sqn::HostParamKind::Knob && std::abs (p.get() - norm) > 1.0e-6f)
+        ownWrite_[static_cast<size_t> (p.spec.index)].store (true, std::memory_order_relaxed);  // our write, not automation
     if (editDepth_ > 0)
     {
         if (! p.gestureOpen)
@@ -391,8 +405,40 @@ void SqnProcessor::syncHostFromDocument (bool values)
         updateHostDisplay (ChangeDetails().withParameterInfoChanged (true));
 }
 
+void SqnProcessor::updateKnobBindings()
+{
+    std::array<int, sqn::kNumKnobs> bound;
+    bound.fill (-1);
+    for (const auto& b : session_.document().macroBindings)
+        if (b.knob >= 0 && b.knob < sqn::kNumKnobs)
+            bound[static_cast<size_t> (b.knob)] = b.macro;
+    for (size_t k = 0; k < bound.size(); ++k)
+        knobBound_[k].store (bound[k], std::memory_order_relaxed);
+}
+
+// Message thread: a counted host move of a bound knob becomes one status message per knob and 2 s.
+void SqnProcessor::serviceIgnoredAutomation (double nowMs)
+{
+    for (size_t k = 0; k < ignoredCount_.size(); ++k)
+    {
+        const auto c = ignoredCount_[k].load (std::memory_order_relaxed);
+        if (c == seenIgnored_[k])
+            continue;
+        seenIgnored_[k] = c;
+        const int macro = knobBound_[k].load (std::memory_order_relaxed);
+        if (macro < 0)
+            continue;  // unbound in the meantime: nothing to say
+        if (lastIgnoredShown_[k] > 0.0 && nowMs - lastIgnoredShown_[k] < kIgnoredAutomationIntervalMs)
+            continue;  // inside the pause: dropped; a burst that goes on is reported at its next move after the pause
+        lastIgnoredShown_[k] = nowMs;
+        if (onAutomationIgnored)
+            onAutomationIgnored (static_cast<int> (k), macro);
+    }
+}
+
 void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
 {
+    updateKnobBindings();
     if ((info.mask & (sqn::ChangeSlots | sqn::ChangeKnobs | sqn::ChangeMacros | sqn::ChangeMorphs | sqn::ChangeNodes | sqn::ChangeSettings | sqn::ChangeEffects)) != 0)
         syncHostFromDocument (info.cause != sqn::Cause::Host);
 }
@@ -426,6 +472,7 @@ void SqnProcessor::timerCallback()
     if (app_.enabled())
         serviceMidiLearn();
     pollHostParams();
+    serviceIgnoredAutomation();
 }
 
 void SqnProcessor::pollHostParams()

@@ -239,6 +239,10 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     zoomButton.setButtonText (juce::String (zoomPct) + " %");
     zoomButton.setTooltip (ui::tr (ui::Text::header_zoom_tooltip));
     windowReady = true;
+    proc.onAutomationIgnored = [this] (int knob, int macro)
+    {
+        showMessage (ui::tr (ui::Text::param_automation_ignored, { { "knob", "K" + juce::String (knob + 1) }, { "macro", "M" + juce::String (macro + 1) } }));
+    };
     startTimerHz (30);
     ui::addLangListener (this);
     themes->addListener (this);  // last: it may deliver a message right away (a chosen theme that is gone)
@@ -246,6 +250,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 
 SqnEditor::~SqnEditor()
 {
+    proc.onAutomationIgnored = nullptr;
     themes->removeListener (this);
     ui::removeLangListener (this);
     stopTimer();

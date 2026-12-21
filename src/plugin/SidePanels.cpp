@@ -279,7 +279,10 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
 
     range.setJustificationType (juce::Justification::centredRight);
     if (! rotary)
+    {
         addAndMakeVisible (range);
+        addChildComponent (hint);
+    }
 
     slider.setScrollWheelEnabled (false);  // the wheel scrolls the panel; it must not change values on the way
     slider.setSliderStyle (rotary ? juce::Slider::RotaryVerticalDrag : juce::Slider::LinearHorizontal);
@@ -343,6 +346,8 @@ void ParamControl::applyTheme()
     caption.setColour (juce::Label::textColourId, col::text());
     range.setFont (labelFont());
     range.setColour (juce::Label::textColourId, col::dim());
+    hint.setFont (labelFont());
+    hint.setColour (juce::Label::textColourId, col::dim());
     learnButton.setColour (juce::TextButton::buttonOnColourId, col::accent());
     learnButton.setColour (juce::TextButton::textColourOnId, col::onAccent());
 }
@@ -384,16 +389,19 @@ void ParamControl::refresh()
                 band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
                 slider.setTooltip (tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
                 range.setTooltip (paused);
+                hint.setText (paused, juce::dontSendNotification);  // visible, not only in a tooltip (Maxx's hand test 3.4, 21.12.2026)
             }
     if (boundMacro < 0)
     {
         slider.setTooltip (tr (Text::param_slider_tooltip));
         range.setTooltip ({});
+        hint.setText ({}, juce::dontSendNotification);
     }
     slider.setEnabled (boundMacro < 0);
     slider.setValue (shown, juce::dontSendNotification);
     const bool bandWas = band.isVisible();
     band.setVisible (boundMacro >= 0);
+    hint.setVisible (boundMacro >= 0);
     range.setText (boundMacro >= 0 ? juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + macroTitle (boundMacro) : juce::String (pd.min, 2) + " … " + juce::String (pd.max, 2), juce::dontSendNotification);
     if (rotary && kind == sqn::ParamKind::Macro)
         learnButton.setToggleState (learn.macro == index, juce::dontSendNotification);
@@ -401,7 +409,7 @@ void ParamControl::refresh()
         resized();
 }
 
-int ParamControl::preferredHeight() const { return rotary ? kMacroCellHeight : kRowHeight + (boundMacro >= 0 ? RangeBand::kHeight : 0); }
+int ParamControl::preferredHeight() const { return rotary ? kMacroCellHeight : kRowHeight + (boundMacro >= 0 ? RangeBand::kHeight + kHintHeight : 0); }
 
 void ParamControl::resized()
 {
@@ -415,7 +423,10 @@ void ParamControl::resized()
         return;
     }
     if (boundMacro >= 0)
+    {
+        hint.setBounds (r.removeFromBottom (kHintHeight));
         band.setBounds (r.removeFromBottom (RangeBand::kHeight));
+    }
     caption.setBounds (r.removeFromLeft (110));
     range.setBounds (r.removeFromRight (96));
     slider.setBounds (r);

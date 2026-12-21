@@ -115,6 +115,8 @@ public:
     void lookAndFeelChanged() override { applyTheme(); }
     static constexpr int kRowHeight = 28;
     static constexpr int kMacroCellHeight = 104;
+    static constexpr int kHintHeight = 14;
+    juce::String automationHintText() const { return hint.isVisible() ? hint.getText() : juce::String(); }  // tests: the visible note
 
 private:
     void applyTheme();
@@ -131,7 +133,7 @@ private:
     int boundMacro = -1;
     MacroLearn& learn;
     std::function<void (const sqn::CommandResult&)> reportError;
-    juce::Label caption, range;
+    juce::Label caption, range, hint;  // hint: "Automation ruht, solange M1 steuert." under a bound row
     juce::Slider slider;
     juce::TextButton learnButton;
     RangeBand band;

@@ -9,11 +9,30 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "UserSettings.h"
+#include "WindowLayout.h"
 
 namespace
 {
 constexpr const char* kAudioKey = "app_audio";
 constexpr const char* kPatchKey = "app_patch";
+
+// The editor inside the window: the editor keeps its own logical size and scale (the zoom), so it is laid out at the window's size
+// divided by the zoom. The window is what the person resizes; the zoom only changes how much of the interface fits in it.
+class AppContent : public juce::Component
+{
+public:
+    explicit AppContent (std::unique_ptr<SqnEditor> e) : editor (std::move (e)) { addAndMakeVisible (*editor); }
+    void resized() override { fit(); }
+    void fit()
+    {
+        const float z = editor->zoomScale();
+        editor->setBounds (0, 0, juce::roundToInt (static_cast<float> (getWidth()) / z), juce::roundToInt (static_cast<float> (getHeight()) / z));
+    }
+    SqnEditor& ed() { return *editor; }
+
+private:
+    std::unique_ptr<SqnEditor> editor;
+};
 
 class AppWindow : public juce::DocumentWindow
 {
@@ -22,13 +41,73 @@ public:
         : juce::DocumentWindow (name, juce::LookAndFeel::getDefaultLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId), juce::DocumentWindow::allButtons)
     {
         setUsingNativeTitleBar (true);
-        setContentOwned (proc.createEditorIfNeeded(), true);
+        auto* content = new AppContent (std::unique_ptr<SqnEditor> (static_cast<SqnEditor*> (proc.createEditorIfNeeded())));
+        setContentOwned (content, false);  // the window's size is the person's (or the stored one), not the editor's
         setResizable (true, false);
+        const float z = content->ed().zoomScale();
+        setLimits (z);
         const auto border = getContentComponentBorder();
-        setResizeLimits (800 + border.getLeftAndRight(), 500 + border.getTopAndBottom(), 4000, 3000);
-        centreWithSize (getWidth(), getHeight());
+        // Stored position and size (SPEC-oberflaeche 8 and 10); first start: the default size, centred. Either way it ends up on a display.
+        const auto saved = ui::UserSettings::get (kWindowKey);
+        if (saved.isEmpty() || ! restoreWindowStateFromString (saved))
+        {
+            setSize (juce::roundToInt (ui::win::kDefaultW * z) + border.getLeftAndRight(), juce::roundToInt (ui::win::kDefaultH * z) + border.getTopAndBottom());
+            centreWithSize (getWidth(), getHeight());
+        }
+        keepOnDisplay (z);
+        lastState = getWindowStateAsString();
+        content->ed().onZoomApplied = [this] (float zoom) { zoomApplied (zoom); };
     }
     void closeButtonPressed() override { juce::JUCEApplicationBase::getInstance()->systemRequestedQuit(); }
+
+    // Stored when it changed (called once a second and at quit): position and size, also maximised.
+    void saveState()
+    {
+        const auto state = getWindowStateAsString();
+        if (state != lastState)
+        {
+            lastState = state;
+            ui::UserSettings::set (kWindowKey, state);
+        }
+    }
+
+private:
+    static constexpr const char* kWindowKey = "app_window";
+
+    SqnEditor& editor() { return static_cast<AppContent*> (getContentComponent())->ed(); }
+
+    // The smallest window shows 800x500 points at this zoom.
+    void setLimits (float z)
+    {
+        const auto border = getContentComponentBorder();
+        setResizeLimits (juce::roundToInt (ui::win::kMinW * z) + border.getLeftAndRight(), juce::roundToInt (ui::win::kMinH * z) + border.getTopAndBottom(),
+                         juce::roundToInt (ui::win::kMaxW * z), juce::roundToInt (ui::win::kMaxH * z));
+    }
+    // Never larger than the display, never below the limits, never off screen.
+    void keepOnDisplay (float z)
+    {
+        const auto& ds = juce::Desktop::getInstance().getDisplays();
+        const auto* d = ds.getDisplayForRect (getBounds());
+        if (d == nullptr)
+            d = ds.getPrimaryDisplay();
+        if (d == nullptr || isFullScreen())
+            return;
+        const auto border = getContentComponentBorder();
+        const int minW = juce::roundToInt (ui::win::kMinW * z) + border.getLeftAndRight(), minH = juce::roundToInt (ui::win::kMinH * z) + border.getTopAndBottom();
+        auto b = getBounds();
+        b.setSize (juce::jmax (minW, juce::jmin (b.getWidth(), d->userArea.getWidth())), juce::jmax (minH, juce::jmin (b.getHeight(), d->userArea.getHeight())));
+        b = b.constrainedWithin (d->userArea);
+        if (b != getBounds())
+            setBounds (b);
+    }
+    void zoomApplied (float z)
+    {
+        setLimits (z);
+        keepOnDisplay (z);
+        static_cast<AppContent*> (getContentComponent())->fit();
+    }
+
+    juce::String lastState;
 };
 
 class SqnStandaloneApp final : public juce::JUCEApplication, private juce::ChangeListener, private juce::Timer
@@ -82,6 +161,8 @@ public:
     void shutdown() override
     {
         stopTimer();
+        if (window != nullptr)
+            window->saveState();
         savePatch();
         saveAudio();
         window.reset();  // the editor first: it releases held notes and finishes a running recording
@@ -96,6 +177,8 @@ public:
 
     void systemRequestedQuit() override
     {
+        if (window != nullptr)
+            window->saveState();
         savePatch();
         saveAudio();
         quit();
@@ -140,6 +223,8 @@ private:
     void timerCallback() override
     {
         savePatch();
+        if (window != nullptr)
+            window->saveState();
         for (const auto& d : juce::MidiInput::getAvailableDevices())
             if (knownMidi.insert (d.identifier).second)
                 deviceManager.setMidiInputDeviceEnabled (d.identifier, true);

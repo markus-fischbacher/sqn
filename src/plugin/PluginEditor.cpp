@@ -3,6 +3,7 @@
 #include "HelpPages.h"
 #include "TestWindow.h"
 #include "UserSettings.h"
+#include "WindowLayout.h"
 #include "sqn/reference_catalog.h"
 
 namespace ui
@@ -49,6 +50,59 @@ void GearButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     gear.setUsingNonZeroWinding (false);  // the second shape is the hole
     g.setColour (down || highlighted ? col::accent() : col::dim());
     g.fillPath (gear);
+}
+
+// Symbols are drawn from paths and ASCII text: no font has to contain a special glyph.
+void HeaderButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    if (! iconMode)
+    {
+        juce::TextButton::paintButton (g, highlighted, down);
+        return;
+    }
+    auto& look = getLookAndFeel();
+    look.drawButtonBackground (g, *this, findColour (getToggleState() ? juce::TextButton::buttonOnColourId : juce::TextButton::buttonColourId), highlighted, down);
+    const auto r = getLocalBounds().toFloat().reduced (juce::jmax (6.0f, (static_cast<float> (getWidth()) - 16.0f) * 0.5f), 0.0f).withSizeKeepingCentre (16.0f, 16.0f);
+    const auto colour = ! isEnabled() ? col::dim().withAlpha (0.45f) : highlighted || down ? col::accent() : col::text();
+    g.setColour (colour);
+    const float line = juce::jmax (1.5f, theme().borderWidth);
+    switch (icon)
+    {
+        case Icon::Undo:
+        case Icon::Redo:
+        {
+            // A three-quarter arc with an arrow head at its open end; redo is the mirror image.
+            juce::Path arc, head;
+            const auto c = r.getCentre().translated (0.0f, 1.0f);
+            arc.addCentredArc (c.x, c.y, 5.5f, 5.5f, 0.0f, -1.2f, 2.2f, true);
+            const float ax = c.x + 5.5f * std::sin (-1.2f), ay = c.y - 5.5f * std::cos (-1.2f);
+            head.addTriangle (ax - 3.0f, ay - 0.5f, ax + 3.5f, ay - 3.5f, ax + 3.0f, ay + 3.5f);
+            if (icon == Icon::Redo)
+            {
+                const auto flip = juce::AffineTransform::scale (-1.0f, 1.0f, r.getCentreX(), r.getCentreY());
+                arc.applyTransform (flip);
+                head.applyTransform (flip);
+            }
+            g.strokePath (arc, juce::PathStrokeType (line));
+            g.fillPath (head);
+            break;
+        }
+        case Icon::Reference:
+            g.setFont (uiFont (12.0f, true));
+            g.drawText ("f(x)", getLocalBounds(), juce::Justification::centred);
+            break;
+        case Icon::Theme:
+        {
+            const float d = 6.0f;
+            g.setColour (col::accent());
+            g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ r.getCentreX() - 4.0f, r.getCentreY() - 3.0f }));
+            g.setColour (col::good());
+            g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ r.getCentreX() + 4.0f, r.getCentreY() - 3.0f }));
+            g.setColour (col::warn());
+            g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ r.getCentreX(), r.getCentreY() + 4.0f }));
+            break;
+        }
+    }
 }
 
 void ClipLamp::paint (juce::Graphics& g)
@@ -101,6 +155,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     helpButton.onClick = [this] { if (statusHasHelp) showHelp (statusHelp); };
     helpButton.setVisible (false);
     themeButton.onClick = [this] { themeMenu(); };
+    zoomButton.onClick = [this] { zoomMenu(); };
     settingsButton.onClick = [this] { settingsMenu(); };
 
     cost.setJustificationType (juce::Justification::centredRight);
@@ -142,7 +197,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &master, &meter, &lamp,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &master, &meter, &lamp,
                                                                         &slotView, &tabs, &status, &cost, &helpButton })
         addAndMakeVisible (c);
 
@@ -154,9 +209,29 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     if (appBarPtr != nullptr && appBarPtr->showsNoAudio())
         showMessage (ui::tr (ui::Text::app_no_audio));  // the first start without a device: the way to the settings is the button
 
-    setResizable (true, true);
-    setResizeLimits (800, 500, 4000, 3000);
-    setSize (960, 600);
+    // Window: the zoom is global, the size (in points) is the last one a person gave a window of a plug-in; the app's window is stored by the
+    // app itself. Both are limited to the display they open on.
+    {
+        const auto stored = ui::UserSettings::get ("zoom");
+        zoomPct = stored.isNotEmpty() && stored.containsOnly ("0123456789") ? ui::win::clampZoom (stored.getIntValue()) : ui::win::kZoomDefault;  // a damaged value: 100 %
+    }
+    int w = ui::win::kDefaultW, h = ui::win::kDefaultH;
+    if (! proc.appMode())
+        ui::win::sizeFromString (ui::UserSettings::get ("window_size").toStdString(), w, h);
+    if (! proc.appMode())
+    {
+        setResizable (true, true);
+        setResizeLimits (ui::win::kMinW, ui::win::kMinH, ui::win::kMaxW, ui::win::kMaxH);
+    }
+    lastDisplayArea = displayArea();
+    lastDisplayScale = displayPixelScale();
+    zoomEff = ui::win::effectiveZoom (zoomPct, lastDisplayArea.getWidth(), lastDisplayArea.getHeight());
+    setScaleFactor (zoomEff);
+    ui::win::fitToDisplay (w, h, zoomEff, lastDisplayArea.getWidth(), lastDisplayArea.getHeight());
+    setSize (w, h);
+    zoomButton.setButtonText (juce::String (zoomPct) + " %");
+    zoomButton.setTooltip (ui::tr (ui::Text::header_zoom_tooltip));
+    windowReady = true;
     startTimerHz (30);
     ui::addLangListener (this);
     themes->addListener (this);  // last: it may deliver a message right away (a chosen theme that is gone)
@@ -167,6 +242,8 @@ SqnEditor::~SqnEditor()
     themes->removeListener (this);
     ui::removeLangListener (this);
     stopTimer();
+    if (sizeDirty && isShowing())
+        saveWindowSize();
     cancelPendingUpdate();
     slots.flush();  // a formula typed a moment ago must not get lost when the window closes
     learn.onChange = nullptr;
@@ -214,6 +291,15 @@ void SqnEditor::resized()
         sizeShownUntil = juce::Time::getMillisecondCounterHiRes() + 1200.0;
     lastWidth = getWidth();
     lastHeight = getHeight();
+    if (windowReady && ! proc.appMode())
+    {
+        sizeDirty = true;  // the person's size: stored a moment after the last change
+        sizeDirtyAt = juce::Time::getMillisecondCounterHiRes();
+    }
+    const bool wasCompact = compact;
+    compact = ui::win::compactLayout (getWidth(), getHeight(), windowReady && compact);
+    if (compact != wasCompact || ! windowReady)
+        applyHeaderMode();
     updateThemeButton();
     auto r = getLocalBounds();
     auto head = r.removeFromTop (48).reduced (10, 6);
@@ -221,22 +307,24 @@ void SqnEditor::resized()
     title.setBounds (name.removeFromTop (26));
     subtitle.setBounds (name);
     head.removeFromLeft (8);
-    // At the minimum width (800) the header is tight: the buttons and the meter get narrower so "Master" keeps room (found by sqn_ui_tests).
-    // Three tiers: at the minimum width the theme button shows only "Theme" and the meter is short; the name needs the wide header.
-    const bool narrow = getWidth() < 900, wide = getWidth() >= 1100;
-    presetButton.setBounds (head.removeFromLeft (narrow ? 100 : wide ? 190 : 150).reduced (0, 5));
+    // Three tiers: compact (below 960x600) has symbols without labels, the normal header has the labels, the wide one (from 1100) also the
+    // theme's name. The meter and the preset button follow.
+    const bool wide = ! compact && getWidth() >= 1100;
+    presetButton.setBounds (head.removeFromLeft (compact ? 120 : wide ? 190 : 150).reduced (0, 5));
     head.removeFromLeft (6);
-    undoButton.setBounds (head.removeFromLeft (narrow ? 54 : 62).reduced (0, 5));
+    undoButton.setBounds (head.removeFromLeft (compact ? 34 : 62).reduced (0, 5));
     head.removeFromLeft (4);
-    redoButton.setBounds (head.removeFromLeft (narrow ? 54 : 62).reduced (0, 5));
+    redoButton.setBounds (head.removeFromLeft (compact ? 34 : 62).reduced (0, 5));
     head.removeFromLeft (4);
-    referenceButton.setBounds (head.removeFromLeft (narrow ? 76 : 84).reduced (0, 5));
+    referenceButton.setBounds (head.removeFromLeft (compact ? 40 : 84).reduced (0, 5));
     head.removeFromLeft (4);
-    themeButton.setBounds (head.removeFromLeft (narrow ? 56 : wide ? 120 : 64).reduced (0, 5));
+    themeButton.setBounds (head.removeFromLeft (compact ? 34 : wide ? 120 : 64).reduced (0, 5));
     head.removeFromLeft (4);
     settingsButton.setBounds (head.removeFromLeft (28).reduced (0, 5));
+    head.removeFromLeft (4);
+    zoomButton.setBounds (head.removeFromLeft (compact ? 48 : 56).reduced (0, 5));
     lamp.setBounds (head.removeFromRight (20).reduced (0, 8));
-    meter.setBounds (head.removeFromRight (narrow ? 56 : wide ? 130 : 80));
+    meter.setBounds (head.removeFromRight (compact ? 44 : wide ? 130 : 80));
     head.removeFromRight (10);
     master.setBounds (head.removeFromRight (juce::jmin (300, head.getWidth())).withHeight (ui::SettingControl::kHeight).withY (head.getY() + 5));
 
@@ -252,7 +340,7 @@ void SqnEditor::resized()
     else
     {
         slotView.setVisible (true);
-        auto right = r.removeFromRight (juce::jlimit (340, 440, getWidth() * 36 / 100));
+        auto right = r.removeFromRight (juce::jlimit (360, 440, getWidth() * 38 / 100));
         tabs.setBounds (right.reduced (4));
         slotView.setBounds (r.reduced (4));
     }
@@ -437,6 +525,9 @@ void SqnEditor::timerCallback()
         refreshStatus();  // the delay is over: the errors show now
     errorsWereHeld = held;
     appTick();
+    displayMaybeChanged();
+    if (sizeDirty && juce::Time::getMillisecondCounterHiRes() - sizeDirtyAt > 600.0 && isShowing())
+        saveWindowSize();
     meter.update (proc.takePeak(), 1.0f / 30.0f);
     if (sizeShownUntil > 0.0)
     {
@@ -456,17 +547,128 @@ void SqnEditor::timerCallback()
     }
 }
 
+// ------------------------------------------------------------------------------------------------ window
+
+// Labels in the normal header, symbols with a tooltip in the compact one.
+void SqnEditor::applyHeaderMode()
+{
+    for (auto* b : { &undoButton, &redoButton, &referenceButton, &themeButton })
+        b->setIconMode (compact);
+    tabs.setCompact (compact);
+    undoButton.setButtonText (compact ? juce::String() : ui::tr (ui::Text::header_undo));
+    redoButton.setButtonText (compact ? juce::String() : ui::tr (ui::Text::header_redo));
+    referenceButton.setButtonText (compact ? juce::String() : ui::tr (ui::Text::header_reference));
+    updateThemeButton();
+}
+
+// The display the window is on: its usable area (menu bar, Dock and task bar left out) in points, and its pixel density.
+juce::Rectangle<int> SqnEditor::displayArea() const
+{
+    if (hasDisplayOverride)
+        return displayOverride;
+    const auto& ds = juce::Desktop::getInstance().getDisplays();
+    const auto* d = isShowing() ? ds.getDisplayForRect (getScreenBounds()) : nullptr;
+    if (d == nullptr)
+        d = ds.getPrimaryDisplay();
+    return d != nullptr ? d->userArea : juce::Rectangle<int> (0, 0, 1920, 1080);
+}
+
+float SqnEditor::displayPixelScale() const
+{
+    if (hasDisplayOverride)
+        return 1.0f;
+    const auto& ds = juce::Desktop::getInstance().getDisplays();
+    const auto* d = isShowing() ? ds.getDisplayForRect (getScreenBounds()) : nullptr;
+    if (d == nullptr)
+        d = ds.getPrimaryDisplay();
+    return d != nullptr ? static_cast<float> (d->scale) : 1.0f;
+}
+
+// Zoom and size follow the display: a window moved to another monitor (or a monitor whose scale or size changed) may no longer fit at
+// the chosen zoom. The caches that depend on the pixel density (glow) rebuild themselves at the next paint; here only a repaint is asked.
+void SqnEditor::displayMaybeChanged()
+{
+    const auto area = displayArea();
+    const float scale = displayPixelScale();
+    if (area == lastDisplayArea && juce::approximatelyEqual (scale, lastDisplayScale))
+        return;
+    lastDisplayArea = area;
+    lastDisplayScale = scale;
+    applyZoom();
+    repaint();
+}
+
+// The chosen zoom, limited by the display; the editor's size is made to fit (plug-in) or the window follows through onZoomApplied (app).
+void SqnEditor::applyZoom()
+{
+    const auto area = displayArea();
+    const float eff = ui::win::effectiveZoom (zoomPct, area.getWidth(), area.getHeight());
+    const bool scaleChanged = ! juce::approximatelyEqual (eff, zoomEff);
+    zoomEff = eff;
+    if (scaleChanged)
+        setScaleFactor (zoomEff);
+    if (! proc.appMode())
+    {
+        int w = getWidth(), h = getHeight();
+        ui::win::fitToDisplay (w, h, zoomEff, area.getWidth(), area.getHeight());
+        if (w != getWidth() || h != getHeight())
+        {
+            const bool keep = windowReady;
+            windowReady = false;  // a fit is not the person's choice: the stored size stays
+            setSize (w, h);
+            windowReady = keep;
+        }
+    }
+    zoomButton.setButtonText (juce::String (zoomPct) + " %");
+    if (onZoomApplied)
+        onZoomApplied (zoomEff);
+    repaint();
+}
+
+void SqnEditor::setZoomPercent (int percent)
+{
+    zoomPct = ui::win::clampZoom (percent);
+    ui::UserSettings::set ("zoom", juce::String (zoomPct));
+    applyZoom();
+    if (zoomEff * 100.0f < static_cast<float> (zoomPct) - 0.5f)
+        showMessage (ui::tr (ui::Text::header_zoom_limited, { { "percent", juce::String (juce::roundToInt (zoomEff * 100.0f)) } }));
+}
+
+juce::PopupMenu SqnEditor::buildZoomMenu() const
+{
+    juce::PopupMenu m;
+    for (int z = ui::win::kZoomMin; z <= ui::win::kZoomMax; z += ui::win::kZoomStep)
+        m.addItem (z, juce::String (z) + " %", true, z == zoomPct);
+    return m;
+}
+
+void SqnEditor::zoomMenu()
+{
+    buildZoomMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&zoomButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int r) {
+        if (safe != nullptr && r != 0)
+            safe->setZoomPercent (r);
+    });
+}
+
+bool SqnEditor::storeWindowSize = true;
+
+void SqnEditor::saveWindowSize()
+{
+    sizeDirty = false;
+    if (! proc.appMode() && storeWindowSize)
+        ui::UserSettings::set ("window_size", ui::win::sizeToString (getWidth(), getHeight()));
+}
+
 // ------------------------------------------------------------------------------------------------ language
 
 void SqnEditor::applyTexts()
 {
     subtitle.setText (ui::tr (ui::Text::header_subtitle), juce::dontSendNotification);
     presetButton.setTooltip (ui::tr (ui::Text::header_preset_tooltip));
-    undoButton.setButtonText (ui::tr (ui::Text::header_undo));
-    redoButton.setButtonText (ui::tr (ui::Text::header_redo));
+    zoomButton.setTooltip (ui::tr (ui::Text::header_zoom_tooltip));
+    applyHeaderMode();
     undoButton.setTooltip (ui::tr (ui::Text::header_undo_tooltip));
     redoButton.setTooltip (ui::tr (ui::Text::header_redo_tooltip));
-    referenceButton.setButtonText (ui::tr (ui::Text::header_reference));
     referenceButton.setTooltip (ui::tr (ui::Text::header_reference_tooltip));
     helpButton.setButtonText (ui::tr (ui::Text::common_help));
     themeButton.setTooltip (ui::tr (ui::Text::header_theme_tooltip));
@@ -615,7 +817,7 @@ void SqnEditor::updateThemeButton()
     const auto* e = themes->catalog().find (themes->activeKey());
     const juce::String name = e != nullptr ? juce::String::fromUTF8 (e->displayName (ui::lang()).c_str()) : juce::String ("Theme");
     // Only the wide header has room for the name.
-    themeButton.setButtonText (getWidth() < 1100 ? juce::String ("Theme") : name + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
+    themeButton.setButtonText (compact ? juce::String() : getWidth() < 1100 ? juce::String ("Theme") : name + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
 }
 
 void SqnEditor::showNotice (const sqn::Diagnostic& d)
@@ -705,6 +907,11 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
     if (c == 'Y' || c == 'y')
     {
         redo();
+        return true;
+    }
+    if (c == '+' || c == '=' || c == '-' || c == '0')  // zoom: Cmd/Ctrl plus, minus, zero
+    {
+        setZoomPercent (c == '0' ? ui::win::kZoomDefault : zoomPct + (c == '-' ? -ui::win::kZoomStep : ui::win::kZoomStep));
         return true;
     }
     return false;

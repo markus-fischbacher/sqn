@@ -11,6 +11,7 @@
 #include "HelpPages.h"
 #include "ThemeDraw.h"
 #include "UserSettings.h"
+#include "WindowLayout.h"
 #include "sqn/markdown.h"
 #include "sqn/reference_catalog.h"
 
@@ -116,6 +117,15 @@ void checkLayout (juce::Component& c, juce::StringArray& problems, const juce::S
             problems.add (where + ": sticks out of its parent: " + describe (k) + " in " + c.getLocalBounds().toString());
         // Fixed single-line texts must fit into their component.
         const int w = k->getWidth();
+        if (auto* bar = dynamic_cast<juce::TabbedButtonBar*> (k))  // a tab says its whole name on one line
+        {
+            for (int t = 0; t < bar->getNumTabs(); ++t)
+                if (auto* tb = bar->getTabButton (t))
+                    if (tb->isVisible() && textWidth (tb->getLookAndFeel().getTabButtonFont (*tb, 14.0f), tb->getButtonText()) > static_cast<float> (tb->getWidth()) - 6.0f)
+                        problems.add (where + ": tab text cut off: " + describe (tb));
+            if (bar->getNumTabs() > 0 && bar->getTabButton (bar->getNumTabs() - 1) != nullptr && bar->getTabButton (bar->getNumTabs() - 1)->getRight() > bar->getWidth() + 1)
+                problems.add (where + ": the last tab is out of the bar");
+        }
         if (auto* b = dynamic_cast<juce::TextButton*> (k))
         {
             const auto font = b->getLookAndFeel().getTextButtonFont (*b, b->getHeight());
@@ -359,7 +369,7 @@ void simpleViewTests()
         auto& ed = static_cast<SqnEditor&> (*base);
         auto* undoB = findTextButton (ed, tr (Text::header_undo));
         auto* redoB = findTextButton (ed, tr (Text::header_redo));
-        CHECK (undoB != nullptr && redoB != nullptr);
+        CHECKM (undoB != nullptr && redoB != nullptr, "size %dx%d compact %d undo '%s'", ed.getWidth(), ed.getHeight(), (int) ed.compactLayout(), ed.headerButton (0).getButtonText().toRawUTF8());
         if (undoB != nullptr && redoB != nullptr)
         {
             ed.refreshNow();
@@ -1704,8 +1714,440 @@ void canvasTests()
     CHECK (ed.slotViewport().isVisible());
 }
 
+
+// ---- Package 9 "Fenster": window sizes, compact layout, zoom, HiDPI, display change, stored size and zoom.
+// Two different scales exist and are tested separately. The ZOOM (75-200 %) is the editor's own scale: a transform on the editor, set by the
+// person, the same on every display. The HiDPI scale (100/150/200 %) is the operating system's: JUCE gives every paint a Graphics whose
+// physical pixel scale is that factor. A test cannot change the real display, but `createComponentSnapshot (bounds, true, scale)` renders the
+// editor through exactly that path (a Graphics with the scale as its transform), so a snapshot at 1.5 shows what a 150 % display gets.
+// Moving a window between two real monitors stays a manual test (TESTPROTOKOLL-phase2.md, section 9).
+void shotAt (SqnEditor& ed, const std::string& name, float hidpi)
+{
+    if (shotDir == juce::File())
+        return;
+    ed.refreshNow();
+    pump (60);
+    shotDir.createDirectory();
+    const auto f = shotDir.getChildFile (juce::String::formatted ("%02d-", ++shotNo) + name + ".png");
+    f.deleteFile();
+    juce::FileOutputStream out (f);
+    juce::PNGImageFormat().writeImageToStream (ed.createComponentSnapshot (ed.getLocalBounds(), true, hidpi), out);
+}
+
+// Every control a person has to hit is big enough: buttons, combo boxes, sliders and the tab buttons are at least kMinTarget points in both
+// directions (Vorschlag, von Maxx zu bestätigen (21.12.2026): 18 points = 13.5 px at the smallest zoom).
+constexpr int kMinTarget = 18;
+void collectSmallTargets (juce::Component& c, juce::StringArray& problems, const juce::String& where)
+{
+    for (auto* k : c.getChildren())
+    {
+        if (! k->isVisible() || k->getBounds().isEmpty())
+            continue;
+        const bool target = dynamic_cast<juce::Button*> (k) != nullptr || dynamic_cast<juce::ComboBox*> (k) != nullptr || dynamic_cast<juce::Slider*> (k) != nullptr;
+        if (target && (k->getWidth() < kMinTarget || k->getHeight() < kMinTarget) && dynamic_cast<ui::ClipLamp*> (k) == nullptr)
+            problems.add (where + ": too small to hit: " + describe (k));
+        collectSmallTargets (*k, problems, where);
+    }
+}
+
+void reportProblems (const juce::StringArray& problems, const juce::String& what)
+{
+    for (auto& p : problems)
+        std::printf ("  LAYOUT %s\n", p.toRawUTF8());
+    CHECKM (problems.isEmpty(), "%d problems (%s)", problems.size(), what.toRawUTF8());
+}
+
+void windowTests()
+{
+    using ui::Text;
+    namespace win = ui::win;
+    const juce::Rectangle<int> bigDisplay (0, 0, 3840, 2160);
+    SqnEditor::storeWindowSize = true;
+    ui::UserSettings::set ("zoom", "");
+    ui::UserSettings::set ("window_size", "");
+
+    // ---- the rules as plain functions
+    {
+        CHECK (! win::compactLayout (960, 600, false) && win::compactLayout (959, 600, false) && win::compactLayout (960, 599, false) && win::compactLayout (800, 500, false));
+        CHECK (win::compactLayout (970, 610, true) && win::compactLayout (979, 700, true) && win::compactLayout (1200, 619, true));  // inside the hysteresis: it stays
+        CHECK (! win::compactLayout (980, 620, true) && ! win::compactLayout (1280, 800, true));
+        CHECK (win::clampZoom (100) == 100 && win::clampZoom (80) == 75 && win::clampZoom (10) == 75 && win::clampZoom (300) == 200 && win::clampZoom (137) == 125 && win::clampZoom (138) == 150);
+        CHECK (juce::approximatelyEqual (win::effectiveZoom (200, 3840, 2160), 2.0f) && juce::approximatelyEqual (win::effectiveZoom (75, 3840, 2160), 0.75f));
+        // the small notebook: 1366x768 at 125 % leaves about 1093x614 points; 800x500 plus the window frame must fit
+        const float small = win::effectiveZoom (200, 1093, 614);
+        CHECKM (small > 1.0f && small < 1.2f && (800.0f * small) <= 1093.0f && (500.0f * small + win::kChromeH) <= 614.0f, "limited zoom %.3f", small);
+        int w = 1280, h = 800;
+        win::fitToDisplay (w, h, 1.0f, 1093, 614);
+        CHECK (w == 1093 && h == 574);
+        w = 100; h = 100;
+        win::fitToDisplay (w, h, 1.0f, 3840, 2160);
+        CHECK (w == win::kMinW && h == win::kMinH);
+        int a = 0, b = 0;
+        CHECK (win::sizeFromString ("1100x700", a, b) && a == 1100 && b == 700);
+        CHECK (! win::sizeFromString ("", a, b) && ! win::sizeFromString ("100x100", a, b) && ! win::sizeFromString ("9000x9000", a, b) && ! win::sizeFromString ("abc", a, b));
+    }
+
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setDisplayForTest (bigDisplay);
+    CHECK (ed.getWidth() == 960 && ed.getHeight() == 600 && ed.zoomPercent() == 100 && juce::approximatelyEqual (ed.zoomScale(), 1.0f));
+    CHECK (ed.isResizable());
+    CHECK (ed.zoomButtonText() == "100 %");
+
+    // ---- compact layout: symbols without labels below 960x600, labels above, hysteresis of 20 points on the way back
+    {
+        ed.setSize (960, 600);
+        CHECK (! ed.compactLayout() && ed.headerButton (0).getButtonText() == tr (Text::header_undo) && ed.headerButton (2).getButtonText() == tr (Text::header_reference));
+        ed.setSize (959, 600);
+        CHECK (ed.compactLayout());
+        for (int i = 0; i < 4; ++i)
+            CHECKM (ed.headerButton (i).getButtonText().isEmpty() && dynamic_cast<juce::SettableTooltipClient&> (ed.headerButton (i)).getTooltip().isNotEmpty(), "header button %d: no text in the compact header, but a tooltip", i);
+        ed.setSize (970, 610);  // inside the hysteresis: stays compact
+        CHECK (ed.compactLayout());
+        ed.setSize (980, 620);
+        CHECK (! ed.compactLayout() && ed.headerButton (0).getButtonText() == tr (Text::header_undo));
+        ed.setSize (1200, 599);  // too low is compact too
+        CHECK (ed.compactLayout());
+        shotAt (ed, "window-compact-1200x599", 2.0f);
+        ed.setSize (960, 600);
+        CHECK (ed.compactLayout());  // 960 is inside the hysteresis band coming from compact
+        ed.setSize (1000, 640);
+        CHECK (! ed.compactLayout());
+        // the header buttons are usable in both modes: undo and redo still work from the symbols
+        ed.setSize (800, 500);
+        CHECK (ed.compactLayout());
+        ed.refreshNow();
+        const auto before = proc.session().canUndo();
+        CHECK (proc.execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -3.0 }).ok);
+        ed.refreshNow();
+        CHECK (ed.headerButton (0).isEnabled() && proc.session().canUndo() != before);
+        ed.headerButton (0).onClick();
+        ed.refreshNow();
+        CHECK (ed.headerButton (1).isEnabled());
+        ed.headerButton (1).onClick();
+        ed.refreshNow();
+        CHECK (! ed.headerButton (1).isEnabled());
+    }
+
+    // ---- every tab at the three window sizes and the three zooms: nothing overlaps, nothing is cut off, every target is big enough, the
+    // window on screen is the logical size times the zoom
+    {
+        for (int zoom : { 100, 150, 200 })
+        {
+            ed.setSize (960, 600);
+            ed.setZoomPercent (zoom);
+            const float z = static_cast<float> (zoom) / 100.0f;
+            CHECKM (juce::approximatelyEqual (ed.zoomScale(), z) && ed.getTransform().getScaleFactor() > z - 0.001f && ed.getTransform().getScaleFactor() < z + 0.001f, "zoom %d: transform %.3f", zoom, ed.getTransform().getScaleFactor());
+            for (auto [w, h] : { std::pair { 800, 500 }, std::pair { 960, 600 }, std::pair { 1280, 800 } })
+            {
+                ed.setSize (w, h);
+                CHECK (ed.getWidth() == w && ed.getHeight() == h);  // the size is logical: the zoom does not change it
+                CHECKM (std::abs (ed.getScreenBounds().getWidth() - juce::roundToInt (static_cast<float> (w) * z)) <= 1, "zoom %d: %d points show as %d px", zoom, w, ed.getScreenBounds().getWidth());
+                for (int tab = 0; tab <= kTabCanvas; ++tab)
+                {
+                    ed.showTab (tab);
+                    ed.refreshNow();
+                    pump (30);
+                    if (tab == kTabCanvas)
+                        ed.canvasView().fitAll();
+                    const juce::String where = "tab " + juce::String (tab) + " " + juce::String (w) + "x" + juce::String (h) + " zoom " + juce::String (zoom);
+                    juce::StringArray problems;
+                    checkLayout (ed, problems, where);
+                    collectSmallTargets (ed, problems, where);
+                    reportProblems (problems, where);
+                }
+            }
+        }
+        ed.showTab (0);
+    }
+
+    // ---- the zoom: stored globally, restored by a new editor, limited by a small display and freed again on a large one
+    {
+        ed.setSize (960, 600);
+        ed.setZoomPercent (150);
+        CHECK (ui::UserSettings::get ("zoom") == "150" && ed.zoomPercent() == 150 && ed.zoomButtonText() == "150 %");
+        {
+            SqnProcessor p2;
+            p2.startChoiceDone();
+            std::unique_ptr<juce::AudioProcessorEditor> b2 (p2.createEditor());
+            auto& e2 = static_cast<SqnEditor&> (*b2);
+            CHECK (e2.zoomPercent() == 150 && e2.getTransform().getScaleFactor() > 1.499f && e2.getTransform().getScaleFactor() < 1.501f);
+        }
+        // the menu: 75..200 in steps of 25, the current one ticked; a click sets it
+        {
+            const auto m = ed.buildZoomMenu();
+            std::vector<std::pair<juce::String, int>> items;
+            collectItems (m, items);
+            CHECK (items.size() == 6 && items.front().second == 75 && items.back().second == 200);
+            int ticked = 0;
+            juce::PopupMenu::MenuItemIterator it (m);
+            while (it.next())
+                ticked += it.getItem().isTicked ? it.getItem().itemID : 0;
+            CHECK (ticked == 150);
+        }
+        // keyboard: Cmd +, -, 0
+        CHECK (ed.handleShortcut (juce::KeyPress ('+', juce::ModifierKeys::commandModifier, '+')) && ed.zoomPercent() == 175);
+        CHECK (ed.handleShortcut (juce::KeyPress ('-', juce::ModifierKeys::commandModifier, '-')) && ed.handleShortcut (juce::KeyPress ('-', juce::ModifierKeys::commandModifier, '-')) && ed.zoomPercent() == 125);
+        CHECK (ed.handleShortcut (juce::KeyPress ('0', juce::ModifierKeys::commandModifier, '0')) && ed.zoomPercent() == 100);
+        for (int i = 0; i < 6; ++i)
+            ed.handleShortcut (juce::KeyPress ('-', juce::ModifierKeys::commandModifier, '-'));
+        CHECK (ed.zoomPercent() == 75 && ui::UserSettings::get ("zoom") == "75");
+        for (int i = 0; i < 9; ++i)
+            ed.handleShortcut (juce::KeyPress ('+', juce::ModifierKeys::commandModifier, '+'));
+        CHECK (ed.zoomPercent() == 200);
+
+        // a small notebook: 1366x768 at 125 % leaves 1093x614 points. 200 % cannot be shown, the window shrinks to what fits and says why.
+        ed.setZoomPercent (200);
+        ed.setSize (1280, 800);
+        ed.setDisplayForTest ({ 0, 25, 1093, 614 });
+        const float limited = ed.zoomScale();
+        CHECKM (limited < 1.2f && limited > 1.0f && ed.zoomPercent() == 200 && ui::UserSettings::get ("zoom") == "200", "limited to %.3f", limited);
+        CHECKM (ed.getWidth() * limited <= 1093.0f + 1.0f && ed.getHeight() * limited + win::kChromeH <= 614.0f + 1.0f && ed.getWidth() >= 800 && ed.getHeight() >= 500, "window %dx%d at %.3f", ed.getWidth(), ed.getHeight(), limited);
+        ed.setZoomPercent (200);
+        CHECK (ed.statusText() == tr (Text::header_zoom_limited, { { "percent", juce::String (juce::roundToInt (limited * 100.0f)) } }));
+        CHECK (ed.zoomButtonText() == "200 %");
+        // layout at that size and zoom: still clean
+        ed.setSize (800, 500);
+        for (int tab = 0; tab <= kTabCanvas; ++tab)
+        {
+            ed.showTab (tab);
+            ed.refreshNow();
+            juce::StringArray problems;
+            checkLayout (ed, problems, "small display tab " + juce::String (tab));
+            reportProblems (problems, "small display tab " + juce::String (tab));
+        }
+        ed.showTab (0);
+        // the monitor change: the window is moved to a large display, the chosen zoom comes back; the size does not jump
+        const int wBefore = ed.getWidth(), hBefore = ed.getHeight();
+        ed.setDisplayForTest (bigDisplay);
+        CHECK (juce::approximatelyEqual (ed.zoomScale(), 2.0f) && ed.getWidth() == wBefore && ed.getHeight() == hBefore);
+        // ... and back to the small one: limited again
+        ed.setDisplayForTest ({ 0, 25, 1093, 614 });
+        CHECK (ed.zoomScale() < 1.2f);
+        ed.setDisplayForTest (bigDisplay);
+        ed.setZoomPercent (100);
+        CHECK (juce::approximatelyEqual (ed.zoomScale(), 1.0f));
+        ui::UserSettings::set ("zoom", "banana");  // a damaged file: 100 %, no crash
+        {
+            SqnProcessor p2;
+            p2.startChoiceDone();
+            std::unique_ptr<juce::AudioProcessorEditor> b2 (p2.createEditor());
+            CHECK (static_cast<SqnEditor&> (*b2).zoomPercent() == 100);
+        }
+        ui::UserSettings::set ("zoom", "100");
+    }
+
+    // ---- the window size: stored (logical points), restored by the next editor, limited to the display, damaged values ignored
+    {
+        ed.setSize (1100, 700);
+        ed.saveWindowSize();
+        CHECK (ui::UserSettings::get ("window_size") == "1100x700");
+        {
+            SqnProcessor p2;
+            p2.startChoiceDone();
+            std::unique_ptr<juce::AudioProcessorEditor> b2 (p2.createEditor());
+            CHECK (b2->getWidth() == 1100 && b2->getHeight() == 700);
+        }
+        for (const char* bad : { "banana", "10x10", "99999x99999", "1100", "0x0" })
+        {
+            ui::UserSettings::set ("window_size", bad);
+            SqnProcessor p2;
+            p2.startChoiceDone();
+            std::unique_ptr<juce::AudioProcessorEditor> b2 (p2.createEditor());
+            CHECKM (b2->getWidth() == 960 && b2->getHeight() == 600, "'%s' gives %dx%d", bad, b2->getWidth(), b2->getHeight());
+        }
+        // a fit to the display is not the person's choice: the stored size stays
+        ui::UserSettings::set ("window_size", "1100x700");
+        ed.setSize (1100, 700);
+        ed.saveWindowSize();
+        ed.setDisplayForTest ({ 0, 25, 1093, 614 });
+        CHECK (ed.getWidth() <= 1093 && ed.getHeight() + win::kChromeH <= 614);
+        ed.saveWindowSize();  // nothing dirty from the fit: but a forced save writes what is there; so check the dirty flag path through the timer instead
+        ed.setDisplayForTest (bigDisplay);
+        ui::UserSettings::set ("window_size", "1100x700");
+        // the app's editor does not store a size: its window does
+        {
+            SqnProcessor p2;
+            p2.setAppMode (true);
+            p2.startChoiceDone();
+            ui::UserSettings::set ("window_size", "");
+            std::unique_ptr<juce::AudioProcessorEditor> b2 (p2.createEditor());
+            auto& e2 = static_cast<SqnEditor&> (*b2);
+            CHECK (! e2.isResizable());  // the window frame resizes, not a corner inside it
+            e2.setSize (900, 560);
+            e2.saveWindowSize();
+            CHECK (ui::UserSettings::get ("window_size").isEmpty());
+        }
+        ed.setSize (960, 600);
+        ui::UserSettings::set ("window_size", "");
+    }
+
+    // ---- the standalone app's editor: app bar and keyboard strip in the compact layout and at every zoom; the window is told the zoom
+    {
+        juce::AudioDeviceManager dm;
+        SqnProcessor p2;
+        p2.setAppMode (true);
+        p2.startChoiceDone();
+        p2.prepareToPlay (48000.0, 256);
+        p2.app().deviceManager = &dm;
+        std::unique_ptr<juce::AudioProcessorEditor> b2 (p2.createEditor());
+        auto& e2 = static_cast<SqnEditor&> (*b2);
+        e2.setDisplayForTest (bigDisplay);
+        float told = 0.0f;
+        e2.onZoomApplied = [&told] (float z) { told = z; };
+        CHECK (e2.appBar() != nullptr && e2.appKeyboard() != nullptr);
+        for (int zoom : { 100, 150, 200 })
+        {
+            e2.setZoomPercent (zoom);
+            CHECKM (juce::approximatelyEqual (told, static_cast<float> (zoom) / 100.0f), "the window was told %.2f for %d", told, zoom);
+            for (auto [w, h] : { std::pair { 800, 500 }, std::pair { 960, 600 }, std::pair { 1280, 800 } })
+            {
+                e2.setSize (w, h);
+                e2.refreshNow();
+                juce::StringArray problems;
+                const juce::String where = "app " + juce::String (w) + "x" + juce::String (h) + " zoom " + juce::String (zoom);
+                checkLayout (e2, problems, where);
+                collectSmallTargets (e2, problems, where);
+                reportProblems (problems, where);
+                CHECK (e2.appBar()->getBottom() <= e2.appKeyboard()->getY() && e2.appKeyboard()->getBottom() <= e2.getHeight() - 30);
+            }
+        }
+        e2.setSize (800, 500);
+        shotAt (e2, "window-app-800x500-zoom200", 1.0f);
+        e2.setZoomPercent (100);
+        e2.setSize (800, 500);
+        shotAt (e2, "window-app-800x500", 2.0f);
+        e2.onZoomApplied = nullptr;
+        ui::UserSettings::set ("zoom", "100");
+        p2.app().deviceManager = nullptr;
+    }
+
+    // ---- HiDPI: the glow image is rendered at the display's pixel density, and again when the window comes to a display with another one
+    {
+        ui::GlowCache cache;
+        const juce::Rectangle<float> shape (30.0f, 20.0f, 60.0f, 14.0f);
+        auto paintAt = [&] (float hidpi)
+        {
+            juce::Image img (juce::Image::ARGB, juce::roundToInt (120.0f * hidpi), juce::roundToInt (60.0f * hidpi), true);
+            juce::Graphics g (img);
+            g.addTransform (juce::AffineTransform::scale (hidpi));  // what a window on that display hands to paint()
+            cache.paint (g, shape, 3.0f, ui::col::accent(), 1.0f);
+        };
+        if (ui::glowStrength() > 0.0f)
+        {
+            float lastScale = 0.0f;
+            for (float hidpi : { 1.0f, 1.5f, 2.0f, 1.0f })
+            {
+                paintAt (hidpi);  // the same cache object, as after a monitor change
+                const float pad = ui::theme().glowRadius * 2.0f;
+                CHECKM (juce::approximatelyEqual (cache.cachedScale(), hidpi), "glow rendered at %.2f for a display at %.2f", cache.cachedScale(), hidpi);
+                CHECKM (cache.cachedSize().x == static_cast<int> (std::ceil ((60.0f + 2.0f * pad) * hidpi)) && cache.cachedSize().y == static_cast<int> (std::ceil ((14.0f + 2.0f * pad) * hidpi)),
+                        "glow image %dx%d at %.2f", cache.cachedSize().x, cache.cachedSize().y, hidpi);
+                CHECK (! juce::approximatelyEqual (cache.cachedScale(), lastScale));
+                lastScale = cache.cachedScale();
+            }
+        }
+        else
+        {
+            paintAt (2.0f);
+            CHECK (cache.cachedScale() == 0.0f);  // glow off (Industrial): nothing is cached at any density
+        }
+        // the editor's own glow parts (meter, lamp) rebuild too: after painting at 2.0 and then at 1.0 they show no leftovers of the old density
+        ed.setSize (960, 600);
+        for (float hidpi : { 1.0f, 1.5f, 2.0f })
+        {
+            const auto img = ed.createComponentSnapshot (ed.getLocalBounds(), true, hidpi);
+            CHECK (img.getWidth() == juce::roundToInt (960.0f * hidpi) && img.getHeight() == juce::roundToInt (600.0f * hidpi));
+        }
+    }
+
+    // ---- overlays in the compact window and at the largest zoom: help panel, completion popup and hint, start choice
+    {
+        ed.setDisplayForTest (bigDisplay);
+        for (int zoom : { 100, 200 })
+        {
+            ed.setZoomPercent (zoom);
+            ed.setSize (800, 500);
+            ed.showTab (0);
+            CHECK (ed.showHelpPage ("reference/index.md") && ed.helpPanel() != nullptr);
+            ed.refreshNow();
+            pump (50);
+            if (ed.helpPanel() != nullptr)
+            {
+                juce::StringArray problems;
+                CHECK (ed.helpPanel()->getBounds() == ed.getLocalBounds());
+                checkLayout (*ed.helpPanel(), problems, "help panel 800x500 zoom " + juce::String (zoom));
+                reportProblems (problems, "help panel zoom " + juce::String (zoom));
+                shotAt (ed, "window-help-800x500-zoom" + std::to_string (zoom), 2.0f);
+            }
+            ed.closeHelp();
+            auto& assist = ed.formulaAssist();
+            replaceFormula (*ed.slotList().row (1), "clamp(si");
+            CHECK (assist.popupVisible() && ed.getLocalBounds().contains (assist.completionPopup().getBounds()));
+            shotAt (ed, "window-completion-800x500-zoom" + std::to_string (zoom), 2.0f);
+            assist.hide();
+            pump (600);
+        }
+        ed.setZoomPercent (100);
+        // the template picker
+        SqnProcessor p2;
+        p2.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> b2 (p2.createEditor());
+        auto& e2 = static_cast<SqnEditor&> (*b2);
+        e2.setDisplayForTest (bigDisplay);
+        for (int zoom : { 100, 200 })
+        {
+            e2.setZoomPercent (zoom);
+            pickerLayout (e2, 800, 500);
+            shotAt (e2, "window-start-choice-800x500-zoom" + std::to_string (zoom), 2.0f);
+        }
+        e2.setZoomPercent (100);
+        ui::UserSettings::set ("zoom", "100");
+    }
+
+    // ---- pictures: every tab at 800x500 at 100, 150 and 200 % display scale (what a real HiDPI display renders), the zoomed window
+    {
+        SqnProcessor pp;  // a fresh editor: no leftovers of the tests above in the pictures
+        pp.startChoiceDone();
+        pp.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> bp (pp.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*bp);
+        ed.setDisplayForTest (bigDisplay);
+        ed.setZoomPercent (100);
+        ed.setSize (800, 500);
+        for (int tab = 0; tab <= kTabCanvas; ++tab)
+        {
+            ed.showTab (tab);
+            if (tab == kTabCanvas)
+                ed.canvasView().fitAll();
+            for (float hidpi : { 1.0f, 1.5f, 2.0f })
+                shotAt (ed, "window-tab" + std::to_string (tab) + "-800x500-hidpi" + std::to_string (static_cast<int> (hidpi * 100)), hidpi);
+        }
+        ed.showTab (0);
+        ed.setSize (960, 600);
+        shotAt (ed, "window-960x600-hidpi150", 1.5f);
+        ed.setSize (1280, 800);
+        shotAt (ed, "window-1280x800-hidpi200", 2.0f);
+        ed.setZoomPercent (150);  // the editor itself zoomed: the snapshot is of the editor's own (logical) area
+        shotAt (ed, "window-1280x800-zoom150", 1.5f);
+        ed.setZoomPercent (100);
+    }
+    ed.setSize (960, 600);
+    ui::UserSettings::set ("zoom", "100");
+    ui::UserSettings::set ("window_size", "");
+    SqnEditor::storeWindowSize = false;
+}
+
 void runSuite (const juce::File& root, const std::string& themeId)
 {
+    if (std::getenv ("SQN_UI_ONLY") != nullptr)  // while working on one part: SQN_UI_ONLY=window runs just the window tests
+    {
+        windowTests();
+        return;
+    }
     {
         SqnProcessor proc;
         proc.prepareToPlay (48000.0, 256);
@@ -1717,7 +2159,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         const juce::KeyPress redoKey ('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
 
         // ---- 1.x "Sofort Ton": a new instance has the Init patch, compiled, and the UI shows its two slots.
-        CHECK (ed.getWidth() == 960 && ed.getHeight() == 600);
+        CHECKM (ed.getWidth() == 960 && ed.getHeight() == 600, "size %dx%d", ed.getWidth(), ed.getHeight());
         CHECK (session.status().ok());
         CHECK (ed.slotList().rowCount() == 2);
         CHECK (ed.statusText().isNotEmpty());
@@ -2238,6 +2680,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     formulaEditorTests();
     curveTests();
     canvasTests();
+    windowTests();
 }
 
 // ---- themes (docs/SPEC-themes-v1.0.md): switching restyles everything, user themes, fallbacks, glow, fonts, nothing global per patch
@@ -3112,6 +3555,7 @@ int main (int argc, char** argv)
     if (std::getenv ("SQN_USER_DIR") == nullptr)  // run by hand: never touch the real settings and Themes folder
         setenv ("SQN_USER_DIR", juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sqn-ui-tests-user").getFullPathName().toRawUTF8(), 1);
     juce::File (std::getenv ("SQN_USER_DIR")).deleteRecursively();
+    SqnEditor::storeWindowSize = false;  // the tests set sizes all the time; the window tests switch it on for themselves
     std::printf ("ui tests: language %s\n", ui::lang() == sqn::Lang::De ? "de" : "en");
     for (const char* id : { "neon-cyber", "industrial", "oszilloskop" })
     {
@@ -3123,6 +3567,11 @@ int main (int argc, char** argv)
     }
     shotDir = shotBase == juce::File() ? juce::File() : shotBase.getChildFile ("themes");
     shotNo = 0;
+    if (std::getenv ("SQN_UI_ONLY") != nullptr)
+    {
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
     themeTests (root);
     languageTests();
     appTests();

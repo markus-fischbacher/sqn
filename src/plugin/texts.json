@@ -763,6 +763,14 @@
   "de": "Rückgängig (Cmd/Strg+Z)",
   "en": "Undo (Cmd/Ctrl+Z)"
  },
+ "header.zoom_limited": {
+  "de": "Zoom auf {percent} % begrenzt: mehr passt nicht auf diesen Monitor.",
+  "en": "Zoom limited to {percent} %: more does not fit on this display."
+ },
+ "header.zoom_tooltip": {
+  "de": "Zoom der Oberfläche (75 bis 200 %, gilt für alle Instanzen; Cmd/Strg + Plus, Minus, 0)",
+  "en": "Zoom of the interface (75 to 200 %, applies to all instances; Cmd/Ctrl + plus, minus, 0)"
+ },
  "help.back_tooltip": {
   "de": "Zurück zur vorherigen Seite",
   "en": "Back to the previous page"
@@ -1204,8 +1212,8 @@
   "en": "Functions"
  },
  "tab.knobs": {
-  "de": "Regler k1–k64",
-  "en": "Knobs k1–k64"
+  "de": "Regler",
+  "en": "Knobs"
  },
  "tab.morph": {
   "de": "Morph",

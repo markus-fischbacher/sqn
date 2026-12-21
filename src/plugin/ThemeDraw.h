@@ -45,6 +45,10 @@ public:
                      juce::RectanglePlacement::stretchToFit);
     }
 
+    // For tests: the pixel density and size of the cached image (0 when there is none).
+    float cachedScale() const { return image.isValid() ? key.scale : 0.0f; }
+    juce::Point<int> cachedSize() const { return image.isValid() ? juce::Point<int> (key.w, key.h) : juce::Point<int>(); }
+
 private:
     struct Key
     {

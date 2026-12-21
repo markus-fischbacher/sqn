@@ -3,6 +3,7 @@
 Formula text will come from the MCP server, so it is untrusted. These checks look for crashes, hangs, undefined
 behaviour, unbounded memory, NaN or infinity at the output, executors that disagree, and output that depends on the
 block size. Details of what is checked: the comment at the top of `fuzz_common.h`.
+The event scripts also drive the effects (package 11): every effect control with valid, out-of-range and NaN values, and all three effects on; the checks stay the same (finite output, identical samples for every block size). The patch fuzzer writes and reloads documents with random effect settings (format 3).
 
 ## 1. Seeded run (ctest, every build)
 

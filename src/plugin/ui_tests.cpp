@@ -601,6 +601,72 @@ void simpleViewTests()
         CHECK (p2.session().document().macroBindings == session.document().macroBindings);
     }
 
+    // ---- effects: the "Effekte" tab (package 11)
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        using S = sqn::Setting;
+        ed.showTab (4);
+        ed.refreshNow();
+        auto& fx = ed.effectsPanel();
+        CHECK (fx.numControls() == sqn::kFxCount);
+        shot (ed, "effects-tab");
+        layoutProblems (ed, "effects", 960, 600);
+        layoutProblems (ed, "effects", 800, 500);
+        ed.setSize (960, 600);
+        ed.refreshNow();
+        // every effect control is a patch setting and a host parameter at the same time
+        for (int i = 0; i < sqn::kFxCount; ++i)
+            CHECK (fx.setting (sqn::settingOf (static_cast<sqn::Fx> (i))) != nullptr);
+        auto hostNorm = [&] (const char* id)
+        {
+            for (auto* hp : proc.hostParams())
+                if (hp->spec.id == id)
+                    return hp->get();
+            return -1.0f;
+        };
+        CHECK (session.document().setting (S::ReverbOn) == 0.0 && hostNorm ("fx_reverb_on") == 0.0f && proc.getTailLengthSeconds() == 0.0);
+        const size_t depth = session.undoDepth();
+        fx.setting (S::ReverbOn)->comboBox()->setSelectedId (2, juce::sendNotificationSync);  // "An"
+        CHECK (session.document().setting (S::ReverbOn) == 1.0 && session.undoDepth() == depth + 1);
+        CHECK (hostNorm ("fx_reverb_on") == 1.0f);
+        CHECK (proc.getTailLengthSeconds() > 2.0 && proc.getTailLengthSeconds() < 3.0);
+        auto* decay = fx.setting (S::ReverbDecay)->slider();
+        decay->onDragStart();
+        decay->setValue (4.0, juce::sendNotificationSync);
+        decay->onDragEnd();
+        CHECK (std::abs (session.document().setting (S::ReverbDecay) - 4.0) < 1.0e-9 && proc.getTailLengthSeconds() > 5.0);
+        // the delay time that does not count is dimmed: free time with "Frei", note value with "Tempo-synchron"
+        ed.refreshNow();
+        CHECK (session.document().setting (S::DelaySync) == 1.0 && ! fx.setting (S::DelayTimeMs)->isEnabled() && fx.setting (S::DelayNote)->isEnabled());
+        fx.setting (S::DelaySync)->comboBox()->setSelectedId (1, juce::sendNotificationSync);
+        ed.refreshNow();
+        CHECK (fx.setting (S::DelayTimeMs)->isEnabled() && ! fx.setting (S::DelayNote)->isEnabled());
+        fx.setting (S::DelayNote)->comboBox()->setSelectedId (9, juce::sendNotificationSync);  // 1/4
+        CHECK (session.document().setting (S::DelayNote) == 8.0);
+        // a host move (automation) shows in the control, and an effect change does not recompile the patch (the status stays)
+        const auto before = session.revision();
+        for (auto* hp : proc.hostParams())
+            if (hp->spec.id == "fx_chorus_on")
+                hp->setValueNotifyingHost (1.0f);
+        proc.pollHostParams();
+        ed.refreshNow();
+        CHECK (session.document().setting (S::ChorusOn) == 1.0 && fx.setting (S::ChorusOn)->comboBox()->getSelectedId() == 2 && session.revision() > before);
+        CHECK (session.status().ok());
+        shot (ed, "effects-tab-on");
+        // undo takes the reverb switch back, and the host parameter follows
+        while (session.canUndo())
+            ed.undo();
+        ed.refreshNow();
+        CHECKM (session.document().setting (S::ReverbOn) == 0.0 && hostNorm ("fx_reverb_on") == 0.0f, "reverb switch after undo: doc %g, host %g", session.document().setting (S::ReverbOn), (double) hostNorm ("fx_reverb_on"));
+        CHECKM (proc.getTailLengthSeconds() < 0.1, "tail after undo %.3f s", proc.getTailLengthSeconds());  // only the chorus (30 ms) may remain: the host move is not part of the undo stack
+        CHECK (fx.setting (S::ReverbOn)->comboBox()->getSelectedId() == 1);
+    }
+
     // ---- morph and XY: the "Morph" tab
     {
         SqnProcessor proc;
@@ -2508,6 +2574,36 @@ void appTests()
             masterSetting->applyContextChoice (30);
             cc (23, 64);
             CHECK (proc.app().learn.map().ccFor ("glide") == 23);
+        }
+        // effect controls (host parameters 81..99) can be learned too: a slider through its menu, a switch through the learn target
+        {
+            auto* mix = ed.effectsPanel().setting (sqn::Setting::ReverbMix);
+            CHECK (mix != nullptr);
+            if (mix != nullptr)
+            {
+                std::vector<std::pair<juce::String, int>> fi;
+                collectItems (mix->buildContextMenu(), fi);
+                CHECK (fi.size() == 2);
+                mix->applyContextChoice (30);
+                CHECK (proc.app().learn.learningTarget() == "fx_reverb_mix");
+                cc (24, 127);
+                CHECK (proc.app().learn.map().ccFor ("fx_reverb_mix") == 24);
+                cc (24, 127);
+                CHECK (std::fabs (proc.session().document().setting (sqn::Setting::ReverbMix) - 1.0) < 1.0e-3);
+                CHECK (proc.getTailLengthSeconds() == 0.0);  // the effect itself is still off
+            }
+            proc.app().learn.startLearn ("fx_reverb_on");
+            cc (25, 100);
+            cc (25, 127);
+            CHECK (proc.app().learn.map().ccFor ("fx_reverb_on") == 25 && proc.session().document().setting (sqn::Setting::ReverbOn) == 1.0);
+            CHECK (proc.getTailLengthSeconds() > 2.0);
+            ed.showTab (4);  // the new tab is fine in the app too
+            ed.refreshNow();
+            CHECK (ed.effectsPanel().isShowing() || ed.effectsPanel().getWidth() > 0);
+            ed.showTab (0);
+            proc.app().learn.map().clearParam ("fx_reverb_mix");
+            proc.app().learn.map().clearParam ("fx_reverb_on");
+            proc.storeMidiLearnMap();
         }
         macro->applyContextChoice (31);
         CHECK (proc.app().learn.map().ccFor ("m1") == -1 && ui::UserSettings::get ("midi_learn") == "23=glide");

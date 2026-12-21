@@ -364,12 +364,12 @@
       "example": {
         "gen": "version_newer",
         "text": {
-          "de": "Die Format-Version 3",
-          "en": "Format version 3"
+          "de": "Die Format-Version 4",
+          "en": "Format version 4"
         },
         "args": [
-          "3",
-          "2"
+          "4",
+          "3"
         ]
       }
     },

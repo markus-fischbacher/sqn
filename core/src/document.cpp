@@ -11,7 +11,7 @@ namespace sqn {
 
 namespace {
 
-const SettingInfo kSettings[kSettingCount] = {
+const SettingInfo kBaseSettings[kFirstEffectSetting] = {
     {"unison", 1, kMaxUnison, 1, true},
     {"unison_detune_cents", 0, 100, 0, false},
     {"unison_width", 0, 1, 0, false},
@@ -29,6 +29,22 @@ const SettingInfo kSettings[kSettingCount] = {
     {"scale_root", 0, 11, 0, true},
     {"limiter", 0, 1, 1, true},  // output limiter on/off, default on (SPEC 1.0.8)
 };
+
+static_assert(kSettingCount == kFirstEffectSetting + kFxCount, "the effect settings are the Fx controls, in order");
+
+// The base table followed by the effects (their table is in effects.cpp, the single source for names, ranges and defaults).
+const std::array<SettingInfo, kSettingCount>& settingTable() {
+    static const std::array<SettingInfo, kSettingCount> t = [] {
+        std::array<SettingInfo, kSettingCount> a{};
+        for (int i = 0; i < kFirstEffectSetting; ++i) a[static_cast<size_t>(i)] = kBaseSettings[i];
+        for (int i = 0; i < kFxCount; ++i) {
+            const FxInfo& f = fxInfo(static_cast<Fx>(i));
+            a[static_cast<size_t>(kFirstEffectSetting + i)] = {f.name, f.min, f.max, f.def, f.integer};
+        }
+        return a;
+    }();
+    return t;
+}
 
 bool isIdentStart(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
@@ -82,7 +98,7 @@ std::vector<Diagnostic> checkParam(const ParamDoc& p, bool macro) {
 
 }  // namespace
 
-const SettingInfo& settingInfo(Setting s) { return kSettings[static_cast<size_t>(s)]; }
+const SettingInfo& settingInfo(Setting s) { return settingTable()[static_cast<size_t>(s)]; }
 
 ParamDoc rangeFor(float v) {
     ParamDoc r;
@@ -107,7 +123,7 @@ float paramFromNorm(const ParamDoc& p, float norm) { return mapFromNorm(p.min, p
 float paramToNorm(const ParamDoc& p, float value) { return mapToNorm(p.min, p.max, value); }
 
 Document::Document() {
-    for (int i = 0; i < kSettingCount; ++i) settings[static_cast<size_t>(i)] = kSettings[i].def;
+    for (int i = 0; i < kSettingCount; ++i) settings[static_cast<size_t>(i)] = settingTable()[static_cast<size_t>(i)].def;
 }
 
 int Document::slotIndex(SlotId id) const {
@@ -171,6 +187,7 @@ void applyEngineSettings(const Document& d, Synth& s) {
     s.setLimiterCeilingDb(static_cast<float>(d.setting(Setting::LimiterCeilingDb)));
     s.setPatchGainDb(static_cast<float>(d.setting(Setting::PatchGainDb)));
     s.setLimiterEnabled(d.setting(Setting::Limiter) >= 0.5);
+    for (int i = 0; i < kFxCount; ++i) s.setEffect(static_cast<Fx>(i), static_cast<float>(d.setting(settingOf(static_cast<Fx>(i)))));
 }
 
 std::string remapSlotReads(const std::string& text, const std::vector<int>& map) {
@@ -178,6 +195,12 @@ std::string remapSlotReads(const std::string& text, const std::vector<int>& map)
     for (const auto& r : scanFormula(text).slotReads)
         if (r.n >= 1 && r.n < static_cast<int>(map.size())) out[static_cast<size_t>(r.pos) + 1] = static_cast<char>('0' + map[static_cast<size_t>(r.n)]);
     return out;
+}
+
+bool usesEffects(const Document& d) {
+    for (int i = kFirstEffectSetting; i < kSettingCount; ++i)
+        if (d.settings[static_cast<size_t>(i)] != settingTable()[static_cast<size_t>(i)].def) return true;
+    return false;
 }
 
 std::string effectiveFormula(const Document& d, const SlotDoc& s) {
@@ -385,7 +408,7 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
     }
     for (int i = 0; i < kSettingCount; ++i) {
         const double v = d.settings[static_cast<size_t>(i)];
-        const SettingInfo& si = kSettings[i];
+        const SettingInfo& si = settingTable()[static_cast<size_t>(i)];
         if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
         if (v < si.min || v > si.max) return {err(ErrorId::CmdValueOutOfRange, {num(si.min), num(si.max)})};
     }

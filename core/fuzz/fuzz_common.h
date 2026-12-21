@@ -680,7 +680,7 @@ inline std::vector<EventStep> randomEventScript(Rng& r, int numPatches) {
 
         const int numOps = r.chance(40) ? 0 : 1 + static_cast<int>(r.below(4));
         for (int i = 0; i < numOps; ++i) {
-            switch (r.below(20)) {
+            switch (r.below(24)) {
                 case 0: case 1: {
                     const VoiceMode m = static_cast<VoiceMode>(r.below(3));
                     st.before.push_back([m](Synth& s) { s.setVoiceMode(m); });
@@ -714,6 +714,14 @@ inline std::vector<EventStep> randomEventScript(Rng& r, int numPatches) {
                 case 16: { const int v = static_cast<int>(r.below(140)) - 6; st.before.push_back([v](Synth& s) { s.sustainPedal(v); }); break; }
                 case 17: st.before.push_back([](Synth& s) { s.allSoundOff(); }); break;
                 case 18: st.before.push_back([](Synth& s) { s.resetControllers(); }); break;
+                case 20: case 21: case 22: {  // effects (package 11): any control, valid, out of range or NaN; mostly switched on
+                    const int fx = static_cast<int>(r.below(kFxCount + 2)) - 1;  // -1 and kFxCount are out of range on purpose
+                    const FxInfo* fi = fx >= 0 && fx < kFxCount ? &fxInfo(static_cast<Fx>(fx)) : nullptr;
+                    const float v = r.chance(25) ? r.pick(kVal) : (fi ? static_cast<float>(fi->min + r.unit() * (fi->max - fi->min)) : 1.0f);
+                    st.before.push_back([fx, v](Synth& s) { s.setEffect(static_cast<Fx>(fx), v); });
+                    break;
+                }
+                case 23: st.before.push_back([](Synth& s) { for (Fx f : {Fx::ChorusOn, Fx::DelayOn, Fx::ReverbOn}) s.setEffect(f, 1.0f); }); break;
                 default: if (numPatches > 0) st.swapTo = static_cast<int>(r.below(static_cast<uint32_t>(numPatches))); break;
             }
         }

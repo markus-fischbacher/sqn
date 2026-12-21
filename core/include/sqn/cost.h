@@ -7,6 +7,7 @@
 // factor, so the estimate is never lower than the measurement.
 #pragma once
 
+#include "effects.h"
 #include "engine.h"
 #include "program.h"
 
@@ -62,7 +63,15 @@ Estimate estimate(const Patch& p);
 // maxVoices for a cost per voice (the conversion alone, for tests).
 int voicesFor(double perVoice);
 // Voice cap at the host's sample rate: the same cost needs sr/48000 times the compute time per second, so the cap is
-// floor(budget * 48000 / sr / cost), 1..32. Never 0: validity (rejection) is defined at 48 kHz only and must not depend on the rate.
-int voicesAtRate(double perVoice, double sampleRate);
+// floor((budget * 48000 / sr - fixedNs) / cost), 1..32, `fixedNs` = what the effects cost (voice-independent). Never 0: validity (rejection) is defined at 48 kHz only and must not depend on the rate.
+int voicesAtRate(double perVoice, double sampleRate, double fixedNs = 0.0);
+
+// Model cost of the enabled effects in ns per output sample (reference machine, 48 kHz, safety factor included): independent of
+// the voice count. It is taken off the budget before the voices are counted, so a heavy reverb costs voices.
+struct EffectsModel {
+    double chorus, delay, delayPingPong, reverb[3];  // reverb per quality: low, normal, high
+};
+const EffectsModel& effectsModel();
+double effectsNs(const FxValues& v);
 
 }  // namespace sqn::cost

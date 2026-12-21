@@ -356,7 +356,7 @@ Dieser Abschnitt hält zwei Entscheidungen fest: Sine Qua Non läuft zusätzlich
 
 - **Umfang Version 1:** Delay (tempo-synchron, Ping-Pong möglich), Hall und Chorus. Weitere Effekte wie EQ oder Kompressor sind später möglich. Der Limiter am Ende der Kette bleibt.
 - **Reihenfolge:** Feste Kette nach der Stimmen-Mischung: Chorus, Delay, Hall, Limiter. Jeder Effekt hat Dry/Wet und einen Ein/Aus-Schalter, der im Aus-Zustand keine Rechenzeit kostet.
-- **Steuerung:** Die Effekt-Parameter sind feste, benannte Regler, in der DAW automatisierbar und mit Macros und MIDI-Learn steuerbar. Sie stehen in der Parameterliste direkt hinter den Macros.
+- **Steuerung:** Die Effekt-Parameter sind feste, benannte Regler, in der DAW automatisierbar und mit Macros und MIDI-Learn steuerbar. Sie stehen in der Parameterliste **am Ende** (Änderung 21.12.2026: die Liste ist seit Phase 1 eingefroren, „direkt hinter den Macros“ würde die Automation alter Projekte verschieben; siehe `SPEC-effekte-v1.0.md`, Abschnitt 9).
 - **Ausklingen:** Hall- und Delay-Schwänze klingen nach dem Loslassen weiter und werden beim Presetwechsel nicht abgeschnitten, sondern überblendet. Das Plugin meldet der DAW die Schwanzlänge, damit ein Offline-Bounce den Hall nicht abschneidet.
 - **Rechenbudget:** Effekte zählen mit, besonders der Hall. Er bekommt eine Qualitätsstufe.
 - **Stabilität:** Die Rückkopplung des Delays bleibt unter 100 Prozent, damit nichts aufschaukelt. Modulationen im Chorus und im Hall nutzen feste Startwerte, damit der Offline-Render reproduzierbar bleibt.

@@ -7,7 +7,7 @@
 //
 // Voice modes Poly/Mono/Legato with glide, pitch bend, A4 tuning, host transport with an internal beat counter and
 // sample-accurate MIDI events (package 4, step a); filter types, unison, output stage and the default oversampling
-// factor (step b); Note-Index role and scale table (step c). Not here yet: effects.
+// factor (step b); Note-Index role and scale table (step c). Effects (chorus, delay, reverb) sit between the voice mix and the output stage (effects.h).
 #pragma once
 
 #include <array>
@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "effects.h"
 #include "exec.h"
 #include "formula.h"
 #include "oversample.h"
@@ -315,6 +316,17 @@ public:
     // Limiter on/off (default on). Off: the limiter stage is bypassed, DC filter, master gain and the NaN/inf guard stay, the output may
     // exceed 0 dBFS. Switching crossfades over about 10 ms (per-sample ramp), so it does not click.
     void setLimiterEnabled(bool on);
+    // Effects (effects.h): the fixed chain Chorus, Delay, Hall between the voice mix and the output stage. Same rules as the
+    // other settings (atomics, taken over at the start of process()). Values are clamped to their range, NaN is ignored.
+    void setEffect(Fx which, float value);
+    // Call after the effect settings of a whole patch were set (a preset change, not a user move of one control): an effect the new
+    // patch turns off then rings out its tail instead of fading out (spec effects, section 5). Any thread.
+    bool fxActiveForTest() const { return fx_.active(); }  // tests: does the effects chain still run?
+    void markEffectsPatchSwap() { fxSwapGen_.fetch_add(1, std::memory_order_release); }
+    // Tail the effects add after the input stops (seconds until -80 dB, at most 10), from the settings in force. Safe from any thread.
+    double effectsTailSeconds() const;
+    // Model cost of the enabled effects in ns per output sample (cost.h), it lowers the voice cap. Safe from any thread.
+    double effectsCostNs() const;
     // The cost limit of the patch (Patch::maxVoices) lowers the polyphony. On by default; measurements switch it off to
     // run patches at any voice count. Safe from any thread, taken over at the start of process().
     void setCostLimit(bool on) { costLimitSet_.store(on, std::memory_order_relaxed); }
@@ -470,6 +482,13 @@ private:
     std::atomic<float> unisonDetuneSet_{0.0f}, unisonWidthSet_{0.0f};
     std::atomic<float> masterGainSet_{0.5f}, patchGainSet_{1.0f}, ceilingSet_{0.891f};
     std::atomic<bool> limiterSet_{true};
+    std::array<std::atomic<float>, kFxCount> fxSet_;
+    std::atomic<double> bpmSet_{120.0};  // the last tempo (message and audio thread: for the tail length)
+    FxValues fxCur_ = fxDefaults();
+    std::atomic<uint32_t> fxSwapGen_{0};
+    uint32_t fxSwapSeen_ = 0;
+    double fxCostNs_ = 0.0;
+    EffectsChain fx_;
     bool unisonOverride_ = false;
     int unisonVoices_ = 1;
     float unisonDetune_ = 0.0f, unisonWidth_ = 0.0f;

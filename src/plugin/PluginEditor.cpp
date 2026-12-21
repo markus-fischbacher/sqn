@@ -72,7 +72,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
              [this] (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }),
       sound (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
       knobs (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
-      morph (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn)
+      morph (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
+      effects (p, [this] (const sqn::CommandResult& r) { showMessage (r); })
 {
     learn.onChange = [this] { learnChanged(); };
     setLookAndFeel (look);
@@ -108,6 +109,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     tabs.addTab (ui::tr (ui::Text::tab_knobs), ui::col::bg(), &knobs, false);  // (JUCE refuses a tab without a name)
     tabs.addTab (ui::tr (ui::Text::tab_morph), ui::col::bg(), &morphView, false);
     tabs.addTab (ui::tr (ui::Text::tab_functions), ui::col::bg(), &functions, false);
+    tabs.addTab (ui::tr (ui::Text::tab_effects), ui::col::bg(), &effectsView, false);  // appended: the indices of the other tabs stay
     slots.setAssist (&assist);
     assist.fallbackField = [this] () -> ui::FormulaEditor* { auto* r = slots.row (0); return r != nullptr ? &r->formulaField() : nullptr; };
     assist.openHelpPage = [this] (const std::string& file) { return openHelpPage (file); };
@@ -120,6 +122,9 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     morphView.setViewedComponent (&morph, false);
     morphView.setScrollBarsShown (true, false);
     morphView.setScrollBarThickness (14);
+    effectsView.setViewedComponent (&effects, false);
+    effectsView.setScrollBarsShown (true, false);
+    effectsView.setScrollBarThickness (14);
     slotView.setScrollBarThickness (14);
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
@@ -266,6 +271,7 @@ void SqnEditor::layoutSlots()
     slots.setSize (slotView.getMaximumVisibleWidth(), slots.preferredHeight());
     sound.setSize (soundView.getMaximumVisibleWidth(), ui::SoundPanel::kPreferredHeight);
     morph.setSize (morphView.getMaximumVisibleWidth(), ui::MorphPanel::kPreferredHeight);
+    effects.setSize (effectsView.getMaximumVisibleWidth(), ui::EffectsPanel::kPreferredHeight);
 }
 
 void SqnEditor::handleAsyncUpdate()
@@ -280,6 +286,7 @@ void SqnEditor::handleAsyncUpdate()
     sound.refresh();
     knobs.refresh();
     morph.refresh();
+    effects.refresh();
     functions.refresh();
     refreshStatus();
 }
@@ -447,6 +454,7 @@ void SqnEditor::applyTexts()
     tabs.setTabName (1, ui::tr (ui::Text::tab_knobs));
     tabs.setTabName (2, ui::tr (ui::Text::tab_morph));
     tabs.setTabName (3, ui::tr (ui::Text::tab_functions));
+    tabs.setTabName (4, ui::tr (ui::Text::tab_effects));
 }
 
 // The language was changed (here or in another editor of this process): everything that shows a text is made new, open windows stay open.
@@ -458,6 +466,7 @@ void SqnEditor::languageChanged()
     sound.retext();
     knobs.retext();
     morph.retext();
+    effects.retext();
     functions.retext();
     if (picker != nullptr)
         picker->retext();

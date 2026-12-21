@@ -96,7 +96,7 @@ void usage() {
         "  --adaa 0|1                ADAA in every Shaper slot (default: as in the patch)\n"
         "  --worst-case              patches at the per-slot limits (256 nodes, ...), 32 voices, block mode, own math\n"
         "  --cost                    cost rule: per-instruction weights, structure costs and estimate vs. measured (local, takes minutes)\n"
-        "  --cost-ops, --cost-structure, --cost-check   one part of --cost; --cost-nodes: morph nodes and XY pad (not part of --cost)\n"
+        "  --cost-ops, --cost-structure, --cost-check   one part of --cost; --cost-nodes: morph nodes and XY pad, --cost-effects: chorus, delay, reverb (not part of --cost)\n"
         "  --functions               cost of every function in ns per call (audio rate, block mode, own math)\n"
         "  --alias                   aliasing table (5 kHz and 1 kHz sine through tanh, k = 27) instead of CPU\n"
         "  --blocks N                measured blocks per run (default 2000)\n"
@@ -147,6 +147,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--cost-structure") o.costMode = 2;
         else if (a == "--cost-check") o.costMode = 4;
         else if (a == "--cost-nodes") o.costMode = 8;
+        else if (a == "--cost-effects") o.costMode = 16;
         else if (a == "--functions") o.functions = true;
         else if (a == "--blocks") o.blocks = std::max(10, std::atoi(value().c_str()));
         else if (a == "--block-size") o.blockSize = std::clamp(std::atoi(value().c_str()), 1, 2048);
@@ -872,6 +873,58 @@ void costNodes() {
     }
 }
 
+// Effects (package 11): ns per output sample of every effect at 48 kHz on a steady stereo input (no idle), lowest of five runs
+// of 4 s at block size 128, next to the model value (cost.cpp effectsModel(), which has the safety factor 1.15 on top).
+void costEffects() {
+    using sqn::Fx;
+    auto values = [](std::initializer_list<std::pair<Fx, double>> set) {
+        sqn::FxValues v = sqn::fxDefaults();
+        for (const auto& p : set) v[static_cast<size_t>(p.first)] = static_cast<float>(p.second);
+        return v;
+    };
+    struct Case {
+        const char* name;
+        sqn::FxValues v;
+        double model;
+    };
+    const auto m = sqn::cost::effectsModel();
+    const std::vector<Case> cases = {
+        {"chorus", values({{Fx::ChorusOn, 1}}), m.chorus},
+        {"delay (stereo)", values({{Fx::DelayOn, 1}}), m.delay},
+        {"delay (ping-pong)", values({{Fx::DelayOn, 1}, {Fx::DelayPingPong, 1}}), m.delayPingPong},
+        {"reverb, quality low (4 lines)", values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 0}}), m.reverb[0]},
+        {"reverb, quality normal (8 lines)", values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 1}}), m.reverb[1]},
+        {"reverb, quality high (16 lines)", values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 2}}), m.reverb[2]},
+        {"all three (reverb normal)", values({{Fx::ChorusOn, 1}, {Fx::DelayOn, 1}, {Fx::ReverbOn, 1}}), m.chorus + m.delay + m.reverb[1]},
+    };
+    const int total = 48000 * 4, block = 128;
+    std::vector<float> noiseL(static_cast<size_t>(total)), noiseR(noiseL.size()), l(noiseL.size()), r(noiseL.size());
+    uint32_t x = 12345;
+    for (size_t i = 0; i < noiseL.size(); ++i) {
+        x = x * 1664525u + 1013904223u;
+        noiseL[i] = static_cast<float>(static_cast<int32_t>(x)) * (0.1f / 2147483648.0f);
+        x = x * 1664525u + 1013904223u;
+        noiseR[i] = static_cast<float>(static_cast<int32_t>(x)) * (0.1f / 2147483648.0f);
+    }
+    std::printf("Effects (ns per output sample at 48 kHz, stereo; model value with safety factor in brackets):\n");
+    for (const Case& c : cases) {
+        double best = 1e30;
+        for (int run = 0; run < 5; ++run) {
+            sqn::EffectsChain chain;
+            chain.prepare(48000.0);
+            chain.setBpm(120.0);
+            chain.setValues(c.v);
+            l = noiseL;
+            r = noiseR;
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int at = 0; at < total; at += block) chain.process(l.data() + at, r.data() + at, block);
+            const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() / total;
+            best = std::min(best, ns);
+        }
+        std::printf("  %-34s %7.1f   (model %.0f, %.2f x)\n", c.name, best, c.model, c.model / best);
+    }
+}
+
 // The 16 stateful operators per slot cases of --functions (delays limited by memory).
 sqn::PatchDef stateful16Patch(const std::string& label, const std::vector<sqn::Role>& roles, int os, const std::vector<int>& delays) {
     std::vector<sqn::SlotDef> slots;
@@ -1001,6 +1054,7 @@ int main(int argc, char** argv) {
         if (o.costMode & 2) { std::printf("\n"); costStructure(); }
         if (o.costMode & 4) { std::printf("\n"); costCheck(o); }
         if (o.costMode & 8) costNodes();
+        if (o.costMode & 16) costEffects();
         return 0;
     }
     if (o.functions) {

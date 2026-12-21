@@ -19,7 +19,8 @@ const sqn::ParamDoc* docParam (const sqn::Document& d, const sqn::HostParamSpec&
         case sqn::HostParamKind::Knob: return &d.knobs[i];
         case sqn::HostParamKind::Morph: return &d.morphs[i].pos;
         case sqn::HostParamKind::Xy: return i == 0 ? &d.xy.x : &d.xy.y;
-        case sqn::HostParamKind::Fixed: break;
+        case sqn::HostParamKind::Fixed:
+        case sqn::HostParamKind::Effect: break;
     }
     return nullptr;
 }
@@ -32,14 +33,15 @@ sqn::ParamKind paramKindOf (const sqn::HostParamSpec& s)
         case sqn::HostParamKind::Morph: return sqn::ParamKind::Morph;
         case sqn::HostParamKind::Xy: return s.index == 0 ? sqn::ParamKind::XyX : sqn::ParamKind::XyY;
         case sqn::HostParamKind::Knob:
-        case sqn::HostParamKind::Fixed: break;
+        case sqn::HostParamKind::Fixed:
+        case sqn::HostParamKind::Effect: break;
     }
     return sqn::ParamKind::Knob;
 }
 
 float initialNorm (const sqn::HostParamSpec& s)
 {
-    if (s.kind == sqn::HostParamKind::Fixed)
+    if (s.kind == sqn::HostParamKind::Fixed || s.kind == sqn::HostParamKind::Effect)
         return sqn::settingToNorm (static_cast<sqn::Setting> (s.index), sqn::settingInfo (static_cast<sqn::Setting> (s.index)).def);
     return s.kind == sqn::HostParamKind::Xy ? 0.5f : 0.0f;
 }
@@ -51,7 +53,7 @@ SqnParam::SqnParam (const sqn::HostParamSpec& s)
       spec (s),
       displayName (s.defaultName)
 {
-    if (s.kind == sqn::HostParamKind::Fixed)
+    if (s.kind == sqn::HostParamKind::Fixed || s.kind == sqn::HostParamKind::Effect)
     {
         const auto setting = static_cast<sqn::Setting> (s.index);
         const auto& si = sqn::settingInfo (setting);
@@ -78,13 +80,60 @@ bool SqnParam::setDisplayName (const juce::String& n)
     return true;
 }
 
+int SqnParam::getNumSteps() const
+{
+    if (spec.kind == sqn::HostParamKind::Effect)
+    {
+        const auto& si = sqn::settingInfo (static_cast<sqn::Setting> (spec.index));
+        if (si.integer)
+            return static_cast<int> (si.max - si.min) + 1;
+    }
+    return juce::AudioProcessor::getDefaultNumParameterSteps();
+}
+
 juce::String SqnParam::getText (float norm, int maxLen) const
 {
-    return juce::String (realFromNorm (norm), 3).substring (0, maxLen > 0 ? maxLen : 32);
+    const int len = maxLen > 0 ? maxLen : 32;
+    if (spec.kind == sqn::HostParamKind::Effect)
+    {
+        const auto setting = static_cast<sqn::Setting> (spec.index);
+        const auto& si = sqn::settingInfo (setting);
+        const double v = sqn::settingFromNorm (setting, norm);
+        if (si.integer)
+        {
+            const int i = static_cast<int> (std::lround (v));
+            const auto fx = sqn::effectOf (setting);
+            if (fx == sqn::Fx::DelayNote)
+                return sqn::delayNoteName (i);
+            if (fx == sqn::Fx::ReverbQuality)
+                return juce::String (i == 0 ? "Low" : i == 1 ? "Normal" : "High").substring (0, len);
+            if (fx == sqn::Fx::DelaySync)
+                return juce::String (i == 0 ? "Free" : "Tempo").substring (0, len);
+            return juce::String (i == 0 ? "Off" : "On").substring (0, len);
+        }
+        return juce::String (v, 2).substring (0, len);
+    }
+    return juce::String (realFromNorm (norm), 3).substring (0, len);
 }
 
 float SqnParam::getValueForText (const juce::String& text) const
 {
+    if (spec.kind == sqn::HostParamKind::Effect && sqn::settingInfo (static_cast<sqn::Setting> (spec.index)).integer)
+    {
+        const auto t = text.trim().toLowerCase();
+        const auto setting = static_cast<sqn::Setting> (spec.index);
+        if (t == "on" || t == "tempo" || t == "high")
+            return sqn::settingToNorm (setting, setting == sqn::Setting::ReverbQuality ? 2.0 : 1.0);
+        if (t == "off" || t == "free" || t == "low")
+            return sqn::settingToNorm (setting, 0.0);
+        if (t == "normal" && setting == sqn::Setting::ReverbQuality)
+            return sqn::settingToNorm (setting, 1.0);
+        if (setting == sqn::Setting::DelayNote)
+            for (int i = 0; i < sqn::kDelayNoteCount; ++i)
+                if (t == juce::String (sqn::delayNoteName (i)).toLowerCase())
+                    return sqn::settingToNorm (setting, i);
+        return sqn::settingToNorm (setting, text.getDoubleValue());
+    }
     return normFromReal (static_cast<float> (text.getDoubleValue()));
 }
 
@@ -154,6 +203,7 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
                 else if (p.spec.index == static_cast<int> (sqn::Setting::GlideTime))
                     synth_.setGlideTime (v);
                 break;
+            case sqn::HostParamKind::Effect: synth_.setEffect (sqn::effectOf (static_cast<sqn::Setting> (p.spec.index)), v); break;
             case sqn::HostParamKind::Morph: synth_.setMorph (p.spec.index, v); break;
             case sqn::HostParamKind::Xy: synth_.setXy (p.spec.index, v); break;
         }
@@ -321,7 +371,7 @@ void SqnProcessor::syncHostFromDocument (bool values)
 
 void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
 {
-    if ((info.mask & (sqn::ChangeKnobs | sqn::ChangeMacros | sqn::ChangeMorphs | sqn::ChangeNodes | sqn::ChangeSettings)) != 0)
+    if ((info.mask & (sqn::ChangeKnobs | sqn::ChangeMacros | sqn::ChangeMorphs | sqn::ChangeNodes | sqn::ChangeSettings | sqn::ChangeEffects)) != 0)
         syncHostFromDocument (info.cause != sqn::Cause::Host);
 }
 
@@ -446,7 +496,7 @@ std::string SqnProcessor::hostParamId (sqn::ParamKind kind, int index)
 std::string SqnProcessor::hostParamIdOfSetting (sqn::Setting setting)
 {
     for (const auto& s : sqn::hostParamSpecs())
-        if (s.kind == sqn::HostParamKind::Fixed && s.index == static_cast<int> (setting))
+        if ((s.kind == sqn::HostParamKind::Fixed || s.kind == sqn::HostParamKind::Effect) && s.index == static_cast<int> (setting))
             return s.id;
     return {};
 }

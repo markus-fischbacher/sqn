@@ -107,6 +107,7 @@ void writeRegler(std::string& o, const ParamDoc& d) {
 // ---------------------------------------------------------------- reader
 
 struct Loader {
+    bool fxBindings = true;  // the file is format 3 or newer: a macro binding may name an effect control ("setting")
     bool nodes = true;  // the file is format 2 or newer: "morphs" and "xy" are known (in a format 1 file they are unknown fields)
     std::vector<Diagnostic> warnings;
     Diagnostic err;
@@ -384,11 +385,37 @@ struct Loader {
         if (!v) return true;
         if (!nodes) return warn("macroBindings"), true;
         if (!needType(v, Type::Array, "macroBindings")) return false;
-        if (v->items.size() > static_cast<size_t>(kNumKnobs)) return fail(ErrorId::FBadValue, {"macroBindings"});
+        if (v->items.size() > static_cast<size_t>(kNumKnobs + kFxCount)) return fail(ErrorId::FBadValue, {"macroBindings"});
         for (size_t i = 0; i < v->items.size(); ++i) {
             const std::string p = "macroBindings[" + std::to_string(i) + "]";
             const Value& e = v->items[i];
             if (!needType(&e, Type::Object, p)) return false;
+            if (e.find("setting")) {  // an effect control (format 3): {"setting": "delay_lowcut_hz", "macro": "m1", "min": 20, "max": 1000}
+                if (!fxBindings) return fail(ErrorId::FBadValue, {p + ".setting"});
+                for (const char* f : {"macro", "min", "max"})
+                    if (!e.find(f)) return fail(ErrorId::FMissingField, {p + "." + f});
+                if (e.find("knob")) return fail(ErrorId::FBadValue, {p + ".knob"});  // a binding drives a knob or a setting, not both
+                std::string sn, m;
+                if (!getString(e.find("setting"), p + ".setting", sn) || !getString(e.find("macro"), p + ".macro", m)) return false;
+                int fx = -1;
+                for (int i = 0; i < kFxCount; ++i)
+                    if (sn == fxInfo(static_cast<Fx>(i)).name) fx = i;
+                if (fx < 0) return fail(ErrorId::FBadValue, {p + ".setting"});
+                FxMacroBinding b;
+                b.fx = fx;
+                b.macro = poolIndex(m, 'm', kNumMacros);
+                if (b.macro < 0) return fail(ErrorId::FBadValue, {p + ".macro"});
+                const FxInfo& fi = fxInfo(static_cast<Fx>(fx));
+                double lo = 0, hi = 0;
+                if (!getDouble(e.find("min"), p + ".min", fi.min, fi.max, lo) || !getDouble(e.find("max"), p + ".max", fi.min, fi.max, hi)) return false;
+                b.lo = static_cast<float>(lo);
+                b.hi = static_cast<float>(hi);
+                unknown(e, p, {"setting", "macro", "min", "max"});
+                for (const FxMacroBinding& o : d.fxMacroBindings)
+                    if (o.fx == fx) return fail(ErrorId::FBadValue, {p + ".setting"});  // at most one per control
+                d.fxMacroBindings.push_back(b);
+                continue;
+            }
             for (const char* f : {"knob", "macro", "min", "max"})
                 if (!e.find(f)) return fail(ErrorId::FMissingField, {p + "." + f});
             MacroBinding b;
@@ -615,16 +642,26 @@ std::string serializePatch(const Document& d) {
             o += parts + "},\n";
         }
     }
-    if (!d.macroBindings.empty()) {
+    if (!d.macroBindings.empty() || !d.fxMacroBindings.empty()) {  // knob bindings first (sorted by knob), then effect controls (sorted by control)
         indent(o, 1), key(o, "macroBindings"), o += "[\n";
-        for (size_t i = 0; i < d.macroBindings.size(); ++i) {
-            const MacroBinding& b = d.macroBindings[i];
-            indent(o, 2);
-            o += "{\"knob\": \"k" + std::to_string(b.knob + 1) + "\", \"macro\": \"m" + std::to_string(b.macro + 1) + "\", \"min\": ";
-            json::writeFloat(o, b.lo);
+        const size_t total = d.macroBindings.size() + d.fxMacroBindings.size();
+        size_t n = 0;
+        auto range = [&](float lo, float hi) {
+            o += ", \"min\": ";
+            json::writeFloat(o, lo);
             o += ", \"max\": ";
-            json::writeFloat(o, b.hi);
-            o += i + 1 < d.macroBindings.size() ? "},\n" : "}\n";
+            json::writeFloat(o, hi);
+            o += ++n < total ? "},\n" : "}\n";
+        };
+        for (const MacroBinding& b : d.macroBindings) {
+            indent(o, 2);
+            o += "{\"knob\": \"k" + std::to_string(b.knob + 1) + "\", \"macro\": \"m" + std::to_string(b.macro + 1) + "\"";
+            range(b.lo, b.hi);
+        }
+        for (const FxMacroBinding& b : d.fxMacroBindings) {
+            indent(o, 2);
+            o += std::string("{\"setting\": \"") + fxInfo(static_cast<Fx>(b.fx)).name + "\", \"macro\": \"m" + std::to_string(b.macro + 1) + "\"";
+            range(b.lo, b.hi);
         }
         indent(o, 1), o += "],\n";
     }
@@ -706,6 +743,7 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
     if (ver->type != Type::Number) return L.fail(ErrorId::FWrongType, {"formatVersion"}), done();
     if (!ver->isInteger() || ver->asDouble() < 0) return L.fail(ErrorId::FVersionBad, {versionText(*ver)}), done();
     if (ver->asDouble() > kPatchFormatVersion) return L.fail(ErrorId::FVersionNewer, {versionText(*ver), std::to_string(kPatchFormatVersion)}), done();
+    L.fxBindings = ver->asDouble() >= 3;
     L.nodes = ver->asDouble() >= 2;  // before the migration changes the number: a format 1 file does not know the node fields
     for (int v = static_cast<int>(ver->asDouble()); v < kPatchFormatVersion; ++v) {
         const Migration* m = nullptr;

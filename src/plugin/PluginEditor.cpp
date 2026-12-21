@@ -241,6 +241,9 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     windowReady = true;
     startTimerHz (30);
     ui::addLangListener (this);
+    // The panels' sliders were built before this window had the look, so their number boxes still have JUCE's default colours: one
+    // restyle of everything now, so the window starts exactly as it looks after any later theme or glow change.
+    sendLookAndFeelChange();
     themes->addListener (this);  // last: it may deliver a message right away (a chosen theme that is gone)
 }
 
@@ -405,7 +408,7 @@ void SqnEditor::layoutSlots()
     const auto fixed = [] (int h) { return [h] (int) { return h; }; };
     sound.setSize (contentWidth (soundView, fixed (ui::SoundPanel::kPreferredHeight)), ui::SoundPanel::kPreferredHeight);
     morph.setSize (contentWidth (morphView, fixed (ui::MorphPanel::kPreferredHeight)), ui::MorphPanel::kPreferredHeight);
-    effects.setSize (contentWidth (effectsView, fixed (ui::EffectsPanel::kPreferredHeight)), ui::EffectsPanel::kPreferredHeight);
+    effects.setSize (contentWidth (effectsView, fixed (effects.preferredHeight())), effects.preferredHeight());
 }
 
 void SqnEditor::handleAsyncUpdate()

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "sqn/engine.h"
+#include "sqn/host_params.h"
 #include "sqn/patches.h"
 
 #if defined(__has_feature)
@@ -32,6 +33,15 @@ void processRealtime(sqn::Synth& synth, float* l, float* r, int n, const sqn::Mi
     synth.setEffect(sqn::Fx::DelayPingPong, static_cast<float>(n % 2));
     synth.setEffect(sqn::Fx::ReverbQuality, static_cast<float>(n % 3));
     synth.setEffect(sqn::Fx::ReverbDecay, 0.5f + static_cast<float>(n % 7));
+    // Macros drive effect controls (a switch, a log-scaled frequency, a continuous one), bound and released under the audio thread; the host
+    // parameter mapping (linear and log) runs on the audio thread too.
+    synth.setEffectMacro(sqn::Fx::DelayHighCut, n % 3 != 0 ? 1 : -1, 1000.0f, 8000.0f + static_cast<float>(n % 100));
+    synth.setEffectMacro(sqn::Fx::ReverbOn, n % 4 != 0 ? 0 : -1, 0.0f, 1.0f);
+    synth.setEffectMacro(sqn::Fx::ReverbMix, n % 5 != 0 ? 2 : -1, 0.8f, 0.1f);
+    synth.setMacro(0, static_cast<float>(n % 10) / 10.0f);
+    synth.setMacro(1, static_cast<float>(n % 7) / 7.0f);
+    synth.setMacro(2, static_cast<float>(n % 3) / 3.0f);
+    synth.setEffect(sqn::Fx::DelayLowCut, static_cast<float>(sqn::settingFromNorm(sqn::Setting::DelayLowCut, static_cast<float>(n % 10) / 10.0f)));
     synth.process(l, r, n, nullptr, ev, numEvents);
 }
 }  // namespace

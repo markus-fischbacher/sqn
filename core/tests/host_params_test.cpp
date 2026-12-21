@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "sqn/effects.h"
 #include "sqn/host_params.h"
 
 using namespace sqn;
@@ -76,6 +77,40 @@ int main() {
     CHECK(settingFromNorm(Setting::GlideTime, 1.0f) == settingInfo(Setting::GlideTime).max);
     CHECK(settingFromNorm(Setting::GlideTime, 7.0f) == settingInfo(Setting::GlideTime).max && settingFromNorm(Setting::GlideTime, std::nanf("")) == settingInfo(Setting::GlideTime).min);
     CHECK(settingToNorm(Setting::GlideTime, settingFromNorm(Setting::GlideTime, 0.25f)) > 0.2499f);
+
+    // Log mapping of the cut-off controls (Maxx, 21.12.2026): 0 -> min, 1 -> max, the middle is the geometric mean, monotonic, the plain value stays Hz.
+    // The host IDs, their order and their number are not touched (checked above against the frozen list).
+    {
+        const FxInfo full{"t", "t", "t", 20.0, 20000.0, 1000.0, false, true};  // the whole audible range: 0.5 is about 632 Hz
+        CHECK(fxFromNorm(full, 0.0) == 20.0 && fxFromNorm(full, 1.0) == 20000.0);
+        CHECK(std::fabs(fxFromNorm(full, 0.5) - 632.4555) < 0.05);
+        CHECK(std::fabs(fxFromNorm(full, 0.25) - 112.47) < 0.05);
+        for (const Setting s : {Setting::DelayLowCut, Setting::DelayHighCut}) {
+            const SettingInfo& si = settingInfo(s);
+            CHECK(si.logScale && settingFromNorm(s, 0.0f) == si.min && settingFromNorm(s, 1.0f) == si.max);
+            CHECK(std::fabs(settingFromNorm(s, 0.5f) - std::sqrt(si.min * si.max)) < 1e-3 * std::sqrt(si.min * si.max));
+            CHECK(settingFromNorm(s, -3.0f) == si.min && settingFromNorm(s, 9.0f) == si.max && settingFromNorm(s, std::nanf("")) == si.min);
+            double prev = si.min - 1.0;
+            for (int i = 0; i <= 1000; ++i) {  // strictly rising, and the plain value comes back out of the normalised one
+                const float n = static_cast<float>(i) / 1000.0f;
+                const double v = settingFromNorm(s, n);
+                CHECK(v > prev && v >= si.min && v <= si.max);
+                prev = v;
+                CHECK(std::fabs(settingToNorm(s, v) - n) < 2e-5f);
+            }
+            for (const double hz : {si.min, std::sqrt(si.min * si.max), 440.0 < si.max && 440.0 > si.min ? 440.0 : si.max, si.max})
+                CHECK(std::fabs(settingFromNorm(s, settingToNorm(s, hz)) - hz) < 1e-4 * hz);
+            CHECK(std::fabs(settingToNorm(s, si.def) - std::log(si.def / si.min) / std::log(si.max / si.min)) < 1e-5);
+        }
+        // Every other setting, effect or not, stays linear.
+        for (int i = 0; i < kSettingCount; ++i) {
+            const Setting s = static_cast<Setting>(i);
+            const SettingInfo& si = settingInfo(s);
+            if (s == Setting::DelayLowCut || s == Setting::DelayHighCut) continue;
+            CHECK(!si.logScale);
+            CHECK(std::fabs(settingFromNorm(s, 0.5f) - (si.min + 0.5 * (si.max - si.min))) < 1e-6 * std::max(1.0, std::fabs(si.max)));
+        }
+    }
 
     std::printf("%d checks, %d failures, %zu host parameters\n", gChecks, gFailures, specs.size());
     return gFailures == 0 ? 0 : 1;

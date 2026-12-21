@@ -48,6 +48,10 @@ struct SetParamRange { ParamKind kind = ParamKind::Knob; int index = 0; float mi
 // restores it). UnbindMacro removes it; the knob then reads its own value again.
 struct BindMacro { int knob = 0; int macro = 0; float lo = 0.0f, hi = 1.0f; };  // both 0-based
 struct UnbindMacro { int knob = 0; };
+// The same for an effect control (SPEC-effekte section 9): `fx` is an sqn::Fx (0-based). The control reads fxMacroValue(fx, lo, hi, m) and its own setting does
+// not count while bound. lo and hi lie within the control's range (SQN-C011), either order. Values only: no recompile (ChangeEffects).
+struct BindEffectMacro { int fx = 0; int macro = 0; float lo = 0.0f, hi = 1.0f; };
+struct UnbindEffectMacro { int fx = 0; };
 
 struct BindConstant { ConstId id = 0; SlotId slot = 0; int ordinal = 0; int knob = 0; };  // id 0 = allocate
 struct UnbindConstant { ConstId id = 0; };
@@ -83,7 +87,7 @@ struct Batch { std::shared_ptr<const std::vector<Command>> items; };
 struct Command {
     using Variant = std::variant<SetPatchName, SetSetting, AddSlot, RemoveSlot, MoveSlot, SetFormula, SetRole,
                                  SetSlotOption, SetSlotName, SetParam, SetParamDefault, RenameParam, ResetParam,
-                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro, SetNodePos>;
+                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro, SetNodePos, BindEffectMacro, UnbindEffectMacro>;
     Variant v;
     Command() : v(SetPatchName{}) {}
     template <class T, class = std::enable_if_t<!std::is_same_v<std::decay_t<T>, Command>>>

@@ -66,6 +66,9 @@ inline float glowStrength() { return theme().glowStrength * (glowSetting() == 0 
 
 inline juce::Colour toColour (sqn::Rgba c) { return juce::Colour::fromRGBA (c.r, c.g, c.b, c.a); }  // theme-exempt: converts the theme's own value
 
+// How much of a switched-off (bypassed) slot is still drawn, in the slot list and on the canvas.
+inline constexpr float kBypassAlpha = 0.45f;
+
 namespace col
 {
 inline juce::Colour bg() { return toColour (theme().bg); }

@@ -30,6 +30,7 @@ enum class HostParamKind : uint8_t {
     Knob,   // k1..k64, pool knobs, mapped onto the knob's own range
     Morph,  // morph1..morph4, morph node positions (0..1), appended after the knobs (frozen list: new IDs only go to the end)
     Effect, // fx_*: the fixed effect controls (effects.h), appended after the morph positions (since 1.2.0). Like Fixed: `index` is the Setting
+    SlotOn, // slot1_on..slot8_on: switch of the slot at that POSITION (not its id), appended after the effects. Boolean, 1 = on (default), 0 = bypassed. `index` = position 0..7
 };
 
 struct HostParamSpec {
@@ -41,7 +42,7 @@ struct HostParamSpec {
 };
 
 // All host parameters in DAW order: 8 macros, 2 XY, the fixed ones, 64 knobs, then (since 1.1.0) 4 morph positions and (since 1.2.0)
-// the 19 effect controls. PLAN.md wanted the effects "right behind the macros"; that would reorder released parameters (AU
+// the 19 effect controls and (since slot bypass) the 8 slot switches "Slot n On" (by position s1..s8, boolean, default on). PLAN.md wanted the effects "right behind the macros"; that would reorder released parameters (AU
 // version hints, saved automation), so they are last (SPEC-effekte, deviation). The morph
 // positions are last although they are "important": the order of released parameters is frozen (AU version hints).
 //

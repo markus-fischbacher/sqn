@@ -74,6 +74,10 @@ void Session::setSynth(Synth* synth) {
         setSampleRate(synth_->sampleRate());
         applyEngineSettings(doc_, *synth_);
         applyParams(doc_, *synth_);
+        uint32_t mask = 0;
+        for (size_t i = 0; i < doc_.slots.size() && i < static_cast<size_t>(kNumSlots); ++i)
+            if (doc_.slots[i].bypass) mask |= 1u << i;
+        synth_->setSlotBypass(mask);
     }
 }
 
@@ -184,7 +188,9 @@ void Session::compileAndPublish() {
         for (SlotProblem& p : st.slots) p.usingFallback = true;
         st.published = true;
         updateCost(st, res.patch->costPerVoice);
+        const uint32_t bypassMask = res.patch->bypassMask;
         if (exchange_) exchange_->publish(std::move(res.patch));
+        if (synth_) synth_->setSlotBypass(bypassMask);  // directly too: a held note keeps its old patch, but hears the switch
     }
     for (const ConstBinding& b : doc_.bindings) {
         const int si = doc_.slotIndex(b.slot);
@@ -279,7 +285,8 @@ CommandResult Session::execute(const Command& cmd) {
 
 CommandResult Session::executeFromHost(const Command& cmd) {
     if (notifying_) return busy();
-    if (!std::holds_alternative<SetParam>(cmd.v) && !std::holds_alternative<SetSetting>(cmd.v)) {
+    const SetSlotOption* so = std::get_if<SetSlotOption>(&cmd.v);  // the "Slot n on" parameters
+    if (!std::holds_alternative<SetParam>(cmd.v) && !std::holds_alternative<SetSetting>(cmd.v) && !(so && so->option == SlotOption::Bypass)) {
         CommandResult r;
         r.ok = false;
         r.errors.push_back(makeDiagnostic(ErrorId::CmdBadDocument, 0, 1));

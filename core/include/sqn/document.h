@@ -38,6 +38,7 @@ struct SlotDoc {
     SlotId pitchSource = 0;
     int oversample = 0;  // Shaper only: 0 = automatic (the compiler picks, SPEC 1.0.5), 1, 2, 4, 8
     bool adaa = true;    // only has an effect in Shaper slots
+    bool bypass = false; // slot off: keeps its formula, acts as its neutral value (SPEC-formelsprache "Slot aus (Bypass)")
     bool operator==(const SlotDoc&) const = default;
 };
 

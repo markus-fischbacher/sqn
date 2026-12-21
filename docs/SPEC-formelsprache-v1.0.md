@@ -4,6 +4,10 @@
 
 **Version:** 1.1.1 (20.12.2026, freigegeben von Maxx am 20.12.2026). Die Sprachversion im Patch bleibt 1.
 
+### Änderungen in 1.1.2 (21.12.2026)
+
+Slot aus (Bypass), Wunsch von Maxx am 21.12.2026. Die Grammatik, alle Eingänge und alle Hashes bleiben: **kein bestehender Patch ändert sich**, weil ein Slot ohne das Feld `bypass` an ist. Neuer Abschnitt „Slot aus (Bypass)“ unten, neues optionales Slot-Feld `bypass` (SPEC-patchformat, ohne Versionssprung) und 8 neue Host-Parameter „Slot 1 On“ bis „Slot 8 On“ (hinten angehängt).
+
 ### Änderungen in 1.1.1 (20.12.2026)
 
 Modrad und Sustain-Pedal (Phase 2, Paket 15), entschieden von Maxx am 20.12.2026. Die Grammatik und alle bisherigen Eingänge ändern sich nicht: **kein bestehender Patch ändert sich, kein Hash ändert sich**. Ein Patch, der den neuen Namen nicht benutzt, klingt bitgleich wie vorher (ohne Pedal und ohne Rad im Spiel gibt es keinen neuen Rechenschritt, der eine Zahl ändert).
@@ -487,6 +491,31 @@ Regeln, damit IDs verlässlich bleiben:
 | `SQN-P031` | E124 | Ungültige Überabtastung |
 | `SQN-P032` | E125 | Delay-Speicher des Patches zu groß |
 | `SQN-P035` | neu | Note-Index-Slot liest `freq` oder einen anderen Slot (1.0.7) |
+
+### Slot aus (Bypass, 1.1.2)
+
+Jeder Slot lässt sich ausschalten, ohne seine Formel zu löschen. Ein ausgeschalteter Slot „ist nicht da“: Er liefert seinen **neutralen Wert**, und alle, die ihn lesen, sehen diesen Wert. **Warum ein neutraler Wert statt Stummschalten:** Ein ausgeschalteter Filter oder Shaper soll das Signal unverändert durchlassen, nicht schweigen. Würde „aus“ überall 0 liefern, wäre ein Patch mit ausgeschaltetem Amp stumm und ein ausgeschalteter Shaper ein Loch im Signalweg.
+
+**Entschieden (Maxx, 21.12.2026):** der neutrale Wert je Rolle, die kurze Überblendung und die abgeblendete Darstellung (Oberfläche).
+
+| Rolle | Neutraler Wert (ausgeschaltet) | Was ein Leser `sN` sieht |
+| --- | --- | --- |
+| Osc | trägt 0 bei (still) | 0 |
+| Pitch | 0 Halbtöne (reine Note, auch als Tonhöhen-Quelle eines Osc) | 0 |
+| Amp | 1 (Lautstärke unverändert) | 1 |
+| Filter | Signal läuft unverändert durch | 0 (Halbtöne) |
+| Shaper | y = x (das Signal, das in den Shaper läuft) | x |
+| Gate | 1 (offen) | 1 |
+| Note-Index | reine Note (Schritt 0) | 0 |
+
+**Regeln:**
+
+1. **Kein Klick (Entschieden, Maxx, 21.12.2026: kurze Überblendung).** Beim Umschalten geht der Slot in einer kurzen Überblendung zwischen „läuft“ und „neutral“ über. *Vorschlag, von Maxx zu bestätigen (21.12.2026): 8 ms, linear, ein Gewicht pro Slot und Sample.* Das Gewicht rechnet pro Sample, also hängt das Ergebnis nicht von der Blockgröße ab. Die Überblendung läuft im Audio-Thread ohne Sperre und ohne Speicheranforderung. Halten Stimmen noch einen älteren Patch fest (gehaltene Note), hören auch sie den Schalter.
+2. **Kosten (Vorschlag, von Maxx zu bestätigen, 21.12.2026).** Ein Slot, der den ganzen Block über aus ist, wird **nicht ausgewertet** (er kostet fast nichts), und die Kostenregel (Abschnitt „Rechenkosten und Stimmenzahl“) rechnet ihn nicht mit: Kostenanzeige und höchste Stimmenzahl sinken entsprechend. Zustand in diesem Slot (`integ`, `delay`, `smooth`, `hold`, Phase eines Osc) steht, solange er aus ist, und läuft beim Einschalten dort weiter. Ein Filter, der aus ist, setzt seinen Filterzustand auf 0.
+3. **Amp aus und das Ende einer Stimme (Vorschlag, von Maxx zu bestätigen, 21.12.2026).** Ein ausgeschalteter Amp verhält sich wie ein Patch ohne Amp-Slot: Nach dem Loslassen der Taste blendet die Stimme in 2 ms aus (wie heute ohne Amp), statt von der Amp-Hüllkurve beendet zu werden. Wird der Amp ausgeschaltet, während eine Stimme gerade ausklingt, endet sie ebenso. Warum: Mit dem neutralen Wert 1 würde sonst nichts je still, und die Stimme hinge 30 Sekunden.
+4. **Lesen (`sN`) und Knoten.** Ein Slot, der einen ausgeschalteten liest, bekommt den neutralen Wert der Tabelle. Ein Crossfade-Morph-Knoten liest ebenfalls den neutralen Wert. Ein Parameter-Morph rechnet die Formel von Slot A im Knoten selbst; sein Ergebnis ändert der Schalter von Slot A nicht (Vorschlag, von Maxx zu bestätigen, 21.12.2026).
+5. **Ausgeschaltet bleibt ausgeschaltet beim Verschieben.** Der Schalter gehört zum Slot (er wandert mit, auch bei Rollenwechsel), nicht zur Position.
+6. **Host-Parameter (Entschieden, Maxx, 21.12.2026):** „Slot 1 On“ bis „Slot 8 On“ (`slot1_on` bis `slot8_on`), je ein Schalter, Standard an, hinten an die eingefrorene Liste angehängt (nach den Effekten). **Zuordnung nach Position (s1 bis s8), nicht nach Slot-`id`.** Eine Position ohne Slot: der Parameter ist da und tut nichts. Beim Laden und Wechseln eines Patches nehmen die Parameter den Zustand des Patches an. Automation schaltet den Slot mit derselben Überblendung, innerhalb eines Blocks, ohne Sperre im Audio-Thread; sie landet wie andere Host-Werte nicht im Undo-Verlauf. Ein Schalter der Oberfläche meldet sich dem Host als Geste, damit Automation aufgenommen werden kann. MIDI-Lernen ist nicht nötig.
 
 ### Rechenkosten und Stimmenzahl
 

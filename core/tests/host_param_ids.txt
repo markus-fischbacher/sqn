@@ -98,3 +98,11 @@ fx_reverb_decay
 fx_reverb_damp
 fx_reverb_pre
 fx_reverb_qual
+slot1_on
+slot2_on
+slot3_on
+slot4_on
+slot5_on
+slot6_on
+slot7_on
+slot8_on

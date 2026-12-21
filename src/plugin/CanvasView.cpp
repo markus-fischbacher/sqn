@@ -1001,7 +1001,16 @@ void CanvasView::paint (juce::Graphics& g)
             if (e.kind != sqn::EdgeKind::Derived)
                 paintEdge (g, e, sel == Sel::Edge && e == selEdge);
         for (const auto& v : views)
+        {
+            // A bypassed slot (switched off) is drawn dimmed; its cables stay.
+            const int bi = v.node.kind == sqn::CanvasKind::Slot ? proc.session().document().slotIndex (v.node.id) : -1;
+            const bool off = bi >= 0 && proc.session().document().slots[static_cast<size_t> (bi)].bypass;
+            if (off)
+                g.beginTransparencyLayer (kBypassAlpha);
             paintNode (g, v, sel == Sel::Node && v.node.kind == selKind && v.node.id == selId);
+            if (off)
+                g.endTransparencyLayer();
+        }
         if (drag == Drag::Cable)
         {
             const auto* port = graph_.port (cableFrom);

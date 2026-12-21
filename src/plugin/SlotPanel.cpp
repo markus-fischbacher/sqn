@@ -274,6 +274,30 @@ void StatusDot::paintButton (juce::Graphics& g, bool highlighted, bool down)
     paintMark (g, getLocalBounds().toFloat().reduced (3.0f), state_, highlighted || down);
 }
 
+void PowerButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    if (hasKeyboardFocus (true))
+    {
+        g.setColour (col::accent());
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), theme().radiusControl, theme().borderWidth);
+    }
+    auto r = getLocalBounds().toFloat().reduced (5.0f);
+    const float side = juce::jmin (r.getWidth(), r.getHeight());
+    r = juce::Rectangle<float> (side, side).withCentre (r.getCentre());
+    const auto colour = on_ ? col::accent() : col::dim();
+    g.setColour (highlighted || down ? colour.brighter (0.25f) : colour);
+    const float stroke = juce::jmax (1.5f, side * 0.14f);
+    // The ring is open at the top (a gap of 60 degrees); the bar stands in the gap. Off: the ring only, thinner.
+    juce::Path ring;
+    const float gap = juce::MathConstants<float>::pi / 3.0f;
+    ring.addCentredArc (r.getCentreX(), r.getCentreY(), side * 0.5f - stroke * 0.5f, side * 0.5f - stroke * 0.5f, 0.0f, gap * 0.5f, juce::MathConstants<float>::twoPi - gap * 0.5f, true);
+    g.strokePath (ring, juce::PathStrokeType (on_ ? stroke : stroke * 0.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    if (on_)
+        g.drawLine (r.getCentreX(), r.getY(), r.getCentreX(), r.getCentreY(), stroke);
+    else
+        g.drawLine (r.getCentreX() - side * 0.22f, r.getCentreY(), r.getCentreX() + side * 0.22f, r.getCentreY(), stroke * 0.7f);  // a dash: off
+}
+
 void StatusDot::paintMark (juce::Graphics& g, juce::Rectangle<float> r, State state, bool lit)
 {
     const float side = juce::jmin (r.getWidth(), r.getHeight());
@@ -415,7 +439,15 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id,
         }
     };
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &dot, &role, &name, &up, &down, &remove, &formula, &curves, &pitchLabel, &pitch, &osLabel,
+    power.onClick = [this]
+    {
+        if (refreshing)
+            return;
+        flush();
+        run (sqn::SetSlotOption { id_, sqn::SlotOption::Bypass, power.isOn() ? 1 : 0 });  // on -> off and back, one undo step each
+    };
+
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &dot, &power, &role, &name, &up, &down, &remove, &formula, &curves, &pitchLabel, &pitch, &osLabel,
                                                                         &oversample, &adaa, &errorLabel, &help })
         addAndMakeVisible (c);
     applyTexts();
@@ -436,6 +468,7 @@ void SlotRow::applyTexts()
     oversample.addItem (juce::String::fromUTF8 ("4×"), 4);
     oversample.addItem (juce::String::fromUTF8 ("8×"), 5);
     up.setTooltip (tr (Text::slot_up));
+    power.setTooltip (tr (power.isOn() ? Text::slot_bypass_on_tooltip : Text::slot_bypass_off_tooltip));
     down.setTooltip (tr (Text::slot_down));
     remove.setTooltip (tr (Text::slot_remove));
     pitchLabel.setText (tr (Text::slot_pitch_from), juce::dontSendNotification);
@@ -514,6 +547,12 @@ void SlotRow::refresh()
             formula.setCaretPosition (juce::jmin (caret, text.length()));
         }
     }
+    power.setOn (! s.bypass);
+    power.setTooltip (tr (s.bypass ? Text::slot_bypass_off_tooltip : Text::slot_bypass_on_tooltip));
+    // A switched-off slot keeps its formula; header and formula are drawn dimmed (the switch and the row buttons stay readable).
+    const float alpha = s.bypass ? kBypassAlpha + 0.1f : 1.0f;
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &role, &name, &formula, &curves, &pitchLabel, &pitch, &osLabel, &oversample, &adaa })
+        c->setAlpha (alpha);
     up.setEnabled (idx > 0);
     down.setEnabled (idx + 1 < static_cast<int> (d.slots.size()));
 
@@ -598,6 +637,7 @@ void SlotRow::resized()
     auto top = r.removeFromTop (26);
     index.setBounds (top.removeFromLeft (34));
     dot.setBounds (top.removeFromLeft (24));
+    power.setBounds (top.removeFromLeft (26));  // 26 x 26: above the 18 pt minimum, also in the narrowest window
     top.removeFromLeft (4);
     role.setBounds (top.removeFromLeft (140));
     top.removeFromLeft (8);

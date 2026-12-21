@@ -153,3 +153,19 @@ Die Tests in `sqn_ui_tests` prüfen Maße, Zoom und gespeicherte Werte und rende
 | 9.13 | Standalone-App: Fenster verschieben und vergrößern, beenden, starten; dann Monitor abziehen, den das Fenster zuletzt hatte, und starten | Position und Größe wie zuletzt; ohne den Monitor liegt das Fenster vollständig auf dem vorhandenen | | |
 | 9.14 | Alle Ansichten bei 800×500 und Zoom 200 % auf einem Retina-Monitor durchsehen: Klang, Regler, Morph, Funktionen, Effekte, Canvas, Hilfe, Vervollständigung, Vorlagenwahl (neue Instanz), App-Leiste und Klaviatur | Nichts abgeschnitten oder überlappend, Canvas und Kurven scharf, Texte lesbar | | |
 | 9.15 | Alle drei Themes bei 150 % (Leuchten voll) | Leuchten scharf und ohne Rand-Artefakte; Industrial ohne Leuchten | | |
+
+## 10. Slot an/aus (Bypass)
+
+Schalter in der Kopfzeile jedes Slots und die Host-Parameter „Slot 1 On“ bis „Slot 8 On“. Die Tests in `sqn_bypass_tests`, `sqn_ui_tests` und `sqn_host_tests` prüfen Werte, Überblendung, Maße und die Parameter; von Hand bleiben Gehör, Zeigerführung und die Host-Automation.
+
+| Nr | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 10.1 | Experte-Ansicht, Preset „Pad“, Taste halten, den Schalter des Osc-Slots aus- und einschalten | Der Klang blendet in wenigen Millisekunden aus und ein, **kein Klick**; Kopfzeile, Formel und Kurve des Slots sind abgeblendet, die Formel bleibt | | |
+| 10.2 | Nacheinander Filter-, Shaper-, Gate-, Pitch- und Amp-Slot ausschalten (Taste gehalten) | Filter: Signal ungefiltert; Shaper: kein Verzerren; Gate: keine Gate-Hüllkurve; Pitch: reine Note; Amp: konstante Lautstärke; immer ohne Klick | | |
+| 10.3 | Amp ausschalten, Taste loslassen | Die Stimme endet nach ein paar Millisekunden (wie ein Patch ohne Amp), nichts hängt | | |
+| 10.4 | Strg/Cmd+Z und Umschalt+Strg/Cmd+Z nach dem Umschalten | Ein Schritt macht den Schalter rückgängig, ein Schritt stellt ihn wieder her | | |
+| 10.5 | Fenster auf 800×500: der Schalter ist in jedem Slot sichtbar und gut zu treffen; Tooltip nennt den Zustand | Nichts verdeckt oder abgeschnitten | | |
+| 10.6 | Canvas: Slot ausschalten | Knoten abgeblendet, Kabel bleiben | | |
+| 10.7 | Live (VST3): „Slot 1 On“ in der Parameterliste suchen (nach „Effekt“-Reglern, 100 bis 107), automatisieren und abspielen | Schalter schaltet mit Überblendung; Schalten in der Oberfläche wird als Automation aufgenommen | | |
+| 10.8 | Patch mit ausgeschaltetem Slot speichern, Projekt neu laden; einen anderen Patch laden | „Slot n On“ zeigt jeweils den Zustand des Patches, kein Undo-Eintrag durch die Parameter | | |
+| 10.9 | Logic (AU): dieselbe Parameterliste, „Slot 1 On“ bis „Slot 8 On“ am Ende | Namen und Reihenfolge stimmen, Schalter lässt sich automatisieren | | |

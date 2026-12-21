@@ -70,6 +70,20 @@ private:
     State state_ = State::Ok;
 };
 
+// The on/off switch of a slot (bypass): a power symbol, bright ring and bar while the slot is on, dim while it is off. The state is
+// also in the shape (a closed ring with a bar vs. a ring broken open with a gap), not only in the colour.
+class PowerButton : public juce::Button
+{
+public:
+    PowerButton() : juce::Button ({}) { setClickingTogglesState (false); }
+    void setOn (bool on) { if (on != on_) { on_ = on; repaint(); } }
+    bool isOn() const { return on_; }
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    bool on_ = true;
+};
+
 class SlotRow : public juce::Component, private juce::Timer
 {
 public:
@@ -88,6 +102,8 @@ public:
     std::string helpFile() const { return hasError ? sqn::helpPageFile (shownError) : std::string(); }  // tests: the page behind the "Hilfe" button
     bool helpVisible() const { return help.isVisible(); }
     StatusDot& statusDot() { return dot; }  // tests
+    PowerButton& powerButton() { return power; }  // tests
+    bool shownDimmed() const { return formula.getAlpha() < 1.0f; }  // tests: the slot is switched off, the row is drawn dimmed
     CurveView& curveView() { return curves; }
     void resized() override;
     void paint (juce::Graphics&) override;
@@ -121,6 +137,7 @@ private:
 
     juce::Label index;
     StatusDot dot;
+    PowerButton power;
     NoWheelComboBox role, pitch, oversample;
     juce::TextEditor name;
     juce::TextButton up { juce::CharPointer_UTF8 ("\xe2\x96\xb2") }, down { juce::CharPointer_UTF8 ("\xe2\x96\xbc") },

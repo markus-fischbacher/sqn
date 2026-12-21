@@ -302,7 +302,7 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
             ps.push_back (q);
     std::printf ("  parameters: %d (of %d reported)\n", (int) ps.size(), first->getParameters().size());
     // VST3 (JUCE) appends 2080 emulated MIDI controller parameters (pitch bend reaches the plug-in through them in Live and others);
-    // they come after ours, so the DAW order of our 99 is unchanged.
+    // they come after ours, so the DAW order of our 107 is unchanged.
     CHECK (ps.size() >= frozen.size());
     if (ps.size() > frozen.size())
         std::printf ("  (+%d extra parameters after ours, first: '%s')\n", (int) (ps.size() - frozen.size()), ps[frozen.size()]->getName (64).toRawUTF8());
@@ -689,7 +689,7 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
             if (! q->getName (64).equalsIgnoreCase ("Bypass"))
                 ps2.push_back (q);
         const size_t firstFx = idx ("fx_chorus_on");
-        CHECK (firstFx == 80 && ps2.size() >= 99);
+        CHECK (firstFx == 80 && ps2.size() >= 107);
         for (int i = 0; i < sqn::kFxCount && firstFx + (size_t) i < ps2.size(); ++i)
         {
             const auto& fi = sqn::fxInfo (static_cast<sqn::Fx> (i));
@@ -720,6 +720,30 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         g.setParam (idx ("fx_reverb_on"), 0.0f);
         g.run (512, 512);
         CHECK (g.p->getTailLengthSeconds() == 0.0);
+
+        // Slot switches ("Slot n On", by position): boolean, default on; automation bypasses within one block (crossfade 8 ms).
+        for (int i = 0; i < sqn::kNumSlots; ++i)
+        {
+            auto* q = ps2[idx (("slot" + std::to_string (i + 1) + "_on").c_str())];
+            CHECKM (q->getName (64) == juce::String ("Slot ") + juce::String (i + 1) + " On", "slot switch %d is named '%s'", i, q->getName (64).toRawUTF8());
+            CHECK (q->getNumSteps() == 2 && q->getDefaultValue() == 1.0f && q->getValue() == 1.0f);
+            CHECK (q->getText (0.0f, 16) == "Off" && q->getText (1.0f, 16) == "On");
+        }
+        {
+            auto g = makeRig (t, 48000.0);
+            g.note (0, 48000 * 3, 57);
+            g.run (4096, 512);
+            CHECK (stats (g.l, g.r, 2048, 4096).peak > 0.01f);
+            for (int i = 0; i < sqn::kNumSlots; ++i)
+                g.setParam (idx (("slot" + std::to_string (i + 1) + "_on").c_str()), 0.0f);
+            g.run (512, 512);
+            const auto off = stats (g.l, g.r, 4096 + 384, 4096 + 512);  // the fade takes 8 ms = 384 samples, the first block already runs it
+            CHECK (off.finite && off.peak < 1.0e-3f);
+            for (int i = 0; i < sqn::kNumSlots; ++i)
+                g.setParam (idx (("slot" + std::to_string (i + 1) + "_on").c_str()), 1.0f);
+            g.run (2048, 512);
+            CHECK (stats (g.l, g.r, 4608 + 1024, 4608 + 2048).peak > 0.01f);
+        }
 
         // The reverb rings on after the note ends; without it the output is silent then.
         auto render = [&] (bool fx, int block, double sr)
@@ -790,7 +814,7 @@ int main (int argc, char** argv)
         for (std::string line; std::getline (in, line);)
             if (! line.empty() && line[0] != '#') frozen.push_back (line);
     }
-    CHECK (frozen.size() == 99);  // 8 macros, 2 XY, 2 fixed, 64 knobs, 4 morph positions (appended in 1.1.0), 19 effect controls (appended in 1.2.0)
+    CHECK (frozen.size() == 107);  // 8 macros, 2 XY, 2 fixed, 64 knobs, 4 morph positions (appended in 1.1.0), 19 effect controls (appended in 1.2.0), 8 slot switches (appended with the slot bypass)
 
     juce::AudioPluginFormatManager fm;
     fm.addFormat (std::make_unique<juce::VST3PluginFormat>());

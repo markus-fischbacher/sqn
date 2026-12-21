@@ -1055,6 +1055,14 @@
   "de": "Weniger Aliasing bei tanh und clamp",
   "en": "Less aliasing for tanh and clamp"
  },
+ "slot.bypass_off_tooltip": {
+  "de": "Slot ist aus (Bypass): Die Formel bleibt erhalten, der Slot wirkt wie nicht da. Klicken schaltet ihn wieder ein.",
+  "en": "Slot is off (bypass): the formula is kept, the slot acts as if it were not there. Click to switch it on."
+ },
+ "slot.bypass_on_tooltip": {
+  "de": "Slot ist an. Klicken schaltet ihn aus (Bypass), ohne die Formel zu löschen.",
+  "en": "Slot is on. Click to switch it off (bypass) without deleting the formula."
+ },
  "slot.down": {
   "de": "Slot nach unten",
   "en": "Move slot down"

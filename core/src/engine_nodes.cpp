@@ -262,6 +262,11 @@ void Synth::ensureSlot(Voice& v, int s, int n) {
         slotState_[static_cast<size_t>(s)] = 2;
         return;
     }
+    if (bypassFull_[static_cast<size_t>(s)] && p.slotMode[static_cast<size_t>(s)] != SlotMode::ParamOnly) {
+        fillNeutral(v, s, n);  // bypassed: not run, it reads its neutral value
+        slotState_[static_cast<size_t>(s)] = 2;
+        return;
+    }
     const int pitchSrc = cs.role == Role::Osc ? cs.pitchSource : -1;  // only an Osc slot has a pitch source (the field is ignored otherwise)
     if (pitchSrc >= 0) ensureSlot(v, pitchSrc, n);
     const float* pitch = pitchSrc >= 0 ? buf(slotOut_, pitchSrc) : nullptr;
@@ -343,6 +348,55 @@ void Synth::ensureSlot(Voice& v, int s, int n) {
         }
     }
     slotState_[static_cast<size_t>(s)] = 2;
+    if (!bypassNone_[static_cast<size_t>(s)] && p.slotMode[static_cast<size_t>(s)] != SlotMode::ParamOnly) blendNeutral(v, s, n);  // fading in or out of bypass
+}
+
+// Neutral value of a bypassed slot (SPEC-formelsprache "Slot aus (Bypass)"): Osc 0, Pitch 0 semitones, Amp 1, Filter 0 semitones
+// (the filter stage itself is crossfaded in renderVoice), Gate 1 (open), Note-Index 0 (plain note). A Shaper passes `x` (below).
+static float neutralConstant(Role r) { return r == Role::Amp || r == Role::Gate ? 1.0f : 0.0f; }
+
+// The slot is bypassed for the whole chunk: its output is the neutral value, nothing is evaluated. A control-rate slot also gives
+// its tick values (read by other control-rate slots) and keeps its ramp at the neutral value, so that switching on starts from it.
+void Synth::fillNeutral(Voice& v, int s, int n) {
+    const CompiledSlot& cs = v.patch->slots[static_cast<size_t>(s)];
+    float* out = buf(slotOut_, s);
+    if (cs.role == Role::Shaper && cs.xSource >= 0) {
+        ensureSlot(v, cs.xSource, n);
+        std::memcpy(out, buf(slotOut_, cs.xSource), sizeof(float) * static_cast<size_t>(n));
+        return;
+    }
+    const float c = neutralConstant(cs.role);
+    std::fill(out, out + n, c);
+    if (!cs.audioRate) {
+        float* vals = buf(tickVals_, s);
+        std::fill(vals, vals + numTicks_, c);
+        v.ctrlCur[static_cast<size_t>(s)] = v.ctrlTarget[static_cast<size_t>(s)] = c;
+        v.ctrlStep[static_cast<size_t>(s)] = 0.0f;
+        if (numTicks_ > 0) firstTick_ = false;  // the slot counts as run (same as a formula that gives the neutral value)
+    }
+}
+
+// The slot has run while its weight w moves between 0 and 1 (or was skipped by Sleepable): output = out + w * (neutral - out).
+void Synth::blendNeutral(Voice& v, int s, int n) {
+    const CompiledSlot& cs = v.patch->slots[static_cast<size_t>(s)];
+    float* out = buf(slotOut_, s);
+    const float* w = buf(bypassBufs_, s);
+    if (cs.role == Role::Shaper) {
+        if (cs.xSource < 0) {
+            for (int i = 0; i < n; ++i) out[i] -= w[i] * out[i];
+        } else {
+            ensureSlot(v, cs.xSource, n);
+            const float* x = buf(slotOut_, cs.xSource);
+            for (int i = 0; i < n; ++i) out[i] += w[i] * (x[i] - out[i]);
+        }
+        return;
+    }
+    const float c = neutralConstant(cs.role);
+    for (int i = 0; i < n; ++i) out[i] += w[i] * (c - out[i]);
+    if (!cs.audioRate) {
+        float* vals = buf(tickVals_, s);
+        for (int k = 0; k < numTicks_; ++k) vals[k] += w[tickPos_[k]] * (c - vals[k]);
+    }
 }
 
 // A slot that runs: its phase (Osc), then its program.

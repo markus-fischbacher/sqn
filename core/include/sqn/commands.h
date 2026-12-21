@@ -29,8 +29,8 @@ struct RemoveSlot { SlotId slot = 0; };  // also removes the slot's bindings
 struct MoveSlot { SlotId slot = 0; int toIndex = 0; };  // index in the row after the move
 struct SetFormula { SlotId slot = 0; std::string text; };  // errors in the text do not make this invalid
 struct SetRole { SlotId slot = 0; Role role = Role::Osc; };  // clears the slot's own options that no longer fit
-enum class SlotOption : uint8_t { PitchSource, Oversample, Adaa };
-struct SetSlotOption { SlotId slot = 0; SlotOption option = SlotOption::Oversample; int value = 0; };  // PitchSource: SlotId or 0
+enum class SlotOption : uint8_t { PitchSource, Oversample, Adaa, Bypass };
+struct SetSlotOption { SlotId slot = 0; SlotOption option = SlotOption::Oversample; int value = 0; };  // PitchSource: SlotId or 0; Bypass: 1 = slot off, 0 = on
 struct SetSlotName { SlotId slot = 0; std::string name; };
 
 // Morph: the position of morph node `index` (0 = morph1), XyX/XyY: the pad position (index 0). All three run from 0 to 1 like macros.

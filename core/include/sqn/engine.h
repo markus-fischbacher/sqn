@@ -96,6 +96,8 @@ struct SlotDef {
     // `sr` inside the slot is the rate after oversampling.
     int oversample = 0;
     bool adaa = true;
+    // Bypass (mute): the slot keeps its formula but acts as its neutral value (SPEC-formelsprache "Slot aus (Bypass)"). Not run, not counted in the cost.
+    bool bypass = false;
 };
 
 // Morph nodes and the XY pad belong to the patch, not to a slot (SPEC "Morph-Knoten und XY-Pad (1.1.0)"). A node reads
@@ -151,6 +153,7 @@ struct CompiledSlot {
     bool audioRate = true;
     int pitchSource = -1;  // Osc slots: Pitch slot index or -1
     int osLog2 = 0;        // oversampling factor 2^osLog2 (Shaper slots), after the automatic choice
+    int xSource = -1;      // Shaper slots: the slot whose output is `x` (nearest audio-rate slot below), -1 = none
     bool osAuto = false;   // the factor was chosen by the compiler, not set in the slot
     Program program;
 };
@@ -213,6 +216,7 @@ struct Patch {
     float filterResonance = 0.2f;
     FilterType filterType = FilterType::LowPass;
     int scale = 0, scaleRoot = 0;
+    uint32_t bypassMask = 0;  // bit s: slot s is bypassed (SlotDef::bypass). The Synth fades to this mask; the cost rule skips these slots.
     int ampSlot = -1, filterSlot = -1, gateSlot = -1, signalSlot = -1, noteSlot = -1;
     std::vector<uint8_t> uniformInputs;  // note, vel, freq, sr, knobs, macros read by any slot
     int instructionCount = 0;
@@ -333,6 +337,19 @@ public:
     void setCostLimit(bool on) { costLimitSet_.store(on, std::memory_order_relaxed); }
     // The voice limit in force: min(polyphony, cost limit of the current patch). Message thread reads are racy, use for display.
     int effectivePolyphony() const { return effectivePoly(); }
+    // Slot bypass (mask: bit s = slot s off). Without a call, the Synth follows the bypassMask of the newest patch it picked up. The
+    // Session sets it with every publish: then a held note, which keeps the old patch alive, still hears a toggle (a fade of
+    // about 8 ms per slot, SPEC-formelsprache "Slot aus (Bypass)"). Safe from any thread, taken over at the start of process().
+    void setSlotBypass(uint32_t mask) {
+        bypassMaskSet_.store(mask, std::memory_order_relaxed);
+        bypassValid_.store(true, std::memory_order_release);
+    }
+    // One slot (host automation of "Slot n on": off = bypassed). Needs a mask set before (the Session does it); lock-free.
+    void setSlotBypassBit(int slot, bool off) {
+        if (slot < 0 || slot >= kNumSlots) return;
+        if (off) bypassMaskSet_.fetch_or(1u << slot, std::memory_order_relaxed);
+        else bypassMaskSet_.fetch_and(~(1u << slot), std::memory_order_relaxed);
+    }
     void setEvalMode(EvalMode m) { mode_ = m; }
     void setMath(MathKind m) { math_ = m; }
     // Live values of k1..k64 and m1..m8 (the fast path, no recompile). Safe from any thread (atomics); the audio thread
@@ -449,6 +466,10 @@ private:
     void renderChunk(float* left, float* right, int n);
     void renderVoice(Voice& v, int n);
     void runOversampled(Voice& v, int unit, int n, float* out);
+    // Slot bypass (see bypassTarget_): per-chunk fade weights and the neutral value of a bypassed slot.
+    void bypassChunk(int n);
+    void fillNeutral(Voice& v, int s, int n);
+    void blendNeutral(Voice& v, int s, int n);
     void computePhase(Voice& v, int slot, int n, const float* pitch, const double* wake = nullptr);
     // Morph nodes (engine_nodes.cpp): per chunk and voice. All lazy: a unit runs when something reads it.
     void nodesBegin(Voice& v, int n);
@@ -521,6 +542,17 @@ private:
     std::array<float, 2> xy_{};
     double posCoef_ = 0.002;  // smoothing coefficient 1 - exp(-1 / (0.010 * sr)), per output sample
 
+    // Slot bypass: the mask of the newest patch is the target, a per-slot weight 0 (running) .. 1 (bypassed) fades to it in
+    // about 8 ms, one value per sample (so the result does not depend on how process() is split). The weights are global, so
+    // voices that still play an older patch fade too. bypassFull_ = weight 1 for the whole chunk (the slot is skipped).
+    static constexpr double kBypassFadeSeconds = 0.008;
+    uint32_t bypassTarget_ = 0;
+    std::atomic<uint32_t> bypassMaskSet_{0};
+    std::atomic<bool> bypassValid_{false};  // false: not set (use the patch's mask)
+    std::array<double, kNumSlots> bypassCur_{};
+    double bypassStep_ = 1.0 / (kBypassFadeSeconds * 48000.0);
+    std::array<bool, kNumSlots> bypassFull_{}, bypassNone_{};
+    std::vector<float> bypassBufs_;  // kNumSlots blocks: the weight of each slot per sample of the chunk
     Patch* current_ = nullptr;
     Patch* previous_ = nullptr;  // still used by voices that started before a swap
     Patch* incoming_ = nullptr;  // waiting until previous_ is free

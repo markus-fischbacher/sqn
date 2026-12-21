@@ -251,6 +251,7 @@ PatchDef toPatchDef(const Document& d) {
         sd.pitchSource = s.pitchSource == 0 ? -1 : d.slotIndex(s.pitchSource);
         sd.oversample = s.oversample;
         sd.adaa = s.adaa;
+        sd.bypass = s.bypass;
         p.slots.push_back(std::move(sd));
     }
     for (size_t i = 0; i < p.knobs.size(); ++i) p.knobs[i] = d.knobs[i].value;
@@ -307,6 +308,7 @@ Document fromPatchDef(const PatchDef& p) {
         s.formula = p.slots[i].formula;
         s.oversample = p.slots[i].oversample;
         s.adaa = p.slots[i].adaa;
+        s.bypass = p.slots[i].bypass;
         d.slots.push_back(std::move(s));
     }
     for (size_t i = 0; i < p.slots.size(); ++i) {

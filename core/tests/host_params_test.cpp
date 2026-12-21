@@ -56,12 +56,20 @@ int main() {
     }
     CHECK(macros == kNumMacros && knobs == kNumKnobs && morphs == kNumMorphs);
     // The effects (1.2.0) come after the morph positions (also appended at the end of the frozen list), all of them, in the order of Fx.
-    CHECK(specs.size() > static_cast<size_t>(kFxCount) && specs[specs.size() - kFxCount - 1].id == "morph4" && specs[specs.size() - kFxCount - kNumMorphs].id == "morph1");
+    // (the 8 slot switches come last)
+    const size_t fxEnd = specs.size() - static_cast<size_t>(kNumSlots);
+    CHECK(fxEnd > static_cast<size_t>(kFxCount) && specs[fxEnd - kFxCount - 1].id == "morph4" && specs[fxEnd - kFxCount - kNumMorphs].id == "morph1");
     for (int i = 0; i < kFxCount; ++i) {
-        const HostParamSpec& s = specs[specs.size() - static_cast<size_t>(kFxCount) + static_cast<size_t>(i)];
+        const HostParamSpec& s = specs[fxEnd - static_cast<size_t>(kFxCount) + static_cast<size_t>(i)];
         CHECK(s.kind == HostParamKind::Effect && s.index == static_cast<int>(settingOf(static_cast<Fx>(i))) && s.id == fxInfo(static_cast<Fx>(i)).hostId);
     }
-    CHECK(specs.size() == 8 + 2 + 2 + 64 + 4 + 19);
+    CHECK(specs.size() == 8 + 2 + 2 + 64 + 4 + 19 + 8);
+    // The slot switches (slot bypass) are appended after the effects: "Slot 1 On" .. "Slot 8 On", by position.
+    for (int i = 0; i < kNumSlots; ++i) {
+        const HostParamSpec& s = specs[specs.size() - static_cast<size_t>(kNumSlots) + static_cast<size_t>(i)];
+        CHECK(s.kind == HostParamKind::SlotOn && s.index == i && s.id == "slot" + std::to_string(i + 1) + "_on" && s.defaultName == "Slot " + std::to_string(i + 1) + " On");
+    }
+    CHECK(specs[specs.size() - kNumSlots - 1].id == "fx_reverb_qual");
 
     // Fixed settings map linearly onto their range.
     CHECK(settingFromNorm(Setting::GlideTime, 0.0f) == settingInfo(Setting::GlideTime).min);

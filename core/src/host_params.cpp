@@ -18,6 +18,7 @@ const std::vector<HostParamSpec>& hostParamSpecs() {
             const FxInfo& f = fxInfo(static_cast<Fx>(i));
             v.push_back({f.hostId, f.hostName, HostParamKind::Effect, static_cast<int>(settingOf(static_cast<Fx>(i)))});
         }
+        for (int i = 0; i < kNumSlots; ++i) v.push_back({"slot" + std::to_string(i + 1) + "_on", "Slot " + std::to_string(i + 1) + " On", HostParamKind::SlotOn, i});
         for (size_t i = 0; i < v.size(); ++i) v[i].version = static_cast<int>(i) + 1;
         return v;
     }();

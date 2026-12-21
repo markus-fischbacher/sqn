@@ -3114,6 +3114,109 @@ float runBlocks (SqnProcessor& proc, int blocks, int skip = 0)
     return count > 0 ? static_cast<float> (std::sqrt (sum / count)) : 0.0f;
 }
 
+// ---- Panic: header button in plug-in and app (both layouts), what it silences, Esc in the app only, the SQN-P040 hint.
+void setAmpFormula (SqnProcessor& proc, const char* formula)
+{
+    for (const auto& sl : proc.session().document().slots)
+        if (sl.role == sqn::Role::Amp)
+            CHECK (proc.execute (sqn::SetFormula { sl.id, formula }).ok);
+}
+
+void panicTests()
+{
+    // The button: present, in the header, big enough, no overlap with the other header controls, at both window sizes.
+    for (const auto size : { std::pair<int, int> (960, 600), std::pair<int, int> (800, 500) })
+    {
+        SqnProcessor proc;
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.setSize (size.first, size.second);
+        auto& b = ed.panicButtonForTest();
+        CHECKM (b.isVisible() && ! b.getBounds().isEmpty(), "panic button visible at %dx%d", size.first, size.second);
+        CHECK (ed.getLocalBounds().withHeight (48).contains (b.getBounds()));
+        CHECK (b.getWidth() >= 18 && b.getHeight() >= 18);
+        CHECK (dynamic_cast<juce::SettableTooltipClient&> (b).getTooltip() == ui::tr (ui::Text::header_panic_tooltip));
+        CHECK (ed.compactLayout() == (size.first < 960 || size.second < 600));
+        CHECK (b.getButtonText().isEmpty());  // the symbol below 1100 points wide, the word above
+        for (auto* k : ed.getChildren())
+            if (k != &b && k->isVisible() && k->getY() < 48 && k->getBottom() <= 48 && dynamic_cast<juce::Label*> (k) == nullptr)
+                CHECKM (! k->getBounds().intersects (b.getBounds()), "panic overlaps %s", describe (k).toRawUTF8());
+        shotAt (ed, "panic-header-" + std::to_string (size.first), 1.0f);
+    }
+
+    {
+        SqnProcessor proc;
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.setSize (1200, 700);
+        CHECK (ed.panicButtonForTest().getButtonText() == ui::tr (ui::Text::header_panic) && ed.panicButtonForTest().getWidth() >= 60);
+    }
+
+    // Plug-in: Panic silences a note that never ends (Amp `1`), also with a reverb tail and the pedal held; no Esc shortcut.
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        setAmpFormula (proc, "1");
+        CHECK (proc.execute (sqn::SetSetting { sqn::Setting::ReverbOn, 1.0 }).ok);
+        CHECK (proc.execute (sqn::SetSetting { sqn::Setting::ReverbMix, 0.6 }).ok);
+        CHECK (proc.execute (sqn::SetSetting { sqn::Setting::ReverbDecay, 6.0 }).ok);
+        ed.refreshNow();
+        // the hint of the cause
+        CHECK (ed.statusText().contains ("SQN-P040") && ed.helpButtonVisible() && ed.statusHelpFile().find ("SQN-P040") != std::string::npos);
+        CHECK (! ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));  // no shortcut in the plug-in
+        {
+            juce::AudioBuffer<float> buf (2, 256);
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60, 0.0f), 100);
+            proc.processBlock (buf, midi);
+        }
+        CHECK (runBlocks (proc, 100) > 0.01f);  // released, still sounding
+        ed.panicButtonForTest().onClick();
+        runBlocks (proc, 40);  // 0.2 s: voices 2 ms, effects 30 ms, then the output stage settles
+        CHECK (runBlocks (proc, 100) < 1.0e-4f);
+        // a normal patch is not warned about
+        setAmpFormula (proc, "gate + (1 - gate) * exp(-t_off * 8)");
+        ed.refreshNow();
+        CHECK (! ed.statusText().contains ("SQN-P040"));
+    }
+
+    // App: Esc is Panic (not with a text field focused), held keys are released and do not restart.
+    {
+        SqnProcessor proc;
+        proc.setAppMode (true);
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        setAmpFormula (proc, "1");
+        auto& keys = *ed.appKeyboard();
+        keys.isDown = [] (int) { return true; };
+        CHECK (keys.keyDown ('a') && keys.state().isNoteOn (1, 60));
+        keys.setSustain (true);
+        pump (60);
+        CHECK (runBlocks (proc, 60, 20) > 0.001f);
+        CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+        CHECK (! keys.state().isNoteOn (1, 60) && ! keys.sustain());
+        pump (60);
+        runBlocks (proc, 40);
+        CHECK (runBlocks (proc, 100) < 1.0e-4f);
+        keys.keyUp ('a');
+        CHECK (runBlocks (proc, 100) < 1.0e-4f);  // the key going up later does not bring anything back
+        // the keys still play afterwards
+        CHECK (keys.keyDown ('s'));
+        pump (60);
+        CHECK (runBlocks (proc, 60, 20) > 0.001f);
+        keys.keyUp ('s');
+        // the button does the same
+        ed.panicButtonForTest().onClick();
+        pump (60);
+        runBlocks (proc, 40);
+        CHECK (runBlocks (proc, 100) < 1.0e-4f);
+    }
+}
+
 void appTests()
 {
     std::printf ("ui tests: standalone app\n");
@@ -3606,6 +3709,7 @@ int main (int argc, char** argv)
     themeTests (root);
     languageTests();
     appTests();
+    panicTests();
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
 #endif

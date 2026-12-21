@@ -42,7 +42,7 @@ public:
 class HeaderButton : public juce::TextButton
 {
 public:
-    enum class Icon { Undo, Redo, Reference, Theme };
+    enum class Icon { Undo, Redo, Reference, Theme, Panic };
     explicit HeaderButton (Icon i) : icon (i) {}
     void setIconMode (bool on) { if (iconMode != on) { iconMode = on; repaint(); } }
     bool iconMode_() const { return iconMode; }
@@ -164,7 +164,9 @@ public:
     void saveWindowSize();                             // writes the logical size to the user settings now (otherwise a moment after the last change)
     std::function<void (float)> onZoomApplied;         // the standalone app's window follows the zoom
     juce::String zoomButtonText() const { return zoomButton.getButtonText(); }
-    juce::Button& headerButton (int i) { return i == 0 ? static_cast<juce::Button&> (undoButton) : i == 1 ? static_cast<juce::Button&> (redoButton) : i == 2 ? static_cast<juce::Button&> (referenceButton) : static_cast<juce::Button&> (themeButton); }
+    juce::Button& headerButton (int i) { return i == 0 ? static_cast<juce::Button&> (undoButton) : i == 1 ? static_cast<juce::Button&> (redoButton) : i == 2 ? static_cast<juce::Button&> (referenceButton) : i == 3 ? static_cast<juce::Button&> (themeButton) : static_cast<juce::Button&> (panicButton); }
+    juce::Button& panicButtonForTest() { return panicButton; }
+    void panic();  // the Panic button and (standalone app) Esc: all notes and effect tails stop at once
     juce::String referenceMenuFirstText() { const auto m = buildReferenceMenu(); juce::PopupMenu::MenuItemIterator it (m); return it.next() ? it.getItem().text : juce::String(); }  // tests
     juce::String themeButtonText() const { return themeButton.getButtonText(); }
     bool statusHelpVisible() const { return helpButton.isVisible(); }
@@ -228,7 +230,7 @@ private:
     juce::Label title, subtitle, status, cost;
     juce::TextButton presetButton, zoomButton, helpButton;
     ui::HeaderButton undoButton { ui::HeaderButton::Icon::Undo }, redoButton { ui::HeaderButton::Icon::Redo },
-        referenceButton { ui::HeaderButton::Icon::Reference }, themeButton { ui::HeaderButton::Icon::Theme };
+        referenceButton { ui::HeaderButton::Icon::Reference }, themeButton { ui::HeaderButton::Icon::Theme }, panicButton { ui::HeaderButton::Icon::Panic };
     ui::GearButton settingsButton;
     ui::SettingControl master;
     ui::MeterBar meter;

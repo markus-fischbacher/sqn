@@ -735,6 +735,18 @@
   "de": "Wiederholen (Umschalt+Cmd/Strg+Z)",
   "en": "Redo (Shift+Cmd/Ctrl+Z)"
  },
+ "header.panic": {
+  "de": "Panik",
+  "en": "Panic"
+ },
+ "header.panic_done": {
+  "de": "Panik: alle Noten und Effekt-Schwänze gestoppt.",
+  "en": "Panic: all notes and effect tails stopped."
+ },
+ "header.panic_tooltip": {
+  "de": "Panik: stoppt sofort alle Noten und alle Effekt-Schwänze (Hall, Delay, Chorus). Hilft, wenn Noten hängen bleiben. Im Standalone auch mit Esc.",
+  "en": "Panic: stops all notes and all effect tails (reverb, delay, chorus) at once. Helps when notes get stuck. In the standalone app also with Esc."
+ },
  "header.reference": {
   "de": "Referenz",
   "en": "Reference"

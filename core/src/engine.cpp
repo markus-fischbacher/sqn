@@ -680,6 +680,13 @@ void Synth::applySettings() {
     for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMorphs; ++i) morphs_[uz(i)] = morphSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < 2; ++i) xy_[uz(i)] = xySet_[uz(i)].load(std::memory_order_relaxed);
+    const uint32_t panicGen = panicReq_.load(std::memory_order_acquire);
+    if (panicGen != panicSeen_) {  // Panic: voices yield (2 ms), the effects output fades out and the effects are cleared afterwards
+        panicSeen_ = panicGen;
+        handleAllSoundOff();
+        panicTotal_ = std::max(1, static_cast<int>(0.03 * sampleRate_));
+        panicLeft_ = panicTotal_;
+    }
     const uint32_t swapGen = fxSwapGen_.load(std::memory_order_acquire);  // read before the values: a new generation means all values are new
     const bool patchSwap = swapGen != fxSwapSeen_;
     fxSwapSeen_ = swapGen;
@@ -1202,6 +1209,18 @@ void Synth::renderChunk(float* left, float* right, int n) {
     // Effects on the voice mix (nothing happens while all are off). The tail goes on after the notes end, so it lives here and
     // not in the voices.
     fx_.process(mixL_.data(), mixR_.data(), n);
+    if (panicLeft_ > 0) {  // Panic: linear fade of everything that comes out of the effects, then clear their buffers
+        const int m = std::min(n, panicLeft_);
+        const float inv = 1.0f / static_cast<float>(panicTotal_);
+        for (int i = 0; i < m; ++i) {
+            const float g = static_cast<float>(panicLeft_ - i) * inv;
+            mixL_[uz(i)] *= g;
+            mixR_[uz(i)] *= g;
+        }
+        for (int i = m; i < n; ++i) mixL_[uz(i)] = mixR_[uz(i)] = 0.0f;
+        panicLeft_ -= m;
+        if (panicLeft_ == 0) fx_.clear();
+    }
 
     // Output stage on the sum of all voices: master gain (smoothed per sample), DC filter (about 5 Hz, first order),
     // soft limiter. One DC filter on the bus instead of one per voice: the filter is linear, so the sum of the per-voice

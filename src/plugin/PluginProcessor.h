@@ -105,6 +105,10 @@ public:
     // One step of the 30 Hz timer: carries host-moved parameter values into the document. Public for the tests.
     void pollHostParams();
 
+    // Panic (any thread, lock-free): all voices fade out in 2 ms, the sustain pedal goes up and the effect tails fade out (about 30 ms)
+    // and are cleared. The audio thread takes it over at the start of its next block.
+    void panic() { synth_.requestPanic(); }
+
     // Output level for the meter. The audio thread only does relaxed atomic stores; the UI timer takes and resets them.
     // takePeak(): largest absolute sample since the last call (linear). takeClip(): a sample reached 0 dBFS since the last call.
     float takePeak() { return peak_.exchange (0.0f, std::memory_order_relaxed); }

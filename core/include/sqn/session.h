@@ -43,6 +43,8 @@ struct NodeProblem {
 struct CompileStatus {
     CostStatus cost;
     Diagnostic limitNote;  // SQN-P034 (yellow), only meaningful if cost.limited
+    Diagnostic ampNote;     // SQN-P040 (warning, not an error): Amp cannot fall after note-off. Only meaningful if ampNoRelease
+    bool ampNoRelease = false;
     bool published = false;  // a snapshot of the current document went to the audio thread
     std::vector<SlotProblem> slots;     // only slots with errors
     std::vector<NodeProblem> nodes;     // only nodes with errors

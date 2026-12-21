@@ -305,6 +305,12 @@ std::vector<Diagnostic> runGen(const std::string& key) {
         Session s(fromPatchDef(p));
         return s.status().cost.limited ? std::vector<Diagnostic>{s.status().limitNote} : std::vector<Diagnostic>{};
     }
+    if (key == "amp_no_release") {  // a warning of the session status, not an error: Amp `1` never falls
+        PatchDef p;
+        p.slots = {{Role::Amp, "1"}, {Role::Osc, "sin1(ph)", -1}};
+        Session s(fromPatchDef(p));
+        return s.status().ampNoRelease ? std::vector<Diagnostic>{s.status().ampNote} : std::vector<Diagnostic>{};
+    }
     std::printf("unknown example generator '%s'\n", key.c_str());
     return {};
 }

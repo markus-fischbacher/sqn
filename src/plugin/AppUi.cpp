@@ -501,6 +501,17 @@ bool AppKeyboard::pollKeys()
     return changed;
 }
 
+void AppKeyboard::panicRelease()
+{
+    std::vector<sqn::app::NoteEvent> ev;
+    keys.releaseAll (ev);
+    send (ev);
+    spaceHeld = false;
+    keyState.allNotesOff (1);
+    if (sustain())
+        setSustain (false);
+}
+
 void AppKeyboard::releaseAll()
 {
     std::vector<sqn::app::NoteEvent> ev;

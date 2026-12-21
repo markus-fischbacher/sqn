@@ -44,6 +44,7 @@ enum class ErrorId : uint16_t {
     NodeNotReadable = 37,  // SQN-P037
     MorphFormMismatch = 38,  // SQN-P038
     MorphControlInvalid = 39,  // SQN-P039
+    AmpNoRelease = 40,  // SQN-P040
     CmdSlotNotFound = 1001,  // SQN-C001
     CmdIndexOutOfRange = 1002,  // SQN-C002
     CmdSlotLimit = 1003,  // SQN-C003
@@ -310,6 +311,11 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Die Steuerformel von {node} ist ungültig ({code})",
      "The control formula of {node} is invalid ({code})",
      nullptr, "morph_control_invalid", 0, nullptr, "morph1|SQN-P025", false},
+    {ErrorId::AmpNoRelease, "SQN-P040", "amp_no_release", "",
+     "Amp fällt nach dem Loslassen nicht ab", "Amp does not fall after release",
+     "Amp fällt nach dem Loslassen nicht ab: Noten klingen bis zu 30 s weiter. Tipp: mit gate oder t_off multiplizieren.",
+     "Amp does not fall after release: notes keep sounding for up to 30 s. Tip: multiply by gate or t_off.",
+     nullptr, "amp_no_release", 0, nullptr, "", false},
     {ErrorId::CmdSlotNotFound, "SQN-C001", "cmd_slot_not_found", "slot",
      "Slot nicht gefunden", "Slot not found",
      "Es gibt keinen Slot mit der Kennung {slot}",

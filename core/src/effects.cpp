@@ -626,6 +626,21 @@ void EffectsChain::setBpm(double bpm) {
     if (s.prepared) s.applyDelayTime();
 }
 
+void EffectsChain::clear() {
+    Impl& s = *impl_;
+    if (!s.prepared) return;
+    for (Impl::Common* c : {&s.cc, &s.cd, &s.cr}) {
+        const bool on = c->on;
+        const float mix = c->mixTgt;
+        *c = Impl::Common{};
+        c->on = on;
+        c->mixTgt = mix;
+    }
+    s.chorus.reset();
+    s.delay.reset();
+    s.reverb.reset();
+}
+
 bool EffectsChain::active() const { return impl_->cc.running || impl_->cd.running || impl_->cr.running || impl_->cc.on || impl_->cd.on || impl_->cr.on; }
 
 void EffectsChain::process(float* l, float* r, int n) noexcept {

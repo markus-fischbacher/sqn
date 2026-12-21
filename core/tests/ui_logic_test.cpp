@@ -96,12 +96,40 @@ void testUsedKnobs() {
     CHECK((usedKnobs(s.document()) == std::vector<int>{6}));
 }
 
+// SQN-P040: a warning when Amp reads nothing that changes after the release; never for a formula that can fall.
+void testAmpNoRelease() {
+    auto warns = [](const char* amp) {
+        PatchDef p;
+        p.slots = {{Role::Amp, amp}, {Role::Osc, "sin1(ph)", -1}};
+        Session s(fromPatchDef(p));
+        const bool w = s.status().ampNoRelease;
+        CHECK(s.status().published && (!w || s.status().ampNote.code == "SQN-P040"));
+        return w;
+    };
+    CHECK(warns("1"));
+    CHECK(warns("0.5"));
+    CHECK(warns("k1"));
+    CHECK(warns("2.5e-1 * vel + m1"));
+    CHECK(warns("clamp(vel * 1.5, 0.0, 1.0)"));
+    CHECK(!warns("gate"));
+    CHECK(!warns("gate + (1 - gate) * exp(-t_off * 8)"));
+    CHECK(!warns("exp(-t * 3)"));
+    CHECK(!warns("k1 * smooth(gate, 0.01)"));
+    CHECK(!warns("(t < 1.0) * 1.0"));
+    // no Amp slot at all: no warning
+    PatchDef p;
+    p.slots = {{Role::Osc, "sin1(ph)", -1}};
+    Session s(fromPatchDef(p));
+    CHECK(!s.status().ampNoRelease);
+}
+
 void testPresets() {
     std::set<std::string> ids;
     for (const BuiltinPreset& p : builtinPresets()) {
         CHECK(ids.insert(p.id).second);
         Session s(p.doc);
         CHECK(s.status().ok());
+        CHECK(!s.status().ampNoRelease);  // no false SQN-P040 for a factory preset
         CHECK(validateDocument(p.doc).empty());
     }
     CHECK(builtinPresets().size() == 5 && builtinPresets().front().id == std::string("init"));
@@ -132,6 +160,7 @@ void testTemplates() {
         Synth synth;
         Session s(t.doc);
         CHECKM(s.status().ok(), "template %s: %zu slot problems", t.id, s.status().slots.size());
+        CHECKM(!s.status().ampNoRelease, "template %s: false SQN-P040", t.id);
         synth.prepare(48000.0);
         synth.setPatch(compilePatch(toPatchDef(s.document())).patch);
         s.setSynth(&synth);
@@ -184,6 +213,7 @@ int main() {
     testRange();
     testUsedKnobs();
     testPresets();
+    testAmpNoRelease();
     testTemplates();
     testInitLevel();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);

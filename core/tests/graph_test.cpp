@@ -221,7 +221,8 @@ void testCommandsAndUndo() {
     // pitch source: set and clear
     CHECK(run(s, connectCommand(s.document(), out(s.document(), 1), {CanvasKind::Slot, s.document().slots[1].id, PortFn::PitchSource})));
     CHECK(s.document().slots[1].pitchSource == s.document().slots[0].id);
-    const GraphEdge* pe = findEdge(buildGraph(s.document()), out(s.document(), 1), {CanvasKind::Slot, s.document().slots[1].id, PortFn::PitchSource});
+    const Graph pg = buildGraph(s.document());  // the edge points into this graph: keep it alive
+    const GraphEdge* pe = findEdge(pg, out(s.document(), 1), {CanvasKind::Slot, s.document().slots[1].id, PortFn::PitchSource});
     CHECK(pe && run(s, disconnectCommand(s.document(), *pe)));
     CHECK(s.document().slots[1].pitchSource == 0);
     // a bound constant survives the edit (makeFormulaEdit keeps the bindings)

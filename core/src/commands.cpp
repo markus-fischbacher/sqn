@@ -420,6 +420,29 @@ struct Applier {
         d.xy = c.xy;
         return true;
     }
+    bool operator()(const SetNodePos& c) {
+        uint32_t maxId = 1;
+        switch (c.kind) {
+            case CanvasKind::Slot:
+                if (!slot(c.id)) return noSlot(c.id);
+                break;
+            case CanvasKind::Morph: maxId = kNumMorphs; break;
+            case CanvasKind::Macro: maxId = kNumMacros; break;
+            case CanvasKind::Xy:
+            case CanvasKind::Output: break;
+            default: return fail(ErrorId::CmdBadDocument);
+        }
+        if (c.kind != CanvasKind::Slot && (c.id < 1 || c.id > maxId)) return fail(ErrorId::CmdParamIndex, {std::to_string(c.id)});
+        if (!c.clear) {
+            if (!std::isfinite(c.x) || !std::isfinite(c.y)) return fail(ErrorId::CmdValueNotFinite);
+            if (std::fabs(c.x) > kMaxCanvasCoord || std::fabs(c.y) > kMaxCanvasCoord) return fail(ErrorId::CmdValueOutOfRange, {"-100000", "100000"});
+        }
+        if (const CanvasPos* old = d.canvasPos(c.kind, c.id)) inverse = SetNodePos{c.kind, c.id, old->x, old->y, false};
+        else inverse = SetNodePos{c.kind, c.id, 0.0f, 0.0f, true};
+        if (c.clear) d.clearCanvasPos(c.kind, c.id);
+        else d.setCanvasPos(c.kind, c.id, c.x, c.y);
+        return true;
+    }
     bool operator()(const Batch& c) {
         const size_t n = c.items ? c.items->size() : 0;
         if (depth >= kMaxBatchDepth || n > kMaxBatchCommands) return fail(ErrorId::CmdBatchTooLarge, {std::to_string(kMaxBatchCommands)});
@@ -501,6 +524,7 @@ struct Mask {
     uint32_t operator()(const SetPatch&) const { return ChangeAll; }
     uint32_t operator()(const SetMorph&) const { return ChangeNodes; }
     uint32_t operator()(const SetXy&) const { return ChangeNodes; }
+    uint32_t operator()(const SetNodePos&) const { return ChangeLayout; }
     uint32_t operator()(const Batch& b) const {
         uint32_t m = 0;
         if (b.items)
@@ -512,6 +536,7 @@ struct Key {
     uint64_t operator()(const SetParam& c) const { return (1ull << 56) | (static_cast<uint64_t>(c.kind) << 32) | static_cast<uint32_t>(c.index); }
     uint64_t operator()(const SetSetting& c) const { return (2ull << 56) | static_cast<uint32_t>(c.setting); }
     uint64_t operator()(const SetFormula& c) const { return (3ull << 56) | c.slot; }
+    uint64_t operator()(const SetNodePos& c) const { return (4ull << 56) | (static_cast<uint64_t>(c.kind) << 32) | c.id; }
     template <class T> uint64_t operator()(const T&) const { return 0; }
 };
 }  // namespace

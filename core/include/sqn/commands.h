@@ -65,6 +65,11 @@ struct RebindConstants { SlotId slot = 0; std::string oldFormula; };
 struct SetMorph { int index = 0; MorphDoc morph; };
 struct SetXy { XyDoc xy; };
 
+// Position of a canvas node (package 8). `clear` removes the stored position (the node returns to its default place; the inverse of
+// the first move). Slot: id = SlotId, morph 1..4, macro 1..8, pad and output 1. A drag is a gesture: the moves merge into one undo
+// step. Never recompiles: the position has no effect on the sound.
+struct SetNodePos { CanvasKind kind = CanvasKind::Slot; uint32_t id = 0; float x = 0.0f, y = 0.0f; bool clear = false; };
+
 // Replaces slots and bindings as a whole. This is the inverse of every slot-structure command, and it is also a
 // valid command for a UI that rebuilds the row (checked like everything else).
 struct ReplaceSlots { std::vector<SlotDoc> slots; std::vector<ConstBinding> bindings; };
@@ -78,7 +83,7 @@ struct Batch { std::shared_ptr<const std::vector<Command>> items; };
 struct Command {
     using Variant = std::variant<SetPatchName, SetSetting, AddSlot, RemoveSlot, MoveSlot, SetFormula, SetRole,
                                  SetSlotOption, SetSlotName, SetParam, SetParamDefault, RenameParam, ResetParam,
-                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro>;
+                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro, SetNodePos>;
     Variant v;
     Command() : v(SetPatchName{}) {}
     template <class T, class = std::enable_if_t<!std::is_same_v<std::decay_t<T>, Command>>>
@@ -113,7 +118,8 @@ enum ChangeMask : uint32_t {
     ChangeStatus = 64,  // the compile status (errors, fallback, published) differs
     ChangeMorphs = 128, // a morph position or the pad position (values only, like knobs: no recompile)
     ChangeNodes = 256,  // a morph node or the pad as a whole (recompile)
-    ChangeAll = 511,  // (ChangeBindings also covers macro bindings)
+    ChangeLayout = 512, // a canvas node position (no recompile, no effect on the sound)
+    ChangeAll = 1023,  // (ChangeBindings also covers macro bindings)
 };
 uint32_t changeMask(const Command& cmd);
 

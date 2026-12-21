@@ -407,6 +407,45 @@ struct Loader {
         return true;
     }
 
+    // "layout": {"slot3": [x, y], "morph1": [x, y], "xy": [x, y], "m2": [x, y], "out": [x, y]}: node positions of the canvas (any format
+    // version: an optional field that does not change the sound). Slot keys name a slot id that must exist.
+    bool layout(const Value* v, Document& d) {
+        if (!v) return true;
+        if (!needType(v, Type::Object, "layout")) return false;
+        if (v->members.size() > 64) return fail(ErrorId::FBadValue, {"layout"});
+        for (const auto& m : v->members) {
+            const std::string p = "layout." + m.first;
+            const std::string& k = m.first;
+            auto number = [&](const char* prefix, uint32_t lo, uint32_t hi, uint32_t& out) {
+                const size_t n = std::char_traits<char>::length(prefix);
+                if (k.size() <= n || k.compare(0, n, prefix) != 0 || k.size() > n + 10) return false;
+                uint64_t x = 0;
+                for (size_t i = n; i < k.size(); ++i) {
+                    if (k[i] < '0' || k[i] > '9' || (i == n && k[i] == '0')) return false;
+                    x = x * 10 + static_cast<uint64_t>(k[i] - '0');
+                }
+                if (x < lo || x > hi) return false;
+                out = static_cast<uint32_t>(x);
+                return true;
+            };
+            CanvasKind kind = CanvasKind::Slot;
+            uint32_t id = 0;
+            if (k == "xy") kind = CanvasKind::Xy, id = 1;
+            else if (k == "out") kind = CanvasKind::Output, id = 1;
+            else if (number("slot", 1, 1000000000u, id)) kind = CanvasKind::Slot;
+            else if (number("morph", 1, kNumMorphs, id)) kind = CanvasKind::Morph;
+            else if (number("m", 1, kNumMacros, id)) kind = CanvasKind::Macro;
+            else return fail(ErrorId::FBadValue, {p});
+            if (kind == CanvasKind::Slot && d.slotIndex(id) < 0) return fail(ErrorId::FBadValue, {p});
+            const Value& e = m.second;
+            if (!needType(&e, Type::Array, p) || e.items.size() != 2) return fail(ErrorId::FWrongType, {p});
+            float x = 0, y = 0;
+            if (!getFloat(&e.items[0], p + "[0]", -kMaxCanvasCoord, kMaxCanvasCoord, x) || !getFloat(&e.items[1], p + "[1]", -kMaxCanvasCoord, kMaxCanvasCoord, y)) return false;
+            d.setCanvasPos(kind, id, x, y);
+        }
+        return true;
+    }
+
     bool bindings(const Value* v, Document& d) {
         if (!v) return true;
         if (!needType(v, Type::Array, "bindings")) return false;
@@ -582,6 +621,36 @@ std::string serializePatch(const Document& d) {
         }
         indent(o, 1), o += "],\n";
     }
+    {
+        std::vector<std::string> lines;  // positions of nodes that exist; those of removed slots (kept only for undo) are not written
+        for (const CanvasPos& p : d.canvas) {
+            std::string name;
+            switch (p.kind) {
+                case CanvasKind::Slot:
+                    if (d.slotIndex(p.id) < 0) continue;
+                    name = "slot" + std::to_string(p.id);
+                    break;
+                case CanvasKind::Morph: name = "morph" + std::to_string(p.id); break;
+                case CanvasKind::Xy: name = "xy"; break;
+                case CanvasKind::Macro: name = "m" + std::to_string(p.id); break;
+                case CanvasKind::Output: name = "out"; break;
+            }
+            std::string t;
+            indent(t, 2);
+            key(t, name.c_str());
+            t += "[";
+            json::writeFloat(t, p.x);
+            t += ", ";
+            json::writeFloat(t, p.y);
+            t += "]";
+            lines.push_back(std::move(t));
+        }
+        if (!lines.empty()) {
+            indent(o, 1), key(o, "layout"), o += "{\n";
+            for (size_t i = 0; i < lines.size(); ++i) o += lines[i] + (i + 1 < lines.size() ? ",\n" : "\n");
+            indent(o, 1), o += "},\n";
+        }
+    }
     indent(o, 1), key(o, "bindings");
     if (d.bindings.empty()) o += "[]\n";
     else {
@@ -654,9 +723,9 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
     if (!L.meta(root.find("meta"), d.meta) || !L.settings(root.find("settings"), d) || !L.slots(slotsV, d) ||
         !L.params(root.find("knobs"), "knobs", 'k', d.knobs.data(), kNumKnobs, -kMaxKnobAbs, kMaxKnobAbs) ||
         !L.params(root.find("macros"), "macros", 'm', d.macros.data(), kNumMacros, 0.0, 1.0) || !L.morphs(root.find("morphs"), d) ||
-        !L.xy(root.find("xy"), d) || !L.macroBindings(root.find("macroBindings"), d) || !L.bindings(root.find("bindings"), d))
+        !L.xy(root.find("xy"), d) || !L.macroBindings(root.find("macroBindings"), d) || !L.layout(root.find("layout"), d) || !L.bindings(root.find("bindings"), d))
         return done();
-    L.unknown(root, "", {"format", "formatVersion", "languageVersion", "name", "meta", "settings", "slots", "knobs", "macros", "morphs", "xy", "macroBindings", "bindings"});
+    L.unknown(root, "", {"format", "formatVersion", "languageVersion", "name", "meta", "settings", "slots", "knobs", "macros", "morphs", "xy", "macroBindings", "layout", "bindings"});
 
     for (const SlotDoc& s : d.slots) d.nextSlotId = std::max(d.nextSlotId, s.id + 1);
     for (const ConstBinding& b : d.bindings) d.nextConstId = std::max(d.nextConstId, b.id + 1);

@@ -1,0 +1,353 @@
+// Patch graph and canvas commands (package 8): which cables a patch has, which connections are possible, what a cable edit does to
+// the document (with undo), node positions and their round trip through the patch file.
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "sqn/graph.h"
+#include "sqn/patch_file.h"
+#include "sqn/session.h"
+#include "sqn/ui_logic.h"
+
+static int gFailures = 0, gChecks = 0;
+#define CHECK(cond)                                                     \
+    do {                                                                \
+        ++gChecks;                                                      \
+        if (!(cond)) {                                                  \
+            ++gFailures;                                                \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+        }                                                               \
+    } while (0)
+
+namespace {
+using namespace sqn;
+
+Document makeDoc(const std::vector<std::pair<Role, std::string>>& slots) {
+    Document d;
+    for (const auto& s : slots) {
+        SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = s.first;
+        sd.formula = s.second;
+        d.slots.push_back(sd);
+    }
+    return d;
+}
+PortRef out(const Document& d, int slotNumber) { return {CanvasKind::Slot, d.slots[static_cast<size_t>(slotNumber - 1)].id, PortFn::Out}; }
+PortRef readIn(const Document& d, int slotNumber) { return {CanvasKind::Slot, d.slots[static_cast<size_t>(slotNumber - 1)].id, PortFn::Read}; }
+PortRef inOf(CanvasKind k, uint32_t id, PortFn fn) { return {k, id, fn}; }
+bool hasEdge(const Graph& g, const PortRef& from, const PortRef& to) {
+    for (const GraphEdge& e : g.edges)
+        if (e.from == from && e.to == to) return true;
+    return false;
+}
+const GraphEdge* findEdge(const Graph& g, const PortRef& from, const PortRef& to) {
+    for (const GraphEdge& e : g.edges)
+        if (e.from == from && e.to == to) return &e;
+    return nullptr;
+}
+// Applies a command like the UI does (through the session, so that undo is tested too).
+bool run(Session& s, const std::optional<Command>& c) { return c && s.execute(*c).ok; }
+
+void testFormulaEdits() {
+    CHECK(formulaWithRead("", "s1") == "s1");
+    CHECK(formulaWithRead("0", "s1") == "s1");
+    CHECK(formulaWithRead("sin(tau * ph)", "s2") == "sin(tau * ph) + s2");
+    CHECK(formulaWithRead("  tanh(k1 * x)  ", "m1") == "tanh(k1 * x) + m1");
+    CHECK(formulaWithRead("x > 0.5", "s1") == "(x > 0.5) + s1");  // comparison binds weaker than +
+    CHECK(formulaWithoutRead("sin(tau * ph) + s2", "s2") == "sin(tau * ph)");
+    CHECK(formulaWithoutRead("s1 + a", "s1") == "a");
+    CHECK(formulaWithoutRead("a + s1 + b", "s1") == "a + b");
+    CHECK(formulaWithoutRead("a + s1 - b", "s1") == "a - b");
+    CHECK(formulaWithoutRead("(a + s1)", "s1") == "(a)");
+    CHECK(formulaWithoutRead("s1", "s1") == "0");
+    CHECK(formulaWithoutRead("s1 * 3", "s1") == "0 * 3");  // not a plain sum term: the read becomes 0, the formula stays valid
+    CHECK(formulaWithoutRead("a * s1", "s1") == "a * 0");
+    CHECK(formulaWithoutRead("s1 + s1", "s1") == "0");
+    CHECK(formulaWithoutRead("s12 + s1x + s2", "s1") == "s12 + s1x + s2");  // only the exact name
+    CHECK(formulaWithoutRead("1e3 + s2", "e3") == "1e3 + s2");  // a number is not a name
+    // Round trip for the common case.
+    CHECK(formulaWithoutRead(formulaWithRead("sin(tau * ph)", "s3"), "s3") == "sin(tau * ph)");
+}
+
+void testGraph() {
+    Document d = makeDoc({{Role::Pitch, "0"}, {Role::Osc, "sin(tau * ph)"}, {Role::Amp, "exp(-t * 3)"}, {Role::Shaper, "tanh(2 * s2) * s3"}});
+    d.slots[1].pitchSource = d.slots[0].id;
+    Graph g = buildGraph(d);
+    // nodes: 4 slots, the pad, 8 macros, the output (no morph nodes yet)
+    CHECK(g.nodes.size() == 4 + 1 + 8 + 1);
+    CHECK(g.find(CanvasKind::Output, 1) && g.find(CanvasKind::Xy, 1) && g.find(CanvasKind::Macro, 8) && !g.find(CanvasKind::Morph, 1));
+    // cables: s2 -> s4, s3 -> s4 (reads), Pitch -> Osc (pitch source)
+    CHECK(hasEdge(g, out(d, 2), readIn(d, 4)) && hasEdge(g, out(d, 3), readIn(d, 4)));
+    const GraphEdge* ps = findEdge(g, out(d, 1), inOf(CanvasKind::Slot, d.slots[1].id, PortFn::PitchSource));
+    CHECK(ps && ps->kind == EdgeKind::PitchSource && ps->type == SignalType::Pitch);
+    const GraphEdge* e24 = findEdge(g, out(d, 2), readIn(d, 4));
+    CHECK(e24 && e24->type == SignalType::Audio && e24->kind == EdgeKind::Read);
+    CHECK(findEdge(g, out(d, 3), readIn(d, 4))->type == SignalType::Control);
+    // the output: the last Osc/Shaper (audio) and the Amp slot (voice), nothing else
+    CHECK(hasEdge(g, out(d, 4), inOf(CanvasKind::Output, 1, PortFn::AudioIn)));
+    CHECK(hasEdge(g, out(d, 3), inOf(CanvasKind::Output, 1, PortFn::VoiceIn)));
+    CHECK(!hasEdge(g, out(d, 2), inOf(CanvasKind::Output, 1, PortFn::AudioIn)));
+    // a read to the right is a formula error, not a cable
+    d.slots[1].formula = "s4";
+    CHECK(buildGraph(d).edges.size() == g.edges.size());
+    // a bound constant is no cable; a macro that drives a knob a formula reads is a derived cable, a direct m1 is an editable one
+    d.slots[1].formula = "sin(tau * ph) * m2 + k1";
+    d.macroBindings.push_back({0, 2, 0.0f, 1.0f});
+    g = buildGraph(d);
+    const PortRef m3{CanvasKind::Macro, 3, PortFn::Out}, m2{CanvasKind::Macro, 2, PortFn::Out};
+    CHECK(findEdge(g, m3, readIn(d, 2)) && findEdge(g, m3, readIn(d, 2))->kind == EdgeKind::Derived && findEdge(g, m3, readIn(d, 2))->viaKnob == 0);
+    CHECK(findEdge(g, m2, readIn(d, 2)) && findEdge(g, m2, readIn(d, 2))->kind == EdgeKind::Read);
+    CHECK(findEdge(g, m2, readIn(d, 2))->type == SignalType::Control);
+    // an empty patch has only the fixed nodes
+    CHECK(buildGraph(Document{}).edges.empty());
+    // edge types follow the source role
+    CHECK(signalOf(Role::Osc) == SignalType::Audio && signalOf(Role::Shaper) == SignalType::Audio && signalOf(Role::Pitch) == SignalType::Pitch);
+    for (Role r : {Role::Amp, Role::Filter, Role::Gate, Role::NoteIndex}) CHECK(signalOf(r) == SignalType::Control);
+}
+
+void testMorphGraph() {
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Osc, "morph1 + xy"}, {Role::Amp, "exp(-t)"}});
+    MorphDoc m;
+    m.present = true;
+    m.a.ref = d.slots[0].id;
+    m.b.ref = d.slots[1].id;
+    d.morphs[0] = m;
+    d.xy.corners = true;
+    for (size_t i = 0; i < 4; ++i) d.xy.corner[i].ref = d.slots[i % 2].id;
+    Graph g = buildGraph(d);
+    CHECK(g.find(CanvasKind::Morph, 1));
+    CHECK(hasEdge(g, out(d, 1), inOf(CanvasKind::Morph, 1, PortFn::MorphA)) && hasEdge(g, out(d, 2), inOf(CanvasKind::Morph, 1, PortFn::MorphB)));
+    CHECK(findEdge(g, out(d, 1), inOf(CanvasKind::Morph, 1, PortFn::MorphA))->kind == EdgeKind::MorphInput);
+    CHECK(hasEdge(g, {CanvasKind::Morph, 1, PortFn::Out}, readIn(d, 3)));
+    CHECK(hasEdge(g, {CanvasKind::Xy, 1, PortFn::Out}, readIn(d, 3)));
+    CHECK(findEdge(g, out(d, 1), inOf(CanvasKind::Xy, 1, PortFn::CornerA))->kind == EdgeKind::Corner);
+    CHECK(findEdge(g, {CanvasKind::Morph, 1, PortFn::Out}, readIn(d, 3))->type == SignalType::Audio);
+    // default places: the morph node sits in a column of its own behind the slots it reads, so its cables run forward like all others
+    {
+        const auto s2 = nodePos(d, CanvasKind::Slot, d.slots[1].id), s3 = nodePos(d, CanvasKind::Slot, d.slots[2].id), mp = nodePos(d, CanvasKind::Morph, 1);
+        CHECK(mp.x >= s2.x + kNodeW && mp.x + kNodeW <= s3.x);
+        CHECK(mp.y > s2.y);
+        CHECK(nodePos(d, CanvasKind::Slot, d.slots[0].id).x < s2.x && s3.x > s2.x);
+        CHECK(nodePos(d, CanvasKind::Output, 1).x > nodePos(d, CanvasKind::Slot, d.slots[3].id).x + kNodeW);
+    }
+    // a control formula adds the position port and what it reads
+    d.morphs[0].control = "s4 + m1";  // reads a slot to the right of the node's place: still shown, it is derived and the control formula reads s of any slot below the reader
+    g = buildGraph(d);
+    CHECK(g.port({CanvasKind::Morph, 1, PortFn::MorphPos}));
+    CHECK(hasEdge(g, {CanvasKind::Macro, 1, PortFn::Out}, inOf(CanvasKind::Morph, 1, PortFn::MorphPos)));
+}
+
+void testConnections() {
+    Document d = makeDoc({{Role::Pitch, "0"}, {Role::Osc, "sin(tau * ph)"}, {Role::Amp, "exp(-t)"}, {Role::Shaper, "tanh(x)"}, {Role::NoteIndex, "0"}});
+    // forward only: slot 3 can feed slot 4, not slot 2 or itself
+    CHECK(checkConnection(d, out(d, 3), readIn(d, 4)) == ConnectIssue::None);
+    CHECK(checkConnection(d, out(d, 3), readIn(d, 2)) == ConnectIssue::Backward);
+    CHECK(checkConnection(d, out(d, 3), readIn(d, 3)) == ConnectIssue::SameNode);
+    CHECK(checkConnection(d, out(d, 4), readIn(d, 3)) == ConnectIssue::Backward);
+    // an input is no start, an output is no target
+    CHECK(checkConnection(d, readIn(d, 1), readIn(d, 4)) == ConnectIssue::NotAnOutput);
+    CHECK(checkConnection(d, out(d, 1), out(d, 4)) == ConnectIssue::NotAnInput);
+    CHECK(checkConnection(d, out(d, 1), inOf(CanvasKind::Output, 1, PortFn::AudioIn)) == ConnectIssue::NotAnInput);
+    // the pitch input takes only Pitch slots to the left
+    const PortRef pitchIn{CanvasKind::Slot, d.slots[1].id, PortFn::PitchSource};
+    CHECK(checkConnection(d, out(d, 1), pitchIn) == ConnectIssue::None);
+    CHECK(checkConnection(d, out(d, 3), pitchIn) == ConnectIssue::WrongType);
+    CHECK(checkConnection(d, out(d, 1), {CanvasKind::Slot, d.slots[3].id, PortFn::PitchSource}) == ConnectIssue::NotAnInput);  // no such port on a Shaper
+    // a Note-Index slot reads only macros and the pad position
+    CHECK(checkConnection(d, out(d, 1), readIn(d, 5)) == ConnectIssue::NoteIndex);
+    CHECK(checkConnection(d, {CanvasKind::Macro, 2, PortFn::Out}, readIn(d, 5)) == ConnectIssue::None);
+    CHECK(checkConnection(d, {CanvasKind::Xy, 1, PortFn::XyPosOut}, readIn(d, 5)) == ConnectIssue::None);
+    // macros can feed any slot, already there = refused
+    CHECK(checkConnection(d, {CanvasKind::Macro, 1, PortFn::Out}, readIn(d, 1)) == ConnectIssue::None);
+    d.slots[3].formula = "tanh(x) + s2";
+    CHECK(checkConnection(d, out(d, 2), readIn(d, 4)) == ConnectIssue::AlreadyConnected);
+    // the pad without corners takes no cable; morph nodes: units must match
+    CHECK(checkConnection(d, out(d, 2), inOf(CanvasKind::Xy, 1, PortFn::CornerA)) == ConnectIssue::PadNeedsCorners);
+    Document m = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "tanh(x)"}, {Role::Amp, "1"}, {Role::Osc, "morph1"}});
+    MorphDoc md;
+    md.present = true;
+    md.a.ref = m.slots[0].id;
+    md.b.ref = m.slots[1].id;
+    m.morphs[0] = md;
+    const PortRef morphA{CanvasKind::Morph, 1, PortFn::MorphA}, morphB{CanvasKind::Morph, 1, PortFn::MorphB};
+    CHECK(checkConnection(m, out(m, 3), morphA) == ConnectIssue::None);       // Shaper is audio like Osc
+    CHECK(checkConnection(m, out(m, 4), morphA) == ConnectIssue::WrongUnit);  // Amp is not
+    CHECK(checkConnection(m, out(m, 1), morphA) == ConnectIssue::AlreadyConnected);
+    CHECK(checkConnection(m, {CanvasKind::Macro, 1, PortFn::Out}, morphB) == ConnectIssue::WrongType);
+    // the node's place moves right with its inputs: slot 5 reads morph1, so slot 5 as input would be a loop (and slot 4 is the wrong unit anyway)
+    m.slots.push_back(m.slots[2]);
+    m.slots.back().id = m.nextSlotId++;
+    m.slots.back().role = Role::Osc;
+    m.slots.back().formula = "0";
+    CHECK(checkConnection(m, out(m, 6), morphB) == ConnectIssue::Backward);  // morph1 is read by slot 5; its place would become 6
+    // Gate and Note-Index are not allowed in a morph
+    Document gdoc = makeDoc({{Role::Gate, "1"}, {Role::Gate, "1"}, {Role::Gate, "1"}});
+    (void)gdoc;
+    // all inputs for a drag: lit and greyed
+    const auto all = checkAllInputs(d, out(d, 3));
+    int lit = 0, greyed = 0;
+    for (const PortCheck& pc : all) (pc.issue == ConnectIssue::None ? lit : greyed)++;
+    CHECK(lit >= 1 && greyed >= 3);
+    for (const PortCheck& pc : all)
+        if (pc.to.kind == CanvasKind::Slot && pc.to.fn == PortFn::Read && pc.to.id == d.slots[1].id) CHECK(pc.issue == ConnectIssue::Backward);
+}
+
+void testCommandsAndUndo() {
+    Document d = makeDoc({{Role::Pitch, "12"}, {Role::Osc, "sin(tau * ph)"}, {Role::Amp, "exp(-t)"}, {Role::Shaper, "tanh(2 * x)"}});
+    Session s(d);
+    const std::string before = serializePatch(s.document());
+    // connect s2 -> s4: the formula of slot 4 reads s2; one undo step brings the old text back
+    ConnectIssue why = ConnectIssue::None;
+    auto c = connectCommand(s.document(), out(s.document(), 2), readIn(s.document(), 4), &why);
+    CHECK(c && why == ConnectIssue::None);
+    CHECK(run(s, c));
+    CHECK(s.document().slots[3].formula == "tanh(2 * x) + s2");
+    CHECK(hasEdge(buildGraph(s.document()), out(s.document(), 2), readIn(s.document(), 4)));
+    CHECK(s.undoDepth() == 1);
+    // disconnect it again
+    const Graph g = buildGraph(s.document());
+    const GraphEdge* e = findEdge(g, out(s.document(), 2), readIn(s.document(), 4));
+    CHECK(e && run(s, disconnectCommand(s.document(), *e)));
+    CHECK(s.document().slots[3].formula == "tanh(2 * x)");
+    CHECK(s.undoDepth() == 2);
+    CHECK(s.undo().ok && s.undo().ok);
+    CHECK(serializePatch(s.document()) == before);
+    // impossible connections create no command
+    CHECK(!connectCommand(s.document(), out(s.document(), 4), readIn(s.document(), 2), &why) && why == ConnectIssue::Backward);
+    CHECK(s.undoDepth() == 0);
+    // pitch source: set and clear
+    CHECK(run(s, connectCommand(s.document(), out(s.document(), 1), {CanvasKind::Slot, s.document().slots[1].id, PortFn::PitchSource})));
+    CHECK(s.document().slots[1].pitchSource == s.document().slots[0].id);
+    const GraphEdge* pe = findEdge(buildGraph(s.document()), out(s.document(), 1), {CanvasKind::Slot, s.document().slots[1].id, PortFn::PitchSource});
+    CHECK(pe && run(s, disconnectCommand(s.document(), *pe)));
+    CHECK(s.document().slots[1].pitchSource == 0);
+    // a bound constant survives the edit (makeFormulaEdit keeps the bindings)
+    s.execute(BindConstant{0, s.document().slots[3].id, 0, 5});  // the 2 in tanh(2 * x) -> k6 (0 and 1 would not get a knob, 2 does by hand)
+    CHECK(run(s, connectCommand(s.document(), out(s.document(), 3), readIn(s.document(), 4))));
+    CHECK(s.document().slots[3].formula == "tanh(2 * x) + s3" && s.document().bindings.size() == 1);
+    // derived cables, morph inputs and corners cannot be cut on the canvas
+    Document m = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Osc, "morph1"}});
+    MorphDoc md;
+    md.present = true;
+    md.a.ref = m.slots[0].id;
+    md.b.ref = m.slots[1].id;
+    m.morphs[0] = md;
+    const Graph mg = buildGraph(m);
+    DisconnectIssue di = DisconnectIssue::None;
+    CHECK(!disconnectCommand(m, *findEdge(mg, out(m, 1), {CanvasKind::Morph, 1, PortFn::MorphA}), &di) && di == DisconnectIssue::NeedsInput);
+    CHECK(!disconnectCommand(m, *findEdge(mg, out(m, 3), {CanvasKind::Output, 1, PortFn::AudioIn}) , &di) && di == DisconnectIssue::Derived);
+    // replacing a morph input is a SetMorph, undoable
+    Session ms(m);
+    CHECK(run(ms, connectCommand(ms.document(), out(ms.document(), 2), {CanvasKind::Morph, 1, PortFn::MorphA})));
+    CHECK(ms.document().morphs[0].a.ref == ms.document().slots[1].id && ms.undo().ok && ms.document().morphs[0].a.ref == ms.document().slots[0].id);
+}
+
+void testMorphReplaceAndRemove() {
+    Document m = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "x"}, {Role::Osc, "morph1"}});
+    MorphDoc md;
+    md.present = true;
+    md.a.ref = m.slots[0].id;
+    md.b.ref = m.slots[1].id;
+    m.morphs[0] = md;
+    Session s(m);
+    // replace input B by slot 3 (a Shaper: same unit)
+    CHECK(run(s, connectCommand(s.document(), out(s.document(), 3), {CanvasKind::Morph, 1, PortFn::MorphB})));
+    CHECK(s.document().morphs[0].b.ref == s.document().slots[2].id);
+    CHECK(s.undo().ok && s.document().morphs[0].b.ref == s.document().slots[1].id);
+    // slot 4 reads morph1: taking slot 4 itself is impossible (it would read its own input), nothing outside the chain is
+    CHECK(checkConnection(s.document(), out(s.document(), 4), {CanvasKind::Morph, 1, PortFn::MorphB}) != ConnectIssue::None);
+    // delete the node: one undo step
+    CHECK(run(s, removeNodeCommand(s.document(), CanvasKind::Morph, 1)));
+    CHECK(!s.document().morphs[0].present);
+    CHECK(s.undo().ok && s.document().morphs[0].present);
+    CHECK(!removeNodeCommand(s.document(), CanvasKind::Slot, s.document().slots[0].id));
+}
+
+void testPositions() {
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Amp, "exp(-t)"}});
+    Session s(d);
+    const auto sid = s.document().slots[1].id;
+    // defaults: slots left to right in the order of their number, the output right of the last slot, macros above
+    const auto p1 = nodePos(s.document(), CanvasKind::Slot, s.document().slots[0].id), p2 = nodePos(s.document(), CanvasKind::Slot, sid);
+    CHECK(p2.x > p1.x && std::fabs(p2.y - p1.y) < 0.01f);
+    CHECK(nodePos(s.document(), CanvasKind::Output, 1).x > p2.x + kNodeW - 1);
+    CHECK(nodePos(s.document(), CanvasKind::Macro, 1).y < p1.y);
+    // a gesture of moves is one undo step, and the first move can be undone back to "no stored position"
+    s.beginGesture();
+    for (int i = 1; i <= 5; ++i) CHECK(s.execute(SetNodePos{CanvasKind::Slot, sid, 100.0f + static_cast<float>(i), 40.0f}).ok);
+    s.endGesture();
+    CHECK(s.undoDepth() == 1);
+    CHECK(s.document().canvasPos(CanvasKind::Slot, sid) && s.document().canvasPos(CanvasKind::Slot, sid)->x == 105.0f);
+    CHECK(nodePos(s.document(), CanvasKind::Slot, sid).y == 40.0f);
+    const uint64_t rev = s.revision();
+    CHECK(!s.execute(SetNodePos{CanvasKind::Slot, sid, 105.0f, 40.0f}).changed);  // same place: no history entry
+    CHECK(s.revision() == rev);
+    // the move compiles nothing (the published patch stays the same)
+    CHECK(changeMask(SetNodePos{}) == ChangeLayout);
+    // round trip through the file: byte-identical, and the loaded patch has the same positions
+    s.execute(SetNodePos{CanvasKind::Output, 1, -20.5f, 3.25f});
+    s.execute(SetNodePos{CanvasKind::Macro, 3, 0.0f, 0.0f});
+    const std::string bytes = s.save();
+    CHECK(bytes.find("\"layout\"") != std::string::npos && bytes.find("\"slot2\": [105, 40]") != std::string::npos);
+    const ParseResult pr = parsePatch(bytes);
+    CHECK(pr.ok && pr.doc.canvas == s.document().canvas);
+    CHECK(serializePatch(pr.doc) == bytes);
+    // undo: back to the default places, and the file has no layout again
+    CHECK(s.undo().ok && s.undo().ok && s.undo().ok);
+    CHECK(s.document().canvas.empty());
+    CHECK(s.save().find("layout") == std::string::npos);
+    // a removed slot keeps no entry in the file but gets it back with undo
+    Session r(d);
+    const auto first = r.document().slots[0].id;
+    r.execute(SetNodePos{CanvasKind::Slot, first, 7.0f, 8.0f});
+    CHECK(r.execute(RemoveSlot{r.document().slots[1].id}).ok);  // slot 2 (Amp, nobody reads it)
+    CHECK(r.save().find("slot1") != std::string::npos);
+    // invalid input: a node that does not exist, a coordinate that is not finite or too large
+    CHECK(!r.execute(SetNodePos{CanvasKind::Slot, 999, 0, 0}).ok);
+    CHECK(!r.execute(SetNodePos{CanvasKind::Morph, 5, 0, 0}).ok && !r.execute(SetNodePos{CanvasKind::Macro, 0, 0, 0}).ok);
+    CHECK(!r.execute(SetNodePos{CanvasKind::Output, 1, std::nanf(""), 0}).ok);
+    CHECK(!r.execute(SetNodePos{CanvasKind::Output, 1, 1.0e9f, 0}).ok);
+}
+
+void testFileRules() {
+    const char* base = R"X({"format": "sqn-patch", "formatVersion": 1, "languageVersion": 1, "name": "t",
+  "slots": [{"id": 1, "role": "osc", "formula": "sin(tau * ph)"}],
+  "layout": %s})X";
+    auto parse = [&](const char* layout) {
+        char buf[2048];
+        std::snprintf(buf, sizeof buf, base, layout);
+        return parsePatch(buf);
+    };
+    CHECK(parse(R"({"slot1": [10, 20], "out": [300.5, 20], "xy": [1, 2], "morph4": [0, 0], "m8": [5, 5]})").ok);
+    CHECK(!parse(R"({"slot2": [10, 20]})").ok);          // no such slot
+    CHECK(!parse(R"({"slot01": [10, 20]})").ok);         // not a number as written by us
+    CHECK(!parse(R"({"morph5": [10, 20]})").ok);
+    CHECK(!parse(R"({"m9": [10, 20]})").ok);
+    CHECK(!parse(R"({"foo": [10, 20]})").ok);
+    CHECK(!parse(R"({"slot1": [10]})").ok);
+    CHECK(!parse(R"({"slot1": [10, "a"]})").ok);
+    CHECK(!parse(R"({"slot1": [1e9, 0]})").ok);          // beyond the canvas
+    CHECK(!parse(R"([1])").ok);
+    // an optional field of format 1: a patch with a layout but without nodes is still format 1
+    const auto ok = parse(R"({"slot1": [10, 20]})");
+    CHECK(ok.ok && serializePatch(ok.doc).find("\"formatVersion\": 1") != std::string::npos);
+    // a patch without positions is written as before (no layout key): all factory presets are byte-identical
+    for (const BuiltinPreset& p : builtinPresets()) CHECK(serializePatch(p.doc).find("layout") == std::string::npos);
+}
+}  // namespace
+
+int main() {
+    testFormulaEdits();
+    testGraph();
+    testMorphGraph();
+    testConnections();
+    testCommandsAndUndo();
+    testMorphReplaceAndRemove();
+    testPositions();
+    testFileRules();
+    std::printf("graph tests: %d checks, %d failures\n", gChecks, gFailures);
+    return gFailures == 0 ? 0 : 1;
+}

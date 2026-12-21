@@ -235,6 +235,170 @@
   "de": "Tempo in Schlägen pro Minute (BPM). Ziehen oder doppelt klicken und eintippen. Das Tempo gilt für Beat, Arpeggios und synchrone Effekte.",
   "en": "Tempo in beats per minute (BPM). Drag, or double-click and type. The tempo drives beat, arpeggios and synced effects."
  },
+ "canvas.edge_tooltip": {
+  "de": "{from} → {to} ({signal}). Anklicken wählt das Kabel, Entf löst es.",
+  "en": "{from} → {to} ({signal}). Click to select the cable, Delete removes it."
+ },
+ "canvas.edge_tooltip_derived": {
+  "de": "{from} → {to} ({signal}), abgeleitet.",
+  "en": "{from} → {to} ({signal}), derived."
+ },
+ "canvas.fit_all": {
+  "de": "Alles zeigen",
+  "en": "Show all"
+ },
+ "canvas.fit_all_tooltip": {
+  "de": "Zoomt und verschiebt die Ansicht so, dass alle Knoten zu sehen sind.",
+  "en": "Zooms and pans the view so that all nodes are visible."
+ },
+ "canvas.fit_selection": {
+  "de": "Auf Auswahl zoomen",
+  "en": "Zoom to selection"
+ },
+ "canvas.fit_selection_tooltip": {
+  "de": "Zoomt auf den gewählten Knoten. Klicke zuerst einen Knoten an.",
+  "en": "Zooms to the selected node. Click a node first."
+ },
+ "canvas.help_default": {
+  "de": "Ziehe von einem Ausgang (rechts am Knoten) zu einem Eingang (links), um zu verbinden. Entf löst das gewählte Kabel. Zwei Finger oder Leertaste + Ziehen verschiebt, Cmd/Strg + Rad zoomt. Doppelklick auf einen Slot öffnet seine Formel.",
+  "en": "Drag from an output (right side of a node) to an input (left side) to connect. Delete removes the selected cable. Two fingers or Space + drag pans, Cmd/Ctrl + wheel zooms. Double-click a slot to open its formula."
+ },
+ "canvas.hint_already": {
+  "de": "Diese Verbindung gibt es schon.",
+  "en": "This connection already exists."
+ },
+ "canvas.hint_backward": {
+  "de": "Ein Slot liest nur Slots mit kleinerer Nummer.",
+  "en": "A slot reads only slots with a smaller number."
+ },
+ "canvas.hint_derived": {
+  "de": "Dieses Kabel folgt aus einer Macro-Bindung, einer Steuerformel oder dem Ausgang. Ändere es dort, nicht hier.",
+  "en": "This cable follows from a macro binding, a control formula or the output. Change it there, not here."
+ },
+ "canvas.hint_needs_input": {
+  "de": "Ein Morph-Knoten und das XY-Pad brauchen alle Eingänge. Ziehe stattdessen ein anderes Kabel auf den Eingang.",
+  "en": "A morph node and the XY pad need all their inputs. Drag another cable onto the input instead."
+ },
+ "canvas.hint_node_not_allowed": {
+  "de": "Gate und Note-Index lassen sich nicht überblenden.",
+  "en": "Gate and Note-Index cannot be morphed."
+ },
+ "canvas.hint_node_removed": {
+  "de": "Morph {n} ist entfernt. Rückgängig bringt ihn zurück.",
+  "en": "Morph {n} was removed. Undo brings it back."
+ },
+ "canvas.hint_not_input": {
+  "de": "Hier kann kein Kabel enden.",
+  "en": "A cable cannot end here."
+ },
+ "canvas.hint_note_index": {
+  "de": "Ein Note-Index-Slot läuft vor allem anderen und liest nur Macros und die Lage des XY-Pads.",
+  "en": "A Note-Index slot runs before everything else and reads only macros and the XY pad position."
+ },
+ "canvas.hint_pad_needs_corners": {
+  "de": "Das XY-Pad braucht alle vier Ecken. Lege sie zuerst im Tab „Morph“ fest.",
+  "en": "The XY pad needs all four corners. Set them in the Morph tab first."
+ },
+ "canvas.hint_same_node": {
+  "de": "Ein Knoten kann nicht mit sich selbst verbunden werden.",
+  "en": "A node cannot be connected to itself."
+ },
+ "canvas.hint_wrong_type": {
+  "de": "Dieser Eingang nimmt nur Pitch-Slots.",
+  "en": "This input takes only Pitch slots."
+ },
+ "canvas.hint_wrong_unit": {
+  "de": "Ein Morph-Knoten und das XY-Pad mischen nur Signale gleicher Einheit (Audio, Pitch, Amp oder Filter).",
+  "en": "A morph node and the XY pad mix only signals of the same unit (audio, pitch, amp or filter)."
+ },
+ "canvas.legend_audio": {
+  "de": "Audio",
+  "en": "Audio"
+ },
+ "canvas.legend_control": {
+  "de": "Steuerung",
+  "en": "Control"
+ },
+ "canvas.legend_pitch": {
+  "de": "Tonhöhe",
+  "en": "Pitch"
+ },
+ "canvas.msg_connected": {
+  "de": "Verbunden: {from} → {to}.",
+  "en": "Connected: {from} → {to}."
+ },
+ "canvas.msg_read_added": {
+  "de": "Slot {n} liest jetzt {name}: die Formel wurde ergänzt.",
+  "en": "Slot {n} now reads {name}: the formula was extended."
+ },
+ "canvas.msg_read_removed": {
+  "de": "Slot {n} liest {name} nicht mehr. Rückgängig stellt die Formel wieder her.",
+  "en": "Slot {n} no longer reads {name}. Undo restores the formula."
+ },
+ "canvas.name_macro": {
+  "de": "Macro {n}",
+  "en": "Macro {n}"
+ },
+ "canvas.name_morph": {
+  "de": "Morph {n}",
+  "en": "Morph {n}"
+ },
+ "canvas.name_output": {
+  "de": "Ausgang",
+  "en": "Output"
+ },
+ "canvas.name_slot": {
+  "de": "Slot {n}",
+  "en": "Slot {n}"
+ },
+ "canvas.name_xy": {
+  "de": "XY-Pad",
+  "en": "XY pad"
+ },
+ "canvas.node_morph_tooltip": {
+  "de": "{node}. Ziehen verschiebt, Entf entfernt den Knoten.",
+  "en": "{node}. Drag to move, Delete removes the node."
+ },
+ "canvas.node_slot_tooltip": {
+  "de": "{node} ({role}), Status: {state}. Doppelklick öffnet die Formel, ziehen verschiebt.",
+  "en": "{node} ({role}), status: {state}. Double-click opens the formula, drag to move."
+ },
+ "canvas.node_tooltip": {
+  "de": "{node}. Ziehen verschiebt.",
+  "en": "{node}. Drag to move."
+ },
+ "canvas.port_audio": {
+  "de": "Klang",
+  "en": "Sound"
+ },
+ "canvas.port_formula": {
+  "de": "Formel",
+  "en": "Formula"
+ },
+ "canvas.port_out": {
+  "de": "Ausgang",
+  "en": "Output"
+ },
+ "canvas.port_pitch": {
+  "de": "Tonhöhe",
+  "en": "Pitch"
+ },
+ "canvas.port_pos": {
+  "de": "Position",
+  "en": "Position"
+ },
+ "canvas.port_tooltip": {
+  "de": "{node}, {port} ({signal})",
+  "en": "{node}, {port} ({signal})"
+ },
+ "canvas.port_voice": {
+  "de": "Stimme",
+  "en": "Voice"
+ },
+ "canvas.port_xy": {
+  "de": "x y",
+  "en": "x y"
+ },
  "common.help": {
   "de": "Hilfe",
   "en": "Help"
@@ -906,6 +1070,10 @@
  "status.state_rejected": {
   "de": "Der gespeicherte Zustand konnte nicht geladen werden. Er bleibt unverändert erhalten, bis Du etwas änderst.",
   "en": "The saved state could not be loaded. It is kept unchanged until you change something."
+ },
+ "tab.canvas": {
+  "de": "Canvas",
+  "en": "Canvas"
  },
  "tab.functions": {
   "de": "Funktionen",

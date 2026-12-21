@@ -150,6 +150,18 @@ struct XyDoc {
 struct Document;
 bool usesNodes(const Document& d);
 
+// Position of a node in the patch canvas (package 8, SPEC-oberflaeche section 6c). Logical canvas units, not pixels; the view's zoom and
+// scroll are not part of the patch. A node without an entry sits at its default place (graph.h defaultNodePos). Slots are addressed by
+// SlotId (so moving slots keeps the place), the others by number: morph 1..4, macro 1..8, pad and output 1.
+enum class CanvasKind : uint8_t { Slot, Morph, Xy, Macro, Output };
+inline constexpr float kMaxCanvasCoord = 100000.0f;
+struct CanvasPos {
+    CanvasKind kind = CanvasKind::Slot;
+    uint32_t id = 0;
+    float x = 0.0f, y = 0.0f;
+    bool operator==(const CanvasPos&) const = default;
+};
+
 struct Document {
     std::string name;
     PatchMeta meta;
@@ -161,6 +173,7 @@ struct Document {
     std::array<double, kSettingCount> settings{};  // filled with the defaults by the constructor
     std::vector<ConstBinding> bindings;
     std::vector<MacroBinding> macroBindings;
+    std::vector<CanvasPos> canvas;  // stored node positions, sorted by (kind, id), at most one per node; may hold entries of removed slots (undo)
     // Allocation counters. They only grow, so ids are never reused. They are bookkeeping, not content:
     // operator== ignores them.
     SlotId nextSlotId = 1;
@@ -170,6 +183,9 @@ struct Document {
     int slotIndex(SlotId id) const;  // -1 if unknown
     double setting(Setting s) const { return settings[static_cast<size_t>(s)]; }
     bool operator==(const Document& o) const;
+    const CanvasPos* canvasPos(CanvasKind kind, uint32_t id) const;  // null = default place
+    void setCanvasPos(CanvasKind kind, uint32_t id, float x, float y);
+    void clearCanvasPos(CanvasKind kind, uint32_t id);
 };
 
 // Conversion to and from the engine's patch description. toPatchDef() substitutes bound constants (see

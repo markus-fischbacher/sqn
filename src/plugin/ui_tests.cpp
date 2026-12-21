@@ -1279,6 +1279,365 @@ void curveTests()
     }
 }
 
+// ---- Package 8 "Patch-Canvas", stages a to c: the graph is shown, cables are dragged with a type and order check, nodes are moved, the view zooms and pans.
+sqn::PatchDef canvasPatchDef()
+{
+    sqn::PatchDef d;
+    d.name = "canvas-test";
+    d.slots = { { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Osc, "tri(ph)", -1 }, { sqn::Role::Amp, "exp(-t * 3.0)", -1 }, { sqn::Role::Shaper, "tanh(2.0 * x)", -1 } };
+    return d;
+}
+sqn::PortRef cvOut (const sqn::Document& d, int slotNumber) { return { sqn::CanvasKind::Slot, d.slots[static_cast<size_t> (slotNumber - 1)].id, sqn::PortFn::Out }; }
+sqn::PortRef cvRead (const sqn::Document& d, int slotNumber) { return { sqn::CanvasKind::Slot, d.slots[static_cast<size_t> (slotNumber - 1)].id, sqn::PortFn::Read }; }
+juce::Point<float> nodeCentre (ui::CanvasView& cv, sqn::CanvasKind k, uint32_t id) { return cv.toScreen (cv.nodeRect (k, id).getCentre()); }
+// A cable from an output to an input as the mouse does it: press, move, release.
+void dragCable (ui::CanvasView& cv, const sqn::PortRef& from, const sqn::PortRef& to)
+{
+    const auto a = cv.portScreenPos (from), b = cv.portScreenPos (to);
+    cv.press (a, false);
+    cv.dragTo ((a + b) * 0.5f);
+    cv.dragTo (b);
+    cv.release (b);
+}
+
+void canvasTests()
+{
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    auto& cv = ed.canvasView();
+    ed.setSize (960, 600);
+    ed.showTab (kTabCanvas);
+    ed.refreshNow();
+    CHECK (ed.currentTab() == kTabCanvas && ed.canvasWide());
+    CHECK (! ed.slotViewport().isVisible());  // the canvas takes the width of the slot list
+    CHECK (cv.getWidth() > 800 && cv.getHeight() > 400);
+    CHECK (! cv.animating());  // nothing runs while the window is not shown, and while the canvas is hidden
+
+    // a) every factory preset: a node for every slot in the order of their number, every cable of the graph is drawn between existing nodes
+    for (const auto& preset : sqn::builtinPresets())
+    {
+        CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+        ed.refreshNow();
+        cv.fitAll();
+        const auto& d = session.document();
+        int slotNodes = 0;
+        float lastX = -1.0e9f;
+        for (const auto& n : cv.graph().nodes)
+            if (n.kind == sqn::CanvasKind::Slot)
+            {
+                ++slotNodes;
+                const auto r = cv.nodeRect (n.kind, n.id);
+                CHECKM (r.getX() > lastX, "%s: slot nodes are not left to right", preset.id);
+                lastX = r.getX();
+                CHECK (cv.canvasArea().toFloat().contains (cv.toScreen (r.getCentre())));  // "Alles zeigen" shows it
+            }
+        CHECK (slotNodes == static_cast<int> (d.slots.size()));
+        CHECK (cv.graph().find (sqn::CanvasKind::Output, 1) != nullptr && cv.graph().find (sqn::CanvasKind::Xy, 1) != nullptr);
+        for (const auto& e : cv.graph().edges)
+            CHECK (cv.graph().find (e.from.kind, e.from.id) != nullptr && cv.graph().find (e.to.kind, e.to.id) != nullptr);
+        // the same graph as the core builds from the document: one source of truth
+        CHECK (cv.graph().edges == sqn::buildGraph (d).edges);
+        if (std::string (preset.id) == "kick")
+        {
+            shot (ed, "canvas-kick");
+            bool pitchCable = false;
+            for (const auto& e : cv.graph().edges)
+                pitchCable = pitchCable || e.kind == sqn::EdgeKind::PitchSource;
+            CHECK (pitchCable);
+        }
+    }
+
+    // b) cables on a small patch
+    CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (canvasPatchDef()))).ok);
+    ed.refreshNow();
+    cv.fitAll();
+    shot (ed, "canvas-empty-cables");
+    {
+        const auto& d = session.document();
+        const std::string before = sqn::serializePatch (d);
+        const size_t depth = session.undoDepth();
+        // dragging from slot 1: its own input and nothing to its left; slots 2 to 4 light up. The forward rule gives the hint at once.
+        const auto a = cv.portScreenPos (cvOut (d, 1));
+        cv.press (a, false);
+        CHECK (cv.isDraggingCable());
+        CHECK (cv.portLit (cvRead (d, 4)) && cv.portLit (cvRead (d, 2)) && ! cv.portLit (cvRead (d, 1)));
+        cv.release (a);
+        CHECK (! cv.isDraggingCable());
+        // from slot 3: slots 1 to 3 are greyed (a slot reads only smaller numbers), slot 4 lights up, and the reason is named
+        cv.press (cv.portScreenPos (cvOut (d, 3)), false);
+        CHECK (cv.portGreyed (cvRead (d, 1)) && cv.portGreyed (cvRead (d, 2)) && cv.portGreyed (cvRead (d, 3)) && cv.portLit (cvRead (d, 4)));
+        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_backward));
+        // the pitch input takes only Pitch slots: nothing lights up there
+        CHECK (! cv.portLit ({ sqn::CanvasKind::Slot, d.slots[1].id, sqn::PortFn::PitchSource }));
+        shot (ed, "canvas-dragging-cable");
+        // drop on a refused input: nothing changes, the reason stays visible
+        const auto refused = cv.portScreenPos (cvRead (d, 2));
+        cv.dragTo (refused);
+        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_backward));
+        cv.release (refused);
+        CHECK (sqn::serializePatch (session.document()) == before && session.undoDepth() == depth);
+        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_backward) || cv.hint().isEmpty());
+
+        // a valid cable: slot 2 into slot 4. The formula reads s2, it is one undo step, the cable exists and is selected
+        dragCable (cv, cvOut (d, 2), cvRead (d, 4));
+        CHECK (session.document().slots[3].formula == "tanh(2.0 * x) + s2");
+        CHECK (session.undoDepth() == depth + 1);
+        sqn::GraphEdge sel;
+        CHECK (cv.selectedEdge (sel) && sel.from == cvOut (d, 2) && sel.to == cvRead (d, 4) && sel.kind == sqn::EdgeKind::Read);
+        CHECK (session.status().ok());
+        shot (ed, "canvas-cable-added");
+        // Delete removes the selected cable: back to the old formula, again one step; Undo twice restores the file byte for byte
+        CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)));
+        CHECK (session.document().slots[3].formula == "tanh(2.0 * x)" && session.undoDepth() == depth + 2);
+        ed.undo();
+        ed.undo();
+        ed.refreshNow();
+        CHECK (sqn::serializePatch (session.document()) == before);
+        // derived cables (the output) cannot be cut: a hint says why, nothing changes
+        sqn::GraphEdge derived;
+        for (const auto& e : cv.graph().edges)
+            if (e.kind == sqn::EdgeKind::Derived)
+                derived = e;
+        cv.selectEdge (derived);
+        CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::backspaceKey)));
+        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_derived) && sqn::serializePatch (session.document()) == before);
+        // clicking on a cable selects it (the hit test is on the curve; a node in front of it is hit first, so slot 4 is moved out of the way)
+        const auto low = sqn::nodePos (session.document(), sqn::CanvasKind::Slot, session.document().slots[3].id);
+        CHECK (proc.execute (sqn::SetNodePos { sqn::CanvasKind::Slot, session.document().slots[3].id, low.x, low.y + 220.0f, false }).ok);
+        ed.refreshNow();
+        cv.fitAll();
+        dragCable (cv, cvOut (session.document(), 2), cvRead (session.document(), 4));
+        cv.clearSelection();
+        sqn::GraphEdge added;
+        for (const auto& e : cv.graph().edges)
+            if (e.from == cvOut (session.document(), 2) && e.to == cvRead (session.document(), 4))
+                added = e;
+        const auto p0 = cv.portScreenPos (added.from), p1 = cv.portScreenPos (added.to);
+        const auto middle = (p0 + p1) * 0.5f;  // the curve passes through the middle of its end points
+        cv.press (middle, false);
+        cv.release (middle);
+        CHECK (cv.selectedEdge (sel) && sel.to == added.to);
+        ed.undo();
+        ed.undo();
+        ed.refreshNow();
+        CHECK (sqn::serializePatch (session.document()) == before);
+    }
+
+    // pitch source: Pitch slot to the Osc's pitch input, and nothing else is accepted there
+    {
+        sqn::PatchDef pd;
+        pd.slots = { { sqn::Role::Pitch, "12.0", -1 }, { sqn::Role::Amp, "exp(-t)", -1 }, { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Osc, "tri(ph)", -1 } };
+        CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (pd))).ok);
+        ed.refreshNow();
+        cv.fitAll();
+        const auto& d = session.document();
+        const sqn::PortRef pitchIn { sqn::CanvasKind::Slot, d.slots[2].id, sqn::PortFn::PitchSource };
+        cv.press (cv.portScreenPos (cvOut (d, 2)), false);  // an Amp slot: no light on the pitch inputs
+        CHECK (! cv.portLit (pitchIn));
+        cv.release (cv.portScreenPos (cvOut (d, 2)));
+        cv.press (cv.portScreenPos (cvOut (d, 1)), false);
+        CHECK (cv.portLit (pitchIn));
+        cv.release (cv.portScreenPos (cvOut (d, 1)));
+        dragCable (cv, cvOut (d, 1), pitchIn);
+        CHECK (session.document().slots[2].pitchSource == d.slots[0].id);
+        shot (ed, "canvas-pitch-cable");
+        CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)));
+        CHECK (session.document().slots[2].pitchSource == 0);
+        ed.undo();
+        ed.undo();
+        ed.refreshNow();
+    }
+
+    // morph nodes and the XY pad
+    {
+        sqn::PatchDef pd;
+        pd.name = "canvas-morph";
+        pd.slots = { { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Osc, "tri(ph)", -1 }, { sqn::Role::Shaper, "tanh(x)", -1 }, { sqn::Role::Amp, "exp(-t)", -1 }, { sqn::Role::Osc, "morph1", -1 } };
+        auto doc = sqn::fromPatchDef (pd);
+        sqn::MorphDoc m;
+        m.present = true;
+        m.a.ref = doc.slots[0].id;
+        m.b.ref = doc.slots[1].id;
+        doc.morphs[0] = m;
+        CHECK (proc.execute (sqn::makeSetPatch (doc)).ok);
+        ed.refreshNow();
+        cv.fitAll();
+        const auto& d = session.document();
+        CHECK (cv.graph().find (sqn::CanvasKind::Morph, 1) != nullptr);
+        shot (ed, "canvas-morph");
+        const sqn::PortRef morphB { sqn::CanvasKind::Morph, 1, sqn::PortFn::MorphB };
+        // the node takes a Shaper (same unit as Osc) but not the Amp slot (another unit): that input stays dark
+        cv.press (cv.portScreenPos (cvOut (d, 4)), false);
+        CHECK (cv.portGreyed (morphB));
+        cv.release (cv.portScreenPos (cvOut (d, 4)));
+        cv.press (cv.portScreenPos (cvOut (d, 3)), false);
+        CHECK (cv.portLit (morphB));
+        cv.release (cv.portScreenPos (cvOut (d, 3)));
+        dragCable (cv, cvOut (d, 3), morphB);
+        CHECK (session.document().morphs[0].b.ref == d.slots[2].id);
+        ed.undo();
+        ed.refreshNow();
+        CHECK (session.document().morphs[0].b.ref == d.slots[1].id);
+        // the pad has no corners yet: no cable can end there, and the reason says where to set them
+        const sqn::PortRef cornerA { sqn::CanvasKind::Xy, 1, sqn::PortFn::CornerA };
+        cv.press (cv.portScreenPos (cvOut (d, 1)), false);
+        CHECK (cv.portGreyed (cornerA));
+        cv.dragTo (cv.portScreenPos (cornerA));
+        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_pad_needs_corners));
+        cv.release (cv.portScreenPos (cornerA));
+        // a morph input cannot be cut (the node needs both), the node itself can be deleted and brought back
+        sqn::GraphEdge inEdge;
+        for (const auto& e : cv.graph().edges)
+            if (e.kind == sqn::EdgeKind::MorphInput)
+                inEdge = e;
+        cv.selectEdge (inEdge);
+        CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)) && session.document().morphs[0].present);
+        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_needs_input));
+        cv.selectNode (sqn::CanvasKind::Morph, 1);
+        CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)) && ! session.document().morphs[0].present);
+        CHECK (cv.graph().find (sqn::CanvasKind::Morph, 1) == nullptr);
+        ed.undo();
+        ed.refreshNow();
+        CHECK (session.document().morphs[0].present && cv.graph().find (sqn::CanvasKind::Morph, 1) != nullptr);
+        // with corners the pad takes cables
+        sqn::XyDoc xy = session.document().xy;
+        xy.corners = true;
+        for (size_t i = 0; i < 4; ++i)
+            xy.corner[i].ref = d.slots[i % 2].id;
+        CHECK (proc.execute (sqn::SetXy { xy }).ok);
+        ed.refreshNow();
+        cv.press (cv.portScreenPos (cvOut (d, 3)), false);
+        CHECK (cv.portLit (cornerA));
+        cv.release (cv.portScreenPos (cvOut (d, 3)));
+        dragCable (cv, cvOut (d, 3), cornerA);
+        CHECK (session.document().xy.corner[0].ref == d.slots[2].id);
+        shot (ed, "canvas-xy-corners");
+        ed.undo();
+        ed.undo();
+        ed.refreshNow();
+    }
+
+    // c) nodes: dragging a node is one undo step, the place is stored in the patch and survives a round trip through the file
+    CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (canvasPatchDef()))).ok);
+    ed.refreshNow();
+    cv.fitAll();
+    {
+        const auto& d = session.document();
+        const auto id = d.slots[1].id;
+        const size_t depth = session.undoDepth();
+        const auto before = cv.nodeRect (sqn::CanvasKind::Slot, id);
+        const auto start = nodeCentre (cv, sqn::CanvasKind::Slot, id) + juce::Point<float> (0.0f, 10.0f);  // on the body, not on a port
+        cv.press (start, false);
+        CHECK (cv.isDraggingNode());
+        for (int i = 1; i <= 8; ++i)
+            cv.dragTo (start + juce::Point<float> (static_cast<float> (i) * 9.0f, static_cast<float> (i) * 12.0f));
+        CHECK (session.undoDepth() == depth);  // nothing is committed while the mouse is down
+        cv.release (start + juce::Point<float> (72.0f, 96.0f));
+        CHECK (session.undoDepth() == depth + 1);  // one step for the whole drag
+        const auto after = cv.nodeRect (sqn::CanvasKind::Slot, id);
+        CHECK (std::abs ((after.getX() - before.getX()) * cv.zoom() - 72.0f) < 1.5f && std::abs ((after.getY() - before.getY()) * cv.zoom() - 96.0f) < 1.5f);
+        CHECK (session.document().canvasPos (sqn::CanvasKind::Slot, id) != nullptr);
+        CHECK (cv.nodeRect (sqn::CanvasKind::Slot, d.slots[0].id).getX() < after.getX());  // the others stay
+        CHECK (! (session.document() == sqn::Document()) && session.status().ok());  // moving does not touch the sound
+        shot (ed, "canvas-node-moved");
+        // round trip: file -> new session -> same place; the view shows it
+        const std::string bytes = session.save();
+        CHECK (bytes.find ("\"layout\"") != std::string::npos);
+        SqnProcessor other;
+        other.startChoiceDone();
+        CHECK (other.session().loadFromBytes (bytes).ok);
+        CHECK (other.session().document().canvasPos (sqn::CanvasKind::Slot, other.session().document().slots[1].id) != nullptr);
+        CHECK (other.session().save() == bytes);
+        std::unique_ptr<juce::AudioProcessorEditor> base2 (other.createEditor());
+        auto& ed2 = static_cast<SqnEditor&> (*base2);
+        ed2.showTab (kTabCanvas);
+        ed2.refreshNow();
+        CHECK (ed2.canvasView().nodeRect (sqn::CanvasKind::Slot, other.session().document().slots[1].id) == after);
+        // Undo: back at the default place
+        ed.undo();
+        ed.refreshNow();
+        CHECK (cv.nodeRect (sqn::CanvasKind::Slot, id) == before && session.document().canvasPos (sqn::CanvasKind::Slot, id) == nullptr);
+        // a click without moving stores nothing
+        cv.press (start, false);
+        cv.release (start);
+        CHECK (session.undoDepth() == depth && cv.hasSelection());
+    }
+
+    // zoom and pan: the point under the cursor stays, limits hold, "Alles zeigen" and "Auf Auswahl zoomen"
+    {
+        cv.fitAll();
+        const auto cursor = juce::Point<float> (static_cast<float> (cv.canvasArea().getCentreX()) + 60.0f, static_cast<float> (cv.canvasArea().getCentreY()) - 30.0f);
+        const auto under = cv.toCanvas (cursor);
+        const float z0 = cv.zoom();
+        cv.zoomAt (cursor, 1.5f);  // the pinch gesture and Cmd/Ctrl + wheel end up here
+        CHECK (cv.zoom() > z0 * 1.4f && cv.zoom() < z0 * 1.6f);
+        CHECK (cv.toCanvas (cursor).getDistanceFrom (under) < 0.01f);
+        cv.zoomAt (cursor, 100.0f);
+        CHECK (cv.zoom() <= ui::CanvasView::kMaxZoom + 1.0e-4f);
+        cv.zoomAt (cursor, 0.0001f);
+        CHECK (cv.zoom() >= ui::CanvasView::kMinZoom - 1.0e-4f);
+        cv.zoomAt (cursor, 0.0f);  // nonsense does nothing
+        CHECK (cv.zoom() >= ui::CanvasView::kMinZoom - 1.0e-4f);
+        const auto o0 = cv.viewOrigin();
+        cv.panBy (50.0f, -20.0f);  // two-finger scroll: the content follows the fingers
+        CHECK (cv.viewOrigin().x < o0.x && cv.viewOrigin().y > o0.y);
+        // Space + drag and a drag on the empty canvas pan as well
+        const auto o1 = cv.viewOrigin();
+        cv.press (juce::Point<float> (30.0f, 60.0f), true);
+        cv.dragTo (juce::Point<float> (80.0f, 90.0f));
+        cv.release (juce::Point<float> (80.0f, 90.0f));
+        CHECK (cv.viewOrigin().x < o1.x && cv.viewOrigin().y < o1.y);
+        cv.fitAllButton().onClick();
+        for (const auto& n : cv.graph().nodes)
+            CHECK (cv.canvasArea().toFloat().contains (cv.toScreen (cv.nodeRect (n.kind, n.id).getCentre())));
+        cv.selectNode (sqn::CanvasKind::Slot, session.document().slots[3].id);
+        cv.fitSelectionButton().onClick();
+        CHECK (cv.zoom() > 1.0f && cv.canvasArea().toFloat().contains (cv.toScreen (cv.nodeRect (sqn::CanvasKind::Slot, session.document().slots[3].id).getCentre())));
+        shot (ed, "canvas-zoomed");
+        cv.fitAll();
+    }
+
+    // a double-click on a slot opens its formula (the slot list view)
+    {
+        const auto id = session.document().slots[2].id;
+        const auto at = nodeCentre (cv, sqn::CanvasKind::Slot, id) + juce::Point<float> (0.0f, 10.0f);
+        cv.doubleClick (at);
+        CHECK (ed.currentTab() == 0 && ed.slotViewport().isVisible() && ! ed.canvasWide());
+        ed.showTab (kTabCanvas);
+    }
+
+    // layout and tooltips at both window sizes, texts of the buttons
+    {
+        juce::StringArray missing;
+        collectMissingTooltips (ed, missing);
+        for (auto& m : missing)
+            std::printf ("  NO TOOLTIP %s\n", m.toRawUTF8());
+        CHECKM (missing.isEmpty(), "%d controls without tooltip (canvas)", missing.size());
+        CHECK (cv.fitAllButton().getButtonText() == ui::tr (ui::Text::canvas_fit_all));
+        for (auto preset : { std::string ("kick"), std::string ("pad") })
+            for (const auto& p : sqn::builtinPresets())
+                if (preset == p.id)
+                {
+                    CHECK (proc.execute (sqn::makeSetPatch (p.doc)).ok);
+                    for (auto size : { std::pair<int, int> { 960, 600 }, std::pair<int, int> { 800, 500 } })
+                    {
+                        ed.setSize (size.first, size.second);
+                        ed.refreshNow();
+                        cv.fitAll();
+                        layoutProblems (ed, ("canvas-" + preset).c_str(), size.first, size.second);
+                    }
+                }
+    }
+    CHECK (ed.currentTab() == kTabCanvas);
+    ed.showTab (0);
+    ed.refreshNow();
+    CHECK (ed.slotViewport().isVisible());
+}
+
 void runSuite (const juce::File& root, const std::string& themeId)
 {
     {
@@ -1812,6 +2171,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     simpleViewTests();
     formulaEditorTests();
     curveTests();
+    canvasTests();
 }
 
 // ---- themes (docs/SPEC-themes-v1.0.md): switching restyles everything, user themes, fallbacks, glow, fonts, nothing global per patch

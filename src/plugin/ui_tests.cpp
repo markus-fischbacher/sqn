@@ -1220,6 +1220,72 @@ std::vector<juce::String> expectedLegendNames (sqn::Role role)
     return out;
 }
 
+// The slot list grows past the fold through the normal paths (a legend click, a new slot), with no extra layout call: the list must
+// get narrower by the scrollbar, or the scrollbar covers the right edge of every row (the remove buttons).
+void scrollbarTests()
+{
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ui::UserSettings::set ("slot_legends", "0");
+    sqn::Document d;
+    for (const auto r : { sqn::Role::Amp, sqn::Role::Osc })
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = r;
+        sd.formula = r == sqn::Role::Amp ? "gate" : "sin(tau * ph)";
+        d.slots.push_back (sd);
+    }
+    session.load (d);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    auto& sv = ed.slotViewport();
+    auto& list = ed.slotList();
+    auto fits = [&] (const char* when)
+    {
+        const auto* content = sv.getViewedComponent();
+        if (content->getHeight() > sv.getHeight())
+            CHECKM (content->getWidth() + sv.getScrollBarThickness() <= sv.getWidth(), "%s: list %d + scrollbar %d > viewport %d", when, content->getWidth(), sv.getScrollBarThickness(), sv.getWidth());
+        else
+            CHECKM (content->getWidth() == sv.getWidth(), "%s: list %d, viewport %d without scrollbar", when, content->getWidth(), sv.getWidth());
+        for (int i = 0; i < list.rowCount(); ++i)
+            CHECKM (list.row (i)->getRight() <= content->getWidth(), "%s: row %d reaches under the scrollbar", when, i);
+    };
+    CHECK (sv.getViewedComponent()->getHeight() <= sv.getHeight());
+    fits ("two slots");
+    for (int i = 0; i < 2; ++i)  // two legends: the list now overflows
+    {
+        list.row (i)->legendButton().triggerClick();
+        pump (80);
+    }
+    CHECK (sv.getViewedComponent()->getHeight() > sv.getHeight());
+    fits ("legends open");
+    shot (ed, "scrollbar-legends");
+    for (int i = 0; i < 2; ++i)  // closed again: the full width comes back
+    {
+        list.row (i)->legendButton().triggerClick();
+        pump (80);
+    }
+    fits ("legends closed");
+    for (int i = 0; i < 4; ++i)  // new slots through the session, as the add button does: the async refresh lays out once
+    {
+        session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Shaper, "x" } });
+        pump (80);
+    }
+    CHECK (sv.getViewedComponent()->getHeight() > sv.getHeight());
+    fits ("six slots");
+    shot (ed, "scrollbar-six-slots");
+    for (const auto& sz : { std::pair { 800, 500 }, std::pair { 1400, 900 }, std::pair { 960, 600 } })  // window size and zoom change the viewport
+    {
+        ed.setSize (sz.first, sz.second);
+        pump (80);
+        fits ("resized");
+    }
+}
+
 void legendTests()
 {
     using ui::Text;
@@ -1805,6 +1871,14 @@ void curveTests()
         sv.setViewPosition (0, 0);
         ed.refreshNow();
         pump (50);
+        // eight slots overflow: the list leaves room for the scrollbar, so no row reaches under it (the remove buttons)
+        {
+            const auto* content = sv.getViewedComponent();
+            CHECK (content->getHeight() > sv.getHeight());
+            CHECKM (content->getWidth() + sv.getScrollBarThickness() <= sv.getWidth(), "list %d + scrollbar %d > viewport %d", content->getWidth(), sv.getScrollBarThickness(), sv.getWidth());
+            for (int i = 0; i < 8; ++i)
+                CHECKM (ed.slotList().row (i)->getRight() <= content->getWidth(), "row %d reaches under the scrollbar", i);
+        }
         const int lp = last.paintCount(), lc = last.computeCount();
         session.execute (sqn::SetParam { sqn::ParamKind::Knob, 6, 0.9f });
         ed.refreshNow();
@@ -3563,6 +3637,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     curveLiveTests();
     curveTraceTests();
     legendTests();
+    scrollbarTests();
     canvasTests();
     windowTests();
 }

@@ -13,6 +13,8 @@ Die Tabellen haben dieselben Spalten wie im Protokoll von Phase 1. Trage das Erg
 | Layout 800×500 bis 960×600, Texte in Deutsch und Englisch, Theme-Wechsel, Sprachwahl im Zahnrad-Menü (Logik), Makro-Bindung, Vorlagenwahl, Slot-Status, Morph-Regler, Formel-Vervollständigung (Logik) | `sqn_ui_tests`, Bilder als CI-Artefakt `ui-shots` |
 | Parameter-IDs, Morph und XY-Pad im Host geladen; 19 Effekt-Regler (Namen, Schalter, Texte), Schwanzlänge, Hall klingt nach dem Notenende, gleiche Samples für jede Blockgröße, Tab „Effekte“ | `sqn_host_tests`, `sqn_effects_tests`, `sqn_ui_tests` |
 
+| Fenster (Paket 9): kompaktes Layout mit Umschaltpunkt und Hysterese, alle sechs Tabs bei 800×500, 960×600 und 1280×800 mit Zoom 100, 150 und 200 % (nichts überlappt, nichts abgeschnitten, Mindestgröße der Bedienelemente), Zoom speichern und wiederherstellen, kleiner Monitor begrenzt Zoom und Größe und gibt sie auf einem großen wieder frei, Fenstergröße speichern und wiederherstellen, Glow-Bild in der Pixeldichte 1, 1,5 und 2 und neu beim Wechsel, Hilfe, Vervollständigung, Vorlagenwahl und App-Leiste in der kompakten Größe | `sqn_ui_tests`, Bilder (alle Tabs bei 800×500 mit 100, 150 und 200 % Monitor-Skalierung, in drei Themes und zwei Sprachen) als CI-Artefakt `ui-shots` |
+
 Was die Tests nicht erreichen: echtes Aussehen, Tastatur und Fokus im Host, Maus und Mausrad, Hören.
 
 ## 1. Themes und Leuchten (Paket 3)
@@ -129,3 +131,25 @@ Tab „Canvas“. Die Tests in `sqn_ui_tests` prüfen Logik, Maße und Bilder; v
 | 8.12 | Morph-Preset oder -Patch (Tab „Morph“ anlegen): Kabel auf Morph-Eingang ziehen; Entf auf einem Morph-Eingang; Entf auf dem Morph-Knoten | Eingang wird ersetzt; Entf auf dem Eingang meldet den Grund; Entf auf dem Knoten entfernt ihn (Rückgängig bringt ihn) | | |
 | 8.13 | Themes wechseln (Neon Cyber, Industrial, Oszilloskop) | Knotenköpfe, Kabelenden, Hintergrund und Leuchten wechseln; Industrial mit gelben Köpfen und Streifen unter dem gewählten Knoten | | |
 | 8.14 | Fenster auf 800×500 verkleinern; Canvas in anderem Tab verstecken | Nichts abgeschnitten; die Punkte auf den Kabeln laufen nur, wenn das Canvas sichtbar ist (CPU in der Aktivitätsanzeige prüfen) | | |
+
+## 9. Fenster, HiDPI und Monitorwechsel (Paket 9)
+
+Die Tests in `sqn_ui_tests` prüfen Maße, Zoom und gespeicherte Werte und rendern Bilder mit 100, 150 und 200 % Pixeldichte. Ein echter Monitor mit anderer Skalierung und das Ziehen des Fensters zwischen zwei Monitoren lassen sich nur von Hand prüfen. Zum Vergleich: Systemeinstellungen, Displays, „Skaliert“ (macOS) bzw. Anzeige, Skalierung (Windows, aufgeschoben).
+
+| Nr | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 9.1 | Live (VST3): Plugin öffnen, Fenster auf einem Monitor mit 100 % (nicht Retina, falls vorhanden) und auf einem Retina-Monitor ansehen: Schrift, Linien, Kurven, Leuchten | Alles scharf, nichts verschwommen oder gepixelt, Linien nicht dicker oder dünner als auf dem anderen Monitor | | |
+| 9.2 | Live (AU): dasselbe | wie 9.1 | | |
+| 9.3 | Standalone-App: dasselbe | wie 9.1 | | |
+| 9.4 | macOS auf „Mehr Fläche“ (kleinere Punkte) und „Größerer Text“ stellen, Fenster neu öffnen: bei 100, 150 und 200 % wirksamer Skalierung (Anzeige mit Auflösung 1920×1080, 1512×982, 1280×800 und 1024×640 durchprobieren, soweit angeboten) | Fenster passt auf den Monitor; Kopfzeile, Tabs, Regler, Statuszeile vollständig sichtbar; bei sehr kleiner Auflösung begrenzt SQN den Zoom und sagt es in der Statuszeile | | |
+| 9.5 | Fenster mit der Maus von einem Monitor auf einen mit anderer Skalierung ziehen (VST3 in Live) | Beim Überqueren und Loslassen springt das Fenster nicht in der Größe, nach dem Loslassen ist alles scharf (auch die Leuchten an Meter und Lampe), kein verschwommenes Bild bleibt stehen | | |
+| 9.6 | Dasselbe zurück, und dasselbe mit AU in Live | wie 9.5 | | |
+| 9.7 | Standalone-App: Fenster zwischen den Monitoren ziehen | wie 9.5; die App merkt sich Monitor und Lage (9.12) | | |
+| 9.8 | Kopfzeile, Knopf „100 %“: nacheinander 75, 125, 150, 175, 200 % wählen (Live, VST3) | Das Plugin-Fenster in Live wächst und schrumpft mit; alles bleibt scharf und vollständig; kein Element verschwindet | | |
+| 9.9 | Zoom 150 %, Plugin schließen und in einem zweiten Live-Set (oder einer zweiten Instanz) öffnen; Cmd + Plus, Cmd + Minus, Cmd + 0 | Zoom gilt global; die Tasten ändern ihn in Schritten, falls Live sie nicht abfängt (sonst Knopf benutzen und notieren) | | |
+| 9.10 | Zoom 200 % auf dem kleinen Notebook-Bildschirm (oder Auflösung so klein stellen) | Zoom wird begrenzt, Statuszeile nennt den Wert, Fenster ragt nicht aus dem Bild; auf dem großen Monitor ist wieder 200 % | | |
+| 9.11 | Fenster auf 800×500 ziehen; auf 959×599 und wieder auf 981×621 | Unter 960×600 Symbole statt Beschriftungen in der Kopfzeile (Tooltips sagen, was sie tun); beim Ziehen um die Grenze kein Flackern (20 Punkte Abstand); in allen Tabs nichts abgeschnitten, Tab „Regler“ bis „Canvas“ lesbar | | |
+| 9.12 | Plugin-Fenster in Live auf andere Größe ziehen, schließen, neu öffnen; danach ein zweites Mal in einem neuen Set | Die zuletzt gewählte Größe kommt wieder; ein kaputter Wert (Datei `settings.xml` von Hand ändern) ergibt 960×600 | | |
+| 9.13 | Standalone-App: Fenster verschieben und vergrößern, beenden, starten; dann Monitor abziehen, den das Fenster zuletzt hatte, und starten | Position und Größe wie zuletzt; ohne den Monitor liegt das Fenster vollständig auf dem vorhandenen | | |
+| 9.14 | Alle Ansichten bei 800×500 und Zoom 200 % auf einem Retina-Monitor durchsehen: Klang, Regler, Morph, Funktionen, Effekte, Canvas, Hilfe, Vervollständigung, Vorlagenwahl (neue Instanz), App-Leiste und Klaviatur | Nichts abgeschnitten oder überlappend, Canvas und Kurven scharf, Texte lesbar | | |
+| 9.15 | Alle drei Themes bei 150 % (Leuchten voll) | Leuchten scharf und ohne Rand-Artefakte; Industrial ohne Leuchten | | |

@@ -112,6 +112,23 @@ juce::Font mono (float size, bool bold = false);
 void releaseFontCache();
 juce::Font labelFont (bool bold = false);  // small labels and units: the theme's sizeLabel
 
+// A tab of the main tab bar. The six tabs must fit side by side in the right column (340-440 points), so the font is 13 points, 12 in the
+// compact layout, and a tab is as wide as its text plus a little: JUCE's default (text plus the bar's depth) would make the bar squeeze
+// the texts into two lines (found by the package 9 screenshots).
+class TabButton : public juce::TabBarButton
+{
+public:
+    TabButton (const juce::String& name, juce::TabbedButtonBar& bar) : juce::TabBarButton (name, bar) {}
+    bool compact = false;
+    float fontSize() const { return compact ? 12.0f : 13.0f; }
+    int getBestTabLength (int) override
+    {
+        juce::GlyphArrangement ga;
+        ga.addLineOfText (uiFont (fontSize()), getButtonText(), 0.0f, 0.0f);
+        return juce::roundToInt (std::ceil (ga.getBoundingBox (0, -1, true).getWidth())) + 18;
+    }
+};
+
 class Look : public juce::LookAndFeel_V4
 {
 public:
@@ -122,7 +139,7 @@ public:
     juce::Font getComboBoxFont (juce::ComboBox&) override { return uiFont (13.0f); }
     juce::Font getPopupMenuFont() override { return uiFont (14.0f); }
     juce::Font getSliderPopupFont (juce::Slider&) override { return uiFont (13.0f, true); }
-    juce::Font getTabButtonFont (juce::TabBarButton&, float) override { return uiFont (14.0f); }
+    juce::Font getTabButtonFont (juce::TabBarButton& b, float) override { return uiFont (dynamic_cast<TabButton*> (&b) != nullptr ? static_cast<TabButton&> (b).fontSize() : 14.0f); }
     juce::Label* createSliderTextBox (juce::Slider&) override;
     // Corner radius and border width of buttons, fields and boxes come from the theme (radiusControl, borderWidth).
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;

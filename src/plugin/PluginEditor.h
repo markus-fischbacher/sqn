@@ -37,6 +37,22 @@ public:
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 };
 
+// A header button that shows a symbol instead of its text in the compact layout (SPEC-oberflaeche 8: below 960x600 the header has no
+// labels, only symbols with a tooltip). In the compact mode the button text is empty; the tooltip says what the symbol does.
+class HeaderButton : public juce::TextButton
+{
+public:
+    enum class Icon { Undo, Redo, Reference, Theme };
+    explicit HeaderButton (Icon i) : icon (i) {}
+    void setIconMode (bool on) { if (iconMode != on) { iconMode = on; repaint(); } }
+    bool iconMode_() const { return iconMode; }
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    Icon icon;
+    bool iconMode = false;
+};
+
 // Clip lamp: lights up when a sample reached 0 dBFS, stays on until clicked (peak hold for clipping).
 class ClipLamp : public juce::Component, public juce::SettableTooltipClient
 {
@@ -57,6 +73,15 @@ class ViewTabs : public juce::TabbedComponent
 public:
     using juce::TabbedComponent::TabbedComponent;
     std::function<void()> onChange;
+    juce::TabBarButton* createTabButton (const juce::String& name, int) override { return new ui::TabButton (name, getTabbedButtonBar()); }
+    void setCompact (bool on)
+    {
+        for (int i = 0; i < getNumTabs(); ++i)
+            if (auto* b = dynamic_cast<ui::TabButton*> (getTabbedButtonBar().getTabButton (i)))
+                b->compact = on;
+        getTabbedButtonBar().resized();
+        getTabbedButtonBar().repaint();
+    }
     void currentTabChanged (int, const juce::String&) override { if (onChange) onChange(); }
 };
 
@@ -122,6 +147,23 @@ public:
     // Settings (gear): the language, global for all instances (ids 1 = Deutsch, 2 = English, 3 = System).
     juce::PopupMenu buildSettingsMenu();
     void applySettingsChoice (int menuId);
+    // Window (package 9): zoom 75-200 % of the whole interface (global setting), compact layout below 960x600, window size kept.
+    // The zoom is the editor's own scale (setScaleFactor); the editor's width and height stay in logical points, the window is that times
+    // the zoom. The display's HiDPI scale (100/150/200 %) is the operating system's and comes on top without this class doing anything.
+    int zoomPercent() const { return zoomPct; }       // the chosen one
+    float zoomScale() const { return zoomEff; }        // the applied one (limited by the display)
+    void setZoomPercent (int percent);
+    juce::PopupMenu buildZoomMenu() const;             // ids 1.. = the steps, the current one ticked
+    bool compactLayout() const { return compact; }
+    // The user area of the display the window is on, in points. Tests set it to simulate another display (a small notebook, a monitor change).
+    // It is the same for all editors of the process (a new one must see it from its first line), so the tests set it once for all.
+    static void forceDisplay (juce::Rectangle<int> userArea) { displayOverride() = userArea; }
+    void setDisplayForTest (juce::Rectangle<int> userArea) { forceDisplay (userArea); displayMaybeChanged(); }
+    static bool storeWindowSize;                       // false in the tests that set sizes all the time: they must not leave one behind
+    void saveWindowSize();                             // writes the logical size to the user settings now (otherwise a moment after the last change)
+    std::function<void (float)> onZoomApplied;         // the standalone app's window follows the zoom
+    juce::String zoomButtonText() const { return zoomButton.getButtonText(); }
+    juce::Button& headerButton (int i) { return i == 0 ? static_cast<juce::Button&> (undoButton) : i == 1 ? static_cast<juce::Button&> (redoButton) : i == 2 ? static_cast<juce::Button&> (referenceButton) : static_cast<juce::Button&> (themeButton); }
     juce::String referenceMenuFirstText() { const auto m = buildReferenceMenu(); juce::PopupMenu::MenuItemIterator it (m); return it.next() ? it.getItem().text : juce::String(); }  // tests
     juce::String themeButtonText() const { return themeButton.getButtonText(); }
     bool statusHelpVisible() const { return helpButton.isVisible(); }
@@ -155,6 +197,12 @@ private:
     void refreshStatus();
     void layoutSlots();
     void layoutFooter();
+    void applyZoom();
+    void applyHeaderMode();
+    void displayMaybeChanged();
+    juce::Rectangle<int> displayArea() const;
+    float displayPixelScale() const;
+    void zoomMenu();
     void layoutApp (juce::Rectangle<int>& area);  // the app bar and the keyboard strip take their rows from `area`
     void showMessage (const sqn::CommandResult&);
     void showMessage (const juce::String& text);
@@ -177,7 +225,9 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::Label title, subtitle, status, cost;
-    juce::TextButton presetButton, undoButton, redoButton, referenceButton, themeButton, helpButton;
+    juce::TextButton presetButton, zoomButton, helpButton;
+    ui::HeaderButton undoButton { ui::HeaderButton::Icon::Undo }, redoButton { ui::HeaderButton::Icon::Redo },
+        referenceButton { ui::HeaderButton::Icon::Reference }, themeButton { ui::HeaderButton::Icon::Theme };
     ui::GearButton settingsButton;
     ui::SettingControl master;
     ui::MeterBar meter;
@@ -218,6 +268,15 @@ private:
     double transientUntil = 0.0;
     double sizeShownUntil = 0.0;
     int lastWidth = 0, lastHeight = 0;  // the size overlay appears only when these change
+    int zoomPct = 100;
+    float zoomEff = 1.0f;
+    bool compact = false;
+    bool windowReady = false;  // the constructor is done: from here a size change is the person's and gets stored
+    bool sizeDirty = false;
+    double sizeDirtyAt = 0.0;
+    static juce::Rectangle<int>& displayOverride() { static juce::Rectangle<int> r; return r; }
+    juce::Rectangle<int> lastDisplayArea;
+    float lastDisplayScale = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnEditor)
 };

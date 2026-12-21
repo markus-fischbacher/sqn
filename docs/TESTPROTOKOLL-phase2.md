@@ -159,3 +159,18 @@ Die Tests in `sqn_ui_tests` prüfen Maße, Zoom und gespeicherte Werte und rende
 | 9.13 | Standalone-App: Fenster verschieben und vergrößern, beenden, starten; dann Monitor abziehen, den das Fenster zuletzt hatte, und starten | Position und Größe wie zuletzt; ohne den Monitor liegt das Fenster vollständig auf dem vorhandenen | | |
 | 9.14 | Alle Ansichten bei 800×500 und Zoom 200 % auf einem Retina-Monitor durchsehen: Klang, Regler, Morph, Funktionen, Effekte, Canvas, Hilfe, Vervollständigung, Vorlagenwahl (neue Instanz), App-Leiste und Klaviatur | Nichts abgeschnitten oder überlappend, Canvas und Kurven scharf, Texte lesbar | | |
 | 9.15 | Alle drei Themes bei 150 % (Leuchten voll) | Leuchten scharf und ohne Rand-Artefakte; Industrial ohne Leuchten | | |
+
+## 10. Live-Marker auf den Kurven (Paket 7, Nachtrag)
+
+| Nr. | Schritt | Erwartet | Ergebnis | Notiz |
+| --- | --- | --- | --- | --- |
+| 10.1 | Patch mit Pitch, Amp (mit Release), Gate und Note-Index laden, in der Standalone-App eine Taste halten | Auf Pitch, Amp, Gate und Note-Index läuft ein leuchtender Punkt mit kurzem Schweif von links nach rechts und bleibt bei Beat 3 stehen, solange die Taste gehalten wird | | |
+| 10.2 | Taste loslassen | Der Punkt springt in den Release-Teil (ab Beat 3) und folgt der Kurve; hinter Beat 4 verschwindet er | | |
+| 10.3 | Akkord mit 6 Tönen nacheinander anschlagen | Höchstens 4 Punkte je Kurve, der neueste am hellsten, ältere dunkler | | |
+| 10.4 | Osc-, Shaper- und Filter-Kurve beobachten, während Noten klingen | Keine Punkte; die ganze Kurve leuchtet heller, je lauter die Stimme (folgt dem Amp-Pegel); ohne Ton wieder normal | | |
+| 10.5 | Zahnrad: „Kurven animieren“ ausschalten | Alle Punkte und das Leuchten sind weg, die Kurven bleiben; Schalter ist wieder an nach Wiedereinschalten und bleibt nach Neustart erhalten (gilt für alle Instanzen) | | |
+| 10.6 | Theme-Menü, Glow „Aus“, dann eine Note halten | Einfacher Punkt ohne Leuchten und ohne Halo; die Kurve wird beim Klingen nur heller | | |
+| 10.7 | Alle drei Themes mit gehaltener Note ansehen | Farben kommen aus dem Theme, nichts wirkt fremd; Industrial ohne Glow lesbar | | |
+| 10.8 | Plugin-Fenster in Live schließen und öffnen, Note spielen; Live-Spur bei geschlossenem Fenster | Kein Knacksen, Klang unverändert, CPU-Last des Plugins mit offenem Fenster nur wenig höher als ohne Animation | | |
+| 10.9 | Tempo im Host auf 60 und 200 BPM, Note halten | Der Punkt läuft nach **Sekunden** (Kurve zeigt 4 Beats bei 120 BPM), nicht nach dem Host-Tempo; Abweichung zur Kurve ist erwartet | | |
+

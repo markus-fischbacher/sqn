@@ -423,6 +423,10 @@
   "de": "Ziehen ändert den Regler k{k} (nicht den Text). Doppelklick: Standardwert.",
   "en": "Dragging changes knob k{k} (not the text). Double-click: default value."
  },
+ "curve.live_note": {
+  "de": "Live-Marke: der Punkt läuft mit der gespielten Stimme.",
+  "en": "Live marker: the dot follows the voice that is playing."
+ },
  "curve.none": {
   "de": "Keine Kurve: Der Patch lässt sich noch nicht berechnen.",
   "en": "No curve: the patch cannot be calculated yet."
@@ -915,13 +919,13 @@
   "de": "Patch aus Datei laden …",
   "en": "Load patch from file …"
  },
- "preset.templates": {
-  "de": "Vorlagen und Instrumente …",
-  "en": "Templates and instruments …"
- },
  "preset.save_file": {
   "de": "Patch in Datei speichern …",
   "en": "Save patch to file …"
+ },
+ "preset.templates": {
+  "de": "Vorlagen und Instrumente …",
+  "en": "Templates and instruments …"
  },
  "reference.constants": {
   "de": "Konstanten",
@@ -1046,6 +1050,10 @@
  "setting.voices_in_force": {
   "de": "Stimmen (wirksam {count})",
   "en": "Voices (in force {count})"
+ },
+ "settings.animate_curves": {
+  "de": "Kurven animieren",
+  "en": "Animate curves"
  },
  "settings.language": {
   "de": "Sprache",

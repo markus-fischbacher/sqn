@@ -145,7 +145,7 @@ public:
     ui::ThemeManager& themeManager() { return *themes; }
     juce::PopupMenu buildThemeMenu();
     void applyThemeChoice (int menuId);
-    // Settings (gear): the language, global for all instances (ids 1 = Deutsch, 2 = English, 3 = System).
+    // Settings (gear): the language, global for all instances (ids 1 = Deutsch, 2 = English, 3 = System), 20 = animate the curves (live markers).
     juce::PopupMenu buildSettingsMenu();
     void applySettingsChoice (int menuId);
     // Window (package 9): zoom 75-200 % of the whole interface (global setting), compact layout below 960x600, window size kept.

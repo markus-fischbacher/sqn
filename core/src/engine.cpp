@@ -1093,6 +1093,45 @@ void Synth::process(float* left, float* right, int n, const HostInfo* host, cons
             break;
         }
     }
+    publishLive();
+}
+
+// The values the curve display needs, for at most kLiveMaxVoices sounding voices, newest first. Reads the voices, changes nothing
+// in them (the sound does not depend on it). Unison voices of one note are one marker. Fading (stolen) voices are left out.
+void Synth::publishLive() noexcept {
+    LiveState s;
+    s.beat = beatPosition();
+    s.serial = ++liveSerial_;
+    const double inv = 1.0 / sampleRate_;
+    std::array<const Voice*, kLiveMaxVoices> pick{};  // sorted by age, newest first
+    int count = 0;
+    for (const Voice& v : voices_) {
+        if (!v.active || v.fading) continue;
+        bool twin = false;  // the same note, started at the same time: a unison voice of a marker already picked
+        for (int i = 0; i < count; ++i) {
+            const Voice& o = *pick[uz(i)];
+            if (o.note == v.note && o.tSamples == v.tSamples && o.gate == v.gate && o.tOffSamples == v.tOffSamples) twin = true;
+        }
+        if (twin) continue;
+        int at = count;
+        while (at > 0 && pick[uz(at - 1)]->age < v.age) --at;
+        if (at >= kLiveMaxVoices) continue;
+        for (int i = std::min(count, kLiveMaxVoices - 1); i > at; --i) pick[uz(i)] = pick[uz(i - 1)];
+        pick[uz(at)] = &v;
+        count = std::min(count + 1, kLiveMaxVoices);
+    }
+    s.count = static_cast<uint32_t>(count);
+    for (int i = 0; i < count; ++i) {
+        const Voice& v = *pick[uz(i)];
+        LiveVoice& o = s.voice[uz(i)];
+        o.id = static_cast<uint32_t>(v.age);
+        o.note = v.note;
+        o.gate = v.gate ? 1u : 0u;
+        o.t = static_cast<float>(inv * static_cast<double>(v.tSamples));
+        o.tOff = v.gate ? 0.0f : static_cast<float>(inv * static_cast<double>(v.tOffSamples));
+        o.level = v.liveLevel;
+    }
+    live_.publish(s);
 }
 
 // Tempo, transport and time signature from the host, once per call. While the host plays, its position wins (a jump
@@ -1558,6 +1597,7 @@ void Synth::renderVoice(Voice& v, int n) {
             v.quiet = a < 1e-5f ? v.quiet + 1 : 0;
             if (!ends && !v.gate && v.quiet >= kQuietSamples && v.tOffSamples + static_cast<uint64_t>(i) + 1 > offMin) end = i + 1, ends = true;
         }
+        v.liveLevel = n > 0 ? std::clamp(amp[n - 1], 0.0f, 1.0f) : v.liveLevel;
     }
     if (!v.gate && v.tOffSamples + static_cast<uint64_t>(n) > offLimit) {
         end = std::min(end, static_cast<int>(offLimit > v.tOffSamples ? offLimit - v.tOffSamples + 1 : 1));

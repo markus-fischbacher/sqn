@@ -1,6 +1,6 @@
 # SQN – Plan Testautomatik
 
-21.12.2026 · Status: **Vorschlag, von Maxx zu bestätigen (21.12.2026)**. Nur ein Plan, es ist noch nichts gebaut.
+21.12.2026 · Status: **freigegeben von Maxx (21.12.2026)**, Punkt 5 (Bedienungshilfen) zurückgestellt. Pakete 1 und 2 werden zuerst gebaut.
 
 Auslöser (Maxx, 21.12.2026): „Tests abgeschlossen. Das ist ein recht großer Aufwand. Das müssen wir so bald als möglich automatisieren.“ Das Handprotokoll von Phase 2 hat 126 Zeilen, dazu kommen die Handzeilen aus Phase 1. Ziel: Du machst nur noch, was Ohren, Geschmack oder echte Hardware verlangt. Alles andere läuft per Knopfdruck und trägt sein Ergebnis selbst ins Protokoll ein.
 
@@ -351,7 +351,7 @@ Die 22 Zeilen am Ende sind echte D-Zeilen: Hören (7.4, Hörtest), echte Monitor
 
 ### Was Du entscheiden musst
 
-Alles **Vorschlag, von Maxx zu bestätigen (21.12.2026)**:
+**Entschieden (Maxx, 21.12.2026):** 1, 2, 3, 4, 7 und 8 wie vorgeschlagen. 5 ist zurückgestellt (Paket 6 wartet). 6 ist erledigt: Der Hinweis steht sichtbar am Regler („← M1 · Automation ruht“) und als Meldung in der Statuszeile, wenn die DAW einen gebundenen Regler bewegen will.
 
 1. **Reihenfolge** wie in der Tabelle (zuerst Paket 1, dann 2 und 3, danach Galerie und Standalone-Modus, Spike zuletzt)?
 2. **`auto ok` in dieselbe Spalte „Ergebnis“** (Deine `ok`/`nok` bleiben unberührt) oder eine eigene Spalte? Vorschlag: dieselbe Spalte, damit `ProtocolFile` und Testfenster nicht umgebaut werden müssen.

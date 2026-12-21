@@ -516,7 +516,12 @@ void PatchExchange::collectGarbage() { delete retired_.exchange(nullptr, std::me
 Synth::Synth() {
     for (auto& k : knobSet_) k.store(std::nanf(""), std::memory_order_relaxed);  // NaN = never set: the patch value counts
     for (auto& m : macroSet_) m.store(0.0f, std::memory_order_relaxed);
-    for (int i = 0; i < kFxCount; ++i) fxSet_[static_cast<size_t>(i)].store(fxCur_[static_cast<size_t>(i)], std::memory_order_relaxed);
+    for (int i = 0; i < kFxCount; ++i) {
+        fxSet_[static_cast<size_t>(i)].store(fxCur_[static_cast<size_t>(i)], std::memory_order_relaxed);
+        fxMacroSet_[static_cast<size_t>(i)].store(-1, std::memory_order_relaxed);
+        fxLoSet_[static_cast<size_t>(i)].store(0.0f, std::memory_order_relaxed);
+        fxHiSet_[static_cast<size_t>(i)].store(1.0f, std::memory_order_relaxed);
+    }
     for (auto& m : morphSet_) m.store(std::nanf(""), std::memory_order_relaxed);
     for (auto& m : xySet_) m.store(std::nanf(""), std::memory_order_relaxed);
     knobs_.fill(std::nanf(""));
@@ -584,7 +589,11 @@ void Synth::prepare(double sampleRate) {
     }
     dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
     fx_.prepare(sampleRate_);
-    for (int i = 0; i < kFxCount; ++i) fxCur_[static_cast<size_t>(i)] = fxSet_[static_cast<size_t>(i)].load(std::memory_order_relaxed);
+    {
+        std::array<float, kNumMacros> m{};
+        for (int i = 0; i < kNumMacros; ++i) m[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
+        fxCur_ = effectiveFx(m);
+    }
     fx_.setValues(fxCur_);
     fx_.setBpm(bpm_);
     fxCostNs_ = effectsCostNs();
@@ -654,13 +663,35 @@ void Synth::setEffect(Fx which, float value) {
     fxSet_[static_cast<size_t>(i)].store(static_cast<float>(std::clamp(static_cast<double>(value), fi.min, fi.max)), std::memory_order_relaxed);
 }
 
-static FxValues loadFx(const std::array<std::atomic<float>, kFxCount>& a) {
+void Synth::setEffectMacro(Fx which, int macro, float lo, float hi) {
+    const size_t i = static_cast<size_t>(which);
+    if (i >= static_cast<size_t>(kFxCount)) return;
+    if (macro < 0 || macro >= kNumMacros || !std::isfinite(lo) || !std::isfinite(hi)) {
+        fxMacroSet_[i].store(-1, std::memory_order_release);
+        return;
+    }
+    fxLoSet_[i].store(lo, std::memory_order_relaxed);
+    fxHiSet_[i].store(hi, std::memory_order_relaxed);
+    fxMacroSet_[i].store(macro, std::memory_order_release);
+}
+
+FxValues Synth::effectiveFx(const std::array<float, kNumMacros>& macros) const {
     FxValues v{};
-    for (size_t i = 0; i < v.size(); ++i) v[i] = a[i].load(std::memory_order_relaxed);
+    for (size_t i = 0; i < v.size(); ++i) {
+        v[i] = fxSet_[i].load(std::memory_order_relaxed);
+        const int m = fxMacroSet_[i].load(std::memory_order_acquire);
+        if (m >= 0 && m < kNumMacros)
+            v[i] = static_cast<float>(fxMacroValue(static_cast<Fx>(i), fxLoSet_[i].load(std::memory_order_relaxed), fxHiSet_[i].load(std::memory_order_relaxed), macros[uz(m)]));
+    }
     return v;
 }
-double Synth::effectsTailSeconds() const { return sqn::effectsTailSeconds(loadFx(fxSet_), bpmSet_.load(std::memory_order_relaxed)); }
-double Synth::effectsCostNs() const { return cost::effectsNs(loadFx(fxSet_)); }
+static std::array<float, kNumMacros> loadMacros(const std::array<std::atomic<float>, kNumMacros>& a) {
+    std::array<float, kNumMacros> m{};
+    for (size_t i = 0; i < m.size(); ++i) m[i] = a[i].load(std::memory_order_relaxed);
+    return m;
+}
+double Synth::effectsTailSeconds() const { return sqn::effectsTailSeconds(effectiveFx(loadMacros(macroSet_)), bpmSet_.load(std::memory_order_relaxed)); }
+double Synth::effectsCostNs() const { return cost::effectsNs(effectiveFx(loadMacros(macroSet_))); }
 
 // Takes over the settings other threads wrote. Called at the start of process() and of every immediate event.
 void Synth::applySettings() {
@@ -701,7 +732,7 @@ void Synth::applySettings() {
     const uint32_t swapGen = fxSwapGen_.load(std::memory_order_acquire);  // read before the values: a new generation means all values are new
     const bool patchSwap = swapGen != fxSwapSeen_;
     fxSwapSeen_ = swapGen;
-    fxCur_ = loadFx(fxSet_);
+    fxCur_ = effectiveFx(macros_);
     fx_.setValues(fxCur_, patchSwap);
     const double fxCost = cost::effectsNs(fxCur_);
     const int poly = polyphonySet_.load(std::memory_order_relaxed);

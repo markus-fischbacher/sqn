@@ -563,7 +563,7 @@ inline constexpr TextEntry kTexts[] = {
     { "fx.delay_sync", "Zeit-Modus", "Time mode" },
     { "fx.delay_time", "Zeit (frei)", "Time (free)" },
     { "fx.delay_time_tooltip", "Gilt bei „Frei (ms)“. Bei „Tempo-synchron“ zählt der Notenwert.", "Used with “Free (ms)”. With “Tempo synced” the note value counts." },
-    { "fx.hint", "Feste Kette nach den Stimmen: Chorus → Delay → Hall → Limiter. Ein Effekt, der aus ist, kostet keine Rechenzeit. Beim Ausschalten blendet er in 50 ms aus, der Nachhall wird nicht abgeschnitten.", "Fixed chain after the voices: chorus → delay → reverb → limiter. An effect that is off costs no CPU. Switching it off fades it out in 50 ms, the tail is not cut." },
+    { "fx.hint", "Feste Kette nach den Stimmen: Chorus → Delay → Hall → Limiter. Ein Effekt, der aus ist, kostet keine Rechenzeit. Beim Ausschalten blendet er in 50 ms aus, der Nachhall wird nicht abgeschnitten. Rechtsklick auf einen Regler: mit einem Macro verbinden.", "Fixed chain after the voices: chorus → delay → reverb → limiter. An effect that is off costs no CPU. Switching it off fades it out in 50 ms, the tail is not cut. Right-click a control to connect it to a macro." },
     { "fx.mix", "Dry/Wet", "Dry/Wet" },
     { "fx.onoff", "Schalter", "Switch" },
     { "fx.quality_high", "Hoch", "High" },

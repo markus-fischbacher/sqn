@@ -86,6 +86,16 @@ struct MacroBinding {
     float lo = 0.0f, hi = 1.0f;
     bool operator==(const MacroBinding&) const = default;
 };
+// An effect control driven by a macro (SPEC-effekte section 9): the control reads fxMacroValue(fx, lo, hi, m) (effects.h; linear lo + m * (hi - lo),
+// geometric for the Hz controls, rounded for switches and choices) and its own setting does not count while the binding exists. At most one per
+// control, sorted by fx, lo and hi within the control's range (in either order). The effects are values, not formula knobs, so this list is
+// separate from macroBindings; the patch file writes both into "macroBindings" (format 3).
+struct FxMacroBinding {
+    int fx = 0;     // sqn::Fx, 0-based
+    int macro = 0;  // 0-based
+    float lo = 0.0f, hi = 1.0f;
+    bool operator==(const FxMacroBinding&) const = default;
+};
 
 // Patch-wide numeric settings. To add one: a new enumerator before Count, a row in settingTable(), and the mapping
 // in toPatchDef(). Nothing else (commands, undo, validation, notification all go through the table).
@@ -110,6 +120,7 @@ struct SettingInfo {
     const char* name;  // stable key for files and MCP
     double min, max, def;
     bool integer;  // values are rounded to whole numbers
+    bool logScale = false;  // host parameter and UI knob map logarithmically (the stored value stays in plain units)
 };
 const SettingInfo& settingInfo(Setting s);
 // The effect settings (ChorusOn .. ReverbQuality) are the sqn::Fx controls in the same order.
@@ -186,6 +197,7 @@ struct Document {
     std::array<double, kSettingCount> settings{};  // filled with the defaults by the constructor
     std::vector<ConstBinding> bindings;
     std::vector<MacroBinding> macroBindings;
+    std::vector<FxMacroBinding> fxMacroBindings;
     std::vector<CanvasPos> canvas;  // stored node positions, sorted by (kind, id), at most one per node; may hold entries of removed slots (undo)
     // Allocation counters. They only grow, so ids are never reused. They are bookkeeping, not content:
     // operator== ignores them.
@@ -211,7 +223,9 @@ std::string effectiveFormula(const Document& d, const SlotDoc& s);
 
 // Pushes the document's engine settings (voices, mode, glide, pitch bend, A4) into a Synth. Message thread; the Synth
 // setters are atomics. Session::setSynth() calls this after every change.
-void applyEngineSettings(const Document& d, Synth& synth);
+void applyEngineSettings(const Document& d, Synth& synth);  // also the effect macro bindings
+// The value a setting has right now: its own, or (an effect control bound to a macro) what the macro makes of it. `macroOut`: the macro (0-based) or -1.
+double effectiveSetting(const Document& d, Setting s, int* macroOut = nullptr);
 // Pushes the 64 knob and 8 macro values, the morph positions and the pad position into the Synth's live block (the fast path,
 // no recompile).
 void applyParams(const Document& d, Synth& synth);

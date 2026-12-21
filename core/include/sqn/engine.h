@@ -326,6 +326,9 @@ public:
     // Effects (effects.h): the fixed chain Chorus, Delay, Hall between the voice mix and the output stage. Same rules as the
     // other settings (atomics, taken over at the start of process()). Values are clamped to their range, NaN is ignored.
     void setEffect(Fx which, float value);
+    // A macro (0-based, -1 = none) that drives the effect control: it then reads fxMacroValue(which, lo, hi, macro value) and the value of
+    // setEffect (host automation, the patch's own value) does not count (SPEC-effekte section 9). Atomics, the same rules as setEffect.
+    void setEffectMacro(Fx which, int macro, float lo, float hi);
     // Call after the effect settings of a whole patch were set (a preset change, not a user move of one control): an effect the new
     // patch turns off then rings out its tail instead of fading out (spec effects, section 5). Any thread.
     bool fxActiveForTest() const { return fx_.active(); }  // tests: does the effects chain still run?
@@ -516,6 +519,9 @@ private:
     std::atomic<float> masterGainSet_{0.5f}, patchGainSet_{1.0f}, ceilingSet_{0.891f};
     std::atomic<bool> limiterSet_{true};
     std::array<std::atomic<float>, kFxCount> fxSet_;
+    std::array<std::atomic<int>, kFxCount> fxMacroSet_;  // written after lo and hi (release): a reader that sees the macro sees its range
+    std::array<std::atomic<float>, kFxCount> fxLoSet_, fxHiSet_;
+    FxValues effectiveFx(const std::array<float, kNumMacros>& macros) const;  // fxSet_ with the macro bindings applied
     std::atomic<double> bpmSet_{120.0};  // the last tempo (message and audio thread: for the tail length)
     FxValues fxCur_ = fxDefaults();
     std::atomic<uint32_t> fxSwapGen_{0};

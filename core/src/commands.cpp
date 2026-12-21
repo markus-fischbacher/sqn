@@ -392,6 +392,36 @@ struct Applier {
         d.macroBindings.erase(it);
         return true;
     }
+    bool operator()(const BindEffectMacro& c) {
+        if (c.fx < 0 || c.fx >= kFxCount) return fail(ErrorId::CmdParamIndex, {std::to_string(c.fx + 1)});
+        if (c.macro < 0 || c.macro >= kNumMacros) return fail(ErrorId::CmdParamIndex, {std::to_string(c.macro + 1)});
+        const FxInfo& fi = fxInfo(static_cast<Fx>(c.fx));
+        for (float v : {c.lo, c.hi}) {
+            if (!std::isfinite(v)) return fail(ErrorId::CmdValueNotFinite);
+            if (v < fi.min || v > fi.max) return fail(ErrorId::CmdValueOutOfRange, {numText(static_cast<float>(fi.min)), numText(static_cast<float>(fi.max))});
+        }
+        auto it = std::find_if(d.fxMacroBindings.begin(), d.fxMacroBindings.end(), [&](const FxMacroBinding& b) { return b.fx == c.fx; });
+        if (it != d.fxMacroBindings.end()) {
+            inverse = BindEffectMacro{it->fx, it->macro, it->lo, it->hi};
+            *it = {c.fx, c.macro, c.lo, c.hi};
+        } else {
+            inverse = UnbindEffectMacro{c.fx};
+            d.fxMacroBindings.push_back({c.fx, c.macro, c.lo, c.hi});
+            std::sort(d.fxMacroBindings.begin(), d.fxMacroBindings.end(), [](auto& a, auto& b) { return a.fx < b.fx; });
+        }
+        return true;
+    }
+    bool operator()(const UnbindEffectMacro& c) {
+        const auto it = std::find_if(d.fxMacroBindings.begin(), d.fxMacroBindings.end(), [&](const FxMacroBinding& b) { return b.fx == c.fx; });
+        if (it == d.fxMacroBindings.end()) {
+            if (c.fx < 0 || c.fx >= kFxCount) return fail(ErrorId::CmdParamIndex, {std::to_string(c.fx + 1)});
+            inverse = UnbindEffectMacro{c.fx};  // nothing to remove: a no-op
+            return true;
+        }
+        inverse = BindEffectMacro{it->fx, it->macro, it->lo, it->hi};
+        d.fxMacroBindings.erase(it);
+        return true;
+    }
     bool operator()(const ReplaceSlots& c) {
         inverse = snapshotSlots(d);
         d.slots = c.slots;
@@ -524,6 +554,8 @@ struct Mask {
     uint32_t operator()(const UnbindConstant&) const { return ChangeBindings; }
     uint32_t operator()(const BindMacro&) const { return ChangeBindings; }
     uint32_t operator()(const UnbindMacro&) const { return ChangeBindings; }
+    uint32_t operator()(const BindEffectMacro&) const { return ChangeEffects; }
+    uint32_t operator()(const UnbindEffectMacro&) const { return ChangeEffects; }
     uint32_t operator()(const ReplaceSlots&) const { return ChangeSlots | ChangeBindings; }
     uint32_t operator()(const SetPatch&) const { return ChangeAll; }
     uint32_t operator()(const SetMorph&) const { return ChangeNodes; }

@@ -12,57 +12,6 @@ namespace ui
 void addMidiLearnItems (juce::PopupMenu&, SqnProcessor&, const std::string& hostParamId);
 bool applyMidiLearnChoice (SqnProcessor&, const std::string& hostParamId, int menuId);  // true when the id was one of the two
 
-// A slider or a combo that edits one patch setting (sqn::Setting).
-class SettingControl : public juce::Component
-{
-public:
-    SettingControl (SqnProcessor&, sqn::Setting, const juce::String& label, const juce::String& suffix, std::vector<juce::String> choices = {},
-                    std::function<void (const sqn::CommandResult&)> reportError = {});
-    void refresh();
-    void applyTexts();  // for a control that outlives a language change (the master)
-    void setLabel (const juce::String& text) { label.setText (text, juce::dontSendNotification); }
-    void setTooltipText (const juce::String& text) { label.setTooltip (text); combo.setTooltip (text); slider_.setTooltip (text); }
-    juce::String labelText() const { return label.getText(); }
-    void resized() override;
-    void lookAndFeelChanged() override { applyTheme(); }
-    juce::PopupMenu buildContextMenu();  // MIDI learn, in the app, for the settings that are host parameters (master, glide)
-    void applyContextChoice (int id);
-    void mouseDown (const juce::MouseEvent&) override;
-    juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
-    juce::ComboBox* comboBox() { return choices_ ? &combo : nullptr; }  // tests
-    sqn::Setting settingId() const { return setting; }
-    static constexpr int kHeight = 28;
-
-private:
-    void applyTheme();
-    SqnProcessor& proc;
-    sqn::Setting setting;
-    bool choices_;
-    bool refreshing = false;
-    juce::String baseText, unit;
-    juce::Label label;
-    juce::Slider slider_;
-    NoWheelComboBox combo;
-};
-
-// Macro learn mode (SPEC-oberflaeche section 3): click "Learn" on a macro, then move a knob: both are connected. One object per editor,
-// shared by the macro cells and the knob rows. `macro` is 0-based, -1 = not learning. onChange tells the editor (message, refresh).
-struct MacroLearn
-{
-    int macro = -1;
-    int lastKnob = -1, lastMacro = -1;  // the connection a learn made just now (for the message), -1 = none
-    std::function<void()> onChange;
-    bool active() const { return macro >= 0; }
-    void set (int m)
-    {
-        if (macro == m)
-            return;
-        macro = m;
-        if (onChange)
-            onChange();
-    }
-};
-
 // The range a macro sweeps on a knob: a bar under the knob's row with two handles (drag them, or the bar to shift both) and a mark at the
 // macro's current position. The macro runs lo..hi in the knob's own units, drawn over the knob's min..max.
 class RangeBand : public juce::Component, public juce::SettableTooltipClient
@@ -86,6 +35,72 @@ private:
     float min_ = 0.0f, max_ = 1.0f, lo_ = 0.0f, hi_ = 1.0f, macro_ = 0.0f;
     enum class Grab { None, Lo, Hi, Both } grab = Grab::None;
     float grabOffsetLo = 0.0f, grabOffsetHi = 0.0f;
+};
+
+// A slider or a combo that edits one patch setting (sqn::Setting).
+class SettingControl : public juce::Component
+{
+public:
+    SettingControl (SqnProcessor&, sqn::Setting, const juce::String& label, const juce::String& suffix, std::vector<juce::String> choices = {},
+                    std::function<void (const sqn::CommandResult&)> reportError = {});
+    void refresh();
+    void applyTexts();  // for a control that outlives a language change (the master)
+    void setLabel (const juce::String& text) { label.setText (text, juce::dontSendNotification); }
+    void setTooltipText (const juce::String& text) { label.setTooltip (text); combo.setTooltip (text); slider_.setTooltip (text); }
+    juce::String labelText() const { return label.getText(); }
+    void resized() override;
+    void lookAndFeelChanged() override { applyTheme(); }
+    // Context menu: an effect control offers "connect to macro" (ids 1..8 M1..M8, 20 disconnect, SPEC-effekte section 9); in the app, the settings that are
+    // host parameters also offer MIDI learn (ids 30, 31).
+    juce::PopupMenu buildContextMenu();
+    void applyContextChoice (int id);
+    void mouseDown (const juce::MouseEvent&) override;
+    // Effect controls driven by a macro: the slider shows what the macro makes of the control and is read-only, a band under the row edits the range.
+    bool isBound() const { return boundMacro >= 0; }
+    int boundMacroIndex() const { return boundMacro; }
+    RangeBand& rangeBand() { return band; }
+    juce::String rangeLabelText() const { return range.getText(); }  // tests: "← M1 name" when bound
+    juce::String automationHint() { return range.getTooltip(); }  // tests: the note on a bound row, empty otherwise
+    void moveBand (float lo, float hi);  // what dragging the band does, as one command
+    int preferredHeight() const { return kHeight + (boundMacro >= 0 ? RangeBand::kHeight : 0); }
+    juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
+    juce::ComboBox* comboBox() { return choices_ ? &combo : nullptr; }  // tests
+    sqn::Setting settingId() const { return setting; }
+    static constexpr int kHeight = 28;
+
+private:
+    void applyTheme();
+    void bindTo (int macro);
+    juce::String macroTitle (int macro) const;
+    SqnProcessor& proc;
+    sqn::Setting setting;
+    bool choices_;
+    bool refreshing = false;
+    int boundMacro = -1;
+    std::function<void (const sqn::CommandResult&)> reportErrorFn;
+    juce::String baseText, unit;
+    juce::Label label, range;
+    juce::Slider slider_;
+    NoWheelComboBox combo;
+    RangeBand band;
+};
+
+// Macro learn mode (SPEC-oberflaeche section 3): click "Learn" on a macro, then move a knob: both are connected. One object per editor,
+// shared by the macro cells and the knob rows. `macro` is 0-based, -1 = not learning. onChange tells the editor (message, refresh).
+struct MacroLearn
+{
+    int macro = -1;
+    int lastKnob = -1, lastMacro = -1;  // the connection a learn made just now (for the message), -1 = none
+    std::function<void()> onChange;
+    bool active() const { return macro >= 0; }
+    void set (int m)
+    {
+        if (macro == m)
+            return;
+        macro = m;
+        if (onChange)
+            onChange();
+    }
 };
 
 // A value with a name: macro (rotary), used knob (linear row) or a morph position (linear row). Double-click on the name renames it.
@@ -176,6 +191,7 @@ public:
     void lookAndFeelChanged() override { applyTheme(); }
     static constexpr int kHintHeight = 56;
     static constexpr int kPreferredHeight = 8 + kHintHeight + 3 * (22 + 6) + (4 + 9 + 6) * SettingControl::kHeight + 8;
+    int preferredHeight() const;  // kPreferredHeight plus a band under every control a macro drives; the panel resizes itself in refresh()
 
 private:
     void applyTheme();

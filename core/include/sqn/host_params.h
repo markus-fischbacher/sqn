@@ -53,7 +53,9 @@ struct HostParamSpec {
 // notes, or is a one-time tuning choice, not a musical gesture).
 const std::vector<HostParamSpec>& hostParamSpecs();
 
-// Fixed settings map linearly: normalised 0..1 <-> [min, max] of settingInfo().
+// Fixed settings map linearly: normalised 0..1 <-> [min, max] of settingInfo(). The effect controls too, except the Hz controls (delay low cut
+// and high cut), which map logarithmically (SettingInfo::logScale, fxFromNorm in effects.h). The plain value stays Hz everywhere (patch, display).
+// Pure arithmetic, safe on the audio thread.
 double settingFromNorm(Setting s, float norm);
 float settingToNorm(Setting s, double value);
 

@@ -1,6 +1,6 @@
 # Spezifikation Effekte v1.0 (Phase 2, Paket 11)
 
-**Status:** freigegeben von Maxx am 21.12.2026 („Alle Vorschläge übernehmen“). Die Regeln stammen aus `PLAN.md` („Eigene Effekte“, „Klang und Signalverarbeitung“, Abschnitt „Schwanz und Leerlauf“). Festlegungen, die der Plan offen ließ, sind als „Freigegeben (Maxx, 21.12.2026)“ markiert. Die Klang-Standardwerte bleiben nach Maxx' Hörtest änderbar.
+**Status:** freigegeben von Maxx am 21.12.2026 („Alle Vorschläge übernehmen“); Nachtrag am 21.12.2026: Macro-Bindung an Effekt-Regler und logarithmische Grenzfrequenzen (Abschnitte 9a, 9b). Die Regeln stammen aus `PLAN.md` („Eigene Effekte“, „Klang und Signalverarbeitung“, Abschnitt „Schwanz und Leerlauf“). Festlegungen, die der Plan offen ließ, sind als „Freigegeben (Maxx, 21.12.2026)“ markiert. Die Klang-Standardwerte bleiben nach Maxx' Hörtest änderbar.
 **Gilt für:** Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows bleibt Ziel, ist zurückgestellt.
 **Code:** `core/include/sqn/effects.h`, `core/src/effects.cpp`; Einbau in `engine.cpp` (`Synth::renderChunk`), Kostenregel in `cost.cpp`, Einstellungen in `document.h`, Host-Parameter in `host_params.h`, Oberfläche `SidePanels.cpp` (Klasse `EffectsPanel`, Tab „Effekte“). **Tests:** `core/tests/effects_tests.cpp`, `sqn_host_tests`, `sqn_ui_tests`, Fuzzer (`core/fuzz`). **Messwerte:** `docs/messwerte-phase2.md`.
 
@@ -61,7 +61,7 @@ Alle 19 Regler sind zugleich **Patch-Einstellungen** (`settings` in der Datei, R
 
 **Standardwerte sind Vorschläge, von Maxx zu bestätigen (21.12.2026):** alle Effekte **aus**, Mixe maßvoll (Chorus 30 %, Delay 25 %, Hall 20 %), Hall 2 s, Delay 1/8 mit Rückkopplung 35 %. Die Standardwerte stehen so in der Tabelle und in `effects.cpp`; ein Ändern der Zahlen verändert keine gespeicherte Datei (Werte, die dem Standard gleichen, werden nicht geschrieben, Abschnitt 7).
 
-**Warum alle linear:** Die Host-Regler bilden linear auf den Bereich ab (wie `master` und `glide`). Für die Grenzfrequenzen (20 … 20 000 Hz) wäre eine logarithmische Abbildung musikalischer; sie braucht eine neue Art Host-Parameter und ist **offen** (Abschnitt 9).
+**Warum fast alle linear:** Die Host-Regler bilden linear auf den Bereich ab (wie `master` und `glide`). **Entschieden (Maxx, 21.12.2026):** Die beiden Grenzfrequenzen (`delay_lowcut_hz` 20 … 1000 Hz, `delay_highcut_hz` 1000 … 20 000 Hz) bilden **logarithmisch** ab, denn das Ohr hört Tonhöhe in Verhältnissen: bei linearer Abbildung läge fast der ganze Regelweg im Bereich oberhalb von 5 kHz, und der Bereich 20 … 200 Hz wäre ein Millimeter breit. Die Formel steht in Abschnitt 9a.
 
 ## 4. Wie sie arbeiten
 
@@ -117,7 +117,7 @@ Alle Effekte aus: 0 s. Die Zahl kommt aus den Einstellungen und dem letzten beka
 Die Effekt-Einstellungen stehen in `settings`. Das Format ist eine **Erweiterung**, die ein älteres Programm nicht ohne Klangänderung ignorieren kann (es ließe den Hall weg). Nach der Regel der Patch-Spezifikation (Abschnitt 5) heißt das: **Format-Version 3, aber nur wenn nötig**.
 
 - Eine Effekt-Einstellung wird **nur geschrieben, wenn sie vom Standard abweicht**. Alle bisherigen Dateien und alle Werks-Presets bleiben byte-identisch (Speichern, Laden, Speichern ändert nichts), und ihre Render-Prüfsummen bleiben gleich.
-- Weicht **irgendeine** Effekt-Einstellung vom Standard ab, schreibt SQN `"formatVersion": 3`. Sonst bleibt es bei 1 oder 2 (Morph, XY, Macro-Bindung).
+- Weicht **irgendeine** Effekt-Einstellung vom Standard ab **oder** bindet ein Macro einen Effekt-Regler (Abschnitt 9b), schreibt SQN `"formatVersion": 3`. Sonst bleibt es bei 1 oder 2 (Morph, XY, Macro-Bindung).
 - Ältere Dateien (Format 1 und 2) laden unverändert, die Effekte sind aus, der Klang ist bit-gleich.
 - Eine neuere Datei (Format 4 und höher) lädt dieses Programm nicht (`SQN-F010`). Die Fehlermeldung nennt jetzt „Version 4, bis 3“.
 
@@ -139,11 +139,31 @@ Die Kosten (Modell, Referenzrechner Apple M3 Pro, ns je Ausgabe-Sample, mit Sich
 
 Folge: Live zeigt die Parameter nur nach „Konfigurieren“ (Phase-1-Befund); die Effekt-Regler müssen deshalb in SQNs eigenem Fenster bedienbar sein (sind sie, Tab „Effekte“).
 
-**Macros und MIDI-Learn:** Die Effekt-Regler sind Host-Parameter wie `master`. Die **MIDI-Learn-Zuordnung der Standalone-App** (Paket 10) bindet jeden Host-Parameter und gilt damit auch für sie. **Macros** steuern in Phase 2 nur die Pool-Regler `k1`–`k64` (Spec Oberfläche, Abschnitt 3): Eine Macro-Bindung für Effekt-Regler ist **nicht umgesetzt**; ein Macro lässt sich indirekt nutzen, indem man dasselbe Macro an einen Regler bindet und in der DAW die Effekt-Regler automatisiert. **Offene Frage an Maxx:** Soll die Macro-Bindung auf die Effekt-Regler erweitert werden? Das wäre ein neues Feld in `macroBindings` (Format 3) und eine kleine Änderung an der Oberfläche.
+**MIDI-Learn:** Die Effekt-Regler sind Host-Parameter wie `master`. Die **MIDI-Learn-Zuordnung der Standalone-App** (Paket 10) bindet jeden Host-Parameter und gilt damit auch für sie.
+
+**Macros: Entschieden (Maxx, 21.12.2026).** Macros steuern auch die Effekt-Regler, alle 19, also auch die Schalter und die Auswahlen (siehe 9b). Die Bindung hat dieselbe Bedeutung wie bei den Pool-Reglern (Spec Oberfläche, Abschnitt 3): Bereich `min` bis `max`, das Macro hat Vorrang vor der Automation des Reglers.
+
+### 9a. Logarithmische Grenzfrequenzen (Entschieden, Maxx, 21.12.2026)
+
+- **Abbildung:** Der normierte Host-Wert `n` (0 … 1) wird zu `Hz = min · (max / min)^n`, die Gegenrichtung ist `n = ln(Hz / min) / ln(max / min)`. `n = 0` ist genau `min`, `n = 1` genau `max` (die Enden sind exakt, nicht berechnet). Für den ganzen hörbaren Bereich 20 … 20 000 Hz wäre die Mitte (`n = 0,5`) bei etwa 632 Hz; die beiden Regler haben ihre eigenen Bereiche (Low Cut 20 … 1000 Hz: Mitte 141 Hz; High Cut 1000 … 20 000 Hz: Mitte 4472 Hz), weil sich die beiden Schnitte nicht überkreuzen sollen. Der Bereich der Einstellung bleibt unverändert, ein Patch oder Preset ändert sich dadurch nicht.
+- **Was bleibt:** Der **Wert** ist weiter Hz: in der Patch-Datei (`delay_lowcut_hz`, `delay_highcut_hz`), in der Anzeige (Host-Text und Oberfläche) und im Befehl `SetSetting`. Nur die Zuordnung **normierter Host-Wert ↔ Hz** ist logarithmisch. Die Host-Parameter-IDs, ihre Reihenfolge und ihre Anzahl (107) ändern sich nicht (Test gegen `host_param_ids.txt`).
+- **Folge für Automation (bewusst, keine Vorschau-Rücksicht):** Eine in der DAW aufgezeichnete Automation dieser beiden Regler meint nach dieser Änderung andere Hz-Werte als vorher (bei `n = 0,5` zum Beispiel 141 Hz statt 510 Hz beim Low Cut). Das ist vertretbar, weil es noch keine Veröffentlichung gibt, nur Vorschauen. Vor der ersten Beta wird die Abbildung eingefroren, genau wie die IDs.
+- **Oberfläche:** Der Schieber im Tab „Effekte“ benutzt dieselbe Abbildung (`fxFromNorm` / `fxToNorm`, `core/include/sqn/effects.h`), fühlt sich also genauso an wie die Host-Regler. Der Bereich einer Macro-Bindung dieser Regler wird **ebenfalls geometrisch** überstrichen (`von · (bis / von)^m`), sonst läge fast der ganze Macro-Weg oben im Bereich.
+- **Rechnen:** Mit der eigenen Mathe-Bibliothek (`math::exp`, `math::log`), also auf Mac und Windows gleich; ohne Sperre und ohne Speicher, damit auch im Audio-Thread benutzbar (dort wird die Host-Automation umgerechnet).
+
+### 9b. Macro-Bindung an Effekt-Regler (Entschieden, Maxx, 21.12.2026)
+
+- **Befehle:** `BindEffectMacro` (`fx`, `macro`, `lo`, `hi`) und `UnbindEffectMacro` (`fx`) (`core/docs/commands.md`). `fx` ist die Nummer des Reglers in der Tabelle von Abschnitt 3 (0 = Chorus On). Es gibt höchstens eine Bindung je Regler, ein Macro darf viele Regler steuern. `lo` und `hi` liegen im Bereich des Reglers (`SQN-C011` sonst), in beliebiger Reihenfolge (`lo` > `hi` dreht die Richtung um). Rückgängig und Wiederholen gehen wie bei `BindMacro`. Es ist eine reine Wert-Änderung: kein Neuübersetzen des Patches.
+- **Bedeutung:** Der Regler liest `lo + m · (hi − lo)` (`m` = Wert des Macros, 0 … 1), bei den beiden Hz-Reglern geometrisch (9a). Eigener Wert und Host-Automation des Reglers zählen nicht, solange die Bindung besteht („Automation ruht, solange M… steuert.“). Das Dokument behält den eigenen Wert (er kommt zurück, wenn man die Bindung löst).
+- **Schalter und Auswahlen:** Der Wert wird auf die nächste ganze Zahl gerundet. Ein Schalter von 0 bis 1 ist also **aus unter 0,5 und an ab 0,5**; eine Auswahl (Notenwert 0 … 12, Qualität 0 … 2, Sync, Ping-Pong) rastet an ganzen Zahlen. Das bestehende Bindungsmodell (Wert und Bereich in den Einheiten des Reglers) trägt das ohne Sonderfall; nur das Runden kommt hinzu. Ein Schalter, den ein Macro an- und ausschaltet, blendet wie ein von Hand betätigter in 50 ms ein und aus (Abschnitt 2).
+- **Audio-Thread:** Der Synth bekommt die Bindung als Atomics (`Synth::setEffectMacro`) und rechnet den Wert einmal je `process()`-Aufruf neu, danach glättet die Effektkette je Sample wie bisher. Keine Sperre, kein Speicher. Eine Macro-Bewegung ist wie jede Host-Automation auf Blockgrenzen quantisiert. Schwanzlänge, Kostenregel und Stimmenobergrenze rechnen mit dem Wert, den das Macro gerade macht.
+- **Oberfläche:** Im Tab „Effekte“ öffnet Rechtsklick auf einen Regler dasselbe Menü wie im Tab „Regler“: „Mit Macro verbinden“ → M1 bis M8, „Verbindung lösen“ (Spec Oberfläche, Abschnitt 3). Ein gebundener Regler zeigt wie ein gebundener Pool-Regler „← M1 Name“ rechts, einen Bereichsbalken mit zwei Griffen und einer Marke für den Macro-Stand unter der Zeile, seinen Schieber (oder die Auswahl) gesperrt und den Hinweis „Automation ruht, solange M1 steuert.“ als Tooltip. Der Tab wird dadurch um die Höhe des Balkens höher.
+- **Patch-Datei:** siehe `SPEC-patchformat`, Abschnitt 3a („Macro-Bindung an Effekt-Regler“): ein Eintrag mit `"setting"` statt `"knob"`, **Format 3**.
 
 ## 10. Prüfung
 
 - `sqn_effects_tests`: Tabellen und Standardwerte, **Aus = Bypass** (die Kette rührt nichts an, `active()` ist falsch), **Blockgrößen 1, 7, 64, 333, 4096 bit-gleich** für jeden Effekt, mit und ohne Host-Tempo, endliche Ausgabe unter Zufall (alle Regler, ungültige Werte, NaN, Unendlich, riesige Eingaben, Stille), Rückkopplung am Anschlag bleibt beschränkt und klingt ab, **Schwanz** unter −80 dB nach der gemeldeten Länge, **Leerlauf** (exakte Nullen nach dem Schwanz), **Umschalten ohne Knackser** (13 Änderungen, größter Sprung nach dem Umschalten höchstens das Doppelte davor), **Tempo-Sync** gleich der freien Zeit in ms und Tempowechsel ohne Sprung, Pegel, Patch-Datei (Format 3, Rundlauf, byte-gleich ohne Effekte, ältere Formate, Fehlerfälle), keine Neuübersetzung beim Ändern eines Effekt-Reglers, Kostenregel.
+- Macro-Bindung und Log-Abbildung: `sqn_effects_tests` („Macros“: Befehle, Wert, Vorrang vor Automation, Schalter, Datei-Rundlauf, alte Dateien, Fehlerfälle), `sqn_host_params_tests` (0 → min, 1 → max, Mitte, streng steigend, Umkehrung, die Zahl und Reihenfolge der IDs, alle anderen Einstellungen linear), `sqn_ui_tests` (Menü, Anzeige, Band, Schalter, Schieber mit Log-Gefühl).
 - `sqn_host_tests` (VST3 und AU): 99 Parameter, Namen, Standardwerte, Schalter als Zwei-Schritt-Parameter, Anzeigetexte, **Schwanzlänge** (aus: 0 s, Hall 2 s: 2,68 s, 10 s gedeckelt), Hall klingt nach dem Notenende weiter, drei Abtastraten, Blockgrößen-Gleichheit durch den Host.
 - Fuzzer (`core/fuzz`): Effekt-Setzer in den Ereignis-Skripten, zufällige Dokumente mit Effekten werden gespeichert und geladen.
 - `sqn_rtsan_tests`: Effekte werden im Echtzeit-Bereich umgeschaltet (läuft nur mit clang ≥ 20, im CI-Job „RealtimeSanitizer“).

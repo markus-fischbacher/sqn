@@ -36,8 +36,18 @@ struct FxInfo {
     const char* hostName;  // default host name, at most 14 characters
     double min, max, def;
     bool integer;
+    bool logScale = false;  // frequencies: the host's normalised 0..1 and the UI knobs map logarithmically onto min..max (the plain value stays Hz)
 };
 const FxInfo& fxInfo(Fx f);
+
+// Mapping of a normalised 0..1 position onto [min, max]: linear, or logarithmic (geometric: min * (max/min)^n, needs 0 < min < max, otherwise
+// it falls back to linear). Out of range input is clamped, NaN reads 0. Pure arithmetic with the project's math functions (the same on every
+// system), safe on the audio thread. Used by the host parameters (host_params.h) and by the UI knobs.
+double fxFromNorm(const FxInfo& fi, double norm);
+double fxToNorm(const FxInfo& fi, double value);
+// What a macro makes of an effect control: lo + m * (hi - lo) (m = 0..1, clamped), but geometric for a log control (lo * (hi/lo)^m, both ends
+// within 0 < lo, hi; otherwise linear), clamped to the control's range and rounded for switches and choices. Used by the engine and the UI.
+double fxMacroValue(Fx f, double lo, double hi, double m);
 
 inline constexpr double kMaxDelayFeedback = 0.95;  // setting range; the engine clamps again (feedback is always below 1)
 inline constexpr double kMaxDelaySeconds = 4.0;    // longest delay line (a longer time is clamped)

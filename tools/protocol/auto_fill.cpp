@@ -34,8 +34,14 @@ int main (int argc, char** argv)
     if (date.empty())
     {
         const std::time_t t = std::time (nullptr);
+        std::tm local {};
+#ifdef _WIN32
+        localtime_s (&local, &t);
+#else
+        localtime_r (&t, &local);
+#endif
         char buf[16];
-        std::strftime (buf, sizeof buf, "%Y-%m-%d", std::localtime (&t));
+        std::strftime (buf, sizeof buf, "%Y-%m-%d", &local);
         date = buf;
     }
 

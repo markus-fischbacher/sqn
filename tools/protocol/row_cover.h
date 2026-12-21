@@ -19,6 +19,9 @@
 // build/rows); one JSON line per scope: {"test","rows","file","line","checks","failures"}. SQN_LANG, if set, is appended to the
 // test name ("sqn_ui_tests_de").
 #pragma once
+#ifdef _MSC_VER
+#pragma warning(disable : 4996)  // getenv: test code only
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>

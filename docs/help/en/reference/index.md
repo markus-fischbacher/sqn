@@ -3,6 +3,8 @@
 
 All functions, stateful operators, inputs and constants you can write in a formula. Each page says what the entry is for, in which roles it works and shows an example formula.
 
+[What the value of a slot formula means](roles.md)
+
 ## Basic arithmetic
 
 | Name | In short |

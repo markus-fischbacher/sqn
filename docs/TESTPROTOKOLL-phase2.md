@@ -57,6 +57,12 @@ Was die Tests nicht erreichen: echtes Aussehen, Tastatur und Fokus im Host, Maus
 | 4.6 | **Cmd-Klick** auf einen Funktionsnamen | Hilfeseite der Funktion öffnet | ok | Maxx, 20.12.2026, Live |
 | 4.7 | Cursor im Funktionsnamen, **F1** | Hilfeseite der Funktion öffnet | ok | Maxx, 20.12.2026, Live |
 | 4.8 | Tab „Funktionen“: suchen, Zeile anklicken | Liste filtert, Klick fügt die Funktion in die Formel ein; Funktionen, die für die Rolle nicht gelten, sind abgesetzt | | |
+| 4.9 | Slot-Kopfzeile: Schalter „Legende“ klicken (Live, VST3; ebenso Standalone-App) | Unter der Formel erscheint eine Tafel „Eingänge“ und „Ausgang“; der Slot wird höher, die Slots darunter rücken nach; zweiter Klick versteckt sie wieder | | |
+| 4.10 | Die Rolle eines Slots wechseln, solange die Legende offen ist (Osc → Shaper → Amp) | Die Tafel ändert sich sofort: `ph` nur bei Osc, `x` nur beim Shaper, der Ausgangstext passt zur Rolle | | |
+| 4.11 | Legende im dritten oder vierten Slot öffnen | Eine Zeile je Slot davor (`s1`, `s2` …) mit Rolle und Name; im ersten Slot steht „keine“; im Note-Index-Slot ebenfalls „keine“ mit Grund | | |
+| 4.12 | In der Legende auf einen Namen klicken (z. B. `freq`), danach Cmd+Z | Der Name steht an der Cursor-Stelle in der Formel; Rückgängig nimmt ihn mit einem Schritt wieder heraus | | |
+| 4.13 | Zahnrad-Menü: „Legenden immer zeigen“ einschalten, dann bei einem Slot „Legende“ ausschalten, Fenster schließen und neu öffnen | Alle Slots zeigen die Legende, der eine bleibt versteckt; nach dem Neuöffnen zeigen wieder alle die Legende (Haken im Menü bleibt) | | |
+| 4.14 | Fenster auf 800×500 ziehen, Legenden aller Slots offen, Deutsch und Englisch | Nichts abgeschnitten oder überlappt, die Liste scrollt, die Texte sind für Dich (ohne Synth-Wissen) verständlich | | |
 
 ## 5. Bedienung (Paket 13)
 
@@ -91,6 +97,12 @@ Die App liegt im Build unter `src/plugin/sqn_plugin_artefacts/Release/Standalone
 | 6.18 | Zahnrad: „Über Sine Qua Non …“ | Name, Version, Commit, Quellcode-Link, Lizenz | | |
 | 6.19 | Sprache auf English stellen | Leiste, Klaviatur, Menüs und Auswahldialog wechseln sofort (Dialog beim nächsten Öffnen) | | |
 | 6.20 | Entwickler-Build: Zahnrad-Menü „Testfenster“ öffnen | Testfenster erscheint vor der App und schreibt ins Protokoll | | |
+| 6.21 | **Panik (Standalone-App):** Amp-Formel auf `1` stellen (das hat die Testperson gemacht), ein paar Tasten spielen und loslassen | Statuszeile zeigt die gelbe Warnung SQN-P040 („Amp fällt nach dem Loslassen nicht ab …“), Knopf „?“ öffnet die Hilfeseite; die Noten klingen weiter und stapeln sich (so gewollt, das ist die Ursache) | | |
+| 6.22 | Kopfzeile, Knopf „Panik“ (Rechteck-Symbol): klicken, während Noten hängen, Hall und Delay an | Alle Noten sind sofort still (kein Knacken), der Hall- und Delay-Schwanz ist nach etwa 30 ms weg; Statuszeile „Panik: alle Noten und Effekt-Schwänze gestoppt.“ | | |
+| 6.23 | Computertasten gedrückt halten (A), Leertaste (Halten an), dann Esc | Wie 6.22; das Halten-Symbol geht aus; die noch gedrückte Taste startet nach dem Loslassen nichts neu; danach spielen die Tasten normal | | |
+| 6.24 | Ins Formelfeld klicken, Esc drücken | Esc löst **keine** Panik aus (gilt im Feld); erst nach Klick außerhalb des Felds wirkt Esc als Panik | | |
+| 6.25 | Panik-Knopf bei 800×500 und 960×600 ansehen, jeweils mit dem Zeiger darüber | Knopf sichtbar, mindestens 18 Punkte groß, nichts überlappt (der Master-Regler wird schmaler); Tooltip erklärt, dass Noten und Effekt-Schwänze sofort stoppen; unter 960×600 nur das Symbol | | |
+| 6.26 | Plugin (Live, VST3): Amp `1`, Noten spielen, „Panik“ klicken; Esc drücken | Alles still; **Esc tut im Plugin nichts** (die Tasten gehören Live) | | |
 
 ## 7. Effekte (Paket 11)
 

@@ -98,7 +98,7 @@ Ein **Feedback Delay Network (FDN)**: 4, 8 oder 16 Verzögerungsleitungen mit Pr
   - Getestet in `sqn_effects_tests` („Presetwechsel“): Schwanz klingt nach dem Wechsel weiter (nicht unter 30 % in den ersten 300 ms), fällt danach unter −130 dB, kein Knacken; auch der Weg über die `Session` (`SetPatch`).
 - **Aus mit dem eigenen Schalter ist 50 ms Ausblenden**, dann steht der Effekt (null Rechenzeit, Abschnitt 2). Ein Hall, der klingt und mit dem Ein/Aus-Schalter des Effekts (oder per Automation) ausgeschaltet wird, endet also nach 50 ms. **Freigegeben (Maxx, 21.12.2026):** Ein Schalter, den Du selbst bedienst, soll sofort wirken. Ein „Ausklingen lassen“ auch hier wäre die Alternative.
 - Die **Stimmen** eines alten Patches laufen beim Patch-Wechsel weiter (wie bisher); der Effekt hört sie wie jede andere Stimme.
-- **Noten-Aus-Befehle** (CC 123 und CC 120) betreffen nur die Stimmen. Auch „Alle Töne aus“ (CC 120) schneidet den Hall-Schwanz **nicht** ab. **Vorschlag:** so lassen; ein „Panik-Knopf“, der auch den Schwanz löscht, ist eine Ergänzung für später.
+- **Noten-Aus-Befehle** (CC 123 und CC 120) betreffen nur die Stimmen. Auch „Alle Töne aus“ (CC 120) schneidet den Hall-Schwanz **nicht** ab. **Vorschlag:** so lassen. Der **Panik-Knopf** (SPEC-oberflaeche, Abschnitt 2) löscht dagegen auch die Schwänze: Er blendet die Effekt-Ausgabe in etwa 30 ms aus und leert danach die Puffer. **Vorschlag, von Maxx zu bestätigen (21.12.2026).**
 
 ## 6. Schwanzlänge für den Host
 

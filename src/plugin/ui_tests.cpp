@@ -1198,6 +1198,271 @@ void shotComponent (juce::Component& c, const char* name)
     juce::PNGImageFormat().writeImageToStream (c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f), out);
 }
 
+// ---- Slot legend: inputs and output per role, from the reference catalog; toggle, default in the gear menu, insert by click, fits at both sizes.
+const char* legendRoleKey (sqn::Role r)
+{
+    static const char* keys[] = { "Osc", "Pitch", "Amp", "Filter", "Shaper", "Gate", "NoteIndex" };
+    return keys[static_cast<int> (r)];
+}
+
+// The names the legend must list for a role, taken from the catalog on its own (not from the legend code): inputs without s, morph and xy.
+std::vector<juce::String> expectedLegendNames (sqn::Role role)
+{
+    std::vector<juce::String> out;
+    for (const auto& r : sqn::kReferenceCatalog)
+    {
+        if (std::strcmp (r.kind, "input") != 0 || std::strcmp (r.name, "s") == 0 || std::strcmp (r.name, "morph") == 0 || std::strcmp (r.name, "xy") == 0)
+            continue;
+        const juce::String list = juce::String ("|") + r.roles + "|";
+        if (std::strcmp (r.roles, "all") == 0 || list.contains (juce::String ("|") + legendRoleKey (role) + "|"))
+            out.push_back (juce::String::fromUTF8 (r.display));
+    }
+    return out;
+}
+
+void legendTests()
+{
+    using ui::Text;
+    using ui::tr;
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ui::UserSettings::set ("slot_legends", "0");
+
+    sqn::Document d;
+    const std::pair<sqn::Role, const char*> slots[] = { { sqn::Role::Osc, "k1 * sin(tau * ph)" }, { sqn::Role::Pitch, "k2 * beat" }, { sqn::Role::Shaper, "tanh(x * k3)" },
+                                                       { sqn::Role::Filter, "k4 * 12" }, { sqn::Role::Amp, "gate * k5" }, { sqn::Role::Gate, "beat_frac < k6" },
+                                                       { sqn::Role::NoteIndex, "floor(beat * k7)" } };
+    for (const auto& s : slots)
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = s.first;
+        sd.formula = s.second;
+        d.slots.push_back (sd);
+    }
+    d.slots[1].name = "Vibrato";
+    session.load (d);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    auto& list = ed.slotList();
+    CHECK (list.rowCount() == 7);
+    auto toggleLegend = [&] (int row)  // a click on the real button: the click message is asynchronous
+    {
+        list.row (row)->legendButton().triggerClick();
+        pump (80);
+    };
+
+    // ---- hidden by default: no legend, the row keeps its height
+    for (int i = 0; i < 7; ++i)
+    {
+        auto* row = list.row (i);
+        CHECK (! row->legendShown() && ! row->legend().isVisible() && row->getHeight() == ui::SlotRow::kHeight);
+        CHECK (row->legendButton().getWidth() >= 18 && row->legendButton().getHeight() >= 18 && row->legendButton().getTooltip().isNotEmpty());
+    }
+
+    // ---- show one: the row grows by the legend, the legend lies inside the row and does not overlap the formula or the options
+    const int listBefore = list.getHeight();
+    toggleLegend (0);
+    ed.refreshNow();
+    CHECK (list.row (0)->legendShown() && list.row (0)->legend().isVisible() && ! list.row (1)->legendShown());
+    CHECK (list.row (0)->getHeight() > ui::SlotRow::kHeight + 40);
+    CHECK (list.getHeight() > listBefore);
+    CHECK (list.row (0)->getLocalBounds().contains (list.row (0)->legend().getBounds()));
+    CHECK (list.row (0)->legend().getY() >= list.row (0)->formulaField().getBottom());
+    CHECK (list.row (1)->getY() == list.row (0)->getBottom());  // the rows below moved down
+    CHECK (list.row (0)->legend().getHeight() == list.row (0)->legend().heightFor (list.row (0)->legend().getWidth()));
+    toggleLegend (0);
+    ed.refreshNow();
+    CHECK (! list.row (0)->legendShown() && list.row (0)->getHeight() == ui::SlotRow::kHeight);
+
+    // ---- every role lists exactly the inputs of the catalog, the slots before it and its own output
+    for (int i = 0; i < 7; ++i)
+        toggleLegend (i);
+    ed.refreshNow();
+    for (int i = 0; i < 7; ++i)
+    {
+        const auto role = session.document().slots[static_cast<size_t> (i)].role;
+        const auto& entries = list.row (i)->legend().content();
+        std::vector<juce::String> names;
+        int slotEntries = 0, outputs = 0, none = 0;
+        for (const auto& e : entries)
+        {
+            if (e.kind == ui::SlotLegend::Entry::Kind::Output)
+            {
+                ++outputs;
+                const auto* ro = sqn::findRoleOutput (legendRoleKey (role));
+                const auto text = juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? ro->textDe : ro->textEn).replace ("`", "");
+                CHECKM (e.text == text && e.name == ui::roleDisplayName (role), "output text of slot %d", i + 1);
+                CHECK (e.unit.contains (juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? ro->unitDe : ro->unitEn)));
+            }
+            else if (e.kind == ui::SlotLegend::Entry::Kind::Input)
+            {
+                if (e.name.startsWith ("s") && e.name.length() == 2 && juce::CharacterFunctions::isDigit (e.name[1]) && e.insert.isNotEmpty())
+                {
+                    ++slotEntries;
+                    CHECKM (e.name == "s" + juce::String (slotEntries), "earlier slots in order (slot %d)", i + 1);
+                }
+                else if (e.insert.isEmpty())
+                    ++none;
+                else if (! e.name.startsWith ("morph") && e.name != "xy")
+                    names.push_back (e.name);
+            }
+        }
+        const auto expected = expectedLegendNames (role);
+        CHECKM (names == expected, "inputs of slot %d (%s): %d listed, %d expected", i + 1, legendRoleKey (role), static_cast<int> (names.size()), static_cast<int> (expected.size()));
+        CHECKM (outputs == 1, "slot %d has one output entry", i + 1);
+        if (role == sqn::Role::NoteIndex)
+            CHECK (slotEntries == 0 && none == 1);  // cannot read slots: "none"
+        else
+            CHECKM (slotEntries == i && none == (i == 0 ? 1 : 0), "slot %d lists %d earlier slots", i + 1, slotEntries);
+    }
+    // roles that must (not) read x and ph, checked by name as well
+    auto hasName = [&] (int row, const char* n)
+    {
+        for (const auto& e : list.row (row)->legend().content())
+            if (e.kind == ui::SlotLegend::Entry::Kind::Input && e.name == n)
+                return true;
+        return false;
+    };
+    CHECK (hasName (0, "ph") && ! hasName (0, "x") && hasName (2, "x") && ! hasName (2, "ph") && ! hasName (1, "ph") && hasName (0, "freq") && ! hasName (6, "freq"));
+    CHECK (! hasName (0, "s1") && hasName (1, "s1") && hasName (2, "s2") && hasName (5, "s5") && ! hasName (5, "s6"));
+    {
+        // the earlier slot is named with its role and its own name
+        juce::String s1text;
+        for (const auto& e : list.row (2)->legend().content())
+            if (e.name == "s2")
+                s1text = e.text;
+        CHECK (s1text.contains (ui::roleDisplayName (sqn::Role::Pitch)) && s1text.contains ("Vibrato"));
+    }
+
+    // ---- a role change rewrites the legend
+    {
+        const auto before = list.row (0)->legend().content();
+        session.execute (sqn::SetRole { session.document().slots[0].id, sqn::Role::Shaper });
+        ed.refreshNow();
+        CHECK (list.row (0)->legend().content() != before && hasName (0, "x") && ! hasName (0, "ph"));
+        session.execute (sqn::SetRole { session.document().slots[0].id, sqn::Role::Osc });
+        ed.refreshNow();
+        CHECK (hasName (0, "ph") && ! hasName (0, "x"));
+    }
+
+    // ---- a morph node and the pad show up for the slots that may read them, not for the others
+    {
+        sqn::Document m = session.document();
+        m.morphs[0].present = true;
+        m.morphs[0].a.ref = m.slots[0].id;
+        m.morphs[0].b.ref = m.slots[2].id;  // the node sits behind slot 3
+        session.load (m);
+        ed.refreshNow();
+        CHECK (hasName (3, "morph1") && hasName (5, "morph1") && ! hasName (2, "morph1") && ! hasName (0, "morph1") && ! hasName (6, "morph1"));
+        sqn::Document n = session.document();
+        n.morphs[0] = {};
+        session.load (n);
+        ed.refreshNow();
+        CHECK (! hasName (3, "morph1"));
+    }
+
+    // ---- a click on a name writes it into the formula at the cursor, like typing: one undo step after the pause
+    {
+        auto* row = list.row (3);
+        const auto formulaBefore = session.document().slots[3].formula;
+        const auto depth = session.undoDepth();
+        row->formulaField().setCaretPosition (row->formulaField().getText().length());
+        CHECK (row->legend().clickName ("freq"));
+        CHECK (row->formulaField().getText() == juce::String (formulaBefore) + "freq");
+        pumpUntil ([&] { return session.document().slots[3].formula != formulaBefore; }, 2000);
+        CHECK (session.document().slots[3].formula == formulaBefore + "freq");
+        CHECK (session.undoDepth() == depth + 1);
+        session.undo();
+        ed.refreshNow();
+        CHECK (session.document().slots[3].formula == formulaBefore);
+        CHECK (! row->legend().clickName ("nonsense"));
+    }
+
+    // ---- fits at both window sizes at 100 %: nothing overlaps, nothing sticks out, the legend is as high as its text needs
+    for (auto size : { juce::Point<int> (960, 600), juce::Point<int> (800, 500) })
+    {
+        ed.setSize (size.x, size.y);
+        ed.refreshNow();
+        pump (50);
+        CHECK (ed.zoomPercent() == 100);
+        for (int i = 0; i < 7; ++i)
+        {
+            auto* row = list.row (i);
+            const auto& lg = row->legend();
+            CHECKM (lg.getWidth() > 300 && lg.getHeight() == lg.heightFor (lg.getWidth()), "legend %d: %d x %d", i + 1, lg.getWidth(), lg.getHeight());
+            CHECK (row->getLocalBounds().contains (lg.getBounds()));
+            CHECK (lg.getBottom() <= row->getHeight() - 24);  // the options row stays below it
+            CHECK (row->getBottom() <= list.getHeight());
+        }
+        layoutProblems (ed, "legend", size.x, size.y);
+    }
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    shotComponent (list, "legend-all-roles");
+    for (int i = 1; i < 7; ++i)
+        toggleLegend (i);
+    ed.refreshNow();
+    shot (ed, "legend-osc");
+    toggleLegend (0);
+    ed.refreshNow();
+
+    // ---- the gear menu sets the default for all slots, the toggle of a slot overrides it for the session
+    {
+        for (int i = 0; i < 7; ++i)
+            CHECK (! list.row (i)->legendShown());  // (all hidden again)
+        int itemTicked = -1;
+        {
+            const auto menu = ed.buildSettingsMenu();
+            juce::PopupMenu::MenuItemIterator it (menu);
+            while (it.next())
+                if (it.getItem().itemID == 4)
+                    itemTicked = it.getItem().isTicked ? 1 : 0;
+        }
+        CHECK (itemTicked == 0);
+        ed.applySettingsChoice (4);
+        ed.refreshNow();
+        CHECK (ui::UserSettings::get ("slot_legends") == "1" && list.legendDefault());
+        for (int i = 0; i < 7; ++i)
+            CHECK (list.row (i)->legendShown());
+        toggleLegend (2);  // this one is hidden for the session
+        ed.refreshNow();
+        CHECK (! list.row (2)->legendShown() && list.row (3)->legendShown());
+        // a new slot follows the default, the hidden one stays hidden when the list is rebuilt
+        session.execute (sqn::MoveSlot { session.document().slots[6].id, 5 });
+        ed.refreshNow();
+        CHECK (! list.row (2)->legendShown() && list.row (5)->legendShown());
+        int ticked = -1;
+        {
+            const auto menu = ed.buildSettingsMenu();
+            juce::PopupMenu::MenuItemIterator it (menu);
+            while (it.next())
+                if (it.getItem().itemID == 4)
+                    ticked = it.getItem().isTicked ? 1 : 0;
+        }
+        CHECK (ticked == 1);
+        ed.applySettingsChoice (4);  // off: the default is for all slots again
+        ed.refreshNow();
+        CHECK (ui::UserSettings::get ("slot_legends") == "0");
+        for (int i = 0; i < 7; ++i)
+            CHECK (! list.row (i)->legendShown());
+    }
+    // the stored default is read when the list is built
+    ui::UserSettings::set ("slot_legends", "1");
+    {
+        SqnProcessor proc2;
+        proc2.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base2 (openEditor (proc2));
+        auto& ed2 = static_cast<SqnEditor&> (*base2);
+        ed2.refreshNow();
+        CHECK (ed2.slotList().rowCount() > 0 && ed2.slotList().row (0)->legendShown());
+    }
+    ui::UserSettings::set ("slot_legends", "0");
+}
+
 void curveTests()
 {
     using ui::Text;
@@ -2963,6 +3228,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     formulaEditorTests();
     curveTests();
     curveLiveTests();
+    legendTests();
     canvasTests();
     windowTests();
 }
@@ -3373,6 +3639,109 @@ float runBlocks (SqnProcessor& proc, int blocks, int skip = 0)
             }
     }
     return count > 0 ? static_cast<float> (std::sqrt (sum / count)) : 0.0f;
+}
+
+// ---- Panic: header button in plug-in and app (both layouts), what it silences, Esc in the app only, the SQN-P040 hint.
+void setAmpFormula (SqnProcessor& proc, const char* formula)
+{
+    for (const auto& sl : proc.session().document().slots)
+        if (sl.role == sqn::Role::Amp)
+            CHECK (proc.execute (sqn::SetFormula { sl.id, formula }).ok);
+}
+
+void panicTests()
+{
+    // The button: present, in the header, big enough, no overlap with the other header controls, at both window sizes.
+    for (const auto size : { std::pair<int, int> (960, 600), std::pair<int, int> (800, 500) })
+    {
+        SqnProcessor proc;
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.setSize (size.first, size.second);
+        auto& b = ed.panicButtonForTest();
+        CHECKM (b.isVisible() && ! b.getBounds().isEmpty(), "panic button visible at %dx%d", size.first, size.second);
+        CHECK (ed.getLocalBounds().withHeight (48).contains (b.getBounds()));
+        CHECK (b.getWidth() >= 18 && b.getHeight() >= 18);
+        CHECK (dynamic_cast<juce::SettableTooltipClient&> (b).getTooltip() == ui::tr (ui::Text::header_panic_tooltip));
+        CHECK (ed.compactLayout() == (size.first < 960 || size.second < 600));
+        CHECK (b.getButtonText().isEmpty());  // the symbol below 1100 points wide, the word above
+        for (auto* k : ed.getChildren())
+            if (k != &b && k->isVisible() && k->getY() < 48 && k->getBottom() <= 48 && dynamic_cast<juce::Label*> (k) == nullptr)
+                CHECKM (! k->getBounds().intersects (b.getBounds()), "panic overlaps %s", describe (k).toRawUTF8());
+        shotAt (ed, "panic-header-" + std::to_string (size.first), 1.0f);
+    }
+
+    {
+        SqnProcessor proc;
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.setSize (1200, 700);
+        CHECK (ed.panicButtonForTest().getButtonText() == ui::tr (ui::Text::header_panic) && ed.panicButtonForTest().getWidth() >= 60);
+    }
+
+    // Plug-in: Panic silences a note that never ends (Amp `1`), also with a reverb tail and the pedal held; no Esc shortcut.
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        setAmpFormula (proc, "1");
+        CHECK (proc.execute (sqn::SetSetting { sqn::Setting::ReverbOn, 1.0 }).ok);
+        CHECK (proc.execute (sqn::SetSetting { sqn::Setting::ReverbMix, 0.6 }).ok);
+        CHECK (proc.execute (sqn::SetSetting { sqn::Setting::ReverbDecay, 6.0 }).ok);
+        ed.refreshNow();
+        // the hint of the cause
+        CHECK (ed.statusText().contains ("SQN-P040") && ed.helpButtonVisible() && ed.statusHelpFile().find ("SQN-P040") != std::string::npos);
+        CHECK (! ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));  // no shortcut in the plug-in
+        {
+            juce::AudioBuffer<float> buf (2, 256);
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60, 0.0f), 100);
+            proc.processBlock (buf, midi);
+        }
+        CHECK (runBlocks (proc, 100) > 0.01f);  // released, still sounding
+        ed.panicButtonForTest().onClick();
+        runBlocks (proc, 40);  // 0.2 s: voices 2 ms, effects 30 ms, then the output stage settles
+        CHECK (runBlocks (proc, 100) < 1.0e-4f);
+        // a normal patch is not warned about
+        setAmpFormula (proc, "gate + (1 - gate) * exp(-t_off * 8)");
+        ed.refreshNow();
+        CHECK (! ed.statusText().contains ("SQN-P040"));
+    }
+
+    // App: Esc is Panic (not with a text field focused), held keys are released and do not restart.
+    {
+        SqnProcessor proc;
+        proc.setAppMode (true);
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        setAmpFormula (proc, "1");
+        auto& keys = *ed.appKeyboard();
+        keys.isDown = [] (int) { return true; };
+        CHECK (keys.keyDown ('a') && keys.state().isNoteOn (1, 60));
+        keys.setSustain (true);
+        pump (60);
+        CHECK (runBlocks (proc, 60, 20) > 0.001f);
+        CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+        CHECK (! keys.state().isNoteOn (1, 60) && ! keys.sustain());
+        pump (60);
+        runBlocks (proc, 40);
+        CHECK (runBlocks (proc, 100) < 1.0e-4f);
+        keys.keyUp ('a');
+        CHECK (runBlocks (proc, 100) < 1.0e-4f);  // the key going up later does not bring anything back
+        // the keys still play afterwards
+        CHECK (keys.keyDown ('s'));
+        pump (60);
+        CHECK (runBlocks (proc, 60, 20) > 0.001f);
+        keys.keyUp ('s');
+        // the button does the same
+        ed.panicButtonForTest().onClick();
+        pump (60);
+        runBlocks (proc, 40);
+        CHECK (runBlocks (proc, 100) < 1.0e-4f);
+    }
 }
 
 void appTests()
@@ -3867,6 +4236,7 @@ int main (int argc, char** argv)
     themeTests (root);
     languageTests();
     appTests();
+    panicTests();
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
 #endif

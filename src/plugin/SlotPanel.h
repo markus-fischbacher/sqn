@@ -4,6 +4,8 @@
 #include "CurveView.h"
 #include "NoWheelComboBox.h"
 #include "Ui.h"
+#include <map>
+#include <vector>
 
 namespace ui
 {
@@ -84,6 +86,47 @@ private:
     bool on_ = true;
 };
 
+// The legend under the formula of a slot: the inputs the formula may read and what its value means in the slot's role. The content comes
+// from the reference catalog (core/reference/functions.json), the owner only picks and fills it. A click on an input name inserts it.
+class SlotLegend : public juce::Component
+{
+public:
+    struct Entry
+    {
+        enum class Kind { Heading, Input, Output, Paragraph };  // Output: the role's output, with `unit` (unit and range) as its first line
+        Kind kind = Kind::Input;
+        juce::String name;    // the first column (Input, Output)
+        juce::String insert;  // what a click writes into the formula, empty = not clickable
+        juce::String text;
+        juce::String unit;    // shown dim behind the text, may be empty
+        bool operator== (const Entry&) const = default;
+    };
+    std::function<void (const juce::String&)> onInsert;
+    void setEntries (std::vector<Entry>);
+    int heightFor (int width) const;  // the height the content needs at this width
+    int entryCount() const { return static_cast<int> (entries.size()); }
+    const std::vector<Entry>& content() const { return entries; }
+    bool clickName (const juce::String& insertText);  // tests: the click on the name that inserts `insertText`
+    void resized() override { relayout(); }
+    void paint (juce::Graphics&) override;
+    void lookAndFeelChanged() override { relayout(); repaint(); }
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    struct Line
+    {
+        juce::Rectangle<float> nameBox, textBox;
+        juce::TextLayout layout;
+        int entry = 0;
+    };
+    float layoutLines (int width, std::vector<Line>* out) const;
+    void relayout();
+    int hitEntry (juce::Point<int>) const;
+    std::vector<Entry> entries;
+    std::vector<Line> lines;
+};
+
 class SlotRow : public juce::Component, private juce::Timer
 {
 public:
@@ -108,7 +151,14 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
     void lookAndFeelChanged() override { applyTheme(); }
-    static constexpr int kHeight = 184;  // top row, formula and curve block (84), options, message
+    static constexpr int kHeight = 184;  // top row, formula and curve block (84), options, message (without the legend)
+    // kHeight plus the legend when it is shown (it needs the width to wrap its lines).
+    int preferredHeight (int width) const;
+    bool legendShown() const { return legendOn; }
+    void setLegendShown (bool on);  // from the owner: the default or the choice made earlier in this session
+    std::function<void (sqn::SlotId, bool)> onLegendToggled;  // the person clicked the toggle (the owner remembers it and lays out again)
+    juce::Button& legendButton() { return legendToggle; }
+    SlotLegend& legend() { return legendView; }
     // SPEC-oberflaeche section 3: a valid formula sounds 400 ms after the last key, an error is shown only 800 ms after it
     // (a red message while typing scares beginners; until then there is only a neutral outline).
     static constexpr int kCommitPauseMs = 400, kErrorDelayMs = 800;
@@ -119,6 +169,7 @@ private:
     void applyTexts();
     void timerCallback() override { flush(); }
     void run (const sqn::Command&);
+    void updateLegend();
 
     SqnProcessor& proc;
     sqn::SlotId id_;
@@ -140,6 +191,9 @@ private:
     PowerButton power;
     NoWheelComboBox role, pitch, oversample;
     juce::TextEditor name;
+    juce::TextButton legendToggle;
+    SlotLegend legendView;
+    bool legendOn = false;
     juce::TextButton up { juce::CharPointer_UTF8 ("\xe2\x96\xb2") }, down { juce::CharPointer_UTF8 ("\xe2\x96\xbc") },
         remove { juce::CharPointer_UTF8 ("\xe2\x9c\x95") }, help;
     FormulaEditor formula;
@@ -162,10 +216,17 @@ public:
     SlotRow* row (int i) { return rows[i]; }
     sqn::curves::CurveSource& curves() { return curveSource; }
     void resized() override;
-    int preferredHeight() const;
+    int preferredHeight() const;            // at the current width
+    int preferredHeight (int width) const;  // at this width (the legends wrap)
+    std::function<void()> onHeightChanged;  // a legend was shown or hidden: the owner resizes the list
+    void setLegendDefault (bool on);        // "always show legends" (gear menu): every slot follows it again
+    bool legendDefault() const { return legendsDefault; }
 
 private:
     void applyTexts();
+    bool legendFor (sqn::SlotId) const;
+    bool legendsDefault = false;
+    std::map<sqn::SlotId, bool> legendChoice;  // what the person chose per slot in this session (overrides the default)
     SqnProcessor& proc;
     std::function<void (const sqn::CommandResult&)> reportError;
     std::function<void (const sqn::Diagnostic&)> showHelp;

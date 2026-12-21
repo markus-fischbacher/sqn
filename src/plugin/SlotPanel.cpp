@@ -1,5 +1,8 @@
 #include "SlotPanel.h"
 #include "FormulaAssist.h"
+#include "UserSettings.h"
+#include "sqn/graph.h"
+#include "sqn/reference_catalog.h"
 
 namespace ui
 {
@@ -340,6 +343,153 @@ void StatusDot::paintMark (juce::Graphics& g, juce::Rectangle<float> r, State st
     g.strokePath (glyph, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+
+// ------------------------------------------------------------------------------------------------ SlotLegend
+
+namespace
+{
+constexpr float kLegendPad = 8.0f, kLegendGap = 8.0f, kLegendRowGap = 3.0f;
+
+float textWidth (const juce::Font& f, const juce::String& t)
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (f, t, 0.0f, 0.0f);
+    return ga.getBoundingBox (0, -1, true).getWidth();
+}
+}
+
+void SlotLegend::setEntries (std::vector<Entry> e)
+{
+    if (e == entries)
+        return;
+    entries = std::move (e);
+    relayout();
+    repaint();
+}
+
+// One pass over the entries: the first column is as wide as the widest name, the text wraps in the rest. Returns the height.
+float SlotLegend::layoutLines (int width, std::vector<Line>* out) const
+{
+    const auto font = uiFont (12.0f), bold = uiFont (12.0f, true);
+    const float w = static_cast<float> (width);
+    float nameW = 0.0f;
+    for (const auto& e : entries)
+        if (e.kind != Entry::Kind::Heading && e.kind != Entry::Kind::Paragraph)
+            nameW = juce::jmax (nameW, textWidth (bold, e.name));
+    nameW = juce::jmin (std::ceil (nameW) + 2.0f, w * 0.3f);
+    float y = kLegendPad;
+    for (size_t i = 0; i < entries.size(); ++i)
+    {
+        const auto& e = entries[i];
+        Line l;
+        l.entry = static_cast<int> (i);
+        juce::AttributedString as;
+        as.setWordWrap (juce::AttributedString::byWord);
+        float x0 = kLegendPad, tw = w - 2.0f * kLegendPad;
+        if (e.kind == Entry::Kind::Heading)
+        {
+            if (i > 0)
+                y += 4.0f;
+            as.append (e.text, bold, col::text());
+        }
+        else if (e.kind == Entry::Kind::Paragraph)
+        {
+            as.append (e.text, font, col::dim());
+        }
+        else
+        {
+            x0 = kLegendPad + nameW + kLegendGap;
+            tw = w - kLegendPad - x0;
+            if (e.kind == Entry::Kind::Output)
+            {
+                as.append (e.unit + "\n", bold, col::text());
+                as.append (e.text, font, col::text());
+            }
+            else
+            {
+                as.append (e.text, font, col::text());
+                if (e.unit.isNotEmpty())
+                    as.append (" [" + e.unit + "]", font, col::dim());
+            }
+        }
+        tw = juce::jmax (tw, 40.0f);
+        l.layout.createLayout (as, tw);
+        const float h = juce::jmax (l.layout.getHeight(), font.getHeight() + 2.0f);
+        l.nameBox = { kLegendPad, y, nameW, h };
+        l.textBox = { x0, y, tw, h };
+        y += h + (e.kind == Entry::Kind::Heading ? 2.0f : kLegendRowGap);
+        if (out != nullptr)
+            out->push_back (std::move (l));
+    }
+    return y - kLegendRowGap + kLegendPad;
+}
+
+void SlotLegend::relayout()
+{
+    lines.clear();
+    if (getWidth() > 0)
+        layoutLines (getWidth(), &lines);
+}
+
+int SlotLegend::heightFor (int width) const
+{
+    return entries.empty() ? 0 : static_cast<int> (std::ceil (layoutLines (juce::jmax (width, 1), nullptr)));
+}
+
+void SlotLegend::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (col::field());
+    g.fillRoundedRectangle (r, theme().radiusControl);
+    g.setColour (col::line());
+    g.drawRoundedRectangle (r, theme().radiusControl, theme().borderWidth);
+    const auto bold = uiFont (12.0f, true);
+    for (const auto& l : lines)
+    {
+        const auto& e = entries[static_cast<size_t> (l.entry)];
+        if (e.kind == Entry::Kind::Input || e.kind == Entry::Kind::Output)
+        {
+            g.setColour (e.insert.isNotEmpty() ? col::accent() : e.kind == Entry::Kind::Output ? col::text() : col::dim());
+            g.setFont (bold);
+            g.drawFittedText (e.name, l.nameBox.toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+        }
+        l.layout.draw (g, l.textBox);
+    }
+}
+
+int SlotLegend::hitEntry (juce::Point<int> p) const
+{
+    for (const auto& l : lines)
+        if (entries[static_cast<size_t> (l.entry)].insert.isNotEmpty() && l.nameBox.expanded (2.0f, 1.0f).contains (p.toFloat()))
+            return l.entry;
+    return -1;
+}
+
+void SlotLegend::mouseMove (const juce::MouseEvent& e)
+{
+    setMouseCursor (hitEntry (e.getPosition()) >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+}
+
+void SlotLegend::mouseDown (const juce::MouseEvent& e)
+{
+    const int i = hitEntry (e.getPosition());
+    if (i >= 0 && onInsert)
+        onInsert (entries[static_cast<size_t> (i)].insert);
+}
+
+bool SlotLegend::clickName (const juce::String& insertText)
+{
+    if (insertText.isEmpty() || ! onInsert)
+        return false;
+    for (const auto& e : entries)
+        if (e.insert == insertText)
+        {
+            onInsert (insertText);
+            return true;
+        }
+    return false;
+}
+
 // ------------------------------------------------------------------------------------------------ SlotRow
 
 SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id, std::function<void (const sqn::CommandResult&)> re,
@@ -447,9 +597,24 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id,
         run (sqn::SetSlotOption { id_, sqn::SlotOption::Bypass, power.isOn() ? 1 : 0 });  // on -> off and back, one undo step each
     };
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &dot, &power, &role, &name, &up, &down, &remove, &formula, &curves, &pitchLabel, &pitch, &osLabel,
-                                                                        &oversample, &adaa, &errorLabel, &help })
+    legendToggle.setClickingTogglesState (true);
+    legendToggle.onClick = [this]
+    {
+        setLegendShown (legendToggle.getToggleState());
+        if (onLegendToggled)
+            onLegendToggled (id_, legendOn);
+    };
+    legendView.onInsert = [this] (const juce::String& t)
+    {
+        formula.grabKeyboardFocus();
+        formula.insertTextAtCaret (t);  // like typing: the text-change callback commits it after the pause, one undo step
+    };
+    legendView.setVisible (false);
+
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &index, &dot, &power, &role, &name, &legendToggle, &up, &down, &remove, &formula, &curves, &legendView,
+                                                                        &pitchLabel, &pitch, &osLabel, &oversample, &adaa, &errorLabel, &help })
         addAndMakeVisible (c);
+    legendView.setVisible (false);
     applyTexts();
     applyTheme();
     refresh();
@@ -467,6 +632,8 @@ void SlotRow::applyTexts()
     oversample.addItem (juce::String::fromUTF8 ("2×"), 3);  // plain "2×" in a char* literal would be read as Latin-1 and show as "2Ã—"
     oversample.addItem (juce::String::fromUTF8 ("4×"), 4);
     oversample.addItem (juce::String::fromUTF8 ("8×"), 5);
+    legendToggle.setButtonText (tr (Text::slot_legend_button));
+    legendToggle.setTooltip (tr (Text::slot_legend_tooltip));
     up.setTooltip (tr (Text::slot_up));
     power.setTooltip (tr (power.isOn() ? Text::slot_bypass_on_tooltip : Text::slot_bypass_off_tooltip));
     down.setTooltip (tr (Text::slot_down));
@@ -498,6 +665,8 @@ void SlotRow::applyTheme()
     name.applyFontToAllText (uiFont (14.0f), true);
     name.setTextToShowWhenEmpty (tr (Text::slot_name_placeholder), col::dim());  // setting the colour again needs the text
     formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : col::line());
+    legendToggle.setColour (juce::TextButton::buttonOnColourId, col::accent());
+    legendToggle.setColour (juce::TextButton::textColourOnId, col::onAccent());
 }
 void SlotRow::run (const sqn::Command& c)
 {
@@ -629,6 +798,115 @@ void SlotRow::refresh()
     formula.setErrorRange (range);
     formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : heldBack ? col::dim() : col::line());
     formula.repaint();
+    updateLegend();
+}
+
+namespace
+{
+// The key of a role in the reference catalog (kRoleOutputs, the "roles" column of kReferenceCatalog).
+const char* roleKey (sqn::Role r)
+{
+    switch (r)
+    {
+        case sqn::Role::Osc: return "Osc";
+        case sqn::Role::Pitch: return "Pitch";
+        case sqn::Role::Amp: return "Amp";
+        case sqn::Role::Filter: return "Filter";
+        case sqn::Role::Shaper: return "Shaper";
+        case sqn::Role::Gate: return "Gate";
+        case sqn::Role::NoteIndex: return "NoteIndex";
+    }
+    return "";
+}
+
+bool roleReads (const char* roles, const char* key)  // "all" or "Osc|Pitch|..."
+{
+    if (std::strcmp (roles, "all") == 0)
+        return true;
+    const juce::String list = juce::String ("|") + roles + "|";
+    return list.contains (juce::String ("|") + key + "|");
+}
+
+// Catalog texts are Markdown-light (`code`): the legend shows them plain.
+juce::String plainText (const char* utf8) { return juce::String::fromUTF8 (utf8).replace ("`", ""); }
+}
+
+// The legend of the slot, for its current role: the inputs the catalog allows in the role, the earlier slots, the output of the role.
+void SlotRow::updateLegend()
+{
+    if (! legendOn)
+        return;
+    const auto& d = proc.session().document();
+    const int idx = d.slotIndex (id_);
+    if (idx < 0)
+        return;
+    const auto& slot = d.slots[static_cast<size_t> (idx)];
+    const char* key = roleKey (slot.role);
+    const bool de = lang() == sqn::Lang::De;
+    using E = SlotLegend::Entry;
+    std::vector<E> out;
+    out.push_back ({ E::Kind::Heading, {}, {}, tr (Text::legend_inputs), {} });
+    for (const auto& r : sqn::kReferenceCatalog)
+    {
+        if (std::strcmp (r.kind, "input") != 0 || ! roleReads (r.roles, key))
+            continue;
+        const juce::String refName = r.name;
+        const auto text = plainText (de ? r.shortDe : r.shortEn);
+        const auto unit = plainText (de ? r.unitDe : r.unitEn);
+        if (refName == "s")
+        {
+            for (int i = 0; i < idx; ++i)
+            {
+                const auto& from = d.slots[static_cast<size_t> (i)];
+                const auto* ro = sqn::findRoleOutput (roleKey (from.role));
+                const auto sName = "s" + juce::String (i + 1);
+                out.push_back ({ E::Kind::Input, sName, sName,
+                                 tr (Text::legend_slot_entry, { { "n", juce::String (i + 1) }, { "role", roleDisplayName (from.role) },
+                                                                { "name", from.name.empty() ? juce::String() : juce::String::fromUTF8 (" \xe2\x80\x9e") + juce::String::fromUTF8 (from.name.c_str()) + juce::String::fromUTF8 ("\xe2\x80\x9c") },
+                                                                { "unit", ro != nullptr ? plainText (de ? ro->unitDe : ro->unitEn) : juce::String() } }),
+                                 {} });
+            }
+            if (idx == 0)
+                out.push_back ({ E::Kind::Input, juce::String::fromUTF8 ("s1 \xe2\x80\xa6"), {}, tr (Text::legend_slots_none_first), {} });
+        }
+        else if (refName == "morph")
+        {
+            for (int k = 1; k <= sqn::kNumMorphs; ++k)
+                if (sqn::nodeReadableBySlot (d, sqn::CanvasKind::Morph, static_cast<uint32_t> (k), idx))
+                    out.push_back ({ E::Kind::Input, "morph" + juce::String (k), "morph" + juce::String (k), text, unit });
+        }
+        else if (refName == "xy")
+        {
+            if (sqn::nodeReadableBySlot (d, sqn::CanvasKind::Xy, 1, idx))
+                out.push_back ({ E::Kind::Input, "xy", "xy", text, unit });
+        }
+        else
+        {
+            out.push_back ({ E::Kind::Input, plainText (r.display), refName == "k" ? "k1" : refName == "m" ? "m1" : refName, text, unit });
+        }
+    }
+    if (slot.role == sqn::Role::NoteIndex)
+        out.push_back ({ E::Kind::Input, juce::String::fromUTF8 ("s1 \xe2\x80\xa6"), {}, tr (Text::legend_slots_none_note_index), {} });
+    out.push_back ({ E::Kind::Heading, {}, {}, tr (Text::legend_output), {} });
+    if (const auto* ro = sqn::findRoleOutput (key))
+        out.push_back ({ E::Kind::Output, roleDisplayName (slot.role), {}, plainText (de ? ro->textDe : ro->textEn),
+                         tr (Text::legend_output_head, { { "unit", plainText (de ? ro->unitDe : ro->unitEn) }, { "range", plainText (de ? ro->rangeDe : ro->rangeEn) } }) });
+    out.push_back ({ E::Kind::Paragraph, {}, {}, tr (Text::legend_click_hint), {} });
+    legendView.setEntries (std::move (out));
+}
+
+void SlotRow::setLegendShown (bool on)
+{
+    legendOn = on;
+    legendToggle.setToggleState (on, juce::dontSendNotification);
+    legendView.setVisible (on);
+    updateLegend();
+    resized();
+}
+
+int SlotRow::preferredHeight (int width) const
+{
+    return kHeight + (legendOn ? legendView.heightFor (width - 16) + 4 : 0);
 }
 
 void SlotRow::resized()
@@ -647,6 +925,15 @@ void SlotRow::resized()
     top.removeFromRight (4);
     up.setBounds (top.removeFromRight (28));
     top.removeFromRight (8);
+    {
+        // The name field keeps at least 120 points: in a narrow row the toggle shrinks to an "i" (its tooltip says what it is).
+        const auto full = tr (Text::slot_legend_button);
+        const int fullW = juce::jlimit (60, 90, juce::roundToInt (textWidth (uiFont (13.0f), full)) + 24);
+        const bool compact = top.getWidth() - fullW - 8 < 120;
+        legendToggle.setButtonText (compact ? juce::String ("i") : full);
+        legendToggle.setBounds (top.removeFromRight (compact ? 28 : fullW));
+        top.removeFromRight (8);
+    }
     name.setBounds (top);
     r.removeFromTop (4);
     auto block = r.removeFromTop (84);  // the formula and, to its right, the curve of the slot
@@ -654,6 +941,11 @@ void SlotRow::resized()
     block.removeFromRight (6);
     formula.setBounds (block);
     r.removeFromTop (4);
+    if (legendOn)
+    {
+        legendView.setBounds (r.removeFromTop (legendView.heightFor (r.getWidth())));
+        r.removeFromTop (4);
+    }
     auto opts = r.removeFromTop (24);
     pitchLabel.setBounds (opts.removeFromLeft (90));
     pitch.setBounds (opts.removeFromLeft (180));
@@ -682,6 +974,7 @@ SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResul
                     std::function<bool (const juce::KeyPress&)> sc, SlotRow::ShowStatus ss)
     : proc (p), reportError (std::move (re)), showHelp (std::move (sh)), shortcut (std::move (sc)), showStatus (std::move (ss))
 {
+    legendsDefault = UserSettings::get ("slot_legends", "0") == "1";
     applyTexts();
     add.onClick = [this]
     {
@@ -731,7 +1024,33 @@ void SlotList::flush()
         r->flush();
 }
 
-int SlotList::preferredHeight() const { return rows.size() * SlotRow::kHeight + 44; }
+int SlotList::preferredHeight() const { return preferredHeight (getWidth()); }
+
+int SlotList::preferredHeight (int width) const
+{
+    int h = 44;
+    for (auto* r : rows)
+        h += r->preferredHeight (width);
+    return h;
+}
+
+bool SlotList::legendFor (sqn::SlotId id) const
+{
+    const auto it = legendChoice.find (id);
+    return it != legendChoice.end() ? it->second : legendsDefault;
+}
+
+void SlotList::setLegendDefault (bool on)
+{
+    legendsDefault = on;
+    legendChoice.clear();  // the default is for all slots again
+    for (auto* r : rows)
+        r->setLegendShown (on);
+    if (onHeightChanged)
+        onHeightChanged();
+    else
+        resized();
+}
 
 void SlotList::refresh()
 {
@@ -748,6 +1067,15 @@ void SlotList::refresh()
         {
             addAndMakeVisible (rows.add (new SlotRow (proc, curveSource, s.id, reportError, showHelp, shortcut, showStatus)));
             rows.getLast()->formulaField().assist = assist;
+            rows.getLast()->onLegendToggled = [this] (sqn::SlotId id, bool on)
+            {
+                legendChoice[id] = on;
+                if (onHeightChanged)
+                    onHeightChanged();
+                else
+                    resized();
+            };
+            rows.getLast()->setLegendShown (legendFor (s.id));
         }
     }
     curveSource.update (d);  // compiles only when a formula, role or node changed, not for a knob move
@@ -762,8 +1090,9 @@ void SlotList::resized()
     int y = 0;
     for (auto* r : rows)
     {
-        r->setBounds (0, y, getWidth(), SlotRow::kHeight);
-        y += SlotRow::kHeight;
+        const int h = r->preferredHeight (getWidth());
+        r->setBounds (0, y, getWidth(), h);
+        y += h;
     }
     add.setBounds (8, y + 8, 180, 28);
 }

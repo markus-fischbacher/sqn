@@ -44,6 +44,7 @@ Every message from the parser, checker, command layer and patch file and theme l
 | [SQN-P037](SQN-P037.md) | Node cannot be read here |
 | [SQN-P038](SQN-P038.md) | Parameter morph: not the same form |
 | [SQN-P039](SQN-P039.md) | Node control formula invalid |
+| [SQN-P040](SQN-P040.md) | Amp does not fall after release |
 | [SQN-C001](SQN-C001.md) | Slot not found |
 | [SQN-C002](SQN-C002.md) | Position out of range |
 | [SQN-C003](SQN-C003.md) | Too many slots |

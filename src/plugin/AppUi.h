@@ -118,6 +118,7 @@ public:
     bool keyUp (int ch);
     bool handleKeyPress (const juce::KeyPress&);  // from the editor's keyPressed: filters modifiers and maps the key
     bool pollKeys();                              // from the editor's keyStateChanged: polls which keys are still down
+    void panicRelease();                          // Panic: every held key and the pedal up (the wheels stay), nothing restarts
     void releaseAll();                            // every note and the pedal up (the strip goes away or the window closes)
     void setComputerKeys (bool on);
     bool computerKeys() const { return keys.enabled(); }

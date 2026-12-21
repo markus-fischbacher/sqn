@@ -72,6 +72,9 @@ public:
     void setBpm(double bpm);
     // In place on the voice mix. Real-time safe. Does nothing at all (not a single sample touched) while every effect is off.
     void process(float* l, float* r, int n) noexcept;
+    // Real-time safe. Panic: forgets all tails at once (buffers and states cleared). The on/off state and the settings stay; an effect that
+    // is on starts over (with its short fade-in) at the next process(). The caller fades the output out before.
+    void clear();
     // True while some effect still runs (on, fading out, or idle but on).
     bool active() const;
 

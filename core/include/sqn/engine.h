@@ -328,6 +328,9 @@ public:
     // Call after the effect settings of a whole patch were set (a preset change, not a user move of one control): an effect the new
     // patch turns off then rings out its tail instead of fading out (spec effects, section 5). Any thread.
     bool fxActiveForTest() const { return fx_.active(); }  // tests: does the effects chain still run?
+    // Panic (any thread, atomic counter, never blocks): taken over at the start of the next process(). All voices fade out in 2 ms (like
+    // CC 120), the pedal goes up, and the effect tails fade out in about 30 ms and are cleared. Unlike CC 120, which keeps the tails.
+    void requestPanic() { panicReq_.fetch_add(1, std::memory_order_release); }
     void markEffectsPatchSwap() { fxSwapGen_.fetch_add(1, std::memory_order_release); }
     // Tail the effects add after the input stops (seconds until -80 dB, at most 10), from the settings in force. Safe from any thread.
     double effectsTailSeconds() const;
@@ -514,6 +517,9 @@ private:
     FxValues fxCur_ = fxDefaults();
     std::atomic<uint32_t> fxSwapGen_{0};
     uint32_t fxSwapSeen_ = 0;
+    std::atomic<uint32_t> panicReq_{0};
+    uint32_t panicSeen_ = 0;
+    int panicLeft_ = 0, panicTotal_ = 1;  // samples left of the panic fade of the effects output (0 = none)
     double fxCostNs_ = 0.0;
     EffectsChain fx_;
     bool unisonOverride_ = false;

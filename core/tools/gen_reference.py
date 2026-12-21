@@ -4,6 +4,7 @@
   core/include/sqn/reference_catalog.h          table the core, the UI (tooltips) and the tests use
   docs/help/de/reference/<name>.md, index.md    reference pages (German, authoritative)
   docs/help/en/reference/<name>.md, index.md    reference pages (English)
+  docs/help/{de,en}/reference/roles.md          what the value of a slot formula means per role (from "role_outputs")
 
 Usage:  gen_reference.py           write the files
         gen_reference.py --check   fail if a generated file is missing, stale or stray (used by ctest and CI)
@@ -37,10 +38,26 @@ def fail(msg):
     sys.exit("gen_reference: " + msg)
 
 
+def load_roles(cat):
+    ro = cat["role_outputs"]
+    if list(ro.keys()) != list(ROLES):
+        fail("role_outputs must list exactly the roles, in the order of ROLES")
+    for role, r in ro.items():
+        for key in ("unit", "range", "text"):
+            for lang in LANGS:
+                if not r[key].get(lang, "").strip():
+                    fail("role_outputs.%s.%s.%s missing" % (role, key, lang))
+        for w in FORBIDDEN_DE:
+            if w in " ".join(r[k]["de"] for k in ("unit", "range", "text")):
+                fail('role_outputs.%s: German text uses "%s" (terminology table)' % (role, w))
+    return ro
+
+
 def load():
     with open(SRC, encoding="utf-8") as f:
         cat = json.load(f)
     groups, entries = cat["groups"], cat["entries"]
+    load_roles(cat)
     names = [e["name"] for e in entries]
     if len(set(names)) != len(names):
         fail("duplicate name")
@@ -79,7 +96,7 @@ def load():
                 fail('%s: German text uses "%s" (terminology table)' % (n, w))
         if n in REQUIRED_DE and REQUIRED_DE[n] not in de:
             fail('%s: German text must use the term "%s" (terminology table)' % (n, REQUIRED_DE[n]))
-    return groups, entries
+    return groups, entries, cat["role_outputs"]
 
 
 def cstr(s):
@@ -90,7 +107,7 @@ def display(e):
     return e.get("display", e["name"])
 
 
-def make_header(groups, entries):
+def make_header(groups, entries, role_outputs):
     out = ["#pragma once", "// " + GEN_NOTE, "#include <cstring>", "", "namespace sqn {", "",
            "struct ReferenceInfo {",
            "    const char* name;      // page name and language name; k, m, s stand for k1-k64, m1-m8, s1-s8",
@@ -107,6 +124,16 @@ def make_header(groups, entries):
            "    const char* group;     // key of kReferenceGroups",
            "    const char* unitDe;    // unit of the value, may be empty",
            "    const char* unitEn;",
+           "};", "",
+           "// What the value of a slot formula means in a role (the legend of the slot in the UI, reference/roles.md).",
+           "struct RoleOutputInfo {",
+           "    const char* role;      // Osc | Pitch | Amp | Filter | Shaper | Gate | NoteIndex (the names of sqn::Role)",
+           "    const char* unitDe;",
+           "    const char* unitEn;",
+           "    const char* rangeDe;",
+           "    const char* rangeEn;",
+           "    const char* textDe;    // a few sentences",
+           "    const char* textEn;",
            "};", "",
            "struct ReferenceGroup {",
            "    const char* key;",
@@ -129,7 +156,19 @@ def make_header(groups, entries):
         unit = e.get("unit", {})
         out.append("     %s, %s, %d," % (cstr(ex["formula"]), cstr(ex["role"]), ex["slot"]))
         out.append("     %s, %s, %s}," % (cstr(e["group"]), cstr(unit.get("de", "")), cstr(unit.get("en", ""))))
+    out += ["};", "", "inline constexpr RoleOutputInfo kRoleOutputs[] = {"]
+    for role, r in role_outputs.items():
+        out.append("    {%s," % cstr(role))
+        out.append("     %s, %s," % (cstr(r["unit"]["de"]), cstr(r["unit"]["en"])))
+        out.append("     %s, %s," % (cstr(r["range"]["de"]), cstr(r["range"]["en"])))
+        out.append("     %s," % cstr(r["text"]["de"]))
+        out.append("     %s}," % cstr(r["text"]["en"]))
     out += ["};", "",
+            "inline const RoleOutputInfo* findRoleOutput(const char* role) {",
+            "    for (const RoleOutputInfo& r : kRoleOutputs)",
+            "        if (std::strcmp(r.role, role) == 0) return &r;",
+            "    return nullptr;",
+            "}", "",
             "inline constexpr int kReferenceCatalogSize = static_cast<int>(sizeof(kReferenceCatalog) / sizeof(kReferenceCatalog[0]));", "",
             "// Entry for a name as typed in a formula (k12 -> k, m3 -> m, s2 -> s, morph2 -> morph), or nullptr.",
             "inline const ReferenceInfo* findReference(const char* word) {",
@@ -184,9 +223,26 @@ def make_page(e, groups, byname, lang):
     return "\n".join(out)
 
 
+ROLE_NAMES = {"de": {"NoteIndex": "Note-Index"}, "en": {"NoteIndex": "Note index"}}
+ROLES_TEXT = {
+    "de": {"title": "Was der Wert einer Slot-Formel bedeutet", "intro": "Jeder Slot hat eine Rolle. Die Rolle legt fest, was die Zahl bedeutet, die die Formel liefert. Dieselben Texte zeigt die Legende am Slot.", "unit": "Einheit", "range": "Wertebereich"},
+    "en": {"title": "What the value of a slot formula means", "intro": "Every slot has a role. The role decides what the number the formula returns means. The legend at the slot shows the same texts.", "unit": "Unit", "range": "Value range"},
+}
+
+
+def make_roles_page(roles, lang):
+    T = ROLES_TEXT[lang]
+    out = ["<!-- " + GEN_NOTE + " -->", "# " + T["title"], "", T["intro"], ""]
+    for role, r in roles.items():
+        out += ["## " + ROLE_NAMES[lang].get(role, role), "", "- **%s:** %s" % (T["unit"], r["unit"][lang]), "- **%s:** %s" % (T["range"], r["range"][lang]), "",
+                r["text"][lang], ""]
+    out += ["[%s](index.md)" % LABELS[lang]["back"], ""]
+    return "\n".join(out)
+
+
 def make_index(entries, groups, lang):
     L = LABELS[lang]
-    out = ["<!-- " + GEN_NOTE + " -->", "# " + L["idx_title"], "", L["idx_intro"], ""]
+    out = ["<!-- " + GEN_NOTE + " -->", "# " + L["idx_title"], "", L["idx_intro"], "", "[%s](roles.md)" % ROLES_TEXT[lang]["title"], ""]
     for gid, g in groups.items():
         rows = [e for e in entries if e["group"] == gid]
         if not rows:
@@ -199,12 +255,13 @@ def make_index(entries, groups, lang):
 
 
 def build():
-    groups, entries = load()
+    groups, entries, roles = load()
     byname = {e["name"]: e for e in entries}
-    files = {HEADER: make_header(groups, entries)}
+    files = {HEADER: make_header(groups, entries, roles)}
     for lang in LANGS:
         d = os.path.join(HELP, lang, "reference")
         files[os.path.join(d, "index.md")] = make_index(entries, groups, lang)
+        files[os.path.join(d, "roles.md")] = make_roles_page(roles, lang)
         for e in entries:
             files[os.path.join(d, e["name"] + ".md")] = make_page(e, groups, byname, lang)
     return files

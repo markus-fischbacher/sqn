@@ -439,6 +439,69 @@ void testImmediateApi() {
 
 }  // namespace
 
+// ---------------------------------------------------------------- Panic (requestPanic)
+
+float peakOf(const std::vector<float>& a, size_t from, size_t to) {
+    float m = 0.0f;
+    for (size_t i = from; i < std::min(to, a.size()); ++i) m = std::max(m, std::fabs(a[i]));
+    return m;
+}
+
+void testPanic() {
+    for (const int block : {1, 64, 512}) {
+        // Amp `1`: a released note never ends. Panic must silence it anyway.
+        Rig g(probe("1"));
+        g.s.setEffect(Fx::ReverbOn, 1.0f);
+        g.s.setEffect(Fx::ReverbMix, 0.5f);
+        g.s.setEffect(Fx::ReverbDecay, 6.0f);
+        g.s.setEffect(Fx::DelayOn, 1.0f);
+        g.s.setEffect(Fx::DelayMix, 0.5f);
+        g.s.setEffect(Fx::DelayFeedback, 0.8f);
+        g.s.setEffect(Fx::ChorusOn, 1.0f);
+        g.run(9600, {pedal(0, true), on(10, 60), off(2000, 60), on(2100, 64)});
+        CHECK(g.s.activeVoices() == 2 && g.s.pedalDown());
+        CHECK(peakOf(g.l, 5000, 9600) > 0.01f);
+        g.s.requestPanic();
+        std::vector<float> l(static_cast<size_t>(block)), r(static_cast<size_t>(block)), outL, outR;
+        for (int done = 0; done < 48000; done += block) {
+            g.s.process(l.data(), r.data(), block, nullptr, nullptr, 0);
+            outL.insert(outL.end(), l.begin(), l.end());
+            outR.insert(outR.end(), r.begin(), r.end());
+        }
+        bool finite = true;
+        for (float x : outL) finite = finite && std::isfinite(x);
+        for (float x : outR) finite = finite && std::isfinite(x);
+        CHECK(finite);
+        CHECK(g.s.activeVoices() == 0 && !g.s.pedalDown());
+        // Voices are gone after 2 ms, the effects fade within 30 ms. What is left is the 5 Hz DC filter of the output stage settling
+        // (below -68 dB after 40 ms, below -80 dB after 100 ms); no reverb or delay tail (that would ring for seconds).
+        CHECK(peakOf(outL, 4800, outL.size()) < 1e-4f && peakOf(outR, 4800, outR.size()) < 1e-4f);
+        // Without a click: the first samples go down smoothly (no step bigger than the signal's normal slope).
+        float maxStep = 0.0f;
+        for (size_t i = 1; i < 1920; ++i) maxStep = std::max(maxStep, std::fabs(outL[i] - outL[i - 1]));
+        CHECK(maxStep < 0.05f);
+        // The effects are on again afterwards: a new note sounds (and the tails are really empty, nothing old comes back).
+        g.run(24000, {on(0, 67)});
+        CHECK(peakOf(g.l, 12000, 24000) > 0.01f);
+    }
+    {  // CC 120 keeps the tail (spec effects), Panic does not
+        Rig a(probe("gate")), b(probe("gate"));
+        for (Rig* g : {&a, &b}) {
+            g->s.setEffect(Fx::ReverbOn, 1.0f);
+            g->s.setEffect(Fx::ReverbMix, 0.6f);
+            g->s.setEffect(Fx::ReverbDecay, 6.0f);
+            g->run(9600, {on(10, 60)});
+        }
+        a.run(4800, {ev(0, T::AllSoundOff)});
+        a.run(4800);
+        b.s.requestPanic();
+        b.run(4800);
+        b.run(4800);
+        CHECK(peakOf(a.l, 0, 4800) > 1e-4f);
+        CHECK(peakOf(b.l, 0, 4800) < 1e-4f);
+    }
+}
+
 int main() {
     testPolyPedal();
     testRestrike();
@@ -449,6 +512,7 @@ int main() {
     testWheel();
     testBlockIndependence();
     testImmediateApi();
+    testPanic();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

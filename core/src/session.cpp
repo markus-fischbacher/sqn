@@ -1,6 +1,9 @@
 #include "sqn/session.h"
 
 #include <algorithm>
+#include <cctype>
+#include <iterator>
+#include <string_view>
 
 #include "sqn/cost.h"
 
@@ -35,8 +38,49 @@ Diagnostic toTyped(const Document& d, const SlotDoc& s, Diagnostic e) {
     return e;
 }
 
+}  // namespace
+
+// Conservative: true only if every name in the formula is a constant, a pure function or an input that is fixed for the life of a
+// note (note, vel, freq, sr, knobs, macros, mod wheel). Anything that can change over time or after a release (t, t_off, gate,
+// beat, bar, slots, morph nodes, the pad, and the functions with state) counts as "may fall": no warning. Unknown names too.
+static bool ampCannotFall(std::string_view f) {
+    static const char* const kFixed[] = {"pi",   "tau",  "phi",  "e",    "note",  "vel",   "freq", "sr",    "modwheel", "sin",  "cos",  "tan",   "tanh", "exp",
+                                         "exp2", "log",  "log2", "sqrt", "abs",   "sign",  "floor", "ceil", "round",    "frac", "sin1", "cos1",  "arcsin",
+                                         "arccos", "arctan", "tri", "saw", "mtof", "ftom", "db",   "pow",  "min",   "max",  "mod",  "sqr", "wrapdist",
+                                         "gauss", "clamp", "select", "smoothstep"};
+    size_t i = 0;
+    while (i < f.size()) {
+        const unsigned char c = static_cast<unsigned char>(f[i]);
+        if (std::isdigit(c) || (c == '.' && i + 1 < f.size() && std::isdigit(static_cast<unsigned char>(f[i + 1])))) {  // a number, with its exponent
+            while (i < f.size() && (std::isdigit(static_cast<unsigned char>(f[i])) || f[i] == '.')) ++i;
+            if (i < f.size() && (f[i] == 'e' || f[i] == 'E')) {
+                size_t j = i + 1;
+                if (j < f.size() && (f[j] == '+' || f[j] == '-')) ++j;
+                if (j < f.size() && std::isdigit(static_cast<unsigned char>(f[j]))) {
+                    while (j < f.size() && std::isdigit(static_cast<unsigned char>(f[j]))) ++j;
+                    i = j;
+                }
+            }
+        } else if (std::isalpha(c) || c == '_') {
+            size_t j = i;
+            while (j < f.size() && (std::isalnum(static_cast<unsigned char>(f[j])) || f[j] == '_')) ++j;
+            const std::string name(f.substr(i, j - i));
+            i = j;
+            bool ok = std::any_of(std::begin(kFixed), std::end(kFixed), [&](const char* k) { return name == k; });
+            if (!ok && name.size() >= 2 && (name[0] == 'k' || name[0] == 'm') && std::all_of(name.begin() + 1, name.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)) != 0; })) ok = true;
+            if (!ok) return false;
+        } else {
+            ++i;
+        }
+    }
+    return true;
+}
+
+namespace {
+
 std::string signature(const CompileStatus& s) {
     std::string out = s.published ? "P" : "-";
+    if (s.ampNoRelease) out += "A";
     if (s.cost.limited) out += "L" + std::to_string(s.cost.maxVoices);  // a changed limit is a status change (yellow message)
     for (const SlotProblem& p : s.slots) {
         out += "|s" + std::to_string(p.slot) + (p.usingFallback ? "f" : "");
@@ -187,6 +231,11 @@ void Session::compileAndPublish() {
     if (res.patch) {
         for (SlotProblem& p : st.slots) p.usingFallback = true;
         st.published = true;
+        for (size_t i = 0; i < def.slots.size(); ++i)
+            if (def.slots[i].role == Role::Amp && ampCannotFall(def.slots[i].formula)) {
+                st.ampNoRelease = true;
+                st.ampNote = makeDiagnostic(ErrorId::AmpNoRelease, 0, 1);
+            }
         updateCost(st, res.patch->costPerVoice);
         const uint32_t bypassMask = res.patch->bypassMask;
         if (exchange_) exchange_->publish(std::move(res.patch));

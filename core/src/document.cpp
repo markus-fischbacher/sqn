@@ -39,7 +39,7 @@ const std::array<SettingInfo, kSettingCount>& settingTable() {
         for (int i = 0; i < kFirstEffectSetting; ++i) a[static_cast<size_t>(i)] = kBaseSettings[i];
         for (int i = 0; i < kFxCount; ++i) {
             const FxInfo& f = fxInfo(static_cast<Fx>(i));
-            a[static_cast<size_t>(kFirstEffectSetting + i)] = {f.name, f.min, f.max, f.def, f.integer};
+            a[static_cast<size_t>(kFirstEffectSetting + i)] = {f.name, f.min, f.max, f.def, f.integer, f.logScale};
         }
         return a;
     }();
@@ -134,7 +134,7 @@ int Document::slotIndex(SlotId id) const {
 
 bool Document::operator==(const Document& o) const {
     return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && morphs == o.morphs && xy == o.xy &&
-           settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && canvas == o.canvas;
+           settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && fxMacroBindings == o.fxMacroBindings && canvas == o.canvas;
 }
 
 const CanvasPos* Document::canvasPos(CanvasKind kind, uint32_t id) const {
@@ -205,7 +205,22 @@ void applyEngineSettings(const Document& d, Synth& s) {
     s.setLimiterCeilingDb(static_cast<float>(d.setting(Setting::LimiterCeilingDb)));
     s.setPatchGainDb(static_cast<float>(d.setting(Setting::PatchGainDb)));
     s.setLimiterEnabled(d.setting(Setting::Limiter) >= 0.5);
-    for (int i = 0; i < kFxCount; ++i) s.setEffect(static_cast<Fx>(i), static_cast<float>(d.setting(settingOf(static_cast<Fx>(i)))));
+    for (int i = 0; i < kFxCount; ++i) {
+        s.setEffect(static_cast<Fx>(i), static_cast<float>(d.setting(settingOf(static_cast<Fx>(i)))));
+        s.setEffectMacro(static_cast<Fx>(i), -1, 0.0f, 1.0f);
+    }
+    for (const FxMacroBinding& b : d.fxMacroBindings) s.setEffectMacro(static_cast<Fx>(b.fx), b.macro, b.lo, b.hi);
+}
+
+double effectiveSetting(const Document& d, Setting s, int* macroOut) {
+    if (macroOut) *macroOut = -1;
+    if (isEffectSetting(s))
+        for (const FxMacroBinding& b : d.fxMacroBindings)
+            if (b.fx == static_cast<int>(effectOf(s))) {
+                if (macroOut) *macroOut = b.macro;
+                return fxMacroValue(effectOf(s), b.lo, b.hi, d.macros[static_cast<size_t>(b.macro)].value);
+            }
+    return d.setting(s);
 }
 
 std::string remapSlotReads(const std::string& text, const std::vector<int>& map) {
@@ -216,6 +231,7 @@ std::string remapSlotReads(const std::string& text, const std::vector<int>& map)
 }
 
 bool usesEffects(const Document& d) {
+    if (!d.fxMacroBindings.empty()) return true;
     for (int i = kFirstEffectSetting; i < kSettingCount; ++i)
         if (d.settings[static_cast<size_t>(i)] != settingTable()[static_cast<size_t>(i)].def) return true;
     return false;
@@ -442,6 +458,19 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
             for (float v : {b.lo, b.hi})
                 if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
                 else if (v < -kMaxKnobAbs || v > kMaxKnobAbs) return {err(ErrorId::CmdValueOutOfRange, {num(-kMaxKnobAbs), num(kMaxKnobAbs)})};
+        }
+    }
+    {
+        int last = -1;
+        for (const FxMacroBinding& b : d.fxMacroBindings) {
+            if (b.fx < 0 || b.fx >= kFxCount) return {err(ErrorId::CmdParamIndex, {std::to_string(b.fx + 1)})};
+            if (b.macro < 0 || b.macro >= kNumMacros) return {err(ErrorId::CmdParamIndex, {std::to_string(b.macro + 1)})};
+            if (b.fx <= last) return {err(ErrorId::CmdBadDocument)};  // sorted, one per control
+            last = b.fx;
+            const FxInfo& fi = fxInfo(static_cast<Fx>(b.fx));
+            for (float v : {b.lo, b.hi})
+                if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
+                else if (v < fi.min || v > fi.max) return {err(ErrorId::CmdValueOutOfRange, {num(fi.min), num(fi.max)})};
         }
     }
     {

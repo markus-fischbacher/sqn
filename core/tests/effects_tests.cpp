@@ -629,6 +629,107 @@ void testDocumentAndFile() {
     CHECK(s.load(old.doc).ok && synth.effectsTailSeconds() == 0.0);
 }
 
+// Macros drive effect controls (SPEC-effekte section 9): commands, priority over automation, the value a macro makes, file round trip.
+void testMacroBinding() {
+    // The value a macro makes: linear, geometric for the Hz controls, rounded for switches and choices, clamped, either direction.
+    CHECK(fxMacroValue(Fx::ReverbDecay, 1.0, 5.0, 0.5) == 3.0);
+    CHECK(fxMacroValue(Fx::ReverbDecay, 5.0, 1.0, 0.25) == 4.0);  // lo > hi turns it around
+    CHECK(fxMacroValue(Fx::ReverbDecay, 1.0, 5.0, 7.0) == 5.0 && fxMacroValue(Fx::ReverbDecay, 1.0, 5.0, -1.0) == 1.0);
+    CHECK(fxMacroValue(Fx::ReverbOn, 0, 1, 0.49) == 0.0 && fxMacroValue(Fx::ReverbOn, 0, 1, 0.5) == 1.0);
+    CHECK(fxMacroValue(Fx::DelayNote, 0, 12, 0.5) == 6.0 && fxMacroValue(Fx::DelayNote, 0, 12, 1.0) == 12.0);
+    CHECK(fxMacroValue(Fx::DelayLowCut, 20, 20, 0.7) == 20.0);
+    CHECK(std::fabs(fxMacroValue(Fx::DelayHighCut, 1000, 16000, 0.5) - 4000.0) < 1.0);  // geometric mean, not 8500
+    CHECK(fxMacroValue(Fx::DelayHighCut, 1000, 20000, 0.0) == 1000.0 && fxMacroValue(Fx::DelayHighCut, 1000, 20000, 1.0) == 20000.0);
+
+    Document d = fromPatchDef(kickPatch());
+    PatchExchange ex;
+    Session s(d, &ex);
+    std::unique_ptr<Patch> first(ex.takePending());
+    Synth synth;
+    synth.prepare(kSr);
+    s.setSynth(&synth);
+
+    // Commands: values only (no recompile), validated, undoable, a no-op unbind changes nothing.
+    CHECK(s.execute(SetSetting{Setting::ReverbOn, 1}).ok);
+    const double tailOwn = synth.effectsTailSeconds();  // decay 2 s
+    const uint64_t rev = s.revision();
+    auto r = s.execute(BindEffectMacro{static_cast<int>(Fx::ReverbDecay), 1, 0.5f, 6.0f});
+    CHECK(r.ok && r.changed && s.revision() == rev + 1 && ex.takePending() == nullptr);
+    CHECK(s.document().fxMacroBindings.size() == 1 && usesEffects(s.document()));
+    CHECK(s.execute(BindEffectMacro{static_cast<int>(Fx::ReverbDecay), 1, 0.5f, 6.0f}).changed == false);
+    CHECK(s.execute(BindEffectMacro{-1, 0, 0.0f, 1.0f}).errors[0].code == "SQN-C012");
+    CHECK(s.execute(BindEffectMacro{kFxCount, 0, 0.0f, 1.0f}).errors[0].code == "SQN-C012");
+    CHECK(s.execute(BindEffectMacro{static_cast<int>(Fx::ReverbDecay), 8, 0.5f, 6.0f}).errors[0].code == "SQN-C012");
+    CHECK(s.execute(BindEffectMacro{static_cast<int>(Fx::ReverbDecay), 0, NAN, 8.0f}).errors[0].code == "SQN-C010");
+    CHECK(s.execute(BindEffectMacro{static_cast<int>(Fx::ReverbDecay), 0, 0.5f, 11.0f}).errors[0].code == "SQN-C011");  // beyond the control's range
+    CHECK(s.execute(UnbindEffectMacro{kFxCount}).errors[0].code == "SQN-C012");
+    CHECK(s.execute(UnbindEffectMacro{static_cast<int>(Fx::ChorusMix)}).changed == false);
+
+    // The macro (m2 = index 1) sets the decay: 0.5 + m * 5.5 seconds; the tail follows it, the setting's own value (2 s) does not count.
+    CHECK(s.execute(SetParam{ParamKind::Macro, 1, 0.0f}).ok);
+    const double tailLow = synth.effectsTailSeconds();
+    CHECK(s.execute(SetParam{ParamKind::Macro, 1, 1.0f}).ok);
+    const double tailHigh = synth.effectsTailSeconds();
+    CHECK(tailLow < tailOwn && tailOwn < tailHigh);
+    // Priority over automation: the host moves the control, the Synth keeps the macro's value (the document keeps the host's value).
+    synth.setEffect(Fx::ReverbDecay, 3.0f);
+    CHECK(synth.effectsTailSeconds() == tailHigh);
+    CHECK(s.execute(SetSetting{Setting::ReverbDecay, 9.0}).ok && synth.effectsTailSeconds() == tailHigh && s.document().setting(Setting::ReverbDecay) == 9.0);
+    CHECK(effectiveSetting(s.document(), Setting::ReverbDecay) == 6.0);
+    int mac = -1;
+    CHECK(effectiveSetting(s.document(), Setting::ReverbDecay, &mac) == 6.0 && mac == 1);
+    CHECK(effectiveSetting(s.document(), Setting::ReverbMix, &mac) == fxInfo(Fx::ReverbMix).def && mac == -1);
+    // Unbound again: the control's own value (9 s) rules.
+    CHECK(s.execute(UnbindEffectMacro{static_cast<int>(Fx::ReverbDecay)}).ok && s.document().fxMacroBindings.empty());
+    CHECK(synth.effectsTailSeconds() > tailHigh);
+    CHECK(s.undo().ok);  // the unbind
+    CHECK(s.document().fxMacroBindings.size() == 1 && synth.effectsTailSeconds() == tailHigh);
+
+    // A switch: the macro turns the effect on above one half; its host cost follows.
+    CHECK(s.execute(UnbindEffectMacro{static_cast<int>(Fx::ReverbDecay)}).ok);
+    CHECK(s.execute(SetSetting{Setting::ReverbOn, 0}).ok && s.execute(SetSetting{Setting::ReverbDecay, 2.0}).ok);
+    CHECK(s.execute(BindEffectMacro{static_cast<int>(Fx::ReverbOn), 3, 0.0f, 1.0f}).ok);
+    CHECK(s.execute(SetParam{ParamKind::Macro, 3, 0.4f}).ok && synth.effectsTailSeconds() == 0.0 && synth.effectsCostNs() == 0.0);
+    CHECK(s.execute(SetParam{ParamKind::Macro, 3, 0.6f}).ok && synth.effectsTailSeconds() > 2.0 && synth.effectsCostNs() > 0.0);
+    CHECK(s.status().cost.maxVoices <= cost::voicesAtRate(s.status().cost.costPerVoice, kSr));
+
+    // File: format 3 even when every setting is default; the entry names the control; round trip is byte-identical.
+    Document b = fromPatchDef(kickPatch());
+    Session t(b, nullptr);
+    CHECK(t.execute(BindMacro{0, 0, 0.0f, 1.0f}).ok);  // a knob binding next to it (written first)
+    CHECK(has(t.save(), "\"formatVersion\": 2"));
+    CHECK(t.execute(BindEffectMacro{static_cast<int>(Fx::DelayLowCut), 2, 20.0f, 1000.0f}).ok && t.execute(BindEffectMacro{static_cast<int>(Fx::ChorusMix), 0, 0.0f, 0.5f}).ok);
+    const std::string text = t.save();
+    CHECK(has(text, "\"formatVersion\": 3") && has(text, "\"setting\": \"chorus_mix\"") && has(text, "\"setting\": \"delay_lowcut_hz\", \"macro\": \"m3\""));
+    CHECK(text.find("\"knob\": \"k1\"") < text.find("\"setting\": \"chorus_mix\"") && text.find("chorus_mix\"") < text.find("delay_lowcut_hz\""));
+    const ParseResult back = parsePatch(text);
+    CHECK(back.ok && back.warnings.empty() && back.doc == t.document() && serializePatch(back.doc) == text);
+    CHECK(back.doc.fxMacroBindings.size() == 2 && back.doc.fxMacroBindings[0].fx == static_cast<int>(Fx::ChorusMix) && back.doc.fxMacroBindings[1].hi == 1000.0f);
+    // Loading it into a Session with a Synth hands the binding to the Synth.
+    Synth synth2;
+    synth2.prepare(kSr);
+    Session u(back.doc, nullptr);
+    u.setSynth(&synth2);
+    CHECK(u.execute(SetSetting{Setting::DelayOn, 1}).ok);
+    // Old files: no binding, nothing changes. A binding to an effect in a format 2 file or with bad content is an error, not a silent change.
+    auto swap = [](std::string x, const std::string& from, const std::string& to) {
+        const size_t at = x.find(from);
+        if (at == std::string::npos) std::printf("test bug: '%s' not found\n", from.c_str());
+        else x.replace(at, from.size(), to);
+        return x;
+    };
+    CHECK(!parsePatch(swap(text, "\"formatVersion\": 3", "\"formatVersion\": 2")).ok);
+    CHECK(!parsePatch(swap(text, "chorus_mix", "chorus_wobble")).ok);
+    CHECK(!parsePatch(swap(text, "\"chorus_mix\", \"macro\": \"m1\"", "\"chorus_mix\", \"macro\": \"m9\"")).ok);
+    CHECK(!parsePatch(swap(text, "\"max\": 1000", "\"max\": 1001")).ok);  // beyond the control's range (20 .. 1000)
+    CHECK(!parsePatch(swap(text, "{\"setting\": \"delay_lowcut_hz\"", "{\"setting\": \"chorus_mix\"")).ok);  // twice the same control
+    CHECK(!parsePatch(swap(text, "{\"setting\": \"delay_lowcut_hz\"", "{\"knob\": \"k2\", \"setting\": \"delay_lowcut_hz\"")).ok);
+    Document plainDoc = fromPatchDef(kickPatch());
+    CHECK(serializePatch(plainDoc).find("setting\"") == std::string::npos && has(serializePatch(plainDoc), "\"formatVersion\": 1"));
+    // A patch swap brings the new patch's bindings and drops the old ones.
+    CHECK(u.load(plainDoc).ok && u.document().fxMacroBindings.empty());
+}
+
 void testCost() {
     CHECK(cost::effectsNs(fxDefaults()) == 0.0);
     const FxValues one = values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 0}}), two = values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 2}});
@@ -674,6 +775,7 @@ int main() {
     testSync();
     testLevel();
     testDocumentAndFile();
+    testMacroBinding();
     testCost();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

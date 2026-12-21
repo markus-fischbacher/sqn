@@ -696,13 +696,17 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
             auto* q = ps2[firstFx + (size_t) i];
             CHECKM (q->getName (64) == fi.hostName, "effect parameter %d is '%s', expected '%s'", i, q->getName (64).toRawUTF8(), fi.hostName);
             // defaults and discrete steps: effects are off, the switches are switches
-            const float defNorm = (float) ((fi.def - fi.min) / (fi.max - fi.min));
+            const float defNorm = (float) sqn::fxToNorm (fi, fi.def);  // linear, log for the two cut-off frequencies
             CHECKM (std::abs (q->getDefaultValue() - defNorm) < 1.0e-5f, "default of %s", fi.hostName);
             if (fi.integer && fi.max == 1.0)
                 CHECKM (q->getNumSteps() == 2, "%s should be a two-step switch (steps %d)", fi.hostName, q->getNumSteps());
         }
         CHECK (ps2[idx ("fx_delay_note")]->getText (5.0f / 12.0f, 16) == "1/8");
         CHECK (ps2[idx ("fx_reverb_qual")]->getText (1.0f, 16) == "High");
+        // the cut-off frequencies map logarithmically (21.12.2026): the middle of 1000 .. 20000 Hz is the geometric mean, the display stays Hz
+        CHECK (ps2[idx ("fx_delay_highcut")]->getText (0.5f, 16).startsWith ("4472."));
+        CHECK (ps2[idx ("fx_delay_lowcut")]->getText (0.0f, 16) == "20.00" && ps2[idx ("fx_delay_lowcut")]->getText (1.0f, 16) == "1000.00");
+        CHECK (std::abs (ps2[idx ("fx_delay_highcut")]->getValueForText ("4472.14") - 0.5f) < 1.0e-3f);
         CHECK (ps2[idx ("fx_reverb_on")]->getText (1.0f, 16) == "On");
 
         // The tail: 0 with everything off, about decay * 4/3 + predelay with the reverb on (decay 2 s: 0.010 + 2.667 s).

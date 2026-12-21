@@ -405,7 +405,7 @@ void SqnEditor::layoutSlots()
     const auto fixed = [] (int h) { return [h] (int) { return h; }; };
     sound.setSize (contentWidth (soundView, fixed (ui::SoundPanel::kPreferredHeight)), ui::SoundPanel::kPreferredHeight);
     morph.setSize (contentWidth (morphView, fixed (ui::MorphPanel::kPreferredHeight)), ui::MorphPanel::kPreferredHeight);
-    effects.setSize (contentWidth (effectsView, fixed (ui::EffectsPanel::kPreferredHeight)), ui::EffectsPanel::kPreferredHeight);
+    effects.setSize (contentWidth (effectsView, fixed (effects.preferredHeight())), effects.preferredHeight());
 }
 
 void SqnEditor::handleAsyncUpdate()

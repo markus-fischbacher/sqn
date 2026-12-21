@@ -26,11 +26,13 @@ const std::vector<HostParamSpec>& hostParamSpecs() {
 }
 
 double settingFromNorm(Setting s, float norm) {
+    if (isEffectSetting(s)) return fxFromNorm(fxInfo(effectOf(s)), norm);  // linear, or log for the Hz controls
     const SettingInfo& si = settingInfo(s);
     const double n = norm == norm ? std::clamp(static_cast<double>(norm), 0.0, 1.0) : 0.0;
     return std::clamp(si.min + n * (si.max - si.min), si.min, si.max);
 }
 float settingToNorm(Setting s, double value) {
+    if (isEffectSetting(s)) return static_cast<float>(fxToNorm(fxInfo(effectOf(s)), value));
     const SettingInfo& si = settingInfo(s);
     if (!(value == value)) return 0.0f;
     return static_cast<float>(std::clamp((value - si.min) / (si.max - si.min), 0.0, 1.0));

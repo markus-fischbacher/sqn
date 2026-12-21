@@ -751,6 +751,142 @@ void simpleViewTests()
         CHECK (fx.setting (S::ReverbOn)->comboBox()->getSelectedId() == 1);
     }
 
+    // ---- effects: a macro drives an effect control (right-click menu like the Knobs tab, indicator, band, priority over automation)
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        using S = sqn::Setting;
+        ed.showTab (4);
+        ed.setSize (960, 600);
+        ed.refreshNow();
+        auto& fx = ed.effectsPanel();
+        auto* decay = fx.setting (S::ReverbDecay);
+        auto* other = fx.setting (S::ReverbMix);
+        auto* on = fx.setting (S::ReverbOn);
+        CHECK (decay != nullptr && ! decay->isBound() && ! decay->rangeBand().isVisible() && decay->automationHint().isEmpty());
+        const int baseHeight = fx.getHeight();
+        CHECK (baseHeight == fx.preferredHeight());
+
+        // the context menu offers the same items as the Knobs tab: M1..M8 (with the macro's name), disconnect (disabled while unbound)
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (decay->buildContextMenu(), items);
+        CHECK (items.size() == sqn::kNumMacros + 1 && items[0].first == "M1" && items[7].first == "M8");
+        CHECK (session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 2, "Space" }).ok);
+        items.clear();
+        collectItems (decay->buildContextMenu(), items);
+        CHECK (items[2].first == "M3 Space");
+        const auto menu = decay->buildContextMenu();
+        juce::PopupMenu::MenuItemIterator it (menu);
+        bool disconnectEnabled = true;
+        while (it.next())
+            if (it.getItem().itemID == 20)
+                disconnectEnabled = it.getItem().isEnabled;
+        CHECK (! disconnectEnabled);
+
+        // connect to M3: the whole range, the slider shows the macro's value and is read-only, the row says where the control comes from
+        const size_t depth = session.undoDepth();
+        decay->applyContextChoice (3);
+        ed.refreshNow();
+        const auto fxIndex = static_cast<int> (sqn::Fx::ReverbDecay);
+        CHECK (session.undoDepth() == depth + 1 && session.document().fxMacroBindings.size() == 1);
+        CHECK (session.document().fxMacroBindings[0].fx == fxIndex && session.document().fxMacroBindings[0].macro == 2);
+        CHECK (session.document().fxMacroBindings[0].lo == 0.2f && session.document().fxMacroBindings[0].hi == 10.0f);
+        CHECK (decay->isBound() && decay->boundMacroIndex() == 2 && decay->rangeBand().isVisible() && ! decay->slider()->isEnabled());
+        CHECK (decay->rangeLabelText().contains ("M3") && decay->rangeLabelText().contains ("Space"));
+        CHECK (decay->automationHint() == tr (Text::param_automation_paused, { { "macro", "M3 Space" } }));
+        CHECK (decay->slider()->getTooltip().contains (decay->automationHint()) && decay->rangeBand().getTooltip().contains (decay->automationHint()));
+        CHECK (decay->preferredHeight() == ui::SettingControl::kHeight + ui::RangeBand::kHeight && fx.getHeight() == baseHeight + ui::RangeBand::kHeight && fx.getHeight() == fx.preferredHeight());
+        CHECK (! other->isBound() && other->slider()->isEnabled() && ! other->rangeBand().isVisible() && other->automationHint().isEmpty());
+        CHECK (decay->slider()->getBounds().getBottom() <= decay->rangeBand().getY() && decay->rangeBand().getBottom() <= decay->getHeight());
+        shot (ed, "effects-macro-bound");
+        layoutProblems (ed, "effects-macro-bound", 800, 500);
+        ed.setSize (960, 600);
+        ed.refreshNow();
+
+        // the macro moves the value (the row shows what the control reads), the own value and the host's automation do not count
+        CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 2, 0.0f }).ok);
+        ed.refreshNow();
+        CHECK (std::abs (decay->slider()->getValue() - 0.2) < 1.0e-6);
+        CHECK (session.execute (sqn::SetSetting { S::ReverbDecay, 7.0 }).ok);  // what the host's automation of the control does to the document
+        ed.refreshNow();
+        CHECK (std::abs (decay->slider()->getValue() - 0.2) < 1.0e-6 && session.document().setting (S::ReverbDecay) == 7.0);
+        CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 2, 1.0f }).ok);
+        CHECK (session.execute (sqn::SetSetting { S::ReverbOn, 1 }).ok);
+        const double tailAtTop = proc.getTailLengthSeconds();
+        CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 2, 0.5f }).ok);
+        CHECK (proc.getTailLengthSeconds() < tailAtTop && proc.getTailLengthSeconds() > 2.0);
+
+        // the band: a drag is one undo step; the macro then sweeps the new range
+        auto& band = decay->rangeBand();
+        const size_t d2 = session.undoDepth();
+        band.onBegin();
+        band.onChange (1.0f, 3.0f);
+        band.onChange (1.0f, 4.0f);
+        band.onEnd();
+        ed.refreshNow();
+        CHECK (session.document().fxMacroBindings[0].lo == 1.0f && session.document().fxMacroBindings[0].hi == 4.0f && session.undoDepth() >= d2 + 1);
+        CHECK (std::abs (decay->slider()->getValue() - 2.5) < 1.0e-6);  // macro 0.5 of 1..4
+        // a new choice of the macro keeps the range
+        decay->applyContextChoice (1);
+        ed.refreshNow();
+        CHECK (session.document().fxMacroBindings[0].macro == 0 && session.document().fxMacroBindings[0].lo == 1.0f && session.document().fxMacroBindings[0].hi == 4.0f);
+        // the binding is part of the patch and survives save and load
+        const std::string state = stateOf (proc);
+        CHECK (state.find ("\"setting\": \"reverb_decay_s\"") != std::string::npos && state.find ("\"formatVersion\": 3") != std::string::npos);
+        SqnProcessor p2;
+        p2.setStateInformation (state.data(), static_cast<int> (state.size()));
+        CHECK (p2.session().document().fxMacroBindings == session.document().fxMacroBindings);
+
+        // a switch (a combo) can be driven as well: above one half it is on
+        on->applyContextChoice (2);
+        ed.refreshNow();
+        CHECK (on->isBound() && ! on->comboBox()->isEnabled() && on->preferredHeight() > ui::SettingControl::kHeight);
+        CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 1, 0.2f }).ok);
+        ed.refreshNow();
+        CHECK (on->comboBox()->getSelectedId() == 1 && proc.getTailLengthSeconds() == 0.0);
+        CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 1, 0.9f }).ok);
+        ed.refreshNow();
+        CHECK (on->comboBox()->getSelectedId() == 2 && proc.getTailLengthSeconds() > 0.5);
+
+        // disconnect: the control reads its own value again, the row is as before, everything is undoable
+        decay->applyContextChoice (20);
+        on->applyContextChoice (20);
+        ed.refreshNow();
+        CHECK (! decay->isBound() && decay->slider()->isEnabled() && ! decay->rangeBand().isVisible() && decay->automationHint().isEmpty() && std::abs (decay->slider()->getValue() - 7.0) < 1.0e-6);
+        CHECK (! on->isBound() && on->comboBox()->isEnabled() && session.document().fxMacroBindings.empty() && fx.getHeight() == baseHeight);
+        ed.undo();
+        ed.refreshNow();
+        CHECK (on->isBound());
+    }
+
+    // ---- effects: the cut-off knobs feel logarithmic (the same mapping as the host parameters), the value stays in Hz
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        ed.showTab (4);
+        ed.refreshNow();
+        for (const auto s : { sqn::Setting::DelayLowCut, sqn::Setting::DelayHighCut })
+        {
+            auto* sl = ed.effectsPanel().setting (s)->slider();
+            const auto& si = sqn::settingInfo (s);
+            CHECK (sl->getMinimum() == si.min && sl->getMaximum() == si.max);
+            sl->setValue (std::sqrt (si.min * si.max), juce::sendNotificationSync);
+            CHECKM (std::abs (sl->valueToProportionOfLength (sl->getValue()) - 0.5) < 1.0e-3, "%s: the geometric middle sits at %.4f", si.name, sl->valueToProportionOfLength (sl->getValue()));
+            CHECK (std::abs (sl->proportionOfLengthToValue (0.5) - std::sqrt (si.min * si.max)) < 1.0e-3 * si.max);
+            CHECK (std::abs (session.document().setting (s) - std::sqrt (si.min * si.max)) < 1.0e-9);  // stored in Hz
+        }
+        auto* mix = ed.effectsPanel().setting (sqn::Setting::DelayMix)->slider();
+        CHECK (std::abs (mix->valueToProportionOfLength (0.5) - 0.5) < 1.0e-9);  // the others stay linear
+    }
+
     // ---- morph and XY: the "Morph" tab
     {
         SqnProcessor proc;
@@ -4448,7 +4584,7 @@ void appTests()
             {
                 std::vector<std::pair<juce::String, int>> fi;
                 collectItems (mix->buildContextMenu(), fi);
-                CHECK (fi.size() == 2);
+                CHECK (fi.size() == sqn::kNumMacros + 1 + 2);  // M1..M8, disconnect, then the two MIDI-learn items
                 mix->applyContextChoice (30);
                 CHECK (proc.app().learn.learningTarget() == "fx_reverb_mix");
                 cc (24, 127);

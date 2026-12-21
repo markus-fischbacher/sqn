@@ -43,11 +43,18 @@ bool applyMidiLearnChoice (SqnProcessor& proc, const std::string& id, int menuId
 
 SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::String& text, const juce::String& suffix, std::vector<juce::String> choices,
                                 std::function<void (const sqn::CommandResult&)> reportError)
-    : proc (p), setting (s), choices_ (! choices.empty()), baseText (text), unit (suffix)
+    : proc (p), setting (s), choices_ (! choices.empty()), reportErrorFn (reportError), baseText (text), unit (suffix)
 {
     const auto& si = sqn::settingInfo (s);
     label.setText (text, juce::dontSendNotification);
     addAndMakeVisible (label);
+    range.setJustificationType (juce::Justification::centredRight);
+    range.setMinimumHorizontalScale (0.6f);
+    addChildComponent (range);
+    addChildComponent (band);
+    band.onBegin = [this] { proc.beginEdit(); };
+    band.onEnd = [this] { proc.endEdit(); };
+    band.onChange = [this] (float lo, float hi) { moveBand (lo, hi); };
     if (choices_)
     {
         int id = 1;
@@ -66,7 +73,16 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
         slider_.setSliderStyle (juce::Slider::LinearHorizontal);
         slider_.setScrollWheelEnabled (false);  // the wheel scrolls the panel; it must not change values on the way
         slider_.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 22);
-        slider_.setRange (si.min, si.max, si.integer ? 1.0 : 0.0);
+        if (si.logScale && sqn::isEffectSetting (s))  // the Hz controls feel logarithmic, with the very mapping the host parameter uses
+        {
+            const auto& fi = sqn::fxInfo (sqn::effectOf (s));
+            juce::NormalisableRange<double> nr (si.min, si.max,
+                                                [fi] (double mn, double mx, double n) { return juce::jlimit (mn, mx, sqn::fxFromNorm (fi, n)); },
+                                                [fi] (double, double, double v) { return sqn::fxToNorm (fi, v); });
+            slider_.setNormalisableRange (nr);
+        }
+        else
+            slider_.setRange (si.min, si.max, si.integer ? 1.0 : 0.0);
         slider_.setTextValueSuffix (suffix);
         slider_.setNumDecimalPlacesToDisplay (si.integer ? 0 : 2);
         slider_.setDoubleClickReturnValue (true, si.def);
@@ -82,25 +98,70 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
     applyTexts();
     applyTheme();
     refresh();
-    if (proc.appMode() && ! choices_)
-        addMouseListener (this, true);  // right-click: MIDI learn
+    if ((proc.appMode() && ! choices_) || sqn::isEffectSetting (s))
+        addMouseListener (this, true);  // right-click: connect to a macro (effect controls), MIDI learn (app)
+}
+
+juce::String SettingControl::macroTitle (int macro) const
+{
+    const auto& m = proc.session().document().macros[static_cast<size_t> (macro)];
+    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + juce::String::fromUTF8 (m.name.c_str()));
 }
 
 juce::PopupMenu SettingControl::buildContextMenu()
 {
     juce::PopupMenu m;
-    addMidiLearnItems (m, proc, SqnProcessor::hostParamIdOfSetting (setting));
+    if (sqn::isEffectSetting (setting))
+    {
+        juce::PopupMenu sub;
+        for (int i = 0; i < sqn::kNumMacros; ++i)
+            sub.addItem (1 + i, macroTitle (i), true, boundMacro == i);
+        m.addSubMenu (tr (Text::param_menu_connect), sub);
+        m.addItem (20, tr (Text::param_menu_disconnect), boundMacro >= 0);
+    }
+    if (! choices_)
+        addMidiLearnItems (m, proc, SqnProcessor::hostParamIdOfSetting (setting));
     return m;
+}
+
+// Connect to a macro: an existing connection keeps its range, a new one sweeps the control's whole range.
+void SettingControl::bindTo (int macro)
+{
+    const auto& fi = sqn::fxInfo (sqn::effectOf (setting));
+    float lo = static_cast<float> (fi.min), hi = static_cast<float> (fi.max);
+    for (const auto& b : proc.session().document().fxMacroBindings)
+        if (b.fx == static_cast<int> (sqn::effectOf (setting)))
+            lo = b.lo, hi = b.hi;
+    toDoc (proc, sqn::BindEffectMacro { static_cast<int> (sqn::effectOf (setting)), macro, lo, hi }, reportErrorFn);
+}
+
+void SettingControl::moveBand (float lo, float hi)
+{
+    if (boundMacro >= 0)
+        toDoc (proc, sqn::BindEffectMacro { static_cast<int> (sqn::effectOf (setting)), boundMacro, lo, hi }, reportErrorFn);
 }
 
 void SettingControl::applyContextChoice (int id)
 {
+    if (sqn::isEffectSetting (setting))
+    {
+        if (id >= 1 && id <= sqn::kNumMacros)
+        {
+            bindTo (id - 1);
+            return;
+        }
+        if (id == 20)
+        {
+            toDoc (proc, sqn::UnbindEffectMacro { static_cast<int> (sqn::effectOf (setting)) }, reportErrorFn);
+            return;
+        }
+    }
     applyMidiLearnChoice (proc, SqnProcessor::hostParamIdOfSetting (setting), id);
 }
 
 void SettingControl::mouseDown (const juce::MouseEvent& e)
 {
-    if (! e.mods.isPopupMenu() || ! proc.appMode() || SqnProcessor::hostParamIdOfSetting (setting).empty())
+    if (! e.mods.isPopupMenu() || ! (sqn::isEffectSetting (setting) || (proc.appMode() && ! SqnProcessor::hostParamIdOfSetting (setting).empty())))
         return;
     buildContextMenu().showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<SettingControl> (this)] (int r)
     {
@@ -122,21 +183,61 @@ void SettingControl::applyTheme()
 {
     label.setFont (uiFont (13.0f));
     label.setColour (juce::Label::textColourId, col::dim());
+    range.setFont (labelFont());
+    range.setColour (juce::Label::textColourId, col::dim());
 }
 
 void SettingControl::refresh()
 {
     const juce::ScopedValueSetter<bool> guard (refreshing, true);
-    const double v = proc.session().document().setting (setting);
+    const auto& d = proc.session().document();
+    const int wasBound = boundMacro;
+    double v = d.setting (setting);
+    boundMacro = -1;
+    if (sqn::isEffectSetting (setting))
+        for (const auto& b : d.fxMacroBindings)
+            if (b.fx == static_cast<int> (sqn::effectOf (setting)))
+            {
+                boundMacro = b.macro;
+                v = sqn::effectiveSetting (d, setting);  // what the control reads now
+                band.setState (static_cast<float> (sqn::settingInfo (setting).min), static_cast<float> (sqn::settingInfo (setting).max), b.lo, b.hi,
+                               d.macros[static_cast<size_t> (b.macro)].value);
+                // The macro wins over the control's own host automation (same rule as for the knobs), and the row says so.
+                const auto paused = tr (Text::param_automation_paused, { { "macro", macroTitle (b.macro) } });
+                band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
+                range.setText (juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + macroTitle (b.macro), juce::dontSendNotification);
+                range.setTooltip (paused);
+                const auto tip = tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused;
+                combo.setTooltip (tip);
+                slider_.setTooltip (tip);
+            }
+    if (boundMacro < 0 && wasBound >= 0)
+    {
+        range.setText ({}, juce::dontSendNotification);
+        range.setTooltip ({});
+        combo.setTooltip (baseText);
+        applyTexts();
+    }
+    combo.setEnabled (boundMacro < 0);
+    slider_.setEnabled (boundMacro < 0);
     if (choices_)
-        combo.setSelectedId (static_cast<int> (v) + 1, juce::dontSendNotification);
+        combo.setSelectedId (static_cast<int> (std::lround (v)) + 1, juce::dontSendNotification);
     else
         slider_.setValue (v, juce::dontSendNotification);
+    range.setVisible (boundMacro >= 0);
+    band.setVisible (boundMacro >= 0);
+    if (wasBound != boundMacro)
+        resized();
 }
 
 void SettingControl::resized()
 {
     auto r = getLocalBounds();
+    if (boundMacro >= 0)
+    {
+        band.setBounds (r.removeFromBottom (RangeBand::kHeight));
+        range.setBounds (r.removeFromRight (96));
+    }
     // Room for the widest label in the widest bundled font; the narrow header control (Master) keeps its old split.
     label.setBounds (r.removeFromLeft (getWidth() < 250 ? juce::jmin (150, getWidth() * 45 / 100) : juce::jmin (176, getWidth() * 55 / 100)));
     (choices_ ? static_cast<juce::Component&> (combo) : static_cast<juce::Component&> (slider_)).setBounds (r.reduced (0, 2));
@@ -664,6 +765,19 @@ void EffectsPanel::refresh()
         t->setEnabled (! synced);
     if (auto* n = setting (sqn::Setting::DelayNote))
         n->setEnabled (synced);
+    // A control a macro drives has a band under its row: the panel grows (the viewport follows the size of the panel).
+    if (const int h = preferredHeight(); h != getHeight() && getHeight() > 0)
+        setSize (getWidth(), h);
+    else
+        resized();
+}
+
+int EffectsPanel::preferredHeight() const
+{
+    int h = kPreferredHeight;
+    for (auto* c : controls)
+        h += c->preferredHeight() - SettingControl::kHeight;
+    return h;
 }
 
 void EffectsPanel::resized()
@@ -675,7 +789,10 @@ void EffectsPanel::resized()
     {
         title.setBounds (r.removeFromTop (22));
         for (int k = 0; k < rows; ++k)
-            controls[i++]->setBounds (r.removeFromTop (SettingControl::kHeight));
+        {
+            auto* c = controls[i++];
+            c->setBounds (r.removeFromTop (c->preferredHeight()));
+        }
         r.removeFromTop (6);
     };
     section (chorusTitle, 4);

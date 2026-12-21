@@ -10,7 +10,7 @@ namespace sqn {
 
 namespace {
 
-// name, host ID, host name (at most 14 characters), min, max, default, integer.
+// name, host ID, host name (at most 14 characters), min, max, default, integer, log scale (frequencies).
 // Starting values are deliberately modest (SPEC-effekte "Vorschläge"): Maxx decides by ear.
 constexpr FxInfo kFx[kFxCount] = {
     {"chorus_on", "fx_chorus_on", "Chorus On", 0, 1, 0, true},
@@ -24,8 +24,8 @@ constexpr FxInfo kFx[kFxCount] = {
     {"delay_note", "fx_delay_note", "Delay Note", 0, kDelayNoteCount - 1, 5, true},
     {"delay_feedback", "fx_delay_fb", "Delay Feedback", 0, kMaxDelayFeedback, 0.35, false},
     {"delay_pingpong", "fx_delay_pp", "Delay PingPong", 0, 1, 0, true},
-    {"delay_lowcut_hz", "fx_delay_lowcut", "Delay LowCut", 20, 1000, 20, false},
-    {"delay_highcut_hz", "fx_delay_highcut", "Delay HighCut", 1000, 20000, 6000, false},
+    {"delay_lowcut_hz", "fx_delay_lowcut", "Delay LowCut", 20, 1000, 20, false, true},
+    {"delay_highcut_hz", "fx_delay_highcut", "Delay HighCut", 1000, 20000, 6000, false, true},
     {"reverb_on", "fx_reverb_on", "Reverb On", 0, 1, 0, true},
     {"reverb_mix", "fx_reverb_mix", "Reverb Mix", 0, 1, 0.2, false},
     {"reverb_decay_s", "fx_reverb_decay", "Reverb Decay", 0.2, 10, 2.0, false},
@@ -560,6 +560,41 @@ struct EffectsChain::Impl {
 };
 
 const FxInfo& fxInfo(Fx f) { return kFx[static_cast<size_t>(f)]; }
+
+namespace {
+bool logUsable(double lo, double hi) { return lo > 0.0 && hi > lo; }
+}  // namespace
+
+double fxFromNorm(const FxInfo& fi, double norm) {
+    const double n = norm == norm ? std::clamp(norm, 0.0, 1.0) : 0.0;
+    if (n <= 0.0) return fi.min;  // the ends are exact, whatever the log function does in between
+    if (n >= 1.0) return fi.max;
+    if (fi.logScale && logUsable(fi.min, fi.max))
+        return std::clamp(fi.min * static_cast<double>(math::exp(static_cast<float>(n) * math::log(static_cast<float>(fi.max / fi.min)))), fi.min, fi.max);
+    return std::clamp(fi.min + n * (fi.max - fi.min), fi.min, fi.max);
+}
+
+double fxToNorm(const FxInfo& fi, double value) {
+    if (!(value == value)) return 0.0;
+    if (value <= fi.min) return 0.0;
+    if (value >= fi.max) return 1.0;
+    if (fi.logScale && logUsable(fi.min, fi.max))
+        return std::clamp(static_cast<double>(math::log(static_cast<float>(value / fi.min))) / static_cast<double>(math::log(static_cast<float>(fi.max / fi.min))), 0.0, 1.0);
+    return std::clamp((value - fi.min) / (fi.max - fi.min), 0.0, 1.0);
+}
+
+double fxMacroValue(Fx f, double lo, double hi, double m) {
+    const FxInfo& fi = fxInfo(f);
+    const double t = m == m ? std::clamp(m, 0.0, 1.0) : 0.0;
+    double v;
+    if (fi.logScale && logUsable(std::min(lo, hi), std::max(lo, hi)) && lo > 0.0 && hi > 0.0)
+        v = lo * static_cast<double>(math::exp(static_cast<float>(t) * math::log(static_cast<float>(hi / lo))));
+    else
+        v = lo + t * (hi - lo);
+    if (!(v == v)) v = fi.def;
+    v = std::clamp(v, fi.min, fi.max);
+    return fi.integer ? std::floor(v + 0.5) : v;
+}
 double delayNoteBeats(int index) { return kBeats[std::clamp(index, 0, kDelayNoteCount - 1)]; }
 const char* delayNoteName(int index) { return kNoteNames[std::clamp(index, 0, kDelayNoteCount - 1)]; }
 

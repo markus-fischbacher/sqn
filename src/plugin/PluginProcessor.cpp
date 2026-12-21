@@ -149,6 +149,8 @@ float SqnParam::getValueForText (const juce::String& text) const
                     return sqn::settingToNorm (setting, i);
         return sqn::settingToNorm (setting, text.getDoubleValue());
     }
+    if (spec.kind == sqn::HostParamKind::Effect)  // linear, or log for the cut-off frequencies
+        return sqn::settingToNorm (static_cast<sqn::Setting> (spec.index), text.getDoubleValue());
     return normFromReal (static_cast<float> (text.getDoubleValue()));
 }
 
@@ -207,7 +209,9 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         if (juce::exactlyEqual (norm, lastNorm_[i]))
             continue;
         lastNorm_[i] = norm;
-        const float v = p.realFromNorm (norm);
+        const float v = p.spec.kind == sqn::HostParamKind::Effect
+                            ? static_cast<float> (sqn::settingFromNorm (static_cast<sqn::Setting> (p.spec.index), norm))  // linear or log (cutoffs)
+                            : p.realFromNorm (norm);
         switch (p.spec.kind)
         {
             case sqn::HostParamKind::Macro: synth_.setMacro (p.spec.index, v); break;

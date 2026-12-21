@@ -604,4 +604,11 @@ std::optional<Command> removeNodeCommand(const Document& d, CanvasKind kind, uin
     return Command(SetMorph{static_cast<int>(id) - 1, m});
 }
 
+bool nodeReadableBySlot(const Document& d, CanvasKind kind, uint32_t id, int slotIndex) {
+    const int num = slotIndex + 1;
+    if (kind == CanvasKind::Morph) return id >= 1 && id <= kNumMorphs && d.morphs[id - 1].present && morphLage(d, static_cast<int>(id) - 1) < num;
+    if (kind == CanvasKind::Xy) return d.xy.corners && xyLage(d) < num;
+    return false;
+}
+
 }  // namespace sqn

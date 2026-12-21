@@ -1171,6 +1171,46 @@
   "de": "Slot nach oben",
   "en": "Move slot up"
  },
+ "slot.legend_button": {
+  "de": "Legende",
+  "en": "Legend"
+ },
+ "slot.legend_tooltip": {
+  "de": "Legende zeigen oder verstecken: was dieser Slot lesen darf und was seine Formel liefert",
+  "en": "Show or hide the legend: what this slot may read and what its formula returns"
+ },
+ "legend.inputs": {
+  "de": "Eingänge: das darf die Formel lesen",
+  "en": "Inputs: what the formula may read"
+ },
+ "legend.output": {
+  "de": "Ausgang: das liefert die Formel",
+  "en": "Output: what the formula returns"
+ },
+ "legend.output_head": {
+  "de": "{unit}, {range}",
+  "en": "{unit}, {range}"
+ },
+ "legend.slots_none_first": {
+  "de": "keine: vor dem ersten Slot gibt es keinen anderen",
+  "en": "none: there is no slot before the first one"
+ },
+ "legend.slots_none_note_index": {
+  "de": "keine: der Note-Index-Slot läuft vor allen anderen",
+  "en": "none: the note index slot runs before all others"
+ },
+ "legend.slot_entry": {
+  "de": "Ausgang von Slot {n}, {role}{name}: {unit}",
+  "en": "Output of slot {n}, {role}{name}: {unit}"
+ },
+ "legend.click_hint": {
+  "de": "Ein Klick auf einen Namen schreibt ihn an der Cursor-Stelle in die Formel.",
+  "en": "Click a name to insert it into the formula at the cursor."
+ },
+ "settings.legends_always": {
+  "de": "Legenden immer zeigen",
+  "en": "Always show legends"
+ },
  "slots.add": {
   "de": "+ Slot hinzufügen",
   "en": "+ Add slot"

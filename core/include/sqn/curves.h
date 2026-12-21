@@ -4,8 +4,8 @@
 // first four beats with the key held for three of them; Shaper: the transfer curve over x; Filter: the response to an example tone).
 // All of it is computed ON THE MESSAGE THREAD from the compiled formula with its own evaluator (the same bytecode and the same own
 // math library as the audio thread, but separate buffers and state). The audio thread is never asked and never touched: a preview
-// that only depends on the patch needs no data from the running voices, so no queue and no lock exist. (A live playhead would need
-// the audio thread; it is not part of this package.)
+// that only depends on the patch needs no data from the running voices, so no queue and no lock exist. (The live markers of the running
+// voices come from a separate snapshot the audio thread writes, live.h; the dot's y is still read from this curve.)
 //
 // Handles: a pool knob that the slot reads and that moves the curve gets a handle. The handle sits where the curve reacts most to
 // the knob. Dragging it asks dragKnob() for the knob value that brings that place closest to the mouse; the UI sends it as an

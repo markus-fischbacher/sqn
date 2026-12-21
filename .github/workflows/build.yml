@@ -129,6 +129,9 @@ jobs:
     env:
       JUCE_TAG: '9.0.7' # keep in sync with CMakeLists.txt
     steps:
+      # The tests compare files on disk with embedded copies byte for byte: no CRLF conversion on Windows.
+      - if: needs.changes.outputs.code == 'true'
+        run: git config --global core.autocrlf false
       - if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v7
       - if: needs.changes.outputs.code == 'true'
@@ -149,6 +152,14 @@ jobs:
         name: Test (JUCE-free core and app logic, tool checks)
         shell: bash
         run: ctest --test-dir build/product -C Release --output-on-failure -E "sqn_host_tests"
+      - if: needs.changes.outputs.code == 'true'
+        name: Render hashes must match the reference (bit-identical to macOS and Linux)
+        shell: bash
+        run: |
+          build/product/core/Release/sqn_bench.exe --voices 1 --blocks 10 --mode block --math sqn | tee bench.txt
+          for h in "kick  9e7f9d79ff714aef" "bass  75e6e0111cd59feb" "pad   27947519231769cb"; do
+            grep -qF "$h" bench.txt || { echo "::error::render hash mismatch, expected: $h"; exit 1; }
+          done
       - if: needs.changes.outputs.code == 'true'
         name: Standalone app smoke test (starts, stays alive without audio device)
         shell: pwsh

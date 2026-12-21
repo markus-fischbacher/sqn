@@ -76,6 +76,8 @@ static void testLinks() {
     CHECK(resolveLink("SQN-P014.md", "https://x.org").empty());
     CHECK(resolveLink("SQN-P014.md", "#top").empty());
     CHECK(resolveLink("reference/a.md", "b.md#sec") == "reference/b.md");
+    CHECK(resolveLink("guide/signalfluss.md", "../reference/index.md") == "reference/index.md");
+    CHECK(resolveLink("reference/index.md", "../guide/signalfluss.md") == "guide/signalfluss.md");
 }
 
 static void testShippedPages() {

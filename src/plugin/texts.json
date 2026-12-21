@@ -927,6 +927,10 @@
   "de": "Übersicht",
   "en": "Overview"
  },
+ "reference.signal_flow": {
+  "de": "Signalfluss: der Weg des Klangs",
+  "en": "Signal flow: the path of the sound"
+ },
  "reference.stateful": {
   "de": "Mit Zustand",
   "en": "With state"

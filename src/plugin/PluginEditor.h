@@ -66,6 +66,7 @@ public:
 }
 
 inline constexpr int kReferenceFirstId = 2;  // menu id of the first reference entry (1 = overview)
+inline constexpr int kSignalFlowId = 900;    // menu id of the signal flow guide (above every reference entry)
 
 // The tab bar: tells the editor when the tab changed (the canvas tab takes the whole width, the others share the right side).
 class ViewTabs : public juce::TabbedComponent

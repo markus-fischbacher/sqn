@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <chrono>
 #include <thread>
 #include <vector>
 
@@ -84,6 +85,10 @@ void writerReaderConsistency() {
         }
         snap.publish(s);
     }
+    // The reader thread may start only after the writer is done: let it read at least once before it stops (else reads == 0
+    // says nothing about the snapshot, only about thread scheduling).
+    for (int waited = 0; reads.load() == 0 && waited < 2000; ++waited)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     stop = true;
     reader.join();
     CHECK(torn.load() == 0);

@@ -388,13 +388,24 @@ void SqnEditor::layoutFooter()
 
 // Only the size: setBounds (0, 0, ...) would put the viewed component back to the top and undo the user's scrolling.
 // The Viewport keeps the position inside the content when the content gets shorter.
+// The width a viewed component gets: the viewport's width, minus the scrollbar when the content will need one. Not
+// getMaximumVisibleWidth(): that is the width of the moment, and a list that grows past the fold would keep its full width
+// with the new scrollbar drawn over its right edge (the remove buttons).
+static int contentWidth (const juce::Viewport& v, const std::function<int (int)>& heightFor)
+{
+    const int w = v.getWidth();
+    return heightFor (w) > v.getHeight() ? w - v.getScrollBarThickness() : w;
+}
+
 void SqnEditor::layoutSlots()
 {
-    slots.setSize (slotView.getMaximumVisibleWidth(), slots.preferredHeight (slotView.getMaximumVisibleWidth()));
+    const int sw = contentWidth (slotView, [this] (int w) { return slots.preferredHeight (w); });
+    slots.setSize (sw, slots.preferredHeight (sw));
     slots.resized();  // a legend can change the height of a row while the size of the list stays the same
-    sound.setSize (soundView.getMaximumVisibleWidth(), ui::SoundPanel::kPreferredHeight);
-    morph.setSize (morphView.getMaximumVisibleWidth(), ui::MorphPanel::kPreferredHeight);
-    effects.setSize (effectsView.getMaximumVisibleWidth(), ui::EffectsPanel::kPreferredHeight);
+    const auto fixed = [] (int h) { return [h] (int) { return h; }; };
+    sound.setSize (contentWidth (soundView, fixed (ui::SoundPanel::kPreferredHeight)), ui::SoundPanel::kPreferredHeight);
+    morph.setSize (contentWidth (morphView, fixed (ui::MorphPanel::kPreferredHeight)), ui::MorphPanel::kPreferredHeight);
+    effects.setSize (contentWidth (effectsView, fixed (ui::EffectsPanel::kPreferredHeight)), ui::EffectsPanel::kPreferredHeight);
 }
 
 void SqnEditor::handleAsyncUpdate()

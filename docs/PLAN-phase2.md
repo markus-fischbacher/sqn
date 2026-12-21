@@ -61,7 +61,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 5 Einfach-Ansicht | offen | – |
 | 6 Formeleditor | erledigt (F1 und Tastatur im Host: Live-Test steht aus) | siehe PR |
 | 7 Kurvenanzeige | fertig, PR offen | Vorschau auf dem Message-Thread aus der kompilierten Formel (`core/include/sqn/curves.h`), kein Audio-Thread-Zugriff; Datenweg freigegeben 20.12.2026. Offen als Folgeaufgabe: Live-Marke der laufenden Stimme (braucht die lock-free Warteschlange) |
-| 8 Patch-Canvas | offen | – |
+| 8 Patch-Canvas | Etappen a bis c fertig, PR offen | Tab „Canvas“ (nimmt die volle Breite, ersetzt die Slot-Liste solange er offen ist); Graph aus `core/include/sqn/graph.h` (eine Wahrheit, keine eigene Datenhaltung), Kabel-Befehle mit Undo, Knotenlage im Patch (`layout`, Spec 1.2.1 Abschnitt 3b, kein neues Format). Noch offen: Auto-Layout, Knoten auf Kabel ziehen, Mini-Kurve im Knoten, Neuanlegen von Morph-Knoten im Canvas (Entscheidung 20.12.2026). Zuordnung Kabel zu Formel: Vorschlag, von Maxx zu bestätigen (21.12.2026), siehe `core/docs/commands.md` Abschnitt „Canvas“ |
 | 9 Fenster | offen | – |
 | 10 Standalone-App | fertig, PR offen | eigene App-Hülle (`StandaloneApp.cpp`) statt JUCE-Standardfenster; reine Logik in `src/app_logic`; Handtest siehe `TESTPROTOKOLL-phase2.md` Abschnitt 6 |
 | 11 Effekte | fertig, PR offen | Spec `SPEC-effekte-v1.0.md` (Entwurf). Abweichung vom Plan: Effekt-Regler stehen am **Ende** der eingefrorenen Parameterliste (nicht hinter den Macros), Macro-Bindung für Effekt-Regler offen. Hörtest und Live-Bounce stehen aus |

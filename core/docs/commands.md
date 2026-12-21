@@ -219,6 +219,38 @@ constants it would lose (SQN-C024); the plugin shows it for automated knobs.
 | C026 | a morph node reads itself or a node with a higher number (or the pad) |
 | C027 | a slot cannot be removed: a morph node or the pad reads it |
 
+## Canvas (package 8, `core/include/sqn/graph.h`)
+
+The patch canvas keeps no state of its own: `buildGraph(doc)` derives nodes and cables from the document on every call, and every change of
+a cable or a node is a command with undo. **Nodes:** the slots (by `SlotId`), the morph nodes that exist, the XY pad, the eight macros, the
+output. **Cables** are what the patch reads: a formula reads `sN`, `mN`, `morphN`, `xy`, `xy_x`/`xy_y` (editable "Read" cable); an Osc slot's
+`pitchSource`; a morph node's inputs A and B; the four corners of the pad; derived cables (not editable on the canvas): a macro that drives a
+knob a formula reads, what a morph control formula reads, and the output (the last Osc/Shaper slot as sound, Amp/Filter/Gate/Note-Index as
+voice controls). A read to the right of the reader is a formula error and not drawn: there are no backward cables.
+
+**Signal types** by the role of the source: Osc and Shaper audio, Pitch pitch, Amp/Filter/Gate/Note-Index and macros control; a morph node has
+the type of its inputs. Colour is never the only sign (line style and port shape: audio solid/circle, pitch dashed/diamond, control dotted/square).
+
+**What is possible** (`checkConnection`, the UI only asks it): only from an output to an input; a Read input takes anything with a smaller slot number
+(a node counts at its "place", the largest slot number among its inputs), macros and the pad position from anywhere; a Note-Index slot reads only macros
+and the pad position; the pitch input takes only Pitch slots to the left; a morph input or pad corner takes a slot or lower morph node of the same unit
+(Osc and Shaper are one unit, Pitch, Amp and Filter one each; Gate and Note-Index never) and must not make a reader of the node read its own place
+(forward rule). The pad accepts cables only once it has its four corners (set in the Morph tab).
+
+**Cable to edit** (`connectCommand`, `disconnectCommand`; proposal, to be confirmed by Maxx 21.12.2026):
+
+| Cable | Add | Remove |
+| --- | --- | --- |
+| Read | the formula gets ` + <name>` (an empty or `0` formula becomes `<name>`; with comparison or logic operators it is put in brackets first); `makeFormulaEdit`, so bound constants keep their binding | every read of the name goes: a plain `+ s2` term disappears, any other read becomes `0` so the formula stays valid |
+| Pitch source | `SetSlotOption(PitchSource)` | the same with 0 |
+| Morph input, pad corner | `SetMorph` / `SetXy` with the input replaced | refused: the node needs all inputs (replace the cable instead). Delete on a selected morph node removes it (`SetMorph`, present = false) |
+| Derived | not possible | refused with the reason |
+
+**Node positions** (`SetNodePos`, `Document::canvas`, file field `layout`, SPEC-patchformat 3b): canvas units, one entry per node, `clear` removes it (the inverse of
+the first move). A node without an entry sits at `defaultNodePos()`: slots left to right by number, a morph node or pad in a column of its own behind the slot it
+reads last (the slots behind it move one column right), macros above, output right. The command has the mask `ChangeLayout`: nothing is compiled or published.
+The canvas commits a drag as one command on mouse up (one undo step); a gesture merges repeated moves of one node (`coalesceKey`).
+
 ## Save and load (package 7)
 
 `Session::save()` returns the document as `.sqnpatch` JSON, `Session::loadFromBytes(bytes, &warnings)` parses it strictly

@@ -1,7 +1,7 @@
 # Spezifikation Patch-Dateiformat v1.0 (`.sqnpatch`)
 
 **Status:** Phase-1-Teil: Entwurf, vom Hauptthread nach Maxx' Vorgabe entschieden (20.12.2026). Teil 1.1.0 (Morph, XY): freigegeben von Maxx am 20.12.2026.
-**Dokument-Version:** 1.2.0 (21.12.2026, Effekte, Format 3, Entwurf, Review durch Maxx ausstehend); 1.1.0 (20.12.2026, für Phase 2, freigegeben von Maxx am 20.12.2026). Das ist die Version dieser Spezifikation; die Zahl `formatVersion` in der Datei ist ein anderer Zähler und steht in Abschnitt 5.
+**Dokument-Version:** 1.2.1 (21.12.2026, Abschnitt 3b Knotenlage im Canvas, Vorschlag, Review durch Maxx ausstehend); 1.2.0 (21.12.2026, Effekte, Format 3, Entwurf, Review durch Maxx ausstehend); 1.1.0 (20.12.2026, für Phase 2, freigegeben von Maxx am 20.12.2026). Das ist die Version dieser Spezifikation; die Zahl `formatVersion` in der Datei ist ein anderer Zähler und steht in Abschnitt 5.
 **Format-Version:** 1 (bisher), **2** (nur Patches mit Morph-Knoten, XY oder Macro-Bindung, Abschnitt 3a) und **3** (nur Patches mit Effekten, Abschnitt 5). **Sprachversion:** 1 (siehe `SPEC-formelsprache-v1.0.md`, Abschnitt „Morph-Knoten und XY-Pad (1.1.0)“).
 Code: `core/include/sqn/patch_file.h`, `json.h`. Tests: `core/tests/patch_test.cpp`. Fehlerkatalog: `SQN-F001` bis `SQN-F016`.
 
@@ -39,6 +39,7 @@ Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
 | `macroBindings` | Liste | nein | Regler, die ein Macro steuert (ab Format 2), siehe unten bei „Macro-Bindung“. |
 | `morphs` | Objekt | nein | Morph-Knoten `morph1` bis `morph4`, siehe Abschnitt 3a (ab Format 2). |
 | `xy` | Objekt | nein | XY-Pad: Position und Ecken A bis D, siehe Abschnitt 3a (ab Format 2). |
+| `layout` | Objekt | nein | Lage der Knoten im Canvas, siehe Abschnitt 3b (jedes Format). |
 
 **Slot:** `id` (stabile Zahl 1 bis 1 000 000 000, bleibt beim Verschieben, **Pflicht**, weil Bindungen und Tonhöhen-Quellen darauf zeigen), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`, `note_index`; **Pflicht**), `formula` (Text, **Pflicht**, auch mit Fehlern erlaubt: sie werden beim Kompilieren gemeldet, nicht beim Laden), `name` (nur wenn nicht leer), `pitchSource` (Slot-`id`, nur Osc, fehlt = 0), `oversample` (0 = automatisch, 1, 2, 4, 8; fehlt = 0), `adaa` (`false`; fehlt = `true`).
 
@@ -90,6 +91,25 @@ Beispiel (Herzschlag in Slot 1, Sirene in Slot 2, Slot 3 liest den Morph):
 ```
 
 **Standardwerte und „fehlt = Standard“:** Fehlt `method`, `mix`, `pos` oder `control`, gilt der Standard und der Schreiber schreibt das Feld nicht. Ein Knoten wird geschrieben, sobald er existiert (er ist durch `a` und `b` definiert, auch bei Position 0).
+
+## 3b. Knotenlage im Canvas (neu in 1.2.1, Paket 8)
+
+**Status:** Vorschlag, von Maxx zu bestätigen (21.12.2026). Die Entscheidung selbst (Lage wird im Patch gespeichert) ist freigegeben (SPEC-oberflaeche, Entscheidung 4); Feldname und Form sind der Vorschlag.
+
+Feld `layout` (optional): ein Objekt, ein Eintrag pro Knoten, jeweils `[x, y]` in Canvas-Einheiten (keine Pixel; Zoom und Verschiebung der Ansicht gehören nicht zum Patch). Schlüssel: `slot<id>` (die Slot-`id`, **nicht** die Position, damit Verschieben der Slots die Lage nicht ändert), `morph1` bis `morph4`, `xy`, `m1` bis `m8`, `out` (der Ausgang). Beispiel:
+
+```json
+  "layout": {
+    "slot1": [0, 96],
+    "slot3": [328, 140],
+    "out": [1320, 96]
+  },
+```
+
+* **Keine neue Format-Version.** Das Feld ändert den Klang nicht; ein älteres Programm ignoriert es mit Warnung `SQN-F015` (Abschnitt 6) und zeigt die Knoten an ihren Standardplätzen. Ein Patch ohne `layout` wird Byte für Byte wie bisher geschrieben, **alle mitgelieferten Presets und Archivdateien bleiben unverändert**.
+* **Fehlt ein Eintrag,** steht der Knoten an seinem Standardplatz (Slots von links nach rechts in der Reihenfolge der Nummer, Makros darüber, Morph-Knoten und Pad in einer eigenen Spalte hinter dem Slot, den sie zuletzt lesen, Ausgang rechts). Geschrieben werden nur Knoten, die der Nutzer verschoben hat. **Warum:** kleine Diffs, und ein neuer Slot bekommt von selbst einen sinnvollen Platz.
+* **Prüfung beim Laden:** ein anderer Schlüssel als oben, eine Slot-`id`, die es nicht gibt, ein Wert, der keine Liste aus zwei Zahlen ist, oder eine Zahl mit Betrag über 100 000 ist `SQN-F014` (bzw. `SQN-F013` bei falschem Typ). **Warum streng:** wie bei `knobs`: ein Tippfehler soll auffallen. Die Lage von Slots, die der Nutzer gelöscht hat, wird nicht geschrieben (im Speicher bleibt sie für Rückgängig).
+* Die Lage ist Teil des Patches und damit des Rückgängig-Verlaufs (Befehl `SetNodePos`, ein Schritt je Ziehen).
 
 ## 4. Vollständiges Beispiel (Referenz-Patch Kick, so schreibt es SQN)
 

@@ -28,6 +28,7 @@ ThemeManager::ThemeManager()
 {
     createFolderOnce();
     glowSetting() = juce::jlimit (0, 2, UserSettings::get ("glow", "2").getIntValue());
+    animateCurvesSetting() = UserSettings::get ("animateCurves", "1") != "0";
     signature = signatureOf (listFolder());
     cat = sqn::buildThemeCatalog (readFolder());
     selected = UserSettings::get ("theme", "neon-cyber").toStdString();
@@ -220,6 +221,14 @@ void ThemeManager::setGlow (int v)
 {
     glowSetting() = juce::jlimit (0, 2, v);
     UserSettings::set ("glow", juce::String (glowSetting()));
+    for (auto* l : std::vector<Listener*> (listeners))
+        l->themeChanged();
+}
+
+void ThemeManager::setAnimateCurves (bool on)
+{
+    animateCurvesSetting() = on;
+    UserSettings::set ("animateCurves", on ? "1" : "0");
     for (auto* l : std::vector<Listener*> (listeners))
         l->themeChanged();
 }

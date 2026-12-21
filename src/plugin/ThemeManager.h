@@ -37,6 +37,7 @@ public:
 
     int glow() const { return glowSetting(); }  // 0 off, 1 weak, 2 full
     void setGlow (int);
+    void setAnimateCurves (bool);  // "Kurven animieren" (settings menu): stored like the glow, tells the listeners
 
     juce::File themesFolder() const;
     void rescanNow();  // also what the one-second poll does when the folder changed

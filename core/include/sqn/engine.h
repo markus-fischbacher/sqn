@@ -21,6 +21,7 @@
 #include "effects.h"
 #include "exec.h"
 #include "formula.h"
+#include "live.h"
 #include "oversample.h"
 #include "program.h"
 
@@ -371,6 +372,8 @@ public:
     int activeVoices() const;  // sounding voices including fading ones
     int voicePoolSize() const { return static_cast<int>(voices_.size()); }
     VoiceInfo voiceInfo(int index) const;
+    // Live markers of the curve display: written at the end of every process() call (live.h), read by the UI timer. Any thread.
+    const LiveSnapshot& live() const { return live_; }
     float modWheelValue() const { return modCur_; }          // smoothed mod wheel as of the last rendered sample
     bool pedalDown() const { return pedal_; }
     float pitchBendSemitones() const { return bendCur_; }  // smoothed bend as of the last rendered sample
@@ -400,6 +403,7 @@ private:
         // Time as integer sample counts (t = tSamples / sr), so it does not depend on how process() is split.
         uint64_t tSamples = 0, tOffSamples = 0;
         int quiet = 0;  // consecutive samples with Amp below the silence threshold
+        float liveLevel = 1.0f;  // Amp output at the last sample rendered (clamped 0..1), for the live markers only
         std::array<double, kNumSlots> phase{};  // one per Osc slot, in turns
         double phase0 = 0.0;  // start phase of this voice (unison index), also where a woken Osc slot starts without a partner
         uint64_t age = 0;
@@ -446,6 +450,7 @@ private:
     void computeFreq(Voice& v, int n, const float* step);
     void evalTicks(Voice& v, int unit, int numTicks, const int* tickPos);
     const float* runNoteIndex(Voice& v, int n, const int* tickPos, int numTicks);
+    void publishLive() noexcept;
     void renderChunk(float* left, float* right, int n);
     void renderVoice(Voice& v, int n);
     void runOversampled(Voice& v, int unit, int n, float* out);
@@ -528,6 +533,8 @@ private:
 
     std::vector<Voice> voices_;
     uint64_t ageCounter_ = 0;
+    LiveSnapshot live_;
+    uint32_t liveSerial_ = 0;
     // Beat counter: position = beatOrigin_ + beatStep_ * beatCount_ (re-based at a tempo change or a host snap).
     double beatOrigin_ = 0.0, beatStep_ = 120.0 / 60.0 / 48000.0;
     uint64_t beatCount_ = 0;

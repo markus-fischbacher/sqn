@@ -736,6 +736,7 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
     m.addItem (3, ui::tr (ui::Text::settings_language_system), true, current == ui::LangChoice::System);
     m.addSeparator();
     m.addItem (4, ui::tr (ui::Text::settings_legends_always), true, slots.legendDefault());
+    m.addItem (20, ui::tr (ui::Text::settings_animate_curves), true, ui::animateCurvesSetting());
     if (proc.appMode())
     {
         m.addSeparator();
@@ -768,6 +769,8 @@ void SqnEditor::applySettingsChoice (int id)
         ui::UserSettings::set ("slot_legends", on ? "1" : "0");
         slots.setLegendDefault (on);
     }
+    else if (id == 20)
+        themes->setAnimateCurves (! ui::animateCurvesSetting());
     else if (id == 10)
         openAudioSettings();
     else if (id == 11 && appBarPtr != nullptr)

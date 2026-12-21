@@ -60,7 +60,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 4 Texte und Sprache | erledigt (auch 400/800 ms Formelübernahme) | #70 |
 | 5 Einfach-Ansicht | erledigt (Macro hat Vorrang vor Automation, Hinweis am Regler: Maxx 20.12.2026) | #73 |
 | 6 Formeleditor | erledigt; Tab, F1 und Cmd-Klick in Live ok (Maxx 20.12.2026, Tab nach #80) | #76, #80 |
-| 7 Kurvenanzeige | erledigt; Datenweg im Oberflächen-Thread freigegeben (Maxx 20.12.2026); offen: Live-Marke der laufenden Stimme | #81 |
+| 7 Kurvenanzeige | erledigt; Datenweg im Oberflächen-Thread freigegeben (Maxx 20.12.2026); Live-Marke der laufenden Stimme erledigt (Maxx 21.12.2026, Handtest Abschnitt 10) | #81, Live-Marker-PR |
 | 8 Patch-Canvas | erledigt (Etappen a bis c); 9 Vorschläge zur Bestätigung in SPEC-oberflaeche und SPEC-patchformat | #85 |
 | 9 Fenster | erledigt (Zoom 75–200 %, kompaktes Layout, Monitorgrenzen); Handtest Abschnitt 9 | #86 |
 | 10 Standalone-App | erledigt; Handtest Abschnitt 6 | #84 |

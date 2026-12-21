@@ -80,7 +80,7 @@ Die App liegt im Build unter `src/plugin/sqn_plugin_artefacts/Release/Standalone
 | 6.7 | Y und X drücken; Schalter „Computertastatur“ aus und an | Oktave ändert sich (Anzeige); aus: Tasten spielen nicht mehr | | |
 | 6.8 | Leertaste drücken, Taste spielen und loslassen, Leertaste noch mal | Ton hält, solange „Halten“ an ist; Schalter folgt der Leertaste | | |
 | 6.9 | Mod-Schieber ziehen (mit einem Patch, der `modwheel` liest); Pitch-Rad ziehen und loslassen | Klang folgt dem Schieber; Pitch federt zurück | | |
-| 6.10 | Tempo auf 100 BPM stellen, „Start“ drücken, später „Stopp“ | Beat-Anzeige zählt bei Start ab 0 im Tempo, bleibt nach Stopp nicht stehen; ein Arpeggio-Preset folgt dem Tempo | | |
+| 6.10 | Tempo auf 100 BPM stellen; (App läuft schon) „Stopp“ drücken, dann „Start“ | App öffnet mit laufendem Beat; „Stopp“ friert die Beat-Anzeige und das Arpeggio ein; „Start“ zählt wieder ab 0 im Tempo; ein Arpeggio-Preset folgt dem Tempo | | |
 | 6.11 | Fünfmal im Takt auf „Tap“ klicken | Tempo übernimmt den Takt; nach 2 s Pause beginnt eine neue Reihe | | |
 | 6.12 | Rechtsklick auf Macro M1: „MIDI-Learn“, dann Regler am Controller bewegen | Statuszeile nennt den Controller; Macro folgt dem Regler; nach Neustart gilt die Zuordnung noch | | |
 | 6.13 | Rechtsklick auf M1: „MIDI-Zuordnung löschen“; Zahnrad: „Alle MIDI-Zuordnungen löschen“ | Regler bewegt das Macro nicht mehr | | |

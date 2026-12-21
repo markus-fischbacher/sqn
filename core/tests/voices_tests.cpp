@@ -681,6 +681,41 @@ void testTuning() {
     CHECK(allFinite(q.out));
 }
 
+// 10b. holdBeat (the standalone app's stopped transport): beat stands still for any block size; without it the counter runs on.
+void testHoldBeat() {
+    for (int block : {1, 7, 64, 512, 4096}) {
+        Rig rig(beatProbe());
+        HostInfo run;
+        run.tempoKnown = true;
+        run.bpm = 120.0;
+        run.playing = true;
+        rig.run(48000, &run);
+        const double at = rig.s.beatPosition();
+        CHECK(std::fabs(at - 2.0) < 1e-9);
+        HostInfo held = run;
+        held.playing = false;
+        held.holdBeat = true;
+        for (int i = 0; i < 20000 / block + 1; ++i) rig.run(block, &held);
+        CHECK(rig.s.beatPosition() == at);
+        run.positionKnown = true;  // a start: back to 0, running again
+        run.beatPosition = 0.0;
+        rig.run(block, &run);
+        CHECK(rig.s.beatPosition() < 0.2);  // 4096 samples = 0.17 beats
+        run.positionKnown = false;
+        rig.run(48000 - block, &run);
+        CHECK(std::fabs(rig.s.beatPosition() - 2.0) < 1e-6);
+    }
+    // the output holds its beat-dependent value while held, and the sound is finite
+    Rig q(beatProbe());
+    q.s.noteOn(60, 1.0f);
+    HostInfo held;
+    held.tempoKnown = true;
+    held.holdBeat = true;
+    q.run(4000, &held);  // one call (the rig hands the host info to the first call only)
+    CHECK(allFinite(q.out));
+    CHECK(q.s.beatPosition() == 0.0);
+}
+
 // 10. Beat counter: internal at 120 BPM, runs on at the last tempo when stopped, snaps to the host when playing.
 void testBeatCounter() {
     Rig rig(beatProbe());
@@ -830,6 +865,7 @@ int main() {
     testTuning();
     std::printf("voices: beat counter, sample-accurate events\n");
     testBeatCounter();
+    testHoldBeat();
     testSampleAccurateStart();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

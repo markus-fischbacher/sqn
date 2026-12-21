@@ -3555,6 +3555,7 @@ int main (int argc, char** argv)
     if (std::getenv ("SQN_USER_DIR") == nullptr)  // run by hand: never touch the real settings and Themes folder
         setenv ("SQN_USER_DIR", juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sqn-ui-tests-user").getFullPathName().toRawUTF8(), 1);
     juce::File (std::getenv ("SQN_USER_DIR")).deleteRecursively();
+    SqnEditor::forceDisplay ({ 0, 0, 3840, 2160 });  // the real display (a small CI runner) must not decide what the tests see
     SqnEditor::storeWindowSize = false;  // the tests set sizes all the time; the window tests switch it on for themselves
     std::printf ("ui tests: language %s\n", ui::lang() == sqn::Lang::De ? "de" : "en");
     for (const char* id : { "neon-cyber", "industrial", "oszilloskop" })

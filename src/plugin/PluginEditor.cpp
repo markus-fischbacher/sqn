@@ -564,8 +564,8 @@ void SqnEditor::applyHeaderMode()
 // The display the window is on: its usable area (menu bar, Dock and task bar left out) in points, and its pixel density.
 juce::Rectangle<int> SqnEditor::displayArea() const
 {
-    if (hasDisplayOverride)
-        return displayOverride;
+    if (! displayOverride().isEmpty())
+        return displayOverride();
     const auto& ds = juce::Desktop::getInstance().getDisplays();
     const auto* d = isShowing() ? ds.getDisplayForRect (getScreenBounds()) : nullptr;
     if (d == nullptr)
@@ -575,7 +575,7 @@ juce::Rectangle<int> SqnEditor::displayArea() const
 
 float SqnEditor::displayPixelScale() const
 {
-    if (hasDisplayOverride)
+    if (! displayOverride().isEmpty())
         return 1.0f;
     const auto& ds = juce::Desktop::getInstance().getDisplays();
     const auto* d = isShowing() ? ds.getDisplayForRect (getScreenBounds()) : nullptr;

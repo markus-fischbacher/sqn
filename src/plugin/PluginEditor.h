@@ -156,7 +156,9 @@ public:
     juce::PopupMenu buildZoomMenu() const;             // ids 1.. = the steps, the current one ticked
     bool compactLayout() const { return compact; }
     // The user area of the display the window is on, in points. Tests set it to simulate another display (a small notebook, a monitor change).
-    void setDisplayForTest (juce::Rectangle<int> userArea) { displayOverride = userArea; hasDisplayOverride = true; displayMaybeChanged(); }
+    // It is the same for all editors of the process (a new one must see it from its first line), so the tests set it once for all.
+    static void forceDisplay (juce::Rectangle<int> userArea) { displayOverride() = userArea; }
+    void setDisplayForTest (juce::Rectangle<int> userArea) { forceDisplay (userArea); displayMaybeChanged(); }
     static bool storeWindowSize;                       // false in the tests that set sizes all the time: they must not leave one behind
     void saveWindowSize();                             // writes the logical size to the user settings now (otherwise a moment after the last change)
     std::function<void (float)> onZoomApplied;         // the standalone app's window follows the zoom
@@ -272,8 +274,8 @@ private:
     bool windowReady = false;  // the constructor is done: from here a size change is the person's and gets stored
     bool sizeDirty = false;
     double sizeDirtyAt = 0.0;
-    bool hasDisplayOverride = false;
-    juce::Rectangle<int> displayOverride, lastDisplayArea;
+    static juce::Rectangle<int>& displayOverride() { static juce::Rectangle<int> r; return r; }
+    juce::Rectangle<int> lastDisplayArea;
     float lastDisplayScale = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnEditor)

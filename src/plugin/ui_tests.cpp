@@ -319,6 +319,26 @@ void simpleViewTests()
             ed.redo();
             CHECK (session.document().name == "Heartbeat");
             shot (ed, "start-choice-chosen");
+            // later on request: "Vorlagen und Instrumente" in the preset menu opens the same picker; "keep" changes nothing
+            std::vector<std::pair<juce::String, int>> menuItems;
+            collectItems (ed.buildPresetMenu(), menuItems);
+            const bool hasEntry = std::any_of (menuItems.begin(), menuItems.end(), [] (const auto& e) { return e.second == 102; });
+            CHECKM (hasEntry, "preset menu has %d items, no id 102", static_cast<int> (menuItems.size()));
+            ed.applyPresetChoice (102);
+            CHECK (ed.templatePicker() != nullptr);
+            if (auto* again = ed.templatePicker())
+            {
+                again->keepButton().triggerClick();
+                pump (50);
+            }
+            CHECK (ed.templatePicker() == nullptr && session.document().name == "Heartbeat");
+            ed.applyPresetChoice (102);
+            if (auto* again = ed.templatePicker())
+                CHECK (again->choose (1));
+            pump (50);
+            CHECK (ed.templatePicker() == nullptr && session.document().name != "Heartbeat");
+            ed.undo();
+            CHECK (session.document().name == "Heartbeat");  // a later choice is one undoable step as well
         }
         // all fifteen choices through a picker of their own: each loads, compiles without a message and sounds
         {
@@ -2433,7 +2453,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             collectItems (ed.buildPresetMenu(), items);
             const auto& list = sqn::builtinPresets();
             const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
-            CHECK (list.size() == 5 && items.size() == 5 + 2);
+            CHECK (list.size() == 5 && items.size() == 5 + 3);  // presets, templates, load, save
             for (size_t i = 0; i < 5 && i < list.size(); ++i)
                 CHECK (std::string (list[i].id) == expected[i]);
             session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });

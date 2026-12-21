@@ -903,6 +903,10 @@
   "de": "Patch aus Datei laden …",
   "en": "Load patch from file …"
  },
+ "preset.templates": {
+  "de": "Vorlagen und Instrumente …",
+  "en": "Templates and instruments …"
+ },
  "preset.save_file": {
   "de": "Patch in Datei speichern …",
   "en": "Save patch to file …"

@@ -94,7 +94,7 @@ Beispiel (Herzschlag in Slot 1, Sirene in Slot 2, Slot 3 liest den Morph):
 
 ## 3b. Knotenlage im Canvas (neu in 1.2.1, Paket 8)
 
-**Status:** Vorschlag, von Maxx zu bestätigen (21.12.2026). Die Entscheidung selbst (Lage wird im Patch gespeichert) ist freigegeben (SPEC-oberflaeche, Entscheidung 4); Feldname und Form sind der Vorschlag.
+**Status:** Freigegeben (Maxx, 21.12.2026). Die Entscheidung selbst (Lage wird im Patch gespeichert) ist freigegeben (SPEC-oberflaeche, Entscheidung 4); Feldname und Form sind der Vorschlag.
 
 Feld `layout` (optional): ein Objekt, ein Eintrag pro Knoten, jeweils `[x, y]` in Canvas-Einheiten (keine Pixel; Zoom und Verschiebung der Ansicht gehören nicht zum Patch). Schlüssel: `slot<id>` (die Slot-`id`, **nicht** die Position, damit Verschieben der Slots die Lage nicht ändert), `morph1` bis `morph4`, `xy`, `m1` bis `m8`, `out` (der Ausgang). Beispiel:
 

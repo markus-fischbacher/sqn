@@ -91,6 +91,9 @@ void HeaderButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
             g.setFont (uiFont (12.0f, true));
             g.drawText ("f(x)", getLocalBounds(), juce::Justification::centred);
             break;
+        case Icon::Panic:  // a filled square: "stop"
+            g.fillRoundedRectangle (r.reduced (2.5f), 2.0f);
+            break;
         case Icon::Theme:
         {
             const float d = 6.0f;
@@ -155,6 +158,9 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     helpButton.onClick = [this] { if (statusHasHelp) showHelp (statusHelp); };
     helpButton.setVisible (false);
     themeButton.onClick = [this] { themeMenu(); };
+    panicButton.onClick = [this] { panic(); };
+    panicButton.setWantsKeyboardFocus (false);  // Space must stay the sustain key of the app, not click Panic
+    panicButton.setMouseClickGrabsKeyboardFocus (false);
     zoomButton.onClick = [this] { zoomMenu(); };
     settingsButton.onClick = [this] { settingsMenu(); };
 
@@ -198,7 +204,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &master, &meter, &lamp,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &master, &meter, &lamp,
                                                                         &slotView, &tabs, &status, &cost, &helpButton })
         addAndMakeVisible (c);
 
@@ -311,7 +317,7 @@ void SqnEditor::resized()
     // Three tiers: compact (below 960x600) has symbols without labels, the normal header has the labels, the wide one (from 1100) also the
     // theme's name. The meter and the preset button follow.
     const bool wide = ! compact && getWidth() >= 1100;
-    presetButton.setBounds (head.removeFromLeft (compact ? 120 : wide ? 190 : 150).reduced (0, 5));
+    presetButton.setBounds (head.removeFromLeft (compact ? 120 : wide ? 190 : 136).reduced (0, 5));
     head.removeFromLeft (6);
     undoButton.setBounds (head.removeFromLeft (compact ? 34 : 62).reduced (0, 5));
     head.removeFromLeft (4);
@@ -324,8 +330,13 @@ void SqnEditor::resized()
     settingsButton.setBounds (head.removeFromLeft (28).reduced (0, 5));
     head.removeFromLeft (4);
     zoomButton.setBounds (head.removeFromLeft (compact ? 48 : 56).reduced (0, 5));
+    head.removeFromLeft (4);
+    panicButton.setBounds (head.removeFromLeft (wide ? 76 : 34).reduced (0, 5));
+    // The symbol (with its tooltip) is enough where room is short; the wide header has the word.
+    panicButton.setIconMode (! wide);
+    panicButton.setButtonText (wide ? ui::tr (ui::Text::header_panic) : juce::String());
     lamp.setBounds (head.removeFromRight (20).reduced (0, 8));
-    meter.setBounds (head.removeFromRight (compact ? 44 : wide ? 130 : 80));
+    meter.setBounds (head.removeFromRight (compact ? 44 : wide ? 130 : 66));
     head.removeFromRight (10);
     master.setBounds (head.removeFromRight (juce::jmin (300, head.getWidth())).withHeight (ui::SettingControl::kHeight).withY (head.getY() + 5));
 
@@ -478,6 +489,14 @@ void SqnEditor::refreshStatus()
     else if (proc.session().holdsRejectedState())
     {
         text = ui::tr (ui::Text::status_state_rejected);
+        colour = ui::col::warn();
+    }
+    else if (st.ampNoRelease)
+    {
+        // SQN-P040, a warning: the patch runs, but a released note never fades (the voice ends 30 s after the release at the latest)
+        statusHelp = st.ampNote;
+        statusHasHelp = true;
+        text = ui::msg (st.ampNote) + " (" + st.ampNote.code + ")";
         colour = ui::col::warn();
     }
     else
@@ -674,6 +693,7 @@ void SqnEditor::applyTexts()
     referenceButton.setTooltip (ui::tr (ui::Text::header_reference_tooltip));
     helpButton.setButtonText (ui::tr (ui::Text::common_help));
     themeButton.setTooltip (ui::tr (ui::Text::header_theme_tooltip));
+    panicButton.setTooltip (ui::tr (ui::Text::header_panic_tooltip));
     settingsButton.setTooltip (ui::tr (ui::Text::header_settings_tooltip));
     lamp.setTooltip (ui::tr (ui::Text::header_clip_tooltip));
     meter.setTooltip (ui::tr (ui::Text::header_meter_tooltip));
@@ -961,12 +981,28 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
         closeHelp();
         return true;
     }
+    // Standalone app only (hosts own the keys of a plug-in): Esc is Panic, but never while a text field has the focus (Esc is its key then).
+    if (proc.appMode() && k == juce::KeyPress::escapeKey && dynamic_cast<juce::TextInputTarget*> (juce::Component::getCurrentlyFocusedComponent()) == nullptr)
+    {
+        panic();
+        return true;
+    }
     return handleShortcut (k);
 }
 
 bool SqnEditor::keyStateChanged (bool)
 {
     return appKeys != nullptr && appKeys->pollKeys();
+}
+
+// Panic: keys held on the computer keyboard or the on-screen keyboard are released first (so they do not start a note again), then the
+// audio thread is asked to silence everything: voices in 2 ms, effect tails in about 30 ms (SPEC-oberflaeche section 12).
+void SqnEditor::panic()
+{
+    if (appKeys != nullptr)
+        appKeys->panicRelease();
+    proc.panic();
+    showMessage (ui::tr (ui::Text::header_panic_done));
 }
 
 void SqnEditor::undo()

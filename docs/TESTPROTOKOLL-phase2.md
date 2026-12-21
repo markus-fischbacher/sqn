@@ -97,6 +97,12 @@ Die App liegt im Build unter `src/plugin/sqn_plugin_artefacts/Release/Standalone
 | 6.18 | Zahnrad: „Über Sine Qua Non …“ | Name, Version, Commit, Quellcode-Link, Lizenz | | |
 | 6.19 | Sprache auf English stellen | Leiste, Klaviatur, Menüs und Auswahldialog wechseln sofort (Dialog beim nächsten Öffnen) | | |
 | 6.20 | Entwickler-Build: Zahnrad-Menü „Testfenster“ öffnen | Testfenster erscheint vor der App und schreibt ins Protokoll | | |
+| 6.21 | **Panik (Standalone-App):** Amp-Formel auf `1` stellen (das hat die Testperson gemacht), ein paar Tasten spielen und loslassen | Statuszeile zeigt die gelbe Warnung SQN-P040 („Amp fällt nach dem Loslassen nicht ab …“), Knopf „?“ öffnet die Hilfeseite; die Noten klingen weiter und stapeln sich (so gewollt, das ist die Ursache) | | |
+| 6.22 | Kopfzeile, Knopf „Panik“ (Rechteck-Symbol): klicken, während Noten hängen, Hall und Delay an | Alle Noten sind sofort still (kein Knacken), der Hall- und Delay-Schwanz ist nach etwa 30 ms weg; Statuszeile „Panik: alle Noten und Effekt-Schwänze gestoppt.“ | | |
+| 6.23 | Computertasten gedrückt halten (A), Leertaste (Halten an), dann Esc | Wie 6.22; das Halten-Symbol geht aus; die noch gedrückte Taste startet nach dem Loslassen nichts neu; danach spielen die Tasten normal | | |
+| 6.24 | Ins Formelfeld klicken, Esc drücken | Esc löst **keine** Panik aus (gilt im Feld); erst nach Klick außerhalb des Felds wirkt Esc als Panik | | |
+| 6.25 | Panik-Knopf bei 800×500 und 960×600 ansehen, jeweils mit dem Zeiger darüber | Knopf sichtbar, mindestens 18 Punkte groß, nichts überlappt (der Master-Regler wird schmaler); Tooltip erklärt, dass Noten und Effekt-Schwänze sofort stoppen; unter 960×600 nur das Symbol | | |
+| 6.26 | Plugin (Live, VST3): Amp `1`, Noten spielen, „Panik“ klicken; Esc drücken | Alles still; **Esc tut im Plugin nichts** (die Tasten gehören Live) | | |
 
 ## 7. Effekte (Paket 11)
 

@@ -1,7 +1,7 @@
 {
   "_comment": "Single source for all error IDs of the core (formula parser, checker, patch checker). Generated from this file: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (run core/tools/gen_errors.py). IDs are stable forever: never renumber, never reuse. A removed entry moves its id to 'retired'. next_free is the next unused number.",
   "prefix": "SQN-P",
-  "next_free": 40,
+  "next_free": 41,
   "retired": [],
   "errors": [
     {
@@ -354,6 +354,15 @@
       "wo": {"de": "Die Stelle im Text der Steuerformel ist markiert. Die Position bleibt, wie sie zuletzt war (die letzte Steuerformel, die ging, sonst der Parameter).", "en": "The place in the text of the control formula is marked. The position stays as it was (the last control formula that worked, otherwise the parameter)."},
       "tun": {"de": "Schlage die ID des eigentlichen Fehlers nach und korrigiere die Formel.", "en": "Look up the ID of the actual error and correct the formula."},
       "example": {"gen": "morph_control_invalid", "text": {"de": "Steuerformel `ph` in einem Morph-Knoten", "en": "Control formula `ph` in a morph node"}, "args": ["morph1", "SQN-P025"]}
+    },
+    {
+      "id": 40, "name": "amp_no_release", "params": [],
+      "title": {"de": "Amp fällt nach dem Loslassen nicht ab", "en": "Amp does not fall after release"},
+      "message": {"de": "Amp fällt nach dem Loslassen nicht ab: Noten klingen bis zu 30 s weiter. Tipp: mit gate oder t_off multiplizieren.", "en": "Amp does not fall after release: notes keep sounding for up to 30 s. Tip: multiply by gate or t_off."},
+      "was": {"de": "Die Amp-Formel liest nichts, das sich nach dem Loslassen einer Taste ändert (weder `gate` noch `t_off` noch die Zeit `t`). Eine Stimme endet erst, wenn Amp unter 0.00001 fällt, spätestens 30 s nach dem Loslassen. Bei einem Amp wie `1` klingt darum jede losgelassene Note bis dahin weiter, und die Noten stapeln sich. Das ist eine Warnung, kein Fehler: Der Patch läuft, und der Tipp unten behebt es.", "en": "The Amp formula reads nothing that changes after a key is released (neither `gate` nor `t_off` nor the time `t`). A voice only ends when Amp falls below 0.00001, at the latest 30 s after the release. With an Amp like `1` every released note therefore keeps sounding until then, and notes pile up. This is a warning, not an error: the patch runs, and the tip below fixes it."},
+      "wo": {"de": "Die Meldung steht in der Statuszeile. Der Patch läuft unverändert weiter. Mit der Schaltfläche „Panik“ in der Kopfzeile verstummt alles sofort.", "en": "The message is shown in the status line. The patch keeps running unchanged. The \"Panic\" button in the header silences everything at once."},
+      "tun": {"de": "Multipliziere Amp mit `gate` (hartes Ende beim Loslassen) oder baue eine Ausklingzeit ein, zum Beispiel `gate + (1 - gate) * exp(-t_off * 8)`.", "en": "Multiply Amp by `gate` (a hard end on release) or build in a release time, for example `gate + (1 - gate) * exp(-t_off * 8)`."},
+      "example": {"gen": "amp_no_release", "text": {"de": "Amp-Slot mit der Formel `1`", "en": "An Amp slot with the formula `1`"}, "args": []}
     }
   ]
 }

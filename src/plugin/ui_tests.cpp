@@ -2239,13 +2239,16 @@ void runSuite (const juce::File& root, const std::string& themeId)
         {
             std::vector<std::pair<juce::String, int>> items;
             collectItems (ed.buildReferenceMenu(), items);
-            CHECKM ((int) items.size() == sqn::kReferenceCatalogSize + 1, "%d menu entries", (int) items.size());
+            CHECKM ((int) items.size() == sqn::kReferenceCatalogSize + 2, "%d menu entries", (int) items.size());
             int clampId = 0;
             for (auto& [text, id] : items)
                 if (text == "clamp" || text.startsWith ("clamp"))
                     clampId = id;
             CHECK (clampId != 0);
             CHECK (ed.referenceChoiceFile (clampId) == "reference/clamp.md");
+            // the signal flow guide: in the menu, with a page in the UI language
+            CHECK (ed.referenceChoiceFile (kSignalFlowId) == (ui::lang() == sqn::Lang::De ? "guide/signalfluss.md" : "guide/signal-flow.md"));
+            CHECK (SqnEditor::hasHelpPage (ed.referenceChoiceFile (kSignalFlowId)));
             int missingPages = 0;
             for (auto& [text, id] : items)
                 if (! SqnEditor::hasHelpPage (ed.referenceChoiceFile (id)))

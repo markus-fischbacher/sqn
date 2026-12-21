@@ -130,3 +130,5 @@ Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in ein
 | [tau](tau.md) | Eine volle Umdrehung im Bogenmaß: 2π, etwa 6.28319. |
 | [phi](phi.md) | Der goldene Schnitt φ, etwa 1.61803. |
 | [e](e.md) | Die eulersche Zahl e, etwa 2.71828. |
+
+Den Weg des Klangs von der Taste bis zum Ausgang erklärt die Seite [Signalfluss](../guide/signalfluss.md).

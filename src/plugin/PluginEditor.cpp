@@ -1076,6 +1076,7 @@ juce::PopupMenu SqnEditor::buildReferenceMenu()
 {
     juce::PopupMenu m;
     m.addItem (1, ui::tr (ui::Text::reference_overview));
+    m.addItem (kSignalFlowId, ui::tr (ui::Text::reference_signal_flow));
     m.addSeparator();
     for (const char* kind : { "function", "stateful", "input", "constant" })
     {
@@ -1096,6 +1097,8 @@ std::string SqnEditor::referenceChoiceFile (int r) const
 {
     if (r == 1)
         return "reference/index.md";
+    if (r == kSignalFlowId)  // the guide has one file per language (the English name is the English title)
+        return ui::lang() == sqn::Lang::De ? "guide/signalfluss.md" : "guide/signal-flow.md";
     return std::string ("reference/") + sqn::kReferenceCatalog[r - kReferenceFirstId].name + ".md";
 }
 

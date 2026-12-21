@@ -14,6 +14,9 @@
 
 #include "sqn/engine.h"
 #include "sqn/patches.h"
+#define SQN_ROWCOVER_NAME "sqn_sound_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 // ---------------------------------------------------------------- allocation counter (as in tests.cpp)
 
@@ -623,7 +626,9 @@ int main() {
     testFilterResponse();
     testFinite();
     testOutputStage();
+    SQN_COVERS ("P1-7.8");
     testUnison();
+    SQN_COVERS_END ();
     testBlockSizeAndExecutors();
     testNoAllocation();
     testAutoOversampling();

@@ -10,6 +10,9 @@
 
 #include "sqn/engine.h"
 #include "sqn/live.h"
+#define SQN_ROWCOVER_NAME "sqn_live_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 static int gFailures = 0;
 static int gChecks = 0;
@@ -230,8 +233,12 @@ void soundDoesNotDependOnIt() {
 int main() {
     writerReaderConsistency();
     emptyAndFirstNote();
+    SQN_COVERS ("P2-10.3");
     atMostFourNewestFirst();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-10.2");
     releaseMovesIntoRelease();
+    SQN_COVERS_END ();
     unisonIsOneMarker();
     slotValuesPerVoice();
     endedEvents();

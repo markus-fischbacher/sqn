@@ -3,7 +3,10 @@
 # One local cycle: configure, build, test, install both plugins, check them with codesign
 # and auval, restart Ableton Live and run the automatic Live test (run.py).
 # Stops at the first failing step; on failure the full output of that step is printed.
-# Options: --no-build (install the existing build only), --no-live (no Live restart, no Live run).
+# Options: --no-build (install the existing build only), --no-live (no Live restart, no Live run),
+# --no-protocol (do not write the results of the automatic tests into docs/TESTPROTOKOLL-phase*.md, see tools/protocol/auto_fill.cpp).
+# The protocol step is on by default; it only runs after a build with a test run (the results are fresh), and it writes
+# "auto ok/nok" only into empty cells or cells that already hold an "auto ..." value, never over a person's entry.
 # The local build has the developer test window (SQN_DEV_TOOLS=ON, gear menu "Testfenster öffnen"); CI and releases never set it.
 # Live is quit without saving (test Sets only, see restart_live.sh).
 set -eu
@@ -12,11 +15,13 @@ cd "$here/../.."
 
 no_build=0
 no_live=0
+no_protocol=0
 for arg in "$@"; do
     case "$arg" in
         --no-build) no_build=1 ;;
         --no-live) no_live=1 ;;
-        *) echo "usage: $0 [--no-build] [--no-live]" >&2; exit 2 ;;
+        --no-protocol) no_protocol=1 ;;
+        *) echo "usage: $0 [--no-build] [--no-live] [--no-protocol]" >&2; exit 2 ;;
     esac
 done
 
@@ -56,6 +61,7 @@ if [ "$no_build" -eq 0 ]; then
     step "configure" configure cmake -S . -B build/product -G Ninja -DCMAKE_BUILD_TYPE=Release -DSQN_DEV_TOOLS=ON
     step "build" build cmake --build build/product
     echo "  $(tail -n 1 "$logdir/build.log")"
+    rm -rf build/product/rows  # the row results of the automatic tests (tools/protocol/row_cover.h): only this run's
     step "tests" ctest ctest --test-dir build/product --output-on-failure
     echo "  $(grep 'tests passed' "$logdir/ctest.log" | tail -n 1)"
     tests=$(sed -n 's/.*tests passed.* out of \([0-9][0-9]*\).*/\1/p' "$logdir/ctest.log" | tail -n 1)
@@ -92,6 +98,18 @@ if [ "$no_live" -eq 0 ]; then
         cat "$logdir/live-test.log"
         die "Live test: $nok nok"
     fi
+fi
+
+# Results of the automatic tests into the test protocols (only after a test run of this cycle). Never fails the cycle: a failed
+# check is reported in the protocol ("auto nok") and by ctest above.
+if [ "$no_protocol" -eq 0 ] && [ "$no_build" -eq 0 ]; then
+    printf '%s ... ' "protocol entries"
+    if build/product/sqn_auto_fill --rows-dir build/product/rows --src . docs/TESTPROTOKOLL-phase1.md docs/TESTPROTOKOLL-phase2.md >"$logdir/protocol.log" 2>&1; then
+        echo "ok"
+    else
+        echo "FAILED (not fatal)"
+    fi
+    cat "$logdir/protocol.log"
 fi
 
 if [ "$no_build" -eq 1 ]; then build_part="build skipped"; else build_part="$tests tests"; fi

@@ -6,6 +6,9 @@
 
 #include "sqn/formula.h"
 #include "sqn/formula_assist.h"
+#define SQN_ROWCOVER_NAME "sqn_formula_assist_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 namespace {
 using namespace sqn;
@@ -203,6 +206,7 @@ int main() {
         }
     }
 
+    SQN_COVERS ("P2-4.4");
     // ---- argument hint
     {
         const std::string t = "clamp(x * 3.0, -0.5, 0.5)";
@@ -236,6 +240,7 @@ int main() {
         CHECK(argumentHint("delay(x, 0.1)", 12)->argIndex == 1);
     }
 
+    SQN_COVERS_END ();
     // ---- words and help target
     {
         const std::string t = "0.5 * clamp(k12, 0.0, 1.0)";

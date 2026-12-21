@@ -11,6 +11,9 @@
 #include "sqn/engine.h"
 #include "sqn/patch_file.h"
 #include "sqn/session.h"
+#define SQN_ROWCOVER_NAME "sqn_bypass_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 static int gFailures = 0, gChecks = 0;
 #define CHECK(cond)                                                     \
@@ -300,13 +303,23 @@ void commandTest() {
 }  // namespace
 
 int main() {
+    SQN_COVERS ("P2-11.2");
     rolesTest();
+    SQN_COVERS_END ();
     readsTest();
     costTest();
+    SQN_COVERS ("P2-11.1");
     clickTest();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-11.3");
     voiceEndTest();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-11.8");
     fileTest();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-11.4");
     commandTest();
+    SQN_COVERS_END ();
     std::printf("bypass tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

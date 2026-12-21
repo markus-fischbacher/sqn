@@ -14,6 +14,9 @@
 #include "WindowLayout.h"
 #include "sqn/markdown.h"
 #include "sqn/reference_catalog.h"
+#define SQN_ROWCOVER_NAME "sqn_ui_tests"
+#define SQN_ROWCOVER_COUNTERS checks, failures
+#include "row_cover.h"
 
 namespace
 {
@@ -279,9 +282,11 @@ std::string stateOf (SqnProcessor& p)
 
 void simpleViewTests()
 {
+    SQN_COVERS_END ();
     using ui::Text;
     using ui::tr;
 
+    SQN_COVERS ("P2-3.5", "P2-6.1");
     // ---- start choice: a new instance shows it; every choice loads one undoable step and sounds; "keep" and Esc leave the default sound
     {
         SqnProcessor proc;
@@ -381,6 +386,7 @@ void simpleViewTests()
         }
     }
 
+    SQN_COVERS ("P2-3.8");
     // ---- header: undo and redo buttons, enabled only when there is something to do, clicking works
     {
         SqnProcessor proc;
@@ -414,6 +420,7 @@ void simpleViewTests()
         CHECK (gearTip.isNotEmpty() && findLabelText (ed, gearTip) == nullptr);
     }
 
+    SQN_COVERS ("P2-11.1", "P2-11.4", "P2-11.5", "P2-11.8");
     // ---- slot on/off switch (bypass): in the header and in bounds at both sizes, click = one undo step, dims the slot, host parameter follows
     {
         SqnProcessor proc;
@@ -468,6 +475,7 @@ void simpleViewTests()
         CHECK (proc.hostParams().back()->get() > 0.5f);
     }
 
+    SQN_COVERS ("P2-3.6");
     // ---- slot status marks: fine / pending while typing / error / warning (a knob lost its number); the click shows the message
     {
         SqnProcessor proc;
@@ -543,6 +551,7 @@ void simpleViewTests()
         }
     }
 
+    SQN_COVERS ("P2-3.1", "P2-3.2", "P2-3.3");
     // ---- macro binding: right-click menu, effective value, band, undo, learn mode, file round trip
     {
         SqnProcessor proc;
@@ -685,6 +694,7 @@ void simpleViewTests()
         CHECK (p2.session().document().macroBindings == session.document().macroBindings);
     }
 
+    SQN_COVERS_END ();
     // ---- effects: the "Effekte" tab (package 11)
     {
         SqnProcessor proc;
@@ -751,6 +761,7 @@ void simpleViewTests()
         CHECK (fx.setting (S::ReverbOn)->comboBox()->getSelectedId() == 1);
     }
 
+    SQN_COVERS ("P2-7.13", "P2-7.14", "P2-7.15", "P2-7.16", "P2-7.17");
     // ---- effects: a macro drives an effect control (right-click menu like the Knobs tab, indicator, band, priority over automation)
     {
         SqnProcessor proc;
@@ -863,6 +874,7 @@ void simpleViewTests()
         CHECK (on->isBound());
     }
 
+    SQN_COVERS ("P2-7.18");
     // ---- effects: the cut-off knobs feel logarithmic (the same mapping as the host parameters), the value stays in Hz
     {
         SqnProcessor proc;
@@ -887,6 +899,7 @@ void simpleViewTests()
         CHECK (std::abs (mix->valueToProportionOfLength (0.5) - 0.5) < 1.0e-9);  // the others stay linear
     }
 
+    SQN_COVERS_END ();
     // ---- morph and XY: the "Morph" tab
     {
         SqnProcessor proc;
@@ -1018,6 +1031,7 @@ int pixelsNear (const juce::Image& img, juce::Colour c, int tolerance)
 
 void formulaEditorTests()
 {
+    SQN_COVERS_END ();
     using ui::Text;
     using ui::tr;
     SqnProcessor proc;
@@ -1040,6 +1054,7 @@ void formulaEditorTests()
     const bool de = ui::lang() == sqn::Lang::De;
     auto shortOf = [&] (const char* name) { const auto* r = sqn::findReference (name); return juce::String::fromUTF8 (de ? r->shortDe : r->shortEn); };
 
+    SQN_COVERS_END ();
     // ---- syntax colours: one colour per kind from the theme, the field's own text is not drawn
     {
         replaceFormula (osc, "sin(k1 * 2.5) + pi - ph");
@@ -1059,6 +1074,7 @@ void formulaEditorTests()
         pump (600);
     }
 
+    SQN_COVERS_END ();
     // ---- completion: after two letters, filtered by the role, with the one-liner from the reference
     {
         replaceFormula (osc, "f");
@@ -1103,6 +1119,7 @@ void formulaEditorTests()
         pump (600);
     }
 
+    SQN_COVERS ("P2-4.2", "P2-4.4");
     // ---- keys: Up/Down choose, Esc closes (and the text stays), Tab and Enter insert with brackets
     {
         replaceFormula (osc, "si");
@@ -1146,6 +1163,7 @@ void formulaEditorTests()
         pump (600);
     }
 
+    SQN_COVERS_END ();
     // ---- the keys of Phase 1 (rows 3.1-3.8): ^, space and brackets still arrive, Cmd+Z stays with the patch history
     {
         replaceFormula (osc, "sin(tau * ph)");
@@ -1164,6 +1182,7 @@ void formulaEditorTests()
         pump (600);
     }
 
+    SQN_COVERS ("P2-4.5", "P2-4.6", "P2-4.7", "P1-4.3");
     // ---- hover help: signature, one-liner, unit, and the "?" line; Cmd-click and F1 open the help page
     {
         replaceFormula (osc, "0.5 * clamp(k12, 0.0, 1.0)");
@@ -1192,6 +1211,7 @@ void formulaEditorTests()
         CHECK (! f.keyPressed (f1Key) && ed.helpPanel() == nullptr);  // nothing to show: the key is not taken
     }
 
+    SQN_COVERS ("P2-4.8");
     // ---- the "Funktionen" panel: search, role, order, insert at the caret
     {
         replaceFormula (osc, "1 + ");
@@ -1293,6 +1313,7 @@ void formulaEditorTests()
         pump (600);
     }
 
+    SQN_COVERS_END ();
     // ---- layout in the two window sizes with the panel and the popup open
     for (auto [w, h] : { std::pair { 960, 600 }, std::pair { 800, 500 } })
     {
@@ -1360,6 +1381,7 @@ std::vector<juce::String> expectedLegendNames (sqn::Role role)
 // get narrower by the scrollbar, or the scrollbar covers the right edge of every row (the remove buttons).
 void scrollbarTests()
 {
+    SQN_COVERS_END ();
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
     std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
@@ -1424,6 +1446,7 @@ void scrollbarTests()
 
 void legendTests()
 {
+    SQN_COVERS_END ();
     using ui::Text;
     using ui::tr;
     SqnProcessor proc;
@@ -1457,6 +1480,7 @@ void legendTests()
         pump (80);
     };
 
+    SQN_COVERS ("P2-4.9");
     // ---- hidden by default: no legend, the row keeps its height
     for (int i = 0; i < 7; ++i)
     {
@@ -1465,6 +1489,7 @@ void legendTests()
         CHECK (row->legendButton().getWidth() >= 18 && row->legendButton().getHeight() >= 18 && row->legendButton().getTooltip().isNotEmpty());
     }
 
+    SQN_COVERS ("P2-4.9");
     // ---- show one: the row grows by the legend, the legend lies inside the row and does not overlap the formula or the options
     const int listBefore = list.getHeight();
     toggleLegend (0);
@@ -1480,6 +1505,7 @@ void legendTests()
     ed.refreshNow();
     CHECK (! list.row (0)->legendShown() && list.row (0)->getHeight() == ui::SlotRow::kHeight);
 
+    SQN_COVERS ("P2-4.11");
     // ---- every role lists exactly the inputs of the catalog, the slots before it and its own output
     for (int i = 0; i < 7; ++i)
         toggleLegend (i);
@@ -1540,6 +1566,7 @@ void legendTests()
         CHECK (s1text.contains (ui::roleDisplayName (sqn::Role::Pitch)) && s1text.contains ("Vibrato"));
     }
 
+    SQN_COVERS ("P2-4.10");
     // ---- a role change rewrites the legend
     {
         const auto before = list.row (0)->legend().content();
@@ -1551,6 +1578,7 @@ void legendTests()
         CHECK (hasName (0, "ph") && ! hasName (0, "x"));
     }
 
+    SQN_COVERS_END ();
     // ---- a morph node and the pad show up for the slots that may read them, not for the others
     {
         sqn::Document m = session.document();
@@ -1567,6 +1595,7 @@ void legendTests()
         CHECK (! hasName (3, "morph1"));
     }
 
+    SQN_COVERS ("P2-4.12");
     // ---- a click on a name writes it into the formula at the cursor, like typing: one undo step after the pause
     {
         auto* row = list.row (3);
@@ -1584,6 +1613,7 @@ void legendTests()
         CHECK (! row->legend().clickName ("nonsense"));
     }
 
+    SQN_COVERS ("P2-4.14");
     // ---- fits at both window sizes at 100 %: nothing overlaps, nothing sticks out, the legend is as high as its text needs
     for (auto size : { juce::Point<int> (960, 600), juce::Point<int> (800, 500) })
     {
@@ -1612,6 +1642,7 @@ void legendTests()
     toggleLegend (0);
     ed.refreshNow();
 
+    SQN_COVERS ("P2-4.13");
     // ---- the gear menu sets the default for all slots, the toggle of a slot overrides it for the session
     {
         for (int i = 0; i < 7; ++i)
@@ -1668,6 +1699,7 @@ void legendTests()
 // ---- Amp envelope handles follow the pointer pixel by pixel (Maxx, 21.12.2026: "ruckhaft")
 void curveDragSmoothTests()
 {
+    SQN_COVERS ("P2-10.10a");
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
     std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
@@ -1818,6 +1850,7 @@ void curveDragSmoothTests()
 
 void curveTests()
 {
+    SQN_COVERS_END ();
     using ui::Text;
     using ui::tr;
     SqnProcessor proc;
@@ -1852,6 +1885,7 @@ void curveTests()
     ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
     CHECK (ed.slotList().rowCount() == 8);
 
+    SQN_COVERS_END ();
     // ---- every role shows its own curve, with the slot, the role and the unit in it
     const sqn::Role roles[8] = { sqn::Role::Osc, sqn::Role::Pitch, sqn::Role::Pitch, sqn::Role::Shaper, sqn::Role::Filter, sqn::Role::Amp, sqn::Role::Gate, sqn::Role::NoteIndex };
     for (int i = 0; i < 8; ++i)
@@ -1884,6 +1918,7 @@ void curveTests()
     ed.setSize (960, 600);
     ed.refreshNow();
 
+    SQN_COVERS ("P2-10.10a");
     // ---- dragging a handle: the knob follows the mouse, the whole drag is one undo step
     {
         auto& view = ed.slotList().row (0)->curveView();
@@ -1925,6 +1960,7 @@ void curveTests()
         ed.refreshNow();
     }
 
+    SQN_COVERS_END ();
     // ---- the Filter handle sits on the cutoff and moves its knob sideways; the Shaper handle bends the curve
     {
         auto& view = ed.slotList().row (4)->curveView();
@@ -2059,6 +2095,7 @@ void curveTests()
 // and Filter, hidden by the setting "Kurven animieren". The audio path is real: notes go through processBlock, the snapshot is read like the timer does.
 void curveLiveTests()
 {
+    SQN_COVERS_END ();
     using ui::Text;
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
@@ -2112,6 +2149,7 @@ void curveLiveTests()
     auto tickAll = [&] { for (int i = 0; i < 7; ++i) view (i).tickLive(); };
     auto noteOn = [&] (int note) { midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), 0); };
 
+    SQN_COVERS_END ();
     // ---- the timer runs while the curve is on screen and the setting is on; with no voice there is nothing to draw
     for (int i = 0; i < 7; ++i)
         CHECKM (view (i).liveRunning(), "curve %d: no live timer although shown", i + 1);
@@ -2120,6 +2158,7 @@ void curveLiveTests()
     for (int i = 0; i < 7; ++i)
         CHECK (view (i).markers().empty() && view (i).liveGlow() == 0.0f);
 
+    SQN_COVERS ("P2-10.9");
     // ---- a held note: the dot sits at the voice's own time (t seconds = t * 2 beats at the example tempo) on the curve, at the curve's value there
     noteOn (57);
     run (24);  // 6144 samples = 0.128 s
@@ -2148,6 +2187,7 @@ void curveLiveTests()
     for (int r : glowRows)
         CHECKM (view (r).markers().empty() && view (r).liveGlow() > 0.7f, "row %d: glow %.2f", r + 1, view (r).liveGlow());  // no dot, the whole curve glows
 
+    SQN_COVERS ("P2-10.4");
     // ---- the picture changes with a voice (dot, trail, glow), at glow Full and glow Off
     auto pixelsDiffer = [] (juce::Component& c, const std::function<void()>& prepare, const std::function<void()>& change)
     {
@@ -2179,6 +2219,7 @@ void curveLiveTests()
         view (i).setClockForTests (-1.0);
     tickAll();
 
+    SQN_COVERS ("P2-10.2", "P2-10.11");
     // ---- long held: the live line goes on past the preview's release point (no more waiting at beat 3); at the right edge it scrolls
     run (400);  // 2.1 s = 4.2 beats
     tickAll();
@@ -2203,6 +2244,7 @@ void curveLiveTests()
     CHECK (view (kAmp).markers().empty());
     CHECK (view (kAmp).traceEnded());
 
+    SQN_COVERS ("P2-10.3");
     // ---- several voices: one dot each, at most four, the newest brightest
     midi.clear();
     for (int i = 0; i < 6; ++i)
@@ -2220,6 +2262,7 @@ void curveLiveTests()
     }
     shotComponent (list, "curves-live-four-voices");
 
+    SQN_COVERS ("P2-10.5");
     // ---- the setting hides everything and stops the timers
     {
         ed.applySettingsChoice (20);  // the menu item "Kurven animieren"
@@ -2241,6 +2284,7 @@ void curveLiveTests()
         CHECK (view (kAmp).liveTicks() > ticks);
     }
 
+    SQN_COVERS_END ();
     // ---- a hidden window runs no timer
     ed.setVisible (false);
     pump (50);
@@ -2258,6 +2302,7 @@ void curveLiveTests()
 // end of a voice is marked; the preview's note-off point can be dragged. The audio path is real (notes through processBlock).
 void curveTraceTests()
 {
+    SQN_COVERS_END ();
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
     std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
@@ -2308,6 +2353,7 @@ void curveTraceTests()
     for (int r : { kPitch, kAmp, kGate })
         CHECK (view (r).traceSize() == 0 && ! view (r).traceEnded());
 
+    SQN_COVERS_END ();
     // ---- the preview stays: key released at 3 beats, the axis is 4 beats; the marker sits there
     CHECK (std::fabs (view (kAmp).curve().holdBeats - 3.0f) < 1e-6f && std::fabs (view (kAmp).curve().xMax - 4.0f) < 1e-6f);
     CHECK (std::fabs (view (kAmp).noteOffX() - view (kAmp).pointForAxis (3.0f, 0.0f).x) < 0.01f);
@@ -2321,6 +2367,7 @@ void curveTraceTests()
     }();
     CHECK (previewAt35 < 0.5f);  // the preview is already falling there
 
+    SQN_COVERS ("P2-10.10b");
     // ---- a held note: the trace starts at the note-on, runs in real time, the dot is at its head
     midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
     run (160, 3);  // 0.85 s: 1.7 beats
@@ -2334,6 +2381,7 @@ void curveTraceTests()
     }
     shotComponent (list, "curves-trace-running");
 
+    SQN_COVERS ("P2-10.10b");
     // ---- held longer than the preview's release point: the trace goes on at the held value, the preview falls: they differ
     run (240, 3);  // 2.1 s in: 4.2 beats, past the axis; the window scrolls
     tickAll();
@@ -2356,6 +2404,7 @@ void curveTraceTests()
     }
     shotComponent (list, "curves-trace-scrolled");
 
+    SQN_COVERS ("P2-10.12", "P2-10.13");
     // ---- release: the voice ends where the Amp formula reaches 0 (0.2 s after note-off) and the End mark sits there
     const float tOffEvent = 400.0f * 256.0f / 48000.0f;  // the note-off goes in at the start of the next block: t = 400 blocks
     midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
@@ -2391,6 +2440,7 @@ void curveTraceTests()
     run (400, 4);
     tickAll();
 
+    SQN_COVERS ("P2-10.15", "P2-10.16");
     // ---- the note-off marker: drag it along the time axis, the preview changes, the axis grows, the value is stored for all curves
     {
         auto& v = view (kAmp);
@@ -2431,6 +2481,7 @@ void curveTraceTests()
         CHECK (v.tooltipForHold().isNotEmpty());
     }
 
+    SQN_COVERS_END ();
     // ---- the setting "Kurven animieren" off: no trace, no timer
     ed.applySettingsChoice (20);
     pump (120);
@@ -2465,6 +2516,7 @@ void dragCable (ui::CanvasView& cv, const sqn::PortRef& from, const sqn::PortRef
 
 void canvasTests()
 {
+    SQN_COVERS_END ();
     SqnProcessor proc;
     proc.startChoiceDone();
     proc.prepareToPlay (48000.0, 256);
@@ -2480,6 +2532,7 @@ void canvasTests()
     CHECK (cv.getWidth() > 800 && cv.getHeight() > 400);
     CHECK (! cv.animating());  // nothing runs while the window is not shown, and while the canvas is hidden
 
+    SQN_COVERS_END ();
     // a) every factory preset: a node for every slot in the order of their number, every cable of the graph is drawn between existing nodes
     for (const auto& preset : sqn::builtinPresets())
     {
@@ -2514,6 +2567,7 @@ void canvasTests()
         }
     }
 
+    SQN_COVERS ("P2-8.3", "P2-8.4", "P2-8.5", "P2-8.6");
     // b) cables on a small patch
     CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (canvasPatchDef()))).ok);
     ed.refreshNow();
@@ -2590,6 +2644,7 @@ void canvasTests()
         CHECK (sqn::serializePatch (session.document()) == before);
     }
 
+    SQN_COVERS ("P2-8.7");
     // pitch source: Pitch slot to the Osc's pitch input, and nothing else is accepted there
     {
         sqn::PatchDef pd;
@@ -2615,6 +2670,7 @@ void canvasTests()
         ed.refreshNow();
     }
 
+    SQN_COVERS ("P2-8.12");
     // morph nodes and the XY pad
     {
         sqn::PatchDef pd;
@@ -2684,6 +2740,7 @@ void canvasTests()
         ed.refreshNow();
     }
 
+    SQN_COVERS ("P2-8.8");
     // c) nodes: dragging a node is one undo step, the place is stored in the patch and survives a round trip through the file
     CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (canvasPatchDef()))).ok);
     ed.refreshNow();
@@ -2730,6 +2787,7 @@ void canvasTests()
         CHECK (session.undoDepth() == depth && cv.hasSelection());
     }
 
+    SQN_COVERS ("P2-8.11");
     // zoom and pan: the point under the cursor stays, limits hold, "Alles zeigen" and "Auf Auswahl zoomen"
     {
         cv.fitAll();
@@ -2764,6 +2822,7 @@ void canvasTests()
         cv.fitAll();
     }
 
+    SQN_COVERS ("P2-8.2");
     // a double-click on a slot opens its formula (the slot list view)
     {
         const auto id = session.document().slots[2].id;
@@ -2773,6 +2832,7 @@ void canvasTests()
         ed.showTab (kTabCanvas);
     }
 
+    SQN_COVERS_END ();
     // layout and tooltips at both window sizes, texts of the buttons
     {
         juce::StringArray missing;
@@ -2846,6 +2906,7 @@ void reportProblems (const juce::StringArray& problems, const juce::String& what
 
 void windowTests()
 {
+    SQN_COVERS_END ();
     using ui::Text;
     namespace win = ui::win;
     const juce::Rectangle<int> bigDisplay (0, 0, 3840, 2160);
@@ -2853,6 +2914,7 @@ void windowTests()
     ui::UserSettings::set ("zoom", "");
     ui::UserSettings::set ("window_size", "");
 
+    SQN_COVERS_END ();
     // ---- the rules as plain functions
     {
         CHECK (! win::compactLayout (960, 600, false) && win::compactLayout (959, 600, false) && win::compactLayout (960, 599, false) && win::compactLayout (800, 500, false));
@@ -2884,6 +2946,7 @@ void windowTests()
     CHECK (ed.isResizable());
     CHECK (ed.zoomButtonText() == "100 %");
 
+    SQN_COVERS ("P2-9.11");
     // ---- compact layout: symbols without labels below 960x600, labels above, hysteresis of 20 points on the way back
     {
         ed.setSize (960, 600);
@@ -2919,6 +2982,7 @@ void windowTests()
         CHECK (! ed.headerButton (1).isEnabled());
     }
 
+    SQN_COVERS ("P2-9.11", "P1-1.4b");
     // ---- every tab at the three window sizes and the three zooms: nothing overlaps, nothing is cut off, every target is big enough, the
     // window on screen is the logical size times the zoom
     {
@@ -2951,6 +3015,7 @@ void windowTests()
         ed.showTab (0);
     }
 
+    SQN_COVERS ("P2-9.4", "P2-9.9", "P2-9.10");
     // ---- the zoom: stored globally, restored by a new editor, limited by a small display and freed again on a large one
     {
         ed.setSize (960, 600);
@@ -3027,6 +3092,7 @@ void windowTests()
         ui::UserSettings::set ("zoom", "100");
     }
 
+    SQN_COVERS ("P2-9.12");
     // ---- the window size: stored (logical points), restored by the next editor, limited to the display, damaged values ignored
     {
         ed.setSize (1100, 700);
@@ -3072,6 +3138,7 @@ void windowTests()
         ui::UserSettings::set ("window_size", "");
     }
 
+    SQN_COVERS_END ();
     // ---- the standalone app's editor: app bar and keyboard strip in the compact layout and at every zoom; the window is told the zoom
     {
         juce::AudioDeviceManager dm;
@@ -3267,6 +3334,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         CHECKM (std::abs (sqRms - initRms) > 0.01f, "the sound did not change (%.4f vs %.4f)", sqRms, initRms);
         shot (ed, "formula-typed");
 
+        SQN_COVERS ("P1-3.5–3.7");
         // ---- 3.5 / 3.6 / 3.7 a typo: stored, last sound plays on, message with ID and a help page; then fixed
         replaceFormula (row, "0.5 * sin(tau * ph");
         pump (50);
@@ -3300,6 +3368,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         CHECKM (fixedRms > 0.05f && std::abs (fixedRms - sqRms) > 0.005f, "the fixed formula should sound different (%.4f vs %.4f)", fixedRms, sqRms);
         shot (ed, "typo-fixed");
 
+        SQN_COVERS_END ();
         // ---- 3.8 / 3.9 undo / redo (Cmd+Z, Shift+Cmd+Z in the field, and the editor's own functions): text and sound come back
         replaceFormula (row, "k1 * sin(tau * ph)");
         pump (600);
@@ -3358,6 +3427,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
                     CHECKM (dynamic_cast<juce::TooltipClient*> (k)->getTooltip().isNotEmpty(), "no tooltip: %s", describe (k).toRawUTF8());
         }
 
+        SQN_COVERS ("P1-3.5–3.7");
         // ---- 4.5 help viewer: an overlay inside the editor (not a window of its own), rendered Markdown, internal links work
         {
             ed.setSize (960, 600);
@@ -3428,6 +3498,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             CHECK (ed.helpPanel() == nullptr);
         }
 
+        SQN_COVERS_END ();
         // ---- 4.6 help text can be selected and copied (drag, double-click, Cmd+A, Cmd+C, link click still navigates)
         {
             ed.setSize (960, 600);
@@ -3640,6 +3711,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             CHECK (ed.costText().isEmpty());
         }
 
+        SQN_COVERS ("P1-1.4b");
         // ---- 1.4 window sizes: nothing overlaps, nothing sticks out, fixed texts fit (also with the Arp's five slots, and with an error showing)
         {
             auto resizeAndCheck = [&] (int w, int h, const char* label)
@@ -3677,6 +3749,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         }
 
 
+        SQN_COVERS_END ();
         // ---- Scroll must stay put (Live report: view jumped to the top, "W x H" overlay kept flashing).
         // Idle for 60 timer ticks: nothing may change the document; and a change may not move the scrolled views.
         {
@@ -3836,6 +3909,7 @@ int litPixels (const juce::Image& img, int minAlpha)
 
 void themeTests (const juce::File&)
 {
+    SQN_COVERS_END ();
     const auto themes = userThemesFolder();
     const auto write = [&] (const char* file, const std::string& text) { CHECK (themes.getChildFile (file).replaceWithText (juce::String::fromUTF8 (text.c_str()))); };
     // a valid user theme: Neon Cyber with another id, name and accent
@@ -3873,6 +3947,7 @@ void themeTests (const juce::File&)
         auto family = [] (const juce::Font& f) { return f.getTypefacePtr() != nullptr ? f.getTypefacePtr()->getName() : juce::String(); };
         CHECKM (family (ui::uiFont (12.0f)).contains ("Space Grotesk") && family (ui::mono (12.0f)).contains ("JetBrains Mono"), "neon fonts: '%s' '%s'", family (ui::uiFont (12.0f)).toRawUTF8(), family (ui::mono (12.0f)).toRawUTF8());
 
+        SQN_COVERS ("P2-1.1");
         // Switching: everything restyles, the choice is stored, nothing else changes (not the patch, no host parameter).
         const std::string before = proc.session().save();
         const int paramsBefore = static_cast<int> (proc.hostParams().size());
@@ -3921,6 +3996,7 @@ void themeTests (const juce::File&)
         shot (ed, "help-open-after-theme-change");
         ed.closeHelp();
 
+        SQN_COVERS_END ();
         // User themes: found, offered, applied; a half-saved file keeps the last valid theme (no jump to Neon Cyber).
         write ("mine.json", userTheme ("mine", red));
         write ("_ignored.json", userTheme ("ignored", red));
@@ -4036,6 +4112,7 @@ void themeTests (const juce::File&)
         CHECK (ui::glowStrength() == 0.0f && glowPixels (1) == 0);
         ed.applyThemeChoice (1000);
 
+        SQN_COVERS ("P2-1.1");
         // Background and decoration come from the theme (pictures show them; here: they draw something, or nothing for "none").
         for (int i = 0; i < 3; ++i)
         {
@@ -4053,6 +4130,7 @@ void themeTests (const juce::File&)
         base.reset();
     }
 
+    SQN_COVERS_END ();
     // Start with a chosen theme that is gone: Neon Cyber with one message; the choice is kept and works again when the file is back.
     write ("mine.json", userTheme ("mine", red));
     ui::UserSettings::set ("theme", "user:mine");
@@ -4093,6 +4171,7 @@ void themeTests (const juce::File&)
 // The language setting (SPEC-oberflaeche section 9): the rules, the stored choice, global for all open editors, not in the patch.
 void languageTests()
 {
+    SQN_COVERS ("P2-2.1", "P2-2.2");
     // the rules: a choice beats the system language, the environment beats everything, anything but German is English
     CHECK (ui::resolveLanguage (ui::LangChoice::System, {}, "de-AT") == sqn::Lang::De);
     CHECK (ui::resolveLanguage (ui::LangChoice::System, {}, "fr-FR") == sqn::Lang::En);
@@ -4196,6 +4275,8 @@ void setAmpFormula (SqnProcessor& proc, const char* formula)
 
 void panicTests()
 {
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-6.25");
     // The button: present, in the header, big enough, no overlap with the other header controls, at both window sizes.
     for (const auto size : { std::pair<int, int> (960, 600), std::pair<int, int> (800, 500) })
     {
@@ -4224,6 +4305,7 @@ void panicTests()
         CHECK (ed.panicButtonForTest().getButtonText() == ui::tr (ui::Text::header_panic) && ed.panicButtonForTest().getWidth() >= 60);
     }
 
+    SQN_COVERS ("P2-6.21", "P2-6.22", "P2-6.26");
     // Plug-in: Panic silences a note that never ends (Amp `1`), also with a reverb tail and the pedal held; no Esc shortcut.
     {
         SqnProcessor proc;
@@ -4255,6 +4337,7 @@ void panicTests()
         CHECK (! ed.statusText().contains ("SQN-P040"));
     }
 
+    SQN_COVERS ("P2-6.23");
     // App: Esc is Panic (not with a text field focused), held keys are released and do not restart.
     {
         SqnProcessor proc;
@@ -4291,6 +4374,7 @@ void panicTests()
 
 void appTests()
 {
+    SQN_COVERS_END ();
     std::printf ("ui tests: standalone app\n");
     const auto tmpDir = juce::File (std::getenv ("SQN_USER_DIR")).getChildFile ("app-test");
     tmpDir.deleteRecursively();
@@ -4320,6 +4404,7 @@ void appTests()
             CHECK (it.second != 30 && it.second != 31);
     }
 
+    SQN_COVERS ("P2-6.2");
     // Start without an audio device and without a MIDI device: no crash, the hint and the way to the settings are there.
     juce::AudioDeviceManager dm;  // never initialised: no device at all
     {
@@ -4384,6 +4469,7 @@ void appTests()
         proc.app().deviceManager = nullptr;
     }
 
+    SQN_COVERS ("P2-6.1", "P2-6.7", "P2-6.8", "P2-6.9");
     // Computer keyboard, sustain, wheels: the keys play notes into the processor.
     {
         SqnProcessor proc;
@@ -4474,6 +4560,7 @@ void appTests()
         shot (ed, "app-keys-pressed");
     }
 
+    SQN_COVERS ("P2-6.10", "P2-6.11");
     // Tempo: tap, start and stop feed the engine's beat counter.
     {
         SqnProcessor proc;
@@ -4514,6 +4601,7 @@ void appTests()
         CHECK (bar.startButton().getButtonText() == ui::tr (ui::Text::app_stop));
     }
 
+    SQN_COVERS ("P2-6.12", "P2-6.13", "P2-6.14");
     // MIDI learn: click a control, move a controller, it is stored globally and moves the control; removable.
     {
         ui::UserSettings::set ("midi_learn", "");
@@ -4617,6 +4705,7 @@ void appTests()
         CHECK (proc.app().learn.map().size() == 0 && ui::UserSettings::get ("midi_learn") == "");
     }
 
+    SQN_COVERS ("P2-6.15", "P2-6.16", "P2-6.17");
     // Recording: the app bar writes a 24 bit WAV with sound into the chosen folder, the file name is reported after the stop.
     {
         SqnProcessor proc;
@@ -4682,6 +4771,7 @@ void appTests()
 // closing only hides it, a change of the file by somebody else is not overwritten.
 static void testWindowTests()
 {
+    SQN_COVERS ("P2-6.20");
     const auto dir = juce::File (std::getenv ("SQN_USER_DIR")).getChildFile ("testwin-docs");
     dir.deleteRecursively();
     dir.createDirectory();

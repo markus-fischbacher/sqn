@@ -189,6 +189,9 @@ SqnProcessor::SqnProcessor()
     syncHostFromDocument (true);
     for (auto* p : params_)
         lastNorm_.push_back (p->get());
+#if defined(SQN_DEV_TOOLS)
+    devMailbox_ = std::make_unique<ui::dev::DevMailbox> (*this);
+#endif
     startTimerHz (30);
 }
 
@@ -461,6 +464,10 @@ void SqnProcessor::serviceIgnoredAutomation (double nowMs)
         if (lastIgnoredShown_[k] > 0.0 && nowMs - lastIgnoredShown_[k] < kIgnoredAutomationIntervalMs)
             continue;  // inside the pause: dropped; a burst that goes on is reported at its next move after the pause
         lastIgnoredShown_[k] = nowMs;
+#if defined(SQN_DEV_TOOLS)
+        if (devMailbox_)
+            devMailbox_->noteIgnoredAutomation (false, static_cast<int> (k), macro);
+#endif
         if (onAutomationIgnored)
             onAutomationIgnored (false, static_cast<int> (k), macro);
     }
@@ -474,6 +481,10 @@ void SqnProcessor::serviceIgnoredAutomation (double nowMs)
         if (macro < 0 || (fxLastShown_[f] > 0.0 && nowMs - fxLastShown_[f] < kIgnoredAutomationIntervalMs))
             continue;
         fxLastShown_[f] = nowMs;
+#if defined(SQN_DEV_TOOLS)
+        if (devMailbox_)
+            devMailbox_->noteIgnoredAutomation (true, static_cast<int> (f), macro);
+#endif
         if (onAutomationIgnored)
             onAutomationIgnored (true, static_cast<int> (f), macro);
     }
@@ -516,6 +527,13 @@ void SqnProcessor::timerCallback()
         serviceMidiLearn();
     pollHostParams();
     serviceIgnoredAutomation();
+#if defined(SQN_DEV_TOOLS)
+    if (++devTick_ >= 6)  // every 200 ms
+    {
+        devTick_ = 0;
+        devMailbox_->poll();
+    }
+#endif
 }
 
 void SqnProcessor::pollHostParams()

@@ -122,9 +122,15 @@ def health(song, params):
 
 
 def _song_state(song):
-    return {"tempo": song.tempo, "is_playing": song.is_playing, "record_mode": song.record_mode,
-            "song_time": song.current_song_time, "quantization": int(song.clip_trigger_quantization),
-            "signature": [song.signature_numerator, song.signature_denominator]}
+    state = {"tempo": song.tempo, "is_playing": song.is_playing, "record_mode": song.record_mode,
+             "song_time": song.current_song_time, "quantization": int(song.clip_trigger_quantization),
+             "signature": [song.signature_numerator, song.signature_denominator]}
+    for key, attr in (("automation_arm", "session_automation_record"), ("session_record", "session_record")):
+        try:
+            state[key] = bool(getattr(song, attr))
+        except Exception:
+            pass  # a Live build without it
+    return state
 
 
 @op("song.get")
@@ -140,6 +146,10 @@ def song_set(song, params):
         song.clip_trigger_quantization = int(params["quantization"])  # 0 = none
     if "record_mode" in params:
         song.record_mode = bool(params["record_mode"])
+    if "session_record" in params:  # the Session Record button (overdub into the playing clips)
+        song.session_record = bool(params["session_record"])
+    if "automation_arm" in params:  # Automation Arm: moves of a plug-in parameter while a Session clip plays are written into its envelope
+        song.session_automation_record = bool(params["automation_arm"])
     if params.get("stop_all_clips"):
         song.stop_all_clips()
     if "play" in params:
@@ -188,6 +198,22 @@ def track_create(song, params):
     else:
         song.create_audio_track(-1)
     song.tracks[len(song.tracks) - 1].name = name
+    return {"track": name}
+
+
+@op("track.duplicate")
+def track_duplicate(song, params):
+    """Duplicates a managed track (Live copies every device with its saved state, the way it does for a Set on disk) under a managed name."""
+    track = find_track(song, params.get("track"))
+    name = params.get("name")
+    if not isinstance(name, str) or not name.startswith(PREFIX):
+        raise OpError("INVALID_PARAMS", "name must start with %s" % PREFIX)
+    if any(t.name == name for t in song.tracks):
+        raise OpError("CONFLICT", "A track named '%s' exists" % name)
+    index = next(i for i, t in enumerate(song.tracks) if t.name == track.name)
+    song.duplicate_track(index)
+    copy = song.tracks[index + 1]
+    copy.name = name
     return {"track": name}
 
 
@@ -419,6 +445,21 @@ def clip_envelope(song, params):
             env.insert_step(t, min(0.25, length - t), raw(_interp(points, t)))
             t += 0.25
     return {"mode": mode, "points": len(points)}
+
+
+@op("clip.envelope_info")
+def clip_envelope_info(song, params):
+    """Does the clip have automation for the device parameter, and what is its value at the given beats (`times`)?"""
+    track, slot = find_slot(song, params)
+    if not slot.has_clip:
+        raise OpError("NOT_FOUND", "Slot is empty")
+    clip = slot.clip
+    _, device = find_device(song, params)
+    p = find_param(device, params.get("parameter"))
+    env = clip.automation_envelope(p)
+    if env is None:
+        return {"exists": False}
+    return {"exists": True, "values": [env.value_at_time(float(t)) for t in params.get("times") or []]}
 
 
 def _interp(points, t):

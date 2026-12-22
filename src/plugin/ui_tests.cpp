@@ -551,7 +551,7 @@ void simpleViewTests()
         }
     }
 
-    SQN_COVERS ("P2-3.1", "P2-3.2", "P2-3.3");
+    SQN_COVERS ("P2-3.1", "P2-3.2", "P2-3.3", "P2-3.4");
     // ---- macro binding: right-click menu, effective value, band, undo, learn mode, file round trip
     {
         SqnProcessor proc;
@@ -3741,6 +3741,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             }
         }
 
+        SQN_COVERS ("P1-5.7");
         // ---- 5.x rename a knob and a macro (double-click on the name), empty name goes back; host parameter name follows
         auto hostName = [&] (const char* id)
         {
@@ -3772,6 +3773,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             ed.undo();
             ed.refreshNow();
         }
+        SQN_COVERS_END ();
 
         // ---- 2.x preset menu: Init, Kick, Bass, Arp, Pad, each loads, compiles, makes sound, and is undoable
         {
@@ -6108,6 +6110,95 @@ static void testWindowTests()
         CHECK (found);
     }
 }
+
+// The dev mailbox (DevMailbox.h): what tools/live-test/run.py uses to do what Live cannot (rename a knob, bind a macro, load a patch)
+// and to read what the plug-in did with the host's automation. Only in a developer build.
+static void devMailboxTests (const juce::File& root)
+{
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    auto& mb = proc.devMailbox();
+    auto cmd = [&] (const juce::String& json) { return mb.handle (juce::JSON::parse (json)); };
+    auto ok = [] (const juce::var& r) { return static_cast<bool> (r.getProperty ("ok", false)); };
+    auto block = [&]
+    {
+        juce::AudioBuffer<float> b (2, 128);
+        juce::MidiBuffer m;
+        proc.processBlock (b, m);
+    };
+
+    CHECK (ok (cmd ("{\"cmd\":\"ping\"}")));
+    CHECK (! ok (cmd ("{\"cmd\":\"nonsense\"}")));
+    CHECK (! ok (cmd ("{}")));
+
+    // renaming: the host parameter changes its name, an empty name goes back
+    CHECK (ok (cmd ("{\"cmd\":\"rename\",\"knob\":\"k1\",\"name\":\"Cutoff\"}")));
+    CHECK (proc.hostParamName ("k1") == "Cutoff");
+    auto st = cmd ("{\"cmd\":\"state\"}");
+    CHECK (ok (st) && st.getProperty ("knob_names", {}).size() == 1 && st.getProperty ("knob_names", {})[0].getProperty ("name", {}).toString() == "Cutoff");
+    CHECK (ok (cmd ("{\"cmd\":\"rename\",\"knob\":1,\"name\":\"\"}")));
+    CHECK (proc.hostParamName ("k1").equalsIgnoreCase ("k1"));
+    CHECK (! ok (cmd ("{\"cmd\":\"rename\",\"knob\":\"k99\",\"name\":\"x\"}")));
+
+    // binding, effect switches and the tail
+    CHECK (ok (cmd ("{\"cmd\":\"bind\",\"knob\":\"k1\",\"macro\":\"m1\"}")));
+    st = cmd ("{\"cmd\":\"state\"}");
+    CHECK (st.getProperty ("macro_bindings", {}).size() == 1 && static_cast<int> (st.getProperty ("macro_bindings", {})[0].getProperty ("macro", 0)) == 1);
+    CHECK (ok (cmd ("{\"cmd\":\"set_param\",\"id\":\"fx_reverb_on\",\"norm\":1}")));
+    CHECK (ok (cmd ("{\"cmd\":\"bind_fx\",\"id\":\"fx_reverb_mix\",\"macro\":\"m2\"}")));
+    st = cmd ("{\"cmd\":\"state\"}");
+    CHECK (std::abs (static_cast<double> (st.getProperty ("effects", {}).getProperty ("fx_reverb_on", 0.0)) - 1.0) < 1.0e-9);
+    CHECK (st.getProperty ("fx_bindings", {}).size() == 1);
+    CHECK (! ok (cmd ("{\"cmd\":\"set_param\",\"id\":\"nope\",\"norm\":1}")));
+    CHECK (! ok (cmd ("{\"cmd\":\"bind_fx\",\"id\":\"nope\",\"macro\":\"m2\"}")));
+
+    // the host moves the bound knob: ignored, and the mailbox sees the report (the moment the status message would show)
+    SqnParam* hk1 = nullptr;
+    for (auto* hp : proc.hostParams())
+        if (hp->spec.kind == sqn::HostParamKind::Knob && hp->spec.index == 0)
+            hk1 = hp;
+    CHECK (hk1 != nullptr);
+    if (hk1 != nullptr)
+    {
+        block();
+        proc.serviceIgnoredAutomation (juce::Time::getMillisecondCounterHiRes() + 1000.0);
+        cmd ("{\"cmd\":\"clear_ignored\"}");
+        hk1->setValueNotifyingHost (0.9f);
+        block();
+        proc.serviceIgnoredAutomation (juce::Time::getMillisecondCounterHiRes() + 100000.0);
+        st = cmd ("{\"cmd\":\"state\"}");
+        CHECK (st.getProperty ("ignored", {}).size() == 1);
+        CHECK (static_cast<int> (st.getProperty ("ignored", {})[0].getProperty ("index", -1)) == 0);
+        CHECK (static_cast<int> (st.getProperty ("ignored", {})[0].getProperty ("macro", -1)) == 1);
+        CHECK (! static_cast<bool> (st.getProperty ("ignored", {})[0].getProperty ("effect", true)));
+    }
+    CHECK (ok (cmd ("{\"cmd\":\"unbind\",\"knob\":\"k1\"}")));
+
+    // a patch file: inside the repository, yes; anywhere else, no
+    CHECK (ok (cmd ("{\"cmd\":\"load_patch\",\"path\":\"" + root.getChildFile ("presets/factory/pad.sqnpatch").getFullPathName().replace ("\\", "\\\\") + "\"}")));
+    CHECK (juce::String (proc.session().document().name).containsIgnoreCase ("pad"));
+    CHECK (! ok (cmd ("{\"cmd\":\"load_patch\",\"path\":\"/etc/hosts\"}")));
+
+    // the folder: inert without dev/commands; a command file there is answered by the processor's own timer
+    const auto dev = ui::dev::DevMailbox::folder();
+    dev.deleteRecursively();
+    CHECK (! dev.getChildFile ("commands").isDirectory());
+    dev.getChildFile ("commands").createDirectory();
+    CHECK (dev.getChildFile ("commands").getChildFile ("t1.json").replaceWithText ("{\"cmd\":\"ping\"}"));
+    const auto answer = dev.getChildFile ("results").getChildFile ("t1.json");
+    for (int i = 0; i < 40 && ! answer.existsAsFile(); ++i)
+        pump (50);
+    CHECK (answer.existsAsFile());
+    const auto reply = juce::JSON::parse (answer);
+    CHECK (ok (reply) && reply.getProperty ("id", {}).toString() == "t1");
+    CHECK (! dev.getChildFile ("commands").getChildFile ("t1.json").existsAsFile());
+    dev.getChildFile ("commands").getChildFile ("t2.json").replaceWithText ("not json");
+    const auto answer2 = dev.getChildFile ("results").getChildFile ("t2.json");
+    for (int i = 0; i < 40 && ! answer2.existsAsFile(); ++i)
+        pump (50);
+    CHECK (answer2.existsAsFile() && ! ok (juce::JSON::parse (answer2)));
+    dev.deleteRecursively();
+}
 #endif
 
 int main (int argc, char** argv)
@@ -6137,6 +6228,15 @@ int main (int argc, char** argv)
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }
+#if defined(SQN_DEV_TOOLS)
+    if (std::getenv ("SQN_UI_ONLY_DEV") != nullptr)  // developer shortcut: just the test window and the dev mailbox
+    {
+        devMailboxTests (root);
+        testWindowTests();
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
+#endif
     for (const char* id : { "neon-cyber", "industrial", "oszilloskop" })
     {
         std::printf ("ui tests: theme %s\n", id);
@@ -6158,6 +6258,7 @@ int main (int argc, char** argv)
     panicTests();
     gapTests (root);
 #if defined(SQN_DEV_TOOLS)
+    devMailboxTests (root);  // before the test window: a processor created while that window is open upsets the shutdown (a JUCE static order matter)
     testWindowTests();
 #endif
     std::printf ("ui tests: %d checks, %d failures\n", checks, failures);

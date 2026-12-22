@@ -8,7 +8,9 @@
 import os
 import sys
 
-MARKERS = [b"SQN-DEV-TOOLS-MARKER"]
+# The test window and the dev mailbox (src/plugin/DevMailbox.cpp, the file mailbox of tools/live-test). Every marker must be in a build with
+# SQN_DEV_TOOLS=ON and none in a build without it.
+MARKERS = [b"SQN-DEV-TOOLS-MARKER", b"SQN-DEV-MAILBOX-MARKER"]
 
 
 def scan(bundle):
@@ -42,8 +44,9 @@ def main():
             sys.exit("developer test window found in a build without SQN_DEV_TOOLS:\n" + "\n".join("  %s in %s" % f for f in sorted(found)))
         print("no test window markers in the bundles")
     else:
-        if not found:
-            sys.exit("SQN_DEV_TOOLS is ON but no marker is in the bundles")
+        missing = [m.decode() for m in MARKERS if m.decode() not in {f[0] for f in found}]
+        if missing:
+            sys.exit("SQN_DEV_TOOLS is ON but these markers are not in the bundles: " + ", ".join(missing))
         print("markers found (expected): %d" % len(found))
 
 

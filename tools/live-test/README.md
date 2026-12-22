@@ -38,6 +38,25 @@ Run it in an otherwise idle Live. It sets tempo 120 and launch quantization "Non
 | 5.6 | clip envelope on k1: parameter follows while playing, level falls in the recording |
 | 9.5, 11.2 | `--save-reopen`: Set saved under `build/live-test/set/`, opened again, track and k1 compared |
 
+### Per protocol row (effects rack and dev mailbox, `live_checks.py`)
+
+These run on VST3 after the steps above and write their result per protocol row (`rowcover.py`, same JSON lines as the C++ tests, into `build/product/rows/sqn_live_tests.jsonl`), so `sqn_auto_fill` fills the "Ergebnis" column. A row is `auto ok` only if its checks ran and passed; without Live (or without the rack or mailbox) the rows say `auto: nicht gelaufen`.
+
+| Row | Check |
+| --- | --- |
+| P2-3.7 | Morph1, XY X, XY Y automated: parameter follows, level changes, no click |
+| P2-3.4 | K1 bound to M1 (and Reverb Mix to M2) automated: sound unchanged, the plug-in reports the ignored move once per 2 s (mailbox `state`); the hint text is in `sqn_ui_tests` |
+| P2-7.9 | all 19 effect names in Live's list, switches show Off/On, Reverb Mix and Delay Feedback automated without click; the order at the end of the list is `sqn_host_params_tests` |
+| P2-7.11 | Delay 1/8 at 120 and 60 BPM: echo spacing 0.25 s / 0.5 s; tempo change while playing: no click |
+| P1-5.7 | rename K1 to "Cutoff" (mailbox): Live's list shows it, the recorded envelope stays and still plays, empty name gives "K1" again; the double-click is `sqn_ui_tests` |
+| P2-7.8, P2-7.10, P2-11.7 | only the parts Live can do are checked and reported as "(Teil)" (reported tail, tail audible in playback; plug-in state through Live's track copy; slot switch automated with fade). Export dialog, Set file and restart, recording a window gesture stay by hand; these rows get no auto entry |
+
+`python3 tools/live-test/run.py --fx-only P2-7.9,P1-5.7` runs a subset, `--no-fx` skips them all.
+
+**Rack for these checks:** Live shows scripts only configured parameters, so `make_racks.py` copies Maxx's saved rack "SQN Test VST3" into "SQN Test FX VST3" (next to it in the user library) and adds the 19 effect controls and "Slot 1..8 On" to its configured list by VST3 parameter ID (hash of the host ID, 31 bits). `cycle.sh` runs it before Live.
+
+**Dev mailbox** (`dev_mailbox.py` ↔ `src/plugin/DevMailbox.cpp`): Live cannot choose a patch in the plug-in, rename or bind a knob, and its API cannot see what the plug-in did with the host's automation. A developer build (`SQN_DEV_TOOLS=ON`, which `cycle.sh` uses) polls `<user dir>/dev/commands/*.json` every 200 ms on the message thread (only once that folder exists; run.py creates it) and answers into `dev/results/`. Files only, no socket, no network, and never in a release: the marker `SQN-DEV-MAILBOX-MARKER` is scanned for by `ctest sqn_dev_tools_guard` (absent without the option, present with it). The audio thread never touches it. Commands: `ping`, `state`, `clear_ignored`, `host_param`, `set_param`, `load_patch` (only files inside `dev/` or the repository), `bind`, `bind_fx`, `unbind`, `rename`. Python: `Mailbox(user_dir).call("rename", knob="k1", name="Cutoff")`.
+
 The rest stays manual; the report lists each step with its reason (GUI, hearing decisions, Logic, SQN reports one host program so presets cannot be chosen from outside, Live's API has no pitch-bend envelope).
 
 ## The "Konfigurieren" issue and the racks

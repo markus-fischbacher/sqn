@@ -26,13 +26,13 @@ Regel für eine Zeile mit mehreren Behauptungen: Sie ist nur A, B oder C, wenn *
 
 ### Zählung
 
-(Stand nach Paket 2, 22.12.2026: 22 Zeilen von B auf A (Abschnitt 8); vor Paket 2 waren es 87/32/8/22. Stand nach Paket 1, 22.12.2026: Beim Zuordnen habe ich die Behauptungen der Zeilen gegen die `CHECK`-Zeilen gehalten. 10 Zeilen sind von A auf B gefallen, 5 von B/C auf A gestiegen (davon 1.2 durch den Fix-PR #104); Begründung je Zeile in Abschnitt 2, Gesamtbild in Abschnitt 7. Vorher: 83/23/8/12 und 92/26/9/22.)
+(Stand nach Paket 3, 22.12.2026: 5 Zeilen von B/C auf A (3.4, 3.7, 7.9, 7.11, P1 5.7), 3 von B auf D (7.8, 7.10, 11.7), Abschnitt 9; vorher 111/8/8/22. Stand nach Paket 2, 22.12.2026: 22 Zeilen von B auf A (Abschnitt 8); vor Paket 2 waren es 87/32/8/22. Stand nach Paket 1, 22.12.2026: Beim Zuordnen habe ich die Behauptungen der Zeilen gegen die `CHECK`-Zeilen gehalten. 10 Zeilen sind von A auf B gefallen, 5 von B/C auf A gestiegen (davon 1.2 durch den Fix-PR #104); Begründung je Zeile in Abschnitt 2, Gesamtbild in Abschnitt 7. Vorher: 83/23/8/12 und 92/26/9/22.)
 
 | | A | B | C | D | Summe |
 | --- | --- | --- | --- | --- | --- |
-| Phase 2 | 100 | 7 | 7 | 12 | 126 |
-| Phase 1 (nur die noch von Hand gebliebenen, gebündelte Zeilen) | 11 | 1 | 1 | 10 | 23 |
-| **Zusammen** | **111 (74 %)** | **8 (5 %)** | **8 (5 %)** | **22 (15 %)** | **149** |
+| Phase 2 | 104 | 0 | 7 | 15 | 126 |
+| Phase 1 (nur die noch von Hand gebliebenen, gebündelte Zeilen) | 12 | 1 | 0 | 10 | 23 |
+| **Zusammen** | **116 (78 %)** | **1 (1 %)** | **7 (5 %)** | **25 (17 %)** | **149** |
 
 Die 14 Phase-1-Zeilen aus Abschnitt 1 und „Kurz vorweg“ des Protokolls (Laden, Ton, Pegel, Zustand speichern) sind schon A (`run.py`, `sqn_host_tests`, `sqn_factory_levels`) und stehen hier nicht noch einmal.
 
@@ -62,10 +62,10 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 3.1 | Regler an Macro binden | A | UI „macro binding“ (Rechtsklick-Menü, Undo, Dateirundlauf); Kern `commands_test` |
 | 3.2 | Macro-Lernen | A | UI „macro binding“ (Lern-Modus) |
 | 3.3 | Bereichsbalken, Hinweis gesteuerter Regler | A | UI „macro binding“ (Band, wirksamer Wert) und „a macro drives the knob“ bei den Kurven (Macro gewinnt, Griff abgeblendet, sagt warum) |
-| 3.4 | Automation eines gebundenen Reglers ruht **(nok)** | B | Erst Entscheidung nötig, wo „Automation ruht“ steht (Abschnitt 3). Dann: UI (Hinweis sichtbar) und Live (k1 und m1 gebunden, k1 per Clip-Hüllkurve automatisieren, Aufnahme: Pegel folgt k1 **nicht**) |
+| 3.4 | Automation eines gebundenen Reglers ruht **(nok)** | A | UI (`SQN_COVERS` in `sqn_ui_tests`, Abschnitt Makro-Bindung): Hinweis sichtbar unter der Zeile, Meldung in der Statuszeile, höchstens alle 2 s, ungebundener Regler nie. **Paket 3:** dazu Live `run.py` (Zeile `P2-3.4`): K1 an M1 gebunden, K1 per Clip-Hüllkurve automatisiert, Aufnahme: Pegel folgt K1 **nicht** (Hälften gleich), und das Plugin meldet die ignorierte Bewegung (Dev-Postfach `state`) mindestens einmal und höchstens alle 2 s; dasselbe für „Reverb Mix“ an M2. Maxx' `nok` (der Hinweis stand ihm nicht sichtbar) bleibt stehen; die Entscheidung dazu ist umgesetzt |
 | 3.5 | Vorlagenwahl beim leeren Start | A | UI „start choice“ (jede Wahl lädt einen Undo-Schritt und klingt; Esc/„behalten“) |
 | 3.6 | Slot-Status, Fehler mit ID und Hilfe | A | UI „slot status marks“ (ok, wartend, Fehler, Warnung; Klick zeigt Meldung); `sqn_error_catalog_tests` |
-| 3.7 | Morph-Regler und XY-Pad, Automation in Live | B | Oberfläche und Glätten: UI „the Morph tab“, Kern `morph_tests` (Glättung, Gewichte, kein NaN). Offen ist nur Automation in Live: `run.py` Hüllkurve auf dem Morph-Parameter, Aufnahme auf Knackser prüfen |
+| 3.7 | Morph-Regler und XY-Pad, Automation in Live | A | **Paket 3:** Live `run.py` (`P2-3.7`) mit Test-Patches `tools/live-test/patches/` (über das Dev-Postfach geladen): Hüllkurve auf Morph1, XY X und XY Y; der Parameter folgt, der Pegel steigt je Viertel um mehr als 3 bzw. 6 dB, kein Knacken (Knack-Verhältnis unter 40). Glättung und Gewichte: Kern `morph_tests` |
 | 3.8 | Zurück/Wieder in der Kopfzeile | A | UI „header: undo and redo buttons“ |
 
 ### 4 Formeleditor
@@ -136,10 +136,10 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 7.5 | Hall-Qualität umschalten ohne Knacken | A | Kern `effects_tests` („clicks at switching“); „Hoch klingt dichter“ war Erstbeurteilung |
 | 7.6 | Preset wechseln, Schwänze laufen weiter | A | Render im Kern: Hall-Schwanz läuft, Patch tauschen (a) Effekte aus, (b) andere Werte; Sprünge im Signal messen. **Paket 1: gibt es schon, Kern `testPresetChange` (Effekte aus, Effekte mit anderen Werten, Schwanz läuft weiter, Sprünge gemessen)** |
 | 7.7 | Effekte ausschalten, 50 ms, kein Knacken, Leerlauf ohne CPU | A | Kern `effects_tests` („Off = bypass“, Schalten), `sqn_cost_tests` (Kostenregel) |
-| 7.8 | Export mit Hall bis zum Ende | B | Schwanzlänge meldet Host `sqn_host_tests`. In Live: `run.py` stellt Reverb On per Parameter ein, spielt eine kurze Note, nimmt über die Resampling-Spur weiter auf, misst, dass der Schwanz nach dem Notenende da ist. Lives Export-Dialog selbst wird nicht bedient |
-| 7.9 | Effekt-Regler im Parameterfenster, Automation | B | Namen, Reihenfolge, Schalter: Host `sqn_host_tests` und `sqn_host_params_tests`. In Live: `device.params` prüfen und `clip.envelope` auf „Reverb Mix“, Aufnahme auf Knackser prüfen |
-| 7.10 | Live-Projekt mit Effekten speichern und laden | B | `run.py --save-reopen` erweitern: Effekt-Parameter setzen, speichern, neu öffnen, vergleichen. Altes Phase-1-Projekt: Kern `patch_test` (Archiv `core/tests/patch-archive`) |
-| 7.11 | Live-Tempo ändern, Delay folgt | B | Kern `effects_tests` (Tempo-Sync); in Live: `song.set` Tempo, Aufnahme, Echoabstand messen |
+| 7.8 | Export mit Hall bis zum Ende | D | **Paket 3 herabgestuft:** Lives Export-Dialog ist eine Oberfläche (und ein Dateidialog), die Live-API kann keinen Export starten. Geprüft wird der Teil davor, als „P2-7.8 (Teil)“ im Report ohne Auto-Eintrag: die dem Host gemeldete Schwanzlänge (Dev-Postfach, 10 s bei Hall plus Rückkopplung 0,9) und dass der Schwanz in Lives Wiedergabe bis zum Ende zu hören ist. Schwanzlänge im Host: `sqn_host_tests`. „Exportzeit ändert sich nicht“ und das Ende des Exports bleiben von Hand |
+| 7.9 | Effekt-Regler im Parameterfenster, Automation | A | **Paket 3:** Live `run.py` (`P2-7.9`) mit dem Rack „SQN Test FX VST3“ (`make_racks.py`): alle 19 Namen in Lives Liste, Schalter zeigen Off/On (Delay Sync: Free/Tempo), „Reverb Mix“ und „Delay Feedback“ per Hüllkurve automatisiert (Parameter folgt, Hall am Ende hörbar, kein Knacken). „Am Ende der Liste“ in Lives Liste nicht prüfbar (Live zeigt nur konfigurierte Regler): `sqn_host_params_tests` (`SQN_COVERS`, Reihenfolge und Namen gegen die eingefrorene Liste) |
+| 7.10 | Live-Projekt mit Effekten speichern und laden | D | **Paket 3 herabgestuft:** Set speichern, Live beenden und öffnen geht nur über Tastatursteuerung von Lives Dialogen (der Spike f2 ist zurückgestellt); die Live-API speichert nichts. Als „P2-7.10 (Teil)“ ohne Auto-Eintrag: Lives Spur-Kopie lädt den Plugin-Zustand in eine neue Instanz (derselbe Weg wie Speichern und Laden): Effekte, Schalter und umbenannter Regler kommen gleich an (34 Parameter verglichen). Altes Phase-1-Projekt: Kern `patch_test` (Archiv) |
+| 7.11 | Live-Tempo ändern, Delay folgt | A | Kern `effects_tests` (Tempo-Sync). **Paket 3:** Live `run.py` (`P2-7.11`): Delay 1/8 bei 120 BPM im Abstand 0,25 s, bei 60 BPM 0,5 s (gemessen aus der Aufnahme), Tempowechsel mitten im gehaltenen Ton ohne Knacken |
 | 7.12 | Standardwerte: kein Lautstärkesprung beim Einschalten | A | Render: Pegel (LUFS-Messung wie `sqn_levels`) mit und ohne Effekt bei Standardwerten, Grenzwert in dB. Ob die Werte „schön“ sind, hast Du entschieden **Paket 2: Hörmappe `sqn_fx_hoermappe` (ctest): LUFS-Sprung beim Einschalten höchstens 1 dB bei Standardwerten, Umschalten bei gehaltenem Akkord, Hallschwanz, Delay-Echo, kein NaN. Ob die Werte schön klingen, beurteilst Du mit den WAVs in `<build>/hoermappe-effekte/`.** |
 
 ### 8 Patch-Canvas
@@ -217,7 +217,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 11.4 | Undo/Redo des Schalters | A | UI „one undo step“; Kern `sqn_bypass_tests` („command with undo“) |
 | 11.5 | 800×500: Schalter sichtbar und treffbar | A | UI „in the header and in bounds at both sizes“; `collectSmallTargets` |
 | 11.6 | Canvas: Slot aus, Knoten abgeblendet, Kabel bleiben | A | UI `canvasTests` um einen Fall erweitern (Knoten `dimmed`, Kabelanzahl unverändert) **Paket 2: `canvasGapTests`: Slot aus → Knoten sichtbar abgeblendet (Kontrast zum Grund fällt unter 85 %), Kabelanzahl gleich, wieder an → wie vorher.** |
-| 11.7 | Live: „Slot 1 On“ automatisieren | B | Parameter-IDs 100–107: Host `sqn_host_tests`, `sqn_host_params_tests`. In Live: `run.py` Hüllkurve auf „Slot 1 On“, Aufnahme (Pegel springt ohne Knackser). „Schalten in der Oberfläche wird aufgenommen“: Host-Test mit Parameter-Listener |
+| 11.7 | Live: „Slot 1 On“ automatisieren | D | **Paket 3 herabgestuft:** Zweite Hälfte („Schalten in der Oberfläche wird als Automation aufgenommen“) ließ sich in Live nicht prüfen: Eine Bewegung, die das Plugin selbst meldet (Geste), schreibt Live bei Automation-Arm und Session-Record nicht in die Hüllkurve des Clips (ausprobiert). Als „P2-11.7 (Teil)“ ohne Auto-Eintrag: „Slot 1 On“ bis „Slot 8 On“ in Lives Liste, Anzeige Off/On, „Slot 2 On“ per Hüllkurve: Klang an, dann aus, mit Überblendung (kein Knacken). IDs 100–107: `sqn_host_params_tests` |
 | 11.8 | Speichern/Laden, kein Undo durch Parameter | A | Kern `sqn_bypass_tests` und `sqn_patch_tests` (Datei), Host `sqn_host_tests` (Zustandsrundlauf); UI „host parameter follows“ |
 | 11.9 | Logic (AU): Parameterliste, Automation | D | Namen und Reihenfolge prüft Host (AU wird geladen, A). Logic selbst lässt sich nicht fernsteuern |
 
@@ -231,7 +231,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 3.5–3.7 | Tippfehler, Fehler-ID, Hilfe-Ebene | A | UI „slot status marks“, Hilfe-Panel (UI), `sqn_markdown_tests` |
 | 3.8 | Cmd+Z geht an die Patch-Historie, Live verschiebt nichts | D | Routing im Editor: UI (Cmd+Z bleibt bei der Historie). „Live verschiebt nichts“ nur im Host |
 | 4.3 | Tooltips in Systemsprache | A | UI `languageTests` und Tooltip-Prüfung |
-| 5.7 | Regler umbenennen, Name in Lives Parameterliste | C | Braucht die Dev-Fernsteuerung im Plugin (Paket 3): Namen setzen, dann `device.params` in Live lesen |
+| 5.7 | Regler umbenennen, Name in Lives Parameterliste | A | UI `sqn_ui_tests` (`SQN_COVERS`: Doppelklick auf den Namen, Hostname folgt, leerer Name gibt „k1“). **Paket 3:** Live `run.py` (`P1-5.7`) über das Dev-Postfach (`rename`): Lives Liste zeigt „Cutoff“ statt „K1“, die aufgenommene Hüllkurve bleibt und läuft weiter, leerer Name gibt „K1“ zurück |
 | 6.1–6.2 | `heavy.sqnpatch` laden, höchstens 8 Stimmen | A | Host `sqn_host_tests` („schweres Patch begrenzt Stimmen“) und Kern `sqn_voices_tests`; Datei laden im Editor-Test ohne Dateidialog (Paket 2) **Paket 2: Host `P1-6.1–6.2` (10 Noten: Ausgabe gleich der mit den letzten 8) und UI (gelbe Meldung `SQN-P034`, höchstens 8 Stimmen).** |
 | 9.1–9.4 | Patch speichern/laden, kaputte Datei | A | Kern `sqn_patch_tests`, `sqn_error_catalog_tests` (SQN-F…), Fuzz-Korpus |
 | 7.1–7.4, 10.9 | Mono, Legato, Gleiten, Filterarten | A | Kern `sqn_voices_tests`, `sqn_sound_tests` |
@@ -240,7 +240,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 8.1–8.4, 8.7 | Arp, Skalenwechsel | A | Host `sqn_host_tests` (Arp mit Skalenwechsel über den Zustand) |
 | 8.5–8.6 | Transport gestoppt, interner Beat-Zähler | A | Host, UI `appTests` (Beat-Zähler) |
 | 9.6 | Zwei Instanzen, verschiedene Presets | A | Host-Test mit zwei Prozessoren im selben Prozess, getrennte Klänge **Paket 2: Host: zwei Instanzen gleichzeitig, abwechselnd gerechnet; jede klingt bitgleich wie allein, A ≠ B, gespeicherte Zustände verschieden.** |
-| 9.5 | Live-Set speichern und öffnen | B | `run.py --save-reopen` läuft schon für k1; um Name und Automation erweitern (Paket 3) |
+| 9.5 | Live-Set speichern und öffnen | B | `run.py --save-reopen` läuft für k1 (Tastatursteuerung von Lives Dialogen, Bedienungshilfen); um Name und Automation zu erweitern, fehlt noch die Absicherung gegen Fokus- und Dialogprobleme. Bleibt B (Paket 3 nicht gemacht, siehe Abschnitt 9) |
 | 11.2 | AU in Live: 3.1 und 3.5 | D | Echte Tastatur im Host (wie 3.1) |
 | Logic 12.13, 12.1, 12.4/12.6, 12.7, 12.11 | Logic: Prüfen, Laden, Tippen, Parameterreihenfolge, Speichern | D | Logic ist nicht fernsteuerbar. `auval` läuft im Zyklus (`cycle.sh`), die Parameterreihenfolge prüft der Host-Test für AU |
 | Hörtest 10.x | Hörmappe | D | Nur Gehör. Bleibt (und die Entscheidungen sind gefallen) |
@@ -342,7 +342,7 @@ Jedes Paket ist ein PR in sinnvoller Größe. Der Anteil „von Hand“ ist der 
 | 0 | Fehler 1.2 beheben | Leuchten Voll → Schwach → Voll, mit dem Test aus Paket 2 zusammen oder davor als Fix | S | unverändert |
 | 1 | **Zeilenkennung und Auto-Eintrag** (a) | `ROWCHECK`, `rows.json`, `auto_fill.py`, Testfenster „nur offene“, Zuordnung der 92 A-Zeilen, `test-all.sh` | M (Werkzeug S, Zuordnung M) | **57 von 149 (38 %)** |
 | 2 | **Lücken im Editor-Prozess und Render-Messungen** (e) | 18 B-Zeilen ohne Live; Effekt-Hörmappe | M | **39 (26 %)** |
-| 3 | **Live-Prüfungen** (b) und Dev-Postfach (f1) | 8 B-Zeilen in `run.py`, Racks erweitern, Postfach für 5.7 | M bis L | **30 (20 %)** |
+| 3 | **Live-Prüfungen** (b) und Dev-Postfach (f1) | 5 Zeilen in `run.py` (3.4, 3.7, 7.9, 7.11, P1 5.7), Rack-Bau, Postfach; 3 Zeilen herabgestuft | M bis L | **25 (17 %)** (Stand 22.12.: 25 D, 7 C, 1 B) |
 | 4 | **Bildergalerie** (d) | Aufnahme, Vergleich, HTML „nur Abweichungen“ | M bis L | **25 (17 %)**, davon 5 als „nur bei Abweichung ansehen“ |
 | 5 | **Testmodus Standalone** (c) | Skript, virtuelle MIDI-Quelle, Aufnahme und Messung | L | **23 (15 %)** |
 | 6 | **Fenster- und Tastatursonde** (f2, Spike) | 9.8, vielleicht 4.1, 4.3, P1 3.x, 3.8, 11.2 | M | **22 (15 %)**, bei Erfolg des Spikes bis zu **15 (10 %)** |
@@ -374,7 +374,7 @@ Die 22 Zeilen am Ende sind echte D-Zeilen: Hören (7.4, Hörtest), echte Monitor
   - **Nur** in leere Zellen oder Zellen mit `auto …`. Ein `ok`, `nok` oder jeder andere Wert von Dir und die Spalte „Notiz“ werden nie angefasst (Entscheidung 2). Gibt es einen Widerspruch (Du `ok`, Automatik `nok` oder umgekehrt), steht er als `DIFFERS` in der Ausgabe.
   - `auto ok` nur, wenn **alle** Abschnitte der Zeile gelaufen sind (bei den UI-Tests in beiden Sprachen) und **ohne** Fehler. Ein Testprogramm, das nicht lief (Live gesperrt, Entwickler-Build nur für 6.20, Abbruch), ergibt `auto: nicht gelaufen`, nie `auto ok`.
   - Schreiben ist atomar, mit demselben Zusammenführen wie das Testfenster, wenn jemand die Datei dazwischen ändert.
-- `tools/live-test/cycle.sh`: letzter Schritt „protocol entries“, standardmäßig an, `--no-protocol` schaltet ihn ab. Er läuft nur nach einem Bauen mit `ctest` (die Ergebnisse sind frisch, `build/product/rows` wird vorher geleert) und druckt die Zusammenfassung. Live-Ergebnisse gehen noch nicht in die Zeilen (kommt mit Paket 3, `run.py` kann dieselben Dateien schreiben).
+- `tools/live-test/cycle.sh`: letzter Schritt „protocol entries“, standardmäßig an, `--no-protocol` schaltet ihn ab. Er läuft nur nach einem Bauen mit `ctest` (die Ergebnisse sind frisch, `build/product/rows` wird vorher geleert) und druckt die Zusammenfassung. Live-Ergebnisse gehen seit Paket 3 in dieselben Dateien (Abschnitt 9).
 - Neue `ctest`-Prüfungen: `sqn_auto_fill_tests` (Regeln, Beispiele) und `sqn_row_ids` (jede Kennung in den Quellen gibt es in einem Protokoll, ein Tippfehler deckte sonst still nichts ab; das war schon der erste Fund: siehe unten).
 - **Fund beim Bauen:** Die Tabelle „10. Live-Marker“ im Protokoll hatte die Kopfzeile „Nr.“ (mit Punkt). `ProtocolFile` kannte nur „Nr“, darum fehlten 21 Zeilen (10.1 bis 10.20) im Testfenster. Behoben (beides gilt jetzt), mit Test.
 
@@ -416,3 +416,16 @@ Bitte lies bei diesen 8 zufällig gezogenen Zeilen den Erwartet-Text und den gen
 **Fund (eigener Fix-PR, nicht hier):** Schaltet man das Delay bei einem gehaltenen Ton ein, setzt das erste Echo hart nach 250 ms ein (Sprung 0,089 gegenüber 0,009 davor): Die Verzögerungsleitung wird nicht mit dem Einblenden gespeist. Hörbar als kleiner Knacks. Die Hörmappe meldet den Wert in `index.md` unter „Bekannte Befunde“, beurteilt ihn aber nicht.
 
 **Erstbeurteilung Effekte (Maxx, 22.12.2026, Hörmappe als HTML-Seite):** Chorus, Delay, Hall-Menge passen; Hall natürlich (7.4); Qualität Normal als Standard; kein Pegelsprung (7.12). Damit sind 7.1 und 7.12 ab jetzt Regression: `sqn_fx_hoermappe` und die Kern-Messungen schlagen an, wenn sich Pegel, Klicks oder Schwänze ändern. Neu hören erst, wenn ein Standardwert absichtlich geändert wird.
+
+## 9. Stand Paket 3: Live über `run.py` und Dev-Postfach (22.12.2026)
+
+**Gebaut** (Zweig `test/package-3`):
+
+- **Ergebnis je Zeile aus Live.** `tools/live-test/rowcover.py` ist das Python-Gegenstück zu `row_cover.h`: `SQN_COVERS ("P2-7.9")` am Zeilenanfang, `check (...)`, dieselben JSON-Zeilen in `build/product/rows/sqn_live_tests.jsonl`. `sqn_auto_fill` liest jetzt auch `*.py` (die Zeilennummer des Aufrufs ist die Kennung; der Name steht als Kommentar `# define SQN_ROWCOVER_NAME`). Eine Zeile ist nur `auto ok`, wenn ihre Prüfung lief und bestand: Lief Live nicht (Bildschirm gesperrt, kein Rack, kein Postfach), hat der Abschnitt keine Prüfung, und die Zeile steht auf `auto: nicht gelaufen`. Bricht eine Prüfung in der Mitte ab, zählt der ganze Abschnitt als nicht gelaufen (`SQN_COVERS_ABORT`), damit die schon bestandenen Prüfungen die Zeile nicht auf ok ziehen.
+- **Dev-Postfach (Entscheidung 4).** `src/plugin/DevMailbox.{h,cpp}`, nur mit `SQN_DEV_TOOLS`: Der 30-Hz-Zeitgeber des Prozessors fragt alle 200 ms `<Nutzerordner>/dev/commands/*.json` ab (nur wenn der Ordner existiert; `run.py` legt ihn an) und antwortet nach `dev/results/`. Nur Dateien, kein Socket. Befehle: `ping`, `state`, `clear_ignored`, `host_param`, `set_param`, `load_patch` (nur Dateien in `dev/` oder im Repository), `bind`, `bind_fx`, `unbind`, `rename`. Der Audio-Thread berührt es nicht; die einzige Verbindung ist der schon vorhandene Zähler für ignorierte Automation, den der Zeitgeber auswertet. `sqn_dev_tools_guard` kennt jetzt zwei Marker und verlangt mit der Option beide, ohne sie keinen. `sqn_ui_tests` (`devMailboxTests`) prüft die Befehle, die Dateiabfrage und die Meldung ignorierter Automation. Fund: Der Nutzerordner liegt auf dem Mac unter `~/Library/Klirrwerk/SQN` (JUCEs `userApplicationDataDirectory`), nicht unter „Application Support“, wie der Kommentar in `UserSettings.h` sagt.
+- **Rack mit Effekt-Reglern.** `tools/live-test/make_racks.py` baut aus Deinem Rack „SQN Test VST3“ das Rack „SQN Test FX VST3“ (daneben in der User Library): Die konfigurierte Parameterliste bekommt die 19 Effekt-Regler und „Slot 1 bis 8 On“ (VST3-ID = Hash der Host-ID, 31 Bit; an den IDs von m1, k1, xy_x, xy_y im gespeicherten Rack geprüft). Live nimmt die Datei an (34 Parameter in der LOM).
+- **Neue Operationen im Remote Script `SQN_Test`:** `clip.envelope_info`, `track.duplicate`, `song.set` mit `automation_arm` und `session_record`. `cycle.sh` baut das Rack vor dem Live-Schritt, hält den Bildschirm mit `caffeinate` wach und meldet „Live N nok, M skipped“.
+
+**Neu von B/C auf A:** 3.4, 3.7, 7.9, 7.11 (Phase 2) und 5.7 (Phase 1), Wie-Spalte siehe Tabelle. **Herabgestuft von B auf D** (mit dem Grund in der Tabelle; die prüfbaren Teile laufen als „(Teil)“ im Report, ohne Auto-Eintrag): 7.8 (Export-Dialog), 7.10 (Set-Datei und Neustart), 11.7 (Bedienung im Fenster als Automation aufnehmen). **Neue Zählung: 116 A, 1 B, 7 C, 25 D.** Übrig als B: Phase 1 9.5 (Set speichern und öffnen mit Name und Automation).
+
+**Zu 3.4:** Die Zeile bekommt Test und Live-Prüfung, bleibt aber bei Maxx' `nok` stehen (nur er ändert es). Das Dev-Postfach prüft die Meldung auf Prozessor-Ebene (Live hat das Plugin-Fenster nicht offen); den Text und die Stelle in der Statuszeile prüft `sqn_ui_tests`.

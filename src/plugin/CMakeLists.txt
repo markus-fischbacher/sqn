@@ -70,7 +70,7 @@ set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.
 set(SQN_DEV_DEFS "")
 set(SQN_DEV_LIBS "")
 if(SQN_DEV_TOOLS)
-    list(APPEND SQN_UI_SOURCES TestWindow.cpp)
+    list(APPEND SQN_UI_SOURCES TestWindow.cpp DevMailbox.cpp)
     set(SQN_DEV_DEFS SQN_DEV_TOOLS=1 "SQN_DEV_REPO_DIR=\"${PROJECT_SOURCE_DIR}\"")
     set(SQN_DEV_LIBS sqn_protocol_file)
 endif()

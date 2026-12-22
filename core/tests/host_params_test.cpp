@@ -8,6 +8,9 @@
 
 #include "sqn/effects.h"
 #include "sqn/host_params.h"
+#define SQN_ROWCOVER_NAME "sqn_host_params_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 using namespace sqn;
 
@@ -56,6 +59,9 @@ int main() {
         if (s.kind == HostParamKind::Effect) CHECK(s.index >= kFirstEffectSetting && s.index < kSettingCount && s.id.rfind("fx_", 0) == 0);
     }
     CHECK(macros == kNumMacros && knobs == kNumKnobs && morphs == kNumMorphs);
+    // Hand-test row 7.9 (the Live half is in tools/live-test/live_checks.py): the effect controls are at the end of the list, named
+    // "Chorus On" ... "Reverb Quality", followed by "Slot 1 On" ... "Slot 8 On" at the positions 100 to 107 of the host's list.
+    SQN_COVERS ("P2-7.9");
     // The effects (1.2.0) come after the morph positions (also appended at the end of the frozen list), all of them, in the order of Fx.
     // (the 8 slot switches come last)
     const size_t fxEnd = specs.size() - static_cast<size_t>(kNumSlots);
@@ -65,12 +71,15 @@ int main() {
         CHECK(s.kind == HostParamKind::Effect && s.index == static_cast<int>(settingOf(static_cast<Fx>(i))) && s.id == fxInfo(static_cast<Fx>(i)).hostId);
     }
     CHECK(specs.size() == 8 + 2 + 2 + 64 + 4 + 19 + 8);
+    CHECK(specs[fxEnd - kFxCount].defaultName == "Chorus On" && specs[fxEnd - 1].defaultName == "Reverb Quality");
+    SQN_COVERS_END();
     // The slot switches (slot bypass) are appended after the effects: "Slot 1 On" .. "Slot 8 On", by position.
     for (int i = 0; i < kNumSlots; ++i) {
         const HostParamSpec& s = specs[specs.size() - static_cast<size_t>(kNumSlots) + static_cast<size_t>(i)];
         CHECK(s.kind == HostParamKind::SlotOn && s.index == i && s.id == "slot" + std::to_string(i + 1) + "_on" && s.defaultName == "Slot " + std::to_string(i + 1) + " On");
     }
     CHECK(specs[specs.size() - kNumSlots - 1].id == "fx_reverb_qual");
+    CHECK(specs.size() - static_cast<size_t>(kNumSlots) == 99);  // 0-based: "Slot 1 On" is the 100th, "Slot 8 On" the 107th parameter
 
     // Fixed settings map linearly onto their range.
     CHECK(settingFromNorm(Setting::GlideTime, 0.0f) == settingInfo(Setting::GlideTime).min);

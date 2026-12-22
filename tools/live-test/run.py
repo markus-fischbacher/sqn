@@ -15,6 +15,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dev_mailbox  # noqa: E402
+import live_checks  # noqa: E402
+import rowcover  # noqa: E402
 import wav_analysis as wa  # noqa: E402
 from lt_client import Client, LiveError  # noqa: E402
 
@@ -36,7 +39,9 @@ MANUAL = [
     ("2.6, 2.7", "Pegel-/Lautheitsziele", "Hörentscheidung"),
     ("3.x", "Formeln tippen, Tastatur, Fehlermeldung, Hilfe", "Texteingabe im Plugin-Fenster"),
     ("4.x", "Referenz und Tooltips", "GUI"),
-    ("5.7, 5.8", "Regler umbenennen", "GUI; danach Namensliste mit `--list-params` prüfen"),
+    ("5.7 (Doppelklick im Fenster)", "Regler umbenennen", "Das Umbenennen in Lives Liste prüft der Effekt-Teil (P1-5.7, über das Dev-Postfach); der Doppelklick selbst ist `sqn_ui_tests`"),
+    ("P2-7.8, P2-7.10, P2-11.7 (Rest)", "Export-Dialog, Set speichern und Live neu starten, Bedienung im Fenster als Automation aufnehmen",
+     "Dialoge und Fenster; der Effekt-Teil meldet die prüfbaren Teile als „(Teil)“, die Zeilen bleiben ohne Auto-Eintrag"),
     ("6.x", "Schweres Patch laden", "Datei-Dialog im Plugin; kein Host-Weg"),
     ("7.1–7.4, 7.7, 7.8", "Mono/Legato/Glide, Stimmenzahl, Unison", "Einstellungen sind bewusst nicht automatisierbar, nur im Plugin"),
     ("7.5, 7.6", "Pitch-Bend", "Lives Skript-API kennt keine Pitch-Bend-Hüllkurve in Clips"),
@@ -67,6 +72,9 @@ class Report(object):
 
     def failed(self):
         return [r for r in self.rows if r[2] == "nok"]
+
+    def skipped(self):
+        return [r for r in self.rows if r[2] == "übersprungen"]
 
 
 def fmt_db(x):
@@ -114,9 +122,13 @@ class Runner(object):
 
     def find_rack(self, fmt):
         """Browser path of the saved rack for `fmt` in the user library, or None."""
-        want = RACKS[fmt].lower()
+        return self.find_rack_named(RACKS[fmt])
+
+    def find_rack_named(self, name):
+        """Browser path of the rack `name` in the user library, or None."""
+        want = name.lower()
         try:
-            hits = self.c.call("browser.search", {"category": "user_library", "query": RACKS[fmt], "under": RACK_UNDER,
+            hits = self.c.call("browser.search", {"category": "user_library", "query": name, "under": RACK_UNDER,
                                                   "limit": 20}, timeout=120)["items"]
         except LiveError:
             return None
@@ -253,7 +265,7 @@ class Runner(object):
                 values.append(c.call("device.param", self.dp(midi, parameter=target))["value"])
             return values
         s, wav, values = self._record(midi, rec, tag + "_automation", BEATS, during=poll)
-        falling = len(set(round(v, 3) for v in values)) >= 4 and values[-1] < values[0] - 0.2 * span
+        falling = live_checks.FxChecks.follows(values, rising=False)  # looks only until the clip loops (the poll can run past the take)
         h = s["rms_halves_db"]
         audible = h[0] - h[1] > 3.0
         rep.add("5.6", "Automation auf '%s' (Hüllkurve %s): Parameter folgt, Pegel fällt (%s)" % (target, env["mode"], tag),
@@ -351,6 +363,9 @@ def main(argv=None):
     ap.add_argument("--out", default=os.path.join(ROOT, "build", "live-test"))
     ap.add_argument("--save-reopen", action="store_true", help="also save the Set and reopen it (osascript, see README)")
     ap.add_argument("--list-params", action="store_true", help="print every parameter the LOM shows for the plugin, then exit")
+    ap.add_argument("--no-fx", action="store_true", help="skip the checks that need the effects rack and the dev mailbox (live_checks.py)")
+    ap.add_argument("--fx-only", default="", help="comma list of row names for the effects-rack checks, e.g. P2-7.9,P1-5.7 (default all)")
+    ap.add_argument("--rows-dir", default=None, help="where the per-row results go (default $SQN_ROWS_DIR or build/product/rows)")
     ap.add_argument("--connect-wait", type=float, default=0.0)
     args = ap.parse_args(argv)
     formats = [f.strip().upper() for f in args.formats.split(",") if f.strip()]
@@ -387,6 +402,7 @@ def main(argv=None):
     run_id = datetime.datetime.now().strftime("%H%M%S")
     rep = Report()
     runner = Runner(c, rep, out, run_id)
+    rowcover.start("sqn_live_tests", args.rows_dir or rowcover.default_rows_dir())
     saved = {"tempo": song["tempo"], "quantization": song["quantization"]}
     try:
         runner.cleanup()  # leftovers of a crashed run
@@ -397,6 +413,10 @@ def main(argv=None):
             runner.run_format(f, f, nr[0], nr[1], "5" if f == "VST3" else "11.2/5")
             if f != formats[-1]:
                 runner.cleanup()
+        if "VST3" in formats and not args.no_fx:
+            print("\n== Effekt-Rack und Dev-Postfach (VST3) ==")
+            runner.cleanup()
+            live_checks.FxChecks(runner, dev_mailbox.Mailbox(), [x for x in args.fx_only.split(',') if x]).run_all()
         if args.save_reopen:
             runner.save_reopen(formats[0])
     except Exception as exc:
@@ -415,7 +435,8 @@ def main(argv=None):
     path = os.path.join(out, "report.md")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(rep.markdown(header, extra))
-    print("\nReport: %s (%d nok)" % (path, len(rep.failed())))
+    rowcover.current().end()
+    print("\nReport: %s (%d nok, %d übersprungen)" % (path, len(rep.failed()), len(rep.skipped())))
     return 1 if rep.failed() else 0
 
 

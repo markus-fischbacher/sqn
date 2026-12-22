@@ -49,7 +49,8 @@ struct RowVerdict
 std::vector<std::string> rowIds (const std::vector<Row>& rows, const std::string& prefix);
 std::string prefixFromPath (const std::string& path);
 
-// Scans *.cpp below the roots for SQN_ROWCOVER_NAME and SQN_COVERS ("id", ...) lines.
+// Scans *.cpp and *.py (the Live checks, tools/live-test/rowcover.py) below the roots for SQN_ROWCOVER_NAME and SQN_COVERS ("id", ...) lines.
+// In a .py file the name is a comment: # define SQN_ROWCOVER_NAME "sqn_live_tests".
 std::vector<Occurrence> scanSources (const std::vector<std::string>& roots);
 // Reads every *.jsonl in the folder (a missing folder = no results).
 std::vector<ScopeResult> readResults (const std::string& dir);

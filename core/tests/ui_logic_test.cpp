@@ -96,6 +96,31 @@ void testUsedKnobs() {
     CHECK((usedKnobs(s.document()) == std::vector<int>{6}));
 }
 
+// What the simple view offers: only macros and an XY pad that change something.
+void testUsedMacrosAndXy() {
+    Session s{Document{}};
+    s.execute(AddSlot{0, -1, SlotDoc{0, "", Role::Amp, "0.5 * t"}});
+    CHECK(usedMacros(s.document()).empty() && !usesXyPad(s.document()));
+    const SlotId id = s.document().slots[0].id;
+    // read by a formula; "m9", "m0" and names that only contain m2 are not macros
+    s.execute(makeFormulaEdit(s.document(), id, "m3 * m8 + m9 + m0 + xm2"));
+    CHECK((usedMacros(s.document()) == std::vector<int>{2, 7}));
+    // a binding to a knob nothing reads changes nothing; once the knob is read it does
+    s.execute(makeFormulaEdit(s.document(), id, "0.5 * t"));
+    CHECK(s.execute(BindMacro{4, 1, 0.0f, 1.0f}).ok);
+    CHECK(usedMacros(s.document()).empty());
+    s.execute(makeFormulaEdit(s.document(), id, "k5 * t"));
+    CHECK((usedMacros(s.document()) == std::vector<int>{1}));
+    // an effect control driven by a macro counts
+    CHECK(s.execute(BindEffectMacro{0, 5, 0.0f, 1.0f}).ok);
+    CHECK((usedMacros(s.document()) == std::vector<int>{1, 5}));
+    // the XY pad: the position names count on their own, `xy` only with the four corners
+    s.execute(makeFormulaEdit(s.document(), id, "xy_x * t"));
+    CHECK(usesXyPad(s.document()));
+    s.execute(makeFormulaEdit(s.document(), id, "xy * t"));
+    CHECK(!usesXyPad(s.document()));
+}
+
 // SQN-P040: a warning when Amp reads nothing that changes after the release; never for a formula that can fall.
 void testAmpNoRelease() {
     auto warns = [](const char* amp) {
@@ -212,6 +237,7 @@ int main() {
     testTexts();
     testRange();
     testUsedKnobs();
+    testUsedMacrosAndXy();
     testPresets();
     testAmpNoRelease();
     testTemplates();

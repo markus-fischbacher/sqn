@@ -8,6 +8,7 @@
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
 #include "SidePanels.h"
+#include "SimpleView.h"
 #include "SlotPanel.h"
 #include "TemplatePicker.h"
 #include "ThemeDraw.h"
@@ -42,7 +43,7 @@ public:
 class HeaderButton : public juce::TextButton
 {
 public:
-    enum class Icon { Undo, Redo, Reference, Theme, Panic };
+    enum class Icon { Undo, Redo, Reference, Theme, Panic, View };
     explicit HeaderButton (Icon i) : icon (i) {}
     void setIconMode (bool on) { if (iconMode != on) { iconMode = on; repaint(); } }
     bool iconMode_() const { return iconMode; }
@@ -105,6 +106,20 @@ public:
     bool handleShortcut (const juce::KeyPress&);
     void undo();
     void redo();
+
+    // The two views of the same document (SPEC-oberflaeche section 2). The choice is a setting of the person (global, kept in
+    // settings.xml as "view"), never part of the patch or the host state; a new user starts in Simple.
+    enum class View { Simple, Expert };
+    View view() const { return currentView; }
+    void setView (View);  // shows it and remembers the choice
+    static View storedView();
+    // What storedView() returns when nothing is stored. The tests and the gallery of the expert view set Expert, in one place.
+    static void setDefaultViewForTests (View v) { defaultView() = v; }
+    ui::SimpleView* simpleView() { return simple.get(); }  // null in the expert view
+    juce::Button& viewButtonForTest() { return viewButton; }
+    ui::SettingControl& masterForTest() { return master; }
+    juce::Button& showExpertButtonForTest() { return showExpertButton; }
+    void showProblemInExpert();  // the status line's button in the simple view
 
     // For the smoke test (and nothing else): the parts of the UI, and an immediate refresh instead of the queued one.
     ui::SlotList& slotList() { return slots; }
@@ -203,6 +218,8 @@ private:
     void refreshStatus();
     void layoutSlots();
     void layoutFooter();
+    void applyView();
+    void updateViewButton();
     void applyZoom();
     void applyHeaderMode();
     void displayMaybeChanged();
@@ -233,7 +250,9 @@ private:
     juce::Label title, subtitle, status, cost;
     juce::TextButton presetButton, zoomButton, helpButton;
     ui::HeaderButton undoButton { ui::HeaderButton::Icon::Undo }, redoButton { ui::HeaderButton::Icon::Redo },
-        referenceButton { ui::HeaderButton::Icon::Reference }, themeButton { ui::HeaderButton::Icon::Theme }, panicButton { ui::HeaderButton::Icon::Panic };
+        referenceButton { ui::HeaderButton::Icon::Reference }, themeButton { ui::HeaderButton::Icon::Theme }, panicButton { ui::HeaderButton::Icon::Panic },
+        viewButton { ui::HeaderButton::Icon::View };
+    juce::TextButton showExpertButton;
     ui::GearButton settingsButton;
     ui::SettingControl master;
     ui::MeterBar meter;
@@ -253,6 +272,12 @@ private:
     std::unique_ptr<ui::TemplatePicker> picker;
     ui::CanvasView canvas;
     ViewTabs tabs { juce::TabbedButtonBar::TabsAtTop };
+
+    View currentView = View::Expert;
+    std::unique_ptr<ui::SimpleView> simple;  // built when the simple view is shown, gone in the expert view
+    juce::Viewport simplePort;               // scrolls it in a window too low for it
+    bool hasProblem = false;                 // the status line reports something the expert view can show
+    static View& defaultView() { static View v = View::Simple; return v; }
 
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<ui::HelpPanel> helpOverlay;

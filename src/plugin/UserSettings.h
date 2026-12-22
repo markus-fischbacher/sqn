@@ -1,5 +1,6 @@
 // Settings of the person, not of a patch: global for all instances and the standalone app, kept on disk in
-// <user data>/Klirrwerk/SQN/settings.xml (macOS: ~/Library/Application Support/Klirrwerk/SQN/). Message thread only.
+// <user data>/Klirrwerk/SQN/settings.xml (macOS: ~/Library/Klirrwerk/SQN/, JUCE's userApplicationDataDirectory; the developer-only dev mailbox uses its "dev" subfolder).
+// Message thread only.
 // SQN_USER_DIR overrides the folder (tests, screenshots: they must never touch the real one). Never written by the audio thread,
 // never read by the engine: it holds look and language only. No network, no telemetry.
 #pragma once

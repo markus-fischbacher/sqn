@@ -6403,8 +6403,8 @@ int main (int argc, char** argv)
     panicTests();
     gapTests (root);
 #if defined(SQN_DEV_TOOLS)
-    devMailboxTests (root);  // before the test window: a processor created while that window is open upsets the shutdown (a JUCE static order matter)
     testWindowTests();
+    devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)
 #endif
     std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

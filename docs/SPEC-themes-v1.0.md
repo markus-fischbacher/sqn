@@ -142,7 +142,7 @@ Die Wahl: Dropdown in der Kopfzeile (Live-Vorschau beim Überfahren ist optional
 
 ## 5. Benutzerordner und eigene Themes
 
-- **macOS:** `~/Library/Application Support/Klirrwerk/SQN/Themes/`. Der Ordner wird beim ersten Start angelegt und enthält eine Datei `README.txt` und `_vorlage.json` (Kopie von Neon Cyber zum Ändern).
+- **macOS:** `~/Library/Klirrwerk/SQN/Themes/`. Der Ordner wird beim ersten Start angelegt und enthält eine Datei `README.txt` und `_vorlage.json` (Kopie von Neon Cyber zum Ändern).
 - **Windows** (zurückgestellt): `%APPDATA%\Klirrwerk\SQN\Themes\`.
 - Dateien `*.json` direkt in diesem Ordner, nicht in Unterordnern. Höchstens 64 Dateien und 256 KB je Datei werden gelesen (alles darüber wird übersprungen). **Warum:** Eine zufällig abgelegte Riesendatei darf das Öffnen des Plugin-Fensters nicht verzögern.
 - **Änderungen sofort übernehmen** (Entscheidung `PLAN.md`): Der Theme-Manager prüft den Ordner im Abstand von etwa einer Sekunde, solange das Fenster sichtbar ist (Zeitstempel und Größe), und lädt geänderte Dateien neu. Während Du eine Datei speicherst, ist sie manchmal halb geschrieben; eine ungültige Datei bei einem Neuladen behält deshalb das bisher gültige Theme (Abschnitt 6), statt zum Fallback zu springen.
@@ -189,7 +189,7 @@ Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.20
 
 1. **Signalfarben:** Zuordnung wie in 3.1; Industrial bekommt Weiß als dritte Signalfarbe.
 2. **Knotenkopf und Kabelenden** je Theme wie in 3.5.
-3. **Ordnerort:** `~/Library/Application Support/Klirrwerk/SQN/Themes/`, derselbe Elternordner auch für Spracheinstellung und MIDI-Learn-Zuordnungen der App.
+3. **Ordnerort:** `~/Library/Klirrwerk/SQN/Themes/`, derselbe Elternordner auch für Spracheinstellung und MIDI-Learn-Zuordnungen der App.
 4. **Live-Vorschau** beim Überfahren der Theme-Auswahl: nicht in Phase 2.
 5. **Kontrastprüfung** warnt nur; die drei mitgelieferten Themes müssen sie in CI erfüllen.
 6. **Schriften:** nur die in den Mockups benutzten Schnitte bündeln (Tabelle in Abschnitt 7).
@@ -207,7 +207,7 @@ Was beim Bau anders oder genauer ist als im Entwurf, und warum:
 5. **Meldungen der Kennungen:** `SQN-T001` nennt die Zeile des JSON-Fehlers (Zeile 0 = Datei zu groß oder nicht lesbar). `SQN-T003` gilt auch für die doppelte `id` (Feld „id“). Fehlt ein ganzer Abschnitt, meldet `SQN-T004` jeden seiner Token einzeln.
 6. **Beim Start fehlende oder kaputte Datei:** Neon Cyber mit der Meldung der Datei (`SQN-T001`/`T002`/`T003`); die Wahl bleibt gespeichert. Während des Betriebs bleibt das bisher gültige Theme (auch wenn die Datei gelöscht wird), mit Meldung.
 7. **Meldungen mit Hilfe:** Die Statuszeile zeigt sie 12 Sekunden lang in der Warnfarbe mit dem Knopf „Hilfe“; das Menü der Theme-Auswahl listet alle Meldungen aller Themes unter „Hinweise zu Themes“, ein Klick zeigt sie erneut. Themes mit Meldungen tragen im Menü ein Warnzeichen.
-8. **Einstellungsdatei:** `~/Library/Application Support/Klirrwerk/SQN/settings.xml` (Schlüssel `theme`, `themeFile`, `glow`; Paket 4 hängt die Sprache an). Die Umgebungsvariable `SQN_USER_DIR` ersetzt den Ordner `Klirrwerk/SQN` (Tests, Screenshots).
+8. **Einstellungsdatei:** `~/Library/Klirrwerk/SQN/settings.xml` (Schlüssel `theme`, `themeFile`, `glow`; Paket 4 hängt die Sprache an). Die Umgebungsvariable `SQN_USER_DIR` ersetzt den Ordner `Klirrwerk/SQN` (Tests, Screenshots).
 9. **Schriften:** Die gebündelten Schriften haben keine Kursivschnitte; kursiver Text der Hilfeseiten erscheint aufrecht. `sizeBody` skaliert alle Schriftgrößen der Oberfläche (Grundgröße 12 = Faktor 1), `sizeLabel` bestimmt die Größe kleiner Beschriftungen.
 10. **Glow:** Der Zwischenspeicher (`GlowCache` in `src/plugin/ThemeDraw.h`) ist fertig und im Einsatz an Pegelanzeige und Clip-Lampe; der Aus-Schalter („Aus / Schwach / Voll“) steht im Theme-Menü. Kurven und Kabel (Pakete 7 und 8) benutzen dieselbe Klasse. Die Werte `halo` und `selection` und die Stil-Schalter `nodeHead`, `wireEnds`, `signalDots` sowie die Maße `curveWidth` und `wireWidth` sind geladen und geprüft, werden aber erst vom Canvas und der Kurvenanzeige gezeichnet (noch nichts zu zeichnen). Hintergrundmuster (`background`) und Warnstreifen (`decoration`) sind schon sichtbar.
 11. **Kopfzeile:** Der Theme-Knopf zeigt den Namen erst ab 1100 Punkten Breite, darunter nur „Theme“ (die Kopfzeile ist bei 800 Punkten voll; das kompakte Layout kommt in Paket 9).

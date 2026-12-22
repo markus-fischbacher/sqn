@@ -55,6 +55,8 @@ public:
     static juce::File defaultRecordFolder();
     void setRecordFolder (const juce::File&);
     void chooseRecordFolder();
+    // The folder dialog of chooseRecordFolder: it gets the current folder and calls `chosen` with the new one. Tests replace it.
+    std::function<void (const juce::File& current, std::function<void (const juce::File&)> chosen)> pickFolder;
     juce::File lastRecording() const { return lastFile; }
 
     // ---- tempo
@@ -166,6 +168,8 @@ public:
     juce::Rectangle<int> cardBounds() const { return card; }
     bool hasSelector() const { return selector != nullptr; }
     juce::TextButton& closeButton() { return closeBtn; }
+    juce::TextButton& chooseButton() { return chooseBtn; }                 // tests
+    juce::String folderShown() const { return folderLabel.getText(); }  // tests
     void mouseDown (const juce::MouseEvent& e) override { if (! card.contains (e.getPosition()) && onClose) onClose(); }
 
 private:

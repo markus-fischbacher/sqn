@@ -27,6 +27,7 @@ public:
     std::function<SlotInfo()> slotInfo;
     std::function<void()> onTouched;  // a key reached the field: the text may change (the text-change callback itself comes one message later)
     void setErrorRange (juce::Range<int> r);
+    juce::Range<int> errorMark() const { return errorRange; }  // tests: the characters the red underline runs under
     void applyTexts();
     bool keyPressed (const juce::KeyPress&) override;
     void resized() override;

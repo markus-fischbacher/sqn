@@ -116,6 +116,9 @@ public:
     void refreshNow() { cancelPendingUpdate(); handleAsyncUpdate(); }
     juce::PopupMenu buildPresetMenu();
     void applyPresetChoice (int menuId);
+    // What "load from file" and "save to file" do with the file the dialog returned (tests call them without a dialog).
+    void loadPatchFile (const juce::File&);
+    void savePatchFile (juce::File);
     juce::PopupMenu buildReferenceMenu();
     std::string referenceChoiceFile (int menuId) const;  // "reference/clamp.md"
     static bool hasHelpPage (const std::string& file);  // embedded, in the UI language

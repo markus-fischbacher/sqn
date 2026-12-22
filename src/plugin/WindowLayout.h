@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace ui::win
 {
@@ -62,5 +63,45 @@ inline bool sizeFromString (const std::string& s, int& w, int& h)
     w = a;
     h = b;
     return true;
+}
+
+// A window rectangle in points (position and size), without a JUCE type.
+struct Box
+{
+    int x = 0, y = 0, w = 0, h = 0;
+    int right() const { return x + w; }
+    int bottom() const { return y + h; }
+    bool operator== (const Box& o) const { return x == o.x && y == o.y && w == o.w && h == o.h; }
+};
+
+// Where a stored window ends up when the displays are not the ones it was saved on (standalone app, SPEC-oberflaeche section 8): on the display
+// it overlaps most (the nearest one when it overlaps none, e.g. its monitor was unplugged), never larger than that display, never below the minimum
+// size (`minW` x `minH`, the minimum at the current zoom plus the window frame), and completely inside its user area (not under the menu bar or Dock).
+inline Box keepOnDisplays (Box b, const std::vector<Box>& areas, int minW, int minH)
+{
+    if (areas.empty())
+        return b;
+    const Box* best = &areas.front();
+    long bestOverlap = -1;
+    long bestDist = 0;
+    for (const auto& a : areas)
+    {
+        const long ox = std::max (0, std::min (b.right(), a.right()) - std::max (b.x, a.x));
+        const long oy = std::max (0, std::min (b.bottom(), a.bottom()) - std::max (b.y, a.y));
+        const long overlap = ox * oy;
+        const long dx = (b.x + b.w / 2) - (a.x + a.w / 2), dy = (b.y + b.h / 2) - (a.y + a.h / 2);
+        const long dist = dx * dx + dy * dy;
+        if (overlap > bestOverlap || (overlap == bestOverlap && overlap == 0 && dist < bestDist))
+        {
+            best = &a;
+            bestOverlap = overlap;
+            bestDist = dist;
+        }
+    }
+    b.w = std::max (minW, std::min (b.w, best->w));
+    b.h = std::max (minH, std::min (b.h, best->h));
+    b.x = std::max (best->x, std::min (b.x, best->right() - b.w));
+    b.y = std::max (best->y, std::min (b.y, best->bottom() - b.h));
+    return b;
 }
 }

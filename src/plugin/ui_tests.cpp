@@ -2251,7 +2251,7 @@ void curveLiveTests()
     for (int i = 0; i < 7; ++i)
         CHECK (view (i).markers().empty() && view (i).liveGlow() == 0.0f);
 
-    SQN_COVERS ("P2-10.9");
+    SQN_COVERS ("P2-10.9", "P2-10.1");
     // ---- a held note: the dot sits at the voice's own time (t seconds = t * 2 beats at the example tempo) on the curve, at the curve's value there
     noteOn (57);
     run (24);  // 6144 samples = 0.128 s
@@ -2312,7 +2312,7 @@ void curveLiveTests()
         view (i).setClockForTests (-1.0);
     tickAll();
 
-    SQN_COVERS ("P2-10.2", "P2-10.11");
+    SQN_COVERS ("P2-10.2", "P2-10.11", "P2-10.1");
     // ---- long held: the live line goes on past the preview's release point (no more waiting at beat 3); at the right edge it scrolls
     run (400);  // 2.1 s = 4.2 beats
     tickAll();
@@ -3758,6 +3758,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             ed.refreshNow();
         }
 
+        SQN_COVERS ("P1-6.1–6.2");
         // ---- 6.x cost rule: the real heavy test patch, and a patch that is too expensive
         {
             std::ifstream in (root.getChildFile ("presets/test/heavy.sqnpatch").getFullPathName().toStdString(), std::ios::binary);
@@ -4961,6 +4962,992 @@ void appTests()
     ui::UserSettings::set ("midi_learn", "");
     ui::UserSettings::set ("record_folder", "");
 }
+
+// ======================================================================================================================================
+// Package 2 of docs/PLAN-testautomatik.md: rows that used to be hand-only because they needed "a person at the mouse and the keyboard".
+// Everything here runs in-process: real key and mouse events go through the same functions JUCE's window peer calls.
+// ======================================================================================================================================
+juce::MouseEvent makeMouseEvent (juce::Component& c, juce::Point<float> pos, bool leftButton = true)
+{
+    const auto now = juce::Time::getCurrentTime();
+    return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), pos, leftButton ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier) : juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, pos, now, 1, false);
+}
+
+void collectNoWheel (juce::Component& c, std::vector<ui::NoWheelComboBox*>& out)
+{
+    if (auto* n = dynamic_cast<ui::NoWheelComboBox*> (&c))
+        out.push_back (n);
+    for (auto* k : c.getChildren())
+        collectNoWheel (*k, out);
+}
+
+void loadFactoryPreset (SqnProcessor& proc, const char* id)
+{
+    for (const auto& p : sqn::builtinPresets())
+        if (std::string (p.id) == id)
+            CHECK (proc.execute (sqn::makeSetPatch (p.doc)).ok);
+}
+
+// 1.3: theme and glow survive closing and opening the window (and a restart: the global state is read from the settings again).
+void persistenceTests()
+{
+    SQN_COVERS ("P2-1.3");
+    const char* const ids[] = { "neon-cyber", "industrial", "oszilloskop" };
+    for (int t = 0; t < 3; ++t)
+        for (int g = 0; g < 3; ++g)
+        {
+            SqnProcessor proc;
+            proc.prepareToPlay (48000.0, 256);
+            {
+                std::unique_ptr<juce::AudioProcessorEditor> first (openEditor (proc));
+                auto& ed = static_cast<SqnEditor&> (*first);
+                ed.applyThemeChoice (1000 + t);
+                ed.applyThemeChoice (2000 + g);
+            }  // the window is closed
+            ui::glowSetting() = (g + 1) % 3;  // what a fresh process would not have: the in-memory value is gone, only settings.xml is left
+            SqnProcessor proc2;                // "Live neu starten": a new instance and a new editor
+            proc2.prepareToPlay (48000.0, 256);
+            std::unique_ptr<juce::AudioProcessorEditor> second (openEditor (proc2));
+            auto& ed = static_cast<SqnEditor&> (*second);
+            auto& tm = ed.themeManager();
+            CHECKM (tm.activeKey() == ids[t] && ui::theme().id == ids[t], "theme %d glow %d: theme after reopening is '%s'", t, g, tm.activeKey().c_str());
+            CHECKM (tm.glow() == g && ui::glowSetting() == g, "theme %d glow %d: glow after reopening is %d", t, g, tm.glow());
+            CHECK (ui::UserSettings::get ("theme") == ids[t] && ui::UserSettings::get ("glow") == juce::String (g));
+            int tickedTheme = -1, tickedGlow = -1;
+            const auto menu = ed.buildThemeMenu();
+            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            {
+                if (it.getItem().isTicked && it.getItem().itemID >= 1000 && it.getItem().itemID < 2000)
+                    tickedTheme = it.getItem().itemID - 1000;
+                if (it.getItem().subMenu != nullptr)
+                    for (juce::PopupMenu::MenuItemIterator sub (*it.getItem().subMenu); sub.next();)
+                    {
+                        if (sub.getItem().isTicked && sub.getItem().itemID >= 1000 && sub.getItem().itemID < 2000)
+                            tickedTheme = sub.getItem().itemID - 1000;
+                        if (sub.getItem().isTicked && sub.getItem().itemID >= 2000 && sub.getItem().itemID <= 2002)
+                            tickedGlow = sub.getItem().itemID - 2000;
+                    }
+            }
+            CHECKM (tickedTheme == t && tickedGlow == g, "theme %d glow %d: menu ticks theme %d and glow %d", t, g, tickedTheme, tickedGlow);
+            CHECK (ui::glowStrength() == ui::theme().glowStrength * (g == 0 ? 0.0f : g == 1 ? 0.5f : 1.0f));
+        }
+    ui::UserSettings::set ("theme", "neon-cyber");
+    ui::UserSettings::set ("glow", "2");
+    SQN_COVERS_END ();
+}
+
+// 5.1, 5.2: the wheel over a selection box scrolls the window and changes nothing; clicking and choosing still works.
+void comboTests()
+{
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    loadFactoryPreset (proc, "arp");  // five slots: more than one screen at 800x500
+    ed.setSize (800, 500);
+    ed.showTab (0);
+    ed.refreshNow();
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (50);
+    auto& sv = ed.slotViewport();
+    std::vector<ui::NoWheelComboBox*> boxes;
+    collectNoWheel (ed, boxes);
+    juce::Component content;  // control: an ordinary combo box does change on the wheel (so "does not change" below means something)
+    juce::ComboBox plain;
+    plain.addItem ("a", 1);
+    plain.addItem ("b", 2);
+    plain.addItem ("c", 3);
+    plain.setSelectedId (2, juce::dontSendNotification);
+    plain.setScrollWheelEnabled (true);  // this JUCE version has it off by default; the boxes below get it on, so only their own override can stop the wheel
+    for (auto* b : boxes)
+        b->setScrollWheelEnabled (true);
+    content.addAndMakeVisible (plain);
+    plain.setBounds (0, 0, 100, 24);
+    juce::MouseWheelDetails wheel;
+    wheel.deltaY = -0.5f;
+    wheel.isReversed = false;
+    wheel.isSmooth = false;
+    wheel.isInertial = false;
+
+    SQN_COVERS ("P2-5.1");
+    plain.mouseWheelMove (makeMouseEvent (plain, { 10, 10 }), wheel);
+    CHECK (plain.getSelectedId() != 2);
+    CHECKM (boxes.size() >= 10, "%d selection boxes found", static_cast<int> (boxes.size()));
+    CHECK (sv.getMaximumVisibleHeight() < sv.getViewedComponent()->getHeight());  // there is something to scroll
+    const std::string before = proc.session().save();
+    int visibleBoxes = 0, changed = 0, scrolled = 0, inList = 0;
+    for (auto* b : boxes)
+    {
+        if (! b->isShowing())
+            continue;
+        ++visibleBoxes;
+        const bool inSlotList = sv.getViewedComponent()->isParentOf (b);
+        inList += inSlotList;
+        sv.setViewPosition (0, 0);
+        const int sel = b->getSelectedId();
+        const int y0 = sv.getViewPositionY();
+        b->mouseWheelMove (makeMouseEvent (*b, { 10, 6 }), wheel);
+        changed += b->getSelectedId() != sel;
+        scrolled += inSlotList && sv.getViewPositionY() > y0;
+    }
+    CHECKM (visibleBoxes >= 3 && changed == 0, "%d visible boxes, %d changed their selection on the wheel", visibleBoxes, changed);
+    CHECKM (inList >= 3 && scrolled == inList, "the wheel scrolled the slot list over %d of %d boxes in it", scrolled, inList);
+    CHECK (proc.session().save() == before);  // the patch did not change
+    sv.setViewPosition (0, 0);
+
+    SQN_COVERS ("P2-5.2");
+    // Click: the list opens with the entries; choosing one changes the patch (one undo step) and the box shows it.
+    ui::NoWheelComboBox* role = nullptr;
+    for (auto* b : boxes)
+        if (b->isShowing() && b->getNumItems() >= 5)
+        {
+            role = b;
+            break;
+        }
+    CHECK (role != nullptr);
+    if (role != nullptr)
+    {
+        const int depth = static_cast<int> (proc.session().undoDepth());
+        const int cur = role->getSelectedId();
+        int other = -1;
+        for (int i = 0; i < role->getNumItems(); ++i)
+            if (role->getItemId (i) != cur && role->getItemText (i).isNotEmpty())
+            {
+                other = role->getItemId (i);
+                break;
+            }
+        role->showPopup();
+        CHECK (role->isPopupActive());  // (a test process is not the foreground application: the system closes the list soon after)
+        juce::PopupMenu::dismissAllActiveMenus();
+        pump (50);
+        CHECK (! role->isPopupActive());
+        CHECK (other > 0);
+        role->setSelectedId (other, juce::sendNotificationSync);  // what the popup does when a row is chosen
+        ed.refreshNow();
+        CHECK (role->getSelectedId() == other);
+        CHECK (proc.session().save() != before && static_cast<int> (proc.session().undoDepth()) == depth + 1);
+        ed.undo();
+        ed.refreshNow();
+        CHECK (proc.session().save() == before && role->getSelectedId() == cur);
+    }
+    SQN_COVERS_END ();
+    ed.removeFromDesktop();
+}
+
+// 6.18, 6.19: the about text and the language switch in the standalone app.
+void aboutAndLanguageTests()
+{
+    ui::setLangEnvIgnoredForTests (true);
+    ui::UserSettings::set ("language", "de");
+    SqnProcessor proc;
+    proc.setAppMode (true);
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.applySettingsChoice (1);
+
+    SQN_COVERS ("P2-6.18");
+    {
+        const auto menu = ed.buildSettingsMenu();
+        bool hasAbout = false;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            hasAbout = hasAbout || (it.getItem().itemID == 15 && it.getItem().text == ui::tr (ui::Text::app_menu_about));
+        CHECK (hasAbout);
+        for (int lang = 1; lang <= 2; ++lang)
+        {
+            ed.applySettingsChoice (lang);
+            const auto t = SqnEditor::aboutText();
+            CHECK (t.contains ("Sine Qua Non"));
+            CHECK (t.containsIgnoreCase (lang == 1 ? "Formel-Synthesizer" : "formula synthesizer"));
+            CHECK (t.contains ("Version ") && t.containsIgnoreCase ("commit "));
+            CHECK (! t.contains ("{") && ! t.contains ("}"));
+            // a version number like 0.1.0 and a commit that is a short hash (or "unknown" outside a git checkout)
+            const auto afterVersion = t.fromFirstOccurrenceOf ("Version ", false, false).upToFirstOccurrenceOf (" ", false, false);
+            CHECKM (afterVersion.containsOnly ("0123456789.") && afterVersion.contains ("."), "version '%s'", afterVersion.toRawUTF8());
+            const auto commit = t.fromFirstOccurrenceOf ("ommit ", false, false).upToFirstOccurrenceOf (")", false, false);
+            CHECKM (commit == "unknown" || (commit.length() >= 7 && commit.containsOnly ("0123456789abcdef")), "commit '%s'", commit.toRawUTF8());
+            CHECK (t.contains ("https://github.com/markus-fischbacher/sqn"));
+            CHECK (t.contains ("AGPL-3.0"));
+        }
+    }
+
+    SQN_COVERS ("P2-6.19");
+    {
+        auto* bar = ed.appBar();
+        auto* keys = ed.appKeyboard();
+        CHECK (bar != nullptr && keys != nullptr);
+        if (bar != nullptr && keys != nullptr)
+        {
+            struct Snap
+            {
+                juce::String tap, audio, sustain, computer, menuFirst, menuAudio, preset;
+            };
+            auto snap = [&]
+            {
+                Snap s;
+                s.tap = bar->tapButton().getButtonText();
+                s.audio = bar->audioButton().getButtonText();
+                s.sustain = keys->sustainButton().getButtonText();
+                s.computer = keys->computerToggle().getButtonText();
+                const auto menu = ed.buildSettingsMenu();
+                for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+                {
+                    if (it.getItem().itemID == 10)
+                        s.menuAudio = it.getItem().text;
+                    if (it.getItem().itemID == 1)
+                        s.menuFirst = it.getItem().text;
+                }
+                return s;
+            };
+            ed.applySettingsChoice (1);
+            const auto de = snap();
+            ed.applySettingsChoice (2);
+            const auto en = snap();
+            CHECK (en.tap == ui::tr (ui::Text::app_tap) && en.sustain == ui::tr (ui::Text::app_keys_sustain) && en.computer == ui::tr (ui::Text::app_keys_computer));
+            CHECK (en.menuAudio == ui::tr (ui::Text::app_menu_audio) && en.menuFirst == ui::tr (ui::Text::settings_language_de));
+            CHECKM (en.tap != de.tap || en.sustain != de.sustain || en.computer != de.computer, "the bar and the keyboard have different texts in both languages");
+            CHECK (en.sustain != de.sustain && en.computer != de.computer && en.menuAudio != de.menuAudio);
+            CHECK (en.tap.isNotEmpty() && en.sustain.isNotEmpty());
+            ed.openAudioSettings();
+            if (auto* panel = ed.audioSettings())
+            {
+                CHECK (panel->closeButton().getButtonText() == ui::tr (ui::Text::app_settings_close));
+                ed.applySettingsChoice (1);  // the open panel follows at once
+                CHECK (panel->closeButton().getButtonText() == ui::tr (ui::Text::app_settings_close) && sqn::Lang::De == ui::lang());
+                ed.closeAudioSettings();
+            }
+            // the file dialogs read their title when they open: it is the language of that moment
+            ed.applySettingsChoice (2);
+            CHECK (ui::tr (ui::Text::file_load_title) != juce::String());
+            ed.applySettingsChoice (1);
+            const auto deDialog = ui::tr (ui::Text::file_load_title);
+            ed.applySettingsChoice (2);
+            CHECK (ui::tr (ui::Text::file_load_title) != deDialog);
+        }
+    }
+    SQN_COVERS_END ();
+    ed.applySettingsChoice (3);
+    ui::UserSettings::set ("language", "system");
+    ui::setLangEnvIgnoredForTests (false);
+}
+
+// 6.6, 6.24: the keyboard focus decides who gets a key. The keys go through the window peer, like the operating system delivers them.
+void keyFocusTests()
+{
+    SqnProcessor proc;
+    proc.setAppMode (true);
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    setAmpFormula (proc, "1");
+    ed.setSize (960, 600);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (100);
+    auto* peer = ed.getPeer();
+    CHECK (peer != nullptr);
+    if (peer == nullptr)
+        return;
+    auto& keys = *ed.appKeyboard();
+    keys.isDown = [] (int) { return true; };
+    auto& field = ed.slotList().row (0)->formulaField();
+    const auto formulaBefore = field.getText();
+    const juce::KeyPress a ('a', juce::ModifierKeys(), 'a'), esc (juce::KeyPress::escapeKey);
+
+    SQN_COVERS ("P2-6.6");
+    field.grabKeyboardFocus();
+    pump (50);
+    const bool focused = juce::Component::getCurrentlyFocusedComponent() == &field;
+    CHECKM (focused, "the formula field has the keyboard focus in the test window");
+    if (focused)
+    {
+        for (const char c : { 'a', 's', 'd' })
+            CHECK (peer->handleKeyPress (juce::KeyPress (c, juce::ModifierKeys(), c)));  // the field takes the key
+        CHECK (field.getText() == "asd" + formulaBefore || field.getText().contains ("asd"));  // letters appear
+        for (int n = 55; n < 75; ++n)
+            CHECK (! keys.state().isNoteOn (1, n));
+        pump (50);
+        CHECK (runBlocks (proc, 40, 10) < 1.0e-4f);  // and nothing sounds
+        // a click on the background takes the focus away; the keys play again
+        ed.grabKeyboardFocus();
+        pump (50);
+        CHECK (juce::Component::getCurrentlyFocusedComponent() == &ed);
+        CHECK (peer->handleKeyPress (a));
+        CHECK (keys.state().isNoteOn (1, 60));
+        pump (60);
+        CHECK (runBlocks (proc, 60, 20) > 0.001f);
+        keys.keyUp ('a');
+        peer->handleKeyUpOrDown (false);
+        ed.panicButtonForTest().onClick();
+        pump (60);
+        runBlocks (proc, 60);
+    }
+
+    SQN_COVERS ("P2-6.24");
+    field.grabKeyboardFocus();
+    pump (50);
+    if (juce::Component::getCurrentlyFocusedComponent() == &field)
+    {
+        CHECK (keys.keyDown ('a') && keys.state().isNoteOn (1, 60));
+        keys.setSustain (true);
+        pump (60);
+        CHECK (runBlocks (proc, 60, 20) > 0.001f);
+        peer->handleKeyPress (esc);  // in the field: Esc is the field's key
+        pump (60);
+        CHECK (keys.state().isNoteOn (1, 60) && keys.sustain());
+        CHECK (runBlocks (proc, 60, 20) > 0.001f);  // no panic: still sounding
+        CHECK (! ed.keyPressed (esc) || juce::Component::getCurrentlyFocusedComponent() == nullptr);  // the editor itself refuses while a field has the focus
+        CHECK (keys.state().isNoteOn (1, 60));
+        // after a click outside the field: Esc is Panic
+        ed.grabKeyboardFocus();
+        pump (50);
+        CHECK (peer->handleKeyPress (esc));
+        CHECK (! keys.state().isNoteOn (1, 60) && ! keys.sustain());
+        pump (60);
+        runBlocks (proc, 40);
+        CHECK (runBlocks (proc, 100) < 1.0e-4f);
+        keys.keyUp ('a');
+    }
+    else
+        CHECKM (false, "the formula field has the keyboard focus in the test window");
+    SQN_COVERS_END ();
+    ed.removeFromDesktop();
+}
+
+// 9.13: where a stored window ends up when the displays are not the same any more (the rule the standalone app uses).
+void displayTests()
+{
+    SQN_COVERS ("P2-9.13");
+    using ui::win::Box;
+    const Box left { 0, 25, 1920, 1055 }, right { 1920, 25, 1920, 1055 };  // user areas: below the menu bar
+    const int minW = 800, minH = 540;
+    // still on a present display: nothing changes
+    const std::vector<Box> both { left, right };
+    CHECK ((ui::win::keepOnDisplays (Box { 2100, 100, 1000, 700 }, both, minW, minH) == Box { 2100, 100, 1000, 700 }));
+    CHECK ((ui::win::keepOnDisplays (Box { 100, 100, 960, 640 }, both, minW, minH) == Box { 100, 100, 960, 640 }));
+    // the right monitor was unplugged: the window lies completely on the remaining one, with its size
+    {
+        const auto b = ui::win::keepOnDisplays ({ 2100, 100, 1000, 700 }, { left }, minW, minH);
+        CHECK (b.w == 1000 && b.h == 700 && b.x >= left.x && b.right() <= left.right() && b.y >= left.y && b.bottom() <= left.bottom());
+    }
+    // a monitor far away, and one above the user area (under the menu bar)
+    {
+        const auto b = ui::win::keepOnDisplays ({ 9000, -4000, 1000, 700 }, { left }, minW, minH);
+        CHECK (b.x >= left.x && b.right() <= left.right() && b.y >= left.y && b.bottom() <= left.bottom());
+        const auto c = ui::win::keepOnDisplays ({ 100, 0, 1000, 700 }, { left }, minW, minH);
+        CHECK (c.y == 25 && c.x == 100);
+    }
+    // larger than the display: it shrinks to it
+    {
+        const auto b = ui::win::keepOnDisplays ({ -300, -300, 3000, 2000 }, { left }, minW, minH);
+        CHECK (b == left);
+    }
+    // half off the edge: pulled in; the display with the larger share wins
+    {
+        const auto b = ui::win::keepOnDisplays ({ 1600, 100, 1000, 700 }, { left, right }, minW, minH);  // 320 points on the left, 680 on the right
+        CHECK (b.x >= right.x && b.right() <= right.right() && b.w == 1000);
+    }
+    // never below the minimum, also when the display is smaller than it
+    CHECK (ui::win::keepOnDisplays ({ 10, 40, 300, 200 }, { left }, minW, minH).w == minW && ui::win::keepOnDisplays ({ 10, 40, 300, 200 }, { left }, minW, minH).h == minH);
+    // no displays known: unchanged
+    CHECK ((ui::win::keepOnDisplays (Box { 5, 5, 900, 600 }, {}, minW, minH) == Box { 5, 5, 900, 600 }));
+    // many layouts: the result is always on one display
+    for (int x = -3000; x <= 6000; x += 700)
+        for (int y = -2000; y <= 3000; y += 600)
+            for (const auto& areas : { std::vector<Box> { left }, std::vector<Box> { left, right }, std::vector<Box> { right } })
+            {
+                const auto b = ui::win::keepOnDisplays ({ x, y, 1100, 720 }, areas, minW, minH);
+                bool inside = false;
+                for (const auto& a : areas)
+                    inside = inside || (b.x >= a.x && b.y >= a.y && b.right() <= a.right() && b.bottom() <= a.bottom());
+                CHECKM (inside && b.w == 1100 && b.h == 720, "window at %d,%d ends at %d,%d %dx%d", x, y, b.x, b.y, b.w, b.h);
+            }
+    SQN_COVERS_END ();
+}
+
+// Pixels of `img` within `tol` (sum of the colour channel differences) of `c`.
+bool nearColour (juce::Colour p, juce::Colour c, int tol)
+{
+    return std::abs (static_cast<int> (p.getRed()) - c.getRed()) + std::abs (static_cast<int> (p.getGreen()) - c.getGreen()) + std::abs (static_cast<int> (p.getBlue()) - c.getBlue()) <= tol;
+}
+
+// 8.1, 8.10, 8.14, 11.6: the canvas.
+void canvasGapTests()
+{
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    auto& cv = ed.canvasView();
+    loadFactoryPreset (proc, "kick");
+    ed.setSize (960, 600);
+    ed.showTab (kTabCanvas);
+    ed.refreshNow();
+    cv.fitAll();
+
+    SQN_COVERS ("P2-8.1");
+    {
+        float slotLeft = 1.0e9f, slotRight = -1.0e9f, slotTop = 1.0e9f, slotBottom = -1.0e9f, lastX = -1.0e9f;
+        int slotNodes = 0, macros = 0;
+        float macroBottom = -1.0e9f, xyTop = 1.0e9f, outLeft = 1.0e9f;
+        for (const auto& n : cv.graph().nodes)
+        {
+            const auto r = cv.nodeRect (n.kind, n.id);
+            if (n.kind == sqn::CanvasKind::Slot)
+            {
+                ++slotNodes;
+                CHECK (r.getX() > lastX);  // left to right in the order of the slot numbers
+                lastX = r.getX();
+                slotLeft = std::min (slotLeft, r.getX());
+                slotRight = std::max (slotRight, r.getRight());
+                slotTop = std::min (slotTop, r.getY());
+                slotBottom = std::max (slotBottom, r.getBottom());
+            }
+        }
+        for (const auto& n : cv.graph().nodes)
+        {
+            const auto r = cv.nodeRect (n.kind, n.id);
+            if (n.kind == sqn::CanvasKind::Macro)
+                ++macros, macroBottom = std::max (macroBottom, r.getBottom());
+            if (n.kind == sqn::CanvasKind::Xy)
+                xyTop = std::min (xyTop, r.getY());
+            if (n.kind == sqn::CanvasKind::Output)
+                outLeft = std::min (outLeft, r.getX());
+        }
+        CHECK (slotNodes == static_cast<int> (session.document().slots.size()) && slotNodes >= 4);
+        CHECKM (macros == 8 && macroBottom <= slotTop + 1.0f, "macros: %d, bottom %.0f, slots top %.0f (macros on top)", macros, macroBottom, slotTop);
+        CHECKM (xyTop >= slotBottom - 1.0f, "XY pad top %.0f below the slots' bottom %.0f", xyTop, slotBottom);
+        CHECKM (outLeft >= slotRight - 1.0f, "output left %.0f right of the slots' right edge %.0f", outLeft, slotRight);
+
+        // the legend (top right) shows the three signal types by line style and port shape, not only by colour (in every theme)
+        for (int th = 0; th < 3; ++th)
+        {
+        ed.applyThemeChoice (1000 + th);
+        ed.refreshNow();
+        const auto img = cv.createComponentSnapshot (cv.getLocalBounds(), false, 1.0f);
+        const juce::Colour colours[3] = { ui::col::signalAudio(), ui::col::signalPitch(), ui::col::signalControl() };
+        const char* const names[3] = { "audio", "pitch", "control" };
+        CHECK (colours[0] != colours[1] && colours[1] != colours[2] && colours[0] != colours[2]);
+        int longest[3] = {}, runs[3] = {};
+        double fill[3] = {};
+        int blobs[3] = {};
+        const int x0 = cv.getWidth() / 3, band = 32;  // the toolbar
+        for (int t = 0; t < 3; ++t)
+        {
+            // the row of the line samples: the one with the most pixels of this colour
+            int bestRow = 0, bestCount = -1;
+            for (int y = 0; y < band; ++y)
+            {
+                int n = 0;
+                for (int x = x0; x < cv.getWidth(); ++x)
+                    n += nearColour (img.getPixelAt (x, y), colours[t], 40);
+                if (n > bestCount)
+                    bestCount = n, bestRow = y;
+            }
+            int run = 0;
+            for (int x = x0; x <= cv.getWidth(); ++x)
+            {
+                const bool on = x < cv.getWidth() && nearColour (img.getPixelAt (x, bestRow), colours[t], 40);
+                if (on)
+                    ++run;
+                else if (run > 0)
+                {
+                    ++runs[t];
+                    longest[t] = std::max (longest[t], run);
+                    run = 0;
+                }
+            }
+            // the port: the thickest column of this colour is its centre; its fill ratio inside the bounding box (within 7 points) tells
+            // circle, diamond or square apart
+            int centre = -1, centreCount = 0;
+            for (int x = x0; x < cv.getWidth(); ++x)
+            {
+                int n = 0;
+                for (int y = 0; y < band; ++y)
+                    n += nearColour (img.getPixelAt (x, y), colours[t], 40);
+                if (n > centreCount)
+                    centreCount = n, centre = x;
+            }
+            if (centreCount >= 5)
+            {
+                int count = 0, left = cv.getWidth(), right = -1, top = band, bottom = -1;
+                for (int x = centre - 7; x <= centre + 7; ++x)
+                    for (int y = 0; y < band; ++y)
+                        if (nearColour (img.getPixelAt (x, y), colours[t], 40))
+                            ++count, left = std::min (left, x), right = std::max (right, x), top = std::min (top, y), bottom = std::max (bottom, y);
+                fill[t] = static_cast<double> (count) / ((right - left + 1) * (bottom - top + 1));
+                blobs[t] = 1;
+            }
+        }
+        std::printf ("  legend: audio longest %d runs %d fill %.2f | pitch longest %d runs %d fill %.2f | control longest %d runs %d fill %.2f (blobs %d %d %d)\n", longest[0], runs[0], fill[0], longest[1], runs[1], fill[1], longest[2], runs[2], fill[2], blobs[0], blobs[1], blobs[2]);
+        CHECKM (longest[0] >= 28, "theme %d: %s line is solid: longest run %d", th, names[0], longest[0]);
+        CHECKM (longest[1] <= 14 && runs[1] >= 4, "%s line is dashed: longest run %d, %d runs", names[1], longest[1], runs[1]);
+        CHECKM (longest[2] <= 10 && runs[2] >= 3, "%s line is dotted: longest run %d, %d runs", names[2], longest[2], runs[2]);
+        CHECKM (blobs[0] == 1 && blobs[1] == 1 && blobs[2] == 1, "one port sample per type: %d %d %d", blobs[0], blobs[1], blobs[2]);
+        CHECKM (fill[0] > 0.72 && fill[0] < 0.92, "audio port is a circle: fill %.2f", fill[0]);
+        CHECKM (fill[1] > 0.38 && fill[1] < 0.70, "pitch port is a diamond: fill %.2f", fill[1]);
+        CHECKM (fill[2] > 0.92, "control port is a square: fill %.2f", fill[2]);
+        }
+        ed.applyThemeChoice (1000);
+        ed.refreshNow();
+        // and the cables of the Kick carry the same signal types as the graph says
+        bool audio = false, pitch = false;
+        for (const auto& e : cv.graph().edges)
+            audio = audio || e.type == sqn::SignalType::Audio, pitch = pitch || e.type == sqn::SignalType::Pitch;
+        CHECK (audio && pitch);
+    }
+
+    SQN_COVERS ("P2-8.10");
+    {
+        const auto origin = cv.viewOrigin();
+        const auto before = session.save();
+        const size_t depth = session.undoDepth();
+        const auto area = cv.canvasArea();
+        // Space + drag: the content follows the mouse (a plain left-button gesture, nothing needs the middle button)
+        const juce::Point<float> start (static_cast<float> (area.getCentreX()), static_cast<float> (area.getCentreY()));
+        cv.press (start, true);
+        CHECK (! cv.isDraggingCable() && ! cv.isDraggingNode());
+        cv.dragTo (start + juce::Point<float> (60.0f, 30.0f));
+        cv.release (start + juce::Point<float> (60.0f, 30.0f));
+        const auto moved = cv.viewOrigin() - origin;
+        CHECKM (std::abs (moved.x + 60.0f / cv.zoom()) < 0.5f && std::abs (moved.y + 30.0f / cv.zoom()) < 0.5f, "origin moved by %.1f %.1f", moved.x, moved.y);
+        // the empty canvas dragged like a map, with ordinary left-button mouse events
+        const auto origin2 = cv.viewOrigin();
+        juce::Point<float> empty;
+        bool found = false;
+        for (int y = area.getY() + 4; y < area.getBottom() && ! found; y += 12)
+            for (int x = area.getX() + 4; x < area.getRight() && ! found; x += 12)
+            {
+                cv.press ({ static_cast<float> (x), static_cast<float> (y) }, false);
+                const bool hit = cv.hasSelection() || cv.isDraggingCable() || cv.isDraggingNode();
+                cv.release ({ static_cast<float> (x), static_cast<float> (y) });
+                cv.clearSelection();
+                if (! hit)
+                    empty = { static_cast<float> (x), static_cast<float> (y) }, found = true;
+            }
+        CHECK (found);
+        cv.mouseDown (makeMouseEvent (cv, empty));
+        cv.mouseDrag (makeMouseEvent (cv, empty + juce::Point<float> (-40.0f, 25.0f)));
+        cv.mouseUp (makeMouseEvent (cv, empty + juce::Point<float> (-40.0f, 25.0f)));
+        const auto moved2 = cv.viewOrigin() - origin2;
+        CHECKM (std::abs (moved2.x - 40.0f / cv.zoom()) < 0.5f && std::abs (moved2.y + 25.0f / cv.zoom()) < 0.5f, "origin moved by %.1f %.1f", moved2.x, moved2.y);
+        CHECK (session.save() == before && session.undoDepth() == depth);  // the view is no part of the patch
+        cv.fitAll();
+    }
+
+    SQN_COVERS ("P2-8.14");
+    {
+        ed.setSize (800, 500);
+        ed.refreshNow();
+        layoutProblems (ed, "canvas-800x500", 800, 500);
+        // the dots on the cables run only while the canvas is on screen, in a theme that has them
+        ed.addToDesktop (0);
+        ed.setVisible (true);
+        ed.showTab (kTabCanvas);
+        int themesWithDots = 0;
+        for (int t = 0; t < 3; ++t)
+        {
+            ed.applyThemeChoice (1000 + t);
+            ed.refreshNow();
+            pump (30);
+            const bool dots = ui::theme().signalDots;
+            themesWithDots += dots;
+            CHECKM (cv.animating() == (dots && ! cv.graph().edges.empty()), "theme %d: dots %d, timer %d", t, dots, cv.animating());
+            ed.showTab (0);  // the canvas is hidden
+            pump (30);
+            CHECKM (! cv.animating(), "theme %d: the canvas timer runs while the canvas is hidden", t);
+            ed.showTab (kTabCanvas);
+            pump (30);
+            CHECK (cv.animating() == (dots && ! cv.graph().edges.empty()));
+        }
+        CHECK (themesWithDots >= 1);
+        ed.applyThemeChoice (1000);
+        ed.refreshNow();
+        ed.setVisible (false);  // a hidden window runs nothing either
+        pump (30);
+        CHECK (! cv.animating());
+        ed.setVisible (true);
+        pump (30);
+        CHECK (cv.animating() == (ui::theme().signalDots && ! cv.graph().edges.empty()));
+        ed.removeFromDesktop();
+        ed.setSize (960, 600);
+        ed.refreshNow();
+    }
+
+    SQN_COVERS ("P2-11.6");
+    {
+        ed.showTab (kTabCanvas);
+        ed.refreshNow();
+        cv.fitAll();
+        const size_t cables = cv.graph().edges.size();
+        const uint32_t slotId = session.document().slots[1].id;
+        const auto r = cv.nodeRect (sqn::CanvasKind::Slot, slotId);
+        const auto screen = juce::Rectangle<float> (cv.toScreen (r.getTopLeft()), cv.toScreen (r.getBottomRight())).toNearestInt().reduced (4);
+        auto contrast = [&]
+        {
+            const auto img = cv.createComponentSnapshot (cv.getLocalBounds(), false, 1.0f);
+            const auto bg = ui::col::bg();
+            double sum = 0;
+            int n = 0;
+            for (int y = screen.getY(); y < screen.getBottom(); ++y)
+                for (int x = screen.getX(); x < screen.getRight(); ++x, ++n)
+                {
+                    const auto p = img.getPixelAt (x, y);
+                    sum += std::abs (static_cast<int> (p.getRed()) - bg.getRed()) + std::abs (static_cast<int> (p.getGreen()) - bg.getGreen()) + std::abs (static_cast<int> (p.getBlue()) - bg.getBlue());
+                }
+            return sum / std::max (1, n);
+        };
+        const double lit = contrast();
+        CHECK (! session.document().slots[1].bypass);
+        auto& row = *ed.slotList().row (1);
+        row.powerButton().onClick();  // the slot off (the on/off switch of the slot row)
+        ed.refreshNow();
+        CHECK (session.document().slots[1].bypass);
+        const double dim = contrast();
+        CHECKM (dim < lit * 0.85, "node contrast %.1f when on, %.1f when off", lit, dim);
+        CHECK (cv.graph().edges.size() == cables);  // the cables stay
+        CHECK (cv.graph().find (sqn::CanvasKind::Slot, slotId) != nullptr);
+        row.powerButton().onClick();
+        ed.refreshNow();
+        CHECK (! session.document().slots[1].bypass);
+        CHECKM (std::abs (contrast() - lit) < 1.0, "node contrast back to %.1f (was %.1f)", contrast(), lit);
+    }
+    SQN_COVERS_END ();
+}
+
+bool sameImage (const juce::Image& a, const juce::Image& b, int* differing = nullptr)
+{
+    int n = 0;
+    if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight())
+        return false;
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x)
+            n += a.getPixelAt (x, y) != b.getPixelAt (x, y);
+    if (differing != nullptr)
+        *differing = n;
+    return n == 0;
+}
+
+// 10.6, 10.14, 10.17, 10.18: the live markers in detail (glow off, several voices, animation off, tooltips).
+void curveGapTests()
+{
+    using ui::Text;
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ui::animateCurvesSetting() = true;
+    sqn::Document d;
+    const std::pair<sqn::Role, const char*> slots[] = { { sqn::Role::Osc, "k1 * sin(tau * ph)" }, { sqn::Role::Pitch, "k2 * beat" }, { sqn::Role::Shaper, "tanh(x * k3)" },
+                                                       { sqn::Role::Filter, "k4 * 12" }, { sqn::Role::Amp, "k5 * (gate + (1 - gate) * exp(-t_off * 4))" }, { sqn::Role::Gate, "beat_frac < k6" },
+                                                       { sqn::Role::NoteIndex, "floor(beat * k7)" } };
+    for (const auto& s : slots)
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = s.first;
+        sd.formula = s.second;
+        d.slots.push_back (sd);
+    }
+    const float knobValues[7] = { 0.6f, 2.0f, 3.0f, 0.0f, 0.8f, 0.5f, 1.0f }, knobMax[7] = { 1.0f, 12.0f, 20.0f, 3.0f, 1.0f, 1.0f, 4.0f }, knobMin[7] = { 0.0f, 0.0f, 0.1f, -2.0f, 0.0f, 0.0f, 0.0f };
+    for (size_t k = 0; k < 7; ++k)
+    {
+        d.knobs[k].value = d.knobs[k].def = knobValues[k];
+        d.knobs[k].min = knobMin[k];
+        d.knobs[k].max = knobMax[k];
+    }
+    session.load (d);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (50);
+    auto& list = ed.slotList();
+    auto view = [&] (int i) -> ui::CurveView& { return list.row (i)->curveView(); };
+    enum { kOsc, kPitch, kShaper, kFilter, kAmp, kGate, kNoteIdx };
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    auto run = [&] (int blocks)
+    {
+        for (int i = 0; i < blocks; ++i)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            midi.clear();
+        }
+    };
+    auto tickAll = [&] { for (int i = 0; i < 7; ++i) view (i).tickLive(); };
+    for (int i = 0; i < 7; ++i)
+        view (i).curve();  // rows below the visible part are not painted: compute their curves, so they know their role
+    auto noteOn = [&] (int note) { midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), 0); };
+    auto allOff = [&]
+    {
+        midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+        run (1100);
+        tickAll();
+        for (int i = 0; i < 7; ++i)
+            view (i).setClockForTests (juce::Time::getMillisecondCounterHiRes() + 5000.0);
+        tickAll();
+        for (int i = 0; i < 7; ++i)
+            view (i).setClockForTests (-1.0);
+        tickAll();
+    };
+    auto snap = [&] (int row) { return view (row).createComponentSnapshot (view (row).getLocalBounds(), false, 1.0f); };
+
+    SQN_COVERS ("P2-10.6");
+    {
+        // Oscillator row (the whole curve glows while a voice sounds) and Amp row (a dot): glow Off gives a plain line and a plain dot
+        int diffOsc[3] = {}, diffAmp[3] = {};
+        float reach[3] = {};
+        for (int g : { 2, 0 })
+        {
+            ed.themeManager().setGlow (g);
+            pump (30);
+            allOff();
+            const auto oscQuiet = snap (kOsc), ampQuiet = snap (kAmp);
+            noteOn (57);
+            run (24);
+            tickAll();
+            pump (20);
+            int a = 0, b = 0;
+            sameImage (oscQuiet, snap (kOsc), &a);
+            sameImage (ampQuiet, snap (kAmp), &b);
+            diffOsc[g] = a;
+            diffAmp[g] = b;
+            if (g == 0 || g == 2)
+            {
+                // how far the picture changed to the right of the dot: a plain dot ends right behind it, a glowing one reaches 14 points further
+                const auto q = ampQuiet, n = snap (kAmp);
+                int maxX = -1;
+                for (int y = 0; y < q.getHeight(); ++y)
+                    for (int x = 0; x < q.getWidth(); ++x)
+                        if (q.getPixelAt (x, y) != n.getPixelAt (x, y))
+                            maxX = std::max (maxX, x);
+                const auto mk = view (kAmp).markers();
+                CHECK (! mk.empty());
+                if (! mk.empty())
+                    reach[g] = static_cast<float> (maxX) - mk[0].pos.x;
+            }
+            CHECK (! view (kAmp).markers().empty());
+            if (g == 0)
+                CHECK (ui::glowStrength() == 0.0f);
+        }
+        std::printf ("  glow: osc diff %d (full) vs %d (off), amp diff %d vs %d\n", diffOsc[2], diffOsc[0], diffAmp[2], diffAmp[0]);
+        CHECKM (diffOsc[0] > 0 && diffOsc[0] * 2 < diffOsc[2], "Osc curve: %d changed pixels at glow Off, %d at Full (Off: only the line gets brighter)", diffOsc[0], diffOsc[2]);
+        std::printf ("  glow: amp picture changes up to %.1f points right of the dot at Off, %.1f at Full\n", reach[0], reach[2]);
+        CHECKM (diffAmp[0] > 0 && reach[0] <= 7.0f && reach[2] > 9.0f, "Amp curve: the change reaches %.1f points beyond the dot at glow Off (plain dot), %.1f at Full (halo)", reach[0], reach[2]);
+        ed.themeManager().setGlow (2);
+        pump (30);
+        allOff();
+    }
+
+    SQN_COVERS ("P2-10.14");
+    {
+        allOff();
+        for (int i = 0; i < 5; ++i)
+        {
+            noteOn (48 + 2 * i);
+            run (10);
+        }
+        tickAll();
+        sqn::LiveState s;
+        CHECK (proc.liveSnapshot().read (s) && s.count == 4);
+        const float perSecond = static_cast<float> (sqn::curves::kBpm / 60.0);
+        for (int r : { kPitch, kAmp, kGate, kNoteIdx })
+        {
+            auto& v = view (r);
+            const auto m = v.markers();
+            CHECKM (m.size() == 4, "row %d: %d markers (newest voice and up to three older ones)", r + 1, static_cast<int> (m.size()));
+            CHECKM (v.traceVoice() == s.voice[0].id && v.traceSize() > 0, "row %d: trace voice %u (newest %u), %d points, ended %d, showing %d, ticks %d, markers %d", r + 1, v.traceVoice(), s.voice[0].id, v.traceSize(), v.traceEnded(), v.isShowing(), v.liveTicks(), static_cast<int> (m.size()));  // the line follows the newest voice only
+            for (uint32_t i = 1; i < s.count; ++i)
+                CHECK (v.traceVoice() != s.voice[i].id);
+            for (size_t i = 1; i < m.size(); ++i)  // the older ones: a dot at their own time and their real value
+            {
+                const auto& vo = s.voice[i];
+                const float real = vo.slot[static_cast<size_t> (r)];
+                const float expectY = r == kGate ? juce::jlimit (0.0f, 1.0f, real) : r == kNoteIdx ? std::round (real) : real;
+                CHECKM (std::fabs (m[i].x - vo.t * perSecond) < 1.0e-4f && std::fabs (m[i].y - expectY) < 1.0e-4f, "row %d voice %d: dot at %.3f/%.3f, voice has %.3f/%.3f", r + 1, static_cast<int> (i), m[i].x, m[i].y, vo.t * perSecond, expectY);
+                CHECK (m[i].strength < m[0].strength);
+            }
+            if (! m.empty())  // the head sits on the end of the line
+                CHECK (std::fabs (m[0].y - v.tracePoint (v.traceSize() - 1).v) < 1.0e-4f);
+        }
+        // the older voices have no line: the trace ring holds points of the newest voice only (they are consecutive in time)
+        auto& amp = view (kAmp);
+        for (int i = 1; i < amp.traceSize(); ++i)
+            CHECK (amp.tracePoint (i).t >= amp.tracePoint (i - 1).t);
+        allOff();
+    }
+
+    SQN_COVERS ("P2-10.17");
+    {
+        auto& amp = view (kAmp);
+        allOff();
+        noteOn (57);
+        run (24);
+        tickAll();
+        CHECK (! amp.markers().empty() && amp.traceSize() > 0);
+        ed.applySettingsChoice (20);  // "Kurven animieren" off
+        CHECK (! ui::animateCurvesSetting());
+        pump (120);
+        for (int i = 0; i < 7; ++i)
+            CHECKM (view (i).markers().empty() && view (i).traceSize() == 0 && ! view (i).traceEnded() && view (i).liveGlow() == 0.0f, "row %d shows live content with the setting off", i + 1);
+        // the picture with a sounding voice equals the picture without one (no line, no dot, no end mark)
+        const auto sounding = snap (kAmp);
+        midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+        run (400);
+        pump (50);
+        const auto quiet = snap (kAmp);
+        int differing = 0;
+        CHECKM (sameImage (sounding, quiet, &differing), "the Amp curve differs in %d pixels between a sounding and a silent voice with animation off", differing);
+        // the preview and the note-off marker stay, and the marker can still be dragged
+        CHECK (amp.curve().valid && amp.hasNoteOffMarker());
+        const auto pl = amp.plotArea();
+        const float x0 = amp.noteOffX();
+        const float beats0 = amp.noteOffBeats();
+        CHECK (amp.startHoldDrag ({ x0, pl.getCentreY() }));
+        amp.holdDragTo ({ x0 + 40.0f, pl.getCentreY() });
+        const float beats1 = amp.noteOffBeats();
+        amp.endHoldDrag();
+        CHECKM (beats1 > beats0, "the marker moved from %.2f to %.2f beats", beats0, beats1);
+        CHECK (amp.resetHoldAt ({ amp.noteOffX(), pl.getCentreY() }));
+        CHECK (std::fabs (amp.noteOffBeats() - 3.0f) < 1.0e-4f);
+        ed.applySettingsChoice (20);  // on again
+        CHECK (ui::animateCurvesSetting());
+        pump (120);
+        allOff();
+    }
+
+    SQN_COVERS ("P2-10.18");
+    {
+        auto& amp = view (kAmp);
+        const auto pl = amp.plotArea();
+        const juce::Point<float> offCurve (pl.getX() + 6.0f, pl.getBottom() - 4.0f);
+        amp.mouseMove (makeMouseEvent (amp, offCurve, false));
+        const auto tip = amp.getTooltip();
+        CHECK (tip == ui::tr (Text::curve_tooltip, { { "n", "5" }, { "what", ui::tr (Text::curve_what_amp) } }) + "\n" + ui::tr (Text::curve_live_note) || tip.contains (ui::tr (Text::curve_live_note)));
+        CHECK (tip.isNotEmpty() && ! tip.contains ("{"));
+        amp.mouseMove (makeMouseEvent (amp, { amp.noteOffX(), pl.getCentreY() }, false));
+        const auto holdTip = amp.getTooltip();
+        CHECK (holdTip == amp.tooltipForHold() && holdTip.isNotEmpty() && holdTip != tip);
+        CHECKM (holdTip.containsIgnoreCase (ui::lang() == sqn::Lang::De ? "doppelklick" : "double-click") && holdTip.containsIgnoreCase (ui::lang() == sqn::Lang::De ? "alle" : "all"), "marker tooltip: %s", holdTip.toRawUTF8());
+        // with the animation off the live sentence is gone from the curve's tooltip, the marker's stays
+        ed.applySettingsChoice (20);
+        amp.mouseMove (makeMouseEvent (amp, offCurve, false));
+        CHECK (! amp.getTooltip().contains (ui::tr (Text::curve_live_note)) && amp.getTooltip().isNotEmpty());
+        amp.mouseMove (makeMouseEvent (amp, { amp.noteOffX(), pl.getCentreY() }, false));
+        CHECK (amp.getTooltip() == amp.tooltipForHold());
+        ed.applySettingsChoice (20);
+        // every curve has a tooltip
+        for (int i = 0; i < 7; ++i)
+            CHECK (view (i).getTooltip().isNotEmpty());
+    }
+    SQN_COVERS_END ();
+    ed.removeFromDesktop();
+}
+
+// 10.8, 10.20: an open window with live curves does not change the sound and costs the audio thread next to nothing.
+void editorOpenTests()
+{
+    SQN_COVERS ("P2-10.8", "P2-10.20");
+    ui::animateCurvesSetting() = true;
+    auto makeProc = [] (SqnProcessor& p)
+    {
+        p.startChoiceDone();
+        p.prepareToPlay (48000.0, 256);
+        loadFactoryPreset (p, "arp");
+    };
+    SqnProcessor withEditor, without;
+    makeProc (withEditor);
+    makeProc (without);
+    std::unique_ptr<juce::AudioProcessorEditor> base (withEditor.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (100);
+    const int blocks = 600;
+    std::vector<double> timeA, timeB;
+    std::vector<float> a (static_cast<size_t> (blocks) * 512), b (a.size());
+    bool identical = true;
+    int firstDiff = -1;
+    for (int i = 0; i < blocks; ++i)
+    {
+        juce::MidiBuffer midi;
+        if (i == 2)
+            for (int n : { 48, 52, 55 })
+                midi.addEvent (juce::MidiMessage::noteOn (1, n, 0.8f), 0);
+        if (i == 300)
+            midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+        if (i == 330)
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.7f), 0);
+        juce::AudioBuffer<float> bufA (2, 256), bufB (2, 256);
+        auto midiB = midi;
+        const auto t0 = juce::Time::getHighResolutionTicks();
+        withEditor.processBlock (bufA, midi);
+        const auto t1 = juce::Time::getHighResolutionTicks();
+        without.processBlock (bufB, midiB);
+        const auto t2 = juce::Time::getHighResolutionTicks();
+        timeA.push_back (juce::Time::highResolutionTicksToSeconds (t1 - t0));
+        timeB.push_back (juce::Time::highResolutionTicksToSeconds (t2 - t1));
+        for (int c = 0; c < 2; ++c)
+            for (int s = 0; s < 256; ++s)
+            {
+                const float x = bufA.getSample (c, s), y = bufB.getSample (c, s);
+                if (std::memcmp (&x, &y, sizeof (float)) != 0 && identical)
+                    identical = false, firstDiff = i * 256 + s;
+            }
+        pump (8);  // the editor's timers (live markers, repaint) run between the blocks
+    }
+    CHECKM (identical, "the output differs with the window open (first at sample %d)", firstDiff);
+    CHECK (ed.slotList().row (4)->curveView().liveTicks() > 20);  // the live timers really ran
+    auto median = [] (std::vector<double> v)
+    {
+        std::sort (v.begin(), v.end());
+        return v[v.size() / 2];
+    };
+    const double mA = median (timeA), mB = median (timeB);
+    std::printf ("  audio thread per block: %.1f us with the window, %.1f us without\n", mA * 1.0e6, mB * 1.0e6);
+    CHECKM (mA < mB * 1.5 + 30.0e-6, "median block time %.1f us with the window against %.1f us without", mA * 1.0e6, mB * 1.0e6);
+    // the UI side: one timer step and one frame of the slot list are cheap
+    {
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        for (int i = 0; i < 100; ++i)
+            for (int r = 0; r < static_cast<int> (ed.slotList().rowCount()); ++r)
+                ed.slotList().row (r)->curveView().tickLive();
+        const double perTick = (juce::Time::getMillisecondCounterHiRes() - t0) / (100.0 * ed.slotList().rowCount());
+        const auto f0 = juce::Time::getMillisecondCounterHiRes();
+        for (int i = 0; i < 10; ++i)
+            ed.slotList().row (0)->curveView().createComponentSnapshot (ed.slotList().row (0)->curveView().getLocalBounds(), false, 1.0f);
+        const double perFrame = (juce::Time::getMillisecondCounterHiRes() - f0) / 10.0;
+        std::printf ("  UI: %.3f ms per live tick, %.2f ms per curve frame (software renderer)\n", perTick, perFrame);
+        CHECKM (perTick < 1.0, "one live tick takes %.3f ms", perTick);
+        CHECKM (perFrame < 40.0, "one curve frame takes %.2f ms", perFrame);
+    }
+    SQN_COVERS_END ();
+    ed.removeFromDesktop();
+}
+
+void gapTests (const juce::File&)
+{
+    SQN_COVERS_END ();
+    std::printf ("ui tests: package 2 gaps\n");
+    persistenceTests();
+    comboTests();
+    aboutAndLanguageTests();
+    keyFocusTests();
+    displayTests();
+    canvasGapTests();
+    curveGapTests();
+    editorOpenTests();
+}
+
 }  // namespace
 
 #if defined(SQN_DEV_TOOLS)
@@ -5050,6 +6037,13 @@ int main (int argc, char** argv)
     SqnEditor::forceDisplay ({ 0, 0, 3840, 2160 });  // the real display (a small CI runner) must not decide what the tests see
     SqnEditor::storeWindowSize = false;  // the tests set sizes all the time; the window tests switch it on for themselves
     std::printf ("ui tests: language %s\n", ui::lang() == sqn::Lang::De ? "de" : "en");
+    if (std::getenv ("SQN_UI_ONLY_GAP") != nullptr)  // developer shortcut: just the package 2 tests
+    {
+        ui::UserSettings::set ("theme", "neon-cyber");
+        gapTests (root);
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
     for (const char* id : { "neon-cyber", "industrial", "oszilloskop" })
     {
         std::printf ("ui tests: theme %s\n", id);
@@ -5069,6 +6063,7 @@ int main (int argc, char** argv)
     languageTests();
     appTests();
     panicTests();
+    gapTests (root);
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
 #endif

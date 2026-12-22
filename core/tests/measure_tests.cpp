@@ -16,7 +16,12 @@
 #include "alias_measure.h"
 #include "render_lib.h"
 #include "sqn/patches.h"
+#include "sqn/scale.h"
 #include "sqn/ui_logic.h"
+
+#define SQN_ROWCOVER_NAME "sqn_measure_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 static int gFailures = 0;
 static int gChecks = 0;
@@ -464,6 +469,114 @@ void testReferences() {
 #endif
 }
 
+
+// Hand test P1 8.1-8.4, 8.7: the factory Arp, hold a note: "Muster in C-Moll; wechselt hörbar mit Skala und Grundton; Akkord: jede Note
+// spielt dasselbe Muster, Tonhöhen verschoben". The pattern is 7 of 16 steps (Euclid gate), the Note-Index steps up and down the scale in
+// degrees 0 2 4 6 7 6 4 2, one 16th (125 ms at 120 bpm) per step. Every sounding step is measured for its pitch (harmonic sum of the
+// spectrum) and has to be the note the scale table says; for a chord every note does it on its own, and the chord is the sum.
+int steadyStep(int i) {  // the Note-Index degree of 16th step i, as in presets/factory/arp.sqnpatch
+    const int d = 2 * (4 - std::abs(i % 8 - 4));
+    return d > 7 ? 7 : d;
+}
+bool gateOn(int i) { return ((i % 16 + 1) * 7) / 16 - ((i % 16) * 7) / 16 == 1; }
+
+// Pitch of x[from, from + n) in semitones (MIDI, whole), the best of 36..84 by the sum of the spectrum at 1..4 times the pitch.
+int pitchOf(const std::vector<float>& x, size_t from, size_t n, double sr) {
+    size_t len = 1;
+    while (len < n * 4) len <<= 1;
+    std::vector<std::complex<double>> c(len);
+    for (size_t i = 0; i < n; ++i) c[i] = x[from + i] * (0.5 - 0.5 * std::cos(2 * kPi * static_cast<double>(i) / static_cast<double>(n)));
+    alias::fft(c);
+    auto mag = [&](double hz) {
+        const double bin = hz * static_cast<double>(len) / sr;
+        const size_t b = static_cast<size_t>(bin + 0.5);
+        double m = 0;
+        for (size_t k = b > 1 ? b - 1 : 0; k <= b + 1 && k < len / 2; ++k) m = std::max(m, std::abs(c[k]));
+        return m;
+    };
+    int best = 0;
+    double bestScore = -1;
+    for (int note = 36; note <= 84; ++note) {
+        const double f = 440.0 * std::pow(2.0, (note - 69) / 12.0);
+        double score = 0;
+        for (int h = 1; h <= 4; ++h) score += mag(f * h);
+        if (score > bestScore) bestScore = score, best = note;
+    }
+    return best;
+}
+
+void testArpPattern() {
+    sqn::PatchDef def;
+    Options o = refOptions();
+    const std::string err = loadPatchFile(std::string(SQN_PRESETS_DIR) + "/arp.sqnpatch", def, nullptr, &o);
+    CHECK(err.empty());
+    if (!err.empty()) return;
+    const int steps = 16;  // one bar
+    struct Case {
+        const char* name;
+        int scale, root;
+    };
+    // the preset's own scale (C natural minor), then major, major from D, minor pentatonic
+    const Case cases[] = {{"C minor (preset)", def.scale, def.scaleRoot}, {"C major", 1, 0}, {"D major", 1, 2}, {"C pentatonic minor", 7, 0}};
+    std::vector<std::vector<int>> sequence;  // per case: the pitch of every step, -1 = silent step
+    for (const Case& cs : cases) {
+        def.scale = cs.scale;
+        def.scaleRoot = cs.root;
+        std::vector<int> seq;
+        for (const int note : {48, 51, 55}) {  // C3, Eb3, G3, each on its own (they are the notes of the chord)
+            Options oo = o;
+            oo.tailSeconds = 0.2;
+            const Audio a = renderNotes(def, notesOf(note == 48 ? "0 C3 100 4" : note == 51 ? "0 Ds3 100 4" : "0 G3 100 4"), oo);
+            int wrong = 0, played = 0, silentWrong = 0;
+            for (int i = 0; i < steps; ++i) {
+                const size_t start = static_cast<size_t>(std::llround((i * 0.125 + 0.02) * a.sampleRate)), len = static_cast<size_t>(0.06 * a.sampleRate);
+                double rmsStep = 0;
+                for (size_t k = 0; k < len; ++k) rmsStep += static_cast<double>(a.l[start + k]) * a.l[start + k];
+                rmsStep = std::sqrt(rmsStep / static_cast<double>(len));
+                const bool sounding = rmsStep > 1e-3;
+                if (gateOn(i) != sounding) ++silentWrong;
+                if (!sounding) continue;
+                ++played;
+                const int want = note + sqn::scale::stepOffset(cs.scale, cs.root, note, steadyStep(i));
+                const int got = pitchOf(a.l, start, len, a.sampleRate);
+                if (got != want) ++wrong;
+                seq.push_back(got);
+            }
+            std::printf("  arp %-20s note %d: %d of 16 steps sound, %d with the wrong pitch, %d with the wrong gate\n", cs.name, note, played, wrong, silentWrong);
+            CHECK(played == 7 && wrong == 0 && silentWrong == 0);
+        }
+        sequence.push_back(seq);
+    }
+    // The scale and the root change what is played, for the same held note (C minor, C major, D major, pentatonic: four different patterns).
+    for (size_t a = 0; a < sequence.size(); ++a)
+        for (size_t b = a + 1; b < sequence.size(); ++b) {
+            if (sequence[a] == sequence[b]) std::printf("  arp: %s and %s play the same pitches\n", cases[a].name, cases[b].name);
+            CHECK(sequence[a] != sequence[b]);
+        }
+    // "Muster in C-Moll": every pitch of the preset's own pattern is a note of C natural minor (C D Eb F G Ab Bb).
+    CHECK(sequence[0].size() == 21);
+    for (int p : sequence[0]) CHECK(p % 12 == 0 || p % 12 == 2 || p % 12 == 3 || p % 12 == 5 || p % 12 == 7 || p % 12 == 8 || p % 12 == 10);
+    // A chord: C3 Eb3 G3 held together is the sum of the three single notes (each voice plays its own pattern, at the same time; quiet
+    // enough that the limiter does not bend the sum).
+    {
+        def.scale = cases[0].scale;
+        def.scaleRoot = cases[0].root;
+        Options oo = o;
+        oo.tailSeconds = 0.2;
+        oo.masterGainDb = -30.0f;  // quiet: the output stage's limiter and soft knee stay out of the sum
+        oo.patchGainDb = 0.0f;
+        const Audio chord = renderNotes(def, notesOf("0 C3 100 4; 0 Ds3 100 4; 0 G3 100 4"), oo);
+        const Audio n1 = renderNotes(def, notesOf("0 C3 100 4"), oo), n2 = renderNotes(def, notesOf("0 Ds3 100 4"), oo), n3 = renderNotes(def, notesOf("0 G3 100 4"), oo);
+        double worst = 0, peak = 0;
+        for (size_t i = 0; i < chord.l.size(); ++i) {
+            worst = std::max(worst, std::fabs(static_cast<double>(chord.l[i]) - (static_cast<double>(n1.l[i]) + n2.l[i] + n3.l[i])));
+            peak = std::max(peak, static_cast<double>(std::fabs(chord.l[i])));
+        }
+        std::printf("  arp chord against the sum of its notes: largest difference %.2e (peak %.3f)\n", worst, peak);
+        CHECK(peak > 0.01 && worst < 1e-5 * peak + 1e-7);
+    }
+}
+
 #endif
 
 }  // namespace
@@ -474,6 +587,9 @@ int main() {
     testClicks();
 #ifdef SQN_PRESETS_DIR
     testFactoryPresets();
+    SQN_COVERS ("P1-8.1–8.4, 8.7");
+    testArpPattern();
+    SQN_COVERS_END ();
 #endif
     testSampleRates();
     testBlocks();

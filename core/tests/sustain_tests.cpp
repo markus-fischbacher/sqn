@@ -9,6 +9,9 @@
 
 #include "sqn/engine.h"
 #include "sqn/formula.h"
+#define SQN_ROWCOVER_NAME "sqn_sustain_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 static int gFailures = 0;
 static int gChecks = 0;
@@ -503,7 +506,9 @@ void testPanic() {
 }
 
 int main() {
+    SQN_COVERS ("P2-6.8");
     testPolyPedal();
+    SQN_COVERS_END ();
     testRestrike();
     testMonoPedal();
     testLegatoPedal();
@@ -512,7 +517,9 @@ int main() {
     testWheel();
     testBlockIndependence();
     testImmediateApi();
+    SQN_COVERS ("P2-6.22");
     testPanic();
+    SQN_COVERS_END ();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

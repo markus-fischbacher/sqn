@@ -14,6 +14,9 @@
 #include "sqn/patch_file.h"
 #include "sqn/patches.h"
 #include "sqn/session.h"
+#define SQN_ROWCOVER_NAME "sqn_effects_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 static int gChecks = 0, gFailures = 0;
 #define CHECK(cond)                                                     \
@@ -766,16 +769,26 @@ void testCost() {
 
 int main() {
     testTables();
+    SQN_COVERS ("P2-7.7");
     testBypass();
+    SQN_COVERS_END ();
     testBlockSizes();
     testFuzz();
     testTails();
+    SQN_COVERS ("P2-7.2", "P2-7.5", "P2-7.7");
     testSwitching();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.6", "P2-7.7");
     testPresetChange();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.2");
     testSync();
+    SQN_COVERS_END ();
     testLevel();
     testDocumentAndFile();
+    SQN_COVERS ("P2-7.15", "P2-7.16", "P2-7.17", "P2-7.18");
     testMacroBinding();
+    SQN_COVERS_END ();
     testCost();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

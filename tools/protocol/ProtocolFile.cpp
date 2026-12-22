@@ -143,7 +143,7 @@ std::vector<ParsedRow> parseInternal (const std::string& t)
         for (size_t c = 0; c < cells.size(); ++c)
         {
             const auto h = trim (t.substr (cells[c].begin, cells[c].end - cells[c].begin));
-            if (h == "Nr")
+            if (h == "Nr" || h == "Nr.")  // phase 2 section 10 writes "Nr."
                 nrIdx = int (c);
             else if (h == "Schritt")
                 stepIdx = int (c);

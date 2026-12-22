@@ -22,7 +22,8 @@ static const char* kDoc =
     "| 1.3 | Sehr langer Schritt mit vielen Wörtern, deutlich breiter als die Spalte | Erwartet | | |\n"
     "\n### Zweiter Teil\n\n"
     "|Nr|Schritt|Erwartet|Ergebnis|Notiz|\n|-|-|-|-|-|\n|2.1|ohne Padding|x||\n\n"
-    "Schluss mit Umlauten äöü.\n";
+    "Schluss mit Umlauten äöü.\n\n"
+    "| Nr.   | Schritt | Erwartet | Ergebnis | Notiz |\n| ----- | ------- | -------- | -------- | ----- |\n| 10.1  | Punkt   | x        |          |       |\n";
 
 static std::string tmpFile (const char* name, const std::string& content)
 {
@@ -36,7 +37,8 @@ int main()
 {
     const std::string doc = kDoc;
     const auto rows = parse (doc);
-    CHECK (rows.size() == 4);  // the "Alte Nr." table is no test table
+    CHECK (rows.size() == 5);  // 4 plus the table whose header says "Nr."
+    CHECK (rows[4].nr == "10.1" && rows[4].editable);  // the "Alte Nr." table is no test table
     CHECK (rows[0].nr == "1.1" && rows[0].section == "1. Themes");
     CHECK (rows[0].step == "Größe ändern, `a | b` prüfen");
     CHECK (rows[1].result == "ok" && rows[1].note == "war gut");
@@ -54,7 +56,7 @@ int main()
     const auto out = applyEdits (doc, { e });
     CHECK (out != doc);
     const auto rows2 = parse (out);
-    CHECK (rows2.size() == 4 && rows2[0].result == "ok" && rows2[0].note == "Größe: schön \\| gut zweite Zeile" == false);
+    CHECK (rows2.size() == 5 && rows2[0].result == "ok" && rows2[0].note == "Größe: schön \\| gut zweite Zeile" == false);
     CHECK (rows2[0].note == "Größe: schön | gut zweite Zeile");
     // everything else identical: compare line by line, only line of row 1.1 differs
     size_t diffLines = 0, a = 0, b = 0;

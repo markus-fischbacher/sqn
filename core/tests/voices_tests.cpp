@@ -18,6 +18,9 @@
 #include "sqn/formula.h"
 #include "sqn/patches.h"
 #include "sqn/index.h"
+#define SQN_ROWCOVER_NAME "sqn_voices_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 // ---------------------------------------------------------------- allocation counter (as in tests.cpp)
 
@@ -855,16 +858,22 @@ int main() {
     testNoAllocation();
     std::printf("voices: steal fade, polyphony\n");
     testStealFade();
+    SQN_COVERS ("P1-7.5–7.7");
     testPolyphonyChange();
+    SQN_COVERS_END ();
     std::printf("voices: mono, legato, mode switch\n");
     testMono();
     testLegato();
     testModeSwitch();
     std::printf("voices: pitch bend, tuning\n");
+    SQN_COVERS ("P1-7.5–7.7");
     testPitchBend();
+    SQN_COVERS_END ();
     testTuning();
     std::printf("voices: beat counter, sample-accurate events\n");
+    SQN_COVERS ("P2-6.10");
     testBeatCounter();
+    SQN_COVERS_END ();
     testHoldBeat();
     testSampleAccurateStart();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);

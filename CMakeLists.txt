@@ -28,6 +28,11 @@ endif()
 
 enable_testing()
 
+# Row coverage of the hand-test protocol: the test executables write which protocol rows they covered into build/rows
+# (tools/protocol/row_cover.h, read by tools/protocol/auto_fill.cpp). Test code only.
+add_compile_definitions(SQN_ROWS_DIR="${CMAKE_BINARY_DIR}/rows")
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/tools/protocol)
+
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt)
     add_subdirectory(core)
 endif()
@@ -46,6 +51,18 @@ target_include_directories(sqn_protocol_file PUBLIC tools/protocol)
 add_executable(sqn_protocol_tests tools/protocol/protocol_test.cpp)
 target_link_libraries(sqn_protocol_tests PRIVATE sqn_protocol_file)
 add_test(NAME sqn_protocol_tests COMMAND sqn_protocol_tests)
+# Auto-entry of the automatic test results into the protocols (sqn_auto_fill), run by tools/live-test/cycle.sh after ctest.
+add_library(sqn_protocol_autofill STATIC tools/protocol/AutoFill.cpp)
+target_link_libraries(sqn_protocol_autofill PUBLIC sqn_protocol_file)
+add_executable(sqn_auto_fill tools/protocol/auto_fill.cpp)
+target_link_libraries(sqn_auto_fill PRIVATE sqn_protocol_autofill)
+add_executable(sqn_auto_fill_tests tools/protocol/auto_fill_test.cpp)
+target_link_libraries(sqn_auto_fill_tests PRIVATE sqn_protocol_autofill)
+add_test(NAME sqn_auto_fill_tests COMMAND sqn_auto_fill_tests)
+# Every row ID named in a test source exists in a protocol, and every protocol row that claims an automatic test is covered by one
+# (a typo would otherwise cover nothing, silently).
+add_test(NAME sqn_row_ids COMMAND sqn_auto_fill --rows-dir ${CMAKE_BINARY_DIR}/rows-none --src ${PROJECT_SOURCE_DIR} --strict --dry-run
+    ${PROJECT_SOURCE_DIR}/docs/TESTPROTOKOLL-phase1.md ${PROJECT_SOURCE_DIR}/docs/TESTPROTOKOLL-phase2.md)
 
 # The standalone app's pure logic (computer keyboard layout, tap tempo, MIDI-learn map, app transport, WAV writer, recorder): plain C++, no
 # JUCE, so it is built and tested on every platform including the Linux CI job.

@@ -163,6 +163,13 @@ add_custom_target(hoermappe COMMAND sqn_hoermappe --presets ${CMAKE_CURRENT_SOUR
     DEPENDS sqn_hoermappe COMMENT "Rendering the listening folder into build/hoermappe")
 
 enable_testing()
+
+# Row coverage of the hand-test protocol (tools/protocol/row_cover.h): the root project sets this for everything; core built on its own
+# (the sanitizer and Linux CI jobs) sets it here.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    add_compile_definitions(SQN_ROWS_DIR="${CMAKE_BINARY_DIR}/rows")
+    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../tools/protocol)
+endif()
 add_executable(sqn_core_tests tests/tests.cpp)
 target_link_libraries(sqn_core_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_core_tests PRIVATE bench)

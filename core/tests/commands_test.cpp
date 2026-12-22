@@ -11,6 +11,9 @@
 #include "sqn/engine.h"
 #include "sqn/patches.h"
 #include "sqn/session.h"
+#define SQN_ROWCOVER_NAME "sqn_command_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 namespace {
 using namespace sqn;
@@ -1021,7 +1024,9 @@ int main() {
     testPublishing();
     testBrokenFormulas();
     testBindings();
+    SQN_COVERS ("P2-3.1");
     testMacroBindings();
+    SQN_COVERS_END ();
     std::printf("structure, listeners\n");
     testStructure();
     testListeners();

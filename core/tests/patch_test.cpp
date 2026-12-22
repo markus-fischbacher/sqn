@@ -19,6 +19,9 @@
 #include "sqn/engine.h"
 #include "sqn/patches.h"
 #include "sqn/session.h"
+#define SQN_ROWCOVER_NAME "sqn_patch_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
 
 namespace {
 using namespace sqn;
@@ -631,11 +634,17 @@ int main(int argc, char** argv) {
         std::printf("%s %s\n", fs::path(argv[2]).filename().string().c_str(), hex(renderHash(parsePatch(readFile(argv[2])).doc)).c_str());
         return 0;
     }
+    SQN_COVERS ("P1-9.1–9.4");
     testRoundTrip();
+    SQN_COVERS_END ();
     testExactFloats();
     testLocale();
+    SQN_COVERS ("P1-9.1–9.4");
     testSessionLoad();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P1-9.1–9.4");
     testMalformed();
+    SQN_COVERS_END ();
     testVersions();
     testFiles();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);

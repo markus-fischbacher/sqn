@@ -14,6 +14,9 @@
 #include "Recorder.h"
 #include "TapTempo.h"
 #include "WavWriter.h"
+#define SQN_ROWCOVER_NAME "sqn_app_logic_tests"
+#define SQN_ROWCOVER_COUNTERS checks, failures
+#include "row_cover.h"
 
 using namespace sqn::app;
 
@@ -290,12 +293,24 @@ static void recorderTests()
 
 int main()
 {
+    SQN_COVERS ("P2-6.7");
     keyTests();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-6.11");
     tapTests();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-6.12", "P2-6.13");
     learnTests();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-6.10");
     transportTests();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-6.15");
     wavTests();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-6.15", "P2-6.17");
     recorderTests();
+    SQN_COVERS_END ();
     std::printf("app logic tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -27,6 +27,12 @@
 namespace
 {
 int failures = 0, checks = 0;
+}
+#define SQN_ROWCOVER_NAME "sqn_host_tests"
+#define SQN_ROWCOVER_COUNTERS checks, failures
+#include "row_cover.h"
+namespace
+{
 #define CHECK(c) do { ++checks; if (! (c)) { ++failures; std::printf ("  FAIL %s:%d  %s\n", __FILE__, __LINE__, #c); } } while (0)
 #define CHECKM(c, ...) do { ++checks; if (! (c)) { ++failures; std::printf ("  FAIL %s:%d  %s   ", __FILE__, __LINE__, #c); std::printf (__VA_ARGS__); std::printf ("\n"); } } while (0)
 
@@ -534,6 +540,7 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
     }
 
     // ---- 8.x: Arp with a scale change through the state
+    SQN_COVERS ("P1-8.1–8.4, 8.7");
     {
         auto arp = presets[0].doc;
         for (const auto& pr : presets) if (pr.nameEn == "Arp") arp = pr.doc;
@@ -558,6 +565,7 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         CHECK (d12 > 0.01);
     }
 
+    SQN_COVERS_END ();
     // ---- 5.x: host automation mid-render (knob, macro, master), no NaN
     {
         auto doc = sqn::initDocument();
@@ -653,6 +661,7 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
     }
 
     // ---- 6.x: heavy test patch: voice cap < 32 (the oldest voices yield)
+    SQN_COVERS ("P1-6.1–6.2");
     {
         std::ifstream in (root + "/presets/test/heavy.sqnpatch", std::ios::binary);
         std::string bytes ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
@@ -679,6 +688,52 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         CHECK (tailDiff (all, eight) < 1.0e-4);
         CHECK (tailDiff (initAll, initEight) > 1.0e-3);
     }
+
+    SQN_COVERS_END ();
+    // ---- 9.6: two instances with different presets in one set: each sounds as chosen, not swapped, and neither disturbs the other
+    SQN_COVERS ("P1-9.6");
+    {
+        sqn::Document docA = presets[0].doc, docB = presets[0].doc;
+        for (const auto& pr : presets)
+        {
+            if (pr.nameEn == "Kick") docA = pr.doc;
+            if (pr.nameEn == "Pad") docB = pr.doc;
+        }
+        auto solo = [&] (const sqn::Document& dd, int note)
+        {
+            auto g = makeRig (t, 48000.0);
+            loadDoc (t, g, dd, templ);
+            g.on (0, note);
+            g.run (48000, 256);
+            return g;
+        };
+        const auto refA = solo (docA, 36), refB = solo (docB, 60);
+        // both alive at the same time, loaded in turn, rendered block by block in alternation (like a host with two tracks)
+        auto a = makeRig (t, 48000.0);
+        auto b = makeRig (t, 48000.0);
+        loadDoc (t, a, docA, templ);
+        loadDoc (t, b, docB, templ);
+        a.on (0, 36);
+        b.on (0, 60);
+        for (int i = 0; i < 48000 / 256; ++i)
+        {
+            a.run (256, 256);
+            b.run (256, 256);
+        }
+        const size_t n = std::min (a.l.size(), refA.l.size());
+        auto head = [n] (const std::vector<float>& v) { return std::vector<float> (v.begin(), v.begin() + (long) n); };
+        std::printf ("  two instances: A vs solo %.3g, B vs solo %.3g, A vs B %.3g\n", maxDiff (head (a.l), head (refA.l)), maxDiff (head (b.l), head (refB.l)), maxDiff (head (a.l), head (b.l)));
+        CHECK (stats (a.l, a.r).finite && stats (b.l, b.r).finite && stats (a.l, a.r).peak > 0.01f && stats (b.l, b.r).peak > 0.01f);
+        CHECK (maxDiff (head (a.l), head (refA.l)) == 0.0);  // not swapped, not disturbed
+        CHECK (maxDiff (head (b.l), head (refB.l)) == 0.0);
+        CHECK (maxDiff (head (a.l), head (b.l)) > 0.05);     // and the two sound different
+        // the saved states differ too, so a set that is saved and reopened keeps each instance's own preset
+        juce::MemoryBlock sa, sb;
+        a.p->getStateInformation (sa);
+        b.p->getStateInformation (sb);
+        CHECK (unwrapState (t.isAu, sa) != unwrapState (t.isAu, sb));
+    }
+    SQN_COVERS_END ();
 
     // ---- 11: effects (package 11): the 19 controls come last in the list, are switches/choices/values for the host, the plug-in reports
     // the tail of the reverb, and the effects give the same samples for every block size

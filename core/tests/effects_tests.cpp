@@ -2,6 +2,7 @@
 // fuzz, bounded feedback, tails, clicks at switching, tempo sync, patch file format 3, host parameter list, cost rule.
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -733,6 +734,280 @@ void testMacroBinding() {
     CHECK(u.load(plainDoc).ok && u.document().fxMacroBindings.empty());
 }
 
+
+// ---------------------------------------------------------------- measured: what the hand test 7.1 (chorus) and 7.3 (delay) listen for
+
+// A small FFT (radix 2, in place) for the measurements below. n must be a power of two.
+void fft(std::vector<std::complex<double>>& x) {
+    const size_t n = x.size();
+    for (size_t i = 1, j = 0; i < n; ++i) {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) std::swap(x[i], x[j]);
+    }
+    for (size_t len = 2; len <= n; len <<= 1) {
+        const std::complex<double> w(std::cos(-2.0 * 3.14159265358979323846 / static_cast<double>(len)), std::sin(-2.0 * 3.14159265358979323846 / static_cast<double>(len)));
+        for (size_t i = 0; i < n; i += len) {
+            std::complex<double> wk(1.0, 0.0);
+            for (size_t k = 0; k < len / 2; ++k) {
+                const std::complex<double> a = x[i + k], b = x[i + k + len / 2] * wk;
+                x[i + k] = a + b;
+                x[i + k + len / 2] = a - b;
+                wk *= w;
+            }
+        }
+    }
+}
+
+// Power spectrum (Hann window) of x[from, from + n): bin k is k * sr / n Hz.
+std::vector<double> powerSpectrum(const std::vector<float>& x, size_t from, size_t n) {
+    std::vector<std::complex<double>> c(n);
+    for (size_t i = 0; i < n; ++i) c[i] = static_cast<double>(x[from + i]) * (0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * static_cast<double>(i) / static_cast<double>(n)));
+    fft(c);
+    std::vector<double> p(n / 2);
+    for (size_t k = 0; k < p.size(); ++k) p[k] = std::norm(c[k]);
+    return p;
+}
+double bandPower(const std::vector<double>& p, double lo, double hi, double sr) {
+    const double hz = sr / (2.0 * static_cast<double>(p.size()));
+    double s = 0;
+    for (size_t k = 0; k < p.size(); ++k) {
+        const double f = static_cast<double>(k) * hz;
+        if (f >= lo && f < hi) s += p[k];
+    }
+    return s;
+}
+
+struct StereoSig {
+    std::vector<float> l, r;
+};
+// Runs a mono signal (the same in both channels) through the chain in blocks of 480.
+StereoSig throughChain(const FxValues& v, const std::vector<float>& in, double bpm = 120.0) {
+    EffectsChain c;
+    c.prepare(kSr);
+    c.setBpm(bpm);
+    c.setValues(v);
+    StereoSig o{in, in};
+    for (size_t at = 0; at < in.size(); at += 480) c.process(o.l.data() + at, o.r.data() + at, static_cast<int>(std::min<size_t>(480, in.size() - at)));
+    return o;
+}
+std::vector<float> sineSum(std::initializer_list<std::pair<double, double>> partials, size_t n) {  // {Hz, amplitude}
+    std::vector<float> x(n, 0.0f);
+    for (size_t i = 0; i < n; ++i) {
+        double s = 0;
+        for (const auto& p : partials) s += p.second * std::sin(2.0 * 3.14159265358979323846 * p.first * static_cast<double>(i) / kSr);
+        x[i] = static_cast<float>(s);
+    }
+    return x;
+}
+// Side (L - R) against mid (L + R) in dB over x[from, to): 0 dB = fully wide, -inf = mono.
+double sideToMidDb(const StereoSig& s, size_t from, size_t to) {
+    double m = 0, d = 0;
+    for (size_t i = from; i < std::min(to, s.l.size()); ++i) {
+        const double a = s.l[i], b = s.r[i];
+        m += (a + b) * (a + b);
+        d += (a - b) * (a - b);
+    }
+    return 10.0 * std::log10(std::max(d, 1e-30) / std::max(m, 1e-30));
+}
+// The periods (in samples) of the rising zero crossings of x[from, to), with linear interpolation between samples.
+std::vector<double> risingPeriods(const std::vector<float>& x, size_t from, size_t to) {
+    std::vector<double> t, per;
+    for (size_t i = std::max<size_t>(from, 1); i < std::min(to, x.size()); ++i)
+        if (x[i - 1] < 0.0f && x[i] >= 0.0f) t.push_back(static_cast<double>(i - 1) + static_cast<double>(-x[i - 1]) / static_cast<double>(x[i] - x[i - 1]));
+    for (size_t i = 1; i < t.size(); ++i) per.push_back(t[i] - t[i - 1]);
+    return per;
+}
+
+void testChorusMeasured() {
+    const size_t n = static_cast<size_t>(kSr) * 6;
+    const size_t from = static_cast<size_t>(kSr) * 2;  // the chorus fades in over a few ms; judge the settled part
+    const FxValues chorus = values({{Fx::ChorusOn, 1}});  // the defaults: mix 30 %, 0.6 Hz, depth 50 %
+    // Wider: a mono chord has no side signal at all; with the chorus it has one that is clearly there, and it grows with depth.
+    {
+        const auto chord = sineSum({{220.0, 0.2}, {277.18, 0.2}, {329.63, 0.2}}, n);
+        const StereoSig dry = throughChain(fxDefaults(), chord), wet = throughChain(chorus, chord);
+        const double dryDb = sideToMidDb(dry, from, n), wetDb = sideToMidDb(wet, from, n);
+        std::printf("  chorus: side against mid, off %.1f dB, default %.1f dB\n", dryDb, wetDb);
+        CHECK(dryDb < -120.0);
+        CHECK(wetDb > -24.0);
+        const double shallow = sideToMidDb(throughChain(values({{Fx::ChorusOn, 1}, {Fx::ChorusMix, 1.0}, {Fx::ChorusDepth, 0.1}}), chord), from, n);
+        const double deep = sideToMidDb(throughChain(values({{Fx::ChorusOn, 1}, {Fx::ChorusMix, 1.0}, {Fx::ChorusDepth, 0.9}}), chord), from, n);
+        std::printf("  chorus: depth 0.1 -> side %.1f dB, depth 0.9 -> %.1f dB\n", shallow, deep);
+        CHECK(deep > shallow + 3.0);  // depth is audible
+        CHECK(allFinite(Out{wet.l, wet.r}));
+    }
+    // The settings a person would use: the defaults, and a stronger chorus. (At mix 100 % and depth 100 % the chorus is a wide
+    // multi-voice vibrato; that is the effect, not noise, and a single tone can no longer be tracked there.)
+    const FxValues strong = values({{Fx::ChorusOn, 1}, {Fx::ChorusMix, 0.5}, {Fx::ChorusDepth, 0.5}, {Fx::ChorusRate, 1.0}});
+    const FxValues quick = values({{Fx::ChorusOn, 1}, {Fx::ChorusMix, 0.3}, {Fx::ChorusDepth, 0.5}, {Fx::ChorusRate, 2.0}});
+    // No noise: a pure tone stays a pure tone. Everything outside a narrow band around it (the slow vibrato makes narrow sidebands)
+    // is far below the tone.
+    {
+        const auto tone = sineSum({{1000.0, 0.5}}, n);
+        for (const auto& cfg : {std::make_pair("default", chorus), std::make_pair("strong", strong)}) {
+            const StereoSig o = throughChain(cfg.second, tone);
+            const auto p = powerSpectrum(o.l, from, 32768);
+            const double inBand = bandPower(p, 950.0, 1050.0, kSr), outside = bandPower(p, 20.0, 950.0, kSr) + bandPower(p, 1050.0, 22000.0, kSr);
+            std::printf("  chorus %s: outside the tone %.1f dB\n", cfg.first, 10.0 * std::log10(outside / inBand));
+            CHECK(10.0 * std::log10(outside / inBand) < -50.0);
+        }
+    }
+    // No pitch jumps: the period of a held tone changes smoothly from one cycle to the next. A jump of the modulated delay of a
+    // tenth of a sample would show as a step of the period above the limit; the real steps are ten times smaller.
+    {
+        const auto tone = sineSum({{1000.0, 0.5}}, n);
+        // (A tone with the dry part in front: with the wet part as strong as the dry one the voices beat and the zero crossings of
+        // the sum are no longer one per cycle, so this is measured for the dry-dominated settings.)
+        for (const auto& cfg : {std::make_pair("default", chorus), std::make_pair("quick", quick)}) {
+            const StereoSig o = throughChain(cfg.second, tone);
+            for (const auto* ch : {&o.l, &o.r}) {
+                const auto per = risingPeriods(*ch, from, n);
+                double worst = 0, mean = 0;
+                for (double q : per) mean += q;
+                mean /= static_cast<double>(per.size());
+                for (size_t i = 1; i < per.size(); ++i) worst = std::max(worst, std::fabs(per[i] - per[i - 1]) / mean);
+                std::printf("  chorus %s: largest period step %.5f of a period (%zu periods)\n", cfg.first, worst, per.size());
+                CHECK(per.size() > 3000 && worst < (std::strcmp(cfg.first, "default") == 0 ? 0.0005 : 0.004));  // a jump of one sample would be 0.02
+            }
+        }
+    }
+    // The rate is the rate: the side signal of a chord wobbles, and the wobble speed is proportional to the Rate setting (the beats between
+    // the chord's tones and the modulated delays). Measured as the strongest frequency of the side signal's level, 10 ms steps.
+    {
+        const size_t N = static_cast<size_t>(kSr) * 12;
+        const auto chord = sineSum({{220.0, 0.2}, {277.18, 0.2}, {329.63, 0.2}}, N);
+        double ratio[3] = {};
+        int i = 0;
+        for (const double rate : {0.6, 1.0, 2.0}) {
+            const StereoSig o = throughChain(values({{Fx::ChorusOn, 1}, {Fx::ChorusMix, 0.5}, {Fx::ChorusDepth, 0.3}, {Fx::ChorusRate, rate}}), chord);
+            std::vector<std::complex<double>> e(1024);
+            std::vector<double> env(1024);
+            double mean = 0;
+            for (size_t k = 0; k < 1024; ++k) {
+                double sum = 0;
+                const size_t at = 48000 + k * 480;
+                for (size_t j = 0; j < 480 && at + j < N; ++j) sum += (static_cast<double>(o.l[at + j]) - o.r[at + j]) * (static_cast<double>(o.l[at + j]) - o.r[at + j]);
+                env[k] = std::sqrt(sum / 480.0);
+                mean += env[k] / 1024.0;
+            }
+            for (size_t k = 0; k < 1024; ++k) e[k] = (env[k] - mean) * (0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * static_cast<double>(k) / 1024.0));
+            fft(e);
+            double best = 0;
+            size_t bk = 0;
+            for (size_t k = 2; k < 200; ++k)
+                if (std::norm(e[k]) > best) best = std::norm(e[k]), bk = k;
+            const double wobbleHz = static_cast<double>(bk) * 100.0 / 1024.0;
+            ratio[i++] = wobbleHz / rate;
+            std::printf("  chorus rate %.1f Hz: the side signal wobbles at %.2f Hz (%.2f times the rate)\n", rate, wobbleHz, wobbleHz / rate);
+        }
+        for (double r : ratio) CHECK(r > 3.5 && r < 4.5);  // the same factor for every rate: the wobble follows the knob
+    }
+    // The bass stays in the middle: below about 120 Hz the width of the effect is pulled to the centre (SPEC-effekte 2), so a bass tone has
+    // far less side signal than a tone above it, and its mono sum keeps its level.
+    for (const auto& cfg : {std::make_pair("default", chorus), std::make_pair("strong", values({{Fx::ChorusOn, 1}, {Fx::ChorusMix, 0.6}, {Fx::ChorusDepth, 0.5}}))}) {
+        const double b40 = sideToMidDb(throughChain(cfg.second, sineSum({{40.0, 0.4}}, n)), from, n);
+        const double b60 = sideToMidDb(throughChain(cfg.second, sineSum({{60.0, 0.4}}, n)), from, n);
+        const double high = sideToMidDb(throughChain(cfg.second, sineSum({{800.0, 0.4}}, n)), from, n);
+        const StereoSig low = throughChain(cfg.second, sineSum({{60.0, 0.4}}, n));
+        double monoSum = 0, left = 0;
+        for (size_t k = from; k < n; ++k) monoSum += 0.25 * (static_cast<double>(low.l[k]) + low.r[k]) * (static_cast<double>(low.l[k]) + low.r[k]), left += static_cast<double>(low.l[k]) * low.l[k];
+        const double monoLossDb = 10.0 * std::log10(monoSum / left);
+        std::printf("  chorus %s: side against mid at 40 Hz %.1f dB, 60 Hz %.1f dB, 800 Hz %.1f dB; mono sum of 60 Hz %.2f dB\n", cfg.first, b40, b60, high, monoLossDb);
+        CHECK(b60 < -20.0 && b40 < -20.0);
+        CHECK(high > b60 + 10.0);
+        CHECK(monoLossDb > -0.6);  // the bass does not thin out in mono
+    }
+}
+
+// Energy of one echo: x[from, from + n) as a power spectrum: its total power and the share above 2 kHz.
+struct EchoInfo {
+    double power = 0, highShare = 0;
+};
+EchoInfo echoInfo(const std::vector<float>& x, size_t from, size_t n) {
+    EchoInfo e;
+    const auto p = powerSpectrum(x, from, n);
+    const double all = bandPower(p, 0.0, 24000.0, kSr);
+    e.power = all;
+    e.highShare = bandPower(p, 2000.0, 24000.0, kSr) / std::max(all, 1e-30);
+    return e;
+}
+
+void testDelayEchoes() {
+    // A short noise burst (the same left and right) into a free-running delay of 250 ms, ping-pong, wet only. Echo k sits at k * 250 ms.
+    const size_t T = 12000, win = 8192, len = T * 9;
+    Rng rng(11);
+    std::vector<float> burst(len, 0.0f);
+    for (size_t i = 0; i < 600; ++i) burst[i] = static_cast<float>((rng.unit() * 2.0 - 1.0) * 0.5);
+    auto base = [&](double fb, double pp, double highcut) {
+        return values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1.0}, {Fx::DelaySync, 0}, {Fx::DelayTimeMs, 250}, {Fx::DelayFeedback, fb}, {Fx::DelayPingPong, pp}, {Fx::DelayHighCut, highcut}});
+    };
+    // Ping-pong: the echoes alternate between the channels (the dominant channel changes with every echo).
+    {
+        const StereoSig o = throughChain(base(0.6, 1, 3000), burst);
+        int side[6] = {};
+        for (int k = 1; k <= 5; ++k) {
+            const size_t at = T * static_cast<size_t>(k) - 100;
+            const double el = echoInfo(o.l, at, win).power, er = echoInfo(o.r, at, win).power;
+            side[k] = el > 4.0 * er ? -1 : er > 4.0 * el ? 1 : 0;  // -1 left, 1 right, 0 no clear side
+            std::printf("  ping-pong echo %d: left %.1f dB, right %.1f dB\n", k, db(std::sqrt(el)), db(std::sqrt(er)));
+        }
+        for (int k = 1; k <= 5; ++k) CHECK(side[k] != 0);
+        for (int k = 2; k <= 5; ++k) CHECK(side[k] == -side[k - 1]);
+    }
+    // Without ping-pong the echoes stay in the middle (the same in both channels), so ping-pong really is what moves them.
+    {
+        const StereoSig o = throughChain(base(0.6, 0, 3000), burst);
+        for (int k = 1; k <= 3; ++k) {
+            const size_t at = T * static_cast<size_t>(k) - 100;
+            const double el = echoInfo(o.l, at, win).power, er = echoInfo(o.r, at, win).power;
+            CHECK(std::fabs(db(std::sqrt(el / er))) < 1.0);
+        }
+    }
+    // Duller with every repeat: the share of the energy above 2 kHz falls from echo to echo (high cut 3 kHz in the feedback loop).
+    // Also at the default high cut (6 kHz) it falls, only less.
+    for (const double hc : {3000.0, 6000.0}) {
+        const StereoSig o = throughChain(base(0.6, 1, hc), burst);
+        double share[6] = {};
+        for (int k = 1; k <= 5; ++k) {
+            const size_t at = T * static_cast<size_t>(k) - 100;
+            const EchoInfo a = echoInfo(o.l, at, win), b = echoInfo(o.r, at, win);
+            share[k] = (a.highShare * a.power + b.highShare * b.power) / (a.power + b.power);
+        }
+        std::printf("  delay high cut %.0f Hz: share above 2 kHz per echo: %.3f %.3f %.3f %.3f %.3f\n", hc, share[1], share[2], share[3], share[4], share[5]);
+        for (int k = 2; k <= 5; ++k) CHECK(share[k] < share[k - 1]);
+        CHECK(share[5] < 0.7 * share[1]);
+    }
+    // The low cut takes the lows out of the echoes, and more with every repeat.
+    {
+        FxValues v = base(0.6, 1, 20000.0);
+        v[static_cast<size_t>(Fx::DelayLowCut)] = 500.0f;
+        const StereoSig o = throughChain(v, burst);
+        double lowShare[4] = {};
+        for (int k = 1; k <= 3; ++k) {
+            const auto pl = powerSpectrum(o.l, T * static_cast<size_t>(k) - 100, win), pr = powerSpectrum(o.r, T * static_cast<size_t>(k) - 100, win);
+            const double lowP = bandPower(pl, 0.0, 300.0, kSr) + bandPower(pr, 0.0, 300.0, kSr), all = bandPower(pl, 0.0, 24000.0, kSr) + bandPower(pr, 0.0, 24000.0, kSr);
+            lowShare[k] = lowP / all;
+        }
+        std::printf("  delay low cut 500 Hz: share below 300 Hz per echo: %.4f %.4f %.4f\n", lowShare[1], lowShare[2], lowShare[3]);
+        CHECK(lowShare[2] < lowShare[1] && lowShare[3] < lowShare[2]);
+    }
+    // Never rings up: with the feedback at the very top (the knob's end stop) and ping-pong on, every echo is quieter than the one
+    // before, and the feedback range itself stays below 100 %.
+    {
+        CHECK(fxInfo(Fx::DelayFeedback).max < 1.0);
+        const StereoSig o = throughChain(base(1.0 /* clamped to the maximum */, 1, 20000.0), burst);
+        double prev = 1e9;
+        for (int k = 1; k <= 8; ++k) {
+            const size_t at = T * static_cast<size_t>(k) - 100;
+            const double e = echoInfo(o.l, at, win).power + echoInfo(o.r, at, win).power;
+            CHECK(e < prev);
+            prev = e;
+        }
+    }
+}
+
 void testCost() {
     CHECK(cost::effectsNs(fxDefaults()) == 0.0);
     const FxValues one = values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 0}}), two = values({{Fx::ReverbOn, 1}, {Fx::ReverbQuality, 2}});
@@ -785,6 +1060,12 @@ int main() {
     testSync();
     SQN_COVERS_END ();
     testLevel();
+    SQN_COVERS ("P2-7.1");
+    testChorusMeasured();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.3");
+    testDelayEchoes();
+    SQN_COVERS_END ();
     testDocumentAndFile();
     SQN_COVERS ("P2-7.15", "P2-7.16", "P2-7.17", "P2-7.18");
     testMacroBinding();

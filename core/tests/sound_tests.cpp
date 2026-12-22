@@ -620,10 +620,85 @@ void testAutoOversampling() {
     }
 }
 
+// Hand test P1 7.1-7.4: "Filterart Hochpass und Bandpass: klingen anders, kein Knacken beim Umschalten". The filter type is part of the
+// patch; a change reaches the audio thread through the patch exchange: a held note keeps playing with the old patch (bit-identical to a
+// run without any change, so nothing can click), and the next notes use the new type.
+PatchDef switchPatch(FilterType t) {
+    return filterPatch(t, 0.3f, "5", true, "0.2 * (sin1(ph) + 0.5 * sin1(2 * ph) + 0.33 * sin1(3 * ph) + 0.25 * sin1(4 * ph))");
+}
+
+void testFilterTypeSwitch() {
+    auto patch = [](FilterType t) { return switchPatch(t); };
+    struct Run {
+        Synth s;
+        PatchExchange ex;
+        std::vector<float> l, r;
+        explicit Run(FilterType t) {
+            s.prepare(48000.0);
+            s.setPatch(compilePatch(switchPatch(t)).patch);
+            s.attachExchange(&ex);
+        }
+        void run(int n) {
+            std::vector<float> a(512), b(512);
+            while (n > 0) {
+                const int c = std::min(n, 512);
+                s.process(a.data(), b.data(), c);
+                l.insert(l.end(), a.begin(), a.begin() + c);
+                r.insert(r.end(), b.begin(), b.begin() + c);
+                n -= c;
+            }
+        }
+    };
+    const FilterType order[] = {FilterType::LowPass, FilterType::HighPass, FilterType::BandPass, FilterType::LowPass};
+    Run changing(order[0]), control(order[0]);
+    changing.s.noteOn(57, 0.9f);  // A3, held through all the changes
+    control.s.noteOn(57, 0.9f);
+    changing.run(12000);
+    control.run(12000);
+    for (int i = 1; i < 4; ++i) {
+        changing.ex.publish(compilePatch(patch(order[i])).patch);
+        changing.run(12000);
+        control.run(12000);
+    }
+    CHECK(changing.l == control.l && changing.r == control.r);  // the held note is untouched: no click possible
+    CHECK(finiteAndBounded(changing.l, changing.r, kCeiling));
+    // The next note uses the new type: the same note through low-pass, high-pass and band-pass has three different levels, and the
+    // way back to low-pass gives the first level again.
+    double level[4];
+    for (int i = 0; i < 4; ++i) {
+        Run g(order[0]);
+        g.ex.publish(compilePatch(patch(order[i])).patch);
+        g.run(512);
+        g.s.noteOn(57, 0.9f);
+        g.run(24000);
+        level[i] = rms(g.l, 12000);
+        CHECK(finiteAndBounded(g.l, g.r, kCeiling));
+    }
+    std::printf("  filter types, level of the same note: low-pass %.3f, high-pass %.3f, band-pass %.3f, low-pass again %.3f\n", level[0], level[1], level[2], level[3]);
+    CHECK(std::fabs(toDb(level[0] / level[1])) > 1.0 && std::fabs(toDb(level[0] / level[2])) > 1.0 && std::fabs(toDb(level[1] / level[2])) > 1.0);
+    CHECK(level[3] == level[0]);
+    // And a note played on a switching patch (the new type takes over at the note-on) has no jump either: from its start the output
+    // is smooth (the largest step stays in the range of the held note's steps).
+    Run g(order[0]);
+    g.s.noteOn(57, 0.9f);
+    g.run(12000);
+    g.ex.publish(compilePatch(patch(order[1])).patch);
+    g.s.noteOn(64, 0.9f);
+    g.run(12000);
+    double before = 0, after = 0;
+    for (size_t i = 6001; i < 12000; ++i) before = std::max(before, static_cast<double>(std::fabs(g.l[i] - g.l[i - 1])));
+    for (size_t i = 12000; i < 24000; ++i) after = std::max(after, static_cast<double>(std::fabs(g.l[i] - g.l[i - 1])));
+    std::printf("  a new note on the new filter type: largest step before %.4f, after %.4f\n", before, after);
+    CHECK(after < 3.0 * before + 0.01);
+}
+
 }  // namespace
 
 int main() {
+    SQN_COVERS ("P1-7.1–7.4, 10.9");
     testFilterResponse();
+    testFilterTypeSwitch();
+    SQN_COVERS_END ();
     testFinite();
     testOutputStage();
     SQN_COVERS ("P1-7.8");

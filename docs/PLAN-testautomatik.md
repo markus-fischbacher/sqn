@@ -26,13 +26,13 @@ Regel für eine Zeile mit mehreren Behauptungen: Sie ist nur A, B oder C, wenn *
 
 ### Zählung
 
-(Stand nach Paket 1, 22.12.2026: Beim Zuordnen habe ich die Behauptungen der Zeilen gegen die `CHECK`-Zeilen gehalten. 10 Zeilen sind von A auf B gefallen, 5 von B/C auf A gestiegen (davon 1.2 durch den Fix-PR #104); Begründung je Zeile in Abschnitt 2, Gesamtbild in Abschnitt 7. Vorher: 83/23/8/12 und 92/26/9/22.)
+(Stand nach Paket 2, 22.12.2026: 22 Zeilen von B auf A (Abschnitt 8); vor Paket 2 waren es 87/32/8/22. Stand nach Paket 1, 22.12.2026: Beim Zuordnen habe ich die Behauptungen der Zeilen gegen die `CHECK`-Zeilen gehalten. 10 Zeilen sind von A auf B gefallen, 5 von B/C auf A gestiegen (davon 1.2 durch den Fix-PR #104); Begründung je Zeile in Abschnitt 2, Gesamtbild in Abschnitt 7. Vorher: 83/23/8/12 und 92/26/9/22.)
 
 | | A | B | C | D | Summe |
 | --- | --- | --- | --- | --- | --- |
-| Phase 2 | 78 | 29 | 7 | 12 | 126 |
-| Phase 1 (nur die noch von Hand gebliebenen, gebündelte Zeilen) | 9 | 3 | 1 | 10 | 23 |
-| **Zusammen** | **87 (58 %)** | **32 (21 %)** | **8 (5 %)** | **22 (15 %)** | **149** |
+| Phase 2 | 100 | 7 | 7 | 12 | 126 |
+| Phase 1 (nur die noch von Hand gebliebenen, gebündelte Zeilen) | 11 | 1 | 1 | 10 | 23 |
+| **Zusammen** | **111 (74 %)** | **8 (5 %)** | **8 (5 %)** | **22 (15 %)** | **149** |
 
 Die 14 Phase-1-Zeilen aus Abschnitt 1 und „Kurz vorweg“ des Protokolls (Laden, Ton, Pegel, Zustand speichern) sind schon A (`run.py`, `sqn_host_tests`, `sqn_factory_levels`) und stehen hier nicht noch einmal.
 
@@ -46,7 +46,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | --- | --- | --- | --- |
 | 1.1 | Theme wechseln, alles ändert sich | A | UI `themeTests`: `checkAllColoursFromTheme` geht alle Komponenten durch und verlangt Theme-Farben; läuft für alle drei Themes |
 | 1.2 | Leuchten Aus/Schwach/Voll **(nok)** | A | UI: Menüfolge Voll → Schwach → Voll → Aus → Voll im Editor durchklicken und die Einstellung prüfen. Der Fehler muss zuerst repariert werden (eigener Fix-PR) **Paket 1 (22.12.): Der Fix und der Test „the way back up“ (PR #104) sind auf main; `themeTests` geht Voll → Aus → Schwach → Voll in jedem Theme durch und prüft Einstellung, gespeicherten Wert, Haken im Menü und das gezeichnete Halo. Maxx' `nok` (Handtest) ist damit überholt, bleibt aber stehen: nur er ändert es.** |
-| 1.3 | Wahl bleibt nach Neustart | B | UI `themeTests` (gewähltes Theme bleibt, neuer Editor startet damit); `UserSettings` für das Leuchten. **Paket 1 (22.12.): Das Theme nach Neustart prüft `themeTests`, das Leuchten nach Neustart wird nirgends geprüft (nur „gespeichert“). Test fehlt** |
+| 1.3 | Wahl bleibt nach Neustart | A | UI `themeTests` (gewähltes Theme bleibt, neuer Editor startet damit); `UserSettings` für das Leuchten. **Paket 1 (22.12.): Das Theme nach Neustart prüft `themeTests`, das Leuchten nach Neustart wird nirgends geprüft (nur „gespeichert“). Test fehlt** **Paket 2: `persistenceTests` schließt den Editor, setzt den Speicher durcheinander, öffnet einen neuen und prüft für alle 3 Themes × 3 Leuchtstufen Einstellung, Haken im Menü und Stärke.** |
 
 ### 2 Sprache
 
@@ -91,8 +91,8 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 
 | Nr | Titel | Kl. | Wie |
 | --- | --- | --- | --- |
-| 5.1 | Mausrad über Auswahlbox ändert nichts | B | UI: `mouseWheelMove` auf eine `NoWheelComboBox` schicken, Auswahl unverändert, Wheel geht an den Eltern-Viewport. Es gibt bisher keinen Test dafür |
-| 5.2 | Auswahlbox anklicken und wählen | B | UI, im selben Test |
+| 5.1 | Mausrad über Auswahlbox ändert nichts | A | UI: `mouseWheelMove` auf eine `NoWheelComboBox` schicken, Auswahl unverändert, Wheel geht an den Eltern-Viewport. Es gibt bisher keinen Test dafür **Paket 2: `comboTests` schickt das Rad auf jede sichtbare Auswahlbox (Rad dort eingeschaltet): Auswahl und Patch bleiben, die Slot-Liste scrollt; eine normale Box ändert sich als Gegenprobe.** |
+| 5.2 | Auswahlbox anklicken und wählen | A | UI, im selben Test **Paket 2: `comboTests`: die Liste öffnet sich, eine Zeile wählen ändert das Patch (ein Undo-Schritt), Undo stellt es her.** |
 
 ### 6 Standalone-App
 
@@ -103,7 +103,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 6.3 | Audio/MIDI-Wahl bleibt nach Neustart, Texte in Sprache | C | Standalone-Testmodus (Paket 4): App starten, Wahl setzen, beenden, neu starten, Einstellungsdatei lesen. Dialogtexte per Bild (Galerie) |
 | 6.4 | Kopfhörer/Interface im Betrieb abziehen | D | Echte Hardware. Das Verhalten ohne Gerät deckt 6.2 ab |
 | 6.5 | Keine Mikrofon-Abfrage | A | `tools/standalone_smoke.sh`: `Info.plist` ohne `NSMicrophoneUsageDescription`. **Paket 1: bleibt A, aber `tools/standalone_smoke.sh` ist ein Skript außerhalb der Zeilen-Kennung; Anbindung offen** |
-| 6.6 | Tippen im Formelfeld spielt keine Töne | B | UI: Fokus ins Formelfeld, `a s d` tippen, Prozessor bleibt still, nach Klick auf den Hintergrund spielen die Tasten. Bisher prüft `appTests` nur die Tasten und Esc ohne Feld |
+| 6.6 | Tippen im Formelfeld spielt keine Töne | A | UI: Fokus ins Formelfeld, `a s d` tippen, Prozessor bleibt still, nach Klick auf den Hintergrund spielen die Tasten. Bisher prüft `appTests` nur die Tasten und Esc ohne Feld **Paket 2: `keyFocusTests`: echter Tastaturfokus im Formelfeld, Tasten gehen durch den Fensterpeer; `a s d` erscheinen als Text, kein Ton; nach Fokus auf den Hintergrund spielt `a`.** |
 | 6.7 | Oktave Y/X, Computertastatur aus/an | A | UI `appTests` „computer keyboard“ |
 | 6.8 | Leertaste = Halten | A | UI `appTests`; Kern `sqn_sustain_tests` |
 | 6.9 | Mod-Schieber, Pitch-Rad federt zurück | A | UI `appTests` („the wheels send the same messages a MIDI device would“, `modwheel`) |
@@ -115,13 +115,13 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 6.15 | Aufnahme als 24-Bit-WAV | A | UI `appTests` „Recording“ (WAV mit Ton im Ordner, Name in der Statuszeile); App `WavWriter`, `Recorder` |
 | 6.16 | Aufnahme-Ordner ändern | A | wie 6.15 (`record_folder`) |
 | 6.17 | Samplerate-Wechsel während der Aufnahme | A | Standalone-Testmodus (Paket 4): Aufnahme starten, die Samplerate des echten Geräts per Skript umstellen. Die Logik „Aufnahme endet, Datei abspielbar“ prüft App `Recorder`. **Paket 1: `appTests` simuliert den Samplerate-Wechsel des Geräts (Aufnahme endet, Meldung) und `Recorder` schließt die Datei sauber; nur das echte Gerät fehlt** |
-| 6.18 | „Über Sine Qua Non …“ | B | UI `appTests` (`aboutText()` mit Quellcode-Link und AGPL). **Paket 1: der Test prüft nur Quellcode-Link und Lizenz, nicht Name, Version und Commit** |
-| 6.19 | Sprache English in der App | B | UI `languageTests` und `appTests`. **Paket 1: `languageTests` prüft die Editor-Texte, nicht Leiste, Klaviatur und App-Menüs** |
+| 6.18 | „Über Sine Qua Non …“ | A | UI `appTests` (`aboutText()` mit Quellcode-Link und AGPL). **Paket 1: der Test prüft nur Quellcode-Link und Lizenz, nicht Name, Version und Commit** **Paket 2: `aboutAndLanguageTests` prüft Name, Zusatz „Formel-Synthesizer“, Version (Zahl), Commit (Hash), Link, Lizenz, in Deutsch und Englisch, und den Menüpunkt.** |
+| 6.19 | Sprache English in der App | A | UI `languageTests` und `appTests`. **Paket 1: `languageTests` prüft die Editor-Texte, nicht Leiste, Klaviatur und App-Menüs** **Paket 2: `aboutAndLanguageTests` schaltet in der App auf English und prüft Leiste, Klaviatur, Menü und das offene Audio-Fenster; Dateidialog-Titel ändert sich mit der Sprache.** |
 | 6.20 | Testfenster öffnen | A | UI `testWindowTests` (nur Entwickler-Build); `sqn_protocol_tests` |
 | 6.21 | Warnung SQN-P040 bei Amp `1` | A | UI `panicTests` (Warnung, Hilfeseite); `sqn_error_catalog_tests` |
 | 6.22 | Panik-Knopf, Schwänze weg nach 30 ms | A | UI `panicTests` (Amp `1`, Hall, Pedal gehalten: alles still, Schwanz endet) |
 | 6.23 | Esc = Panik, Halten aus | A | UI `panicTests` „App: Esc is Panic …, held keys are released and do not restart“ |
-| 6.24 | Esc im Formelfeld löst keine Panik aus | B | UI `panicTests` (derselbe Abschnitt, „not with a text field focused“). **Paket 1: der Kommentar im Test verspricht „nicht im Textfeld“, es gibt aber keine Prüfung dazu** |
+| 6.24 | Esc im Formelfeld löst keine Panik aus | A | UI `panicTests` (derselbe Abschnitt, „not with a text field focused“). **Paket 1: der Kommentar im Test verspricht „nicht im Textfeld“, es gibt aber keine Prüfung dazu** **Paket 2: `keyFocusTests`: Esc mit Fokus im Feld lässt Ton und Sustain stehen, nach Fokus auf den Hintergrund wirkt Esc als Panik.** |
 | 6.25 | Panik-Knopf bei 800×500 und 960×600 | A | UI `panicTests` „The button: present, in the header, big enough, no overlap“ |
 | 6.26 | Plugin: Panik, Esc tut nichts | A | UI `panicTests` „Plug-in: … no Esc shortcut“ |
 
@@ -129,9 +129,9 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 
 | Nr | Titel | Kl. | Wie |
 | --- | --- | --- | --- |
-| 7.1 | Chorus: breiter, kein Rauschen, Bass mittig | B | Render und Messung: Seitensignal (L−R) wird größer, Bass unter 120 Hz bleibt mono, Tonhöhe stabil (kein Sprung im Frequenzverlauf). Kern `effects_tests` prüft schon: endlich, blockgrößenunabhängig. „Klingt gut“ war eine Erstbeurteilung |
+| 7.1 | Chorus: breiter, kein Rauschen, Bass mittig | A | Render und Messung: Seitensignal (L−R) wird größer, Bass unter 120 Hz bleibt mono, Tonhöhe stabil (kein Sprung im Frequenzverlauf). Kern `effects_tests` prüft schon: endlich, blockgrößenunabhängig. „Klingt gut“ war eine Erstbeurteilung **Paket 2: `effects_tests` `testChorusMeasured` (Seitensignal, Tonhöhe stabil, Wobbel-Frequenz = 4×Rate, Bass unter 120 Hz mono, Rauschen außerhalb des Tons unter −50 dB).** |
 | 7.2 | Delay synchron, Notenwertwechsel ohne Knacken | A | Kern `effects_tests` (Tempo-Sync, „clicks at switching“) |
-| 7.3 | Rückkopplung, Ping-Pong, dumpfer pro Echo | B | Kern `effects_tests` prüft „bounded feedback“. Dazu: Render eines Impulses, Echos wechseln den Kanal, Schwerpunkt des Spektrums sinkt je Echo |
+| 7.3 | Rückkopplung, Ping-Pong, dumpfer pro Echo | A | Kern `effects_tests` prüft „bounded feedback“. Dazu: Render eines Impulses, Echos wechseln den Kanal, Schwerpunkt des Spektrums sinkt je Echo **Paket 2: `effects_tests` `testDelayEchoes` (Echos wechseln den Kanal, ohne Ping-Pong gleich, Höhenanteil und Tiefenanteil fallen je Echo, Rückkopplung am Anschlag bleibt begrenzt).** |
 | 7.4 | Hall klingt aus, nicht metallisch | D | Ausklingen prüft Kern `effects_tests` („tails“) und Host (Schwanzlänge). „Nicht metallisch, nicht schwebend“ ist Hörurteil. Hörmappe-Seite für Effekte (Paket 2) macht es in 5 Minuten statt in Live |
 | 7.5 | Hall-Qualität umschalten ohne Knacken | A | Kern `effects_tests` („clicks at switching“); „Hoch klingt dichter“ war Erstbeurteilung |
 | 7.6 | Preset wechseln, Schwänze laufen weiter | A | Render im Kern: Hall-Schwanz läuft, Patch tauschen (a) Effekte aus, (b) andere Werte; Sprünge im Signal messen. **Paket 1: gibt es schon, Kern `testPresetChange` (Effekte aus, Effekte mit anderen Werten, Schwanz läuft weiter, Sprünge gemessen)** |
@@ -140,13 +140,13 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 7.9 | Effekt-Regler im Parameterfenster, Automation | B | Namen, Reihenfolge, Schalter: Host `sqn_host_tests` und `sqn_host_params_tests`. In Live: `device.params` prüfen und `clip.envelope` auf „Reverb Mix“, Aufnahme auf Knackser prüfen |
 | 7.10 | Live-Projekt mit Effekten speichern und laden | B | `run.py --save-reopen` erweitern: Effekt-Parameter setzen, speichern, neu öffnen, vergleichen. Altes Phase-1-Projekt: Kern `patch_test` (Archiv `core/tests/patch-archive`) |
 | 7.11 | Live-Tempo ändern, Delay folgt | B | Kern `effects_tests` (Tempo-Sync); in Live: `song.set` Tempo, Aufnahme, Echoabstand messen |
-| 7.12 | Standardwerte: kein Lautstärkesprung beim Einschalten | B | Render: Pegel (LUFS-Messung wie `sqn_levels`) mit und ohne Effekt bei Standardwerten, Grenzwert in dB. Ob die Werte „schön“ sind, hast Du entschieden |
+| 7.12 | Standardwerte: kein Lautstärkesprung beim Einschalten | A | Render: Pegel (LUFS-Messung wie `sqn_levels`) mit und ohne Effekt bei Standardwerten, Grenzwert in dB. Ob die Werte „schön“ sind, hast Du entschieden **Paket 2: Hörmappe `sqn_fx_hoermappe` (ctest): LUFS-Sprung beim Einschalten höchstens 1 dB bei Standardwerten, Umschalten bei gehaltenem Akkord, Hallschwanz, Delay-Echo, kein NaN. Ob die Werte schön klingen, beurteilst Du mit den WAVs in `<build>/hoermappe-effekte/`.** |
 
 ### 8 Patch-Canvas
 
 | Nr | Titel | Kl. | Wie |
 | --- | --- | --- | --- |
-| 8.1 | Knoten, Macros, XY-Pad, Kabel mit Linienstil | B | UI `canvasTests` a) (jedes Werks-Preset: Knoten je Slot in Reihenfolge, jedes Kabel zwischen vorhandenen Knoten) und Bilder. **Paket 1: Anordnung der Knoten und der Kabel prüft `canvasTests`, Linienstil, Anschlussform und Legende nur das Bild (Galerie)** |
+| 8.1 | Knoten, Macros, XY-Pad, Kabel mit Linienstil | A | UI `canvasTests` a) (jedes Werks-Preset: Knoten je Slot in Reihenfolge, jedes Kabel zwischen vorhandenen Knoten) und Bilder. **Paket 1: Anordnung der Knoten und der Kabel prüft `canvasTests`, Linienstil, Anschlussform und Legende nur das Bild (Galerie)** **Paket 2: `canvasGapTests`: Macros oben, XY unten, Ausgang rechts; Legende per Bildpunkten: Audio durchgezogen + Kreis, Pitch gestrichelt + Raute, Control gepunktet + Quadrat, in allen drei Themes.** |
 | 8.2 | Doppelklick öffnet die Formel | A | UI `canvasTests` („a double-click on a slot opens its formula“) |
 | 8.3 | Ziehen: nur passende Eingänge leuchten | A | UI `canvasTests` b) (Kabel, graue Eingänge, Grund sichtbar) |
 | 8.4 | Loslassen auf Eingang: Kabel, Formel, Undo | A | UI `canvasTests` b) |
@@ -155,11 +155,11 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 8.7 | Pitch-Quelle ziehen und lösen | A | UI `canvasTests` („pitch source“) |
 | 8.8 | Knoten ziehen, Undo, Lage gespeichert | A | UI `canvasTests` c) (ein Undo-Schritt, Rundlauf über die Datei) |
 | 8.9 | Trackpad: zwei Finger, Pinch, Cmd+Rad | D | Zoom und Verschieben sind getestet (UI „zoom and pan“ ruft `zoomAt`, den gemeinsamen Endpunkt von Pinch und Cmd+Rad). Dass macOS die echten Trackpad-Gesten dorthin liefert, geht nur mit echtem Trackpad |
-| 8.10 | Leertaste halten und ziehen, leere Fläche ziehen | B | UI: Taste und Mausereignisse in den Canvas schicken, Ansicht verschiebt sich, keine mittlere Taste nötig (im Test bisher nicht) |
+| 8.10 | Leertaste halten und ziehen, leere Fläche ziehen | A | UI: Taste und Mausereignisse in den Canvas schicken, Ansicht verschiebt sich, keine mittlere Taste nötig (im Test bisher nicht) **Paket 2: `canvasGapTests`: Leertaste+Ziehen und Ziehen der leeren Fläche mit gewöhnlichen Linksklick-Ereignissen verschieben die Ansicht, Patch und Undo bleiben.** |
 | 8.11 | „Alles zeigen“, „Auf Auswahl zoomen“ | A | UI `canvasTests` („zoom and pan“) |
 | 8.12 | Morph-Eingänge und -Knoten | A | UI `canvasTests` („morph nodes and the XY pad“) |
 | 8.13 | Themes im Canvas (Industrial gelb mit Streifen) | C | Bildergalerie (Paket 5). Farben aus dem Theme prüft schon UI `themeTests`; das Aussehen ist Sache der Galerie |
-| 8.14 | 800×500, Punkte laufen nur sichtbar | B | Layout: UI Fenster-Tests (alle Tabs bei 800×500, A). Neu: UI-Test, dass der Canvas-Timer stoppt, wenn der Tab verborgen ist (wie bei den Kurven, dort „a hidden window runs no timer“) |
+| 8.14 | 800×500, Punkte laufen nur sichtbar | A | Layout: UI Fenster-Tests (alle Tabs bei 800×500, A). Neu: UI-Test, dass der Canvas-Timer stoppt, wenn der Tab verborgen ist (wie bei den Kurven, dort „a hidden window runs no timer“) **Paket 2: `canvasGapTests`: bei 800×500 ohne Layoutfehler; der Timer läuft nur bei sichtbarem Canvas (Tab-Wechsel, verborgenes Fenster), in jedem Theme.** |
 
 ### 9 Fenster, HiDPI, Monitorwechsel
 
@@ -177,7 +177,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 9.10 | Zoom 200 % auf kleiner Anzeige | A | UI „the zoom … limited by a small display and freed again on a large one“ |
 | 9.11 | Umschaltpunkt 960×600 mit Hysterese | A | UI „compact layout: symbols without labels below 960x600 … hysteresis of 20 points“ |
 | 9.12 | Fenstergröße speichern, kaputter Wert | A | UI „the window size: stored, restored, limited, damaged values ignored“ |
-| 9.13 | Standalone: Lage merken, fehlender Monitor | B | Funktion „Fenster auf vorhandene Anzeigen setzen“ (`WindowLayout`) als Test mit mehreren künstlichen Anzeigen (`forceDisplay` kann schon eine; auf mehrere erweitern). Das echte Abziehen eines Monitors bleibt aus |
+| 9.13 | Standalone: Lage merken, fehlender Monitor | A | Funktion „Fenster auf vorhandene Anzeigen setzen“ (`WindowLayout`) als Test mit mehreren künstlichen Anzeigen (`forceDisplay` kann schon eine; auf mehrere erweitern). Das echte Abziehen eines Monitors bleibt aus **Paket 2: Die Regel steckt jetzt als `ui::win::keepOnDisplays` in `WindowLayout.h` (die App ruft sie auf); `displayTests` prüft sie mit künstlichen Anzeigen (Monitor fehlt, weit weg, unter der Menüleiste, größer als die Anzeige, Mindestgröße).** |
 | 9.14 | Alle Ansichten bei 800×500, 200 %, scharf | C | Layout: UI (A). „Scharf, lesbar“: Bildergalerie (Paket 5) |
 | 9.15 | Drei Themes bei 150 %, Leuchten ohne Randartefakte | C | Bildergalerie (Paket 5): drei Themes × Leuchten × 150 % |
 
@@ -185,27 +185,27 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 
 | Nr | Titel | Kl. | Wie |
 | --- | --- | --- | --- |
-| 10.1 | Leuchtender Punkt läuft, bleibt bei Beat 3 | B | UI `curveLiveTests`/`curveTraceTests` („a held note: the dot sits at the voice's own time“); Kern `sqn_live_tests`. **Paket 1: der Erwartet-Text („bleibt bei Beat 3 stehen“) ist seit der EKG-Linie überholt; der Test prüft den Punkt an der echten Stelle. Protokolltext anpassen** |
+| 10.1 | Leuchtender Punkt läuft, bleibt bei Beat 3 | A | UI `curveLiveTests`/`curveTraceTests` („a held note: the dot sits at the voice's own time“); Kern `sqn_live_tests`. **Paket 1: der Erwartet-Text („bleibt bei Beat 3 stehen“) ist seit der EKG-Linie überholt; der Test prüft den Punkt an der echten Stelle. Protokolltext anpassen** **Paket 2: Erwartet-Text im Protokoll angepasst (EKG-Linie, Scrollen); Abschnitte „dot sits at the voice's own time“ und „long held: the live line goes on“ tragen jetzt die Kennung.** |
 | 10.2 | Loslassen: Punkt in den Release-Teil | A | wie 10.1 |
 | 10.3 | Sechs Töne: höchstens 4 Punkte | A | UI „several voices: one dot each, at most four, the newest brightest“ |
 | 10.4 | Osc/Shaper/Filter: Kurve leuchtet mit dem Pegel | A | UI „the picture changes with a voice (dot, trail, glow)“ |
 | 10.5 | „Kurven animieren“ aus, bleibt gespeichert | A | UI „the setting hides everything and stops the timers“, „the setting … off: no trace, no timer“ |
-| 10.6 | Leuchten Aus: einfacher Punkt | B | UI „… at glow Full and glow Off“. **Paket 1: der Test sieht nur, dass sich das Bild ändert, nicht, dass das Halo fehlt (Galerie)** |
+| 10.6 | Leuchten Aus: einfacher Punkt | A | UI „… at glow Full and glow Off“. **Paket 1: der Test sieht nur, dass sich das Bild ändert, nicht, dass das Halo fehlt (Galerie)** **Paket 2: `curveGapTests`: bei Leuchten Aus ändert sich das Bild neben dem Punkt höchstens 7 Punkte, bei Voll 14 (Halo); die Kurve wird heller.** |
 | 10.7 | Drei Themes mit gehaltener Note | C | Bildergalerie (Paket 5); Farben aus dem Theme: UI `themeTests` |
-| 10.8 | Fenster offen/zu: Klang gleich, CPU kaum höher | B | Neu: Host-Test rendert dieselbe Note mit offenem und ohne Editor, Ausgabe bitgleich (Oberfläche rührt das Audio nicht an). CPU: UI misst schon die Kosten pro Bild („cost: eight visible curves“, „cost of one mouse event“) und bekommt eine Obergrenze; der Vergleich in Lives Anzeige entfällt |
+| 10.8 | Fenster offen/zu: Klang gleich, CPU kaum höher | A | Neu: Host-Test rendert dieselbe Note mit offenem und ohne Editor, Ausgabe bitgleich (Oberfläche rührt das Audio nicht an). CPU: UI misst schon die Kosten pro Bild („cost: eight visible curves“, „cost of one mouse event“) und bekommt eine Obergrenze; der Vergleich in Lives Anzeige entfällt **Paket 2: `editorOpenTests`: dieselbe Notenfolge mit offenem Fenster (laufende Zeitgeber) und ohne: Ausgabe bitgleich; Audio-Zeit pro Block nur im Rauschen höher; ein Zeitgeber-Schritt und ein Kurvenbild messbar billig.** |
 | 10.9 | Tempo 60/200: Punkt läuft nach Sekunden | A | UI „a held note … t seconds = t * 2 beats at the example tempo“ |
 | 10.10a | Release- und Sustain-Griff ziehen | A | UI `curveDragSmoothTests` („release handle … one pixel at a time“, „sustain handle … exactly under the pointer“), ein Undo-Schritt in `curveTests`. Das Gefühl mit echtem Trackpad war Erstbeurteilung |
 | 10.10b | Pendel-Amp, Taste lange halten | A | UI `curveTraceTests` („Amp: a slow pendulum in the held part“) |
 | 10.11 | Linie scrollt am rechten Rand | A | UI „long held: the live line goes on …; at the right edge it scrolls“ |
 | 10.12 | Loslassen: Linie folgt Release, „Ende“ | A | UI `curveTraceTests` „release: the voice ends where the Amp formula reaches 0“ |
 | 10.13 | „Ende“ bei der Nullstelle | A | wie 10.12 (Amp `clamp(1 - t_off * 5, 0, 1)`: 0,2 s) |
-| 10.14 | Mehrere Töne: neueste mit Linie | B | UI „several voices“. **Paket 1: der Test zählt die Punkte, prüft aber nicht, dass nur die neueste Stimme eine Linie hat** |
+| 10.14 | Mehrere Töne: neueste mit Linie | A | UI „several voices“. **Paket 1: der Test zählt die Punkte, prüft aber nicht, dass nur die neueste Stimme eine Linie hat** **Paket 2: `curveGapTests`: nur die neueste Stimme hat eine Linie, die drei älteren nur Punkte an ihrer echten Zeit und ihrem echten Wert.** |
 | 10.15 | Note-Off-Marke ziehen | A | UI „the note-off marker: drag it along the time axis“ (Vorschau neu gerechnet, Achse wächst, für alle Kurven gespeichert) |
 | 10.16 | Doppelklick zurück auf 3 Beats | A | UI (derselbe Abschnitt: „Double-click on the marker: back to three beats, also stored“) |
 | 10.17 | „Kurven animieren“ aus: Vorschau und Marke bleiben | A | UI „the setting … off: no trace, no timer“, Marke weiter ziehbar |
 | 10.18 | Tooltips über Kurve und Marke | A | UI (`collectMissingTooltips`, Tooltip der Kurve) |
 | 10.19 | Drei Themes, Leuchten aus und voll | C | Bildergalerie (Paket 5) |
-| 10.20 | Live: Klang mit offenem/geschlossenem Fenster | B | wie 10.8 |
+| 10.20 | Live: Klang mit offenem/geschlossenem Fenster | A | wie 10.8 **Paket 2: wie 10.8 (`editorOpenTests`).** |
 
 ### 11 Slot an/aus
 
@@ -216,7 +216,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 11.3 | Amp aus, Stimme endet | A | Kern `sqn_bypass_tests` („voice end without a running Amp“) |
 | 11.4 | Undo/Redo des Schalters | A | UI „one undo step“; Kern `sqn_bypass_tests` („command with undo“) |
 | 11.5 | 800×500: Schalter sichtbar und treffbar | A | UI „in the header and in bounds at both sizes“; `collectSmallTargets` |
-| 11.6 | Canvas: Slot aus, Knoten abgeblendet, Kabel bleiben | B | UI `canvasTests` um einen Fall erweitern (Knoten `dimmed`, Kabelanzahl unverändert) |
+| 11.6 | Canvas: Slot aus, Knoten abgeblendet, Kabel bleiben | A | UI `canvasTests` um einen Fall erweitern (Knoten `dimmed`, Kabelanzahl unverändert) **Paket 2: `canvasGapTests`: Slot aus → Knoten sichtbar abgeblendet (Kontrast zum Grund fällt unter 85 %), Kabelanzahl gleich, wieder an → wie vorher.** |
 | 11.7 | Live: „Slot 1 On“ automatisieren | B | Parameter-IDs 100–107: Host `sqn_host_tests`, `sqn_host_params_tests`. In Live: `run.py` Hüllkurve auf „Slot 1 On“, Aufnahme (Pegel springt ohne Knackser). „Schalten in der Oberfläche wird aufgenommen“: Host-Test mit Parameter-Listener |
 | 11.8 | Speichern/Laden, kein Undo durch Parameter | A | Kern `sqn_bypass_tests` und `sqn_patch_tests` (Datei), Host `sqn_host_tests` (Zustandsrundlauf); UI „host parameter follows“ |
 | 11.9 | Logic (AU): Parameterliste, Automation | D | Namen und Reihenfolge prüft Host (AU wird geladen, A). Logic selbst lässt sich nicht fernsteuern |
@@ -232,14 +232,14 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 3.8 | Cmd+Z geht an die Patch-Historie, Live verschiebt nichts | D | Routing im Editor: UI (Cmd+Z bleibt bei der Historie). „Live verschiebt nichts“ nur im Host |
 | 4.3 | Tooltips in Systemsprache | A | UI `languageTests` und Tooltip-Prüfung |
 | 5.7 | Regler umbenennen, Name in Lives Parameterliste | C | Braucht die Dev-Fernsteuerung im Plugin (Paket 3): Namen setzen, dann `device.params` in Live lesen |
-| 6.1–6.2 | `heavy.sqnpatch` laden, höchstens 8 Stimmen | B | Host `sqn_host_tests` („schweres Patch begrenzt Stimmen“) und Kern `sqn_voices_tests`; Datei laden im Editor-Test ohne Dateidialog (Paket 2) |
+| 6.1–6.2 | `heavy.sqnpatch` laden, höchstens 8 Stimmen | A | Host `sqn_host_tests` („schweres Patch begrenzt Stimmen“) und Kern `sqn_voices_tests`; Datei laden im Editor-Test ohne Dateidialog (Paket 2) **Paket 2: Host `P1-6.1–6.2` (10 Noten: Ausgabe gleich der mit den letzten 8) und UI (gelbe Meldung `SQN-P034`, höchstens 8 Stimmen).** |
 | 9.1–9.4 | Patch speichern/laden, kaputte Datei | A | Kern `sqn_patch_tests`, `sqn_error_catalog_tests` (SQN-F…), Fuzz-Korpus |
 | 7.1–7.4, 10.9 | Mono, Legato, Gleiten, Filterarten | A | Kern `sqn_voices_tests`, `sqn_sound_tests` |
 | 7.5–7.7 | Pitch-Bend ±2/12/24, 1 bis 32 Stimmen | A | Kern `sqn_voices_tests`, Host `sqn_host_tests` |
 | 7.8 | Unison, Breite, Bass mittig | A | Kern `sqn_sound_tests` (Unison) |
 | 8.1–8.4, 8.7 | Arp, Skalenwechsel | A | Host `sqn_host_tests` (Arp mit Skalenwechsel über den Zustand) |
 | 8.5–8.6 | Transport gestoppt, interner Beat-Zähler | A | Host, UI `appTests` (Beat-Zähler) |
-| 9.6 | Zwei Instanzen, verschiedene Presets | B | Host-Test mit zwei Prozessoren im selben Prozess, getrennte Klänge |
+| 9.6 | Zwei Instanzen, verschiedene Presets | A | Host-Test mit zwei Prozessoren im selben Prozess, getrennte Klänge **Paket 2: Host: zwei Instanzen gleichzeitig, abwechselnd gerechnet; jede klingt bitgleich wie allein, A ≠ B, gespeicherte Zustände verschieden.** |
 | 9.5 | Live-Set speichern und öffnen | B | `run.py --save-reopen` läuft schon für k1; um Name und Automation erweitern (Paket 3) |
 | 11.2 | AU in Live: 3.1 und 3.5 | D | Echte Tastatur im Host (wie 3.1) |
 | Logic 12.13, 12.1, 12.4/12.6, 12.7, 12.11 | Logic: Prüfen, Laden, Tippen, Parameterreihenfolge, Speichern | D | Logic ist nicht fernsteuerbar. `auval` läuft im Zyklus (`cycle.sh`), die Parameterreihenfolge prüft der Host-Test für AU |
@@ -402,3 +402,15 @@ Bitte lies bei diesen 8 zufällig gezogenen Zeilen den Erwartet-Text und den gen
 | 11.8 Speichern/Laden, kein Undo durch Parameter | `bypass_tests.cpp`, `fileTest`, dazu `ui_tests.cpp` Abschnitt „slot on/off switch“ |
 
 **Regel ab jetzt:** Jede neue Protokollzeile bekommt beim Schreiben eine Klasse A bis D. Für A gehört ein `SQN_COVERS` in den Test; ohne ihn zeigt das Werkzeug die Zeile als „von Hand“, und `sqn_row_ids` fängt Tippfehler in den Kennungen.
+
+## 8. Stand Paket 2: Lücken im Editor-Prozess und Render-Messungen (22.12.2026)
+
+**Neu von B auf A** (je mit `SQN_COVERS`, die Spalte „Wie“ nennt den Test): Phase 2: 1.3, 5.1, 5.2, 6.6, 6.18, 6.19, 6.24, 7.1, 7.3, 7.12, 8.1, 8.10, 8.14, 9.13, 10.1, 10.6, 10.8, 10.14, 10.20, 11.6 (und 10.17, 10.18, die die Tabelle schon als A führte, haben jetzt Prüfungen, die ihren Erwartet-Text wirklich treffen: Vorschau und Marke bei ausgeschalteter Animation, Tooltips). Phase 1: 6.1–6.2 und 9.6; die schon als A geführten Zeilen 7.1–7.4/10.9, 8.1–8.4/8.7 und 8.5–8.6 haben jetzt ihre Kennung (Kern `sqn_sound_tests`, `sqn_voices_tests`, `sqn_measure_tests` und Host). **Neue Zählung: 111 A, 8 B, 8 C, 22 D.** Übrig als B: 3.4 (offene Spezifikationsfrage), 3.7 (Automation in Live), 7.8–7.11 und 11.7 (Live, Paket 3), 9.5 (Live-Set).
+
+**Neue Werkzeuge und Tests**
+- `sqn_ui_tests` (`gapTests`): echter Tastaturfokus im Testfenster, Tasten durch den Fensterpeer (6.6, 6.24); Rad und Klick auf Auswahlboxen (5.1, 5.2); Bildpunkt-Prüfungen für Legende, Halo und Abblendung (8.1, 10.6, 11.6); Zeitgeber-Prüfungen (8.14); bitgleiches Audio mit offenem Fenster und Zeit pro Block (10.8, 10.20). Nur die Auswahllisten (Popup) lassen sich im Testprozess nicht lange offen halten (der Prozess ist nicht im Vordergrund; das System schließt sie): geprüft wird, dass sie aufgehen und dass eine Auswahl wirkt.
+- `ui::win::keepOnDisplays` (`WindowLayout.h`): die Regel „Fenster auf vorhandene Anzeigen setzen“, bisher im App-Fenster (`StandaloneApp.cpp`) eingebaut, jetzt eine reine Funktion, die dort aufgerufen wird. Dieselbe Regel wie vorher, nur testbar.
+- **Hörmappe** (`sqn_fx_hoermappe`, ctest und Ziel `hoermappe_effekte`): rendert die Effekte mit Standardwerten auf Werks-Presets in WAV-Dateien nach `<build>/hoermappe-effekte/` (nicht im Repo), dazu `index.md` (deutsch) mit Messwerten. Sie prüft Pegelsprung beim Einschalten (< 1 dB), Klicks beim Einschalten bei gehaltenem Akkord, Hallschwanz, Delay-Echo, kein NaN. Damit sind 7.1 und 7.12 Regression, sobald Du die Klänge einmal beurteilt hast.
+- Messungen im Kern: Chorus (Seitensignal, Wobbel-Frequenz, Bass mono), Delay (Ping-Pong, dumpfer pro Echo, Grenze), Filtertyp-Wechsel (kein Klick, neue Noten nehmen den neuen Typ), Arp mit vier Skalen (Tonhöhen, Gate, Akkord = Summe).
+
+**Fund (eigener Fix-PR, nicht hier):** Schaltet man das Delay bei einem gehaltenen Ton ein, setzt das erste Echo hart nach 250 ms ein (Sprung 0,089 gegenüber 0,009 davor): Die Verzögerungsleitung wird nicht mit dem Einblenden gespeist. Hörbar als kleiner Knacks. Die Hörmappe meldet den Wert in `index.md` unter „Bekannte Befunde“, beurteilt ihn aber nicht.

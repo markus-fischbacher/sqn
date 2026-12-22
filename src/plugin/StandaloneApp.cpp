@@ -83,21 +83,20 @@ private:
         setResizeLimits (juce::roundToInt (ui::win::kMinW * z) + border.getLeftAndRight(), juce::roundToInt (ui::win::kMinH * z) + border.getTopAndBottom(),
                          juce::roundToInt (ui::win::kMaxW * z), juce::roundToInt (ui::win::kMaxH * z));
     }
-    // Never larger than the display, never below the limits, never off screen.
+    // Never larger than the display, never below the limits, never off screen (the rule is ui::win::keepOnDisplays, tested alone).
     void keepOnDisplay (float z)
     {
-        const auto& ds = juce::Desktop::getInstance().getDisplays();
-        const auto* d = ds.getDisplayForRect (getBounds());
-        if (d == nullptr)
-            d = ds.getPrimaryDisplay();
-        if (d == nullptr || isFullScreen())
+        if (isFullScreen())
             return;
+        std::vector<ui::win::Box> areas;
+        for (const auto& d : juce::Desktop::getInstance().getDisplays().displays)
+            areas.push_back ({ d.userArea.getX(), d.userArea.getY(), d.userArea.getWidth(), d.userArea.getHeight() });
         const auto border = getContentComponentBorder();
         const int minW = juce::roundToInt (ui::win::kMinW * z) + border.getLeftAndRight(), minH = juce::roundToInt (ui::win::kMinH * z) + border.getTopAndBottom();
-        auto b = getBounds();
-        b.setSize (juce::jmax (minW, juce::jmin (b.getWidth(), d->userArea.getWidth())), juce::jmax (minH, juce::jmin (b.getHeight(), d->userArea.getHeight())));
-        b = b.constrainedWithin (d->userArea);
-        if (b != getBounds())
+        const auto cur = getBounds();
+        const auto r = ui::win::keepOnDisplays ({ cur.getX(), cur.getY(), cur.getWidth(), cur.getHeight() }, areas, minW, minH);
+        const juce::Rectangle<int> b (r.x, r.y, r.w, r.h);
+        if (b != cur)
             setBounds (b);
     }
     void zoomApplied (float z)

@@ -37,11 +37,21 @@ const FontFile kFontFiles[] = {
 #undef SQN_FONT
 
 // The file of `family` whose weight is closest to `want` (a lighter one wins a tie). Barlow has no 400: its lightest is 500.
-std::map<const FontFile*, juce::Typeface::Ptr>& typefaceCache()
+// The cache is a DeletedAtShutdown singleton, not a plain static: JUCE keeps its own static typeface table (with a mutex) that is built
+// after ours, so a static map would release its typefaces after that table is gone ("mutex lock failed" at process exit). Anything that
+// draws without an editor (the developer test window, tests) fills the cache again after ThemeManager cleared it; JUCE's shutdown
+// (ScopedJuceInitialiser / the plug-in's last unload) now empties it in time whatever the order.
+class FontCache : public juce::DeletedAtShutdown
 {
-    static std::map<const FontFile*, juce::Typeface::Ptr> cache;
-    return cache;
-}
+public:
+    FontCache() = default;
+    ~FontCache() override { clearSingletonInstance(); }
+    std::map<const FontFile*, juce::Typeface::Ptr> map;
+    JUCE_DECLARE_SINGLETON (FontCache, false)
+};
+JUCE_IMPLEMENT_SINGLETON (FontCache)
+
+std::map<const FontFile*, juce::Typeface::Ptr>& typefaceCache() { return FontCache::getInstance()->map; }
 
 juce::Typeface::Ptr typefaceFor (const std::string& family, int want)
 {
@@ -67,7 +77,11 @@ juce::Font makeFont (const std::string& family, float size, bool bold)
 }
 
 // Called when the last window is gone: typefaces must not outlive JUCE (a static cache would release them after its shutdown).
-void releaseFontCache() { typefaceCache().clear(); }
+void releaseFontCache()
+{
+    if (auto* c = FontCache::getInstanceWithoutCreating())
+        c->map.clear();
+}
 
 juce::Font uiFont (float size, bool bold) { return makeFont (theme().fontUi, size * theme().sizeBody / 12.0f, bold); }
 juce::Font mono (float size, bool bold) { return makeFont (theme().fontMono, size * theme().sizeBody / 12.0f, bold); }

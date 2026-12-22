@@ -414,3 +414,5 @@ Bitte lies bei diesen 8 zufällig gezogenen Zeilen den Erwartet-Text und den gen
 - Messungen im Kern: Chorus (Seitensignal, Wobbel-Frequenz, Bass mono), Delay (Ping-Pong, dumpfer pro Echo, Grenze), Filtertyp-Wechsel (kein Klick, neue Noten nehmen den neuen Typ), Arp mit vier Skalen (Tonhöhen, Gate, Akkord = Summe).
 
 **Fund (eigener Fix-PR, nicht hier):** Schaltet man das Delay bei einem gehaltenen Ton ein, setzt das erste Echo hart nach 250 ms ein (Sprung 0,089 gegenüber 0,009 davor): Die Verzögerungsleitung wird nicht mit dem Einblenden gespeist. Hörbar als kleiner Knacks. Die Hörmappe meldet den Wert in `index.md` unter „Bekannte Befunde“, beurteilt ihn aber nicht.
+
+**Erstbeurteilung Effekte (Maxx, 22.12.2026, Hörmappe als HTML-Seite):** Chorus, Delay, Hall-Menge passen; Hall natürlich (7.4); Qualität Normal als Standard; kein Pegelsprung (7.12). Damit sind 7.1 und 7.12 ab jetzt Regression: `sqn_fx_hoermappe` und die Kern-Messungen schlagen an, wenn sich Pegel, Klicks oder Schwänze ändern. Neu hören erst, wenn ein Standardwert absichtlich geändert wird.

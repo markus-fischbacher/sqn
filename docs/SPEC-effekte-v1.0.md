@@ -59,7 +59,7 @@ Alle 19 Regler sind zugleich **Patch-Einstellungen** (`settings` in der Datei, R
 
 **Notenwerte** (`delay_note`, in Viertelnoten, aufsteigend): 0 = 1/32, 1 = 1/16T, 2 = 1/16, 3 = 1/8T, 4 = 1/16., 5 = 1/8, 6 = 1/4T, 7 = 1/8., 8 = 1/4, 9 = 1/2T, 10 = 1/4., 11 = 1/2, 12 = 1/1. T = Triole, ein Punkt = anderthalbfach.
 
-**Standardwerte sind Vorschläge, von Maxx zu bestätigen (21.12.2026):** alle Effekte **aus**, Mixe maßvoll (Chorus 30 %, Delay 25 %, Hall 20 %), Hall 2 s, Delay 1/8 mit Rückkopplung 35 %. Die Standardwerte stehen so in der Tabelle und in `effects.cpp`; ein Ändern der Zahlen verändert keine gespeicherte Datei (Werte, die dem Standard gleichen, werden nicht geschrieben, Abschnitt 7).
+**Standardwerte, freigegeben (Maxx, Hörmappe Effekte, 22.12.2026):** Chorus, Delay und Hall-Menge passen, der Hall klingt natürlich, „Normal“ bleibt die Standard-Qualität, kein Pegelsprung beim Einschalten. alle Effekte **aus**, Mixe maßvoll (Chorus 30 %, Delay 25 %, Hall 20 %), Hall 2 s, Delay 1/8 mit Rückkopplung 35 %. Die Standardwerte stehen so in der Tabelle und in `effects.cpp`; ein Ändern der Zahlen verändert keine gespeicherte Datei (Werte, die dem Standard gleichen, werden nicht geschrieben, Abschnitt 7).
 
 **Warum fast alle linear:** Die Host-Regler bilden linear auf den Bereich ab (wie `master` und `glide`). **Entschieden (Maxx, 21.12.2026):** Die beiden Grenzfrequenzen (`delay_lowcut_hz` 20 … 1000 Hz, `delay_highcut_hz` 1000 … 20 000 Hz) bilden **logarithmisch** ab, denn das Ohr hört Tonhöhe in Verhältnissen: bei linearer Abbildung läge fast der ganze Regelweg im Bereich oberhalb von 5 kHz, und der Bereich 20 … 200 Hz wäre ein Millimeter breit. Die Formel steht in Abschnitt 9a.
 

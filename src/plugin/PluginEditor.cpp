@@ -1283,7 +1283,14 @@ void SqnEditor::savePatchFile (juce::File f)
     if (f.getFileExtension().isEmpty())
         f = f.withFileExtension (sqn::kPatchFileExtension);
     const std::string bytes = proc.session().save();
-    if (! f.replaceWithData (bytes.data(), bytes.size()))
+    // Not File::replaceWithData: it puts its temporary file over the target even when the write stopped in the middle (disk full).
+    juce::TemporaryFile temp (f, juce::TemporaryFile::useHiddenFile);
+    {
+        juce::FileOutputStream out (temp.getFile());
+        if (out.openedOk())
+            out.write (bytes.data(), bytes.size());
+    }
+    if (temp.getFile().getSize() != static_cast<juce::int64> (bytes.size()) || ! temp.overwriteTargetFileWithTemporary())
         showMessage (ui::tr (ui::Text::file_unwritable));
 }
 

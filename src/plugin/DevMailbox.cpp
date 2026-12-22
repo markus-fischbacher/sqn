@@ -7,6 +7,8 @@
 #include "sqn/commands.h"
 #include "sqn/effects.h"
 
+#include <cstdlib>
+
 namespace ui::dev
 {
 namespace
@@ -68,6 +70,9 @@ juce::File DevMailbox::folder() { return UserSettings::folder().getChildFile ("d
 
 void DevMailbox::poll()
 {
+    // The mailbox is for the plug-in under test in a host. A standalone app running next to it (same user folder) must not take its commands.
+    if (proc.wrapperType == juce::AudioProcessor::wrapperType_Standalone && std::getenv ("SQN_DEV_MAILBOX_STANDALONE") == nullptr)
+        return;
     const auto commands = folder().getChildFile ("commands");
     if (! commands.isDirectory())
         return;  // inert until run.py makes the folder

@@ -13,10 +13,14 @@ class MailboxError(Exception):
 
 
 def default_user_dir():
-    """The folder the plug-in uses (ui::UserSettings::folder): SQN_USER_DIR, else JUCE userApplicationDataDirectory/Klirrwerk/SQN (macOS: ~/Library/Klirrwerk/SQN)."""
-    env = os.environ.get("SQN_USER_DIR")
+    """The folder the plug-in in Live uses. restart_live.sh starts Live with SQN_USER_DIR=$SQN_LIVETEST_DIR (default ~/Library/Klirrwerk/SQN-livetest, on
+    macOS), so that other SQN instances (standalone app, other developer builds) do not answer the mailbox. Otherwise the plug-in's normal folder
+    (ui::UserSettings::folder): SQN_USER_DIR, else JUCE userApplicationDataDirectory/Klirrwerk/SQN."""
+    env = os.environ.get("SQN_USER_DIR") or os.environ.get("SQN_LIVETEST_DIR")
     if env:
         return env
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Klirrwerk/SQN-livetest")
     if sys.platform == "darwin":
         return os.path.expanduser("~/Library/Klirrwerk/SQN")
     if sys.platform.startswith("win"):

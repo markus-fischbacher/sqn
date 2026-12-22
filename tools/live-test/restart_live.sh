@@ -30,5 +30,10 @@ EOF
     echo "Live quit after ${i} s"
 fi
 
-open -a "$app"
+# Live gets its own plug-in user folder (SQN_USER_DIR): the dev mailbox and the settings of the plug-in under test are then separate from the
+# SQN standalone app or any other developer build that runs at the same time (they all poll <user dir>/dev/commands and would take
+# commands meant for the plug-in in Live). dev_mailbox.py uses the same default.
+dir="${SQN_LIVETEST_DIR:-$HOME/Library/Klirrwerk/SQN-livetest}"
+mkdir -p "$dir"
+open --env "SQN_USER_DIR=$dir" -a "$app"
 echo "Started $app; connect with: python3 tools/live-test/run.py --connect-wait 90"

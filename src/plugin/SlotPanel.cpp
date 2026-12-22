@@ -904,6 +904,11 @@ void SlotRow::setLegendShown (bool on)
     resized();
 }
 
+int SlotRow::curveWidthFor (int contentWidth)
+{
+    return juce::jlimit (kCurveMinWidth, kCurveMaxWidth, contentWidth / 2);  // half the row: the envelope handles need room (Maxx, 22.12.2026)
+}
+
 int SlotRow::preferredHeight (int width) const
 {
     return kHeight + (legendOn ? legendView.heightFor (width - 16) + 4 : 0);
@@ -936,8 +941,8 @@ void SlotRow::resized()
     }
     name.setBounds (top);
     r.removeFromTop (4);
-    auto block = r.removeFromTop (84);  // the formula and, to its right, the curve of the slot
-    curves.setBounds (block.removeFromRight (juce::jlimit (150, 250, r.getWidth() * 2 / 5)));
+    auto block = r.removeFromTop (kBlockHeight);  // the formula and, to its right, the curve of the slot
+    curves.setBounds (block.removeFromRight (curveWidthFor (r.getWidth())));
     block.removeFromRight (6);
     formula.setBounds (block);
     r.removeFromTop (4);

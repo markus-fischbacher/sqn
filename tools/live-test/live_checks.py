@@ -34,6 +34,25 @@ def run_prefix():
     return run.PREFIX
 
 
+class Sub(object):
+    """The sub-checks of a report line that is not mapped to a protocol row (no SQN_COVERS): check() keeps the text of every one, so a nok names
+    what failed. note() is the line's note with "; FEHLT: ..." appended when something failed."""
+
+    def __init__(self):
+        self.items = []
+
+    def check(self, ok, what):
+        self.items.append((bool(ok), what))
+        return bool(ok)
+
+    def ok(self):
+        return all(o for o, _ in self.items)
+
+    def note(self, text):
+        bad = [w for o, w in self.items if not o]
+        return text + ("; FEHLT: " + " | ".join(bad) if bad else "")
+
+
 class Skip(Exception):
     """The check cannot run here (no rack, no mailbox, Live refuses something): reported as skipped, not as failed."""
 
@@ -129,9 +148,13 @@ class FxChecks(object):
             except LiveError as exc:
                 raise Skip("Live legt keine Hüllkurve für '%s' an: %s" % (name, exc))
 
+        # Poll for the whole take (at 120 BPM, the tempo every watched check runs at), not for a fixed 3 s: the recording starts a little after
+        # this call, so a short window can miss the end of the automation (the "Slot 2 On" check did, now and then).
+        polls = max(10, int(beats * 0.5 / 0.3) + 2)
+
         def poll():
             seen = dict((n, []) for n in watch)
-            for _ in range(10):
+            for _ in range(polls):
                 time.sleep(0.3)
                 for n in watch:
                     seen[n].append(c.call("device.param", r.dp(self.midi, parameter=n))["value"])
@@ -283,21 +306,26 @@ class FxChecks(object):
     def check_slot_switch(self):
         self.patch("init")
         # Not mapped to row 11.7: its second half (a switch moved in the plug-in window is recorded as automation) cannot be tested, see below.
-        ok = [check(all(("Slot %d On" % i) in self.names for i in range(1, 9)), "Slot 1 On … Slot 8 On in Lives Liste")]
+        sub = Sub()
+        sub.check(all(("Slot %d On" % i) in self.names for i in range(1, 9)), "Slot 1 On … Slot 8 On in Lives Liste")
         texts = [self.p("Slot 1 On", v).get("display") for v in (0.0, 1.0)]
-        ok.append(check(texts == ["Off", "On"], "Slot 1 On: Anzeige Aus/An (%s)" % "/".join(map(str, texts))))
+        sub.check(texts == ["Off", "On"], "Slot 1 On: Anzeige Aus/An (%s)" % "/".join(map(str, texts)))
         self.p("Slot 1 On", 1.0)
         # slot 2 is the oscillator of Init: off = silence; the switch at beat 4 must fade, not cut
         self.p("Slot 2 On", 1.0)
         pts = [[0, 1], [3.99, 1], [4, 0], [8, 0]]
         s, wav, seen, q = self.play(self.note(0.5, 7.0), 8, [("Slot 2 On", pts), ("Slot 1 On", [[0, 1], [8, 1]])], ["Slot 2 On"], "slot_switch")
-        ok += [check(seen["Slot 2 On"][0] > 0.5 and seen["Slot 2 On"][-1] < 0.5, "Slot 2 On folgt der Automation (%s)" % seen["Slot 2 On"]),
-               check(q[0] > -40.0 and q[3] < q[0] - 30.0, "Klang an, dann aus (Viertel %.1f … %.1f dBFS)" % (q[0], q[3])),
-               check(s["click_ratio"] < wa.CLICK_RATIO_LIMIT, "Überblendung statt Knacken (Knack-Verhältnis %.1f)" % s["click_ratio"])]
+        # the switch was on when the take began and off later (the take and the polling start a moment apart, so look for the order, not for fixed positions)
+        seq = seen["Slot 2 On"]
+        first_on = next((i for i, v in enumerate(seq) if v > 0.5), None)
+        went_off = first_on is not None and any(v < 0.5 for v in seq[first_on:])
+        sub.check(went_off, "Slot 2 On folgt der Automation: erst An, dann Aus (gelesen: %s)" % ", ".join("%.1f" % v for v in seq))
+        sub.check(q[0] > -40.0 and q[3] < q[0] - 30.0, "Klang an, dann aus (Viertel %.1f … %.1f dBFS)" % (q[0], q[3]))
+        sub.check(s["click_ratio"] < wa.CLICK_RATIO_LIMIT, "Überblendung statt Knacken (Knack-Verhältnis %.1f)" % s["click_ratio"])
         self.p("Slot 2 On", 1.0)
         self.rep.add("P2-11.7 (Teil)", "Slot-Schalter: in Lives Liste, automatisiert, schaltet mit Überblendung (Aufnehmen einer Bedienung im Plugin-Fenster bleibt von Hand: "
-                     "Live schreibt Bewegungen, die das Plugin selbst meldet, nicht in eine Session-Hüllkurve)", "ok" if all(ok) else "nok",
-                    "Pegel Viertel 1…4: %s dBFS; Knack-Verhältnis %.1f" % (", ".join("%.1f" % x for x in q), s["click_ratio"]))
+                     "Live schreibt Bewegungen, die das Plugin selbst meldet, nicht in eine Session-Hüllkurve)", "ok" if sub.ok() else "nok",
+                    sub.note("Pegel Viertel 1…4: %s dBFS; Knack-Verhältnis %.1f" % (", ".join("%.1f" % x for x in q), s["click_ratio"])))
 
     def echo_spacing(self, tempo, tag):
         c = self.c
@@ -344,12 +372,22 @@ class FxChecks(object):
         self.p("Delay On", 1.0)
         self.p("Delay Mix", 0.5)
         self.p("Delay Feedback", 0.9 / 0.95)
-        tail = self.mb.call("state")["tail_seconds"]
+        # The tail comes from the values the audio thread took over (SqnProcessor::processBlock); Live may not have run a block since the
+        # values were set. So wait until the plug-in reports a tail (a block has passed), instead of reading once.
+        tail, end = 0.0, time.monotonic() + 8.0
+        while True:
+            tail = self.mb.call("state")["tail_seconds"]
+            if tail > 3.0 or time.monotonic() >= end:
+                break
+            time.sleep(0.2)
         s, wav, seen, q = self.play(self.note(0.5, 0.25), 16, [], [], "tail", beats=16)
-        ok = [tail > 3.0 and tail < 120.0, q[3] > -70.0]
+        sub = Sub()
+        sub.check(tail > 3.0, "gemeldete Schwanzlänge über 3 s (%.1f s)" % tail)
+        sub.check(tail < 120.0, "gemeldete Schwanzlänge unter 120 s (%.1f s)" % tail)
+        sub.check(q[3] > -70.0, "Pegel im letzten Viertel über -70 dBFS (%.1f)" % q[3])
         self.rep.add("P2-7.8 (Teil)", "Schwanz mit Hall und Rückkopplung 0,9: gemeldete Länge und Wiedergabe bis zum Ende (Export-Dialog bleibt von Hand)",
-                     "ok" if all(ok) else "nok",
-                     "gemeldete Schwanzlänge %.1f s; Pegel letztes Viertel (6 s bis 8 s) %.1f dBFS" % (tail, q[3]))
+                     "ok" if sub.ok() else "nok",
+                     sub.note("gemeldete Schwanzlänge %.1f s; Pegel letztes Viertel (6 s bis 8 s) %.1f dBFS" % (tail, q[3])))
         self.p("Reverb On", 0.0)
         self.p("Delay On", 0.0)
         self.patch("init")
@@ -372,10 +410,13 @@ class FxChecks(object):
         b = c.call("device.params", r.dp(copy))["parameters"]
         same_names = [p["name"] for p in a] == [p["name"] for p in b]
         diff = [p["name"] for p, q in zip(a, b) if abs(p["value"] - q["value"]) > 1e-4]
-        ok = [same_names and "Tone" in [p["name"] for p in b], not diff, abs(next(p["value"] for p in b if p["name"] == "Reverb Mix") - 0.7) < 1e-3]
+        sub = Sub()
+        sub.check(same_names and "Tone" in [p["name"] for p in b], "Parameternamen der Kopie gleich, 'Tone' vorhanden")
+        sub.check(not diff, "Werte der Kopie gleich (abweichend: %s)" % ", ".join(diff))
+        sub.check(abs(next(p["value"] for p in b if p["name"] == "Reverb Mix") - 0.7) < 1e-3, "Reverb Mix der Kopie = 0.7")
         self.rep.add("P2-7.10 (Teil)", "Plugin-Zustand mit Effekten, Schaltern und umbenanntem Regler durch Lives Spur-Kopie (Set speichern, Live neu starten, "
-                     "Phase-1-Projekt laden bleiben von Hand)", "ok" if all(ok) else "nok",
-                     "%d Parameter verglichen; Namen gleich: %s; abweichende Werte: %s" % (len(a), same_names, ", ".join(diff) or "keine"))
+                     "Phase-1-Projekt laden bleiben von Hand)", "ok" if sub.ok() else "nok",
+                     sub.note("%d Parameter verglichen; Namen gleich: %s; abweichende Werte: %s" % (len(a), same_names, ", ".join(diff) or "keine")))
         c.call("track.delete", {"track": copy})
         self.r.created.remove(copy)
         self.patch("init")

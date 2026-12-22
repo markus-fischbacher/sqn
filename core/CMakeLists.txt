@@ -181,6 +181,7 @@ add_test(NAME sqn_core_tests COMMAND sqn_core_tests)
 add_executable(sqn_fx_hoermappe tools/sqn_fx_hoermappe.cpp)
 target_link_libraries(sqn_fx_hoermappe PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_fx_hoermappe PRIVATE tools)
+target_compile_definitions(sqn_fx_hoermappe PRIVATE SQN_FX_HOERMAPPE_TEMPLATE="${CMAKE_CURRENT_SOURCE_DIR}/tools/fx_hoermappe.html.in")
 add_custom_target(hoermappe_effekte COMMAND sqn_fx_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_BINARY_DIR}/hoermappe-effekte
     DEPENDS sqn_fx_hoermappe COMMENT "Rendering the effect listening folder into ${CMAKE_BINARY_DIR}/hoermappe-effekte")
 add_test(NAME sqn_fx_hoermappe COMMAND sqn_fx_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_BINARY_DIR}/hoermappe-effekte)

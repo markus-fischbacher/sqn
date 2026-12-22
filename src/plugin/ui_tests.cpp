@@ -1537,6 +1537,98 @@ void scrollbarTests()
     }
 }
 
+// Maxx, 22.12.2026: the curve is half the row (150..460 px) and the formula + curve block is 120 px high, so envelope handles are easier to set.
+void slotBlockSizeTests()
+{
+    SQN_COVERS ("P2-10.21");
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ui::UserSettings::set ("slot_legends", "0");
+    sqn::Document d;
+    const std::pair<sqn::Role, const char*> slots[] = { { sqn::Role::Osc, "sin(tau * ph)" },
+                                                       { sqn::Role::Amp, "min(t * 200, 1) * k2 * (gate + (1 - gate) * exp(-t_off * k1)) + 0.0 * (1.0 + 2.0 + 3.0 + 4.0 + 5.0 + 6.0 + 7.0 + 8.0 + 9.0 + 10.0 + 11.0 + 12.0 + 13.0 + 14.0 + 15.0 + 16.0 + 17.0 + 18.0 + 19.0 + 20.0)" },
+                                                       { sqn::Role::Shaper, "x" } };
+    for (const auto& s : slots)
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = s.first;
+        sd.formula = s.second;
+        d.slots.push_back (sd);
+    }
+    const float vals[2] = { 8.0f, 0.3f }, mins[2] = { 1.0f, 0.0f }, maxs[2] = { 60.0f, 1.0f };
+    for (int k = 0; k < 2; ++k)
+    {
+        auto& kn = d.knobs[static_cast<size_t> (k)];
+        kn.value = kn.def = vals[k];
+        kn.min = mins[k];
+        kn.max = maxs[k];
+    }
+    session.load (d);
+    CHECK (ui::SlotRow::kBlockHeight == 120 && ui::SlotRow::kHeight == 220);
+    CHECK (ui::SlotRow::curveWidthFor (100) == 150 && ui::SlotRow::curveWidthFor (600) == 300 && ui::SlotRow::curveWidthFor (2000) == 460);
+    for (const auto& sz : { std::pair { 800, 500 }, std::pair { 960, 600 }, std::pair { 1400, 900 } })
+    {
+        ed.setSize (sz.first, sz.second);
+        ed.refreshNow();
+        pump (80);
+        const juce::String where = juce::String (sz.first) + "x" + juce::String (sz.second);
+        auto& sv = ed.slotViewport();
+        auto& list = ed.slotList();
+        const auto* content = sv.getViewedComponent();
+        std::printf ("  SLOT-BLOCK %s: list %d, row %d\n", where.toRawUTF8(), content->getWidth(), list.row (1)->getWidth());
+        CHECKM (content->getHeight() <= sv.getHeight() || content->getWidth() + sv.getScrollBarThickness() <= sv.getWidth(), "%s: list under the scrollbar", where.toRawUTF8());
+        for (int i = 0; i < list.rowCount(); ++i)
+        {
+            auto* row = list.row (i);
+            const int expectW = ui::SlotRow::curveWidthFor (row->getWidth() - 16);
+            auto& cv = row->curveView();
+            auto& fo = row->formulaField();
+            CHECKM (cv.getWidth() == expectW && cv.getWidth() >= 150 && cv.getWidth() <= 460, "%s row %d: curve %d, expected %d", where.toRawUTF8(), i, cv.getWidth(), expectW);
+            CHECKM (cv.getHeight() == 120 && fo.getHeight() == 120, "%s row %d: block heights curve %d formula %d", where.toRawUTF8(), i, cv.getHeight(), fo.getHeight());
+            CHECKM (fo.getWidth() == row->getWidth() - 16 - expectW - 6, "%s row %d: formula width %d", where.toRawUTF8(), i, fo.getWidth());
+            CHECKM (! fo.getBounds().intersects (cv.getBounds()), "%s row %d: formula and curve overlap", where.toRawUTF8(), i);
+            CHECKM (cv.getRight() <= row->getWidth() - 8 && row->getRight() <= content->getWidth(), "%s row %d: reaches under the scrollbar", where.toRawUTF8(), i);
+            CHECKM (row->getHeight() == ui::SlotRow::kHeight, "%s row %d: height %d", where.toRawUTF8(), i, row->getHeight());
+        }
+        // the viewport (and so every row) does not touch the header buttons
+        const auto svb = ed.getLocalArea (&sv, sv.getLocalBounds());
+        for (int b = 0; b < 5; ++b)
+            if (ed.headerButton (b).isVisible())
+                CHECKM (! svb.intersects (ed.getLocalArea (ed.headerButton (b).getParentComponent(), ed.headerButton (b).getBounds())), "%s: header button %d overlaps the slot list", where.toRawUTF8(), b);
+        // the long formula (row 1) wraps inside the field: all of it is reachable (scrolled or shown), nothing is cut at the right edge
+        auto& longF = list.row (1)->formulaField();
+        CHECKM (longF.getTextWidth() <= longF.getWidth(), "%s: wrapped formula is wider than its field (%d > %d)", where.toRawUTF8(), longF.getTextWidth(), longF.getWidth());
+        shot (ed, ("slot-block-" + where).toRawUTF8());
+    }
+    // a handle drag still maps one to one at the new size
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    pump (80);
+    auto& view = ed.slotList().row (1)->curveView();
+    const auto& c = view.curve();
+    CHECK (c.valid && c.handles.size() >= 2);
+    int susH = -1;
+    for (int i = 0; i < static_cast<int> (c.handles.size()); ++i)
+        if (c.handles[static_cast<size_t> (i)].knob == 1)
+            susH = i;
+    CHECK (susH >= 0);
+    if (susH >= 0)
+    {
+        const auto hp = view.handlePosition (susH);
+        CHECK (view.plotArea().expanded (1.0f).contains (hp));
+        CHECK (view.startDrag (hp));
+        view.dragTo ({ hp.x, hp.y - 10.0f });
+        CHECKM (std::abs (view.handlePosition (susH).y - (hp.y - 10.0f)) < 1.0f, "handle is %.2f px off the pointer", static_cast<double> (std::abs (view.handlePosition (susH).y - (hp.y - 10.0f))));
+        view.endDrag();
+        CHECK (session.document().knobs[1].value > 0.3f);
+    }
+    SQN_COVERS_END ();
+}
+
 void legendTests()
 {
     SQN_COVERS_END ();
@@ -3943,6 +4035,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     curveTraceTests();
     legendTests();
     scrollbarTests();
+    slotBlockSizeTests();
     canvasTests();
     windowTests();
 }

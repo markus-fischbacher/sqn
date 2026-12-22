@@ -4,7 +4,9 @@
 # and auval, restart Ableton Live and run the automatic Live test (run.py).
 # Stops at the first failing step; on failure the full output of that step is printed.
 # Options: --no-build (install the existing build only), --no-live (no Live restart, no Live run),
-# --no-protocol (do not write the results of the automatic tests into docs/TESTPROTOKOLL-phase*.md, see tools/protocol/auto_fill.cpp).
+# --no-protocol (do not write the results of the automatic tests into docs/TESTPROTOKOLL-phase*.md, see tools/protocol/auto_fill.cpp),
+# --gallery (render the picture gallery again, print what is new or changed against the accepted reference pictures and open
+# build/product/gallery/index.html when there is something to judge; it never accepts a picture, see tools/gallery/accept.py).
 # run.py also writes its per-row results (tools/live-test/rowcover.py) into build/product/rows, so the protocol step fills the rows the Live checks cover.
 # The protocol step is on by default; it only runs after a build with a test run (the results are fresh), and it writes
 # "auto ok/nok" only into empty cells or cells that already hold an "auto ..." value, never over a person's entry.
@@ -17,12 +19,14 @@ cd "$here/../.."
 no_build=0
 no_live=0
 no_protocol=0
+gallery=0
 for arg in "$@"; do
     case "$arg" in
         --no-build) no_build=1 ;;
         --no-live) no_live=1 ;;
         --no-protocol) no_protocol=1 ;;
-        *) echo "usage: $0 [--no-build] [--no-live] [--no-protocol]" >&2; exit 2 ;;
+        --gallery) gallery=1 ;;
+        *) echo "usage: $0 [--no-build] [--no-live] [--no-protocol] [--gallery]" >&2; exit 2 ;;
     esac
 done
 
@@ -104,6 +108,24 @@ if [ "$no_live" -eq 0 ]; then
     if [ "$nok" -ne 0 ]; then
         cat "$logdir/live-test.log"
         die "Live test: $nok nok"
+    fi
+fi
+
+# The picture gallery (optional, --gallery): a view for the person, never a gate. ctest already ran it on this Mac (and wrote its protocol rows);
+# this step renders it again (also with --no-build), prints the summary and opens the page when pictures are new or changed. Pictures only become
+# references through tools/gallery/accept.py after Maxx judged them; nothing here accepts anything. A failure to render is reported, not fatal.
+if [ "$gallery" -eq 1 ]; then
+    printf '%s ... ' "gallery"
+    rm -rf build/product/rows/sqn_gallery_*.jsonl
+    if cmake --build build/product --target gallery >"$logdir/gallery.log" 2>&1; then
+        echo "ok"
+    else
+        echo "FAILED (not fatal)"
+    fi
+    grep -E '^gallery: [0-9]+ pictures|^gallery: .* differs|not reproducible|NOT deterministic' "$logdir/gallery.log" | sed 's/^/  /'
+    echo "  page: $PWD/build/product/gallery/index.html"
+    if grep -E -q '^gallery: [0-9]+ pictures .*: [0-9]+ same, ([1-9][0-9]* changed|[0-9]+ changed, [1-9][0-9]* new)' "$logdir/gallery.log"; then
+        open build/product/gallery/index.html 2>/dev/null || true
     fi
 fi
 

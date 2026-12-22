@@ -88,6 +88,33 @@ int main()
         CHECK (judge ("P9-3.1", py, {}, defaultVariants()).verdict == Verdict::NotRun);         // no result file at all (Live skipped)
     }
 
+    // the picture gallery (tools/gallery/gallery.cpp): both languages must have run; a group with a picture that has no accepted reference
+    // yet writes no check ("first judgement pending" = not run), a changed picture is a failure
+    {
+        fs::create_directories (dir / "gal");
+        std::ofstream f (dir / "gal" / "gallery.cpp");
+        f << "#define SQN_ROWCOVER_NAME \"sqn_gallery\"\nvoid t() {\n    SQN_COVERS (\"P9-4.1\");\n}\n";
+        f.close();
+        const auto gal = scanSources ({ (dir / "gal").string() });
+        CHECK (gal.size() == 1 && gal[0].test == "sqn_gallery");
+        auto line = [] (const char* lang, int checks, int failures)
+        {
+            return std::string ("{\"test\":\"sqn_gallery_") + lang + "\",\"rows\":[\"P9-4.1\"],\"file\":\"gallery.cpp\",\"line\":3,\"checks\":" + std::to_string (checks) + ",\"failures\":" + std::to_string (failures) + "}\n";
+        };
+        auto verdictFor = [&] (const std::string& de, const std::string& en)
+        {
+            fs::create_directories (dir / "galrows");
+            std::ofstream (dir / "galrows" / "sqn_gallery_de.jsonl") << de;
+            std::ofstream (dir / "galrows" / "sqn_gallery_en.jsonl") << en;
+            return judge ("P9-4.1", gal, readResults ((dir / "galrows").string()), defaultVariants()).verdict;
+        };
+        CHECK (verdictFor (line ("de", 3, 0), line ("en", 1, 0)) == Verdict::Ok);
+        CHECK (verdictFor (line ("de", 3, 0), line ("en", 0, 0)) == Verdict::NotRun);  // a picture of the English run has no accepted reference yet
+        CHECK (verdictFor (line ("de", 0, 0), line ("en", 1, 0)) == Verdict::NotRun);
+        CHECK (verdictFor (line ("de", 3, 1), line ("en", 1, 0)) == Verdict::Nok);     // a picture deviates from its reference
+        CHECK (verdictFor (line ("de", 3, 0), "") == Verdict::NotRun);                 // the English run did not happen
+    }
+
     // results: 1.1/1.2 pass, 1.3 passes, 1.4 fails, 1.6 passes, 2.1a passes, 2.1b did not run; ui only in "de"
     {
         std::ofstream f (dir / "rows" / "x_tests.jsonl");

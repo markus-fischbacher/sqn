@@ -467,4 +467,4 @@ Nicht dabei: Menüs und Auswahllisten (Popup-Fenster des Systems lassen sich im 
 
 ### Erstbeurteilung und was jetzt offen ist
 
-**Erstbeurteilung (Maxx, 22.12.2026):** 65 von 66 Bildern passen und sind als Vergleichsbilder im Repo (etwa 7,5 MB, von Maxx freigegeben). Offen ist nur `de/effekte-neon-glowvoll-960x600`. Ablauf für neue oder geänderte Bilder: `cmake --build build/product --target gallery`, Seite öffnen, beurteilen, „Ergebnis kopieren“, in eine Datei, `accept.py --from-markdown`, Bilder in den Zweig committen.
+**Erstbeurteilung (Maxx, 22.12.2026):** Alle 66 Bilder passen und sind als Vergleichsbilder im Repo (etwa 7,5 MB, von Maxx freigegeben). Ablauf für neue oder geänderte Bilder: `cmake --build build/product --target gallery`, Seite öffnen, beurteilen, „Ergebnis kopieren“, in eine Datei, `accept.py --from-markdown`, Bilder in den Zweig committen.

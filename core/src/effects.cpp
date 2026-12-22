@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <type_traits>
 
 #include "sqn/math.h"
 
@@ -482,10 +481,9 @@ struct EffectsChain::Impl {
                 c.gWet = m <= 0.0f ? 0.0f : math::sin(ang);
             }
             const float inL = l[i], inR = r[i];
-            // What the effect itself hears. The delay's input follows the switch fade (gain 0..1 in 50 ms): otherwise the delay line
-            // is fed at full level from the first sample and its first echo, one delay time later, starts with a hard edge.
-            const float inGain = std::is_same_v<E, Delay> && !c.drain ? c.gain : 1.0f;
-            const float eL = c.drain ? 0.0f : inL * inGain, eR = c.drain ? 0.0f : inR * inGain;
+            // What the effect itself hears: the input follows the switch fade (gain 0..1 in 50 ms). An effect starts with empty
+            // buffers, so otherwise its first echoes (chorus, delay, reverb) arrive with a hard edge, in the middle of a waveform.
+            const float eL = c.drain ? 0.0f : inL * c.gain, eR = c.drain ? 0.0f : inR * c.gain;
             const bool quiet = std::fabs(eL) <= 1e-7f && std::fabs(eR) <= 1e-7f;
             if (c.idle && !quiet) {
                 c.idle = false;

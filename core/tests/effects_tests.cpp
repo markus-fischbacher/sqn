@@ -439,6 +439,43 @@ void testSwitching() {
     }
 }
 
+// Switching an effect on while a tone is held (the chain alone, default and full wet mix). The effect starts empty: without the
+// input fade its first echoes would arrive after the output fade and begin in the middle of a waveform.
+void testSwitchOn() {
+    struct Case {
+        const char* name;
+        Fx on, mix;
+        int quality;
+    };
+    const Case cases[] = {{"reverb low", Fx::ReverbOn, Fx::ReverbMix, 0}, {"reverb normal", Fx::ReverbOn, Fx::ReverbMix, 1},
+                          {"reverb high", Fx::ReverbOn, Fx::ReverbMix, 2}, {"chorus", Fx::ChorusOn, Fx::ChorusMix, 1}};
+    for (const Case& c : cases) {
+        for (double mix : {1.0, fxInfo(c.mix).def}) {
+            double worst = 0.0;
+            // Several switch positions and both a low and a high tone: the size of a step depends on where in the waveform it falls.
+            for (double hz : {220.0, 1000.0})
+                for (size_t phase = 0; phase < 8; ++phase) {
+                    const size_t sw = 24000 + phase * 27, total = 72000;
+                    std::vector<float> l(total), r(total);
+                    for (size_t i = 0; i < total; ++i) l[i] = r[i] = static_cast<float>(0.5 * std::sin(6.283185307 * hz * static_cast<double>(i) / kSr));
+                    EffectsChain fx;
+                    fx.prepare(kSr);
+                    FxValues v = values({{c.mix, mix}, {Fx::ReverbQuality, static_cast<double>(c.quality)}});
+                    fx.setValues(v);
+                    fx.process(l.data(), r.data(), static_cast<int>(sw));
+                    v[static_cast<size_t>(c.on)] = 1.0f;
+                    fx.setValues(v);
+                    fx.process(l.data() + sw, r.data() + sw, static_cast<int>(total - sw));
+                    // Against the larger of the dry tone's and the settled effect's own steps.
+                    const double own = std::max({maxJump(l, sw - 4800, sw), maxJump(l, total - 9600, total), maxJump(r, total - 9600, total)});
+                    worst = std::max({worst, maxJump(l, sw, total - 9600) / own, maxJump(r, sw, total - 9600) / own});
+                }
+            std::printf("  switch on %-14s mix %.2f: largest step %.2f x of the tone's own\n", c.name, mix, worst);
+            CHECK(worst < 1.3);
+        }
+    }
+}
+
 // Every change between the reverb qualities (0 low, 1 normal, 2 high), on a held tone and in the ringing tail. The chain alone,
 // wet only, so nothing dry hides a click. A change fades the old reverb out in 30 ms and starts the new one empty.
 void testReverbQuality() {
@@ -1160,6 +1197,9 @@ int main() {
     testDelayOnset();
     SQN_COVERS ("P2-7.5");
     testReverbQuality();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.7");
+    testSwitchOn();
     SQN_COVERS_END ();
     SQN_COVERS ("P2-7.6", "P2-7.7");
     testPresetChange();

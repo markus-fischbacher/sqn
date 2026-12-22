@@ -56,7 +56,10 @@ enum class Scene
     Held,                                 // a note is held: the live line runs, the calculated preview is dimmed
     Picker,                               // the start choice of a new instance
     Help,                                 // a reference page in the help panel
-    Error                                 // a formula with a typo: the message with its ID
+    Error,                                // a formula with a typo: the message with its ID
+    Ended,                                // the note was released and the voice has ended: the finished line with the End mark
+    Completion,                           // two letters typed into a formula: the completion list
+    App                                   // the standalone app's editor: app bar and on-screen keyboard
 };
 
 struct Spec
@@ -89,6 +92,9 @@ const char* sceneName (Scene s)
         case Scene::Picker: return "startauswahl";
         case Scene::Help: return "hilfe";
         case Scene::Error: return "fehler";
+        case Scene::Ended: return "huellkurve-ende";
+        case Scene::Completion: return "vervollstaendigung";
+        case Scene::App: return "app";
     }
     return "?";
 }
@@ -290,12 +296,16 @@ Rendered renderSpec (const Spec& s)
     Rendered r;
     ui::UserSettings::set ("theme", s.theme);
     ui::UserSettings::set ("slot_legends", "0");
+    ui::UserSettings::set ("app_show_keyboard", "1");
+    ui::UserSettings::set ("app_computer_keys", "1");
     ui::animateCurvesSetting() = true;
     ui::CurveView::setHold (3.0f, false);
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
     if (s.scene != Scene::Picker)
         proc.startChoiceDone();
+    if (s.scene == Scene::App)
+        proc.setAppMode (true);  // without a device manager: the app bar says there is no audio, on every Mac the same
     std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
     auto* edp = dynamic_cast<SqnEditor*> (base.get());
     if (edp == nullptr)
@@ -358,6 +368,7 @@ Rendered renderSpec (const Spec& s)
             loadDoc (envelopeDoc());
             break;
         case Scene::Held:
+        case Scene::Ended:
         {
             loadDoc (envelopeDoc());
             ed.addToDesktop (0);
@@ -370,12 +381,42 @@ Rendered renderSpec (const Spec& s)
             blocks (160);  // 0.85 s: the line has run 1.7 beats
             clockAll (t0 + 200.0);  // the preview has faded (150 ms) to its dimmed level
             tickAll();
+            if (s.scene == Scene::Ended)
+            {
+                midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
+                blocks (60);  // 0.32 s: the envelope reaches 0 after 0.2 s, the voice ends
+                tickAll();
+                // the picture is only worth something with the finished line and its End mark in it
+                if (ed.slotList().rowCount() == 0 || ! ed.slotList().row (0)->curveView().traceEnded())
+                    return r;
+            }
             if (std::getenv ("SQN_GALLERY_DEBUG") != nullptr)
                 for (int i = 0; i < ed.slotList().rowCount(); ++i)
                     std::printf ("  row %d: trace %d dim %.2f showing %d\n", i, ed.slotList().row (i)->curveView().traceSize(), ed.slotList().row (i)->curveView().previewDim(), (int) ed.slotList().row (i)->curveView().isShowing());
             break;
         }
         case Scene::Picker:
+            break;
+        case Scene::Completion:
+        {
+            loadDoc (presetDoc ("pad"));
+            ed.showTab (0);
+            if (ed.slotList().rowCount() == 0)
+                return r;
+            auto& field = ed.slotList().row (0)->formulaField();
+            field.setText ("", false);
+            for (const char c : { 's', 'i' })
+                field.keyPressed (juce::KeyPress (c, juce::ModifierKeys(), static_cast<juce::juce_wchar> (c)));
+            pump (60);  // the text change arrives one message later; the formula itself is not taken over yet (400 ms)
+            if (! ed.formulaAssist().popupVisible())
+                return r;
+            break;
+        }
+        case Scene::App:
+            loadDoc (presetDoc ("pad"));
+            ed.showTab (0);
+            if (ed.appBar() == nullptr || ed.appKeyboard() == nullptr)
+                return r;
             break;
         case Scene::Help:
             ed.showTab (0);
@@ -392,7 +433,7 @@ Rendered renderSpec (const Spec& s)
     }
     ed.refreshNow();
     // For a still picture the editor must be idle: no pumping after the audio (the level meter decays with real time).
-    if (s.scene != Scene::Held)
+    if (s.scene != Scene::Held && s.scene != Scene::Ended)
         pump (60);
     ed.refreshNow();
     const float scale = static_cast<float> (s.zoom) / 100.0f * static_cast<float> (s.density);
@@ -406,7 +447,7 @@ Rendered renderSpec (const Spec& s)
     }
     r.image = img;
     r.ok = true;
-    if (s.scene == Scene::Held)
+    if (s.scene == Scene::Held || s.scene == Scene::Ended)
         ed.setVisible (false);
     return r;
 }
@@ -578,7 +619,9 @@ void runMatrix()
         std::vector<Spec> v;
         for (int t = 0; t <= 5; ++t)
             v.push_back (tab (t, "neon-cyber", 2, 800, 500, 200, t != 0 && t != 4));
-        runGroup ("small-200", "Alle Ansichten bei 800×500 und 200 %", "Zeile 9.14: das kleinste Fenster bei dem größten Zoom. Scharf und lesbar? Nichts abgeschnitten? Jedes Bild ist 1600×1000 Pixel.", { "P2-9.14" }, v);
+        for (auto sc : { Scene::Help, Scene::Completion, Scene::Picker, Scene::App })
+            v.push_back (mk (sc, "neon-cyber", 2, 800, 500, 200, 1, sc == Scene::Help || sc == Scene::Completion));
+        runGroup ("small-200", "Alle Ansichten bei 800×500 und 200 %", "Zeile 9.14: das kleinste Fenster bei dem größten Zoom: die sechs Reiter, Hilfe, Vervollständigung, Vorlagenwahl (neue Instanz) und die App mit Leiste und Klaviatur. Scharf und lesbar? Nichts abgeschnitten? Jedes Bild ist 1600×1000 Pixel.", { "P2-9.14" }, v);
     }
     SQN_COVERS_END ();
     runGroup ("zoom-steps", "Zoom 150 %", "Klang und Canvas bei 800×500 und 150 % (100 % steht im Abschnitt „Fenstergrößen“, 200 % im Abschnitt davor).", {},
@@ -599,6 +642,16 @@ void runMatrix()
                 v.push_back (mk (Scene::Held, t, glow, 960, 600, 100, 1, std::string (t) != "neon-cyber" || glow == 0));
         runGroup ("held-note", "Gehaltene Note: Live-Linie, Marke, Ende-Text", "Zeilen 10.7 und 10.19: eine Note ist gehalten, die Live-Linie läuft (1,7 Beats), die berechnete Kurve ist abgedunkelt. Lesbar, aus Theme-Farben; ohne Leuchten keine Halos.",
                  { "P2-10.7", "P2-10.19" }, v);
+    }
+    // 6b. the same curve after the release: the finished line and the End mark (10.19, "Ende-Text")
+    SQN_COVERS ("P2-10.19");
+    {
+        std::vector<Spec> v;
+        for (auto* t : kThemes)
+            for (int glow : { 2, 0 })
+                v.push_back (mk (Scene::Ended, t, glow, 960, 600, 100, 1, std::string (t) != "neon-cyber" || glow == 0));
+        runGroup ("ended-note", "Nach dem Loslassen: fertige Linie und Ende-Marke", "Zeile 10.19: die Note ist losgelassen, die Stimme ist zu Ende. Die fertige Linie ist abgedunkelt zu sehen, an ihrem Ende steht die Marke mit dem Wort „Ende“. Lesbar, aus Theme-Farben; ohne Leuchten keine Halos.",
+                 { "P2-10.19" }, v);
     }
     SQN_COVERS_END ();
     runGroup ("envelope", "Hüllkurve ohne Note", "Zum Vergleich mit „Gehaltene Note“: dieselbe Kurve in Ruhe, voll sichtbar.", {},

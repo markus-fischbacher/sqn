@@ -35,7 +35,7 @@ using sqn::FxValues;
 namespace {
 
 int g_checks = 0, g_failures = 0;
-double g_knownEchoStep = 0;  // largest step of a delay's first echo (held tone) in units of the steps before: a known small click, only reported
+double g_echoStep = 0;  // largest step of a delay's first echo (held tone) in units of the steps before (reported, and judged like the others)
 #define CHECKM(cond, ...)                                                       \
     do {                                                                        \
         ++g_checks;                                                             \
@@ -275,15 +275,18 @@ int main(int argc, char** argv) {
         for (const One& o : ones) {
             const render::Audio a = renderSwitch(s, defaults, o.v, at, held, 1.0);
             const double change = rmsDb(a, at + 0.1, at + 0.3) - rmsDb(a, at - 0.2, at) - dryChange;
-            // The first 200 ms are the 50 ms fade-in and what follows. A delay's first echo only arrives after 250 ms (1/8 at 120 bpm); the echo
-            // of a held tone then starts at once (the delay line is not fed with the fade-in), a known small step, reported below, not judged.
+            // The first 200 ms are the 50 ms fade-in and what follows. A delay's first echo only arrives after 250 ms (1/8 at 120 bpm); the delay
+            // line is fed through the fade-in, so the echo of a held tone fades in as well and its step is judged like the others.
             const double before = maxStep(a, at - 0.5, at), after = maxStep(a, at, at + 0.2), echoStep = maxStep(a, at + 0.2, at + 0.5);
             std::printf("  switch on %-10s level change %+.2f dB (dry %+.2f dB), largest step before %.4f, after %.4f, when the first echo starts %.4f\n", o.name, change, dryChange, before, after, echoStep);
             SQN_COVERS("P2-7.12");
             CHECKM(std::fabs(change) <= kMaxSwitchJumpDb, "%s: the level jumps by %+.2f dB when it is switched on (limit %.1f)", o.name, change, kMaxSwitchJumpDb);
             SQN_COVERS_END();
             CHECKM(after <= kMaxClickRatio * before + kClickSlack, "%s: click when switched on: largest step %.4f after, %.4f before", o.name, after, before);
-            if (o.v[static_cast<size_t>(Fx::DelayOn)] > 0.5f && echoStep > kMaxClickRatio * before + kClickSlack) g_knownEchoStep = std::max(g_knownEchoStep, echoStep / std::max(before, 1e-6));
+            if (o.v[static_cast<size_t>(Fx::DelayOn)] > 0.5f) {
+                g_echoStep = std::max(g_echoStep, echoStep / std::max(before, 1e-6));
+                CHECKM(echoStep <= kMaxClickRatio * before + kClickSlack, "%s: click at the first echo: largest step %.4f, before %.4f", o.name, echoStep, before);
+            }
             const render::Report r = render::measure(a);
             CHECKM(r.nanCount == 0 && r.infCount == 0, "%s: NaN or inf", o.name);
         }
@@ -365,7 +368,7 @@ int main(int argc, char** argv) {
            << table
            << "\n## Was der Lauf noch prüft\n\n"
            << "- Einschalten während ein Akkord klingt: Pegeländerung höchstens " << f1(kMaxSwitchJumpDb) << " dB gegenüber dem trockenen Signal, kein Knacken (größter Sprung zwischen zwei Samples nicht mehr als doppelt so groß wie vorher).\n"
-           << "- Bekannt, nicht bewertet: Schaltet man das Delay bei einem gehaltenen Ton ein, setzt das erste Echo nach 1/8 hart ein (der Sprung ist etwa " << f1(g_knownEchoStep) << "-mal so groß wie die Schritte davor). Ein neuer Ton danach ist nicht betroffen.\n"
+           << "- Delay bei gehaltenem Ton einschalten: auch das erste Echo nach 1/8 blendet weich ein (größter Sprung dort " << f1(g_echoStep) << "-mal so groß wie die Schritte davor, erlaubt höchstens doppelt so groß).\n"
            << "- Hall: der Schwanz ist nach dem Notenende da und ist innerhalb der gemeldeten Länge unter −80 dBFS. Delay: das erste Echo kommt nach 1/8 bei 120 bpm.\n"
            << "- Jede Datei: kein NaN, keine Unendlichkeit, Spitze unter −1 dBFS (Limiter), nicht still.\n\n"
            << "Nicht messbar und deshalb nur zum Hören: ob der Hall metallisch oder schwebend klingt (Zeile 7.4) und ob die Standardwerte schön sind.\n";

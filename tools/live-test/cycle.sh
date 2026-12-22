@@ -5,6 +5,7 @@
 # Stops at the first failing step; on failure the full output of that step is printed.
 # Options: --no-build (install the existing build only), --no-live (no Live restart, no Live run),
 # --no-protocol (do not write the results of the automatic tests into docs/TESTPROTOKOLL-phase*.md, see tools/protocol/auto_fill.cpp).
+# run.py also writes its per-row results (tools/live-test/rowcover.py) into build/product/rows, so the protocol step fills the rows the Live checks cover.
 # The protocol step is on by default; it only runs after a build with a test run (the results are fresh), and it writes
 # "auto ok/nok" only into empty cells or cells that already hold an "auto ..." value, never over a person's entry.
 # The local build has the developer test window (SQN_DEV_TOOLS=ON, gear menu "Testfenster öffnen"); CI and releases never set it.
@@ -89,10 +90,16 @@ if [ "$no_live" -eq 0 ] && ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLoc
     no_live=1; live_skip_reason=" (screen locked)"
 fi
 if [ "$no_live" -eq 0 ]; then
+    # The rack with the effect controls and slot switches for the effect checks of run.py (built from the rack saved by hand); needs no Live.
+    printf '%s ... ' "effects rack"
+    if python3 tools/live-test/make_racks.py >"$logdir/make-racks.log" 2>&1; then echo "ok"; else echo "not built (effect checks will be skipped)"; fi
+    # Keep the display awake for the run: a locked or dark screen hides Live's dialogs from the accessibility API.
+    caffeinate -d -i -w $$ &
     step "restart Live" live-restart tools/live-test/restart_live.sh
     step "Live test" live-test python3 tools/live-test/run.py --connect-wait 120
-    # run.py ends with "Report: <path> (N nok)"
-    nok=$(sed -n 's/.*(\([0-9][0-9]*\) nok)$/\1/p' "$logdir/live-test.log" | tail -n 1)
+    # run.py ends with "Report: <path> (N nok, M übersprungen)"
+    nok=$(sed -n 's/.*(\([0-9][0-9]*\) nok, .*$/\1/p' "$logdir/live-test.log" | tail -n 1)
+    skipped=$(sed -n 's/.*nok, \([0-9][0-9]*\) .*bersprungen).*$/\1/p' "$logdir/live-test.log" | tail -n 1)
     [ -n "$nok" ] || die "Live test: no 'nok' count in run.py output"
     if [ "$nok" -ne 0 ]; then
         cat "$logdir/live-test.log"
@@ -113,6 +120,6 @@ if [ "$no_protocol" -eq 0 ] && [ "$no_build" -eq 0 ]; then
 fi
 
 if [ "$no_build" -eq 1 ]; then build_part="build skipped"; else build_part="$tests tests"; fi
-if [ "$no_live" -eq 1 ]; then live_part="Live skipped${live_skip_reason:-}"; else live_part="Live $nok nok"; fi
+if [ "$no_live" -eq 1 ]; then live_part="Live skipped${live_skip_reason:-}"; else live_part="Live $nok nok, ${skipped:-0} skipped"; fi
 echo "cycle ok: $build_part, auval ok, $live_part"
 exit 0

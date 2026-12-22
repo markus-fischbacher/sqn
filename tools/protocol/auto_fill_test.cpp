@@ -64,6 +64,30 @@ int main()
     CHECK (occ.size() == 7);
     CHECK (occ.size() > 0 && occ[0].rows.size() + occ[1].rows.size() >= 3);
 
+    // the Live checks (Python, tools/live-test): the name is a comment, the marker is a call at the start of a line; examples after ">>>" and
+    // markers of a file without a name do not count
+    {
+        fs::create_directories (dir / "py");
+        std::ofstream f (dir / "py" / "live_x.py");
+        f << "# define SQN_ROWCOVER_NAME \"sqn_live_tests\"\n"
+             "def run():\n"
+             "    SQN_COVERS (\"P9-3.1\", \"P9-3.2\")\n"
+             "    >>> SQN_COVERS (\"P9-3.3\")\n"
+             "    SQN_COVERS_END ()\n";
+        std::ofstream g (dir / "py" / "other.py");
+        g << "def run():\n    SQN_COVERS (\"P9-3.4\")\n";
+        f.close();
+        g.close();
+        const auto py = scanSources ({ (dir / "py").string() });
+        CHECK (py.size() == 1 && py[0].test == "sqn_live_tests" && py[0].file == "live_x.py" && py[0].line == 3 && py[0].rows.size() == 2);
+        std::ofstream r (dir / "py" / "sqn_live_tests.jsonl");
+        r << "{\"test\":\"sqn_live_tests\",\"rows\":[\"P9-3.1\",\"P9-3.2\"],\"file\":\"live_x.py\",\"line\":3,\"checks\":0,\"failures\":0}\n";
+        r.close();
+        const auto pyResults = readResults ((dir / "py").string());
+        CHECK (judge ("P9-3.1", py, pyResults, defaultVariants()).verdict == Verdict::NotRun);  // a scope that ran no check is "nicht gelaufen"
+        CHECK (judge ("P9-3.1", py, {}, defaultVariants()).verdict == Verdict::NotRun);         // no result file at all (Live skipped)
+    }
+
     // results: 1.1/1.2 pass, 1.3 passes, 1.4 fails, 1.6 passes, 2.1a passes, 2.1b did not run; ui only in "de"
     {
         std::ofstream f (dir / "rows" / "x_tests.jsonl");

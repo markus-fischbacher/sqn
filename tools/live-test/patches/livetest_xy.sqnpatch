@@ -1,0 +1,31 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 1,
+  "settings": {
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": -6.3
+  },
+  "macros": {},
+  "bindings": [],
+  "name": "LiveTest XY",
+  "meta": {
+    "description": "Live test: the level follows the XY pad (x times 0.3 + 0.7 y).",
+    "tags": [
+      "test"
+    ]
+  },
+  "slots": [
+    {
+      "id": 1,
+      "role": "amp",
+      "formula": "min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12))"
+    },
+    {
+      "id": 2,
+      "role": "osc",
+      "formula": "0.9 * xy_x * (0.1 + 0.9 * xy_y) * sin(tau * ph)"
+    }
+  ],
+  "knobs": {}
+}

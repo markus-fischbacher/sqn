@@ -1,0 +1,55 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 1,
+  "settings": {
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": -6.3
+  },
+  "macros": {},
+  "bindings": [],
+  "name": "LiveTest Morph",
+  "meta": {
+    "description": "Live test: morph1 fades from a quiet to a loud sine.",
+    "tags": [
+      "test"
+    ]
+  },
+  "slots": [
+    {
+      "id": 1,
+      "role": "amp",
+      "formula": "min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12))"
+    },
+    {
+      "id": 2,
+      "role": "osc",
+      "formula": "0.05 * sin(tau * ph)"
+    },
+    {
+      "id": 3,
+      "role": "osc",
+      "formula": "0.8 * sin(tau * ph)"
+    },
+    {
+      "id": 4,
+      "role": "osc",
+      "formula": "morph1"
+    }
+  ],
+  "knobs": {},
+  "morphs": {
+    "morph1": {
+      "a": {
+        "slot": 2
+      },
+      "b": {
+        "slot": 3
+      },
+      "pos": {
+        "value": 0,
+        "default": 0
+      }
+    }
+  }
+}

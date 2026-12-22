@@ -132,7 +132,7 @@ std::vector<Occurrence> scanSources (const std::vector<std::string>& roots)
                 it.disable_recursion_pending();
                 continue;
             }
-            if (! it->is_regular_file() || p.extension() != ".cpp")
+            if (! it->is_regular_file() || (p.extension() != ".cpp" && p.extension() != ".py"))
                 continue;
             std::ifstream f (p);
             std::string line, name;

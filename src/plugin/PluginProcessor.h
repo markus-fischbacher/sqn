@@ -9,6 +9,10 @@
 #include "sqn/engine.h"
 #include "sqn/host_params.h"
 #include "sqn/session.h"
+#if defined(SQN_DEV_TOOLS)
+#include <memory>
+#include "DevMailbox.h"
+#endif
 
 class SqnProcessor;
 juce::AudioProcessorEditor* createSqnEditor (SqnProcessor&);
@@ -145,6 +149,9 @@ public:
     void serviceMidiLearn();
     void storeMidiLearnMap();  // after a change of app().learn.map(): into the user settings (global, not in the patch)
 
+#if defined(SQN_DEV_TOOLS)
+    ui::dev::DevMailbox& devMailbox() { return *devMailbox_; }
+#endif
     // Latency is fixed at 0 (default); nothing to report.
 private:
     void documentChanged (const sqn::ChangeInfo&) override;
@@ -177,6 +184,10 @@ private:
     std::array<double, sqn::kFxCount> fxLastShown_ {};
     void updateKnobBindings();
     std::vector<sqn::MidiEvent> events_;
+#if defined(SQN_DEV_TOOLS)
+    std::unique_ptr<ui::dev::DevMailbox> devMailbox_;  // developer build only: the file mailbox of tools/live-test (DevMailbox.h)
+    int devTick_ = 0;
+#endif
     std::atomic<float> peak_ { 0.0f };
     std::atomic<bool> clip_ { false };
     std::atomic<bool> startChoicePending_ { true };

@@ -40,6 +40,19 @@ Live sollte sonst ruhen (kein anderes Set mit Arbeit, keine Wiedergabe). Es läu
 
 Protokoll 1.1–1.3, 2.1, 2.8 (nur Init), 5.2–5.6 (über das Rack), 11.1, 11.2 (Teile), 9.5 mit `--save-reopen`. Geprüft wird: Ton vorhanden, kein NaN, Spitze ≤ −1 dBFS (mit 0,1 dB Spielraum), kein Knacken (einfache Ableitungsprüfung), Parameter ändern den Pegel, Automation läuft und der Regler folgt.
 
+## Prüfungen je Protokollzeile (Paket 3, 22.12.2026)
+
+Zusätzlich zu den Schritten oben läuft für VST3 ein Teil, der **je Protokollzeile** meldet und dieselben Ergebnisdateien schreibt wie die C++-Tests (`build/product/rows/sqn_live_tests.jsonl`). `cycle.sh` trägt sie dann zusammen mit den anderen automatischen Ergebnissen in `docs/TESTPROTOKOLL-phase*.md` ein (`auto ok`). Lief Live nicht (Bildschirm gesperrt, Rack oder Postfach fehlt), steht dort `auto: nicht gelaufen`, nie `auto ok`.
+
+Dafür braucht es zwei Dinge, die `cycle.sh` selbst herstellt:
+
+1. **Das Rack „SQN Test FX VST3“.** `tools/live-test/make_racks.py` baut es aus Deinem Rack „SQN Test VST3“ und legt es daneben in die User Library. Es enthält zusätzlich die 19 Effekt-Regler und „Slot 1 On“ bis „Slot 8 On“ (das Konfigurieren per Hand entfällt).
+2. **Das Dev-Postfach im Plugin** (nur Entwickler-Build, nur Dateien, nie im Release): Live kann im Plugin keinen Patch wählen, keinen Regler umbenennen oder binden und nicht sehen, was das Plugin mit der Automation tat. Das Postfach (`<Nutzerordner>/dev/commands`, auf dem Mac `~/Library/Klirrwerk/SQN/dev/`) tut das. Es ist ohne diesen Ordner untätig, `run.py` legt ihn an.
+
+Geprüft werden Zeilen 3.4, 3.7, 7.9, 7.11 und P1 5.7 ganz, von 7.8, 7.10 und 11.7 nur die Teile, die Live kann (im Report als „(Teil)“). Details: README in `tools/live-test/`.
+
+`cycle.sh` hält den Bildschirm während des Laufs wach (`caffeinate`), weil ein gesperrter oder dunkler Bildschirm Lives Dialoge verbirgt.
+
 ## Was manuell bleibt
 
 | Schritte | Grund |

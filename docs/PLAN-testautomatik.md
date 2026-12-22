@@ -479,3 +479,25 @@ Nicht dabei: Menüs und Auswahllisten (Popup-Fenster des Systems lassen sich im 
 ### Erstbeurteilung und was jetzt offen ist
 
 **Erstbeurteilung (Maxx, 22.12.2026):** Alle 66 Bilder passen und sind als Vergleichsbilder im Repo (etwa 7,5 MB, von Maxx freigegeben). Ablauf für neue oder geänderte Bilder: `cmake --build build/product --target gallery`, Seite öffnen, beurteilen, „Ergebnis kopieren“, in eine Datei, `accept.py --from-markdown`, Bilder in den Zweig committen.
+
+## Stand: Klanglücken aus der Durchsicht (22.12.2026)
+
+Zweig `test/audio-gaps`. Aus dem Vergleich „Erwartet“ gegen Tests die Zeilen, bei denen der Klang nicht gemessen war. Jede neue Prüfung ist einmal mit einem absichtlich eingebauten Fehler rot geworden.
+
+| Zeile | Neu gemessen |
+| --- | --- |
+| P2-7.7 | Effekt bei gehaltenem Ton **einschalten** (Hall in allen drei Qualitäten und Chorus, Mix 100 % und Standard) |
+| P2-11.2 | Filter, Shaper, Gate, Amp, Pitch und Note-Index bei gehaltener Note aus **und** wieder ein. Bei Pitch und Note-Index zählt der Knick (zweite Differenz): ein harter Tonhöhenwechsel springt nicht |
+| P2-7.13, 7.15 | „Reverb Mix“ am Macro: bei 0 / 0,5 / 1 klingt es wie der fest eingestellte Mix |
+| P2-7.16 | „Reverb On“ und „Delay Note“ über den Macro-Weg: kein Knacken, Echos bleiben bei 220 Hz |
+| P2-7.2 | Notenwert wechseln ändert die Echo-Tonhöhe nicht; 1/8 und 1/4. bei 120 und 90 BPM |
+| P2-7.17 | Speichern und Laden (Macro-Werte, Bindungen, gleicher Klang); Patch-Wechsel mit anderen Bindungen bei klingender Note |
+| 2.8 (Live-Skript) | Master und K1 stehen für die Pegelmessung auf den Werten von „Init“, danach wieder wie im Rack. **In Live noch nicht gelaufen**, nur gegen die Attrappe |
+
+**Befunde (behoben):**
+
+1. **Hall und Chorus knackten beim Einschalten** bei gehaltenem Ton: größter Sprung bis 8,3-fach (Hall Niedrig, Mix 100 %) und 7,9-fach (Chorus) gegenüber dem Ton selbst, bei Standard-Mix 1,5- bis 3-fach. Jetzt 0,9- bis 1,1-fach. Ursache: Der leere Effekt gab sein erstes Echo erst nach der Blende aus. Jetzt blendet bei allen drei Effekten der Eingang mit ein (wie zuvor nur beim Delay).
+2. **Preset-Wechsel, das einen Effekt ausschaltet:** Der Eingang wurde hart abgeschnitten, der Schnitt kam aus den Puffern als Knacken zurück. Jetzt blendet er in 50 ms aus (SPEC-effekte Abschnitt 5 angepasst, **bitte bestätigen**).
+3. **Preset-Wechsel zurück, solange der Effekt noch ausklingt:** Das trockene Signal sprang von voller Lautstärke auf den Mix-Wert. Jetzt geht es weich.
+
+Der eingeschwungene Klang ist in allen drei Fällen unverändert; die Referenz-Prüfsummen bleiben gleich. **Grenze der Messung:** Beim Patch-Wechsel erlaubt die Prüfung den kleinen Knick, mit dem der 20-ms-Glätter von Mix und trockenem Signal ohnehin anfängt (bis etwa 2,3-fach eines sauberen Sinus; die Fehler oben lagen bei 76- bis 550-fach).

@@ -162,6 +162,15 @@ target_compile_definitions(sqn_hoermappe PRIVATE SQN_HOERMAPPE_TEMPLATE="${CMAKE
 add_custom_target(hoermappe COMMAND sqn_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe
     DEPENDS sqn_hoermappe COMMENT "Rendering the listening folder into build/hoermappe")
 
+# PROTOTYPE listening page for candidate science-pack blocks (presets/science-draft, NOT embedded in the plug-in; no ctest).
+#   cmake --build build --target hoermappe_bausteine   -> <build>/hoermappe-bausteine/index.html
+add_executable(sqn_science_hoermappe tools/sqn_science_hoermappe.cpp)
+target_link_libraries(sqn_science_hoermappe PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_science_hoermappe PRIVATE tools)
+target_compile_definitions(sqn_science_hoermappe PRIVATE SQN_SCIENCE_HOERMAPPE_TEMPLATE="${CMAKE_CURRENT_SOURCE_DIR}/tools/science_hoermappe.html.in")
+add_custom_target(hoermappe_bausteine COMMAND sqn_science_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/science-draft --out ${CMAKE_BINARY_DIR}/hoermappe-bausteine
+    DEPENDS sqn_science_hoermappe COMMENT "Rendering the science-pack listening page into ${CMAKE_BINARY_DIR}/hoermappe-bausteine")
+
 enable_testing()
 
 # Row coverage of the hand-test protocol (tools/protocol/row_cover.h): the root project sets this for everything; core built on its own

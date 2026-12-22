@@ -1,0 +1,33 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Shepard riser",
+  "meta": {
+    "description": "Eight octave-spaced partials glide up and fade in and out at the edges, so the rise never seems to end. Play a very low note (C1). k1 seconds per octave, k2 width of the spectrum.",
+    "tags": ["science-draft"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": -4.30,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "osc", "formula": "0.4 * (gauss((0.0 + frac(t / k1)) - 4.0, k2) * sin1((0.0 + frac(t / k1)) * 0.0625) * sin1(freq * k1 / log(2.0) * exp2(0.0 + frac(t / k1))) + gauss((1.0 + frac(t / k1)) - 4.0, k2) * sin1((1.0 + frac(t / k1)) * 0.0625) * sin1(freq * k1 / log(2.0) * exp2(1.0 + frac(t / k1))) + gauss((2.0 + frac(t / k1)) - 4.0, k2) * sin1((2.0 + frac(t / k1)) * 0.0625) * sin1(freq * k1 / log(2.0) * exp2(2.0 + frac(t / k1))) + gauss((3.0 + frac(t / k1)) - 4.0, k2) * sin1((3.0 + frac(t / k1)) * 0.0625) * sin1(freq * k1 / log(2.0) * exp2(3.0 + frac(t / k1))))"},
+    {"id": 2, "role": "osc", "formula": "s1 + 0.4 * (gauss((4.0 + frac(t / k1)) - 4.0, k2) * sin1((4.0 + frac(t / k1)) * 0.0625) * sin1(freq * k1 / log(2.0) * exp2(4.0 + frac(t / k1))) + gauss((5.0 + frac(t / k1)) - 4.0, k2) * sin1((5.0 + frac(t / k1)) * 0.0625) * sin1(freq * k1 / log(2.0) * exp2(5.0 + frac(t / k1))) + gauss((6.0 + frac(t / k1)) - 4.0, k2) * sin1((6.0 + frac(t / k1)) * 0.0625) * sin1(freq * k1 / log(2.0) * exp2(6.0 + frac(t / k1))) + gauss((7.0 + frac(t / k1)) - 4.0, k2) * sin1((7.0 + frac(t / k1)) * 0.0625) * sin1(freq * k1 / log(2.0) * exp2(7.0 + frac(t / k1))))"},
+    {"id": 3, "role": "amp", "formula": "min(t * 2.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 4.0))"}
+  ],
+  "knobs": {
+    "k1": {"value": 4.0, "default": 4.0, "min": 1, "max": 16, "name": "Tempo s/Okt"},
+    "k2": {"value": 1.6, "default": 1.6, "min": 0.8, "max": 3, "name": "Breite"}
+  },
+  "macros": {},
+  "bindings": []
+}

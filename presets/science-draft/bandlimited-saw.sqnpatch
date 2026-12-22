@@ -1,0 +1,33 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Band-limited saw",
+  "meta": {
+    "description": "A sawtooth summed from up to 24 sine partials with Lanczos weights; partials above 0.45 times the sample rate are left out. k1 number of partials.",
+    "tags": ["science-draft"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": -1.77,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "osc", "formula": "pi / (1.0 + max(min(round(k1), floor(0.45 * sr / freq)), 1.0))"},
+    {"id": 2, "role": "osc", "formula": "sin(min(1.0 * s1, pi)) * sin(1.0 * tau * ph) / 1.0 - sin(min(2.0 * s1, pi)) * sin(2.0 * tau * ph) / 4.0 + sin(min(3.0 * s1, pi)) * sin(3.0 * tau * ph) / 9.0 - sin(min(4.0 * s1, pi)) * sin(4.0 * tau * ph) / 16.0 + sin(min(5.0 * s1, pi)) * sin(5.0 * tau * ph) / 25.0 - sin(min(6.0 * s1, pi)) * sin(6.0 * tau * ph) / 36.0 + sin(min(7.0 * s1, pi)) * sin(7.0 * tau * ph) / 49.0 - sin(min(8.0 * s1, pi)) * sin(8.0 * tau * ph) / 64.0 + sin(min(9.0 * s1, pi)) * sin(9.0 * tau * ph) / 81.0 - sin(min(10.0 * s1, pi)) * sin(10.0 * tau * ph) / 100.0 + sin(min(11.0 * s1, pi)) * sin(11.0 * tau * ph) / 121.0 - sin(min(12.0 * s1, pi)) * sin(12.0 * tau * ph) / 144.0"},
+    {"id": 3, "role": "osc", "formula": "(s2 + sin(min(13.0 * s1, pi)) * sin(13.0 * tau * ph) / 169.0 - sin(min(14.0 * s1, pi)) * sin(14.0 * tau * ph) / 196.0 + sin(min(15.0 * s1, pi)) * sin(15.0 * tau * ph) / 225.0 - sin(min(16.0 * s1, pi)) * sin(16.0 * tau * ph) / 256.0 + sin(min(17.0 * s1, pi)) * sin(17.0 * tau * ph) / 289.0 - sin(min(18.0 * s1, pi)) * sin(18.0 * tau * ph) / 324.0 + sin(min(19.0 * s1, pi)) * sin(19.0 * tau * ph) / 361.0 - sin(min(20.0 * s1, pi)) * sin(20.0 * tau * ph) / 400.0 + sin(min(21.0 * s1, pi)) * sin(21.0 * tau * ph) / 441.0 - sin(min(22.0 * s1, pi)) * sin(22.0 * tau * ph) / 484.0 + sin(min(23.0 * s1, pi)) * sin(23.0 * tau * ph) / 529.0 - sin(min(24.0 * s1, pi)) * sin(24.0 * tau * ph) / 576.0) * 2.0 / (pi * s1) * 0.6"},
+    {"id": 4, "role": "amp", "formula": "min(t * 300.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 25.0))"}
+  ],
+  "knobs": {
+    "k1": {"value": 24.0, "default": 24.0, "min": 1, "max": 24, "name": "Obertöne"}
+  },
+  "macros": {},
+  "bindings": []
+}

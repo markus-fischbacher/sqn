@@ -1,0 +1,34 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Doppler pass-by",
+  "meta": {
+    "description": "A sound source drives past: pitch and level follow the Doppler formula. k1 speed in m/s, k2 distance in metres, k3 seconds until it is closest.",
+    "tags": ["science-draft"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": 5.99,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "12.0 * log2(1.0 / (1.0 + k1 / 343.0 * (k1 * (t - k3)) / sqrt(k2 * k2 + (k1 * (t - k3)) * (k1 * (t - k3)))))"},
+    {"id": 2, "role": "amp", "formula": "k2 / sqrt(k2 * k2 + (k1 * (t - k3)) * (k1 * (t - k3))) * min(t * 10.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 12.0))"},
+    {"id": 3, "role": "osc", "formula": "0.4 * sin(tau * ph) / (1.36 - 1.2 * cos(tau * ph)) * (1.0 + 0.2 * sin1(31.0 * t))", "pitchSource": 1}
+  ],
+  "knobs": {
+    "k1": {"value": 35.0, "default": 35.0, "min": 5, "max": 90, "name": "Tempo m/s"},
+    "k2": {"value": 8.0, "default": 8.0, "min": 2, "max": 40, "name": "Abstand m"},
+    "k3": {"value": 2.5, "default": 2.5, "min": 0.5, "max": 6, "name": "Vorbei bei s"}
+  },
+  "macros": {},
+  "bindings": []
+}

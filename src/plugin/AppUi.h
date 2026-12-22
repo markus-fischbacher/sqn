@@ -57,6 +57,7 @@ public:
     void chooseRecordFolder();
     // The folder dialog of chooseRecordFolder: it gets the current folder and calls `chosen` with the new one. Tests replace it.
     std::function<void (const juce::File& current, std::function<void (const juce::File&)> chosen)> pickFolder;
+    std::function<void()> onFolderChanged;  // a new folder was chosen (the settings overlay shows it)
     juce::File lastRecording() const { return lastFile; }
 
     // ---- tempo

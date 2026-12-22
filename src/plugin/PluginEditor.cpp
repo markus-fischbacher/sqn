@@ -144,6 +144,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     {
         keyboardVisible = ui::UserSettings::get ("app_show_keyboard", "1") != "0";
         appBarPtr = std::make_unique<ui::AppBar> (proc, [this] (const juce::String& t) { showMessage (t); }, [this] { openAudioSettings(); });
+        appBarPtr->onFolderChanged = [this] { if (audioPanel != nullptr) audioPanel->refreshFolder(); };
         appKeys = std::make_unique<ui::AppKeyboard> (proc);
         appKeys->setVisible (keyboardVisible);
         addAndMakeVisible (*appBarPtr);

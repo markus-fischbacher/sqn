@@ -195,6 +195,8 @@ void AppBar::chooseRecordFolder()
         if (safe == nullptr || f == juce::File())
             return;
         safe->setRecordFolder (f);
+        if (safe->onFolderChanged)
+            safe->onFolderChanged();
         if (safe->report)
             safe->report (tr (Text::app_status_folder_set, { { "folder", f.getFullPathName() } }));
     });

@@ -34,6 +34,7 @@ using namespace sqn;
 namespace {
 
 constexpr double kSr = 48000.0;
+constexpr size_t kLead = 2400;  // silence before an impulse: longer than the switch fade-in
 
 struct Rng {
     uint64_t s;
@@ -344,9 +345,9 @@ void testTails() {
         CHECK(tail > 0.0 && tail <= kMaxTailSeconds);
         const size_t total = static_cast<size_t>((tail + 2.0) * kSr);
         std::vector<float> l(total), r(total);
-        l[0] = r[0] = 1.0f;
+        l[kLead] = r[kLead] = 1.0f;  // after the switch fade-in (the delay hears its input through it)
         for (size_t at = 0; at < total; at += 512) c.process(l.data() + at, r.data() + at, static_cast<int>(std::min<size_t>(512, total - at)));
-        const double early = std::max(peak(l, 100, 24000), peak(r, 100, 24000));
+        const double early = std::max(peak(l, kLead + 100, kLead + 24000), peak(r, kLead + 100, kLead + 24000));
         const size_t from = static_cast<size_t>(tail * kSr);
         const double late = std::max(peak(l, from, total), peak(r, from, total));
         std::printf("  tail %-22s reported %.2f s, peak before %.4f, after %.2e (%.0f dB)\n", cs.name, tail, early, late, db(late / early));
@@ -514,9 +515,9 @@ void testSync() {
         c.prepare(kSr);
         c.setBpm(bpm);
         c.setValues(v);
-        std::vector<float> l(48000), r(48000);
-        l[0] = r[0] = 1.0f;
-        c.process(l.data(), r.data(), 48000);
+        std::vector<float> l(48000 + kLead), r(48000 + kLead);
+        l[kLead] = r[kLead] = 1.0f;  // after the switch fade-in (the delay hears its input through it)
+        c.process(l.data(), r.data(), 48000 + static_cast<int>(kLead));
         return l;
     };
     const auto a = run(values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelaySync, 1}, {Fx::DelayNote, 5}, {Fx::DelayFeedback, 0}}), 120.0);
@@ -525,7 +526,7 @@ void testSync() {
     size_t at = 0;
     for (size_t i = 0; i < a.size(); ++i)
         if (std::fabs(a[i]) > std::fabs(a[at])) at = i;
-    CHECK(at >= 11990 && at <= 12010);  // 250 ms
+    CHECK(at >= kLead + 11990 && at <= kLead + 12010);  // 250 ms after the impulse
     // a tempo change moves the echo with a crossfade, not a jump: no large step in a held tone
     EffectsChain c;
     c.prepare(kSr);
@@ -1040,6 +1041,30 @@ void testCost() {
     CHECK(s.effectivePolyphony() <= without && s.effectsCostNs() == cost::effectsNs(allOn()));
 }
 
+// Switching the delay on while a note is held: the delay line is fed with the 50 ms fade-in, so the first echo (one delay time later)
+// fades in too and does not start with a hard edge.
+void testDelayOnset() {
+    Rig g;
+    FxValues v = values({{Fx::DelayMix, 0.5}});
+    setAll(g.s, v);
+    g.s.noteOn(57, 0.8f);  // A3: 220 Hz
+    Out o;
+    std::vector<float> a(256), b(256);
+    const int swBlk = 100;
+    for (int blk = 0; blk < 300; ++blk) {
+        if (blk == swBlk) g.s.setEffect(Fx::DelayOn, 1.0f);
+        g.s.process(a.data(), b.data(), 256);
+        o.add(a.data(), b.data(), 256);
+    }
+    const size_t sw = static_cast<size_t>(swBlk) * 256;
+    const size_t echo = sw + static_cast<size_t>(0.25 * kSr);  // 1/8 at 120 bpm
+    const double before = std::max(maxJump(o.l, 4000, sw), maxJump(o.r, 4000, sw));
+    const double atEcho = std::max(maxJump(o.l, echo - 600, echo + 3000), maxJump(o.r, echo - 600, echo + 3000));
+    std::printf("  delay switched on while held: largest step before %.4f, around the first echo %.4f\n", before, atEcho);
+    CHECK(allFinite(o));
+    CHECK(atEcho < 1.5 * before + 0.002);
+}
+
 }  // namespace
 
 int main() {
@@ -1052,6 +1077,7 @@ int main() {
     testTails();
     SQN_COVERS ("P2-7.2", "P2-7.5", "P2-7.7");
     testSwitching();
+    testDelayOnset();
     SQN_COVERS_END ();
     SQN_COVERS ("P2-7.6", "P2-7.7");
     testPresetChange();

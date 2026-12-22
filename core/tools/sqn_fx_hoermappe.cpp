@@ -11,6 +11,7 @@
 //   - no NaN, no infinity, peak under the limiter ceiling, not silent.
 // A failed measurement exits with 1 (ctest sqn_fx_hoermappe). Uses the real engine through render_lib.h, like sqn_render.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -186,6 +187,50 @@ void addClip(const std::string& id, const std::string& title, const std::string&
 
 }  // namespace
 
+std::string jsonStr(const std::string& s) {
+    std::string o = "\"";
+    for (const unsigned char ch : s) {
+        if (ch == '"' || ch == '\\') o += std::string("\\") + static_cast<char>(ch);
+        else if (ch == '\n') o += "\\n";
+        else if (ch < 0x20 || ch == '<') {
+            char b[8];
+            std::snprintf(b, sizeof b, "\\u%04x", ch);
+            o += b;
+        } else o += static_cast<char>(ch);
+    }
+    return o + "\"";
+}
+
+// index.html: the page template with its /*DATA*/null marker replaced by the clips, the level table and the check list.
+bool writeHtml(const std::string& outDir, const std::vector<std::array<std::string, 5>>& levels, const std::string& checks) {
+    std::ostringstream js;
+    js << "{\"clips\": {";
+    for (size_t i = 0; i < g_clips.size(); ++i) {
+        const Clip& c = g_clips[i];
+        const std::string id = c.file.substr(0, c.file.size() - 4);  // without ".wav"
+        js << (i ? ",\n" : "\n") << jsonStr(id) << ": {\"file\": " << jsonStr(c.file) << ", \"title\": " << jsonStr(c.title) << ", \"what\": " << jsonStr(c.listen)
+           << ", \"meas\": " << jsonStr(c.measured) << "}";
+    }
+    js << "},\n\"levels\": [";
+    for (size_t i = 0; i < levels.size(); ++i) {
+        js << (i ? ",\n" : "\n") << "[";
+        for (size_t k = 0; k < 5; ++k) js << (k ? ", " : "") << jsonStr(levels[i][k]);
+        js << "]";
+    }
+    js << "],\n\"checks\": " << jsonStr(checks) << "}";
+    std::ifstream tf(SQN_FX_HOERMAPPE_TEMPLATE, std::ios::binary);
+    std::ostringstream tb;
+    tb << tf.rdbuf();
+    std::string page = tb.str();
+    const std::string marker = "/*DATA*/null";
+    const size_t at = page.find(marker);
+    if (!tf || at == std::string::npos) return std::fprintf(stderr, "cannot read the page template %s\n", SQN_FX_HOERMAPPE_TEMPLATE), false;
+    page.replace(at, marker.size(), js.str());
+    std::ofstream hf(outDir + "/index.html", std::ios::binary);
+    hf << page;
+    return static_cast<bool>(hf);
+}
+
 int main(int argc, char** argv) {
     std::string presetsDir = "presets/factory", outDir = "build/hoermappe-effekte";
     for (int i = 1; i < argc; ++i) {
@@ -202,7 +247,7 @@ int main(int argc, char** argv) {
         fs::create_directories(outDir, ec);
         if (ec) return std::fprintf(stderr, "cannot create %s\n", outDir.c_str()), 1;
         for (const auto& e : fs::directory_iterator(outDir))  // only what an earlier run wrote
-            if (e.path().extension() == ".wav" || e.path().filename() == "index.md") fs::remove(e.path(), ec);
+            if (e.path().extension() == ".wav" || e.path().filename() == "index.md" || e.path().filename() == "index.html") fs::remove(e.path(), ec);
     }
 
     // ---- the sources: factory presets with their typical phrases (the level rule's phrases, 120 bpm)
@@ -242,6 +287,7 @@ int main(int argc, char** argv) {
     };
 
     std::string table;  // the measured level jumps, for index.md
+    std::vector<std::array<std::string, 5>> levelRows;  // the same rows for index.html
     for (const Case& c : cases) {
         const Source& s = src(c.source);
         // The dry and the wet render of the preset's own phrase, level measured over the same length (the tail of the wet one is longer).
@@ -256,6 +302,7 @@ int main(int argc, char** argv) {
         CHECKM(std::fabs(jump) <= kMaxLevelJumpDb, "%s: %s at its defaults changes the loudness by %+.2f LU (limit %.1f)", c.id, c.effect, jump, kMaxLevelJumpDb);
         SQN_COVERS_END();
         table += std::string("| ") + c.effect + " | " + s.key + " | " + f1(dryLufs) + " | " + f1(wetLufs) + " | " + (jump >= 0 ? "+" : "") + f1(jump) + " |\n";
+        levelRows.push_back({c.effect, s.key, f1(dryLufs), f1(wetLufs), (jump >= 0 ? "+" : "") + f1(jump)});
         addClip(c.id, std::string(c.effect) + " auf " + s.key + ": erst ohne, dann mit Effekt", c.listen, concat(dry, wet, 0.6), m);
     }
 
@@ -348,12 +395,20 @@ int main(int argc, char** argv) {
         SQN_COVERS("P2-7.12");
         CHECKM(std::fabs(jump) <= kMaxLevelJumpDb, "all three at their defaults change the loudness by %+.2f LU", jump);
         SQN_COVERS_END();
+        levelRows.push_back({"alle drei", "init", f1(render::integratedLufs(padTo(dry, frames))), f1(render::integratedLufs(padTo(all, frames))), (jump >= 0 ? "+" : "") + f1(jump)});
         table += std::string("| alle drei | init | ") + f1(render::integratedLufs(padTo(dry, frames))) + " | " + f1(render::integratedLufs(padTo(all, frames))) + " | " + (jump >= 0 ? "+" : "") + f1(jump) + " |\n";
         addClip("alle-drei-init", "Chorus, Delay und Hall zusammen auf Init: erst ohne, dann mit", "Alle drei mit Standardwerten; der Pegel passt zum trockenen Klang.", concat(dry, all, 0.6), "Pegel mit Effekten " + std::string(jump >= 0 ? "+" : "") + f1(jump) + " LU");
     }
 
     // ---- index.md
     if (!outDir.empty()) {
+        std::ostringstream ck;
+        ck << "- Einschalten während ein Akkord klingt: Pegeländerung höchstens " << f1(kMaxSwitchJumpDb) << " dB gegenüber dem trockenen Signal, kein Knacken (größter Sprung zwischen zwei Samples nicht mehr als doppelt so groß wie vorher).\n"
+             << "- Delay bei gehaltenem Ton einschalten: auch das erste Echo nach 1/8 blendet weich ein (größter Sprung dort " << f1(g_echoStep) << "-mal so groß wie die Schritte davor, erlaubt höchstens doppelt so groß).\n"
+             << "- Hall: der Schwanz ist nach dem Notenende da und ist innerhalb der gemeldeten Länge unter −80 dBFS. Delay: das erste Echo kommt nach 1/8 bei 120 bpm.\n"
+             << "- Jede Datei: kein NaN, keine Unendlichkeit, Spitze unter −1 dBFS (Limiter), nicht still.\n\n"
+             << "Nicht messbar und deshalb nur zum Hören: ob der Hall metallisch oder schwebend klingt (Zeile 7.4) und ob die Standardwerte schön sind.\n";
+        const std::string checks = ck.str();
         std::ostringstream md;
         md << "# Effekt-Hörmappe\n\n"
            << "Erzeugt von `sqn_fx_hoermappe` (ctest `sqn_fx_hoermappe`, Ziel `hoermappe_effekte`). Alle Klänge kommen aus der echten Engine, Effekte mit den\n"
@@ -366,14 +421,10 @@ int main(int argc, char** argv) {
         md << "\n## Pegel beim Einschalten (Standardwerte)\n\nLautheit (LUFS, BS.1770) über dieselben Noten, trocken gegen mit Effekt. Grenze: höchstens "
            << f1(kMaxLevelJumpDb) << " LU.\n\n| Effekt | Preset | trocken | mit Effekt | Unterschied (LU) |\n| --- | --- | --- | --- | --- |\n"
            << table
-           << "\n## Was der Lauf noch prüft\n\n"
-           << "- Einschalten während ein Akkord klingt: Pegeländerung höchstens " << f1(kMaxSwitchJumpDb) << " dB gegenüber dem trockenen Signal, kein Knacken (größter Sprung zwischen zwei Samples nicht mehr als doppelt so groß wie vorher).\n"
-           << "- Delay bei gehaltenem Ton einschalten: auch das erste Echo nach 1/8 blendet weich ein (größter Sprung dort " << f1(g_echoStep) << "-mal so groß wie die Schritte davor, erlaubt höchstens doppelt so groß).\n"
-           << "- Hall: der Schwanz ist nach dem Notenende da und ist innerhalb der gemeldeten Länge unter −80 dBFS. Delay: das erste Echo kommt nach 1/8 bei 120 bpm.\n"
-           << "- Jede Datei: kein NaN, keine Unendlichkeit, Spitze unter −1 dBFS (Limiter), nicht still.\n\n"
-           << "Nicht messbar und deshalb nur zum Hören: ob der Hall metallisch oder schwebend klingt (Zeile 7.4) und ob die Standardwerte schön sind.\n";
+           << "\n## Was der Lauf noch prüft\n\n" << checks;
         std::ofstream f(outDir + "/index.md", std::ios::binary);
         f << md.str();
+        if (!writeHtml(outDir, levelRows, checks.substr(0, checks.find_last_not_of(" \n") + 1))) return std::fprintf(stderr, "cannot write index.html\n"), 1;
     }
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

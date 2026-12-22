@@ -239,6 +239,11 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     zoomButton.setButtonText (juce::String (zoomPct) + " %");
     zoomButton.setTooltip (ui::tr (ui::Text::header_zoom_tooltip));
     windowReady = true;
+    proc.onAutomationIgnored = [this] (bool effect, int index, int macro)
+    {
+        const auto name = effect ? effects.controlLabel (static_cast<sqn::Setting> (sqn::kFirstEffectSetting + index)) : "K" + juce::String (index + 1);
+        showMessage (ui::tr (ui::Text::param_automation_ignored, { { "knob", name }, { "macro", "M" + juce::String (macro + 1) } }));
+    };
     startTimerHz (30);
     ui::addLangListener (this);
     // The panels' sliders were built before this window had the look, so their number boxes still have JUCE's default colours: one
@@ -249,6 +254,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 
 SqnEditor::~SqnEditor()
 {
+    proc.onAutomationIgnored = nullptr;
     themes->removeListener (this);
     ui::removeLangListener (this);
     stopTimer();

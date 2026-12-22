@@ -305,7 +305,7 @@ Rendered renderSpec (const Spec& s)
     if (s.scene != Scene::Picker)
         proc.startChoiceDone();
     if (s.scene == Scene::App)
-        proc.setAppMode (true);  // without a device manager: the app bar says there is no audio, on every Mac the same
+        proc.setAppMode (true);  // without a device manager: no device names in the picture, so it is the same on every Mac
     std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
     auto* edp = dynamic_cast<SqnEditor*> (base.get());
     if (edp == nullptr)

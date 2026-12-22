@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """run.py's flow against a scripted stand-in for Live (catches typos and logic slips; says nothing about real Live)."""
+import json
 import os
 import sys
 import tempfile
@@ -19,6 +20,7 @@ class StubLive(object):
         self.tmp, self.names, self.values, self.pending, self.n = tmp, params, {}, {}, 0
         self.automated = False
         self.reads = 0
+        self.takes = []  # the parameter values at each recording
 
     def send(self, op, params=None, timeout=0):
         self.n += 1
@@ -64,6 +66,7 @@ class StubLive(object):
             self.automated, self.reads = True, 0
             return {"mode": "events"}
         if op == "record.resample":
+            self.takes.append(dict(self.values))
             amp = 0.05 + 0.5 * self.values.get("k1", 0.6)  # louder with k1
             data = sine(RATE * 2, amp)
             if self.automated:
@@ -77,10 +80,11 @@ class StubLive(object):
 
 
 class RunTests(unittest.TestCase):
-    def go(self, **kw):
+    def go(self, values=(), **kw):
         with tempfile.TemporaryDirectory() as tmp:
             rep = run.Report()
             live = StubLive(tmp, **kw)
+            live.values.update(values)
             r = run.Runner(live, rep, tmp, "000000")
             r.run_format("VST3", "VST3", "1.1, 1.2", "1.3", "5")
             self.live = live
@@ -120,6 +124,27 @@ class RunTests(unittest.TestCase):
         rows, _ = self.go(params=("Device On",))
         self.assertEqual([x[0] for x in rows if x[2] == "manuell"], ["5.5", "5.2/5.4", "5.6"])
         self.assertEqual([x for x in rows if x[2] == "nok"], [])
+
+    def test_level_checks_use_the_default_levels_and_restore(self):
+        # A rack saved with Master far down (the peak limit of 2.8 could never fail like that).
+        rows, _ = self.go(rack=True, values={"Master": 0.22, "k1": 0.9})
+        for take in self.live.takes[:2]:  # Init note, chord
+            self.assertAlmostEqual(take["Master"], run.LEVEL_DEFAULTS["master"])
+            self.assertAlmostEqual(take["k1"], run.LEVEL_DEFAULTS["k1"])
+        self.assertAlmostEqual(self.live.values["Master"], 0.22)
+        self.assertAlmostEqual(self.live.values["k1"], 0.9)
+        self.assertIn("vorher", next(x[3] for x in rows if x[0] == "2.8"))
+
+    def test_rack_without_master_cannot_pass_the_peak_limit(self):
+        rows, _ = self.go(rack=True, params=("m1", "k1"))
+        self.assertEqual(next(x[2] for x in rows if x[0] == "2.8"), "manuell")
+
+    def test_level_defaults_are_the_init_patch(self):
+        path = os.path.join(run.ROOT, "presets", "factory", "init.sqnpatch")
+        with open(path, encoding="utf-8") as fh:
+            init = json.load(fh)
+        self.assertAlmostEqual(run.LEVEL_DEFAULTS["master"], (init["settings"]["master_gain_db"] + 60.0) / 72.0)
+        self.assertEqual(run.LEVEL_DEFAULTS["k1"], init["knobs"]["k1"]["default"])
 
     def test_report_markdown(self):
         rep = run.Report()

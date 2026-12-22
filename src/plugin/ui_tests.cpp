@@ -478,6 +478,38 @@ void simpleViewTests()
         CHECK (proc.hostParams().back()->get() > 0.5f);
     }
 
+    SQN_COVERS ("P2-11.8");
+    // ---- reload a saved project, then load another patch as the preset menu does: "Slot n On" shows each, the parameters add no undo step
+    {
+        auto on = [] (SqnProcessor& p, int slot) { return p.hostParams()[p.hostParams().size() - 8 + static_cast<size_t> (slot)]->get() > 0.5f; };
+        auto patch = sqn::initDocument();
+        patch.slots[1].bypass = true;
+        juce::MemoryBlock project;
+        {
+            SqnProcessor saving;
+            saving.startChoiceDone();
+            CHECK (saving.execute (sqn::makeSetPatch (patch)).ok);
+            saving.getStateInformation (project);
+        }
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        proc.setStateInformation (project.getData(), static_cast<int> (project.getSize()));
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& session = proc.session();
+        proc.pollHostParams();
+        CHECK (on (proc, 0) && ! on (proc, 1));
+        CHECK (session.document().slots[1].bypass && session.undoDepth() == 0);
+        auto other = sqn::initDocument();
+        other.slots[0].bypass = true;
+        CHECK (proc.execute (sqn::makeSetPatch (other)).ok);
+        proc.pollHostParams();
+        CHECK (! on (proc, 0) && on (proc, 1));
+        CHECK (session.undoDepth() == 1);  // the load itself, nothing from the parameters
+        CHECK (session.undo().ok);
+        proc.pollHostParams();
+        CHECK (on (proc, 0) && ! on (proc, 1) && session.undoDepth() == 0 && session.canRedo());
+    }
+
     SQN_COVERS ("P2-3.6");
     // ---- slot status marks: fine / pending while typing / error / warning (a knob lost its number); the click shows the message
     {
@@ -2799,6 +2831,52 @@ void curveTraceTests()
             CHECKM (fall > 0.0f && std::fabs (fall - 4.0f) < 0.1f, "Gate preview falls at %.3f", fall);
         }
         shotComponent (list, "curves-trace-hold-dragged");
+        // In one drag the preview follows step by step ("laufend"): every step renders it anew, all time curves show the same mark
+        ui::CurveView::setHold (3.0f, true);
+        const auto at = [&] (float beats, float axis) { return juce::Point<float> (pl.getX() + pl.getWidth() * beats / axis, pl.getCentreY()); };
+        const float axis = v.curve().xMax;  // the pointer's scale stands still during a drag
+        CHECK (v.startHoldDrag ({ v.noteOffX(), pl.getCentreY() }));
+        auto last = v.curve().y;
+        for (float beats : { 2.0f, 1.0f, 2.5f, 3.5f, 4.0f })
+        {
+            const int computed = v.computeCount();
+            v.holdDragTo (at (beats, axis));
+            CHECKM (std::fabs (v.noteOffBeats() - beats) < 1e-6f, "marker at %.2f, expected %.2f", v.noteOffBeats(), beats);
+            CHECK (v.computeCount() > computed && v.curve().y != last);
+            last = v.curve().y;
+            for (int r : { kPitch, kGate })
+                CHECK (std::fabs (view (r).curve().holdBeats - beats) < 1e-6f);
+        }
+        v.endHoldDrag();
+        // Further right: one drag reaches the end of the axis it started with (hold + 1), so grab the mark again, up to 16 beats
+        for (int beats = 5; beats <= 16; ++beats)
+        {
+            const float before4 = v.curve().xMax;
+            CHECK (v.startHoldDrag ({ v.noteOffX(), pl.getCentreY() }));
+            v.holdDragTo ({ pl.getRight(), pl.getCentreY() });
+            v.endHoldDrag();
+            const float hold = static_cast<float> (beats);
+            CHECKM (std::fabs (v.noteOffBeats() - hold) < 1e-6f && v.curve().xMax > before4 && std::fabs (v.curve().xMax - (hold + 1.0f)) < 1e-5f,
+                    "marker at %.2f, axis %.2f, expected %d", v.noteOffBeats(), v.curve().xMax, beats);
+            for (int r : { kPitch, kGate })
+                CHECK (std::fabs (view (r).curve().holdBeats - hold) < 1e-6f && std::fabs (view (r).curve().xMax - (hold + 1.0f)) < 1e-5f);
+        }
+        // As after a restart: the value in memory is forgotten and a new ThemeManager reads settings.xml, as the first editor does
+        for (float kept : { 8.0f, 16.0f })
+        {
+            ui::CurveView::setHold (kept - 1.0f, true);
+            v.curve();  // drawn before it is grabbed, as on screen: the mark's place comes from the computed curve
+            CHECK (v.startHoldDrag ({ v.noteOffX(), pl.getCentreY() }));
+            v.holdDragTo ({ pl.getRight(), pl.getCentreY() });
+            v.endHoldDrag();
+            ui::curveHoldSetting() = sqn::curves::kHeldBeats;
+            {
+                const ui::ThemeManager restarted;
+            }
+            for (int r : { kPitch, kAmp, kGate })
+                view (r).refresh();
+            CHECKM (std::fabs (v.noteOffBeats() - kept) < 1e-4f, "after a restart the marker is at %.2f, expected %.0f", v.noteOffBeats(), kept);
+        }
         // A longer drag: up to the limit
         ui::CurveView::setHold (99.0f, true);
         CHECK (std::fabs (v.curve().holdBeats - sqn::curves::kMaxHoldBeats) < 1e-6f && std::fabs (v.curve().xMax - (sqn::curves::kMaxHoldBeats + 1.0f)) < 1e-5f);
@@ -2925,7 +3003,17 @@ void canvasTests()
         CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_backward));
         cv.release (refused);
         CHECK (sqn::serializePatch (session.document()) == before && session.undoDepth() == depth);
-        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_backward) || cv.hint().isEmpty());
+        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_backward));  // the reason stays visible ...
+        ed.refreshNow();
+        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_backward));  // ... also after the editor's refresh
+        // another reason, dropped without dragging over the input first: an Osc slot on the pitch input of slot 2
+        const sqn::PortRef pitchIn { sqn::CanvasKind::Slot, d.slots[1].id, sqn::PortFn::PitchSource };
+        cv.press (cv.portScreenPos (cvOut (d, 1)), false);
+        CHECK (cv.portGreyed (pitchIn) && cv.hint().isEmpty());
+        cv.release (cv.portScreenPos (pitchIn));
+        ed.refreshNow();
+        CHECK (cv.hint() == ui::tr (ui::Text::canvas_hint_wrong_type));
+        CHECK (sqn::serializePatch (session.document()) == before && session.undoDepth() == depth);
 
         // a valid cable: slot 2 into slot 4. The formula reads s2, it is one undo step, the cable exists and is selected
         dragCable (cv, cvOut (d, 2), cvRead (d, 4));
@@ -4727,7 +4815,7 @@ void panicTests()
         CHECK (b.getWidth() >= 18 && b.getHeight() >= 18);
         CHECK (dynamic_cast<juce::SettableTooltipClient&> (b).getTooltip() == ui::tr (ui::Text::header_panic_tooltip));
         CHECK (ed.compactLayout() == (size.first < 960 || size.second < 600));
-        CHECK (b.getButtonText().isEmpty());  // the symbol below 1100 points wide, the word above
+        CHECK (b.getButtonText().isEmpty());  // the symbol below 1100 points wide, the word from there on
         for (auto* k : ed.getChildren())
             if (k != &b && k->isVisible() && k->getY() < 48 && k->getBottom() <= 48 && dynamic_cast<juce::Label*> (k) == nullptr)
                 CHECKM (! k->getBounds().intersects (b.getBounds()), "panic overlaps %s", describe (k).toRawUTF8());
@@ -4738,7 +4826,9 @@ void panicTests()
         SqnProcessor proc;
         std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
         auto& ed = static_cast<SqnEditor&> (*base);
-        ed.setSize (1200, 700);
+        ed.setSize (1099, 700);  // both sides of the boundary
+        CHECK (ed.panicButtonForTest().getButtonText().isEmpty());
+        ed.setSize (1100, 700);
         CHECK (ed.panicButtonForTest().getButtonText() == ui::tr (ui::Text::header_panic) && ed.panicButtonForTest().getWidth() >= 60);
     }
 

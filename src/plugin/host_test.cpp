@@ -640,6 +640,62 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         CHECK (unwrapState (t.isAu, w2) == raw);
     }
 
+    // ---- 11.8: a switched-off slot is saved with the DAW project, and the host's "Slot n On" shows the patch after a reload and after
+    // loading another patch. The parameters change nothing in the document (the saved bytes stay the patch's).
+    SQN_COVERS ("P2-11.8");
+    {
+        // one character per position, "1" = on, as the host reads the eight parameters
+        auto switches = [&] (Rig& g)
+        {
+            std::string s;
+            std::vector<juce::AudioProcessorParameter*> qs;
+            for (auto* q : g.p->getParameters())
+                if (! q->getName (64).equalsIgnoreCase ("Bypass"))
+                    qs.push_back (q);
+            for (int i = 0; i < sqn::kNumSlots; ++i)
+                for (size_t k = 0; k < frozen.size() && k < qs.size(); ++k)
+                    if (frozen[k] == "slot" + std::to_string (i + 1) + "_on")
+                        s += qs[k]->getText (qs[k]->getValue(), 16) == "On" ? "1" : "0";
+            return s;
+        };
+        auto state = [&] (Rig& g)
+        {
+            juce::MemoryBlock w;
+            g.p->getStateInformation (w);
+            return unwrapState (t.isAu, w);
+        };
+        auto first = presets[2].doc, second = presets[2].doc;  // Bass
+        CHECK (first.slots.size() >= 3);
+        first.slots[1].bypass = true;
+        second.slots[0].bypass = second.slots[2].bypass = true;
+
+        auto saving = makeRig (t, 48000.0);
+        loadDoc (t, saving, first, templ);
+        pump (100);
+        juce::MemoryBlock project;
+        saving.p->getStateInformation (project);
+        CHECK (unwrapState (t.isAu, project) == sqn::serializePatch (first));
+
+        auto g = makeRig (t, 48000.0);
+        CHECK (switches (g) == "11111111");
+        g.p->setStateInformation (project.getData(), (int) project.getSize());
+        g.run (512, 512);
+        pump (250);  // the plug-in reads the host parameters on its timer: nothing may come back into the document
+        CHECKM (switches (g) == "10111111", "after the reload: %s", switches (g).c_str());
+        CHECK (state (g) == sqn::serializePatch (first));
+        loadDoc (t, g, second, templ);
+        g.run (512, 512);
+        pump (250);
+        CHECKM (switches (g) == "01011111", "after another patch: %s", switches (g).c_str());
+        CHECK (state (g) == sqn::serializePatch (second));
+        loadDoc (t, g, presets[2].doc, templ);
+        g.run (512, 512);
+        pump (250);
+        CHECKM (switches (g) == "11111111", "after a patch with every slot on: %s", switches (g).c_str());
+        CHECK (state (g) == sqn::serializePatch (presets[2].doc));
+    }
+    SQN_COVERS_END ();
+
     // ---- data-loss rule: a corrupt state keeps the raw bytes, the sound stays
     {
         auto g = makeRig (t, 48000.0);

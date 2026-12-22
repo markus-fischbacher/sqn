@@ -239,6 +239,7 @@ struct Reverb {
     double sr = 48000.0;
     int n = 8, q = 1, pendingQ = 1;
     float qGain = 1.0f, qStep = 0.01f;
+    float qIn = 1.0f;  // input fade after a quality change; 1 (no effect) otherwise
     std::vector<float> mem;  // kMaxLines lines of `stride` floats
     uint32_t stride = 0, mask = 0, w = 0;
     std::array<uint32_t, kMaxLines> len{};
@@ -325,17 +326,18 @@ struct Reverb {
         setGains(false);
     }
     static constexpr float damping_ln18 = 2.8903718f;
-    void reset() { configure(pendingQ); qGain = 1.0f; }
+    void reset() { configure(pendingQ); qGain = qIn = 1.0f; }
     uint32_t tailSamples(double) const { return static_cast<uint32_t>((static_cast<double>(predelayMs) * 0.001 + static_cast<double>(decay) * (100.0 / 60.0) + 0.1) * sr) + 1; }
 
     void step(float inL, float inR, float& wl, float& wr) {
-        // quality change: fade out, switch (state cleared), fade in
+        // quality change: fade out, switch (state cleared), fade in. The input fades in too: the new lines are empty, so their
+        // first echoes arrive after the output fade is over and would start in the middle of a waveform (a click).
         if (pendingQ != q) {
             qGain -= qStep;
             if (qGain <= 0.0f) {
                 const int target = pendingQ;
                 configure(target);
-                qGain = 0.0f;
+                qGain = qIn = 0.0f;
             }
         } else if (qGain < 1.0f) {
             qGain = std::min(1.0f, qGain + qStep);
@@ -351,7 +353,8 @@ struct Reverb {
             moving = still;
         }
         // input: predelay, then allpass diffusion per channel
-        float in[2] = {inL, inR};
+        qIn = std::min(1.0f, qIn + qStep);
+        float in[2] = {inL * qIn, inR * qIn};
         for (int c = 0; c < 2; ++c) {
             float x = preSamples > 0 ? pre[c].at(preSamples - 1) : in[c];
             pre[c].push(in[c]);

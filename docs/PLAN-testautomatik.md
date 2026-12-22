@@ -401,6 +401,17 @@ Bitte lies bei diesen 8 zufällig gezogenen Zeilen den Erwartet-Text und den gen
 | 11.3 Amp aus, Stimme endet | `bypass_tests.cpp`, `voiceEndTest` |
 | 11.8 Speichern/Laden, kein Undo durch Parameter | `bypass_tests.cpp`, `fileTest`, dazu `ui_tests.cpp` Abschnitt „slot on/off switch“ |
 
+**Ergebnis (Maxx, 22.12.2026):** 1.1 und 9.10 reichen so. Die anderen sechs Lücken sind geschlossen:
+
+| Zeile | Dazugekommen |
+| --- | --- |
+| 6.25 | Der Test war richtig, der Erwartet-Text ungenau: nur das Symbol gibt es in Fenstern schmaler als 1100 Punkte, also auch bei 960×600. Text berichtigt, Test prüft 1099 und 1100. |
+| 7.5 | `testReverbQuality`: alle sechs Wechsel zwischen Niedrig, Normal, Hoch bei gehaltener Note und mitten im Ausklang (gemessen an dessen eigenem Pegel), das Ausblenden in 30 ms und „Hoch klingt dichter“ (Echodichte der Impulsantwort). **Fund:** Beim Wechsel mit gehaltener Note knackte der neue, leere Hall (Sprünge bis zum 8-Fachen); behoben, sein Eingang blendet jetzt mit ein. |
+| 8.6 | Der Grund muss sichtbar sein (leer gilt nicht mehr), auch nach dem Auffrischen; dazu ein zweiter Grund (falscher Signaltyp). |
+| 10.15 | Mehrere Zugschritte mit neu gerechneter Vorschau, bis 16 Beats, und der gespeicherte Wert kommt wie nach einem Neustart aus `settings.xml`. Ein Zug reicht nur bis zum Ende der Achse (Haltezeit + 1 Beat); für 8 oder 16 Beats fasst man die Marke mehrmals an. |
+| 11.3 | Das Stimmenende wird in Millisekunden gemessen (höchstens 40) und klingt Sample für Sample wie ein Patch ohne Amp. |
+| 11.8 | Host-Test (VST3 und AU): Projekt speichern und neu laden, anderen Patch laden, „Slot n On“ stimmt jeweils. UI-Test: dabei kein Undo-Eintrag durch die Parameter. |
+
 **Regel ab jetzt:** Jede neue Protokollzeile bekommt beim Schreiben eine Klasse A bis D. Für A gehört ein `SQN_COVERS` in den Test; ohne ihn zeigt das Werkzeug die Zeile als „von Hand“, und `sqn_row_ids` fängt Tippfehler in den Kennungen.
 
 ## 8. Stand Paket 2: Lücken im Editor-Prozess und Render-Messungen (22.12.2026)

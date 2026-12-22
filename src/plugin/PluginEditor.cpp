@@ -246,6 +246,9 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     };
     startTimerHz (30);
     ui::addLangListener (this);
+    // The panels' sliders were built before this window had the look, so their number boxes still have JUCE's default colours: one
+    // restyle of everything now, so the window starts exactly as it looks after any later theme or glow change.
+    sendLookAndFeelChange();
     themes->addListener (this);  // last: it may deliver a message right away (a chosen theme that is gone)
 }
 

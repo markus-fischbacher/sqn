@@ -151,7 +151,12 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
     void lookAndFeelChanged() override { applyTheme(); }
-    static constexpr int kHeight = 184;  // top row, formula and curve block (84), options, message (without the legend)
+    static constexpr int kBlockHeight = 120;  // formula (left) and curve (right)
+    static constexpr int kCurveMinWidth = 150;
+    static constexpr int kCurveMaxWidth = 460;
+    static constexpr int kHeight = 100 + kBlockHeight;  // top row, formula and curve block, options, message (without the legend)
+    // Width of the curve for a row content width (row width minus the 16 points of padding).
+    static int curveWidthFor (int contentWidth);
     // kHeight plus the legend when it is shown (it needs the width to wrap its lines).
     int preferredHeight (int width) const;
     bool legendShown() const { return legendOn; }

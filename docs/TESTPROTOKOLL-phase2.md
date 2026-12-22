@@ -202,6 +202,7 @@ Die Tests in `sqn_ui_tests` prüfen Maße, Zoom und gespeicherte Werte und rende
 | 10.18 | Tooltip über Kurve und über der Marke                                                                           | Erklärt Vorschau und Live-Linie bzw. die Marke (Ziehen, Doppelklick, gilt für alle Kurven)                                                                                                            | ok       |       |
 | 10.19 | Drei Themes, Glow aus und voll                                                                                    | Live-Linie, Marke und Ende-Text lesbar und aus Theme-Farben; ohne Glow keine Halos                                                                                                                      | ok       |       |
 | 10.20 | In Live: Klang mit offenem Fenster und Live-Linie gegen geschlossenes Fenster                                     | Klang unverändert, keine Aussetzer, CPU nur wenig höher                                                                                                                                               | ok       |       |
+| 10.21 | Experte-Ansicht, Preset „Pad“: Hüllkurven-Griffe (Amp) in der größeren Kurve ziehen, bei 800×500, 960×600 und groß | Hüllkurve größer (halbe Zeilenbreite, 120 Punkte hoch), Griffe gut einstellbar; lange Formeln im schmaleren Formelfeld bleiben lesbar (Umbruch, Scrollen), nichts verdeckt die Bildlaufleiste | | |
 
 ## 11. Slot an/aus (Bypass)
 

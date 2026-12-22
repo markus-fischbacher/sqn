@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sine Qua Non – Bildergalerie</title>
+<!-- Offline page, no network. Made by `sqn_ui_tests <repo> <out> --gallery` (tools/gallery/gallery.cpp) from this template; the data below is filled in at run time. -->
+<style>
+  :root { --fg:#1d1d1f; --mut:#6e6e73; --bg:#f5f5f7; --card:#fff; --acc:#0a5cd6; --line:#d2d2d7; --bad:#b42318; --good:#1a7f37; --new:#8250df; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#f5f5f7; --mut:#a1a1a6; --bg:#1c1c1e; --card:#2c2c2e; --acc:#6aa6ff; --line:#48484a; --bad:#ff7b72; --good:#56d364; --new:#d2a8ff; } }
+  body { font:16px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; color:var(--fg); background:var(--bg); margin:0; }
+  main { max-width:1280px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { font-size:1.6em; margin:0 0 4px; } h2 { font-size:1.25em; margin:0 0 6px; } h3 { font-size:1.05em; margin:18px 0 6px; } h4 { font-size:.95em; margin:0 0 6px; word-break:break-all; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 20px; margin:20px 0; }
+  .mut { color:var(--mut); } .small { font-size:.85em; }
+  .chip { display:inline-block; font-size:.8em; padding:0 8px; border-radius:10px; border:1px solid var(--line); margin-right:6px; }
+  .chip.new { color:var(--new); border-color:var(--new); } .chip.changed { color:var(--bad); border-color:var(--bad); } .chip.same { color:var(--good); border-color:var(--good); }
+  .card { border-top:1px solid var(--line); padding:12px 0; }
+  .imgs { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; }
+  .imgs figure { margin:0; flex:1 1 360px; min-width:300px; }
+  .imgs figcaption { font-size:.8em; color:var(--mut); }
+  .imgs img { max-width:100%; height:auto; border:1px solid var(--line); border-radius:4px; background:#000; cursor:pointer; image-rendering:auto; }
+  .imgs.single figure { flex:0 1 auto; }
+  .zoomed img { max-width:none; }
+  .decide { background:var(--bg); border-radius:8px; padding:8px 12px; margin-top:8px; }
+  .decide label { display:inline-block; margin:2px 14px 2px 0; }
+  .decide input[type=text] { width:100%; box-sizing:border-box; margin-top:6px; padding:4px 8px; font:inherit; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+  details { margin-top:10px; } summary { cursor:pointer; color:var(--mut); }
+  .thumbs { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; } .thumbs figure { margin:0; width:180px; } .thumbs img { width:100%; border:1px solid var(--line); border-radius:3px; background:#000; } .thumbs figcaption { font-size:.7em; color:var(--mut); word-break:break-all; }
+  button { font:inherit; padding:6px 14px; border-radius:8px; border:0; background:var(--acc); color:#fff; cursor:pointer; } button.sec { background:transparent; color:var(--acc); border:1px solid var(--acc); padding:2px 10px; font-size:.85em; }
+  textarea { width:100%; box-sizing:border-box; height:260px; font:13px ui-monospace, Menlo, monospace; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; }
+  code { font:.9em ui-monospace, Menlo, monospace; } .warn { color:var(--bad); }
+  nav a { margin-right:10px; font-size:.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Sine Qua Non – Bildergalerie</h1>
+<p class="mut">Formel-Synthesizer. Jede Ansicht der Oberfläche, ohne Fenster in Live gerendert. Alles hier läuft offline in diesem Browser-Fenster.</p>
+
+<section>
+  <h2>So geht's</h2>
+  <p><b>Neu</b> heißt: Für dieses Bild gibt es noch kein angenommenes Vergleichsbild. Du beurteilst es <b>einmal</b> (passt / passt nicht).
+     <b>Abweichend</b> heißt: Das Bild sieht anders aus als das angenommene Vergleichsbild; links das neue, daneben das alte, rechts die Abweichung (rosa).
+     Ein Klick auf ein Bild wechselt zwischen neu und alt (Blinkvergleich); „Pixelgenau“ zeigt es in Originalgröße.
+     <b>Gleich</b> sind die Bilder, die dem Vergleichsbild entsprechen: Dort ist nichts zu tun, sie stehen eingeklappt unten im Abschnitt.</p>
+  <p>Deine Auswahl wird sofort in diesem Browser gespeichert (zum Bild gehört sein Inhalt: ändert sich das Bild, ist die Auswahl weg). Am Ende kopierst Du das Ergebnis mit „Ergebnis kopieren“ und gibst es Claude.
+     Die als „passt“ beurteilten Bilder werden danach mit <code>python3 tools/gallery/accept.py --from-markdown ergebnis.md</code> zu Vergleichsbildern; ohne diesen Schritt ändert sich nichts. Grenze: Die Galerie fängt <i>Änderungen</i> am Aussehen, ob etwas gut aussieht, beurteilst Du nur beim ersten Mal.</p>
+  <p class="mut small" id="meta"></p>
+  <p id="summaryline"></p>
+  <nav id="nav"></nav>
+</section>
+
+<div id="groups"></div>
+
+<section>
+  <h2>Ergebnis</h2>
+  <p><button id="copy">Ergebnis kopieren</button> <span id="copied" class="mut"></span></p>
+  <h3>Allgemeine Notiz</h3>
+  <div class="decide"><input type="text" id="generalnote" placeholder="Freie Notiz"></div>
+  <textarea id="summary" readonly></textarea>
+  <p class="mut"><a href="#" id="reset">Alle Eingaben löschen</a></p>
+</section>
+</main>
+
+<script>
+"use strict";
+const DATA = /*DATA*/null;
+const KEY = "sqn-gallery-1";
+const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+const LANGNAME = { de: "Deutsch", en: "English" };
+const STATUS = { new: "neu", changed: "abweichend", same: "gleich", error: "Fehler" };
+const keyOf = (lang, it) => lang + "/" + it.id + "@" + it.hash;
+const nameOf = (lang, it) => lang + "/" + it.id;
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const glowName = g => g < 0 ? "ohne Leuchten (Theme)" : ["Leuchten Aus", "Leuchten Schwach", "Leuchten Voll"][g];
+
+// ---- all groups across the languages, in the order of the first language
+const groups = [];
+DATA.languages.sort((a, b) => a.lang < b.lang ? -1 : 1);
+DATA.languages.forEach(L => L.groups.forEach(g => {
+  let G = groups.find(x => x.id === g.id);
+  if (!G) { G = { id: g.id, title: g.title, what: g.what, rows: g.rows, perLang: [] }; groups.push(G); }
+  G.perLang.push({ lang: L.lang, items: g.items });
+}));
+
+const all = [];
+DATA.languages.forEach(L => L.groups.forEach(g => g.items.forEach(it => all.push({ lang: L.lang, it }))));
+const uniq = new Map(); all.forEach(a => uniq.set(keyOf(a.lang, a.it), a));
+const todo = [...uniq.values()].filter(a => a.it.status === "new" || a.it.status === "changed");
+
+function counts() {
+  const c = { same: 0, new: 0, changed: 0, error: 0, passt: 0, nicht: 0, open: 0 };
+  [...uniq.values()].forEach(a => {
+    c[a.it.status] = (c[a.it.status] || 0) + 1;
+    if (a.it.status === "new" || a.it.status === "changed") {
+      const v = store[keyOf(a.lang, a.it)];
+      if (v === "passt") c.passt++; else if (v === "passt nicht") c.nicht++; else c.open++;
+    }
+  });
+  return c;
+}
+function updateTop() {
+  const c = counts();
+  document.getElementById("summaryline").innerHTML =
+    "<span class=\"chip new\">neu: " + c.new + "</span><span class=\"chip changed\">abweichend: " + c.changed + "</span><span class=\"chip same\">gleich: " + c.same + "</span>" +
+    (c.error ? "<span class=\"chip changed\">Fehler: " + c.error + "</span>" : "") +
+    " &nbsp; zu beurteilen: " + (c.new + c.changed) + " · passt: " + c.passt + " · passt nicht: " + c.nicht + " · offen: <b>" + c.open + "</b>";
+}
+document.getElementById("meta").textContent = "Vergleichsplattform: " + DATA.platform + ". Toleranz: " + DATA.tolerance + ".";
+
+// ---- one picture
+function pic(src, caption, cls) {
+  const f = el("figure"); const i = el("img"); i.src = src; i.alt = caption; i.loading = "lazy";
+  f.appendChild(i); f.appendChild(el("figcaption", "", caption)); return f;
+}
+function card(lang, it) {
+  const c = el("div", "card");
+  const h = el("h4", "", nameOf(lang, it));
+  const chip = el("span", "chip " + it.status, STATUS[it.status] || it.status);
+  h.prepend(chip);
+  c.appendChild(h);
+  c.appendChild(el("div", "mut small", "Thema " + it.theme + " · " + glowName(it.glow) + " · " + it.size + " · Zoom " + it.zoom + " % · " + it.w + "×" + it.h + " Pixel" +
+    (it.status === "changed" ? (it.sizeDiffers ? " · Größe anders als das Vergleichsbild" : " · " + it.differing + " von " + it.total + " Pixeln abweichend (größte Abweichung " + it.maxDelta + " von 255)") : "") +
+    (it.deterministic ? "" : " · NICHT reproduzierbar: zwei Läufe liefern verschiedene Pixel")));
+  const base = lang + "/";
+  const imgs = el("div", "imgs");
+  const neu = pic(base + "new/" + it.id + ".png", "neu");
+  if (it.status === "changed") {
+    const ref = pic(base + "ref/" + it.id + ".png", "Vergleichsbild (angenommen)");
+    imgs.appendChild(neu); imgs.appendChild(ref);
+    if (!it.sizeDiffers) imgs.appendChild(pic(base + "diff/" + it.id + ".png", "Abweichung (rosa)"));
+    // a click on one of the first two toggles between them
+    const a = neu.querySelector("img"), b = ref.querySelector("img"); const sa = a.src, sb = b.src;
+    a.addEventListener("click", () => { a.src = a.src === sa ? sb : sa; neu.querySelector("figcaption").textContent = a.src === sa ? "neu (Klick: Vergleichsbild)" : "Vergleichsbild (Klick: neu)"; });
+    neu.querySelector("figcaption").textContent = "neu (Klick: Vergleichsbild)";
+  } else {
+    imgs.classList.add("single"); imgs.appendChild(neu);
+  }
+  const full = el("label", "mut small"); const cb = el("input"); cb.type = "checkbox";
+  cb.onchange = () => imgs.classList.toggle("zoomed", cb.checked);
+  full.appendChild(cb); full.append(" Pixelgenau (Originalgröße)");
+  c.appendChild(imgs); c.appendChild(full);
+  if (it.status === "new" || it.status === "changed") {
+    const k = keyOf(lang, it);
+    const d = el("div", "decide");
+    ["passt", "passt nicht"].forEach(o => {
+      const l = el("label"); const r = el("input"); r.type = "radio"; r.name = k; r.value = o; r.checked = store[k] === o;
+      r.onchange = () => { store[k] = o; save(); summary(); updateTop(); };
+      l.appendChild(r); l.append(" " + o); d.appendChild(l);
+    });
+    const t = el("input"); t.type = "text"; t.placeholder = it.status === "new" ? "Notiz (Erstbeurteilung)" : "Notiz (was ist anders, gewollt?)"; t.value = store[k + "#note"] || "";
+    t.oninput = () => { store[k + "#note"] = t.value; save(); summary(); };
+    d.appendChild(t); c.appendChild(d);
+  }
+  return c;
+}
+
+// ---- sections
+const nav = document.getElementById("nav"), host = document.getElementById("groups");
+groups.forEach(G => {
+  const s = el("section"); s.id = "g-" + G.id;
+  s.appendChild(el("h2", "", G.title));
+  if (G.rows.length) { const p = el("p", "small"); p.append("Protokollzeilen: "); G.rows.forEach(r => p.appendChild(el("span", "chip", r))); s.appendChild(p); }
+  s.appendChild(el("p", "", G.what));
+  const a = el("a", "", G.title); a.href = "#g-" + G.id; nav.appendChild(a);
+  G.perLang.forEach(P => {
+    s.appendChild(el("h3", "", LANGNAME[P.lang] || P.lang));
+    const open = P.items.filter(it => it.status !== "same");
+    const same = P.items.filter(it => it.status === "same");
+    if (open.length) {
+      const b = el("button", "sec", "Alle offenen dieser Gruppe: passt");
+      b.onclick = () => { open.forEach(it => { if (it.status === "new" || it.status === "changed") { const k = keyOf(P.lang, it); if (!store[k]) store[k] = "passt"; } }); save(); location.reload(); };
+      s.appendChild(b);
+    } else s.appendChild(el("p", "mut small", "Nichts zu beurteilen."));
+    open.forEach(it => s.appendChild(card(P.lang, it)));
+    if (same.length) {
+      const d = el("details"); d.appendChild(el("summary", "", same.length + " Bilder gleich dem Vergleichsbild (anzeigen)"));
+      const t = el("div", "thumbs");
+      same.forEach(it => { const f = el("figure"); const i = el("img"); i.loading = "lazy"; i.src = P.lang + "/new/" + it.id + ".png"; i.alt = it.id; f.appendChild(i); f.appendChild(el("figcaption", "", it.id)); t.appendChild(f); });
+      d.appendChild(t); s.appendChild(d);
+    }
+  });
+  host.appendChild(s);
+});
+if (DATA.orphans.length) {
+  const s = el("section"); s.appendChild(el("h2", "warn", "Verwaiste Vergleichsbilder"));
+  s.appendChild(el("p", "", "Zu diesen Vergleichsbildern gibt es kein Bild mehr (Ansicht entfernt oder umbenannt). Aufräumen: python3 tools/gallery/accept.py --prune"));
+  const u = el("ul"); DATA.orphans.forEach(o => u.appendChild(el("li", "", o))); s.appendChild(u); host.appendChild(s);
+}
+
+// ---- result
+const note = document.getElementById("generalnote"); note.value = store["#note"] || ""; note.oninput = () => { store["#note"] = note.value; save(); summary(); };
+function summary() {
+  const c = counts();
+  const out = [];
+  out.push("# Ergebnis Bildergalerie");
+  out.push("");
+  out.push("Stand: " + new Date().toISOString().slice(0, 10) + " · Plattform " + DATA.platform);
+  out.push("Bilder: neu " + c.new + ", abweichend " + c.changed + ", gleich " + c.same + " · beurteilt: passt " + c.passt + ", passt nicht " + c.nicht + ", offen " + c.open);
+  if (store["#note"]) { out.push(""); out.push("Notiz: " + store["#note"]); }
+  const list = (v) => todo.filter(a => store[keyOf(a.lang, a.it)] === v);
+  const nicht = list("passt nicht");
+  out.push(""); out.push("## Passt nicht (" + nicht.length + ")");
+  nicht.forEach(a => out.push("- passt nicht: " + keyOf(a.lang, a.it) + " (" + STATUS[a.it.status] + ")" + (store[keyOf(a.lang, a.it) + "#note"] ? " – " + store[keyOf(a.lang, a.it) + "#note"] : "")));
+  const passt = list("passt");
+  out.push(""); out.push("## Passt, als Vergleichsbild übernehmen (" + passt.length + ")");
+  out.push("Übernehmen mit: `python3 tools/gallery/accept.py --from-markdown <diese Datei>`");
+  passt.forEach(a => out.push("- passt: " + keyOf(a.lang, a.it) + (store[keyOf(a.lang, a.it) + "#note"] ? " – " + store[keyOf(a.lang, a.it) + "#note"] : "")));
+  const open = todo.filter(a => !store[keyOf(a.lang, a.it)]);
+  out.push(""); out.push("## Noch nicht beurteilt (" + open.length + ")");
+  open.forEach(a => out.push("- offen: " + nameOf(a.lang, a.it) + " (" + STATUS[a.it.status] + ")"));
+  document.getElementById("summary").value = out.join("\n");
+}
+document.getElementById("copy").onclick = () => {
+  summary(); const t = document.getElementById("summary"); t.select();
+  const done = ok => { document.getElementById("copied").textContent = ok ? "kopiert" : "Kopieren ging nicht: bitte den Text unten markieren und von Hand kopieren."; };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(() => done(true), () => done(document.execCommand("copy")));
+  else done(document.execCommand("copy"));
+};
+document.getElementById("reset").onclick = e => { e.preventDefault(); if (confirm("Alle Eingaben dieser Seite löschen?")) { try { localStorage.removeItem(KEY); } catch (x) {} location.reload(); } };
+summary(); updateTop();
+</script>
+</body>
+</html>

@@ -116,7 +116,7 @@ endforeach()
 # The whole run is repeated for each built-in theme.
 # The sources are compiled into the test itself (the plugin's static library would pull the JUCE modules in twice).
 juce_add_console_app(sqn_ui_tests PRODUCT_NAME "sqn_ui_tests")
-target_sources(sqn_ui_tests PRIVATE ui_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
+target_sources(sqn_ui_tests PRIVATE ui_tests.cpp ${PROJECT_SOURCE_DIR}/tools/gallery/gallery.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_ui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sqn_ui_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
@@ -125,6 +125,23 @@ foreach(lang de en)
     # SQN_USER_DIR: the test must never read or write the real user settings and Themes folder.
     set_tests_properties(sqn_ui_tests_${lang} PROPERTIES ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}")
 endforeach()
+
+# Picture gallery with reference images (tools/gallery/gallery.cpp, part of this executable: `sqn_ui_tests <root> <out> --gallery`):
+# every view rendered headless and compared with tests/golden/macos-arm64/<lang>/; the offline page <build>/gallery/index.html shows what is new
+# or changed. Only the reference platform runs it (macOS); it is a view for the person, so it passes unless the render is not reproducible.
+# Target `gallery` renders both languages and rewrites the page. Accepting pictures as references: tools/gallery/accept.py.
+if(APPLE)
+    foreach(lang de en)
+        add_test(NAME sqn_gallery_${lang} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/gallery --gallery)
+        set_tests_properties(sqn_gallery_${lang} PROPERTIES RUN_SERIAL TRUE
+            ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/gallery-user-${lang}")
+    endforeach()
+    add_custom_target(gallery
+        COMMAND ${CMAKE_COMMAND} -E env SQN_LANG=de SQN_USER_DIR=${CMAKE_BINARY_DIR}/gallery-user-de $<TARGET_FILE:sqn_ui_tests> ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/gallery --gallery
+        COMMAND ${CMAKE_COMMAND} -E env SQN_LANG=en SQN_USER_DIR=${CMAKE_BINARY_DIR}/gallery-user-en $<TARGET_FILE:sqn_ui_tests> ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/gallery --gallery
+        DEPENDS sqn_ui_tests USES_TERMINAL
+        COMMENT "Picture gallery: ${CMAKE_BINARY_DIR}/gallery/index.html")
+endif()
 
 # Every UI text lives in texts.json (both languages): the generated Texts.h is current, every entry has de and en with the same
 # placeholders, and no id is missing or unused in the code.

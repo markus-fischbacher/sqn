@@ -26,13 +26,13 @@ Regel für eine Zeile mit mehreren Behauptungen: Sie ist nur A, B oder C, wenn *
 
 ### Zählung
 
-(Stand nach Paket 3, 22.12.2026: 5 Zeilen von B/C auf A (3.4, 3.7, 7.9, 7.11, P1 5.7), 3 von B auf D (7.8, 7.10, 11.7), Abschnitt 9; vorher 111/8/8/22. Stand nach Paket 2, 22.12.2026: 22 Zeilen von B auf A (Abschnitt 8); vor Paket 2 waren es 87/32/8/22. Stand nach Paket 1, 22.12.2026: Beim Zuordnen habe ich die Behauptungen der Zeilen gegen die `CHECK`-Zeilen gehalten. 10 Zeilen sind von A auf B gefallen, 5 von B/C auf A gestiegen (davon 1.2 durch den Fix-PR #104); Begründung je Zeile in Abschnitt 2, Gesamtbild in Abschnitt 7. Vorher: 83/23/8/12 und 92/26/9/22.)
+(Stand nach Paket 4, 22.12.2026: 5 Zeilen von C auf A (8.13, 9.14, 9.15, 10.7, 10.19), jede gilt erst, wenn Du die Bilder der Galerie einmal beurteilt hast (Abschnitt 10); vorher 116/1/7/25. Stand nach Paket 3, 22.12.2026: 5 Zeilen von B/C auf A (3.4, 3.7, 7.9, 7.11, P1 5.7), 3 von B auf D (7.8, 7.10, 11.7), Abschnitt 9; vorher 111/8/8/22. Stand nach Paket 2, 22.12.2026: 22 Zeilen von B auf A (Abschnitt 8); vor Paket 2 waren es 87/32/8/22. Stand nach Paket 1, 22.12.2026: Beim Zuordnen habe ich die Behauptungen der Zeilen gegen die `CHECK`-Zeilen gehalten. 10 Zeilen sind von A auf B gefallen, 5 von B/C auf A gestiegen (davon 1.2 durch den Fix-PR #104); Begründung je Zeile in Abschnitt 2, Gesamtbild in Abschnitt 7. Vorher: 83/23/8/12 und 92/26/9/22.)
 
 | | A | B | C | D | Summe |
 | --- | --- | --- | --- | --- | --- |
-| Phase 2 | 104 | 0 | 7 | 15 | 126 |
+| Phase 2 | 109 | 0 | 2 | 15 | 126 |
 | Phase 1 (nur die noch von Hand gebliebenen, gebündelte Zeilen) | 12 | 1 | 0 | 10 | 23 |
-| **Zusammen** | **116 (78 %)** | **1 (1 %)** | **7 (5 %)** | **25 (17 %)** | **149** |
+| **Zusammen** | **121 (81 %)** | **1 (1 %)** | **2 (1 %)** | **25 (17 %)** | **149** |
 
 Die 14 Phase-1-Zeilen aus Abschnitt 1 und „Kurz vorweg“ des Protokolls (Laden, Ton, Pegel, Zustand speichern) sind schon A (`run.py`, `sqn_host_tests`, `sqn_factory_levels`) und stehen hier nicht noch einmal.
 
@@ -158,7 +158,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 8.10 | Leertaste halten und ziehen, leere Fläche ziehen | A | UI: Taste und Mausereignisse in den Canvas schicken, Ansicht verschiebt sich, keine mittlere Taste nötig (im Test bisher nicht) **Paket 2: `canvasGapTests`: Leertaste+Ziehen und Ziehen der leeren Fläche mit gewöhnlichen Linksklick-Ereignissen verschieben die Ansicht, Patch und Undo bleiben.** |
 | 8.11 | „Alles zeigen“, „Auf Auswahl zoomen“ | A | UI `canvasTests` („zoom and pan“) |
 | 8.12 | Morph-Eingänge und -Knoten | A | UI `canvasTests` („morph nodes and the XY pad“) |
-| 8.13 | Themes im Canvas (Industrial gelb mit Streifen) | C | Bildergalerie (Paket 5). Farben aus dem Theme prüft schon UI `themeTests`; das Aussehen ist Sache der Galerie |
+| 8.13 | Themes im Canvas (Industrial gelb mit Streifen) | A | Bildergalerie (Paket 4, Gruppe `canvas-themes`): gilt ab Deiner Erstbeurteilung der Bilder, davor „auto: nicht gelaufen“. Farben aus dem Theme prüft schon UI `themeTests` |
 | 8.14 | 800×500, Punkte laufen nur sichtbar | A | Layout: UI Fenster-Tests (alle Tabs bei 800×500, A). Neu: UI-Test, dass der Canvas-Timer stoppt, wenn der Tab verborgen ist (wie bei den Kurven, dort „a hidden window runs no timer“) **Paket 2: `canvasGapTests`: bei 800×500 ohne Layoutfehler; der Timer läuft nur bei sichtbarem Canvas (Tab-Wechsel, verborgenes Fenster), in jedem Theme.** |
 
 ### 9 Fenster, HiDPI, Monitorwechsel
@@ -178,8 +178,8 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 9.11 | Umschaltpunkt 960×600 mit Hysterese | A | UI „compact layout: symbols without labels below 960x600 … hysteresis of 20 points“ |
 | 9.12 | Fenstergröße speichern, kaputter Wert | A | UI „the window size: stored, restored, limited, damaged values ignored“ |
 | 9.13 | Standalone: Lage merken, fehlender Monitor | A | Funktion „Fenster auf vorhandene Anzeigen setzen“ (`WindowLayout`) als Test mit mehreren künstlichen Anzeigen (`forceDisplay` kann schon eine; auf mehrere erweitern). Das echte Abziehen eines Monitors bleibt aus **Paket 2: Die Regel steckt jetzt als `ui::win::keepOnDisplays` in `WindowLayout.h` (die App ruft sie auf); `displayTests` prüft sie mit künstlichen Anzeigen (Monitor fehlt, weit weg, unter der Menüleiste, größer als die Anzeige, Mindestgröße).** |
-| 9.14 | Alle Ansichten bei 800×500, 200 %, scharf | C | Layout: UI (A). „Scharf, lesbar“: Bildergalerie (Paket 5) |
-| 9.15 | Drei Themes bei 150 %, Leuchten ohne Randartefakte | C | Bildergalerie (Paket 5): drei Themes × Leuchten × 150 % |
+| 9.14 | Alle Ansichten bei 800×500, 200 %, scharf | A | Layout: UI (A). „Scharf, lesbar“: Bildergalerie (Paket 4, Gruppe `small-200`, 6 Reiter bei 1600×1000 Pixeln), gilt ab der Erstbeurteilung |
+| 9.15 | Drei Themes bei 150 %, Leuchten ohne Randartefakte | A | Bildergalerie (Paket 4, Gruppe `zoom150-glow`): drei Themes bei 150 %, Leuchten Schwach und Voll; gilt ab der Erstbeurteilung |
 
 ### 10 Live-Marker und Live-Linie
 
@@ -191,7 +191,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 10.4 | Osc/Shaper/Filter: Kurve leuchtet mit dem Pegel | A | UI „the picture changes with a voice (dot, trail, glow)“ |
 | 10.5 | „Kurven animieren“ aus, bleibt gespeichert | A | UI „the setting hides everything and stops the timers“, „the setting … off: no trace, no timer“ |
 | 10.6 | Leuchten Aus: einfacher Punkt | A | UI „… at glow Full and glow Off“. **Paket 1: der Test sieht nur, dass sich das Bild ändert, nicht, dass das Halo fehlt (Galerie)** **Paket 2: `curveGapTests`: bei Leuchten Aus ändert sich das Bild neben dem Punkt höchstens 7 Punkte, bei Voll 14 (Halo); die Kurve wird heller.** |
-| 10.7 | Drei Themes mit gehaltener Note | C | Bildergalerie (Paket 5); Farben aus dem Theme: UI `themeTests` |
+| 10.7 | Drei Themes mit gehaltener Note | A | Bildergalerie (Paket 4, Gruppe `held-note`); gilt ab der Erstbeurteilung. Farben aus dem Theme: UI `themeTests` |
 | 10.8 | Fenster offen/zu: Klang gleich, CPU kaum höher | A | Neu: Host-Test rendert dieselbe Note mit offenem und ohne Editor, Ausgabe bitgleich (Oberfläche rührt das Audio nicht an). CPU: UI misst schon die Kosten pro Bild („cost: eight visible curves“, „cost of one mouse event“) und bekommt eine Obergrenze; der Vergleich in Lives Anzeige entfällt **Paket 2: `editorOpenTests`: dieselbe Notenfolge mit offenem Fenster (laufende Zeitgeber) und ohne: Ausgabe bitgleich; Audio-Zeit pro Block nur im Rauschen höher; ein Zeitgeber-Schritt und ein Kurvenbild messbar billig.** |
 | 10.9 | Tempo 60/200: Punkt läuft nach Sekunden | A | UI „a held note … t seconds = t * 2 beats at the example tempo“ |
 | 10.10a | Release- und Sustain-Griff ziehen | A | UI `curveDragSmoothTests` („release handle … one pixel at a time“, „sustain handle … exactly under the pointer“), ein Undo-Schritt in `curveTests`. Das Gefühl mit echtem Trackpad war Erstbeurteilung |
@@ -204,7 +204,7 @@ Kurzformen für Tests: **UI** = `sqn_ui_tests_de` und `_en` (Editor im Prozess, 
 | 10.16 | Doppelklick zurück auf 3 Beats | A | UI (derselbe Abschnitt: „Double-click on the marker: back to three beats, also stored“) |
 | 10.17 | „Kurven animieren“ aus: Vorschau und Marke bleiben | A | UI „the setting … off: no trace, no timer“, Marke weiter ziehbar |
 | 10.18 | Tooltips über Kurve und Marke | A | UI (`collectMissingTooltips`, Tooltip der Kurve) |
-| 10.19 | Drei Themes, Leuchten aus und voll | C | Bildergalerie (Paket 5) |
+| 10.19 | Drei Themes, Leuchten aus und voll | A | Bildergalerie (Paket 4, Gruppe `held-note`: drei Themes, Leuchten Aus und Voll); gilt ab der Erstbeurteilung |
 | 10.20 | Live: Klang mit offenem/geschlossenem Fenster | A | wie 10.8 **Paket 2: wie 10.8 (`editorOpenTests`).** |
 
 ### 11 Slot an/aus
@@ -429,3 +429,42 @@ Bitte lies bei diesen 8 zufällig gezogenen Zeilen den Erwartet-Text und den gen
 **Neu von B/C auf A:** 3.4, 3.7, 7.9, 7.11 (Phase 2) und 5.7 (Phase 1), Wie-Spalte siehe Tabelle. **Herabgestuft von B auf D** (mit dem Grund in der Tabelle; die prüfbaren Teile laufen als „(Teil)“ im Report, ohne Auto-Eintrag): 7.8 (Export-Dialog), 7.10 (Set-Datei und Neustart), 11.7 (Bedienung im Fenster als Automation aufnehmen). **Neue Zählung: 116 A, 1 B, 7 C, 25 D.** Übrig als B: Phase 1 9.5 (Set speichern und öffnen mit Name und Automation).
 
 **Zu 3.4:** Die Zeile bekommt Test und Live-Prüfung, bleibt aber bei Maxx' `nok` stehen (nur er ändert es). Das Dev-Postfach prüft die Meldung auf Prozessor-Ebene (Live hat das Plugin-Fenster nicht offen); den Text und die Stelle in der Statuszeile prüft `sqn_ui_tests`.
+
+## 10. Stand Paket 4: Bildergalerie mit Vergleichsbildern (22.12.2026)
+
+**Gebaut** (Zweig `test/package-4-gallery`):
+
+- **Aufnahme.** `tools/gallery/gallery.cpp` ist Teil von `sqn_ui_tests` (kein zweites Programm, keine zweite Übersetzung): `sqn_ui_tests <Repo> <Ausgabe> --gallery`, Sprache über `SQN_LANG`. Jedes Bild entsteht in einem frischen Prozessor mit frischem Editor, im Software-Renderer (`SoftwareImageType`, eigene Glyphen-Rasterung), mit festen gebündelten Schriften. **Bestimmt:** keine Animation, keine Echtzeit (die Live-Linie läuft über Audioblöcke, die Uhr der Kurven wird mit `setClockForTests` gesetzt), kein echtes Audio, kein Pumpen nach dem Audio (der Pegelzeiger fällt sonst mit der Wanduhr). **Jedes Bild wird zweimal gerendert**, beide müssen Pixel für Pixel gleich sein; sonst meldet die Galerie „nicht reproduzierbar“ und `ctest` schlägt fehl (das ist die einzige Art, wie die Galerie `ctest` rot macht).
+- **Vergleich** (in C++, keine Python-Abhängigkeit): ein Pixel weicht ab, wenn ein Farbkanal um mehr als 6 von 255 abweicht; ein Bild weicht ab, wenn mehr als 0,02 % der Pixel (mindestens 12) abweichen. Das fängt eine Wort- oder Farbänderung (hunderte Pixel), nicht die Kantenrauschen der Schrift zwischen zwei Macs mit demselben Betriebssystem. Die Zahlen stehen in `gallery.cpp` (`kPixelTolerance`, `kMaxFraction`, `kMinPixels`) und auf der Seite. Eine andere Bildgröße gilt immer als abweichend.
+- **Vergleichsbilder:** `tests/golden/macos-arm64/<de|en>/<id>.png`, im Repo (Entscheidung 4), kein Git LFS. **Plattform:** nur macOS auf Apple Silicon vergleicht; `ctest` führt die Galerie nur auf dem Mac aus (`if(APPLE)`), auf Linux und Windows gibt es sie nicht (Windows-Tests bleiben ohnehin zurückgestellt). Ein Bild gilt als **gleich**, **abweichend** oder **neu** (kein angenommenes Vergleichsbild: Erstbeurteilung offen).
+- **Ausgabe:** `build/product/gallery/index.html` (Hörmappen-Muster, offline, kein Netzwerk). Je Ansicht ein Abschnitt (Gruppe), je Sprache darin: zu beurteilen sind nur **neue** und **abweichende** Bilder, Gleiche stehen eingeklappt. Abweichend: neu, Vergleichsbild und Abweichung (rosa) nebeneinander; Klick wechselt zwischen neu und alt. Je zu beurteilendem Bild „passt“ / „passt nicht“ und ein Notizfeld, gespeichert in `localStorage` (zum Bild gehört sein Inhalt: ändert sich das Bild, ist die Auswahl weg). „Ergebnis kopieren“ gibt Markdown mit den Listen „passt nicht“, „passt, übernehmen“ und „offen“. Daneben liegen `<lang>/new`, `/ref`, `/diff`.
+- **Übernehmen (nie automatisch):** `python3 tools/gallery/accept.py --from-markdown ergebnis.md` übernimmt alle Zeilen `- passt: <lang>/<id>@<hash>`; ein Bild, das sich nach Deiner Beurteilung geändert hat (anderer Hash), wird abgelehnt. Weitere Formen: `all-new`, `all`, einzelne Namen, `--prune` (verwaiste Vergleichsbilder), `--dry-run`. Die PNG werden dabei verlustfrei neu gepackt (zlib 9, spart etwa 10 %). `cycle.sh` und `ctest` schreiben nie nach `tests/golden`.
+- **Aufruf:** `cmake --build build/product --target gallery` (beide Sprachen, schreibt die Seite) oder `ctest -R sqn_gallery` (läuft auch im normalen `ctest`). `tools/live-test/cycle.sh --gallery`: rendert die Galerie neu, druckt die Zusammenfassung und öffnet die Seite, wenn es etwas zu beurteilen gibt.
+- **Protokollzeilen:** `SQN_COVERS` in `gallery.cpp` (Test `sqn_gallery`, Varianten `de` und `en`, `defaultVariants` kennt ihn; Test in `auto_fill_test`). Eine Zeile ist nur `auto ok`, wenn **alle** Bilder ihrer Gruppen in beiden Sprachen gleich ihrem angenommenen Vergleichsbild sind. Ein Bild ohne angenommenes Vergleichsbild setzt die Gruppe auf „nicht gelaufen“ (`auto: nicht gelaufen (sqn_gallery)`), nie auf ok; ein abweichendes Bild ist `auto nok` mit `gallery.cpp:<Zeile>`. Abgedeckt: 8.13, 9.14, 9.15, 10.7, 10.19. Die A-Zeilen mit Aussehensanteil (zum Beispiel 10.21, 10.22, 4.13/4.14, 1.1) tragen **keine** Galerie-Kennung (sonst würden sie ohne Galerielauf auf „nicht gelaufen“ fallen), ihre Bilder stehen aber in der Galerie und fangen jede Änderung.
+
+### Die Matrix
+
+**Zusammen 66 Bilder** (52 deutsch, 14 englisch), **8,5 MB** wie gerendert, etwa **7,5 MB** nach dem Neupacken beim Übernehmen. Das ist mehr als die Schätzung von 1 bis 3 MB für 40 bis 60 Bilder oben in Abschnitt 4 (d): Die Bilder sind Vollbilder mit Leuchten und feiner Schrift (100 bis 230 KB), die Legenden-Liste in voller Höhe hat allein 1 MB, und 9.14 verlangt sechs Bilder mit 1600×1000 Pixeln. Wenn Dir das zu viel ist: Legenden-Liste und die 1400×900-Bilder sind die ersten Kandidaten zum Streichen. Ein Lauf rendert alle Bilder doppelt und braucht etwa 12 s (de) plus 3 s (en).
+
+Deutsch ist die volle Matrix, Englisch nur, was Text trägt (jede Gruppe mit Protokollzeile hat mindestens ein englisches Bild). Gleiche Bilder in zwei Gruppen werden nur einmal gerendert. Industrial hat kein Leuchten (Stärke 0): ein Bild je Ansicht. Pixelmaßstab = Zoom (100 % = 1 Pixel je Punkt); eine Gruppe prüft zusätzlich 2 Pixel je Punkt (Retina).
+
+| Gruppe | Zeilen | Bilder (de / en) | Inhalt |
+| --- | --- | --- | --- |
+| `tabs` | | 12 / 3 | alle 6 Reiter in Neon Cyber, Klang, Effekte und Canvas in Industrial und Oszilloskop; 960×600, 100 %, Leuchten Voll |
+| `canvas-themes` | 8.13 | 3 / 2 | Canvas in den drei Themes (dieselben Bilder wie in `tabs`) |
+| `sizes` | | 5 / 1 | 800×500 (Klang, Effekte, Canvas), 1400×900 (Klang, Canvas) |
+| `small-200` | 9.14 | 6 / 2 | alle 6 Reiter bei 800×500 und 200 % (1600×1000 Pixel) |
+| `zoom-steps` | | 2 / 0 | Klang und Canvas bei 800×500 und 150 % |
+| `zoom150-glow` | 9.15 | 5 / 1 | Klang bei 150 %: Neon Cyber und Oszilloskop mit Leuchten Schwach und Voll, Industrial |
+| `held-note` | 10.7, 10.19 | 5 / 1 | gehaltene Note (Live-Linie, abgedunkelte Vorschau, Marke) in den drei Themes, Leuchten Voll und Aus (Industrial ohne Leuchten: ein Bild) |
+| `envelope` | | 3 / 0 | dieselbe Hüllkurve ohne Note |
+| `curves` | | 4 / 1 | die größere Kurve in allen acht Rollen (Liste in voller Höhe, Fenster 800×500 und 960×600) |
+| `legend` | | 4 / 1 | Legenden aller Rollen (Liste in voller Höhe nur Deutsch), Fenster mit Legenden |
+| `overlays` | | 5 / 3 | Startauswahl, Hilfeseite, Fehlermeldung |
+| `retina` | | 1 / 0 | Klang mit 2 Pixeln je Punkt |
+
+Nicht dabei: Menüs und Auswahllisten (Popup-Fenster des Systems lassen sich im Testprozess nicht still rendern), das Dialogfenster „Über“ und die Audio-Einstellungen der App (nur im Standalone, Paket 5). Die Zeile 9.14 prüft das Layout schon `windowTests`; die Galerie fügt „scharf, lesbar“ hinzu.
+
+### Erstbeurteilung und was jetzt offen ist
+
+Es gibt noch **keine angenommenen Vergleichsbilder**: Du hast die Bilder noch nicht beurteilt. Bis dahin stehen die fünf Zeilen auf `auto: nicht gelaufen` und zählen in der Tabelle oben als A „ab Erstbeurteilung“. Ablauf: `cmake --build build/product --target gallery`, Seite öffnen, beurteilen, „Ergebnis kopieren“, in eine Datei, `accept.py --from-markdown`, Bilder in den Zweig committen.

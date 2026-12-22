@@ -2,7 +2,8 @@
 // (docs/TESTPROTOKOLL-phase1.md steps 1.4, 2.x, 3.x, 4.x, 5.1-5.3, 5.7-5.8, 6.x, 7.x, 9.1-9.3). Writes a PNG of every state for Maxx to look at.
 //   sqn_ui_tests <repo root> [screenshot dir]        language: SQN_LANG=de|en (ctest runs both)
 // The whole run is repeated for each built-in theme (pictures in <screenshot dir>/<theme>/), then the theme tests run once.
-// No golden-image comparison on purpose (fonts differ between machines): the pictures are for eyes, the checks are on data and bounds.
+// No golden-image comparison in these tests: the pictures here are for eyes, the checks are on data and bounds. The picture gallery with
+// reference images is separate: `sqn_ui_tests <root> <out> --gallery` (tools/gallery/gallery.cpp).
 #include <cstdio>
 #include <fstream>
 
@@ -17,6 +18,8 @@
 #define SQN_ROWCOVER_NAME "sqn_ui_tests"
 #define SQN_ROWCOVER_COUNTERS checks, failures
 #include "row_cover.h"
+
+int galleryMain (const juce::File& root, const juce::File& out);  // tools/gallery/gallery.cpp
 
 namespace
 {
@@ -6365,6 +6368,8 @@ int main (int argc, char** argv)
     juce::File (std::getenv ("SQN_USER_DIR")).deleteRecursively();
     SqnEditor::forceDisplay ({ 0, 0, 3840, 2160 });  // the real display (a small CI runner) must not decide what the tests see
     SqnEditor::storeWindowSize = false;  // the tests set sizes all the time; the window tests switch it on for themselves
+    if (argc > 3 && std::string (argv[3]) == "--gallery")  // the picture gallery (tools/gallery/gallery.cpp): `sqn_ui_tests <root> <out dir> --gallery`
+        return galleryMain (root, shotBase);
     std::printf ("ui tests: language %s\n", ui::lang() == sqn::Lang::De ? "de" : "en");
     if (std::getenv ("SQN_UI_ONLY_GAP") != nullptr)  // developer shortcut: just the package 2 tests
     {

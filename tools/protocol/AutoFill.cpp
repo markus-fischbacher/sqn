@@ -195,7 +195,7 @@ std::vector<ScopeResult> readResults (const std::string& dir)
     return out;
 }
 
-Variants defaultVariants() { return { { "sqn_ui_tests", { "de", "en" } } }; }
+Variants defaultVariants() { return { { "sqn_ui_tests", { "de", "en" } }, { "sqn_gallery", { "de", "en" } } }; }
 
 RowVerdict judge (const std::string& rowId, const std::vector<Occurrence>& occurrences, const std::vector<ScopeResult>& results,
                   const Variants& variants)

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sine Qua Non – Hörmappe Effekte</title>
+<!-- Offline page, no network. Generated next to the WAVs of sqn_fx_hoermappe; the numbers are filled in at build time. -->
+<style>
+  :root { --fg:#1d1d1f; --mut:#6e6e73; --bg:#f5f5f7; --card:#fff; --acc:#0a5cd6; --line:#d2d2d7; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#f5f5f7; --mut:#a1a1a6; --bg:#1c1c1e; --card:#2c2c2e; --acc:#6aa6ff; --line:#48484a; } }
+  body { font:16px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; color:var(--fg); background:var(--bg); margin:0; }
+  main { max-width:860px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { font-size:1.6em; margin:0 0 4px; } h2 { font-size:1.25em; margin:0 0 8px; } h3 { font-size:1em; margin:16px 0 6px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 20px; margin:20px 0; }
+  .mut { color:var(--mut); } .listen { border-left:4px solid var(--acc); padding:2px 12px; margin:10px 0; }
+  .clip { display:grid; grid-template-columns:180px 1fr; gap:4px 12px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+  .clip:first-of-type { border-top:0; }
+  .clip audio { width:100%; } .nums { grid-column:2; font-size:.85em; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .what { grid-column:2; font-size:.9em; }
+  .decide { background:var(--bg); border-radius:8px; padding:10px 14px; margin-top:14px; }
+  .decide label { display:inline-block; margin:2px 14px 2px 0; }
+  .decide input[type=text] { width:100%; box-sizing:border-box; margin-top:6px; padding:4px 8px; font:inherit; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+  table { border-collapse:collapse; font-size:.9em; font-variant-numeric:tabular-nums; } td, th { padding:2px 10px; text-align:right; border-bottom:1px solid var(--line); } td:first-child, th:first-child, td:nth-child(2), th:nth-child(2) { text-align:left; }
+  button { font:inherit; padding:8px 16px; border-radius:8px; border:0; background:var(--acc); color:#fff; cursor:pointer; }
+  textarea { width:100%; box-sizing:border-box; height:220px; font:13px ui-monospace, Menlo, monospace; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; }
+  pre { white-space:pre-wrap; font:inherit; font-size:.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Sine Qua Non – Hörmappe Effekte</h1>
+<p class="mut">Formel-Synthesizer. Alle Klänge kommen aus der echten Engine, die Effekte mit den Standardwerten, die man beim Einschalten bekommt. Alles läuft offline in diesem Browser-Fenster.</p>
+
+<section>
+  <h2>So geht's (etwa 10 Minuten)</h2>
+  <p>Setz Kopfhörer auf und stell die Lautstärke <b>zuerst leise</b> ein. Jede Probe spielt <b>erst ohne Effekt, dann 0,6 s Pause, dann mit Effekt</b>.
+     Deine Auswahl wird sofort in diesem Browser gespeichert, Du kannst die Seite also schließen und später weitermachen. Am Ende kopierst Du das Ergebnis mit einem Klick und schickst es mir.</p>
+  <p><b>Wozu:</b> Du beurteilst den Klang einmal (Protokollzeilen 7.1 Chorus, 7.4 Hall, 7.12 Pegel). Danach wachen die Messungen darüber, dass sich nichts unbemerkt ändert. Hören musst Du erst wieder, wenn wir den Klang absichtlich ändern.</p>
+  <p class="mut"><b>Kurz erklärt:</b> <b>LU</b> ist der Unterschied in der Lautheit, wie das Ohr sie empfindet: 1 LU ist ein Hauch, 6 LU sind deutlich. „−0,5 LU“ heißt: mit Effekt ein Hauch leiser.</p>
+</section>
+
+<section>
+  <h2>1. Chorus</h2>
+  <p>Standardwerte: Mix 30 %, Rate 0,6 Hz, Tiefe 50 %. Der Chorus legt leicht verstimmte, schwankende Kopien neben den Ton; das macht ihn breiter.</p>
+  <div data-clips="chorus-pad chorus-bass"></div>
+  <div class="listen"><b>Darauf hörst Du:</b> Wird das Pad breiter, ohne Rauschen und ohne Tonhöhen-Sprünge? Bleibt der Bass in der Mitte (Kopfhörer)? Ist der Effekt zu stark, zu schwach oder richtig?</div>
+  <div data-decide="chorus"></div>
+</section>
+
+<section>
+  <h2>2. Delay</h2>
+  <p>Standardwerte: synchron 1/8, Mix 25 %, Rückkopplung 35 %. Das Delay wiederholt den Ton als Echo, hier bei 120 bpm.</p>
+  <div data-clips="delay-init delay-arp"></div>
+  <div class="listen"><b>Darauf hörst Du:</b> Sitzen die Echos im Takt? Sind sie zu laut, zu leise, zu viele oder zu wenige? Knackt das erste Echo (das war ein Fehler, der heute Nacht behoben wurde)?</div>
+  <div data-decide="delay"></div>
+</section>
+
+<section>
+  <h2>3. Hall</h2>
+  <p>Standardwerte: Mix 20 %, Nachhallzeit 2 s, Dämpfung 50 %, Qualität Normal.</p>
+  <div data-clips="reverb-pad reverb-kick reverb-notenende"></div>
+  <div class="listen"><b>Darauf hörst Du:</b> Klingt der Hall natürlich aus, oder metallisch (wie in einer Blechdose) oder schwebend (ein langsames Auf und Ab im Schwanz)? Ist er zu viel, zu wenig, zu lang oder zu kurz?</div>
+  <div data-decide="reverb"></div>
+  <div data-decide="metal"></div>
+</section>
+
+<section>
+  <h2>4. Hall-Qualität</h2>
+  <p>Dieselben drei kurzen Akkorde, je 2,5 s Abstand, in den drei Qualitäten. Höher heißt dichter, kostet aber mehr Rechenzeit.</p>
+  <div data-clips="reverb-qualitaet-niedrig reverb-qualitaet-normal reverb-qualitaet-hoch"></div>
+  <div class="listen"><b>Darauf hörst Du:</b> Hörst Du einen Unterschied? Ist „Normal“ als Standard gut genug, oder soll der Standard „Hoch“ sein?</div>
+  <div data-decide="quality"></div>
+</section>
+
+<section>
+  <h2>5. Alle drei zusammen, und der Pegel</h2>
+  <div data-clips="alle-drei-init"></div>
+  <h3>Gemessen: Lautheit trocken gegen mit Effekt (Grenze 1 LU)</h3>
+  <div id="levels"></div>
+  <div class="listen"><b>Darauf hörst Du:</b> Springt die Lautstärke beim Einschalten spürbar? Passen die Effekte zum trockenen Klang?</div>
+  <div data-decide="level"></div>
+</section>
+
+<section>
+  <h2>Was der automatische Lauf zusätzlich prüft</h2>
+  <pre id="checks" class="mut"></pre>
+</section>
+
+<section>
+  <h2>Ergebnis</h2>
+  <p>Mit einem Klick landet Deine Auswahl als Text in der Zwischenablage. Füge sie dann bei Claude ein. Funktioniert der Klick nicht, markiere den Text unten und kopiere ihn von Hand.</p>
+  <p><button id="copy">Ergebnis kopieren</button> <span id="copied" class="mut"></span></p>
+  <h3>Allgemeine Notiz</h3>
+  <div data-decide="note"></div>
+  <textarea id="summary" readonly></textarea>
+  <p class="mut"><a href="#" id="reset">Alle Eingaben löschen</a></p>
+</section>
+</main>
+
+<script>
+"use strict";
+const DATA = /*DATA*/null;
+const KEY = "sqn-hoermappe-effekte-1";
+const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+
+const AMOUNT = ["passt", "zu stark", "zu schwach", "anders, siehe Notiz"];
+const DECIDE = {
+  chorus:  { label: "Chorus (7.1)", options: AMOUNT, text: "Wunschwert oder Notiz (z. B. Mix 20 %)" },
+  delay:   { label: "Delay", options: AMOUNT, text: "Wunschwert oder Notiz (z. B. Mix 20 %, Rückkopplung 30 %)" },
+  reverb:  { label: "Hall-Menge", options: ["passt", "zu viel", "zu wenig", "zu lang", "zu kurz"], text: "Wunschwert oder Notiz" },
+  metal:   { label: "Hall-Charakter (7.4)", options: ["natürlich", "metallisch", "schwebend"], text: "Notiz (bei welcher Probe, an welcher Stelle)" },
+  quality: { label: "Hall-Qualität", options: ["Normal als Standard passt", "Hoch als Standard", "kein Unterschied hörbar"], text: "Notiz" },
+  level:   { label: "Pegel beim Einschalten (7.12)", options: ["kein Sprung, passt", "Sprung gehört"], text: "Notiz (welcher Effekt, lauter oder leiser)" },
+  note:    { label: "Allgemeine Notiz", text: "Freie Notiz" },
+};
+
+document.querySelectorAll("[data-clips]").forEach(box => {
+  box.dataset.clips.split(" ").forEach(id => {
+    const c = DATA.clips[id];
+    if (!c) return;
+    const row = document.createElement("div");
+    row.className = "clip";
+    row.innerHTML = "<b></b><audio controls preload=\"none\"></audio><div class=\"what\"></div><div class=\"nums\"></div>";
+    row.querySelector("b").textContent = c.title.replace(/: erst ohne, dann mit Effekten?$/, "");
+    row.querySelector("audio").src = c.file;
+    row.querySelector(".what").textContent = c.what;
+    row.querySelector(".nums").textContent = c.file + " · " + c.meas.replace(/\.(\d)/g, ",$1").replace(/-/g, "−");
+    box.appendChild(row);
+  });
+});
+
+if (DATA.levels.length) {
+  const t = document.createElement("table");
+  t.innerHTML = "<tr><th>Effekt</th><th>Preset</th><th>trocken (LUFS)</th><th>mit Effekt (LUFS)</th><th>Unterschied (LU)</th></tr>";
+  DATA.levels.forEach(r => { const tr = document.createElement("tr"); r.forEach(v => { const td = document.createElement("td"); td.textContent = v.trim().replace(".", ",").replace("-", "−"); tr.appendChild(td); }); t.appendChild(tr); });
+  document.getElementById("levels").appendChild(t);
+}
+document.getElementById("checks").textContent = DATA.checks;
+
+document.querySelectorAll("[data-decide]").forEach(box => {
+  const k = box.dataset.decide, d = DECIDE[k];
+  box.className = "decide";
+  if (d.options) {
+    const b = document.createElement("b"); b.textContent = d.label + ": "; box.appendChild(b);
+    d.options.forEach(o => {
+      const l = document.createElement("label"), r = document.createElement("input");
+      r.type = "radio"; r.name = k; r.value = o; r.checked = store[k] === o;
+      r.onchange = () => { store[k] = o; save(); summary(); };
+      l.appendChild(r); l.append(" " + o); box.appendChild(l);
+    });
+  }
+  const t = document.createElement("input");
+  t.type = "text"; t.placeholder = d.text; t.value = store[k + "_text"] || "";
+  t.oninput = () => { store[k + "_text"] = t.value; save(); summary(); };
+  box.appendChild(t);
+});
+
+function summary() {
+  const L = ["## Hörmappe Effekte: Ergebnis", ""];
+  ["chorus", "delay", "reverb", "metal", "quality", "level"].forEach(k => {
+    L.push("- **" + DECIDE[k].label + ":** " + (store[k] || "(nicht gewählt)") + (store[k + "_text"] ? " – " + store[k + "_text"] : ""));
+  });
+  if (store.note_text) L.push("", "Notiz: " + store.note_text);
+  const el = document.getElementById("summary");
+  el.value = L.join("\n");
+  return el.value;
+}
+document.getElementById("copy").onclick = () => {
+  const text = summary(), el = document.getElementById("summary"), ok = () => document.getElementById("copied").textContent = "Kopiert.";
+  const fallback = () => { el.select(); try { document.execCommand("copy") ? ok() : document.getElementById("copied").textContent = "Bitte den markierten Text von Hand kopieren."; } catch (e) { document.getElementById("copied").textContent = "Bitte den markierten Text von Hand kopieren."; } };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
+};
+document.getElementById("reset").onclick = e => { e.preventDefault(); if (confirm("Alle Auswahlen und Notizen löschen?")) { try { localStorage.removeItem(KEY); } catch (x) {} location.reload(); } };
+summary();
+</script>
+</body>
+</html>

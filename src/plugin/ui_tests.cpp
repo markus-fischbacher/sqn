@@ -2393,6 +2393,146 @@ void curveLiveTests()
 
 // ---- Live recording (EKG) and the note-off marker (SPEC "Live-Aufzeichnung"): a second line draws what the voice REALLY does, the preview stays; the
 // end of a voice is marked; the preview's note-off point can be dragged. The audio path is real (notes through processBlock).
+// While the EKG line is shown the preview is dimmed (decision Maxx 22.12.2026); handles stay; it comes back when no trace is left.
+void curveDimTests()
+{
+    SQN_COVERS_END ();
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ui::animateCurvesSetting() = true;
+    ui::CurveView::setHold (3.0f, true);
+    sqn::Document d;
+    const std::pair<sqn::Role, const char*> slots[] = { { sqn::Role::Osc, "0.3 * sin(tau * ph)" }, { sqn::Role::Pitch, "2.0 * sin(t * 3.0)" },
+                                                       { sqn::Role::Amp, "k1 * (0.6 + 0.4 * sin(t * 2.0)) * (gate + (1 - gate) * clamp(1.0 - t_off * 5.0, 0.0, 1.0))" }, { sqn::Role::Gate, "gate" } };
+    for (const auto& sl : slots)
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = sl.first;
+        sd.formula = sl.second;
+        d.slots.push_back (sd);
+    }
+    session.load (d);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (50);
+    auto& list = ed.slotList();
+    auto& v = list.row (2)->curveView();
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    auto run = [&] (int blocks)
+    {
+        for (int i = 0; i < blocks; ++i)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            midi.clear();
+            v.tickLive();
+        }
+    };
+    auto shot = [&] { return v.createComponentSnapshot (v.getLocalBounds(), false, 1.0f); };
+    auto dist = [] (juce::Colour a, juce::Colour b)
+    {
+        return std::abs (a.getRed() - b.getRed()) + std::abs (a.getGreen() - b.getGreen()) + std::abs (a.getBlue() - b.getBlue());
+    };
+    const double t0 = juce::Time::getMillisecondCounterHiRes();
+    v.setClockForTests (t0);
+    v.tickLive();
+    CHECK (v.previewDim() == 0.0f && v.traceSize() == 0);
+    const auto idle = shot();
+    CHECK (! v.curve().handles.empty());
+    const auto handle = v.handlePosition (0).toInt();
+    // a place on the preview line the trace never reaches (the trace is at 1.7 beats, we look at 3.5), and an empty place for the background
+    const auto& c = v.curve();
+    size_t at = 0;
+    for (size_t i = 0; i < c.x.size(); ++i)
+        if (c.x[i] >= 3.5f)
+        {
+            at = i;
+            break;
+        }
+    const auto onLine = v.pointForAxis (c.x[at], c.y[at]).toInt();
+    const auto empty = juce::Point<int> (onLine.x, juce::jlimit (3, v.getHeight() - 3, onLine.y + (onLine.y > v.getHeight() / 2 ? -12 : 12)));
+    const auto bg = idle.getPixelAt (empty.x, empty.y);
+    const int idleContrast = dist (idle.getPixelAt (onLine.x, onLine.y), bg);
+    CHECK (idleContrast > 60);
+
+    SQN_COVERS ("P2-10.21");
+    midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+    run (160);
+    CHECK (v.traceSize() > 10);
+    CHECK (v.previewDim() == 0.0f);  // the clock has not moved: the fade has not started
+    v.setClockForTests (t0 + 75.0);
+    v.tickLive();
+    CHECKM (v.previewDim() > 0.4f && v.previewDim() < 0.6f, "half way: %.3f", v.previewDim());
+    v.setClockForTests (t0 + 200.0);
+    v.tickLive();
+    CHECK (v.previewDim() == 1.0f && std::fabs (v.previewOpacity() - 0.25f) < 1e-6f);
+    const auto dimmed = shot();
+    CHECKM (dist (dimmed.getPixelAt (onLine.x, onLine.y), bg) * 10 < idleContrast * 7, "preview contrast idle %d dimmed %d", idleContrast, dist (dimmed.getPixelAt (onLine.x, onLine.y), bg));
+    CHECK (dimmed.getPixelAt (handle.x, handle.y) == idle.getPixelAt (handle.x, handle.y));  // the handle is as before
+    CHECK (dist (dimmed.getPixelAt (handle.x, handle.y), bg) > 60);
+    shotComponent (list, "curves-preview-dimmed");
+
+    // quick notes: the trace restarts, the preview does not come back in between
+    midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
+    run (60);
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+    run (8);
+    v.setClockForTests (t0 + 2000.0);
+    v.tickLive();
+    CHECK (v.traceSize() > 0 && v.previewDim() == 1.0f);
+
+    // the voice ends, the finished trace stays two seconds, then it goes and the preview fades back (150 ms)
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+    run (400);
+    CHECK (v.traceEnded() && v.previewDim() == 1.0f);  // a finished trace is still shown: still dimmed
+    v.setClockForTests (t0 + 3990.0);
+    v.tickLive();
+    CHECK (v.traceSize() > 0 && v.previewDim() == 1.0f);  // not yet two seconds
+    v.setClockForTests (t0 + 4011.0);
+    v.tickLive();
+    CHECK (v.traceSize() == 0);
+    CHECK (v.previewDim() < 1.0f && v.previewDim() > 0.8f);  // the fade back has just begun
+    v.setClockForTests (t0 + 4086.0);
+    v.tickLive();
+    CHECK (v.previewDim() > 0.3f && v.previewDim() < 0.6f);
+    v.setClockForTests (t0 + 4300.0);
+    v.tickLive();
+    CHECK (v.previewDim() == 0.0f);
+    const auto restored = shot();
+    bool same = restored.getWidth() == idle.getWidth() && restored.getHeight() == idle.getHeight();
+    for (int y = 0; same && y < idle.getHeight(); ++y)
+        for (int x = 0; same && x < idle.getWidth(); ++x)
+            same = restored.getPixelAt (x, y) == idle.getPixelAt (x, y);
+    CHECK (same);  // the preview is back to the original, pixel for pixel
+
+    // animateCurves off: nothing is dimmed
+    v.setClockForTests (t0 + 10000.0);
+    midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+    run (160);
+    v.setClockForTests (t0 + 10200.0);
+    v.tickLive();
+    CHECK (v.previewDim() == 1.0f);
+    ui::animateCurvesSetting() = false;
+    v.syncLive();
+    CHECK (v.previewDim() == 0.0f && v.traceSize() == 0);
+    const auto off = shot();
+    CHECK (dist (off.getPixelAt (onLine.x, onLine.y), bg) == idleContrast);
+    ui::animateCurvesSetting() = true;
+    v.syncLive();
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+    run (400);
+    SQN_COVERS_END ();
+    ed.setVisible (false);
+}
+
 void curveTraceTests()
 {
     SQN_COVERS_END ();
@@ -3939,6 +4079,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     curveDragSmoothTests();
     curveLiveTests();
     curveTraceTests();
+    curveDimTests();
     legendTests();
     scrollbarTests();
     canvasTests();
@@ -5700,6 +5841,8 @@ void curveGapTests()
     auto snap = [&] (int row) { return view (row).createComponentSnapshot (view (row).getLocalBounds(), false, 1.0f); };
 
     SQN_COVERS ("P2-10.6");
+    for (int i = 0; i < 7; ++i)
+        view (i).freezePreviewDimForTests (true);  // this block measures the dot's glow, not the dimmed preview (curveDimTests covers that)
     {
         // Oscillator row (the whole curve glows while a voice sounds) and Amp row (a dot): glow Off gives a plain line and a plain dot
         int diffOsc[3] = {}, diffAmp[3] = {};
@@ -5745,6 +5888,8 @@ void curveGapTests()
         pump (30);
         allOff();
     }
+    for (int i = 0; i < 7; ++i)
+        view (i).freezePreviewDimForTests (false);
 
     SQN_COVERS ("P2-10.14");
     {

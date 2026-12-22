@@ -108,6 +108,8 @@ void CurveView::syncLive()
     else if (! want)
     {
         stopTimer();
+        dimLevel = 0.0f;
+        dimAtMs = -1.0;
         if (live.count > 0 || glowLevel > 0.0f || traceCount > 0 || traceId != 0)
         {
             live = {};
@@ -116,6 +118,19 @@ void CurveView::syncLive()
             repaint();
         }
     }
+}
+
+void CurveView::stepDim()
+{
+    const double now = nowMs();
+    const double dt = dimAtMs < 0.0 ? 0.0 : juce::jlimit (0.0, kPreviewFadeMs, now - dimAtMs);
+    dimAtMs = now;
+    const float target = traceCount > 0 && animateCurvesSetting() ? 1.0f : 0.0f;
+    if (dimLevel == target || dimFrozen)
+        return;
+    const float step = static_cast<float> (dt / kPreviewFadeMs);
+    dimLevel = target > dimLevel ? juce::jmin (target, dimLevel + step) : juce::jmax (target, dimLevel - step);
+    repaint();
 }
 
 void CurveView::clearTrace()
@@ -220,6 +235,7 @@ void CurveView::applyLive (const sqn::LiveState& s)
                 startTimerHz (hz);
         }
     }
+    stepDim();
     if (live.count > 0 || had || traceCount > 0)  // nothing sounds and nothing was drawn: no repaint at all
         repaint();
 }
@@ -235,6 +251,8 @@ void CurveView::tickLive()
     sqn::LiveState s;
     if (proc.liveSnapshot().read (s))
         applyLive (s);
+    else
+        stepDim();
 }
 
 std::vector<CurveView::Marker> CurveView::markers()
@@ -509,9 +527,10 @@ void CurveView::paint (juce::Graphics& g)
             g.reduceClipRegion (pl.expanded (6.0f, 6.0f).toNearestInt());
             const bool stairs = cur.role == sqn::Role::Gate || cur.role == sqn::Role::NoteIndex;
             const float alpha = cur.fallback ? 0.45f : 1.0f;
+            const float pv = alpha * (animateCurvesSetting() ? previewOpacity() : 1.0f);  // the preview, dimmed while the EKG line is shown
             if (cur.hasGhost)
             {
-                g.setColour (signal.withAlpha (0.3f * alpha));
+                g.setColour (signal.withAlpha (0.3f * pv));
                 g.strokePath (pathFor (cur.y2, false), juce::PathStrokeType (juce::jmax (1.0f, theme().curveWidth * 0.5f)));
             }
             if (cur.hasMarker)  // the example tone and the gain the filter gives it
@@ -527,10 +546,10 @@ void CurveView::paint (juce::Graphics& g)
             const float live01 = hasTimeMarkers() || ! animateCurvesSetting() ? 0.0f : glowLevel;
             if (glowStrength() > 0.001f)  // a soft halo around the line (the box halo above is the cached image)
             {
-                g.setColour (signal.withAlpha ((0.22f + 0.5f * live01) * glowStrength() * alpha));
+                g.setColour (signal.withAlpha ((0.22f + 0.5f * live01) * glowStrength() * pv));
                 g.strokePath (path, juce::PathStrokeType (theme().curveWidth * (2.6f + 1.4f * live01), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             }
-            g.setColour (signal.interpolatedWith (col::text(), 0.55f * live01).withAlpha (alpha));  // glow "Aus": the line itself gets brighter
+            g.setColour (signal.interpolatedWith (col::text(), 0.55f * live01).withAlpha (pv));  // glow "Aus": the line itself gets brighter
             g.strokePath (path, juce::PathStrokeType (theme().curveWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
             if (hasTimeMarkers())

@@ -90,6 +90,14 @@ public:
     uint32_t traceVoice() const { return traceId; }
     void setClockForTests (double ms) { clockMs = ms; }  // < 0: the real clock
 
+    // While a live trace is drawn the preview (line, halo, ghost) is dimmed so the EKG line stands out (decision Maxx 22.12.2026; the
+    // 25 % and 150 ms are proposals). The level fades with the UI timer; it goes back only when no trace is left (no flicker between notes).
+    static constexpr float kPreviewDimmed = 0.25f;   // the opacity of the preview at full dimming
+    static constexpr double kPreviewFadeMs = 150.0;
+    void freezePreviewDimForTests (bool f) { dimFrozen = f; }  // tests that measure other live drawing (the dot's glow) without the dimmed preview
+    float previewDim() const { return dimLevel; }    // 0 = normal, 1 = fully dimmed
+    float previewOpacity() const { return 1.0f - (1.0f - kPreviewDimmed) * dimLevel; }
+
     // ---- The note-off marker of the preview (time curves only).
     bool hasNoteOffMarker() const { return hasTimeMarkers(); }
     float noteOffX() const;                          // component coordinates
@@ -122,6 +130,7 @@ private:
     void startTrace (uint32_t voiceId);
     void clearTrace();
     void addTracePoint (float t, float v);
+    void stepDim();  // one fade step towards "trace shown" (1) or not (0); repaints while it moves
     float shapedValue (float raw) const;  // Gate: 0..1, Note-Index: whole numbers (what the engine uses), the others as they are
     double nowMs() const { return clockMs >= 0.0 ? clockMs : juce::Time::getMillisecondCounterHiRes(); }
     bool overHoldMarker (juce::Point<float>);
@@ -153,6 +162,9 @@ private:
     double traceDoneAtMs = 0.0, clockMs = -1.0;
     bool holdDrag = false, hoverHold = false;
     float holdDragAxis = 0.0f;          // the axis stands still during a marker drag
+    float dimLevel = 0.0f;
+    double dimAtMs = -1.0;
+    bool dimFrozen = false;
     float glowLevel = 0.0f;  // from it: the loudest voice's level, 0 with no voice
     int ticks = 0;
 };

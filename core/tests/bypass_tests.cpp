@@ -211,27 +211,44 @@ void clickTest() {
     }
 }
 
-// An Amp that is switched off: the voice ends exactly as in a patch without an Amp slot (the 30 s release limit), not earlier.
+// An Amp that is switched off: the voice ends exactly as in a patch without an Amp slot: a few ms after note off (2 ms fade).
 void voiceEndTest() {
     PatchDef withAmp = with({slot(Role::Osc, "0.3 * sin1(ph)"), slot(Role::Amp, "gate + (1.0 - gate) * exp(-t_off * 60.0)")});
     PatchDef ampOff = withAmp;
     ampOff.slots[1].bypass = true;
     PatchDef noAmp = with({slot(Role::Osc, "0.3 * sin1(ph)")});
-    auto activeAfter = [&](const PatchDef& d) {
+    // Renders in blocks of 1 ms: the time the voice is still active after note off, and everything from the note off on.
+    struct Release {
+        int ms = 0;
+        std::vector<float> out;
+    };
+    auto release = [&](const PatchDef& d) {
         Synth s;
         s.prepare(kSr);
         s.setPatch(build(d));
-        std::vector<float> l(512), r(512);
+        std::vector<float> l(48), r(48);
         s.noteOn(57, 0.8f);
-        for (int i = 0; i < 20; ++i) s.process(l.data(), r.data(), 512);
+        for (int i = 0; i < 200; ++i) s.process(l.data(), r.data(), 48);
         s.noteOff(57);
-        for (int i = 0; i < 200; ++i) s.process(l.data(), r.data(), 512);  // about 2 s
-        return s.activeVoices();
+        Release res;
+        for (int i = 0; i < 500; ++i) {
+            if (s.activeVoices() > 0) res.ms = i + 1;
+            s.process(l.data(), r.data(), 48);
+            res.out.insert(res.out.end(), l.begin(), l.end());
+        }
+        CHECK(s.activeVoices() == 0);
+        return res;
     };
-    // A patch without Amp: the voice fades out in 2 ms at note off. A switched-off Amp does the same, not the 30 s limit.
-    CHECK(activeAfter(withAmp) == 0);
-    CHECK(activeAfter(noAmp) == 0);
-    CHECK(activeAfter(ampOff) == 0);
+    // A patch without Amp: the voice fades out in 2 ms at note off. A switched-off Amp does the same, not the 30 s limit and
+    // not the Amp's own release.
+    const Release plain = release(noAmp), off = release(ampOff);
+    release(withAmp);
+    std::printf("  voice end after note off: no Amp %d ms, Amp switched off %d ms\n", plain.ms, off.ms);
+    CHECK(plain.ms <= 40);
+    CHECK(off.ms <= 40);
+    CHECK(off.ms == plain.ms);
+    CHECK(peak(plain.out, 0, 48) > 0.01);  // faded, not cut: the first ms after note off still sounds
+    CHECK(maxDiff(off.out, plain.out) <= 1e-6);
     // A long Amp release that is still running when the Amp is switched off ends the voice at once (2 ms fade).
     {
         PatchDef slow = with({slot(Role::Osc, "0.3 * sin1(ph)"), slot(Role::Amp, "gate + (1.0 - gate) * exp(-t_off * 0.2)")});
@@ -246,7 +263,7 @@ void voiceEndTest() {
         for (int i = 0; i < 40; ++i) s.process(l.data(), r.data(), 512);
         CHECK(s.activeVoices() == 1);  // still releasing
         s.setSlotBypass(2);
-        for (int i = 0; i < 4; ++i) s.process(l.data(), r.data(), 512);
+        for (int i = 0; i < 4; ++i) s.process(l.data(), r.data(), 480);  // 40 ms
         CHECK(s.activeVoices() == 0);
     }
 }

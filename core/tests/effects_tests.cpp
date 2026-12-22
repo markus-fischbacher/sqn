@@ -439,6 +439,86 @@ void testSwitching() {
     }
 }
 
+// Every change between the reverb qualities (0 low, 1 normal, 2 high), on a held tone and in the ringing tail. The chain alone,
+// wet only, so nothing dry hides a click. A change fades the old reverb out in 30 ms and starts the new one empty.
+void testReverbQuality() {
+    constexpr size_t fade = 1440;  // 30 ms at 48 kHz
+    auto step = [](const Out& o, size_t a, size_t b) { return std::max(maxJump(o.l, a, b), maxJump(o.r, a, b)); };
+    auto level = [](const Out& o, size_t a, size_t b) { return std::max(peak(o.l, a, b), peak(o.r, a, b)); };
+    // A 220 Hz tone that stops at `toneEnd`; the quality goes from `from` to `to` at sample `sw`.
+    auto run = [](int from, int to, size_t sw, size_t toneEnd, size_t total) {
+        EffectsChain c;
+        c.prepare(kSr);
+        FxValues v = values({{Fx::ReverbOn, 1}, {Fx::ReverbMix, 1}, {Fx::ReverbQuality, static_cast<double>(from)}});
+        c.setValues(v);
+        std::vector<float> l(total), r(total);
+        for (size_t i = 0; i < std::min(toneEnd, total); ++i) l[i] = r[i] = static_cast<float>(0.5 * std::sin(6.283185307 * 220.0 * static_cast<double>(i) / kSr));
+        c.process(l.data(), r.data(), static_cast<int>(sw));
+        v[static_cast<size_t>(Fx::ReverbQuality)] = static_cast<float>(to);
+        c.setValues(v);
+        c.process(l.data() + sw, r.data() + sw, static_cast<int>(total - sw));
+        Out o;
+        o.l = l, o.r = r;
+        return o;
+    };
+    for (int from = 0; from < kReverbQualities; ++from) {
+        for (int to = 0; to < kReverbQualities; ++to) {
+            if (from == to) continue;
+            double worstHeld = 0.0, worstTail = 0.0, worstFade = 0.0;
+            // Four switch positions: the size of a step depends on where in the waveform it falls.
+            for (size_t phase = 0; phase < 4; ++phase) {
+                // held: the largest step stays that of the settled tone (the old quality before, the new one at the end)
+                const size_t sw = 48000 + phase * 55, total = 96000;
+                const Out o = run(from, to, sw, total, total);
+                const Out ref = run(from, from, sw, total, total);
+                const double steady = std::max(step(o, sw - 4800, sw), step(o, total - 9600, total));
+                worstHeld = std::max(worstHeld, step(o, sw, total) / steady);
+                // the fade out is a straight 30 ms ramp of what the old quality would have played
+                double off = 0.0;
+                for (size_t i = 0; i < fade; ++i) {
+                    const double g = 1.0 - static_cast<double>(i + 1) / static_cast<double>(fade);
+                    off = std::max({off, std::fabs(o.l[sw + i] - g * ref.l[sw + i]), std::fabs(o.r[sw + i] - g * ref.r[sw + i])});
+                }
+                worstFade = std::max(worstFade, off / level(ref, sw, sw + fade));
+                CHECK(level(o, sw + fade, sw + 2 * fade) < 0.01 * level(o, sw - 4800, sw));  // the new reverb starts empty
+                CHECK(level(o, total - 9600, total) > 0.3 * level(o, sw - 4800, sw));       // and fills up again
+
+                // tail: the tone stopped 0.5 s ago; measured against the tail's own step size, no absolute allowance
+                const size_t end = 24000, at = 48000 + phase * 55;
+                const Out t = run(from, to, at, end, 72000);
+                const double tailStep = step(t, at - 4800, at);
+                CHECK(level(t, at - 4800, at) > 0.01);  // the tail is really ringing when the quality changes
+                worstTail = std::max(worstTail, step(t, at, 72000) / tailStep);
+            }
+            std::printf("  reverb quality %d -> %d: largest step held %.2f x, tail %.2f x of before; fade off the ramp by %.1e\n", from, to, worstHeld, worstTail, worstFade);
+            CHECK(worstHeld < 1.6);
+            CHECK(worstTail < 1.2);
+            CHECK(worstFade < 0.02);  // the rest of the dry path (the mix smoother has not quite reached 100 %) stays in both
+        }
+    }
+    // "High sounds denser": normalised echo density of the impulse response, 40..240 ms (share of samples beyond one
+    // standard deviation, relative to noise = 1). It rises clearly from low over normal to high.
+    double density[kReverbQualities];
+    for (int q = 0; q < kReverbQualities; ++q) {
+        EffectsChain c;
+        c.prepare(kSr);
+        c.setValues(values({{Fx::ReverbOn, 1}, {Fx::ReverbMix, 1}, {Fx::ReverbQuality, static_cast<double>(q)}}));
+        std::vector<float> l(16000), r(16000);
+        l[kLead] = r[kLead] = 1.0f;
+        c.process(l.data(), r.data(), 16000);
+        const size_t a = kLead + 1920, b = kLead + 11520;
+        double beyond = 0.0;
+        for (const std::vector<float>* x : {&l, &r}) {
+            const double sd = rms(*x, a, b);
+            for (size_t i = a; i < b; ++i) beyond += std::fabs((*x)[i]) > sd ? 1.0 : 0.0;
+        }
+        density[q] = beyond / static_cast<double>(2 * (b - a)) / 0.3173;
+    }
+    std::printf("  reverb echo density low %.2f, normal %.2f, high %.2f\n", density[0], density[1], density[2]);
+    CHECK(density[1] > 1.5 * density[0]);
+    CHECK(density[2] > 1.3 * density[1]);
+}
+
 // ---------------------------------------------------------------- preset change: tails ring out, nothing is cut
 void testPresetChange() {
     const std::vector<std::pair<int, MidiEvent>> script = {{100, MidiEvent{0, MidiEvent::Type::NoteOn, 57, 0.9f}}, {14400, MidiEvent{0, MidiEvent::Type::NoteOff, 57, 0.0f}}};
@@ -1078,6 +1158,8 @@ int main() {
     SQN_COVERS ("P2-7.2", "P2-7.5", "P2-7.7");
     testSwitching();
     testDelayOnset();
+    SQN_COVERS ("P2-7.5");
+    testReverbQuality();
     SQN_COVERS_END ();
     SQN_COVERS ("P2-7.6", "P2-7.7");
     testPresetChange();

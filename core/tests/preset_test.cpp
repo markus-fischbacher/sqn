@@ -2,12 +2,15 @@
 // file actions ("no data loss" after each of them), favourites, the program list and the state of one instance. Works only in a
 // temporary folder, and the trash is a folder of its own.
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <random>
 
+#include "sqn/blocks.h"
+#include "sqn/dice.h"
 #include "sqn/preset_files.h"
 #include "sqn/preset_session.h"
 #include "sqn/ui_logic.h"
@@ -394,22 +397,55 @@ void importTests() {
     CHECK(big.imported == 100 && big.rejected.size() == 1);
 }
 
+// A real throw of the dice core, as the message thread gets it (no judge: every checked candidate is accepted).
+Document thrown(DiceType type, uint64_t seed, const Document& start, DiceMode mode = DiceMode::New) {
+    DiceRequest q;
+    q.type = type;
+    q.mode = mode;
+    q.seed = seed;
+    q.lang = Lang::De;
+    const std::atomic<uint64_t> newest{0};
+    const DiceResult r = roll(start, q, newest);
+    CHECK(r.ok);
+    return r.doc;
+}
+
 void throwTests() {
     Sandbox s;
     PresetFolder f = s.folder();
-    Document d = sound("whatever");
-    d.meta.tags = {"pad", "dark"};
-    const PresetWrite a = f.saveThrow(d, "bass", "4711", true);
-    CHECK(a.ok && !a.error && a.document.name == "Würfel Bass 4711");
-    CHECK((a.document.meta.tags == std::vector<std::string>{"bass", "dark"}));
+    CHECK(!f.saveThrow(initDocument(), true).ok && userCount(*s.scan()) == 0);  // never diced
+
+    const Document d = thrown(DiceType::Bass, 4711, initDocument());
+    const std::string seed = formatDiceSeed(4711);
+    const PresetWrite a = f.saveThrow(d, true);
+    CHECK(a.ok && !a.error && a.document.name == "Würfel Bass " + seed);
+    CHECK((a.document.meta.tags == std::vector<std::string>{"bass"}));
+    CHECK(a.document.dice == d.dice && s.scan()->find(a.key)->doc.dice == d.dice);
     CHECK(s.scan()->favourites == std::set<std::string>{a.key});
-    d.settings[static_cast<size_t>(Setting::MasterGainDb)] = -20.0;  // only the listening volume moved
-    CHECK(f.saveThrow(d, "bass", "4711", true).key == a.key && userCount(*s.scan()) == 1);
-    Document mutated = sound("whatever", "0");
-    const PresetWrite b = f.saveThrow(mutated, "bass", "4711", true);  // the same seed, another sound
-    CHECK(b.ok && b.document.name == "Würfel Bass 4711 2" && userCount(*s.scan()) == 2);
-    CHECK(f.saveThrow(mutated, "bass", "4711", true).key == b.key && userCount(*s.scan()) == 2);
-    CHECK(f.saveThrow(d, "pad", "1", false).document.name == "Dice Pad 1");
+    Document again = d;
+    again.settings[static_cast<size_t>(Setting::MasterGainDb)] = -20.0;  // only the listening volume moved
+    again.locks.knobs = {0};
+    again.dice.strengthMutate = 80;
+    CHECK(f.saveThrow(again, true).key == a.key && userCount(*s.scan()) == 1);
+    Document changed = d;
+    changed.slots.back().formula = "0";  // the same seed, another sound
+    const PresetWrite b = f.saveThrow(changed, true);
+    CHECK(b.ok && b.document.name == "Würfel Bass " + seed + " 2" && userCount(*s.scan()) == 2);
+    CHECK(f.saveThrow(changed, true).key == b.key && userCount(*s.scan()) == 2);
+    CHECK(f.saveThrow(thrown(DiceType::Kick, 1, initDocument()), false).document.name == "Dice Kick " + formatDiceSeed(1));
+    CHECK(f.saveThrow(thrown(DiceType::Arp, 1, initDocument()), true).document.name == "Würfel Arpeggio " + formatDiceSeed(1));
+    CHECK(f.saveThrow(thrown(DiceType::Pad, 1, initDocument()), true).document.meta.tags == std::vector<std::string>{"pad"});
+
+    // In the session: the heart makes the written preset the origin; a second heart on the unchanged throw creates nothing.
+    Session session;
+    PresetSession presets(session);
+    CHECK(session.execute(makeSetPatch(thrown(DiceType::Bass, 99, session.document()))).ok);
+    const auto ticket = presets.ticket();
+    const PresetWrite heart = f.saveThrow(session.document(), true);
+    presets.saved(heart, ticket);
+    CHECK(presets.key() == heart.key && !presets.modified(s.scan().get()));
+    const auto count = userCount(*s.scan());
+    CHECK(f.saveThrow(session.document(), true).key == heart.key && userCount(*s.scan()) == count);
 }
 
 void favouriteTests() {
@@ -636,6 +672,43 @@ void savedTests() {
 
 }  // namespace
 
+// Patches with block copies (the block library): the changed mark, back to the original and A/B carry the copies along.
+void blockCopyTests() {
+    Session session;
+    PresetSession presets(session);
+    const BlockLibrary& lib = BlockLibrary::builtin();
+    CHECK(presets.load(*programPreset(1)).ok);
+    const Document plain = session.document();
+    const SlotId slot = plain.slots.front().id;  // the oscillator
+    const BlockDef* block = nullptr;
+    for (const BlockDef& b : lib.blocks()) {
+        const BlockInsert in = lib.makeInsertCommand(session.document(), slot, b.id, Lang::En);
+        if (in.ok && session.execute(in.command).ok) {
+            block = &b;
+            break;
+        }
+    }
+    CHECK(block != nullptr && !session.document().blocks.empty() && presets.modified());
+    const Document withBlock = session.document();
+    CHECK(presets.backToOriginal().ok && !presets.modified() && session.document().blocks == plain.blocks && session.document() == plain);
+    CHECK(session.undo().ok && session.document() == withBlock && presets.modified());
+
+    // A/B: each place keeps its own copies and its own mark.
+    presets.copyAbToOther();  // B: with the block
+    CHECK(presets.backToOriginal().ok && !presets.modified());  // A: without
+    CHECK(presets.selectAb(1).ok && session.document() == withBlock && session.status().ok() && presets.modified());
+    CHECK(presets.selectAb(0).ok && session.document() == plain && !presets.modified());
+    CHECK(presets.selectAb(1).ok && presets.backToOriginal().ok && session.document() == plain);
+
+    // A preset that already carries copies: loaded it is unchanged, after an edit it goes back with them.
+    PresetEntry e = *programPreset(1);
+    e.doc = withBlock;
+    e.doc.source = nullptr;
+    CHECK(presets.load(e).ok && !presets.modified() && session.document().blocks == withBlock.blocks);
+    knob(session, 0.123f);
+    CHECK(presets.modified() && presets.backToOriginal().ok && !presets.modified() && session.document().blocks == withBlock.blocks);
+}
+
 int main() {
     tagTests();
     searchTests();
@@ -649,6 +722,7 @@ int main() {
     sessionTests();
     reloadTests();
     savedTests();
+    blockCopyTests();
     std::printf("sqn_preset_tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

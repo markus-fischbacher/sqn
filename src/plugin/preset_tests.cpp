@@ -1,6 +1,7 @@
 // Preset management inside the plug-in (processor, editor paths and the file thread), without a host and without a window:
 // the DAW program list, the master volume on a change (V16), nothing read while constructing, and the background service.
 // SQN_USER_DIR must point to a folder of its own (ctest sets it); the trash is a folder inside it, never the real one.
+#include "LibraryPanel.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "UserSettings.h"
@@ -136,6 +137,45 @@ void editorPathTests()
     CHECK (juce::exactlyEqual (master (p), -3.0) && ! p.presets().modified());
 }
 
+void libraryTests()
+{
+    std::printf ("block library next to the presets\n");
+    SqnProcessor p;
+    p.startChoiceDone();
+    p.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    ed.setView (SqnEditor::View::Expert);  // the library belongs to the expert view
+    p.presets().load (*sqn::programPreset (1));
+    setMaster (p, -17.0);
+    ed.openLibrary();
+    auto* lib = ed.libraryPanel();
+    CHECK (lib != nullptr);
+    if (lib == nullptr)
+        return;
+    int row = -1;
+    for (int i = 0; i < lib->rowCount() && row < 0; ++i)
+        if (lib->rowInfo (i).kind == ui::LibraryPanel::RowInfo::Kind::Sound)
+            row = i;
+    CHECK (row >= 0 && lib->listenButton (row) != nullptr && lib->useButton (row) != nullptr);
+    if (row < 0)
+        return;
+
+    // "Listen" leaves the sound, its origin and the history alone.
+    const auto before = stateOf (p);
+    const auto depth = p.session().undoDepth();
+    lib->listenButton (row)->onClick();
+    CHECK (p.previewPlaying() && stateOf (p) == before && p.session().undoDepth() == depth && p.presets().key() == "factory:kick" && ! p.presets().modified());
+
+    // Loading a whole sound: like the start picker, no origin, the master stays, one undo step. (It closes the library.)
+    lib->useButton (row)->onClick();
+    CHECK (stateOf (p) != before && p.presets().key().empty() && p.getCurrentProgram() == 0 && ! p.presets().modified());
+    CHECK (juce::exactlyEqual (master (p), -17.0) && p.session().undoDepth() == depth + 1);
+    p.undo();
+    CHECK (stateOf (p) == before && p.presets().key() == "factory:kick" && p.getCurrentProgram() == 1);
+}
+
 void serviceTests()
 {
     std::printf ("background service\n");
@@ -204,6 +244,7 @@ int main (int argc, char** argv)
     }
     programTests (juce::String (argv[1]));
     editorPathTests();
+    libraryTests();
     serviceTests();
     std::printf ("\npreset plug-in tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

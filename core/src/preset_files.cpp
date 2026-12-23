@@ -1,5 +1,7 @@
 #include "sqn/preset_files.h"
 
+#include "sqn/dice.h"
+
 #include "sqn/json.h"
 
 #include <algorithm>
@@ -446,10 +448,12 @@ PresetImport PresetFolder::importFiles(const std::vector<fs::path>& files) {
     return r;
 }
 
-PresetWrite PresetFolder::saveThrow(const Document& d, const std::string& category, const std::string& seed, bool german) {
-    const int c = tagIndex(category);
-    const std::string type = c >= 0 && c < kCategoryCount ? (german ? kTags[static_cast<size_t>(c)].de : kTags[static_cast<size_t>(c)].en) : category;
-    std::string name = std::string(german ? "Würfel" : "Dice") + " " + type + " " + seed;
+PresetWrite PresetFolder::saveThrow(const Document& d, bool german) {
+    if (!d.dice.present) return failed(ErrorId::RNameInvalid, {d.name});
+    static constexpr const char* kCategoryOfType[] = {"kick", "bass", "arp", "pad"};  // the order of DiceType
+    const std::string category = kCategoryOfType[static_cast<int>(d.dice.type) - 1];
+    const TagInfo& tag = kTags[static_cast<size_t>(tagIndex(category))];
+    std::string name = std::string(german ? "Würfel" : "Dice") + " " + (german ? tag.de : tag.en) + " " + formatDiceSeed(d.dice.seed);
     Document wanted = d;
     wanted.source = nullptr;
     wanted.meta.tags = withCategory(d.meta.tags, category);
@@ -463,6 +467,9 @@ PresetWrite PresetFolder::saveThrow(const Document& d, const std::string& catego
         Document same = wanted;
         same.name = e.doc.name;
         same.settings[static_cast<size_t>(Setting::MasterGainDb)] = e.doc.settings[static_cast<size_t>(Setting::MasterGainDb)];
+        same.locks = e.doc.locks;  // neither changes the sound
+        same.dice.strengthNew = e.doc.dice.strengthNew;
+        same.dice.strengthMutate = e.doc.dice.strengthMutate;
         if (serializePatch(same) != serializePatch(e.doc)) continue;
         PresetWrite r;
         r.ok = true;

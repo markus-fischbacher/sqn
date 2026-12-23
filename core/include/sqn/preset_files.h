@@ -67,9 +67,10 @@ public:
     // Copies up to kMaxImportFiles .sqnpatch files into Presets/, byte for byte; the originals stay. Never overwrites (a
     // taken file name gets a number); a file that is already there byte for byte is not copied again.
     PresetImport importFiles(const std::vector<std::filesystem::path>& files);
-    // The heart of the dice (V13): saved at once as "Würfel <type> <seed>" (German) or "Dice <type> <seed>", with the
-    // category `category` (a category id) and as a favourite. A second heart on the same throw writes nothing.
-    PresetWrite saveThrow(const Document& d, const std::string& category, const std::string& seed, bool german);
+    // The heart of the dice (V13): saved at once as "Würfel <type> <seed>" (German) or "Dice <type> <seed>", type, seed and
+    // category from d.dice, and as a favourite. A second heart on the same throw writes nothing (locks and the strength
+    // sliders do not make it another one). Only for a diced patch (d.dice.present); else SQN-R001 and nothing is written.
+    PresetWrite saveThrow(const Document& d, bool german);
     // Read, change, replace (another instance may have written meanwhile). A damaged file is renamed to
     // favourites.bad.json before (R009 in the result; the change is still made).
     struct FavouriteResult {

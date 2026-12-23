@@ -59,6 +59,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Loader, Prüfung, Fehler-IDs, Aufruf im Compiler, Kopie im Patch (Format 4), Befehl zum Einsetzen.
 - **Ergebnis:** Die drei Beispiele laden, klingen und lassen sich mit einem Undo zurücknehmen.
 - **Test:** Fuzzing, Tabellentests je Fehler-ID, Speichern-Laden byte-gleich, alte Patches unverändert, „geänderte Datei ändert alten Patch nicht“.
+- **Stand 23.12.2026:** im Kern gebaut (Loader, Aufruf, Format 4, `BlockLibrary`, drei Beispiele mit Referenz-Render, Fuzzing); die Oberfläche folgt mit Paket 4.
 
 ### 4. Bibliothek in der Oberfläche
 

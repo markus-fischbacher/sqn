@@ -240,6 +240,11 @@ bool CurveSource::update(const Document& d) {
         const SlotDef& s = def.slots[i];
         key += std::to_string(d.slots[i].id) + '|' + std::to_string(static_cast<int>(s.role)) + '|' + std::to_string(s.pitchSource) + '|' + std::to_string(s.oversample) + (s.adaa ? 'a' : '-') + '|' + s.formula + '\n';
     }
+    for (const BlockCopy& b : def.blocks) {
+        key += "B" + b.id + '|' + std::to_string(b.roles) + '|' + std::to_string(b.maxFrequencyHz) + '|' + b.formula + '|';
+        for (const std::string& p : b.params) key += p + ',';
+        key += '\n';
+    }
     auto ref = [&](const NodeRef& r) { return std::to_string(r.morph) + ':' + std::to_string(r.index); };
     for (const MorphDef& m : def.morphs)
         key += std::string("M") + (m.present ? '1' : '0') + ref(m.a) + ref(m.b) + std::to_string(static_cast<int>(m.method)) + std::to_string(static_cast<int>(m.mix)) + '|' + m.control + '\n';

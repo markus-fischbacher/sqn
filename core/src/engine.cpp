@@ -45,6 +45,8 @@ const char* roleName(Role r) {
     return "?";
 }
 
+static_assert(static_cast<int>(Role::Osc) == 0 && static_cast<int>(Role::NoteIndex) == kBlockRoleCount - 1,
+              "the role bits of block_copy.h follow the order of sqn::Role");
 bool isAudioRate(Role r) { return r == Role::Osc || r == Role::Shaper; }
 
 
@@ -128,6 +130,8 @@ void nodePrePass(const PatchDef& def, NodePre& pre, PatchCompileResult& res) {
         pre.group[static_cast<size_t>(i)] = bad ? -1 : group;
         if (!m.control.empty()) {
             CompileOptions opt;
+            opt.blocks = &def.blocks;  // so that a block call here says "wrong role" (SQN-P041), not "unknown function"
+            opt.roleBit = kBlockRoleControl;
             opt.slotIndex = ns;  // may read every slot that exists (counts towards the lage), and morph nodes with a lower number
             opt.allowPhase = false;
             opt.allowX = false;
@@ -342,6 +346,8 @@ PatchCompileResult compilePatch(const PatchDef& def) {
             if (isAudioRate(def.slots[uz(j)].role)) opt.xSource = j;  // `x` = the signal entering the Shaper
         opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
         opt.noteIndex = def.slots[s].role == Role::NoteIndex;
+        opt.blocks = &def.blocks;
+        opt.roleBit = static_cast<uint8_t>(1u << static_cast<int>(def.slots[s].role));
         const int os = def.slots[s].oversample;
         if (os != 0 && os != 1 && (!(os == 2 || os == 4 || os == 8) || def.slots[s].role != Role::Shaper)) {
             res.errors.push_back({static_cast<int>(s), makeDiagnostic(ErrorId::BadOversampling, 0, 1)});
@@ -357,6 +363,12 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         CompiledSlot cs;
         cs.role = def.slots[s].role;
         cs.audioRate = isAudioRate(cs.role);
+        // A block that wiggles faster than half the control rate would be sampled wrongly: the slot runs at audio rate
+        // (SPEC-formelsprache, finding 8). Note-Index stays: its value is held per control tick by definition.
+        if (!cs.audioRate && cs.role != Role::NoteIndex && r.blockMaxHz > kControlRateHz / 2) {
+            cs.audioRate = true;
+            res.warnings.push_back({static_cast<int>(s), makeDiagnostic(ErrorId::BlockRaisesRate, 0, 1, {r.fastestBlock})});
+        }
         cs.pitchSource = def.slots[s].pitchSource;
         if (def.slots[s].bypass) p->bypassMask |= 1u << s;
         if (cs.role == Role::Shaper)

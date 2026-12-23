@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "blocks.h"
 #include "commands.h"
 #include "patch_file.h"
 
@@ -49,6 +50,7 @@ struct CompileStatus {
     std::vector<SlotProblem> slots;     // only slots with errors
     std::vector<NodeProblem> nodes;     // only nodes with errors
     std::vector<Diagnostic> patch;      // patch-level errors (no Osc slot, two Amp slots, ...): nothing is published
+    std::vector<SlotProblem> warnings;      // SQN-P043 (yellow): a block makes the slot compute at the fast rate
     std::vector<ConstId> danglingBindings;  // bindings whose literal no longer exists
     bool ok() const { return published && slots.empty() && patch.empty() && nodes.empty(); }
 };
@@ -126,6 +128,10 @@ public:
     // Call when the host rate changes. Message thread.
     void setSampleRate(double sampleRate);
 
+    // The library that typed block calls take their copy from (default: the built-in blocks; nullptr: none). The patch
+    // computes with its copies only, so changing the library changes no sound. Must outlive the session.
+    void setBlockLibrary(const BlockLibrary* library) { blocks_ = library; }
+
     void addListener(Listener* l);
     void removeListener(Listener* l);
 
@@ -135,7 +141,7 @@ private:
         std::vector<Command> inverse;  // in undo order (newest first)
         std::vector<uint64_t> keys;    // coalesce key per forward command
     };
-    void record(const CommandResult& r, const Command& original);
+    void record(const std::vector<const CommandResult*>& results);
     void closeGesture();
     void commit(Cause cause, uint32_t mask);
     void compileAndPublish();
@@ -145,6 +151,7 @@ private:
     std::string held_;  // raw state that failed to load, see save()
     PatchExchange* exchange_;
     Synth* synth_ = nullptr;
+    const BlockLibrary* blocks_ = &BlockLibrary::builtin();
     double sampleRate_ = 48000.0;
     void updateCost(CompileStatus& st, double costPerVoice);
     size_t maxHistory_;

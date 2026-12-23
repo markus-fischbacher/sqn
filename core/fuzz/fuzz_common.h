@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "sqn/blocks.h"
 #include "sqn/engine.h"
 #include "sqn/exec.h"
 #include "sqn/formula.h"
@@ -228,7 +229,7 @@ inline std::string mutate(Rng& r, std::string s, const std::vector<std::string>&
 // ---------------------------------------------------------------- checks
 
 struct Stats {
-    uint64_t compiled = 0, accepted = 0, rejected = 0, executed = 0, patches = 0, patchesOk = 0, rendered = 0, eventRuns = 0, files = 0, filesOk = 0, roundTrips = 0;
+    uint64_t blocks = 0, blocksOk = 0, inserted = 0, compiled = 0, accepted = 0, rejected = 0, executed = 0, patches = 0, patchesOk = 0, rendered = 0, eventRuns = 0, files = 0, filesOk = 0, roundTrips = 0;
     double slowestMs = 0;
     std::string slowest;
 };
@@ -617,6 +618,53 @@ inline void checkPatchFile(Report& rep, Stats& st, Rng& r, const std::string& by
         std::unique_ptr<Patch> pt(ex.takePending());
         if (!pt) fail(rep, "patch file: published without a pending patch", bytes);
         checkPatch(rep, st, r, toPatchDef(p.doc), false);
+    }
+}
+
+// Block file bytes (untrusted) and the insertion of what loads: never a crash or hang, only catalogued messages, exactly
+// one reason when a file is not offered; an offered block inserts into an empty slot of each of its roles (or says why
+// not), and the patch with its copy survives save -> load.
+inline void checkBlockFile(Report& rep, Stats& st, Rng& r, const std::string& bytes, bool render) {
+    ++st.blocks;
+    const BlockParse p = parseBlock(bytes, "fuzz.sqnblock");
+    size_t reasons = 0;
+    for (const Diagnostic& d : p.diagnostics) {
+        checkDiagnostic(rep, d, bytes, true);
+        if (d.id != ErrorId::BUnknownField) ++reasons;
+    }
+    if (reasons != (p.offered ? 0u : 1u)) fail(rep, "block file: not offered without exactly one reason", bytes);
+    if (!p.offered) return;
+    ++st.blocksOk;
+    const BlockLibrary lib({{"fuzz.sqnblock", bytes, true, false}});
+    if (!lib.get(p.def.id)) fail(rep, "block file: offered but not in the library", bytes);
+    for (int i = 0; i < kBlockRoleCount; ++i) {
+        if (!(p.def.roles & (1u << i))) continue;
+        Document d;
+        SlotDoc s;
+        s.id = d.nextSlotId++;
+        s.role = static_cast<Role>(i);
+        s.formula = "0";
+        d.slots.push_back(s);
+        if (s.role != Role::Osc) {
+            s.id = d.nextSlotId++;
+            s.role = Role::Osc;
+            s.formula = "sin1(ph)";
+            d.slots.push_back(s);
+        }
+        const SlotId target = d.slots[0].id;
+        const BlockInsert ins = lib.makeInsertCommand(d, target, p.def.id, r.chance(50) ? Lang::De : Lang::En);
+        if (ins.ok != ins.errors.empty()) fail(rep, "insert: ok and errors disagree", bytes);
+        for (const Diagnostic& e : ins.errors) checkDiagnostic(rep, e, bytes, true);
+        if (!ins.ok) continue;
+        ++st.inserted;
+        const Document before = d;
+        const CommandResult res = applyCommand(d, ins.command);
+        if (!res.ok) fail(rep, "insert: the command does not apply", bytes);
+        const ParseResult back = parsePatch(serializePatch(d));
+        if (!back.ok || serializePatch(back.doc) != serializePatch(d)) fail(rep, "insert: the patch does not survive save -> load", bytes);
+        Document undone = d;
+        if (!applyCommand(undone, res.inverse, false).ok || !(undone == before)) fail(rep, "insert: undo does not restore the patch", bytes);
+        if (render) checkPatch(rep, st, r, toPatchDef(d), false);
     }
 }
 

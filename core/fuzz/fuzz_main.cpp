@@ -127,6 +127,8 @@ int writeCorpus(const std::string& dir) {
         }
         write(bytes);
     }
+    // Block files (mode 3 with config bit 0 set). Also written after the older seeds.
+    for (const std::string& id : builtinBlockIds()) write(std::string(1, static_cast<char>(0xC1)) + builtinBlockFile(id));
     std::printf("wrote %d seeds\n", n);
     return 0;
 }
@@ -256,6 +258,43 @@ int main(int argc, char** argv) {
     }
     std::printf("  patch files: %llu loaded or rejected, %llu accepted, %llu random documents round-tripped\n", static_cast<unsigned long long>(st.files),
                 static_cast<unsigned long long>(st.filesOk), static_cast<unsigned long long>(st.roundTrips));
+
+    // 7. Block files (untrusted: the user folder) and inserting them.
+    {
+        std::vector<std::string> files;
+        for (const std::string& id : builtinBlockIds()) files.push_back(builtinBlockFile(id));
+        for (const std::string& id : builtinBlockIds()) {  // and under another id (a built-in one wins otherwise)
+            std::string own = builtinBlockFile(id);
+            for (const std::string& old : {"\"id\": \"" + id + "\"", id + "("})
+                for (size_t at = 0; (at = own.find(old, at)) != std::string::npos; at += old.size() + 2) own.insert(at + old.find(id), "my");
+            files.push_back(own);
+        }
+        for (const std::string& f : files) checkBlockFile(rep, st, r, f, true);
+        for (const std::string& f : files)
+            for (size_t n = 0; n < f.size(); n += 1 + f.size() / 100) checkBlockFile(rep, st, r, f.substr(0, n), false);
+        for (int i = 0, n = budget(6000); i < n; ++i)
+            checkBlockFile(rep, st, r, mutate(r, files[r.below(static_cast<uint32_t>(files.size()))], files), r.chance(1));
+        // Whole random formulas as the block formula and as the insert text.
+        for (int i = 0, n = budget(1500); i < n; ++i) {
+            std::string f = files[3];
+            GenOptions go;
+            go.maxDepth = 1 + static_cast<int>(r.below(8));
+            std::string body = gen.formula(go);
+            if (r.chance(50)) body = "rate * width + " + body;
+            const bool formula = r.chance(60);
+            const std::string key = formula ? "\"formula\": \"" : "\"amp\": \"";
+            const size_t at = f.find(key);
+            if (at == std::string::npos) {
+                fail(rep, "block seed lost its shape", f);
+                break;
+            }
+            const size_t from = at + key.size(), to = f.find('"', from);
+            f.replace(from, to - from, formula ? body : "myheartbeat({rate}, {width}) * " + body);
+            checkBlockFile(rep, st, r, f, false);
+        }
+    }
+    std::printf("  block files: %llu loaded or rejected, %llu offered, %llu inserted\n", static_cast<unsigned long long>(st.blocks),
+                static_cast<unsigned long long>(st.blocksOk), static_cast<unsigned long long>(st.inserted));
 
     std::printf("  formulas: %llu compiled, %llu accepted, %llu rejected, %llu executor runs\n", static_cast<unsigned long long>(st.compiled),
                 static_cast<unsigned long long>(st.accepted), static_cast<unsigned long long>(st.rejected), static_cast<unsigned long long>(st.executed));

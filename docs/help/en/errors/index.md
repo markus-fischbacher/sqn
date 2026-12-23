@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Error catalogue: parser, checker, commands, files and themes
+# Error catalogue: parser, checker, commands, files, themes and blocks
 
-Every message from the parser, checker, command layer and patch file and theme loader has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
+Every message from the parser, checker, command layer and patch file, theme loader and block loader has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
 
 | Error ID | Title |
 |---|---|
@@ -45,6 +45,9 @@ Every message from the parser, checker, command layer and patch file and theme l
 | [SQN-P038](SQN-P038.md) | Parameter morph: not the same form |
 | [SQN-P039](SQN-P039.md) | Node control formula invalid |
 | [SQN-P040](SQN-P040.md) | Amp does not fall after release |
+| [SQN-P041](SQN-P041.md) | Block does not fit this role |
+| [SQN-P042](SQN-P042.md) | Block inside the patch invalid |
+| [SQN-P043](SQN-P043.md) | Slot computes at the fast rate |
 | [SQN-C001](SQN-C001.md) | Slot not found |
 | [SQN-C002](SQN-C002.md) | Position out of range |
 | [SQN-C003](SQN-C003.md) | Too many slots |
@@ -72,6 +75,9 @@ Every message from the parser, checker, command layer and patch file and theme l
 | [SQN-C025](SQN-C025.md) | Node input points to nothing |
 | [SQN-C026](SQN-C026.md) | Node reads itself or a later one |
 | [SQN-C027](SQN-C027.md) | Slot is read by a node |
+| [SQN-C028](SQN-C028.md) | Not enough free knobs |
+| [SQN-C029](SQN-C029.md) | Another version of the block in the patch |
+| [SQN-C030](SQN-C030.md) | Too many blocks in the patch |
 | [SQN-F001](SQN-F001.md) | File too large |
 | [SQN-F002](SQN-F002.md) | Not valid JSON |
 | [SQN-F003](SQN-F003.md) | Invalid characters |
@@ -96,3 +102,11 @@ Every message from the parser, checker, command layer and patch file and theme l
 | [SQN-T006](SQN-T006.md) | Unknown entry in theme |
 | [SQN-T007](SQN-T007.md) | Contrast too low |
 | [SQN-T008](SQN-T008.md) | Built-in theme invalid |
+| [SQN-B001](SQN-B001.md) | Block file unreadable |
+| [SQN-B002](SQN-B002.md) | Block format unknown |
+| [SQN-B003](SQN-B003.md) | Field missing or of the wrong type |
+| [SQN-B004](SQN-B004.md) | Block id invalid |
+| [SQN-B005](SQN-B005.md) | Argument description invalid |
+| [SQN-B006](SQN-B006.md) | Formula inside the block has an error |
+| [SQN-B007](SQN-B007.md) | Unknown field in the block |
+| [SQN-B008](SQN-B008.md) | Tooltip missing or too long |

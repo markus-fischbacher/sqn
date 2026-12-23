@@ -102,6 +102,18 @@ foreach(_id IN LISTS SQN_BUILTIN_THEMES)
 endforeach()
 file(GENERATE OUTPUT ${SQN_THEMES_INC} CONTENT "${_sqn_theme_inc}")
 
+# Built-in blocks (blocks/*.sqnblock, docs/SPEC-bausteine-v0.1.md) are embedded the same way (id = file name). Order = menu order.
+set(SQN_BUILTIN_BLOCKS heartbeat waterdrop softclip)
+set(SQN_BLOCKS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../blocks)
+set(SQN_BLOCKS_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/builtin_blocks.inc)
+set(_sqn_block_inc "")
+foreach(_id IN LISTS SQN_BUILTIN_BLOCKS)
+    file(READ ${SQN_BLOCKS_DIR}/${_id}.sqnblock _bytes)
+    string(APPEND _sqn_block_inc "{\"${_id}\", R\"SQNBLOCK(${_bytes})SQNBLOCK\"},\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SQN_BLOCKS_DIR}/${_id}.sqnblock)
+endforeach()
+file(GENERATE OUTPUT ${SQN_BLOCKS_INC} CONTENT "${_sqn_block_inc}")
+
 add_library(sqn_core STATIC
     src/errors.cpp
     src/formula.cpp
@@ -124,6 +136,7 @@ add_library(sqn_core STATIC
     src/theme.cpp
     src/curves.cpp
     src/graph.cpp
+    src/blocks.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -359,6 +372,13 @@ target_compile_definitions(sqn_markdown_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CUR
 add_test(NAME sqn_markdown_tests COMMAND sqn_markdown_tests)
 
 # Theme loader (JUCE-free): format, limits, fallbacks, catalogue, and the contrast rule for the shipped themes (SPEC-themes).
+# Blocks: loader limits, calls in formulas, copies in the patch, insertion, reference renders of the built-in blocks.
+add_executable(sqn_blocks_tests tests/blocks_test.cpp)
+target_link_libraries(sqn_blocks_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_blocks_tests PRIVATE tools)
+target_compile_definitions(sqn_blocks_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_blocks_tests COMMAND sqn_blocks_tests)
+
 add_executable(sqn_theme_tests tests/theme_test.cpp)
 target_link_libraries(sqn_theme_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_theme_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")

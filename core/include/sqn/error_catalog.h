@@ -45,6 +45,9 @@ enum class ErrorId : uint16_t {
     MorphFormMismatch = 38,  // SQN-P038
     MorphControlInvalid = 39,  // SQN-P039
     AmpNoRelease = 40,  // SQN-P040
+    BlockWrongRole = 41,  // SQN-P041
+    BlockCopyInvalid = 42,  // SQN-P042
+    BlockRaisesRate = 43,  // SQN-P043
     CmdSlotNotFound = 1001,  // SQN-C001
     CmdIndexOutOfRange = 1002,  // SQN-C002
     CmdSlotLimit = 1003,  // SQN-C003
@@ -72,6 +75,9 @@ enum class ErrorId : uint16_t {
     CmdNodeSourceMissing = 1025,  // SQN-C025
     CmdNodeSourceOrder = 1026,  // SQN-C026
     CmdSlotReadByNode = 1027,  // SQN-C027
+    CmdBlockKnobs = 1028,  // SQN-C028
+    CmdBlockVersion = 1029,  // SQN-C029
+    CmdTooManyBlocks = 1030,  // SQN-C030
     FFileTooLarge = 2001,  // SQN-F001
     FNotJson = 2002,  // SQN-F002
     FBadUtf8 = 2003,  // SQN-F003
@@ -96,6 +102,14 @@ enum class ErrorId : uint16_t {
     TUnknownEntry = 3006,  // SQN-T006
     TContrastLow = 3007,  // SQN-T007
     TBuiltinInvalid = 3008,  // SQN-T008
+    BFileUnreadable = 4001,  // SQN-B001
+    BFormatUnknown = 4002,  // SQN-B002
+    BFieldInvalid = 4003,  // SQN-B003
+    BIdInvalid = 4004,  // SQN-B004
+    BParamInvalid = 4005,  // SQN-B005
+    BFormulaInvalid = 4006,  // SQN-B006
+    BUnknownField = 4007,  // SQN-B007
+    BTooltipInvalid = 4008,  // SQN-B008
 };
 
 struct ErrorInfo {
@@ -316,6 +330,21 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Amp fällt nach dem Loslassen nicht ab: Noten klingen bis zu 30 s weiter. Tipp: mit gate oder t_off multiplizieren.",
      "Amp does not fall after release: notes keep sounding for up to 30 s. Tip: multiply by gate or t_off.",
      nullptr, "amp_no_release", 0, nullptr, "", false},
+    {ErrorId::BlockWrongRole, "SQN-P041", "block_wrong_role", "block|role",
+     "Baustein passt nicht zu dieser Rolle", "Block does not fit this role",
+     "Der Baustein {block} ist in einem {role}-Slot nicht gültig",
+     "The block {block} is not valid in a {role} slot",
+     nullptr, "block_wrong_role", 0, nullptr, "heartbeat|Osc", false},
+    {ErrorId::BlockCopyInvalid, "SQN-P042", "block_copy_invalid", "block|code",
+     "Baustein im Patch ungültig", "Block inside the patch invalid",
+     "Die Kopie des Bausteins {block} im Patch ist ungültig ({code})",
+     "The copy of the block {block} inside the patch is invalid ({code})",
+     nullptr, "block_copy_invalid", 0, nullptr, "heartbeat|SQN-P014", false},
+    {ErrorId::BlockRaisesRate, "SQN-P043", "block_raises_rate", "block",
+     "Slot rechnet mit Rechenrate „schnell“", "Slot computes at the fast rate",
+     "Der Baustein {block} ändert sich zu schnell für die langsame Rechenrate: Der Slot rechnet schnell",
+     "The block {block} changes too fast for the slow compute rate: the slot runs fast",
+     nullptr, "block_raises_rate", 0, nullptr, "buzz", false},
     {ErrorId::CmdSlotNotFound, "SQN-C001", "cmd_slot_not_found", "slot",
      "Slot nicht gefunden", "Slot not found",
      "Es gibt keinen Slot mit der Kennung {slot}",
@@ -451,6 +480,21 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Slot {slot} wird von {nodes} gelesen und kann nicht gelöscht werden",
      "Slot {slot} is read by {nodes} and cannot be deleted",
      nullptr, "slot_read_by_node", 0, nullptr, "1|morph1", false},
+    {ErrorId::CmdBlockKnobs, "SQN-C028", "cmd_block_knobs", "block|missing",
+     "Zu wenige freie Regler", "Not enough free knobs",
+     "Für den Baustein {block} fehlen {missing} freie Regler",
+     "The block {block} is {missing} free knobs short",
+     nullptr, "block_no_knobs", 0, nullptr, "heartbeat|2", false},
+    {ErrorId::CmdBlockVersion, "SQN-C029", "cmd_block_version", "block|have|new",
+     "Andere Version des Bausteins im Patch", "Another version of the block in the patch",
+     "Im Patch steckt {block} in Version {have}, die Bibliothek hat Version {new}",
+     "The patch holds {block} in version {have}, the library has version {new}",
+     nullptr, "block_version", 0, nullptr, "heartbeat|2|1", false},
+    {ErrorId::CmdTooManyBlocks, "SQN-C030", "cmd_too_many_blocks", "max",
+     "Zu viele Bausteine im Patch", "Too many blocks in the patch",
+     "Ein Patch kann höchstens {max} verschiedene Bausteine benutzen",
+     "A patch can use at most {max} different blocks",
+     nullptr, "too_many_blocks", 0, nullptr, "32", false},
     {ErrorId::FFileTooLarge, "SQN-F001", "f_file_too_large", "max",
      "Datei zu groß", "File too large",
      "Die Datei ist größer als {max} Bytes",
@@ -500,7 +544,7 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Datei ist neuer als SQN", "File is newer than SQN",
      "Die Datei hat die Format-Version {found}, diese SQN-Version versteht bis {supported}",
      "The file has format version {found}, this SQN version understands up to {supported}",
-     nullptr, "version_newer", 0, nullptr, "4|3", false},
+     nullptr, "version_newer", 0, nullptr, "5|4", false},
     {ErrorId::FLanguageNewer, "SQN-F011", "f_language_newer", "found|supported",
      "Formelsprache ist neuer als SQN", "Formula language is newer than SQN",
      "Die Datei braucht die Formelsprache {found}, diese SQN-Version kennt bis {supported}",
@@ -571,6 +615,46 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Das mitgelieferte Theme {id} ist ungültig. SQN benutzt feste Notwerte",
      "The built-in theme {id} is invalid. SQN uses fixed fallback values",
      nullptr, nullptr, 0, nullptr, "industrial", true},
+    {ErrorId::BFileUnreadable, "SQN-B001", "b_file_unreadable", "file",
+     "Baustein-Datei nicht lesbar", "Block file unreadable",
+     "Die Baustein-Datei {file} lässt sich nicht lesen",
+     "The block file {file} cannot be read",
+     nullptr, "block_not_json", 0, nullptr, "example.sqnblock", false},
+    {ErrorId::BFormatUnknown, "SQN-B002", "b_format_unknown", "file|found",
+     "Baustein-Format unbekannt", "Block format unknown",
+     "Die Datei {file} ist kein Baustein dieser Version ({found})",
+     "The file {file} is not a block of this version ({found})",
+     nullptr, "block_format", 0, nullptr, "example.sqnblock|formatVersion 2", false},
+    {ErrorId::BFieldInvalid, "SQN-B003", "b_field_invalid", "file|field",
+     "Feld fehlt oder hat den falschen Typ", "Field missing or of the wrong type",
+     "In {file} fehlt das Feld {field} oder es ist ungültig",
+     "In {file} the field {field} is missing or invalid",
+     nullptr, "block_no_formula", 0, nullptr, "example.sqnblock|formula", false},
+    {ErrorId::BIdInvalid, "SQN-B004", "b_id_invalid", "file|id",
+     "Name des Bausteins ungültig", "Block id invalid",
+     "Der Name {id} in {file} ist ungültig, schon vergeben oder ein Wort der Sprache",
+     "The id {id} in {file} is invalid, already taken or a word of the language",
+     nullptr, "block_id_reserved", 0, nullptr, "example.sqnblock|sin", false},
+    {ErrorId::BParamInvalid, "SQN-B005", "b_param_invalid", "file|field",
+     "Angaben zu einem Argument ungültig", "Argument description invalid",
+     "In {file} ist {field} ungültig",
+     "In {file} {field} is invalid",
+     nullptr, "block_bad_range", 0, nullptr, "example.sqnblock|params[0]", false},
+    {ErrorId::BFormulaInvalid, "SQN-B006", "b_formula_invalid", "file|field|code",
+     "Formel im Baustein fehlerhaft", "Formula inside the block has an error",
+     "In {file} hat {field} einen Fehler ({code})",
+     "In {file} {field} has an error ({code})",
+     nullptr, "block_bad_formula", 0, nullptr, "example.sqnblock|formula|SQN-P014", false},
+    {ErrorId::BUnknownField, "SQN-B007", "b_unknown_field", "file|field",
+     "Unbekanntes Feld im Baustein", "Unknown field in the block",
+     "In {file} wird das unbekannte Feld {field} ignoriert",
+     "In {file} the unknown field {field} is ignored",
+     nullptr, "block_unknown_field", 0, nullptr, "example.sqnblock|colour", false},
+    {ErrorId::BTooltipInvalid, "SQN-B008", "b_tooltip_invalid", "file|field",
+     "Tooltip fehlt oder ist zu lang", "Tooltip missing or too long",
+     "In {file} fehlt {field} in einer Sprache oder ist zu lang",
+     "In {file} {field} is missing in a language or too long",
+     nullptr, "block_no_tooltip", 0, nullptr, "example.sqnblock|tooltip", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

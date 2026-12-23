@@ -15,7 +15,7 @@
 
 namespace sqn {
 
-inline constexpr int kPatchFormatVersion = 3;  // newest "formatVersion" this build reads; it writes the smallest that says the patch: 1, 2 (morph nodes, XY pad, macro bindings) or 3 (an effect setting is not at its default)
+inline constexpr int kPatchFormatVersion = 4;  // newest "formatVersion" this build reads; it writes the smallest that says the patch: 1, 2 (morph nodes, XY pad, macro bindings), 3 (an effect setting is not at its default) or 4 (a formula calls a block)
 inline constexpr int kPatchLanguageVersion = 1;  // "languageVersion": the formula language (SPEC-formelsprache)
 // Why 1 MiB: the largest legal patch is 8 formulas of 16 KiB plus 72 parameters and meta text, about 200 KiB even
 // with every character escaped; 1 MiB leaves 5x headroom and still bounds memory and time for hostile input.

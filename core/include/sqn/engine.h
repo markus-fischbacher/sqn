@@ -135,6 +135,7 @@ struct PatchDef {
     std::vector<SlotDef> slots;  // s1 is the first entry
     std::array<MorphDef, kNumMorphs> morphs{};
     XyDef xy;
+    std::vector<BlockCopy> blocks;  // the block copies of the patch: what a block call in a slot formula computes
     std::array<float, kNumKnobs> knobs{};
     std::array<MacroBind, kNumKnobs> macroBinds{};
     int unison = 1;
@@ -249,6 +250,7 @@ struct PatchCompileResult {
     std::unique_ptr<Patch> patch;  // null if there were errors
     std::vector<SlotError> errors;
     std::vector<NodeError> nodeErrors;  // only for nodes; the patch is still built
+    std::vector<SlotError> warnings;    // yellow: SQN-P043 (a block raised the compute rate of a slot)
 };
 
 PatchCompileResult compilePatch(const PatchDef& def);

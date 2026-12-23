@@ -1,9 +1,9 @@
 # Spezifikation Patch-Dateiformat v1.0 (`.sqnpatch`)
 
 **Status:** Phase-1-Teil: Entwurf, vom Hauptthread nach Maxx' Vorgabe entschieden (20.12.2026). Teil 1.1.0 (Morph, XY): freigegeben von Maxx am 20.12.2026.
-**Dokument-Version:** 1.2.2 (21.12.2026, Macro-Bindung an Effekt-Regler, Format 3, von Maxx entschieden); 1.2.1 (21.12.2026, Abschnitt 3b Knotenlage im Canvas, Vorschlag, Review durch Maxx ausstehend); 1.2.0 (21.12.2026, Effekte, Format 3, Entwurf, Review durch Maxx ausstehend); 1.1.0 (20.12.2026, für Phase 2, freigegeben von Maxx am 20.12.2026). Das ist die Version dieser Spezifikation; die Zahl `formatVersion` in der Datei ist ein anderer Zähler und steht in Abschnitt 5.
-**Format-Version:** 1 (bisher), **2** (nur Patches mit Morph-Knoten, XY oder Macro-Bindung, Abschnitt 3a) und **3** (nur Patches mit Effekten oder mit einer Macro-Bindung an einen Effekt-Regler, Abschnitt 3a und 5). **Sprachversion:** 1 (siehe `SPEC-formelsprache-v1.0.md`, Abschnitt „Morph-Knoten und XY-Pad (1.1.0)“).
-Code: `core/include/sqn/patch_file.h`, `json.h`. Tests: `core/tests/patch_test.cpp`. Fehlerkatalog: `SQN-F001` bis `SQN-F016`.
+**Dokument-Version:** 1.3.0 (23.12.2026, Baustein-Kopien im Patch, Format 4, nach der freigegebenen `SPEC-bausteine-v0.1.md`, Abschnitte 7 und 8); 1.2.2 (21.12.2026, Macro-Bindung an Effekt-Regler, Format 3, von Maxx entschieden); 1.2.1 (21.12.2026, Abschnitt 3b Knotenlage im Canvas, Vorschlag, Review durch Maxx ausstehend); 1.2.0 (21.12.2026, Effekte, Format 3, Entwurf, Review durch Maxx ausstehend); 1.1.0 (20.12.2026, für Phase 2, freigegeben von Maxx am 20.12.2026). Das ist die Version dieser Spezifikation; die Zahl `formatVersion` in der Datei ist ein anderer Zähler und steht in Abschnitt 5.
+**Format-Version:** 1 (bisher), **2** (nur Patches mit Morph-Knoten, XY oder Macro-Bindung, Abschnitt 3a) **3** (nur Patches mit Effekten oder mit einer Macro-Bindung an einen Effekt-Regler, Abschnitt 3a und 5) und **4** (nur Patches, deren Formeln einen Baustein aufrufen, Abschnitt 3c). **Sprachversion:** 1 (siehe `SPEC-formelsprache-v1.0.md`, Abschnitt „Morph-Knoten und XY-Pad (1.1.0)“).
+Code: `core/include/sqn/patch_file.h`, `json.h`. Tests: `core/tests/patch_test.cpp`. Fehlerkatalog: `SQN-F001` bis `SQN-F016` (Bausteine: `SQN-B`, `SQN-P041` bis `P043`, `SQN-C028` bis `C030`).
 
 ## 1. Wofür das Format da ist
 
@@ -40,6 +40,7 @@ Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
 | `morphs` | Objekt | nein | Morph-Knoten `morph1` bis `morph4`, siehe Abschnitt 3a (ab Format 2). |
 | `xy` | Objekt | nein | XY-Pad: Position und Ecken A bis D, siehe Abschnitt 3a (ab Format 2). |
 | `layout` | Objekt | nein | Lage der Knoten im Canvas, siehe Abschnitt 3b (jedes Format). |
+| `blocks` | Objekt | nein | Kopien der benutzten Bausteine, siehe Abschnitt 3c (ab Format 4). |
 
 **Slot:** `id` (stabile Zahl 1 bis 1 000 000 000, bleibt beim Verschieben, **Pflicht**, weil Bindungen und Tonhöhen-Quellen darauf zeigen), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`, `note_index`; **Pflicht**), `formula` (Text, **Pflicht**, auch mit Fehlern erlaubt: sie werden beim Kompilieren gemeldet, nicht beim Laden), `name` (nur wenn nicht leer), `pitchSource` (Slot-`id`, nur Osc, fehlt = 0), `oversample` (0 = automatisch, 1, 2, 4, 8; fehlt = 0), `adaa` (`false`; fehlt = `true`), `bypass` (`true` = Slot aus; fehlt = `false`; der Schreiber schreibt es nur, wenn der Slot aus ist; optionales Feld **ohne Formatversionssprung**, ältere Dateien laden mit allen Slots an, ein falscher Typ ist `SQN-F`; Bedeutung: SPEC-formelsprache „Slot aus (Bypass)“; **Entschieden (Maxx, 21.12.2026)**: Feld und Name `bypass`).
 
@@ -113,6 +114,29 @@ Feld `layout` (optional): ein Objekt, ein Eintrag pro Knoten, jeweils `[x, y]` i
 * **Prüfung beim Laden:** ein anderer Schlüssel als oben, eine Slot-`id`, die es nicht gibt, ein Wert, der keine Liste aus zwei Zahlen ist, oder eine Zahl mit Betrag über 100 000 ist `SQN-F014` (bzw. `SQN-F013` bei falschem Typ). **Warum streng:** wie bei `knobs`: ein Tippfehler soll auffallen. Die Lage von Slots, die der Nutzer gelöscht hat, wird nicht geschrieben (im Speicher bleibt sie für Rückgängig).
 * Die Lage ist Teil des Patches und damit des Rückgängig-Verlaufs (Befehl `SetNodePos`, ein Schritt je Ziehen).
 
+## 3c. Baustein-Kopien (Format 4, neu in 1.3.0)
+
+Regeln der Bausteine: `SPEC-bausteine-v0.1.md`, Abschnitte 4, 7 und 8. Hier nur, wie die Kopie in der Datei steht. Sie steht zwischen `slots` und `knobs`, ein Baustein pro Zeile, sortiert nach Name:
+
+```json
+  "blocks": {
+    "heartbeat": {"version": 1, "params": ["rate", "width"], "formula": "gauss(wrapdist(t * rate, 0.1), width) + 0.7 * gauss(wrapdist(t * rate, 0.32), width * 1.2)", "maxFrequencyHz": 400, "roles": ["amp"]}
+  },
+```
+
+| Feld | Typ | Pflicht | Bedeutung |
+| --- | --- | --- | --- |
+| Schlüssel | Name des Bausteins | ja | Kleinbuchstaben, Ziffern, `_`, beginnt mit einem Buchstaben, 2 bis 24 Zeichen. |
+| `version` | ganze Zahl ab 1 | ja | Version des Bausteins, aus der die Kopie stammt. |
+| `params` | Liste aus höchstens 8 Namen | ja | Die Argumente in der Reihenfolge des Aufrufs. |
+| `formula` | Text, bis 4096 Zeichen | ja | Die Formel des Bausteins. |
+| `maxFrequencyHz` | Zahl 0 bis 1 000 000 | ja | Für die Rechenrate (Baustein-Spezifikation, Abschnitt 4). |
+| `roles` | Liste von Rollen wie bei `role` | nein (alle) | Rollen, in denen der Aufruf gilt. Damit meldet SQN die falsche Rolle auch ohne die Bibliothek. |
+
+* **Gerechnet wird immer mit der Kopie,** nie mit der Bibliothek. Eine geänderte oder fehlende Datei in der Bibliothek ändert den Klang eines gespeicherten Patches nicht. Beim Laden holt SQN nichts aus der Bibliothek.
+* **Gespeichert werden nur benutzte Kopien** (eine Slot-Formel ruft den Namen auf). Ruft keine Formel einen Baustein auf, ist die Datei Format 1 bis 3 wie bisher, **Byte für Byte**. In einer Datei mit Format 1 bis 3 ist `blocks` ein unbekanntes Feld (`SQN-F015`).
+* **Prüfung beim Laden:** Form und Größen (falscher Typ `SQN-F013`, fehlendes Feld `SQN-F012`, Wert außerhalb der Grenzen oder mehr als 32 Bausteine `SQN-F014`/`SQN-C`), Zusatzfelder `SQN-F015`. Ob die Formel der Kopie gültig ist, prüft wie bei jeder Formel erst der Compiler: **Die Datei lädt, der Slot mit dem Aufruf meldet `SQN-P042`** (mit der ID des eigentlichen Fehlers), und die Kopie bleibt beim Speichern erhalten. Die Kopie durchläuft dieselbe Prüfung wie eine Baustein-Datei: Parser, Prüfer, Grenzen des Slots, Kostenregel; sie darf weder Regler, Macros, andere Slots noch Bausteine lesen.
+
 ## 4. Vollständiges Beispiel (Referenz-Patch Kick, so schreibt es SQN)
 
 ```json
@@ -157,13 +181,15 @@ Alle Felder in Benutzung: siehe `core/tests/patch-archive/v1/rich.sqnpatch` (Met
 * **Neuere `formatVersion` als SQN kennt:** Fehler `SQN-F010`, es wird nichts geladen. **Warum:** Lüde SQN die Datei trotzdem, ginge beim nächsten Speichern still etwas verloren.
 * **Ältere Version:** Die Datei wird beim Laden Schritt für Schritt umgestellt (Version n → n+1), mit einer eigenen Funktion je Schritt (`Migration` in `patch_file.h`). Ist ein Schritt nicht vorhanden: `SQN-F009`. Schlägt einer fehl: `SQN-F016`. Die Originaldatei wird nie verändert. Der Mechanismus ist mit einer erfundenen Version 0 getestet.
 * **Migration 1 → 2 (neu in 1.1.0):** Version 2 ist Version 1 **plus optionale Felder** (`morphs`, `xy`). Die Migration ändert deshalb **nichts**: Sie hebt nur die Nummer, es wird nichts hinzugefügt oder umgerechnet. Jeder Patch der Version 1 lädt dadurch unverändert und klingt bitgleich (Test: alle Dateien in `patch-archive/v1/` mit unverändertem Render-Hash).
-* **Welche Version wird geschrieben (geändert in 1.1.0, Entscheidung 10 der Formelsprache-Spezifikation):** nicht mehr „immer die aktuelle“, sondern die **kleinste Version, die den Patch ausdrückt**: Format 2 nur, wenn `morphs`, `xy` oder `macroBindings` vorkommen (`xy` wird nur geschrieben, wenn Position oder Ecken vom Standard abweichen), sonst Format 1. **Warum:** (a) Alle bisherigen Presets und Archivdateien bleiben beim erneuten Speichern Byte für Byte gleich (die Regel „Speichern, Laden, Speichern ist byte-identisch“ gilt weiter), und (b) ein Patch ohne Morph lässt sich weiter in älteren Programmen öffnen.
+* **Welche Version wird geschrieben (geändert in 1.1.0, Entscheidung 10 der Formelsprache-Spezifikation):** nicht mehr „immer die aktuelle“, sondern die **kleinste Version, die den Patch ausdrückt**: Format 2 nur, wenn `morphs`, `xy` oder `macroBindings` vorkommen (Format 3 und 4: siehe unten) (`xy` wird nur geschrieben, wenn Position oder Ecken vom Standard abweichen), sonst Format 1. **Warum:** (a) Alle bisherigen Presets und Archivdateien bleiben beim erneuten Speichern Byte für Byte gleich (die Regel „Speichern, Laden, Speichern ist byte-identisch“ gilt weiter), und (b) ein Patch ohne Morph lässt sich weiter in älteren Programmen öffnen.
 * **Warum Format 2 und nicht nur ein Zusatzfeld:** Die Regel unten („Zusätze steigen nicht“) setzt voraus, dass ein älteres Programm das Feld **ohne Klangänderung** ignorieren kann. Ein Patch mit Morph klänge in einem 1.0-Programm anders (der Knoten fehlt), und beim Speichern ginge er verloren. Darum liest ein 1.0-Programm Format 2 als „neuer als ich“ (`SQN-F010`, nichts wird geladen). Die Datenschutzregel in Abschnitt 7 schützt dann die Bytes.
 * **Migration 2 → 3 (neu in 1.2.0, Paket 11):** Version 3 ist Version 2 **plus Effekt-Einstellungen** in `settings`. Die Migration ändert **nichts**, sie hebt nur die Nummer. Jeder Patch der Versionen 1 und 2 lädt unverändert; die Effekte sind aus, der Klang ist bitgleich.
 * **Format 3 nur bei Effekten:** SQN schreibt Version 3 genau dann, wenn **irgendeine** der 19 Effekt-Einstellungen vom Standard abweicht (auch ein Regler bei ausgeschaltetem Effekt). Sonst bleibt es bei 1 oder 2. **Warum:** Ein Programm ohne Effekte würde den Hall weglassen und ihn beim Speichern verlieren; darum liest es Format 3 als „neuer als ich“ (`SQN-F010`). Alle Werks-Presets haben die Effekte aus und bleiben Byte für Byte gleich.
+* **Migration 3 → 4 (neu in 1.3.0):** Version 4 ist Version 3 **plus `blocks`**. Die Migration ändert **nichts**.
+* **Format 4 nur bei Bausteinen:** SQN schreibt Version 4 genau dann, wenn eine Slot-Formel einen Baustein aufruft, dessen Kopie im Patch steckt. Ein älteres Programm kennt den Aufruf nicht und würde die Kopie beim Speichern verlieren; darum lehnt es die Datei mit `SQN-F010` ab.
 * **Neue `languageVersion`:** Fehler `SQN-F011`.
 * **Wann steigt `formatVersion`?** Nur bei einer Änderung, die alte Programme falsch lesen würden (Feld umbenannt, Bedeutung geändert, Pflichtfeld neu) **oder die ein älteres Programm nicht ohne Klangänderung ignorieren kann** (Morph, XY, seit 1.1.0). **Zusätze**, die den Klang nicht ändern (neues optionales Feld wie Meta, neue Einstellung mit Standardwert), steigen **nicht**: ältere Programme ignorieren sie mit Warnung.
-* **Archiv:** `core/tests/patch-archive/v1/` enthält die ersten Version-1-Dateien samt `manifest.txt` (Dateiname und Render-Hash). Der Test lädt **jede** Datei dort. Dateien werden nie gelöscht oder geändert; eine neue Format-Version bekommt einen Ordner `v2/` und ändert `v1/` nicht. `v2/` enthält mit 1.1.0 die ersten Morph- und XY-Dateien samt `manifest.txt`; `v3/` enthält mit 1.2.0 einen Kick mit allen drei Effekten (`effects-all-on.sqnpatch`); der Test lädt `v1/`, `v2/` **und** `v3/` und prüft den Render-Hash (er deckt nur die Stimmen ab; die Effekte prüft `sqn_effects_tests`).
+* **Archiv:** `core/tests/patch-archive/v1/` enthält die ersten Version-1-Dateien samt `manifest.txt` (Dateiname und Render-Hash). Der Test lädt **jede** Datei dort. Dateien werden nie gelöscht oder geändert; eine neue Format-Version bekommt einen Ordner `v2/` und ändert `v1/` nicht. `v2/` enthält mit 1.1.0 die ersten Morph- und XY-Dateien samt `manifest.txt`; `v3/` enthält mit 1.2.0 einen Kick mit allen drei Effekten (`effects-all-on.sqnpatch`); der Test lädt `v1/`, `v2/` **und** `v3/` und prüft den Render-Hash (er deckt nur die Stimmen ab; die Effekte prüft `sqn_effects_tests`). `v4/` enthält mit 1.3.0 einen Patch mit den drei mitgelieferten Bausteinen (`blocks.sqnpatch`).
 
 ## 6. Unbekannte Felder
 

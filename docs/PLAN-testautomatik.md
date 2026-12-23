@@ -479,3 +479,68 @@ Nicht dabei: Menüs und Auswahllisten (Popup-Fenster des Systems lassen sich im 
 ### Erstbeurteilung und was jetzt offen ist
 
 **Erstbeurteilung (Maxx, 22.12.2026):** Alle 66 Bilder passen und sind als Vergleichsbilder im Repo (etwa 7,5 MB, von Maxx freigegeben). Ablauf für neue oder geänderte Bilder: `cmake --build build/product --target gallery`, Seite öffnen, beurteilen, „Ergebnis kopieren“, in eine Datei, `accept.py --from-markdown`, Bilder in den Zweig committen.
+
+## Stand: Oberflächenlücken aus der Durchsicht (22.12.2026)
+
+Eine Durchsicht hat die Protokollzeilen („Erwartet“) mit den Tests verglichen, die sie laut `SQN_COVERS` belegen. Hier stehen die Zeilen an der Oberfläche (Zweig `test/ui-gaps`); die Audio- und Effektzeilen laufen getrennt. Die Spalten „Ergebnis“ und „Notiz“ der Protokolle sind unverändert.
+
+| Zeile | Neu geprüft |
+| --- | --- |
+| P1-9.1–9.4 | Speichern und Laden ab der Datei, die der Dialog liefert: Inhalt lesbar, Endung, geladener Patch klingt wie gespeichert, ein Rückgängig bringt Kick; kaputte, halbe, zu große und fehlende Datei melden sich im Editor, der Patch bleibt; ein gescheitertes Schreiben (Ordner gesperrt, „Platte voll“) lässt die alte Datei stehen (nur macOS/Linux). |
+| P1-3.5–3.7 | Roter Unterstrich: Zeichenbereich und gezeichnete Linie, nach der Korrektur weg. |
+| P2-2.1 | Tooltips (Kopfzeile, Regler, Macro) wechseln sofort in beiden offenen Editoren. |
+| P2-3.7 | Morph-Regler und XY-Punkt folgen den Host-Parametern; ein Sprung der Automation macht keinen Sprung im Audio. |
+| P2-6.15 | Standardordner `Sine Qua Non` im Musikordner (nur gelesen) und Dateiname `SQN <Datum> <Zeit>.wav`. |
+| P2-6.16 | Menüeintrag, Übernehmen des gewählten Ordners, nächste Aufnahme dorthin, abgebrochener Dialog, Knopf in den Einstellungen. |
+| P2-7.14 | Ein Zug ist **genau** ein Rückgängig-Schritt; Enden und ganzer Balken auch mit Mausereignissen. |
+| P2-9.12 | Die gezogene Größe wird von selbst gespeichert (Timer und Schließen); ein Anpassen an den Bildschirm nicht. |
+| P2-9.13 | App-Fenster: Position und Größe über Schließen und Öffnen, und zurück auf den Bildschirm, wenn der Monitor fehlt. |
+| P2-10.9 | Mit einem Host bei 60 und 200 BPM steht der Punkt nach gleich vielen Sekunden an derselben Stelle. |
+| P2-10.19 | Neue Galerie-Gruppe `ended-note` (5 deutsche, 1 englisches Bild): fertige Linie und Ende-Marke. |
+| P2-9.14 | Galerie-Gruppe `small-200` um Hilfe, Vervollständigung, Vorlagenwahl und App (Leiste, Klaviatur) erweitert. |
+| P2-10.21 | Kennung aus `SQN_COVERS` genommen: „gut einstellbar“ und „lesbar“ beurteilt Maxx. Die Prüfungen bleiben. |
+
+**Gefundene Fehler (behoben):** (1) Lief das Speichern einer Patch-Datei mitten im Schreiben gegen eine volle Platte, ersetzte die abgeschnittene Datei die alte (`File::replaceWithData`). (2) Die Audio-Einstellungen der App zeigten nach „Ordner wählen“ weiter den alten Aufnahme-Ordner.
+
+**Testbar gemacht:** Laden und Speichern nehmen eine Datei entgegen, der Ordner-Dialog der Aufnahme ist austauschbar, das App-Fenster steht in `src/plugin/AppWindow.h`.
+
+**Bleibt unbewiesen:** die System-Dateidialoge selbst (auch, dass die Menüeinträge sie öffnen), Beenden und Neustart der echten App (`SqnStandaloneApp` ruft das Speichern auf), Automation durch Live selbst (Live-Skript), Aussehen und Lesbarkeit der neuen Bilder, bis Maxx sie beurteilt hat.
+
+### Bewusst zurückgestellt (Gewicht „klein“)
+
+Wird miterledigt, wenn an der Stelle gearbeitet wird.
+
+| Zeile | Noch nicht bewiesen |
+| --- | --- |
+| P2-6.8 | Der Knopf „Halten“ folgt der Leertaste (nur der Zustand dahinter geprüft). |
+| P1-1.4b | Text der Größen-Einblendung beim Ziehen wird nie gelesen. |
+| P2-10.12 | Wort „Ende“ und abgedunkelte fertige Spur: nur Werte geprüft (das Bild zu 10.19 zeigt beides jetzt, ohne Marker für 10.12). |
+| P2-10.5 | „Bleibt nach Neustart“: gespeicherter Wert wird nicht neu eingelesen. |
+| P2-8.2 | Cursor steht in der Formel des angeklickten Slots. |
+| P2-8.4 | „Klang ändert sich“ nach dem Verbinden: kein Audio. |
+| P2-8.5 | Genau ein Rückgängig bringt das gelöschte Kabel zurück. |
+| P2-8.7 | Auswahlbox „Tonhöhenquelle“ der Slot-Zeile folgt. |
+| P2-8.10 | „Leertaste halten und ziehen“ über den echten Tastaturzustand. |
+| P2-8.13 | Im Galerie-Bild ist kein Knoten gewählt (Streifen in Industrial). |
+| P2-4.10 | Folge Osc → Shaper → Amp und Ausgangstext je Rolle. |
+| P2-4.11 | Begründung für „keine“ im Note-Index-Slot. |
+| P2-4.9 | Überschriften „Eingänge“ und „Ausgang“. |
+| P2-5.2 | Auswahl per Klick statt per `setSelectedId`. |
+| P2-6.2 | Der Knopf zu den Einstellungen wird nie gedrückt. |
+| P2-6.7 | Oktav-Anzeige und Knopf „Computertastatur“. |
+| P2-6.9 | Klang folgt dem Mod-Schieber. |
+| P2-6.13 | Nach dem Löschen der Zuordnung bewegt kein CC mehr das Macro. |
+| P2-6.19 | Vorlagenwahl nach Sprachwechsel neu öffnen. |
+| P2-6.22 | Statuszeile nach Panik; Stille schon ab 40 ms. |
+| P2-7.15 | „Automation ändert den Klang nicht“ bei Effekten im Audio. |
+| P2-7.18 | Hz-Anzeige stimmt mit dem Klang; MIDI-Learn; feste Endwerte. |
+| P2-9.4 | Die genannten Auflösungen einzeln. |
+| P2-10.4 | „Heller je lauter“ und wieder normal ohne Ton. |
+| P2-10.8 | Fenster während einer gehaltenen Note schließen und öffnen. |
+| P2-10.10a | Klang folgt beim Ziehen. |
+| P2-10.10b | Farbe der zweiten Linie. |
+| P2-10.18 | Tooltip über der Kurve: `||` lässt den fehlenden Haupttext durch. |
+| P2-10.22 | Griffe während des Abdunkelns ziehbar. |
+| P2-11.1 | „Formel bleibt“ beim Ausschalten. |
+| P1-6.1–6.2 | Weicher Stimmenklau mit diesem Patch. |
+| P1-7.5–7.7 | Polyphonie 1 und 32 mit Akkord. |

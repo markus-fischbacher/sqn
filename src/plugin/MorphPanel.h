@@ -15,6 +15,7 @@ public:
     void refresh();
     void setFromPoint (juce::Point<float>);  // component coordinates; y grows upwards in the value (top = 1)
     juce::Point<float> pointForValue (float x, float y) const;
+    juce::Point<float> value() const { return { x, y }; }  // tests: where the dot is
     bool hasTargets = false;
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;

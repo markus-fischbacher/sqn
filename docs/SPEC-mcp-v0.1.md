@@ -1,0 +1,435 @@
+# Spezifikation MCP-Server v0.1
+
+**Status: Freigegeben von Maxx am 23.12.2026.** Phase 4. Nichts davon ist gebaut. Die Entscheidungen stehen in Abschnitt 11 (O1, O2, …).
+
+**Stand der Protokollrecherche:** MCP-Revision **2026-07-28** (laut [Versionsseite](https://modelcontextprotocol.io/specification/versioning) „current“), gelesen am 23.12.2026.
+
+**Zum Namen:** Wir sagen einfach **MCP** (entschieden O1). Wo die Version technisch zählt, steht das Datum der Revision, 2026-07-28. **Warum:** MCP-Revisionen heißen nach ihrem Datum, eine Spezifikation mit einer Versionsnummer im Namen gibt es nicht. Die Nachrichten selbst sind JSON-RPC 2.0.
+
+## 1. Ziel und Nicht-Ziele
+
+**Ziel:** Ein externer KI-Client liest Patches, ändert sie und prüft das Ergebnis, mit Messwerten und auf Wunsch mit einer Probe zum Anhören (Abschnitt 5.2). Er nutzt dafür dieselben Befehle wie die Oberfläche. **Warum:** Prüfung, Undo und Redo gibt es dann nur einmal.
+
+**Nicht-Ziele:**
+
+- Kein KI-Code, kein API-Key und keine ausgehende Netzwerkverbindung im Synth. **Warum:** Projektregel; der Synth sendet nichts.
+- Kein Zugriff von anderen Rechnern. Kein Tunnel.
+- Keine Fernbedienung der DAW (Transport, Speichern, Spuren).
+- Keine Noten an die Live-Ausgabe. **Warum:** Ein Client soll nie überraschend Ton erzeugen.
+- Nie Ton aus der Live-Ausgabe an den Client, keine Aufnahme. **Warum:** Dort kann Dein Spiel liegen. Ton gibt es nur als eigene Probe-Wiedergabe des Patches.
+- Kein Dateisystem-Werkzeug. Die einzige Datei, die ein Client entstehen lassen kann, ist ein neues Preset (`save_preset`).
+
+## 2. Transport und Lebenszyklus
+
+### 2.1 Protokoll
+
+Streamable HTTP, ein Endpunkt `/mcp`, nur `POST` ([Transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)). Die Revision ist zustandslos: keine Sitzung, kein `initialize` ([Änderungen](https://modelcontextprotocol.io/specification/2026-07-28/changelog)).
+
+| Pflicht | Inhalt |
+| --- | --- |
+| Methoden | `server/discover`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `resources/templates/list` |
+| In jeder Anfrage | `_meta` mit Protokollversion und `clientCapabilities`, sonst 400 mit `-32602` |
+| Header | `MCP-Protocol-Version`, `Mcp-Method`, bei Werkzeugen und Ressourcen `Mcp-Name`. Weicht ein Header vom Inhalt ab: 400 mit `-32020` |
+| Fremde Version | 400 mit `-32022` und der Liste der unterstützten Versionen |
+| Unbekannte Methode | 404 mit `-32601` |
+| `GET`, `DELETE` | 405 |
+| In jedem Ergebnis | `resultType`; bei `discover`, Listen und `resources/read` zusätzlich `ttlMs` und `cacheScope` |
+
+Der Server antwortet immer mit einem einzelnen JSON-Objekt. Er bietet keine Änderungsmeldungen an (`subscriptions/listen`). **Warum:** Der Plan sagt „kein Push“, und offene Datenströme kosten Verbindungen und Threads. Wie man diese Methode korrekt ablehnt (404 oder leere Bestätigung und schließen), prüfen wir zu Beginn mit Inspector und Ziel-Clients (entschieden O2).
+
+Ältere Clients sprechen Revisionen mit `initialize` (bis 2025-11-25). Wir bedienen sie zunächst nicht; erst, wenn ein Ziel-Client es braucht (entschieden O3). Claude Code spricht 2026-07-28 ([Doku](https://code.claude.com/docs/en/mcp)). Der Inspector steht ab Werk auf „legacy“ ([Protocol eras](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/protocol-eras)): Der Gate-Test muss ihn auf `modern` stellen.
+
+Manche Clients starten lokale Server nur über stdio. Dann braucht es eine Brücke zwischen stdio und HTTP. Wir bauen keine eigene: Den Bedarf prüfen wir zu Beginn, eine fremde nennen wir höchstens in der Anleitung (entschieden O4).
+
+### 2.2 Adresse und Port
+
+- Gebunden wird nur an `127.0.0.1`, nie an `0.0.0.0`. **Warum:** Sonst wäre der Synth im WLAN erreichbar. `::1` (IPv6) gibt es nicht (entschieden O5): weniger Angriffsfläche, und die Adresse schreiben wir selbst vor.
+- Ein Server pro DAW-Prozess (entschieden im Plan). Er hält die Instanzliste.
+- Port: fester Wunschport 47800, bei Belegung der nächste freie (entschieden O6). **Warum fest:** Im Client steht eine Adresse, die morgen noch stimmen soll. Die Socket-Probe in Phase 0 lief ab 47800 in Live und Logic ohne Firewall-Dialog.
+- Die Oberfläche zeigt immer den Port, der wirklich benutzt wird.
+- Ein zweiter Prozess (zweite DAW, Standalone-App, Host mit Plugins in eigenen Prozessen) hat einen eigenen Server und Port. VST3 und AU sind getrennte Binärdateien und haben im selben Prozess je einen Server (entschieden O7). Kein Server leitet an einen anderen weiter.
+
+### 2.3 Lebenszyklus
+
+| Fall | Verhalten | Warum |
+| --- | --- | --- |
+| Plugin-Scan | Kein Port, kein Thread | Sonst öffnet jeder Scan einen Port |
+| Schalter aus (Standard) | Kein Port, kein Thread | Was nicht läuft, ist nicht angreifbar |
+| Schalter an | Server startet beim ersten Zeitgeber-Lauf einer Instanz, nicht im Konstruktor | Der Start des Plugins bleibt schnell |
+| Instanz entsteht | Meldet sich mit neuer zufälliger `instance_id` an; sie wird nicht gespeichert | Eine duplizierte Spur hätte sonst dieselbe Kennung |
+| Instanz wird gelöscht | Meldet sich zuerst ab. Wartende Aufträge enden mit `SQN-M005` | Kein Zugriff auf freigegebenen Speicher |
+| Letzte Instanz weg / Projekt zu | Port schließen, Threads beenden und abwarten, bevor die Binärdatei entladen wird | Ein laufender Thread in entladenem Code stürzt die DAW ab |
+| Port belegt | Nächster Port, Hinweis in den Einstellungen; findet sich keiner, bleibt der Server aus und sagt es | Nie still scheitern |
+| Offline-Bounce | Lesen ja, Schreiben `SQN-M009` (entschieden O8) | Eine Änderung mitten im Bounce landet in der Datei |
+| Standalone-App | Gleicher Server, genau eine Instanz | Ein Verhalten, ein Testweg |
+
+Die Instanzliste steht zusätzlich als Datei im Nutzerordner (Plan): Prozess, Port, Instanzen, nie das Token. Einträge toter Prozesse werden beim Start entfernt.
+
+## 3. Sicherheit
+
+Der Server läuft im Prozess der DAW mit Deinen Rechten. Er ist die einzige Verbindung des Plugins nach außen. Grundlage: [Sicherheitshinweise](https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices) und Security-Review im Plan.
+
+### 3.1 Anmeldung
+
+Die MCP-Autorisierung (OAuth 2.1) ist **optional**. HTTP-Server *sollen* sie nutzen; Client und Server *dürfen* auch ein eigenes Verfahren vereinbaren ([Authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization), [Overview](https://modelcontextprotocol.io/specification/2026-07-28/basic#auth)). Damit ist die offene Frage aus dem Plan beantwortet: Ein festes Token ist erlaubt. Wir weichen bewusst von der „sollte“-Regel ab. **Warum:** Ein OAuth-Server im Plugin wäre viel Angriffsfläche ohne Nutzen auf einem Rechner.
+
+- `Authorization: Bearer <Token>` in jeder Anfrage, auch bei `server/discover`. Sonst 401 ohne Inhalt.
+- Mindestens 128 Bit aus dem Zufallsgenerator des Betriebssystems, eines pro Installation.
+- Datei im Nutzerordner, nur für Dich lesbar. Nie in Logs, Adressen, Patches, Projekten oder im Repository.
+- Vergleich in konstanter Zeit. **Warum:** Die Antwortzeit verrät sonst, wie viele Zeichen stimmen.
+- Knopf „Token erneuern“: Das alte gilt sofort nicht mehr, in allen Prozessen.
+
+### 3.2 Prüfungen vor jeder Verarbeitung (in dieser Reihenfolge)
+
+1. Größe von Kopfzeilen und Körper.
+2. `Host` ist genau `127.0.0.1:<Port>` oder `localhost:<Port>`, sonst 403.
+3. `Origin` vorhanden: 403. Fehlt er, geht es weiter. Die Spezifikation verlangt 403 bei ungültigem `Origin`. **Warum so streng:** Unsere Clients sind keine Webseiten; wir kennen keinen gültigen. So scheitert DNS-Rebinding.
+4. Token.
+5. Erst jetzt wird JSON gelesen, mit dem strengen Leser des Kerns (`sqn/json.h`).
+
+Keine CORS-Header, `OPTIONS` wird abgelehnt.
+
+### 3.3 Grenzen (Startwerte, werden gemessen, entschieden O9)
+
+| Grenze | Wert |
+| --- | --- |
+| Kopfzeilen / Körper einer Anfrage | 16 KiB / 2 MiB (ein Patch darf 1 MiB groß sein, als JSON-Text wächst er) |
+| Körper einer Antwort mit Ton | höchstens 1,5 MiB (Rechnung in 5.2) |
+| Gleichzeitige Verbindungen | 4 |
+| Anfragen / davon Änderungen | 20 pro s / 5 pro s |
+| Lesen einer Anfrage / Warten auf Message-Thread | 5 s / 2 s |
+| Render | 1 gleichzeitig, höchstens 4 s Ton, höchstens 10 s Rechenzeit |
+| Befehle in einer Gruppe | 1024, Tiefe 4 (`kMaxBatchCommands`, `kMaxBatchDepth`) |
+| Preset speichern | höchstens 1 pro s, Datei höchstens 1 MiB, Ordner höchstens 2000 Dateien |
+
+### 3.4 Was ein Client nie kann
+
+- Dateien oder Pfade lesen oder nennen. **Warum:** kein Path Traversal möglich, wenn es keinen Pfad gibt.
+- Eine vorhandene Datei überschreiben, umbenennen oder löschen. `save_preset` legt nur Neues an.
+- Programme starten, ins Netz gehen.
+- Token, MCP-Schalter, Bestätigungsmodus oder den Schalter „Ton an die KI senden“ ändern.
+- Den Limiter ändern (entschieden O10). **Achtung:** `limiter` und `limiter_ceiling_db` sind normale Patch-Einstellungen, `SetSetting` und `SetPatch` würden beides annehmen. Der Server braucht eine eigene Sperre:
+  - `set_setting` und `set_effect` lehnen beide mit `SQN-M011` ab.
+  - `load_patch` und `load_preset` laden den Patch, behalten aber **Deine** Limiter-Einstellungen. Das Ergebnis enthält die Warnung `SQN-M014`.
+- Den Ton der Live-Ausgabe bekommen.
+- Das Rechenbudget sprengen oder Audio-Werte am NaN-Schutz vorbeischieben (gleicher Prüfer, gleiche Kostenregel).
+
+### 3.5 Prompt-Injection
+
+Texte aus Dateien landen beim KI-Client und können Anweisungen enthalten: Patch-Name, `meta` (Autor, Beschreibung, Lizenz, Tags), Slot-, Regler- und Macro-Namen und **Formeltexte**. Eine fehlerhafte Formel wird gespeichert, wie sie ist. Sie kann beliebigen Text enthalten. Auch Fehlermeldungen zitieren daraus. Dasselbe gilt für Namen aus Deinem Preset-Ordner, für Baustein-Dateien und für den Spurnamen vom Host.
+
+- Diese Texte stehen nur in benannten Feldern unter `structuredContent`, unter `untrusted`. Nie in Werkzeugbeschreibungen, `instructions` oder Hinweistexten.
+- Längen begrenzen, Steuerzeichen und unsichtbare Unicode-Zeichen entfernen oder maskieren.
+- Das gilt auch in der Gegenrichtung: Text, den die KI schreibt (Namen, Beschreibung), wird begrenzt und gesäubert, bevor er in Patch oder Datei landet (5.3).
+- MCP hat keine verbindliche Markierung „unvertraut“. Ein Feldname schützt nicht. Der echte Schutz ist: wenige Werkzeuge, alle Änderungen geprüft, sichtbar, rückgängig zu machen, Bestätigung.
+- `clientInfo` ist eine Selbstauskunft. Anzeigen ja, Rechte daran knüpfen nein.
+
+### 3.6 Robustheit
+
+Keine Ausnahme verlässt einen Server-Thread. Ein Schreiben auf eine geschlossene Verbindung darf den Prozess nicht beenden (Mac: `SIGPIPE` abschalten). Parser und HTTP-Schicht werden gefuzzt, mit AddressSanitizer und UndefinedBehaviorSanitizer.
+
+## 4. Threading
+
+| Thread | Aufgabe | Regel |
+| --- | --- | --- |
+| Audio | wie bisher | Der Server ruft `Synth` nie auf. Änderungen kommen nur über `Session` und `PatchExchange` |
+| Server | Verbindungen, HTTP, Prüfungen, JSON, Antwort | Fasst `Session` nie an |
+| Message | führt Aufträge aus, einziger Zugriff auf `Session` | Wartet nie auf einen Server-Thread |
+| Arbeit | Render, Trockenlauf, Würfel | Arbeitet nur auf Kopien |
+| Preset-Bibliothek | liest und schreibt Preset-Dateien (`SPEC-presetverwaltung`, Abschnitt 9) | Fasst `Session` nie an |
+
+**Auftrag:** Der Server-Thread stellt einen Auftrag in eine Warteschlange und wartet höchstens 2 s. Der Message-Thread holt ihn ab. Beide Seiten „beanspruchen“ den Auftrag atomar: Läuft die Zeit ab, wird er verworfen und **nie später ausgeführt** (`SQN-M007`). Hat die Ausführung schon begonnen, wartet der Server auf das Ergebnis. **Warum:** Sonst meldet er einen Fehler, und die Änderung passiert trotzdem. Ein modaler Dialog oder ein beschäftigter Host führt so zu einer klaren Meldung statt zu einem Hänger.
+
+Beim Abbau wartet der Message-Thread nie auf einen Server-Thread, der auf ihn wartet (Verklemmung). Zuerst werden alle Aufträge abgesagt.
+
+**Vorbild:** `src/plugin/DevMailbox.cpp` zeigt „nur der Message-Thread, aus dem Zeitgeber, atomar beansprucht“. Für Sicherheit ist es kein Vorbild (kein Token, keine Prüfungen, nur Entwickler-Build).
+
+**Weg in die Session:**
+
+- Änderungen laufen über `SqnProcessor::execute()`, damit der Host Gesten sieht. Mehrere Befehle einer Anfrage werden ein `Batch`: alles oder nichts, ein Undo-Schritt.
+- Zieht gerade jemand an einem Regler (`Session::inGesture()`), wird Schreiben mit `SQN-M009` abgelehnt. **Warum:** Sonst verschmilzt die KI-Änderung mit Deinem Undo-Schritt.
+- Ein Patch wird mit `parsePatch` und `makeSetPatch` geladen, wie in `SqnEditor::loadFile`. **Nicht** mit `Session::loadFromBytes`: das löscht den Verlauf.
+
+**Revisionsnummer:** Jedes Ändern nennt `revision`. Passt sie nicht: `SQN-M006` mit der aktuellen Nummer. Aber `Session::revision()` zählt auch Host-Automation (`executeFromHost`). Bei laufender Automation wäre jede Änderung ein Konflikt. Der Server bekommt deshalb eine eigene Nummer im Kern, die Host-Werte nicht zählt (entschieden O11). `SPEC-wuerfel` braucht denselben Zähler. Zusammen mit `instance_id` und Revision ist jede Anfrage in sich vollständig.
+
+## 5. Werkzeuge
+
+Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas ändert oder speichert, zusätzlich `revision`. Ohne `instance_id` gehen `list_instances`, `get_reference`, `list_presets`, `list_blocks` und `get_block`. Änderungen antworten mit `{revision, changed, problems[], warnings[]}`; `problems` kommt aus `Session::status()`. Regler heißen wie in Formeln (`k1`, `m1`), intern zählt der Befehl ab 0. Slots werden mit `SlotId` angesprochen, nie mit Position. Die Liste ist sortiert und immer gleich (Vorgabe der [Tools-Seite](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Lesende Werkzeuge tragen den Hinweis `readOnlyHint`; er ist nur ein Hinweis und kein Schutz.
+
+| Name | Eingabe | Ergebnis | Vorhandener Befehl / Funktion | Fehler |
+| --- | --- | --- | --- | --- |
+| `list_instances` | – | Kennung, Anzeigename, Revision | neu (Instanzliste) | – |
+| `get_patch` | `if_revision?` | Patch-JSON, Revision oder „unverändert“ | `serializePatch(Session::document())` | M005 |
+| `get_status` | – | Fehler je Slot, Kosten, Stimmen | `Session::status()` | M005 |
+| `validate_formula` | `slot`, `text` | Fehler mit Position, Warnungen; ändert nichts | Trockenlauf: `Session` ohne Exchange auf einer Kopie, `makeFormulaEdit`; `boundConstantWarnings` | P, C001, C013 |
+| `set_formula` | `slot`, `text` | Änderung; eine fehlerhafte Formel wird abgelehnt (O12) | Trockenlauf, dann `makeFormulaEdit` (`SetFormula` + `RebindConstants`) | P, C001, C007, C013, C024 |
+| `edit_slots` | Liste: hinzufügen, entfernen, verschieben, Rolle, Name, Option | Änderung | `AddSlot`, `RemoveSlot`, `MoveSlot`, `SetRole`, `SetSlotName`, `SetSlotOption` | C001–C009, C021, C027, P027–P031 |
+| `set_knob` | Liste: `knob`, `value?`, `default?`, `range?`, `name?` | Änderung | `SetParam`, `SetParamDefault`, `SetParamRange`, `RenameParam` | C008–C012, C022 |
+| `set_macro` | `macro`, `value?`, `name?`, `bind?`/`unbind?` | Änderung | `SetParam`, `RenameParam`, `BindMacro`, `UnbindMacro` | C008–C012 |
+| `set_constant_binding` | `slot`, `ordinal`, `knob` oder `id` | Änderung | `BindConstant`, `UnbindConstant` | C014–C017 |
+| `set_setting` | `name`, `value` (Namen aus `settingInfo`) | Änderung | `SetSetting`, `SetPatchName` | C010, C011, M011 |
+| `set_effect` | Effekt-Regler, `value?`, Macro-Bindung | Änderung | `SetSetting`, `BindEffectMacro`, `UnbindEffectMacro` | C011, M011 |
+| `set_morph` | Knoten oder XY-Pad, Position | Änderung | `SetMorph`, `SetXy`, `SetParam` | C025, C026, P036–P039 |
+| `list_blocks` | `role?`, `category?` | Bausteine: `id`, Version, Namen, Tooltip, Rollen, Herkunft; dazu Ladefehler | `BlockLibrary`: `list`, `diagnostics` | B |
+| `get_block` | `id` | die ganze geprüfte Definition | `BlockLibrary`: `get` | M016 |
+| `insert_block` | `slot`, `id`, `update_versions?` | Änderung (ein Undo-Schritt) | `BlockLibrary`: `makeInsertCommand` | M016, M017, C, P |
+| `roll_dice` | `mode` (`new` oder `mutate`), `type` (`kick`, `bass`, `arp`, `pad`), `strength` 0–100, `seed?` | Änderung, dazu Seed-Code und Zahl der Versuche | `Dice`: `roll`, dann `SetPatch` | D001–D005, M009 |
+| `undo` | – | Änderung | `Session` Rückgängig, nur eigene Schritte (O16) | M015 |
+| `list_presets` | `category?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
+| `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |
+| `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
+| `save_preset` | `name`, `category?`, `tags?`, `description?` | gespeicherter Name | `PresetLibrary`, `serializePatch` | R001–R004, R008, M009 |
+| `get_proposal` | `proposal_id` | wartet, übernommen, abgelehnt oder verfallen | neu (Abschnitt 7) | M005, M008 |
+| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `include_audio?` (Standard `false`) | Messwerte immer, Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
+| `get_reference` | `name?` | Referenzeintrag oder Liste | `functions.json` | M013 |
+
+**Messwerte (entschieden O14):** Spitze, True Peak, LUFS, RMS, DC, Zahl der NaN/Inf-Werte. Das gibt es in `render_lib.h` schon und kommt in Version 1. Helligkeit und Attack (Plan) kommen später. Gerendert wird mit eigenem `Synth` auf einer Kopie, außerhalb von Audio- und Message-Thread.
+
+**Bausteine.** Der Server nutzt genau die vier Aufrufe aus `SPEC-bausteine`, Abschnitt 11, und nennt Bausteine nur über die `id`. Alles Weitere folgt Abschnitt 6 dort: freie Regler, Namen in der Sprache Deiner Oberfläche, alles als ein Schritt. Steckt im Patch eine andere Version desselben Bausteins, fragt die Oberfläche „Alle Aufrufe umstellen?“. Ohne `update_versions: true` lehnt der Server deshalb ab (`SQN-M017`).
+
+**Würfel.** Der Server ruft dieselbe Funktion wie die Knöpfe (`SPEC-wuerfel`, Abschnitt 15). Sie läuft auf dem Arbeits-Thread und darf länger als die 2 s aus Abschnitt 4 dauern; erst das fertige Ergebnis geht als Auftrag an den Message-Thread. Sperren, Sicherheitsnetz, Verlauf und die Regeln zum Verwerfen gelten unverändert: Hast Du inzwischen etwas geändert, verfällt der Wurf (`SQN-M006`). Ein Klick von Dir hat Vorrang (`SQN-M009`). Sperren setzt oder löst der Server nicht.
+
+**Presets laden.** `id` ist der Schlüssel aus der Liste (`factory:<id>`, `user:<Dateiname>`, dazu die Vorlagen und ganzen Klänge). Der Server vergleicht ihn mit der gelesenen Liste und baut daraus nie einen Pfad. Namen, Tags, Beschreibungen und Schlüssel Deiner eigenen Presets stehen unter `untrusted`. Bei `load_preset` und `load_patch` bleibt der Master-Regler stehen (V16 in `SPEC-presetverwaltung`; für `load_patch` entschieden von Maxx am 23.12.2026, anders als bei „Patch-Datei laden“ von Hand). **Warum:** Sonst könnte es durch die KI plötzlich lauter werden. Beide lassen den Limiter, wie er ist (3.4). `load_patch` lehnt außerdem einen Patch mit fehlerhafter Formel ab (O12, die KI soll keinen kaputten Stand hinterlassen).
+
+**Ganzer Patch wechselt.** Bei `load_patch`, `load_preset`, `roll_dice` und dem `undo` davon gilt die Regel für gehaltene Noten (`SPEC-presetverwaltung`, 9.1): Gehaltene Tasten starten mit dem neuen Klang neu.
+
+**Rückgängig (entschieden O16).** `undo` nimmt genau den obersten Schritt im Verlauf zurück, und nur, wenn er „Von MCP“ ist. Sonst `SQN-M015`. **Warum:** Die KI nimmt nie Deine Arbeit zurück. Ein Wiederholen-Werkzeug gibt es nicht. Gespeicherte Presets bleiben, Rückgängig betrifft nie Dateien.
+
+Knotenlagen (`SetNodePos`) bietet der Server nicht an, sie ändern den Klang nicht. `list_blocks`, `get_block`, `insert_block`, `roll_dice`, `list_presets` mit eigenen Presets und `save_preset` brauchen Teile aus Phase 3 (Baustein-Bibliothek, Würfel, Preset-Bibliothek), die noch nicht gebaut sind.
+
+**Warnungen statt stiller Wirkungslosigkeit:** Ein gebundener Regler ignoriert seinen Wert; ein automatisierter Regler wird vom Host überschrieben. Das Ergebnis sagt es.
+
+### 5.1 Fehler
+
+Zwei Arten ([Tools, Error Handling](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#error-handling)):
+
+- **Protokollfehler** (JSON-RPC): kaputte Anfrage, unbekanntes Werkzeug.
+- **Werkzeugfehler** (`isError: true`): alles, was das Modell beheben kann. Mit `{id, message, hint, position?}`, Text englisch.
+
+`P`, `C`, `F`, `B`, `D`, `R` sind die Kennungen der anderen Kataloge (`SQN-…`). Neu ist `M` (in der Formelsprache reserviert), eigene Datei `core/errors/errors_mcp.json`, Zahlen ab 7000 (heute belegt oder verplant: 3000 Themes, 4000 Bausteine, 5000 Würfel, 6000 Presets; beim Bauen prüfen). Jede Kennung braucht Text (DE/EN) und Hilfeseite:
+
+| ID | Bedeutung | HTTP |
+| --- | --- | --- |
+| M001 | Token fehlt oder falsch | 401 |
+| M002 | `Origin` oder `Host` abgelehnt | 403 |
+| M003 | Anfrage zu groß | 413 |
+| M004 | zu viele Anfragen | 429 |
+| M005 | Instanz unbekannt oder geschlossen | 200 |
+| M006 | Revision veraltet | 200 |
+| M007 | Plugin antwortet nicht (Message-Thread beschäftigt) | 200 |
+| M008 | von Dir abgelehnt oder Vorschlag verfallen | 200 |
+| M009 | gerade nicht möglich (Geste, Offline-Bounce, Render oder Wurf läuft) | 200 |
+| M010 | Preset unbekannt | 200 |
+| M011 | diese Einstellung darf MCP nicht ändern | 200 |
+| M012 | Render-Grenze überschritten | 200 |
+| M013 | Referenzeintrag unbekannt | 200 |
+| M014 | Warnung: Limiter-Einstellungen des Patches nicht übernommen, Deine gelten | 200 |
+| M015 | nichts zurückzunehmen: der oberste Schritt ist nicht von MCP | 200 |
+| M016 | Baustein unbekannt | 200 |
+| M017 | im Patch steckt eine andere Version dieses Bausteins | 200 |
+| M018 | Warnung: Ton nicht mitgeschickt, „Ton an die KI senden“ ist aus | 200 |
+
+M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
+
+### 5.2 `render_preview`: Messwerte und Ton (entschieden O13)
+
+**Entschieden:** Die KI darf neben den Messwerten auch den Ton der Probe-Wiedergabe bekommen. Grund (Maxx): Neuere Modelle können hören.
+
+**Was gerendert wird.** Nur der Patch der Instanz, offline, auf einer Kopie, nie die Live-Ausgabe. Eine einzelne Note, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Gerendert wird der Stand im Plugin, nie ein noch wartender Vorschlag.
+
+**Parameter,** alle freiwillig (Standardwerte sind Startwerte):
+
+| Name | Bereich | Standard |
+| --- | --- | --- |
+| `note` | MIDI 0 bis 127 | 48 (C3) |
+| `velocity` | 1 bis 127 | 100 |
+| `hold_seconds` | 0,05 bis 4 | 3 |
+| `include_audio` | Ja oder Nein | Nein |
+
+**Warum die Note wählbar ist:** Ein Kick gehört eine Oktave tiefer geprüft als ein Lead, und ein kurzer Schlag klingt anders als eine gehaltene Fläche. In Deiner DAW erklingt dabei nichts. Das Ergebnis nennt die benutzten Werte. Die Messwerte kommen **immer** und sind für sich vollständig.
+
+**So kommt der Ton zurück** ([Tools-Seite, Tool Result und Audio Content](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#audio-content), Typ `AudioContent` im [Schema](https://modelcontextprotocol.io/specification/2026-07-28/schema)):
+
+```json
+{
+  "resultType": "complete",
+  "content": [
+    {"type": "text", "text": "{\"measurements\": {…}, \"audio\": {…}}"},
+    {"type": "audio", "data": "<base64>", "mimeType": "audio/wav", "annotations": {"audience": ["assistant"]}}
+  ],
+  "structuredContent": {"measurements": {…}, "note": 48, "velocity": 100, "hold_seconds": 3.0, "audio": {"requested": true, "included": true, "channels": 2, "seconds": 4.0}}
+}
+```
+
+- Der Ton ist ein Eintrag in `content`: `type` `audio`, `data` base64, `mimeType` `audio/wav`. `annotations` sind freiwillig.
+- Die Messwerte stehen in `structuredContent`. Die Seite sagt, ein Werkzeug **sollte** dasselbe JSON zusätzlich als Text liefern; das tun wir. Mit `outputSchema` **muss** das Ergebnis dazu passen.
+- Der Ton steht **nicht** auch in `structuredContent`. Er wäre sonst doppelt so groß.
+
+**Format: WAV, PCM 16 Bit, 48 kHz.**
+
+| Wahl | Grund |
+| --- | --- |
+| WAV | verlustfrei, braucht keine fremde Kodier-Bibliothek. `audio/wav` ist das Beispiel der Spezifikation |
+| 16 Bit | reicht zum Beurteilen; ein Drittel kleiner als 24 Bit. Werte über Vollaussteuerung werden abgeschnitten (nur möglich, wenn Dein Limiter aus ist), die Messwerte zeigen die echte Spitze |
+| 48 kHz | die Rate der Probe-Wiedergabe, kein Umrechnen |
+| Stereo, wenn nötig | Breite durch Unison und Effekte gehört zum Klang. Sind beide Kanäle Sample für Sample gleich, wird Mono geschickt: halbe Größe, nichts geht verloren |
+
+**Größe bei 4 s:**
+
+| Fall | WAV-Datei | als base64 (mal 4/3) |
+| --- | --- | --- |
+| Stereo | 48 000 × 4 s × 2 Kanäle × 2 Byte + 44 = 768 044 Byte | 1 024 060 Zeichen, knapp 1 MiB |
+| Mono | 384 044 Byte | 512 060 Zeichen, etwa 500 KiB |
+
+Das passt in die 4-s-Grenze aus 3.3 und in die Antwort-Grenze von 1,5 MiB. Die 2 MiB für den Körper gelten für Anfragen und sind nicht berührt.
+
+**Clients und Modelle ohne Hören.** Die Revision 2026-07-28 hat keine Angabe, mit der ein Client sagt, dass er Ton versteht (`ClientCapabilities` im [Schema](https://modelcontextprotocol.io/specification/2026-07-28/schema) kennt keine), und das Schema sagt: Anbieter können unterschiedliche Audio-Typen unterstützen. Der Server kann es also nicht wissen. Deshalb ist der Ton aus, bis die Anfrage ihn verlangt, und alles Wichtige steht auch ohne ihn im Ergebnis. Die Werkzeugbeschreibung sagt: groß, nur anfordern, wenn Du hören kannst.
+
+**Keine Datei.** Die WAV entsteht nur im Speicher und wird nach der Antwort verworfen. Der Server schreibt nichts auf die Platte, nennt keinen Pfad und hebt nichts auf. Was der Client mit der Antwort macht, bestimmt er selbst.
+
+**Datenschutz und Schalter.** Mit Ton geht der Klang Deines Patches an den Anbieter Deines KI-Programms.
+
+**(entschieden, Maxx, 23.12.2026)** Ein eigener Schalter **„Ton an die KI senden“**, neben „KI-Zugriff“, Standard **aus**, gleiche Geltung (je Installation), mit dem Hinweis: „Die KI bekommt eine 4-Sekunden-Probe Deines Klangs. Dein KI-Programm schickt sie an seinen Anbieter.“ Verlangt eine Anfrage Ton, während der Schalter aus ist, kommt **kein Fehler**, sondern die Messwerte plus `audio.included: false`, `reason` und die Warnung `SQN-M018`. **Warum:** O13 erlaubt Ton grundsätzlich; ob er an den Anbieter geht, ist eine eigene Wahl zum Datenschutz.
+
+### 5.3 `save_preset` (entschieden O15)
+
+Die KI darf den aktuellen Patch als **neues** Preset in Deiner Bibliothek speichern. Sie überschreibt, benennt und löscht nie etwas und nennt nie einen Pfad. Es gelten die Regeln aus `SPEC-presetverwaltung-v0.1.md`, Abschnitte 3, 4, 7 und 9.
+
+| Punkt | Regel |
+| --- | --- |
+| Ziel | immer Dein Ordner `Presets/`, der Dateiname ist der Name plus `.sqnpatch` |
+| Name | 1 bis 64 Zeichen; keine `/ \ :`, keine Steuerzeichen oder unsichtbaren Zeichen, nicht mit `_` oder `.` am Anfang. Sonst `SQN-R003`; der Name wird nie still verändert |
+| Name vergeben | Über Werk und Eigene, ohne Groß/Klein und Unicode-Schreibweise (V12). **Es wird nichts gespeichert**: `SQN-R004` mit dem nächsten freien Vorschlag („Bass 2“). Die KI ruft mit einem neuen Namen erneut auf |
+| Kategorie | eine der acht Kennungen. Sie ersetzt vorhandene Kategorie-Tags. Ohne Angabe bleiben die Tags, wie sie sind |
+| Tags | nur Kennungen aus der festen Liste, höchstens 16 |
+| Beschreibung | Englisch, höchstens 1024 Zeichen; Steuerzeichen (außer Zeilenumbruch) und unsichtbare Zeichen werden entfernt. Ohne Angabe bleibt die vorhandene |
+| Autor und Lizenz | nicht setzbar; sie kommen aus dem geladenen Patch (V14) |
+| Schreiben | atomar über eine versteckte Zwischendatei; der letzte Schritt ersetzt nie eine vorhandene Datei, auch wenn sie gerade erst entstanden ist |
+| Grenzen | Datei höchstens 1 MiB; liegen schon 2000 Dateien im Ordner, lehnt MCP ab (`SQN-R008`), weil die neue Datei sonst unsichtbar bliebe. Schreibfehler: `SQN-R001`, `SQN-R002` |
+| Instanz | bleibt unverändert: kein neuer Name im Patch, kein Undo-Schritt, keine neue Revision |
+
+**Mit Bestätigungsmodus** wird auch das Speichern ein Vorschlag: Du siehst Name, Kategorie, Tags und Beschreibung, erst „Übernehmen“ schreibt die Datei. Der Name wird dann noch einmal geprüft. Hat sich der Patch inzwischen geändert, verfällt der Vorschlag. **Warum:** Eine Datei nimmt Rückgängig nicht zurück, das Löschen bleibt Deine Sache. Ohne Bestätigungsmodus wird sofort gespeichert und im Aktivitätsprotokoll vermerkt. Während eines Offline-Bounce gilt `save_preset` als Schreiben (`SQN-M009`).
+
+## 6. Ressourcen
+
+| URI | Inhalt | Quelle |
+| --- | --- | --- |
+| `sqn://reference` | Index aller Funktionen, Eingänge, Konstanten | `core/reference/functions.json` |
+| `sqn://reference/{name}` | ein Eintrag mit Signatur, Rollen, Einheit, Bereich, Beispiel | ebd. |
+| `sqn://roles` | was die Zahl je Rolle bedeutet | `role_outputs` |
+| `sqn://errors/{id}` | Bedeutung und Abhilfe | `core/errors/*.json` |
+
+Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_reference` zusätzlich. Unbekannte URI: `-32602`. Die URIs sind feste Namen, kein Dateizugriff. Patches und Presets sind keine Ressourcen (sie enthalten fremde Texte und ändern sich). Auch der Ton aus `render_preview` ist keine: Er steht nur in der einen Antwort, ohne URI.
+
+## 7. Was Du als Nutzer siehst
+
+- **Schalter „KI-Zugriff“** in den Einstellungen, Standard aus, mit Datenschutzhinweis (der KI-Client sendet Patch-Inhalte an seinen Anbieter). Er gilt global, je Installation (entschieden O17), und steht nie im Patch oder Projekt. **Warum:** Ein fremdes Projekt darf den Server nicht einschalten.
+- **Schalter „Ton an die KI senden“** daneben, Standard aus (entschieden, Maxx, 23.12.2026), siehe 5.2.
+- **„Verbindung einrichten“:** Schritt für Schritt, Adresse und Token zum Kopieren.
+- **Anzeige** in der Kopfzeile: aus = nichts, an = klein, leuchtet bei Aktivität. Geänderte Knoten und Regler blinken kurz.
+- **Aktivitätsprotokoll:** Zeit, Client-Name, Werkzeug, Ergebnis. Auch abgelehnte Anfragen, gespeicherte Presets und ob Ton mitgeschickt wurde. Nur im Speicher, ohne Token.
+- **Anzeigename der Instanz** (entschieden O19): Spurname vom Host, sonst Patch-Name. Den Spurnamen holt der Code noch nicht ab.
+- **Bestätigungsmodus** (entschieden O18): **Standard an.** Ausschalten kannst nur Du, und nur im Plugin. Eine Änderung wird ein **Vorschlag**. Das Werkzeug antwortet sofort mit `proposal_id` und „wartet“; der Client fragt mit `get_proposal` nach. **Warum:** Die Anfrage darf nicht minutenlang offen bleiben. Übernehmen geht nur im Plugin. Hat sich die Revision inzwischen geändert, verfällt der Vorschlag. Das gilt für alles, was ändert oder speichert, auch `undo`, `roll_dice` (der fertige Wurf wartet) und `save_preset`.
+- **Undo:** Jede Anfrage ist ein Schritt „Von MCP“. Der Verlauf kennt heute keine Beschriftung (`Session::Entry`), das muss ergänzt werden. Eine KI-Änderung leert wie jede Änderung den Wiederholen-Stapel.
+
+Alle Texte der Oberfläche kommen aus der Texttabelle, deutsch und englisch.
+
+## 8. Texte aus einer Quelle
+
+| Text | Quelle | Erzeugung |
+| --- | --- | --- |
+| Referenz, `get_reference` | `functions.json` | `core/tools/gen_reference.py` erweitern: heute fehlen `what` und `range` im erzeugten Katalog |
+| Fehlertexte, `hint` | `core/errors/*.json` plus neue Datei `errors_mcp.json` | `gen_errors.py` |
+| Einstellungen: Bereich, Standard | `settingInfo()` | zur Laufzeit ins `inputSchema` |
+| Werkzeugbeschreibungen (englisch: Einheiten, Bereiche, Beispiel, Fehler-IDs) | neu: eine Datei `core/reference/mcp_tools.json` | derselbe Generatorweg |
+
+CI prüft: jedes Werkzeug hat Beschreibung, Schema, Beispiel; jede genannte ID existiert; jedes Beispiel besteht die eigene Prüfung. Schemas sind JSON Schema 2020-12 ohne externe `$ref`.
+
+## 9. Tests
+
+**Gate Phase 4 (Plan):** Protokolltest mit dem offiziellen Inspector (Ära `modern`); falsches Token; falscher `Origin`; zu große Anfrage; Zugriff auf geschlossene Instanz; zwei Instanzen ohne Vermischung.
+
+**Dazu:**
+
+- Falscher `Host`, fehlendes Token, abweichende Header, fremde Version, kaputtes und tief verschachteltes JSON, langsame Anfrage, fünfte Verbindung, Rate-Limit.
+- Instanz während eines Auftrags löschen; Projekt während eines Renders schließen; letzte Instanz entladen.
+- Blockierter Message-Thread: Fehler nach Ablauf, **keine** späte Ausführung.
+- Zwei Clients, gleiche Revision: der zweite bekommt M006. Laufende Automation: **kein** M006.
+- Master: `load_patch` und `load_preset` ändern ihn nicht.
+- Limiter: `set_setting` abgelehnt; `load_patch` und `load_preset` laden, Deine Limiter-Einstellungen bleiben, M014 steht im Ergebnis.
+- `render_preview`: ohne `include_audio` kein Ton; mit Ton bei Schalter aus nur Messwerte und M018; bei Schalter an gültige WAV (16 Bit, 48 kHz, 4 s), Mono bei gleichen Kanälen, Antwort unter 1,5 MiB, keine neue Datei auf der Platte; gleicher Patch mit gleichen Angaben zweimal gibt gleiche Bytes; Note, Anschlag und Dauer außerhalb des Bereichs werden abgelehnt; Regler-Drehen und Spielen während des Renders ändern nichts am Ton.
+- `save_preset`: vergebener Name (auch nur anders groß geschrieben) speichert nichts; keine Aktion ändert eine vorhandene Datei; Pfadzeichen abgelehnt; Datei entsteht gleichzeitig von außen; voller Ordner; Vorschlag abgelehnt schreibt nichts.
+- `undo`: nur bei einem MCP-Schritt oben; nach Deiner Änderung M015.
+- Würfel und Bausteine: gleiche Ergebnisse wie über die Oberfläche; abweichende Baustein-Version ohne `update_versions` abgelehnt.
+- Fehlerhafte Formel über `set_formula` und `load_patch`: abgelehnt, nichts ändert sich.
+- Kein Werkzeug nimmt Pfade an. Token steht in keinem Protokoll.
+- Injection-Texte in Namen und Formeln kommen nur unter `untrusted` an.
+- Schalter aus und Plugin-Scan: kein offener Port.
+- Belegter Port; zwei Prozesse gleichzeitig.
+- RealtimeSanitizer: Audio-Thread bleibt frei von Locks und Allokationen unter Anfragelast.
+- Fuzzing von HTTP- und JSON-RPC-Schicht; OWASP-Checkliste vor dem Release.
+
+Tests laufen ohne DAW gegen den Server mit einer `Session`; dazu Handprüfung in Live, am Phasenende in Logic.
+
+## 10. Schnittstelle zu den anderen Specs
+
+Alle genannten Specs sind freigegeben. MCP nutzt sie und legt dort nichts Neues fest.
+
+| Spec | Was MCP nutzt |
+| --- | --- |
+| `SPEC-bausteine-v0.1.md` | die vier Aufrufe `list`, `get`, `makeInsertCommand`, `diagnostics` (Abschnitt 11 dort); Bausteine nur über die `id`; Texte aus eigenen Dateien unvertraut |
+| `SPEC-wuerfel-v0.1.md` | die Würfel-Funktion (Abschnitt 15 dort), Sperren, Sicherheitsnetz, Verlauf, Fehler `SQN-D` |
+| `SPEC-presetverwaltung-v0.1.md` | Preset-Bibliothek, Namen, Kategorien und Tags, Grenzen, atomares Schreiben, Fehler `SQN-R`, Regel für gehaltene Noten (9.1), Master bleibt (V16) |
+| `SPEC-formelsprache-v2.0.md` | neue Funktionen kommen über `functions.json` von selbst in Referenz und Werkzeugtexte; Rauschen ist je Note reproduzierbar |
+
+## 11. Entscheidungen (Maxx, 23.12.2026)
+
+Maxx hat alle 20 Fragen am 23.12.2026 entschieden. Wo nichts anderes steht, gilt die Empfehlung des Entwurfs. Die Spalte „Möglichkeiten“ zeigt, was zur Wahl stand.
+
+| Nr. | Frage | Möglichkeiten | Entschieden | Grund |
+| --- | --- | --- | --- | --- |
+| O1 | Wie nennen wir es? | Versionsnummer im Namen / „MCP (2026-07-28)“ | **abweichend:** einfach „MCP“ | Kurz; die Revision steht dort, wo sie technisch zählt |
+| O2 | `subscriptions/listen` | 404 / leere Bestätigung und schließen | zu Beginn mit Inspector und Clients prüfen | Die Basis-Seite verlangt die Nachrichtenmuster, wir wollen keinen Strom |
+| O3 | Ältere Revisionen | nur 2026-07-28 / zusätzlich 2025-11-25 | nur neu; alt erst, wenn ein Ziel-Client es braucht | Zweiter Protokollweg heißt doppelte Tests |
+| O4 | stdio-Clients | keine / eigene Brücke / fremde Brücke nennen | Bedarf zu Beginn prüfen, fremde nur nennen | Eigene Brücke ist ein zweites Programm zum Pflegen |
+| O5 | `::1` | nur IPv4 / beide | nur `127.0.0.1` | Weniger Fläche; wir schreiben die Adresse selbst vor |
+| O6 | Port | dynamisch / fest mit Ausweichen | fest mit Ausweichen (47800) | Client-Konfiguration bleibt gültig |
+| O7 | Mehrere Prozesse | je eigener Server / ein Hauptserver leitet weiter / Brücke liest Instanzliste | je eigener Server | Einfach; Weiterleiten ist neue Angriffsfläche |
+| O8 | Schreiben beim Offline-Bounce | ablehnen / erlauben | ablehnen | Bounce bleibt reproduzierbar |
+| O9 | Grenzwerte | Tabelle 3.3 / andere | Tabelle, dann messen | Ungemessene Startwerte |
+| O10 | Darf die KI den Limiter verändern? | ganze Anfrage ablehnen / still anheben / Deine Werte behalten | Deine Werte behalten und warnen | Preset-Laden bleibt möglich, Schutz bleibt |
+| O11 | Konflikt-Nummer | `revision()` / eigene Nummer ohne Host-Werte | eigene Nummer im Kern | Sonst unbenutzbar bei Automation |
+| O12 | Formel mit Fehler | speichern wie im Editor / ablehnen | ablehnen (vorher Trockenlauf) | Die KI soll keinen kaputten Stand und keinen freien Text hinterlassen |
+| O13 | Bekommt die KI den Ton selbst? | nur Messwerte / auch WAV | **abweichend:** auch Ton, auf Wunsch der Anfrage (5.2) | Neuere Modelle können hören |
+| O14 | Messung in Version 1 | vorhandene Werte / auch Helligkeit und Attack / erst später | vorhandene Werte | Der Code existiert |
+| O15 | Preset speichern | weglassen / in die Nutzer-Bibliothek | **abweichend:** ja, nur unter neuem Namen (5.3) | Die Preset-Verwaltung ist entschieden; nichts Vorhandenes kann verloren gehen |
+| O16 | Undo-Werkzeug | keines / nur eigene Schritte | nur, wenn der oberste Schritt von MCP ist | Nie Deine Arbeit zurücknehmen |
+| O17 | Geltung des Schalters „KI-Zugriff“ | global / je Instanz / global mit Ausschluss je Instanz | global, je Installation | Der Server ist pro Prozess; einfach zu verstehen |
+| O18 | Jede Änderung bestätigen? | an / aus | an; nur Du kannst es im Plugin abschalten | Du siehst jede Änderung vorher |
+| O19 | Anzeigename der Instanz | Patch-Name / Spurname vom Host / Nummer | Spurname, sonst Patch-Name | So findest Du „Kick“ |
+| O20 | C++-Bibliothek | fremde / eigene HTTP-Schicht | eigene, Lizenzprüfung bleibt | Eine kurze Suche fand keine C++-Bibliothek, die 2026-07-28 nennt |
+
+## 12. Widersprüche im Plan und Ungeprüftes
+
+**Widersprüche und Lücken:**
+
+- „Nur 127.0.0.1“ (MCP-Abschnitt) gegen „127.0.0.1 und ::1“ (Security-Review). **Erledigt** (O5): nur IPv4, in `PLAN.md` vermerkt.
+- „Port wird dynamisch vergeben“ (Host-Review) gegen „Ports ab 47800“ (Probe). **Erledigt** (O6), in `PLAN.md` vermerkt.
+- Messwert-Analyse war „spätere Ausbaustufe“. **Erledigt** (O14): die vorhandenen Werte in Version 1, Helligkeit und Attack später. In `PLAN.md` vermerkt.
+- „Preset speichern“ und „würfeln“ hatten keine Grundlage. **Erledigt** (O15, Specs der Preset-Verwaltung und des Würfels), in `PLAN.md` vermerkt.
+- Bestätigungsmodus stand als „Zu entscheiden“. **Erledigt** (O18), in `PLAN.md` vermerkt.
+- „Die KI kann den Limiter nicht aushebeln“ stimmt für die Befehlsschicht allein nicht. **Geregelt** (O10, 3.4): Der Server braucht eine eigene Sperre.
+- „Seit Revision n geändert“: Die Session führt kein Änderungsprotokoll. Es bleibt bei `if_revision` („hat sich etwas geändert?“).
+- „Von MCP“ im Verlauf: Beschriftungen fehlen in `Session` und müssen ergänzt werden.
+
+**Bei der Freigabe entschieden (Maxx, 23.12.2026):** eigener Schalter „Ton an die KI senden“, Standard aus (5.2); der Master-Regler bleibt auch bei `load_patch` stehen (5).
+
+**Ungeprüft:**
+
+- Ob einzelne KI-Programme Audio aus einem Werkzeugergebnis an ihr Modell weitergeben, ignorieren oder als sehr langen Text zählen (dann könnte eine Probe ihre Grenze für Antworten sprengen).
+- Verhalten einzelner Clients bei 401 ohne OAuth-Angaben und bei statischem Token (außer Claude Code, das laut Doku eigene Header erlaubt).
+- Ob Claude Desktop lokale HTTP-Server direkt anbindet; Fundstellen Dritter sagen nein.
+- Ob der Inspector einen `Origin`-Header an unseren Server schickt.
+- Ob Logic das AU in einem eigenen Prozess lädt und was das für „ein Server pro Prozess“ heißt.
+- Trockenlauf und Render außerhalb des Message-Threads: ob der Kern dafür frei von gemeinsamem Zustand ist.
+- Windows: Dateirechte für das Token, Firewall (Windows ist zurückgestellt).

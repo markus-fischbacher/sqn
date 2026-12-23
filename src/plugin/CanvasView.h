@@ -29,7 +29,9 @@ public:
     void lookAndFeelChanged() override { applyTheme(); repaint(); }
     void visibilityChanged() override { updateTimer(); }
     void parentHierarchyChanged() override { updateTimer(); }
-    void mouseDown (const juce::MouseEvent& e) override { press (e.position, juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey)); }
+    void mouseDown (const juce::MouseEvent& e) override { press (e.position, spaceDown()); }
+    // Is the space bar physically down (Space + drag pans): the real state of the machine; tests replace it.
+    std::function<bool()> spaceDown = [] { return juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey); };
     void mouseDrag (const juce::MouseEvent& e) override { dragTo (e.position); }
     void mouseUp (const juce::MouseEvent& e) override { release (e.position); }
     void mouseMove (const juce::MouseEvent& e) override { hover (e.position); }

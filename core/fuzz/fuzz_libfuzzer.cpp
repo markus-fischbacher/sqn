@@ -5,7 +5,8 @@
 //                      and oversampling, the rest of the line is the formula.
 //                      With bit 0 of the config byte set, the patch is played with a random event script instead (voice modes,
 //                      notes, bend, host info, block sizes, setters), seeded from the input bytes.
-//   bits 6-7 = 3:      payload is the bytes of a patch file (.sqnpatch, JSON), loaded like a user file.
+//   bits 6-7 = 3:      payload is the bytes of a patch file (.sqnpatch, JSON), loaded like a user file. With bit 0 of the
+//                      config byte set it is a block file (.sqnblock) instead, loaded and inserted.
 // Every invariant violation aborts, so libFuzzer saves the input.
 #include <cstddef>
 #include <cstdint>
@@ -44,7 +45,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         return 0;
     }
     if ((cfg >> 6) == 3) {
-        checkPatchFile(rep, st, r, payload, true);
+        if (cfg & 1) checkBlockFile(rep, st, r, payload, true);
+        else checkPatchFile(rep, st, r, payload, true);
         return 0;
     }
     PatchDef def;

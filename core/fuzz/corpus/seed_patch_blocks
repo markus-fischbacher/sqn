@@ -1,0 +1,42 @@
+À{
+  "format": "sqn-patch",
+  "formatVersion": 4,
+  "languageVersion": 1,
+  "name": "",
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 0,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 4, "role": "pitch", "formula": "waterdrop(k3)"},
+    {"id": 1, "role": "amp", "formula": "heartbeat(k1, k2) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 2, "role": "osc", "formula": "sin(tau * ph)", "pitchSource": 4},
+    {"id": 3, "role": "shaper", "formula": "softclip(x, k4)"}
+  ],
+  "blocks": {
+    "heartbeat": {"version": 1, "params": ["rate", "width"], "formula": "gauss(wrapdist(t * rate, 0.1), width) + 0.7 * gauss(wrapdist(t * rate, 0.32), width * 1.2)", "maxFrequencyHz": 400, "roles": ["amp"]},
+    "softclip": {"version": 1, "params": ["input", "drive"], "formula": "tanh(drive * input) / tanh(drive)", "maxFrequencyHz": 20000, "roles": ["shaper"]},
+    "waterdrop": {"version": 1, "params": ["rise"], "formula": "12 * log2(1 + rise * t)", "maxFrequencyHz": 20, "roles": ["pitch"]}
+  },
+  "knobs": {
+    "k1": {"value": 1.25, "default": 1.25, "min": 0, "max": 4, "name": "Beats/s"},
+    "k2": {"value": 0.035, "default": 0.035, "min": 0.005, "max": 0.2, "name": "Pulse width"},
+    "k3": {"value": 6, "default": 6, "min": 0, "max": 40, "name": "Rise speed"},
+    "k4": {"value": 6, "default": 6, "min": 0.1, "max": 30, "name": "Drive"}
+  },
+  "macros": {},
+  "bindings": []
+}

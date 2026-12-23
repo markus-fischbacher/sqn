@@ -441,6 +441,12 @@ struct Applier {
         d = std::move(next);
         return true;
     }
+    bool operator()(const SetBlocks& c) {
+        inverse = SetBlocks{d.blocks};
+        d.blocks = c.blocks;
+        std::sort(d.blocks.begin(), d.blocks.end(), [](const BlockCopy& a, const BlockCopy& b) { return a.id < b.id; });
+        return true;  // validateDocument checks them
+    }
     bool operator()(const SetMorph& c) {
         if (c.index < 0 || c.index >= kNumMorphs) return fail(ErrorId::CmdParamIndex, {std::to_string(c.index + 1)});
         inverse = SetMorph{c.index, d.morphs[static_cast<size_t>(c.index)]};
@@ -573,6 +579,7 @@ struct Mask {
     uint32_t operator()(const UnbindEffectMacro&) const { return ChangeEffects; }
     uint32_t operator()(const ReplaceSlots&) const { return ChangeSlots | ChangeBindings; }
     uint32_t operator()(const SetPatch&) const { return ChangeAll; }
+    uint32_t operator()(const SetBlocks&) const { return ChangeSlots; }
     uint32_t operator()(const SetMorph&) const { return ChangeNodes; }
     uint32_t operator()(const SetXy&) const { return ChangeNodes; }
     uint32_t operator()(const SetNodePos&) const { return ChangeLayout; }

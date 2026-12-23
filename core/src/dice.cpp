@@ -267,6 +267,10 @@ DiceCandidate diceCandidate(const Document& start, const DiceRequest& request, i
     DiceCandidate out;
     if (q.mode == DiceMode::New) dice::buildNew(start, q, rng, out);
     else dice::mutate(start, q, rng, out);
+    // Block copies that no formula calls any more go, as in a file (undo brings them back with the old patch).
+    std::vector<BlockCopy> used;
+    for (const BlockCopy* b : usedBlocks(out.doc)) used.push_back(*b);
+    out.doc.blocks = std::move(used);
     return out;
 }
 

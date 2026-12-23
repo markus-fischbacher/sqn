@@ -1,0 +1,81 @@
+{
+  "_comment": "Error IDs of the block loader (core/include/sqn/blocks.h, docs/SPEC-bausteine-v0.1.md). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. SQN-B007 is a warning (the block is still offered). Errors when using a block are SQN-P and SQN-C. Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
+  "prefix": "SQN-B",
+  "id_offset": 4000,
+  "next_free": 9,
+  "retired": [],
+  "errors": [
+    {
+      "id": 1, "name": "b_file_unreadable", "params": ["file"],
+      "title": {"de": "Baustein-Datei nicht lesbar", "en": "Block file unreadable"},
+      "message": {"de": "Die Baustein-Datei {file} lässt sich nicht lesen", "en": "The block file {file} cannot be read"},
+      "was": {"de": "Die Datei ist kein gültiges JSON, sie enthält kein Objekt, sie ist größer als 64 KB oder sie lässt sich nicht öffnen.", "en": "The file is not valid JSON, does not contain an object, is larger than 64 KB, or cannot be opened."},
+      "wo": {"de": "Der Baustein wird nicht angeboten. Die Datei wird nie verändert.", "en": "The block is not offered. The file is never changed."},
+      "tun": {"de": "Prüfe die Datei mit einem Editor. Ein Komma, eine Klammer oder ein Anführungszeichen fehlt oder ist zu viel.", "en": "Check the file with an editor. A comma, bracket or quotation mark is missing or extra."},
+      "example": {"gen": "block_not_json", "text": {"de": "Eine Datei mit einem Komma zu viel", "en": "A file with one comma too many"}, "args": ["example.sqnblock"]}
+    },
+    {
+      "id": 2, "name": "b_format_unknown", "params": ["file", "found"],
+      "title": {"de": "Baustein-Format unbekannt", "en": "Block format unknown"},
+      "message": {"de": "Die Datei {file} ist kein Baustein dieser Version ({found})", "en": "The file {file} is not a block of this version ({found})"},
+      "was": {"de": "`format` ist nicht `sqn-block`, oder `formatVersion` oder `languageVersion` ist neuer, als diese Version von SQN kennt.", "en": "`format` is not `sqn-block`, or `formatVersion` or `languageVersion` is newer than this version of SQN knows."},
+      "wo": {"de": "Der Baustein wird nicht angeboten. Die Datei wird nie verändert.", "en": "The block is not offered. The file is never changed."},
+      "tun": {"de": "Aktualisiere SQN oder korrigiere das Feld.", "en": "Update SQN or correct the field."},
+      "example": {"gen": "block_format", "text": {"de": "`\"formatVersion\": 2`", "en": "`\"formatVersion\": 2`"}, "args": ["example.sqnblock", "formatVersion 2"]}
+    },
+    {
+      "id": 3, "name": "b_field_invalid", "params": ["file", "field"],
+      "title": {"de": "Feld fehlt oder hat den falschen Typ", "en": "Field missing or of the wrong type"},
+      "message": {"de": "In {file} fehlt das Feld {field} oder es ist ungültig", "en": "In {file} the field {field} is missing or invalid"},
+      "was": {"de": "Ein Pflichtfeld fehlt, hat den falschen Typ oder einen Wert außerhalb der Grenzen (zum Beispiel eine unbekannte Kategorie oder Rolle).", "en": "A required field is missing, has the wrong type, or a value outside its limits (for example an unknown category or role)."},
+      "wo": {"de": "Der Baustein wird nicht angeboten. Die Datei wird nie verändert.", "en": "The block is not offered. The file is never changed."},
+      "tun": {"de": "Ergänze oder korrigiere das genannte Feld.", "en": "Add or correct the named field."},
+      "example": {"gen": "block_no_formula", "text": {"de": "Ein Baustein ohne `formula`", "en": "A block without `formula`"}, "args": ["example.sqnblock", "formula"]}
+    },
+    {
+      "id": 4, "name": "b_id_invalid", "params": ["file", "id"],
+      "title": {"de": "Name des Bausteins ungültig", "en": "Block id invalid"},
+      "message": {"de": "Der Name {id} in {file} ist ungültig, schon vergeben oder ein Wort der Sprache", "en": "The id {id} in {file} is invalid, already taken or a word of the language"},
+      "was": {"de": "Die `id` ist der Funktionsname in der Formel: Kleinbuchstaben, Ziffern und `_`, beginnt mit einem Buchstaben, 2 bis 24 Zeichen, kein Name der Sprache. Gibt es die `id` schon, gewinnt der mitgelieferte Baustein, sonst die erste Datei nach Namen.", "en": "The `id` is the function name in the formula: lower-case letters, digits and `_`, starts with a letter, 2 to 24 characters, no name of the language. If the `id` exists already, the built-in block wins, otherwise the first file by name."},
+      "wo": {"de": "Der Baustein wird nicht angeboten. Die Datei wird nie verändert.", "en": "The block is not offered. The file is never changed."},
+      "tun": {"de": "Wähle eine andere `id`.", "en": "Choose another `id`."},
+      "example": {"gen": "block_id_reserved", "text": {"de": "`\"id\": \"sin\"`", "en": "`\"id\": \"sin\"`"}, "args": ["example.sqnblock", "sin"]}
+    },
+    {
+      "id": 5, "name": "b_param_invalid", "params": ["file", "field"],
+      "title": {"de": "Angaben zu einem Argument ungültig", "en": "Argument description invalid"},
+      "message": {"de": "In {file} ist {field} ungültig", "en": "In {file} {field} is invalid"},
+      "was": {"de": "Bei einem Argument stimmt etwas nicht: Name, Art, Bereich (`min` kleiner `max`, `default` dazwischen, Betrag höchstens 1000000), Regler-Name (höchstens 14 Zeichen) oder Ersatzsignal. Höchstens 8 Argumente.", "en": "Something is wrong with an argument: id, type, range (`min` below `max`, `default` in between, magnitude at most 1000000), knob name (at most 14 characters) or fallback signal. At most 8 arguments."},
+      "wo": {"de": "Der Baustein wird nicht angeboten. Die Datei wird nie verändert.", "en": "The block is not offered. The file is never changed."},
+      "tun": {"de": "Korrigiere die genannte Angabe.", "en": "Correct the named entry."},
+      "example": {"gen": "block_bad_range", "text": {"de": "`min` 5, `max` 1", "en": "`min` 5, `max` 1"}, "args": ["example.sqnblock", "params[0]"]}
+    },
+    {
+      "id": 6, "name": "b_formula_invalid", "params": ["file", "field", "code"],
+      "title": {"de": "Formel im Baustein fehlerhaft", "en": "Formula inside the block has an error"},
+      "message": {"de": "In {file} hat {field} einen Fehler ({code})", "en": "In {file} {field} has an error ({code})"},
+      "was": {"de": "`formula`, `insert` oder `preview` lässt sich nicht übersetzen oder liest Verbotenes (Regler, Macros, andere Slots, Morph-Knoten, das XY-Pad oder `x` in `formula`). Ein Baustein ruft keinen Baustein auf.", "en": "`formula`, `insert` or `preview` does not compile, or reads something forbidden (knobs, macros, other slots, morph nodes, the XY pad, or `x` in `formula`). A block does not call a block."},
+      "wo": {"de": "Der Baustein wird nicht angeboten. Die Datei wird nie verändert.", "en": "The block is not offered. The file is never changed."},
+      "tun": {"de": "Schlage die genannte ID nach und korrigiere die Formel.", "en": "Look up the named ID and correct the formula."},
+      "example": {"gen": "block_bad_formula", "text": {"de": "`formula` liest `k1`", "en": "`formula` reads `k1`"}, "args": ["example.sqnblock", "formula", "SQN-P014"]}
+    },
+    {
+      "id": 7, "name": "b_unknown_field", "params": ["file", "field"],
+      "title": {"de": "Unbekanntes Feld im Baustein", "en": "Unknown field in the block"},
+      "message": {"de": "In {file} wird das unbekannte Feld {field} ignoriert", "en": "In {file} the unknown field {field} is ignored"},
+      "was": {"de": "Das Feld kennt SQN nicht, vielleicht ein Tippfehler. Das ist eine Warnung.", "en": "SQN does not know the field, maybe a typo. This is a warning."},
+      "wo": {"de": "Der Baustein wird trotzdem angeboten.", "en": "The block is offered anyway."},
+      "tun": {"de": "Prüfe den Namen des Feldes oder entferne es.", "en": "Check the name of the field or remove it."},
+      "example": {"gen": "block_unknown_field", "text": {"de": "Ein Feld `colour`", "en": "A field `colour`"}, "args": ["example.sqnblock", "colour"]}
+    },
+    {
+      "id": 8, "name": "b_tooltip_invalid", "params": ["file", "field"],
+      "title": {"de": "Tooltip fehlt oder ist zu lang", "en": "Tooltip missing or too long"},
+      "message": {"de": "In {file} fehlt {field} in einer Sprache oder ist zu lang", "en": "In {file} {field} is missing in a language or too long"},
+      "was": {"de": "Jeder Baustein und jeder Regler-Eingang braucht einen Satz auf Deutsch und Englisch, höchstens 120 Zeichen.", "en": "Every block and every knob argument needs one sentence in German and English, at most 120 characters."},
+      "wo": {"de": "Der Baustein wird nicht angeboten. Die Datei wird nie verändert.", "en": "The block is not offered. The file is never changed."},
+      "tun": {"de": "Ergänze beide Sprachen oder kürze den Satz.", "en": "Add both languages or shorten the sentence."},
+      "example": {"gen": "block_no_tooltip", "text": {"de": "Ein Tooltip nur auf Deutsch", "en": "A tooltip in German only"}, "args": ["example.sqnblock", "tooltip"]}
+    }
+  ]
+}

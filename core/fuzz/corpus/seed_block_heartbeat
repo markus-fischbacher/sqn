@@ -1,0 +1,19 @@
+�{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "heartbeat", "version": 1,
+  "name": {"de": "Herzschlag", "en": "Heartbeat"},
+  "tooltip": {"de": "Zwei weiche Pulse wie ein Herz, der zweite etwas leiser.", "en": "Two soft pulses like a heart, the second a bit quieter."},
+  "category": "template",
+  "roles": ["amp"],
+  "params": [
+    {"id": "rate", "type": "knob", "name": {"de": "Schläge/s", "en": "Beats/s"},
+     "tooltip": {"de": "Wie oft das Herz pro Sekunde schlägt.", "en": "How often the heart beats per second."}, "min": 0, "max": 4, "default": 1.25},
+    {"id": "width", "type": "knob", "name": {"de": "Pulsbreite", "en": "Pulse width"},
+     "tooltip": {"de": "Schmal klingt hart, breit klingt weich.", "en": "Narrow sounds hard, wide sounds soft."}, "min": 0.005, "max": 0.2, "default": 0.035}
+  ],
+  "formula": "gauss(wrapdist(t * rate, 0.1), width) + 0.7 * gauss(wrapdist(t * rate, 0.32), width * 1.2)",
+  "maxFrequencyHz": 400,
+  "insert": {"amp": "heartbeat({rate}, {width}) * (gate + (1 - gate) * exp(-t_off * 30))"},
+  "preview": {"note": "C2", "slots": [{"role": "amp", "formula": "{call}"}, {"role": "osc", "formula": "sin(tau * ph)"}]},
+  "author": "Klirrwerk"
+}

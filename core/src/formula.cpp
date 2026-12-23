@@ -188,10 +188,28 @@ int indexedName(std::string_view name, char prefix, int maxIndex) {
     return (v >= 1 && v <= maxIndex) ? v : 0;
 }
 
+// The inputs a block formula may read (SPEC-bausteine section 4). Everything else from outside comes in as an argument.
+bool blockMayRead(std::string_view name) {
+    for (const char* n : {"t", "t_off", "gate", "beat", "beat_frac", "bar", "note", "freq", "vel", "sr", "modwheel", "ph"})
+        if (name == n) return true;
+    return false;
+}
+bool isConstantName(std::string_view name) { return name == "pi" || name == "tau" || name == "phi" || name == "e"; }
+
+const char* roleLabel(uint8_t bit) {
+    const char* const names[] = {"Osc", "Pitch", "Amp", "Filter", "Shaper", "Gate", "Note-Index"};
+    for (int i = 0; i < kBlockRoleCount; ++i)
+        if (bit == (1u << i)) return names[i];
+    return "Morph";
+}
+
 class Parser {
 public:
     Parser(const std::vector<Token>& toks, const CompileOptions& opt, std::vector<Node>& nodes)
-        : toks_(toks), opt_(opt), nodes_(nodes) {}
+        : toks_(&toks), opt_(opt), nodes_(nodes) {}
+
+    double blockMaxHz() const { return blockMaxHz_; }
+    const std::string& fastestBlock() const { return fastestBlock_; }
 
     int parse() {
         const int root = parseExpr();
@@ -205,8 +223,8 @@ public:
     }
 
 private:
-    const Token& peek() const { return toks_[pos_]; }
-    const Token& next() { return toks_[pos_++]; }
+    const Token& peek() const { return (*toks_)[pos_]; }
+    const Token& next() { return (*toks_)[pos_++]; }
 
     [[noreturn]] void fail(const Token& t, ErrorId id, std::vector<std::string> args = {}) {
         throw CompileError{makeDiag(t.pos, t.len, id, std::move(args))};
@@ -336,8 +354,87 @@ private:
         }
     }
 
+    // Random calls (noise, randstep, ...) are numbered in the order they are parsed: first the arguments, left to right in
+    // the user's text, then the calls inside the block formula, left to right. So two calls of a noisy block sound
+    // different, and an argument is one call however often the block reads it.
+    //
+    // The block formula is put in place of the call: it is parsed into the same tree, and every argument name in it points
+    // at the one tree of that argument, so each argument is computed once. All its nodes carry the position of the call, so
+    // an error inside the block marks the user's text.
+    int parseBlockCall(const Token& t, const BlockCopy& b) {
+        const std::string name(t.text);
+        auto invalid = [&](ErrorId inner) { fail(t, ErrorId::BlockCopyInvalid, {name, errorInfo(inner).code}); };
+        if (opt_.roleBit && !(b.roles & opt_.roleBit)) fail(t, ErrorId::BlockWrongRole, {name, roleLabel(opt_.roleBit)});
+        if (b.params.size() > static_cast<size_t>(kMaxBlockParams)) invalid(ErrorId::WrongArgumentCount);
+        for (size_t i = 0; i < b.params.size(); ++i) {
+            if (!isBlockName(b.params[i])) invalid(ErrorId::UnknownName);
+            for (size_t j = 0; j < i; ++j)
+                if (b.params[i] == b.params[j]) invalid(ErrorId::UnknownName);
+        }
+        if (b.formula.size() > static_cast<size_t>(kMaxSourceLength)) invalid(ErrorId::SourceTooLong);
+        const int arity = static_cast<int>(b.params.size());
+        const std::vector<std::string> countArgs = {name, std::to_string(arity)};
+
+        NestGuard g(*this, t);
+        next();  // "("
+        std::vector<int> args;
+        if (peek().kind != Tok::RParen) {
+            for (;;) {
+                if (static_cast<int>(args.size()) == arity) fail(peek(), ErrorId::WrongArgumentCount, countArgs);
+                args.push_back(parseExpr());
+                if (peek().kind != Tok::Comma) break;
+                next();
+            }
+        }
+        if (peek().kind != Tok::RParen) fail(peek(), ErrorId::MissingClosingBracket);
+        next();
+        if (static_cast<int>(args.size()) != arity) fail(t, ErrorId::WrongArgumentCount, countArgs);
+
+        const std::vector<Token>* const outerToks = toks_;
+        const size_t outerPos = pos_;
+        std::vector<Token> body;
+        try {
+            body = lex(b.formula);
+            if (body.size() == 1) throw CompileError{makeDiag(0, 1, ErrorId::FormulaEmpty)};
+            for (Token& x : body) x.pos = t.pos, x.len = t.len;
+            toks_ = &body;
+            pos_ = 0;
+            body_ = &b;
+            bodyArgs_ = &args;
+            const int root = parse();
+            toks_ = outerToks;
+            pos_ = outerPos;
+            body_ = nullptr;
+            bodyArgs_ = nullptr;
+            if (b.maxFrequencyHz > blockMaxHz_) blockMaxHz_ = b.maxFrequencyHz, fastestBlock_ = name;
+            return root;
+        } catch (const CompileError& e) {  // the error ends the whole compile: the parser state needs no repair
+            const ErrorId id = e.diag.id;
+            // FastRateOnly: noise() or pink() in the body limits the roles like `ph` does.
+            if (id == ErrorId::InputNotAllowed || id == ErrorId::NoteIndexInput || id == ErrorId::FastRateOnly)
+                throw CompileError{makeDiag(t.pos, t.len, ErrorId::BlockWrongRole, {name, roleLabel(opt_.roleBit)})};
+            if (id == ErrorId::FormulaTooManyParts || id == ErrorId::NestedTooDeep || id == ErrorId::TooManyStateful)
+                throw CompileError{makeDiag(t.pos, t.len, id, e.diag.args)};
+            throw CompileError{makeDiag(t.pos, t.len, ErrorId::BlockCopyInvalid, {name, e.diag.code})};
+        }
+    }
+
+    const BlockCopy* findBlock(std::string_view name) const {
+        if (!opt_.blocks) return nullptr;
+        for (const BlockCopy& b : *opt_.blocks)
+            if (b.id == name) return &b;
+        return nullptr;
+    }
+
     int parseName(const Token& t) {
         const std::string_view name = t.text;
+        if (body_) {
+            for (size_t i = 0; i < body_->params.size(); ++i)
+                if (name == body_->params[i]) {
+                    if (peek().kind == Tok::LParen) fail(t, ErrorId::UnknownFunction, {std::string(name)});
+                    return (*bodyArgs_)[i];
+                }
+        }
         if (const FunctionInfo* f = findFunction(name); f && f->version <= opt_.languageVersion) {
             if (!opt_.audioRate && (f->op == Op::Noise || f->op == Op::Pink)) fail(t, ErrorId::FastRateOnly, {f->name, "randstep"});
             const int call = isRandom(f->op) ? numRandom_++ : 0;  // before the arguments: left to right in the text
@@ -371,12 +468,17 @@ private:
             for (int i = 0; i < count; ++i) n.kids[n.numKids++] = args[i];
             return add(n);
         }
-        if (peek().kind == Tok::LParen) fail(t, ErrorId::UnknownFunction, {std::string(name)});
+        if (peek().kind == Tok::LParen) {
+            // No block calls another block (SPEC-bausteine F5).
+            if (const BlockCopy* b = body_ ? nullptr : findBlock(name)) return parseBlockCall(t, *b);
+            fail(t, ErrorId::UnknownFunction, {std::string(name)});
+        }
 
         Node n;
         n.pos = t.pos;
         n.len = t.len;
-        if (name == "pi" || name == "tau" || name == "phi" || name == "e") {
+        if (body_ && !isConstantName(name) && !blockMayRead(name)) fail(t, ErrorId::UnknownName, {std::string(name)});
+        if (isConstantName(name)) {
             n.kind = NodeKind::Num;
             n.value = name == "pi" ? math::kPi : (name == "tau" ? math::kTau : (name == "phi" ? 1.61803398874989484820f : 2.71828182845904523536f));
             return add(n);
@@ -435,11 +537,15 @@ private:
                 fail(t, ErrorId::SlotReadsForward, {std::to_string(opt_.slotIndex + 1), std::to_string(s)});
             return kInSlot0 + s - 1;
         }
+        if (findBlock(name)) fail(t, ErrorId::FunctionNeedsBrackets, {std::string(name)});
         fail(t, ErrorId::UnknownName, {std::string(name)});
     }
 
-
-    const std::vector<Token>& toks_;
+    const std::vector<Token>* toks_;
+    const BlockCopy* body_ = nullptr;  // set while the formula of a block is parsed
+    const std::vector<int>* bodyArgs_ = nullptr;
+    double blockMaxHz_ = 0.0;
+    std::string fastestBlock_;
     const CompileOptions& opt_;
     std::vector<Node>& nodes_;
     size_t pos_ = 0;
@@ -450,31 +556,43 @@ private:
 
 // ---------------------------------------------------------------- checks and folding
 
-int treeDepth(const std::vector<Node>& nodes, int i) {
+// The tree can share nodes (the arguments of a block call), so every walk remembers what it has seen: without that, nested
+// calls would cost exponential time. A formula without block calls is a plain tree.
+int treeDepth(const std::vector<Node>& nodes, int i, std::vector<int>& memo) {
+    if (memo[uz(i)] > 0) return memo[uz(i)];
     const Node& n = nodes[uz(i)];
     int d = 0;
     for (int k = 0; k < n.numKids; ++k) {
-        const int kd = treeDepth(nodes, n.kids[k]);
+        const int kd = treeDepth(nodes, n.kids[k], memo);
         d = kd > d ? kd : d;
     }
-    return d + 1;
+    return memo[uz(i)] = d + 1;
 }
 
-int countReachable(const std::vector<Node>& nodes, int i) {
+// How many edges point at every node reachable from `i`; returns the number of reachable nodes.
+int countUses(const std::vector<Node>& nodes, int i, std::vector<int>& uses, std::vector<char>& seen) {
+    if (seen[uz(i)]) return 0;
+    seen[uz(i)] = 1;
     const Node& n = nodes[uz(i)];
     int c = 1;
-    for (int k = 0; k < n.numKids; ++k) c += countReachable(nodes, n.kids[k]);
+    for (int k = 0; k < n.numKids; ++k) {
+        ++uses[uz(n.kids[k])];
+        c += countUses(nodes, n.kids[k], uses, seen);
+    }
     return c;
 }
 
 // Folds constant parts with the deterministic own math, so the result does
 // not depend on the platform. Also simplifies x^0 and x^1.
-void fold(std::vector<Node>& nodes, int i) {
+// Returns the node that stands for node `i` from now on (x^1 is x).
+int fold(std::vector<Node>& nodes, int i, std::vector<int>& done) {
+    if (done[uz(i)] >= 0) return done[uz(i)];
+    done[uz(i)] = i;
     Node& n = nodes[uz(i)];
-    if (n.kind != NodeKind::Apply) return;
+    if (n.kind != NodeKind::Apply) return i;
     bool allConst = true;
     for (int k = 0; k < n.numKids; ++k) {
-        fold(nodes, n.kids[k]);
+        n.kids[k] = fold(nodes, n.kids[k], done);
         allConst = allConst && nodes[uz(n.kids[k])].kind == NodeKind::Num;
     }
     Node& m = nodes[uz(i)];  // vector does not grow during folding
@@ -488,7 +606,7 @@ void fold(std::vector<Node>& nodes, int i) {
         m.kind = NodeKind::Num;
         m.value = std::isfinite(v) ? v : 0.0f;
         m.numKids = 0;
-        return;
+        return i;
     }
     if (m.op == Op::Pow && nodes[uz(m.kids[1])].kind == NodeKind::Num) {
         const float e = nodes[uz(m.kids[1])].value;
@@ -497,17 +615,18 @@ void fold(std::vector<Node>& nodes, int i) {
             m.value = 1.0f;
             m.numKids = 0;
         } else if (e == 1.0f) {
-            const Node base = nodes[uz(m.kids[0])];
-            nodes[uz(i)] = base;
+            done[uz(i)] = m.kids[0];
         }
     }
+    return done[uz(i)];
 }
 
 // ---------------------------------------------------------------- code generation
 
 class CodeGen {
 public:
-    CodeGen(const std::vector<Node>& nodes, Program& p, bool adaa) : nodes_(nodes), p_(p), adaa_(adaa) {}
+    CodeGen(const std::vector<Node>& nodes, Program& p, bool adaa, std::vector<int> uses)
+        : nodes_(nodes), p_(p), adaa_(adaa), uses_(std::move(uses)), operand_(nodes.size(), -1), collected_(nodes.size(), 0) {}
 
     void run(int root) {
         collect(root);
@@ -533,6 +652,8 @@ private:
     }
 
     void collect(int i) {
+        if (collected_[uz(i)]) return;
+        collected_[uz(i)] = 1;
         const Node& n = nodes_[uz(i)];
         if (n.kind == NodeKind::Num) {
             constOperandIndex(n.value, true);
@@ -595,7 +716,18 @@ private:
                                 static_cast<uint8_t>(c)});
     }
 
+    // A temporary is free again when its last reader has read it (a shared node has several readers).
+    void consume(int node) {
+        if (--uses_[uz(node)] == 0) release(operand_[uz(node)]);
+    }
+
+    // Every node is computed once, however often it is read.
     int emit(int i) {
+        if (operand_[uz(i)] < 0) operand_[uz(i)] = emitNode(i);
+        return operand_[uz(i)];
+    }
+
+    int emitNode(int i) {
         const Node& n = nodes_[uz(i)];
         if (n.kind == NodeKind::Num) return constOperandIndex(n.value, false);
         if (n.kind == NodeKind::Var) return inputOperandIndex(n.input);
@@ -605,7 +737,7 @@ private:
             const int x = emit(n.kids[0]);
             const bool vx = varying(x);
             if (e == 2) {
-                release(x);
+                consume(n.kids[0]);
                 const int d = alloc(n.pos);
                 setVarying(d, vx);
                 push(Op::Mul, d, x, x, 0);
@@ -618,11 +750,11 @@ private:
                 const int d = alloc(n.pos);
                 setVarying(d, vx);
                 push(Op::Mul, d, sq, x, 0);
-                release(x);
+                consume(n.kids[0]);
                 release(sq);
                 return d;
             }
-            release(x);
+            consume(n.kids[0]);
             release(sq);
             const int d = alloc(n.pos);
             setVarying(d, vx);
@@ -642,7 +774,7 @@ private:
             p_.stateful.push_back(n.op);
             p_.randomCall.push_back(static_cast<uint8_t>(n.call));
         }
-        for (int k = 0; k < n.numKids; ++k) release(ops[k]);
+        for (int k = 0; k < n.numKids; ++k) consume(n.kids[k]);
         const int d = alloc(n.pos);
         setVarying(d, vary);
         Op op = n.op;
@@ -658,12 +790,30 @@ private:
     const std::vector<Node>& nodes_;
     Program& p_;
     bool adaa_;
+    std::vector<int> uses_, operand_;
+    std::vector<char> collected_;
     std::vector<int> free_;
     bool tempVarying_[kMaxTemps] = {};
     int maxTemps_ = 0;
 };
 
 }  // namespace
+
+bool isLanguageName(std::string_view name) {
+    if (findFunction(name) || isConstantName(name) || blockMayRead(name) || name == "x" || name == "xy" || name == "xy_x" || name == "xy_y") return true;
+    for (std::string_view prefix : {std::string_view("k"), std::string_view("m"), std::string_view("s"), std::string_view("morph")})
+        if (name.size() > prefix.size() && name.substr(0, prefix.size()) == prefix &&
+            name.find_first_not_of("0123456789", prefix.size()) == std::string_view::npos)
+            return true;
+    return false;
+}
+
+bool isBlockName(std::string_view name) {
+    if (name.size() < static_cast<size_t>(kMinBlockIdChars) || name.size() > static_cast<size_t>(kMaxBlockIdChars) || name[0] < 'a' || name[0] > 'z') return false;
+    for (char c : name)
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
+    return !isLanguageName(name);
+}
 
 bool usesLanguage2(std::string_view s) {
     size_t i = 0;
@@ -697,15 +847,23 @@ CompileResult compileFormula(std::string_view source, const CompileOptions& opti
         std::vector<Node> nodes;
         nodes.reserve(64);
         Parser parser(toks, options, nodes);
-        const int root = parser.parse();
+        int root = parser.parse();
         result.program.slow = !options.audioRate;
-        result.nodeCount = countReachable(nodes, root);
-        result.depth = treeDepth(nodes, root);
+        std::vector<int> uses(nodes.size(), 0), depths(nodes.size(), 0);
+        std::vector<char> seen(nodes.size(), 0);
+        result.nodeCount = countUses(nodes, root, uses, seen);
+        result.depth = treeDepth(nodes, root, depths);
         if (result.depth > kMaxDepth)
             throw CompileError{makeDiag(0, static_cast<int>(source.size()), ErrorId::NestedTooDeep, {std::to_string(kMaxDepth)})};
-        fold(nodes, root);
-        CodeGen gen(nodes, result.program, options.adaa);
+        std::vector<int> done(nodes.size(), -1);
+        root = fold(nodes, root, done);
+        uses.assign(nodes.size(), 0);  // folding removed edges
+        seen.assign(nodes.size(), 0);
+        countUses(nodes, root, uses, seen);
+        CodeGen gen(nodes, result.program, options.adaa, std::move(uses));
         gen.run(root);
+        result.blockMaxHz = parser.blockMaxHz();
+        result.fastestBlock = parser.fastestBlock();
         result.ok = true;
     } catch (const CompileError& e) {
         result.ok = false;

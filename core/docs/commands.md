@@ -157,7 +157,8 @@ The status is state of the session, not part of the history: undo and redo recom
 
 After every changed command, undo, redo and load the session compiles the document (`compilePatch(toPatchDef(doc))`,
 message thread) and calls `PatchExchange::publish`. The audio thread picks it up at the start of the next block
-(engine.h), nothing is allocated or locked there. A compile happens per change, except knob and macro values with a Synth attached (see Parameter pool).
+(engine.h), nothing is allocated or locked there. `SetPatch`, `load()` and their undo and redo publish as a **whole patch**: held
+notes restart with it (core README, "Patch swap"); settings and values then go to the Synth before the publish. A compile happens per change, except knob and macro values with a Synth attached (see Parameter pool).
 
 ## Cost rule in the status
 

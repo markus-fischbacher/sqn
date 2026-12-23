@@ -121,8 +121,11 @@ void buildNew(const Document& start, const DiceRequest& q, const DiceRandom& rng
         if (row[i].old >= 0) moved[static_cast<size_t>(row[i].old + 1)] = static_cast<int>(i) + 1;
 
     auto keptV1 = [&](uint32_t id, const std::string& before, const std::string& after) {
-        const auto& v1 = start.version1Formulas;
-        if (std::find(v1.begin(), v1.end(), std::make_pair(id, before)) != v1.end()) d.version1Formulas.emplace_back(id, after);
+        for (const auto& [at, text] : start.version1Formulas) {
+            // The record is the formula, then one line per called block copy that uses a new name (language2Formulas).
+            if (at != id || text.compare(0, before.size(), before) != 0 || (text.size() > before.size() && text[before.size()] != '\n')) continue;
+            d.version1Formulas.emplace_back(id, after + text.substr(before.size()));
+        }
     };
 
     uint32_t next = 1, pitch = 0;

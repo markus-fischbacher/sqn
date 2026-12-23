@@ -1,0 +1,20 @@
+�{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "waterdrop", "version": 1,
+  "name": {"de": "Wassertropfen", "en": "Water drop"},
+  "tooltip": {"de": "Die Tonhöhe steigt schnell an, wie bei einem Tropfen ins Wasser.", "en": "The pitch rises quickly, like a drop falling into water."},
+  "category": "template",
+  "roles": ["pitch"],
+  "params": [
+    {"id": "rise", "type": "knob", "name": {"de": "Steigtempo", "en": "Rise speed"},
+     "tooltip": {"de": "Höher heißt: der Ton klettert schneller.", "en": "Higher means the tone climbs faster."}, "min": 0, "max": 40, "default": 6}
+  ],
+  "formula": "12 * log2(1 + rise * t)",
+  "maxFrequencyHz": 20,
+  "preview": {"note": "C5", "slots": [
+    {"role": "pitch", "formula": "{call}"},
+    {"role": "amp", "formula": "min(t * 400, 1) * exp(-t * 9) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1}
+  ]},
+  "author": "Klirrwerk"
+}

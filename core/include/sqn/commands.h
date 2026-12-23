@@ -85,6 +85,11 @@ struct ReplaceSlots { std::vector<SlotDoc> slots; std::vector<ConstBinding> bind
 // Loads or dices a whole patch (undoable). Counters of the current document are kept, so ids are never reused.
 struct SetPatch { std::shared_ptr<const Document> doc; };
 
+// Replaces the block copies of the patch as a whole (sorted by id by the command). The formulas call them. A Session adds
+// this by itself to a command that writes a block call (blocks.h completeBlockCopies), BlockLibrary::makeInsertCommand
+// has it in its batch.
+struct SetBlocks { std::vector<BlockCopy> blocks; };
+
 struct Command;
 // All-or-nothing group, in order. Inverse = the inverses in reverse order.
 struct Batch { std::shared_ptr<const std::vector<Command>> items; };
@@ -92,7 +97,7 @@ struct Batch { std::shared_ptr<const std::vector<Command>> items; };
 struct Command {
     using Variant = std::variant<SetPatchName, SetSetting, AddSlot, RemoveSlot, MoveSlot, SetFormula, SetRole, SetDiceLocks, SetDiceInfo,
                                  SetSlotOption, SetSlotName, SetParam, SetParamDefault, RenameParam, ResetParam,
-                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro, SetNodePos, BindEffectMacro, UnbindEffectMacro>;
+                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro, SetNodePos, BindEffectMacro, UnbindEffectMacro, SetBlocks>;
     Variant v;
     Command() : v(SetPatchName{}) {}
     template <class T, class = std::enable_if_t<!std::is_same_v<std::decay_t<T>, Command>>>

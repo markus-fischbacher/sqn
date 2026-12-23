@@ -16,6 +16,8 @@
 #include <string>
 #include <vector>
 
+#include "render_lib.h"
+#include "sqn/blocks.h"
 #include "sqn/dice.h"
 #include "sqn/engine.h"
 #include "sqn/patch_file.h"
@@ -740,6 +742,108 @@ void attempts() {
 
 }  // namespace
 
+// ---------------------------------------------------------------- block calls (patch format 4)
+
+BlockCopy blockCopy(const char* id) { return BlockLibrary::builtin().get(id)->copy(); }
+
+uint64_t soundOf(const Document& d) {
+    return render::fnv1a(render::renderNotes(toPatchDef(d), {{0.0, 0.3, 36, 100.0}}, render::blockOptions()));
+}
+
+// A hand-made patch with one slot per role; Amp and Shaper call blocks.
+Document blockDoc() {
+    Document d;
+    d.slots = {{1, "", Role::NoteIndex, "note"},     {2, "", Role::Gate, "1"},
+               {3, "", Role::Pitch, "k1"},           {4, "", Role::Amp, "heartbeat(k5, k6) * gate * m3"},
+               {5, "", Role::Osc, "sin(tau * ph)"},  {6, "", Role::Shaper, "softclip(x, k7) + 0 * s1"},
+               {7, "", Role::Filter, "400 + k8"}};
+    d.slots[4].pitchSource = 3;
+    d.nextSlotId = 8;
+    d.knobs[0] = {90.0f, 90.0f, "", 0.0f, 2000.0f};
+    d.knobs[4] = {1.25f, 1.25f, "", 0.5f, 4.0f};
+    d.knobs[5] = {0.035f, 0.035f, "", 0.01f, 0.2f};
+    d.knobs[6] = {2.0f, 2.0f, "", 0.1f, 10.0f};
+    d.knobs[7] = {800.0f, 800.0f, "", 0.0f, 5000.0f};
+    d.blocks = {blockCopy("heartbeat"), blockCopy("softclip")};
+    return d;
+}
+
+void blockCalls() {
+    const auto reloads = [](const Document& d) {
+        const ParseResult r = parsePatch(serializePatch(d));
+        return r.ok && r.doc == d;
+    };
+    const Document start = blockDoc();
+    CHECK(validateDocument(start).empty() && reloads(start));
+
+    // Lock reads: arguments count (knobs, macros, slots); block and argument names do not.
+    {
+        Document d = start;
+        d.slots[3].formula = "heartbeat(k5, s3) * m3";
+        d.locks.slots = {4};
+        const DiceLockSet l = effectiveDiceLocks(d);
+        for (size_t k = 0; k < l.knobs.size(); ++k) CHECK(l.knobs[k] == (k == 4 || k == 0));  // k1 through s3
+        for (size_t m = 0; m < l.macrosRead.size(); ++m) CHECK(l.macrosRead[m] == (m == 2));
+        CHECK(l.slot(4) && l.slot(3) && !l.slot(1) && !l.slot(2) && !l.slot(5) && !l.slot(6) && !l.slot(7));
+    }
+
+    // Everything locked: the throw and the mutation keep formulas, copies, knobs and the sound.
+    {
+        Document all = start;
+        all.locks.slots = {1, 2, 3, 4, 5, 6, 7};
+        const uint64_t sound = soundOf(all);
+        for (DiceMode mode : {DiceMode::New, DiceMode::Mutate}) {
+            const DiceResult r = roll(all, request(DiceType::Kick, 11, 100, mode), kJob);
+            if (mode == DiceMode::Mutate) {  // nothing left to mutate
+                CHECK(!r.ok && r.error.id == ErrorId::DiceNothingToMutate);
+                continue;
+            }
+            CHECK(r.ok && r.doc.slots == all.slots && r.doc.blocks == all.blocks && r.doc.knobs == all.knobs);
+            CHECK(soundOf(r.doc) == sound && reloads(r.doc));
+        }
+    }
+
+    // One locked slot with a call: its copy and knobs stay, the copy of the slot that goes is dropped.
+    for (uint64_t seed = 1; seed <= 20; ++seed) {
+        Document d = start;
+        d.locks.slots = {4};
+        const Document after = thrown(d, request(DiceType::Kick, seed));
+        const SlotDoc* amp = slotOf(after, Role::Amp);
+        CHECK(amp && amp->formula == d.slots[3].formula && after.knobs[4] == d.knobs[4] && after.knobs[5] == d.knobs[5]);
+        CHECK(after.blocks.size() == 1 && after.blocks[0] == blockCopy("heartbeat") && reloads(after));
+        const Document moved = thrown(after, request(DiceType::Kick, seed + 100, 100, DiceMode::Mutate));
+        const SlotDoc* amp2 = slotOf(moved, Role::Amp);
+        CHECK(amp2 && amp2->formula == d.slots[3].formula && moved.blocks == after.blocks && moved.knobs[4] == d.knobs[4] && moved.knobs[5] == d.knobs[5]);
+        CHECK(reloads(moved));
+    }
+
+    // Mutating a hand-made patch: values of block arguments move inside their ranges, formulas and copies stay.
+    for (uint64_t seed = 1; seed <= 20; ++seed) {
+        const Document after = thrown(start, request(DiceType::Kick, seed, 100, DiceMode::Mutate));
+        CHECK(after.slots == start.slots && after.blocks == start.blocks && after.knobs != start.knobs && reloads(after));
+        for (const ParamDoc& k : after.knobs) CHECK(k.value >= k.min && k.value <= k.max);
+    }
+    // A copy that nothing calls (left over in memory after an edit) does not survive a mutation.
+    {
+        Document d = start;
+        d.slots[5].formula = "x * k7";
+        CHECK(thrown(d, request(DiceType::Kick, 3, 100, DiceMode::Mutate)).blocks == std::vector<BlockCopy>{blockCopy("heartbeat")});
+    }
+
+    // A version-1 record of a locked formula (with the block text) stays with it, also when it moves.
+    {
+        Document d = start;
+        d.blocks = {{"oldblock", 1, {}, "noise()", 0.0, kBlockRolesAll}};
+        d.slots[3].formula = "oldblock() * gate";
+        d.slots[5].formula = "x";
+        d.locks.slots = {4};
+        d.version1Formulas = language2Formulas(d);
+        CHECK(d.version1Formulas.size() == 1);
+        const DiceCandidate c = diceCandidate(d, request(DiceType::Kick, 2), 0);
+        CHECK(c.ok && c.doc.version1Formulas == d.version1Formulas);
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "--golden") == 0) {
         determinism(true);
@@ -754,6 +858,7 @@ int main(int argc, char** argv) {
     session();
     patchFields();
     attempts();
+    blockCalls();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

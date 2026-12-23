@@ -193,6 +193,9 @@ struct Document {
     std::vector<SlotDoc> slots;  // s1 is the first entry
     std::array<ParamDoc, kNumKnobs> knobs{};
     std::array<ParamDoc, kNumMacros> macros{};
+    // The copies of the blocks the formulas call (SPEC-bausteine section 7), sorted by id, at most kMaxBlocksPerPatch. A
+    // copy that nothing calls any more stays (undo, typing) and is not saved.
+    std::vector<BlockCopy> blocks;
     std::array<MorphDoc, kNumMorphs> morphs{};
     XyDoc xy;
     std::array<double, kSettingCount> settings{};  // filled with the defaults by the constructor
@@ -233,6 +236,11 @@ std::vector<std::pair<uint32_t, std::string>> language2Formulas(const Document& 
 // ConstBinding); formulas keep their error state, nothing is compiled here.
 PatchDef toPatchDef(const Document& d);
 Document fromPatchDef(const PatchDef& p);  // for presets and tests: new slot ids 1..n, knob defaults = values
+
+// The names that a formula calls like a function (identifier followed by `(`), in order of first appearance, each once.
+std::vector<std::string> calledNames(std::string_view formula);
+// The copies that some slot formula calls: the ones a patch file holds.
+std::vector<const BlockCopy*> usedBlocks(const Document& d);
 
 // The effective formula text of a slot after constant binding.
 std::string effectiveFormula(const Document& d, const SlotDoc& s);

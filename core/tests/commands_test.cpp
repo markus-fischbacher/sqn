@@ -408,6 +408,20 @@ void testBrokenFormulas() {
     CHECK(hasProblem(s.status(), 1, "SQN-P009"));
     delete ex.takePending();
 
+    // A whole patch with a broken formula sounds the same through SetPatch as through load(): it never borrows the formula
+    // that the patch before had in the slot with the same id.
+    {
+        Document broken = basicDoc();
+        broken.slots[1].formula = "((";
+        PatchExchange ex1, ex2;
+        Session viaCommand(basicDoc(), &ex1), viaLoad(basicDoc(), &ex2);
+        CHECK(viaCommand.execute(makeSetPatch(broken)).ok && viaLoad.load(broken).ok);
+        std::unique_ptr<Patch> a(ex1.takePending()), b(ex2.takePending());
+        CHECK(a && b);
+        const uint64_t loaded = renderHash(std::move(b));
+        CHECK(renderHash(std::move(a)) == loaded && loaded != good);
+    }
+
     // A new slot that never compiled plays "0" (silence in that slot), the rest keeps working.
     CHECK(s.execute(SetFormula{1, "sin1(ph)"}).ok);
     CHECK(s.execute(AddSlot{0, -1, SlotDoc{0, "", Role::Filter, "(((", 0, 1, true}}).ok);

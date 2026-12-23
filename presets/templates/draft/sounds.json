@@ -1,0 +1,9 @@
+{
+  "format": "sqn-sounds",
+  "formatVersion": 1,
+  "sounds": [
+    {"id": "noise-hat", "category": "rhythm",
+     "name": {"de": "Rausch-Hi-Hat", "en": "Noise hi-hat"},
+     "tooltip": {"de": "Eine weiche Hi-Hat aus gefiltertem Rauschen.", "en": "A soft hi-hat made of filtered noise."}}
+  ]
+}

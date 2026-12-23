@@ -1,0 +1,20 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "pitchdrop", "version": 1,
+  "name": {"de": "Tonhöhen-Sturz", "en": "Pitch drop"},
+  "tooltip": {"de": "Der Ton fällt am Anfang schnell herunter, das macht den Schlag einer Kick.", "en": "The pitch falls quickly at the start, which gives a kick drum its punch."},
+  "category": "physics",
+  "roles": ["pitch"],
+  "params": [
+    {"id": "drop", "type": "knob", "name": {"de": "Fallhöhe", "en": "Drop"}, "tooltip": {"de": "Wie hoch der Ton startet, in Halbtönen.", "en": "How high the tone starts, in semitones."}, "min": 0, "max": 48, "default": 30.0},
+    {"id": "time", "type": "knob", "name": {"de": "Fallzeit", "en": "Fall time"}, "tooltip": {"de": "Wie lange der Sturz dauert, in Sekunden.", "en": "How long the fall takes, in seconds."}, "min": 0.005, "max": 0.3, "default": 0.04}
+  ],
+  "formula": "drop * exp(-t / time)",
+  "maxFrequencyHz": 200,
+  "preview": {"note": "G1", "slots": [
+    {"role": "pitch", "formula": "{call}"},
+    {"role": "amp", "formula": "min(t * 2000.0, 1.0) * exp(-t * 7.0) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1}
+  ]},
+  "author": "Klirrwerk"
+}

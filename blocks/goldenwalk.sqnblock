@@ -1,0 +1,20 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "goldenwalk", "version": 1,
+  "name": {"de": "Goldene Schritte", "en": "Golden steps"},
+  "tooltip": {"de": "Eine Melodie, die alle Töne gleich oft trifft und sich nie genau wiederholt.", "en": "A melody that visits all notes about equally and never exactly repeats."},
+  "category": "rhythm",
+  "roles": ["note_index"],
+  "params": [
+    {"id": "rate", "type": "knob", "name": {"de": "Noten/Beat", "en": "Notes/beat"}, "tooltip": {"de": "Wie viele Noten pro Beat.", "en": "How many notes per beat."}, "min": 1, "max": 4, "default": 2.0},
+    {"id": "steps", "type": "knob", "name": {"de": "Tonumfang", "en": "Range"}, "tooltip": {"de": "Aus wie vielen Stufen der Tonleiter gewählt wird.", "en": "How many scale steps it picks from."}, "min": 3, "max": 15, "default": 8.0}
+  ],
+  "formula": "floor(frac(floor(beat * round(rate)) * phi) * round(steps))",
+  "maxFrequencyHz": 100,
+  "preview": {"note": "C3", "slots": [
+    {"role": "note_index", "formula": "{call}"},
+    {"role": "amp", "formula": "min(frac(beat * round(k1)) * 100.0, 1.0) * clamp((1.0 - frac(beat * round(k1))) * 12.0, 0.0, 1.0) * exp(-frac(beat * round(k1)) * k3 / round(k1)) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"role": "osc", "formula": "0.6 * (sin(tau * ph) + 0.35 * sin(2.0 * tau * ph) + 0.15 * sin(3.0 * tau * ph))"}
+  ]},
+  "author": "Klirrwerk"
+}

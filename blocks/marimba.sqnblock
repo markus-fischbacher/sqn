@@ -1,0 +1,20 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "marimba", "version": 1,
+  "name": {"de": "Marimba", "en": "Marimba"},
+  "tooltip": {"de": "Ein angeschlagener Holzstab, auf Wunsch auch mehr wie Metall.", "en": "A struck wooden bar, or more like metal if you wish."},
+  "category": "physics",
+  "roles": ["osc"],
+  "params": [
+    {"id": "ring", "type": "knob", "name": {"de": "Nachklang", "en": "Ring time"}, "tooltip": {"de": "Wie lange der Stab in Sekunden klingt.", "en": "How many seconds the bar rings."}, "min": 0.2, "max": 4, "default": 1.2},
+    {"id": "mallet", "type": "knob", "name": {"de": "Schlägel", "en": "Mallet"}, "tooltip": {"de": "Weich bis hart: wie viele helle Anteile der Anschlag hat.", "en": "Soft to hard: how much brightness the hit has."}, "min": 0, "max": 1, "default": 0.5},
+    {"id": "metal", "type": "knob", "name": {"de": "Holz-Metall", "en": "Wood-Metal"}, "tooltip": {"de": "0 klingt nach Holz, 1 mehr nach Metall.", "en": "0 sounds like wood, 1 more like metal."}, "min": 0, "max": 1, "default": 0.0}
+  ],
+  "formula": "sin1(ph) * exp(-t * 6.9 / ring) + 0.5 * mallet * sin1(freq * (4.0 - 1.24 * metal) * t) * exp(-t * 27.6 / ring) + 0.25 * mallet * sin1(freq * (9.9 - 4.5 * metal) * t) * exp(-t * 69.0 / ring)",
+  "maxFrequencyHz": 20000,
+  "preview": {"note": "C4", "slots": [
+    {"role": "amp", "formula": "min(t * 700.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 25.0))"},
+    {"role": "osc", "formula": "{call}"}
+  ]},
+  "author": "Klirrwerk"
+}

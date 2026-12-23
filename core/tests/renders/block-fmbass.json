@@ -1,0 +1,17 @@
+{
+  "patch": "block-fmbass",
+  "script": "preview",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -9.0578,
+  "true_peak_dbfs": -9.0577,
+  "lufs_integrated": -15.2228,
+  "rms_dbfs": -16.0422,
+  "dc_left": 0.0000,
+  "dc_right": 0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "3b76b834649a8d0b"
+}

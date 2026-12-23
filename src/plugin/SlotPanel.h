@@ -143,6 +143,9 @@ public:
     void flush();    // commit a formula edit that is still waiting for its pause
     FormulaEditor& formulaField() { return formula; }
     juce::String errorText() const { return errorLabel.getText(); }
+    juce::String updateText() const { return updateLabel.isVisible() ? updateLabel.getText() : juce::String(); }  // tests
+    juce::Button& updateButtonForTest() { return update; }
+    static constexpr int kUpdateHeight = 28;  // the extra line while the library has a newer version of a used block
     std::string helpFile() const { return hasError ? sqn::helpPageFile (shownError) : std::string(); }  // tests: the page behind the "Hilfe" button
     bool helpVisible() const { return help.isVisible(); }
     StatusDot& statusDot() { return dot; }  // tests
@@ -177,6 +180,8 @@ private:
     void timerCallback() override { flush(); }
     void run (const sqn::Command&);
     void updateLegend();
+    void updateBlockHint();
+    void updateBlock();
 
     SqnProcessor& proc;
     sqn::SlotId id_;
@@ -192,6 +197,10 @@ private:
     } reveal;  // shows a held-back error once the delay is over
     sqn::Diagnostic shownError;
     bool hasError = false;
+    bool warned = false;         // the line under the slot shows a warning (SQN-P044), with its help page
+    std::string newerBlock;      // id of the block the library has a newer version of, "" = none
+    juce::Label updateLabel;
+    juce::TextButton update;
 
     juce::Label index;
     StatusDot dot;
@@ -226,6 +235,9 @@ public:
     int preferredHeight() const;            // at the current width
     int preferredHeight (int width) const;  // at this width (the legends wrap)
     std::function<void()> onHeightChanged;  // a legend was shown or hidden: the owner resizes the list
+    std::function<void()> onLibrary;        // the "Bibliothek" button beside "add slot"
+    juce::Button& libraryButton() { return library; }
+    juce::Button& addButton() { return add; }
     void setLegendDefault (bool on);        // "always show legends" (gear menu): every slot follows it again
     bool legendDefault() const { return legendsDefault; }
 
@@ -242,6 +254,6 @@ private:
     FormulaAssist* assist = nullptr;
     sqn::curves::CurveSource curveSource;  // compiled once for all curves of the list
     juce::OwnedArray<SlotRow> rows;
-    juce::TextButton add;
+    juce::TextButton add, library;
 };
 }

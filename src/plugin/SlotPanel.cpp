@@ -154,7 +154,8 @@ juce::Colour FormulaEditor::syntaxColourAt (int charIndex) const
 juce::String FormulaEditor::hoverTextAt (int charIndex) const
 {
     const auto text = getText();
-    const auto h = sqn::hoverHelp (text.toStdString(), static_cast<size_t> (text.substring (0, charIndex).getNumBytesAsUTF8()), lang());
+    const auto h = sqn::hoverHelp (text.toStdString(), static_cast<size_t> (text.substring (0, charIndex).getNumBytesAsUTF8()), lang(),
+                                   assist != nullptr ? assist->blockLibrary() : nullptr);
     if (! h)
         return {};
     auto s = juce::String::fromUTF8 (h->sig.c_str()) + ": " + juce::String::fromUTF8 (h->shortText.c_str());
@@ -196,7 +197,7 @@ bool FormulaEditor::commandClickAt (int charIndex)
     const auto w = sqn::wordRangeAt (utf8, static_cast<size_t> (text.substring (0, charIndex).getNumBytesAsUTF8()));
     if (w.empty())
         return false;
-    return assist->openHelpFor (*this, sqn::referencePageFile (utf8.substr (static_cast<size_t> (w.begin), static_cast<size_t> (w.end - w.begin))));
+    return assist->openHelpFor (*this, sqn::helpPageOfWord (utf8.substr (static_cast<size_t> (w.begin), static_cast<size_t> (w.end - w.begin)), assist->blockLibrary()));
 }
 
 void FormulaEditor::mouseDown (const juce::MouseEvent& e)
@@ -567,7 +568,10 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id,
     };
 
     errorLabel.setJustificationType (juce::Justification::topLeft);
-    help.onClick = [this] { if (hasError) showHelp (shownError); };
+    help.onClick = [this] { if (hasError || warned) showHelp (shownError); };
+    update.onClick = [this] { updateBlock(); };
+    addChildComponent (updateLabel);
+    addChildComponent (update);
     help.setVisible (false);
     dot.onClick = [this]
     {
@@ -581,7 +585,12 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id,
             case StatusDot::State::Error:
                 showStatus (tr (Text::slot_status_error, { { "n", n }, { "message", msg (shownError) }, { "code", juce::String (shownError.code) } }), &shownError);
                 break;
-            case StatusDot::State::Warn: showStatus (tr (Text::slot_status_warn_dangling, { { "n", n } }), nullptr); break;
+            case StatusDot::State::Warn:
+                if (warned)
+                    showStatus (tr (Text::slot_status_warn_block, { { "n", n }, { "message", msg (shownError) }, { "code", juce::String (shownError.code) } }), &shownError);
+                else
+                    showStatus (tr (Text::slot_status_warn_dangling, { { "n", n } }), nullptr);
+                break;
             case StatusDot::State::Pending: showStatus (tr (Text::slot_status_pending, { { "n", n } }), nullptr); break;
             case StatusDot::State::Ok:
                 showStatus (tr (Text::slot_status_ok, { { "n", n }, { "rate", tr (sqn::isAudioRate (d.slots[static_cast<size_t> (idx)].role) ? Text::slot_rate_fast : Text::slot_rate_slow) } }), nullptr);
@@ -646,6 +655,8 @@ void SlotRow::applyTexts()
     adaa.setTooltip (tr (Text::slot_adaa_tooltip));
     help.setButtonText (tr (Text::common_help));
     name.setTextToShowWhenEmpty (tr (Text::slot_name_placeholder), col::dim());
+    update.setButtonText (tr (Text::lib_update));
+    update.setTooltip (tr (Text::lib_update_tooltip));
     formula.applyTexts();
 }
 
@@ -661,7 +672,8 @@ void SlotRow::applyTheme()
     styleLabel (index, 16.0f, col::accent());
     styleLabel (pitchLabel, 12.0f, col::dim());
     styleLabel (osLabel, 12.0f, col::dim());
-    styleLabel (errorLabel, 13.0f, col::error());
+    styleLabel (errorLabel, 13.0f, warned ? col::warn() : col::error());
+    styleLabel (updateLabel, 13.0f, col::warn());
     name.applyFontToAllText (uiFont (14.0f), true);
     name.setTextToShowWhenEmpty (tr (Text::slot_name_placeholder), col::dim());  // setting the colour again needs the text
     formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : col::line());
@@ -781,20 +793,34 @@ void SlotRow::refresh()
                 text += ". " + tr (Text::slot_fallback);
             break;
         }
+    // A warning of the slot (SQN-P044: a block makes it compute at the fast rate) takes the line while there is no error.
+    warned = false;
+    if (! hasError && ! heldBack)
+        for (const auto& sp : proc.session().status().warnings)
+            if (sp.slot == id_ && ! sp.errors.empty())
+            {
+                shownError = sp.errors[0];
+                warned = true;
+                text = msg (shownError) + " (" + juce::String (shownError.code) + ")";
+                break;
+            }
+    errorLabel.setColour (juce::Label::textColourId, warned ? col::warn() : col::error());
     errorLabel.setText (text, juce::dontSendNotification);
+    errorLabel.setTooltip (text);  // the whole message where the line is too short for it
+    updateBlockHint();
     {
         // The mark: error (revealed), pending (an error is held back while typing), warning (a knob lost its number), else fine.
         bool dangling = false;
         for (sqn::ConstId cid : proc.session().status().danglingBindings)
             for (const auto& b : d.bindings)
                 dangling = dangling || (b.id == cid && b.slot == id_);
-        const auto state = hasError ? StatusDot::State::Error : heldBack ? StatusDot::State::Pending : dangling ? StatusDot::State::Warn : StatusDot::State::Ok;
+        const auto state = hasError ? StatusDot::State::Error : heldBack ? StatusDot::State::Pending : dangling || warned ? StatusDot::State::Warn : StatusDot::State::Ok;
         dot.setState (state);
-        const auto stateText = state == StatusDot::State::Error ? Text::slot_state_error : state == StatusDot::State::Warn ? Text::slot_state_warn
+        const auto stateText = state == StatusDot::State::Error ? Text::slot_state_error : state == StatusDot::State::Warn ? (warned ? Text::slot_state_note : Text::slot_state_warn)
                              : state == StatusDot::State::Pending ? Text::slot_state_pending : Text::slot_state_ok;
         dot.setTooltip (tr (Text::slot_status_tooltip, { { "n", juce::String (idx + 1) }, { "state", tr (stateText) } }));
     }
-    help.setVisible (hasError);
+    help.setVisible (hasError || warned);
     formula.setErrorRange (range);
     formula.setColour (juce::TextEditor::outlineColourId, hasError ? col::error() : heldBack ? col::dim() : col::line());
     formula.repaint();
@@ -895,6 +921,34 @@ void SlotRow::updateLegend()
     legendView.setEntries (std::move (out));
 }
 
+// The hint "the library has a newer version of this block" with its button. Never on its own: only the button changes the patch.
+void SlotRow::updateBlockHint()
+{
+    const auto* newer = proc.blockLibrary().newerVersion (proc.session().document(), id_);
+    const bool shown = newer != nullptr;
+    newerBlock = shown ? newer->id : std::string();
+    if (shown)
+        updateLabel.setText (tr (Text::lib_update_hint, { { "name", juce::String::fromUTF8 (newer->name.in (lang()).c_str()) } }), juce::dontSendNotification);
+    if (shown != updateLabel.isVisible())
+    {
+        updateLabel.setVisible (shown);
+        update.setVisible (shown);
+        resized();
+    }
+}
+
+void SlotRow::updateBlock()
+{
+    flush();
+    if (newerBlock.empty())
+        return;
+    const auto r = proc.blockLibrary().makeUpdateCommand (proc.session().document(), newerBlock);
+    if (r.ok)
+        run (r.command);
+    else if (! r.errors.empty())
+        showStatus (tr (Text::lib_update_failed, { { "message", msg (r.errors[0]) + " (" + juce::String (r.errors[0].code) + ")" } }), &r.errors[0]);
+}
+
 void SlotRow::setLegendShown (bool on)
 {
     legendOn = on;
@@ -911,12 +965,19 @@ int SlotRow::curveWidthFor (int contentWidth)
 
 int SlotRow::preferredHeight (int width) const
 {
-    return kHeight + (legendOn ? legendView.heightFor (width - 16) + 4 : 0);
+    return kHeight + (newerBlock.empty() ? 0 : kUpdateHeight) + (legendOn ? legendView.heightFor (width - 16) + 4 : 0);
 }
 
 void SlotRow::resized()
 {
     auto r = getLocalBounds().reduced (8, 6);
+    if (! newerBlock.empty())  // the newer-version hint sits at the bottom, everything above it stays where it is
+    {
+        auto line = r.removeFromBottom (kUpdateHeight);
+        update.setBounds (line.removeFromRight (110).reduced (0, 2));
+        line.removeFromRight (6);
+        updateLabel.setBounds (line);
+    }
     auto top = r.removeFromTop (26);
     index.setBounds (top.removeFromLeft (34));
     dot.setBounds (top.removeFromLeft (24));
@@ -981,6 +1042,8 @@ SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResul
 {
     legendsDefault = UserSettings::get ("slot_legends", "0") == "1";
     applyTexts();
+    library.onClick = [this] { if (onLibrary) onLibrary(); };
+    addAndMakeVisible (library);
     add.onClick = [this]
     {
         flush();
@@ -1014,6 +1077,8 @@ void SlotList::applyTexts()
 {
     add.setButtonText (tr (Text::slots_add));
     add.setTooltip (tr (Text::slots_add_tooltip));
+    library.setButtonText (tr (Text::lib_button));
+    library.setTooltip (tr (Text::lib_button_tooltip));
 }
 
 void SlotList::retext()
@@ -1100,5 +1165,6 @@ void SlotList::resized()
         y += h;
     }
     add.setBounds (8, y + 8, 180, 28);
+    library.setBounds (add.getRight() + 8, y + 8, 180, 28);
 }
 }

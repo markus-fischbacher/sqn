@@ -1,0 +1,17 @@
+{
+  "patch": "sound-euclid-perc",
+  "script": "phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 422400,
+  "peak_dbfs": -4.1579,
+  "true_peak_dbfs": -4.1456,
+  "lufs_integrated": -18.0156,
+  "rms_dbfs": -20.4162,
+  "dc_left": 0.9641,
+  "dc_right": 0.9641,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "da9a7d791ca2e4df"
+}

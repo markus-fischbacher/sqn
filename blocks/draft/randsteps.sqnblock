@@ -1,0 +1,20 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 2,
+  "id": "randsteps", "version": 1,
+  "name": {"de": "Zufalls-Stufen", "en": "Random steps"},
+  "tooltip": {"de": "Springt in festem Tempo auf neue Zufallswerte, etwa für Filter oder Tonhöhe.", "en": "Jumps to new random values at a steady pace, for filter or pitch."},
+  "category": "chaos",
+  "roles": ["filter", "pitch"],
+  "params": [
+    {"id": "rate", "type": "knob", "name": {"de": "Sprünge/s", "en": "Jumps/s"}, "tooltip": {"de": "Wie oft pro Sekunde ein neuer Wert kommt.", "en": "How often per second a new value arrives."}, "min": 0.5, "max": 30, "default": 8.0},
+    {"id": "depth", "type": "knob", "name": {"de": "Sprungweite", "en": "Depth"}, "tooltip": {"de": "Wie weit die Sprünge gehen, in Halbtönen.", "en": "How far the jumps go, in semitones."}, "min": 0, "max": 36, "default": 24.0}
+  ],
+  "formula": "depth * randstep(rate)",
+  "maxFrequencyHz": 100,
+  "preview": {"note": "C2", "slots": [
+    {"role": "amp", "formula": "min(t * 200.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"role": "osc", "formula": "saw(ph)"},
+    {"role": "filter", "formula": "36.0 + {call}"}
+  ]},
+  "author": "Klirrwerk"
+}

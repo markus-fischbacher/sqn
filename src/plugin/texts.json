@@ -1315,37 +1315,13 @@
   "de": "Ein Muster aus Schritten, das Deine Akkorde abspielt.",
   "en": "A step pattern that plays your chords."
  },
- "template.desc_arpeggio": {
-  "de": "Ein Dreieck wird zu Stufen: Achtel rauf und runter im Takt des Songs.",
-  "en": "A triangle turned into steps: eighth notes up and down in time with the song."
- },
  "template.desc_bass": {
   "de": "Sägezahn und Sinus mit Filter, satt und tief.",
   "en": "Saw and sine with a filter, deep and round."
  },
- "template.desc_distortion": {
-  "de": "Ein Sinus durch tanh(k·x): Je stärker, desto eckiger.",
-  "en": "A sine through tanh(k·x): the harder, the squarer."
- },
  "template.desc_empty": {
   "de": "Nur ein Sinus mit kurzer Hüllkurve. Der kleinste Patch, der klingt.",
   "en": "Just a sine with a short envelope. The smallest patch that sounds."
- },
- "template.desc_finalboss": {
-  "de": "Ein Herzschlag steuert Lautstärke und Verzerrung. Spiel eine tiefe Note.",
-  "en": "A heartbeat steers volume and distortion. Play a low note."
- },
- "template.desc_gravity": {
-  "de": "Ein Chirp wie bei zwei verschmelzenden schwarzen Löchern.",
-  "en": "A chirp like two merging black holes."
- },
- "template.desc_heartbeat": {
-  "de": "Zwei Glockenkurven pro Herzschlag, ein tiefer Sinus. Spiel eine tiefe Note.",
-  "en": "Two bell curves per heartbeat on a low sine. Play a low note."
- },
- "template.desc_inverse": {
-  "de": "Ein Sinus, den sin(1/x) verbiegt: erst zappelig, dann ruhig.",
-  "en": "A sine bent by sin(1/x): jittery first, then calm."
  },
  "template.desc_kick": {
   "de": "Sinus mit schnellem Tonabfall und etwas Verzerrung.",
@@ -1354,22 +1330,6 @@
  "template.desc_pad": {
   "de": "Vier verstimmte Stimmen, breit, mit langsamem Filter.",
   "en": "Four detuned voices, wide, with a slow filter."
- },
- "template.desc_piano": {
-  "de": "Obertöne, die verschieden schnell verklingen, wie eine angeschlagene Saite.",
-  "en": "Harmonics that fade at different speeds, like a struck string."
- },
- "template.desc_rollercoaster": {
-  "de": "Eine Tonhöhe aus geraden Stücken: vier Schläge hoch, vier runter.",
-  "en": "A pitch made of straight pieces: four beats up, four down."
- },
- "template.desc_siren": {
-  "de": "Ein Ton, der weich auf und ab schwingt, ohne Knackser.",
-  "en": "A pitch that swings up and down smoothly, without clicks."
- },
- "template.desc_waterdrop": {
-  "de": "Eine Blase, deren Ton beim Abklingen steigt.",
-  "en": "A bubble whose pitch rises while it fades."
  },
  "template.keep": {
   "de": "Beim Standard-Klang bleiben",
@@ -1383,37 +1343,13 @@
   "de": "Arp",
   "en": "Arp"
  },
- "template.name_arpeggio": {
-  "de": "Arpeggio",
-  "en": "Arpeggio"
- },
  "template.name_bass": {
   "de": "Bass",
   "en": "Bass"
  },
- "template.name_distortion": {
-  "de": "Verzerrer",
-  "en": "Distortion"
- },
  "template.name_empty": {
   "de": "Leer",
   "en": "Empty"
- },
- "template.name_finalboss": {
-  "de": "Endgegner",
-  "en": "Final boss"
- },
- "template.name_gravity": {
-  "de": "Gravitationswelle",
-  "en": "Gravitational wave"
- },
- "template.name_heartbeat": {
-  "de": "Herzschlag",
-  "en": "Heartbeat"
- },
- "template.name_inverse": {
-  "de": "1/x-Sinus",
-  "en": "1/x sine"
  },
  "template.name_kick": {
   "de": "Kick",
@@ -1422,22 +1358,6 @@
  "template.name_pad": {
   "de": "Pad",
   "en": "Pad"
- },
- "template.name_piano": {
-  "de": "Klavier",
-  "en": "Piano"
- },
- "template.name_rollercoaster": {
-  "de": "Achterbahn",
-  "en": "Roller coaster"
- },
- "template.name_siren": {
-  "de": "Sirene",
-  "en": "Siren"
- },
- "template.name_waterdrop": {
-  "de": "Wassertropfen",
-  "en": "Water drop"
  },
  "template.section_formulas": {
   "de": "Formel-Vorlagen",
@@ -1634,5 +1554,201 @@
  "simple.xy": {
   "de": "XY-Pad",
   "en": "XY pad"
+ },
+ "lib.button": {
+  "de": "Bibliothek",
+  "en": "Library"
+ },
+ "lib.button_tooltip": {
+  "de": "Bausteine und ganze Klänge (Cmd/Ctrl+B)",
+  "en": "Blocks and whole sounds (Cmd/Ctrl+B)"
+ },
+ "lib.menu": {
+  "de": "Bibliothek …",
+  "en": "Library …"
+ },
+ "lib.title": {
+  "de": "Bibliothek",
+  "en": "Library"
+ },
+ "lib.close": {
+  "de": "Schließen",
+  "en": "Close"
+ },
+ "lib.target": {
+  "de": "Für Slot",
+  "en": "For slot"
+ },
+ "lib.target_tooltip": {
+  "de": "In diesen Slot setzt „Einsetzen“ den Baustein.",
+  "en": "\"Insert\" puts the block into this slot."
+ },
+ "lib.category_tooltip": {
+  "de": "Zeigt nur eine Kategorie.",
+  "en": "Shows one category only."
+ },
+ "lib.cat_all": {
+  "de": "Alle Kategorien",
+  "en": "All categories"
+ },
+ "lib.cat_template": {
+  "de": "Vorlagen",
+  "en": "Templates"
+ },
+ "lib.cat_chaos": {
+  "de": "Chaos",
+  "en": "Chaos"
+ },
+ "lib.cat_physics": {
+  "de": "Physik",
+  "en": "Physics"
+ },
+ "lib.cat_sequence": {
+  "de": "Folgen",
+  "en": "Sequences"
+ },
+ "lib.cat_rhythm": {
+  "de": "Rhythmus",
+  "en": "Rhythm"
+ },
+ "lib.cat_fractal": {
+  "de": "Fraktale",
+  "en": "Fractals"
+ },
+ "lib.kind_block": {
+  "de": "Baustein",
+  "en": "Block"
+ },
+ "lib.kind_block_user": {
+  "de": "Eigener Baustein",
+  "en": "Your block"
+ },
+ "lib.kind_sound": {
+  "de": "Ganzer Klang",
+  "en": "Whole sound"
+ },
+ "lib.insert": {
+  "de": "Einsetzen",
+  "en": "Insert"
+ },
+ "lib.insert_tooltip": {
+  "de": "Ersetzt die Formel von s{n}. Ein Schritt mit Rückgängig.",
+  "en": "Replaces the formula of s{n}. One undo step."
+ },
+ "lib.load": {
+  "de": "Laden",
+  "en": "Load"
+ },
+ "lib.load_tooltip": {
+  "de": "Ersetzt den ganzen Patch. Ein Schritt mit Rückgängig.",
+  "en": "Replaces the whole patch. One undo step."
+ },
+ "lib.listen": {
+  "de": "Anhören",
+  "en": "Listen"
+ },
+ "lib.stop": {
+  "de": "Stopp",
+  "en": "Stop"
+ },
+ "lib.listen_tooltip": {
+  "de": "Spielt eine Note zur Probe. Dein Patch bleibt, wie er ist.",
+  "en": "Plays a test note. Your patch stays as it is."
+ },
+ "lib.listen_failed": {
+  "de": "„{name}“ lässt sich nicht anhören.",
+  "en": "\"{name}\" cannot be played."
+ },
+ "lib.wrong_role": {
+  "de": "Passt nicht in die Rolle {role}. Nur: {roles}",
+  "en": "Does not fit the role {role}. Only: {roles}"
+ },
+ "lib.no_slot": {
+  "de": "Der Patch hat keinen Slot.",
+  "en": "The patch has no slot."
+ },
+ "lib.inserted": {
+  "de": "„{name}“ steht jetzt in s{n}. Rückgängig mit Cmd/Ctrl+Z.",
+  "en": "\"{name}\" is now in s{n}. Undo with Cmd/Ctrl+Z."
+ },
+ "lib.loaded": {
+  "de": "„{name}“ geladen. Rückgängig mit Cmd/Ctrl+Z.",
+  "en": "\"{name}\" loaded. Undo with Cmd/Ctrl+Z."
+ },
+ "lib.version_question": {
+  "de": "„{name}“ steckt in diesem Patch schon in einer anderen Version. Alle Aufrufe im Patch auf die neue Version umstellen?",
+  "en": "This patch already holds another version of \"{name}\". Switch every call in the patch to the new version?"
+ },
+ "lib.version_yes": {
+  "de": "Ja, umstellen",
+  "en": "Yes, switch"
+ },
+ "lib.version_no": {
+  "de": "Abbrechen",
+  "en": "Cancel"
+ },
+ "lib.folder": {
+  "de": "Ordner öffnen",
+  "en": "Open folder"
+ },
+ "lib.folder_tooltip": {
+  "de": "Eigene Bausteine (.sqnblock) liegen in diesem Ordner.",
+  "en": "Your own blocks (.sqnblock) live in this folder."
+ },
+ "lib.notes": {
+  "de": "Hinweise",
+  "en": "Notes"
+ },
+ "lib.update": {
+  "de": "Aktualisieren",
+  "en": "Update"
+ },
+ "lib.update_tooltip": {
+  "de": "Stellt alle Aufrufe im Patch auf die neue Version um. Mit Rückgängig.",
+  "en": "Switches every call in the patch to the new version. Can be undone."
+ },
+ "lib.update_hint": {
+  "de": "Neue Version von „{name}“ in der Bibliothek",
+  "en": "The library has a newer version of \"{name}\""
+ },
+ "lib.update_failed": {
+  "de": "Aktualisieren geht nicht: {message}",
+  "en": "Cannot update: {message}"
+ },
+ "lib.help_params": {
+  "de": "Argumente",
+  "en": "Arguments"
+ },
+ "lib.help_roles": {
+  "de": "Rollen",
+  "en": "Roles"
+ },
+ "lib.help_formula": {
+  "de": "Formel",
+  "en": "Formula"
+ },
+ "lib.help_range": {
+  "de": "Von {min} bis {max}, Standard {def}.",
+  "en": "From {min} to {max}, default {def}."
+ },
+ "lib.help_signal": {
+  "de": "ein Signal, ohne eigene Angabe `{signal}`",
+  "en": "a signal, `{signal}` if you give none"
+ },
+ "lib.help_version": {
+  "de": "Version {version}, {author}",
+  "en": "Version {version}, {author}"
+ },
+ "reference.blocks": {
+  "de": "Bausteine",
+  "en": "Blocks"
+ },
+ "slot.state_note": {
+  "de": "Hinweis",
+  "en": "note"
+ },
+ "slot.status_warn_block": {
+  "de": "Slot {n}: {message} ({code})",
+  "en": "Slot {n}: {message} ({code})"
  }
 }

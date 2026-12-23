@@ -209,6 +209,25 @@ Die App ist eine eigene dünne Hülle (`src/plugin/StandaloneApp.cpp`) über dem
 
 Warp-Morph, Canvas-Auto-Layout, Knoten auf Kabel ziehen, Theme-Editor in der App, MCP-Anzeige und Aktivitätsprotokoll (Phase 4), Würfel (Phase 3), Screenreader.
 
+## 12. Bibliothek (Phase 3, Paket 4)
+
+**Stand 23.12.2026: gebaut, wartet auf Deine Abnahme des Aussehens.** Regeln zum Verhalten stehen in `SPEC-bausteine-v0.1.md` (Abschnitte 5 bis 7 und 10) und `SPEC-presetverwaltung-v0.1.md` (Abschnitt 2); hier steht nur, wie es in der Oberfläche aussieht.
+
+| Thema | So ist es gebaut |
+| --- | --- |
+| Einstieg | Knopf „Bibliothek“ neben „+ Slot hinzufügen“ unter der Slot-Liste, Eintrag „Bibliothek …“ im Preset-Menü und Cmd/Ctrl+B. Nur in der Experten-Ansicht; die Einfach-Ansicht hat keine Bibliothek |
+| Platz | Sie liegt über der Slot-Spalte (links), die rechte Spalte bleibt. „Schließen“ oder Esc schließt sie |
+| Oben | „Für Slot“ (vorgewählt: der Slot, dessen Formel zuletzt bearbeitet wurde, sonst der erste) und die Kategorie |
+| Liste | Nach Kategorie, erst Bausteine, dann ganze Klänge. Je Zeile Name, Art, ein Satz (bricht um), „Anhören“ und „Einsetzen“ bzw. „Laden“. Ein Klick auf die Zeile setzt auch ein. Passt ein Baustein nicht zur Rolle, ist er ausgegraut und die Zeile sagt warum |
+| Hilfe je Zeile | „?“ öffnet die Hilfeseite des Bausteins oder ganzen Klangs; die Start-Vorlagen haben keine. Bei eingebauten Bausteinen steht die Formel unter dem geschriebenen Text |
+| Einsetzen | Die Bibliothek schließt sich, die Statuszeile nennt Baustein und Slot; ein Schritt mit Rückgängig. Fehlen Regler oder passt etwas anderes nicht, bleibt sie offen und zeigt die Meldung mit ID |
+| Andere Version im Patch | Frage in der Bibliothek: „Alle Aufrufe im Patch auf die neue Version umstellen?“ |
+| Anhören | Eine eigene zweite Engine spielt eine Note obendrauf; Patch, Rückgängig, Host-Parameter und laufende Noten bleiben unberührt. Endet von selbst, beim zweiten Klick, mit Panik, beim Schließen. Nicht in der Aufnahme der App und nicht beim Offline-Bounce |
+| Neuere Version | Zusätzliche Zeile unten im Slot: „Neue Version von „…“ in der Bibliothek“ mit „Aktualisieren“ |
+| SQN-P044 | Gelbes Warnzeichen am Slot, Meldung mit „Hilfe“ in der Zeile unter der Formel |
+| Eigener Ordner | `Blocks/` neben `Themes/`, gelesen beim Öffnen; „Ordner öffnen“ unten; unbrauchbare Dateien stehen am Ende der Liste unter „Hinweise“ |
+| Hilfe | Vervollständigung, Tooltip in der Formel, F1 und „Referenz > Bausteine“ werden aus den Baustein-Dateien erzeugt, die eingebauten Seiten zusätzlich aus `blocks/help.json` |
+
 ## Entscheidungen (Maxx, 20.12.2026)
 
 Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.2026; die Werte dürfen im umsetzenden Paket am Bildschirm feinjustiert werden.

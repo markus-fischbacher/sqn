@@ -2,6 +2,7 @@
 // patch (format 4), insertion with one undo, and the reference renders of the built-in blocks (core/tests/renders).
 //
 // --write-archive DIR: writes the archive sample blocks.sqnpatch (only for a new archive folder; never rewrite one).
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -14,6 +15,10 @@
 
 #include "render_lib.h"
 #include "sqn/blocks.h"
+#include "sqn/formula_assist.h"
+#include "sqn/preview.h"
+#include "sqn/sounds.h"
+#include "sqn/ui_logic.h"
 #include "sqn/session.h"
 
 namespace {
@@ -92,10 +97,10 @@ std::vector<std::string> codes(const std::vector<Diagnostic>& d) {
 void testBuiltins() {
     const BlockLibrary& lib = BlockLibrary::builtin();
     CHECK(lib.diagnostics().empty());
-    CHECK(lib.list().size() == 3 && builtinBlockIds() == (std::vector<std::string>{"heartbeat", "waterdrop", "softclip"}));
-    CHECK(lib.list({Role::Amp, {}}).size() == 1 && lib.list({Role::Amp, {}})[0].id == "heartbeat");
-    CHECK(lib.list({Role::Shaper, {}}).size() == 1 && lib.list({Role::Osc, {}}).empty());
-    CHECK(lib.list({{}, BlockCategory::Template}).size() + lib.list({{}, BlockCategory::Chaos}).size() <= 3);
+    const std::vector<std::string> ids = builtinBlockIds();
+    CHECK(lib.list().size() == ids.size() && ids.size() >= 3 && ids[0] == "heartbeat" && ids[1] == "waterdrop" && ids[2] == "softclip");
+    CHECK(lib.list({Role::Amp, {}})[0].id == "heartbeat" && lib.list({Role::Shaper, {}})[0].id == "softclip");
+    CHECK(lib.list({{}, BlockCategory::Template}).size() == 3 && lib.list({Role::Gate, {}}).size() == 1);
     CHECK(lib.get("heartbeat") && !lib.get("nothing"));
 }
 
@@ -177,7 +182,7 @@ void testLibraryFolder() {
         {"big.sqnblock", "", true, true},
     };
     const BlockLibrary lib(files);
-    CHECK(lib.list().size() == 4 && lib.get("mypulse") && lib.get("mypulse")->version == 1 && !lib.get("mypulse")->builtin);
+    CHECK(lib.list().size() == builtinBlockIds().size() + 1 && lib.get("mypulse") && lib.get("mypulse")->version == 1 && !lib.get("mypulse")->builtin);
     CHECK(lib.get("heartbeat")->version == 1 && !lib.get("offone") && !lib.get("offtwo") && !lib.get("offthree"));
     CHECK(codes(lib.diagnostics()) == (std::vector<std::string>{"SQN-B004", "SQN-B001", "SQN-B004"}));
     std::vector<BlockSource> many;
@@ -185,7 +190,7 @@ void testLibraryFolder() {
         const std::string n = std::to_string(1000 + i);
         many.push_back(source(n + ".sqnblock", userBlock("blk" + n)));
     }
-    CHECK(BlockLibrary(many).list().size() == 3 + static_cast<size_t>(kMaxBlockFiles));
+    CHECK(BlockLibrary(many).list().size() == builtinBlockIds().size() + static_cast<size_t>(kMaxBlockFiles));
 }
 
 // ---------------------------------------------------------------- calls in formulas
@@ -410,21 +415,20 @@ void testInsert() {
         Role role = Role::Osc;
         for (int i = 0; i < kBlockRoleCount; ++i)
             if (b.roles & (1u << i)) role = static_cast<Role>(i);
+        // doc(): an Amp and an Osc slot. Any other role gets its own slot, where the signal order wants it.
         Document start = doc("1");
-        start.slots[0].role = role == Role::Osc ? Role::Amp : role;
-        if (role == Role::Shaper || role == Role::Pitch) {
-            start = doc("1");
+        size_t at = role == Role::Osc ? 1 : 0;
+        if (role != Role::Amp && role != Role::Osc) {
             SlotDoc s;
             s.id = start.nextSlotId++;
             s.role = role;
-            s.formula = role == Role::Pitch ? "0" : "x";
-            start.slots.push_back(s);
-            if (role == Role::Pitch) {  // the pitch slot has to stand before the oscillator that reads it
-                std::swap(start.slots[1], start.slots[2]);
-                start.slots[2].pitchSource = start.slots[1].id;
-            }
+            s.formula = role == Role::Shaper ? "x" : "0";
+            // a Note-Index slot runs first, a Pitch slot stands before the oscillator that reads it
+            at = role == Role::NoteIndex ? 0 : role == Role::Pitch ? 1 : start.slots.size();
+            start.slots.insert(start.slots.begin() + static_cast<std::ptrdiff_t>(at), s);
+            if (role == Role::Pitch) start.slots[2].pitchSource = start.slots[1].id;
         }
-        const SlotId target = start.slots[static_cast<size_t>(role == Role::Amp ? 0 : role == Role::Pitch ? 1 : 2)].id;
+        const SlotId target = start.slots[at].id;
         Session s(start);
         const Document before = s.document();
         const BlockInsert ins = lib.makeInsertCommand(before, target, id, Lang::De);
@@ -687,6 +691,166 @@ Document archiveDoc() {
 
 }  // namespace
 
+// Library in the UI (package 4): whole sounds and their companion file, completion and help for blocks, "Aktualisieren".
+void testSounds() {
+    const std::vector<Sound>& sounds = builtinSounds();
+    // Every entry of the companion file loads, and every embedded sound has one.
+    std::ifstream file(std::filesystem::path(SQN_REPO_ROOT) / "presets" / "templates" / "sounds.json", std::ios::binary);
+    const std::string companion{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    std::vector<std::string> missing;
+    CHECK(parseSounds(companion, &missing).size() == sounds.size() && missing.empty());
+    CHECK(embeddedSoundIds().size() == sounds.size() && sounds.size() == builtinTemplates().size() - 1 + 12);
+    for (const std::string& id : embeddedSoundIds()) CHECK(findSound(id) != nullptr);
+    CHECK(findSound("empty") == nullptr);
+    // No candidate (presets/templates/draft, blocks/draft) is embedded.
+    for (const char* dir : {"presets/templates/draft", "blocks/draft"})
+        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(SQN_REPO_ROOT) / dir)) {
+            const std::string id = e.path().stem().string();
+            if (e.path().extension() == ".sqnpatch") CHECK(findSound(id) == nullptr);
+            if (e.path().extension() == ".sqnblock") CHECK(BlockLibrary::builtin().get(id) == nullptr);
+        }
+    for (const Sound& s : sounds) {
+        CHECK(s.roles != 0);
+        CHECK(!s.name.de.empty() && !s.name.en.empty() && !s.tooltip.de.empty() && !s.tooltip.en.empty());
+    }
+    std::vector<std::string> skipped;
+    const std::string entry = R"({"id": "siren", "category": "template", "name": {"de": "a", "en": "a"}, "tooltip": {"de": "b", "en": "b"}})";
+    const std::string bad = R"({"sounds": [)" + entry + "," + swap(entry, "siren", "nothing") + "," + swap(entry, "\"template\"", "\"x\"") + "," +
+                            swap(entry, "\"en\": \"b\"", "\"en\": \"" + std::string(81, 'b') + "\"") + "]}";
+    CHECK(parseSounds(bad, &skipped).size() == 1 && skipped.size() == 3);
+    CHECK(parseSounds("no json").empty());
+}
+
+void testAssist() {
+    const BlockLibrary& lib = BlockLibrary::builtin();
+    CompletionList list = completions("hea", 3, Role::Amp, 0, Lang::De, &lib);
+    CHECK(list.items.size() == 1 && list.items[0].name == "heartbeat" && list.items[0].ref == nullptr);
+    CHECK(list.items[0].sig == blockSignature(*lib.get("heartbeat")) && list.items[0].shortText == lib.get("heartbeat")->tooltip.de);
+    const TextEdit edit = applyCompletion("hea", list, list.items[0]);
+    CHECK(edit.text == blockDefaultCall(*lib.get("heartbeat")) && edit.caret == edit.text.size());
+    CHECK(applyCompletion("hea(1)", completions("hea(1)", 3, Role::Amp, 0, Lang::De, &lib), list.items[0]).text == "heartbeat(1)");
+    CHECK(completions("hea", 3, Role::Gate, 0, Lang::De, &lib).items.empty());  // the role does not fit
+    CHECK(completions("hea", 3, Role::Amp, 0, Lang::De).items.empty());        // without a library as before
+    // the inserted call compiles, typed, in every role the block has
+    for (const BlockDef& b : lib.blocks()) {
+        for (int r = 0; r < 7; ++r) {
+            if (((b.roles >> r) & 1) == 0) continue;
+            Session session;
+            Document d = doc("1.0");
+            d.slots[0].role = static_cast<Role>(r);
+            session.load(d);
+            const CommandResult res = session.execute(Command{SetFormula{session.document().slots[0].id, blockDefaultCall(b)}});
+            CHECK(res.ok);
+            const bool slotOk = std::none_of(session.status().slots.begin(), session.status().slots.end(),
+                                             [](const SlotProblem& p) { return p.slot == 0; });
+            if (!slotOk) ++gFailures, std::printf("FAIL default call of %s in role %d\n", b.id.c_str(), r);
+        }
+    }
+    const auto hint = argumentHint("heartbeat(1.0, ", 15, &lib);
+    CHECK(hint && hint->block && hint->argIndex == 1);
+    CHECK(helpPageAtCaret("heartbeat", 3, &lib) == "block/heartbeat.md");
+    CHECK(helpPageAtCaret("heartbeat(1.0, 2", 16, &lib) == "block/heartbeat.md");
+    CHECK(helpPageAtCaret("sin(x)", 1, &lib) == "reference/sin.md");
+    const auto hover = hoverHelp("heartbeat(1.0)", 2, Lang::En, &lib);
+    CHECK(hover && hover->page == "block/heartbeat.md" && hover->shortText == lib.get("heartbeat")->tooltip.en);
+}
+
+void testUpdate() {
+    const BlockLibrary v1({source("a.sqnblock", userBlock("pulse", 1))});
+    const BlockLibrary v2({source("a.sqnblock", userBlock("pulse", 2, "0.5 * k_dummy"))});
+    const BlockLibrary v2ok({source("a.sqnblock", userBlock("pulse", 2))});
+    Session s;
+    s.setBlockLibrary(&v1);
+    s.load(doc("1.0"));
+    const SlotId slot = s.document().slots[0].id;
+    BlockInsert ins = v1.makeInsertCommand(s.document(), slot, "pulse", Lang::De);
+    CHECK(ins.ok && s.execute(ins.command).ok);
+    CHECK(v1.newerVersion(s.document(), slot) == nullptr);
+    CHECK(v2ok.newerVersion(s.document(), slot) != nullptr && v2ok.newerVersion(s.document(), slot)->version == 2);
+    CHECK(BlockLibrary::builtin().newerVersion(s.document(), slot) == nullptr);  // gone from the library: the copy sounds on
+    const Document before = s.document();
+    const BlockInsert up = v2ok.makeUpdateCommand(s.document(), "pulse");
+    CHECK(up.ok && s.execute(up.command).ok);
+    CHECK(s.document().blocks.size() == 1 && s.document().blocks[0].version == 2);
+    CHECK(s.document().slots[0].formula == before.slots[0].formula && s.status().ok());
+    CHECK(s.undo().ok && s.document() == before);  // one step
+    if (v2.get("pulse")) {  // a new version that does not fit the call is refused as a whole
+        const BlockInsert no = v2.makeUpdateCommand(s.document(), "pulse");
+        CHECK(!no.ok && !no.errors.empty());
+    }
+    CHECK(!v1.makeUpdateCommand(s.document(), "nothing").ok);
+}
+
+// The preview engine: its own notes on top of the output, never outside the limiter ceiling, gone after stop, end and abort.
+void testPreview() {
+    PreviewPlayer p;
+    p.prepare(48000.0);
+    CHECK(!p.allocated() && !p.playing());
+    std::vector<float> l(480, 0.0f), r(480, 0.0f);
+    auto block = [&](float fill = 0.0f) {
+        std::fill(l.begin(), l.end(), fill);
+        std::fill(r.begin(), r.end(), fill);
+        p.mix(l.data(), r.data(), 480);
+        float peak = 0.0f;
+        for (size_t i = 0; i < l.size(); ++i) peak = std::max({peak, std::fabs(l[i] - fill), std::fabs(r[i] - fill)});
+        return peak;
+    };
+    CHECK(block(0.25f) == 0.0f && !p.allocated());  // unused: nothing happens
+    const BlockDef& hb = *BlockLibrary::builtin().get("heartbeat");
+    CHECK(p.start(blockPreview(hb), hb.previewNote, kBlockPreviewSeconds, -6.02));
+    CHECK(p.allocated() && p.playing());
+    float loudest = 0.0f;
+    int blocks = 0;
+    for (; p.playing() && blocks < 1000; ++blocks) loudest = std::max(loudest, block());
+    if (!(loudest > 0.01f && loudest <= 0.8913f)) std::printf("loudest %g blocks %d\n", loudest, blocks);
+    CHECK(loudest > 0.01f && loudest <= 0.8913f);
+    CHECK(blocks >= 150 && blocks < 650);  // 1.5 s held, the release and the flush, then it ends on its own
+    CHECK(block(0.25f) == 0.0f);
+    // two players give the same samples (own beat from 0); every preview ends without a rest (block() below)
+    auto record = [](const Document& d, int note) {
+        PreviewPlayer q;
+        q.prepare(48000.0);
+        std::vector<float> ql(4800, 0.0f), qr(4800, 0.0f);
+        CHECK(q.start(d, note, 0.5, -6.02));
+        q.mix(ql.data(), qr.data(), 4800);
+        return ql;
+    };
+    const Sound* arp = findSound("arpeggio");
+    CHECK(arp != nullptr);
+    if (arp) CHECK(record(arp->doc, kSoundPreviewNote) == record(arp->doc, kSoundPreviewNote));
+    // never past the ceiling, and a loud input is left as it is where it is already at the edge
+    for (const Sound& s : builtinSounds()) {
+        CHECK(p.start(s.doc, kSoundPreviewNote, 0.3, 24.0));  // a loud master does not make the preview louder than the default
+        for (int i = 0; i < 40; ++i) {
+            block(0.88f);
+            for (float v : l) CHECK(v <= 0.892f && v >= -0.892f);
+        }
+        block(0.99f);
+        for (float v : l) CHECK(v <= 0.99f && v >= -0.892f);
+        p.stop();
+        for (int i = 0; i < 20; ++i) block();
+    }
+    // offline: ends at once, adds nothing, and the next preview starts clean
+    CHECK(p.start(findSound("siren")->doc, 60, 1.0, -6.02));
+    for (int i = 0; i < 20; ++i) block();
+    p.abort();
+    CHECK(!p.playing());
+    CHECK(block(0.25f) == 0.0f);
+    CHECK(p.start(blockPreview(hb), hb.previewNote, 0.2, -6.02));
+    loudest = 0.0f;
+    for (int i = 0; i < 100; ++i) loudest = std::max(loudest, block());
+    CHECK(loudest > 0.01f);
+    // stop before the audio thread ever saw the start: nothing plays later
+    p.stop();
+    for (int i = 0; i < 20; ++i) block();
+    CHECK(p.start(blockPreview(hb), hb.previewNote, 0.2, -6.02));
+    p.stop();
+    CHECK(block() == 0.0f && !p.playing());
+    p.collectGarbage();
+    p.prepare(96000.0);
+    CHECK(p.start(blockPreview(hb), hb.previewNote, 0.2, -6.02) && block() >= 0.0f);
+}
+
 int main(int argc, char** argv) {
     if (argc == 3 && !std::strcmp(argv[1], "--write-archive")) {
         std::ofstream(fs::path(argv[2]) / "blocks.sqnpatch", std::ios::binary) << serializePatch(archiveDoc());
@@ -707,6 +871,10 @@ int main(int argc, char** argv) {
     testOldPatchKeepsItsSound();
     testOldFilesUnchanged();
     testReferences();
+    testSounds();
+    testAssist();
+    testUpdate();
+    testPreview();
     CHECK(audible(archiveDoc(), 48));
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     std::printf("%d checks, %d failures, %.1f s\n", gChecks, gFailures, seconds);

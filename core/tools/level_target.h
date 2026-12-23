@@ -21,6 +21,7 @@ struct Phrase {
     const char* key;
     const char* script;
     double tail;
+    double lufs = kTargetLufs;  // a lower value only where the approved sound cannot reach the target without the limiter
 };
 
 inline const Phrase* phrases(size_t& n) {
@@ -42,6 +43,25 @@ inline const Phrase* phrases(size_t& n) {
         {"inverse", "0 C2 100 2; 2.4 G2 100 2", 1.0},
         {"gravity", "0 C2 100 2; 2.4 G2 100 2", 1.0},
         {"finalboss", "0 C2 100 2; 2.4 G2 100 2", 1.0},
+        // presets/templates: the whole sounds of the science pack, each on the phrase it was approved with
+        {"fm-bell", "0 C4 100 1.2; 1.0 E4 90 1.2; 2.0 G4 80 1.2; 3.0 C5 100 2.0", 4.0},
+        {"fm-bass", "0 C2 110 0.35; 0.5 C2 80 0.2; 0.75 C3 100 0.2; 1 Ds2 100 0.4; 1.5 F2 90 0.4; 2 G2 110 0.9; 3 As1 100 0.9", 0.8},
+        {"marimba", "0 C4 100 0.3; 0.25 E4 80 0.3; 0.5 G4 90 0.3; 0.75 A4 80 0.3; 1.0 C5 110 0.6; 1.75 G4 80 0.3; 2.0 E4 90 0.3; 2.5 C4 100 1.5", 2.0},
+        {"membrane-tom", "0 G2 110 0.5; 0.5 G2 80 0.5; 1.0 D2 110 0.5; 1.25 D2 70 0.3; 1.5 C2 120 0.9; 2.5 D3 100 0.5", 1.5},
+        {"cheby-lead", "0 C4 100 0.45; 0.5 Ds4 100 0.45; 1.0 G4 100 0.45; 1.5 As4 100 0.2; 1.75 G4 100 0.2; 2.0 C5 110 1.8", 0.8},
+        // short and bright: its peak stops it at -20.95 LUFS (approved by ear like this)
+        {"hihat-808",
+         "0 C4 110 0.1; 0.125 C4 60 0.1; 0.25 C4 85 0.1; 0.375 C4 60 0.1; 0.5 C4 110 0.1; 0.625 C4 60 0.1; 0.75 C4 85 0.1; 0.875 C4 60 0.1; "
+         "1 C4 110 0.1; 1.125 C4 60 0.1; 1.25 C4 85 0.1; 1.375 C4 60 0.1; 1.5 C4 110 0.1; 1.625 C4 60 0.1; 1.75 C4 85 0.1; 1.875 C4 60 0.1; 2 C4 110 0.5",
+         1.0, -20.95},
+        {"log-riser", "0 C3 100 4.0", 1.2},
+        {"shepard-riser", "0 C1 100 12.0", 2.0},
+        {"golden-melody", "0 C3 100 8.0", 0.8},
+        {"euclid-perc", "0 C3 100 8.0", 0.8},
+        {"doppler", "0 C3 100 5.0", 0.8},
+        {"pump-pad", "0 C3 100 6.0; 0 Ds3 100 6.0; 0 G3 100 6.0; 0 As3 100 6.0", 1.5},
+        // presets/templates/draft: candidates
+        {"noise-hat", "0 C4 110 0.1; 0.25 C4 60 0.1; 0.5 C4 100 0.1; 0.75 C4 60 0.1; 1 C4 110 0.1; 1.25 C4 60 0.1; 1.5 C4 100 0.1; 1.75 C4 60 0.1; 2 C4 110 0.1; 2.25 C4 60 0.1; 2.5 C4 100 0.1; 2.75 C4 60 0.1; 3 C4 110 0.8", 1.0, -18.71},
     };
     n = sizeof(defs) / sizeof(defs[0]);
     return defs;

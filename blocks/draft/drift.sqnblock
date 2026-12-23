@@ -1,0 +1,20 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 2,
+  "id": "drift", "version": 1,
+  "name": {"de": "Lorenz-Drift", "en": "Lorenz drift"},
+  "tooltip": {"de": "Eine weiche, unberechenbare Bewegung, die sich nie genau wiederholt.", "en": "A soft, unpredictable movement that never exactly repeats."},
+  "category": "chaos",
+  "roles": ["filter", "pitch"],
+  "params": [
+    {"id": "speed", "type": "knob", "name": {"de": "Tempo", "en": "Speed"}, "tooltip": {"de": "Wie schnell die Bewegung ungefähr schwingt.", "en": "Roughly how fast the movement swings."}, "min": 0.05, "max": 8, "default": 0.7},
+    {"id": "depth", "type": "knob", "name": {"de": "Weite", "en": "Depth"}, "tooltip": {"de": "Wie weit die Bewegung geht, in Halbtönen.", "en": "How far the movement goes, in semitones."}, "min": 0, "max": 36, "default": 24.0}
+  ],
+  "formula": "depth * lorenz(speed)",
+  "maxFrequencyHz": 100,
+  "preview": {"note": "C2", "slots": [
+    {"role": "amp", "formula": "min(t * 5.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"role": "osc", "formula": "saw(ph)"},
+    {"role": "filter", "formula": "36.0 + {call}"}
+  ]},
+  "author": "Klirrwerk"
+}

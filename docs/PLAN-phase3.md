@@ -1,9 +1,9 @@
 # SQN – Plan für Phase 3 „Content und Würfel“
 
-**Status: Entwurf, nicht freigegeben.** 23.12.2026.
+**Status: Entwurf, noch nicht als Ganzes freigegeben.** Die offenen Fragen hat Maxx am 23.12.2026 entschieden (siehe „Entscheidungen“).
 **Phase 3 beginnt erst, wenn das Gate von Phase 2 bestanden ist.** Stand heute ist dort Paket 14 (Abschluss) offen.
 
-Dieser Plan konkretisiert Phase 3 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Alles Unentschiedene steht in „Offene Fragen“. Gilt nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
+Dieser Plan konkretisiert Phase 3 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Was zur Wahl stand, steht in „Entscheidungen vom 23.12.2026“. Gilt nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
 
 ## Ziel und Gate
 
@@ -43,13 +43,13 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 ### 1. Specs (Deutsch, Du gibst frei)
 
-- **Inhalt:** `SPEC-bausteine-v0.1.md` fertig entscheiden. Neu: kurze Spec Würfel und Spec Preset-Verwaltung. Patch-Format 4.
-- **Ergebnis:** Freigegebene Specs. Die offenen Fragen sind beantwortet.
+- **Inhalt:** `SPEC-bausteine-v0.1.md` (entschieden, Freigabe des Ganzen fehlt). Neu: kurze Spec Würfel und Spec Preset-Verwaltung (auch: Tooltip und Kategorie für ganze Klänge in der Bibliothek). Patch-Format 4.
+- **Ergebnis:** Freigegebene Specs.
 - **Test:** Kein Code. Jede Beispieldatei wird in Paket 3 zum Testfall.
 
-### 2. Neue Operatoren der Sprache (Umfang: Frage 1)
+### 2. Neue Operatoren der Sprache (Umfang entschieden: Frage 1)
 
-- **Inhalt:** Was sich nicht als Formel schreiben lässt: Chaos (Lorenz, logistische Abbildung), Rauschen, bandbegrenzte Wellen, Primzahl-Tabelle, Collatz. Erst Spec der Sprachversion 2, dann Code. Rechenregeln aus dem Mathe-Review gelten schon.
+- **Inhalt:** Was sich nicht als Formel schreiben lässt: Rauschen, Chaos (Lorenz, logistische Abbildung), bandbegrenzte Wellen. Primzahl-Tabelle und Collatz kommen später. Erst Spec der Sprachversion 2, dann Code. Rechenregeln aus dem Mathe-Review gelten schon.
 - **Ergebnis:** Neue eingebaute Funktionen mit Referenzseite.
 - **Test:** Vergleich mit Python in hoher Genauigkeit. Chaos: erste 10 000 Werte immer gleich. Klang bei 44,1 und 96 kHz vergleichbar. Kostenregel zählt die neuen Operatoren mit.
 
@@ -61,7 +61,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 ### 4. Bibliothek in der Oberfläche
 
-- **Inhalt:** Liste nach Kategorie und Rolle, Tooltip, **Anhören**, Einsetzen, Aktualisieren-Hinweis, eigener Ordner. Vervollständigung und Hilfe aus den Baustein-Dateien. Deutsch und Englisch.
+- **Inhalt:** Liste nach Kategorie und Rolle, dazu ganze Klänge (mehrere Slots, öffnen sich wie eine Vorlage), Tooltip, **Anhören**, Einsetzen, Aktualisieren-Hinweis, eigener Ordner. Vervollständigung und Hilfe aus den Baustein-Dateien. Deutsch und Englisch.
 - **Ergebnis:** Einen Baustein hören und einsetzen, ohne eine Formel zu lesen.
 - **Test:** UI-Tests in beiden Sprachen, 800×500, alle Themes. Anhören stört laufende Noten nicht (Frage 8).
 
@@ -97,14 +97,14 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 ### 10. Preset-Bank
 
-- **Inhalt:** 100 Presets, die ersten zehn zuerst (Hörprobe und Videos). Beschreibung, Tags, Macro-Namen. Checkliste aus dem Sound-Review. A/B gegen Referenz-Synths.
+- **Inhalt:** 30 Presets bis M3, 100 bis zum Release, die ersten zehn zuerst (Hörprobe und Videos). Beschreibung, Tags, Macro-Namen. Checkliste aus dem Sound-Review. A/B gegen Referenz-Synths.
 - **Ergebnis:** Von Dir abgenommene Bank unter eigener Lizenz.
 - **Test:** Automatisch: −18 LUFS, kein NaN, kein Gleichanteil, Mono-Verträglichkeit unter 150 Hz, Referenz-Wiedergabe. Gehört: Hörmappe als HTML, Du wählst je Preset ok oder nicht ok.
 - **Hinweis:** Das ist der größte Anteil Deiner Zeit. Er kann ab Paket 5 nebenher beginnen.
 
 ### 11. Abschluss
 
-- **Inhalt:** Handtests in Live, dann Logic. Eintrag in `PLAN.md`. Vorbereitung M3: Preset-Lizenz, Marken- und Domain-Prüfung, Installationshinweis, Testergruppe, Einsteiger-Test.
+- **Inhalt:** Handtests in Live, dann Logic. Eintrag in `PLAN.md`. Vorbereitung M3: Preset-Lizenz, Marken- und Domain-Prüfung, Installationshinweis, Testergruppe, Einsteiger-Test, „Kein Ton?“-Hilfe (Frage 10).
 - **Ergebnis:** Gate bestanden, M3 möglich.
 - **Test:** Testprotokoll Phase 3.
 
@@ -126,11 +126,11 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 | Der Pool von 64 Reglern reicht für gewürfelte Patches nicht | Rezepte begrenzen die Regler je Wurf; im 10 000er-Lauf mitzählen |
 | 100 Presets brauchen sehr viel Zeit | In Zehnerschritten abnehmen, Frage 6 |
 
-## Offene Fragen
+## Entscheidungen vom 23.12.2026
 
-Die Fragen zum Dateiformat (F1 bis F10) stehen in `SPEC-bausteine-v0.1.md`, Abschnitt 13.
+Maxx hat alle elf Fragen **wie empfohlen** entschieden. Die Tabelle zeigt, was zur Wahl stand und warum. Die Fragen zum Dateiformat (F1 bis F10) stehen in `SPEC-bausteine-v0.1.md`, Abschnitt 13.
 
-| Nr. | Frage | Möglichkeiten | Empfehlung und Grund |
+| Nr. | Frage | Möglichkeiten | Entschieden und Grund |
 | --- | --- | --- | --- |
 | 1 | Welche neuen Operatoren kommen in Phase 3? | (a) alle; (b) Rauschen, Lorenz, logistische Abbildung, bandbegrenzte Wellen; (c) keine | (b). Rauschen ist „Muss“ für Hi-Hats und Snares, der Würfel braucht es. Primzahlen und Collatz später |
 | 2 | Welche Instrumenttypen kann der Würfel? | (a) Kick, Bass, Arp, Pad, Stab, Melody, FX (Vision); (b) zuerst Kick, Bass, Arp, Pad | (b), dann erweitern. Jeder Typ braucht ein eigenes Rezept und Hörproben |
@@ -146,7 +146,7 @@ Die Fragen zum Dateiformat (F1 bis F10) stehen in `SPEC-bausteine-v0.1.md`, Absc
 
 ## Widersprüche zwischen Dokumenten und Code
 
-1. **Preset-Bank:** Das Produzenten-Review führt „100 Presets“ als übernommen. „Offene Punkte“ in `PLAN.md` nennt „Anzahl und Art der Preset-Bank“ noch offen. Bitte bestätigen.
+1. **Preset-Bank:** Das Produzenten-Review führt „100 Presets“ als übernommen. „Offene Punkte“ in `PLAN.md` nennt „Anzahl und Art der Preset-Bank“ noch offen. **Entschieden (Maxx, 23.12.2026):** Es bleibt bei 100 bis zum Release, davon 30 bis M3.
 2. **Pegelziel:** Das Sound-Review schlägt Spitze −6 dBFS vor, Phase 1 hat −18 LUFS entschieden. Es gilt −18 LUFS.
 3. **„Muss“-Formeln:** Das Mathe-Review ordnet Pitch-Drop, Pump, Euklid, Wavefolder und bandbegrenzte Reihe der Phase 1 zu. Als Bausteine gibt es sie nicht. Sie wandern hier in Paket 5.
 4. **Science-Pack als Daten:** Chaos, Primzahlen, Collatz und bandbegrenzte Wellen brauchen eingebaute Operatoren und können keine reinen Daten sein.

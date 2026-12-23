@@ -1,8 +1,8 @@
 # Spezifikation Baustein-Format v0.1 (`.sqnblock`)
 
-**Status: Entwurf, nicht freigegeben.** Dokument-Version 0.1, 23.12.2026. Phase 3 beginnt erst, wenn das Gate von Phase 2 bestanden ist. Code entsteht erst, wenn Du diese Spezifikation freigegeben hast.
+**Status: Entwurf, noch nicht als Ganzes freigegeben.** Die Fragen F1 bis F10 hat Maxx am 23.12.2026 entschieden. Dokument-Version 0.1, 23.12.2026. Phase 3 beginnt erst, wenn das Gate von Phase 2 bestanden ist. Code entsteht erst, wenn Du diese Spezifikation freigegeben hast.
 
-Was mit **(Vorschlag F_n_)** markiert ist, ist noch nicht entschieden. Die Frage steht in Abschnitt 13. Alles andere folgt aus `PLAN.md` oder den freigegebenen Specs.
+Was mit **(entschieden F_n_)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage und Grund stehen in Abschnitt 13. Alles andere folgt aus `PLAN.md` oder den freigegebenen Specs.
 
 ## 1. Wofür das Format da ist
 
@@ -15,7 +15,8 @@ Dieselben Dateien nutzen Oberfläche, Würfel, Presets, Hilfe und später der MC
 **Abgrenzung:**
 
 - Ein Baustein ist **ein Ausdruck**. Er liefert pro Moment eine Zahl und füllt höchstens eine Formel.
-- Ein Klang aus mehreren Slots (zum Beispiel Wassertropfen mit Tonhöhe, Lautstärke und Oszillator) ist ein **Patch** (`.sqnpatch`). Die elf Dateien in `presets/templates/` sind solche Patches und bleiben, wie sie sind. **(Vorschlag F2)**
+- Ein Klang aus mehreren Slots (zum Beispiel Wassertropfen mit Tonhöhe, Lautstärke und Oszillator) ist ein **Patch** (`.sqnpatch`). Die elf Dateien in `presets/templates/` sind solche Patches und bleiben, wie sie sind.
+- **Eine Bibliothek für beides (entschieden F2):** Was mehrere Slots braucht (zum Beispiel Shepard-Riser oder Doppler), steht als „ganzer Klang“ in derselben Liste, mit Tooltip und Anhören-Knopf. Beim Laden ersetzt er den Patch wie eine Vorlage, und Rückgängig holt den alten zurück. **Warum:** Du findest alles an einem Ort, und das Einsetzen eines Bausteins baut nie ungefragt Slots um. Woher Tooltip und Kategorie eines ganzen Klangs kommen, legt die Spec Preset-Verwaltung fest.
 - Ein **Preset** ist ebenfalls ein `.sqnpatch`. Es gibt dafür kein zweites Format (`SPEC-patchformat`, Abschnitt 1).
 
 ## 2. Regeln für die Datei
@@ -39,12 +40,12 @@ Dieselben Dateien nutzen Oberfläche, Würfel, Presets, Hilfe und später der MC
 | `version` | ja | Ganze Zahl ab 1. Steigt bei **jeder** Änderung an Formel, Reglern oder Rollen |
 | `name` | ja | Anzeigename de/en, je bis 32 Zeichen |
 | `tooltip` | ja | **Ein Satz** de/en, je bis 120 Zeichen, ohne Mathe verständlich |
-| `category` | ja | Ein Wert aus der festen Liste: `template`, `chaos`, `physics`, `sequence`, `rhythm`, `fractal` (die Zeilen der Science-Pack-Tabelle) **(Vorschlag F3)** |
+| `category` | ja | Ein Wert aus der festen Liste: `template`, `chaos`, `physics`, `sequence`, `rhythm`, `fractal` (die Zeilen der Science-Pack-Tabelle) **(entschieden F3)** |
 | `roles` | ja | Rollen, in denen der Baustein angeboten wird und gültig ist: `osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`, `note_index` |
 | `params` | ja | 0 bis 8 Argumente in der Reihenfolge des Aufrufs, siehe unten |
 | `formula` | ja | Der Ausdruck. Grenzen wie bei einem Slot |
 | `maxFrequencyHz` | ja | Höchste Frequenz, die das Ergebnis im schlimmsten Fall der Regler enthält |
-| `nonlinearity` | nein | `none` (Standard) oder `strong` (verzerrt, wie `tanh`) **(Vorschlag F4)** |
+| `nonlinearity` | nein | `none` (Standard) oder `strong` (verzerrt, wie `tanh`) **(entschieden F4)** |
 | `insert` | nein | Je Rolle der fertige Formeltext, der beim Einsetzen entsteht, mit `{id}` als Platzhalter für Regler. Fehlt er, wird nur der Aufruf eingesetzt |
 | `preview` | ja | Kleiner Patch zum Anhören und für die Referenz-Wiedergabe: Slots (`role`, `formula`, optional `pitchSource`) und eine Note. `{call}` steht für die eingesetzte Formel |
 | `author`, `licence` | nein | Freier Text, je bis 64 Zeichen |
@@ -67,9 +68,9 @@ Dieselben Dateien nutzen Oberfläche, Würfel, Presets, Hilfe und später der MC
 - Erlaubt sind die Funktionen und Operatoren der Sprache, die Namen aus `params`, Konstanten und die Eingänge `t`, `t_off`, `gate`, `beat`, `beat_frac`, `bar`, `note`, `freq`, `vel`, `sr`, `modwheel`, `ph`.
 - **Verboten** sind `k…`, `m…`, `s…`, `morph…`, `xy…` und `x`. **Warum:** Ein Baustein darf nicht davon abhängen, was zufällig im Patch steht. Alles Äußere kommt als Argument herein.
 - `ph`, `freq` und `x` (als Argument) begrenzen die Rollen wie in der Sprache. Passt `roles` nicht dazu, ist die Datei ungültig.
-- **Kein Baustein ruft einen Baustein auf** (in Version 1). **Warum:** Keine Schleifen zwischen Dateien, und die Größe bleibt leicht prüfbar. **(Vorschlag F5)**
+- **Kein Baustein ruft einen Baustein auf** (in Version 1). **Warum:** Keine Schleifen zwischen Dateien, und die Größe bleibt leicht prüfbar. **(entschieden F5)**
 - Beim Übersetzen setzt der Compiler die Formel an die Stelle des Aufrufs. Jedes Argument wird nur einmal ausgerechnet. Danach gelten die normalen Grenzen für den **ganzen** Slot: 256 Teile, Tiefe 32, 16 Operatoren mit Gedächtnis, Kostenregel.
-- Ob ein Baustein ein Gedächtnis hat (`integ`, `delay`, `smooth`, `hold`), liest der Prüfer aus der Formel. `PLAN.md` will die Angabe in den Metadaten: Das Anzeigefeld wird berechnet statt abgetippt, damit es nie falsch ist. **(Vorschlag F6)**
+- Ob ein Baustein ein Gedächtnis hat (`integ`, `delay`, `smooth`, `hold`), liest der Prüfer aus der Formel. `PLAN.md` will die Angabe in den Metadaten: Das Anzeigefeld wird berechnet statt abgetippt, damit es nie falsch ist. **(entschieden F6)**
 
 **Höchste Frequenz, in einfachen Worten:** Langsame Rollen rechnen nur etwa 1500-mal pro Sekunde. Eine Kurve, die schneller wackelt als etwa halb so oft, wird falsch abgetastet. Meldet der Baustein mehr, rechnet der Slot mit Rechenrate „schnell“ und zeigt eine gelbe Warnung (Regel der Formelsprache).
 
@@ -91,8 +92,8 @@ Dieselben Dateien nutzen Oberfläche, Würfel, Presets, Hilfe und später der MC
 Du wählst einen Slot und klickst auf einen Baustein, der zu seiner Rolle passt.
 
 1. **Regler suchen.** Für jedes `knob`-Argument nimmt SQN den niedrigsten freien Regler. **Frei** heißt: keine Formel und keine Steuerformel liest ihn, keine Konstante und kein Macro ist daran gebunden, und er ist unberührt (Wert 0, ohne Namen, Bereich 0 bis 1).
-2. **Regler belegen:** Bereich, Wert, Standard und Name aus der Datei. Der Name in der Sprache Deiner Oberfläche **(Vorschlag F7)**. Ist er schon vergeben, kommt eine Nummer dazu („Breite 2“).
-3. **Formel schreiben:** `insert` der Rolle oder der nackte Aufruf, mit `k…` statt der Platzhalter. Die bisherige Formel wird ersetzt **(Vorschlag F8)**.
+2. **Regler belegen:** Bereich, Wert, Standard und Name aus der Datei. Der Name in der Sprache Deiner Oberfläche **(entschieden F7)**. Ist er schon vergeben, kommt eine Nummer dazu („Breite 2“).
+3. **Formel schreiben:** `insert` der Rolle oder der nackte Aufruf, mit `k…` statt der Platzhalter. Die bisherige Formel wird ersetzt. Nur die Vervollständigung im Formeleditor fügt den Aufruf an der Schreibmarke ein **(entschieden F8)**.
 4. **Alles als ein Befehl** (`Batch`). Ein Rückgängig nimmt Formel, Regler und die Kopie nach Abschnitt 7 zusammen zurück.
 
 **Konflikte:**
@@ -103,7 +104,7 @@ Du wählst einen Slot und klickst auf einen Baustein, der zu seiner Rolle passt.
 | Rolle passt nicht | Der Baustein ist ausgegraut, mit Grund |
 | Der Slot wird zu groß oder zu teuer | Nichts ändert sich, Meldung mit der bestehenden ID |
 | Die ersetzte Formel hatte gebundene Konstanten | Warnung wie heute (`SQN-C024`), weil Automation ins Leere liefe |
-| Im Patch steckt eine andere Version desselben Bausteins | Frage: „Alle Aufrufe im Patch auf die neue Version umstellen?“ Ja oder Abbrechen **(Vorschlag F9)** |
+| Im Patch steckt eine andere Version desselben Bausteins | Frage: „Alle Aufrufe im Patch auf die neue Version umstellen?“ Ja oder Abbrechen **(entschieden F9)** |
 
 Regler, die nach dem Ersetzen niemand mehr liest, behalten Wert und Name. **Warum:** Die DAW kann Automation darauf haben, und das Plugin weiß das nicht sicher.
 
@@ -113,7 +114,7 @@ Ein von Hand getippter Aufruf belegt keine Regler. Schreibst Du `heartbeat(1.25,
 
 **Ziel: Ein gespeicherter Patch klingt nach einem Update genauso wie vorher.** Er darf auch nicht davon abhängen, ob Deine Datei auf einem anderen Rechner liegt.
 
-**(Vorschlag F1)** Der Patch trägt eine **Kopie** jedes benutzten Bausteins:
+**(entschieden F1)** Der Patch trägt eine **Kopie** jedes benutzten Bausteins:
 
 ```json
 "blocks": {
@@ -265,12 +266,14 @@ Die eingesetzten Formeln wurden am 23.12.2026 mit `sqn_render` in Test-Patches g
 }
 ```
 
-## 13. Offene Fragen
+## 13. Entscheidungen (Maxx, 23.12.2026)
 
-| Nr. | Frage | Möglichkeiten | Empfehlung und Grund |
+Alle Fragen sind **wie empfohlen** entschieden. Die Tabelle zeigt, was zur Wahl stand und warum.
+
+| Nr. | Frage | Möglichkeiten | Entschieden und Grund |
 | --- | --- | --- | --- |
 | F1 | Wie bleibt ein Patch stabil, wenn sich ein Baustein ändert? | (a) Kopie im Patch; (b) nur Name und Version, alte Versionen bleiben für immer im Plugin; (c) Aufruf beim Einsetzen als Text auflösen | (a). Funktioniert auch mit eigenen Bausteinen auf fremden Rechnern. (b) versagt dort. (c) braucht kein Format 4, widerspricht aber „Aufruf wie eine Funktion“ |
-| F2 | Darf ein Baustein mehrere Slots füllen? | (a) nein, das sind Patches und Vorlagen; (b) ja | (a). Ein Funktionsaufruf liefert eine Zahl. Für ganze Klänge gibt es das Patch-Format schon |
+| F2 | Darf ein Baustein mehrere Slots füllen? | (a) nein, das sind Patches und Vorlagen; (b) ja; (c) nein, aber ganze Klänge stehen in derselben Bibliothek | (c). Ein Funktionsaufruf liefert eine Zahl, und für ganze Klänge gibt es das Patch-Format schon. Eine gemeinsame Liste, damit niemand an zwei Orten sucht |
 | F3 | Kategorien | (a) die sechs aus dem Science-Pack; (b) zusätzlich `distortion`, `modulation`; (c) freier Text | (a), später erweitern. Freier Text ergibt „Chaos“, „chaos“ und „Chaotisch“ |
 | F4 | Wie wird Verzerrung deklariert? | (a) `none`/`strong`; (b) Zahl „Grad“; (c) weglassen | (a). `tanh` hat keinen endlichen Grad, und der Prüfer erkennt Verzerrer schon selbst |
 | F5 | Darf ein Baustein andere Bausteine aufrufen? | (a) nein; (b) ja, ohne Kreise | (a) für Version 1. Lässt sich später öffnen, ohne alte Dateien zu brechen |
@@ -278,7 +281,7 @@ Die eingesetzten Formeln wurden am 23.12.2026 mit `sqn_render` in Test-Patches g
 | F7 | Sprache der Regler-Namen im Patch | (a) Sprache der Oberfläche beim Einsetzen; (b) immer Englisch; (c) beide speichern | (a). Regler-Namen sind heute ein einziger Text. (c) änderte das Patch-Format |
 | F8 | Einsetzen ersetzt oder ergänzt die Formel? | (a) ersetzen, Rückgängig hilft; (b) an der Schreibmarke einfügen; (c) beides | (c): Klick in der Bibliothek ersetzt, Vervollständigung im Editor fügt den Aufruf an der Schreibmarke ein |
 | F9 | Zwei Versionen desselben Bausteins in einem Patch? | (a) nein; (b) ja, `heartbeat@2` | (a). Sonst bedeutet derselbe Name zweierlei |
-| F10 | Lizenz der mitgelieferten Bausteine | (a) AGPLv3 wie der Code; (b) freier (CC0); (c) wie die Preset-Bank | (b). Sonst ist unklar, ob ein Preset eines Nutzers mit kopierter Formel frei nutzbar ist. Bitte mit Rechtsberatung klären |
+| F10 | Lizenz der mitgelieferten Bausteine | (a) AGPLv3 wie der Code; (b) freier (CC0); (c) wie die Preset-Bank | (b). Sonst ist unklar, ob ein Preset eines Nutzers mit kopierter Formel frei nutzbar ist. **Offen:** Prüfung durch eine Rechtsberatung vor der ersten Veröffentlichung |
 
 ## 14. Widersprüche und Lücken
 

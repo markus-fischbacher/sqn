@@ -9,6 +9,7 @@
 // ONE SetPatch (diceCommand), so it is one undo step. The safety net (package 7) plugs in as the DiceJudge.
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>

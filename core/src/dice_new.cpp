@@ -1,6 +1,7 @@
 // "Neu wuerfeln" (docs/SPEC-wuerfel-v0.1.md sections 4, 5 and 7): builds the patch from the recipe of the type, keeping
 // what is locked and the user's environment (key, scale, master, effects, polyphony, glide, limiter).
 #include <algorithm>
+#include <utility>
 
 #include "dice_internal.h"
 #include "sqn/scale.h"

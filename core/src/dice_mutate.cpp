@@ -2,6 +2,9 @@
 // strength 40 and nudges unison and resonance from strength 75. Slot count, roles, order, macro values and morphs stay.
 // Only + - * / on doubles (bit-identical on arm64 and x86).
 #include <algorithm>
+#include <optional>
+#include <string>
+#include <utility>
 
 #include "dice_internal.h"
 

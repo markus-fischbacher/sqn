@@ -215,6 +215,15 @@ int main(int argc, char** argv) {
             Document d = randomDocument(r, gen);
             if (validateDocument(d).empty()) files.push_back(serializePatch(d));
         }
+        {  // format 4: a patch whose formulas call blocks, so that the mutations also hit the copies and the calls
+            Document d = fromPatchDef(referencePatches().front());
+            for (const std::string& id : builtinBlockIds()) d.blocks.push_back(BlockLibrary::builtin().get(id)->copy());
+            std::sort(d.blocks.begin(), d.blocks.end(), [](const BlockCopy& a, const BlockCopy& b) { return a.id < b.id; });
+            d.slots[0].formula = "waterdrop(k2)";
+            d.slots[1].formula = "heartbeat(1.25, 0.035) * gate";
+            d.slots[3].formula = "softclip(x, k1)";
+            files.push_back(serializePatch(d));
+        }
         // 6a. Structured: random valid documents survive save -> load -> save and load into a session.
         for (int i = 0, n = budget(3000); i < n; ++i) {
             Document d = randomDocument(r, gen);

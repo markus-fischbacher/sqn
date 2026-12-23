@@ -517,6 +517,11 @@ struct Loader {
             d.blocks.push_back(std::move(b));
         }
         std::sort(d.blocks.begin(), d.blocks.end(), [](const BlockCopy& a, const BlockCopy& b) { return a.id < b.id; });
+        // Copies no formula calls are dropped here as they are on saving (`d.slots` is read already): otherwise a loaded
+        // document would differ from what it saves.
+        std::vector<BlockCopy> used;
+        for (const BlockCopy* b : usedBlocks(d)) used.push_back(*b);
+        d.blocks = std::move(used);
         return true;
     }
 

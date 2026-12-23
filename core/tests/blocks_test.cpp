@@ -477,6 +477,10 @@ void testFile() {
     // An unused copy is not saved; without a call the file is what it was before blocks existed.
     CHECK(s.execute(SetFormula{s.document().slots[0].id, "1"}).ok && s.document().blocks.size() == 1);
     CHECK(s.save() == serializePatch(doc("1")) && s.save().find("blocks") == std::string::npos);
+    // A file that carries a copy nobody calls (hand-edited, damaged): dropped while loading, as saving would drop it, so
+    // save -> load gives the same document (found by fuzzing).
+    r = parsePatch(swap(bytes, "\"formula\": \"heartbeat(", "\"formula\": \"heartbeat + ("));
+    CHECK(r.ok && r.doc.blocks.empty() && parsePatch(serializePatch(r.doc)).doc == r.doc);
     // In an older format the field is unknown: ignored with a warning.
     r = parsePatch(swap(bytes, "\"formatVersion\": 4", "\"formatVersion\": 3"));
     CHECK(r.ok && r.doc.blocks.empty() && r.warnings.size() == 1 && r.warnings[0].code == "SQN-F015");
@@ -488,7 +492,9 @@ void testFile() {
     CHECK(fileError(swap(bytes, "\"version\": 1, ", "")) == "SQN-F012");
     CHECK(fileError(swap(bytes, "\"version\": 1", "\"version\": 0")) == "SQN-F014");
     CHECK(fileError(swap(bytes, "\"params\": [\"rate\", \"width\"]", "\"params\": 3")) == "SQN-F013");
-    CHECK(fileError(swap(bytes, "\"heartbeat\": {", "\"Heart beat\": {")) != "");
+    CHECK(fileError(swap(bytes, "\"params\": [\"rate\", \"width\"]", "\"params\": [\"Rate\"]")) != "");  // a used copy
+    r = parsePatch(swap(bytes, "\"heartbeat\": {", "\"Heart beat\": {"));  // no formula can call it: dropped
+    CHECK(r.ok && r.doc.blocks.empty() && !Session(r.doc).status().ok());
     std::string many = bytes;
     std::string extra;
     for (int i = 0; i < kMaxBlocksPerPatch; ++i)

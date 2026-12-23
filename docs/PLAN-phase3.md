@@ -1,6 +1,7 @@
 # SQN – Plan für Phase 3 „Content und Würfel“
 
 **Status: Freigegeben von Maxx am 23.12.2026.** Die offenen Fragen hat Maxx am 23.12.2026 entschieden (siehe „Entscheidungen“).
+**Ergänzt am 23.12.2026** nach den Spec-Entscheidungen: Paket 7a (Engine), `phasor(f)` in Paket 2, Stimmen-Modus in Entscheidung 4.
 **Phase 3 beginnt erst, wenn das Gate von Phase 2 bestanden ist.** Stand heute ist dort Paket 14 (Abschluss) offen.
 
 Dieser Plan konkretisiert Phase 3 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Was zur Wahl stand, steht in „Entscheidungen vom 23.12.2026“. Gilt nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
@@ -43,13 +44,13 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 ### 1. Specs (Deutsch, Du gibst frei)
 
-- **Inhalt:** `SPEC-bausteine-v0.1.md` (freigegeben 23.12.2026). Neu: kurze Spec Würfel und Spec Preset-Verwaltung (auch: Tooltip und Kategorie für ganze Klänge in der Bibliothek). Patch-Format 4.
+- **Inhalt:** `SPEC-bausteine-v0.1.md` (freigegeben 23.12.2026), dazu `SPEC-wuerfel-v0.1.md`, `SPEC-presetverwaltung-v0.1.md` (auch: Tooltip und Kategorie für ganze Klänge in der Bibliothek) und `SPEC-formelsprache-v2.0.md`. Alle vier sind freigegeben (Maxx, 23.12.2026). Patch-Format 4 und die neuen Felder des Würfels kommen als Nächstes in `SPEC-patchformat`.
 - **Ergebnis:** Freigegebene Specs.
 - **Test:** Kein Code. Jede Beispieldatei wird in Paket 3 zum Testfall.
 
 ### 2. Neue Operatoren der Sprache (Umfang entschieden: Frage 1)
 
-- **Inhalt:** Was sich nicht als Formel schreiben lässt: Rauschen, Chaos (Lorenz, logistische Abbildung), bandbegrenzte Wellen. Primzahl-Tabelle und Collatz kommen später. Erst Spec der Sprachversion 2, dann Code. Rechenregeln aus dem Mathe-Review gelten schon.
+- **Inhalt:** Was sich nicht als Formel schreiben lässt: Rauschen, Chaos (Lorenz, logistische Abbildung), bandbegrenzte Wellen, dazu der Phasenzähler `phasor(f)` (L14, 23.12.2026). Primzahl-Tabelle und Collatz kommen später. Spec: `SPEC-formelsprache-v2.0.md` (freigegeben 23.12.2026). Rechenregeln aus dem Mathe-Review gelten schon.
 - **Ergebnis:** Neue eingebaute Funktionen mit Referenzseite.
 - **Test:** Vergleich mit Python in hoher Genauigkeit. Chaos: erste 10 000 Werte immer gleich. Klang bei 44,1 und 96 kHz vergleichbar. Kostenregel zählt die neuen Operatoren mit.
 
@@ -84,6 +85,12 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Ergebnis:** Kein schlechter Wurf erreicht Dich.
 - **Test:** **10 000 Würfe** mit festen Seeds (Gate-Kriterien 1 und 2). Bericht: Anteil abgelehnt, je Grund und Instrumenttyp. Alle ausgegebenen Patches werden nachgemessen. Zweiter Lauf liefert dieselben Patches.
 
+### 7a. Engine: ganzer Patch-Wechsel beim Spielen (K1)
+
+- **Inhalt:** Beim Wechsel eines ganzen Patches (Preset, A/B, Würfel, auch deren Rückgängig) blenden klingende Stimmen in etwa 10 ms aus, gehaltene Tasten starten mit dem neuen Patch neu, Hall- und Delay-Fahnen klingen weiter. Außerdem wird die Wartekette in `core/src/engine.cpp` (`pickUpPatches`) behoben: Eine neuere Fassung wartet nie auf eine alte Note. Formel-Änderungen beim Tippen bleiben sonst wie heute. Regel: `SPEC-presetverwaltung-v0.1.md`, 9.1.
+- **Ergebnis:** Man hört immer den Klang, der angezeigt wird. Muss **vor** den Paketen 8 und 9 fertig sein.
+- **Test:** Eigener Kern-Test: mehrere Wechsel bei gehaltener Note, jedes Mal ist der neueste Patch hörbar, kein Knacken, Effekt-Fahne klingt weiter, RealtimeSanitizer.
+
 ### 8. Würfel-Oberfläche
 
 - **Inhalt:** Zwei Knöpfe, zwei Stärke-Regler, Instrumenttyp, Sperren, Seed anzeigen und eingeben, Verlauf vor und zurück, Herz. Auch in der Einfach-Ansicht (Einsteiger-Review). Würfel-Hilfe.
@@ -112,7 +119,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 ## Arbeitsweise
 
 - Wie in Phase 2: je Paket ein oder mehrere PRs von Agenten, der Hauptthread prüft und merged. Specs gibst Du vor dem Code frei.
-- Reihenfolge: 1 zuerst. 3 kann neben 2 laufen. 4 und 5 bauen auf 3 auf, 6 auf 3, 7 auf 6, 8 auf 7. 9 ist unabhängig. 10 braucht 5 und 9.
+- Reihenfolge: 1 zuerst. 3 kann neben 2 laufen. 4 und 5 bauen auf 3 auf, 6 auf 3, 7 auf 6, 7a ist unabhängig und kommt vor 8 und 9. 8 baut auf 7 und 7a auf, 9 auf 7a. 10 braucht 5 und 9.
 - Wird es eng, gilt die Streichliste aus `PLAN.md`: Würfel-Stärkeregler und weitere Kategorien (Physik, Fraktale) später.
 
 ## Risiken
@@ -133,10 +140,10 @@ Maxx hat alle elf Fragen **wie empfohlen** entschieden. Die Tabelle zeigt, was z
 
 | Nr. | Frage | Möglichkeiten | Entschieden und Grund |
 | --- | --- | --- | --- |
-| 1 | Welche neuen Operatoren kommen in Phase 3? | (a) alle; (b) Rauschen, Lorenz, logistische Abbildung, bandbegrenzte Wellen; (c) keine | (b). Rauschen ist „Muss“ für Hi-Hats und Snares, der Würfel braucht es. Primzahlen und Collatz später |
+| 1 | Welche neuen Operatoren kommen in Phase 3? | (a) alle; (b) Rauschen, Lorenz, logistische Abbildung, bandbegrenzte Wellen; (c) keine | (b). Rauschen ist „Muss“ für Hi-Hats und Snares, der Würfel braucht es. Primzahlen und Collatz später. **Erweitert (Maxx, 23.12.2026, L14):** zusätzlich `phasor(f)` |
 | 2 | Welche Instrumenttypen kann der Würfel? | (a) Kick, Bass, Arp, Pad, Stab, Melody, FX (Vision); (b) zuerst Kick, Bass, Arp, Pad | (b), dann erweitern. Jeder Typ braucht ein eigenes Rezept und Hörproben |
 | 3 | Grenzen des Sicherheitsnetzes | (a) fest im Code, in Paket 7 gemessen und von Dir gehört; (b) einstellbar | (a). Startwerte: still unter −50 LUFS, zu laut vor Angleichung mit dauerndem Limiter-Einsatz; danach −18 LUFS wie die Presets |
-| 4 | Was darf der Würfel ändern? | (a) Slots und Regler; (b) zusätzlich Filter, Unison; (c) alles samt Effekten und Skala | (b). Tonart, Skala, Master und Effekte sind Deine Umgebung und bleiben |
+| 4 | Was darf der Würfel ändern? | (a) Slots und Regler; (b) zusätzlich Filter, Unison; (c) alles samt Effekten und Skala | (b). Tonart, Skala, Master und Effekte sind Deine Umgebung und bleiben. **Erweitert (Maxx, 23.12.2026, W6):** „Neu würfeln“ setzt auch den Stimmen-Modus je Typ (Bass Mono) |
 | 5 | Wo leben Sperren, Verlauf und Herz? | (a) nur im Speicher; (b) Sperren und Seed im Patch, Verlauf je Instanz, Herz speichert ein Benutzer-Preset | (b). Nach dem Neuladen bleiben die Sperren, und Treffer gehen nie verloren. Braucht ein Zusatzfeld im Patch (ändert den Klang nicht) |
 | 6 | Umfang der Bank zum Gate | (a) 100 Presets; (b) 30 zum M3, 100 bis zum Release | (b). Das Gate verlangt die Bank nicht. Tester hören früher. Ändert die Zeit, nicht das Ziel |
 | 7 | Beschreibungen der Presets in zwei Sprachen? | (a) nur Englisch; (b) Deutsch und Englisch im Patch; (c) Übersetzungstabelle für Werks-Presets | (a). `meta.description` ist ein Text, Namen und Tags sind international. Die Oberfläche übersetzt die festen Tags |

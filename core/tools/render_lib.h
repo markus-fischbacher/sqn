@@ -1,9 +1,7 @@
 // Offline rendering and measuring, shared by the command line tool `sqn_render` and the measurement tests.
 // JUCE-free, uses the same engine sources as the plugin. Header only.
 //
-// Note script (text): one note per line, `time note velocity length`, separated by blanks, `;` also ends a line,
-// `#` starts a comment. time and length in seconds, note as MIDI number or name (C3 = 48, middle C is C4 = 60,
-// `#` is written `s`: Cs3), velocity 1..127 (decimals allowed). Built-in script "ref" is the fixed sequence of the benchmark hashes.
+// Note scripts and phrases: sqn/phrases.h. Loudness: sqn/meter.h.
 #pragma once
 
 #include <algorithm>
@@ -23,67 +21,20 @@
 #include "sqn/document.h"
 #include "sqn/engine.h"
 #include "sqn/exec.h"
+#include "sqn/meter.h"
 #include "sqn/patch_file.h"
+#include "sqn/phrases.h"
 
 namespace render {
 
 constexpr double kPi = 3.14159265358979323846;
 
-// ---------------------------------------------------------------- note script
-
-struct Note {
-    double time = 0, length = 1;
-    int note = 60;
-    double velocity = 100;  // 1..127 (decimals allowed)
-};
-
-inline bool parseNoteName(const std::string& s, int& out) {
-    char* end = nullptr;
-    const long v = std::strtol(s.c_str(), &end, 10);
-    if (end != s.c_str() && *end == 0) return out = static_cast<int>(v), v >= 0 && v <= 127;
-    static const int base[7] = {9, 11, 0, 2, 4, 5, 7};  // A B C D E F G
-    if (s.size() < 2 || s[0] < 'A' || s[0] > 'G') return false;
-    size_t i = 1;
-    int semis = base[s[0] - 'A'];
-    if (s[i] == 's') ++semis, ++i;
-    else if (s[i] == 'b') --semis, ++i;
-    if (i >= s.size()) return false;
-    const int oct = std::atoi(s.c_str() + i);
-    out = (oct + 1) * 12 + semis;
-    return out >= 0 && out <= 127;
-}
-
-// The fixed sequence of the benchmark hashes (core README): 2 s at 48 kHz, blocks of 128.
-inline const char* refScript() { return "0 C2 114.3 1.0666666667; 0.1333333333 G2 76.2 1.2"; }
-
-// Returns false and sets `error` on a bad line. A name "ref" selects the built-in script.
-inline bool parseScript(const std::string& textIn, std::vector<Note>& notes, std::string& error) {
-    const std::string text = textIn == "ref" ? refScript() : textIn;
-    std::string norm = text;
-    std::replace(norm.begin(), norm.end(), ';', '\n');
-    std::istringstream in(norm);
-    std::string line;
-    int lineNo = 0;
-    notes.clear();
-    while (std::getline(in, line)) {
-        ++lineNo;
-        line = line.substr(0, line.find('#'));
-        std::istringstream ls(line);
-        std::string t, n, v, l, extra;
-        if (!(ls >> t)) continue;
-        if (!(ls >> n >> v >> l) || (ls >> extra)) return error = "line " + std::to_string(lineNo) + ": expected: time note velocity length", false;
-        Note x;
-        x.time = std::atof(t.c_str());
-        x.length = std::atof(l.c_str());
-        x.velocity = std::atof(v.c_str());
-        if (!parseNoteName(n, x.note)) return error = "line " + std::to_string(lineNo) + ": bad note '" + n + "'", false;
-        if (!(x.time >= 0) || !(x.length > 0) || !(x.velocity >= 1 && x.velocity <= 127))
-            return error = "line " + std::to_string(lineNo) + ": time >= 0, length > 0, velocity 1..127", false;
-        notes.push_back(x);
-    }
-    if (notes.empty()) return error = "empty note script", false;
-    return true;
-}
+using sqn::Note;
+using sqn::parseNoteName;
+using sqn::parseScript;
+using sqn::refScript;
+using sqn::TimedEvent;
+using sqn::toEvents;
 
 // ---------------------------------------------------------------- rendering
 
@@ -99,6 +50,10 @@ struct Options {
     sqn::VoiceMode mode = sqn::VoiceMode::Poly;
     float masterGainDb = std::numeric_limits<float>::quiet_NaN();  // NaN = engine default; presets set it (loadPatchFile)
     float patchGainDb = 0.0f;  // preset level normalization (setting patch_gain_db)
+    bool limiter = true;       // the patch setting `limiter`
+    // Gains and effects start at their values instead of gliding there from the engine defaults (about 10 ms). Off by
+    // default: the stored reference renders and the factory levels were taken with the glide.
+    bool settled = false;
     std::array<float, sqn::kNumMacros> macros{};  // positions of the macros; a bound knob reads them, not its own value
 };
 
@@ -125,40 +80,14 @@ struct Audio {
     double sampleRate = 48000.0;
 };
 
-// An event at an absolute sample position.
-struct TimedEvent {
-    long long pos;
-    sqn::MidiEvent e;
-};
-
-inline std::vector<TimedEvent> toEvents(const std::vector<Note>& notes, double sr, long long* totalFrames, double tail) {
-    std::vector<TimedEvent> ev;
-    long long end = 0;
-    for (const Note& n : notes) {
-        const long long on = std::llround(n.time * sr), off = std::llround((n.time + n.length) * sr);
-        sqn::MidiEvent a;
-        a.type = sqn::MidiEvent::Type::NoteOn;
-        a.note = n.note;
-        a.value = static_cast<float>(n.velocity / 127.0);
-        ev.push_back({on, a});
-        sqn::MidiEvent b;
-        b.type = sqn::MidiEvent::Type::NoteOff;
-        b.note = n.note;
-        ev.push_back({std::max(off, on + 1), b});
-        end = std::max(end, off);
-    }
-    std::stable_sort(ev.begin(), ev.end(), [](const TimedEvent& x, const TimedEvent& y) { return x.pos < y.pos; });
-    *totalFrames = end + std::llround(tail * sr);
-    return ev;
-}
-
 // Renders a patch through the same `Synth::process` call the plugin uses. `configure` may set more synth options
-// (unison, tuning, ...) after prepare(), before the first note.
+// (unison, tuning, ...). With `settled` all settings are made
+// before prepare().
 template <class Configure>
 Audio renderEvents(const sqn::PatchDef& def, const std::vector<TimedEvent>& ev, long long frames, const Options& o,
                    Configure configure) {
     sqn::Synth synth;
-    synth.prepare(o.sampleRate);
+    if (!o.settled) synth.prepare(o.sampleRate);
     synth.setMath(o.math);
     synth.setEvalMode(o.eval);
     synth.setVoiceMode(o.mode);
@@ -166,7 +95,9 @@ Audio renderEvents(const sqn::PatchDef& def, const std::vector<TimedEvent>& ev, 
     if (std::isfinite(o.masterGainDb)) synth.setMasterGainDb(o.masterGainDb);
     synth.setPatchGainDb(o.patchGainDb);
     for (int i = 0; i < sqn::kNumMacros; ++i) synth.setMacro(i, o.macros[static_cast<size_t>(i)]);
+    synth.setLimiterEnabled(o.limiter);
     configure(synth);
+    if (o.settled) synth.prepare(o.sampleRate);
     synth.setPatch(sqn::compilePatch(def).patch);
 
     Audio a;
@@ -247,9 +178,7 @@ inline double truePeak(const std::vector<float>& x) {
     return peak;
 }
 
-struct Biquad {
-    double b0, b1, b2, a1, a2;
-};
+using sqn::meter::Biquad;
 
 // K-weighting of ITU-R BS.1770-4 (Annex 1, figures 3 and 4): stage 1 high shelf (+4 dB above ~1.7 kHz, head model),
 // stage 2 high-pass "RLB" at 38 Hz. The standard prints coefficients for 48 kHz only; these formulas give the same values
@@ -270,50 +199,11 @@ inline void kWeighting(double fs, Biquad& shelf, Biquad& rlb) {
     }
 }
 
-inline void runBiquad(const Biquad& c, std::vector<double>& x) {  // transposed direct form II
-    double z1 = 0, z2 = 0;
-    for (double& v : x) {
-        const double y = c.b0 * v + z1;
-        z1 = c.b1 * v - c.a1 * y + z2;
-        z2 = c.b2 * v - c.a2 * y;
-        v = y;
-    }
-}
-
-// Integrated loudness in LUFS, ITU-R BS.1770-4 section 2 (algorithm) with the gating of BS.1770-4 Annex 1:
-// K-weighting, mean square per 400 ms block with 75 % overlap, channel gains 1 (stereo L, R), absolute gate -70 LUFS,
-// relative gate 10 LU below the mean of the blocks above the absolute gate. Returns -inf if nothing passes
-// (signal shorter than 400 ms, or silent).
+// Integrated loudness in LUFS (sqn/meter.h, shared with the dice safety net), at any sample rate.
 inline double integratedLufs(const Audio& a) {
-    const size_t n = a.l.size();
-    const size_t blockLen = static_cast<size_t>(std::llround(0.4 * a.sampleRate)), step = static_cast<size_t>(std::llround(0.1 * a.sampleRate));
-    if (n < blockLen) return -std::numeric_limits<double>::infinity();
     Biquad shelf, rlb;
     kWeighting(a.sampleRate, shelf, rlb);
-    std::vector<std::vector<double>> sq(2);
-    for (int c = 0; c < 2; ++c) {
-        const auto& src = c == 0 ? a.l : a.r;
-        std::vector<double> y(src.begin(), src.end());
-        runBiquad(shelf, y);
-        runBiquad(rlb, y);
-        std::vector<double> cum(n + 1, 0.0);
-        for (size_t i = 0; i < n; ++i) cum[i + 1] = cum[i] + y[i] * y[i];
-        sq[static_cast<size_t>(c)] = std::move(cum);
-    }
-    std::vector<double> z;  // mean square sum over channels per block
-    for (size_t s = 0; s + blockLen <= n; s += step)
-        z.push_back((sq[0][s + blockLen] - sq[0][s] + sq[1][s + blockLen] - sq[1][s]) / static_cast<double>(blockLen));
-    auto lufs = [](double m) { return -0.691 + 10.0 * std::log10(m); };
-    double sum = 0;
-    size_t cnt = 0;
-    for (double v : z)
-        if (v > 0 && lufs(v) > -70.0) sum += v, ++cnt;
-    if (!cnt) return -std::numeric_limits<double>::infinity();
-    const double gate = lufs(sum / static_cast<double>(cnt)) - 10.0;
-    sum = 0, cnt = 0;
-    for (double v : z)
-        if (v > 0 && lufs(v) > gate) sum += v, ++cnt;
-    return cnt ? lufs(sum / static_cast<double>(cnt)) : -std::numeric_limits<double>::infinity();
+    return sqn::meter::integratedLufs(a.l.data(), a.r.data(), a.l.size(), a.sampleRate, shelf, rlb);
 }
 
 struct Report {
@@ -401,6 +291,7 @@ inline std::string loadPatchFile(const std::string& path, sqn::PatchDef& def, sq
     if (o) {
         o->masterGainDb = static_cast<float>(pr.doc.setting(sqn::Setting::MasterGainDb));
         o->patchGainDb = static_cast<float>(pr.doc.setting(sqn::Setting::PatchGainDb));
+        o->limiter = pr.doc.setting(sqn::Setting::Limiter) >= 0.5;
         for (size_t i = 0; i < o->macros.size(); ++i) o->macros[i] = pr.doc.macros[i].value;
     }
     if (docOut) *docOut = pr.doc;

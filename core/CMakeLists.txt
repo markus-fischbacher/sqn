@@ -138,6 +138,7 @@ add_library(sqn_core STATIC
     src/formula.cpp
     src/exec.cpp
     src/random_ops.cpp
+    src/waves.cpp
     src/engine.cpp
     src/engine_nodes.cpp
     src/patches.cpp
@@ -189,6 +190,11 @@ add_test(NAME sqn_template_levels COMMAND sqn_levels --dir ${CMAKE_CURRENT_SOURC
 add_test(NAME sqn_factory_levels COMMAND sqn_levels --dir ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --check)
 
 # Listening folder for the Phase 1 decisions (levels, aliasing, filter variants, Arp, clicks): WAV files plus one offline page.
+# Listening material for the damping of the band-limited waves (SPEC v2, L12): core/tools/hoermappe_wellen.sh
+add_executable(sqn_wave_hoermappe tools/sqn_wave_hoermappe.cpp)
+target_link_libraries(sqn_wave_hoermappe PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_wave_hoermappe PRIVATE tools)
+
 # cmake --build build/product --target hoermappe   -> build/hoermappe/index.html
 add_executable(sqn_hoermappe tools/sqn_hoermappe.cpp)
 target_link_libraries(sqn_hoermappe PRIVATE sqn_core sqn_warnings)
@@ -257,6 +263,12 @@ add_test(NAME sqn_voices_tests COMMAND sqn_voices_tests)
 add_executable(sqn_operators_v2_tests tests/operators_v2_test.cpp)
 target_link_libraries(sqn_operators_v2_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_operators_v2_tests COMMAND sqn_operators_v2_tests)
+
+# Band-limited waves (SPEC v2 section 5): tables against Python, aliasing also while gliding, block sizes, voices, levels.
+add_executable(sqn_waves_tests tests/waves_test.cpp)
+target_link_libraries(sqn_waves_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_waves_tests PRIVATE bench)
+add_test(NAME sqn_waves_tests COMMAND sqn_waves_tests)
 
 # Slot bypass (mute): neutral value per role, fade, patch file field, command.
 add_executable(sqn_bypass_tests tests/bypass_tests.cpp)

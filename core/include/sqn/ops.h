@@ -302,7 +302,8 @@ struct Ops {
             case Op::ClampAdaa: return clamp(a, b, c);
             // The executors handle the stateful operators (they need the state).
             case Op::Integ: case Op::Delay: case Op::Smooth: case Op::Hold: return a;
-            case Op::Noise: case Op::Pink: case Op::Randstep: case Op::Logistic: case Op::Lorenz: case Op::Phasor: return 0.0f;
+            case Op::Noise: case Op::Pink: case Op::Randstep: case Op::Logistic: case Op::Lorenz: case Op::Phasor:
+            case Op::BlSaw: case Op::BlSqr: case Op::BlTri: return 0.0f;
         }
         return 0.0f;
     }

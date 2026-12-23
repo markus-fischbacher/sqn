@@ -15,6 +15,8 @@
 
 namespace sqn {
 
+namespace waves { struct Tables; }  // waves.h
+
 // Hard limits. The checker enforces them, so the audio thread can size
 // its scratch memory once and never allocate.
 inline constexpr int kMaxBlock = 128;     // samples per internal chunk
@@ -85,11 +87,14 @@ enum class Op : uint8_t {
     Integ, Delay, Smooth, Hold,
     // Language version 2 (SPEC-formelsprache-v2.0), also with state per voice (random_ops.h).
     Noise, Pink, Randstep, Logistic, Lorenz, Phasor,
+    // Band-limited waves (waves.h), state = the last phase. Their last operand is the input `freq` (first sample).
+    BlSaw, BlSqr, BlTri,
 };
 
 inline bool isStateful(Op op) { return op >= Op::Integ; }  // the operators with state are the last block of Op
 // Operators that start from a seed (note, unison voice, slot and call number): their calls are numbered in the formula.
 inline bool isRandom(Op op) { return op >= Op::Noise && op <= Op::Lorenz; }
+inline bool isBandLimited(Op op) { return op >= Op::BlSaw && op <= Op::BlTri; }
 
 // State of one stateful operator for one voice. A new note starts with a default-constructed one
 // (integ = 0, smooth/hold not started, delay ring empty).
@@ -106,7 +111,7 @@ struct OpState {
     // Operators of language version 2 (random_ops.h): the seed is set when the voice starts, the rest begins at 0.
     uint64_t seed = 0;
     uint64_t n = 0;        // noise, pink: samples so far; randstep: index of the value; lorenz: index of the start point
-    double b[7] = {};      // pink: filter b0..b6; randstep, logistic, lorenz: b[1] = phase of the next step; phasor: b[0]
+    double b[7] = {};      // pink: filter b0..b6; randstep, logistic, lorenz: b[1] = phase of the next step; phasor, bl waves: b[0]
 };
 
 // Per-voice history of the ADAA instructions of one slot (see Op::TanhAdaa).
@@ -138,6 +143,7 @@ struct Program {
     std::vector<uint8_t> randomCall;  // parallel to `stateful`: number of the random call, counted from left to right in the text
     bool slow = false;              // compiled for control rate: lower limits of randstep, logistic and lorenz
     uint8_t result = 0;             // operand that holds the formula value
+    const waves::Tables* waves = nullptr;  // set by the compiler if the program has band-limited waves
 
     int firstConst() const { return static_cast<int>(inputIds.size()); }
     int firstTemp() const { return firstConst() + static_cast<int>(constants.size()); }

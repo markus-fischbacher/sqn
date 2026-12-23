@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Independent reimplementation of the operators of language version 2 (docs/SPEC-formelsprache-v2.0.md) in Python.
+"""Independent reimplementation of the operators of language version 2 (docs/SPEC-formelsprache-v2.0.md) in Python,
+including the tables and the reading of the band-limited waves.
 
 It shares no code with the C++: integers are Python integers, doubles are Python floats (IEEE 754, no fused
 multiply-add), float arguments and results are rounded with struct. It writes core/tests/operators_v2_golden.inc,
@@ -200,6 +201,156 @@ def phasor(f, sr, n, every=1):
     return out, p
 
 
+# ---------------------------------------------------------------- band-limited waves (section 5)
+
+HARMONICS = (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512, 640, 768, 1024)
+TAU = 6.28318530717958647692
+PI = 3.14159265358979323846
+
+
+def damped_above(n_harmonics):  # L12: the same line as in core/include/sqn/waves.h
+    return 3 * n_harmonics // 4
+
+
+def sin_turn(t):
+    """sin(2 pi t): folded to a quarter turn, then the Taylor series up to x^21 (the algorithm of math::sinTurnD)."""
+    r = t - math.floor(t + 0.5)
+    negative = r < 0.0
+    r = -r if negative else r
+    r = 0.5 - r if r > 0.25 else r
+    x = r * TAU
+    x2 = x * x
+    p = 1.0 / float(math.factorial(21))
+    for k in range(19, 1, -2):
+        sign = 1.0 if (k // 2) % 2 == 0 else -1.0
+        p = p * x2 + sign * (1.0 / float(math.factorial(k)))
+    p = p * x2 + 1.0
+    v = x * p
+    return -v if negative else v
+
+
+def damping(n, big_n):
+    n0 = damped_above(big_n)
+    if n <= n0:
+        return 1.0
+    turns = float(n - n0) / float(2 * (big_n + 1 - n0))
+    return sin_turn(turns) / (TAU * turns)
+
+
+def wave_tables():
+    sine = [sin_turn(k / 4096) for k in range(4096)]
+    saws, tris = [], []
+    for big_n in HARMONICS:
+        saw, tri = [0.0] * 4096, [0.0] * 4096
+        for n in range(1, big_n + 1):
+            s = damping(n, big_n)
+            moved = [sine[(n * k) & 4095] for k in range(4096)]
+            c = (s if n & 1 else -s) / float(n)
+            saw = [a + c * v for a, v in zip(saw, moved)]
+            if n & 1:
+                c = (-s if ((n - 1) // 2) & 1 else s) / float(n * n)
+                tri = [a + c * v for a, v in zip(tri, moved)]
+        saws.append([f32((2.0 / PI) * v) for v in saw])
+        tris.append([f32((8.0 / (PI * PI)) * v) for v in tri])
+    return saws, tris
+
+
+def wrap(x):
+    x = x - math.floor(x)
+    return 0.0 if x >= 1.0 else x
+
+
+def read(table, p):
+    pos = p * 4096
+    k = int(pos)
+    r = pos - k
+    a, b = table[k & 4095], table[(k + 1) & 4095]
+    return a + r * (b - a)
+
+
+def blend(wave, q, p):
+    i = 0
+    while i + 1 < len(HARMONICS) and HARMONICS[i + 1] <= q:
+        i += 1
+    hi = read(wave[i], p)
+    if i == len(HARMONICS) - 1:
+        return hi
+    w = (q - HARMONICS[i]) / (HARMONICS[i + 1] - HARMONICS[i])
+    w = min(max(w, 0.0), 1.0)
+    lo = read(wave[i - 1], p) if i > 0 else 0.0
+    return lo + w * (hi - lo)
+
+
+class Bl:
+    """One call of blsaw, blsqr or bltri in one voice."""
+
+    def __init__(self, tables, sr):
+        self.saw, self.tri = tables
+        self.sr = float(whole_rate(1.0 / sr))
+        self.last = None
+
+    def __call__(self, kind, ph, freq, width=0.0):
+        p = wrap(arg(ph, -3.5e38, 3.5e38))
+        if self.last is None:
+            f = abs(arg(freq, -3.5e38, 3.5e38))
+        else:
+            d = p - self.last
+            d = d - math.floor(d + 0.5)
+            f = abs(d) * self.sr
+        self.last = p
+        limit = min(20000.0, 0.45 * self.sr)
+        q = min(limit / max(f, 1e-6), 1024.0)
+        if q < 1.0:
+            return 0.0
+        if kind == 0:
+            return f32(blend(self.saw, q, p))
+        if kind == 2:
+            return f32(blend(self.tri, q, p))
+        w = arg(width, 0.0, 1.0)
+        first = blend(self.saw, q, wrap(p + 0.5 - w))
+        second = blend(self.saw, q, wrap(p + 0.5))
+        return f32(((first - second) + 2.0 * w) - 1.0)
+
+
+def bl_phases(kind, sr, n):
+    """The phase inputs of the golden streams, as floats: a chirp from f0 to f1 (also backwards), jumps, a held phase."""
+    out = []
+    if kind == 1:  # jumps all over the table
+        return [f32((mix(i) >> 40) / 16777216.0) for i in range(n)]
+    if kind == 2:  # held
+        return [f32(0.3)] * n
+    f0, f1 = {0: (5.0, 24000.0), 3: (-30.0, -5000.0), 4: (19.0, 21.0)}[kind]  # 4: across the last table (q = 1024)
+    p = 0.0
+    for i in range(n):
+        out.append(f32(p))
+        p = wrap(p + (f0 + (f1 - f0) * i / n) / sr)
+    return out
+
+
+def make_waves(lines, table):
+    saws, tris = wave_tables()
+    lines.append("")
+    for name, group in (("kSawTableHashes", saws), ("kTriTableHashes", tris)):
+        hashes = ["0x%016xull" % fnv(map(bits32, t)) for t in group]
+        lines.append("inline constexpr uint64_t %s[28] = {" % name)
+        for i in range(0, 28, 4):
+            lines.append("    " + ", ".join(hashes[i:i + 4]) + ",")
+        lines.append("};")
+    lines.append("")
+    rows = []
+    # (phase kind, rate, freq of the first sample, width)
+    for kind, sr, first, width in ((0, 48000, 440.0, 0.5), (0, 44100, 5.0, 0.1), (0, 96000, 1e30, 0.93), (0, 1500, 100.0, 0.25),
+                                   (0, 192000, -700.0, 0.0), (1, 48000, 261.6, 0.3), (2, 48000, 440.0, 0.7), (3, 48000, 30.0, 1.0),
+                                   (4, 48000, 19.0, 0.4), (4, 44100, 19.0, 0.4)):
+        ph = bl_phases(kind, sr, 20000)
+        hashes = []
+        for wave in (0, 1, 2):
+            op = Bl((saws, tris), sr)
+            hashes.append("0x%016xull" % fnv(map(bits32, (op(wave, x, first, width) for x in ph))))
+        rows.append("%d, %d, %sf, %sf, {%s}" % (kind, sr, float(f32(first)).hex(), float(f32(width)).hex(), ", ".join(hashes)))
+    table("BlRow", "int phases, sr; float first, width; uint64_t hash[3];", "kBlRows", rows)
+
+
 # ---------------------------------------------------------------- the golden file
 
 def hexd(x):
@@ -297,6 +448,7 @@ def make():
     out, p = phasor(440.7, 48000, 10000000, every=1000)
     lines.append("inline constexpr uint64_t kPhasorLongHash = 0x%016xull;  // 10 million samples at 440.7 Hz, every 1000th value" % fnv(map(bits32, out)))
     lines.append("inline constexpr double kPhasorLongPhase = %s;" % hexd(p))
+    make_waves(lines, table)
     return "\n".join(lines) + "\n"
 
 

@@ -4,6 +4,7 @@
 
 #include "sqn/ops.h"
 #include "sqn/random_ops.h"
+#include "sqn/waves.h"
 #include "sqn/index.h"
 
 namespace sqn {
@@ -88,6 +89,9 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             case Op::Logistic: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = rnd::logistic(st, a[i], b[i], dt, p.slow); break; }
             case Op::Lorenz: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = rnd::lorenz(st, a[i], dt, p.slow); break; }
             case Op::Phasor: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = rnd::phasor(st, a[i], dt); break; }
+            case Op::BlSaw: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = waves::blsaw(*p.waves, st, a[i], b[i], dt); break; }
+            case Op::BlSqr: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = waves::blsqr(*p.waves, st, a[i], b[i], c[i], dt); break; }
+            case Op::BlTri: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = waves::bltri(*p.waves, st, a[i], b[i], dt); break; }
             case Op::TanhAdaa: {
                 // Two passes: all ln(cosh) values first, then the combination. Neither has a loop-carried
                 // dependency (index 0 holds the history), so both vectorize. Same arithmetic per sample as
@@ -137,7 +141,8 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, A
             if (isStateful(ins.op)) {
                 OpState& st = ops[si++];
                 const float x = v[ins.a], y = v[ins.b];
-                v[ins.dst] = ins.op >= Op::Noise   ? rnd::step(ins.op, st, x, y, ctx.dt, p.slow)
+                v[ins.dst] = isBandLimited(ins.op) ? waves::step(ins.op, *p.waves, st, x, y, v[ins.c], ctx.dt)
+                             : ins.op >= Op::Noise ? rnd::step(ins.op, st, x, y, ctx.dt, p.slow)
                              : ins.op == Op::Integ ? O::integ(st, x, ctx.dt)
                              : ins.op == Op::Delay ? O::delay(st, x, y, ctx.dt)
                              : ins.op == Op::Smooth ? O::smooth(st, x, y, ctx.dt)

@@ -62,6 +62,11 @@ OpCost opCost(Op op) {
         case Op::Logistic: return {4.4, 3.5};
         case Op::Lorenz: return {48.0, 66.0};
         case Op::Phasor: return {4.6, 2.0};
+        // Band-limited waves (two tables each, blsqr four reads; steady and jumping phase cost about the same), measured
+        // 6.1 / 9.1 / 6.1 ns plus 50 %. Audio rate only (SQN-P041), the control value is never used.
+        case Op::BlSaw: return {9.1, 9.1};
+        case Op::BlSqr: return {13.7, 13.7};
+        case Op::BlTri: return {9.1, 9.1};
     }
     return {12.0, 14.0};  // an unknown instruction counts as expensive, never as free
 }

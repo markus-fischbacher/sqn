@@ -138,6 +138,7 @@ public:
     void closeTemplatePicker();
     void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
+    juce::String sizeOverlayText() const;  // what the overlay draws (tests)
     void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte, 5 = Canvas
     ui::CanvasView& canvasView() { return canvas; }
     bool canvasWide() const { return tabs.getCurrentTabIndex() == kTabCanvas; }  // the canvas tab replaces the slot list while it is shown

@@ -1,6 +1,6 @@
 # Spezifikation MCP-Server v0.1
 
-**Status: Entwurf, noch nicht als Ganzes freigegeben; alle Fragen entschieden (Maxx, 23.12.2026).** Phase 4. Nichts davon ist gebaut. Die Entscheidungen stehen in Abschnitt 11 (O1, O2, …). Nur was mit **(Vorschlag, wartet auf Maxx)** markiert ist, ist noch offen.
+**Status: Freigegeben von Maxx am 23.12.2026.** Phase 4. Nichts davon ist gebaut. Die Entscheidungen stehen in Abschnitt 11 (O1, O2, …).
 
 **Stand der Protokollrecherche:** MCP-Revision **2026-07-28** (laut [Versionsseite](https://modelcontextprotocol.io/specification/versioning) „current“), gelesen am 23.12.2026.
 
@@ -189,7 +189,7 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 
 **Würfel.** Der Server ruft dieselbe Funktion wie die Knöpfe (`SPEC-wuerfel`, Abschnitt 15). Sie läuft auf dem Arbeits-Thread und darf länger als die 2 s aus Abschnitt 4 dauern; erst das fertige Ergebnis geht als Auftrag an den Message-Thread. Sperren, Sicherheitsnetz, Verlauf und die Regeln zum Verwerfen gelten unverändert: Hast Du inzwischen etwas geändert, verfällt der Wurf (`SQN-M006`). Ein Klick von Dir hat Vorrang (`SQN-M009`). Sperren setzt oder löst der Server nicht.
 
-**Presets laden.** `id` ist der Schlüssel aus der Liste (`factory:<id>`, `user:<Dateiname>`, dazu die Vorlagen und ganzen Klänge). Der Server vergleicht ihn mit der gelesenen Liste und baut daraus nie einen Pfad. Namen, Tags, Beschreibungen und Schlüssel Deiner eigenen Presets stehen unter `untrusted`. Bei `load_preset` bleibt der Master-Regler stehen (`SPEC-presetverwaltung`, V16); `load_patch` verhält sich wie „Patch-Datei laden“ und bringt den eigenen Master mit. Beide lassen den Limiter, wie er ist (3.4). `load_patch` lehnt außerdem einen Patch mit fehlerhafter Formel ab (O12, die KI soll keinen kaputten Stand hinterlassen).
+**Presets laden.** `id` ist der Schlüssel aus der Liste (`factory:<id>`, `user:<Dateiname>`, dazu die Vorlagen und ganzen Klänge). Der Server vergleicht ihn mit der gelesenen Liste und baut daraus nie einen Pfad. Namen, Tags, Beschreibungen und Schlüssel Deiner eigenen Presets stehen unter `untrusted`. Bei `load_preset` und `load_patch` bleibt der Master-Regler stehen (V16 in `SPEC-presetverwaltung`; für `load_patch` entschieden von Maxx am 23.12.2026, anders als bei „Patch-Datei laden“ von Hand). **Warum:** Sonst könnte es durch die KI plötzlich lauter werden. Beide lassen den Limiter, wie er ist (3.4). `load_patch` lehnt außerdem einen Patch mit fehlerhafter Formel ab (O12, die KI soll keinen kaputten Stand hinterlassen).
 
 **Ganzer Patch wechselt.** Bei `load_patch`, `load_preset`, `roll_dice` und dem `undo` davon gilt die Regel für gehaltene Noten (`SPEC-presetverwaltung`, 9.1): Gehaltene Tasten starten mit dem neuen Klang neu.
 
@@ -227,7 +227,7 @@ Zwei Arten ([Tools, Error Handling](https://modelcontextprotocol.io/specificatio
 | M015 | nichts zurückzunehmen: der oberste Schritt ist nicht von MCP | 200 |
 | M016 | Baustein unbekannt | 200 |
 | M017 | im Patch steckt eine andere Version dieses Bausteins | 200 |
-| M018 | Warnung: Ton nicht mitgeschickt, „Ton an die KI senden“ ist aus (Vorschlag, wartet auf Maxx) | 200 |
+| M018 | Warnung: Ton nicht mitgeschickt, „Ton an die KI senden“ ist aus | 200 |
 
 M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
@@ -289,7 +289,7 @@ Das passt in die 4-s-Grenze aus 3.3 und in die Antwort-Grenze von 1,5 MiB. Die 2
 
 **Datenschutz und Schalter.** Mit Ton geht der Klang Deines Patches an den Anbieter Deines KI-Programms.
 
-**(Vorschlag, wartet auf Maxx)** Ein eigener Schalter **„Ton an die KI senden“**, neben „KI-Zugriff“, Standard **aus**, gleiche Geltung (je Installation), mit dem Hinweis: „Die KI bekommt eine 4-Sekunden-Probe Deines Klangs. Dein KI-Programm schickt sie an seinen Anbieter.“ Verlangt eine Anfrage Ton, während der Schalter aus ist, kommt **kein Fehler**, sondern die Messwerte plus `audio.included: false`, `reason` und die Warnung `SQN-M018`. **Warum:** O13 erlaubt Ton grundsätzlich; ob er an den Anbieter geht, ist eine eigene Wahl zum Datenschutz.
+**(entschieden, Maxx, 23.12.2026)** Ein eigener Schalter **„Ton an die KI senden“**, neben „KI-Zugriff“, Standard **aus**, gleiche Geltung (je Installation), mit dem Hinweis: „Die KI bekommt eine 4-Sekunden-Probe Deines Klangs. Dein KI-Programm schickt sie an seinen Anbieter.“ Verlangt eine Anfrage Ton, während der Schalter aus ist, kommt **kein Fehler**, sondern die Messwerte plus `audio.included: false`, `reason` und die Warnung `SQN-M018`. **Warum:** O13 erlaubt Ton grundsätzlich; ob er an den Anbieter geht, ist eine eigene Wahl zum Datenschutz.
 
 ### 5.3 `save_preset` (entschieden O15)
 
@@ -324,7 +324,7 @@ Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_
 ## 7. Was Du als Nutzer siehst
 
 - **Schalter „KI-Zugriff“** in den Einstellungen, Standard aus, mit Datenschutzhinweis (der KI-Client sendet Patch-Inhalte an seinen Anbieter). Er gilt global, je Installation (entschieden O17), und steht nie im Patch oder Projekt. **Warum:** Ein fremdes Projekt darf den Server nicht einschalten.
-- **Schalter „Ton an die KI senden“** daneben, Standard aus **(Vorschlag, wartet auf Maxx)**, siehe 5.2.
+- **Schalter „Ton an die KI senden“** daneben, Standard aus (entschieden, Maxx, 23.12.2026), siehe 5.2.
 - **„Verbindung einrichten“:** Schritt für Schritt, Adresse und Token zum Kopieren.
 - **Anzeige** in der Kopfzeile: aus = nichts, an = klein, leuchtet bei Aktivität. Geänderte Knoten und Regler blinken kurz.
 - **Aktivitätsprotokoll:** Zeit, Client-Name, Werkzeug, Ergebnis. Auch abgelehnte Anfragen, gespeicherte Presets und ob Ton mitgeschickt wurde. Nur im Speicher, ohne Token.
@@ -355,6 +355,7 @@ CI prüft: jedes Werkzeug hat Beschreibung, Schema, Beispiel; jede genannte ID e
 - Instanz während eines Auftrags löschen; Projekt während eines Renders schließen; letzte Instanz entladen.
 - Blockierter Message-Thread: Fehler nach Ablauf, **keine** späte Ausführung.
 - Zwei Clients, gleiche Revision: der zweite bekommt M006. Laufende Automation: **kein** M006.
+- Master: `load_patch` und `load_preset` ändern ihn nicht.
 - Limiter: `set_setting` abgelehnt; `load_patch` und `load_preset` laden, Deine Limiter-Einstellungen bleiben, M014 steht im Ergebnis.
 - `render_preview`: ohne `include_audio` kein Ton; mit Ton bei Schalter aus nur Messwerte und M018; bei Schalter an gültige WAV (16 Bit, 48 kHz, 4 s), Mono bei gleichen Kanälen, Antwort unter 1,5 MiB, keine neue Datei auf der Platte; gleicher Patch mit gleichen Angaben zweimal gibt gleiche Bytes; Note, Anschlag und Dauer außerhalb des Bereichs werden abgelehnt; Regler-Drehen und Spielen während des Renders ändern nichts am Ton.
 - `save_preset`: vergebener Name (auch nur anders groß geschrieben) speichert nichts; keine Aktion ändert eine vorhandene Datei; Pfadzeichen abgelehnt; Datei entsteht gleichzeitig von außen; voller Ordner; Vorschlag abgelehnt schreibt nichts.
@@ -421,7 +422,7 @@ Maxx hat alle 20 Fragen am 23.12.2026 entschieden. Wo nichts anderes steht, gilt
 - „Seit Revision n geändert“: Die Session führt kein Änderungsprotokoll. Es bleibt bei `if_revision` („hat sich etwas geändert?“).
 - „Von MCP“ im Verlauf: Beschriftungen fehlen in `Session` und müssen ergänzt werden.
 
-**Offen:** Schalter „Ton an die KI senden“ (5.2).
+**Bei der Freigabe entschieden (Maxx, 23.12.2026):** eigener Schalter „Ton an die KI senden“, Standard aus (5.2); der Master-Regler bleibt auch bei `load_patch` stehen (5).
 
 **Ungeprüft:**
 

@@ -60,6 +60,7 @@ enum class Scene
     Ended,                                // the note was released and the voice has ended: the finished line with the End mark
     Completion,                           // two letters typed into a formula: the completion list
     App,                                  // the standalone app's editor: app bar and on-screen keyboard
+    CanvasSelected,                       // the Pad preset's canvas with one slot node selected
     // The simple view (all scenes above show the expert view).
     Simple,                               // the Pad preset: no macro is bound
     SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
@@ -110,6 +111,7 @@ const char* sceneName (Scene s)
         case Scene::Ended: return "huellkurve-ende";
         case Scene::Completion: return "vervollstaendigung";
         case Scene::App: return "app";
+        case Scene::CanvasSelected: return "canvas-auswahl";
     }
     return "?";
 }
@@ -387,6 +389,13 @@ Rendered renderSpec (const Spec& s)
             ed.refreshNow();
             if (s.scene == Scene::Tab5)
                 ed.canvasView().fitAll();
+            break;
+        case Scene::CanvasSelected:
+            loadDoc (presetDoc ("pad"));
+            ed.showTab (static_cast<int> (Scene::Tab5) - static_cast<int> (Scene::Tab0));
+            ed.refreshNow();
+            ed.canvasView().fitAll();
+            ed.canvasView().selectNode (sqn::CanvasKind::Slot, session.document().slots[1].id);
             break;
         case Scene::Curves:
             loadDoc (curvesDoc());
@@ -696,6 +705,8 @@ void runMatrix()
     SQN_COVERS ("P2-8.13");
     runGroup ("canvas-themes", "Patch-Canvas in den drei Themes", "Zeile 8.13: Knoten, Kabel, Raster und Beschriftung im Theme; Industrial gelb mit Streifen. 960×600, 100 %.",
               { "P2-8.13" }, { tab (5, "neon-cyber", 2, 960, 600), tab (5, "industrial", 2, 960, 600), tab (5, "oszilloskop", 2, 960, 600, 100, true) });
+    runGroup ("canvas-selected", "Patch-Canvas mit gewähltem Knoten", "Zeile 8.13: derselbe Canvas, der zweite Slot-Knoten ist gewählt: in Industrial Streifen unter dem Knoten. 960×600, 100 %.",
+              { "P2-8.13" }, { mk (Scene::CanvasSelected, "industrial", 2, 960, 600), mk (Scene::CanvasSelected, "neon-cyber", 2, 960, 600, 100, 1, true) });
 
     // 3. window sizes
     SQN_COVERS_END ();

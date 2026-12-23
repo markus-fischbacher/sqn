@@ -307,11 +307,16 @@ void SqnEditor::paint (juce::Graphics& g)
     ui::paintDecoration (g, { 0, 49, getWidth(), 3 });
 }
 
+juce::String SqnEditor::sizeOverlayText() const
+{
+    return juce::String (getWidth()) + juce::String (juce::CharPointer_UTF8 (" \xc3\x97 ")) + juce::String (getHeight());
+}
+
 void SqnEditor::paintOverChildren (juce::Graphics& g)
 {
     if (juce::Time::getMillisecondCounterHiRes() >= sizeShownUntil)
         return;
-    const auto text = juce::String (getWidth()) + juce::String (juce::CharPointer_UTF8 (" \xc3\x97 ")) + juce::String (getHeight());
+    const auto text = sizeOverlayText();
     auto r = juce::Rectangle<int> (86, 22).withCentre ({ getWidth() / 2, getHeight() / 2 });
     g.setColour (ui::col::panel().withAlpha (0.92f));
     g.fillRoundedRectangle (r.toFloat(), ui::theme().radiusControl);

@@ -123,7 +123,8 @@ target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_
 foreach(lang de en)
     add_test(NAME sqn_ui_tests_${lang} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang})
     # SQN_USER_DIR: the test must never read or write the real user settings and Themes folder.
-    set_tests_properties(sqn_ui_tests_${lang} PROPERTIES ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}")
+    # RESOURCE_LOCK: both languages copy to and read from the one system clipboard.
+    set_tests_properties(sqn_ui_tests_${lang} PROPERTIES RESOURCE_LOCK clipboard ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}")
 endforeach()
 
 # Picture gallery with reference images (tools/gallery/gallery.cpp, part of this executable: `sqn_ui_tests <root> <out> --gallery`):

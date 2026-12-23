@@ -1288,6 +1288,17 @@ void testMacroMixAudio() {
     }
     const size_t b = wet.size(), a = b - 9600;
     CHECK(maxDifference(wet.o, dry.o, a, b) > 0.02 && maxDifference(half.o, dry.o, a, b) > 0.02 && maxDifference(half.o, wet.o, a, b) > 0.02);
+
+    // 7.15: automation of the bound control (it writes the control's own value) does not change the sound; disconnected, the own value counts.
+    for (const double v : {1.0, 0.3, 1.0}) {
+        CHECK(bound.set(Setting::ReverbMix, v));
+        for (Played* p : {&bound, &dry, &half, &wet}) p->run(200);
+        const size_t e = bound.size();
+        CHECK(maxDifference(bound.o, dry.o, e - 200 * 256, e) < 1e-4);
+    }
+    CHECK(bound.s.execute(UnbindEffectMacro{static_cast<int>(Fx::ReverbMix)}).ok);
+    for (Played* p : {&bound, &dry, &half, &wet}) p->run(200);
+    CHECK(maxDifference(bound.o, wet.o, bound.size() - 9600, bound.size()) < 1e-4);
 }
 
 // How far x[from, to) is from a clean 220 Hz sine: the largest second difference against that of a sine with the same peak.

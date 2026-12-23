@@ -479,6 +479,7 @@ void testPanic() {
         // Voices are gone after 2 ms, the effects fade within 30 ms. What is left is the 5 Hz DC filter of the output stage settling
         // (below -68 dB after 40 ms, below -80 dB after 100 ms); no reverb or delay tail (that would ring for seconds).
         CHECK(peakOf(outL, 4800, outL.size()) < 1e-4f && peakOf(outR, 4800, outR.size()) < 1e-4f);
+        CHECK(peakOf(outL, 1920, 4800) < 4e-4f && peakOf(outR, 1920, 4800) < 4e-4f);  // already gone 40 ms after Panic (-68 dB)
         // Without a click: the first samples go down smoothly (no step bigger than the signal's normal slope).
         float maxStep = 0.0f;
         for (size_t i = 1; i < 1920; ++i) maxStep = std::max(maxStep, std::fabs(outL[i] - outL[i - 1]));

@@ -305,7 +305,10 @@ struct VoiceInfo {
 
 class Synth {
 public:
-    Synth();
+    // voicePool: how many voices are allocated (sounding ones plus those fading out). The default fits the engine limit; a small
+    // engine (the library's preview, preview.h) passes less and so needs far less memory.
+    Synth() : Synth(kVoicePool) {}
+    explicit Synth(int voicePool);
     ~Synth();
     Synth(const Synth&) = delete;
     Synth& operator=(const Synth&) = delete;
@@ -625,6 +628,7 @@ private:
     uint64_t keyCounter_ = 0;
 
     std::vector<Voice> voices_;
+    int poolSize_ = kVoicePool;
     uint64_t ageCounter_ = 0;
     LiveSnapshot live_;
     uint32_t liveSerial_ = 0;

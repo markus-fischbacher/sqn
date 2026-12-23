@@ -90,6 +90,11 @@ foreach(_id IN LISTS SQN_TEMPLATES)
 endforeach()
 file(GENERATE OUTPUT ${SQN_TEMPLATES_INC} CONTENT "${_sqn_tpl_inc}")
 
+# Whole sounds of the library: the templates plus their companion file (SPEC-presetverwaltung section 2), embedded as text.
+file(READ ${SQN_TEMPLATES_DIR}/sounds.json _bytes)
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/sounds_json.inc CONTENT "R\"SQNSOUNDS(${_bytes})SQNSOUNDS\"")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SQN_TEMPLATES_DIR}/sounds.json)
+
 # Built-in themes (themes/*.json) are embedded as text too: the files are the single source (id = file name). Order = menu order.
 set(SQN_BUILTIN_THEMES neon-cyber industrial oszilloskop)
 set(SQN_THEMES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../themes)
@@ -137,6 +142,8 @@ add_library(sqn_core STATIC
     src/curves.cpp
     src/graph.cpp
     src/blocks.cpp
+    src/sounds.cpp
+    src/preview.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)

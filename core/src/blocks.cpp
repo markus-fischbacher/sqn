@@ -659,6 +659,55 @@ BlockInsert BlockLibrary::makeInsertCommand(const Document& doc, SlotId slot, st
     return res;
 }
 
+std::string blockSignature(const BlockDef& b) {
+    std::string out = b.id + "(";
+    for (size_t i = 0; i < b.params.size(); ++i) out += (i ? ", " : "") + b.params[i].id;
+    return out + ")";
+}
+
+std::string blockDefaultCall(const BlockDef& b) {
+    std::string out = b.id + "(";
+    for (size_t i = 0; i < b.params.size(); ++i) {
+        out += i ? ", " : "";
+        if (b.params[i].knob) json::writeFloat(out, b.params[i].def);  // shortest text, independent of the locale
+        else out += b.params[i].signal;
+    }
+    return out + ")";
+}
+
+const BlockDef* BlockLibrary::newerVersion(const Document& doc, SlotId slot) const {
+    const int index = doc.slotIndex(slot);
+    if (index < 0) return nullptr;
+    for (const std::string& name : calledNames(doc.slots[static_cast<size_t>(index)].formula))
+        for (const BlockCopy& have : doc.blocks)
+            if (have.id == name)
+                if (const BlockDef* b = get(name); b && b->version > have.version) return b;
+    return nullptr;
+}
+
+BlockInsert BlockLibrary::makeUpdateCommand(const Document& doc, std::string_view id) const {
+    BlockInsert res;
+    const BlockDef* b = get(id);
+    if (!b) {
+        res.errors.push_back(makeDiagnostic(ErrorId::UnknownFunction, 0, 1, {cut(std::string(id))}));
+        return res;
+    }
+    std::vector<BlockCopy> copies = doc.blocks;
+    putCopy(copies, b->copy());
+    res.command = Command{SetBlocks{std::move(copies)}};
+    Document next = doc;
+    if (const CommandResult r = applyCommand(next, res.command); !r.ok) {
+        res.errors = r.errors;
+        return res;
+    }
+    const std::vector<SlotError> before = patchErrors(doc);
+    for (const SlotError& e : patchErrors(next))
+        if (std::none_of(before.begin(), before.end(), [&](const SlotError& o) { return o.slot == e.slot && o.diag.code == e.diag.code; }))
+            res.errors.push_back(e.diag);
+    res.ok = res.errors.empty();
+    return res;
+}
+
 BlockCompletion completeBlockCopies(const Document& before, const Document& after, const BlockLibrary& library) {
     BlockCompletion out;
     std::vector<BlockCopy> copies = after.blocks;

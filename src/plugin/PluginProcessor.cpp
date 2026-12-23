@@ -206,6 +206,7 @@ SqnProcessor::~SqnProcessor()
 void SqnProcessor::prepareToPlay (double sampleRate, int)
 {
     synth_.prepare (sampleRate);
+    preview_.prepare (sampleRate);
     app_.sampleRate.store (sampleRate, std::memory_order_relaxed);
     // A recording is a file with one sample rate: a device change to another rate ends it (the editor reports it).
     if (app_.recorder.isRecording() && app_.recorder.sampleRate() != static_cast<int> (std::lround (sampleRate)))
@@ -340,6 +341,9 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         }
     }
 
+    if (host.tempoKnown)
+        hostBpm_.store (host.bpm, std::memory_order_relaxed);
+
     const int n = buffer.getNumSamples();
     if (buffer.getNumChannels() >= 2)
         synth_.process (buffer.getWritePointer (0), buffer.getWritePointer (1), n, &host, events_.data(), static_cast<int> (events_.size()));
@@ -353,6 +357,15 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
             app_.recorder.push (buffer.getReadPointer (0), buffer.getReadPointer (1), n);  // after the limiter: what is heard
     }
 
+    // The library's preview comes last: not in the person's effects, not in a recording, and never in an offline render.
+    if (buffer.getNumChannels() >= 2)
+    {
+        if (isNonRealtime())
+            preview_.abort();
+        else
+            preview_.mix (buffer.getWritePointer (0), buffer.getWritePointer (1), n);
+    }
+
     float peak = 0.0f;  // meter: no locks, no allocation
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         peak = juce::jmax (peak, buffer.getMagnitude (ch, 0, n));
@@ -360,6 +373,18 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         peak_.store (peak, std::memory_order_relaxed);
     if (peak >= 0.999f)
         clip_.store (true, std::memory_order_relaxed);
+}
+
+bool SqnProcessor::startPreview (sqn::Document d, int note, double holdSeconds)
+{
+    return preview_.start (std::move (d), note, holdSeconds, session_.document().setting (sqn::Setting::MasterGainDb), hostBpm_.load (std::memory_order_relaxed));
+}
+
+void SqnProcessor::reloadBlocks (bool createFolder)
+{
+    auto next = ui::loadBlockLibrary (createFolder);
+    session_.setBlockLibrary (next.get());  // first: the old one goes away with the assignment
+    blocks_ = std::move (next);
 }
 
 // ---------------------------------------------------------------- document <-> host parameters (message thread)
@@ -526,6 +551,7 @@ void SqnProcessor::timerCallback()
     if (app_.enabled())
         serviceMidiLearn();
     pollHostParams();
+    preview_.collectGarbage();
     exchange_.collectGarbage();  // patches the audio thread is done with (several can wait after many edits under held notes)
     serviceIgnoredAutomation();
 #if defined(SQN_DEV_TOOLS)

@@ -72,7 +72,10 @@ public:
     FormulaEditor* activeField() const;
     std::function<FormulaEditor*()> fallbackField;
     std::function<void()> onActiveChanged;               // the active field (or its role) may have changed
-    std::function<bool (const std::string& file)> openHelpPage;  // "reference/clamp.md": false = no such page
+    std::function<bool (const std::string& file)> openHelpPage;  // "reference/clamp.md" or "block/<id>.md": false = no such page
+    // The blocks that completion, argument hint, hover text and F1 know (asked each time: the library can be read again).
+    std::function<const sqn::BlockLibrary*()> blocks;
+    const sqn::BlockLibrary* blockLibrary() const { return blocks ? blocks() : nullptr; }
 
     // tests
     bool popupVisible() const { return popup.isVisible(); }

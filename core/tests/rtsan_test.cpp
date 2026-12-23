@@ -7,6 +7,8 @@
 #include "sqn/engine.h"
 #include "sqn/host_params.h"
 #include "sqn/patches.h"
+#include "sqn/preview.h"
+#include "sqn/sounds.h"
 
 #if defined(__has_feature)
 #if __has_feature(realtime_sanitizer)
@@ -114,6 +116,23 @@ int main() {
         }
     }
     exchange.collectGarbage();
+    // The library's preview (preview.h): start, replace, stop, offline abort and the way to the end, all mixed on the audio
+    // thread (mix and abort carry the nonblocking attribute themselves).
+    {
+        PreviewPlayer preview;
+        preview.prepare(48000.0);
+        std::vector<float> pl(512, 0.0f), pr(512, 0.0f);
+        int round = 0;
+        for (const Sound& sound : builtinSounds()) {
+            preview.start(sound.doc, 36, round % 2 == 0 ? 0.01 : 0.2, -6.0);
+            for (int b = 0; b < 30; ++b, ++blocks) preview.mix(pl.data(), pr.data(), 64 + b % 3 * 224);
+            if (round % 3 == 1) preview.stop();
+            if (round % 3 == 2) preview.abort();
+            for (int b = 0; b < 10; ++b, ++blocks) preview.mix(pl.data(), pr.data(), 512);
+            preview.collectGarbage();
+            ++round;
+        }
+    }
 #ifdef SQN_HAVE_RTSAN
     std::printf("rtsan: %d blocks rendered inside a real-time scope, no violation\n", blocks);
 #else

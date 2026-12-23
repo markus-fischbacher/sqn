@@ -1,20 +1,22 @@
 #include "TemplatePicker.h"
 
+#include "sqn/sounds.h"
+
 namespace ui
 {
 const std::vector<TemplatePicker::Choice>& TemplatePicker::choices()
 {
     static const std::vector<Choice> list = {
-        { "heartbeat", false, Text::template_name_heartbeat, Text::template_desc_heartbeat },
-        { "waterdrop", false, Text::template_name_waterdrop, Text::template_desc_waterdrop },
-        { "siren", false, Text::template_name_siren, Text::template_desc_siren },
-        { "arpeggio", false, Text::template_name_arpeggio, Text::template_desc_arpeggio },
-        { "rollercoaster", false, Text::template_name_rollercoaster, Text::template_desc_rollercoaster },
-        { "piano", false, Text::template_name_piano, Text::template_desc_piano },
-        { "distortion", false, Text::template_name_distortion, Text::template_desc_distortion },
-        { "inverse", false, Text::template_name_inverse, Text::template_desc_inverse },
-        { "gravity", false, Text::template_name_gravity, Text::template_desc_gravity },
-        { "finalboss", false, Text::template_name_finalboss, Text::template_desc_finalboss },
+        { "heartbeat", false, {}, {} },
+        { "waterdrop", false, {}, {} },
+        { "siren", false, {}, {} },
+        { "arpeggio", false, {}, {} },
+        { "rollercoaster", false, {}, {} },
+        { "piano", false, {}, {} },
+        { "distortion", false, {}, {} },
+        { "inverse", false, {}, {} },
+        { "gravity", false, {}, {} },
+        { "finalboss", false, {}, {} },
         { "kick", true, Text::template_name_kick, Text::template_desc_kick },
         { "bass", true, Text::template_name_bass, Text::template_desc_bass },
         { "pad", true, Text::template_name_pad, Text::template_desc_pad },
@@ -22,6 +24,22 @@ const std::vector<TemplatePicker::Choice>& TemplatePicker::choices()
         { "empty", false, Text::template_name_empty, Text::template_desc_empty },
     };
     return list;
+}
+
+juce::String TemplatePicker::nameOf (const Choice& c)
+{
+    if (c.name)
+        return tr (*c.name);
+    const auto* s = sqn::findSound (c.id);
+    return s != nullptr ? juce::String::fromUTF8 (s->name.in (lang()).c_str()) : juce::String (c.id);
+}
+
+juce::String TemplatePicker::descOf (const Choice& c)
+{
+    if (c.desc)
+        return tr (*c.desc);
+    const auto* s = sqn::findSound (c.id);
+    return s != nullptr ? juce::String::fromUTF8 (s->tooltip.in (lang()).c_str()) : juce::String();
 }
 
 namespace
@@ -64,8 +82,8 @@ void TemplatePicker::retext()
     const auto& list = choices();
     for (int i = 0; i < buttons.size(); ++i)
     {
-        buttons[i]->setButtonText (tr (list[static_cast<size_t> (i)].name));
-        buttons[i]->setTooltip (tr (list[static_cast<size_t> (i)].desc));
+        buttons[i]->setButtonText (nameOf (list[static_cast<size_t> (i)]));
+        buttons[i]->setTooltip (descOf (list[static_cast<size_t> (i)]));
     }
     title.setText (tr (Text::template_title), juce::dontSendNotification);
     subtitle.setText (tr (Text::template_subtitle), juce::dontSendNotification);

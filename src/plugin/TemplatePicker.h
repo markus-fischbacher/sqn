@@ -3,6 +3,7 @@
 // An overlay child of the editor (like the help), not a window of its own.
 #pragma once
 #include <functional>
+#include <optional>
 
 #include "Ui.h"
 #include "sqn/ui_logic.h"
@@ -16,8 +17,12 @@ public:
     {
         std::string id;      // file id of the template or factory preset
         bool instrument;     // false: formula template (or "empty")
-        Text name, desc;
+        // Instruments and "empty": from the text table. The formula templates are whole sounds of the library too, their name
+        // and sentence come from presets/templates/sounds.json (one source).
+        std::optional<Text> name, desc;
     };
+    static juce::String nameOf (const Choice&);
+    static juce::String descOf (const Choice&);
     // choose: the document to load (one undoable step); keep: leave things as they are (the default sound).
     TemplatePicker (std::function<void (const sqn::Document&)> choose, std::function<void()> keep);
 

@@ -112,8 +112,9 @@ std::vector<Role> referenceRoles(const ReferenceInfo& r) {
 namespace {
 struct Candidate {
     std::string name;
-    const ReferenceInfo* ref;
+    const ReferenceInfo* ref;  // null for a block
     int order;
+    const BlockDef* block = nullptr;
 };
 
 // All names of an entry as typed: k -> k1..k64, m -> m1..m8, s -> s1..s<slotIndex>, morph -> morph1..morph4.
@@ -130,7 +131,7 @@ void expandNames(const ReferenceInfo& r, int slotIndex, int order, std::vector<C
 }
 }  // namespace
 
-CompletionList completions(std::string_view text, size_t caret, Role role, int slotIndex, Lang lang) {
+CompletionList completions(std::string_view text, size_t caret, Role role, int slotIndex, Lang lang, const BlockLibrary* blocks) {
     CompletionList res;
     caret = std::min(caret, text.size());
     size_t b = caret;
@@ -151,16 +152,31 @@ CompletionList completions(std::string_view text, size_t caret, Role role, int s
         for (auto& c : names)
             if (c.name.size() >= typed.size() && c.name.compare(0, typed.size(), typed) == 0) cands.push_back(std::move(c));
     }
+    if (blocks) {
+        int order = kReferenceCatalogSize;
+        for (const BlockDef& d : blocks->blocks())
+            if (((d.roles >> static_cast<int>(role)) & 1) != 0 && d.id.size() >= typed.size() && d.id.compare(0, typed.size(), typed) == 0)
+                cands.push_back({d.id, nullptr, order++, &d});
+    }
     std::stable_sort(cands.begin(), cands.end(), [](const Candidate& a, const Candidate& c) {
         if (a.name.size() != c.name.size()) return a.name.size() < c.name.size();
         return a.order < c.order;
     });
     const bool bracketFollows = e < text.size() && text[e] == '(';
-    if (cands.size() == 1 && cands[0].name == typed && (!isCallKind(*cands[0].ref) || bracketFollows)) return res;  // nothing to add
+    if (cands.size() == 1 && cands[0].name == typed && ((cands[0].ref && !isCallKind(*cands[0].ref)) || bracketFollows)) return res;  // nothing to add
     for (const auto& c : cands) {
         Completion x;
         x.name = c.name;
         x.ref = c.ref;
+        if (c.block) {
+            x.kind = SyntaxKind::Function;
+            x.isCall = true;
+            x.sig = blockSignature(*c.block);
+            x.shortText = c.block->tooltip.in(lang);
+            x.insert = blockDefaultCall(*c.block);
+            res.items.push_back(std::move(x));
+            continue;
+        }
         x.kind = kindOf(*c.ref);
         x.isCall = isCallKind(*c.ref);
         x.sig = isCallKind(*c.ref) ? c.ref->sig : c.name;
@@ -173,10 +189,12 @@ CompletionList completions(std::string_view text, size_t caret, Role role, int s
 TextEdit applyCompletion(std::string_view text, const CompletionList& list, const Completion& c) {
     const size_t b = static_cast<size_t>(list.wordBegin), e = std::min(static_cast<size_t>(list.wordEnd), text.size());
     TextEdit out;
-    out.text = std::string(text.substr(0, b)) + c.name;
-    out.caret = out.text.size();
     const bool bracketFollows = e < text.size() && text[e] == '(';
-    if (c.isCall && !bracketFollows) {
+    // A block's whole call replaces the word; with brackets already there only the name is completed.
+    const bool whole = !c.insert.empty() && !bracketFollows;
+    out.text = std::string(text.substr(0, b)) + (whole ? c.insert : c.name);
+    out.caret = out.text.size();
+    if (c.isCall && !whole && !bracketFollows) {
         out.text += "()";
         out.caret = out.text.size() - 1;
     }
@@ -188,36 +206,43 @@ TextEdit applyCompletion(std::string_view text, const CompletionList& list, cons
 
 namespace {
 struct Frame {
-    const ReferenceInfo* call;  // null for a plain grouping bracket
+    const ReferenceInfo* call;  // both null for a plain grouping bracket
+    const BlockDef* block;
     int commas = 0;
 };
 
 // The identifier that ends right before position `end` (spaces skipped), as a reference entry; null if none.
-const ReferenceInfo* callBefore(std::string_view t, size_t end) {
+Frame callBefore(std::string_view t, size_t end, const BlockLibrary* blocks) {
     while (end > 0 && isSpace(t[end - 1])) --end;
     size_t b = end;
     while (b > 0 && isIdentChar(t[b - 1])) --b;
-    if (b == end || !isIdentStart(t[b])) return nullptr;
+    if (b == end || !isIdentStart(t[b])) return {nullptr, nullptr};
     const std::string w(t.substr(b, end - b));
     const ReferenceInfo* r = findReference(w.c_str());
-    return r && isCallKind(*r) ? r : nullptr;
+    if (r) return {isCallKind(*r) ? r : nullptr, nullptr};
+    return {nullptr, blocks ? blocks->get(w) : nullptr};
+}
+
+const BlockDef* blockNamed(std::string_view word, const BlockLibrary* blocks) {
+    return blocks && !findReference(std::string(word).c_str()) ? blocks->get(word) : nullptr;
 }
 }  // namespace
 
-std::optional<ArgumentHint> argumentHint(std::string_view text, size_t caret) {
+std::optional<ArgumentHint> argumentHint(std::string_view text, size_t caret, const BlockLibrary* blocks) {
     caret = std::min(caret, text.size());
     std::vector<Frame> stack;
     for (size_t i = 0; i < caret; ++i) {
         const char c = text[i];
-        if (c == '(') stack.push_back({callBefore(text, i), 0});
+        if (c == '(') stack.push_back(callBefore(text, i, blocks));
         else if (c == ')') { if (!stack.empty()) stack.pop_back(); }
         else if (c == ',') { if (!stack.empty()) ++stack.back().commas; }
     }
     for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
-        if (!it->call) continue;
+        if (!it->call && !it->block) continue;
         ArgumentHint h;
         h.ref = it->call;
-        h.sig = it->call->sig;
+        h.block = it->block;
+        h.sig = it->call ? std::string(it->call->sig) : blockSignature(*it->block);
         h.argIndex = it->commas;
         // Arguments inside the signature: "name(a, b, c)", split at the commas of the outer bracket.
         const size_t open = h.sig.find('(');
@@ -248,22 +273,29 @@ WordRange wordRangeAt(std::string_view t, size_t pos) {
     return {static_cast<int>(b), static_cast<int>(e)};
 }
 
-std::optional<HoverHelp> hoverHelp(std::string_view text, size_t pos, Lang lang) {
+std::optional<HoverHelp> hoverHelp(std::string_view text, size_t pos, Lang lang, const BlockLibrary* blocks) {
     const WordRange w = wordRangeAt(text, pos);
     if (w.empty()) return std::nullopt;
     const std::string word(text.substr(static_cast<size_t>(w.begin), static_cast<size_t>(w.end - w.begin)));
     const ReferenceInfo* r = findReference(word.c_str());
+    if (const BlockDef* d = blockNamed(word, blocks))
+        return HoverHelp{blockSignature(*d), d->tooltip.in(lang), "", "block/" + d->id + ".md"};
     if (!r) return std::nullopt;
     return HoverHelp{r->sig, shortOf(*r, lang), lang == Lang::De ? r->unitDe : r->unitEn, referencePageFile(word)};
 }
 
-std::string helpPageAtCaret(std::string_view text, size_t caret) {
+std::string helpPageOfWord(std::string_view word, const BlockLibrary* blocks) {
+    if (const BlockDef* d = blockNamed(word, blocks)) return "block/" + d->id + ".md";
+    return referencePageFile(word);
+}
+
+std::string helpPageAtCaret(std::string_view text, size_t caret, const BlockLibrary* blocks) {
     const WordRange w = wordRangeAt(text, caret);
     if (!w.empty()) {
-        const std::string page = referencePageFile(text.substr(static_cast<size_t>(w.begin), static_cast<size_t>(w.end - w.begin)));
+        const std::string page = helpPageOfWord(text.substr(static_cast<size_t>(w.begin), static_cast<size_t>(w.end - w.begin)), blocks);
         if (!page.empty()) return page;
     }
-    if (const auto h = argumentHint(text, caret)) return referencePageFile(h->ref->name);
+    if (const auto h = argumentHint(text, caret, blocks)) return h->block ? "block/" + h->block->id + ".md" : referencePageFile(h->ref->name);
     return {};
 }
 

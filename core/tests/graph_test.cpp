@@ -338,12 +338,155 @@ void testFileRules() {
     // a patch without positions is written as before (no layout key): all factory presets are byte-identical
     for (const BuiltinPreset& p : builtinPresets()) CHECK(serializePatch(p.doc).find("layout") == std::string::npos);
 }
+// ---- signal flow: which cables the canvas lets its dots travel on
+FlowState allSound() {
+    FlowState f;
+    f.sounding = f.level = true;
+    f.slot.fill(true);
+    return f;
+}
+// The flag of the cable from -> to; -1 if the patch has no such cable.
+int flowAt(const Document& d, const FlowState& f, const PortRef& from, const PortRef& to) {
+    const Graph g = buildGraph(d);
+    const std::vector<bool> flows = flowingEdges(d, g, f);
+    for (size_t i = 0; i < g.edges.size(); ++i)
+        if (g.edges[i].from == from && g.edges[i].to == to) return flows.size() == g.edges.size() ? static_cast<int>(flows[i]) : -2;
+    return -1;
+}
+int countFlows(const Document& d, const FlowState& f) {
+    int n = 0;
+    for (bool b : flowingEdges(d, buildGraph(d), f)) n += b;
+    return n;
+}
+const PortRef kOut{CanvasKind::Output, 1, PortFn::AudioIn}, kVoice{CanvasKind::Output, 1, PortFn::VoiceIn};
+PortRef macroOut(uint32_t m) { return {CanvasKind::Macro, m, PortFn::Out}; }
+
+void testFlowChain() {
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(s1 * 2)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "s2 * 0.5"}, {Role::Amp, "1"}});
+    FlowState f = allSound();
+    CHECK(flowAt(d, f, out(d, 1), readIn(d, 2)) == 1 && flowAt(d, f, out(d, 2), readIn(d, 4)) == 1 && flowAt(d, f, out(d, 4), kOut) == 1 && flowAt(d, f, out(d, 5), kVoice) == 1);
+    // silence: nothing, whatever the slots last said
+    f.sounding = false;
+    CHECK(countFlows(d, f) == 0);
+    // a silent source: only its own cable stops
+    f = allSound();
+    f.slot[0] = false;
+    CHECK(flowAt(d, f, out(d, 1), readIn(d, 2)) == 0 && flowAt(d, f, out(d, 2), readIn(d, 4)) == 1);
+    // the Amp at 0: the cable into the output rests, the rest goes on
+    f = allSound();
+    f.level = false;
+    CHECK(flowAt(d, f, out(d, 4), kOut) == 0 && flowAt(d, f, out(d, 2), readIn(d, 4)) == 1);
+    // a slot that nothing reads takes no part: what goes into it does not flow
+    Document u = makeDoc({{Role::Osc, "sin(tau * ph) * m1"}, {Role::Shaper, "s1 + m2"}, {Role::Osc, "tri(ph)"}});
+    CHECK(flowAt(u, allSound(), out(u, 1), readIn(u, 2)) == 0);
+    CHECK(flowAt(u, allSound(), macroOut(1), readIn(u, 1)) == 0 && flowAt(u, allSound(), macroOut(2), readIn(u, 2)) == 0);
+    CHECK(flowAt(u, allSound(), out(u, 3), kOut) == 1);
+}
+
+void testFlowBypass() {
+    // switched off in the middle: the Shaper ignores its formula's input and passes `x` (the slot below) on
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph) * m1"}, {Role::Osc, "tri(ph) * m2"}, {Role::Shaper, "s1 * 2 + m3"}, {Role::Shaper, "tanh(s3)"}});
+    CHECK(flowAt(d, allSound(), out(d, 1), readIn(d, 3)) == 1 && flowAt(d, allSound(), macroOut(2), readIn(d, 2)) == 0);
+    d.slots[2].bypass = true;
+    CHECK(flowAt(d, allSound(), out(d, 1), readIn(d, 3)) == 0 && flowAt(d, allSound(), macroOut(3), readIn(d, 3)) == 0);  // ignored
+    CHECK(flowAt(d, allSound(), macroOut(1), readIn(d, 1)) == 0);  // so slot 1 takes no part
+    CHECK(flowAt(d, allSound(), macroOut(2), readIn(d, 2)) == 1);  // slot 2 is what passes through
+    CHECK(flowAt(d, allSound(), out(d, 3), readIn(d, 4)) == 1);    // the cable behind it shows the audio that passes
+    FlowState f = allSound();
+    f.slot[2] = false;  // nothing comes through
+    CHECK(flowAt(d, f, out(d, 3), readIn(d, 4)) == 0);
+    // switched off at the end
+    d.slots[2].bypass = false;
+    d.slots[3].bypass = true;
+    CHECK(flowAt(d, allSound(), out(d, 3), readIn(d, 4)) == 0);  // ignored by the switched-off Shaper
+    CHECK(flowAt(d, allSound(), out(d, 4), kOut) == 1);          // it passes slot 3 on
+    CHECK(flowAt(d, allSound(), out(d, 1), readIn(d, 3)) == 1);
+    // switched-off slots that are no Shaper are no source, although they publish their neutral value (Amp and Gate: 1)
+    Document n = makeDoc({{Role::Amp, "1"}, {Role::Osc, "sin(tau * ph) * s1"}});
+    CHECK(flowAt(n, allSound(), out(n, 1), readIn(n, 2)) == 1 && flowAt(n, allSound(), out(n, 1), kVoice) == 1);
+    n.slots[0].bypass = true;
+    CHECK(flowAt(n, allSound(), out(n, 1), readIn(n, 2)) == 0 && flowAt(n, allSound(), out(n, 1), kVoice) == 0);
+    n.slots[1].bypass = true;
+    CHECK(flowAt(n, allSound(), out(n, 2), kOut) == 0);
+    // `x` without a cable: the Osc below a Shaper takes part, so what goes into it flows
+    Document x = makeDoc({{Role::Osc, "sin(tau * ph) * m1"}, {Role::Shaper, "tanh(2 * x)"}});
+    CHECK(flowAt(x, allSound(), macroOut(1), readIn(x, 1)) == 1);
+}
+
+void testFlowNodes() {
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph) * m1"}, {Role::Osc, "tri(ph) * m2"}, {Role::Shaper, "morph1"}});
+    MorphDoc m;
+    m.present = true;
+    m.a.ref = d.slots[0].id;
+    m.b.ref = d.slots[1].id;
+    d.morphs[0] = m;
+    const PortRef a = inOf(CanvasKind::Morph, 1, PortFn::MorphA), b = inOf(CanvasKind::Morph, 1, PortFn::MorphB), node{CanvasKind::Morph, 1, PortFn::Out};
+    auto at = [&](float pos, int wantA, int wantB) {
+        d.morphs[0].pos.value = pos;
+        CHECK(flowAt(d, allSound(), out(d, 1), a) == wantA && flowAt(d, allSound(), out(d, 2), b) == wantB);
+        CHECK(flowAt(d, allSound(), macroOut(1), readIn(d, 1)) == wantA && flowAt(d, allSound(), macroOut(2), readIn(d, 2)) == wantB);
+        CHECK(flowAt(d, allSound(), node, readIn(d, 3)) == 1);
+    };
+    at(0.0f, 1, 0);
+    at(0.5f, 1, 1);
+    at(1.0f, 0, 1);
+    // the engine publishes no value for a slot that only a morph node reads: an Osc there counts as sounding, ...
+    d.morphs[0].pos.value = 0.0f;
+    FlowState f = allSound();
+    f.slot[0] = f.slot[1] = false;
+    CHECK(flowAt(d, f, out(d, 1), a) == 1 && flowAt(d, f, node, readIn(d, 3)) == 1);
+    // ... but not one that is switched off
+    d.slots[0].bypass = true;
+    CHECK(flowAt(d, allSound(), out(d, 1), a) == 0 && flowAt(d, allSound(), node, readIn(d, 3)) == 0);
+    d.morphs[0].method = NodeMethod::Params;  // a parameter morph runs no input slot: switching one off changes nothing
+    CHECK(flowAt(d, allSound(), out(d, 1), a) == 1 && flowAt(d, allSound(), macroOut(1), readIn(d, 1)) == 1);
+
+    // the pad: only the corners with weight
+    Document p = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Osc, "saw(ph)"}, {Role::Osc, "square(ph)"}, {Role::Shaper, "xy + xy_x"}});
+    p.xy.corners = true;
+    for (size_t i = 0; i < 4; ++i) p.xy.corner[i].ref = p.slots[i].id;
+    const PortFn corner[4] = {PortFn::CornerA, PortFn::CornerB, PortFn::CornerC, PortFn::CornerD};
+    auto pad = [&](float x, float y, const std::string& want) {
+        p.xy.x.value = x, p.xy.y.value = y;
+        std::string got;
+        for (int i = 0; i < 4; ++i) got += flowAt(p, allSound(), out(p, i + 1), inOf(CanvasKind::Xy, 1, corner[i])) == 1 ? '1' : '0';
+        CHECK(got == want);
+        CHECK(flowAt(p, allSound(), {CanvasKind::Xy, 1, PortFn::XyPosOut}, readIn(p, 5)) == 1);
+    };
+    pad(0.5f, 0.5f, "1111");
+    pad(0.0f, 1.0f, "1000");  // A top left
+    pad(1.0f, 1.0f, "0100");
+    pad(0.0f, 0.0f, "0010");
+    pad(1.0f, 0.0f, "0001");
+    pad(0.0f, 0.5f, "1010");
+
+    // a macro that drives a knob is read, at 0 too; so is a control formula
+    Document k = makeDoc({{Role::Osc, "sin(tau * ph) * k1"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "morph1"}, {Role::Amp, "1"}});
+    k.macros[0].value = 0.0f;
+    k.macroBindings.push_back({0, 0, 0.0f, 1.0f});
+    CHECK(flowAt(k, allSound(), macroOut(1), readIn(k, 1)) == 0);  // slot 1 is not read yet
+    MorphDoc km;
+    km.present = true;
+    km.a.ref = k.slots[0].id;
+    km.b.ref = k.slots[1].id;
+    km.control = "m2 * s4";
+    k.morphs[0] = km;
+    const PortRef pos = inOf(CanvasKind::Morph, 1, PortFn::MorphPos);
+    CHECK(flowAt(k, allSound(), macroOut(1), readIn(k, 1)) == 1 && flowAt(k, allSound(), macroOut(2), pos) == 1);
+    FlowState zero = allSound();
+    zero.slot[3] = false;
+    CHECK(flowAt(k, zero, out(k, 4), pos) == 1);
+}
+
 }  // namespace
 
 int main() {
     testFormulaEdits();
     testGraph();
     testMorphGraph();
+    testFlowChain();
+    testFlowBypass();
+    testFlowNodes();
     testConnections();
     testCommandsAndUndo();
     testMorphReplaceAndRemove();

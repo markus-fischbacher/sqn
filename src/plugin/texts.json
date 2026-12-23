@@ -416,8 +416,8 @@
   "en": "The formula has an error. The curve shows the last formula that worked."
  },
  "curve.handle_locked": {
-  "de": "k{k} wird von Macro m{m} gesteuert. Der Macro-Regler hat Vorrang; der Griff ändert nichts.",
-  "en": "k{k} is driven by macro m{m}. The macro wins; this handle changes nothing."
+  "de": "Macro {macro} steuert k{k}. Dreh dort, um den Wert zu ändern.",
+  "en": "Macro {macro} controls k{k}. Turn it there to change the value."
  },
  "curve.handle_tooltip": {
   "de": "Ziehen ändert den Regler k{k} (nicht den Text). Doppelklick: Standardwert.",
@@ -1514,5 +1514,125 @@
  "theme.open_folder": {
   "de": "Ordner mit eigenen Themes öffnen",
   "en": "Open the folder with your themes"
+ },
+ "header.view_expert": {
+  "de": "Experte",
+  "en": "Expert"
+ },
+ "header.view_simple": {
+  "de": "Einfach",
+  "en": "Simple"
+ },
+ "header.view_to_expert_tooltip": {
+  "de": "Zur Experten-Ansicht: Formeln, Kurven, Regler. Der Klang bleibt gleich.",
+  "en": "Open the expert view: formulas, curves, knobs. The sound stays the same."
+ },
+ "header.view_to_simple_tooltip": {
+  "de": "Zur Einfach-Ansicht: Macros, Klang, Effekte. Der Klang bleibt gleich.",
+  "en": "Open the simple view: macros, sound, effects. The sound stays the same."
+ },
+ "simple.all_ok": {
+  "de": "Alles in Ordnung",
+  "en": "Everything is fine"
+ },
+ "simple.chorus_rate": {
+  "de": "Rate",
+  "en": "Rate"
+ },
+ "simple.damping": {
+  "de": "Dämpfung",
+  "en": "Damping"
+ },
+ "simple.delay_note": {
+  "de": "Notenwert",
+  "en": "Note value"
+ },
+ "simple.delay_time": {
+  "de": "Zeit",
+  "en": "Time"
+ },
+ "simple.detune": {
+  "de": "Verstimmung",
+  "en": "Detune"
+ },
+ "simple.envelope": {
+  "de": "Lautstärke über Zeit",
+  "en": "Volume over time"
+ },
+ "simple.envelope_tooltip": {
+  "de": "Zeigt, wie laut ein Ton vom Anschlag bis nach dem Loslassen ist.",
+  "en": "Shows how loud a note is from the key press until after the release."
+ },
+ "simple.error": {
+  "de": "Im Patch steckt ein Fehler. Der letzte funktionierende Klang bleibt.",
+  "en": "The patch has an error. The last working sound stays."
+ },
+ "simple.filter": {
+  "de": "Filter",
+  "en": "Filter"
+ },
+ "simple.glide": {
+  "de": "Gleiten",
+  "en": "Glide"
+ },
+ "simple.macro_unused_tooltip": {
+  "de": "{macro} steuert in diesem Patch nichts.",
+  "en": "{macro} controls nothing in this patch."
+ },
+ "simple.macros_none": {
+  "de": "Noch kein Macro ist verbunden. Das geht in der Experten-Ansicht.",
+  "en": "No macro is connected yet. You can do that in the expert view."
+ },
+ "simple.mode": {
+  "de": "Spielweise",
+  "en": "Play mode"
+ },
+ "simple.no_filter_tooltip": {
+  "de": "Dieser Klang hat keinen Filter.",
+  "en": "This sound has no filter."
+ },
+ "simple.resonance": {
+  "de": "Resonanz",
+  "en": "Resonance"
+ },
+ "simple.show_expert": {
+  "de": "Ansehen",
+  "en": "Show me"
+ },
+ "simple.show_expert_tooltip": {
+  "de": "Öffnet die Experten-Ansicht an der Stelle, um die es geht.",
+  "en": "Opens the expert view at the place concerned."
+ },
+ "simple.sound": {
+  "de": "Klang",
+  "en": "Sound"
+ },
+ "simple.sync_free": {
+  "de": "Frei",
+  "en": "Free"
+ },
+ "simple.sync_tempo": {
+  "de": "Tempo",
+  "en": "Tempo"
+ },
+ "simple.unison": {
+  "de": "Unison",
+  "en": "Unison"
+ },
+ "simple.wave": {
+  "de": "Wellenform",
+  "en": "Waveform"
+ },
+ "simple.wave_tooltip": {
+  "de": "Zeigt eine Schwingung des Grundklangs.",
+  "en": "Shows one cycle of the basic tone."
+ },
+ "simple.width": {
+  "de": "Breite",
+  "en": "Width"
+ },
+ "simple.xy": {
+  "de": "XY-Pad",
+  "en": "XY pad"
  }
 }

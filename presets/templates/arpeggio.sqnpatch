@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Arpeggio",
   "meta": {
@@ -25,14 +25,24 @@
     "scale_root": 0
   },
   "slots": [
-    {"id": 1, "role": "pitch", "formula": "k1 * round(4 * tri(beat * 0.125))"},
+    {"id": 1, "role": "pitch", "formula": "round(k1) * round(4 * tri(beat * 0.125))"},
     {"id": 2, "role": "amp", "formula": "min(frac(beat * 2) * 200, 1) * exp(-frac(beat * 2) * k2) * (gate + (1 - gate) * exp(-t_off * 30))"},
-    {"id": 3, "role": "osc", "formula": "sin(tau * ph) + 0.4 * sin(2 * tau * ph) + 0.2 * sin(3 * tau * ph)", "pitchSource": 1}
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph) + 0.4 * k3 * sin(2 * tau * ph) + 0.2 * k3 * sin(3 * tau * ph)", "pitchSource": 1}
   ],
   "knobs": {
     "k1": {"value": 3, "default": 3, "min": 1, "max": 12},
-    "k2": {"value": 6, "default": 6, "min": 0.5, "max": 30}
+    "k2": {"value": 6, "default": 6, "min": 0.5, "max": 30},
+    "k3": {"value": 1, "default": 1, "min": 0, "max": 2, "name": "Oberton"}
   },
-  "macros": {},
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Länge"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Abstand"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 1, "max": 5},
+    {"knob": "k2", "macro": "m2", "min": 9, "max": 3},
+    {"knob": "k3", "macro": "m1", "min": 0, "max": 2}
+  ],
   "bindings": []
 }

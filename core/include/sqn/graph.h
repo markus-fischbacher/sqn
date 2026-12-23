@@ -12,6 +12,7 @@
 // ("Canvas") and SPEC-oberflaeche section 6.
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -86,6 +87,18 @@ struct Graph {
     const GraphPort* port(const PortRef&) const;
 };
 Graph buildGraph(const Document& d);
+
+// ---- signal flow: on which cables the canvas lets its dots travel (SPEC-oberflaeche section 6)
+// What the live voices say right now (the canvas builds it from LiveSnapshot and holds each flag for a moment).
+struct FlowState {
+    bool sounding = false;               // at least one voice sounds, release tail included
+    bool level = false;                  // some voice's Amp level is above the threshold
+    std::array<bool, kNumSlots> slot{};  // the published output of the slot at this position is above the threshold in some voice
+};
+inline constexpr float kFlowThreshold = 1.0e-4f;  // -80 dB; for slot outputs and the Amp level
+// One flag per entry of `g.edges` (g = buildGraph(d)). A cable flows if a voice sounds, its source delivers something and its target
+// takes part in the sound. Morph and pad weights come from the positions in the document; with a control formula (not evaluated here) both morph inputs count.
+std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowState& s);
 
 // ---- sizes and default places (canvas units). The canvas draws nodes with these sizes and places a node without a stored position
 // by defaultNodePos(): slots left to right in the order of their number, macros above, morph nodes and the pad below, the output right.

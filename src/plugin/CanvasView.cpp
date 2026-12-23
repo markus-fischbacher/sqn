@@ -169,6 +169,7 @@ void CanvasView::refresh()
     const auto& d = proc.session().document();
     graph_ = sqn::buildGraph (d);
     rebuildViews();
+    updateFlow (clockMs());
     if (sel == Sel::Node && graph_.find (selKind, selId) == nullptr)
         sel = Sel::None;
     if (sel == Sel::Edge && std::find (graph_.edges.begin(), graph_.edges.end(), selEdge) == graph_.edges.end())
@@ -710,17 +711,83 @@ bool CanvasView::keyPressed (const juce::KeyPress& k)
 
 void CanvasView::updateTimer()
 {
-    const bool run = isShowing() && theme().signalDots && ! graph_.edges.empty();
+    const bool run = isShowing() && theme().signalDots && animateCurvesSetting() && ! graph_.edges.empty();
     if (run && ! isTimerRunning())
         startTimerHz (15);
-    else if (! run && isTimerRunning())
+    else if (! run)
+    {
         stopTimer();
+        restDots();
+    }
 }
 
-void CanvasView::timerCallback()
+void CanvasView::restDots()
 {
-    phase = std::fmod (phase + 0.03f, 1.0f);
-    repaint (canvasArea());
+    const bool moved = phase > 0.0f || std::find (flow.begin(), flow.end(), true) != flow.end();
+    soundingUntil = levelUntil = 0.0;
+    slotUntil.fill (0.0);
+    phase = 0.0f;
+    flow.assign (graph_.edges.size(), false);
+    if (moved)
+        repaint (canvasArea());
+}
+
+bool CanvasView::updateFlow (double now)
+{
+    sqn::FlowState s;
+    s.sounding = now < soundingUntil;
+    s.level = now < levelUntil;
+    for (size_t i = 0; i < slotUntil.size(); ++i)
+        s.slot[i] = now < slotUntil[i];
+    auto next = sqn::flowingEdges (proc.session().document(), graph_, s);
+    if (next == flow)
+        return false;
+    flow = std::move (next);
+    return true;
+}
+
+void CanvasView::tickDots()
+{
+    if (! animateCurvesSetting() || ! isShowing())
+    {
+        updateTimer();
+        return;
+    }
+    const double now = clockMs();
+    sqn::LiveState live;
+    // Only a fresh snapshot counts: when the host stops calling the plugin, the last one stays and the dots come to rest.
+    if (proc.liveSnapshot().read (live) && live.serial != liveSerial)
+    {
+        liveSerial = live.serial;
+        if (live.count == 0)  // the last voice ended: at rest at once, nothing is held over to the next note
+        {
+            soundingUntil = levelUntil = 0.0;
+            slotUntil.fill (0.0);
+        }
+        for (uint32_t v = 0; v < live.count; ++v)
+        {
+            const auto& voice = live.voice[v];
+            soundingUntil = now + kFlowHoldMs;
+            if (voice.level > sqn::kFlowThreshold)
+                levelUntil = now + kFlowHoldMs;
+            for (size_t i = 0; i < slotUntil.size(); ++i)
+                if (std::abs (voice.slot[i]) > sqn::kFlowThreshold)
+                    slotUntil[i] = now + kFlowHoldMs;
+        }
+    }
+    const bool changed = updateFlow (now);
+    const bool moving = std::find (flow.begin(), flow.end(), true) != flow.end();
+    phase = moving ? std::fmod (phase + 0.03f, 1.0f) : 0.0f;
+    if (moving || changed)  // once more when the last cable stops, then nothing
+        repaint (canvasArea());
+}
+
+bool CanvasView::edgeFlows (const sqn::GraphEdge& e) const
+{
+    for (size_t i = 0; i < graph_.edges.size() && i < flow.size(); ++i)
+        if (graph_.edges[i] == e)
+            return flow[i];
+    return false;
 }
 
 // ---------------------------------------------------------------- painting
@@ -794,7 +861,7 @@ void CanvasView::paintWireEnd (juce::Graphics& g, juce::Point<float> p, juce::Co
     }
 }
 
-void CanvasView::paintEdge (juce::Graphics& g, const sqn::GraphEdge& e, bool selected) const
+void CanvasView::paintEdge (juce::Graphics& g, const sqn::GraphEdge& e, bool selected, bool moving) const
 {
     const auto geom = geomOf (e);
     const bool derived = e.kind == sqn::EdgeKind::Derived;
@@ -826,7 +893,7 @@ void CanvasView::paintEdge (juce::Graphics& g, const sqn::GraphEdge& e, bool sel
     if (theme().signalDots)  // the signal on its way: three dots along the cable
         for (int k = 0; k < 3; ++k)
         {
-            const float t = std::fmod (phase + static_cast<float> (k) / 3.0f, 1.0f);
+            const float t = std::fmod ((moving ? phase : 0.0f) + static_cast<float> (k) / 3.0f, 1.0f);
             const auto p = geom.at (t);
             g.setColour (col::text().withAlpha (0.9f));
             g.fillEllipse (p.x - width * 0.7f, p.y - width * 0.7f, width * 1.4f, width * 1.4f);
@@ -996,10 +1063,10 @@ void CanvasView::paint (juce::Graphics& g)
         // cables first (derived ones under the real ones), then the nodes on top, then the cable being dragged
         for (const auto& e : graph_.edges)
             if (e.kind == sqn::EdgeKind::Derived)
-                paintEdge (g, e, sel == Sel::Edge && e == selEdge);
+                paintEdge (g, e, sel == Sel::Edge && e == selEdge, edgeFlows (e));
         for (const auto& e : graph_.edges)
             if (e.kind != sqn::EdgeKind::Derived)
-                paintEdge (g, e, sel == Sel::Edge && e == selEdge);
+                paintEdge (g, e, sel == Sel::Edge && e == selEdge, edgeFlows (e));
         for (const auto& v : views)
         {
             // A bypassed slot (switched off) is drawn dimmed; its cables stay.

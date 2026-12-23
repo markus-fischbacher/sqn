@@ -162,6 +162,15 @@ target_compile_definitions(sqn_hoermappe PRIVATE SQN_HOERMAPPE_TEMPLATE="${CMAKE
 add_custom_target(hoermappe COMMAND sqn_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe
     DEPENDS sqn_hoermappe COMMENT "Rendering the listening folder into build/hoermappe")
 
+# Listening page for the macro proposals of the factory presets and start templates (no ctest).
+#   cmake --build build --target hoermappe_macros   -> <build>/macro-vorschlag/index.html
+add_executable(sqn_macro_hoermappe tools/sqn_macro_hoermappe.cpp)
+target_link_libraries(sqn_macro_hoermappe PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_macro_hoermappe PRIVATE tools)
+target_compile_definitions(sqn_macro_hoermappe PRIVATE SQN_MACRO_HOERMAPPE_TEMPLATE="${CMAKE_CURRENT_SOURCE_DIR}/tools/macro_hoermappe.html.in")
+add_custom_target(hoermappe_macros COMMAND sqn_macro_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets --out ${CMAKE_BINARY_DIR}/macro-vorschlag
+    DEPENDS sqn_macro_hoermappe COMMENT "Rendering the macro listening page into ${CMAKE_BINARY_DIR}/macro-vorschlag")
+
 enable_testing()
 
 # Row coverage of the hand-test protocol (tools/protocol/row_cover.h): the root project sets this for everything; core built on its own

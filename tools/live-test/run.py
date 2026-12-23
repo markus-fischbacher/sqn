@@ -30,6 +30,9 @@ RACK_UNDER = ["Presets", "Instruments", "Instrument Rack"]
 RACK_ADDR = {"device": 0, "chain": 0, "inner": 0}  # rack -> chain 0 -> plugin
 BARE_ADDR = {"device": 0}
 C3, CHORD = 60, [48, 55, 60, 64, 67, 72]  # Live names MIDI 60 "C3"
+# A saved rack keeps the levels it was saved with (Master far down), so that a peak limit could never fail. The level checks run
+# with the Init patch's own values, as positions 0..1 of the host parameter: Master -6.02 dB of -60..12, K1 0.6 of 0..1.
+LEVEL_DEFAULTS = {"master": (-6.020599913279624 + 60.0) / 72.0, "k1": 0.6}
 # Notes start on beat 1, not 0: recording starts with the clip, so an onset at 0 gets cut mid-wave (false click).
 
 # What stays manual, and why. (protocol number, step, reason)
@@ -188,6 +191,14 @@ class Runner(object):
         names = [p["name"] for p in dev["parameters"]]
         self.lom_findings.append((tag, dev["count"], names[:12]))
 
+        # Live shows plugin params with its own capitalisation ("K1", "M1"); match names case-insensitively.
+        actual = {n.lower(): n for n in names}
+        if "helligkeit" in actual:  # Live shows macro m1 under its name in the Init patch
+            actual.setdefault("m1", actual["helligkeit"])
+        saved = self.set_level_defaults(midi, actual)
+        # A bare plugin is at its defaults anyway; a rack without Master plays at whatever level it was saved with.
+        unknown_level = self.addr == RACK_ADDR and "master" not in actual
+
         # 1.3 / 2.1: Init sound
         s, wav, _ = self.take(midi, rec, [{"pitch": C3, "start_time": 1, "duration": 6, "velocity": 100}], tag + "_init")
         bad = wa.problems(s)
@@ -197,12 +208,17 @@ class Runner(object):
         s, wav, _ = self.take(midi, rec, [{"pitch": p, "start_time": 1, "duration": 2, "velocity": 127} for p in CHORD],
                               tag + "_chord", beats=4, length=4)
         bad = wa.problems(s)
+        level = "; Master/K1 für die Messung auf Standard, danach wie vorher (vorher %s)" % ", ".join(
+            "%s %.3f" % kv for kv in saved) if saved else ""
+        result = "nok" if bad else ("manuell" if unknown_level else "ok")
+        if unknown_level:
+            level += "; Master fehlt im Rack: Pegel des Racks unbekannt, im Rack „Konfigurieren“ und Master bewegen"
         rep.add("2.8", "Akkord mit 6 Tönen, Velocity 127, Preset Init: Spitze ≤ −1 dBFS (%s)" % tag,
-                "nok" if bad else "ok", "; ".join(bad) or self.stats_note(s, wav))
+                result, ("; ".join(bad) or self.stats_note(s, wav)) + level)
+        for n, value in saved:
+            c.call("device.param", self.dp(midi, parameter=n, value=value))
 
         # parameters (5.x)
-        # Live shows plugin params with its own capitalisation ("K1", "M1"); match names case-insensitively.
-        actual = {n.lower(): n for n in names}
         have = lambda n: n.lower() in actual
         name = lambda n: actual.get(n.lower(), n)
         target = name("k1") if have("k1") else (name("Master") if have("Master") else None)
@@ -229,9 +245,11 @@ class Runner(object):
         rep.add("5.2/5.4", "Parameter '%s' setzen: Pegel ändert sich messbar (%s)" % (target, tag), "ok" if diff > 1.0 else "nok",
                 "RMS tief %s dBFS, hoch %s dBFS (Differenz %.1f dB, erwartet > 1)" % (fmt_db(rms["tief"]), fmt_db(rms["hoch"]), diff))
         if have("m1"):
+            m1_before = c.call("device.param", self.dp(midi, parameter=name("m1")))["value"]
             c.call("device.param", self.dp(midi, parameter=name("m1"), value=0.0))
             back = c.call("device.param", self.dp(midi, parameter=name("m1"), value=0.7))["value"]
             rep.add("5.3", "Macro m1 setzen und zurücklesen (%s)" % tag, "ok" if abs(back - 0.7) < 0.02 else "nok", "gelesen %.3f" % back)
+            c.call("device.param", self.dp(midi, parameter=name("m1"), value=m1_before))
         # Phase 2: morph and XY pad host params (configured in the racks since 20.12.2026)
         morph = [n for n in ("Morph1", "XY X", "XY Y") if have(n)]
         if morph:
@@ -274,6 +292,17 @@ class Runner(object):
                     round(values[0], 3), round(values[-1], 3), fmt_db(h[0]), fmt_db(h[1])))
         c.call("clip.delete", {"track": midi, "slot": 0})
         c.call("device.param", self.dp(midi, parameter=target, value=original))
+
+    def set_level_defaults(self, midi, actual):
+        """Sets the reachable LEVEL_DEFAULTS parameters; returns [(name, value before)] for restoring them."""
+        saved = []
+        for key, norm in LEVEL_DEFAULTS.items():
+            if key in actual:
+                info = self.c.call("device.param", self.dp(midi, parameter=actual[key]))
+                saved.append((actual[key], info["value"]))
+                self.c.call("device.param", self.dp(midi, parameter=actual[key],
+                                                    value=info["min"] + norm * (info["max"] - info["min"])))
+        return saved
 
     def save_reopen(self, tag):
         """9.5 / 11.2: save the Set under build/live-test, open it again, compare a parameter. macOS only."""

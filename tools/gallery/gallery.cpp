@@ -56,8 +56,21 @@ enum class Scene
     Held,                                 // a note is held: the live line runs, the calculated preview is dimmed
     Picker,                               // the start choice of a new instance
     Help,                                 // a reference page in the help panel
-    Error                                 // a formula with a typo: the message with its ID
+    Error,                                // a formula with a typo: the message with its ID
+    Ended,                                // the note was released and the voice has ended: the finished line with the End mark
+    Completion,                           // two letters typed into a formula: the completion list
+    App,                                  // the standalone app's editor: app bar and on-screen keyboard
+    CanvasSelected,                       // the Pad preset's canvas with one slot node selected
+    // The simple view (all scenes above show the expert view).
+    Simple,                               // the Pad preset with its three macros
+    SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
+    SimplePlaying,                        // a note is held
+    SimpleError,                          // a formula with a typo: the status line and the way to the expert view
+    SimpleApp,                            // the standalone app with keyboard
+    SimplePicker                          // the start choice over the simple view
 };
+
+bool isSimple (Scene s) { return s >= Scene::Simple; }
 
 struct Spec
 {
@@ -82,6 +95,12 @@ const char* sceneName (Scene s)
         case Scene::Tab5: return "canvas";
         case Scene::Curves: return "kurven";
         case Scene::CurvesList: return "kurven-liste";
+        case Scene::Simple: return "einfach";
+        case Scene::SimpleRich: return "einfach-macros";
+        case Scene::SimplePlaying: return "einfach-note";
+        case Scene::SimpleError: return "einfach-fehler";
+        case Scene::SimpleApp: return "einfach-app";
+        case Scene::SimplePicker: return "einfach-startauswahl";
         case Scene::Legend: return "legende-liste";
         case Scene::LegendView: return "legende";
         case Scene::Idle: return "huellkurve-ruhe";
@@ -89,6 +108,10 @@ const char* sceneName (Scene s)
         case Scene::Picker: return "startauswahl";
         case Scene::Help: return "hilfe";
         case Scene::Error: return "fehler";
+        case Scene::Ended: return "huellkurve-ende";
+        case Scene::Completion: return "vervollstaendigung";
+        case Scene::App: return "app";
+        case Scene::CanvasSelected: return "canvas-auswahl";
     }
     return "?";
 }
@@ -278,6 +301,33 @@ Diff compareImages (const juce::Image& newer, const juce::Image& ref)
     return d;
 }
 
+#define GCHECK(c) do { ++gChecks; if (! (c)) { ++gFailures; std::printf ("FAIL gallery %s\n", #c); } } while (0)
+
+// A patch for the pictures only (no factory preset has a bound macro): the Pad with named macros on its knobs, one macro on the
+// reverb and the XY position in a formula. Made through the session like a person would.
+void makeRich (sqn::Session& s)
+{
+    bool ok = true;
+    const char* names[3] = { "Helligkeit", "Raum", "Bewegung" };
+    for (int i = 0; i < 3; ++i)
+        ok = s.execute (sqn::RenameParam { sqn::ParamKind::Macro, i, names[i] }).ok && ok;
+    ok = s.execute (sqn::BindMacro { 0, 0, 0.0f, 1.0f }).ok && ok;
+    ok = s.execute (sqn::SetSetting { sqn::Setting::ReverbOn, 1.0 }).ok && ok;
+    ok = s.execute (sqn::BindEffectMacro { static_cast<int> (sqn::effectOf (sqn::Setting::ReverbMix)), 1, 0.0f, 1.0f }).ok && ok;
+    ok = s.execute (sqn::BindMacro { 1, 2, 0.0f, 1.0f }).ok && ok;
+    ok = s.execute (sqn::SetParam { sqn::ParamKind::Macro, 0, 0.6f }).ok && ok;
+    ok = s.execute (sqn::SetParam { sqn::ParamKind::Macro, 1, 0.35f }).ok && ok;
+    const auto& slots = s.document().slots;
+    for (const auto& slot : slots)
+        if (slot.role == sqn::Role::Pitch)
+        {
+            const auto formula = slot.formula + " + 0.01 * xy_x";
+            ok = s.execute (sqn::makeFormulaEdit (s.document(), slot.id, formula)).ok && ok;
+            break;
+        }
+    GCHECK (ok && s.status().ok());
+}
+
 // ---- rendering one picture
 struct Rendered
 {
@@ -290,12 +340,17 @@ Rendered renderSpec (const Spec& s)
     Rendered r;
     ui::UserSettings::set ("theme", s.theme);
     ui::UserSettings::set ("slot_legends", "0");
+    ui::UserSettings::set ("app_show_keyboard", "1");
+    ui::UserSettings::set ("app_computer_keys", "1");
     ui::animateCurvesSetting() = true;
+    ui::UserSettings::set ("view", isSimple (s.scene) ? "simple" : "expert");
     ui::CurveView::setHold (3.0f, false);
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
-    if (s.scene != Scene::Picker)
+    if (s.scene != Scene::Picker && s.scene != Scene::SimplePicker)
         proc.startChoiceDone();
+    if (s.scene == Scene::App || s.scene == Scene::SimpleApp)
+        proc.setAppMode (true);  // without a device manager: no device names in the picture, so it is the same on every Mac
     std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
     auto* edp = dynamic_cast<SqnEditor*> (base.get());
     if (edp == nullptr)
@@ -335,6 +390,13 @@ Rendered renderSpec (const Spec& s)
             if (s.scene == Scene::Tab5)
                 ed.canvasView().fitAll();
             break;
+        case Scene::CanvasSelected:
+            loadDoc (presetDoc ("pad"));
+            ed.showTab (static_cast<int> (Scene::Tab5) - static_cast<int> (Scene::Tab0));
+            ed.refreshNow();
+            ed.canvasView().fitAll();
+            ed.canvasView().selectNode (sqn::CanvasKind::Slot, session.document().slots[1].id);
+            break;
         case Scene::Curves:
             loadDoc (curvesDoc());
             break;
@@ -358,6 +420,7 @@ Rendered renderSpec (const Spec& s)
             loadDoc (envelopeDoc());
             break;
         case Scene::Held:
+        case Scene::Ended:
         {
             loadDoc (envelopeDoc());
             ed.addToDesktop (0);
@@ -370,12 +433,89 @@ Rendered renderSpec (const Spec& s)
             blocks (160);  // 0.85 s: the line has run 1.7 beats
             clockAll (t0 + 200.0);  // the preview has faded (150 ms) to its dimmed level
             tickAll();
+            if (s.scene == Scene::Ended)
+            {
+                midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
+                blocks (60);  // 0.32 s: the envelope reaches 0 after 0.2 s, the voice ends
+                tickAll();
+                // the picture is only worth something with the finished line and its End mark in it
+                if (ed.slotList().rowCount() == 0 || ! ed.slotList().row (0)->curveView().traceEnded())
+                    return r;
+            }
             if (std::getenv ("SQN_GALLERY_DEBUG") != nullptr)
                 for (int i = 0; i < ed.slotList().rowCount(); ++i)
                     std::printf ("  row %d: trace %d dim %.2f showing %d\n", i, ed.slotList().row (i)->curveView().traceSize(), ed.slotList().row (i)->curveView().previewDim(), (int) ed.slotList().row (i)->curveView().isShowing());
             break;
         }
         case Scene::Picker:
+        case Scene::SimplePicker:
+            break;
+        case Scene::Simple:
+            loadDoc (presetDoc ("pad"));
+            break;
+        case Scene::SimpleApp:
+        case Scene::SimpleRich:
+            loadDoc (presetDoc ("pad"));
+            if (s.scene == Scene::SimpleRich)
+                makeRich (session);
+            if (s.scene == Scene::SimpleApp && (ed.appBar() == nullptr || ed.appKeyboard() == nullptr))
+                return r;
+            break;
+        case Scene::SimpleError:
+        {
+            auto d = presetDoc ("pad");
+            if (d.slots.size() > 1)
+                d.slots[1].formula = "0.5 * sin(tau * ph";
+            loadDoc (d);
+            break;
+        }
+        case Scene::SimplePlaying:
+        {
+            loadDoc (presetDoc ("pad"));
+            auto* view = ed.simpleView();
+            if (view == nullptr || view->envelopeCurve() == nullptr)
+                return r;
+            auto& curve = *view->envelopeCurve();
+            ed.addToDesktop (0);
+            ed.setVisible (true);
+            pump (50);
+            curve.setClockForTests (1000.0);
+            curve.tickLive();
+            midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+            for (int i = 0; i < 260; ++i)
+            {
+                buf.clear();
+                proc.processBlock (buf, midi);
+                midi.clear();
+                if (i % 3 == 0)
+                    curve.tickLive();
+            }
+            curve.setClockForTests (1200.0);
+            curve.tickLive();
+            if (curve.traceSize() == 0)
+                return r;
+            break;
+        }
+        case Scene::Completion:
+        {
+            loadDoc (presetDoc ("pad"));
+            ed.showTab (0);
+            if (ed.slotList().rowCount() == 0)
+                return r;
+            auto& field = ed.slotList().row (0)->formulaField();
+            field.setText ("", false);
+            for (const char c : { 's', 'i' })
+                field.keyPressed (juce::KeyPress (c, juce::ModifierKeys(), static_cast<juce::juce_wchar> (c)));
+            pump (60);  // the text change arrives one message later; the formula itself is not taken over yet (400 ms)
+            if (! ed.formulaAssist().popupVisible())
+                return r;
+            break;
+        }
+        case Scene::App:
+            loadDoc (presetDoc ("pad"));
+            ed.showTab (0);
+            if (ed.appBar() == nullptr || ed.appKeyboard() == nullptr)
+                return r;
             break;
         case Scene::Help:
             ed.showTab (0);
@@ -392,7 +532,8 @@ Rendered renderSpec (const Spec& s)
     }
     ed.refreshNow();
     // For a still picture the editor must be idle: no pumping after the audio (the level meter decays with real time).
-    if (s.scene != Scene::Held)
+    const bool live = s.scene == Scene::Held || s.scene == Scene::Ended || s.scene == Scene::SimplePlaying;
+    if (! live)
         pump (60);
     ed.refreshNow();
     const float scale = static_cast<float> (s.zoom) / 100.0f * static_cast<float> (s.density);
@@ -406,7 +547,7 @@ Rendered renderSpec (const Spec& s)
     }
     r.image = img;
     r.ok = true;
-    if (s.scene == Scene::Held)
+    if (live)
         ed.setVisible (false);
     return r;
 }
@@ -498,7 +639,6 @@ const Item* ensure (const Spec& s)
     return &(gItems[id] = item);
 }
 
-#define GCHECK(c) do { ++gChecks; if (! (c)) { ++gFailures; std::printf ("FAIL gallery %s\n", #c); } } while (0)
 
 // Renders the group's pictures and counts them as checks: matching = pass, changed = fail. A group with a picture that has no accepted
 // reference yet counts none (the rows it covers stay "not run" until the first judgement is accepted).
@@ -565,6 +705,8 @@ void runMatrix()
     SQN_COVERS ("P2-8.13");
     runGroup ("canvas-themes", "Patch-Canvas in den drei Themes", "Zeile 8.13: Knoten, Kabel, Raster und Beschriftung im Theme; Industrial gelb mit Streifen. 960×600, 100 %.",
               { "P2-8.13" }, { tab (5, "neon-cyber", 2, 960, 600), tab (5, "industrial", 2, 960, 600), tab (5, "oszilloskop", 2, 960, 600, 100, true) });
+    runGroup ("canvas-selected", "Patch-Canvas mit gewähltem Knoten", "Zeile 8.13: derselbe Canvas, der zweite Slot-Knoten ist gewählt: in Industrial Streifen unter dem Knoten. 960×600, 100 %.",
+              { "P2-8.13" }, { mk (Scene::CanvasSelected, "industrial", 2, 960, 600), mk (Scene::CanvasSelected, "neon-cyber", 2, 960, 600, 100, 1, true) });
 
     // 3. window sizes
     SQN_COVERS_END ();
@@ -578,7 +720,9 @@ void runMatrix()
         std::vector<Spec> v;
         for (int t = 0; t <= 5; ++t)
             v.push_back (tab (t, "neon-cyber", 2, 800, 500, 200, t != 0 && t != 4));
-        runGroup ("small-200", "Alle Ansichten bei 800×500 und 200 %", "Zeile 9.14: das kleinste Fenster bei dem größten Zoom. Scharf und lesbar? Nichts abgeschnitten? Jedes Bild ist 1600×1000 Pixel.", { "P2-9.14" }, v);
+        for (auto sc : { Scene::Help, Scene::Completion, Scene::Picker, Scene::App })
+            v.push_back (mk (sc, "neon-cyber", 2, 800, 500, 200, 1, sc == Scene::Help || sc == Scene::Completion));
+        runGroup ("small-200", "Alle Ansichten bei 800×500 und 200 %", "Zeile 9.14: das kleinste Fenster bei dem größten Zoom: die sechs Reiter, Hilfe, Vervollständigung, Vorlagenwahl (neue Instanz) und die App mit Leiste und Klaviatur. Scharf und lesbar? Nichts abgeschnitten? Jedes Bild ist 1600×1000 Pixel.", { "P2-9.14" }, v);
     }
     SQN_COVERS_END ();
     runGroup ("zoom-steps", "Zoom 150 %", "Klang und Canvas bei 800×500 und 150 % (100 % steht im Abschnitt „Fenstergrößen“, 200 % im Abschnitt davor).", {},
@@ -600,6 +744,16 @@ void runMatrix()
         runGroup ("held-note", "Gehaltene Note: Live-Linie, Marke, Ende-Text", "Zeilen 10.7 und 10.19: eine Note ist gehalten, die Live-Linie läuft (1,7 Beats), die berechnete Kurve ist abgedunkelt. Lesbar, aus Theme-Farben; ohne Leuchten keine Halos.",
                  { "P2-10.7", "P2-10.19" }, v);
     }
+    // 6b. the same curve after the release: the finished line and the End mark (10.19, "Ende-Text")
+    SQN_COVERS ("P2-10.19");
+    {
+        std::vector<Spec> v;
+        for (auto* t : kThemes)
+            for (int glow : { 2, 0 })
+                v.push_back (mk (Scene::Ended, t, glow, 960, 600, 100, 1, std::string (t) != "neon-cyber" || glow == 0));
+        runGroup ("ended-note", "Nach dem Loslassen: fertige Linie und Ende-Marke", "Zeile 10.19: die Note ist losgelassen, die Stimme ist zu Ende. Die fertige Linie ist abgedunkelt zu sehen, an ihrem Ende steht die Marke mit dem Wort „Ende“. Lesbar, aus Theme-Farben; ohne Leuchten keine Halos.",
+                 { "P2-10.19" }, v);
+    }
     SQN_COVERS_END ();
     runGroup ("envelope", "Hüllkurve ohne Note", "Zum Vergleich mit „Gehaltene Note“: dieselbe Kurve in Ruhe, voll sichtbar.", {},
               { mk (Scene::Idle, "neon-cyber", 2, 960, 600, 100, 1, true), mk (Scene::Idle, "industrial", 2, 960, 600, 100, 1, true), mk (Scene::Idle, "oszilloskop", 2, 960, 600, 100, 1, true) });
@@ -616,6 +770,25 @@ void runMatrix()
     runGroup ("overlays", "Startauswahl, Hilfe und Fehlermeldung", "Die Auswahl beim ersten Öffnen, eine Hilfeseite im Fenster, ein Tippfehler in einer Formel (Meldung mit ID und Hilfeknopf).", {},
               { mk (Scene::Picker, "neon-cyber", 2, 960, 600), mk (Scene::Picker, "industrial", 2, 960, 600, 100, 1, true), mk (Scene::Picker, "neon-cyber", 2, 800, 500, 100, 1, true),
                 mk (Scene::Help, "neon-cyber", 2, 960, 600), mk (Scene::Error, "neon-cyber", 2, 960, 600) });
+
+    // 10. the simple view
+    SQN_COVERS_END ();
+    {
+        std::vector<Spec> v;
+        for (auto* t : kThemes)
+        {
+            v.push_back (mk (Scene::Simple, t, 2, 960, 600, 100, 1, std::string (t) != "neon-cyber"));
+            v.push_back (mk (Scene::Simple, t, 2, 800, 500, 100, 1, true));
+            v.push_back (mk (Scene::Simple, t, 2, 1400, 900, 100, 1, true));
+        }
+        runGroup ("simple", "Einfach-Ansicht: die drei Themes in drei Größen", "Pad-Preset. Kein Macro ist verbunden: alle acht sind abgeblendet, die Zeile sagt warum.", {}, v);
+        runGroup ("simple-states", "Einfach-Ansicht: Macros, Note, Fehler, App, Startauswahl", "Ein erfundener Patch mit verbundenen Macros und XY-Pad, eine gehaltene Note, ein Fehler, die App mit Klaviatur und die Vorlagen-Auswahl.", {},
+                  { mk (Scene::SimpleRich, "neon-cyber", 2, 960, 600), mk (Scene::SimpleRich, "neon-cyber", 2, 800, 500, 100, 1, true),
+                    mk (Scene::SimplePlaying, "neon-cyber", 2, 960, 600, 100, 1, true), mk (Scene::SimpleError, "neon-cyber", 2, 960, 600),
+                    mk (Scene::SimpleApp, "neon-cyber", 2, 960, 600), mk (Scene::SimpleApp, "neon-cyber", 2, 800, 500, 100, 1, true),
+                    mk (Scene::SimplePicker, "neon-cyber", 2, 960, 600, 100, 1, true) });
+    }
+    SQN_COVERS_END ();
 
     // 9. a Retina display (two pixels per point)
     runGroup ("retina", "Retina-Anzeige (2 Pixel je Punkt)", "Klang, 960×600 in 1920×1200 Pixeln: scharfe Linien und Schrift, Leuchtbilder in der richtigen Dichte.", {},

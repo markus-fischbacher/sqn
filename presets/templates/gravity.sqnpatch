@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Gravitational wave",
   "meta": {
@@ -26,12 +26,20 @@
   },
   "slots": [
     {"id": 1, "role": "pitch", "formula": "-4.5 * log2(max(k1 - t, 0.05) / k1)"},
-    {"id": 2, "role": "amp", "formula": "min(t * 100, 1) * (0.15 + 0.85 * min(t / k1, 1)) * select(t > k1, exp(-(t - k1) * 25), 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
-    {"id": 3, "role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1}
+    {"id": 2, "role": "amp", "formula": "min(t * 100, 1) * (0.15 + 0.85 * min(t / smooth(k1, 0.05), 1)) * select(t > smooth(k1, 0.05), exp(-(t - smooth(k1, 0.05)) * 25), 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph) + k2 * sin(3 * tau * ph)", "pitchSource": 1}
   ],
   "knobs": {
-    "k1": {"value": 2.5, "default": 2.5, "min": 0.5, "max": 10}
+    "k1": {"value": 2.5, "default": 2.5, "min": 0.5, "max": 10},
+    "k2": {"value": 0, "default": 0, "name": "Oberton"}
   },
-  "macros": {},
+  "macros": {
+    "m1": {"value": 0, "default": 0, "name": "Helligkeit"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Länge"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 1, "max": 4},
+    {"knob": "k2", "macro": "m1", "min": 0, "max": 0.5}
+  ],
   "bindings": []
 }

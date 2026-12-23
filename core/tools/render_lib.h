@@ -7,6 +7,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -97,6 +98,7 @@ struct Options {
     sqn::VoiceMode mode = sqn::VoiceMode::Poly;
     float masterGainDb = std::numeric_limits<float>::quiet_NaN();  // NaN = engine default; presets set it (loadPatchFile)
     float patchGainDb = 0.0f;  // preset level normalization (setting patch_gain_db)
+    std::array<float, sqn::kNumMacros> macros{};  // positions of the macros; a bound knob reads them, not its own value
 };
 
 // Options of the reference renders (core/tests/renders): the benchmark setup, 2 s at 48 kHz in blocks of 128, so the
@@ -152,6 +154,7 @@ Audio renderEvents(const sqn::PatchDef& def, const std::vector<TimedEvent>& ev, 
     if (o.polyphony > 0) synth.setPolyphony(o.polyphony);
     if (std::isfinite(o.masterGainDb)) synth.setMasterGainDb(o.masterGainDb);
     synth.setPatchGainDb(o.patchGainDb);
+    for (int i = 0; i < sqn::kNumMacros; ++i) synth.setMacro(i, o.macros[static_cast<size_t>(i)]);
     configure(synth);
     synth.setPatch(sqn::compilePatch(def).patch);
 
@@ -373,7 +376,8 @@ inline bool jsonValue(const std::string& text, const std::string& key, std::stri
 
 // ---------------------------------------------------------------- patch files
 
-// Reads a .sqnpatch. Fills the engine description and the document; `o` (if given) gets the file's master and patch gain, so the
+// Reads a .sqnpatch. Fills the engine description and the document; `o` (if given) gets the file's master and patch gain and
+// macro positions, so the
 // render sounds like the plugin. Returns an error text, empty if ok.
 inline std::string loadPatchFile(const std::string& path, sqn::PatchDef& def, sqn::Document* docOut = nullptr, Options* o = nullptr) {
     std::ifstream pf(path, std::ios::binary);
@@ -386,6 +390,7 @@ inline std::string loadPatchFile(const std::string& path, sqn::PatchDef& def, sq
     if (o) {
         o->masterGainDb = static_cast<float>(pr.doc.setting(sqn::Setting::MasterGainDb));
         o->patchGainDb = static_cast<float>(pr.doc.setting(sqn::Setting::PatchGainDb));
+        for (size_t i = 0; i < o->macros.size(); ++i) o->macros[i] = pr.doc.macros[i].value;
     }
     if (docOut) *docOut = pr.doc;
     return "";

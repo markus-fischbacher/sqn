@@ -144,11 +144,15 @@ private:
     void record(const std::vector<const CommandResult*>& results);
     void closeGesture();
     void commit(Cause cause, uint32_t mask);
-    void compileAndPublish();
+    // True if the settings and values went to the Synth before the publish (a whole patch).
+    bool compileAndPublish();
     CommandResult step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing);
 
     Document doc_;
     std::string held_;  // raw state that failed to load, see save()
+    // A whole patch came in (SetPatch, load, undo or redo of one) and has not been published yet: the next publish says so.
+    // Stays set if the patch cannot be compiled, until a later edit makes it publishable.
+    bool wholePending_ = false;
     PatchExchange* exchange_;
     Synth* synth_ = nullptr;
     const BlockLibrary* blocks_ = &BlockLibrary::builtin();

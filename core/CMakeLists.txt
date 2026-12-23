@@ -237,6 +237,11 @@ add_executable(sqn_sustain_tests tests/sustain_tests.cpp)
 target_link_libraries(sqn_sustain_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_sustain_tests COMMAND sqn_sustain_tests)
 
+# A whole patch changes while notes sound, and formula edits under held notes (Phase 3, package 7a).
+add_executable(sqn_patch_change_tests tests/patch_change_tests.cpp)
+target_link_libraries(sqn_patch_change_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_patch_change_tests COMMAND sqn_patch_change_tests)
+
 # Command layer: random command sequences with undo/redo, gestures, publishing, broken formulas.
 add_executable(sqn_command_tests tests/commands_test.cpp)
 target_link_libraries(sqn_command_tests PRIVATE sqn_core sqn_warnings)

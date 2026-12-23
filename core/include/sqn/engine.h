@@ -47,6 +47,8 @@ bool isAudioRate(Role r);
 inline constexpr int kMaxPolyphony = 128;  // engine limit for measurements; the product range is 1 to 32
 inline constexpr double kControlRateHz = 1500.0;
 inline constexpr int kMaxUnison = 8;                 // unison voices per note (they count toward the polyphony)
+inline constexpr int kVoicePool = 2 * kMaxPolyphony + 16;  // voices the Synth allocates: sounding ones plus those fading out
+inline constexpr double kPatchChangeFadeSeconds = 0.010;   // fade of the old voices when a whole patch changes
 inline constexpr double kUnisonMonoBelowHz = 120.0;  // below this frequency the unison voices stay in the middle
 
 // Response of the Filter role (state-variable filter). Bandpass has gain 1 at the cutoff.
@@ -233,6 +235,9 @@ struct Patch {
     std::array<std::array<uint32_t, kMaxStateful>, kNumUnits> delayCap{}, delayOffset{};
     uint32_t delayStride = 0;  // floats per voice, 0 = patch has no delay
     std::vector<float> delayMem;
+    // Set by PatchExchange::publish, not by the compiler: counts the whole-patch changes published so far. The Synth compares
+    // it with the last one it saw, so a whole change is not lost when a later formula edit replaces the patch before pickup.
+    uint32_t wholeSerial = 0;
 };
 
 struct SlotError {
@@ -265,19 +270,27 @@ int autoOversampleLog2(const Program& program, const std::vector<Role>& slotRole
 class PatchExchange {
 public:
     ~PatchExchange();
-    // UI thread.
-    void publish(std::unique_ptr<Patch> p);
+    // UI thread. wholePatch: the patch as a whole was replaced (preset, template, file, state load, initialise, dice, and
+    // undo or redo of those), not edited. Sounding voices then fade out and held keys restart (Synth). A patch that was not
+    // picked up yet is replaced and deleted.
+    void publish(std::unique_ptr<Patch> p, bool wholePatch = false);
     void collectGarbage();
     // Audio thread.
     Patch* takePending() { return pending_.exchange(nullptr, std::memory_order_acq_rel); }
+    // False if the UI thread has not collected for a while: the Synth keeps the patch and tries again later.
     bool retire(Patch* p) {
-        Patch* expected = nullptr;
-        return retired_.compare_exchange_strong(expected, p, std::memory_order_acq_rel);
+        for (auto& slot : retired_) {
+            Patch* expected = nullptr;
+            if (slot.compare_exchange_strong(expected, p, std::memory_order_acq_rel)) return true;
+        }
+        return false;
     }
 
 private:
+    static constexpr size_t kRetireSlots = 64;
     std::atomic<Patch*> pending_{nullptr};
-    std::atomic<Patch*> retired_{nullptr};
+    std::array<std::atomic<Patch*>, kRetireSlots> retired_{};
+    uint32_t wholeSerial_ = 0;  // UI thread only
 };
 
 // Read-only view of one entry of the voice pool (for tests and a voice display).
@@ -301,10 +314,17 @@ public:
     void prepare(double sampleRate);
     // Not real-time safe: replaces the patch at once and stops all voices.
     void setPatch(std::unique_ptr<Patch> patch);
-    // Real-time path: patches published to this exchange are picked up at
-    // the start of process(). Running voices keep their old patch until
-    // they end, new notes use the new one (no hard switch, no click).
-    void attachExchange(PatchExchange* exchange) { exchange_ = exchange; }
+    // Real-time path: the newest patch published to this exchange is picked up at the start of process().
+    // Edited patch (formula typing): running voices keep their old patch until they end, new notes use the new one. A newer
+    // version never waits for an old note.
+    // Whole patch (publish(p, true)): sounding and releasing voices fade out in 10 ms with the sound they had (old knob,
+    // macro, morph, pad and bypass values), and keys that are held (or held by the pedal) restart at once with the new patch
+    // under its voice mode and voice count (SPEC-presetverwaltung 9.1). Effect tails ring on.
+    // Set the new settings and values before publishing a whole patch: they are read after the patch was taken.
+    void attachExchange(PatchExchange* exchange) {
+        exchange_ = exchange;
+        seenWholeSerial_ = 0;
+    }
 
     // Settings. Safe to call from another thread at any time (atomics, no allocation); the audio thread takes them
     // over once at the start of every process() call, so a setting never changes in the middle of a call.
@@ -452,8 +472,19 @@ private:
         double xyX = 0.5, xyY = 0.5;             // smoothed pad position
         std::array<float, kNumMorphs> mCtl{};    // last valid value of each control formula (0 at note start)
         std::array<float, (kNumMorphs + 1) * 4> lastW{};  // weight of every node input at the last sample of the previous chunk
-        int fadeLeft = 0;  // samples left of the 2 ms fade after a steal (exactly fadeLen_ in total)
+        int fadeLeft = 0;  // samples left of the fade-out (exactly fadeTotal in all)
+        int fadeTotal = 1;  // 2 ms after a steal, 10 ms after a whole-patch change
+        // A voice of a replaced whole patch plays its fade with the values it had before the change (held*), not the new ones.
+        bool frozen = false;
+        uint32_t heldBypass = 0;
+        std::array<float, kNumKnobs> heldKnobs{};
+        std::array<float, kNumMacros> heldMacros{};
+        std::array<float, kNumMorphs> heldMorphs{};
+        std::array<float, 2> heldXy{};
     };
+
+    // Keys that are down, or up with the pedal holding them, in every voice mode. order 0 = not held, else the press order.
+    struct Key { uint64_t order = 0; float velocity = 0.0f; bool sustained = false; };
 
     struct HeldNote { int note; float velocity; bool sustained = false; };  // sustained: key up, held by the pedal
 
@@ -498,7 +529,14 @@ private:
     void runUnit(Voice& v, int unit, const CompiledSlot& cs, int n, float* out);
     float liveKnob(const Patch& p, int index) const;
     void startFade(Voice& v);
-    void pickUpPatches();
+    void startFade(Voice& v, int length);
+    Patch* takeNewPatch();
+    void fadeOutForPatchChange();
+    void adoptPatch(Patch* next, bool whole);
+    void restartHeldKeys();
+    void retireUnusedPatches();
+    void clearKeys() { keys_.fill(Key{}); }
+    void renderFrozenVoice(Voice& v, int n);
     bool patchInUse(const Patch* p) const;
     void freeVoice(Voice& v);
     float* buf(std::vector<float>& storage, int index) { return storage.data() + index * kMaxBlock; }
@@ -506,6 +544,7 @@ private:
     double sampleRate_ = 48000.0;
     int controlPeriod_ = 32;
     int fadeLen_ = 96;  // 2 ms in samples
+    int swapFadeLen_ = 480;  // 10 ms in samples
     int polyphony_ = 16;
     VoiceMode voiceMode_ = VoiceMode::Poly;
     float glideSeconds_ = 0.0f, bendRange_ = 2.0f, a4_ = 440.0f;
@@ -576,9 +615,14 @@ private:
     std::array<bool, kNumSlots> bypassFull_{}, bypassNone_{};
     std::vector<float> bypassBufs_;  // kNumSlots blocks: the weight of each slot per sample of the chunk
     Patch* current_ = nullptr;
-    Patch* previous_ = nullptr;  // still used by voices that started before a swap
-    Patch* incoming_ = nullptr;  // waiting until previous_ is free
+    // Replaced patches that voices still play (or that could not be retired yet). Every one in use has at least one voice,
+    // so the list is large enough for any history of edits and a new version never has to wait.
+    std::array<Patch*, kVoicePool + 1> old_{};
+    int numOld_ = 0;
     PatchExchange* exchange_ = nullptr;
+    uint32_t seenWholeSerial_ = 0;
+    std::array<Key, 128> keys_{};
+    uint64_t keyCounter_ = 0;
 
     std::vector<Voice> voices_;
     uint64_t ageCounter_ = 0;

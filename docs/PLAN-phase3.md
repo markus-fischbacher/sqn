@@ -2,7 +2,7 @@
 
 **Status: Freigegeben von Maxx am 23.12.2026.** Die offenen Fragen hat Maxx am 23.12.2026 entschieden (siehe „Entscheidungen“).
 **Ergänzt am 23.12.2026** nach den Spec-Entscheidungen: Paket 7a (Engine), `phasor(f)` in Paket 2, Stimmen-Modus in Entscheidung 4.
-**Phase 3 beginnt erst, wenn das Gate von Phase 2 bestanden ist.** Stand heute ist dort Paket 14 (Abschluss) offen.
+**Phase 3 läuft seit dem 23.12.2026** (Entscheidung Maxx). Der Test mit der Testperson dauert länger, deshalb beginnt der Bau vorher. Das Gate von Phase 2 bleibt bis zu ihrem Ergebnis offen; was sie findet, wird eingeschoben. **Erste Welle:** Pakete 2, 3 und 7a, sie sind voneinander unabhängig.
 
 Dieser Plan konkretisiert Phase 3 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Was zur Wahl stand, steht in „Entscheidungen vom 23.12.2026“. Gilt nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
 

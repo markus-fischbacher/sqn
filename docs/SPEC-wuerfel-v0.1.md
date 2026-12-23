@@ -1,6 +1,6 @@
 # Spezifikation Würfel v0.1 („Neu würfeln“ und „Mutieren“)
 
-**Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Konkretisiert die Pakete 6 bis 8 aus `PLAN-phase3.md`. Code entsteht erst nach dem Gate von Phase 2.
+**Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Konkretisiert die Pakete 6 bis 8 aus `PLAN-phase3.md`. Der Bau läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
 
 Was mit **(entschieden Wn)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage und Grund stehen in Abschnitt 18. Zahlenwerte der Rezepte und Grenzen sind Startwerte: Sie werden mit dem 10 000er-Lauf und mit Deinen Ohren nachgestellt. Jede Änderung daran erhöht die Würfel-Version.
 

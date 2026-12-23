@@ -1,6 +1,6 @@
 # Spezifikation Baustein-Format v0.1 (`.sqnblock`)
 
-**Status: Freigegeben von Maxx am 23.12.2026.** Die Fragen F1 bis F10 hat Maxx am 23.12.2026 entschieden. Dokument-Version 0.1, 23.12.2026. Phase 3 beginnt erst, wenn das Gate von Phase 2 bestanden ist. Vorher entsteht kein Code.
+**Status: Freigegeben von Maxx am 23.12.2026.** Die Fragen F1 bis F10 hat Maxx am 23.12.2026 entschieden. Dokument-Version 0.1, 23.12.2026. Der Bau von Phase 3 läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
 
 Was mit **(entschieden F_n_)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage und Grund stehen in Abschnitt 13. Alles andere folgt aus `PLAN.md` oder den freigegebenen Specs.
 

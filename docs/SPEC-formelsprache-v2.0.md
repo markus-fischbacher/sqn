@@ -1,6 +1,6 @@
 # SQN-Formelsprache – Sprachversion 2: neue eingebaute Operatoren
 
-**Status: Freigegeben von Maxx am 23.12.2026.** Stand 23.12.2026. Ergänzt `SPEC-formelsprache-v1.0.md`. Was dort steht, gilt weiter, wenn hier nichts anderes steht. Code entsteht erst nach dem Gate von Phase 2.
+**Status: Freigegeben von Maxx am 23.12.2026.** Stand 23.12.2026. Ergänzt `SPEC-formelsprache-v1.0.md`. Was dort steht, gilt weiter, wenn hier nichts anderes steht. Der Bau läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
 
 Was mit **(entschieden Lx)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage, Möglichkeiten und Grund stehen am Ende unter „Entscheidungen“.
 

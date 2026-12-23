@@ -2,6 +2,7 @@
 // patch (format 4), insertion with one undo, and the reference renders of the built-in blocks (core/tests/renders).
 //
 // --write-archive DIR: writes the archive sample blocks.sqnpatch (only for a new archive folder; never rewrite one).
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>

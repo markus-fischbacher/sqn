@@ -1,12 +1,15 @@
 #include "LibraryPanel.h"
 
+#include <cctype>
+#include <iterator>
+
 #include "SlotPanel.h"
 
 namespace ui
 {
 namespace
 {
-constexpr int kHeaderRow = 24, kRow = 62, kReasonLine = 18, kNoteRow = 44;
+constexpr int kHeaderRow = 24, kNoteRow = 44, kTopLine = 24, kRowPad = 4;
 constexpr sqn::BlockCategory kCategories[] = { sqn::BlockCategory::Template, sqn::BlockCategory::Chaos,  sqn::BlockCategory::Physics,
                                                sqn::BlockCategory::Sequence, sqn::BlockCategory::Rhythm, sqn::BlockCategory::Fractal };
 constexpr sqn::Role kAllRoles[] = { sqn::Role::Osc, sqn::Role::Pitch, sqn::Role::Amp, sqn::Role::Filter, sqn::Role::Shaper, sqn::Role::Gate, sqn::Role::NoteIndex };
@@ -111,9 +114,27 @@ public:
         }
     }
 
-    int preferredHeight() const
+    // The sentence and the reason wrap: the row is as high as its texts need at this width, however long a block file made them.
+    static juce::TextLayout wrapped (const juce::String& text, juce::Colour colour, int width)
     {
-        return info.kind == RowInfo::Kind::Header ? kHeaderRow : info.kind == RowInfo::Kind::Note ? kNoteRow : kRow + (info.reason.isEmpty() ? 0 : kReasonLine);
+        juce::AttributedString a;
+        a.setWordWrap (juce::AttributedString::byWord);
+        a.append (text, uiFont (12.0f), colour);
+        juce::TextLayout l;
+        l.createLayout (a, static_cast<float> (juce::jmax (40, width)));
+        return l;
+    }
+    static int textHeight (const juce::String& text, int width)
+    {
+        return text.isEmpty() ? 0 : static_cast<int> (std::ceil (wrapped (text, col::dim(), width).getHeight())) + 2;
+    }
+    int preferredHeight (int width) const
+    {
+        if (info.kind == RowInfo::Kind::Header)
+            return kHeaderRow;
+        if (info.kind == RowInfo::Kind::Note)
+            return juce::jmax (kNoteRow, textHeight (info.name, width - 78) + 8);
+        return 2 * kRowPad + kTopLine + 2 + textHeight (info.detail, width - 16) + textHeight (info.reason, width - 16) + 2;
     }
 
     void paint (juce::Graphics& g) override
@@ -130,9 +151,7 @@ public:
         }
         if (info.kind == RowInfo::Kind::Note)
         {
-            g.setFont (uiFont (12.0f));
-            g.setColour (col::warn());
-            g.drawFittedText (info.name, r.withTrimmedRight (66).reduced (0, 4), juce::Justification::centredLeft, 2, 1.0f);
+            wrapped (info.name, col::warn(), getWidth() - 78).draw (g, r.withTrimmedRight (66).reduced (0, 4).toFloat());
             return;
         }
         const bool usable = info.reason.isEmpty();
@@ -141,8 +160,8 @@ public:
             g.setColour (col::raised());
             g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (2.0f, 1.0f), theme().radiusControl);
         }
-        r.reduce (2, 4);
-        auto top = r.removeFromTop (24);
+        r.reduce (2, kRowPad);
+        auto top = r.removeFromTop (kTopLine);
         top.removeFromRight (buttonsWidth() + 6);
         g.setFont (uiFont (14.0f, true));
         g.setColour (usable ? col::text() : col::dim());
@@ -151,14 +170,11 @@ public:
         g.setFont (uiFont (11.0f));
         g.setColour (col::dim());
         g.drawText (kindText, top, juce::Justification::centredLeft, true);
-        g.setFont (uiFont (12.0f));
-        g.setColour (col::dim());
-        g.drawFittedText (info.detail, r.removeFromTop (30), juce::Justification::topLeft, 2, 0.9f);
+        r.removeFromTop (2);
+        const int textW = getWidth() - 16;
+        wrapped (info.detail, col::dim(), textW).draw (g, r.removeFromTop (textHeight (info.detail, textW)).toFloat());
         if (! usable)
-        {
-            g.setColour (col::warn());
-            g.drawText (info.reason, r.removeFromTop (kReasonLine), juce::Justification::centredLeft, true);
-        }
+            wrapped (info.reason, col::warn(), textW).draw (g, r.removeFromTop (textHeight (info.reason, textW)).toFloat());
         g.setColour (col::line().withAlpha (0.5f));
         g.fillRect (6, getHeight() - 1, getWidth() - 12, 1);
     }
@@ -320,6 +336,7 @@ void LibraryPanel::applyTheme()
 void LibraryPanel::lookAndFeelChanged()
 {
     applyTheme();
+    layoutRows();  // another font: other line breaks
     repaint();
 }
 
@@ -433,15 +450,22 @@ void LibraryPanel::updateRows()
 
 void LibraryPanel::layoutRows()
 {
-    int h = 0;
-    for (auto* r : rows)
-        h += r->preferredHeight();
-    const int w = viewport.getWidth() - (h > viewport.getHeight() ? viewport.getScrollBarThickness() : 0);
-    list.setSize (juce::jmax (0, w), h);
+    auto height = [this] (int w)
+    {
+        int h = 0;
+        for (auto* r : rows)
+            h += r->preferredHeight (w);
+        return h;
+    };
+    int w = juce::jmax (0, viewport.getWidth());
+    if (height (w) > viewport.getHeight())
+        w = juce::jmax (0, w - viewport.getScrollBarThickness());
+    list.setSize (w, height (w));
     int y = 0;
     for (auto* r : rows)
     {
-        r->setBounds (0, y, list.getWidth(), r->preferredHeight());
+        r->setBounds (0, y, w, r->preferredHeight (w));
+        r->resized();  // the same size with new texts: lay the buttons out again
         y += r->getHeight();
     }
 }
@@ -500,6 +524,7 @@ int LibraryPanel::findRow (const std::string& id) const
 }
 juce::Button* LibraryPanel::useButton (int i) { return i >= 0 && i < rows.size() && rows[i]->useBtn.getParentComponent() != nullptr ? &rows[i]->useBtn : nullptr; }
 juce::Button* LibraryPanel::listenButton (int i) { return i >= 0 && i < rows.size() && rows[i]->listenBtn.getParentComponent() != nullptr ? &rows[i]->listenBtn : nullptr; }
+juce::Rectangle<int> LibraryPanel::rowBounds (int i) const { return i >= 0 && i < rows.size() ? rows[i]->getBounds() : juce::Rectangle<int>(); }
 bool LibraryPanel::clickRow (int i) { return i >= 0 && i < rows.size() && rows[i]->click(); }
 
 void LibraryPanel::say (const juce::String& t)

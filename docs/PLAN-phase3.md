@@ -67,6 +67,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Liste nach Kategorie und Rolle, dazu ganze Klänge (mehrere Slots, öffnen sich wie eine Vorlage), Tooltip, **Anhören**, Einsetzen, Aktualisieren-Hinweis, eigener Ordner. Vervollständigung und Hilfe aus den Baustein-Dateien. Deutsch und Englisch.
 - **Ergebnis:** Einen Baustein hören und einsetzen, ohne eine Formel zu lesen.
 - **Test:** UI-Tests in beiden Sprachen, 800×500, alle Themes. Anhören stört laufende Noten nicht (Frage 8).
+- **Stand 23.12.2026:** gebaut (Liste, Einsetzen, Anhören, Aktualisieren-Hinweis, eigener Ordner, Vervollständigung und Hilfe); die Abnahme des Aussehens durch Maxx steht aus. Beschrieben in `SPEC-oberflaeche-v1.0.md`, Abschnitt 12.
 
 ### 5. Science-Pack Inhalt
 

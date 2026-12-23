@@ -4234,7 +4234,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         {
             std::vector<std::pair<juce::String, int>> items;
             collectItems (ed.buildReferenceMenu(), items);
-            CHECKM ((int) items.size() == sqn::kReferenceCatalogSize + 2, "%d menu entries", (int) items.size());
+            CHECKM ((int) items.size() == sqn::kReferenceCatalogSize + 2 + (int) sqn::BlockLibrary::builtin().blocks().size(), "%d menu entries", (int) items.size());
             int clampId = 0;
             for (auto& [text, id] : items)
                 if (text == "clamp" || text.startsWith ("clamp"))
@@ -4435,7 +4435,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             collectItems (ed.buildPresetMenu(), items);
             const auto& list = sqn::builtinPresets();
             const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
-            CHECK (list.size() == 5 && items.size() == 5 + 3);  // presets, templates, load, save
+            CHECK (list.size() == 5 && items.size() == 5 + 4);  // presets, templates, library, load, save
             for (size_t i = 0; i < 5 && i < list.size(); ++i)
                 CHECK (std::string (list[i].id) == expected[i]);
             session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });
@@ -7866,6 +7866,483 @@ static void devMailboxTests (const juce::File& root)
 }
 #endif
 
+// ---- Package 4: the library (blocks and whole sounds), "Anhören", newer versions, the user's Blocks folder, block completion.
+namespace
+{
+// The built-in heartbeat under another id (and version, roles), as a file of the person.
+juce::String libUserBlock (const std::string& id, int version, const char* roles = "[\"amp\"]", int maxHz = 400)
+{
+    auto s = juce::String::fromUTF8 (sqn::builtinBlockFile ("heartbeat"));
+    s = s.replace ("\"id\": \"heartbeat\"", "\"id\": \"" + juce::String (id) + "\"").replace ("\"version\": 1", "\"version\": " + juce::String (version));
+    s = s.replace ("\"roles\": [\"amp\"]", "\"roles\": " + juce::String (roles)).replace ("\"maxFrequencyHz\": 400", "\"maxFrequencyHz\": " + juce::String (maxHz));
+    s = s.replace ("Herzschlag", "Eigenpuls " + juce::String (id)).replace ("\"Heartbeat\"", "\"Own pulse " + juce::String (id) + "\"");
+    if (juce::String (roles).contains ("gate"))
+        s = s.replace ("\"insert\": {", "\"insert\": {\"gate\": \"heartbeat({rate}, {width})\", ");
+    return s.replace ("heartbeat(", juce::String (id) + "(");
+}
+
+sqn::Document libDocument (std::initializer_list<std::pair<sqn::Role, const char*>> slots)
+{
+    sqn::Document d;
+    d.name = "Library test";
+    for (const auto& [role, formula] : slots)
+    {
+        sqn::SlotDoc s;
+        s.id = d.nextSlotId++;
+        s.role = role;
+        s.formula = formula;
+        d.slots.push_back (s);
+    }
+    return d;
+}
+
+struct LibraryRig
+{
+    SqnProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> base;
+    SqnEditor* ed = nullptr;
+    explicit LibraryRig (const sqn::Document* d = nullptr)
+    {
+        proc.prepareToPlay (48000.0, 256);
+        if (d != nullptr)
+            CHECK (proc.session().load (*d).ok);
+        base.reset (openEditor (proc));
+        ed = static_cast<SqnEditor*> (base.get());
+        ed->setSize (960, 600);
+        ed->refreshNow();
+    }
+    ui::LibraryPanel* open()
+    {
+        ed->openLibrary();
+        pump (30);
+        return ed->libraryPanel();
+    }
+    const std::string& formula (int slot) { return proc.session().document().slots[static_cast<size_t> (slot)].formula; }
+    float block (juce::AudioBuffer<float>& b)
+    {
+        juce::MidiBuffer midi;
+        b.clear();
+        proc.processBlock (b, midi);
+        return b.getMagnitude (0, b.getNumSamples());
+    }
+};
+
+void press (juce::Button* b)
+{
+    CHECK (b != nullptr && b->isEnabled());
+    if (b != nullptr && b->onClick)
+        b->onClick();
+    pump (30);
+}
+
+int countRows (ui::LibraryPanel& lib, ui::LibraryPanel::RowInfo::Kind kind)
+{
+    int n = 0;
+    for (int i = 0; i < lib.rowCount(); ++i)
+        n += lib.rowInfo (i).kind == kind ? 1 : 0;
+    return n;
+}
+}
+
+static void libraryTests()
+{
+    SQN_COVERS_END ();
+    std::printf ("ui tests: library\n");
+    using ui::Text;
+    using ui::tr;
+    using Kind = ui::LibraryPanel::RowInfo::Kind;
+    const bool de = ui::lang() == sqn::Lang::De;
+    const auto blocksDir = ui::blocksFolder();
+    blocksDir.deleteRecursively();
+
+    // ---- entry points, the list, the role filter, insert and load with one undo step
+    {
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
+        LibraryRig rig (&d);
+        auto& ed = *rig.ed;
+        CHECK (ed.libraryPanel() == nullptr);
+        CHECK (! blocksDir.exists());  // opening the editor writes nothing
+        CHECK (ed.slotList().libraryButton().isVisible() && ed.slotList().libraryButton().getButtonText() == tr (Text::lib_button));
+        press (&ed.slotList().libraryButton());
+        auto* lib = ed.libraryPanel();
+        CHECK (lib != nullptr);
+        if (lib == nullptr)
+            return;
+        CHECK (blocksDir.getChildFile ("README.txt").existsAsFile());
+        CHECK (countRows (*lib, Kind::Block) == 3 && countRows (*lib, Kind::Sound) == (int) sqn::builtinSounds().size() && countRows (*lib, Kind::Note) == 0);
+        CHECK (ed.slotViewport().getBounds().getCentre().getDistanceFrom (lib->getBounds().getCentre()) < 4);  // it takes the slot column
+        const int heart = lib->findRow ("heartbeat"), soft = lib->findRow ("softclip"), siren = lib->findRow ("siren");
+        CHECK (heart >= 0 && soft >= 0 && siren >= 0);
+        CHECK (lib->rowInfo (heart).name == juce::String::fromUTF8 (de ? "Herzschlag" : "Heartbeat"));
+        CHECK (lib->rowInfo (heart).detail == juce::String::fromUTF8 (sqn::BlockLibrary::builtin().get ("heartbeat")->tooltip.in (ui::lang()).c_str()));
+        // slot 1 is the Amp: the heartbeat fits, the shaper block does not and says why
+        CHECK (lib->targetBox().getSelectedId() == 1 && lib->rowInfo (heart).reason.isEmpty());
+        CHECK (lib->rowInfo (soft).reason == tr (Text::lib_wrong_role, { { "role", ui::roleDisplayName (sqn::Role::Amp) }, { "roles", ui::roleDisplayName (sqn::Role::Shaper) } }));
+        CHECK (! lib->useButton (soft)->isEnabled() && ! lib->clickRow (soft) && rig.formula (0) == "gate");
+        CHECK (lib->rowInfo (siren).reason.isEmpty());  // a whole sound replaces the patch: it always fits
+        lib->targetBox().setSelectedId (2, juce::sendNotificationSync);
+        CHECK (lib->rowInfo (heart).reason.isNotEmpty() && ! lib->useButton (heart)->isEnabled());
+        lib->targetBox().setSelectedId (1, juce::sendNotificationSync);
+        // category filter
+        lib->categoryBox().setSelectedId (2 + (int) sqn::BlockCategory::Physics, juce::sendNotificationSync);
+        CHECK (lib->findRow ("heartbeat") < 0 && lib->findRow ("gravity") >= 0 && lib->findRow ("piano") >= 0);
+        lib->categoryBox().setSelectedId (1, juce::sendNotificationSync);
+
+        // insert: the call with knobs, one undo step, the library closes, the status line says so
+        const auto before = rig.proc.session().document();
+        press (lib->useButton (lib->findRow ("heartbeat")));
+        CHECK (ed.libraryPanel() == nullptr);
+        CHECK (juce::String (rig.formula (0)).startsWith ("heartbeat(k1, k2)"));
+        CHECK (rig.proc.session().status().ok() && rig.proc.session().document().blocks.size() == 1);
+        CHECK (ed.statusText().contains (juce::String::fromUTF8 (de ? "Herzschlag" : "Heartbeat")) && ed.statusText().contains ("s1"));
+        ed.undo();
+        CHECK (rig.proc.session().document() == before && ! rig.proc.session().canUndo());
+
+        // a click on the row does the same
+        lib = rig.open();
+        CHECK (lib->clickRow (lib->findRow ("heartbeat")));
+        pump (30);
+        CHECK (juce::String (rig.formula (0)).startsWith ("heartbeat(") && ed.libraryPanel() == nullptr);
+        ed.undo();
+
+        // a whole sound loads like a template, one undo step
+        lib = rig.open();
+        press (lib->useButton (lib->findRow ("siren")));
+        CHECK (ed.libraryPanel() == nullptr && rig.proc.session().document().name == sqn::findSound ("siren")->doc.name);
+        CHECK (rig.proc.session().status().ok());
+        ed.undo();
+        CHECK (rig.proc.session().document() == before);
+
+        // Cmd/Ctrl+B opens and closes, Escape closes, the preset menu has the entry, the close button works
+        const juce::KeyPress cmdB ('b', juce::ModifierKeys::commandModifier, 0);
+        CHECK (ed.keyPressed (cmdB) && ed.libraryPanel() != nullptr);
+        CHECK (ed.keyPressed (cmdB) && ed.libraryPanel() == nullptr);
+        rig.open();
+        CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+        pump (30);
+        CHECK (ed.libraryPanel() == nullptr);
+        ed.applyPresetChoice (SqnEditor::kLibraryMenuId);
+        CHECK (ed.libraryPanel() != nullptr);
+        press (&ed.libraryPanel()->closeButton());
+        CHECK (ed.libraryPanel() == nullptr);
+
+        // the simple view has no library; the reference and the preset menu follow
+        rig.open();
+        ed.setView (SqnEditor::View::Simple);
+        CHECK (ed.libraryPanel() == nullptr);
+        ed.openLibrary();
+        CHECK (ed.libraryPanel() == nullptr && ! ed.keyPressed (cmdB));
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (ed.buildPresetMenu(), items);
+        for (const auto& [text, id] : items)
+            CHECK (id != SqnEditor::kLibraryMenuId);
+        ed.setView (SqnEditor::View::Expert);
+    }
+
+    // ---- the typed formula was not committed yet: the library takes it first
+    {
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
+        LibraryRig rig (&d);
+        replaceFormula (*rig.ed->slotList().row (1), "sin(tau * 2 * ph)");
+        CHECK (rig.open() != nullptr && rig.formula (1) == "sin(tau * 2 * ph)");
+    }
+
+    // ---- completion (F8), hover, F1 and the reference come from the block files
+    {
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
+        LibraryRig rig (&d);
+        auto& ed = *rig.ed;
+        auto& assist = ed.formulaAssist();
+        auto& field = ed.slotList().row (0)->formulaField();
+        field.grabKeyboardFocus();
+        replaceFormula (*ed.slotList().row (0), "hea");
+        pump (50);
+        assist.update (field);
+        CHECK (assist.popupVisible() && assist.completionPopup().count() == 1 && assist.completionPopup().item (0).name == "heartbeat");
+        assist.acceptSelected();
+        pump (ui::SlotRow::kCommitPauseMs + 200);
+        CHECK (rig.formula (0) == "heartbeat(1.25, 0.035)");
+        CHECK (rig.proc.session().status().ok() && rig.proc.session().document().blocks.size() == 1);
+        CHECK (field.hoverTextAt (1).contains ("heartbeat(rate, width)"));
+        field.setCaretPosition (2);
+        CHECK (assist.handleKey (field, juce::KeyPress (juce::KeyPress::F1Key)));
+        CHECK (ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == "block/heartbeat.md");
+        CHECK (ed.helpPanel()->titleText().contains (juce::String::fromUTF8 (de ? "Herzschlag" : "Heartbeat")) && ed.helpPanel()->warningCount() == 0);
+        shot (ed, "library-block-help");
+        ed.closeHelp();
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (ed.buildReferenceMenu(), items);
+        int blocks = 0;
+        for (const auto& [text, id] : items)
+            if (id >= kBlockFirstId)
+            {
+                ++blocks;
+                const auto page = ed.referenceChoiceFile (id);
+                CHECK (ed.showHelpPage (page) && ed.helpPanel()->warningCount() == 0);
+            }
+        CHECK (blocks == 3);
+    }
+
+    // ---- "Anhören": a second engine, the patch and the host stay as they are
+    {
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
+        LibraryRig rig (&d);
+        auto& ed = *rig.ed;
+        juce::AudioBuffer<float> buf (2, 256);
+        auto* lib = rig.open();
+        CHECK (! rig.proc.previewAllocated() && rig.block (buf) == 0.0f);  // nothing until the first use
+        const auto doc = rig.proc.session().document();
+        const bool undoable = rig.proc.session().canUndo();
+        std::vector<float> values;
+        for (auto* p : rig.proc.hostParams())
+            values.push_back (p->get());
+        const int heart = lib->findRow ("heartbeat");
+        press (lib->listenButton (heart));
+        CHECK (rig.proc.previewPlaying() && lib->listeningId() == "b:heartbeat");
+        CHECK (lib->listenButton (heart)->getButtonText() == tr (Text::lib_stop));
+        float loudest = 0.0f;
+        for (int i = 0; i < 80; ++i)
+            loudest = juce::jmax (loudest, rig.block (buf));
+        CHECK (loudest > 0.01f && loudest < 0.9f);
+        CHECK (rig.proc.session().document() == doc && rig.proc.session().canUndo() == undoable);
+        for (size_t i = 0; i < values.size(); ++i)
+            CHECK (juce::exactlyEqual (rig.proc.hostParams()[i]->get(), values[i]));
+        press (lib->listenButton (heart));  // the second click
+        CHECK (! rig.proc.previewPlaying() && lib->listeningId().empty() && lib->listenButton (heart)->getButtonText() == tr (Text::lib_listen));
+        for (int i = 0; i < 20; ++i)
+            rig.block (buf);
+        CHECK (rig.block (buf) == 0.0f);
+
+        // it ends on its own, and the button follows
+        press (lib->listenButton (lib->findRow ("siren")));
+        int blocks = 0;
+        while (rig.proc.previewPlaying() && blocks < 2000)
+            rig.block (buf), ++blocks;
+        CHECK (blocks > 300 && blocks < 1400);  // 2 s held, release, flush
+        pump (250);
+        CHECK (lib->listeningId().empty());
+
+        // another one replaces the running one; panic, closing the panel and closing the editor stop it
+        press (lib->listenButton (lib->findRow ("siren")));
+        press (lib->listenButton (lib->findRow ("piano")));
+        CHECK (lib->listeningId() == "s:piano" && rig.proc.previewPlaying());
+        ed.panic();
+        CHECK (! rig.proc.previewPlaying());
+        pump (250);
+        CHECK (lib->listeningId().empty());  // the button noticed
+        press (lib->listenButton (lib->findRow ("piano")));
+        CHECK (rig.proc.previewPlaying());
+        ed.closeLibrary();
+        CHECK (! rig.proc.previewPlaying());
+        lib = rig.open();
+        press (lib->listenButton (lib->findRow ("siren")));
+        CHECK (rig.proc.previewPlaying());
+        rig.base.reset();
+        CHECK (! rig.proc.previewPlaying());
+        for (int i = 0; i < 20; ++i)
+            rig.block (buf);
+        CHECK (rig.block (buf) == 0.0f);
+    }
+    // ---- an offline render never contains it, and held notes sound the same with and without a preview asked for
+    {
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
+        LibraryRig with (&d), without (&d);
+        for (auto* r : { &with, &without })
+        {
+            r->proc.setNonRealtime (true);
+            r->proc.prepareToPlay (48000.0, 256);
+        }
+        CHECK (with.proc.startPreview (sqn::findSound ("siren")->doc, 36, 2.0));
+        juce::AudioBuffer<float> a (2, 256), b (2, 256);
+        bool same = true;
+        float peak = 0.0f;
+        for (int i = 0; i < 100; ++i)
+        {
+            juce::MidiBuffer ma, mb;
+            if (i == 0)
+            {
+                ma.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+                mb.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+            }
+            a.clear();
+            b.clear();
+            with.proc.processBlock (a, ma);
+            without.proc.processBlock (b, mb);
+            peak = juce::jmax (peak, a.getMagnitude (0, 256));
+            for (int ch = 0; ch < 2; ++ch)
+                for (int n = 0; n < 256; ++n)
+                    same = same && juce::exactlyEqual (a.getSample (ch, n), b.getSample (ch, n));
+        }
+        CHECK (same && peak > 0.01f && ! with.proc.previewPlaying());
+    }
+
+    // ---- the person's folder: broken, too large and too many files; read again at every opening
+    {
+        blocksDir.createDirectory();
+        blocksDir.getChildFile ("a-own.sqnblock").replaceWithText (libUserBlock ("ownpulse", 1));
+        blocksDir.getChildFile ("b-broken.sqnblock").replaceWithText ("not json");
+        blocksDir.getChildFile ("c-large.sqnblock").replaceWithText (juce::String::repeatedString (" ", 70 * 1024));
+        blocksDir.getChildFile ("_vorlage.sqnblock").replaceWithText ("not json either");
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
+        LibraryRig rig (&d);
+        auto* lib = rig.open();
+        CHECK (countRows (*lib, Kind::Block) == 4 && countRows (*lib, Kind::Note) == 2);
+        CHECK (lib->findRow ("ownpulse") >= 0);
+        int note = -1;
+        for (int i = 0; i < lib->rowCount(); ++i)
+            if (lib->rowInfo (i).kind == Kind::Note && note < 0)
+                note = i;
+        CHECK (note >= 0 && lib->rowInfo (note).name.contains ("SQN-B") && lib->rowInfo (note).name.contains ("b-broken"));
+        lib->listViewport().setViewPosition (0, 100000);
+        shot (*rig.ed, "library-folder-notes");
+        press (lib->useButton (note));  // "Hilfe"
+        CHECK (rig.ed->helpPanel() != nullptr && juce::String (rig.ed->helpPanel()->currentFile()).startsWith ("SQN-B"));
+        rig.ed->closeHelp();
+        juce::File opened;
+        lib->openFolder = [&] (const juce::File& f) { opened = f; };
+        press (&lib->folderButton());
+        CHECK (opened == blocksDir);
+        rig.ed->closeLibrary();
+
+        {
+            auto longOne = libUserBlock ("longtext", 1);
+            const auto longText = juce::String::repeatedString ("sehr lang ", 12);  // 120 characters, the limit
+            longOne = longOne.replace ("Zwei weiche Pulse wie ein Herz, der zweite etwas leiser.", longText).replace ("Two soft pulses like a heart, the second a bit quieter.", longText);
+            blocksDir.getChildFile ("d-long.sqnblock").replaceWithText (longOne);
+            lib = rig.open();
+            rig.ed->setSize (800, 500);
+            rig.ed->refreshNow();
+            const int row = lib->findRow ("longtext"), plain = lib->findRow ("ownpulse");
+            CHECK (row >= 0 && lib->rowInfo (row).detail == longText);
+            CHECK (lib->rowBounds (row).getHeight() > lib->rowBounds (plain).getHeight());
+            juce::StringArray problems;
+            checkLayout (*lib, problems, "library long texts");
+            reportProblems (problems, "library long texts");
+            rig.ed->closeLibrary();
+        }
+
+        for (int i = 0; i < 300; ++i)
+            blocksDir.getChildFile ("m-" + juce::String (i).paddedLeft ('0', 3) + ".sqnblock").replaceWithText (libUserBlock ("many" + std::to_string (i), 1));
+        lib = rig.open();
+        CHECK (countRows (*lib, Kind::Block) == 3 + sqn::kMaxBlockFiles - 2);  // 256 files read, two of them unusable
+        rig.ed->setSize (800, 500);
+        rig.ed->refreshNow();
+        CHECK (lib->listViewport().getViewedComponent()->getHeight() > lib->listViewport().getHeight());  // it scrolls
+        for (const auto& f : blocksDir.findChildFiles (juce::File::findFiles, false, "*.sqnblock"))
+            f.deleteFile();
+    }
+
+    // ---- a newer version: the hint in the slot, "Aktualisieren" (one undo step), F9, SQN-P044
+    {
+        blocksDir.createDirectory();
+        const auto file = blocksDir.getChildFile ("pulse.sqnblock");
+        file.replaceWithText (libUserBlock ("pulse", 1, "[\"amp\", \"gate\"]"));
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Gate, "1" }, { sqn::Role::Osc, "sin(tau * ph)" } });
+        LibraryRig rig (&d);
+        auto& ed = *rig.ed;
+        auto* lib = rig.open();
+        lib->setTarget (rig.proc.session().document().slots[1].id);
+        press (lib->useButton (lib->findRow ("pulse")));
+        CHECK (juce::String (rig.formula (1)).contains ("pulse("));
+        auto* row = ed.slotList().row (1);
+        CHECK (row->updateText().isEmpty());
+        const int plainHeight = row->getHeight();
+
+        file.replaceWithText (libUserBlock ("pulse", 2, "[\"amp\", \"gate\"]"));
+        lib = rig.open();
+        CHECK (row->updateText() == tr (Text::lib_update_hint, { { "name", juce::String (de ? "Eigenpuls pulse" : "Own pulse pulse") } }));
+        CHECK (row->getHeight() == plainHeight + ui::SlotRow::kUpdateHeight);
+        CHECK (ed.slotList().row (0)->updateText().isEmpty());
+
+        // F9: the new version into another slot asks first
+        lib->setTarget (rig.proc.session().document().slots[0].id);
+        const auto before = rig.proc.session().document();
+        press (lib->useButton (lib->findRow ("pulse")));
+        CHECK (lib->confirmShown() && lib->confirmText().contains ("pulse") && rig.proc.session().document() == before);
+        shot (ed, "library-version-question");
+        press (&lib->confirmNo());
+        CHECK (! lib->confirmShown() && rig.proc.session().document() == before && ed.libraryPanel() == lib);
+        press (lib->useButton (lib->findRow ("pulse")));
+        CHECK (lib->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && ! lib->confirmShown() && ed.libraryPanel() == lib);
+        press (lib->useButton (lib->findRow ("pulse")));
+        press (&lib->confirmYes());
+        CHECK (ed.libraryPanel() == nullptr && juce::String (rig.formula (0)).contains ("pulse("));
+        CHECK (rig.proc.session().document().blocks.size() == 1 && rig.proc.session().document().blocks[0].version == 2);
+        CHECK (ed.slotList().row (1)->updateText().isEmpty());
+        ed.undo();
+        ed.refreshNow();
+        CHECK (rig.proc.session().document() == before);
+
+        row = ed.slotList().row (1);
+        CHECK (row->updateText().isNotEmpty());
+        shot (ed, "library-update-hint");
+        press (&row->updateButtonForTest());
+        CHECK (rig.proc.session().document().blocks[0].version == 2 && rig.formula (1) == before.slots[1].formula);
+        CHECK (row->updateText().isEmpty());
+        ed.undo();
+        ed.refreshNow();
+        CHECK (rig.proc.session().document() == before && row->updateText().isNotEmpty());
+
+        // SQN-P044: a block that makes a slow slot compute at the fast rate shows yellow, with its help page
+        file.replaceWithText (libUserBlock ("fast", 1, "[\"amp\"]", 5000));
+        lib = rig.open();
+        press (lib->useButton (lib->findRow ("fast")));
+        row = ed.slotList().row (0);
+        CHECK (row->statusDot().state() == ui::StatusDot::State::Warn);
+        CHECK (row->errorText().contains ("SQN-P044") && row->helpVisible());
+        row->statusDot().onClick();
+        CHECK (ed.statusText().contains ("SQN-P044"));
+        shot (ed, "library-rate-warning");
+        file.deleteFile();
+    }
+
+    // ---- conflicts: not enough free knobs changes nothing and says how many are missing
+    {
+        std::string sum = "0";
+        for (int i = 1; i <= 63; ++i)
+            sum += "+k" + std::to_string (i);
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Pitch, sum.c_str() }, { sqn::Role::Osc, "sin(tau * ph)" } });
+        LibraryRig rig (&d);
+        const auto before = rig.proc.session().document();
+        auto* lib = rig.open();
+        press (lib->useButton (lib->findRow ("heartbeat")));
+        CHECK (rig.ed->libraryPanel() == lib && rig.proc.session().document() == before && ! rig.proc.session().canUndo());
+        CHECK (lib->messageText().contains ("SQN-C"));
+        CHECK (rig.ed->statusText() == lib->messageText());
+        shot (*rig.ed, "library-conflict");
+    }
+
+    // ---- every theme, both sizes: nothing overlaps or sticks out, buttons are large enough, colours come from the theme
+    {
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+        {
+            ui::UserSettings::set ("theme", theme);
+            LibraryRig rig (&d);
+            auto* lib = rig.open();
+            for (const auto [w, h] : { std::pair<int, int> { 960, 600 }, std::pair<int, int> { 800, 500 } })
+            {
+                rig.ed->setSize (w, h);
+                rig.ed->refreshNow();
+                pump (30);
+                juce::StringArray problems;
+                checkLayout (*lib, problems, juce::String ("library ") + theme);
+                collectSmallTargets (*lib, problems, juce::String ("library ") + theme);
+                reportProblems (problems, juce::String ("library ") + theme);
+                CHECK (rig.ed->getLocalBounds().contains (lib->getBounds()));
+                checkAllColoursFromTheme (*rig.ed, "library");
+                shot (*rig.ed, (std::string ("library-") + theme + "-" + std::to_string (w)).c_str());
+            }
+            // the canvas tab is wide: the library still sits in the left column
+            rig.ed->showTab (kTabCanvas);
+            CHECK (lib->isVisible() && lib->getRight() < rig.ed->getWidth() / 2 + 120);
+            rig.ed->showTab (0);
+        }
+        ui::UserSettings::set ("theme", "neon-cyber");
+    }
+    blocksDir.deleteRecursively();
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -7895,6 +8372,14 @@ int main (int argc, char** argv)
     {
         ui::UserSettings::set ("theme", "neon-cyber");
         gapTests (root);
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (std::getenv ("SQN_UI_ONLY_LIB") != nullptr)  // developer shortcut: just the library
+    {
+        ui::UserSettings::set ("theme", "neon-cyber");
+        shotDir = shotBase;
+        libraryTests();
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }
@@ -7930,6 +8415,7 @@ int main (int argc, char** argv)
     viewTests();
     liveDisplaysWakeUpTests();
     canvasFlowTests();
+    libraryTests();
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
     devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)

@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "sqn/json.h"
+#include "sqn/ui_logic.h"
 
 namespace sqn {
 

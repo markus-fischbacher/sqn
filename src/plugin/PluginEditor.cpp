@@ -391,6 +391,8 @@ void SqnEditor::resized()
     r.removeFromBottom (30);
     layoutFooter();
     layoutApp (r);
+    // The library takes the place of the slot list; over the wide canvas it takes the same column.
+    libraryArea = r.withTrimmedRight (juce::jlimit (360, 440, getWidth() * 38 / 100)).reduced (4);
 
     const bool simpleShown = simple != nullptr;
     simplePort.setVisible (simpleShown);
@@ -416,12 +418,6 @@ void SqnEditor::resized()
         auto right = r.removeFromRight (juce::jlimit (360, 440, getWidth() * 38 / 100));
         tabs.setBounds (right.reduced (4));
         slotView.setBounds (r.reduced (4));
-    }
-    // The library takes the place of the slot list; over the wide canvas it takes the same column.
-    {
-        auto column = r;
-        column.removeFromRight (juce::jlimit (360, 440, getWidth() * 38 / 100));
-        libraryArea = column.reduced (4);
     }
     if (library != nullptr)
         library->setBounds (libraryArea);
@@ -619,7 +615,7 @@ void SqnEditor::showMessage (const sqn::CommandResult& r)
 void SqnEditor::showStatusMessage (const juce::String& text, const sqn::Diagnostic* d)
 {
     transientInfo = d == nullptr;
-    transientIsError = d != nullptr;
+    transientIsError = d != nullptr && d->id != sqn::ErrorId::BlockRaisesRate;  // a warning (SQN-P044) stays yellow
     transientHasDiag = d != nullptr;
     if (d != nullptr)
         transientDiag = *d;

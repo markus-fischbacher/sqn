@@ -50,6 +50,7 @@ public:
     juce::Button* useButton (int row);          // "Einsetzen" / "Laden"; null for headers and notes
     juce::Button* listenButton (int row);
     bool clickRow (int row);                    // a click on the row itself
+    juce::Rectangle<int> rowBounds (int row) const;
     juce::ComboBox& targetBox() { return target; }
     juce::ComboBox& categoryBox() { return category; }
     juce::Viewport& listViewport() { return viewport; }

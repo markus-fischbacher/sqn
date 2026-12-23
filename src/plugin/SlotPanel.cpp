@@ -806,6 +806,7 @@ void SlotRow::refresh()
             }
     errorLabel.setColour (juce::Label::textColourId, warned ? col::warn() : col::error());
     errorLabel.setText (text, juce::dontSendNotification);
+    errorLabel.setTooltip (text);  // the whole message where the line is too short for it
     updateBlockHint();
     {
         // The mark: error (revealed), pending (an error is held back while typing), warning (a knob lost its number), else fine.

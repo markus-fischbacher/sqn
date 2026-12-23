@@ -1,4 +1,5 @@
 // Non-visual UI logic (package 8): diagnostic texts, error ranges, used knobs, built-in presets, the Init sound level.
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <sstream>

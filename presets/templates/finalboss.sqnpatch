@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Final boss",
   "meta": {
@@ -25,7 +25,7 @@
     "scale_root": 0
   },
   "slots": [
-    {"id": 1, "role": "amp", "formula": "(gauss((t * k2 - 0.1) - round(t * k2 - 0.1), 0.04) + 0.7 * gauss((t * k2 - 0.32) - round(t * k2 - 0.32), 0.05)) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 1, "role": "amp", "formula": "(gauss((t * smooth(k2, 0.05) - 0.1) - round(t * smooth(k2, 0.05) - 0.1), 0.04) + 0.7 * gauss((t * smooth(k2, 0.05) - 0.32) - round(t * smooth(k2, 0.05) - 0.32), 0.05)) * (gate + (1 - gate) * exp(-t_off * 30))"},
     {"id": 2, "role": "osc", "formula": "sin(tau * ph) + 0.4 * sin(2 * tau * ph)"},
     {"id": 3, "role": "shaper", "formula": "tanh((1 + k1 * s1) * s2) / tanh(1 + k1)", "oversample": 2}
   ],
@@ -33,6 +33,13 @@
     "k1": {"value": 6, "default": 6, "min": 0, "max": 20},
     "k2": {"value": 1.8, "default": 1.8, "min": 0.5, "max": 4}
   },
-  "macros": {},
+  "macros": {
+    "m3": {"value": 0.5, "default": 0.5, "name": "Härte"},
+    "m5": {"value": 0.5, "default": 0.5, "name": "Tempo"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m3", "min": 0, "max": 12},
+    {"knob": "k2", "macro": "m5", "min": 0.9, "max": 2.7}
+  ],
   "bindings": []
 }

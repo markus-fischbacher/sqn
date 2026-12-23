@@ -207,6 +207,16 @@ juce::AudioProcessorEditor* openEditor (SqnProcessor& p)
     return p.createEditor();
 }
 
+// The macro tests start from the Init sound without its shipped macros: they connect and name macros themselves.
+void loadInitWithoutMacros (SqnProcessor& p)
+{
+    sqn::Document d = p.session().document();
+    CHECK (d.name == "Init" && ! d.macroBindings.empty());
+    d.macroBindings.clear();
+    d.macros = {};
+    CHECK (p.session().load (d).ok);
+}
+
 // ---- Package 5 "Einfach-Ansicht": start choice, macro binding (menu, band, learn mode), slot status marks, undo/redo buttons, morph and XY.
 juce::TextButton* findTextButton (juce::Component& c, const juce::String& text)
 {
@@ -603,6 +613,7 @@ void simpleViewTests()
         SqnProcessor proc;
         proc.startChoiceDone();
         proc.prepareToPlay (48000.0, 256);
+        loadInitWithoutMacros (proc);
         std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
         auto& ed = static_cast<SqnEditor&> (*base);
         auto& session = proc.session();
@@ -867,6 +878,7 @@ void simpleViewTests()
         SqnProcessor proc;
         proc.startChoiceDone();
         proc.prepareToPlay (48000.0, 256);
+        loadInitWithoutMacros (proc);
         std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
         auto& ed = static_cast<SqnEditor&> (*base);
         auto& session = proc.session();
@@ -5526,6 +5538,7 @@ void appTests()
         SqnProcessor proc;
         proc.setAppMode (true);
         proc.prepareToPlay (48000.0, 256);
+        loadInitWithoutMacros (proc);
         std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
         auto& ed = static_cast<SqnEditor&> (*base);
         auto* macro = ed.soundPanel().macro (0);
@@ -7160,6 +7173,7 @@ static void devMailboxTests (const juce::File& root)
 {
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
+    loadInitWithoutMacros (proc);
     auto& mb = proc.devMailbox();
     auto cmd = [&] (const juce::String& json) { return mb.handle (juce::JSON::parse (json)); };
     auto ok = [] (const juce::var& r) { return static_cast<bool> (r.getProperty ("ok", false)); };

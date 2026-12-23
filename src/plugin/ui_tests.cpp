@@ -7088,6 +7088,329 @@ void gapTests (const juce::File&)
 
 }  // namespace
 
+// ---- the two views (SPEC-oberflaeche section 2): default, switching, persistence, same document, the simple view's controls,
+// layout at all sizes, problems stay visible.
+void viewLayout (SqnEditor& ed, int w, int h, const juce::String& what)
+{
+    ed.setSize (w, h);
+    ed.refreshNow();
+    pump (50);
+    juce::StringArray problems;
+    checkLayout (ed, problems, what);
+    collectSmallTargets (ed, problems, what);
+    reportProblems (problems, what);
+}
+
+// The live line (EKG) and the canvas's moving dots run on timers that rest while they are hidden. They must start again when only a
+// parent was hidden (the view switch, the canvas tab): JUCE tells a component about its own visibility, not about its parents'.
+static void liveDisplaysWakeUpTests()
+{
+    SQN_COVERS_END ();
+    using View = SqnEditor::View;
+    ui::animateCurvesSetting() = true;
+    ui::UserSettings::set ("view", "simple");
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    ed.refreshNow();
+    pump (50);
+    auto curve = [&ed]() -> ui::CurveView& { return ed.slotList().row (0)->curveView(); };
+    CHECK (ed.simpleView() != nullptr && ed.simpleView()->envelopeCurve() != nullptr && ed.simpleView()->envelopeCurve()->liveRunning());
+    CHECK (! curve().liveRunning());
+
+    // opened in Simple, then Expert: a held note draws its line
+    ed.setView (View::Expert);
+    CHECK (curve().liveRunning());
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+    for (int i = 0; i < 20; ++i)
+    {
+        buf.clear();
+        proc.processBlock (buf, midi);
+        midi.clear();
+        pump (20);
+    }
+    CHECK (curve().traceSize() > 0);
+
+    // there and back again, and over the canvas tab
+    ed.setView (View::Simple);
+    CHECK (! curve().liveRunning());
+    ed.setView (View::Expert);
+    CHECK (curve().liveRunning());
+    ed.showTab (kTabCanvas);
+    CHECK (! curve().liveRunning());
+    ed.showTab (0);
+    CHECK (curve().liveRunning());
+
+    // the canvas's dots (its tab stays chosen while the simple view is shown)
+    ed.showTab (kTabCanvas);
+    const bool dots = ed.canvasView().animating();
+    CHECK (dots);
+    ed.setView (View::Simple);
+    CHECK (! ed.canvasView().animating());
+    ed.setView (View::Expert);
+    CHECK (ed.canvasView().animating());
+    ui::UserSettings::set ("view", "expert");
+}
+
+static void viewTests()
+{
+    SQN_COVERS_END ();
+    using ui::Text;
+    using ui::tr;
+    using View = SqnEditor::View;
+    using S = sqn::Setting;
+    ui::UserSettings::set ("theme", "neon-cyber");
+    ui::UserSettings::set ("zoom", "");
+    ui::UserSettings::set ("view", "");
+    SqnEditor::setDefaultViewForTests (View::Simple);  // the real default
+
+    // the default: nothing stored (a new user, or one from before the views existed) or a damaged value
+    CHECK (SqnEditor::storedView() == View::Simple);
+    ui::UserSettings::set ("view", "nonsense");
+    CHECK (SqnEditor::storedView() == View::Simple);
+    ui::UserSettings::set ("view", "");
+
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        ed.setSize (960, 600);
+        ed.refreshNow();
+        CHECK (ed.view() == View::Simple && ed.simpleView() != nullptr);
+        CHECK (! ed.slotViewport().isVisible() && ! ed.headerButton (2).isVisible());  // no slots, no formula reference
+        CHECK (ed.viewButtonForTest().isVisible() && ed.viewButtonForTest().getButtonText() == tr (Text::header_view_expert));
+        CHECK (ed.viewButtonForTest().getWantsKeyboardFocus() && ed.viewButtonForTest().getTooltip().isNotEmpty());
+        CHECK (ed.statusText() == tr (Text::simple_all_ok));
+        for (int i = 0; i < 2; ++i)  // the switch must not squeeze the master's readout, in either view, at the default size
+        {
+            ed.setView (i == 0 ? View::Expert : View::Simple);
+            ed.setSize (960, 600);
+            const auto* master = ed.masterForTest().slider();
+            CHECKM (ed.masterForTest().getWidth() >= 106, "master only %d wide (%s)", ed.masterForTest().getWidth(), i == 0 ? "expert" : "simple");
+            CHECK (master != nullptr);
+        }
+
+        // switching changes nothing but the view: no edit, no undo step, the same host state and parameter values
+        auto values = [&proc]
+        {
+            std::vector<float> v;
+            for (auto* p : proc.getParameters())
+                v.push_back (p->getValue());
+            return v;
+        };
+        CHECK (session.execute (sqn::SetSetting { S::GlideTime, 0.2 }).ok);  // one edit to undo, one to redo
+        CHECK (session.execute (sqn::SetSetting { S::Unison, 3.0 }).ok);
+        proc.undo();
+        ed.refreshNow();
+        const auto patch = session.save();
+        const auto state = stateOf (proc);
+        const auto params = values();
+        for (int i = 0; i < 3; ++i)
+        {
+            ed.viewButtonForTest().onClick();
+            ed.refreshNow();
+            pump (20);
+            CHECK (ed.view() == (i % 2 == 0 ? View::Expert : View::Simple));
+            CHECK (session.save() == patch && stateOf (proc) == state && values() == params);
+            CHECK (session.canUndo() && session.canRedo());
+        }
+        CHECK (ed.view() == View::Expert && ed.simpleView() == nullptr && ed.slotViewport().isVisible() && ed.headerButton (2).isVisible());
+        CHECK (ed.viewButtonForTest().getButtonText() == tr (Text::header_view_simple));
+        CHECK (stateOf (proc).find ("\"view\"") == std::string::npos);
+
+        // remembered: a new editor shows what was chosen last
+        CHECK (ui::UserSettings::get ("view") == "expert");
+        {
+            SqnProcessor other;
+            other.startChoiceDone();
+            std::unique_ptr<juce::AudioProcessorEditor> b2 (other.createEditor());
+            CHECK (static_cast<SqnEditor&> (*b2).view() == View::Expert);
+        }
+        // by keyboard: Return on the focused button
+        static_cast<juce::Component&> (ed.viewButtonForTest()).keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+        pumpUntil ([&ed] { return ed.view() == View::Simple; }, 1000);
+        CHECK (ed.view() == View::Simple && ui::UserSettings::get ("view") == "simple");
+    }
+
+    // the controls: only what changes something looks usable
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        ed.setSize (960, 600);
+        ed.refreshNow();
+        auto* v = ed.simpleView();
+        CHECK (v != nullptr);
+        if (v == nullptr)
+            return;
+        for (int i = 0; i < sqn::kNumMacros; ++i)
+            CHECK (! v->macroUsed (i) && ! v->macro (i).isEnabled() && ! v->macro (i).learnButtonRef().isVisible());
+        CHECK (v->macroHintText() == tr (Text::simple_macros_none));
+        CHECK (! v->xy().isVisible());
+        CHECK (! v->setting (S::FilterType)->isEnabled() && ! v->setting (S::FilterResonance)->isEnabled());  // Init has no filter
+        CHECK (v->setting (S::GlideTime)->isEnabled());
+        CHECK (v->envelopeCurve() != nullptr && v->envelopeCurve()->isReadOnly() && v->waveCurve() != nullptr);
+        {
+            const bool synced = session.document().setting (S::DelaySync) >= 0.5;  // only the time that counts is shown
+            CHECK ((v->setting (S::DelayNote) != nullptr) == synced && (v->setting (S::DelayTimeMs) != nullptr) == ! synced);
+        }
+        CHECK (v->setting (S::ReverbPredelay) == nullptr);  // left to the expert view
+
+        // an effect control on a macro: the macro wakes up, turning it moves the control, without band or note
+        CHECK (session.execute (sqn::BindEffectMacro { static_cast<int> (sqn::effectOf (S::ReverbMix)), 2, 0.0f, 1.0f }).ok);
+        ed.refreshNow();
+        CHECK (v->macroUsed (2) && v->macro (2).isEnabled() && ! v->macro (0).isEnabled() && v->macroHintText().isEmpty());
+        auto* mix = v->setting (S::ReverbMix);
+        CHECK (mix->isBound() && ! mix->slider()->isEnabled() && ! mix->rangeBand().isVisible() && mix->automationHintText().isEmpty());
+        v->macro (2).sliderRef().setValue (0.75, juce::sendNotificationSync);
+        ed.refreshNow();
+        CHECK (std::abs (mix->slider()->getValue() - 0.75) < 0.001);
+        CHECK (std::abs (session.document().macros[2].value - 0.75f) < 0.001f);
+        // a formula that reads a macro and the XY position
+        const auto id = session.document().slots[0].id;
+        CHECK (session.execute (sqn::makeFormulaEdit (session.document(), id, "m5 * xy_x")).ok);
+        ed.refreshNow();
+        CHECK (v->macroUsed (4) && v->xy().isVisible() && ! v->xy().getBounds().isEmpty());
+
+        // the same settings as in the expert view: a slider of the simple view edits the patch, undoable
+        v->setting (S::GlideTime)->slider()->setValue (0.3, juce::sendNotificationSync);
+        CHECK (std::abs (session.document().setting (S::GlideTime) - 0.3) < 0.001);
+
+        // layout: every size, zoom and theme, with the XY pad, bound macros and the status of a problem
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+        {
+            ed.themeManager().select (theme);
+            for (int zoom : { 100, 150, 200 })
+            {
+                ed.setZoomPercent (zoom);
+                for (const auto& size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600), juce::Point<int> (1400, 900) })
+                {
+                    viewLayout (ed, size.x, size.y, juce::String ("simple ") + theme + " " + juce::String (zoom) + " % " + juce::String (size.x) + "x" + juce::String (size.y));
+                    v = ed.simpleView();
+                    auto* port = v->findParentComponentOfClass<juce::Viewport>();
+                    CHECK (port != nullptr && v->getHeight() <= port->getHeight() && ! port->getVerticalScrollBar().isVisible());  // one screen
+                }
+            }
+            ed.setZoomPercent (100);
+        }
+        ed.themeManager().select ("neon-cyber");
+        juce::StringArray missing;
+        collectMissingTooltips (ed, missing);
+        for (auto& m : missing)
+            std::printf ("  TOOLTIP %s\n", m.toRawUTF8());
+        CHECKM (missing.isEmpty(), "%d controls without a tooltip", missing.size());
+
+        // the language change reaches the simple view
+        ui::setLangEnvIgnoredForTests (true);
+        const auto before = ui::langChoice();
+        for (auto choice : { ui::LangChoice::En, ui::LangChoice::De })
+        {
+            ui::setLangChoice (choice);
+            viewLayout (ed, 800, 500, choice == ui::LangChoice::En ? "simple en 800x500" : "simple de 800x500");
+            CHECK (ed.viewButtonForTest().getTooltip() == tr (Text::header_view_to_expert_tooltip));
+        }
+        ui::setLangChoice (before);
+        ui::setLangEnvIgnoredForTests (false);
+    }
+
+    // problems stay visible, with the way to the expert view
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        ui::UserSettings::set ("view", "simple");
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        auto& session = proc.session();
+        ed.setSize (800, 500);
+        ed.refreshNow();
+        CHECK (! ed.showExpertButtonForTest().isVisible());
+        const sqn::SlotId amp = session.document().slots[0].id;
+
+        CHECK (session.execute (sqn::makeFormulaEdit (session.document(), amp, "min(t * 200, 1")).ok);
+        pump (50);
+        ed.refreshNow();
+        CHECK (ed.statusText() == tr (Text::simple_error));
+        CHECK (ed.showExpertButtonForTest().isVisible() && ed.showExpertButtonForTest().getTooltip().isNotEmpty());
+        viewLayout (ed, 800, 500, "simple error");
+        const auto patch = session.save();
+        ed.showExpertButtonForTest().onClick();
+        ed.refreshNow();
+        CHECK (ed.view() == View::Expert && ed.currentTab() == 0 && session.save() == patch);
+        CHECK (! ed.showExpertButtonForTest().isVisible());
+        ed.setView (View::Simple);
+
+        // SQN-P040: Amp cannot fall
+        CHECK (session.execute (sqn::makeFormulaEdit (session.document(), amp, "0.5")).ok);
+        ed.refreshNow();
+        CHECK (session.status().ampNoRelease && ed.showExpertButtonForTest().isVisible() && ed.statusText().contains ("SQN-P040") && ed.statusHelpVisible());
+        viewLayout (ed, 800, 500, "simple amp warning");
+
+        // a patch error: no Osc slot
+        auto d = session.document();
+        d.slots.erase (std::remove_if (d.slots.begin(), d.slots.end(), [] (const sqn::SlotDoc& s) { return s.role == sqn::Role::Osc; }), d.slots.end());
+        CHECK (session.execute (sqn::makeSetPatch (d)).ok);
+        ed.refreshNow();
+        CHECK (! session.status().patch.empty() && ed.showExpertButtonForTest().isVisible() && ed.statusHelpVisible());
+    }
+
+    // the standalone app, keyboard shown, at the minimum size: still everything on one screen
+    {
+        SqnProcessor proc;
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        proc.setAppMode (true);
+        ui::UserSettings::set ("view", "simple");
+        ui::UserSettings::set ("app_show_keyboard", "1");
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        CHECK (proc.session().execute (sqn::SetSetting { S::ReverbOn, 1.0 }).ok);
+        for (const auto& size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600) })
+        {
+            viewLayout (ed, size.x, size.y, "simple app " + juce::String (size.x) + "x" + juce::String (size.y));
+            auto* v = ed.simpleView();
+            auto* port = v != nullptr ? v->findParentComponentOfClass<juce::Viewport>() : nullptr;
+            CHECKM (port != nullptr && v->getHeight() <= port->getHeight() && ! port->getVerticalScrollBar().isVisible(), "the app scrolls: %d in %d", v != nullptr ? v->getHeight() : 0, port != nullptr ? port->getHeight() : 0);
+        }
+    }
+
+    // a new instance in the simple view still asks what to start with
+    {
+        SqnProcessor proc;
+        ui::UserSettings::set ("view", "");
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.setSize (960, 600);
+        ed.refreshNow();
+        CHECK (ed.view() == View::Simple && ed.templatePicker() != nullptr);
+        if (ed.templatePicker() != nullptr)
+        {
+            auto* port = ed.simpleView()->findParentComponentOfClass<juce::Viewport>();  // the picker lies over the view
+            CHECK (port != nullptr && ed.getIndexOfChildComponent (ed.templatePicker()) > ed.getIndexOfChildComponent (port));
+            CHECK (ed.templatePicker()->choose (0));
+            pump (50);
+            ed.refreshNow();
+            CHECK (ed.templatePicker() == nullptr && ed.view() == View::Simple);
+        }
+    }
+
+    ui::UserSettings::set ("view", "");
+    SqnEditor::setDefaultViewForTests (View::Expert);
+}
+
 #if defined(SQN_DEV_TOOLS)
 // The developer test window: always on top, shows the protocol rows, writes ok/nok and notes back, one window per process,
 // closing only hides it, a change of the file by somebody else is not overwritten.
@@ -7263,6 +7586,9 @@ int main (int argc, char** argv)
     juce::File (std::getenv ("SQN_USER_DIR")).deleteRecursively();
     SqnEditor::forceDisplay ({ 0, 0, 3840, 2160 });  // the real display (a small CI runner) must not decide what the tests see
     SqnEditor::storeWindowSize = false;  // the tests set sizes all the time; the window tests switch it on for themselves
+    // The tests below are written for the expert view: it is what an editor shows here when no view is stored. The simple view and
+    // the switch (with the real default) are tested in viewTests().
+    SqnEditor::setDefaultViewForTests (SqnEditor::View::Expert);
     if (argc > 3 && std::string (argv[3]) == "--gallery")  // the picture gallery (tools/gallery/gallery.cpp): `sqn_ui_tests <root> <out dir> --gallery`
         return galleryMain (root, shotBase);
     std::printf ("ui tests: language %s\n", ui::lang() == sqn::Lang::De ? "de" : "en");
@@ -7302,6 +7628,8 @@ int main (int argc, char** argv)
     appTests();
     panicTests();
     gapTests (root);
+    viewTests();
+    liveDisplaysWakeUpTests();
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
     devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)

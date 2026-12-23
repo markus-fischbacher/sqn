@@ -67,6 +67,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 ### 5. Science-Pack Inhalt
 
+- **Nach Gehör aufgenommen (Maxx, 23.12.2026):** alle 13 Kandidaten aus `presets/science-draft` (FM-Glocke, FM-Bass, Marimba, Trommelfell-Tom, Chebyshev-Lead, 808-Hi-Hat, Log-Riser, Shepard-Riser, Goldener-Schnitt-Melodie, Euklidische Percussion, Doppler, Pump-Pad, Sägezahn ohne Aliasing). `naive-saw` ist nur der Vergleich zum Sägezahn. Heute sind es Patches; was in einen Slot passt, wird ein Baustein, der Rest ein ganzer Klang (F2).
 - **Inhalt:** Bausteine der Stufen „Muss“ und „Soll“, soweit Paket 2 sie ermöglicht. Formeln und Texte selbst geschrieben (nichts aus dem Instagram-Beitrag übernehmen). Je Baustein eine Anleitung oder Hilfeseite.
 - **Ergebnis:** Science-Pack mit Tooltips und Referenzen.
 - **Test:** Jede Datei lädt, klingt, hat Tooltip de/en und Referenz (Gate-Kriterium 3). Hörmappe: Du gibst jeden Baustein frei.

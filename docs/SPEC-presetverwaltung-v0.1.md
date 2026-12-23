@@ -1,6 +1,6 @@
 # Spezifikation Preset-Verwaltung v0.1
 
-**Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Gilt für Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows ist zurückgestellt (19.12.2026). Vor bestandenem Phase-2-Gate entsteht kein Code.
+**Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Gilt für Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows ist zurückgestellt (19.12.2026). Der Bau von Phase 3 läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
 
 Was mit **(entschieden Vx)** oder **(entschieden K1)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage, Möglichkeiten und Grund stehen am Ende unter „Entscheidungen“. Alles andere folgt aus `PLAN.md`, `PLAN-phase3.md`, den Entscheidungen vom 23.12.2026 oder freigegebenen Specs. Angaben zum Code sind mit Datei und Zeile belegt (Stand des Zweigs `docs/phase3-draft`; JUCE 9.0.7). Was eine DAW tut, lässt sich daraus nicht ablesen: Solche Aussagen heißen **Annahme** und haben einen Handtest in Abschnitt 13.
 

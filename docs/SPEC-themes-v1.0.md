@@ -115,7 +115,7 @@ Fünf Schalter decken die Unterschiede ab, die Farben nicht erklären.
 | `signalDots` | `true`, `false` | `true` | `false` | `true` |
 | `decoration` | `none`, `hazardStripes` | `none` | `hazardStripes` | `none` |
 
-Bedeutung: `signalDots` sind die wandernden Punkte, die das Signal auf einem Kabel zeigen. `hazardStripes` sind die gelb-schwarzen Warnstreifen (im Mockup unter dem gewählten Knoten, `accent` und `#111`). Die Zuweisung von `nodeHead` und `wireEnds` je Theme ist aus dem Charakter in `PLAN.md` abgeleitet, die Mockups zeigen sie nur teilweise .
+Bedeutung: `signalDots` sind die Punkte, die das Signal auf einem Kabel zeigen. Sie wandern nur, wenn etwas klingt, und nur auf Kabeln mit Signalfluss, sonst stehen sie still (Maxx, 23.12.2026; Regel in `SPEC-oberflaeche` Abschnitt 6). `hazardStripes` sind die gelb-schwarzen Warnstreifen (im Mockup unter dem gewählten Knoten, `accent` und `#111`). Die Zuweisung von `nodeHead` und `wireEnds` je Theme ist aus dem Charakter in `PLAN.md` abgeleitet, die Mockups zeigen sie nur teilweise .
 
 ### 3.6 Glow (`glow`)
 

@@ -59,37 +59,78 @@ CharRange diagnosticRange(const std::string& text, const Diagnostic& d) {
     return {first, last - first};
 }
 
-std::vector<int> usedKnobs(const Document& d) {
-    std::vector<bool> used(kNumKnobs, false);
-    for (const ConstBinding& b : d.bindings)
-        if (b.knob >= 0 && b.knob < kNumKnobs && d.slotIndex(b.slot) >= 0) used[static_cast<size_t>(b.knob)] = true;
+namespace {
+
+// Calls fn(word) for every name in the slot formulas (bound constants filled in). Digits first, like "2k3", are a number
+// followed by a word and are skipped whole.
+template <typename Fn>
+void forEachFormulaName(const Document& d, Fn fn) {
+    auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; };
+    auto digit = [](char c) { return c >= '0' && c <= '9'; };
     for (const SlotDoc& s : d.slots) {
         const std::string t = effectiveFormula(d, s);
         size_t i = 0;
         while (i < t.size()) {
-            const char c = t[i];
-            const bool start = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-            const bool digit = c >= '0' && c <= '9';
-            if (!start && !digit) { ++i; continue; }
+            if (!letter(t[i]) && !digit(t[i])) { ++i; continue; }
             size_t j = i;
-            while (j < t.size() && (((t[j] >= 'a' && t[j] <= 'z') || (t[j] >= 'A' && t[j] <= 'Z') || t[j] == '_') || (t[j] >= '0' && t[j] <= '9'))) ++j;
-            // A word `k<n>`, n = 1..64 without a leading zero. (Digits first, like "2k3", are a number followed by a word: skipped whole.)
-            if (start && t[i] == 'k' && j - i >= 2 && j - i <= 3 && t[i + 1] != '0') {
-                int n = 0;
-                bool ok = true;
-                for (size_t m = i + 1; m < j; ++m) {
-                    if (t[m] < '0' || t[m] > '9') { ok = false; break; }
-                    n = n * 10 + (t[m] - '0');
-                }
-                if (ok && n >= 1 && n <= kNumKnobs) used[static_cast<size_t>(n - 1)] = true;
-            }
+            while (j < t.size() && (letter(t[j]) || digit(t[j]))) ++j;
+            if (letter(t[i])) fn(std::string_view(t).substr(i, j - i));
             i = j;
         }
     }
+}
+
+// The number of "k12" or "m3" (prefix + 1..count without a leading zero), or 0.
+int numberedName(std::string_view w, char prefix, int count) {
+    if (w.size() < 2 || w.size() > 3 || w[0] != prefix || w[1] == '0') return 0;
+    int n = 0;
+    for (size_t i = 1; i < w.size(); ++i) {
+        if (w[i] < '0' || w[i] > '9') return 0;
+        n = n * 10 + (w[i] - '0');
+    }
+    return n >= 1 && n <= count ? n : 0;
+}
+
+std::vector<int> ascending(const std::vector<bool>& used) {
     std::vector<int> out;
-    for (int k = 0; k < kNumKnobs; ++k)
-        if (used[static_cast<size_t>(k)]) out.push_back(k);
+    for (size_t i = 0; i < used.size(); ++i)
+        if (used[i]) out.push_back(static_cast<int>(i));
     return out;
+}
+
+}  // namespace
+
+std::vector<int> usedKnobs(const Document& d) {
+    std::vector<bool> used(kNumKnobs, false);
+    for (const ConstBinding& b : d.bindings)
+        if (b.knob >= 0 && b.knob < kNumKnobs && d.slotIndex(b.slot) >= 0) used[static_cast<size_t>(b.knob)] = true;
+    forEachFormulaName(d, [&](std::string_view w) {
+        if (const int n = numberedName(w, 'k', kNumKnobs)) used[static_cast<size_t>(n - 1)] = true;
+    });
+    return ascending(used);
+}
+
+std::vector<int> usedMacros(const Document& d) {
+    std::vector<bool> used(kNumMacros, false);
+    forEachFormulaName(d, [&](std::string_view w) {
+        if (const int n = numberedName(w, 'm', kNumMacros)) used[static_cast<size_t>(n - 1)] = true;
+    });
+    const std::vector<int> knobs = usedKnobs(d);
+    for (const MacroBinding& b : d.macroBindings)
+        if (b.macro >= 0 && b.macro < kNumMacros && std::find(knobs.begin(), knobs.end(), b.knob) != knobs.end())
+            used[static_cast<size_t>(b.macro)] = true;
+    for (const FxMacroBinding& b : d.fxMacroBindings)
+        if (b.macro >= 0 && b.macro < kNumMacros) used[static_cast<size_t>(b.macro)] = true;
+    return ascending(used);
+}
+
+bool usesXyPad(const Document& d) {
+    bool position = false, mix = false;
+    forEachFormulaName(d, [&](std::string_view w) {
+        position = position || w == "xy_x" || w == "xy_y";
+        mix = mix || w == "xy";
+    });
+    return position || (d.xy.corners && mix);
 }
 
 namespace {

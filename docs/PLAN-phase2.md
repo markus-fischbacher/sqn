@@ -58,7 +58,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 2 Morph und XY-Pad | erledigt (Live-Test der Automation von `morph1`–`morph4` steht aus) | #69 |
 | 3 Themes | erledigt (Schriften OFL 1.1 geprüft) | #68 |
 | 4 Texte und Sprache | erledigt (auch 400/800 ms Formelübernahme) | #70 |
-| 5 Einfach-Ansicht | erledigt (Macro hat Vorrang vor Automation, Hinweis am Regler: Maxx 20.12.2026) | #73 |
+| 5 Einfach-Ansicht | erledigt (Macro hat Vorrang vor Automation, Hinweis am Regler: Maxx 20.12.2026; der Umschalter Einfach/Experte fehlte noch und kam mit #128 dazu, freigegeben: Maxx 23.12.2026) | #73, #128 |
 | 6 Formeleditor | erledigt; Tab, F1 und Cmd-Klick in Live ok (Maxx 20.12.2026, Tab nach #80) | #76, #80 |
 | 7 Kurvenanzeige | erledigt; Datenweg im Oberflächen-Thread freigegeben (Maxx 20.12.2026); Live-Marke der laufenden Stimme erledigt (Maxx 21.12.2026, Handtest Abschnitt 10) | #81, Live-Marker-PR |
 | 8 Patch-Canvas | erledigt (Etappen a bis c); 9 Vorschläge zur Bestätigung in SPEC-oberflaeche und SPEC-patchformat | #85 |

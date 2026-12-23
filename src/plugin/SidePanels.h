@@ -46,6 +46,9 @@ public:
     void refresh();
     void applyTexts();  // for a control that outlives a language change (the master)
     void setLabel (const juce::String& text) { label.setText (text, juce::dontSendNotification); }
+    // The simple view's look: no number box (the value pops up while dragging, `popupParent` holds the bubble), no range band
+    // and no automation note under a control a macro drives (the control is only dimmed, its tooltip says why).
+    void setSimple (juce::Component& popupParent);
     void setTooltipText (const juce::String& text) { label.setTooltip (text); combo.setTooltip (text); slider_.setTooltip (text); }
     juce::String labelText() const { return label.getText(); }
     void resized() override;
@@ -62,7 +65,7 @@ public:
     juce::String rangeLabelText() const { return range.getText(); }  // tests: "← M1 name" when bound
     juce::String automationHint() { return range.getTooltip(); }  // tests: the note on a bound row, empty otherwise
     void moveBand (float lo, float hi);  // what dragging the band does, as one command
-    int preferredHeight() const { return kHeight + (boundMacro >= 0 ? RangeBand::kHeight + kHintHeight : 0); }
+    int preferredHeight() const { return kHeight + (boundMacro >= 0 && ! simple ? RangeBand::kHeight + kHintHeight : 0); }
     juce::String automationHintText() const { return hint.isVisible() ? hint.getText() : juce::String(); }  // tests: the visible note
     juce::Slider* slider() { return choices_ ? nullptr : &slider_; }
     juce::ComboBox* comboBox() { return choices_ ? &combo : nullptr; }  // tests
@@ -78,6 +81,7 @@ private:
     sqn::Setting setting;
     bool choices_;
     bool refreshing = false;
+    bool simple = false;
     int boundMacro = -1;
     std::function<void (const sqn::CommandResult&)> reportErrorFn;
     juce::String baseText, unit;
@@ -114,6 +118,8 @@ public:
     ParamControl (SqnProcessor&, sqn::ParamKind, int index, bool rotary, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
     void refresh();
     void retext();  // a language change that does not rebuild the control (the learn button)
+    // The simple view's look of a macro: no "Learn" button (there are no knobs to touch there) and no number box.
+    void setSimple (juce::Component& popupParent);
     juce::Label& captionLabel() { return caption; }  // tests: the name that a double-click edits
     juce::Slider& sliderRef() { return slider; }
     juce::TextButton& learnButtonRef() { return learnButton; }
@@ -145,6 +151,7 @@ private:
     sqn::ParamKind kind;
     int index;
     bool rotary;
+    bool simple = false;
     bool refreshing = false;
     bool dragIgnored = false;  // a drag that only served to pick the knob in learn mode
     int boundMacro = -1;
@@ -189,6 +196,12 @@ public:
     EffectsPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
     void refresh();
     void retext();  // the language changed
+    // The simple view's arrangement: the three effects side by side, only the controls a player reaches for (the others keep
+    // their values and stay in the expert view), no explanation text.
+    void setSimple (juce::Component& popupParent);
+    void setRowHeight (int h) { if (h != rowHeight) { rowHeight = h; resized(); } }
+    static constexpr int kSimpleRows = 6, kSimpleTitle = 20;
+    static int simpleHeight (int rowH) { return kSimpleTitle + kSimpleRows * rowH; }
     SettingControl* setting (sqn::Setting s) { for (auto* c : controls) if (c->settingId() == s) return c; return nullptr; }  // tests
     juce::String controlLabel (sqn::Setting s) { auto* c = setting (s); return c != nullptr ? c->labelText() : juce::String(); }  // the name in the status line
     int numControls() const { return controls.size(); }
@@ -202,9 +215,12 @@ private:
     void applyTheme();
     void build();
     SqnProcessor& proc;
+    void resizedSimple();
     std::function<void (const sqn::CommandResult&)> reportError;
     juce::OwnedArray<SettingControl> controls;
     juce::Label hint, chorusTitle, delayTitle, reverbTitle;
+    juce::Component* simpleParent = nullptr;  // set = simple arrangement
+    int rowHeight = SettingControl::kHeight;
 };
 
 class KnobPanel : public juce::Component  // only the knobs a formula reads or a constant is bound to

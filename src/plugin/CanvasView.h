@@ -79,7 +79,12 @@ public:
     void clearSelection();
     juce::Button& fitAllButton() { return fitAllBtn; }
     juce::Button& fitSelectionButton() { return fitSelBtn; }
-    bool animating() const { return isTimerRunning(); }
+    bool animating() const { return isTimerRunning(); }  // the timer watches for notes; the dots move only on the cables that flow
+    bool edgeFlows (const sqn::GraphEdge&) const;
+    float dotPhase() const { return phase; }
+    void tickDots();  // one step of the timer: read the voices, move the dots. Public for the tests.
+    std::function<double()> clockMs = [] { return juce::Time::getMillisecondCounterHiRes(); };  // tests replace it
+    static constexpr double kFlowHoldMs = 150.0;  // so that the zero crossings of an oscillator do not flicker
     static juce::String issueText (sqn::ConnectIssue);
 
 private:
@@ -107,7 +112,9 @@ private:
 
     void applyTheme();
     void updateTimer();
-    void timerCallback() override;
+    void timerCallback() override { tickDots(); }
+    bool updateFlow (double nowMs);  // recomputes `flow` from the held values; true if it changed
+    void restDots();
     NodeView* viewOf (sqn::CanvasKind, uint32_t id);
     const NodeView* viewOf (sqn::CanvasKind, uint32_t id) const;
     juce::Point<float> portPos (const NodeView&, sqn::PortFn) const;
@@ -124,7 +131,7 @@ private:
     juce::String hintFor() const;
     void paintNode (juce::Graphics&, const NodeView&, bool selected);
     void paintPort (juce::Graphics&, juce::Point<float> c, sqn::SignalType, bool filled, int state /* 0 normal, 1 lit, 2 greyed */) const;
-    void paintEdge (juce::Graphics&, const sqn::GraphEdge&, bool selected) const;
+    void paintEdge (juce::Graphics&, const sqn::GraphEdge&, bool selected, bool moving) const;
     void paintWireEnd (juce::Graphics&, juce::Point<float> p, juce::Colour) const;
     void paintLegend (juce::Graphics&, juce::Rectangle<int> area) const;
     void paintGrid (juce::Graphics&, juce::Rectangle<int> area) const;
@@ -140,7 +147,12 @@ private:
     float zoom_ = 1.0f;
     juce::Point<float> origin;  // canvas point at the top left of the canvas area
     bool needsFit = true;
-    float phase = 0.0f;  // moving signal dots
+    float phase = 0.0f;  // moving signal dots; 0 = their resting places
+    std::vector<bool> flow;  // one flag per edge of graph_
+    // Until when each value of the live voices counts (clockMs); 0 = not.
+    double soundingUntil = 0.0, levelUntil = 0.0;
+    std::array<double, sqn::kNumSlots> slotUntil {};
+    uint32_t liveSerial = 0;
 
     Sel sel = Sel::None;
     sqn::CanvasKind selKind = sqn::CanvasKind::Slot;

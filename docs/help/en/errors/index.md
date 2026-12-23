@@ -97,3 +97,8 @@ Every message from the parser, checker, command layer and patch file and theme l
 | [SQN-T006](SQN-T006.md) | Unknown entry in theme |
 | [SQN-T007](SQN-T007.md) | Contrast too low |
 | [SQN-T008](SQN-T008.md) | Built-in theme invalid |
+| [SQN-D001](SQN-D001.md) | No usable throw |
+| [SQN-D002](SQN-D002.md) | No room beside the locks |
+| [SQN-D003](SQN-D003.md) | Nothing to mutate |
+| [SQN-D004](SQN-D004.md) | Invalid seed |
+| [SQN-D005](SQN-D005.md) | Seed from another dice version |

@@ -97,3 +97,8 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader ha
 | [SQN-T006](SQN-T006.md) | Unbekannter Eintrag im Theme |
 | [SQN-T007](SQN-T007.md) | Kontrast zu niedrig |
 | [SQN-T008](SQN-T008.md) | Mitgeliefertes Theme ungültig |
+| [SQN-D001](SQN-D001.md) | Kein brauchbarer Wurf |
+| [SQN-D002](SQN-D002.md) | Kein Platz neben den Sperren |
+| [SQN-D003](SQN-D003.md) | Nichts zu mutieren |
+| [SQN-D004](SQN-D004.md) | Seed ungültig |
+| [SQN-D005](SQN-D005.md) | Seed aus anderer Würfel-Version |

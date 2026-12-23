@@ -135,7 +135,7 @@ int Document::slotIndex(SlotId id) const {
 bool Document::operator==(const Document& o) const {
     return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && morphs == o.morphs && xy == o.xy &&
            settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && fxMacroBindings == o.fxMacroBindings && canvas == o.canvas &&
-           version1Formulas == o.version1Formulas;
+           version1Formulas == o.version1Formulas && dice == o.dice && locks == o.locks;
 }
 
 const CanvasPos* Document::canvasPos(CanvasKind kind, uint32_t id) const {
@@ -469,6 +469,15 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
         if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
         if (v < si.min || v > si.max) return {err(ErrorId::CmdValueOutOfRange, {num(si.min), num(si.max)})};
     }
+    // Dice fields (SPEC-wuerfel 12). Locks may name removed slots (undo), like canvas positions.
+    if (d.dice.present && (d.dice.version < 1 || d.dice.seed > kDiceSeedMask || d.dice.strengthNew < 0 || d.dice.strengthNew > 100 || d.dice.strengthMutate < 0 ||
+                           d.dice.strengthMutate > 100 || static_cast<int>(d.dice.type) < 1 || static_cast<int>(d.dice.type) > 4 || static_cast<int>(d.dice.mode) > 1))
+        return {err(ErrorId::CmdBadDocument)};
+    if (d.locks.slots.size() > 64 || d.locks.knobs.size() > static_cast<size_t>(kNumKnobs)) return {err(ErrorId::CmdBadDocument)};
+    for (size_t i = 0; i < d.locks.slots.size(); ++i)
+        if (d.locks.slots[i] == 0 || (i > 0 && d.locks.slots[i] <= d.locks.slots[i - 1])) return {err(ErrorId::CmdBadDocument)};
+    for (size_t i = 0; i < d.locks.knobs.size(); ++i)
+        if (d.locks.knobs[i] < 0 || d.locks.knobs[i] >= kNumKnobs || (i > 0 && d.locks.knobs[i] <= d.locks.knobs[i - 1])) return {err(ErrorId::CmdBadDocument)};
     {
         int last = -1;
         for (const MacroBinding& b : d.macroBindings) {

@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <string>
 
+#include "dice_patch.h"
+
 namespace sqn {
 
 namespace {
@@ -695,6 +697,7 @@ std::string serializePatch(const Document& d) {
             indent(o, 1), o += "},\n";
         }
     }
+    writeDiceFields(o, d);
     indent(o, 1), key(o, "bindings");
     if (d.bindings.empty()) o += "[]\n";
     else {
@@ -762,6 +765,7 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
     if (!L.getInt(lang, "languageVersion", 1, kPatchLanguageVersion, lv)) return done();
 
     Document d;
+    if (Diagnostic e; !readDiceFields(root, d, e, L.warnings)) return L.failed = true, L.err = std::move(e), done();
     const Value* slotsV = root.find("slots");
     if (!slotsV) return L.fail(ErrorId::FMissingField, {"slots"}), done();
     if (const Value* x = root.find("name"); x && !L.getString(x, "name", d.name)) return done();
@@ -774,6 +778,7 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
 
     for (const SlotDoc& s : d.slots) d.nextSlotId = std::max(d.nextSlotId, s.id + 1);
     for (const ConstBinding& b : d.bindings) d.nextConstId = std::max(d.nextConstId, b.id + 1);
+    if (Diagnostic e; !checkDiceLockSlots(d, e)) return L.failed = true, L.err = std::move(e), done();
     if (lv == 1) d.version1Formulas = language2Formulas(d);  // a version 1 patch keeps sounding as before
     if (auto errs = validateDocument(d); !errs.empty()) return L.failed = true, L.err = std::move(errs.front()), done();
     res.doc = std::move(d);

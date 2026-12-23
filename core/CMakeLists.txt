@@ -125,6 +125,11 @@ add_library(sqn_core STATIC
     src/theme.cpp
     src/curves.cpp
     src/graph.cpp
+    src/dice.cpp
+    src/dice_new.cpp
+    src/dice_mutate.cpp
+    src/dice_recipes.cpp
+    src/dice_patch.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -162,6 +167,14 @@ target_include_directories(sqn_hoermappe PRIVATE tools bench)
 target_compile_definitions(sqn_hoermappe PRIVATE SQN_HOERMAPPE_TEMPLATE="${CMAKE_CURRENT_SOURCE_DIR}/tools/hoermappe.html.in")
 add_custom_target(hoermappe COMMAND sqn_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe
     DEPENDS sqn_hoermappe COMMENT "Rendering the listening folder into build/hoermappe")
+
+# Listening files of the dice (package 6): WAV, patch files and levels.txt, no page, no ctest.
+#   cmake --build build/coreonly --target hoermappe_wuerfel   -> build/hoermappe-wuerfel
+add_executable(sqn_dice_hoermappe tools/sqn_dice_hoermappe.cpp)
+target_link_libraries(sqn_dice_hoermappe PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_dice_hoermappe PRIVATE tools)
+add_custom_target(hoermappe_wuerfel COMMAND sqn_dice_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-wuerfel
+    DEPENDS sqn_dice_hoermappe COMMENT "Rendering the dice listening files into build/hoermappe-wuerfel")
 
 # PROTOTYPE listening page for candidate science-pack blocks (presets/science-draft, NOT embedded in the plug-in; no ctest).
 #   cmake --build build --target hoermappe_bausteine   -> <build>/hoermappe-bausteine/index.html
@@ -323,6 +336,12 @@ add_executable(sqn_graph_tests tests/graph_test.cpp)
 target_link_libraries(sqn_graph_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_graph_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_graph_tests COMMAND sqn_graph_tests)
+
+# The dice core (SPEC-wuerfel, package 6).
+add_executable(sqn_dice_tests tests/dice_test.cpp)
+target_link_libraries(sqn_dice_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_dice_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_dice_tests COMMAND sqn_dice_tests)
 
 add_executable(sqn_curves_tests tests/curves_test.cpp)
 target_link_libraries(sqn_curves_tests PRIVATE sqn_core sqn_warnings)

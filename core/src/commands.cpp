@@ -454,6 +454,21 @@ struct Applier {
         d.xy = c.xy;
         return true;
     }
+    bool operator()(const SetDiceLocks& c) {
+        inverse = SetDiceLocks{d.locks};
+        d.locks = c.locks;
+        std::sort(d.locks.slots.begin(), d.locks.slots.end());
+        d.locks.slots.erase(std::unique(d.locks.slots.begin(), d.locks.slots.end()), d.locks.slots.end());
+        std::sort(d.locks.knobs.begin(), d.locks.knobs.end());
+        d.locks.knobs.erase(std::unique(d.locks.knobs.begin(), d.locks.knobs.end()), d.locks.knobs.end());
+        resolved = SetDiceLocks{d.locks};
+        return true;  // validateDocument checks the values
+    }
+    bool operator()(const SetDiceInfo& c) {
+        inverse = SetDiceInfo{d.dice};
+        d.dice = c.info;
+        return true;
+    }
     bool operator()(const SetNodePos& c) {
         uint32_t maxId = 1;
         switch (c.kind) {
@@ -561,6 +576,8 @@ struct Mask {
     uint32_t operator()(const SetMorph&) const { return ChangeNodes; }
     uint32_t operator()(const SetXy&) const { return ChangeNodes; }
     uint32_t operator()(const SetNodePos&) const { return ChangeLayout; }
+    uint32_t operator()(const SetDiceLocks&) const { return ChangeDice; }
+    uint32_t operator()(const SetDiceInfo&) const { return ChangeDice; }
     uint32_t operator()(const Batch& b) const {
         uint32_t m = 0;
         if (b.items)

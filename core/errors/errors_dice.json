@@ -1,0 +1,182 @@
+{
+  "_comment": "Error IDs of the dice (core/include/sqn/dice.h, docs/SPEC-wuerfel-v0.1.md section 14). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
+  "prefix": "SQN-D",
+  "id_offset": 5000,
+  "next_free": 6,
+  "retired": [],
+  "errors": [
+    {
+      "id": 1,
+      "name": "dice_all_rejected",
+      "params": [
+        "reason"
+      ],
+      "title": {
+        "de": "Kein brauchbarer Wurf",
+        "en": "No usable throw"
+      },
+      "message": {
+        "de": "Kein Versuch hat bestanden. Häufigster Grund: {reason}",
+        "en": "No attempt passed. Most frequent reason: {reason}"
+      },
+      "was": {
+        "de": "Der Würfel hat mehrere Kandidaten gebaut und jeden als unbrauchbar verworfen, zum Beispiel weil er sich nicht übersetzen ließ, stumm war oder zu viel Rechenzeit gebraucht hätte. Derselbe Seed scheitert wieder gleich.",
+        "en": "The dice built several candidates and refused every one, for example because it did not compile, was silent or would have needed too much compute time. The same seed fails in the same way again."
+      },
+      "wo": {
+        "de": "Der Patch ist unverändert, es gibt keinen neuen Rückgängig-Schritt.",
+        "en": "The patch is unchanged and there is no new undo step."
+      },
+      "tun": {
+        "de": "Würfle noch einmal. Hast Du etwas gesperrt, ist vielleicht ein gesperrter Slot stumm oder passt nicht mehr an seine Stelle: Löse die Sperre oder repariere den Slot.",
+        "en": "Roll again. If something is locked, a locked slot may be silent or no longer fit its place: unlock it or repair the slot."
+      },
+      "example": {
+        "gen": "dice_all_rejected",
+        "text": {
+          "de": "Ein gesperrter Slot mit der Formel sin(",
+          "en": "A locked slot with the formula sin("
+        },
+        "args": [
+          "patch does not compile"
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "name": "dice_no_room",
+      "params": [],
+      "title": {
+        "de": "Kein Platz neben den Sperren",
+        "en": "No room beside the locks"
+      },
+      "message": {
+        "de": "Neben den gesperrten Teilen ist kein Platz für den Wurf",
+        "en": "There is no room for the throw beside the locked parts"
+      },
+      "was": {
+        "de": "Das Rezept und die gesperrten Slots brauchen zusammen mehr als 8 Slots, oder es ist kein Regler mehr frei.",
+        "en": "The recipe and the locked slots need more than 8 slots together, or no knob is free."
+      },
+      "wo": {
+        "de": "Der Patch ist unverändert, es gibt keinen neuen Rückgängig-Schritt.",
+        "en": "The patch is unchanged and there is no new undo step."
+      },
+      "tun": {
+        "de": "Löse eine Sperre oder lösche einen gesperrten Slot.",
+        "en": "Unlock something or delete a locked slot."
+      },
+      "example": {
+        "gen": "dice_no_room",
+        "text": {
+          "de": "Alle 64 Regler gesperrt",
+          "en": "All 64 knobs locked"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 3,
+      "name": "dice_nothing_to_mutate",
+      "params": [],
+      "title": {
+        "de": "Nichts zu mutieren",
+        "en": "Nothing to mutate"
+      },
+      "message": {
+        "de": "Es gibt nichts zu mutieren",
+        "en": "There is nothing to mutate"
+      },
+      "was": {
+        "de": "Mutieren ändert Regler, die eine Formel liest. Alle sind gesperrt, oder es gibt keine.",
+        "en": "Mutate changes knobs that a formula reads. All of them are locked, or there are none."
+      },
+      "wo": {
+        "de": "Der Patch ist unverändert, es gibt keinen neuen Rückgängig-Schritt.",
+        "en": "The patch is unchanged and there is no new undo step."
+      },
+      "tun": {
+        "de": "Löse eine Sperre, häng eine Zahl an einen Regler oder nimm Neu würfeln.",
+        "en": "Unlock something, bind a number to a knob, or use Roll new."
+      },
+      "example": {
+        "gen": "dice_nothing_to_mutate",
+        "text": {
+          "de": "Ein Patch mit sin(tau * ph) ohne Regler",
+          "en": "A patch with sin(tau * ph) and no knob"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 4,
+      "name": "dice_bad_seed",
+      "params": [],
+      "title": {
+        "de": "Seed ungültig",
+        "en": "Invalid seed"
+      },
+      "message": {
+        "de": "Das ist kein Seed",
+        "en": "That is not a seed"
+      },
+      "was": {
+        "de": "Ein Seed hat 8 Zeichen aus den Ziffern und den Buchstaben ohne I, L, O, U, zum Beispiel 7K3M-9QXD. Der volle Code nennt davor Typ, Würfel-Version und Stärke.",
+        "en": "A seed has 8 characters from the digits and the letters without I, L, O, U, for example 7K3M-9QXD. The full code names type, dice version and strength in front."
+      },
+      "wo": {
+        "de": "Das Seed-Feld. Es wird nicht gewürfelt.",
+        "en": "The seed field. Nothing is rolled."
+      },
+      "tun": {
+        "de": "Kopiere den Seed noch einmal vollständig.",
+        "en": "Copy the complete seed again."
+      },
+      "example": {
+        "gen": "dice_bad_seed",
+        "text": {
+          "de": "Die Eingabe 7K3M",
+          "en": "The input 7K3M"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 5,
+      "name": "dice_other_version",
+      "params": [
+        "version"
+      ],
+      "title": {
+        "de": "Seed aus anderer Würfel-Version",
+        "en": "Seed from another dice version"
+      },
+      "message": {
+        "de": "Der Seed stammt von Würfel-Version {version}",
+        "en": "The seed comes from dice version {version}"
+      },
+      "was": {
+        "de": "Die Rezepte haben sich geändert. Derselbe Seed ergibt mit dieser Version einen anderen Klang.",
+        "en": "The recipes have changed. With this version the same seed gives another sound."
+      },
+      "wo": {
+        "de": "Das Seed-Feld. Gewürfelt wird mit der eigenen Version.",
+        "en": "The seed field. The throw uses the version of this program."
+      },
+      "tun": {
+        "de": "Brauchst Du genau den alten Klang, lass Dir die Patch-Datei geben.",
+        "en": "If you need exactly the old sound, ask for the patch file."
+      },
+      "example": {
+        "gen": "dice_other_version",
+        "text": {
+          "de": "Der Code KICK9-050-7K3M-9QXD",
+          "en": "The code KICK9-050-7K3M-9QXD"
+        },
+        "args": [
+          "9"
+        ]
+      }
+    }
+  ]
+}

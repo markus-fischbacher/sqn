@@ -68,6 +68,9 @@ public:
     virtual void documentChanged(const ChangeInfo& info) = 0;
 };
 
+// True if an Amp formula can never fall after a release (warning "Amp klingt nie aus"); the dice refuses such a throw.
+bool ampCannotFall(std::string_view formula);
+
 class Session {
 public:
     // `exchange` may be null (dry runs, tests); it must outlive the session.

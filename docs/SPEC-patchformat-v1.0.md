@@ -40,6 +40,7 @@ Oberste Ebene (feste Reihenfolge beim Schreiben, beim Lesen egal):
 | `morphs` | Objekt | nein | Morph-Knoten `morph1` bis `morph4`, siehe Abschnitt 3a (ab Format 2). |
 | `xy` | Objekt | nein | XY-Pad: Position und Ecken A bis D, siehe Abschnitt 3a (ab Format 2). |
 | `layout` | Objekt | nein | Lage der Knoten im Canvas, siehe Abschnitt 3b (jedes Format). |
+| `dice`, `locks` | Objekte | nein | Herkunft des letzten Wurfs und Sperren des Würfels, siehe Abschnitt 6a (jedes Format). |
 
 **Slot:** `id` (stabile Zahl 1 bis 1 000 000 000, bleibt beim Verschieben, **Pflicht**, weil Bindungen und Tonhöhen-Quellen darauf zeigen), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`, `note_index`; **Pflicht**), `formula` (Text, **Pflicht**, auch mit Fehlern erlaubt: sie werden beim Kompilieren gemeldet, nicht beim Laden), `name` (nur wenn nicht leer), `pitchSource` (Slot-`id`, nur Osc, fehlt = 0), `oversample` (0 = automatisch, 1, 2, 4, 8; fehlt = 0), `adaa` (`false`; fehlt = `true`), `bypass` (`true` = Slot aus; fehlt = `false`; der Schreiber schreibt es nur, wenn der Slot aus ist; optionales Feld **ohne Formatversionssprung**, ältere Dateien laden mit allen Slots an, ein falscher Typ ist `SQN-F`; Bedeutung: SPEC-formelsprache „Slot aus (Bypass)“; **Entschieden (Maxx, 21.12.2026)**: Feld und Name `bypass`).
 
@@ -168,6 +169,29 @@ Alle Felder in Benutzung: siehe `core/tests/patch-archive/v1/rich.sqnpatch` (Met
 ## 6. Unbekannte Felder
 
 Unbekannte Felder (Tippfehler, Zusätze neuerer Version 1-Programme) werden **ignoriert und mit Warnung `SQN-F015` gemeldet**, der Patch lädt trotzdem. Sie werden **nicht aufgehoben**: beim nächsten Speichern fehlen sie. **Warum nicht aufheben:** Das Dokument müsste einen JSON-Baum mitschleppen, den Befehle, Rückgängig und Vergleich nicht kennen; und weil neuere Formate ohnehin abgelehnt werden, geht damit nichts verloren, was ein älteres Programm verstehen könnte. Eigene Notizen gehören nach `meta`. Unbekannte Schlüssel in `knobs`/`macros` (`k65`, `x1`) sind dagegen ein **Fehler** (`SQN-F014`): ein Tippfehler dort würde sonst eine Automation still verlieren.
+
+## 6a. Würfel: `dice` und `locks` (Paket 6)
+
+Regeln des Würfels: `SPEC-wuerfel-v0.1.md`, Abschnitte 7 und 12. Hier nur, wie die beiden Felder in der Datei stehen. Beide sind optional, stehen auf oberster Ebene nach `layout` und vor `bindings`, je eine Zeile:
+
+```json
+  "dice": {"version": 1, "type": "bass", "seed": "7K3M9QXD", "mode": "new", "strengthNew": 50, "strengthMutate": 30},
+  "locks": {"slots": [2, 5], "knobs": ["k3", "k14"]},
+```
+
+| Feld | Typ | Pflicht | Bedeutung |
+| --- | --- | --- | --- |
+| `dice.version` | ganze Zahl ab 1 | ja | Würfel-Version des letzten Wurfs. Eine höhere als die eigene ist kein Fehler. |
+| `dice.type` | `kick`, `bass`, `arp`, `pad` | ja | Stellung des Instrumenttyps. |
+| `dice.seed` | 8 Zeichen | ja | Seed (Crockford Base32, ohne Bindestrich). |
+| `dice.mode` | `new`, `mutate` | ja | „Neu würfeln“ oder „Mutieren“. |
+| `dice.strengthNew`, `dice.strengthMutate` | ganze Zahl 0 bis 100 | nein (50, 30) | Stellung der beiden Stärke-Regler. |
+| `locks.slots` | Liste von Slot-`id`s, höchstens 8 | nein | Gesperrte Slots. |
+| `locks.knobs` | Liste aus `k1` bis `k64` | nein | Gesperrte Regler. |
+
+* **Keine neue Format-Version,** weil sich der Klang nicht ändert (Regel aus Abschnitt 5, wie bei `layout`). Ein Patch ohne die Felder wird Byte für Byte wie bisher geschrieben. Ein älteres Programm ignoriert sie mit `SQN-F015`; dort gehen die Angaben beim Speichern verloren.
+* **Geschrieben** wird `dice` erst nach einem Wurf, `locks` nur mit Inhalt; leere Listen fehlen. Die Sperre eines inzwischen gelöschten Slots wird nicht geschrieben.
+* **Prüfung beim Laden:** falscher Typ `SQN-F013`, fehlendes Pflichtfeld in `dice` `SQN-F012`, unbekannter Typ oder Modus, ungültiger Seed, Slot-`id`, die es nicht gibt, doppelter Eintrag oder `k65`: `SQN-F014`. Zusatzfelder `SQN-F015`.
 
 ## 7. Laden ist Eingabe von außen
 

@@ -582,6 +582,14 @@ inline Document randomDocument(Rng& r, Gen& gen) {
         if (si.integer) v = std::floor(v + 0.5);
         d.settings[static_cast<size_t>(i)] = std::clamp(v, si.min, si.max);
     }
+    if (r.chance(40))
+        d.dice = {true, 1 + static_cast<int>(r.below(3)), static_cast<DiceType>(1 + r.below(4)), r.next() & kDiceSeedMask, r.chance(50) ? DiceMode::New : DiceMode::Mutate,
+                  static_cast<int>(r.below(101)), static_cast<int>(r.below(101))};
+    for (const SlotDoc& sd : d.slots)
+        if (r.chance(15)) d.locks.slots.push_back(sd.id);
+    std::sort(d.locks.slots.begin(), d.locks.slots.end());
+    for (int k = 0; k < kNumKnobs; ++k)
+        if (r.chance(4)) d.locks.knobs.push_back(k);
     int knob = 0;
     for (const SlotDoc& sd : d.slots) {
         const auto scan = scanFormula(sd.formula);

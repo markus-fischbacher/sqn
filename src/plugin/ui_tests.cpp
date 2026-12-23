@@ -7955,6 +7955,51 @@ static void libraryTests()
     const auto blocksDir = ui::blocksFolder();
     blocksDir.deleteRecursively();
 
+    // ---- every built-in sound and block is listed, and its help opens from the library; no candidate is in the plugin
+    {
+        LibraryRig rig (nullptr);
+        auto& ed = *rig.ed;
+        auto* lib = rig.open();
+        CHECK (lib != nullptr);
+        if (lib == nullptr)
+            return;
+        CHECK (countRows (*lib, Kind::Sound) == (int) sqn::embeddedSoundIds().size() && sqn::embeddedSoundIds().size() == 22);
+        int pages = 0;
+        for (int i = 0; i < lib->rowCount(); ++i)
+        {
+            const auto info = lib->rowInfo (i);
+            if (info.kind != Kind::Block && info.kind != Kind::Sound)
+                continue;
+            auto* button = lib->helpButton (i);
+            // every block has a page; of the whole sounds the science pack has one, the start templates do not
+            CHECK ((button != nullptr) == (info.kind == Kind::Block || sqn::findTemplate (info.id) == nullptr));
+            if (button == nullptr)
+                continue;
+            ++pages;
+            press (button);
+            auto* help = ed.helpPanel();
+            CHECK (help != nullptr && help->currentFile() == info.help && ed.libraryPanel() == lib);
+            ed.closeHelp();
+        }
+        CHECK (pages == (int) sqn::BlockLibrary::builtin().blocks().size() + 12);
+        CHECK (ed.openHelpPage ("blocks/index.md") && ed.openHelpPage ("sounds/index.md") && ed.openHelpPage ("blocks/fmbell.md"));
+        ed.closeHelp();
+        int embedded = 0;
+        for (int i = 0; i < sqn_help::kPageCount; ++i)
+        {
+            const std::string file = sqn_help::kPages[i].file;
+            if (file.rfind ("blocks/", 0) != 0 && file.rfind ("sounds/", 0) != 0)
+                continue;
+            ++embedded;
+            const auto id = file.substr (7, file.size() - 10);
+            CHECK (id == "index" || (file[0] == 'b' ? sqn::BlockLibrary::builtin().get (id) != nullptr : sqn::findSound (id) != nullptr));
+        }
+        CHECK (embedded == 2 * ((int) sqn::BlockLibrary::builtin().blocks().size() + 1 + 12 + 1));
+        CHECK (! ed.openHelpPage ("blocks/snare.md") && ! ed.openHelpPage ("block/snare.md") && ! ed.openHelpPage ("sounds/noise-hat.md"));
+        ed.closeLibrary();
+    }
+    blocksDir.deleteRecursively();
+
     // ---- entry points, the list, the role filter, insert and load with one undo step
     {
         const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
@@ -7969,7 +8014,7 @@ static void libraryTests()
         if (lib == nullptr)
             return;
         CHECK (blocksDir.getChildFile ("README.txt").existsAsFile());
-        CHECK (countRows (*lib, Kind::Block) == 3 && countRows (*lib, Kind::Sound) == (int) sqn::builtinSounds().size() && countRows (*lib, Kind::Note) == 0);
+        CHECK (countRows (*lib, Kind::Block) == (int) sqn::BlockLibrary::builtin().blocks().size() && countRows (*lib, Kind::Sound) == (int) sqn::builtinSounds().size() && countRows (*lib, Kind::Note) == 0);
         CHECK (ed.slotViewport().getBounds().getCentre().getDistanceFrom (lib->getBounds().getCentre()) < 4);  // it takes the slot column
         const int heart = lib->findRow ("heartbeat"), soft = lib->findRow ("softclip"), siren = lib->findRow ("siren");
         CHECK (heart >= 0 && soft >= 0 && siren >= 0);
@@ -8080,7 +8125,7 @@ static void libraryTests()
                 const auto page = ed.referenceChoiceFile (id);
                 CHECK (ed.showHelpPage (page) && ed.helpPanel()->warningCount() == 0);
             }
-        CHECK (blocks == 3);
+        CHECK (blocks == (int) sqn::BlockLibrary::builtin().blocks().size());
     }
 
     // ---- "Anhören": a second engine, the patch and the host stay as they are
@@ -8186,7 +8231,7 @@ static void libraryTests()
         const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
         LibraryRig rig (&d);
         auto* lib = rig.open();
-        CHECK (countRows (*lib, Kind::Block) == 4 && countRows (*lib, Kind::Note) == 2);
+        CHECK (countRows (*lib, Kind::Block) == (int) sqn::BlockLibrary::builtin().blocks().size() + 1 && countRows (*lib, Kind::Note) == 2);
         CHECK (lib->findRow ("ownpulse") >= 0);
         int note = -1;
         for (int i = 0; i < lib->rowCount(); ++i)
@@ -8224,7 +8269,7 @@ static void libraryTests()
         for (int i = 0; i < 300; ++i)
             blocksDir.getChildFile ("m-" + juce::String (i).paddedLeft ('0', 3) + ".sqnblock").replaceWithText (libUserBlock ("many" + std::to_string (i), 1));
         lib = rig.open();
-        CHECK (countRows (*lib, Kind::Block) == 3 + sqn::kMaxBlockFiles - 2);  // 256 files read, two of them unusable
+        CHECK (countRows (*lib, Kind::Block) == (int) sqn::BlockLibrary::builtin().blocks().size() + sqn::kMaxBlockFiles - 2);  // 256 files read, two of them unusable
         rig.ed->setSize (800, 500);
         rig.ed->refreshNow();
         CHECK (lib->listViewport().getViewedComponent()->getHeight() > lib->listViewport().getHeight());  // it scrolls

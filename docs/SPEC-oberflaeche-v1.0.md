@@ -219,13 +219,14 @@ Warp-Morph, Canvas-Auto-Layout, Knoten auf Kabel ziehen, Theme-Editor in der App
 | Platz | Sie liegt über der Slot-Spalte (links), die rechte Spalte bleibt. „Schließen“ oder Esc schließt sie |
 | Oben | „Für Slot“ (vorgewählt: der Slot, dessen Formel zuletzt bearbeitet wurde, sonst der erste) und die Kategorie |
 | Liste | Nach Kategorie, erst Bausteine, dann ganze Klänge. Je Zeile Name, Art, ein Satz (bricht um), „Anhören“ und „Einsetzen“ bzw. „Laden“. Ein Klick auf die Zeile setzt auch ein. Passt ein Baustein nicht zur Rolle, ist er ausgegraut und die Zeile sagt warum |
+| Hilfe je Zeile | „?“ öffnet die Hilfeseite des Bausteins oder ganzen Klangs; die Start-Vorlagen haben keine. Bei eingebauten Bausteinen steht die Formel unter dem geschriebenen Text |
 | Einsetzen | Die Bibliothek schließt sich, die Statuszeile nennt Baustein und Slot; ein Schritt mit Rückgängig. Fehlen Regler oder passt etwas anderes nicht, bleibt sie offen und zeigt die Meldung mit ID |
 | Andere Version im Patch | Frage in der Bibliothek: „Alle Aufrufe im Patch auf die neue Version umstellen?“ |
 | Anhören | Eine eigene zweite Engine spielt eine Note obendrauf; Patch, Rückgängig, Host-Parameter und laufende Noten bleiben unberührt. Endet von selbst, beim zweiten Klick, mit Panik, beim Schließen. Nicht in der Aufnahme der App und nicht beim Offline-Bounce |
 | Neuere Version | Zusätzliche Zeile unten im Slot: „Neue Version von „…“ in der Bibliothek“ mit „Aktualisieren“ |
 | SQN-P044 | Gelbes Warnzeichen am Slot, Meldung mit „Hilfe“ in der Zeile unter der Formel |
 | Eigener Ordner | `Blocks/` neben `Themes/`, gelesen beim Öffnen; „Ordner öffnen“ unten; unbrauchbare Dateien stehen am Ende der Liste unter „Hinweise“ |
-| Hilfe | Vervollständigung, Tooltip in der Formel, F1 und „Referenz > Bausteine“ werden aus den Baustein-Dateien erzeugt |
+| Hilfe | Vervollständigung, Tooltip in der Formel, F1 und „Referenz > Bausteine“ werden aus den Baustein-Dateien erzeugt, die eingebauten Seiten zusätzlich aus `blocks/help.json` |
 
 ## Entscheidungen (Maxx, 20.12.2026)
 

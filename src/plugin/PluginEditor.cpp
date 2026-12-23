@@ -1285,6 +1285,19 @@ const sqn::BlockDef* blockOfPage (const sqn::BlockLibrary& lib, const std::strin
 }
 }
 
+namespace
+{
+// The embedded page `file` in the UI language, or null.
+const char* helpText (const std::string& file)
+{
+    const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
+    for (int i = 0; i < sqn_help::kPageCount; ++i)
+        if (file == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
+            return sqn_help::kPages[i].text;
+    return nullptr;
+}
+}
+
 bool SqnEditor::openHelpPage (const std::string& file)
 {
     if (! hasHelpPage (file) && blockOfPage (proc.blockLibrary(), file) == nullptr)
@@ -1294,18 +1307,26 @@ bool SqnEditor::openHelpPage (const std::string& file)
         helpOverlay = std::make_unique<ui::HelpPanel> (
             [this] (const std::string& f, std::string& md)
             {
-                if (const auto* b = blockOfPage (proc.blockLibrary(), f))
-                {
-                    md = ui::blockHelpMarkdown (*b, ui::lang()).toStdString();
-                    return true;
-                }
-                const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
-                for (int i = 0; i < sqn_help::kPageCount; ++i)
-                    if (f == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
+                // A block is "block/<id>.md" (F1, reference menu, library) or, from the block index, "blocks/<id>.md". A built-in
+                // one shows its written page with the formula below, the person's own a page made from the file.
+                const auto slash = f.find ('/');
+                const auto folder = f.substr (0, slash);
+                if ((folder == "block" || folder == "blocks") && f != "blocks/index.md" && slash != std::string::npos)
+                    if (const auto* b = blockOfPage (proc.blockLibrary(), "block/" + f.substr (slash + 1)))
                     {
-                        md = sqn_help::kPages[i].text;
+                        const auto* shipped = sqn::BlockLibrary::builtin().get (b->id);
+                        const auto* page = shipped != nullptr && shipped->version == b->version && shipped->formula == b->formula
+                                               ? helpText ("blocks/" + b->id + ".md")
+                                               : nullptr;
+                        md = page != nullptr ? std::string (page) + "\n" + ui::blockFormulaMarkdown (*b).toStdString()
+                                             : ui::blockHelpMarkdown (*b, ui::lang()).toStdString();
                         return true;
                     }
+                if (const auto* page = helpText (f))
+                {
+                    md = page;
+                    return true;
+                }
                 return false;
             },
             [safe = juce::Component::SafePointer<SqnEditor> (this)]
@@ -1343,6 +1364,7 @@ void SqnEditor::openLibrary()
         a.message = [this] (const juce::String& t) { showMessage (t); };
         a.statusMessage = [this] (const juce::String& t, const sqn::Diagnostic* d) { showStatusMessage (t, d); };
         a.showHelp = [this] (const sqn::Diagnostic& d) { showHelp (d); };
+        a.openPage = [this] (const std::string& file) { return openHelpPage (file); };
         a.done = [this, safe] (sqn::SlotId slot, const juce::String& text)
         {
             refreshNow();
@@ -1428,11 +1450,7 @@ bool SqnEditor::hasHelpPage (const std::string& file)
 {
     if (file.rfind ("block/", 0) == 0)  // the built-in ones; openHelpPage also knows the person's
         return blockOfPage (sqn::BlockLibrary::builtin(), file) != nullptr;
-    const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
-    for (int i = 0; i < sqn_help::kPageCount; ++i)
-        if (file == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
-            return true;
-    return false;
+    return helpText (file) != nullptr;
 }
 
 void SqnEditor::referenceMenu()

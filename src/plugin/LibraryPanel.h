@@ -12,6 +12,7 @@
 namespace ui
 {
 // The help page of a block, made from its definition (one source: the block file).
+juce::String blockFormulaMarkdown (const sqn::BlockDef&);  // formula, version and author: below a written page
 juce::String blockHelpMarkdown (const sqn::BlockDef&, sqn::Lang);
 // Name of a library category in the UI language.
 juce::String categoryName (sqn::BlockCategory);
@@ -26,6 +27,7 @@ public:
         std::function<void (const juce::String&)> message;
         std::function<void (const juce::String&, const sqn::Diagnostic*)> statusMessage;
         std::function<void (const sqn::Diagnostic&)> showHelp;
+        std::function<bool (const std::string&)> openPage;  // a help page of the plugin (block or whole sound)
         // A block went into this slot, or (0) a whole sound was loaded: the editor closes the library and shows `message`.
         std::function<void (sqn::SlotId, const juce::String& message)> done;
     };
@@ -43,12 +45,14 @@ public:
         Kind kind = Kind::Header;
         std::string id;
         juce::String name, detail, reason;  // reason: why the row is greyed ("" = it can be used)
+        std::string help;                   // the help page of a block or sound ("" = none)
     };
     int rowCount() const;
     RowInfo rowInfo (int) const;
     int findRow (const std::string& id) const;  // -1 if not shown
     juce::Button* useButton (int row);          // "Einsetzen" / "Laden"; null for headers and notes
     juce::Button* listenButton (int row);
+    juce::Button* helpButton (int row);         // "?"; null where there is no page
     bool clickRow (int row);                    // a click on the row itself
     juce::Rectangle<int> rowBounds (int row) const;
     juce::ComboBox& targetBox() { return target; }

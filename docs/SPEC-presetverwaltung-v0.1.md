@@ -31,6 +31,8 @@ Die Regel für Dich: **Zum Spielen in den Preset-Browser, zum Bauen und Lernen i
 
 **Tooltip und Kategorie eines ganzen Klangs** (diese Frage gibt `SPEC-bausteine`, Abschnitt 1, hierher): Bausteine brauchen den Tooltip in Deutsch und Englisch, ein Patch hat aber nur eine englische Beschreibung. Deshalb steht neben den Patches **eine** Begleitdatei `presets/templates/sounds.json` **(entschieden V2)** mit je Eintrag: `id` (Dateiname ohne Endung), `name` (de, en), `tooltip` (de, en, höchstens 80 Zeichen), `category` (ein Wert aus der Baustein-Liste `template`, `chaos`, `physics`, `sequence`, `rhythm`, `fractal`). Das Patch-Format bleibt unverändert. Die Texte der Vorlagen ziehen von `texts.json` dorthin, damit es eine Quelle bleibt. Ein Test verlangt für jeden ganzen Klang einen vollständigen Eintrag und eine Referenz-Wiedergabe. Die Bibliothek liest die Rollen aus den Slots des Patches.
 
+**So gebaut (23.12.2026):** `sounds.json` ist die einzige Quelle für Name, Tooltip und Kategorie, auch für die Hilfeseiten. Ganze Klänge, die keine Start-Vorlagen sind, stehen in `SQN_LIBRARY_SOUNDS` (`core/CMakeLists.txt`) und sind nur in der Bibliothek; die Start-Auswahl bleibt. Je Eintrag sind zwei Angaben für „Anhören“ möglich: `note` (MIDI-Nummer, sonst 36) und `seconds` (gehaltene Dauer, sonst 2). Kandidaten haben ihre eigene Datei `presets/templates/draft/sounds.json`; aus den `draft/`-Ordnern kommt nichts ins Plugin.
+
 Eigene ganze Klänge gibt es in Version 1 nicht: Was Du selbst speicherst, ist ein Preset.
 
 ## 3. Kategorien und Tags

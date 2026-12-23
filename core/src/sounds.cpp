@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "sqn/json.h"
+#include "sqn/patch_file.h"
 #include "sqn/ui_logic.h"
 
 namespace sqn {
@@ -15,6 +16,31 @@ using Type = Value::Type;
 const char* const kSoundsJson =
 #include "sounds_json.inc"
     ;
+
+struct SoundFile {
+    const char* id;
+    const char* bytes;
+};
+const SoundFile kSoundFiles[] = {
+#include "library_sounds.inc"
+};
+
+const std::vector<BuiltinTemplate>& librarySounds() {
+    static const std::vector<BuiltinTemplate> list = [] {
+        std::vector<BuiltinTemplate> v;
+        for (const SoundFile& f : kSoundFiles) v.push_back({f.id, parsePatch(f.bytes).doc});  // checked by sqn_blocks_tests
+        return v;
+    }();
+    return list;
+}
+
+// A start template or an embedded library sound.
+const BuiltinTemplate* findPatch(std::string_view id) {
+    if (const BuiltinTemplate* t = findTemplate(id)) return t;
+    for (const BuiltinTemplate& t : librarySounds())
+        if (id == t.id) return &t;
+    return nullptr;
+}
 
 constexpr const char* kCategoryKeys[] = {"template", "chaos", "physics", "sequence", "rhythm", "fractal"};
 
@@ -48,12 +74,14 @@ std::vector<Sound> parseSounds(std::string_view bytes, std::vector<std::string>*
         if (category && category->type == Type::String)
             for (int k = 0; k < 6; ++k)
                 if (category->text == kCategoryKeys[k]) c = k;
-        const BuiltinTemplate* t = id && id->type == Type::String ? findTemplate(id->text) : nullptr;
+        const BuiltinTemplate* t = id && id->type == Type::String ? findPatch(id->text) : nullptr;
         if (!t || c < 0 || !text(v.find("name"), kMaxBlockNameChars, s.name) || !text(v.find("tooltip"), kMaxSoundTooltipChars, s.tooltip)) {
             if (skipped) skipped->push_back(id && id->type == Type::String ? id->text : "#" + std::to_string(i));
             continue;
         }
         s.id = t->id;
+        if (const Value* n = v.find("note"); n && n->type == Type::Number) s.previewNote = static_cast<int>(std::clamp(n->asDouble(), 0.0, 127.0));
+        if (const Value* n = v.find("seconds"); n && n->type == Type::Number) s.previewSeconds = std::clamp(n->asDouble(), 0.1, 10.0);
         s.category = static_cast<BlockCategory>(c);
         s.doc = t->doc;
         for (const SlotDoc& slot : s.doc.slots) s.roles = static_cast<uint8_t>(s.roles | (1u << static_cast<int>(slot.role)));
@@ -65,6 +93,14 @@ std::vector<Sound> parseSounds(std::string_view bytes, std::vector<std::string>*
 const std::vector<Sound>& builtinSounds() {
     static const std::vector<Sound> sounds = parseSounds(kSoundsJson);
     return sounds;
+}
+
+std::vector<std::string> embeddedSoundIds() {
+    std::vector<std::string> ids;
+    for (const BuiltinTemplate& t : builtinTemplates())
+        if (std::string_view(t.id) != "empty") ids.emplace_back(t.id);
+    for (const BuiltinTemplate& t : librarySounds()) ids.emplace_back(t.id);
+    return ids;
 }
 
 const Sound* findSound(std::string_view id) {

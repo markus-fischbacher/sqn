@@ -694,9 +694,21 @@ Document archiveDoc() {
 // Library in the UI (package 4): whole sounds and their companion file, completion and help for blocks, "Aktualisieren".
 void testSounds() {
     const std::vector<Sound>& sounds = builtinSounds();
-    CHECK(sounds.size() == builtinTemplates().size() - 1);  // every template except "empty" has a complete entry
-    for (const BuiltinTemplate& t : builtinTemplates())
-        CHECK((findSound(t.id) != nullptr) == (std::string(t.id) != "empty"));
+    // Every entry of the companion file loads, and every embedded sound has one.
+    std::ifstream file(std::filesystem::path(SQN_REPO_ROOT) / "presets" / "templates" / "sounds.json", std::ios::binary);
+    const std::string companion{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    std::vector<std::string> missing;
+    CHECK(parseSounds(companion, &missing).size() == sounds.size() && missing.empty());
+    CHECK(embeddedSoundIds().size() == sounds.size() && sounds.size() == builtinTemplates().size() - 1 + 12);
+    for (const std::string& id : embeddedSoundIds()) CHECK(findSound(id) != nullptr);
+    CHECK(findSound("empty") == nullptr);
+    // No candidate (presets/templates/draft, blocks/draft) is embedded.
+    for (const char* dir : {"presets/templates/draft", "blocks/draft"})
+        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(SQN_REPO_ROOT) / dir)) {
+            const std::string id = e.path().stem().string();
+            if (e.path().extension() == ".sqnpatch") CHECK(findSound(id) == nullptr);
+            if (e.path().extension() == ".sqnblock") CHECK(BlockLibrary::builtin().get(id) == nullptr);
+        }
     for (const Sound& s : sounds) {
         CHECK(s.roles != 0);
         CHECK(!s.name.de.empty() && !s.name.en.empty() && !s.tooltip.de.empty() && !s.tooltip.en.empty());

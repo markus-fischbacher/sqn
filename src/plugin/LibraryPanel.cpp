@@ -3,6 +3,7 @@
 #include <cctype>
 #include <iterator>
 
+#include "HelpPages.h"
 #include "SlotPanel.h"
 
 namespace ui
@@ -82,6 +83,13 @@ juce::String blockHelpMarkdown (const sqn::BlockDef& b, sqn::Lang l)
         md << "\n";
     }
     md << "\n## " << tr (Text::lib_help_roles) << "\n\n" << rolesText (b.roles) << "\n\n";
+    md << blockFormulaMarkdown (b);
+    return md;
+}
+
+juce::String blockFormulaMarkdown (const sqn::BlockDef& b)
+{
+    juce::String md;
     md << "## " << tr (Text::lib_help_formula) << "\n\n```\n" << utf8 (b.formula) << "\n```\n\n";
     md << tr (Text::lib_help_version, { { "version", juce::String (b.version) }, { "author", escaped (b.author) } }) << "\n";
     return md;
@@ -105,6 +113,14 @@ public:
             addAndMakeVisible (listenBtn);
             addAndMakeVisible (useBtn);
             setTooltip (info.detail);
+            if (! info.help.empty())
+            {
+                helpBtn.setButtonText ("?");
+                helpBtn.setTooltip (tr (Text::common_help));
+                helpBtn.setTitle (tr (Text::common_help) + ": " + info.name);
+                helpBtn.onClick = [this] { if (owner.actions.openPage) owner.actions.openPage (info.help); };
+                addAndMakeVisible (helpBtn);
+            }
         }
         if (info.kind == RowInfo::Kind::Note)
         {
@@ -179,7 +195,7 @@ public:
         g.fillRect (6, getHeight() - 1, getWidth() - 12, 1);
     }
 
-    int buttonsWidth() const { return 76 + 4 + 84; }
+    int buttonsWidth() const { return 76 + 4 + 84 + (info.help.empty() ? 0 : 28 + 4); }
 
     void resized() override
     {
@@ -193,6 +209,9 @@ public:
         useBtn.setBounds (top.removeFromRight (84));
         top.removeFromRight (4);
         listenBtn.setBounds (top.removeFromRight (76));
+        top.removeFromRight (4);
+        if (! info.help.empty())
+            helpBtn.setBounds (top.removeFromRight (28));
     }
 
     void mouseEnter (const juce::MouseEvent&) override { repaint(); }
@@ -225,6 +244,7 @@ public:
     juce::String kindText;
     sqn::Diagnostic note;
     juce::TextButton listenBtn, useBtn;
+    juce::TextButton helpBtn;
 
 private:
     LibraryPanel& owner;
@@ -366,6 +386,17 @@ void LibraryPanel::refresh()
     updateRows();
 }
 
+namespace
+{
+bool hasSoundPage (const std::string& file)
+{
+    for (int i = 0; i < sqn_help::kPageCount; ++i)
+        if (file == sqn_help::kPages[i].file)
+            return true;
+    return false;
+}
+}
+
 void LibraryPanel::rebuild()
 {
     const auto& lib = proc.blockLibrary();
@@ -395,12 +426,13 @@ void LibraryPanel::rebuild()
         add ({ RowInfo::Kind::Header, {}, categoryName (cat), {}, {} });
         for (const auto& b : blocks)
         {
-            auto& row = add ({ RowInfo::Kind::Block, b.id, utf8 (b.name.in (l)), utf8 (b.tooltip.in (l)), {} });
+            auto& row = add ({ RowInfo::Kind::Block, b.id, utf8 (b.name.in (l)), utf8 (b.tooltip.in (l)), {}, "block/" + b.id + ".md" });
             row.kindText = tr (b.builtin ? Text::lib_kind_block : Text::lib_kind_block_user);
         }
         for (const auto* s : sounds)
         {
-            auto& row = add ({ RowInfo::Kind::Sound, s->id, utf8 (s->name.in (l)), utf8 (s->tooltip.in (l)), {} });
+            const auto page = "sounds/" + s->id + ".md";  // the start templates have none
+            auto& row = add ({ RowInfo::Kind::Sound, s->id, utf8 (s->name.in (l)), utf8 (s->tooltip.in (l)), {}, hasSoundPage (page) ? page : std::string() });
             row.kindText = tr (Text::lib_kind_sound);
         }
     }
@@ -523,6 +555,7 @@ int LibraryPanel::findRow (const std::string& id) const
     return -1;
 }
 juce::Button* LibraryPanel::useButton (int i) { return i >= 0 && i < rows.size() && rows[i]->useBtn.getParentComponent() != nullptr ? &rows[i]->useBtn : nullptr; }
+juce::Button* LibraryPanel::helpButton (int i) { return i >= 0 && i < rows.size() && rows[i]->helpBtn.getParentComponent() != nullptr ? &rows[i]->helpBtn : nullptr; }
 juce::Button* LibraryPanel::listenButton (int i) { return i >= 0 && i < rows.size() && rows[i]->listenBtn.getParentComponent() != nullptr ? &rows[i]->listenBtn : nullptr; }
 juce::Rectangle<int> LibraryPanel::rowBounds (int i) const { return i >= 0 && i < rows.size() ? rows[i]->getBounds() : juce::Rectangle<int>(); }
 bool LibraryPanel::clickRow (int i) { return i >= 0 && i < rows.size() && rows[i]->click(); }
@@ -616,8 +649,8 @@ void LibraryPanel::listen (const std::string& id, bool sound)
         if (const auto* s = sqn::findSound (id))
         {
             name = utf8 (s->name.in (lang()));
-            seconds = sqn::kSoundPreviewSeconds;
-            started = proc.startPreview (s->doc, sqn::kSoundPreviewNote, seconds);
+            seconds = s->previewSeconds;
+            started = proc.startPreview (s->doc, s->previewNote, seconds);
         }
     }
     else if (const auto* b = proc.blockLibrary().get (id))

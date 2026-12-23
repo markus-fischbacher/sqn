@@ -5,6 +5,7 @@
 #include <string>
 
 #include "fuzz_common.h"
+#include "sqn/dice.h"
 #include "sqn/patch_file.h"
 #include "sqn/patches.h"
 
@@ -85,6 +86,12 @@ int writeCorpus(const std::string& dir) {
             std::fclose(f);
         }
     };
+    {  // the dice fields
+        Document d = fromPatchDef(referencePatches().front());
+        d.dice = {true, 1, DiceType::Bass, 12345, DiceMode::New, 50, 30};
+        d.locks = {{d.slots.front().id}, {0, 63}};
+        write(std::string(1, static_cast<char>(0xC0)) + serializePatch(d));
+    }
     for (const std::string& s : seedFormulas()) write(std::string(1, static_cast<char>(7 << 3)) + s);  // Osc, slot 8
     for (const PatchDef& p : referencePatches()) {
         std::string bytes(1, static_cast<char>(0x80));
@@ -278,6 +285,44 @@ int main(int argc, char** argv) {
             for (char& c : g) c = static_cast<char>(r.chance(75) ? static_cast<uint32_t>(kJson[r.below(sizeof kJson - 1)]) : r.below(256));
             checkPatchFile(rep, st, r, g, false);
         }
+    }
+    // 6f. The dice on any valid document (hand-built formulas, odd locks, a `dice` field of anything): it must not crash,
+    // and every result must be a valid document that survives save -> load.
+    {
+        const std::atomic<uint64_t> job{0};
+        uint64_t thrown = 0, refused = 0;
+        for (int i = 0, n = budget(1500); i < n; ++i) {
+            Document d = randomDocument(r, gen);
+            if (i % 2) {  // and on top of a throw, so that recipe formulas meet random locks
+                DiceRequest first;
+                first.type = static_cast<DiceType>(1 + r.below(4));
+                first.seed = r.next();
+                const DiceResult made = roll(Document{}, first, job);
+                if (made.ok) {
+                    DiceLocks l = d.locks;
+                    d = made.doc;
+                    for (uint32_t id : l.slots)
+                        if (d.slotIndex(id) >= 0) d.locks.slots.push_back(id);
+                    d.locks.knobs = l.knobs;
+                }
+            }
+            if (!validateDocument(d).empty()) continue;
+            DiceRequest q;
+            q.type = static_cast<DiceType>(1 + r.below(4));
+            q.mode = r.chance(50) ? DiceMode::New : DiceMode::Mutate;
+            q.seed = r.next();
+            q.strength = static_cast<int>(r.below(101));
+            const DiceResult res = roll(d, q, job);
+            if (!res.ok) {
+                ++refused;
+                if (res.error.code.rfind("SQN-D", 0) != 0) fail(rep, "dice: refused without a dice error", serializePatch(d));
+                continue;
+            }
+            ++thrown;
+            if (!validateDocument(res.doc).empty()) fail(rep, "dice: invalid result", serializePatch(d));
+            checkPatchFile(rep, st, r, serializePatch(res.doc), false);
+        }
+        std::printf("  dice: %llu throws, %llu refused\n", static_cast<unsigned long long>(thrown), static_cast<unsigned long long>(refused));
     }
     std::printf("  patch files: %llu loaded or rejected, %llu accepted, %llu random documents round-tripped\n", static_cast<unsigned long long>(st.files),
                 static_cast<unsigned long long>(st.filesOk), static_cast<unsigned long long>(st.roundTrips));

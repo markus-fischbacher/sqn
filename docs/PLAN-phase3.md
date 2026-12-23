@@ -80,6 +80,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Eigener Zufallsgenerator mit Seed. **Mutieren:** Reglerwerte und passende Bausteine ändern, Stärke steuert wie weit. **Neu würfeln:** Rezept je Instrumenttyp (ein Kick bekommt immer Pitch-Drop und Ausklang, ein Bass bleibt tief). Sperren für Slots und Regler. Ergebnis ist ein `SetPatch`.
 - **Ergebnis:** Würfeln ohne Oberfläche, wiederholbar.
 - **Test:** Gleicher Seed, gleicher Ausgangspatch, gleiche Einstellungen: byte-gleicher Patch. Gesperrtes bleibt unverändert. Jeder Wurf besteht die Dokumentprüfung.
+- **Stand 23.12.2026:** im Kern gebaut (Generator, vier Rezepte, Mutieren, Sperren, Patch-Felder, Schnittstelle für das Netz); Netz (Paket 7) und Oberfläche (Paket 8) folgen. Hörbeispiele: `cmake --build build/coreonly --target hoermappe_wuerfel`.
 
 ### 7. Sicherheitsnetz
 

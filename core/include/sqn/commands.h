@@ -74,6 +74,11 @@ struct SetXy { XyDoc xy; };
 // step. Never recompiles: the position has no effect on the sound.
 struct SetNodePos { CanvasKind kind = CanvasKind::Slot; uint32_t id = 0; float x = 0.0f, y = 0.0f; bool clear = false; };
 
+// The dice (SPEC-wuerfel 12): the locks of the user, and what the last throw was built from. Neither recompiles. The
+// throw itself is a SetPatch (dice.h diceCommand).
+struct SetDiceLocks { DiceLocks locks; };  // sorted and made unique by the command
+struct SetDiceInfo { DiceInfo info; };
+
 // Replaces slots and bindings as a whole. This is the inverse of every slot-structure command, and it is also a
 // valid command for a UI that rebuilds the row (checked like everything else).
 struct ReplaceSlots { std::vector<SlotDoc> slots; std::vector<ConstBinding> bindings; };
@@ -90,7 +95,7 @@ struct Command;
 struct Batch { std::shared_ptr<const std::vector<Command>> items; };
 
 struct Command {
-    using Variant = std::variant<SetPatchName, SetSetting, AddSlot, RemoveSlot, MoveSlot, SetFormula, SetRole,
+    using Variant = std::variant<SetPatchName, SetSetting, AddSlot, RemoveSlot, MoveSlot, SetFormula, SetRole, SetDiceLocks, SetDiceInfo,
                                  SetSlotOption, SetSlotName, SetParam, SetParamDefault, RenameParam, ResetParam,
                                  SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro, SetNodePos, BindEffectMacro, UnbindEffectMacro, SetBlocks>;
     Variant v;
@@ -129,7 +134,8 @@ enum ChangeMask : uint32_t {
     ChangeNodes = 256,  // a morph node or the pad as a whole (recompile)
     ChangeEffects = 512,  // an effect setting (chorus, delay, reverb): values only, like knobs: no recompile
     ChangeLayout = 1024, // a canvas node position (no recompile, no effect on the sound)
-    ChangeAll = 2047,  // (ChangeBindings also covers macro bindings)
+    ChangeDice = 2048,   // dice locks or dice info (no recompile, no effect on the sound)
+    ChangeAll = 4095,  // (ChangeBindings also covers macro bindings)
 };
 uint32_t changeMask(const Command& cmd);
 

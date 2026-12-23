@@ -59,6 +59,9 @@ Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in ein
 | [saw](saw.md) | Sägezahn: 0 bei 0, steigt bis kurz vor 0.5 auf +1, springt auf −1. |
 | [sqr](sqr.md) | Rechteck: +1 solange frac(x) kleiner als die Breite ist, sonst −1. |
 | [wrapdist](wrapdist.md) | Kreisabstand von x zu c, immer von −0.5 bis 0.5. |
+| [blsaw](blsaw.md) | Sägezahn ohne Aliasing: wie saw, aber nur mit den Obertönen, die Platz haben. |
+| [blsqr](blsqr.md) | Rechteck und Puls ohne Aliasing, breite (0 bis 1) ist der Anteil oben. |
+| [bltri](bltri.md) | Dreieck ohne Aliasing, weich und hohl. |
 
 ## Kurven
 

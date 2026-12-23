@@ -111,3 +111,8 @@ Every message from the parser, checker, command layer and patch file, theme load
 | [SQN-B006](SQN-B006.md) | Formula inside the block has an error |
 | [SQN-B007](SQN-B007.md) | Unknown field in the block |
 | [SQN-B008](SQN-B008.md) | Tooltip missing or too long |
+| [SQN-D001](SQN-D001.md) | No usable throw |
+| [SQN-D002](SQN-D002.md) | No room beside the locks |
+| [SQN-D003](SQN-D003.md) | Nothing to mutate |
+| [SQN-D004](SQN-D004.md) | Invalid seed |
+| [SQN-D005](SQN-D005.md) | Seed from another dice version |

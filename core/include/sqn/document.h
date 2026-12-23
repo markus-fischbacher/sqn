@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "dice_doc.h"
 #include "effects.h"
 #include "engine.h"
 
@@ -206,6 +207,9 @@ struct Document {
     // control formulas of morph nodes with id 0x100 + node number. As long as no other formula uses such a name, the names
     // stay unknown in this patch (SPEC v2 section 9, L13). Not saved: a version 1 file says it by its version number.
     std::vector<std::pair<uint32_t, std::string>> version1Formulas;
+    // The dice (dice.h): what the last throw was built from, and the user's locks. No effect on the sound.
+    DiceInfo dice;
+    DiceLocks locks;
     // Allocation counters. They only grow, so ids are never reused. They are bookkeeping, not content:
     // operator== ignores them.
     SlotId nextSlotId = 1;

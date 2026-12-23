@@ -111,3 +111,8 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader und B
 | [SQN-B006](SQN-B006.md) | Formel im Baustein fehlerhaft |
 | [SQN-B007](SQN-B007.md) | Unbekanntes Feld im Baustein |
 | [SQN-B008](SQN-B008.md) | Tooltip fehlt oder ist zu lang |
+| [SQN-D001](SQN-D001.md) | Kein brauchbarer Wurf |
+| [SQN-D002](SQN-D002.md) | Kein Platz neben den Sperren |
+| [SQN-D003](SQN-D003.md) | Nichts zu mutieren |
+| [SQN-D004](SQN-D004.md) | Seed ungültig |
+| [SQN-D005](SQN-D005.md) | Seed aus anderer Würfel-Version |

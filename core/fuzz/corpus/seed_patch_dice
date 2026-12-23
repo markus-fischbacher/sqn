@@ -1,0 +1,6 @@
+À{"format": "sqn-patch", "formatVersion": 1, "languageVersion": 1, "name": "Bass 7K3M-9QXD",
+  "slots": [{"id": 1, "role": "amp", "formula": "min(t * k5, 1) * (gate + (1 - gate) * exp(-t_off * k6))"}, {"id": 2, "role": "osc", "formula": "0.6 * sqr(ph, k10) + 0.4 * sin(tau * ph)"}],
+  "knobs": {"k5": {"value": 200.0, "min": 100.0, "max": 500.0}, "k6": {"value": 20.0, "min": 15.0, "max": 40.0}, "k10": {"value": 0.3, "min": 0.25, "max": 0.5}},
+  "dice": {"version": 1, "type": "bass", "seed": "7K3M9QXD", "mode": "new", "strengthNew": 50, "strengthMutate": 30},
+  "locks": {"slots": [2], "knobs": ["k3", "k14"]}
+}

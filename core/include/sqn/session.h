@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <deque>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -69,6 +70,9 @@ public:
     virtual ~Listener() = default;
     virtual void documentChanged(const ChangeInfo& info) = 0;
 };
+
+// True if an Amp formula can never fall after a release (warning "Amp klingt nie aus"); the dice refuses such a throw.
+bool ampCannotFall(std::string_view formula);
 
 class Session {
 public:

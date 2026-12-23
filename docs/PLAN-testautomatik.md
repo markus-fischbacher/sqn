@@ -528,41 +528,43 @@ Eine Durchsicht hat die Protokollzeilen („Erwartet“) mit den Tests vergliche
 
 **Bleibt unbewiesen:** die System-Dateidialoge selbst (auch, dass die Menüeinträge sie öffnen), Beenden und Neustart der echten App (`SqnStandaloneApp` ruft das Speichern auf), Automation durch Live selbst (Live-Skript), Aussehen und Lesbarkeit der neuen Bilder, bis Maxx sie beurteilt hat.
 
-### Bewusst zurückgestellt (Gewicht „klein“)
+### Die kleinen Lücken (23.12.2026)
 
-Wird miterledigt, wenn an der Stelle gearbeitet wird.
+Die zurückgestellten Zeilen sind abgearbeitet (Zweig `test/small-gaps`). „Belegt“ heißt: eine neue Prüfung, die bei einem eingebauten Fehler rot wird.
 
-| Zeile | Noch nicht bewiesen |
+| Zeile | Ergebnis |
 | --- | --- |
-| P2-6.8 | Der Knopf „Halten“ folgt der Leertaste (nur der Zustand dahinter geprüft). |
-| P1-1.4b | Text der Größen-Einblendung beim Ziehen wird nie gelesen. |
-| P2-10.12 | Wort „Ende“ und abgedunkelte fertige Spur: nur Werte geprüft (das Bild zu 10.19 zeigt beides jetzt, ohne Marker für 10.12). |
-| P2-10.5 | „Bleibt nach Neustart“: gespeicherter Wert wird nicht neu eingelesen. |
-| P2-8.2 | Cursor steht in der Formel des angeklickten Slots. |
-| P2-8.4 | „Klang ändert sich“ nach dem Verbinden: kein Audio. |
-| P2-8.5 | Genau ein Rückgängig bringt das gelöschte Kabel zurück. |
-| P2-8.7 | Auswahlbox „Tonhöhenquelle“ der Slot-Zeile folgt. |
-| P2-8.10 | „Leertaste halten und ziehen“ über den echten Tastaturzustand. |
-| P2-8.13 | Im Galerie-Bild ist kein Knoten gewählt (Streifen in Industrial). |
-| P2-4.10 | Folge Osc → Shaper → Amp und Ausgangstext je Rolle. |
-| P2-4.11 | Begründung für „keine“ im Note-Index-Slot. |
-| P2-4.9 | Überschriften „Eingänge“ und „Ausgang“. |
-| P2-5.2 | Auswahl per Klick statt per `setSelectedId`. |
-| P2-6.2 | Der Knopf zu den Einstellungen wird nie gedrückt. |
-| P2-6.7 | Oktav-Anzeige und Knopf „Computertastatur“. |
-| P2-6.9 | Klang folgt dem Mod-Schieber. |
-| P2-6.13 | Nach dem Löschen der Zuordnung bewegt kein CC mehr das Macro. |
-| P2-6.19 | Vorlagenwahl nach Sprachwechsel neu öffnen. |
-| P2-6.22 | Statuszeile nach Panik; Stille schon ab 40 ms. |
-| P2-7.15 | „Automation ändert den Klang nicht“ bei Effekten im Audio. |
-| P2-7.18 | Hz-Anzeige stimmt mit dem Klang; MIDI-Learn; feste Endwerte. |
-| P2-9.4 | Die genannten Auflösungen einzeln. |
-| P2-10.4 | „Heller je lauter“ und wieder normal ohne Ton. |
-| P2-10.8 | Fenster während einer gehaltenen Note schließen und öffnen. |
-| P2-10.10a | Klang folgt beim Ziehen. |
-| P2-10.10b | Farbe der zweiten Linie. |
-| P2-10.18 | Tooltip über der Kurve: `||` lässt den fehlenden Haupttext durch. |
-| P2-10.22 | Griffe während des Abdunkelns ziehbar. |
-| P2-11.1 | „Formel bleibt“ beim Ausschalten. |
-| P1-6.1–6.2 | Weicher Stimmenklau mit diesem Patch. |
-| P1-7.5–7.7 | Polyphonie 1 und 32 mit Akkord. |
+| P2-6.8 | War schon belegt: `sustain()` liest den Zustand des Knopfs „Halten“. Keine neue Prüfung. |
+| P1-1.4b | Belegt: Text der Größen-Einblendung beim Ändern, sie wird gezeichnet; das Fenster muss dafür sichtbar sein. |
+| P2-10.12 | Belegt: die fertige Linie ist abgedunkelt, an der Ende-Marke steht das Wort (Pixel). |
+| P2-10.5 | Belegt: ein neuer `ThemeManager` liest „Kurven animieren: aus“ wieder ein. |
+| P2-8.2 | Belegt: Tastaturfokus im Formelfeld des doppelt geklickten Slots, das Feld ist sichtbar. |
+| P2-8.4 | Belegt: mit dem Kabel ändert sich der Pegel. |
+| P2-8.5 | Belegt: nach dem Löschen bringt genau ein Rückgängig Formel und Kabel zurück. |
+| P2-8.7 | Belegt: die Auswahlbox „Tonhöhe von“ der Slot-Zeile folgt. |
+| P2-8.10 | Belegt: bei gehaltener Leertaste verschiebt ein Zug auf einem Knoten die Ansicht (Tastaturzustand ersetzt, die echte Taste nicht). |
+| P2-8.13 | Neue Galerie-Gruppe `canvas-selected` (gewählter Knoten; Industrial mit Streifen). Die Bilder beurteilt Maxx; die angenommene Gruppe ist unverändert. |
+| P2-4.10 | Belegt: Folge Osc → Shaper → Amp, Ausgangstext je Rolle. |
+| P2-4.11 | Belegt: die Begründung hinter „keine“ (erster Slot, Note-Index). |
+| P2-4.9 | Belegt: die Überschriften „Eingänge“ und „Ausgang“. |
+| P2-5.2 | **Nicht umgesetzt:** Der Klick in die aufgeklappte Liste läuft über ein System-Fenster, das im Testprozess sofort wieder zugeht. Öffnen der Liste und die Wirkung der Wahl sind geprüft, das Wählen selbst ist JUCE. |
+| P2-6.2 | Belegt: der Knopf wird gedrückt und öffnet die Einstellungen. |
+| P2-6.7 | Belegt: Text der Oktav-Anzeige, Schalter „Computertastatur“ aus und an. |
+| P2-6.9 | Belegt: der Pegel folgt dem Mod-Schieber. |
+| P2-6.13 | Belegt: nach dem Löschen bewegt der alte Controller nichts mehr. |
+| P2-6.19 | Belegt: die neu geöffnete Vorlagenwahl ist in der neuen Sprache. |
+| P2-6.22 | Belegt: Statuszeile nach Panik; im Kern ist es schon nach 40 ms unter -68 dB. |
+| P2-7.15 | Belegt im Audio: Schreiben des gebundenen Werts ändert nichts, nach dem Lösen wirkt er. |
+| P2-7.18 | Belegt: bei der angezeigten Hz-Zahl sind die Echos um 3 dB leiser, MIDI-Learn an beiden Grenzfrequenzen, feste Endwerte. |
+| P2-9.4 | Belegt: die vier Auflösungen bei 100, 150 und 200 % (an gesetzter Bildschirmfläche, nicht an echten Monitoren). |
+| P2-10.4 | Belegt: leiser Ton leuchtet weniger, ohne Ton ist die Kurve wie vorher. |
+| P2-10.8 | Belegt: Fenster bei gehaltenen Noten geschlossen und wieder geöffnet, das Audio ist Sample für Sample gleich. |
+| P2-10.10a | Belegt: der Pegel folgt schon während des Ziehens am Sustain-Griff. |
+| P2-10.10b | Belegt: die Live-Linie ist in allen drei Themes in der Akzentfarbe. |
+| P2-10.18 | Belegt: Haupttext und Zusatz zur Live-Linie, das „oder“ ist weg. |
+| P2-10.22 | Belegt: ein Griff lässt sich während des Abdunkelns ziehen. |
+| P2-11.1 | Belegt: die Formel bleibt beim Ausschalten stehen. |
+| P1-6.1–6.2 | Belegt: beim neunten Ton entsteht im Audio kein größerer Sprung als vorher (schweres Patch). |
+| P1-7.5–7.7 | Belegt: Polyphonie 32 und 1 mit mehr Tasten als Stimmen. |
+
+Weiterhin nicht automatisch belegbar: die echte Leertaste, echte Monitore und Skalierungen, die Liste einer Auswahlbox, Aussehen und Lesbarkeit der neuen Bilder.

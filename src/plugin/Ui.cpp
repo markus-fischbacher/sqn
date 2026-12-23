@@ -87,6 +87,31 @@ juce::Font uiFont (float size, bool bold) { return makeFont (theme().fontUi, siz
 juce::Font mono (float size, bool bold) { return makeFont (theme().fontMono, size * theme().sizeBody / 12.0f, bold); }
 juce::Font labelFont (bool bold) { return makeFont (theme().fontUi, theme().sizeLabel + 1.0f, bold); }
 
+// A tab of a bar at the top: filled (a slight gradient behind the tabs that are not open), outlined above and at the sides.
+void Look::drawTabButton (juce::TabBarButton& b, juce::Graphics& g, bool highlighted, bool down)
+{
+    using Bar = juce::TabbedButtonBar;
+    auto area = b.getActiveArea();
+    const auto fill = b.getTabBackgroundColour();
+    if (b.getToggleState())
+        g.setColour (fill);
+    else
+        g.setGradientFill (juce::ColourGradient (fill.brighter (0.2f), area.getTopLeft().toFloat(), fill.darker (0.1f), area.getBottomLeft().toFloat(), false));
+    g.fillRect (area);
+    g.setColour (b.findColour (Bar::tabOutlineColourId));
+    g.fillRect (area.removeFromTop (1));
+    g.fillRect (area.removeFromLeft (1));
+    g.fillRect (area.removeFromRight (1));
+    const int textColour = b.isFrontTab() ? Bar::frontTextColourId : Bar::tabTextColourId;
+    const auto& bar = b.getTabbedButtonBar();
+    const auto text = bar.isColourSpecified (textColour) ? bar.findColour (textColour) : isColourSpecified (textColour) ? findColour (textColour) : fill.contrasting();
+    g.setColour (text.withMultipliedAlpha (! b.isEnabled() ? 0.3f : highlighted || down ? 1.0f : 0.8f));
+    auto font = getTabButtonFont (b, static_cast<float> (b.getHeight()));
+    font.setUnderline (b.hasKeyboardFocus (false));
+    g.setFont (font);
+    g.drawText (b.getButtonText().trim(), b.getTextArea(), juce::Justification::centred, true);  // one line: never wrapped
+}
+
 juce::Label* Look::createSliderTextBox (juce::Slider& s)
 {
     auto* l = juce::LookAndFeel_V4::createSliderTextBox (s);

@@ -165,6 +165,9 @@ public:
     juce::Font getPopupMenuFont() override { return uiFont (14.0f); }
     juce::Font getSliderPopupFont (juce::Slider&) override { return uiFont (13.0f, true); }
     juce::Font getTabButtonFont (juce::TabBarButton& b, float) override { return uiFont (dynamic_cast<TabButton*> (&b) != nullptr ? static_cast<TabButton&> (b).fontSize() : 14.0f); }
+    // Draws the label in getTabButtonFont, the font its width was measured with. JUCE's own drawing ignores that function and takes the
+    // system font at half the bar's height: in a narrow theme font the measured tab was too narrow for it ("Funktione").
+    void drawTabButton (juce::TabBarButton&, juce::Graphics&, bool highlighted, bool down) override;
     juce::Label* createSliderTextBox (juce::Slider&) override;
     // Corner radius and border width of buttons, fields and boxes come from the theme (radiusControl, borderWidth).
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;

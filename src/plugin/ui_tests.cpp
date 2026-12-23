@@ -166,6 +166,84 @@ void checkLayout (juce::Component& c, juce::StringArray& problems, const juce::S
 }
 
 
+// ---- the tab labels as they are really drawn: every one whole, on one line, in the theme's UI font, in every theme, language and size
+// A software renderer that notes the glyphs: asking the look-and-feel for its font is not enough, the drawing may use another one.
+class GlyphRecorder : public juce::LowLevelGraphicsSoftwareRenderer
+{
+public:
+    using juce::LowLevelGraphicsSoftwareRenderer::LowLevelGraphicsSoftwareRenderer;
+    int glyphs = 0;
+    std::set<float> lines;
+    std::optional<juce::Font> font;
+    void drawGlyphs (juce::Span<const uint16_t> g, juce::Span<const juce::Point<float>> at, const juce::AffineTransform& t) override
+    {
+        glyphs += static_cast<int> (g.size());
+        for (const auto& p : at)
+            lines.insert (p.transformedBy (t).y);
+        font = getFont();
+    }
+};
+void tabLabelTests()
+{
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setDisplayForTest ({ 0, 0, 3840, 2160 });
+    ed.setZoomPercent (100);
+    juce::TabbedButtonBar* bar = nullptr;
+    const std::function<void (juce::Component&)> find = [&] (juce::Component& c)
+    {
+        if (auto* b = dynamic_cast<juce::TabbedButtonBar*> (&c); b != nullptr && b->getNumTabs() == kTabCanvas + 1)
+            bar = b;
+        for (auto* k : c.getChildren())
+            find (*k);
+    };
+    find (ed);
+    CHECK (bar != nullptr);
+    if (bar == nullptr)
+        return;
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+        for (auto choice : { ui::LangChoice::De, ui::LangChoice::En })
+            for (const auto& size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600) })
+            {
+                ed.themeManager().select (theme);
+                ui::setLangChoice (choice);
+                ed.setSize (size.x, size.y);
+                ed.showTab (0);
+                ed.refreshNow();
+                pump (30);
+                const juce::String where = juce::String (theme) + (choice == ui::LangChoice::De ? " de " : " en ") + juce::String (size.x) + "x" + juce::String (size.y);
+                for (int i = 0; i < bar->getNumTabs(); ++i)
+                {
+                    auto* tab = bar->getTabButton (i);
+                    const auto name = tab->getButtonText();
+                    CHECKM (tab->isVisible() && tab->getRight() <= bar->getWidth() + 1, "%s: tab '%s' is not in the bar", where.toRawUTF8(), name.toRawUTF8());
+                    juce::Image img (juce::Image::ARGB, juce::jmax (1, tab->getWidth()), juce::jmax (1, tab->getHeight()), true, juce::SoftwareImageType());
+                    GlyphRecorder recorder (img);
+                    {
+                        juce::Graphics g (recorder);
+                        tab->paintEntireComponent (g, false);
+                    }
+                    juce::GlyphArrangement whole;  // as many glyphs as the whole name has in that font (a ligature like "ff" is one)
+                    if (recorder.font.has_value())
+                        whole.addLineOfText (*recorder.font, name, 0.0f, 0.0f);
+                    CHECKM (recorder.glyphs == whole.getNumGlyphs() && recorder.lines.size() == 1, "%s: tab '%s' is drawn as %d glyphs on %d lines", where.toRawUTF8(), name.toRawUTF8(), recorder.glyphs, static_cast<int> (recorder.lines.size()));
+                    if (! recorder.font.has_value())
+                        continue;
+                    CHECKM (recorder.font->getTypefacePtr() == ui::uiFont (12.0f).getTypefacePtr(), "%s: tab '%s' is not in the theme's font", where.toRawUTF8(), name.toRawUTF8());
+                    const float need = textWidth (*recorder.font, name), room = static_cast<float> (tab->getTextArea().getWidth());
+                    CHECKM (need <= room, "%s: tab '%s' needs %.1f points, has %.0f", where.toRawUTF8(), name.toRawUTF8(), need, room);
+                }
+            }
+    ed.themeManager().select ("neon-cyber");
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+}
+
 void collectItems (const juce::PopupMenu& m, std::vector<std::pair<juce::String, int>>& out)
 {
     juce::PopupMenu::MenuItemIterator it (m);
@@ -4050,6 +4128,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
 {
     if (std::getenv ("SQN_UI_ONLY") != nullptr)  // while working on one part: SQN_UI_ONLY=window runs just the window tests
     {
+        tabLabelTests();
         windowTests();
         return;
     }
@@ -4622,6 +4701,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     scrollbarTests();
     slotBlockSizeTests();
     canvasTests();
+    tabLabelTests();
     windowTests();
 }
 

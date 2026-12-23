@@ -126,6 +126,7 @@ public:
     void setComputerKeys (bool on);
     bool computerKeys() const { return keys.enabled(); }
     int octave() const { return keys.octave(); }
+    juce::String octaveText() const { return octaveLabel.getText(); }  // tests
     void setSustain (bool on);
     bool sustain() const { return sustainBtn.getToggleState(); }
 

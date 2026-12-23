@@ -149,6 +149,7 @@ public:
     PowerButton& powerButton() { return power; }  // tests
     bool shownDimmed() const { return formula.getAlpha() < 1.0f; }  // tests: the slot is switched off, the row is drawn dimmed
     CurveView& curveView() { return curves; }
+    juce::ComboBox& pitchBox() { return pitch; }  // tests: the pitch source of an Osc slot
     void resized() override;
     void paint (juce::Graphics&) override;
     void lookAndFeelChanged() override { applyTheme(); }

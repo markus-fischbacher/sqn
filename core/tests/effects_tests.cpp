@@ -1288,6 +1288,17 @@ void testMacroMixAudio() {
     }
     const size_t b = wet.size(), a = b - 9600;
     CHECK(maxDifference(wet.o, dry.o, a, b) > 0.02 && maxDifference(half.o, dry.o, a, b) > 0.02 && maxDifference(half.o, wet.o, a, b) > 0.02);
+
+    // 7.15: automation of the bound control (it writes the control's own value) does not change the sound; disconnected, the own value counts.
+    for (const double v : {1.0, 0.3, 1.0}) {
+        CHECK(bound.set(Setting::ReverbMix, v));
+        for (Played* p : {&bound, &dry, &half, &wet}) p->run(200);
+        const size_t e = bound.size();
+        CHECK(maxDifference(bound.o, dry.o, e - 200 * 256, e) < 1e-4);
+    }
+    CHECK(bound.s.execute(UnbindEffectMacro{static_cast<int>(Fx::ReverbMix)}).ok);
+    for (Played* p : {&bound, &dry, &half, &wet}) p->run(200);
+    CHECK(maxDifference(bound.o, wet.o, bound.size() - 9600, bound.size()) < 1e-4);
 }
 
 // How far x[from, to) is from a clean 220 Hz sine: the largest second difference against that of a sine with the same peak.
@@ -1390,6 +1401,41 @@ void testMacroState() {
     }
 }
 
+// The Hz shown for the delay cuts is where they cut (7.18): an impulse, the second echo against the first one is one pass through the
+// filters. At the displayed frequency it is 3 dB down (within what a one-pole filter at 48 kHz gives), far inside the passband it is not.
+void testCutFrequencyShown() {
+    const auto gainAt = [](Fx which, double cutHz, double atHz) {
+        EffectsChain c;
+        c.prepare(kSr);
+        FxValues v = values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelaySync, 0}, {Fx::DelayTimeMs, 100}, {Fx::DelayFeedback, 0.5}, {Fx::DelayLowCut, 20}, {Fx::DelayHighCut, 20000}});
+        v[static_cast<size_t>(which)] = static_cast<float>(cutHz);
+        c.setValues(v);
+        std::vector<float> l(48000 + 14400), r(l.size());
+        l[48000] = r[48000] = 0.5f;
+        c.process(l.data(), r.data(), static_cast<int>(l.size()));
+        const auto level = [&](size_t from) {
+            double re = 0, im = 0;
+            for (size_t i = 0; i < 4700; ++i) {
+                const double w = 6.283185307179586 * atHz * static_cast<double>(i) / kSr;
+                re += l[from + i] * std::cos(w);
+                im -= l[from + i] * std::sin(w);
+            }
+            return std::sqrt(re * re + im * im);
+        };
+        return level(48000 + 9600 - 50) / level(48000 + 4800 - 50) / 0.5;  // without the feedback factor
+    };
+    for (const double hz : {200.0, 800.0}) {
+        const double at = gainAt(Fx::DelayLowCut, hz, hz), above = gainAt(Fx::DelayLowCut, hz, 8.0 * hz);
+        std::printf("  delay low cut %.0f Hz: gain per echo %.3f at it, %.3f three octaves above\n", hz, at, above);
+        CHECK(std::fabs(at - 0.707) < 0.06 && above > 0.9);  // 8x the cut, less the 20 kHz high cut at its top
+    }
+    for (const double hz : {2000.0, 5000.0}) {
+        const double at = gainAt(Fx::DelayHighCut, hz, hz), below = gainAt(Fx::DelayHighCut, hz, hz / 8.0);
+        std::printf("  delay high cut %.0f Hz: gain per echo %.3f at it, %.3f three octaves below\n", hz, at, below);
+        CHECK(std::fabs(at - 0.707) < 0.06 && below > 0.93);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -1437,6 +1483,9 @@ int main() {
     testDocumentAndFile();
     SQN_COVERS ("P2-7.15", "P2-7.16", "P2-7.17", "P2-7.18");
     testMacroBinding();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.18");
+    testCutFrequencyShown();
     SQN_COVERS_END ();
     testCost();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);

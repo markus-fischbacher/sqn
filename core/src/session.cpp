@@ -273,7 +273,12 @@ void Session::commit(Cause cause, uint32_t mask) {
     const bool layoutOnly = (mask & ~uint32_t{ChangeLayout}) == 0;  // a canvas position: nothing to compile, the sound cannot change
     // Only SetPatch and load() touch everything (also inside a batch, and as undo or redo): the patch as a whole was replaced.
     const bool whole = mask == ChangeAll;
-    if (whole) wholePending_ = true;
+    if (whole) {
+        wholePending_ = true;
+        // The formulas of the patch before must not stand in for a broken one of the new patch.
+        lastGood_.clear();
+        for (std::string& c : lastGoodControl_) c.clear();
+    }
     bool handedOver = false;
     if (!valuesOnly && !layoutOnly) {
         const std::string before = signature(status_);
@@ -416,8 +421,6 @@ CommandResult Session::load(Document d) {
     doc_ = std::move(d);
     undo_.clear();
     redo_.clear();
-    lastGood_.clear();
-    for (std::string& c : lastGoodControl_) c.clear();
     r.changed = true;
     commit(Cause::Load, ChangeAll);
     return r;

@@ -75,7 +75,10 @@ inline std::string escape(const std::string& s) {
 inline void fail(Report& rep, const char* what, const std::string& input) {
     ++rep.failures;
     if (rep.failures <= 20) std::printf("FUZZ FAIL: %s\n  input (%zu bytes): \"%s\"\n", what, input.size(), escape(input).c_str());
-    if (rep.abortOnFailure) std::abort();
+    if (rep.abortOnFailure) {
+        std::fflush(stdout);  // abort() does not flush: without this the CI log lacks the reason and the input
+        std::abort();
+    }
 }
 
 // ---------------------------------------------------------------- formula generator (structure aware)

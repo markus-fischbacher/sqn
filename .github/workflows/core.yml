@@ -95,7 +95,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fuzz-crashes
-          path: core/crash-* core/oom-* core/timeout-*
+          # one pattern per line: space-separated on one line matches nothing
+          path: |
+            core/crash-*
+            core/oom-*
+            core/timeout-*
           if-no-files-found: ignore
 
   # New, not a required check: RealtimeSanitizer (clang >= 20) runs Synth::process() in a real-time scope; any malloc, lock or

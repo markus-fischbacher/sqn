@@ -254,8 +254,8 @@ void Session::commit(Cause cause, uint32_t mask) {
     if (cause != Cause::Host) held_.clear();  // a real change: the rejected state no longer stands in for the patch
     // Fast path: with a Synth attached, knob and macro values (and names, ranges) go straight to its live block. The
     // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
-    const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeEffects)) == 0;
-    const bool layoutOnly = (mask & ~uint32_t{ChangeLayout | ChangeDice}) == 0;  // a canvas position or a dice lock: nothing to compile, the sound cannot change
+    const bool valuesOnly = mask == ChangeDice || (synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeEffects)) == 0);  // (ChangeDice alone: locks and dice info, no sound)
+    const bool layoutOnly = (mask & ~uint32_t{ChangeLayout}) == 0;  // a canvas position: nothing to compile, the sound cannot change
     if (!valuesOnly && !layoutOnly) {
         const std::string before = signature(status_);
         compileAndPublish();

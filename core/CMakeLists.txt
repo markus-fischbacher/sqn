@@ -125,11 +125,6 @@ add_library(sqn_core STATIC
     src/theme.cpp
     src/curves.cpp
     src/graph.cpp
-    src/dice.cpp
-    src/dice_new.cpp
-    src/dice_mutate.cpp
-    src/dice_recipes.cpp
-    src/dice_patch.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -338,6 +333,7 @@ target_compile_definitions(sqn_graph_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURREN
 add_test(NAME sqn_graph_tests COMMAND sqn_graph_tests)
 
 # The dice core (SPEC-wuerfel, package 6).
+target_sources(sqn_core PRIVATE src/dice.cpp src/dice_new.cpp src/dice_mutate.cpp src/dice_recipes.cpp src/dice_patch.cpp)
 add_executable(sqn_dice_tests tests/dice_test.cpp)
 target_link_libraries(sqn_dice_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_dice_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")

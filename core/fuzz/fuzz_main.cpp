@@ -86,6 +86,12 @@ int writeCorpus(const std::string& dir) {
             std::fclose(f);
         }
     };
+    {  // the dice fields
+        Document d = fromPatchDef(referencePatches().front());
+        d.dice = {true, 1, DiceType::Bass, 12345, DiceMode::New, 50, 30};
+        d.locks = {{d.slots.front().id}, {0, 63}};
+        write(std::string(1, static_cast<char>(0xC0)) + serializePatch(d));
+    }
     for (const std::string& s : seedFormulas()) write(std::string(1, static_cast<char>(7 << 3)) + s);  // Osc, slot 8
     for (const PatchDef& p : referencePatches()) {
         std::string bytes(1, static_cast<char>(0x80));
@@ -127,12 +133,6 @@ int writeCorpus(const std::string& dir) {
             bytes += static_cast<char>(b) + d.formula + "\n";
         }
         write(bytes);
-    }
-    {  // the dice fields
-        Document d = fromPatchDef(referencePatches().front());
-        d.dice = {true, 1, DiceType::Bass, 12345, DiceMode::New, 50, 30};
-        d.locks = {{d.slots.front().id}, {0, 63}};
-        write(std::string(1, static_cast<char>(0xC0)) + serializePatch(d));
     }
     std::printf("wrote %d seeds\n", n);
     return 0;

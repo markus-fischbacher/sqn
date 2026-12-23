@@ -47,7 +47,7 @@
 <script>
 "use strict";
 const DATA = /*DATA*/null;
-const KEY = "sqn-hoermappe-macros-1";
+const KEY = "sqn-hoermappe-macros-2" + location.pathname;  // each page keeps its own answers
 const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
 const CHOICES = ["passt", "Bereich ändern", "weglassen"];

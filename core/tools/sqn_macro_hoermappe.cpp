@@ -1,5 +1,6 @@
 // sqn_macro_hoermappe: listening page for the macro proposals of the factory presets and start templates (listening only).
-//   sqn_macro_hoermappe --presets presets --out build/macro-vorschlag
+//   sqn_macro_hoermappe --presets presets --out build/macro-vorschlag [--only init:2,bass:2]
+// Every clip runs until the sound has died away (at most kMaxTail). --only: a short page with just these macros (id:macro number).
 // Every sound is rendered through the real engine (render_lib.h) at its stored macro positions, and once per macro with that
 // macro at 0 and at 1. Nothing is level-matched: the listener has to hear real loudness changes. The tool also prints a report:
 // loudness, peak, the largest loudness step over 21 positions, and the largest sample kink while a macro moves under a held note.
@@ -67,7 +68,7 @@ const std::vector<Sound>& sounds() {
          {{0, "Mischt einen Oberton dazu.", "Rechts schärfer: angenehm oder nervig?"},
           {3, "Bestimmt, wie weit die Sirene auf und ab schwingt.", "Links ein stehender Ton, rechts eine Oktave und mehr."},
           {4, "Bestimmt, wie schnell die Sirene schwingt.", "Von gemächlich bis hektisch."}}},
-        {"templates", "arpeggio", "Arpeggio", "0 C3 100 4.5", 0.4, "Eine lange Note.", "C3",
+        {"templates", "arpeggio", "Arpeggio", "0 C3 100 4.49", 0.4, "Eine lange Note.", "C3",
          {{0, "Mischt mehr oder weniger Obertöne dazu.", "Links reiner Sinus, rechts kräftiger."},
           {1, "Bestimmt, wie lang jeder Ton der Folge klingt.", "Links gezupft, rechts fast gebunden."},
           {3, "Bestimmt die Sprungweite zwischen den Tönen (1 bis 5 Halbtöne, in Stufen).", "Alle Stufen musikalisch brauchbar?"}}},
@@ -98,6 +99,17 @@ struct Loaded {
     sqn::PatchDef def;
     render::Options o;
 };
+
+constexpr double kMaxTail = 12.0;
+
+// Cuts the silence at the end: keeps 0.2 s after the last sample above -70 dBFS, never less than `minSeconds`.
+void trimSilence(render::Audio& a, double minSeconds) {
+    size_t last = 0;
+    for (size_t i = 0; i < a.l.size(); ++i)
+        if (std::fabs(a.l[i]) > 3.2e-4f || std::fabs(a.r[i]) > 3.2e-4f) last = i;
+    const size_t n = std::min(a.l.size(), std::max(last + static_cast<size_t>(0.2 * a.sampleRate), static_cast<size_t>(minSeconds * a.sampleRate)));
+    a.l.resize(n), a.r.resize(n);
+}
 
 render::Audio renderAt(const Loaded& p, const std::vector<render::Note>& notes, double tail, int macro, float pos) {
     render::Options o = p.o;
@@ -156,18 +168,20 @@ std::string num(double v) { return std::isfinite(v) ? render::num(v) : std::stri
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string presets, out, tpl = SQN_MACRO_HOERMAPPE_TEMPLATE;
+    std::string presets, out, only, tpl = SQN_MACRO_HOERMAPPE_TEMPLATE;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--presets" && i + 1 < argc) presets = argv[++i];
         else if (a == "--out" && i + 1 < argc) out = argv[++i];
+        else if (a == "--only" && i + 1 < argc) only = std::string(",") + argv[++i] + ",";
         else presets.clear(), i = argc;
     }
-    if (presets.empty() || out.empty()) return std::fprintf(stderr, "usage: sqn_macro_hoermappe --presets <dir> --out <dir>\n"), 2;
+    if (presets.empty() || out.empty()) return std::fprintf(stderr, "usage: sqn_macro_hoermappe --presets <dir> --out <dir> [--only id:n,...]\n"), 2;
     fs::create_directories(out);
     int failures = 0;
     std::string data = "[";
     for (const Sound& snd : sounds()) {
+        if (!only.empty() && only.find("," + std::string(snd.id) + ":") == std::string::npos) continue;
         Loaded p;
         const std::string err = render::loadPatchFile(presets + "/" + snd.dir + "/" + snd.id + ".sqnpatch", p.def, &p.doc, &p.o);
         if (!err.empty()) return std::fprintf(stderr, "%s\n", err.c_str()), 1;
@@ -179,7 +193,10 @@ int main(int argc, char** argv) {
 
         // one clip: render, check, write; returns its JSON and the loudness
         auto clip = [&](const std::string& name, int macro, float pos, double& lufs) {
-            const render::Audio a = renderAt(p, notes, snd.tail, macro, pos);
+            render::Audio a = renderAt(p, notes, kMaxTail, macro, pos);
+            double end = 0;
+            for (const render::Note& n : notes) end = std::max(end, n.time + n.length);
+            trimSilence(a, end + 0.4);
             const render::Report r = render::measure(a);
             lufs = r.lufs;
             if (r.nanCount || r.infCount || !(r.lufs > -60)) ++failures, std::fprintf(stderr, "FAILED: %s\n", name.c_str());
@@ -191,6 +208,7 @@ int main(int argc, char** argv) {
         std::printf("%-13s default %6.1f LUFS, voices %d, %.0f ns per voice\n", snd.id, baseLufs, compiled.patch->maxVoices, compiled.patch->costPerVoice);
         std::string macros;
         for (const MacroText& m : snd.macros) {
+            if (!only.empty() && only.find("," + std::string(snd.id) + ":" + std::to_string(m.macro + 1) + ",") == std::string::npos) continue;
             const auto& md = p.doc.macros[static_cast<size_t>(m.macro)];
             const std::string tag = std::string(snd.id) + "-m" + std::to_string(m.macro + 1);
             double l0 = 0, l1 = 0;

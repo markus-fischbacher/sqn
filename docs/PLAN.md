@@ -12,7 +12,7 @@ Sine Qua Non (Kürzel SQN) ist ein Synthesizer-Plugin (VST3, auf dem Mac zusätz
 - **Eine Befehlsschicht:** Oberfläche, Würfel und MCP-Server nutzen dieselben Patch-Befehle. Prüfung, Undo und Redo gibt es dadurch nur einmal.
 - **Sicher im Audio-Thread:** Die Audio-Verarbeitung blockiert nie, und NaN- oder Unendlich-Werte erreichen den Ausgang nie.
 - **Alles automatisierbar:** Jeder Regler, jedes Macro und das XY-Pad lassen sich in der DAW automatisieren.
-- **Kein KI-Code im Synth:** Es gibt keinen API-Key und keine Netzwerkanfragen im Plugin. KI-Zugang läuft ausschließlich über einen MCP-Server (MCP 2.0).
+- **Kein KI-Code im Synth:** Es gibt keinen API-Key und keine Netzwerkanfragen im Plugin. KI-Zugang läuft ausschließlich über einen MCP-Server.
 
 ## Entscheidungsübersicht
 
@@ -35,8 +35,8 @@ Diese Tabelle hält alle bisher getroffenen Entscheidungen fest. Die Abschnitte 
 | Themes | Drei mitgeliefert (Neon Cyber als Standard, Industrial, Oszilloskop), Custom Themes als JSON-Dateien |
 | Bausteine | Science-Pack als Daten, mit Ein-Satz-Tooltip pro Baustein |
 | Würfel | Mutieren und Neu würfeln mit je einem Stärke-Regler, plus Sperren, Seed, Sicherheitsnetz und Verlauf |
-| KI | Ausschließlich über einen MCP-Server nach MCP 2.0, kein KI-Code im Synth |
-| Hörschleife | Messwert-Analyse als MCP-Werkzeug, spätere Ausbaustufe |
+| KI | Ausschließlich über einen MCP-Server, kein KI-Code im Synth |
+| Hörschleife | Messwert-Analyse als MCP-Werkzeug, spätere Ausbaustufe *(Stand 23.12.2026, Maxx: Die vorhandenen Messwerte kommen in Version 1, auf Wunsch mit Ton der Probe-Wiedergabe; Helligkeit und Attack später, `SPEC-mcp-v0.1.md`, O13 und O14.)* |
 | MidiShower | Keine Verbindung, der Synth ist unabhängig |
 
 ## Architektur im Überblick
@@ -247,24 +247,24 @@ Der Würfel erzeugt neue Sounds nach Regeln und bleibt damit musikalisch. Er ist
 - **Sicherheitsnetz:** Ein Wurf, der still, zu laut oder nur Rauschen ist, wird automatisch verworfen und neu gewürfelt. Dafür rendert die Engine den Wurf kurz im Hintergrund und misst Pegel und Spektrum.
 - **Verlauf:** Zurück und Vor wechseln durch die Würfe, ein Herz merkt gute Treffer.
 
-## MCP-Server (MCP 2.0)
+## MCP-Server
 
-Die gesamte KI-Anbindung läuft über einen MCP-Server im Plugin, der nach der Spezifikation MCP 2.0 (Revision 2026-07-28) arbeitet. Im Synth selbst gibt es keinen KI-Code, keinen API-Key und keine Netzwerkanfragen nach außen. Ein externer KI-Client wie Claude bedient den Synth mit dem eigenen Konto des Nutzers.
+Die gesamte KI-Anbindung läuft über einen MCP-Server im Plugin, der nach der MCP-Spezifikation (Revision 2026-07-28) arbeitet. Im Synth selbst gibt es keinen KI-Code, keinen API-Key und keine Netzwerkanfragen nach außen. Ein externer KI-Client wie Claude bedient den Synth mit dem eigenen Konto des Nutzers.
 
-**Was MCP 2.0 für den Entwurf bedeutet.** MCP 2.0 ist zustandslos: Alle Informationen für eine Anfrage stecken in der Anfrage selbst. Daraus folgt:
+**Was das für den Entwurf bedeutet.** Diese Revision ist zustandslos: Alle Informationen für eine Anfrage stecken in der Anfrage selbst. Daraus folgt:
 
 - **Instanzen per Kennung:** Es gibt keine Sitzung, die sich den Synth merkt. Jedes Werkzeug bekommt die Kennung der Plugin-Instanz mit, und ein Werkzeug listet die Instanzen auf, zum Beispiel “Sine Qua Non – Spur Kick”.
 - **Revisionsnummer pro Patch:** Änderungswerkzeuge nennen die Revision, auf der sie aufbauen. Hat der Nutzer inzwischen selbst etwas geändert, meldet das Plugin den Konflikt, statt zu überschreiben.
 - **Kein Push:** Der Server meldet dem Client nichts von sich aus. Die KI fragt, was sich seit Revision n geändert hat.
 
-**Werkzeuge (Auswahl):** Patch lesen und setzen, Slot-Formel und Rolle ändern, Knoten verbinden, Regler setzen, Bausteine-Bibliothek abfragen, würfeln, Preset laden und speichern sowie die Messwert-Analyse (Helligkeit, Attack, Pegel) als spätere Ausbaustufe, die “Hörschleife”.
+**Werkzeuge (Auswahl):** Patch lesen und setzen, Slot-Formel und Rolle ändern, Knoten verbinden, Regler setzen, Bausteine-Bibliothek abfragen, würfeln, Preset laden und speichern sowie die Messwert-Analyse (Helligkeit, Attack, Pegel) als spätere Ausbaustufe, die “Hörschleife”. *(Stand 23.12.2026, Maxx: Die vorhandenen Messwerte und auf Wunsch der Ton kommen in Version 1; „Preset speichern“ legt nur neue Presets an; Einzelheiten in `SPEC-mcp-v0.1.md`, O13 bis O15.)*
 
 **Sicherheit**
 
 - Standardmäßig aus, nur auf Wunsch aktiv (Schalter in den Einstellungen mit Adresse und Zugangs-Token).
 - Nur lokal erreichbar, mit Token geschützt.
 - Alle Änderungen laufen durch denselben Prüfer wie eigene Formeln, einschließlich Pegel- und NaN-Schutz.
-- Optionaler Bestätigungsmodus, in dem Änderungen erst nach Freigabe wirken.
+- Optionaler Bestätigungsmodus, in dem Änderungen erst nach Freigabe wirken. *(Stand 23.12.2026, Maxx: Standard an, abschaltbar nur im Plugin, `SPEC-mcp-v0.1.md`, O18.)*
 - Befehle landen in einer Warteschlange und erreichen den Audio-Thread nie direkt.
 
 **Ergänzungen aus dem technischen Review**
@@ -275,7 +275,7 @@ Die gesamte KI-Anbindung läuft über einen MCP-Server im Plugin, der nach der S
 - **Begrenzungen:** Maximale Anfragegröße, Rate-Limit und die Formel-Grenzen des Prüfers gelten auch für MCP.
 - **Host-Einschränkungen:** Manche DAWs oder Betriebssysteme schränken lauschende Sockets in Plugins ein (Firewall-Hinweis, Sandbox). Das testen wir in Phase 0 auf macOS und Windows. **Ergebnis Live auf dem M3 Pro (19.12.2026):** Der Server auf 127.0.0.1 (Ports ab 47800) antwortet, es erscheint kein Firewall-Dialog, zwei Instanzen bleiben getrennt, und der Port ist nach Löschen der Instanz und nach Beenden von Live frei. Beim Plugin-Scan wird kein Port geöffnet. Logic bestanden (Test 19.12.2026), Windows zurückgestellt, Entscheidung 19.12.2026: Fokus auf Apple Silicon.
 
-**Offen für die Umsetzung:** Ob eine fertige C++-Bibliothek für MCP 2.0 existiert, ist ungeklärt. Falls nicht, bauen wir die kleine HTTP-Schicht auf JSON-RPC selbst. Nicht jeder Client verbindet sich direkt mit einem lokalen Server, manche brauchen eine kleine Brücke. Beides prüfen wir zu Beginn gegen den dann aktuellen Stand.
+**Offen für die Umsetzung:** Ob eine fertige C++-Bibliothek für MCP existiert, ist ungeklärt. Falls nicht, bauen wir die kleine HTTP-Schicht auf JSON-RPC selbst. Nicht jeder Client verbindet sich direkt mit einem lokalen Server, manche brauchen eine kleine Brücke. Beides prüfen wir zu Beginn gegen den dann aktuellen Stand. *(Stand 23.12.2026, Maxx, O20 und O4: eigene HTTP-Schicht; keine eigene Brücke.)*
 
 ## Qualität, Sicherheit, Performance
 
@@ -558,7 +558,7 @@ Der MCP-Server ist die einzige Verbindung des Plugins zur Außenwelt, und er lä
 - **Prompt-Injection über Daten:** Preset-Namen, Beschreibungen und Tooltips aus geteilten Dateien landen beim Lesen im KI-Client. Dort können Anweisungen versteckt sein. Alle Texte aus Dateien gelten als Daten: Längenlimit, Steuerzeichen entfernen, in den Antworten als „unvertraut“ markieren. Die KI kann nur über die Befehlsschicht ändern, was die Prüfung zulässt.
 - **Keine Datei- und Pfadzugriffe:** Es gibt kein Werkzeug, das Pfade liest oder schreibt. Presets werden nur über Namen oder Kennungen aus der Preset-Bibliothek geladen, nie über Pfade. Das verhindert das Verlassen des Ordners (Path Traversal).
 - **Token:** Zufällig mit mindestens 128 Bit, pro Installation, in einer Datei, die nur der Nutzer lesen kann, nie in Logs und nie in der Adresse. Vergleich in konstanter Zeit, Knopf zum Erneuern.
-- **Netzwerk:** Nur 127.0.0.1 und ::1, nie 0.0.0.0, keine Tunnel. Die Instanzliste liegt in einer Datei im Nutzerordner.
+- **Netzwerk:** Nur 127.0.0.1 und ::1, nie 0.0.0.0, keine Tunnel. Die Instanzliste liegt in einer Datei im Nutzerordner. *(Stand 23.12.2026, Maxx, O5: nur 127.0.0.1, kein ::1.)*
 - **Bestätigungsmodus standardmäßig an:** Änderungen der KI erscheinen als Vorschlag, bis du sie bestätigst. Wer will, schaltet auf „automatisch“. Alle KI-Änderungen stehen im Verlauf und lassen sich mit einem Klick zurücknehmen.
 - **Grenzen der KI-Befehle:** Jeder Wert wird in der Befehlsschicht begrenzt. Die KI kann den Limiter nicht aushebeln und keine Formeln einreichen, die das Rechenbudget sprengen (derselbe Prüfer wie für Nutzer).
 - **Verbindungen und Zeit:** Höchstens wenige gleichzeitige Verbindungen, Timeouts für jede Anfrage, Rate-Limit pro Verbindung.
@@ -568,7 +568,7 @@ Der MCP-Server ist die einzige Verbindung des Plugins zur Außenwelt, und er lä
 - **Datenschutz:** Der Synth selbst sendet nichts. Der KI-Client sendet Patch-Inhalte an seinen Anbieter. Das steht im Datenschutzhinweis des MCP-Schalters (siehe oben).
 - **Prüfung der Wirksamkeit:** Der Origin- und Host-Test im QA-Plan simuliert einen Rebinding-Angriff. Vor dem Release prüfen wir den Server zusätzlich mit einer Checkliste aus der OWASP-Sicherheitsanleitung für MCP.
 
-**Zu klären:** Ob die aktuelle MCP-Spezifikation für einen rein lokalen Server mit festem Token eine andere Anmeldung (OAuth) verlangt oder erlaubt, prüfen wir in Phase 0. **Zu entscheiden:** Bestätigungsmodus standardmäßig an. Empfehlung ja.
+**Zu klären:** Ob die aktuelle MCP-Spezifikation für einen rein lokalen Server mit festem Token eine andere Anmeldung (OAuth) verlangt oder erlaubt, prüfen wir in Phase 0. **Zu entscheiden:** Bestätigungsmodus standardmäßig an. Empfehlung ja. *(Stand 23.12.2026, Maxx, O18: entschieden, Standard an.)*
 
 Quellen: [MCP-Sicherheitshinweise](https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices), [OWASP MCP Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html), [Hinweis zu DNS-Rebinding im TypeScript-SDK](https://github.com/modelcontextprotocol/typescript-sdk/security/advisories/GHSA-w48q-cv73-mx4w).
 
@@ -785,7 +785,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 | Aliasing und Oversampling kosten CPU | Klangqualität gegen Last | Einstellbare Qualitätsstufen, Oversampling nur dort, wo nötig |
 | 64 Pool-Regler reichen nicht | Konstanten ohne Automation | An echten Patches messen, Pool-Größe anhebbar |
 | Würfel liefert unbrauchbare Sounds | Frust statt Inspiration | Regeln pro Instrumenttyp, Sicherheitsnetz, Seed und Verlauf |
-| MCP-2.0-Bibliothek oder Client-Kompatibilität fehlt | Mehr Eigenbau | Zu Beginn prüfen, HTTP-Schicht auf JSON-RPC selbst bauen, Brücke für stdio-Clients |
+| MCP-Bibliothek oder Client-Kompatibilität fehlt | Mehr Eigenbau | Zu Beginn prüfen, HTTP-Schicht auf JSON-RPC selbst bauen, Brücke für stdio-Clients |
 | Lizenzfragen (JUCE, VST3, Schriften) | Hindert den Verkauf | Vor dem Release klären, Tabelle im Abschnitt Formate |
 | Glow-Effekte bremsen bei HiDPI | Ruckelnde Oberfläche | Zwischenspeichern, Glow-Regler und Aus-Schalter |
 
@@ -973,7 +973,7 @@ Der Host-Experte hat den Plan gegen das übliche Verhalten von Ableton Live, Log
 | Zustand laden | Hosts rufen das Laden des Zustands zu beliebiger Zeit auf, auch vor dem ersten Audioblock und beim Wechsel von Presets. Kompiliert das Plugin die Formeln erst im Hintergrund, rendert ein Offline-Bounce direkt nach dem Laden Stille. | Beim Laden werden die Formeln synchron kompiliert (Patches sind klein), bevor der erste Block gerechnet wird. Das Laden nutzt denselben atomaren Wechsel wie jede Patch-Änderung. Das Plugin meldet mindestens ein Programm, weil manche Hosts bei null Programmen Probleme machen. |
 | Transport steht | Steht der Host-Transport, bleibt die Songposition stehen. Spielst du dann Noten, wäre beat eingefroren und alle Pump- und Rhythmus-Formeln klängen starr. | Bei stehendem Transport läuft ein interner Beat-Zähler mit dem letzten bekannten Tempo (sonst 120 BPM) weiter. Beim Start des Transports rastet er auf die Host-Position ein. Die Standalone-App nutzt denselben Beat-Zähler. Live-Test (19.12.2026): Noten klingen bei stehendem Transport, Tempo und Taktart sind vorhanden. Live und Logic melden „Aufnahme läuft“ nie an das Plugin (immer aus), also darf SQN sich darauf nicht verlassen. |
 | Latenz | Oversampling mit linearer Phase erzeugt Latenz. Ändert sich die gemeldete Latenz zur Laufzeit, unterbrechen manche Hosts das Audio. Ein Limiter mit Vorausschau meldet ebenfalls Latenz. | Der Synth meldet Latenz 0: Oversampling mit minimaler Phase, Limiter ohne Vorausschau oder mit fester, einmal gemeldeter Latenz. Die Qualitätsstufe ändert die Latenz nie. |
-| Scan und MCP-Server | Hosts erzeugen beim Scannen Instanzen, ohne sie je zu benutzen. Würde dabei der MCP-Server starten, öffnet jeder Scan einen Port. Manche Hosts (zum Beispiel Bitwig) lassen Plugins in eigenen Prozessen laufen, dann gäbe es mehrere Server. | Der Server startet nur, wenn der MCP-Schalter an ist (Standard: aus), und nicht in der Konstruktor-Phase. Der Port wird dynamisch vergeben und in der Instanzliste eingetragen, mit Sperrdatei gegen Doppelbelegung. Der Start des Plugins bleibt schnell, ohne schwere statische Initialisierung. |
+| Scan und MCP-Server | Hosts erzeugen beim Scannen Instanzen, ohne sie je zu benutzen. Würde dabei der MCP-Server starten, öffnet jeder Scan einen Port. Manche Hosts (zum Beispiel Bitwig) lassen Plugins in eigenen Prozessen laufen, dann gäbe es mehrere Server. | Der Server startet nur, wenn der MCP-Schalter an ist (Standard: aus), und nicht in der Konstruktor-Phase. Der Port wird dynamisch vergeben und in der Instanzliste eingetragen, mit Sperrdatei gegen Doppelbelegung. *(Stand 23.12.2026, Maxx, O6: fester Wunschport 47800, bei Belegung der nächste freie.)* Der Start des Plugins bleibt schnell, ohne schwere statische Initialisierung. |
 | Parameterliste | Die Zahl der Parameter ist hoch (64 Pool-Regler, 8 Macros, XY, feste Regler, Effekte). Hosts zeigen lange Listen unterschiedlich, und manche haben Grenzen oder kürzen Namen. | Reihenfolge nach Wichtigkeit: Macros, XY-Pad, Effekte, feste Regler, dann der Pool. Parameternamen kurz und mit eindeutigem Anfang. Live (während der Phase) und Logic (am Ende der Phase) werden in Phase 0 mit der vollen Liste getestet. **Ergebnis Live (19.12.2026, 79 Parameter):** Reihenfolge, Namen, Umbenennen zur Laufzeit und Automation (auch nach Umbenennen und Neuladen) funktionieren. Aber Live zeigt die Parameter nicht automatisch: Jeder erscheint im Gerätefeld und in der Automations-Auswahl erst, nachdem er im Plugin-Fenster bei eingeschaltetem „Konfigurieren“ bewegt wurde. Die wichtigsten Regler müssen darum in SQNs eigenem Fenster bedienbar sein, und die Anleitung erklärt „Konfigurieren“. Ob weniger gemeldete Parameter daran etwas ändern, ist nicht gemessen. |
 | Änderungen als Gesten | Ändert die Oberfläche, der Würfel oder ein MCP-Befehl einen Regler, muss der Host das als Geste erfahren, sonst nimmt Live keine Automation auf. Würfelt der Würfel 64 Regler auf einmal, entstehen sonst 64 Automationsereignisse. | Jede Änderung von innen läuft mit Beginn und Ende einer Geste. Der Würfel und MCP-Befehle schreiben nur dann Automation, wenn der Host sie aufnimmt. Das Dauer-Melden an den Host ist auf wenige Aufrufe pro Sekunde begrenzt. |
 | Schwanz und Leerlauf | Die Länge des Ausklangs hängt von Hall, Delay-Rückkopplung und der Amp-Formel ab, und die ist beliebig. Meldet das Plugin zu wenig, schneidet ein Bounce den Schwanz ab. Meldet es zu viel, rechnet es endlos. | Die Schwanzlänge wird aus den aktuellen Effekt-Einstellungen berechnet (bis der Pegel unter minus 80 dB fällt), mit einer Obergrenze von zehn Sekunden. Ohne Stimmen und ohne Schwanz rechnet das Plugin nichts und meldet Stille, damit die CPU-Anzeige im Leerlauf bei null liegt. |

@@ -20,7 +20,7 @@ This file only holds the fixed rules. If the two disagree, ask Maxx and then fix
 - Windows tests are deferred for now (decision 2026-12-19); focus on Apple Silicon. Windows stays a target.
 - Hosts that must work first: Ableton Live and Logic Pro. Test in Live during a phase, add Logic at the end of each phase (before the gate counts as passed).
 - Licence: AGPLv3, public repo in the personal GitHub account `markus-fischbacher` (no organization). Preset bank gets its own licence, decided before milestone M3.
-- No AI code in the synth, no network requests, no API keys. AI access only through the MCP 2.0 server (off by default).
+- No AI code in the synth, no network requests, no API keys. AI access only through the MCP server (off by default).
 - No automatic update check in v1. No telemetry.
 
 ## Engine rules

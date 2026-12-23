@@ -157,7 +157,7 @@ Neuer Bereich `SQN-B` für Baustein-Dateien (Zahlen ab 4000 im Katalog, beim Bau
 | `SQN-B007` | Unbekanntes Feld | **Warnung**, wird angeboten |
 | `SQN-B008` | Tooltip fehlt in einer Sprache oder ist zu lang | nicht angeboten |
 
-Fehler beim **Benutzen** gehören zur Formel und bekommen die nächsten freien `SQN-P`-Nummern (heute ab `P041`): Aufruf in falscher Rolle, Kopie im Patch ungültig. Ein unbekannter Name bleibt `SQN-P015`, die falsche Zahl von Argumenten `SQN-P016`. Zu wenige freie Regler ist ein Befehlsfehler (`SQN-C`, nächste freie Nummer).
+Fehler beim **Benutzen** gehören zur Formel und bekommen die nächsten freien `SQN-P`-Nummern (umgesetzt als `P042` bis `P044`; `P041` gehört zur Sprache 2): Aufruf in falscher Rolle, Kopie im Patch ungültig. Ein unbekannter Name bleibt `SQN-P015`, die falsche Zahl von Argumenten `SQN-P016`. Zu wenige freie Regler ist ein Befehlsfehler (`SQN-C`, nächste freie Nummer).
 
 ## 10. Referenz-Wiedergabe
 

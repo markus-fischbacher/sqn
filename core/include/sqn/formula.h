@@ -24,6 +24,7 @@
 #include <string_view>
 #include <vector>
 
+#include "block_copy.h"
 #include "error_catalog.h"
 #include "program.h"
 
@@ -77,6 +78,10 @@ struct CompileOptions {
     // so there is no loop. -1 = the node does not exist: reading it is SQN-P037 as well. `xy_x` and `xy_y` are always readable.
     std::array<int, kNumMorphs> morphLage = {-1, -1, -1, -1};
     int xyLage = -1;
+    // Block calls (SPEC-bausteine): the copies this formula may call, null = none. `roleBit` is the role of the formula
+    // (1 << Role, block_copy.h), checked against the roles of a called block; 0 = not checked.
+    const std::vector<BlockCopy>* blocks = nullptr;
+    uint8_t roleBit = 0;
 };
 
 struct CompileResult {
@@ -85,7 +90,17 @@ struct CompileResult {
     std::vector<Diagnostic> errors;
     int nodeCount = 0;
     int depth = 0;
+    // The highest maxFrequencyHz of the called blocks (0 = no call) and the block that declares it.
+    double blockMaxHz = 0.0;
+    std::string fastestBlock;
 };
+
+// True if the language already uses `name` (function, input, constant, k1.., m1.., s1.., morph1.., xy): no block or block
+// argument may be called like that.
+bool isLanguageName(std::string_view name);
+// The rule for block ids and argument names: lower-case letters, digits and `_`, starts with a letter, 2 to 24 characters,
+// not a name of the language.
+bool isBlockName(std::string_view name);
 
 // The function library as the parser knows it (name and number of arguments), for the reference, tests and fuzzing.
 struct FunctionSig {

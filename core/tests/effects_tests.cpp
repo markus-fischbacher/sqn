@@ -755,7 +755,7 @@ void testDocumentAndFile() {
     const ParseResult u = parsePatch(swap(withFx, "\"delay_on\": 1", "\"delay_on\": 1, \"delay_wobble\": 3"));
     CHECK(u.ok && u.warnings.size() == 1 && u.warnings[0].code == "SQN-F015");
     // A patch from a newer SQN (format 4) is still refused.
-    CHECK(!parsePatch(swap(withFx, "\"formatVersion\": 3", "\"formatVersion\": 4")).ok);
+    CHECK(!parsePatch(swap(withFx, "\"formatVersion\": 3", "\"formatVersion\": 5")).ok);
     // Effects are part of a loaded document: SetPatch/load puts them into the Synth too.
     CHECK(s.load(back.doc).ok);
     CHECK(synth.effectsTailSeconds() > 2.0);
@@ -1358,7 +1358,11 @@ void testMacroSwitchAudio() {
 
 // Saved and loaded again, and a change to a patch with other bindings while the note plays (7.17).
 void testMacroState() {
-    Played a;
+    // A soft attack: a patch change restarts the held note, and a sine with a hard onset would have a kink of its own.
+    PatchDef soft = sinePatch();
+    soft.slots[0].formula = "smoothstep(0.0, 0.02, t)";
+    const Document softDoc = fromPatchDef(soft);
+    Played a(softDoc);
     CHECK(a.set(Setting::ReverbOn, 1) && a.set(Setting::DelayOn, 1));
     CHECK(a.bind(Fx::ReverbMix, 0, 0.1f, 0.9f) && a.bind(Fx::DelayMix, 1, 0.0f, 0.8f));
     CHECK(a.macro(0, 0.75) && a.macro(1, 0.25));
@@ -1371,12 +1375,12 @@ void testMacroState() {
     Played c(a.s.document()), d(b.s.document());
     c.run(200), d.run(200);
     CHECK(c.o == d.o);
-    Played dry;
+    Played dry(softDoc);
     dry.run(200);
     CHECK(maxDifference(c.o, dry.o, 24000, c.size()) > 0.01);
 
     // The other patch: Chorus Mix on macro 1, Delay Mix on macro 3, the reverb off.
-    Played other;
+    Played other(softDoc);
     CHECK(other.set(Setting::ChorusOn, 1) && other.set(Setting::DelayOn, 1) && other.set(Setting::DelayNote, 8));
     CHECK(other.bind(Fx::ChorusMix, 0, 0.2f, 1.0f) && other.bind(Fx::DelayMix, 2, 0.0f, 1.0f));
     CHECK(other.macro(0, 1.0) && other.macro(2, 0.9));

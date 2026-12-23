@@ -474,6 +474,57 @@ struct Loader {
         return true;
     }
 
+    bool blocks_ = true;  // the file is format 4 or newer
+    // "blocks": {"heartbeat": {"version": 1, "params": [..], "formula": "..", "maxFrequencyHz": 400, "roles": [..]}} (format 4).
+    // Shape and sizes only: a copy whose formula is no good is an error of the slot that calls it (SQN-P043), not of the file.
+    bool blockCopies(const Value* v, Document& d) {
+        if (!v) return true;
+        if (!blocks_) return warn("blocks"), true;
+        if (!needType(v, Type::Object, "blocks")) return false;
+        if (v->members.size() > static_cast<size_t>(kMaxBlocksPerPatch)) return fail(ErrorId::FBadValue, {"blocks"});
+        for (const auto& m : v->members) {
+            const std::string p = "blocks." + m.first;
+            const Value& e = m.second;
+            if (!needType(&e, Type::Object, p)) return false;
+            for (const char* f : {"version", "params", "formula", "maxFrequencyHz"})
+                if (!e.find(f)) return fail(ErrorId::FMissingField, {p + "." + f});
+            BlockCopy b;
+            b.id = m.first;
+            int64_t n = 0;
+            if (!getInt(e.find("version"), p + ".version", 1, kMaxBlockVersion, n)) return false;
+            b.version = static_cast<int>(n);
+            const Value* params = e.find("params");
+            if (!needType(params, Type::Array, p + ".params")) return false;
+            if (params->items.size() > static_cast<size_t>(kMaxBlockParams)) return fail(ErrorId::FBadValue, {p + ".params"});
+            for (const Value& x : params->items) {
+                b.params.emplace_back();
+                if (!getString(&x, p + ".params", b.params.back())) return false;
+            }
+            if (!getString(e.find("formula"), p + ".formula", b.formula)) return false;
+            if (!getDouble(e.find("maxFrequencyHz"), p + ".maxFrequencyHz", 0.0, kMaxBlockFrequencyHz, b.maxFrequencyHz)) return false;
+            if (const Value* roles = e.find("roles")) {  // absent: every role the language allows
+                if (!needType(roles, Type::Array, p + ".roles")) return false;
+                b.roles = 0;
+                for (const Value& x : roles->items) {
+                    Role r{};
+                    if (!needType(&x, Type::String, p + ".roles")) return false;
+                    if (!roleFromKey(x.text, r)) return fail(ErrorId::FBadValue, {p + ".roles"});
+                    b.roles = static_cast<uint8_t>(b.roles | (1u << static_cast<int>(r)));
+                }
+                if (!b.roles) return fail(ErrorId::FBadValue, {p + ".roles"});
+            }
+            unknown(e, p, {"version", "params", "formula", "maxFrequencyHz", "roles"});
+            d.blocks.push_back(std::move(b));
+        }
+        std::sort(d.blocks.begin(), d.blocks.end(), [](const BlockCopy& a, const BlockCopy& b) { return a.id < b.id; });
+        // Copies no formula calls are dropped here as they are on saving (`d.slots` is read already): otherwise a loaded
+        // document would differ from what it saves.
+        std::vector<BlockCopy> used;
+        for (const BlockCopy* b : usedBlocks(d)) used.push_back(*b);
+        d.blocks = std::move(used);
+        return true;
+    }
+
     bool bindings(const Value* v, Document& d) {
         if (!v) return true;
         if (!needType(v, Type::Array, "bindings")) return false;
@@ -507,9 +558,9 @@ std::string versionText(const Value& v) { return v.type == Type::Number ? v.text
 
 }  // namespace
 
-// 1 -> 2 and 2 -> 3 change nothing: each version is the one before plus optional fields (SPEC-patchformat 5), so only the number goes up.
+// 1 -> 2, 2 -> 3 and 3 -> 4 change nothing: each version is the one before plus optional fields (SPEC-patchformat 5), so only the number goes up.
 const std::vector<Migration>& builtinMigrations() {
-    static const std::vector<Migration> table = {{1, [](json::Value&) { return true; }}, {2, [](json::Value&) { return true; }}};
+    static const std::vector<Migration> table = {{1, [](json::Value&) { return true; }}, {2, [](json::Value&) { return true; }}, {3, [](json::Value&) { return true; }}};
     return table;
 }
 
@@ -520,7 +571,8 @@ std::string serializePatch(const Document& d) {
     textField(o, 1, "format", "sqn-patch");
     // The smallest version that can say it: 2 only with morph nodes or a pad that is not the default, so old presets stay
     // byte-identical and a patch without nodes still opens in older programs.
-    indent(o, 1), key(o, "formatVersion"), o += std::to_string(usesEffects(d) ? 3 : (usesNodes(d) || !d.macroBindings.empty() ? 2 : 1)) + ",\n";
+    const std::vector<const BlockCopy*> blocks = usedBlocks(d);  // unused copies are not saved
+    indent(o, 1), key(o, "formatVersion"), o += std::to_string(!blocks.empty() ? 4 : usesEffects(d) ? 3 : (usesNodes(d) || !d.macroBindings.empty() ? 2 : 1)) + ",\n";
     indent(o, 1), key(o, "languageVersion"), o += std::to_string(usesLanguage2(d) ? 2 : 1) + ",\n";
     textField(o, 1, "name", d.name);
     if (!d.meta.empty()) {
@@ -589,6 +641,37 @@ std::string serializePatch(const Document& d) {
             o += i + 1 < d.slots.size() ? "},\n" : "}\n";
         }
         indent(o, 1), o += "],\n";
+    }
+    if (!blocks.empty()) {
+        indent(o, 1), key(o, "blocks"), o += "{\n";
+        for (size_t i = 0; i < blocks.size(); ++i) {
+            const BlockCopy& b = *blocks[i];
+            indent(o, 2);
+            key(o, b.id.c_str());
+            o += "{\"version\": " + std::to_string(b.version) + ", \"params\": [";
+            for (size_t k = 0; k < b.params.size(); ++k) {
+                if (k) o += ", ";
+                json::writeString(o, b.params[k]);
+            }
+            o += "], \"formula\": ";
+            json::writeString(o, b.formula);
+            o += ", \"maxFrequencyHz\": ";
+            json::writeDouble(o, b.maxFrequencyHz);
+            if (b.roles != kBlockRolesAll) {
+                o += ", \"roles\": [";
+                bool first = true;
+                for (int r = 0; r < kBlockRoleCount; ++r)
+                    if (b.roles & (1u << r)) {
+                        o += first ? "\"" : ", \"";
+                        o += roleKey(static_cast<Role>(r));
+                        o += "\"";
+                        first = false;
+                    }
+                o += "]";
+            }
+            o += i + 1 < blocks.size() ? "},\n" : "}\n";
+        }
+        indent(o, 1), o += "},\n";
     }
     writeParams(o, "knobs", "k", d.knobs.data(), d.knobs.size(), false);
     o += ",\n";
@@ -743,6 +826,7 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
     if (ver->type != Type::Number) return L.fail(ErrorId::FWrongType, {"formatVersion"}), done();
     if (!ver->isInteger() || ver->asDouble() < 0) return L.fail(ErrorId::FVersionBad, {versionText(*ver)}), done();
     if (ver->asDouble() > kPatchFormatVersion) return L.fail(ErrorId::FVersionNewer, {versionText(*ver), std::to_string(kPatchFormatVersion)}), done();
+    L.blocks_ = ver->asDouble() >= 4;
     L.fxBindings = ver->asDouble() >= 3;
     L.nodes = ver->asDouble() >= 2;  // before the migration changes the number: a format 1 file does not know the node fields
     for (int v = static_cast<int>(ver->asDouble()); v < kPatchFormatVersion; ++v) {
@@ -765,12 +849,12 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
     const Value* slotsV = root.find("slots");
     if (!slotsV) return L.fail(ErrorId::FMissingField, {"slots"}), done();
     if (const Value* x = root.find("name"); x && !L.getString(x, "name", d.name)) return done();
-    if (!L.meta(root.find("meta"), d.meta) || !L.settings(root.find("settings"), d) || !L.slots(slotsV, d) ||
+    if (!L.meta(root.find("meta"), d.meta) || !L.settings(root.find("settings"), d) || !L.slots(slotsV, d) || !L.blockCopies(root.find("blocks"), d) ||
         !L.params(root.find("knobs"), "knobs", 'k', d.knobs.data(), kNumKnobs, -kMaxKnobAbs, kMaxKnobAbs) ||
         !L.params(root.find("macros"), "macros", 'm', d.macros.data(), kNumMacros, 0.0, 1.0) || !L.morphs(root.find("morphs"), d) ||
         !L.xy(root.find("xy"), d) || !L.macroBindings(root.find("macroBindings"), d) || !L.layout(root.find("layout"), d) || !L.bindings(root.find("bindings"), d))
         return done();
-    L.unknown(root, "", {"format", "formatVersion", "languageVersion", "name", "meta", "settings", "slots", "knobs", "macros", "morphs", "xy", "macroBindings", "layout", "bindings"});
+    L.unknown(root, "", {"format", "formatVersion", "languageVersion", "name", "meta", "settings", "slots", "knobs", "macros", "morphs", "xy", "macroBindings", "layout", "bindings", "blocks"});
 
     for (const SlotDoc& s : d.slots) d.nextSlotId = std::max(d.nextSlotId, s.id + 1);
     for (const ConstBinding& b : d.bindings) d.nextConstId = std::max(d.nextConstId, b.id + 1);

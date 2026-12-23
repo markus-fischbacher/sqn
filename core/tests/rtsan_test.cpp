@@ -103,6 +103,24 @@ int main() {
         }
         exchange.collectGarbage();
     }
+    // Whole-patch changes under held notes: freeze, fade and restart on the audio thread, in poly, mono and legato, with
+    // the pedal, several before the UI collects, and formula edits in between (the list of old patches).
+    for (int round = 0; round < 40; ++round) {
+        PatchDef next = arp;
+        next.unison = 1 + round % 3;
+        next.slots[1].bypass = round % 5 == 0;
+        synth.setPolyphony(2 + round % 7);
+        synth.setVoiceMode(round % 4 == 3 ? VoiceMode::Mono : (round % 8 == 6 ? VoiceMode::Legato : VoiceMode::Poly));
+        exchange.publish(compilePatch(next).patch, round % 3 != 2);
+        for (int b = 0; b < 3; ++b, ++blocks) {
+            MidiEvent ev[2];
+            int n = 0;
+            if (b == 1) ev[n].offset = 10, ev[n].type = MidiEvent::Type::NoteOn, ev[n].note = 36 + round % 30, ev[n].value = 0.8f, ++n;
+            if (b == 2 && round % 9 == 4) ev[n].offset = 20, ev[n].type = MidiEvent::Type::Sustain, ev[n].value = round % 2 ? 127.0f : 0.0f, ++n;
+            processRealtime(synth, l.data(), r.data(), 254 + b % 3, ev, n);
+        }
+    }
+    exchange.collectGarbage();
 #ifdef SQN_HAVE_RTSAN
     std::printf("rtsan: %d blocks rendered inside a real-time scope, no violation\n", blocks);
 #else

@@ -46,6 +46,8 @@ const char* roleName(Role r) {
     return "?";
 }
 
+static_assert(static_cast<int>(Role::Osc) == 0 && static_cast<int>(Role::NoteIndex) == kBlockRoleCount - 1,
+              "the role bits of block_copy.h follow the order of sqn::Role");
 bool isAudioRate(Role r) { return r == Role::Osc || r == Role::Shaper; }
 
 
@@ -129,6 +131,8 @@ void nodePrePass(const PatchDef& def, NodePre& pre, PatchCompileResult& res) {
         pre.group[static_cast<size_t>(i)] = bad ? -1 : group;
         if (!m.control.empty()) {
             CompileOptions opt;
+            opt.blocks = &def.blocks;  // so that a block call here says "wrong role" (SQN-P042), not "unknown function"
+            opt.roleBit = kBlockRoleControl;
             opt.slotIndex = ns;  // may read every slot that exists (counts towards the lage), and morph nodes with a lower number
             opt.allowPhase = false;
             opt.allowX = false;
@@ -346,6 +350,8 @@ PatchCompileResult compilePatch(const PatchDef& def) {
             if (isAudioRate(def.slots[uz(j)].role)) opt.xSource = j;  // `x` = the signal entering the Shaper
         opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
         opt.noteIndex = def.slots[s].role == Role::NoteIndex;
+        opt.blocks = &def.blocks;
+        opt.roleBit = static_cast<uint8_t>(1u << static_cast<int>(def.slots[s].role));
         opt.languageVersion = def.languageVersion;
         opt.audioRate = isAudioRate(def.slots[s].role);
         const int os = def.slots[s].oversample;
@@ -364,6 +370,12 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         cs.role = def.slots[s].role;
         cs.audioRate = isAudioRate(cs.role);
         cs.seedId = def.slots[s].id != 0 ? def.slots[s].id : static_cast<uint32_t>(s) + 1u;
+        // A block that wiggles faster than half the control rate would be sampled wrongly: the slot runs at audio rate
+        // (SPEC-formelsprache, finding 8). Note-Index stays: its value is held per control tick by definition.
+        if (!cs.audioRate && cs.role != Role::NoteIndex && r.blockMaxHz > kControlRateHz / 2) {
+            cs.audioRate = true;
+            res.warnings.push_back({static_cast<int>(s), makeDiagnostic(ErrorId::BlockRaisesRate, 0, 1, {r.fastestBlock})});
+        }
         cs.pitchSource = def.slots[s].pitchSource;
         if (def.slots[s].bypass) p->bypassMask |= 1u << s;
         if (cs.role == Role::Shaper)
@@ -371,6 +383,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
                 if (isAudioRate(def.slots[uz(j)].role)) cs.xSource = j;
         cs.osLog2 = os == 8 ? 3 : (os == 4 ? 2 : (os == 2 ? 1 : 0));
         cs.program = std::move(r.program);
+        cs.program.slow = !cs.audioRate;  // a raised slot gets the limits of the rate it really runs at
         if (os == 0 && cs.role == Role::Shaper) {
             roles.clear();
             for (const SlotDef& d : def.slots) roles.push_back(d.role);
@@ -517,15 +530,19 @@ int autoOversampleLog2(const Program& p, const std::vector<Role>& slotRoles) {
 
 PatchExchange::~PatchExchange() {
     delete pending_.exchange(nullptr);
-    delete retired_.exchange(nullptr);
+    collectGarbage();
 }
 
-void PatchExchange::publish(std::unique_ptr<Patch> p) {
+void PatchExchange::publish(std::unique_ptr<Patch> p, bool wholePatch) {
+    if (wholePatch) ++wholeSerial_;
+    if (p) p->wholeSerial = wholeSerial_;
     delete pending_.exchange(p.release(), std::memory_order_acq_rel);
     collectGarbage();
 }
 
-void PatchExchange::collectGarbage() { delete retired_.exchange(nullptr, std::memory_order_acq_rel); }
+void PatchExchange::collectGarbage() {
+    for (auto& slot : retired_) delete slot.exchange(nullptr, std::memory_order_acq_rel);
+}
 
 // ---------------------------------------------------------------- synth
 
@@ -548,14 +565,15 @@ Synth::Synth() {
 
 Synth::~Synth() {
     delete current_;
-    delete previous_;
-    delete incoming_;
+    for (int i = 0; i < numOld_; ++i) delete old_[uz(i)];
 }
 
 void Synth::prepare(double sampleRate) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
     controlPeriod_ = controlPeriodFor(sampleRate_);
     fadeLen_ = std::max(1, static_cast<int>(std::lround(0.002 * sampleRate_)));  // 2 ms
+    swapFadeLen_ = std::max(1, static_cast<int>(std::lround(kPatchChangeFadeSeconds * sampleRate_)));
+    clearKeys();
     bendCoef_ = 1.0f - math::exp(-1.0f / static_cast<float>(0.005 * sampleRate_));  // one-pole, time constant 5 ms
     bendCur_ = 0.0f;
     bendConst_ = true;
@@ -567,7 +585,7 @@ void Synth::prepare(double sampleRate) {
     beatOrigin_ = 0.0;
     beatCount_ = 0;
     beatStep_ = bpm_ / 60.0 / sampleRate_;
-    voices_.assign(2 * kMaxPolyphony + 16, Voice{});
+    voices_.assign(kVoicePool, Voice{});
     inputBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     ctrlBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     slotOut_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);
@@ -630,10 +648,10 @@ void Synth::prepare(double sampleRate) {
 void Synth::setPatch(std::unique_ptr<Patch> patch) {
     for (Voice& v : voices_) v = Voice{};
     numHeld_ = 0;
+    clearKeys();
     delete current_;
-    delete previous_;
-    delete incoming_;
-    previous_ = incoming_ = nullptr;
+    for (int i = 0; i < numOld_; ++i) delete old_[uz(i)];
+    numOld_ = 0;
     current_ = patch.release();
     bypassValid_.store(false, std::memory_order_relaxed);
     bypassTarget_ = current_ ? current_->bypassMask : 0;  // a hard switch: no fade
@@ -785,11 +803,13 @@ void Synth::setXy(int axis, float value) {
     if (axis >= 0 && axis < 2 && value == value && std::isfinite(value)) xySet_[uz(axis)].store(std::clamp(value, 0.0f, 1.0f), std::memory_order_relaxed);
 }
 
-void Synth::startFade(Voice& v) {
+void Synth::startFade(Voice& v) { startFade(v, fadeLen_); }
+
+void Synth::startFade(Voice& v, int length) {
     if (v.fading) return;
     v.sustained = false;
     v.fading = true;
-    v.fadeLeft = fadeLen_;
+    v.fadeLeft = v.fadeTotal = length;
 }
 
 // Fades out sounding voices until at most `keep` are left. Order (SPEC 1.1.1, rule 6): voices already in their release first,
@@ -809,6 +829,7 @@ void Synth::stealOldest(int keep) {
 }
 
 void Synth::releaseVoice(Voice& v) {
+    if (v.frozen) return;  // a replaced patch's voice only fades: a note-off must not change its sound any more
     v.gate = false;
     v.sustained = false;
     v.tOffSamples = 0;
@@ -885,6 +906,7 @@ void Synth::handleNoteOn(int note, float velocity) {
     if (!current_) return;
     note = std::clamp(note, 0, 127);
     velocity = velocity == velocity ? std::clamp(velocity, 0.0f, 1.0f) : 0.0f;
+    keys_[uz(note)] = {++keyCounter_, velocity, false};
     if (voiceMode_ == VoiceMode::Poly) {
         // The same key again while the pedal holds its voice: the old voice is released normally, the key gets a new one.
         for (Voice& v : voices_)
@@ -914,6 +936,9 @@ void Synth::handleNoteOn(int note, float velocity) {
 
 void Synth::handleNoteOff(int note) {
     note = std::clamp(note, 0, 127);
+    Key& key = keys_[uz(note)];
+    if (pedal_ && key.order != 0) key.sustained = true;
+    else key = Key{};
     if (voiceMode_ != VoiceMode::Poly && numHeld_ > 0) {
         for (int i = 0; i < numHeld_; ++i)
             if (held_[uz(i)].note == note) {
@@ -963,6 +988,8 @@ void Synth::monoSwitchToTop() {
 // Pedal up: every voice the pedal holds is released in this sample (a normal release).
 void Synth::pedalUp() {
     pedal_ = false;
+    for (Key& key : keys_)
+        if (key.sustained) key = Key{};
     for (Voice& v : voices_)
         if (v.active && v.sustained) releaseVoice(v);
     if (voiceMode_ == VoiceMode::Poly || numHeld_ == 0) return;
@@ -984,6 +1011,7 @@ void Synth::pedalUp() {
 // CC 123: everything is released (normal release), the pedal goes up.
 void Synth::handleAllNotesOff() {
     numHeld_ = 0;
+    clearKeys();
     pedal_ = false;
     for (Voice& v : voices_)
         if (v.active && v.gate) releaseVoice(v);
@@ -992,6 +1020,7 @@ void Synth::handleAllNotesOff() {
 // CC 120: everything yields with the 2 ms fade (like voice stealing), the pedal goes up.
 void Synth::handleAllSoundOff() {
     numHeld_ = 0;
+    clearKeys();
     pedal_ = false;
     for (Voice& v : voices_)
         if (v.active && !v.fading) startFade(v);
@@ -1117,28 +1146,123 @@ bool Synth::patchInUse(const Patch* p) const {
     return false;
 }
 
-void Synth::pickUpPatches() {
+void Synth::retireUnusedPatches() {
     if (!exchange_) return;
-    if (!incoming_) incoming_ = exchange_->takePending();
-    if (previous_ && !patchInUse(previous_) && exchange_->retire(previous_)) previous_ = nullptr;
-    if (incoming_ && !previous_) {
-        if (current_ && (patchInUse(current_) || !exchange_->retire(current_))) previous_ = current_;
-        current_ = incoming_;
-        incoming_ = nullptr;
-        if (!bypassValid_.load(std::memory_order_acquire)) bypassTarget_ = current_->bypassMask;  // slots that were switched on or off fade (about 8 ms), also in voices on the old patch
+    int kept = 0;
+    for (int i = 0; i < numOld_; ++i)
+        if (patchInUse(old_[uz(i)]) || !exchange_->retire(old_[uz(i)])) old_[uz(kept++)] = old_[uz(i)];
+    numOld_ = kept;
+}
+
+// The newest published patch, or null. It is not taken while the list of old patches is full (only possible if the UI
+// thread does not collect): it then stays in the exchange, where a newer one can still replace it.
+Patch* Synth::takeNewPatch() {
+    if (!exchange_) return nullptr;
+    retireUnusedPatches();
+    return numOld_ < static_cast<int>(old_.size()) ? exchange_->takePending() : nullptr;
+}
+
+// A whole patch is coming: every voice, releasing ones included, fades out and keeps the sound it has. Called before the new
+// settings and values are read. A voice that already fades (stolen, or an earlier change) keeps its own fade.
+void Synth::fadeOutForPatchChange() {
+    uint32_t bypass = 0;
+    for (int s = 0; s < kNumSlots; ++s)
+        if (bypassCur_[uz(s)] >= 0.5) bypass |= 1u << s;
+    for (Voice& v : voices_) {
+        if (!v.active || v.frozen) continue;
+        v.frozen = true;
+        v.heldBypass = bypass;
+        v.heldKnobs = knobs_;
+        v.heldMacros = macros_;
+        v.heldMorphs = morphs_;
+        v.heldXy = xy_;
+        startFade(v, swapFadeLen_);
+    }
+}
+
+void Synth::adoptPatch(Patch* next, bool whole) {
+    if (current_) old_[uz(numOld_++)] = current_;
+    current_ = next;
+    seenWholeSerial_ = next->wholeSerial;
+    // Slots that were switched on or off by an edit fade (about 8 ms), also in voices on the old patch.
+    if (!bypassValid_.load(std::memory_order_acquire)) bypassTarget_ = current_->bypassMask;
+    if (whole) {
+        for (int s = 0; s < kNumSlots; ++s) bypassCur_[uz(s)] = (bypassTarget_ >> s) & 1u ? 1.0 : 0.0;  // new notes start in the new state
+        restartHeldKeys();
+    } else {
         stealOldest(effectivePoly());  // the new patch may allow fewer voices (cost rule)
     }
+    retireUnusedPatches();
+}
+
+// Held keys (pedal included) start again as if struck anew, under the voice mode and voice count of the new patch. Mono and
+// Legato: the last pressed key sounds, the others are back on the note stack. Poly: if not all fit, the last pressed win.
+void Synth::restartHeldKeys() {
+    std::array<int, 128> notes{};  // held notes, in press order
+    int count = 0;
+    for (int note = 0; note < 128; ++note) {
+        const uint64_t order = keys_[uz(note)].order;
+        if (order == 0) continue;
+        int at = count++;
+        for (; at > 0 && keys_[uz(notes[uz(at - 1)])].order > order; --at) notes[uz(at)] = notes[uz(at - 1)];
+        notes[uz(at)] = note;
+    }
+    numHeld_ = 0;
+    if (count == 0) return;
+    if (voiceMode_ != VoiceMode::Poly) {
+        for (int i = 0; i < count; ++i) {
+            const Key& k = keys_[uz(notes[uz(i)])];
+            held_[uz(numHeld_++)] = {notes[uz(i)], k.velocity, k.sustained};
+        }
+        const HeldNote top = held_[uz(numHeld_ - 1)];
+        startNote(top.note, top.velocity, true);
+        return;
+    }
+    const int poly = effectivePoly();
+    const int unison = std::max(1, std::min(unisonOverride_ ? unisonVoices_ : current_->unison, poly));
+    for (int i = std::max(0, count - std::max(1, poly / unison)); i < count; ++i) {
+        const Key& k = keys_[uz(notes[uz(i)])];
+        const uint64_t before = ageCounter_;
+        startNote(notes[uz(i)], k.velocity, false);
+        if (k.sustained)
+            for (Voice& v : voices_)
+                if (v.active && !v.fading && v.age > before) v.sustained = true;
+    }
+}
+
+// The voice renders with the values it had before the patch change. Only swaps fixed-size arrays.
+void Synth::renderFrozenVoice(Voice& v, int n) {
+    std::swap(knobs_, v.heldKnobs);
+    std::swap(macros_, v.heldMacros);
+    std::swap(morphs_, v.heldMorphs);
+    std::swap(xy_, v.heldXy);
+    const auto full = bypassFull_, none = bypassNone_;
+    for (int s = 0; s < kNumSlots; ++s) {
+        bypassFull_[uz(s)] = (v.heldBypass >> s) & 1u;
+        bypassNone_[uz(s)] = !bypassFull_[uz(s)];
+    }
+    renderVoice(v, n);  // may free the voice; its arrays are still swapped back below
+    bypassFull_ = full;
+    bypassNone_ = none;
+    std::swap(knobs_, v.heldKnobs);
+    std::swap(macros_, v.heldMacros);
+    std::swap(morphs_, v.heldMorphs);
+    std::swap(xy_, v.heldXy);
 }
 
 void Synth::process(float* left, float* right, int n) noexcept SQN_NONBLOCKING { process(left, right, n, nullptr, nullptr, 0); }
 
 void Synth::process(float* left, float* right, int n, const HostInfo* host, const MidiEvent* events, int numEvents) noexcept SQN_NONBLOCKING {
     ScopedFlushDenormals ftz;
-    applySettings();
-    updateTransport(host);
     // The patch swap happens here, at the start of the call: it comes from an edit in the UI, not from the host
     // timeline, so it is the one thing that is not part of the block-size equality rule (core/README.md).
-    pickUpPatches();
+    // The patch is taken before the settings are read: whoever publishes a whole patch sets them first.
+    Patch* next = takeNewPatch();
+    const bool whole = next && next->wholeSerial != seenWholeSerial_;
+    if (whole) fadeOutForPatchChange();
+    applySettings();
+    updateTransport(host);
+    if (next) adoptPatch(next, whole);
     int pos = 0, ei = 0;
     while (pos < n || ei < numEvents) {
         // Events at this position (offsets are clamped into the block, never go back in time).
@@ -1309,7 +1433,10 @@ void Synth::renderChunk(float* left, float* right, int n) {
     bypassChunk(n);
 
     for (Voice& v : voices_)
-        if (v.active) renderVoice(v, n);
+        if (v.active) {
+            if (v.frozen) renderFrozenVoice(v, n);
+            else renderVoice(v, n);
+        }
 
     // Effects on the voice mix (nothing happens while all are off). The tail goes on after the notes end, so it lives here and
     // not in the voices.
@@ -1728,16 +1855,16 @@ void Synth::renderVoice(Voice& v, int n) {
         ends = true;
     }
 
-    // Fade-out of a stolen voice: exactly fadeLen_ samples, raised cosine (gain 1 at the first sample, slope 0 at both
+    // Fade-out of a stolen or replaced voice: exactly v.fadeTotal samples, raised cosine (gain 1 at the first sample, slope 0 at both
     // ends, so no kink), a function of the sample count only, so it does not depend on the block size. The gain is applied
     // to the output of the voice (after the unison crossover and panning), not to its input: the crossover keeps a tail of
     // a few ms, and a voice that is freed while the tail is still in the filter would be cut off with a step.
     float* fade = nullptr;
     if (v.fading) {
         fade = buf(work_, 1);  // free again: the filter coefficients are done
-        const float w = math::kPi / static_cast<float>(fadeLen_);
+        const float w = math::kPi / static_cast<float>(v.fadeTotal);
         for (int i = 0; i < n && v.fadeLeft > 0; ++i) {
-            fade[i] = 0.5f + 0.5f * math::cos(w * static_cast<float>(fadeLen_ - v.fadeLeft));
+            fade[i] = 0.5f + 0.5f * math::cos(w * static_cast<float>(v.fadeTotal - v.fadeLeft));
             if (--v.fadeLeft == 0) {
                 end = std::min(end, i + 1);
                 ends = true;

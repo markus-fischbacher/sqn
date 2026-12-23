@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Fehlerkatalog: Parser, Prüfer, Befehle, Dateien und Themes
+# Fehlerkatalog: Parser, Prüfer, Befehle, Dateien, Themes und Bausteine
 
-Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
+Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader und Baustein-Lader hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
 
 | Fehler-ID | Titel |
 |---|---|
@@ -46,6 +46,9 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader ha
 | [SQN-P039](SQN-P039.md) | Steuerformel des Knotens ungültig |
 | [SQN-P040](SQN-P040.md) | Amp fällt nach dem Loslassen nicht ab |
 | [SQN-P041](SQN-P041.md) | Nur bei schneller Rechenrate |
+| [SQN-P042](SQN-P042.md) | Baustein passt nicht zu dieser Rolle |
+| [SQN-P043](SQN-P043.md) | Baustein im Patch ungültig |
+| [SQN-P044](SQN-P044.md) | Slot rechnet mit Rechenrate „schnell“ |
 | [SQN-C001](SQN-C001.md) | Slot nicht gefunden |
 | [SQN-C002](SQN-C002.md) | Position außerhalb |
 | [SQN-C003](SQN-C003.md) | Zu viele Slots |
@@ -73,6 +76,9 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader ha
 | [SQN-C025](SQN-C025.md) | Eingang des Knotens zeigt ins Leere |
 | [SQN-C026](SQN-C026.md) | Knoten liest sich selbst oder einen späteren |
 | [SQN-C027](SQN-C027.md) | Slot wird von einem Knoten gelesen |
+| [SQN-C028](SQN-C028.md) | Zu wenige freie Regler |
+| [SQN-C029](SQN-C029.md) | Andere Version des Bausteins im Patch |
+| [SQN-C030](SQN-C030.md) | Zu viele Bausteine im Patch |
 | [SQN-F001](SQN-F001.md) | Datei zu groß |
 | [SQN-F002](SQN-F002.md) | Kein gültiges JSON |
 | [SQN-F003](SQN-F003.md) | Ungültige Zeichen |
@@ -97,3 +103,11 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader ha
 | [SQN-T006](SQN-T006.md) | Unbekannter Eintrag im Theme |
 | [SQN-T007](SQN-T007.md) | Kontrast zu niedrig |
 | [SQN-T008](SQN-T008.md) | Mitgeliefertes Theme ungültig |
+| [SQN-B001](SQN-B001.md) | Baustein-Datei nicht lesbar |
+| [SQN-B002](SQN-B002.md) | Baustein-Format unbekannt |
+| [SQN-B003](SQN-B003.md) | Feld fehlt oder hat den falschen Typ |
+| [SQN-B004](SQN-B004.md) | Name des Bausteins ungültig |
+| [SQN-B005](SQN-B005.md) | Angaben zu einem Argument ungültig |
+| [SQN-B006](SQN-B006.md) | Formel im Baustein fehlerhaft |
+| [SQN-B007](SQN-B007.md) | Unbekanntes Feld im Baustein |
+| [SQN-B008](SQN-B008.md) | Tooltip fehlt oder ist zu lang |

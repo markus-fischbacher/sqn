@@ -60,6 +60,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Loader, Prüfung, Fehler-IDs, Aufruf im Compiler, Kopie im Patch (Format 4), Befehl zum Einsetzen.
 - **Ergebnis:** Die drei Beispiele laden, klingen und lassen sich mit einem Undo zurücknehmen.
 - **Test:** Fuzzing, Tabellentests je Fehler-ID, Speichern-Laden byte-gleich, alte Patches unverändert, „geänderte Datei ändert alten Patch nicht“.
+- **Stand 23.12.2026:** im Kern gebaut (Loader, Aufruf, Format 4, `BlockLibrary`, drei Beispiele mit Referenz-Render, Fuzzing); die Oberfläche folgt mit Paket 4.
 
 ### 4. Bibliothek in der Oberfläche
 
@@ -86,7 +87,9 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Ergebnis:** Kein schlechter Wurf erreicht Dich.
 - **Test:** **10 000 Würfe** mit festen Seeds (Gate-Kriterien 1 und 2). Bericht: Anteil abgelehnt, je Grund und Instrumenttyp. Alle ausgegebenen Patches werden nachgemessen. Zweiter Lauf liefert dieselben Patches.
 
-### 7a. Engine: ganzer Patch-Wechsel beim Spielen (K1)
+### 7a. Engine: ganzer Patch-Wechsel beim Spielen (K1) ✅
+
+*Erledigt 23.12.2026: ganzer Wechsel blendet 10 ms aus und startet gehaltene Tasten neu, Formel-Änderungen warten nie mehr auf alte Noten; Kern-Test `sqn_patch_change_tests`, noch nicht von Hand in Live gehört.*
 
 - **Inhalt:** Beim Wechsel eines ganzen Patches (Preset, A/B, Würfel, auch deren Rückgängig) blenden klingende Stimmen in etwa 10 ms aus, gehaltene Tasten starten mit dem neuen Patch neu, Hall- und Delay-Fahnen klingen weiter. Außerdem wird die Wartekette in `core/src/engine.cpp` (`pickUpPatches`) behoben: Eine neuere Fassung wartet nie auf eine alte Note. Formel-Änderungen beim Tippen bleiben sonst wie heute. Regel: `SPEC-presetverwaltung-v0.1.md`, 9.1.
 - **Ergebnis:** Man hört immer den Klang, der angezeigt wird. Muss **vor** den Paketen 8 und 9 fertig sein.

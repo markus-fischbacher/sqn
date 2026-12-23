@@ -43,6 +43,9 @@ Without libFuzzer, `sqn_fuzz_replay` (always built, ctest `sqn_fuzz_corpus`) rep
 crash file: `build/sqn_fuzz_replay path/to/crash-file`. Fixed crashes get a regression test in `tests/` and their input can be
 added to `corpus/`. Regenerate the seeds with `sqn_fuzz_run --write-corpus core/fuzz/corpus`.
 
+Block files (`.sqnblock`) and inserting them into a patch are section 7 of `fuzz_main.cpp` (`checkBlockFile`); libFuzzer reads
+them in patch file mode with bit 0 of the config byte set (seeds `seed_block_*`, and `seed_patch_blocks` for block copies).
+
 ## 3. Sanitizers
 
 `-DSQN_SANITIZE=ON` builds everything in `core/` with AddressSanitizer and UndefinedBehaviorSanitizer; any UB aborts.

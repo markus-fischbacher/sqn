@@ -567,6 +567,50 @@ void testCost() {
     CHECK(voices("blsaw(ph)", 4) == 32);
 }
 
+// ---------------------------------------------------------------- blocks and parameter morph
+
+// A block may call the waves: it sounds bit for bit like the formula written by hand, and it keeps the role rule.
+void testInBlock() {
+    BlockCopy c;
+    c.id = "hollow";
+    c.params = {"width"};
+    c.formula = "0.3 * blsqr(ph, width) + 0.2 * blsaw(phasor(freq * 1.5)) + 0.2 * bltri(ph)";
+    c.maxFrequencyHz = 10;
+    PatchDef call = patchOf({slot(Role::Osc, "hollow(0.2)")});
+    call.blocks = {c};
+    const PatchDef hand = patchOf({slot(Role::Osc, "0.3 * blsqr(ph, 0.2) + 0.2 * blsaw(phasor(freq * 1.5)) + 0.2 * bltri(ph)")});
+    const std::vector<float> a = render(call, 8192, 128, {on(0, 57)});
+    CHECK(!a.empty() && a == render(hand, 8192, 128, {on(0, 57)}));
+    CompileOptions slow;
+    slow.audioRate = false;
+    slow.blocks = &call.blocks;
+    const CompileResult r = compileFormula("hollow(0.2)", slow);
+    CHECK(!r.ok && r.errors.front().code == "SQN-P042");
+}
+
+// A parameter morph between two formulas with a wave: the ends are the two slots, the middle is the middle width.
+void testParamMorph() {
+    PatchDef p = patchOf({slot(Role::Osc, "0.3 * blsqr(ph, k1)"), slot(Role::Osc, "0.3 * blsqr(ph, k2)"), slot(Role::Shaper, "morph1")});
+    p.knobs[0] = 0.1f;
+    p.knobs[1] = 0.5f;
+    p.morphs[0].present = true;
+    p.morphs[0].a = {false, 0};
+    p.morphs[0].b = {false, 1};
+    p.morphs[0].method = NodeMethod::Params;
+    for (const auto& [pos, width] : {std::pair<float, float>{0.0f, 0.1f}, {0.5f, 0.3f}, {1.0f, 0.5f}}) {
+        p.morphs[0].pos = pos;
+        PatchDef one = patchOf({slot(Role::Osc, "0.3 * blsqr(ph, k1)")});
+        one.knobs[0] = width;
+        const std::vector<float> m = render(p, 8192, 128, {on(0, 57)}), want = render(one, 8192, 128, {on(0, 57)});
+        double diff = m.size() == want.size() && !m.empty() ? 0.0 : 1e9, peak = 0;
+        for (size_t i = 0; i < m.size() && i < want.size(); ++i) {
+            diff = std::max(diff, static_cast<double>(std::fabs(m[i] - want[i])));
+            peak = std::max(peak, static_cast<double>(std::fabs(m[i])));
+        }
+        CHECK(diff < 1e-6 && peak > 0.05);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -581,6 +625,8 @@ int main() {
     testChecker();
     testCurve();
     testCost();
+    testInBlock();
+    testParamMorph();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

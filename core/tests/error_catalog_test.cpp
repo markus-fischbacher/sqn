@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "sqn/blocks.h"
 #include "sqn/cost.h"
 #include "sqn/engine.h"
 #include "sqn/formula.h"
@@ -149,6 +150,30 @@ std::vector<Diagnostic> runCommandGen(const std::string& key) {
         return applyCommand(empty, makeSetPatch(dup)).errors;
     }
     if (key == "batch_too_large") return run(makeBatch(std::vector<Command>(1025, ResetParam{ParamKind::Knob, 0})));
+    if (key == "block_no_knobs" || key == "block_version" || key == "too_many_blocks") {
+        const BlockLibrary& lib = BlockLibrary::builtin();
+        slot(Role::Amp, "1");
+        const SlotId amp = d.slots.back().id;
+        if (key == "block_no_knobs")
+            for (ParamDoc& k : d.knobs) k.name = "used";
+        if (key == "block_version") {  // the patch comes with a newer copy than this library has
+            BlockCopy newer = lib.get("heartbeat")->copy();
+            newer.version = 2;
+            d.blocks = {newer};
+            slot(Role::Amp, "heartbeat(1.25, 0.035)");  // another caller (two Amp slots: only the library looks at it)
+            return lib.makeInsertCommand(d, amp, "heartbeat", Lang::En).errors;
+        }
+        if (key == "too_many_blocks") {
+            for (int i = 0; i < 33; ++i) {
+                BlockCopy c;
+                c.id = "block" + std::string(1, static_cast<char>('a' + i / 26)) + std::string(1, static_cast<char>('a' + i % 26));
+                c.formula = "1";
+                d.blocks.push_back(c);
+            }
+            return validateDocument(d);
+        }
+        return lib.makeInsertCommand(d, amp, "heartbeat", Lang::En).errors;
+    }
     std::printf("unknown command example '%s'\n", key.c_str());
     return {};
 }
@@ -195,7 +220,7 @@ std::vector<Diagnostic> runFileGen(const std::string& key) {
     if (key == "number_range") return errors("{\"a\":1e999}");
     if (key == "not_a_patch") return errors("{}");
     if (key == "version_zero") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 0"));
-    if (key == "version_newer") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 4"));
+    if (key == "version_newer") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 5"));
     if (key == "language_newer") return errors(with("\"languageVersion\": 1", "\"languageVersion\": 3"));
     if (key == "missing_field") return errors(with("\"languageVersion\": 1, ", ""));
     if (key == "wrong_type") return errors(with("\"slots\"", "\"name\": 5, \"slots\""));
@@ -206,6 +231,28 @@ std::vector<Diagnostic> runFileGen(const std::string& key) {
         return parsePatch(with("\"formatVersion\": 1", "\"formatVersion\": 0"), table).errors;
     }
     std::printf("unknown file example '%s'\n", key.c_str());
+    return {};
+}
+
+// Examples of the block loader (SQN-B): a built-in block, broken in one place.
+std::vector<Diagnostic> runBlockGen(const std::string& key) {
+    const std::string good = builtinBlockFile("heartbeat");
+    auto with = [&](const std::string& old, const std::string& neu) {
+        std::string s = good;
+        const size_t at = s.find(old);
+        if (at == std::string::npos) std::printf("block example: '%s' not found\n", old.c_str());
+        else s.replace(at, old.size(), neu);
+        return parseBlock(s, "example.sqnblock").diagnostics;
+    };
+    if (key == "block_not_json") return with("\"sqn-block\",", "\"sqn-block\",,");
+    if (key == "block_format") return with("\"formatVersion\": 1", "\"formatVersion\": 2");
+    if (key == "block_no_formula") return with("\"formula\": \"gauss", "\"formulaX\": \"gauss");
+    if (key == "block_id_reserved") return with("\"id\": \"heartbeat\"", "\"id\": \"sin\"");
+    if (key == "block_bad_range") return with("\"min\": 0, \"max\": 4", "\"min\": 5, \"max\": 1");
+    if (key == "block_bad_formula") return with("+ 0.7 * gauss", "+ k1 * gauss");
+    if (key == "block_unknown_field") return with("\"category\"", "\"colour\": 1, \"category\"");
+    if (key == "block_no_tooltip") return with("\"tooltip\": {\"de\"", "\"tooltip\": {\"da\"");
+    std::printf("unknown block example '%s'\n", key.c_str());
     return {};
 }
 
@@ -311,6 +358,28 @@ std::vector<Diagnostic> runGen(const std::string& key) {
         Session s(fromPatchDef(p));
         return s.status().ampNoRelease ? std::vector<Diagnostic>{s.status().ampNote} : std::vector<Diagnostic>{};
     }
+    auto block = [](Role role, const char* formula, double maxHz) {
+        PatchDef p;
+        p.slots = {{Role::Osc, "sin1(ph)", -1}, {role, formula, -1}};
+        p.blocks = {BlockLibrary::builtin().get("heartbeat")->copy()};
+        if (maxHz > 0) p.blocks[0].id = "buzz", p.blocks[0].maxFrequencyHz = maxHz;
+        return p;
+    };
+    if (key == "block_wrong_role") {
+        PatchDef p = block(Role::Amp, "1", 0);
+        p.slots = {{Role::Osc, "heartbeat(1.25, 0.035)", -1}};
+        return patch(p);
+    }
+    if (key == "block_copy_invalid") {
+        PatchDef p = block(Role::Amp, "heartbeat(1.25, 0.035)", 0);
+        p.blocks[0].formula = "k1";
+        return patch(p);
+    }
+    if (key == "block_raises_rate") {  // a warning, not an error
+        std::vector<Diagnostic> d;
+        for (auto& e : compilePatch(block(Role::Amp, "buzz(1, 0.1)", 2000)).warnings) d.push_back(e.diag);
+        return d;
+    }
     std::printf("unknown example generator '%s'\n", key.c_str());
     return {};
 }
@@ -323,7 +392,7 @@ int main() {
     std::set<std::string> codes, names;
     for (const ErrorInfo& info : kErrorCatalog) {
         const std::string code = info.code;
-        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0 || code.rfind("SQN-T", 0) == 0) && code.size() == 8);
+        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0 || code.rfind("SQN-T", 0) == 0 || code.rfind("SQN-B", 0) == 0) && code.size() == 8);
         CHECK(codes.insert(code).second);  // no duplicate IDs
         CHECK(names.insert(info.name).second);
         CHECK(&errorInfo(info.id) == &info);
@@ -355,7 +424,7 @@ int main() {
             errs = compileFormula(info.exampleFormula, opt).errors;
         } else {
             const std::string key = info.exampleGen ? info.exampleGen : "";
-            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : code.rfind("SQN-F", 0) == 0 ? runFileGen(key) : code.rfind("SQN-T", 0) == 0 ? runThemeGen(key) : runGen(key);
+            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : code.rfind("SQN-F", 0) == 0 ? runFileGen(key) : code.rfind("SQN-T", 0) == 0 ? runThemeGen(key) : code.rfind("SQN-B", 0) == 0 ? runBlockGen(key) : runGen(key);
         }
         CHECK(errs.size() == 1);
         if (errs.size() == 1) {

@@ -133,7 +133,7 @@ int Document::slotIndex(SlotId id) const {
 }
 
 bool Document::operator==(const Document& o) const {
-    return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && morphs == o.morphs && xy == o.xy &&
+    return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && blocks == o.blocks && morphs == o.morphs && xy == o.xy &&
            settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && fxMacroBindings == o.fxMacroBindings && canvas == o.canvas &&
            version1Formulas == o.version1Formulas;
 }
@@ -154,6 +154,43 @@ void Document::setCanvasPos(CanvasKind kind, uint32_t id, float x, float y) {
 }
 void Document::clearCanvasPos(CanvasKind kind, uint32_t id) {
     canvas.erase(std::remove_if(canvas.begin(), canvas.end(), [&](const CanvasPos& p) { return p.kind == kind && p.id == id; }), canvas.end());
+}
+
+std::vector<std::string> calledNames(std::string_view t) {
+    std::vector<std::string> out;
+    size_t i = 0;
+    while (i < t.size()) {
+        if (isIdentStart(t[i])) {
+            const size_t b = i;
+            while (i < t.size() && (isIdentStart(t[i]) || isDigit(t[i]))) ++i;
+            size_t j = i;
+            while (j < t.size() && (t[j] == ' ' || t[j] == '\t' || t[j] == '\n' || t[j] == '\r')) ++j;
+            if (j < t.size() && t[j] == '(') {
+                std::string name(t.substr(b, i - b));
+                if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(std::move(name));
+            }
+        } else if (isDigit(t[i])) {  // a number with its exponent: "1e5(" calls nothing
+            while (i < t.size() && (isDigit(t[i]) || t[i] == '.')) ++i;
+            if (i + 1 < t.size() && (t[i] == 'e' || t[i] == 'E') && (isDigit(t[i + 1]) || t[i + 1] == '+' || t[i + 1] == '-')) {
+                i += 2;
+                while (i < t.size() && isDigit(t[i])) ++i;
+            }
+        } else {
+            ++i;
+        }
+    }
+    return out;
+}
+
+std::vector<const BlockCopy*> usedBlocks(const Document& d) {
+    std::vector<const BlockCopy*> out;
+    if (d.blocks.empty()) return out;
+    std::vector<std::string> called;
+    for (const SlotDoc& s : d.slots)
+        for (std::string& n : calledNames(s.formula)) called.push_back(std::move(n));
+    for (const BlockCopy& b : d.blocks)
+        if (std::find(called.begin(), called.end(), b.id) != called.end()) out.push_back(&b);
+    return out;
 }
 
 bool usesNodes(const Document& d) {
@@ -260,8 +297,17 @@ std::string effectiveFormula(const Document& d, const SlotDoc& s) {
 
 std::vector<std::pair<uint32_t, std::string>> language2Formulas(const Document& d) {
     std::vector<std::pair<uint32_t, std::string>> out;
-    for (const SlotDoc& s : d.slots)
-        if (usesLanguage2(s.formula)) out.emplace_back(s.id, s.formula);
+    for (const SlotDoc& s : d.slots) {
+        bool uses = usesLanguage2(s.formula);
+        std::string text = s.formula;
+        // A called block copy counts like the formula itself (SPEC v2 section 9). Its text belongs to the record: another
+        // copy under the same call is another formula.
+        if (!d.blocks.empty())
+            for (const std::string& name : calledNames(s.formula))
+                for (const BlockCopy& b : d.blocks)
+                    if (b.id == name && usesLanguage2(b.formula)) uses = true, text += "\n" + b.formula;
+        if (uses) out.emplace_back(s.id, std::move(text));
+    }
     for (size_t i = 0; i < d.morphs.size(); ++i)
         if (d.morphs[i].present && usesLanguage2(d.morphs[i].control)) out.emplace_back(0x100u + static_cast<uint32_t>(i + 1), d.morphs[i].control);
     return out;
@@ -291,6 +337,7 @@ PatchDef toPatchDef(const Document& d) {
         sd.id = s.id;
         p.slots.push_back(std::move(sd));
     }
+    p.blocks = d.blocks;
     for (size_t i = 0; i < p.knobs.size(); ++i) p.knobs[i] = d.knobs[i].value;
     for (const MacroBinding& b : d.macroBindings)
         if (b.knob >= 0 && b.knob < kNumKnobs) p.macroBinds[static_cast<size_t>(b.knob)] = {b.macro, b.lo, b.hi};
@@ -338,6 +385,8 @@ static double decimalOf(float f) {
 Document fromPatchDef(const PatchDef& p) {
     Document d;
     d.name = p.name;
+    d.blocks = p.blocks;
+    std::sort(d.blocks.begin(), d.blocks.end(), [](const BlockCopy& a, const BlockCopy& b) { return a.id < b.id; });
     for (size_t i = 0; i < p.slots.size(); ++i) {
         SlotDoc s;
         s.id = d.nextSlotId++;
@@ -425,6 +474,20 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
             if (j < 0 || j >= static_cast<int>(i) || d.slots[static_cast<size_t>(j)].role != Role::Pitch)
                 return {err(ErrorId::CmdBadPitchSource, {std::to_string(s.id)})};
         }
+    }
+    // Block copies: only the shape and the sizes. Whether a copy is usable is the compiler's job (SQN-P043), like a formula.
+    if (d.blocks.size() > static_cast<size_t>(kMaxBlocksPerPatch)) return {err(ErrorId::CmdTooManyBlocks, {std::to_string(kMaxBlocksPerPatch)})};
+    for (size_t i = 0; i < d.blocks.size(); ++i) {
+        const BlockCopy& b = d.blocks[i];
+        auto idChars = [](const std::string& s) {
+            return s.size() >= static_cast<size_t>(kMinBlockIdChars) && s.size() <= static_cast<size_t>(kMaxBlockIdChars) && s[0] >= 'a' && s[0] <= 'z' &&
+                   std::all_of(s.begin(), s.end(), [](char ch) { return (ch >= 'a' && ch <= 'z') || isDigit(ch) || ch == '_'; });
+        };
+        if (!idChars(b.id) || (i > 0 && !(d.blocks[i - 1].id < b.id)) || b.version < 1 || b.version > kMaxBlockVersion ||
+            b.params.size() > static_cast<size_t>(kMaxBlockParams) || !std::all_of(b.params.begin(), b.params.end(), idChars) ||
+            !(b.maxFrequencyHz >= 0.0 && b.maxFrequencyHz <= kMaxBlockFrequencyHz) || b.roles == 0 || (b.roles & ~kBlockRolesAll) != 0)
+            return {err(ErrorId::CmdBadDocument)};
+        if (b.formula.size() > static_cast<size_t>(kMaxSourceLength)) return {err(ErrorId::CmdFormulaTooLong, {std::to_string(kMaxSourceLength)})};
     }
     for (const ParamDoc& p : d.knobs)
         if (auto e = checkParam(p, false); !e.empty()) return e;

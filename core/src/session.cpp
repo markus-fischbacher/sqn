@@ -87,6 +87,7 @@ std::string signature(const CompileStatus& s) {
         for (const Diagnostic& e : p.errors) out += "," + e.code + "@" + std::to_string(e.pos);
     }
     for (const Diagnostic& e : s.patch) out += "|" + e.code;
+    for (const SlotProblem& p : s.warnings) out += "|w" + std::to_string(p.slot);
     for (const NodeProblem& n : s.nodes) {
         out += "|n" + std::to_string(n.node) + (n.usingFallback ? "f" : "");
         for (const Diagnostic& e : n.errors) out += "," + e.code + "@" + std::to_string(e.pos);
@@ -158,7 +159,8 @@ void Session::removeListener(Listener* l) { listeners_.erase(std::remove(listene
 // Compiles the document and hands it to the audio thread. A slot whose formula has errors keeps its last good
 // formula ("0" if it never had one), so one typo does not freeze the other slots or silence the patch.
 // If the document cannot be compiled even then (no Osc slot, two Amp slots, ...), nothing is published.
-void Session::compileAndPublish() {
+bool Session::compileAndPublish() {
+    bool handedOver = false;
     CompileStatus st;
     bool retrying = false;
     PatchDef def = toPatchDef(doc_);
@@ -231,6 +233,8 @@ void Session::compileAndPublish() {
     if (res.patch) {
         for (SlotProblem& p : st.slots) p.usingFallback = true;
         st.published = true;
+        for (const SlotError& w : res.warnings)
+            st.warnings.push_back({doc_.slots[static_cast<size_t>(w.slot)].id, {toTyped(doc_, doc_.slots[static_cast<size_t>(w.slot)], w.diag)}, false});
         for (size_t i = 0; i < def.slots.size(); ++i)
             if (def.slots[i].role == Role::Amp && ampCannotFall(def.slots[i].formula)) {
                 st.ampNoRelease = true;
@@ -238,8 +242,21 @@ void Session::compileAndPublish() {
             }
         updateCost(st, res.patch->costPerVoice);
         const uint32_t bypassMask = res.patch->bypassMask;
-        if (exchange_) exchange_->publish(std::move(res.patch));
-        if (synth_) synth_->setSlotBypass(bypassMask);  // directly too: a held note keeps its old patch, but hears the switch
+        if (wholePending_) {
+            // Settings and values first: the Synth reads them after it took the patch, so held keys restart with all of it.
+            if (synth_) {
+                applyEngineSettings(doc_, *synth_);
+                synth_->markEffectsPatchSwap();  // effects the new patch turns off ring out
+                applyParams(doc_, *synth_);
+                synth_->setSlotBypass(bypassMask);
+                handedOver = true;
+            }
+            if (exchange_) exchange_->publish(std::move(res.patch), true);
+            wholePending_ = false;
+        } else {
+            if (exchange_) exchange_->publish(std::move(res.patch));
+            if (synth_) synth_->setSlotBypass(bypassMask);  // directly too: a held note keeps its old patch, but hears the switch
+        }
     }
     for (const ConstBinding& b : doc_.bindings) {
         const int si = doc_.slotIndex(b.slot);
@@ -247,6 +264,7 @@ void Session::compileAndPublish() {
             st.danglingBindings.push_back(b.id);
     }
     status_ = std::move(st);
+    return handedOver;
 }
 
 void Session::commit(Cause cause, uint32_t mask) {
@@ -256,9 +274,18 @@ void Session::commit(Cause cause, uint32_t mask) {
     // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
     const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeEffects)) == 0;
     const bool layoutOnly = (mask & ~uint32_t{ChangeLayout}) == 0;  // a canvas position: nothing to compile, the sound cannot change
+    // Only SetPatch and load() touch everything (also inside a batch, and as undo or redo): the patch as a whole was replaced.
+    const bool whole = mask == ChangeAll;
+    if (whole) {
+        wholePending_ = true;
+        // The formulas of the patch before must not stand in for a broken one of the new patch.
+        lastGood_.clear();
+        for (std::string& c : lastGoodControl_) c.clear();
+    }
+    bool handedOver = false;
     if (!valuesOnly && !layoutOnly) {
         const std::string before = signature(status_);
-        compileAndPublish();
+        handedOver = compileAndPublish();
         if (signature(status_) != before) mask |= ChangeStatus;
     }
     // An effect setting changes the voice cap (the effects take compute budget): update the status without recompiling.
@@ -267,11 +294,11 @@ void Session::commit(Cause cause, uint32_t mask) {
         updateCost(status_, status_.cost.costPerVoice);
         if (signature(status_) != before) mask |= ChangeStatus;
     }
-    if (synth_ && (mask & (ChangeSettings | ChangeEffects))) {
+    if (synth_ && !handedOver && (mask & (ChangeSettings | ChangeEffects))) {
         applyEngineSettings(doc_, *synth_);
-        if (mask == ChangeAll) synth_->markEffectsPatchSwap();  // a whole patch came in (preset, load, undo of one): tails ring out
+        if (whole) synth_->markEffectsPatchSwap();  // nothing could be published, the effect settings are new all the same
     }
-    if (synth_ && (mask & (ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeNodes))) applyParams(doc_, *synth_);
+    if (synth_ && !handedOver && (mask & (ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeNodes))) applyParams(doc_, *synth_);
     const ChangeInfo info{revision_, cause, mask};
     notifying_ = true;
     const std::vector<Listener*> copy = listeners_;
@@ -280,31 +307,41 @@ void Session::commit(Cause cause, uint32_t mask) {
     notifying_ = false;
 }
 
-void Session::record(const CommandResult& r, const Command&) {
-    const uint64_t key = coalesceKey(r.resolved);
-    if (gestureDepth_ > 0) {
-        if (!open_) {
-            open_.emplace();
-            redo_.clear();
+// One call of execute() is one undo step, also when it needed two commands (the second one brings block copies).
+void Session::record(const std::vector<const CommandResult*>& results) {
+    if (gestureDepth_ == 0) {
+        redo_.clear();
+        Entry e;
+        for (const CommandResult* r : results) {
+            e.forward.push_back(r->resolved);
+            e.keys.push_back(coalesceKey(r->resolved));
+            e.inverse.insert(e.inverse.begin(), r->inverse);
         }
-        Entry& e = *open_;
-        // Same knob/setting/formula again: one edit. Only looks back to the last command that is not mergeable,
-        // because only mergeable ones are known to commute.
-        if (key != 0) {
-            for (size_t i = e.keys.size(); i-- > 0 && e.keys[i] != 0;)
-                if (e.keys[i] == key) {
-                    e.forward[i] = r.resolved;  // keep the older inverse
-                    return;
-                }
-        }
-        e.forward.push_back(r.resolved);
-        e.keys.push_back(key);
-        e.inverse.insert(e.inverse.begin(), r.inverse);
+        undo_.push_back(std::move(e));
+        while (undo_.size() > maxHistory_) undo_.pop_front();
         return;
     }
-    redo_.clear();
-    undo_.push_back(Entry{{r.resolved}, {r.inverse}, {key}});
-    while (undo_.size() > maxHistory_) undo_.pop_front();
+    if (!open_) {
+        open_.emplace();
+        redo_.clear();
+    }
+    Entry& e = *open_;
+    for (const CommandResult* r : results) {
+        const uint64_t key = coalesceKey(r->resolved);
+        // Same knob/setting/formula again: one edit. Only looks back to the last command that is not mergeable,
+        // because only mergeable ones are known to commute.
+        bool merged = false;
+        for (size_t i = e.keys.size(); key != 0 && i-- > 0 && e.keys[i] != 0;)
+            if (e.keys[i] == key) {
+                e.forward[i] = r->resolved;  // keep the older inverse
+                merged = true;
+                break;
+            }
+        if (merged) continue;
+        e.forward.push_back(r->resolved);
+        e.keys.push_back(key);
+        e.inverse.insert(e.inverse.begin(), r->inverse);
+    }
 }
 
 void Session::beginGesture() {
@@ -325,10 +362,31 @@ void Session::closeGesture() {
 
 CommandResult Session::execute(const Command& cmd) {
     if (notifying_) return busy();
-    CommandResult r = applyCommand(doc_, cmd);
+    Document next = doc_;
+    CommandResult r = applyCommand(next, cmd);
     if (!r.ok || !r.changed) return r;
-    record(r, cmd);
-    commit(Cause::Command, changeMask(r.resolved));
+    std::vector<const CommandResult*> done = {&r};
+    uint32_t mask = changeMask(r.resolved);
+    CommandResult copies;
+    // A typed block call brings its copy. Not for SetPatch: a whole patch brings its own, like a file.
+    if (blocks_ && !std::holds_alternative<SetPatch>(cmd.v)) {
+        const BlockCompletion c = completeBlockCopies(doc_, next, *blocks_);
+        if (!c.errors.empty()) {
+            CommandResult no;
+            no.ok = false;
+            no.errors = c.errors;
+            return no;
+        }
+        if (c.command) {
+            copies = applyCommand(next, *c.command);
+            if (!copies.ok) return copies;
+            done.push_back(&copies);
+            mask |= changeMask(copies.resolved);
+        }
+    }
+    doc_ = std::move(next);
+    record(done);
+    commit(Cause::Command, mask);
     return r;
 }
 
@@ -397,8 +455,6 @@ CommandResult Session::load(Document d) {
     doc_ = std::move(d);
     undo_.clear();
     redo_.clear();
-    lastGood_.clear();
-    for (std::string& c : lastGoodControl_) c.clear();
     r.changed = true;
     commit(Cause::Load, ChangeAll);
     return r;

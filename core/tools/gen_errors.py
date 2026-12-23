@@ -18,7 +18,7 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 # Parser/checker IDs (SQN-P) and command-layer IDs (SQN-C). Each file has its own prefix and numbering; the ErrorId
 # enum value is id_offset + id, so the series never collide.
-SRCS = [os.path.join(ROOT, "core", "errors", n) for n in ("errors.json", "errors_commands.json", "errors_files.json", "errors_themes.json")]
+SRCS = [os.path.join(ROOT, "core", "errors", n) for n in ("errors.json", "errors_commands.json", "errors_files.json", "errors_themes.json", "errors_blocks.json")]
 HEADER = os.path.join(ROOT, "core", "include", "sqn", "error_catalog.h")
 HELP = os.path.join(ROOT, "docs", "help")
 LANGS = ("de", "en")
@@ -158,10 +158,10 @@ def make_header(errs):
 
 LABELS = {
     "de": {"msg": "Meldung", "was": "Was ist passiert", "wo": "Wo", "tun": "Was tun", "ex": "Beispiel", "back": "Alle Fehler", "inf": "Fehler-ID", "ti": "Titel",
-           "idx_title": "Fehlerkatalog: Parser, Prüfer, Befehle, Dateien und Themes", "idx_intro": "Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.",
+           "idx_title": "Fehlerkatalog: Parser, Prüfer, Befehle, Dateien, Themes und Bausteine", "idx_intro": "Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader und Baustein-Lader hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.",
            "defensive": "Dieser Fehler ist eine interne Sicherung."},
     "en": {"msg": "Message", "was": "What happened", "wo": "Where", "tun": "What to do", "ex": "Example", "back": "All errors", "inf": "Error ID", "ti": "Title",
-           "idx_title": "Error catalogue: parser, checker, commands, files and themes", "idx_intro": "Every message from the parser, checker, command layer and patch file and theme loader has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.",
+           "idx_title": "Error catalogue: parser, checker, commands, files, themes and blocks", "idx_intro": "Every message from the parser, checker, command layer and patch file, theme loader and block loader has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.",
            "defensive": "This error is an internal safety net."},
 }
 

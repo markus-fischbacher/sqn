@@ -66,6 +66,16 @@ int main(int argc, char** argv) {
             if (!f) return std::fprintf(stderr, "cannot write into %s\n", approveDir.c_str()), 1;
             std::printf("approved %s\n", p.name.c_str());
         }
+        for (const std::string& id : sqn::builtinBlockIds()) {  // and one per built-in block (its preview patch)
+            const sqn::BlockDef* b = sqn::BlockLibrary::builtin().get(id);
+            if (!b) return std::fprintf(stderr, "block %s does not load\n", id.c_str()), 1;
+            const render::Options ro = render::blockOptions();
+            std::ofstream f(approveDir + "/block-" + id + ".json");
+            f << render::toJson(render::measure(render::renderNotes(sqn::toPatchDef(sqn::blockPreview(*b)), {render::blockNote(*b)}, ro)), "block-" + id,
+                                render::kBlockScriptName, ro);
+            if (!f) return std::fprintf(stderr, "cannot write into %s\n", approveDir.c_str()), 1;
+            std::printf("approved block-%s\n", id.c_str());
+        }
         if (!presetsDir.empty()) {
             std::vector<std::string> files;
             for (const auto& e : std::filesystem::directory_iterator(presetsDir))

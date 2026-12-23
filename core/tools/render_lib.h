@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "sqn/blocks.h"
 #include "sqn/document.h"
 #include "sqn/engine.h"
 #include "sqn/exec.h"
@@ -106,6 +107,16 @@ struct Options {
 inline Options refOptions() {
     Options o;
     o.tailSeconds = 0.6666666667;
+    return o;
+}
+
+// The reference render of a block (SPEC-bausteine section 10): its preview patch with the knobs at their defaults, one
+// note, 2 s at 48 kHz (1.5 s held, 0.5 s release).
+inline const char* kBlockScriptName = "preview";
+inline Note blockNote(const sqn::BlockDef& b) { return {0.0, 1.5, b.previewNote, 100.0}; }
+inline Options blockOptions() {
+    Options o;
+    o.tailSeconds = 0.5;
     return o;
 }
 

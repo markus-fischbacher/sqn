@@ -3,8 +3,10 @@
 // every ID has both help pages, and the 4096-character limit has its own ID.
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <functional>
+#include <random>
 #include <set>
 #include <string>
 #include <vector>
@@ -14,6 +16,7 @@
 #include "sqn/engine.h"
 #include "sqn/formula.h"
 #include "sqn/patch_file.h"
+#include "sqn/preset_files.h"
 #include "sqn/session.h"
 #include "sqn/theme.h"
 
@@ -256,6 +259,62 @@ std::vector<Diagnostic> runBlockGen(const std::string& key) {
     return {};
 }
 
+// Examples of the preset management: each one happens in a fresh temporary folder, with a trash that refuses.
+std::vector<Diagnostic> runPresetGen(const std::string& key) {
+    namespace fs = std::filesystem;
+    struct NoTrash : Trash {
+        bool moveToTrash(const fs::path&) override { return false; }
+    } trash;
+    const fs::path dir = fs::temp_directory_path() / ("sqn-catalog-" + std::to_string(std::random_device{}()));
+    fs::create_directories(dir);
+    auto write = [&dir](const char* file, const std::string& bytes) {
+        fs::create_directories((dir / file).parent_path());
+        std::ofstream(dir / file, std::ios::binary) << bytes;
+    };
+    PresetFolder folder(dir, trash);
+    Document d = initDocument();
+    d.name = "Mine";
+    std::vector<Diagnostic> out;
+    auto add = [&out](const std::optional<Diagnostic>& e) {
+        if (e) out.push_back(*e);
+    };
+    if (key == "preset_folder") {
+        write("Presets", "a file");
+        add(scanPresets(dir)->folderProblem);
+    } else if (key == "preset_write") {
+        fs::create_directories(dir / "Presets" / "Bass.sqnpatch");  // a folder in the way of the file
+        add(folder.save(d, "user:Bass.sqnpatch", 0, true).error);
+    } else if (key == "preset_name") {
+        d.name = "a/b";
+        add(folder.saveAs(d).error);
+    } else if (key == "preset_taken") {
+        d.name = "Bass";
+        add(folder.saveAs(d).error);
+    } else if (key == "preset_trash") {
+        folder.saveAs(d);
+        add(folder.remove("user:Mine.sqnpatch"));
+    } else if (key == "preset_changed") {
+        const PresetWrite w = folder.saveAs(d);
+        write("Presets/Mine.sqnpatch", "changed");
+        add(folder.save(d, w.key, w.fileHash).error);
+    } else if (key == "preset_import") {
+        write("empty.sqnpatch", "");
+        const PresetImport r = folder.importFiles({dir / "empty.sqnpatch"});
+        if (!r.rejected.empty()) out.push_back(r.rejected[0].reason);
+    } else if (key == "preset_many") {
+        for (int i = 0; i <= static_cast<int>(kMaxUserPresets); ++i) write(("Presets/" + std::to_string(i) + ".sqnpatch").c_str(), "x");
+        add(scanPresets(dir)->limitNote);
+    } else if (key == "preset_favourites") {
+        write("favourites.json", "x");
+        add(scanPresets(dir)->favouritesProblem);
+    } else {
+        std::printf("unknown preset example '%s'\n", key.c_str());
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    return out;
+}
+
 // 36 different `pow` terms on a Shaper input: about 78 model ns each at 8x oversampling (cost rule examples).
 std::string powSum(const char* in) {
     std::vector<std::string> t;
@@ -392,7 +451,7 @@ int main() {
     std::set<std::string> codes, names;
     for (const ErrorInfo& info : kErrorCatalog) {
         const std::string code = info.code;
-        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0 || code.rfind("SQN-T", 0) == 0 || code.rfind("SQN-B", 0) == 0) && code.size() == 8);
+        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0 || code.rfind("SQN-T", 0) == 0 || code.rfind("SQN-B", 0) == 0 || code.rfind("SQN-R", 0) == 0) && code.size() == 8);
         CHECK(codes.insert(code).second);  // no duplicate IDs
         CHECK(names.insert(info.name).second);
         CHECK(&errorInfo(info.id) == &info);
@@ -424,7 +483,7 @@ int main() {
             errs = compileFormula(info.exampleFormula, opt).errors;
         } else {
             const std::string key = info.exampleGen ? info.exampleGen : "";
-            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : code.rfind("SQN-F", 0) == 0 ? runFileGen(key) : code.rfind("SQN-T", 0) == 0 ? runThemeGen(key) : code.rfind("SQN-B", 0) == 0 ? runBlockGen(key) : runGen(key);
+            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : code.rfind("SQN-F", 0) == 0 ? runFileGen(key) : code.rfind("SQN-T", 0) == 0 ? runThemeGen(key) : code.rfind("SQN-B", 0) == 0 ? runBlockGen(key) : code.rfind("SQN-R", 0) == 0 ? runPresetGen(key) : runGen(key);
         }
         CHECK(errs.size() == 1);
         if (errs.size() == 1) {

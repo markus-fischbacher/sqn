@@ -139,6 +139,9 @@ add_library(sqn_core STATIC
     src/curves.cpp
     src/graph.cpp
     src/blocks.cpp
+    src/preset_library.cpp
+    src/preset_session.cpp
+    src/preset_files.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)
@@ -403,6 +406,12 @@ target_link_libraries(sqn_blocks_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_blocks_tests PRIVATE tools)
 target_compile_definitions(sqn_blocks_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_blocks_tests COMMAND sqn_blocks_tests)
+
+# Preset management: categories, search, the user folder, the file actions (no data loss), favourites, program list, origin and A/B.
+add_executable(sqn_preset_tests tests/preset_test.cpp)
+target_link_libraries(sqn_preset_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_preset_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_preset_tests COMMAND sqn_preset_tests)
 
 add_executable(sqn_theme_tests tests/theme_test.cpp)
 target_link_libraries(sqn_theme_tests PRIVATE sqn_core sqn_warnings)

@@ -530,7 +530,7 @@ CommandResult applyCommand(Document& doc, const Command& cmd, bool checkChain) {
         r.errors = std::move(errors);
         return r;
     }
-    r.changed = !(next == doc);
+    r.changed = !(next == doc) || !sameSource(next.source, doc.source);  // loading an equal preset still changes the origin
     r.resolved = std::move(a.resolved);
     r.inverse = std::move(a.inverse);
     doc = std::move(next);

@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Error catalogue: parser, checker, commands, files, themes and blocks
+# Error catalogue: parser, checker, commands, files, themes, blocks and presets
 
-Every message from the parser, checker, command layer and patch file, theme loader and block loader has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
+Every message from the parser, checker, command layer and patch file, theme loader, block loader and preset management has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
 
 | Error ID | Title |
 |---|---|
@@ -111,3 +111,12 @@ Every message from the parser, checker, command layer and patch file, theme load
 | [SQN-B006](SQN-B006.md) | Formula inside the block has an error |
 | [SQN-B007](SQN-B007.md) | Unknown field in the block |
 | [SQN-B008](SQN-B008.md) | Tooltip missing or too long |
+| [SQN-R001](SQN-R001.md) | Preset folder not available |
+| [SQN-R002](SQN-R002.md) | Saving failed |
+| [SQN-R003](SQN-R003.md) | Name not possible |
+| [SQN-R004](SQN-R004.md) | Name already taken |
+| [SQN-R005](SQN-R005.md) | Trash not possible |
+| [SQN-R006](SQN-R006.md) | File changed outside |
+| [SQN-R007](SQN-R007.md) | Import rejected |
+| [SQN-R008](SQN-R008.md) | Too many presets in the folder |
+| [SQN-R009](SQN-R009.md) | Favourites unreadable |

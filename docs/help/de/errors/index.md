@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Fehlerkatalog: Parser, Prüfer, Befehle, Dateien, Themes und Bausteine
+# Fehlerkatalog: Parser, Prüfer, Befehle, Dateien, Themes, Bausteine und Presets
 
-Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader und Baustein-Lader hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
+Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baustein-Lader und Preset-Verwaltung hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
 
 | Fehler-ID | Titel |
 |---|---|
@@ -111,3 +111,12 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader und B
 | [SQN-B006](SQN-B006.md) | Formel im Baustein fehlerhaft |
 | [SQN-B007](SQN-B007.md) | Unbekanntes Feld im Baustein |
 | [SQN-B008](SQN-B008.md) | Tooltip fehlt oder ist zu lang |
+| [SQN-R001](SQN-R001.md) | Preset-Ordner nicht erreichbar |
+| [SQN-R002](SQN-R002.md) | Speichern fehlgeschlagen |
+| [SQN-R003](SQN-R003.md) | Name nicht möglich |
+| [SQN-R004](SQN-R004.md) | Name schon vergeben |
+| [SQN-R005](SQN-R005.md) | Papierkorb nicht möglich |
+| [SQN-R006](SQN-R006.md) | Datei außerhalb geändert |
+| [SQN-R007](SQN-R007.md) | Import abgelehnt |
+| [SQN-R008](SQN-R008.md) | Zu viele Presets im Ordner |
+| [SQN-R009](SQN-R009.md) | Favoriten nicht lesbar |

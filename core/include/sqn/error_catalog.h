@@ -111,6 +111,15 @@ enum class ErrorId : uint16_t {
     BFormulaInvalid = 4006,  // SQN-B006
     BUnknownField = 4007,  // SQN-B007
     BTooltipInvalid = 4008,  // SQN-B008
+    RFolderUnavailable = 6001,  // SQN-R001
+    RWriteFailed = 6002,  // SQN-R002
+    RNameInvalid = 6003,  // SQN-R003
+    RNameTaken = 6004,  // SQN-R004
+    RTrashFailed = 6005,  // SQN-R005
+    RChangedOutside = 6006,  // SQN-R006
+    RImportRejected = 6007,  // SQN-R007
+    RTooManyFiles = 6008,  // SQN-R008
+    RFavouritesUnreadable = 6009,  // SQN-R009
 };
 
 struct ErrorInfo {
@@ -661,6 +670,51 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "In {file} fehlt {field} in einer Sprache oder ist zu lang",
      "In {file} {field} is missing in a language or too long",
      nullptr, "block_no_tooltip", 0, nullptr, "example.sqnblock|tooltip", false},
+    {ErrorId::RFolderUnavailable, "SQN-R001", "r_folder_unavailable", "path",
+     "Preset-Ordner nicht erreichbar", "Preset folder not available",
+     "Auf {path} kann nicht zugegriffen werden",
+     "{path} cannot be accessed",
+     nullptr, "preset_folder", 0, nullptr, "Presets", false},
+    {ErrorId::RWriteFailed, "SQN-R002", "r_write_failed", "file",
+     "Speichern fehlgeschlagen", "Saving failed",
+     "{file} konnte nicht geschrieben werden",
+     "{file} could not be written",
+     nullptr, "preset_write", 0, nullptr, "Bass.sqnpatch", false},
+    {ErrorId::RNameInvalid, "SQN-R003", "r_name_invalid", "name",
+     "Name nicht möglich", "Name not possible",
+     "\"{name}\" geht nicht als Preset-Name",
+     "\"{name}\" does not work as a preset name",
+     nullptr, "preset_name", 0, nullptr, "a/b", false},
+    {ErrorId::RNameTaken, "SQN-R004", "r_name_taken", "name|suggestion",
+     "Name schon vergeben", "Name already taken",
+     "Ein Preset heißt schon \"{name}\". Frei ist \"{suggestion}\"",
+     "A preset is already called \"{name}\". Free is \"{suggestion}\"",
+     nullptr, "preset_taken", 0, nullptr, "Bass|Bass 2", false},
+    {ErrorId::RTrashFailed, "SQN-R005", "r_trash_failed", "file",
+     "Papierkorb nicht möglich", "Trash not possible",
+     "{file} konnte nicht in den Papierkorb gelegt werden",
+     "{file} could not be moved to the trash",
+     nullptr, "preset_trash", 0, nullptr, "Mine.sqnpatch", false},
+    {ErrorId::RChangedOutside, "SQN-R006", "r_changed_outside", "file",
+     "Datei außerhalb geändert", "File changed outside",
+     "{file} wurde außerhalb von SQN geändert oder entfernt",
+     "{file} was changed or removed outside SQN",
+     nullptr, "preset_changed", 0, nullptr, "Mine.sqnpatch", false},
+    {ErrorId::RImportRejected, "SQN-R007", "r_import_rejected", "file|code",
+     "Import abgelehnt", "Import rejected",
+     "{file} wurde nicht importiert ({code})",
+     "{file} was not imported ({code})",
+     nullptr, "preset_import", 0, nullptr, "empty.sqnpatch|SQN-F002", false},
+    {ErrorId::RTooManyFiles, "SQN-R008", "r_too_many_files", "total",
+     "Zu viele Presets im Ordner", "Too many presets in the folder",
+     "2000 von {total} Dateien gelesen",
+     "2000 of {total} files read",
+     nullptr, "preset_many", 0, nullptr, "2001", false},
+    {ErrorId::RFavouritesUnreadable, "SQN-R009", "r_favourites_unreadable", "file",
+     "Favoriten nicht lesbar", "Favourites unreadable",
+     "{file} ist nicht lesbar",
+     "{file} cannot be read",
+     nullptr, "preset_favourites", 0, nullptr, "favourites.json", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

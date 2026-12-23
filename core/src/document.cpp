@@ -132,6 +132,13 @@ int Document::slotIndex(SlotId id) const {
     return -1;
 }
 
+bool sameSource(const std::shared_ptr<const PatchSource>& a, const std::shared_ptr<const PatchSource>& b) {
+    if (a == b) return true;
+    if (!a || !b) return false;
+    const bool originals = a->original == b->original || (a->original && b->original && *a->original == *b->original);
+    return originals && a->key == b->key && a->fileHash == b->fileHash && a->program == b->program && a->ab == b->ab && a->byName == b->byName;
+}
+
 bool Document::operator==(const Document& o) const {
     return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && blocks == o.blocks && morphs == o.morphs && xy == o.xy &&
            settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && fxMacroBindings == o.fxMacroBindings && canvas == o.canvas &&

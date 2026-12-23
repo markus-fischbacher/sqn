@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Distortion",
   "meta": {
@@ -25,13 +25,21 @@
     "scale_root": 0
   },
   "slots": [
-    {"id": 1, "role": "amp", "formula": "min(t * 300, 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 1, "role": "amp", "formula": "min(t * 300, 1) * (gate + (1 - gate) * exp(-t_off * k2))"},
     {"id": 2, "role": "osc", "formula": "sin(tau * ph)"},
     {"id": 3, "role": "shaper", "formula": "tanh(k1 * s2) / tanh(k1)", "oversample": 2}
   ],
   "knobs": {
-    "k1": {"value": 6, "default": 6, "min": 0.1, "max": 30}
+    "k1": {"value": 6, "default": 6, "min": 0.1, "max": 30},
+    "k2": {"value": 30, "default": 30, "min": 0, "max": 60, "name": "Loslassen"}
   },
-  "macros": {},
+  "macros": {
+    "m2": {"value": 0.5, "default": 0.5, "name": "Ausklang"},
+    "m3": {"value": 0.25, "default": 0.25, "name": "Härte"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m3", "min": 1, "max": 21},
+    {"knob": "k2", "macro": "m2", "min": 59, "max": 1}
+  ],
   "bindings": []
 }

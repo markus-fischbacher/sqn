@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Roller coaster",
   "meta": {
@@ -27,11 +27,19 @@
   "slots": [
     {"id": 1, "role": "pitch", "formula": "k1 * select(mod(beat, 8) < 4, mod(beat, 8) / 4, 2 - mod(beat, 8) / 4)"},
     {"id": 2, "role": "amp", "formula": "min(t * 50, 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
-    {"id": 3, "role": "osc", "formula": "sin(tau * ph) + 0.3 * sin(2 * tau * ph)", "pitchSource": 1}
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph) + k2 * sin(2 * tau * ph)", "pitchSource": 1}
   ],
   "knobs": {
-    "k1": {"value": 12, "default": 12, "min": 0, "max": 36}
+    "k1": {"value": 12, "default": 12, "min": 0, "max": 36},
+    "k2": {"value": 0.3, "default": 0.3, "name": "Oberton"}
   },
-  "macros": {},
+  "macros": {
+    "m1": {"value": 0.3, "default": 0.3, "name": "Helligkeit"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 0, "max": 24},
+    {"knob": "k2", "macro": "m1", "min": 0, "max": 1}
+  ],
   "bindings": []
 }

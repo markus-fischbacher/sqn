@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Piano",
   "meta": {
@@ -32,6 +32,13 @@
     "k1": {"value": 1.2, "default": 1.2, "min": 0.1, "max": 10},
     "k2": {"value": 1, "default": 1, "min": 0, "max": 2}
   },
-  "macros": {},
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Länge"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 2.2, "max": 0.2},
+    {"knob": "k2", "macro": "m1", "min": 0, "max": 2}
+  ],
   "bindings": []
 }

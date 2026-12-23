@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Water drop",
   "meta": {
@@ -33,6 +33,13 @@
     "k1": {"value": 6, "default": 6, "min": 0, "max": 40},
     "k2": {"value": 9, "default": 9, "min": 0.5, "max": 40}
   },
-  "macros": {},
+  "macros": {
+    "m2": {"value": 0.5, "default": 0.5, "name": "Länge"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Anstieg"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 0, "max": 12},
+    {"knob": "k2", "macro": "m2", "min": 15, "max": 3}
+  ],
   "bindings": []
 }

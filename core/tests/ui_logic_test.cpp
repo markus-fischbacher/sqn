@@ -1,4 +1,5 @@
 // Non-visual UI logic (package 8): diagnostic texts, error ranges, used knobs, built-in presets, the Init sound level.
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -206,6 +207,63 @@ void testTemplates() {
     CHECK(findTemplate("nope") == nullptr);
 }
 
+// Factory presets and start templates (all but `empty`, which has nothing to control) give the simple view 2 to 4 named macros. At
+// the stored positions every bound knob reads exactly the value the sound had before it got macros, so it sounds as before.
+void testShippedMacros() {
+    struct Sound {
+        const char* id;
+        std::vector<std::pair<int, float>> before;  // knob (1-based), the value the sound plays with
+    };
+    const Sound sounds[] = {
+        {"init", {{2, 0.3f}, {3, 12.0f}}},
+        {"kick", {{1, 3.0f}, {5, 0.0f}}},
+        {"bass", {{1, 1.5f}, {5, 12.0f}, {6, 20.0f}}},
+        {"arp", {{3, 24.0f}, {5, 0.7f}}},
+        {"pad", {{1, 44.0f}, {2, 14.0f}, {4, 3.0f}}},
+        {"heartbeat", {{1, 1.25f}, {2, 0.035f}}},
+        {"waterdrop", {{1, 6.0f}, {2, 9.0f}}},
+        {"siren", {{1, 7.0f}, {2, 0.6f}, {3, 0.25f}}},
+        {"arpeggio", {{1, 3.0f}, {2, 6.0f}, {3, 1.0f}}},
+        {"rollercoaster", {{1, 12.0f}, {2, 0.3f}}},
+        {"piano", {{1, 1.2f}, {2, 1.0f}}},
+        {"distortion", {{1, 6.0f}, {2, 30.0f}}},
+        {"inverse", {{1, 1.5f}, {3, 30.0f}}},
+        {"gravity", {{1, 2.5f}, {2, 0.0f}}},
+        {"finalboss", {{1, 6.0f}, {2, 1.8f}}},
+    };
+    std::vector<std::pair<std::string, const Document*>> shipped;
+    for (const BuiltinPreset& p : builtinPresets()) shipped.push_back({p.id, &p.doc});
+    for (const BuiltinTemplate& t : builtinTemplates())
+        if (std::string(t.id) != "empty") shipped.push_back({t.id, &t.doc});
+    CHECK(shipped.size() == std::size(sounds));
+    CHECK(findTemplate("empty")->doc.macroBindings.empty());
+    for (const auto& [id, doc] : shipped) {
+        const auto it = std::find_if(std::begin(sounds), std::end(sounds), [&](const Sound& s) { return id == s.id; });
+        CHECKM(it != std::end(sounds), "%s: no expected values", id.c_str());
+        if (it == std::end(sounds)) continue;
+        std::set<int> used;
+        for (const MacroBinding& b : doc->macroBindings) used.insert(b.macro);
+        CHECKM(used.size() >= 2 && used.size() <= 4, "%s: %zu bound macros", id.c_str(), used.size());
+        CHECK(doc->fxMacroBindings.empty());
+        for (int m = 0; m < kNumMacros; ++m) {
+            const ParamDoc& md = doc->macros[static_cast<size_t>(m)];
+            CHECKM(used.count(m) == (md.name.empty() ? 0u : 1u), "%s: M%d named without a binding or bound without a name", id.c_str(), m + 1);
+            CHECKM(md.value == md.def, "%s: M%d value and default differ", id.c_str(), m + 1);
+        }
+        CHECKM(doc->macroBindings.size() == it->before.size(), "%s: %zu bindings", id.c_str(), doc->macroBindings.size());
+        for (const auto& [knob, value] : it->before) {
+            const ParamDoc& k = doc->knobs[static_cast<size_t>(knob - 1)];
+            const auto b = std::find_if(doc->macroBindings.begin(), doc->macroBindings.end(), [&](const MacroBinding& x) { return x.knob == knob - 1; });
+            CHECKM(b != doc->macroBindings.end(), "%s: k%d is not bound", id.c_str(), knob);
+            if (b == doc->macroBindings.end()) continue;
+            const float read = b->lo + doc->macros[static_cast<size_t>(b->macro)].value * (b->hi - b->lo);
+            CHECKM(read == value && k.value == value && k.def == value, "%s: k%d reads %.9g, stored %.9g, was %.9g", id.c_str(), knob,
+                   static_cast<double>(read), static_cast<double>(k.value), static_cast<double>(value));
+            CHECKM(std::min(b->lo, b->hi) >= k.min && std::max(b->lo, b->hi) <= k.max, "%s: k%d macro range leaves the knob range", id.c_str(), knob);
+        }
+    }
+}
+
 // The Init sound makes sound at once and has no NaN. Level: normalized to -18 LUFS on its phrase (sqn_levels);
 // here A3 at velocity 1, a single soft note, far below the phrase level.
 void testInitLevel() {
@@ -241,6 +299,7 @@ int main() {
     testPresets();
     testAmpNoRelease();
     testTemplates();
+    testShippedMacros();
     testInitLevel();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

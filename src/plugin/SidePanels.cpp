@@ -105,8 +105,7 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
 
 juce::String SettingControl::macroTitle (int macro) const
 {
-    const auto& m = proc.session().document().macros[static_cast<size_t> (macro)];
-    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + juce::String::fromUTF8 (m.name.c_str()));
+    return ui::macroTitle (proc.session().document(), macro);
 }
 
 juce::PopupMenu SettingControl::buildContextMenu()
@@ -495,8 +494,7 @@ void ParamControl::setSimple (juce::Component& popupParent)
 
 juce::String ParamControl::macroTitle (int macro) const
 {
-    const auto& m = proc.session().document().macros[static_cast<size_t> (macro)];
-    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + juce::String::fromUTF8 (m.name.c_str()));
+    return ui::macroTitle (proc.session().document(), macro);
 }
 
 void ParamControl::refresh()

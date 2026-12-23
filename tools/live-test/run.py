@@ -193,6 +193,8 @@ class Runner(object):
 
         # Live shows plugin params with its own capitalisation ("K1", "M1"); match names case-insensitively.
         actual = {n.lower(): n for n in names}
+        if "helligkeit" in actual:  # Live shows macro m1 under its name in the Init patch
+            actual.setdefault("m1", actual["helligkeit"])
         saved = self.set_level_defaults(midi, actual)
         # A bare plugin is at its defaults anyway; a rack without Master plays at whatever level it was saved with.
         unknown_level = self.addr == RACK_ADDR and "master" not in actual
@@ -243,9 +245,11 @@ class Runner(object):
         rep.add("5.2/5.4", "Parameter '%s' setzen: Pegel ändert sich messbar (%s)" % (target, tag), "ok" if diff > 1.0 else "nok",
                 "RMS tief %s dBFS, hoch %s dBFS (Differenz %.1f dB, erwartet > 1)" % (fmt_db(rms["tief"]), fmt_db(rms["hoch"]), diff))
         if have("m1"):
+            m1_before = c.call("device.param", self.dp(midi, parameter=name("m1")))["value"]
             c.call("device.param", self.dp(midi, parameter=name("m1"), value=0.0))
             back = c.call("device.param", self.dp(midi, parameter=name("m1"), value=0.7))["value"]
             rep.add("5.3", "Macro m1 setzen und zurücklesen (%s)" % tag, "ok" if abs(back - 0.7) < 0.02 else "nok", "gelesen %.3f" % back)
+            c.call("device.param", self.dp(midi, parameter=name("m1"), value=m1_before))
         # Phase 2: morph and XY pad host params (configured in the racks since 20.12.2026)
         morph = [n for n in ("Morph1", "XY X", "XY Y") if have(n)]
         if morph:

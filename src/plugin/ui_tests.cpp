@@ -207,6 +207,16 @@ juce::AudioProcessorEditor* openEditor (SqnProcessor& p)
     return p.createEditor();
 }
 
+// The macro tests start from the Init sound without its shipped macros: they connect and name macros themselves.
+void loadInitWithoutMacros (SqnProcessor& p)
+{
+    sqn::Document d = p.session().document();
+    CHECK (d.name == "Init" && ! d.macroBindings.empty());
+    d.macroBindings.clear();
+    d.macros = {};
+    CHECK (p.session().load (d).ok);
+}
+
 // ---- Package 5 "Einfach-Ansicht": start choice, macro binding (menu, band, learn mode), slot status marks, undo/redo buttons, morph and XY.
 juce::TextButton* findTextButton (juce::Component& c, const juce::String& text)
 {
@@ -603,6 +613,7 @@ void simpleViewTests()
         SqnProcessor proc;
         proc.startChoiceDone();
         proc.prepareToPlay (48000.0, 256);
+        loadInitWithoutMacros (proc);
         std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
         auto& ed = static_cast<SqnEditor&> (*base);
         auto& session = proc.session();
@@ -867,6 +878,7 @@ void simpleViewTests()
         SqnProcessor proc;
         proc.startChoiceDone();
         proc.prepareToPlay (48000.0, 256);
+        loadInitWithoutMacros (proc);
         std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
         auto& ed = static_cast<SqnEditor&> (*base);
         auto& session = proc.session();
@@ -2287,8 +2299,10 @@ void curveTests()
         CHECK (! view.startDrag (view.handlePosition (0)));
         CHECK (! view.resetAt (view.handlePosition (0)));
         CHECK (session.undoDepth() == depth && session.document().knobs[5].value == before);
-        CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "k", "6" }, { "m", "2" } }));
-        CHECK (view.tooltipForHandle (0).contains ("m2"));
+        CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "k", "6" }, { "macro", "M2" } }));
+        session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 1, "Tempo" });
+        CHECK (view.tooltipForHandle (0).contains ("M2 Tempo"));  // the name says where to turn
+        session.undo();
         session.execute (sqn::UnbindMacro { 5 });
         ed.refreshNow();
         CHECK (! ed.slotList().row (6)->curveView().curve().handles[0].locked);
@@ -5526,6 +5540,7 @@ void appTests()
         SqnProcessor proc;
         proc.setAppMode (true);
         proc.prepareToPlay (48000.0, 256);
+        loadInitWithoutMacros (proc);
         std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
         auto& ed = static_cast<SqnEditor&> (*base);
         auto* macro = ed.soundPanel().macro (0);
@@ -5916,7 +5931,7 @@ void comboTests()
         role->showPopup();
         CHECK (role->isPopupActive());  // (a test process is not the foreground application: the system closes the list soon after)
         juce::PopupMenu::dismissAllActiveMenus();
-        pump (50);
+        pumpUntil ([role] { return ! role->isPopupActive(); }, 3000);  // slow CI runners need more than one short wait
         CHECK (! role->isPopupActive());
         CHECK (other > 0);
         role->setSelectedId (other, juce::sendNotificationSync);  // what the popup does when a row is chosen
@@ -7159,6 +7174,184 @@ static void liveDisplaysWakeUpTests()
     ui::UserSettings::set ("view", "expert");
 }
 
+// The dots on the canvas cables travel only while something sounds, and only on cables with a signal (SPEC-oberflaeche section 6).
+// The rule itself is tested in core/tests/graph_test.cpp; here: a real note, the timer step, the repaints and the picture.
+static void canvasFlowTests()
+{
+    SQN_COVERS_END ();
+    ui::animateCurvesSetting() = true;
+    ui::UserSettings::set ("theme", "neon-cyber");
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    auto& cv = ed.canvasView();
+
+    sqn::Document d;
+    const std::pair<sqn::Role, const char*> slots[] = { { sqn::Role::Osc, "sin(tau * ph)" }, { sqn::Role::Osc, "0 * sin(tau * ph)" }, { sqn::Role::Shaper, "tanh(s1 + s2)" },
+                                                       { sqn::Role::Amp, "gate + (1 - gate) * exp(-t_off * 8)" } };
+    for (const auto& s : slots)
+    {
+        sqn::SlotDoc sd;
+        sd.id = d.nextSlotId++;
+        sd.role = s.first;
+        sd.formula = s.second;
+        d.slots.push_back (sd);
+    }
+    session.load (d);
+    ed.setSize (960, 600);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    ed.showTab (kTabCanvas);
+    ed.refreshNow();
+    // the silent Osc goes below, so that no node hides the cable from the first Osc to the Shaper
+    CHECK (proc.execute (sqn::SetNodePos { sqn::CanvasKind::Slot, d.slots[1].id, 164.0f, 260.0f, false }).ok);
+    ed.refreshNow();
+    cv.fitAll();
+    pump (50);
+    CHECK (ui::theme().signalDots && cv.animating());
+
+    // no message loop from here on: the steps of the timer are made by hand, on a clock of our own
+    double now = 1.0e6;
+    cv.clockMs = [&now] { return now; };
+    struct Repaints : juce::CachedComponentImage
+    {
+        int count = 0;
+        void paint (juce::Graphics&) override {}
+        bool invalidateAll() override { ++count; return false; }
+        bool invalidate (const juce::Rectangle<int>&) override { ++count; return false; }
+        void releaseResources() override {}
+    };
+    auto* repaints = new Repaints();  // owned by the component
+    auto countFrom = [&]
+    {
+        cv.setCachedComponentImage (repaints = new Repaints());  // setting it repaints once
+        repaints->count = 0;
+    };
+    auto picture = [&]
+    {
+        cv.setCachedComponentImage (nullptr);
+        const auto image = cv.createComponentSnapshot (cv.getLocalBounds(), true, 1.0f);
+        countFrom();
+        return image;
+    };
+    cv.setCachedComponentImage (repaints);  // setting it repaints once
+    repaints->count = 0;
+
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    auto run = [&] (int blocks)
+    {
+        for (int i = 0; i < blocks; ++i)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            midi.clear();
+        }
+    };
+    auto step = [&] (int blocks)  // audio runs, then one tick of the canvas
+    {
+        run (blocks);
+        now += 66.0;
+        cv.tickDots();
+    };
+    const sqn::PortRef output { sqn::CanvasKind::Output, 1, sqn::PortFn::AudioIn }, voice { sqn::CanvasKind::Output, 1, sqn::PortFn::VoiceIn };
+    const auto out = [&] (int n) { return sqn::PortRef { sqn::CanvasKind::Slot, d.slots[static_cast<size_t> (n - 1)].id, sqn::PortFn::Out }; };
+    const auto in = [&] (int n) { return sqn::PortRef { sqn::CanvasKind::Slot, d.slots[static_cast<size_t> (n - 1)].id, sqn::PortFn::Read }; };
+    auto flows = [&] (const sqn::PortRef& from, const sqn::PortRef& to)
+    {
+        for (const auto& e : cv.graph().edges)
+            if (e.from == from && e.to == to)
+                return cv.edgeFlows (e) ? 1 : 0;
+        return -1;
+    };
+    auto flowing = [&]
+    {
+        int n = 0;
+        for (const auto& e : cv.graph().edges)
+            n += cv.edgeFlows (e);
+        return n;
+    };
+    // does the picture differ around the resting place of the middle dot of a cable? (the same curve as the canvas draws)
+    auto dotMoved = [&] (const juce::Image& a, const juce::Image& b, const sqn::PortRef& from, const sqn::PortRef& to)
+    {
+        const auto p0 = cv.portScreenPos (from), p1 = cv.portScreenPos (to);
+        const float dx = juce::jmax (30.0f * cv.zoom(), std::abs (p1.x - p0.x) * 0.5f);
+        const float t = 1.0f / 3.0f, u = 1.0f - t;
+        const auto at = p0 * (u * u * u) + (p0 + juce::Point<float> (dx, 0)) * (3 * u * u * t) + (p1 - juce::Point<float> (dx, 0)) * (3 * u * t * t) + p1 * (t * t * t);
+        bool differs = false;
+        for (int x = -2; x <= 2; ++x)
+            for (int y = -2; y <= 2; ++y)
+                differs = differs || a.getPixelAt (juce::roundToInt (at.x) + x, juce::roundToInt (at.y) + y) != b.getPixelAt (juce::roundToInt (at.x) + x, juce::roundToInt (at.y) + y);
+        return differs;
+    };
+
+    // silence: nothing moves and nothing is repainted
+    const auto before = picture();
+    for (int i = 0; i < 20; ++i)
+        step (4);
+    CHECKM (flowing() == 0 && cv.dotPhase() == 0.0f && repaints->count == 0, "silence: %d cables, %d repaints", flowing(), repaints->count);
+
+    // a held note
+    midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+    for (int i = 0; i < 8; ++i)
+        step (13);
+    CHECK (flows (out (1), in (3)) == 1 && flows (out (3), output) == 1 && flows (out (4), voice) == 1);
+    CHECK (flows (out (2), in (3)) == 0);  // this Osc is silent
+    CHECK (cv.dotPhase() > 0.0f && repaints->count >= 8);
+    const auto held = picture();
+    CHECK (dotMoved (before, held, out (1), in (3)));
+    CHECK (! dotMoved (before, held, out (2), in (3)));
+
+    // released: the tail still moves
+    midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
+    step (13);
+    step (13);
+    sqn::LiveState s;
+    CHECK (proc.liveSnapshot().read (s) && s.count == 1 && s.voice[0].gate == 0);
+    CHECK (flows (out (1), in (3)) == 1 && flows (out (3), output) == 1);
+
+    // the end: all at rest after one last repaint, then nothing
+    run (600);
+    CHECK (proc.liveSnapshot().read (s) && s.count == 0);
+    repaints->count = 0;
+    now += 66.0;
+    cv.tickDots();
+    CHECK (flowing() == 0 && cv.dotPhase() == 0.0f && repaints->count == 1);
+    for (int i = 0; i < 20; ++i)
+        step (4);
+    CHECKM (repaints->count == 1, "%d repaints in silence", repaints->count);
+    int differing = 0;
+    CHECKM (sameImage (before, picture(), &differing), "after the note the canvas differs in %d pixels from before", differing);
+
+    // the host stops calling the plugin while a note is held: the last snapshot stays, the dots come to rest after the hold time
+    midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+    step (13);
+    CHECK (flowing() > 0);
+    now += 100.0;
+    cv.tickDots();
+    CHECK (flowing() > 0);
+    now += 100.0;
+    cv.tickDots();
+    CHECK (flowing() == 0);
+
+    // the setting "Kurven animieren" off: at rest with a sounding voice
+    step (13);
+    CHECK (flowing() > 0);
+    ed.applySettingsChoice (20);
+    CHECK (! ui::animateCurvesSetting() && flowing() == 0 && cv.dotPhase() == 0.0f && ! cv.animating());
+    step (13);
+    CHECK (flowing() == 0);
+    CHECK (sameImage (before, picture(), &differing));
+    ed.applySettingsChoice (20);
+    CHECK (cv.animating());
+    step (13);
+    CHECK (flowing() > 0);
+    cv.setCachedComponentImage (nullptr);
+    ed.removeFromDesktop();
+}
+
 static void viewTests()
 {
     SQN_COVERS_END ();
@@ -7256,6 +7449,12 @@ static void viewTests()
         CHECK (v != nullptr);
         if (v == nullptr)
             return;
+        // as shipped, Init has two macros to turn and no hint
+        for (int i = 0; i < sqn::kNumMacros; ++i)
+            CHECK (v->macroUsed (i) == (i < 2) && v->macro (i).isEnabled() == (i < 2));
+        CHECK (v->macroHintText().isEmpty() && ! session.document().macros[0].name.empty());
+        loadInitWithoutMacros (proc);
+        ed.refreshNow();
         for (int i = 0; i < sqn::kNumMacros; ++i)
             CHECK (! v->macroUsed (i) && ! v->macro (i).isEnabled() && ! v->macro (i).learnButtonRef().isVisible());
         CHECK (v->macroHintText() == tr (Text::simple_macros_none));
@@ -7483,6 +7682,7 @@ static void devMailboxTests (const juce::File& root)
 {
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
+    loadInitWithoutMacros (proc);
     auto& mb = proc.devMailbox();
     auto cmd = [&] (const juce::String& json) { return mb.handle (juce::JSON::parse (json)); };
     auto ok = [] (const juce::var& r) { return static_cast<bool> (r.getProperty ("ok", false)); };
@@ -7630,6 +7830,7 @@ int main (int argc, char** argv)
     gapTests (root);
     viewTests();
     liveDisplaysWakeUpTests();
+    canvasFlowTests();
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
     devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)

@@ -62,7 +62,7 @@ enum class Scene
     App,                                  // the standalone app's editor: app bar and on-screen keyboard
     CanvasSelected,                       // the Pad preset's canvas with one slot node selected
     // The simple view (all scenes above show the expert view).
-    Simple,                               // the Pad preset: no macro is bound
+    Simple,                               // the Pad preset with its three macros
     SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
     SimplePlaying,                        // a note is held
     SimpleError,                          // a formula with a typo: the status line and the way to the expert view

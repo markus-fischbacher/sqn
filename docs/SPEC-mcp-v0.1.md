@@ -180,7 +180,7 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
 | `save_preset` | `name`, `category?`, `tags?`, `description?` | gespeicherter Name | `PresetLibrary`, `serializePatch` | R001–R004, R008, M009 |
 | `get_proposal` | `proposal_id` | wartet, übernommen, abgelehnt oder verfallen | neu (Abschnitt 7) | M005, M008 |
-| `render_preview` | `include_audio?` (Standard `false`) | Messwerte immer, Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
+| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `include_audio?` (Standard `false`) | Messwerte immer, Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
 | `get_reference` | `name?` | Referenzeintrag oder Liste | `functions.json` | M013 |
 
 **Messwerte (entschieden O14):** Spitze, True Peak, LUFS, RMS, DC, Zahl der NaN/Inf-Werte. Das gibt es in `render_lib.h` schon und kommt in Version 1. Helligkeit und Attack (Plan) kommen später. Gerendert wird mit eigenem `Synth` auf einer Kopie, außerhalb von Audio- und Message-Thread.
@@ -235,9 +235,18 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
 **Entschieden:** Die KI darf neben den Messwerten auch den Ton der Probe-Wiedergabe bekommen. Grund (Maxx): Neuere Modelle können hören.
 
-**Was gerendert wird.** Nur der Patch der Instanz, offline, auf einer Kopie, nie die Live-Ausgabe. Feste Testnote (Startwerte): C3 (MIDI 48), Anschlag 100, 3 s gehalten, dann 1 s Ausklang, zusammen 4 s; 48 kHz; 120 BPM ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. Die Anfrage kann die Note nicht wählen. **Warum:** Zwei Proben sind so immer vergleichbar, und gleicher Patch gibt gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2). Gerendert wird der Stand im Plugin, nie ein noch wartender Vorschlag.
+**Was gerendert wird.** Nur der Patch der Instanz, offline, auf einer Kopie, nie die Live-Ausgabe. Eine einzelne Note, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Gerendert wird der Stand im Plugin, nie ein noch wartender Vorschlag.
 
-**Parameter.** `include_audio` (Ja/Nein, Standard Nein). Die Messwerte kommen **immer** und sind für sich vollständig.
+**Parameter,** alle freiwillig (Standardwerte sind Startwerte):
+
+| Name | Bereich | Standard |
+| --- | --- | --- |
+| `note` | MIDI 0 bis 127 | 48 (C3) |
+| `velocity` | 1 bis 127 | 100 |
+| `hold_seconds` | 0,05 bis 4 | 3 |
+| `include_audio` | Ja oder Nein | Nein |
+
+**Warum die Note wählbar ist:** Ein Kick gehört eine Oktave tiefer geprüft als ein Lead, und ein kurzer Schlag klingt anders als eine gehaltene Fläche. In Deiner DAW erklingt dabei nichts. Das Ergebnis nennt die benutzten Werte. Die Messwerte kommen **immer** und sind für sich vollständig.
 
 **So kommt der Ton zurück** ([Tools-Seite, Tool Result und Audio Content](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#audio-content), Typ `AudioContent` im [Schema](https://modelcontextprotocol.io/specification/2026-07-28/schema)):
 
@@ -248,7 +257,7 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
     {"type": "text", "text": "{\"measurements\": {…}, \"audio\": {…}}"},
     {"type": "audio", "data": "<base64>", "mimeType": "audio/wav", "annotations": {"audience": ["assistant"]}}
   ],
-  "structuredContent": {"measurements": {…}, "audio": {"requested": true, "included": true, "channels": 2, "seconds": 4.0}}
+  "structuredContent": {"measurements": {…}, "note": 48, "velocity": 100, "hold_seconds": 3.0, "audio": {"requested": true, "included": true, "channels": 2, "seconds": 4.0}}
 }
 ```
 
@@ -347,7 +356,7 @@ CI prüft: jedes Werkzeug hat Beschreibung, Schema, Beispiel; jede genannte ID e
 - Blockierter Message-Thread: Fehler nach Ablauf, **keine** späte Ausführung.
 - Zwei Clients, gleiche Revision: der zweite bekommt M006. Laufende Automation: **kein** M006.
 - Limiter: `set_setting` abgelehnt; `load_patch` und `load_preset` laden, Deine Limiter-Einstellungen bleiben, M014 steht im Ergebnis.
-- `render_preview`: ohne `include_audio` kein Ton; mit Ton bei Schalter aus nur Messwerte und M018; bei Schalter an gültige WAV (16 Bit, 48 kHz, 4 s), Mono bei gleichen Kanälen, Antwort unter 1,5 MiB, keine neue Datei auf der Platte; gleicher Patch zweimal gibt gleiche Bytes; Regler-Drehen und Spielen während des Renders ändern nichts am Ton.
+- `render_preview`: ohne `include_audio` kein Ton; mit Ton bei Schalter aus nur Messwerte und M018; bei Schalter an gültige WAV (16 Bit, 48 kHz, 4 s), Mono bei gleichen Kanälen, Antwort unter 1,5 MiB, keine neue Datei auf der Platte; gleicher Patch mit gleichen Angaben zweimal gibt gleiche Bytes; Note, Anschlag und Dauer außerhalb des Bereichs werden abgelehnt; Regler-Drehen und Spielen während des Renders ändern nichts am Ton.
 - `save_preset`: vergebener Name (auch nur anders groß geschrieben) speichert nichts; keine Aktion ändert eine vorhandene Datei; Pfadzeichen abgelehnt; Datei entsteht gleichzeitig von außen; voller Ordner; Vorschlag abgelehnt schreibt nichts.
 - `undo`: nur bei einem MCP-Schritt oben; nach Deiner Änderung M015.
 - Würfel und Bausteine: gleiche Ergebnisse wie über die Oberfläche; abweichende Baustein-Version ohne `update_versions` abgelehnt.

@@ -17,43 +17,10 @@ namespace leveltarget {
 constexpr double kTargetLufs = -18.0;
 constexpr double kMaxPeakDb = -1.5;
 
-struct Phrase {
-    const char* key;
-    const char* script;
-    double tail;
-};
-
-inline const Phrase* phrases(size_t& n) {
-    static const Phrase defs[] = {
-        {"init", "0 C3 100 0.4; 0.5 E3 100 0.4; 1 G3 100 0.4; 1.5 C4 100 0.4; 2.2 C3 100 1.8; 2.2 G3 100 1.8; 2.2 E4 100 1.8", 0.6},
-        {"kick", "0 C2 100 0.3; 0.5 C2 100 0.3; 1 C2 100 0.3; 1.5 C2 100 0.3; 2 C2 100 0.3; 2.5 C2 100 0.3; 3 C2 100 0.3; 3.5 C2 100 0.3", 0.6},
-        {"bass", "0 C2 100 0.4; 0.5 C2 85 0.4; 1 C3 100 0.4; 1.5 C2 85 0.4; 2 Ds2 100 0.4; 2.5 F2 90 0.4; 3 G2 100 0.4; 3.5 As1 95 0.4", 0.6},
-        {"arp", "0 C3 100 4; 0 Ds3 100 4; 0 G3 100 4", 0.6},
-        {"pad", "0 C3 100 4.5; 0 G3 100 4.5; 0 As3 100 4.5; 0 Ds4 100 4.5", 1.5},
-        // presets/templates (the start choice): one phrase for all, two low held notes
-        {"empty", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"heartbeat", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"waterdrop", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"siren", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"arpeggio", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"rollercoaster", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"piano", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"distortion", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"inverse", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"gravity", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-        {"finalboss", "0 C2 100 2; 2.4 G2 100 2", 1.0},
-    };
-    n = sizeof(defs) / sizeof(defs[0]);
-    return defs;
-}
-
-inline const Phrase* findPhrase(const std::string& key) {
-    size_t n = 0;
-    const Phrase* p = phrases(n);
-    for (size_t i = 0; i < n; ++i)
-        if (key == p[i].key) return &p[i];
-    return nullptr;
-}
+// The phrases live in the core (sqn/phrases.h): the dice safety net plays the same ones.
+using sqn::findPhrase;
+using sqn::Phrase;
+using sqn::phrases;
 
 inline render::Audio play(const sqn::PatchDef& def, render::Options o, const std::string& script, double tail, long long* frames = nullptr) {
     std::vector<render::Note> notes;

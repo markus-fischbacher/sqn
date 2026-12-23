@@ -526,6 +526,7 @@ void SqnProcessor::timerCallback()
     if (app_.enabled())
         serviceMidiLearn();
     pollHostParams();
+    exchange_.collectGarbage();  // patches the audio thread is done with (several can wait after many edits under held notes)
     serviceIgnoredAutomation();
 #if defined(SQN_DEV_TOOLS)
     if (++devTick_ >= 6)  // every 200 ms

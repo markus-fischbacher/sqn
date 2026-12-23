@@ -158,7 +158,8 @@ void Session::removeListener(Listener* l) { listeners_.erase(std::remove(listene
 // Compiles the document and hands it to the audio thread. A slot whose formula has errors keeps its last good
 // formula ("0" if it never had one), so one typo does not freeze the other slots or silence the patch.
 // If the document cannot be compiled even then (no Osc slot, two Amp slots, ...), nothing is published.
-void Session::compileAndPublish() {
+bool Session::compileAndPublish() {
+    bool handedOver = false;
     CompileStatus st;
     bool retrying = false;
     PatchDef def = toPatchDef(doc_);
@@ -238,8 +239,21 @@ void Session::compileAndPublish() {
             }
         updateCost(st, res.patch->costPerVoice);
         const uint32_t bypassMask = res.patch->bypassMask;
-        if (exchange_) exchange_->publish(std::move(res.patch));
-        if (synth_) synth_->setSlotBypass(bypassMask);  // directly too: a held note keeps its old patch, but hears the switch
+        if (wholePending_) {
+            // Settings and values first: the Synth reads them after it took the patch, so held keys restart with all of it.
+            if (synth_) {
+                applyEngineSettings(doc_, *synth_);
+                synth_->markEffectsPatchSwap();  // effects the new patch turns off ring out
+                applyParams(doc_, *synth_);
+                synth_->setSlotBypass(bypassMask);
+                handedOver = true;
+            }
+            if (exchange_) exchange_->publish(std::move(res.patch), true);
+            wholePending_ = false;
+        } else {
+            if (exchange_) exchange_->publish(std::move(res.patch));
+            if (synth_) synth_->setSlotBypass(bypassMask);  // directly too: a held note keeps its old patch, but hears the switch
+        }
     }
     for (const ConstBinding& b : doc_.bindings) {
         const int si = doc_.slotIndex(b.slot);
@@ -247,6 +261,7 @@ void Session::compileAndPublish() {
             st.danglingBindings.push_back(b.id);
     }
     status_ = std::move(st);
+    return handedOver;
 }
 
 void Session::commit(Cause cause, uint32_t mask) {
@@ -256,9 +271,13 @@ void Session::commit(Cause cause, uint32_t mask) {
     // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
     const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeEffects)) == 0;
     const bool layoutOnly = (mask & ~uint32_t{ChangeLayout}) == 0;  // a canvas position: nothing to compile, the sound cannot change
+    // Only SetPatch and load() touch everything (also inside a batch, and as undo or redo): the patch as a whole was replaced.
+    const bool whole = mask == ChangeAll;
+    if (whole) wholePending_ = true;
+    bool handedOver = false;
     if (!valuesOnly && !layoutOnly) {
         const std::string before = signature(status_);
-        compileAndPublish();
+        handedOver = compileAndPublish();
         if (signature(status_) != before) mask |= ChangeStatus;
     }
     // An effect setting changes the voice cap (the effects take compute budget): update the status without recompiling.
@@ -267,11 +286,11 @@ void Session::commit(Cause cause, uint32_t mask) {
         updateCost(status_, status_.cost.costPerVoice);
         if (signature(status_) != before) mask |= ChangeStatus;
     }
-    if (synth_ && (mask & (ChangeSettings | ChangeEffects))) {
+    if (synth_ && !handedOver && (mask & (ChangeSettings | ChangeEffects))) {
         applyEngineSettings(doc_, *synth_);
-        if (mask == ChangeAll) synth_->markEffectsPatchSwap();  // a whole patch came in (preset, load, undo of one): tails ring out
+        if (whole) synth_->markEffectsPatchSwap();  // nothing could be published, the effect settings are new all the same
     }
-    if (synth_ && (mask & (ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeNodes))) applyParams(doc_, *synth_);
+    if (synth_ && !handedOver && (mask & (ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeNodes))) applyParams(doc_, *synth_);
     const ChangeInfo info{revision_, cause, mask};
     notifying_ = true;
     const std::vector<Listener*> copy = listeners_;

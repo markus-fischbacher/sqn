@@ -18,6 +18,7 @@
 #include "level_target.h"
 #include "render_lib.h"
 #include "sqn/blocks.h"
+#include "sqn/session.h"
 
 namespace {
 using namespace sqn;
@@ -275,6 +276,34 @@ void testApproved() {
     }
 }
 
+// Every block, drafts included, inserts into a slot of each of its roles (as a user file would) and compiles.
+void testInsert() {
+    std::vector<BlockSource> drafts;
+    for (const fs::path& p : filesIn(kRoot / "blocks" / "draft", kBlockFileExtension)) drafts.push_back({p.filename().string(), readFile(p)});
+    const BlockLibrary lib(drafts);
+    for (const BlockFile& f : blockFiles())
+        for (int r = 0; r < kBlockRoleCount; ++r) {
+            if (!(f.def.roles & (1u << r))) continue;
+            const Role role = static_cast<Role>(r);
+            Document d = blockPreview(f.def);  // any patch that has a slot of this role
+            size_t at = 0;
+            while (at < d.slots.size() && d.slots[at].role != role) ++at;
+            if (at == d.slots.size()) {  // the preview shows another of its roles: a new slot in front of the oscillator
+                SlotDoc slot;
+                slot.id = d.nextSlotId++;
+                slot.role = role;
+                slot.formula = "0";
+                d.slots.insert(d.slots.begin(), slot);
+                at = 0;
+            }
+            Session session;
+            session.setBlockLibrary(&lib);
+            session.load(d);
+            const BlockInsert ins = lib.makeInsertCommand(session.document(), d.slots[at].id, f.def.id, Lang::De);
+            CHECK_AT(ins.ok && session.execute(ins.command).ok && session.status().ok(), f.def.id + " insert");
+        }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -282,6 +311,7 @@ int main(int argc, char** argv) {
     testApproved();
     testSounds(approveDir);
     testBlocks(approveDir);
+    testInsert();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

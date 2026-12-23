@@ -668,7 +668,8 @@ void costOps() {
     std::vector<OpProbe> ops = {{"+", 2, true}, {"-", 2, true}, {"*", 2, true}, {"/", 2, true}, {"<", 2, true}};
     for (int i = 0; i < sqn::functionCount(); ++i) {
         const auto f = sqn::functionAt(i);
-        if (std::string(f.name) == "integ" || std::string(f.name) == "delay" || std::string(f.name) == "smooth" || std::string(f.name) == "hold") continue;
+        const std::string n = f.name;  // operators with state have probes of their own below
+        if (n == "integ" || n == "delay" || n == "smooth" || n == "hold" || n == "noise" || n == "pink" || n == "randstep" || n == "logistic" || n == "lorenz" || n == "phasor") continue;
         ops.push_back({f.name, f.arity, false});
     }
     const double baseA = measureNs(costPatch("b", {{Role::Osc, "ph"}}));
@@ -767,6 +768,40 @@ void costOps() {
             for (const auto& in : r.program.code) count += in.op == st.op;
             const int other = static_cast<int>(r.program.code.size()) - count;
             auto patch = audio ? costPatch("st", {{Role::Osc, f}}) : costPatch("st", {{Role::Pitch, f}, {Role::Osc, "ph", 0}});
+            const double per = measureNs(patch) - (audio ? baseA : baseC);
+            ns[audio ? 0 : 1] = ((audio ? per : per * 32.0) - other * (audio ? addA : addC)) / count;
+        }
+        const auto t = sqn::cost::opCost(st.op);
+        std::printf("  %-8s audio %6.2f (%5.2f)   control %6.1f (%5.1f)\n", st.name, ns[0], t.audio, ns[1], t.control);
+        std::fflush(stdout);
+    }
+
+    // Noise, chaos and the phase counter at their worst arguments (the estimate never depends on knobs): 16 per slot.
+    struct Rn { const char* name; const char* audio; const char* control; sqn::Op op; };
+    for (const Rn& st : {Rn{"noise", "noise()", nullptr, sqn::Op::Noise}, Rn{"pink", "pink()", nullptr, sqn::Op::Pink},
+                         Rn{"randstep", "randstep(48000)", "randstep(1000)", sqn::Op::Randstep},
+                         Rn{"logistic", "logistic(3.9, 48000)", "logistic(3.9, 1000)", sqn::Op::Logistic},
+                         Rn{"lorenz", "lorenz(2000)", "lorenz(100)", sqn::Op::Lorenz},
+                         Rn{"phasor", "phasor(t * %s)", "phasor(t * %s)", sqn::Op::Phasor}}) {
+        double ns[2] = {0, 0};
+        for (int audio = 1; audio >= 0; --audio) {
+            const char* pat = audio ? st.audio : st.control;
+            if (!pat) continue;
+            std::string f = "0.01 * (";
+            for (int i = 0; i < 16; ++i) {
+                char buf[96];
+                std::snprintf(buf, sizeof buf, std::strchr(pat, '%') ? pat : "%s", std::strchr(pat, '%') ? std::to_string(1000 + i).c_str() : pat);
+                f += std::string(i ? " + " : "") + buf;
+            }
+            f += ")";
+            const auto r = worst::check(f, 0, audio ? Role::Osc : Role::Pitch);
+            sqn::CompileOptions opt;
+            opt.audioRate = audio != 0;
+            const auto prog = sqn::compileFormula(f, opt);
+            int count = 0;
+            for (const auto& in : prog.program.code) count += in.op == st.op;
+            const int other = static_cast<int>(r.program.code.size()) - count;
+            auto patch = audio ? costPatch("rn", {{Role::Osc, f}}) : costPatch("rn", {{Role::Pitch, f}, {Role::Osc, "ph", 0}});
             const double per = measureNs(patch) - (audio ? baseA : baseC);
             ns[audio ? 0 : 1] = ((audio ? per : per * 32.0) - other * (audio ? addA : addC)) / count;
         }
@@ -1005,6 +1040,14 @@ void costCheck(const Options& o) {
         cases.push_back({st, "user"});
         sqn::PatchDef eight = makePatch("8x oversampled drive", {{Role::Osc, "sin1(ph) + 0.5 * sin1(ph * 3)"}, {Role::Shaper, "tanh(20 * s1)", -1, 8, true}, {Role::Amp, "1"}});
         cases.push_back({eight, "user"});
+        for (const int calls : {1, 2}) {  // the most expensive operator of language version 2
+            std::vector<sqn::SlotDef> sl = {{Role::Osc, "lorenz(2000)"}};
+            if (calls == 2) sl.push_back({Role::Shaper, "0.5 * s1 + 0.5 * lorenz(1700)", -1, 1, false});
+            cases.push_back({makePatch("lorenz: " + std::to_string(calls) + " call(s) at audio rate", sl)});
+        }
+        cases.push_back({makePatch("noise, pink, randstep, logistic, phasor", {
+            {Role::Osc, "0.3 * noise() + pink() + 0.2 * randstep(9000) + 0.1 * logistic(3.9, 7000) + 0.1 * sin1(phasor(freq * 1.41))"},
+            {Role::Amp, "clamp(0.5 + lorenz(3) + randstep(8), 0, 1)"}, {Role::Filter, "12 * logistic(3.8, 6) + 12 * lorenz(1)"}})});
     }
 
     std::printf("Cost rule check: estimate (model ns per voice and sample, with safety factor %.2f) against the real engine,\n", sqn::cost::model().safety);

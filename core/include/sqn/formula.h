@@ -24,10 +24,19 @@
 #include <string_view>
 #include <vector>
 
+#include "block_copy.h"
 #include "error_catalog.h"
 #include "program.h"
 
 namespace sqn {
+
+// The newest formula language ("languageVersion" of a patch).
+inline constexpr int kLanguageVersion = 2;
+// Names that language version 2 takes (functions, and blocks must not use them). The band-limited waves are reserved
+// but not built yet.
+inline constexpr const char* kLanguage2Names[] = {"noise", "pink", "randstep", "logistic", "lorenz", "phasor", "blsaw", "blsqr", "bltri"};
+// True if the text calls a function that only language version 2 knows. Works on any text, also with errors.
+bool usesLanguage2(std::string_view source);
 
 // One error of the parser, checker or patch checker. Language-neutral: ID + position + placeholder values.
 // The catalogue (core/errors/errors.json, generated error_catalog.h) holds the texts in German and English.
@@ -58,6 +67,11 @@ struct CompileOptions {
     // Note-Index slots run before all other slots (they set the pitch), so they cannot read `freq`, `s1`..`s8`, `ph` or `x`
     // (SQN-P035).
     bool noteIndex = false;
+    // Language version of the patch (SPEC-formelsprache-v2.0 section 9). In version 1 the names of version 2 are unknown.
+    int languageVersion = kLanguageVersion;
+    // False for control-rate slots and control formulas of morph nodes: noise() and pink() are not allowed there, and
+    // randstep, logistic and lorenz have lower limits.
+    bool audioRate = true;
     // Emit ADAA variants of tanh and clamp (Shaper slots).
     bool adaa = false;
     // Morph nodes and the XY pad (SPEC "Morph-Knoten und XY-Pad"). The "lage" of a node is the highest slot index among
@@ -65,6 +79,10 @@ struct CompileOptions {
     // so there is no loop. -1 = the node does not exist: reading it is SQN-P037 as well. `xy_x` and `xy_y` are always readable.
     std::array<int, kNumMorphs> morphLage = {-1, -1, -1, -1};
     int xyLage = -1;
+    // Block calls (SPEC-bausteine): the copies this formula may call, null = none. `roleBit` is the role of the formula
+    // (1 << Role, block_copy.h), checked against the roles of a called block; 0 = not checked.
+    const std::vector<BlockCopy>* blocks = nullptr;
+    uint8_t roleBit = 0;
 };
 
 struct CompileResult {
@@ -73,7 +91,17 @@ struct CompileResult {
     std::vector<Diagnostic> errors;
     int nodeCount = 0;
     int depth = 0;
+    // The highest maxFrequencyHz of the called blocks (0 = no call) and the block that declares it.
+    double blockMaxHz = 0.0;
+    std::string fastestBlock;
 };
+
+// True if the language already uses `name` (function, input, constant, k1.., m1.., s1.., morph1.., xy): no block or block
+// argument may be called like that.
+bool isLanguageName(std::string_view name);
+// The rule for block ids and argument names: lower-case letters, digits and `_`, starts with a letter, 2 to 24 characters,
+// not a name of the language.
+bool isBlockName(std::string_view name);
 
 // The function library as the parser knows it (name and number of arguments), for the reference, tests and fuzzing.
 struct FunctionSig {

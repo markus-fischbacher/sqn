@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-F011: Formula language is newer than SQN
 
-**Message:** The file needs formula language 2, this SQN version knows up to 1
+**Message:** The file needs formula language 3, this SQN version knows up to 2
 
 ## What happened
 
@@ -17,6 +17,6 @@ Update SQN to the latest version.
 
 ## Example
 
-Language version 2
+Language version 3
 
 [All errors](index.md)

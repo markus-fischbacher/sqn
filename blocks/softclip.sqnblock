@@ -1,0 +1,23 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "softclip", "version": 1,
+  "name": {"de": "Weiche Verzerrung", "en": "Soft clip"},
+  "tooltip": {"de": "Macht den Klang dicker und rauer, ohne ihn viel lauter zu machen.", "en": "Makes the sound thicker and rougher without making it much louder."},
+  "category": "template",
+  "roles": ["shaper"],
+  "params": [
+    {"id": "input", "type": "signal", "signal": "x"},
+    {"id": "drive", "type": "knob", "name": {"de": "Drive", "en": "Drive"},
+     "tooltip": {"de": "Wie stark verzerrt wird.", "en": "How hard the sound is driven."}, "min": 0.1, "max": 30, "default": 6}
+  ],
+  "formula": "tanh(drive * input) / tanh(drive)",
+  "maxFrequencyHz": 20000,
+  "nonlinearity": "strong",
+  "insert": {"shaper": "softclip(x, {drive})"},
+  "preview": {"note": "C2", "slots": [
+    {"role": "amp", "formula": "min(t * 300, 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"role": "osc", "formula": "sin(tau * ph)"},
+    {"role": "shaper", "formula": "{call}"}
+  ]},
+  "author": "Klirrwerk"
+}

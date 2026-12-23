@@ -2,7 +2,7 @@
   "_comment": "Error IDs of the command layer (core/include/sqn/commands.h). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id (so they never collide with SQN-P). Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
   "prefix": "SQN-C",
   "id_offset": 1000,
-  "next_free": 28,
+  "next_free": 31,
   "retired": [],
   "errors": [
     {
@@ -999,6 +999,33 @@
           "morph1"
         ]
       }
+    },
+    {
+      "id": 28, "name": "cmd_block_knobs", "params": ["block", "missing"],
+      "title": {"de": "Zu wenige freie Regler", "en": "Not enough free knobs"},
+      "message": {"de": "Für den Baustein {block} fehlen {missing} freie Regler", "en": "The block {block} is {missing} free knobs short"},
+      "was": {"de": "Jeder Regler-Eingang eines Bausteins bekommt beim Einsetzen einen freien Regler. Frei heißt: keine Formel liest ihn, nichts ist daran gebunden, und er ist unberührt (Wert 0, ohne Namen, Bereich 0 bis 1).", "en": "Every knob argument of a block gets a free knob when inserted. Free means: no formula reads it, nothing is bound to it, and it is untouched (value 0, no name, range 0 to 1)."},
+      "wo": {"de": "Der Befehl wurde nicht ausgeführt. Der Patch ist unverändert.", "en": "The command was not carried out. The patch is unchanged."},
+      "tun": {"de": "Gib Regler frei: entferne Formeln oder Bindungen, die sie benutzen, und setze sie zurück.", "en": "Free some knobs: remove formulas or bindings that use them and reset them."},
+      "example": {"gen": "block_no_knobs", "text": {"de": "Alle 64 Regler sind belegt, `heartbeat` braucht zwei", "en": "All 64 knobs are taken, `heartbeat` needs two"}, "args": ["heartbeat", "2"]}
+    },
+    {
+      "id": 29, "name": "cmd_block_version", "params": ["block", "have", "new"],
+      "title": {"de": "Andere Version des Bausteins im Patch", "en": "Another version of the block in the patch"},
+      "message": {"de": "Im Patch steckt {block} in Version {have}, die Bibliothek hat Version {new}", "en": "The patch holds {block} in version {have}, the library has version {new}"},
+      "was": {"de": "Ein Patch kennt je Baustein nur eine Version, sonst bedeutete derselbe Name zweierlei. Einsetzen würde alle Aufrufe im Patch auf die neue Version umstellen. Das passiert nie von selbst.", "en": "A patch knows only one version of each block, otherwise the same name would mean two things. Inserting would switch every call in the patch to the new version. That never happens on its own."},
+      "wo": {"de": "Der Befehl wurde nicht ausgeführt. Der Patch ist unverändert.", "en": "The command was not carried out. The patch is unchanged."},
+      "tun": {"de": "Bestätige, dass alle Aufrufe im Patch auf die neue Version umgestellt werden sollen, oder brich ab.", "en": "Confirm that all calls in the patch should switch to the new version, or cancel."},
+      "example": {"gen": "block_version", "text": {"de": "Version 2 im Patch, Version 1 in der Bibliothek", "en": "Version 2 in the patch, version 1 in the library"}, "args": ["heartbeat", "2", "1"]}
+    },
+    {
+      "id": 30, "name": "cmd_too_many_blocks", "params": ["max"],
+      "title": {"de": "Zu viele Bausteine im Patch", "en": "Too many blocks in the patch"},
+      "message": {"de": "Ein Patch kann höchstens {max} verschiedene Bausteine benutzen", "en": "A patch can use at most {max} different blocks"},
+      "was": {"de": "Der Patch trägt von jedem benutzten Baustein eine Kopie. Die Grenze hält die Datei klein und prüfbar.", "en": "The patch carries a copy of every block it uses. The limit keeps the file small and checkable."},
+      "wo": {"de": "Der Befehl wurde nicht ausgeführt. Der Patch ist unverändert.", "en": "The command was not carried out. The patch is unchanged."},
+      "tun": {"de": "Benutze weniger verschiedene Bausteine.", "en": "Use fewer different blocks."},
+      "example": {"gen": "too_many_blocks", "text": {"de": "33 verschiedene Bausteine", "en": "33 different blocks"}, "args": ["32"]}
     }
   ]
 }

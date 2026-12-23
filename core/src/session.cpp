@@ -87,6 +87,7 @@ std::string signature(const CompileStatus& s) {
         for (const Diagnostic& e : p.errors) out += "," + e.code + "@" + std::to_string(e.pos);
     }
     for (const Diagnostic& e : s.patch) out += "|" + e.code;
+    for (const SlotProblem& p : s.warnings) out += "|w" + std::to_string(p.slot);
     for (const NodeProblem& n : s.nodes) {
         out += "|n" + std::to_string(n.node) + (n.usingFallback ? "f" : "");
         for (const Diagnostic& e : n.errors) out += "," + e.code + "@" + std::to_string(e.pos);
@@ -232,6 +233,8 @@ bool Session::compileAndPublish() {
     if (res.patch) {
         for (SlotProblem& p : st.slots) p.usingFallback = true;
         st.published = true;
+        for (const SlotError& w : res.warnings)
+            st.warnings.push_back({doc_.slots[static_cast<size_t>(w.slot)].id, {toTyped(doc_, doc_.slots[static_cast<size_t>(w.slot)], w.diag)}, false});
         for (size_t i = 0; i < def.slots.size(); ++i)
             if (def.slots[i].role == Role::Amp && ampCannotFall(def.slots[i].formula)) {
                 st.ampNoRelease = true;
@@ -273,7 +276,12 @@ void Session::commit(Cause cause, uint32_t mask) {
     const bool layoutOnly = (mask & ~uint32_t{ChangeLayout}) == 0;  // a canvas position: nothing to compile, the sound cannot change
     // Only SetPatch and load() touch everything (also inside a batch, and as undo or redo): the patch as a whole was replaced.
     const bool whole = mask == ChangeAll;
-    if (whole) wholePending_ = true;
+    if (whole) {
+        wholePending_ = true;
+        // The formulas of the patch before must not stand in for a broken one of the new patch.
+        lastGood_.clear();
+        for (std::string& c : lastGoodControl_) c.clear();
+    }
     bool handedOver = false;
     if (!valuesOnly && !layoutOnly) {
         const std::string before = signature(status_);
@@ -299,31 +307,41 @@ void Session::commit(Cause cause, uint32_t mask) {
     notifying_ = false;
 }
 
-void Session::record(const CommandResult& r, const Command&) {
-    const uint64_t key = coalesceKey(r.resolved);
-    if (gestureDepth_ > 0) {
-        if (!open_) {
-            open_.emplace();
-            redo_.clear();
+// One call of execute() is one undo step, also when it needed two commands (the second one brings block copies).
+void Session::record(const std::vector<const CommandResult*>& results) {
+    if (gestureDepth_ == 0) {
+        redo_.clear();
+        Entry e;
+        for (const CommandResult* r : results) {
+            e.forward.push_back(r->resolved);
+            e.keys.push_back(coalesceKey(r->resolved));
+            e.inverse.insert(e.inverse.begin(), r->inverse);
         }
-        Entry& e = *open_;
-        // Same knob/setting/formula again: one edit. Only looks back to the last command that is not mergeable,
-        // because only mergeable ones are known to commute.
-        if (key != 0) {
-            for (size_t i = e.keys.size(); i-- > 0 && e.keys[i] != 0;)
-                if (e.keys[i] == key) {
-                    e.forward[i] = r.resolved;  // keep the older inverse
-                    return;
-                }
-        }
-        e.forward.push_back(r.resolved);
-        e.keys.push_back(key);
-        e.inverse.insert(e.inverse.begin(), r.inverse);
+        undo_.push_back(std::move(e));
+        while (undo_.size() > maxHistory_) undo_.pop_front();
         return;
     }
-    redo_.clear();
-    undo_.push_back(Entry{{r.resolved}, {r.inverse}, {key}});
-    while (undo_.size() > maxHistory_) undo_.pop_front();
+    if (!open_) {
+        open_.emplace();
+        redo_.clear();
+    }
+    Entry& e = *open_;
+    for (const CommandResult* r : results) {
+        const uint64_t key = coalesceKey(r->resolved);
+        // Same knob/setting/formula again: one edit. Only looks back to the last command that is not mergeable,
+        // because only mergeable ones are known to commute.
+        bool merged = false;
+        for (size_t i = e.keys.size(); key != 0 && i-- > 0 && e.keys[i] != 0;)
+            if (e.keys[i] == key) {
+                e.forward[i] = r->resolved;  // keep the older inverse
+                merged = true;
+                break;
+            }
+        if (merged) continue;
+        e.forward.push_back(r->resolved);
+        e.keys.push_back(key);
+        e.inverse.insert(e.inverse.begin(), r->inverse);
+    }
 }
 
 void Session::beginGesture() {
@@ -344,10 +362,31 @@ void Session::closeGesture() {
 
 CommandResult Session::execute(const Command& cmd) {
     if (notifying_) return busy();
-    CommandResult r = applyCommand(doc_, cmd);
+    Document next = doc_;
+    CommandResult r = applyCommand(next, cmd);
     if (!r.ok || !r.changed) return r;
-    record(r, cmd);
-    commit(Cause::Command, changeMask(r.resolved));
+    std::vector<const CommandResult*> done = {&r};
+    uint32_t mask = changeMask(r.resolved);
+    CommandResult copies;
+    // A typed block call brings its copy. Not for SetPatch: a whole patch brings its own, like a file.
+    if (blocks_ && !std::holds_alternative<SetPatch>(cmd.v)) {
+        const BlockCompletion c = completeBlockCopies(doc_, next, *blocks_);
+        if (!c.errors.empty()) {
+            CommandResult no;
+            no.ok = false;
+            no.errors = c.errors;
+            return no;
+        }
+        if (c.command) {
+            copies = applyCommand(next, *c.command);
+            if (!copies.ok) return copies;
+            done.push_back(&copies);
+            mask |= changeMask(copies.resolved);
+        }
+    }
+    doc_ = std::move(next);
+    record(done);
+    commit(Cause::Command, mask);
     return r;
 }
 
@@ -416,8 +455,6 @@ CommandResult Session::load(Document d) {
     doc_ = std::move(d);
     undo_.clear();
     redo_.clear();
-    lastGood_.clear();
-    for (std::string& c : lastGoodControl_) c.clear();
     r.changed = true;
     commit(Cause::Load, ChangeAll);
     return r;

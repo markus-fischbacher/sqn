@@ -192,6 +192,9 @@ struct Document {
     std::vector<SlotDoc> slots;  // s1 is the first entry
     std::array<ParamDoc, kNumKnobs> knobs{};
     std::array<ParamDoc, kNumMacros> macros{};
+    // The copies of the blocks the formulas call (SPEC-bausteine section 7), sorted by id, at most kMaxBlocksPerPatch. A
+    // copy that nothing calls any more stays (undo, typing) and is not saved.
+    std::vector<BlockCopy> blocks;
     std::array<MorphDoc, kNumMorphs> morphs{};
     XyDoc xy;
     std::array<double, kSettingCount> settings{};  // filled with the defaults by the constructor
@@ -199,6 +202,10 @@ struct Document {
     std::vector<MacroBinding> macroBindings;
     std::vector<FxMacroBinding> fxMacroBindings;
     std::vector<CanvasPos> canvas;  // stored node positions, sorted by (kind, id), at most one per node; may hold entries of removed slots (undo)
+    // Formulas of a version 1 file that already called a name of language version 2 (a typo at the time): slot id and text,
+    // control formulas of morph nodes with id 0x100 + node number. As long as no other formula uses such a name, the names
+    // stay unknown in this patch (SPEC v2 section 9, L13). Not saved: a version 1 file says it by its version number.
+    std::vector<std::pair<uint32_t, std::string>> version1Formulas;
     // Allocation counters. They only grow, so ids are never reused. They are bookkeeping, not content:
     // operator== ignores them.
     SlotId nextSlotId = 1;
@@ -213,10 +220,23 @@ struct Document {
     void clearCanvasPos(CanvasKind kind, uint32_t id);
 };
 
+// The language the formulas are compiled with: 2, or 1 while the patch only calls new names in the places where the
+// version 1 file already had them.
+int languageVersionFor(const Document& d);
+// True if a formula or control formula calls a name of version 2, and the patch knows it: the file then says 2.
+bool usesLanguage2(const Document& d);
+// Every formula that calls a name of version 2, with the id used in Document::version1Formulas.
+std::vector<std::pair<uint32_t, std::string>> language2Formulas(const Document& d);
+
 // Conversion to and from the engine's patch description. toPatchDef() substitutes bound constants (see
 // ConstBinding); formulas keep their error state, nothing is compiled here.
 PatchDef toPatchDef(const Document& d);
 Document fromPatchDef(const PatchDef& p);  // for presets and tests: new slot ids 1..n, knob defaults = values
+
+// The names that a formula calls like a function (identifier followed by `(`), in order of first appearance, each once.
+std::vector<std::string> calledNames(std::string_view formula);
+// The copies that some slot formula calls: the ones a patch file holds.
+std::vector<const BlockCopy*> usedBlocks(const Document& d);
 
 // The effective formula text of a slot after constant binding.
 std::string effectiveFormula(const Document& d, const SlotDoc& s);

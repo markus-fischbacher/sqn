@@ -65,6 +65,7 @@ inline sqn::CompileResult check(const std::string& f, int slot, sqn::Role role) 
     sqn::CompileOptions o;
     o.slotIndex = slot;
     o.allowPhase = role == sqn::Role::Osc;
+    o.audioRate = sqn::isAudioRate(role);
     o.adaa = role == sqn::Role::Shaper;
     return sqn::compileFormula(f, o);
 }

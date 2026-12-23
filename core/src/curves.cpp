@@ -7,6 +7,7 @@
 
 #include "sqn/engine.h"
 #include "sqn/exec.h"
+#include "sqn/random_ops.h"
 
 namespace sqn::curves {
 namespace {
@@ -47,6 +48,7 @@ struct Runner {
     Series xAxis{};  // the axis values the curve is drawn over
     double dt = 1.0 / 48000.0;
     int xSource = -1;  // Shaper: slot whose output is `x`
+    std::array<uint32_t, kNumSlots> seedId{};
 
     float* at(int id) { return in.data() + uz(id) * kPoints; }
 
@@ -83,6 +85,7 @@ struct Runner {
             at(kInXyX)[i] = d.xy.x.value;
             at(kInXyY)[i] = d.xy.y.value;
         }
+        for (size_t i = 0; i < d.slots.size() && i < seedId.size(); ++i) seedId[i] = d.slots[i].id;
         dt = static_cast<double>(at(kInT)[1] - at(kInT)[0]);
         if (!(dt > 0.0)) dt = 1.0 / 48000.0;
         if (role == Role::Shaper) {
@@ -110,6 +113,9 @@ struct Runner {
         }
         // Stateful operators and ADAA start fresh (no ring memory: a delay reads 0). The whole curve is one block.
         OpState ops[kMaxStateful];
+        // The same seeds as the first hit of the example note in the synth (unison voice 0).
+        for (size_t k = 0; k < p.stateful.size(); ++k)
+            if (isRandom(p.stateful[k])) ops[k].seed = rnd::seedFor(rnd::seedBase(seedId[uz(j)], p.randomCall[k]), static_cast<int>(kExampleNote), 0);
         AdaaState adaa;
         execute(p, ctx, kPoints, dst, EvalMode::Block, MathKind::Sqn, &adaa, ops);
         for (int i = 0; i < kPoints; ++i) dst[i] = finiteOr0(dst[i]);
@@ -240,12 +246,18 @@ bool CurveSource::update(const Document& d) {
         const SlotDef& s = def.slots[i];
         key += std::to_string(d.slots[i].id) + '|' + std::to_string(static_cast<int>(s.role)) + '|' + std::to_string(s.pitchSource) + '|' + std::to_string(s.oversample) + (s.adaa ? 'a' : '-') + '|' + s.formula + '\n';
     }
+    for (const BlockCopy& b : def.blocks) {
+        key += "B" + b.id + '|' + std::to_string(b.roles) + '|' + std::to_string(b.maxFrequencyHz) + '|' + b.formula + '|';
+        for (const std::string& p : b.params) key += p + ',';
+        key += '\n';
+    }
     auto ref = [&](const NodeRef& r) { return std::to_string(r.morph) + ':' + std::to_string(r.index); };
     for (const MorphDef& m : def.morphs)
         key += std::string("M") + (m.present ? '1' : '0') + ref(m.a) + ref(m.b) + std::to_string(static_cast<int>(m.method)) + std::to_string(static_cast<int>(m.mix)) + '|' + m.control + '\n';
     key += std::string("X") + (def.xy.corners ? '1' : '0');
     for (const NodeRef& r : def.xy.corner) key += ref(r);
     key += std::to_string(static_cast<int>(def.xy.mix));
+    key += 'L' + std::to_string(def.languageVersion);
     if (key == key_) return false;
     key_ = key;
     ++compiles_;

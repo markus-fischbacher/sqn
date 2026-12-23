@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sine Qua Non – Hörmappe Macros</title>
+<!-- Offline page, no network. Generated next to the WAVs of sqn_macro_hoermappe; the numbers are filled in at build time. -->
+<style>
+  :root { --fg:#1d1d1f; --mut:#6e6e73; --bg:#f5f5f7; --card:#fff; --acc:#0a5cd6; --line:#d2d2d7; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#f5f5f7; --mut:#a1a1a6; --bg:#1c1c1e; --card:#2c2c2e; --acc:#6aa6ff; --line:#48484a; } }
+  body { font:16px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; color:var(--fg); background:var(--bg); margin:0; }
+  main { max-width:860px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { font-size:1.6em; margin:0 0 4px; } h2 { font-size:1.25em; margin:0 0 8px; } h3 { font-size:1.05em; margin:0 0 4px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 20px; margin:20px 0; }
+  .mut { color:var(--mut); } .macro { border-top:1px solid var(--line); padding-top:12px; margin-top:14px; }
+  .clip { display:grid; grid-template-columns:200px 1fr; gap:2px 12px; align-items:center; padding:4px 0; }
+  .clip audio { width:100%; } .nums { grid-column:2; font-size:.85em; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .listen { border-left:4px solid var(--acc); padding:2px 12px; margin:8px 0; }
+  .warn { font-size:.9em; }
+  .decide { background:var(--bg); border-radius:8px; padding:10px 14px; margin-top:10px; }
+  .decide label { display:inline-block; margin:2px 14px 2px 0; }
+  input[type=text] { width:100%; box-sizing:border-box; margin-top:6px; padding:4px 8px; font:inherit; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+  button { font:inherit; padding:8px 16px; border-radius:8px; border:0; background:var(--acc); color:#fff; cursor:pointer; }
+  textarea { width:100%; box-sizing:border-box; height:260px; font:13px ui-monospace, Menlo, monospace; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; }
+  @media (max-width:560px) { .clip { grid-template-columns:1fr; } .nums { grid-column:1; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Sine Qua Non – Hörmappe Macros</h1>
+<p class="mut">Formel-Synthesizer. Die großen Regler der Einfach-Ansicht (Macros), für jedes Preset und jede Vorlage.</p>
+<section>
+  <h2>So geht's (etwa 25 Minuten)</h2>
+  <p>Stell die Lautstärke <b>zuerst leise</b> ein. Zu jedem Klang hörst Du erst die <b>Grundeinstellung</b> (so klingt er heute), dann je Macro den Regler <b>ganz links (0)</b> und <b>ganz rechts (1)</b>. Wähle dann: passt, Bereich ändern oder weglassen. Die Auswahl wird sofort in diesem Browser gespeichert. Am Ende kopierst Du das Ergebnis mit einem Klick.</p>
+  <p class="mut">Claude kann nicht hören: <b>Nichts auf dieser Seite wurde nach Gehör beurteilt.</b> Geprüft wurde nur durch Messen. Die drei Stellungen sind <b>nicht</b> in der Lautstärke angeglichen, Du hörst den echten Unterschied. <b>LUFS</b> = Lautheit (höher, also näher an 0, ist lauter; 6 LU sind sehr deutlich). Alle Proben: 48 kHz, 120 bpm.</p>
+</section>
+<div id="sounds"></div>
+<section>
+  <h2>Ergebnis</h2>
+  <p>Mit einem Klick landet Deine Auswahl als Markdown in der Zwischenablage. Füge sie dann bei Claude ein. Funktioniert der Klick nicht, markiere den Text unten und kopiere ihn von Hand.</p>
+  <p><button id="copy">Ergebnis kopieren</button> <span id="copied" class="mut"></span></p>
+  <p>Allgemeine Notiz:<input type="text" id="note" placeholder="z. B. welcher Regler Dir fehlt"></p>
+  <textarea id="summary" readonly></textarea>
+  <p class="mut"><a href="#" id="reset">Alle Eingaben löschen</a></p>
+</section>
+</main>
+<script>
+"use strict";
+const DATA = /*DATA*/null;
+const KEY = "sqn-hoermappe-macros-2" + location.pathname;  // each page keeps its own answers
+const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+const CHOICES = ["passt", "Bereich ändern", "weglassen"];
+const num = (v, d = 1) => v === null ? "−∞" : v.toFixed(d).replace(".", ",").replace("-", "−");
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const clip = (title, c) => {
+  const row = el("div", undefined, "clip");
+  row.appendChild(el("b", title));
+  const a = el("audio"); a.controls = true; a.preload = "metadata"; a.src = c.file; row.appendChild(a);
+  row.appendChild(el("div", num(c.lufs) + " LUFS · Spitze " + num(c.peak) + " dBFS", "nums"));
+  return row;
+};
+
+DATA.forEach(s => {
+  const sec = el("section"); sec.id = s.id;
+  sec.appendChild(el("h2", s.kind + " „" + s.title + "“"));
+  sec.appendChild(el("p", "Gespielt: " + s.played, "mut"));
+  sec.appendChild(clip("Grundeinstellung", s.base));
+  s.macros.forEach(m => {
+    const id = s.id + "-m" + m.n;
+    const box = el("div", undefined, "macro");
+    box.appendChild(el("h3", "M" + m.n + " „" + m.name + "“ (heute bei " + num(m.pos, 2) + ")"));
+    box.appendChild(el("div", m.what));
+    box.appendChild(clip(m.name + " ganz links (0)", m.zero));
+    box.appendChild(clip(m.name + " ganz rechts (1)", m.one));
+    const diff = Math.abs(m.one.lufs - m.zero.lufs);
+    if (diff > 6) box.appendChild(el("div", "Achtung: Zwischen links und rechts liegen " + num(diff) + " LU Lautheit.", "warn"));
+    if (m.move > 1.5) box.appendChild(el("div", "Achtung: Wird der Regler während einer gehaltenen Note gedreht, misst sich ein Knacken (Faktor " + num(m.move) + " gegenüber ruhendem Regler).", "warn"));
+    const l = el("div", undefined, "listen"); l.appendChild(el("b", "Darauf achten: ")); l.append(m.listen); box.appendChild(l);
+    const d = el("div", undefined, "decide");
+    CHOICES.forEach(o => {
+      const lab = el("label"), r = el("input");
+      r.type = "radio"; r.name = id; r.value = o; r.checked = store[id] === o;
+      r.onchange = () => { store[id] = o; save(); summary(); };
+      lab.appendChild(r); lab.append(" " + o); d.appendChild(lab);
+    });
+    const t = el("input"); t.type = "text"; t.placeholder = "Notiz (z. B. anderer Name, weniger weit)"; t.value = store[id + "_text"] || "";
+    t.oninput = () => { store[id + "_text"] = t.value; save(); summary(); };
+    d.appendChild(t); box.appendChild(d); sec.appendChild(box);
+  });
+  document.getElementById("sounds").appendChild(sec);
+});
+
+const note = document.getElementById("note");
+note.value = store.note_text || "";
+note.oninput = () => { store.note_text = note.value; save(); summary(); };
+
+function summary() {
+  const L = ["## Hörmappe Macros: Ergebnis", ""];
+  DATA.forEach(s => {
+    L.push("### " + s.title + " (`" + s.id + "`)");
+    s.macros.forEach(m => { const id = s.id + "-m" + m.n; L.push("- M" + m.n + " " + m.name + ": " + (store[id] || "(nicht gewählt)") + (store[id + "_text"] ? " – " + store[id + "_text"] : "")); });
+    L.push("");
+  });
+  if (store.note_text) L.push("Notiz: " + store.note_text);
+  const out = document.getElementById("summary");
+  out.value = L.join("\n");
+  return out.value;
+}
+document.getElementById("copy").onclick = () => {
+  const text = summary(), box = document.getElementById("summary"), done = document.getElementById("copied");
+  const ok = () => done.textContent = "Kopiert.";
+  const byHand = () => done.textContent = "Bitte den markierten Text von Hand kopieren.";
+  const fallback = () => { box.select(); try { document.execCommand("copy") ? ok() : byHand(); } catch (e) { byHand(); } };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
+};
+document.getElementById("reset").onclick = e => { e.preventDefault(); if (confirm("Alle Auswahlen und Notizen löschen?")) { try { localStorage.removeItem(KEY); } catch (x) {} location.reload(); } };
+summary();
+</script>
+</body>
+</html>

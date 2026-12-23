@@ -27,6 +27,7 @@ public:
     std::function<SlotInfo()> slotInfo;
     std::function<void()> onTouched;  // a key reached the field: the text may change (the text-change callback itself comes one message later)
     void setErrorRange (juce::Range<int> r);
+    juce::Range<int> errorMark() const { return errorRange; }  // tests: the characters the red underline runs under
     void applyTexts();
     bool keyPressed (const juce::KeyPress&) override;
     void resized() override;
@@ -148,6 +149,7 @@ public:
     PowerButton& powerButton() { return power; }  // tests
     bool shownDimmed() const { return formula.getAlpha() < 1.0f; }  // tests: the slot is switched off, the row is drawn dimmed
     CurveView& curveView() { return curves; }
+    juce::ComboBox& pitchBox() { return pitch; }  // tests: the pitch source of an Osc slot
     void resized() override;
     void paint (juce::Graphics&) override;
     void lookAndFeelChanged() override { applyTheme(); }

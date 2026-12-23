@@ -430,6 +430,21 @@ void testPolyphonyChange() {
     rig.s.setPolyphony(-4);
     rig.run(10);
     CHECK(rig.held() == 1);
+
+    // 32 and 1 with a chord (7.5-7.7): 32 takes all 32 of 40 keys, 1 keeps only the newest.
+    for (const int voices : {32, 1}) {
+        Rig c(probePatch());
+        c.s.setPolyphony(voices);
+        for (int i = 0; i < 40; ++i) c.s.noteOn(40 + i, 0.8f);
+        c.run(200);  // the yielding voices fade within 96 samples
+        CHECK(c.held() == voices && c.s.activeVoices() == voices);
+        int newest = 0;
+        for (int i = 0; i < c.s.voicePoolSize(); ++i) {
+            const VoiceInfo v = c.s.voiceInfo(i);
+            if (v.active) newest += v.note >= 80 - voices ? 1 : 0;
+        }
+        CHECK(newest == voices);
+    }
 }
 
 // 6. Mono: note stack with last-note priority, retrigger, return to a held note.

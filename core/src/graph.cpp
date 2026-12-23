@@ -60,6 +60,7 @@ struct Reads {
     std::vector<int> slots;  // 1-based
     std::vector<int> macros, knobs, morphs;
     bool xy = false, xyX = false, xyY = false;
+    bool x = false;  // a Shaper's `x`: a signal path without a cable
 };
 void add(std::vector<int>& v, int n) {
     if (std::find(v.begin(), v.end(), n) == v.end()) v.push_back(n);
@@ -69,6 +70,7 @@ Reads readsOf(const std::string& text) {
     for (const Ident& id : scanIdents(text)) {
         const std::string_view n(text.data() + id.pos, id.len);
         if (n == "xy") r.xy = true;
+        else if (n == "x") r.x = true;
         else if (n == "xy_x") r.xyX = true;
         else if (n == "xy_y") r.xyY = true;
         else if (int k = numbered(n, "morph", kNumMorphs)) add(r.morphs, k);
@@ -317,6 +319,152 @@ Graph buildGraph(const Document& d) {
         else if (r == Role::Amp || r == Role::Filter || r == Role::Gate || r == Role::NoteIndex) edge({CanvasKind::Slot, d.slots[i].id, PortFn::Out}, {CanvasKind::Output, 1, PortFn::VoiceIn}, EdgeKind::Derived);
     }
     return g;
+}
+
+// ---------------------------------------------------------------- signal flow
+
+std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowState& s) {
+    std::vector<bool> flows(g.edges.size(), false);
+    if (!s.sounding) return flows;
+
+    const int ns = std::min(static_cast<int>(d.slots.size()), kNumSlots);
+    auto slot = [&](int i) -> const SlotDoc& { return d.slots[static_cast<size_t>(i)]; };
+    auto audioRole = [](Role r) { return r == Role::Osc || r == Role::Shaper; };
+
+    // `x` of a Shaper is the nearest Osc or Shaper below it. It has no cable. A bypassed Shaper passes it on, whatever its formula says.
+    std::array<int, kNumSlots> xFrom{};  // the slot whose signal enters here without a cable, -1 = none
+    xFrom.fill(-1);
+    for (int i = 0, below = -1; i < ns; ++i) {
+        if (slot(i).role == Role::Shaper && (slot(i).bypass || readsOf(effectiveFormula(d, slot(i))).x)) xFrom[static_cast<size_t>(i)] = below;
+        if (audioRole(slot(i).role)) below = i;
+    }
+
+    // Positions: the other input of a morph node at 0 or 1 has weight 0 (the engine snaps the last 1e-4, engine_nodes.cpp kEndSnap).
+    auto low = [](float p) { return !(p >= 1.0e-4f); };
+    auto high = [](float p) { return p > 1.0f - 1.0e-4f; };
+    auto morphWeighted = [&](int k, PortFn fn) {
+        if (!d.morphs[static_cast<size_t>(k)].control.empty()) return true;  // a control formula replaces the position: either input may be in
+        const float p = d.morphs[static_cast<size_t>(k)].pos.value;
+        return fn == PortFn::MorphA ? !high(p) : !low(p);
+    };
+    auto cornerWeighted = [&](PortFn fn) {  // A top left, B top right, C bottom left, D bottom right
+        const bool left = fn == PortFn::CornerA || fn == PortFn::CornerC, top = fn == PortFn::CornerA || fn == PortFn::CornerB;
+        const float x = d.xy.x.value, y = d.xy.y.value;
+        return (left ? !high(x) : !low(x)) && (top ? !low(y) : !high(y));
+    };
+    // A node whose inputs do not fit together is silent (SQN error at compile time).
+    auto morphWorks = [&](int k) {
+        const MorphDoc& m = d.morphs[static_cast<size_t>(k)];
+        const UnitGroup a = unitOfInput(d, m.a);
+        return m.present && a != UnitGroup::None && a == unitOfInput(d, m.b);
+    };
+    bool padWorks = d.xy.corners;
+    for (size_t c = 0; padWorks && c < 4; ++c)
+        padWorks = unitOfInput(d, d.xy.corner[c]) != UnitGroup::None && unitOfInput(d, d.xy.corner[c]) == unitOfInput(d, d.xy.corner[0]);
+
+    // Who reads each slot. The engine does not publish a value for a slot that only morph nodes read (live.h), and a slot that
+    // only parameter morphs read is not run at all (its knobs are what counts, so switching it off changes nothing).
+    std::array<bool, kNumSlots> nodeRead{}, paramRead{}, otherRead{}, crossRead{};
+    for (const GraphEdge& e : g.edges) {
+        const int i = e.from.kind == CanvasKind::Slot ? d.slotIndex(e.from.id) : -1;
+        if (i < 0 || i >= ns) continue;
+        const size_t u = static_cast<size_t>(i);
+        if (e.kind == EdgeKind::MorphInput) {
+            nodeRead[u] = true;
+            (d.morphs[e.to.id - 1].method == NodeMethod::Params ? paramRead : crossRead)[u] = true;
+        } else if (e.kind == EdgeKind::Corner)
+            nodeRead[u] = crossRead[u] = true;
+        else
+            otherRead[u] = true;
+    }
+    for (int i = 0; i < ns; ++i)
+        if (const int from = xFrom[static_cast<size_t>(i)]; from >= 0) otherRead[static_cast<size_t>(from)] = true;
+    auto paramOnly = [&](int i) { const size_t u = static_cast<size_t>(i); return paramRead[u] && !crossRead[u] && !otherRead[u]; };
+
+    auto slotDelivers = [&](int i) {
+        const size_t u = static_cast<size_t>(i);
+        if (paramOnly(i)) return true;
+        // Switched off: not a source of its own. Only a Shaper can still have audio passing through.
+        if (slot(i).bypass) return slot(i).role == Role::Shaper && xFrom[u] >= 0 && s.slot[u];
+        const Role r = slot(i).role;
+        if (r == Role::Pitch || r == Role::Filter || r == Role::NoteIndex) return true;  // a setting, 0 included (Filter 0 = cutoff at the played note)
+        return s.slot[u] || (nodeRead[u] && !otherRead[u] && audioRole(r));  // no published value: assume it sounds
+    };
+    std::array<bool, kNumMorphs> morphDelivers{};
+    auto inputDelivers = [&](const NodeInputDoc& in) {
+        if (in.ref == 0) return false;
+        if (in.morph) return in.ref <= static_cast<uint32_t>(kNumMorphs) && morphDelivers[in.ref - 1];
+        const int i = d.slotIndex(in.ref);
+        return i >= 0 && i < ns && slotDelivers(i);
+    };
+    for (int k = 0; k < kNumMorphs; ++k) {  // a morph node reads only morph nodes with a lower number
+        const MorphDoc& m = d.morphs[static_cast<size_t>(k)];
+        morphDelivers[static_cast<size_t>(k)] = morphWorks(k) && ((morphWeighted(k, PortFn::MorphA) && inputDelivers(m.a)) || (morphWeighted(k, PortFn::MorphB) && inputDelivers(m.b)));
+    }
+    bool padDelivers = false;
+    for (size_t c = 0; padWorks && c < 4; ++c)
+        padDelivers = padDelivers || (cornerWeighted(static_cast<PortFn>(static_cast<size_t>(PortFn::CornerA) + c)) && inputDelivers(d.xy.corner[c]));
+
+    // Does the node at the end of the cable use what comes in there?
+    auto uses = [&](const GraphEdge& e) {
+        switch (e.to.kind) {
+            case CanvasKind::Slot: {
+                const int i = d.slotIndex(e.to.id);
+                return !slot(i).bypass || paramOnly(i);  // switched off: the formula does not run
+            }
+            case CanvasKind::Morph: return e.to.fn == PortFn::MorphPos || (morphWorks(static_cast<int>(e.to.id) - 1) && morphWeighted(static_cast<int>(e.to.id) - 1, e.to.fn));
+            case CanvasKind::Xy: return padWorks && cornerWeighted(e.to.fn);
+            case CanvasKind::Macro:
+            case CanvasKind::Output: break;
+        }
+        return true;
+    };
+
+    // Which nodes take part: backwards from the output, along the cables that are used (and along `x`).
+    std::array<bool, kNumSlots> slotPart{};
+    std::array<bool, kNumMorphs> morphPart{};
+    bool padPart = false;
+    auto takesPart = [&](const PortRef& p) {
+        switch (p.kind) {
+            case CanvasKind::Slot: return static_cast<bool>(slotPart[static_cast<size_t>(d.slotIndex(p.id))]);
+            case CanvasKind::Morph: return static_cast<bool>(morphPart[p.id - 1]);
+            case CanvasKind::Xy: return padPart;
+            case CanvasKind::Output: return true;
+            case CanvasKind::Macro: break;
+        }
+        return false;
+    };
+    for (bool more = true; more;) {
+        more = false;
+        auto mark = [&](bool& flag) { more = more || !flag, flag = true; };
+        for (const GraphEdge& e : g.edges) {
+            if (!takesPart(e.to) || !uses(e)) continue;
+            if (e.from.kind == CanvasKind::Slot) mark(slotPart[static_cast<size_t>(d.slotIndex(e.from.id))]);
+            else if (e.from.kind == CanvasKind::Morph) mark(morphPart[e.from.id - 1]);
+            else if (e.from.kind == CanvasKind::Xy && e.from.fn == PortFn::Out) mark(padPart);  // the pad's position is not its sound
+        }
+        for (int i = 0; i < ns; ++i)
+            if (slotPart[static_cast<size_t>(i)] && xFrom[static_cast<size_t>(i)] >= 0) mark(slotPart[static_cast<size_t>(xFrom[static_cast<size_t>(i)])]);
+    }
+
+    bool open = s.level;  // Amp and Gate multiply the sound: at 0 nothing reaches the output
+    for (int i = 0; i < ns; ++i)
+        if (slot(i).role == Role::Gate && !slot(i).bypass) open = open && s.slot[static_cast<size_t>(i)];
+
+    for (size_t n = 0; n < g.edges.size(); ++n) {
+        const GraphEdge& e = g.edges[n];
+        if (!takesPart(e.to) || !uses(e)) continue;
+        bool source = true;  // macros and the pad position are control values that are being read, also at 0
+        if (e.from.kind == CanvasKind::Slot) {
+            const int i = d.slotIndex(e.from.id);
+            source = slotDelivers(i) || (e.to.fn == PortFn::MorphPos && !slot(i).bypass);  // a position is read at 0 too
+        } else if (e.from.kind == CanvasKind::Morph)
+            source = morphDelivers[e.from.id - 1];
+        else if (e.from.kind == CanvasKind::Xy && e.from.fn == PortFn::Out)
+            source = padDelivers;
+        flows[n] = source && (e.to.fn != PortFn::AudioIn || open);
+    }
+    return flows;
 }
 
 // ---------------------------------------------------------------- sizes and places

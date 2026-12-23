@@ -105,8 +105,7 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
 
 juce::String SettingControl::macroTitle (int macro) const
 {
-    const auto& m = proc.session().document().macros[static_cast<size_t> (macro)];
-    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + juce::String::fromUTF8 (m.name.c_str()));
+    return ui::macroTitle (proc.session().document(), macro);
 }
 
 juce::PopupMenu SettingControl::buildContextMenu()
@@ -171,6 +170,18 @@ void SettingControl::mouseDown (const juce::MouseEvent& e)
     });
 }
 
+void SettingControl::setSimple (juce::Component& popupParent)
+{
+    simple = true;
+    if (! choices_)
+    {
+        slider_.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        slider_.setPopupDisplayEnabled (true, false, &popupParent);
+    }
+    refresh();
+    resized();
+}
+
 // The slider's tooltip names the range in the current language; the other texts come from the owner (the label and the choices are arguments).
 void SettingControl::applyTexts()
 {
@@ -229,9 +240,9 @@ void SettingControl::refresh()
         combo.setSelectedId (static_cast<int> (std::lround (v)) + 1, juce::dontSendNotification);
     else
         slider_.setValue (v, juce::dontSendNotification);
-    range.setVisible (boundMacro >= 0);
-    band.setVisible (boundMacro >= 0);
-    hint.setVisible (boundMacro >= 0);
+    range.setVisible (boundMacro >= 0 && ! simple);
+    band.setVisible (boundMacro >= 0 && ! simple);
+    hint.setVisible (boundMacro >= 0 && ! simple);
     if (wasBound != boundMacro)
         resized();
 }
@@ -239,6 +250,12 @@ void SettingControl::refresh()
 void SettingControl::resized()
 {
     auto r = getLocalBounds();
+    if (simple)  // narrow columns: half for the name, half for the control, no number box
+    {
+        label.setBounds (r.removeFromLeft (getWidth() / 2));
+        (choices_ ? static_cast<juce::Component&> (combo) : static_cast<juce::Component&> (slider_)).setBounds (r.reduced (0, 2));
+        return;
+    }
     if (boundMacro >= 0)
     {
         hint.setBounds (r.removeFromBottom (kHintHeight));
@@ -466,10 +483,18 @@ void ParamControl::retext()
     learnButton.setTooltip (tr (Text::macro_learn_tooltip));
 }
 
+void ParamControl::setSimple (juce::Component& popupParent)
+{
+    simple = true;
+    learnButton.setVisible (false);
+    slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    slider.setPopupDisplayEnabled (true, false, &popupParent);
+    resized();
+}
+
 juce::String ParamControl::macroTitle (int macro) const
 {
-    const auto& m = proc.session().document().macros[static_cast<size_t> (macro)];
-    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + juce::String::fromUTF8 (m.name.c_str()));
+    return ui::macroTitle (proc.session().document(), macro);
 }
 
 void ParamControl::refresh()
@@ -525,7 +550,7 @@ void ParamControl::resized()
     if (rotary)
     {
         caption.setBounds (r.removeFromTop (18));
-        if (learnButton.isShowing() || kind == sqn::ParamKind::Macro)
+        if (! simple && (learnButton.isShowing() || kind == sqn::ParamKind::Macro))
             learnButton.setBounds (r.removeFromBottom (18).reduced (6, 0));
         slider.setBounds (r);
         return;
@@ -731,17 +756,17 @@ void EffectsPanel::build()
     };
     add (S::ChorusOn, tr (Text::fx_onoff), {}, offOn);
     add (S::ChorusMix, tr (Text::fx_mix));
-    add (S::ChorusRate, tr (Text::fx_chorus_rate), " Hz");
+    add (S::ChorusRate, tr (simpleParent != nullptr ? Text::simple_chorus_rate : Text::fx_chorus_rate), " Hz");
     add (S::ChorusDepth, tr (Text::fx_chorus_depth));
 
     add (S::DelayOn, tr (Text::fx_onoff), {}, offOn);
     add (S::DelayMix, tr (Text::fx_mix));
-    add (S::DelaySync, tr (Text::fx_delay_sync), {}, { tr (Text::fx_sync_free), tr (Text::fx_sync_tempo) });
-    add (S::DelayTimeMs, tr (Text::fx_delay_time), " ms", {}, tr (Text::fx_delay_time_tooltip));
+    add (S::DelaySync, tr (Text::fx_delay_sync), {}, { tr (simpleParent != nullptr ? Text::simple_sync_free : Text::fx_sync_free), tr (simpleParent != nullptr ? Text::simple_sync_tempo : Text::fx_sync_tempo) });
+    add (S::DelayTimeMs, tr (simpleParent != nullptr ? Text::simple_delay_time : Text::fx_delay_time), " ms", {}, tr (Text::fx_delay_time_tooltip));
     std::vector<juce::String> notes;
     for (int i = 0; i < sqn::kDelayNoteCount; ++i)
         notes.push_back (sqn::delayNoteName (i));
-    add (S::DelayNote, tr (Text::fx_delay_note), {}, std::move (notes), tr (Text::fx_delay_note_tooltip));
+    add (S::DelayNote, tr (simpleParent != nullptr ? Text::simple_delay_note : Text::fx_delay_note), {}, std::move (notes), tr (Text::fx_delay_note_tooltip));
     add (S::DelayFeedback, tr (Text::fx_delay_feedback), {}, {}, tr (Text::fx_delay_feedback_tooltip));
     add (S::DelayPingPong, tr (Text::fx_delay_pingpong), {}, offOn);
     add (S::DelayLowCut, tr (Text::fx_delay_lowcut), " Hz", {}, tr (Text::fx_delay_lowcut_tooltip));
@@ -750,9 +775,20 @@ void EffectsPanel::build()
     add (S::ReverbOn, tr (Text::fx_onoff), {}, offOn);
     add (S::ReverbMix, tr (Text::fx_mix));
     add (S::ReverbDecay, tr (Text::fx_reverb_decay), " s");
-    add (S::ReverbDamping, tr (Text::fx_reverb_damping));
+    add (S::ReverbDamping, tr (simpleParent != nullptr ? Text::simple_damping : Text::fx_reverb_damping));
     add (S::ReverbPredelay, tr (Text::fx_reverb_predelay), " ms");
     add (S::ReverbQuality, tr (Text::fx_reverb_quality), {}, { tr (Text::fx_quality_low), tr (Text::fx_quality_normal), tr (Text::fx_quality_high) }, tr (Text::fx_reverb_quality_tooltip));
+    if (simpleParent != nullptr)
+        for (auto* c : controls)
+            c->setSimple (*simpleParent);
+}
+
+void EffectsPanel::setSimple (juce::Component& popupParent)
+{
+    simpleParent = &popupParent;
+    hint.setVisible (false);
+    build();
+    refresh();
 }
 
 void EffectsPanel::retext()
@@ -783,6 +819,19 @@ void EffectsPanel::refresh()
         t->setEnabled (! synced);
     if (auto* n = setting (sqn::Setting::DelayNote))
         n->setEnabled (synced);
+    if (simpleParent != nullptr)
+    {
+        // Only the delay time that counts is shown, and the controls of an effect that is off are dimmed: they change nothing now.
+        const auto& d = proc.session().document();
+        for (auto* c : controls)
+        {
+            const auto s = c->settingId();
+            const auto on = s >= sqn::Setting::ReverbOn ? sqn::Setting::ReverbOn : s >= sqn::Setting::DelayOn ? sqn::Setting::DelayOn : sqn::Setting::ChorusOn;
+            c->setAlpha (s == on || sqn::effectiveSetting (d, on) >= 0.5 ? 1.0f : 0.5f);
+        }
+        resized();
+        return;
+    }
     // A control a macro drives has a band under its row: the panel grows (the viewport follows the size of the panel).
     if (const int h = preferredHeight(); h != getHeight() && getHeight() > 0)
         setSize (getWidth(), h);
@@ -798,8 +847,38 @@ int EffectsPanel::preferredHeight() const
     return h;
 }
 
+void EffectsPanel::resizedSimple()
+{
+    using S = sqn::Setting;
+    const bool synced = proc.session().document().setting (S::DelaySync) >= 0.5;
+    const std::vector<S> columns[3] = { { S::ChorusOn, S::ChorusMix, S::ChorusRate, S::ChorusDepth },
+                                        { S::DelayOn, S::DelayMix, S::DelaySync, synced ? S::DelayNote : S::DelayTimeMs, S::DelayFeedback, S::DelayPingPong },
+                                        { S::ReverbOn, S::ReverbMix, S::ReverbDecay, S::ReverbDamping } };
+    juce::Label* titles[3] = { &chorusTitle, &delayTitle, &reverbTitle };
+    constexpr int kGap = 12;
+    const int w = (getWidth() - 2 * kGap) / 3;
+    for (auto* c : controls)
+        c->setVisible (false);
+    for (int i = 0; i < 3; ++i)
+    {
+        juce::Rectangle<int> r (i * (w + kGap), 0, w, getHeight());
+        titles[i]->setBounds (r.removeFromTop (kSimpleTitle));
+        for (auto s : columns[i])
+        {
+            auto* c = setting (s);
+            c->setVisible (true);
+            c->setBounds (r.removeFromTop (rowHeight));
+        }
+    }
+}
+
 void EffectsPanel::resized()
 {
+    if (simpleParent != nullptr)
+    {
+        resizedSimple();
+        return;
+    }
     auto r = getLocalBounds().reduced (8, 4);
     hint.setBounds (r.removeFromTop (kHintHeight));
     int i = 0;

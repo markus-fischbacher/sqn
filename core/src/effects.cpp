@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <type_traits>
 
 #include "sqn/math.h"
 
@@ -421,12 +420,14 @@ struct EffectsChain::Impl {
     // Per effect: on/off fade, idle detection, dry/wet.
     struct Common {
         bool on = false, running = false, idle = false, bad = false;
+        float feed = 0.0f;  // input gain: follows `gain`, and goes to 0 while ringing out (both as fast as `gain` moves)
         float gain = 0.0f, mixCur = 0.0f, mixTgt = 0.0f, sideLp = 0.0f;
         float lastM = -1.0f, gDry = 1.0f, gWet = 0.0f;  // equal-power gains for the mix m (cached: they only change while m moves)
         uint32_t silent = 0;
         // Ring-out after a preset change turned the effect off: no input, settings frozen, dry returns smoothly, then it stops.
         bool drain = false;
         float drainDry = 1.0f;
+        float dryOff = 0.0f;  // what is left of drainDry after the effect was switched on again during the ring-out
         uint32_t drainCount = 0;
     };
     double sr = 48000.0, bpm = 120.0;
@@ -446,7 +447,7 @@ struct EffectsChain::Impl {
             c.running = true;
             c.idle = false;
             c.silent = 0;
-            c.gain = 0.0f;
+            c.gain = c.feed = 0.0f;
             c.mixCur = c.mixTgt;
             c.lastM = -1.0f;
             c.sideLp = 0.0f;
@@ -482,10 +483,11 @@ struct EffectsChain::Impl {
                 c.gWet = m <= 0.0f ? 0.0f : math::sin(ang);
             }
             const float inL = l[i], inR = r[i];
-            // What the effect itself hears. The delay's input follows the switch fade (gain 0..1 in 50 ms): otherwise the delay line
-            // is fed at full level from the first sample and its first echo, one delay time later, starts with a hard edge.
-            const float inGain = std::is_same_v<E, Delay> && !c.drain ? c.gain : 1.0f;
-            const float eL = c.drain ? 0.0f : inL * inGain, eR = c.drain ? 0.0f : inR * inGain;
+            // What the effect itself hears follows the switch fade (50 ms), and fades out and back in around a ring-out. An effect
+            // starts with empty buffers, and a hard cut of the input comes out again later (chorus, delay, reverb): both are
+            // edges in the middle of a waveform.
+            c.feed += std::clamp((c.drain ? 0.0f : c.gain) - c.feed, -onStep, onStep);
+            const float eL = inL * c.feed, eR = inR * c.feed;
             const bool quiet = std::fabs(eL) <= 1e-7f && std::fabs(eR) <= 1e-7f;
             if (c.idle && !quiet) {
                 c.idle = false;
@@ -514,7 +516,9 @@ struct EffectsChain::Impl {
                     c.bad = true;
                 }
             }
-            const float dry = c.drain ? c.drainDry : c.gDry;
+            c.dryOff -= c.dryOff * mixSmooth;
+            if (std::fabs(c.dryOff) < 1e-5f) c.dryOff = 0.0f;
+            const float dry = c.drain ? c.drainDry : c.gDry + c.dryOff;
             l[i] = inL * dry + wl * c.gWet;
             r[i] = inR * dry + wr * c.gWet;
         }
@@ -529,13 +533,14 @@ struct EffectsChain::Impl {
     static bool takeOn(Common& c, bool wantOn, bool patchSwap) {
         if (c.drain) {
             if (!wantOn) return false;  // still ringing out
-            c.drain = false;            // switched on again before it ended: it just goes on, gain is 1
+            c.drain = false;            // switched on again before it ended: it just goes on
+            c.dryOff = c.drainDry - c.gDry;  // the dry signal moves back smoothly
             c.on = true;
             return true;
         }
         if (patchSwap && c.on && !wantOn && c.running) {  // a new preset turns it off: ring out instead of fading
             c.drain = true;
-            c.drainDry = c.gDry;
+            c.drainDry = c.gDry + c.dryOff;
             c.drainCount = 0;
             c.on = false;
             return false;

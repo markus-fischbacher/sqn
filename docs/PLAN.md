@@ -81,7 +81,7 @@ Die Formelsprache ist eine kleine, eigene Ausdruckssprache mit garantiert begren
 - **Keine Schleifen, keine Rekursion, keine freien Funktionsdefinitionen:** Ein Ausdruck besteht aus Zahlen, Eingaben, Operatoren und einer festen Liste eingebauter Funktionen. Dadurch ist der Aufwand pro Sample vorab berechenbar, und weder Nutzer noch MCP-Client können den Audio-Thread ausbremsen.
 - **Grenzen:** Der Prüfer erzwingt eine maximale Größe des Syntaxbaums und eine maximale Verschachtelungstiefe pro Slot.
 - **Funktionsbibliothek:** Mathematik (sin, cos, tanh, exp, pow, mod, min, max, clamp, arcsin und weitere), Hilfsfunktionen (smoothstep, Rampen, Rechteck, Sägezahn) und die Bausteine.
-- **Zustand:** Reine Funktionen von `t` sind einfach. Alles mit Gedächtnis (Integral wie `∫ s1 dt`, Verzögerung, Filter) ist ein eingebauter Operator mit eigenem Zustand pro Stimme. Nutzer definieren keinen eigenen Zustand, Bausteine mit Zustand deklarieren ihn in den Metadaten.
+- **Zustand:** Reine Funktionen von `t` sind einfach. Alles mit Gedächtnis (Integral wie `∫ s1 dt`, Verzögerung, Filter) ist ein eingebauter Operator mit eigenem Zustand pro Stimme. Nutzer definieren keinen eigenen Zustand, ob ein Baustein Zustand hat, liest der Prüfer aus seiner Formel (entschieden 23.12.2026, statt einer Angabe von Hand).
 - **Einheiten:** Jeder Ausdruck liefert eine Zahl. Die Spezifikation legt fest, welche Einheit (Hz, Halbtöne, Sekunden, Beats) jede Rolle erwartet, denn Pitch, Filter und Gate lesen die Zahl unterschiedlich.
 - **Raten an den Kanten:** Wechselt ein Signal von Control-Rate zu Audio-Rate, etwa eine Pitch-Kurve in den Oszillator, wird es interpoliert. Die Regeln stehen in der Spezifikation, sonst entstehen hörbare Stufen.
 - **Versionierung:** Die Sprache bekommt eine Versionsnummer, die im Patch steht. Spätere Änderungen bringen eine Migration für alte Patches mit.
@@ -240,10 +240,10 @@ Bausteine sind Dateien aus Formeltext und Metadaten und stehen nicht fest im Cod
 
 Der Würfel erzeugt neue Sounds nach Regeln und bleibt damit musikalisch. Er ist klassischer Zufall mit Regeln, kein KI-Code. Alle Würfe laufen über dieselbe Patch-Befehlsschicht wie Oberfläche und MCP-Server, daher gelten Prüfung, Undo und Redo auch für sie.
 
-- **Mutieren:** Verändert eine vorhandene Formel leicht (Konstanten, Bausteine tauschen). Ein Stärke-Regler steuert, wie weit.
-- **Neu würfeln:** Baut aus Bausteinen eine neue Formel, passend zum Instrumenttyp. Ein Kick-Wurf bekommt immer Pitch-Drop und Ausklang, ein Bass-Wurf bleibt im Tieftonbereich. Auch hier gibt es einen Stärke-Regler.
+- **Mutieren:** Verändert eine vorhandene Formel leicht (Konstanten, Bausteine tauschen). Ein Stärke-Regler steuert, wie weit. *(Stand 23.12.2026, Maxx, W8: „Konstanten“ heißt nur Zahlen, die an einem Regler hängen.)*
+- **Neu würfeln:** Baut aus Bausteinen eine neue Formel, passend zum Instrumenttyp. Ein Kick-Wurf bekommt immer Pitch-Drop und Ausklang, ein Bass-Wurf bleibt im Tieftonbereich. Auch hier gibt es einen Stärke-Regler. *(Stand 23.12.2026, Maxx, W7: Würfel-Version 1 nutzt reine Formeln, Bausteine kommen mit Version 2.)*
 - **Sperren:** Einzelne Slots oder Regler bleiben beim Würfeln unangetastet.
-- **Seed:** Jeder Wurf hat eine Nummer, mit der er sich exakt wiederfinden und teilen lässt.
+- **Seed:** Jeder Wurf hat eine Nummer, mit der er sich exakt wiederfinden und teilen lässt. *(Stand 23.12.2026: Die Nummer allein genügt nur bei „Neu würfeln“ ohne Sperren, sonst gibt man die Patch-Datei weiter, `SPEC-wuerfel-v0.1.md`, 2.3.)*
 - **Sicherheitsnetz:** Ein Wurf, der still, zu laut oder nur Rauschen ist, wird automatisch verworfen und neu gewürfelt. Dafür rendert die Engine den Wurf kurz im Hintergrund und misst Pegel und Spektrum.
 - **Verlauf:** Zurück und Vor wechseln durch die Würfe, ein Herz merkt gute Treffer.
 
@@ -812,7 +812,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 - Größe des Parameter-Pools
 - Name und Marke: Sine Qua Non ist gewählt, offen bleiben Markenregister, Domains und Plugin-Datenbanken
 - Preismodell und Vertrieb
-- Anzahl und Art der Preset-Bank zum Start
+- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3)
 
 ## Technisches Review: Entscheidungen
 
@@ -925,7 +925,7 @@ Sortiert nach Rolle. „Muss“ gehört in Phase 1, „Soll“ in das Science-Pa
 | Pump | gain = 1 − d·e^(−beat\_frac/τ) | Amp | Sidechain-Pumpen im Takt, ohne Sidechain-Eingang | Muss |
 | Euklidischer Rhythmus | hit(i) = floor((i+1)·k/n) − floor(i·k/n), i = Schritt, k Schläge auf n Schritte | Gate | Hi-Hats, Percussion, Polyrhythmen ohne Schleife. Das Muster ist eine Drehung des klassischen Euklid-Rhythmus. | Muss |
 | Wavefolder | y = sin(2π·k·x) oder tri(k·x), x von −1 bis 1 | Shaper | Bass und Lead mit FM-artigem Klang. ADAA ist hier Pflicht. | Muss |
-| Bandbegrenzte Reihe | Sägezahn = (2/π)·Σ (−1)^(n+1)·σ\_n·sin(2π·n·ph)/n, Rechteck = (4/π)·Σ σ\_n·sin(2π·n·ph)/n (n ungerade), N = floor(0,45·sr/f), σ\_n = Lanczos-Faktor | Osc | Alias-freie Grundwellen für hohe Noten. Lanczos dämpft den 9-%-Überschwinger (Gibbs). Bei N über 64 wechselt der Baustein auf Wavetable. | Muss |
+| Bandbegrenzte Reihe | Sägezahn = (2/π)·Σ (−1)^(n+1)·σ\_n·sin(2π·n·ph)/n, Rechteck = (4/π)·Σ σ\_n·sin(2π·n·ph)/n (n ungerade), N = floor(0,45·sr/f), σ\_n = Lanczos-Faktor | Osc | Alias-freie Grundwellen für hohe Noten. Lanczos dämpft den 9-%-Überschwinger (Gibbs). Bei N über 64 wechselt der Baustein auf Wavetable. Stand 23.12.2026 (Maxx, L11 und L12): Tabellen immer, Obergrenze 20 kHz, Lanczos-Dämpfung nur im obersten Viertel als Startwert bis zum Hörvergleich (`SPEC-formelsprache-v2.0.md`, Abschnitt 5). | Muss |
 | Log-Sweep | f(t) = f0·r^(t/T) mit r = f1/f0, Phase = f0·T/ln(r)·(r^(t/T) − 1) | Pitch | Riser, Downlifter, Laser. Gleichmäßig im Ton, nicht in Hz. Bei r = 1 gilt Phase = f0·t. | Soll |
 | 2-Operator-FM | y = sin(2π·(ph + I·sin(2π·r·ph))), I = Index, r = Verhältnis | Osc | Ganze r klingen harmonisch (Bass, E-Piano), krumme r metallisch (Glocke). Eine Hüllkurve auf I formt den Anschlag. | Soll |
 | Modale Resonatoren | y = Σ A\_k·e^(−t/τ\_k)·sin(2π·f·ρ\_k·t). Membran: ρ = 1; 1,59; 2,14; 2,30; 2,65; 2,92. Stab: ρ = 1; 2,76; 5,40; 8,93. | Osc | Toms, Snare-Körper, Marimba, Glocken | Soll |
@@ -942,7 +942,7 @@ Sortiert nach Rolle. „Muss“ gehört in Phase 1, „Soll“ in das Science-Pa
 - **Collatz:** Eingebauter Operator mit höchstens 64 Schritten, der die Länge der Folge liefert.
 - **Fibonacci:** F(n) = round(φ^n/√5) ist bis n = 70 in doppelter Genauigkeit exakt. Für Melodien wird F(n) modulo Länge der Skala genommen.
 - **Weierstraß-Funktion:** Σ a^n·cos(π·b^n·x) mit 0 < a < 1 und b ungerade, echt nirgends differenzierbar ab a·b > 1 + 3π/2. Für Audio zählt die Teilzahl N: b^N mal die Grundfrequenz bleibt unter der halben Samplerate, N höchstens 12.
-- **Rössler statt Lorenz:** Der Rössler-Attraktor ist glatter und eignet sich besser als Audio-Modulator. Er bekommt dieselben Regeln wie Lorenz.
+- **Rössler statt Lorenz:** Der Rössler-Attraktor ist glatter und eignet sich besser als Audio-Modulator. Er bekommt dieselben Regeln wie Lorenz. *(Stand 23.12.2026, Maxx: Für Phase 3 ist Lorenz entschieden, `PLAN-phase3.md`, Frage 1. Rössler gehört nicht zu Sprachversion 2.)*
 
 **Mathe-Tests** (Ergänzung zur Teststrategie)
 
@@ -1061,7 +1061,7 @@ Der Release-Ingenieur hat Build, CI, Signierung, Installer und Versionierung geg
 | Freigabe des Releases | Wer den Signier-Job auslösen kann, kann in deinem Namen Software veröffentlichen. | Signierschlüssel liegen nur in einer GitHub-Umgebung („Environment“) mit Pflichtfreigabe durch dich. Release-Tags sind geschützt. Drittanbieter-Aktionen werden auf einen festen Commit festgelegt, die Rechte des Standard-Tokens sind minimal, und es gibt keinen Auslöser, der Fork-Code mit Secrets laufen lässt. |
 | Konto und Besitz | Dein GitHub-Konto ist zugleich der Weg zur Signatur. Ein Wechsel von Konto oder Name bricht später Links und Verweise. Der Abschnitt „Projektplanung“ ist angepasst: öffentliches Repository im persönlichen Konto. | Das Repository liegt im persönlichen GitHub-Konto markus-fischbacher, ohne Organisation. Zwei-Faktor-Anmeldung mit Passkey oder Sicherheitsschlüssel, Wiederherstellungscodes offline. Die Sicherung des Quellcodes an einem zweiten Ort gilt wie im Abschnitt „Projektplanung“. Zertifikate, Schlüssel und Wiederherstellungsdaten liegen zusätzlich verschlüsselt außerhalb von GitHub. |
 | Versionen | Hosts und Logic merken sich Plugin-Versionen. Eine Version, die zurückspringt, verwirrt den AU-Zwischenspeicher. | Versionsnummern nach SemVer mit Vorabversionen (zum Beispiel 0.1.0-beta.1). Die Nummer steht an einer einzigen Stelle in CMake, daraus entstehen Plugin-Version, AU-Version, Installer und Tag. Sie wird nie kleiner. Das Format des gespeicherten Zustands hat eine eigene Nummer. Jedes Release hat einen Eintrag in einer Änderungsliste. |
-| Installer | Der Plan nennt „je Plattform ein Installer“ ohne Werkzeug und ohne Zielordner. | Mac: ein .pkg (mit den Bordmitteln pkgbuild und productbuild). VST3 nach /Library/Audio/Plug-Ins/VST3, AU nach /Library/Audio/Plug-Ins/Components, App nach /Applications. Windows: Inno Setup (kostenlos, per Skript in der CI), VST3 nach C:\\Program Files\\Common Files\\VST3. Werks-Presets und Themes liegen schreibgeschützt in einem Systemordner, eigene Presets in einem Benutzerordner, damit ein Update sie nie überschreibt. Die Deinstallation fragt, ob Benutzerdaten bleiben. Live scannt den VST3-Benutzerordner (`~/Library/Audio/Plug-Ins/VST3`) standardmäßig nicht, nur den Systemordner (Test 19.12.2026). Darum installiert der Installer in den Systemordner, oder er sagt klar, dass der Benutzerordner in Live eingeschaltet werden muss. |
+| Installer | Der Plan nennt „je Plattform ein Installer“ ohne Werkzeug und ohne Zielordner. | Mac: ein .pkg (mit den Bordmitteln pkgbuild und productbuild). VST3 nach /Library/Audio/Plug-Ins/VST3, AU nach /Library/Audio/Plug-Ins/Components, App nach /Applications. Windows: Inno Setup (kostenlos, per Skript in der CI), VST3 nach C:\\Program Files\\Common Files\\VST3. Werks-Presets und Themes liegen schreibgeschützt in einem Systemordner, eigene Presets in einem Benutzerordner, damit ein Update sie nie überschreibt. Die Deinstallation fragt, ob Benutzerdaten bleiben. Live scannt den VST3-Benutzerordner (`~/Library/Audio/Plug-Ins/VST3`) standardmäßig nicht, nur den Systemordner (Test 19.12.2026). Darum installiert der Installer in den Systemordner, oder er sagt klar, dass der Benutzerordner in Live eingeschaltet werden muss. **Entschieden (Maxx, 23.12.2026):** Werks-Presets bleiben fest im Programm eingebettet statt in einem Systemordner (`SPEC-presetverwaltung-v0.1.md`, Abschnitt 4). |
 | Updates ohne Netz | Der Plan sagt „keine Netzwerkanfragen nach außen“. Ein Update-Hinweis im Plugin wäre eine. | Version 1 hat keinen automatischen Update-Check. Neue Versionen erscheinen als GitHub-Release, und das Plugin zeigt in der Hilfe die installierte Version und einen Verweis. Ein Update ist ein Überinstallieren. |
 | Windows-Laufzeit | Plugins, die die Visual-C++-Laufzeit nicht mitbringen, laufen auf frischen Rechnern nicht. | Die Laufzeit wird statisch eingebunden (Mehrfach-Thread-Variante), damit kein Redistributable nötig ist. |
 | Installation auf sauberen Rechnern | Der Plan verlangt „Installation auf sauberen Rechnern“. Gehostete Runner starten bei jedem Job frisch. | Die CI installiert das fertige Paket still auf frischen macOS- und Windows-Runnern, prüft die Dateien, lässt pluginval und auval über die installierte Kopie laufen und deinstalliert wieder. Der Test auf deinen echten Rechnern bleibt Pflicht. |

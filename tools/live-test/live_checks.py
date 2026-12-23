@@ -249,7 +249,7 @@ class FxChecks(object):
         self.patch("init")
         SQN_COVERS("P2-3.4")
         self.mb.call("bind", knob="k1", macro="m1")
-        self.p("M1", 0.5)
+        self.host("m1", 0.5)  # by ID: Live shows the macro under its patch name
         self.mb.call("clear_ignored")
         s, wav, seen, q = self.play(self.note(), 8, [("K1", [[0, 1], [8, 0]])], ["K1"], "bound_k1")
         ev = [e for e in self.mb.call("state")["ignored"] if not e["effect"]]
@@ -340,6 +340,7 @@ class FxChecks(object):
         c = self.c
         SQN_COVERS("P2-7.11")
         try:
+            self.mb.call("unbind", knob="k3")  # Init's macro M2 drives k3; the check sets the knob itself
             self.host("k3", 1.0)  # fast release: short clean bursts
             self.p("Delay On", 1.0)
             self.p("Delay Sync", 1.0)

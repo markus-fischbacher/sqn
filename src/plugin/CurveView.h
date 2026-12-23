@@ -37,6 +37,11 @@ public:
     CurveView (SqnProcessor&, sqn::curves::CurveSource&, sqn::SlotId);
     ~CurveView() override;
     void refresh();  // the document changed (values, formulas, settings): computed again at the next paint
+    // The simple view's display: the curve and the live line only. No handles, no dragging, no slot number or formula wording;
+    // `caption` names what is shown.
+    void setReadOnly (const juce::String& caption, const juce::String& tooltip);
+    bool isReadOnly() const { return readOnly; }
+    juce::String captionText() const { return caption; }
     void retext() { repaint(); }
     void lookAndFeelChanged() override
     {
@@ -44,6 +49,12 @@ public:
         repaint();
     }
     void visibilityChanged() override { syncLive(); }
+    // JUCE tells a component about its own visibility, not about its parents': whoever shows or hides a parent calls this.
+    static void parentVisibilityChanged()
+    {
+        for (auto* v : allViews())
+            v->syncLive();
+    }
     void parentHierarchyChanged() override { syncLive(); }
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;
@@ -148,6 +159,8 @@ private:
     sqn::SlotId id;
     sqn::curves::Curve cur;
     bool dirty = true;
+    bool readOnly = false;
+    juce::String caption, readOnlyTooltip;
     int paints = 0, computes = 0;
     int hoverKnob = -1, dragKnob = -1;
     sqn::curves::Curve dragAxes;

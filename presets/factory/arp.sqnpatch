@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Arp",
   "meta": {
@@ -27,7 +27,7 @@
   "slots": [
     {"id": 1, "role": "gate", "formula": "floor((mod(floor(beat * 4), 16) + 1) * 7 / 16) - floor(mod(floor(beat * 4), 16) * 7 / 16)"},
     {"id": 2, "role": "note_index", "formula": "min(2 * (4 - abs(mod(floor(beat * 4), 8) - 4)), 7)"},
-    {"id": 3, "role": "amp", "formula": "min(frac(beat * 4) * 200, 1) * clamp((0.7 - frac(beat * 4)) * 30, 0, 1) * exp(-frac(beat * 4) * k1) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 3, "role": "amp", "formula": "min(frac(beat * 4) * 200, 1) * clamp((k5 - frac(beat * 4)) * 30, 0, 1) * exp(-frac(beat * 4) * k1) * (gate + (1 - gate) * exp(-t_off * 30))"},
     {"id": 4, "role": "osc", "formula": "0.45 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph) + 0.25 * sin(4 * tau * ph))"},
     {"id": 5, "role": "filter", "formula": "k2 + k3 * exp(-frac(beat * 4) * k4)"}
   ],
@@ -35,8 +35,16 @@
     "k1": {"value": 3, "default": 3, "min": 0, "max": 20},
     "k2": {"value": 12, "default": 12, "min": 0, "max": 100},
     "k3": {"value": 24, "default": 24, "min": 0, "max": 100},
-    "k4": {"value": 8, "default": 8, "min": 0, "max": 50}
+    "k4": {"value": 8, "default": 8, "min": 0, "max": 50},
+    "k5": {"value": 0.7, "default": 0.7, "name": "Notenlänge"}
   },
-  "macros": {},
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Länge"}
+  },
+  "macroBindings": [
+    {"knob": "k3", "macro": "m1", "min": 0, "max": 48},
+    {"knob": "k5", "macro": "m2", "min": 0.45, "max": 0.95}
+  ],
   "bindings": []
 }

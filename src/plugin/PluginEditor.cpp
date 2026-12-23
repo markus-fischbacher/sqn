@@ -87,6 +87,15 @@ void HeaderButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
             g.fillPath (head);
             break;
         }
+        case Icon::View:  // two arrows, one each way: "the other view"
+        {
+            juce::Path p;
+            const auto c = r.getCentre();
+            p.addArrow ({ c.x - 7.0f, c.y - 3.5f, c.x + 7.0f, c.y - 3.5f }, line, 6.0f, 5.0f);
+            p.addArrow ({ c.x + 7.0f, c.y + 3.5f, c.x - 7.0f, c.y + 3.5f }, line, 6.0f, 5.0f);
+            g.fillPath (p);
+            break;
+        }
         case Icon::Reference:
             g.setFont (uiFont (12.0f, true));
             g.drawText ("f(x)", getLocalBounds(), juce::Justification::centred);
@@ -144,6 +153,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     {
         keyboardVisible = ui::UserSettings::get ("app_show_keyboard", "1") != "0";
         appBarPtr = std::make_unique<ui::AppBar> (proc, [this] (const juce::String& t) { showMessage (t); }, [this] { openAudioSettings(); });
+        appBarPtr->onFolderChanged = [this] { if (audioPanel != nullptr) audioPanel->refreshFolder(); };
         appKeys = std::make_unique<ui::AppKeyboard> (proc);
         appKeys->setVisible (keyboardVisible);
         addAndMakeVisible (*appBarPtr);
@@ -163,6 +173,14 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     panicButton.setMouseClickGrabsKeyboardFocus (false);
     zoomButton.onClick = [this] { zoomMenu(); };
     settingsButton.onClick = [this] { settingsMenu(); };
+    viewButton.onClick = [this] { setView (currentView == View::Simple ? View::Expert : View::Simple); };
+    viewButton.setMouseClickGrabsKeyboardFocus (false);  // reachable with Tab; a click leaves the keys where they are (the app's keyboard)
+    showExpertButton.onClick = [this] { showProblemInExpert(); };
+    showExpertButton.setMouseClickGrabsKeyboardFocus (false);
+    simplePort.setScrollBarsShown (true, false);
+    simplePort.setScrollBarThickness (14);
+    addChildComponent (simplePort);
+    addChildComponent (showExpertButton);
 
     cost.setJustificationType (juce::Justification::centredRight);
 
@@ -204,12 +222,14 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &master, &meter, &lamp,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &viewButton, &master, &meter, &lamp,
                                                                         &slotView, &tabs, &status, &cost, &helpButton })
         addAndMakeVisible (c);
 
     proc.session().addListener (this);
+    currentView = storedView();
     applyTheme();
+    applyView();
     refreshNow();
     if (proc.startChoicePending())
         openTemplatePicker();
@@ -265,6 +285,8 @@ SqnEditor::~SqnEditor()
     learn.onChange = nullptr;
     proc.session().removeListener (this);
     picker.reset();
+    simplePort.setViewedComponent (nullptr, false);
+    simple.reset();
     helpOverlay.reset();
     audioPanel.reset();
     appKeys.reset();  // releases every note and the pedal
@@ -285,11 +307,16 @@ void SqnEditor::paint (juce::Graphics& g)
     ui::paintDecoration (g, { 0, 49, getWidth(), 3 });
 }
 
+juce::String SqnEditor::sizeOverlayText() const
+{
+    return juce::String (getWidth()) + juce::String (juce::CharPointer_UTF8 (" \xc3\x97 ")) + juce::String (getHeight());
+}
+
 void SqnEditor::paintOverChildren (juce::Graphics& g)
 {
     if (juce::Time::getMillisecondCounterHiRes() >= sizeShownUntil)
         return;
-    const auto text = juce::String (getWidth()) + juce::String (juce::CharPointer_UTF8 (" \xc3\x97 ")) + juce::String (getHeight());
+    const auto text = sizeOverlayText();
     auto r = juce::Rectangle<int> (86, 22).withCentre ({ getWidth() / 2, getHeight() / 2 });
     g.setColour (ui::col::panel().withAlpha (0.92f));
     g.fillRoundedRectangle (r.toFloat(), ui::theme().radiusControl);
@@ -319,28 +346,35 @@ void SqnEditor::resized()
     updateThemeButton();
     auto r = getLocalBounds();
     auto head = r.removeFromTop (48).reduced (10, 6);
-    auto name = head.removeFromLeft (150);
+    auto name = head.removeFromLeft (146);  // the view switch took its room from the buttons; the master keeps its width
     title.setBounds (name.removeFromTop (26));
     subtitle.setBounds (name);
-    head.removeFromLeft (8);
+    head.removeFromLeft (4);
     // Three tiers: compact (below 960x600) has symbols without labels, the normal header has the labels, the wide one (from 1100) also the
     // theme's name. The meter and the preset button follow.
     const bool wide = ! compact && getWidth() >= 1100;
-    presetButton.setBounds (head.removeFromLeft (compact ? 120 : wide ? 190 : 136).reduced (0, 5));
+    presetButton.setBounds (head.removeFromLeft (compact ? 120 : wide ? 190 : 128).reduced (0, 5));
     head.removeFromLeft (6);
-    undoButton.setBounds (head.removeFromLeft (compact ? 34 : 62).reduced (0, 5));
+    undoButton.setBounds (head.removeFromLeft (compact ? 34 : 54).reduced (0, 5));
     head.removeFromLeft (4);
-    redoButton.setBounds (head.removeFromLeft (compact ? 34 : 62).reduced (0, 5));
+    redoButton.setBounds (head.removeFromLeft (compact ? 34 : 54).reduced (0, 5));
     head.removeFromLeft (4);
-    referenceButton.setBounds (head.removeFromLeft (compact ? 40 : 84).reduced (0, 5));
+    // The view switch sits before everything that only one view has, so it stays in place when it is clicked.
+    viewButton.setBounds (head.removeFromLeft (compact ? 34 : 64).reduced (0, 5));
     head.removeFromLeft (4);
-    themeButton.setBounds (head.removeFromLeft (compact ? 34 : wide ? 120 : 64).reduced (0, 5));
+    referenceButton.setVisible (currentView == View::Expert);  // the formula reference: there are no formulas in the simple view
+    if (referenceButton.isVisible())
+    {
+        referenceButton.setBounds (head.removeFromLeft (compact ? 40 : 72).reduced (0, 5));
+        head.removeFromLeft (4);
+    }
+    themeButton.setBounds (head.removeFromLeft (compact ? 34 : wide ? 120 : 54).reduced (0, 5));
     head.removeFromLeft (4);
     settingsButton.setBounds (head.removeFromLeft (28).reduced (0, 5));
     head.removeFromLeft (4);
-    zoomButton.setBounds (head.removeFromLeft (compact ? 48 : 56).reduced (0, 5));
+    zoomButton.setBounds (head.removeFromLeft (compact || ! wide ? 48 : 56).reduced (0, 5));
     head.removeFromLeft (4);
-    panicButton.setBounds (head.removeFromLeft (wide ? 76 : 34).reduced (0, 5));
+    panicButton.setBounds (head.removeFromLeft (wide ? 76 : compact ? 34 : 28).reduced (0, 5));
     // The symbol (with its tooltip) is enough where room is short; the wide header has the word.
     panicButton.setIconMode (! wide);
     panicButton.setButtonText (wide ? ui::tr (ui::Text::header_panic) : juce::String());
@@ -353,7 +387,20 @@ void SqnEditor::resized()
     layoutFooter();
     layoutApp (r);
 
-    if (canvasWide())  // the canvas needs room: it replaces the slot list while its tab is open (the tab bar stays, to get back)
+    const bool simpleShown = simple != nullptr;
+    simplePort.setVisible (simpleShown);
+    tabs.setVisible (! simpleShown);
+    if (simpleShown)
+    {
+        slotView.setVisible (false);
+        // Under the header the theme's decoration line stays visible; in the app layoutApp has kept it free already.
+        const auto area = appBarPtr == nullptr ? r.withTrimmedTop (3) : r;
+        simplePort.setBounds (area);
+        const int needed = simple->minimumHeight (area.getHeight());
+        const bool scrolls = needed > area.getHeight();
+        simple->setSize (area.getWidth() - (scrolls ? simplePort.getScrollBarThickness() : 0), juce::jmax (needed, area.getHeight()));
+    }
+    else if (canvasWide())  // the canvas needs room: it replaces the slot list while its tab is open (the tab bar stays, to get back)
     {
         slotView.setVisible (false);
         tabs.setBounds (r.reduced (4));
@@ -365,6 +412,8 @@ void SqnEditor::resized()
         tabs.setBounds (right.reduced (4));
         slotView.setBounds (r.reduced (4));
     }
+    ui::CurveView::parentVisibilityChanged();  // the slot list or the tabs may just have been shown or hidden
+    canvas.visibilityChanged();
     layoutSlots();
     if (helpOverlay != nullptr)
         helpOverlay->setBounds (getLocalBounds());
@@ -389,9 +438,15 @@ void SqnEditor::layoutFooter()
 {
     auto foot = getLocalBounds().removeFromBottom (30).reduced (10, 3);
     foot.removeFromRight (18);  // the window's resize grip sits in the corner: keep the message clear of it
-    cost.setBounds (foot.removeFromRight (juce::jmin (360, foot.getWidth() / 2)));
+    // Without a cost message the simple view gives the whole line to the status, which may have a second button.
+    cost.setBounds (foot.removeFromRight (currentView == View::Simple && cost.getText().isEmpty() ? 0 : juce::jmin (360, foot.getWidth() / 2)));
     if (helpButton.isVisible())
         helpButton.setBounds (foot.removeFromRight (60));
+    if (showExpertButton.isVisible())
+    {
+        foot.removeFromRight (4);
+        showExpertButton.setBounds (foot.removeFromRight (84));
+    }
     status.setBounds (foot);
 }
 
@@ -423,6 +478,8 @@ void SqnEditor::handleAsyncUpdate()
     presetButton.setButtonText (juce::String::fromUTF8 (d.name.empty() ? "–" : d.name.c_str()) + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
     undoButton.setEnabled (proc.session().canUndo());
     redoButton.setEnabled (proc.session().canRedo());
+    if (simple != nullptr)
+        simple->refresh();
     master.refresh();
     slots.refresh();
     layoutSlots();
@@ -503,7 +560,8 @@ void SqnEditor::refreshStatus()
     }
     else if (! st.slots.empty())
     {
-        text = ui::tr (ui::Text::status_errors_in_slots, { { "count", juce::String (static_cast<int> (st.slots.size())) } });
+        text = currentView == View::Simple ? ui::tr (ui::Text::simple_error)
+                                           : ui::tr (ui::Text::status_errors_in_slots, { { "count", juce::String (static_cast<int> (st.slots.size())) } });
         colour = ui::col::error();
     }
     else if (proc.session().holdsRejectedState())
@@ -521,13 +579,18 @@ void SqnEditor::refreshStatus()
     }
     else
     {
-        text = st.danglingBindings.empty() ? ui::tr (ui::Text::status_all_ok)
+        text = currentView == View::Simple  ? ui::tr (ui::Text::simple_all_ok)
+               : st.danglingBindings.empty() ? ui::tr (ui::Text::status_all_ok)
                                            : ui::tr (ui::Text::status_all_ok_dangling, { { "count", juce::String (static_cast<int> (st.danglingBindings.size())) } });
     }
     status.setText (text, juce::dontSendNotification);
     status.setColour (juce::Label::textColourId, colour);
     helpButton.setVisible (statusHasHelp);
     cost.setText (costMessage(), juce::dontSendNotification);
+    // An error or a warning about the patch stays visible in the simple view, with the way to where it can be fixed.
+    hasProblem = ! st.patch.empty() || ! st.nodes.empty() || (! st.slots.empty() && ! slots.anyErrorHeldBack()) || st.ampNoRelease || st.cost.limited
+                 || findDiagnostic (st, sqn::ErrorId::PatchTooExpensive) != nullptr;
+    showExpertButton.setVisible (currentView == View::Simple && hasProblem);
     layoutFooter();
 }
 
@@ -590,6 +653,85 @@ void SqnEditor::timerCallback()
 
 // ------------------------------------------------------------------------------------------------ window
 
+// ------------------------------------------------------------------------------------------------ view
+
+SqnEditor::View SqnEditor::storedView()
+{
+    const auto v = ui::UserSettings::get ("view");
+    return v == "expert" ? View::Expert : v == "simple" ? View::Simple : defaultView();
+}
+
+void SqnEditor::setView (View v)
+{
+    if (v == currentView)
+        return;
+    currentView = v;
+    ui::UserSettings::set ("view", v == View::Expert ? "expert" : "simple");
+    applyView();
+    refreshNow();
+    if (currentView == View::Expert)
+        resized();
+}
+
+// Builds or drops the simple view and shows the parts of the current one. Nothing here touches the document.
+void SqnEditor::applyView()
+{
+    if (currentView == View::Simple && simple == nullptr)
+    {
+        learn.set (-1);  // the learn mode needs the knobs of the expert view
+        assist.hide();
+        simple = std::make_unique<ui::SimpleView> (proc, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn);
+        simplePort.setViewedComponent (simple.get(), false);
+        // The overlays stay above it.
+        simplePort.toFront (false);
+        for (juce::Component* c : { static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()) })
+            if (c != nullptr)
+                c->toFront (false);
+    }
+    else if (currentView == View::Expert && simple != nullptr)
+    {
+        simplePort.setViewedComponent (nullptr, false);
+        simple.reset();
+    }
+    updateViewButton();
+    if (windowReady)
+        resized();
+}
+
+// The button names where it leads.
+void SqnEditor::updateViewButton()
+{
+    const bool toExpert = currentView == View::Simple;
+    viewButton.setIconMode (compact);
+    viewButton.setButtonText (compact ? juce::String() : ui::tr (toExpert ? ui::Text::header_view_expert : ui::Text::header_view_simple));
+    viewButton.setTooltip (ui::tr (toExpert ? ui::Text::header_view_to_expert_tooltip : ui::Text::header_view_to_simple_tooltip));
+    showExpertButton.setButtonText (ui::tr (ui::Text::simple_show_expert));
+    showExpertButton.setTooltip (ui::tr (ui::Text::simple_show_expert_tooltip));
+}
+
+// From a problem in the status line to its place in the expert view.
+void SqnEditor::showProblemInExpert()
+{
+    setView (View::Expert);
+    const auto& st = proc.session().status();
+    if (! st.nodes.empty())
+    {
+        showTab (2);  // Morph
+        return;
+    }
+    showTab (0);
+    int index = st.slots.empty() ? -1 : proc.session().document().slotIndex (st.slots.front().slot);
+    if (index < 0 && st.ampNoRelease)
+        for (size_t i = 0; i < proc.session().document().slots.size(); ++i)
+            if (proc.session().document().slots[i].role == sqn::Role::Amp)
+                index = static_cast<int> (i);
+    if (auto* row = slots.row (index))
+    {
+        slotView.setViewPosition (0, row->getY());
+        row->formulaField().grabKeyboardFocus();
+    }
+}
+
 // Labels in the normal header, symbols with a tooltip in the compact one.
 void SqnEditor::applyHeaderMode()
 {
@@ -599,6 +741,7 @@ void SqnEditor::applyHeaderMode()
     undoButton.setButtonText (compact ? juce::String() : ui::tr (ui::Text::header_undo));
     redoButton.setButtonText (compact ? juce::String() : ui::tr (ui::Text::header_redo));
     referenceButton.setButtonText (compact ? juce::String() : ui::tr (ui::Text::header_reference));
+    updateViewButton();
     updateThemeButton();
 }
 
@@ -737,6 +880,8 @@ void SqnEditor::languageChanged()
     effects.retext();
     functions.retext();
     canvas.retext();
+    if (simple != nullptr)
+        simple->retext();
     if (picker != nullptr)
         picker->retext();
     if (helpOverlay != nullptr)
@@ -775,7 +920,8 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
     m.addItem (2, ui::tr (ui::Text::settings_language_en), true, current == ui::LangChoice::En);
     m.addItem (3, ui::tr (ui::Text::settings_language_system), true, current == ui::LangChoice::System);
     m.addSeparator();
-    m.addItem (4, ui::tr (ui::Text::settings_legends_always), true, slots.legendDefault());
+    if (currentView == View::Expert)  // legends belong to the slots
+        m.addItem (4, ui::tr (ui::Text::settings_legends_always), true, slots.legendDefault());
     m.addItem (20, ui::tr (ui::Text::settings_animate_curves), true, ui::animateCurvesSetting());
     if (proc.appMode())
     {
@@ -1234,29 +1380,33 @@ void SqnEditor::loadFile()
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<SqnEditor> (this)] (const juce::FileChooser& fc)
     {
         const auto f = fc.getResult();
-        if (safe == nullptr || f == juce::File())
-            return;
-        if (f.getSize() > static_cast<juce::int64> (sqn::kMaxPatchFileBytes))
-        {
-            safe->showMessage (ui::tr (ui::Text::file_too_large));
-            return;
-        }
-        juce::MemoryBlock bytes;
-        if (! f.loadFileAsData (bytes))
-        {
-            safe->showMessage (ui::tr (ui::Text::file_unreadable));
-            return;
-        }
-        auto parsed = sqn::parsePatch (std::string_view (static_cast<const char*> (bytes.getData()), bytes.getSize()));
-        if (! parsed.ok)
-        {
-            if (! parsed.errors.empty())
-                safe->showMessage (ui::msg (parsed.errors[0]) + " (" + parsed.errors[0].code + ")");
-            return;
-        }
-        safe->slots.flush();
-        safe->showMessage (safe->proc.execute (sqn::makeSetPatch (std::move (parsed.doc))));  // undoable, like a preset
+        if (safe != nullptr && f != juce::File())
+            safe->loadPatchFile (f);
     });
+}
+
+void SqnEditor::loadPatchFile (const juce::File& f)
+{
+    if (f.getSize() > static_cast<juce::int64> (sqn::kMaxPatchFileBytes))
+    {
+        showMessage (ui::tr (ui::Text::file_too_large));
+        return;
+    }
+    juce::MemoryBlock bytes;
+    if (! f.loadFileAsData (bytes))
+    {
+        showMessage (ui::tr (ui::Text::file_unreadable));
+        return;
+    }
+    auto parsed = sqn::parsePatch (std::string_view (static_cast<const char*> (bytes.getData()), bytes.getSize()));
+    if (! parsed.ok)
+    {
+        if (! parsed.errors.empty())
+            showMessage (ui::msg (parsed.errors[0]) + " (" + parsed.errors[0].code + ")");
+        return;
+    }
+    slots.flush();
+    showMessage (proc.execute (sqn::makeSetPatch (std::move (parsed.doc))));  // undoable, like a preset
 }
 
 void SqnEditor::saveFile()
@@ -1268,15 +1418,28 @@ void SqnEditor::saveFile()
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                           [safe = juce::Component::SafePointer<SqnEditor> (this)] (const juce::FileChooser& fc)
     {
-        auto f = fc.getResult();
-        if (safe == nullptr || f == juce::File())
-            return;
-        if (f.getFileExtension().isEmpty())
-            f = f.withFileExtension (sqn::kPatchFileExtension);
-        const std::string bytes = safe->proc.session().save();
-        if (! f.replaceWithData (bytes.data(), bytes.size()))
-            safe->showMessage (ui::tr (ui::Text::file_unwritable));
+        const auto f = fc.getResult();
+        if (safe != nullptr && f != juce::File())
+            safe->savePatchFile (f);
     });
+}
+
+void SqnEditor::savePatchFile (juce::File f)
+{
+    if (f.getFileExtension().isEmpty())
+        f = f.withFileExtension (sqn::kPatchFileExtension);
+    // The patch that is shown and heard, not Session::save(): after a rejected project state that returns the rejected bytes, which belong
+    // to the DAW project (getStateInformation), not to a patch file.
+    const std::string bytes = sqn::serializePatch (proc.session().document());
+    // Not File::replaceWithData: it puts its temporary file over the target even when the write stopped in the middle (disk full).
+    juce::TemporaryFile temp (f, juce::TemporaryFile::useHiddenFile);
+    {
+        juce::FileOutputStream out (temp.getFile());
+        if (out.openedOk())
+            out.write (bytes.data(), bytes.size());
+    }
+    if (temp.getFile().getSize() != static_cast<juce::int64> (bytes.size()) || ! temp.overwriteTargetFileWithTemporary())
+        showMessage (ui::tr (ui::Text::file_unwritable));
 }
 
 juce::AudioProcessorEditor* createSqnEditor (SqnProcessor& p) { return new SqnEditor (p); }

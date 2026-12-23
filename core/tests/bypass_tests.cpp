@@ -211,6 +211,67 @@ void clickTest() {
     }
 }
 
+// The other roles, switched off and on again during a held note (P2-11.2), at several places in the waveform. For the roles that
+// change the level or the shape, the largest step between two samples stays that of the steady sound. A hard change of the pitch
+// keeps the waveform continuous and only kinks it, so there the second difference (the change of the step) is measured.
+void roleClickTest() {
+    struct Case {
+        const char* name;
+        std::vector<SlotDef> slots;
+        size_t at;    // the slot that is switched
+        bool pitched;  // measure the second difference
+    };
+    const SlotDef osc = slot(Role::Osc, "0.3 * sin1(ph)");
+    const Case cases[] = {{"filter", {osc, slot(Role::Filter, "-24.0")}, 1, false},
+                          {"shaper", {osc, slot(Role::Shaper, "0.2 * x")}, 1, false},
+                          {"gate", {osc, slot(Role::Gate, "0.2")}, 1, false},
+                          {"amp", {osc, slot(Role::Amp, "0.2")}, 1, false},
+                          {"pitch", {slot(Role::Pitch, "24.0"), slot(Role::Osc, "0.3 * sin1(ph)", 0)}, 0, true},
+                          {"note-index", {slot(Role::NoteIndex, "14.0"), osc}, 0, true}};
+    constexpr int block = 64;
+    for (const Case& c : cases) {
+        double worstOff = 0.0, worstOn = 0.0;
+        for (int phase = 0; phase < 8; ++phase) {
+            Synth s;
+            s.prepare(kSr);
+            s.setPatch(build(with(c.slots)));
+            std::vector<float> out, l(block), r(block);
+            s.noteOn(57, 0.8f);
+            auto run = [&](int blocks) {
+                for (int i = 0; i < blocks; ++i) {
+                    s.process(l.data(), r.data(), block);
+                    out.insert(out.end(), l.begin(), l.end());
+                }
+            };
+            run(384 + phase);
+            const size_t off = out.size();
+            s.setSlotBypass(1u << c.at);
+            run(384);
+            const size_t on = out.size();
+            s.setSlotBypass(0);
+            run(384);
+            auto largest = [&](size_t from, size_t to) {
+                double m = 0.0;
+                for (size_t i = from; i < to; ++i) {
+                    const double d = c.pitched ? out[i] - 2.0 * out[i - 1] + out[i - 2] : out[i] - out[i - 1];
+                    m = std::max(m, std::fabs(d));
+                }
+                return m;
+            };
+            // The steady sound with the slot on (before) and off (the second half of the middle part).
+            const double active = largest(off - 4800, off), bypassed = largest(on - 4800, on);
+            const double steady = std::max(active, bypassed);
+            CHECK(active > 1e-6 && bypassed > 1e-6);
+            CHECK(std::max(active, bypassed) > 1.5 * std::min(active, bypassed));  // the switch really changes the sound
+            worstOff = std::max(worstOff, largest(off, off + 4800) / steady);
+            worstOn = std::max(worstOn, largest(on, out.size()) / steady);
+        }
+        std::printf("  %-11s switched off %.2f x, on again %.2f x of the steady sound\n", c.name, worstOff, worstOn);
+        CHECK(worstOff < 1.3);
+        CHECK(worstOn < 1.3);
+    }
+}
+
 // An Amp that is switched off: the voice ends exactly as in a patch without an Amp slot: a few ms after note off (2 ms fade).
 void voiceEndTest() {
     PatchDef withAmp = with({slot(Role::Osc, "0.3 * sin1(ph)"), slot(Role::Amp, "gate + (1.0 - gate) * exp(-t_off * 60.0)")});
@@ -327,6 +388,9 @@ int main() {
     costTest();
     SQN_COVERS ("P2-11.1");
     clickTest();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-11.2");
+    roleClickTest();
     SQN_COVERS_END ();
     SQN_COVERS ("P2-11.3");
     voiceEndTest();

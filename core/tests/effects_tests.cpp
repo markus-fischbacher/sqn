@@ -439,6 +439,43 @@ void testSwitching() {
     }
 }
 
+// Switching an effect on while a tone is held (the chain alone, default and full wet mix). The effect starts empty: without the
+// input fade its first echoes would arrive after the output fade and begin in the middle of a waveform.
+void testSwitchOn() {
+    struct Case {
+        const char* name;
+        Fx on, mix;
+        int quality;
+    };
+    const Case cases[] = {{"reverb low", Fx::ReverbOn, Fx::ReverbMix, 0}, {"reverb normal", Fx::ReverbOn, Fx::ReverbMix, 1},
+                          {"reverb high", Fx::ReverbOn, Fx::ReverbMix, 2}, {"chorus", Fx::ChorusOn, Fx::ChorusMix, 1}};
+    for (const Case& c : cases) {
+        for (double mix : {1.0, fxInfo(c.mix).def}) {
+            double worst = 0.0;
+            // Several switch positions and both a low and a high tone: the size of a step depends on where in the waveform it falls.
+            for (double hz : {220.0, 1000.0})
+                for (size_t phase = 0; phase < 8; ++phase) {
+                    const size_t sw = 24000 + phase * 27, total = 72000;
+                    std::vector<float> l(total), r(total);
+                    for (size_t i = 0; i < total; ++i) l[i] = r[i] = static_cast<float>(0.5 * std::sin(6.283185307 * hz * static_cast<double>(i) / kSr));
+                    EffectsChain fx;
+                    fx.prepare(kSr);
+                    FxValues v = values({{c.mix, mix}, {Fx::ReverbQuality, static_cast<double>(c.quality)}});
+                    fx.setValues(v);
+                    fx.process(l.data(), r.data(), static_cast<int>(sw));
+                    v[static_cast<size_t>(c.on)] = 1.0f;
+                    fx.setValues(v);
+                    fx.process(l.data() + sw, r.data() + sw, static_cast<int>(total - sw));
+                    // Against the larger of the dry tone's and the settled effect's own steps.
+                    const double own = std::max({maxJump(l, sw - 4800, sw), maxJump(l, total - 9600, total), maxJump(r, total - 9600, total)});
+                    worst = std::max({worst, maxJump(l, sw, total - 9600) / own, maxJump(r, sw, total - 9600) / own});
+                }
+            std::printf("  switch on %-14s mix %.2f: largest step %.2f x of the tone's own\n", c.name, mix, worst);
+            CHECK(worst < 1.3);
+        }
+    }
+}
+
 // Every change between the reverb qualities (0 low, 1 normal, 2 high), on a held tone and in the ringing tail. The chain alone,
 // wet only, so nothing dry hides a click. A change fades the old reverb out in 30 ms and starts the new one empty.
 void testReverbQuality() {
@@ -595,9 +632,9 @@ void testSync() {
         c.prepare(kSr);
         c.setBpm(bpm);
         c.setValues(v);
-        std::vector<float> l(48000 + kLead), r(48000 + kLead);
+        std::vector<float> l(64000 + kLead), r(64000 + kLead);
         l[kLead] = r[kLead] = 1.0f;  // after the switch fade-in (the delay hears its input through it)
-        c.process(l.data(), r.data(), 48000 + static_cast<int>(kLead));
+        c.process(l.data(), r.data(), static_cast<int>(l.size()));
         return l;
     };
     const auto a = run(values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelaySync, 1}, {Fx::DelayNote, 5}, {Fx::DelayFeedback, 0}}), 120.0);
@@ -607,6 +644,17 @@ void testSync() {
     for (size_t i = 0; i < a.size(); ++i)
         if (std::fabs(a[i]) > std::fabs(a[at])) at = i;
     CHECK(at >= kLead + 11990 && at <= kLead + 12010);  // 250 ms after the impulse
+    // 1/8 and 1/4. at two tempos: the echo comes after that many beats.
+    for (double bpm : {120.0, 90.0})
+        for (const auto& note : {std::pair<int, double>{5, 0.5}, std::pair<int, double>{10, 1.5}}) {
+            const auto x = run(values({{Fx::DelayOn, 1}, {Fx::DelayMix, 1}, {Fx::DelaySync, 1}, {Fx::DelayNote, note.first}, {Fx::DelayFeedback, 0}}), bpm);
+            size_t top = 0;
+            for (size_t i = 0; i < x.size(); ++i)
+                if (std::fabs(x[i]) > std::fabs(x[top])) top = i;
+            const double expected = note.second * 60.0 / bpm * kSr;
+            std::printf("  sync %s at %.0f bpm: echo after %zu samples (expected %.0f)\n", delayNoteName(note.first), bpm, top - kLead, expected);
+            CHECK(std::fabs(static_cast<double>(top - kLead) - expected) <= 10.0);
+        }
     // a tempo change moves the echo with a crossfade, not a jump: no large step in a held tone
     EffectsChain c;
     c.prepare(kSr);
@@ -1145,6 +1193,203 @@ void testDelayOnset() {
     CHECK(atEcho < 1.5 * before + 0.002);
 }
 
+// ---------------------------------------------------------------- macros and note values, measured in the audio (7.2, 7.13, 7.16, 7.17)
+
+// A held sine (no release is reached): every step and every frequency in the output is known.
+PatchDef sinePatch() {
+    PatchDef p = tonePatch();
+    p.slots[1].formula = "0.4 * sin1(ph)";
+    return p;
+}
+
+// A synth driven by a Session, like the plugin: commands go to the document, the Synth follows. 256 samples per block.
+struct Played {
+    PatchExchange ex;
+    Rig g;
+    Session s;
+    Out o;
+    explicit Played(const Document& d = fromPatchDef(sinePatch())) : g(kSr, sinePatch()), s(d, &ex) {
+        g.s.attachExchange(&ex);
+        s.setSynth(&g.s);
+        g.s.noteOn(57, 0.8f);  // A3: 220 Hz
+    }
+    void run(int blocks) {
+        std::vector<float> a(256), b(256);
+        for (int i = 0; i < blocks; ++i) {
+            g.s.process(a.data(), b.data(), 256);
+            o.add(a.data(), b.data(), 256);
+        }
+    }
+    bool set(Setting what, double v) { return s.execute(SetSetting{what, v}).ok; }
+    bool bind(Fx f, int macro, float lo, float hi) { return s.execute(BindEffectMacro{static_cast<int>(f), macro, lo, hi}).ok; }
+    bool macro(int i, double v) { return s.execute(SetParam{ParamKind::Macro, i, static_cast<float>(v)}).ok; }
+    // Moves macro i from `from` to `to`, one step per block.
+    void sweep(int i, double from, double to, int blocks) {
+        for (int k = 1; k <= blocks; ++k) {
+            macro(i, from + (to - from) * k / blocks);
+            run(1);
+        }
+    }
+    double step(size_t a, size_t b) const { return std::max(maxJump(o.l, a, b), maxJump(o.r, a, b)); }
+    size_t size() const { return o.l.size(); }
+};
+
+double maxDifference(const Out& x, const Out& y, size_t a, size_t b) {
+    double m = 0;
+    for (size_t i = a; i < b; ++i) m = std::max({m, static_cast<double>(std::fabs(x.l[i] - y.l[i])), static_cast<double>(std::fabs(x.r[i] - y.r[i]))});
+    return m;
+}
+
+// The smallest share of the energy within 220 Hz +- 50 Hz in any window of 4096 samples from `from` on. A tone that changes its
+// pitch (a delay time that glides instead of crossfading) leaves this band.
+double toneShare(const std::vector<float>& x, size_t from, size_t to) {
+    double worst = 1.0;
+    for (size_t at = from; at + 4096 <= to; at += 1024) {
+        const std::vector<double> p = powerSpectrum(x, at, 4096);
+        worst = std::min(worst, bandPower(p, 170.0, 270.0, kSr) / (bandPower(p, 0.0, kSr, kSr) + 1e-30));
+    }
+    return worst;
+}
+
+// Changing the note value while the echoes sound (7.2): no click and no change of the echo's pitch.
+void testNoteValuePitch() {
+    Played p;
+    CHECK(p.set(Setting::DelayOn, 1) && p.set(Setting::DelayMix, 1) && p.set(Setting::DelayFeedback, 0) && p.set(Setting::DelayNote, 5));
+    p.run(500);  // longer than the longest delay used here, so that every tap reads a sounding tone
+    const size_t from = p.size();
+    const double steady = p.step(from - 9600, from);
+    for (double note : {10.0, 5.0, 2.0, 8.0, 3.0, 5.0}) {  // 1/8, 1/4., 1/8, 1/16, 1/4, 1/8T, 1/8
+        CHECK(p.set(Setting::DelayNote, note));
+        p.run(60);
+    }
+    const double ratio = p.step(from, p.size()) / steady, share = toneShare(p.o.l, from - 4096, p.size());
+    std::printf("  note value changes: largest step %.2f x of the steady echo, smallest energy share at 220 Hz %.4f\n", ratio, share);
+    CHECK(steady > 0.001);
+    CHECK(ratio < 1.2);
+    CHECK(share > 0.99);
+}
+
+// Reverb Mix bound to a macro (7.13): the sound is that of the mix the macro stands for, while the note plays.
+void testMacroMixAudio() {
+    Played bound, dry, half, wet;
+    for (Played* p : {&bound, &dry, &half, &wet}) CHECK(p->set(Setting::ReverbOn, 1));
+    CHECK(dry.set(Setting::ReverbMix, 0) && half.set(Setting::ReverbMix, 0.5) && wet.set(Setting::ReverbMix, 1));
+    CHECK(bound.macro(0, 0.0) && bound.bind(Fx::ReverbMix, 0, 0.0f, 1.0f));
+    for (Played* p : {&bound, &dry, &half, &wet}) p->run(200);
+    const Played* expect[] = {&dry, &half, &wet, &dry};
+    const double at[] = {0.0, 0.5, 1.0, 0.0};
+    for (int k = 0; k < 4; ++k) {
+        CHECK(bound.macro(0, at[k]));
+        for (Played* p : {&bound, &dry, &half, &wet}) p->run(200);
+        const size_t b = bound.size(), a = b - 9600;
+        const double d = maxDifference(bound.o, expect[k]->o, a, b);
+        std::printf("  macro %.1f: difference to the fixed mix %.1e, to the dry sound %.3f\n", at[k], d, maxDifference(bound.o, dry.o, a, b));
+        CHECK(d < 1e-4);
+    }
+    const size_t b = wet.size(), a = b - 9600;
+    CHECK(maxDifference(wet.o, dry.o, a, b) > 0.02 && maxDifference(half.o, dry.o, a, b) > 0.02 && maxDifference(half.o, wet.o, a, b) > 0.02);
+}
+
+// How far x[from, to) is from a clean 220 Hz sine: the largest second difference against that of a sine with the same peak.
+// Levels may rise and fall while effects fade; a step or a cut of size d shows as a second difference of about d.
+double kinks(const std::vector<float>& x, size_t from, size_t to) {
+    double d2 = 0;
+    for (size_t i = from; i < to; ++i) d2 = std::max(d2, std::fabs(static_cast<double>(x[i]) - 2.0 * x[i - 1] + x[i - 2]));
+    const double w = 6.283185307 * 220.0 / kSr;
+    return d2 / (w * w * peak(x, from, to));
+}
+// A clean sine is 1. The dry/wet smoother (20 ms, one pole) starts with a kink of its own when a level has to move; over the
+// full range that adds at most this much. A step or a cut is far above it.
+const double kKinkLimit = 1.0 + 1.0 / (0.02 * kSr * std::pow(6.283185307 * 220.0 / kSr, 2.0));
+
+// A switch and a choice through their macros while the note plays (7.16).
+void testMacroSwitchAudio() {
+    // "Reverb On": flips at the middle of the macro, fading.
+    for (double mix : {1.0, fxInfo(Fx::ReverbMix).def}) {
+        Played p, dry;
+        CHECK(p.set(Setting::ReverbMix, mix) && p.macro(1, 0.0) && p.bind(Fx::ReverbOn, 1, 0.0f, 1.0f));
+        p.run(100), dry.run(100);
+        p.sweep(1, 0.0, 0.49, 50), dry.run(50);
+        CHECK(maxDifference(p.o, dry.o, 0, p.size()) == 0.0);  // below the middle: off
+        const size_t on = p.size();
+        p.sweep(1, 0.49, 1.0, 50);
+        p.run(350);
+        const double onStep = p.step(p.size() - 9600, p.size());
+        const size_t off = p.size();
+        dry.run(400);
+        CHECK(maxDifference(p.o, dry.o, off - 9600, off) > 0.01);  // above the middle: on
+        p.sweep(1, 1.0, 0.0, 50);
+        p.run(100), dry.run(150);
+        CHECK(maxDifference(p.o, dry.o, p.size() - 9600, p.size()) < 1e-4);
+        const double ratio = p.step(on, p.size()) / std::max(dry.step(on - 9600, on), onStep);
+        const double kink = std::max(kinks(p.o.l, on, p.size()), kinks(p.o.r, on, p.size()));
+        std::printf("  macro switches the reverb on and off, mix %.2f: largest step %.2f x, second difference %.2f x\n", mix, ratio, kink);
+        CHECK(ratio < 1.3);
+        CHECK(kink < kKinkLimit);
+    }
+    // "Delay Note" over its whole range, up and down, slowly.
+    Played p;
+    CHECK(p.set(Setting::DelayOn, 1) && p.set(Setting::DelayMix, 1) && p.set(Setting::DelayFeedback, 0));
+    CHECK(p.macro(2, 0.0) && p.bind(Fx::DelayNote, 2, 0.0f, static_cast<float>(kDelayNoteCount - 1)));
+    p.run(500);  // longer than the longest note value (2 s)
+    const size_t from = p.size();
+    const double steady = p.step(from - 9600, from);
+    Out before = p.o;
+    p.sweep(2, 0.0, 1.0, 750);
+    p.run(200);
+    p.sweep(2, 1.0, 0.0, 750);
+    const double ratio = p.step(from, p.size()) / steady, share = toneShare(p.o.l, from - 4096, p.size());
+    std::printf("  macro steps through the note values: largest step %.2f x, smallest energy share at 220 Hz %.4f\n", ratio, share);
+    CHECK(steady > 0.001);
+    CHECK(ratio < 1.2);
+    CHECK(share > 0.99);
+}
+
+// Saved and loaded again, and a change to a patch with other bindings while the note plays (7.17).
+void testMacroState() {
+    Played a;
+    CHECK(a.set(Setting::ReverbOn, 1) && a.set(Setting::DelayOn, 1));
+    CHECK(a.bind(Fx::ReverbMix, 0, 0.1f, 0.9f) && a.bind(Fx::DelayMix, 1, 0.0f, 0.8f));
+    CHECK(a.macro(0, 0.75) && a.macro(1, 0.25));
+    const std::string saved = a.s.save();  // the plugin state is exactly this text (getStateInformation)
+    Played b;
+    CHECK(b.s.loadFromBytes(saved).ok);
+    CHECK(b.s.document().macros == a.s.document().macros && b.s.document().fxMacroBindings == a.s.document().fxMacroBindings);
+    CHECK(b.s.document().macros[0].value == 0.75f && b.s.document().macros[1].value == 0.25f);
+    // It also sounds the same: two fresh synths, one with the original document, one with the loaded one.
+    Played c(a.s.document()), d(b.s.document());
+    c.run(200), d.run(200);
+    CHECK(c.o == d.o);
+    Played dry;
+    dry.run(200);
+    CHECK(maxDifference(c.o, dry.o, 24000, c.size()) > 0.01);
+
+    // The other patch: Chorus Mix on macro 1, Delay Mix on macro 3, the reverb off.
+    Played other;
+    CHECK(other.set(Setting::ChorusOn, 1) && other.set(Setting::DelayOn, 1) && other.set(Setting::DelayNote, 8));
+    CHECK(other.bind(Fx::ChorusMix, 0, 0.2f, 1.0f) && other.bind(Fx::DelayMix, 2, 0.0f, 1.0f));
+    CHECK(other.macro(0, 1.0) && other.macro(2, 0.9));
+    const Document next = other.s.document();
+    c.run(200);
+    for (int round = 0; round < 2; ++round) {
+        const Document& to = round == 0 ? next : a.s.document();
+        const size_t at = c.size();
+        CHECK(c.s.load(to).ok);
+        c.run(300);  // shorter than the reverb's ring-out: in the second round it is switched on again while it still rings
+        const double kink = std::max(kinks(c.o.l, at, c.size()), kinks(c.o.r, at, c.size()));
+        std::printf("  patch change %d with other effect bindings: second difference %.2f x of a clean 220 Hz sine\n", round, kink);
+        CHECK(kink < kKinkLimit);
+        CHECK(c.s.document().fxMacroBindings == to.fxMacroBindings);
+        if (round != 0) continue;
+        // The new bindings drive the sound, the old ones are gone.
+        Played same(c.s.document()), moved(c.s.document()), old(c.s.document());
+        CHECK(moved.macro(2, 0.0) && old.macro(1, 1.0));
+        same.run(300), moved.run(300), old.run(300);
+        CHECK(maxDifference(same.o, moved.o, 48000, same.size()) > 0.01);
+        CHECK(same.o == old.o);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -1161,6 +1406,9 @@ int main() {
     SQN_COVERS ("P2-7.5");
     testReverbQuality();
     SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.7");
+    testSwitchOn();
+    SQN_COVERS_END ();
     SQN_COVERS ("P2-7.6", "P2-7.7");
     testPresetChange();
     SQN_COVERS_END ();
@@ -1173,6 +1421,18 @@ int main() {
     SQN_COVERS_END ();
     SQN_COVERS ("P2-7.3");
     testDelayEchoes();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.2");
+    testNoteValuePitch();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.13", "P2-7.15");
+    testMacroMixAudio();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.16");
+    testMacroSwitchAudio();
+    SQN_COVERS_END ();
+    SQN_COVERS ("P2-7.17");
+    testMacroState();
     SQN_COVERS_END ();
     testDocumentAndFile();
     SQN_COVERS ("P2-7.15", "P2-7.16", "P2-7.17", "P2-7.18");

@@ -5,7 +5,7 @@
 
 ## Was ist passiert
 
-Jeder Baustein nennt die Rollen, für die er gemacht ist (zum Beispiel nur Amp). Seine Werte hätten in einem anderen Slot eine andere Einheit oder er liest etwas, das es dort nicht gibt.
+Jeder Baustein nennt die Rollen, für die er gemacht ist (zum Beispiel nur Amp). Seine Werte hätten in einem anderen Slot eine andere Einheit oder er liest etwas, das es dort nicht gibt (zum Beispiel `noise()`, das die schnelle Rechenrate braucht).
 
 ## Wo
 

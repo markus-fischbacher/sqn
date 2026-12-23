@@ -117,7 +117,7 @@ void testLoaderErrors() {
         {"bad UTF-8", swap(g, "Klirrwerk", "\xff"), "SQN-B001"},
         {"not a block", swap(g, "sqn-block", "sqn-patch"), "SQN-B002"},
         {"newer format", swap(g, "\"formatVersion\": 1", "\"formatVersion\": 2"), "SQN-B002"},
-        {"newer language", swap(g, "\"languageVersion\": 1", "\"languageVersion\": 2"), "SQN-B002"},
+        {"newer language", swap(g, "\"languageVersion\": 1", "\"languageVersion\": 3"), "SQN-B002"},
         {"no formula version", swap(g, "\"languageVersion\": 1,", ""), "SQN-B003"},
         {"bad category", swap(g, "\"template\"", "\"banjo\""), "SQN-B003"},
         {"bad role", swap(g, "[\"amp\"]", "[\"banjo\"]"), "SQN-B003"},
@@ -195,6 +195,7 @@ CompileResult compileWith(const std::string& f, const std::vector<BlockCopy>& bl
     o.blocks = &blocks;
     o.roleBit = static_cast<uint8_t>(1u << static_cast<int>(role));
     o.allowPhase = role == Role::Osc;
+    o.audioRate = role == Role::Osc || role == Role::Shaper;
     return compileFormula(f, o);
 }
 BlockCopy copyOf(const std::string& id, std::vector<std::string> params, const std::string& formula) {
@@ -297,6 +298,107 @@ void testRateRule() {
     CHECK(audible(d));
     p.slots[0].role = Role::NoteIndex;  // held per control tick by definition
     CHECK(compilePatch(p).warnings.empty());
+}
+
+// ---------------------------------------------------------------- language version 2 (random numbers) in blocks
+
+// A patch whose oscillator is `osc`, with these copies.
+Document noisyDoc(const std::string& osc, std::vector<BlockCopy> copies) {
+    Document d = doc("1");
+    d.slots[1].formula = osc;
+    d.blocks = std::move(copies);
+    return d;
+}
+
+void testRandom() {
+    const std::vector<BlockCopy> blocks = {copyOf("dbl", {"aa"}, "aa + aa"), copyOf("hiss", {}, "noise()"), copyOf("minus", {"aa"}, "aa - noise()"),
+                                           copyOf("mix", {"rate"}, "0.3 * randstep(rate) + 0.3 * lorenz(rate * 3) + 0.3 * pink()")};
+    // Numbering: the arguments first, then the block formula, each left to right. An argument is one call.
+    CompileResult r = compileWith("hiss() - hiss()", blocks, Role::Osc);
+    CHECK(r.ok && r.program.stateful.size() == 2 && r.program.randomCall == (std::vector<uint8_t>{0, 1}));
+    r = compileWith("dbl(noise())", blocks, Role::Osc);
+    CHECK(r.ok && r.program.stateful.size() == 1 && r.program.randomCall == (std::vector<uint8_t>{0}));
+    r = compileWith("minus(noise()) + noise()", blocks, Role::Osc);
+    CHECK(r.ok && r.program.randomCall == (std::vector<uint8_t>{0, 1, 2}));
+
+    // Bit for bit the formula written by hand, where the call order is the same.
+    const std::pair<const char*, const char*> same[] = {
+        {"hiss()", "noise()"},
+        {"hiss() - hiss()", "noise() - noise()"},
+        {"minus(noise())", "noise() - noise()"},
+        {"mix(40)", "0.3 * randstep(40) + 0.3 * lorenz(40 * 3) + 0.3 * pink()"},
+    };
+    for (const auto& [call, hand] : same) CHECK(hashOf(noisyDoc(call, blocks)) == hashOf(noisyDoc(hand, {})));
+    CHECK(hashOf(noisyDoc("dbl(noise())", blocks)) == hashOf(noisyDoc("noise() * 2", {})));
+    CHECK(audible(noisyDoc("hiss() - hiss()", blocks)));  // two calls, two noises
+
+    // noise() limits the roles like `ph`: the error marks the call.
+    r = compileWith("1 + hiss()", blocks, Role::Amp);
+    CHECK(!r.ok && r.errors[0].code == "SQN-P042" && r.errors[0].pos == 4 && r.errors[0].args == (std::vector<std::string>{"hiss", "Amp"}));
+    CompileOptions amp;
+    amp.audioRate = false;
+    amp.blocks = &blocks;
+    CHECK(compileFormula("hiss()", amp).errors[0].code == "SQN-P042");
+    CHECK(compileFormula("dbl(noise())", amp).errors[0].code == "SQN-P041");  // in the user's own text
+
+    // A block that raises the rate of its slot gets the limits of the fast rate; noise stays a matter of the role.
+    PatchDef p = toPatchDef(doc("steps(400)"));
+    p.blocks = {copyOf("steps", {"rate"}, "randstep(rate)")};
+    PatchCompileResult c = compilePatch(p);
+    CHECK(c.patch && c.patch->slots[0].program.slow && !c.patch->slots[0].audioRate);
+    p.blocks[0].maxFrequencyHz = 2000;
+    c = compilePatch(p);
+    CHECK(c.patch && !c.patch->slots[0].program.slow && c.patch->slots[0].audioRate);
+    p.blocks[0].formula = "noise()";
+    p.blocks[0].params.clear();
+    p.slots[0].formula = "steps()";
+    CHECK(!compilePatch(p).patch);
+}
+
+std::string v2Block(const std::string& id, const std::string& languageVersion) {
+    std::string s = userBlock(id, 1, "noise() * rate + width");
+    return swap(s, "\"languageVersion\": 1", "\"languageVersion\": " + languageVersion);
+}
+
+void testLanguageVersion() {
+    // In a block file: a new name needs languageVersion 2, and the roles have to be fast ones.
+    auto file = [](const std::string& version, const std::string& role) {
+        std::string s = builtinBlockFile("softclip");
+        s = swap(s, "\"languageVersion\": 1", "\"languageVersion\": " + version);
+        s = swap(s, "tanh(drive * input) / tanh(drive)", "noise() * drive * input");
+        if (role != "shaper") s = swap(swap(s, "[\"shaper\"]", "[\"" + role + "\"]"), "{\"shaper\": ", "{\"" + role + "\": ");
+        return parseBlock(s, "x.sqnblock");
+    };
+    CHECK(file("2", "shaper").offered);
+    BlockParse p = file("1", "shaper");
+    CHECK(!p.offered && p.diagnostics[0].code == "SQN-B006" && p.diagnostics[0].args.back() == "SQN-P015");
+    p = parseBlock(swap(builtinBlockFile("softclip"), "sin(tau * ph)", "noise()"), "x.sqnblock");  // the preview of a version 1 file
+    CHECK(!p.offered && p.diagnostics[0].code == "SQN-B006");
+
+    // In a patch: version 2 is written for a used copy that calls a new name.
+    const BlockLibrary lib({source("n.sqnblock", v2Block("noisy", "2")), source("o.sqnblock", userBlock("plain"))});
+    CHECK(lib.get("noisy") == nullptr);  // the block's role is Amp, a slow one
+    Document d = doc("1");
+    d.slots[1].formula = "hiss(1)";
+    d.blocks = {copyOf("hiss", {"aa"}, "noise() * aa")};
+    const std::string two = serializePatch(d);
+    CHECK(two.find("\"languageVersion\": 2") != std::string::npos && two.find("\"formatVersion\": 4") != std::string::npos);
+    ParseResult r = parsePatch(two);
+    CHECK(r.ok && r.doc == d && serializePatch(r.doc) == two && Session(r.doc).status().ok() && audible(r.doc));
+    Document unused = d;
+    unused.slots[1].formula = "sin(tau * ph)";
+    CHECK(serializePatch(unused).find("\"languageVersion\": 1") != std::string::npos);
+
+    // A version 1 file: the names stay unknown in the copy, as in a formula, and saving keeps the file.
+    const std::string one = swap(two, "\"languageVersion\": 2", "\"languageVersion\": 1");
+    r = parsePatch(one);
+    CHECK(r.ok && serializePatch(r.doc) == one && parsePatch(serializePatch(r.doc)).doc == r.doc);
+    Session s(r.doc);
+    CHECK(!s.status().ok() && s.status().slots.size() == 1 && s.status().slots[0].errors[0].code == "SQN-P043" &&
+          s.status().slots[0].errors[0].args == (std::vector<std::string>{"hiss", "SQN-P015"}));
+    // A new use of a new name makes the patch version 2, and then the copy works.
+    CHECK(s.execute(SetFormula{r.doc.slots[1].id, "hiss(1) + noise()"}).ok && s.status().ok());
+    CHECK(s.save().find("\"languageVersion\": 2") != std::string::npos);
 }
 
 // ---------------------------------------------------------------- insertion, undo, typed calls
@@ -597,6 +699,8 @@ int main(int argc, char** argv) {
     testCalls();
     testBitIdentical();
     testRateRule();
+    testRandom();
+    testLanguageVersion();
     testInsert();
     testTyped();
     testFile();

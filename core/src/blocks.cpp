@@ -315,6 +315,8 @@ struct Reader {
             o.noteIndex = role == Role::NoteIndex;
             o.blocks = &only;
             o.roleBit = bitOf(role);
+            o.audioRate = isAudioRate(role);
+            o.languageVersion = b.languageVersion;  // a version 1 file must not use the names of version 2
             const CompileResult c = compileFormula(call, o);
             if (!c.ok) return formulaError("formula", c.errors.front());
             const std::string& insert = b.insert[static_cast<size_t>(r)];
@@ -336,6 +338,9 @@ struct Reader {
             if (std::find(calls.begin(), calls.end(), b.id) == calls.end()) return fail(ErrorId::BFormulaInvalid, {"insert", errorInfo(ErrorId::UnknownFunction).code});
         }
         // `preview`: a whole patch that has to compile (roles, pitch sources, cost).
+        if (b.languageVersion < 2)
+            for (const BlockPreviewSlot& s : b.preview)
+                if (usesLanguage2(s.formula)) return fail(ErrorId::BFormulaInvalid, {"preview", errorInfo(ErrorId::UnknownName).code});
         const Document d = blockPreview(b);
         if (auto errs = validateDocument(d); !errs.empty()) return fail(ErrorId::BFormulaInvalid, {"preview", errs.front().code});
         const PatchCompileResult res = compilePatch(toPatchDef(d));

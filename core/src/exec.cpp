@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "sqn/ops.h"
+#include "sqn/random_ops.h"
 #include "sqn/index.h"
 
 namespace sqn {
@@ -81,6 +82,12 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             case Op::Delay: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::delay(st, a[i], b[i], dt); break; }
             case Op::Smooth: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::smooth(st, a[i], b[i], dt); break; }
             case Op::Hold: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::hold(st, a[i], b[i]); break; }
+            case Op::Noise: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = rnd::noise(st, dt); break; }
+            case Op::Pink: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = rnd::pink(st, dt); break; }
+            case Op::Randstep: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = rnd::randstep(st, a[i], dt, p.slow); break; }
+            case Op::Logistic: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = rnd::logistic(st, a[i], b[i], dt, p.slow); break; }
+            case Op::Lorenz: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = rnd::lorenz(st, a[i], dt, p.slow); break; }
+            case Op::Phasor: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = rnd::phasor(st, a[i], dt); break; }
             case Op::TanhAdaa: {
                 // Two passes: all ln(cosh) values first, then the combination. Neither has a loop-carried
                 // dependency (index 0 holds the history), so both vectorize. Same arithmetic per sample as
@@ -130,7 +137,8 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, A
             if (isStateful(ins.op)) {
                 OpState& st = ops[si++];
                 const float x = v[ins.a], y = v[ins.b];
-                v[ins.dst] = ins.op == Op::Integ   ? O::integ(st, x, ctx.dt)
+                v[ins.dst] = ins.op >= Op::Noise   ? rnd::step(ins.op, st, x, y, ctx.dt, p.slow)
+                             : ins.op == Op::Integ ? O::integ(st, x, ctx.dt)
                              : ins.op == Op::Delay ? O::delay(st, x, y, ctx.dt)
                              : ins.op == Op::Smooth ? O::smooth(st, x, y, ctx.dt)
                                                     : O::hold(st, x, y);

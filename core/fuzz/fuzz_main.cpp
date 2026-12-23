@@ -223,6 +223,20 @@ int main(int argc, char** argv) {
             d.slots[1].formula = "heartbeat(1.25, 0.035) * gate";
             d.slots[3].formula = "softclip(x, k1)";
             files.push_back(serializePatch(d));
+            // A copy with random calls: the file says language 2, and the same patch claiming 1.
+            BlockCopy noisy;
+            noisy.id = "hiss";
+            noisy.params = {"rate"};
+            noisy.formula = "noise() * 0.5 + randstep(rate) + lorenz(rate)";
+            noisy.maxFrequencyHz = 2000;
+            d.blocks.push_back(noisy);
+            std::sort(d.blocks.begin(), d.blocks.end(), [](const BlockCopy& a, const BlockCopy& b) { return a.id < b.id; });
+            d.slots[2].formula = "hiss(200) + hiss(300)";
+            std::string bytes = serializePatch(d);
+            files.push_back(bytes);
+            const size_t at = bytes.find("\"languageVersion\": 2");
+            if (at == std::string::npos) fail(rep, "noisy block patch is not language version 2", bytes);
+            else files.push_back(bytes.replace(at, 20, "\"languageVersion\": 1"));
         }
         // 6a. Structured: random valid documents survive save -> load -> save and load into a session.
         for (int i = 0, n = budget(3000); i < n; ++i) {

@@ -45,6 +45,7 @@ enum class ErrorId : uint16_t {
     MorphFormMismatch = 38,  // SQN-P038
     MorphControlInvalid = 39,  // SQN-P039
     AmpNoRelease = 40,  // SQN-P040
+    FastRateOnly = 41,  // SQN-P041
     BlockWrongRole = 42,  // SQN-P042
     BlockCopyInvalid = 43,  // SQN-P043
     BlockRaisesRate = 44,  // SQN-P044
@@ -330,6 +331,11 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Amp fällt nach dem Loslassen nicht ab: Noten klingen bis zu 30 s weiter. Tipp: mit gate oder t_off multiplizieren.",
      "Amp does not fall after release: notes keep sounding for up to 30 s. Tip: multiply by gate or t_off.",
      nullptr, "amp_no_release", 0, nullptr, "", false},
+    {ErrorId::FastRateOnly, "SQN-P041", "fast_rate_only", "name|replacement",
+     "Nur bei schneller Rechenrate", "Fast compute rate only",
+     "'{name}' geht nur in Osc- und Shaper-Slots. Nimm hier '{replacement}'",
+     "'{name}' only works in Osc and Shaper slots. Use '{replacement}' here",
+     "noise()", nullptr, 0, "Amp", "noise|randstep", false},
     {ErrorId::BlockWrongRole, "SQN-P042", "block_wrong_role", "block|role",
      "Baustein passt nicht zu dieser Rolle", "Block does not fit this role",
      "Der Baustein {block} ist in einem {role}-Slot nicht gültig",
@@ -549,7 +555,7 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Formelsprache ist neuer als SQN", "Formula language is newer than SQN",
      "Die Datei braucht die Formelsprache {found}, diese SQN-Version kennt bis {supported}",
      "The file needs formula language {found}, this SQN version knows up to {supported}",
-     nullptr, "language_newer", 0, nullptr, "2|1", false},
+     nullptr, "language_newer", 0, nullptr, "3|2", false},
     {ErrorId::FMissingField, "SQN-F012", "f_missing_field", "field",
      "Eintrag fehlt", "Entry missing",
      "Der Eintrag \"{field}\" fehlt",

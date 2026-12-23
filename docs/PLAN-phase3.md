@@ -51,6 +51,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 ### 2. Neue Operatoren der Sprache (Umfang entschieden: Frage 1)
 
 - **Inhalt:** Was sich nicht als Formel schreiben lässt: Rauschen, Chaos (Lorenz, logistische Abbildung), bandbegrenzte Wellen, dazu der Phasenzähler `phasor(f)` (L14, 23.12.2026). Primzahl-Tabelle und Collatz kommen später. Spec: `SPEC-formelsprache-v2.0.md` (freigegeben 23.12.2026). Rechenregeln aus dem Mathe-Review gelten schon.
+- **Stand 23.12.2026:** `noise()`, `pink()`, `randstep`, `logistic`, `lorenz`, `phasor` und Sprachversion 2 im Patch sind gebaut (erste Hälfte). Offen: die bandbegrenzten Wellen (`blsaw`, `blsqr`, `bltri`).
 - **Ergebnis:** Neue eingebaute Funktionen mit Referenzseite.
 - **Test:** Vergleich mit Python in hoher Genauigkeit. Chaos: erste 10 000 Werte immer gleich. Klang bei 44,1 und 96 kHz vergleichbar. Kostenregel zählt die neuen Operatoren mit.
 

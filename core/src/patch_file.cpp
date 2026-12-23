@@ -573,7 +573,7 @@ std::string serializePatch(const Document& d) {
     // byte-identical and a patch without nodes still opens in older programs.
     const std::vector<const BlockCopy*> blocks = usedBlocks(d);  // unused copies are not saved
     indent(o, 1), key(o, "formatVersion"), o += std::to_string(!blocks.empty() ? 4 : usesEffects(d) ? 3 : (usesNodes(d) || !d.macroBindings.empty() ? 2 : 1)) + ",\n";
-    indent(o, 1), key(o, "languageVersion"), o += std::to_string(kPatchLanguageVersion) + ",\n";
+    indent(o, 1), key(o, "languageVersion"), o += std::to_string(usesLanguage2(d) ? 2 : 1) + ",\n";
     textField(o, 1, "name", d.name);
     if (!d.meta.empty()) {
         indent(o, 1), key(o, "meta"), o += "{\n";
@@ -858,6 +858,7 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
 
     for (const SlotDoc& s : d.slots) d.nextSlotId = std::max(d.nextSlotId, s.id + 1);
     for (const ConstBinding& b : d.bindings) d.nextConstId = std::max(d.nextConstId, b.id + 1);
+    if (lv == 1) d.version1Formulas = language2Formulas(d);  // a version 1 patch keeps sounding as before
     if (auto errs = validateDocument(d); !errs.empty()) return L.failed = true, L.err = std::move(errs.front()), done();
     res.doc = std::move(d);
     return done();

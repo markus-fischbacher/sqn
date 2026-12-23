@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "1/x sine",
   "meta": {
@@ -25,13 +25,21 @@
     "scale_root": 0
   },
   "slots": [
-    {"id": 1, "role": "amp", "formula": "min(t * 300, 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 1, "role": "amp", "formula": "min(t * 300, 1) * (gate + (1 - gate) * exp(-t_off * k3))"},
     {"id": 2, "role": "osc", "formula": "sin(tau * ph + k1 * sin(1 / (k2 + frac(beat * 0.25))))"}
   ],
   "knobs": {
     "k1": {"value": 1.5, "default": 1.5, "min": 0, "max": 6},
-    "k2": {"value": 0.02, "default": 0.02, "min": 0.005, "max": 0.5}
+    "k2": {"value": 0.02, "default": 0.02, "min": 0.005, "max": 0.5},
+    "k3": {"value": 30, "default": 30, "min": 0, "max": 60, "name": "Loslassen"}
   },
-  "macros": {},
+  "macros": {
+    "m2": {"value": 0.5, "default": 0.5, "name": "Ausklang"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 0, "max": 3},
+    {"knob": "k3", "macro": "m2", "min": 59, "max": 1}
+  ],
   "bindings": []
 }

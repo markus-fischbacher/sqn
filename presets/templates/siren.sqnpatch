@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Siren",
   "meta": {
@@ -27,12 +27,22 @@
   "slots": [
     {"id": 1, "role": "pitch", "formula": "k1 * sin(tau * k2 * t)"},
     {"id": 2, "role": "amp", "formula": "min(t * 30, 1) * (gate + (1 - gate) * exp(-t_off * 30))"},
-    {"id": 3, "role": "osc", "formula": "sin(tau * ph) + 0.25 * sin(3 * tau * ph)", "pitchSource": 1}
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph) + k3 * sin(3 * tau * ph)", "pitchSource": 1}
   ],
   "knobs": {
     "k1": {"value": 7, "default": 7, "min": 0, "max": 24},
-    "k2": {"value": 0.6, "default": 0.6, "min": 0.05, "max": 6}
+    "k2": {"value": 0.6, "default": 0.6, "min": 0.05, "max": 6},
+    "k3": {"value": 0.25, "default": 0.25, "name": "Oberton"}
   },
-  "macros": {},
+  "macros": {
+    "m1": {"value": 0.25, "default": 0.25, "name": "Helligkeit"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Bewegung"},
+    "m5": {"value": 0.25, "default": 0.25, "name": "Tempo"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 0, "max": 14},
+    {"knob": "k2", "macro": "m5", "min": 0.15, "max": 1.95},
+    {"knob": "k3", "macro": "m1", "min": 0, "max": 1}
+  ],
   "bindings": []
 }

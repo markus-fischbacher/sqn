@@ -299,6 +299,15 @@ void CurveView::refresh()
     repaint();
 }
 
+void CurveView::setReadOnly (const juce::String& c, const juce::String& tip)
+{
+    readOnly = true;
+    caption = c;
+    readOnlyTooltip = tip;
+    setWantsKeyboardFocus (false);
+    repaint();
+}
+
 void CurveView::compute()
 {
     const auto& d = proc.session().document();
@@ -399,6 +408,8 @@ void CurveView::paintNoteOff (juce::Graphics& g, juce::Colour)
     g.setColour (col::warn().withAlpha (hot ? 0.9f : 0.5f));
     const float dash[] = { 3.0f, 3.0f };
     g.drawDashedLine (juce::Line<float> (x, pl.getY(), x, pl.getBottom()), dash, 2, hot ? 1.5f : 1.0f);
+    if (readOnly)
+        return;  // the line says where the key goes up; the grip says "drag me"
     juce::Path grip;  // a small triangle pointing down, hung on the top edge
     const float r = hot ? 5.0f : 4.0f;
     grip.addTriangle (x - r, pl.getY(), x + r, pl.getY(), x, pl.getY() + r * 1.4f);
@@ -558,7 +569,7 @@ void CurveView::paint (juce::Graphics& g)
                 paintTrace (g, stairs, alpha);
         }
 
-        for (int i = 0; i < static_cast<int> (cur.handles.size()); ++i)
+        for (int i = 0; ! readOnly && i < static_cast<int> (cur.handles.size()); ++i)
         {
             const auto& h = cur.handles[static_cast<size_t> (i)];
             const auto p = handlePosition (i);
@@ -583,12 +594,14 @@ void CurveView::paint (juce::Graphics& g)
     g.setColour (cur.fallback ? col::warn() : col::dim());
     const auto top = getLocalBounds().removeFromTop (17).reduced (8, 0);
     const int idx = slotIndex();
-    if (cur.valid || idx >= 0)
+    if (readOnly)
+        g.drawText (caption, top, juce::Justification::centredLeft, true);
+    else if (cur.valid || idx >= 0)
     {
         g.drawText (tr (titleText (cur.valid ? cur.role : proc.session().document().slots[static_cast<size_t> (juce::jmax (0, idx))].role), { { "n", juce::String (idx + 1) } }),
                     top, juce::Justification::centredLeft, true);
     }
-    if (cur.valid)
+    if (cur.valid && ! readOnly)
     {
         g.setColour (col::dim());
         g.drawText (tr (yUnit (cur.role)), top, juce::Justification::centredRight, true);
@@ -611,6 +624,8 @@ bool CurveView::overHoldMarker (juce::Point<float> p)
 
 void CurveView::mouseMove (const juce::MouseEvent& e)
 {
+    if (readOnly)
+        return;
     const int h = handleAt (e.position);
     const int knob = h >= 0 ? cur.handles[static_cast<size_t> (h)].knob : -1;
     const bool hold = overHoldMarker (e.position);
@@ -732,6 +747,8 @@ bool CurveView::resetAt (juce::Point<float> p)
 
 void CurveView::mouseDown (const juce::MouseEvent& e)
 {
+    if (readOnly)
+        return;
     if (! e.mods.isPopupMenu() && ! startDrag (e.position))
         startHoldDrag (e.position);
 }
@@ -747,6 +764,8 @@ void CurveView::mouseUp (const juce::MouseEvent&)
 }
 void CurveView::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (readOnly)
+        return;
     if (! resetAt (e.position))
         resetHoldAt (e.position);
 }
@@ -755,7 +774,7 @@ juce::String CurveView::tooltipForHandle (int i)
 {
     curve();
     const auto& h = cur.handles[static_cast<size_t> (i)];
-    return h.locked ? tr (Text::curve_handle_locked, { { "k", juce::String (h.knob + 1) }, { "m", juce::String (h.macro + 1) } })
+    return h.locked ? tr (Text::curve_handle_locked, { { "k", juce::String (h.knob + 1) }, { "macro", macroTitle (proc.session().document(), h.macro) } })
                     : tr (Text::curve_handle_tooltip, { { "k", juce::String (h.knob + 1) } });
 }
 
@@ -764,6 +783,8 @@ juce::String CurveView::getTooltip()
     curve();
     if (! cur.valid)
         return tr (Text::curve_none);
+    if (readOnly)
+        return readOnlyTooltip;
     for (int i = 0; i < static_cast<int> (cur.handles.size()); ++i)
         if (cur.handles[static_cast<size_t> (i)].knob == hoverKnob)
             return tooltipForHandle (i);

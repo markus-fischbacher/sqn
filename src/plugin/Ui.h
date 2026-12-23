@@ -14,6 +14,13 @@
 
 namespace ui
 {
+// "M1 Helligkeit", or "M1" without a name; `macro` is 0-based.
+inline juce::String macroTitle (const sqn::Document& d, int macro)
+{
+    const auto& m = d.macros[static_cast<size_t> (macro)];
+    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + juce::String::fromUTF8 (m.name.c_str()));
+}
+
 // UI language. The person's choice (Deutsch / English / System) is a user setting, global for all instances and not part of
 // a patch (SPEC-oberflaeche section 9). "System" = the first system language (the host gives plugins no language of its own).
 // SQN_LANG=de|en overrides everything (tests, screenshots). Message thread only.

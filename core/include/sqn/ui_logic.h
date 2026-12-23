@@ -35,6 +35,13 @@ CharRange diagnosticRange(const std::string& text, const Diagnostic& d);
 // Knobs that matter in the UI: read by a formula (after constant binding) as `k1`..`k64`, or bound to a constant. Ascending, 0-based.
 std::vector<int> usedKnobs(const Document& d);
 
+// Macros that change something (the simple view dims the others): read by a slot formula as `m1`..`m8`, driving a knob that
+// is itself used, or driving an effect control. Ascending, 0-based.
+std::vector<int> usedMacros(const Document& d);
+
+// Whether moving the XY pad changes anything: a formula reads `xy_x` or `xy_y`, or reads `xy` while the four corners are set.
+bool usesXyPad(const Document& d);
+
 // Built-in presets: the factory files in presets/factory/*.sqnpatch, embedded at build time (Init first). `id` is the
 // file name without extension and stays stable; the name shown in the UI is the patch name from the file (both
 // languages for now). `file` is the embedded file text.

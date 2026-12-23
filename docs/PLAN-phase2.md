@@ -58,7 +58,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 2 Morph und XY-Pad | erledigt (Live-Test der Automation von `morph1`–`morph4` steht aus) | #69 |
 | 3 Themes | erledigt (Schriften OFL 1.1 geprüft) | #68 |
 | 4 Texte und Sprache | erledigt (auch 400/800 ms Formelübernahme) | #70 |
-| 5 Einfach-Ansicht | erledigt (Macro hat Vorrang vor Automation, Hinweis am Regler: Maxx 20.12.2026) | #73 |
+| 5 Einfach-Ansicht | erledigt (Macro hat Vorrang vor Automation, Hinweis am Regler: Maxx 20.12.2026; der Umschalter Einfach/Experte fehlte noch und kam mit #128 dazu, freigegeben: Maxx 23.12.2026; Macros für alle Presets und Vorlagen außer „empty“ nach Gehör freigegeben: Maxx 23.12.2026. **Offen bis zur ersten öffentlichen Version:** Macro-Namen stehen im Patch und sind auch in der englischen Oberfläche deutsch) | #73, #128, #130 |
 | 6 Formeleditor | erledigt; Tab, F1 und Cmd-Klick in Live ok (Maxx 20.12.2026, Tab nach #80) | #76, #80 |
 | 7 Kurvenanzeige | erledigt; Datenweg im Oberflächen-Thread freigegeben (Maxx 20.12.2026); Live-Marke der laufenden Stimme erledigt (Maxx 21.12.2026, Handtest Abschnitt 10) | #81, Live-Marker-PR |
 | 8 Patch-Canvas | erledigt (Etappen a bis c); 9 Vorschläge zur Bestätigung in SPEC-oberflaeche und SPEC-patchformat | #85 |
@@ -67,7 +67,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 11 Effekte | erledigt; Effekt-Regler am Ende der Parameterliste; Klangwerte und Vorschläge zur Bestätigung | #83 |
 | 12 Testfenster | erledigt (Handtest in Live steht aus) | #82 |
 | 13 Rest aus Phase 1 | erledigt (Gewichte unverändert, < 10 % Abweichung) | #72 |
-| 14 Abschluss | offen | – |
+| 14 Abschluss | in Arbeit: Live (VST3 und AU, Testlauf vom 23.12.2026) ohne Fehler; Logic (AU) alle 8 Schritte der Checkliste ok (Maxx, 23.12.2026: Automation, Morph und XY-Pad, Effekte, „Automation ruht“, Tastatur, Projekt laden, Bounce). **Offen:** Test mit der Testperson, danach der Eintrag in `PLAN.md` | #130 |
 | 15 Sustain und Modrad | erledigt (Host-Test VST3 und AU; Handtest in der Standalone-App) | #74, #78 |
 
 ## Windows-Vorabbuild für die Testperson, 21.12.2026

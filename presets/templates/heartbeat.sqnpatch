@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "languageVersion": 1,
   "name": "Heartbeat",
   "meta": {
@@ -25,13 +25,20 @@
     "scale_root": 0
   },
   "slots": [
-    {"id": 1, "role": "amp", "formula": "(gauss((t * k1 - 0.1) - round(t * k1 - 0.1), k2) + 0.7 * gauss((t * k1 - 0.32) - round(t * k1 - 0.32), k2 * 1.2)) * (gate + (1 - gate) * exp(-t_off * 30))"},
+    {"id": 1, "role": "amp", "formula": "(gauss((t * smooth(k1, 0.05) - 0.1) - round(t * smooth(k1, 0.05) - 0.1), k2) + 0.7 * gauss((t * smooth(k1, 0.05) - 0.32) - round(t * smooth(k1, 0.05) - 0.32), k2 * 1.2)) * (gate + (1 - gate) * exp(-t_off * 30))"},
     {"id": 2, "role": "osc", "formula": "sin(tau * ph)"}
   ],
   "knobs": {
     "k1": {"value": 1.25, "default": 1.25, "min": 0, "max": 4},
     "k2": {"value": 0.035, "default": 0.035, "min": 0.005, "max": 0.2}
   },
-  "macros": {},
+  "macros": {
+    "m2": {"value": 0.5, "default": 0.5, "name": "Länge"},
+    "m5": {"value": 0.5, "default": 0.5, "name": "Tempo"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m5", "min": 0.5, "max": 2},
+    {"knob": "k2", "macro": "m2", "min": 0.015, "max": 0.055}
+  ],
   "bindings": []
 }

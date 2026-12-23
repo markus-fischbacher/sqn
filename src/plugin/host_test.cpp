@@ -743,6 +743,22 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         CHECK (stats (all.l, all.r).finite && stats (all.l, all.r).peak > 0.01f);
         CHECK (tailDiff (all, eight) < 1.0e-4);
         CHECK (tailDiff (initAll, initEight) > 1.0e-3);
+        // ... and the oldest voice leaves softly: a ninth key while eight sound makes no jump bigger than the signal's own steps.
+        auto ninth = makeRig (t, 48000.0);
+        loadDoc (t, ninth, parsed.doc, templ);
+        for (int i = 0; i < 8; ++i) ninth.on (i * 48, notes[(size_t) i]);
+        ninth.on (24000, notes[8]);
+        ninth.run (36000, 512);
+        auto largest = [&] (int from, int to)
+        {
+            float m = 0.0f;
+            for (int i = from; i < to; ++i)
+                m = std::max ({ m, std::abs (ninth.l[(size_t) i] - ninth.l[(size_t) i - 1]), std::abs (ninth.r[(size_t) i] - ninth.r[(size_t) i - 1]) });
+            return m;
+        };
+        const float steady = largest (12000, 24000), atSteal = largest (24000, 24000 + 480);
+        std::printf ("  heavy patch, ninth key: largest step %.4f, before it %.4f\n", atSteal, steady);
+        CHECK (steady > 0.001f && atSteal < 1.25f * steady);
     }
 
     SQN_COVERS_END ();

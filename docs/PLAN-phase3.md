@@ -1,0 +1,155 @@
+# SQN – Plan für Phase 3 „Content und Würfel“
+
+**Status: Freigegeben von Maxx am 23.12.2026.** Die offenen Fragen hat Maxx am 23.12.2026 entschieden (siehe „Entscheidungen“).
+**Phase 3 beginnt erst, wenn das Gate von Phase 2 bestanden ist.** Stand heute ist dort Paket 14 (Abschluss) offen.
+
+Dieser Plan konkretisiert Phase 3 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Was zur Wahl stand, steht in „Entscheidungen vom 23.12.2026“. Gilt nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
+
+## Ziel und Gate
+
+**Ziel:** Der Synth bekommt Inhalt: das Science-Pack als Baustein-Dateien, den Würfel und die Preset-Bank. Danach folgt M3, die geschlossene Beta mit externen Testern.
+
+**Gate-Kriterien aus `PLAN.md`:**
+
+- 10 000 Würfe: Anteil abgelehnter Patches gemessen, keine stillen oder zu lauten Ergebnisse ausgegeben.
+- Gleiche Seeds ergeben gleiche Patches.
+- Jeder Baustein hat Tooltip und Referenz-Wiedergabe.
+
+Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche „Zufallsfolge“, also gleicher Wurf.
+
+**Reihenfolge der Tests:** Während der Phase in Live, am Ende auch in Logic (Entscheidung 19.12.2026).
+
+## Entscheidungen, die schon gelten
+
+| Thema | Entscheidung (Quelle: `PLAN.md`) |
+| --- | --- |
+| Bausteine | Dateien aus Formeltext und Metadaten, Aufruf wie Funktionen, Ein-Satz-Tooltip, Anhören-Knopf |
+| Würfel | „Mutieren“ und „Neu würfeln“ mit je einem Stärke-Regler, Sperren, Seed, Sicherheitsnetz, Verlauf mit Herz. Klassischer Zufall mit Regeln, keine KI |
+| Befehle | Der Würfel ändert den Patch nur über die Befehlsschicht. Prüfung und Undo gibt es so nur einmal |
+| Rendern | Die Probe-Wiedergabe läuft im Hintergrund auf einer Kopie, nie im Audio-Thread |
+| Preset-Verwaltung | Kategorien nach Instrumenttyp, Tags aus fester Liste, Suche, Favoriten, Vor und Zurück, A/B, Initialisieren, Speichern unter. Sichtbar auch in der DAW-Auswahl |
+| Preset-Bank | 100 Presets mit Schwerpunkt EDM, von Dir abgenommen, eigene Lizenz (welche: vor M3). Siehe Widerspruch 1 |
+| Pegel | Alle Werks-Presets −18 LUFS (Entscheidung Phase 1). LUFS ist ein Lautheitsmaß, das dem Ohr folgt |
+| Science-Pack | Stufe „Soll“ der Formeltabelle gehört in Phase 3, „Kann“ später |
+
+## Was es schon gibt
+
+- **Elf Vorlagen** in `presets/templates/` decken die Zeile „Aus der Vorlage“ als ganze Klänge ab. Sie bleiben Patches. Bausteine entstehen nur aus den Teilen, die eine Formel sind.
+- **Fünf Werks-Presets** in `presets/factory/`, auf −18 LUFS.
+- **Werkzeuge:** `sqn_render` (Offline-Wiedergabe mit Messbericht), `sqn_levels` (Pegel), Hörmappe.
+- **Befehle:** `Batch` (alles oder nichts, ein Undo-Schritt), `SetPatch` („lädt oder würfelt“ einen Patch), Regler mit Bereich und Name.
+
+## Arbeitspakete in Reihenfolge
+
+### 1. Specs (Deutsch, Du gibst frei)
+
+- **Inhalt:** `SPEC-bausteine-v0.1.md` (freigegeben 23.12.2026). Neu: kurze Spec Würfel und Spec Preset-Verwaltung (auch: Tooltip und Kategorie für ganze Klänge in der Bibliothek). Patch-Format 4.
+- **Ergebnis:** Freigegebene Specs.
+- **Test:** Kein Code. Jede Beispieldatei wird in Paket 3 zum Testfall.
+
+### 2. Neue Operatoren der Sprache (Umfang entschieden: Frage 1)
+
+- **Inhalt:** Was sich nicht als Formel schreiben lässt: Rauschen, Chaos (Lorenz, logistische Abbildung), bandbegrenzte Wellen. Primzahl-Tabelle und Collatz kommen später. Erst Spec der Sprachversion 2, dann Code. Rechenregeln aus dem Mathe-Review gelten schon.
+- **Ergebnis:** Neue eingebaute Funktionen mit Referenzseite.
+- **Test:** Vergleich mit Python in hoher Genauigkeit. Chaos: erste 10 000 Werte immer gleich. Klang bei 44,1 und 96 kHz vergleichbar. Kostenregel zählt die neuen Operatoren mit.
+
+### 3. Baustein-Kern
+
+- **Inhalt:** Loader, Prüfung, Fehler-IDs, Aufruf im Compiler, Kopie im Patch (Format 4), Befehl zum Einsetzen.
+- **Ergebnis:** Die drei Beispiele laden, klingen und lassen sich mit einem Undo zurücknehmen.
+- **Test:** Fuzzing, Tabellentests je Fehler-ID, Speichern-Laden byte-gleich, alte Patches unverändert, „geänderte Datei ändert alten Patch nicht“.
+
+### 4. Bibliothek in der Oberfläche
+
+- **Inhalt:** Liste nach Kategorie und Rolle, dazu ganze Klänge (mehrere Slots, öffnen sich wie eine Vorlage), Tooltip, **Anhören**, Einsetzen, Aktualisieren-Hinweis, eigener Ordner. Vervollständigung und Hilfe aus den Baustein-Dateien. Deutsch und Englisch.
+- **Ergebnis:** Einen Baustein hören und einsetzen, ohne eine Formel zu lesen.
+- **Test:** UI-Tests in beiden Sprachen, 800×500, alle Themes. Anhören stört laufende Noten nicht (Frage 8).
+
+### 5. Science-Pack Inhalt
+
+- **Inhalt:** Bausteine der Stufen „Muss“ und „Soll“, soweit Paket 2 sie ermöglicht. Formeln und Texte selbst geschrieben (nichts aus dem Instagram-Beitrag übernehmen). Je Baustein eine Anleitung oder Hilfeseite.
+- **Ergebnis:** Science-Pack mit Tooltips und Referenzen.
+- **Test:** Jede Datei lädt, klingt, hat Tooltip de/en und Referenz (Gate-Kriterium 3). Hörmappe: Du gibst jeden Baustein frei.
+
+### 6. Würfel-Kern
+
+- **Inhalt:** Eigener Zufallsgenerator mit Seed. **Mutieren:** Reglerwerte und passende Bausteine ändern, Stärke steuert wie weit. **Neu würfeln:** Rezept je Instrumenttyp (ein Kick bekommt immer Pitch-Drop und Ausklang, ein Bass bleibt tief). Sperren für Slots und Regler. Ergebnis ist ein `SetPatch`.
+- **Ergebnis:** Würfeln ohne Oberfläche, wiederholbar.
+- **Test:** Gleicher Seed, gleicher Ausgangspatch, gleiche Einstellungen: byte-gleicher Patch. Gesperrtes bleibt unverändert. Jeder Wurf besteht die Dokumentprüfung.
+
+### 7. Sicherheitsnetz
+
+- **Inhalt:** Jeden Wurf kurz im Hintergrund rendern und messen: still, zu laut, nur Rauschen oder NaN wird verworfen und neu gewürfelt. Danach Pegel angleichen. Grenzwerte: Frage 3. „Nur Rauschen“ heißt: die Energie ist gleichmäßig über alle Tonhöhen verteilt, ohne erkennbare Töne.
+- **Ergebnis:** Kein schlechter Wurf erreicht Dich.
+- **Test:** **10 000 Würfe** mit festen Seeds (Gate-Kriterien 1 und 2). Bericht: Anteil abgelehnt, je Grund und Instrumenttyp. Alle ausgegebenen Patches werden nachgemessen. Zweiter Lauf liefert dieselben Patches.
+
+### 8. Würfel-Oberfläche
+
+- **Inhalt:** Zwei Knöpfe, zwei Stärke-Regler, Instrumenttyp, Sperren, Seed anzeigen und eingeben, Verlauf vor und zurück, Herz. Auch in der Einfach-Ansicht (Einsteiger-Review). Würfel-Hilfe.
+- **Ergebnis:** Würfeln in Plugin und App, während Du spielst.
+- **Test:** Klickfreier Wechsel bei gehaltener Note, Automation bleibt, Undo, Projekt speichern und laden.
+
+### 9. Preset-Verwaltung
+
+- **Inhalt:** Browser mit Kategorien, Tags, Suche, Favoriten, Vor und Zurück, A/B, „Zurück zum Original“, Initialisieren, Speichern unter, Benutzerordner, Import per Drag-and-Drop, Programme (VST3) und Werks-Presets (AU). Heute meldet das Plugin nur ein Programm „Default“.
+- **Ergebnis:** Presets finden und speichern, in SQN und in der DAW.
+- **Test:** UI-Tests, Host-Tests, pluginval, `auval`. Kaputte oder riesige Dateien im Ordner stören nicht. Live, am Ende Logic.
+
+### 10. Preset-Bank
+
+- **Inhalt:** 30 Presets bis M3, 100 bis zum Release, die ersten zehn zuerst (Hörprobe und Videos). Beschreibung, Tags, Macro-Namen. Checkliste aus dem Sound-Review. A/B gegen Referenz-Synths.
+- **Ergebnis:** Von Dir abgenommene Bank unter eigener Lizenz.
+- **Test:** Automatisch: −18 LUFS, kein NaN, kein Gleichanteil, Mono-Verträglichkeit unter 150 Hz, Referenz-Wiedergabe. Gehört: Hörmappe als HTML, Du wählst je Preset ok oder nicht ok.
+- **Hinweis:** Das ist der größte Anteil Deiner Zeit. Er kann ab Paket 5 nebenher beginnen.
+
+### 11. Abschluss
+
+- **Inhalt:** Handtests in Live, dann Logic. Eintrag in `PLAN.md`. Vorbereitung M3: Preset-Lizenz, Marken- und Domain-Prüfung, Installationshinweis, Testergruppe, Einsteiger-Test, „Kein Ton?“-Hilfe (Frage 10).
+- **Ergebnis:** Gate bestanden, M3 möglich.
+- **Test:** Testprotokoll Phase 3.
+
+## Arbeitsweise
+
+- Wie in Phase 2: je Paket ein oder mehrere PRs von Agenten, der Hauptthread prüft und merged. Specs gibst Du vor dem Code frei.
+- Reihenfolge: 1 zuerst. 3 kann neben 2 laufen. 4 und 5 bauen auf 3 auf, 6 auf 3, 7 auf 6, 8 auf 7. 9 ist unabhängig. 10 braucht 5 und 9.
+- Wird es eng, gilt die Streichliste aus `PLAN.md`: Würfel-Stärkeregler und weitere Kategorien (Physik, Fraktale) später.
+
+## Risiken
+
+| Risiko | Gegenmaßnahme |
+| --- | --- |
+| Würfel liefert langweilige oder unbrauchbare Klänge | Rezept je Instrumenttyp, früh hören, Ablehnungsquote messen |
+| Gleicher Seed ergibt auf zwei Systemen verschiedene Patches, weil ein Messwert knapp an der Grenze liegt | Messen mit eigener Mathe-Bibliothek, Grenzen mit Abstand, Werte runden vor dem Vergleich |
+| Neue Version ändert Würfel oder Bausteine, alte Seeds stimmen nicht mehr | Seed immer mit Versionsnummer; Teilen über die Patch-Datei |
+| 10 000 Würfe dauern in der CI zu lang | Kurz rendern; in der CI eine Stichprobe, der volle Lauf lokal vor dem Gate |
+| Neue Operatoren wachsen zu einem zweiten Sprachprojekt | Umfang in Paket 1 festlegen, Rest später |
+| Der Pool von 64 Reglern reicht für gewürfelte Patches nicht | Rezepte begrenzen die Regler je Wurf; im 10 000er-Lauf mitzählen |
+| 100 Presets brauchen sehr viel Zeit | In Zehnerschritten abnehmen, Frage 6 |
+
+## Entscheidungen vom 23.12.2026
+
+Maxx hat alle elf Fragen **wie empfohlen** entschieden. Die Tabelle zeigt, was zur Wahl stand und warum. Die Fragen zum Dateiformat (F1 bis F10) stehen in `SPEC-bausteine-v0.1.md`, Abschnitt 13.
+
+| Nr. | Frage | Möglichkeiten | Entschieden und Grund |
+| --- | --- | --- | --- |
+| 1 | Welche neuen Operatoren kommen in Phase 3? | (a) alle; (b) Rauschen, Lorenz, logistische Abbildung, bandbegrenzte Wellen; (c) keine | (b). Rauschen ist „Muss“ für Hi-Hats und Snares, der Würfel braucht es. Primzahlen und Collatz später |
+| 2 | Welche Instrumenttypen kann der Würfel? | (a) Kick, Bass, Arp, Pad, Stab, Melody, FX (Vision); (b) zuerst Kick, Bass, Arp, Pad | (b), dann erweitern. Jeder Typ braucht ein eigenes Rezept und Hörproben |
+| 3 | Grenzen des Sicherheitsnetzes | (a) fest im Code, in Paket 7 gemessen und von Dir gehört; (b) einstellbar | (a). Startwerte: still unter −50 LUFS, zu laut vor Angleichung mit dauerndem Limiter-Einsatz; danach −18 LUFS wie die Presets |
+| 4 | Was darf der Würfel ändern? | (a) Slots und Regler; (b) zusätzlich Filter, Unison; (c) alles samt Effekten und Skala | (b). Tonart, Skala, Master und Effekte sind Deine Umgebung und bleiben |
+| 5 | Wo leben Sperren, Verlauf und Herz? | (a) nur im Speicher; (b) Sperren und Seed im Patch, Verlauf je Instanz, Herz speichert ein Benutzer-Preset | (b). Nach dem Neuladen bleiben die Sperren, und Treffer gehen nie verloren. Braucht ein Zusatzfeld im Patch (ändert den Klang nicht) |
+| 6 | Umfang der Bank zum Gate | (a) 100 Presets; (b) 30 zum M3, 100 bis zum Release | (b). Das Gate verlangt die Bank nicht. Tester hören früher. Ändert die Zeit, nicht das Ziel |
+| 7 | Beschreibungen der Presets in zwei Sprachen? | (a) nur Englisch; (b) Deutsch und Englisch im Patch; (c) Übersetzungstabelle für Werks-Presets | (a). `meta.description` ist ein Text, Namen und Tags sind international. Die Oberfläche übersetzt die festen Tags |
+| 8 | Wie spielt „Anhören“? | (a) eigene zweite Engine nur für die Vorschau; (b) Patch kurz ersetzen | (a). Dein Patch und Undo bleiben unberührt. Der Audio-Thread darf dabei nichts neu anlegen |
+| 9 | Kategorie und Favoriten der Presets | (a) Kategorie als festes Tag, Favoriten in einer Benutzerdatei; (b) neue Felder im Patch | (a). Kein neues Format, und Favoriten sind Deine Sache, nicht die des Presets |
+| 10 | Erste-Start-Tour und „Kein Ton?“-Hilfe (Einsteiger-Review, keiner Phase zugeordnet) | (a) Phase 3 vor M3; (b) Phase 5 | (a) für „Kein Ton?“, (b) für die Tour. In M3 testen erstmals Fremde |
+| 11 | Was passiert mit Werks-Presets, wenn ein Baustein eine neue Version bekommt? | (a) Presets behalten ihre Kopie, Neuaufnahme von Hand; (b) automatisch | (a). Abgenommener Klang ändert sich nie von selbst |
+
+## Widersprüche zwischen Dokumenten und Code
+
+1. **Preset-Bank:** Das Produzenten-Review führt „100 Presets“ als übernommen. „Offene Punkte“ in `PLAN.md` nennt „Anzahl und Art der Preset-Bank“ noch offen. **Entschieden (Maxx, 23.12.2026):** Es bleibt bei 100 bis zum Release, davon 30 bis M3.
+2. **Pegelziel:** Das Sound-Review schlägt Spitze −6 dBFS vor, Phase 1 hat −18 LUFS entschieden. Es gilt −18 LUFS.
+3. **„Muss“-Formeln:** Das Mathe-Review ordnet Pitch-Drop, Pump, Euklid, Wavefolder und bandbegrenzte Reihe der Phase 1 zu. Als Bausteine gibt es sie nicht. Sie wandern hier in Paket 5.
+4. **Science-Pack als Daten:** Chaos, Primzahlen, Collatz und bandbegrenzte Wellen brauchen eingebaute Operatoren und können keine reinen Daten sein.
+5. **`noise()`** ist „Muss in Version 1“, fehlt aber in Sprache und Code. Ebenso Aftertouch als Formel-Eingang.
+6. **DAW-Programme:** Entschieden ist eine sichtbare Preset-Liste in der DAW, das Plugin meldet heute ein Programm.
+7. **Phase pro Note zurücksetzen** (Produzenten-Review, „Muss“) und die **Qualitätsstufen** Live/Standard/Hoch sind nicht als Einstellung vorhanden. Beides betrifft die Preset-Bank und sollte vor Paket 10 geklärt werden.

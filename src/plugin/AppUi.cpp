@@ -22,6 +22,12 @@ juce::File AppBar::defaultRecordFolder()
 
 AppBar::AppBar (SqnProcessor& p, std::function<void (const juce::String&)> rep, std::function<void()> open) : proc (p), report (std::move (rep)), openSettings (std::move (open))
 {
+    pickFolder = [this] (const juce::File& current, std::function<void (const juce::File&)> chosen)
+    {
+        chooser = std::make_unique<juce::FileChooser> (tr (Text::app_settings_record_folder), current);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [chosen] (const juce::FileChooser& fc) { chosen (fc.getResult()); });
+    };
     tempo.setSliderStyle (juce::Slider::LinearHorizontal);
     tempo.setTextBoxStyle (juce::Slider::TextBoxRight, false, 78, 24);
     tempo.setRange (sqn::app::AppTransport::kMinBpm, sqn::app::AppTransport::kMaxBpm, 0.1);
@@ -184,14 +190,15 @@ void AppBar::setRecordFolder (const juce::File& f)
 
 void AppBar::chooseRecordFolder()
 {
-    chooser = std::make_unique<juce::FileChooser> (tr (Text::app_settings_record_folder), recordFolder());
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [safe = juce::Component::SafePointer<AppBar> (this)] (const juce::FileChooser& fc)
+    pickFolder (recordFolder(), [safe = juce::Component::SafePointer<AppBar> (this)] (const juce::File& f)
     {
-        if (safe == nullptr || fc.getResult() == juce::File())
+        if (safe == nullptr || f == juce::File())
             return;
-        safe->setRecordFolder (fc.getResult());
+        safe->setRecordFolder (f);
+        if (safe->onFolderChanged)
+            safe->onFolderChanged();
         if (safe->report)
-            safe->report (tr (Text::app_status_folder_set, { { "folder", fc.getResult().getFullPathName() } }));
+            safe->report (tr (Text::app_status_folder_set, { { "folder", f.getFullPathName() } }));
     });
 }
 

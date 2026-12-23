@@ -81,7 +81,7 @@ Die Formelsprache ist eine kleine, eigene Ausdruckssprache mit garantiert begren
 - **Keine Schleifen, keine Rekursion, keine freien Funktionsdefinitionen:** Ein Ausdruck besteht aus Zahlen, Eingaben, Operatoren und einer festen Liste eingebauter Funktionen. Dadurch ist der Aufwand pro Sample vorab berechenbar, und weder Nutzer noch MCP-Client können den Audio-Thread ausbremsen.
 - **Grenzen:** Der Prüfer erzwingt eine maximale Größe des Syntaxbaums und eine maximale Verschachtelungstiefe pro Slot.
 - **Funktionsbibliothek:** Mathematik (sin, cos, tanh, exp, pow, mod, min, max, clamp, arcsin und weitere), Hilfsfunktionen (smoothstep, Rampen, Rechteck, Sägezahn) und die Bausteine.
-- **Zustand:** Reine Funktionen von `t` sind einfach. Alles mit Gedächtnis (Integral wie `∫ s1 dt`, Verzögerung, Filter) ist ein eingebauter Operator mit eigenem Zustand pro Stimme. Nutzer definieren keinen eigenen Zustand, Bausteine mit Zustand deklarieren ihn in den Metadaten.
+- **Zustand:** Reine Funktionen von `t` sind einfach. Alles mit Gedächtnis (Integral wie `∫ s1 dt`, Verzögerung, Filter) ist ein eingebauter Operator mit eigenem Zustand pro Stimme. Nutzer definieren keinen eigenen Zustand, ob ein Baustein Zustand hat, liest der Prüfer aus seiner Formel (entschieden 23.12.2026, statt einer Angabe von Hand).
 - **Einheiten:** Jeder Ausdruck liefert eine Zahl. Die Spezifikation legt fest, welche Einheit (Hz, Halbtöne, Sekunden, Beats) jede Rolle erwartet, denn Pitch, Filter und Gate lesen die Zahl unterschiedlich.
 - **Raten an den Kanten:** Wechselt ein Signal von Control-Rate zu Audio-Rate, etwa eine Pitch-Kurve in den Oszillator, wird es interpoliert. Die Regeln stehen in der Spezifikation, sonst entstehen hörbare Stufen.
 - **Versionierung:** Die Sprache bekommt eine Versionsnummer, die im Patch steht. Spätere Änderungen bringen eine Migration für alte Patches mit.
@@ -812,7 +812,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 - Größe des Parameter-Pools
 - Name und Marke: Sine Qua Non ist gewählt, offen bleiben Markenregister, Domains und Plugin-Datenbanken
 - Preismodell und Vertrieb
-- Anzahl und Art der Preset-Bank zum Start
+- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3)
 
 ## Technisches Review: Entscheidungen
 

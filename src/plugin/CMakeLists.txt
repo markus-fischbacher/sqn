@@ -64,7 +64,7 @@ if(NOT SQN_GIT_RESULT EQUAL 0 OR SQN_GIT_COMMIT STREQUAL "")
     set(SQN_GIT_COMMIT "unknown")
 endif()
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp AppUi.cpp)
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp AppUi.cpp)
 # Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists
 # nowhere else; nothing here touches a network.
 set(SQN_DEV_DEFS "")
@@ -123,7 +123,8 @@ target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_
 foreach(lang de en)
     add_test(NAME sqn_ui_tests_${lang} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang})
     # SQN_USER_DIR: the test must never read or write the real user settings and Themes folder.
-    set_tests_properties(sqn_ui_tests_${lang} PROPERTIES ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}")
+    # RESOURCE_LOCK: both languages copy to and read from the one system clipboard.
+    set_tests_properties(sqn_ui_tests_${lang} PROPERTIES RESOURCE_LOCK clipboard ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}")
 endforeach()
 
 # Picture gallery with reference images (tools/gallery/gallery.cpp, part of this executable: `sqn_ui_tests <root> <out> --gallery`):

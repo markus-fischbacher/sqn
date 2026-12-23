@@ -55,6 +55,9 @@ public:
     static juce::File defaultRecordFolder();
     void setRecordFolder (const juce::File&);
     void chooseRecordFolder();
+    // The folder dialog of chooseRecordFolder: it gets the current folder and calls `chosen` with the new one. Tests replace it.
+    std::function<void (const juce::File& current, std::function<void (const juce::File&)> chosen)> pickFolder;
+    std::function<void()> onFolderChanged;  // a new folder was chosen (the settings overlay shows it)
     juce::File lastRecording() const { return lastFile; }
 
     // ---- tempo
@@ -123,6 +126,7 @@ public:
     void setComputerKeys (bool on);
     bool computerKeys() const { return keys.enabled(); }
     int octave() const { return keys.octave(); }
+    juce::String octaveText() const { return octaveLabel.getText(); }  // tests
     void setSustain (bool on);
     bool sustain() const { return sustainBtn.getToggleState(); }
 
@@ -166,6 +170,8 @@ public:
     juce::Rectangle<int> cardBounds() const { return card; }
     bool hasSelector() const { return selector != nullptr; }
     juce::TextButton& closeButton() { return closeBtn; }
+    juce::TextButton& chooseButton() { return chooseBtn; }                 // tests
+    juce::String folderShown() const { return folderLabel.getText(); }  // tests
     void mouseDown (const juce::MouseEvent& e) override { if (! card.contains (e.getPosition()) && onClose) onClose(); }
 
 private:

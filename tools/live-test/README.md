@@ -32,7 +32,7 @@ Run it in an otherwise idle Live. It sets tempo 120 and launch quantization "Non
 | --- | --- |
 | 1.1, 1.2, 11.1 | plugin found under VST3 / Audio Units in Live's browser, loads on a MIDI track |
 | 1.3, 2.1, 11.1 | Init: note C3 recorded (2 bars): not silent, no NaN, peak ≤ −1 dBFS (+0.1 dB margin), no clicks |
-| 2.8 | 6-note chord at velocity 127: peak ≤ −1 dBFS (Init preset only) |
+| 2.8 | 6-note chord at velocity 127: peak ≤ −1 dBFS (Init preset only); Master and K1 at the Init values for the note and chord takes (the racks are saved far down), restored afterwards; a rack without Master gives `manuell` |
 | 5.5 | m1, k1, Master visible in the LOM parameter list |
 | 5.2–5.4 | k1 (else Master) low vs high: level differs by > 1 dB; m1 set and read back |
 | 5.6 | clip envelope on k1: parameter follows while playing, level falls in the recording |

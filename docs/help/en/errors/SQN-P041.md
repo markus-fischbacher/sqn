@@ -5,7 +5,7 @@
 
 ## What happened
 
-`noise()` and `pink()` are sound signals: they need the fast compute rate of Osc and Shaper slots. Pitch, Amp, Filter, Gate, Note-Index and the control formula of a morph node use the slow rate (about 1500 values per second). There the noise would depend on the sample rate.
+`noise()`, `pink()` and the band-limited waves `blsaw`, `blsqr` and `bltri` are sound signals: they need the fast compute rate of Osc and Shaper slots. Pitch, Amp, Filter, Gate, Note-Index and the control formula of a morph node use the slow rate (about 1500 values per second). There the noise would depend on the sample rate, and a band-limited wave as an LFO is of no use.
 
 ## Where
 
@@ -13,7 +13,7 @@ The name is marked in the formula.
 
 ## What to do
 
-Use `randstep(rate)`: random steps, `rate` new values per second, for example `randstep(8)`. Or put the noise into an Osc slot and read it with `s1`.
+Instead of `noise()` and `pink()` use `randstep(rate)`: random steps, `rate` new values per second, for example `randstep(8)`. Instead of `blsaw`, `blsqr` and `bltri` use `saw`, `sqr` and `tri`. Or put the formula into an Osc slot and read it with `s1`.
 
 ## Example
 

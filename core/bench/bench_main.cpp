@@ -669,7 +669,7 @@ void costOps() {
     for (int i = 0; i < sqn::functionCount(); ++i) {
         const auto f = sqn::functionAt(i);
         const std::string n = f.name;  // operators with state have probes of their own below
-        if (n == "integ" || n == "delay" || n == "smooth" || n == "hold" || n == "noise" || n == "pink" || n == "randstep" || n == "logistic" || n == "lorenz" || n == "phasor") continue;
+        if (n == "integ" || n == "delay" || n == "smooth" || n == "hold" || n == "noise" || n == "pink" || n == "randstep" || n == "logistic" || n == "lorenz" || n == "phasor" || n == "blsaw" || n == "blsqr" || n == "bltri") continue;
         ops.push_back({f.name, f.arity, false});
     }
     const double baseA = measureNs(costPatch("b", {{Role::Osc, "ph"}}));
@@ -782,7 +782,14 @@ void costOps() {
                          Rn{"randstep", "randstep(48000)", "randstep(1000)", sqn::Op::Randstep},
                          Rn{"logistic", "logistic(3.9, 48000)", "logistic(3.9, 1000)", sqn::Op::Logistic},
                          Rn{"lorenz", "lorenz(2000)", "lorenz(100)", sqn::Op::Lorenz},
-                         Rn{"phasor", "phasor(t * %s)", "phasor(t * %s)", sqn::Op::Phasor}}) {
+                         Rn{"phasor", "phasor(t * %s)", "phasor(t * %s)", sqn::Op::Phasor},
+                         // Band-limited waves: a steady pitch (large tables) and a phase that jumps every sample.
+                         Rn{"blsaw", "blsaw(t * %s)", nullptr, sqn::Op::BlSaw},
+                         Rn{"blsqr", "blsqr(t * %s, 0.3)", nullptr, sqn::Op::BlSqr},
+                         Rn{"bltri", "bltri(t * %s)", nullptr, sqn::Op::BlTri},
+                         Rn{"blsaw jmp", "blsaw(t * %s * 7.3)", nullptr, sqn::Op::BlSaw},
+                         Rn{"blsqr jmp", "blsqr(t * %s * 7.3, 0.3)", nullptr, sqn::Op::BlSqr},
+                         Rn{"bltri jmp", "bltri(t * %s * 7.3)", nullptr, sqn::Op::BlTri}}) {
         double ns[2] = {0, 0};
         for (int audio = 1; audio >= 0; --audio) {
             const char* pat = audio ? st.audio : st.control;
@@ -1045,6 +1052,11 @@ void costCheck(const Options& o) {
             if (calls == 2) sl.push_back({Role::Shaper, "0.5 * s1 + 0.5 * lorenz(1700)", -1, 1, false});
             cases.push_back({makePatch("lorenz: " + std::to_string(calls) + " call(s) at audio rate", sl)});
         }
+        cases.push_back({makePatch("band-limited waves: 6 calls", {
+            {Role::Osc, "0.2 * blsaw(ph) + 0.2 * blsqr(ph, 0.3) + 0.2 * bltri(ph) + 0.2 * blsaw(frac(2 * ph))"},
+            {Role::Shaper, "0.5 * s1 + 0.2 * blsqr(phasor(110), 0.2) + 0.2 * blsaw(phasor(55))", -1, 1, false}})});
+        cases.push_back({makePatch("band-limited waves in a 4x shaper", {
+            {Role::Osc, "blsaw(ph)"}, {Role::Shaper, "0.5 * s1 + 0.3 * blsqr(phasor(220), 0.3) + 0.2 * blsaw(phasor(331))", -1, 4, false}})});
         cases.push_back({makePatch("noise, pink, randstep, logistic, phasor", {
             {Role::Osc, "0.3 * noise() + pink() + 0.2 * randstep(9000) + 0.1 * logistic(3.9, 7000) + 0.1 * sin1(phasor(freq * 1.41))"},
             {Role::Amp, "clamp(0.5 + lorenz(3) + randstep(8), 0, 1)"}, {Role::Filter, "12 * logistic(3.8, 6) + 12 * lorenz(1)"}})});

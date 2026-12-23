@@ -1,0 +1,32 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 2,
+  "name": "band-limited waves",
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 0,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "12.0 * exp(-t * 20.0)"},
+    {"id": 2, "role": "osc", "formula": "0.3 * blsaw(ph) + 0.3 * blsqr(ph, 0.5 + 0.4 * sin1(t * 0.7)) + 0.3 * bltri(frac(2.0 * ph))", "pitchSource": 1},
+    {"id": 3, "role": "shaper", "formula": "tanh(x + 0.3 * blsaw(phasor(freq * 1.5)) + 0.2 * blsqr(phasor(110.0), 0.2))", "oversample": 2},
+    {"id": 4, "role": "amp", "formula": "gate + (1.0 - gate) * exp(-t_off * 8.0)"}
+  ],
+  "knobs": {},
+  "macros": {},
+  "bindings": []
+}

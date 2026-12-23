@@ -59,6 +59,9 @@ All functions, stateful operators, inputs and constants you can write in a formu
 | [saw](saw.md) | Sawtooth: 0 at 0, rises to +1 just before 0.5, jumps to -1. |
 | [sqr](sqr.md) | Square: +1 while frac(x) is below the width, otherwise -1. |
 | [wrapdist](wrapdist.md) | Wrapped distance from x to c, always from -0.5 to 0.5. |
+| [blsaw](blsaw.md) | Saw without aliasing: like saw, but only with the harmonics that fit. |
+| [blsqr](blsqr.md) | Square and pulse without aliasing, width (0 to 1) is the high part. |
+| [bltri](bltri.md) | Triangle without aliasing, soft and hollow. |
 
 ## Curves
 

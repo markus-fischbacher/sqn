@@ -96,9 +96,9 @@ int main() {
     for (int i = 0; i < kReferenceCatalogSize; ++i) {
         const ReferenceInfo& r = kReferenceCatalog[i];
         if (std::string(r.kind) == "function" || std::string(r.kind) == "stateful") {
-            // noise() and pink() need the fast rate, everything else works in every role.
+            // noise(), pink() and the band-limited waves need the fast rate, everything else works in every role.
             const std::string name = r.name;
-            for (Role role : kAllRoles) CHECK(referenceAllowedInRole(r, role) == (isAudioRate(role) || (name != "noise" && name != "pink")));
+            for (Role role : kAllRoles) CHECK(referenceAllowedInRole(r, role) == (isAudioRate(role) || (name != "noise" && name != "pink" && name != "blsaw" && name != "blsqr" && name != "bltri")));
             continue;
         }
         const std::string n = r.name;

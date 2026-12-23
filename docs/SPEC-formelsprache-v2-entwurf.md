@@ -1,0 +1,349 @@
+# SQN-Formelsprache – Sprachversion 2: neue eingebaute Operatoren
+
+**Status: Entwurf, nicht freigegeben.** Stand 23.12.2026. Ergänzt `SPEC-formelsprache-v1.0.md`. Was dort steht, gilt weiter, wenn hier nichts anderes steht. Es entsteht kein Code, bevor Du freigibst.
+
+Alles mit **(Vorschlag Lx)** ist offen und steht am Ende unter „Offene Fragen“.
+
+## 1. Umfang
+
+Entschieden am 23.12.2026 (`PLAN-phase3.md`, Frage 1): **Rauschen, Lorenz, logistische Abbildung und bandbegrenzte Wellen**. Primzahl-Tabelle und Collatz gehören **nicht** dazu.
+
+Diese vier lassen sich nicht als Baustein-Datei schreiben: Sie brauchen Zufall, ein eigenes Gedächtnis oder lange Summen, und die Sprache hat keine Schleifen.
+
+| Name | Liefert | Bereich | Rollen | Gedächtnis je Stimme |
+| --- | --- | --- | --- | --- |
+| `noise()` | weißes Rauschen (Vorschlag L1) | −1 bis kurz unter 1 | Osc, Shaper | Zähler |
+| `pink()` | rosa Rauschen (Vorschlag L1) | −1 bis 1 | Osc, Shaper | Zähler und Filter |
+| `randstep(rate)` | Zufallsstufen, `rate` neue Werte pro Sekunde (Vorschlag L2) | −1 bis kurz unter 1 | alle | zwei Zahlen |
+| `logistic(r, rate)` | chaotische Stufenfolge | −1 bis 1 | alle | zwei Zahlen |
+| `lorenz(freq)` | chaotische, weiche Schwingung | −1 bis 1 | alle | fünf Zahlen |
+| `blsaw(ph)` | Sägezahn ohne Aliasing | etwa −1,02 bis 1,02 | Osc, Shaper | letzte Phase |
+| `blsqr(ph, breite)` | Rechteck und Puls ohne Aliasing | etwa −1,05 bis 1,05 | Osc, Shaper | letzte Phase |
+| `bltri(ph)` | Dreieck ohne Aliasing | −1 bis 1 | Osc, Shaper | letzte Phase |
+
+„Alle“ heißt auch Note-Index, Steuerformeln von Morph-Knoten und Parameter-Morph. „Osc, Shaper“ sind die Rollen mit Rechenrate „schnell“. In einer langsamen Rolle (rund 1500 Werte pro Sekunde) sind Rauschen und bandbegrenzte Wellen ein Prüferfehler mit neuer ID (nächste freie `SQN-P`-Nummer). Der Fehlertext nennt den Ersatz: `randstep` oder `saw`.
+
+**Warum:** Rauschen mit „einem Wert je Rechenschritt“ hinge in langsamen Rollen an der Samplerate. Und eine bandbegrenzte Welle als LFO bringt nichts.
+
+## 2. Gemeinsame Regeln
+
+### 2.1 Gedächtnis
+
+Alle acht Funktionen sind **Operatoren mit Zustand** wie `integ`: nie vorab ausgerechnet, in `select` laufen beide Zweige, sie zählen zur Grenze von 16 je Slot (`SQN-P026`), und ein Slot mit ihnen schläft nie an einem Morph-Ende.
+
+| Ereignis | Verhalten |
+| --- | --- |
+| Neue Note | Alles beginnt beim Startwert |
+| Legato-Übergang | Läuft weiter, es ist keine neue Note |
+| Mono-Neuanschlag | Beginnt neu |
+| Stimmenklau | Die alte Stimme behält ihren Zustand während der 2 ms, die neue beginnt frisch |
+| Slot aus (Bypass) | Zustand steht und läuft beim Einschalten dort weiter (bestehende Regel 2) |
+| Loslassen, Sustain-Pedal | Keine Wirkung |
+
+Der Speicherblock je Operator ist heute rund 48 Byte groß. Er muss für Lorenz (fünf `double`) und Rosa (Filter, sieben `double`) wachsen, auf etwa 64 bis 80 Byte. Er wird wie heute vorab angelegt. Der Audio-Thread fordert keinen Speicher an.
+
+### 2.2 Seeds: gleicher Patch, gleiche Noten, gleicher Klang
+
+Ein **Seed** ist die Startzahl eines Zufallsgenerators. Gleicher Seed, gleiche Folge. SQN nutzt keinen Zufall aus dem Betriebssystem, keine Uhrzeit und keinen Zähler „wie viele Noten kamen schon“. Sonst klänge ein Bounce anders als das Abspielen.
+
+Die Mischfunktion ist der Schlussteil von SplitMix64 (gemeinfrei veröffentlicht), nur Ganzzahlen ohne Vorzeichen mit 64 Bit, Überlauf zählt modulo 2^64:
+
+```text
+mix(z):  z = z + 0x9E3779B97F4A7C15
+         z = (z XOR (z >> 30)) * 0xBF58476D1CE4E5B9
+         z = (z XOR (z >> 27)) * 0x94D049BB133111EB
+         return z XOR (z >> 31)
+
+seed = mix( mix( mix( mix(slot_id) XOR aufruf_nr ) XOR note ) XOR unison_nr )
+```
+
+| Bestandteil | Bedeutung | Warum |
+| --- | --- | --- |
+| `slot_id` | Feste Slot-Nummer aus dem Patch, nicht die Position. Steuerformel eines Morph-Knotens: 0x100 plus Knotennummer | Verschieben eines Slots ändert den Klang nicht. Zwei Slots rauschen unabhängig |
+| `aufruf_nr` | 0, 1, 2 … für jeden dieser Aufrufe in der Formel, von links nach rechts (ohne `bl…`) | `noise() - noise()` ist damit nicht einfach 0 |
+| `note` | Gespielte Taste beim Start der Stimme (Legato: die erste) | Sonst addieren sich die Noten eines Akkords gleichphasig: drei Noten wären 9,5 dB lauter statt 4,8 dB |
+| `unison_nr` | 0 bis 7 | Sonst wäre Unison nur dasselbe Rauschen, lauter |
+
+Anschlagstärke geht **nicht** ein. **Folge (Vorschlag L3):** Dieselbe Taste klingt bei jedem Anschlag exakt gleich. Gut für Kick-Klick und Tests, bei schnellen Hi-Hats hörst Du die Wiederholung („Maschinengewehr“).
+
+Ein neu eingefügter Aufruf weiter links verschiebt die Nummern dahinter. Willst Du **dasselbe** Rauschen zweimal verwenden, lege es in einen Slot und lies `s1`. Beim Parameter-Morph rechnet der Knoten mit der `slot_id` von Slot A.
+
+### 2.3 Gleichheit auf arm64 und x86
+
+- Nur `+ − × ÷` in `float`/`double` und Ganzzahlen, keine System-Mathefunktionen, `-ffp-contract=off`, kein fast-math (Regeln aus v1).
+- Die Reihenfolge der Rechenschritte in diesem Dokument ist verbindlich. Gleitkommazahlen sind nicht vertauschbar: `(a*b)*c` kann im letzten Bit anders sein als `a*(b*c)`.
+- Block- und Einzelsample-Auswertung rufen dieselbe Funktion auf. Die Blockgröße ändert nichts.
+- Jedes Argument wird zuerst geprüft: NaN oder unendlich wird 0, danach wird auf den erlaubten Bereich begrenzt. Es entsteht nie NaN.
+
+**Samplerate:** Bitgleich ist der Klang bei **gleicher** Samplerate. Zwischen 44,1 und 96 kHz soll er **vergleichbar** klingen (gleiche Lautstärke, gleiche Klangfarbe). Die Zeitschritte sind deshalb immer in Sekunden festgelegt, nie „pro Sample“.
+
+## 3. Rauschen
+
+### 3.1 `noise()`
+
+**Weißes Rauschen** enthält alle Tonhöhen gleich stark. Die Werte liegen gleichverteilt zwischen −1 und 1.
+
+```text
+n     = Zähler der Aufrufe seit Notenstart (ganze Zahl, beginnt bei 0)
+i     = (n * 48000) / sr_slot          (Ganzzahl-Division, sr_slot als ganze Zahl)
+k     = mix(seed + i * 0x9E3779B97F4A7C15) >> 40      (24 Bit)
+wert  = (k - 8388608) / 8388608                        (in float exakt)
+```
+
+Die Werte kommen also von einem festen **Raster mit 48 000 Werten pro Sekunde**, egal wie schnell der Slot rechnet. `sr_slot` ist die Rate nach Oversampling.
+
+**Warum ein Raster:** Ein neuer Wert je Sample verteilt dieselbe Leistung bei 96 kHz auf den doppelten Frequenzbereich. Im Hörbereich wäre es dann rund 3 dB leiser. Mit Raster ist die Abweichung (berechnet, Formel für das Halten eines Werts):
+
+| Rate des Slots | 1 kHz | 10 kHz | 20 kHz |
+| --- | --- | --- | --- |
+| 44,1 kHz | +0,4 dB | +0,4 dB | +0,4 dB |
+| 48 kHz | 0 | 0 | 0 |
+| 96 kHz | 0 dB | −0,5 dB | −2,0 dB |
+| 192 kHz | 0 dB | −0,6 dB | −2,5 dB |
+
+Bei 44,1 kHz wird jeder Rasterwert höchstens einmal benutzt (nachgerechnet für 100 000 Samples), das Rauschen bleibt weiß. **Pegel:** RMS (mittlere Stärke) 0,577, also −4,8 dBFS.
+
+**Testwerte:** `seed = 0`, `i = 0 … 4`, als `k − 8388608`: 6430888, −1148770, −7945123, 7900088, −6604407.
+
+### 3.2 `pink()`
+
+**Rosa Rauschen** wird zu hohen Tönen leiser, um 3 dB je Oktave. Es klingt dadurch gleich laut in jeder Oktave und weicher als weißes.
+
+Verfahren: Das Rasterrauschen aus 3.1 läuft durch ein festes Filter aus sechs einfachen Tiefpässen (Aufbau nach Paul Kellet). Das Filter rechnet **auf dem Raster**, nicht auf der Samplerate: je Sample so viele Schritte, wie der Rasterindex weitergerückt ist (bei 96 kHz oft keiner, bei 44,1 kHz manchmal zwei). Dazwischen wird der Wert gehalten.
+
+```text
+b0 = 0.99886*b0 + w*0.0555179      b3 = 0.86650*b3 + w*0.3104856
+b1 = 0.99332*b1 + w*0.0750759      b4 = 0.55000*b4 + w*0.5329522
+b2 = 0.96900*b2 + w*0.1538520      b5 = -0.7616*b5 - w*0.0168980
+y  = b0+b1+b2+b3+b4+b5+b6 + w*0.5362      danach: b6 = w*0.115926
+wert = clamp(y * 0.1, -1, 1)
+```
+
+Berechnet: Die Kurve weicht bei 48 kHz zwischen 30 Hz und 18 kHz höchstens 0,03 dB von „−3 dB je Oktave“ ab. Ausprobiert mit 480 Millionen Werten: größter Betrag von `y` 9,79, RMS 1,76. Mit dem Faktor 0,1 (Vorschlag L4) liegt die Spitze unter 1 und der RMS bei 0,18 (−15 dBFS), also rund 10 dB unter `noise()`. Alle Filterwerte starten bei 0. Die ersten Millisekunden fehlen dadurch die Tiefen, was bei jeder Note gleich ist.
+
+Die Koeffizienten sind eine fremde Veröffentlichung. Ihre Nutzungsbedingungen sind vor dem Code zu prüfen (Vorschlag L5).
+
+### 3.3 `randstep(rate)`
+
+Ein neuer Zufallswert `rate`-mal pro Sekunde, dazwischen gehalten. Das ist die Zufallsquelle für Pitch, Amp, Filter und Gate.
+
+```text
+Start:  u = 0, j = 0
+je Sample bzw. Tick:  wert = Zufallswert(seed, j)  wie in 3.1 mit j statt i
+                      u = u + rate * dt
+                      solange u >= 1:  u = u - 1,  j = j + 1
+```
+
+`rate` wird auf 0 bis 48 000 begrenzt, in langsamen Rollen auf 0 bis 1000 (Vorschlag L6), damit höchstens ein Schritt je Tick anfällt. `rate = 0` hält den ersten Wert. **Warum ein Zähler statt `floor(t * rate)`:** Drehst Du an `rate`, spränge die Folge sonst wild, weil sich die ganze Vergangenheit mitverschiebt.
+
+## 4. Chaos
+
+**Chaos** heißt: Die Folge ist vollständig berechnet, also immer gleich, aber winzige Unterschiede wachsen schnell. Deshalb reicht „fast gleich“ nicht, jedes Bit muss stimmen. Beide Operatoren rechnen in `double` (`PLAN.md`, Mathe-Review).
+
+### 4.1 `logistic(r, rate)`
+
+Die **logistische Abbildung** berechnet den nächsten Wert aus dem letzten: `x = r * x * (1 − x)`.
+
+| Teil | Festlegung |
+| --- | --- |
+| `r` | auf 3,57 bis 4 begrenzt. Bestimmt, wie wild es ist |
+| `rate` | Schritte pro Sekunde, Grenzen wie bei `randstep` |
+| Startwert | `x = 0.1 + 0.8 * z` mit `z = (mix(seed) >> 11) * 2^-53`, eine Zahl von 0 bis 1 |
+| Schritt | `x = (r * x) * (1.0 - x)`, danach auf 1e-6 bis 1 − 1e-6 begrenzt |
+| Ablauf | wie 3.3: Wert ausgeben, `u` um `rate * dt` erhöhen, je volle 1 ein Schritt |
+| Ausgabe | `2 * x − 1` (Vorschlag L7) |
+
+Begrenzen verhindert, dass die Folge an 0 oder 1 hängen bleibt. Ein fester Startwert 0,5 wäre bei `r = 4` schlecht: Die Folge fällt sofort fast auf 0 und kriecht langsam heraus.
+
+**Nachgerechnet** (je 200 000 Schritte nach 1000 Schritten Vorlauf):
+
+| r | Bereich von x | Mittelwert der Ausgabe | RMS | Muster |
+| --- | --- | --- | --- | --- |
+| 3,57 | 0,34 bis 0,89 | 0,30 | 0,52 | kein exaktes |
+| 3,7 | 0,26 bis 0,93 | 0,34 | 0,53 | kein exaktes |
+| 3,83 | 0,16 bis 0,96 | 0,08 | 0,66 | wiederholt sich alle 3 Schritte |
+| 4,0 | 0 bis 1 | 0,00 | 0,71 | kein exaktes |
+
+Es gibt also „Fenster“ wie bei 3,83, in denen aus Chaos ein Ton wird. Das ist gewollt. Der Mittelwert ungleich 0 (**Gleichanteil**) wird im Klangweg vom DC-Filter entfernt, in Amp- oder Filter-Formeln bleibt er. Die harten Stufen erzeugen Aliasing. Das gehört zu diesem Klang. Weicher wird es mit `smooth(…)`.
+
+**Testwerte** (`r = 3.9`, Start `x = 0.3`), x nach 1, 2, 3 und 10 000 Schritten: 0x1.a353f7ced9168p-1, 0x1.2800ee3c891d6p-1, 0x1.e702a2049f51fp-1, 0x1.c61e10d02edc6p-1.
+
+### 4.2 `lorenz(freq)`
+
+Das **Lorenz-System** sind drei Zahlen `x, y, z`, die sich gegenseitig antreiben. `x` pendelt um zwei Zentren und wechselt unvorhersehbar zwischen ihnen. SQN gibt `x` aus (Vorschlag L8).
+
+| Teil | Festlegung |
+| --- | --- |
+| Gleichungen | `dx = 10*(y − x)`, `dy = x*(28 − z) − y`, `dz = x*y − (8.0/3.0)*z` |
+| Verfahren | Runge-Kutta 4: vier Probe-Schritte je Schritt, dann gemittelt. Fester Schritt `h = 0.02` (Vorschlag L9) |
+| `freq` | ungefähr Schwingungen pro Sekunde, 0 bis 2000, in langsamen Rollen 0 bis 100 (Vorschlag L10) |
+| Tempo | `u = u + 37.5 * freq * dt`, je volle 1 ein Schritt. 37,5 = 0,75 Zeiteinheiten je Schwingung, geteilt durch h |
+| Ausgabe | `clamp((x_alt + (x_neu − x_alt) * u) / 20, −1, 1)`: geradlinig zwischen zwei Schritten |
+| Start | Punkt `P_j` mit `j = mix(seed) mod 64`. `P_j` ist der Zustand nach 1000 + 500·j Schritten ab (1, 1, 1). Die 64 Punkte werden beim Laden berechnet |
+| Sicherung | Wird ein Wert unendlich, NaN oder der Betrag von `x` größer als 1000, beginnt die Folge wieder bei `P_j` |
+
+Ein Runge-Kutta-Schritt, in genau dieser Reihenfolge: `a = d(s)`, `b = d(s + 0.5*h*a)`, `c = d(s + 0.5*h*b)`, `e = d(s + h*c)`, `s_neu = s + h/6*(a + 2*b + 2*c + e)`.
+
+Das Tempo ändert nur, **wie oft** gerechnet wird. Die Folge der Werte ist bei jeder Samplerate dieselbe.
+
+**Nachgerechnet:**
+
+- Stabil: Bis `h = 0.1` blieb die Rechnung begrenzt. Mit `h = 0.02` über 2000 Zeiteinheiten: Betrag von `x` höchstens 19,0, `z` von 2,8 bis 46,7. Mit `h = 0.01` über 200 Millionen Schritte nie über 19,7. Der Teiler 20 passt.
+- Pegel: RMS der Ausgabe 0,40 (−8 dBFS), Mittelwert praktisch 0.
+- Tempo: `z` erreicht 1,33 Höchstwerte je Zeiteinheit, daher der Faktor 0,75.
+- Spektrum von `x` (bei h = 0,01): Oberhalb von etwa dem Sechsfachen von `freq` liegen nur noch −68 dB der Leistung. Bis 2000 Hz ist Aliasing damit kein Thema. Die Geraden zwischen den Schritten (rund 37 Punkte je Schwingung) liegen grob bei −60 dB, das ist geschätzt und beim Code zu messen.
+
+**Testwerte** (`h = 0.02`, Start (1, 1, 1)), x nach 1, 1000 und 10 000 Schritten: 0x1.0c828005149c9p+0, 0x1.7d16f90fdcb22p+2, −0x1.f5db46327d40fp+2.
+
+### 4.3 Chaos und Samplerate
+
+`lorenz` mit festem `freq` durchläuft überall dieselbe Kurve. Ändert sich `r` bei `logistic` während des Spielens (Hüllkurve, Regler), liest jede Samplerate `r` zu minimal anderen Zeitpunkten, und die Folgen laufen nach einigen Dutzend Schritten auseinander. Gleiche Samplerate bleibt bitgleich. Zwischen Sampleraten sind nur Lautstärke und Klangfarbe vergleichbar.
+
+## 5. Bandbegrenzte Wellen
+
+**Aliasing:** Ein Sägezahn hat Obertöne ohne Ende. Was über der halben Samplerate liegt, faltet sich als falscher Ton zurück. **Bandbegrenzt** heißt: Die Welle enthält von vornherein nur Obertöne, die Platz haben. Osc-Slots haben kein Oversampling, deshalb hilft nur das.
+
+Phasenlage wie die naiven Funktionen: `blsaw(ph)` ersetzt `saw(ph)` direkt.
+
+### 5.1 Verfahren (Vorschlag L11)
+
+1. **Frequenz messen.** `d` ist der Kreisabstand zwischen `ph` und dem `ph` vom letzten Sample, `f = Betrag(d) * sr_slot`. Beim ersten Sample gilt der Eingang `freq`. So stimmt es auch bei Pitch-Bend, FM oder `frac(2*ph)`.
+2. **Grenze.** `grenze = min(20000, 0.45 * sr_slot)`, `q = grenze / max(f, 1e-6)`, höchstens 1024. Ist `q` kleiner als 1, ist die Ausgabe 0.
+3. **Tabellen.** Je eine fertige Welle mit N Obertönen, N aus 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512, 640, 768, 1024.
+4. **Überblenden.** `i` ist die größte Stufe mit `N_i ≤ q`, `w = clamp((q − N_i) / (N_(i+1) − N_i), 0, 1)`. Ausgabe = `T_(i−1) + w * (T_i − T_(i−1))`, wobei `T_(−1)` still ist. Bei `q` ab 1024 ist die Ausgabe die letzte Tabelle. Beide Tabellen liegen unter der Grenze, und beim Gleiten springt nichts. Bezahlt wird damit, dass oben eine Stufe Obertöne fehlt.
+5. **Lesen.** 4096 Werte je Tabelle in `float`, geradlinig dazwischen, Stelle `frac(ph)`.
+
+Die Reihen (`n` = Nummer des Obertons, `s(n) = sin(a)/a` mit `a = π·n/(N+1)`):
+
+```text
+blsaw:  (2/π)  * Summe über n = 1..N      von (-1)^(n+1)     * s(n) * sin(2π n ph) / n
+bltri:  (8/π²) * Summe über ungerade n    von (-1)^((n-1)/2) * s(n) * sin(2π n ph) / n²
+blsqr(ph, breite) = blsaw(ph + 0.5 - breite) - blsaw(ph + 0.5) + 2*breite - 1
+```
+
+`s(n)` (Lanczos-Faktor) dämpft die oberen Obertöne, damit an der Sprungstelle kein Überschwinger steht. `breite` wird auf 0 bis 1 begrenzt. `blsqr` hat eine Phasen-Historie, nicht zwei.
+
+Die Tabellen entstehen einmal beim Laden, außerhalb des Audio-Threads, für alle Stimmen gemeinsam (rund 1 MiB für Sägezahn und Dreieck). Dafür braucht es 4096 Sinuswerte in `double` aus eigener Rechnung, die Summen sind dann nur Nachschlagen, Multiplizieren und Addieren. Ein `double`-Sinus fehlt heute in der Mathe-Bibliothek.
+
+### 5.2 Nachgerechnet
+
+Aliasing als Summe aller falschen Töne unter 20 kHz im Verhältnis zum Grundton, 48 kHz, DFT über 4096 Werte:
+
+| Grundton | naives `saw` | PolyBLEP (billige Glättung nur an der Sprungstelle) | Tabellen (hier 2048 Werte) |
+| --- | --- | --- | --- |
+| 434 Hz | −19 dB | −39 dB | −88 dB |
+| 2496 Hz | −11 dB | −32 dB | −109 dB |
+| 9996 Hz | −4 dB | −21 dB | unter −110 dB |
+
+Geprüft wurde nur eine einzelne Tabelle bei fester Tonhöhe, ohne Gleiten und Überblenden.
+
+| Obertöne N | 1 | 2 | 10 | 45 | 200 |
+| --- | --- | --- | --- | --- | --- |
+| Spitze `blsaw` | 0,41 | 0,58 | 0,89 | 0,99 | 1,02 |
+| Spitze Puls, Breite 0,1 | 1,05 | 1,04 | 1,02 | 1,03 | 1,02 |
+
+Zwei Folgen, die Du kennen solltest:
+
+- **Sehr hohe Töne werden leiser** (bei N = 1 rund 4 dB unter dem reinen Grundton).
+- **Der Lanczos-Faktor macht dumpfer:** Bei 45 Obertönen (etwa A4) ist der 22. um 3,6 dB, der 34. um 10 dB leiser als beim idealen Sägezahn. Das kann man hören (Vorschlag L12).
+
+**Testwerte** `blsaw` je Tabelle: N = 1, ph = 0,25: 0,405285 (das ist 4/π²). N = 2, ph = 0,25: 0,526480. N = 8, ph = 0,125: 0,248244. N = 46, ph = 0,25: 0,500144.
+
+## 6. Zusammenspiel
+
+| Thema | Regel | Warum |
+| --- | --- | --- |
+| Oversampling-Automatik | Rauschen, `randstep` und Chaos zählen nicht als Audiosignal. `bl…` zählt wie sein Argument, erhöht den Faktor aber nicht selbst | `tanh(noise())` braucht kein Oversampling: Falsche Töne gehen im Rauschen unter |
+| ADAA | Unverändert: `tanh` und `clamp` im Shaper mit veränderlichem Argument bekommen ADAA | ADAA mittelt benachbarte Samples und macht Rauschen im 1-fachen Slot etwas dumpfer (geschätzt rund 2 dB bei 10 kHz und 48 kHz). Mit `adaa` aus entfällt das |
+| NaN und Unendlich | Argumente wie 2.3, Ausgaben geklemmt oder durch Bauart begrenzt, dazu die bestehende Notbremse | Nie NaN am Ausgang |
+| Pegel | Kein neuer Automatismus, Limiter wie heute | Bekannte Pegel stehen bei jedem Operator |
+| Kurven-Vorschau | Gleicher Code, frischer Zustand, Seed der Beispielnote (Unison 0). `bl…` misst `d` wie im Klang | Die Kurve zeigt, was der erste Anschlag spielt. Lange Zeitachsen bleiben durch die Grenzen für `rate` und `freq` schnell |
+| Konstanten | Zahlen in den Argumenten bekommen Regler nach der bestehenden Regel | Kein Sonderfall |
+| Bausteine | Dürfen die neuen Funktionen nutzen, mit `languageVersion` 2 und `maxFrequencyHz`. Die acht Namen sind reserviert | Ein Baustein `lorenz` wäre nicht mehr möglich, ein `lorenz_wobble` schon |
+
+## 7. Rechenkosten
+
+Die Regel aus v1 gilt: Die Schätzung liegt nie unter der Messung und **hängt nie von Reglerstellungen ab**. Jeder Operator zählt deshalb mit dem schlimmsten Fall.
+
+Gemessen am 23.12.2026 auf dem M3 Pro mit einer Wegwerf-Schleife in C++ (`-O2 -ffp-contract=off`, **nicht** in der Engine):
+
+| Rechenschritt | ns je Schritt | Höchstens je Sample bei 48 kHz | Vorläufiges Gewicht (ns je Stimme und Sample) |
+| --- | --- | --- | --- |
+| Rauschwert | 1,3 | 1 | 2 |
+| Rosa: Wert und Filter | 9,4 | 1 | 14 |
+| Logistik (mit Begrenzen) | 8,2 | 1 | 12 |
+| Lorenz, ein Runge-Kutta-Schritt | 41 | 1,6 bei `freq` 2000 | 100 |
+| `randstep`, `bl…` | nicht gemessen | | 3 bis 10, Schätzwert |
+
+Die Gewichte sind Platzhalter. Verbindlich werden sie erst durch `sqn_bench --cost-ops` in der echten Engine, mit 50 Prozent Zuschlag wie bei den anderen Operatoren mit Zustand. Für langsame Rollen zählt der Wert je Tick.
+
+**Folge:** `lorenz` in einem schnellen Slot ist der teuerste Befehl der Sprache (zum Vergleich: `pow` 9,5). Mit den vorläufigen Gewichten gerechnet bleiben bei einem Aufruf die vollen 32 Stimmen (rechnerisch etwa 40), bei zwei Aufrufen in zwei Slots noch etwa 21. Darunter greift die bestehende Meldung `SQN-P034`.
+
+## 8. Sprachversion 2 im Patch
+
+| Regel | Festlegung | Warum |
+| --- | --- | --- |
+| Wann wird 2 geschrieben? | Nur wenn eine Formel, eine Steuerformel oder eine Baustein-Kopie einen der acht Namen benutzt. Sonst bleibt `"languageVersion": 1` | Alte Patches bleiben Byte für Byte gleich und öffnen weiter in älteren SQN-Versionen |
+| Ältere SQN-Versionen | Melden `SQN-F011`, laden nichts und behalten beim Speichern die ursprünglichen Bytes | Bestehende Regel, `SPEC-patchformat` |
+| `formatVersion` | Steigt dadurch nicht | `languageVersion` sagt schon alles Nötige |
+| Patch mit Version 1 laden | Die neuen Namen sind unbekannt (`SQN-P015`) wie bisher. Erst wenn Du eine Formel mit einem neuen Namen eingibst, wird der Patch Version 2 (Vorschlag L13) | Sonst könnte ein alter Patch mit einem Tippfehler plötzlich anders klingen |
+| Migration | Keine. Kein Text, keine Zahl und kein Rechenschritt bestehender Funktionen ändert sich | **Jeder bestehende Patch klingt bitgleich** |
+
+Die Funktionsdaten (`core/reference/functions.json`) bekommen die acht Einträge. Daraus entstehen wie heute Referenz, Tooltips in Deutsch und Englisch, Editor-Hilfe und MCP-Texte.
+
+## 9. Tests
+
+| Test | Prüft |
+| --- | --- |
+| Referenzwerte | Die Testwerte oben exakt (Bit für Bit), auf arm64 und x86 |
+| Python-Nachbau | Jeder Operator in Python mit hoher Genauigkeit, Vergleich mit C++ |
+| Chaos | Die ersten 10 000 Werte beider Folgen exakt gleich, je auch für die 64 Startpunkte beziehungsweise mehrere `r` |
+| Totalität | Alle Argumente mit 0, ±1e30, ±1e-30, NaN, unendlich: immer endlich, Zustand bleibt endlich |
+| Wiederholbarkeit | Gleicher Patch und gleiche Noten: gleiche Ausgabe bei Blockgröße 1, 128, 2048 und zufällig, Echtzeit gleich Bounce |
+| Seeds | Zwei Aufrufe, zwei Slots, zwei Noten, zwei Unison-Stimmen sind verschieden. Slot verschieben ändert nichts |
+| Stimmen | Legato läuft weiter, Stimmenklau und Bypass wie in 2.1 |
+| Samplerate | 44,1, 48, 96 kHz: Terzband-Pegel innerhalb einer Grenze, die beim Code aus Messungen festgelegt wird |
+| Aliasing | Sinus-Sweep-Maß aus Phase 1 für `bl…`, Ziel −60 dB, auch beim Gleiten |
+| Kosten | Gewichte gemessen, Schätzung nie unter der Messung |
+| Alte Patches | Archiv `v1` bis `v3`, Vorlagen und Werks-Presets: gleiche Render-Hashes, gleiche Bytes beim Speichern. Neuer Archivordner für Patches mit Sprachversion 2 |
+| Echtzeit und Fuzzing | RealtimeSanitizer, Parser- und Patch-Fuzzer mit den neuen Namen |
+
+## 10. Grenzen der Sprache aus dem Science-Pack-Prototyp
+
+PR #127 hat beim Schreiben von Bausteinen Lücken gefunden. Sie sind **nicht** Teil dieses Entwurfs und stehen nur als Fragen unten:
+
+- **Krumme Frequenzverhältnisse** (Glocken): `freq * ratio * t` springt bei Pitch-Bend. `integ(freq * ratio)` springt nicht, wächst aber bis zur Grenze 10 000 (bei 1200 Hz nach gut 8 s erreicht) und wird vorher grob (L14).
+- **Kein Tempo-Eingang:** Für Riser hilft heute `hold(beat, gate)` (L15).
+- **Keine Stereo-Position:** Eine Formel liefert eine Zahl, die Stimme ist mono bis zum Unison-Pan (L16).
+- **Keine Schleifen:** Bleibt so (v1, Grundregel).
+
+## 11. Widersprüche zwischen den Dokumenten
+
+1. `SPEC-formelsprache-v1.0.md` sagt „Bandbegrenzte Wellen kommen später als Baustein“. `PLAN-phase3.md` und `SPEC-bausteine` sagen, sie müssen eingebaute Operatoren sein. Dieser Entwurf folgt dem Zweiten.
+2. `PLAN.md` (Mathe-Review): „Rössler statt Lorenz“ als besserer Modulator. Entschieden für Phase 3 ist Lorenz. Rössler fehlt hier.
+3. `PLAN.md` beschreibt die bandbegrenzte Reihe mit `N = floor(0,45·sr/f)` und Tabellen erst über 64. Hier: Tabellen immer und eine Obergrenze von 20 kHz (L11).
+4. `SPEC-formelsprache-v1.0.md`: „Jede Formel speichert die Sprachversion“. Patch-Format und Code speichern eine Version je Patch. Abschnitt 8 folgt dem Code.
+5. `PLAN.md` führt Lorenz und logistische Abbildung als **Bausteine** auf. Als eingebaute Funktionen belegen sie die Namen; Bausteine darum herum brauchen andere.
+6. `PLAN.md` nennt Aftertouch als Formel-Eingang („Muss in Version 1“). Er fehlt weiter und ist nicht Teil von Paket 2 (L17).
+
+## Offene Fragen
+
+| Nr. | Frage | Möglichkeiten | Empfehlung und Grund |
+| --- | --- | --- | --- |
+| L1 | Wie heißen weißes und rosa Rauschen? | (a) `noise()` und `pink()`; (b) `noise(farbe)` mit 0 = weiß, 1 = rosa; (c) nur `noise()`, rosa später | (a). Kurz und ohne Zahlencode. `PLAN.md` will beide |
+| L2 | Zufall für langsame Rollen? | (a) eigene Funktion `randstep(rate)`; (b) `noise(rate)` mit wahlweisem Argument; (c) gar nicht, nur `hold(noise(), …)` | (a). Jede Funktion hat heute eine feste Argumentzahl. (c) geht in langsamen Rollen nicht |
+| L3 | Soll dieselbe Taste jedes Mal gleich rauschen? | (a) ja; (b) zusätzlich die Songposition beim Anschlag in den Seed; (c) Schalter je Patch | (a). Bounce gleich Abspielen ist sicher. (b) hängt an gerundeten Beat-Werten und am internen Zähler bei Stopp. (c) lässt sich später ergänzen |
+| L4 | Wie laut ist `pink()`? | (a) Faktor 0,1, nie über 1; (b) gleich laut wie `noise()`, Spitzen werden gekappt | (a). Kein Kappen. Lauter machen kannst Du in der Formel |
+| L5 | Woher kommen die Filterwerte für Rosa? | (a) Kellet nach Prüfung der Bedingungen; (b) eigene Werte gleicher Bauart anpassen; (c) Verfahren Voss-McCartney ohne Filter (rund ±1 dB ungenau, etwa zwölf Rauschwerte je Sample) | (a), sonst (b). CLAUDE.md verlangt die Prüfung |
+| L6 | Höchste `rate` in langsamen Rollen? | (a) 1000; (b) 48 000 wie überall | (a). Schneller sieht man dort nicht, kostet aber |
+| L7 | Ausgabe von `logistic`? | (a) −1 bis 1; (b) 0 bis 1 | (a). Wie alle Wellen und wie `lorenz` |
+| L8 | Welche Koordinate liefert `lorenz`? | (a) nur x; (b) zweites Argument für x, y, z; (c) zusätzlich `lorenzz(freq)` | (a). Am brauchbarsten, der Rest ist später reine Ergänzung |
+| L9 | Lorenz-Schrittweite `h`? Später unveränderlich | (a) 0,02; (b) 0,01 (doppelte Kosten, noch glatter) | (a). Stabil, gleicher Pegel, halbe Kosten |
+| L10 | Höchstes `freq` bei `lorenz`? | (a) 2000 Hz; (b) 1000 Hz (rund halbe Kosten im schlimmsten Fall); (c) 8000 Hz | (a). Reicht für raue Texturen; höher klingt es wie Rauschen, dafür gibt es `noise()` |
+| L11 | Verfahren für bandbegrenzte Wellen? | (a) Tabellen mit Frequenzmessung; (b) PolyBLEP; (c) Tabellen mit Frequenz als zweitem Argument | (a). (b) verfehlt das Ziel von −60 dB deutlich. (c) macht Fehler leicht möglich |
+| L12 | Dämpfung der oberen Obertöne? | (a) Lanczos über alle, wie `PLAN.md`; (b) nur das oberste Viertel dämpfen; (c) keine | (b) nach Hörvergleich, weil (a) hörbar dumpfer ist. Ändert die Testwerte |
+| L13 | Alter Patch mit einem der neuen Namen? | (a) bleibt Fehler, bis Du die Formel änderst; (b) klingt nach dem Update | (a). Bestehende Patches ändern sich nie von selbst |
+| L14 | Zusätzlich `phasor(f)`, ein Phasenzähler von 0 bis 1? | (a) in Version 2; (b) später; (c) nicht | (a). Klein, löst Glocken und Drones, gleiche Bauart wie 3.3. Deine Entscheidung, weil es den Umfang erweitert |
+| L15 | Tempo-Eingang `bpm`? | (a) in Version 2; (b) später | (b). Reine Ergänzung ohne Bruch, `hold` und `beat` genügen vorerst |
+| L16 | Pan aus der Formel? | (a) in Version 2; (b) später; (c) nicht | (b). Das ist eine neue Rolle in der Engine, kein Operator |
+| L17 | Aftertouch jetzt mitnehmen? | (a) ja, als Eingang in Version 2; (b) eigener Nachtrag | (b). Hat mit diesen Operatoren nichts zu tun, sollte aber vor M3 entschieden sein |

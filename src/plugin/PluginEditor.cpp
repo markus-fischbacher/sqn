@@ -1238,7 +1238,7 @@ void SqnEditor::applyStartChoice (const sqn::Document& d)
 {
     slots.flush();
     proc.startChoiceDone();
-    showMessage (proc.execute (sqn::makeSetPatch (d)));
+    showMessage (proc.presets().loadSound (d));
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->closeTemplatePicker(); });  // not from inside its own button
 }
 
@@ -1360,7 +1360,10 @@ void SqnEditor::applyPresetChoice (int result)
     {
         const auto& list = sqn::builtinPresets();
         if (result >= 1 && result <= static_cast<int> (list.size()))
-            showMessage (proc.execute (sqn::makeSetPatch (list[static_cast<size_t> (result - 1)].doc)));  // undoable
+        {  // undoable; the master volume stays (V16)
+            const auto* preset = sqn::programPreset (sqn::programOfPreset (sqn::kFactoryKeyPrefix + std::string (list[static_cast<size_t> (result - 1)].id)));
+            showMessage (preset != nullptr ? proc.presets().load (*preset) : proc.presets().initialise());
+        }
     }
 }
 
@@ -1406,7 +1409,7 @@ void SqnEditor::loadPatchFile (const juce::File& f)
         return;
     }
     slots.flush();
-    showMessage (proc.execute (sqn::makeSetPatch (std::move (parsed.doc))));  // undoable, like a preset
+    showMessage (proc.presets().loadFile (std::move (parsed.doc)));  // undoable, like a preset
 }
 
 void SqnEditor::saveFile()

@@ -134,7 +134,8 @@ int Document::slotIndex(SlotId id) const {
 
 bool Document::operator==(const Document& o) const {
     return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && morphs == o.morphs && xy == o.xy &&
-           settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && fxMacroBindings == o.fxMacroBindings && canvas == o.canvas;
+           settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && fxMacroBindings == o.fxMacroBindings && canvas == o.canvas &&
+           version1Formulas == o.version1Formulas;
 }
 
 const CanvasPos* Document::canvasPos(CanvasKind kind, uint32_t id) const {
@@ -257,9 +258,28 @@ std::string effectiveFormula(const Document& d, const SlotDoc& s) {
     return out;
 }
 
+std::vector<std::pair<uint32_t, std::string>> language2Formulas(const Document& d) {
+    std::vector<std::pair<uint32_t, std::string>> out;
+    for (const SlotDoc& s : d.slots)
+        if (usesLanguage2(s.formula)) out.emplace_back(s.id, s.formula);
+    for (size_t i = 0; i < d.morphs.size(); ++i)
+        if (d.morphs[i].present && usesLanguage2(d.morphs[i].control)) out.emplace_back(0x100u + static_cast<uint32_t>(i + 1), d.morphs[i].control);
+    return out;
+}
+
+int languageVersionFor(const Document& d) {
+    if (d.version1Formulas.empty()) return kLanguageVersion;
+    for (const auto& f : language2Formulas(d))
+        if (std::find(d.version1Formulas.begin(), d.version1Formulas.end(), f) == d.version1Formulas.end()) return kLanguageVersion;
+    return 1;
+}
+
+bool usesLanguage2(const Document& d) { return languageVersionFor(d) > 1 && !language2Formulas(d).empty(); }
+
 PatchDef toPatchDef(const Document& d) {
     PatchDef p;
     p.name = d.name;
+    p.languageVersion = languageVersionFor(d);
     for (const SlotDoc& s : d.slots) {
         SlotDef sd;
         sd.role = s.role;
@@ -268,6 +288,7 @@ PatchDef toPatchDef(const Document& d) {
         sd.oversample = s.oversample;
         sd.adaa = s.adaa;
         sd.bypass = s.bypass;
+        sd.id = s.id;
         p.slots.push_back(std::move(sd));
     }
     for (size_t i = 0; i < p.knobs.size(); ++i) p.knobs[i] = d.knobs[i].value;

@@ -31,6 +31,7 @@ CompileOptions optionsFor(Role role, int slotIndex) {
     o.allowPhase = role == Role::Osc;
     o.allowX = role == Role::Shaper;
     o.noteIndex = role == Role::NoteIndex;
+    o.audioRate = isAudioRate(role);
     o.xSource = role == Role::Shaper ? 0 : -1;
     o.morphLage.fill(0);
     o.xyLage = 0;
@@ -95,7 +96,9 @@ int main() {
     for (int i = 0; i < kReferenceCatalogSize; ++i) {
         const ReferenceInfo& r = kReferenceCatalog[i];
         if (std::string(r.kind) == "function" || std::string(r.kind) == "stateful") {
-            for (Role role : kAllRoles) CHECK(referenceAllowedInRole(r, role));
+            // noise() and pink() need the fast rate, everything else works in every role.
+            const std::string name = r.name;
+            for (Role role : kAllRoles) CHECK(referenceAllowedInRole(r, role) == (isAudioRate(role) || (name != "noise" && name != "pink")));
             continue;
         }
         const std::string n = r.name;
@@ -144,7 +147,8 @@ int main() {
         CHECK(completions("cl", 2, Role::Osc, 1, Lang::En).items[0].shortText.rfind("Clamps", 0) == 0);
         const auto k = at("k1");
         CHECK(k.items.size() > 1 && k.items[0].name == "k1" && ! k.items[0].isCall && k.items[0].kind == SyntaxKind::Knob);
-        CHECK(at("pi").items.empty());   // exactly the one constant: nothing to add
+        CHECK(at("tau").items.empty());  // exactly the one constant: nothing to add
+        CHECK(has(at("pi"), "pi") && has(at("pi"), "pink"));
         CHECK(has(at("ta"), "tau") && has(at("ta"), "tan") && has(at("ta"), "tanh"));
     }
     // not in numbers, not for a lone exact name

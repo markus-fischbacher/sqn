@@ -55,13 +55,19 @@ int main() {
     synth.setPatch(compilePatch(padPatch()).patch);
     std::vector<float> l(256), r(256);
     auto all = referencePatches();
+    PatchDef chaos;  // all operators of language version 2, in fast and slow roles
+    chaos.name = "chaos";
+    chaos.slots = {{Role::Pitch, "0.2 * lorenz(3) + 0.1 * randstep(8) + 0.1 * logistic(3.8, 5) + 0.1 * phasor(2)"},
+                   {Role::Osc, "0.2 * noise() + 0.3 * pink() + 0.2 * lorenz(900) + 0.1 * randstep(20000) + 0.1 * logistic(3.9, 9000) + 0.1 * sin1(phasor(freq))", 0},
+                   {Role::Shaper, "tanh(x + noise() * 0.1)"}};
+    all.push_back(chaos);
     PatchDef arp;  // Note-Index with a scale, a stolen voice now and then, the step moves with the beat
     arp.name = "arp";
     arp.slots = {{Role::NoteIndex, "mod(floor(beat * 4), 5) + k1"}, {Role::Amp, "gate + (1 - gate) * exp(-t_off * 20)"}, {Role::Osc, "0.4 * sin1(ph)", -1}};
     arp.scale = 6;
     all.push_back(arp);
     int blocks = 0;
-    for (int round = 0; round < 4; ++round) {
+    for (int round = 0; round < static_cast<int>(all.size()); ++round) {
         exchange.publish(compilePatch(all[static_cast<size_t>(round)]).patch);  // UI thread work: outside the scope
         synth.setVoiceMode(round == 1 ? VoiceMode::Mono : VoiceMode::Poly);
         for (int b = 0; b < 200; ++b, ++blocks) {

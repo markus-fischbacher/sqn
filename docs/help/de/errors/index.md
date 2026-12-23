@@ -45,6 +45,7 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei und Theme-Lader ha
 | [SQN-P038](SQN-P038.md) | Parameter-Morph: nicht die gleiche Form |
 | [SQN-P039](SQN-P039.md) | Steuerformel des Knotens ungültig |
 | [SQN-P040](SQN-P040.md) | Amp fällt nach dem Loslassen nicht ab |
+| [SQN-P041](SQN-P041.md) | Nur bei schneller Rechenrate |
 | [SQN-C001](SQN-C001.md) | Slot nicht gefunden |
 | [SQN-C002](SQN-C002.md) | Position außerhalb |
 | [SQN-C003](SQN-C003.md) | Zu viele Slots |

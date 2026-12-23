@@ -1,7 +1,7 @@
 {
   "_comment": "Single source for all error IDs of the core (formula parser, checker, patch checker). Generated from this file: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (run core/tools/gen_errors.py). IDs are stable forever: never renumber, never reuse. A removed entry moves its id to 'retired'. next_free is the next unused number.",
   "prefix": "SQN-P",
-  "next_free": 41,
+  "next_free": 42,
   "retired": [],
   "errors": [
     {
@@ -363,6 +363,15 @@
       "wo": {"de": "Die Meldung steht in der Statuszeile. Der Patch läuft unverändert weiter. Mit der Schaltfläche „Panik“ in der Kopfzeile verstummt alles sofort.", "en": "The message is shown in the status line. The patch keeps running unchanged. The \"Panic\" button in the header silences everything at once."},
       "tun": {"de": "Multipliziere Amp mit `gate` (hartes Ende beim Loslassen) oder baue eine Ausklingzeit ein, zum Beispiel `gate + (1 - gate) * exp(-t_off * 8)`.", "en": "Multiply Amp by `gate` (a hard end on release) or build in a release time, for example `gate + (1 - gate) * exp(-t_off * 8)`."},
       "example": {"gen": "amp_no_release", "text": {"de": "Amp-Slot mit der Formel `1`", "en": "An Amp slot with the formula `1`"}, "args": []}
+    },
+    {
+      "id": 41, "name": "fast_rate_only", "params": ["name", "replacement"],
+      "title": {"de": "Nur bei schneller Rechenrate", "en": "Fast compute rate only"},
+      "message": {"de": "'{name}' geht nur in Osc- und Shaper-Slots. Nimm hier '{replacement}'", "en": "'{name}' only works in Osc and Shaper slots. Use '{replacement}' here"},
+      "was": {"de": "`noise()` und `pink()` sind Klangsignale: Sie brauchen die schnelle Rechenrate der Osc- und Shaper-Slots. Pitch, Amp, Filter, Gate, Note-Index und die Steuerformel eines Morph-Knotens rechnen langsam (rund 1500 Werte pro Sekunde). Dort würde das Rauschen von der Samplerate abhängen.", "en": "`noise()` and `pink()` are sound signals: they need the fast compute rate of Osc and Shaper slots. Pitch, Amp, Filter, Gate, Note-Index and the control formula of a morph node use the slow rate (about 1500 values per second). There the noise would depend on the sample rate."},
+      "wo": {"de": "Der Name ist in der Formel markiert.", "en": "The name is marked in the formula."},
+      "tun": {"de": "Nimm `randstep(rate)`: Zufallsstufen, `rate` neue Werte pro Sekunde, zum Beispiel `randstep(8)`. Oder lege das Rauschen in einen Osc-Slot und lies ihn mit `s1`.", "en": "Use `randstep(rate)`: random steps, `rate` new values per second, for example `randstep(8)`. Or put the noise into an Osc slot and read it with `s1`."},
+      "example": {"formula": "noise()", "role": "Amp", "args": ["noise", "randstep"]}
     }
   ]
 }

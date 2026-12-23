@@ -83,6 +83,17 @@ All functions, stateful operators, inputs and constants you can write in a formu
 | [delay](delay.md) | Delay: the value of x from sek seconds ago. |
 | [smooth](smooth.md) | Smooths x with the time constant sek (first-order low-pass). |
 | [hold](hold.md) | Sample and hold: takes x when trig rises through 0.5 and holds it. |
+| [phasor](phasor.md) | Its own phase, running from 0 to 1 f times per second, independent of the note. |
+
+## Noise and chaos
+
+| Name | In short |
+|---|---|
+| [noise](noise.md) | White noise: all pitches equally strong. |
+| [pink](pink.md) | Pink noise: quieter towards high pitches, softer than white noise. |
+| [randstep](randstep.md) | Random steps: rate new random values per second, held in between. |
+| [logistic](logistic.md) | Chaotic step sequence (logistic map): r sets how wild it is. |
+| [lorenz](lorenz.md) | Chaotic, smooth oscillation (Lorenz system), about freq oscillations per second. |
 
 ## Inputs: time and beat
 

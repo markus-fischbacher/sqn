@@ -296,7 +296,7 @@ std::vector<PanelGroup> panelGroups(Role role, Lang lang, std::string_view query
 }
 
 Insertion panelInsertion(const ReferenceInfo& r) {
-    if (isCallKind(r)) return {std::string(r.name) + "()", 1};
+    if (isCallKind(r)) return {std::string(r.name) + "()", r.arity == 0 ? 0 : 1};  // noise(): nothing to type inside
     const std::string n = r.name;
     if (n == "k" || n == "m" || n == "s" || n == "morph") return {n + "1", 0};
     return {n, 0};

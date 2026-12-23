@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-F011: Formelsprache ist neuer als SQN
 
-**Meldung:** Die Datei braucht die Formelsprache 2, diese SQN-Version kennt bis 1
+**Meldung:** Die Datei braucht die Formelsprache 3, diese SQN-Version kennt bis 2
 
 ## Was ist passiert
 
@@ -17,6 +17,6 @@ Aktualisiere SQN auf die neueste Version.
 
 ## Beispiel
 
-Die Sprachversion 2
+Die Sprachversion 3
 
 [Alle Fehler](index.md)

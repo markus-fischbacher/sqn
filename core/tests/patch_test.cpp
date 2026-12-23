@@ -511,7 +511,7 @@ void testVersions() {
     expect("newer format", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 4"), "SQN-F010");
     expect("much newer format", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 1e9"), "SQN-F010");
     expect("1.0 is version 1", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 1.0"), "");
-    expect("newer language", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": 2"), "SQN-F011");
+    expect("newer language", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": 3"), "SQN-F011");
     expect("language 0", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": 0"), "SQN-F014");
     expect("language string", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": \"1\""), "SQN-F013");
     {
@@ -548,6 +548,33 @@ void testVersions() {
     CHECK(parsePatch(replace(v0, "\"formatVersion\": 0", "\"formatVersion\": 1"), table).errors[0].code == "SQN-F012");  // v1 files never run it
     // A gap in the chain is an error, not a guess.
     CHECK(parsePatch(replace(v0, "\"formatVersion\": 0", "\"formatVersion\": 0"), std::vector<Migration>{{5, Fake::v0}}).errors[0].code == "SQN-F009");
+}
+
+// A patch of language version 2 with all six new operators, in fast and slow roles and in a control formula.
+Document language2Doc() {
+    Document d;
+    d.name = "noise and chaos";
+    const std::pair<Role, const char*> slots[] = {
+        {Role::Pitch, "0.2 * lorenz(2.0) + 0.1 * randstep(6.0)"},
+        {Role::Osc, "0.4 * sin1(ph + 0.2 * sin1(phasor(freq * 1.41))) + 0.3 * pink() + 0.05 * noise()"},
+        {Role::Osc, "0.3 * logistic(3.83, 800.0) + 0.1 * lorenz(220.0)"},
+        {Role::Shaper, "tanh(x + 0.2 * morph1 + 0.1 * noise() + 0.1 * randstep(9000.0))"},
+        {Role::Amp, "gate + (1.0 - gate) * exp(-t_off * 8.0)"},
+        {Role::Filter, "24.0 + 12.0 * logistic(3.7, 5.0)"},
+    };
+    for (const auto& [role, formula] : slots) {
+        SlotDoc s;
+        s.id = d.nextSlotId++;
+        s.role = role;
+        s.formula = formula;
+        d.slots.push_back(s);
+    }
+    d.slots[1].pitchSource = d.slots[0].id;
+    d.morphs[0].present = true;
+    d.morphs[0].a = {false, d.slots[1].id};
+    d.morphs[0].b = {false, d.slots[2].id};
+    d.morphs[0].control = "0.5 + 0.5 * randstep(3.0)";
+    return d;
 }
 
 // Files in the repository: presets/reference is what the code builds today; the archive is forever.
@@ -628,6 +655,10 @@ int main(int argc, char** argv) {
     if (argc == 2 && !std::strcmp(argv[1], "--write-reference")) return writeReference();
     if (argc == 3 && !std::strcmp(argv[1], "--write-rich")) {  // the feature-complete sample for the archive
         std::ofstream(argv[2], std::ios::binary) << serializePatch(richDoc());
+        return 0;
+    }
+    if (argc == 3 && !std::strcmp(argv[1], "--write-lang2")) {  // the language version 2 sample for the archive
+        std::ofstream(argv[2], std::ios::binary) << serializePatch(language2Doc());
         return 0;
     }
     if (argc == 3 && !std::strcmp(argv[1], "--archive-line")) {  // prints a manifest line for a file

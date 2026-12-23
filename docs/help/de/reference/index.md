@@ -83,6 +83,17 @@ Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in ein
 | [delay](delay.md) | Verzögerung: der Wert von x vor sek Sekunden. |
 | [smooth](smooth.md) | Glättet x mit der Zeitkonstante sek (Tiefpass erster Ordnung). |
 | [hold](hold.md) | Sample-and-Hold: übernimmt x, wenn trig durch 0.5 steigt, und hält es. |
+| [phasor](phasor.md) | Eigene Phase, die f-mal pro Sekunde von 0 bis 1 läuft, unabhängig von der Note. |
+
+## Zufall und Chaos
+
+| Name | Kurz |
+|---|---|
+| [noise](noise.md) | Weißes Rauschen: alle Tonhöhen gleich stark. |
+| [pink](pink.md) | Rosa Rauschen: zu hohen Tönen leiser, weicher als weißes. |
+| [randstep](randstep.md) | Zufallsstufen: rate neue Zufallswerte pro Sekunde, dazwischen gehalten. |
+| [logistic](logistic.md) | Chaotische Stufenfolge (logistische Abbildung): r bestimmt, wie wild sie ist. |
+| [lorenz](lorenz.md) | Chaotische, weiche Schwingung (Lorenz-System), etwa freq Schwingungen pro Sekunde. |
 
 ## Eingänge: Zeit und Takt
 

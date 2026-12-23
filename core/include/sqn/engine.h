@@ -99,6 +99,9 @@ struct SlotDef {
     bool adaa = true;
     // Bypass (mute): the slot keeps its formula but acts as its neutral value (SPEC-formelsprache "Slot aus (Bypass)"). Not run, not counted in the cost.
     bool bypass = false;
+    // The fixed number of the slot in the patch (SlotDoc::id). It seeds noise and chaos, so moving a slot does not change
+    // the sound. 0 = not given: the position (1-based) counts.
+    uint32_t id = 0;
 };
 
 // Morph nodes and the XY pad belong to the patch, not to a slot (SPEC "Morph-Knoten und XY-Pad (1.1.0)"). A node reads
@@ -132,6 +135,7 @@ struct XyDef {
 
 struct PatchDef {
     std::string name;
+    int languageVersion = kLanguageVersion;  // 1: the names of version 2 are unknown (an old patch with such a typo)
     std::vector<SlotDef> slots;  // s1 is the first entry
     std::array<MorphDef, kNumMorphs> morphs{};
     XyDef xy;
@@ -151,6 +155,7 @@ struct PatchDef {
 
 struct CompiledSlot {
     Role role = Role::Osc;
+    uint32_t seedId = 0;  // slot id of the patch (control formula of a morph node: 0x100 + node number 1..4)
     bool audioRate = true;
     int pitchSource = -1;  // Osc slots: Pitch slot index or -1
     int osLog2 = 0;        // oversampling factor 2^osLog2 (Shaper slots), after the automatic choice
@@ -230,6 +235,12 @@ struct Patch {
     // voice i, slot s, stateful operator k use delayCap[s][k] floats at delayMem[i * delayStride + delayOffset[s][k]].
     // Only the first kStateVoices (64) voices of the pool have memory; a patch with delays never uses the others and limits the polyphony to kProductPolyphony.
     std::array<std::array<uint32_t, kMaxStateful>, kNumUnits> delayCap{}, delayOffset{};
+    // The random operators (noise, chaos): where their state sits and the note-independent part of their seed.
+    struct RandomOp {
+        uint8_t unit = 0, index = 0;
+        uint64_t seedBase = 0;
+    };
+    std::vector<RandomOp> randomOps;
     uint32_t delayStride = 0;  // floats per voice, 0 = patch has no delay
     std::vector<float> delayMem;
 };

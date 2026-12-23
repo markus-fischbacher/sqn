@@ -44,13 +44,13 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 ### 1. Specs (Deutsch, Du gibst frei)
 
-- **Inhalt:** `SPEC-bausteine-v0.1.md` (freigegeben 23.12.2026), dazu `SPEC-wuerfel-v0.1.md`, `SPEC-presetverwaltung-v0.1.md` (auch: Tooltip und Kategorie für ganze Klänge in der Bibliothek) und `SPEC-formelsprache-v2-entwurf.md`. In den drei letzten sind alle offenen Fragen entschieden (Maxx, 23.12.2026), die Freigabe als Ganzes steht aus. Patch-Format 4 und die neuen Felder des Würfels kommen nach der Freigabe in `SPEC-patchformat`.
+- **Inhalt:** `SPEC-bausteine-v0.1.md` (freigegeben 23.12.2026), dazu `SPEC-wuerfel-v0.1.md`, `SPEC-presetverwaltung-v0.1.md` (auch: Tooltip und Kategorie für ganze Klänge in der Bibliothek) und `SPEC-formelsprache-v2.0.md`. Alle vier sind freigegeben (Maxx, 23.12.2026). Patch-Format 4 und die neuen Felder des Würfels kommen als Nächstes in `SPEC-patchformat`.
 - **Ergebnis:** Freigegebene Specs.
 - **Test:** Kein Code. Jede Beispieldatei wird in Paket 3 zum Testfall.
 
 ### 2. Neue Operatoren der Sprache (Umfang entschieden: Frage 1)
 
-- **Inhalt:** Was sich nicht als Formel schreiben lässt: Rauschen, Chaos (Lorenz, logistische Abbildung), bandbegrenzte Wellen, dazu der Phasenzähler `phasor(f)` (L14, 23.12.2026). Primzahl-Tabelle und Collatz kommen später. Code erst nach Freigabe der Spec Sprachversion 2. Rechenregeln aus dem Mathe-Review gelten schon.
+- **Inhalt:** Was sich nicht als Formel schreiben lässt: Rauschen, Chaos (Lorenz, logistische Abbildung), bandbegrenzte Wellen, dazu der Phasenzähler `phasor(f)` (L14, 23.12.2026). Primzahl-Tabelle und Collatz kommen später. Spec: `SPEC-formelsprache-v2.0.md` (freigegeben 23.12.2026). Rechenregeln aus dem Mathe-Review gelten schon.
 - **Ergebnis:** Neue eingebaute Funktionen mit Referenzseite.
 - **Test:** Vergleich mit Python in hoher Genauigkeit. Chaos: erste 10 000 Werte immer gleich. Klang bei 44,1 und 96 kHz vergleichbar. Kostenregel zählt die neuen Operatoren mit.
 

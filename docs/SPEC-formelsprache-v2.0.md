@@ -1,6 +1,6 @@
 # SQN-Formelsprache – Sprachversion 2: neue eingebaute Operatoren
 
-**Status: Entwurf, noch nicht als Ganzes freigegeben; alle offenen Fragen entschieden (Maxx, 23.12.2026).** Stand 23.12.2026. Ergänzt `SPEC-formelsprache-v1.0.md`. Was dort steht, gilt weiter, wenn hier nichts anderes steht. Es entsteht kein Code, bevor Du freigibst.
+**Status: Freigegeben von Maxx am 23.12.2026.** Stand 23.12.2026. Ergänzt `SPEC-formelsprache-v1.0.md`. Was dort steht, gilt weiter, wenn hier nichts anderes steht. Code entsteht erst nach dem Gate von Phase 2.
 
 Was mit **(entschieden Lx)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage, Möglichkeiten und Grund stehen am Ende unter „Entscheidungen“.
 
@@ -417,10 +417,10 @@ PR #127 hat beim Schreiben von Bausteinen Lücken gefunden. So ist darüber ents
 
 ## 12. Widersprüche zwischen den Dokumenten
 
-1. **Offen:** `SPEC-formelsprache-v1.0.md` sagt „Bandbegrenzte Wellen kommen später als Baustein“. `PLAN-phase3.md` und `SPEC-bausteine` sagen, sie müssen eingebaute Operatoren sein. Dieser Entwurf folgt dem Zweiten. Der Satz in v1.0 wird erst angepasst, wenn diese Spec freigegeben ist.
+1. **Erledigt (23.12.2026):** `SPEC-formelsprache-v1.0.md` sagte „Bandbegrenzte Wellen kommen später als Baustein“. `PLAN-phase3.md` und `SPEC-bausteine` sagen, sie müssen eingebaute Operatoren sein. Diese Spec folgt dem Zweiten, der Satz in v1.0 ist angepasst.
 2. **Geklärt:** `PLAN.md` (Mathe-Review) nennt „Rössler statt Lorenz“. Für Phase 3 ist Lorenz entschieden. Rössler fehlt hier. In `PLAN.md` vermerkt.
 3. **Geklärt (L11, L12):** `PLAN.md` beschreibt die bandbegrenzte Reihe mit `N = floor(0,45·sr/f)`, Tabellen erst über 64 und Lanczos über alle Obertöne. Hier: Tabellen immer, Obergrenze 20 kHz, Dämpfung nur oben. In `PLAN.md` vermerkt.
-4. **Offen:** `SPEC-formelsprache-v1.0.md` sagt „Jede Formel speichert die Sprachversion“. Patch-Format und Code speichern eine Version je Patch. Abschnitt 9 folgt dem Code.
+4. **Erledigt (23.12.2026):** `SPEC-formelsprache-v1.0.md` sagte „Jede Formel speichert die Sprachversion“. Patch-Format und Code speichern eine Version je Patch. Abschnitt 9 folgt dem Code, der Satz in v1.0 ist angepasst.
 5. **Folge aus der Entscheidung zu Frage 1:** `PLAN.md` führt Lorenz und logistische Abbildung als **Bausteine** auf. Als eingebaute Funktionen belegen sie die Namen; Bausteine darum herum brauchen andere.
 6. **Teils geklärt (L17):** `PLAN.md` nennt Aftertouch als Formel-Eingang („Muss in Version 1“). Er bekommt einen eigenen Nachtrag und ist nicht Teil von Paket 2. Dieser Nachtrag sollte vor M3 entschieden sein.
 

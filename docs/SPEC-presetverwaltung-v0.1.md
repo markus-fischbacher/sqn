@@ -1,6 +1,6 @@
 # Spezifikation Preset-Verwaltung v0.1
 
-**Status: Entwurf, noch nicht als Ganzes freigegeben; alle offenen Fragen entschieden (Maxx, 23.12.2026).** Dokument-Version 0.1, 23.12.2026. Gilt für Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows ist zurückgestellt (19.12.2026). Vor der Freigabe und vor bestandenem Phase-2-Gate entsteht kein Code.
+**Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Gilt für Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows ist zurückgestellt (19.12.2026). Vor bestandenem Phase-2-Gate entsteht kein Code.
 
 Was mit **(entschieden Vx)** oder **(entschieden K1)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage, Möglichkeiten und Grund stehen am Ende unter „Entscheidungen“. Alles andere folgt aus `PLAN.md`, `PLAN-phase3.md`, den Entscheidungen vom 23.12.2026 oder freigegebenen Specs. Angaben zum Code sind mit Datei und Zeile belegt (Stand des Zweigs `docs/phase3-draft`; JUCE 9.0.7). Was eine DAW tut, lässt sich daraus nicht ablesen: Solche Aussagen heißen **Annahme** und haben einen Handtest in Abschnitt 13.
 
@@ -209,14 +209,14 @@ Diese Regel steht nur hier. Die Würfel-Spec verweist darauf.
 
 **Reihenfolge:** Das ist Arbeit im Kern, mit eigenem Test, und kommt **vor** der Würfel-Oberfläche und dem Preset-Browser (`PLAN-phase3.md`, Paket 7a).
 
-**Noch nicht festgelegt:** ob Noten, die nur noch das Sustain-Pedal hält (Taste schon losgelassen), neu starten oder nur ausblenden.
+**Sustain-Pedal (entschieden, Maxx, 23.12.2026):** Noten, die nur noch das Pedal hält (Taste schon losgelassen), starten ebenfalls mit dem neuen Patch neu und bleiben gehalten, bis das Pedal hochgeht. **Warum:** Auch sonst gilt eine Note mit Pedal als gehalten (`gate` bleibt 1, Formelsprache).
 
 **Automation der DAW:**
 
 - Laden eines Presets schreibt jeden geänderten Host-Parameter als Geste (begin, Wert, end; `PluginProcessor.cpp`, `syncHostFromDocument`). **Annahme:** Steht die Spur auf Schreiben (Latch, Touch), zeichnet die DAW diese Werte auf (Test H6). Die Hilfe sagt das.
 - Vorhandene Automation gewinnt, sobald sie den Wert das nächste Mal bewegt. Bis dahin gilt der Wert des Presets (`pollHostParams` reagiert nur auf Änderungen des Host-Werts).
 - Die Parameter-IDs bleiben, die Namen folgen dem Preset. Automation auf `k3` steuert nach dem Wechsel also etwas anderes. Stabil gemeint sind nur die Macros. Ein Macro, das einen Regler bindet, gewinnt wie heute.
-- Ein Preset bringt **alle** Einstellungen mit, auch Master, Tonart und Stimmung A4. **(entschieden V16)** Master (`master_gain_db`) bleibt beim Preset-Wechsel stehen, alles andere kommt aus dem Preset. Bei „Patch-Datei laden“ und Projekt-Laden bleibt alles wie heute.
+- Ein Preset bringt **alle** Einstellungen mit, auch Master, Tonart und Stimmung A4. **(entschieden V16)** Master (`master_gain_db`) bleibt beim Preset-Wechsel stehen, alles andere kommt aus dem Preset. Das gilt genauso für A/B, „Zurück zum Original“, Initialisieren und den Würfel-Verlauf (entschieden, Maxx, 23.12.2026). **Warum:** Sonst wirkt beim Vergleichen eine Seite nur deshalb besser, weil sie lauter ist. Nur „Patch-Datei laden“ und Projekt-Laden bringen den eigenen Wert mit, wie heute.
 
 ## 10. Die Preset-Auswahl der DAW
 
@@ -306,8 +306,8 @@ Neuer Bereich `SQN-R`, Zahlen ab 6000 (`SQN-B` belegt 4000, `SQN-D` des Würfels
 6. **Preset-Checkliste:** `PLAN.md` will Aftertouch ausprobiert haben. Die Sprache hat keinen Aftertouch-Eingang.
 7. **Vor der Bank zu klären** (`PLAN-phase3`, Widerspruch 7): „Phase pro Note zurücksetzen“ und die Qualitätsstufen fehlen als Einstellung. Beides ist nicht Teil dieser Spec.
 8. **Status der Oberflächen-Spec:** Ihr Kopf sagt „Entwurf“, einzelne Abschnitte sind freigegeben.
-9. **Offen:** `SPEC-formelsprache-v1.0.md` sagt, laufende Stimmen behalten beim Patch-Tausch den alten Stand. Für den Wechsel ganzer Patches gilt jetzt K1.
-10. **Offen:** V16 lässt den Master „beim Preset-Wechsel“ stehen. Ob das auch für A/B, „Zurück zum Original“, Initialisieren und den Würfel-Verlauf gilt, ist nicht festgelegt. Nach dem Grund von V16 (Abhörlautstärke gehört nicht zum Klang) läge ein Ja nahe.
+9. **Erledigt (23.12.2026):** `SPEC-formelsprache-v1.0.md` sagt, laufende Stimmen behalten beim Patch-Tausch den alten Stand. Dort steht jetzt ein Hinweis: Ab Phase 3 gilt für den Wechsel ganzer Patches K1.
+10. **Erledigt (Maxx, 23.12.2026):** V16 nannte nur den „Preset-Wechsel“. Der Master bleibt auch bei A/B, „Zurück zum Original“, Initialisieren und im Würfel-Verlauf stehen (Abschnitt 9).
 
 ## Entscheidungen (Maxx, 23.12.2026)
 

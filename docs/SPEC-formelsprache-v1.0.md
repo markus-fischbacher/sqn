@@ -261,7 +261,7 @@ Jede Funktion ist total: Sie liefert für jede Eingabe eine endliche Zahl (Regel
 | `smoothstep(a, b, x)` | Bei `a == b` eine harte Stufe bei `a`, bei `b < a` die fallende Kurve (Divisionsregel) | Nie ein Fehler oder NaN, und beide Richtungen sind brauchbar |
 | `mtof`, `ftom` | A4 ist eine Einstellung des Plugins (Name „Stimmton A4“), Standard 440 Hz, keine Eingabe der Formel | Ein Stimmton gilt für das ganze Instrument, nicht für eine einzelne Formel |
 
-`tri`, `saw` und `sqr` sind einfache (naive) Kurven und nicht bandbegrenzt. Bandbegrenzte Wellen kommen später als Baustein.
+`tri`, `saw` und `sqr` sind einfache (naive) Kurven und nicht bandbegrenzt. Bandbegrenzte Wellen kommen als eingebaute Funktionen mit Sprachversion 2 (`SPEC-formelsprache-v2.0.md`, 23.12.2026).
 
 ### Verkettung und Raten
 
@@ -372,7 +372,7 @@ Für jede Formel sieht eine Stimme, die das Pedal hält, **genau so aus wie eine
 11. **CC 120 „Alles Klingende aus“:** Alle Stimmen werden mit 2 ms Ausblendung abgelöst (wie beim Stimmenklau), Pedal oben. **Grund:** Das ist der „Panik“-Befehl, er soll sofort schweigen, ohne zu knacken.
 12. **CC 121 „Controller zurücksetzen“:** Pedal oben (also Regel 3: pedalgehaltene Stimmen werden losgelassen), `modwheel` auf 0 (wird weich geglättet, springt nicht), Pitch-Bend auf 0 (ebenfalls schon geglättet). Gehaltene Tasten bleiben gehalten. Das steht so im Plan („Alle-Noten-aus und Controller-Reset“) und hängt eng mit dem Pedal zusammen.
 13. **Transport Stopp und Start:** keine Wirkung auf Pedal und Rad. Hosts schicken bei Bedarf selbst CC 123 und CC 64 mit Wert 0 (siehe Regel 10). Ohne diese Nachricht bleibt das Pedal, wo es ist: Der Zustand gehört zum Spielen, nicht zur Zeitleiste.
-14. **Patch-Tausch und Moduswechsel:** Der Pedalzustand bleibt. Beim Patch-Tausch behalten laufende Stimmen ihren alten Patch bis zum Ende (Regel aus „Block-Unabhängigkeit und Patch-Tausch“), also auch pedalgehaltene. Beim Moduswechsel wird der Tastenstapel geleert (alte Regel) und pedalgehaltene **Stimmen** bleiben gehalten, bis das Pedal oben ist; pedalgehaltene Tasten im Stapel entfallen mit dem Stapel, ihre Stimmen werden dabei behandelt wie „von ihrer eigenen Taste losgelassen“ und bleiben deshalb vom Pedal gehalten, falls es unten ist.
+14. **Patch-Tausch und Moduswechsel:** Der Pedalzustand bleibt. *(Ab Phase 3 gilt für den Wechsel ganzer Patches stattdessen `SPEC-presetverwaltung-v0.1.md`, 9.1, entschieden 23.12.2026.)* Beim Patch-Tausch behalten laufende Stimmen ihren alten Patch bis zum Ende (Regel aus „Block-Unabhängigkeit und Patch-Tausch“), also auch pedalgehaltene. Beim Moduswechsel wird der Tastenstapel geleert (alte Regel) und pedalgehaltene **Stimmen** bleiben gehalten, bis das Pedal oben ist; pedalgehaltene Tasten im Stapel entfallen mit dem Stapel, ihre Stimmen werden dabei behandelt wie „von ihrer eigenen Taste losgelassen“ und bleiben deshalb vom Pedal gehalten, falls es unten ist.
 15. **Polyphonie-Grenze und Kosten:** Pedalgehaltene Stimmen sind ganz normale klingende Stimmen und zählen zur Grenze (Stimmenzahl 1 bis 32) und zu den Kosten. Die Stimmenzahl hängt nie vom Pedal ab. Ein Patch mit sehr langem Release und gedrücktem Pedal belegt die Stimmen so lange, bis das Pedal oben ist oder sie verdrängt werden (Regel 6).
 
 #### Zeitliche Genauigkeit und Block-Unabhängigkeit
@@ -667,7 +667,7 @@ Jede getippte Konstante bekommt eine feste Kennung im Patch und wird einem freie
 
 ### Version im Patch
 
-Jede Formel speichert die Sprachversion (zunächst 1). Eine neue Version bringt eine Migration und Tests mit alten Patches.
+Jeder Patch speichert eine Sprachversion für alle seine Formeln (zunächst 1). Eine neue Version bringt eine Migration und Tests mit alten Patches.
 
 ## Rechenregeln und die 15 Stolpersteine
 

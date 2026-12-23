@@ -1,6 +1,6 @@
 # SQN – Plan für Phase 3 „Content und Würfel“
 
-**Status: Entwurf, noch nicht als Ganzes freigegeben.** Die offenen Fragen hat Maxx am 23.12.2026 entschieden (siehe „Entscheidungen“).
+**Status: Freigegeben von Maxx am 23.12.2026.** Die offenen Fragen hat Maxx am 23.12.2026 entschieden (siehe „Entscheidungen“).
 **Phase 3 beginnt erst, wenn das Gate von Phase 2 bestanden ist.** Stand heute ist dort Paket 14 (Abschluss) offen.
 
 Dieser Plan konkretisiert Phase 3 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Was zur Wahl stand, steht in „Entscheidungen vom 23.12.2026“. Gilt nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
@@ -43,7 +43,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 ### 1. Specs (Deutsch, Du gibst frei)
 
-- **Inhalt:** `SPEC-bausteine-v0.1.md` (entschieden, Freigabe des Ganzen fehlt). Neu: kurze Spec Würfel und Spec Preset-Verwaltung (auch: Tooltip und Kategorie für ganze Klänge in der Bibliothek). Patch-Format 4.
+- **Inhalt:** `SPEC-bausteine-v0.1.md` (freigegeben 23.12.2026). Neu: kurze Spec Würfel und Spec Preset-Verwaltung (auch: Tooltip und Kategorie für ganze Klänge in der Bibliothek). Patch-Format 4.
 - **Ergebnis:** Freigegebene Specs.
 - **Test:** Kein Code. Jede Beispieldatei wird in Paket 3 zum Testfall.
 

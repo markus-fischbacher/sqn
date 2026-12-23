@@ -178,7 +178,8 @@ TextEdit applyCompletion(std::string_view text, const CompletionList& list, cons
     const bool bracketFollows = e < text.size() && text[e] == '(';
     if (c.isCall && !bracketFollows) {
         out.text += "()";
-        out.caret = out.text.size() - 1;
+        const ReferenceInfo* ref = findReference(c.name.c_str());
+        out.caret = out.text.size() - (ref && ref->arity == 0 ? 0 : 1);  // noise(): nothing to type inside
     }
     out.text += std::string(text.substr(e));
     return out;

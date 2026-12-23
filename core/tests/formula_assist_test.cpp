@@ -149,6 +149,12 @@ int main() {
         CHECK(k.items.size() > 1 && k.items[0].name == "k1" && ! k.items[0].isCall && k.items[0].kind == SyntaxKind::Knob);
         CHECK(at("tau").items.empty());  // exactly the one constant: nothing to add
         CHECK(has(at("pi"), "pi") && has(at("pi"), "pink"));
+        const CompletionList noi = at("noi");  // a function without arguments: the cursor lands behind the brackets
+        CHECK(noi.items.size() == 1);
+        if (noi.items.size() == 1) {
+            const TextEdit e = applyCompletion("noi", noi, noi.items[0]);
+            CHECK(e.text == "noise()" && e.caret == 7);
+        }
         CHECK(has(at("ta"), "tau") && has(at("ta"), "tan") && has(at("ta"), "tanh"));
     }
     // not in numbers, not for a lone exact name

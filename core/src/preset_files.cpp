@@ -9,6 +9,12 @@
 #include <mutex>
 #include <system_error>
 
+#if defined(_WIN32)
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace sqn {
 
 namespace fs = std::filesystem;
@@ -31,7 +37,8 @@ fs::path hiddenBeside(const fs::path& file) {
     return file.parent_path() / (".sqn-" + std::to_string(stamp) + "-" + std::to_string(counter++) + ".tmp");
 }
 
-// All of `bytes` into a new hidden file beside `target`; on any failure (disk full, no rights) nothing stays behind.
+// All of `bytes` into a new hidden file beside `target`, on the disk before it returns (the caller removes the old file
+// right after); on any failure (disk full, no rights, a sync that fails) nothing stays behind.
 std::optional<fs::path> writeTemp(const fs::path& target, const std::string& bytes) {
     const fs::path temp = hiddenBeside(target);
 #if defined(_WIN32)
@@ -42,6 +49,11 @@ std::optional<fs::path> writeTemp(const fs::path& target, const std::string& byt
     if (f == nullptr) return std::nullopt;
     bool ok = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
     ok = std::fflush(f) == 0 && ok;
+#if defined(_WIN32)
+    ok = ok && _commit(_fileno(f)) == 0;
+#else
+    ok = ok && fsync(fileno(f)) == 0;
+#endif
     ok = std::fclose(f) == 0 && ok;
     std::error_code ec;
     if (ok && fs::file_size(temp, ec) == bytes.size() && !ec) return temp;

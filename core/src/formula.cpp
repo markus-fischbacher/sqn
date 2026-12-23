@@ -1,5 +1,6 @@
 #include "sqn/formula.h"
 
+#include <algorithm>
 #include <bit>
 #include <cctype>
 #include <charconv>
@@ -11,6 +12,7 @@
 
 #include "sqn/ops.h"
 #include "sqn/index.h"
+#include "sqn/waves.h"
 
 namespace sqn {
 namespace {
@@ -169,6 +171,7 @@ constexpr FunctionInfo kFunctions[] = {
     {"integ", Op::Integ, 1}, {"delay", Op::Delay, 2}, {"smooth", Op::Smooth, 2}, {"hold", Op::Hold, 2},
     {"noise", Op::Noise, 0, 2}, {"pink", Op::Pink, 0, 2}, {"randstep", Op::Randstep, 1, 2}, {"logistic", Op::Logistic, 2, 2},
     {"lorenz", Op::Lorenz, 1, 2}, {"phasor", Op::Phasor, 1, 2},
+    {"blsaw", Op::BlSaw, 1, 2},  {"blsqr", Op::BlSqr, 2, 2},    {"bltri", Op::BlTri, 1, 2},
     // `ramp` was removed from the language (SPEC 1.0.1); the name stays unknown (SQN-P015 / SQN-P014).
 };
 
@@ -340,6 +343,8 @@ private:
         const std::string_view name = t.text;
         if (const FunctionInfo* f = findFunction(name); f && f->version <= opt_.languageVersion) {
             if (!opt_.audioRate && (f->op == Op::Noise || f->op == Op::Pink)) fail(t, ErrorId::FastRateOnly, {f->name, "randstep"});
+            if (!opt_.audioRate && isBandLimited(f->op))  // the naive wave of the same shape
+                fail(t, ErrorId::FastRateOnly, {f->name, f->op == Op::BlSaw ? "saw" : (f->op == Op::BlSqr ? "sqr" : "tri")});
             const int call = isRandom(f->op) ? numRandom_++ : 0;  // before the arguments: left to right in the text
             if (peek().kind != Tok::LParen) fail(t, ErrorId::FunctionNeedsBrackets, {f->name});
             NestGuard g(*this, t);
@@ -537,15 +542,21 @@ private:
         if (n.kind == NodeKind::Num) {
             constOperandIndex(n.value, true);
         } else if (n.kind == NodeKind::Var) {
-            bool found = false;
-            for (uint8_t id : p_.inputIds) found = found || id == n.input;
-            if (!found) p_.inputIds.push_back(static_cast<uint8_t>(n.input));
+            addInput(n.input);
         } else if (n.numKids > 0) {
             const bool smallPow = n.op == Op::Pow && isSmallPower(nodes_[uz(n.kids[1])]);
             collect(n.kids[0]);
             for (int k = 1; k < n.numKids; ++k)
                 if (!(smallPow && k == 1)) collect(n.kids[k]);
         }
+        // The band-limited waves read `freq` besides their arguments (frequency of the first sample).
+        if (n.kind == NodeKind::Apply && isBandLimited(n.op)) addInput(kInFreq);
+    }
+
+    void addInput(int input) {
+        for (uint8_t id : p_.inputIds)
+            if (id == input) return;
+        p_.inputIds.push_back(static_cast<uint8_t>(input));
     }
 
     int constOperandIndex(float v, bool create) {
@@ -642,6 +653,7 @@ private:
             p_.stateful.push_back(n.op);
             p_.randomCall.push_back(static_cast<uint8_t>(n.call));
         }
+        if (isBandLimited(n.op)) ops[n.numKids] = inputOperandIndex(kInFreq);
         for (int k = 0; k < n.numKids; ++k) release(ops[k]);
         const int d = alloc(n.pos);
         setVarying(d, vary);
@@ -706,6 +718,9 @@ CompileResult compileFormula(std::string_view source, const CompileOptions& opti
         fold(nodes, root);
         CodeGen gen(nodes, result.program, options.adaa);
         gen.run(root);
+        // Built here, on the thread that compiles, so the audio thread only ever reads them.
+        if (std::any_of(result.program.stateful.begin(), result.program.stateful.end(), isBandLimited))
+            result.program.waves = &waves::tables();
         result.ok = true;
     } catch (const CompileError& e) {
         result.ok = false;
@@ -778,16 +793,19 @@ const char* opName(Op op) {
         case Op::Logistic: return "logistic";
         case Op::Lorenz: return "lorenz";
         case Op::Phasor: return "phasor";
+        case Op::BlSaw: return "blsaw";
+        case Op::BlSqr: return "blsqr";
+        case Op::BlTri: return "bltri";
     }
     return "?";
 }
 
 int opArity(Op op) {
     switch (op) {
-        case Op::Clamp: case Op::Select: case Op::ClampAdaa: case Op::Smoothstep: return 3;
+        case Op::Clamp: case Op::Select: case Op::ClampAdaa: case Op::Smoothstep: case Op::BlSqr: return 3;
         case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Pow: case Op::Mod: case Op::Lt:
         case Op::Le: case Op::Gt: case Op::Ge: case Op::Eq: case Op::Ne: case Op::Min: case Op::Max:
-        case Op::Sqr: case Op::Wrapdist: case Op::Gauss: case Op::Delay: case Op::Smooth: case Op::Hold: case Op::Logistic: return 2;
+        case Op::Sqr: case Op::Wrapdist: case Op::Gauss: case Op::Delay: case Op::Smooth: case Op::Hold: case Op::Logistic: case Op::BlSaw: case Op::BlTri: return 2;
         case Op::Noise: case Op::Pink: return 0;
         default: return 1;
     }

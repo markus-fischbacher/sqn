@@ -577,6 +577,28 @@ Document language2Doc() {
     return d;
 }
 
+// The band-limited waves of language version 2 (the second sample of that archive folder).
+Document wavesDoc() {
+    Document d;
+    d.name = "band-limited waves";
+    const std::pair<Role, const char*> slots[] = {
+        {Role::Pitch, "12.0 * exp(-t * 20.0)"},
+        {Role::Osc, "0.3 * blsaw(ph) + 0.3 * blsqr(ph, 0.5 + 0.4 * sin1(t * 0.7)) + 0.3 * bltri(frac(2.0 * ph))"},
+        {Role::Shaper, "tanh(x + 0.3 * blsaw(phasor(freq * 1.5)) + 0.2 * blsqr(phasor(110.0), 0.2))"},
+        {Role::Amp, "gate + (1.0 - gate) * exp(-t_off * 8.0)"},
+    };
+    for (const auto& [role, formula] : slots) {
+        SlotDoc s;
+        s.id = d.nextSlotId++;
+        s.role = role;
+        s.formula = formula;
+        d.slots.push_back(s);
+    }
+    d.slots[1].pitchSource = d.slots[0].id;
+    d.slots[2].oversample = 2;
+    return d;
+}
+
 // Files in the repository: presets/reference is what the code builds today; the archive is forever.
 void testFiles() {
     const fs::path ref = kRoot / "presets" / "reference";
@@ -659,6 +681,10 @@ int main(int argc, char** argv) {
     }
     if (argc == 3 && !std::strcmp(argv[1], "--write-lang2")) {  // the language version 2 sample for the archive
         std::ofstream(argv[2], std::ios::binary) << serializePatch(language2Doc());
+        return 0;
+    }
+    if (argc == 3 && !std::strcmp(argv[1], "--write-lang2-waves")) {
+        std::ofstream(argv[2], std::ios::binary) << serializePatch(wavesDoc());
         return 0;
     }
     if (argc == 3 && !std::strcmp(argv[1], "--archive-line")) {  // prints a manifest line for a file

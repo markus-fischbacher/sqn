@@ -153,12 +153,12 @@ private:
         if (k < 78) return "-" + expr(depth + 1);
         if (k < 92) return "(" + expr(depth + 1) + ")";
         // Operators with state, nested and combined (at most 16 per slot is the rule; exceeding it is an error case).
-        static const char* kState[] = {"integ(", "smooth(", "hold(", "delay(", "randstep(", "lorenz(", "phasor(", "logistic("};
+        static const char* kState[] = {"integ(", "smooth(", "hold(", "delay(", "randstep(", "lorenz(", "phasor(", "logistic(", "blsaw(", "bltri(", "blsqr("};
         const char* st = r_.pick(kState);
         std::string s = st;
         s += expr(depth + 1);
         const std::string name = st;
-        if (name == "smooth(" || name == "hold(" || name == "delay(" || name == "logistic(") s += ", " + (r_.chance(60) ? number() : expr(depth + 1));
+        if (name == "smooth(" || name == "hold(" || name == "delay(" || name == "logistic(" || name == "blsqr(") s += ", " + (r_.chance(60) ? number() : expr(depth + 1));
         return s + ")";
     }
 };
@@ -202,7 +202,7 @@ inline std::string mutate(Rng& r, std::string s, const std::vector<std::string>&
                 }
                 break;
             case 7: {  // repeat a chunk many times (deep nesting, long chains, limit boundaries)
-                static const char* kChunks[] = {"(", ")", "-", "+t", "sin(", "^2", "integ(", "delay(t, ", "t+", "1,", "!", "k1*", "--", "(1+", "noise()+", "pink()*", "logistic(4, ", "lorenz("};
+                static const char* kChunks[] = {"(", ")", "-", "+t", "sin(", "^2", "integ(", "delay(t, ", "t+", "1,", "!", "k1*", "--", "(1+", "noise()+", "pink()*", "logistic(4, ", "lorenz(", "blsaw(", "blsqr(ph, "};
                 const std::string chunk = r.pick(kChunks);
                 const uint32_t n = r.chance(50) ? r.below(60) : 1 + r.below(700);
                 std::string rep;

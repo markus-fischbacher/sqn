@@ -134,6 +134,16 @@ Operators `noise() pink() randstep(rate) logistic(r, rate) lorenz(freq) phasor(f
 
 A patch whose only expensive part is `lorenz` keeps 32 voices with one or two calls, 22 with four, 11 with eight. `--cost-check` on the added patches: estimate / measured 1.45 to 1.74.
 
+## Band-limited waves (language version 2)
+
+Operators `blsaw(ph) blsqr(ph, width) bltri(ph)`, spec section 5. Code: `include/sqn/waves.h` (reading), `src/waves.cpp` (the tables).
+
+- **Tables:** 28 per wave with 1 to 1024 harmonics, 4096 floats each, saw and triangle: 918 532 bytes, shared by all voices and plugin instances. Built by the first `compileFormula` that uses a wave (about 10 to 20 ms on an M3 Pro), never on the audio thread; a plugin scan and a patch without these waves pay nothing.
+- **Damping (L12, a start value):** one line, `waves::dampedAbove` (and its copy in `tools/ref_operators_v2.py`, then regenerate the golden file). Listening material for the three variants: `tools/hoermappe_wellen.sh` writes `build/hoermappe-wellen/`.
+- **Measured** (`sqn_waves_tests`, 48 kHz): strongest alias of a held note at most -92 dB, everything but the wanted harmonics while gliding 10 Hz to 12 kHz at most -85 dB (goal -60 dB).
+- **Known from the spec:** at q = 1024 (about 19.5 Hz) the output jumps by up to 0.17 (the last table instead of the one below); a phase jump reads a table with few harmonics for that one sample; `blsqr` falls from `2 * width - 1` to 0 above the limit.
+- **Cost** (`sqn_bench --cost-ops`, Apple M3 Pro, three runs, steady and jumping phase): blsaw 6.1, blsqr 9.1, bltri 6.1 ns per voice and sample; table values are 50 % higher.
+
 ## Voices, modes, host transport (package 4, step a)
 
 `Synth` plays the compiled patch. Spec details (what `t`, `t_off`, `gate`, `freq` mean per mode): [SPEC, "Stimmen-Modi und Eingänge"](../docs/SPEC-formelsprache-v1.0.md).

@@ -120,3 +120,37 @@ inline constexpr PhasorRow kPhasorRows[] = {
 
 inline constexpr uint64_t kPhasorLongHash = 0x1c170884d3a0adb9ull;  // 10 million samples at 440.7 Hz, every 1000th value
 inline constexpr double kPhasorLongPhase = 0x1.014d555590ab7p-1;
+
+inline constexpr uint64_t kSawTableHashes[28] = {
+    0xbc58ff70b48601e5ull, 0x122df9124df07065ull, 0x32d9c42a79fb256dull, 0xfaf5a8d29dfe70edull,
+    0xe182a88a4f88bb4dull, 0x19e2f00aefc60325ull, 0x646917a951c5f66dull, 0xa53b693be3309b8dull,
+    0xa0195b92a5a96855ull, 0x91bc5daac4330a7dull, 0x8c0183036fb012bdull, 0xd66032da2f07d625ull,
+    0x7afc1b14272f1b4dull, 0xb7c0bd0d27146d1dull, 0xbf2e70c03538473dull, 0xf063cf2a93aec565ull,
+    0x9670135960e7b355ull, 0xb8460d5bad5fb0ddull, 0x866c3e75a7f61975ull, 0x9010f301518a280dull,
+    0x3c4d916b757f99a5ull, 0x3cdecbbb994dfde5ull, 0x970ca8936c335b5dull, 0xf0bf74e745cca825ull,
+    0xf75c66bd4a8dfbbdull, 0x7d8a4a384c19bde5ull, 0x85be6222c76eb2c5ull, 0x315c84a3ff71bc0dull,
+};
+inline constexpr uint64_t kTriTableHashes[28] = {
+    0xe5b3e14a1fad61d5ull, 0x9d4258fc6a8601e5ull, 0x303fed55a72f43a5ull, 0x447d0675a29aa0a5ull,
+    0xf1d960950a5f20a5ull, 0xc1f11dd218d62ab5ull, 0x6de899ed8d31e645ull, 0x13b7966d36b99f55ull,
+    0xa707e24bb5144a25ull, 0x51f07154e3d65fe5ull, 0x3f925300ec69ff55ull, 0x860fc0b9bd331445ull,
+    0x455bcb4aa6783e45ull, 0x114a68ae42fedf35ull, 0xbe3fcfaa5b13be65ull, 0xcc086a7441487d85ull,
+    0x78c651838ce294d5ull, 0xe391d1ef9e76b4c5ull, 0x4b6abc87fa9b1825ull, 0x9cf8ed3fc76adf15ull,
+    0x58774f31486ed2b5ull, 0xbff954d1eded5bf5ull, 0x2492117e38dbbcf5ull, 0x471632b3c79d0575ull,
+    0x5091bc9dd83c6055ull, 0x2828ad230606d605ull, 0x93122152b90043d5ull, 0x3d34d5813873a6d5ull,
+};
+
+struct BlRow { int phases, sr; float first, width; uint64_t hash[3]; };
+inline constexpr BlRow kBlRows[] = {
+    {0, 48000, 0x1.b800000000000p+8f, 0x1.0000000000000p-1f, {0xad6bfa6da5bfa55bull, 0x629af782802e5f33ull, 0xa35150e369f7e9c9ull}},
+    {0, 44100, 0x1.4000000000000p+2f, 0x1.99999a0000000p-4f, {0xae21ac3f9c595ccdull, 0x52c7487a16baafbeull, 0xffb56f45b489944dull}},
+    {0, 96000, 0x1.93e5940000000p+99f, 0x1.dc28f60000000p-1f, {0xf7f2956d317543dfull, 0x17a08b9cd53a7766ull, 0xa97007886b722484ull}},
+    {0, 1500, 0x1.9000000000000p+6f, 0x1.0000000000000p-2f, {0x1859129d3d255a54ull, 0xab43d1d837d40d71ull, 0x81ae1dd7ace368c9ull}},
+    {0, 192000, -0x1.5e00000000000p+9f, 0x0.0p+0f, {0x86a051a04631a4c3ull, 0x3872af3ae6720da5ull, 0x9ac00198c95ab835ull}},
+    {1, 48000, 0x1.05999a0000000p+8f, 0x1.3333340000000p-2f, {0x5e967f8d804ec8b9ull, 0xb3b71e9a00c6179bull, 0x6b6708da7c375376ull}},
+    {2, 48000, 0x1.b800000000000p+8f, 0x1.6666660000000p-1f, {0x6583d2f920457ea0ull, 0x9e9e47ff6657b760ull, 0xce317d60486ec53aull}},
+    {3, 48000, 0x1.e000000000000p+4f, 0x1.0000000000000p+0f, {0x8056a9d2853a0d6full, 0xa83024e0a9f20da5ull, 0x71e87dbd4430e387ull}},
+    {4, 48000, 0x1.3000000000000p+4f, 0x1.99999a0000000p-2f, {0xcb863aa10cda0db8ull, 0x924713055d271434ull, 0x05c2937dd63f6f40ull}},
+    {4, 44100, 0x1.3000000000000p+4f, 0x1.99999a0000000p-2f, {0xff9e5147b4dc1e69ull, 0xd595bfe3cc8ad95eull, 0xde541a4fd00ef264ull}},
+};
+

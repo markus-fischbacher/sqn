@@ -31,8 +31,7 @@ namespace sqn {
 
 // The newest formula language ("languageVersion" of a patch).
 inline constexpr int kLanguageVersion = 2;
-// Names that language version 2 takes (functions, and blocks must not use them). The band-limited waves are reserved
-// but not built yet.
+// Names that language version 2 takes (functions, and blocks must not use them).
 inline constexpr const char* kLanguage2Names[] = {"noise", "pink", "randstep", "logistic", "lorenz", "phasor", "blsaw", "blsqr", "bltri"};
 // True if the text calls a function that only language version 2 knows. Works on any text, also with errors.
 bool usesLanguage2(std::string_view source);

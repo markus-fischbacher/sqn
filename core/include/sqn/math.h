@@ -213,6 +213,34 @@ inline float acos(float x) {
     return 2.0f * atan(std::sqrt((1.0f - x) / (den < 1e-30f ? 1e-30f : den)));
 }
 
+// ---- Sine in double precision, for the tables of the band-limited waves (built off the audio thread).
+
+inline constexpr double kPiD = 3.14159265358979323846;
+inline constexpr double kTauD = 6.28318530717958647692;
+
+// sin(2 pi t), t in turns: folded to a quarter turn, then the Taylor series up to x^21 (error below 1e-16). Only
+// + - * / and floor, so it is bit-identical on every platform.
+inline double sinTurnD(double t) {
+    double r = t - std::floor(t + 0.5);  // [-0.5, 0.5)
+    const bool negative = r < 0.0;
+    r = negative ? -r : r;
+    r = r > 0.25 ? 0.5 - r : r;
+    const double x = r * kTauD, x2 = x * x;
+    double p = 1.0 / 51090942171709440000.0;  // 1 / 21!
+    p = p * x2 - 1.0 / 121645100408832000.0;
+    p = p * x2 + 1.0 / 355687428096000.0;
+    p = p * x2 - 1.0 / 1307674368000.0;
+    p = p * x2 + 1.0 / 6227020800.0;
+    p = p * x2 - 1.0 / 39916800.0;
+    p = p * x2 + 1.0 / 362880.0;
+    p = p * x2 - 1.0 / 5040.0;
+    p = p * x2 + 1.0 / 120.0;
+    p = p * x2 - 1.0 / 6.0;
+    p = p * x2 + 1.0;
+    const double s = x * p;
+    return negative ? -s : s;
+}
+
 // ---- First-order ADAA (antiderivative anti-aliasing) for tanh and clamp.
 //
 // Instead of f(x[n]) the output is the average of f between x[n-1] and x[n]:

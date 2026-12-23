@@ -49,6 +49,12 @@ public:
         repaint();
     }
     void visibilityChanged() override { syncLive(); }
+    // JUCE tells a component about its own visibility, not about its parents': whoever shows or hides a parent calls this.
+    static void parentVisibilityChanged()
+    {
+        for (auto* v : allViews())
+            v->syncLive();
+    }
     void parentHierarchyChanged() override { syncLive(); }
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;

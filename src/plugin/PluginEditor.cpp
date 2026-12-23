@@ -412,6 +412,8 @@ void SqnEditor::resized()
         tabs.setBounds (right.reduced (4));
         slotView.setBounds (r.reduced (4));
     }
+    ui::CurveView::parentVisibilityChanged();  // the slot list or the tabs may just have been shown or hidden
+    canvas.visibilityChanged();
     layoutSlots();
     if (helpOverlay != nullptr)
         helpOverlay->setBounds (getLocalBounds());

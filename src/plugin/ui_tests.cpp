@@ -7101,6 +7101,64 @@ void viewLayout (SqnEditor& ed, int w, int h, const juce::String& what)
     reportProblems (problems, what);
 }
 
+// The live line (EKG) and the canvas's moving dots run on timers that rest while they are hidden. They must start again when only a
+// parent was hidden (the view switch, the canvas tab): JUCE tells a component about its own visibility, not about its parents'.
+static void liveDisplaysWakeUpTests()
+{
+    SQN_COVERS_END ();
+    using View = SqnEditor::View;
+    ui::animateCurvesSetting() = true;
+    ui::UserSettings::set ("view", "simple");
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    ed.refreshNow();
+    pump (50);
+    auto curve = [&ed]() -> ui::CurveView& { return ed.slotList().row (0)->curveView(); };
+    CHECK (ed.simpleView() != nullptr && ed.simpleView()->envelopeCurve() != nullptr && ed.simpleView()->envelopeCurve()->liveRunning());
+    CHECK (! curve().liveRunning());
+
+    // opened in Simple, then Expert: a held note draws its line
+    ed.setView (View::Expert);
+    CHECK (curve().liveRunning());
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+    for (int i = 0; i < 20; ++i)
+    {
+        buf.clear();
+        proc.processBlock (buf, midi);
+        midi.clear();
+        pump (20);
+    }
+    CHECK (curve().traceSize() > 0);
+
+    // there and back again, and over the canvas tab
+    ed.setView (View::Simple);
+    CHECK (! curve().liveRunning());
+    ed.setView (View::Expert);
+    CHECK (curve().liveRunning());
+    ed.showTab (kTabCanvas);
+    CHECK (! curve().liveRunning());
+    ed.showTab (0);
+    CHECK (curve().liveRunning());
+
+    // the canvas's dots (its tab stays chosen while the simple view is shown)
+    ed.showTab (kTabCanvas);
+    const bool dots = ed.canvasView().animating();
+    CHECK (dots);
+    ed.setView (View::Simple);
+    CHECK (! ed.canvasView().animating());
+    ed.setView (View::Expert);
+    CHECK (ed.canvasView().animating());
+    ui::UserSettings::set ("view", "expert");
+}
+
 static void viewTests()
 {
     SQN_COVERS_END ();
@@ -7571,6 +7629,7 @@ int main (int argc, char** argv)
     panicTests();
     gapTests (root);
     viewTests();
+    liveDisplaysWakeUpTests();
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
     devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)

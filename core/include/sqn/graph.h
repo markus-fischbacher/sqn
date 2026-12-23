@@ -97,7 +97,7 @@ struct FlowState {
 };
 inline constexpr float kFlowThreshold = 1.0e-4f;  // -80 dB; for slot outputs and the Amp level
 // One flag per entry of `g.edges` (g = buildGraph(d)). A cable flows if a voice sounds, its source delivers something and its target
-// takes part in the sound. Morph and pad weights come from the positions in the document; a control formula is not evaluated.
+// takes part in the sound. Morph and pad weights come from the positions in the document; with a control formula (not evaluated here) both morph inputs count.
 std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowState& s);
 
 // ---- sizes and default places (canvas units). The canvas draws nodes with these sizes and places a node without a stored position

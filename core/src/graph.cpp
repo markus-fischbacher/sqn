@@ -343,6 +343,7 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
     auto low = [](float p) { return !(p >= 1.0e-4f); };
     auto high = [](float p) { return p > 1.0f - 1.0e-4f; };
     auto morphWeighted = [&](int k, PortFn fn) {
+        if (!d.morphs[static_cast<size_t>(k)].control.empty()) return true;  // a control formula replaces the position: either input may be in
         const float p = d.morphs[static_cast<size_t>(k)].pos.value;
         return fn == PortFn::MorphA ? !high(p) : !low(p);
     };
@@ -385,7 +386,9 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
         if (paramOnly(i)) return true;
         // Switched off: not a source of its own. Only a Shaper can still have audio passing through.
         if (slot(i).bypass) return slot(i).role == Role::Shaper && xFrom[u] >= 0 && s.slot[u];
-        return s.slot[u] || (nodeRead[u] && !otherRead[u] && audioRole(slot(i).role));  // no published value: assume it sounds
+        const Role r = slot(i).role;
+        if (r == Role::Pitch || r == Role::Filter || r == Role::NoteIndex) return true;  // a setting, 0 included (Filter 0 = cutoff at the played note)
+        return s.slot[u] || (nodeRead[u] && !otherRead[u] && audioRole(r));  // no published value: assume it sounds
     };
     std::array<bool, kNumMorphs> morphDelivers{};
     auto inputDelivers = [&](const NodeInputDoc& in) {
@@ -444,6 +447,10 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
             if (slotPart[static_cast<size_t>(i)] && xFrom[static_cast<size_t>(i)] >= 0) mark(slotPart[static_cast<size_t>(xFrom[static_cast<size_t>(i)])]);
     }
 
+    bool open = s.level;  // Amp and Gate multiply the sound: at 0 nothing reaches the output
+    for (int i = 0; i < ns; ++i)
+        if (slot(i).role == Role::Gate && !slot(i).bypass) open = open && s.slot[static_cast<size_t>(i)];
+
     for (size_t n = 0; n < g.edges.size(); ++n) {
         const GraphEdge& e = g.edges[n];
         if (!takesPart(e.to) || !uses(e)) continue;
@@ -455,7 +462,7 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
             source = morphDelivers[e.from.id - 1];
         else if (e.from.kind == CanvasKind::Xy && e.from.fn == PortFn::Out)
             source = padDelivers;
-        flows[n] = source && (e.to.fn != PortFn::AudioIn || s.level);
+        flows[n] = source && (e.to.fn != PortFn::AudioIn || open);
     }
     return flows;
 }

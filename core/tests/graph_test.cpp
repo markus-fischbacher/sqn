@@ -376,6 +376,22 @@ void testFlowChain() {
     f = allSound();
     f.level = false;
     CHECK(flowAt(d, f, out(d, 4), kOut) == 0 && flowAt(d, f, out(d, 2), readIn(d, 4)) == 1);
+    // a closed Gate does the same; switched off it is out of the way
+    Document c = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Gate, "0"}});
+    f = allSound();
+    CHECK(flowAt(c, f, out(c, 1), kOut) == 1);
+    f.slot[1] = false;
+    CHECK(flowAt(c, f, out(c, 1), kOut) == 0 && flowAt(c, f, out(c, 2), kVoice) == 0);
+    c.slots[1].bypass = true;
+    CHECK(flowAt(c, f, out(c, 1), kOut) == 1);
+    // Pitch, Filter and Note-Index are settings: 0 is one too. Switched off they set nothing.
+    Document z = makeDoc({{Role::Filter, "0"}, {Role::Pitch, "0"}, {Role::NoteIndex, "0"}, {Role::Osc, "sin(tau * ph)"}});
+    f.slot.fill(false);
+    for (int i = 1; i <= 3; ++i) {
+        const int before = countFlows(z, f);
+        z.slots[static_cast<size_t>(i - 1)].bypass = true;
+        CHECK(countFlows(z, f) == before - (i == 2 ? 0 : 1));  // no Osc takes its pitch from slot 2, so it has no cable
+    }
     // a slot that nothing reads takes no part: what goes into it does not flow
     Document u = makeDoc({{Role::Osc, "sin(tau * ph) * m1"}, {Role::Shaper, "s1 + m2"}, {Role::Osc, "tri(ph)"}});
     CHECK(flowAt(u, allSound(), out(u, 1), readIn(u, 2)) == 0);
@@ -472,6 +488,8 @@ void testFlowNodes() {
     km.control = "m2 * s4";
     k.morphs[0] = km;
     const PortRef pos = inOf(CanvasKind::Morph, 1, PortFn::MorphPos);
+    // the control formula replaces the position (0 here): both inputs count
+    CHECK(flowAt(k, allSound(), out(k, 1), inOf(CanvasKind::Morph, 1, PortFn::MorphA)) == 1 && flowAt(k, allSound(), out(k, 2), inOf(CanvasKind::Morph, 1, PortFn::MorphB)) == 1);
     CHECK(flowAt(k, allSound(), macroOut(1), readIn(k, 1)) == 1 && flowAt(k, allSound(), macroOut(2), pos) == 1);
     FlowState zero = allSound();
     zero.slot[3] = false;

@@ -1,0 +1,20 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "fmbass", "version": 1,
+  "name": {"de": "FM-Bass", "en": "FM bass"},
+  "tooltip": {"de": "Ein Bass mit knackigem Anschlag, der danach rund und weich wird.", "en": "A bass with a sharp attack that then turns round and soft."},
+  "category": "fractal",
+  "roles": ["osc"],
+  "params": [
+    {"id": "bite", "type": "knob", "name": {"de": "Biss", "en": "Bite"}, "tooltip": {"de": "Wie bissig der Bass klingt.", "en": "How much bite the bass has."}, "min": 0, "max": 1, "default": 0.35},
+    {"id": "pluck", "type": "knob", "name": {"de": "Zupfen", "en": "Pluck"}, "tooltip": {"de": "Höher heißt: der Biss verschwindet schneller.", "en": "Higher means the bite fades faster."}, "min": 1, "max": 30, "default": 8.0},
+    {"id": "partial", "type": "knob", "name": {"de": "Oberton", "en": "Partial"}, "tooltip": {"de": "Welcher Oberton den Klang färbt (ganze Zahl).", "en": "Which overtone colours the sound (whole number)."}, "min": 1, "max": 4, "default": 1.0}
+  ],
+  "formula": "sin1(ph + bite * (0.2 + 0.8 * exp(-t * pluck)) * sin1(round(partial) * ph))",
+  "maxFrequencyHz": 20000,
+  "preview": {"note": "C2", "slots": [
+    {"role": "amp", "formula": "min(t * 500.0, 1.0) * (0.75 + 0.25 * exp(-t * 4.0)) * (gate + (1.0 - gate) * exp(-t_off * 40.0))"},
+    {"role": "osc", "formula": "{call}"}
+  ]},
+  "author": "Klirrwerk"
+}

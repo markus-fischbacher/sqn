@@ -97,10 +97,10 @@ std::vector<std::string> codes(const std::vector<Diagnostic>& d) {
 void testBuiltins() {
     const BlockLibrary& lib = BlockLibrary::builtin();
     CHECK(lib.diagnostics().empty());
-    CHECK(lib.list().size() == 3 && builtinBlockIds() == (std::vector<std::string>{"heartbeat", "waterdrop", "softclip"}));
-    CHECK(lib.list({Role::Amp, {}}).size() == 1 && lib.list({Role::Amp, {}})[0].id == "heartbeat");
-    CHECK(lib.list({Role::Shaper, {}}).size() == 1 && lib.list({Role::Osc, {}}).empty());
-    CHECK(lib.list({{}, BlockCategory::Template}).size() + lib.list({{}, BlockCategory::Chaos}).size() <= 3);
+    const std::vector<std::string> ids = builtinBlockIds();
+    CHECK(lib.list().size() == ids.size() && ids.size() >= 3 && ids[0] == "heartbeat" && ids[1] == "waterdrop" && ids[2] == "softclip");
+    CHECK(lib.list({Role::Amp, {}})[0].id == "heartbeat" && lib.list({Role::Shaper, {}})[0].id == "softclip");
+    CHECK(lib.list({{}, BlockCategory::Template}).size() == 3 && lib.list({Role::Gate, {}}).size() == 1);
     CHECK(lib.get("heartbeat") && !lib.get("nothing"));
 }
 
@@ -182,7 +182,7 @@ void testLibraryFolder() {
         {"big.sqnblock", "", true, true},
     };
     const BlockLibrary lib(files);
-    CHECK(lib.list().size() == 4 && lib.get("mypulse") && lib.get("mypulse")->version == 1 && !lib.get("mypulse")->builtin);
+    CHECK(lib.list().size() == builtinBlockIds().size() + 1 && lib.get("mypulse") && lib.get("mypulse")->version == 1 && !lib.get("mypulse")->builtin);
     CHECK(lib.get("heartbeat")->version == 1 && !lib.get("offone") && !lib.get("offtwo") && !lib.get("offthree"));
     CHECK(codes(lib.diagnostics()) == (std::vector<std::string>{"SQN-B004", "SQN-B001", "SQN-B004"}));
     std::vector<BlockSource> many;
@@ -190,7 +190,7 @@ void testLibraryFolder() {
         const std::string n = std::to_string(1000 + i);
         many.push_back(source(n + ".sqnblock", userBlock("blk" + n)));
     }
-    CHECK(BlockLibrary(many).list().size() == 3 + static_cast<size_t>(kMaxBlockFiles));
+    CHECK(BlockLibrary(many).list().size() == builtinBlockIds().size() + static_cast<size_t>(kMaxBlockFiles));
 }
 
 // ---------------------------------------------------------------- calls in formulas
@@ -415,21 +415,20 @@ void testInsert() {
         Role role = Role::Osc;
         for (int i = 0; i < kBlockRoleCount; ++i)
             if (b.roles & (1u << i)) role = static_cast<Role>(i);
+        // doc(): an Amp and an Osc slot. Any other role gets its own slot, where the signal order wants it.
         Document start = doc("1");
-        start.slots[0].role = role == Role::Osc ? Role::Amp : role;
-        if (role == Role::Shaper || role == Role::Pitch) {
-            start = doc("1");
+        size_t at = role == Role::Osc ? 1 : 0;
+        if (role != Role::Amp && role != Role::Osc) {
             SlotDoc s;
             s.id = start.nextSlotId++;
             s.role = role;
-            s.formula = role == Role::Pitch ? "0" : "x";
-            start.slots.push_back(s);
-            if (role == Role::Pitch) {  // the pitch slot has to stand before the oscillator that reads it
-                std::swap(start.slots[1], start.slots[2]);
-                start.slots[2].pitchSource = start.slots[1].id;
-            }
+            s.formula = role == Role::Shaper ? "x" : "0";
+            // a Note-Index slot runs first, a Pitch slot stands before the oscillator that reads it
+            at = role == Role::NoteIndex ? 0 : role == Role::Pitch ? 1 : start.slots.size();
+            start.slots.insert(start.slots.begin() + static_cast<std::ptrdiff_t>(at), s);
+            if (role == Role::Pitch) start.slots[2].pitchSource = start.slots[1].id;
         }
-        const SlotId target = start.slots[static_cast<size_t>(role == Role::Amp ? 0 : role == Role::Pitch ? 1 : 2)].id;
+        const SlotId target = start.slots[at].id;
         Session s(start);
         const Document before = s.document();
         const BlockInsert ins = lib.makeInsertCommand(before, target, id, Lang::De);

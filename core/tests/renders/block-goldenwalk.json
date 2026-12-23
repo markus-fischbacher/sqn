@@ -1,0 +1,17 @@
+{
+  "patch": "block-goldenwalk",
+  "script": "preview",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -11.7992,
+  "true_peak_dbfs": -11.7989,
+  "lufs_integrated": -14.7327,
+  "rms_dbfs": -17.3801,
+  "dc_left": -0.0000,
+  "dc_right": -0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "dea6d38693638b0b"
+}

@@ -1,0 +1,40 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "808 hi-hat",
+  "meta": {
+    "description": "Six square waves at fixed frequencies, high-passed. k1 length, k2 high-pass frequency, k3 tuning.",
+    "tags": ["template"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.3,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 1,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 21.78,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 2000.0, 1.0) * (0.4 + 0.6 * vel) * exp(-t * 6.9 / k1) * (gate + (1.0 - gate) * exp(-t_off * 8.0))"},
+    {"id": 2, "role": "osc", "formula": "0.0"},
+    {"id": 3, "role": "shaper", "formula": "(sqr(205.0 * k3 * t, 0.5) + sqr(304.0 * k3 * t, 0.5) + sqr(370.0 * k3 * t, 0.5) + sqr(523.0 * k3 * t, 0.5) + sqr(540.0 * k3 * t, 0.5) + sqr(800.0 * k3 * t, 0.5)) / 6.0", "oversample": 8},
+    {"id": 4, "role": "filter", "formula": "ftom(k2) - note"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.09, "default": 0.09, "min": 0.03, "max": 1.5, "name": "Länge"},
+    "k2": {"value": 7000, "default": 7000, "min": 2000, "max": 12000, "name": "Helligkeit"},
+    "k3": {"value": 1, "default": 1, "min": 0.5, "max": 2, "name": "Stimmung"}
+  },
+  "macros": {},
+  "bindings": []
+}

@@ -108,7 +108,8 @@ endforeach()
 file(GENERATE OUTPUT ${SQN_THEMES_INC} CONTENT "${_sqn_theme_inc}")
 
 # Built-in blocks (blocks/*.sqnblock, docs/SPEC-bausteine-v0.1.md) are embedded the same way (id = file name). Order = menu order.
-set(SQN_BUILTIN_BLOCKS heartbeat waterdrop softclip)
+set(SQN_BUILTIN_BLOCKS heartbeat waterdrop softclip
+    fmbell fmbass marimba membrane cheby pump euclid goldenwalk beatrise)
 set(SQN_BLOCKS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../blocks)
 set(SQN_BLOCKS_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/builtin_blocks.inc)
 set(_sqn_block_inc "")
@@ -279,7 +280,8 @@ target_compile_definitions(sqn_measure_tests PRIVATE SQN_RENDERS_DIR="${CMAKE_CU
 add_test(NAME sqn_measure_tests COMMAND sqn_measure_tests)
 
 # Deliberate re-approval of the reference renders (hash + report per reference patch): cmake --build build --target approve_renders
-add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory DEPENDS sqn_render
+add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory
+    COMMAND sqn_science_pack_tests --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders DEPENDS sqn_render sqn_science_pack_tests
     COMMENT "Writing reference renders to core/tests/renders")
 
 # Live markers: snapshot (writer/reader) and what the engine writes into it.
@@ -398,6 +400,25 @@ target_link_libraries(sqn_blocks_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_blocks_tests PRIVATE tools)
 target_compile_definitions(sqn_blocks_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_blocks_tests COMMAND sqn_blocks_tests)
+
+# Science pack content (PLAN-phase3 package 5): every block file (also blocks/draft, not embedded) and every whole sound loads,
+# sounds, has texts, a reference render and a help page; knob extremes; cost; approved drafts render bit-identical.
+add_executable(sqn_science_pack_tests tests/science_pack_tests.cpp)
+target_link_libraries(sqn_science_pack_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_science_pack_tests PRIVATE tools)
+target_compile_definitions(sqn_science_pack_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_science_pack_tests COMMAND sqn_science_pack_tests)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME sqn_block_help_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_block_help.py --check)
+endif()
+
+# Listening material for the unheard candidates of the science pack (WAV at -18 LUFS plus index.json; no page, no ctest).
+#   cmake --build build --target hoermappe_science   -> build/hoermappe-science
+add_executable(sqn_pack_listen tools/sqn_pack_listen.cpp)
+target_link_libraries(sqn_pack_listen PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_pack_listen PRIVATE tools)
+add_custom_target(hoermappe_science COMMAND sqn_pack_listen --root ${CMAKE_CURRENT_SOURCE_DIR}/.. --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-science
+    DEPENDS sqn_pack_listen COMMENT "Rendering the science-pack candidates into build/hoermappe-science")
 
 add_executable(sqn_theme_tests tests/theme_test.cpp)
 target_link_libraries(sqn_theme_tests PRIVATE sqn_core sqn_warnings)

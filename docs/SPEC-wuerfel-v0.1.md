@@ -1,0 +1,472 @@
+# Spezifikation Würfel v0.1 („Neu würfeln“ und „Mutieren“)
+
+**Status: Entwurf, nicht freigegeben.** Dokument-Version 0.1, 23.12.2026. Konkretisiert die Pakete 6 bis 8 aus `PLAN-phase3.md`. Vor der Freigabe entsteht kein Code.
+
+Alles, was mit **(Vorschlag Wn)** markiert ist, ist offen und steht in Abschnitt 18. Zahlenwerte der Rezepte und Grenzen sind Startwerte: Sie werden mit dem 10 000er-Lauf und mit Deinen Ohren nachgestellt. Jede Änderung daran erhöht die Würfel-Version.
+
+## 1. Wofür der Würfel da ist, und was feststeht
+
+Der Würfel erzeugt neue Klänge nach Regeln. Es ist klassischer Zufall, keine KI.
+
+| Wort | Bedeutung |
+| --- | --- |
+| **Wurf** | Ein Klick und sein Ergebnis: ein vollständiger Patch |
+| **Neu würfeln** | Baut den Klang nach dem Rezept eines Instrumenttyps neu |
+| **Mutieren** | Verändert den vorhandenen Klang ein Stück weit |
+| **Stärke** | 0 bis 100, von „ähnlich“ bis „wild“. Je Knopf ein eigener Regler |
+| **Seed** | Die Startnummer des Zufalls. Gleiche Nummer und gleiche Umstände ergeben den gleichen Wurf |
+| **Versuch** | Ein Kandidat innerhalb eines Wurfs. Fällt er im Sicherheitsnetz durch, kommt der nächste |
+| **Sicherheitsnetz** | Probe-Wiedergabe im Hintergrund, die schlechte Kandidaten aussortiert |
+
+Schon entschieden (`PLAN.md`, `PLAN-phase3.md`, 23.12.2026):
+
+- Änderungen nur über die Befehlsschicht, ein Wurf ist **ein** Rückgängig-Schritt.
+- Typen zuerst: Kick, Bass, Arp, Pad.
+- Grenzen des Sicherheitsnetzes fest im Code. Startwerte: still unter −50 LUFS, zu laut bei dauerndem Limiter-Einsatz vor der Angleichung, danach −18 LUFS.
+- Der Würfel darf Slots, Regler, Filter und Unison ändern. Tonart, Skala, Master und Effekte bleiben.
+- Sperren und Seed stehen im Patch, der Verlauf gilt je Instanz, das Herz speichert ein Benutzer-Preset.
+- Die Probe-Wiedergabe läuft im Hintergrund auf einer Kopie, nie im Audio-Thread. Der Würfel steht auch in der Einfach-Ansicht.
+
+**LUFS** ist ein Lautheitsmaß, das dem Ohr folgt. **dBFS** misst den Ausschlag: 0 dBFS ist der höchste Wert, den eine Datei fassen kann.
+
+## 2. Der Zufallsgenerator
+
+### 2.1 Verfahren
+
+Eigener Code, nur ganze Zahlen mit 64 Bit. Die Mischfunktion ist die von **SplitMix64** (ein veröffentlichtes, gemeinfreies Verfahren). Überlauf beim Rechnen ist gewollt und in C++ für vorzeichenlose Zahlen genau festgelegt, deshalb liefern arm64 und x86 dieselben Bits.
+
+```cpp
+constexpr uint64_t kGamma = 0x9E3779B97F4A7C15u;
+uint64_t mix64(uint64_t z) {
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9u;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBu;
+    return z ^ (z >> 31);
+}
+// tag: Würfel-Version, Typ (Kick 1, Bass 2, Arp 3, Pad 4), Art (0 neu, 1 mutieren), Versuch 0..7
+uint64_t tag = (uint64_t(diceVersion) << 32) | (uint64_t(type) << 24) | (uint64_t(mode) << 16) | attempt;
+uint64_t key = mix64(mix64(seed) ^ mix64(tag + kGamma));
+uint32_t draw(uint32_t id)            { return mix64(key + (uint64_t(id) + 1) * kGamma) >> 32; }
+uint32_t pick(uint32_t id, uint32_t n) { return uint32_t((uint64_t(draw(id)) * n) >> 32); }  // 0 .. n-1
+```
+
+**Warum jede Entscheidung eine feste Nummer `id` hat:** Der Zufall ist keine Kette, in der jede Ziehung die nächste verschiebt. Jede Entscheidung holt ihren Wert direkt aus Schlüssel und Nummer. Eine Sperre ändert deshalb nichts an den übrigen Werten, und der Code darf die Reihenfolge ändern.
+
+| `id` | Wofür |
+| --- | --- |
+| 1 bis 64 | Wert des Reglers k1 bis k64 beim Neu würfeln |
+| 100 bis 199 | Variante je Rolle: 100 Note-Index, 101 Gate, 102 Pitch, 103 Amp, 104 Osc, 105 Shaper, 106 Filter, 107 Tempo-Raster, 108 Tonmuster |
+| 200 bis 299 | Unison, Verstimmung, Breite, Resonanz (in dieser Reihenfolge) |
+| 1000 + k, 2000 + k | Mutieren: Auswahl und Betrag für Regler k |
+| 3000 bis 3099 | Mutieren: Variantentausch |
+
+Prüfwerte für den Test (Seed 1, Version 1, Kick, neu, Versuch 0): `key` = `0x0CAD5EFEC44BEC1D`. `draw(0)` = 3883202188, `draw(1)` = 1578393388, `draw(2)` = 2489949393. `pick(0, 3)` = 2.
+
+### 2.2 Von der Zahl zum Wert
+
+- **Auswahl mit Gewichten:** Gewichte addieren, `r = pick(id, Summe)`, die erste Variante nehmen, deren laufende Summe über `r` liegt. Eine **seltene** Variante hat das Gewicht `Gewicht × Stärke / 50` (ganzzahlig): bei Stärke 0 kommt sie nie, bei 100 doppelt.
+- **Werte:** Jeder Bereich steht als zwei ganze Zahlen `lo`, `hi` und ein Teiler `div`. Die Stärke zieht ihn um die Mitte zusammen: `mid = (lo + hi) / 2`, `half = (hi − lo) / 2`, `w = half × (40 + 60 × Stärke / 100) / 100`, Ergebnis `mid − w + pick(id, 2w + 1)`, alles ganzzahlig. Erst ganz am Ende: `float(double(n) / double(div))`.
+- **Warum so:** Ganze Zahlen und eine einzige Division sind auf jedem Prozessor gleich.
+- **Verbot:** Im Würfel-Code keine `std::`-Verteilungen, keine `std::`-Mathe außer `floor`, keine Iteration über ungeordnete Behälter. `-ffp-contract=off` gilt wie überall.
+
+### 2.3 Was zusammen den gleichen Patch ergibt
+
+Gleich sein müssen: Würfel-Version, Seed, Typ, Art, Stärke, Ausgangspatch (mit Sperren, Skala, Effekten, Polyphonie, Macro-Werten) und die Sprache der Regler-Namen **(Vorschlag W1)**.
+
+| Ebene | Garantie |
+| --- | --- |
+| Kandidat eines Versuchs (vor dem Messen) | Byte-gleich auf arm64 und x86 |
+| Fertiger Patch (nach dem Sicherheitsnetz) | Byte-gleich bei gleichem Programmstand auf gleicher Prozessorfamilie |
+| Zwischen Mac und Windows | Fast immer byte-gleich, siehe Abschnitt 9 |
+
+**Neu würfeln ohne Sperren** hängt klanglich nicht vom Ausgangsklang ab. **Mutieren** hängt ganz davon ab: Der Seed allein reicht dort nicht. Zum Weitergeben dient die Patch-Datei.
+
+### 2.4 Seed anzeigen und eingeben
+
+- 40 Bit, also 8 Zeichen aus `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (Crockford Base32: ohne I, L, O, U, damit nichts verwechselt wird), angezeigt als `7K3M-9QXD` **(Vorschlag W2)**.
+- Eingabe: Groß oder klein, Bindestriche und Leerzeichen egal, `I` und `L` zählen als 1, `O` als 0. Anderes ist `SQN-D004`.
+- Der Kopierknopf liefert den vollen Code `BASS1-050-7K3M-9QXD` (Typ, Würfel-Version, Stärke, Seed). Eingefügt stellt er Typ und Stärke mit ein. Eine unbekannte Version meldet `SQN-D005`.
+- Neue Seeds entstehen beim Klick aus `std::random_device`. Nur diese eine Stelle ist echter Zufall.
+- Tippst Du einen Seed ein, gilt er für den nächsten Klick auf einen der zwei Knöpfe.
+
+## 3. Ablauf eines Wurfs
+
+1. Message-Thread: Seed festlegen, Ausgangspatch **kopieren**, Auftrag mit fortlaufender Nummer an den Würfel-Thread.
+2. Würfel-Thread: Kandidat für Versuch 0 bauen (Abschnitt 4 oder 6), prüfen (Abschnitt 8), bei Ablehnung Versuch 1, höchstens **8 Versuche** **(Vorschlag W3)**.
+3. Message-Thread: Ergebnis als ein `SetPatch` ausführen, innerhalb einer Host-Geste.
+
+**Abbrechen:** Jeder neue Klick erhöht die Auftragsnummer. Der Würfel-Thread prüft sie zwischen den Versuchen und alle 4096 Samples und gibt alte Aufträge auf. Nur das Ergebnis des neuesten Klicks zählt. Hast Du inzwischen selbst etwas geändert, ein Preset geladen oder lädt der Host einen Zustand, wird das Ergebnis verworfen. **Bewegungen durch Host-Automation zählen dafür nicht:** `Session::revision()` steigt heute auch dabei, der Würfel braucht einen eigenen Zähler, sonst käme bei laufender Automation nie ein Wurf an.
+
+**Alle 8 Versuche abgelehnt:** Nichts ändert sich, kein Verlaufseintrag, Meldung `SQN-D001` mit dem häufigsten Grund. Gleicher Seed scheitert dann wieder gleich.
+
+## 4. Neu würfeln: gemeinsame Regeln
+
+- **Slot-Reihenfolge** (nur die Rollen, die das Rezept nutzt): Note-Index, Gate, Pitch, Amp, Osc, Shaper, Filter. Slot-`id` 1, 2, 3 … in dieser Reihenfolge. Der Shaper liest `x`, der Osc liest den Pitch-Slot als Tonhöhen-Quelle.
+- **Feste Reglerplätze je Typ:** k1 bedeutet bei jedem Kick-Wurf dasselbe, auch wenn eine Variante ihn nicht braucht (dann bleibt er leer). **Warum:** Deine Automation in der DAW behält ihren Sinn.
+- Alle nicht gesperrten Pool-Regler werden zuerst zurückgesetzt (Wert 0, ohne Namen, 0 bis 1, keine Bindung). Regler-Bereich = Rezeptbereich, Wert = Standard = gezogener Wert.
+- **Macros** heißen in allen Typen gleich: M1 Helligkeit (Brightness), M2 Länge (Length), M3 Härte (Hardness), M4 Bewegung (Movement). Sie stehen nach „Neu würfeln“ auf 0,5 **(Vorschlag W4)**. Ein Macro, das einen Effekt-Regler steuert oder einen gesperrten Regler treibt, behält Wert und Namen. Macros M5 bis M8 bleiben unberührt.
+- **Macro-Bindung:** Zu jedem gebundenen Regler gehört eine Spanne. Sie wird so gekürzt, dass `Wert ± Spanne` im Rezeptbereich bleibt: `lo = Wert − Spanne`, `hi = Wert + Spanne`. Bei 0,5 klingt genau der gezogene Wert, und auch am Anschlag verlässt kein Macro den geprüften Bereich. „umgekehrt“ heißt: `lo` und `hi` getauscht.
+- **Einstellungen:** `filter_type` = Tiefpass. Unison und Resonanz nach Rezept. `patch_gain_db` setzt das Sicherheitsnetz. Alles andere bleibt, auch `polyphony`, `voice_mode`, Glide und Limiter.
+- **Morph und XY:** Nicht gesperrte Morph-Knoten und die Ecken des XY-Pads werden entfernt, weil sie auf alte Slots zeigen **(Vorschlag W5)**.
+- **Name:** `Bass 7K3M-9QXD`. `meta` wird geleert.
+- **Unison und Polyphonie:** Unison-Stimmen zählen zur Stimmengrenze. Unison wird gekürzt, bis `Unison × 4 ≤ polyphony` gilt (mindestens 1), damit ein Vierklang spielbar bleibt.
+
+`REL(k)` steht in den Tabellen für das Ausklingen nach dem Loslassen: `(gate + (1 - gate) * exp(-t_off * k))`. Ohne diesen Teil klänge eine Note nie aus.
+
+## 5. Die vier Rezepte
+
+Spalte „Bereich“ ist `lo … hi`, die Schrittweite ist `1 / div`. „sel.“ heißt selten (Abschnitt 2.2). `{kN}` wird durch den Reglernamen `kN` ersetzt.
+
+### 5.1 Kick
+
+| Rolle | Variante (Gewicht) | Formel |
+| --- | --- | --- |
+| Pitch | Glocke (3) | `{k1} * exp(-(t * {k2})^2)` |
+| Pitch | Kurve (2) | `{k1} * exp(-t * {k2})` |
+| Amp | (1) | `exp(-max(t - {k3}, 0) * {k4}) * REL(60)` |
+| Osc | Sinus (3) | `sin(tau * ph)` |
+| Osc | Klick (2) | `sin(tau * ph + {k5} * exp(-t * 40) * sin(2 * tau * ph))` |
+| Osc | Körper (1) | `0.85 * sin(tau * ph) + 0.15 * tri(ph)` |
+| Shaper | weich (3) | `tanh({k6} * x) / tanh({k6})` |
+| Shaper | hart (1, sel.) | `clamp({k6} * x, -1, 1)` |
+| Shaper | keiner (1, sel.) | ohne Slot |
+
+| Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
+| --- | --- | --- | --- |
+| k1 | Drop-Tiefe / Drop depth | 18 … 48, 1 (Halbtöne) | M4, 10 |
+| k2 | Drop-Tempo / Drop speed | Glocke 15 … 45, Kurve 20 … 60, 1 | ohne |
+| k3 | Haltezeit / Hold | 0 … 0,08, 0,001 s | ohne |
+| k4 | Abfall / Decay | 5,0 … 14,0, 0,1 | M2, 4 umgekehrt |
+| k5 | Klick / Click | 0,2 … 2,0, 0,1 | M1, 1 |
+| k6 | Drive | weich 1,0 … 8,0, hart 1,0 … 3,0, 0,1 | M3, 3 |
+
+Shaper mit `oversample` 2. Unison 1, Verstimmung 0, Breite 0, Resonanz 0,2. Stimmen: Poly. Nur die Variante „Klick“ nutzt M1 und nur ein Shaper nutzt M3, sonst ist das Macro abgeblendet.
+
+### 5.2 Bass
+
+| Rolle | Variante (Gewicht) | Formel |
+| --- | --- | --- |
+| Pitch | keiner (2) | ohne Slot |
+| Pitch | Vibrato (1) | `{k1} * sin(tau * {k2} * t) * min(t, 1)` |
+| Pitch | Anschub (1) | `{k3} * exp(-t * {k4})` |
+| Amp | gehalten (1) | `min(t * {k5}, 1) * REL({k6})` |
+| Amp | gezupft (1) | `min(t * 500, 1) * ({k7} + (1 - {k7}) * exp(-t * {k8})) * REL({k6})` |
+| Osc | Säge (3) | `{k9} * saw(ph) + (1 - {k9}) * sin(tau * ph)` |
+| Osc | Puls (2) | `0.6 * sqr(ph, {k10}) + 0.4 * sin(tau * ph)` |
+| Osc | FM 1 (1) und FM 2 (1) | `sin(tau * ph + {k11} * exp(-t * {k12}) * sin(tau * ph * 1.0))`, bei FM 2 mit `2.0` |
+| Osc | Orgel (1) | `0.55 * sin(tau * ph) + 0.3 * sin(2 * tau * ph) + 0.15 * sin(3 * tau * ph)` |
+| Shaper | (1) | `tanh({k13} * x)` |
+| Filter | (1) | `{k14} + {k15} * vel + {k16} * exp(-t * {k17})` |
+
+| Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
+| --- | --- | --- | --- |
+| k1, k2 | Vibrato, Vib-Tempo / Vib rate | 0,03 … 0,15, 0,001; 4,0 … 6,0, 0,1 | ohne |
+| k3, k4 | Anschub, Anschub-Zeit / Push time | 3 … 12, 1; 30 … 60, 1 | ohne |
+| k5 | Anstieg / Attack | 100 … 500, 1 | ohne |
+| k6 | Loslassen / Release | 15 … 40, 1 | M2, 10 umgekehrt |
+| k7, k8 | Sockel / Floor, Abfall / Decay | 0,20 … 0,70, 0,01; 3,0 … 12,0, 0,1 | k8: M2, 4 umgekehrt |
+| k9, k10 | Sägeanteil / Saw mix, Pulsbreite / Width | 0,30 … 0,80, 0,01; 0,25 … 0,50, 0,01 | ohne |
+| k11, k12 | FM-Stärke / FM amount, FM-Abfall / FM decay | 0,3 … 2,5, 0,1; 1,0 … 8,0, 0,1 | k11: M4, 0,8 |
+| k13 | Drive | 1,0 … 4,0, 0,1 | M3, 1 |
+| k14 | Grundfilter / Base cutoff | 6 … 24, 1 (Halbtöne über der Note) | M1, 9 |
+| k15, k16, k17 | Anschlag / Velocity, Filterhub / Env depth, Filterzeit / Env time | 0 … 18, 1; 6 … 42, 1; 3,0 … 12,0, 0,1 | ohne |
+
+Shaper mit `oversample` 2. Unison 1, Verstimmung 0, Breite 0, Resonanz 0,10 … 0,55. **Stimmen: Poly; Vorschlag Mono (Vorschlag W6).** „Bleibt tief“: Kein Rezeptteil verschiebt die Grundfrequenz nach oben, zusätzlich prüft Abschnitt 8.
+
+### 5.3 Arp
+
+`R` ist das Raster: 2 (Achtel) oder 4 (Sechzehntel), je Gewicht 1. **Die Rechnung in Worten:** `beat * R` zählt die Schritte, `frac(…)` sagt, wie weit der laufende Schritt ist.
+
+| Rolle | Formel |
+| --- | --- |
+| Gate | `floor(mod(floor(beat * R), 16) * {k1} / 16) - floor((mod(floor(beat * R), 16) - 1) * {k1} / 16)` (verteilt `{k1}` Schläge gleichmäßig auf 16 Schritte, der erste klingt immer) |
+| Note-Index | `select(i < 1, a, select(i < 2, b, …))` mit `i` = `mod(floor(beat * R), n)` |
+| Amp | `min(frac(beat * R) * 200, 1) * clamp(({k2} - frac(beat * R)) * 30, 0, 1) * exp(-frac(beat * R) * {k3}) * REL(30)` |
+| Osc | Orgel (2): `0.45 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph) + 0.25 * sin(4 * tau * ph))`; Rechteck (1): `0.6 * sqr(ph, {k4})`; Dreieck (2): `0.9 * tri(ph) + 0.1 * sin(3 * tau * ph)`; Säge (1): `0.6 * saw(ph) + 0.3 * sin(tau * ph)` |
+| Filter | `{k5} + {k6} * exp(-frac(beat * R) * {k7})` |
+
+**Tonmuster:** vier Stufen A, B, C, D, gewählt nach der Zahl der Töne der eingestellten Skala, denn der Würfel darf die Skala nicht ändern:
+
+| Skala | A, B, C, D |
+| --- | --- |
+| Chromatisch (12 Töne) | 0, 3, 7, 12 |
+| 7 Töne (Dur, Moll, Dorisch …) | 0, 2, 4, 7 |
+| Pentatonik (5) | 0, 2, 3, 5 |
+| Dreiklang (3) und alle anderen | 0, 1, 2, 3 |
+
+Reihenfolgen, je Gewicht 1: auf `ABCD`, ab `DCBA`, auf-ab `ABCDCB` (n = 6), Sprung `ACBD`.
+
+| Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
+| --- | --- | --- | --- |
+| k1 | Dichte / Density | 5 … 16, 1 | M4, 3 |
+| k2 | Notenlänge / Note length | 0,45 … 0,95, 0,01 | M2, 0,2 |
+| k3 | Abfall / Decay | 1,0 … 6,0, 0,1 | ohne |
+| k4 | Pulsbreite / Width | 0,20 … 0,50, 0,01 | ohne |
+| k5, k7 | Grundfilter / Base cutoff, Filterzeit / Env time | 6 … 24, 1; 4,0 … 16,0, 0,1 | ohne |
+| k6 | Filterhub / Env depth | 12 … 48, 1 | M1, 12 |
+
+Unison 1, Resonanz 0,10 … 0,50. Stimmen: Poly (Du hältst einen Akkord, jede Note spielt das Muster).
+
+### 5.4 Pad
+
+| Rolle | Variante (Gewicht) | Formel |
+| --- | --- | --- |
+| Pitch | (1) | `{k1} * sin(tau * {k2} * t)` |
+| Amp | (1) | `0.35 * clamp(t * {k3}, 0, 1) * REL({k4})` |
+| Osc | Voll (3) | `0.5 * sin(tau * ph) + 0.3 * sin(2 * tau * ph) + 0.2 * saw(ph)` |
+| Osc | Weich (2) | `0.7 * tri(ph) + 0.3 * sin(2 * tau * ph)` |
+| Osc | Schwebung (2) | `0.5 * sqr(ph, 0.5 + {k5} * sin(tau * {k6} * t)) + 0.3 * sin(tau * ph)` |
+| Osc | Glas (1, sel.) | `sin(tau * ph + {k7} * (0.5 + 0.5 * sin(tau * {k8} * t)) * sin(2 * tau * ph))` |
+| Filter | (1) | `{k9} + {k10} * sin(tau * {k11} * t)` |
+
+| Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
+| --- | --- | --- | --- |
+| k1, k2 | Vibrato, Vib-Tempo / Vib rate | 0 … 0,08, 0,001; 0,2 … 5,0, 0,1 | ohne |
+| k3 | Anstieg / Attack | 0,5 … 3,0, 0,1 (höher ist schneller) | ohne |
+| k4 | Loslassen / Release | 1,5 … 4,0, 0,1 | M2, 1 umgekehrt |
+| k5, k6 | Schweb-Tiefe / PWM depth, Schweb-Tempo / PWM rate | 0,05 … 0,35, 0,01; 0,1 … 1,0, 0,1 | ohne |
+| k7, k8 | Glanz / Shine, Glanz-Tempo / Shine rate | 0,2 … 1,5, 0,1; 0,05 … 0,50, 0,01 | ohne |
+| k9 | Grundfilter / Base cutoff | 30 … 54, 1 | M1, 10 |
+| k10, k11 | Filterwelle / Sweep, Wellentempo / Sweep rate | 0 … 18, 1; 0,05 … 0,60, 0,01 | k10: M4, 9 |
+
+Der Faktor 0,35 ist nötig: Vier Töne mal vier Unison-Stimmen summieren sich sonst weit über die Limiter-Grenze (Abschnitt 17). Unison 2, 3 oder 4 (je Gewicht 1), Verstimmung 6 … 20 Cent, Breite 0,50 … 1,00, Resonanz 0,05 … 0,35. Stimmen: Poly.
+
+### 5.5 Bausteine und Rauschen
+
+- Würfel-Version 1 nutzt **nur reine Formeln**. Sie braucht weder den Baustein-Kern noch die Sprachversion 2, und die Patches bleiben in Format 2.
+- Sobald es Bausteine gibt, können sie als Varianten dazukommen (zum Beispiel `softclip` beim Kick-Shaper) **(Vorschlag W7)**. Das ist eine neue Würfel-Version, und solche Patches brauchen Format 4.
+- **Rauschen würde verbessern:** Anschlaggeräusch beim Kick, Atem bei Pad und Bass, Zupfgeräusch beim Arp. Snare und Hi-Hat als eigene Typen sind ohne Rauschen nicht sinnvoll.
+
+## 6. Mutieren
+
+Mutieren nimmt den **aktuellen** Patch. Slot-Zahl, Rollen und Reihenfolge, Macro-Werte und Morph bleiben.
+
+**Regler.** Kandidaten sind alle nicht gesperrten Regler, die eine nicht gesperrte Formel liest, aufsteigend sortiert, `C` Stück. Geändert werden `1 + Stärke × (C − 1) / 100` Stück: die mit den kleinsten `draw(1000 + k)`. Der Betrag ist `(pick(2000 + k, 2001) − 1000) / 1000 × d`, mit `d = Spanne × (5 + 45 × Stärke / 100) / 100`. Danach auf den Bereich begrenzen.
+
+- **Spanne** ist der Rezeptbereich, wenn die Formel noch wörtlich zu einer Variante des im Patch vermerkten Typs passt.
+- Sonst (handgebauter Patch) der Reglerbereich, und `d` höchstens `Betrag des Werts × (10 + 90 × Stärke / 100) / 100 + 0,02 × Reglerbereich`. **Warum:** Werksregler haben weite Bereiche, ein Wert 3 in 0 bis 100 darf nicht auf 50 springen.
+- **Regler an einem Macro:** Sein eigener Wert zählt nicht. Mutiert werden `lo` und `hi` der Bindung um denselben Betrag.
+
+**Variantentausch** (nur bei erkannten Rezept-Formeln): Stärke unter 40 kein Tausch, 40 bis 74 eine Rolle, ab 75 zwei Rollen. Gewählt unter den nicht gesperrten Rollen mit mindestens zwei Varianten. Die neue Variante ist eine andere als die alte, ihre fehlenden Regler werden nach Abschnitt 4 gezogen.
+
+**Unison und Resonanz** ändern sich erst ab Stärke 75, um höchstens ein Viertel des Rezeptbereichs, Unison um höchstens eine Stimme.
+
+Zahlen, die ohne Regler in einer Formel stehen, bleiben **(Vorschlag W8)**. Rechnen nur mit Plus, Minus, Mal, Geteilt auf `double` (auf beiden Prozessorfamilien bitgleich). Gibt es nichts zu ändern: `SQN-D003`.
+
+## 7. Sperren
+
+| Sperre | Bleibt unverändert |
+| --- | --- |
+| **Slot** | Formel, Rolle, Name, Optionen (Tonhöhen-Quelle, Oversampling, ADAA, Aus), gebundene Zahlen und alle Regler, die er liest (Wert, Bereich, Name, Macro-Bindung) |
+| **Regler** | Wert, Standard, Bereich, Name, Macro-Bindung. Die Formel, die ihn liest, darf sich ändern |
+
+- **Mitgesperrt:** Liest ein gesperrter Slot `sN`, einen Morph-Knoten, das XY-Pad oder hat er eine Tonhöhen-Quelle, sind diese Slots und Knoten mitgesperrt (auch über mehrere Stufen). Die Oberfläche zeigt das blasse Schloss mit „mitgesperrt durch Slot 3“. **Warum:** Sonst läse der gesperrte Slot etwas anderes.
+- **Macro eines gesperrten Reglers:** Das Macro behält Wert und Namen. Liest ein neuer Rezeptregler dasselbe Macro, wird er dazugebunden.
+- **Neu würfeln mit Sperren:** Ein gesperrter Slot ersetzt den Rezept-Slot derselben Rolle. Gesperrte Slots anderer Rollen (oder ein zweiter Osc) kommen in ihrer alten Reihenfolge ans Ende ihrer Rollengruppe. Verschieben sich Positionen, werden die `sN`-Verweise mit `remapSlotReads` mitgezogen.
+- **Rezept braucht einen gesperrten Regler:** Es nimmt den nächsten freien ab k18.
+- Gesperrter Filter-Slot hält auch Filtertyp und Resonanz, gesperrter Osc-Slot auch Unison, Verstimmung und Breite **(Vorschlag W9)**.
+- Passt nicht alles (mehr als 8 Slots, kein freier Regler): `SQN-D002`, nichts ändert sich.
+- Sperren ändern den Klang nicht. Setzen und Lösen ist ein Befehl und damit rückgängig machbar.
+
+## 8. Sicherheitsnetz
+
+### 8.1 Probe-Wiedergabe
+
+48 kHz, Blöcke zu 128, eigene Mathe-Bibliothek, 120 BPM ab Beat 0, Master auf Standard (−6 dB), **Effekte aus**, **Limiter aus**, `patch_gain_db` 0, Macros des Kandidaten. **Warum ohne Effekte und eigenen Master:** Das Ergebnis soll nicht davon abhängen, wie laut Du gerade hörst. Die Noten sind die Phrasen der Werks-Presets (`core/tools/level_target.h`, ziehen in den Kern um): Kick acht Schläge C2, Bass eine Linie um C2, Arp ein Dreiklang 4 s, Pad ein Vierklang 4,5 s. Beim Mutieren ohne Typ-Vermerk gilt der gewählte Typ.
+
+### 8.2 Prüfungen in dieser Reihenfolge
+
+Die billigen zuerst. Die erste, die durchfällt, beendet den Versuch. Alle Schwellen außer −50 und −18 LUFS sind neu vorgeschlagen **(Vorschlag W17)**.
+
+**Was „Limiter dauernd im Einsatz“ hier heißt:** Der weiche Limiter biegt schon ab der halben Grenze (−7 dBFS). Gezählt wird trotzdem erst oberhalb von −1 dBFS, also wenn er wirklich viel wegdrücken müsste. Ab −7 dBFS gezählt fielen viele gesunde Klänge durch.
+
+| Nr. | Prüfung | Abgelehnt, wenn (Startwert) |
+| --- | --- | --- |
+| 1 | Dokument und Übersetzen | ein Fehler, ein Ersatzklang, die Warnung „Amp klingt nie aus“ |
+| 2 | Rechenkosten | weniger Stimmen möglich als `min(polyphony, Töne × Unison)` mit Töne = 4 (Effekte des Ausgangspatches mitgerechnet) |
+| 3 | Ausreißer | ein Wert ist NaN oder unendlich, oder die Spitze liegt über +24 dBFS |
+| 4 | Still | unter −50 LUFS |
+| 5 | Lücken | in den ersten 0,5 s nach Phrasenbeginn (Pad: 1,5 s) keine Spitze über −40 dBFS |
+| 6 | Zu laut | in mehr als der Hälfte der hörbaren 10-ms-Stücke liegt die Spitze über der Limiter-Grenze −1 dBFS |
+| 7 | Nur Rauschen | Flachheit über 0,35 |
+| 8 | Bass bleibt tief (nur Bass) | weniger als die Hälfte der Energie unter 300 Hz |
+| 9 | Ausklang | 1 s (Pad: 4 s) nach dem letzten Loslassen noch Spitzen über −60 dBFS |
+| 10 | Pegelangleich | −18 LUFS nur mit mehr als 3 dB Fehlbetrag erreichbar |
+
+**NaN:** Die Engine ersetzt NaN am Ausgang schon durch 0, und alle Formel-Funktionen liefern endliche Zahlen. Prüfung 3 ist deshalb ein zweiter Zaun, kein erwarteter Grund.
+
+**„Nur Rauschen“ in Worten:** Man zerlegt ein kurzes Stück Klang in seine Tonhöhen (Fourier-Analyse: wie viel Energie sitzt bei welcher Frequenz). Ein Ton hat wenige hohe Spitzen, Rauschen ist überall etwa gleich stark. Die **Flachheit** ist der geometrische Mittelwert dieser Energien geteilt durch den gewöhnlichen Mittelwert: nahe 0 bei Tönen, gemessen 0,56 bei reinem Rauschen. Rechnung: Fenster 4096 Samples (Hann), Schritt 2048, 40 Hz bis 16 kHz, nur Fenster lauter als −50 dBFS, davon der Median.
+
+**Pegelangleich:** `g = −18 − L` (L = gemessene Lautheit), aber nie so viel, dass die Spitze über −1,5 dBFS steigt (Regel der Werks-Presets). Dann zweite Wiedergabe **mit** Limiter und höchstens zwei Korrekturen wie in `sqn_levels`. `g` wird auf Schritte von 0,25 dB gerundet, auf −24 bis +24 begrenzt und als `patch_gain_db` gespeichert.
+
+Geprüft wird bei Macros in der Stellung des Kandidaten. Dass die Anschläge 0 und 1 im Rezeptbereich bleiben, sichert Abschnitt 4 **(Vorschlag W10)**.
+
+## 9. Annehmen oder ablehnen nahe der Grenze
+
+Auf derselben Prozessorfamilie rechnet die Engine bitgleich, also fällt jede Entscheidung gleich aus. Zwischen Mac und Windows darf der Klang minimal abweichen (unter −100 dB). Ein Messwert, der fast genau auf einer Grenze liegt, kann dann verschieden ausfallen.
+
+- Jeder Messwert wird vor dem Vergleich gerundet (LUFS und dB auf 0,1, Anteile auf 1 %, Flachheit auf 0,01).
+- Die Messung nutzt nur Grundrechenarten, Wurzel und die eigene Mathe-Bibliothek, kein `std::log10`, `std::pow`, `std::tan`. Die Filterwerte der Lautheitsmessung bei 48 kHz stehen als feste Zahlen aus der Norm im Code.
+- **Ehrlich:** Runden verschiebt die Kante, es entfernt sie nicht. Zwischen den Systemen ist „gleicher Seed, gleiche Bytes“ deshalb sehr wahrscheinlich, aber nicht beweisbar **(Vorschlag W11)**. Das Gate wird auf Apple Silicon geprüft (Windows ist zurückgestellt).
+
+## 10. Neuer Klang, während Du spielst, und Automation
+
+Heutiges Verhalten der Engine, am 23.12.2026 nachgemessen:
+
+1. **Gehaltene Noten behalten ihre alte Formel.** Der neue Klang gilt für neue Anschläge. Kein Knacksen, aber bei gehaltenem Pad oder Arp hörst Du erst beim nächsten Anschlag etwas.
+2. **Regler- und Macro-Werte sind dagegen für alle Stimmen gemeinsam.** Die alte Formel liest die neuen Werte. Beispiel: Note gehalten mit k1 = 0,1 (Spitze 0,07), k1 auf 0,8 gesetzt: Spitze 0,57. Nach einem Wurf kann eine gehaltene Note also plötzlich lauter oder schräg klingen.
+3. **Es gibt nur eine alte Generation.** Hältst Du eine Note und würfelst zweimal, spielen neue Noten den **ersten** Wurf, bis die alte Note endet. Die Anzeige zeigt schon den zweiten.
+
+Punkt 2 und 3 würden den Würfel während des Spielens kaputt wirken lassen. **(Vorschlag W12):** Vor der Würfel-Oberfläche bekommt die Engine zwei Korrekturen: Stimmen auf einem alten Patch frieren die Reglerwerte ein, und eine neuere Fassung wartet nie auf eine alte Note (älteste Stimmen mit 2 ms ausblenden).
+
+**Host-Automation:**
+
+- Der Wurf läuft als Geste (`beginEdit`/`endEdit`). Die DAW zeichnet nur auf, wenn sie gerade aufzeichnet.
+- Spielt die DAW Automation auf einem Regler ab, überschreibt sie den Würfelwert sofort wieder. Das bleibt so: Deine Automation gewinnt. Die Würfel-Hilfe sagt es.
+- Regler-Namen und Bereiche ändern sich mit dem Wurf, das Plugin meldet das dem Host. Die Host-IDs bleiben.
+- Stoppt oder läuft der Transport, ändert das am Wurf nichts (die Probe-Wiedergabe hat ihren eigenen Zähler).
+
+## 11. Verlauf und Herz
+
+- **Verlauf:** je Plugin-Instanz, nicht im Projekt, höchstens 50 Einträge (ganzer Patch mit Würfel-Angaben) **(Vorschlag W13)**. Vor dem ersten Wurf kommt der Ausgangsklang als Eintrag 0 hinein, er geht so nie verloren.
+- „Voriger Wurf“ und „Nächster Wurf“ setzen den Eintrag als `SetPatch` (ein Rückgängig-Schritt). Deine **aktuellen** Sperren bleiben dabei.
+- Ein neuer Wurf hängt sich hinten an, auch wenn Du gerade zurückgeblättert hast. Nichts wird abgeschnitten. Der älteste Eintrag ab Nummer 1 fällt heraus.
+- Der Verlauf ist etwas anderes als Rückgängig: Er springt nur zwischen Würfen, Rückgängig nimmt jeden Schritt zurück, auch Deine Handänderungen.
+- **Herz:** speichert den aktuellen Patch als Benutzer-Preset nach `~/Library/Klirrwerk/SQN/Presets/` (`SQN_USER_DIR` ersetzt den Ordner in Tests), Name wie im Patch, Tag = Typ. Das Herz ist danach gefüllt. Ein zweiter Klick tut nichts, gelöscht wird in der Preset-Verwaltung **(Vorschlag W14)**. Ordner und Tags legt die Spec Preset-Verwaltung endgültig fest.
+
+## 12. Zusätze am Patch-Format
+
+`SPEC-patchformat` wird erst nach Freigabe geändert. Zwei neue optionale Felder auf oberster Ebene:
+
+```json
+"dice":  {"version": 1, "type": "bass", "seed": "7K3M9QXD", "mode": "new", "strengthNew": 50, "strengthMutate": 30},
+"locks": {"slots": [2, 5], "knobs": ["k3", "k14"]}
+```
+
+| Feld | Bedeutung | Wirkung auf ältere Versionen |
+| --- | --- | --- |
+| `dice` | Woraus der Wurf entstand, und die Stellung von Typ und Stärke. `mode`: `new` oder `mutate`. Fehlt vor dem ersten Wurf | Warnung `SQN-F015`, Klang gleich, beim Speichern fehlt das Feld |
+| `locks` | Slot-`id`s und Reglernamen. Leere Listen werden nicht geschrieben | ebenso: die Sperren gehen dort verloren |
+
+- **Keine neue Format-Version**, weil sich der Klang nicht ändert (Regel aus Abschnitt 5 der Patch-Spec, wie bei `layout`).
+- Unbekannter Typ, fremde Slot-`id` oder `k65`: `SQN-F014`, falscher Typ `SQN-F013`. Eine **höhere** `dice.version` ist kein Fehler.
+- `patch_gain_db` ist schon vorhanden.
+- Neue Befehle: `SetDiceLocks`, `SetDiceInfo` (beide übersetzen nicht neu). Der Wurf selbst ist `SetPatch`.
+
+## 13. Oberfläche
+
+Alle Texte kommen aus `texts.json`, Anrede „Du“.
+
+| Element | Deutsch | English | Einfach | Experte |
+| --- | --- | --- | --- | --- |
+| Bereich | Würfel | Dice | eigene Zeile | Tab „Würfel“ |
+| Typ | Instrument: Kick, Bass, Arp, Pad | Instrument | ja | ja |
+| Knopf | Neu würfeln | Roll new | ja | ja |
+| Knopf | Mutieren | Mutate | ja | ja |
+| Zwei Regler | Stärke (ähnlich … wild) | Strength (similar … wild) | ja | ja |
+| Schloss am Teil | Tonhöhe, Lautstärke, Klang, Filter, Rhythmus behalten | Keep pitch, volume, tone, filter, rhythm | ja | nein |
+| Schloss | am Slot und am Regler | on slot and knob | nein | ja |
+| Zähler | 2 gesperrt, Alle lösen | 2 locked, Unlock all | ja | ja |
+| Feld | Seed, Kopieren | Seed, Copy | ja | ja |
+| Knöpfe | Voriger Wurf, Nächster Wurf | Previous roll, Next roll | ja | ja |
+| Herz | Merken | Keep | ja | ja |
+| Anzeige | Würfle … (Versuch 2 von 8) | Rolling … (try 2 of 8) | ab 0,3 s | ab 0,3 s |
+
+- Standard: Stärke Neu 50, Mutieren 30. Beim Typwechsel passiert nichts, bis Du klickst.
+- **Einfach-Ansicht ohne Slots:** Die fünf Schlösser sperren die Slots der Rolle: Tonhöhe = Pitch, Lautstärke = Amp, Klang = Osc und Shaper, Filter = Filter, Rhythmus = Gate und Note-Index **(Vorschlag W15)**.
+- Würfel nur auf Klick, nie beim Laden. Muss bei 800×500 und in allen Themes passen. Eine Hilfeseite „Würfel“ in beiden Sprachen.
+
+## 14. Fehler-IDs
+
+Neuer Bereich `SQN-D`, Datei `errors_dice.json`, Zahlen ab 5000 (`SQN-B` belegt 4000). Aufbau wie die anderen Kataloge.
+
+| Kennung | Fall | Folge |
+| --- | --- | --- |
+| `SQN-D001` | Kein Versuch hat bestanden (mit Grund, bei Sperren: „Vielleicht ist ein gesperrter Slot stumm“) | nichts ändert sich |
+| `SQN-D002` | Kein Platz neben den Sperren (Slots, Regler) | nichts ändert sich |
+| `SQN-D003` | Nichts zu mutieren (alles gesperrt oder keine Regler) | nichts ändert sich |
+| `SQN-D004` | Seed-Eingabe ungültig | Feld rot |
+| `SQN-D005` | Seed stammt von einer anderen Würfel-Version | Hinweis, gewürfelt wird mit der eigenen |
+
+## 15. Schnittstelle
+
+Modul `Dice` im Kern, ohne JUCE: `DiceResult roll(const Document& start, const DiceRequest&, const std::atomic<uint64_t>& newestJob)`. Ergebnis: Patch oder Fehler, Zahl der Versuche, Grund je Ablehnung. Kein Zugriff auf `Session`, keine globalen Zustände. Ein Thread je Instanz mit niedriger Priorität. Der spätere MCP-Server ruft dieselbe Funktion.
+
+Für die Probe-Wiedergabe braucht `core/tools/render_lib.h` zwei Korrekturen:
+
+- Die Patch-Einstellung `limiter` beachten. `sqn_render` und `sqn_levels` übergehen sie heute und rendern immer mit Limiter.
+- Pegel ohne Anlauf setzen. Heute gleitet der Master am Anfang vom Standard zum Wert der Datei (gemessen: bei −30 dB in den ersten 10 ms Spitze −12,5 dBFS, danach −32,7).
+
+## 16. Tests
+
+| Test | Inhalt |
+| --- | --- |
+| Generator | Prüfwerte aus 2.1, Seed-Text hin und zurück, ungültige Eingaben |
+| Gleichheit | Gleiche Eingaben zweimal: byte-gleich, auch nach Speichern und Laden. Goldene Prüfsummen je Typ und Art. Ändert sich eine, ohne dass die Würfel-Version steigt, schlägt der Test fehl |
+| Sperren | Zufällige Sperren: Gesperrtes bleibt byte-gleich, jeder Wurf besteht die Dokumentprüfung |
+| Rezepte | Jede Variante jeder Rolle einmal erzwungen, übersetzt ohne Fehler. Alle Regler an beiden Bereichsenden: nicht still, kein Ausreißer |
+| Netz | Je Prüfung ein Patch, der genau daran scheitert. Abbrechen, alle Versuche abgelehnt |
+| **10 000 Würfe (Gate)** | Feste Seeds, 2000 „Neu“ je Typ und 2000 „Mutieren“ (je 500, als Kette) **(Vorschlag W16)**. Bericht als CSV: Ablehnungen je Grund und Typ, Versuche je Wurf, Zahl der `SQN-D001`, belegte Regler, Zeit. Alle ausgegebenen Patches werden **unabhängig** neu gemessen: keiner still, keiner über den Grenzen. Zweiter Lauf: dieselben Bytes |
+| CI | 25 Würfe je Typ plus 25 Mutationen, Ziel unter 1 Minute |
+| Oberfläche und Host | Wechsel bei gehaltener Note ohne Knacksen, Automation, Rückgängig, Projekt speichern und laden, beide Sprachen. Live, am Ende Logic |
+| Gehört | Hörmappe (HTML) mit 10 Würfen je Typ und Stärke 20, 50, 90: Du wählst je Klang gut oder nicht |
+
+Ziel für die Ablehnungsquote je Typ: unter 20 % der Versuche, `SQN-D001` ohne Sperren nie.
+
+## 17. Gemessen am 23.12.2026, und Widersprüche
+
+### 17.1 Messung der Rezepte
+
+Aufbau: `sqn_render` aus `build/coreonly` (Apple Silicon), je Typ **40 von Hand erzeugte Zufallskandidaten** aus den Bereichen in Abschnitt 5 (Skript außerhalb des Repositorys, nicht der Generator aus Abschnitt 2). Master auf Standard, Effekte aus, Limiter praktisch außer Spiel (Amp um 24 dB abgesenkt und wieder hochgerechnet). Phrasen aus `level_target.h`. Alle vier Rollen-Formeln der Tabellen kamen vor, aber nicht jede Kombination.
+
+| Typ | Lautheit vorher (LUFS) | Spitze vorher (dBFS) | Pegelangleich (dB) | Lautheit danach (LUFS) | Größte Flachheit | Kleinster Tiefenanteil |
+| --- | --- | --- | --- | --- | --- | --- |
+| Kick | −20,3 … −14,2 | −9,0 … −7,0 | −3,8 … +2,3 | −18,0 … −17,9 | 0,000002 | 0,53 |
+| Bass | −21,2 … −9,4 | −10,6 … −5,2 | −8,6 … +3,2 | −18,0 | 0,0000002 | 0,95 |
+| Arp | −24,3 … −13,6 | −5,2 … −1,7 | −4,4 … +3,7 | −20,9 … −18,0 | 0,0004 | 0,56 |
+| Pad | −17,9 … −12,1 | −8,4 … −1,6 | −5,9 … −0,1 | −18,2 … −18,0 | 0,0012 | 0,64 |
+
+- **Ergebnis:** Keiner der 160 Kandidaten wäre nach den Prüfungen 4 bis 7, 9 und 10 abgelehnt worden (leisester −24,3 LUFS, leiseste Anfangsspitze −12 dBFS, kein Nachklang über −60 dBFS).
+- **Pad ohne den Faktor 0,35:** Spitzen bis +7,5 dBFS, 21 von 40 wären „zu laut“ gewesen.
+- **Arp:** Kurze Töne erreichen −18 LUFS nicht immer, weil die Spitze vorher an −1,5 dBFS stößt (bis 2,9 dB Fehlbetrag, knapp innerhalb der erlaubten 3 dB).
+- **Flachheit zum Vergleich:** Sinus 0,0000000000001, Säge 0,005, FM mit krummem Verhältnis 0,00001, Sinus mit gleich viel Rauschen 0,18, fast nur Rauschen 0,55, reines Rauschen 0,56. Die Grenze 0,35 liegt dazwischen.
+- **Zeit:** 0,35 s (Kick) bis 1 s (Pad) je Kandidat mit zwei Programmaufrufen und Auswertung in Python. Grob gerechnet dauern 10 000 Würfe damit ein bis drei Stunden. Im Kern sollte es deutlich schneller gehen, das ist nicht gemessen.
+
+### 17.2 Messung zum Verhalten bei gehaltener Note
+
+Kleines Testprogramm gegen `libsqn_core` (Synth mit `PatchExchange`): die drei Aussagen in Abschnitt 10.
+
+### 17.3 Nicht geprüft
+
+Mutieren, Sperren, die Kostenregel für die Rezepte, die Bereichsenden aller Regler, die Ablehnungsquote des fertigen Generators, x86 und Windows, Live und Logic. Ob die Würfe **gut klingen**, hat niemand gehört.
+
+### Widersprüche und Lücken
+
+1. **Einfach-Ansicht:** `PLAN.md` will dort den „Würfel mit Sperren“, zugleich „keine Formeln, keine Slots“. Sperren gibt es nur für Slots und Regler. Vorschlag W15.
+2. **Stimmen-Modus:** Ein Rezept je Typ legt nahe, dass Bass Mono ist. Entscheidung 4 nennt nur Slots, Regler, Filter, Unison. Vorschlag W6.
+3. **„Laufende Stimmen behalten ihren alten Patch“** (`engine.h`, Formelsprache) stimmt für Formeln, nicht für Reglerwerte. Abschnitt 10.
+4. **„Gleiche Seeds ergeben gleiche Patches“:** Die Gegenmaßnahme in `PLAN-phase3.md` (Abstand und Runden) senkt das Risiko zwischen Systemen, garantiert es aber nicht. Abschnitt 9.
+5. **Mutieren laut `PLAN.md`** ändert „Konstanten“. Hier sind das nur Zahlen, die an einem Regler hängen. Vorschlag W8.
+6. **Morph und XY** stehen nicht in der Liste dessen, was der Würfel ändern darf, müssen beim Neu würfeln aber weichen, wenn ihre Slots wegfallen. Vorschlag W5.
+7. **Seed allein** beschreibt eine Mutation nicht. `PLAN.md` sagt „jeder Wurf hat eine Nummer, mit der er sich exakt wiederfinden und teilen lässt“. Das gilt nur für Neu würfeln ohne Sperren.
+
+## 18. Offene Fragen
+
+| Nr. | Frage | Möglichkeiten | Empfehlung und Grund |
+| --- | --- | --- | --- |
+| W1 | In welcher Sprache stehen die Regler-Namen eines Wurfs? | (a) Sprache der Oberfläche; (b) immer Englisch; (c) immer Deutsch | (a). Gleiche Regel wie bei Bausteinen (F7). Folge: gleicher Seed, andere Sprache, andere Namen bei gleichem Klang |
+| W2 | Wie lang ist der Seed? | (a) 8 Zeichen; (b) 6 Zeichen; (c) Dezimalzahl | (a). Kurz genug zum Abtippen, über eine Billion Würfe |
+| W3 | Wie viele Versuche je Wurf? | (a) 8; (b) 3; (c) 32 | (a). Bei 20 % Ablehnung praktisch nie erfolglos, und der schlimmste Fall bleibt bei wenigen Sekunden |
+| W4 | Was passiert mit den Macro-Werten bei „Neu würfeln“? | (a) M1 bis M4 auf 0,5; (b) bleiben stehen | (a). Jeder Wurf startet in der Mitte und klingt wie geprüft. Automatisierte Macros überschreibt die DAW ohnehin |
+| W5 | Morph und XY bei „Neu würfeln“? | (a) entfernen, außer mitgesperrt; (b) Würfel verweigern, solange es sie gibt | (a). Rückgängig holt alles zurück |
+| W6 | Darf „Neu würfeln“ den Stimmen-Modus setzen (Bass Mono)? | (a) nein, bleibt; (b) ja, je Typ; (c) nur beim Bass Legato | (b). Ein Bass mit überlappenden Noten matscht. Erweitert Deine Entscheidung 4, deshalb nur mit Deinem Ja; sonst gilt (a) |
+| W7 | Nutzt der Würfel Bausteine? | (a) erst in Würfel-Version 2; (b) sofort, sobald Paket 3 fertig ist | (a). Version 1 ist unabhängig prüfbar, Patches bleiben älteren Programmen lesbar |
+| W8 | Ändert Mutieren auch Zahlen ohne Regler? | (a) nein; (b) ja, vorsichtig | (a). In Formeln stehen Werte wie 2.0 oder 200, deren Änderung den Klang zerstört |
+| W9 | Halten Slot-Sperren auch Filter- und Unison-Einstellungen? | (a) ja, Filter und Osc; (b) eigene Schlösser; (c) nein | (a). Kein weiterer Knopf, und es entspricht dem, was man erwartet |
+| W10 | Prüft das Netz auch Macros am Anschlag? | (a) nein, die Rezeptgrenzen sichern das; (b) ja, zwei Wiedergaben mehr | (a), und der Rezept-Test prüft die Enden. (b) verdreifacht die Wartezeit |
+| W11 | Reicht „byte-gleich je Prozessorfamilie“? | (a) ja; (b) Pegel nicht speichern, sondern beim Laden messen; (c) ohne Pegelangleich | (a). (b) und (c) widersprechen der Angleichung im Patch. Windows ist zurückgestellt |
+| W12 | Engine-Korrekturen für gehaltene Noten? | (a) beide vor der Würfel-Oberfläche; (b) nur die Wartekette; (c) so lassen | (a). Sonst klingt Würfeln beim Spielen wie ein Fehler. Betrifft auch Preset-Wechsel |
+| W13 | Verlauf: wie viele Würfe, im Projekt gespeichert? | (a) 50, nicht gespeichert; (b) 20, im Projekt | (a). Entschieden ist „je Instanz“, Treffer sichert das Herz |
+| W14 | Was tut ein zweiter Klick aufs Herz? | (a) nichts; (b) Datei löschen | (a). Ein Klick soll nie eine Datei löschen |
+| W15 | Sperren in der Einfach-Ansicht? | (a) fünf Schlösser für Klangteile; (b) Schloss je Macro; (c) nur Anzeige und „Alle lösen“ | (a). Verständlich ohne Slots und ohne neues Format |
+| W16 | Woraus bestehen die 10 000 Gate-Würfe? | (a) 8000 neu, 2000 mutiert; (b) alle neu | (a). Auch Mutationsketten müssen sicher sein |
+| W17 | Stimmen die Startwerte der Grenzen aus 8.2 (außer den entschiedenen −50 und −18 LUFS)? | (a) so starten und nach dem 10 000er-Lauf nachstellen; (b) vorher mit Hörproben festlegen | (a). Zahlen aus dem Lauf und Deine Hörmappe entscheiden besser als Schätzen |

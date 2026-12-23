@@ -1,0 +1,20 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "beatrise", "version": 1,
+  "name": {"de": "Anstieg im Takt", "en": "Beat riser"},
+  "tooltip": {"de": "Die Tonhöhe steigt gleichmäßig über eine feste Zahl von Beats.", "en": "The pitch rises evenly over a set number of beats."},
+  "category": "sequence",
+  "roles": ["pitch"],
+  "params": [
+    {"id": "range", "type": "knob", "name": {"de": "Tonumfang", "en": "Range"}, "tooltip": {"de": "Wie weit der Ton steigt, in Halbtönen.", "en": "How far the pitch rises, in semitones."}, "min": 7, "max": 36, "default": 24.0},
+    {"id": "beats", "type": "knob", "name": {"de": "Länge Beats", "en": "Beats"}, "tooltip": {"de": "Wie viele Beats der Anstieg dauert.", "en": "How many beats the rise takes."}, "min": 2, "max": 32, "default": 8.0}
+  ],
+  "formula": "range * clamp((beat - hold(beat, gate)) / beats, 0.0, 1.0)",
+  "maxFrequencyHz": 100,
+  "preview": {"note": "C3", "slots": [
+    {"role": "pitch", "formula": "{call}"},
+    {"role": "amp", "formula": "min(t * 20.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 10.0))"},
+    {"role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1}
+  ]},
+  "author": "Klirrwerk"
+}

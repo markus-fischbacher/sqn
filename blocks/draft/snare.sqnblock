@@ -1,0 +1,19 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 2,
+  "id": "snare", "version": 1,
+  "name": {"de": "Snare", "en": "Snare"},
+  "tooltip": {"de": "Eine Snare aus kurzem Trommelton und Rascheln, gespielt auf einer Note.", "en": "A snare made of a short drum tone and a rattle, played on a note."},
+  "category": "rhythm",
+  "roles": ["osc"],
+  "params": [
+    {"id": "length", "type": "knob", "name": {"de": "Länge", "en": "Length"}, "tooltip": {"de": "Wie lange die Snare ausklingt, in Sekunden.", "en": "How long the snare fades, in seconds."}, "min": 0.08, "max": 0.8, "default": 0.25},
+    {"id": "rattle", "type": "knob", "name": {"de": "Teppich", "en": "Rattle"}, "tooltip": {"de": "Wie laut das Rascheln unter dem Fell ist.", "en": "How loud the rattle under the skin is."}, "min": 0, "max": 1, "default": 0.6}
+  ],
+  "formula": "0.6 * sin1(freq * (t + 0.006 * (1.0 - exp(-t / 0.012)))) * exp(-t * 11.5 / length) + 0.45 * rattle * noise() * exp(-t * 6.9 / length)",
+  "maxFrequencyHz": 20000,
+  "preview": {"note": "Fs3", "slots": [
+    {"role": "amp", "formula": "min(t * 2000.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"role": "osc", "formula": "{call}"}
+  ]},
+  "author": "Klirrwerk"
+}

@@ -1,0 +1,17 @@
+{
+  "patch": "sound-shepard-riser",
+  "script": "phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 672000,
+  "peak_dbfs": -15.7255,
+  "true_peak_dbfs": -15.7232,
+  "lufs_integrated": -17.9978,
+  "rms_dbfs": -21.2899,
+  "dc_left": 0.0003,
+  "dc_right": 0.0003,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "989161e41370ef7f"
+}

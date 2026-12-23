@@ -92,10 +92,10 @@ std::vector<std::string> codes(const std::vector<Diagnostic>& d) {
 void testBuiltins() {
     const BlockLibrary& lib = BlockLibrary::builtin();
     CHECK(lib.diagnostics().empty());
-    CHECK(lib.list().size() == 3 && builtinBlockIds() == (std::vector<std::string>{"heartbeat", "waterdrop", "softclip"}));
-    CHECK(lib.list({Role::Amp, {}}).size() == 1 && lib.list({Role::Amp, {}})[0].id == "heartbeat");
-    CHECK(lib.list({Role::Shaper, {}}).size() == 1 && lib.list({Role::Osc, {}}).empty());
-    CHECK(lib.list({{}, BlockCategory::Template}).size() + lib.list({{}, BlockCategory::Chaos}).size() <= 3);
+    const std::vector<std::string> ids = builtinBlockIds();
+    CHECK(lib.list().size() == ids.size() && ids.size() >= 3 && ids[0] == "heartbeat" && ids[1] == "waterdrop" && ids[2] == "softclip");
+    CHECK(lib.list({Role::Amp, {}})[0].id == "heartbeat" && lib.list({Role::Shaper, {}})[0].id == "softclip");
+    CHECK(lib.list({{}, BlockCategory::Template}).size() == 3 && lib.list({Role::Gate, {}}).size() == 1);
     CHECK(lib.get("heartbeat") && !lib.get("nothing"));
 }
 

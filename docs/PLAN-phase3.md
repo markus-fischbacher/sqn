@@ -74,6 +74,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Bausteine der Stufen „Muss“ und „Soll“, soweit Paket 2 sie ermöglicht. Formeln und Texte selbst geschrieben (nichts aus dem Instagram-Beitrag übernehmen). Je Baustein eine Anleitung oder Hilfeseite.
 - **Ergebnis:** Science-Pack mit Tooltips und Referenzen.
 - **Test:** Jede Datei lädt, klingt, hat Tooltip de/en und Referenz (Gate-Kriterium 3). Hörmappe: Du gibst jeden Baustein frei.
+- **Stand 23.12.2026:** 9 Bausteine und 12 ganze Klänge aus den abgenommenen Entwürfen eingebaut (bitgleich geprüft); 10 neue Bausteine und eine Rausch-Hi-Hat liegen ungehört in `blocks/draft/` und `presets/templates/draft/` und warten auf Deine Abnahme. Offen: Sägezahn ohne Aliasing (wartet auf die bandbegrenzten Wellen).
 
 ### 6. Würfel-Kern
 

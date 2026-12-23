@@ -53,6 +53,15 @@ OpCost opCost(Op op) {
         case Op::Delay: return {3.2, 3.2};
         case Op::Smooth: return {7.0, 3.5};
         case Op::Hold: return {0.5, 1.5};
+        // Language version 2 at the worst arguments (randstep and logistic 48 000 / 1000 steps per second, lorenz 2000 /
+        // 100 Hz), 16 per slot in the engine, plus 50 %. The weight never depends on a knob. noise() and pink() only run
+        // at audio rate (SQN-P041). Measurements: core/README.md.
+        case Op::Noise: return {1.2, 1.2};
+        case Op::Pink: return {7.7, 7.7};
+        case Op::Randstep: return {1.9, 3.2};
+        case Op::Logistic: return {4.4, 3.5};
+        case Op::Lorenz: return {48.0, 66.0};
+        case Op::Phasor: return {4.6, 2.0};
     }
     return {12.0, 14.0};  // an unknown instruction counts as expensive, never as free
 }

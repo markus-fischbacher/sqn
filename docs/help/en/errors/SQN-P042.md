@@ -5,7 +5,7 @@
 
 ## What happened
 
-Every block names the roles it is made for (for example Amp only). In another slot its values would have a different unit, or it reads something that does not exist there.
+Every block names the roles it is made for (for example Amp only). In another slot its values would have a different unit, or it reads something that does not exist there (for example `noise()`, which needs the fast compute rate).
 
 ## Where
 

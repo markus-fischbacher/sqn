@@ -114,6 +114,26 @@ Finding during calibration: the Phase 0 per-instruction probes (`--worst-case`, 
 identical sub-expressions, so only about 14 distinct instructions ran: unary functions were measured 2 to 3 times too cheap (`sin` 1.4 instead of 3.7 ns,
 `tanh` 1.9 instead of 5.4). `sqn_bench --cost-ops` counts the executed instructions in the compiled program. The old table in `--worst-case` is left as it was.
 
+## Noise, chaos and the phase counter (language version 2)
+
+Operators `noise() pink() randstep(rate) logistic(r, rate) lorenz(freq) phasor(f)`, spec (German, authoritative): [SPEC v2](../docs/SPEC-formelsprache-v2.0.md). Code: `include/sqn/random_ops.h` (the only place with their arithmetic, used by both executors and the curve preview), seeds in `compilePatch` / `Synth::startNote`.
+
+- **Golden values:** `tools/ref_operators_v2.py` is an independent Python reimplementation; it writes `tests/operators_v2_golden.inc` (ctest `sqn_operators_v2_golden` checks that they agree), `sqn_operators_v2_tests` compares bit for bit. `tools/design_pink.py` checks (and with `--fit` re-derives) the values of the pink filter.
+- **Patches:** `languageVersion` 2 is written only while a formula or control formula calls one of the names. A version 1 file that already had such a call (a typo then) keeps it unknown until another formula uses one (`Document::version1Formulas`).
+- **Memory:** `OpState` grew from 48 to 112 bytes (seed, counter, 7 doubles); 16 operators x 16 units per voice, preallocated with the voice pool.
+- **Cost** (`sqn_bench --cost-ops`, Apple M3 Pro, worst arguments, four runs; table value = measurement + 50 %):
+
+| Operator | audio, ns per voice and sample: measured / table | control, ns per tick: measured / table |
+| --- | --- | --- |
+| noise() | 0.77 / 1.2 | not allowed |
+| pink() | 5.1 / 7.7 | not allowed |
+| randstep | 1.2 / 1.9 | 2.1 / 3.2 |
+| logistic | 2.9 / 4.4 | 2.3 / 3.5 |
+| lorenz (2000 / 100 Hz) | 31.8 / 48 | 43.6 / 66 |
+| phasor | 3.0 / 4.6 | 1.3 / 2.0 |
+
+A patch whose only expensive part is `lorenz` keeps 32 voices with one or two calls, 22 with four, 11 with eight. `--cost-check` on the added patches: estimate / measured 1.45 to 1.74.
+
 ## Voices, modes, host transport (package 4, step a)
 
 `Synth` plays the compiled patch. Spec details (what `t`, `t_off`, `gate`, `freq` mean per mode): [SPEC, "Stimmen-Modi und Eingänge"](../docs/SPEC-formelsprache-v1.0.md).

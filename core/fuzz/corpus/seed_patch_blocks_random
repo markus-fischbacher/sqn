@@ -1,0 +1,1 @@
+À{"format":"sqn-patch","formatVersion":4,"languageVersion":1,"slots":[{"id":1,"role":"osc","formula":"ab(noise())"}],"blocks":{"ab":{"version":1,"params":["xx"],"formula":"xx + noise()","maxFrequencyHz":2000}}}

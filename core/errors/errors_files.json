@@ -403,12 +403,12 @@
       "example": {
         "gen": "language_newer",
         "text": {
-          "de": "Die Sprachversion 2",
-          "en": "Language version 2"
+          "de": "Die Sprachversion 3",
+          "en": "Language version 3"
         },
         "args": [
-          "2",
-          "1"
+          "3",
+          "2"
         ]
       }
     },

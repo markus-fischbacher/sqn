@@ -141,6 +141,7 @@ struct Node {
     int len = 1;
     float value = 0.0f;  // Num
     int input = 0;       // Var
+    int call = 0;        // Apply of a random operator: number of the call, left to right
     Op op = Op::Copy;    // Apply
     int kids[3] = {-1, -1, -1};
     int numKids = 0;
@@ -150,6 +151,7 @@ struct FunctionInfo {
     const char* name;
     Op op;
     int arity;
+    int version = 1;  // first language version that knows the name
 };
 
 constexpr FunctionInfo kFunctions[] = {
@@ -165,6 +167,8 @@ constexpr FunctionInfo kFunctions[] = {
     {"mtof", Op::Mtof, 1},   {"ftom", Op::Ftom, 1},   {"db", Op::Db, 1},
     // Operators with state (SPEC "Mit Zustand"): never constant-folded, at most kMaxStateful per formula.
     {"integ", Op::Integ, 1}, {"delay", Op::Delay, 2}, {"smooth", Op::Smooth, 2}, {"hold", Op::Hold, 2},
+    {"noise", Op::Noise, 0, 2}, {"pink", Op::Pink, 0, 2}, {"randstep", Op::Randstep, 1, 2}, {"logistic", Op::Logistic, 2, 2},
+    {"lorenz", Op::Lorenz, 1, 2}, {"phasor", Op::Phasor, 1, 2},
     // `ramp` was removed from the language (SPEC 1.0.1); the name stays unknown (SQN-P015 / SQN-P014).
 };
 
@@ -350,6 +354,10 @@ private:
         }
     }
 
+    // Random calls (noise, randstep, ...) are numbered in the order they are parsed: first the arguments, left to right in
+    // the user's text, then the calls inside the block formula, left to right. So two calls of a noisy block sound
+    // different, and an argument is one call however often the block reads it.
+    //
     // The block formula is put in place of the call: it is parsed into the same tree, and every argument name in it points
     // at the one tree of that argument, so each argument is computed once. All its nodes carry the position of the call, so
     // an error inside the block marks the user's text.
@@ -402,7 +410,8 @@ private:
             return root;
         } catch (const CompileError& e) {  // the error ends the whole compile: the parser state needs no repair
             const ErrorId id = e.diag.id;
-            if (id == ErrorId::InputNotAllowed || id == ErrorId::NoteIndexInput)
+            // FastRateOnly: noise() or pink() in the body limits the roles like `ph` does.
+            if (id == ErrorId::InputNotAllowed || id == ErrorId::NoteIndexInput || id == ErrorId::FastRateOnly)
                 throw CompileError{makeDiag(t.pos, t.len, ErrorId::BlockWrongRole, {name, roleLabel(opt_.roleBit)})};
             if (id == ErrorId::FormulaTooManyParts || id == ErrorId::NestedTooDeep || id == ErrorId::TooManyStateful)
                 throw CompileError{makeDiag(t.pos, t.len, id, e.diag.args)};
@@ -426,7 +435,9 @@ private:
                     return (*bodyArgs_)[i];
                 }
         }
-        if (const FunctionInfo* f = findFunction(name)) {
+        if (const FunctionInfo* f = findFunction(name); f && f->version <= opt_.languageVersion) {
+            if (!opt_.audioRate && (f->op == Op::Noise || f->op == Op::Pink)) fail(t, ErrorId::FastRateOnly, {f->name, "randstep"});
+            const int call = isRandom(f->op) ? numRandom_++ : 0;  // before the arguments: left to right in the text
             if (peek().kind != Tok::LParen) fail(t, ErrorId::FunctionNeedsBrackets, {f->name});
             NestGuard g(*this, t);
             next();
@@ -451,6 +462,7 @@ private:
             Node n;
             n.kind = NodeKind::Apply;
             n.op = f->op;
+            n.call = call;
             n.pos = t.pos;
             n.len = t.len;
             for (int i = 0; i < count; ++i) n.kids[n.numKids++] = args[i];
@@ -539,6 +551,7 @@ private:
     size_t pos_ = 0;
     int nesting_ = 0;
     int numStateful_ = 0;
+    int numRandom_ = 0;
 };
 
 // ---------------------------------------------------------------- checks and folding
@@ -648,7 +661,7 @@ private:
             bool found = false;
             for (uint8_t id : p_.inputIds) found = found || id == n.input;
             if (!found) p_.inputIds.push_back(static_cast<uint8_t>(n.input));
-        } else {
+        } else if (n.numKids > 0) {
             const bool smallPow = n.op == Op::Pow && isSmallPower(nodes_[uz(n.kids[1])]);
             collect(n.kids[0]);
             for (int k = 1; k < n.numKids; ++k)
@@ -759,6 +772,7 @@ private:
         if (isStateful(n.op)) {
             vary = true;  // the output changes over time even for constant arguments
             p_.stateful.push_back(n.op);
+            p_.randomCall.push_back(static_cast<uint8_t>(n.call));
         }
         for (int k = 0; k < n.numKids; ++k) consume(n.kids[k]);
         const int d = alloc(n.pos);
@@ -801,6 +815,25 @@ bool isBlockName(std::string_view name) {
     return !isLanguageName(name);
 }
 
+bool usesLanguage2(std::string_view s) {
+    size_t i = 0;
+    while (i < s.size()) {
+        if (!isIdentStart(s[i])) {
+            // A number swallows its letters ("2e5"), so a name never starts inside one.
+            if (isDigit(s[i])) while (i < s.size() && (isIdentChar(s[i]) || s[i] == '.')) ++i;
+            else ++i;
+            continue;
+        }
+        size_t j = i;
+        while (j < s.size() && isIdentChar(s[j])) ++j;
+        const FunctionInfo* f = findFunction(s.substr(i, j - i));
+        while (j < s.size() && (s[j] == ' ' || s[j] == '\t' || s[j] == '\n' || s[j] == '\r')) ++j;
+        if (f && f->version > 1 && j < s.size() && s[j] == '(') return true;
+        i = j;
+    }
+    return false;
+}
+
 int functionCount() { return static_cast<int>(sizeof(kFunctions) / sizeof(kFunctions[0])); }
 FunctionSig functionAt(int index) { return {kFunctions[index].name, kFunctions[index].arity}; }
 
@@ -815,6 +848,7 @@ CompileResult compileFormula(std::string_view source, const CompileOptions& opti
         nodes.reserve(64);
         Parser parser(toks, options, nodes);
         int root = parser.parse();
+        result.program.slow = !options.audioRate;
         std::vector<int> uses(nodes.size(), 0), depths(nodes.size(), 0);
         std::vector<char> seen(nodes.size(), 0);
         result.nodeCount = countUses(nodes, root, uses, seen);
@@ -896,6 +930,12 @@ const char* opName(Op op) {
         case Op::Delay: return "delay";
         case Op::Smooth: return "smooth";
         case Op::Hold: return "hold";
+        case Op::Noise: return "noise";
+        case Op::Pink: return "pink";
+        case Op::Randstep: return "randstep";
+        case Op::Logistic: return "logistic";
+        case Op::Lorenz: return "lorenz";
+        case Op::Phasor: return "phasor";
     }
     return "?";
 }
@@ -905,7 +945,8 @@ int opArity(Op op) {
         case Op::Clamp: case Op::Select: case Op::ClampAdaa: case Op::Smoothstep: return 3;
         case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Pow: case Op::Mod: case Op::Lt:
         case Op::Le: case Op::Gt: case Op::Ge: case Op::Eq: case Op::Ne: case Op::Min: case Op::Max:
-        case Op::Sqr: case Op::Wrapdist: case Op::Gauss: case Op::Delay: case Op::Smooth: case Op::Hold: return 2;
+        case Op::Sqr: case Op::Wrapdist: case Op::Gauss: case Op::Delay: case Op::Smooth: case Op::Hold: case Op::Logistic: return 2;
+        case Op::Noise: case Op::Pink: return 0;
         default: return 1;
     }
 }
@@ -918,7 +959,7 @@ std::string disassemble(const Program& p) {
     };
     std::string s;
     for (const Instr& in : p.code) {
-        s += name(in.dst) + " = " + opName(in.op) + " " + name(in.a);
+        s += name(in.dst) + " = " + opName(in.op) + (opArity(in.op) >= 1 ? " " + name(in.a) : std::string());
         if (opArity(in.op) >= 2) s += ", " + name(in.b);
         if (opArity(in.op) >= 3) s += ", " + name(in.c);
         s += "\n";

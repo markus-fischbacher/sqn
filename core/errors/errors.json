@@ -2,7 +2,7 @@
   "_comment": "Single source for all error IDs of the core (formula parser, checker, patch checker). Generated from this file: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (run core/tools/gen_errors.py). IDs are stable forever: never renumber, never reuse. A removed entry moves its id to 'retired'. next_free is the next unused number.",
   "prefix": "SQN-P",
   "next_free": 45,
-  "retired": [41],
+  "retired": [],
   "errors": [
     {
       "id": 1, "name": "unknown_character", "params": ["char"],
@@ -365,10 +365,19 @@
       "example": {"gen": "amp_no_release", "text": {"de": "Amp-Slot mit der Formel `1`", "en": "An Amp slot with the formula `1`"}, "args": []}
     },
     {
+      "id": 41, "name": "fast_rate_only", "params": ["name", "replacement"],
+      "title": {"de": "Nur bei schneller Rechenrate", "en": "Fast compute rate only"},
+      "message": {"de": "'{name}' geht nur in Osc- und Shaper-Slots. Nimm hier '{replacement}'", "en": "'{name}' only works in Osc and Shaper slots. Use '{replacement}' here"},
+      "was": {"de": "`noise()` und `pink()` sind Klangsignale: Sie brauchen die schnelle Rechenrate der Osc- und Shaper-Slots. Pitch, Amp, Filter, Gate, Note-Index und die Steuerformel eines Morph-Knotens rechnen langsam (rund 1500 Werte pro Sekunde). Dort würde das Rauschen von der Samplerate abhängen.", "en": "`noise()` and `pink()` are sound signals: they need the fast compute rate of Osc and Shaper slots. Pitch, Amp, Filter, Gate, Note-Index and the control formula of a morph node use the slow rate (about 1500 values per second). There the noise would depend on the sample rate."},
+      "wo": {"de": "Der Name ist in der Formel markiert.", "en": "The name is marked in the formula."},
+      "tun": {"de": "Nimm `randstep(rate)`: Zufallsstufen, `rate` neue Werte pro Sekunde, zum Beispiel `randstep(8)`. Oder lege das Rauschen in einen Osc-Slot und lies ihn mit `s1`.", "en": "Use `randstep(rate)`: random steps, `rate` new values per second, for example `randstep(8)`. Or put the noise into an Osc slot and read it with `s1`."},
+      "example": {"formula": "noise()", "role": "Amp", "args": ["noise", "randstep"]}
+    },
+    {
       "id": 42, "name": "block_wrong_role", "params": ["block", "role"],
       "title": {"de": "Baustein passt nicht zu dieser Rolle", "en": "Block does not fit this role"},
       "message": {"de": "Der Baustein {block} ist in einem {role}-Slot nicht gültig", "en": "The block {block} is not valid in a {role} slot"},
-      "was": {"de": "Jeder Baustein nennt die Rollen, für die er gemacht ist (zum Beispiel nur Amp). Seine Werte hätten in einem anderen Slot eine andere Einheit oder er liest etwas, das es dort nicht gibt.", "en": "Every block names the roles it is made for (for example Amp only). In another slot its values would have a different unit, or it reads something that does not exist there."},
+      "was": {"de": "Jeder Baustein nennt die Rollen, für die er gemacht ist (zum Beispiel nur Amp). Seine Werte hätten in einem anderen Slot eine andere Einheit oder er liest etwas, das es dort nicht gibt (zum Beispiel `noise()`, das die schnelle Rechenrate braucht).", "en": "Every block names the roles it is made for (for example Amp only). In another slot its values would have a different unit, or it reads something that does not exist there (for example `noise()`, which needs the fast compute rate)."},
       "wo": {"de": "Die Stelle im Text ist markiert: der Name des Bausteins in Deiner Formel. Der Slot spielt, was zuletzt ging, die anderen laufen weiter.", "en": "The place in the text is marked: the name of the block in your formula. The slot plays what worked last, the others keep running."},
       "tun": {"de": "Ruf den Baustein in einem Slot mit passender Rolle auf, oder ändere die Rolle des Slots.", "en": "Call the block in a slot with a fitting role, or change the role of the slot."},
       "example": {"gen": "block_wrong_role", "text": {"de": "`heartbeat(1.25, 0.035)` in einem Osc-Slot", "en": "`heartbeat(1.25, 0.035)` in an Osc slot"}, "args": ["heartbeat", "Osc"]}

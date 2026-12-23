@@ -196,7 +196,8 @@ TextEdit applyCompletion(std::string_view text, const CompletionList& list, cons
     out.caret = out.text.size();
     if (c.isCall && !whole && !bracketFollows) {
         out.text += "()";
-        out.caret = out.text.size() - 1;
+        const ReferenceInfo* ref = findReference(c.name.c_str());
+        out.caret = out.text.size() - (ref && ref->arity == 0 ? 0 : 1);  // noise(): nothing to type inside
     }
     out.text += std::string(text.substr(e));
     return out;
@@ -328,7 +329,7 @@ std::vector<PanelGroup> panelGroups(Role role, Lang lang, std::string_view query
 }
 
 Insertion panelInsertion(const ReferenceInfo& r) {
-    if (isCallKind(r)) return {std::string(r.name) + "()", 1};
+    if (isCallKind(r)) return {std::string(r.name) + "()", r.arity == 0 ? 0 : 1};  // noise(): nothing to type inside
     const std::string n = r.name;
     if (n == "k" || n == "m" || n == "s" || n == "morph") return {n + "1", 0};
     return {n, 0};

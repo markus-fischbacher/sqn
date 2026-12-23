@@ -8,6 +8,7 @@
 
 #include "sqn/denormals.h"
 #include "sqn/math.h"
+#include "sqn/random_ops.h"
 #include "sqn/scale.h"
 #include "sqn/index.h"
 
@@ -135,6 +136,8 @@ void nodePrePass(const PatchDef& def, NodePre& pre, PatchCompileResult& res) {
             opt.slotIndex = ns;  // may read every slot that exists (counts towards the lage), and morph nodes with a lower number
             opt.allowPhase = false;
             opt.allowX = false;
+            opt.languageVersion = def.languageVersion;
+            opt.audioRate = false;
             for (int j = 0; j < i; ++j)
                 if (def.morphs[static_cast<size_t>(j)].present) opt.morphLage[static_cast<size_t>(j)] = pre.lage[static_cast<size_t>(j)];
             CompileResult c = compileFormula(m.control, opt);
@@ -237,6 +240,7 @@ void buildNodes(const PatchDef& def, Patch& p, NodePre& pre, PatchCompileResult&
             n.hasControl = true;
             n.controlUnit.role = Role::Pitch;  // control rate, like Pitch/Amp/Filter
             n.controlUnit.audioRate = false;
+            n.controlUnit.seedId = 0x100u + static_cast<uint32_t>(i + 1);
             n.controlUnit.program = std::move(c.program);
             for (uint8_t id : n.controlUnit.program.inputIds)
                 if (isSlotInput(id) || (id >= kInMorph0 && id < kInMorph0 + kNumMorphs)) n.controlNeedsSlots = true;
@@ -348,6 +352,8 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         opt.noteIndex = def.slots[s].role == Role::NoteIndex;
         opt.blocks = &def.blocks;
         opt.roleBit = static_cast<uint8_t>(1u << static_cast<int>(def.slots[s].role));
+        opt.languageVersion = def.languageVersion;
+        opt.audioRate = isAudioRate(def.slots[s].role);
         const int os = def.slots[s].oversample;
         if (os != 0 && os != 1 && (!(os == 2 || os == 4 || os == 8) || def.slots[s].role != Role::Shaper)) {
             res.errors.push_back({static_cast<int>(s), makeDiagnostic(ErrorId::BadOversampling, 0, 1)});
@@ -363,6 +369,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         CompiledSlot cs;
         cs.role = def.slots[s].role;
         cs.audioRate = isAudioRate(cs.role);
+        cs.seedId = def.slots[s].id != 0 ? def.slots[s].id : static_cast<uint32_t>(s) + 1u;
         // A block that wiggles faster than half the control rate would be sampled wrongly: the slot runs at audio rate
         // (SPEC-formelsprache, finding 8). Note-Index stays: its value is held per control tick by definition.
         if (!cs.audioRate && cs.role != Role::NoteIndex && r.blockMaxHz > kControlRateHz / 2) {
@@ -376,6 +383,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
                 if (isAudioRate(def.slots[uz(j)].role)) cs.xSource = j;
         cs.osLog2 = os == 8 ? 3 : (os == 4 ? 2 : (os == 2 ? 1 : 0));
         cs.program = std::move(r.program);
+        cs.program.slow = !cs.audioRate;  // a raised slot gets the limits of the rate it really runs at
         if (os == 0 && cs.role == Role::Shaper) {
             roles.clear();
             for (const SlotDef& d : def.slots) roles.push_back(d.role);
@@ -418,6 +426,14 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     for (const CompiledNode& n : p->morphs)
         if (n.hasControl)
             for (uint8_t id : n.controlUnit.program.inputIds) used[id] = true;
+
+    for (int u = 0; u < kNumUnits; ++u) {
+        const CompiledSlot* cs = p->unit(u);
+        if (!cs) continue;
+        for (size_t k = 0; k < cs->program.stateful.size(); ++k)
+            if (isRandom(cs->program.stateful[k]))
+                p->randomOps.push_back({static_cast<uint8_t>(u), static_cast<uint8_t>(k), rnd::seedBase(cs->seedId, cs->program.randomCall[k])});
+    }
 
     // Delay memory: one ring per delay operator and voice. Sized for the highest supported sample rate (times the
     // oversampling factor), so the result never depends on the host's current rate (SPEC 1.0.2).
@@ -485,8 +501,9 @@ int autoOversampleLog2(const Program& p, const std::vector<Role>& slotRoles) {
     bool hard = false, smooth = false;
     for (const Instr& in : p.code) {
         const int n = opArity(in.op);
-        const bool aa = audio[in.a], ab = n >= 2 && audio[in.b], ac = n >= 3 && audio[in.c];
-        audio[in.dst] = aa || ab || ac;
+        const bool aa = n >= 1 && audio[in.a], ab = n >= 2 && audio[in.b], ac = n >= 3 && audio[in.c];
+        // Noise, random steps and chaos are not an audio signal here: false tones vanish in them (SPEC v2 section 7).
+        audio[in.dst] = !isRandom(in.op) && (aa || ab || ac);
         if (!audio[in.dst]) continue;
         switch (in.op) {
             case Op::Sign: case Op::Round: case Op::Floor: case Op::Ceil: case Op::Frac: case Op::Mod: case Op::Select:
@@ -1046,6 +1063,8 @@ void Synth::startNote(int note, float velocity, bool mono) {
         v.gate = true;
         v.mono = mono;
         v.patch = current_;
+        // Seeds of noise and chaos: slot, call, played key and unison voice (SPEC v2 2.2). Legato keeps them (glideTo).
+        for (const Patch::RandomOp& r : current_->randomOps) v.ops[uz(r.unit)][uz(r.index)].seed = rnd::seedFor(r.seedBase, note, u);
         v.note = note;
         v.velocity = velocity;
         v.semis = v.semisTarget = static_cast<float>(note);

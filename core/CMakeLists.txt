@@ -123,6 +123,7 @@ add_library(sqn_core STATIC
     src/errors.cpp
     src/formula.cpp
     src/exec.cpp
+    src/random_ops.cpp
     src/engine.cpp
     src/engine_nodes.cpp
     src/patches.cpp
@@ -229,6 +230,12 @@ add_executable(sqn_voices_tests tests/voices_tests.cpp)
 target_link_libraries(sqn_voices_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_voices_tests COMMAND sqn_voices_tests)
 
+# Operators of language version 2 (SPEC-formelsprache-v2.0): golden values from the Python reimplementation, totality,
+# seeds, voices, patch versions, sample rates.
+add_executable(sqn_operators_v2_tests tests/operators_v2_test.cpp)
+target_link_libraries(sqn_operators_v2_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_operators_v2_tests COMMAND sqn_operators_v2_tests)
+
 # Slot bypass (mute): neutral value per role, fade, patch file field, command.
 add_executable(sqn_bypass_tests tests/bypass_tests.cpp)
 target_link_libraries(sqn_bypass_tests PRIVATE sqn_core sqn_warnings)
@@ -326,6 +333,7 @@ add_test(NAME sqn_error_catalog_tests COMMAND sqn_error_catalog_tests)
 find_package(Python3 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME sqn_error_catalog_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_errors.py --check)
+    add_test(NAME sqn_operators_v2_golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ref_operators_v2.py --check)
     add_test(NAME sqn_reference_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_reference.py --check)
 endif()
 

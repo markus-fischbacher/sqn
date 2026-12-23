@@ -1,11 +1,11 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# SQN-P042: Block inside the patch invalid
+# SQN-P042: Block does not fit this role
 
-**Message:** The copy of the block heartbeat inside the patch is invalid (SQN-P014)
+**Message:** The block heartbeat is not valid in a Osc slot
 
 ## What happened
 
-A patch carries a copy of every block it uses and always computes with it. This copy fails the check: its formula has an error or reads something a block must not read. The message names the ID of the actual error. This happens with files that were edited by hand or damaged.
+Every block names the roles it is made for (for example Amp only). In another slot its values would have a different unit, or it reads something that does not exist there.
 
 ## Where
 
@@ -13,10 +13,10 @@ The place in the text is marked: the name of the block in your formula. The slot
 
 ## What to do
 
-Insert the block again from the library, or correct the `blocks` entry in the file.
+Call the block in a slot with a fitting role, or change the role of the slot.
 
 ## Example
 
-A patch file whose copy reads `k1`
+`heartbeat(1.25, 0.035)` in an Osc slot
 
 [All errors](index.md)

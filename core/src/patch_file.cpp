@@ -476,7 +476,7 @@ struct Loader {
 
     bool blocks_ = true;  // the file is format 4 or newer
     // "blocks": {"heartbeat": {"version": 1, "params": [..], "formula": "..", "maxFrequencyHz": 400, "roles": [..]}} (format 4).
-    // Shape and sizes only: a copy whose formula is no good is an error of the slot that calls it (SQN-P042), not of the file.
+    // Shape and sizes only: a copy whose formula is no good is an error of the slot that calls it (SQN-P043), not of the file.
     bool blockCopies(const Value* v, Document& d) {
         if (!v) return true;
         if (!blocks_) return warn("blocks"), true;

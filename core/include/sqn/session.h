@@ -50,7 +50,7 @@ struct CompileStatus {
     std::vector<SlotProblem> slots;     // only slots with errors
     std::vector<NodeProblem> nodes;     // only nodes with errors
     std::vector<Diagnostic> patch;      // patch-level errors (no Osc slot, two Amp slots, ...): nothing is published
-    std::vector<SlotProblem> warnings;      // SQN-P043 (yellow): a block makes the slot compute at the fast rate
+    std::vector<SlotProblem> warnings;      // SQN-P044 (yellow): a block makes the slot compute at the fast rate
     std::vector<ConstId> danglingBindings;  // bindings whose literal no longer exists
     bool ok() const { return published && slots.empty() && patch.empty() && nodes.empty(); }
 };

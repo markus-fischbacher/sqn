@@ -45,9 +45,9 @@ Every message from the parser, checker, command layer and patch file, theme load
 | [SQN-P038](SQN-P038.md) | Parameter morph: not the same form |
 | [SQN-P039](SQN-P039.md) | Node control formula invalid |
 | [SQN-P040](SQN-P040.md) | Amp does not fall after release |
-| [SQN-P041](SQN-P041.md) | Block does not fit this role |
-| [SQN-P042](SQN-P042.md) | Block inside the patch invalid |
-| [SQN-P043](SQN-P043.md) | Slot computes at the fast rate |
+| [SQN-P042](SQN-P042.md) | Block does not fit this role |
+| [SQN-P043](SQN-P043.md) | Block inside the patch invalid |
+| [SQN-P044](SQN-P044.md) | Slot computes at the fast rate |
 | [SQN-C001](SQN-C001.md) | Slot not found |
 | [SQN-C002](SQN-C002.md) | Position out of range |
 | [SQN-C003](SQN-C003.md) | Too many slots |

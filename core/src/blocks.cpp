@@ -295,7 +295,7 @@ struct Reader {
     // ---- the formulas themselves: the same parser, checker and cost rule as for a user's formula
 
     bool formulaError(const char* where, const Diagnostic& e) {
-        // SQN-P042 wraps the error found inside the block formula: name the inner one.
+        // SQN-P043 wraps the error found inside the block formula: name the inner one.
         return fail(ErrorId::BFormulaInvalid, {where, e.id == ErrorId::BlockCopyInvalid && e.args.size() > 1 ? e.args[1] : e.code});
     }
 

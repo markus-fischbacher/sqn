@@ -235,10 +235,10 @@ void testCalls() {
         return c.errors.empty() ? Diagnostic{} : c.errors[0];
     };
     Diagnostic e = error("1 + broken(2)");
-    CHECK(e.code == "SQN-P042" && e.pos == 4 && e.length == 6 && e.args == (std::vector<std::string>{"broken", "SQN-P014"}));
-    CHECK(error("usesk()").code == "SQN-P042");
+    CHECK(e.code == "SQN-P043" && e.pos == 4 && e.length == 6 && e.args == (std::vector<std::string>{"broken", "SQN-P014"}));
+    CHECK(error("usesk()").code == "SQN-P043");
     e = error("t + phase()");
-    CHECK(e.code == "SQN-P041" && e.pos == 4);
+    CHECK(e.code == "SQN-P042" && e.pos == 4);
     CHECK(error("phase()", Role::Osc).code.empty());
     CHECK(error("twice(1, 2)").code == "SQN-P016");
     CHECK(error("twice()").code == "SQN-P016");
@@ -248,7 +248,7 @@ void testCalls() {
     CHECK(compileFormula("twice(t)").errors[0].code == "SQN-P015");
     BlockCopy amp = copyOf("only", {}, "1");
     amp.roles = 1u << static_cast<int>(Role::Amp);
-    CHECK(compileWith("only()", {amp}).ok && compileWith("only()", {amp}, Role::Gate).errors[0].code == "SQN-P041");
+    CHECK(compileWith("only()", {amp}).ok && compileWith("only()", {amp}, Role::Gate).errors[0].code == "SQN-P042");
     CHECK(compileWith("x2()", {copyOf("x2", {"sin"}, "1")}).errors.size() == 1);  // a copy with a bad argument name
     CHECK(calledNames("a (1) + b_2(c(d)) + 1e5 + e (2) + k1") == (std::vector<std::string>{"a", "b_2", "c", "e"}));
 }
@@ -288,7 +288,7 @@ void testRateRule() {
     CHECK(compilePatch(p).warnings.empty());
     p.blocks[0].maxFrequencyHz = 751;
     r = compilePatch(p);
-    CHECK(r.patch && r.warnings.size() == 1 && r.warnings[0].slot == 0 && r.warnings[0].diag.code == "SQN-P043");
+    CHECK(r.patch && r.warnings.size() == 1 && r.warnings[0].slot == 0 && r.warnings[0].diag.code == "SQN-P044");
     CHECK(r.patch && r.patch->slots[0].audioRate);
     Document d = doc("buzz(t)");
     d.blocks = p.blocks;
@@ -362,7 +362,7 @@ void testInsert() {
     const Document base = doc("1");
     CHECK(err(lib.makeInsertCommand(base, 99, "heartbeat", Lang::En)) == "SQN-C001");
     CHECK(err(lib.makeInsertCommand(base, base.slots[0].id, "nothing", Lang::En)) == "SQN-P015");
-    CHECK(err(lib.makeInsertCommand(base, base.slots[1].id, "heartbeat", Lang::En)) == "SQN-P041");
+    CHECK(err(lib.makeInsertCommand(base, base.slots[1].id, "heartbeat", Lang::En)) == "SQN-P042");
     Document full = base;
     for (int i = 0; i < kNumKnobs - 1; ++i) full.knobs[static_cast<size_t>(i)].value = 0.5f;
     BlockInsert no = lib.makeInsertCommand(full, full.slots[0].id, "heartbeat", Lang::En);

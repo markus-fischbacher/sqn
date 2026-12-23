@@ -45,9 +45,9 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader und B
 | [SQN-P038](SQN-P038.md) | Parameter-Morph: nicht die gleiche Form |
 | [SQN-P039](SQN-P039.md) | Steuerformel des Knotens ungültig |
 | [SQN-P040](SQN-P040.md) | Amp fällt nach dem Loslassen nicht ab |
-| [SQN-P041](SQN-P041.md) | Baustein passt nicht zu dieser Rolle |
-| [SQN-P042](SQN-P042.md) | Baustein im Patch ungültig |
-| [SQN-P043](SQN-P043.md) | Slot rechnet mit Rechenrate „schnell“ |
+| [SQN-P042](SQN-P042.md) | Baustein passt nicht zu dieser Rolle |
+| [SQN-P043](SQN-P043.md) | Baustein im Patch ungültig |
+| [SQN-P044](SQN-P044.md) | Slot rechnet mit Rechenrate „schnell“ |
 | [SQN-C001](SQN-C001.md) | Slot nicht gefunden |
 | [SQN-C002](SQN-C002.md) | Position außerhalb |
 | [SQN-C003](SQN-C003.md) | Zu viele Slots |

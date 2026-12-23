@@ -1,22 +1,22 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# SQN-P043: Slot computes at the fast rate
+# SQN-P043: Block inside the patch invalid
 
-**Message:** The block buzz changes too fast for the slow compute rate: the slot runs fast
+**Message:** The copy of the block heartbeat inside the patch is invalid (SQN-P014)
 
 ## What happened
 
-Slow roles compute only about 1500 times per second. A curve that wiggles faster than about half as often would be sampled wrongly. That is why this slot computes every sample. This is a warning, not an error.
+A patch carries a copy of every block it uses and always computes with it. This copy fails the check: its formula has an error or reads something a block must not read. The message names the ID of the actual error. This happens with files that were edited by hand or damaged.
 
 ## Where
 
-The warning belongs to the slot with the call. The sound runs, it costs a little more compute time.
+The place in the text is marked: the name of the block in your formula. The slot plays what worked last, the others keep running.
 
 ## What to do
 
-Nothing to do. If it gets too expensive, remove the call.
+Insert the block again from the library, or correct the `blocks` entry in the file.
 
 ## Example
 
-A block with `maxFrequencyHz` 2000 in an Amp slot
+A patch file whose copy reads `k1`
 
 [All errors](index.md)

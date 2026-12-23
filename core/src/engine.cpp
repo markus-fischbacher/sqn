@@ -130,7 +130,7 @@ void nodePrePass(const PatchDef& def, NodePre& pre, PatchCompileResult& res) {
         pre.group[static_cast<size_t>(i)] = bad ? -1 : group;
         if (!m.control.empty()) {
             CompileOptions opt;
-            opt.blocks = &def.blocks;  // so that a block call here says "wrong role" (SQN-P041), not "unknown function"
+            opt.blocks = &def.blocks;  // so that a block call here says "wrong role" (SQN-P042), not "unknown function"
             opt.roleBit = kBlockRoleControl;
             opt.slotIndex = ns;  // may read every slot that exists (counts towards the lage), and morph nodes with a lower number
             opt.allowPhase = false;

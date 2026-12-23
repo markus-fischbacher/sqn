@@ -45,9 +45,9 @@ enum class ErrorId : uint16_t {
     MorphFormMismatch = 38,  // SQN-P038
     MorphControlInvalid = 39,  // SQN-P039
     AmpNoRelease = 40,  // SQN-P040
-    BlockWrongRole = 41,  // SQN-P041
-    BlockCopyInvalid = 42,  // SQN-P042
-    BlockRaisesRate = 43,  // SQN-P043
+    BlockWrongRole = 42,  // SQN-P042
+    BlockCopyInvalid = 43,  // SQN-P043
+    BlockRaisesRate = 44,  // SQN-P044
     CmdSlotNotFound = 1001,  // SQN-C001
     CmdIndexOutOfRange = 1002,  // SQN-C002
     CmdSlotLimit = 1003,  // SQN-C003
@@ -330,17 +330,17 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Amp fällt nach dem Loslassen nicht ab: Noten klingen bis zu 30 s weiter. Tipp: mit gate oder t_off multiplizieren.",
      "Amp does not fall after release: notes keep sounding for up to 30 s. Tip: multiply by gate or t_off.",
      nullptr, "amp_no_release", 0, nullptr, "", false},
-    {ErrorId::BlockWrongRole, "SQN-P041", "block_wrong_role", "block|role",
+    {ErrorId::BlockWrongRole, "SQN-P042", "block_wrong_role", "block|role",
      "Baustein passt nicht zu dieser Rolle", "Block does not fit this role",
      "Der Baustein {block} ist in einem {role}-Slot nicht gültig",
      "The block {block} is not valid in a {role} slot",
      nullptr, "block_wrong_role", 0, nullptr, "heartbeat|Osc", false},
-    {ErrorId::BlockCopyInvalid, "SQN-P042", "block_copy_invalid", "block|code",
+    {ErrorId::BlockCopyInvalid, "SQN-P043", "block_copy_invalid", "block|code",
      "Baustein im Patch ungültig", "Block inside the patch invalid",
      "Die Kopie des Bausteins {block} im Patch ist ungültig ({code})",
      "The copy of the block {block} inside the patch is invalid ({code})",
      nullptr, "block_copy_invalid", 0, nullptr, "heartbeat|SQN-P014", false},
-    {ErrorId::BlockRaisesRate, "SQN-P043", "block_raises_rate", "block",
+    {ErrorId::BlockRaisesRate, "SQN-P044", "block_raises_rate", "block",
      "Slot rechnet mit Rechenrate „schnell“", "Slot computes at the fast rate",
      "Der Baustein {block} ändert sich zu schnell für die langsame Rechenrate: Der Slot rechnet schnell",
      "The block {block} changes too fast for the slow compute rate: the slot runs fast",

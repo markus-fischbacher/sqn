@@ -445,7 +445,7 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
                 return {err(ErrorId::CmdBadPitchSource, {std::to_string(s.id)})};
         }
     }
-    // Block copies: only the shape and the sizes. Whether a copy is usable is the compiler's job (SQN-P042), like a formula.
+    // Block copies: only the shape and the sizes. Whether a copy is usable is the compiler's job (SQN-P043), like a formula.
     if (d.blocks.size() > static_cast<size_t>(kMaxBlocksPerPatch)) return {err(ErrorId::CmdTooManyBlocks, {std::to_string(kMaxBlocksPerPatch)})};
     for (size_t i = 0; i < d.blocks.size(); ++i) {
         const BlockCopy& b = d.blocks[i];

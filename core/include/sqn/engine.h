@@ -255,7 +255,7 @@ struct PatchCompileResult {
     std::unique_ptr<Patch> patch;  // null if there were errors
     std::vector<SlotError> errors;
     std::vector<NodeError> nodeErrors;  // only for nodes; the patch is still built
-    std::vector<SlotError> warnings;    // yellow: SQN-P043 (a block raised the compute rate of a slot)
+    std::vector<SlotError> warnings;    // yellow: SQN-P044 (a block raised the compute rate of a slot)
 };
 
 PatchCompileResult compilePatch(const PatchDef& def);

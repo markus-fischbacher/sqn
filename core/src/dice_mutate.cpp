@@ -2,7 +2,6 @@
 // strength 40 and nudges unison and resonance from strength 75. Slot count, roles, order, macro values and morphs stay.
 // Only + - * / on doubles (bit-identical on arm64 and x86).
 #include <algorithm>
-#include <cmath>
 
 #include "dice_internal.h"
 
@@ -174,7 +173,7 @@ void mutate(const Document& start, const DiceRequest& q, const DiceRandom& rng, 
         } else {  // hand-built: wide ranges, so also limited by the size of the value
             double now = p.value;
             if (isBound) now = static_cast<double>(bound->lo) + static_cast<double>(d.macros[static_cast<size_t>(bound->macro)].value) * (static_cast<double>(bound->hi) - static_cast<double>(bound->lo));
-            step = std::min(range * share, std::fabs(now) * (10.0 + 90.0 * strength / 100.0) / 100.0 + 0.02 * range);
+            step = std::min(range * share, (now < 0 ? -now : now) * (10.0 + 90.0 * strength / 100.0) / 100.0 + 0.02 * range);
         }
         const double delta = (static_cast<int>(rng.pick(static_cast<uint32_t>(2000 + k), 2001)) - 1000) / 1000.0 * step;
         if (isBound) {  // the knob's own value does not count: move both ends of the macro

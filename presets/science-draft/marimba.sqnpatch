@@ -1,0 +1,33 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Modal marimba",
+  "meta": {
+    "description": "Struck bar as three decaying modes. k1 ring time, k2 mallet hardness, k3 wood to metal.",
+    "tags": ["science-draft"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": -1.86,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 700.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 25.0))"},
+    {"id": 2, "role": "osc", "formula": "sin1(ph) * exp(-t * 6.9 / k1) + 0.5 * k2 * sin1(freq * (4.0 - 1.24 * k3) * t) * exp(-t * 27.6 / k1) + 0.25 * k2 * sin1(freq * (9.9 - 4.5 * k3) * t) * exp(-t * 69.0 / k1)"}
+  ],
+  "knobs": {
+    "k1": {"value": 1.2, "default": 1.2, "min": 0.2, "max": 4, "name": "Nachklang"},
+    "k2": {"value": 0.5, "default": 0.5, "min": 0, "max": 1, "name": "Schlägel"},
+    "k3": {"value": 0.0, "default": 0.0, "min": 0, "max": 1, "name": "Holz-Metall"}
+  },
+  "macros": {},
+  "bindings": []
+}

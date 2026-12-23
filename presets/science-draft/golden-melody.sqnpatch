@@ -1,0 +1,34 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Golden ratio melody",
+  "meta": {
+    "description": "Scale steps picked with the golden ratio: evenly spread, never exactly repeating. k1 notes per beat, k2 number of scale steps, k3 pluck speed.",
+    "tags": ["science-draft"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": 3.14,
+    "scale": 7,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "note_index", "formula": "floor(frac(floor(beat * round(k1)) * phi) * round(k2))"},
+    {"id": 2, "role": "amp", "formula": "min(frac(beat * round(k1)) * 100.0, 1.0) * clamp((1.0 - frac(beat * round(k1))) * 12.0, 0.0, 1.0) * exp(-frac(beat * round(k1)) * k3 / round(k1)) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"id": 3, "role": "osc", "formula": "0.6 * (sin(tau * ph) + 0.35 * sin(2.0 * tau * ph) + 0.15 * sin(3.0 * tau * ph))"}
+  ],
+  "knobs": {
+    "k1": {"value": 2.0, "default": 2.0, "min": 1, "max": 4, "name": "Noten/Beat"},
+    "k2": {"value": 8.0, "default": 8.0, "min": 3, "max": 15, "name": "Tonumfang"},
+    "k3": {"value": 5.0, "default": 5.0, "min": 1, "max": 20, "name": "Zupfen"}
+  },
+  "macros": {},
+  "bindings": []
+}

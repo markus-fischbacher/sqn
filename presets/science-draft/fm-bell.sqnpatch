@@ -1,0 +1,33 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "FM bell",
+  "meta": {
+    "description": "Two-operator FM bell. k1 brightness, k2 ring time in seconds, k3 frequency ratio of the modulator.",
+    "tags": ["science-draft"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": -3.09,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 1000.0, 1.0) * exp(-t * 6.9 / k2) * (gate + (1.0 - gate) * exp(-t_off * 6.0))"},
+    {"id": 2, "role": "osc", "formula": "sin1(ph + k1 * exp(-t * 4.0 / k2) * sin1(freq * k3 * t))"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.45, "default": 0.45, "min": 0, "max": 1, "name": "Glanz"},
+    "k2": {"value": 4.0, "default": 4.0, "min": 0.5, "max": 10, "name": "Nachklang"},
+    "k3": {"value": 1.4, "default": 1.4, "min": 0.5, "max": 6, "name": "Verhältnis"}
+  },
+  "macros": {},
+  "bindings": []
+}

@@ -6919,6 +6919,25 @@ void patchFileTests()
         CHECK (dir.getNumberOfChildFiles (juce::File::findFiles) == 4);  // test, other, broken, large: no temporary file left behind
     }
 #endif
+
+    // A project state that could not be loaded (here: from a newer SQN) stays byte for byte in the project (SPEC-patchformat 7), but
+    // "save patch to file" writes the patch that is shown and heard. Saving a file is no edit: the project keeps the rejected state.
+    {
+        preset ("bass");
+        std::string newer = sqn::serializePatch (session.document());
+        const auto at = newer.find ("\"formatVersion\": ");
+        CHECK (at != std::string::npos);
+        newer.insert (at + std::string ("\"formatVersion\": ").size(), "9");  // 9x: newer than any format this SQN reads
+        preset ("kick");
+        const std::string shown = sqn::serializePatch (session.document());
+        proc.setStateInformation (newer.data(), static_cast<int> (newer.size()));
+        CHECK (session.holdsRejectedState() && sqn::serializePatch (session.document()) == shown);
+        const auto target = dir.getChildFile ("after-rejected.sqnpatch");
+        ed.savePatchFile (target);
+        CHECKM (read (target) == shown, "the file holds %s", read (target) == newer ? "the rejected state" : "something else");
+        CHECK (sqn::parsePatch (read (target)).ok);
+        CHECK (session.holdsRejectedState() && stateOf (proc) == newer);
+    }
     SQN_COVERS_END ();
 }
 

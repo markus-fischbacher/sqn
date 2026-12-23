@@ -1,0 +1,34 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Log sweep riser",
+  "meta": {
+    "description": "Pitch rises evenly in semitones over k2 beats from the note start, level and brightness follow. k1 range in semitones.",
+    "tags": ["science-draft"]
+  },
+  "settings": {
+    "unison": 5,
+    "unison_detune_cents": 22,
+    "unison_width": 0.7,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": 2.71,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "k1 * clamp((beat - hold(beat, gate)) / k2, 0.0, 1.0)"},
+    {"id": 2, "role": "amp", "formula": "min(t * 20.0, 1.0) * (0.25 + 0.75 * (s1 / k1) * (s1 / k1)) * (gate + (1.0 - gate) * exp(-t_off * 10.0))"},
+    {"id": 3, "role": "osc", "formula": "(1.0 - (k3 * (0.3 + 0.7 * s1 / k1))) * sin(tau * ph) / (1.0 - 2.0 * (k3 * (0.3 + 0.7 * s1 / k1)) * cos(tau * ph) + (k3 * (0.3 + 0.7 * s1 / k1)) * (k3 * (0.3 + 0.7 * s1 / k1)))", "pitchSource": 1}
+  ],
+  "knobs": {
+    "k1": {"value": 24.0, "default": 24.0, "min": 7, "max": 36, "name": "Tonumfang"},
+    "k2": {"value": 8.0, "default": 8.0, "min": 2, "max": 32, "name": "Länge Beats"},
+    "k3": {"value": 0.75, "default": 0.75, "min": 0, "max": 0.9, "name": "Schärfe"}
+  },
+  "macros": {},
+  "bindings": []
+}

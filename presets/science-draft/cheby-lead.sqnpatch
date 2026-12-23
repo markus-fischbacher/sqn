@@ -1,0 +1,35 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Chebyshev lead",
+  "meta": {
+    "description": "A sine shaped with Chebyshev polynomials T3, T5, T7: each knob adds one odd harmonic.",
+    "tags": ["science-draft"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "patch_gain_db": -4.11,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "0.2 * sin1(5.5 * t) * clamp((t - 0.25) * 3.0, 0.0, 1.0)"},
+    {"id": 2, "role": "amp", "formula": "min(t * 200.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 25.0))"},
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1},
+    {"id": 4, "role": "shaper", "formula": "x * (1.0 + k1 * (4.0 * x * x - 3.0) + k2 * ((16.0 * x * x - 20.0) * x * x + 5.0) + k3 * (((64.0 * x * x - 112.0) * x * x + 56.0) * x * x - 7.0)) / (1.0 + k1 + k2 + k3)"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.6, "default": 0.6, "min": 0, "max": 1, "name": "Quint-Oberton"},
+    "k2": {"value": 0.35, "default": 0.35, "min": 0, "max": 1, "name": "Glanz"},
+    "k3": {"value": 0.15, "default": 0.15, "min": 0, "max": 1, "name": "Rauigkeit"}
+  },
+  "macros": {},
+  "bindings": []
+}

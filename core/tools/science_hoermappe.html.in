@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sine Qua Non – Hörmappe Bausteine</title>
+<!-- Offline page, no network. Generated next to the WAVs of sqn_science_hoermappe; the numbers are filled in at build time. -->
+<style>
+  :root { --fg:#1d1d1f; --mut:#6e6e73; --bg:#f5f5f7; --card:#fff; --acc:#0a5cd6; --line:#d2d2d7; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#f5f5f7; --mut:#a1a1a6; --bg:#1c1c1e; --card:#2c2c2e; --acc:#6aa6ff; --line:#48484a; } }
+  body { font:16px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; color:var(--fg); background:var(--bg); margin:0; }
+  main { max-width:860px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { font-size:1.6em; margin:0 0 4px; } h2 { font-size:1.25em; margin:0 0 8px; } h3 { font-size:1em; margin:16px 0 6px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 20px; margin:20px 0; }
+  .mut { color:var(--mut); } .listen { border-left:4px solid var(--acc); padding:2px 12px; margin:10px 0; }
+  .clip { display:grid; grid-template-columns:180px 1fr; gap:4px 12px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+  .clip:first-of-type { border-top:0; }
+  .clip audio { width:100%; } .nums { grid-column:2; font-size:.85em; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .what { grid-column:2; font-size:.9em; }
+  .decide { background:var(--bg); border-radius:8px; padding:10px 14px; margin-top:14px; }
+  .decide label { display:inline-block; margin:2px 14px 2px 0; }
+  .decide input[type=text] { width:100%; box-sizing:border-box; margin-top:6px; padding:4px 8px; font:inherit; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+  table { border-collapse:collapse; font-size:.9em; font-variant-numeric:tabular-nums; } td, th { padding:2px 10px; text-align:right; border-bottom:1px solid var(--line); } td:first-child, th:first-child, td:nth-child(2), th:nth-child(2) { text-align:left; }
+  button { font:inherit; padding:8px 16px; border-radius:8px; border:0; background:var(--acc); color:#fff; cursor:pointer; }
+  textarea { width:100%; box-sizing:border-box; height:220px; font:13px ui-monospace, Menlo, monospace; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; }
+  pre { white-space:pre-wrap; font:inherit; font-size:.9em; }
+  pre.f { font:12.5px/1.45 ui-monospace, Menlo, monospace; overflow-wrap:anywhere; background:var(--bg); border-radius:6px; padding:8px 10px; }
+  details { margin:8px 0; } summary { cursor:pointer; color:var(--acc); } .knobs { font-size:.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Sine Qua Non – Hörmappe Bausteine</h1>
+<p class="mut">Formel-Synthesizer. Kandidaten für das spätere Science-Pack. <b>Ein Hör-Prototyp:</b> Synth, Formelsprache und Plug-in sind unverändert, jeder Baustein ist ein gewöhnlicher Patch.</p>
+
+<section>
+  <h2>So geht's (etwa 20 Minuten)</h2>
+  <p>Stell die Lautstärke <b>zuerst leise</b> ein. Jeder Baustein hat eine Probe in Grundeinstellung und eine zweite, bei der <b>ein Regler anders steht</b>. Wähle dann: aufnehmen, überarbeiten oder weglassen. Die Auswahl wird sofort in diesem Browser gespeichert. Am Ende kopierst Du das Ergebnis mit einem Klick.</p>
+  <p class="mut">Claude kann nicht hören. Geprüft wurde nur durch Messen; ob etwas gut klingt, entscheidest allein Du. Alle Proben laufen mit 48 kHz und 120 bpm und sind auf etwa −18 LUFS eingepegelt (kurze Schläge teils leiser, damit die Spitzen unter −3 dBFS bleiben).</p>
+  <p class="mut"><b>Messwerte:</b> <b>LUFS</b> = Lautheit, <b>Spitze</b> = höchster Ausschlag, <b>Limiter</b> = um wie viel er die Spitze gedrückt hat, <b>Sprung</b> = größter Schritt zwischen zwei Samples direkt an Notenanfang/-ende gegen den größten sonst (liegt der erste deutlich höher, kann es knacken, bei Schlaginstrumenten ist das der Anschlag), <b>Rest</b> = Pegel ganz am Ende.</p>
+</section>
+
+<div id="blocks"></div>
+
+<section>
+  <h2>Ergebnis</h2>
+  <p>Mit einem Klick landet Deine Auswahl als Markdown in der Zwischenablage. Füge sie dann bei Claude ein. Funktioniert der Klick nicht, markiere den Text unten und kopiere ihn von Hand.</p>
+  <p><button id="copy">Ergebnis kopieren</button> <span id="copied" class="mut"></span></p>
+  <h3>Allgemeine Notiz</h3>
+  <div class="decide"><input type="text" id="note" placeholder="Freie Notiz, z. B. welcher Baustein Dir fehlt"></div>
+  <textarea id="summary" readonly></textarea>
+  <p class="mut"><a href="#" id="reset">Alle Eingaben löschen</a></p>
+</section>
+</main>
+
+<script>
+"use strict";
+const DATA = /*DATA*/null;
+const KEY = "sqn-hoermappe-bausteine-1";
+const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+const CHOICES = ["aufnehmen", "überarbeiten", "weglassen"];
+const num = (v, d = 1) => v === null ? "−∞" : v.toFixed(d).replace(".", ",").replace("-", "−");
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+
+DATA.forEach((b, i) => {
+  const s = el("section"); s.id = b.id;
+  s.appendChild(el("h2", (i + 1) + ". " + b.title));
+  s.appendChild(el("p", b.math));
+  b.clips.forEach(c => {
+    const row = el("div", undefined, "clip");
+    row.appendChild(el("b", c.title));
+    const a = el("audio"); a.controls = true; a.preload = "none"; a.src = c.file; row.appendChild(a);
+    row.appendChild(el("div", c.file + " · " + num(c.lufs) + " LUFS · Spitze " + num(c.peak) + " dBFS · Limiter " + num(c.limiter) + " dB · Sprung " +
+      num(c.edge) + " / " + num(c.body) + " dBFS · Rest " + (c.tail === null || c.tail < -120 ? "still" : num(c.tail, 0) + " dBFS"), "nums"));
+    s.appendChild(row);
+  });
+  const l = el("div", undefined, "listen"); l.appendChild(el("b", "Darauf hörst Du: ")); l.append(b.listen); s.appendChild(l);
+  const d = el("details");
+  d.appendChild(el("summary", "Formel, Regler und Rechenlast"));
+  b.slots.forEach(([role, f], n) => { d.appendChild(el("div", "Slot " + (n + 1) + " – " + role, "mut")); d.appendChild(el("pre", f, "f")); });
+  b.knobs.forEach(([k, name, v, lo, hi]) => d.appendChild(el("div", k + " „" + name + "“: " + num(v, 2) + " (Bereich " + num(lo, 2) + " bis " + num(hi, 2) + ")", "knobs")));
+  d.appendChild(el("p", "Rechenlast (Modell): 32 Stimmen brauchen " + num(b.budget, 0) + " % des Budgets; erlaubt sind höchstens " + b.voices + " Stimmen.", "mut"));
+  s.appendChild(d);
+  const box = el("div", undefined, "decide");
+  box.appendChild(el("b", "Entscheidung: "));
+  CHOICES.forEach(o => {
+    const lab = el("label"), r = el("input");
+    r.type = "radio"; r.name = b.id; r.value = o; r.checked = store[b.id] === o;
+    r.onchange = () => { store[b.id] = o; save(); summary(); };
+    lab.appendChild(r); lab.append(" " + o); box.appendChild(lab);
+  });
+  const t = el("input"); t.type = "text"; t.placeholder = "Notiz (was stört, was soll anders sein)"; t.value = store[b.id + "_text"] || "";
+  t.oninput = () => { store[b.id + "_text"] = t.value; save(); summary(); };
+  box.appendChild(t); s.appendChild(box);
+  document.getElementById("blocks").appendChild(s);
+});
+
+const note = document.getElementById("note");
+note.value = store.note_text || "";
+note.oninput = () => { store.note_text = note.value; save(); summary(); };
+
+function summary() {
+  const L = ["## Hörmappe Bausteine: Ergebnis", ""];
+  DATA.forEach(b => L.push("- **" + b.title + "** (`" + b.id + "`): " + (store[b.id] || "(nicht gewählt)") + (store[b.id + "_text"] ? " – " + store[b.id + "_text"] : "")));
+  if (store.note_text) L.push("", "Notiz: " + store.note_text);
+  const out = document.getElementById("summary");
+  out.value = L.join("\n");
+  return out.value;
+}
+document.getElementById("copy").onclick = () => {
+  const text = summary(), el = document.getElementById("summary"), ok = () => document.getElementById("copied").textContent = "Kopiert.";
+  const fallback = () => { el.select(); try { document.execCommand("copy") ? ok() : document.getElementById("copied").textContent = "Bitte den markierten Text von Hand kopieren."; } catch (e) { document.getElementById("copied").textContent = "Bitte den markierten Text von Hand kopieren."; } };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
+};
+document.getElementById("reset").onclick = e => { e.preventDefault(); if (confirm("Alle Auswahlen und Notizen löschen?")) { try { localStorage.removeItem(KEY); } catch (x) {} location.reload(); } };
+summary();
+</script>
+</body>
+</html>

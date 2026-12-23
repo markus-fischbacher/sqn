@@ -6,8 +6,14 @@
 // reference images is separate: `sqn_ui_tests <root> <out> --gallery` (tools/gallery/gallery.cpp).
 #include <cstdio>
 #include <fstream>
+#include <regex>
 
 #include "PluginEditor.h"
+#include "AppWindow.h"
+#if ! JUCE_WINDOWS
+#include <csignal>
+#include <sys/resource.h>
+#endif
 #include "TestWindow.h"
 #include "HelpPages.h"
 #include "ThemeDraw.h"
@@ -28,6 +34,8 @@ int failures = 0, checks = 0;
 #define CHECKM(c, ...) do { ++checks; if (! (c)) { ++failures; std::printf ("FAIL %s:%d  %s   ", __FILE__, __LINE__, #c); std::printf (__VA_ARGS__); std::printf ("\n"); } } while (0)
 
 void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+juce::MouseEvent makeMouseEvent (juce::Component&, juce::Point<float>, bool leftButton = true);
+int pixelsNear (const juce::Image&, juce::Colour, int tolerance);
 // Waits until cond holds (or maxMs passed): fixed waits are flaky on slow CI runners.
 template <typename Cond> void pumpUntil (Cond cond, int maxMs)
 {
@@ -967,8 +975,46 @@ void simpleViewTests()
         band.onChange (1.0f, 4.0f);
         band.onEnd();
         ed.refreshNow();
-        CHECK (session.document().fxMacroBindings[0].lo == 1.0f && session.document().fxMacroBindings[0].hi == 4.0f && session.undoDepth() >= d2 + 1);
+        CHECK (session.document().fxMacroBindings[0].lo == 1.0f && session.document().fxMacroBindings[0].hi == 4.0f);
+        CHECKM (session.undoDepth() == d2 + 1, "a drag made %d undo steps", static_cast<int> (session.undoDepth() - d2));
         CHECK (std::abs (decay->slider()->getValue() - 2.5) < 1.0e-6);  // macro 0.5 of 1..4
+        // ... and with the mouse on the bar itself: the lower end, the upper end and the whole bar, each one drag = one step
+        {
+            auto boundLo = [&] { return session.document().fxMacroBindings[0].lo; };
+            auto boundHi = [&] { return session.document().fxMacroBindings[0].hi; };
+            // x of a value on the bar: the same margins as RangeBand::xOf, found through the public parts (min, max and width)
+            const auto& si = sqn::settingInfo (S::ReverbDecay);
+            auto xOf = [&] (float v) { return 6.0f + (v - static_cast<float> (si.min)) / static_cast<float> (si.max - si.min) * (static_cast<float> (band.getWidth()) - 12.0f); };
+            auto drag = [&] (float fromX, float toX)
+            {
+                const float y = static_cast<float> (band.getHeight()) * 0.5f;
+                const float lo0 = boundLo(), hi0 = boundHi();
+                const size_t depth = session.undoDepth();
+                band.mouseDown (makeMouseEvent (band, { fromX, y }));
+                for (int i = 1; i <= 4; ++i)
+                    band.mouseDrag (makeMouseEvent (band, { fromX + (toX - fromX) * static_cast<float> (i) / 4.0f, y }));
+                band.mouseUp (makeMouseEvent (band, { toX, y }));
+                ed.refreshNow();
+                CHECKM (session.undoDepth() == depth + 1, "a mouse drag made %d undo steps", static_cast<int> (session.undoDepth() - depth));
+                const float lo1 = boundLo(), hi1 = boundHi();
+                ed.undo();
+                ed.refreshNow();
+                CHECKM (boundLo() == lo0 && boundHi() == hi0, "one undo gives %.3f..%.3f instead of %.3f..%.3f", boundLo(), boundHi(), lo0, hi0);
+                ed.redo();
+                ed.refreshNow();
+                CHECK (boundLo() == lo1 && boundHi() == hi1);
+            };
+            const float lo0 = boundLo(), hi0 = boundHi();
+            drag (xOf (lo0), xOf (lo0) + 30.0f);  // the lower end
+            CHECK (boundLo() > lo0 && boundHi() == hi0);
+            drag (xOf (boundHi()), xOf (boundHi()) + 30.0f);  // the upper end
+            CHECK (boundHi() > hi0);
+            const float lo2 = boundLo(), hi2 = boundHi();
+            drag (xOf ((lo2 + hi2) * 0.5f), xOf ((lo2 + hi2) * 0.5f) + 30.0f);  // the whole bar: both ends move, the width stays
+            CHECK (boundLo() > lo2 && boundHi() > hi2 && std::abs ((boundHi() - boundLo()) - (hi2 - lo2)) < 1.0e-4f);
+            decay->moveBand (1.0f, 4.0f);  // back to what the checks below expect
+            ed.refreshNow();
+        }
         // a new choice of the macro keeps the range
         decay->applyContextChoice (1);
         ed.refreshNow();
@@ -1144,18 +1190,6 @@ std::vector<juce::String> popupNames (ui::FormulaAssist& a)
 }
 bool contains (const std::vector<juce::String>& v, const juce::String& s) { return std::find (v.begin(), v.end(), s) != v.end(); }
 
-int pixelsNear (const juce::Image& img, juce::Colour c, int tolerance)
-{
-    int n = 0;
-    for (int y = 0; y < img.getHeight(); ++y)
-        for (int x = 0; x < img.getWidth(); ++x)
-        {
-            const auto p = img.getPixelAt (x, y);
-            if (std::abs (p.getRed() - c.getRed()) <= tolerance && std::abs (p.getGreen() - c.getGreen()) <= tolerance && std::abs (p.getBlue() - c.getBlue()) <= tolerance)
-                ++n;
-        }
-    return n;
-}
 
 void formulaEditorTests()
 {
@@ -1575,7 +1609,7 @@ void scrollbarTests()
 // Maxx, 22.12.2026: the curve is half the row (150..460 px) and the formula + curve block is 120 px high, so envelope handles are easier to set.
 void slotBlockSizeTests()
 {
-    SQN_COVERS ("P2-10.21");
+    SQN_COVERS_END ();  // no row: "gut einstellbar" and "lesbar" of 10.21 are the owner's judgement, the checks stay
     SqnProcessor proc;
     proc.prepareToPlay (48000.0, 256);
     std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
@@ -2406,6 +2440,69 @@ void curveLiveTests()
     CHECK (std::fabs (view (kAmp).markers()[0].y - 0.8f) < 1e-3f);  // k5 * gate: the Amp curve is at 0.8 while held
     for (int r : glowRows)
         CHECKM (view (r).markers().empty() && view (r).liveGlow() > 0.7f, "row %d: glow %.2f", r + 1, view (r).liveGlow());  // no dot, the whole curve glows
+
+    SQN_COVERS ("P2-10.9");
+    // ---- the host runs at 60 and at 200 BPM (a play head): the dot still goes by seconds, at the same place after the same time
+    {
+        struct Head : juce::AudioPlayHead
+        {
+            double bpm = 120.0, ppq = 0.0;
+            juce::Optional<PositionInfo> getPosition() const override
+            {
+                PositionInfo p;
+                p.setBpm (bpm);
+                p.setPpqPosition (ppq);
+                p.setIsPlaying (true);
+                return p;
+            }
+        } head;
+        proc.setPlayHead (&head);
+        std::vector<float> xAt[2];
+        for (int k = 0; k < 2; ++k)
+        {
+            head.bpm = k == 0 ? 60.0 : 200.0;
+            head.ppq = 0.0;
+            midi.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+            run (40);
+            for (int i = 0; i < 7; ++i)
+            {
+                view (i).setClockForTests (juce::Time::getMillisecondCounterHiRes() + 5000.0 * (k + 1));  // the old traces expire
+                view (i).tickLive();
+                view (i).setClockForTests (-1.0);
+            }
+            noteOn (57);
+            for (int i = 0; i < 24; ++i)
+            {
+                run (1);
+                head.ppq += 256.0 / 48000.0 * head.bpm / 60.0;  // the song position runs at the host's tempo
+            }
+            sqn::LiveState now;
+            CHECK (proc.liveSnapshot().read (now) && now.count == 1);
+            CHECKM (std::fabs (now.beat - head.ppq) < 0.05, "the engine does not follow the play head: beat %.3f, host %.3f", now.beat, head.ppq);
+            tickAll();
+            for (int r : timeRows)
+            {
+                const auto m = view (r).markers();
+                CHECKM (m.size() == 1, "%.0f BPM, row %d: %d dots", head.bpm, r + 1, static_cast<int> (m.size()));
+                xAt[k].push_back (m.empty() ? -1.0f : m[0].x);
+                if (! m.empty())
+                    CHECKM (std::fabs (m[0].x - 6144.0f / 48000.0f * 2.0f) < 1e-3f, "%.0f BPM, row %d: dot at %.4f", head.bpm, r + 1, m[0].x);
+            }
+        }
+        CHECK (xAt[0] == xAt[1]);
+        proc.setPlayHead (nullptr);
+        midi.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+        run (40);
+        noteOn (57);  // the note of the checks below, as before
+        run (24);
+        for (int i = 0; i < 7; ++i)
+        {
+            view (i).setClockForTests (juce::Time::getMillisecondCounterHiRes() + 20000.0);
+            view (i).tickLive();
+            view (i).setClockForTests (-1.0);
+        }
+        CHECK (proc.liveSnapshot().read (s) && s.count == 1);
+    }
 
     SQN_COVERS ("P2-10.4");
     // ---- the picture changes with a voice (dot, trail, glow), at glow Full and glow Off
@@ -3514,6 +3611,23 @@ void windowTests()
         ed.setSize (1100, 700);
         ed.saveWindowSize();
         CHECK (ui::UserSettings::get ("window_size") == "1100x700");
+        // by itself: a window on screen stores the size a moment after the last change, and at once when it is closed. Nobody calls
+        // saveWindowSize here.
+        {
+            SqnProcessor p2;
+            p2.startChoiceDone();
+            std::unique_ptr<juce::AudioProcessorEditor> b2 (p2.createEditor());
+            b2->addToDesktop (0);
+            b2->setVisible (true);
+            ui::UserSettings::set ("window_size", "");
+            b2->setSize (1040, 660);  // what a drag of the corner does
+            pumpUntil ([] { return ui::UserSettings::get ("window_size") == "1040x660"; }, 5000);
+            CHECKM (ui::UserSettings::get ("window_size") == "1040x660", "after the drag: '%s'", ui::UserSettings::get ("window_size").toRawUTF8());
+            b2->setSize (1020, 640);
+            b2.reset();  // closed right away, before the timer can have run
+            CHECKM (ui::UserSettings::get ("window_size") == "1020x640", "after closing: '%s'", ui::UserSettings::get ("window_size").toRawUTF8());
+        }
+        ui::UserSettings::set ("window_size", "1100x700");
         {
             SqnProcessor p2;
             p2.startChoiceDone();
@@ -3532,9 +3646,14 @@ void windowTests()
         ui::UserSettings::set ("window_size", "1100x700");
         ed.setSize (1100, 700);
         ed.saveWindowSize();
+        ed.addToDesktop (0);
+        ed.setVisible (true);
         ed.setDisplayForTest ({ 0, 25, 1093, 614 });
         CHECK (ed.getWidth() <= 1093 && ed.getHeight() + win::kChromeH <= 614);
-        ed.saveWindowSize();  // nothing dirty from the fit: but a forced save writes what is there; so check the dirty flag path through the timer instead
+        pump (1200);  // longer than the timer waits after a change: the fit must not have been stored
+        CHECKM (ui::UserSettings::get ("window_size") == "1100x700", "the fit was stored: '%s'", ui::UserSettings::get ("window_size").toRawUTF8());
+        ed.setVisible (false);
+        ed.removeFromDesktop();
         ed.setDisplayForTest (bigDisplay);
         ui::UserSettings::set ("window_size", "1100x700");
         // the app's editor does not store a size: its window does
@@ -3711,6 +3830,34 @@ void windowTests()
     SqnEditor::storeWindowSize = false;
 }
 
+int pixelsNear (const juce::Image& img, juce::Colour c, int tolerance);
+// The longest horizontal run of the error colour inside the field (the frame left out): the underline is a line, single pixels of a
+// glyph's edge are not.
+int underlineLength (ui::FormulaEditor& field)
+{
+    const auto img = field.createComponentSnapshot (field.getLocalBounds().reduced (3), false, 1.0f);
+    int best = 0;
+    for (int y = 0; y < img.getHeight(); ++y)
+        for (int x = 0, run = 0; x < img.getWidth(); ++x)
+        {
+            run = pixelsNear (img.getClippedImage ({ x, y, 1, 1 }), ui::col::error(), 12) > 0 ? run + 1 : 0;
+            best = juce::jmax (best, run);
+        }
+    return best >= 4 ? best : 0;
+}
+int pixelsNear (const juce::Image& img, juce::Colour c, int tolerance)
+{
+    int n = 0;
+    for (int y = 0; y < img.getHeight(); ++y)
+        for (int x = 0; x < img.getWidth(); ++x)
+        {
+            const auto p = img.getPixelAt (x, y);
+            if (std::abs (p.getRed() - c.getRed()) <= tolerance && std::abs (p.getGreen() - c.getGreen()) <= tolerance && std::abs (p.getBlue() - c.getBlue()) <= tolerance)
+                ++n;
+        }
+    return n;
+}
+
 void runSuite (const juce::File& root, const std::string& themeId)
 {
     if (std::getenv ("SQN_UI_ONLY") != nullptr)  // while working on one part: SQN_UI_ONLY=window runs just the window tests
@@ -3766,6 +3913,13 @@ void runSuite (const juce::File& root, const std::string& themeId)
         CHECK (row.errorText().contains ("SQN-P009"));
         CHECK (ed.statusText().containsIgnoreCase ("slot"));
         CHECK (row.helpVisible());
+        // the red underline marks the place: the ")" is missing at the end of the text, so the last character is marked (there is nothing
+        // behind it to mark) and the message names its position
+        const int typoLength = row.formulaField().getText().length();
+        const auto mark = row.formulaField().errorMark();
+        CHECKM (mark.getStart() == typoLength - 1 && mark.getEnd() == typoLength, "mark %d..%d, text of %d characters", mark.getStart(), mark.getEnd(), typoLength);
+        CHECK (row.errorText().contains (juce::String (typoLength)));
+        CHECKM (underlineLength (row.formulaField()) >= 6, "no red underline drawn (longest red line %d)", underlineLength (row.formulaField()));
         CHECKM (SqnEditor::hasHelpPage (row.helpFile()), "no help page '%s'", row.helpFile().c_str());
         CHECK (ed.statusHelpFile().empty() || SqnEditor::hasHelpPage (ed.statusHelpFile()));
         const float typoRms = soundRms (proc);
@@ -3780,6 +3934,8 @@ void runSuite (const juce::File& root, const std::string& themeId)
         CHECK (session.document().slots[1].formula == fixedText.toStdString());
         CHECK (session.status().ok());
         CHECK (row.errorText().isEmpty() && ! row.helpVisible());
+        CHECK (row.formulaField().errorMark().isEmpty());
+        CHECKM (underlineLength (row.formulaField()) == 0, "the underline stays after the fix (%d)", underlineLength (row.formulaField()));
         const float fixedRms = soundRms (proc);
         CHECKM (fixedRms > 0.05f && std::abs (fixedRms - sqRms) > 0.005f, "the fixed formula should sound different (%.4f vs %.4f)", fixedRms, sqRms);
         shot (ed, "typo-fixed");
@@ -4722,8 +4878,28 @@ void languageTests()
         std::unique_ptr<juce::AudioProcessorEditor> b (openEditor (proc2));
         auto& ea = static_cast<SqnEditor&> (*a);
         auto& eb = static_cast<SqnEditor&> (*b);
+        // tooltips of a header button, the master volume, a macro's learn button and a knob row: read after every change, in both editors
+        for (auto* e : { &ea, &eb })
+        {
+            e->showTab (1);
+            e->refreshNow();
+        }
+        auto tooltipsOf = [] (SqnEditor& e)
+        {
+            std::vector<std::pair<juce::String, int>> unused;
+            juce::StringArray t;
+            t.add (dynamic_cast<juce::SettableTooltipClient&> (e.headerButton (0)).getTooltip());
+            t.add (dynamic_cast<juce::SettableTooltipClient&> (e.panicButtonForTest()).getTooltip());
+            t.add (e.knobPanel().row (0)->sliderRef().getTooltip());
+            t.add (e.soundPanel().macro (0)->sliderRef().getTooltip());
+            return t;
+        };
+        auto expected = [] { return juce::StringArray { ui::tr (ui::Text::header_undo_tooltip), ui::tr (ui::Text::header_panic_tooltip),
+                                                        ui::tr (ui::Text::param_slider_tooltip), ui::tr (ui::Text::param_slider_tooltip) }; };
 
         ea.applySettingsChoice (1);  // Deutsch
+        const auto germanTips = expected();
+        CHECKM (tooltipsOf (ea) == germanTips && tooltipsOf (eb) == germanTips, "de: '%s' / '%s'", tooltipsOf (ea).joinIntoString ("|").toRawUTF8(), tooltipsOf (eb).joinIntoString ("|").toRawUTF8());
         CHECK (ui::lang() == sqn::Lang::De && ui::UserSettings::get ("language") == "de");
         CHECK (ea.statusText().startsWith ("Alle Formeln") && eb.statusText().startsWith ("Alle Formeln"));  // both editors, no reopening
         CHECK (ea.voicesLabelText() == "Stimmen" && eb.voicesLabelText() == "Stimmen");
@@ -4738,6 +4914,12 @@ void languageTests()
         CHECK (ea.statusText().startsWith ("All formulas") && eb.statusText().startsWith ("All formulas"));
         CHECK (ea.voicesLabelText() == "Voices");
         CHECK (ea.referenceMenuFirstText() == "Overview");
+        {
+            const auto englishTips = expected();
+            for (int i = 0; i < englishTips.size(); ++i)
+                CHECKM (englishTips[i] != germanTips[i], "tooltip %d is the same in both languages: the check would prove nothing", i);
+            CHECKM (tooltipsOf (ea) == englishTips && tooltipsOf (eb) == englishTips, "en: '%s' / '%s'", tooltipsOf (ea).joinIntoString ("|").toRawUTF8(), tooltipsOf (eb).joinIntoString ("|").toRawUTF8());
+        }
         shot (ea, "language-en");
         ea.showHelpPage ("reference/index.md");
         CHECK (ea.helpPanel()->titleText() != titleDe);
@@ -5268,6 +5450,59 @@ void appTests()
             CHECK (data.getMagnitude (0, 0, data.getNumSamples()) > 0.01f);
             CHECK (data.getMagnitude (0, 0, data.getNumSamples()) <= 1.0f);
         }
+        // the name: "SQN <date> <time>.wav" (the second one of the same second gets a number)
+        const std::regex recordingName (R"(SQN \d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \d+)?\.wav)");
+        CHECKM (std::regex_match (file.getFileName().toStdString(), recordingName), "file name '%s'", file.getFileName().toRawUTF8());
+        // the folder without a choice of the person: Sine Qua Non in the music folder. Only read, nothing is written there.
+        ui::UserSettings::set ("record_folder", "");
+        CHECK (bar.recordFolder() == juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Sine Qua Non"));
+        ui::UserSettings::set ("record_folder", tmpDir.getChildFile ("rec").getFullPathName());
+        // another folder, chosen through the gear menu (the folder dialog is replaced: it "returns" a folder of this test)
+        {
+            const auto chosen = tmpDir.getChildFile ("chosen");
+            juce::File offered;
+            const auto realPicker = bar.pickFolder;
+            CHECK (realPicker != nullptr);
+            bar.pickFolder = [&] (const juce::File& current, std::function<void (const juce::File&)> done)
+            {
+                offered = current;
+                done (chosen);
+            };
+            const auto menu = ed.buildSettingsMenu();
+            std::vector<std::pair<juce::String, int>> items;
+            collectItems (menu, items);
+            int folderItem = 0;
+            for (auto& it : items)
+                if (it.first == ui::tr (ui::Text::app_menu_record_folder))
+                    folderItem = it.second;
+            CHECK (folderItem == 11);
+            ed.applySettingsChoice (folderItem);
+            CHECK (offered == tmpDir.getChildFile ("rec"));  // the dialog starts in the current folder
+            CHECK (ui::UserSettings::get ("record_folder") == chosen.getFullPathName() && bar.recordFolder() == chosen);
+            CHECK (ed.statusText() == ui::tr (ui::Text::app_status_folder_set, { { "folder", chosen.getFullPathName() } }));
+            bar.toggleRecording();
+            runBlocks (proc, 4);
+            bar.toggleRecording();
+            CHECKM (bar.lastRecording().existsAsFile() && bar.lastRecording().getParentDirectory() == chosen, "recorded to '%s'", bar.lastRecording().getFullPathName().toRawUTF8());
+            // a cancelled dialog changes nothing
+            bar.pickFolder = [] (const juce::File&, std::function<void (const juce::File&)> done) { done ({}); };
+            ed.applySettingsChoice (folderItem);
+            CHECK (bar.recordFolder() == chosen);
+            // the same from the settings overlay: its button changes the folder, and the overlay shows the new one
+            const auto second = tmpDir.getChildFile ("second");
+            bar.pickFolder = [&] (const juce::File&, std::function<void (const juce::File&)> done) { done (second); };
+            ed.openAudioSettings();
+            CHECK (ed.audioSettings() != nullptr && ed.audioSettings()->folderShown() == chosen.getFullPathName());
+            if (ed.audioSettings() != nullptr)
+            {
+                ed.audioSettings()->chooseButton().onClick();
+                CHECK (bar.recordFolder() == second);
+                CHECKM (ed.audioSettings()->folderShown() == second.getFullPathName(), "the overlay still shows '%s'", ed.audioSettings()->folderShown().toRawUTF8());
+            }
+            ed.closeAudioSettings();
+            bar.pickFolder = realPicker;
+            ui::UserSettings::set ("record_folder", tmpDir.getChildFile ("rec").getFullPathName());
+        }
         // a second recording gets its own file
         bar.toggleRecording();
         runBlocks (proc, 4);
@@ -5296,7 +5531,7 @@ void appTests()
 // Package 2 of docs/PLAN-testautomatik.md: rows that used to be hand-only because they needed "a person at the mouse and the keyboard".
 // Everything here runs in-process: real key and mouse events go through the same functions JUCE's window peer calls.
 // ======================================================================================================================================
-juce::MouseEvent makeMouseEvent (juce::Component& c, juce::Point<float> pos, bool leftButton = true)
+juce::MouseEvent makeMouseEvent (juce::Component& c, juce::Point<float> pos, bool leftButton)
 {
     const auto now = juce::Time::getCurrentTime();
     return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), pos, leftButton ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier) : juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, pos, now, 1, false);
@@ -6267,8 +6502,300 @@ void editorOpenTests()
     ed.removeFromDesktop();
 }
 
+// ---- P1 9.1-9.4: "save patch to file" and "load patch from file". The file dialog itself is the system's; everything behind it runs here
+// with the file it would return.
+void patchFileTests()
+{
+    SQN_COVERS_END ();
+    using ui::Text;
+    using ui::tr;
+    const auto dir = juce::File (std::getenv ("SQN_USER_DIR")).getChildFile ("patch-files");
+    dir.deleteRecursively();
+    CHECK (dir.createDirectory().wasOk());
+
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    auto preset = [&] (const char* id)
+    {
+        const auto& list = sqn::builtinPresets();
+        for (size_t i = 0; i < list.size(); ++i)
+            if (std::string (list[i].id) == id)
+                ed.applyPresetChoice (static_cast<int> (i) + 1);  // the menu's path
+        ed.refreshNow();
+    };
+    auto read = [] (const juce::File& f) { return f.loadFileAsString().toStdString(); };
+
+    SQN_COVERS ("P1-9.1–9.4");
+    // 9.1 Bass, k2 on an odd value, a formula changed; save as "test" (the dialog may return a name without the extension)
+    preset ("bass");
+    const auto bassName = session.document().name;
+    CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Knob, 1, 0.3737f }).ok);
+    uint32_t oscId = 0;
+    for (const auto& s : session.document().slots)
+        if (s.role == sqn::Role::Osc && oscId == 0)
+            oscId = s.id;
+    CHECK (oscId != 0);
+    const std::string formula = "0.5 * sin(tau * ph) + 0.25 * sin(tau * ph * 3.0)";
+    CHECK (session.execute (sqn::SetFormula { oscId, formula }).ok);
+    ed.refreshNow();
+    const std::string saved = session.save();
+    const float savedSound = soundRms (proc);
+    CHECK (savedSound > 0.01f);
+    ed.savePatchFile (dir.getChildFile ("test"));
+    const auto file = dir.getChildFile ("test.sqnpatch");
+    CHECK (file.existsAsFile() && ! dir.getChildFile ("test").exists());
+    CHECK (read (file) == saved);  // readable text: the formula stands in it
+    CHECK (read (file).find ('{') == 0 && read (file).find (formula) != std::string::npos);
+    // a name with an extension keeps it
+    ed.savePatchFile (dir.getChildFile ("other.json"));
+    CHECK (dir.getChildFile ("other.json").existsAsFile() && ! dir.getChildFile ("other.sqnpatch").exists());
+
+    // 9.2 / 9.3 Kick, load test.sqnpatch: it is the saved patch and sounds like before; one Undo brings Kick back
+    preset ("kick");
+    const std::string kick = session.save();
+    const float kickSound = soundRms (proc);
+    CHECK (kick != saved);
+    const size_t depth = session.undoDepth();
+    ed.loadPatchFile (file);
+    ed.refreshNow();
+    CHECK (session.save() == saved && session.document().name == bassName);
+    CHECK (std::abs (soundRms (proc) - savedSound) < 1.0e-4f);
+    CHECK (session.undoDepth() == depth + 1);
+    ed.undo();
+    ed.refreshNow();
+    CHECK (session.save() == kick);
+    CHECK (std::abs (soundRms (proc) - kickSound) < 1.0e-4f);
+
+    // 9.4 a damaged file (the first "{" deleted), a file cut in half, a file that is too large and one that cannot be read: a message,
+    // the current patch stays
+    auto refused = [&] (const juce::File& f, const juce::String& expect, const char* what)
+    {
+        const size_t d = session.undoDepth();
+        session.execute (sqn::SetParam { sqn::ParamKind::Macro, 0, 0.5f });
+        const std::string current = session.save();
+        const size_t d1 = session.undoDepth();
+        ed.loadPatchFile (f);
+        ed.refreshNow();
+        CHECKM (ed.statusText().contains (expect), "%s: the status line says '%s'", what, ed.statusText().toRawUTF8());
+        CHECKM (session.save() == current && session.undoDepth() == d1 && d1 >= d, "%s: the patch changed", what);
+    };
+    const auto text = file.loadFileAsString();
+    const auto broken = dir.getChildFile ("broken.sqnpatch");
+    CHECK (broken.replaceWithText (text.substring (1), false, false, "\n"));
+    refused (broken, "(SQN-F", "first brace deleted");
+    CHECK (broken.replaceWithText (text.substring (0, text.length() / 2), false, false, "\n"));
+    refused (broken, "(SQN-F", "cut in half");
+    const auto large = dir.getChildFile ("large.sqnpatch");
+    {
+        const std::string fill (static_cast<size_t> (sqn::kMaxPatchFileBytes) + 1, ' ');
+        CHECK (large.replaceWithData (fill.data(), fill.size()));
+    }
+    refused (large, tr (Text::file_too_large), "too large");
+    refused (dir.getChildFile ("missing.sqnpatch"), tr (Text::file_unreadable), "not there");
+
+#if ! JUCE_WINDOWS
+    // A write that fails must leave the old file as it was. Two ways: the folder allows no new files, and the disk is "full" (a file
+    // size limit for this process: the write stops in the middle).
+    const std::string before = read (file);
+    CHECK (! before.empty());
+    preset ("kick");
+    auto showsUnwritable = [&] { ed.refreshNow(); return ed.statusText() == tr (Text::file_unwritable); };
+    CHECK (dir.setReadOnly (true));
+    ed.savePatchFile (file);
+    CHECK (showsUnwritable());
+    CHECK (dir.setReadOnly (false));
+    CHECK (read (file) == before);
+    {
+        ed.showSlotStatus ({}, nullptr);
+        rlimit old {};
+        CHECK (getrlimit (RLIMIT_FSIZE, &old) == 0);
+        const auto oldHandler = std::signal (SIGXFSZ, SIG_IGN);
+        rlimit small = old;
+        small.rlim_cur = 200;
+        std::fflush (nullptr);
+        const bool limited = setrlimit (RLIMIT_FSIZE, &small) == 0;
+        ed.savePatchFile (file);
+        setrlimit (RLIMIT_FSIZE, &old);
+        std::signal (SIGXFSZ, oldHandler);
+        CHECK (limited);
+        CHECK (showsUnwritable());
+        CHECKM (read (file) == before, "the old file has %d bytes instead of %d", static_cast<int> (file.getSize()), static_cast<int> (before.size()));
+        CHECK (dir.getNumberOfChildFiles (juce::File::findFiles) == 4);  // test, other, broken, large: no temporary file left behind
+    }
+#endif
+    SQN_COVERS_END ();
+}
+
+// ---- P2 9.13: the standalone app's window: moved and resized, closed, opened again.
+void appWindowTests()
+{
+    SQN_COVERS_END ();
+    const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    if (display == nullptr)
+        return;  // no screen: no window to place (the row then stays "not run")
+    const auto area = display->userArea;
+    ui::UserSettings::set ("app_window", "");
+    ui::UserSettings::set ("zoom", "100");
+    SqnEditor::forceDisplay (area);
+    auto start = []  // one processor per window, like a start of the app
+    {
+        auto p = std::make_unique<SqnProcessor>();
+        p->setAppMode (true);
+        p->startChoiceDone();
+        p->prepareToPlay (48000.0, 256);
+        return p;
+    };
+    auto proc = start(), proc2 = start(), proc3 = start();
+
+    SQN_COVERS ("P2-9.13");
+    juce::Rectangle<int> first, placed;
+    {
+        ui::AppWindow w ("test", *proc);
+        w.setVisible (true);  // JUCE follows the position of a window only while it is shown
+        first = w.getBounds();
+        CHECK (area.contains (first));  // the first start: on the display
+        // another place and size, inside this display
+        placed = juce::Rectangle<int> (area.getX() + 30, area.getY() + 40, juce::jmin (first.getWidth() + 60, area.getWidth() - 40), juce::jmin (first.getHeight() + 30, area.getHeight() - 60));
+        CHECK (placed != first);
+        w.setBounds (placed);
+        placed = w.getBounds();
+        w.saveState();
+    }
+    CHECK (ui::UserSettings::get ("app_window").isNotEmpty());
+    {
+        ui::AppWindow w ("test", *proc2);
+        CHECKM (w.getBounds() == placed, "restored %s, saved %s", w.getBounds().toString().toRawUTF8(), placed.toString().toRawUTF8());
+    }
+    // the stored place is on a monitor that is gone: the window comes up completely on a display
+    ui::UserSettings::set ("app_window", juce::String (area.getRight() + 4000) + " " + juce::String (area.getBottom() + 3000) + " " + juce::String (placed.getWidth()) + " " + juce::String (placed.getHeight()));
+    {
+        ui::AppWindow w ("test", *proc3);
+        bool inside = false;
+        for (const auto& d : juce::Desktop::getInstance().getDisplays().displays)
+            inside = inside || d.userArea.contains (w.getBounds());
+        CHECKM (inside, "window at %s", w.getBounds().toString().toRawUTF8());
+    }
+    ui::UserSettings::set ("app_window", "");
+    SqnEditor::forceDisplay ({ 0, 0, 3840, 2160 });
+    SQN_COVERS_END ();
+}
+
+// ---- P2 3.7: Morph and XY are host parameters. The editor's controls follow what the host writes, and a jump of the automation makes
+// no step in the audio.
+void morphAutomationTests()
+{
+    SQN_COVERS_END ();
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+
+    sqn::Document d;
+    for (const char* f : { "0.4 * sin(tau * ph)", "0.4 * sin(tau * ph * 3.0)", "morph1", "0.5 * (s3 + xy)" })
+    {
+        sqn::SlotDoc s;
+        s.id = d.nextSlotId++;
+        s.role = sqn::Role::Osc;
+        s.formula = f;
+        d.slots.push_back (s);
+    }
+    d.morphs[0].present = true;
+    d.morphs[0].a = { false, d.slots[0].id };
+    d.morphs[0].b = { false, d.slots[1].id };
+    d.xy.corners = true;
+    for (size_t i = 0; i < 4; ++i)
+        d.xy.corner[i] = { false, d.slots[i == 1 || i == 3 ? 1 : 0].id };  // left the slow sine, right the fast one
+    session.load (d);
+    CHECK (session.status().ok());
+    ed.showTab (2);
+    ed.refreshNow();
+
+    SqnParam* morph = nullptr;
+    SqnParam* x = nullptr;
+    SqnParam* y = nullptr;
+    for (auto* p : proc.hostParams())
+    {
+        if (p->spec.kind == sqn::HostParamKind::Morph && p->spec.index == 0)
+            morph = p;
+        if (p->spec.kind == sqn::HostParamKind::Xy)
+            (p->spec.index == 0 ? x : y) = p;
+    }
+    CHECK (morph != nullptr && x != nullptr && y != nullptr);
+    if (morph == nullptr || x == nullptr || y == nullptr)
+        return;
+    auto* slider = &ed.morphPanel().positionControl (0)->sliderRef();
+
+    SQN_COVERS ("P2-3.7");
+    for (const float v : { 0.8f, 0.15f })
+    {
+        morph->setValueNotifyingHost (v);
+        x->setValueNotifyingHost (1.0f - v);
+        y->setValueNotifyingHost (v * 0.5f);
+        pumpUntil ([&] { return std::abs (slider->getValue() - v) < 1.0e-4 && std::abs (ed.morphPanel().pad().value().x - (1.0f - v)) < 1.0e-4f; }, 3000);
+        CHECKM (std::abs (slider->getValue() - v) < 1.0e-4, "morph slider %.4f, host %.4f", slider->getValue(), v);
+        const auto pad = ed.morphPanel().pad().value();
+        CHECKM (std::abs (pad.x - (1.0f - v)) < 1.0e-4f && std::abs (pad.y - v * 0.5f) < 1.0e-4f, "pad %.4f/%.4f", pad.x, pad.y);
+    }
+
+    // The audio: a held note while the automation jumps from one end to the other. A jump is faded in over some milliseconds, so the
+    // largest step from one sample to the next stays in the range of the two sounds that are being mixed (at most their two steps
+    // added up, both weights being at most 1). A jump without a fade makes a step of the size of the signal itself.
+    juce::AudioBuffer<float> buf (2, 256);
+    juce::MidiBuffer midi;
+    float last = 0.0f, rms = 0.0f;
+    auto run = [&] (int blocks)
+    {
+        float step = 0.0f;
+        double sum = 0.0;
+        for (int i = 0; i < blocks; ++i)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            midi.clear();
+            for (int n = 0; n < 256; ++n)
+            {
+                const float v = buf.getSample (0, n);
+                step = juce::jmax (step, std::abs (v - last));
+                sum += static_cast<double> (v) * v;
+                last = v;
+            }
+        }
+        rms = static_cast<float> (std::sqrt (sum / (blocks * 256)));
+        return step;
+    };
+    auto set = [&] (float v) { morph->setValueNotifyingHost (v); x->setValueNotifyingHost (v); y->setValueNotifyingHost (v); };
+    set (0.0f);
+    midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+    run (40);
+    const float slowStep = run (40);
+    const float slowRms = rms;
+    set (1.0f);
+    run (40);
+    const float fastStep = run (40);
+    CHECK (slowRms > 0.02f && fastStep > slowStep * 2.0f);  // the two ends really sound different
+    const float limit = slowStep + fastStep;
+    float worst = 0.0f;
+    for (int i = 0; i < 24; ++i)  // at many points of the waveform
+    {
+        set (i % 2 == 0 ? 0.0f : 1.0f);
+        worst = juce::jmax (worst, run (13));
+    }
+    CHECKM (worst <= limit, "step %.4f at a jump, %.4f and %.4f in the steady sounds", worst, slowStep, fastStep);
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+    run (200);
+    SQN_COVERS_END ();
+}
+
 void gapTests (const juce::File&)
 {
+    patchFileTests();
+    appWindowTests();
+    morphAutomationTests();
     SQN_COVERS_END ();
     std::printf ("ui tests: package 2 gaps\n");
     persistenceTests();

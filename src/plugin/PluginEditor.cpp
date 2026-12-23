@@ -144,6 +144,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     {
         keyboardVisible = ui::UserSettings::get ("app_show_keyboard", "1") != "0";
         appBarPtr = std::make_unique<ui::AppBar> (proc, [this] (const juce::String& t) { showMessage (t); }, [this] { openAudioSettings(); });
+        appBarPtr->onFolderChanged = [this] { if (audioPanel != nullptr) audioPanel->refreshFolder(); };
         appKeys = std::make_unique<ui::AppKeyboard> (proc);
         appKeys->setVisible (keyboardVisible);
         addAndMakeVisible (*appBarPtr);
@@ -1234,29 +1235,33 @@ void SqnEditor::loadFile()
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<SqnEditor> (this)] (const juce::FileChooser& fc)
     {
         const auto f = fc.getResult();
-        if (safe == nullptr || f == juce::File())
-            return;
-        if (f.getSize() > static_cast<juce::int64> (sqn::kMaxPatchFileBytes))
-        {
-            safe->showMessage (ui::tr (ui::Text::file_too_large));
-            return;
-        }
-        juce::MemoryBlock bytes;
-        if (! f.loadFileAsData (bytes))
-        {
-            safe->showMessage (ui::tr (ui::Text::file_unreadable));
-            return;
-        }
-        auto parsed = sqn::parsePatch (std::string_view (static_cast<const char*> (bytes.getData()), bytes.getSize()));
-        if (! parsed.ok)
-        {
-            if (! parsed.errors.empty())
-                safe->showMessage (ui::msg (parsed.errors[0]) + " (" + parsed.errors[0].code + ")");
-            return;
-        }
-        safe->slots.flush();
-        safe->showMessage (safe->proc.execute (sqn::makeSetPatch (std::move (parsed.doc))));  // undoable, like a preset
+        if (safe != nullptr && f != juce::File())
+            safe->loadPatchFile (f);
     });
+}
+
+void SqnEditor::loadPatchFile (const juce::File& f)
+{
+    if (f.getSize() > static_cast<juce::int64> (sqn::kMaxPatchFileBytes))
+    {
+        showMessage (ui::tr (ui::Text::file_too_large));
+        return;
+    }
+    juce::MemoryBlock bytes;
+    if (! f.loadFileAsData (bytes))
+    {
+        showMessage (ui::tr (ui::Text::file_unreadable));
+        return;
+    }
+    auto parsed = sqn::parsePatch (std::string_view (static_cast<const char*> (bytes.getData()), bytes.getSize()));
+    if (! parsed.ok)
+    {
+        if (! parsed.errors.empty())
+            showMessage (ui::msg (parsed.errors[0]) + " (" + parsed.errors[0].code + ")");
+        return;
+    }
+    slots.flush();
+    showMessage (proc.execute (sqn::makeSetPatch (std::move (parsed.doc))));  // undoable, like a preset
 }
 
 void SqnEditor::saveFile()
@@ -1268,15 +1273,26 @@ void SqnEditor::saveFile()
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                           [safe = juce::Component::SafePointer<SqnEditor> (this)] (const juce::FileChooser& fc)
     {
-        auto f = fc.getResult();
-        if (safe == nullptr || f == juce::File())
-            return;
-        if (f.getFileExtension().isEmpty())
-            f = f.withFileExtension (sqn::kPatchFileExtension);
-        const std::string bytes = safe->proc.session().save();
-        if (! f.replaceWithData (bytes.data(), bytes.size()))
-            safe->showMessage (ui::tr (ui::Text::file_unwritable));
+        const auto f = fc.getResult();
+        if (safe != nullptr && f != juce::File())
+            safe->savePatchFile (f);
     });
+}
+
+void SqnEditor::savePatchFile (juce::File f)
+{
+    if (f.getFileExtension().isEmpty())
+        f = f.withFileExtension (sqn::kPatchFileExtension);
+    const std::string bytes = proc.session().save();
+    // Not File::replaceWithData: it puts its temporary file over the target even when the write stopped in the middle (disk full).
+    juce::TemporaryFile temp (f, juce::TemporaryFile::useHiddenFile);
+    {
+        juce::FileOutputStream out (temp.getFile());
+        if (out.openedOk())
+            out.write (bytes.data(), bytes.size());
+    }
+    if (temp.getFile().getSize() != static_cast<juce::int64> (bytes.size()) || ! temp.overwriteTargetFileWithTemporary())
+        showMessage (ui::tr (ui::Text::file_unwritable));
 }
 
 juce::AudioProcessorEditor* createSqnEditor (SqnProcessor& p) { return new SqnEditor (p); }

@@ -89,9 +89,9 @@ public:
     void currentTabChanged (int, const juce::String&) override { if (onChange) onChange(); }
 };
 
-inline constexpr int kTabEffects = 4, kTabCanvas = 5;  // tab indices: 0 Klang, 1 Regler, 2 Morph, 3 Funktionen, 4 Effekte, 5 Canvas
+inline constexpr int kTabEffects = 4, kTabCanvas = 5, kTabDice = 6;  // tab indices: 0 Klang, 1 Regler, 2 Morph, 3 Funktionen, 4 Effekte, 5 Canvas, 6 Würfel
 
-class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener
+class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener, private juce::ChangeListener
 {
 public:
     explicit SqnEditor (SqnProcessor&);
@@ -149,6 +149,8 @@ public:
     juce::Viewport& soundViewport() { return soundView; }
     ui::MorphPanel& morphPanel() { return morph; }
     ui::EffectsPanel& effectsPanel() { return effects; }
+    ui::DicePanel& dicePanel() { return dicePanel_; }  // the expert view's tab; the simple view has its own (simpleView()->dice())
+    juce::String diceProgressText() const;  // "Rolling … (try 2 of 8)" from 0.3 s on, else ""
     ui::MacroLearn& macroLearn() { return learn; }
     // The library (blocks and whole sounds): over the slot column, expert view only. Cmd/Ctrl+B, the button beside "add slot",
     // the preset menu. Opening reads the Blocks folder again.
@@ -162,7 +164,7 @@ public:
     void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
     juce::String sizeOverlayText() const;  // what the overlay draws (tests)
-    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte, 5 = Canvas
+    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte, 5 = Canvas, 6 = Würfel
     ui::CanvasView& canvasView() { return canvas; }
     bool canvasWide() const { return tabs.getCurrentTabIndex() == kTabCanvas; }  // the canvas tab replaces the slot list while it is shown
     ui::FormulaAssist& formulaAssist() { return assist; }
@@ -212,6 +214,9 @@ public:
 
 private:
     void documentChanged (const sqn::ChangeInfo&) override { triggerAsyncUpdate(); }
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { triggerAsyncUpdate(); }  // the dice
+    void openDiceHelp();
+    void showDiceMessage();
     void themeChanged() override;
     void themeNotice (const sqn::Diagnostic& d) override { showNotice (d); }
     bool themeWatcherActive() override { return isShowing(); }
@@ -280,6 +285,9 @@ private:
     ui::FunctionPanel functions { assist };
     std::unique_ptr<ui::TemplatePicker> picker;
     ui::CanvasView canvas;
+    ui::DicePanel dicePanel_;
+    juce::Viewport diceView;
+    bool diceWasRolling = false;
     ViewTabs tabs { juce::TabbedButtonBar::TabsAtTop };
 
     View currentView = View::Expert;

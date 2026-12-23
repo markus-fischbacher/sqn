@@ -607,6 +607,8 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id,
     };
 
     legendToggle.setClickingTogglesState (true);
+    addAndMakeVisible (lock);
+    lock.onClick = [this] { proc.dice().setSlotsLocked ({ id_ }, lock.state() != LockButton::State::Locked); };
     legendToggle.onClick = [this]
     {
         setLegendShown (legendToggle.getToggleState());
@@ -728,6 +730,7 @@ void SlotRow::refresh()
             formula.setCaretPosition (juce::jmin (caret, text.length()));
         }
     }
+    showSlotLock (lock, d, id_);
     power.setOn (! s.bypass);
     power.setTooltip (tr (s.bypass ? Text::slot_bypass_off_tooltip : Text::slot_bypass_on_tooltip));
     // A switched-off slot keeps its formula; header and formula are drawn dimmed (the switch and the row buttons stay readable).
@@ -983,7 +986,11 @@ void SlotRow::resized()
     dot.setBounds (top.removeFromLeft (24));
     power.setBounds (top.removeFromLeft (26));  // 26 x 26: above the 18 pt minimum, also in the narrowest window
     top.removeFromLeft (4);
-    role.setBounds (top.removeFromLeft (140));
+    {
+        // In the narrowest row the role box gives the lock its room, so that the name field stays (48 points).
+        const int rest = top.getWidth() - 8 - 100 - 36 - 30;  // gap, the three buttons, a compact legend toggle, the lock
+        role.setBounds (top.removeFromLeft (juce::jlimit (110, 140, rest - 48)));
+    }
     top.removeFromLeft (8);
     remove.setBounds (top.removeFromRight (28));
     top.removeFromRight (4);
@@ -1000,6 +1007,8 @@ void SlotRow::resized()
         legendToggle.setBounds (top.removeFromRight (compact ? 28 : fullW));
         top.removeFromRight (8);
     }
+    lock.setBounds (top.removeFromRight (24));
+    top.removeFromRight (6);
     name.setBounds (top);
     r.removeFromTop (4);
     auto block = r.removeFromTop (kBlockHeight);  // the formula and, to its right, the curve of the slot

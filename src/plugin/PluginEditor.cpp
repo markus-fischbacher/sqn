@@ -140,7 +140,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
       knobs (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
       morph (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
       effects (p, [this] (const sqn::CommandResult& r) { showMessage (r); }),
-      canvas (p, [this] (const sqn::CommandResult& r) { showMessage (r); })
+      canvas (p, [this] (const sqn::CommandResult& r) { showMessage (r); }),
+      dicePanel_ (p, ui::DicePanel::Layout::Column, [this] { openDiceHelp(); })
 {
     learn.onChange = [this] { learnChanged(); };
     proc.reloadBlocks (false);  // the user's blocks: update hints and typed calls know them before the library is opened
@@ -194,6 +195,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     tabs.addTab (ui::tr (ui::Text::tab_functions), ui::col::bg(), &functions, false);
     tabs.addTab (ui::tr (ui::Text::tab_effects), ui::col::bg(), &effectsView, false);  // appended: the indices of the other tabs stay
     tabs.addTab (ui::tr (ui::Text::tab_canvas), ui::col::bg(), &canvas, false);
+    tabs.addTab (ui::tr (ui::Text::tab_dice), ui::col::bg(), &diceView, false);
+    proc.dice().addChangeListener (this);
     tabs.onChange = [this] { resized(); };  // the canvas takes the whole width, the other tabs share the right side
     canvas.onOpenSlot = [this] (sqn::SlotId id)
     {
@@ -221,6 +224,9 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     effectsView.setViewedComponent (&effects, false);
     effectsView.setScrollBarsShown (true, false);
     effectsView.setScrollBarThickness (14);
+    diceView.setViewedComponent (&dicePanel_, false);
+    diceView.setScrollBarsShown (true, false);
+    diceView.setScrollBarThickness (14);
     slotView.setScrollBarThickness (14);
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
@@ -278,6 +284,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 SqnEditor::~SqnEditor()
 {
     proc.onAutomationIgnored = nullptr;
+    proc.dice().removeChangeListener (this);
     themes->removeListener (this);
     ui::removeLangListener (this);
     stopTimer();
@@ -290,6 +297,7 @@ SqnEditor::~SqnEditor()
     learn.onChange = nullptr;
     proc.session().removeListener (this);
     picker.reset();
+    diceView.setViewedComponent (nullptr, false);
     simplePort.setViewedComponent (nullptr, false);
     simple.reset();
     helpOverlay.reset();
@@ -419,6 +427,10 @@ void SqnEditor::resized()
         tabs.setBounds (right.reduced (4));
         slotView.setBounds (r.reduced (4));
     }
+    {
+        const int h = juce::jmax (diceView.getHeight(), ui::DicePanel::kColumnHeight);
+        dicePanel_.setSize (diceView.getWidth() - (h > diceView.getHeight() ? diceView.getScrollBarThickness() : 0), h);
+    }
     if (library != nullptr)
         library->setBounds (libraryArea);
     ui::CurveView::parentVisibilityChanged();  // the slot list or the tabs may just have been shown or hidden
@@ -498,6 +510,8 @@ void SqnEditor::handleAsyncUpdate()
     effects.refresh();
     functions.refresh();
     canvas.refresh();
+    dicePanel_.refresh();
+    showDiceMessage();
     if (library != nullptr)
         library->refresh();
     refreshStatus();
@@ -530,6 +544,15 @@ void SqnEditor::refreshStatus()
     statusHasHelp = false;
     juce::String text;
     juce::Colour colour = ui::col::good();
+
+    if (const auto progress = diceProgressText(); progress.isNotEmpty())
+    {
+        status.setText (progress, juce::dontSendNotification);
+        status.setColour (juce::Label::textColourId, ui::col::text());
+        helpButton.setVisible (false);
+        layoutFooter();
+        return;
+    }
 
     if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil)
     {
@@ -639,6 +662,11 @@ void SqnEditor::timerCallback()
     if (errorsWereHeld && ! held)
         refreshStatus();  // the delay is over: the errors show now
     errorsWereHeld = held;
+    // The progress of a long throw (from 0.3 s on) stands in the status line.
+    const bool rolling = proc.dice().rolling();
+    if (diceProgressText().isNotEmpty() || (diceWasRolling && ! rolling))
+        refreshStatus();
+    diceWasRolling = rolling;
     appTick();
     displayMaybeChanged();
     if (sizeDirty && juce::Time::getMillisecondCounterHiRes() - sizeDirtyAt > 600.0 && isShowing())
@@ -692,7 +720,7 @@ void SqnEditor::applyView()
         learn.set (-1);  // the learn mode needs the knobs of the expert view
         assist.hide();
         closeLibrary();  // formulas and blocks belong to the expert view
-        simple = std::make_unique<ui::SimpleView> (proc, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn);
+        simple = std::make_unique<ui::SimpleView> (proc, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn, [this] { openDiceHelp(); });
         simplePort.setViewedComponent (simple.get(), false);
         // The overlays stay above it.
         simplePort.toFront (false);
@@ -878,6 +906,7 @@ void SqnEditor::applyTexts()
     tabs.setTabName (3, ui::tr (ui::Text::tab_functions));
     tabs.setTabName (4, ui::tr (ui::Text::tab_effects));
     tabs.setTabName (5, ui::tr (ui::Text::tab_canvas));
+    tabs.setTabName (kTabDice, ui::tr (ui::Text::tab_dice));
 }
 
 // The language was changed (here or in another editor of this process): everything that shows a text is made new, open windows stay open.
@@ -891,6 +920,7 @@ void SqnEditor::languageChanged()
     morph.retext();
     effects.retext();
     functions.retext();
+    dicePanel_.retext();
     canvas.retext();
     if (library != nullptr)
         library->retext();
@@ -1396,6 +1426,26 @@ void SqnEditor::closeLibrary()
         return;
     library.reset();  // stops the preview
     grabKeyboardFocus();
+}
+
+juce::String SqnEditor::diceProgressText() const
+{
+    auto& dice = proc.dice();
+    return dice.rolling() && dice.rollingForMs() >= 300.0 ? ui::tr (ui::Text::dice_rolling, { { "n", juce::String (dice.attempt()) } }) : juce::String();
+}
+
+void SqnEditor::openDiceHelp()
+{
+    openHelpPage (ui::lang() == sqn::Lang::De ? "guide/wuerfel.md" : "guide/dice.md");
+}
+
+// What the dice have to say about the last action: an error with its help page, a note, or the heart's answer.
+void SqnEditor::showDiceMessage()
+{
+    if (const auto d = proc.dice().takeMessage())
+        showStatusMessage (ui::msg (*d) + " (" + juce::String (d->code) + ")", &*d);
+    if (const auto text = proc.dice().takeText(); text.isNotEmpty())
+        showMessage (text);
 }
 
 void SqnEditor::closeHelp()

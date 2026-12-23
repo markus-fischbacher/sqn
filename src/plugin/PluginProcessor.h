@@ -8,6 +8,7 @@
 
 #include "AppSupport.h"
 #include "BlockFolder.h"
+#include "DiceController.h"
 #include "sqn/engine.h"
 #include "sqn/host_params.h"
 #include "sqn/preview.h"
@@ -137,6 +138,9 @@ public:
     const sqn::BlockLibrary& blockLibrary() const { return blocks_ != nullptr ? *blocks_ : sqn::BlockLibrary::builtin(); }
     void reloadBlocks (bool createFolder);
 
+    // ---- The dice (DiceController.h): its own thread, history and choices. Message thread.
+    ui::DiceController& dice() { return *dice_; }
+
     // Output level for the meter. The audio thread only does relaxed atomic stores; the UI timer takes and resets them.
     // takePeak(): largest absolute sample since the last call (linear). takeClip(): a sample reached 0 dBFS since the last call.
     float takePeak() { return peak_.exchange (0.0f, std::memory_order_relaxed); }
@@ -211,6 +215,7 @@ private:
     std::atomic<bool> clip_ { false };
     std::atomic<bool> startChoicePending_ { true };
     AppSupport app_;
+    std::unique_ptr<ui::DiceController> dice_;  // last: it uses the session and ends first
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnProcessor)
 };

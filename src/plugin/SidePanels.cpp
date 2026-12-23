@@ -408,6 +408,11 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
         addAndMakeVisible (range);
         addChildComponent (hint);
     }
+    if (! rotary && kind == sqn::ParamKind::Knob)
+    {
+        addAndMakeVisible (lock);
+        lock.onClick = [this] { proc.dice().setKnobLocked (index, lock.state() != LockButton::State::Locked); };
+    }
 
     slider.setScrollWheelEnabled (false);  // the wheel scrolls the panel; it must not change values on the way
     slider.setSliderStyle (rotary ? juce::Slider::RotaryVerticalDrag : juce::Slider::LinearHorizontal);
@@ -508,6 +513,8 @@ void ParamControl::refresh()
     slider.setRange (pd.min, pd.max, 0.0);
     slider.setDoubleClickReturnValue (true, pd.def);
 
+    if (! rotary && kind == sqn::ParamKind::Knob)
+        showKnobLock (lock, d, index);
     boundMacro = -1;
     float shown = pd.value;
     if (kind == sqn::ParamKind::Knob)
@@ -561,6 +568,8 @@ void ParamControl::resized()
         band.setBounds (r.removeFromBottom (RangeBand::kHeight));
     }
     caption.setBounds (r.removeFromLeft (110));
+    if (kind == sqn::ParamKind::Knob)
+        lock.setBounds (r.removeFromRight (22).withSizeKeepingCentre (22, juce::jmin (22, r.getHeight())));
     range.setBounds (r.removeFromRight (96));
     slider.setBounds (r);
 }

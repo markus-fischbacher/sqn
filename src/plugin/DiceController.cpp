@@ -1,0 +1,299 @@
+#include "DiceController.h"
+
+#include <algorithm>
+
+#include "PluginProcessor.h"
+#include "Ui.h"
+
+namespace ui
+{
+sqn::DiceJudge makeDiceJudge() { return {}; }
+
+namespace
+{
+juce::String utf8 (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
+}
+
+DiceController::DiceController (SqnProcessor& p) : juce::Thread ("SQN dice"), proc_ (p), judge_ (makeDiceJudge())
+{
+    proc_.session().addListener (this);
+}
+
+DiceController::~DiceController()
+{
+    proc_.session().removeListener (this);
+    newest_.store (++jobs_);  // a running throw gives up at its next check
+    signalThreadShouldExit();
+    notify();
+    stopThread (-1);  // never killed: it only works on its own copy and ends soon after the cancel
+}
+
+void DiceController::setType (sqn::DiceType t)
+{
+    if (t == type_)
+        return;
+    type_ = t;
+    sendChangeMessage();
+}
+
+void DiceController::setStrength (sqn::DiceMode m, int v)
+{
+    (m == sqn::DiceMode::New ? strengthNew_ : strengthMutate_) = juce::jlimit (0, 100, v);
+}
+
+void DiceController::adoptPatchChoices()
+{
+    const auto& info = proc_.session().document().dice;
+    typedSeed_.reset();
+    typedText_.clear();
+    seedInvalid_ = false;
+    if (! info.present)
+        return;
+    type_ = info.type;
+    strengthNew_ = info.strengthNew;
+    strengthMutate_ = info.strengthMutate;
+}
+
+void DiceController::documentChanged (const sqn::ChangeInfo& info)
+{
+    // What the person, a preset or the host's project did makes a running throw stale; automation does not (spec section 3).
+    if (info.cause != sqn::Cause::Host)
+        ++edits_;
+    if (info.cause == sqn::Cause::Load)
+        adoptPatchChoices();
+    sendChangeMessage();
+}
+
+juce::String DiceController::seedText() const
+{
+    if (typedText_.isNotEmpty())
+        return typedText_;
+    const auto& info = proc_.session().document().dice;
+    return info.present ? utf8 (sqn::formatDiceSeed (info.seed)) : juce::String();
+}
+
+bool DiceController::enterSeed (const juce::String& text)
+{
+    const auto t = text.trim();
+    if (t == seedText())  // nothing typed: the field shows the last throw's seed, or the seed already entered
+        return ! seedInvalid_;
+    typedSeed_.reset();
+    typedText_.clear();
+    seedInvalid_ = false;
+    if (t.isEmpty())
+    {
+        sendChangeMessage();
+        return true;
+    }
+    const auto in = sqn::parseDiceInput (text.toStdString());
+    typedText_ = t;
+    seedInvalid_ = ! in.ok;
+    if (! in.ok)
+    {
+        say (in.error);
+        return false;
+    }
+    typedSeed_ = in.seed;
+    typedText_ = utf8 (sqn::formatDiceSeed (in.seed));
+    // A full code brings its type and strength (spec 2.4).
+    if (in.type)
+        type_ = *in.type;
+    if (in.strength)
+        strengthNew_ = strengthMutate_ = *in.strength;
+    if (! in.note.code.empty())
+        say (in.note);
+    else
+        sendChangeMessage();
+    return true;
+}
+
+juce::String DiceController::copyCode() const
+{
+    const auto& info = proc_.session().document().dice;
+    if (! info.present)
+        return {};
+    return utf8 (sqn::formatDiceCode (info.type, info.mode == sqn::DiceMode::New ? info.strengthNew : info.strengthMutate, info.seed));
+}
+
+void DiceController::roll (sqn::DiceMode mode)
+{
+    if (seedInvalid_)  // a wrong seed is not silently replaced by a random one
+    {
+        say (sqn::parseDiceInput (typedText_.toStdString()).error);
+        return;
+    }
+    auto job = std::make_unique<Job>();
+    job->start = proc_.session().document();
+    job->request.type = type_;
+    job->request.mode = mode;
+    job->request.seed = typedSeed_ ? *typedSeed_ : sqn::diceNewSeed();
+    job->request.strength = strength (mode);
+    job->request.lang = ui::lang();
+    job->request.job = ++jobs_;
+    job->judge = judge_;
+    typedSeed_.reset();
+    typedText_.clear();
+    pendingJob_ = job->request.job;
+    editsAtStart_ = edits_;
+    startedMs_ = juce::Time::getMillisecondCounterHiRes();
+    attempt_.store (1);
+    newest_.store (pendingJob_);
+    {
+        const juce::ScopedLock sl (lock_);
+        waiting_ = std::move (job);
+    }
+    if (! isThreadRunning())
+        startThread (juce::Thread::Priority::low);
+    notify();
+    sendChangeMessage();
+}
+
+void DiceController::run()
+{
+    while (! threadShouldExit())
+    {
+        std::unique_ptr<Job> job;
+        {
+            const juce::ScopedLock sl (lock_);
+            job = std::move (waiting_);
+        }
+        if (job == nullptr)
+        {
+            wait (-1);
+            continue;
+        }
+        sqn::DiceJudge judge;
+        if (job->judge)
+            judge = [this, &job, n = 0] (sqn::Document& c, const sqn::DiceRequest& r, const std::function<bool()>& cancelled) mutable
+            {
+                attempt_.store (++n);  // for "try 2 of 8"; candidates refused before the judge are not counted
+                return job->judge (c, r, cancelled);
+            };
+        auto done = std::make_unique<Done>();
+        done->job = job->request.job;
+        done->result = sqn::roll (job->start, job->request, newest_, judge);
+        const juce::ScopedLock sl (lock_);
+        done_ = std::move (done);
+    }
+}
+
+void DiceController::poll()
+{
+    std::unique_ptr<Done> done;
+    {
+        const juce::ScopedLock sl (lock_);
+        done = std::move (done_);
+    }
+    if (done == nullptr || done->job != pendingJob_)
+        return;
+    pendingJob_ = 0;
+    if (edits_ != editsAtStart_ || done->result.cancelled)  // the person changed something meanwhile: the throw is dropped
+    {
+        sendChangeMessage();
+        return;
+    }
+    if (! done->result.ok)
+    {
+        say (done->result.error);
+        return;
+    }
+    if (history_.empty())
+        history_.push_back (proc_.session().document());
+    apply (sqn::diceCommand (done->result));
+    history_.push_back (proc_.session().document());
+    if (static_cast<int> (history_.size()) > kMaxHistory)
+        history_.erase (history_.begin() + 1);  // entry 0, the starting sound, stays
+    cursor_ = static_cast<int> (history_.size()) - 1;
+    sendChangeMessage();
+}
+
+// One undo step inside one host gesture (spec section 10).
+void DiceController::apply (const sqn::Command& c)
+{
+    proc_.beginEdit();
+    const auto r = proc_.execute (c);
+    proc_.endEdit();
+    if (! r.ok && ! r.errors.empty())
+        say (r.errors.front());
+}
+
+void DiceController::show (int index)
+{
+    if (index < 0 || index >= static_cast<int> (history_.size()))
+        return;
+    newest_.store (++jobs_);  // a running throw is for the sound that is being left
+    pendingJob_ = 0;
+    const auto& now = proc_.session().document();
+    auto d = history_[static_cast<size_t> (index)];
+    d.locks = now.locks;  // the locks of now stay (spec section 11)
+    // V16 (SPEC-presetverwaltung 9.1): the master stays. To be replaced by the common function of package 9.
+    d.settings[static_cast<size_t> (sqn::Setting::MasterGainDb)] = now.settings[static_cast<size_t> (sqn::Setting::MasterGainDb)];
+    cursor_ = index;
+    apply (sqn::makeSetPatch (std::move (d)));
+    adoptPatchChoices();
+    sendChangeMessage();
+}
+
+void DiceController::setSlotsLocked (const std::vector<sqn::SlotId>& ids, bool locked)
+{
+    auto locks = proc_.session().document().locks;
+    for (const auto id : ids)
+    {
+        locks.slots.erase (std::remove (locks.slots.begin(), locks.slots.end(), id), locks.slots.end());
+        if (locked)
+            locks.slots.push_back (id);
+    }
+    apply (sqn::SetDiceLocks { locks });
+}
+
+void DiceController::setKnobLocked (int knob, bool locked)
+{
+    auto locks = proc_.session().document().locks;
+    locks.knobs.erase (std::remove (locks.knobs.begin(), locks.knobs.end(), knob), locks.knobs.end());
+    if (locked)
+        locks.knobs.push_back (knob);
+    apply (sqn::SetDiceLocks { locks });
+}
+
+void DiceController::unlockAll() { apply (sqn::SetDiceLocks {}); }
+
+bool DiceController::kept() const
+{
+    if (! kept_)
+        return false;
+    auto now = proc_.session().document();
+    now.locks = kept_->locks;  // a lock does not change the sound that was kept
+    return now == *kept_;
+}
+
+void DiceController::keep()
+{
+    if (keeper_ == nullptr || kept())  // a second click does nothing (W14)
+        return;
+    const auto& d = proc_.session().document();
+    text_ = keeper_->keep (d, d.dice.present ? d.dice.type : type_);
+    if (text_.isEmpty())
+        kept_ = d;
+    sendChangeMessage();
+}
+
+void DiceController::say (const sqn::Diagnostic& d)
+{
+    message_ = d;
+    sendChangeMessage();
+}
+
+std::optional<sqn::Diagnostic> DiceController::takeMessage()
+{
+    auto m = std::move (message_);
+    message_.reset();
+    return m;
+}
+
+juce::String DiceController::takeText()
+{
+    auto t = text_;
+    text_.clear();
+    return t;
+}
+}

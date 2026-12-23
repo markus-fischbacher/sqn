@@ -193,11 +193,13 @@ SqnProcessor::SqnProcessor()
     devMailbox_ = std::make_unique<ui::dev::DevMailbox> (*this);
 #endif
     startTimerHz (30);
+    dice_ = std::make_unique<ui::DiceController> (*this);
 }
 
 SqnProcessor::~SqnProcessor()
 {
     stopTimer();
+    dice_.reset();  // ends a running throw before anything it could touch goes away
     session_.removeListener (this);
     session_.setSynth (nullptr);
     exchange_.collectGarbage();
@@ -552,6 +554,7 @@ void SqnProcessor::timerCallback()
         serviceMidiLearn();
     pollHostParams();
     preview_.collectGarbage();
+    dice_->poll();
     exchange_.collectGarbage();  // patches the audio thread is done with (several can wait after many edits under held notes)
     serviceIgnoredAutomation();
 #if defined(SQN_DEV_TOOLS)

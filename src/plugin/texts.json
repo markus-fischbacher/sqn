@@ -1750,5 +1750,177 @@
  "slot.status_warn_block": {
   "de": "Slot {n}: {message} ({code})",
   "en": "Slot {n}: {message} ({code})"
+ },
+ "tab.dice": {
+  "de": "Würfel",
+  "en": "Dice"
+ },
+ "dice.instrument": {
+  "de": "Instrument",
+  "en": "Instrument"
+ },
+ "dice.instrument_tooltip": {
+  "de": "Für welches Instrument „Neu würfeln“ baut. Beim Umschalten passiert noch nichts.",
+  "en": "Which instrument “Roll new” builds. Changing it does nothing yet."
+ },
+ "dice.type_kick": {
+  "de": "Kick",
+  "en": "Kick"
+ },
+ "dice.type_bass": {
+  "de": "Bass",
+  "en": "Bass"
+ },
+ "dice.type_arp": {
+  "de": "Arp",
+  "en": "Arp"
+ },
+ "dice.type_pad": {
+  "de": "Pad",
+  "en": "Pad"
+ },
+ "dice.new": {
+  "de": "Neu würfeln",
+  "en": "Roll new"
+ },
+ "dice.new_tooltip": {
+  "de": "Baut den Klang nach den Regeln des Instruments neu. Gesperrtes bleibt, Rückgängig holt den alten Klang zurück.",
+  "en": "Builds the sound anew by the rules of the instrument. Locked parts stay; undo brings the old sound back."
+ },
+ "dice.mutate": {
+  "de": "Mutieren",
+  "en": "Mutate"
+ },
+ "dice.mutate_tooltip": {
+  "de": "Verändert den vorhandenen Klang ein Stück weit. Gesperrtes bleibt.",
+  "en": "Changes the current sound a little. Locked parts stay."
+ },
+ "dice.strength": {
+  "de": "Stärke",
+  "en": "Strength"
+ },
+ "dice.strength_tooltip": {
+  "de": "Stärke: von ähnlich (0) bis wild (100).",
+  "en": "Strength: from similar (0) to wild (100)."
+ },
+ "dice.strength_short": {
+  "de": "Stärke {n}",
+  "en": "Amount {n}"
+ },
+ "dice.strength_long": {
+  "de": "Stärke {n} (0 ähnlich, 100 wild)",
+  "en": "Strength {n} (0 similar, 100 wild)"
+ },
+ "dice.keep_parts": {
+  "de": "Behalten:",
+  "en": "Keep:"
+ },
+ "dice.part_pitch": {
+  "de": "Tonhöhe",
+  "en": "Pitch"
+ },
+ "dice.part_volume": {
+  "de": "Lautstärke",
+  "en": "Volume"
+ },
+ "dice.part_tone": {
+  "de": "Klang",
+  "en": "Tone"
+ },
+ "dice.part_filter": {
+  "de": "Filter",
+  "en": "Filter"
+ },
+ "dice.part_rhythm": {
+  "de": "Rhythmus",
+  "en": "Rhythm"
+ },
+ "dice.part_lock": {
+  "de": "{part} beim Würfeln behalten",
+  "en": "Keep {part} when rolling"
+ },
+ "dice.part_unlock": {
+  "de": "{part} wird behalten. Klick: wieder freigeben.",
+  "en": "{part} is kept. Click to free it."
+ },
+ "dice.part_none": {
+  "de": "Dieser Klang hat nichts für {part}.",
+  "en": "This sound has nothing for {part}."
+ },
+ "dice.locked_count": {
+  "de": "{n} gesperrt",
+  "en": "{n} locked"
+ },
+ "dice.unlock": {
+  "de": "Alle lösen",
+  "en": "Unlock all"
+ },
+ "dice.seed": {
+  "de": "Seed",
+  "en": "Seed"
+ },
+ "dice.seed_tooltip": {
+  "de": "Die Nummer des Wurfs. Gib eine Nummer oder einen kopierten Code ein und klicke dann auf einen der zwei Würfel-Knöpfe.",
+  "en": "The number of the roll. Type a number or a copied code, then click one of the two dice buttons."
+ },
+ "dice.copy": {
+  "de": "Kopieren",
+  "en": "Copy"
+ },
+ "dice.copy_tooltip": {
+  "de": "Kopiert den vollen Code aus Instrument, Würfel-Version, Stärke und Seed.",
+  "en": "Copies the full code: instrument, dice version, strength and seed."
+ },
+ "dice.previous": {
+  "de": "Voriger Wurf",
+  "en": "Previous roll"
+ },
+ "dice.next": {
+  "de": "Nächster Wurf",
+  "en": "Next roll"
+ },
+ "dice.previous_tooltip": {
+  "de": "Voriger Wurf. Deine Sperren und der Master bleiben.",
+  "en": "Previous roll. Your locks and the master stay."
+ },
+ "dice.next_tooltip": {
+  "de": "Nächster Wurf. Deine Sperren und der Master bleiben.",
+  "en": "Next roll. Your locks and the master stay."
+ },
+ "dice.keep": {
+  "de": "Merken",
+  "en": "Keep"
+ },
+ "dice.kept": {
+  "de": "Gemerkt",
+  "en": "Kept"
+ },
+ "dice.keep_tooltip": {
+  "de": "Speichert diesen Klang als eigenes Preset und Favorit.",
+  "en": "Saves this sound as your own preset and favourite."
+ },
+ "dice.kept_tooltip": {
+  "de": "Dieser Klang ist gespeichert.",
+  "en": "This sound is saved."
+ },
+ "dice.rolling": {
+  "de": "Würfle … (Versuch {n} von 8)",
+  "en": "Rolling … (try {n} of 8)"
+ },
+ "dice.lock_slot": {
+  "de": "Slot beim Würfeln sperren",
+  "en": "Lock this slot for the dice"
+ },
+ "dice.lock_knob": {
+  "de": "Regler beim Würfeln sperren",
+  "en": "Lock this knob for the dice"
+ },
+ "dice.unlock_one": {
+  "de": "Gesperrt. Klick: Sperre lösen.",
+  "en": "Locked. Click to unlock."
+ },
+ "dice.locked_along_slot": {
+  "de": "Mitgesperrt durch Slot {n}. Klick: selbst sperren.",
+  "en": "Locked along by slot {n}. Click to lock it yourself."
  }
 }

@@ -275,3 +275,7 @@ with file bytes. Presets: `presets/reference/*.sqnpatch` are exactly `serializeP
 ## Planned (package 6)
 
 * Names are not Unicode-normalised (accepted): control characters and invalid UTF-8 are rejected, nothing more.
+
+**Dice** (`dice.h`, SPEC-wuerfel): a throw is one `SetPatch` (`diceCommand`), so it is one undo step. `SetDiceLocks` and `SetDiceInfo` set the locks and the
+origin of the last throw (`Document::locks`, `Document::dice`, file fields `locks` and `dice`, SPEC-patchformat 6a). Their mask is `ChangeDice`: nothing is
+compiled or published.

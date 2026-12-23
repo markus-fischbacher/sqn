@@ -43,7 +43,7 @@ Diagnostic toTyped(const Document& d, const SlotDoc& s, Diagnostic e) {
 // Conservative: true only if every name in the formula is a constant, a pure function or an input that is fixed for the life of a
 // note (note, vel, freq, sr, knobs, macros, mod wheel). Anything that can change over time or after a release (t, t_off, gate,
 // beat, bar, slots, morph nodes, the pad, and the functions with state) counts as "may fall": no warning. Unknown names too.
-static bool ampCannotFall(std::string_view f) {
+bool ampCannotFall(std::string_view f) {
     static const char* const kFixed[] = {"pi",   "tau",  "phi",  "e",    "note",  "vel",   "freq", "sr",    "modwheel", "sin",  "cos",  "tan",   "tanh", "exp",
                                          "exp2", "log",  "log2", "sqrt", "abs",   "sign",  "floor", "ceil", "round",    "frac", "sin1", "cos1",  "arcsin",
                                          "arccos", "arctan", "tri", "saw", "mtof", "ftom", "db",   "pow",  "min",   "max",  "mod",  "sqr", "wrapdist",
@@ -272,7 +272,7 @@ void Session::commit(Cause cause, uint32_t mask) {
     if (cause != Cause::Host) held_.clear();  // a real change: the rejected state no longer stands in for the patch
     // Fast path: with a Synth attached, knob and macro values (and names, ranges) go straight to its live block. The
     // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
-    const bool valuesOnly = synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeEffects)) == 0;
+    const bool valuesOnly = mask == ChangeDice || (synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeEffects)) == 0);  // (ChangeDice alone: locks and dice info, no sound)
     const bool layoutOnly = (mask & ~uint32_t{ChangeLayout}) == 0;  // a canvas position: nothing to compile, the sound cannot change
     // Only SetPatch and load() touch everything (also inside a batch, and as undo or redo): the patch as a whole was replaced.
     const bool whole = mask == ChangeAll;

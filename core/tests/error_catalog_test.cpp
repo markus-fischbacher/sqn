@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "sqn/blocks.h"
+#include "sqn/dice.h"
 #include "sqn/cost.h"
 #include "sqn/engine.h"
 #include "sqn/formula.h"
@@ -179,6 +180,27 @@ std::vector<Diagnostic> runCommandGen(const std::string& key) {
     }
     std::printf("unknown command example '%s'\n", key.c_str());
     return {};
+}
+
+// Examples of the dice: a start patch and a request that must give exactly the catalogued ID.
+std::vector<Diagnostic> runDiceGen(const std::string& key) {
+    Document d = fromPatchDef(PatchDef{});
+    d.slots = {{1, "", Role::Osc, "sin(tau * ph)"}};
+    d.nextSlotId = 2;
+    DiceRequest q;
+    q.mode = DiceMode::Mutate;
+    const std::atomic<uint64_t> job{0};
+    if (key == "dice_bad_seed") return {parseDiceInput("7K3M").error};
+    if (key == "dice_other_version") return {parseDiceInput("KICK9-050-7K3M-9QXD").note};
+    if (key == "dice_all_rejected") d.slots[0].formula = "sin(", d.locks.slots = {1}, q.mode = DiceMode::New;
+    else if (key == "dice_no_room") {
+        q.mode = DiceMode::New;
+        for (int k = 0; k < kNumKnobs; ++k) d.locks.knobs.push_back(k);
+    } else if (key != "dice_nothing_to_mutate") {
+        std::printf("unknown dice example '%s'\n", key.c_str());
+        return {};
+    }
+    return {roll(d, q, job).error};
 }
 
 // Examples of the patch file format: the file text is built here, the loader must give exactly the catalogued ID.
@@ -451,7 +473,8 @@ int main() {
     std::set<std::string> codes, names;
     for (const ErrorInfo& info : kErrorCatalog) {
         const std::string code = info.code;
-        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0 || code.rfind("SQN-T", 0) == 0 || code.rfind("SQN-B", 0) == 0 || code.rfind("SQN-R", 0) == 0) && code.size() == 8);
+        CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0 || code.rfind("SQN-T", 0) == 0 || code.rfind("SQN-B", 0) == 0 ||
+               code.rfind("SQN-R", 0) == 0 || code.rfind("SQN-D", 0) == 0) && code.size() == 8);
         CHECK(codes.insert(code).second);  // no duplicate IDs
         CHECK(names.insert(info.name).second);
         CHECK(&errorInfo(info.id) == &info);
@@ -483,7 +506,7 @@ int main() {
             errs = compileFormula(info.exampleFormula, opt).errors;
         } else {
             const std::string key = info.exampleGen ? info.exampleGen : "";
-            errs = code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : code.rfind("SQN-F", 0) == 0 ? runFileGen(key) : code.rfind("SQN-T", 0) == 0 ? runThemeGen(key) : code.rfind("SQN-B", 0) == 0 ? runBlockGen(key) : code.rfind("SQN-R", 0) == 0 ? runPresetGen(key) : runGen(key);
+            errs = code.rfind("SQN-D", 0) == 0 ? runDiceGen(key) : code.rfind("SQN-C", 0) == 0 ? runCommandGen(key) : code.rfind("SQN-F", 0) == 0 ? runFileGen(key) : code.rfind("SQN-T", 0) == 0 ? runThemeGen(key) : code.rfind("SQN-B", 0) == 0 ? runBlockGen(key) : code.rfind("SQN-R", 0) == 0 ? runPresetGen(key) : runGen(key);
         }
         CHECK(errs.size() == 1);
         if (errs.size() == 1) {

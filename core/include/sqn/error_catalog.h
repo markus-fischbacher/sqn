@@ -120,6 +120,11 @@ enum class ErrorId : uint16_t {
     RImportRejected = 6007,  // SQN-R007
     RTooManyFiles = 6008,  // SQN-R008
     RFavouritesUnreadable = 6009,  // SQN-R009
+    DiceAllRejected = 5001,  // SQN-D001
+    DiceNoRoom = 5002,  // SQN-D002
+    DiceNothingToMutate = 5003,  // SQN-D003
+    DiceBadSeed = 5004,  // SQN-D004
+    DiceOtherVersion = 5005,  // SQN-D005
 };
 
 struct ErrorInfo {
@@ -715,6 +720,31 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "{file} ist nicht lesbar",
      "{file} cannot be read",
      nullptr, "preset_favourites", 0, nullptr, "favourites.json", false},
+    {ErrorId::DiceAllRejected, "SQN-D001", "dice_all_rejected", "reason",
+     "Kein brauchbarer Wurf", "No usable throw",
+     "Kein Versuch hat bestanden. Häufigster Grund: {reason}",
+     "No attempt passed. Most frequent reason: {reason}",
+     nullptr, "dice_all_rejected", 0, nullptr, "patch does not compile", false},
+    {ErrorId::DiceNoRoom, "SQN-D002", "dice_no_room", "",
+     "Kein Platz neben den Sperren", "No room beside the locks",
+     "Neben den gesperrten Teilen ist kein Platz für den Wurf",
+     "There is no room for the throw beside the locked parts",
+     nullptr, "dice_no_room", 0, nullptr, "", false},
+    {ErrorId::DiceNothingToMutate, "SQN-D003", "dice_nothing_to_mutate", "",
+     "Nichts zu mutieren", "Nothing to mutate",
+     "Es gibt nichts zu mutieren",
+     "There is nothing to mutate",
+     nullptr, "dice_nothing_to_mutate", 0, nullptr, "", false},
+    {ErrorId::DiceBadSeed, "SQN-D004", "dice_bad_seed", "",
+     "Seed ungültig", "Invalid seed",
+     "Das ist kein Seed",
+     "That is not a seed",
+     nullptr, "dice_bad_seed", 0, nullptr, "", false},
+    {ErrorId::DiceOtherVersion, "SQN-D005", "dice_other_version", "version",
+     "Seed aus anderer Würfel-Version", "Seed from another dice version",
+     "Der Seed stammt von Würfel-Version {version}",
+     "The seed comes from dice version {version}",
+     nullptr, "dice_other_version", 0, nullptr, "9", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

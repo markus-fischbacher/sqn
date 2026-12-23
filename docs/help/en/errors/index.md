@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# Error catalogue: parser, checker, commands, files, themes, blocks and presets
+# Error catalogue: parser, checker, commands, files, themes, blocks, dice and presets
 
-Every message from the parser, checker, command layer and patch file, theme loader, block loader and preset management has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
+Every message from the parser, checker, command layer and patch file, theme loader, block loader, dice and preset management has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.
 
 | Error ID | Title |
 |---|---|
@@ -120,3 +120,8 @@ Every message from the parser, checker, command layer and patch file, theme load
 | [SQN-R007](SQN-R007.md) | Import rejected |
 | [SQN-R008](SQN-R008.md) | Too many presets in the folder |
 | [SQN-R009](SQN-R009.md) | Favourites unreadable |
+| [SQN-D001](SQN-D001.md) | No usable throw |
+| [SQN-D002](SQN-D002.md) | No room beside the locks |
+| [SQN-D003](SQN-D003.md) | Nothing to mutate |
+| [SQN-D004](SQN-D004.md) | Invalid seed |
+| [SQN-D005](SQN-D005.md) | Seed from another dice version |

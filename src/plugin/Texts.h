@@ -529,7 +529,7 @@ inline constexpr TextEntry kTexts[] = {
     { "common.off", "Aus", "Off" },
     { "common.on", "An", "On" },
     { "curve.fallback", "Die Formel hat einen Fehler. Die Kurve zeigt die letzte Formel, die funktionierte.", "The formula has an error. The curve shows the last formula that worked." },
-    { "curve.handle_locked", "k{k} wird von Macro m{m} gesteuert. Der Macro-Regler hat Vorrang; der Griff ändert nichts.", "k{k} is driven by macro m{m}. The macro wins; this handle changes nothing." },
+    { "curve.handle_locked", "Macro {macro} steuert k{k}. Dreh dort, um den Wert zu ändern.", "Macro {macro} controls k{k}. Turn it there to change the value." },
     { "curve.handle_tooltip", "Ziehen ändert den Regler k{k} (nicht den Text). Doppelklick: Standardwert.", "Dragging changes knob k{k} (not the text). Double-click: default value." },
     { "curve.hold_tooltip", "Note-Off der Vorschau bei {beats} Beats. Ziehen verschiebt die Marke (gilt für alle Kurven), Doppelklick: 3 Beats.", "Preview note-off at {beats} beats. Drag to move the mark (applies to all curves), double-click: 3 beats." },
     { "curve.live_note", "Helle Linie: Vorschau aus der Formel, mit Note-Off an der gestrichelten Marke. Zweite Linie: was die Stimme wirklich spielt (Live-Aufzeichnung); sie läuft von links und scrollt am rechten Rand.", "Bright line: preview from the formula, key released at the dashed mark. Second line: what the voice really plays (live recording); it runs from the left and scrolls at the right edge." },

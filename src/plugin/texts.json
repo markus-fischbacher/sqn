@@ -416,8 +416,8 @@
   "en": "The formula has an error. The curve shows the last formula that worked."
  },
  "curve.handle_locked": {
-  "de": "k{k} wird von Macro m{m} gesteuert. Der Macro-Regler hat Vorrang; der Griff ändert nichts.",
-  "en": "k{k} is driven by macro m{m}. The macro wins; this handle changes nothing."
+  "de": "Macro {macro} steuert k{k}. Dreh dort, um den Wert zu ändern.",
+  "en": "Macro {macro} controls k{k}. Turn it there to change the value."
  },
  "curve.handle_tooltip": {
   "de": "Ziehen ändert den Regler k{k} (nicht den Text). Doppelklick: Standardwert.",

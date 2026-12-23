@@ -2299,8 +2299,10 @@ void curveTests()
         CHECK (! view.startDrag (view.handlePosition (0)));
         CHECK (! view.resetAt (view.handlePosition (0)));
         CHECK (session.undoDepth() == depth && session.document().knobs[5].value == before);
-        CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "k", "6" }, { "m", "2" } }));
-        CHECK (view.tooltipForHandle (0).contains ("m2"));
+        CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "k", "6" }, { "macro", "M2" } }));
+        session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 1, "Tempo" });
+        CHECK (view.tooltipForHandle (0).contains ("M2 Tempo"));  // the name says where to turn
+        session.undo();
         session.execute (sqn::UnbindMacro { 5 });
         ed.refreshNow();
         CHECK (! ed.slotList().row (6)->curveView().curve().handles[0].locked);
@@ -5929,7 +5931,7 @@ void comboTests()
         role->showPopup();
         CHECK (role->isPopupActive());  // (a test process is not the foreground application: the system closes the list soon after)
         juce::PopupMenu::dismissAllActiveMenus();
-        pump (50);
+        pumpUntil ([role] { return ! role->isPopupActive(); }, 3000);  // slow CI runners need more than one short wait
         CHECK (! role->isPopupActive());
         CHECK (other > 0);
         role->setSelectedId (other, juce::sendNotificationSync);  // what the popup does when a row is chosen
@@ -7447,6 +7449,12 @@ static void viewTests()
         CHECK (v != nullptr);
         if (v == nullptr)
             return;
+        // as shipped, Init has two macros to turn and no hint
+        for (int i = 0; i < sqn::kNumMacros; ++i)
+            CHECK (v->macroUsed (i) == (i < 2) && v->macro (i).isEnabled() == (i < 2));
+        CHECK (v->macroHintText().isEmpty() && ! session.document().macros[0].name.empty());
+        loadInitWithoutMacros (proc);
+        ed.refreshNow();
         for (int i = 0; i < sqn::kNumMacros; ++i)
             CHECK (! v->macroUsed (i) && ! v->macro (i).isEnabled() && ! v->macro (i).learnButtonRef().isVisible());
         CHECK (v->macroHintText() == tr (Text::simple_macros_none));

@@ -1,8 +1,8 @@
 # Spezifikation Preset-Verwaltung v0.1
 
-**Status: Entwurf, nicht freigegeben.** Dokument-Version 0.1, 23.12.2026. Gilt für Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows ist zurückgestellt (19.12.2026). Vor der Freigabe und vor bestandenem Phase-2-Gate entsteht kein Code.
+**Status: Entwurf, noch nicht als Ganzes freigegeben; alle offenen Fragen entschieden (Maxx, 23.12.2026).** Dokument-Version 0.1, 23.12.2026. Gilt für Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows ist zurückgestellt (19.12.2026). Vor der Freigabe und vor bestandenem Phase-2-Gate entsteht kein Code.
 
-Was mit **(Vorschlag Vx)** markiert ist, ist noch nicht entschieden. Frage, Möglichkeiten und Empfehlung stehen in „Offene Fragen“. Alles andere folgt aus `PLAN.md`, `PLAN-phase3.md`, den Entscheidungen vom 23.12.2026 oder freigegebenen Specs. Angaben zum Code sind mit Datei und Zeile belegt (Stand des Zweigs `docs/phase3-draft`; JUCE 9.0.7). Was eine DAW tut, lässt sich daraus nicht ablesen: Solche Aussagen heißen **Annahme** und haben einen Handtest in Abschnitt 13.
+Was mit **(entschieden Vx)** oder **(entschieden K1)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage, Möglichkeiten und Grund stehen am Ende unter „Entscheidungen“. Alles andere folgt aus `PLAN.md`, `PLAN-phase3.md`, den Entscheidungen vom 23.12.2026 oder freigegebenen Specs. Angaben zum Code sind mit Datei und Zeile belegt (Stand des Zweigs `docs/phase3-draft`; JUCE 9.0.7). Was eine DAW tut, lässt sich daraus nicht ablesen: Solche Aussagen heißen **Annahme** und haben einen Handtest in Abschnitt 13.
 
 ## 1. Was schon entschieden ist
 
@@ -27,9 +27,9 @@ Ein **Preset** ist eine `.sqnpatch`-Datei, die man als fertigen Klang spielt. Es
 | **Baustein** (eine Formel) | Bibliothek | `.sqnblock` | die Baustein-Datei |
 | **Ganzer Klang** (Lehrbeispiel aus mehreren Slots) | Bibliothek, dieselbe Liste | `presets/templates` und neue wie Shepard oder Doppler | Begleitdatei, siehe unten |
 
-Die Regel für Dich: **Zum Spielen in den Preset-Browser, zum Bauen und Lernen in die Bibliothek.** Vorlagen und ganze Klänge erscheinen deshalb nicht im Preset-Browser **(Vorschlag V1)**. Sonst stünde „Herzschlag“ zweimal da. Die Vorlagen-Auswahl beim leeren Start bleibt wie freigegeben, sie ist nur ein zweiter Eingang zu denselben Dateien. Die vier Instrumente darin (Kick, Bass, Pad, Arp) sind Werks-Presets. „Leer“ ist eine Vorlage und kein ganzer Klang in der Bibliothek.
+Die Regel für Dich: **Zum Spielen in den Preset-Browser, zum Bauen und Lernen in die Bibliothek.** Vorlagen und ganze Klänge erscheinen deshalb nicht im Preset-Browser **(entschieden V1)**. Sonst stünde „Herzschlag“ zweimal da. Die Vorlagen-Auswahl beim leeren Start bleibt wie freigegeben, sie ist nur ein zweiter Eingang zu denselben Dateien. Die vier Instrumente darin (Kick, Bass, Pad, Arp) sind Werks-Presets. „Leer“ ist eine Vorlage und kein ganzer Klang in der Bibliothek.
 
-**Tooltip und Kategorie eines ganzen Klangs** (diese Frage gibt `SPEC-bausteine`, Abschnitt 1, hierher): Bausteine brauchen den Tooltip in Deutsch und Englisch, ein Patch hat aber nur eine englische Beschreibung. Deshalb steht neben den Patches **eine** Begleitdatei `presets/templates/sounds.json` **(Vorschlag V2)** mit je Eintrag: `id` (Dateiname ohne Endung), `name` (de, en), `tooltip` (de, en, höchstens 80 Zeichen), `category` (ein Wert aus der Baustein-Liste `template`, `chaos`, `physics`, `sequence`, `rhythm`, `fractal`). Das Patch-Format bleibt unverändert. Die Texte der Vorlagen ziehen von `texts.json` dorthin, damit es eine Quelle bleibt. Ein Test verlangt für jeden ganzen Klang einen vollständigen Eintrag und eine Referenz-Wiedergabe. Die Bibliothek liest die Rollen aus den Slots des Patches.
+**Tooltip und Kategorie eines ganzen Klangs** (diese Frage gibt `SPEC-bausteine`, Abschnitt 1, hierher): Bausteine brauchen den Tooltip in Deutsch und Englisch, ein Patch hat aber nur eine englische Beschreibung. Deshalb steht neben den Patches **eine** Begleitdatei `presets/templates/sounds.json` **(entschieden V2)** mit je Eintrag: `id` (Dateiname ohne Endung), `name` (de, en), `tooltip` (de, en, höchstens 80 Zeichen), `category` (ein Wert aus der Baustein-Liste `template`, `chaos`, `physics`, `sequence`, `rhythm`, `fractal`). Das Patch-Format bleibt unverändert. Die Texte der Vorlagen ziehen von `texts.json` dorthin, damit es eine Quelle bleibt. Ein Test verlangt für jeden ganzen Klang einen vollständigen Eintrag und eine Referenz-Wiedergabe. Die Bibliothek liest die Rollen aus den Slots des Patches.
 
 Eigene ganze Klänge gibt es in Version 1 nicht: Was Du selbst speicherst, ist ein Preset.
 
@@ -37,7 +37,7 @@ Eigene ganze Klänge gibt es in Version 1 nicht: Was Du selbst speicherst, ist e
 
 Gespeichert wird immer die **Kennung** (klein, ASCII, englisch) in `meta.tags`. Die Oberfläche übersetzt sie. **Warum:** Ein Preset bleibt in beiden Sprachen auffindbar, und „dunkel“, „Dunkel“ und „dark“ stehen nie nebeneinander.
 
-**Kategorien (Vorschlag V3).** Jedes Preset hat genau eine. Die Reihenfolge der Tabelle ist auch der Vorrang.
+**Kategorien (entschieden V3).** Jedes Preset hat genau eine. Die Reihenfolge der Tabelle ist auch der Vorrang.
 
 | Kennung | Deutsch | Englisch |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Gespeichert wird immer die **Kennung** (klein, ASCII, englisch) in `meta.tags`. 
 | `pad` | Fläche | Pad |
 | `fx` | Effekt-Klang | FX |
 
-**Weitere Tags (Vorschlag V4),** beliebig viele:
+**Weitere Tags (entschieden V4),** beliebig viele:
 
 | Gruppe | Kennungen (Deutsch / Englisch) |
 | --- | --- |
@@ -74,7 +74,7 @@ Regeln:
 | `factory/bass` | `bass` | Kategorie Bass |
 | `factory/pad` | `pad` | Kategorie Fläche |
 | `factory/arp` | `arp`, `sequence` | Kategorie Arpeggio, Tag Sequenz |
-| `factory/init` | `init` | keine Kategorie, kein Listeneintrag: erreichbar über „Initialisieren“ **(Vorschlag V5)** |
+| `factory/init` | `init` | keine Kategorie, kein Listeneintrag: erreichbar über „Initialisieren“ **(entschieden V5)** |
 | `templates/*` | `template` | keine Presets (Abschnitt 2), `template` bleibt nur Kennzeichen |
 
 ## 4. Benutzerordner
@@ -94,7 +94,7 @@ Ordner: `~/Library/Klirrwerk/SQN/Presets/`, neben `Themes/`. Der Elternordner ko
 - Angelegt wird der Ordner beim ersten Speichern oder bei „Ordner öffnen“, mit einer `README.txt`.
 - Werks-Presets sind in das Programm eingebettet (`core/CMakeLists.txt:68-79`) und damit schreibgeschützt. Ein Update überschreibt nie Deine Dateien.
 
-**Grenzen (Vorschlag V6):** höchstens 1 MiB je Datei (gilt schon, `core/include/sqn/patch_file.h`, `kMaxPatchFileBytes`), höchstens 2000 Dateien. Darüber zeigt der Browser „2000 von N gelesen“ (Auswahl: erste nach Dateiname).
+**Grenzen (entschieden V6):** höchstens 1 MiB je Datei (gilt schon, `core/include/sqn/patch_file.h`, `kMaxPatchFileBytes`), höchstens 2000 Dateien. Darüber zeigt der Browser „2000 von N gelesen“ (Auswahl: erste nach Dateiname).
 
 **Kaputte und riesige Dateien:**
 
@@ -114,7 +114,7 @@ Der Preset-Name in der Kopfzeile öffnet den Browser als Ebene über dem ganzen 
 
 **Kopfzeile:** `◀` Preset-Name `▶`. Bei 800×500 ist für den Namensknopf heute 120 Punkte Platz (`PluginEditor.cpp:356`). Die Pfeile sind je mindestens 18 Punkte breit, der Name wird gekürzt, der Tooltip zeigt ihn ganz. Ob die Pfeile ohne Verschieben anderer Elemente passen, entscheidet der Layout-Test.
 
-**Aufbau bei 800×500 (Vorschlag V7):**
+**Aufbau bei 800×500 (entschieden V7):**
 
 ```
 Suche [                    ]   [♥ nur Favoriten]   [Alle | Werk | Eigene]   [×]
@@ -141,15 +141,15 @@ Tags:      [▾ 2 gewählt]
 
 **Marke „geändert“:** Sternchen hinter dem Namen plus Tooltip. SQN merkt sich beim Laden oder Speichern eine Kopie als **Original**. Die Marke steht, wenn sich der Patch nach einem Befehl, Rückgängig oder Wiederholen davon unterscheidet, und geht weg, wenn er wieder gleich ist. Werte, die nur die DAW-Automation bewegt (`Cause::Host`), setzen die Marke nicht.
 
-**Ungespeicherte Änderungen beim Preset-Wechsel (Vorschlag V8):** kein Dialog. Der Wechsel ist ein Rückgängig-Schritt (freigegeben in `SPEC-oberflaeche`, Abschnitt 3), ein `SetPatch` wie heute (`PluginEditor.cpp:1363`). Die Statuszeile sagt: „Änderungen verworfen, Rückgängig holt sie zurück.“ Grenze, die die Hilfe nennen muss: Der Verlauf (200 Schritte, `core/include/sqn/session.h`) geht beim Schließen des Projekts oder der App verloren.
+**Ungespeicherte Änderungen beim Preset-Wechsel (entschieden V8):** kein Dialog. Der Wechsel ist ein Rückgängig-Schritt (freigegeben in `SPEC-oberflaeche`, Abschnitt 3), ein `SetPatch` wie heute (`PluginEditor.cpp:1363`). Die Statuszeile sagt: „Änderungen verworfen, Rückgängig holt sie zurück.“ Grenze, die die Hilfe nennen muss: Der Verlauf (200 Schritte, `core/include/sqn/session.h`) geht beim Schließen des Projekts oder der App verloren.
 
 ## 6. Original, A/B, Initialisieren
 
 - **Zurück zum Original:** setzt per `SetPatch` das Original ein, ein Rückgängig-Schritt. Nur aktiv, wenn die Marke steht.
-- **A/B (Vorschlag V9):** zwei Plätze je Instanz, nur im Speicher. Beim Start sind A und B gleich. Umschalten merkt den aktuellen Stand im verlassenen Platz (mit Name und Original) und lädt den anderen als `SetPatch`. „A nach B kopieren“ gleicht an. Das DAW-Projekt speichert nur den hörbaren Stand.
+- **A/B (entschieden V9):** zwei Plätze je Instanz, nur im Speicher. Beim Start sind A und B gleich. Umschalten merkt den aktuellen Stand im verlassenen Platz (mit Name und Original) und lädt den anderen als `SetPatch`. „A nach B kopieren“ gleicht an. Das DAW-Projekt speichert nur den hörbaren Stand.
 - **Initialisieren:** lädt `factory/init` (derselbe Klang wie eine neue Instanz) als `SetPatch`, ohne Rückfrage. Ergebnis hat keinen Ursprung: „Speichern“ wird zu „Speichern unter“.
 
-**Nach dem Neuladen eines Projekts** ist nur der Patch da: `getStateInformation` schreibt genau die Patch-Bytes (`src/plugin/PluginProcessor.cpp:574-579`). Ursprung, Original und A/B fehlen. **Vorschlag V10:** Trägt der geladene Zustand den Namen genau eines Presets, ist dieses der Ursprung. Original ist dann die Datei, die Marke ergibt sich aus dem Vergleich. Sonst ist der geladene Stand das Original und hat keinen Ursprung.
+**Nach dem Neuladen eines Projekts** ist nur der Patch da: `getStateInformation` schreibt genau die Patch-Bytes (`src/plugin/PluginProcessor.cpp:574-579`). Ursprung, Original und A/B fehlen. **(entschieden V10)** Trägt der geladene Zustand den Namen genau eines Presets, ist dieses der Ursprung. Original ist dann die Datei, die Marke ergibt sich aus dem Vergleich. Sonst ist der geladene Stand das Original und hat keinen Ursprung.
 
 ## 7. Speichern, Umbenennen, Löschen
 
@@ -159,7 +159,7 @@ Oberster Grundsatz: **SQN verliert nie eine Datei von Dir.**
 | --- | --- |
 | Speichern | Nur bei eigenem Preset mit Ursprung. Bei Werks-Preset oder ohne Ursprung öffnet sich „Speichern unter“ |
 | Speichern unter | Dialog in der Plugin-Ebene: Name, Kategorie, Tags, Autor, Beschreibung. Ziel ist immer `Presets/` |
-| Überschreiben eines anderen Presets | Rückfrage mit beiden Namen. Die alte Datei geht vorher in den Papierkorb **(Vorschlag V11)** |
+| Überschreiben eines anderen Presets | Rückfrage mit beiden Namen. Die alte Datei geht vorher in den Papierkorb **(entschieden V11)** |
 | Umbenennen | Nur eigene. Ändert `name` und Dateiname, zieht den Favoriten-Schlüssel mit |
 | Löschen | Nur eigene, mit Rückfrage, `File::moveToTrash` (auf dem Mac `trashItemAtURL`, `juce_Files_mac.mm:294-306`). Schlägt das fehl, wird **nicht** gelöscht |
 | Export, Import | „Als Datei exportieren“ und „Patch-Datei laden“ bleiben wie heute, mit freier Ortswahl |
@@ -167,10 +167,10 @@ Oberster Grundsatz: **SQN verliert nie eine Datei von Dir.**
 - **Atomar schreiben:** in eine versteckte Zwischendatei im Zielordner, Länge prüfen, dann ersetzen. So macht es `savePatchFile` schon (`PluginEditor.cpp:1427-1443`). Bei voller Platte bleibt die alte Datei ganz.
 - Gespeichert wird `serializePatch(document())`, nicht `Session::save()`. **Warum:** Nach einem abgelehnten Zustand liefert `save()` absichtlich die alten, nicht geladenen Bytes (`session.h`, `save()`). Die gehören ins DAW-Projekt, nicht in ein neues Preset.
 - **Name:** 1 bis 64 Zeichen (Patch-Format). Verboten sind `/ \ :`, Steuerzeichen und `_` oder `.` am Anfang. Dateiname ist Name plus `.sqnpatch`. Ist er für das Dateisystem zu lang, lehnt der Dialog ihn ab.
-- **Doppelte Namen (Vorschlag V12):** Namen sind über Werk und Eigene eindeutig, ohne Groß/Klein und unabhängig von der Unicode-Schreibweise. Beim Speichern wird die nächste freie Nummer vorgeschlagen („Bass 2“). Kommen Doppelte von außen, erscheinen beide, mit Dateiname in den Details.
+- **Doppelte Namen (entschieden V12):** Namen sind über Werk und Eigene eindeutig, ohne Groß/Klein und unabhängig von der Unicode-Schreibweise. Beim Speichern wird die nächste freie Nummer vorgeschlagen („Bass 2“). Kommen Doppelte von außen, erscheinen beide, mit Dateiname in den Details.
 - Verschiebt oder ändert jemand die Datei von außen, gilt Abschnitt 4: nachfragen.
-- **Würfel-Herz:** speichert ohne Dialog als neues Preset „Würfel <Typ> <Seed>“, Kategorie aus dem Würfel-Typ, Favorit gesetzt **(Vorschlag V13)**. Nie überschreibend. Ein zweites Herz auf denselben, unveränderten Wurf legt nichts Neues an.
-- **Lizenzfeld:** `meta.licence` eines Werks-Presets wird beim „Speichern unter“ übernommen **(Vorschlag V14)**.
+- **Würfel-Herz:** speichert ohne Dialog als neues Preset „Würfel <Typ> <Seed>“, Kategorie aus dem Würfel-Typ, Favorit gesetzt **(entschieden V13)**. Nie überschreibend: Ist der Name vergeben (zum Beispiel nach zwei Mutationen mit demselben Seed), kommt eine Nummer dazu (V12). Vorhandene Kategorie-Tags werden durch den Typ ersetzt, die übrigen Tags bleiben, damit das Preset genau eine Kategorie hat. Ein zweites Herz auf denselben, unveränderten Wurf legt nichts Neues an (`SPEC-wuerfel`, W14).
+- **Lizenzfeld:** `meta.licence` eines Werks-Presets wird beim „Speichern unter“ übernommen **(entschieden V14)**.
 
 **Rückgängig und Dateien:** Rückgängig betrifft den Patch, nie Dateien. Speichern, Umbenennen und Löschen sind kein Rückgängig-Schritt. Dafür gibt es Rückfrage und Papierkorb.
 
@@ -189,19 +189,34 @@ Oberster Grundsatz: **SQN verliert nie eine Datei von Dir.**
 - Geladen (parsen, `SetPatch`, kompilieren) wird auf dem Message-Thread. `Session` ist nicht für andere Threads gebaut.
 - Schreiben (Speichern, Import) läuft auf demselben Hintergrund-Thread. Das Ergebnis kommt als Meldung zurück.
 
-**Gehaltene Noten: heutiger Stand, aus dem Code gelesen, nicht durch Test nachgestellt.**
+### 9.1 Gehaltene Noten beim Wechsel eines ganzen Patches (entschieden K1)
 
-1. Eine klingende Stimme behält ihren alten Patch (`core/src/engine.cpp:1020`). Die Engine hält höchstens **einen** alten Patch. Solange er benutzt wird, bleibt jeder weitere neue Patch liegen (`engine.cpp:1103-1112`). Wer bei gehaltener Note zweimal weiterschaltet, hört beim zweiten Mal nichts Neues, auch nicht bei neuen Noten.
-2. Die Reglerwerte sind ein gemeinsames Feld für alle Stimmen (`engine.cpp:721`, `engine.h:556`). Alte Stimmen rechnen ihre alte Formel also mit den **neuen** Reglerwerten.
+Diese Regel steht nur hier. Die Würfel-Spec verweist darauf.
 
-Für Durchhören, Vor und Zurück und A/B bei laufendem Arpeggio ist das zu wenig. **Vorschlag V15:** Beim Wechsel eines ganzen Patches blenden klingende Stimmen in etwa 10 ms aus, gehaltene Tasten starten mit dem neuen Patch neu, Effekt-Fahnen klingen weiter wie in `SPEC-effekte`, Abschnitt 5. Das gehört in den Kern und braucht einen eigenen Test. Formel-Änderungen beim Tippen bleiben wie heute.
+**Ein ganzer Patch wechselt** beim Laden eines Presets (Browser, Vor und Zurück, DAW-Programm, Datei), einer Vorlage oder eines ganzen Klangs, bei A/B, „Zurück zum Original“, Initialisieren, bei jedem Wurf (Neu würfeln, Mutieren, voriger und nächster Wurf) und bei Rückgängig und Wiederholen dieser Schritte.
+
+| Was | Was passiert |
+| --- | --- |
+| Klingende Stimmen, auch ausklingende | blenden in etwa 10 ms aus |
+| Gehaltene Tasten | starten mit dem neuen Patch neu, wie neu angeschlagen mit derselben Anschlagstärke. Es gelten Stimmen-Modus und Stimmenzahl des neuen Patches (bei Mono klingt die zuletzt gedrückte Taste) |
+| Hall- und Delay-Fahnen | klingen weiter (`SPEC-effekte`, Abschnitt 5) |
+
+**Warum:** Immer hört man, was angezeigt wird. Ohne die Regel spielt eine gehaltene Note den alten Klang weiter, liest dabei aber schon die neuen Reglerwerte und kann plötzlich laut oder schräg klingen.
+
+**Reglerwerte:** Die alten Stimmen während der 10 ms auf ihren alten Werten festzuhalten ist damit nicht nötig. Der Test prüft, dass nichts knackt.
+
+**Formel-Änderungen beim Tippen** bleiben wie heute: Eine gehaltene Note behält ihre alte Formel, neue Anschläge nehmen die neue. Regler- und Macro-Werte gelten weiter für alle Stimmen gemeinsam, also auch für die alte Formel. Eine Sache ändert sich: **Eine neuere Fassung wartet nie auf eine alte Note.** Heute hält die Engine höchstens einen alten Patch, und solange eine Stimme ihn benutzt, bleibt jede weitere Fassung liegen (`core/src/engine.cpp`, `pickUpPatches`). Wer bei gehaltener Note zweimal ändert, hört beim zweiten Mal nichts Neues, auch nicht bei neuen Noten. Diese Wartekette wird behoben. Wie genau, wird beim Bauen festgelegt.
+
+**Reihenfolge:** Das ist Arbeit im Kern, mit eigenem Test, und kommt **vor** der Würfel-Oberfläche und dem Preset-Browser (`PLAN-phase3.md`, Paket 7a).
+
+**Noch nicht festgelegt:** ob Noten, die nur noch das Sustain-Pedal hält (Taste schon losgelassen), neu starten oder nur ausblenden.
 
 **Automation der DAW:**
 
 - Laden eines Presets schreibt jeden geänderten Host-Parameter als Geste (begin, Wert, end; `PluginProcessor.cpp`, `syncHostFromDocument`). **Annahme:** Steht die Spur auf Schreiben (Latch, Touch), zeichnet die DAW diese Werte auf (Test H6). Die Hilfe sagt das.
 - Vorhandene Automation gewinnt, sobald sie den Wert das nächste Mal bewegt. Bis dahin gilt der Wert des Presets (`pollHostParams` reagiert nur auf Änderungen des Host-Werts).
 - Die Parameter-IDs bleiben, die Namen folgen dem Preset. Automation auf `k3` steuert nach dem Wechsel also etwas anderes. Stabil gemeint sind nur die Macros. Ein Macro, das einen Regler bindet, gewinnt wie heute.
-- Ein Preset bringt **alle** Einstellungen mit, auch Master, Tonart und Stimmung A4. **Vorschlag V16:** Master (`master_gain_db`) bleibt beim Preset-Wechsel stehen, alles andere kommt aus dem Preset. Bei „Patch-Datei laden“ und Projekt-Laden bleibt alles wie heute.
+- Ein Preset bringt **alle** Einstellungen mit, auch Master, Tonart und Stimmung A4. **(entschieden V16)** Master (`master_gain_db`) bleibt beim Preset-Wechsel stehen, alles andere kommt aus dem Preset. Bei „Patch-Datei laden“ und Projekt-Laden bleibt alles wie heute.
 
 ## 10. Die Preset-Auswahl der DAW
 
@@ -222,11 +237,11 @@ Für Durchhören, Vor und Zurück und A/B bei laufendem Arpeggio ist das zu weni
 
 **Folgen und Regeln:**
 
-- **In der DAW stehen nur Werks-Presets.** Eigene Presets ändern die Liste zur Laufzeit, und das kommt nirgends verlässlich an. Sie sind im SQN-Browser **(Vorschlag V17)**.
+- **In der DAW stehen nur Werks-Presets.** Eigene Presets ändern die Liste zur Laufzeit, und das kommt nirgends verlässlich an. Sie sind im SQN-Browser **(entschieden V17)**.
 - Die Liste ist für die ganze Lebenszeit einer Instanz unveränderlich. Damit darf `getProgramName` von jedem Thread kommen.
 - **Nummern sind für immer:** neue Presets nur hinten, nichts umsortieren oder löschen. Ein zurückgezogenes Preset behält seinen Platz. Ein Test vergleicht die Liste mit einer abgelegten Datei, wie `core/tests/host_param_ids.txt`.
 - **Programm 0 heißt „Aktueller Klang“** und tut nichts. Es ist auch der Stand nach neuer Instanz und nach dem Laden eines Projekts. **Warum:** Manche Hosts rufen nach dem Laden noch eine Programmwahl auf (**Annahme**, Test H2), die den gespeicherten Klang sonst überschriebe.
-- **Feste Länge (Vorschlag V18):** Wächst die Liste von 30 auf 100, verschiebt sich bei VST3 die Umrechnung, und eine aufgezeichnete Automation von „Program“ wählt ein anderes Preset. Vor der ersten Beta zu entscheiden.
+- **Feste Länge (entschieden V18):** Die Liste hat immer 128 Plätze: Programm 0, danach die Werks-Presets, der Rest ist frei und tut nichts. **Warum:** Wüchse die Liste von 30 auf 100, verschöbe sich bei VST3 die Umrechnung, und eine aufgezeichnete Automation von „Program“ wählte ein anderes Preset. Preis: leere Einträge in der DAW.
 - `setCurrentProgram` kann von einem anderen Thread kommen und geht wie `setStateInformation` synchron auf den Message-Thread (`PluginProcessor.cpp:592-601`). Es ist ein `SetPatch` mit denselben Regeln wie im Browser, ein Rückgängig-Schritt.
 - Lädt Du in SQN ein Werks-Preset, meldet SQN dessen Nummer (`programChanged`), bei eigenen Presets die 0.
 - Die DAW hat eigene Ablagen (zum Beispiel `.aupreset` in Logic, `.vstpreset`). Sie enthalten unsere Patch-Bytes und erscheinen nicht im SQN-Browser.
@@ -240,11 +255,11 @@ Für Durchhören, Vor und Zurück und A/B bei laufendem Arpeggio ist das zu weni
 - Gleicher Browser, gleicher Ordner. Keine Programmliste einer DAW.
 - Die App merkt sich den letzten Patch (`app_patch`, `src/plugin/StandaloneApp.cpp:91-109`). Ursprung nach dem Neustart wie V10.
 - Beim Beenden gibt es keine Rückfrage, der Stand bleibt in `app_patch` erhalten.
-- MIDI Program Change wählt in Version 1 kein Preset **(Vorschlag V19)**.
+- MIDI Program Change wählt in Version 1 kein Preset **(entschieden V19)**.
 
 ## 12. Fehler-IDs
 
-Neuer Bereich `SQN-R`, Zahlen ab 5000, eigene Datei `core/errors/errors_presets.json` **(Vorschlag V20)**. Aufbau wie die anderen Kataloge (Was, Wo, Was tun, de/en, Hilfeseite). Fehler im Dateiinhalt behalten ihre `SQN-F`- und `SQN-C`-IDs.
+Neuer Bereich `SQN-R`, Zahlen ab 6000 (`SQN-B` belegt 4000, `SQN-D` des Würfels 5000), eigene Datei `core/errors/errors_presets.json` **(entschieden V20)**. Aufbau wie die anderen Kataloge (Was, Wo, Was tun, de/en, Hilfeseite). Fehler im Dateiinhalt behalten ihre `SQN-F`- und `SQN-C`-IDs.
 
 | Kennung | Fall | Folge |
 | --- | --- | --- |
@@ -266,7 +281,7 @@ Neuer Bereich `SQN-R`, Zahlen ab 5000, eigene Datei `core/errors/errors_presets.
 - Dateien: kaputt, leer, riesig, abgeschnitten, 2001 Stück, symbolische Links, doppelte Namen, Umlaute und Leerzeichen im Pfad. Schreiben in einen schreibgeschützten Ordner. Fuzzing für `favourites.json` und Dateinamen.
 - „Kein Datenverlust“: nach jeder Aktion aus Abschnitt 7 ist jeder alte Inhalt noch als Datei oder im Test-Papierkorb vorhanden (Papierkorb im Test ersetzbar).
 - Oberfläche: 800×500 und 960×600, beide Sprachen, alle Themes, nur Tastatur.
-- Engine: fünf Wechsel bei gehaltener Note, jedes Mal ist der neueste Patch hörbar, kein Knackser (RTSan wie bisher).
+- Engine (K1): fünf Wechsel bei gehaltener Note, jedes Mal ist der neueste Patch hörbar, kein Knackser, Effekt-Fahne klingt weiter (RTSan wie bisher). Dazu: zwei Formel-Änderungen bei gehaltener Note, ein neuer Anschlag spielt die zweite.
 - Host: Programmliste gleich der abgelegten Datei, `setCurrentProgram` von fremdem Thread, Zustand laden und dann Programm 0 ändert nichts, pluginval, `auval`, VST3-Validator.
 
 **Von Hand (Live, am Ende Logic):**
@@ -283,18 +298,22 @@ Neuer Bereich `SQN-R`, Zahlen ab 5000, eigene Datei `core/errors/errors_presets.
 
 ## 14. Widersprüche und Lücken
 
-1. **Zweisprachiger Tooltip gegen englische Beschreibung:** `SPEC-bausteine` verlangt Tooltips in de und en (`SQN-B008`), Entscheidung 7 lässt Presets nur Englisch. Für ganze Klänge gelöst in Abschnitt 2 (V2).
-2. **Zwei Bedeutungen von „Kategorie“:** Bausteine nach Science-Pack-Zeile, Presets nach Instrumenttyp. Die Oberfläche zeigt beide nie in derselben Liste.
-3. **„Preset-Liste in der DAW“:** `PLAN.md` sagt das allgemein. JUCE kann die Liste nicht zur Laufzeit melden, eigene Presets erscheinen dort also nicht (V17).
-4. **Werks-Presets im Systemordner:** `PLAN.md` (Zeile „Installer“) legt sie schreibgeschützt in einen Systemordner. Der Code bettet sie ein. Diese Spec folgt dem Code; `PLAN.md` wäre anzupassen.
+1. **Zweisprachiger Tooltip gegen englische Beschreibung:** `SPEC-bausteine` verlangt Tooltips in de und en (`SQN-B008`), Entscheidung 7 lässt Presets nur Englisch. **Geklärt (V2)** für ganze Klänge, Abschnitt 2.
+2. **Zwei Bedeutungen von „Kategorie“:** Bausteine nach Science-Pack-Zeile, Presets nach Instrumenttyp. Die Oberfläche zeigt beide nie in derselben Liste. **Geklärt (V1, V3).**
+3. **„Preset-Liste in der DAW“:** `PLAN.md` sagt das allgemein. JUCE kann die Liste nicht zur Laufzeit melden, eigene Presets erscheinen dort also nicht. **Geklärt (V17):** nur Werks-Presets.
+4. **Werks-Presets im Systemordner:** `PLAN.md` (Zeile „Installer“) legt sie schreibgeschützt in einen Systemordner. Der Code bettet sie ein. Diese Spec folgt dem Code. In `PLAN.md` mit Datum vermerkt.
 5. **Namen „ohne Sonderzeichen“:** so in `PLAN.md`. Die Vorlage „1/x sine“ enthält `/`. Als ganzer Klang hat sie keinen Namen als Dateiname, Abschnitt 7 gilt nur für Presets. Ob Umlaute Sonderzeichen sind, sagt `PLAN.md` nicht; diese Spec erlaubt sie.
 6. **Preset-Checkliste:** `PLAN.md` will Aftertouch ausprobiert haben. Die Sprache hat keinen Aftertouch-Eingang.
 7. **Vor der Bank zu klären** (`PLAN-phase3`, Widerspruch 7): „Phase pro Note zurücksetzen“ und die Qualitätsstufen fehlen als Einstellung. Beides ist nicht Teil dieser Spec.
 8. **Status der Oberflächen-Spec:** Ihr Kopf sagt „Entwurf“, einzelne Abschnitte sind freigegeben.
+9. **Offen:** `SPEC-formelsprache-v1.0.md` sagt, laufende Stimmen behalten beim Patch-Tausch den alten Stand. Für den Wechsel ganzer Patches gilt jetzt K1.
+10. **Offen:** V16 lässt den Master „beim Preset-Wechsel“ stehen. Ob das auch für A/B, „Zurück zum Original“, Initialisieren und den Würfel-Verlauf gilt, ist nicht festgelegt. Nach dem Grund von V16 (Abhörlautstärke gehört nicht zum Klang) läge ein Ja nahe.
 
-## Offene Fragen
+## Entscheidungen (Maxx, 23.12.2026)
 
-| Nr. | Frage | Möglichkeiten | Empfehlung und Grund |
+Maxx hat alle offenen Fragen am 23.12.2026 entschieden. Wo nichts anderes steht, gilt die Empfehlung des Entwurfs. Die Spalte „Möglichkeiten“ zeigt, was zur Wahl stand.
+
+| Nr. | Frage | Möglichkeiten | Entschieden und Grund |
 | --- | --- | --- | --- |
 | V1 | Stehen Vorlagen und ganze Klänge auch im Preset-Browser? | (a) nein, nur in der Bibliothek; (b) ja, mit eigener Marke; (c) Vorlagen als Presets, neue ganze Klänge nur in der Bibliothek | (a). Jedes Ding hat einen Ort |
 | V2 | Woher kommen Tooltip und Kategorie ganzer Klänge? | (a) Begleitdatei `sounds.json`; (b) aus `meta`, Tooltip nur Englisch; (c) neue Patch-Felder | (a). Zweisprachig ohne Formatänderung |
@@ -310,9 +329,9 @@ Neuer Bereich `SQN-R`, Zahlen ab 5000, eigene Datei `core/errors/errors_presets.
 | V12 | Doppelte Namen? | (a) beim Speichern verhindern, von außen beide zeigen; (b) erlaubt; (c) nur eigene untereinander eindeutig | (a). `PLAN.md` will eindeutige Namen. Bekommt ein Update ein gleichnamiges Werks-Preset, bleiben beide sichtbar |
 | V13 | Was macht das Herz genau? | (a) sofort speichern mit Auto-Namen und Favorit; (b) Speichern-Dialog öffnen; (c) wie (a), ohne Favorit | (a). Ein Klick beim Würfeln, nichts unterbricht |
 | V14 | Lizenzfeld in abgeleiteten Presets? | (a) übernehmen; (b) leeren; (c) Hinweis mit Wahl | (a). Ein abgeändertes Preset bleibt abgeleitet. Vor M3 mit der Bank-Lizenz rechtlich prüfen |
-| V15 | Gehaltene Noten beim Patch-Wechsel? | (a) ausblenden und neu starten; (b) heutiges Verhalten; (c) mehrere alte Patches ausklingen lassen | (a). Immer hört man, was angezeigt wird, mit kleinem Aufwand. (c) klingt schöner, kostet mehr und braucht getrennte Reglerwerte |
+| V15 | Gehaltene Noten beim Patch-Wechsel? | (a) ausblenden und neu starten; (b) heutiges Verhalten; (c) mehrere alte Patches ausklingen lassen | **K1**, eine gemeinsame Entscheidung mit W12 der Würfel-Spec: (a) ausblenden und neu starten. Dazu wartet eine neuere Fassung nie auf eine alte Note (Abschnitt 9.1) |
 | V16 | Bleibt Master beim Preset-Wechsel? | (a) ja, sonst alles aus dem Preset; (b) alles aus dem Preset (heute); (c) auch Tonart und A4 bleiben | (a). Deine Abhörlautstärke ist keine Eigenschaft des Klangs, die Presets sind auf −18 LUFS |
 | V17 | Eigene Presets in der DAW-Liste? | (a) nein, nur Werk; (b) Stand beim Erzeugen der Instanz anhängen | (a). Bei (b) verschieben sich Nummern von Instanz zu Instanz |
-| V18 | Länge der Programmliste? | (a) wächst mit jedem Release; (b) fest 128 Plätze, freie tun nichts; (c) VST3 ohne Liste, nur AU | (b). Nummern und Automation bleiben stabil. Preis: leere Einträge in der DAW. (c) widerspricht „in der DAW sichtbar“ |
+| V18 | Länge der Programmliste (in der DAW)? | (a) wächst mit jedem Release; (b) fest 128 Plätze, freie tun nichts; (c) VST3 ohne Liste, nur AU | (b). Nummern und Automation bleiben stabil. Preis: leere Einträge in der DAW. (c) widerspricht „in der DAW sichtbar“ |
 | V19 | MIDI Program Change in der App? | (a) nicht in Version 1; (b) Werks-Presets; (c) Favoriten | (a). Steht in keinem Plan |
 | V20 | Fehlerbereich? | (a) neuer Bereich `SQN-R`; (b) an `SQN-F` anhängen | (a). Ordnerfehler sind keine Formatfehler |

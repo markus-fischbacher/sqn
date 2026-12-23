@@ -1,6 +1,7 @@
 #include "BlockFolder.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <vector>
 
 #include "UserSettings.h"
@@ -54,7 +55,7 @@ std::shared_ptr<const sqn::BlockLibrary> loadBlockLibrary (bool createFolder)
             juce::MemoryBlock bytes;
             // One byte more than the limit: a file that grew after getSize() is still refused, never read without end.
             if (in.openedOk())
-                in.readIntoMemoryBlock (bytes, static_cast<ssize_t> (sqn::kMaxBlockFileBytes + 1));
+                in.readIntoMemoryBlock (bytes, static_cast<std::ptrdiff_t> (sqn::kMaxBlockFileBytes + 1));
             s.readable = in.openedOk();
             s.tooLarge = bytes.getSize() > sqn::kMaxBlockFileBytes;
             if (s.readable && ! s.tooLarge)

@@ -7982,7 +7982,7 @@ static void libraryTests()
             ed.closeHelp();
         }
         CHECK (pages == (int) sqn::BlockLibrary::builtin().blocks().size() + 12);
-        CHECK (ed.openHelpPage ("blocks/index.md") && ed.openHelpPage ("sounds/index.md") && ed.openHelpPage ("blocks/fmbell.md"));
+        CHECK (ed.showHelpPage ("blocks/index.md") && ed.showHelpPage ("sounds/index.md") && ed.showHelpPage ("blocks/fmbell.md"));
         ed.closeHelp();
         int embedded = 0;
         for (int i = 0; i < sqn_help::kPageCount; ++i)
@@ -7995,7 +7995,7 @@ static void libraryTests()
             CHECK (id == "index" || (file[0] == 'b' ? sqn::BlockLibrary::builtin().get (id) != nullptr : sqn::findSound (id) != nullptr));
         }
         CHECK (embedded == 2 * ((int) sqn::BlockLibrary::builtin().blocks().size() + 1 + 12 + 1));
-        CHECK (! ed.openHelpPage ("blocks/snare.md") && ! ed.openHelpPage ("block/snare.md") && ! ed.openHelpPage ("sounds/noise-hat.md"));
+        CHECK (! ed.showHelpPage ("blocks/snare.md") && ! ed.showHelpPage ("block/snare.md") && ! ed.showHelpPage ("sounds/noise-hat.md"));
         ed.closeLibrary();
     }
     blocksDir.deleteRecursively();

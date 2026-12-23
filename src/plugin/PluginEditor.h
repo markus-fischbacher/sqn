@@ -142,7 +142,6 @@ public:
     std::string statusHelpFile() const { return statusHasHelp ? sqn::helpPageFile (statusHelp) : std::string(); }
     bool helpButtonVisible() const { return helpButton.isVisible(); }
     // The help lives inside the editor (an overlay child), never in a window of its own.
-    bool openHelpPage (const std::string& file);
     ui::HelpPanel* helpPanel() { return helpOverlay.get(); }
     bool showHelpPage (const std::string& file) { return openHelpPage (file); }
     void closeHelp();
@@ -243,6 +242,7 @@ private:
     void learnChanged();
     void openTemplatePicker();
     void applyStartChoice (const sqn::Document&);
+    bool openHelpPage (const std::string& file);
     void showHelp (const sqn::Diagnostic&);
     void referenceMenu();
     void presetMenu();

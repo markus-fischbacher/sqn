@@ -782,6 +782,20 @@ void testLogFlood(const fs::path& dir) {
     service.detach(id);
 }
 
+// N6: any number of harmless calls leaves the changes in the log.
+void testLogKeepsChanges(const fs::path& dir) {
+    Service service(options(dir));
+    Host a;
+    service.tools().add({"touch", "Touch", "A change.", R"({"type":"object"})", false,
+                         [](const json::Value&, ToolContext&) { return ToolResult::ok("{}"); }});
+    const std::string id = attach(service, a);
+    CHECK(statusOf(send(service, call("touch"))) == 200);
+    for (int i = 0; i < 260; ++i) (void)send(service, Request{});
+    const auto log = service.log();
+    CHECK(std::any_of(log.begin(), log.end(), [](const LogEntry& e) { return e.what == "touch"; }));
+    service.detach(id);
+}
+
 // L1: a job that closes the last instance (a command can make a host do that) must not dead-lock.
 void testCloseFromJob(const fs::path& dir) {
     ServerOptions o = options(dir);
@@ -923,13 +937,14 @@ int main(int argc, char** argv) {
         testPorts(dir / "ports");
         testSources();
         testStrangers(dir / "strangers");
+        testLogKeepsChanges(dir / "keeps");
         testLogFlood(dir / "flood");
         testForeignDestroy(dir / "foreign");
 #if !defined(_WIN32)
         testSilentPorts(dir / "silent");
 #endif
         testCloseFromJob(dir / "close");
-    testManyKeys();
+        testManyKeys();
 #if !defined(_WIN32)
         testOpenToken(dir / "open-token");
 #endif

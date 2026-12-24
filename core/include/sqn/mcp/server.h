@@ -89,7 +89,9 @@ private:
     std::chrono::steady_clock::time_point retryAt_{};
     mutable std::mutex statusMutex_;
     ServerStatus status_;
-    std::vector<LogEntry> log_;  // under statusMutex_, newest last
+    // Under statusMutex_, newest last. Changes, saves and sent audio have their own list (kLogEntries each), so that any
+    // number of harmless calls cannot flush them.
+    std::vector<LogEntry> log_, changes_;
 };
 
 }  // namespace sqn::mcp

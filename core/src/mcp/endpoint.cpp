@@ -212,6 +212,7 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
     const ToolResult r = tool->call(arguments, ctx);
     log.error = r.errorId;
     log.note = r.note;
+    log.change = !tool->readOnly && !r.isError && !r.badArguments && !r.internalError;
     if (r.badArguments) return rpcError(200, id, kInvalidParams, r.structured);
     if (r.internalError) return rpcError(200, id, kInternalError, "Internal error");
     std::string o = "\"content\":[{\"type\":\"text\",\"text\":" + jsonString(r.structured) + "}";

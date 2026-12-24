@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <iterator>
 #include <system_error>
 #include <thread>
 
@@ -569,8 +570,9 @@ void Service::addLog(LogEntry e) {
                 log_.erase(it);
                 break;
             }
-    if (log_.size() >= kLogEntries) log_.erase(log_.begin());
-    log_.push_back(std::move(e));
+    std::vector<LogEntry>& list = e.change || !e.note.empty() ? changes_ : log_;
+    if (list.size() >= kLogEntries) list.erase(list.begin());
+    list.push_back(std::move(e));
 }
 
 void Service::stop() {
@@ -660,7 +662,11 @@ ServerStatus Service::status() const {
 
 std::vector<LogEntry> Service::log() const {
     const std::lock_guard<std::mutex> l(statusMutex_);
-    return log_;
+    std::vector<LogEntry> all;
+    all.reserve(log_.size() + changes_.size());
+    std::merge(log_.begin(), log_.end(), changes_.begin(), changes_.end(), std::back_inserter(all),
+               [](const LogEntry& a, const LogEntry& b) { return a.unixMs < b.unixMs; });
+    return all;
 }
 
 }  // namespace sqn::mcp

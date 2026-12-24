@@ -215,6 +215,7 @@ SqnProcessor::SqnProcessor()
 SqnProcessor::~SqnProcessor()
 {
     stopTimer();
+    cancelPendingUpdate();  // loads that still wait go with the instance
     dice_.reset();  // ends a running throw before anything it could touch goes away
     session_.removeListener (this);
     session_.setSynth (nullptr);
@@ -597,32 +598,101 @@ void SqnProcessor::setCurrentProgram (int program)
 {
     if (sqn::programPreset (program) == nullptr)
         return;  // "current sound", a free place or out of range: nothing happens
-    auto load = [this, program]
-    {
-        if (repeatTicks_ > 0)  // the first program after a restored state (VST3): see setStateInformation
-        {
-            repeatTicks_ = 0;
-            if (stateUnreadable_)
-                return;  // the host's bytes are held as they are: a preset over them would lose a newer project's sound
-            if (presets_.isProgramOfSound (program))
-            {
-                program_.store (program);  // first: nothing to report, the host said the number itself
-                presets_.adoptProgram (program);
-                return;
-            }
-        }
-        // The host chose the number, so it is not told it again (VST3): told while the host is still setting "Program", JUCE sends
-        // it back as an edit of that parameter, and Ableton Live then stops the automation of "Program" after its first change.
-        const int before = program_.load();
-        if (wrapperType == wrapperType_VST3)
-            program_.store (program);
-        if (! presets_.load (*sqn::programPreset (program)).ok)
-            program_.store (before);
-    };
     if (juce::MessageManager::getInstance()->isThisTheMessageThread())
-        load();
+    {
+        applyWaitingLoads();
+        loadProgramNow (program);
+    }
     else
-        juce::MessageManager::getInstance()->callFunctionOnMessageThread ([] (void* f) -> void* { (*static_cast<decltype (load)*> (f)) (); return nullptr; }, &load);
+        postLoad ({ {}, program, {} });
+}
+
+void SqnProcessor::loadProgramNow (int program)
+{
+    if (repeatTicks_ > 0)  // the first program after a restored state (VST3): see setStateInformation
+    {
+        repeatTicks_ = 0;
+        if (stateUnreadable_)
+            return;  // the host's bytes are held as they are: a preset over them would lose a newer project's sound
+        if (presets_.isProgramOfSound (program))
+        {
+            program_.store (program);  // first: nothing to report, the host said the number itself
+            presets_.adoptProgram (program);
+            return;
+        }
+    }
+    // The host chose the number, so it is not told it again (VST3): told while the host is still setting "Program", JUCE sends
+    // it back as an edit of that parameter, and Ableton Live then stops the automation of "Program" after its first change.
+    const int before = program_.load();
+    if (wrapperType == wrapperType_VST3)
+        program_.store (program);
+    if (! presets_.load (*sqn::programPreset (program)).ok)
+        program_.store (before);
+}
+
+// ---------------------------------------------------------------- loads from other threads (PluginProcessor.h)
+
+std::string SqnProcessor::lastSaved() const
+{
+    if (! waiting_.empty())
+        return waiting_.back().saved;
+    return savedDoc_ != nullptr ? sqn::serializePatch (*savedDoc_) : savedRejected_;
+}
+
+// What loadProgramNow will make of the program: the repeat rule, and the master volume stays.
+std::string SqnProcessor::savedAfterProgram (const sqn::PresetEntry& preset) const
+{
+    const auto before = lastSaved();
+    const auto now = sqn::parsePatch (before);
+    const bool repeat = waiting_.empty() ? repeatTicks_ > 0 : waiting_.back().program < 0 && wrapperType == wrapperType_VST3;
+    if (repeat && (! now.ok || now.doc.name == preset.name))
+        return before;
+    auto doc = preset.doc;
+    constexpr auto master = static_cast<size_t> (sqn::Setting::MasterGainDb);
+    if (now.ok)
+        doc.settings[master] = now.doc.settings[master];
+    return sqn::serializePatch (doc);
+}
+
+void SqnProcessor::postLoad (WaitingLoad next)
+{
+    const auto done = next.done;
+    {
+        const std::lock_guard<std::mutex> lock (savedLock_);
+        next.saved = next.program < 0 ? next.state : savedAfterProgram (*sqn::programPreset (next.program));
+        waiting_.push_back (std::move (next));
+    }
+    triggerAsyncUpdate();
+    done->wait (kLoadWaitMs);  // nothing of the instance is touched from here on
+}
+
+void SqnProcessor::applyWaitingLoads()
+{
+    // Not while the session is telling its listeners about a change (a host that saves from there): it would refuse the
+    // load. Asked with a command it never takes from a host, which changes nothing. The timer comes back.
+    const auto probe = session_.executeFromHost (sqn::SetFormula {});
+    if (applying_ || (! probe.errors.empty() && probe.errors.front().id == sqn::ErrorId::CmdBusy))
+        return;
+    const juce::ScopedValueSetter<bool> scope (applying_, true);
+    for (;;)
+    {
+        WaitingLoad next;
+        {
+            const std::lock_guard<std::mutex> lock (savedLock_);
+            if (waiting_.empty())
+                return;
+            next = waiting_.front();
+        }
+        if (next.program < 0)
+            loadStateNow (next.state);
+        else
+            loadProgramNow (next.program);
+        {
+            const std::lock_guard<std::mutex> lock (savedLock_);
+            waiting_.pop_front();
+        }
+        next.done->signal();
+    }
 }
 
 ui::PresetService& SqnProcessor::presetService()
@@ -663,6 +733,7 @@ void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
 
 void SqnProcessor::beginEdit()
 {
+    applyWaitingLoads();
     ++editDepth_;
     session_.beginGesture();
 }
@@ -687,6 +758,7 @@ void SqnProcessor::endEdit()
 // Session::executeFromHost. Polling is on purpose: it needs no cross-thread queue, and 75 reads at 30 Hz cost nothing.
 void SqnProcessor::timerCallback()
 {
+    applyWaitingLoads();  // before host values go into the document
     if (app_.enabled())
         serviceMidiLearn();
     if (repeatTicks_ > 0)
@@ -745,20 +817,19 @@ void SqnProcessor::pollHostParams()
 void SqnProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     // The bytes are the file as is. The Session is message-thread state: any other thread takes the copy.
+    const bool here = juce::MessageManager::getInstance()->isThisTheMessageThread();
+    if (here)
+        applyWaitingLoads();
     std::string bytes;
-    if (juce::MessageManager::getInstance()->isThisTheMessageThread())
-        bytes = session_.save();
-    else
+    bool fromSession = false;
     {
-        std::shared_ptr<const sqn::Document> doc;
-        {
-            const std::lock_guard<std::mutex> lock (savedLock_);
-            doc = savedDoc_;
-            bytes = savedRejected_;
-        }
-        if (doc != nullptr)
-            bytes = sqn::serializePatch (*doc);
+        const std::lock_guard<std::mutex> lock (savedLock_);
+        fromSession = here && waiting_.empty();
+        if (! fromSession)
+            bytes = lastSaved();
     }
+    if (fromSession)
+        bytes = session_.save();
     dest.replaceAll (bytes.data(), bytes.size());
 }
 
@@ -768,28 +839,36 @@ void SqnProcessor::setStateInformation (const void* data, int size)
         return;  // new instance without state: keep the default patch
     startChoicePending_.store (false);  // a state from the host: the person has been here before, no start choice
     const std::string bytes (static_cast<const char*> (data), static_cast<size_t> (size));
-    // A bad state keeps the current patch, and the Session keeps the raw bytes so getStateInformation hands them back
-    // unchanged until the user edits (a project from a newer SQN is not overwritten by an older one).
-    auto load = [this, &bytes]
-    {
-        const auto r = session_.loadFromBytes (bytes);
-        if (! r.ok)
-            keepForSaving();  // no change to tell listeners about, but a save now hands these bytes back
-        // Ableton Live keeps the value of the VST3 parameter "Program" itself and sets it again shortly after restoring a state
-        // (seen after a track copy; device delete and undo takes the same way). That repeat is no choice and must not load the factory
-        // preset over the restored, possibly changed sound. The AU is not affected: its preset menu stays a choice.
-        stateUnreadable_ = ! r.ok;
-        repeatTicks_ = wrapperType == wrapperType_VST3 ? kProgramRepeatTicks : 0;
-        if (! r.ok && ! r.errors.empty())
-            DBG ("SQN: state not loaded: " << r.errors[0].code << " " << r.errors[0].message);
-    };
     if (juce::MessageManager::getInstance()->isThisTheMessageThread())
-        load();
+    {
+        applyWaitingLoads();
+        loadStateNow (bytes);
+    }
     else
-        juce::MessageManager::getInstance()->callFunctionOnMessageThread ([] (void* f) -> void* { (*static_cast<decltype (load)*> (f)) (); return nullptr; }, &load);
+        postLoad ({ bytes, -1, {} });
 }
 
-juce::AudioProcessorEditor* SqnProcessor::createEditor() { return createSqnEditor (*this); }
+// A bad state keeps the current patch, and the Session keeps the raw bytes so getStateInformation hands them back
+// unchanged until the user edits (a project from a newer SQN is not overwritten by an older one).
+void SqnProcessor::loadStateNow (const std::string& bytes)
+{
+    const auto r = session_.loadFromBytes (bytes);
+    if (! r.ok)
+        keepForSaving();  // no change to tell listeners about, but a save now hands these bytes back
+    // Ableton Live keeps the value of the VST3 parameter "Program" itself and sets it again shortly after restoring a state
+    // (seen after a track copy; device delete and undo takes the same way). That repeat is no choice and must not load the factory
+    // preset over the restored, possibly changed sound. The AU is not affected: its preset menu stays a choice.
+    stateUnreadable_ = ! r.ok;
+    repeatTicks_ = wrapperType == wrapperType_VST3 ? kProgramRepeatTicks : 0;
+    if (! r.ok && ! r.errors.empty())
+        DBG ("SQN: state not loaded: " << r.errors[0].code << " " << r.errors[0].message);
+}
+
+juce::AudioProcessorEditor* SqnProcessor::createEditor()
+{
+    applyWaitingLoads();
+    return createSqnEditor (*this);
+}
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SqnProcessor(); }
 

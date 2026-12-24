@@ -11,7 +11,7 @@ Position im Takt in Beats, von 0 bis zur Taktlänge (Standard 4).
 
 ## Wozu
 
-Damit unterscheidest du die Zählzeiten eines Takts, zum Beispiel `select(bar < 1.0, 1.0, 0.5)` für einen betonten ersten Schlag. Das ist der musikalische Takt, nicht die Rechenrate.
+Damit unterscheidest Du die Zählzeiten eines Takts, zum Beispiel `select(bar < 1.0, 1.0, 0.5)` für einen betonten ersten Schlag. Das ist der musikalische Takt, nicht die Rechenrate.
 
 ## Beispiel (in einem Amp-Slot)
 

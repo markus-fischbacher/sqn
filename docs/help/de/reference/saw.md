@@ -11,7 +11,7 @@ Sägezahn: 0 bei 0, steigt bis kurz vor 0.5 auf +1, springt auf −1.
 
 ## Wozu
 
-Klingt hell und rau, ideal als Ausgangspunkt für Bässe und Flächen, die du mit einem Filter formst. Kein Sprung am Notenanfang. Nicht bandbegrenzt, hohe Töne können Aliasing erzeugen.
+Klingt hell und rau, ideal als Ausgangspunkt für Bässe und Flächen, die Du mit einem Filter formst. Kein Sprung am Notenanfang. Nicht bandbegrenzt, hohe Töne können Aliasing erzeugen.
 
 ## Beispiel (in einem Osc-Slot)
 

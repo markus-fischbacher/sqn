@@ -11,7 +11,7 @@ Dezibel zu linearem Faktor: db(−6) ist etwa 0.5.
 
 ## Wozu
 
-Eine Amp-Formel liefert einen linearen Faktor von 0 bis 1. Mit `db(-12.0)` gibst du den Pegel in Dezibel an, wie du es vom Mischpult kennst.
+Eine Amp-Formel liefert einen linearen Faktor von 0 bis 1. Mit `db(-12.0)` gibst Du den Pegel in Dezibel an, wie Du es vom Mischpult kennst.
 
 ## Beispiel (in einem Amp-Slot)
 

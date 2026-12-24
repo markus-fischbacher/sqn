@@ -11,7 +11,7 @@ Nachkommaanteil: x minus floor(x), immer von 0 bis 1.
 
 ## Wozu
 
-`frac(2.25)` ist 0.25 und `frac(-0.25)` ist 0.75. Mit `frac(t * 2.0)` baust du einen Zähler, der zweimal pro Sekunde von 0 bis 1 läuft.
+`frac(2.25)` ist 0.25 und `frac(-0.25)` ist 0.75. Mit `frac(t * 2.0)` baust Du einen Zähler, der zweimal pro Sekunde von 0 bis 1 läuft.
 
 ## Beispiel (in einem Amp-Slot)
 

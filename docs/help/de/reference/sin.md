@@ -11,7 +11,7 @@ Sinus, x in Radiant: eine Schwingung dauert 2π (tau).
 
 ## Wozu
 
-Für Formeln aus Büchern, die in Radiant rechnen. Für Klänge ist `sin1` bequemer. Willst du `ph` verwenden, schreibe `sin(tau * ph)`.
+Für Formeln aus Büchern, die in Radiant rechnen. Für Klänge ist `sin1` bequemer. Willst Du `ph` verwenden, schreibe `sin(tau * ph)`.
 
 ## Beispiel (in einem Osc-Slot)
 

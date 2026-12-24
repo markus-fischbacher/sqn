@@ -11,7 +11,7 @@ Samplerate des Slots nach dem Oversampling, in Hz.
 
 ## Wozu
 
-Für Formeln, die von der Samplerate abhängen, etwa um eine Grenzfrequenz in Bruchteilen der Nyquist-Frequenz anzugeben. Meist brauchst du sie nicht.
+Für Formeln, die von der Samplerate abhängen, etwa um eine Grenzfrequenz in Bruchteilen der Nyquist-Frequenz anzugeben. Meist brauchst Du sie nicht.
 
 ## Beispiel (in einem Osc-Slot)
 

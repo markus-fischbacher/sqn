@@ -11,7 +11,7 @@ Notennummer zu Frequenz in Hz (69 ist A4).
 
 ## Wozu
 
-Mit `mtof(note + 12.0)` bekommst du die Frequenz eine Oktave höher. A4 ist eine Einstellung des Plugins (Standard 440 Hz), keine Eingabe der Formel.
+Mit `mtof(note + 12.0)` bekommst Du die Frequenz eine Oktave höher. A4 ist eine Einstellung des Plugins (Standard 440 Hz), keine Eingabe der Formel.
 
 ## Beispiel (in einem Amp-Slot)
 

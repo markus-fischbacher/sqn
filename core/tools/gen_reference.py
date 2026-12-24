@@ -191,7 +191,7 @@ LABELS = {
     "de": {"sig": "Schreibweise", "group": "Gruppe", "roles": "Rollen", "all": "alle Rollen", "unit": "Einheit", "range": "Wertebereich",
            "what": "Wozu", "ex": "Beispiel", "exrole": "in einem %s-Slot", "see": "Siehe auch", "back": "Alle Einträge",
            "kind": {"function": "Funktion", "stateful": "Operator mit Zustand", "input": "Eingang", "constant": "Konstante"},
-           "idx_title": "Referenz der Formelsprache", "idx_intro": "Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in einer Formel schreiben kannst. Jede Seite sagt, wozu der Eintrag gut ist, in welchen Rollen er gilt und zeigt eine Beispielformel.",
+           "idx_title": "Referenz der Formelsprache", "idx_intro": "Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die Du in einer Formel schreiben kannst. Jede Seite sagt, wozu der Eintrag gut ist, in welchen Rollen er gilt und zeigt eine Beispielformel.",
            "guide": "Neu hier? [Erste Schritte](../guide/erste-schritte.md). Den Weg des Klangs von der Taste bis zum Ausgang erklärt die Seite [Signalfluss](../guide/signalfluss.md).",
            "name": "Name", "desc": "Kurz"},
     "en": {"sig": "Syntax", "group": "Group", "roles": "Roles", "all": "all roles", "unit": "Unit", "range": "Value range",

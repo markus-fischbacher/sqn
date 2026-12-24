@@ -9,4 +9,7 @@ You will get a reply as soon as the maintainer can, but this is a one-person hob
 
 ## Supported versions
 
-None yet. SQN has no release (pre-alpha, Phase 1). Once there is a release, this table will list the supported versions.
+SQN is pre-alpha (Phase 3). Only the newest preview pre-release and the `main` branch get fixes; older previews do not.
+
+SQN opens no network connection, has no telemetry and no update check: check the
+[releases page](https://github.com/markus-fischbacher/sqn/releases) for a newer version yourself.

@@ -716,22 +716,23 @@ void PresetBrowser::save()
 {
     actions.flush();
     if (proc.presets().canSave())
-        runSave (false);
+        runSave (false, proc.session().document(), proc.presets().ticket());
     else
         saveAs();
 }
 
-void PresetBrowser::runSave (bool confirmed)
+// `d` and `ticket` are those of the click on "Save": another sound may come in while the file is checked or while the
+// question is open (the DAW's program list, a project state), and the answer is not about that one.
+void PresetBrowser::runSave (bool confirmed, sqn::Document d, std::shared_ptr<const sqn::Document> ticket)
 {
     dialog->setVisible (false);
-    const auto& d = proc.session().document();
     if (d.source == nullptr)
         return;
     auto written = std::make_shared<sqn::PresetWrite>();
     proc.presetService().run (
         [written, d, key = d.source->key, hash = d.source->fileHash, confirmed] (sqn::PresetFolder& f) { *written = f.save (d, key, hash, confirmed); },
         // The service belongs to the processor: it is there when this runs. The browser may be gone.
-        [safe = juce::Component::SafePointer<PresetBrowser> (this), p = &proc, written, ticket = proc.presets().ticket()]
+        [safe = juce::Component::SafePointer<PresetBrowser> (this), p = &proc, written, d, ticket]
     {
         p->presets().saved (*written, ticket);
         if (safe == nullptr)
@@ -743,7 +744,7 @@ void PresetBrowser::runSave (bool confirmed)
         else if (written->error->id == sqn::ErrorId::RChangedOutside)
         {
             safe->dialog->openQuestion (tr (Text::preset_save), withCode (*written->error));
-            safe->dialog->setAnswers ({ { tr (Text::preset_save_anyway), [safe] { if (safe != nullptr) safe->runSave (true); } }, { tr (Text::preset_cancel), {} } });
+            safe->dialog->setAnswers ({ { tr (Text::preset_save_anyway), [safe, d, ticket] { if (safe != nullptr) safe->runSave (true, d, ticket); } }, { tr (Text::preset_cancel), {} } });
         }
         else
             safe->say (withCode (*written->error));
@@ -753,17 +754,20 @@ void PresetBrowser::runSave (bool confirmed)
 void PresetBrowser::saveAs()
 {
     actions.flush();
-    const auto& d = proc.session().document();
+    // The form is about the sound it was opened for, also if another one comes in while it is open (program change, throw).
+    const auto d = proc.session().document();
+    const auto ticket = proc.presets().ticket();
     dialog->openForm (tr (Text::preset_save_as_title), utf8 (d.name), &d);
-    dialog->setAnswers ({ { tr (Text::preset_save), [this] { submitSaveAs (dialog->formDocument (proc.session().document()), {}); } }, { tr (Text::preset_cancel), {} } });
+    dialog->setAnswers ({ { tr (Text::preset_save), [this, d, ticket] { submitSaveAs (dialog->formDocument (d), {}, ticket); } },
+                          { tr (Text::preset_cancel), {} } });
 }
 
-void PresetBrowser::submitSaveAs (sqn::Document d, const std::string& replaceKey)
+void PresetBrowser::submitSaveAs (sqn::Document d, const std::string& replaceKey, std::shared_ptr<const sqn::Document> ticket)
 {
     auto written = std::make_shared<sqn::PresetWrite>();
     proc.presetService().run (
         [written, d, replaceKey] (sqn::PresetFolder& f) { *written = f.saveAs (d, replaceKey); },
-        [safe = juce::Component::SafePointer<PresetBrowser> (this), p = &proc, written, d, ticket = proc.presets().ticket()]
+        [safe = juce::Component::SafePointer<PresetBrowser> (this), p = &proc, written, d, ticket]
     {
         p->presets().saved (*written, ticket);
         if (safe == nullptr)
@@ -785,12 +789,12 @@ void PresetBrowser::submitSaveAs (sqn::Document d, const std::string& replaceKey
         }
         // Section 7: a free name is offered; another preset of one's own may be overwritten after a question with both names.
         const auto suggestion = utf8 (written->suggestion);
-        auto useSuggestion = [safe, d, suggestion] () mutable
+        auto useSuggestion = [safe, d, suggestion, ticket] () mutable
         {
             if (safe == nullptr)
                 return;
             d.name = suggestion.toStdString();
-            safe->submitSaveAs (d, {});
+            safe->submitSaveAs (d, {}, ticket);
         };
         const auto* taken = safe->shown->find (written->takenKey);
         if (taken == nullptr)  // a factory preset: nothing to overwrite
@@ -802,7 +806,7 @@ void PresetBrowser::submitSaveAs (sqn::Document d, const std::string& replaceKey
         }
         sheet.openQuestion (tr (Text::preset_overwrite_title),
                             tr (Text::preset_overwrite, { { "name", utf8 (d.name) }, { "old", utf8 (taken->name) }, { "file", utf8 (taken->fileName) } }));
-        sheet.setAnswers ({ { tr (Text::preset_overwrite_yes), [safe, d, key = written->takenKey] { if (safe != nullptr) safe->submitSaveAs (d, key); } },
+        sheet.setAnswers ({ { tr (Text::preset_overwrite_yes), [safe, d, ticket, key = written->takenKey] { if (safe != nullptr) safe->submitSaveAs (d, key, ticket); } },
                             { tr (Text::preset_save_under, { { "name", suggestion } }), useSuggestion },
                             { tr (Text::preset_cancel), {} } });
     });

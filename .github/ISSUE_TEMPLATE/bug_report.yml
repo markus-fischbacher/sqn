@@ -2,6 +2,17 @@ name: Bug report
 description: Something does not work as expected
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public. Attach nothing private.** Check before you attach anything:
+
+        - no names, e-mail addresses or paths such as `/Users/yourname/…`
+        - screenshots: only the SQN window
+        - no whole DAW projects and none of your own tracks. A `.sqnpatch` is usually enough to reproduce a sound; leave its "Author" field empty.
+        - macOS crash reports contain paths and details about your computer: read and black them out first, or leave them out.
+
+        Report security problems privately, not here: **Security** tab, **Report a vulnerability**.
   - type: textarea
     id: what
     attributes:

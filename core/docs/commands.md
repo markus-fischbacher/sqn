@@ -152,6 +152,7 @@ The status is state of the session, not part of the history: undo and redo recom
 * `load(Document)` (file, preset) is not a command: it validates, clears history and compiles and publishes
   **synchronously**, so the first audio block already uses it. Dice results are `SetPatch` commands (undoable).
 * `revision()` counts every content change (execute, undo, redo, load). MCP clients name the revision they build on.
+* `patchRevision()` is the revision at which the patch was last replaced as a whole (load, SetPatch, undo or redo of one). The editor drops text that was typed before it, so it never lands in the new sound.
 
 ## Snapshots to the audio thread
 

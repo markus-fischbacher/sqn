@@ -157,6 +157,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     {
         keyboardVisible = ui::UserSettings::get ("app_show_keyboard", "1") != "0";
         appBarPtr = std::make_unique<ui::AppBar> (proc, [this] (const juce::String& t) { showMessage (t); }, [this] { openAudioSettings(); });
+        appBarPtr->setOnLampClick ([this] { askNoSound(); });
         appBarPtr->onFolderChanged = [this] { if (audioPanel != nullptr) audioPanel->refreshFolder(); };
         appKeys = std::make_unique<ui::AppKeyboard> (proc);
         appKeys->setVisible (keyboardVisible);
@@ -171,7 +172,15 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     undoButton.onClick = [this] { undo(); };
     redoButton.onClick = [this] { redo(); };
     referenceButton.onClick = [this] { referenceMenu(); };
-    helpButton.onClick = [this] { if (statusHasHelp) showHelp (statusHelp); };
+    helpButton.onClick = [this]
+    {
+        if (! statusPage.empty())
+            openHelpPage (statusPage);
+        else if (statusHasHelp)
+            showHelp (statusHelp);
+    };
+    meter.onClick = [this] { askNoSound(); };
+    meter.setMouseCursor (juce::MouseCursor::PointingHandCursor);
     helpButton.setVisible (false);
     themeButton.onClick = [this] { themeMenu(); };
     panicButton.onClick = [this] { panic(); };
@@ -470,7 +479,9 @@ void SqnEditor::layoutFooter()
     auto foot = getLocalBounds().removeFromBottom (30).reduced (10, 3);
     foot.removeFromRight (18);  // the window's resize grip sits in the corner: keep the message clear of it
     // Without a cost message the simple view gives the whole line to the status, which may have a second button.
-    cost.setBounds (foot.removeFromRight (currentView == View::Simple && cost.getText().isEmpty() ? 0 : juce::jmin (360, foot.getWidth() / 2)));
+    // The "Kein Ton?" sentence needs the line, too: it must not be cut off at 800 points.
+    const bool noCost = ! statusPage.empty() || (currentView == View::Simple && cost.getText().isEmpty());
+    cost.setBounds (foot.removeFromRight (noCost ? 0 : juce::jmin (360, foot.getWidth() / 2)));
     if (helpButton.isVisible())
         helpButton.setBounds (foot.removeFromRight (60));
     if (showExpertButton.isVisible())
@@ -553,6 +564,8 @@ void SqnEditor::refreshStatus()
 {
     const auto& st = proc.session().status();
     statusHasHelp = false;
+    statusPage.clear();
+    hintSlot = -1;
     juce::String text;
     juce::Colour colour = ui::col::good();
 
@@ -568,11 +581,15 @@ void SqnEditor::refreshStatus()
     // Errors win: "changes discarded" never hides an error or a warning.
     const bool problem = ! st.patch.empty() || ! st.nodes.empty() || (! st.slots.empty() && ! slots.anyErrorHeldBack()) || st.ampNoRelease
                          || findDiagnostic (st, sqn::ErrorId::PatchTooExpensive) != nullptr || proc.session().holdsRejectedState();
+    // the errors among them: an answer to "Kein Ton?" does not hide one
+    const bool failing = ! st.patch.empty() || ! st.nodes.empty() || (! st.slots.empty() && ! slots.anyErrorHeldBack())
+                         || findDiagnostic (st, sqn::ErrorId::PatchTooExpensive) != nullptr;
 
-    if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil && ! (problem && transient == ui::tr (ui::Text::preset_discarded)))
+    if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil && ! (problem && transient == ui::tr (ui::Text::preset_discarded)) && ! (failing && ! transientPage.empty()))
     {
         text = transient;
-        colour = transientInfo ? ui::col::text() : transientHasDiag && ! transientIsError ? ui::col::warn() : ui::col::error();
+        colour = transientInfo ? ui::col::text() : (transientHasDiag || ! transientPage.empty()) && ! transientIsError ? ui::col::warn() : ui::col::error();
+        statusPage = transientPage;
         if (transientHasDiag)  // a message with a help page (theme problem, slot status)
         {
             statusHelp = transientDiag;
@@ -618,6 +635,13 @@ void SqnEditor::refreshStatus()
         text = ui::tr (ui::Text::status_state_rejected);
         colour = ui::col::warn();
     }
+    else if (shownHint = noSoundHint (hintSlot); shownHint.isNotEmpty())
+    {
+        // "Kein Ton?": errors above win; the warning below does not (a silent patch matters more than a note that would not fade)
+        text = shownHint;
+        statusPage = ui::lang() == sqn::Lang::De ? "guide/kein-ton.md" : "guide/no-sound.md";
+        colour = ui::col::warn();
+    }
     else if (st.ampNoRelease)
     {
         // SQN-P040, a warning: the patch runs, but a released note never fades (the voice ends 30 s after the release at the latest)
@@ -634,11 +658,11 @@ void SqnEditor::refreshStatus()
     }
     status.setText (text, juce::dontSendNotification);
     status.setColour (juce::Label::textColourId, colour);
-    helpButton.setVisible (statusHasHelp);
+    helpButton.setVisible (statusHasHelp || ! statusPage.empty());
     cost.setText (costMessage(), juce::dontSendNotification);
     // An error or a warning about the patch stays visible in the simple view, with the way to where it can be fixed.
     hasProblem = ! st.patch.empty() || ! st.nodes.empty() || (! st.slots.empty() && ! slots.anyErrorHeldBack()) || st.ampNoRelease || st.cost.limited
-                 || findDiagnostic (st, sqn::ErrorId::PatchTooExpensive) != nullptr;
+                 || findDiagnostic (st, sqn::ErrorId::PatchTooExpensive) != nullptr || hintSlot >= 0;
     showExpertButton.setVisible (currentView == View::Simple && hasProblem);
     layoutFooter();
 }
@@ -655,6 +679,7 @@ void SqnEditor::showStatusMessage (const juce::String& text, const sqn::Diagnost
     transientInfo = d == nullptr;
     transientIsError = d != nullptr && d->id != sqn::ErrorId::BlockRaisesRate;  // a warning (SQN-P044) stays yellow
     transientHasDiag = d != nullptr;
+    transientPage.clear();
     if (d != nullptr)
         transientDiag = *d;
     transient = text;
@@ -666,6 +691,7 @@ void SqnEditor::showMessage (const juce::String& text)
 {
     transientInfo = transientIsError = false;
     transientHasDiag = false;
+    transientPage.clear();
     transient = text;
     transientUntil = juce::Time::getMillisecondCounterHiRes() + 6000.0;
     refreshStatus();
@@ -682,6 +708,7 @@ void SqnEditor::timerCallback()
     if (diceProgressText().isNotEmpty() || wasShown)
         refreshStatus();
     appTick();
+    soundTick();
     displayMaybeChanged();
     if (sizeDirty && juce::Time::getMillisecondCounterHiRes() - sizeDirtyAt > 600.0 && isShowing())
         saveWindowSize();
@@ -702,6 +729,125 @@ void SqnEditor::timerCallback()
         transient = {};
         refreshStatus();
     }
+}
+
+// ------------------------------------------------------------------------------------------------ "Kein Ton?"
+
+bool SqnEditor::audioOutputMissing() const
+{
+    auto* dm = proc.appMode() ? proc.app().deviceManager : nullptr;
+    if (dm == nullptr)
+        return false;
+    auto* device = dm->getCurrentAudioDevice();
+    return device == nullptr || device->getActiveOutputChannels().isZero();
+}
+
+sqn::SoundChain SqnEditor::soundChain() const
+{
+    const auto& d = proc.session().document();
+    sqn::SoundChain c;
+    for (int i = 0; i < static_cast<int> (d.slots.size()) && i < sqn::kNumSlots; ++i)
+    {
+        const auto& s = d.slots[static_cast<size_t> (i)];
+        const uint32_t bit = 1u << i;
+        if (s.bypass)
+            c.bypassMask |= bit;
+        switch (s.role)
+        {
+            case sqn::Role::Osc:
+                c.oscMask |= bit;
+                if (c.firstOscSlot < 0)
+                    c.firstOscSlot = i;
+                c.signalSlot = i;
+                c.signalIsOsc = true;
+                break;
+            case sqn::Role::Shaper:
+                c.signalSlot = i;
+                c.signalIsOsc = false;
+                break;
+            case sqn::Role::Filter: c.filterSlot = i; break;
+            case sqn::Role::Gate: c.gateSlot = i; break;
+            case sqn::Role::Amp: c.ampSlot = i; break;
+            case sqn::Role::Pitch:
+            case sqn::Role::NoteIndex: break;
+        }
+    }
+    const double master = d.setting (sqn::Setting::MasterGainDb);
+    c.masterOff = master <= -60.0;
+    c.masterVeryLow = master < -30.0;
+    return c;
+}
+
+juce::String SqnEditor::noSoundSentence (const sqn::NoSound& n) const
+{
+    using N = sqn::NoSoundCause;
+    const auto withNumber = [&n] (ui::Text t) { return ui::tr (t, { { "slot", juce::String (n.slot + 1) } }); };
+    switch (n.cause)
+    {
+        case N::Master: return ui::tr (ui::Text::nosound_master);
+        case N::OscOff: return withNumber (ui::Text::nosound_osc_off);
+        case N::OscSilent: return withNumber (ui::Text::nosound_osc_silent);
+        case N::ShaperSilent: return withNumber (ui::Text::nosound_shaper);
+        case N::Filter: return withNumber (ui::Text::nosound_filter);
+        case N::Gate: return withNumber (ui::Text::nosound_gate);
+        case N::Amp: return withNumber (ui::Text::nosound_amp);
+        case N::BadNumber: return withNumber (ui::Text::nosound_bad_number);
+        case N::Unknown: break;
+    }
+    return ui::tr (ui::Text::nosound_unknown);
+}
+
+juce::String SqnEditor::noSoundHint (int& slot) const
+{
+    slot = -1;
+    if (audioOutputMissing())
+        return ui::tr (ui::Text::nosound_no_device);
+    if (! silence.hint (proc.session().revision()))
+        return {};
+    const auto n = silence.diagnose (soundChain());
+    slot = n.slot;
+    return noSoundSentence (n);
+}
+
+void SqnEditor::soundTick()
+{
+    const auto revision = proc.session().revision();
+    silence.update (proc.takeSoundReport(), proc.app().sampleRate.load (std::memory_order_relaxed), revision);
+    bool changed = false;
+    if (! transientPage.empty() && revision != askedRevision)  // something was changed: the answer may not be true any more
+    {
+        transient = {};
+        transientPage.clear();
+        changed = true;
+    }
+    int slot = -1;
+    if (changed || noSoundHint (slot) != shownHint)
+        refreshStatus();
+}
+
+void SqnEditor::askNoSound()
+{
+    soundTick();
+    askedRevision = proc.session().revision();
+    bool warning = true;
+    juce::String text;
+    if (audioOutputMissing())
+        text = ui::tr (ui::Text::nosound_no_device);
+    else if (silence.silentSinceNote() || soundChain().masterOff)
+        text = noSoundSentence (silence.diagnose (soundChain()));
+    else if (! silence.noteSeen())
+        text = ui::tr (ui::Text::nosound_no_notes);
+    else
+    {
+        warning = false;
+        text = ui::tr (silence.heardSomething() ? ui::Text::nosound_sounding : ui::Text::nosound_play_again);
+    }
+    transient = text;
+    transientInfo = ! warning;
+    transientIsError = transientHasDiag = false;
+    transientPage = ui::lang() == sqn::Lang::De ? "guide/kein-ton.md" : "guide/no-sound.md";
+    transientUntil = juce::Time::getMillisecondCounterHiRes() + 12000.0;
+    refreshStatus();
 }
 
 // ------------------------------------------------------------------------------------------------ window
@@ -775,6 +921,8 @@ void SqnEditor::showProblemInExpert()
     }
     showTab (0);
     int index = st.slots.empty() ? -1 : proc.session().document().slotIndex (st.slots.front().slot);
+    if (index < 0)
+        index = hintSlot;  // "Kein Ton?" names a slot
     if (index < 0 && st.ampNoRelease)
         for (size_t i = 0; i < proc.session().document().slots.size(); ++i)
             if (proc.session().document().slots[i].role == sqn::Role::Amp)
@@ -958,6 +1106,7 @@ void SqnEditor::languageChanged()
         audioPanel->retext();
     transient = {};  // a message in the old language would stay for seconds
     transientHasDiag = false;
+    transientPage.clear();
     updateThemeButton();
     if (learn.active())
         learnChanged();  // the hint again, in the new language
@@ -987,6 +1136,8 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
     if (currentView == View::Expert)  // legends belong to the slots
         m.addItem (4, ui::tr (ui::Text::settings_legends_always), true, slots.legendDefault());
     m.addItem (20, ui::tr (ui::Text::settings_animate_curves), true, ui::animateCurvesSetting());
+    m.addSeparator();
+    m.addItem (kNoSoundMenuId, ui::tr (ui::Text::nosound_menu));
     if (proc.appMode())
     {
         m.addSeparator();
@@ -995,9 +1146,9 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
         m.addItem (12, ui::tr (ui::Text::app_menu_computer_keys), true, appKeys != nullptr && appKeys->computerKeys());
         m.addItem (13, ui::tr (ui::Text::app_menu_show_keyboard), true, keyboardVisible);
         m.addItem (14, ui::tr (ui::Text::app_menu_clear_midi), proc.app().learn.map().size() > 0);
-        m.addSeparator();
-        m.addItem (15, ui::tr (ui::Text::app_menu_about));
     }
+    m.addSeparator();
+    m.addItem (15, ui::tr (ui::Text::app_menu_about));  // plug-in and app: version, source and licences
 #if defined(SQN_DEV_TOOLS)
     m.addSeparator();
     m.addItem (100, ui::tr (ui::Text::testwin_menu_open));
@@ -1019,6 +1170,8 @@ void SqnEditor::applySettingsChoice (int id)
         ui::UserSettings::set ("slot_legends", on ? "1" : "0");
         slots.setLegendDefault (on);
     }
+    else if (id == kNoSoundMenuId)
+        askNoSound();
     else if (id == 20)
         themes->setAnimateCurves (! ui::animateCurvesSetting());
     else if (id == 10)
@@ -1088,6 +1241,7 @@ void SqnEditor::showNotice (const sqn::Diagnostic& d)
     transientDiag = d;
     transientHasDiag = true;
     transientInfo = transientIsError = false;
+    transientPage.clear();
     transient = ui::msg (d) + " (" + d.code + ")";
     transientUntil = juce::Time::getMillisecondCounterHiRes() + 12000.0;
     refreshStatus();
@@ -1681,11 +1835,7 @@ void SqnEditor::appTick()
 
 juce::String SqnEditor::aboutText()
 {
-#if defined(JucePlugin_VersionString)
     const juce::String version = JucePlugin_VersionString;
-#else
-    const juce::String version = "0.1.0";
-#endif
 #if defined(SQN_GIT_COMMIT)
     const juce::String commit = SQN_GIT_COMMIT;
 #else
@@ -1696,5 +1846,9 @@ juce::String SqnEditor::aboutText()
 
 void SqnEditor::showAbout()
 {
-    juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::InfoIcon, ui::tr (ui::Text::app_about_title), aboutText(), ui::tr (ui::Text::app_settings_close), this), nullptr);
+    // Inside the editor (a window of its own could end up behind a DAW's floating plug-in window) and closed with it. Plain text: nothing
+    // here opens a browser or the network.
+    aboutBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::NoIcon, ui::tr (ui::Text::app_about_title), aboutText(), ui::tr (ui::Text::app_settings_close))
+                                                       .withParentComponent (this),
+                                                   nullptr);
 }

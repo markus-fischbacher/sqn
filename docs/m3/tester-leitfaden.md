@@ -1,0 +1,48 @@
+# Beta-Test: Sine Qua Non – Formel-Synthesizer
+
+Stand: 24.12.2026. Entwurf für M3. Danke, dass Du testest.
+
+## Was Du bekommst
+
+Eine **Vorabversion**. Sie kostet nichts, kann Fehler haben, und Klänge und Dateiformate können sich noch ändern. Benutz sie nicht für Projekte, die fertig werden müssen. Installation: [installation.md](installation.md).
+
+SQN sendet nichts ins Netz: keine Telemetrie, keine Update-Prüfung. Der Quellcode ist offen (AGPL-3.0): <https://github.com/markus-fischbacher/sqn>.
+
+**Ohren:** Ein Synthesizer kann plötzlich sehr laut sein. Fang leise an.
+
+## Was Du tun sollst
+
+1. Spiel damit, am besten in einem eigenen Track.
+2. Probier: Preset wählen, Macros drehen, „Neu würfeln“ und „Mutieren“, speichern, in der DAW automatisieren, Projekt schließen und wieder öffnen.
+3. Melde, was kaputt, unklar oder langweilig ist. „Das habe ich nicht verstanden“ ist eine gute Meldung.
+
+Kurzer Fragebogen am Ende: Welcher Mac, welches macOS, welche DAW? Was hat Dir gefallen? Was hat gefehlt? Welcher Klang fehlt? Wo warst Du ratlos?
+
+## Fehler melden
+
+Als [GitHub-Issue](https://github.com/markus-fischbacher/sqn/issues/new/choose) (braucht ein GitHub-Konto). **Issues sind öffentlich.** Ein nicht-öffentlicher Weg für Tester: **noch offen**. Sicherheitsprobleme nie als Issue, sondern über „Security“ → „Report a vulnerability“.
+
+Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und macOS, DAW und Format (VST3, AU, App), die SQN-Version (Name des Downloads; in der App: Einstellungsmenü → „Über Sine Qua Non“).
+
+**Schick nichts Privates.** Vor dem Anhängen prüfen:
+
+- keine Namen, E-Mail-Adressen oder Pfade wie `/Users/deinname/…`
+- Screenshots: nur das SQN-Fenster
+- Keine ganzen DAW-Projekte und keine eigenen Tracks. Zum Nachstellen reicht meist ein `.sqnpatch` („Speichern unter“, dann „Ordner öffnen“). Lass das Feld „Autor“ leer.
+- Absturzberichte von macOS enthalten Pfade und Angaben zu Deinem Rechner. Erst lesen und schwärzen, sonst nicht anhängen.
+
+## Bekannte Grenzen
+
+- Nur Apple Silicon, ab macOS 11. Windows und Linux gehören nicht zu dieser Beta.
+- Getestet werden Ableton Live und Logic Pro. Andere DAWs sind ungeprüft, Berichte sind willkommen.
+- Nicht notarisiert, deshalb die Warnung von macOS.
+- Bis zu 32 Stimmen (Standard 16). Aufwendige Klänge haben eine kleinere Obergrenze, SQN meldet das.
+- Der Würfel kennt Kick, Bass, Arp und Pad.
+- Macro-Namen sind auch in der englischen Oberfläche deutsch.
+- Preset-Wechsel ändern Regler. Steht die Spur auf Schreiben (Latch, Touch), kann die DAW das als Automation aufzeichnen. Automation auf `k`-Reglern steuert nach dem Wechsel etwas anderes, nur die Macros `m1`–`m8` bleiben gleich.
+- In der Preset-Auswahl der DAW stehen nur die Werks-Presets.
+- Rückgängig-Verlauf, A/B und Würfel-Verlauf gehen beim Schließen verloren. Was Du behalten willst, speichere als Preset.
+- Ableton Live zeigt nicht alle Regler zur Automation an, siehe Installation.
+- Es gibt noch keine „Kein Ton?“-Hilfe. Wenn nichts klingt: Lautstärke, MIDI-Eingang und Spur prüfen, Preset „Init“ laden.
+- KI-Anbindung (MCP): noch nicht gebaut.
+- Die Preset-Bank ist noch klein. Sie steht wie der Code unter der AGPL-3.0.

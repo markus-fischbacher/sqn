@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(sqn_core_project VERSION 0.1.0 LANGUAGES C CXX)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SqnVersion.cmake)
+project(sqn_core_project VERSION ${SQN_VERSION} LANGUAGES C CXX)
 
 # Standalone (cmake -S core) or add_subdirectory(core) from the root project.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -534,6 +535,22 @@ target_link_libraries(sqn_pack_listen PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_pack_listen PRIVATE tools)
 add_custom_target(hoermappe_science COMMAND sqn_pack_listen --root ${CMAKE_CURRENT_SOURCE_DIR}/.. --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-science
     DEPENDS sqn_pack_listen COMMENT "Rendering the science-pack candidates into build/hoermappe-science")
+
+# Preset bank (PLAN-phase3 package 10): level, NaN, DC, mono below 150 Hz, clicks, aliasing, macro extremes and reference
+# renders of the candidates in presets/draft (not embedded in the plug-in, not in the DAW program list). --apply levels them.
+#   cmake --build build --target hoermappe_bank   -> build/hoermappe-bank
+add_executable(sqn_bank_tests tests/bank_tests.cpp)
+target_link_libraries(sqn_bank_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_bank_tests PRIVATE tools bench)
+target_compile_definitions(sqn_bank_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+# One ctest per preset, so they run side by side.
+file(GLOB _sqn_bank CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../presets/draft/*.sqnpatch)
+foreach(_file IN LISTS _sqn_bank)
+    get_filename_component(_id ${_file} NAME_WE)
+    add_test(NAME sqn_bank_${_id} COMMAND sqn_bank_tests --only ${_id})
+endforeach()
+add_custom_target(hoermappe_bank COMMAND sqn_bank_tests --listen ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-bank
+    DEPENDS sqn_bank_tests COMMENT "Rendering the preset bank candidates into build/hoermappe-bank")
 
 add_executable(sqn_theme_tests tests/theme_test.cpp)
 target_link_libraries(sqn_theme_tests PRIVATE sqn_core sqn_warnings)

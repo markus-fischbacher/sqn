@@ -1,0 +1,17 @@
+{
+  "patch": "dub-chord",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 406498,
+  "peak_dbfs": -3.3925,
+  "true_peak_dbfs": -3.3925,
+  "lufs_integrated": -18.0039,
+  "rms_dbfs": -21.1450,
+  "dc_left": 4.1651,
+  "dc_right": 4.1869,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "e5e75fb5d5e6e477"
+}

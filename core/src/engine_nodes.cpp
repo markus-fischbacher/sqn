@@ -28,11 +28,15 @@ inline float clampIn(float x) {
     return x == x ? x : 0.0f;
 }
 // Replaces NaN and infinity by 0 (the same safety net as after every slot in engine.cpp).
-inline void sanitize(float* x, int n) {
+inline bool sanitize(float* x, int n) {
+    bool bad = false;
     for (int i = 0; i < n; ++i) {
         const float v = x[i];
-        x[i] = (v - v == 0.0f) ? v : 0.0f;
+        const bool ok = v - v == 0.0f;  // false for NaN and +-inf
+        bad |= !ok;
+        x[i] = ok ? v : 0.0f;
     }
+    return bad;
 }
 inline float snapEnd(float p) { return p < kEndSnap ? 0.0f : (p > 1.0f - kEndSnap ? 1.0f : p); }
 
@@ -423,7 +427,7 @@ void Synth::runUnit(Voice& v, int u, const CompiledSlot& cs, int n, float* out) 
         }
         execute(cs.program, audioCtx_, n, out, mode_, math_, &v.adaa[uz(u)], v.ops[uz(u)].data());
         for (int o = 0; o < overrideCount_; ++o) audioCtx_.inputs[kInKnob0 + overrideKnob_[o]] = saved[o];
-        sanitize(out, n);
+        if (sanitize(out, n) && u < kNumSlots) callBad_ |= 1u << u;
         return;
     }
     // Control rate: evaluate only at the ticks, then ramp linearly between them (one control period of delay, no audible steps).

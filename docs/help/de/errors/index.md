@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # Fehlerkatalog: Parser, Prüfer, Befehle, Dateien, Themes, Bausteine, Würfel und Presets
 
-Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baustein-Lader, Würfel und Preset-Verwaltung hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.
+Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baustein-Lader, Würfel und Preset-Verwaltung hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt Dir, was passiert ist, wo und was Du tun kannst.
 
 | Fehler-ID | Titel |
 |---|---|

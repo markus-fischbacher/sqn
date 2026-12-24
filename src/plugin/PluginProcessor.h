@@ -3,6 +3,7 @@
 
 #include <array>
 #include <atomic>
+#include <deque>
 #include <mutex>
 #include <memory>
 #include <vector>
@@ -64,7 +65,7 @@ private:
 // MIDI in, stereo out. Owns the Synth, the PatchExchange and the Session (the document). Threads:
 //   audio thread:   processBlock only: host automation -> Synth fast path (atomics), MIDI, rendering. Nothing else.
 //   message thread: Session, the UI, the timer that carries host-moved values into the document.
-class SqnProcessor : public juce::AudioProcessor, private juce::Timer, private sqn::Listener
+class SqnProcessor : public juce::AudioProcessor, private juce::Timer, private juce::AsyncUpdater, private sqn::Listener
 {
 public:
     SqnProcessor();
@@ -92,7 +93,7 @@ public:
     // offline bounce does not cut it. 0 with all effects off. Atomics only: any thread.
     double getTailLengthSeconds() const override { return synth_.effectsTailSeconds(); }
     // The DAW's preset list (SPEC-presetverwaltung section 10, core/include/sqn/preset_library.h): 128 places that never
-    // change. 0 is "current sound", then the factory presets, the rest is free. Any thread; a choice goes to the message thread.
+    // change. 0 is "current sound", then the factory presets, the rest is free. Any thread; a choice is loaded on the message thread.
     int getNumPrograms() override { return sqn::kProgramCount; }
     int getCurrentProgram() override { return program_.load(); }
     void setCurrentProgram (int) override;
@@ -112,16 +113,16 @@ public:
     // Everything that changes the document from inside the plugin goes through these. A change that moves host parameters
     // is reported to the host as a gesture (begin, value, end): one per command, or, between beginEdit and endEdit
     // (a knob drag, the dice), one per parameter for the whole edit. Nesting is counted.
-    sqn::CommandResult execute (const sqn::Command& cmd) { return session_.execute (cmd); }
-    sqn::CommandResult undo() { return session_.undo(); }
-    sqn::CommandResult redo() { return session_.redo(); }
-    sqn::CommandResult load (sqn::Document d) { return session_.load (std::move (d)); }
+    sqn::CommandResult execute (const sqn::Command& cmd) { applyWaitingLoads(); return session_.execute (cmd); }
+    sqn::CommandResult undo() { applyWaitingLoads(); return session_.undo(); }
+    sqn::CommandResult redo() { applyWaitingLoads(); return session_.redo(); }
+    sqn::CommandResult load (sqn::Document d) { applyWaitingLoads(); return session_.load (std::move (d)); }
     void beginEdit();
     void endEdit();
 
     // Presets (message thread): loading, A/B, back to original and initialise go through presets(), files through
     // presetService() (made at the first call; it reads nothing before it is asked to).
-    sqn::PresetSession& presets() { return presets_; }
+    sqn::PresetSession& presets() { applyWaitingLoads(); return presets_; }
     ui::PresetService& presetService();
 
     const std::vector<SqnParam*>& hostParams() const { return params_; }
@@ -204,6 +205,7 @@ public:
 private:
     void documentChanged (const sqn::ChangeInfo&) override;
     void timerCallback() override;
+    void handleAsyncUpdate() override { applyWaitingLoads(); }
     void syncHostFromDocument (bool values);
     void setHostValue (SqnParam&, float norm);
     float documentNorm (const SqnParam&) const;
@@ -218,7 +220,7 @@ private:
     std::atomic<int> program_ { 0 };
     // Message thread. > 0 while the host may still repeat its stored "Program" value after a state (setStateInformation).
     static constexpr int kProgramRepeatTicks = 300;  // 10 s of the 30 Hz timer; Live took under 0.2 s
-    int repeatTicks_ = 0;
+    std::atomic<int> repeatTicks_ { 0 };  // written on the message thread only
     bool stateUnreadable_ = false;
     const juce::String currentSoundName_;  // the name of program 0, fixed for the life of the instance
     sqn::PreviewPlayer preview_;
@@ -245,11 +247,31 @@ private:
     std::vector<sqn::MidiEvent> events_;
     bool bypassed_ = false;  // audio thread
     // For a save from another thread: a copy of the document (or the rejected bytes that stand in for it), renewed with
-    // every change. The lock is held for two assignments only, never by the audio thread.
+    // every change. The lock also guards waiting_; the audio thread never takes it.
     void keepForSaving();
     std::mutex savedLock_;
     std::shared_ptr<const sqn::Document> savedDoc_;
     std::string savedRejected_;
+    // A state or a program from another thread is loaded here, on the message thread. The caller waits for that, but not for
+    // ever: the host's main thread may be waiting for the caller, and both would hang. After the limit the call returns and
+    // the load happens when the message thread is free; only in that case the old sound plays until then. A save meanwhile
+    // gives back what was loaded last.
+    struct WaitingLoad
+    {
+        std::string state;  // used if program < 0
+        int program = -1;
+        std::string saved;  // what a save gives back while this waits
+        std::shared_ptr<juce::WaitableEvent> done = std::make_shared<juce::WaitableEvent>();  // outlives the instance
+    };
+    static constexpr int kLoadWaitMs = 2000;
+    std::deque<WaitingLoad> waiting_;  // under savedLock_; only the message thread removes
+    bool applying_ = false;            // message thread
+    std::string lastSaved() const;     // savedLock_ held
+    std::string savedAfterProgram (const sqn::PresetEntry&) const;  // savedLock_ held
+    void postLoad (WaitingLoad);
+    void applyWaitingLoads();  // message thread
+    void loadStateNow (const std::string& bytes);
+    void loadProgramNow (int program);
     void render (juce::AudioBuffer<float>&, juce::MidiBuffer&, bool bypassed);
 #if defined(SQN_DEV_TOOLS)
     std::unique_ptr<ui::dev::DevMailbox> devMailbox_;  // developer build only: the file mailbox of tools/live-test (DevMailbox.h)

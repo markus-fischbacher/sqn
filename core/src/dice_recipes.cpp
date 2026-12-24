@@ -137,6 +137,151 @@ Recipe pad() {
     return r;
 }
 
+// The three types of SPEC-wuerfel section 19. Recipe numbers are the places of the knobs, as above.
+Recipe stab() {
+    Recipe r{DiceType::Stab, {}};
+    r.unisonLo = 2, r.unisonHi = 4;
+    r.detuneLo = 10, r.detuneHi = 30;
+    r.widthLo = 50, r.widthHi = 100;
+    r.resonanceLo = 10, r.resonanceHi = 60;
+    r.roles.push_back({Role::Pitch, 102, {
+        {"", 2, false, {}},
+        {"{k1} * exp(-t * {k2})", 1, false, {{1, "Anschub", "Push", 3, 12, 1, 0, 0, false}, {2, "Anschub-Zeit", "Push time", 40, 90, 1, 0, 0, false}}},
+    }});
+    const KnobSpec release{4, "Loslassen", "Release", 20, 50, 1, 0, 0, false};
+    r.roles.push_back({Role::Amp, 103, {
+        {"0.4 * min(t * 500, 1) * exp(-t * {k3}) * " + rel("{k4}"), 3, false, {{3, "Abfall", "Decay", 40, 110, 10, 2, 20, true}, release}},
+        {"0.35 * min(t * 500, 1) * clamp(({k5} - t) * 40, 0, 1) * " + rel("{k4}"), 2, false, {release, {5, "Dauer", "Duration", 10, 35, 100, 2, 8, false}}},
+    }});
+    r.roles.push_back({Role::Osc, 104, {
+        {"{k6} * saw(ph) + (1 - {k6}) * saw(ph * 2)", 3, false, {{6, "Oktav-Anteil", "Octave blend", 40, 90, 100, 0, 0, false}}},
+        {"0.6 * sqr(ph, {k7}) + 0.4 * saw(ph)", 2, false, {{7, "Pulsbreite", "Width", 20, 50, 100, 0, 0, false}}},
+        {"0.4 * (sin(tau * ph) + 0.7 * sin(2 * tau * ph) + 0.5 * sin(4 * tau * ph) + 0.3 * sin(8 * tau * ph))", 2, false, {}},
+        {"sin(tau * ph + {k8} * exp(-t * {k9}) * sin(tau * ph * 2.0))", 2, false,
+         {{8, "FM-St\xC3\xA4rke", "FM amount", 10, 40, 10, 0, 0, false}, {9, "FM-Abfall", "FM decay", 30, 120, 10, 0, 0, false}}},
+        {"0.7 * saw(ph)", 1, false, {}},
+    }});
+    r.roles.push_back({Role::Shaper, 105, {
+        {"tanh({k10} * x) / tanh({k10})", 3, false, {{10, "Drive", "Drive", 10, 40, 10, 3, 10, false}}},
+        {"", 1, false, {}},
+    }, 2});
+    r.roles.push_back({Role::Filter, 106, {
+        {"{k11} + {k12} * vel + {k13} * exp(-t * {k14})", 1, false,
+         {{11, "Grundfilter", "Base cutoff", 18, 40, 1, 1, 10, false}, {12, "Anschlag", "Velocity", 0, 18, 1, 0, 0, false},
+          {13, "Filterhub", "Env depth", 12, 48, 1, 4, 12, false}, {14, "Filterzeit", "Env time", 50, 200, 10, 0, 0, false}}},
+    }});
+    return r;
+}
+
+Recipe melody(int toneCount) {
+    Recipe r{DiceType::Melody, {}};
+    r.voiceMode = 1;
+    r.unisonLo = 1, r.unisonHi = 2;
+    r.detuneLo = 5, r.detuneHi = 15;
+    r.widthLo = 30, r.widthHi = 80;
+    r.resonanceLo = 10, r.resonanceHi = 45;
+    r.rasters = {1, 2};  // quarters or eighths
+    // Eight steps: the played note (0), then five tones A..E (recipe knobs 1..5, steps of the scale) in a shape that
+    // repeats some of them, so that it sounds like a phrase and not like dice.
+    constexpr int kShapes[4][8] = {{0, 1, 2, 3, 0, 1, 4, 5}, {0, 1, 0, 2, 0, 1, 3, 4}, {0, 1, 2, 3, 4, 3, 2, 1}, {0, 0, 1, 2, 3, 3, 4, 5}};
+    static constexpr const char* kDe[] = {"Ton A", "Ton B", "Ton C", "Ton D", "Ton E"};
+    static constexpr const char* kEn[] = {"Note A", "Note B", "Note C", "Note D", "Note E"};
+    RolePool notes{Role::NoteIndex, 108, {}};
+    for (const auto& shape : kShapes) {
+        std::string f;
+        std::array<bool, 6> used{};
+        auto tone = [](int t) { return t == 0 ? std::string("0") : "{k" + std::to_string(t) + "}"; };
+        for (int s = 0; s < 7; ++s) f += "select(mod(floor(beat * {R}), 8) < " + std::to_string(s + 1) + ", " + tone(shape[s]) + ", ";
+        f += tone(shape[7]);
+        f.append(7, ')');
+        for (const int t : shape) used[static_cast<size_t>(t)] = true;
+        // In the chromatic scale a step is a semitone: the tones are spread to 0, 2, 5, 7, 10, 12 (no wrong notes).
+        if (toneCount == 12) f = "round(round(" + f + ") * 2.4)";
+        Variant v{std::move(f), 1, false, {}};
+        for (int t = 1; t <= 5; ++t)
+            if (used[static_cast<size_t>(t)]) v.knobs.push_back({t, kDe[t - 1], kEn[t - 1], -1, 5, 1, 0, 0, false});
+        notes.variants.push_back(std::move(v));
+    }
+    r.roles.push_back(std::move(notes));
+    r.roles.push_back({Role::Gate, 101, {
+        {"floor(mod(floor(beat * {R}), 8) * {k6} / 8) - floor((mod(floor(beat * {R}), 8) - 1) * {k6} / 8)", 1, false,
+         {{6, "Dichte", "Density", 4, 8, 1, 4, 2, false}}},
+    }});
+    r.roles.push_back({Role::Pitch, 102, {
+        {"", 1, false, {}},
+        {"{k7} * sin(tau * {k8} * t) * min(t, 1)", 2, false,
+         {{7, "Vibrato", "Vibrato", 50, 150, 1000, 0, 0, false}, {8, "Vib-Tempo", "Vib rate", 45, 65, 10, 0, 0, false}}},
+    }});
+    const KnobSpec length{9, "Notenl\xC3\xA4nge", "Note length", 60, 95, 100, 2, 15, false};
+    r.roles.push_back({Role::Amp, 103, {
+        {"min(frac(beat * {R}) * 100, 1) * clamp(({k9} - frac(beat * {R})) * 20, 0, 1) * " + rel("30"), 2, false, {length}},
+        {"min(frac(beat * {R}) * 100, 1) * clamp(({k9} - frac(beat * {R})) * 20, 0, 1) * exp(-frac(beat * {R}) * {k10}) * " + rel("30"), 1, false,
+         {length, {10, "Abfall", "Decay", 10, 40, 10, 0, 0, false}}},
+    }});
+    r.roles.push_back({Role::Osc, 104, {
+        {"{k11} * saw(ph) + (1 - {k11}) * sin(tau * ph)", 2, false, {{11, "S\xC3\xA4geanteil", "Saw mix", 40, 90, 100, 0, 0, false}}},
+        {"0.6 * sqr(ph, 0.5 + {k12} * sin(tau * 0.7 * t))", 2, false, {{12, "Schweb-Tiefe", "PWM depth", 10, 35, 100, 0, 0, false}}},
+        {"sin(tau * ph + {k13} * sin(tau * ph * 2.0))", 1, false, {{13, "FM-St\xC3\xA4rke", "FM amount", 5, 25, 10, 0, 0, false}}},
+        {"0.7 * tri(ph) + 0.3 * sin(2 * tau * ph)", 2, false, {}},
+    }});
+    r.roles.push_back({Role::Shaper, 105, {
+        {"tanh({k14} * x)", 1, false, {{14, "Drive", "Drive", 10, 30, 10, 3, 10, false}}},
+        {"", 1, false, {}},
+    }, 2});
+    r.roles.push_back({Role::Filter, 106, {
+        {"{k15} + {k16} * exp(-frac(beat * {R}) * {k17})", 1, false,
+         {{15, "Grundfilter", "Base cutoff", 18, 42, 1, 1, 10, false}, {16, "Filterhub", "Env depth", 6, 36, 1, 0, 0, false},
+          {17, "Filterzeit", "Env time", 30, 120, 10, 0, 0, false}}},
+    }});
+    return r;
+}
+
+// Every amp ends at {k3} seconds (at most 4), held key or not: an effect sound is over when it is over.
+Recipe fx() {
+    Recipe r{DiceType::Fx, {}};
+    r.unisonLo = 1, r.unisonHi = 3;
+    r.detuneLo = 5, r.detuneHi = 30;
+    r.widthLo = 30, r.widthHi = 100;
+    r.resonanceLo = 10, r.resonanceHi = 70;
+    const KnobSpec range{1, "Hub", "Range", 12, 48, 1, 4, 12, false};
+    const KnobSpec length{3, "Dauer", "Duration", 10, 40, 10, 2, 10, false};
+    r.roles.push_back({Role::Pitch, 102, {
+        {"{k1} * clamp(t / {k3}, 0, 1)^2", 1, false, {range, length}},
+        {"{k1} * (1 - clamp(t / {k3}, 0, 1))^2", 1, false, {range, length}},
+        {"{k1} * exp(-t * {k2})", 1, false, {range, {2, "Tempo", "Speed", 40, 200, 10, 0, 0, false}}},
+        {"{k1} * sin(tau * {k4} * t)", 1, false, {range, {4, "Wackeltempo", "Wobble rate", 10, 120, 10, 0, 0, false}}},
+        {"{k1} * floor(clamp(t / {k3}, 0, 1) * {k5}) / {k5}", 1, false, {range, length, {5, "Stufen", "Steps", 4, 16, 1, 0, 0, false}}},
+    }});
+    r.roles.push_back({Role::Amp, 103, {
+        {"0.6 * min(t * 200, 1) * (0.15 + 0.85 * clamp(t / {k3}, 0, 1)) * clamp(({k3} - t) * 8, 0, 1) * " + rel("12"), 2, false, {length}},
+        {"0.6 * min(t * 500, 1) * exp(-t * 3 / {k3}) * clamp(({k3} - t) * 4, 0, 1) * " + rel("12"), 2, false, {length}},
+        {"0.6 * min(t * 200, 1) * (0.55 + 0.45 * sin(tau * {k6} * t)) * clamp(({k3} - t) * 4, 0, 1) * " + rel("12"), 1, false,
+         {length, {6, "Puls-Tempo", "Pulse rate", 20, 160, 10, 0, 0, false}}},
+    }});
+    r.roles.push_back({Role::Osc, 104, {
+        {"0.7 * sin(tau * ph) + 0.3 * sin(3 * tau * ph)", 1, false, {}},
+        {"0.6 * saw(ph) + 0.3 * saw(ph * 2)", 2, false, {}},
+        {"0.6 * sqr(ph, {k7})", 1, false, {{7, "Pulsbreite", "Width", 20, 50, 100, 0, 0, false}}},
+        {"sin(tau * ph + {k8} * sin(tau * {k9} * t))", 2, false,
+         {{8, "FM-St\xC3\xA4rke", "FM amount", 10, 60, 10, 0, 0, false}, {9, "FM-Tempo", "FM rate", 30, 600, 1, 0, 0, false}}},
+        {"sin(tau * ph) * sin(tau * {k10} * t)", 1, false, {{10, "Ring-Tempo", "Ring rate", 30, 400, 1, 0, 0, false}}},
+    }});
+    const KnobSpec drive{11, "Drive", "Drive", 10, 40, 10, 3, 10, false};
+    r.roles.push_back({Role::Shaper, 105, {
+        {"tanh({k11} * x) / tanh({k11})", 2, false, {drive}},
+        {"sin({k11} * x)", 1, false, {drive}},
+        {"", 1, false, {}},
+    }, 2});
+    const KnobSpec base{12, "Grundfilter", "Base cutoff", 18, 42, 1, 1, 10, false};
+    const KnobSpec sweep{13, "Filterhub", "Env depth", 24, 60, 1, 0, 0, false};
+    r.roles.push_back({Role::Filter, 106, {
+        {"{k12} + {k13} * clamp(t / {k3}, 0, 1)", 2, false, {base, sweep, length}},
+        {"{k12} + {k13} * (1 - clamp(t / {k3}, 0, 1))", 2, false, {base, sweep, length}},
+        {"{k12} + {k13} * (0.5 + 0.5 * sin(tau * {k14} * t))", 1, false, {base, sweep, {14, "Wellentempo", "Sweep rate", 5, 80, 10, 0, 0, false}}},
+    }});
+    return r;
+}
+
 bool digit(char c) { return c >= '0' && c <= '9'; }
 
 // Matches `text` against the template with the raster filled in; a placeholder takes any pool knob, the same one each time.
@@ -174,6 +319,9 @@ Recipe recipe(DiceType type, int toneCount) {
         case DiceType::Bass: return bass();
         case DiceType::Arp: return arp(toneCount);
         case DiceType::Pad: return pad();
+        case DiceType::Stab: return stab();
+        case DiceType::Melody: return melody(toneCount);
+        case DiceType::Fx: return fx();
     }
     return kick();
 }
@@ -198,7 +346,7 @@ std::string expand(const std::string& t, int raster, const std::array<int, kNumK
 }
 
 std::vector<Recipe> allToneRecipes(DiceType type) {
-    if (type != DiceType::Arp) return {recipe(type, 12)};
+    if (type != DiceType::Arp && type != DiceType::Melody) return {recipe(type, 12)};
     return {recipe(type, 12), recipe(type, 7), recipe(type, 5), recipe(type, 3)};
 }
 
@@ -210,7 +358,7 @@ std::optional<Match> match(const std::vector<Recipe>& recipes, Role role, std::s
                 const std::string& t = p.variants[v].formula;
                 if (t.empty()) continue;
                 const bool grid = t.find("{R}") != std::string::npos;
-                for (int raster : kRasters) {
+                for (int raster : r.rasters) {
                     Match m;
                     if (matchText(t, raster, formula, m.knobs)) {
                         m.pool = &p;

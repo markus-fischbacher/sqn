@@ -12,7 +12,7 @@ namespace {
 
 const char* const kMacroNames[4][2] = {{"Helligkeit", "Brightness"}, {"L\xC3\xA4nge", "Length"}, {"H\xC3\xA4rte", "Hardness"}, {"Bewegung", "Movement"}};
 const char* typeName(DiceType t) {
-    static const char* const kNames[] = {"Kick", "Bass", "Arp", "Pad"};
+    static const char* const kNames[] = {"Kick", "Bass", "Arp", "Pad", "Stab", "Melody", "FX"};
     return kNames[static_cast<int>(t) - 1];
 }
 
@@ -51,7 +51,7 @@ MacroBinding knobBinding(const KnobSpec& s, int knob, int n) {
 void buildNew(const Document& start, const DiceRequest& q, const DiceRandom& rng, DiceCandidate& out) {
     const Recipe rc = recipe(q.type, scale::info(static_cast<int>(start.setting(Setting::Scale))).count);
     const DiceLockSet locks = effectiveDiceLocks(start);
-    const int raster = kRasters[rng.pick(kRasterDrawId, static_cast<uint32_t>(kRasters.size()))];
+    const int raster = rc.rasters[rng.pick(kRasterDrawId, static_cast<uint32_t>(rc.rasters.size()))];
 
     // The row in role order: the locked slots of a role (in their old order) take the place of the recipe's slot.
     struct Item {

@@ -3,6 +3,7 @@
 #include "sqn/dice.h"
 
 #include <algorithm>
+#include <iterator>
 #include <random>
 
 #include "dice_internal.h"
@@ -37,7 +38,8 @@ namespace {
 
 constexpr char kBase32[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";  // Crockford
 constexpr int kSeedChars = 8;
-constexpr const char* kTypeCodes[] = {"KICK", "BASS", "ARP", "PAD"};
+constexpr const char* kTypeCodes[] = {"KICK", "BASS", "ARP", "PAD", "STAB", "LEAD", "FX"};  // DiceType order
+static_assert(std::size(kTypeCodes) == kDiceTypeCount);
 
 char upper(char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; }
 
@@ -99,7 +101,7 @@ DiceSeedInput parseDiceInput(std::string_view text) {
         return out;
     };
     const std::string s = squeeze(text);
-    for (int t = 0; t < 4; ++t) {
+    for (int t = 0; t < kDiceTypeCount; ++t) {
         const std::string word = kTypeCodes[t];
         if (s.compare(0, word.size(), word) != 0 || s.size() == kSeedChars) continue;
         // <type><version><3 digits strength><8 seed characters>; the version has one to four digits.

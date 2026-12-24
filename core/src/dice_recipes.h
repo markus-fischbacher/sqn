@@ -1,4 +1,4 @@
-// The four recipes of dice version 1 (docs/SPEC-wuerfel-v0.1.md section 5) as data, and the recognition of a formula
+// The recipes of dice version 1 (docs/SPEC-wuerfel-v0.1.md sections 5 and 19) as data, and the recognition of a formula
 // that is still literally one of them (section 6). Every number here is part of the dice version.
 #pragma once
 
@@ -44,11 +44,11 @@ struct Recipe {
     int detuneLo = 0, detuneHi = 0;     // cents
     int widthLo = 0, widthHi = 0;       // 1/100
     int resonanceLo = 20, resonanceHi = 20;  // 1/100
+    std::array<int, 2> rasters = {2, 4};     // {R}: steps per beat, one of the two
 };
 
-// `toneCount` is the number of tones of the patch's scale (arp note pattern); other types ignore it.
+// `toneCount` is the number of tones of the patch's scale (arp and melody note patterns); other types ignore it.
 Recipe recipe(DiceType type, int toneCount);
-inline constexpr std::array<int, 2> kRasters = {2, 4};  // arp grid: eighths or sixteenths
 inline constexpr uint32_t kRasterDrawId = 107;
 
 // The formula text: {R} becomes `raster`, {k<n>} becomes k<knobs[n]>.

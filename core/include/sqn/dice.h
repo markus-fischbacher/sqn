@@ -1,5 +1,5 @@
 // The dice core (docs/SPEC-wuerfel-v0.1.md, package 6 of PLAN-phase3): seeded random numbers, "Neu wuerfeln" with the
-// recipes of kick, bass, arp and pad, "Mutieren", locks. Classic random with rules, no AI.
+// recipes of kick, bass, arp, pad, stab, melody and FX, "Mutieren", locks. Classic random with rules, no AI.
 //
 // Everything here is a pure function of its arguments (no Session, no global state), except diceNewSeed(). Spec section
 // 2.2: no std:: distributions, no std:: math apart from floor, no iteration over unordered containers. The same version,

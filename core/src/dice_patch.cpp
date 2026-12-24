@@ -12,7 +12,7 @@ namespace {
 using json::Value;
 using Type = Value::Type;
 
-const char* const kTypeKeys[] = {"kick", "bass", "arp", "pad"};
+const char* const kTypeKeys[] = {"kick", "bass", "arp", "pad", "stab", "lead", "fx"};  // DiceType order
 
 struct Reader {
     Diagnostic& error;
@@ -47,7 +47,7 @@ struct Reader {
         const Value* type = v.find("type");
         if (!need(type, Type::String, "dice.type")) return false;
         int t = -1;
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < kDiceTypeCount; ++i)
             if (type->text == kTypeKeys[i]) t = i;
         if (t < 0) return fail(ErrorId::FBadValue, "dice.type");
         out.type = static_cast<DiceType>(t + 1);

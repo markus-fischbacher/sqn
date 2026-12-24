@@ -11,7 +11,9 @@ namespace sqn {
 inline constexpr int kDiceVersion = 1;
 inline constexpr uint64_t kDiceSeedMask = (1ull << 40) - 1;  // a seed has 40 bits: 8 characters (dice.h)
 
-enum class DiceType : uint8_t { Kick = 1, Bass = 2, Arp = 3, Pad = 4 };  // the numbers are part of the generator
+// The numbers are part of the generator: append only, never renumber.
+enum class DiceType : uint8_t { Kick = 1, Bass = 2, Arp = 3, Pad = 4, Stab = 5, Melody = 6, Fx = 7 };
+inline constexpr int kDiceTypeCount = 7;
 enum class DiceMode : uint8_t { New = 0, Mutate = 1 };                   // "Neu wuerfeln" / "Mutieren"
 
 struct DiceInfo {

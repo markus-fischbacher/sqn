@@ -473,7 +473,7 @@ Gebaut (Zweig `mcp/base`, noch nicht in `main`): Server, Prüfungen, Token, Inst
 Wo der Bau vom Text abweicht oder ihn ergänzt:
 
 - **Widerspruch in 3.5:** Fremde Texte sollen nur unter `structuredContent` stehen. Das MCP will dasselbe JSON zusätzlich als Text im Ergebnis, und 5.2 sagt „das tun wir“. Sie stehen deshalb in beiden, immer im Feld `untrusted`.
-- **Ressourcen** (Tabelle 2.1) fehlen noch: `resources/…` antwortet 404. Sie gehören zum zweiten Teil.
+- **Ressourcen** (Tabelle 2.1) kamen erst mit dem zweiten Teil (13.5).
 - **Instanzliste** (2.3): eine Datei je Server unter `mcp/instances/`, damit sich zwei Prozesse nicht gegenseitig überschreiben.
 - **401** hat keinen Inhalt, trägt aber den Kopf `WWW-Authenticate: Bearer` (HTTP verlangt ihn).
 - Zusätzlich strenger: nur `Content-Type: application/json` (sonst 415), keine gestückelten Anfragen (`Transfer-Encoding`), eine Anfrage je Verbindung.
@@ -489,3 +489,19 @@ Eine unabhängige Prüfung fand keinen Weg für eine Webseite, die Anfragen-Zerl
 **Wer den Wunschport zuerst belegt, bekommt das Token.** Ein anderes Programm auf Deinem Rechner lauscht auf 47800, SQN weicht auf 47801 aus, Dein KI-Programm ist noch auf 47800 eingestellt und schickt sein Token an das fremde Programm. Damit kann es SQN steuern. SQN warnt Dich dann in den Einstellungen und bietet ein neues Token an; die Warnung kommt aber erst, wenn SQN läuft. Ganz verhindern lässt sich das nicht, solange das Token mit der Anfrage mitgeschickt wird (entschieden in 3.1). SQN zeigt und nennt als Adresse nur `127.0.0.1`.
 
 **Entscheidung für Dich (empfohlen: ja):** In 3.2 `localhost:<Port>` aus den erlaubten `Host`-Werten streichen. **Warum:** `localhost` kann auch `[::1]` bedeuten. Dort lauscht SQN nicht, ein fremdes Programm kann aber genau dort lauschen und bekommt das Token, ohne dass SQN etwas merkt. Wer `localhost` eingestellt hat, müsste auf `127.0.0.1` umstellen.
+
+### 13.5 Beim Bauen der Werkzeuge
+
+Gebaut (Zweig `mcp/tools`): alle Werkzeuge aus Abschnitt 5, 5.1 bis 5.3, die Ressourcen und die Texte aus einer Quelle (`core/reference/mcp_tools.json`). Der Bestätigungsmodus ist fertig, **die Oberfläche dafür noch nicht**: Bis es sie gibt, wird jede Änderung abgelehnt (`SQN-M009`). Zum Ausprobieren geht nur die Einstellung `mcp_confirm` = `0` in `settings.xml`.
+
+Wo der Bau vom Text abweicht:
+
+- Die Warnung „ein automatisierter Regler wird vom Host überschrieben“ (5) fehlt. Der Kern weiß nicht, was automatisiert ist. Die Warnung für Regler an einem Macro gibt es.
+- Ein Wurf der KI steht nicht im Verlauf des Würfel-Fensters. Rückgängig geht.
+- `get_patch` entfernt Steuerzeichen aus Texten, auch Tabulatoren in Formeln.
+- Eine abgelehnte Anfrage an `save_preset` zählt nicht für „höchstens einmal je Sekunde“.
+
+Für Dich zu entscheiden:
+
+- `set_setting` darf den **Master-Regler** (`master_gain_db`) ändern. Abschnitt 3.4 sperrt nur den Limiter. Beim Laden von Patches und Presets bleibt der Master dagegen stehen. **Empfehlung:** auch in `set_setting` sperren.
+- **Ton (O13):** Er ist gebaut, wie entschieden. Nach der Doku in 13.1 kommt er bei Claude-Modellen nicht als Ton an.

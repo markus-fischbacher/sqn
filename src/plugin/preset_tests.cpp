@@ -231,6 +231,60 @@ void failedSettingsWriteTests()
 }
 #endif
 
+// SPEC-oberflaeche: every control is reachable by Tab and the arrow keys change the sliders.
+void collectTabTargets (juce::Component& c, std::vector<juce::Component*>& out)
+{
+    for (auto* child : c.getChildren())
+    {
+        if (! child->isVisible() || ! child->isEnabled())
+            continue;
+        if (dynamic_cast<juce::Slider*> (child) != nullptr || dynamic_cast<juce::TabBarButton*> (child) != nullptr)
+            out.push_back (child);
+        else
+            collectTabTargets (*child, out);
+    }
+}
+
+void keyboardTests()
+{
+    std::printf ("keyboard: sliders and tabs\n");
+    SqnProcessor p;
+    p.prepareToPlay (48000.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setView (SqnEditor::View::Expert);
+    ed.closeTemplatePicker();
+    ed.setSize (1100, 700);
+    for (int tab = 0; tab <= kTabDice + 1; ++tab)
+    {
+        if (tab <= kTabDice)
+            ed.showTab (tab);
+        else
+            ed.setView (SqnEditor::View::Simple);
+        ed.refreshNow();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        const auto reached = ed.createKeyboardFocusTraverser()->getAllComponents (&ed);
+        std::vector<juce::Component*> targets;
+        collectTabTargets (ed, targets);
+        CHECK (! targets.empty());
+        int missed = 0;
+        for (auto* c : targets)
+            missed += std::find (reached.begin(), reached.end(), c) == reached.end() ? 1 : 0;
+        CHECK (missed == 0);
+    }
+    ed.setView (SqnEditor::View::Expert);
+    auto& master = ed.masterForTest();
+    std::vector<juce::Component*> found;
+    collectTabTargets (master, found);
+    CHECK (found.size() == 1);
+    if (found.size() == 1)
+    {
+        const double before = p.session().document().setting (sqn::Setting::MasterGainDb);
+        found[0]->keyPressed (juce::KeyPress (juce::KeyPress::leftKey));
+        CHECK (p.session().document().setting (sqn::Setting::MasterGainDb) < before);
+    }
+}
+
 void programTests (const juce::String& root)
 {
     std::printf ("program list\n");
@@ -1230,6 +1284,7 @@ int main (int argc, char** argv)
     resetTests();
     sampleRateStatusTests();
     savingThreadTests();
+    keyboardTests();
     programTests (juce::String (argv[1]));
 #if defined(SQN_DEV_TOOLS)
     mailboxTests (juce::File (juce::String (argv[1])));

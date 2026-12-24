@@ -81,6 +81,8 @@ public:
     explicit Session(Document initial, PatchExchange* exchange = nullptr, size_t maxHistory = kDefaultHistoryDepth);
 
     const Document& document() const { return doc_; }
+    // True while listeners are being told about a change: execute, undo, redo and load are refused then (SQN-C018).
+    bool notifying() const { return notifying_; }
     // Counts every change of the content (command, undo, redo, load). MCP clients name it to detect conflicts.
     uint64_t revision() const { return revision_; }
     // The revision at which the patch was last replaced as a whole (load, SetPatch, undo or redo of one). Text that was
@@ -127,6 +129,13 @@ public:
     bool holdsRejectedState() const { return !held_.empty(); }
     CommandResult loadFromBytes(std::string_view bytes, std::vector<Diagnostic>* warnings = nullptr);
 
+    // Compiles `d` and hands it to the audio thread as a whole patch, exactly as load() does, without a session of the
+    // instance: for a state or a program that comes in on a thread which must not wait for the message thread. Any thread
+    // (the engine settings are atomics); callers make sure only one of their threads does it at a time.
+    static void handOver(const Document& d, PatchExchange& exchange, Synth& synth);
+    // While quiet, changes do not reach the exchange or the Synth: they already have what comes (handOver). Message thread.
+    void setQuiet(bool quiet);
+
     // The Synth that gets the document's engine settings (voices, mode, glide, pitch bend, A4): once now and after
     // every change of the settings (also undo, redo, load). Message thread; the Synth must outlive the session or be
     // detached with nullptr.
@@ -166,6 +175,9 @@ private:
     bool wholePending_ = false;
     PatchExchange* exchange_;
     Synth* synth_ = nullptr;
+    PatchExchange* quietExchange_ = nullptr;  // set aside while quiet
+    Synth* quietSynth_ = nullptr;
+    bool quiet_ = false;
     const BlockLibrary* blocks_ = &BlockLibrary::builtin();
     double sampleRate_ = 48000.0;
     void updateCost(CompileStatus& st, double costPerVoice);

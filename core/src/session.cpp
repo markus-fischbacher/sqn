@@ -126,6 +126,26 @@ void Session::setSynth(Synth* synth) {
     }
 }
 
+void Session::handOver(const Document& d, PatchExchange& exchange, Synth& synth) {
+    Session s;  // without exchange and Synth: its constructor reaches nothing
+    s.doc_ = d;
+    s.exchange_ = &exchange;
+    s.synth_ = &synth;
+    s.wholePending_ = true;  // and no earlier formulas stand in for broken ones, as in load()
+    if (!s.compileAndPublish()) {  // nothing to publish: the settings and values are new all the same (as in commit())
+        applyEngineSettings(d, synth);
+        synth.markEffectsPatchSwap();
+        applyParams(d, synth);
+    }
+}
+
+void Session::setQuiet(bool quiet) {
+    if (quiet == quiet_) return;
+    quiet_ = quiet;
+    std::swap(exchange_, quietExchange_);
+    std::swap(synth_, quietSynth_);
+}
+
 // The cap at the current sample rate (rejection is defined at 48 kHz in compilePatch, the cap scales with the rate).
 void Session::updateCost(CompileStatus& st, double costPerVoice) {
     st.cost.costPerVoice = costPerVoice;

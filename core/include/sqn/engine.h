@@ -282,9 +282,9 @@ int autoOversampleLog2(const Program& program, const std::vector<Role>& slotRole
 class PatchExchange {
 public:
     ~PatchExchange();
-    // UI thread. wholePatch: the patch as a whole was replaced (preset, template, file, state load, initialise, dice, and
-    // undo or redo of those), not edited. Sounding voices then fade out and held keys restart (Synth). A patch that was not
-    // picked up yet is replaced and deleted.
+    // Any thread but the audio thread (the plug-in also publishes from a host's loading thread). wholePatch: the patch as a
+    // whole was replaced (preset, template, file, state load, initialise, dice, and undo or redo of those), not edited.
+    // Sounding voices then fade out and held keys restart (Synth). A patch that was not picked up yet is replaced and deleted.
     void publish(std::unique_ptr<Patch> p, bool wholePatch = false);
     void collectGarbage();
     // Audio thread.
@@ -302,7 +302,7 @@ private:
     static constexpr size_t kRetireSlots = 64;
     std::atomic<Patch*> pending_{nullptr};
     std::array<std::atomic<Patch*>, kRetireSlots> retired_{};
-    uint32_t wholeSerial_ = 0;  // UI thread only
+    std::atomic<uint32_t> wholeSerial_{0};  // publishing threads
 };
 
 // Read-only view of one entry of the voice pool (for tests and a voice display).

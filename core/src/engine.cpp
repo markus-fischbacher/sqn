@@ -545,8 +545,8 @@ PatchExchange::~PatchExchange() {
 }
 
 void PatchExchange::publish(std::unique_ptr<Patch> p, bool wholePatch) {
-    if (wholePatch) ++wholeSerial_;
-    if (p) p->wholeSerial = wholeSerial_;
+    const uint32_t serial = wholePatch ? wholeSerial_.fetch_add(1, std::memory_order_relaxed) + 1 : wholeSerial_.load(std::memory_order_relaxed);
+    if (p) p->wholeSerial = serial;
     delete pending_.exchange(p.release(), std::memory_order_acq_rel);
     collectGarbage();
 }

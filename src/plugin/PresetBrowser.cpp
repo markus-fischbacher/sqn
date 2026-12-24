@@ -503,7 +503,9 @@ void PresetBrowser::rebuild()
     favouritesOnly.setToggleState (filter.favouritesOnly, juce::dontSendNotification);
     tags.setButtonText (filter.tags.empty() ? tr (Text::preset_tags_none) : tr (Text::preset_tags_chosen, { { "n", juce::String (static_cast<int> (filter.tags.size())) } }));
     tags.setTooltip (tr (Text::preset_tags_tooltip));
+    const auto keep = selectedKey;  // the old row numbers mean other presets now
     list.updateContent();
+    selectedKey = keep;
     int select = -1;
     for (int i = 0; i < rows.size() && select < 0; ++i)
         if (rows.getReference (i).preset != nullptr && rows.getReference (i).preset->key == selectedKey)
@@ -682,7 +684,7 @@ void PresetBrowser::selectedRowsChanged (int i)
 void PresetBrowser::timerCallback()
 {
     auto& service = proc.presetService();
-    if (service.list() != shown || (rows.size() > 0 && ! service.scanned() && rows.getFirst().kind != Row::Kind::Note))
+    if (service.list() != shown)
     {
         rebuild();
         actions.changed();

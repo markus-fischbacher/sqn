@@ -22,6 +22,8 @@ Ab Werk ändert die KI nichts ohne Dich. Jede Änderung wartet im Reiter „Vors
 
 Änderst Du vorher selbst etwas, verfällt der Vorschlag, denn er passt nicht mehr. Bitte die KI dann noch einmal.
 
+„Übernehmen“ geht erst, wenn Du alles gesehen hast („Alles anzeigen“) und SQN die Lautstärke geprüft hat. Deinen Master-Regler und den Limiter kann die KI nicht ändern. Wird ein Klang deutlich lauter als Dein letzter eigener, steht das im Vorschlag. Die Prüfung findet nicht alles: Dreh den Master beim Ausprobieren lieber etwas zurück.
+
 Du kannst „Vor jeder Änderung nachfragen“ ausschalten. Dann ändert die KI Deinen Klang sofort und speichert Presets ohne zu fragen. Jede Änderung ist ein Schritt, den Du mit Rückgängig zurücknimmst. Gespeicherte Presets bleiben.
 
 ## Ton an die KI senden

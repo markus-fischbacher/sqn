@@ -420,9 +420,10 @@ void McpPanel::buildProposals (const McpState& s)
         b.label (tr (Text::mcp_no_proposals), col::dim(), "empty");
         return;
     }
-    steady (note, col::warn(), "note",
-            { tr (Text::mcp_state_busy), tr (Text::mcp_state_failed), tr (Text::mcp_state_expired), tr (Text::mcp_incomplete), tr (Text::mcp_list_changed) });
-    b.label (tr (Text::mcp_proposals_note), col::dim());
+    // One row: how proposals work, or the answer to the last click in its place.
+    steady (note.isEmpty() ? tr (Text::mcp_proposals_note) : note, note.isEmpty() ? col::dim() : col::warn(), note.isEmpty() ? "hint" : "note",
+            { tr (Text::mcp_proposals_note), tr (Text::mcp_state_busy), tr (Text::mcp_state_failed), tr (Text::mcp_state_expired), tr (Text::mcp_incomplete),
+              tr (Text::mcp_list_changed) });
     int n = 0;
     bool decided = false;
     for (const auto& p : s.proposals)

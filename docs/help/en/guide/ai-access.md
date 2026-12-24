@@ -24,6 +24,8 @@ If you change something yourself first, the proposal expires, because it no long
 
 You can switch "Ask before every change" off. The AI then changes your sound at once and saves presets without asking. Every change is one step you take back with Undo. Saved presets stay.
 
+You can only accept once everything has been shown ("Show all") and SQN has checked the loudness. The AI cannot change your master control or the limiter. If a sound gets clearly louder than your last own one, the proposal says so. The check does not find everything: turn the master down a little while you try things out.
+
 ## Send sound to the AI
 
 This switch is off too. When it is on, the AI gets a 4 second sample of your sound. Some AI programs cannot use the sound. The AI always gets the measured values.

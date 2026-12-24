@@ -796,6 +796,22 @@ void testLogKeepsChanges(const fs::path& dir) {
     service.detach(id);
 }
 
+// N6: when real changes have to leave the log, it says how many.
+void testLogSaysDropped(const fs::path& dir) {
+    ServerOptions o = options(dir);
+    o.protocol.changesPerSecond = o.protocol.requestsPerSecond = 1u << 20;
+    Service service(o);
+    Host a;
+    service.tools().add({"touch", "Touch", "A change.", R"({"type":"object"})", false,
+                         [](const json::Value&, ToolContext&) { return ToolResult::ok("{}"); }});
+    const std::string id = attach(service, a);
+    for (size_t i = 0; i < kLogEntries; ++i) CHECK(statusOf(send(service, call("touch"))) == 200);
+    CHECK(service.droppedChanges() == 0);
+    for (int i = 0; i < 7; ++i) CHECK(statusOf(send(service, call("touch"))) == 200);
+    CHECK(service.droppedChanges() == 7 && service.log().size() == kLogEntries);
+    service.detach(id);
+}
+
 // N7: a connection that has sent part of its request outlives the silent ones when room is needed.
 void testSilentGoFirst(const fs::path& dir) {
     ServerOptions o = options(dir);
@@ -991,6 +1007,7 @@ int main(int argc, char** argv) {
         testSources();
         testStrangers(dir / "strangers");
         testLogKeepsChanges(dir / "keeps");
+        testLogSaysDropped(dir / "dropped");
         testSilentGoFirst(dir / "silent-first");
         testLogFlood(dir / "flood");
         testForeignDestroy(dir / "foreign");

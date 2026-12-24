@@ -577,7 +577,10 @@ void Service::addLog(LogEntry e) {
                 break;
             }
     std::vector<LogEntry>& list = e.change || !e.note.empty() ? changes_ : log_;
-    if (list.size() >= kLogEntries) list.erase(list.begin());
+    if (list.size() >= kLogEntries) {
+        droppedChanges_ += &list == &changes_;
+        list.erase(list.begin());
+    }
     list.push_back(std::move(e));
 }
 
@@ -688,6 +691,11 @@ bool Service::renewToken() { return sqn::mcp::renewToken(options_.userDir); }
 ServerStatus Service::status() const {
     const std::lock_guard<std::mutex> l(statusMutex_);
     return status_;
+}
+
+size_t Service::droppedChanges() const {
+    const std::lock_guard<std::mutex> l(statusMutex_);
+    return droppedChanges_;
 }
 
 std::vector<LogEntry> Service::log() const {

@@ -73,6 +73,7 @@ public:
 
     ServerStatus status() const;
     std::vector<LogEntry> log() const;
+    size_t droppedChanges() const;  // older changes that are no longer in log()
     const std::filesystem::path& userDir() const { return options_.userDir; }
 
 private:
@@ -97,6 +98,7 @@ private:
     // Under statusMutex_, newest last. Changes, saves and sent audio have their own list (kLogEntries each), so that any
     // number of harmless calls cannot flush them.
     std::vector<LogEntry> log_, changes_;
+    size_t droppedChanges_ = 0;
 };
 
 }  // namespace sqn::mcp

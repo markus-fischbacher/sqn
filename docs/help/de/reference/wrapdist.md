@@ -11,7 +11,7 @@ Kreisabstand von x zu c, immer von −0.5 bis 0.5.
 
 ## Wozu
 
-Misst, wie weit zwei Phasen auseinander liegen, ohne dass der Sprung von 1 auf 0 stört. Zusammen mit `gauss` baust du daraus einen Puls an einer bestimmten Stelle der Schwingung.
+Misst, wie weit zwei Phasen auseinander liegen, ohne dass der Sprung von 1 auf 0 stört. Zusammen mit `gauss` baust Du daraus einen Puls an einer bestimmten Stelle der Schwingung.
 
 ## Beispiel (in einem Osc-Slot)
 

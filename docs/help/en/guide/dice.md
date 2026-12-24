@@ -2,6 +2,8 @@
 
 The dice build sounds for you by fixed rules. It is chance, not AI. One roll is **one** step: undo brings the old sound back.
 
+You find it in the **Simple** view below the curves and in the **Expert** view in the **Dice** tab.
+
 ## The two buttons
 
 - **Roll new** builds the sound anew for the chosen instrument (kick, bass, arp, pad, stab, lead or FX). A lead plays its melody while you hold one key; it stays in the key as long as your key is in the key. An FX sound ends by itself.

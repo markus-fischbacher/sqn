@@ -1,7 +1,7 @@
 <!-- GENERATED from core/reference/functions.json by core/tools/gen_reference.py. Do not edit by hand. -->
 # Referenz der Formelsprache
 
-Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in einer Formel schreiben kannst. Jede Seite sagt, wozu der Eintrag gut ist, in welchen Rollen er gilt und zeigt eine Beispielformel.
+Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die Du in einer Formel schreiben kannst. Jede Seite sagt, wozu der Eintrag gut ist, in welchen Rollen er gilt und zeigt eine Beispielformel.
 
 [Was der Wert einer Slot-Formel bedeutet](roles.md)
 
@@ -106,7 +106,7 @@ Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in ein
 | [t_off](t_off.md) | Zeit seit dem Loslassen der Taste, 0 solange sie gehalten wird. |
 | [gate](gate.md) | 1 solange die Taste gehalten wird, sonst 0. |
 | [beat](beat.md) | Position im Song in Beats. Bei gestopptem Transport zählt ein interner Zähler. |
-| [beat_frac](beat_frac.md) | Nachkommaanteil von beat: wo du innerhalb des aktuellen Beats bist. |
+| [beat_frac](beat_frac.md) | Nachkommaanteil von beat: wo Du innerhalb des aktuellen Beats bist. |
 | [bar](bar.md) | Position im Takt in Beats, von 0 bis zur Taktlänge (Standard 4). |
 
 ## Eingänge: Note
@@ -129,7 +129,7 @@ Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in ein
 
 | Name | Kurz |
 |---|---|
-| [k1–k64](k.md) | Einer der 64 Regler k1 bis k64, die du automatisieren kannst. |
+| [k1–k64](k.md) | Einer der 64 Regler k1 bis k64, die Du automatisieren kannst. |
 | [m1–m8](m.md) | Eines der 8 Macros m1 bis m8, von 0 bis 1. |
 | [s1–s8](s.md) | Ausgang eines Slots mit kleinerer Nummer, zum Beispiel `s1`. |
 | [morph1–morph4](morph.md) | Ausgang eines Morph-Blocks: Überblendung zweier Slots, zum Beispiel `morph1`. |
@@ -147,4 +147,4 @@ Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die du in ein
 | [phi](phi.md) | Der goldene Schnitt φ, etwa 1.61803. |
 | [e](e.md) | Die eulersche Zahl e, etwa 2.71828. |
 
-Den Weg des Klangs von der Taste bis zum Ausgang erklärt die Seite [Signalfluss](../guide/signalfluss.md).
+Neu hier? [Erste Schritte](../guide/erste-schritte.md). Den Weg des Klangs von der Taste bis zum Ausgang erklärt die Seite [Signalfluss](../guide/signalfluss.md).

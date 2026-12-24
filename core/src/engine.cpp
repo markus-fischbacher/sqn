@@ -767,6 +767,18 @@ void Synth::applySettings() {
     for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMorphs; ++i) morphs_[uz(i)] = morphSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < 2; ++i) xy_[uz(i)] = xySet_[uz(i)].load(std::memory_order_relaxed);
+    const uint32_t resetGen = resetReq_.load(std::memory_order_acquire);
+    if (resetGen != resetSeen_) {
+        resetSeen_ = resetGen;
+        for (Voice& v : voices_)
+            if (v.active) freeVoice(v);
+        numHeld_ = 0;
+        clearKeys();
+        pedal_ = false;
+        fx_.clear();
+        panicLeft_ = 0;
+        dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
+    }
     const uint32_t panicGen = panicReq_.load(std::memory_order_acquire);
     if (panicGen != panicSeen_) {  // Panic: voices yield (2 ms), the effects output fades out and the effects are cleared afterwards
         panicSeen_ = panicGen;
@@ -1826,7 +1838,12 @@ void Synth::renderVoice(Voice& v, int n) {
         const float* fq = buf(inputBufs_, kInFreq);
         const float nyq = static_cast<float>(0.45 * sampleRate_);
         const float piOverSr = static_cast<float>(3.14159265358979 / sampleRate_);
-        for (int i = 0; i < n; ++i) {
+        // Cutoff and pitch usually stand still over a chunk (a fixed cutoff, no glide, no bend): then one coefficient
+        // does for all samples. Equal inputs give the same bits, so this changes no sample.
+        int m = 1;
+        while (m < n && fc[m] == fc[0] && fq[m] == fq[0]) ++m;
+        m = m == n ? 1 : n;  // how many coefficients to compute
+        for (int i = 0; i < m; ++i) {
             const float st = fc[i] < -120.0f ? -120.0f : (fc[i] > 120.0f ? 120.0f : fc[i]);
             float f = fq[i] * math::exp2(st * (1.0f / 12.0f));  // keytracking (with bend and glide), no unison detune
             f = f < 20.0f ? 20.0f : (f > nyq ? nyq : f);
@@ -1839,7 +1856,7 @@ void Synth::renderVoice(Voice& v, int n) {
         double* a1s = coef_.data();
         double* a2s = a1s + kMaxBlock;
         double* a3s = a2s + kMaxBlock;
-        for (int i = 0; i < n; ++i) {
+        for (int i = 0; i < m; ++i) {
             const double gg = g[i];
             const double a1 = 1.0 / (1.0 + gg * (gg + k));
             a1s[i] = a1;
@@ -1847,6 +1864,11 @@ void Synth::renderVoice(Voice& v, int n) {
             a3s[i] = gg * a2s[i];
         }
         // No magnitude cut-off at the end of a chunk (it would depend on where chunks end); flush-to-zero handles denormals.
+        if (m < n) {
+            std::fill(a1s + m, a1s + n, a1s[0]);
+            std::fill(a2s + m, a2s + n, a2s[0]);
+            std::fill(a3s + m, a3s + n, a3s[0]);
+        }
         double ic1 = v.ic1, ic2 = v.ic2;
         for (int i = 0; i < n; ++i) {
             const double a1 = a1s[i], a2 = a2s[i], a3 = a3s[i];

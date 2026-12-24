@@ -96,7 +96,14 @@ private:
                 test += std::string ("_") + lang;
         std::error_code ec;
         std::filesystem::create_directories (dir, ec);
-        const auto path = (std::filesystem::path (dir) / (test + ".jsonl")).string();
+        // A test run in parts (SQN_ROWS_PART) writes one file per part: the processes run at the same time.
+        std::string fileName = test;
+        if (const char* part = std::getenv ("SQN_ROWS_PART"))
+            if (*part)
+                fileName += std::string (".") + part;
+        if (! started_)
+            removeOtherRuns (dir, test, fileName != test);
+        const auto path = (std::filesystem::path (dir) / (fileName + ".jsonl")).string();
         // The first write of a process starts a fresh file (a run is one file), later writes append.
         std::FILE* f = std::fopen (path.c_str(), started_ ? "ab" : "wb");
         started_ = true;
@@ -107,6 +114,26 @@ private:
             std::fprintf (f, "%s\"%s\"", i ? "," : "", escape (rows_[i]).c_str());
         std::fprintf (f, "],\"file\":\"%s\",\"line\":%d,\"checks\":%lld,\"failures\":%lld}\n", escape (file_).c_str(), line_, checks, failures);
         std::fclose (f);
+    }
+
+    // A run in parts and a run in one go never count together: the one that writes removes what the other left.
+    static void removeOtherRuns (const std::string& dir, const std::string& test, bool inParts)
+    {
+        std::error_code ec;
+        if (inParts)
+        {
+            std::filesystem::remove (std::filesystem::path (dir) / (test + ".jsonl"), ec);
+            return;
+        }
+        std::vector<std::filesystem::path> old;
+        for (std::filesystem::directory_iterator it (dir, ec), end; ! ec && it != end; it.increment (ec))
+        {
+            const auto n = it->path().filename().string();
+            if (n.rfind (test + ".", 0) == 0 && n != test + ".jsonl")
+                old.push_back (it->path());
+        }
+        for (const auto& p : old)
+            std::filesystem::remove (p, ec);
     }
 
     std::string name_, file_;

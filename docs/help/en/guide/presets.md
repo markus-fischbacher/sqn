@@ -19,6 +19,13 @@ A **preset** is a finished sound to play. Click the name at the top: the preset 
 - You can also drag files ending in `.sqnpatch` onto the window. SQN copies them into your folder; the original stays.
 - The master (the output volume) stays when you switch, so the comparison is fair.
 
+## More buttons
+
+- **Save as …** keeps the sound as a new preset of your own, with name, category and tags.
+- **Initialise** loads the starting sound. Undo brings the old one back.
+- **More**: rename, trash, open folder, import, export as a file, templates and instruments.
+- A DAW project keeps your sound even without a preset: [In Ableton Live and Logic Pro](daw.md).
+
 ## What is lost on closing
 
 Switching presets does not ask. **Undo** brings your sound back, including changes you did not save. This history only lives while the project or the app is open. After closing, it and the places A and B are gone. The project keeps only the sound you hear. To keep a state, save it as a preset.

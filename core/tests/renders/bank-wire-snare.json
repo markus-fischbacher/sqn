@@ -1,0 +1,17 @@
+{
+  "patch": "wire-snare",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 298262,
+  "peak_dbfs": -5.1825,
+  "true_peak_dbfs": -5.1825,
+  "lufs_integrated": -18.0004,
+  "rms_dbfs": -23.8109,
+  "dc_left": 0.0217,
+  "dc_right": 0.0217,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "a04bf3a9215a9bab"
+}

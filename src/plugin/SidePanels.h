@@ -50,6 +50,9 @@ public:
     // The simple view's look: no number box (the value pops up while dragging, `popupParent` holds the bubble), no range band
     // and no automation note under a control a macro drives (the control is only dimmed, its tooltip says why).
     void setSimple (juce::Component& popupParent);
+    // The simple view gives the name half of the width; a longer name asks for more (its column then moves together).
+    int neededLabelWidth() const;
+    void setSimpleLabelWidth (int w) { if (w != simpleLabelWidth) { simpleLabelWidth = w; resized(); } }
     void setTooltipText (const juce::String& text) { label.setTooltip (text); combo.setTooltip (text); slider_.setTooltip (text); }
     juce::String labelText() const { return label.getText(); }
     void resized() override;
@@ -83,11 +86,12 @@ private:
     bool choices_;
     bool refreshing = false;
     bool simple = false;
+    int simpleLabelWidth = 0;
     int boundMacro = -1;
     std::function<void (const sqn::CommandResult&)> reportErrorFn;
     juce::String baseText, unit;
     juce::Label label, range, hint;
-    juce::Slider slider_;
+    ui::Slider slider_;
     NoWheelComboBox combo;
     RangeBand band;
 };
@@ -162,7 +166,7 @@ private:
     std::function<void (const sqn::CommandResult&)> reportError;
     juce::Label caption, range, hint;  // hint: "Automation ruht, solange M1 steuert." under a bound row
     uint64_t captionPatch = 0;  // Session::patchRevision() the name shown (or being typed) belongs to
-    juce::Slider slider;
+    ui::Slider slider;
     juce::TextButton learnButton;
     RangeBand band;
 };
@@ -210,7 +214,7 @@ public:
     juce::String controlLabel (sqn::Setting s) { auto* c = setting (s); return c != nullptr ? c->labelText() : juce::String(); }  // the name in the status line
     int numControls() const { return controls.size(); }
     void resized() override;
-    void lookAndFeelChanged() override { applyTheme(); }
+    void lookAndFeelChanged() override { applyTheme(); if (simpleParent != nullptr) resized(); }  // the fonts differ in width
     static constexpr int kHintHeight = 56;
     static constexpr int kPreferredHeight = 8 + kHintHeight + 3 * (22 + 6) + (4 + 9 + 6) * SettingControl::kHeight + 8;
     int preferredHeight() const;  // kPreferredHeight plus a band under every control a macro drives; the panel resizes itself in refresh()

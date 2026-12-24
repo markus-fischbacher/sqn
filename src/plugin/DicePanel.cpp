@@ -134,7 +134,6 @@ DicePanel::DicePanel (SqnProcessor& p, Layout l, std::function<void()> showHelp)
         s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         s.setRange (0.0, 100.0, 1.0);
         s.setScrollWheelEnabled (false);
-        s.setWantsKeyboardFocus (true);
     };
     slider (newStrength);
     slider (mutateStrength);

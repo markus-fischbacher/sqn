@@ -20,4 +20,4 @@ Auf jedem Beat startet eine Erholungskurve neu; so klingt Sidechain, ohne dass e
 
 ## Zum Ausprobieren
 
-Tiefe 1 und Erholung 0,4: der Pad atmet im Takt.
+Tiefe 1 und Erholung 0,4: das Pad atmet im Takt.

@@ -453,6 +453,13 @@ target_link_libraries(sqn_markdown_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_markdown_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_markdown_tests COMMAND sqn_markdown_tests)
 
+# The help as a whole: both languages alike, no dead link, every formula example compiles and sounds.
+add_executable(sqn_help_tests tests/help_test.cpp)
+target_link_libraries(sqn_help_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_help_tests PRIVATE tools)
+target_compile_definitions(sqn_help_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_help_tests COMMAND sqn_help_tests)
+
 # Theme loader (JUCE-free): format, limits, fallbacks, catalogue, and the contrast rule for the shipped themes (SPEC-themes).
 # Blocks: loader limits, calls in formulas, copies in the patch, insertion, reference renders of the built-in blocks.
 add_executable(sqn_blocks_tests tests/blocks_test.cpp)
@@ -499,6 +506,8 @@ foreach(_file IN LISTS _sqn_bank)
     get_filename_component(_id ${_file} NAME_WE)
     add_test(NAME sqn_bank_${_id} COMMAND sqn_bank_tests --only ${_id})
 endforeach()
+# Under `ctest -j` the long ones start first.
+set_tests_properties(sqn_dice_net_tests sqn_fuzz_run sqn_science_pack_tests PROPERTIES COST 40)
 add_custom_target(hoermappe_bank COMMAND sqn_bank_tests --listen ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-bank
     DEPENDS sqn_bank_tests COMMENT "Rendering the preset bank candidates into build/hoermappe-bank")
 

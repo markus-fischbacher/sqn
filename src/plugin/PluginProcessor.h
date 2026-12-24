@@ -9,6 +9,7 @@
 #include "AppSupport.h"
 #include "BlockFolder.h"
 #include "DiceController.h"
+#include "McpLink.h"
 #include "PresetService.h"
 #include "sqn/engine.h"
 #include "sqn/host_params.h"
@@ -147,6 +148,10 @@ public:
     const sqn::BlockLibrary& blockLibrary() const { return blocks_ != nullptr ? *blocks_ : sqn::BlockLibrary::builtin(); }
     void reloadBlocks (bool createFolder);
 
+    // ---- The MCP server (McpLink.h): off unless the person switched it on. Message thread.
+    ui::McpLink& mcp() { return mcp_; }
+    void updateTrackProperties (const TrackProperties& p) override { mcp_.setTrackName (p.name.value_or (juce::String())); }
+
     // ---- The dice (DiceController.h): its own thread, history and choices. Message thread.
     ui::DiceController& dice() { return *dice_; }
 
@@ -237,6 +242,7 @@ private:
     std::atomic<bool> clip_ { false };
     std::atomic<bool> startChoicePending_ { true };
     AppSupport app_;
+    ui::McpLink mcp_ { *this };
     std::unique_ptr<ui::DiceController> dice_;  // last: it uses the session and ends first
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnProcessor)

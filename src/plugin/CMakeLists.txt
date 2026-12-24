@@ -67,7 +67,7 @@ if(NOT SQN_GIT_RESULT EQUAL 0 OR SQN_GIT_COMMIT STREQUAL "")
     set(SQN_GIT_COMMIT "unknown")
 endif()
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp)
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp McpLink.cpp)
 # Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists
 # nowhere else; nothing here touches a network.
 set(SQN_DEV_DEFS "")
@@ -95,7 +95,7 @@ target_link_libraries(sqn_plugin
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 if(TARGET sqn_core)
-    target_link_libraries(sqn_plugin PRIVATE sqn::core)
+    target_link_libraries(sqn_plugin PRIVATE sqn::core sqn::mcp)
 endif()
 
 # The standalone app is our own thin shell (StandaloneApp.cpp) instead of JUCE's default window: own audio/MIDI settings in the editor's
@@ -104,7 +104,7 @@ if(TARGET sqn_plugin_Standalone)
     target_sources(sqn_plugin_Standalone PRIVATE StandaloneApp.cpp)
     target_compile_definitions(sqn_plugin_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
     target_include_directories(sqn_plugin_Standalone PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(sqn_plugin_Standalone PRIVATE juce::juce_audio_utils sqn_app_logic sqn::core)
+    target_link_libraries(sqn_plugin_Standalone PRIVATE juce::juce_audio_utils sqn_app_logic sqn::core sqn::mcp)
 endif()
 
 # Last POST_BUILD step of every bundle (JUCE writes into the bundle after linking).
@@ -122,7 +122,7 @@ juce_add_console_app(sqn_ui_tests PRODUCT_NAME "sqn_ui_tests")
 target_sources(sqn_ui_tests PRIVATE ui_tests.cpp ${PROJECT_SOURCE_DIR}/tools/gallery/gallery.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_ui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sqn_ui_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 foreach(lang de en)
     add_test(NAME sqn_ui_tests_${lang} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang})
     # SQN_USER_DIR: the test must never read or write the real user settings and Themes folder.
@@ -135,7 +135,7 @@ juce_add_console_app(sqn_preset_plugin_tests PRODUCT_NAME "sqn_preset_plugin_tes
 target_sources(sqn_preset_plugin_tests PRIVATE preset_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_preset_plugin_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sqn_preset_plugin_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(sqn_preset_plugin_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_link_libraries(sqn_preset_plugin_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 add_test(NAME sqn_preset_plugin_tests COMMAND sqn_preset_plugin_tests ${PROJECT_SOURCE_DIR})
 set_tests_properties(sqn_preset_plugin_tests PROPERTIES ENVIRONMENT "SQN_LANG=de;SQN_USER_DIR=${CMAKE_BINARY_DIR}/preset-tests-user")
 
@@ -166,6 +166,15 @@ endif()
 if(Python3_Interpreter_FOUND)
     add_test(NAME sqn_no_hardcoded_colours COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_no_hardcoded_colours.py ${PROJECT_SOURCE_DIR})
 endif()
+
+# The MCP server inside the plug-in: switch off = nothing, on = the instance is listed, gone = the port is closed.
+juce_add_console_app(sqn_mcp_plugin_tests PRODUCT_NAME "sqn_mcp_plugin_tests")
+target_sources(sqn_mcp_plugin_tests PRIVATE mcp_plugin_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
+target_include_directories(sqn_mcp_plugin_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(sqn_mcp_plugin_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(sqn_mcp_plugin_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+add_test(NAME sqn_mcp_plugin_tests COMMAND sqn_mcp_plugin_tests)
+set_tests_properties(sqn_mcp_plugin_tests PROPERTIES ENVIRONMENT "SQN_LANG=de;SQN_MCP_PORT=0;SQN_USER_DIR=${CMAKE_BINARY_DIR}/mcp-plugin-tests-user")
 
 if(APPLE)
 # Host test (macOS only for now: it also loads the AU): loads the BUILT VST3 and AU bundles through JUCE's plug-in hosting (like a DAW) and checks sound, parameters,

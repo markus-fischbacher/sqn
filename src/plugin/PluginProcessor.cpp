@@ -212,6 +212,7 @@ SqnProcessor::SqnProcessor()
 SqnProcessor::~SqnProcessor()
 {
     stopTimer();
+    mcp_.detach();  // first: no request may reach an instance that is going away
     dice_.reset();  // ends a running throw before anything it could touch goes away
     session_.removeListener (this);
     session_.setSynth (nullptr);
@@ -623,6 +624,7 @@ void SqnProcessor::timerCallback()
     pollHostParams();
     preview_.collectGarbage();
     dice_->poll();
+    mcp_.tick();
     exchange_.collectGarbage();  // patches the audio thread is done with (several can wait after many edits under held notes)
     serviceIgnoredAutomation();
 #if defined(SQN_DEV_TOOLS)

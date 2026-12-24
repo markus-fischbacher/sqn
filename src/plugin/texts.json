@@ -2658,5 +2658,13 @@
  "mcp.state_timeout": {
   "de": "Verfallen: Der Vorschlag hat länger als 10 Minuten gewartet.",
   "en": "Expired: the proposal waited longer than 10 minutes."
+ },
+ "mcp.louder": {
+  "de": "Achtung: Dieser Vorschlag hebt den Pegel des Patches an.",
+  "en": "Careful: this proposal raises the level of the patch."
+ },
+ "mcp.louder_measured": {
+  "de": "Achtung: Dieser Vorschlag macht den Klang deutlich lauter (gemessen: {db} dB).",
+  "en": "Careful: this proposal makes the sound clearly louder (measured: {db} dB)."
  }
 }

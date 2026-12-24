@@ -112,6 +112,12 @@ Keine CORS-Header, `OPTIONS` wird abgelehnt.
 - Den Limiter ändern (entschieden O10). **Achtung:** `limiter` und `limiter_ceiling_db` sind normale Patch-Einstellungen, `SetSetting` und `SetPatch` würden beides annehmen. Der Server braucht eine eigene Sperre:
   - `set_setting` und `set_effect` lehnen beide mit `SQN-M011` ab.
   - `load_patch` und `load_preset` laden den Patch, behalten aber **Deine** Limiter-Einstellungen. Das Ergebnis enthält die Warnung `SQN-M014`.
+- Deine Lautstärke ändern (**Entscheidung Maxx, 24.12.2026**). **Warum:** Zusammen mit dem Patch-Pegel konnte eine KI den Ton um etwa 45 dB anheben. Das kann Ohren und Boxen schaden.
+  - Der **Master-Regler** (`master_gain_db`) ist gesperrt wie der Limiter, auf jedem Weg: `set_setting` lehnt ab (`SQN-M011`), `load_patch`, `load_preset`, Würfel und `undo` behalten Deinen Wert.
+  - Der **Patch-Pegel** (`patch_gain_db`) darf beliebig nach unten. Nach oben darf die KI höchstens **6 dB** über den Wert, den Du zuletzt selbst eingestellt, geladen oder angenommen hast. Mehrere Schritte zählen zusammen, nicht einzeln. *6 dB ist ein Startwert, den Du noch bestätigen solltest.*
+  - `set_setting` und `undo` lehnen darüber ab. `load_patch` senkt den Pegel aus der Datei auf diese Grenze und sagt das als Warnung.
+  - `load_preset` und der Würfel behalten ihren Pegel: Presets und Würfe sind auf etwa -18 LUFS ausgeglichen, ein leiser Klang braucht dafür viel Pegel. **Warum:** Die Werks-Presets und Klänge liegen zwischen -8,8 und +21,8 dB, der Start-Patch bei -6,3 dB. 13 von 27 lägen über der Grenze und wären sonst zu leise. Ein Vorschlag, der den Pegel anhebt, sagt das.
+  - Lauter geht es auch über Formel, Regler, Macro oder Effekt. Das verbietet SQN nicht, aber es **misst**: Vor und nach der Änderung spielt der Server kurz eine Note (nicht auf dem Audio-Thread, nicht hörbar). Wird es um mindestens 3 dB lauter, steht das im Vorschlag und als `louder_db` in der Antwort. **Grenze:** Gemessen wird eine Note (C3, Anschlag 100, 1,5 s). Ein Klang, der nur bei anderen Noten oder später laut wird, fällt nicht auf. Dafür bleibt Dein Limiter.
 - Den Ton der Live-Ausgabe bekommen.
 - Das Rechenbudget sprengen oder Audio-Werte am NaN-Schutz vorbeischieben (gleicher Prüfer, gleiche Kostenregel).
 
@@ -503,5 +509,5 @@ Wo der Bau vom Text abweicht:
 
 Für Dich zu entscheiden:
 
-- `set_setting` darf den **Master-Regler** (`master_gain_db`) ändern. Abschnitt 3.4 sperrt nur den Limiter. Beim Laden von Patches und Presets bleibt der Master dagegen stehen. **Empfehlung:** auch in `set_setting` sperren.
+- **Entschieden (Maxx, 24.12.2026):** Der Master-Regler ist für die KI gesperrt, der Patch-Pegel nach oben begrenzt (3.4).
 - **Ton (O13):** Er ist gebaut, wie entschieden. Nach der Doku in 13.1 kommt er bei Claude-Modellen nicht als Ton an.

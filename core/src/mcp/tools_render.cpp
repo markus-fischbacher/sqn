@@ -59,7 +59,7 @@ std::string wav16(const render::Audio& a, int& channels) {
 
 // False: stopped (server closing) or over the compute limit.
 bool renderNote(const Document& d, PatchCompileResult& compiled, int note, int velocity,
-                double hold, render::Audio& out, const std::function<bool()>& stop) {
+                double hold, render::Audio& out, const std::function<bool()>& stop, double seconds = kSeconds) {
     Synth synth;
     applyEngineSettings(d, synth);  // voices, unison, filter, limiter, effects: as the patch says
     synth.setMasterGainDb(static_cast<float>(settingInfo(Setting::MasterGainDb).def));  // the person's volume does not count
@@ -70,7 +70,7 @@ bool renderNote(const Document& d, PatchCompileResult& compiled, int note, int v
 
     long long frames = 0;
     std::vector<TimedEvent> events = toEvents({Note{0.0, hold, note, static_cast<double>(velocity)}}, kRate, &frames, 0.0);
-    frames = static_cast<long long>(kSeconds * kRate);
+    frames = static_cast<long long>(seconds * kRate);
     out.sampleRate = kRate;
     out.l.assign(static_cast<size_t>(frames), 0.0f);
     out.r.assign(static_cast<size_t>(frames), 0.0f);
@@ -149,6 +149,16 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
 }
 
 }  // namespace
+
+std::optional<double> loudnessOf(const Document& d, const std::function<bool()>& stop) {
+    PatchCompileResult compiled = compilePatch(toPatchDef(d));
+    if (!compiled.patch) return std::nullopt;
+    render::Audio audio;
+    if (!renderNote(d, compiled, 48, 100, 1.0, audio, stop, 1.5)) return std::nullopt;
+    const double lufs = render::measure(audio).lufs;
+    if (!std::isfinite(lufs) || lufs < -70.0) return std::nullopt;
+    return lufs;
+}
 
 void addRenderFunctions(Functions& f) { f.emplace_back("render_preview", renderPreview); }
 

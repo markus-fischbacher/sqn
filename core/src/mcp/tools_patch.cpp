@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "sqn/patch_file.h"
+#include <cmath>
 #include "tools_internal.h"
 
 namespace sqn::mcp {
@@ -136,8 +137,8 @@ std::optional<Setting> settingNamed(const std::string& name) {
         if (name == settingInfo(static_cast<Setting>(i)).name) return static_cast<Setting>(i);
     return std::nullopt;
 }
-bool locked(Setting s) { return s == Setting::Limiter || s == Setting::LimiterCeilingDb; }
-ToolResult lockedError() { return toolError(ErrorId::McpSettingLocked, "The limiter is the person's protection. Ask them to change it."); }
+bool locked(Setting s) { return s == Setting::MasterGainDb || s == Setting::Limiter || s == Setting::LimiterCeilingDb; }
+ToolResult lockedError() { return toolError(ErrorId::McpSettingLocked, "The volume and the limiter are the person's. Ask them to change it."); }
 
 ToolResult setSetting(const json::Value& args, ToolContext& ctx) {
     const std::string name = textArg(args, "name");
@@ -254,6 +255,13 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
         for (const Diagnostic& w : parsed.warnings) warnings.add(w);
         Document next = parsed.doc;
         keepLimiter(host.session().document(), next, warnings);
+        // The file's own patch level counts only within the bound (spec 3.4).
+        const size_t gain = static_cast<size_t>(Setting::PatchGainDb);
+        if (gainTooHigh(host.session(), next.settings[gain])) {
+            next.settings[gain] = std::max(host.session().document().settings[gain], gainCeiling(host.session()));
+            warnings.add("patch_gain_db was lowered to " + numberJson(std::round(next.settings[gain] * 10.0) / 10.0) +
+                         " dB: a loaded patch may raise it at most " + numberJson(kMcpGainRiseDb) + " dB above the person's level.");
+        }
         const DryRun d = dryRun(host, switchPatchCommand(host.session().document(), next));
         if (!d.result.ok) return d.result.errors.empty() ? noServices() : diagnosticError(d.result.errors.front(), "Nothing was changed.");
         // A whole patch must compile as it is (O12): the AI does not leave a broken state behind.
@@ -278,6 +286,9 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
 
 std::optional<ToolResult> undoRefused(InstanceHost& host) {
     if (!host.session().topStepIsMcp()) return toolError(ErrorId::McpNothingToUndo, "Only the person can undo their own steps.");
+    if (const auto back = host.session().undoResult(kPersonsSettings);
+        back && gainTooHigh(host.session(), back->setting(Setting::PatchGainDb)))
+        return toolError(ErrorId::McpNothingToUndo, "Undoing would raise patch_gain_db too far above the person's level. The person can undo it.");
     if (host.session().undoOverwritesHostValue(kPersonsSettings))
         return toolError(ErrorId::McpNothingToUndo,
                          "A value this step changed was moved from outside since (host automation or the host's controls). Undoing "
@@ -294,6 +305,7 @@ ToolResult undo(const json::Value& args, ToolContext& ctx) {
         plan.summaryExtra = "\"restores\":\"the patch before the last change of the AI\"";
         plan.apply = [](InstanceHost& h) {
             if (auto no = undoRefused(h)) return std::move(*no);  // the host may have moved something while it waited
+            const McpStep step(h.session());  // not the person's level
             const CommandResult r = h.undo(kPersonsSettings);
             if (!r.ok) return r.errors.empty() ? noServices() : diagnosticError(r.errors.front(), "Nothing was changed.");
             return ToolResult::ok(changeResult(h, r.changed, {}));

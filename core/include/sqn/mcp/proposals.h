@@ -37,6 +37,7 @@ struct Proposal {
     std::shared_ptr<const Document> before, after;
     bool timedOut = false;  // Expired because nobody decided it in time
     bool failed = false;    // accepted, but applying gave an error
+    double louderDb = 0.0;  // measured rise of loudness if it is clear, else 0
     std::chrono::steady_clock::time_point made{};
 };
 
@@ -73,6 +74,7 @@ public:
     bool reject(const std::string& id);
     void clearDecided(const std::string& instanceId);  // the waiting ones stay
     void dropInstance(const std::string& instanceId);  // the instance goes away
+    void setLouder(const std::string& id, double db);
     std::function<std::chrono::steady_clock::time_point()> now = [] { return std::chrono::steady_clock::now(); };  // tests set it
 
 private:

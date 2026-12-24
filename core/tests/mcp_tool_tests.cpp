@@ -407,11 +407,11 @@ void testSummary(const fs::path& dir) {
 
     // A whole patch: loudness first, the values old and new.
     Document loud = h.s.document();
-    loud.settings[static_cast<size_t>(Setting::PatchGainDb)] = 3;
+    loud.settings[static_cast<size_t>(Setting::PatchGainDb)] = -3;
     loud.name = "only a tiny tweak";
     CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + jstr(serializePatch(loud))))));
     s = last().summary;
-    CHECK(has(s, "\"loads\":{\"name\":\"only a tiny tweak\"}") && has(s, "\"loudness\":[{\"what\":\"patch_gain_db\",\"from\":") && has(s, "\"to\":3}]"));
+    CHECK(has(s, "\"loads\":{\"name\":\"only a tiny tweak\"}") && has(s, "\"loudness\":[{\"what\":\"patch_gain_db\",\"from\":") && has(s, "\"to\":-3}]"));
     CHECK(s.find("\"loudness\"") < s.find("\"changed\""));
     CHECK(store.reject(last().id));
 
@@ -533,6 +533,69 @@ void testQueue(const fs::path& dir) {
     CHECK(store.get(server.id, other)->state == ProposalState::Expired && store.get(server.id, other)->timedOut);
     CHECK(store.accept(other) == AcceptStatus::Expired);
     CHECK(!add("greedy").empty());
+}
+
+// ---------------------------------------------------------------- loudness (spec 3.4, review N1)
+
+void testLoudness(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const auto gain = [&] { return h.setting(Setting::PatchGainDb); };
+    const auto set = [&](const char* name, double v) {
+        return server.call("set_setting", server.write("\"name\":\"" + std::string(name) + "\",\"value\":" + std::to_string(v)));
+    };
+    const auto load = [&](const Document& d) { return server.call("load_patch", server.write("\"patch\":" + jstr(serializePatch(d)))); };
+    const SlotId osc = h.slot(Role::Osc);
+    h.s.execute(SetSetting{Setting::MasterGainDb, -30});
+    h.s.execute(SetSetting{Setting::PatchGainDb, -10});
+
+    // The master is the person's on every way in.
+    CHECK(failed(set("master_gain_db", 12), "SQN-M") && failed(set("master_gain_db", -40), "SQN-M") && h.setting(Setting::MasterGainDb) == -30);
+    Document d = h.s.document();
+    d.settings[static_cast<size_t>(Setting::MasterGainDb)] = 12;
+    d.name = "loud master";
+    CHECK(succeeded(load(d)) && h.setting(Setting::MasterGainDb) == -30);
+
+    // The patch level: down freely, up to 6 dB above the person's, and that does not add up over steps.
+    CHECK(succeeded(set("patch_gain_db", -20)) && gain() == -20);
+    CHECK(succeeded(set("patch_gain_db", -4)) && gain() == -4);
+    CHECK(failed(set("patch_gain_db", -3.9), "SQN-M") && failed(set("patch_gain_db", 24), "SQN-M") && gain() == -4);
+    d = h.s.document();
+    d.settings[static_cast<size_t>(Setting::PatchGainDb)] = 24;
+    d.name = "loud file";
+    std::string r = load(d);
+    CHECK(succeeded(r) && gain() == -4 && has(r, "patch_gain_db was lowered"));
+    // The person's own change moves the reference; an unrelated one does not.
+    h.s.execute(SetParam{ParamKind::Knob, 5, 0.5f});
+    CHECK(failed(set("patch_gain_db", -3), "SQN-M"));
+    h.s.execute(SetSetting{Setting::PatchGainDb, -3});
+    CHECK(succeeded(set("patch_gain_db", 3)) && failed(set("patch_gain_db", 3.5), "SQN-M"));
+    // Accepting a proposal is the person saying yes to that level.
+    h.s.execute(SetSetting{Setting::PatchGainDb, -12});
+    h.confirm = h.canAsk = true;
+    CHECK(succeeded(set("patch_gain_db", -6)));
+    CHECK(server.services.proposals.accept(server.services.proposals.list(server.id).back().id) == AcceptStatus::Accepted);
+    CHECK(h.s.personPatchGain() == -6 && succeeded(set("patch_gain_db", 0)) && failed(set("patch_gain_db", 0.5), "SQN-M"));
+
+    // Neither undo by MCP nor accepting an unrelated proposal moves the reference.
+    h.confirm = false;
+    h.s.execute(SetSetting{Setting::PatchGainDb, -10});
+    CHECK(succeeded(set("patch_gain_db", -4)) && succeeded(set("patch_gain_db", -20)));
+    CHECK(succeeded(server.call("undo", server.write(""))) && gain() == -4 && h.s.personPatchGain() == -10);
+    h.confirm = true;
+    CHECK(succeeded(set("unison", 2)));
+    CHECK(server.services.proposals.accept(server.services.proposals.list(server.id).back().id) == AcceptStatus::Accepted);
+    CHECK(h.s.personPatchGain() == -10 && failed(set("patch_gain_db", 2), "SQN-M"));
+
+    // The same jump through a formula: allowed, but measured and said to the person and the client.
+    h.confirm = false;
+    CHECK(succeeded(server.call("set_formula", server.write("\"slot\":" + num(osc) + ",\"text\":\"0.02 * sin(tau * ph)\""))));
+    h.confirm = true;
+    r = server.call("set_formula", server.write("\"slot\":" + num(osc) + ",\"text\":\"0.9 * sin(tau * ph)\""));
+    CHECK(succeeded(r) && has(r, "\"louder_db\":"));
+    CHECK(server.services.proposals.list(server.id).back().louderDb > kMcpGainRiseDb);
+    r = server.call("set_formula", server.write("\"slot\":" + num(osc) + ",\"text\":\"0.021 * sin(tau * ph)\""));
+    CHECK(succeeded(r) && !has(r, "louder_db") && server.services.proposals.list(server.id).back().louderDb == 0.0);
 }
 
 // ---------------------------------------------------------------- render_preview (O13)
@@ -736,6 +799,7 @@ int main(int argc, char** argv) {
     testSummary(dir / "summary");
     testUndoKeeps(dir / "undo");
     testHistory();
+    testLoudness(dir / "loudness");
     testQueue(dir / "queue");
     testConfirm(dir / "confirm");
     testRender(dir / "render");

@@ -9072,6 +9072,12 @@ void mcpTests (const juce::File& root)
     CHECK (mcpPart (ed, "accept0")->getY() < mcpPart (ed, "accept1")->getY());  // oldest first
     mcpCheckNothingCut (*ed.mcpPanel(), "proposals");
     shotComponent (ed, "mcp-proposals");
+    // A louder proposal says so, measured if the server measured it.
+    CHECK (mcpPart (ed, "louder0") == nullptr);
+    host.state.proposals[0].louderDb = 9.4;
+    ed.mcpPanel()->refresh();
+    CHECK (mcpPart (ed, "louder0") != nullptr && mcpText (ed).contains ("9.4"));
+    mcpCheckNothingCut (*ed.mcpPanel(), "louder");
     host.answer = sqn::mcp::AcceptStatus::Busy;
     CHECK (mcpClick (ed, "accept0") && mcpText (ed).contains (ui::tr (ui::Text::mcp_state_busy)));
     host.answer = sqn::mcp::AcceptStatus::Accepted;

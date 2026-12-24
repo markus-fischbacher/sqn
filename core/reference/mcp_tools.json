@@ -549,7 +549,7 @@
    "name": "set_setting",
    "title": "Set a setting",
    "readOnly": false,
-   "description": "Sets one patch setting by name, or the patch name (name: \"patch_name\", value: text). The limiter settings cannot be changed by MCP. Names and ranges: @SETTINGS_HELP@. Returns {revision, changed, problems, warnings}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
+   "description": "Sets one patch setting by name, or the patch name (name: \"patch_name\", value: text). master_gain_db and the limiter settings cannot be changed by MCP. patch_gain_db may go down freely and up to at most 6 dB above the level the person last set or accepted (all steps together). Names and ranges: @SETTINGS_HELP@. Returns {revision, changed, problems, warnings}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
    "errors": [
     "M005",
     "M006",
@@ -1078,7 +1078,7 @@
    "name": "load_preset",
    "title": "Load preset",
    "readOnly": false,
-   "description": "Loads a preset by its id from list_presets. The master volume and the limiter settings stay. Returns {revision, changed, problems, warnings}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
+   "description": "Loads a preset by its id from list_presets. The master volume and the limiter settings stay; the preset keeps its own level (presets are levelled). A clearly louder result is reported as louder_db. Returns {revision, changed, problems, warnings}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
    "errors": [
     "M005",
     "M006",
@@ -1123,7 +1123,7 @@
    "name": "load_patch",
    "title": "Load patch",
    "readOnly": false,
-   "description": "Loads a whole patch given as .sqnpatch JSON (object or text). A patch with a formula error is refused. The master volume and the limiter settings stay. Returns {revision, changed, problems, warnings}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
+   "description": "Loads a whole patch given as .sqnpatch JSON (object or text). A patch with a formula error is refused. The master volume and the limiter settings stay, and a patch_gain_db more than 6 dB above the person's level is lowered to that bound. A clearly louder result is reported as louder_db. Returns {revision, changed, problems, warnings}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
    "errors": [
     "M005",
     "M006",

@@ -108,10 +108,12 @@ CommandResult busy() {
 }  // namespace
 
 Session::Session(PatchExchange* exchange, size_t maxHistory) : exchange_(exchange), maxHistory_(std::max<size_t>(1, maxHistory)) {
+    personGain_ = seenGain_ = doc_.setting(Setting::PatchGainDb);
     compileAndPublish();
 }
 Session::Session(Document initial, PatchExchange* exchange, size_t maxHistory)
     : doc_(std::move(initial)), exchange_(exchange), maxHistory_(std::max<size_t>(1, maxHistory)) {
+    personGain_ = seenGain_ = doc_.setting(Setting::PatchGainDb);
     compileAndPublish();
 }
 
@@ -271,6 +273,9 @@ bool Session::compileAndPublish() {
 
 void Session::commit(Cause cause, uint32_t mask) {
     ++revision_;
+    const double gain = doc_.setting(Setting::PatchGainDb);
+    if (cause == Cause::Load || (!mcpMark_ && gain != seenGain_)) personGain_ = gain;
+    seenGain_ = gain;
     if (cause != Cause::Host) {
         ++contentRevision_;
         held_.clear();  // a real change: the rejected state no longer stands in for the patch

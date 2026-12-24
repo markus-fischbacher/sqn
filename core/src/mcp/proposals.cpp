@@ -108,6 +108,10 @@ AcceptStatus ProposalStore::accept(const std::string& id) {
         }
         return AcceptStatus::Accepted;
     }
+    // The person said yes to this level. Only if the proposal was about the level: else an earlier MCP change would slip in.
+    if (after != nullptr && !done.isError && after->p.before && after->p.after &&
+        after->p.before->setting(Setting::PatchGainDb) != after->p.after->setting(Setting::PatchGainDb))
+        after->host->session().acceptLevel();
     if (after != nullptr) {
         after->p.result = done.structured;
         after->p.failed = done.isError;
@@ -129,6 +133,10 @@ void ProposalStore::clearDecided(const std::string& instanceId) {
     std::erase_if(items_, [&instanceId](const Item& i) {
         return i.p.instanceId == instanceId && i.p.state != ProposalState::Waiting && !i.pending.valid();
     });
+}
+
+void ProposalStore::setLouder(const std::string& id, double db) {
+    if (Item* i = find(id)) i->p.louderDb = db;
 }
 
 void ProposalStore::dropInstance(const std::string& instanceId) {

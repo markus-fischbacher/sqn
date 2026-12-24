@@ -75,6 +75,15 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
 std::optional<ToolResult> writeGate(InstanceHost& host, int64_t revision);
 std::optional<ToolResult> confirmGate(InstanceHost& host);
 
+// patch_gain_db may always go down (or stay), and up only to kMcpGainRiseDb above the person's level.
+bool gainTooHigh(const Session& session, double wanted);
+double gainCeiling(const Session& session);
+
+// Loudness (LUFS) of one short note of the patch with the default master, on the calling thread; nothing if it does not
+// compile, is silent or `stop` says so.
+std::optional<double> loudnessOf(const Document& d, const std::function<bool()>& stop);
+inline constexpr double kClearlyLouderDb = 3.0;
+
 // The answer of a change: {revision, changed, problems, warnings, extra}.
 std::string changeResult(InstanceHost& host, bool changed, const Warnings& warnings, const std::string& extra = {});
 

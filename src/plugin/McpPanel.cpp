@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "McpChanges.h"
+#include "sqn/document.h"
 #include "ThemeDraw.h"
 
 namespace ui
@@ -270,7 +271,7 @@ juce::String McpPanel::signature (const McpState& s) const
         o << (flag ? "1" : "0");
     o << static_cast<int> (current) << "," << s.server.port << "," << utf8 (s.server.problem) << utf8 (s.server.warning) << note << getWidth() << "x" << getHeight();
     for (const auto& p : s.proposals)
-        o << utf8 (p.id) << static_cast<int> (p.state) << (p.failed ? "!" : "") << (expanded.count (p.id) != 0 ? "+" : "-");
+        o << utf8 (p.id) << static_cast<int> (p.state) << (p.failed ? "!" : "") << p.louderDb << (expanded.count (p.id) != 0 ? "+" : "-");
     if (current == Page::Log && ! s.log.empty())
         o << static_cast<int> (s.log.size()) << juce::String (static_cast<juce::int64> (s.log.back().unixMs)) << s.log.back().count;
     return o;
@@ -376,6 +377,11 @@ void McpPanel::buildProposals (const McpState& s)
                      col::dim(), "state" + index);
             continue;
         }
+        const bool gainUp = p.before != nullptr && p.after != nullptr && p.after->setting (sqn::Setting::PatchGainDb) > p.before->setting (sqn::Setting::PatchGainDb) + 0.05;
+        if (p.louderDb > 0.0)
+            b.label (tr (Text::mcp_louder_measured, { { "db", juce::String (p.louderDb, 1) } }), col::warn(), "louder" + index);
+        else if (gainUp)
+            b.label (tr (Text::mcp_louder), col::warn(), "louder" + index);
         auto text = proposalText (p);
         const bool open = expanded.count (p.id) != 0;
         auto shown = text;

@@ -28,6 +28,10 @@ namespace sqn::mcp {
 // Loads keep these, and MCP's undo does too: they are the person's (spec O10, O11).
 inline constexpr Setting kPersonsSettings[] = {Setting::MasterGainDb, Setting::Limiter, Setting::LimiterCeilingDb};
 
+// How far above the person's patch level MCP may set patch_gain_db, in all and not per step (spec 3.4). A starting value
+// for the owner to confirm.
+inline constexpr double kMcpGainRiseDb = 6.0;
+
 class InstanceHost {
 public:
     virtual ~InstanceHost() = default;

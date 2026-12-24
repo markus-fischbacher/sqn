@@ -147,4 +147,4 @@ Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die Du in ein
 | [phi](phi.md) | Der goldene Schnitt φ, etwa 1.61803. |
 | [e](e.md) | Die eulersche Zahl e, etwa 2.71828. |
 
-Neu hier? [Erste Schritte](../guide/erste-schritte.md). Den Weg des Klangs von der Taste bis zum Ausgang erklärt die Seite [Signalfluss](../guide/signalfluss.md).
+Neu hier? [Erste Schritte](../guide/erste-schritte.md). Den Weg des Klangs von der Taste bis zum Ausgang erklärt die Seite [Signalfluss](../guide/signalfluss.md). Wörter erklärt das [Glossar](../guide/glossar.md), die Bedienung die Seite [Tasten und Maus](../guide/bedienung.md).

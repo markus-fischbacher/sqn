@@ -17,7 +17,7 @@ Diese Spec erfindet keine Produktentscheidungen. Wo `PLAN.md` etwas offen lässt
 | Der Patch wird von allen Ansichten als derselbe Graph gezeigt. Jede Änderung läuft als Befehl durch `Session` (Undo, Redo, Host-Gesten). | Einfach-Ansicht, Slot-Liste und Canvas dürfen nie verschiedene Wahrheiten haben. Ein Befehlsweg macht Rückgängig und MCP-Änderungen gleich. | 5–8 |
 | Begriffe wie in der Begriffstabelle in `PLAN.md`. Für die Rechenrate steht in der Oberfläche „Rechenrate: schnell/langsam“, nie „Takt“. | Takt ist der musikalische Takt; ein Wort darf nur eine Sache heißen. | 4 |
 | Anrede „Du“, Fehlermeldungen in der Reihenfolge Was, Wo, Was tun, ohne Vorwurf. | Stilregeln aus dem Review „Dokumentation und Texte“. | 4 |
-| Das Fenster zeichnet nur, wenn es sichtbar ist: 60 Bilder pro Sekunde bei Fokus, etwa 20 ohne Fokus, bei verdecktem oder minimiertem Fenster gar nicht, und der Audio-Thread liefert dann keine Anzeigedaten. | Zeichnen darf dem Klang keine Rechenzeit nehmen, besonders auf dem günstigen Notebook. | 7, 9 |
+| Das Fenster zeichnet nur, wenn es sichtbar ist: 60 Bilder pro Sekunde bei Fokus, etwa 20 ohne Fokus, bei verdecktem oder minimiertem Fenster gar nicht, und der Audio-Thread liefert dann keine Anzeigedaten. **Geändert (Maxx, 24.12.2026):** Kurven zeichnen nur so oft wie nötig, nicht fest 60 Bilder. | Zeichnen darf dem Klang keine Rechenzeit nehmen, besonders auf dem günstigen Notebook. | 7, 9 |
 | Alle Bedienelemente sind per Tab erreichbar, haben einen sichtbaren Fokusrahmen, Pfeiltasten ändern Regler. Screenreader sind kein Ziel von Version 1. | Maus-only schließt Menschen aus und erschwert das Testen. | 5, 9 |
 | Tooltips: ein Satz, höchstens etwa 80 Zeichen, Verb am Anfang, bei Reglern mit Einheit und Bereich. Alles, was ein Tooltip zeigt, ist auch per Tastatur lesbar. | Nicht jeder Host reicht Mausbewegungen zuverlässig durch. | 4, 5 |
 
@@ -25,7 +25,7 @@ Diese Spec erfindet keine Produktentscheidungen. Wo `PLAN.md` etwas offen lässt
 
 - **Einfach (Standard):** Preset-Auswahl, Macros, Klang-Regler, Effekte, Pegelanzeige, Rückgängig und Wiederholen. Keine Formeln, keine Slots. Beim leeren Start die Vorlagen-Auswahl (Abschnitt 3).
 - **Experte:** Slot-Liste, Formeleditor mit Kurve und Funktionspanel, Regler-Liste mit Macro-Verbindungen. Das Canvas (Abschnitt 6) ist eine Erweiterung dieser Ansicht, kein dritter Modus.
-- **Kopfzeile (immer da):** Name mit Zusatz „Formel-Synthesizer“, Preset-Menü, Rückgängig und Wiederholen, Ansichtswechsel, Theme-Auswahl, Master-Regler, Pegelanzeige mit Clip-Lampe, Einstellungen (Sprache), **Panik** (siehe unten). CPU-Anzeige, MIDI-Lampe und MCP-Anzeige sind laut Review vorgesehen, gehören aber zu späteren Phasen (MCP: Phase 4) und werden in Phase 2 nur als Platz in der Kopfzeile freigehalten.
+- **Kopfzeile (immer da):** Name mit Zusatz „Formel-Synthesizer“, Preset-Menü, Rückgängig und Wiederholen, Ansichtswechsel, Theme-Auswahl, Master-Regler, Pegelanzeige mit Clip-Lampe, Einstellungen (Sprache), **Panik** (siehe unten). CPU-Anzeige, MIDI-Lampe und MCP-Anzeige sind laut Review vorgesehen, gehören aber zu späteren Phasen (MCP: Phase 4) und werden in Phase 2 nur als Platz in der Kopfzeile freigehalten. **Geändert (Maxx, 24.12.2026):** CPU-Anzeige und MIDI-Lampe kommen im Plugin später.
 
 **Panik (neu, 21.12.2026; Anlass: Die Testperson trug als Amp `1` ein, losgelassene Noten fallen nie ab und stapeln sich).** Knopf „Panik“ (en „Panic“) in der Kopfzeile, in Plugin **und** App, in der normalen Kopfzeile mit Beschriftung, in der kompakten (unter 960×600) als Symbol (gefülltes Rechteck, mindestens 18 Punkte, Tooltip erklärt ihn). Er wirkt auf dem Audio-Thread ohne Sperre (ein atomarer Zähler, nie blockierend, keine Speicheranforderung): alle Stimmen blenden in 2 ms aus (wie CC 120), das Sustain-Pedal geht hoch, gehaltene Computer- und Bildschirmtasten der App werden losgelassen (damit nichts neu startet), und die Effekt-Schwänze (Chorus, Delay, Hall) blenden in etwa 30 ms linear aus und werden danach gelöscht. **Freigegeben (Maxx, 21.12.2026):** Panik löscht auch die Schwänze, anders als CC 120 (Effekte-Spec Abschnitt 5). **Grund:** Wer Panik drückt, will Ruhe; ein Hall, der noch 6 Sekunden nachklingt, wäre eine Überraschung. Ein Rest unter −80 dB (das 5-Hz-Filter der Ausgangsstufe, kein Hall) klingt noch einige 10 ms ab. Tastenkürzel **nur in der Standalone-App: Esc**, und nur wenn kein Textfeld den Fokus hat; im Plugin gibt es kein Kürzel (die Tasten gehören dem Host). Der Knopf nimmt keinen Tastaturfokus an (die Leertaste bleibt das Halten-Pedal der App).
 
@@ -92,7 +92,7 @@ Jeder Slot hat in der Kopfzeile einen Schalter „Legende“ (mindestens 18 Punk
 Die Zählzeit ist die Zeit seit Notenbeginn in Beats, nicht „Takt“. **Warum je Rolle:** Eine Kurve „der Formel“ gibt es nicht; ein Oszillator ist eine Periode, eine Hüllkurve läuft über Zeit.
 
 - **Griffe:** Eine Konstante, die als Regler im Pool liegt und sich einer Kurvenstelle zuordnen lässt, bekommt einen Griff. Ziehen bewegt den **Regler**, nicht den Text (Abschnitt 3, „Eine Wahrheit“). Während des Ziehens ist es eine Host-Geste. Griffgröße mindestens 12 logische Punkte Trefferfläche.
-- **Daten:** Aus dem Audio-Thread über eine lock-free Warteschlange, gezeichnet mit etwa 60 Bildern pro Sekunde (Abschnitt 1). Kein Griff verändert den Audio-Thread direkt.
+- **Daten:** Aus dem Audio-Thread über eine lock-free Warteschlange, gezeichnet mit etwa 60 Bildern pro Sekunde (Abschnitt 1). Kein Griff verändert den Audio-Thread direkt. **Geändert (Maxx, 24.12.2026):** nur so oft wie nötig, nicht fest 60.
 - **Beschriftung:** Slot, Rolle und Einheit stehen in der Kurve („S2 · y(t)“ wie im Mockup).
 - **Größe im Slot:** Formelfeld links, Kurve rechts, beide 120 Punkte hoch (vorher 84). Die Kurve ist die **halbe Zeilenbreite** (Zeile minus 16 Punkt Rand), mindestens 150, höchstens 460 Punkte (vorher zwei Fünftel, 150 bis 250); das Formelfeld bekommt den Rest abzüglich 6 Punkt Abstand. Lange Formeln brechen im Feld um und scrollen; Fehlermarkierung und Hover bleiben. Bei 800×500 schrumpft die Kurve mit der Zeile, die Zeile bleibt links von der Bildlaufleiste. **Entschieden (Maxx, 22.12.2026):** größere Kurve, schmaleres Formelfeld. **Warum:** Die Hüllkurven-Griffe lassen sich in einer größeren Kurve genauer setzen; die Formel ist meist kurz und braucht die Breite weniger. Ergebnis (Zeile 800×500 / 960×600 / 1400×900 gemessen im Test `slotBlockSizeTests`).
 
@@ -140,7 +140,7 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout, Knoten auf ein Kab
 | --- | --- |
 | Senkrecht ziehen | Wert ändern; der Wert steht beim Ziehen groß neben dem Regler |
 | Umschalt beim Ziehen | fein |
-| Doppelklick | Wert eintippen |
+| Doppelklick | ~~Wert eintippen~~ Standardwert; Werte tippt man ins Zahlenfeld (Maxx, 24.12.2026) |
 | Alt/Opt plus Klick | auf Standardwert zurück |
 | Mausrad | nur bei gedrückter Taste (Cmd/Strg) |
 | Pfeiltasten (mit Fokus) | Wert ändern |
@@ -270,6 +270,6 @@ Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.20
 4. **Knotenlage** wird im Patchformat 1.1 gespeichert.
 5. **Computer-Klaviatur in der App:** Reihe A–L weiß, W E T Z U schwarz, Y/X für die Oktave; die Tasten gehören nur der App.
 6. **Linienstil und Port-Form** je Signaltyp wie in Abschnitt 6 (durchgezogen/Kreis, gestrichelt/Raute, gepunktet/Quadrat).
-7. **Kopfzeile:** nur die CPU-Anzeige jetzt, MIDI-Lampe in der App, MCP-Anzeige erst in Phase 4.
+7. **Kopfzeile:** nur die CPU-Anzeige jetzt, MIDI-Lampe in der App, MCP-Anzeige erst in Phase 4. **Geändert (Maxx, 24.12.2026):** CPU-Anzeige und MIDI-Lampe kommen im Plugin später.
 8. **Funktionshilfe per Tastatur:** F1 versuchen, dazu das Symbol „?“ im Tooltip; kein eigenes Kürzel, bis der Live-Test es zeigt.
 9. **Zeiten der Formelübernahme:** 400 ms bis zur Übernahme, etwa 800 ms bis ein Fehler erscheint. Umgesetzt in Paket 4 (`src/plugin/SlotPanel.h`).

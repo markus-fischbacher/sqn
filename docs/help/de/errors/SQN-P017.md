@@ -13,7 +13,7 @@ Der Funktionsname ist markiert.
 
 ## Was tun
 
-Rufe die Funktion mit Klammern auf: `sin(tau * ph)`. Meintest du einen Eingang? Funktionsnamen sind für Eingänge nicht verfügbar.
+Rufe die Funktion mit Klammern auf: `sin(tau * ph)`. Meintest Du einen Eingang? Funktionsnamen sind für Eingänge nicht verfügbar.
 
 ## Beispiel
 

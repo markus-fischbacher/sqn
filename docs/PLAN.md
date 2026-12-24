@@ -69,7 +69,7 @@ Eine Formel liefert pro Moment eine Zahl, und die Rolle des Slots bestimmt, was 
 - **Geschwindigkeit:** Die Auswertung läuft blockweise und vektorisiert (SIMD) in einem eigenen kleinen Interpreter. Eine JIT-Lösung wie LLVM ist dafür zu schwer.
 - **Zwei Raten:** Osc und Shaper rechnen in Audio-Rate, alle anderen Rollen in Control-Rate. Das spart CPU und ergibt sich aus der Rolle.
 - **Stimmen:** Jede Note hat eigene Zeit und eigenen Zustand (Phase, Filter). Entschieden: Die Polyphonie ist einstellbar von 1 bis 32, Standard 16. Ist das Limit erreicht, blendet die älteste Stimme in 2 ms aus und die neue Note startet. Spielmodi sind Poly, Mono (jede Note startet neu) und Legato (die Tonhöhe gleitet per Glide ohne neuen Anschlag). Pitch-Bend ist bis ±24 Halbtöne einstellbar, Standard ±2. Unison-Stimmen zählen zum Limit, weil jede Stimme Rechenzeit kostet.
-- **Schutz:** Division durch null, NaN und Unendlich werden abgefangen. Am Ende der Kette sitzen ein DC-Filter und ein weicher Limiter.
+- **Schutz:** Division durch null, NaN und Unendlich werden abgefangen. Am Ende der Kette sitzen ein DC-Filter und ein weicher Limiter. Der Limiter ist als Schutz an; Du kannst ihn ausschalten, eine KI nicht *(Maxx, 24.12.2026: Es ist Dein Gehör und Dein Klang, aber keine Entscheidung der KI)*.
 - **Aliasing:** Steile Kurven und Verzerrung bekommen Oversampling.
 
 **Instrumenttypen sind Presets.** Ein Typ ist nur eine Slot-Belegung. Ein Kick besteht zum Beispiel aus einem Gauß-Slot als Pitch, einem Exponential-Slot als Amp und einem Sinus-Osc mit Shaper.
@@ -132,7 +132,7 @@ Der Final Boss aus der Vorlage passt in drei Slots: Slot 1 ist der Herzschlag, S
 
 - **Nur vorwärts:** Slot n darf nur Slots mit kleinerer Nummer nutzen. Das ist stabil und schnell und verhindert Endlosschleifen.
 - **Feedback später:** Rückkopplung mit einem Sample Verzögerung erzeugt chaotische, lebendige Klänge, braucht aber Sicherungen gegen Instabilität. Die Datenstruktur erlaubt Zyklen schon jetzt, nur die Prüfung verbietet sie in Version 1.
-- **Pegel:** Jeder Slot hat einen Gain-Regler, am Ende sitzt ein weicher Limiter.
+- **Pegel:** Jeder Slot hat einen Gain-Regler, am Ende sitzt ein weicher Limiter (an, von Dir abschaltbar).
 - **Reihenfolge der Berechnung:** Die Engine sortiert den Graphen einmal beim Patch-Wechsel und rechnet dann stur in dieser Reihenfolge.
 
 ## Morph-Baustein und XY-Pad
@@ -143,7 +143,7 @@ Morphing ist ein eigener Knoten im Patch, der beliebige Slots stufenlos überble
 
 1. **Ausgangs-Crossfade:** Beide Eingänge rechnen, das Ergebnis wird überblendet. Das funktioniert zwischen völlig verschiedenen Formeln (Herzschlag zu Sirene) und kostet doppelte Rechenzeit, solange der Regler nicht an einem Ende steht. Dort rechnet die Engine nur einen Eingang.
 2. **Parameter-Morph:** Bei gleichem Bausteintyp werden nur die Einstellungen weich verschoben, zum Beispiel ein breiter, weicher Herzschlag zu einem schmalen, harten. Das klingt am glattesten und kostet keine zusätzliche Rechenzeit.
-3. **Warp (Zusatz):** Zeitachse oder Kurvenform werden gestaucht, gedehnt oder verzerrt.
+3. **Warp (Zusatz):** Zeitachse oder Kurvenform werden gestaucht, gedehnt oder verzerrt. **Später** *(Maxx, 24.12.2026: Die beiden anderen Verfahren reichen zum Start, Warp ist nicht gebaut)*.
 
 **Steuerung**
 
@@ -165,7 +165,7 @@ Alle Parameter sind von Anfang an in der DAW automatisierbar. DAWs wollen die Pa
 - **Feste Parameter:** Gain pro Slot, Quantisierungsstärke pro Slot, Morph-Positionen, Tonart und Skala.
 - **Offen:** Reicht ein Pool von 64? Das messen wir an echten Patches. Die Größe ist eine Konstante und lässt sich anheben, solange alte Projekte ihre Zuordnung behalten.
 
-**Stabile Zuordnung** (für Zahlen, die an einem Regler hängen): Die Zuordnung von Konstante zu Pool-Regler hängt an einer festen Kennung der Konstante im Patch und nicht an ihrer Position im Text. Ändert sich die Formel, behalten unveränderte Konstanten ihren Regler und damit ihre Automation. Wird eine Konstante gelöscht, warnt das Plugin, bevor ihre Automation ins Leere läuft.
+**Stabile Zuordnung** (für Zahlen, die an einem Regler hängen): Die Zuordnung von Konstante zu Pool-Regler hängt an einer festen Kennung der Konstante im Patch und nicht an ihrer Position im Text. Ändert sich die Formel, behalten unveränderte Konstanten ihren Regler und damit ihre Automation. Verschwindet dabei ein Regler, meldet das Plugin es in dem Moment, in dem es passiert, nicht vorher *(Maxx, 24.12.2026: so ist es gebaut, und Rückgängig holt den Regler zurück)*.
 
 **Host-Verhalten:** DAWs lesen Parameternamen unterschiedlich oft, und manche zeigen eine Umbenennung zur Laufzeit erst nach dem Neuladen oder gar nicht. Das testen wir in Phase 0 in Ableton Live und am Ende der Phase zusätzlich in Logic Pro. **Ergebnis Live (19.12.2026):** Umbenennen zur Laufzeit klappt, die Automation überlebt Umbenennen und Neuladen. Als Rückfallebene zeigt die Plugin-Oberfläche die Namen, und die DAW kennt nur `k1` bis `k64`.
 
@@ -193,7 +193,7 @@ Die Oberfläche erscheint in zwei Stufen: zuerst eine schlichte Slot-Ansicht, da
 **Fenster**
 
 - HiDPI und frei skalierbar mit Zoomfunktion.
-- Die Anzeige liest Daten vom Audio-Thread über eine lock-free Warteschlange und zeichnet mit etwa 60 Bildern pro Sekunde.
+- Die Anzeige liest Daten vom Audio-Thread über eine lock-free Warteschlange und zeichnet nur so oft wie nötig *(Maxx, 24.12.2026, statt fest 60 Bildern pro Sekunde: spart Rechenzeit für den Klang)*.
 - Linke Spalte: Instrumenttypen und Bausteine-Bibliothek. Rechte Spalte: Formeleditor, Regler, XY-Pad. Unten: Slot-Übersicht und Macros.
 
 **Datenstruktur:** Der Patch wird von Anfang an als Graph gespeichert. Die einfache Stufe und das Canvas zeigen dieselben Daten.
@@ -234,7 +234,7 @@ Bausteine sind Dateien aus Formeltext und Metadaten und stehen nicht fest im Cod
 | Rhythmus-Mathe | Euklidische Rhythmen, Goldener Schnitt, Polyrhythmen | Gate und Patterns |
 | Fraktale und Reihen | Weierstraß-Funktion, additive Reihen (Sägezahn und Rechteck aus Sinus-Summen) | Raue Texturen, Obertonaufbau |
 
-**Offen:** Das genaue Dateiformat (Parameter, Rollen, Tooltip, Version) legen wir früh fest, weil Themes, Presets und der MCP-Server darauf aufbauen.
+Das Dateiformat ist festgelegt *(Maxx, 24.12.2026: erledigt)*: `SPEC-bausteine-v0.1.md` und `SPEC-patchformat-v1.0.md`.
 
 ## Würfel-Funktion
 
@@ -245,7 +245,9 @@ Der Würfel erzeugt neue Sounds nach Regeln und bleibt damit musikalisch. Er ist
 - **Sperren:** Einzelne Slots oder Regler bleiben beim Würfeln unangetastet.
 - **Seed:** Jeder Wurf hat eine Nummer, mit der er sich exakt wiederfinden und teilen lässt. *(Stand 23.12.2026: Die Nummer allein genügt nur bei „Neu würfeln“ ohne Sperren, sonst gibt man die Patch-Datei weiter, `SPEC-wuerfel-v0.1.md`, 2.3.)*
 - **Sicherheitsnetz:** Ein Wurf, der still, zu laut oder nur Rauschen ist, wird automatisch verworfen und neu gewürfelt. Dafür rendert die Engine den Wurf kurz im Hintergrund und misst Pegel und Spektrum.
-- **Verlauf:** Zurück und Vor wechseln durch die Würfe, ein Herz merkt gute Treffer.
+- **Verlauf:** Zurück und Vor wechseln durch die Würfe, ein Herz merkt gute Treffer. 
+
+**Stand der Typen** *(Maxx, 24.12.2026)*: Stab und FX sind nach Gehör abgenommen, Melody entfällt (die Würfe haben nicht überzeugt), Arp wird überarbeitet (klang nicht nach Arp, Töne unmusikalisch).
 
 ## MCP-Server
 
@@ -282,9 +284,9 @@ Die gesamte KI-Anbindung läuft über einen MCP-Server im Plugin, der nach der M
 Das Plugin muss in jeder DAW stabil laufen, auch bei kaputten Formeln, extremen Reglerwerten und eingehenden MCP-Befehlen. Diese Regeln gelten für alle Teile des Projekts.
 
 - **Audio-Thread:** Keine Speicherzuweisung, keine Locks, keine Dateizugriffe, keine Netzwerkaufrufe. Änderungen wechseln als fertig gebautes Objekt per atomarem Austausch hinein.
-- **Ausgang:** NaN, Unendlich und Division durch null werden abgefangen, ein DC-Filter und ein weicher Limiter schützen die Lautsprecher.
-- **Aliasing:** Oversampling bei steilen Kurven und Verzerrung, mit einstellbarer Qualität.
-- **CPU:** Control-Rate für langsame Rollen, vektorisierte Auswertung, Morph rechnet nur dann zwei Eingänge, wenn er nicht am Anschlag steht. Das Plugin zeigt seine CPU-Last an.
+- **Ausgang:** NaN, Unendlich und Division durch null werden abgefangen, ein DC-Filter und ein weicher Limiter schützen die Lautsprecher. Der Limiter ist an, Du kannst ihn ausschalten, eine KI nicht (Maxx, 24.12.2026).
+- **Aliasing:** Oversampling bei steilen Kurven und Verzerrung, mit **einer** Qualitätsstufe *(Maxx, 24.12.2026: Im Blindvergleich gab es keine verlässliche Vorliebe für die genauere Version)*.
+- **CPU:** Control-Rate für langsame Rollen, vektorisierte Auswertung, Morph rechnet nur dann zwei Eingänge, wenn er nicht am Anschlag steht. Eine Anzeige der CPU-Last im Plugin kommt später (Maxx, 24.12.2026: nicht nötig für die Beta).
 - **Tests:** Automatische Tests für den Formel-Parser, den Prüfer und die Patch-Befehle, Klangtests mit Messwerten (kein Rauschen, kein Clipping) und Lasttests mit vielen Stimmen.
 - **Plugin-Validierung:** Prüfung mit dem VST3-Validator und mindestens Ableton Live als Test-Host, bevor ein Release erscheint.
 - **Zustand speichern:** Patches und Parameterzuordnung werden versioniert gespeichert, damit ältere Projekte nach Updates weiter laden.
@@ -307,16 +309,16 @@ Dieser Abschnitt prüft den Plan aus Sicht eines Produzenten, der damit täglich
 **Muss in Version 1**
 
 - **Sofort Ton:** Beim Laden gibt es ein Init-Preset, das auf Tastendruck klingt. In der ersten Minute muss man laden, eine Taste drücken, ein Preset wählen und Regler drehen können, ohne etwas zu lesen.
-- **Echter Filter:** Tiefpass, Hochpass und Bandpass mit Cutoff und Resonanz (12 und 24 dB). Er bleibt bei schneller Modulation stabil, ohne Knacksen und ohne Aufschaukeln. Die Filter-Formel steuert die Cutoff-Frequenz.
+- **Echter Filter:** Tiefpass, Hochpass und Bandpass mit Cutoff und Resonanz (12 und 24 dB). Er bleibt bei schneller Modulation stabil, ohne Knacksen und ohne Aufschaukeln. Die Filter-Formel steuert die Cutoff-Frequenz. Ein Macro kann die Resonanz steuern (wird gerade gebaut, Maxx, 24.12.2026).
 - **Rauschquelle:** `noise()` mit weißem und rosa Rauschen, für Hi-Hats, Snares, Risers und Kick-Klick. Der Startwert pro Stimme ist festgelegt, damit Rauschen reproduzierbar bleibt.
 - **Unison, Verstimmung und Stereobreite:** Mehrere Stimmen pro Note mit Detune und Spread, für Supersaw, Reese-Bass und Pads. Tiefe Anteile bleiben in der Mitte, damit Bass-Presets mono-kompatibel sind.
 - **Mono, Legato und Glide:** 808-Slides und Bass-Linien brauchen einen monophonen Modus mit Portamento.
-- **Phase pro Note:** Ein Kick muss bei jedem Treffer gleich beginnen, sonst schwankt die Wucht. Darum beginnt jede Note standardmäßig an derselben Stelle. **Entschieden von Maxx am 24.12.2026** (ersetzt den Schalter „Phase zurücksetzen“ je Slot und das freie Laufen der Pads): ein Schalter je Patch, „Beginn der Schwingung: gleich / wechselnd“. Wechselnd kommt aus dem festen Zufallsgenerator und der Position im Song.
-- **Spielhilfen:** `vel`, Modulationsrad, Aftertouch, Pitch-Bend (Bereich einstellbar) und Sustain-Pedal sind Formel-Eingaben, damit sich der Synth spielen lässt.
+- **Phase pro Note:** Ein Kick muss bei jedem Treffer gleich beginnen, sonst schwankt die Wucht. Statt „Phase zurücksetzen“ je Slot gibt es je Patch den Schalter „Beginn der Schwingung: gleich / wechselnd“, standardmäßig gleich *(Maxx, 24.12.2026, nach Gehör: Bei Bass, Fläche und breiten Leads klang „wechselnd“ besser)*. Bestehende Klänge ändern sich nicht. Wechselnd kommt aus dem festen Zufallsgenerator und der Position im Song.
+- **Spielhilfen:** `vel`, Modulationsrad und Pitch-Bend (Bereich einstellbar) sind Formel-Eingaben, damit sich der Synth spielen lässt. Aftertouch kommt nach der Beta. Das Sustain-Pedal hält Töne, ist aber kein Formel-Eingang (Maxx, 24.12.2026: für Klänge nicht nötig).
 - **Tempo-Bezug:** `beat` treibt Pump-Effekte (Sidechain-Gefühl) und Gate-Muster. Sie bleiben zum Transport synchron, auch nach Loop-Sprüngen. Live meldet Taktart (3/4, 7/8, 6/8, Wechsel), Tempo-Wechsel, Sprung und Loop zuverlässig (Test 19.12.2026), bei stehendem Transport klingen Noten, und Tempo und Taktart sind vorhanden. Logic meldet die Taktart ebenfalls (Test 19.12.2026).
-- **Gleicher Pegel:** Alle Presets werden auf einen gemeinsamen Pegel normalisiert (Zielwert in Phase 1), sonst ist jedes Preset anders laut. Dazu kommt ein Master-Regler.
+- **Gleicher Pegel:** Alle Presets werden auf einen gemeinsamen Pegel normalisiert (−18 LUFS, ein Lautheitsmaß, das dem Ohr folgt; entschieden in Phase 1), sonst ist jedes Preset anders laut. Dazu kommt ein Master-Regler.
 - **Preset-Verwaltung:** Kategorien nach Instrumenttyp, Tags, Suche, Favoriten, Vor und Zurück, A/B-Vergleich, Initialisieren, Speichern unter. Der Preset-Name erscheint in der DAW.
-- **Latenz:** Das Plugin meldet jede Latenz korrekt an die DAW. Ziel ist null Latenz. Entsteht sie durch Oversampling, gibt es einen Modus ohne Latenz für Live-Spiel.
+- **Latenz:** Das Plugin meldet jede Latenz korrekt an die DAW. Die Latenz ist fest 0 (Oversampling mit minimaler Phase). Ein eigener Modus ohne Latenz entfällt mit den Qualitätsstufen (Maxx, 24.12.2026).
 - **Bedienung in der DAW:** Ableton zeigt im „Konfigurieren“-Modus und Logic in der Parameterliste die ersten Parameter. Deshalb stehen die 8 Macros und die wichtigsten Regler ganz oben in der Liste. Beim Tippen im Formeleditor dürfen keine Host-Tastenkürzel ausgelöst werden (die Leertaste startet sonst die Wiedergabe). Das testen wir in Live, am Ende der Phase auch in Logic. **Ergebnis Live (19.12.2026):** Live zeigt die 79 Parameter nicht von selbst. Jeder erscheint erst, wenn man ihn im Plugin-Fenster bewegt, während „Konfigurieren“ an ist. Reihenfolge und Namen stimmen. Deshalb müssen Macros, XY-Pad und die wichtigsten festen Regler in der eigenen Oberfläche bedienbar sein, und die Anleitung erklärt „Konfigurieren“.
 - **Fehlertoleranz:** Ein Tippfehler in der Formel lässt den letzten funktionierenden Klang weiterlaufen und zeigt am Slot eine klare Meldung.
 
@@ -347,7 +349,7 @@ Dieser Abschnitt hält zwei Entscheidungen fest: Sine Qua Non läuft zusätzlich
 - **Spielen ohne Keyboard:** Bildschirm-Klaviatur, und die Computertastatur lässt sich als Klaviatur nutzen.
 - **Eigenes Tempo:** Ohne DAW gibt es keinen Transport. Die App hat deshalb ein eigenes Tempo mit Start und Stopp und Tap-Tempo, damit `beat`, Pump-Effekte und Delay-Synchronisation funktionieren.
 - **MIDI-Learn:** Ohne DAW-Automation steuert man Macros und Regler mit einem MIDI-Controller. Ein Regler wird angeklickt, am Controller bewegt, und die Zuordnung ist gespeichert. Das hilft auch im Plugin und ist deshalb Teil von Version 1.
-- **Aufnahme:** Die App nimmt das Spiel als WAV (24 Bit) auf. Das ersetzt den Audio-Export per Drag-and-Drop vorerst.
+- **Aufnahme:** Die App nimmt das Spiel als WAV (24 Bit) auf; dabei bleibt es (Maxx, 24.12.2026: 24 Bit reicht). Das ersetzt den Audio-Export per Drag-and-Drop vorerst.
 - **Mac-Besonderheit:** Die App hat keinen Audio-Eingang und fragt deshalb nicht nach dem Mikrofon.
 - **MCP-Server:** Derselbe Server wie im Plugin. Die App ist ein eigener Prozess mit einer Instanz.
 - **Entwicklungswerkzeug:** Das Standalone-Ziel bauen wir schon in Phase 0. So lassen sich Prototyp und Messungen ohne DAW prüfen, was den Alltag der Entwicklung deutlich beschleunigt.
@@ -358,7 +360,7 @@ Dieser Abschnitt hält zwei Entscheidungen fest: Sine Qua Non läuft zusätzlich
 - **Reihenfolge:** Feste Kette nach der Stimmen-Mischung: Chorus, Delay, Hall, Limiter. Jeder Effekt hat Dry/Wet und einen Ein/Aus-Schalter, der im Aus-Zustand keine Rechenzeit kostet.
 - **Steuerung:** Die Effekt-Parameter sind feste, benannte Regler, in der DAW automatisierbar und mit Macros und MIDI-Learn steuerbar. Sie stehen in der Parameterliste **am Ende** (Änderung 21.12.2026: die Liste ist seit Phase 1 eingefroren, „direkt hinter den Macros“ würde die Automation alter Projekte verschieben; siehe `SPEC-effekte-v1.0.md`, Abschnitt 9).
 - **Ausklingen:** Hall- und Delay-Schwänze klingen nach dem Loslassen weiter und werden beim Presetwechsel nicht abgeschnitten, sondern überblendet. Das Plugin meldet der DAW die Schwanzlänge, damit ein Offline-Bounce den Hall nicht abschneidet.
-- **Rechenbudget:** Effekte zählen mit, besonders der Hall. Er bekommt eine Qualitätsstufe.
+- **Rechenbudget:** Effekte zählen mit, besonders der Hall. Er bekommt eine Qualitätsstufe (eine Einstellung des Halls, nicht die Klangqualität der Engine).
 - **Stabilität:** Die Rückkopplung des Delays bleibt unter 100 Prozent, damit nichts aufschaukelt. Modulationen im Chorus und im Hall nutzen feste Startwerte, damit der Offline-Render reproduzierbar bleibt.
 - **Zeitpunkt:** Die Effekte entstehen am Ende von Phase 2, bevor die Preset-Bank gebaut wird, damit die Presets sie nutzen können.
 
@@ -373,10 +375,9 @@ Dieser Abschnitt prüft den Plan aus Sicht der Klangqualität. Bei einem Synth, 
 **Aliasing und Oversampling**
 
 - **Problem:** Eine Formel wie Sägezahn oder Rechteck hat harte Sprünge, deren Obertöne über die halbe Samplerate hinausreichen und als falsche Töne zurückklappen. Bei beliebigen Formeln lässt sich das nicht gezielt glätten wie bei einem festen Oszillator. Deshalb genügt Oversampling nur für die nichtlinearen Teile der Kette nicht. Es gilt für jeden Slot, der Sprünge oder steile Kurven erzeugt.
-- **Regel:** Die Engine rechnet pro Slot mit einem Oversampling-Faktor (1, 2, 4 oder 8), den die Rolle und der Prüfer vorschlagen. Ein Sinus braucht keinen, ein Shaper mit tanh oder ein Sägezahn braucht mehr. Bei hohen Sampleraten sinkt der Faktor automatisch, bei 96 kHz meist auf die Hälfte.
-- **Qualitätsstufen:** Live (2-fach, ohne Latenz), Standard (4-fach) und Hoch (8-fach). Die Stufe ist wählbar. Die Latenz jeder Stufe wird der DAW gemeldet.
-- **Render-Qualität:** Eine Option, die beim Bounce automatisch auf Hoch schaltet, ist standardmäßig aus. Sonst klingt der Bounce anders als das Abspielen, und die Regel „Echtzeit gleich Offline“ aus der Teststrategie bräche. Bei eingeschalteter Option gilt die Regel für denselben Modus.
-- **Messung:** Aliasing wird mit einem Sinus-Sweep gemessen. Der Abstand der falschen Töne zum Nutzsignal muss größer als ein Grenzwert sein (Vorschlag: 60 dB in Stufe Standard). Der Grenzwert wird in Phase 1 mit Hörtests bestätigt.
+- **Regel:** Die Engine rechnet pro Slot mit einem Oversampling-Faktor (1, 2, 4 oder 8), den die Rolle und der Prüfer vorschlagen. Ein Sinus braucht keinen, ein Shaper mit tanh oder ein Sägezahn braucht mehr.
+- **Eine Qualitätsstufe:** Keine Stufen Live, Standard und Hoch und keine Option für höhere Qualität beim Bounce *(Maxx, 24.12.2026: Im Blindvergleich gab es keine verlässliche Vorliebe für die genauere Version; eine Stufe hält Abspielen und Bounce gleich)*.
+- **Messung:** Aliasing wird mit einem Sinus-Sweep gemessen. Der Abstand der falschen Töne zum Nutzsignal muss größer als ein Grenzwert sein (Vorschlag: 60 dB). Der Grenzwert wird in Phase 1 mit Hörtests bestätigt.
 
 **Phase und Tonhöhe**
 
@@ -389,7 +390,7 @@ Dieser Abschnitt prüft den Plan aus Sicht der Klangqualität. Bei einem Synth, 
 
 - **Mindest-Rampen:** Jede Stimme blendet am Ende kurz aus (Vorschlag: 2 ms), und beim Abwürgen alter Stimmen (Voice Stealing) läuft eine kürzere Rampe. Ein Schalter „Hard Attack“ nimmt die Anstiegsrampe weg, was Kicks mit hartem Einsatz brauchen.
 - **Notenstart im Block:** MIDI-Noten starten sample-genau innerhalb des Puffers und nicht am Blockanfang, sonst wackelt das Timing von Hi-Hats und Kicks.
-- **Gleichanteil:** Verzerrer mit unsymmetrischen Kurven erzeugen Gleichanteil. Jede Stimme bekommt hinter dem Shaper einen sehr tiefen Hochpass (Vorschlag: etwa 5 Hz, erster Ordnung), der Sub-Kicks nicht beschneidet. Innerhalb der Rückkopplung des Delays und des Halls sitzt ebenfalls einer.
+- **Gleichanteil:** Verzerrer mit unsymmetrischen Kurven erzeugen Gleichanteil. Ein sehr tiefer Hochpass (etwa 5 Hz, erster Ordnung), der Sub-Kicks nicht beschneidet, sitzt auf der Summe und nicht in jeder Stimme (Maxx, 24.12.2026: so ist es gebaut). Innerhalb der Rückkopplung des Delays und des Halls sitzt ebenfalls einer.
 
 **Filter**
 
@@ -404,9 +405,9 @@ Dieser Abschnitt prüft den Plan aus Sicht der Klangqualität. Bei einem Synth, 
 **Pegel und Reserve**
 
 - **Rechnung:** Float für Signale, Double für Phase und Zustände. Summe der Stimmen, Slot-Gains und Ringmodulation können den Pegel stark verändern, daher gibt es einen Gain-Ausgleich pro Slot und pro Anzahl Unison-Stimmen (Vorschlag: durch die Wurzel der Stimmenzahl).
-- **Sicherheits-Limiter:** Er fängt Unfälle ab und ist kein Lautmacher. Er arbeitet ohne Vorausschau (weicher Knick, Ceiling Vorschlag -1 dBFS), damit keine Latenz entsteht. Ein Limiter mit Vorausschau wäre eine spätere, abschaltbare Option.
+- **Sicherheits-Limiter:** Er fängt Unfälle ab und ist kein Lautmacher. Er arbeitet ohne Vorausschau (weicher Knick, Ceiling Vorschlag -1 dBFS), damit keine Latenz entsteht. Ein Limiter mit Vorausschau wäre eine spätere, abschaltbare Option. Er ist an; Du kannst ihn ausschalten, eine KI nicht (Maxx, 24.12.2026).
 - **Pegelanzeige:** Spitzenanzeige und eine Clip-Lampe in der Oberfläche, damit man sieht, wann der Limiter eingreift.
-- **Messprotokoll für die Preset-Normalisierung:** Eine feste Testnote (C3, Velocity 100, zwei Sekunden gehalten). Gemessen werden Spitzenpegel und Lautheit nach ITU-R BS.1770. Zielwerte stehen in Phase 1 fest (Vorschlag: Spitze bei -6 dBFS, Kicks und Percussion bis -3 dBFS).
+- **Messprotokoll für die Preset-Normalisierung:** Eine feste Testnote (C3, Velocity 100, zwei Sekunden gehalten). Gemessen werden Spitzenpegel und Lautheit nach ITU-R BS.1770. Zielwert ist die Lautheit −18 LUFS (entschieden in Phase 1, bestätigt Maxx, 24.12.2026; der frühere Vorschlag „Spitze bei −6 dBFS“ gilt nicht).
 
 **Stereo und Bass**
 
@@ -424,13 +425,13 @@ Dieser Abschnitt prüft den Plan aus Sicht der Klangqualität. Bei einem Synth, 
 
 - **Compiler-Einstellungen:** Für die Signalverarbeitung gelten kein Fast-Math und `-ffp-contract=off` (wo verfügbar), damit Apple Silicon und Windows nicht wegen verschmolzener Multiplikationen unterschiedlich rechnen. So bleibt die Toleranzregel aus der Teststrategie einhaltbar.
 - **Render-Werkzeug:** Ein Kommandozeilen-Programm rendert einen Patch mit denselben Engine-Quellen ohne Oberfläche. Es treibt die Referenz-, Mess- und Samplerate-Tests in der CI, und der spätere MCP-Messwerkzeug-Baustein nutzt dieselbe Analyse.
-- **Aufnahme in der Standalone-App:** WAV mit 32 Bit Fließkomma (ohne Dither) oder 24 Bit mit Dither als Auswahl.
+- **Aufnahme in der Standalone-App:** WAV mit 24 Bit *(Maxx, 24.12.2026: Das reicht; eine Auswahl mit 32 Bit Fließkomma gibt es nicht)*.
 
 **Preset-Checkliste für jedes Preset der Bank**
 
 - Pegel nach Messprotokoll, kein Gleichanteil, mono-kompatibel unter 150 Hz.
 - Keine Knackser beim schnellen Retriggern, saubere Velocity-Reaktion.
-- Der gesamte Tonumfang (von C-1 bis C8) ohne Aliasing und ohne Dumpfheit gehört, Pitch-Bend und Aftertouch ausprobiert.
+- Der gesamte Tonumfang (von C-1 bis C8) ohne Aliasing und ohne Dumpfheit gehört, Pitch-Bend ausprobiert (Aftertouch erst, wenn es gebaut ist).
 - Gleicher Klang bei 44,1 und 96 kHz.
 
 ## Bedienung für Einsteiger: Review aus Nutzersicht
@@ -448,14 +449,14 @@ Dieser Abschnitt prüft den Plan aus Sicht von jemandem, der Musik machen will u
 
 - **Start:** Das Plugin lädt ein Preset, das auf Tastendruck klingt, in angenehmer Lautstärke. Die Standalone-App wählt das Standard-Audiogerät selbst und zeigt, wenn MIDI oder Ton fehlen.
 - **Kurze Führung:** Beim ersten Start gibt es eine abbrechbare Tour mit vier bis fünf Schritten: Preset wählen, Macro drehen, Würfeln, Speichern. Sie lässt sich im Hilfemenü wiederholen.
-- **„Kein Ton?“-Hilfe:** Ein stiller Patch ist das häufigste Einsteigerproblem. Die Oberfläche zeigt eine MIDI-Lampe, eine Pegelanzeige und bei Stille eine Diagnose in einfachen Worten, zum Beispiel „Keine MIDI-Noten kommen an“ oder „Die Lautstärke-Formel liefert null“.
+- **„Kein Ton?“-Hilfe:** Ein stiller Patch ist das häufigste Einsteigerproblem. Die Oberfläche zeigt eine MIDI-Lampe, eine Pegelanzeige und bei Stille eine Diagnose in einfachen Worten, zum Beispiel „Keine MIDI-Noten kommen an“ oder „Die Lautstärke-Formel liefert null“. Die MIDI-Lampe gibt es zuerst nur in der App, im Plugin später (Maxx, 24.12.2026).
 - **„Zurück zum Original“:** Jedes Preset lässt sich mit einem Klick zurücksetzen, und ein Vergleichsschalter zeigt den Klang vor der Änderung. Nichts, was man ausprobiert, geht kaputt.
 
 **3. Sprache ohne Fachwörter**
 
-- Die Oberfläche nutzt Alltagswörter. Beispiele: „Klangqualität: Schnell, Ausgewogen, Beste“ statt Oversampling-Stufen, „Harter Einsatz“ statt Hard Attack, „Tonart“ und „Ton einrasten“ statt Quantisierer.
+- Die Oberfläche nutzt Alltagswörter. Beispiele: „Harter Einsatz“ statt Hard Attack, „Tonart“ und „Ton einrasten“ statt Quantisierer.
 - Jedes Element hat einen Tooltip mit einem Satz und einem Beispiel. Fachbegriffe erscheinen in der Experten-Ansicht, jeweils mit „Was ist das?“.
-- Das Mathe-Glossar aus diesem Plan wird in die Hilfe der App übernommen.
+- Ein Glossar und eine Übersicht der Tasten- und Mausbedienung stehen vor der Beta in der Hilfe der App, für Menschen ohne Vorwissen *(Maxx, 24.12.2026: Tester sollen nichts raten müssen)*.
 
 **4. Anhören statt Lesen**
 
@@ -483,7 +484,7 @@ Dieser Abschnitt prüft den Plan aus Sicht von jemandem, der Musik machen will u
 
 **8. Installation und Lizenz**
 
-- Ein Installer, der Plugin, Standalone-App und Presets zusammen einrichtet, auf dem Mac vorerst nur ad-hoc signiert und nicht notarisiert (kein bezahltes Apple-Developer-Konto, Entscheidung 19.12.2026), auf Windows unsigniert in der Beta. Nach der Installation findet die DAW das Plugin ohne weiteren Schritt.
+- Ein Installer, der Plugin, Standalone-App und Presets zusammen einrichtet, auf dem Mac vorerst nur ad-hoc signiert und nicht notarisiert (kein bezahltes Apple-Developer-Konto, Entscheidung 19.12.2026), auf Windows unsigniert in der Beta. Nach der Installation findet die DAW das Plugin ohne weiteren Schritt. **Für die Beta genügt ein ZIP, der Installer (`.pkg`) kommt in Phase 5** (Maxx, 24.12.2026).
 - **Lizenzschutz:** Der Synth sendet nichts an das Netz. Eine Online-Aktivierung ist damit ausgeschlossen. Möglich sind eine Offline-Lizenzdatei oder kein Kopierschutz. Das gehört zur offenen Frage „Preismodell und Vertrieb“.
 
 **9. Zugänglichkeit und Lesbarkeit**
@@ -615,7 +616,7 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 **6. Haftung und Produktsicherheit (EU)**
 
 - Die neue EU-Produkthaftungsrichtlinie 2024/2853 gilt für Produkte, die nach dem 9. Dezember 2026 in Verkehr gebracht werden, und zählt Software ausdrücklich als Produkt. Die Haftung ist verschuldensunabhängig. Haftungsausschlüsse in der EULA ändern daran voraussichtlich wenig. Das klärt ein Anwalt.
-- Praktische Folgen: Gehörschutz-Hinweis in der Hilfe (das Plugin kann sehr laute Signale erzeugen), der Sicherheits-Limiter bleibt Pflicht, und gespeicherte Projekte dürfen durch das Plugin nicht beschädigt werden (Qualitätsziel aus der Teststrategie).
+- Praktische Folgen: Gehörschutz-Hinweis in der Hilfe (das Plugin kann sehr laute Signale erzeugen), der Sicherheits-Limiter ist als Schutz an (von Dir abschaltbar, von einer KI nicht; Maxx, 24.12.2026), und gespeicherte Projekte dürfen durch das Plugin nicht beschädigt werden (Qualitätsziel aus der Teststrategie).
 - Der EU Cyber Resilience Act verlangt von Herstellern von Produkten mit digitalen Elementen Meldungen über aktiv ausgenutzte Schwachstellen seit dem 11. September 2026. Die Hauptpflichten gelten ab dem 11. Dezember 2027. Ob und in welcher Form ein lokales Audio-Plugin mit Netzwerk-Schnittstelle darunter fällt, ist zu klären. Rechne vorsorglich mit: Meldeweg für Schwachstellen (Kontaktadresse), Sicherheitsupdates über einen angegebenen Zeitraum, Stückliste und technischer Dokumentation. Der MCP-Server erhöht die Wahrscheinlichkeit, dass das Plugin betroffen ist.
 
 **7. Signierung und Plattformen**
@@ -637,7 +638,7 @@ Quellen: [JUCE-8-Lizenz im Forum](https://forum.juce.com/t/amendments-to-the-juc
 
 - **Bei jedem Push:** Bau auf macOS (Apple Silicon), Windows und Linux, dazu Modultests, Eigenschaftstests, `pluginval` und die Klang-Referenztests aus der Teststrategie. Vor jedem Push oder Pull-Request baust und testest du lokal, danach läuft die CI in GitHub.
 - **Nachts:** Längere Läufe wie Fuzzing und Messtests. Dauerläufe laufen nicht in der CI, sondern werden bei Bedarf gezielt lokal getestet.
-- **Bei einem Versions-Tag:** Der Release-Ablauf baut, signiert (vorerst ad-hoc, notarisiert erst mit Apple-Konto), erstellt die Installer und hängt sie an ein GitHub-Release. Das ist auch der Weg, die Beta zu verteilen.
+- **Bei einem Versions-Tag:** Der Release-Ablauf baut, signiert (vorerst ad-hoc, notarisiert erst mit Apple-Konto), erstellt das Paket (Beta: ZIP, ab Phase 5 Installer; Maxx, 24.12.2026) und hängt sie an ein GitHub-Release. Das ist auch der Weg, die Beta zu verteilen.
 - **Nur Apple Silicon:** Intel-Macs werden nicht unterstützt. Es gibt keinen Universal-Build und keinen Intel-Runner.
 - **Kostenkontrolle:** Mac-Minuten zählen bei privaten Repositories zehnfach. Sollte das Repository je privat werden, gilt die Kostenrechnung neu.
 
@@ -660,7 +661,7 @@ Quellen: [JUCE-8-Lizenz im Forum](https://forum.juce.com/t/amendments-to-the-juc
 
 **Fehlerberichte**
 
-- „Diagnose speichern“ erzeugt eine Datei, die Nutzer an ein GitHub-Issue anhängen können. Issue-Vorlagen fragen System, DAW, Version und Schritte ab.
+- „Diagnose speichern“ erzeugt eine Datei mit technischen Angaben. Du siehst sie Dir an und schickst sie selbst, zum Beispiel an ein GitHub-Issue; SQN sendet nichts. Kommt **vor der Beta** *(Maxx, 24.12.2026: Ohne sie fehlen bei Fehlerberichten die Angaben; noch nicht gebaut)*. Issue-Vorlagen fragen System, DAW, Version und Schritte ab.
 - Die Diagnose enthält keine Namen, Pfade oder anderen persönlichen Daten. Das prüft ein Test.
 
 **Repository-Grundausstattung in Phase 0:** Lizenzdatei, Liste der Drittanbieter-Lizenzen, `README`, `CONTRIBUTING`, `SECURITY.md`, Issue-Vorlagen, geschützter Hauptzweig mit Pflicht-Tests, Secret-Scanning, Dependabot und das erste CI-Gerüst für die drei Systeme.
@@ -763,7 +764,7 @@ Das Plugin erscheint als VST3 für Mac und Windows und zusätzlich als AU auf de
 | Schriften | Gebündelt, fünf Schriften unter OFL | Lizenztext beilegen, OFL-Status prüfen |
 | Mac | Code-Signing und Notarisierung | Apple-Entwicklerkonto (vorerst nicht vorhanden, Entscheidung 19.12.2026) |
 | Windows | Code-Signing | Zertifikat |
-| Installer | Je Plattform ein Installer | Auswahl der Werkzeuge |
+| Installer | Beta: ZIP; ab Phase 5 je Plattform ein Installer (Maxx, 24.12.2026) | Auswahl der Werkzeuge |
 | Datenschutz | Keine Netzwerkanfragen nach außen, MCP nur lokal | Datenschutzhinweis für den MCP-Schalter |
 
 ## Phasen und Meilensteine
@@ -782,7 +783,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 | --- | --- | --- |
 | Patch-Canvas ist sehr aufwändig | Verzögert die erste nutzbare Version | Einfache Slot-Ansicht zuerst, Canvas in Etappen, Graph-Datenstruktur von Anfang an |
 | Formel-Engine zu langsam | Knackser, hohe CPU-Last | Bytecode mit SIMD, Control-Rate, frühe Benchmarks mit vielen Stimmen |
-| Aliasing und Oversampling kosten CPU | Klangqualität gegen Last | Einstellbare Qualitätsstufen, Oversampling nur dort, wo nötig |
+| Aliasing und Oversampling kosten CPU | Klangqualität gegen Last | Oversampling nur dort, wo nötig, eine Qualitätsstufe (Maxx, 24.12.2026) |
 | 64 Pool-Regler reichen nicht | Konstanten ohne Automation | An echten Patches messen, Pool-Größe anhebbar |
 | Würfel liefert unbrauchbare Sounds | Frust statt Inspiration | Regeln pro Instrumenttyp, Sicherheitsnetz, Seed und Verlauf |
 | MCP-Bibliothek oder Client-Kompatibilität fehlt | Mehr Eigenbau | Zu Beginn prüfen, HTTP-Schicht auf JSON-RPC selbst bauen, Brücke für stdio-Clients |
@@ -807,12 +808,11 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 
 **Offene Punkte**
 
-- Dateiformat für Bausteine und Presets (Parameter, Rollen, Tooltip, Version)
-- Standard-Oversampling und ob 32 Stimmen auf beiden Rechnern laufen
+- Ob 32 Stimmen auf beiden Rechnern laufen (Standard-Oversampling ist entschieden: 4-fach, eine Qualitätsstufe)
 - Größe des Parameter-Pools
 - Name und Marke: Sine Qua Non ist gewählt, offen bleiben Markenregister, Domains und Plugin-Datenbanken
 - Preismodell und Vertrieb
-- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3)
+- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3; **Stand 25.12.2026:** Alle 30 sind nach Gehör abgenommen, für die Beta fehlt nichts, der Umzug aus `presets/draft` in die feste Bank steht noch aus)
 
 ## Technisches Review: Entscheidungen
 
@@ -849,10 +849,10 @@ Das Review hat Lücken geschlossen (Formelsprache, Threading, Notenverlauf, Dete
 
 **Entschieden im Sound-Review (alle Empfehlungen übernommen**)
 
-- **Qualitätsstufen:** Live, Standard und Hoch, mit Latenz-Meldung. Empfehlung ja.
-- **Render-Qualität:** Option, standardmäßig aus, damit Bounce gleich Abspielen bleibt. Empfehlung ja.
+- ~~**Qualitätsstufen:** Live, Standard und Hoch.~~ Ersetzt: eine Qualitätsstufe (Maxx, 24.12.2026, nach Blindvergleich).
+- ~~**Render-Qualität:** Option beim Bounce.~~ Entfällt mit den Qualitätsstufen (Maxx, 24.12.2026).
 - **Mono-Bass unter 120 Hz** für Unison, Chorus und Hall. Empfehlung ja.
-- **Pegelziele:** Spitze -6 dBFS, Kicks und Percussion bis -3 dBFS, Limiter-Ceiling -1 dBFS ohne Vorausschau. Empfehlung ja, endgültig in Phase 1.
+- **Pegelziele:** −18 LUFS, Limiter-Ceiling -1 dBFS ohne Vorausschau. Der frühere Vorschlag (Spitze −6 dBFS, Kicks −3 dBFS) ist ersetzt (Phase 1, bestätigt Maxx, 24.12.2026).
 - **Hall als eigene Entwicklung** statt des JUCE-Standardhalls. Empfehlung ja, mit dem Standardhall nur im Prototyp.
 
 **Entschieden im Einsteiger-Review (alle Empfehlungen übernommen, das Lizenzmodell folgt mit dem Preismodell**)
@@ -909,7 +909,7 @@ Die mathematische Grundidee trägt: Alle zehn Vorlagen-Formeln lassen sich mit d
 
 **Korrekturen an bestehenden Plan-Stellen**
 
-- **Morph-Crossfade:** Der Plan verlangt Equal-Power und zugleich einen Phasenabgleich. Das passt nicht zusammen. Nach dem Abgleich sind beide Signale ähnlich, und Equal-Power hebt sie in der Mitte um bis zu 3 dB an. Korrektur: Bei gleichem Baustein-Typ nach Phasenabgleich wird linear überblendet, bei verschiedenen Formeln mit Equal-Power. Der Nutzer kann umschalten.
+- **Morph-Crossfade:** Der Plan verlangt Equal-Power und zugleich einen Phasenabgleich. Das passt nicht zusammen. Nach dem Abgleich sind beide Signale ähnlich, und Equal-Power hebt sie in der Mitte um bis zu 3 dB an. Korrektur: Bei gleichem Baustein-Typ nach Phasenabgleich wird linear überblendet, bei verschiedenen Formeln mit Equal-Power. Das Umschalten durch den Nutzer kommt später (Maxx, 24.12.2026: noch nicht gebaut).
 - **Pegel bei Unison:** Die Korrektur 1/√N gilt nur für zufällige Startphasen. Bei Phase-Reset (Kicks, Percussion) addieren sich die Stimmen gleichphasig. Dort gilt 1/N, der Limiter bleibt nur das Sicherheitsnetz.
 - **Quantisierer:** Er rechnet in Halbtönen, nicht in Hz, und Glide ist eine exponentielle Annäherung in Halbtönen. Ein kleiner Totbereich (etwa 0,1 Halbton) verhindert Flattern, wenn eine Kurve genau zwischen zwei Skalentönen liegt. Die Stärke s wirkt als y = x + s·(q(x) − x). Die Skalenperiode ist ein Parameter (12 Halbtöne, später andere Stimmungen).
 - **Chaos-Bausteine:** Lorenz und logistische Abbildung rechnen nur mit +, −, × in doppelter Genauigkeit und ohne Bibliotheksfunktionen. Nur so liefern sie auf jedem System dieselbe Folge. Lorenz läuft mit festem Zeitschritt (Runge-Kutta 4), die Geschwindigkeit ändert nur, wie oft pro Sekunde gerechnet wird, und das Ergebnis wird interpoliert. Die Ausgabe wird mit festen Konstanten auf −1 bis 1 gebracht (x etwa ±20, z etwa 0 bis 50). Bei der logistischen Abbildung ist r auf 3,57 bis 4 begrenzt, und der Wert bleibt zwischen 1e-6 und 1 − 1e-6, sonst bleibt er an 0 oder 1 hängen oder fällt in einen kurzen Zyklus.
@@ -951,7 +951,7 @@ Sortiert nach Rolle. „Muss“ gehört in Phase 1, „Soll“ in das Science-Pa
 - **Unabhängige Referenz:** Jede eingebaute Funktion wird in Python mit hoher Genauigkeit (mpmath) nachgebaut. Der Test vergleicht die C++-Funktion damit. Das ist dein Sicherheitsnetz, weil du die Mathematik nicht selbst nachrechnest.
 - **Geschlossene Phase:** Sie wird gegen eine numerische Integration geprüft. Nach 10 Sekunden darf die Abweichung unter 1e-6 Umdrehungen liegen.
 - **Chaos:** Die ersten 10.000 Werte von Lorenz und logistischer Abbildung sind auf Mac und Windows bitgleich.
-- **Aliasing:** Gemessen und entschieden am 19.12.2026: Standard ist 4-faches Oversampling mit ADAA. Ein 5-kHz-Sinus durch tanh erreicht damit bei k = 27 (Extremfall) −57 dB Alias-Anteile gegenüber dem Grundton und verfehlt das Ziel von −60 dB knapp, bei k = 10 −80 dB. Die Qualitätsoption mit 8-fachem Oversampling erreicht bei k = 27 −80 dB. Das Ziel von −60 dB gilt also für die Qualitätsoption, der Standard nimmt im Extremfall −57 dB in Kauf.
+- **Aliasing:** Gemessen und entschieden am 19.12.2026: Standard ist 4-faches Oversampling mit ADAA. Ein 5-kHz-Sinus durch tanh erreicht damit bei k = 27 (Extremfall) −57 dB Alias-Anteile gegenüber dem Grundton und verfehlt das Ziel von −60 dB knapp, bei k = 10 −80 dB. 8-faches Oversampling erreicht bei k = 27 −80 dB. Eine wählbare Qualitätsstufe dafür gibt es nicht (Maxx, 24.12.2026), SQN nimmt im Extremfall −57 dB in Kauf.
 - **Bandbreiten-Prüfung:** Ein Testfall mit dem 1/x-Sinus auf einem Control-Rate-Slot muss die Warnung auslösen.
 
 **Entschieden:** Die vier Empfehlungen aus diesem Review sind übernommen.
@@ -972,14 +972,14 @@ Der Host-Experte hat den Plan gegen das übliche Verhalten von Ableton Live, Log
 | Kennungen | Ändert sich später die VST3-Klassen-ID, der AU-Code oder eine Parameter-ID, finden Hosts alte Projekte nicht mehr oder die Automation läuft ins Leere. | Alle Kennungen werden vor der ersten Beta festgelegt und nie geändert. Parameter-IDs sind feste Texte (k1 bis k64, m1 bis m8, usw.) mit Versionshinweis, werden nie umsortiert und nie wiederverwendet. |
 | Zustand laden | Hosts rufen das Laden des Zustands zu beliebiger Zeit auf, auch vor dem ersten Audioblock und beim Wechsel von Presets. Kompiliert das Plugin die Formeln erst im Hintergrund, rendert ein Offline-Bounce direkt nach dem Laden Stille. | Beim Laden werden die Formeln synchron kompiliert (Patches sind klein), bevor der erste Block gerechnet wird. Das Laden nutzt denselben atomaren Wechsel wie jede Patch-Änderung. Das Plugin meldet mindestens ein Programm, weil manche Hosts bei null Programmen Probleme machen. |
 | Transport steht | Steht der Host-Transport, bleibt die Songposition stehen. Spielst du dann Noten, wäre beat eingefroren und alle Pump- und Rhythmus-Formeln klängen starr. | Bei stehendem Transport läuft ein interner Beat-Zähler mit dem letzten bekannten Tempo (sonst 120 BPM) weiter. Beim Start des Transports rastet er auf die Host-Position ein. Die Standalone-App nutzt denselben Beat-Zähler. Live-Test (19.12.2026): Noten klingen bei stehendem Transport, Tempo und Taktart sind vorhanden. Live und Logic melden „Aufnahme läuft“ nie an das Plugin (immer aus), also darf SQN sich darauf nicht verlassen. |
-| Latenz | Oversampling mit linearer Phase erzeugt Latenz. Ändert sich die gemeldete Latenz zur Laufzeit, unterbrechen manche Hosts das Audio. Ein Limiter mit Vorausschau meldet ebenfalls Latenz. | Der Synth meldet Latenz 0: Oversampling mit minimaler Phase, Limiter ohne Vorausschau oder mit fester, einmal gemeldeter Latenz. Die Qualitätsstufe ändert die Latenz nie. |
+| Latenz | Oversampling mit linearer Phase erzeugt Latenz. Ändert sich die gemeldete Latenz zur Laufzeit, unterbrechen manche Hosts das Audio. Ein Limiter mit Vorausschau meldet ebenfalls Latenz. | Der Synth meldet Latenz 0: Oversampling mit minimaler Phase, Limiter ohne Vorausschau oder mit fester, einmal gemeldeter Latenz. Es gibt nur eine Qualitätsstufe (Maxx, 24.12.2026). |
 | Scan und MCP-Server | Hosts erzeugen beim Scannen Instanzen, ohne sie je zu benutzen. Würde dabei der MCP-Server starten, öffnet jeder Scan einen Port. Manche Hosts (zum Beispiel Bitwig) lassen Plugins in eigenen Prozessen laufen, dann gäbe es mehrere Server. | Der Server startet nur, wenn der MCP-Schalter an ist (Standard: aus), und nicht in der Konstruktor-Phase. Der Port wird dynamisch vergeben und in der Instanzliste eingetragen, mit Sperrdatei gegen Doppelbelegung. *(Stand 23.12.2026, Maxx, O6: fester Wunschport 47800, bei Belegung der nächste freie.)* Der Start des Plugins bleibt schnell, ohne schwere statische Initialisierung. |
 | Parameterliste | Die Zahl der Parameter ist hoch (64 Pool-Regler, 8 Macros, XY, feste Regler, Effekte). Hosts zeigen lange Listen unterschiedlich, und manche haben Grenzen oder kürzen Namen. | Reihenfolge nach Wichtigkeit: Macros, XY-Pad, Effekte, feste Regler, dann der Pool. Parameternamen kurz und mit eindeutigem Anfang. Live (während der Phase) und Logic (am Ende der Phase) werden in Phase 0 mit der vollen Liste getestet. **Ergebnis Live (19.12.2026, 79 Parameter):** Reihenfolge, Namen, Umbenennen zur Laufzeit und Automation (auch nach Umbenennen und Neuladen) funktionieren. Aber Live zeigt die Parameter nicht automatisch: Jeder erscheint im Gerätefeld und in der Automations-Auswahl erst, nachdem er im Plugin-Fenster bei eingeschaltetem „Konfigurieren“ bewegt wurde. Die wichtigsten Regler müssen darum in SQNs eigenem Fenster bedienbar sein, und die Anleitung erklärt „Konfigurieren“. Ob weniger gemeldete Parameter daran etwas ändern, ist nicht gemessen. |
 | Änderungen als Gesten | Ändert die Oberfläche, der Würfel oder ein MCP-Befehl einen Regler, muss der Host das als Geste erfahren, sonst nimmt Live keine Automation auf. Würfelt der Würfel 64 Regler auf einmal, entstehen sonst 64 Automationsereignisse. | Jede Änderung von innen läuft mit Beginn und Ende einer Geste. Der Würfel und MCP-Befehle schreiben nur dann Automation, wenn der Host sie aufnimmt. Das Dauer-Melden an den Host ist auf wenige Aufrufe pro Sekunde begrenzt. |
 | Schwanz und Leerlauf | Die Länge des Ausklangs hängt von Hall, Delay-Rückkopplung und der Amp-Formel ab, und die ist beliebig. Meldet das Plugin zu wenig, schneidet ein Bounce den Schwanz ab. Meldet es zu viel, rechnet es endlos. | Die Schwanzlänge wird aus den aktuellen Effekt-Einstellungen berechnet (bis der Pegel unter minus 80 dB fällt), mit einer Obergrenze von zehn Sekunden. Ohne Stimmen und ohne Schwanz rechnet das Plugin nichts und meldet Stille, damit die CPU-Anzeige im Leerlauf bei null liegt. |
 | Offline-Bounce | Beim Bounce rechnet der Host schneller als in Echtzeit und mit anderen Blockgrößen. Eine „bessere Qualität“ nur im Bounce widerspricht der Regel, dass Echtzeit und Offline gleich klingen. | Keine eigene Offline-Qualität. Blockgrößen von 1 Sample bis über 8192 Samples und Blöcke mit null Samples werden vertragen. Der Samplerate-Wechsel nach dem Start baut alles außerhalb des Audio-Threads neu auf. |
 | Tastatur und Formeleingabe | Live und Logic fangen Tasten für eigene Zwecke ab (Leertaste, Buchstaben als Klaviatur, Befehle). Auf der deutschen Tastatur ist ^ eine Tottaste, und eckige und geschweifte Klammern brauchen AltGr, das Hosts als Strg+Alt behandeln können. | Die Formelsprache braucht nur Zeichen ohne Sondertasten: Potenz gibt es als pow(x, y) und als ^, Klammern sind nur runde. Zahlen haben immer einen Punkt, unabhängig von der Spracheinstellung. Kopieren, Einfügen und Rückgängig gibt es zusätzlich im Rechtsklick-Menü, falls der Host die Tasten abfängt. Phase 0 testet das Tippen einer langen Formel in Live, am Ende der Phase auch in Logic. **Ergebnis Live (19.12.2026):** Eine lange Formel mit `^ ( ) .` auf der deutschen Tastatur kommt richtig an, auch mit eingeschalteter Computer-Tastatur-Klaviatur von Live. Leertaste und Buchstaben werden nicht abgefangen, Rechtsklick-Menü und Cmd+C/V/Z/A funktionieren. |
-| Fenster und Zeichnen | Hosts öffnen und schließen das Fenster oft, Windows-Hosts haben pro Monitor eine andere Skalierung, und OpenGL-Zeichnen kollidiert in manchen Hosts mit mehreren Fenstern. Das billige Windows-Notebook rechnet vermutlich ohne Grafikbeschleunigung. | Der Prozessor arbeitet vollständig ohne Fenster, der Zustand der Oberfläche liegt im Prozessor. Kein OpenGL im Plugin, zuerst wird mit dem Software-Zeichner gemessen (die Render-Probe aus „Qualität“). Die Fenstergröße ist frei, mit festem Seitenverhältnis, und wird im Zustand gespeichert. Render-Probe M3 Pro (19.12.2026): Auf dem Mac hält der Standardzeichner (CoreGraphics) 60 Bilder pro Sekunde, JUCEs Software-Zeichner bei großem Fenster mit 150 und 200 Prozent nicht. Für das Windows-Notebook muss das noch gemessen werden. |
+| Fenster und Zeichnen | Hosts öffnen und schließen das Fenster oft, Windows-Hosts haben pro Monitor eine andere Skalierung, und OpenGL-Zeichnen kollidiert in manchen Hosts mit mehreren Fenstern. Das billige Windows-Notebook rechnet vermutlich ohne Grafikbeschleunigung. | Der Prozessor arbeitet vollständig ohne Fenster, der Zustand der Oberfläche liegt im Prozessor. Kein OpenGL im Plugin, zuerst wird mit dem Software-Zeichner gemessen (die Render-Probe aus „Qualität“). Die Fenstergröße und das Seitenverhältnis sind frei; die Größe gilt für alle Instanzen gemeinsam (Maxx, 24.12.2026: so ist es gebaut). Render-Probe M3 Pro (19.12.2026): Auf dem Mac hält der Standardzeichner (CoreGraphics) 60 Bilder pro Sekunde, JUCEs Software-Zeichner bei großem Fenster mit 150 und 200 Prozent nicht. Für das Windows-Notebook muss das noch gemessen werden. |
 | MIDI | VST3 und AU transportieren Controller unterschiedlich. Hosts schicken Alle-Noten-aus und Controller-Reset, und einige setzen den Pitch-Bend-Bereich per RPN. | Pitch-Bend, Modrad, Sustain (CC 64), Alle-Noten-aus (CC 123) und Controller-Reset (CC 121) werden in jedem Host getestet. Der RPN für den Bend-Bereich wird angenommen und setzt die Plugin-Einstellung. MPE bleibt später. |
 | Mac-Architekturen | Der Mac-Build ist nur für Apple Silicon (arm64). Intel-Macs werden nicht unterstützt. | Nur arm64, kein Universal Binary. Das Plugin lädt nur in nativen Apple-Silicon-Hosts, Live und Logic laufen dort nativ. Die Voraussetzung steht in den Systemanforderungen und im Schnellstart. |
 | VST3 oder AU | Auf dem Mac erscheint das Plugin doppelt. Ein mit VST3 gespeichertes Projekt lädt nicht über AU. | Beide Formate speichern denselben Zustand. Empfehlung im Schnellstart: Live nutzt VST3, Logic nutzt AU, und man wechselt im Projekt nicht. |
@@ -1023,21 +1023,21 @@ Der UI/UX-Designer hat die Abschnitte zu Canvas, Formeleditor, Themes, Macros un
 | Kurve je Rolle | Eine Kurve „der Formel“ gibt es nicht: Ein Oszillator ist eine Wellenform über eine Periode, eine Amp-Hüllkurve läuft über Zählzeiten, ein Gate besteht aus Pulsen. | Die Anzeige wechselt mit der Rolle. Osc zeigt eine Periode, Pitch und Amp zeigen Verlauf über Zählzeiten, Gate zeigt Pulse, Note-Index zeigt Stufen. Achsen tragen Einheiten aus der Tabelle „Einheiten je Rolle“ (Halbtöne, linear, Umdrehungen). |
 | Farbe allein reicht nicht | Die drei Signalfarben und Leuchteffekte sehen gut aus, aber Text auf leuchtendem Grund ist schlecht lesbar, und rund jeder zwölfte Mann hat eine Rot-Grün-Schwäche. | Signaltypen unterscheiden sich zusätzlich durch Linienstil (durchgezogen, gestrichelt, gepunktet) und Port-Form. Text braucht ein Kontrastverhältnis von mindestens 4,5 zu 1, Anzeigen und Griffe mindestens 3 zu 1. Der Theme-Prüfer meldet Verstöße, auch bei Custom Themes. |
 | Navigation im Canvas | Viele Anwender spielen am Laptop mit dem Trackpad, und Mausrad, Mittelklick und Rechtsklick fehlen oder sind unbequem. | Zwei-Finger-Scrollen verschiebt, Zusammenziehen oder Strg/Cmd plus Rad zoomt, Leertaste plus Ziehen verschiebt. Ein Knopf „Alles zeigen“ und ein Knopf „Auf Auswahl zoomen“ stehen in der Kopfzeile. Kein Vorgang verlangt die mittlere Maustaste. |
-| Regler-Bedienung | Ohne feste Regeln bedient jeder Regler anders. | Senkrecht ziehen ändert den Wert, Umschalt macht es fein, Doppelklick tippt einen Wert, Alt oder Opt plus Klick setzt zurück. Der Wert steht beim Ziehen groß neben dem Regler. Das Mausrad wirkt nur bei gedrückter Taste, damit Scrollen in Panels keine Regler verstellt. |
+| Regler-Bedienung | Ohne feste Regeln bedient jeder Regler anders. | Senkrecht ziehen ändert den Wert, Umschalt schaltet den Fein-Modus ein, Doppelklick setzt auf den Standardwert zurück, ebenso Alt oder Opt plus Klick; einen Wert tippt man ins Zahlenfeld (Maxx, 24.12.2026: Doppelklick bleibt Zurücksetzen). Der Wert steht beim Ziehen groß neben dem Regler. Das Mausrad wirkt nur bei gedrückter Taste, damit Scrollen in Panels keine Regler verstellt. |
 | Warnungen und Rechenrate | Die Mathe-Regeln erzeugen Hinweise („Formel liefert ungültige Werte“, Slot wird auf schnelle Rechenrate gehoben). Ohne Platz in der Oberfläche bleiben sie unsichtbar. | Jeder Slot hat eine kleine Statusanzeige: grün (in Ordnung), gelb (Warnung, Klang läuft), rot (Fehler, letzter Klang läuft weiter). Ein Klick zeigt die Meldung in einfachen Worten. Die Rechenrate des Slots (langsam oder schnell) steht im Experten-Kopf, mit dem Grund, wenn sie angehoben wurde. |
 | Änderungen durch die KI | Der MCP-Server ändert Patches, während du zusiehst oder gerade nicht. Unsichtbare Änderungen sind unheimlich und lassen sich schwer zurücknehmen. | Geänderte Knoten und Regler leuchten kurz auf. Ein Aktivitätsprotokoll listet die Befehle. Jede MCP-Anfrage ist ein eigener Schritt im Rückgängig-Verlauf, mit der Beschriftung „Von MCP“. Bei ausgeschaltetem MCP-Schalter zeigt die Kopfzeile nichts, bei eingeschaltetem eine kleine Anzeige. |
 | Würfel | Der Plan nennt die Funktion, aber nicht, was zufällig wird und wie man einen guten Wurf behält. | Schloss-Symbole pro Slot und pro Regler (gesperrt bleibt, wie es ist), ein Stärke-Regler von „ähnlich“ bis „wild“, und ein Verlauf mit Zurück und Vor, damit der vorige Wurf nie verloren geht. Würfelt man nur, wenn man klickt, nie beim Laden. |
 | Leerer Start | Ein leeres Canvas ist für Einsteiger eine Wand. Ein stummer Standard-Patch lässt vermuten, dass das Plugin kaputt ist. | Neue Patches beginnen mit einer Vorlagen-Auswahl: die zehn Vorlagen-Formeln, einige Instrumenttypen und „Leer“. Jede Vorlage klingt sofort. Das Plugin öffnet nie mit einem stummen Patch. |
 | Funktionshilfe im Editor | Wer die Funktionsnamen nicht kennt, tippt ins Leere. Der Plan nennt Vorschläge beim Tippen, aber keine Funktionsliste. | Ein Panel „Funktionen“ mit Suche, sortiert nach Rolle und Kategorie. Ein Klick fügt an der Schreibmarke ein. Hovern zeigt Signatur, Einheit und ein Beispiel. Der Vorschlag beim Tippen zeigt dieselbe Zeile. |
 | Rückgängig im Host | Die Tasten für Rückgängig gehören im Fokus oft dem Host, nicht dem Plugin. Ein Strg-Z kann das falsche Ding zurücknehmen. | Rückgängig und Wiederholen stehen als Knöpfe in der Kopfzeile. Die Tasten gelten nur im Plugin-Fenster mit Fokus. Das Plugin sagt in der Hilfe, dass der Verlauf pro Plugin-Instanz gilt und nicht der des Hosts ist. |
-| Zeichnen im Hintergrund | Ein Fenster, das verdeckt ist oder nicht den Fokus hat, soll keine 60 Bilder pro Sekunde zeichnen. Das kostet auf dem günstigen Notebook Rechenzeit für den Klang. | Das Fenster zeichnet nur, wenn es sichtbar ist, mit 60 Bildern bei Fokus und etwa 20 ohne. Bei verdecktem oder minimiertem Fenster ruht die Anzeige, und der Audio-Thread liefert keine Anzeigedaten. |
+| Zeichnen im Hintergrund | Ein Fenster, das verdeckt ist oder nicht den Fokus hat, soll nicht unnötig zeichnen. Das kostet auf dem günstigen Notebook Rechenzeit für den Klang. | Das Fenster zeichnet nur, wenn es sichtbar ist, und Kurven nur so oft wie nötig (Maxx, 24.12.2026, statt fester 60 und 20 Bilder pro Sekunde). Bei verdecktem oder minimiertem Fenster ruht die Anzeige, und der Audio-Thread liefert keine Anzeigedaten. |
 | Tastatur und Hilfen | Reglerbedienung nur mit der Maus schließt Menschen aus und erschwert das Testen. | Tab-Reihenfolge und sichtbarer Fokusrahmen sind Pflicht, Pfeiltasten ändern Regler. Die Barrierefreiheits-Schnittstelle von JUCE wird früh geprüft. Screenreader-Unterstützung ist kein Ziel von Version 1 und wird als offen vermerkt. |
 
 ### Ansichten im Überblick
 
 - **Einfach (Standard):** Preset-Browser mit Suche und Pfeilen, acht benannte Macros, XY-Pad, Würfel mit Sperren, Effekte, Klanganzeige, Rückgängig und Wiederholen. Keine Formeln, keine Slots.
-- **Experte:** Slot-Liste mit Statusanzeigen, Formeleditor mit Kurve und Funktionspanel, Regler mit Macro-Verbindungen, Aktivitätsprotokoll. Das Canvas ist die dritte Stufe und bleibt eine Erweiterung dieser Ansicht.
-- **Kopfzeile (immer da):** Preset-Name, Rückgängig und Wiederholen, Ansichtswechsel, Theme, CPU-Anzeige, MIDI-Lampe, MCP-Anzeige.
+- **Experte:** Slot-Liste mit Statusanzeigen, Formeleditor mit Kurve und Funktionspanel, Regler mit Macro-Verbindungen, Aktivitätsprotokoll. Das Canvas ist die dritte Stufe und bleibt eine Erweiterung dieser Ansicht. Der Master-Regler ist bei 960×600 sichtbar, und der Knopf „Bibliothek“ sitzt fest in einer Leiste unter der Slot-Liste (wird gerade gebaut; Maxx, 24.12.2026).
+- **Kopfzeile (immer da):** Preset-Name, Rückgängig und Wiederholen, Ansichtswechsel, Theme, MCP-Anzeige. CPU-Anzeige und MIDI-Lampe kommen im Plugin später (Maxx, 24.12.2026).
 
 ### Zu entscheiden
 
@@ -1061,7 +1061,7 @@ Der Release-Ingenieur hat Build, CI, Signierung, Installer und Versionierung geg
 | Freigabe des Releases | Wer den Signier-Job auslösen kann, kann in deinem Namen Software veröffentlichen. | Signierschlüssel liegen nur in einer GitHub-Umgebung („Environment“) mit Pflichtfreigabe durch dich. Release-Tags sind geschützt. Drittanbieter-Aktionen werden auf einen festen Commit festgelegt, die Rechte des Standard-Tokens sind minimal, und es gibt keinen Auslöser, der Fork-Code mit Secrets laufen lässt. |
 | Konto und Besitz | Dein GitHub-Konto ist zugleich der Weg zur Signatur. Ein Wechsel von Konto oder Name bricht später Links und Verweise. Der Abschnitt „Projektplanung“ ist angepasst: öffentliches Repository im persönlichen Konto. | Das Repository liegt im persönlichen GitHub-Konto markus-fischbacher, ohne Organisation. Zwei-Faktor-Anmeldung mit Passkey oder Sicherheitsschlüssel, Wiederherstellungscodes offline. Die Sicherung des Quellcodes an einem zweiten Ort gilt wie im Abschnitt „Projektplanung“. Zertifikate, Schlüssel und Wiederherstellungsdaten liegen zusätzlich verschlüsselt außerhalb von GitHub. |
 | Versionen | Hosts und Logic merken sich Plugin-Versionen. Eine Version, die zurückspringt, verwirrt den AU-Zwischenspeicher. | Versionsnummern nach SemVer mit Vorabversionen (zum Beispiel 0.1.0-beta.1). Die Nummer steht an einer einzigen Stelle in CMake, daraus entstehen Plugin-Version, AU-Version, Installer und Tag. Sie wird nie kleiner. Das Format des gespeicherten Zustands hat eine eigene Nummer. Jedes Release hat einen Eintrag in einer Änderungsliste. |
-| Installer | Der Plan nennt „je Plattform ein Installer“ ohne Werkzeug und ohne Zielordner. | Mac: ein .pkg (mit den Bordmitteln pkgbuild und productbuild). VST3 nach /Library/Audio/Plug-Ins/VST3, AU nach /Library/Audio/Plug-Ins/Components, App nach /Applications. Windows: Inno Setup (kostenlos, per Skript in der CI), VST3 nach C:\\Program Files\\Common Files\\VST3. Werks-Presets und Themes liegen schreibgeschützt in einem Systemordner, eigene Presets in einem Benutzerordner, damit ein Update sie nie überschreibt. Die Deinstallation fragt, ob Benutzerdaten bleiben. Live scannt den VST3-Benutzerordner (`~/Library/Audio/Plug-Ins/VST3`) standardmäßig nicht, nur den Systemordner (Test 19.12.2026). Darum installiert der Installer in den Systemordner, oder er sagt klar, dass der Benutzerordner in Live eingeschaltet werden muss. **Entschieden (Maxx, 23.12.2026):** Werks-Presets bleiben fest im Programm eingebettet statt in einem Systemordner (`SPEC-presetverwaltung-v0.1.md`, Abschnitt 4). |
+| Installer | Der Plan nennt „je Plattform ein Installer“ ohne Werkzeug und ohne Zielordner. | Mac: ein .pkg (mit den Bordmitteln pkgbuild und productbuild). VST3 nach /Library/Audio/Plug-Ins/VST3, AU nach /Library/Audio/Plug-Ins/Components, App nach /Applications. Windows: Inno Setup (kostenlos, per Skript in der CI), VST3 nach C:\\Program Files\\Common Files\\VST3. Werks-Presets und Themes liegen schreibgeschützt in einem Systemordner, eigene Presets in einem Benutzerordner, damit ein Update sie nie überschreibt. Die Deinstallation fragt, ob Benutzerdaten bleiben. Live scannt den VST3-Benutzerordner (`~/Library/Audio/Plug-Ins/VST3`) standardmäßig nicht, nur den Systemordner (Test 19.12.2026). Darum installiert der Installer in den Systemordner, oder er sagt klar, dass der Benutzerordner in Live eingeschaltet werden muss. **Entschieden (Maxx, 23.12.2026):** Werks-Presets bleiben fest im Programm eingebettet statt in einem Systemordner (`SPEC-presetverwaltung-v0.1.md`, Abschnitt 4). **Für die Beta (Maxx, 24.12.2026): ZIP; das `.pkg` kommt in Phase 5.** |
 | Updates ohne Netz | Der Plan sagt „keine Netzwerkanfragen nach außen“. Ein Update-Hinweis im Plugin wäre eine. | Version 1 hat keinen automatischen Update-Check. Neue Versionen erscheinen als GitHub-Release, und das Plugin zeigt in der Hilfe die installierte Version und einen Verweis. Ein Update ist ein Überinstallieren. |
 | Windows-Laufzeit | Plugins, die die Visual-C++-Laufzeit nicht mitbringen, laufen auf frischen Rechnern nicht. | Die Laufzeit wird statisch eingebunden (Mehrfach-Thread-Variante), damit kein Redistributable nötig ist. |
 | Installation auf sauberen Rechnern | Der Plan verlangt „Installation auf sauberen Rechnern“. Gehostete Runner starten bei jedem Job frisch. | Die CI installiert das fertige Paket still auf frischen macOS- und Windows-Runnern, prüft die Dateien, lässt pluginval und auval über die installierte Kopie laufen und deinstalliert wieder. Der Test auf deinen echten Rechnern bleibt Pflicht. |
@@ -1113,10 +1113,10 @@ Der technische Redakteur hat Hilfe, Tooltips, Fehlermeldungen, Schnellstart, Glo
 | Sprache und Übersetzung | Version 1 erscheint auf Deutsch und Englisch, die Quellsprache ist nicht festgelegt. Deutsche Texte sind oft rund ein Drittel länger und sprengen Beschriftungen. Sätze aus Bruchstücken lassen sich nicht übersetzen. | Texte der Oberfläche und der Anleitung gibt es in beiden Sprachen. README, CONTRIBUTING, Issue-Vorlagen, Code, Code-Kommentare, Commit-Nachrichten und MCP-Beschreibungen sind Englisch, weil KI-Clients und Mitwirkende sie lesen. Die Entwicklerdoku (Formelsprache, Baustein-Format, MCP) und die Spezifikationen sind Deutsch, weil Maxx sie prüft und freigibt. Eine englische Übersetzung entsteht erst, wenn sie gebraucht wird, spätestens vor dem ersten öffentlichen Release (entschieden am 19.12.2026). Texte stehen in Sprachdateien, ganze Sätze mit Platzhaltern, keine zusammengesetzten Sätze, keine Schrift in Grafiken. Formeln haben immer den Dezimalpunkt. Layouts werden mit den längeren Texten geprüft. Parameter-IDs bleiben sprachunabhängig. |
 | Fehlermeldungen | Der Plan nennt ein Beispiel („Klammer fehlt nach Position 12“), aber keinen Aufbau. Dazu kommen jetzt Meldungen aus dem Mathe-Review (ungültige Werte, Rate angehoben) und aus der KI-Schnittstelle. | Jede Meldung sagt in dieser Reihenfolge: Was ist passiert, wo, was kann man tun. Sie macht keine Vorwürfe und wertet nicht (kein „Fehler!“ im Ausruf). Jede Meldung hat eine Kennung in einem Katalog, mit Text in beiden Sprachen und einem Verweis auf eine Hilfeseite. Die Einfach-Ansicht zeigt den Alltagstext, die Experten-Ansicht zusätzlich Kennung und Fundstelle. MCP-Fehler tragen die Kennung maschinenlesbar plus englischen Text und einen Hinweis zur Abhilfe. Ein Test prüft, dass jede Kennung beide Sprachen und eine Hilfeseite hat. |
 | Tooltips | Der Plan nennt „einen Satz“. Ohne Maß werden manche zu lang oder erklären nur, was das Ding ist, statt was es tut. | Ein Satz, höchstens etwa 80 Zeichen, mit Verb am Anfang und der Wirkung, die man hört. Regler nennen Einheit und Bereich („in Halbtönen“). Ein Fachwort braucht in der Einfach-Ansicht einen Alltagsbegriff, in der Experten-Ansicht einen Link „Was ist das?“. Alles, was ein Tooltip zeigt, ist auch per Tastatur und im Fokus lesbar, denn nicht jeder Host reicht Mausbewegungen zuverlässig durch. |
-| Glossar | Das Glossar hat 15 Einträge und ist inhaltlich in Ordnung, aber es fehlen viele Wörter, die die Oberfläche selbst nutzt: Halbton, Hertz, Hüllkurve, Filter und Cutoff, Unison, Mono, Legato, Skala und Tonart, Macro, Morph, Seed, Pitch-Drop, Latenz, Bounce, Automation. | Jeder Begriff aus der Begriffstabelle, den die Oberfläche zeigt, hat einen Glossareintrag (ein Satz, ein Beispiel, wo möglich ein Anhören-Knopf). Ein Test prüft, dass jeder Begriff der Oberfläche im Glossar steht. Das Glossar ist Teil der Hilfe in der App. |
+| Glossar | Das Glossar hat 15 Einträge und ist inhaltlich in Ordnung, aber es fehlen viele Wörter, die die Oberfläche selbst nutzt: Halbton, Hertz, Hüllkurve, Filter und Cutoff, Unison, Mono, Legato, Skala und Tonart, Macro, Morph, Seed, Pitch-Drop, Latenz, Bounce, Automation. | Jeder Begriff aus der Begriffstabelle, den die Oberfläche zeigt, hat einen Glossareintrag (ein Satz, ein Beispiel, wo möglich ein Anhören-Knopf). Ein Test prüft, dass jeder Begriff der Oberfläche im Glossar steht. Das Glossar ist Teil der Hilfe in der App. **Stand (Maxx, 24.12.2026):** Glossar vor der Beta als Hilfeseite (ein bis zwei Sätze je Begriff, Link zur erklärenden Seite); Anhören-Knopf und Vollständigkeits-Test sind nicht gebaut. |
 | Schnellstart und Voraussetzungen | Mit der Entscheidung für nur Apple Silicon ist die wichtigste Voraussetzung neu. Ein Intel-Nutzer lädt sonst eine AU-Datei, die ohne Hinweis nicht erscheint. | Die Systemanforderungen stehen als erstes in Schnellstart, README und auf der Download-Seite: macOS nur Apple Silicon (Mindestversion aus Phase 0), Windows (Mindestversion aus Phase 0). Der Mac-Installer prüft die Architektur und zeigt auf einem Intel-Mac eine klare Meldung statt einer stillen Installation (technisch über die Verteilungsdatei des Pakets, wird in Phase 0 geprüft). Der Schnellstart führt in fünf Schritten zum ersten Klang: Installieren, im Host finden, Preset wählen, ein Macro drehen, speichern. |
 | Hilfe offline und Darstellung | Das Plugin sendet nichts ins Netz, die Hilfe muss also mitgeliefert werden. Eine eingebettete Browser-Komponente (WebView) ist in Plugins heikel, weil sie Tastaturfokus und Fenster in manchen Hosts stört und auf Windows eine Zusatzkomponente braucht. | Die Hilfe liegt als Markdown im Plugin und wird mit einer einfachen eigenen Darstellung gezeigt (Überschriften, Listen, Tabellen, Bilder, interne Links). Ein Knopf öffnet dieselben Seiten zusätzlich im Browser des Systems. Ob die einfache Darstellung reicht, zeigt der Prototyp in Phase 2. |
-| Bedienübersicht | Der UI-Review legt viele Gesten fest (Umschalt, Alt, Leertaste ziehen). Auf Mac und Windows heißen die Tasten anders. | Eine Übersicht „Bedienung“ in der Hilfe und als Overlay in der App. Die Doku nennt immer beide Tasten (Cmd oder Strg, Opt oder Alt). Sie wird aus derselben Liste erzeugt, die die Oberfläche nutzt. |
+| Bedienübersicht | Der UI-Review legt viele Gesten fest (Umschalt, Alt, Leertaste ziehen). Auf Mac und Windows heißen die Tasten anders. | Eine Übersicht „Bedienung“ in der Hilfe und als Overlay in der App. Die Doku nennt immer beide Tasten (Cmd oder Strg, Opt oder Alt). Sie wird aus derselben Liste erzeugt, die die Oberfläche nutzt. **Stand (Maxx, 24.12.2026):** Hilfeseite „Tasten und Maus“ vor der Beta, von Hand aus dem Code geschrieben; Overlay und gemeinsame Liste sind nicht gebaut. |
 | KI und MCP | Die KI liest die Werkzeugbeschreibungen, und gute Beschreibungen entscheiden, ob sie den Synth richtig bedient. Nutzer wiederum brauchen eine Anleitung, wie sie Claude verbinden. | Werkzeugbeschreibungen sind Englisch, mit Einheiten, Wertebereichen, einem Beispiel und den Fehlerkennungen. Referenz (Funktionen, Rollen, Einheiten) ist für die KI abrufbar, aus derselben Quelle wie die Hilfe. Für Nutzer gibt es eine Seite „Claude verbinden“ mit Schalter, Adresse, Token, Firewall-Hinweis und den ersten Befehlen. |
 | Release-Notizen und Migration | Die Formelsprache und das Zustandsformat haben eigene Versionen. Ändert sich etwas, brauchen Nutzer mit alten Patches eine Erklärung. | Jedes Release hat Notizen in Alltagssprache mit den Gruppen Neu, Geändert, Behoben. Ändert sich die Sprachversion oder das Zustandsformat, steht dort, was mit alten Patches passiert und wie man sie prüft. Die Notizen entstehen im Repository, die Version der Hilfe passt zur installierten Version. |
 | Über-Dialog, Lizenzen, Hinweise | Die AGPL verlangt den passenden Quellcode zu jeder weitergegebenen Version. Dazu kommen Lizenzen für JUCE, die VST3-Dateien und die Schriften, der Datenschutztext zum MCP-Schalter und der Text zur Diagnosedatei. | Der Über-Dialog zeigt Version, Commit, einen Link zum Quellcode, die Lizenzliste und den Datenschutzhinweis. Marken wie VST, Audio Units, Ableton Live und Logic Pro werden nur zur Bezeichnung genannt, mit einem Hinweis auf die Inhaber (Wortlaut kommt in die Rechtsliste). Alle diese Texte sind früh geschrieben, weil sie Pflicht sind. |

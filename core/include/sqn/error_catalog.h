@@ -152,7 +152,7 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "t $ 2", nullptr, 0, nullptr, "$", false},
     {ErrorId::SingleEqualsOrBang, "SQN-P002", "single_equals_or_bang", "char",
      "Einzelnes = oder !", "Single = or !",
-     "Ein einzelnes '{char}' ist nicht erlaubt. Zum Vergleichen nimmst du '==' oder '!='",
+     "Ein einzelnes '{char}' ist nicht erlaubt. Zum Vergleichen nimmst Du '==' oder '!='",
      "A single '{char}' is not allowed. Use '==' or '!=' to compare",
      "1 = 2", nullptr, 0, nullptr, "=", false},
     {ErrorId::WrongBracketKind, "SQN-P003", "wrong_bracket_kind", "char",

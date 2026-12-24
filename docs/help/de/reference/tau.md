@@ -11,7 +11,7 @@ Eine volle Umdrehung im Bogenmaß: 2π, etwa 6.28319.
 
 ## Wozu
 
-Damit rechnest du Umdrehungen in Radiant um: `sin(tau * ph)` ist dasselbe wie `sin1(ph)`.
+Damit rechnest Du Umdrehungen in Radiant um: `sin(tau * ph)` ist dasselbe wie `sin1(ph)`.
 
 ## Beispiel (in einem Osc-Slot)
 

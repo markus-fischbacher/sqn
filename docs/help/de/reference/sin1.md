@@ -11,7 +11,7 @@ Sinus, x in Umdrehungen: eine Umdrehung ist eine ganze Schwingung.
 
 ## Wozu
 
-Der Grundbaustein jedes Klangs. `sin1(ph)` in einem Osc-Slot ist ein reiner Sinuston. Weil die Phase in Umdrehungen läuft, brauchst du keine Zahl wie 6.283 mehr.
+Der Grundbaustein jedes Klangs. `sin1(ph)` in einem Osc-Slot ist ein reiner Sinuston. Weil die Phase in Umdrehungen läuft, brauchst Du keine Zahl wie 6.283 mehr.
 
 ## Beispiel (in einem Osc-Slot)
 

@@ -1,7 +1,7 @@
 <!-- GENERATED from core/reference/functions.json by core/tools/gen_reference.py. Do not edit by hand. -->
 # beat_frac: Eingang
 
-Nachkommaanteil von beat: wo du innerhalb des aktuellen Beats bist.
+Nachkommaanteil von beat: wo Du innerhalb des aktuellen Beats bist.
 
 - **Schreibweise:** `beat_frac`
 - **Gruppe:** Eingänge: Zeit und Takt

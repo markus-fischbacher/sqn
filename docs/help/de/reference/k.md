@@ -1,7 +1,7 @@
 <!-- GENERATED from core/reference/functions.json by core/tools/gen_reference.py. Do not edit by hand. -->
 # k1–k64: Eingang
 
-Einer der 64 Regler k1 bis k64, die du automatisieren kannst.
+Einer der 64 Regler k1 bis k64, die Du automatisieren kannst.
 
 - **Schreibweise:** `k1 … k64`
 - **Gruppe:** Eingänge: Regler, Macros, Slots
@@ -11,7 +11,7 @@ Einer der 64 Regler k1 bis k64, die du automatisieren kannst.
 
 ## Wozu
 
-Jede Zahl, die du in eine Formel tippst, bekommt automatisch einen freien Regler. Du kannst `k1` aber auch selbst in eine Formel schreiben. Die DAW sieht und automatisiert diese Regler als Parameter.
+Schreibe `k1` bis `k64` in eine Formel, dann liest sie diesen Regler. Bausteine, Vorlagen und der Würfel bringen ihre Regler selbst mit. Eine Zahl, die Du tippst, bekommt keinen Regler. Die DAW sieht und automatisiert die Regler als Parameter.
 
 ## Beispiel (in einem Osc-Slot)
 

@@ -11,7 +11,7 @@ One of the 64 knobs k1 to k64 that you can automate.
 
 ## What for
 
-Every number you type into a formula automatically gets a free knob. You can also write `k1` into a formula yourself. The DAW sees and automates these knobs as parameters.
+Write `k1` to `k64` into a formula and it reads that knob. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob. The DAW sees and automates the knobs as parameters.
 
 ## Example (in an Osc slot)
 

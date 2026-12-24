@@ -290,6 +290,20 @@ void browserTests()
     ed.presetNameButton().onClick();
     CHECK (ed.presetBrowser() != nullptr);
     auto* b = &rig.open();
+    ed.addToDesktop (0);  // the keyboard focus needs a window
+    ed.setVisible (true);
+    // In a question the focus starts on the last answer, the way out, and Enter presses what has the focus.
+    auto enterCancels = [&]
+    {
+        auto& cancel = b->sheet().answerButton (b->sheet().answerCount() - 1);
+        pumpUntil ([&] { return cancel.hasKeyboardFocus (false); });
+        CHECK (cancel.hasKeyboardFocus (false) && cancel.getButtonText() == ui::tr (ui::Text::preset_cancel));
+        if (auto* focused = juce::Component::getCurrentlyFocusedComponent())
+            focused->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+        pumpUntil ([&] { return ! b->sheet().isVisible(); });
+        rig.settle();
+        CHECK (! b->sheet().isVisible());
+    };
     CHECK (b->findRow ("Kick") >= 0 && b->findRow ("Bass") >= 0 && b->findRow ("Init") < 0 && ! b->footerButton ("back").isEnabled());
     CHECK (rig.load ("Bass") && nameOf (p) == "Bass" && juce::exactlyEqual (master (p), -18.5) && ed.presetBrowser() != nullptr);
     CHECK (ed.presetNameButton().getButtonText() == "Bass" && b->detailText().startsWith ("Bass"));
@@ -349,6 +363,13 @@ void browserTests()
     b->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));  // Esc: nothing happens to any file
     rig.settle();
     CHECK (! b->sheet().isVisible() && rig.inTrash() == 0 && rig.file ("My Bass").existsAsFile() && ed.presetBrowser() != nullptr);
+    press (b->footerButton ("saveAs"));
+    b->sheet().nameField().setText ("my bass", false);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    // Enter belongs to the way out: the focus starts on "Cancel", and nothing is overwritten.
+    enterCancels();
+    CHECK (rig.inTrash() == 0);
     press (b->footerButton ("saveAs"));
     b->sheet().nameField().setText ("my bass", false);
     press (b->sheet().answerButton (0));
@@ -435,6 +456,9 @@ void browserTests()
     // Delete asks, and goes to the trash.
     ed.applyPresetChoice (105);
     CHECK (b->sheet().isVisible() && b->sheet().answerCount() == 2 && rig.file ("Deep").existsAsFile());
+    enterCancels();
+    CHECK (rig.file ("Deep").existsAsFile() && rig.inTrash() == 2);
+    ed.applyPresetChoice (105);
     press (b->sheet().answerButton (0));
     rig.settle();
     CHECK (! rig.file ("Deep").existsAsFile() && rig.inTrash() == 3 && b->findRow ("Deep") < 0 && b->messageText() == ui::tr (ui::Text::preset_deleted));

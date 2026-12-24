@@ -4548,8 +4548,6 @@ void runSuite (const juce::File& root, const std::string& themeId)
             };
             CHECK (proc.execute (heavy (5, 14)).ok);
             ed.refreshNow();
-            // (after the "changes discarded" message of the preset switch above has had its time)
-            pumpUntil ([&] { return ed.statusText().contains ("SQN-P033"); }, 8000);
             CHECK (! session.status().ok() && ed.statusText().contains ("SQN-P033"));  // 6.4: refused, the old sound stays
             CHECK (ed.statusHelpFile().empty() || SqnEditor::hasHelpPage (ed.statusHelpFile()));
             shot (ed, "too-expensive");

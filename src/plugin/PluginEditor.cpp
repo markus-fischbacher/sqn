@@ -542,7 +542,11 @@ void SqnEditor::refreshStatus()
     juce::String text;
     juce::Colour colour = ui::col::good();
 
-    if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil)
+    // Errors win: "changes discarded" never hides an error or a warning.
+    const bool problem = ! st.patch.empty() || ! st.nodes.empty() || (! st.slots.empty() && ! slots.anyErrorHeldBack()) || st.ampNoRelease
+                         || findDiagnostic (st, sqn::ErrorId::PatchTooExpensive) != nullptr || proc.session().holdsRejectedState();
+
+    if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil && ! (problem && transient == ui::tr (ui::Text::preset_discarded)))
     {
         text = transient;
         colour = transientInfo ? ui::col::text() : transientHasDiag && ! transientIsError ? ui::col::warn() : ui::col::error();

@@ -159,7 +159,7 @@ def make_header(errs):
 
 LABELS = {
     "de": {"msg": "Meldung", "was": "Was ist passiert", "wo": "Wo", "tun": "Was tun", "ex": "Beispiel", "back": "Alle Fehler", "inf": "Fehler-ID", "ti": "Titel",
-           "idx_title": "Fehlerkatalog: Parser, Prüfer, Befehle, Dateien, Themes, Bausteine, Würfel und Presets", "idx_intro": "Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baustein-Lader, Würfel und Preset-Verwaltung hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt dir, was passiert ist, wo und was du tun kannst.",
+           "idx_title": "Fehlerkatalog: Parser, Prüfer, Befehle, Dateien, Themes, Bausteine, Würfel und Presets", "idx_intro": "Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baustein-Lader, Würfel und Preset-Verwaltung hat eine feste ID. Die ID ändert sich nie und wird nie wiederverwendet. Die Meldung zeigt Dir, was passiert ist, wo und was Du tun kannst.",
            "defensive": "Dieser Fehler ist eine interne Sicherung."},
     "en": {"msg": "Message", "was": "What happened", "wo": "Where", "tun": "What to do", "ex": "Example", "back": "All errors", "inf": "Error ID", "ti": "Title",
            "idx_title": "Error catalogue: parser, checker, commands, files, themes, blocks, dice and presets", "idx_intro": "Every message from the parser, checker, command layer and patch file, theme loader, block loader, dice and preset management has a fixed ID. The ID never changes and is never reused. The message tells you what happened, where, and what you can do.",

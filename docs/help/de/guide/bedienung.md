@@ -1,0 +1,147 @@
+# Tasten und Maus
+
+Was Du mit Tastatur und Maus tun kannst, nach Ort im Fenster. Wo zwei Tasten stehen, gilt die erste auf dem Mac, die in Klammern unter Windows. **Rechtsklick** geht auf dem Mac auch mit Ctrl und Klick.
+
+## Überall im Fenster
+
+In einer DAW kommen Tasten erst an, wenn Du vorher in das Fenster von SQN geklickt hast. Manche Tasten behält die DAW für sich.
+
+| Du tust | Es passiert |
+|---|---|
+| **Cmd+Z** (Strg+Z) | Rückgängig |
+| **Umschalt+Cmd+Z** (Umschalt+Strg+Z) oder **Cmd+Y** (Strg+Y) | Wiederholen |
+| **Cmd** (Strg) mit **+** oder **−** | Fenster größer oder kleiner zoomen, 75 bis 200 % |
+| **Cmd+0** (Strg+0) | Zoom zurück auf 100 % |
+| **Cmd+B** (Strg+B), nur Ansicht Experte | [Bibliothek](../blocks/index.md) öffnen und schließen |
+| **Esc** | Schließt, was oben liegt: Preset-Liste, Vorlagen-Auswahl, Bibliothek, Hilfe, „Audio und MIDI“. Bricht „Lernen“ und „MIDI-Learn“ ab |
+| **Tab** | Zum nächsten Bedienelement; **Enter** drückt den Knopf, der den Rahmen hat |
+| Ecke des Fensters ziehen | Fenstergröße ändern |
+
+## Kopfzeile
+
+| Du tust | Es passiert |
+|---|---|
+| Klick auf den Namen des Klangs | [Preset-Liste](presets.md) öffnen |
+| Klick auf ◀ oder ▶ | Voriges oder nächstes Preset |
+| Klick auf die Pegelanzeige | Fragt [Kein Ton?](kein-ton.md) |
+| Klick auf die leuchtende Clip-Lampe | Lampe wieder ausschalten |
+| Klick auf **Panik** | Alle Töne und Echos stoppen |
+
+## Regler und Schieber
+
+Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effekte und Master.
+
+| Du tust | Es passiert |
+|---|---|
+| Ziehen | Wert ändern: Drehregler nach oben und unten, Schieber nach links und rechts |
+| **Umschalt** halten und ziehen | Fein verstellen |
+| **Umschalt** halten und am Mausrad drehen | Fein verstellen. Ohne Umschalt verstellt das Mausrad nichts, es scrollt |
+| Doppelklick | Zurück auf den Standardwert (nicht bei den Stärke-Reglern des Würfels) |
+| **Opt** (Alt) halten und klicken | Ebenfalls zurück auf den Standardwert |
+| Klick in das Zahlenfeld, tippen, **Enter** | Wert eintippen (wo ein Zahlenfeld zu sehen ist) |
+| Pfeiltasten, wenn der Regler den Rahmen hat | Wert in Schritten ändern |
+| **Umschalt** mit Pfeiltasten | In feineren Schritten ändern |
+
+## Experte: Regler, Macros und Effekte
+
+| Du tust | Es passiert |
+|---|---|
+| Rechtsklick auf einen Regler im Reiter **Regler** | Mit Macro verbinden, Verbindung lösen, Standardwert |
+| Rechtsklick auf einen Regler eines Effekts | Mit [Macro](macros.md) verbinden oder Verbindung lösen |
+| Doppelklick auf den Namen eines Reglers oder Macros | Umbenennen |
+| Klick auf **Lernen** unter einem Macro, dann einen Regler ziehen | Verbindet beide |
+| Balken unter einem verbundenen Regler ziehen | An einem Ende: diese Grenze verschieben. In der Mitte: den ganzen Bereich verschieben |
+| Klick auf ein Schloss | Vor dem [Würfel](wuerfel.md) schützen oder wieder freigeben |
+
+## Experte: Slots und Formeln
+
+| Du tust | Es passiert |
+|---|---|
+| **F1** im Formelfeld | Hilfe zum Namen an der Schreibmarke |
+| **Cmd** (Strg) halten und auf einen Namen klicken | Ebenfalls seine Hilfeseite |
+| Pfeil hoch und runter, Bild auf und Bild ab | In den Vorschlägen beim Tippen wählen |
+| **Tab**, **Enter** oder Klick | Vorschlag übernehmen |
+| **Esc** | Vorschläge schließen |
+| **Cmd+C**, **Cmd+X**, **Cmd+V**, **Cmd+A** (mit Strg) oder Rechtsklick | Kopieren, Ausschneiden, Einfügen, alles auswählen |
+| Klick auf den farbigen Punkt eines Slots | Zeigt unten die Meldung zum Slot |
+| Klick auf einen Namen in der Legende | Setzt ihn in die Formel ein |
+| Klick auf einen Eintrag im Reiter **Funktionen**, oder Pfeiltasten und **Enter** | Setzt ihn in die Formel ein |
+| Klick auf einen Eintrag der Bibliothek | Baustein einsetzen oder ganzen Klang laden |
+
+## Kurve am Slot
+
+| Du tust | Es passiert |
+|---|---|
+| Griff auf der Kurve ziehen | Den Regler dahinter verstellen |
+| **Umschalt** halten und Griff oder Marke ziehen | Fein verstellen |
+| Doppelklick auf den Griff | Regler zurück auf den Standardwert |
+| Die Marke für das Loslassen ziehen | Ändert, wie lange die Kurve die Taste als gehalten zeigt (in Viertel-Beats). Der Klang bleibt gleich |
+| Doppelklick auf diese Marke | Marke zurück auf den Standard |
+
+## XY-Pad
+
+| Du tust | Es passiert |
+|---|---|
+| Klicken oder ziehen | Punkt setzen |
+| **Umschalt** halten und ziehen | Fein verschieben |
+| Doppelklick | Punkt zurück auf den Standardwert |
+
+## Canvas
+
+| Du tust | Es passiert |
+|---|---|
+| Von einem Ausgang zu einem Eingang ziehen | Kabel verbinden |
+| Knoten ziehen | Knoten verschieben |
+| Leere Fläche ziehen, oder **Leertaste** halten und ziehen | Ansicht verschieben |
+| Mausrad oder zwei Finger auf dem Trackpad | Ansicht verschieben |
+| **Cmd** (Strg) halten und Mausrad, oder zwei Finger zusammen und auseinander | Zoomen |
+| Doppelklick auf einen Slot-Knoten | Den Slot öffnen |
+| Klick auf ein Kabel oder einen Knoten, dann **Entf** oder Rücktaste | Kabel trennen oder Morph-Knoten löschen |
+
+## Preset-Liste
+
+| Du tust | Es passiert |
+|---|---|
+| **Cmd+F** (Strg+F) | In die Suche springen |
+| **Enter** im Suchfeld | Weiter in die Liste |
+| Pfeil hoch und runter | Preset wählen |
+| **Enter** oder Klick | Laden |
+| Klick auf das Herz | Als Favorit merken oder entfernen |
+| Eine Datei mit der Endung `.sqnpatch` auf das Fenster ziehen | Als eigenes Preset importieren |
+
+## Würfel
+
+| Du tust | Es passiert |
+|---|---|
+| Nummer in **Seed** tippen, **Enter** | Die Nummer übernehmen |
+| **Esc** im Feld **Seed** | Getipptes verwerfen |
+
+## Hilfe-Fenster
+
+| Du tust | Es passiert |
+|---|---|
+| **Opt** (Alt) oder **Cmd** (Strg) mit Pfeil links oder rechts | Seite zurück oder vor |
+| Pfeil hoch und runter, Bild auf und ab, **Leertaste**, **Pos1**, **Ende** | Blättern |
+| Mit der Maus über Text ziehen, Doppelklick auf ein Wort | Text auswählen |
+| **Cmd+C** (Strg+C), **Cmd+A** (Strg+A) oder Rechtsklick | Kopieren, alles auswählen |
+| **Esc** oder Klick neben das Fenster | Hilfe schließen |
+
+## Nur in der App
+
+Die Buchstaben spielen Noten, solange Du nicht in ein Textfeld schreibst. Im Zahnrad-Menü lässt sich das abschalten.
+
+| Du tust | Es passiert |
+|---|---|
+| **A S D F G H J K L** | Weiße Tasten |
+| **W E T Z U O P** | Schwarze Tasten |
+| **Y** und **X** | Eine Oktave tiefer oder höher |
+| **Leertaste** | „Halten“ (Haltepedal) ein oder aus |
+| **Esc**, wenn nichts anderes offen ist | Panik |
+| Klick auf eine Taste der Klaviatur | Note spielen |
+| Schieber **Pitch** loslassen | Er federt zur Mitte zurück |
+| Doppelklick auf **Mod** oder auf das Tempo | Mod auf 0, Tempo auf 120 BPM |
+| Im Rhythmus auf **Tap** klicken | Tempo vorgeben |
+| Klick auf die MIDI-Lampe | Fragt [Kein Ton?](kein-ton.md) |
+| Rechtsklick auf Macro, Regler, Morph-Position, Master, Gleiten oder einen Effekt-Regler | MIDI-Learn: einen Controller zuordnen oder die Zuordnung löschen |
+
+[Erste Schritte](erste-schritte.md)

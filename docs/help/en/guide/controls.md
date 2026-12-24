@@ -34,13 +34,10 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | You do | What happens |
 |---|---|
 | Drag | Change the value: rotary knobs up and down, sliders left and right |
-| Hold **Shift** and drag | Fine adjustment |
-| Hold **Shift** and turn the mouse wheel | Fine adjustment. Without Shift the wheel changes nothing, it scrolls |
 | Double-click | Back to the default value (not on the strength sliders of the dice) |
 | Hold **Opt** (Alt) and click | Also back to the default value |
 | Click into the number box, type, **Enter** | Type a value (where a number box is shown) |
 | Arrow keys, when the control has the frame | Change the value in steps |
-| **Shift** with the arrow keys | Change in finer steps |
 
 ## Expert: knobs, macros and effects
 
@@ -73,7 +70,6 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | You do | What happens |
 |---|---|
 | Drag a handle on the curve | Turn the knob behind it |
-| Hold **Shift** and drag a handle or the mark | Move finely |
 | Double-click the handle | Knob back to its default value |
 | Drag the mark for letting go | Changes how long the curve shows the key as held (in quarter beats). The sound stays the same |
 | Double-click that mark | Mark back to the default |
@@ -83,7 +79,6 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | You do | What happens |
 |---|---|
 | Click or drag | Set the dot |
-| Hold **Shift** and drag | Move finely |
 | Double-click | Dot back to the default value |
 
 ## Canvas

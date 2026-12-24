@@ -34,13 +34,10 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Du tust | Es passiert |
 |---|---|
 | Ziehen | Wert ändern: Drehregler nach oben und unten, Schieber nach links und rechts |
-| **Umschalt** halten und ziehen | Fein verstellen |
-| **Umschalt** halten und am Mausrad drehen | Fein verstellen. Ohne Umschalt verstellt das Mausrad nichts, es scrollt |
 | Doppelklick | Zurück auf den Standardwert (nicht bei den Stärke-Reglern des Würfels) |
 | **Opt** (Alt) halten und klicken | Ebenfalls zurück auf den Standardwert |
 | Klick in das Zahlenfeld, tippen, **Enter** | Wert eintippen (wo ein Zahlenfeld zu sehen ist) |
 | Pfeiltasten, wenn der Regler den Rahmen hat | Wert in Schritten ändern |
-| **Umschalt** mit Pfeiltasten | In feineren Schritten ändern |
 
 ## Experte: Regler, Macros und Effekte
 
@@ -73,7 +70,6 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Du tust | Es passiert |
 |---|---|
 | Griff auf der Kurve ziehen | Den Regler dahinter verstellen |
-| **Umschalt** halten und Griff oder Marke ziehen | Fein verstellen |
 | Doppelklick auf den Griff | Regler zurück auf den Standardwert |
 | Die Marke für das Loslassen ziehen | Ändert, wie lange die Kurve die Taste als gehalten zeigt (in Viertel-Beats). Der Klang bleibt gleich |
 | Doppelklick auf diese Marke | Marke zurück auf den Standard |
@@ -83,7 +79,6 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Du tust | Es passiert |
 |---|---|
 | Klicken oder ziehen | Punkt setzen |
-| **Umschalt** halten und ziehen | Fein verschieben |
 | Doppelklick | Punkt zurück auf den Standardwert |
 
 ## Canvas

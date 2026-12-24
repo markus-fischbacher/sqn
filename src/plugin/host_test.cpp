@@ -452,7 +452,18 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
             pump (200);  // Live: about 0.2 s between the state and its "Program"
         };
         auto a = makeRig (t, 48000.0);
+        // A program the host sets is not reported back as an edit of "Program": Live would stop its automation.
+        struct Gestures : juce::AudioProcessorParameter::Listener
+        {
+            int count = 0;
+            void parameterValueChanged (int, float) override {}
+            void parameterGestureChanged (int, bool starting) override { count += starting ? 1 : 0; }
+        } gestures;
+        programOf (*a.p)->addListener (&gestures);
+        host (a, 1);
         host (a, 2);
+        CHECKM (gestures.count == 0, "%d edits of \"Program\" sent back to the host", gestures.count);
+        programOf (*a.p)->removeListener (&gestures);
         a.setParam (0, 0.9f);  // macro M1
         a.run (4800, 512);
         pump (300);

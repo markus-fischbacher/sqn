@@ -579,7 +579,13 @@ void SqnProcessor::setCurrentProgram (int program)
                 return;
             }
         }
-        presets_.load (*sqn::programPreset (program));
+        // The host chose the number, so it is not told it again (VST3): told while the host is still setting "Program", JUCE sends
+        // it back as an edit of that parameter, and Ableton Live then stops the automation of "Program" after its first change.
+        const int before = program_.load();
+        if (wrapperType == wrapperType_VST3)
+            program_.store (program);
+        if (! presets_.load (*sqn::programPreset (program)).ok)
+            program_.store (before);
     };
     if (juce::MessageManager::getInstance()->isThisTheMessageThread())
         load();

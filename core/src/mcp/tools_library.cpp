@@ -273,8 +273,18 @@ size_t characters(std::string_view utf8) {
     return static_cast<size_t>(std::count_if(utf8.begin(), utf8.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
 }
 
-ToolResult writePreset(const std::filesystem::path& userDir, const Document& d) {
+// Why save_preset refuses for now, or nothing.
+std::optional<ToolResult> noRoom(const ToolServices& services, const PresetList& list) {
+    if (services.saves >= kMcpSavesPerSession)
+        return toolError(ErrorId::McpTooMany, "At most " + std::to_string(kMcpSavesPerSession) + " saves per run. Ask the person to restart the program.");
+    if (static_cast<size_t>(list.userFiles) + kMcpSaveHeadroom >= static_cast<size_t>(kMaxUserPresets))
+        return toolError(ErrorId::McpTooMany, "The preset folder is nearly full. The person has to tidy it first.");
+    return std::nullopt;
+}
+
+ToolResult writePreset(ToolServices& services, const std::filesystem::path& userDir, const Document& d) {
     const auto list = scanPresets(userDir);
+    if (auto no = noRoom(services, *list)) return std::move(*no);
     if (list->userFiles >= kMaxUserPresets)
         return diagnosticError(makeDiagnostic(ErrorId::RTooManyFiles, 0, 1, {std::to_string(kMaxUserPresets)}), "Nothing was saved.");
     if (serializePatch(d).size() > kMaxPatchFileBytes) return toolError(ErrorId::McpTooLarge, "Nothing was saved: the file would be too large.");
@@ -289,6 +299,7 @@ ToolResult writePreset(const std::filesystem::path& userDir, const Document& d) 
         }
         return r;
     }
+    ++services.saves;
     ToolResult r = ToolResult::ok("{\"saved\":{\"name\":" + quoteClean(written.document.name) + "}}");
     r.note = "saved preset " + cleanText(written.document.name, kMaxName);
     return r;
@@ -339,7 +350,7 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     if (s != CallStatus::Ok) return ToolResult::callFailed(s);
     if (no) return *no;
     ctx.services->lastSave = now;  // a refused call does not use up the second
-    if (!confirm) return writePreset(ctx.services->userDir, snapshot);  // on this thread: files are not for the message thread
+    if (!confirm) return writePreset(*ctx.services, ctx.services->userDir, snapshot);  // on this thread: files are not for the message thread
 
     const std::filesystem::path userDir = ctx.services->userDir;
     ToolServices* const services = ctx.services;  // it outlives its proposals
@@ -347,7 +358,7 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
         // The person accepts exactly this file; the name is checked again when it is written.
         plan.later = [userDir, snapshot, services] {
             const std::unique_lock<std::mutex> one(services->save);  // one save at a time, with those of the server threads
-            return writePreset(userDir, snapshot);
+            return writePreset(*services, userDir, snapshot);
         };
         plan.after = std::make_shared<const Document>(snapshot);
         plan.summaryExtra = "\"saves\":{\"name\":" + quoteClean(snapshot.name) + ",\"tags\":" + tagsJson(snapshot.meta.tags) +

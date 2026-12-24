@@ -6,6 +6,7 @@
 // copies and watches ctx.cancelled.
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -21,11 +22,17 @@
 namespace sqn::mcp {
 
 // What the tools of one server share.
+// save_preset cannot fill the person's folder: this many per run of the program, and it leaves this much room below the
+// limit of kMaxUserPresets files.
+inline constexpr int kMcpSavesPerSession = 100;
+inline constexpr size_t kMcpSaveHeadroom = 100;
+
 struct ToolServices {
     std::filesystem::path userDir;  // the presets folder is <userDir>/Presets
     std::mutex render, dice;        // one preview and one throw at a time
     std::mutex save;                // one preset save at a time, at most one per second
     std::chrono::steady_clock::time_point lastSave{};
+    std::atomic<int> saves{0};      // files written by save_preset
     ProposalStore proposals;        // message thread only; last, its background work uses the mutex above
 };
 

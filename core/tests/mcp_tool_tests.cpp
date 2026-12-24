@@ -717,6 +717,22 @@ void testPresets(const fs::path& dir) {
     CHECK(succeeded(server.call("load_preset", server.write("\"id\":\"template:" + std::string(builtinTemplates().front().id) + "\""))));
     CHECK(failed(server.call("load_preset", server.write("\"id\":\"user:../../etc/passwd\"")), "SQN-M010"));
     CHECK(failed(server.call("load_preset", server.write("\"id\":\"factory:none\"")), "SQN-M010"));
+
+    // save_preset cannot fill the folder: at most kMcpSavesPerSession in one run, and never the last places below the limit.
+    const auto save = [&](const char* name) {
+        server.services.lastSave = {};
+        return server.call("save_preset", server.write("\"name\":\"" + std::string(name) + "\""));
+    };
+    const int before = server.services.saves;
+    CHECK(before == 1);
+    server.services.saves = kMcpSavesPerSession;
+    CHECK(failed(save("One too many"), "SQN-M004") && fileCount(dir) == 1);
+    server.services.saves = before;
+    for (size_t i = 1; i < kMaxUserPresets - kMcpSaveHeadroom; ++i)
+        fs::copy_file(dir / "Presets" / "Deep Bass.sqnpatch", dir / "Presets" / ("copy " + std::to_string(i) + ".sqnpatch"));
+    CHECK(failed(save("No room"), "SQN-M004") && fileCount(dir) == static_cast<int>(kMaxUserPresets - kMcpSaveHeadroom));
+    fs::remove(dir / "Presets" / "copy 1.sqnpatch");
+    CHECK(succeeded(save("Room")));
 }
 
 void testBlocksAndDice(const fs::path& dir) {

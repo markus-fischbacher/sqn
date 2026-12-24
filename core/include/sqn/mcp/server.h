@@ -63,8 +63,13 @@ public:
     // A new token for every process; the old one stops counting at once. False: it could not be written.
     bool renewToken();
 
-    // Confirmation mode: the waiting proposals, for the plug-in's UI. Message thread, like every access to them.
-    ProposalStore& proposals() { return services_.proposals; }
+    // Confirmation mode: the waiting proposals, for the plug-in's UI. Message thread. The UI goes through these: they
+    // hold what detach() holds, so an instance that another thread destroys stays until the accept is over.
+    std::vector<Proposal> listProposals(const std::string& instanceId);
+    AcceptStatus acceptProposal(const std::string& proposalId);
+    bool rejectProposal(const std::string& proposalId);
+    void clearDecidedProposals(const std::string& instanceId);
+    ProposalStore& proposals() { return services_.proposals; }  // for jobs and tests
 
     ServerStatus status() const;
     std::vector<LogEntry> log() const;

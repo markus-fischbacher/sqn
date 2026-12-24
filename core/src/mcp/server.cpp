@@ -659,6 +659,30 @@ void Service::tick() {
     if (listener_ == nullptr && !status().problem.empty() && Clock::now() >= retryAt_) start();
 }
 
+std::vector<Proposal> Service::listProposals(const std::string& instanceId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    return services_.proposals.list(instanceId);
+}
+
+AcceptStatus Service::acceptProposal(const std::string& proposalId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    // Like a job: what runs here may close an instance, then stop() waits for the next tick.
+    ++ticking_;
+    const AcceptStatus status = services_.proposals.accept(proposalId);
+    --ticking_;
+    return status;
+}
+
+bool Service::rejectProposal(const std::string& proposalId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    return services_.proposals.reject(proposalId);
+}
+
+void Service::clearDecidedProposals(const std::string& instanceId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    services_.proposals.clearDecided(instanceId);
+}
+
 bool Service::renewToken() { return sqn::mcp::renewToken(options_.userDir); }
 
 ServerStatus Service::status() const {

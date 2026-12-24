@@ -888,6 +888,36 @@ void testForeignDestroy(const fs::path& dir) {
     CHECK(!early.load());
 }
 
+// The same while the person accepts a proposal of that instance in the UI.
+void testForeignDestroyWhileAccepting(const fs::path& dir) {
+    Service service(options(dir));
+    Host keeper;
+    attach(service, keeper);
+    auto host = std::make_unique<Host>();
+    const std::string id = attach(service, *host);
+    std::atomic<bool> inside{false}, early{false};
+    Proposal p;
+    p.revision = host->session().contentRevision();
+    p.summary = "{}";
+    p.after = std::make_shared<const Document>(host->session().document());
+    const std::string proposal = service.proposals().add(id, *host, std::move(p), [&inside](InstanceHost& h) {
+        inside = true;
+        std::this_thread::sleep_for(milliseconds(300));
+        (void)h.session().revision();  // still alive: AddressSanitizer would say otherwise
+        inside = false;
+        return ProposalStore::Apply{"{}", false, {}};
+    });
+    std::thread other([&] {
+        while (!inside.load()) std::this_thread::sleep_for(milliseconds(1));
+        service.detach(id);
+        early = inside.load();
+        if (!early) host.reset();
+    });
+    CHECK(service.acceptProposal(proposal) == AcceptStatus::Accepted);
+    other.join();
+    CHECK(!early.load() && service.listProposals(id).empty());
+}
+
 #if !defined(_WIN32)
 // M2: ports that are taken by silent programs must not hold the message thread.
 void testSilentPorts(const fs::path& dir) {
@@ -964,6 +994,7 @@ int main(int argc, char** argv) {
         testSilentGoFirst(dir / "silent-first");
         testLogFlood(dir / "flood");
         testForeignDestroy(dir / "foreign");
+        testForeignDestroyWhileAccepting(dir / "accepting");
 #if !defined(_WIN32)
         testSilentPorts(dir / "silent");
 #endif

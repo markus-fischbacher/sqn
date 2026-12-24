@@ -66,13 +66,13 @@ const sqn::BlockLibrary& McpLink::blockLibrary() { return proc.blockLibrary(); }
 
 std::vector<sqn::mcp::Proposal> McpLink::proposals() const
 {
-    return attached() ? service().proposals().list (id) : std::vector<sqn::mcp::Proposal>();
+    return attached() ? service().listProposals (id) : std::vector<sqn::mcp::Proposal>();
 }
 sqn::mcp::AcceptStatus McpLink::accept (const std::string& proposalId)
 {
-    return attached() ? service().proposals().accept (proposalId) : sqn::mcp::AcceptStatus::Unknown;
+    return attached() ? service().acceptProposal (proposalId) : sqn::mcp::AcceptStatus::Unknown;
 }
-bool McpLink::reject (const std::string& proposalId) { return attached() && service().proposals().reject (proposalId); }
+bool McpLink::reject (const std::string& proposalId) { return attached() && service().rejectProposal (proposalId); }
 
 McpState McpLink::mcpState()
 {
@@ -107,7 +107,7 @@ bool McpLink::renewMcpToken() { return attached() && service().renewToken(); }
 void McpLink::clearDecidedProposals()
 {
     if (attached())
-        service().proposals().clearDecided (id);
+        service().clearDecidedProposals (id);
 }
 
 std::string McpLink::displayName()

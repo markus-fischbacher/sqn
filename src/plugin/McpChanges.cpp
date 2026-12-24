@@ -274,6 +274,16 @@ juce::String visibleText (const juce::String& in, bool lines)
 juce::String describeChanges (const sqn::Document& a, const sqn::Document& b)
 {
     Out out;
+    const auto setting = [&] (sqn::Setting s)
+    {
+        if (! juce::exactlyEqual (a.setting (s), b.setting (s)))
+            out.change (settingLabel (s), settingValue (s, a.setting (s)), settingValue (s, b.setting (s)));
+    };
+    const auto loud = [] (sqn::Setting s)
+    { return s == sqn::Setting::MasterGainDb || s == sqn::Setting::PatchGainDb || s == sqn::Setting::Limiter || s == sqn::Setting::LimiterCeilingDb; };
+    for (int i = 0; i < sqn::kSettingCount; ++i)  // loudness first: it must not scroll out of sight
+        if (loud (static_cast<sqn::Setting> (i)))
+            setting (static_cast<sqn::Setting> (i));
     if (a.name != b.name)
         out.change (tr (Text::mcp_patch_name), quoted (a.name), quoted (b.name));
     slots (out, a, b);
@@ -283,12 +293,30 @@ juce::String describeChanges (const sqn::Document& a, const sqn::Document& b)
         params (out, "M" + juce::String (static_cast<int> (m) + 1) + (a.macros[m].name.empty() ? juce::String() : " " + text (a.macros[m].name)), a.macros[m], b.macros[m]);
     bindings (out, a, b);
     for (int i = 0; i < sqn::kSettingCount; ++i)
-    {
-        const auto s = static_cast<sqn::Setting> (i);
-        if (! juce::exactlyEqual (a.setting (s), b.setting (s)))
-            out.change (settingLabel (s), settingValue (s, a.setting (s)), settingValue (s, b.setting (s)));
-    }
+        if (! loud (static_cast<sqn::Setting> (i)))
+            setting (static_cast<sqn::Setting> (i));
     morphs (out, a, b);
+    if (a.meta.author != b.meta.author)
+        out.change (tr (Text::mcp_author), quoted (a.meta.author), quoted (b.meta.author));
+    if (a.meta.description != b.meta.description)
+        out.change (tr (Text::mcp_description), quoted (a.meta.description), quoted (b.meta.description));
+    if (a.meta.licence != b.meta.licence)
+        out.change (tr (Text::mcp_licence), quoted (a.meta.licence), quoted (b.meta.licence));
+    if (a.meta.tags != b.meta.tags)
+    {
+        const auto join = [] (const std::vector<std::string>& tags)
+        {
+            std::string s;
+            for (const auto& t : tags)
+                s += (s.empty() ? "" : ", ") + t;
+            return s;
+        };
+        out.change (tr (Text::mcp_tags), quoted (join (a.meta.tags)), quoted (join (b.meta.tags)));
+    }
+    if (! (a.blocks == b.blocks))
+        out.lines.add (tr (Text::mcp_blocks_changed));
+    if (out.lines.isEmpty() && ! (a == b))
+        out.lines.add (tr (Text::mcp_other_changed));
     return out.lines.joinIntoString ("\n");
 }
 

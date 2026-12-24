@@ -8964,6 +8964,15 @@ void mcpTests (const juce::File& root)
     CHECK (text.contains (juce::String::fromUTF8 (before.slots[0].formula.c_str())) && text.contains ("sin1(ph * 3.0)"));
     CHECK (text.contains ("K1") && text.contains ("Evil<U+202E>eman") && text.contains (ui::tr (ui::Text::fx_reverb)));
     CHECK (ui::describeChanges (before, before).isEmpty());
+    auto loud = after;
+    loud.settings[static_cast<size_t> (sqn::Setting::PatchGainDb)] = before.setting (sqn::Setting::PatchGainDb) + 3.0;
+    CHECK (ui::describeChanges (before, loud).startsWith (ui::tr (ui::Text::mcp_patch_gain)));  // loudness first
+    auto quiet = before;
+    quiet.meta.description = "another one";
+    CHECK (ui::describeChanges (before, quiet).contains ("another one"));
+    quiet = before;
+    quiet.setCanvasPos (sqn::CanvasKind::Output, 1, 5.0f, 5.0f);
+    CHECK (ui::describeChanges (before, quiet) == ui::tr (ui::Text::mcp_other_changed));
     auto fewer = before;
     fewer.slots.pop_back();
     CHECK (ui::describeChanges (before, fewer).contains (juce::String::fromUTF8 (before.slots.back().formula.c_str())));
@@ -9054,7 +9063,8 @@ void mcpTests (const juce::File& root)
     host.propose ("set_knob", before, &after);
     host.set ("p3", State::Expired);
     ed.mcpPanel()->refresh();
-    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_undo_change)) && mcpText (ed).contains (ui::tr (ui::Text::mcp_state_expired)));
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_incomplete)) && ! mcpPart (ed, "accept1")->isEnabled());  // made without an `after`
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_state_expired)));
     CHECK (mcpPart (ed, "accept0") != nullptr && mcpPart (ed, "accept1") != nullptr && mcpPart (ed, "accept2") == nullptr);
     CHECK (mcpPart (ed, "accept0")->getY() < mcpPart (ed, "accept1")->getY());  // oldest first
     mcpCheckNothingCut (*ed.mcpPanel(), "proposals");

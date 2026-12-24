@@ -373,6 +373,63 @@ void testConfirm(const fs::path& dir) {
     CHECK(list.size() == 1 && server.services.proposals.accept(list[0].id) == AcceptStatus::Accepted && fileCount(dir) == 1);
 }
 
+// ---------------------------------------------------------------- what a proposal says (review N3)
+
+void testSummary(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    h.confirm = h.canAsk = true;
+    ProposalStore& store = server.services.proposals;
+    const auto last = [&] { return store.list(server.id).back(); };
+    const SlotId osc = h.slot(Role::Osc);
+
+    // A change too large to quote: the summary still names every removed and added slot, cut visibly, never empty.
+    CHECK(succeeded(server.call("edit_slots", server.write("\"operations\":[{\"op\":\"add\",\"role\":\"Shaper\",\"formula\":\"tanh(x)\",\"name\":\"keep\"}]"))));
+    CHECK(store.accept(last().id) == AcceptStatus::Accepted);
+    const SlotId victim = h.slot(Role::Shaper);
+    const std::string pad = "tanh(x)" + std::string(4000, ' ');
+    const std::string add = "{\"op\":\"add\",\"role\":\"Shaper\",\"formula\":\"" + pad + "\"}";
+    CHECK(succeeded(server.call("edit_slots", server.write("\"operations\":[{\"op\":\"remove\",\"slot\":" + num(victim) + "}," + add + "," + add +
+                                                           "," + add + "," + add + "," + add + "]"))));
+    std::string s = last().summary;
+    CHECK(has(s, "\"removed\":[{\"slot\":" + num(victim)) && has(s, "keep") && has(s, "bytes not shown") && has(s, "\"added\":[{"));
+    CHECK(s.size() < 16 * 1024);
+    CHECK(store.reject(last().id));
+
+    // A whole patch: loudness first, the values old and new.
+    Document loud = h.s.document();
+    loud.settings[static_cast<size_t>(Setting::PatchGainDb)] = 3;
+    loud.name = "only a tiny tweak";
+    CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + jstr(serializePatch(loud))))));
+    s = last().summary;
+    CHECK(has(s, "\"loads\":{\"name\":\"only a tiny tweak\"}") && has(s, "\"loudness\":[{\"what\":\"patch_gain_db\",\"from\":") && has(s, "\"to\":3}]"));
+    CHECK(s.find("\"loudness\"") < s.find("\"changed\""));
+    CHECK(store.reject(last().id));
+
+    // undo and load_preset say what they bring back or load.
+    h.confirm = false;
+    CHECK(succeeded(server.call("set_formula", server.write("\"slot\":" + num(osc) + ",\"text\":\"sin1(ph * 9.0)\""))));
+    h.confirm = true;
+    CHECK(succeeded(server.call("undo", server.write())));
+    CHECK(has(last().summary, "restores") && has(last().summary, "sin1(ph * 9.0)") && last().after != nullptr);
+    CHECK(store.accept(last().id) == AcceptStatus::Accepted);
+    CHECK(succeeded(server.call("load_preset", server.write("\"id\":\"factory:bass\""))));
+    CHECK(has(last().summary, "\"loads\":{\"id\":\"factory:bass\"") && last().summary.size() > 60);
+    CHECK(store.reject(last().id));
+
+    // Without a description of what it would do, nothing can be accepted.
+    Proposal p;
+    p.tool = "set_formula";
+    p.revision = h.revision();
+    bool ran = false;
+    const std::string id = store.add(server.id, h, std::move(p), [&ran](InstanceHost&) {
+        ran = true;
+        return ProposalStore::Apply{};
+    });
+    CHECK(store.accept(id) == AcceptStatus::Incomplete && !ran);
+    CHECK(store.reject(id));
+}
+
 // ---------------------------------------------------------------- render_preview (O13)
 
 std::string decode64(const std::string& s) {
@@ -571,6 +628,7 @@ int main(int argc, char** argv) {
     testRead(dir / "read");
     testChange(dir / "change");
     testTwoClients(dir / "two");
+    testSummary(dir / "summary");
     testConfirm(dir / "confirm");
     testRender(dir / "render");
     testPresets(dir / "presets");

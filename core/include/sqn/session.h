@@ -106,6 +106,8 @@ public:
     bool canUndo() const { return !undo_.empty() || open_; }
     bool canRedo() const { return !redo_.empty() && !open_; }
     CommandResult undo();  // ok == false with empty `errors` if there is nothing to undo
+    // What undo() would give; nothing if there is nothing to undo or a gesture is open.
+    std::optional<Document> undoResult() const;
     CommandResult redo();
     size_t undoDepth() const { return undo_.size() + (open_ ? 1 : 0); }
     size_t maxHistory() const { return maxHistory_; }

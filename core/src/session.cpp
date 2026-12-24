@@ -456,6 +456,14 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
 }
 
 CommandResult Session::undo() { return step(undo_, redo_, true); }
+
+std::optional<Document> Session::undoResult() const {
+    if (open_ || undo_.empty()) return std::nullopt;
+    Document tmp = doc_;
+    for (const Command& cmd : undo_.back().inverse)
+        if (!applyCommand(tmp, cmd, false).ok) return std::nullopt;
+    return tmp;
+}
 CommandResult Session::redo() { return step(redo_, undo_, false); }
 
 CommandResult Session::load(Document d) {

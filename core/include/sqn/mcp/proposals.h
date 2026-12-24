@@ -41,6 +41,7 @@ enum class AcceptStatus {
     Expired,  // the patch changed meanwhile
     Busy,     // a gesture or an offline bounce: still waiting
     Unknown,  // no waiting proposal with this id
+    Incomplete,  // no complete description of what it would do: it can only be rejected
 };
 
 class ProposalStore {

@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "tools_internal.h"
+#include "sqn/mcp/changes.h"
 
 namespace sqn::mcp {
 
@@ -150,11 +151,12 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
         Proposal p;
         p.tool = std::string(tool);
         p.client = ctx.client;
-        p.summary = plan.summary.empty() ? cleanedJson(args) : plan.summary;
-        if (p.summary.size() > 16 * 1024) p.summary = "{}";  // (a whole patch: the tool name says enough)
         p.revision = host.session().contentRevision();
         p.before = std::make_shared<const Document>(host.session().document());
         p.after = plan.after;
+        // From the two patches, never from the arguments: what the summary does not name cannot slip through.
+        if (p.after != nullptr)
+            p.summary = "{" + plan.summaryExtra + (plan.summaryExtra.empty() ? "" : ",") + changeMembers(*p.before, *p.after) + "}";
         const uint64_t revision = p.revision;
         const std::string id = ctx.services->proposals.add(instance, host, std::move(p), [apply = plan.apply](InstanceHost& h) {
             const ToolResult r = apply(h);

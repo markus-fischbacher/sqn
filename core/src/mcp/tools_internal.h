@@ -62,8 +62,8 @@ struct Warnings {
 // A change that passed its checks. `apply` runs at once, or later when the person accepts the proposal.
 struct Plan {
     std::function<ToolResult(InstanceHost&)> apply;
-    std::string summary;  // empty: the cleaned arguments
-    std::shared_ptr<const Document> after;  // for the person's view
+    std::shared_ptr<const Document> after;  // the patch as it would be; without it nothing can be accepted
+    std::string summaryExtra;               // JSON members in front of the computed changes ("loads":...)
 };
 // Looks at the instance and either fills the plan or returns why not.
 using Build = std::function<std::optional<ToolResult>(InstanceHost&, Plan&)>;

@@ -262,6 +262,7 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
         if (!d.status.nodes.empty()) return diagnosticError(d.status.nodes.front().errors.front(), hint);
         if (!d.status.patch.empty()) return diagnosticError(d.status.patch.front(), hint);
         plan.after = std::make_shared<const Document>(d.after);
+        plan.summaryExtra = "\"loads\":{\"name\":" + quoteClean(next.name) + "}";
         plan.apply = [next, warnings](InstanceHost& h) {
             CommandResult r;
             {
@@ -278,6 +279,10 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
 ToolResult undo(const json::Value& args, ToolContext& ctx) {
     return change(ctx, args, "undo", [](InstanceHost& host, Plan& plan) -> std::optional<ToolResult> {
         if (!host.session().topStepIsMcp()) return toolError(ErrorId::McpNothingToUndo, "Only the person can undo their own steps.");
+        const std::optional<Document> back = host.session().undoResult();
+        if (!back) return noServices();
+        plan.after = std::make_shared<const Document>(*back);
+        plan.summaryExtra = "\"restores\":\"the patch before the last change of the AI\"";
         plan.apply = [](InstanceHost& h) {
             if (!h.session().topStepIsMcp()) return toolError(ErrorId::McpNothingToUndo, "Only the person can undo their own steps.");
             const CommandResult r = h.undo();

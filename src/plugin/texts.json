@@ -2622,5 +2622,37 @@
  "mcp.log_stranger": {
   "de": "Unbekannt",
   "en": "Unknown"
+ },
+ "mcp.incomplete": {
+  "de": "Dieser Vorschlag beschreibt nicht vollständig, was er tun würde. Du kannst ihn nur ablehnen.",
+  "en": "This proposal does not describe completely what it would do. You can only reject it."
+ },
+ "mcp.loads": {
+  "de": "Lädt: {name}",
+  "en": "Loads: {name}"
+ },
+ "mcp.blocks_changed": {
+  "de": "Bausteine, die die Formeln benutzen, werden geändert.",
+  "en": "Blocks the formulas use are changed."
+ },
+ "mcp.other_changed": {
+  "de": "Geändert werden nur Dinge ohne Klang (Anordnung, Schlösser des Würfels).",
+  "en": "Only things without a sound change (layout, dice locks)."
+ },
+ "mcp.description": {
+  "de": "Beschreibung",
+  "en": "description"
+ },
+ "mcp.tags": {
+  "de": "Tags",
+  "en": "tags"
+ },
+ "mcp.author": {
+  "de": "Autor",
+  "en": "author"
+ },
+ "mcp.licence": {
+  "de": "Lizenz",
+  "en": "licence"
  }
 }

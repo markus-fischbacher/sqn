@@ -64,6 +64,7 @@ AcceptStatus ProposalStore::accept(const std::string& id) {
     if (i == nullptr) return AcceptStatus::Unknown;
     if (i->p.state == ProposalState::Expired) return AcceptStatus::Expired;
     if (i->p.state != ProposalState::Waiting) return AcceptStatus::Unknown;
+    if (i->p.summary.empty() || i->p.after == nullptr) return AcceptStatus::Incomplete;
     if (i->host->renderingOffline() || i->host->session().inGesture()) return AcceptStatus::Busy;
     InstanceHost* host = i->host;
     Run run = std::move(i->apply);

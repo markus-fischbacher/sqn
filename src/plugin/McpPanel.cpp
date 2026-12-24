@@ -36,17 +36,19 @@ juce::String toolName (const std::string& tool)
 
 juce::String proposalText (const sqn::mcp::Proposal& p)
 {
-    if (p.tool == "undo")
-        return tr (Text::mcp_undo_change);
     if (p.before == nullptr || p.after == nullptr)
-        return visibleText (utf8 (p.summary), true);
+        return tr (Text::mcp_incomplete);
     if (p.tool == "save_preset")
         return describeSave (*p.after);
     auto changes = describeChanges (*p.before, *p.after);
     if (changes.isEmpty())
         changes = tr (Text::mcp_no_change);
-    if (p.tool == "load_preset" || p.tool == "load_patch" || p.tool == "roll_dice")
+    if (p.tool == "load_preset" || p.tool == "load_patch")
+        changes = tr (Text::mcp_loads, { { "name", visibleText (utf8 (p.after->name)) } }) + "\n" + tr (Text::mcp_whole_sound) + "\n" + changes;
+    else if (p.tool == "roll_dice")
         changes = tr (Text::mcp_whole_sound) + "\n" + changes;
+    else if (p.tool == "undo")
+        changes = tr (Text::mcp_undo_change) + "\n" + changes;
     return changes;
 }
 
@@ -387,10 +389,12 @@ void McpPanel::buildProposals (const McpState& s)
             note = r == sqn::mcp::AcceptStatus::Busy     ? tr (Text::mcp_state_busy)
                    : r == sqn::mcp::AcceptStatus::Failed ? tr (Text::mcp_state_failed)
                    : r == sqn::mcp::AcceptStatus::Expired ? tr (Text::mcp_state_expired)
-                                                          : juce::String();
+                   : r == sqn::mcp::AcceptStatus::Incomplete ? tr (Text::mcp_incomplete)
+                                                             : juce::String();
             later();
         });
         auto* no = b.button (tr (Text::mcp_reject), "reject" + index, [this, id = p.id, later] { host.rejectProposal (id); note = {}; later(); });
+        yes->setEnabled (p.before != nullptr && p.after != nullptr);
         std::vector<Body::Cell> cells { { yes, 110 }, { no, 100 } };
         if (longText)
             cells.push_back ({ b.button (tr (open ? Text::mcp_show_less : Text::mcp_show_all), "all" + index, [this, id = p.id, later]

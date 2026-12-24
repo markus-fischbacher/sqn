@@ -264,7 +264,7 @@ void testSessionLoad() {
     CHECK(broken.ok && !s.status().ok() && s.status().published);
     // Data safety: a state that fails to load (damaged, or from a newer SQN) is kept and saved back unchanged until a real change.
     {
-        const std::string newer = replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 5") + "\n";
+        const std::string newer = replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 6") + "\n";
         Session k(fromPatchDef(kickPatch()));
         const std::string mine = k.save();
         CHECK(!k.loadFromBytes(newer).ok && k.holdsRejectedState() && k.save() == newer);
@@ -502,23 +502,71 @@ void testMalformed() {
     }
 }
 
+// Draft: a macro drives the filter resonance ("setting": "filter_resonance" in macroBindings, format 5).
+void testResonanceMacro() {
+    Document d = fromPatchDef(bassPatch());
+    d.settings[static_cast<size_t>(Setting::FilterResonance)] = 0.5;
+    const std::string plain = serializePatch(d);
+    d.resonanceMacro = {2, 0.1f, 0.9f};
+    const std::string bytes = serializePatch(d);
+    CHECK(bytes.find("\"formatVersion\": 5") != std::string::npos);
+    const ParseResult r = parsePatch(bytes);
+    CHECK(r.ok && r.warnings.empty() && r.doc.resonanceMacro.macro == 2 && serializePatch(r.doc) == bytes);
+    CHECK(parsePatch(replace(bytes, "\"formatVersion\": 5", "\"formatVersion\": 4")).errors[0].code == "SQN-F014");
+    CHECK(!parsePatch(replace(bytes, "\"max\": 0.9", "\"max\": 1.5")).ok);
+    d.resonanceMacro = {};
+    CHECK(serializePatch(d) == plain);  // unbound: the file is the one of before
+
+    // Sound: a binding with lo == hi is the fixed setting bit for bit; block sizes do not matter while the macro jumps.
+    auto render = [](const PatchDef& def, int block, bool jumps) {
+        Synth s;
+        s.prepare(48000.0);
+        s.setMacro(0, 0.0f);
+        s.setPatch(compilePatch(def).patch);
+        std::vector<float> l(24000), r2(24000);
+        for (int pos = 0; pos < 24000;) {
+            const int n = std::min({block, 24000 - pos, 1000 - pos % 1000});
+            std::vector<MidiEvent> ev;
+            if (jumps && pos % 1000 == 0) ev.push_back({0, MidiEvent::Type::Macro, 0, (pos / 1000) % 2 ? 1.0f : 0.0f});
+            if (pos == 0) ev.push_back({0, MidiEvent::Type::NoteOn, 33, 1.0f});
+            s.process(l.data() + pos, r2.data() + pos, n, nullptr, ev.data(), static_cast<int>(ev.size()));
+            pos += n;
+        }
+        return l;
+    };
+    PatchDef fixed = bassPatch();
+    fixed.filterResonance = 0.5f;
+    PatchDef bound = fixed;
+    bound.filterResonance = 0.9f;
+    bound.resonanceMacro = {0, 0.5f, 0.5f};
+    CHECK(render(fixed, 128, false) == render(bound, 128, false));
+    bound.resonanceMacro = {0, 0.0f, 1.0f};
+    const std::vector<float> a = render(bound, 128, true);
+    CHECK(a == render(bound, 37, true));
+    CHECK(a != render(fixed, 128, false));
+    float peak = 0.0f;
+    bool finite = true;
+    for (float v : a) finite = finite && std::isfinite(v), peak = std::max(peak, std::fabs(v));
+    CHECK(finite && peak > 0.01f && peak <= 1.0f);
+}
+
 void testVersions() {
     expect("formatVersion 0 without migration", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 0"), "SQN-F009");
     expect("negative version", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": -1"), "SQN-F009");
     expect("fractional version", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 1.5"), "SQN-F009");
     expect("version as string", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": \"1\""), "SQN-F013");
     expect("version null", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": null"), "SQN-F013");
-    expect("newer format", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 5"), "SQN-F010");
+    expect("newer format", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 6"), "SQN-F010");
     expect("much newer format", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 1e9"), "SQN-F010");
     expect("1.0 is version 1", replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 1.0"), "");
     expect("newer language", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": 3"), "SQN-F011");
     expect("language 0", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": 0"), "SQN-F014");
     expect("language string", replace(kBase, "\"languageVersion\": 1", "\"languageVersion\": \"1\""), "SQN-F013");
     {
-        const ParseResult r = parsePatch(replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 5"));
-        CHECK(r.errors[0].args == (std::vector<std::string>{"5", "4"}));
+        const ParseResult r = parsePatch(replace(kBase, "\"formatVersion\": 1", "\"formatVersion\": 6"));
+        CHECK(r.errors[0].args == (std::vector<std::string>{"6", "5"}));
         // A newer file is rejected before anything else is looked at, so its different structure gives the clear message.
-        CHECK(parsePatch("{\"format\": \"sqn-patch\", \"formatVersion\": 5, \"languageVersion\": 1, \"slots\": 5}").errors[0].code == "SQN-F010");
+        CHECK(parsePatch("{\"format\": \"sqn-patch\", \"formatVersion\": 6, \"languageVersion\": 1, \"slots\": 5}").errors[0].code == "SQN-F010");
     }
 
     // Migration hook with a fake version 0: "title" was renamed to "name", slots had "type" instead of "role".
@@ -536,7 +584,8 @@ void testVersions() {
             return true;
         }
     };
-    const std::vector<Migration> table = {{0, Fake::v0}, {1, [](json::Value&) { return true; }}, {2, [](json::Value&) { return true; }}, {3, [](json::Value&) { return true; }}};
+    const std::vector<Migration> table = {{0, Fake::v0}, {1, [](json::Value&) { return true; }}, {2, [](json::Value&) { return true; }}, {3, [](json::Value&) { return true; }},
+                                       {4, [](json::Value&) { return true; }}};
     const std::string v0 =
         "{\"format\": \"sqn-patch\", \"formatVersion\": 0, \"languageVersion\": 1, \"title\": \"old\", \"slots\": [{\"id\": 1, \"type\": \"osc\", \"formula\": \"sin1(ph)\"}]}";
     ParseResult r = parsePatch(v0, table);
@@ -702,6 +751,7 @@ int main(int argc, char** argv) {
     SQN_COVERS ("P1-9.1–9.4");
     testMalformed();
     SQN_COVERS_END ();
+    testResonanceMacro();
     testVersions();
     testFiles();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);

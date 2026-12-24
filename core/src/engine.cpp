@@ -335,6 +335,8 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     p->unisonWidth = std::clamp(def.unisonWidth, 0.0f, 1.0f);
     p->filterResonance = def.filterResonance == def.filterResonance ? std::clamp(def.filterResonance, 0.0f, 1.0f) : 0.2f;
     p->filterType = def.filterType;
+    if (const MacroBind& r = def.resonanceMacro; r.macro >= 0 && r.macro < kNumMacros && std::isfinite(r.lo) && std::isfinite(r.hi))
+        p->resonanceMacro = {r.macro, std::clamp(r.lo, 0.0f, 1.0f), std::clamp(r.hi, 0.0f, 1.0f)};
     p->scale = std::clamp(def.scale, 0, scale::count() - 1);
     p->scaleRoot = std::clamp(def.scaleRoot, 0, 11);
     p->xyPos0 = {def.xy.x == def.xy.x ? std::clamp(def.xy.x, 0.0f, 1.0f) : 0.5f, def.xy.y == def.xy.y ? std::clamp(def.xy.y, 0.0f, 1.0f) : 0.5f};
@@ -1814,6 +1816,7 @@ void Synth::renderVoice(Voice& v, int n) {
     const bool filterOff = p.filterSlot >= 0 && bypassFull_[uz(p.filterSlot)];
     if (filterOff) {
         v.ic1 = v.ic2 = 0.0;  // bypassed: the signal passes unchanged; the state is cleared, switching on starts from silence in the filter
+        v.resonanceInit = false;
     } else if (p.filterSlot >= 0) {
         // Fading in or out of bypass: keep the dry signal, the result crossfades below.
         const bool fadeF = !bypassNone_[uz(p.filterSlot)];
@@ -1833,7 +1836,21 @@ void Synth::renderVoice(Voice& v, int n) {
             const float w = f * piOverSr;
             g[i] = math::sin(w) / math::cos(w);
         }
-        const double k = 2.0 - 2.0 * std::min(0.98, static_cast<double>(p.filterResonance));
+        // Damping per sample: constant, or following the macro (10 ms one-pole, so host steps do not zipper). The TPT
+        // form stays stable while k changes, and the states do not scale with k.
+        double ks[kMaxBlock];
+        if (const MacroBind& r = p.resonanceMacro; r.macro >= 0) {
+            float m = macros_[uz(r.macro)];
+            m = m > 0.0f ? (m < 1.0f ? m : 1.0f) : 0.0f;  // NaN and unset count as 0
+            const double target = static_cast<double>(r.lo + m * (r.hi - r.lo));
+            if (!v.resonanceInit) v.resonance = target, v.resonanceInit = true;
+            for (int i = 0; i < n; ++i) {
+                v.resonance += posCoef_ * (target - v.resonance);
+                ks[i] = 2.0 - 2.0 * std::min(0.98, v.resonance);
+            }
+        } else {
+            std::fill(ks, ks + n, 2.0 - 2.0 * std::min(0.98, static_cast<double>(p.filterResonance)));
+        }
         const FilterType type = p.filterType;
         // Coefficients first (vectorizable), then the serial filter loop.
         double* a1s = coef_.data();
@@ -1841,7 +1858,7 @@ void Synth::renderVoice(Voice& v, int n) {
         double* a3s = a2s + kMaxBlock;
         for (int i = 0; i < n; ++i) {
             const double gg = g[i];
-            const double a1 = 1.0 / (1.0 + gg * (gg + k));
+            const double a1 = 1.0 / (1.0 + gg * (gg + ks[i]));
             a1s[i] = a1;
             a2s[i] = gg * a1;
             a3s[i] = gg * a2s[i];
@@ -1851,6 +1868,7 @@ void Synth::renderVoice(Voice& v, int n) {
         for (int i = 0; i < n; ++i) {
             const double a1 = a1s[i], a2 = a2s[i], a3 = a3s[i];
             const double v3 = sig[i] - ic2;
+            const double k = ks[i];
             const double v1 = a1 * ic1 + a2 * v3;
             const double v2 = ic2 + a2 * ic1 + a3 * v3;
             ic1 = 2.0 * v1 - ic1;

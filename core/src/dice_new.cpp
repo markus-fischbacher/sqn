@@ -220,6 +220,7 @@ void buildNew(const Document& start, const DiceRequest& q, const DiceRandom& rng
     }
     if (!filterLocked) {  // and a locked Filter its type and resonance
         set(Setting::FilterType, 0);
+        d.resonanceMacro = {};  // the thrown resonance counts
         set(Setting::FilterResonance, (rc.resonanceLo == rc.resonanceHi ? rc.resonanceLo : ranged(203, rc.resonanceLo, rc.resonanceHi)) / 100.0);
     }
     set(Setting::VoiceMode, rc.voiceMode);

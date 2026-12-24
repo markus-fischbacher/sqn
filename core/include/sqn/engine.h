@@ -149,6 +149,8 @@ struct PatchDef {
     float unisonDetuneCents = 0.0f;  // total spread, from -x to +x
     float unisonWidth = 0.0f;        // 0 = mono, 1 = full stereo spread
     float filterResonance = 0.2f;    // 0..1
+    // Draft: a macro that drives the resonance (lo + m * (hi - lo), 0..1); while bound, filterResonance is ignored.
+    MacroBind resonanceMacro;
     FilterType filterType = FilterType::LowPass;
     // Note-Index role (scale.h): table index and key root (pitch class 0..11, 0 = C). Chromatic by default.
     int scale = 0;
@@ -225,6 +227,7 @@ struct Patch {
     float unisonDetuneCents = 0.0f;
     float unisonWidth = 0.0f;
     float filterResonance = 0.2f;
+    MacroBind resonanceMacro;  // macro < 0: not bound, filterResonance counts
     FilterType filterType = FilterType::LowPass;
     int scale = 0, scaleRoot = 0;
     uint32_t bypassMask = 0;  // bit s: slot s is bypassed (SlotDef::bypass). The Synth fades to this mask; the cost rule skips these slots.
@@ -478,6 +481,9 @@ private:
         int ticksIn = 0;  // samples until the next control tick
         std::array<float, kNumUnits> ctrlCur{}, ctrlStep{}, ctrlTarget{};
         double ic1 = 0.0, ic2 = 0.0;  // filter state
+        // Macro-driven resonance, smoothed per sample like the morph positions; starts at its target.
+        double resonance = 0.0;
+        bool resonanceInit = false;
         // Per Shaper slot: history of the ADAA instructions (NaN = none yet) and the oversampling
         // filters (up: one per audio-rate input slot, down: one for the output).
         std::array<AdaaState, kNumUnits> adaa{};

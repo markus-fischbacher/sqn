@@ -243,6 +243,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_compile_definitions(SQN_ROWS_DIR="${CMAKE_BINARY_DIR}/rows")
     include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../tools/protocol)
 endif()
+# Draft (docs/entwurf-macro-resonanz.md): listening material for a macro on the filter resonance. Run by hand.
+add_executable(sqn_resonance_hoermappe tools/sqn_resonance_hoermappe.cpp)
+target_link_libraries(sqn_resonance_hoermappe PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_resonance_hoermappe PRIVATE tools)
+
 add_executable(sqn_core_tests tests/tests.cpp)
 target_link_libraries(sqn_core_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_core_tests PRIVATE bench)

@@ -219,6 +219,8 @@ struct Document {
     std::vector<ConstBinding> bindings;
     std::vector<MacroBinding> macroBindings;
     std::vector<FxMacroBinding> fxMacroBindings;
+    // Draft: the macro that drives the setting filter_resonance (macro < 0: none). lo and hi lie within 0..1.
+    MacroBind resonanceMacro;
     std::vector<CanvasPos> canvas;  // stored node positions, sorted by (kind, id), at most one per node; may hold entries of removed slots (undo)
     // Formulas of a version 1 file that already called a name of language version 2 (a typo at the time): slot id and text,
     // control formulas of morph nodes with id 0x100 + node number. As long as no other formula uses such a name, the names

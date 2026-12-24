@@ -1,0 +1,17 @@
+{
+  "patch": "sound-fm-bass",
+  "script": "phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 225600,
+  "peak_dbfs": -11.6393,
+  "true_peak_dbfs": -11.6393,
+  "lufs_integrated": -17.9995,
+  "rms_dbfs": -19.4687,
+  "dc_left": 0.0000,
+  "dc_right": 0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "b0c7e137c4744787"
+}

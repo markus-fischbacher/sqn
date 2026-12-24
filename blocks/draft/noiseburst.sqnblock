@@ -1,0 +1,18 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 2,
+  "id": "noiseburst", "version": 1,
+  "name": {"de": "Rausch-Schlag", "en": "Noise hit"},
+  "tooltip": {"de": "Ein kurzes Zischen, die Grundlage für Hi-Hats, Snares und Effekte.", "en": "A short hiss, the base for hi-hats, snares and effects."},
+  "category": "chaos",
+  "roles": ["osc"],
+  "params": [
+    {"id": "length", "type": "knob", "name": {"de": "Länge", "en": "Length"}, "tooltip": {"de": "Wie lange das Zischen ausklingt, in Sekunden.", "en": "How long the hiss fades, in seconds."}, "min": 0.02, "max": 2, "default": 0.12}
+  ],
+  "formula": "noise() * exp(-t * 6.9 / length)",
+  "maxFrequencyHz": 20000,
+  "preview": {"note": "C4", "slots": [
+    {"role": "amp", "formula": "min(t * 2000.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"role": "osc", "formula": "{call}"}
+  ]},
+  "author": "Klirrwerk"
+}

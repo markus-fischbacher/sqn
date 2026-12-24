@@ -14,7 +14,7 @@
 
 namespace leveltarget {
 
-constexpr double kTargetLufs = -18.0;
+constexpr double kTargetLufs = sqn::kPresetLufs;
 constexpr double kMaxPeakDb = -1.5;
 
 // The phrases live in the core (sqn/phrases.h): the dice safety net plays the same ones.

@@ -1,0 +1,17 @@
+{
+  "patch": "sound-hihat-808",
+  "script": "phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 168000,
+  "peak_dbfs": -3.3330,
+  "true_peak_dbfs": -1.7868,
+  "lufs_integrated": -20.9508,
+  "rms_dbfs": -29.2448,
+  "dc_left": -0.7273,
+  "dc_right": -0.7273,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "a82bd1380a4b31ff"
+}

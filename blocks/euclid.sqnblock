@@ -1,0 +1,21 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "euclid", "version": 1,
+  "name": {"de": "Euklid-Rhythmus", "en": "Euclid rhythm"},
+  "tooltip": {"de": "Verteilt die Schläge so gleichmäßig wie möglich auf 16 Sechzehntel.", "en": "Spreads the hits as evenly as possible over 16 sixteenth steps."},
+  "category": "rhythm",
+  "roles": ["gate"],
+  "params": [
+    {"id": "hits", "type": "knob", "name": {"de": "Schläge", "en": "Hits"}, "tooltip": {"de": "Wie viele Schläge pro Takt aus 16 Schritten.", "en": "How many hits in a bar of 16 steps."}, "min": 1, "max": 16, "default": 5.0},
+    {"id": "turn", "type": "knob", "name": {"de": "Drehung", "en": "Rotation"}, "tooltip": {"de": "Verschiebt das Muster um einzelne Schritte.", "en": "Shifts the pattern by single steps."}, "min": 0, "max": 15, "default": 0.0}
+  ],
+  "formula": "floor((mod(floor(beat * 4.0) + round(turn), 16.0) + 1.0) * round(hits) / 16.0) - floor(mod(floor(beat * 4.0) + round(turn), 16.0) * round(hits) / 16.0)",
+  "maxFrequencyHz": 100,
+  "preview": {"note": "C3", "slots": [
+    {"role": "gate", "formula": "{call}"},
+    {"role": "pitch", "formula": "k4 * exp(-frac(beat * 4.0) * 12.0)"},
+    {"role": "amp", "formula": "min(frac(beat * 4.0) * 150.0, 1.0) * clamp((1.0 - frac(beat * 4.0)) * 6.0, 0.0, 1.0) * exp(-frac(beat * 4.0) * k3) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"role": "osc", "formula": "0.8 * sin1(ph + 0.12 * sin1(2.0 * ph))", "pitchSource": 2}
+  ]},
+  "author": "Klirrwerk"
+}

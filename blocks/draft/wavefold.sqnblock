@@ -1,0 +1,22 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "wavefold", "version": 1,
+  "name": {"de": "Wellenfalter", "en": "Wave folder"},
+  "tooltip": {"de": "Faltet die Welle mehrfach um: der Klang wird heller und metallischer.", "en": "Folds the wave over itself: the sound gets brighter and more metallic."},
+  "category": "fractal",
+  "roles": ["shaper"],
+  "params": [
+    {"id": "input", "type": "signal", "signal": "x"},
+    {"id": "folds", "type": "knob", "name": {"de": "Faltung", "en": "Folds"}, "tooltip": {"de": "Wie oft die Welle umgefaltet wird.", "en": "How many times the wave is folded."}, "min": 1, "max": 8, "default": 4.0}
+  ],
+  "formula": "sin(0.5 * pi * folds * input)",
+  "maxFrequencyHz": 20000,
+  "nonlinearity": "strong",
+  "insert": {"shaper": "wavefold(x, {folds})"},
+  "preview": {"note": "C2", "slots": [
+    {"role": "amp", "formula": "min(t * 300.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"role": "osc", "formula": "sin(tau * ph)"},
+    {"role": "shaper", "formula": "{call}"}
+  ]},
+  "author": "Klirrwerk"
+}

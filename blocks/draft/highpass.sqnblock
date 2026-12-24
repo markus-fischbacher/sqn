@@ -1,0 +1,21 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 2,
+  "id": "highpass", "version": 1,
+  "name": {"de": "Höhen durchlassen", "en": "High pass"},
+  "tooltip": {"de": "Nimmt die tiefen Anteile weg, sodass nur das Helle übrig bleibt.", "en": "Takes away the low parts so that only the bright ones remain."},
+  "category": "physics",
+  "roles": ["shaper"],
+  "params": [
+    {"id": "input", "type": "signal", "signal": "x"},
+    {"id": "cut", "type": "knob", "name": {"de": "Grenze Hz", "en": "Cutoff Hz"}, "tooltip": {"de": "Unterhalb dieser Frequenz wird es leiser.", "en": "Below this frequency it gets quieter."}, "min": 100, "max": 12000, "default": 4000.0}
+  ],
+  "formula": "input - smooth(input, 1.0 / (tau * cut))",
+  "maxFrequencyHz": 20000,
+  "insert": {"shaper": "highpass(x, {cut})"},
+  "preview": {"note": "C4", "slots": [
+    {"role": "amp", "formula": "min(t * 2000.0, 1.0) * exp(-t * 20.0) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"role": "osc", "formula": "noise()"},
+    {"role": "shaper", "formula": "{call}"}
+  ]},
+  "author": "Klirrwerk"
+}

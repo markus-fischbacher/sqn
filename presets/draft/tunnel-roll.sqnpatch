@@ -1,0 +1,57 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 2,
+  "name": "Tunnel Roll",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Rolling techno bass: hold one key and it rolls the three sixteenths between the kicks, with accents that never repeat.",
+    "tags": ["bass", "techno", "dark", "hard", "sequence"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.35,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 3.785,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 300.0, 1.0) * min(frac(beat * 4.0) * 28.0, 1.0) * clamp((k1 - frac(beat * 4.0)) * 11.0, 0.0, 1.0) * min(mod(floor(beat * 4.0), 4.0), 1.0) * (1.0 - 0.28 * (mod(floor(beat * 4.0), 4.0) == 1.0) - 0.14 * (mod(floor(beat * 4.0), 4.0) == 3.0)) * exp(-frac(beat * 4.0) * k2) * (0.65 + 0.35 * vel) * (gate + (1.0 - gate) * exp(-t_off * 60.0))"},
+    {"id": 2, "role": "osc", "formula": "0.5 * sin(tau * ph) + 0.4 * blsaw(ph) + 0.22 * blsqr(phasor(freq * 2.0), 0.3)"},
+    {"id": 3, "role": "shaper", "formula": "tanh(k3 * s2) / tanh(k3)"},
+    {"id": 4, "role": "filter", "formula": "k4 + k5 * (0.5 + 0.5 * vel) * exp(-frac(beat * 4.0) * 7.0) + k6 * frac(floor(beat * 4.0) * phi)"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.86, "default": 0.86, "min": 0.2, "max": 1, "name": "Notenlänge"},
+    "k2": {"value": 1.4, "default": 1.4, "min": 0, "max": 6, "name": "Abklingen"},
+    "k3": {"value": 2.2, "default": 2.2, "min": 0.5, "max": 10, "name": "Drive"},
+    "k4": {"value": 15, "default": 15, "min": 0, "max": 48, "name": "Grundfilter"},
+    "k5": {"value": 17, "default": 17, "min": 0, "max": 36, "name": "Filterschlag"},
+    "k6": {"value": 9, "default": 9, "min": 0, "max": 24, "name": "Akzentmuster"}
+  },
+  "macros": {
+    "m1": {"value": 0.4, "default": 0.4, "name": "Helligkeit"},
+    "m2": {"value": 0.6, "default": 0.6, "name": "Länge"},
+    "m3": {"value": 0.3, "default": 0.3, "name": "Härte"},
+    "m4": {"value": 0.45, "default": 0.45, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 0.55, "max": 0.95},
+    {"knob": "k2", "macro": "m2", "min": 2.8, "max": 0.6},
+    {"knob": "k3", "macro": "m3", "min": 1, "max": 5},
+    {"knob": "k4", "macro": "m1", "min": 12, "max": 50},
+    {"knob": "k5", "macro": "m4", "min": 10, "max": 34},
+    {"knob": "k6", "macro": "m4", "min": 0, "max": 22}
+  ],
+  "bindings": []
+}

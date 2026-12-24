@@ -4958,6 +4958,10 @@ void themeTests (const juce::File&)
         themes.getChildFile ("a-first.json").deleteFile();
         themes.getChildFile ("b-second.json").deleteFile();
         themes.getChildFile ("c-neon.json").deleteFile();
+        tm.rescanNow();  // the list without the deleted files: the loops below go over the themes that exist
+        // The notices above leave the status line after 12 s. The pictures below are compared pixel by pixel, so none may expire in between.
+        pumpUntil ([&] { return ! ed.statusText().contains ("SQN-T"); }, 20000);
+        CHECK (! ed.statusText().contains ("SQN-T"));
 
         // Glow: off draws nothing and caches nothing; weak is half as strong as full; the user's choice wins over the theme.
         ed.applyThemeChoice (1000);
@@ -8927,6 +8931,14 @@ int main (int argc, char** argv)
     {
         ui::UserSettings::set ("theme", "neon-cyber");
         gapTests (root);
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (std::getenv ("SQN_UI_ONLY_THEMES") != nullptr)  // developer shortcut: just the themes
+    {
+        ui::UserSettings::set ("theme", "neon-cyber");
+        shotDir = shotBase;
+        themeTests (root);
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }

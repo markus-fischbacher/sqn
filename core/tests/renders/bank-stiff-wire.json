@@ -1,0 +1,17 @@
+{
+  "patch": "stiff-wire",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 388570,
+  "peak_dbfs": -4.5570,
+  "true_peak_dbfs": -4.5537,
+  "lufs_integrated": -17.9996,
+  "rms_dbfs": -22.3147,
+  "dc_left": 0.0556,
+  "dc_right": 0.0025,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "468a2fd5cac4c812"
+}

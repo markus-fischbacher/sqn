@@ -712,12 +712,18 @@ void blockCopyTests() {
 int main() {
     tagTests();
     searchTests();
+    SQN_COVERS ("P3-1.9");
     folderTests();
+    SQN_COVERS_END ();
     nameTests();
+    SQN_COVERS ("P3-1.9");
     fileActionTests();
+    SQN_COVERS_END ();
     importTests();
     throwTests();
+    SQN_COVERS ("P3-1.9");
     favouriteTests();
+    SQN_COVERS_END ();
     programTests();
     sessionTests();
     reloadTests();

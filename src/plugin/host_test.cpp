@@ -309,6 +309,7 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
     std::printf ("  parameters: %d (of %d reported)\n", (int) ps.size(), first->getParameters().size());
     // VST3 (JUCE) appends 2080 emulated MIDI controller parameters (pitch bend reaches the plug-in through them in Live and others);
     // they come after ours, so the DAW order of our 107 is unchanged.
+    SQN_COVERS ("P3-1.5");
     CHECK (ps.size() >= frozen.size());
     if (ps.size() > frozen.size())
         std::printf ("  (+%d extra parameters after ours, first: '%s')\n", (int) (ps.size() - frozen.size()), ps[frozen.size()]->getName (64).toRawUTF8());
@@ -364,6 +365,83 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         juce::MemoryBlock after;
         g.p->getStateInformation (after);
         CHECK (unwrapState (t.isAu, after) == unwrapState (t.isAu, kick));
+    }
+
+    SQN_COVERS_END ();
+
+    // The VST3 wrapper adds one parameter "Program" for a program list (JUCE's fixed ID 'prst'). The AU has none.
+    juce::AudioProcessorParameter* programParam = nullptr;
+    int programParams = 0;
+    for (auto* q : first->getParameters())
+        if (auto* h = dynamic_cast<juce::AudioPluginInstance::HostedParameter*> (q))
+            if (h->getParameterID() == juce::String (0x70727374))
+            {
+                programParam = q;
+                ++programParams;
+            }
+    if (! t.isAu)
+    {
+        SQN_COVERS ("P3-1.5");
+        CHECKM (programParams == 1 && programParam->getName (64) == "Program", "%d parameters with the program ID", programParams);
+        SQN_COVERS_END ();
+    }
+
+    // ---- H2 as far as a test host goes: a chosen program, a changed sound, the state into a new instance. The new instance must
+    // keep the changed sound, also when the host then chooses the program that instance reports.
+    {
+        SQN_COVERS ("P3-1.6");
+        juce::MemoryBlock templ2;
+        base.p->getStateInformation (templ2);
+        auto a = makeRig (t, 48000.0);
+        a.p->setCurrentProgram (2);
+        a.run (4800, 512);
+        pump (300);
+        juce::MemoryBlock bass;
+        a.p->getStateInformation (bass);
+        a.setParam (0, 0.9f);  // macro M1
+        a.run (4800, 512);
+        pump (300);
+        juce::MemoryBlock changed;
+        a.p->getStateInformation (changed);
+        CHECK (unwrapState (t.isAu, changed) != unwrapState (t.isAu, bass));
+        CHECK (juce::String (unwrapState (t.isAu, changed)).contains ("\"name\": \"Bass\""));
+        auto b = makeRig (t, 48000.0);
+        b.p->setStateInformation (changed.getData(), static_cast<int> (changed.getSize()));
+        b.run (4800, 512);
+        pump (300);
+        const int reported = b.p->getCurrentProgram();
+        CHECKM (reported == 0 || (t.isAu && reported == -1), "program after loading a state: %d", reported);
+        b.p->setCurrentProgram (juce::jmax (0, reported));
+        b.run (4800, 512);
+        pump (300);
+        juce::MemoryBlock after;
+        b.p->getStateInformation (after);
+        CHECK (unwrapState (t.isAu, after) == unwrapState (t.isAu, changed));
+        SQN_COVERS_END ();
+    }
+
+    // ---- H3 as far as a test host goes (VST3): setting "Program" loads that preset.
+    if (! t.isAu && programParam != nullptr)
+    {
+        SQN_COVERS ("P3-1.7");
+        auto g = makeRig (t, 48000.0);
+        juce::AudioProcessorParameter* q = nullptr;
+        for (auto* c : g.p->getParameters())
+            if (auto* h = dynamic_cast<juce::AudioPluginInstance::HostedParameter*> (c))
+                if (h->getParameterID() == juce::String (0x70727374))
+                    q = c;
+        CHECK (q != nullptr);
+        for (const auto& [program, name] : { std::pair<int, const char*> { 1, "Kick" }, { 2, "Bass" }, { 4, "Pad" } })
+        {
+            if (q != nullptr)
+                q->setValue (static_cast<float> (program) / 127.0f);
+            g.run (4800, 512);
+            pump (300);
+            juce::MemoryBlock state;
+            g.p->getStateInformation (state);
+            CHECKM (juce::String (unwrapState (false, state)).contains ("\"name\": \"" + juce::String (name) + "\""), "\"Program\" %d did not load %s", program, name);
+        }
+        SQN_COVERS_END ();
     }
 
     // ---- "Sofort Ton" + factory presets (2.x levels), at three sample rates

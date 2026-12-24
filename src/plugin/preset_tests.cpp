@@ -611,6 +611,95 @@ void serviceTests()
 }
 }
 
+#if defined(SQN_DEV_TOOLS)
+// The dev mailbox commands of the phase 3 Live checks (tools/live-test/live_phase3.py).
+void mailboxTests (const juce::File& root)
+{
+    std::printf ("dev mailbox, phase 3 commands\n");
+    SqnProcessor p;
+    p.startChoiceDone();
+    p.prepareToPlay (48000.0, 256);
+    auto& mb = p.devMailbox();
+    auto cmd = [&] (const juce::String& json) { return mb.handle (juce::JSON::parse (json)); };
+    auto ok = [] (const juce::var& r) { return static_cast<bool> (r.getProperty ("ok", false)); };
+    auto state = [&] { return cmd ("{\"cmd\":\"state\"}"); };
+    auto block = [&]
+    {
+        juce::AudioBuffer<float> b (2, 256);
+        juce::MidiBuffer m;
+        p.processBlock (b, m);
+    };
+
+    const auto id = cmd ("{\"cmd\":\"ping\"}").getProperty ("instance", {}).toString();
+    CHECK (id.isNotEmpty() && state().getProperty ("instance", {}).toString() == id);
+
+    CHECK (ok (cmd ("{\"cmd\":\"preset\",\"program\":2}")));
+    auto st = state();
+    CHECK (st.getProperty ("patch_name", {}).toString() == "Bass" && static_cast<int> (st.getProperty ("program", 0)) == 2);
+    CHECK (st.getProperty ("preset_key", {}).toString() == "factory:bass");
+    CHECK (! ok (cmd ("{\"cmd\":\"preset\",\"program\":0}")) && ! ok (cmd ("{\"cmd\":\"preset\",\"program\":99}")));
+    const auto sha = st.getProperty ("patch_sha", {}).toString();
+    CHECK (sha.isNotEmpty() && state().getProperty ("patch_sha", {}).toString() == sha);
+    CHECK (ok (cmd ("{\"cmd\":\"set_param\",\"id\":\"m1\",\"norm\":0.9}")));
+    CHECK (state().getProperty ("patch_sha", {}).toString() != sha);
+
+    // a whole sound from a file (the test patches of the Live checks), only from the repository or the dev folder
+    for (const char* tag : { "a", "b" })
+    {
+        const auto file = root.getChildFile ("tools/live-test/patches/livetest_hold_" + juce::String (tag) + ".sqnpatch");
+        CHECK (ok (cmd ("{\"cmd\":\"sound\",\"path\":\"" + file.getFullPathName() + "\"}")));
+        CHECK (state().getProperty ("patch_name", {}).toString() == "Live test hold " + juce::String (tag).toUpperCase());
+        CHECK (p.session().status().ok() && p.presets().key().empty());
+    }
+    CHECK (! ok (cmd ("{\"cmd\":\"sound\",\"path\":\"/etc/hosts\"}")));
+
+    // the dice: answers at once, the throw arrives through the processor's timer; undo and redo
+    cmd ("{\"cmd\":\"preset\",\"program\":2}");
+    const auto before = state().getProperty ("patch_sha", {}).toString();
+    CHECK (ok (cmd ("{\"cmd\":\"throw\",\"mode\":\"new\",\"type\":\"pad\",\"seed\":\"7K3M9QXD\"}")));
+    pumpUntil ([&] { return ! static_cast<bool> (state().getProperty ("rolling", true)); });
+    st = state();
+    const auto thrown = st.getProperty ("patch_sha", {}).toString();
+    CHECK (thrown != before && static_cast<int> (st.getProperty ("throws", 0)) == 2);
+    CHECK (p.session().document().dice.present && p.session().document().dice.type == sqn::DiceType::Pad);
+    CHECK (ok (cmd ("{\"cmd\":\"undo\"}")) && state().getProperty ("patch_sha", {}).toString() == before);
+    CHECK (ok (cmd ("{\"cmd\":\"redo\"}")) && state().getProperty ("patch_sha", {}).toString() == thrown);
+    CHECK (! ok (cmd ("{\"cmd\":\"throw\",\"type\":\"snare\"}")) && ! ok (cmd ("{\"cmd\":\"throw\",\"mode\":\"x\"}")));
+    CHECK (! ok (cmd ("{\"cmd\":\"throw\",\"seed\":\"!!\"}")));
+
+    // "listen", and the load figures of processBlock
+    CHECK (ok (cmd ("{\"cmd\":\"preview\",\"program\":2,\"note\":48,\"seconds\":0.5}")));
+    CHECK (static_cast<bool> (state().getProperty ("preview_playing", false)));
+    CHECK (ok (cmd ("{\"cmd\":\"stop_preview\"}")));
+    CHECK (ok (cmd ("{\"cmd\":\"reset_load\"}")));
+    for (int i = 0; i < 8; ++i)
+        block();
+    const auto load = state().getProperty ("load", {});
+    CHECK (static_cast<int> (load.getProperty ("blocks", 0)) == 8 && static_cast<int> (load.getProperty ("non_finite", -1)) == 0);
+    CHECK (static_cast<double> (load.getProperty ("max", 0.0)) > 0.0);
+
+    // a command names the instance it means: by id, "not" this one, or by the value of a host parameter
+    const auto commands = ui::dev::DevMailbox::folder().getChildFile ("commands");
+    const auto results = ui::dev::DevMailbox::folder().getChildFile ("results");
+    ui::dev::DevMailbox::folder().deleteRecursively();
+    commands.createDirectory();
+    auto send = [&] (const char* name, const juce::String& json)
+    {
+        commands.getChildFile (juce::String (name) + ".json").replaceWithText (json);
+        mb.poll();
+        return results.getChildFile (juce::String (name) + ".json").existsAsFile();
+    };
+    CHECK (p.setHostParamNorm ("master", 0.7f));
+    CHECK (! send ("a", "{\"cmd\":\"ping\",\"to\":\"somebody\"}"));
+    CHECK (! send ("b", "{\"cmd\":\"ping\",\"not\":[\"" + id + "\"]}"));
+    CHECK (! send ("c", "{\"cmd\":\"ping\",\"where\":{\"id\":\"master\",\"norm\":0.5}}"));
+    CHECK (send ("d", "{\"cmd\":\"ping\",\"to\":\"" + id + "\"}"));  // the others stay where they are
+    CHECK (send ("e", "{\"cmd\":\"ping\",\"where\":{\"id\":\"master\",\"norm\":0.7},\"not\":[\"somebody\"]}"));
+    CHECK (commands.getChildFile ("a.json").existsAsFile());
+    ui::dev::DevMailbox::folder().deleteRecursively();
+}
+#endif
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -627,6 +716,9 @@ int main (int argc, char** argv)
         CHECK (! user.exists());  // constructing the plug-in reads and writes nothing
     }
     programTests (juce::String (argv[1]));
+#if defined(SQN_DEV_TOOLS)
+    mailboxTests (juce::File (juce::String (argv[1])));
+#endif
     editorPathTests();
     libraryTests();
     serviceTests();

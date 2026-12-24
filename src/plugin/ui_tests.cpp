@@ -8203,6 +8203,7 @@ static void libraryTests()
         CHECK (rig.block (buf) == 0.0f);
     }
     // ---- an offline render never contains it, and held notes sound the same with and without a preview asked for
+    SQN_COVERS ("P3-1.8");
     {
         const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
         LibraryRig with (&d), without (&d);
@@ -8234,6 +8235,7 @@ static void libraryTests()
         }
         CHECK (same && peak > 0.01f && ! with.proc.previewPlaying());
     }
+    SQN_COVERS_END ();
 
     // ---- the person's folder: broken, too large and too many files; read again at every opening
     {

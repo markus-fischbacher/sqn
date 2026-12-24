@@ -7,6 +7,8 @@
 // (<user dir> = ui::UserSettings::folder(), SQN_USER_DIR overrides). Live cannot choose a preset in the plug-in, rename a knob or bind a
 // macro, and its Remote Script cannot read what the plug-in did with the host's automation: this can.
 //
+// With several instances in one host a command says which one it means: "to", "not" or "where" (see addressedTo).
+//
 // Threads: everything runs on the message thread (the processor's 30 Hz timer calls poll() every 200 ms). The audio thread never
 // touches it; the only link is the processor's existing counter of ignored host moves (serviceIgnoredAutomation, message thread).
 // The mailbox is inert until the folder dev/commands exists (run.py creates it), so a developer build used by hand does nothing.
@@ -38,6 +40,7 @@ private:
     juce::var state() const;
 
     SqnProcessor& proc;
+    const juce::String instance = juce::Uuid().toString();
     struct Ignored { bool effect; int index; int macro; double ms; };
     std::vector<Ignored> ignored;
 };

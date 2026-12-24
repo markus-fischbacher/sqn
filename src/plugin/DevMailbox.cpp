@@ -6,6 +6,8 @@
 #include "UserSettings.h"
 #include "sqn/commands.h"
 #include "sqn/effects.h"
+#include "sqn/patch_file.h"
+#include "sqn/preset_library.h"
 
 #include <cstdlib>
 
@@ -51,6 +53,29 @@ int fxOf (const juce::String& hostId)
     return -1;
 }
 
+// Is the command for this instance? "to": only that instance. "not": any other than these. "where": only an instance whose host
+// parameter `id` has the value `norm` (Live can set it on one track, so the test can tell two instances apart without knowing their ids).
+bool addressedTo (const juce::var& cmd, const juce::String& me, SqnProcessor& proc)
+{
+    const auto to = cmd.getProperty ("to", {}).toString();
+    if (to.isNotEmpty() && to != me)
+        return false;
+    if (const auto* others = cmd.getProperty ("not", {}).getArray())
+        for (const auto& o : *others)
+            if (o.toString() == me)
+                return false;
+    const auto where = cmd.getProperty ("where", {});
+    if (where.isObject())
+    {
+        const auto id = where.getProperty ("id", {}).toString().toStdString();
+        for (auto* p : proc.hostParams())
+            if (p->spec.id == id)
+                return std::abs (p->get() - static_cast<float> (double (where.getProperty ("norm", -1.0)))) < 1.0e-4f;
+        return false;
+    }
+    return true;
+}
+
 bool inside (const juce::File& f, const juce::File& root)
 {
     return root != juce::File() && f.getFullPathName().startsWith (root.getFullPathName() + juce::File::getSeparatorString());
@@ -82,6 +107,8 @@ void DevMailbox::poll()
     files.sort();
     for (const auto& f : files)
     {
+        if (const auto peek = juce::JSON::parse (f); peek.isObject() && ! addressedTo (peek, instance, proc))
+            continue;  // for another instance: leave it
         // Claim it: only one instance gets the rename.
         const auto mine = f.getSiblingFile (f.getFileName() + ".claimed");
         if (! f.moveFileTo (mine))
@@ -122,6 +149,23 @@ juce::var DevMailbox::state() const
     o->setProperty ("tail_seconds", proc.getTailLengthSeconds());
     o->setProperty ("now_ms", juce::Time::getMillisecondCounterHiRes());
     o->setProperty ("session_ok", session.status().ok());
+    o->setProperty ("instance", instance);
+    // The state a host would get now, as a hash: two equal hashes are two byte-equal states.
+    const auto bytes = session.save();
+    o->setProperty ("patch_sha", juce::String::toHexString (juce::String::fromUTF8 (bytes.data(), static_cast<int> (bytes.size())).hashCode64()));
+    o->setProperty ("program", proc.getCurrentProgram());
+    o->setProperty ("preset_key", juce::String (proc.presets().key()));
+    o->setProperty ("rolling", proc.dice().rolling());
+    o->setProperty ("throws", proc.dice().historySize());
+    o->setProperty ("preview_playing", proc.previewPlaying());
+    {
+        auto* l = new juce::DynamicObject();
+        l->setProperty ("blocks", static_cast<int> (proc.devLoad.blocks.load()));
+        l->setProperty ("over", static_cast<int> (proc.devLoad.over.load()));
+        l->setProperty ("non_finite", static_cast<int> (proc.devLoad.nonFinite.load()));
+        l->setProperty ("max", proc.devLoad.max.load());
+        o->setProperty ("load", juce::var (l));
+    }
 
     juce::Array<juce::var> names;
     for (int k = 0; k < sqn::kNumKnobs; ++k)
@@ -190,7 +234,72 @@ juce::var DevMailbox::handle (const juce::var& c)
     {
         auto r = success();
         r.getDynamicObject()->setProperty ("marker", kMailboxMarker);
+        r.getDynamicObject()->setProperty ("instance", instance);
         return r;
+    }
+    if (cmd == "reset_load")
+    {
+        proc.devLoad.reset();
+        return success();
+    }
+    if (cmd == "preset" || cmd == "preview")  // a factory preset by its DAW program number
+    {
+        const auto* e = sqn::programPreset (static_cast<int> (c.getProperty ("program", 0)));
+        if (e == nullptr)
+            return failure ("no factory preset with this program number");
+        if (cmd == "preview")
+            return proc.startPreview (e->doc, static_cast<int> (c.getProperty ("note", 60)), static_cast<double> (c.getProperty ("seconds", 1.0)))
+                       ? success() : failure ("preview refused");
+        proc.beginEdit();  // like the browser: one gesture towards the host
+        const auto r = proc.presets().load (*e);
+        proc.endEdit();
+        return r.ok ? success() : failure ("preset refused");
+    }
+    if (cmd == "stop_preview")
+    {
+        proc.stopPreview();
+        return success();
+    }
+    if (cmd == "sound")  // a whole sound from a file, the way the library loads one: the whole patch changes (rule K1)
+    {
+        const juce::File f (c.getProperty ("path", {}).toString());
+        if (! (inside (f, folder()) || inside (f, repoDir())))
+            return failure ("path must be inside the dev folder or the repository");
+        juce::MemoryBlock bytes;
+        if (! f.loadFileAsData (bytes))
+            return failure ("cannot read " + f.getFullPathName());
+        auto parsed = sqn::parsePatch (std::string_view (static_cast<const char*> (bytes.getData()), bytes.getSize()));
+        if (! parsed.ok)
+            return failure ("patch rejected");
+        proc.beginEdit();
+        const auto r = proc.presets().loadSound (std::move (parsed.doc));
+        proc.endEdit();
+        return r.ok ? success() : failure ("sound refused");
+    }
+    if (cmd == "throw")  // the dice, as its two buttons: answers at once, "state" says when "rolling" is over
+    {
+        const auto mode = c.getProperty ("mode", "new").toString();
+        const auto type = c.getProperty ("type", {}).toString();
+        auto& dice = proc.dice();
+        if (mode != "new" && mode != "mutate")
+            return failure ("mode must be new or mutate");
+        if (type.isNotEmpty())
+        {
+            const juce::StringArray types { "kick", "bass", "arp", "pad" };
+            const int i = types.indexOf (type);
+            if (i < 0)
+                return failure ("type must be kick, bass, arp or pad");
+            dice.setType (static_cast<sqn::DiceType> (i + 1));  // the numbers start at 1
+        }
+        if (const auto seed = c.getProperty ("seed", {}).toString(); seed.isNotEmpty() && ! dice.enterSeed (seed))
+            return failure ("seed rejected");
+        dice.roll (mode == "new" ? sqn::DiceMode::New : sqn::DiceMode::Mutate);
+        return success();
+    }
+    if (cmd == "undo" || cmd == "redo")
+    {
+        const auto r = cmd == "undo" ? proc.undo() : proc.redo();
+        return r.ok ? success() : failure (cmd + " refused");
     }
     if (cmd == "state")
         return state();

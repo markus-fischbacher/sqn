@@ -115,8 +115,11 @@ ToolResult getProposal(const json::Value& args, ToolContext& ctx) {
         } else if (p->state == ProposalState::Accepted) {
             out = ToolResult::ok("{\"state\":\"accepted\",\"result\":" + (p->result.empty() ? std::string("{}") : p->result) + "}");
         } else {
-            out = toolError(ErrorId::McpProposalGone, "Read the patch again and propose the change once more.",
-                            std::string("\"state\":\"") + (p->state == ProposalState::Rejected ? "rejected" : "expired") + "\"");
+            const bool no = p->state == ProposalState::Rejected;
+            out = toolError(ErrorId::McpProposalGone,
+                            no ? "The person rejected it. Do not send the same change again unless they ask for it."
+                               : "Read the patch again and propose the change once more.",
+                            std::string("\"state\":\"") + (no ? "rejected" : "expired") + "\"");
         }
     });
     return s == CallStatus::Ok ? out : ToolResult::callFailed(s);

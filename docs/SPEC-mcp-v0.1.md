@@ -120,7 +120,7 @@ Keine CORS-Header, `OPTIONS` wird abgelehnt.
   - Lauter geht es auch über Formel, Regler, Macro oder Effekt. Das verbietet SQN nicht, aber es **misst**, nicht auf dem Audio-Thread und nicht hörbar:
     - Verglichen wird mit dem **letzten Klang, den Du selbst gemacht hast**, nicht mit dem vorigen Schritt der KI, und mit Deinem eingestellten Master. **Warum:** Viele kleine Schritte würden sonst nie auffallen.
     - Gespielt werden tiefe, mittlere und hohe Note, ein hart angeschlagener Akkord, eine lange Note (6 s) und einmal alle Regler und Macros ganz unten und ganz oben. Es zählen die lautesten 0,4 s. Wird die Zeit knapp (8 s), fallen lange Note und Regler weg.
-    - Ab 3 dB mehr steht das im Vorschlag und als `louder_db` in der Antwort. Solange gemessen wird, kann man nicht übernehmen. Klappt die Messung nicht, sagt der Vorschlag das.
+    - Ab 3 dB mehr steht das im Vorschlag und als `louder_db` in der Antwort. Solange gemessen wird, kann man nicht übernehmen. Klappt die Messung nicht, sagt der Vorschlag das. Die Hinweistexte sagen der KI, dass `louder_db` gegen Deinen letzten eigenen Klang rechnet, also alle Schritte seither zusammen. Ein abgelehnter Vorschlag sagt ihr außerdem, dass sie dieselbe Änderung nicht ungefragt noch einmal schicken soll.
     - **Ohne Bestätigung** steht ein deutlicher Anstieg im Feld, in der Statuszeile und im Protokoll, bis Du „Verstanden“ drückst oder selbst etwas änderst.
     - **Grenze:** Ein Klang, der nur an einer nicht gespielten Stelle laut wird (andere Note, Modulationsrad, spätere Songposition), fällt nicht auf. Dafür gibt es den Schutz (nächster Punkt).
 - **Schutz, solange Du Änderungen der KI nicht behalten hast** (Entscheidung Maxx, 24.12.2026):

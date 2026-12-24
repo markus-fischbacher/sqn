@@ -351,7 +351,9 @@ void testConfirm(const fs::path& dir) {
     CHECK(succeeded(set("sin1(ph * 3.0)")));
     std::string last = server.services.proposals.list(server.id).back().id;
     CHECK(server.services.proposals.reject(last) && h.formula(osc) == "sin1(ph * 2.0)");
-    CHECK(failed(server.call("get_proposal", server.read("\"proposal_id\":" + jstr(last))), "SQN-M008"));
+    const auto gone = server.call("get_proposal", server.read("\"proposal_id\":" + jstr(last)));
+    CHECK(failed(gone, "SQN-M008"));
+    CHECK(gone.find("Do not send the same change again") != std::string::npos);  // a client must not just try again
 
     // The person changes something: what waits can never be applied any more.
     CHECK(succeeded(set("sin1(ph * 4.0)")));

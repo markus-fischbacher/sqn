@@ -123,12 +123,22 @@ target_sources(sqn_ui_tests PRIVATE ui_tests.cpp ${PROJECT_SOURCE_DIR}/tools/gal
 target_include_directories(sqn_ui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sqn_ui_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+# One ctest per part and language (uiParts() in ui_tests.cpp), so they run side by side under `ctest -j`. `sqn_ui_tests <root> <out>`
+# by hand still runs everything in one go.
+set(SQN_UI_PARTS suite-neon-cyber suite-industrial suite-oszilloskop themes gap library)
 foreach(lang de en)
-    add_test(NAME sqn_ui_tests_${lang} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang})
-    # SQN_USER_DIR: the test must never read or write the real user settings and Themes folder.
-    # RESOURCE_LOCK: both languages copy to and read from the one system clipboard.
-    set_tests_properties(sqn_ui_tests_${lang} PROPERTIES RESOURCE_LOCK clipboard ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}")
+    foreach(part IN LISTS SQN_UI_PARTS)
+        add_test(NAME sqn_ui_tests_${lang}_${part} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang} --part ${part})
+        # SQN_USER_DIR: the test must never read or write the real user settings and Themes folder; one per part, they run at once.
+        # The system clipboard is shared: the one check that uses it takes a lock between processes itself.
+        # COST: the long parts start first.
+        set_tests_properties(sqn_ui_tests_${lang}_${part} PROPERTIES COST 60
+            ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}-${part};SQN_ROWS_PART=${part}")
+    endforeach()
 endforeach()
+# A part missing from the list above would silently drop its checks.
+list(JOIN SQN_UI_PARTS "," _sqn_ui_parts)
+add_test(NAME sqn_ui_tests_parts COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots --check-parts ${_sqn_ui_parts})
 
 # Preset management inside the plug-in: DAW program list, V16 on the editor's paths, the file thread. Its own user folder.
 juce_add_console_app(sqn_preset_plugin_tests PRODUCT_NAME "sqn_preset_plugin_tests")

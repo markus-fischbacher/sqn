@@ -49,15 +49,17 @@ int shotNo = 0;
 // Software-rendered snapshot of the editor in its current state: NN-name.png
 void shot (SqnEditor& ed, const char* name)
 {
-    if (shotDir == juce::File())
-        return;
+    // Without an output folder (run by hand) the editor is painted all the same: some checks count the paints a picture causes.
     ed.refreshNow();
     pump (100);
+    const auto image = ed.createComponentSnapshot (ed.getLocalBounds(), true, 2.0f);
+    if (shotDir == juce::File())
+        return;
     shotDir.createDirectory();
     const auto f = shotDir.getChildFile (juce::String::formatted ("%02d-", ++shotNo) + name + ".png");
     f.deleteFile();
     juce::FileOutputStream out (f);
-    juce::PNGImageFormat().writeImageToStream (ed.createComponentSnapshot (ed.getLocalBounds(), true, 2.0f), out);
+    juce::PNGImageFormat().writeImageToStream (image, out);
 }
 
 // Plays C3 for a moment through the audio path and returns the RMS: "the sound", as a number.
@@ -98,6 +100,12 @@ void replaceFormula (ui::SlotRow& row, const juce::String& text)
 {
     row.formulaField().setText ("", false);
     typeInto (row.formulaField(), text);
+}
+// Waits for the typing pause of the row to commit the formula (SlotRow::kCommitPauseMs), then one more round for the editor's refresh.
+void waitForCommit (const ui::SlotRow& row)
+{
+    pumpUntil ([&] { return ! row.commitPending(); }, 3000);
+    pump (100);
 }
 
 // ---- layout: nothing overlaps, nothing sticks out, fixed texts fit ("nichts abgeschnitten, nichts überlappt")
@@ -647,7 +655,7 @@ void simpleViewTests()
         ed.setSize (960, 600);
         // fixed again
         replaceFormula (row, "0.5 * sin(tau * ph)");
-        pump (600);
+        waitForCommit (row);
         ed.refreshNow();
         CHECK (dot1.state() == State::Ok);
         // warning: a knob bound to a number that is then removed from the formula
@@ -1328,7 +1336,7 @@ void formulaEditorTests()
         const auto img = f.createComponentSnapshot (f.getLocalBounds(), false, 1.0f);
         CHECKM (pixelsNear (img, ui::col::syntax (sqn::SyntaxKind::Function), 12) > 5, "no pixel in the function colour");
         CHECKM (pixelsNear (img, ui::col::syntax (sqn::SyntaxKind::Number), 12) > 3 || ui::theme().synNumber == ui::theme().synInput, "no pixel in the number colour");
-        pump (600);
+        waitForCommit (osc);
     }
 
     SQN_COVERS_END ();
@@ -1373,7 +1381,7 @@ void formulaEditorTests()
         replaceFormula (osc, "sin(tau * ph) + 2e");
         CHECK (! assist.popupVisible());
         replaceFormula (noteIndex, "0");  // the tries above must not leave an error behind in this slot
-        pump (600);
+        waitForCommit (noteIndex);
     }
 
     SQN_COVERS ("P2-4.2", "P2-4.4");
@@ -1399,7 +1407,7 @@ void formulaEditorTests()
         CHECK (assist.hint().argText() == "hi");
         typeInto (f, "1.0");
         CHECK (f.getText() == "2 * clamp(k1, 0.0, 1.0)");
-        pump (600);
+        waitForCommit (osc);
         CHECKM (session.document().slots[1].formula == "2 * clamp(k1, 0.0, 1.0)" && session.status().ok(), "doc '%s' ok %d", session.document().slots[1].formula.c_str(), session.status().ok() ? 1 : 0);  // the commit path works as before
         f.setCaretPosition (f.getText().length());
         assist.hide();
@@ -1417,14 +1425,14 @@ void formulaEditorTests()
         f.setCaretPosition (f.getText().length());
         f.keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
         CHECK (! assist.hintVisible());  // behind the closing bracket
-        pump (600);
+        waitForCommit (osc);
     }
 
     SQN_COVERS_END ();
     // ---- the keys of Phase 1 (rows 3.1-3.8): ^, space and brackets still arrive, Cmd+Z stays with the patch history
     {
         replaceFormula (osc, "sin(tau * ph)");
-        pump (600);
+        waitForCommit (osc);
         const std::string before = session.document().slots[1].formula;
         replaceFormula (osc, "k1 ^ 2");
         CHECK (f.getText() == "k1 ^ 2");
@@ -1436,14 +1444,14 @@ void formulaEditorTests()
         ed.refreshNow();
         CHECK (session.document().slots[1].formula == before && f.getText() == juce::String (before));
         CHECK (! f.getText().contains ("tanh"));
-        pump (600);
+        waitForCommit (osc);
     }
 
     SQN_COVERS ("P2-4.5", "P2-4.6", "P2-4.7", "P1-4.3");
     // ---- hover help: signature, one-liner, unit, and the "?" line; Cmd-click and F1 open the help page
     {
         replaceFormula (osc, "0.5 * clamp(k12, 0.0, 1.0)");
-        pump (600);
+        waitForCommit (osc);
         const auto tip = f.hoverTextAt (8);
         CHECK (tip.contains ("clamp(x, lo, hi)") && tip.contains (shortOf ("clamp")));
         CHECK (tip.contains (tr (Text::formula_hover_unit, { { "unit", juce::String::fromUTF8 (de ? sqn::findReference ("clamp")->unitDe : sqn::findReference ("clamp")->unitEn) } })));
@@ -1526,7 +1534,7 @@ void formulaEditorTests()
         CHECK (f.getText() == "1 + clamp()" && f.getCaretPosition() == 10);
         CHECK (assist.hintVisible() && assist.hint().argText() == "x");
         CHECK (ed.currentTab() == 3);
-        pump (600);
+        waitForCommit (osc);
         CHECK (session.document().slots[1].formula == "1 + clamp()");  // the click goes through the same commit as typing
         // search
         panel.searchField().setText (de ? "klemm" : "clamps", true);
@@ -1567,7 +1575,7 @@ void formulaEditorTests()
         CHECK (panel.clickRow (fracRow) && fn.getText() == "0frac()");
         // the panel works without a focused field too: it uses the first slot
         ed.showTab (0);
-        pump (600);
+        waitForCommit (noteIndex);
     }
 
     SQN_COVERS_END ();
@@ -1594,7 +1602,7 @@ void formulaEditorTests()
         CHECK (assist.hintVisible() && ed.getLocalBounds().contains (assist.hint().getBounds()));
         shot (ed, (std::string ("formula-hint-") + std::to_string (w) + "x" + std::to_string (h)).c_str());
         assist.hide();
-        pump (600);
+        waitForCommit (*ed.slotList().row (1));
     }
     ed.setSize (960, 600);
 }
@@ -4048,7 +4056,7 @@ void windowTests()
             CHECK (assist.popupVisible() && ed.getLocalBounds().contains (assist.completionPopup().getBounds()));
             shotAt (ed, "window-completion-800x500-zoom" + std::to_string (zoom), 2.0f);
             assist.hide();
-            pump (600);
+            waitForCommit (*ed.slotList().row (1));
         }
         ed.setZoomPercent (100);
         // the template picker
@@ -4161,7 +4169,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         const juce::String typed = "0.5 * sin(tau * ph) ^ 2";
         replaceFormula (row, typed);
         CHECK (row.formulaField().getText() == typed);  // every character arrived
-        pump (600);
+        waitForCommit (row);
         CHECK (session.document().slots[1].formula == typed.toStdString());
         CHECK (session.status().ok());
         const float sqRms = soundRms (proc);
@@ -4199,7 +4207,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
 
         row.formulaField().setCaretPosition (row.formulaField().getText().length());
         typeInto (row.formulaField(), ")");
-        pump (600);
+        waitForCommit (row);
         ed.refreshNow();
         const juce::String fixedText = "0.5 * sin(tau * ph)";
         CHECK (session.document().slots[1].formula == fixedText.toStdString());
@@ -4214,7 +4222,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
         SQN_COVERS_END ();
         // ---- 3.8 / 3.9 undo / redo (Cmd+Z, Shift+Cmd+Z in the field, and the editor's own functions): text and sound come back
         replaceFormula (row, "k1 * sin(tau * ph)");
-        pump (600);
+        waitForCommit (row);
         const float plainRms = soundRms (proc);
         CHECK (session.document().slots[1].formula == "k1 * sin(tau * ph)");
         CHECK (row.formulaField().keyPressed (undoKey));
@@ -4381,8 +4389,13 @@ void runSuite (const juce::File& root, const std::string& themeId)
                 CHECK (copied == page.toStdString());
                 // the real system clipboard (no sink)
                 hp->clipboardSink = nullptr;
-                hp->copySelection();
-                CHECK (juce::SystemClipboard::getTextFromClipboard() == page);
+                {
+                    // The other ui test processes (other language, other theme, other work trees) use the same clipboard.
+                    juce::InterProcessLock clipboard ("sqn-ui-tests-clipboard");
+                    const juce::InterProcessLock::ScopedLockType locked (clipboard);
+                    hp->copySelection();
+                    CHECK (juce::SystemClipboard::getTextFromClipboard() == page);
+                }
                 // a click on a link still navigates; a drag that starts on a link only selects
                 const auto lp = hp->firstLinkPoint();
                 CHECK (lp.x >= 0.0f);
@@ -4650,7 +4663,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             ed.setVisible (true);
             pump (50);
             ed.setSize (800, 500);
-            pump (1500);  // the overlay of the size change dies out
+            pumpUntil ([&] { return ! ed.sizeOverlayShown(); }, 5000);  // the overlay of the size change dies out
             auto& sv = ed.slotViewport();
             auto& ov = ed.soundViewport();
             sv.setViewPosition (0, 120);
@@ -9263,8 +9276,87 @@ void noSoundTests()
             }
 }
 
+// The whole run in order, cut into parts that ctest runs side by side (--part <name>), each in a process and SQN_USER_DIR of its own.
+// Without --part everything runs, in this order. A new part also goes into SQN_UI_PARTS in CMakeLists.txt (sqn_ui_tests_parts checks).
+struct UiPart
+{
+    const char* name;
+    std::function<void()> run;
+};
+
+std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
+{
+    // The pictures of a theme go into its own folder, those of the parts after the themes into "themes".
+    auto shotsTo = [shotBase] (const char* folder, int first)
+    {
+        shotDir = shotBase == juce::File() ? juce::File() : shotBase.getChildFile (folder);
+        shotNo = first;
+    };
+    auto suite = [root, shotsTo] (const char* id)
+    {
+        std::printf ("ui tests: theme %s\n", id);
+        ui::UserSettings::set ("theme", id);
+        shotsTo (id, 0);
+        runSuite (root, id);
+    };
+    return {
+        { "suite-neon-cyber", [suite] { suite ("neon-cyber"); } },
+        { "suite-industrial", [suite] { suite ("industrial"); } },
+        { "suite-oszilloskop", [suite] { suite ("oszilloskop"); } },
+        { "themes", [root, shotsTo]
+          {
+              shotsTo ("themes", 0);
+              themeTests (root);
+              languageTests();
+              appTests();
+              panicTests();
+              noSoundTests();
+          } },
+        { "gap", [root, shotsTo]
+          {
+              shotsTo ("themes", 200);
+              gapTests (root);
+              viewTests();
+              liveDisplaysWakeUpTests();
+              canvasFlowTests();
+          } },
+        { "library", [root, shotsTo]
+          {
+              juce::ignoreUnused (root);
+              shotsTo ("themes", 400);
+              libraryTests();
+              diceTests();
+#if defined(SQN_DEV_TOOLS)
+              testWindowTests();
+              devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)
+#endif
+          } },
+    };
+}
+
 int main (int argc, char** argv)
 {
+    const std::string part = argc > 4 && std::string (argv[3]) == "--part" ? argv[4] : "";
+    // `sqn_ui_tests <root> <out> --check-parts a,b,c` (ctest): CMake runs every part of this program, none is forgotten.
+    if (argc > 4 && std::string (argv[3]) == "--check-parts")
+    {
+        juce::StringArray here;
+        for (const auto& p : uiParts ({}, {}))
+            here.add (p.name);
+        std::printf ("parts here: %s\nparts in CMake: %s\n", here.joinIntoString (",").toRawUTF8(), argv[4]);
+        return here.joinIntoString (",") == juce::String (argv[4]) ? 0 : 1;
+    }
+    if (! part.empty())
+    {
+        bool known = false;
+        for (const auto& p : uiParts ({}, {}))
+            known = known || part == p.name;
+        if (! known)
+        {
+            std::printf ("ui tests: unknown part '%s'\n", part.c_str());
+            return 2;
+        }
+    }
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::File root (argc > 1 ? argv[1] : ".");
     juce::File shotBase;
@@ -9272,7 +9364,7 @@ int main (int argc, char** argv)
         shotBase = juce::File (argv[2]);
     if (std::getenv ("SQN_USER_DIR") == nullptr)  // run by hand: never touch the real settings and Themes folder
     {
-        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sqn-ui-tests-user").getFullPathName();
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (part.empty() ? juce::String ("sqn-ui-tests-user") : juce::String ("sqn-ui-tests-user-" + part)).getFullPathName();
 #if JUCE_WINDOWS
         _putenv_s ("SQN_USER_DIR", dir.toRawUTF8());
 #else
@@ -9336,36 +9428,16 @@ int main (int argc, char** argv)
         return failures == 0 ? 0 : 1;
     }
 #endif
-    for (const char* id : { "neon-cyber", "industrial", "oszilloskop" })
+    const bool windowOnly = std::getenv ("SQN_UI_ONLY") != nullptr;
+    for (const auto& p : uiParts (root, shotBase))
     {
-        std::printf ("ui tests: theme %s\n", id);
-        ui::UserSettings::set ("theme", id);
-        shotDir = shotBase == juce::File() ? juce::File() : shotBase.getChildFile (id);
-        shotNo = 0;
-        runSuite (root, id);
+        const bool suite = juce::String (p.name).startsWith ("suite-");
+        if (! part.empty() && part != p.name)
+            continue;
+        if (windowOnly && ! suite)
+            continue;
+        p.run();
     }
-    shotDir = shotBase == juce::File() ? juce::File() : shotBase.getChildFile ("themes");
-    shotNo = 0;
-    if (std::getenv ("SQN_UI_ONLY") != nullptr)
-    {
-        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
-        return failures == 0 ? 0 : 1;
-    }
-    themeTests (root);
-    languageTests();
-    appTests();
-    panicTests();
-    noSoundTests();
-    gapTests (root);
-    viewTests();
-    liveDisplaysWakeUpTests();
-    canvasFlowTests();
-    libraryTests();
-    diceTests();
-#if defined(SQN_DEV_TOOLS)
-    testWindowTests();
-    devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)
-#endif
     std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -8,14 +8,14 @@ Jeder Slot hat eine Rolle. Die Rolle legt fest, was die Zahl bedeutet, die die F
 - **Einheit:** Pegel (Klangsignal)
 - **Wertebereich:** −1 bis 1, 0 ist Stille
 
-Das Klangsignal der Stimme, für jedes einzelne Sample neu berechnet. Hier schreibst du die Wellenform, zum Beispiel `sin(tau * ph)`.
+Das Klangsignal der Stimme, für jedes einzelne Sample neu berechnet. Hier schreibst Du die Wellenform, zum Beispiel `sin(tau * ph)`.
 
 ## Pitch
 
 - **Einheit:** Halbtöne
 - **Wertebereich:** 0 = die gespielte Note, 12 = eine Oktave höher
 
-Die Zahl wird zur Note addiert. Damit baust du Vibrato oder einen Tonhöhen-Fall. Wirkt auf die Osc-Slots, die diesen Slot als Tonhöhen-Quelle wählen.
+Die Zahl wird zur Note addiert. Damit baust Du Vibrato oder einen Tonhöhen-Fall. Wirkt auf die Osc-Slots, die diesen Slot als Tonhöhen-Quelle wählen.
 
 ## Amp
 
@@ -29,21 +29,21 @@ Das Signal wird mit dieser Zahl multipliziert. Werte außerhalb von 0 bis 1 werd
 - **Einheit:** Halbtöne über oder unter der gespielten Note
 - **Wertebereich:** 0 = Eckfrequenz auf der Note, 12 = eine Oktave darüber
 
-Die Eckfrequenz des Filters, relativ zur Note: Das Filter folgt der gespielten Tonhöhe. Für eine feste Frequenz ziehst du `note` ab, zum Beispiel `69 - note` für 440 Hz. Typ und Resonanz sind Einstellungen des Patches. Die Eckfrequenz bleibt zwischen 20 Hz und knapp unter der halben Samplerate.
+Die Eckfrequenz des Filters, relativ zur Note: Das Filter folgt der gespielten Tonhöhe. Für eine feste Frequenz ziehst Du `note` ab, zum Beispiel `69 - note` für 440 Hz. Typ und Resonanz sind Einstellungen des Patches. Die Eckfrequenz bleibt zwischen 20 Hz und knapp unter der halben Samplerate.
 
 ## Shaper
 
 - **Einheit:** Pegel (Signal)
 - **Wertebereich:** −1 bis 1, wie der Eingang x
 
-Aus dem hereinkommenden Signal `x` wird ein neues Signal: x → y. So verformst du die Welle, zum Beispiel `tanh(3 * x)` macht sie sanft kantig. Rechnet für jedes Sample.
+Aus dem hereinkommenden Signal `x` wird ein neues Signal: x → y. So verformst Du die Welle, zum Beispiel `tanh(3 * x)` macht sie sanft kantig. Rechnet für jedes Sample.
 
 ## Gate
 
 - **Einheit:** Schalter
 - **Wertebereich:** 0 = still, 1 = offen
 
-Das Signal wird mit dieser Zahl multipliziert, Werte außerhalb von 0 bis 1 werden abgeschnitten. Mit 0 und 1 baust du Rhythmen, zum Beispiel `select(frac(beat * 2) < 0.5, 1, 0)`.
+Das Signal wird mit dieser Zahl multipliziert, Werte außerhalb von 0 bis 1 werden abgeschnitten. Mit 0 und 1 baust Du Rhythmen, zum Beispiel `select(frac(beat * 2) < 0.5, 1, 0)`.
 
 ## Note-Index
 

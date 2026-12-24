@@ -11,7 +11,7 @@ Wählt a, wenn c mindestens 0.5 ist, sonst b.
 
 ## Wozu
 
-Das ist das Wenn-dann der Formelsprache. Als Bedingung nimmst du einen Vergleich wie `t < 0.1`, der 1 oder 0 liefert. Beide Zweige werden immer berechnet, auch Operatoren mit Zustand im nicht gewählten Zweig laufen weiter.
+Das ist das Wenn-dann der Formelsprache. Als Bedingung nimmst Du einen Vergleich wie `t < 0.1`, der 1 oder 0 liefert. Beide Zweige werden immer berechnet, auch Operatoren mit Zustand im nicht gewählten Zweig laufen weiter.
 
 ## Beispiel (in einem Amp-Slot)
 

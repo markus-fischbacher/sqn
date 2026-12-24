@@ -11,7 +11,7 @@ Ausgang eines Slots mit kleinerer Nummer, zum Beispiel `s1`.
 
 ## Wozu
 
-So verkettest du Slots: Slot n darf nur `s1` bis `s(n−1)` lesen. Ein Verweis auf den eigenen oder einen höheren Slot ist ein Fehler, damit es keine Rückkopplung gibt. Ein Note-Index-Slot liest keine Slots (SQN-P035), andere Slots dürfen seine ganze Zahl lesen.
+So verkettest Du Slots: Slot n darf nur `s1` bis `s(n−1)` lesen. Ein Verweis auf den eigenen oder einen höheren Slot ist ein Fehler, damit es keine Rückkopplung gibt. Ein Note-Index-Slot liest keine Slots (SQN-P035), andere Slots dürfen seine ganze Zahl lesen.
 
 ## Beispiel (in einem Amp-Slot)
 

@@ -11,7 +11,7 @@ Zeit seit dem Loslassen der Taste, 0 solange sie gehalten wird.
 
 ## Wozu
 
-Damit definierst du den Ausklang (Release) einer Amp-Formel, zum Beispiel `exp(-t_off * 8.0)`. Eine Amp-Formel muss den Ausklang nach dem Loslassen selbst festlegen, sonst klingt die Stimme weiter.
+Damit definierst Du den Ausklang (Release) einer Amp-Formel, zum Beispiel `exp(-t_off * 8.0)`. Eine Amp-Formel muss den Ausklang nach dem Loslassen selbst festlegen, sonst klingt die Stimme weiter.
 
 ## Beispiel (in einem Amp-Slot)
 

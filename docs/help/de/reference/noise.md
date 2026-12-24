@@ -11,7 +11,7 @@ Weißes Rauschen: alle Tonhöhen gleich stark.
 
 ## Wozu
 
-Für Hi-Hats, Snares, Atem und den Klick einer Kick. Dieselbe Taste rauscht bei jedem Anschlag genau gleich, andere Tasten, Slots und Unison-Stimmen rauschen anders. Willst du dasselbe Rauschen zweimal verwenden, lege es in einen Slot und lies `s1`. In langsamen Rollen nimmst du `randstep`.
+Für Hi-Hats, Snares, Atem und den Klick einer Kick. Dieselbe Taste rauscht bei jedem Anschlag genau gleich, andere Tasten, Slots und Unison-Stimmen rauschen anders. Willst Du dasselbe Rauschen zweimal verwenden, lege es in einen Slot und lies `s1`. In langsamen Rollen nimmst Du `randstep`.
 
 ## Beispiel (in einem Osc-Slot)
 

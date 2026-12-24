@@ -285,10 +285,10 @@ juce::var DevMailbox::handle (const juce::var& c)
             return failure ("mode must be new or mutate");
         if (type.isNotEmpty())
         {
-            const juce::StringArray types { "kick", "bass", "arp", "pad" };
+            const juce::StringArray types { "kick", "bass", "arp", "pad", "stab", "lead", "fx" };
             const int i = types.indexOf (type);
             if (i < 0)
-                return failure ("type must be kick, bass, arp or pad");
+                return failure ("type must be kick, bass, arp, pad, stab, lead or fx");
             dice.setType (static_cast<sqn::DiceType> (i + 1));  // the numbers start at 1
         }
         if (const auto seed = c.getProperty ("seed", {}).toString(); seed.isNotEmpty() && ! dice.enterSeed (seed))

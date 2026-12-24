@@ -4,7 +4,7 @@ The dice build sounds for you by fixed rules. It is chance, not AI. One roll is 
 
 ## The two buttons
 
-- **Roll new** builds the sound anew for the chosen instrument (kick, bass, arp or pad).
+- **Roll new** builds the sound anew for the chosen instrument (kick, bass, arp, pad, stab, lead or FX). A lead plays its melody while you hold one key; it stays in the key as long as your key is in the key. An FX sound ends by itself.
 - **Mutate** changes the current sound a little.
 
 Each button has its own **strength**, from similar (0) to wild (100).

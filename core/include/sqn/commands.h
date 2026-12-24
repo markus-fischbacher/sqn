@@ -52,6 +52,10 @@ struct UnbindMacro { int knob = 0; };
 // not count while bound. lo and hi lie within the control's range (SQN-C011), either order. Values only: no recompile (ChangeEffects).
 struct BindEffectMacro { int fx = 0; int macro = 0; float lo = 0.0f, hi = 1.0f; };
 struct UnbindEffectMacro { int fx = 0; };
+// The same for the filter resonance: it reads lo + m * (hi - lo), lo and hi within 0..1; the setting filter_resonance keeps
+// its own value, which counts again after unbinding.
+struct BindResonanceMacro { int macro = 0; float lo = 0.0f, hi = 1.0f; };
+struct UnbindResonanceMacro {};
 
 struct BindConstant { ConstId id = 0; SlotId slot = 0; int ordinal = 0; int knob = 0; };  // id 0 = allocate
 struct UnbindConstant { ConstId id = 0; };
@@ -97,13 +101,17 @@ struct Batch { std::shared_ptr<const std::vector<Command>> items; };
 struct Command {
     using Variant = std::variant<SetPatchName, SetSetting, AddSlot, RemoveSlot, MoveSlot, SetFormula, SetRole, SetDiceLocks, SetDiceInfo,
                                  SetSlotOption, SetSlotName, SetParam, SetParamDefault, RenameParam, ResetParam,
-                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro, SetNodePos, BindEffectMacro, UnbindEffectMacro, SetBlocks>;
+                                 SetParamRange, BindConstant, UnbindConstant, RebindConstants, ReplaceSlots, SetPatch, Batch, SetMorph, SetXy, BindMacro, UnbindMacro, SetNodePos, BindEffectMacro, UnbindEffectMacro, SetBlocks,
+                                 BindResonanceMacro, UnbindResonanceMacro>;
     Variant v;
     Command() : v(SetPatchName{}) {}
     template <class T, class = std::enable_if_t<!std::is_same_v<std::decay_t<T>, Command>>>
     Command(T&& t) : v(std::forward<T>(t)) {}  // NOLINT: implicit on purpose, execute(SetParam{...})
 };
 
+// Bind or unbind the macro of a setting that takesMacro() (document.h): the command of the effect controls or of the resonance.
+Command bindSettingMacro(Setting setting, int macro, float lo, float hi);
+Command unbindSettingMacro(Setting setting);
 Command makeBatch(std::vector<Command> items);
 Command makeSetPatch(Document d);
 // SetFormula + RebindConstants for the slot's current text: the way to edit a formula that may have bound constants.

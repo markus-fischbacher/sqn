@@ -128,6 +128,7 @@ struct MorphDef {
 struct MacroBind {
     int macro = -1;  // 0..7
     float lo = 0.0f, hi = 1.0f;
+    bool operator==(const MacroBind&) const = default;
 };
 struct XyDef {
     bool corners = false;  // the four inputs A (top left), B (top right), C (bottom left), D (bottom right) are set, or none
@@ -149,6 +150,8 @@ struct PatchDef {
     float unisonDetuneCents = 0.0f;  // total spread, from -x to +x
     float unisonWidth = 0.0f;        // 0 = mono, 1 = full stereo spread
     float filterResonance = 0.2f;    // 0..1
+    // A macro that drives the resonance: lo + m * (hi - lo), smoothed (10 ms). While bound, filterResonance does not count.
+    MacroBind resonanceMacro;
     FilterType filterType = FilterType::LowPass;
     // Note-Index role (scale.h): table index and key root (pitch class 0..11, 0 = C). Chromatic by default.
     int scale = 0;
@@ -225,6 +228,7 @@ struct Patch {
     float unisonDetuneCents = 0.0f;
     float unisonWidth = 0.0f;
     float filterResonance = 0.2f;
+    MacroBind resonanceMacro;  // macro < 0: not bound, filterResonance counts
     FilterType filterType = FilterType::LowPass;
     int scale = 0, scaleRoot = 0;
     uint32_t bypassMask = 0;  // bit s: slot s is bypassed (SlotDef::bypass). The Synth fades to this mask; the cost rule skips these slots.
@@ -482,6 +486,9 @@ private:
         int ticksIn = 0;  // samples until the next control tick
         std::array<float, kNumUnits> ctrlCur{}, ctrlStep{}, ctrlTarget{};
         double ic1 = 0.0, ic2 = 0.0;  // filter state
+        // Macro-driven resonance, smoothed per sample like the morph positions; starts at its target.
+        double resonance = 0.0;
+        bool resonanceInit = false;
         // Per Shaper slot: history of the ADAA instructions (NaN = none yet) and the oversampling
         // filters (up: one per audio-rate input slot, down: one for the output).
         std::array<AdaaState, kNumUnits> adaa{};
@@ -694,7 +701,7 @@ private:
     // Knob values that a parameter morph overrides while its unit runs: knob index -> block of knobMorph_ (null = no override).
     int overrideCount_ = 0;
     int overrideKnob_[kNumKnobs]{};
-    std::vector<double> coef_;      // 3 blocks: filter coefficients
+    std::vector<double> coef_;      // 4 blocks: filter coefficients, and the damping while a macro moves the resonance
     std::array<float, kMaxBlock> limBuf_{};  // limiter share per sample of the chunk
     std::array<double, kMaxBlock> gainBuf_{};  // master gain per sample of the chunk
     double xoA1_ = 0, xoA2_ = 0, xoA3_ = 0;    // crossover coefficients (120 Hz, Butterworth, two stages = Linkwitz-Riley 4th order)

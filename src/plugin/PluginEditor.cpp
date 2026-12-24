@@ -510,7 +510,7 @@ void SqnEditor::layoutSlots()
     slots.setSize (sw, slots.preferredHeight (sw));
     slots.resized();  // a legend can change the height of a row while the size of the list stays the same
     const auto fixed = [] (int h) { return [h] (int) { return h; }; };
-    sound.setSize (contentWidth (soundView, fixed (ui::SoundPanel::kPreferredHeight)), ui::SoundPanel::kPreferredHeight);
+    sound.setSize (contentWidth (soundView, fixed (sound.preferredHeight())), sound.preferredHeight());
     morph.setSize (contentWidth (morphView, fixed (ui::MorphPanel::kPreferredHeight)), ui::MorphPanel::kPreferredHeight);
     effects.setSize (contentWidth (effectsView, fixed (effects.preferredHeight())), effects.preferredHeight());
 }

@@ -19,6 +19,13 @@ Ein **Preset** ist ein fertiger Klang zum Spielen. Klick oben auf den Namen: Die
 - Dateien mit der Endung `.sqnpatch` kannst Du auch auf das Fenster ziehen. SQN kopiert sie in Deinen Ordner, das Original bleibt.
 - Der Master (die Ausgangslautstärke) bleibt beim Wechsel stehen. So vergleichst Du fair.
 
+## Weitere Knöpfe
+
+- **Speichern unter …** sichert den Klang als neues eigenes Preset, mit Name, Kategorie und Tags.
+- **Initialisieren** lädt den Ausgangsklang. Rückgängig holt den alten zurück.
+- **Mehr**: Umbenennen, Papierkorb, Ordner öffnen, Importieren, als Datei exportieren, Vorlagen und Instrumente.
+- In einem DAW-Projekt steckt Dein Klang auch ohne Preset: [In Ableton Live und Logic Pro](daw.md).
+
 ## Was beim Schließen verloren geht
 
 Ein Preset zu wechseln fragt nicht nach. **Rückgängig** holt Deinen Stand zurück, auch die Änderungen, die Du nicht gespeichert hast. Dieser Verlauf lebt nur, solange das Projekt oder die App offen ist. Nach dem Schließen sind er und die Plätze A und B weg. Gespeichert bleibt im Projekt nur der Klang, den Du hörst. Willst Du einen Stand behalten, speichere ihn als Preset.

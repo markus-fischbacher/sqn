@@ -1,0 +1,49 @@
+# Eine Formel ändern
+
+Dafür brauchst Du die Ansicht **Experte**. Zum Üben nimm den kleinsten Klang: Klick oben auf den Namen, dann **Mehr**, **Vorlagen und Instrumente …** und dort **Leer**. Er hat zwei Slots: **Amp** (die Lautstärke über die Zeit) und **Osc** (die Schwingung, die Du hörst).
+
+## Die Schwingung austauschen
+
+Klick im Osc-Slot in das Formelfeld. Dort steht:
+
+```
+sin(tau * ph)
+```
+
+Das ist ein Sinus, der rundeste Ton, den es gibt. `ph` sagt, wo die Schwingung gerade steht; SQN zählt das selbst passend zur gespielten Taste hoch. Ersetze die Formel durch:
+
+```
+saw(ph)
+```
+
+Spiele eine Note: Der Ton ist jetzt hell und scharf (ein Sägezahn). Ein kurzer Moment ohne Tippen genügt, dann gilt die neue Formel. Eine Note, die schon klingt, bleibt beim alten Klang, die nächste bekommt den neuen.
+
+Noch ein Versuch, ein Sinus, der übersteuert wird:
+
+```
+tanh(3 * sin(tau * ph))
+```
+
+## Wenn etwas rot wird
+
+Ein Tippfehler macht nichts kaputt. Der Slot zeigt ein rotes Zeichen, unter der Formel steht, was nicht stimmt, und der letzte funktionierende Klang spielt weiter. Der Knopf **Hilfe** erklärt die Meldung. **Zurück** in der Kopfzeile holt die alte Formel wieder.
+
+## Einen Regler benutzen
+
+Eine Zahl, die Du tippst, bleibt fest. Willst Du beim Spielen drehen, schreibe einen Regler in die Formel, `k1` bis `k64`:
+
+```
+sin(tau * ph) + k1 * sin(3 * tau * ph)
+```
+
+Im Reiter **Regler** erscheint `k1`. Er steht am Anfang auf 0, deshalb klingt noch alles wie ein Sinus. Zieh ihn auf: Ein zweiter, dreimal so hoher Ton mischt sich dazu, der Klang wird heller. Doppelklick auf den Namen gibt dem Regler einen eigenen Namen.
+
+Ein Regler am Anfang auf 0 kann eine Formel stumm machen, zum Beispiel wenn er alles malnimmt. Dann zuerst den Regler aufdrehen.
+
+## Herausfinden, was es gibt
+
+- Halte die Maus über ein Wort in der Formel: Ein kurzer Satz erklärt es. F1 oder Cmd-Klick öffnet die ganze Seite.
+- Der Reiter **Funktionen** listet alles auf, ein Klick schreibt den Namen in die Formel.
+- Die [Referenz](../reference/index.md) zeigt zu jedem Wort ein Beispiel.
+
+Weiter: [Macros](macros.md) · [Erste Schritte](erste-schritte.md)

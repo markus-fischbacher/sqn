@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstdio>
+#include <map>
 #include <string>
 
 #include "sqn/ops.h"
@@ -626,6 +627,39 @@ int fold(std::vector<Node>& nodes, int i, std::vector<int>& done) {
     return done[uz(i)];
 }
 
+// ---------------------------------------------------------------- repeated computations
+
+// Value numbering: subtrees that compute the same become one node. Not operators with state (each has its own), and in
+// an ADAA slot not tanh and clamp (each owns a history, and only the first kMaxAdaa get one). Everything else is a pure
+// function of its operands, so computing it once gives the same bits. Returns true if something was merged.
+bool shareRepeats(std::vector<Node>& nodes, int& root, bool adaa) {
+    std::map<std::array<uint32_t, 7>, int> seen;
+    std::vector<int> same(nodes.size(), -1);
+    bool merged = false;
+    auto walk = [&](auto&& self, int i) -> int {
+        if (same[uz(i)] >= 0) return same[uz(i)];
+        Node& n = nodes[uz(i)];
+        for (int k = 0; k < n.numKids; ++k) n.kids[k] = self(self, n.kids[k]);
+        const bool own = n.kind == NodeKind::Apply && (isStateful(n.op) || (adaa && (n.op == Op::Tanh || n.op == Op::Clamp)));
+        int to = i;
+        if (!own) {
+            std::array<uint32_t, 7> key{static_cast<uint32_t>(n.kind), 0, 0, 0, 0, 0, 0};
+            if (n.kind == NodeKind::Num) key[1] = std::bit_cast<uint32_t>(n.value);
+            else if (n.kind == NodeKind::Var) key[1] = static_cast<uint32_t>(n.input);
+            else {
+                key[1] = static_cast<uint32_t>(n.op);
+                for (int k = 0; k < n.numKids; ++k) key[uz(2 + k)] = static_cast<uint32_t>(n.kids[k] + 1);
+            }
+            const auto [it, added] = seen.emplace(key, i);
+            to = it->second;
+            merged = merged || (!added && n.kind == NodeKind::Apply);
+        }
+        return same[uz(i)] = to;
+    };
+    root = walk(walk, root);
+    return merged;
+}
+
 // ---------------------------------------------------------------- code generation
 
 class CodeGen {
@@ -874,6 +908,26 @@ CompileResult compileFormula(std::string_view source, const CompileOptions& opti
         countUses(nodes, root, uses, seen);
         CodeGen gen(nodes, result.program, options.adaa, std::move(uses));
         gen.run(root);
+        if (shareRepeats(nodes, root, options.adaa)) {
+            uses.assign(nodes.size(), 0);
+            seen.assign(nodes.size(), 0);
+            countUses(nodes, root, uses, seen);
+            Program once;
+            try {
+                CodeGen(nodes, once, options.adaa, std::move(uses)).run(root);
+                // Same leaves in the same order, so the same operand table (a test holds that). The states and histories belong
+                // to their operators by position, so these must come in the same order too.
+                const Program& written = result.program;
+                if (once.inputIds == written.inputIds && once.constants.size() == written.constants.size() &&
+                    once.stateful == written.stateful && once.randomCall == written.randomCall && once.numAdaa == written.numAdaa) {
+                    result.program.merged = std::move(once.code);
+                    result.program.mergedResult = once.result;
+                    result.program.mergedTemps = once.numTemps;
+                }
+            } catch (const CompileError&) {
+                // Values that live longer can need more temporaries than there are: the program as written then runs.
+            }
+        }
         result.blockMaxHz = parser.blockMaxHz();
         result.fastestBlock = parser.fastestBlock();
         // Built here, on the thread that compiles, so the audio thread only ever reads them.

@@ -1,6 +1,6 @@
 # Der Weg des Klangs: Signalfluss von der Taste bis zum Ausgang
 
-Diese Seite erklärt in einfachen Worten, was in Sine Qua Non (Formel-Synthesizer) passiert, vom Tastendruck bis zum Ton aus dem Lautsprecher. Du brauchst weder Synthesizer-Wissen noch eine DAW. Etwas Mathe hilft, mehr nicht. Lesezeit: etwa 10 Minuten.
+Diese Seite erklärt in einfachen Worten, was in Sine Qua Non (Formel-Synthesizer) passiert, vom Tastendruck bis zum Ton aus dem Lautsprecher. Du brauchst weder Synthesizer-Wissen noch eine DAW. Etwas Mathe hilft, mehr nicht. Lesezeit: etwa 10 Minuten. Neu hier? Fang mit [Erste Schritte](erste-schritte.md) an.
 
 **Schütz Deine Ohren:** Ein Synthesizer kann plötzlich sehr laut werden, also fang mit kleiner Lautstärke an, besonders mit Kopfhörern.
 
@@ -126,13 +126,13 @@ Stimmen (links/rechts) --> Summe
 5. **Limiter:** begrenzt auf −1 dBFS und biegt Spitzen weich ab, ohne Verzögerung. Du kannst ihn in den Patch-Einstellungen ausschalten, dann kann der Ausgang über 0 dBFS gehen.
 6. Zuletzt wird sichergestellt, dass nur endliche Zahlen hinausgehen (nie `NaN` oder unendlich). Dann geht es an den **Ausgang** und, wenn Du aufnimmst, in die WAV-Datei (nach dem Limiter, also so, wie Du es hörst).
 
-**Schwänze:** Die Effekte stehen hinter den Stimmen. Ein Echo oder Hall klingt deshalb weiter, nachdem alle Noten zu Ende sind. Auch „Alle Töne aus“ schneidet ihn nicht ab. Ein Preset-Wechsel schneidet nichts ab. Der Ein/Aus-Schalter eines Effekts blendet ihn in 50 ms aus.
+**Schwänze:** Die Effekte stehen hinter den Stimmen. Ein Echo oder Hall klingt deshalb weiter, nachdem alle Noten zu Ende sind. Auch die MIDI-Meldung „Alle Töne aus“ schneidet ihn nicht ab, nur der Knopf „Panik“. Ein Preset-Wechsel schneidet nichts ab. Der Ein/Aus-Schalter eines Effekts blendet ihn in 50 ms aus.
 
 ## 4. Wo Regler, Macros und Automation eingreifen
 
 | Was | Wo es wirkt |
 |---|---|
-| **Regler** `k1` bis `k64` | Jede Zahl, die Du in eine Formel tippst (außer 0, 1, 2 und Exponenten), bekommt einen Regler. Die Zahl im Text ist der Standardwert, der Regler der aktuelle Wert. Der Regler wirkt **mitten in der Formel**, in jedem Slot, der diese Zahl enthält. Änderungen gelten ab dem nächsten Rechenblock. |
+| **Regler** `k1` bis `k64` | Eine Formel liest einen Regler, wenn Du `k1` bis `k64` hineinschreibst. Bausteine, Vorlagen und der Würfel bringen ihre Regler selbst mit. Eine Zahl, die Du tippst, bekommt keinen Regler. Der Regler wirkt **mitten in der Formel**, in jedem Slot, der diesen Regler liest. Änderungen gelten ab dem nächsten Rechenblock. |
 | **Macros** `m1` bis `m8` | Zwei Wege: Eine Formel liest `m1` direkt. Oder Du bindest ein Macro per Rechtsklick an einen Regler: Der Regler liest dann „von + Macro · (bis − von)“, und das Macro hat Vorrang vor der Automation des Reglers. |
 | **Automation und MIDI-Learn** | In einer DAW automatisiert der Host Regler, Macros und Einstellungen. In der Standalone-App ordnest Du per Rechtsklick auf Macro, Regler, Morph-Position, Master oder Gleiten einen MIDI-Controller zu („MIDI-Learn“, Wert 0 bis 127 wird 0 bis 1). Die Zuordnung wirkt dort, wo der Regler wirkt, nicht an einer eigenen Stelle im Fluss. |
 | **Patch-Einstellungen** | Filtertyp und Resonanz (Schritt Filter), Unison (Schritt Unison), Stimmen-Modus, Stimmenzahl, Gleiten und Pitch-Bend-Bereich (Schritt „Eine Taste wird gedrückt“), Skala (Note-Index), Master und Limiter (am Ende), Effekte (hinter den Stimmen). |
@@ -140,14 +140,14 @@ Stimmen (links/rechts) --> Summe
 
 ## 5. Ein Beispiel zum Mittippen
 
-Starte in der Standalone-App mit der Vorlage „Leer“. Sie hat schon zwei Slots: einen Amp (Slot 1) und einen Osc (Slot 2) mit `sin(tau * ph)`. Spiele dabei immer wieder eine Taste, zum Beispiel A auf der Computer-Tastatur. Neue Slots („+ Slot hinzufügen“) kommen ans Ende der Liste.
+Starte in der Standalone-App mit der Vorlage „Leer“ und wechsle oben mit dem Knopf „Experte“ in die Experten-Ansicht. Sie hat schon zwei Slots: einen Amp (Slot 1) und einen Osc (Slot 2) mit `sin(tau * ph)`. Spiele dabei immer wieder eine Taste, zum Beispiel A auf der Computer-Tastatur. Neue Slots („+ Slot hinzufügen“) kommen ans Ende der Liste.
 
 1. **Nur der Osc:** Entferne zuerst den Amp-Slot („Slot entfernen“). Übrig bleibt `sin(tau * ph)`: ein reiner, runder Ton, ein Sinus. Er klingt, solange Du die Taste hältst, und endet beim Loslassen sofort (ohne Amp-Slot gibt es nur die 2-ms-Blende).
 2. **Einen Amp-Slot hinzufügen:** `min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12))`. Der Ton setzt in 5 ms ein (`t * 200` erreicht nach 5 ms die 1). Solange die Taste gehalten wird, ist `gate` 1 und der Rest der Klammer 1. Nach dem Loslassen wird `gate` 0, und `exp(-t_off * 12)` lässt die Lautstärke weich fallen (nach 0,1 Sekunden auf etwa ein Drittel). Das ist die Lautstärke über die Zeit.
 3. Die Amp-Formel mit `* exp(-t * 3)` verlängern: `min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12)) * exp(-t * 3)`. Der Ton verklingt jetzt von selbst, auch bei gehaltener Taste, wie eine gezupfte Saite. `exp(-t * 3)` fällt jede Sekunde auf etwa 5 %.
 4. **Den Osc obertonreicher machen:** `0.5 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph) + 0.25 * sin(4 * tau * ph))`. Jede zusätzliche Sinus-Schwingung (doppelte, dreifache, vierfache Frequenz) fügt einen Oberton hinzu. Der Klang wird heller. Der Faktor 0,5 hält ihn leise genug.
 5. **Einen Filter-Slot hinzufügen:** `12 + 36 * exp(-t * 6)`. Die Eckfrequenz startet 48 Halbtöne (vier Oktaven) über der Note und fällt in etwa einer halben Sekunde auf 12 Halbtöne (eine Oktave) darüber: Der Ton beginnt hell und wird dumpfer, ein „Wow“-Effekt. Der Filter lässt Tiefes durch und dämpft Hohes (Tiefpass ist der Standard).
-6. **Einen Shaper-Slot hinzufügen** (er steht dann hinter dem Osc): `tanh(3 * x)`. `x` ist das Signal vom Osc. `tanh` biegt große Werte flach (wie eine Übersteuerung). Das macht den Klang rauer und lauter. Weil jetzt der Shaper der letzte Osc- oder Shaper-Slot ist, kommt das Signal von ihm. Mit dem Regler für die 3 steuerst Du, wie stark verzerrt wird.
+6. **Einen Shaper-Slot hinzufügen** (er steht dann hinter dem Osc): `tanh(3 * x)`. `x` ist das Signal vom Osc. `tanh` biegt große Werte flach (wie eine Übersteuerung). Das macht den Klang rauer und lauter. Weil jetzt der Shaper der letzte Osc- oder Shaper-Slot ist, kommt das Signal von ihm. Willst Du die Stärke beim Spielen drehen, schreibe `tanh((1 + 4 * k1) * x)` und zieh den Regler `k1` auf.
 7. **Beat-Puls:** Ändere den Amp auf `min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12)) * exp(-t * 3) * (0.6 + 0.4 * sin(tau * beat))`. `beat` zählt Viertelnoten, `sin(tau * beat)` schwingt einmal pro Beat. Die Lautstärke pumpt im Tempo. Ändere das Tempo oben in der Leiste und höre, wie es folgt.
 
 Danach kannst Du noch Chorus, Delay oder Hall einschalten (Tab „Effekte“) und hören, wie ein Schwanz nach dem Loslassen weiterklingt.

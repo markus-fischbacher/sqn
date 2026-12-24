@@ -98,5 +98,7 @@ void Recorder::writerLoop()
         }
     }
     wav_.close();
+    if (wav_.failed())
+        failed_.store(true, std::memory_order_relaxed);
 }
 }

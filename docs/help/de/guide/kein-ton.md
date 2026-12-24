@@ -22,7 +22,7 @@ Du spielst, aber Du hörst nichts. SQN misst dann selbst, wie weit der Klang kom
 Dann kann SQN den Grund nicht sicher nennen. Geh der Reihe nach durch:
 
 1. Lade oben ein Werks-Preset. Klingt es, liegt es am vorigen Klang.
-2. Prüfe den Master oben und die Effekte (ein Delay ganz auf „Mix“ klingt erst nach seiner Verzögerungszeit).
+2. Prüfe den Master oben und die Effekte (ein Delay mit „Dry/Wet“ ganz auf Effekt klingt erst nach seiner Verzögerungszeit).
 3. Spiele eine Note in der Mitte der Tastatur, nicht ganz tief und nicht ganz hoch.
 
 ## Es heißt „Der Ton ist da“, aber Du hörst nichts

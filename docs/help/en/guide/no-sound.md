@@ -22,7 +22,7 @@ You play but hear nothing. SQN then measures how far the sound gets and writes t
 Then SQN cannot name the reason for certain. Go through this:
 
 1. Load a factory preset at the top. If it sounds, the previous sound was the cause.
-2. Check the Master at the top and the effects (a delay at full "Mix" only sounds after its delay time).
+2. Check the Master at the top and the effects (a delay with "Dry/Wet" fully on the effect only sounds after its delay time).
 3. Play a note in the middle of the keyboard, not very low and not very high.
 
 ## It says "There is sound" but you hear nothing

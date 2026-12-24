@@ -487,7 +487,7 @@ inline constexpr ReferenceInfo kReferenceCatalog[] = {
      "sin1(ph) * k1", "Osc", 1,
      "pool", "Bereich je Regler", "range per knob",
      "range per knob",
-     "Every number you type into a formula automatically gets a free knob. You can also write `k1` into a formula yourself. The DAW sees and automates these knobs as parameters."},
+     "Write `k1` to `k64` into a formula and it reads that knob. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob. The DAW sees and automates the knobs as parameters."},
     {"m", "m1–m8", "input", "m1 … m8", -1, "all",
      "Eines der 8 Macros m1 bis m8, von 0 bis 1.",
      "One of the 8 macros m1 to m8, from 0 to 1.",

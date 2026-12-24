@@ -59,6 +59,7 @@ std::vector<Proposal> ProposalStore::list(const std::string& instanceId) {
 }
 
 AcceptStatus ProposalStore::accept(const std::string& id) {
+    if (const Item* waiting = find(id)) waiting->host->applyPending();  // a load that waits makes the proposal out of date
     expire();
     Item* i = find(id);
     if (i == nullptr) return AcceptStatus::Unknown;

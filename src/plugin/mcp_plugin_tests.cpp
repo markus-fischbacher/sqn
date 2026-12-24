@@ -146,6 +146,26 @@ int main()
                                       [] { ui::McpLink::service().tick(); juce::Thread::sleep (2); });
             CHECK (answer.contains ("Waiting sound"));
             loader.join();
+
+            // Accepting a proposal applies the load first: the proposal is for the sound that is about to go.
+            pump (1500);  // the limit of changes per second
+            a->mcp().setConfirmUi (true);
+            uint32_t osc = 0;
+            for (const auto& slot : a->session().document().slots)
+                if (slot.role == sqn::Role::Osc)
+                    osc = slot.id;
+            const auto asked = post (port, "tools/call", "set_formula", "\"name\":\"set_formula\",\"arguments\":{\"instance_id\":\"" + juce::String (a->mcp().instanceId()) + "\",\"revision\":"
+                                                        + juce::String ((int) a->session().contentRevision()) + ",\"slot\":" + juce::String ((int) osc) + ",\"text\":\"sin1(ph * 5)\"},");
+            CHECK (asked.contains ("waiting"));
+            const auto proposals = a->mcp().proposals();
+            const auto proposal = proposals.empty() ? std::string() : proposals.back().id;
+            doc.name = "Another sound";
+            const auto other = sqn::serializePatch (doc);
+            std::thread second ([&] { a->setStateInformation (other.data(), (int) other.size()); });
+            juce::Thread::sleep (200);
+            CHECK (a->mcp().accept (proposal) == sqn::mcp::AcceptStatus::Expired);
+            CHECK (a->session().document().name == "Another sound");
+            second.join();
         }
 
         ui::UserSettings::set (ui::McpLink::kEnabledKey, "0");

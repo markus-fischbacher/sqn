@@ -165,7 +165,9 @@ SqnEditor::SqnEditor (SqnProcessor& p)
         appKeys->setVisible (keyboardVisible);
     }
 
-    presetButton.onClick = [this] { presetMenu(); };
+    presetButton.onClick = [this] { openPresets(); };
+    previousPreset.onClick = [this] { stepPreset (-1); };
+    nextPreset.onClick = [this] { stepPreset (1); };
     undoButton.onClick = [this] { undo(); };
     redoButton.onClick = [this] { redo(); };
     referenceButton.onClick = [this] { referenceMenu(); };
@@ -231,11 +233,13 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &viewButton, &master, &meter, &lamp,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &previousPreset, &presetButton, &nextPreset, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &viewButton, &master, &meter, &lamp,
                                                                         &slotView, &tabs, &status, &cost, &helpButton })
         addAndMakeVisible (c);
 
     proc.session().addListener (this);
+    // The user's presets, on their own thread: a loaded project finds its origin, and the arrows know them.
+    proc.presetService().refresh ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->updatePresetHeader(); });
     currentView = storedView();
     applyTheme();
     applyView();
@@ -293,6 +297,7 @@ SqnEditor::~SqnEditor()
     cancelPendingUpdate();
     slots.flush();  // a formula typed a moment ago must not get lost when the window closes
     proc.stopPreview();
+    browser.reset();
     library.reset();
     learn.onChange = nullptr;
     proc.session().removeListener (this);
@@ -366,7 +371,10 @@ void SqnEditor::resized()
     // Three tiers: compact (below 960x600) has symbols without labels, the normal header has the labels, the wide one (from 1100) also the
     // theme's name. The meter and the preset button follow.
     const bool wide = ! compact && getWidth() >= 1100;
-    presetButton.setBounds (head.removeFromLeft (compact ? 120 : wide ? 190 : 128).reduced (0, 5));
+    auto preset = head.removeFromLeft (compact ? 120 : wide ? 190 : 128).reduced (0, 5);  // the arrows are inside it: nothing else moves
+    previousPreset.setBounds (preset.removeFromLeft (18));
+    nextPreset.setBounds (preset.removeFromRight (18));
+    presetButton.setBounds (preset.reduced (1, 0));
     head.removeFromLeft (6);
     undoButton.setBounds (head.removeFromLeft (compact ? 34 : 54).reduced (0, 5));
     head.removeFromLeft (4);
@@ -433,6 +441,8 @@ void SqnEditor::resized()
     }
     if (library != nullptr)
         library->setBounds (libraryArea);
+    if (browser != nullptr)
+        browser->setBounds (getLocalBounds());
     ui::CurveView::parentVisibilityChanged();  // the slot list or the tabs may just have been shown or hidden
     canvas.visibilityChanged();
     layoutSlots();
@@ -495,8 +505,9 @@ void SqnEditor::layoutSlots()
 
 void SqnEditor::handleAsyncUpdate()
 {
-    const auto& d = proc.session().document();
-    presetButton.setButtonText (juce::String::fromUTF8 (d.name.empty() ? "–" : d.name.c_str()) + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
+    updatePresetHeader();
+    if (browser != nullptr)
+        browser->refresh();
     undoButton.setEnabled (proc.session().canUndo());
     redoButton.setEnabled (proc.session().canRedo());
     if (simple != nullptr)
@@ -554,7 +565,11 @@ void SqnEditor::refreshStatus()
         return;
     }
 
-    if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil)
+    // Errors win: "changes discarded" never hides an error or a warning.
+    const bool problem = ! st.patch.empty() || ! st.nodes.empty() || (! st.slots.empty() && ! slots.anyErrorHeldBack()) || st.ampNoRelease
+                         || findDiagnostic (st, sqn::ErrorId::PatchTooExpensive) != nullptr || proc.session().holdsRejectedState();
+
+    if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil && ! (problem && transient == ui::tr (ui::Text::preset_discarded)))
     {
         text = transient;
         colour = transientInfo ? ui::col::text() : transientHasDiag && ! transientIsError ? ui::col::warn() : ui::col::error();
@@ -723,7 +738,7 @@ void SqnEditor::applyView()
         simplePort.setViewedComponent (simple.get(), false);
         // The overlays stay above it.
         simplePort.toFront (false);
-        for (juce::Component* c : { static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()) })
+        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()) })
             if (c != nullptr)
                 c->toFront (false);
     }
@@ -887,7 +902,11 @@ void SqnEditor::saveWindowSize()
 void SqnEditor::applyTexts()
 {
     subtitle.setText (ui::tr (ui::Text::header_subtitle), juce::dontSendNotification);
-    presetButton.setTooltip (ui::tr (ui::Text::header_preset_tooltip));
+    previousPreset.setTooltip (ui::tr (ui::Text::header_previous_tooltip));
+    previousPreset.setTitle (ui::tr (ui::Text::header_previous_tooltip));
+    nextPreset.setTooltip (ui::tr (ui::Text::header_next_tooltip));
+    nextPreset.setTitle (ui::tr (ui::Text::header_next_tooltip));
+    updatePresetHeader();
     zoomButton.setTooltip (ui::tr (ui::Text::header_zoom_tooltip));
     applyHeaderMode();
     undoButton.setTooltip (ui::tr (ui::Text::header_undo_tooltip));
@@ -921,6 +940,8 @@ void SqnEditor::languageChanged()
     functions.retext();
     dicePanel_.retext();
     canvas.retext();
+    if (browser != nullptr)
+        browser->retext();
     if (library != nullptr)
         library->retext();
     if (simple != nullptr)
@@ -1146,7 +1167,7 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
         if (k.getModifiers().isShiftDown()) redo(); else undo();
         return true;
     }
-    if ((c == 'B' || c == 'b') && currentView == View::Expert)
+    if ((c == 'B' || c == 'b') && currentView == View::Expert && browser == nullptr)
     {
         if (library != nullptr)
             closeLibrary();
@@ -1169,6 +1190,8 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
 
 bool SqnEditor::keyPressed (const juce::KeyPress& k)
 {
+    if (browser != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
+        return browser->keyPressed (k);
     if (picker != nullptr && k == juce::KeyPress::escapeKey)
     {
         proc.startChoiceDone();
@@ -1529,52 +1552,6 @@ void SqnEditor::referenceMenu()
         if (safe == nullptr || r == 0)
             return;
         safe->openHelpPage (safe->referenceChoiceFile (r));
-    });
-}
-
-juce::PopupMenu SqnEditor::buildPresetMenu()
-{
-    juce::PopupMenu m;
-    int id = 1;
-    for (const auto& p : sqn::builtinPresets())
-        m.addItem (id++, juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? p.nameDe.c_str() : p.nameEn.c_str()));
-    m.addSeparator();
-    m.addItem (102, ui::tr (ui::Text::preset_templates));
-    if (currentView == View::Expert)
-        m.addItem (kLibraryMenuId, ui::tr (ui::Text::lib_menu));
-    m.addItem (100, ui::tr (ui::Text::preset_load_file));
-    m.addItem (101, ui::tr (ui::Text::preset_save_file));
-    return m;
-}
-
-void SqnEditor::applyPresetChoice (int result)
-{
-    if (result == 100)
-        loadFile();
-    else if (result == 101)
-        saveFile();
-    else if (result == 102)
-        openTemplatePicker();  // the start picker, on request; a choice is one undoable step as at the start
-    else if (result == kLibraryMenuId)
-        openLibrary();
-    else
-    {
-        const auto& list = sqn::builtinPresets();
-        if (result >= 1 && result <= static_cast<int> (list.size()))
-        {  // undoable; the master volume stays (V16)
-            const auto* preset = sqn::programPreset (sqn::programOfPreset (sqn::kFactoryKeyPrefix + std::string (list[static_cast<size_t> (result - 1)].id)));
-            showMessage (preset != nullptr ? proc.presets().load (*preset) : proc.presets().initialise());
-        }
-    }
-}
-
-void SqnEditor::presetMenu()
-{
-    slots.flush();
-    buildPresetMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int result)
-    {
-        if (safe != nullptr && result != 0)
-            safe->applyPresetChoice (result);
     });
 }
 

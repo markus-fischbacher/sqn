@@ -112,6 +112,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Ergebnis:** Presets finden und speichern, in SQN und in der DAW.
 - **Test:** UI-Tests, Host-Tests, pluginval, `auval`. Kaputte oder riesige Dateien im Ordner stören nicht. Live, am Ende Logic.
 - **Stand 24.12.2026 (9a):** Alles außer dem sichtbaren Browser ist gebaut: Kategorien und Tags, `PresetLibrary` mit Suche, Filtern und Favoriten, Speichern, Umbenennen, Löschen, Import und Würfel-Herz (ohne je eine Datei zu verlieren), Original, „geändert“, A/B, Initialisieren, Master bleibt (V16), die Programmliste der DAW (128 Plätze) und `SQN-R001` bis `R009`. Offen: der Browser (9b), Drag-and-Drop im Fenster und die Handtests H1 bis H7.
+- **Stand 24.12.2026 (9b):** Der Browser ist gebaut: Name und Pfeile in der Kopfzeile, Suche und Filter, Liste mit Herz und Angaben, „Speichern unter“ und die Rückfragen, „Mehr“, Zurück zum Original und A/B, Drag-and-Drop, die Hilfeseite „Presets“ (de, en). Offen: die Abnahme des Aussehens (Galerie) und die Handtests H1 bis H7.
 
 ### 10. Preset-Bank
 

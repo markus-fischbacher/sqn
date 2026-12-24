@@ -370,6 +370,7 @@ void McpPanel::buildProposals (const McpState& s)
             decided = true;
             b.label (tr (p.state == sqn::mcp::ProposalState::Accepted   ? Text::mcp_state_accepted
                          : p.state == sqn::mcp::ProposalState::Rejected ? Text::mcp_state_rejected
+                                                                        : p.timedOut                                   ? Text::mcp_state_timeout
                                                                         : Text::mcp_state_expired),
                      col::dim(), "state" + index);
             continue;

@@ -2654,5 +2654,9 @@
  "mcp.licence": {
   "de": "Lizenz",
   "en": "licence"
+ },
+ "mcp.state_timeout": {
+  "de": "Verfallen: Der Vorschlag hat länger als 10 Minuten gewartet.",
+  "en": "Expired: the proposal waited longer than 10 minutes."
  }
 }

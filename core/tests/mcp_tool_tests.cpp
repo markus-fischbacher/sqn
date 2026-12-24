@@ -362,7 +362,7 @@ void testConfirm(const fs::path& dir) {
     CHECK(server.services.proposals.list(server.id).size() > 0);
     server.services.proposals.clearDecided(server.id);
     CHECK(server.services.proposals.list(server.id).empty());
-    for (size_t i = 0; i < ProposalStore::kMaxWaiting; ++i) CHECK(succeeded(set("sin1(ph * 8.0)")));
+    for (size_t i = 0; i < ProposalStore::kMaxPerClient; ++i) CHECK(succeeded(set("sin1(ph * 8.0)")));
     CHECK(failed(set("sin1(ph * 8.0)"), "SQN-M009"));
     server.services.proposals.dropInstance(server.id);
     CHECK(server.services.proposals.list(server.id).empty());
@@ -497,6 +497,33 @@ void testHistory() {
     }
     while (t.canUndo()) CHECK(t.undo().ok);
     CHECK(t.document() == first);
+}
+
+// ---------------------------------------------------------------- a full queue (review N5)
+
+void testQueue(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    ProposalStore& store = server.services.proposals;
+    auto at = std::chrono::steady_clock::time_point{} + std::chrono::hours(1);
+    store.now = [&at] { return at; };
+    const auto add = [&](const char* client) {
+        Proposal p;
+        p.client = client;
+        p.revision = h.revision();
+        p.summary = "{}";
+        return store.add(server.id, h, std::move(p), [](InstanceHost&) { return ProposalStore::Apply{}; });
+    };
+    for (size_t i = 0; i < ProposalStore::kMaxPerClient; ++i) CHECK(!add("greedy").empty());
+    CHECK(add("greedy").empty());
+    const std::string other = add("other");
+    CHECK(!other.empty());  // the second client still gets through
+    at += ProposalStore::kWaitingTimeout - std::chrono::seconds(1);
+    CHECK(store.get(server.id, other)->state == ProposalState::Waiting);
+    at += std::chrono::seconds(1);
+    CHECK(store.get(server.id, other)->state == ProposalState::Expired && store.get(server.id, other)->timedOut);
+    CHECK(store.accept(other) == AcceptStatus::Expired);
+    CHECK(!add("greedy").empty());
 }
 
 // ---------------------------------------------------------------- render_preview (O13)
@@ -700,6 +727,7 @@ int main(int argc, char** argv) {
     testSummary(dir / "summary");
     testUndoKeeps(dir / "undo");
     testHistory();
+    testQueue(dir / "queue");
     testConfirm(dir / "confirm");
     testRender(dir / "render");
     testPresets(dir / "presets");

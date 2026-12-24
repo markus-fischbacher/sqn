@@ -10,11 +10,16 @@ namespace sqn::mcp {
 
 // A waiting proposal of an older state can never be applied: the person changed something since it was made.
 void ProposalStore::expire() {
-    for (Item& i : items_)
-        if (i.p.state == ProposalState::Waiting && i.host->session().contentRevision() != i.p.revision) {
+    const auto at = now();
+    for (Item& i : items_) {
+        if (i.p.state != ProposalState::Waiting) continue;
+        const bool late = at - i.p.made >= kWaitingTimeout;
+        if (late || i.host->session().contentRevision() != i.p.revision) {
             i.p.state = ProposalState::Expired;
+            i.p.timedOut = late;
             i.apply = nullptr;
         }
+    }
 }
 
 ProposalStore::Item* ProposalStore::find(const std::string& id) {
@@ -25,10 +30,14 @@ ProposalStore::Item* ProposalStore::find(const std::string& id) {
 
 std::string ProposalStore::add(const std::string& instanceId, InstanceHost& host, Proposal p, Run apply) {
     expire();
-    size_t waiting = 0, kept = 0;
+    size_t waiting = 0, kept = 0, theirs = 0;
     for (const Item& i : items_)
-        if (i.p.instanceId == instanceId) ++kept, waiting += i.p.state == ProposalState::Waiting;
-    if (waiting >= kMaxWaiting) return {};
+        if (i.p.instanceId == instanceId) {
+            ++kept;
+            waiting += i.p.state == ProposalState::Waiting;
+            theirs += i.p.state == ProposalState::Waiting && i.p.client == p.client;
+        }
+    if (waiting >= kMaxWaiting || theirs >= kMaxPerClient) return {};
     for (auto it = items_.begin(); kept >= kMaxKept && it != items_.end();)
         if (it->p.instanceId == instanceId && it->p.state != ProposalState::Waiting)
             it = items_.erase(it), --kept;
@@ -38,6 +47,7 @@ std::string ProposalStore::add(const std::string& instanceId, InstanceHost& host
     if (p.id.empty()) return {};
     p.instanceId = instanceId;
     p.state = ProposalState::Waiting;
+    p.made = now();
     const std::string id = p.id;
     items_.push_back({std::move(p), &host, std::move(apply)});
     return id;

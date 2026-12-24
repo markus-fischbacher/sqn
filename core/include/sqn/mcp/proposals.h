@@ -3,6 +3,7 @@
 // plug-in. Message thread only: the tools reach it inside a job of the hub, the UI is on that thread anyway.
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -33,6 +34,8 @@ struct Proposal {
     // For the person's view: the patch it was made for, and as it would be. No `after`: an undo. For save_preset `after`
     // is the file that would be written.
     std::shared_ptr<const Document> before, after;
+    bool timedOut = false;  // Expired because nobody decided it in time
+    std::chrono::steady_clock::time_point made{};
 };
 
 enum class AcceptStatus {
@@ -48,6 +51,8 @@ class ProposalStore {
 public:
     static constexpr size_t kMaxWaiting = 8;  // per instance
     static constexpr size_t kMaxKept = 32;    // per instance, old decided ones are dropped
+    static constexpr size_t kMaxPerClient = 4;  // of the waiting ones, so one client cannot shut the others out
+    static constexpr std::chrono::minutes kWaitingTimeout{10};
 
     struct Apply {
         std::string structured;  // JSON
@@ -55,7 +60,7 @@ public:
     };
     using Run = std::function<Apply(InstanceHost&)>;
 
-    // "": too many are waiting.
+    // "": too many are waiting (in all, or of this client).
     std::string add(const std::string& instanceId, InstanceHost& host, Proposal p, Run apply);
     std::optional<Proposal> get(const std::string& instanceId, const std::string& id);
     std::vector<Proposal> list(const std::string& instanceId);  // oldest first
@@ -63,6 +68,7 @@ public:
     bool reject(const std::string& id);
     void clearDecided(const std::string& instanceId);  // the waiting ones stay
     void dropInstance(const std::string& instanceId);  // the instance goes away
+    std::function<std::chrono::steady_clock::time_point()> now = [] { return std::chrono::steady_clock::now(); };  // tests set it
 
 private:
     struct Item {

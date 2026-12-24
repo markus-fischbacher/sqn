@@ -761,6 +761,21 @@ void testStrangers(const fs::path& dir) {
     service.detach(id);
 }
 
+// L2: strangers cannot push the real client's lines out of the activity log.
+void testLogFlood(const fs::path& dir) {
+    Service service(options(dir));
+    Host a;
+    const std::string id = attach(service, a);
+    const int port = service.status().port;
+    CHECK(statusOf(send(service, Request{})) == 200);
+    for (int i = 0; i < 260; ++i) (void)roundTrip(port, Request{}.text(port, i % 2 ? std::string(64, '0') : std::string("-")));
+    CHECK(statusOf(roundTrip(port, "POST /mcp HTTP/1.1\r\nHost: evil\r\n\r\n")) == 403);
+    const auto log = service.log();
+    CHECK(!log.empty() && log.front().what == "tools/list" && log.front().status == 200);
+    CHECK(log.size() <= 4);
+    service.detach(id);
+}
+
 // L1: a job that closes the last instance (a command can make a host do that) must not dead-lock.
 void testCloseFromJob(const fs::path& dir) {
     ServerOptions o = options(dir);
@@ -902,6 +917,7 @@ int main(int argc, char** argv) {
         testPorts(dir / "ports");
         testSources();
         testStrangers(dir / "strangers");
+        testLogFlood(dir / "flood");
         testForeignDestroy(dir / "foreign");
 #if !defined(_WIN32)
         testSilentPorts(dir / "silent");

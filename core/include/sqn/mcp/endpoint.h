@@ -25,6 +25,7 @@ struct LogEntry {
     std::string error;   // "SQN-M001", ... or ""
     std::string note;    // "saved preset …", "audio sent"
     int status = 0;      // HTTP status
+    int count = 1;       // refused requests of one kind are one line; unixMs is the latest
 };
 
 // At most `limit` events in any window of one second.

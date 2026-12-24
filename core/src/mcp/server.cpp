@@ -547,6 +547,14 @@ void Service::settle() {
 
 void Service::addLog(LogEntry e) {
     const std::lock_guard<std::mutex> l(statusMutex_);
+    // Refused requests of the same kind share one line, so a stranger cannot push the real client's lines out.
+    if (e.status != 200 && e.what.empty())
+        for (auto it = log_.begin(); it != log_.end(); ++it)
+            if (it->what.empty() && it->status == e.status && it->error == e.error) {
+                e.count = it->count + 1;
+                log_.erase(it);
+                break;
+            }
     if (log_.size() >= kLogEntries) log_.erase(log_.begin());
     log_.push_back(std::move(e));
 }

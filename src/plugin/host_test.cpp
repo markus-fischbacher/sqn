@@ -420,6 +420,83 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         SQN_COVERS_END ();
     }
 
+    // ---- H2 in the order Ableton Live 12 calls the VST3 (seen after a track copy): a new instance,
+    // the state, and a moment later the value of "Program" that Live stored itself. That repeat must not load the factory preset.
+    if (! t.isAu && programParam != nullptr)
+    {
+        SQN_COVERS ("P3-1.6");
+        const auto programOf = [] (juce::AudioPluginInstance& p) -> juce::AudioProcessorParameter*
+        {
+            for (auto* c : p.getParameters())
+                if (auto* h = dynamic_cast<juce::AudioPluginInstance::HostedParameter*> (c))
+                    if (h->getParameterID() == juce::String (0x70727374))
+                        return c;
+            return nullptr;
+        };
+        const auto stateOf = [] (Rig& r)
+        {
+            juce::MemoryBlock m;
+            r.p->getStateInformation (m);
+            return unwrapState (false, m);
+        };
+        const auto host = [&programOf] (Rig& r, int program)  // the host sets "Program"
+        {
+            programOf (*r.p)->setValue (static_cast<float> (program) / 127.0f);
+            r.run (4800, 512);
+            pump (300);
+        };
+        const auto restore = [] (Rig& r, const juce::MemoryBlock& m)
+        {
+            r.p->setStateInformation (m.getData(), static_cast<int> (m.getSize()));
+            r.run (4800, 512);
+            pump (200);  // Live: about 0.2 s between the state and its "Program"
+        };
+        auto a = makeRig (t, 48000.0);
+        // A program the host sets is not reported back as an edit of "Program": Live would stop its automation.
+        struct Gestures : juce::AudioProcessorParameter::Listener
+        {
+            int count = 0;
+            void parameterValueChanged (int, float) override {}
+            void parameterGestureChanged (int, bool starting) override { count += starting ? 1 : 0; }
+        } gestures;
+        programOf (*a.p)->addListener (&gestures);
+        host (a, 1);
+        host (a, 2);
+        CHECKM (gestures.count == 0, "%d edits of \"Program\" sent back to the host", gestures.count);
+        programOf (*a.p)->removeListener (&gestures);
+        a.setParam (0, 0.9f);  // macro M1
+        a.run (4800, 512);
+        pump (300);
+        juce::MemoryBlock changed;
+        a.p->getStateInformation (changed);
+        auto b = makeRig (t, 48000.0);
+        restore (b, changed);
+        host (b, 2);
+        CHECKM (stateOf (b) == unwrapState (false, changed), "the host's repeat of \"Program\" 2 replaced the restored sound");
+        CHECKM (b.p->getCurrentProgram() == 2, "program after the repeat: %d", b.p->getCurrentProgram());
+        // From here on it is a choice again: another program loads, and going back loads the factory sound.
+        host (b, 1);
+        CHECK (juce::String (stateOf (b)).contains ("\"name\": \"Kick\""));
+        host (b, 2);
+        CHECK (juce::String (stateOf (b)).contains ("\"name\": \"Bass\"") && stateOf (b) != unwrapState (false, changed));
+        // Right after a restore, a different program is a choice (automation of "Program").
+        auto c = makeRig (t, 48000.0);
+        restore (c, changed);
+        host (c, 1);
+        CHECK (juce::String (stateOf (c)).contains ("\"name\": \"Kick\""));
+        // A state this version cannot read is held unchanged; the repeat must not put a preset over it.
+        const auto newer = juce::String (unwrapState (false, changed)).replace ("\"formatVersion\": 2", "\"formatVersion\": 99");
+        auto d = makeRig (t, 48000.0);
+        juce::MemoryBlock empty;
+        d.p->getStateInformation (empty);
+        CHECK (newer != juce::String (unwrapState (false, changed)));
+        loadRaw (t, d, newer.toStdString(), empty);
+        pump (200);
+        host (d, 2);
+        CHECKM (stateOf (d) == newer.toStdString(), "a preset went over a state from a newer version");
+        SQN_COVERS_END ();
+    }
+
     // ---- H3 as far as a test host goes (VST3): setting "Program" loads that preset.
     if (! t.isAu && programParam != nullptr)
     {
@@ -1040,7 +1117,8 @@ void registerBuiltAu (const juce::File& bundle)
     desc.componentType = 'aumu';
     desc.componentSubType = 'Sqn1';
     desc.componentManufacturer = 'Klrw';
-    AudioComponentRegister (&desc, CFSTR ("Klirrwerk: Sine Qua Non"), 0x100, factory);
+    // The highest version there is: with an installed Sine Qua Non of a higher version the system would load that one instead of the built one.
+    AudioComponentRegister (&desc, CFSTR ("Klirrwerk: Sine Qua Non"), 0xFFFFFFFF, factory);
 }
 #endif
 }  // namespace

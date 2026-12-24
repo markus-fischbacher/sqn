@@ -164,11 +164,15 @@ class World(object):
             name = i.sound["name"]
             if self.automating:
                 self.automation_reads += 1
-                name = "Kick" if self.automation_reads < 8 else "Bass"
-            return {"patch_name": name, "patch_sha": i.sha(), "rolling": False,
+                name = "Kick" if self.automation_reads < 8 else "Bass" if self.automation_reads < 14 else "Pad"
+            return {"patch_name": name, "patch_sha": i.sha(), "preset_key": i.sound.get("key", ""), "rolling": False,
                     "load": {"blocks": 10, "over": 0, "non_finite": 0, "max": 0.2}}
         if cmd == "set_param":
             i.change(m1=args["norm"])
+        elif cmd in ("save_as", "load_preset"):
+            i.change(name=args["name"], program=0, key="user:" + args["name"])
+        elif cmd == "initialise":
+            i.change(name="Init", program=0, key="")
         elif cmd == "rename":
             i.change(k1=args["name"] or "K1")
         elif cmd == "preset":
@@ -278,14 +282,14 @@ class Phase3Tests(unittest.TestCase):
     def test_reopen(self):
         with tempfile.TemporaryDirectory() as d:
             got, opened, _ = self.reopen(d)
-            self.assertEqual(got, {"P3-2.4": "ok"})
+            self.assertEqual(got, {"P3-2.4": "ok", "P3-H3b": "ok"})
             self.assertEqual(len(opened), 2)
-            self.assertEqual(opened[0], opened[1])
+            self.assertEqual(opened[0], opened[1])  # a copy of the template, saved and opened again
             self.assertTrue(opened[0].startswith(os.path.join(d, "h2 Project")))
 
     def test_reopen_fails_when_the_sound_is_lost(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(self.reopen(d, forget=True)[0], {"P3-2.4": "nok"})
+            self.assertEqual(self.reopen(d, forget=True)[0]["P3-2.4"], "nok")
 
     def test_reopen_is_not_run_when_it_cannot_save(self):
         with tempfile.TemporaryDirectory() as d:

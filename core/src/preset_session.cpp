@@ -92,6 +92,18 @@ CommandResult PresetSession::backToOriginal() {
 
 std::string PresetSession::key() const { return session_.document().source ? session_.document().source->key : std::string(); }
 int PresetSession::program() const { return session_.document().source ? session_.document().source->program : 0; }
+bool PresetSession::isProgramOfSound(int program) const {
+    const PresetEntry* e = programPreset(program);
+    return e != nullptr && session_.document().source != nullptr && session_.document().name == e->name;
+}
+
+void PresetSession::adoptProgram(int program) {
+    if (!isProgramOfSound(program)) return;
+    auto next = std::make_shared<PatchSource>(*session_.document().source);
+    next->program = program;
+    session_.setSource(std::move(next));
+}
+
 bool PresetSession::canSave() const { return key().rfind(kUserKeyPrefix, 0) == 0; }
 
 bool PresetSession::modified(const PresetList* list) const {

@@ -331,6 +331,8 @@ Die Engine-Arbeit dafür kommt **vor** der Würfel-Oberfläche (`PLAN-phase3.md`
 - Der Verlauf ist etwas anderes als Rückgängig: Er springt nur zwischen Würfen, Rückgängig nimmt jeden Schritt zurück, auch Deine Handänderungen.
 - **Herz:** speichert den aktuellen Patch ohne Dialog als neues Benutzer-Preset und setzt es als Favorit **(entschieden V13)**. Name, Kategorie, Ordner und das Verhalten bei vorhandenen Namen legt `SPEC-presetverwaltung-v0.1.md`, Abschnitt 7 fest. Die Kategorie-Kennungen sind dieselben Wörter wie die Würfel-Typen (`kick`, `bass`, `arp`, `pad`). Das Herz ist danach gefüllt. Ein zweiter Klick tut nichts, gelöscht wird in der Preset-Verwaltung **(entschieden W14)**.
 
+**Panel folgt dem geladenen Preset (Maxx, 24.12.2026).** Wird ein Preset geladen (Browser, Pfeile, Preset-Liste der DAW, Drag-and-Drop) und hat es das Feld `dice`, stellt das Würfel-Panel Typ und beide Stärken darauf ein, wie beim Laden eines Projekts. Ohne das Feld bleibt das Panel, wie es ist. Die Sperren sind wie beim Projekt die des geladenen Patches. **Warum:** Sonst mutiert der nächste Klick einen Pad-Klang mit den Einstellungen für Kick.
+
 ## 12. Zusätze am Patch-Format
 
 `SPEC-patchformat` wird erst nach Freigabe geändert. Zwei neue optionale Felder auf oberster Ebene:

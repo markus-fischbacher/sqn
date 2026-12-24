@@ -207,6 +207,7 @@ SqnProcessor::SqnProcessor()
 #endif
     startTimerHz (30);
     dice_ = std::make_unique<ui::DiceController> (*this);
+    presets_.onPresetLoaded = [this] (const sqn::Document& d) { if (dice_ != nullptr) dice_->adoptRecord (d.dice); };
 }
 
 SqnProcessor::~SqnProcessor()

@@ -760,6 +760,72 @@ void blockPipeTests()
 }
 #endif
 
+// A preset made by the dice sets the panel's type and strength on every way of loading it, as a project does; one without the
+// record leaves the panel as it is.
+void dicePanelFollowsPresetTests()
+{
+    std::printf ("dice panel: type and strength of a loaded preset\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto& p = rig.proc;
+    auto& dice = p.dice();
+    const auto folder = rig.folder;
+    CHECK (folder.createDirectory().wasOk());
+    const auto diced = [] (const char* name, sqn::DiceType type, int strengthNew, int strengthMutate)
+    {
+        auto d = sqn::initDocument();
+        d.name = name;
+        d.dice.present = true;
+        d.dice.version = 1;
+        d.dice.type = type;
+        d.dice.seed = 1234;
+        d.dice.strengthNew = strengthNew;
+        d.dice.strengthMutate = strengthMutate;
+        d.locks.slots = { d.slots.back().id };
+        return juce::String (juce::CharPointer_UTF8 (sqn::serializePatch (d).c_str()));
+    };
+    CHECK (folder.getChildFile ("Diced A.sqnpatch").replaceWithText (diced ("Diced A", sqn::DiceType::Pad, 80, 70), false, false, "\n"));
+    CHECK (folder.getChildFile ("Diced B.sqnpatch").replaceWithText (diced ("Diced B", sqn::DiceType::Arp, 20, 10), false, false, "\n"));
+    const auto set = [&dice]
+    {
+        dice.setType (sqn::DiceType::Bass);
+        dice.setStrength (sqn::DiceMode::New, 55);
+        dice.setStrength (sqn::DiceMode::Mutate, 45);
+    };
+    const auto is = [&dice] (sqn::DiceType type, int strengthNew, int strengthMutate)
+    {
+        return dice.type() == type && dice.strength (sqn::DiceMode::New) == strengthNew && dice.strength (sqn::DiceMode::Mutate) == strengthMutate;
+    };
+
+    set();
+    rig.open();
+    rig.load ("Diced A");
+    CHECK (is (sqn::DiceType::Pad, 80, 70));
+    CHECK (p.session().document().locks.slots.size() == 1);  // the preset's own locks, as with a project
+
+    set();
+    rig.load ("Kick");  // no record
+    CHECK (is (sqn::DiceType::Bass, 55, 45));
+
+    rig.load ("Diced A");
+    set();
+    rig.ed->stepPreset (1);  // the arrows
+    CHECK (nameOf (p) == "Diced B");
+    CHECK (is (sqn::DiceType::Arp, 20, 10));
+
+    set();
+    p.setCurrentProgram (1);  // the DAW's list: factory sounds, no record
+    CHECK (is (sqn::DiceType::Bass, 55, 45));
+
+    const auto outside = ui::UserSettings::folder().getChildFile ("Dropped.sqnpatch");
+    CHECK (outside.replaceWithText (diced ("Dropped", sqn::DiceType::Kick, 90, 5), false, false, "\n"));
+    set();
+    rig.ed->importPresets ({ outside.getFullPathName() });  // drag and drop
+    pumpUntil ([&] { return nameOf (p) == "Dropped"; });
+    CHECK (nameOf (p) == "Dropped");
+    CHECK (is (sqn::DiceType::Kick, 90, 5));
+}
+
 void serviceTests()
 {
     std::printf ("background service\n");
@@ -926,6 +992,7 @@ int main (int argc, char** argv)
     staleQuestionTests();
     openFormTests();
     typedTextTests();
+    dicePanelFollowsPresetTests();
 #if ! JUCE_WINDOWS
     blockPipeTests();
 #endif

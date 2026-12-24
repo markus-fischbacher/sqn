@@ -3,15 +3,20 @@
 // Input format (libFuzzer and crash files): byte 0 config, the rest is the payload.
 //   bit 0 = 0: the payload is the whole request as it arrives on the socket.
 //   bit 0 = 1: the payload is the body of a request that passed the checks; bits 1-3 pick the Mcp-Method header.
+//   bit 5 = 1: the payload is one byte that picks a tool, then the text of its arguments. An instance is there
+//              (confirmation mode off), "@ID@" and "@REV@" in the text become its id and revision. Checked besides:
+//              the limiter stays as it was. Long work is cancelled at once, and no file can be written.
 // With SQN_FUZZ_MAIN: a deterministic seeded run for ctest (sqn_mcp_fuzz_run [--seed N] [--scale PERCENT]).
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <future>
 #include <string>
 
 #include "sqn/mcp/endpoint.h"
 #include "sqn/mcp/text.h"
+#include "sqn/patches.h"
 
 using namespace sqn;
 using namespace sqn::mcp;
@@ -41,6 +46,53 @@ void checkResponse(const HttpResponse& r) {
     require(json::parse(r.body, v, err), "answer is not JSON");
 }
 
+// One instance and the way to it, for the fuzzing of tool arguments.
+struct Instance : InstanceHost {
+    Session s;
+    Hub hub;
+    ToolServices services;
+    std::string id;
+    Instance() {
+        s.load(initDocument());
+        services.userDir = "/dev/null/sqn-mcp-fuzz";
+        id = hub.add(*this);
+    }
+    Session& session() override { return s; }
+    std::string displayName() override { return "fuzz"; }
+    bool confirmRequired() override { return false; }
+};
+
+void replace(std::string& in, const std::string& what, const std::string& with) {
+    for (size_t at = in.find(what); at != std::string::npos; at = in.find(what, at + with.size())) in.replace(at, what.size(), with);
+}
+
+void oneTool(const ToolRegistry& tools, std::string payload) {
+    static Instance instance;
+    if (payload.empty()) return;
+    const Tool& tool = tools.all()[static_cast<unsigned char>(payload[0]) % tools.all().size()];
+    payload.erase(0, 1);
+    replace(payload, "@ID@", instance.id);
+    replace(payload, "@REV@", std::to_string(instance.s.contentRevision()));
+    EndpointOptions o;
+    o.requestsPerSecond = o.changesPerSecond = 1u << 30;
+    o.services = &instance.services;
+    Endpoint endpoint(instance.hub, tools, o);
+    HttpRequest req;
+    req.method = "POST";
+    req.target = "/mcp";
+    req.headers = {{"mcp-protocol-version", kProtocolVersion}, {"mcp-method", "tools/call"}, {"mcp-name", tool.name}};
+    req.body = R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":")" + tool.name + R"(","arguments":)" + payload +
+               R"(,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})";
+    const double limiter = instance.s.document().setting(Setting::Limiter);
+    auto f = std::async(std::launch::async, [&] {
+        LogEntry log;
+        return endpoint.handle(req, [] { return true; }, log);
+    });
+    while (f.wait_for(std::chrono::microseconds(50)) != std::future_status::ready) instance.hub.service();
+    checkResponse(f.get());
+    require(instance.s.document().setting(Setting::Limiter) == limiter, "a tool changed the limiter");
+}
+
 void one(const uint8_t* data, size_t size) {
     if (size < 1) return;
     static Hub hub(std::chrono::milliseconds(0));  // no message thread: calls to instances time out at once
@@ -51,6 +103,10 @@ void one(const uint8_t* data, size_t size) {
     }();
     EndpointOptions o;
     o.requestsPerSecond = o.changesPerSecond = 1u << 30;
+    if ((data[0] & 32) != 0) {
+        oneTool(tools, std::string(reinterpret_cast<const char*>(data) + 1, size - 1));
+        return;
+    }
     Endpoint endpoint(hub, tools, o);
     const std::string payload(reinterpret_cast<const char*>(data) + 1, size - 1);
     LogEntry log;
@@ -163,6 +219,18 @@ int main(int argc, char** argv) {
         std::string garbage(r.next(200), '\0');
         for (char& c : garbage) c = static_cast<char>(r.next(256));
         feed(static_cast<uint8_t>(r.next(32)), garbage);
+    }
+    // The arguments of every tool: its own example, then damaged copies of it.
+    ToolRegistry registry;
+    addAllTools(registry);
+    for (size_t t = 0; t < registry.all().size(); ++t) {
+        std::string example = registry.all()[t].example;
+        replace(example, "0123456789abcdef0123456789abcdef", "@ID@");
+        replace(example, "\"revision\": 3", "\"revision\": @REV@");
+        replace(example, "\"revision\":3", "\"revision\":@REV@");
+        const std::string tool(1, static_cast<char>(t));
+        feed(32, tool + example);
+        for (long i = 0; i < 200 * scale / 100; ++i) feed(32, tool + mutate(example, r));
     }
     std::printf("mcp fuzz: %ld inputs, seed %llu, no violation\n", runs, static_cast<unsigned long long>(seed));
     return 0;

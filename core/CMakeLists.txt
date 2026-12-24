@@ -483,6 +483,11 @@ if(SQN_FUZZ_LIBFUZZER)
     endif()
 endif()
 
+# The MCP tools and resources (SPEC-mcp sections 5, 6, 8) through the protocol, without sockets.
+add_executable(sqn_mcp_tool_tests tests/mcp_tool_tests.cpp)
+target_link_libraries(sqn_mcp_tool_tests PRIVATE sqn_mcp sqn_warnings)
+add_test(NAME sqn_mcp_tool_tests COMMAND sqn_mcp_tool_tests ${CMAKE_CURRENT_BINARY_DIR}/mcp-tool-tests-user)
+
 # The MCP server without a DAW: protocol, the negative tests of SPEC-mcp section 9, real sockets on 127.0.0.1 (free ports).
 add_executable(sqn_mcp_tests tests/mcp_tests.cpp)
 target_link_libraries(sqn_mcp_tests PRIVATE sqn_mcp sqn_warnings)

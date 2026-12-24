@@ -321,7 +321,6 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     const std::unique_lock<std::mutex> one(ctx.services->save);
     const auto now = std::chrono::steady_clock::now();
     if (now - ctx.services->lastSave < std::chrono::seconds(1)) return toolError(ErrorId::McpTooMany, "At most one save per second.");
-    ctx.services->lastSave = now;
 
     Document snapshot;
     bool confirm = true;
@@ -334,6 +333,7 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     });
     if (s != CallStatus::Ok) return ToolResult::callFailed(s);
     if (no) return *no;
+    ctx.services->lastSave = now;  // a refused call does not use up the second
     if (!confirm) return writePreset(ctx.services->userDir, snapshot);  // on this thread: files are not for the message thread
 
     const std::filesystem::path userDir = ctx.services->userDir;

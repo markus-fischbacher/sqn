@@ -296,6 +296,47 @@ juce::var DevMailbox::handle (const juce::var& c)
         dice.roll (mode == "new" ? sqn::DiceMode::New : sqn::DiceMode::Mutate);
         return success();
     }
+    // The preset browser's other ways to a sound (tools/live-test/live_phase3.py). Saving and renaming answer at once; "state"
+    // shows the new preset_key when the preset folder's thread is done. They write into the user folder of SQN_USER_DIR only.
+    if (cmd == "initialise" || cmd == "ab")
+    {
+        proc.beginEdit();
+        const auto r = cmd == "ab" ? proc.presets().selectAb (static_cast<int> (c.getProperty ("place", 0))) : proc.presets().initialise();
+        proc.endEdit();
+        return r.ok ? success() : failure (cmd + " refused");
+    }
+    if (cmd == "save_as" || cmd == "rename_preset")
+    {
+        const auto name = c.getProperty ("name", {}).toString().toStdString();
+        const auto key = proc.presets().key();
+        auto d = session.document();
+        d.name = name;
+        const bool rename = cmd == "rename_preset";
+        auto written = std::make_shared<sqn::PresetWrite>();
+        proc.presetService().run ([written, d, key, name, rename] (sqn::PresetFolder& f) { *written = rename ? f.rename (key, name) : f.saveAs (d); },
+                                  [written, p = &proc, rename, key, ticket = proc.presets().ticket()]
+                                  {
+                                      if (rename)
+                                          p->presets().renamed (key, *written);
+                                      else
+                                          p->presets().saved (*written, ticket);
+                                  });
+        return success();
+    }
+    if (cmd == "load_preset")  // one of the list by its name, the person's own ones too
+    {
+        const auto list = proc.presetService().list();
+        const auto name = c.getProperty ("name", {}).toString().toStdString();
+        for (const auto& e : list->entries)
+            if (e.name == name && ! e.factory)
+            {
+                proc.beginEdit();
+                const auto r = proc.presets().load (e);
+                proc.endEdit();
+                return r.ok ? success() : failure ("preset refused");
+            }
+        return failure ("no preset of one's own with this name");
+    }
     if (cmd == "undo" || cmd == "redo")
     {
         const auto r = cmd == "undo" ? proc.undo() : proc.redo();

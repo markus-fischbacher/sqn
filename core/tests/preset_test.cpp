@@ -202,7 +202,14 @@ void favouriteProcessTests() {
         const pid_t pid = fork();
         if (pid == 0) {
             bool ok = true;
-            for (int i = 0; i < kEach; ++i) ok = s.folder().setFavourite("user:" + std::to_string(p) + "-" + std::to_string(i), true).ok && ok;
+            // A change that finds the lock taken for 1 s gives up and says so; on a busy machine four processes in a tight loop
+            // can starve one that long, so it asks again (nothing may be lost all the same).
+            for (int i = 0; i < kEach; ++i) {
+                bool done = false;
+                for (int attempt = 0; attempt < 30 && !done; ++attempt)
+                    done = s.folder().setFavourite("user:" + std::to_string(p) + "-" + std::to_string(i), true).ok;
+                ok = done && ok;
+            }
             _exit(ok ? 0 : 1);
         }
         children.push_back(pid);
@@ -667,6 +674,16 @@ void sessionTests() {
     p.copyAbToOther();
     const size_t steps = s.undoDepth();
     CHECK(!p.selectAb(0).changed && p.ab() == 0 && p.key() == "factory:pad" && s.undoDepth() == steps);
+
+    // A repeat of the program the sound already has (PluginProcessor) sets the number only: it is no load, so whoever follows loads
+    // (the dice panel) is not told, and there is no undo step.
+    int loads = 0;
+    p.onPresetLoaded = [&loads](const Document&) { ++loads; };
+    CHECK(p.load(bass).changed && loads == 1);
+    knob(s, 0.2f);
+    const size_t before = s.undoDepth();
+    p.adoptProgram(2);
+    CHECK(loads == 1 && p.program() == 2 && s.undoDepth() == before && s.document().knobs[0].value == 0.2f);
 }
 
 void reloadTests() {

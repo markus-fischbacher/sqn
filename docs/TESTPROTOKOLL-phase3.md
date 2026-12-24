@@ -17,30 +17,30 @@ Er baut, testet, installiert, startet Live neu und trägt `auto ok` ein. `auto: 
 
 | Nr | Schritt | Erwartet | Ergebnis | Notiz |
 | --- | --- | --- | --- | --- |
-| 1.1 | Würfel-Netz, Stichprobe (Gate: keine stillen oder zu lauten Würfe) | Jeder ausgegebene Wurf klingt und bleibt in den Pegelgrenzen. Der volle 10 000er-Lauf (`sqn_dice_net_run`) lief am 24.12.2026 ohne Fehlschlag | | |
-| 1.2 | Gleicher Seed (Gate) | Gleiche Eingaben geben byte-gleiche Patches | | |
-| 1.3 | Bausteine und ganze Klänge (Gate) | Jeder lädt, klingt, hat Tooltip und Referenz-Wiedergabe | | |
-| 1.4 | Ganzer Patch-Wechsel bei gehaltener Note, im Kern | Neuester Klang hörbar, kein Knacken, Effekt-Fahne klingt weiter | | |
-| 1.5 | Gebaute Plugins: Parameter und Programmliste | IDs und Reihenfolge unverändert, 128 Programme mit festen Namen, VST3 mit einem Parameter „Program“ | | |
-| 1.6 | H2 im Test-Host: Programm wählen, ändern, Zustand in neue Instanz (VST3, AU) | Der geänderte Klang bleibt, auch wenn der Host danach das gemeldete Programm wählt | | |
-| 1.7 | H3 im Test-Host (VST3): „Program“ setzen | Das passende Werks-Preset lädt | | |
-| 1.8 | „Anhören“ beim Offline-Export | Die Vorschau ist nie im Export, gehaltene Noten klingen gleich | | |
-| 1.9 | Preset-Ordner: speichern, überschreiben, umbenennen, löschen, Favoriten | Kein alter Inhalt geht verloren (Datei oder Papierkorb) | | |
+| 1.1 | Würfel-Netz, Stichprobe (Gate: keine stillen oder zu lauten Würfe) | Jeder ausgegebene Wurf klingt und bleibt in den Pegelgrenzen. Der volle 10 000er-Lauf (`sqn_dice_net_run`) lief am 24.12.2026 ohne Fehlschlag | auto ok (2026-12-24, sqn_dice_net_tests) | |
+| 1.2 | Gleicher Seed (Gate) | Gleiche Eingaben geben byte-gleiche Patches | auto ok (2026-12-24, sqn_dice_tests) | |
+| 1.3 | Bausteine und ganze Klänge (Gate) | Jeder lädt, klingt, hat Tooltip und Referenz-Wiedergabe | auto ok (2026-12-24, sqn_science_pack_tests) | |
+| 1.4 | Ganzer Patch-Wechsel bei gehaltener Note, im Kern | Neuester Klang hörbar, kein Knacken, Effekt-Fahne klingt weiter | auto ok (2026-12-24, sqn_patch_change_tests) | |
+| 1.5 | Gebaute Plugins: Parameter und Programmliste | IDs und Reihenfolge unverändert, 128 Programme mit festen Namen, VST3 mit einem Parameter „Program“ | auto ok (2026-12-24, sqn_host_tests) | |
+| 1.6 | H2 im Test-Host: Programm wählen, ändern, Zustand in neue Instanz (VST3, AU) | Der geänderte Klang bleibt, auch wenn der Host danach das gemeldete Programm wählt | auto ok (2026-12-24, sqn_host_tests) | |
+| 1.7 | H3 im Test-Host (VST3): „Program“ setzen | Das passende Werks-Preset lädt | auto ok (2026-12-24, sqn_host_tests) | |
+| 1.8 | „Anhören“ beim Offline-Export | Die Vorschau ist nie im Export, gehaltene Noten klingen gleich | auto ok (2026-12-24, sqn_ui_tests) | |
+| 1.9 | Preset-Ordner: speichern, überschreiben, umbenennen, löschen, Favoriten | Kein alter Inhalt geht verloren (Datei oder Papierkorb) | auto ok (2026-12-24, sqn_preset_tests) | |
 
 ## 2. Automatisch in Live (`run.py`, Teil Phase 3)
 
 | Nr | Schritt | Erwartet | Ergebnis | Notiz |
 | --- | --- | --- | --- | --- |
-| 2.1 | H1: Preset-Liste, die Live Skripten zeigt (VST3, AU) | Kick, Bass, Arp, Pad stehen darin. „nicht gelaufen“: Live gibt die Liste nicht heraus, dann zählt Zeile 4.1 | | |
-| 2.2 | Parameterliste in Live (VST3) | „Program“ genau einmal, die bisherigen Namen unverändert | | |
-| 2.3 | H2: Programm wählen, ändern, Spur duplizieren, Gerät löschen und Rückgängig (VST3, AU) | Immer der geänderte Klang, nie wieder das Werks-Preset darüber | | |
-| 2.4 | H2: Set speichern, Live neu starten, Set öffnen (VST3, AU, nur mit `--reopen`) | Nach dem Öffnen der geänderte Klang | | |
-| 2.5 | H3: „Program“ in einem Clip automatisieren (VST3) | Beim Abspielen wechselt Kick zu Bass | | |
-| 2.6 | Ganzer Klangwechsel bei gehaltener Note, dreimal | Klingt weiter, Lücke höchstens 50 ms, kein Knacken, kein Block über seiner Zeit | | |
-| 2.7 | Preset Bass ↔ Pad bei gehaltener Note | Wie 2.6, Lücke höchstens 100 ms | | |
-| 2.8 | Würfeln bei gehaltener Note | Klingt mit dem neuen Klang weiter, kein Knacken | | |
-| 2.9 | Würfeln, Rückgängig, Wiederholen | Lives Regler (Namen und Werte) folgen jedem Schritt | | |
-| 2.10 | „Anhören“ in Live | Hörbar, Patch und Regler unverändert. Nimmst Du in Live dabei per Resampling auf, ist die Vorschau mit drauf: Sie ist Teil des Plugin-Ausgangs | | |
+| 2.1 | H1: Preset-Liste, die Live Skripten zeigt (VST3, AU) | Kick, Bass, Arp, Pad stehen darin. „nicht gelaufen“: Live gibt die Liste nicht heraus, dann zählt Zeile 4.1 | auto: nicht gelaufen (sqn_live_tests) | |
+| 2.2 | Parameterliste in Live (VST3) | „Program“ genau einmal, die bisherigen Namen unverändert | auto ok (2026-12-24, sqn_live_tests) | |
+| 2.3 | H2: Programm wählen, ändern, Spur duplizieren, Gerät löschen und Rückgängig (VST3, AU) | Immer der geänderte Klang, nie wieder das Werks-Preset darüber | auto ok (2026-12-24, sqn_live_tests) | |
+| 2.4 | H2: Set speichern, Live neu starten, Set öffnen (VST3, AU, nur mit `--reopen`) | Nach dem Öffnen der geänderte Klang | auto ok (2026-12-24, sqn_live_tests) | |
+| 2.5 | H3: „Program“ in einem Clip automatisieren (VST3) | Beim Abspielen wechselt Kick zu Bass | auto ok (2026-12-24, sqn_live_tests) | |
+| 2.6 | Ganzer Klangwechsel bei gehaltener Note, dreimal | Klingt weiter, Lücke höchstens 50 ms, kein Knacken, kein Block über seiner Zeit | auto ok (2026-12-24, sqn_live_tests) | |
+| 2.7 | Preset Bass ↔ Pad bei gehaltener Note | Wie 2.6, Lücke höchstens 100 ms | auto ok (2026-12-24, sqn_live_tests) | |
+| 2.8 | Würfeln bei gehaltener Note | Klingt mit dem neuen Klang weiter, kein Knacken | auto ok (2026-12-24, sqn_live_tests) | |
+| 2.9 | Würfeln, Rückgängig, Wiederholen | Lives Regler (Namen und Werte) folgen jedem Schritt | auto ok (2026-12-24, sqn_live_tests) | |
+| 2.10 | „Anhören“ in Live | Hörbar, Patch und Regler unverändert. Nimmst Du in Live dabei per Resampling auf, ist die Vorschau mit drauf: Sie ist Teil des Plugin-Ausgangs | auto ok (2026-12-24, sqn_live_tests) | |
 
 ## 3. Von Hand in Live (etwa 30 Minuten)
 

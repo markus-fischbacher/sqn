@@ -19,11 +19,7 @@ public:
     const juce::String getApplicationName() override { return "Sine Qua Non"; }
     const juce::String getApplicationVersion() override
     {
-#if defined(JucePlugin_VersionString)
         return JucePlugin_VersionString;
-#else
-        return "0.1.0";
-#endif
     }
     bool moreThanOneInstanceAllowed() override { return true; }
 

@@ -1,27 +1,59 @@
 # Third-party licenses
 
-Only what the repository actually uses is listed here.
+SQN itself is licensed under AGPL-3.0-only ([LICENSE](LICENSE)). This file lists what the shipped product (VST3, AU, standalone app) contains from
+others, and the test tools that are not shipped. The Mac package (`tools/package-mac.sh`) carries the full licence text of every shipped part in its
+`licenses/` folder, copied from the sources it was built from; the script fails if one is missing.
 
-## JUCE 9.0.7
+## Shipped: JUCE 9.0.7
 
-- Used by: the optional standalone prototype app in `prototypes/interpreter/app` (build option `SQN_BUILD_APP`).
-  It is downloaded at configure time with CMake `FetchContent` (tag `9.0.7`) and is **not** copied into this repository.
-- Licence: JUCE modules are dual-licensed under the AGPLv3 and the commercial JUCE licence. SQN uses JUCE under the
-  **AGPLv3** (see <https://github.com/juce-framework/JUCE/blob/9.0.7/LICENSE.md> and <https://juce.com>).
-- JUCE bundles some third-party code in certain modules, each with its own licence. The full list will be checked
-  against the modules actually linked before the first release.
+- Fetched at configure time (CMake `FetchContent`, tag `9.0.7`), not copied into this repository.
+- Licence: AGPLv3 or the commercial JUCE licence; SQN uses it under the **AGPLv3** (`LICENSE.md` in the JUCE sources; the AGPL text is our `LICENSE`).
+- Modules in the product: `juce_core`, `juce_events`, `juce_data_structures`, `juce_graphics`, `juce_gui_basics`, `juce_gui_extra`,
+  `juce_audio_basics`, `juce_audio_devices`, `juce_audio_formats`, `juce_audio_processors`, `juce_audio_processors_headless`, `juce_audio_utils`,
+  `juce_audio_plugin_client`.
 
-## Steinberg VST3 SDK 3.8.0 (test tool only)
+### Third-party code inside those modules (shipped)
 
-- Used by: CI job "Product macOS arm64" builds the SDK's `validator` program from the tag `v3.8.0_build_66`
-  (<https://github.com/steinbergmedia/vst3sdk>) and runs it on our VST3. The SDK is fetched at CI time, **not** copied into the repository.
-- Licence: MIT since version 3.8 (see `LICENSE.txt` in the SDK; GPLv3 and the proprietary Steinberg licence are no longer offered).
-- It is a build/test tool and is **not shipped**. (JUCE itself bundles a trimmed copy of SDK 3.8.0 inside its VST3 wrapper, covered by the JUCE entry above.)
-  Using the name "VST" is optional under the MIT licence; if the VST3 logo is ever shown, Steinberg's trademark rules apply.
+Checked on 2026-12-24 against JUCE's own inventory (`JUCE.spdx.json`), the licence files in the JUCE 9.0.7 sources and the symbols of the built
+macOS binaries. Paths are below `modules/`.
 
-## pluginval (test tool only)
+| Component | Version | Licence | Licence file in the JUCE sources |
+| --- | --- | --- | --- |
+| VST3 SDK (Steinberg) | 3.8.0 | MIT | `juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt` |
+| AudioUnitSDK (Apple; AU) | 1.1.0 | Apache-2.0 | `juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt` |
+| PreSonus plug-in extensions (headers) | no version | public domain (statement in each header) | `juce_audio_processors_headless/format_types/pslextensions/` |
+| zlib | 1.3.2 | Zlib | `juce_core/zip/zlib/LICENSE` |
+| HarfBuzz | 15.0.0 | "Old MIT" (SPDX `MIT-Modern-Variant`) | `juce_graphics/fonts/harfbuzz/COPYING` |
+| SheenBidi | 2.9.0 | Apache-2.0 | `juce_graphics/unicode/sheenbidi/LICENSE` |
+| LunaSVG | 3.5.0 | MIT | `juce_graphics/drawables/lunasvg/LICENSE` |
+| PlutoVG | 1.3.2 | MIT | `juce_graphics/drawables/lunasvg/plutovg/LICENSE` |
+| FreeType rasterizer and math files inside PlutoVG | from FreeType 2 | FreeType License (FTL) | `juce_graphics/drawables/lunasvg/plutovg/source/FTL.TXT` |
+| stb_image, stb_image_write, stb_truetype inside PlutoVG | | MIT or public domain | at the end of `.../plutovg/source/plutovg-stb-*.h` |
+| libpng | 1.6.58 | PNG Reference Library License 2 | `juce_graphics/image_formats/pnglib/LICENSE` |
+| libjpeg (Independent JPEG Group) | 10 | IJG | `juce_graphics/image_formats/jpglib/README`, "LEGAL ISSUES" |
+| libwebp | 1.6.0 | BSD-3-Clause, patent grant | `juce_graphics/image_formats/libwebp/COPYING`, `PATENTS` |
+| FLAC | 1.5.0 | BSD-3-Clause | `juce_audio_formats/codecs/flac/Flac Licence.txt` |
+| libogg | 1.3.6 | BSD-3-Clause | `juce_audio_formats/codecs/ogg/COPYING` |
+| libvorbis | 1.3.7 | BSD-3-Clause | `juce_audio_formats/codecs/vorbis/COPYING` |
+| Opus | 1.6.1 | BSD-3-Clause | `juce_audio_formats/codecs/opus/opus/COPYING`, `LICENSE_PLEASE_READ.txt` |
+| opusfile | 0.12-59-g6dfd29e | BSD-3-Clause | `juce_audio_formats/codecs/opus/opusfile/COPYING` |
+| libopusenc | 0.3 | BSD-3-Clause | `juce_audio_formats/codecs/opus/libopusenc/COPYING` |
 
-- A separate GPLv3 program (Tracktion), downloaded in CI and run as a program, never linked or shipped.
+Acknowledgements these licences ask for:
+
+- This software is based in part on the work of the Independent JPEG Group.
+- Portions of this software are copyright © 2014 The FreeType Project (www.freetype.org). All rights reserved.
+
+JUCE's source tree holds more third-party code that is **not** built into SQN (LV2 libraries, AAX SDK, ASIO SDK, Oboe, Box2D, CHOC, QuickJS,
+OpenGL headers, Chromium's cubic bezier).
+
+VST is a registered trademark of Steinberg Media Technologies GmbH. Using the name is optional under the MIT licence; if the VST3 logo is ever shown,
+Steinberg's trademark rules apply.
+
+## Test tools only (not shipped)
+
+- **Steinberg VST3 SDK 3.8.0** (tag `v3.8.0_build_66`): the CI job "Product macOS arm64" fetches it and builds its `validator` program. MIT.
+- **pluginval** (Tracktion): a separate GPLv3 program, downloaded in CI and run as a program, never linked or shipped.
 
 ## Fonts (shipped inside the plug-in and the standalone app)
 
@@ -33,7 +65,7 @@ is the repository's `LICENSE.txt` (OFL 1.1).
 
 The files are bundled **unmodified** (no subsetting, no renaming), because several fonts have a Reserved Font Name (Share, Plex). The fonts are data, not
 program parts; the OFL allows embedding in software and requires that the licence text and the copyright notice travel with them (they are in the source
-repository next to the font files; the installer and the about dialog of the first release must repeat them). The fonts are not sold on their own.
+repository next to the font files; the Mac package carries them in `licenses/`, the about dialog names the licence). The fonts are not sold on their own.
 
 | Font | Styles bundled | Version | Copyright | Source |
 | --- | --- | --- | --- | --- |

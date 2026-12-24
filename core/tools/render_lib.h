@@ -54,6 +54,7 @@ struct Options {
     // Gains and effects start at their values instead of gliding there from the engine defaults (about 10 ms). Off by
     // default: the stored reference renders and the factory levels were taken with the glide.
     bool settled = false;
+    double bpm = 0.0;  // > 0: the host tells this tempo (transport stopped, so `beat` is the engine's own counter); 0 = no host, 120
     std::array<float, sqn::kNumMacros> macros{};  // positions of the macros; a bound knob reads them, not its own value
 };
 
@@ -118,7 +119,10 @@ Audio renderEvents(const sqn::PatchDef& def, const std::vector<TimedEvent>& ev, 
             blockEv.push_back(e);
             ++next;
         }
-        synth.process(a.l.data() + pos, a.r.data() + pos, n, nullptr, blockEv.data(), static_cast<int>(blockEv.size()));
+        sqn::HostInfo host;
+        host.tempoKnown = o.bpm > 0.0;
+        if (host.tempoKnown) host.bpm = o.bpm;
+        synth.process(a.l.data() + pos, a.r.data() + pos, n, o.bpm > 0.0 ? &host : nullptr, blockEv.data(), static_cast<int>(blockEv.size()));
         pos += n;
     }
     return a;

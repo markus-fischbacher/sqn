@@ -8,3 +8,4 @@ out/
 # Claude Code agent worktrees
 .claude/worktrees/
 __pycache__/
+dist/

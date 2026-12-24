@@ -243,6 +243,21 @@ Warp-Morph, Canvas-Auto-Layout, Knoten auf Kabel ziehen, Theme-Editor in der App
 | Hilfe | „?“ öffnet die Seite „Würfel“ |
 | Standalone-App, 800×500 | Die zwei Zeilen passen nicht mehr auf den Bildschirm (vorher passte alles genau). Sie stehen dort **unter** den Klang-Reglern und sind mit dem Bildlauf erreichbar; alles andere bleibt an seinem Platz. Im Plugin und in größeren Fenstern stehen sie zwischen Kurven und Reglern |
 
+## 14. „Kein Ton?“ (Phase 3, Frage 10)
+
+**Stand 24.12.2026: freigegeben (Maxx, 24.12.2026):** die Wartezeiten 4 s und 15 s (wenn der Stand schon geklungen hat) und die Schwelle −60 dBFS. Werden Noten gespielt und bleibt es still, sagt die Statuszeile in Gelb in einem Satz, warum, mit dem Knopf „Hilfe“ (Seite `guide/kein-ton.md` / `guide/no-sound.md`). Es gibt kein neues Fenster.
+
+| Regel | Warum |
+| --- | --- |
+| Von allein erscheint der Satz nur nach einer angekommenen Note, wenn 4 s nichts hörbar war (unter −60 dB, der untere Rand der Pegelanzeige). Hat derselbe Stand schon einmal geklungen, erst nach 15 s. Ohne Spielen erscheint nichts | Kein Nörgeln bei Pausen, langsamem Einsatz oder Patterns |
+| Fragen kann man selbst: Klick auf die Pegelanzeige, in der App auf die MIDI-Lampe, oder Zahnrad „Kein Ton?“. Dann auch „Bisher kam keine Note an“ oder „Der Ton ist da“ | Ob Noten ankommen, sagt SQN nur auf Nachfrage |
+| Jede Änderung am Patch oder an Einstellungen nimmt den Satz weg; die nächste stille Note misst neu | Ein behobener Grund darf nicht stehen bleiben |
+| Fehler haben Vorrang. Die Warnung SQN-P040 (Amp fällt nicht ab) tritt hinter „Kein Ton“ zurück | Ein Fehler erklärt die Stille meist selbst; eine stille Note kann nicht „zu lange klingen“ |
+| Ein Grund wird nur genannt, wenn er gemessen ist: die Engine meldet, bis zu welcher Stufe (Oszillator, Shaper, Filter, Gate, Amp, Master) das Signal kam, und ob ein Slot ungültige Zahlen rechnete. Sonst steht da ein Verweis auf die Hilfe mit Checkliste | Ein falscher Grund schickt Einsteiger an die falsche Stelle |
+| Die Sätze haben keine Fehlerkennung (es sind Hinweise wie „Kein Audioausgang gewählt“) | Vorschlag; soll jeder Satz eine `SQN-…`-Kennung bekommen, ist das ein kleiner Nachtrag |
+
+Nicht möglich und deshalb nicht genannt: Die Stimmenzahl sinkt nie unter 1, der Limiter begrenzt nur (er kann nicht stummschalten), ein abgelehnter Patch zeigt schon seine Fehlermeldung.
+
 ## Entscheidungen (Maxx, 20.12.2026)
 
 Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.2026; die Werte dürfen im umsetzenden Paket am Bildschirm feinjustiert werden.

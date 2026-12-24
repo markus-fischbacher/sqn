@@ -280,6 +280,7 @@ void Session::commit(Cause cause, uint32_t mask) {
     // Only SetPatch and load() touch everything (also inside a batch, and as undo or redo): the patch as a whole was replaced.
     const bool whole = mask == ChangeAll;
     if (whole) {
+        patchRevision_ = revision_;
         wholePending_ = true;
         // The formulas of the patch before must not stand in for a broken one of the new patch.
         lastGood_.clear();

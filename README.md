@@ -6,15 +6,16 @@ You type `sin1(ph) * exp(-t * 5.0)` and hear it. The UI is German or English, th
 [built-in reference](docs/help/en/reference/index.md) (also in German: [Referenz](docs/help/de/reference/index.md)),
 which is also the tooltip text under the mouse in the formula field.
 
-**Status: pre-alpha, Phase 1 (the first playable instrument). There is no release and no download yet.**
-Sounds and file formats can still change.
+**Status: pre-alpha, Phase 3** (first playable instrument, morphing and the simple view are built; the dice and the building blocks are being tested).
+There are preview pre-releases under [Releases](https://github.com/markus-fischbacher/sqn/releases), so far for Windows only; there is no Mac
+download yet. Sounds and file formats can still change. Start at a low volume: a synthesizer can suddenly get very loud.
 
 ## System requirements
 
 - **macOS 11 (Big Sur) or newer on Apple Silicon (M1 and later) only.** No Intel Macs, no Rosetta, no Universal Binary.
 - Formats: VST3, AU (Audio Unit) and a standalone app.
 - Tested hosts: **Ableton Live** and **Logic Pro** (Logic: AU). Other hosts may work but are not tested.
-- Windows (VST3) is planned but **not supported yet**. Linux is only built in CI, not tested and not supported.
+- Windows (VST3, app) is planned but **not supported yet**; the preview builds are unsigned and barely tested. Linux is only built in CI, not tested and not supported.
 
 ## Installing a build (unsigned)
 
@@ -26,7 +27,8 @@ Builds are not notarized by Apple (ad-hoc signed only) and, on Windows later, un
 
 Host notes:
 
-- **Ableton Live** does not scan the VST3 user folder by default: enable the VST3 user folder in Live's plug-in settings, then rescan.
+- **Ableton Live** does not scan your user VST3 folder by itself: in the plug-in settings switch on **Use VST3 Plug-In Custom Folder**, choose
+  `~/Library/Audio/Plug-Ins/VST3` with **Browse**, then **Rescan**.
 - Live may not list every SQN parameter for automation by default. Press **Konfigurieren** (Configure) in the plug-in's title bar, then touch a knob in SQN to add it to Live's parameter list.
 - **Logic Pro** loads the AU. If Logic does not list it, run *Reset & Rescan Selection* in the Plug-in Manager.
 
@@ -62,7 +64,10 @@ ditto "$art/VST3/Sine Qua Non.vst3" ~/Library/Audio/Plug-Ins/VST3/"Sine Qua Non.
 ditto "$art/AU/Sine Qua Non.component" ~/Library/Audio/Plug-Ins/Components/"Sine Qua Non.component"
 ```
 
-Use `ditto`, not `cp`, so the signature survives (host notes: see "Installing a build"). The function reference pages are generated: edit `core/reference/functions.json`, then run `python3 core/tools/gen_reference.py` (ctest checks that they are up to date). The language core and its benchmark can also be built alone, see [core/README.md](core/README.md).
+Use `ditto`, not `cp`, so the signature survives (host notes: see "Installing a build").
+
+`tools/package-mac.sh` builds the Mac beta package (release without developer tools, ZIP with licence texts, SHA-256) into `dist/`; it installs and
+uploads nothing. The function reference pages are generated: edit `core/reference/functions.json`, then run `python3 core/tools/gen_reference.py` (ctest checks that they are up to date). The language core and its benchmark can also be built alone, see [core/README.md](core/README.md).
 
 ## Licence
 

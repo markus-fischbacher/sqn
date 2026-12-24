@@ -2,6 +2,8 @@
 
 Diese Seite erklärt in einfachen Worten, was in Sine Qua Non (Formel-Synthesizer) passiert, vom Tastendruck bis zum Ton aus dem Lautsprecher. Du brauchst weder Synthesizer-Wissen noch eine DAW. Etwas Mathe hilft, mehr nicht. Lesezeit: etwa 10 Minuten.
 
+**Schütz Deine Ohren:** Ein Synthesizer kann plötzlich sehr laut werden, also fang mit kleiner Lautstärke an, besonders mit Kopfhörern.
+
 Die kurze Fassung:
 
 ```

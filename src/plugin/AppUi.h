@@ -27,6 +27,8 @@ public:
         }
     }
     bool isLit() const { return lit; }
+    std::function<void()> onClick;  // "Kein Ton?"
+    void mouseDown (const juce::MouseEvent&) override { if (onClick) onClick(); }
     void paint (juce::Graphics&) override;
 
 private:
@@ -73,6 +75,8 @@ public:
     juce::String beatText() const { return beatLabel.getText(); }
     juce::String timeText() const { return timeLabel.getText(); }
     bool midiLampLit() const { return lampOn; }
+    void setOnLampClick (std::function<void()> f) { lamp.onClick = std::move (f); }
+    juce::Component& midiLamp() { return lamp; }
     bool showsNoAudio() const { return noAudio; }
     void timerTick() { timerCallback(); }
 

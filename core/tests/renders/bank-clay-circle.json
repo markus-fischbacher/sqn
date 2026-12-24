@@ -1,0 +1,17 @@
+{
+  "patch": "clay-circle",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 411427,
+  "peak_dbfs": -5.4762,
+  "true_peak_dbfs": -5.4762,
+  "lufs_integrated": -18.0001,
+  "rms_dbfs": -20.4325,
+  "dc_left": 0.0063,
+  "dc_right": 0.0113,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "7a564b03281a5941"
+}

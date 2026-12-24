@@ -1,0 +1,17 @@
+{
+  "patch": "triple-lift",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 427829,
+  "peak_dbfs": -4.6026,
+  "true_peak_dbfs": -4.5366,
+  "lufs_integrated": -17.9995,
+  "rms_dbfs": -21.8928,
+  "dc_left": 0.0423,
+  "dc_right": 0.0125,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "09141934d76a6e08"
+}

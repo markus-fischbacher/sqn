@@ -164,11 +164,15 @@ class World(object):
             name = i.sound["name"]
             if self.automating:
                 self.automation_reads += 1
-                name = "Kick" if self.automation_reads < 8 else "Bass"
-            return {"patch_name": name, "patch_sha": i.sha(), "rolling": False,
+                name = "Kick" if self.automation_reads < 8 else "Bass" if self.automation_reads < 14 else "Pad"
+            return {"patch_name": name, "patch_sha": i.sha(), "preset_key": i.sound.get("key", ""), "rolling": False,
                     "load": {"blocks": 10, "over": 0, "non_finite": 0, "max": 0.2}}
         if cmd == "set_param":
             i.change(m1=args["norm"])
+        elif cmd in ("save_as", "load_preset"):
+            i.change(name=args["name"], program=0, key="user:" + args["name"])
+        elif cmd == "initialise":
+            i.change(name="Init", program=0, key="")
         elif cmd == "rename":
             i.change(k1=args["name"] or "K1")
         elif cmd == "preset":

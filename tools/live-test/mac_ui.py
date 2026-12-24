@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+"""The only way the live test drives Live's windows (macOS). Everything else goes through SQN_Test's socket.
+
+It never presses keys and never copies or pastes: System Events sends keys to whatever application is in front, not to the
+process a script names, so on a Mac somebody is using they land in that person's text field. All that is here are accessibility
+actions on an element of the Live process (a menu item, a named button, the value of a text field); they cannot reach another
+application. Still, while a person works elsewhere, nothing is done: an action waits until Live is in front or the Mac has had no
+input for a while, and then gives up (Busy).
+
+SQN_UI_QUIET_S (default 120): seconds without input that count as "nobody is there". SQN_UI_WAIT_S (default 600): how long to wait.
+Command line, for restart_live.sh: `mac_ui.py wait-free` (exit 3 if somebody is at work), `mac_ui.py answer-quit-dialog`.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+
+APP = "Live"
+QUIET_S = float(os.environ.get("SQN_UI_QUIET_S", "120"))
+WAIT_S = float(os.environ.get("SQN_UI_WAIT_S", "600"))
+SAVE_ITEMS = ("Save Live Set", "Live-Set speichern")
+SAVE_AS_ITEMS = ("Save Live Set As…", "Save Live Set As...", "Live-Set speichern unter…")
+CANCEL = ("Cancel", "Abbrechen")
+
+CLICK_MENU = '''on run argv
+tell application "System Events" to tell process "Live"
+  repeat with m in menu items of menu 1 of menu bar item 2 of menu bar 1
+    if name of m is in argv then
+      click m
+      return "ok"
+    end if
+  end repeat
+end tell
+error "no such menu item in Live"
+end run'''
+
+# The save panel: its first text field is the file name; the folder is the one of the open Set. No typing.
+NAME_AND_SAVE = '''on run argv
+tell application "System Events" to tell process "Live"
+  set panel to missing value
+  repeat with w in windows
+    if name of w is in {"Save", "Sichern"} then set panel to contents of w
+  end repeat
+  if panel is missing value then error "Live shows no save panel"
+  set done to false
+  repeat with e in entire contents of panel
+    try
+      if role of e is "AXTextField" and done is false then
+        set value of e to item 1 of argv
+        set done to true
+      end if
+    end try
+  end repeat
+  if done is false then error "no name field in the save panel"
+  repeat with e in entire contents of panel
+    try
+      if role of e is "AXButton" and name of e is in {"Save", "Sichern"} then
+        click e
+        return "ok"
+      end if
+    end try
+  end repeat
+  error "no Save button in the save panel"
+end tell
+end run'''
+
+# Live's own dialogs (unnamed buttons, the label is the description) and the standard panels (named buttons).
+CLICK_BUTTON = '''on run argv
+tell application "System Events" to tell process "Live"
+  repeat with w in windows
+    set found to {}
+    try
+      set found to buttons of w
+    end try
+    try
+      set found to found & (buttons of group 1 of w)
+    end try
+    repeat with b in found
+      set label to ""
+      try
+        set label to description of b
+      end try
+      set title to ""
+      try
+        set title to name of b
+      end try
+      if label is in argv or title is in argv then
+        click b
+        return "ok"
+      end if
+    end repeat
+  end repeat
+end tell
+return "none"
+end run'''
+
+
+class Busy(Exception):
+    """Somebody is at work in another application: nothing was done."""
+
+
+def osascript(script, *args):
+    return subprocess.run(["osascript", "-e", script] + list(args), check=True, capture_output=True, text=True, timeout=60).stdout.strip()
+
+
+def frontmost():
+    return osascript('tell application "System Events" to get name of first application process whose frontmost is true')
+
+
+def idle_seconds():
+    """Time since the last key, click or mouse move; 0 (somebody is there) if it cannot be read."""
+    try:
+        out = subprocess.run(["ioreg", "-c", "IOHIDSystem"], capture_output=True, text=True, timeout=20).stdout
+        return int(re.search(r'"HIDIdleTime" = (\d+)', out).group(1)) / 1e9
+    except (OSError, subprocess.SubprocessError, AttributeError):
+        return 0.0
+
+
+class MacUI(object):
+    def __init__(self, run=osascript, front=frontmost, idle=idle_seconds, sleep=time.sleep, clock=time.monotonic, quiet=QUIET_S, wait=WAIT_S):
+        self.run, self.front, self.idle, self.sleep, self.clock, self.quiet, self.wait = run, front, idle, sleep, clock, quiet, wait
+
+    def free(self):
+        try:
+            return self.front() == APP or self.idle() >= self.quiet
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    def require(self):
+        end = self.clock() + self.wait
+        while not self.free():
+            if self.clock() >= end:
+                raise Busy("another app is in front and somebody is using the Mac: nothing was sent")
+            self.sleep(2.0)
+
+    def _act(self, script, *args):
+        self.require()  # directly before every action
+        return self.run(script, *args)
+
+    def save(self):
+        self._act(CLICK_MENU, *SAVE_ITEMS)
+
+    def save_as(self, name):
+        """Saves the Set under `name` next to the open Set's file."""
+        self._act(CLICK_MENU, *SAVE_AS_ITEMS)
+        self.sleep(2.0)
+        self._act(NAME_AND_SAVE, name)
+
+    def cancel_dialog(self):
+        return self._act(CLICK_BUTTON, *CANCEL)
+
+
+def main(argv):
+    ui = MacUI()
+    if argv == ["wait-free"]:
+        # Before Live is quit or started: nobody is at work at all (Live in front does not count, a new Live may take the focus).
+        ui.front = lambda: ""
+        try:
+            ui.require()
+        except Busy:
+            print("skipped: somebody is using the Mac", file=sys.stderr)
+            return 3
+        return 0
+    if argv == ["answer-quit-dialog"]:
+        # Quit without saving (test Sets only): "Don't Save", then delete the temporary recordings of the unsaved Set.
+        osascript(CLICK_BUTTON, "Don’t Save", "Don't Save", "Nicht sichern", "Nicht speichern", "Delete", "Löschen")
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

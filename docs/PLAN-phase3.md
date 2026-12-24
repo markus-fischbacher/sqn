@@ -51,7 +51,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 ### 2. Neue Operatoren der Sprache (Umfang entschieden: Frage 1)
 
 - **Inhalt:** Was sich nicht als Formel schreiben lässt: Rauschen, Chaos (Lorenz, logistische Abbildung), bandbegrenzte Wellen, dazu der Phasenzähler `phasor(f)` (L14, 23.12.2026). Primzahl-Tabelle und Collatz kommen später. Spec: `SPEC-formelsprache-v2.0.md` (freigegeben 23.12.2026). Rechenregeln aus dem Mathe-Review gelten schon.
-- **Stand 23.12.2026:** `noise()`, `pink()`, `randstep`, `logistic`, `lorenz`, `phasor` und Sprachversion 2 im Patch sind gebaut (erste Hälfte). Die bandbegrenzten Wellen (`blsaw`, `blsqr`, `bltri`) sind jetzt auch gebaut (zweite Hälfte). Offen: Dein Hörvergleich zur Dämpfung der oberen Obertöne (L12, `core/tools/hoermappe_wellen.sh`).
+- **Stand 23.12.2026:** `noise()`, `pink()`, `randstep`, `logistic`, `lorenz`, `phasor` und Sprachversion 2 im Patch sind gebaut (erste Hälfte). Die bandbegrenzten Wellen (`blsaw`, `blsqr`, `bltri`) sind jetzt auch gebaut (zweite Hälfte). **Nach Gehör entschieden (Maxx, 24.12.2026):** Dämpfung bleibt beim obersten Viertel; harte Phasensprünge werden überbrückt (L18); bei sehr langsamem Gleiten wird in die letzte Tabelle übergeblendet (L19). Beides ist gebaut und stimmt Byte für Byte mit den gehörten Dateien überein; auf ihren Hörphrasen klingen alle Presets, Vorlagen und Bausteine Bit für Bit wie vorher. Einzige Ausnahme ist der Bank-Entwurf Wrist Wax mit einem Unterschied von etwa −133 dB, also nicht hörbar; Unterschiede bei sehr tiefen Noten (C0) liegen ebenfalls weit unter der Hörbarkeit.
 - **Ergebnis:** Neue eingebaute Funktionen mit Referenzseite.
 - **Test:** Vergleich mit Python in hoher Genauigkeit. Chaos: erste 10 000 Werte immer gleich. Klang bei 44,1 und 96 kHz vergleichbar. Kostenregel zählt die neuen Operatoren mit.
 
@@ -75,7 +75,8 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Bausteine der Stufen „Muss“ und „Soll“, soweit Paket 2 sie ermöglicht. Formeln und Texte selbst geschrieben (nichts aus dem Instagram-Beitrag übernehmen). Je Baustein eine Anleitung oder Hilfeseite.
 - **Ergebnis:** Science-Pack mit Tooltips und Referenzen.
 - **Test:** Jede Datei lädt, klingt, hat Tooltip de/en und Referenz (Gate-Kriterium 3). Hörmappe: Du gibst jeden Baustein frei.
-- **Stand 23.12.2026:** 9 Bausteine und 12 ganze Klänge aus den abgenommenen Entwürfen eingebaut (bitgleich geprüft); 10 neue Bausteine und eine Rausch-Hi-Hat liegen ungehört in `blocks/draft/` und `presets/templates/draft/` und warten auf Deine Abnahme. Offen: Sägezahn ohne Aliasing (wartet auf die bandbegrenzten Wellen).
+- **Stand 23.12.2026:** 9 Bausteine und 12 ganze Klänge aus den abgenommenen Entwürfen eingebaut (bitgleich geprüft). Offen: Sägezahn ohne Aliasing (wartet auf die bandbegrenzten Wellen).
+- **Stand 24.12.2026:** Du hast die Kandidaten gehört. In die Bibliothek aufgenommen: Tonhöhen-Sturz, Wellenfalter, Rausch-Schlag, Höhen durchlassen, Snare, Zufalls-Stufen, Lorenz-Drift, FM-Glocke gleitfest (Bausteine) und Rausch-Hi-Hat (ganzer Klang). **Nach dem Hören gestrichen (Maxx, 24.12.2026):** Zufalls-Melodie (`randmelody`) und Chaos-Melodie (`chaosmelody`); ihre Dateien, Hilfeseiten und Referenzen sind aus dem Repository entfernt. Die Funktionen `randstep` und `logistic` bleiben in der Sprache.
 
 ### 6. Würfel-Kern
 

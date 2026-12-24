@@ -94,6 +94,12 @@ Not every role may read everything (`ph` only in Osc, `x` only in Shaper). The r
 
 A tone is an oscillation, and `ph` says where it currently is: 0 is the start, 0.5 is halfway, 1 is the start again. The engine advances `ph` by `freq / sample rate` per sample and wraps from 1 back to 0. That is why `sin(tau * ph)` makes exactly one sine oscillation per turn and sounds at the pitch of the key. The `tau` converts turns into the angle that `sin` expects. Pitch slots and the pitch wheel change how fast `ph` runs. If an Osc has no Pitch slot as its source, the note plus pitch wheel is used.
 
+### Oscillation start: same or varying
+
+Normally every strike starts at the same point of the oscillation: a kick sounds alike at every hit. In the "Sound" tab you can set **Oscillation start** to **varying**. Then `ph` starts elsewhere at every strike, for all Osc slots and every unison voice. Pads, basses and wide leads sound more alive that way.
+
+The price: the point depends on the key and on the position in the song. Playback and bounce at the same place sound alike, a **moved clip sounds slightly different**. With the DAW stopped every strike differs and you cannot repeat a particular one. The attack of wide sounds (unison) varies in level. Formulas that use `t` or `phasor(f)` instead of `ph` do not change.
+
 ### Order and "read forward only"
 
 First the Note-Index calculates (it sets the pitch that all others see), then the slots 1 to 8. **A slot reads only slots with a lower number** (`s1` to `s(n−1)`). This is the "chaining is forward-only" rule. It exists so that every slot already has all its inputs ready at every moment. A slot that read itself or a later slot would need a value from the future, or a feedback loop, which version 1 does not have. That is also why the canvas runs from left to right.

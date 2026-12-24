@@ -4271,6 +4271,66 @@ void resonanceTests (const juce::File& root, const std::string& themeId)
     ed.setSize (960, 600);
 }
 
+// "Start of the oscillation: same / varying" in the expert view's Sound tab: one undo step, both languages' texts, both window
+// sizes. The simple view has no room for it. Runs once per theme.
+void startPhaseTests (const juce::File& root, const std::string& themeId)
+{
+    ui::UserSettings::set ("theme", juce::String (themeId));  // earlier parts of the suite change it
+    using S = sqn::Setting;
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    const auto bytes = root.getChildFile ("presets/factory/pad.sqnpatch").loadFileAsString().toStdString();
+    proc.setStateInformation (bytes.data(), static_cast<int> (bytes.size()));
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ed.setDisplayForTest ({ 0, 0, 3840, 2160 });
+    ed.setZoomPercent (100);
+    ed.setSize (960, 600);
+    ed.showTab (0);
+    ed.refreshNow();
+    auto& panel = ed.soundPanel();
+    auto* c = panel.setting (S::StartPhase);
+    CHECK (c != nullptr && c->comboBox() != nullptr);
+    if (c == nullptr || c->comboBox() == nullptr)
+        return;
+    auto& box = *c->comboBox();
+    CHECK (box.getNumItems() == 2 && box.getSelectedId() == 1 && box.getText() == ui::tr (ui::Text::setting_start_same));
+    CHECK (c->labelText() == ui::tr (ui::Text::setting_start_phase) && box.getTooltip() == ui::tr (ui::Text::setting_start_phase_tooltip));
+    CHECK (c->buildContextMenu().getNumItems() == 0);  // no macro, no host parameter
+    const size_t depth = session.undoDepth();
+    box.setSelectedId (2, juce::sendNotificationSync);
+    ed.refreshNow();
+    CHECK (session.undoDepth() == depth + 1 && session.document().setting (S::StartPhase) == 1.0 && session.status().ok());
+    CHECK (box.getText() == ui::tr (ui::Text::setting_start_varying) && box.getTooltip() == ui::tr (ui::Text::setting_start_phase_tooltip));
+    CHECK (soundRms (proc) > 0.003f);
+    auto reveal = [&]
+    {
+        if (auto* port = panel.findParentComponentOfClass<juce::Viewport>())
+            port->setViewPosition (0, juce::jmax (0, c->getY() - port->getHeight() / 2));
+    };
+    reveal();
+    shot (ed, "start-phase-expert-960x600");
+    ed.setSize (800, 500);
+    ed.refreshNow();
+    reveal();
+    layoutProblems (ed, "start-phase-expert", 800, 500);
+    CHECK (box.getWidth() >= 100 && c->getLocalBounds().contains (box.getBounds()));
+    ed.setSize (960, 600);
+    ed.undo();
+    ed.refreshNow();
+    CHECK (session.document().setting (S::StartPhase) == 0.0 && box.getSelectedId() == 1);
+    ed.redo();
+    ed.refreshNow();
+    CHECK (box.getSelectedId() == 2);
+    ed.setView (SqnEditor::View::Simple);
+    ed.refreshNow();
+    CHECK (ed.simpleView() != nullptr && ed.simpleView()->setting (S::StartPhase) == nullptr);
+    CHECK (session.document().setting (S::StartPhase) == 1.0);
+    ed.setView (SqnEditor::View::Expert);  // the view is stored: the tests after this one expect the expert view
+}
+
 void runSuite (const juce::File& root, const std::string& themeId)
 {
     if (std::getenv ("SQN_UI_ONLY") != nullptr)  // while working on one part: SQN_UI_ONLY=window runs just the window tests
@@ -4854,6 +4914,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     slotBlockSizeTests();
     canvasTests();
     resonanceTests (root, themeId);
+    startPhaseTests (root, themeId);
     tabLabelTests();
     windowTests();
 }

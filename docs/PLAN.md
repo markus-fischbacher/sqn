@@ -311,7 +311,7 @@ Dieser Abschnitt prüft den Plan aus Sicht eines Produzenten, der damit täglich
 - **Rauschquelle:** `noise()` mit weißem und rosa Rauschen, für Hi-Hats, Snares, Risers und Kick-Klick. Der Startwert pro Stimme ist festgelegt, damit Rauschen reproduzierbar bleibt.
 - **Unison, Verstimmung und Stereobreite:** Mehrere Stimmen pro Note mit Detune und Spread, für Supersaw, Reese-Bass und Pads. Tiefe Anteile bleiben in der Mitte, damit Bass-Presets mono-kompatibel sind.
 - **Mono, Legato und Glide:** 808-Slides und Bass-Linien brauchen einen monophonen Modus mit Portamento.
-- **Phase pro Note:** Ein Kick muss bei jedem Treffer gleich beginnen, sonst schwankt die Wucht. Pro Slot gibt es den Schalter „Phase zurücksetzen“. Pads laufen frei.
+- **Phase pro Note:** Ein Kick muss bei jedem Treffer gleich beginnen, sonst schwankt die Wucht. Darum beginnt jede Note standardmäßig an derselben Stelle. **Entschieden von Maxx am 24.12.2026** (ersetzt den Schalter „Phase zurücksetzen“ je Slot und das freie Laufen der Pads): ein Schalter je Patch, „Beginn der Schwingung: gleich / wechselnd“. Wechselnd kommt aus dem festen Zufallsgenerator und der Position im Song.
 - **Spielhilfen:** `vel`, Modulationsrad, Aftertouch, Pitch-Bend (Bereich einstellbar) und Sustain-Pedal sind Formel-Eingaben, damit sich der Synth spielen lässt.
 - **Tempo-Bezug:** `beat` treibt Pump-Effekte (Sidechain-Gefühl) und Gate-Muster. Sie bleiben zum Transport synchron, auch nach Loop-Sprüngen. Live meldet Taktart (3/4, 7/8, 6/8, Wechsel), Tempo-Wechsel, Sprung und Loop zuverlässig (Test 19.12.2026), bei stehendem Transport klingen Noten, und Tempo und Taktart sind vorhanden. Logic meldet die Taktart ebenfalls (Test 19.12.2026).
 - **Gleicher Pegel:** Alle Presets werden auf einen gemeinsamen Pegel normalisiert (Zielwert in Phase 1), sonst ist jedes Preset anders laut. Dazu kommt ein Master-Regler.
@@ -410,7 +410,7 @@ Dieser Abschnitt prüft den Plan aus Sicht der Klangqualität. Bei einem Synth, 
 
 **Stereo und Bass**
 
-- **Unison:** Die Stimmen werden mit konstanter Leistung verteilt (Pan-Gesetz -3 dB). Die Startphase ist pro Stimme zufällig aus dem festen Zufallsgenerator, damit Ergebnisse reproduzierbar bleiben. Kicks nutzen den Phasen-Schalter statt des Zufalls.
+- **Unison:** Die Stimmen werden mit konstanter Leistung verteilt (Pan-Gesetz -3 dB). Die Startphase kommt je Stimme aus einer festen Tabelle; mit „Beginn der Schwingung: wechselnd“ (24.12.2026) zusätzlich aus dem festen Zufallsgenerator, damit Ergebnisse reproduzierbar bleiben.
 - **Mono-Bass:** Unterhalb einer Trennfrequenz (Vorschlag: 120 Hz) wird die Stereobreite zur Mitte zusammengezogen. Das gilt für Unison, Chorus und Hall, damit der Bass in der Summe nicht auslöscht.
 - **Kompatibilitätstest:** Beim Mono-Summieren darf der Pegel unter 150 Hz nur wenig sinken (Vorschlag: höchstens 1 dB). Die Korrelation wird gemessen.
 

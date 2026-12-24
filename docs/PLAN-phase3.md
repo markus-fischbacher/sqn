@@ -172,4 +172,4 @@ Maxx hat alle elf Fragen **wie empfohlen** entschieden. Die Tabelle zeigt, was z
 4. **Science-Pack als Daten:** Chaos, Primzahlen, Collatz und bandbegrenzte Wellen brauchen eingebaute Operatoren und können keine reinen Daten sein.
 5. **`noise()`** ist „Muss in Version 1“, fehlt aber in Sprache und Code. Ebenso Aftertouch als Formel-Eingang.
 6. **DAW-Programme:** Entschieden ist eine sichtbare Preset-Liste in der DAW, das Plugin meldet heute ein Programm.
-7. **Phase pro Note zurücksetzen** (Produzenten-Review, „Muss“) und die **Qualitätsstufen** Live/Standard/Hoch sind nicht als Einstellung vorhanden. Beides betrifft die Preset-Bank und sollte vor Paket 10 geklärt werden.
+7. **Phase pro Note zurücksetzen** (Produzenten-Review, „Muss“) und die **Qualitätsstufen** Live/Standard/Hoch sind nicht als Einstellung vorhanden. Beides betrifft die Preset-Bank und sollte vor Paket 10 geklärt werden. **Geklärt am 24.12.2026 (Maxx, nach dem Hören):** Jede Note beginnt standardmäßig gleich; dazu der Schalter „Beginn der Schwingung: gleich / wechselnd“ je Patch. Eine Qualitätsstufe reicht.

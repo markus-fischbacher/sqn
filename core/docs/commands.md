@@ -29,7 +29,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 * **Knobs and macros** (`ParamDoc`): `value`, `def` (reset target), `name` (at most 14 characters, UTF-8). Their id is
   their index (`k1` = 0, `m1` = 0) and never changes. Knob values are finite and within ±1e6, macros within 0..1.
 * **Settings**: `Setting` enum + one row in the table in `document.cpp` (name, min, max, default, integer). Today: unison,
-  unison detune, unison width, filter resonance (go into the compiled `Patch`) and polyphony, voice mode, glide time,
+  unison detune, unison width, filter resonance, start of the oscillation (`StartPhase`, 0 same / 1 varying; go into the compiled `Patch`) and polyphony, voice mode, glide time,
   pitch bend range, A4 (ranges and defaults as the `Synth` setters). To add one: an enumerator before `Count`, a table
   row, and a mapping line in `toPatchDef()` or `applyEngineSettings()`. Commands, undo, validation and notification
   need no change. `Session::setSynth(Synth*)` keeps a synth in sync with the engine settings (once at attach, then
@@ -50,7 +50,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | Command | Effect | Inverse |
 | --- | --- | --- |
 | `SetPatchName` | patch name | same, old name |
-| `SetSetting` | a patch setting (integer settings are rounded); `Limiter` (0/1) is one of them, a patch setting without a host parameter | same, old value |
+| `SetSetting` | a patch setting (integer settings are rounded); `Limiter` (0/1) and `StartPhase` (0 same / 1 varying, patch file format 5) are among them, patch settings without a host parameter | same, old value |
 | `AddSlot` (`index` -1 = end) | inserts a slot, allocates an id | `ReplaceSlots` |
 | `RemoveSlot` | removes slot and its bindings | `ReplaceSlots` |
 | `MoveSlot` | moves a slot to an index | `MoveSlot` back |

@@ -110,6 +110,7 @@ enum class Setting : uint8_t {
     PatchGainDb,  // level normalization of the preset (sqn_levels writes it); not a host parameter, the user's master stays free
     Scale, ScaleRoot,  // Note-Index role: index into the scale table (scale.h, 0 = chromatic) and key root (pitch class 0..11, 0 = C)
     Limiter,  // output limiter 1 = on (default), 0 = off (SPEC 1.0.8); patch setting, not a host parameter
+    StartPhase,  // start of the oscillation: 0 = same at every strike (default), 1 = varying (file format 5); not a host parameter
     // Effects (SPEC-effekte): the same order as sqn::Fx (effects.h), appended at the end. All host parameters (appended after the morphs).
     ChorusOn, ChorusMix, ChorusRate, ChorusDepth,
     DelayOn, DelayMix, DelaySync, DelayTimeMs, DelayNote, DelayFeedback, DelayPingPong, DelayLowCut, DelayHighCut,

@@ -94,6 +94,12 @@ Nicht jede Rolle darf alles lesen (`ph` nur im Osc, `x` nur im Shaper). Die Refe
 
 Ein Ton ist eine Schwingung, und `ph` sagt, wo sie gerade steht: 0 ist der Anfang, 0,5 die Hälfte, 1 wieder der Anfang. Die Engine zählt `ph` pro Sample um `freq / Samplerate` weiter und beginnt bei 1 wieder bei 0. Deshalb macht `sin(tau * ph)` genau eine Sinus-Schwingung pro Umdrehung und klingt mit der Tonhöhe der Taste. Das `tau` rechnet Umdrehungen in den Winkel um, den `sin` erwartet. Die Pitch-Slots und das Pitch-Rad ändern, wie schnell `ph` läuft. Hat ein Osc keinen Pitch-Slot als Quelle, gilt die Note plus Pitch-Rad.
 
+### Beginn der Schwingung: gleich oder wechselnd
+
+Normalerweise beginnt jeder Anschlag an derselben Stelle der Schwingung: Ein Kick klingt bei jedem Treffer gleich. Im Reiter „Klang“ kannst Du **Beginn der Schwingung** auf **wechselnd** stellen. Dann beginnt `ph` bei jedem Anschlag woanders, für alle Osc-Slots und jede Unison-Stimme. Flächen, Bässe und breite Leads wirken so lebendiger.
+
+Der Preis: Die Stelle hängt von der Taste und von der Position im Song ab. Abspielen und Bounce an derselben Stelle klingen gleich, ein **verschobener Clip klingt etwas anders**. Bei gestoppter DAW klingt jeder Anschlag anders, ohne dass Du ihn gezielt wiederholen kannst. Breite Klänge (Unison) setzen unterschiedlich laut ein. Formeln, die statt `ph` mit `t` oder `phasor(f)` arbeiten, ändern sich nicht.
+
 ### Reihenfolge und „nur nach vorn lesen“
 
 Zuerst rechnet der Note-Index (er legt die Tonhöhe fest, die alle anderen sehen), dann die Slots von 1 bis 8. **Ein Slot liest nur Slots mit kleinerer Nummer** (`s1` bis `s(n−1)`). Das ist die Regel „Verkettung nur vorwärts“. Sie gilt, weil jeder Slot damit zu jedem Zeitpunkt alle seine Eingaben schon fertig hat. Ein Slot, der sich selbst oder einen späteren Slot läse, bräuchte einen Wert aus der Zukunft oder eine Rückkopplung, die es in Version 1 nicht gibt. In der Oberfläche läuft der Canvas deshalb von links nach rechts.

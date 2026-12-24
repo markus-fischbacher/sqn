@@ -342,9 +342,13 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     if (!confirm) return writePreset(ctx.services->userDir, snapshot);  // on this thread: files are not for the message thread
 
     const std::filesystem::path userDir = ctx.services->userDir;
+    ToolServices* const services = ctx.services;  // it outlives its proposals
     return change(ctx, args, "save_preset", [&](InstanceHost&, Plan& plan) -> std::optional<ToolResult> {
         // The person accepts exactly this file; the name is checked again when it is written.
-        plan.apply = [userDir, snapshot](InstanceHost&) { return writePreset(userDir, snapshot); };
+        plan.later = [userDir, snapshot, services] {
+            const std::unique_lock<std::mutex> one(services->save);  // one save at a time, with those of the server threads
+            return writePreset(userDir, snapshot);
+        };
         plan.after = std::make_shared<const Document>(snapshot);
         plan.summaryExtra = "\"saves\":{\"name\":" + quoteClean(snapshot.name) + ",\"tags\":" + tagsJson(snapshot.meta.tags) +
                             ",\"description\":" + quoteClean(snapshot.meta.description, 4 * kMaxDescriptionChars, true) + "}";

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -35,6 +36,7 @@ struct Proposal {
     // is the file that would be written.
     std::shared_ptr<const Document> before, after;
     bool timedOut = false;  // Expired because nobody decided it in time
+    bool failed = false;    // accepted, but applying gave an error
     std::chrono::steady_clock::time_point made{};
 };
 
@@ -57,6 +59,9 @@ public:
     struct Apply {
         std::string structured;  // JSON
         bool isError = false;
+        // Work for another thread (files are not for the message thread); its answer replaces the one above. It must not
+        // touch an instance.
+        std::function<Apply()> background;
     };
     using Run = std::function<Apply(InstanceHost&)>;
 
@@ -75,8 +80,10 @@ private:
         Proposal p;
         InstanceHost* host;
         Run apply;
+        std::future<Apply> pending;  // of background work; destroying it waits for the work
     };
     void expire();
+    void collect();  // takes over the answers of finished background work
     Item* find(const std::string& id);
     std::deque<Item> items_;
 };

@@ -62,6 +62,7 @@ struct Warnings {
 // A change that passed its checks. `apply` runs at once, or later when the person accepts the proposal.
 struct Plan {
     std::function<ToolResult(InstanceHost&)> apply;
+    std::function<ToolResult()> later;  // instead of apply: needs no instance and runs off the message thread
     std::shared_ptr<const Document> after;  // the patch as it would be; without it nothing can be accepted
     std::string summaryExtra;               // JSON members in front of the computed changes ("loads":...)
 };

@@ -370,7 +370,16 @@ void testConfirm(const fs::path& dir) {
     // save_preset is a proposal too: no file before the person says so.
     CHECK(succeeded(server.call("save_preset", server.write("\"name\":\"Waiting one\""))) && fileCount(dir) == 0);
     list = server.services.proposals.list(server.id);
-    CHECK(list.size() == 1 && server.services.proposals.accept(list[0].id) == AcceptStatus::Accepted && fileCount(dir) == 1);
+    CHECK(list.size() == 1);
+    {
+        // The file is written off the message thread (review N9): accept() returns although the writer is held up.
+        std::unique_lock<std::mutex> held(server.services.save);
+        CHECK(server.services.proposals.accept(list[0].id) == AcceptStatus::Accepted && fileCount(dir) == 0);
+        CHECK(server.services.proposals.get(server.id, list[0].id)->result.empty());
+    }
+    for (int i = 0; i < 2000 && server.services.proposals.get(server.id, list[0].id)->result.empty(); ++i)
+        std::this_thread::sleep_for(milliseconds(1));
+    CHECK(fileCount(dir) == 1 && has(server.services.proposals.get(server.id, list[0].id)->result, "Waiting one"));
 }
 
 // ---------------------------------------------------------------- what a proposal says (review N3)

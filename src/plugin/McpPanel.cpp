@@ -270,7 +270,7 @@ juce::String McpPanel::signature (const McpState& s) const
         o << (flag ? "1" : "0");
     o << static_cast<int> (current) << "," << s.server.port << "," << utf8 (s.server.problem) << utf8 (s.server.warning) << note << getWidth() << "x" << getHeight();
     for (const auto& p : s.proposals)
-        o << utf8 (p.id) << static_cast<int> (p.state) << (expanded.count (p.id) != 0 ? "+" : "-");
+        o << utf8 (p.id) << static_cast<int> (p.state) << (p.failed ? "!" : "") << (expanded.count (p.id) != 0 ? "+" : "-");
     if (current == Page::Log && ! s.log.empty())
         o << static_cast<int> (s.log.size()) << juce::String (static_cast<juce::int64> (s.log.back().unixMs)) << s.log.back().count;
     return o;
@@ -368,7 +368,8 @@ void McpPanel::buildProposals (const McpState& s)
         if (p.state != sqn::mcp::ProposalState::Waiting)
         {
             decided = true;
-            b.label (tr (p.state == sqn::mcp::ProposalState::Accepted   ? Text::mcp_state_accepted
+            b.label (tr (p.failed                                         ? Text::mcp_state_failed
+                         : p.state == sqn::mcp::ProposalState::Accepted ? Text::mcp_state_accepted
                          : p.state == sqn::mcp::ProposalState::Rejected ? Text::mcp_state_rejected
                                                                         : p.timedOut                                   ? Text::mcp_state_timeout
                                                                         : Text::mcp_state_expired),

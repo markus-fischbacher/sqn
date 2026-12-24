@@ -2,6 +2,7 @@
 #include "sqn/mcp/proposals.h"
 
 #include <algorithm>
+#include <chrono>
 
 #include "sqn/mcp/hub.h"
 #include "sqn/mcp/token.h"
@@ -9,7 +10,21 @@
 namespace sqn::mcp {
 
 // A waiting proposal of an older state can never be applied: the person changed something since it was made.
+void ProposalStore::collect() {
+    for (Item& i : items_) {
+        if (!i.pending.valid() || i.pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+        Apply done{"{}", true, {}};
+        try {
+            done = i.pending.get();
+        } catch (...) {
+        }
+        i.p.result = done.structured;
+        i.p.failed = done.isError;
+    }
+}
+
 void ProposalStore::expire() {
+    collect();
     const auto at = now();
     for (Item& i : items_) {
         if (i.p.state != ProposalState::Waiting) continue;
@@ -39,7 +54,7 @@ std::string ProposalStore::add(const std::string& instanceId, InstanceHost& host
         }
     if (waiting >= kMaxWaiting || theirs >= kMaxPerClient) return {};
     for (auto it = items_.begin(); kept >= kMaxKept && it != items_.end();)
-        if (it->p.instanceId == instanceId && it->p.state != ProposalState::Waiting)
+        if (it->p.instanceId == instanceId && it->p.state != ProposalState::Waiting && !it->pending.valid())
             it = items_.erase(it), --kept;
         else
             ++it;
@@ -49,7 +64,7 @@ std::string ProposalStore::add(const std::string& instanceId, InstanceHost& host
     p.state = ProposalState::Waiting;
     p.made = now();
     const std::string id = p.id;
-    items_.push_back({std::move(p), &host, std::move(apply)});
+    items_.push_back({std::move(p), &host, std::move(apply), {}});
     return id;
 }
 
@@ -80,8 +95,23 @@ AcceptStatus ProposalStore::accept(const std::string& id) {
     Run run = std::move(i->apply);
     i->apply = nullptr;
     i->p.state = ProposalState::Accepted;  // before it runs: it can never run twice
-    const Apply done = run(*host);
-    if (Item* after = find(id)) after->p.result = done.structured;  // (running it may have changed the list)
+    Apply done = run(*host);
+    Item* after = find(id);  // (running it may have changed the list)
+    if (done.background) {
+        if (after != nullptr) {
+            try {
+                after->pending = std::async(std::launch::async, std::move(done.background));
+            } catch (...) {  // no thread: it did not happen
+                after->p.failed = true;
+                return AcceptStatus::Failed;
+            }
+        }
+        return AcceptStatus::Accepted;
+    }
+    if (after != nullptr) {
+        after->p.result = done.structured;
+        after->p.failed = done.isError;
+    }
     return done.isError ? AcceptStatus::Failed : AcceptStatus::Accepted;
 }
 
@@ -96,7 +126,9 @@ bool ProposalStore::reject(const std::string& id) {
 
 void ProposalStore::clearDecided(const std::string& instanceId) {
     expire();
-    std::erase_if(items_, [&instanceId](const Item& i) { return i.p.instanceId == instanceId && i.p.state != ProposalState::Waiting; });
+    std::erase_if(items_, [&instanceId](const Item& i) {
+        return i.p.instanceId == instanceId && i.p.state != ProposalState::Waiting && !i.pending.valid();
+    });
 }
 
 void ProposalStore::dropInstance(const std::string& instanceId) {

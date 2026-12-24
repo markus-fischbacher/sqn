@@ -23,10 +23,10 @@ namespace sqn::mcp {
 // What the tools of one server share.
 struct ToolServices {
     std::filesystem::path userDir;  // the presets folder is <userDir>/Presets
-    ProposalStore proposals;        // message thread only
     std::mutex render, dice;        // one preview and one throw at a time
     std::mutex save;                // one preset save at a time, at most one per second
     std::chrono::steady_clock::time_point lastSave{};
+    ProposalStore proposals;        // message thread only; last, its background work uses the mutex above
 };
 
 struct ToolContext {

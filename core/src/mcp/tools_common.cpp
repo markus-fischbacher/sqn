@@ -144,7 +144,7 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
             out = std::move(*no);
             return;
         }
-        if (!host.confirmRequired()) {
+        if (!host.confirmRequired() && plan.apply) {
             out = plan.apply(host);
             return;
         }
@@ -158,9 +158,14 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
         if (p.after != nullptr)
             p.summary = "{" + plan.summaryExtra + (plan.summaryExtra.empty() ? "" : ",") + changeMembers(*p.before, *p.after) + "}";
         const uint64_t revision = p.revision;
-        const std::string id = ctx.services->proposals.add(instance, host, std::move(p), [apply = plan.apply](InstanceHost& h) {
+        const std::string id = ctx.services->proposals.add(instance, host, std::move(p), [apply = plan.apply, later = plan.later](InstanceHost& h) {
+            if (later)
+                return ProposalStore::Apply{"", false, [later] {
+                                                const ToolResult r = later();
+                                                return ProposalStore::Apply{r.structured, r.isError, {}};
+                                            }};
             const ToolResult r = apply(h);
-            return ProposalStore::Apply{r.structured, r.isError};
+            return ProposalStore::Apply{r.structured, r.isError, {}};
         });
         if (id.empty()) {
             out = toolError(ErrorId::McpNotNow, "Too many proposals are waiting (of this client or in all). The person has to decide them first; they expire after 10 minutes.");

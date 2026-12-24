@@ -99,13 +99,16 @@ inline std::vector<TimedEvent> toEvents(const std::vector<Note>& notes, double s
     return ev;
 }
 
+// The loudness every preset phrase is levelled to, unless the phrase says otherwise (core/tools/level_target.h).
+inline constexpr double kPresetLufs = -18.0;
+
 // The typical phrase of a factory preset, template or dice type (120 bpm, so one beat = 0.5 s); `tail` = seconds after
 // the last note-off that count for the loudness.
 struct Phrase {
     const char* key;
     const char* script;
     double tail;
-    double lufs = -18.0;  // a lower value only where the approved sound cannot reach -18 without the limiter
+    double lufs = kPresetLufs;  // a lower value only where the approved sound cannot reach the target without the limiter
 };
 
 inline const Phrase* phrases(size_t& n) {

@@ -1,0 +1,17 @@
+{
+  "patch": "bit-fence",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 451829,
+  "peak_dbfs": -3.1182,
+  "true_peak_dbfs": -3.1170,
+  "lufs_integrated": -18.0013,
+  "rms_dbfs": -21.2832,
+  "dc_left": 0.7108,
+  "dc_right": -1.0399,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "b3dc40df1c15c6e1"
+}

@@ -1,0 +1,17 @@
+{
+  "patch": "last-bounce",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 453917,
+  "peak_dbfs": -2.3952,
+  "true_peak_dbfs": -2.2007,
+  "lufs_integrated": -18.0039,
+  "rms_dbfs": -21.4382,
+  "dc_left": 0.2281,
+  "dc_right": 0.2555,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "5b88edbe7937f2c2"
+}

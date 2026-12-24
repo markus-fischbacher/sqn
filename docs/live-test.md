@@ -53,6 +53,16 @@ Geprüft werden Zeilen 3.4, 3.7, 7.9, 7.11 und P1 5.7 ganz, von 7.8, 7.10 und 11
 
 `cycle.sh` hält den Bildschirm während des Laufs wach (`caffeinate`), weil ein gesperrter oder dunkler Bildschirm Lives Dialoge verbirgt.
 
+## Phase 3 (24.12.2026)
+
+`run.py` prüft nach den bisherigen Schritten auch die Zeilen 2.x aus [`TESTPROTOKOLL-phase3.md`](TESTPROTOKOLL-phase3.md) (Preset-Liste, „Program“, H2 und H3, Wechsel und Würfeln bei gehaltener Note, Anhören). Der ganze Lauf:
+
+```sh
+SQN_LIVETEST_DIR="$PWD/build/live-test/user" tools/live-test/cycle.sh --reopen
+```
+
+`--reopen` speichert ein Test-Set unter `build/live-test/h2 Project/`, startet Live zweimal neu und prüft, dass nach dem Öffnen der geänderte Klang da ist. Dafür muss der Bildschirm entsperrt sein und das Terminal das Bedienungshilfen-Recht haben. `--phase3` lässt nur die Phase-3-Prüfungen in Live laufen. Zeigt `SQN_Test` noch in einen anderen Ordner als den, aus dem Du testest, vorher dort `tools/live-test/install.sh` ausführen und Live neu starten.
+
 ## Was manuell bleibt
 
 | Schritte | Grund |

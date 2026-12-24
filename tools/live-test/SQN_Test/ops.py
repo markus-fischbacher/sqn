@@ -351,6 +351,44 @@ def device_param(song, params):
     return describe_param(index, p)
 
 
+@op("device.preset")
+def device_preset(song, params):
+    """Choose a plug-in program the way Live's own preset list does (`index` into device.presets). PluginDevice only."""
+    track, device = find_device(song, params)
+    names = list(getattr(device, "presets", None) or [])
+    index = int(params.get("index", -1))
+    if not 0 <= index < len(names):
+        raise OpError("NOT_FOUND", "No preset %d on '%s' (Live lists %d)" % (index, device.name, len(names)))
+    device.selected_preset_index = index
+    return {"selected": index, "name": names[index]}
+
+
+@op("device.delete_and_undo", multi_tick=True)
+def device_delete_and_undo(song, params):
+    """Deletes the last device of a managed track and takes exactly that back with Live's undo: Live builds the device again from
+    its saved state. One op, so that nothing else can get in between the delete and the undo."""
+    track = find_track(song, params.get("track"))
+    before = _chain(track)
+    if not before:
+        raise OpError("NOT_FOUND", "No device on '%s'" % track.name)
+    name = track.name
+    track.delete_device(len(before) - 1)
+    for _ in range(SETTLE_TICKS):
+        yield
+    if len(list(find_track(song, name).devices)) != len(before) - 1:
+        raise OpError("LIVE_ERROR", "Live did not delete the device")
+    song.undo()
+    for _ in range(LOAD_TICKS):
+        if _chain(find_track(song, name)) == before:
+            break
+        yield
+    else:
+        raise OpError("LIVE_ERROR", "Undo did not bring the device back")
+    for _ in range(SETTLE_TICKS):
+        yield
+    return {"devices": [{"name": n, "class_name": c} for n, c in before]}
+
+
 # ---------------------------------------------------------------- clips
 
 @op("clip.create")

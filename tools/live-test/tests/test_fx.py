@@ -134,6 +134,7 @@ class HelperTests(unittest.TestCase):
     def test_the_rack_gets_every_effect_and_slot_switch_once(self):
         extra = make_racks.extra_params(live_checks.ROOT)
         self.assertEqual(len(extra), 19 + 8)
+        self.assertEqual(make_racks.vst3_id(make_racks.PROGRAM), 0x70727374)  # JUCE's 'prst', not a hash
         self.assertEqual((extra[0], extra[18], extra[-1]),
                          (("fx_chorus_on", "Chorus On"), ("fx_reverb_qual", "Reverb Quality"), ("slot8_on", "Slot 8 On")))
         xml = '<ParameterSettings>\n\t\t\t\t\t\t\t<PluginParameterSettings Id="0"><ParameterId Value="3428" />\n\t\t\t\t\t\t</ParameterSettings>'

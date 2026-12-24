@@ -62,7 +62,8 @@ add_test(NAME sqn_auto_fill_tests COMMAND sqn_auto_fill_tests)
 # Every row ID named in a test source exists in a protocol, and every protocol row that claims an automatic test is covered by one
 # (a typo would otherwise cover nothing, silently).
 add_test(NAME sqn_row_ids COMMAND sqn_auto_fill --rows-dir ${CMAKE_BINARY_DIR}/rows-none --src ${PROJECT_SOURCE_DIR} --strict --dry-run
-    ${PROJECT_SOURCE_DIR}/docs/TESTPROTOKOLL-phase1.md ${PROJECT_SOURCE_DIR}/docs/TESTPROTOKOLL-phase2.md)
+    ${PROJECT_SOURCE_DIR}/docs/TESTPROTOKOLL-phase1.md ${PROJECT_SOURCE_DIR}/docs/TESTPROTOKOLL-phase2.md
+    ${PROJECT_SOURCE_DIR}/docs/TESTPROTOKOLL-phase3.md)
 
 # The standalone app's pure logic (computer keyboard layout, tap tempo, MIDI-learn map, app transport, WAV writer, recorder): plain C++, no
 # JUCE, so it is built and tested on every platform including the Linux CI job.

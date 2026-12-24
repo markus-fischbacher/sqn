@@ -180,6 +180,15 @@ public:
 
 #if defined(SQN_DEV_TOOLS)
     ui::dev::DevMailbox& devMailbox() { return *devMailbox_; }
+
+    // How long processBlock took, as a share of the block's own length, and blocks with a NaN or infinity in the output. For the live
+    // test (the CPU peak while a patch changes). One writer (audio thread), relaxed atomics: it never blocks or allocates.
+    struct DevLoad
+    {
+        std::atomic<uint32_t> blocks { 0 }, over { 0 }, nonFinite { 0 };
+        std::atomic<float> max { 0.0f };
+        void reset() { blocks = 0; over = 0; nonFinite = 0; max = 0.0f; }
+    } devLoad;
 #endif
     // Latency is fixed at 0 (default); nothing to report.
 private:

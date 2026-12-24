@@ -10,6 +10,7 @@
 # run.py also writes its per-row results (tools/live-test/rowcover.py) into build/product/rows, so the protocol step fills the rows the Live checks cover.
 # The protocol step is on by default; it only runs after a build with a test run (the results are fresh), and it writes
 # "auto ok/nok" only into empty cells or cells that already hold an "auto ..." value, never over a person's entry.
+# --reopen: also the H2 check with a saved Set (run.py --h2-reopen: restarts Live twice); --phase3: only the phase 3 Live checks.
 # The local build has the developer test window (SQN_DEV_TOOLS=ON, gear menu "Testfenster öffnen"); CI and releases never set it.
 # Live is quit without saving (test Sets only, see restart_live.sh).
 set -eu
@@ -20,13 +21,16 @@ no_build=0
 no_live=0
 no_protocol=0
 gallery=0
+run_args=""
 for arg in "$@"; do
     case "$arg" in
         --no-build) no_build=1 ;;
         --no-live) no_live=1 ;;
         --no-protocol) no_protocol=1 ;;
         --gallery) gallery=1 ;;
-        *) echo "usage: $0 [--no-build] [--no-live] [--no-protocol] [--gallery]" >&2; exit 2 ;;
+        --reopen) run_args="$run_args --h2-reopen" ;;
+        --phase3) run_args="$run_args --phase3-only" ;;
+        *) echo "usage: $0 [--no-build] [--no-live] [--no-protocol] [--gallery] [--reopen] [--phase3]" >&2; exit 2 ;;
     esac
 done
 
@@ -100,7 +104,7 @@ if [ "$no_live" -eq 0 ]; then
     # Keep the display awake for the run: a locked or dark screen hides Live's dialogs from the accessibility API.
     caffeinate -d -i -w $$ &
     step "restart Live" live-restart tools/live-test/restart_live.sh
-    step "Live test" live-test python3 tools/live-test/run.py --connect-wait 120
+    step "Live test" live-test python3 tools/live-test/run.py --connect-wait 120 $run_args
     # run.py ends with "Report: <path> (N nok, M übersprungen)"
     nok=$(sed -n 's/.*(\([0-9][0-9]*\) nok, .*$/\1/p' "$logdir/live-test.log" | tail -n 1)
     skipped=$(sed -n 's/.*nok, \([0-9][0-9]*\) .*bersprungen).*$/\1/p' "$logdir/live-test.log" | tail -n 1)
@@ -133,7 +137,7 @@ fi
 # check is reported in the protocol ("auto nok") and by ctest above.
 if [ "$no_protocol" -eq 0 ] && [ "$no_build" -eq 0 ]; then
     printf '%s ... ' "protocol entries"
-    if build/product/sqn_auto_fill --rows-dir build/product/rows --src . docs/TESTPROTOKOLL-phase1.md docs/TESTPROTOKOLL-phase2.md >"$logdir/protocol.log" 2>&1; then
+    if build/product/sqn_auto_fill --rows-dir build/product/rows --src . docs/TESTPROTOKOLL-phase1.md docs/TESTPROTOKOLL-phase2.md docs/TESTPROTOKOLL-phase3.md >"$logdir/protocol.log" 2>&1; then
         echo "ok"
     else
         echo "FAILED (not fatal)"

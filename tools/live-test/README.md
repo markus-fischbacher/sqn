@@ -55,7 +55,7 @@ These run on VST3 after the steps above and write their result per protocol row 
 
 **Rack for these checks:** Live shows scripts only configured parameters, so `make_racks.py` copies Maxx's saved rack "SQN Test VST3" into "SQN Test FX VST3" (next to it in the user library) and adds the 19 effect controls and "Slot 1..8 On" to its configured list by VST3 parameter ID (hash of the host ID, 31 bits). `cycle.sh` runs it before Live.
 
-**Dev mailbox** (`dev_mailbox.py` ↔ `src/plugin/DevMailbox.cpp`): Live cannot choose a patch in the plug-in, rename or bind a knob, and its API cannot see what the plug-in did with the host's automation. A developer build (`SQN_DEV_TOOLS=ON`, which `cycle.sh` uses) polls `<user dir>/dev/commands/*.json` every 200 ms on the message thread (only once that folder exists; run.py creates it) and answers into `dev/results/`. Files only, no socket, no network, and never in a release: the marker `SQN-DEV-MAILBOX-MARKER` is scanned for by `ctest sqn_dev_tools_guard` (absent without the option, present with it). The audio thread never touches it. Commands: `ping`, `state`, `clear_ignored`, `host_param`, `set_param`, `load_patch` (only files inside `dev/` or the repository), `bind`, `bind_fx`, `unbind`, `rename`. Isolation: `restart_live.sh` starts Live with `SQN_USER_DIR=~/Library/Klirrwerk/SQN-livetest` (`SQN_LIVETEST_DIR` overrides), and `dev_mailbox.py` uses that folder by default, so an SQN standalone app or another developer build running at the same time does not take commands meant for the plug-in in Live (a standalone never polls the mailbox unless `SQN_DEV_MAILBOX_STANDALONE` is set). If you start Live by hand, set `SQN_USER_DIR` for it the same way. Python: `Mailbox(user_dir).call("rename", knob="k1", name="Cutoff")`.
+**Dev mailbox** (`dev_mailbox.py` ↔ `src/plugin/DevMailbox.cpp`): Live cannot choose a patch in the plug-in, rename or bind a knob, and its API cannot see what the plug-in did with the host's automation. A developer build (`SQN_DEV_TOOLS=ON`, which `cycle.sh` uses) polls `<user dir>/dev/commands/*.json` every 200 ms on the message thread (only once that folder exists; run.py creates it) and answers into `dev/results/`. Files only, no socket, no network, and never in a release: the marker `SQN-DEV-MAILBOX-MARKER` is scanned for by `ctest sqn_dev_tools_guard` (absent without the option, present with it). The audio thread never touches it. Commands: `ping`, `state` (also the state hash, program, preset, dice and block load), `clear_ignored`, `reset_load`, `host_param`, `set_param`, `load_patch` and `sound` (only files inside `dev/` or the repository), `preset`, `throw`, `undo`, `redo`, `preview`, `stop_preview`, `bind`, `bind_fx`, `unbind`, `rename`. Isolation: `restart_live.sh` starts Live with `SQN_USER_DIR=~/Library/Klirrwerk/SQN-livetest` (`SQN_LIVETEST_DIR` overrides), and `dev_mailbox.py` uses that folder by default, so an SQN standalone app or another developer build running at the same time does not take commands meant for the plug-in in Live (a standalone never polls the mailbox unless `SQN_DEV_MAILBOX_STANDALONE` is set). If you start Live by hand, set `SQN_USER_DIR` for it the same way. Python: `Mailbox(user_dir).call("rename", knob="k1", name="Cutoff")`.
 
 The rest stays manual; the report lists each step with its reason (GUI, hearing decisions, Logic, SQN reports one host program so presets cannot be chosen from outside, Live's API has no pitch-bend envelope).
 
@@ -67,6 +67,21 @@ Live gives a Remote Script only the parameters of a VST3/AU that were *configure
 - No rack (or the plugin inside shows only "Device On"): falls back to the bare plugin; parameter steps are then `manuell`, not `nok`. The report names the way that was used ("Ladeweg").
 - `run.py --list-params` and `--dry-run` also say whether the rack was found.
 - Not verified in a running Live: that `clip.automation_envelope` works for a plugin parameter inside a rack. If Live refuses, step 5.6 is reported `manuell`.
+
+## Phase 3 (`live_phase3.py`)
+
+Rows `P3-2.x` of [`docs/TESTPROTOKOLL-phase3.md`](../../docs/TESTPROTOKOLL-phase3.md), for VST3 and (H1, H2) AU: Live's preset list; "Program" in the parameter list and automated; a chosen program never overwrites a changed sound (track duplicate, device delete and undo, and with `--h2-reopen` a saved Set); whole patch changes and a dice throw under a held note (gap, click, NaN, block load); dice undo/redo as Live sees it; "listen" in the library. They run after the other checks by default.
+
+```sh
+SQN_LIVETEST_DIR="$PWD/build/live-test/user" tools/live-test/cycle.sh --reopen   # everything, the full run
+tools/live-test/cycle.sh --phase3 --reopen      # only the phase 3 Live checks
+python3 tools/live-test/run.py --phase3-only    # against a Live that already runs; --no-phase3 skips them
+```
+
+- **Racks:** `make_racks.py` also writes "SQN Test P3 VST3" (the FX rack plus JUCE's program parameter, VST3 ID `'prst'`). The AU uses "SQN Test AU".
+- **`--h2-reopen`** restarts Live twice (`restart_live.sh <set>`). The Set is a copy of Live's own default Set under `build/live-test/h2 Project/`, so saving it is a plain Cmd+S (osascript) without a dialog. It needs an unlocked screen and the Accessibility right; otherwise the row is not run.
+- **Instances:** several plug-ins poll the same mailbox folder. A command says which one it means (`to`, `not`, `where` = the value of a host parameter); the check marks its instance with a Master value of its own.
+- **Extra ops** of `SQN_Test`: `device.preset`, `device.delete_and_undo`. After updating this folder restart Live; if the symlink points to another checkout, run that checkout's `install.sh` first.
 
 ## Provenance
 

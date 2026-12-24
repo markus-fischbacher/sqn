@@ -20,6 +20,10 @@
 #include "sqn/blocks.h"
 #include "sqn/session.h"
 
+#define SQN_ROWCOVER_NAME "sqn_science_pack_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
+
 namespace {
 using namespace sqn;
 namespace fs = std::filesystem;
@@ -309,8 +313,12 @@ void testInsert() {
 int main(int argc, char** argv) {
     const std::string approveDir = argc == 3 && !std::strcmp(argv[1], "--approve") ? argv[2] : "";
     testApproved();
+    SQN_COVERS ("P3-1.3");
     testSounds(approveDir);
+    SQN_COVERS_END ();
+    SQN_COVERS ("P3-1.3");
     testBlocks(approveDir);
+    SQN_COVERS_END ();
     testInsert();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

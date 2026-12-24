@@ -15,6 +15,7 @@
 - Kein KI-Code, kein API-Key und keine ausgehende Netzwerkverbindung im Synth. **Warum:** Projektregel; der Synth sendet nichts.
 - Kein Zugriff von anderen Rechnern. Kein Tunnel.
 - Keine Fernbedienung der DAW (Transport, Speichern, Spuren).
+- Noch nicht (spätere Idee, Entscheidung Maxx, 24.12.2026): `render_preview` spielt keinen wartenden Vorschlag, nur den geltenden Patch.
 - Keine Noten an die Live-Ausgabe. **Warum:** Ein Client soll nie überraschend Ton erzeugen.
 - Nie Ton aus der Live-Ausgabe an den Client, keine Aufnahme. **Warum:** Dort kann Dein Spiel liegen. Ton gibt es nur als eigene Probe-Wiedergabe des Patches.
 - Kein Dateisystem-Werkzeug. Die einzige Datei, die ein Client entstehen lassen kann, ist ein neues Preset (`save_preset`).
@@ -114,13 +115,14 @@ Keine CORS-Header, `OPTIONS` wird abgelehnt.
   - `load_patch` und `load_preset` laden den Patch, behalten aber **Deine** Limiter-Einstellungen. Das Ergebnis enthält die Warnung `SQN-M014`.
 - Deine Lautstärke ändern (**Entscheidung Maxx, 24.12.2026**). **Warum:** Zusammen mit dem Patch-Pegel konnte eine KI den Ton um etwa 45 dB anheben. Das kann Ohren und Boxen schaden.
   - Der **Master-Regler** (`master_gain_db`) ist gesperrt wie der Limiter, auf jedem Weg: `set_setting` lehnt ab (`SQN-M011`), `load_patch`, `load_preset`, Würfel und `undo` behalten Deinen Wert.
-  - Der **Patch-Pegel** (`patch_gain_db`) darf beliebig nach unten. Nach oben darf die KI höchstens **6 dB** über den Wert, den Du zuletzt **selbst** eingestellt oder geladen hast. Einen Vorschlag anzunehmen hebt diesen Ausgangswert nicht an. Mehrere Schritte zählen zusammen, nicht einzeln. *6 dB ist ein Startwert, den Du noch bestätigen solltest.*
+  - Der **Patch-Pegel** (`patch_gain_db`) darf beliebig nach unten. Nach oben darf die KI höchstens **6 dB** über den Wert, den Du zuletzt **selbst** eingestellt, geladen oder mit „Klang behalten“ behalten hast. Einen Vorschlag anzunehmen hebt diesen Ausgangswert nicht an. Mehrere Schritte zählen zusammen, nicht einzeln. **Entscheidung Maxx, 24.12.2026:** 6 dB sind bestätigt.
   - `set_setting` und `undo` lehnen darüber ab. `load_patch` senkt den Pegel aus der Datei auf diese Grenze und sagt das als Warnung.
   - `load_preset` und der Würfel behalten ihren Pegel: Presets und Würfe sind auf etwa -18 LUFS ausgeglichen, ein leiser Klang braucht dafür viel Pegel. **Warum:** Die Werks-Presets und Klänge liegen zwischen -8,8 und +21,8 dB, der Start-Patch bei -6,3 dB. 13 von 27 lägen über der Grenze und wären sonst zu leise. Ein Vorschlag, der den Pegel anhebt, sagt das.
   - Lauter geht es auch über Formel, Regler, Macro oder Effekt. Das verbietet SQN nicht, aber es **misst**, nicht auf dem Audio-Thread und nicht hörbar:
     - Verglichen wird mit dem **letzten Klang, den Du selbst gemacht hast**, nicht mit dem vorigen Schritt der KI, und mit Deinem eingestellten Master. **Warum:** Viele kleine Schritte würden sonst nie auffallen.
     - Gespielt werden tiefe, mittlere und hohe Note, ein hart angeschlagener Akkord, eine lange Note (6 s) und einmal alle Regler und Macros ganz unten und ganz oben. Es zählen die lautesten 0,4 s. Wird die Zeit knapp (8 s), fallen lange Note und Regler weg.
     - Ab 3 dB mehr steht das im Vorschlag und als `louder_db` in der Antwort. Solange gemessen wird, kann man nicht übernehmen. Klappt die Messung nicht, sagt der Vorschlag das. Die Hinweistexte sagen der KI, dass `louder_db` gegen Deinen letzten eigenen Klang rechnet, also alle Schritte seither zusammen. Ein abgelehnter Vorschlag sagt ihr außerdem, dass sie dieselbe Änderung nicht ungefragt noch einmal schicken soll.
+    - **„Klang behalten“ setzt den Vergleich neu** (Entscheidung Maxx, 24.12.2026): Der behaltene Klang ist ab dann Dein eigener. `louder_db`, die Warnungen und die 6 dB beim Patch-Pegel rechnen gegen ihn. Eine angezeigte Warnung verschwindet. Noch wartende Vorschläge verfallen (außer „Preset speichern“), denn sie wurden gegen den alten Klang gemessen; die KI kann sie neu vorschlagen. Rückgängig und Wiederholen über das Behalten hinweg setzen den Vergleich wie jede Deiner Änderungen auf den Stand, den Du dann hörst. Ein gespeichertes und neu geladenes Projekt ist wieder Dein eigener Klang.
     - **Ohne Bestätigung** steht ein deutlicher Anstieg im Feld, in der Statuszeile und im Protokoll, bis Du „Verstanden“ drückst oder selbst etwas änderst.
     - **Grenze:** Ein Klang, der nur an einer nicht gespielten Stelle laut wird (andere Note, Modulationsrad, spätere Songposition), fällt nicht auf. Dafür gibt es den Schutz (nächster Punkt).
 - **Schutz, solange Du Änderungen der KI nicht behalten hast** (Entscheidung Maxx, 24.12.2026):

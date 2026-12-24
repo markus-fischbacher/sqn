@@ -32,6 +32,8 @@ Solange der Klang Änderungen der KI enthält, die Du nicht behalten hast, ist d
 
 Gefällt Dir der Klang, drück **„Klang behalten“** in der Statuszeile oder auf der Seite „Vorschläge“. Steht dort „lauter“, wird der Klang beim Behalten lauter: Dreh vorher den Master zurück. Er endet auch, wenn von den Änderungen der KI nichts mehr im Klang ist, zum Beispiel wenn Du ein Preset lädst oder neu würfelst. „Mutieren“, ein Wurf mit gesperrten Teilen der KI, A nach B kopieren und Regler drehen lassen ihn an, ebenso Speichern. Die KI kann ihn nicht beenden.
 
+Mit „Klang behalten“ gehört der Klang Dir. Ab dann vergleicht SQN Warnungen und die Grenze für den Patch-Pegel mit ihm. Vorschläge, die noch warten, verfallen dabei; die KI kann sie neu machen.
+
 Eines solltest Du wissen: Ein Preset, das die KI gespeichert hat, spielt später **ohne** Schutz.
 
 ## Ton an die KI senden

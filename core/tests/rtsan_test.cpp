@@ -82,6 +82,7 @@ int main() {
             if (b % 50 == 5) ev[n].offset = 50, ev[n].type = MidiEvent::Type::Knob, ev[n].note = 0, ev[n].value = 2.0f, ++n;
             if (b % 50 == 6) ev[n].offset = 50, ev[n].type = MidiEvent::Type::PitchBend, ev[n].value = 0.5f, ++n;
             if (b % 50 == 7) synth.requestPanic();
+            if (b % 70 == 9) synth.requestReset();
             processRealtime(synth, l.data(), r.data(), 254 + b % 3, ev, n);  // also writes the live markers (live.h) at its end
             sqn::LiveState live;
             if (!synth.live().read(live) || live.count > sqn::kLiveMaxVoices || live.serial != static_cast<uint32_t>(blocks + 1)) {

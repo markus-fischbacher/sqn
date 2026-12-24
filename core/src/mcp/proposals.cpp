@@ -30,7 +30,9 @@ void ProposalStore::expire() {
         if (i.p.measure == Measure::Pending && at - i.p.made >= kMeasureTimeout) i.p.measure = Measure::Failed;
         if (i.p.state != ProposalState::Waiting) continue;
         const bool late = at - i.p.made >= kWaitingTimeout;
-        if (late || i.host->session().contentRevision() != i.p.revision) {
+        // After "Klang behalten" a warning was measured against a sound that no longer counts: read and propose again.
+        const bool stale = i.p.tool != "save_preset" && i.host->session().releases() != i.releases;
+        if (late || stale || i.host->session().contentRevision() != i.p.revision) {
             i.p.state = ProposalState::Expired;
             i.p.timedOut = late;
             i.apply = nullptr;
@@ -64,7 +66,7 @@ std::string ProposalStore::add(const std::string& instanceId, InstanceHost& host
     p.state = ProposalState::Waiting;
     p.made = now();
     const std::string id = p.id;
-    items_.push_back({std::move(p), &host, std::move(apply), {}});
+    items_.push_back({std::move(p), &host, std::move(apply), {}, host.session().releases()});
     return id;
 }
 

@@ -29,13 +29,13 @@ juce::String UserSettings::get (const juce::String& key, const juce::String& fal
     return p.getValue (key, fallback);
 }
 
-void UserSettings::set (const juce::String& key, const juce::String& value)
+bool UserSettings::set (const juce::String& key, const juce::String& value)
 {
     const auto dir = folder();
     if (! dir.createDirectory().wasOk())
-        return;
+        return false;
     juce::PropertiesFile p (dir.getChildFile ("settings.xml"), options());
     p.setValue (key, value);
-    p.saveIfNeeded();
+    return p.saveIfNeeded();
 }
 }

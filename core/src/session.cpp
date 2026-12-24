@@ -640,6 +640,8 @@ void Session::markAi(Document& d) const {
 void Session::release() {
     if (notifying_ || !guarded()) return;
     released_.insert(doc_.ai->serial);
+    personSound_.reset();
+    personGain_ = seenGain_ = doc_.setting(Setting::PatchGainDb);
     if (synth_) synth_->setGuard(false);
     const ChangeInfo info{revision_, Cause::Host, ChangeStatus};  // no new revision: nothing of the patch changed
     notifying_ = true;
@@ -672,9 +674,13 @@ std::shared_ptr<const AiChange> Session::aiAfterThrow(const Document& next) cons
 }
 
 std::string Session::saveState() const {
-    std::string out = save();
+    return held_.empty() ? stateBytes(doc_, guarded()) : held_;
+}
+
+std::string Session::stateBytes(const Document& d, bool guarded) {
+    std::string out = serializePatch(d);
     const size_t brace = out.rfind('}');
-    if (!held_.empty() || !guarded() || brace == std::string::npos) return out;
+    if (!guarded || brace == std::string::npos) return out;
     out.erase(brace);
     while (!out.empty() && (out.back() == '\n' || out.back() == ' ')) out.pop_back();
     return out + std::string(kGuardField);

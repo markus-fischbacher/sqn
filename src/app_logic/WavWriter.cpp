@@ -108,10 +108,11 @@ uint64_t WavWriter::close()
     if (file_ == nullptr)
         return frames_;
     const auto h = makeHeader(rate_, channels_, frames_ * static_cast<uint64_t>(channels_) * kBytesPerSample);
-    std::fflush(file_);
+    bool ok = std::fflush(file_) == 0;  // the last bytes leave the buffer here: a full disk shows only now
     if (std::fseek(file_, 0, SEEK_SET) == 0)
-        std::fwrite(h.data(), 1, h.size(), file_);
-    std::fclose(file_);
+        ok = std::fwrite(h.data(), 1, h.size(), file_) == h.size() && ok;
+    ok = std::fclose(file_) == 0 && ok;
+    failed_ = failed_ || !ok;
     file_ = nullptr;
     return frames_;
 }

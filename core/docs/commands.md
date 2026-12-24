@@ -290,3 +290,5 @@ not been called for it; the Synth is told before a changed patch is published. `
 app state only) keep it.
 A sound that replaces the current one but takes parts of it along (a new dice throw) gets its mark from
 `aiAfterThrow()`.
+`release()` also makes the sound the person's own: `personSound()` and `personPatchGain()` are what is heard then, and
+proposals that were measured before expire (`releases()`).

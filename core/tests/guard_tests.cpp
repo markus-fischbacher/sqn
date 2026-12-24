@@ -155,6 +155,27 @@ void testEngine() {
         b.run(0.5, &after);
         CHECK(never == after);
     }
+    // A reset (the host's, or bypass) in the middle of a ramp neither drops the guard nor leaves the ramp hanging.
+    for (const int blocks : {1, 4, 40}) {
+        Player p("sin1(ph) * 1000.0", false, -30.0f);
+        p.run(0.2);
+        const double open = p.peak(0.2);
+        const auto reset = [&] {
+            p.synth->requestReset();
+            p.started = false;  // the voices are gone: a new note
+        };
+        const auto few = [&] { p.run(blocks * kBlock / kRate); };
+        p.synth->setGuard(true);
+        few();
+        reset();
+        p.run(0.2);
+        CHECK(p.peak(0.2) <= amp(-25.0) * 1.001 && p.peak(0.2) > amp(-25.0) * 0.9);
+        p.synth->setGuard(false);
+        few();
+        reset();
+        p.run(0.5);
+        CHECK(p.peak(0.2) > open * 0.99);
+    }
     // Switching does not click, wherever in the wave it happens: a hard switch would jump by 0.4 and more, the ramps stay
     // below a hundredth of full scale per sample.
     for (const bool limiter : {true, false}) {
@@ -391,6 +412,37 @@ void testPartsOfTheAi() {
     }
 }
 
+// "Klang behalten" makes the sound the person's own: what warnings and the gain bound compare with (spec 3.4).
+void testReleaseSetsReference() {
+    Session s(initDocument());
+    const SlotId osc = s.document().slots[0].id;
+    const auto gain = [&] { return s.document().setting(Setting::PatchGainDb); };
+    const auto formula = [](const Document& d) { return d.slots[0].formula; };
+    const std::string mine = formula(s.document());
+    const double before = gain();
+    s.execute(SetSetting{Setting::Unison, 1.0});  // something of the person's, so that there is a step to go back to
+    ai(s, SetFormula{osc, "0.3 * sin1(ph * 2.0)"});
+    ai(s, SetSetting{Setting::PatchGainDb, before + 4.0});
+    CHECK(formula(s.personSound()) == mine && s.personPatchGain() == before && s.releases() == 0);
+    s.release();
+    CHECK(s.releases() == 1 && s.personSound() == s.document() && s.personPatchGain() == before + 4.0);
+    // a change of the AI after it is compared with the kept sound
+    ai(s, SetFormula{osc, "0.5 * sin1(ph)"});
+    CHECK(formula(s.personSound()) == "0.3 * sin1(ph * 2.0)");
+    // undo over the release: the sound and the references are those of the step the person goes back to
+    CHECK(s.undo().ok && !s.guarded() && s.personSound() == s.document());
+    CHECK(s.undo().ok && s.guarded() && gain() == before && s.personPatchGain() == before && s.personSound() == s.document());
+    CHECK(s.redo().ok && !s.guarded() && s.personPatchGain() == before + 4.0 && s.personSound() == s.document());
+    // saved and loaded: the kept sound is the person's, without a guard
+    Session t(initDocument());
+    CHECK(t.loadState(s.saveState()).ok && !t.guarded());
+    CHECK(t.personSound() == t.document() && t.personPatchGain() == s.personPatchGain());
+    // the bytes from a copy are those of the session, guarded or not
+    CHECK(Session::stateBytes(s.document(), s.guarded()) == s.saveState());
+    ai(s, knob(3, 0.5f));
+    CHECK(s.guarded() && Session::stateBytes(s.document(), s.guarded()) == s.saveState() && s.saveState() != s.save());
+}
+
 void testReleaseRise() {
     Document d = initDocument();
     d.slots.back().formula = "sin1(ph) * 1000.0";
@@ -407,6 +459,7 @@ int main() {
     testEngine();
     testSession();
     testPartsOfTheAi();
+    testReleaseSetsReference();
     testReleaseRise();
     std::printf("guard tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

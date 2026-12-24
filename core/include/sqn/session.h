@@ -132,7 +132,10 @@ public:
     // told at once (Synth::setGuard). Undo, redo, A/B and copies of the document carry it; a sound the person loads does
     // not have it. Only release() lifts it from the sound as it is: nothing of the MCP server calls it.
     bool guarded() const { return doc_.ai != nullptr && released_.count(doc_.ai->serial) == 0; }
+    // "Klang behalten": the sound is the person's from here on, as if they had set it themselves. The guard ends, and
+    // personSound() and personPatchGain() are what is heard now.
     void release();
+    size_t releases() const { return released_.size(); }  // grows with every release
     // For the dice's new throw, which replaces this sound but takes parts of it along (locked slots, knobs and morphs; the
     // effects, voice settings, macros and positions): what `next` has to carry. Null: nothing the AI wrote is left in it, or
     // there is no guard.
@@ -166,6 +169,8 @@ public:
     // The plug-in's and the app's state: save(), and in addition that the guard is on. Preset files never carry that.
     // A state without it loads as released.
     std::string saveState() const;
+    // The same from a copy of the document, for a thread that may not touch the Session.
+    static std::string stateBytes(const Document& d, bool guarded);
     CommandResult loadState(std::string_view bytes, std::vector<Diagnostic>* warnings = nullptr);
 
     // The Synth that gets the document's engine settings (voices, mode, glide, pitch bend, A4): once now and after

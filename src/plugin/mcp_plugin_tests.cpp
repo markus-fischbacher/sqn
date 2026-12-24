@@ -101,6 +101,48 @@ int main()
             CHECK (a->mcp().attached());
             pump (200);
         }
+        {  // the guard in the plug-in: a host thread's save says it, and reset and bypass leave it in place
+            SqnProcessor g;
+            g.prepareToPlay (48000.0, 256);
+            g.session().setMcpMark (true);
+            CHECK (g.session().execute (sqn::SetFormula { g.session().document().slots.front().id, "sin1(ph) * 2.0" }).ok);
+            g.session().setMcpMark (false);
+            const auto saved = [&]
+            {
+                juce::MemoryBlock block;
+                juce::WaitableEvent done;
+                juce::Thread::launch ([&] { g.getStateInformation (block); done.signal(); });
+                done.wait (5000);
+                return block.toString();
+            };
+            CHECK (saved().contains ("ai_unreleased"));
+            CHECK (g.session().execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -30.0 }).ok);
+            const auto peak = [&] (bool bypassed)
+            {
+                juce::AudioBuffer<float> buffer (2, 256);
+                float most = 0.0f;
+                for (int i = 0; i < 200; ++i)
+                {
+                    juce::MidiBuffer midi;
+                    if (i == 0)
+                        midi.addEvent (juce::MidiMessage::noteOn (1, 48, 1.0f), 0);
+                    bypassed ? g.processBlockBypassed (buffer, midi) : g.processBlock (buffer, midi);
+                    most = std::max (most, buffer.getMagnitude (0, 256));
+                }
+                return most;
+            };
+            const float ceiling = juce::Decibels::decibelsToGain (-25.0f) * 1.001f;
+            peak (false);  // the master is still gliding down, and the ceiling with it
+            CHECK (peak (false) <= ceiling);
+            g.reset();
+            const float afterReset = peak (false);
+            CHECK (afterReset > 0.0f && afterReset <= ceiling);
+            CHECK (peak (true) <= ceiling);  // bypassed: what still sounds is held too
+            const float back = peak (false);
+            CHECK (back > 0.0f && back <= ceiling);
+            g.mcp().keepSound();
+            CHECK (! saved().contains ("ai_unreleased"));
+        }
         const auto list = post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",");
         CHECK (list.contains (a->mcp().instanceId().c_str()) && list.contains (b->mcp().instanceId().c_str()));
         CHECK (list.contains ("Kick track"));

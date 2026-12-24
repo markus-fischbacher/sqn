@@ -92,6 +92,7 @@ private:
         InstanceHost* host;
         Run apply;
         std::future<Apply> pending;  // of background work; destroying it waits for the work
+        size_t releases = 0;         // Session::releases() when it was made
     };
     void expire();
     void collect();  // takes over the answers of finished background work

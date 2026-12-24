@@ -58,6 +58,7 @@ class MacUITests(unittest.TestCase):
                     raise failure()
             self.assertEqual(mac.sent, [()])  # CANCEL_DIALOGS, which takes no argument
 
+    @unittest.skipIf(os.name == "nt", "on Windows os.kill ends the process at once; this tool is macOS only")
     def test_sigterm_inside_the_step_still_cancels(self):
         mac = Mac()
         with self.assertRaises(SystemExit):

@@ -464,6 +464,223 @@
           "filter": "96"
         }
       }
+    },
+    {
+      "id": "tin-lid",
+      "bpm": 126,
+      "tail": 0.8,
+      "macro": "m2",
+      "phrase": "0.0000 60 95 0.0952; 0.1190 60 50 0.0952; 0.2381 66 105 0.2143; 0.3571 60 65 0.0952; 0.4762 60 95 0.0952; 0.5952 60 50 0.0952; 0.7143 66 105 0.2143; 0.8333 60 65 0.0952; 0.9524 60 95 0.0952; 1.0714 60 50 0.0952; 1.1905 66 105 0.2143; 1.3095 60 65 0.0952; 1.4286 60 95 0.0952; 1.5476 60 50 0.0952; 1.6667 60 127 0.2143; 1.7857 60 65 0.0952; 1.9048 60 95 0.0952; 2.0238 60 50 0.0952; 2.1429 66 105 0.2143; 2.2619 60 65 0.0952; 2.3810 60 95 0.0952; 2.5000 60 50 0.0952; 2.6190 66 105 0.2143; 2.7381 60 65 0.0952; 2.8571 60 95 0.0952; 2.9762 60 50 0.0952; 3.0952 66 105 0.2143; 3.2143 60 65 0.0952; 3.3333 60 95 0.0952; 3.4524 60 50 0.0952; 3.5714 60 127 0.2143; 3.6905 60 65 0.0952; 3.8095 60 95 0.0952; 3.9286 60 50 0.0952; 4.0476 66 105 0.2143; 4.1667 60 65 0.0952; 4.2857 60 95 0.0952; 4.4048 60 50 0.0952; 4.5238 66 105 0.2143; 4.6429 60 65 0.0952; 4.7619 60 95 0.0952; 4.8810 60 50 0.0952; 5.0000 66 105 0.2143; 5.1190 60 65 0.0952; 5.2381 60 95 0.0952; 5.3571 60 50 0.0952; 5.4762 60 127 0.2143; 5.5952 60 65 0.0952; 5.7143 60 95 0.0952; 5.8333 60 50 0.0952; 5.9524 66 105 0.2143; 6.0714 60 65 0.0952; 6.1905 60 95 0.0952; 6.3095 60 50 0.0952; 6.4286 66 105 0.2143; 6.5476 60 65 0.0952; 6.6667 60 95 0.0952; 6.7857 60 50 0.0952; 6.9048 66 105 0.2143; 7.0238 60 65 0.0952; 7.1429 60 60 0.0952; 7.2619 60 78 0.0952; 7.3810 60 127 0.2143; 7.5000 60 114 0.0952",
+      "sweep": "0.0000 60 100 0.0952; 0.2381 66 100 0.0952; 0.4762 60 100 0.0952; 0.7143 66 100 0.0952; 0.9524 60 100 0.0952; 1.1905 66 100 0.0952; 1.4286 60 100 0.0952; 1.6667 66 100 0.0952; 1.9048 60 100 0.0952; 2.1429 66 100 0.0952; 2.3810 60 100 0.0952; 2.6190 66 100 0.0952; 2.8571 60 100 0.0952; 3.0952 66 100 0.0952; 3.3333 60 100 0.0952; 3.5714 66 100 0.0952",
+      "title": "Tin Lid (Hi-Hat, zu und offen)",
+      "listen": "Klingt sie nach Metall und nicht nur nach Rauschen, und schneidet ein kurzer Schlag den offenen sauber ab?",
+      "idea": "Das Metall entsteht aus Sinustönen, die sich in krummen Verhältnissen gegenseitig verbiegen. Harter Anschlag oder eine Taste ab E4 öffnet die Hi-Hat."
+    },
+    {
+      "id": "clay-circle",
+      "bpm": 126,
+      "tail": 1.0,
+      "macro": "m4",
+      "phrase": "0.0000 52 100 3.7619; 3.8095 50 112 1.8571; 5.7143 55 120 1.8571",
+      "sweep": "0.0000 52 108 7.5238",
+      "title": "Clay Circle (rollende Toms)",
+      "listen": "Halte eine Taste: Rollt das Muster um die Kick herum, klingen die drei Trommeln rund, und knackt nichts?",
+      "idea": "SQN verteilt eine Zahl von Schlägen so gleichmäßig wie möglich auf sechzehn Schritte und wechselt dabei zwischen drei gestimmten Trommeln.",
+      "alias": {
+        "notes": [
+          60,
+          72,
+          84
+        ],
+        "formulas": {
+          "note_index": "0",
+          "amp": "1",
+          "filter": "96",
+          "pitch": "0",
+          "osc": "0.8 * sin(tau * ph)"
+        }
+      }
+    },
+    {
+      "id": "triple-lift",
+      "bpm": 138,
+      "tail": 2.0,
+      "macro": "m4",
+      "phrase": "0.0000 57 108 3.4348; 3.4783 53 100 1.6957; 5.2174 55 118 1.6957",
+      "sweep": "0.0000 57 108 6.8696",
+      "title": "Triple Lift (Trance-Arpeggio)",
+      "listen": "Hebt die Figur an, liegt sie sauber im Tempo, und bleibt sie auch bei mehreren Tasten klar?",
+      "idea": "Das Muster zählt in Dreiergruppen, der Beat in Vierern. Deshalb beginnt jeder kleine Anstieg an einer anderen Stelle im Takt.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "note_index": "0",
+          "amp": "1",
+          "filter": "96"
+        },
+        "knobs": {
+          "k5": 0.0
+        }
+      }
+    },
+    {
+      "id": "night-gears",
+      "bpm": 128,
+      "tail": 1.8,
+      "macro": "m4",
+      "phrase": "0.0000 48 105 3.7031; 3.7500 46 115 1.8281; 5.6250 51 100 1.8281",
+      "sweep": "0.0000 48 108 7.4062",
+      "title": "Night Gears (dunkle Techno-Sequenz)",
+      "listen": "Zieht Dich die Figur hinein, ohne zu nerven, und bleibt sie neben einer Kick dunkel?",
+      "idea": "Drei Zahnräder mit drei, fünf und sieben Schritten bestimmen Akzent, Sprung und Klangfarbe. Erst nach 105 Schritten stehen sie wieder gleich.",
+      "alias": {
+        "notes": [
+          60,
+          72,
+          84
+        ],
+        "formulas": {
+          "note_index": "0",
+          "amp": "1",
+          "filter": "96",
+          "osc": "0.46 * sin(tau * ph + k5 * 0.5 * sin(tau * phasor(freq * 2.0))) + 0.46 * blsqr(ph, 0.3)"
+        }
+      }
+    },
+    {
+      "id": "amber-tine",
+      "bpm": 122,
+      "tail": 2.0,
+      "macro": "m3",
+      "phrase": "0.0000 53 95 0.6885; 0.0000 60 95 0.6885; 0.0000 64 95 0.6885; 0.0000 69 95 0.6885; 0.7377 53 60 0.1967; 0.7377 60 60 0.1967; 0.7377 64 60 0.1967; 0.7377 69 60 0.1967; 1.2295 53 115 0.4426; 1.2295 60 115 0.4426; 1.2295 64 115 0.4426; 1.2295 69 115 0.4426; 1.9672 52 90 0.6885; 1.9672 59 90 0.6885; 1.9672 62 90 0.6885; 1.9672 67 90 0.6885; 2.7049 52 55 0.1967; 2.7049 59 55 0.1967; 2.7049 62 55 0.1967; 2.7049 67 55 0.1967; 3.1967 52 120 0.4426; 3.1967 59 120 0.4426; 3.1967 62 120 0.4426; 3.1967 67 120 0.4426; 3.9344 50 100 1.2295; 3.9344 57 100 1.2295; 3.9344 60 100 1.2295; 3.9344 65 100 1.2295; 5.4098 72 110 0.2459; 5.6557 69 80 0.2459; 5.9016 55 105 0.6885; 5.9016 59 105 0.6885; 5.9016 62 105 0.6885; 5.9016 65 105 0.6885; 6.8852 76 115 0.1967; 7.1311 74 70 0.1967; 7.3770 72 95 0.4426",
+      "sweep": "0.0000 53 100 0.7377; 0.0000 60 100 0.7377; 0.0000 64 100 0.7377; 0.0000 69 100 0.7377; 0.9836 53 100 0.7377; 0.9836 60 100 0.7377; 0.9836 64 100 0.7377; 0.9836 69 100 0.7377; 1.9672 53 100 0.7377; 1.9672 60 100 0.7377; 1.9672 64 100 0.7377; 1.9672 69 100 0.7377; 2.9508 53 100 0.7377; 2.9508 60 100 0.7377; 2.9508 64 100 0.7377; 2.9508 69 100 0.7377; 3.9344 53 100 0.7377; 3.9344 60 100 0.7377; 3.9344 64 100 0.7377; 3.9344 69 100 0.7377; 4.9180 53 100 0.7377; 4.9180 60 100 0.7377; 4.9180 64 100 0.7377; 4.9180 69 100 0.7377",
+      "title": "Amber Tine (E-Piano für House)",
+      "listen": "Ist er leise rund und laut bissig, tragen Akkorde, und wabert nichts unangenehm?",
+      "idea": "Ein Sinus schwingt wie das Metallstäbchen eines E-Pianos, eine zweite Formel liest ihn wie ein Tonabnehmer. Harter Anschlag bringt ihn näher heran, dann bellt er.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "filter": "96"
+        },
+        "knobs": {
+          "k4": 0.0
+        }
+      }
+    },
+    {
+      "id": "dew-thread",
+      "bpm": 122,
+      "tail": 2.0,
+      "macro": "m4",
+      "phrase": "0.0000 69 110 0.1475; 0.3689 72 75 0.1475; 0.7377 76 95 0.1475; 1.1066 72 70 0.1475; 1.4754 69 110 0.1475; 1.8443 74 75 0.1475; 2.2131 77 95 0.1475; 2.5820 74 70 0.1475; 2.9508 67 110 0.1475; 3.3197 72 75 0.1475; 3.6885 76 95 0.1475; 4.0574 79 70 0.1475; 4.4262 67 110 0.1475; 4.7951 71 75 0.1475; 5.1639 74 95 0.1475; 5.5328 71 70 0.1475; 5.9016 69 110 0.1475; 6.2705 72 75 0.1475; 6.6393 76 95 0.1475; 7.0082 72 70 0.1475; 7.3770 69 110 0.1475",
+      "sweep": "0.0000 69 100 0.1475; 0.2459 72 100 0.1475; 0.4918 76 100 0.1475; 0.7377 74 100 0.1475; 0.9836 69 100 0.1475; 1.2295 72 100 0.1475; 1.4754 76 100 0.1475; 1.7213 74 100 0.1475; 1.9672 69 100 0.1475; 2.2131 72 100 0.1475; 2.4590 76 100 0.1475; 2.7049 74 100 0.1475; 2.9508 69 100 0.1475; 3.1967 72 100 0.1475; 3.4426 76 100 0.1475; 3.6885 74 100 0.1475; 3.9344 69 100 0.1475; 4.1803 72 100 0.1475; 4.4262 76 100 0.1475; 4.6721 74 100 0.1475; 4.9180 69 100 0.1475; 5.1639 72 100 0.1475; 5.4098 76 100 0.1475; 5.6557 74 100 0.1475; 5.9016 69 100 0.1475; 6.1475 72 100 0.1475; 6.3934 76 100 0.1475; 6.6393 74 100 0.1475; 6.8852 69 100 0.1475; 7.1311 72 100 0.1475; 7.3770 76 100 0.1475; 7.6230 74 100 0.1475",
+      "title": "Dew Thread (kurzer Pluck)",
+      "listen": "Ist der Zupfer kurz und rund, trägt er eine ruhige Melodie, und füllt das Echo die Lücken?",
+      "idea": "Die Formel weiß, wo die Saite gezupft wird. Wandert der Finger, fehlen andere Obertöne, wie bei einer echten Saite.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "filter": "96",
+          "osc": "0.34 * (blsqr(ph, k2) - (2.0 * k2 - 1.0)) + 0.42 * sin(tau * ph)"
+        }
+      }
+    },
+    {
+      "id": "heavy-tally",
+      "bpm": 140,
+      "tail": 0.6,
+      "macro": "m4",
+      "phrase": "0.0000 31 110 1.6714; 1.7143 31 100 0.8143; 2.5714 34 115 0.8143; 3.4286 29 110 1.6714; 5.1429 36 105 0.8143; 6.0000 43 120 0.3857; 6.4286 31 110 0.3857",
+      "sweep": "0.0000 31 108 8.4857",
+      "title": "Heavy Tally (Wobble-Bass im halben Tempo)",
+      "listen": "Hörst Du pro Beat eine andere Zahl an Wobbles, sitzt das im Takt, und drückt er unten?",
+      "idea": "Der Rhythmus des Wobbelns ist eine Zahl: 1243 heißt ein, zwei, vier und drei Wobbler, eine Ziffer je Beat. Bewegung wählt eine andere Zahl.",
+      "alias": {
+        "notes": [
+          60,
+          72,
+          84
+        ],
+        "formulas": {
+          "pitch": "0",
+          "amp": "1",
+          "filter": "96",
+          "osc": "0.5 * blsaw(ph) + 0.45 * blsqr(frac(2.0 * ph), 0.5)"
+        }
+      }
+    },
+    {
+      "id": "slow-quilt",
+      "bpm": 118,
+      "tail": 3.0,
+      "macro": "m4",
+      "phrase": "0.0000 53 90 1.9831; 0.0000 57 90 1.9831; 0.0000 60 90 1.9831; 0.0000 64 90 1.9831; 2.0339 52 80 1.9831; 2.0339 55 80 1.9831; 2.0339 59 80 1.9831; 2.0339 62 80 1.9831; 4.0678 50 110 1.9831; 4.0678 53 110 1.9831; 4.0678 57 110 1.9831; 4.0678 60 110 1.9831; 6.1017 55 70 1.9831; 6.1017 57 70 1.9831; 6.1017 62 70 1.9831; 6.1017 65 70 1.9831",
+      "sweep": "0.0000 53 95 8.1356; 0.0000 57 95 8.1356; 0.0000 60 95 8.1356; 0.0000 64 95 8.1356",
+      "title": "Slow Quilt (warme Akkordfläche)",
+      "listen": "Ist sie weich und warm, bleiben Akkorde klar, und atmet sie, ohne zu eiern?",
+      "idea": "Jede Note atmet in ihrem eigenen Tempo, berechnet aus ihrer Notennummer. Ein Akkord bewegt sich deshalb nie im Gleichschritt.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "filter": "96",
+          "osc": "0.3 * (blsqr(ph, 0.3) + 0.4) + 0.34 * sin(tau * ph)"
+        }
+      }
+    },
+    {
+      "id": "grim-swirl",
+      "bpm": 140,
+      "tail": 1.5,
+      "macro": "m4",
+      "phrase": "0.0000 57 115 0.3000; 0.6429 57 100 0.1714; 0.8571 60 110 0.6857; 1.7143 55 115 0.3000; 2.3571 55 90 0.1714; 2.5714 52 120 0.8143; 3.4286 45 110 1.2857; 4.7143 57 100 0.4714; 5.1429 62 120 0.3857; 5.5714 60 105 0.3857; 6.0000 57 115 0.8143",
+      "sweep": "0.0000 57 108 3.3429; 3.4286 62 108 3.3429",
+      "title": "Grim Swirl (Rave-Stab)",
+      "listen": "Zieht er von unten in den Ton, wirbelt er ohne zu matschen, und gleiten überlappende Noten?",
+      "idea": "Drei Sägezähne rühren gegeneinander, und wie schnell, rechnet die Formel aus der gespielten Tonhöhe: Höhere Tasten wirbeln schneller.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "pitch": "0",
+          "amp": "1",
+          "filter": "96",
+          "shaper": "s3",
+          "osc": "0.34 * blsaw(ph)"
+        }
+      }
+    },
+    {
+      "id": "wrist-wax",
+      "bpm": 98,
+      "tail": 1.0,
+      "macro": "m4",
+      "phrase": "0.0000 48 115 4.8367; 4.8980 55 105 2.3878; 7.3469 43 120 2.3878",
+      "sweep": "0.0000 48 110 9.7347",
+      "title": "Wrist Wax (Scratch)",
+      "listen": "Klingt es nach einer Hand auf einer Platte, sitzen die Striche im Takt, und taugt es als Übergang oder Fill?",
+      "idea": "Die erste Formel ist das, was auf der Platte liegt. Die zweite ist die Hand, die sie vor und zurück zieht. Die Taste stimmt die Aufnahme."
     }
   ]
 }

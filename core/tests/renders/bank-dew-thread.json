@@ -1,0 +1,17 @@
+{
+  "patch": "dew-thread",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 457176,
+  "peak_dbfs": -4.8799,
+  "true_peak_dbfs": -4.7334,
+  "lufs_integrated": -18.0003,
+  "rms_dbfs": -21.7507,
+  "dc_left": -0.0665,
+  "dc_right": -0.0047,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "d29a0a3b12e6529b"
+}

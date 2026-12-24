@@ -1,0 +1,17 @@
+{
+  "patch": "slow-quilt",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 532070,
+  "peak_dbfs": -6.6340,
+  "true_peak_dbfs": -6.6332,
+  "lufs_integrated": -17.9997,
+  "rms_dbfs": -21.2857,
+  "dc_left": -0.0123,
+  "dc_right": 0.0224,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "7c2c46ac66d0e8e6"
+}

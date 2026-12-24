@@ -35,6 +35,10 @@ public:
 
     std::string key() const;  // the origin, "" = none
     int program() const;      // the DAW program that stands for the sound, 0 = current sound
+    // A restored state has no program number. A host that kept one says it again: if the sound is called like that factory
+    // program, adoptProgram takes the number over without loading anything (no undo step).
+    bool isProgramOfSound(int program) const;
+    void adoptProgram(int program);
     bool canSave() const;     // a user preset is the origin: "Save" may write over it, else it is "Save as"
     // The mark of the header. With `list`: also true if the origin's file was changed or removed from outside.
     bool modified(const PresetList* list = nullptr) const;

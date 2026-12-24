@@ -565,7 +565,22 @@ void SqnProcessor::setCurrentProgram (int program)
 {
     if (sqn::programPreset (program) == nullptr)
         return;  // "current sound", a free place or out of range: nothing happens
-    auto load = [this, program] { presets_.load (*sqn::programPreset (program)); };
+    auto load = [this, program]
+    {
+        if (repeatTicks_ > 0)  // the first program after a restored state (VST3): see setStateInformation
+        {
+            repeatTicks_ = 0;
+            if (stateUnreadable_)
+                return;  // the host's bytes are held as they are: a preset over them would lose a newer project's sound
+            if (presets_.isProgramOfSound (program))
+            {
+                program_.store (program);  // first: nothing to report, the host said the number itself
+                presets_.adoptProgram (program);
+                return;
+            }
+        }
+        presets_.load (*sqn::programPreset (program));
+    };
     if (juce::MessageManager::getInstance()->isThisTheMessageThread())
         load();
     else
@@ -585,6 +600,8 @@ ui::PresetService& SqnProcessor::presetService()
 void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
 {
     updateKnobBindings();
+    if (info.cause != sqn::Cause::Load && info.cause != sqn::Cause::Host)
+        repeatTicks_ = 0;  // somebody works on the sound: from here on a program from the host is a choice
     const int program = presets_.program();
     if (program_.exchange (program) != program)
         updateHostDisplay (ChangeDetails().withProgramChanged (true));
@@ -620,6 +637,8 @@ void SqnProcessor::timerCallback()
 {
     if (app_.enabled())
         serviceMidiLearn();
+    if (repeatTicks_ > 0)
+        --repeatTicks_;  // counts run time of the message loop, not the clock: a host busy loading a project does not use it up
     pollHostParams();
     preview_.collectGarbage();
     dice_->poll();
@@ -687,6 +706,11 @@ void SqnProcessor::setStateInformation (const void* data, int size)
     auto load = [this, &bytes]
     {
         const auto r = session_.loadFromBytes (bytes);
+        // Ableton Live keeps the value of the VST3 parameter "Program" itself and sets it again shortly after restoring a state
+        // (seen after a track copy; device delete and undo takes the same way). That repeat is no choice and must not load the factory
+        // preset over the restored, possibly changed sound. The AU is not affected: its preset menu stays a choice.
+        stateUnreadable_ = ! r.ok;
+        repeatTicks_ = wrapperType == wrapperType_VST3 ? kProgramRepeatTicks : 0;
         if (! r.ok && ! r.errors.empty())
             DBG ("SQN: state not loaded: " << r.errors[0].code << " " << r.errors[0].message);
     };

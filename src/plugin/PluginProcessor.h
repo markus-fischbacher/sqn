@@ -206,6 +206,10 @@ private:
     sqn::PresetSession presets_ { session_ };
     std::unique_ptr<ui::PresetService> presetService_;
     std::atomic<int> program_ { 0 };
+    // Message thread. > 0 while the host may still repeat its stored "Program" value after a state (setStateInformation).
+    static constexpr int kProgramRepeatTicks = 300;  // 10 s of the 30 Hz timer; Live took under 0.2 s
+    int repeatTicks_ = 0;
+    bool stateUnreadable_ = false;
     const juce::String currentSoundName_;  // the name of program 0, fixed for the life of the instance
     sqn::PreviewPlayer preview_;
     std::atomic<double> hostBpm_ { 120.0 };  // the last tempo of the host (audio thread writes), for the preview

@@ -5390,7 +5390,7 @@ void appTests()
         std::vector<std::pair<juce::String, int>> items;
         collectItems (menu, items);
         for (auto& it : items)
-            CHECK (it.second < 10 || it.second == 20 || it.second == 100);
+            CHECK (it.second < 10 || it.second == 15 || it.second == 20 || it.second == 100);  // 15: about, the one app entry plug-ins have too
         CHECK (ed.macroLearn().macro < 0);
         auto* macro = ed.soundPanel().macro (0);
         std::vector<std::pair<juce::String, int>> mi;
@@ -6032,6 +6032,53 @@ void comboTests()
     }
     SQN_COVERS_END ();
     ed.removeFromDesktop();
+}
+
+// The plug-in has the same "about" entry as the app: version, source link and licences, in a box inside the editor.
+void pluginAboutTests()
+{
+    ui::setLangEnvIgnoredForTests (true);
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto box = [&ed] () -> juce::AlertWindow* {
+        for (auto* c : ed.getChildren())
+            if (auto* w = dynamic_cast<juce::AlertWindow*> (c))
+                return w;
+        return nullptr;
+    };
+    for (int lang = 1; lang <= 2; ++lang)
+    {
+        ed.applySettingsChoice (lang);
+        const auto menu = ed.buildSettingsMenu();
+        bool hasAbout = false;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            hasAbout = hasAbout || (it.getItem().itemID == 15 && it.getItem().text == ui::tr (ui::Text::app_menu_about));
+        CHECK (hasAbout);
+        const auto t = SqnEditor::aboutText();
+        CHECK (t.contains ("Version ") && t.contains ("https://github.com/markus-fischbacher/sqn") && t.contains ("AGPL-3.0"));
+        CHECK (t.contains ("JUCE") && t.contains ("VST3") && t.contains ("THIRD_PARTY_LICENSES.md"));
+        CHECK (box() == nullptr);
+        ed.applySettingsChoice (15);
+        pumpUntil ([&] { return box() != nullptr; }, 2000);
+        CHECK (box() != nullptr);
+        if (auto* w = box())
+        {
+            CHECK (w->getName() == ui::tr (ui::Text::app_about_title));
+            CHECK (ed.getLocalBounds().contains (w->getBounds()));
+            shot (ed, lang == 1 ? "plugin-about-de" : "plugin-about-en");
+            w->exitModalState (0);
+            pumpUntil ([&] { return box() == nullptr; }, 2000);
+        }
+        CHECK (box() == nullptr);
+    }
+    ed.applySettingsChoice (15);  // left open: closing the plug-in window takes it along
+    pumpUntil ([&] { return box() != nullptr; }, 2000);
+    base.reset();
+    pump (50);
+    CHECK (juce::Component::getNumCurrentlyModalComponents() == 0);
+    ui::UserSettings::set ("language", "de");
 }
 
 // 6.18, 6.19: the about text and the language switch in the standalone app.
@@ -7201,6 +7248,7 @@ void gapTests (const juce::File&)
     persistenceTests();
     comboTests();
     aboutAndLanguageTests();
+    pluginAboutTests();
     keyFocusTests();
     displayTests();
     canvasGapTests();

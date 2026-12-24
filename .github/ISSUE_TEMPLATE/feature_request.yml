@@ -2,6 +2,9 @@ name: Feature request
 description: Suggest an idea
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: "Issues are public: please write and attach nothing private (names, e-mail addresses, file paths, your own tracks or projects)."
   - type: textarea
     id: idea
     attributes:

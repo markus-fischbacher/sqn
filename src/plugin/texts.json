@@ -1,7 +1,7 @@
 {
  "app.about_text": {
-  "de": "Sine Qua Non – Formel-Synthesizer\nVersion {version} (Commit {commit})\n\nQuellcode: https://github.com/markus-fischbacher/sqn\nLizenz: AGPL-3.0. Die Schriften stehen unter der SIL Open Font License 1.1; die Lizenztexte liegen im Quellcode unter src/plugin/fonts/licenses und in THIRD_PARTY_LICENSES.md.\n\nKein Netzwerkzugriff, keine Telemetrie.",
-  "en": "Sine Qua Non – formula synthesizer\nVersion {version} (commit {commit})\n\nSource code: https://github.com/markus-fischbacher/sqn\nLicence: AGPL-3.0. The fonts use the SIL Open Font License 1.1; the licence texts are in the source under src/plugin/fonts/licenses and in THIRD_PARTY_LICENSES.md.\n\nNo network access, no telemetry."
+  "de": "Sine Qua Non – Formel-Synthesizer\nVersion {version} (Commit {commit})\n\nQuellcode: https://github.com/markus-fischbacher/sqn\nLizenz: AGPL-3.0. Die Schriften stehen unter der SIL Open Font License 1.1; die Lizenztexte liegen im Quellcode unter src/plugin/fonts/licenses und in THIRD_PARTY_LICENSES.md.\nGebaut mit JUCE (AGPLv3) und dem VST3 SDK (MIT); alle Lizenzen Dritter stehen in THIRD_PARTY_LICENSES.md.\n\nKein Netzwerkzugriff, keine Telemetrie.",
+  "en": "Sine Qua Non – formula synthesizer\nVersion {version} (commit {commit})\n\nSource code: https://github.com/markus-fischbacher/sqn\nLicence: AGPL-3.0. The fonts use the SIL Open Font License 1.1; the licence texts are in the source under src/plugin/fonts/licenses and in THIRD_PARTY_LICENSES.md.\nBuilt with JUCE (AGPLv3) and the VST3 SDK (MIT); all third-party licences are listed in THIRD_PARTY_LICENSES.md.\n\nNo network access, no telemetry."
  },
  "app.about_title": {
   "de": "Über Sine Qua Non",

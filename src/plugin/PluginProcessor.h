@@ -10,7 +10,6 @@
 #include "AppSupport.h"
 #include "BlockFolder.h"
 #include "DiceController.h"
-
 #include "PresetService.h"
 #include "sqn/engine.h"
 #include "sqn/host_params.h"

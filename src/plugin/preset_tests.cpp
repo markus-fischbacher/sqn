@@ -205,6 +205,27 @@ void savingThreadTests()
     CHECK (same());
 }
 
+#if ! JUCE_WINDOWS
+// The app offers its current sound again and again; a write that failed must not count as saved.
+void failedSettingsWriteTests()
+{
+    std::printf ("settings that cannot be written\n");
+    const auto folder = ui::UserSettings::folder();
+    folder.deleteRecursively();
+    CHECK (folder.createDirectory().wasOk());
+    ui::KeptSetting kept ("app_patch");
+    kept.offer ("yesterday");
+    const auto path = folder.getFullPathName();
+    CHECK (::chmod (path.toRawUTF8(), 0500) == 0);
+    kept.offer ("today");
+    CHECK (ui::UserSettings::get ("app_patch") == "yesterday");
+    CHECK (::chmod (path.toRawUTF8(), 0700) == 0);
+    kept.offer ("today");  // the same sound once more, as the app does at quit
+    CHECK (ui::UserSettings::get ("app_patch") == "today");
+    folder.deleteRecursively();
+}
+#endif
+
 void programTests (const juce::String& root)
 {
     std::printf ("program list\n");
@@ -1156,6 +1177,7 @@ int main (int argc, char** argv)
     dicePanelFollowsPresetTests();
 #if ! JUCE_WINDOWS
     blockPipeTests();
+    failedSettingsWriteTests();
 #endif
     std::printf ("\npreset plug-in tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

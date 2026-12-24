@@ -45,13 +45,14 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
     const int ft = p.firstTemp();
     for (int i = 0; i < ni; ++i) src[i] = ctx.inputs[p.inputIds[uz(i)]];
     for (int j = 0; j < nc; ++j) src[ni + j] = p.constBlocks.data() + j * kMaxBlock;
-    for (int k = 0; k < p.numTemps; ++k) src[ft + k] = ctx.scratch + k * kMaxBlock;
+    const int temps = p.numTemps > p.mergedTemps ? p.numTemps : p.mergedTemps;
+    for (int k = 0; k < temps; ++k) src[ft + k] = ctx.scratch + k * kMaxBlock;
 
     int ai = 0;  // index of the next ADAA instruction
     int si = 0;  // index of the next stateful instruction
     const double dt = ctx.dt;
     const float a4 = ctx.a4;
-    for (const Instr& in : p.code) {
+    for (const Instr& in : p.merged.empty() ? p.code : p.merged) {
         float* d = ctx.scratch + (in.dst - ft) * kMaxBlock;
         const float* a = src[in.a];
         const float* b = src[in.b];
@@ -158,7 +159,7 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             }
         }
     }
-    std::memcpy(out, src[p.result], sizeof(float) * static_cast<size_t>(n));
+    std::memcpy(out, src[p.merged.empty() ? p.result : p.mergedResult], sizeof(float) * static_cast<size_t>(n));
 }
 
 template <class M>
@@ -169,8 +170,10 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, A
     const int ni = p.firstConst();
     for (int i = 0; i < ni; ++i) in[i] = ctx.inputs[p.inputIds[uz(i)]];
     for (size_t j = 0; j < p.constants.size(); ++j) v[uz(ni) + j] = p.constants[j];
-    const Instr* code = p.code.data();
-    const size_t count = p.code.size();
+    const std::vector<Instr>& run = p.merged.empty() ? p.code : p.merged;
+    const Instr* code = run.data();
+    const size_t count = run.size();
+    const uint8_t result = p.merged.empty() ? p.result : p.mergedResult;
 
     for (int s = 0; s < n; ++s) {
         for (int i = 0; i < ni; ++i) v[i] = in[i][s];
@@ -195,7 +198,7 @@ void runPerSample(const Program& p, const ExecContext& ctx, int n, float* out, A
                 v[ins.dst] = O::apply(ins.op, v[ins.a], v[ins.b], v[ins.c], ctx.a4);
             }
         }
-        out[s] = v[p.result];
+        out[s] = v[result];
     }
 }
 

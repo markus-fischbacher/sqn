@@ -820,6 +820,44 @@ void testAdaaExecutors() {
     }
 }
 
+// A value the formula writes twice is computed once (Program::merged). The bits must not differ from the program as
+// written, which stays unchanged for the cost rule.
+void testRepeatedValues() {
+    CompileOptions shaper;
+    shaper.adaa = true;
+    struct Case { const char* src; bool adaa; size_t code, merged; };
+    const Case cases[] = {
+        {"sin(s1 * 3) + sin(s1 * 3)", false, 5, 3},
+        {"(s1 ^ 3) * (s1 ^ 3) - s1 ^ 3", false, 8, 4},
+        {"frac(t / k1) * sin((frac(t / k1) + 1) * s1) + gauss(frac(t / k1), 0.3)", false, 12, 8},
+        {"tanh(2 * s1) + tanh(2 * s1) + abs(2 * s1)", true, 8, 6},        // each tanh keeps its own history
+        {"noise() * s1 + noise() * s1", false, 5, 0},                      // two calls are two sources: nothing to merge
+        {"sin(s1) + cos(s1)", false, 3, 0},
+    };
+    for (const Case& k : cases) {
+        const CompileResult r = k.adaa ? compileFormula(k.src, shaper) : compileFormula(k.src);
+        CHECK(r.ok && r.program.code.size() == k.code && r.program.merged.size() == k.merged);
+        Program written = r.program;
+        written.merged.clear();
+        for (EvalMode mode : {EvalMode::Block, EvalMode::PerSample}) {
+            auto run = [&](const Program& p) {
+                Evaluator e;
+                AdaaState adaa;
+                std::array<OpState, kMaxStateful> ops{};
+                e.set(kInKnob0, 0.7f);
+                for (int i = 0; i < 128; ++i) {
+                    e.inputs[static_cast<size_t>(kInSlot0) * kMaxBlock + uz(i)] = std::sin(0.11f * static_cast<float>(i)) * 1.3f;
+                    e.inputs[static_cast<size_t>(kInT) * kMaxBlock + uz(i)] = 0.01f * static_cast<float>(i);
+                }
+                std::vector<float> out(128);
+                execute(p, e.ctx(), 128, out.data(), mode, MathKind::Sqn, &adaa, ops.data());
+                return out;
+            };
+            CHECK(run(r.program) == run(written));
+        }
+    }
+}
+
 PatchDef shaperPatch(const std::string& shaper, int os, bool adaa, float drive = 1.0f) {
     PatchDef def;
     def.name = "os-test";
@@ -1849,6 +1887,7 @@ int main() {
     testOversamplingFilters();
     testAdaa();
     testAdaaExecutors();
+    testRepeatedValues();
     testOversampledSlot();
     testAliasing();
     std::printf("block-size independence\n");

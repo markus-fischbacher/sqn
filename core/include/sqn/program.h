@@ -141,6 +141,12 @@ struct Program {
     int numAdaa = 0;                // number of ADAA instructions
     std::vector<Op> stateful;       // the stateful instructions in code order (OpState index = position)
     std::vector<uint8_t> randomCall;  // parallel to `stateful`: number of the random call, counted from left to right in the text
+    // What the executors run if the formula writes a value more than once: `code` with every repeated computation done
+    // once, over the same operands, inputs, constants and states. Empty otherwise. `code` stays the program of the formula
+    // as written: the cost rule, the oversampling choice and the morph nodes read it, so none of them changes.
+    std::vector<Instr> merged;
+    uint8_t mergedResult = 0;       // operand that holds the value after `merged`
+    int mergedTemps = 0;            // temporaries `merged` uses: values that live longer can need more than `code`
     bool slow = false;              // compiled for control rate: lower limits of randstep, logistic and lorenz
     uint8_t result = 0;             // operand that holds the formula value
     const waves::Tables* waves = nullptr;  // set by the compiler if the program has band-limited waves

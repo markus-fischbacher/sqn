@@ -145,9 +145,14 @@ void sampleRateStatusTests()
     p.execute (sqn::SetFormula { p.session().document().slots[0].id, formula });
     const auto& status = p.session().status();
     const int at48 = status.cost.maxVoices;
+    const auto state = stateOf (p);
+    const auto depth = p.session().undoDepth();
+    const bool modified = p.presets().modified();
     p.prepareToPlay (192000.0, 512);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
     CHECK (status.published && status.cost.maxVoices < at48 && status.cost.limited);
+    // only the message changes: the project is not touched, and there is nothing to undo
+    CHECK (stateOf (p) == state && p.session().undoDepth() == depth && p.presets().modified() == modified);
 }
 
 
@@ -1144,6 +1149,63 @@ void mailboxTests (const juce::File& root)
 }
 #endif
 
+
+#include <mach/mach.h>
+static double residentMb() { mach_task_basic_info i; mach_msg_type_number_t c = MACH_TASK_BASIC_INFO_COUNT; task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&i, &c); return i.resident_size / 1048576.0; }
+void collect(juce::Component& c, std::vector<juce::Component*>& out) { for (auto* k : c.getChildren()) { if (!k->isVisible()) continue; if (dynamic_cast<juce::Button*>(k) || dynamic_cast<juce::Slider*>(k) || dynamic_cast<juce::ComboBox*>(k)) out.push_back(k); else collect(*k, out); } }
+juce::String pathOf(juce::Component* c) { juce::String s; for (auto* x = c; x != nullptr; x = x->getParentComponent()) { juce::String n = x->getName(); if (auto* b = dynamic_cast<juce::Button*>(x)) n = "B:" + b->getButtonText() + "|" + b->getTooltip().substring(0, 30); else if (dynamic_cast<juce::Slider*>(x)) n = "S:" + n + x->getTitle(); else if (dynamic_cast<juce::ComboBox*>(x)) n = "C:" + n + x->getTitle(); else n = juce::String(typeid(*x).name()).substring(0, 26); s = n + " / " + s; if (s.length() > 140) break; } return s; }
+void keyboardProbe()
+{
+    SqnProcessor p; p.prepareToPlay(48000, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> base(p.createEditor()); auto& ed = static_cast<SqnEditor&>(*base);
+    ed.setView(SqnEditor::View::Expert); ed.closeTemplatePicker(); ed.setSize(1100, 700);
+    for (int tab = 0; tab < 8; ++tab)
+    {
+        if (tab < 7) ed.showTab(tab); else ed.setView(SqnEditor::View::Simple);
+        ed.refreshNow(); juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        auto trav = ed.createKeyboardFocusTraverser();
+        auto all = trav->getAllComponents(&ed);
+        std::vector<juce::Component*> ctl; collect(ed, ctl);
+        int missed = 0;
+        for (auto* c : ctl) if (c->isEnabled() && std::find(all.begin(), all.end(), c) == all.end()) { ++missed; if (missed <= 14) std::printf("   tab %d not reachable: %s\n", tab, pathOf(c).toRawUTF8()); }
+        std::printf(" tab %d: %d controls, %d not reachable, %d focusable\n", tab, (int)ctl.size(), missed, (int)all.size());
+    }
+}
+void lifecycleProbe()
+{
+    struct Inst { std::unique_ptr<SqnProcessor> p; std::thread audio; std::atomic<bool> stop{false}; };
+    auto start = [](Inst& in) {
+        in.p = std::make_unique<SqnProcessor>(); in.p->prepareToPlay(48000, 256); in.stop = false;
+        in.audio = std::thread([&in] { juce::AudioBuffer<float> b(2, 256); int i = 0; while (!in.stop) { juce::MidiBuffer m; if (i % 40 == 0) m.addEvent(juce::MidiMessage::noteOn(1, 40 + i % 30, 0.8f), 3); if (i % 40 == 20) m.addEvent(juce::MidiMessage::noteOff(1, 40 + (i - 20) % 30), 100);
+            if (i % 300 == 150) in.p->processBlockBypassed(b, m); else in.p->processBlock(b, m); if (i % 500 == 250) in.p->reset(); ++i; std::this_thread::sleep_for(std::chrono::microseconds(500)); } });
+    };
+    auto finish = [](Inst& in) { in.stop = true; in.audio.join(); in.p.reset(); };
+    Inst inst[4]; for (auto& i : inst) start(i);
+    const int rounds = std::getenv("ROUNDS") ? atoi(std::getenv("ROUNDS")) : 200;
+    for (int i = 0; i < rounds; ++i)
+    {
+        auto& in = inst[i % 4];
+        std::unique_ptr<juce::AudioProcessorEditor> base(in.p->createEditor()); auto& ed = static_cast<SqnEditor&>(*base);
+        std::unique_ptr<juce::AudioProcessorEditor> other(inst[(i + 1) % 4].p->createEditor());
+        ed.setView(i % 9 == 0 ? SqnEditor::View::Simple : SqnEditor::View::Expert); ed.closeTemplatePicker();
+        ed.setSize(800, 500); ed.showTab(i % 7); if (i % 3 == 0) ed.setZoomPercent(200); else ed.setZoomPercent(100);
+        if (i % 5 == 1) ed.openPresets();
+        if (i % 5 == 2) ed.openLibrary();
+        if (i % 5 == 3) ed.showHelpPage("reference/index.md");
+        if (i % 7 == 3) ed.askNoSound();
+        in.p->setCurrentProgram(1 + i % 4);
+        if (i % 4 == 0) in.p->dice().roll(sqn::DiceMode::New);
+        if (i % 6 == 0) in.p->startPreview(in.p->session().document(), 48, 0.2);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(i % 10 == 0 ? 60 : 3);
+        if (i % 11 == 0) in.p->session().undo();
+        if (i % 2 == 0) { base.reset(); other.reset(); } else { other.reset(); base.reset(); }
+        if (i % 23 == 22) { finish(in); start(in); }  // with a throw or a preview possibly under way
+        if (i % 25 == 0 || i == rounds - 1) std::printf("  round %d, %.1f MB\n", i, residentMb());
+    }
+    for (auto& i : inst) finish(i);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(500);
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -1154,6 +1216,11 @@ int main (int argc, char** argv)
     }
     const juce::File user = ui::UserSettings::folder();
     user.deleteRecursively();
+    if (std::getenv ("PROBE") != nullptr)
+    {
+        if (juce::String (std::getenv ("PROBE")) == "keys") keyboardProbe(); else lifecycleProbe();
+        return 0;
+    }
     {
         SqnProcessor p;
         juce::String name = p.getProgramName (0);

@@ -26,6 +26,14 @@ You can switch "Ask before every change" off. The AI then changes your sound at 
 
 You can only accept once everything has been shown ("Show all") and SQN has checked the loudness. The AI cannot change your master control or the limiter. If a sound gets clearly louder than your last own one, the proposal says so. The check does not find everything: turn the master down a little while you try things out.
 
+## Guard and "Keep sound"
+
+While the sound holds changes of the AI that you have not kept, the limiter is on and lets through at most 5 dB above your master. This also applies if you switched the limiter off. Your settings stay as they are.
+
+If you like the sound, press **"Keep sound"** in the status line or on the "Proposals" page. If it says "louder", keeping the sound makes it louder: turn the master down first. Loading a preset or rolling the dice yourself also ends the guard. Turning a knob or saving does not. The AI cannot end it.
+
+Two things to know: a preset the AI saved plays **without** the guard when you load it later. And "Mutate" ends it, although formulas of the AI may stay in the sound.
+
 ## Send sound to the AI
 
 This switch is off too. When it is on, the AI gets a 4 second sample of your sound. Some AI programs cannot use the sound. The AI always gets the measured values.

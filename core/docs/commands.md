@@ -280,3 +280,11 @@ with file bytes. Presets: `presets/reference/*.sqnpatch` are exactly `serializeP
 **Dice** (`dice.h`, SPEC-wuerfel): a throw is one `SetPatch` (`diceCommand`), so it is one undo step. `SetDiceLocks` and `SetDiceInfo` set the locks and the
 origin of the last throw (`Document::locks`, `Document::dice`, file fields `locks` and `dice`, SPEC-patchformat 6a). Their mask is `ChangeDice`: nothing is
 compiled or published.
+
+## The guard (SPEC-mcp 3.4)
+
+`Document::aiMark` says which change of an AI a sound holds (0 = none). Like `source` it is bookkeeping: not saved in a
+preset file, ignored by `operator==`, carried by every copy of the document and by the history steps. The session gives a
+new mark to each change made with `setMcpMark(true)`. `guarded()` is true while the mark is not zero and `release()` has
+not been called for it; the Synth is told before a changed patch is published. `saveState()` / `loadState()` (plug-in and
+app state only) keep it.

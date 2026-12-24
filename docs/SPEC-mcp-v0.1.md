@@ -122,7 +122,17 @@ Keine CORS-Header, `OPTIONS` wird abgelehnt.
     - Gespielt werden tiefe, mittlere und hohe Note, ein hart angeschlagener Akkord, eine lange Note (6 s) und einmal alle Regler und Macros ganz unten und ganz oben. Es zählen die lautesten 0,4 s. Wird die Zeit knapp (8 s), fallen lange Note und Regler weg.
     - Ab 3 dB mehr steht das im Vorschlag und als `louder_db` in der Antwort. Solange gemessen wird, kann man nicht übernehmen. Klappt die Messung nicht, sagt der Vorschlag das.
     - **Ohne Bestätigung** steht ein deutlicher Anstieg im Feld, in der Statuszeile und im Protokoll, bis Du „Verstanden“ drückst oder selbst etwas änderst.
-    - **Grenze:** Ein Klang, der nur an einer nicht gespielten Stelle laut wird (andere Note, Modulationsrad, spätere Songposition), fällt nicht auf. Dafür bleibt Dein Limiter.
+    - **Grenze:** Ein Klang, der nur an einer nicht gespielten Stelle laut wird (andere Note, Modulationsrad, spätere Songposition), fällt nicht auf. Dafür gibt es den Schutz (nächster Punkt).
+- **Schutz, solange Du Änderungen der KI nicht behalten hast** (Entscheidung Maxx, 24.12.2026):
+  - **Was er tut:** Der Limiter ist an, auch wenn Du ihn abgeschaltet hast, und seine Obergrenze ist der kleinere Wert aus Deiner Obergrenze und **Master + 5 dB**. Sie folgt dem Master, während Du oder der Host ihn bewegen, und reicht dafür auch unter die −24 dB Deiner eigenen Einstellung. Sie gleitet: nach unten in wenigen Millisekunden, nach oben langsamer, damit nichts knackt. Deine gespeicherten Limiter-Werte werden nie überschrieben. Patches ohne Änderungen der KI klingen Bit für Bit wie ohne Schutz.
+  - **Warum 5 dB:** Beim Master auf Werkstellung (−6 dB) kostet das nichts, weil Deine Obergrenze von −1 dB ohnehin darunter liegt. Bei leisem Master (−30 dB) wird der schlimmste gemessene Anstieg von 49,5 auf 25,8 LU gedeckelt. Von 36 Klängen (Werk, eingebaute, Entwürfe) ändert sich dabei keiner auf einer Note und 5 auf einem harten Akkord um mehr als 1 LU, höchstens um 2,5 LU.
+  - **Grenze:** Er begrenzt Spitzen, nicht die Lautheit. Ein sehr leiser Klang kann trotzdem rund 25 LU lauter werden. Die Warnung bleibt deshalb nötig.
+  - **Wann er an ist:** nach jeder Änderung der KI am Klang, auch nach einem angenommenen Vorschlag, `load_preset` oder `roll_dice` der KI. Reine Änderungen an Namen oder an der Lage im Canvas zählen nicht. Rückgängig, Wiederholen, A/B und der Verlauf des Würfels bringen ihn so zurück, wie er zu dem Stand gehörte.
+  - **Wann er endet:** durch Deinen Knopf **„Klang behalten“** (Statuszeile und Seite „Vorschläge“, auch bei ausgeschaltetem KI-Zugriff), oder wenn Du selbst ein Preset lädst oder würfelst. Regler drehen und Speichern beenden ihn nicht. **Kein Werkzeug der KI** kann ihn beenden.
+  - **Vor dem ersten Klick:** SQN spielt den Klang mit und ohne Schutz. Wird er beim Behalten ab 3 dB lauter, steht die Zahl auf dem Knopf. Solange gemessen wird, ist der Knopf gesperrt, und eine halbe Sekunde danach noch wirkungslos.
+  - **Speichern des Projekts:** Ob der Schutz an ist, steht im Zustand des Plugins und der App, **nicht** in der `.sqnpatch`-Datei. Ein Zustand ohne diese Angabe lädt ohne Schutz.
+  - **Lücke:** Ein Preset, das die KI gespeichert hat und das Du später lädst, spielt ohne Schutz. Die Datei sagt nicht, dass sie von der KI stammt, und das Format wird dafür nicht geändert.
+  - **Lücke:** „Mutieren“ mit dem Würfel zählt als Würfeln und beendet den Schutz, obwohl Formeln der KI darin bleiben können.
 - Den Ton der Live-Ausgabe bekommen.
 - Das Rechenbudget sprengen oder Audio-Werte am NaN-Schutz vorbeischieben (gleicher Prüfer, gleiche Kostenregel).
 
@@ -537,6 +547,7 @@ Aus der Prüfung geändert:
 - **Übernehmen:** Erst wenn alles angezeigt wurde und die Lautstärke gemessen ist. Eine halbe Sekunde nach jeder Entscheidung oder Änderung der Liste wirkt „Übernehmen“ nicht (Doppelklick). Erledigte Vorschläge behalten ihren Platz.
 - **Protokoll:** Änderungen und Speichern stehen in einer eigenen Liste, harmlose Aufrufe können sie nicht hinausschieben. Fallen alte Änderungen heraus, steht da, wie viele. Die Anfragen haben lesbare Namen.
 - **`save_preset`:** höchstens 100 je Programmlauf, und nie in die letzten 100 freien Plätze des Ordners.
+- **Schutz für nicht behaltene Änderungen** (Entscheidung Maxx, 24.12.2026): siehe 3.4. Gebaut in Engine (`Synth::setGuard`) und Session (`guarded`, `release`, `saveState`). Geprüft in `sqn_guard_tests`, den Werkzeug-Tests, den Oberflächen-Tests und im Host-Test mit dem gebauten VST3 und AU.
 - **Verbindungen:** Braucht der Server Platz, gehen zuerst die, die noch nichts geschickt haben.
 - **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
 - Ein angenommenes Speichern schreibt die Datei im Hintergrund. Ein fehlgeschlagener Start steht als Problem im Feld.

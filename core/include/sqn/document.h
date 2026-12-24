@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -187,7 +188,23 @@ struct CanvasPos {
     bool operator==(const CanvasPos&) const = default;
 };
 
+// Where a document came from (SPEC-presetverwaltung section 6). Bookkeeping like the id counters: not content, not saved,
+// ignored by operator==. It travels with the document through undo, redo and A/B. Immutable.
+struct Document;
+struct PatchSource {
+    std::string key;                             // "factory:<id>" or "user:<file name>"; "" = no origin
+    uint64_t fileHash = 0;                       // user preset: hash of the file as read or written
+    std::shared_ptr<const Document> original;    // what "changed" and "back to original" compare with
+    std::shared_ptr<const Document> automated;   // the original with the values the host moved since (null: none)
+    int program = 0;                             // DAW program number that stands for it, 0 = current sound
+    int ab = 0;                                  // the A/B place (0 = A, 1 = B) that holds it
+    bool byName = false;                         // loaded from a project: the origin is still to be found by name
+};
+// Null is only equal to null.
+bool sameSource(const std::shared_ptr<const PatchSource>& a, const std::shared_ptr<const PatchSource>& b);
+
 struct Document {
+    std::shared_ptr<const PatchSource> source;  // may be null
     std::string name;
     PatchMeta meta;
     std::vector<SlotDoc> slots;  // s1 is the first entry

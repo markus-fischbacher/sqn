@@ -168,6 +168,15 @@ is `args[0]`). It is not a slot error and not an error at all: the patch plays, 
 `ChangeStatus`. A patch whose single voice is over the budget is rejected with `SQN-P033` on the slot with the largest share: it is a
 slot problem like a formula error (`usingFallback`, the last good formula stays).
 
+## Where a document came from (presets)
+
+`Document::source` (`PatchSource`, may be null) is bookkeeping like the id counters: not content, not saved, ignored by
+`operator==`. It holds the preset that is the origin, the original that "changed" and "back to original" compare with, the
+A/B letter and the DAW program number. It travels inside `SetPatch`, so undo and redo restore it; a `SetPatch` that only
+changes the source still counts as a change. `load()` gives a document without one its own original;
+`executeFromHost` records host moves so that they do not mark the preset as changed; `setSource()` changes it without a
+history step (after saving or renaming). The rules on top are in `preset_session.h`.
+
 ## Listeners
 
 `Session::addListener(Listener*)`. After the document, snapshot and status are up to date, each listener gets

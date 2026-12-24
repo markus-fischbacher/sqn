@@ -8,6 +8,7 @@
 #include "LibraryPanel.h"
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
+#include "PresetBrowser.h"
 #include "SidePanels.h"
 #include "SimpleView.h"
 #include "SlotPanel.h"
@@ -89,9 +90,9 @@ public:
     void currentTabChanged (int, const juce::String&) override { if (onChange) onChange(); }
 };
 
-inline constexpr int kTabEffects = 4, kTabCanvas = 5;  // tab indices: 0 Klang, 1 Regler, 2 Morph, 3 Funktionen, 4 Effekte, 5 Canvas
+inline constexpr int kTabEffects = 4, kTabCanvas = 5, kTabDice = 6;  // tab indices: 0 Klang, 1 Regler, 2 Morph, 3 Funktionen, 4 Effekte, 5 Canvas, 6 Würfel
 
-class SqnEditor : public juce::AudioProcessorEditor, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener
+class SqnEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener, private juce::ChangeListener
 {
 public:
     explicit SqnEditor (SqnProcessor&);
@@ -131,8 +132,18 @@ public:
     juce::String costText() const { return cost.getText(); }
     juce::String voicesLabelText() const { return sound.voicesLabelText(); }
     void refreshNow() { cancelPendingUpdate(); handleAsyncUpdate(); }
+    // Presets (PluginEditorPresets.cpp): the browser layer, the arrows of the header, the "More" menu, import and drop.
+    void openPresets();
+    void closePresets();
+    ui::PresetBrowser* presetBrowser() { return browser.get(); }
+    void stepPreset (int step);  // -1 previous, +1 next, through the filtered list
+    void importPresets (const juce::StringArray& files);
+    bool isInterestedInFileDrag (const juce::StringArray&) override;
+    void filesDropped (const juce::StringArray&, int x, int y) override;
     juce::PopupMenu buildPresetMenu();
     void applyPresetChoice (int menuId);
+    juce::TextButton& presetNameButton() { return presetButton; }
+    juce::Button& presetArrow (int step) { return step < 0 ? previousPreset : nextPreset; }
     // What "load from file" and "save to file" do with the file the dialog returned (tests call them without a dialog).
     void loadPatchFile (const juce::File&);
     void savePatchFile (juce::File);
@@ -149,6 +160,10 @@ public:
     juce::Viewport& soundViewport() { return soundView; }
     ui::MorphPanel& morphPanel() { return morph; }
     ui::EffectsPanel& effectsPanel() { return effects; }
+    ui::DicePanel& dicePanel() { return dicePanel_; }  // the expert view's tab; the simple view has its own (simpleView()->dice())
+    // "Rolling … (try 2 of 8)" from 0.3 s of a throw on, else "". Once shown it stays at least half a second: no flicker.
+    juce::String diceProgressText();
+    static constexpr double kDiceShowAfterMs = 300.0, kDiceShownAtLeastMs = 500.0;
     ui::MacroLearn& macroLearn() { return learn; }
     // The library (blocks and whole sounds): over the slot column, expert view only. Cmd/Ctrl+B, the button beside "add slot",
     // the preset menu. Opening reads the Blocks folder again.
@@ -162,7 +177,7 @@ public:
     void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
     juce::String sizeOverlayText() const;  // what the overlay draws (tests)
-    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte, 5 = Canvas
+    void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte, 5 = Canvas, 6 = Würfel
     ui::CanvasView& canvasView() { return canvas; }
     bool canvasWide() const { return tabs.getCurrentTabIndex() == kTabCanvas; }  // the canvas tab replaces the slot list while it is shown
     ui::FormulaAssist& formulaAssist() { return assist; }
@@ -212,6 +227,9 @@ public:
 
 private:
     void documentChanged (const sqn::ChangeInfo&) override { triggerAsyncUpdate(); }
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;  // the dice: only their own parts
+    void openDiceHelp();
+    void showDiceMessage();
     void themeChanged() override;
     void themeNotice (const sqn::Diagnostic& d) override { showNotice (d); }
     bool themeWatcherActive() override { return isShowing(); }
@@ -246,6 +264,11 @@ private:
     void showHelp (const sqn::Diagnostic&);
     void referenceMenu();
     void presetMenu();
+    void chooseImport();
+    void updatePresetHeader();
+    void switchPreset (const std::function<sqn::CommandResult()>&);
+    void loadPreset (const sqn::PresetEntry&);
+    void initialisePreset();
     void loadFile();
     void saveFile();
     juce::String costMessage() const;
@@ -258,6 +281,9 @@ private:
 
     juce::Label title, subtitle, status, cost;
     juce::TextButton presetButton, zoomButton, helpButton;
+    ui::ArrowButton previousPreset { -1 }, nextPreset { 1 };
+    sqn::PresetFilter presetFilter;  // until the window closes (section 5)
+    std::unique_ptr<ui::PresetBrowser> browser;
     ui::HeaderButton undoButton { ui::HeaderButton::Icon::Undo }, redoButton { ui::HeaderButton::Icon::Redo },
         referenceButton { ui::HeaderButton::Icon::Reference }, themeButton { ui::HeaderButton::Icon::Theme }, panicButton { ui::HeaderButton::Icon::Panic },
         viewButton { ui::HeaderButton::Icon::View };
@@ -280,6 +306,10 @@ private:
     ui::FunctionPanel functions { assist };
     std::unique_ptr<ui::TemplatePicker> picker;
     ui::CanvasView canvas;
+    ui::DicePanel dicePanel_;
+    juce::Viewport diceView;
+    juce::String diceProgress;
+    double diceProgressSince = 0.0;
     ViewTabs tabs { juce::TabbedButtonBar::TabsAtTop };
 
     View currentView = View::Expert;

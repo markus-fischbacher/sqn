@@ -228,6 +228,21 @@ Warp-Morph, Canvas-Auto-Layout, Knoten auf Kabel ziehen, Theme-Editor in der App
 | Eigener Ordner | `Blocks/` neben `Themes/`, gelesen beim Öffnen; „Ordner öffnen“ unten; unbrauchbare Dateien stehen am Ende der Liste unter „Hinweise“ |
 | Hilfe | Vervollständigung, Tooltip in der Formel, F1 und „Referenz > Bausteine“ werden aus den Baustein-Dateien erzeugt, die eingebauten Seiten zusätzlich aus `blocks/help.json` |
 
+## 13. Würfel (Phase 3, Paket 8)
+
+**Stand 24.12.2026: gebaut, wartet auf Deine Abnahme des Aussehens.** Regeln zum Verhalten stehen in `SPEC-wuerfel-v0.1.md`; hier steht nur, wie es in der Oberfläche aussieht.
+
+| Thema | So ist es gebaut |
+| --- | --- |
+| Experte | Siebter Tab „Würfel“ in der rechten Spalte: Instrument und „?“, „Neu würfeln“ mit Stärke, „Mutieren“ mit Stärke, Zähler mit „Alle lösen“ (nur wenn etwas gesperrt ist), Seed mit „Kopieren“, „Voriger Wurf“ und „Nächster Wurf“ |
+| Einfach | Zwei Zeilen zwischen den Kurven und den Klang-Reglern: oben Instrument, die beiden Knöpfe mit Stärke, „<“, „>“ und „?“; unten „Behalten:“ mit den fünf Teilen, Zähler, „Alle lösen“, Seed und „Kopieren“ |
+| Schloss | Am Slot links neben „Legende“, an jedem Regler im Tab „Regler“ rechts. Offen, zu (Akzentfarbe) oder abgeblendet zu („Mitgesperrt durch Slot n“). Im schmalsten Fenster wird dafür die Rollen-Auswahl etwas schmaler |
+| Fortschritt | In der Statuszeile, ab 0,3 s; einmal gezeigt, bleibt er mindestens 0,5 s stehen |
+| Herz | Knopf „Merken“ unter dem Verlauf, in „Einfach“ neben „<“ und „>“; grau, solange der Klang kein Wurf ist; danach „Gemerkt“ |
+| Herkunft | Wurf, Mutation und Verlaufs-Schritt vergessen das geladene Preset („Speichern“ überschreibt es nie); „Rückgängig“ holt beides zurück. Der Master bleibt |
+| Hilfe | „?“ öffnet die Seite „Würfel“ |
+| Standalone-App, 800×500 | Die zwei Zeilen passen nicht mehr auf den Bildschirm (vorher passte alles genau). Sie stehen dort **unter** den Klang-Reglern und sind mit dem Bildlauf erreichbar; alles andere bleibt an seinem Platz. Im Plugin und in größeren Fenstern stehen sie zwischen Kurven und Reglern |
+
 ## Entscheidungen (Maxx, 20.12.2026)
 
 Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.2026; die Werte dürfen im umsetzenden Paket am Bildschirm feinjustiert werden.

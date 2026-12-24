@@ -9,6 +9,7 @@
 #include <regex>
 
 #include "PluginEditor.h"
+#include "PresetBrowser.h"
 #include "AppWindow.h"
 #if ! JUCE_WINDOWS
 #include <csignal>
@@ -195,7 +196,7 @@ void tabLabelTests()
     juce::TabbedButtonBar* bar = nullptr;
     const std::function<void (juce::Component&)> find = [&] (juce::Component& c)
     {
-        if (auto* b = dynamic_cast<juce::TabbedButtonBar*> (&c); b != nullptr && b->getNumTabs() == kTabCanvas + 1)
+        if (auto* b = dynamic_cast<juce::TabbedButtonBar*> (&c); b != nullptr && b->getNumTabs() == kTabDice + 1)
             bar = b;
         for (auto* k : c.getChildren())
             find (*k);
@@ -423,7 +424,7 @@ void simpleViewTests()
             ed.redo();
             CHECK (session.document().name == "Heartbeat");
             shot (ed, "start-choice-chosen");
-            // later on request: "Vorlagen und Instrumente" in the preset menu opens the same picker; "keep" changes nothing
+            // later on request: "Vorlagen und Instrumente" in the browser's "More" menu opens the same picker; "keep" changes nothing
             std::vector<std::pair<juce::String, int>> menuItems;
             collectItems (ed.buildPresetMenu(), menuItems);
             const bool hasEntry = std::any_of (menuItems.begin(), menuItems.end(), [] (const auto& e) { return e.second == 102; });
@@ -433,7 +434,7 @@ void simpleViewTests()
             if (auto* again = ed.templatePicker())
             {
                 again->keepButton().triggerClick();
-                pump (50);
+                pumpUntil ([&] { return ed.templatePicker() == nullptr; }, 3000);
             }
             CHECK (ed.templatePicker() == nullptr && session.document().name == "Heartbeat");
             ed.applyPresetChoice (102);
@@ -1672,16 +1673,18 @@ void scrollbarTests()
     fits ("two slots");
     for (int i = 0; i < 2; ++i)  // two legends: the list now overflows
     {
+        const int was = list.row (i)->getHeight();
         list.row (i)->legendButton().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return list.row (i)->getHeight() > was; }, 3000);
     }
     CHECK (sv.getViewedComponent()->getHeight() > sv.getHeight());
     fits ("legends open");
     shot (ed, "scrollbar-legends");
     for (int i = 0; i < 2; ++i)  // closed again: the full width comes back
     {
+        const int was = list.row (i)->getHeight();
         list.row (i)->legendButton().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return list.row (i)->getHeight() < was; }, 3000);
     }
     fits ("legends closed");
     for (int i = 0; i < 4; ++i)  // new slots through the session, as the add button does: the async refresh lays out once
@@ -1824,8 +1827,9 @@ void legendTests()
     CHECK (list.rowCount() == 7);
     auto toggleLegend = [&] (int row)  // a click on the real button: the click message is asynchronous
     {
+        const int was = list.row (row)->getHeight();
         list.row (row)->legendButton().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return list.row (row)->getHeight() != was; }, 3000);
     };
 
     SQN_COVERS ("P2-4.9");
@@ -4432,21 +4436,21 @@ void runSuite (const juce::File& root, const std::string& themeId)
         // ---- 2.x preset menu: Init, Kick, Bass, Arp, Pad, each loads, compiles, makes sound, and is undoable
         {
             std::vector<std::pair<juce::String, int>> items;
-            collectItems (ed.buildPresetMenu(), items);
+            collectItems (ed.buildPresetMenu(), items);  // the browser's "More" menu; the presets themselves are its list
             const auto& list = sqn::builtinPresets();
             const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
-            CHECK (list.size() == 5 && items.size() == 5 + 4);  // presets, templates, library, load, save
+            CHECK (list.size() == 5 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
             for (size_t i = 0; i < 5 && i < list.size(); ++i)
                 CHECK (std::string (list[i].id) == expected[i]);
             session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });
             ed.refreshNow();
-            for (size_t i = 0; i < 5 && i < items.size(); ++i)
+            for (size_t i = 0; i < 5 && i < list.size(); ++i)
             {
-                ed.applyPresetChoice (items[i].second);
+                ed.applyPresetChoice (static_cast<int> (i) + 1);
                 ed.refreshNow();
                 const auto& name = session.document().name;
                 CHECKM (name == list[i].doc.name, "preset %d: document '%s'", (int) i, name.c_str());
-                CHECK (items[i].first == juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? list[i].nameDe.c_str() : list[i].nameEn.c_str()));
+                CHECK (ed.presetNameButton().getButtonText() == juce::String::fromUTF8 (name.c_str()));
                 CHECK (session.status().ok());
                 CHECK (ed.slotList().rowCount() == (int) list[i].doc.slots.size());
                 const float r = soundRms (proc, (i == 1 || i == 2) ? 36 : 48);
@@ -4457,7 +4461,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             ed.undo();  // the Pad load goes back to the Arp, as in 9.3 for files
             ed.refreshNow();
             CHECK (session.document().name == list[3].doc.name);
-            ed.applyPresetChoice (items[0].second);
+            ed.applyPresetChoice (1);
             ed.refreshNow();
         }
 
@@ -5499,10 +5503,10 @@ void appTests()
         keys.setComputerKeys (true);
         // the switch "Computertastatur": off, the keys do not play; on again
         keys.computerToggle().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return ! keys.computerKeys(); }, 3000);
         CHECK (! keys.computerKeys() && ! keys.computerToggle().getToggleState() && ! keys.keyDown ('a') && ! keys.state().isNoteOn (1, 60));
         keys.computerToggle().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return keys.computerKeys(); }, 3000);
         CHECK (keys.computerKeys() && keys.computerToggle().getToggleState() && keys.keyDown ('a'));
         keys.keyUp ('a');
         runBlocks (proc, 800);
@@ -7665,7 +7669,7 @@ static void viewTests()
         CHECK (! session.status().patch.empty() && ed.showExpertButtonForTest().isVisible() && ed.statusHelpVisible());
     }
 
-    // the standalone app, keyboard shown, at the minimum size: still everything on one screen
+    // the standalone app, keyboard shown: everything on one screen; at the minimum size only the dice are below it
     {
         SqnProcessor proc;
         proc.startChoiceDone();
@@ -7681,7 +7685,17 @@ static void viewTests()
             viewLayout (ed, size.x, size.y, "simple app " + juce::String (size.x) + "x" + juce::String (size.y));
             auto* v = ed.simpleView();
             auto* port = v != nullptr ? v->findParentComponentOfClass<juce::Viewport>() : nullptr;
-            CHECKM (port != nullptr && v->getHeight() <= port->getHeight() && ! port->getVerticalScrollBar().isVisible(), "the app scrolls: %d in %d", v != nullptr ? v->getHeight() : 0, port != nullptr ? port->getHeight() : 0);
+            if (size.y > 500)
+            {
+                CHECKM (port != nullptr && v->getHeight() <= port->getHeight() && ! port->getVerticalScrollBar().isVisible(), "the app scrolls: %d in %d", v != nullptr ? v->getHeight() : 0, port != nullptr ? port->getHeight() : 0);
+            }
+            else
+            {
+                // macros and sound controls fit as before; the two dice rows follow below them
+                CHECKM (port != nullptr && v->dice().getY() >= port->getHeight() - 8 && v->getHeight() - v->dice().getHeight() - 6 <= port->getHeight()
+                            && v->dice().getBottom() <= v->getHeight(),
+                        "dice at %d..%d, view %d, port %d", v->dice().getY(), v->dice().getBottom(), v->getHeight(), port != nullptr ? port->getHeight() : 0);
+            }
         }
     }
 
@@ -8388,6 +8402,500 @@ static void libraryTests()
     blocksDir.deleteRecursively();
 }
 
+// ------------------------------------------------------------------------------------------------ the dice (PLAN-phase3, package 8)
+
+namespace
+{
+// Waits for the dice thread and takes the result, as the processor's timer does.
+bool finishThrow (SqnProcessor& proc)
+{
+    pumpUntil ([&proc] { proc.dice().poll(); return ! proc.dice().rolling(); }, 20000);
+    return ! proc.dice().rolling();
+}
+
+struct GestureCounter : juce::AudioProcessorParameter::Listener
+{
+    int begun = 0, ended = 0;
+    void parameterValueChanged (int, float) override {}
+    void parameterGestureChanged (int, bool starting) override { ++(starting ? begun : ended); }
+};
+
+// A judge that keeps the dice thread busy until it is released or the job is cancelled (the safety net renders in that time).
+struct GateJudge
+{
+    std::shared_ptr<std::atomic<bool>> open = std::make_shared<std::atomic<bool>> (false);
+    std::shared_ptr<std::atomic<int>> calls = std::make_shared<std::atomic<int>> (0);
+    sqn::DiceJudge judge() const
+    {
+        return [o = open, c = calls] (sqn::Document&, const sqn::DiceRequest&, const std::function<bool()>& cancelled)
+        {
+            ++*c;
+            while (! o->load())
+            {
+                if (cancelled())
+                    return sqn::DiceReject::Cancelled;
+                juce::Thread::sleep (1);
+            }
+            return sqn::DiceReject::None;
+        };
+    }
+};
+
+// Never the person's trash: what the tests delete goes into a folder of the test.
+struct DiceTrash : sqn::Trash
+{
+    juce::File dir = ui::UserSettings::folder().getChildFile ("test-trash");
+    bool moveToTrash (const std::filesystem::path& p) override
+    {
+        dir.createDirectory();
+        const juce::File f (juce::String::fromUTF8 (sqn::utf8FromPath (p).c_str()));
+        return f.moveFileTo (dir.getNonexistentChildFile (f.getFileNameWithoutExtension(), f.getFileExtension()));
+    }
+};
+
+int presetFiles()
+{
+    return ui::UserSettings::folder().getChildFile ("Presets").findChildFiles (juce::File::findFiles, false, "*.sqnpatch").size();
+}
+}
+
+static void diceTests()
+{
+    SQN_COVERS_END ();
+    std::printf ("ui tests: dice\n");
+    using ui::Text;
+    using ui::tr;
+    using Mode = sqn::DiceMode;
+    using Lock = ui::LockButton::State;
+    const auto master = static_cast<size_t> (sqn::Setting::MasterGainDb);
+
+    // ---- the tab, a throw as one undo step and one host gesture, seed, full code, history
+    {
+        LibraryRig rig;
+        auto& ed = *rig.ed;
+        auto& proc = rig.proc;
+        auto& dice = proc.dice();
+        ed.showTab (kTabDice);
+        ed.refreshNow();
+        auto& panel = ed.dicePanel();
+        CHECK (panel.isShowing() || panel.isVisible());
+        CHECK (panel.seedField().getText().isEmpty() && ! panel.copyButton().isEnabled());
+        CHECK (! panel.previousButton().isEnabled() && ! panel.nextButton().isEnabled());
+        CHECK (panel.keepButton().isVisible() && ! panel.keepButton().isEnabled() && panel.countText().isEmpty());  // the heart waits for a throw
+        CHECK (dice.strength (Mode::New) == 50 && dice.strength (Mode::Mutate) == 30);
+
+        CHECK (proc.session().execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -12.0 }).ok);
+        const auto before = proc.session().document();
+        panel.typeBox().setSelectedId (static_cast<int> (sqn::DiceType::Bass), juce::sendNotificationSync);
+        CHECK (proc.session().document() == before);  // choosing an instrument does nothing yet
+
+        GestureCounter gestures;
+        for (auto* p : proc.hostParams())
+            p->addListener (&gestures);
+        press (&panel.newButton());
+        CHECK (finishThrow (proc));
+        for (auto* p : proc.hostParams())
+            p->removeListener (&gestures);
+        CHECK (gestures.begun > 0 && gestures.begun == gestures.ended);
+        ed.refreshNow();
+        const auto rolled = proc.session().document();
+        CHECK (! (rolled == before) && rolled.dice.present && rolled.dice.type == sqn::DiceType::Bass && rolled.dice.mode == Mode::New);
+        CHECK (rolled.setting (sqn::Setting::VoiceMode) == 1.0 && rolled.settings[master] == -12.0);
+        CHECK (proc.session().status().ok());
+        CHECK (panel.seedField().getText() == juce::String (sqn::formatDiceSeed (rolled.dice.seed)) && panel.copyButton().isEnabled());
+        ed.undo();
+        CHECK (proc.session().document() == before);
+        ed.redo();
+        CHECK (proc.session().document() == rolled);
+
+        // the full code goes to the clipboard and, typed again, gives the same patch
+        juce::String code;
+        panel.copyText = [&code] (const juce::String& t) { code = t; };
+        press (&panel.copyButton());
+        CHECK (code.startsWith ("BASS") && code.contains (panel.seedField().getText()));
+        ed.undo();
+        dice.setType (sqn::DiceType::Kick);
+        dice.setStrength (Mode::New, 10);
+        panel.seedField().setText (code, false);
+        press (&panel.newButton());
+        CHECK (finishThrow (proc));
+        CHECK (dice.type() == sqn::DiceType::Bass && dice.strength (Mode::New) == 50 && proc.session().document() == rolled);
+
+        // a wrong seed: the field is red, the message has its help page, nothing is rolled
+        ed.refreshNow();
+        panel.seedField().setText ("no!", false);
+        press (&panel.newButton());
+        CHECK (dice.seedInvalid() && ! dice.rolling() && proc.session().document() == rolled);
+        ed.refreshNow();
+        CHECK (ed.statusText().contains ("SQN-D004") && ed.statusHelpVisible());
+        CHECK (panel.seedField().findColour (juce::TextEditor::textColourId) == ui::col::error());
+        panel.seedField().setText ("", false);
+        press (&panel.newButton());
+        CHECK (finishThrow (proc));
+        CHECK (! dice.seedInvalid() && ! (proc.session().document() == rolled));
+        // a code of another dice version: a note, and it rolls with its own
+        panel.seedField().setText ("PAD9-050-7K3M-9QXD", false);
+        press (&panel.newButton());
+        ed.refreshNow();
+        CHECK (ed.statusText().contains ("SQN-D005"));
+        CHECK (finishThrow (proc));
+        CHECK (dice.type() == sqn::DiceType::Pad && proc.session().document().dice.seed == *sqn::parseDiceSeed ("7K3M-9QXD"));
+
+        // history: entry 0 is the starting sound; the master and the locks of now stay
+        CHECK (dice.historySize() == 5 && dice.historyPosition() == 4);
+        CHECK (proc.session().execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -20.0 }).ok);
+        CHECK (proc.session().execute (sqn::SetDiceLocks { { {}, { 40 } } }).ok);
+        for (int i = 0; i < 4; ++i)
+        {
+            ed.refreshNow();
+            press (&panel.previousButton());
+        }
+        CHECK (dice.historyPosition() == 0 && ! dice.canPrevious() && dice.canNext());
+        CHECK (proc.session().document().slots.size() == before.slots.size() && proc.session().document().name == before.name);
+        CHECK (proc.session().document().settings[master] == -20.0 && proc.session().document().locks.knobs == std::vector<int> { 40 });
+        ed.undo();  // one step
+        CHECK (proc.session().document().dice.present && proc.session().document().dice.type == sqn::DiceType::Bass);
+        press (&panel.nextButton());
+        CHECK (dice.historyPosition() == 1);
+        press (&panel.mutateButton());  // a new throw after going back is appended, nothing is cut off
+        CHECK (finishThrow (proc));
+        CHECK (dice.historySize() == 6 && dice.historyPosition() == 5 && proc.session().document().dice.mode == Mode::Mutate);
+        dice.setJudge ({});  // the cap needs many throws, not their sound
+        for (int i = 0; i < ui::DiceController::kMaxHistory + 3; ++i)
+        {
+            dice.roll (Mode::New);
+            CHECK (finishThrow (proc));
+        }
+        CHECK (dice.historySize() == ui::DiceController::kMaxHistory);
+        while (dice.canPrevious())
+            dice.previous();
+        CHECK (proc.session().document().name == before.name);  // the starting sound is never dropped
+
+        // project save and load keep the dice's field and the locks; the panel takes its choices from them
+        dice.next();
+        CHECK (proc.session().execute (sqn::SetDiceLocks { { { proc.session().document().slots[0].id }, {} } }).ok);
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        SqnProcessor other;
+        other.prepareToPlay (48000.0, 256);
+        other.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+        pump (30);
+        CHECK (other.session().document() == proc.session().document());
+        CHECK (other.dice().type() == proc.session().document().dice.type);
+        CHECK (other.dice().seedText() == juce::String (sqn::formatDiceSeed (proc.session().document().dice.seed)));
+    }
+
+    // ---- locks: slots, knobs, locked along, the messages when nothing can be done
+    {
+        auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "k1 * sin(tau * ph)" } });
+        d.knobs[0] = { 0.5f, 0.5f, "", 0.0f, 1.0f };
+        LibraryRig rig (&d);
+        auto& ed = *rig.ed;
+        auto& proc = rig.proc;
+        auto* osc = ed.slotList().row (1);
+        CHECK (osc->lockButton().state() == Lock::Open && osc->lockButton().getTooltip() == tr (Text::dice_lock_slot));
+        press (&osc->lockButton());
+        ed.refreshNow();
+        CHECK (proc.session().document().locks.slots == std::vector<uint32_t> { d.slots[1].id });
+        CHECK (ed.slotList().row (1)->lockButton().state() == Lock::Locked && ed.slotList().row (0)->lockButton().state() == Lock::Open);
+        ed.showTab (1);
+        ed.refreshNow();
+        auto* knob = ed.knobPanel().row (0);
+        CHECK (knob != nullptr && knob->lockButton().state() == Lock::Along);
+        CHECK (knob->lockButton().getTooltip() == tr (Text::dice_locked_along_slot, { { "n", "2" } }));
+        press (&knob->lockButton());
+        ed.refreshNow();
+        CHECK (knob->lockButton().state() == Lock::Locked && proc.session().document().locks.knobs == std::vector<int> { 0 });
+        ed.undo();  // setting a lock is a command
+        CHECK (proc.session().document().locks.knobs.empty());
+
+        press (&ed.slotList().row (1)->lockButton());
+        ed.refreshNow();
+        CHECK (proc.session().document().locks.slots.empty());
+        press (&ed.slotList().row (1)->lockButton());
+        ed.showTab (kTabDice);
+        ed.refreshNow();
+        CHECK (ed.dicePanel().countText() == tr (Text::dice_locked_count, { { "n", "1" } }));
+        press (&ed.dicePanel().newButton());
+        CHECK (finishThrow (proc));
+        const auto& now = proc.session().document();
+        const int at = now.slotIndex (d.slots[1].id);
+        CHECK (at >= 0 && now.slots[static_cast<size_t> (at)].formula == "k1 * sin(tau * ph)" && now.knobs[0] == d.knobs[0]);
+        ed.refreshNow();
+        press (&ed.dicePanel().unlockButton());
+        ed.refreshNow();
+        CHECK (proc.session().document().locks.empty() && ed.dicePanel().countText().isEmpty());
+
+        CHECK (proc.session().load (libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } })).ok);
+        const auto plain = proc.session().document();
+        const int history = proc.dice().historySize();
+        proc.dice().roll (Mode::Mutate);  // no knob: nothing to change
+        CHECK (finishThrow (proc));
+        ed.refreshNow();
+        CHECK (ed.statusText().contains ("SQN-D003") && proc.session().document() == plain && proc.dice().historySize() == history);
+    }
+
+    // ---- the thread: busy, cancelled, stale, refused, closed while rolling; a held note through a throw
+    {
+        LibraryRig rig;
+        auto& ed = *rig.ed;
+        auto& proc = rig.proc;
+        auto& dice = proc.dice();
+        const auto start = proc.session().document();
+        GateJudge gate;
+        dice.setJudge (gate.judge());
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        dice.roll (Mode::New);
+        CHECK (juce::Time::getMillisecondCounterHiRes() - t0 < 200.0 && dice.rolling());  // the message thread never waits
+        CHECK (ed.diceProgressText().isEmpty());
+        pumpUntil ([&ed] { return ed.statusText() == ed.diceProgressText() && ed.diceProgressText().isNotEmpty(); }, 5000);
+        CHECK (ed.statusText() == tr (Text::dice_rolling, { { "n", "1" } }));
+        // a second click cancels the first; only the newest counts
+        dice.setType (sqn::DiceType::Pad);
+        dice.roll (Mode::New);
+        gate.open->store (true);
+        CHECK (finishThrow (proc));
+        CHECK (proc.session().document().dice.type == sqn::DiceType::Pad && dice.historySize() == 2);
+        pumpUntil ([&ed] { return ed.diceProgressText().isEmpty(); }, 3000);
+        ed.refreshNow();
+        CHECK (ed.diceProgressText().isEmpty());
+        // the real safety net again: it set the level of the throw
+        dice.setJudge (ui::makeDiceJudge());
+        dice.setType (sqn::DiceType::Kick);
+        CHECK (dice.enterSeed ("7K3M-9QXD"));  // a fixed throw: its level is known not to be 0 dB
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        CHECK (proc.session().status().ok() && proc.session().document().setting (sqn::Setting::PatchGainDb) != 0.0);
+        dice.setJudge ({});
+
+        // the person's own change makes a running throw stale
+        gate.open->store (false);
+        dice.roll (Mode::New);
+        CHECK (proc.session().execute (sqn::SetPatchName { "mine" }).ok);
+        const auto mine = proc.session().document();
+        gate.open->store (true);
+        CHECK (finishThrow (proc));
+        CHECK (proc.session().document() == mine && dice.historySize() == 3);
+        dice.setJudge (gate.judge());
+        // host automation does not
+        gate.open->store (false);
+        dice.roll (Mode::New);
+        CHECK (proc.setHostParamNorm ("m1", 0.2f));
+        proc.pollHostParams();
+        gate.open->store (true);
+        CHECK (finishThrow (proc));
+        CHECK (dice.historySize() == 4);
+
+        // every candidate refused: nothing changes, one message with the reason
+        const auto kept = proc.session().document();
+        dice.setJudge ([] (sqn::Document&, const sqn::DiceRequest&, const std::function<bool()>&) { return sqn::DiceReject::Silent; });
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        ed.refreshNow();
+        CHECK (ed.statusText().contains ("SQN-D001") && proc.session().document() == kept && dice.historySize() == 4);
+        dice.setJudge ({});
+
+        // a held note: the throw restarts it with the new sound, nothing breaks
+        juce::AudioBuffer<float> b (2, 256);
+        {
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 48, 0.9f), 0);
+            proc.processBlock (b, midi);
+        }
+        for (int i = 0; i < 20; ++i)
+            rig.block (b);
+        dice.setType (sqn::DiceType::Pad);
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        float loudest = 0.0f, later = 0.0f;
+        for (int i = 0; i < 200; ++i)
+        {
+            const float m = rig.block (b);
+            loudest = juce::jmax (loudest, m);
+            if (i > 100)
+                later = juce::jmax (later, m);
+        }
+        CHECK (std::isfinite (loudest) && loudest < 1.01f && later > 1.0e-3f);
+    }
+    for (int i = 0; i < 5; ++i)  // closing the plugin during a throw: the destructor cancels and joins
+    {
+        GateJudge gate;
+        {
+            LibraryRig rig;
+            rig.proc.dice().setJudge (gate.judge());
+            rig.proc.dice().roll (Mode::New);
+            if (i % 2 == 0)
+                pumpUntil ([&gate] { return gate.calls->load() > 0; }, 5000);
+        }
+        CHECK (! gate.open->load());
+    }
+
+    // ---- the origin and the heart: a throw never belongs to the preset loaded before; the heart saves through the library
+    {
+        ui::UserSettings::folder().getChildFile ("Presets").deleteRecursively();
+        DiceTrash trash;
+        LibraryRig rig;
+        auto& ed = *rig.ed;
+        auto& proc = rig.proc;
+        auto& dice = proc.dice();
+        proc.presetService().setTrash (trash);
+        ed.showTab (kTabDice);
+        ed.refreshNow();
+        auto& keep = ed.dicePanel().keepButton();
+        const auto saveDone = [&dice] { return ! dice.keeping(); };
+
+        dice.setType (sqn::DiceType::Arp);
+        CHECK (dice.enterSeed ("7K3M-9QXD"));
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        ed.refreshNow();
+        CHECK (keep.isEnabled() && keep.getButtonText() == tr (Text::dice_keep) && ! proc.presets().canSave());
+        keep.onClick();  // at once: the save itself runs on the preset thread
+        CHECK (dice.keeping() && ! dice.canKeep());
+        pumpUntil (saveDone, 10000);
+        ed.refreshNow();
+        CHECK (keep.getButtonText() == tr (Text::dice_kept) && presetFiles() == 1);
+        CHECK (proc.presets().canSave() && juce::String::fromUTF8 (proc.session().document().name.c_str()).contains ("7K3M-9QXD"));
+        const auto list = proc.presetService().list();
+        const auto* entry = list->find (proc.presets().key());
+        CHECK (entry != nullptr && list->favourites.count (entry->key) == 1 && entry->doc.meta.tags.size() >= 1 && entry->doc.meta.tags.front() == "arp");
+        press (&keep);
+        CHECK (! dice.keeping() && presetFiles() == 1);  // a second click does nothing
+
+        // the preset browser shows the kept throw, also with only the favourites
+        ed.openPresets();
+        auto* browser = ed.presetBrowser();
+        CHECK (browser != nullptr);
+        if (browser != nullptr)
+        {
+            const auto name = juce::String::fromUTF8 (entry->name.c_str());
+            pumpUntil ([&] { return browser->findRow (name) >= 0; }, 5000);
+            press (&browser->favouritesButton());
+            pump (30);
+            CHECK (browser->findRow (name) >= 0 && browser->shownList()->favourites.count (entry->key) == 1);
+            press (&browser->favouritesButton());
+            pump (30);
+            ed.closePresets();
+        }
+
+        // a loaded user preset, then a throw: "Save" has nothing to write over; one undo step brings the origin back
+        const auto own = *entry;
+        dice.setType (sqn::DiceType::Kick);
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        CHECK (proc.presets().load (own).ok && proc.presets().canSave());
+        CHECK (proc.session().execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -12.0 }).ok);
+        const auto loaded = proc.session().document();
+        const int depth = proc.session().undoDepth();
+        GestureCounter gestures;
+        for (auto* param : proc.getParameters())
+            param->addListener (&gestures);
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        for (auto* param : proc.getParameters())
+            param->removeListener (&gestures);
+        CHECK (! proc.presets().canSave() && proc.presets().key().empty());
+        CHECK (proc.session().undoDepth() == depth + 1 && gestures.begun == gestures.ended && gestures.begun > 0);
+        CHECK (juce::exactlyEqual (proc.session().document().settings[master], -12.0));
+        proc.undo();
+        CHECK (proc.presets().canSave() && proc.session().document() == loaded);
+        dice.roll (Mode::Mutate);
+        CHECK (finishThrow (proc));
+        CHECK (! proc.presets().canSave());
+        CHECK (proc.presets().load (own).ok && proc.presets().canSave());
+        CHECK (dice.canPrevious());
+        dice.previous();  // a history entry clears the origin too
+        CHECK (! proc.presets().canSave() && juce::exactlyEqual (proc.session().document().settings[master], -12.0));
+
+        // a folder that cannot take the file: the message with its ID, the button stays "keep"
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        const auto folder = ui::UserSettings::folder().getChildFile ("Presets");
+        CHECK (folder.deleteRecursively() && folder.replaceWithText ("not a folder"));
+        press (&keep);
+        pumpUntil (saveDone, 10000);
+        ed.refreshNow();
+        CHECK (ed.statusText().contains ("SQN-R") && keep.getButtonText() == tr (Text::dice_keep) && ! proc.presets().canSave());
+        CHECK (folder.deleteFile());
+
+        press (&ed.dicePanel().helpButton());
+        CHECK (ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == (ui::lang() == sqn::Lang::De ? "guide/wuerfel.md" : "guide/dice.md"));
+        CHECK (ed.helpPanel() != nullptr && ed.helpPanel()->warningCount() == 0);
+        ed.closeHelp();
+    }
+
+    // ---- closing while the heart saves: the file is written all the same, nothing is touched afterwards
+    {
+        ui::UserSettings::folder().getChildFile ("Presets").deleteRecursively();
+        {
+            LibraryRig rig;
+            auto& dice = rig.proc.dice();
+            dice.roll (Mode::New);
+            CHECK (finishThrow (rig.proc));
+            dice.keep();
+        }
+        pump (100);
+        CHECK (presetFiles() == 1);
+        ui::UserSettings::folder().getChildFile ("Presets").deleteRecursively();
+    }
+
+    // ---- the simple view's line with its five locks; both views in every theme at both sizes
+    {
+        const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" }, { sqn::Role::Shaper, "tanh(x)" } });
+        LibraryRig rig (&d);
+        auto& ed = *rig.ed;
+        auto& proc = rig.proc;
+        ed.setView (SqnEditor::View::Simple);
+        ed.refreshNow();
+        CHECK (ed.simpleView() != nullptr);
+        auto& panel = ed.simpleView()->dice();
+        CHECK (panel.isVisible() && panel.partButton (ui::DicePart::Volume).isEnabled() && panel.partButton (ui::DicePart::Tone).isEnabled());
+        CHECK (! panel.partButton (ui::DicePart::Pitch).isEnabled() && ! panel.partButton (ui::DicePart::Filter).isEnabled());
+        press (&panel.partButton (ui::DicePart::Tone));
+        ed.refreshNow();
+        CHECK (proc.session().document().locks.slots == (std::vector<uint32_t> { d.slots[1].id, d.slots[2].id }));
+        CHECK (panel.partButton (ui::DicePart::Tone).getToggleState() && panel.countText() == tr (Text::dice_locked_count, { { "n", "2" } }));
+        press (&panel.partButton (ui::DicePart::Tone));
+        ed.refreshNow();
+        CHECK (proc.session().document().locks.empty() && ! panel.partButton (ui::DicePart::Tone).getToggleState());
+        press (&panel.partButton (ui::DicePart::Volume));
+        press (&panel.newButton());
+        CHECK (finishThrow (proc));
+        ed.refreshNow();
+        CHECK (proc.session().document().dice.present && proc.session().status().ok());
+
+        ed.setView (SqnEditor::View::Expert);
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+        {
+            ui::UserSettings::set ("theme", theme);
+            LibraryRig themed (&d);
+            auto& ed = *themed.ed;
+            auto& proc = themed.proc;
+                for (const auto [w, h] : { std::pair { 960, 600 }, std::pair { 800, 500 } })
+                    for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+                    {
+                        ed.setView (view);
+                        ed.setSize (w, h);
+                        if (view == SqnEditor::View::Expert)
+                            ed.showTab (kTabDice);
+                        ed.refreshNow();
+                        pump (30);
+                        auto& p = view == SqnEditor::View::Expert ? ed.dicePanel() : ed.simpleView()->dice();
+                        const auto where = juce::String ("dice ") + theme + " " + juce::String (w) + (view == SqnEditor::View::Expert ? " expert" : " simple");
+                        juce::StringArray problems;
+                        checkLayout (p, problems, where);
+                        collectSmallTargets (p, problems, where);
+                        reportProblems (problems, where);
+                        CHECK (p.newButton().getWidth() > 40 && p.mutateButton().getWidth() > 40 && p.strengthSlider (Mode::New).getWidth() >= 50);
+                        checkAllColoursFromTheme (p, "dice");
+                        shot (ed, (std::string ("dice-") + theme + "-" + std::to_string (w) + (view == SqnEditor::View::Expert ? "-expert" : "-simple")).c_str());
+                    }
+        }
+        ui::UserSettings::set ("theme", "neon-cyber");
+        ui::UserSettings::set ("view", "expert");
+    }
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -8417,6 +8925,14 @@ int main (int argc, char** argv)
     {
         ui::UserSettings::set ("theme", "neon-cyber");
         gapTests (root);
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (std::getenv ("SQN_UI_ONLY_DICE") != nullptr)  // developer shortcut: just the dice
+    {
+        ui::UserSettings::set ("theme", "neon-cyber");
+        shotDir = shotBase;
+        diceTests();
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }
@@ -8461,6 +8977,7 @@ int main (int argc, char** argv)
     liveDisplaysWakeUpTests();
     canvasFlowTests();
     libraryTests();
+    diceTests();
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
     devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)

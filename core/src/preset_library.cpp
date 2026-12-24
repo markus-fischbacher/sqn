@@ -1,0 +1,343 @@
+#include "sqn/preset_library.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <iterator>
+#include <system_error>
+
+#include "sqn/json.h"
+#include "sqn/ui_logic.h"
+
+namespace sqn {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// ---------------------------------------------------------------- text
+
+// Next code point of valid-or-not UTF-8; an invalid byte counts as itself.
+uint32_t nextCodepoint(std::string_view s, size_t& i) {
+    const auto c = static_cast<unsigned char>(s[i++]);
+    const int n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+    if (n == 0) return c;
+    uint32_t cp = c & (0x3Fu >> n);
+    for (int k = 0; k < n && i < s.size() && (static_cast<unsigned char>(s[i]) & 0xC0) == 0x80; ++k)
+        cp = (cp << 6) | (static_cast<unsigned char>(s[i++]) & 0x3Fu);
+    return cp;
+}
+
+void appendUtf8(std::string& out, uint32_t cp) {
+    if (cp < 0x80) out += static_cast<char>(cp);
+    else if (cp < 0x800) { out += static_cast<char>(0xC0 | (cp >> 6)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
+    else if (cp < 0x10000) { out += static_cast<char>(0xE0 | (cp >> 12)); out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
+    else { out += static_cast<char>(0xF0 | (cp >> 18)); out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F)); out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
+}
+
+// The precomposed Latin letters U+00C0..U+017F: base letter and mark (' ' = no decomposition). The marks: ` grave, ' acute,
+// ^ circumflex, ~ tilde, - macron, u breve, . dot above, : diaeresis, o ring, " double acute, v caron, , cedilla, ; ogonek.
+constexpr char kBase[] =
+    "AAAAAA CEEEEIIII NOOOOO  UUUUY  aaaaaa ceeeeiiii nooooo  uuuuy y"
+    "AaAaAaCcCcCcCcDd  EeEeEeEeEeGgGgGgGgHh  IiIiIiIiI   JjKk LlLlLl "
+    "   NnNnNn   OoOoOo  RrRrRrSsSsSsSsTtTt  UuUuUuUuUuUuWwYyYZzZzZz ";
+constexpr char kMark[] =
+    "`'^~:o ,`'^:`'^: ~`'^~:  `'^:'  `'^~:o ,`'^:`'^: ~`'^~:  `'^:' :"
+    "--uu;;''^^..vvvv  --uu..;;vv^^uu..,,^^  ~~--uu;;.   ^^,, '',,vv "
+    "   '',,vv   --uu\"\"  '',,vv''^^,,vv,,vv  ~~--uuoo\"\";;^^^^:''..vv ";
+static_assert(sizeof(kBase) == 193 && sizeof(kMark) == 193);
+
+uint32_t combiningMark(char m) {
+    switch (m) {
+        case '`': return 0x300; case '\'': return 0x301; case '^': return 0x302; case '~': return 0x303; case '-': return 0x304;
+        case 'u': return 0x306; case '.': return 0x307; case ':': return 0x308; case 'o': return 0x30A; case '"': return 0x30B;
+        case 'v': return 0x30C; case ',': return 0x327; case ';': return 0x328; default: return 0;
+    }
+}
+
+bool isControl(uint32_t cp) { return cp < 0x20 || (cp >= 0x7F && cp <= 0x9F); }
+
+std::string withoutControls(const std::string& s, bool keepLines = false) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        const size_t start = i;
+        const uint32_t cp = nextCodepoint(s, i);
+        if (!isControl(cp) || (keepLines && (cp == '\n' || cp == '\t'))) out.append(s, start, i - start);
+    }
+    return out;
+}
+
+void clean(Document& d) {
+    d.name = withoutControls(d.name);
+    d.meta.author = withoutControls(d.meta.author);
+    d.meta.licence = withoutControls(d.meta.licence);
+    d.meta.description = withoutControls(d.meta.description, true);
+    for (std::string& t : d.meta.tags) t = withoutControls(t);
+}
+
+void finish(PresetEntry& e) {
+    e.category = categoryOf(e.doc.meta.tags);
+    std::string s = e.name + "\n" + e.doc.meta.author + "\n" + e.doc.meta.description;
+    for (const std::string& t : e.doc.meta.tags) {
+        s += "\n" + t;
+        const int i = tagIndex(t);
+        if (i >= 0) s += std::string("\n") + kTags[static_cast<size_t>(i)].de + "\n" + kTags[static_cast<size_t>(i)].en;
+    }
+    e.searchText = foldName(s, true);
+}
+
+const std::vector<PresetEntry>& factoryEntries() {
+    static const std::vector<PresetEntry> list = [] {
+        std::vector<PresetEntry> out;
+        for (const BuiltinPreset& p : builtinPresets()) {
+            if (std::string_view(p.id) == "init") continue;  // V5: reachable by "initialise", not a list entry
+            PresetEntry e;
+            e.key = kFactoryKeyPrefix + std::string(p.id);
+            e.factory = true;
+            e.doc = p.doc;
+            e.name = p.doc.name;
+            finish(e);
+            out.push_back(std::move(e));
+        }
+        return out;
+    }();
+    return list;
+}
+
+// ---------------------------------------------------------------- files
+
+bool isPresetFileName(const std::string& name) {
+    const std::string_view ext = kPatchFileExtension;
+    return name.size() > ext.size() && name.front() != '_' && name.front() != '.' && foldName(name.substr(name.size() - ext.size())) == ext;
+}
+
+// The names of the preset files directly in the folder, sorted. Links to folders are not followed, only regular files count.
+std::vector<std::string> presetFileNames(const fs::path& folder, std::error_code& ec) {
+    std::vector<std::string> names;
+    fs::directory_iterator it(folder, ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        std::error_code type;
+        if (!it->is_regular_file(type)) continue;
+        std::string name = utf8FromPath(it->path().filename());
+        if (isPresetFileName(name)) names.push_back(std::move(name));
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+}  // namespace
+
+std::string foldName(std::string_view s, bool dropMarks) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        uint32_t cp = nextCodepoint(s, i);
+        uint32_t mark = 0;
+        if (cp >= 0xC0 && cp <= 0x17F && kBase[cp - 0xC0] != ' ') {
+            mark = combiningMark(kMark[cp - 0xC0]);
+            cp = static_cast<unsigned char>(kBase[cp - 0xC0]);
+        }
+        if (cp >= 'A' && cp <= 'Z') cp += 32;
+        else if ((cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) || (cp >= 0x391 && cp <= 0x3AB) || (cp >= 0x410 && cp <= 0x42F)) cp += 32;
+        else if (cp == 0x110 || cp == 0x126 || cp == 0x141 || cp == 0x152) cp += 1;
+        const bool combining = cp >= 0x300 && cp <= 0x36F;
+        if (!(combining && dropMarks)) appendUtf8(out, cp);
+        if (mark != 0 && !dropMarks) appendUtf8(out, mark);
+    }
+    return out;
+}
+
+uint64_t presetHash(std::string_view bytes) {  // FNV-1a
+    uint64_t h = 14695981039346656037ull;
+    for (const char c : bytes) h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+    return h;
+}
+
+fs::path pathFromUtf8(std::string_view s) { return fs::path(std::u8string(s.begin(), s.end())); }
+std::string utf8FromPath(const fs::path& p) {
+    const std::u8string u = p.u8string();
+    return std::string(u.begin(), u.end());
+}
+
+std::optional<std::string> readFileLimited(const fs::path& p, size_t limit) {
+    std::error_code ec;
+    if (!fs::is_regular_file(p, ec)) return std::nullopt;  // never a pipe or a device behind a link
+#if defined(_WIN32)
+    FILE* f = _wfopen(p.c_str(), L"rb");
+#else
+    FILE* f = std::fopen(p.c_str(), "rb");
+#endif
+    if (f == nullptr) return std::nullopt;
+    std::string out;
+    char buffer[65536];
+    while (out.size() <= limit) {
+        const size_t n = std::fread(buffer, 1, std::min(sizeof(buffer), limit + 1 - out.size()), f);
+        out.append(buffer, n);
+        if (n == 0) break;
+    }
+    const bool failed = std::ferror(f) != 0;
+    std::fclose(f);
+    if (failed) return std::nullopt;
+    return out;
+}
+
+std::optional<std::vector<std::string>> parseFavourites(std::string_view bytes) {
+    json::Value root;
+    Diagnostic err;
+    if (bytes.size() > kMaxPatchFileBytes || !json::parse(bytes, root, err) || root.type != json::Value::Type::Object) return std::nullopt;
+    const json::Value* version = root.find("version");
+    const json::Value* list = root.find("favourites");
+    if (!version || version->type != json::Value::Type::Number || version->asDouble() != 1.0 || !list || list->type != json::Value::Type::Array)
+        return std::nullopt;
+    std::vector<std::string> keys;
+    for (const json::Value& v : list->items) {
+        if (v.type != json::Value::Type::String) return std::nullopt;
+        keys.push_back(v.text);
+    }
+    return keys;
+}
+
+std::string serializeFavourites(const std::vector<std::string>& keys) {
+    std::string out = "{\n  \"version\": 1,\n  \"favourites\": [";
+    for (size_t i = 0; i < keys.size(); ++i) {
+        out += i == 0 ? "\n    " : ",\n    ";
+        json::writeString(out, keys[i]);
+    }
+    out += keys.empty() ? "]\n}\n" : "\n  ]\n}\n";
+    return out;
+}
+
+const PresetEntry* PresetList::find(std::string_view key) const {
+    for (const PresetEntry& e : entries)
+        if (e.key == key) return &e;
+    return nullptr;
+}
+
+std::shared_ptr<const PresetList> scanPresets(const fs::path& userDir) {
+    auto list = std::make_shared<PresetList>();
+    list->entries = factoryEntries();
+    if (!userDir.empty()) {
+        const fs::path folder = userDir / kPresetsFolderName;
+        std::error_code ec;
+        if (fs::exists(folder, ec) || ec) {
+            std::vector<std::string> names;
+            if (!ec) names = presetFileNames(folder, ec);
+            if (ec) list->folderProblem = makeDiagnostic(ErrorId::RFolderUnavailable, 0, 0, {kPresetsFolderName});
+            list->userFiles = names.size();
+            if (names.size() > kMaxUserPresets) {
+                list->limitNote = makeDiagnostic(ErrorId::RTooManyFiles, 0, 0, {std::to_string(names.size())});
+                names.resize(kMaxUserPresets);
+            }
+            for (const std::string& name : names) {
+                const std::optional<std::string> bytes = readFileLimited(folder / pathFromUtf8(name));
+                if (!bytes) {
+                    list->unreadable.push_back({withoutControls(name), makeDiagnostic(ErrorId::RFolderUnavailable, 0, 0, {withoutControls(name)})});
+                    continue;
+                }
+                ParseResult pr = parsePatch(*bytes);
+                if (!pr.ok) {
+                    list->unreadable.push_back({withoutControls(name), pr.errors.empty() ? Diagnostic{} : pr.errors.front()});
+                    continue;
+                }
+                PresetEntry e;
+                e.key = kUserKeyPrefix + name;
+                e.fileName = name;
+                e.fileHash = presetHash(*bytes);
+                e.doc = std::move(pr.doc);
+                clean(e.doc);
+                if (e.doc.name.empty()) e.doc.name = withoutControls(name.substr(0, name.size() - std::string_view(kPatchFileExtension).size()));
+                e.name = e.doc.name;
+                finish(e);
+                list->entries.push_back(std::move(e));
+            }
+        }
+        const fs::path fav = userDir / kFavouritesFileName;
+        if (fs::exists(fav, ec)) {
+            const auto bytes = readFileLimited(fav);
+            const auto keys = bytes ? parseFavourites(*bytes) : std::nullopt;
+            if (keys) list->favourites.insert(keys->begin(), keys->end());
+            else list->favouritesProblem = makeDiagnostic(ErrorId::RFavouritesUnreadable, 0, 0, {kFavouritesFileName});
+        }
+    }
+    struct SortKey { int category; std::string name; };
+    std::vector<std::pair<SortKey, size_t>> order;
+    for (size_t i = 0; i < list->entries.size(); ++i) {
+        const PresetEntry& e = list->entries[i];
+        order.push_back({{e.category < 0 ? kCategoryCount : e.category, foldName(e.name, true)}, i});
+    }
+    std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) {
+        return a.first.category != b.first.category ? a.first.category < b.first.category : a.first.name < b.first.name;
+    });
+    std::vector<PresetEntry> sorted;
+    sorted.reserve(order.size());
+    for (const auto& o : order) sorted.push_back(std::move(list->entries[o.second]));
+    list->entries = std::move(sorted);
+    return list;
+}
+
+std::string presetFolderSignature(const fs::path& userDir) {
+    std::string out;
+    auto add = [&out](const fs::path& p, const std::string& name) {
+        std::error_code ec;
+        const auto size = fs::file_size(p, ec);
+        const auto time = fs::last_write_time(p, ec);
+        out += name + "|" + (ec ? std::string("?") : std::to_string(size) + "|" + std::to_string(static_cast<long long>(time.time_since_epoch().count()))) + "\n";
+    };
+    std::error_code ec;
+    const fs::path folder = userDir / kPresetsFolderName;
+    for (const std::string& name : presetFileNames(folder, ec)) add(folder / pathFromUtf8(name), name);
+    if (fs::exists(userDir / kFavouritesFileName, ec)) add(userDir / kFavouritesFileName, kFavouritesFileName);
+    return out;
+}
+
+std::vector<const PresetEntry*> filterPresets(const PresetList& list, const PresetFilter& f) {
+    std::vector<std::string> words;
+    const std::string search = foldName(f.search, true);
+    for (size_t i = 0; i < search.size();) {
+        const size_t start = search.find_first_not_of(" \t\n", i);
+        if (start == std::string::npos) break;
+        i = std::min(search.find_first_of(" \t\n", start), search.size());
+        words.push_back(search.substr(start, i - start));
+    }
+    std::vector<const PresetEntry*> out;
+    for (const PresetEntry& e : list.entries) {
+        if (f.origin != PresetOrigin::All && e.factory != (f.origin == PresetOrigin::Factory)) continue;
+        if (f.category >= 0 && e.category != f.category) continue;
+        if (f.favouritesOnly && list.favourites.count(e.key) == 0) continue;
+        const auto has = [&e](const std::string& t) { return std::find(e.doc.meta.tags.begin(), e.doc.meta.tags.end(), t) != e.doc.meta.tags.end(); };
+        if (!std::all_of(f.tags.begin(), f.tags.end(), has)) continue;
+        if (!std::all_of(words.begin(), words.end(), [&e](const std::string& w) { return e.searchText.find(w) != std::string::npos; })) continue;
+        out.push_back(&e);
+    }
+    return out;
+}
+
+const PresetEntry* presetNeighbour(const std::vector<const PresetEntry*>& filtered, std::string_view currentKey, int step) {
+    if (filtered.empty()) return nullptr;
+    const int n = static_cast<int>(filtered.size());
+    for (int i = 0; i < n; ++i)
+        if (filtered[static_cast<size_t>(i)]->key == currentKey) return filtered[static_cast<size_t>(((i + step) % n + n) % n)];
+    return filtered.front();
+}
+
+const std::vector<const char*>& programPresetIds() {
+    static const std::vector<const char*> ids = {"kick", "bass", "arp", "pad"};  // append only: the numbers are for ever
+    return ids;
+}
+
+int programOfPreset(std::string_view key) {
+    const auto& ids = programPresetIds();
+    for (size_t i = 0; i < ids.size(); ++i)
+        if (key == kFactoryKeyPrefix + std::string(ids[i])) return static_cast<int>(i) + 1;
+    return 0;
+}
+
+const PresetEntry* programPreset(int program) {
+    if (program < 1 || program > static_cast<int>(programPresetIds().size())) return nullptr;
+    const std::string key = kFactoryKeyPrefix + std::string(programPresetIds()[static_cast<size_t>(program - 1)]);
+    for (const PresetEntry& e : factoryEntries())
+        if (e.key == key) return &e;
+    return nullptr;
+}
+
+}  // namespace sqn

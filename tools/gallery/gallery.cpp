@@ -15,6 +15,7 @@
 // test does (SQN_COVERS): a row is "auto ok" only if all its pictures match their accepted reference; a picture without an accepted
 // reference leaves its group "not run" (first judgement pending), never ok.
 // Test code: it never ships. Colours below are for the diff pictures only.
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -43,6 +44,11 @@ constexpr double kMaxFraction = 0.0002;
 constexpr long long kMinPixels = 12;
 
 void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+template <typename Cond> void pumpUntil (Cond cond, int maxMs)
+{
+    for (int waited = 0; ! cond() && waited < maxMs; waited += 20)
+        pump (20);
+}
 
 // ---- the pictures
 enum class Scene
@@ -64,13 +70,19 @@ enum class Scene
     Library,                              // the library over the slot column (a patch with an Amp slot chosen)
     LibraryUpdate,                        // a slot whose block has a newer version in the person's folder
     LibraryQuestion,                      // "switch every call to the new version?"
+    Dice,                                 // the dice tab after a throw, with a locked slot
+    DiceKnobs,                            // the knob tab: a locked knob and one locked along
+    Presets,                              // the preset browser with an own preset, a favourite and a file that cannot be read
+    PresetSaveAs,                         // its "save as" form
+    PresetQuestion,                       // the question before another preset is overwritten
     // The simple view (all scenes above show the expert view).
     Simple,                               // the Pad preset with its three macros
     SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
     SimplePlaying,                        // a note is held
     SimpleError,                          // a formula with a typo: the status line and the way to the expert view
     SimpleApp,                            // the standalone app with keyboard
-    SimplePicker                          // the start choice over the simple view
+    SimplePicker,                         // the start choice over the simple view
+    SimpleDice                            // the dice line after a throw, with the volume locked
 };
 
 bool isSimple (Scene s) { return s >= Scene::Simple; }
@@ -118,6 +130,12 @@ const char* sceneName (Scene s)
         case Scene::Library: return "bibliothek";
         case Scene::LibraryUpdate: return "bibliothek-neue-version";
         case Scene::LibraryQuestion: return "bibliothek-frage";
+        case Scene::Dice: return "wuerfel";
+        case Scene::DiceKnobs: return "wuerfel-regler";
+        case Scene::SimpleDice: return "einfach-wuerfel";
+        case Scene::Presets: return "presets";
+        case Scene::PresetSaveAs: return "presets-speichern-unter";
+        case Scene::PresetQuestion: return "presets-frage";
     }
     return "?";
 }
@@ -552,6 +570,45 @@ Rendered renderSpec (const Spec& s)
             if (ed.appBar() == nullptr || ed.appKeyboard() == nullptr)
                 return r;
             break;
+        case Scene::Dice:
+        case Scene::DiceKnobs:
+        case Scene::SimpleDice:
+        {
+            // One kick with a fixed seed, through the real safety net; then a lock as the person would set it.
+            auto& dice = proc.dice();
+            dice.setType (sqn::DiceType::Kick);
+            dice.enterSeed ("7K3M-9QXD");
+            dice.roll (sqn::DiceMode::New);
+            for (int i = 0; i < 2000 && dice.rolling(); ++i)
+            {
+                pump (10);
+                dice.poll();
+            }
+            const auto& d = session.document();
+            if (dice.rolling() || ! d.dice.present || d.slots.empty())
+                return r;
+            const auto amp = std::find_if (d.slots.begin(), d.slots.end(), [] (const sqn::SlotDoc& x) { return x.role == sqn::Role::Amp; });
+            if (amp == d.slots.end())
+                return r;
+            dice.setSlotsLocked ({ amp->id }, true);
+            if (s.scene == Scene::DiceKnobs)
+            {
+                const auto set = sqn::effectiveDiceLocks (session.document());
+                for (int k = 0; k < sqn::kNumKnobs; ++k)  // the first knob the locked slot does not hold already
+                    if (! set.knobs[static_cast<size_t> (k)] && ! (session.document().knobs[static_cast<size_t> (k)] == sqn::ParamDoc {}))
+                    {
+                        dice.setKnobLocked (k, true);
+                        break;
+                    }
+            }
+            ed.refreshNow();
+            if (s.scene == Scene::Dice)
+                ed.showTab (kTabDice);
+            else if (s.scene == Scene::DiceKnobs)
+                ed.showTab (1);
+            ed.refreshNow();
+            break;
+        }
         case Scene::Library:
         case Scene::LibraryUpdate:
         case Scene::LibraryQuestion:
@@ -592,6 +649,40 @@ Rendered renderSpec (const Spec& s)
             }
             ed.closeLibrary();
             ed.slotViewport().setViewPosition (0, ed.slotList().row (1)->getY());
+            break;
+        }
+        case Scene::Presets:
+        case Scene::PresetSaveAs:
+        case Scene::PresetQuestion:
+        {
+            const auto folder = ui::UserSettings::folder().getChildFile (sqn::kPresetsFolderName);
+            folder.createDirectory();
+            auto own = presetDoc ("bass");
+            own.name = "Mein Bass";
+            folder.getChildFile ("Mein Bass.sqnpatch").replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (own).c_str()), false, false, "\n");
+            folder.getChildFile ("kaputt.sqnpatch").replaceWithText ("{");
+            ui::UserSettings::folder().getChildFile (sqn::kFavouritesFileName).replaceWithText ("{\"version\": 1, \"favourites\": [\"user:Mein Bass.sqnpatch\"]}");
+            loadDoc (presetDoc ("pad"));
+            ed.showTab (0);
+            ed.openPresets();
+            auto* browser = ed.presetBrowser();
+            if (browser == nullptr)
+                return r;
+            pumpUntil ([&] { return browser->findRow ("Mein Bass") >= 0; }, 5000);
+            if (browser->findRow ("Mein Bass") < 0)
+                return r;
+            browser->activate (browser->findRow ("Mein Bass"));
+            if (s.scene == Scene::PresetSaveAs)
+                browser->saveAs();
+            else if (s.scene == Scene::PresetQuestion)
+            {
+                browser->saveAs();
+                browser->sheet().nameField().setText ("Mein Bass", false);
+                browser->sheet().answerButton (0).onClick();
+                pumpUntil ([&] { return ! browser->sheet().isForm(); }, 5000);
+                if (browser->sheet().isForm())
+                    return r;
+            }
             break;
         }
         case Scene::Help:
@@ -854,6 +945,21 @@ void runMatrix()
               { mk (Scene::Library, "neon-cyber", 2, 960, 600), mk (Scene::Library, "neon-cyber", 2, 800, 500), mk (Scene::Library, "industrial", 2, 960, 600, 100, 1, true),
                 mk (Scene::Library, "oszilloskop", 2, 960, 600, 100, 1, true), mk (Scene::LibraryUpdate, "neon-cyber", 2, 960, 600), mk (Scene::LibraryQuestion, "neon-cyber", 2, 960, 600, 100, 1, true) });
     galleryBlockFile().deleteFile();
+
+    // 8c. the dice (Phase 3, package 8)
+    SQN_COVERS_END ();
+    runGroup ("dice", "Würfel", "Tab „Würfel“ nach einem Wurf (Amp-Slot gesperrt), die Schlösser am Regler und die zwei Zeilen der Einfach-Ansicht. Mit dem Herz „Merken“. Aussehen zur Abnahme.", {},
+              { mk (Scene::Dice, "neon-cyber", 2, 960, 600), mk (Scene::Dice, "neon-cyber", 2, 800, 500), mk (Scene::Dice, "industrial", 2, 960, 600, 100, 1, true),
+                mk (Scene::Dice, "oszilloskop", 2, 960, 600, 100, 1, true), mk (Scene::DiceKnobs, "neon-cyber", 2, 960, 600, 100, 1, true),
+                mk (Scene::SimpleDice, "neon-cyber", 2, 960, 600), mk (Scene::SimpleDice, "neon-cyber", 2, 800, 500), mk (Scene::SimpleDice, "industrial", 2, 800, 500, 100, 1, true) });
+
+    // 8c. the preset browser (Phase 3, package 9)
+    SQN_COVERS_END ();
+    runGroup ("presets", "Preset-Liste und ihre Dialoge", "Der Name oben öffnet die Liste: Suche, Filter, eigene Presets mit Raute, Favoriten mit Herz, unten „Nicht lesbar“. Dazu „Speichern unter“ und die Frage vor dem Überschreiben. Aussehen zur Abnahme.", {},
+              { mk (Scene::Presets, "neon-cyber", 2, 960, 600), mk (Scene::Presets, "neon-cyber", 2, 800, 500), mk (Scene::Presets, "industrial", 2, 960, 600, 100, 1, true),
+                mk (Scene::Presets, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::PresetSaveAs, "neon-cyber", 2, 800, 500), mk (Scene::PresetQuestion, "neon-cyber", 2, 960, 600, 100, 1, true) });
+    ui::UserSettings::folder().getChildFile (sqn::kPresetsFolderName).deleteRecursively();
+    ui::UserSettings::folder().getChildFile (sqn::kFavouritesFileName).deleteFile();
 
     // 10. the simple view
     SQN_COVERS_END ();

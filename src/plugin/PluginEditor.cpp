@@ -140,7 +140,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
       knobs (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
       morph (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
       effects (p, [this] (const sqn::CommandResult& r) { showMessage (r); }),
-      canvas (p, [this] (const sqn::CommandResult& r) { showMessage (r); })
+      canvas (p, [this] (const sqn::CommandResult& r) { showMessage (r); }),
+      dicePanel_ (p, ui::DicePanel::Layout::Column, [this] { openDiceHelp(); })
 {
     learn.onChange = [this] { learnChanged(); };
     proc.reloadBlocks (false);  // the user's blocks: update hints and typed calls know them before the library is opened
@@ -164,7 +165,9 @@ SqnEditor::SqnEditor (SqnProcessor& p)
         appKeys->setVisible (keyboardVisible);
     }
 
-    presetButton.onClick = [this] { presetMenu(); };
+    presetButton.onClick = [this] { openPresets(); };
+    previousPreset.onClick = [this] { stepPreset (-1); };
+    nextPreset.onClick = [this] { stepPreset (1); };
     undoButton.onClick = [this] { undo(); };
     redoButton.onClick = [this] { redo(); };
     referenceButton.onClick = [this] { referenceMenu(); };
@@ -194,6 +197,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     tabs.addTab (ui::tr (ui::Text::tab_functions), ui::col::bg(), &functions, false);
     tabs.addTab (ui::tr (ui::Text::tab_effects), ui::col::bg(), &effectsView, false);  // appended: the indices of the other tabs stay
     tabs.addTab (ui::tr (ui::Text::tab_canvas), ui::col::bg(), &canvas, false);
+    tabs.addTab (ui::tr (ui::Text::tab_dice), ui::col::bg(), &diceView, false);
+    proc.dice().addChangeListener (this);
     tabs.onChange = [this] { resized(); };  // the canvas takes the whole width, the other tabs share the right side
     canvas.onOpenSlot = [this] (sqn::SlotId id)
     {
@@ -221,15 +226,20 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     effectsView.setViewedComponent (&effects, false);
     effectsView.setScrollBarsShown (true, false);
     effectsView.setScrollBarThickness (14);
+    diceView.setViewedComponent (&dicePanel_, false);
+    diceView.setScrollBarsShown (true, false);
+    diceView.setScrollBarThickness (14);
     slotView.setScrollBarThickness (14);
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &presetButton, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &viewButton, &master, &meter, &lamp,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &previousPreset, &presetButton, &nextPreset, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &viewButton, &master, &meter, &lamp,
                                                                         &slotView, &tabs, &status, &cost, &helpButton })
         addAndMakeVisible (c);
 
     proc.session().addListener (this);
+    // The user's presets, on their own thread: a loaded project finds its origin, and the arrows know them.
+    proc.presetService().refresh ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->updatePresetHeader(); });
     currentView = storedView();
     applyTheme();
     applyView();
@@ -278,6 +288,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 SqnEditor::~SqnEditor()
 {
     proc.onAutomationIgnored = nullptr;
+    proc.dice().removeChangeListener (this);
     themes->removeListener (this);
     ui::removeLangListener (this);
     stopTimer();
@@ -286,10 +297,12 @@ SqnEditor::~SqnEditor()
     cancelPendingUpdate();
     slots.flush();  // a formula typed a moment ago must not get lost when the window closes
     proc.stopPreview();
+    browser.reset();
     library.reset();
     learn.onChange = nullptr;
     proc.session().removeListener (this);
     picker.reset();
+    diceView.setViewedComponent (nullptr, false);
     simplePort.setViewedComponent (nullptr, false);
     simple.reset();
     helpOverlay.reset();
@@ -358,7 +371,10 @@ void SqnEditor::resized()
     // Three tiers: compact (below 960x600) has symbols without labels, the normal header has the labels, the wide one (from 1100) also the
     // theme's name. The meter and the preset button follow.
     const bool wide = ! compact && getWidth() >= 1100;
-    presetButton.setBounds (head.removeFromLeft (compact ? 120 : wide ? 190 : 128).reduced (0, 5));
+    auto preset = head.removeFromLeft (compact ? 120 : wide ? 190 : 128).reduced (0, 5);  // the arrows are inside it: nothing else moves
+    previousPreset.setBounds (preset.removeFromLeft (18));
+    nextPreset.setBounds (preset.removeFromRight (18));
+    presetButton.setBounds (preset.reduced (1, 0));
     head.removeFromLeft (6);
     undoButton.setBounds (head.removeFromLeft (compact ? 34 : 54).reduced (0, 5));
     head.removeFromLeft (4);
@@ -419,8 +435,14 @@ void SqnEditor::resized()
         tabs.setBounds (right.reduced (4));
         slotView.setBounds (r.reduced (4));
     }
+    {
+        const int h = juce::jmax (diceView.getHeight(), ui::DicePanel::kColumnHeight);
+        dicePanel_.setSize (diceView.getWidth() - (h > diceView.getHeight() ? diceView.getScrollBarThickness() : 0), h);
+    }
     if (library != nullptr)
         library->setBounds (libraryArea);
+    if (browser != nullptr)
+        browser->setBounds (getLocalBounds());
     ui::CurveView::parentVisibilityChanged();  // the slot list or the tabs may just have been shown or hidden
     canvas.visibilityChanged();
     layoutSlots();
@@ -483,8 +505,9 @@ void SqnEditor::layoutSlots()
 
 void SqnEditor::handleAsyncUpdate()
 {
-    const auto& d = proc.session().document();
-    presetButton.setButtonText (juce::String::fromUTF8 (d.name.empty() ? "–" : d.name.c_str()) + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
+    updatePresetHeader();
+    if (browser != nullptr)
+        browser->refresh();
     undoButton.setEnabled (proc.session().canUndo());
     redoButton.setEnabled (proc.session().canRedo());
     if (simple != nullptr)
@@ -498,6 +521,8 @@ void SqnEditor::handleAsyncUpdate()
     effects.refresh();
     functions.refresh();
     canvas.refresh();
+    dicePanel_.refresh();
+    showDiceMessage();
     if (library != nullptr)
         library->refresh();
     refreshStatus();
@@ -531,7 +556,20 @@ void SqnEditor::refreshStatus()
     juce::String text;
     juce::Colour colour = ui::col::good();
 
-    if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil)
+    if (const auto progress = diceProgressText(); progress.isNotEmpty())
+    {
+        status.setText (progress, juce::dontSendNotification);
+        status.setColour (juce::Label::textColourId, ui::col::text());
+        helpButton.setVisible (false);
+        layoutFooter();
+        return;
+    }
+
+    // Errors win: "changes discarded" never hides an error or a warning.
+    const bool problem = ! st.patch.empty() || ! st.nodes.empty() || (! st.slots.empty() && ! slots.anyErrorHeldBack()) || st.ampNoRelease
+                         || findDiagnostic (st, sqn::ErrorId::PatchTooExpensive) != nullptr || proc.session().holdsRejectedState();
+
+    if (transient.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < transientUntil && ! (problem && transient == ui::tr (ui::Text::preset_discarded)))
     {
         text = transient;
         colour = transientInfo ? ui::col::text() : transientHasDiag && ! transientIsError ? ui::col::warn() : ui::col::error();
@@ -639,6 +677,10 @@ void SqnEditor::timerCallback()
     if (errorsWereHeld && ! held)
         refreshStatus();  // the delay is over: the errors show now
     errorsWereHeld = held;
+    // The progress of a long throw (from 0.3 s on) stands in the status line.
+    const bool wasShown = diceProgressSince > 0.0;
+    if (diceProgressText().isNotEmpty() || wasShown)
+        refreshStatus();
     appTick();
     displayMaybeChanged();
     if (sizeDirty && juce::Time::getMillisecondCounterHiRes() - sizeDirtyAt > 600.0 && isShowing())
@@ -692,11 +734,11 @@ void SqnEditor::applyView()
         learn.set (-1);  // the learn mode needs the knobs of the expert view
         assist.hide();
         closeLibrary();  // formulas and blocks belong to the expert view
-        simple = std::make_unique<ui::SimpleView> (proc, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn);
+        simple = std::make_unique<ui::SimpleView> (proc, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn, [this] { openDiceHelp(); });
         simplePort.setViewedComponent (simple.get(), false);
         // The overlays stay above it.
         simplePort.toFront (false);
-        for (juce::Component* c : { static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()) })
+        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()) })
             if (c != nullptr)
                 c->toFront (false);
     }
@@ -860,7 +902,11 @@ void SqnEditor::saveWindowSize()
 void SqnEditor::applyTexts()
 {
     subtitle.setText (ui::tr (ui::Text::header_subtitle), juce::dontSendNotification);
-    presetButton.setTooltip (ui::tr (ui::Text::header_preset_tooltip));
+    previousPreset.setTooltip (ui::tr (ui::Text::header_previous_tooltip));
+    previousPreset.setTitle (ui::tr (ui::Text::header_previous_tooltip));
+    nextPreset.setTooltip (ui::tr (ui::Text::header_next_tooltip));
+    nextPreset.setTitle (ui::tr (ui::Text::header_next_tooltip));
+    updatePresetHeader();
     zoomButton.setTooltip (ui::tr (ui::Text::header_zoom_tooltip));
     applyHeaderMode();
     undoButton.setTooltip (ui::tr (ui::Text::header_undo_tooltip));
@@ -878,6 +924,7 @@ void SqnEditor::applyTexts()
     tabs.setTabName (3, ui::tr (ui::Text::tab_functions));
     tabs.setTabName (4, ui::tr (ui::Text::tab_effects));
     tabs.setTabName (5, ui::tr (ui::Text::tab_canvas));
+    tabs.setTabName (kTabDice, ui::tr (ui::Text::tab_dice));
 }
 
 // The language was changed (here or in another editor of this process): everything that shows a text is made new, open windows stay open.
@@ -891,7 +938,10 @@ void SqnEditor::languageChanged()
     morph.retext();
     effects.retext();
     functions.retext();
+    dicePanel_.retext();
     canvas.retext();
+    if (browser != nullptr)
+        browser->retext();
     if (library != nullptr)
         library->retext();
     if (simple != nullptr)
@@ -1117,7 +1167,7 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
         if (k.getModifiers().isShiftDown()) redo(); else undo();
         return true;
     }
-    if ((c == 'B' || c == 'b') && currentView == View::Expert)
+    if ((c == 'B' || c == 'b') && currentView == View::Expert && browser == nullptr)
     {
         if (library != nullptr)
             closeLibrary();
@@ -1140,6 +1190,8 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
 
 bool SqnEditor::keyPressed (const juce::KeyPress& k)
 {
+    if (browser != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
+        return browser->keyPressed (k);
     if (picker != nullptr && k == juce::KeyPress::escapeKey)
     {
         proc.startChoiceDone();
@@ -1262,7 +1314,7 @@ void SqnEditor::applyStartChoice (const sqn::Document& d)
 {
     slots.flush();
     proc.startChoiceDone();
-    showMessage (proc.execute (sqn::makeSetPatch (d)));
+    showMessage (proc.presets().loadSound (d));
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->closeTemplatePicker(); });  // not from inside its own button
 }
 
@@ -1398,6 +1450,47 @@ void SqnEditor::closeLibrary()
     grabKeyboardFocus();
 }
 
+juce::String SqnEditor::diceProgressText()
+{
+    auto& dice = proc.dice();
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (dice.rolling() && dice.rollingForMs() >= kDiceShowAfterMs)
+    {
+        diceProgress = ui::tr (ui::Text::dice_rolling, { { "n", juce::String (dice.attempt()) } });
+        if (diceProgressSince <= 0.0)
+            diceProgressSince = now;
+    }
+    else if (diceProgressSince > 0.0 && now - diceProgressSince >= kDiceShownAtLeastMs)
+    {
+        diceProgressSince = 0.0;
+        diceProgress.clear();
+    }
+    return diceProgress;
+}
+
+void SqnEditor::openDiceHelp()
+{
+    openHelpPage (ui::lang() == sqn::Lang::De ? "guide/wuerfel.md" : "guide/dice.md");
+}
+
+// What the dice have to say about the last action: an error with its help page, a note, or the heart's answer.
+// Only what the dice own: a change of theirs must not refresh the rest, or a formula typed a moment ago (not committed yet)
+// would be overwritten. What a throw, a lock or the heart changes in the patch arrives through the session.
+void SqnEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    dicePanel_.refresh();
+    if (simple != nullptr)
+        simple->dice().refresh();
+    showDiceMessage();
+    refreshStatus();
+}
+
+void SqnEditor::showDiceMessage()
+{
+    if (const auto d = proc.dice().takeMessage())
+        showStatusMessage (ui::msg (*d) + " (" + juce::String (d->code) + ")", &*d);
+}
+
 void SqnEditor::closeHelp()
 {
     helpOverlay.reset();
@@ -1462,49 +1555,6 @@ void SqnEditor::referenceMenu()
     });
 }
 
-juce::PopupMenu SqnEditor::buildPresetMenu()
-{
-    juce::PopupMenu m;
-    int id = 1;
-    for (const auto& p : sqn::builtinPresets())
-        m.addItem (id++, juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? p.nameDe.c_str() : p.nameEn.c_str()));
-    m.addSeparator();
-    m.addItem (102, ui::tr (ui::Text::preset_templates));
-    if (currentView == View::Expert)
-        m.addItem (kLibraryMenuId, ui::tr (ui::Text::lib_menu));
-    m.addItem (100, ui::tr (ui::Text::preset_load_file));
-    m.addItem (101, ui::tr (ui::Text::preset_save_file));
-    return m;
-}
-
-void SqnEditor::applyPresetChoice (int result)
-{
-    if (result == 100)
-        loadFile();
-    else if (result == 101)
-        saveFile();
-    else if (result == 102)
-        openTemplatePicker();  // the start picker, on request; a choice is one undoable step as at the start
-    else if (result == kLibraryMenuId)
-        openLibrary();
-    else
-    {
-        const auto& list = sqn::builtinPresets();
-        if (result >= 1 && result <= static_cast<int> (list.size()))
-            showMessage (proc.execute (sqn::makeSetPatch (list[static_cast<size_t> (result - 1)].doc)));  // undoable
-    }
-}
-
-void SqnEditor::presetMenu()
-{
-    slots.flush();
-    buildPresetMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetButton), [safe = juce::Component::SafePointer<SqnEditor> (this)] (int result)
-    {
-        if (safe != nullptr && result != 0)
-            safe->applyPresetChoice (result);
-    });
-}
-
 void SqnEditor::loadFile()
 {
     chooser = std::make_unique<juce::FileChooser> (ui::tr (ui::Text::file_load_title), juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.sqnpatch");
@@ -1537,7 +1587,7 @@ void SqnEditor::loadPatchFile (const juce::File& f)
         return;
     }
     slots.flush();
-    showMessage (proc.execute (sqn::makeSetPatch (std::move (parsed.doc))));  // undoable, like a preset
+    showMessage (proc.presets().loadFile (std::move (parsed.doc)));  // undoable, like a preset
 }
 
 void SqnEditor::saveFile()

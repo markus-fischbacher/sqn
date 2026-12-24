@@ -1,0 +1,636 @@
+// Preset management inside the plug-in (processor, editor paths and the file thread), without a host and without a window:
+// the DAW program list, the master volume on a change (V16), nothing read while constructing, and the background service.
+// SQN_USER_DIR must point to a folder of its own (ctest sets it); the trash is a folder inside it, never the real one.
+#include "LibraryPanel.h"
+#include "PluginEditor.h"
+#include "PresetBrowser.h"
+#include "PluginProcessor.h"
+#include "UserSettings.h"
+#include "sqn/ui_logic.h"
+
+#include <cstdio>
+#include <fstream>
+
+namespace
+{
+int failures = 0, checks = 0;
+#define CHECK(c) do { ++checks; if (! (c)) { ++failures; std::printf ("  FAIL %s:%d  %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+void pumpUntil (const std::function<bool()>& ready)
+{
+    for (int i = 0; i < 500 && ! ready(); ++i)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+}
+
+double master (SqnProcessor& p) { return p.session().document().setting (sqn::Setting::MasterGainDb); }
+void setMaster (SqnProcessor& p, double v) { p.execute (sqn::SetSetting { sqn::Setting::MasterGainDb, v }); }
+std::string nameOf (SqnProcessor& p) { return p.session().document().name; }
+std::string stateOf (SqnProcessor& p)
+{
+    juce::MemoryBlock b;
+    p.getStateInformation (b);
+    return { static_cast<const char*> (b.getData()), b.getSize() };
+}
+
+struct ProgramCounter : juce::AudioProcessorListener
+{
+    int changes = 0;
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& d) override { changes += d.programChanged ? 1 : 0; }
+};
+
+struct FolderTrash : sqn::Trash
+{
+    juce::File dir;
+    bool moveToTrash (const std::filesystem::path& p) override
+    {
+        dir.createDirectory();
+        const juce::File f (juce::String::fromUTF8 (sqn::utf8FromPath (p).c_str()));
+        return f.moveFileTo (dir.getNonexistentChildFile (f.getFileNameWithoutExtension(), f.getFileExtension()));
+    }
+};
+
+void programTests (const juce::String& root)
+{
+    std::printf ("program list\n");
+    SqnProcessor p;
+    ProgramCounter counter;
+    p.addListener (&counter);
+    CHECK (p.getNumPrograms() == 128);
+    CHECK (p.getCurrentProgram() == 0);
+    CHECK (p.getProgramName (0) == juce::String (juce::String (std::getenv ("SQN_LANG")) == "de" ? "Aktueller Klang" : "Current sound"));
+    juce::StringArray lines;
+    juce::File (root + "/core/tests/program_list.txt").readLines (lines);
+    lines.removeEmptyStrings();
+    for (int i = lines.size(); --i >= 0;)
+        if (lines[i].startsWithChar ('#'))
+            lines.remove (i);
+    CHECK (lines.size() == 4);
+    for (int i = 0; i < lines.size(); ++i)
+        CHECK (p.getProgramName (i + 1).equalsIgnoreCase (lines[i]));
+    CHECK (p.getProgramName (5) == "-" && p.getProgramName (127) == "-");
+
+    // Program 0, a free place and nonsense do nothing.
+    setMaster (p, -20.0);
+    const auto before = stateOf (p);
+    const auto depth = p.session().undoDepth();
+    for (int i : { 0, 5, 127, 128, -1 })
+        p.setCurrentProgram (i);
+    CHECK (stateOf (p) == before && p.session().undoDepth() == depth && counter.changes == 0);
+
+    // A factory preset: one undo step, the master stays, the host hears of the number.
+    p.setCurrentProgram (1);
+    CHECK (nameOf (p) == "Kick" && juce::exactlyEqual (master (p), -20.0) && p.getCurrentProgram() == 1 && counter.changes == 1);
+    CHECK (p.session().undoDepth() == depth + 1 && p.presets().key() == "factory:kick");
+    p.undo();
+    CHECK (stateOf (p) == before && p.getCurrentProgram() == 0 && counter.changes == 2);
+    p.redo();
+    CHECK (p.getCurrentProgram() == 1);
+    p.presets().load (*sqn::programPreset (4));  // picked in SQN: the same number
+    CHECK (p.getCurrentProgram() == 4 && nameOf (p) == "Pad");
+
+    // From another thread it goes over to the message thread.
+    std::atomic<bool> done { false };
+    juce::Thread::launch ([&] { p.setCurrentProgram (2); done = true; });
+    pumpUntil ([&] { return done.load(); });
+    CHECK (done && nameOf (p) == "Bass" && p.getCurrentProgram() == 2);
+
+    // Automation moves values: no "changed" mark, the program stays.
+    for (auto* q : p.hostParams())
+        if (q->spec.id == "m1")
+            q->setValueNotifyingHost (0.77f);
+    p.pollHostParams();
+    CHECK (! p.presets().modified() && p.getCurrentProgram() == 2);
+
+    // A loaded project is "current sound", and a host that then picks program 0 changes nothing.
+    const auto project = stateOf (p);
+    p.setStateInformation (project.data(), static_cast<int> (project.size()));
+    CHECK (p.getCurrentProgram() == 0 && stateOf (p) == project);
+    p.setCurrentProgram (0);
+    CHECK (stateOf (p) == project);
+    p.removeListener (&counter);
+}
+
+void editorPathTests()
+{
+    std::printf ("editor paths keep the master volume (V16)\n");
+    SqnProcessor p;
+    p.startChoiceDone();
+    p.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    setMaster (p, -23.0);
+    const auto& list = sqn::builtinPresets();
+    for (int i = 0; i < static_cast<int> (list.size()); ++i)
+    {
+        ed.applyPresetChoice (i + 1);
+        CHECK (nameOf (p) == list[static_cast<size_t> (i)].doc.name && juce::exactlyEqual (master (p), -23.0) && ! p.presets().modified());
+    }
+    p.presets().loadSound (sqn::builtinTemplates().front().doc);  // what the start picker calls
+    CHECK (juce::exactlyEqual (master (p), -23.0) && p.presets().key().empty());
+
+    // "Load patch file" brings its own master.
+    auto d = sqn::initDocument();
+    d.settings[static_cast<size_t> (sqn::Setting::MasterGainDb)] = -3.0;
+    const juce::File f = ui::UserSettings::folder().getChildFile ("elsewhere.sqnpatch");
+    f.replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (d).c_str()), false, false, "\n");
+    ed.loadPatchFile (f);
+    CHECK (juce::exactlyEqual (master (p), -3.0) && ! p.presets().modified());
+}
+
+void libraryTests()
+{
+    std::printf ("block library next to the presets\n");
+    SqnProcessor p;
+    p.startChoiceDone();
+    p.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    ed.setView (SqnEditor::View::Expert);  // the library belongs to the expert view
+    p.presets().load (*sqn::programPreset (1));
+    setMaster (p, -17.0);
+    ed.openLibrary();
+    auto* lib = ed.libraryPanel();
+    CHECK (lib != nullptr);
+    if (lib == nullptr)
+        return;
+    int row = -1;
+    for (int i = 0; i < lib->rowCount() && row < 0; ++i)
+        if (lib->rowInfo (i).kind == ui::LibraryPanel::RowInfo::Kind::Sound)
+            row = i;
+    CHECK (row >= 0 && lib->listenButton (row) != nullptr && lib->useButton (row) != nullptr);
+    if (row < 0)
+        return;
+
+    // "Listen" leaves the sound, its origin and the history alone.
+    const auto before = stateOf (p);
+    const auto depth = p.session().undoDepth();
+    lib->listenButton (row)->onClick();
+    CHECK (p.previewPlaying() && stateOf (p) == before && p.session().undoDepth() == depth && p.presets().key() == "factory:kick" && ! p.presets().modified());
+
+    // Loading a whole sound: like the start picker, no origin, the master stays, one undo step. (It closes the library.)
+    lib->useButton (row)->onClick();
+    CHECK (stateOf (p) != before && p.presets().key().empty() && p.getCurrentProgram() == 0 && ! p.presets().modified());
+    CHECK (juce::exactlyEqual (master (p), -17.0) && p.session().undoDepth() == depth + 1);
+    p.undo();
+    CHECK (stateOf (p) == before && p.presets().key() == "factory:kick" && p.getCurrentProgram() == 1);
+}
+
+// ---- the browser (section 13: without a window, its own folder and its own trash)
+void pump (int ms = 30) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+void press (juce::Button& b)
+{
+    CHECK (b.isEnabled() && b.onClick != nullptr);
+    if (b.isEnabled() && b.onClick)
+        b.onClick();
+    pump (10);
+}
+
+// Nothing sticks out, nothing overlaps, every button and box says its whole text and has a tooltip.
+void layout (juce::Component& c, const juce::String& where, juce::StringArray& problems)
+{
+    std::vector<juce::Component*> kids;
+    for (auto* k : c.getChildren())
+        if (k->isVisible() && ! k->getBounds().isEmpty())
+            kids.push_back (k);
+    for (size_t i = 0; i < kids.size(); ++i)
+    {
+        auto* k = kids[i];
+        if (! c.getLocalBounds().contains (k->getBounds()))
+            problems.add (where + ": sticks out: " + k->getTitle() + " " + k->getBounds().toString());
+        for (size_t j = i + 1; j < kids.size(); ++j)
+        {
+            const auto o = k->getBounds().getIntersection (kids[j]->getBounds());
+            if (o.getWidth() > 1 && o.getHeight() > 1)
+                problems.add (where + ": overlap " + k->getBounds().toString() + " and " + kids[j]->getBounds().toString());
+        }
+        if (auto* b = dynamic_cast<juce::TextButton*> (k))
+        {
+            juce::GlyphArrangement ga;
+            ga.addLineOfText (b->getLookAndFeel().getTextButtonFont (*b, b->getHeight()), b->getButtonText(), 0.0f, 0.0f);
+            if (ga.getBoundingBox (0, -1, true).getWidth() > static_cast<float> (b->getWidth()) - 4.0f)
+                problems.add (where + ": text cut off: " + b->getButtonText() + " in " + juce::String (b->getWidth()));
+        }
+        if (dynamic_cast<juce::Button*> (k) != nullptr || dynamic_cast<juce::ComboBox*> (k) != nullptr)
+            if (auto* t = dynamic_cast<juce::TooltipClient*> (k); t != nullptr && t->getTooltip().isEmpty())
+                problems.add (where + ": no tooltip: " + k->getTitle() + " " + k->getName());
+        if (dynamic_cast<juce::ListBox*> (k) == nullptr && dynamic_cast<juce::TextEditor*> (k) == nullptr && dynamic_cast<juce::ComboBox*> (k) == nullptr
+            && dynamic_cast<juce::Button*> (k) == nullptr)
+            layout (*k, where, problems);
+    }
+}
+
+struct BrowserRig
+{
+    SqnProcessor proc;
+    FolderTrash trash;
+    std::unique_ptr<juce::AudioProcessorEditor> base;
+    SqnEditor* ed = nullptr;
+    const juce::File folder = ui::UserSettings::folder().getChildFile ("Presets");
+    BrowserRig()
+    {
+        trash.dir = ui::UserSettings::folder().getChildFile ("test-trash");
+        proc.presetService().setTrash (trash);
+        proc.startChoiceDone();
+        proc.prepareToPlay (48000.0, 256);
+        base.reset (proc.createEditor());
+        ed = static_cast<SqnEditor*> (base.get());
+        ed->setDisplayForTest ({ 0, 0, 3840, 2160 });
+        ed->setSize (960, 600);
+    }
+    void settle()  // every file job that was asked for is done and shown
+    {
+        bool done = false;
+        proc.presetService().run ({}, [&done] { done = true; });
+        pumpUntil ([&done] { return done; });
+        pumpUntil ([this] { return ed->presetBrowser() == nullptr || ed->presetBrowser()->shownList() == proc.presetService().list().get(); });
+        ed->refreshNow();
+    }
+    ui::PresetBrowser& open()
+    {
+        ed->openPresets();
+        settle();
+        return *ed->presetBrowser();
+    }
+    bool load (const juce::String& name)
+    {
+        auto& b = *ed->presetBrowser();
+        const int row = b.findRow (name);
+        if (row >= 0)
+            b.activate (row);
+        pump (10);
+        return row >= 0;
+    }
+    juce::File file (const juce::String& name) const { return folder.getChildFile (name + ".sqnpatch"); }
+    int inTrash() const { return trash.dir.getNumberOfChildFiles (juce::File::findFiles); }
+};
+
+std::string patchText (const std::string& name, const char* amp = "gate")
+{
+    auto d = sqn::initDocument();
+    d.name = name;
+    d.meta.tags = { "lead", "dark" };
+    d.meta.author = "Ada";
+    d.meta.description = "A test sound [not](a link)";
+    d.slots.back().formula = amp;
+    return sqn::serializePatch (d);
+}
+
+void browserTests()
+{
+    std::printf ("preset browser\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto& ed = *rig.ed;
+    auto& p = rig.proc;
+    setMaster (p, -18.5);
+
+    // The name opens it, Esc closes it; search and filters stay until the window closes.
+    ed.presetNameButton().onClick();
+    CHECK (ed.presetBrowser() != nullptr);
+    auto* b = &rig.open();
+    ed.addToDesktop (0);  // the keyboard focus needs a window
+    ed.setVisible (true);
+    // In a question the focus starts on the last answer, the way out, and Enter presses what has the focus.
+    auto enterCancels = [&]
+    {
+        auto& cancel = b->sheet().answerButton (b->sheet().answerCount() - 1);
+        pumpUntil ([&] { return cancel.hasKeyboardFocus (false); });
+        CHECK (cancel.hasKeyboardFocus (false) && cancel.getButtonText() == ui::tr (ui::Text::preset_cancel));
+        if (auto* focused = juce::Component::getCurrentlyFocusedComponent())
+            focused->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+        pumpUntil ([&] { return ! b->sheet().isVisible(); });
+        rig.settle();
+        CHECK (! b->sheet().isVisible());
+    };
+    CHECK (b->findRow ("Kick") >= 0 && b->findRow ("Bass") >= 0 && b->findRow ("Init") < 0 && ! b->footerButton ("back").isEnabled());
+    CHECK (rig.load ("Bass") && nameOf (p) == "Bass" && juce::exactlyEqual (master (p), -18.5) && ed.presetBrowser() != nullptr);
+    CHECK (ed.presetNameButton().getButtonText() == "Bass" && b->detailText().startsWith ("Bass"));
+
+    // Save on a factory preset asks for a name; a factory name is taken and a free one is offered.
+    press (b->footerButton ("save"));
+    CHECK (b->sheet().isVisible() && b->sheet().isForm() && b->sheet().nameField().getText() == "Bass");
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    CHECK (b->sheet().isVisible() && b->sheet().noteText().contains ("SQN-R004") && b->sheet().nameField().getText() == "Bass 2");
+    b->sheet().nameField().setText ("My Bass", false);
+    b->sheet().authorField().setText ("me", false);
+    b->sheet().descriptionField().setText ("mine\ntwo lines", false);
+    b->sheet().categoryBox().setSelectedId (2 + sqn::tagIndex ("bass"), juce::dontSendNotification);
+    b->sheet().tagBox (0).setToggleState (true, juce::dontSendNotification);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    CHECK (! b->sheet().isVisible() && rig.file ("My Bass").existsAsFile() && nameOf (p) == "My Bass" && p.presets().canSave());
+    CHECK (p.session().document().meta.author == "me" && ed.presetNameButton().getButtonText() == "My Bass");
+    CHECK ((p.session().document().meta.tags.front() == "bass") && p.session().document().meta.tags.size() >= 2);
+
+    // The mark, back to original, A/B.
+    p.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.11f });
+    rig.settle();
+    CHECK (ed.presetNameButton().getButtonText() == "My Bass *" && b->footerButton ("back").isEnabled());
+    press (b->footerButton ("copy"));
+    press (b->footerButton ("back"));
+    CHECK (! p.presets().modified() && ! b->footerButton ("back").isEnabled());
+    press (b->footerButton ("b"));
+    CHECK (p.presets().ab() == 1 && p.presets().modified() && b->footerButton ("b").getToggleState() && juce::exactlyEqual (master (p), -18.5));
+    press (b->footerButton ("a"));
+    CHECK (p.presets().ab() == 0 && ! p.presets().modified());
+
+    // A switch with changes says so; Undo brings them back.
+    p.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.12f });
+    CHECK (rig.load ("Kick") && b->messageText() == ui::tr (ui::Text::preset_discarded));
+    p.undo();
+    rig.settle();
+    CHECK (nameOf (p) == "My Bass" && p.presets().modified());
+
+    // Save writes over the own preset without a question.
+    press (b->footerButton ("save"));
+    rig.settle();
+    CHECK (! b->sheet().isVisible() && ! p.presets().modified() && rig.inTrash() == 0);
+
+    // Another own preset has the name: the question names both, the old file goes to the trash.
+    press (b->footerButton ("saveAs"));
+    b->sheet().nameField().setText ("Second", false);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    press (b->footerButton ("saveAs"));
+    b->sheet().nameField().setText ("my bass", false);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    CHECK (b->sheet().isVisible() && ! b->sheet().isForm() && b->sheet().answerCount() == 3);
+    CHECK (b->sheet().questionText().contains ("my bass") && b->sheet().questionText().contains ("My Bass.sqnpatch"));
+    b->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));  // Esc: nothing happens to any file
+    rig.settle();
+    CHECK (! b->sheet().isVisible() && rig.inTrash() == 0 && rig.file ("My Bass").existsAsFile() && ed.presetBrowser() != nullptr);
+    press (b->footerButton ("saveAs"));
+    b->sheet().nameField().setText ("my bass", false);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    // Enter belongs to the way out: the focus starts on "Cancel", and nothing is overwritten.
+    enterCancels();
+    CHECK (rig.inTrash() == 0);
+    press (b->footerButton ("saveAs"));
+    b->sheet().nameField().setText ("my bass", false);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    press (b->sheet().answerButton (0));  // overwrite
+    rig.settle();
+    CHECK (rig.inTrash() == 1 && nameOf (p) == "my bass" && ! b->sheet().isVisible());
+
+    // Rename: the file, the name in the header and the favourite follow.
+    press (b->favouriteButton());
+    rig.settle();
+    CHECK (b->targetIsOwn() && p.presetService().list()->favourites.size() == 1);
+    ed.applyPresetChoice (104);
+    CHECK (b->sheet().isVisible() && b->sheet().isForm() && ! b->sheet().categoryBox().isVisible());
+    b->sheet().nameField().setText ("Deep", false);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    CHECK (rig.file ("Deep").existsAsFile() && nameOf (p) == "Deep" && ed.presetNameButton().getButtonText() == "Deep");
+    CHECK (p.presetService().list()->favourites == std::set<std::string> { "user:Deep.sqnpatch" });
+
+    // Favourites only, then previous and next through that filtered list, around the ends.
+    press (b->favouritesButton());
+    CHECK (b->findRow ("Deep") >= 0 && b->findRow ("Kick") < 0);
+    b->toggleTag ("dark");
+    CHECK (b->findRow ("Deep") < 0 && b->tagsButton().getButtonText().startsWith ("1 "));
+    b->toggleTag ("dark");
+    press (b->favouritesButton());
+    press (b->originButton (1));
+    press (b->categoryButton (1 + sqn::tagIndex ("bass")));
+    CHECK (b->findRow ("Bass") >= 0 && b->findRow ("Kick") < 0 && b->findRow ("Deep") < 0);
+    press (b->categoryButton (0));
+    ed.closePresets();
+    ed.stepPreset (1);  // "Deep" is not among the factory presets: the first one
+    CHECK (nameOf (p) == "Kick");
+    ed.presetArrow (-1).onClick();  // around the start to the last
+    CHECK (nameOf (p) == "Pad");
+    ed.presetArrow (1).onClick();
+    CHECK (nameOf (p) == "Kick" && juce::exactlyEqual (master (p), -18.5));
+
+    // Search in both languages; umlaut dots and case do not count. The filters are still there after reopening.
+    b = &rig.open();
+    CHECK (b->originButton (1).getToggleState());
+    press (b->originButton (0));
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    for (auto choice : { ui::LangChoice::De, ui::LangChoice::En })
+    {
+        ui::setLangChoice (choice);
+        pump (30);
+        // The field tells of a change with a message of its own: wait for the list.
+        auto searchFor = [&] (const char* text, const std::function<bool()>& shows)
+        {
+            b->searchField().setText (juce::String::fromUTF8 (text), true);
+            pumpUntil (shows);
+            CHECK (shows());
+        };
+        auto everything = [&] { return b->findRow ("Pad") >= 0 && b->findRow ("Kick") >= 0; };
+        for (const char* word : { "flache", "PAD", "Fläche" })
+        {
+            searchFor (word, [&] { return b->findRow ("Pad") >= 0 && b->findRow ("Kick") < 0; });
+            searchFor ("", everything);
+        }
+        searchFor ("ada", [&] { return b->findRow ("Second") < 0; });  // the author of "Second" is "me"
+        searchFor ("no such thing", [&] { return b->findRow ("Pad") < 0 && b->rowText (b->rowCount() - 1) == ui::tr (ui::Text::preset_nothing_found); });
+        searchFor ("", everything);
+    }
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+    pump (30);
+
+    // A file changed outside: the sound stays, the name is marked, "Save" asks first.
+    CHECK (rig.load ("Deep") && ! p.presets().modified (p.presetService().list().get()));
+    const auto heard = stateOf (p);
+    rig.file ("Deep").replaceWithText (juce::String::fromUTF8 (patchText ("Deep", "0").c_str()), false, false, "\n");
+    pumpUntil ([&] { return ed.presetNameButton().getButtonText() == "Deep *"; });  // the open browser looks about once a second
+    CHECK (ed.presetNameButton().getButtonText() == "Deep *" && stateOf (p) == heard);
+    press (b->footerButton ("save"));
+    rig.settle();
+    CHECK (b->sheet().isVisible() && b->sheet().questionText().contains ("SQN-R006"));
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    CHECK (rig.inTrash() == 2 && ! p.presets().modified (p.presetService().list().get()));
+
+    // Delete asks, and goes to the trash.
+    ed.applyPresetChoice (105);
+    CHECK (b->sheet().isVisible() && b->sheet().answerCount() == 2 && rig.file ("Deep").existsAsFile());
+    enterCancels();
+    CHECK (rig.file ("Deep").existsAsFile() && rig.inTrash() == 2);
+    ed.applyPresetChoice (105);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    CHECK (! rig.file ("Deep").existsAsFile() && rig.inTrash() == 3 && b->findRow ("Deep") < 0 && b->messageText() == ui::tr (ui::Text::preset_deleted));
+
+    // Import of several files by drop: copied, counted, the broken one refused, none loaded; one alone is loaded.
+    const juce::File in = ui::UserSettings::folder().getChildFile ("in");
+    in.createDirectory();
+    auto make = [&in] (const char* file, const std::string& text) { in.getChildFile (file).replaceWithText (juce::String::fromUTF8 (text.c_str()), false, false, "\n"); return in.getChildFile (file).getFullPathName(); };
+    const juce::StringArray several { make ("one.sqnpatch", patchText ("One")), make ("two.sqnpatch", patchText ("Two")), make ("bad.sqnpatch", "{") };
+    CHECK (ed.isInterestedInFileDrag (several) && ! ed.isInterestedInFileDrag ({ "/x/y.wav" }));
+    const auto loaded = nameOf (p);
+    ed.filesDropped (several, 0, 0);
+    rig.settle();
+    CHECK (b->findRow ("One") >= 0 && b->findRow ("Two") >= 0 && nameOf (p) == loaded);
+    CHECK (b->messageText().contains ("2") && b->messageText().contains ("SQN-R007"));
+    ed.filesDropped ({ make ("three.sqnpatch", patchText ("Three")) }, 0, 0);
+    rig.settle();
+    CHECK (nameOf (p) == "Three" && juce::exactlyEqual (master (p), -18.5));
+
+    // Files that cannot be read are listed at the end with their ID; texts from files are plain text.
+    rig.folder.getChildFile ("broken.sqnpatch").replaceWithText ("{");
+    rig.settle();
+    bool header = false, note = false;
+    for (int i = 0; i < b->rowCount(); ++i)
+    {
+        header = header || b->rowText (i) == ui::tr (ui::Text::preset_unreadable, { { "n", "1" } });
+        note = note || b->rowText (i).startsWith ("broken.sqnpatch: SQN-");
+    }
+    CHECK (header && note);
+    CHECK (rig.load ("Three") && b->detailText().contains ("A test sound [not](a link)"));
+
+    // Keyboard alone: arrows choose, Enter loads, Cmd+F goes to the search, Esc closes.
+    const int kick = b->findRow ("Kick");
+    b->listBox().selectRow (kick);
+    b->listBox().keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+    CHECK (b->listBox().getSelectedRow() == kick + 1 && nameOf (p) == "Three");
+    b->listBox().keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+    b->listBox().keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+    pump (10);
+    CHECK (nameOf (p) == "Kick");
+    CHECK (b->keyPressed (juce::KeyPress ('f', juce::ModifierKeys::commandModifier, 0)));
+    CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    pumpUntil ([&] { return ed.presetBrowser() == nullptr; });
+    CHECK (ed.presetBrowser() == nullptr);
+
+    // "More" keeps everything of the old menu; the help page is there in both languages.
+    b = &rig.open();
+    juce::PopupMenu menu = ed.buildPresetMenu();
+    std::set<int> ids;
+    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        if (it.getItem().itemID != 0)
+            ids.insert (it.getItem().itemID);
+    CHECK ((ids == std::set<int> { 100, 101, 102, 104, 105, 106, 107 }));  // the simple view: without the library
+    ed.setView (SqnEditor::View::Expert);
+    CHECK (ed.buildPresetMenu().getNumItems() > menu.getNumItems() - 1);
+    juce::File opened;
+    b->revealFolder = [&opened] (const juce::File& f) { opened = f; };
+    ed.applyPresetChoice (106);
+    rig.settle();
+    CHECK (opened == rig.folder && rig.folder.getChildFile ("README.txt").existsAsFile());
+    press (b->footerButton ("init"));
+    CHECK (nameOf (p) == "Init" && ! p.presets().canSave() && juce::exactlyEqual (master (p), -18.5));
+    CHECK (ed.showHelpPage ("guide/presets.md") && ed.presetBrowser() != nullptr);
+    ed.closeHelp();
+
+    // Layout: both sizes, both languages, all themes; the browser, the form and a question; the header with its arrows.
+    ui::setLangEnvIgnoredForTests (true);
+    for (auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+            for (auto choice : { ui::LangChoice::De, ui::LangChoice::En })
+                for (const auto& size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600) })
+                {
+                    ed.setView (view);
+                    ed.themeManager().select (theme);
+                    ui::setLangChoice (choice);
+                    ed.setSize (size.x, size.y);
+                    pump (10);
+                    ed.refreshNow();
+                    const juce::String where = juce::String (theme) + (choice == ui::LangChoice::De ? " de " : " en ") + juce::String (size.x);
+                    juce::StringArray problems;
+                    rig.open();
+                    b = ed.presetBrowser();
+                    layout (*b, where, problems);
+                    CHECK (b->listBox().getHeight() / b->listBox().getRowHeight() >= 10);
+                    b->saveAs();
+                    layout (b->sheet(), where + " form", problems);
+                    b->sheet().dismiss();
+                    b->sheet().openQuestion ("?", "?");
+                    b->sheet().setAnswers ({ { ui::tr (ui::Text::preset_overwrite_yes), {} }, { ui::tr (ui::Text::preset_save_under, { { "name", "My Long Bass Name 2" } }), {} }, { ui::tr (ui::Text::preset_cancel), {} } });
+                    layout (b->sheet(), where + " question", problems);
+                    ed.closePresets();
+                    CHECK (ed.presetArrow (-1).getWidth() >= 18 && ed.presetArrow (1).getWidth() >= 18 && ed.presetNameButton().getWidth() >= 60);
+                    for (const auto& s : problems)
+                        std::printf ("  LAYOUT %s\n", s.toRawUTF8());
+                    CHECK (problems.isEmpty());
+                }
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+    ed.themeManager().select ("neon-cyber");
+}
+
+void serviceTests()
+{
+    std::printf ("background service\n");
+    const juce::File user = ui::UserSettings::folder();
+    FolderTrash trash;
+    trash.dir = user.getChildFile ("test-trash");
+    sqn::PresetWrite written;
+    std::string project;
+    {
+        SqnProcessor p;
+        auto& service = p.presetService();
+        service.setTrash (trash);
+        CHECK (! service.scanned() && service.list()->entries.size() == 4);  // the factory presets at once
+        CHECK (! user.getChildFile ("Presets").exists());
+
+        auto d = sqn::initDocument();
+        d.name = "Mine";
+        auto result = std::make_shared<sqn::PresetWrite>();
+        bool done = false;
+        service.run ([result, d] (sqn::PresetFolder& f) { *result = f.saveAs (d); },
+                     [&] { done = juce::MessageManager::getInstance()->isThisTheMessageThread(); });
+        pumpUntil ([&] { return done; });
+        written = *result;
+        CHECK (done && written.ok && service.scanned() && service.list()->find (written.key) != nullptr);
+
+        // A project with that name: the next list gives it its origin.
+        project = sqn::serializePatch (d);
+        p.setStateInformation (project.data(), static_cast<int> (project.size()));
+        CHECK (p.presets().key().empty());
+        bool refreshed = false;
+        service.refresh ([&] { refreshed = true; });
+        pumpUntil ([&] { return refreshed; });
+        CHECK (p.presets().key() == written.key && ! p.presets().modified (service.list().get()));
+        CHECK (p.getCurrentProgram() == 0 && stateOf (p) == project);
+
+        // A change from outside is seen by the poll.
+        const juce::File file = user.getChildFile ("Presets").getChildFile ("Mine.sqnpatch");
+        d.slots[1].formula = "0";
+        file.replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (d).c_str()), false, false, "\n");
+        service.refreshIfChanged();
+        pumpUntil ([&] { return p.presets().modified (service.list().get()); });
+        CHECK (p.presets().modified (service.list().get()));
+
+        // Closing the instance does not drop a save that was asked for.
+        d.name = "Last";
+        service.run ([d] (sqn::PresetFolder& f) { f.saveAs (d); });
+    }
+    CHECK (user.getChildFile ("Presets").getChildFile ("Last.sqnpatch").existsAsFile());
+}
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    if (argc < 2 || std::getenv ("SQN_USER_DIR") == nullptr)
+    {
+        std::printf ("usage: SQN_USER_DIR=<empty folder> sqn_preset_plugin_tests <repo root>\n");
+        return 2;
+    }
+    const juce::File user = ui::UserSettings::folder();
+    user.deleteRecursively();
+    {
+        SqnProcessor p;
+        juce::String name = p.getProgramName (0);
+        CHECK (! user.exists());  // constructing the plug-in reads and writes nothing
+    }
+    programTests (juce::String (argv[1]));
+    editorPathTests();
+    libraryTests();
+    serviceTests();
+    browserTests();
+    std::printf ("\npreset plug-in tests: %d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}

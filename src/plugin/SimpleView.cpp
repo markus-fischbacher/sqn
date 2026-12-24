@@ -7,10 +7,10 @@
 
 namespace ui
 {
-SimpleView::SimpleView (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re, MacroLearn& ml)
-    : proc (p), reportError (std::move (re)), learn (ml), xyPad (p), effects (p, reportError)
+SimpleView::SimpleView (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re, MacroLearn& ml, std::function<void()> diceHelp)
+    : proc (p), reportError (std::move (re)), learn (ml), xyPad (p), dicePanel (p, DicePanel::Layout::Rows, std::move (diceHelp)), effects (p, reportError)
 {
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &macroTitle, &macroHint, &soundTitle, &xyTitle, &effects })
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &macroTitle, &macroHint, &soundTitle, &xyTitle, &dicePanel, &effects })
         addAndMakeVisible (c);
     addChildComponent (xyPad);
     macroHint.setJustificationType (juce::Justification::centredRight);
@@ -60,6 +60,7 @@ void SimpleView::retext()
 {
     build();
     applyTheme();
+    dicePanel.retext();
     effects.retext();
     refresh();
     resized();
@@ -165,6 +166,7 @@ void SimpleView::refresh()
         }
     }
     effects.refresh();
+    dicePanel.refresh();
     updateCurves();
 }
 
@@ -180,7 +182,7 @@ void SimpleView::resized()
 
     // Room beyond the fixed parts goes to the knobs first (a little), then to the picture of the sound.
     const int gap = tight ? 4 : 6;
-    const int fixedH = titleH + (tight ? kTightMacroH : kMacroH) + gap + controlsH;
+    const int fixedH = titleH + (tight ? kTightMacroH : kMacroH) + gap + controlsH + kDiceH;
     const int extra = juce::jmax (0, r.getHeight() - fixedH);
     const int macroH = tight ? kTightMacroH : juce::jmin (kMaxMacroH, kMacroH + juce::jmax (0, extra - 200) / 4);
     const int curveH = juce::jmin (kMaxCurveH, extra - (macroH - (tight ? kTightMacroH : kMacroH)) - gap);
@@ -225,8 +227,22 @@ void SimpleView::resized()
     if (wave != nullptr)
         wave->setVisible (curves);
 
+    // Where the view has to scroll (the standalone app at its smallest size) the dice go below the sound controls, so that
+    // what was on one screen before stays there.
+    const auto* port = findParentComponentOfClass<juce::Viewport>();
+    const bool diceLast = port != nullptr && getHeight() > port->getHeight();
     r.removeFromTop (gap);
+    if (! diceLast)
+    {
+        dicePanel.setBounds (r.removeFromTop (DicePanel::kRowsHeight));
+        r.removeFromTop (6);
+    }
     auto controls = r.removeFromTop (controlsH);
+    if (diceLast)
+    {
+        r.removeFromTop (6);
+        dicePanel.setBounds (r.removeFromTop (DicePanel::kRowsHeight));
+    }
     constexpr int kGap = 12;
     const int colW = (controls.getWidth() - 3 * kGap) / 4;
     auto left = controls.removeFromLeft (colW);

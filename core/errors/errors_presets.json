@@ -1,0 +1,346 @@
+{
+  "_comment": "Error IDs of the preset management (core/include/sqn/preset_library.h, preset_files.h, docs/SPEC-presetverwaltung-v0.1.md section 12). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. Generated: core/include/sqn/error_catalog.h and docs/help/{de,en}/errors/*.md (core/tools/gen_errors.py).",
+  "prefix": "SQN-R",
+  "id_offset": 6000,
+  "next_free": 10,
+  "retired": [],
+  "errors": [
+    {
+      "id": 1,
+      "name": "r_folder_unavailable",
+      "params": [
+        "path"
+      ],
+      "title": {
+        "de": "Preset-Ordner nicht erreichbar",
+        "en": "Preset folder not available"
+      },
+      "message": {
+        "de": "Auf {path} kann nicht zugegriffen werden",
+        "en": "{path} cannot be accessed"
+      },
+      "was": {
+        "de": "Der Preset-Ordner lässt sich nicht anlegen oder nicht lesen, oder eine Datei darin lässt sich nicht öffnen. Meist fehlen Rechte, oder an der Stelle liegt eine Datei statt eines Ordners.",
+        "en": "The preset folder cannot be created or read, or a file in it cannot be opened. Usually permissions are missing, or there is a file where the folder should be."
+      },
+      "wo": {
+        "de": "Die Werks-Presets gehen weiter. Deine Dateien werden nicht verändert.",
+        "en": "The factory presets keep working. Your files are not changed."
+      },
+      "tun": {
+        "de": "Prüfe die Rechte des genannten Ordners (unter ~/Library/Klirrwerk/SQN/) und öffne den Browser neu.",
+        "en": "Check the permissions of the folder named (under ~/Library/Klirrwerk/SQN/) and open the browser again."
+      },
+      "example": {
+        "gen": "preset_folder",
+        "text": {
+          "de": "An der Stelle des Ordners Presets liegt eine Datei.",
+          "en": "There is a file where the folder Presets should be."
+        },
+        "args": [
+          "Presets"
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "name": "r_write_failed",
+      "params": [
+        "file"
+      ],
+      "title": {
+        "de": "Speichern fehlgeschlagen",
+        "en": "Saving failed"
+      },
+      "message": {
+        "de": "{file} konnte nicht geschrieben werden",
+        "en": "{file} could not be written"
+      },
+      "was": {
+        "de": "Die Datei ließ sich nicht vollständig schreiben, zum Beispiel weil die Platte voll ist oder Rechte fehlen.",
+        "en": "The file could not be written completely, for example because the disk is full or permissions are missing."
+      },
+      "wo": {
+        "de": "Eine alte Datei bleibt unverändert. Der Klang im Plugin bleibt, wie er ist.",
+        "en": "An old file stays unchanged. The sound in the plug-in stays as it is."
+      },
+      "tun": {
+        "de": "Schaffe Platz oder prüfe die Rechte und speichere noch einmal.",
+        "en": "Free some space or check the permissions and save again."
+      },
+      "example": {
+        "gen": "preset_write",
+        "text": {
+          "de": "Speichern in einen Ordner ohne Schreibrecht.",
+          "en": "Saving into a folder without write permission."
+        },
+        "args": [
+          "Bass.sqnpatch"
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "r_name_invalid",
+      "params": [
+        "name"
+      ],
+      "title": {
+        "de": "Name nicht möglich",
+        "en": "Name not possible"
+      },
+      "message": {
+        "de": "\"{name}\" geht nicht als Preset-Name",
+        "en": "\"{name}\" does not work as a preset name"
+      },
+      "was": {
+        "de": "Ein Name hat 1 bis 64 Zeichen, enthält weder / noch \\ noch : und keine Steuerzeichen, beginnt nicht mit _ oder . und darf als Dateiname nicht zu lang sein. Auch zu lange Tags, Autor oder Beschreibung werden hier gemeldet.",
+        "en": "A name has 1 to 64 characters, contains no / \\ or : and no control characters, does not start with _ or . and must not be too long as a file name. Tags, author or description over their limits are reported here too."
+      },
+      "wo": {
+        "de": "Der Speichern-Dialog bleibt offen.",
+        "en": "The save dialog stays open."
+      },
+      "tun": {
+        "de": "Wähle einen anderen Namen oder kürze die Texte.",
+        "en": "Choose another name or shorten the texts."
+      },
+      "example": {
+        "gen": "preset_name",
+        "text": {
+          "de": "Der Name \"a/b\".",
+          "en": "The name \"a/b\"."
+        },
+        "args": [
+          "a/b"
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "name": "r_name_taken",
+      "params": [
+        "name",
+        "suggestion"
+      ],
+      "title": {
+        "de": "Name schon vergeben",
+        "en": "Name already taken"
+      },
+      "message": {
+        "de": "Ein Preset heißt schon \"{name}\". Frei ist \"{suggestion}\"",
+        "en": "A preset is already called \"{name}\". Free is \"{suggestion}\""
+      },
+      "was": {
+        "de": "Namen sind über Werks-Presets und eigene eindeutig, ohne Unterschied zwischen Groß und Klein.",
+        "en": "Names are unique across factory presets and your own, without regard to upper and lower case."
+      },
+      "wo": {
+        "de": "Es wird nichts gespeichert, bis Du entscheidest.",
+        "en": "Nothing is saved until you decide."
+      },
+      "tun": {
+        "de": "Nimm den Vorschlag oder einen anderen Namen. Ein eigenes Preset kannst Du nach Rückfrage überschreiben, die alte Datei geht dann in den Papierkorb.",
+        "en": "Take the suggestion or another name. One of your own presets can be overwritten after you confirm; the old file then goes to the trash."
+      },
+      "example": {
+        "gen": "preset_taken",
+        "text": {
+          "de": "Ein eigenes Preset \"Bass\" nennen, obwohl das Werks-Preset so heißt.",
+          "en": "Calling your own preset \"Bass\" although the factory preset has that name."
+        },
+        "args": [
+          "Bass",
+          "Bass 2"
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "name": "r_trash_failed",
+      "params": [
+        "file"
+      ],
+      "title": {
+        "de": "Papierkorb nicht möglich",
+        "en": "Trash not possible"
+      },
+      "message": {
+        "de": "{file} konnte nicht in den Papierkorb gelegt werden",
+        "en": "{file} could not be moved to the trash"
+      },
+      "was": {
+        "de": "Das System hat die Datei nicht in den Papierkorb genommen.",
+        "en": "The system did not take the file into the trash."
+      },
+      "wo": {
+        "de": "Nichts wurde gelöscht oder überschrieben.",
+        "en": "Nothing was deleted or overwritten."
+      },
+      "tun": {
+        "de": "Prüfe die Rechte oder verschiebe die Datei selbst im Finder.",
+        "en": "Check the permissions or move the file yourself in the Finder."
+      },
+      "example": {
+        "gen": "preset_trash",
+        "text": {
+          "de": "Löschen, während der Papierkorb nicht geht.",
+          "en": "Deleting while the trash does not work."
+        },
+        "args": [
+          "Mine.sqnpatch"
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "name": "r_changed_outside",
+      "params": [
+        "file"
+      ],
+      "title": {
+        "de": "Datei außerhalb geändert",
+        "en": "File changed outside"
+      },
+      "message": {
+        "de": "{file} wurde außerhalb von SQN geändert oder entfernt",
+        "en": "{file} was changed or removed outside SQN"
+      },
+      "was": {
+        "de": "Jemand hat die Datei Deines Presets verändert, verschoben oder gelöscht, seit SQN sie gelesen hat.",
+        "en": "Someone changed, moved or deleted your preset's file since SQN read it."
+      },
+      "wo": {
+        "de": "SQN überschreibt die fremde Änderung nicht von selbst. Der Klang bleibt unverändert.",
+        "en": "SQN does not overwrite the other change by itself. The sound stays unchanged."
+      },
+      "tun": {
+        "de": "Speichere unter einem neuen Namen oder bestätige das Überschreiben: Die vorhandene Datei geht dann in den Papierkorb.",
+        "en": "Save under a new name or confirm overwriting: the existing file then goes to the trash."
+      },
+      "example": {
+        "gen": "preset_changed",
+        "text": {
+          "de": "Die Datei in einem anderen Programm ändern, dann in SQN speichern.",
+          "en": "Change the file in another program, then save in SQN."
+        },
+        "args": [
+          "Mine.sqnpatch"
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "name": "r_import_rejected",
+      "params": [
+        "file",
+        "code"
+      ],
+      "title": {
+        "de": "Import abgelehnt",
+        "en": "Import rejected"
+      },
+      "message": {
+        "de": "{file} wurde nicht importiert ({code})",
+        "en": "{file} was not imported ({code})"
+      },
+      "was": {
+        "de": "Die Datei ist kein lesbares .sqnpatch: falsche Endung, ein Ordner, beschädigt, zu groß oder aus einer neueren Version. Die Kennung in Klammern nennt den Grund.",
+        "en": "The file is not a readable .sqnpatch: wrong extension, a folder, damaged, too large or from a newer version. The ID in brackets names the reason."
+      },
+      "wo": {
+        "de": "Die Datei wurde nicht kopiert, das Original bleibt, wie es ist.",
+        "en": "The file was not copied, the original stays as it is."
+      },
+      "tun": {
+        "de": "Lies die Hilfeseite zur genannten Kennung. Höchstens 100 Dateien gehen auf einmal.",
+        "en": "Read the help page of the ID named. At most 100 files go at once."
+      },
+      "example": {
+        "gen": "preset_import",
+        "text": {
+          "de": "Eine leere Datei importieren.",
+          "en": "Importing an empty file."
+        },
+        "args": [
+          "empty.sqnpatch",
+          "SQN-F002"
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "name": "r_too_many_files",
+      "params": [
+        "total"
+      ],
+      "title": {
+        "de": "Zu viele Presets im Ordner",
+        "en": "Too many presets in the folder"
+      },
+      "message": {
+        "de": "2000 von {total} Dateien gelesen",
+        "en": "2000 of {total} files read"
+      },
+      "was": {
+        "de": "Der Preset-Ordner enthält mehr als 2000 Dateien.",
+        "en": "The preset folder holds more than 2000 files."
+      },
+      "wo": {
+        "de": "Gelesen werden die ersten 2000 nach Dateiname. Die übrigen bleiben unberührt.",
+        "en": "The first 2000 by file name are read. The others stay untouched."
+      },
+      "tun": {
+        "de": "Verschiebe Presets, die Du nicht brauchst, in einen anderen Ordner.",
+        "en": "Move presets you do not need into another folder."
+      },
+      "example": {
+        "gen": "preset_many",
+        "text": {
+          "de": "2001 Dateien im Ordner.",
+          "en": "2001 files in the folder."
+        },
+        "args": [
+          "2001"
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "name": "r_favourites_unreadable",
+      "params": [
+        "file"
+      ],
+      "title": {
+        "de": "Favoriten nicht lesbar",
+        "en": "Favourites unreadable"
+      },
+      "message": {
+        "de": "{file} ist nicht lesbar",
+        "en": "{file} cannot be read"
+      },
+      "was": {
+        "de": "Die Datei mit Deinen Favoriten ist beschädigt oder aus einer neueren Version.",
+        "en": "The file with your favourites is damaged or from a newer version."
+      },
+      "wo": {
+        "de": "Beim nächsten Ändern eines Favoriten wird sie als favourites.bad.json gesichert und eine neue angelegt. Nichts wird überschrieben.",
+        "en": "At the next change of a favourite it is kept as favourites.bad.json and a new one is written. Nothing is overwritten."
+      },
+      "tun": {
+        "de": "Wenn Du die alten Favoriten brauchst, sieh in der gesicherten Datei nach.",
+        "en": "If you need the old favourites, look into the saved file."
+      },
+      "example": {
+        "gen": "preset_favourites",
+        "text": {
+          "de": "Eine favourites.json mit dem Inhalt \"x\".",
+          "en": "A favourites.json that contains \"x\"."
+        },
+        "args": [
+          "favourites.json"
+        ]
+      }
+    }
+  ]
+}

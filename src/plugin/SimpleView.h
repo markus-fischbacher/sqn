@@ -4,6 +4,7 @@
 // expert view uses, on the same document, so switching views changes neither the patch nor the undo history. The preset menu,
 // undo/redo, the master and the meter are in the header, which both views share.
 #pragma once
+#include "DicePanel.h"
 #include "CurveView.h"
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
@@ -16,7 +17,7 @@ namespace ui
 class SimpleView : public juce::Component
 {
 public:
-    SimpleView (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
+    SimpleView (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&, std::function<void()> diceHelp);
     void refresh();
     void retext();  // the language changed
     void resized() override;
@@ -31,6 +32,7 @@ public:
     SettingControl* setting (sqn::Setting s);  // a sound control or an effect control
     EffectsPanel& effectsPanel() { return effects; }
     XyPad& xy() { return xyPad; }
+    DicePanel& dice() { return dicePanel; }
     CurveView* envelopeCurve() { return envelope.get(); }  // nullptr without an Amp slot
     CurveView* waveCurve() { return wave.get(); }          // nullptr without an Osc slot
 
@@ -40,8 +42,9 @@ private:
     static constexpr int kRowH = 28, kTightRowH = 22, kMacroH = 100, kTightMacroH = 72, kTitleH = 22, kTightTitleH = 18;
     static constexpr int kSoundRows = 7;
     static constexpr int kMinCurveH = 72, kMaxCurveH = 400, kMaxMacroH = 150;
-    static constexpr int kNormalHeight = 4 + kTitleH + kMacroH + 6 + EffectsPanel::kSimpleTitle + kSoundRows * kRowH + 4;
-    static constexpr int kTightHeight = 4 + kTightTitleH + kTightMacroH + 4 + EffectsPanel::kSimpleTitle + kSoundRows * kTightRowH + 4;
+    static constexpr int kDiceH = DicePanel::kRowsHeight + 6;
+    static constexpr int kNormalHeight = kDiceH + 4 + kTitleH + kMacroH + 6 + EffectsPanel::kSimpleTitle + kSoundRows * kRowH + 4;
+    static constexpr int kTightHeight = kDiceH + 4 + kTightTitleH + kTightMacroH + 4 + EffectsPanel::kSimpleTitle + kSoundRows * kTightRowH + 4;
     bool isTight (int height) const { return height < kNormalHeight + kMinCurveH; }  // the small windows give the curves room first
     void build();
     void applyTheme();
@@ -56,6 +59,7 @@ private:
     juce::OwnedArray<ParamControl> macros;
     std::array<bool, sqn::kNumMacros> used {};
     XyPad xyPad;
+    DicePanel dicePanel;
     bool xyShown = false;
     juce::OwnedArray<SettingControl> sound;
     EffectsPanel effects;

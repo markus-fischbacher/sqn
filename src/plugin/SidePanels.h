@@ -1,6 +1,7 @@
 // Right side: macros and patch settings ("Klang"), and the used knobs k1..k64 ("Regler").
 // Changes from the UI are host gestures: begin on drag start, end on drag end (SqnProcessor::beginEdit/endEdit).
 #pragma once
+#include "DicePanel.h"
 #include "PluginProcessor.h"
 #include "NoWheelComboBox.h"
 #include "Ui.h"
@@ -123,6 +124,7 @@ public:
     juce::Label& captionLabel() { return caption; }  // tests: the name that a double-click edits
     juce::Slider& sliderRef() { return slider; }
     juce::TextButton& learnButtonRef() { return learnButton; }
+    LockButton& lockButton() { return lock; }  // knob rows only
     RangeBand& rangeBand() { return band; }
     int preferredHeight() const;
     juce::String rangeLabelText() const { return range.getText(); }  // tests: "min … max", or the macro when connected
@@ -153,6 +155,7 @@ private:
     bool rotary;
     bool simple = false;
     bool refreshing = false;
+    LockButton lock;  // the dice leave this knob alone (knob rows of the expert view)
     bool dragIgnored = false;  // a drag that only served to pick the knob in learn mode
     int boundMacro = -1;
     MacroLearn& learn;

@@ -1,5 +1,6 @@
 // The slot list: one row per slot, in slot order, top to bottom. Every edit is a Session command (through the processor).
 #pragma once
+#include "DicePanel.h"
 #include "PluginProcessor.h"
 #include "CurveView.h"
 #include "NoWheelComboBox.h"
@@ -149,6 +150,7 @@ public:
     std::string helpFile() const { return hasError ? sqn::helpPageFile (shownError) : std::string(); }  // tests: the page behind the "Hilfe" button
     bool helpVisible() const { return help.isVisible(); }
     StatusDot& statusDot() { return dot; }  // tests
+    LockButton& lockButton() { return lock; }  // tests
     PowerButton& powerButton() { return power; }  // tests
     bool shownDimmed() const { return formula.getAlpha() < 1.0f; }  // tests: the slot is switched off, the row is drawn dimmed
     CurveView& curveView() { return curves; }
@@ -208,6 +210,7 @@ private:
     NoWheelComboBox role, pitch, oversample;
     juce::TextEditor name;
     juce::TextButton legendToggle;
+    LockButton lock;  // the dice leave this slot alone (SPEC-wuerfel section 7)
     SlotLegend legendView;
     bool legendOn = false;
     juce::TextButton up { juce::CharPointer_UTF8 ("\xe2\x96\xb2") }, down { juce::CharPointer_UTF8 ("\xe2\x96\xbc") },

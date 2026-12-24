@@ -329,6 +329,43 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         CHECKM (idMismatch == 0, "%d parameter ids differ from core/tests/host_param_ids.txt", idMismatch);
     }
 
+    // ---- the DAW's preset list (SPEC-presetverwaltung section 10): 128 places, the frozen factory names, "current sound" first
+    {
+        juce::StringArray lines;
+        juce::File (juce::String (root) + "/core/tests/program_list.txt").readLines (lines);
+        lines.removeEmptyStrings();
+        for (int i = lines.size(); --i >= 0;)
+            if (lines[i].startsWithChar ('#'))
+                lines.remove (i);
+        CHECK (first->getNumPrograms() == 128);
+        // An AU has no number until a factory preset is chosen (present preset -1); a VST3 says 0, "current sound".
+        CHECKM (first->getCurrentProgram() == (t.isAu ? -1 : 0), "current program %d", first->getCurrentProgram());
+        std::printf ("  programs: %d, 0 '%s', 1 '%s', 5 '%s'\n", first->getNumPrograms(), first->getProgramName (0).toRawUTF8(),
+                     first->getProgramName (1).toRawUTF8(), first->getProgramName (5).toRawUTF8());
+        for (int i = 0; i < lines.size(); ++i)
+            CHECKM (first->getProgramName (i + 1).equalsIgnoreCase (lines[i]), "program %d is '%s'", i + 1, first->getProgramName (i + 1).toRawUTF8());
+
+        auto g = makeRig (t, 48000.0);
+        juce::MemoryBlock fresh;
+        g.p->getStateInformation (fresh);
+        g.p->setCurrentProgram (1);
+        g.run (4800, 512);
+        pump (200);
+        juce::MemoryBlock kick;
+        g.p->getStateInformation (kick);
+        CHECKM (juce::String (unwrapState (t.isAu, kick)).contains ("\"name\": \"Kick\""), "setCurrentProgram (1) did not load the Kick");
+        CHECK (g.p->getCurrentProgram() == 1);
+        // A project is loaded, then the host picks program 0: the sound stays.
+        g.p->setStateInformation (kick.getData(), static_cast<int> (kick.getSize()));
+        pump (200);
+        g.p->setCurrentProgram (0);
+        g.run (4800, 512);
+        pump (200);
+        juce::MemoryBlock after;
+        g.p->getStateInformation (after);
+        CHECK (unwrapState (t.isAu, after) == unwrapState (t.isAu, kick));
+    }
+
     // ---- "Sofort Ton" + factory presets (2.x levels), at three sample rates
     const double ceilingLin = std::pow (10.0, -1.0 / 20.0) + 1.0e-4;  // limiter ceiling -1 dBFS
     juce::MemoryBlock templ;

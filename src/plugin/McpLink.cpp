@@ -15,9 +15,11 @@ sqn::mcp::Service& McpLink::service()
     {
         sqn::mcp::ServerOptions o;
         o.userDir = std::filesystem::path (std::u8string (reinterpret_cast<const char8_t*> (UserSettings::folder().getFullPathName().toRawUTF8())));
-        // For tests only: another wish port, so a test run never takes the port of a running synth.
+       #if defined(SQN_DEV_TOOLS) || defined(SQN_MCP_TEST_PORT)
+        // For developer and test builds: another wish port, so a test run never takes the port of a running synth.
         if (const char* p = std::getenv ("SQN_MCP_PORT"))
             o.basePort = juce::String (p).getIntValue();
+       #endif
        #if defined(JucePlugin_VersionString)
         o.protocol.version = JucePlugin_VersionString;
        #endif

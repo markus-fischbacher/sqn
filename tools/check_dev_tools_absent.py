@@ -10,7 +10,8 @@ import sys
 
 # The test window and the dev mailbox (src/plugin/DevMailbox.cpp, the file mailbox of tools/live-test). Every marker must be in a build with
 # SQN_DEV_TOOLS=ON and none in a build without it.
-MARKERS = [b"SQN-DEV-TOOLS-MARKER", b"SQN-DEV-MAILBOX-MARKER"]
+# The last one: the port override of the MCP server (McpLink.cpp).
+MARKERS = [b"SQN-DEV-TOOLS-MARKER", b"SQN-DEV-MAILBOX-MARKER", b"SQN_MCP_PORT"]
 
 
 def scan(bundle):

@@ -83,7 +83,7 @@ Die MCP-Autorisierung (OAuth 2.1) ist **optional**. HTTP-Server *sollen* sie nut
 ### 3.2 Prüfungen vor jeder Verarbeitung (in dieser Reihenfolge)
 
 1. Größe von Kopfzeilen und Körper.
-2. `Host` ist genau `127.0.0.1:<Port>` oder `localhost:<Port>`, sonst 403.
+2. `Host` ist genau `127.0.0.1:<Port>`, sonst 403, auch bei `localhost:<Port>` (**Entscheidung Maxx, 24.12.2026**). **Warum:** `localhost` kann auch `[::1]` bedeuten. Dort lauscht SQN nicht, ein fremdes Programm kann aber genau dort lauschen und bekäme das Token, ohne dass SQN etwas merkt. Trage in Deinem KI-Programm deshalb `127.0.0.1` ein.
 3. `Origin` vorhanden: 403. Fehlt er, geht es weiter. Die Spezifikation verlangt 403 bei ungültigem `Origin`. **Warum so streng:** Unsere Clients sind keine Webseiten; wir kennen keinen gültigen. So scheitert DNS-Rebinding.
 4. Token.
 5. Erst jetzt wird JSON gelesen, mit dem strengen Leser des Kerns (`sqn/json.h`).
@@ -488,7 +488,7 @@ Eine unabhängige Prüfung fand keinen Weg für eine Webseite, die Anfragen-Zerl
 
 **Wer den Wunschport zuerst belegt, bekommt das Token.** Ein anderes Programm auf Deinem Rechner lauscht auf 47800, SQN weicht auf 47801 aus, Dein KI-Programm ist noch auf 47800 eingestellt und schickt sein Token an das fremde Programm. Damit kann es SQN steuern. SQN warnt Dich dann in den Einstellungen und bietet ein neues Token an; die Warnung kommt aber erst, wenn SQN läuft. Ganz verhindern lässt sich das nicht, solange das Token mit der Anfrage mitgeschickt wird (entschieden in 3.1). SQN zeigt und nennt als Adresse nur `127.0.0.1`.
 
-**Entscheidung für Dich (empfohlen: ja):** In 3.2 `localhost:<Port>` aus den erlaubten `Host`-Werten streichen. **Warum:** `localhost` kann auch `[::1]` bedeuten. Dort lauscht SQN nicht, ein fremdes Programm kann aber genau dort lauschen und bekommt das Token, ohne dass SQN etwas merkt. Wer `localhost` eingestellt hat, müsste auf `127.0.0.1` umstellen.
+**Entschieden (Maxx, 24.12.2026):** `localhost:<Port>` ist aus den erlaubten `Host`-Werten gestrichen (3.2).
 
 ### 13.5 Beim Bauen der Werkzeuge
 

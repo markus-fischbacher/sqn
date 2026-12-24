@@ -352,7 +352,7 @@ void testServer(const fs::path& dir) {
     q.host = "127.0.0.1";
     CHECK(expect(q, 403));
     q.host = "localhost:" + std::to_string(port);
-    CHECK(expect(q, 200));
+    CHECK(expect(q, 403));  // may mean [::1], where somebody else can listen
     q = {};
     q.extraHeaders = "Host: other\r\n";
     CHECK(expect(q, 403));

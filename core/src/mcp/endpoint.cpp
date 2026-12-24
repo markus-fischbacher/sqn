@@ -58,7 +58,8 @@ std::optional<HttpResponse> Endpoint::checkHead(const HttpRequest& req, int port
     };
     const std::string* host = req.header("host");
     const std::string p = std::to_string(port);
-    if (req.count("host") != 1 || (*host != "127.0.0.1:" + p && *host != "localhost:" + p))
+    // Not "localhost": it may mean [::1], where SQN does not listen and another program can (owner, 24.12.2026).
+    if (req.count("host") != 1 || *host != "127.0.0.1:" + p)
         return refuse(403, ErrorId::McpOriginOrHost);
     // Our clients are no web pages: we know no valid origin, so a browser (DNS rebinding, a local page) is always out.
     if (req.count("origin") != 0) return refuse(403, ErrorId::McpOriginOrHost);

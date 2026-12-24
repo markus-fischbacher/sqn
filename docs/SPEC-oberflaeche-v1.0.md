@@ -245,7 +245,7 @@ Warp-Morph, Canvas-Auto-Layout, Knoten auf Kabel ziehen, Theme-Editor in der App
 
 ## 14. „Kein Ton?“ (Phase 3, Frage 10)
 
-**Stand 24.12.2026: gebaut, wartet auf Deine Abnahme** (Sätze, Wartezeiten, Aussehen). Werden Noten gespielt und bleibt es still, sagt die Statuszeile in Gelb in einem Satz, warum, mit dem Knopf „Hilfe“ (Seite `guide/kein-ton.md` / `guide/no-sound.md`). Es gibt kein neues Fenster.
+**Stand 24.12.2026: freigegeben (Maxx, 24.12.2026):** die Wartezeiten 4 s und 15 s (wenn der Stand schon geklungen hat) und die Schwelle −60 dBFS. Werden Noten gespielt und bleibt es still, sagt die Statuszeile in Gelb in einem Satz, warum, mit dem Knopf „Hilfe“ (Seite `guide/kein-ton.md` / `guide/no-sound.md`). Es gibt kein neues Fenster.
 
 | Regel | Warum |
 | --- | --- |

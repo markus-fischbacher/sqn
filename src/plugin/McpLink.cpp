@@ -86,6 +86,8 @@ McpState McpLink::mcpState()
         s.server = service().status();
         s.proposals = proposals();
         s.log = service().log();
+        s.droppedChanges = service().droppedChanges();
+        s.louder = service().louderNotice (id);
     }
     else if (s.access && ticks > 0)
         s.server.problem = "could not start";  // tried and got no instance id: not "starting" for ever
@@ -110,6 +112,12 @@ void McpLink::clearDecidedProposals()
 {
     if (attached())
         service().clearDecidedProposals (id);
+}
+
+void McpLink::dismissLouderNotice()
+{
+    if (attached())
+        service().dismissLouderNotice (id);
 }
 
 std::string McpLink::displayName()

@@ -25,6 +25,8 @@ struct McpState
     std::vector<sqn::mcp::Proposal> proposals;  // oldest first, of this instance
     std::vector<sqn::mcp::LogEntry> log;        // newest last, of the process
     long long nowMs = 0;                        // the clock the log times are compared with
+    size_t droppedChanges = 0;                  // older changes that had to leave the log
+    double louder = 0.0;                        // without confirmation: a change made the sound this much louder (dB)
 };
 
 class McpHost
@@ -38,5 +40,6 @@ public:
     virtual sqn::mcp::AcceptStatus acceptProposal (const std::string& id) = 0;
     virtual bool rejectProposal (const std::string& id) = 0;
     virtual void clearDecidedProposals() = 0;
+    virtual void dismissLouderNotice() {}
 };
 }

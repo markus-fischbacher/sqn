@@ -47,6 +47,11 @@ struct McpFakeHost : McpHost
         std::erase_if (state.proposals, [] (const auto& p) { return p.state != sqn::mcp::ProposalState::Waiting; });
         calls += "clear ";
     }
+    void dismissLouderNotice() override
+    {
+        state.louder = 0.0;
+        calls += "dismiss ";
+    }
     void set (const std::string& id, sqn::mcp::ProposalState s)
     {
         for (auto& p : state.proposals)

@@ -2722,5 +2722,101 @@
  "nosound.unknown": {
   "de": "Noten kommen an, aber es bleibt still. Sieh in die Hilfe.",
   "en": "Notes arrive, but it stays silent. See the help."
+ },
+ "mcp.tool_list_instances": {
+  "de": "Instanzen ansehen",
+  "en": "list the instances"
+ },
+ "mcp.tool_get_status": {
+  "de": "Zustand lesen",
+  "en": "read the status"
+ },
+ "mcp.tool_get_patch": {
+  "de": "den Patch lesen",
+  "en": "read the patch"
+ },
+ "mcp.tool_validate_formula": {
+  "de": "eine Formel prüfen",
+  "en": "check a formula"
+ },
+ "mcp.tool_list_blocks": {
+  "de": "Bausteine ansehen",
+  "en": "list the blocks"
+ },
+ "mcp.tool_get_block": {
+  "de": "einen Baustein lesen",
+  "en": "read a block"
+ },
+ "mcp.tool_list_presets": {
+  "de": "Presets ansehen",
+  "en": "list the presets"
+ },
+ "mcp.tool_get_proposal": {
+  "de": "nach einem Vorschlag fragen",
+  "en": "ask about a proposal"
+ },
+ "mcp.tool_render_preview": {
+  "de": "probehören (gerechnet)",
+  "en": "render a preview"
+ },
+ "mcp.tool_get_reference": {
+  "de": "in der Referenz nachschlagen",
+  "en": "look up the reference"
+ },
+ "mcp.log_method_discover": {
+  "de": "Verbindung aufbauen",
+  "en": "connect"
+ },
+ "mcp.log_method_tools": {
+  "de": "Werkzeuge ansehen",
+  "en": "list the tools"
+ },
+ "mcp.log_method_lookup": {
+  "de": "nachschlagen",
+  "en": "look up"
+ },
+ "mcp.log_method_other": {
+  "de": "sonstige Anfrage",
+  "en": "other request"
+ },
+ "mcp.log_louder": {
+  "de": "deutlich lauter: {db} dB",
+  "en": "clearly louder: {db} dB"
+ },
+ "mcp.log_dropped": {
+  "de": "{n} ältere Änderungen stehen nicht mehr in der Liste.",
+  "en": "{n} older changes are no longer in the list."
+ },
+ "mcp.measuring": {
+  "de": "Die Lautstärke wird geprüft …",
+  "en": "Checking how loud it gets …"
+ },
+ "mcp.measure_quiet": {
+  "de": "Kein deutlicher Lautstärke-Anstieg gemessen.",
+  "en": "No clear rise in loudness measured."
+ },
+ "mcp.measure_failed": {
+  "de": "Die Lautstärke konnte nicht gemessen werden. Stell den Master vorher leiser.",
+  "en": "Loudness could not be measured. Turn the master down first."
+ },
+ "mcp.read_first": {
+  "de": "Sieh Dir alles an, dann kannst Du übernehmen.",
+  "en": "Show everything, then you can accept."
+ },
+ "mcp.list_changed": {
+  "de": "Die Liste hat sich gerade geändert. Klick noch einmal.",
+  "en": "The list has just changed. Click again."
+ },
+ "mcp.notice": {
+  "de": "Achtung: Die KI hat den Klang ohne Nachfrage deutlich lauter gemacht ({db} dB). Rückgängig nimmt das zurück.",
+  "en": "Careful: without asking, the AI made the sound clearly louder ({db} dB). Undo takes it back."
+ },
+ "mcp.notice_ok": {
+  "de": "Verstanden",
+  "en": "Got it"
+ },
+ "mcp.badge_louder": {
+  "de": "KI: lauter",
+  "en": "AI: louder"
  }
 }

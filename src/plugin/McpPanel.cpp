@@ -11,7 +11,7 @@ namespace ui
 {
 namespace
 {
-constexpr int kGap = 6, kRow = 28, kPreviewLines = 8, kPreviewChars = 420, kMaxTextHeight = 420;
+constexpr int kGap = 6, kRow = 28, kPreviewLines = 8, kPreviewChars = 420;
 
 juce::String utf8 (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
 
@@ -21,18 +21,42 @@ juce::String clientName (const std::string& client)
     return name.isEmpty() ? tr (Text::mcp_client_unknown) : name.length() > 40 ? name.substring (0, 40) + " ..." : name;
 }
 
-juce::String toolName (const std::string& tool)
+// Empty: not one of the tools.
+juce::String knownTool (const std::string& tool)
 {
     static const std::pair<const char*, Text> names[] = {
         { "set_formula", Text::mcp_tool_set_formula }, { "edit_slots", Text::mcp_tool_edit_slots }, { "set_knob", Text::mcp_tool_set_knob },
         { "set_macro", Text::mcp_tool_set_macro }, { "set_constant_binding", Text::mcp_tool_set_constant_binding }, { "set_setting", Text::mcp_tool_set_setting },
         { "set_effect", Text::mcp_tool_set_effect }, { "set_morph", Text::mcp_tool_set_morph }, { "insert_block", Text::mcp_tool_insert_block },
         { "roll_dice", Text::mcp_tool_roll_dice }, { "undo", Text::mcp_tool_undo }, { "load_preset", Text::mcp_tool_load_preset },
-        { "load_patch", Text::mcp_tool_load_patch }, { "save_preset", Text::mcp_tool_save_preset } };
+        { "load_patch", Text::mcp_tool_load_patch }, { "save_preset", Text::mcp_tool_save_preset },
+        { "list_instances", Text::mcp_tool_list_instances }, { "get_status", Text::mcp_tool_get_status }, { "get_patch", Text::mcp_tool_get_patch },
+        { "validate_formula", Text::mcp_tool_validate_formula }, { "list_blocks", Text::mcp_tool_list_blocks }, { "get_block", Text::mcp_tool_get_block },
+        { "list_presets", Text::mcp_tool_list_presets }, { "get_proposal", Text::mcp_tool_get_proposal },
+        { "render_preview", Text::mcp_tool_render_preview }, { "get_reference", Text::mcp_tool_get_reference } };
     for (const auto& [name, text] : names)
         if (tool == name)
             return tr (text);
-    return visibleText (utf8 (tool));
+    return {};
+}
+
+juce::String toolName (const std::string& tool)
+{
+    const auto name = knownTool (tool);
+    return name.isNotEmpty() ? name : visibleText (utf8 (tool));
+}
+
+// What the log calls a request: a tool, a method of the protocol, or the address of something looked up.
+juce::String requestName (const std::string& what)
+{
+    if (what == "server/discover" || what == "initialize")
+        return tr (Text::mcp_log_method_discover);
+    if (what == "tools/list")
+        return tr (Text::mcp_log_method_tools);
+    if (what.starts_with ("sqn://") || what.starts_with ("resources/"))
+        return tr (Text::mcp_log_method_lookup);
+    const auto name = knownTool (what);
+    return name.isNotEmpty() ? name : tr (Text::mcp_log_method_other);
 }
 
 juce::String proposalText (const sqn::mcp::Proposal& p)
@@ -96,6 +120,11 @@ McpBadge mcpBadge (const McpState& s)
     if (waiting > 0)
     {
         b.text = tr (Text::mcp_badge_waiting, { { "n", juce::String (static_cast<int> (waiting)) } });
+        b.warn = true;
+    }
+    else if (s.louder > 0.0)
+    {
+        b.text = tr (Text::mcp_badge_louder);
         b.warn = true;
     }
     else if (s.access && (! s.server.problem.empty() || ! s.server.warning.empty()))
@@ -271,7 +300,8 @@ juce::String McpPanel::signature (const McpState& s) const
         o << (flag ? "1" : "0");
     o << static_cast<int> (current) << "," << s.server.port << "," << utf8 (s.server.problem) << utf8 (s.server.warning) << note << getWidth() << "x" << getHeight();
     for (const auto& p : s.proposals)
-        o << utf8 (p.id) << static_cast<int> (p.state) << (p.failed ? "!" : "") << p.louderDb << (expanded.count (p.id) != 0 ? "+" : "-");
+        o << utf8 (p.id) << static_cast<int> (p.state) << static_cast<int> (p.measure) << (p.failed ? "!" : "") << p.louderDb << (expanded.count (p.id) != 0 ? "+" : "-");
+    o << s.louder << "," << static_cast<int> (s.droppedChanges);
     if (current == Page::Log && ! s.log.empty())
         o << static_cast<int> (s.log.size()) << juce::String (static_cast<juce::int64> (s.log.back().unixMs)) << s.log.back().count;
     return o;
@@ -285,6 +315,14 @@ void McpPanel::refresh()
     tabProposals.setToggleState (current == Page::Proposals, juce::dontSendNotification);
     tabSetup.setToggleState (current == Page::Setup, juce::dontSendNotification);
     tabLog.setToggleState (current == Page::Log, juce::dontSendNotification);
+    juce::String list = state.louder > 0.0 ? "!" : "";
+    for (const auto& p : state.proposals)
+        list << utf8 (p.id) << static_cast<int> (p.state) << static_cast<int> (p.measure) << ";";
+    if (list != listed)
+    {
+        listed = list;
+        quietUntil = clockMs() + kQuietMs;
+    }
     const auto now = signature (state);
     if (now != built && getWidth() > 0)
     {
@@ -297,9 +335,12 @@ void McpPanel::rebuild()
 {
     const auto scroll = view.getViewPosition();
     // Which part had the keyboard: it gets it back, so using the keys survives a rebuild.
-    juce::String focused;
+    juce::String focused, focusedKey;  // a button of a proposal goes by the proposal, never by its place in the list
     if (auto* f = juce::Component::getCurrentlyFocusedComponent(); f != nullptr && body != nullptr && body->isParentOf (f))
-        focused = f->getComponentID();
+    {
+        focusedKey = f->getProperties()["key"].toString();
+        focused = focusedKey.isEmpty() ? f->getComponentID() : juce::String();
+    }
     view.setViewedComponent (nullptr, false);
     body = std::make_unique<Body>();
     if (current == Page::Proposals)
@@ -316,6 +357,10 @@ void McpPanel::rebuild()
     if (focused.isNotEmpty())
         if (auto* f = find (focused); f != nullptr && f->isShowing())
             f->grabKeyboardFocus();
+    if (focusedKey.isNotEmpty())
+        for (auto* c : body->owned)
+            if (c->getProperties()["key"].toString() == focusedKey && c->isShowing() && c->isEnabled())
+                c->grabKeyboardFocus();
 }
 
 void McpPanel::buildProposals (const McpState& s)
@@ -349,69 +394,138 @@ void McpPanel::buildProposals (const McpState& s)
         b.label (tr (Text::mcp_confirm_off_note), col::warn(), "confirmOffNote");
     if (! s.access)
         b.label (tr (Text::mcp_access_off_note), col::dim(), "offNote");
-    if (note.isNotEmpty())
-        b.label (note, col::warn(), "note");
+    const int width = getWidth() - 56;
+    // Rows whose text comes and goes keep the height of the longest one: nothing below them moves under the mouse.
+    const auto steady = [&b] (const juce::String& text, juce::Colour colour, const juce::String& id, std::initializer_list<juce::String> possible)
+    {
+        b.label (text, colour, id);
+        const std::vector<juce::String> all (possible);
+        b.rows.back().height = [all, font = uiFont (13.0f)] (int w)
+        {
+            int h = 0;
+            for (const auto& t : all)
+                h = juce::jmax (h, textHeight (t, font, w - 10));
+            return h + 4;
+        };
+    };
+    if (s.louder > 0.0)
+    {
+        b.label (tr (Text::mcp_notice, { { "db", juce::String (s.louder, 1) } }), col::warn(), "notice");
+        b.row ({ { b.button (tr (Text::mcp_notice_ok), "noticeOk", [this, later] { host.dismissLouderNotice(); later(); }), 180 } });
+    }
     if (s.proposals.empty())
     {
+        if (note.isNotEmpty())
+            b.label (note, col::warn(), "note");
         b.label (tr (Text::mcp_no_proposals), col::dim(), "empty");
         return;
     }
+    steady (note, col::warn(), "note",
+            { tr (Text::mcp_state_busy), tr (Text::mcp_state_failed), tr (Text::mcp_state_expired), tr (Text::mcp_incomplete), tr (Text::mcp_list_changed) });
     b.label (tr (Text::mcp_proposals_note), col::dim());
-    const int width = getWidth() - 56;
     int n = 0;
     bool decided = false;
     for (const auto& p : s.proposals)
     {
+        // A decided proposal keeps its place and its size: only the buttons give way to what became of it.
         const auto index = juce::String (n++);
+        const auto key = utf8 (p.id);
+        const bool waiting = p.state == sqn::mcp::ProposalState::Waiting;
         const auto what = tr (Text::mcp_proposal_title, { { "client", clientName (p.client) }, { "what", toolName (p.tool) } });
         b.space (4);
-        b.label (what, p.state == sqn::mcp::ProposalState::Waiting ? col::text() : col::dim(), "title" + index, true);
-        if (p.state != sqn::mcp::ProposalState::Waiting)
-        {
-            decided = true;
-            b.label (tr (p.failed                                         ? Text::mcp_state_failed
-                         : p.state == sqn::mcp::ProposalState::Accepted ? Text::mcp_state_accepted
-                         : p.state == sqn::mcp::ProposalState::Rejected ? Text::mcp_state_rejected
-                                                                        : p.timedOut                                   ? Text::mcp_state_timeout
-                                                                        : Text::mcp_state_expired),
-                     col::dim(), "state" + index);
-            continue;
-        }
-        const bool gainUp = p.before != nullptr && p.after != nullptr && p.after->setting (sqn::Setting::PatchGainDb) > p.before->setting (sqn::Setting::PatchGainDb) + 0.05;
-        if (p.louderDb > 0.0)
-            b.label (tr (Text::mcp_louder_measured, { { "db", juce::String (p.louderDb, 1) } }), col::warn(), "louder" + index);
+        b.label (what, waiting ? col::text() : col::dim(), "title" + index, true);
+
+        const bool complete = p.before != nullptr && p.after != nullptr;
+        const bool gainUp = complete && p.after->setting (sqn::Setting::PatchGainDb) > p.before->setting (sqn::Setting::PatchGainDb) + 0.05;
+        juce::String loud;
+        if (p.measure == sqn::mcp::Measure::Pending)
+            loud = tr (Text::mcp_measuring);
+        else if (p.measure == sqn::mcp::Measure::Failed)
+            loud = tr (Text::mcp_measure_failed);
+        else if (p.louderDb > 0.0)
+            loud = tr (Text::mcp_louder_measured, { { "db", juce::String (p.louderDb, 1) } });
         else if (gainUp)
-            b.label (tr (Text::mcp_louder), col::warn(), "louder" + index);
-        auto text = proposalText (p);
-        const bool open = expanded.count (p.id) != 0;
-        auto shown = text;
+            loud = tr (Text::mcp_louder);
+        else
+            loud = tr (Text::mcp_measure_quiet);
+        const bool warns = p.measure == sqn::mcp::Measure::Failed || p.louderDb > 0.0 || gainUp;
+        steady (loud, warns ? col::warn() : col::dim(), "louder" + index,
+                { tr (Text::mcp_measuring), tr (Text::mcp_measure_failed), tr (Text::mcp_louder_measured, { { "db", "100.0" } }), tr (Text::mcp_louder),
+                  tr (Text::mcp_measure_quiet) });
+
+        auto shown = proposalText (p);
+        const auto text = shown;
         const bool longText = cut (shown);
+        const bool open = expanded.count (p.id) != 0;
         if (open)
             shown = text;
         auto* field = b.field (shown, "change" + index, false);
-        const int h = juce::jlimit (30, kMaxTextHeight, textHeight (shown, uiFont (13.0f), width - 30) + 16);
-        b.row ({ { field, 0 } }, h);
-        auto* yes = b.button (tr (Text::mcp_accept), "accept" + index, [this, id = p.id, later]
-        {
-            const auto r = host.acceptProposal (id);
-            note = r == sqn::mcp::AcceptStatus::Busy     ? tr (Text::mcp_state_busy)
-                   : r == sqn::mcp::AcceptStatus::Failed ? tr (Text::mcp_state_failed)
-                   : r == sqn::mcp::AcceptStatus::Expired ? tr (Text::mcp_state_expired)
-                   : r == sqn::mcp::AcceptStatus::Incomplete ? tr (Text::mcp_incomplete)
-                                                             : juce::String();
-            later();
-        });
-        auto* no = b.button (tr (Text::mcp_reject), "reject" + index, [this, id = p.id, later] { host.rejectProposal (id); note = {}; later(); });
-        yes->setEnabled (p.before != nullptr && p.after != nullptr);
-        std::vector<Body::Cell> cells { { yes, 110 }, { no, 100 } };
+        // As high as its text: everything shown can be read without scrolling inside the box.
+        field->setBounds (0, 0, width, 30);
+        b.row ({ { field, 0 } }, juce::jmax (30, field->getTextHeight() + 12));
         if (longText)
-            cells.push_back ({ b.button (tr (open ? Text::mcp_show_less : Text::mcp_show_all), "all" + index, [this, id = p.id, later]
-                               {
-                                   if (expanded.erase (id) == 0)
-                                       expanded.insert (id);
-                                   later();
-                               }),
-                               0 });
+            b.label (tr (Text::mcp_read_first), col::dim(), "readFirst" + index);
+
+        const auto toggleAll = [this, id = p.id, later]
+        {
+            if (expanded.erase (id) == 0)
+            {
+                expanded.insert (id);
+                seen.insert (id);
+            }
+            later();
+        };
+        std::vector<Body::Cell> cells;
+        if (waiting)
+        {
+            auto* yes = b.button (tr (Text::mcp_accept), "accept" + index, [this, id = p.id, later]
+            {
+                if (clockMs() < quietUntil)
+                {
+                    note = tr (Text::mcp_list_changed);
+                    later();
+                    return;
+                }
+                const auto r = host.acceptProposal (id);
+                quietUntil = clockMs() + kQuietMs;
+                note = r == sqn::mcp::AcceptStatus::Busy         ? tr (Text::mcp_state_busy)
+                       : r == sqn::mcp::AcceptStatus::Failed     ? tr (Text::mcp_state_failed)
+                       : r == sqn::mcp::AcceptStatus::Expired    ? tr (Text::mcp_state_expired)
+                       : r == sqn::mcp::AcceptStatus::Incomplete ? tr (Text::mcp_incomplete)
+                                                                 : juce::String();
+                later();
+            });
+            auto* no = b.button (tr (Text::mcp_reject), "reject" + index, [this, id = p.id, later]
+            {
+                host.rejectProposal (id);
+                quietUntil = clockMs() + kQuietMs;
+                note = {};
+                later();
+            });
+            yes->setEnabled (complete && p.measure != sqn::mcp::Measure::Pending && (! longText || seen.count (p.id) != 0));
+            yes->getProperties().set ("key", "accept:" + key);
+            no->getProperties().set ("key", "reject:" + key);
+            cells = { { yes, 110 }, { no, 100 } };
+        }
+        else
+        {
+            decided = true;
+            auto* became = b.own (new juce::Label ({}, tr (p.failed                                         ? Text::mcp_state_failed
+                                                           : p.state == sqn::mcp::ProposalState::Accepted ? Text::mcp_state_accepted
+                                                           : p.state == sqn::mcp::ProposalState::Rejected ? Text::mcp_state_rejected
+                                                           : p.timedOut                                   ? Text::mcp_state_timeout
+                                                                                                          : Text::mcp_state_expired)),
+                                  "state" + index);
+            became->setFont (uiFont (13.0f));
+            became->setColour (juce::Label::textColourId, col::dim());
+            cells = { { became, 216 } };
+        }
+        if (longText)
+        {
+            auto* all = b.button (tr (open ? Text::mcp_show_less : Text::mcp_show_all), "all" + index, toggleAll);
+            all->getProperties().set ("key", "all:" + key);
+            cells.push_back ({ all, 0 });
+        }
         b.row (std::move (cells));
     }
     if (decided)
@@ -503,7 +617,7 @@ juce::String McpPanel::logText (const McpState& s) const
         const auto who = e.what.empty() ? tr (Text::mcp_log_stranger) : clientName (e.client);
         auto line = time + "  " + who;
         if (! e.what.empty())
-            line += "  " + visibleText (utf8 (e.what));
+            line += "  " + requestName (e.what);
         if (! e.error.empty())
             line += "  " + tr (Text::mcp_log_refused) + " (" + utf8 (e.error) + ")";
         else if (e.status != 200 && e.status != 202)
@@ -513,6 +627,8 @@ juce::String McpPanel::logText (const McpState& s) const
         const auto extra = utf8 (e.note);
         if (extra == "proposal")
             line += "  " + tr (Text::mcp_log_proposal);
+        else if (extra.startsWith ("louder "))
+            line += "  " + tr (Text::mcp_log_louder, { { "db", extra.substring (7) } });
         else if (extra == "audio sent")
             line += "  " + tr (Text::mcp_log_audio);
         else if (extra.startsWith ("saved preset "))
@@ -521,6 +637,8 @@ juce::String McpPanel::logText (const McpState& s) const
             line += "  x" + juce::String (e.count);
         lines.add (line);
     }
+    if (s.droppedChanges > 0)
+        lines.add (tr (Text::mcp_log_dropped, { { "n", juce::String (static_cast<int> (s.droppedChanges)) } }));
     return lines.isEmpty() ? tr (Text::mcp_log_empty) : lines.joinIntoString ("\n");
 }
 

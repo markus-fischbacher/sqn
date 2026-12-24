@@ -45,6 +45,12 @@ public:
     // The clipboard; the tests put their own in, they never touch the real one.
     std::function<void (const juce::String&)> copyText;
 
+    // Milliseconds; the tests put their own in.
+    std::function<double()> clockMs = [] { return juce::Time::getMillisecondCounterHiRes(); };
+    // Accept does nothing for this long after a decision or a change of the list: the second click of a double click,
+    // or a click on its way, must not decide what nobody has read.
+    static constexpr double kQuietMs = 500.0;
+
     // For the tests: a part of the page by its component id (nullptr if it is not there), and all visible text.
     juce::Component* find (const juce::String& id);
     juce::String shownText() const;
@@ -65,7 +71,9 @@ private:
     McpState state;
     juce::String built, note;  // the signature of what is on screen; the answer to the last click
     bool tokenShown = false, askRenew = false, askConfirmOff = false;
-    std::set<std::string> expanded;
+    std::set<std::string> expanded, seen;  // shown in full now; has been
+    juce::String listed;                    // ids and states on screen
+    double quietUntil = 0.0;
     juce::Label title;
     juce::TextButton closeButton, helpButton, tabProposals, tabSetup, tabLog;
     juce::Viewport view;

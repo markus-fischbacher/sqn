@@ -19,6 +19,7 @@
 #include "HelpPages.h"
 #include "McpChanges.h"
 #include "McpFakeHost.h"
+#include "sqn/mcp/tools.h"
 #include "ThemeDraw.h"
 #include "UserSettings.h"
 #include "WindowLayout.h"
@@ -8960,12 +8961,15 @@ static void diceTests()
 
 // ---- AI access (SPEC-mcp section 7). A made-up server (McpFakeHost): no socket, no real token, no real clipboard, and the
 // editor is never put on the desktop.
+double mcpNow = 1.0e12;
 juce::Component* mcpPart (SqnEditor& ed, const char* id) { return ed.mcpPanel() != nullptr ? ed.mcpPanel()->find (id) : nullptr; }
 bool mcpClick (SqnEditor& ed, const char* id)
 {
     auto* b = dynamic_cast<juce::Button*> (mcpPart (ed, id));
     if (b == nullptr)
         return false;
+    mcpNow += 1000.0;  // the person takes their time: past the quiet time after a change of the list
+    ed.mcpPanel()->clockMs = [] { return mcpNow; };
     if (b->getClickingTogglesState() || dynamic_cast<juce::ToggleButton*> (b) != nullptr)
         b->setToggleState (! b->getToggleState(), juce::sendNotificationSync);
     else if (b->onClick)
@@ -8990,6 +8994,100 @@ void mcpCheckNothingCut (juce::Component& root, const char* what)
     }
 }
 
+// Every part of a document that can differ must be named, also next to another change (review R6). The bindings below
+// stop compiling when a field is added: then describe it and add it here.
+void mcpEveryFieldNamed (const sqn::Document& base)
+{
+    {
+        const auto& [source, name, meta, slots, knobs, macros, blocks, morphs, xy, settings, bindings, macroBindings, fxMacroBindings, canvas,
+                     version1Formulas, dice, locks, nextSlotId, nextConstId] = base;
+        juce::ignoreUnused (source, name, meta, slots, knobs, macros, blocks, morphs, xy, settings, bindings, macroBindings, fxMacroBindings, canvas,
+                            version1Formulas, dice, locks, nextSlotId, nextConstId);
+        const auto& [author, description, licence, tags] = meta;
+        juce::ignoreUnused (author, description, licence, tags);
+        const auto& [id, slotName, role, formula, pitchSource, oversample, adaa, bypass] = slots[0];
+        juce::ignoreUnused (id, slotName, role, formula, pitchSource, oversample, adaa, bypass);
+        const auto& [value, def, paramName, min, max] = knobs[0];
+        juce::ignoreUnused (value, def, paramName, min, max);
+        const auto& [present, inA, inB, method, mix, control, pos] = morphs[0];
+        juce::ignoreUnused (present, inA, inB, method, mix, control, pos);
+        const auto& [corners, corner, xyMix, x, y] = xy;
+        juce::ignoreUnused (corners, corner, xyMix, x, y);
+    }
+    using D = sqn::Document;
+    const auto param = [] (auto where, const char* what, std::vector<std::pair<juce::String, std::function<void (D&)>>>& to)
+    {
+        const juce::String w (what);
+        to.push_back ({ w + " value", [where] (D& d) { where (d).value += 0.125f; } });
+        to.push_back ({ w + " default", [where] (D& d) { where (d).def += 0.125f; } });
+        to.push_back ({ w + " name", [where] (D& d) { where (d).name = "zz"; } });
+        to.push_back ({ w + " min", [where] (D& d) { where (d).min -= 1.0f; } });
+        to.push_back ({ w + " max", [where] (D& d) { where (d).max += 1.0f; } });
+    };
+    std::vector<std::pair<juce::String, std::function<void (D&)>>> edits {
+        { "author", [] (D& d) { d.meta.author = "a"; } },
+        { "description", [] (D& d) { d.meta.description = "d"; } },
+        { "licence", [] (D& d) { d.meta.licence = "l"; } },
+        { "tags", [] (D& d) { d.meta.tags = { "t" }; } },
+        { "slot name", [] (D& d) { d.slots[0].name = "n"; } },
+        { "slot role", [] (D& d) { d.slots[0].role = sqn::Role::Gate; } },
+        { "slot formula", [] (D& d) { d.slots[0].formula += " + 0.0"; } },
+        { "slot pitch source", [] (D& d) { d.slots[0].pitchSource = d.slots[1].id; } },
+        { "slot oversample", [] (D& d) { d.slots[0].oversample = 4; } },
+        { "slot adaa", [] (D& d) { d.slots[0].adaa = ! d.slots[0].adaa; } },
+        { "slot bypass", [] (D& d) { d.slots[0].bypass = ! d.slots[0].bypass; } },
+        { "slot order", [] (D& d) { std::swap (d.slots[0], d.slots[1]); } },
+        { "blocks", [] (D& d) { d.blocks.push_back ({ "b", 1, {}, "x", 0.0, 0 }); } },
+        { "morph present", [] (D& d) { d.morphs[0].present = true; } },
+        { "morph a", [] (D& d) { d.morphs[0].a = { false, d.slots[0].id }; } },
+        { "morph b", [] (D& d) { d.morphs[0].b = { false, d.slots[1].id }; } },
+        { "morph method", [] (D& d) { d.morphs[0].method = sqn::NodeMethod::Params; } },
+        { "morph mix", [] (D& d) { d.morphs[0].mix = sqn::MixKind::EqualPower; } },
+        { "morph control", [] (D& d) { d.morphs[0].control = "t"; } },
+        { "xy corners", [] (D& d) { d.xy.corners = true; } },
+        { "xy corner", [] (D& d) { d.xy.corner[2] = { false, d.slots[0].id }; } },
+        { "xy mix", [] (D& d) { d.xy.mix = sqn::MixKind::EqualPower; } },
+        { "setting", [] (D& d) { d.settings[static_cast<size_t> (sqn::Setting::Unison)] += 1.0; } },
+        { "constant binding", [] (D& d) { d.bindings.push_back ({ 1, d.slots[0].id, 0, 3 }); } },
+        { "macro binding", [] (D& d) { d.macroBindings.push_back ({ 3, 1, 0.0f, 1.0f }); } },
+        { "effect binding", [] (D& d) { d.fxMacroBindings.push_back ({ 1, 1, 0.0f, 1.0f }); } },
+        { "canvas", [] (D& d) { d.setCanvasPos (sqn::CanvasKind::Slot, d.slots[0].id, 5.0f, 5.0f); } },
+        { "version 1 formulas", [] (D& d) { d.version1Formulas.push_back ({ 1, "x" }); } },
+        { "dice", [] (D& d) { d.dice.present = true; } },
+        { "locks", [] (D& d) { d.locks.knobs = { 1 }; } },
+        { "added slot and order", [] (D& d) { std::swap (d.slots[0], d.slots[1]); auto more = d.slots[0]; more.id = 99; d.slots.push_back (more); } },
+    };
+    param ([] (D& d) -> sqn::ParamDoc& { return d.knobs[5]; }, "knob", edits);
+    param ([] (D& d) -> sqn::ParamDoc& { return d.macros[2]; }, "macro", edits);
+    param ([] (D& d) -> sqn::ParamDoc& { return d.morphs[0].pos; }, "morph position", edits);
+    param ([] (D& d) -> sqn::ParamDoc& { return d.xy.x; }, "xy x", edits);
+    param ([] (D& d) -> sqn::ParamDoc& { return d.xy.y; }, "xy y", edits);
+    const auto lines = [&base] (const D& d) { return juce::StringArray::fromLines (ui::describeChanges (base, d)).size(); };
+    for (const auto& [what, edit] : edits)
+    {
+        D alone = base;
+        edit (alone);
+        CHECKM (! (alone == base) || what == "dice" || what == "locks", "the edit '%s' changes nothing", what.toRawUTF8());
+        D named = base;
+        named.name = "another";
+        D both = named;
+        edit (both);
+        CHECKM (lines (both) > lines (named), "'%s' is not named next to another change: %s", what.toRawUTF8(), ui::describeChanges (base, both).toRawUTF8());
+    }
+    // A knob's value and default change together: both are said.
+    D knob = base;
+    knob.knobs[5].value = 0.25f;
+    knob.knobs[5].def = 0.75f;
+    CHECK (ui::describeChanges (base, knob).contains ("0.75"));
+    // Adding a slot while two others swap: the order is said.
+    D moved = base;
+    std::swap (moved.slots[0], moved.slots[1]);
+    auto more = moved.slots[0];
+    more.id = 99;
+    moved.slots.push_back (more);
+    CHECK (ui::describeChanges (base, moved).contains (ui::tr (ui::Text::mcp_position)));
+}
+
 void mcpTests (const juce::File& root)
 {
     juce::ignoreUnused (root);
@@ -9004,7 +9102,8 @@ void mcpTests (const juce::File& root)
     CHECK (ui::visibleText ("x\ny", true) == "x\ny");
 
     const sqn::Document before = [] { SqnProcessor p; p.startChoiceDone(); return p.session().document(); }();
-    CHECK (! before.slots.empty());
+    CHECK (before.slots.size() >= 2);
+    mcpEveryFieldNamed (before);
     auto after = before;
     after.slots[0].formula = "sin1(ph * 3.0)";
     after.knobs[0].value = before.knobs[0].value + 0.25;
@@ -9112,7 +9211,13 @@ void mcpTests (const juce::File& root)
     if (ed.mcpPanel() == nullptr)
         return;
     CHECK (mcpText (ed).contains ("Bad<U+202E>Client") && ! mcpText (ed).contains ("sin1(ph * 3.0)"));  // long: cut first
+    CHECK (! mcpPart (ed, "accept0")->isEnabled() && mcpText (ed).contains (ui::tr (ui::Text::mcp_read_first)));  // not before all was shown (R4)
     CHECK (mcpClick (ed, "all0") && mcpText (ed).contains ("sin1(ph * 3.0)"));
+    CHECK (mcpPart (ed, "accept0")->isEnabled());
+    {
+        auto* shown = dynamic_cast<juce::TextEditor*> (mcpPart (ed, "change0"));
+        CHECK (shown != nullptr && shown->getTextHeight() <= shown->getHeight());  // nothing left to scroll to inside the box
+    }
     host.propose ("undo", before, nullptr);
     host.propose ("set_knob", before, &after);
     host.set ("p3", State::Expired);
@@ -9124,11 +9229,82 @@ void mcpTests (const juce::File& root)
     mcpCheckNothingCut (*ed.mcpPanel(), "proposals");
     shotComponent (ed, "mcp-proposals");
     // A louder proposal says so, measured if the server measured it.
-    CHECK (mcpPart (ed, "louder0") == nullptr);
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_measure_quiet)));
     host.state.proposals[0].louderDb = 9.4;
     ed.mcpPanel()->refresh();
     CHECK (mcpPart (ed, "louder0") != nullptr && mcpText (ed).contains ("9.4"));
     mcpCheckNothingCut (*ed.mcpPanel(), "louder");
+    // R3: a double click accepts one proposal at most, and nothing moves under the mouse.
+    {
+        const auto place = [&ed] (const char* id) { return ed.mcpPanel()->getLocalArea (mcpPart (ed, id), mcpPart (ed, id)->getLocalBounds()); };
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &after);
+        host.propose ("set_knob", before, &after);
+        ed.mcpPanel()->refresh();
+        ed.mcpPanel()->clockMs = [] { return mcpNow; };
+        const auto first = place ("accept0"), second = place ("accept1");
+        host.calls.clear();
+        CHECK (mcpClick (ed, "accept0"));
+        CHECK (mcpPart (ed, "accept1") != nullptr && place ("accept1") == second && place ("title1").getY() > first.getY());
+        dynamic_cast<juce::Button*> (mcpPart (ed, "accept1"))->onClick();  // at once: ignored
+        pump (30);
+        CHECK (host.calls == "accept:p1 " && mcpText (ed).contains (ui::tr (ui::Text::mcp_list_changed)));
+        mcpNow += 600.0;
+        dynamic_cast<juce::Button*> (mcpPart (ed, "accept1"))->onClick();
+        pump (30);
+        CHECK (host.calls == "accept:p1 accept:p2 ");
+        // A new proposal arrives: the same short quiet, a click on its way does nothing.
+        host.calls.clear();
+        host.propose ("set_knob", before, &after);
+        ed.mcpPanel()->refresh();
+        dynamic_cast<juce::Button*> (mcpPart (ed, "accept2"))->onClick();
+        pump (30);
+        CHECK (host.calls.empty());
+    }
+    // R5: no Accept while the loudness is measured, and the answer moves nothing.
+    {
+        host.state.proposals.clear();
+        host.propose ("set_formula", before, &after);
+        host.state.proposals[0].measure = sqn::mcp::Measure::Pending;
+        ed.mcpPanel()->refresh();
+        CHECK (! mcpPart (ed, "accept0")->isEnabled() && mcpText (ed).contains (ui::tr (ui::Text::mcp_measuring)));
+        const int y = mcpPart (ed, "accept0")->getY();
+        host.state.proposals[0].measure = sqn::mcp::Measure::Done;
+        host.state.proposals[0].louderDb = 12.0;
+        ed.mcpPanel()->refresh();
+        CHECK (mcpPart (ed, "accept0")->isEnabled() && mcpPart (ed, "accept0")->getY() == y && mcpText (ed).contains ("12.0"));
+        host.state.proposals[0].measure = sqn::mcp::Measure::Failed;
+        host.state.proposals[0].louderDb = 0.0;
+        ed.mcpPanel()->refresh();
+        CHECK (mcpPart (ed, "accept0")->getY() == y && mcpText (ed).contains (ui::tr (ui::Text::mcp_measure_failed)));
+    }
+    // Text a client wrote cannot pose as SQN's own, and nothing is filled into its name.
+    {
+        sqn::Document file = before;
+        file.meta.description = "ok\n\n" + ui::tr (ui::Text::mcp_save_name, { { "name", "\"Other\"" } }).toStdString();
+        for (const auto& line : juce::StringArray::fromLines (ui::describeSave (file)))
+            CHECK (! line.startsWith (ui::tr (ui::Text::mcp_save_name, { { "name", "\"Other\"" } })));
+        CHECK (ui::tr (ui::Text::mcp_proposal_title, { { "client", "{what} (x)" }, { "what", "TOOL" } }).contains ("{what} (x)"));
+        CHECK (ui::visibleText (juce::String::fromUTF8 ("\xe3\x85\xa4\xe2\xa0\x80\xef\xb8\x8f")) == "<U+3164><U+2800><U+FE0F>");
+        sqn::Document padded = before;
+        padded.slots[0].formula = "sin1(ph)" + std::string (500, ' ') + "\n\n * 1.01";
+        CHECK (ui::describeChanges (before, padded).contains ("sin1(ph) * 1.01"));
+    }
+    // Without confirmation a clear rise shows in the panel and the status line, until it is dismissed.
+    {
+        host.state.proposals.clear();
+        host.state.louder = 9.4;
+        ed.mcpPanel()->refresh();
+        ed.updateMcpBadge();
+        CHECK (mcpText (ed).contains ("9.4") && ed.mcpBadgeButton().getButtonText() == ui::tr (ui::Text::mcp_badge_louder));
+        CHECK (mcpClick (ed, "noticeOk") && host.state.louder == 0.0);
+    }
+    host.state.proposals.clear();
+    host.propose ("set_formula", before, &longer, std::string ("Bad\xe2\x80\xae" "Client"));
+    host.propose ("undo", before, nullptr);
+    host.propose ("set_knob", before, &after);
+    host.set ("p3", State::Expired);
+    ed.mcpPanel()->refresh();
     host.answer = sqn::mcp::AcceptStatus::Busy;
     CHECK (mcpClick (ed, "accept0") && mcpText (ed).contains (ui::tr (ui::Text::mcp_state_busy)));
     host.answer = sqn::mcp::AcceptStatus::Accepted;
@@ -9149,9 +9325,36 @@ void mcpTests (const juce::File& root)
     ed.mcpPanel()->showPage (Page::Log);
     const auto log = mcpText (ed);
     CHECK (log.contains ("Claude Code") && log.contains ("SQN-M014") && log.contains ("401") && log.contains ("x3") && log.contains (ui::tr (ui::Text::mcp_log_audio)));
-    CHECK (log.indexOf ("save_preset") < log.indexOf ("list_instances"));  // newest first
+    CHECK (log.indexOf (ui::tr (ui::Text::mcp_tool_save_preset)) < log.indexOf (ui::tr (ui::Text::mcp_tool_list_instances)));  // newest first
     CHECK (! log.contains (juce::String (host.token)));
     shotComponent (ed, "mcp-log");
+    // Every request has a name a person can read, no raw tool names; a measured rise and dropped lines are said.
+    {
+        sqn::mcp::ToolRegistry tools;
+        sqn::mcp::addAllTools (tools);
+        const auto kept = host.state.log;
+        host.state.log.clear();
+        std::vector<std::string> names { "server/discover", "tools/list", "resources/read", "sqn://reference/sin1" };
+        for (const auto& tool : tools.all())
+            names.push_back (tool.name);
+        for (const auto& name : names)
+        {
+            sqn::mcp::LogEntry e;
+            e.what = name;
+            e.client = "c";
+            e.status = 200;
+            e.note = name == "set_knob" ? "louder 7.5" : "";
+            host.state.log.push_back (e);
+        }
+        host.state.droppedChanges = 7;
+        ed.mcpPanel()->showPage (Page::Log);
+        const auto all = mcpText (ed);
+        CHECKM (! all.containsChar ('_') && ! all.contains ("sqn://") && ! all.contains ("tools/"), "%s", all.toRawUTF8());
+        CHECK (! all.contains (ui::tr (ui::Text::mcp_log_method_other)));
+        CHECK (all.contains ("7.5") && all.contains (ui::tr (ui::Text::mcp_log_dropped, { { "n", "7" } })));
+        host.state.log = kept;
+        host.state.droppedChanges = 0;
+    }
 
     // the badge: on, connected, lit, problem, off
     auto s = host.state;

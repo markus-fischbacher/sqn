@@ -232,6 +232,8 @@ void nameTests() {
     CHECK(validPresetName("Mein Bass 2 (Ü)"));
     CHECK(validPresetName(std::string(64, 'a')) && !validPresetName(std::string(65, 'a')));
     for (const char* bad : {"", "a/b", "a\\b", "a:b", "_x", ".x", "a\nb", "a\x7f", "a\xc2\x85", "a\xff"}) CHECK(!validPresetName(bad));
+    for (const char* device : {"CON", "con", "Prn", "AUX.old", "nul ", "COM1", "lpt9", "COM\xc2\xb9"}) CHECK(!validPresetName(device));
+    for (const char* fine : {"Contra", "CON 2", "COM10", "Common", "lpt", "A CON"}) CHECK(validPresetName(fine));
     Sandbox s;
     const auto list = s.scan();
     CHECK(freePresetName(*list, "Solo") == "Solo");

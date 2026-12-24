@@ -151,9 +151,23 @@ std::mutex favouritesMutex;  // several instances in one process
 
 }  // namespace
 
+// CON, NUL, COM1 ... are devices on Windows, also with an extension ("con.sqnpatch" cannot be a file there). Superscript
+// digits count like 1 to 3.
+static bool deviceName(std::string_view name) {
+    std::string stem(name.substr(0, name.find('.')));
+    while (!stem.empty() && stem.back() == ' ') stem.pop_back();
+    for (char& c : stem)
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" || stem == "CONIN$" || stem == "CONOUT$") return true;
+    if (stem.rfind("COM", 0) != 0 && stem.rfind("LPT", 0) != 0) return false;
+    const std::string digit = stem.substr(3);
+    return (digit.size() == 1 && digit[0] >= '0' && digit[0] <= '9') || digit == "\xC2\xB9" || digit == "\xC2\xB2" || digit == "\xC2\xB3";
+}
+
 bool validPresetName(std::string_view name) {
     if (name.empty() || !json::validUtf8(name) || characters(name) > static_cast<size_t>(kMaxPatchNameChars) ||
-        name.size() + std::string_view(kPatchFileExtension).size() > kMaxFileNameBytes || name.front() == '_' || name.front() == '.')
+        name.size() + std::string_view(kPatchFileExtension).size() > kMaxFileNameBytes || name.front() == '_' || name.front() == '.' ||
+        deviceName(name))
         return false;
     for (size_t i = 0; i < name.size(); ++i) {
         const auto c = static_cast<unsigned char>(name[i]);

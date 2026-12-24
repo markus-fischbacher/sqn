@@ -564,7 +564,7 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Datei ist neuer als SQN", "File is newer than SQN",
      "Die Datei hat die Format-Version {found}, diese SQN-Version versteht bis {supported}",
      "The file has format version {found}, this SQN version understands up to {supported}",
-     nullptr, "version_newer", 0, nullptr, "5|4", false},
+     nullptr, "version_newer", 0, nullptr, "6|5", false},
     {ErrorId::FLanguageNewer, "SQN-F011", "f_language_newer", "found|supported",
      "Formelsprache ist neuer als SQN", "Formula language is newer than SQN",
      "Die Datei braucht die Formelsprache {found}, diese SQN-Version kennt bis {supported}",

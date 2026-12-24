@@ -121,6 +121,7 @@ std::vector<int> usedMacros(const Document& d) {
             used[static_cast<size_t>(b.macro)] = true;
     for (const FxMacroBinding& b : d.fxMacroBindings)
         if (b.macro >= 0 && b.macro < kNumMacros) used[static_cast<size_t>(b.macro)] = true;
+    if (const int m = d.resonanceMacro.macro; m >= 0 && m < kNumMacros) used[static_cast<size_t>(m)] = true;
     return ascending(used);
 }
 

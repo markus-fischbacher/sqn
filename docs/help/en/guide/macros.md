@@ -29,4 +29,12 @@ sin(tau * ph) + m1 * sin(2 * tau * ph)
 
 The knobs of the effects can be connected to a macro too: right-click the knob.
 
+## A macro on the resonance
+
+The **resonance** says how strongly the filter emphasises its cutoff frequency. You can hang it on a macro, in both views: right-click **Resonance**, **Connect to macro**, then `M1` to `M8`. In the Expert view it is on the **Sound** tab.
+
+A bar with two ends appears there. They say from where to where the macro turns the resonance. Turn the macro while you hold a note: you hear the change at once. Near the top the sound gets much sharper than further down. Your own value stays stored and counts again after **Disconnect from macro**. In a DAW you automate the macro.
+
+A new dice throw removes the connection. Lock the filter first and it stays.
+
 [First steps](first-steps.md)

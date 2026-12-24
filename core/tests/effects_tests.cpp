@@ -755,7 +755,7 @@ void testDocumentAndFile() {
     const ParseResult u = parsePatch(swap(withFx, "\"delay_on\": 1", "\"delay_on\": 1, \"delay_wobble\": 3"));
     CHECK(u.ok && u.warnings.size() == 1 && u.warnings[0].code == "SQN-F015");
     // A patch from a newer SQN (format 4) is still refused.
-    CHECK(!parsePatch(swap(withFx, "\"formatVersion\": 3", "\"formatVersion\": 5")).ok);
+    CHECK(!parsePatch(swap(withFx, "\"formatVersion\": 3", "\"formatVersion\": 6")).ok);
     // Effects are part of a loaded document: SetPatch/load puts them into the Synth too.
     CHECK(s.load(back.doc).ok);
     CHECK(synth.effectsTailSeconds() > 2.0);

@@ -136,6 +136,10 @@ public:
     // computes with its copies only, so changing the library changes no sound. Must outlive the session.
     void setBlockLibrary(const BlockLibrary* library) { blocks_ = library; }
 
+    // Sets where the current document came from (after saving or renaming a preset, or when it was found by name). No
+    // history entry. `saved` (optional) also gives the document the name and meta text that were written to the file.
+    void setSource(std::shared_ptr<const PatchSource> source, const Document* saved = nullptr);
+
     void addListener(Listener* l);
     void removeListener(Listener* l);
 

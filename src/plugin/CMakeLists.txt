@@ -67,7 +67,7 @@ if(NOT SQN_GIT_RESULT EQUAL 0 OR SQN_GIT_COMMIT STREQUAL "")
     set(SQN_GIT_COMMIT "unknown")
 endif()
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp AppUi.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp)
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp)
 # Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists
 # nowhere else; nothing here touches a network.
 set(SQN_DEV_DEFS "")
@@ -129,6 +129,15 @@ foreach(lang de en)
     # RESOURCE_LOCK: both languages copy to and read from the one system clipboard.
     set_tests_properties(sqn_ui_tests_${lang} PROPERTIES RESOURCE_LOCK clipboard ENVIRONMENT "SQN_LANG=${lang};SQN_USER_DIR=${CMAKE_BINARY_DIR}/ui-tests-user-${lang}")
 endforeach()
+
+# Preset management inside the plug-in: DAW program list, V16 on the editor's paths, the file thread. Its own user folder.
+juce_add_console_app(sqn_preset_plugin_tests PRODUCT_NAME "sqn_preset_plugin_tests")
+target_sources(sqn_preset_plugin_tests PRIVATE preset_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
+target_include_directories(sqn_preset_plugin_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(sqn_preset_plugin_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(sqn_preset_plugin_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+add_test(NAME sqn_preset_plugin_tests COMMAND sqn_preset_plugin_tests ${PROJECT_SOURCE_DIR})
+set_tests_properties(sqn_preset_plugin_tests PROPERTIES ENVIRONMENT "SQN_LANG=de;SQN_USER_DIR=${CMAKE_BINARY_DIR}/preset-tests-user")
 
 # Picture gallery with reference images (tools/gallery/gallery.cpp, part of this executable: `sqn_ui_tests <root> <out> --gallery`):
 # every view rendered headless and compared with tests/golden/macos-arm64/<lang>/; the offline page <build>/gallery/index.html shows what is new

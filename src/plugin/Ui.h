@@ -146,11 +146,22 @@ public:
     TabButton (const juce::String& name, juce::TabbedButtonBar& bar) : juce::TabBarButton (name, bar) {}
     bool compact = false;
     float fontSize() const { return compact ? 12.0f : 13.0f; }
+    // Each tab is as wide as its text plus room on both sides. Where the column cannot take all of them with the usual room
+    // (seven tabs), the room shrinks for all, so that the last one stays in the bar.
     int getBestTabLength (int) override
     {
-        juce::GlyphArrangement ga;
-        ga.addLineOfText (uiFont (fontSize()), getButtonText(), 0.0f, 0.0f);
-        return juce::roundToInt (std::ceil (ga.getBoundingBox (0, -1, true).getWidth())) + 18;
+        auto& bar = getTabbedButtonBar();
+        int texts = 0;
+        const auto width = [this] (const juce::String& text)
+        {
+            juce::GlyphArrangement ga;
+            ga.addLineOfText (uiFont (fontSize()), text, 0.0f, 0.0f);
+            return juce::roundToInt (std::ceil (ga.getBoundingBox (0, -1, true).getWidth()));
+        };
+        for (const auto& name : bar.getTabNames())
+            texts += width (name);
+        const int room = juce::jlimit (8, 18, (bar.getWidth() - texts) / juce::jmax (1, bar.getNumTabs()));
+        return width (getButtonText()) + room;
     }
 };
 

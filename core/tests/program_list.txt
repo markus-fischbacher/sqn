@@ -1,0 +1,6 @@
+# The DAW program list (SPEC-presetverwaltung section 10): program 1, 2, ... (0 is "current sound"). Numbers are for ever:
+# append only, never reorder or remove.
+kick
+bass
+arp
+pad

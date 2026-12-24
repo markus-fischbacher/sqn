@@ -400,6 +400,21 @@ CommandResult Session::executeFromHost(const Command& cmd) {
         return r;
     }
     CommandResult r = applyCommand(doc_, cmd);
+    if (r.ok && r.changed && doc_.source && doc_.source->original) {
+        // Automation does not mark the preset as changed: the same move goes into the copy that the mark compares with.
+        const PatchSource& s = *doc_.source;
+        Document moved = s.automated ? *s.automated : *s.original;
+        Command same = cmd;
+        if (auto* option = std::get_if<SetSlotOption>(&same.v)) {  // by position: ids differ between patches
+            const int i = doc_.slotIndex(option->slot);
+            option->slot = i >= 0 && i < static_cast<int>(moved.slots.size()) ? moved.slots[static_cast<size_t>(i)].id : 0;
+        }
+        if (applyCommand(moved, same).ok) {
+            auto next = std::make_shared<PatchSource>(s);
+            next->automated = std::make_shared<const Document>(std::move(moved));
+            doc_.source = std::move(next);
+        }
+    }
     if (r.ok && r.changed) commit(Cause::Host, changeMask(r.resolved));
     return r;
 }
@@ -429,7 +444,7 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
         }
         mask |= changeMask(c);
     }
-    r.changed = !(tmp == doc_);
+    r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source);
     doc_ = std::move(tmp);
     to.push_back(std::move(e));
     if (r.changed) commit(undoing ? Cause::Undo : Cause::Redo, mask);
@@ -452,6 +467,11 @@ CommandResult Session::load(Document d) {
     for (const ConstBinding& b : d.bindings) d.nextConstId = std::max(d.nextConstId, b.id + 1);
     d.nextSlotId = std::max(d.nextSlotId, doc_.nextSlotId);
     d.nextConstId = std::max(d.nextConstId, doc_.nextConstId);
+    if (!d.source) {
+        auto source = std::make_shared<PatchSource>();
+        source->original = std::make_shared<const Document>(d);
+        d.source = std::move(source);
+    }
     doc_ = std::move(d);
     undo_.clear();
     redo_.clear();
@@ -471,7 +491,26 @@ CommandResult Session::loadFromBytes(std::string_view bytes, std::vector<Diagnos
         if (!bytes.empty()) held_.assign(bytes);
         return r;
     }
+    auto source = std::make_shared<PatchSource>();
+    source->original = std::make_shared<const Document>(p.doc);
+    source->byName = true;  // a project or file state: which preset it is, is found by its name (V10)
+    p.doc.source = std::move(source);
     return load(std::move(p.doc));
+}
+
+void Session::setSource(std::shared_ptr<const PatchSource> source, const Document* saved) {
+    if (notifying_) return;
+    doc_.source = std::move(source);
+    if (saved && !(doc_.name == saved->name && doc_.meta == saved->meta)) {
+        doc_.name = saved->name;
+        doc_.meta = saved->meta;
+        ++revision_;
+    }
+    const ChangeInfo info{revision_, Cause::Host, ChangeName};
+    const std::vector<Listener*> copy = listeners_;
+    notifying_ = true;
+    for (Listener* l : copy) l->documentChanged(info);
+    notifying_ = false;
 }
 
 }  // namespace sqn

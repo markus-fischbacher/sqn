@@ -202,7 +202,7 @@ void DiceController::poll()
     }
     if (history_.empty())
         history_.push_back (proc_.session().document());
-    apply (sqn::diceCommand (done->result));
+    applySound (done->result.doc);
     history_.push_back (proc_.session().document());
     if (static_cast<int> (history_.size()) > kMaxHistory)
         history_.erase (history_.begin() + 1);  // entry 0, the starting sound, stays
@@ -220,6 +220,17 @@ void DiceController::apply (const sqn::Command& c)
         say (r.errors.front());
 }
 
+// The preset session brings a whole sound in: the master stays (V16) and the origin is cleared, so that "Save" never writes
+// over the preset that was loaded before. Undo brings the old patch back with its origin.
+void DiceController::applySound (sqn::Document d)
+{
+    proc_.beginEdit();
+    const auto r = proc_.presets().loadSound (std::move (d));
+    proc_.endEdit();
+    if (! r.ok && ! r.errors.empty())
+        say (r.errors.front());
+}
+
 void DiceController::show (int index)
 {
     if (index < 0 || index >= static_cast<int> (history_.size()))
@@ -229,10 +240,8 @@ void DiceController::show (int index)
     const auto& now = proc_.session().document();
     auto d = history_[static_cast<size_t> (index)];
     d.locks = now.locks;  // the locks of now stay (spec section 11)
-    // V16 (SPEC-presetverwaltung 9.1): the master stays. To be replaced by the common function of package 9.
-    d.settings[static_cast<size_t> (sqn::Setting::MasterGainDb)] = now.settings[static_cast<size_t> (sqn::Setting::MasterGainDb)];
     cursor_ = index;
-    apply (sqn::makeSetPatch (std::move (d)));
+    applySound (std::move (d));
     adoptPatchChoices();
     sendChangeMessage();
 }
@@ -260,23 +269,51 @@ void DiceController::setKnobLocked (int knob, bool locked)
 
 void DiceController::unlockAll() { apply (sqn::SetDiceLocks {}); }
 
-bool DiceController::kept() const
+namespace
 {
-    if (! kept_)
-        return false;
-    auto now = proc_.session().document();
-    now.locks = kept_->locks;  // a lock does not change the sound that was kept
-    return now == *kept_;
+// What makes two patches the same sound for the heart: not the name and tags the preset gave it, the locks, the origin or
+// the listening volume.
+sqn::Document soundOnly (sqn::Document d)
+{
+    d.name.clear();
+    d.meta = {};
+    d.locks = {};
+    d.source = nullptr;
+    d.settings[static_cast<size_t> (sqn::Setting::MasterGainDb)] = 0;
+    return d;
 }
+}
+
+bool DiceController::canKeep() const { return ! saving_ && proc_.session().document().dice.present; }
+
+bool DiceController::kept() const { return kept_ && soundOnly (proc_.session().document()) == *kept_; }
 
 void DiceController::keep()
 {
-    if (keeper_ == nullptr || kept())  // a second click does nothing (W14)
+    if (! canKeep() || kept())  // a second click does nothing (W14)
         return;
-    const auto& d = proc_.session().document();
-    text_ = keeper_->keep (d, d.dice.present ? d.dice.type : type_);
-    if (text_.isEmpty())
-        kept_ = d;
+    saving_ = true;
+    const auto document = proc_.session().document();
+    const auto ticket = proc_.presets().ticket();  // taken with the document
+    const bool german = ui::lang() == sqn::Lang::De;
+    auto written = std::make_shared<sqn::PresetWrite>();
+    // The preset service finishes a save even when the instance closes; only the answer is dropped then.
+    proc_.presetService().run (
+        [document, german, written] (sqn::PresetFolder& folder) { *written = folder.saveThrow (document, german); },
+        [self = juce::WeakReference<DiceController> (this), document, ticket, written]
+        {
+            if (self == nullptr)
+                return;
+            self->saving_ = false;
+            if (written->ok)
+            {
+                self->kept_ = soundOnly (document);
+                self->proc_.presets().saved (*written, ticket);
+            }
+            if (written->error)
+                self->say (*written->error);
+            self->sendChangeMessage();
+        });
     sendChangeMessage();
 }
 
@@ -291,12 +328,5 @@ std::optional<sqn::Diagnostic> DiceController::takeMessage()
     auto m = std::move (message_);
     message_.reset();
     return m;
-}
-
-juce::String DiceController::takeText()
-{
-    auto t = text_;
-    text_.clear();
-    return t;
 }
 }

@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "Ui.h"
 #include "UserSettings.h"
 #include "sqn/ui_logic.h"
 
@@ -156,8 +157,20 @@ float SqnParam::getValueForText (const juce::String& text) const
 
 // ---------------------------------------------------------------- processor
 
+namespace
+{
+// The system language, not the language setting: constructing the plug-in reads no file (a DAW scan).
+juce::String currentSoundName()
+{
+    const char* env = std::getenv ("SQN_LANG");
+    const auto lang = ui::resolveLanguage (ui::LangChoice::System, env != nullptr ? juce::String (env) : juce::String(), juce::SystemStats::getUserLanguage());
+    return lang == sqn::Lang::De ? "Aktueller Klang" : "Current sound";
+}
+}
+
 SqnProcessor::SqnProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      currentSoundName_ (currentSoundName())
 {
     // Order and IDs: sqn/host_params.h (frozen). The host sees them in this order.
     for (const auto& spec : sqn::hostParamSpecs())
@@ -517,9 +530,42 @@ void SqnProcessor::serviceIgnoredAutomation (double nowMs)
     }
 }
 
+const juce::String SqnProcessor::getProgramName (int program)
+{
+    if (program == 0)
+        return currentSoundName_;
+    if (const auto* e = sqn::programPreset (program))
+        return juce::String::fromUTF8 (e->name.c_str());
+    return "-";
+}
+
+void SqnProcessor::setCurrentProgram (int program)
+{
+    if (sqn::programPreset (program) == nullptr)
+        return;  // "current sound", a free place or out of range: nothing happens
+    auto load = [this, program] { presets_.load (*sqn::programPreset (program)); };
+    if (juce::MessageManager::getInstance()->isThisTheMessageThread())
+        load();
+    else
+        juce::MessageManager::getInstance()->callFunctionOnMessageThread ([] (void* f) -> void* { (*static_cast<decltype (load)*> (f)) (); return nullptr; }, &load);
+}
+
+ui::PresetService& SqnProcessor::presetService()
+{
+    if (presetService_ == nullptr)
+    {
+        presetService_ = std::make_unique<ui::PresetService>();
+        presetService_->onList = [this] (const sqn::PresetList& list) { presets_.resolve (list); };
+    }
+    return *presetService_;
+}
+
 void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
 {
     updateKnobBindings();
+    const int program = presets_.program();
+    if (program_.exchange (program) != program)
+        updateHostDisplay (ChangeDetails().withProgramChanged (true));
     if ((info.mask & (sqn::ChangeSlots | sqn::ChangeKnobs | sqn::ChangeMacros | sqn::ChangeMorphs | sqn::ChangeNodes | sqn::ChangeSettings | sqn::ChangeEffects)) != 0)
         syncHostFromDocument (info.cause != sqn::Cause::Host);
 }

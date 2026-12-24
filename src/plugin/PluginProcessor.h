@@ -9,8 +9,10 @@
 #include "AppSupport.h"
 #include "BlockFolder.h"
 #include "DiceController.h"
+#include "PresetService.h"
 #include "sqn/engine.h"
 #include "sqn/host_params.h"
+#include "sqn/preset_session.h"
 #include "sqn/preview.h"
 #include "sqn/session.h"
 #if defined(SQN_DEV_TOOLS)
@@ -84,10 +86,12 @@ public:
     // The effects' tail (reverb, delay feedback), from the current settings: the host keeps rendering after the last note so an
     // offline bounce does not cut it. 0 with all effects off. Atomics only: any thread.
     double getTailLengthSeconds() const override { return synth_.effectsTailSeconds(); }
-    int getNumPrograms() override { return 1; }  // some hosts dislike zero programs
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return "Default"; }
+    // The DAW's preset list (SPEC-presetverwaltung section 10, core/include/sqn/preset_library.h): 128 places that never
+    // change. 0 is "current sound", then the factory presets, the rest is free. Any thread; a choice goes to the message thread.
+    int getNumPrograms() override { return sqn::kProgramCount; }
+    int getCurrentProgram() override { return program_.load(); }
+    void setCurrentProgram (int) override;
+    const juce::String getProgramName (int) override;
     void changeProgramName (int, const juce::String&) override {}
 
     // State = the patch file (docs/SPEC-patchformat-v1.0.md): the same JSON bytes as a .sqnpatch file.
@@ -107,6 +111,11 @@ public:
     sqn::CommandResult load (sqn::Document d) { return session_.load (std::move (d)); }
     void beginEdit();
     void endEdit();
+
+    // Presets (message thread): loading, A/B, back to original and initialise go through presets(), files through
+    // presetService() (made at the first call; it reads nothing before it is asked to).
+    sqn::PresetSession& presets() { return presets_; }
+    ui::PresetService& presetService();
 
     const std::vector<SqnParam*>& hostParams() const { return params_; }
 
@@ -185,6 +194,10 @@ private:
     sqn::Synth synth_;
     std::shared_ptr<const sqn::BlockLibrary> blocks_;  // before the session, which points at it
     sqn::Session session_ { &exchange_ };
+    sqn::PresetSession presets_ { session_ };
+    std::unique_ptr<ui::PresetService> presetService_;
+    std::atomic<int> program_ { 0 };
+    const juce::String currentSoundName_;  // the name of program 0, fixed for the life of the instance
     sqn::PreviewPlayer preview_;
     std::atomic<double> hostBpm_ { 120.0 };  // the last tempo of the host (audio thread writes), for the preview
     std::vector<SqnParam*> params_;  // owned by the AudioProcessor (addParameter), in DAW order

@@ -227,10 +227,22 @@ void SimpleView::resized()
     if (wave != nullptr)
         wave->setVisible (curves);
 
+    // Where the view has to scroll (the standalone app at its smallest size) the dice go below the sound controls, so that
+    // what was on one screen before stays there.
+    const auto* port = findParentComponentOfClass<juce::Viewport>();
+    const bool diceLast = port != nullptr && getHeight() > port->getHeight();
     r.removeFromTop (gap);
-    dicePanel.setBounds (r.removeFromTop (DicePanel::kRowsHeight));
-    r.removeFromTop (6);
+    if (! diceLast)
+    {
+        dicePanel.setBounds (r.removeFromTop (DicePanel::kRowsHeight));
+        r.removeFromTop (6);
+    }
     auto controls = r.removeFromTop (controlsH);
+    if (diceLast)
+    {
+        r.removeFromTop (6);
+        dicePanel.setBounds (r.removeFromTop (DicePanel::kRowsHeight));
+    }
     constexpr int kGap = 12;
     const int colW = (controls.getWidth() - 3 * kGap) / 4;
     auto left = controls.removeFromLeft (colW);

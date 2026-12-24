@@ -21,16 +21,6 @@ class SqnProcessor;
 
 namespace ui
 {
-// The heart (spec section 11): saving the patch as a user preset and favourite belongs to the preset library (another
-// package). Until it is connected there is no keeper, and the button stays hidden. Nothing here writes a file.
-class DicePresetKeeper
-{
-public:
-    virtual ~DicePresetKeeper() = default;
-    // Message thread. Saves `d` without a dialog; "" on success, else the message for the person.
-    virtual juce::String keep (const sqn::Document& d, sqn::DiceType category) = 0;
-};
-
 // The safety net (package 7) is plugged in HERE, and nowhere else: it renders each candidate on the dice thread.
 sqn::DiceJudge makeDiceJudge();
 
@@ -75,21 +65,21 @@ public:
     void setKnobLocked (int knob, bool locked);  // 0-based pool knob
     void unlockAll();
 
-    // ---- the heart
-    void setKeeper (DicePresetKeeper* k) { keeper_ = k; sendChangeMessage(); }
-    bool keepAvailable() const { return keeper_ != nullptr; }
-    bool kept() const;  // the patch is the one the heart saved
+    // ---- the heart (spec section 11): the preset library saves the throw on its own thread, as a favourite
+    bool canKeep() const;                        // the patch is a throw and no save is under way
+    bool keeping() const { return saving_; }
+    bool kept() const;                           // the patch sounds like the one the heart saved
     void keep();
 
     // What the person should read about the last action: an error (SQN-D001 to D004) or a note (D005, heart). Taken once.
     std::optional<sqn::Diagnostic> takeMessage();
-    juce::String takeText();
 
 private:
     void documentChanged (const sqn::ChangeInfo&) override;
     void run() override;  // the dice thread
     void show (int index);
     void apply (const sqn::Command&);
+    void applySound (sqn::Document);             // a throw or a history entry: no origin, the master stays
     void adoptPatchChoices();
     void say (const sqn::Diagnostic&);
 
@@ -100,10 +90,9 @@ private:
     juce::String typedText_;
     bool seedInvalid_ = false;
     sqn::DiceJudge judge_;
-    DicePresetKeeper* keeper_ = nullptr;
+    bool saving_ = false;
     std::optional<sqn::Document> kept_;
     std::optional<sqn::Diagnostic> message_;
-    juce::String text_;
 
     std::vector<sqn::Document> history_;  // entry 0: the sound before the first throw
     int cursor_ = -1;
@@ -131,6 +120,7 @@ private:
     std::atomic<uint64_t> newest_ { 0 };
     std::atomic<int> attempt_ { 1 };
 
+    JUCE_DECLARE_WEAK_REFERENCEABLE (DiceController)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DiceController)
 };
 }

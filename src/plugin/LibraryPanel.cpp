@@ -579,7 +579,7 @@ void LibraryPanel::use (const std::string& id, bool sound, bool updateVersions)
             return;
         stopListening();
         const auto name = utf8 (s->name.in (lang()));
-        const auto r = proc.execute (sqn::makeSetPatch (s->doc));
+        const auto r = proc.presets().loadSound (s->doc);  // like the start picker: no origin, the master stays
         if (r.ok)
             done (0, tr (Text::lib_loaded, { { "name", name } }));
         else if (! r.errors.empty())

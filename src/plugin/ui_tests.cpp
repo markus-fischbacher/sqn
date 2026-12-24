@@ -195,7 +195,7 @@ void tabLabelTests()
     juce::TabbedButtonBar* bar = nullptr;
     const std::function<void (juce::Component&)> find = [&] (juce::Component& c)
     {
-        if (auto* b = dynamic_cast<juce::TabbedButtonBar*> (&c); b != nullptr && b->getNumTabs() == kTabCanvas + 1)
+        if (auto* b = dynamic_cast<juce::TabbedButtonBar*> (&c); b != nullptr && b->getNumTabs() == kTabDice + 1)
             bar = b;
         for (auto* k : c.getChildren())
             find (*k);
@@ -7665,7 +7665,7 @@ static void viewTests()
         CHECK (! session.status().patch.empty() && ed.showExpertButtonForTest().isVisible() && ed.statusHelpVisible());
     }
 
-    // the standalone app, keyboard shown, at the minimum size: still everything on one screen
+    // the standalone app, keyboard shown: everything on one screen; at the minimum size only the dice are below it
     {
         SqnProcessor proc;
         proc.startChoiceDone();
@@ -7681,7 +7681,17 @@ static void viewTests()
             viewLayout (ed, size.x, size.y, "simple app " + juce::String (size.x) + "x" + juce::String (size.y));
             auto* v = ed.simpleView();
             auto* port = v != nullptr ? v->findParentComponentOfClass<juce::Viewport>() : nullptr;
-            CHECKM (port != nullptr && v->getHeight() <= port->getHeight() && ! port->getVerticalScrollBar().isVisible(), "the app scrolls: %d in %d", v != nullptr ? v->getHeight() : 0, port != nullptr ? port->getHeight() : 0);
+            if (size.y > 500)
+            {
+                CHECKM (port != nullptr && v->getHeight() <= port->getHeight() && ! port->getVerticalScrollBar().isVisible(), "the app scrolls: %d in %d", v != nullptr ? v->getHeight() : 0, port != nullptr ? port->getHeight() : 0);
+            }
+            else
+            {
+                // macros and sound controls fit as before; the two dice rows follow below them
+                CHECKM (port != nullptr && v->dice().getY() >= port->getHeight() - 8 && v->getHeight() - v->dice().getHeight() - 6 <= port->getHeight()
+                            && v->dice().getBottom() <= v->getHeight(),
+                        "dice at %d..%d, view %d, port %d", v->dice().getY(), v->dice().getBottom(), v->getHeight(), port != nullptr ? port->getHeight() : 0);
+            }
         }
     }
 
@@ -8427,18 +8437,22 @@ struct GateJudge
     }
 };
 
-struct FakeKeeper : ui::DicePresetKeeper
+// Never the person's trash: what the tests delete goes into a folder of the test.
+struct DiceTrash : sqn::Trash
 {
-    int calls = 0;
-    sqn::DiceType category = sqn::DiceType::Kick;
-    juce::String fail;
-    juce::String keep (const sqn::Document&, sqn::DiceType c) override
+    juce::File dir = ui::UserSettings::folder().getChildFile ("test-trash");
+    bool moveToTrash (const std::filesystem::path& p) override
     {
-        ++calls;
-        category = c;
-        return fail;
+        dir.createDirectory();
+        const juce::File f (juce::String::fromUTF8 (sqn::utf8FromPath (p).c_str()));
+        return f.moveFileTo (dir.getNonexistentChildFile (f.getFileNameWithoutExtension(), f.getFileExtension()));
     }
 };
+
+int presetFiles()
+{
+    return ui::UserSettings::folder().getChildFile ("Presets").findChildFiles (juce::File::findFiles, false, "*.sqnpatch").size();
+}
 }
 
 static void diceTests()
@@ -8463,7 +8477,7 @@ static void diceTests()
         CHECK (panel.isShowing() || panel.isVisible());
         CHECK (panel.seedField().getText().isEmpty() && ! panel.copyButton().isEnabled());
         CHECK (! panel.previousButton().isEnabled() && ! panel.nextButton().isEnabled());
-        CHECK (! panel.keepButton().isVisible() && panel.countText().isEmpty());  // no preset library yet: no heart
+        CHECK (panel.keepButton().isVisible() && ! panel.keepButton().isEnabled() && panel.countText().isEmpty());  // the heart waits for a throw
         CHECK (dice.strength (Mode::New) == 50 && dice.strength (Mode::Mutate) == 30);
 
         CHECK (proc.session().execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -12.0 }).ok);
@@ -8712,39 +8726,97 @@ static void diceTests()
         CHECK (! gate.open->load());
     }
 
-    // ---- the heart, behind its interface
+    // ---- the origin and the heart: a throw never belongs to the preset loaded before; the heart saves through the library
     {
+        ui::UserSettings::folder().getChildFile ("Presets").deleteRecursively();
+        DiceTrash trash;
         LibraryRig rig;
         auto& ed = *rig.ed;
         auto& proc = rig.proc;
-        FakeKeeper keeper;
+        auto& dice = proc.dice();
+        proc.presetService().setTrash (trash);
         ed.showTab (kTabDice);
-        proc.dice().setKeeper (&keeper);
         ed.refreshNow();
         auto& keep = ed.dicePanel().keepButton();
-        CHECK (keep.isVisible() && keep.getButtonText() == tr (Text::dice_keep));
-        proc.dice().setType (sqn::DiceType::Arp);
-        proc.dice().roll (Mode::New);
+        const auto saveDone = [&dice] { return ! dice.keeping(); };
+
+        dice.setType (sqn::DiceType::Arp);
+        CHECK (dice.enterSeed ("7K3M-9QXD"));
+        dice.roll (Mode::New);
         CHECK (finishThrow (proc));
         ed.refreshNow();
-        press (&keep);
+        CHECK (keep.isEnabled() && keep.getButtonText() == tr (Text::dice_keep) && ! proc.presets().canSave());
+        keep.onClick();  // at once: the save itself runs on the preset thread
+        CHECK (dice.keeping() && ! dice.canKeep());
+        pumpUntil (saveDone, 10000);
         ed.refreshNow();
-        CHECK (keeper.calls == 1 && keeper.category == sqn::DiceType::Arp && keep.getButtonText() == tr (Text::dice_kept));
+        CHECK (keep.getButtonText() == tr (Text::dice_kept) && presetFiles() == 1);
+        CHECK (proc.presets().canSave() && juce::String::fromUTF8 (proc.session().document().name.c_str()).contains ("7K3M-9QXD"));
+        const auto list = proc.presetService().list();
+        const auto* entry = list->find (proc.presets().key());
+        CHECK (entry != nullptr && list->favourites.count (entry->key) == 1 && entry->doc.meta.tags.size() >= 1 && entry->doc.meta.tags.front() == "arp");
         press (&keep);
-        CHECK (keeper.calls == 1);  // a second click does nothing
-        proc.dice().roll (Mode::New);
+        CHECK (! dice.keeping() && presetFiles() == 1);  // a second click does nothing
+
+        // a loaded user preset, then a throw: "Save" has nothing to write over; one undo step brings the origin back
+        const auto own = *entry;
+        dice.setType (sqn::DiceType::Kick);
+        dice.roll (Mode::New);
         CHECK (finishThrow (proc));
-        ed.refreshNow();
-        CHECK (keep.getButtonText() == tr (Text::dice_keep));
-        keeper.fail = "disk full";
+        CHECK (proc.presets().load (own).ok && proc.presets().canSave());
+        CHECK (proc.session().execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -12.0 }).ok);
+        const auto loaded = proc.session().document();
+        const int depth = proc.session().undoDepth();
+        GestureCounter gestures;
+        for (auto* param : proc.getParameters())
+            param->addListener (&gestures);
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        for (auto* param : proc.getParameters())
+            param->removeListener (&gestures);
+        CHECK (! proc.presets().canSave() && proc.presets().key().empty());
+        CHECK (proc.session().undoDepth() == depth + 1 && gestures.begun == gestures.ended && gestures.begun > 0);
+        CHECK (juce::exactlyEqual (proc.session().document().settings[master], -12.0));
+        proc.undo();
+        CHECK (proc.presets().canSave() && proc.session().document() == loaded);
+        dice.roll (Mode::Mutate);
+        CHECK (finishThrow (proc));
+        CHECK (! proc.presets().canSave());
+        CHECK (proc.presets().load (own).ok && proc.presets().canSave());
+        CHECK (dice.canPrevious());
+        dice.previous();  // a history entry clears the origin too
+        CHECK (! proc.presets().canSave() && juce::exactlyEqual (proc.session().document().settings[master], -12.0));
+
+        // a folder that cannot take the file: the message with its ID, the button stays "keep"
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        const auto folder = ui::UserSettings::folder().getChildFile ("Presets");
+        CHECK (folder.deleteRecursively() && folder.replaceWithText ("not a folder"));
         press (&keep);
+        pumpUntil (saveDone, 10000);
         ed.refreshNow();
-        CHECK (keeper.calls == 2 && ed.statusText() == "disk full" && keep.getButtonText() == tr (Text::dice_keep));
+        CHECK (ed.statusText().contains ("SQN-R") && keep.getButtonText() == tr (Text::dice_keep) && ! proc.presets().canSave());
+        CHECK (folder.deleteFile());
+
         press (&ed.dicePanel().helpButton());
         CHECK (ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == (ui::lang() == sqn::Lang::De ? "guide/wuerfel.md" : "guide/dice.md"));
         CHECK (ed.helpPanel() != nullptr && ed.helpPanel()->warningCount() == 0);
         ed.closeHelp();
-        proc.dice().setKeeper (nullptr);
+    }
+
+    // ---- closing while the heart saves: the file is written all the same, nothing is touched afterwards
+    {
+        ui::UserSettings::folder().getChildFile ("Presets").deleteRecursively();
+        {
+            LibraryRig rig;
+            auto& dice = rig.proc.dice();
+            dice.roll (Mode::New);
+            CHECK (finishThrow (rig.proc));
+            dice.keep();
+        }
+        pump (100);
+        CHECK (presetFiles() == 1);
+        ui::UserSettings::folder().getChildFile ("Presets").deleteRecursively();
     }
 
     // ---- the simple view's line with its five locks; both views in every theme at both sizes
@@ -8753,7 +8825,6 @@ static void diceTests()
         LibraryRig rig (&d);
         auto& ed = *rig.ed;
         auto& proc = rig.proc;
-        FakeKeeper keeper;
         ed.setView (SqnEditor::View::Simple);
         ed.refreshNow();
         CHECK (ed.simpleView() != nullptr);
@@ -8780,11 +8851,9 @@ static void diceTests()
             LibraryRig themed (&d);
             auto& ed = *themed.ed;
             auto& proc = themed.proc;
-            for (const bool heart : { false, true })
                 for (const auto [w, h] : { std::pair { 960, 600 }, std::pair { 800, 500 } })
                     for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
                     {
-                        proc.dice().setKeeper (heart ? &keeper : nullptr);
                         ed.setView (view);
                         ed.setSize (w, h);
                         if (view == SqnEditor::View::Expert)
@@ -8792,16 +8861,15 @@ static void diceTests()
                         ed.refreshNow();
                         pump (30);
                         auto& p = view == SqnEditor::View::Expert ? ed.dicePanel() : ed.simpleView()->dice();
-                        const auto where = juce::String ("dice ") + theme + " " + juce::String (w) + (view == SqnEditor::View::Expert ? " expert" : " simple") + (heart ? " heart" : "");
+                        const auto where = juce::String ("dice ") + theme + " " + juce::String (w) + (view == SqnEditor::View::Expert ? " expert" : " simple");
                         juce::StringArray problems;
                         checkLayout (p, problems, where);
                         collectSmallTargets (p, problems, where);
                         reportProblems (problems, where);
                         CHECK (p.newButton().getWidth() > 40 && p.mutateButton().getWidth() > 40 && p.strengthSlider (Mode::New).getWidth() >= 50);
                         checkAllColoursFromTheme (p, "dice");
-                        shot (ed, (std::string ("dice-") + theme + "-" + std::to_string (w) + (view == SqnEditor::View::Expert ? "-expert" : "-simple") + (heart ? "-heart" : "")).c_str());
+                        shot (ed, (std::string ("dice-") + theme + "-" + std::to_string (w) + (view == SqnEditor::View::Expert ? "-expert" : "-simple")).c_str());
                     }
-            proc.dice().setKeeper (nullptr);
         }
         ui::UserSettings::set ("theme", "neon-cyber");
         ui::UserSettings::set ("view", "expert");

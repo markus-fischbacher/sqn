@@ -276,13 +276,8 @@ void DicePanel::refresh()
     previous.setEnabled (dice.canPrevious());
     next.setEnabled (dice.canNext());
 
-    const bool keeps = dice.keepAvailable();
-    if (keep.isVisible() != keeps)
-    {
-        keep.setVisible (keeps);
-        resized();
-    }
-    const bool kept = keeps && dice.kept();
+    const bool kept = dice.kept();
+    keep.setEnabled (kept || dice.canKeep());
     keep.setButtonText (tr (kept ? Text::dice_kept : Text::dice_keep));
     keep.setTooltip (tr (kept ? Text::dice_kept_tooltip : Text::dice_keep_tooltip));
     keep.setToggleState (kept, juce::dontSendNotification);

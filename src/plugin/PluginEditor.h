@@ -216,7 +216,7 @@ public:
 
 private:
     void documentChanged (const sqn::ChangeInfo&) override { triggerAsyncUpdate(); }
-    void changeListenerCallback (juce::ChangeBroadcaster*) override { triggerAsyncUpdate(); }  // the dice
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;  // the dice: only their own parts
     void openDiceHelp();
     void showDiceMessage();
     void themeChanged() override;

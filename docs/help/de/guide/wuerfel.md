@@ -21,6 +21,8 @@ Ein blasses Schloss heißt: mitgesperrt, weil etwas Gesperrtes diesen Teil liest
 
 - Der **Seed** ist die Nummer eines Wurfs. „Kopieren“ gibt Dir den vollen Code. Gib eine Nummer oder einen Code ein und klicke dann auf einen der zwei Knöpfe.
 - **Voriger Wurf** und **Nächster Wurf** blättern durch die letzten Würfe. Der Verlauf gilt nur, solange das Plugin geladen ist.
+- **Merken** speichert den Wurf sofort als eigenes Preset und Favorit, ohne Nachfrage.
+- Ein Wurf ist ein neuer Klang: „Speichern“ überschreibt danach nie das Preset, das Du vorher geladen hattest. „Rückgängig“ bringt es zurück.
 
 ## Automation in Deiner DAW
 

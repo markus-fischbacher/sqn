@@ -21,6 +21,8 @@ A pale lock means: locked along, because something locked reads this part. "Unlo
 
 - The **seed** is the number of a roll. "Copy" gives you the full code. Type a number or a code, then click one of the two buttons.
 - **Previous roll** and **Next roll** page through the last rolls. The history lasts only as long as the plugin is loaded.
+- **Keep** saves the roll at once as your own preset and favourite, without asking.
+- A roll is a new sound: "Save" never overwrites the preset you had loaded before. "Undo" brings it back.
 
 ## Automation in your DAW
 

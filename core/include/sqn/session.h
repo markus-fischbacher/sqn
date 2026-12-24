@@ -133,10 +133,11 @@ public:
     // The guard (SPEC-mcp 3.4): true while the sound holds a change of an AI that the person has not released, which is
     // exactly while the document carries a mark (Document::ai). The Synth is told at once (Synth::setGuard). The mark is
     // part of the state: undo, redo, A/B and copies of the document carry it; a sound the person loads does not have it.
-    // Only release() takes it off the state as it is: nothing of the MCP server calls it.
+    // Only the person takes it off: release(), or bringing back a sound released before. Nothing of the MCP server does.
     bool guarded() const { return doc_.ai != nullptr; }
-    // "Klang behalten": the state that is heard now is the person's, as if they had set it themselves, and so is what they
-    // make of it from here. No other state loses its mark: not the steps before or after, not a copy made earlier.
+    // "Klang behalten": the sound that is heard now is the person's, as if they had set it themselves, and so is what they
+    // make of it from here. Wherever exactly this sound comes back by the person's hand (undo, redo, A/B, "back to
+    // original"), it carries no mark; any other sound keeps its own.
     void release();
     size_t releases() const { return releases_; }  // grows with every release
     // For the dice's new throw, which replaces this sound but takes parts of it along (locked slots, knobs and morphs; the
@@ -243,6 +244,8 @@ private:
     // Before doc_ becomes `next` without the MCP mark: the last own sound stays what it was.
     void keepOwnSound(const Document& next);
     size_t releases_ = 0;
+    std::deque<Document> kept_;  // the sounds released, newest last (soundOf)
+    void dropMarkIfKept(Document& d) const;
     std::shared_ptr<const Document> personSound_;  // see personSound()
     bool notifying_ = false;
     std::vector<Listener*> listeners_;

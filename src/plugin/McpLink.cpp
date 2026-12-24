@@ -128,7 +128,11 @@ void McpLink::dismissLouderNotice()
 
 void McpLink::keepSound()
 {
-    applyPending();  // a load that waits replaces the sound: it, not the old one, is what there is to keep
+    // A load that waits replaces the sound. Keep was clicked for the old one: the new one has not been heard.
+    const auto heard = proc.session().contentRevision();
+    applyPending();
+    if (proc.session().contentRevision() != heard)
+        return;
     proc.session().release();
     dismissLouderNotice();
 }

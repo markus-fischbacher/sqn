@@ -478,6 +478,29 @@ void Session::closeGesture() {
     }
 }
 
+namespace {
+// What of a document can be heard: without names, the canvas, what the dice note down, and the person's master and limiter.
+Document soundOf(Document d) {
+    d.name.clear();
+    d.meta = {};
+    d.canvas.clear();
+    d.dice = {};
+    d.locks = {};
+    d.source.reset();
+    d.ai.reset();
+    for (SlotDoc& s : d.slots) s.name.clear();
+    for (ParamDoc& p : d.knobs) p.name.clear();
+    for (ParamDoc& p : d.macros) p.name.clear();
+    for (const Setting s : {Setting::MasterGainDb, Setting::Limiter, Setting::LimiterCeilingDb}) d.settings[static_cast<size_t>(s)] = 0.0;
+    return d;
+}
+constexpr size_t kKeptSounds = 64;
+}  // namespace
+
+void Session::dropMarkIfKept(Document& d) const {
+    if (d.ai && std::find(kept_.begin(), kept_.end(), soundOf(d)) != kept_.end()) d.ai = nullptr;
+}
+
 void Session::keepOwnSound(const Document& next) {
     if (mcpMark_ || personSound_ || guarded() || next.ai == nullptr) return;
     personSound_ = std::make_shared<const Document>(doc_);
@@ -518,6 +541,8 @@ CommandResult Session::execute(const Command& cmd) {
         if (mask != ChangeAll && (mask & ~kSilentChanges)) personSound_.reset();
     }
     record(done, aiBefore);
+    // Only now: the history keeps the mark, so that a redo on other values does not lose it. Not in the middle of a drag.
+    if (!mcpMark_ && gestureDepth_ == 0) dropMarkIfKept(doc_);
     commit(Cause::Command, mask);
     return r;
 }
@@ -593,7 +618,11 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
     if (e.mcp)
         for (const Setting s : {Setting::MasterGainDb, Setting::Limiter, Setting::LimiterCeilingDb})
             tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
-    tmp.ai = undoing ? e.aiBefore : e.aiAfter;
+    // The entry says what the mark was around this step. Where the state is marked otherwise than the entry expects (values
+    // the host moved, or a release in between, so the step runs on another sound than it was recorded on), the mark stays.
+    const std::shared_ptr<const AiChange>& expected = undoing ? e.aiAfter : e.aiBefore;
+    tmp.ai = !doc_.ai || doc_.ai == expected ? (undoing ? e.aiBefore : e.aiAfter) : doc_.ai;
+    if (!mcpMark_) dropMarkIfKept(tmp);
     r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source) || tmp.ai != doc_.ai;
     keepOwnSound(tmp);
     doc_ = std::move(tmp);
@@ -671,10 +700,9 @@ void Session::markAi(Document& d) const {
 void Session::release() {
     if (notifying_ || !guarded()) return;
     closeGesture();
-    // Off the state as it is, also where the history leads back to it; every other state keeps its mark.
+    kept_.push_back(soundOf(doc_));
+    if (kept_.size() > kKeptSounds) kept_.pop_front();
     doc_.ai = nullptr;
-    if (!undo_.empty()) undo_.back().aiAfter = nullptr;
-    if (!redo_.empty()) redo_.back().aiBefore = nullptr;
     ++releases_;
     personSound_.reset();
     synthGuarded_ = false;

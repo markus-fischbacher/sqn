@@ -630,6 +630,7 @@ private:
     bool guardWant_ = false;  // guardSet_ as read around the take-over of the patch
     bool cutting_ = false, holding_ = false, prevGuardWant_ = false;
     int holdSettle_ = 0;
+    int hot_ = 0;  // samples left since something last pushed against the guard's ceiling
     // Voices up to this age (ageCounter_) were struck before the last change of the sound; the values it was made with.
     uint64_t changeAge_ = 0;
     std::array<float, kNumKnobs> lastKnobs_{};
@@ -642,6 +643,7 @@ private:
     uint64_t cutAge_ = 0;  // voices up to this age are of the old sound
     int cutSettle_ = 0;    // samples the DC filter gets to run empty once nothing old sounds
     void beginCut();
+    void cutEffects();
     void takeGuard(float ceilingBefore);
     // "Klang behalten" (see setGuard): what is not of the kept patch goes first, until then holding_ keeps the guard.
     void keepWhatPlays();

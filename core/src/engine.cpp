@@ -866,6 +866,9 @@ void Synth::keepWhatPlays() {
         fx_.flush(std::max(1, static_cast<int>(0.03 * sampleRate_)));
         any = true;
     }
+    // Something was over the ceiling a moment ago: what the DC filter has left of it must be gone before the ceiling rises,
+    // even if its voice is gone already.
+    if (hot_ > 0) any = true;
     holding_ = any;
     holdSettle_ = static_cast<int>(0.05 * sampleRate_);
     if (!anyHeld || !current_) return;
@@ -895,6 +898,10 @@ void Synth::beginCut() {
     cutSettle_ = static_cast<int>(0.05 * sampleRate_);
     for (Voice& v : voices_)
         if (v.active) startFade(v);
+}
+
+// Called with the new effect values: an effect that only they switch on would take in the old voices while they fade.
+void Synth::cutEffects() {
     if (!fx_.active()) {
         fx_.clear();
     } else if (panicLeft_ == 0) {
@@ -1409,6 +1416,7 @@ void Synth::process(float* left, float* right, int n, const HostInfo* host, cons
     prevGuardWant_ = guardWant_;
     if (kept) holding_ = true;
     applySettings();
+    if (cut) cutEffects();
     updateTransport(host);
     noteSoundChanges(next != nullptr);  // before any key is struck anew
     if (next) adoptPatch(next, whole);
@@ -1668,6 +1676,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
     const float knee = 0.5f * ceiling;
     float* outs[2] = {left, right};
     float* mixes[2] = {mixL_.data(), mixR_.data()};
+    bool over = false;
     for (int ch = 0; ch < 2; ++ch) {
         double x1 = dcX_[ch], y1 = dcY_[ch];
         for (int i = 0; i < n; ++i) {
@@ -1685,6 +1694,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
             const float a = std::fabs(yf);
             const float top = guarded ? ceilBuf_[static_cast<size_t>(i)] : ceiling;
             const float bend = guarded ? 0.5f * top : knee;
+            over = over || (guarded && a > top);
             const float soft = bend + bend * math::tanh((a - bend) / bend);
             float o = a <= bend ? yf : (yf < 0.0f ? -soft : soft);
             o = o > top ? top : (o < -top ? -top : o);  // the ceiling is a hard guarantee, not only the tanh limit
@@ -1697,6 +1707,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
         dcY_[ch] = std::isfinite(y1) ? y1 : 0.0;
         markIfAudible(heard::kOutput, outs[ch], n);
     }
+    hot_ = over ? static_cast<int>(0.5 * sampleRate_) : std::max(0, hot_ - n);
     if (cutting_ && panicLeft_ == 0 &&
         std::none_of(voices_.begin(), voices_.end(), [this](const Voice& v) { return v.active && v.age <= cutAge_; })) {
         cutSettle_ -= n;

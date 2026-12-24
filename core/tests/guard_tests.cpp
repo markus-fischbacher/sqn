@@ -2,6 +2,7 @@
 // The guard for changes of an AI that the person has not released (SPEC-mcp 3.4): what the Synth does with it, and every
 // way into and out of it in the Session.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -859,13 +860,102 @@ void testReleaseIsThisStateOnly() {
     }
 }
 
-// Random order of what an AI and a person do, fixed seed. After every step nothing may sound over the larger of the guard's
-// ceiling and what the current patch alone gives with fresh voices; and a loud formula is only ever without the guard if
-// exactly it was kept. Loud formulas come from the AI only, so both hold in every state, kept loud ones too.
+// Undo, a load: the old sound goes, also where only the new one has an effect on that could take it in.
+void testCutFeedsNoNewEcho() {
+    Live v;
+    ai(v.s, SetFormula{v.osc, kLoud});
+    v.on();
+    v.run(0.5);
+    Document quiet = initDocument();
+    quiet.slots[0].formula = "sin1(ph) * 0.005";
+    quiet.settings[static_cast<size_t>(Setting::MasterGainDb)] = -30.0;
+    quiet.settings[static_cast<size_t>(Setting::DelayOn)] = 1.0;
+    quiet.settings[static_cast<size_t>(Setting::DelayMix)] = 0.6;
+    CHECK(PresetSession(v.s).loadSound(quiet).ok && !v.s.guarded());
+    v.run(0.15);
+    CHECK(v.peak(2.0) < 0.1 * v.ownPeak);
+}
+
+// What a loud voice leaves in the DC filter must not come through at "Klang behalten", also when the voice is gone already.
+void testKeepAfterPanic() {
+    for (int blocks = 1; blocks <= 20; ++blocks) {
+        Live v;
+        ai(v.s, SetFormula{v.osc, "sin1(ph) * 100000.0"});
+        v.on();
+        v.run(0.3);
+        ai(v.s, SetFormula{v.osc, "sin1(ph) * 0.005"});
+        v.synth->requestPanic();
+        float l[kBlock], r[kBlock];
+        for (int i = 0; i < blocks; ++i) v.synth->process(l, r, kBlock);
+        v.s.release();
+        CHECK(v.held(0.3));
+    }
+}
+
+// What the history does not know of: values the host moved. And steps that do not change the sound.
+void testReleaseBySound() {
+    const SlotId osc = initDocument().slots[0].id;
+    for (const bool editAfter : {false, true}) {  // the person turns the AI's knob down through the host, keeps, undo, redo
+        Session s(initDocument());
+        ai(s, knob(0, 0.0f));
+        ai(s, SetFormula{osc, "sin1(ph) * (0.005 + k1 * 1000.0)"});
+        ai(s, knob(0, 1.0f));
+        CHECK(s.executeFromHost(knob(0, 0.0f)).ok);
+        s.release();
+        if (editAfter) s.execute(knob(1, 0.77f));
+        CHECK(!s.guarded());
+        if (editAfter) CHECK(s.undo().ok);
+        CHECK(s.undo().ok);
+        CHECK(s.redo().ok && s.guarded() && s.document().knobs[0].value > 0.9f);
+        if (editAfter) CHECK(s.redo().ok && s.guarded());
+    }
+    for (int step = 0; step < 4; ++step) {  // undo of a step that cannot be heard leaves the kept sound kept
+        Session s(initDocument());
+        ai(s, SetFormula{osc, "0.3 * sin1(ph)"});
+        if (step == 0) CHECK(s.execute(SetNodePos{CanvasKind::Slot, osc, 10.0f, 20.0f, false}).ok);
+        if (step == 1) CHECK(s.execute(SetPatchName{"x"}).ok);
+        if (step == 2) CHECK(s.execute(SetSetting{Setting::MasterGainDb, -31.0}).ok);
+        if (step == 3) CHECK(s.execute(SetDiceLocks{DiceLocks{{osc}, {}}}).ok);
+        s.release();
+        CHECK(s.undo().ok && !s.guarded());
+        CHECK(s.redo().ok && !s.guarded());
+    }
+    {  // "back to original" where the original is the kept sound
+        Session s(initDocument());
+        PresetSession presets(s);
+        Document other = initDocument();
+        other.knobs[0].value = 0.7f;
+        s.setMcpMark(true);
+        CHECK(presets.loadSound(other).ok);
+        s.setMcpMark(false);
+        s.release();
+        s.execute(knob(0, 0.2f));
+        CHECK(presets.backToOriginal().ok && !s.guarded());
+    }
+}
+
+// Random order of what an AI, a person and a host do, fixed seed. After every step nothing may sound over the larger of the
+// guard's ceiling and what the current patch alone gives with fresh voices; and a loud formula is only ever without the guard
+// if it was kept. Loud formulas come from the AI only, so both hold in every state, kept loud ones too.
 void testRandomOrder() {
     const std::string quiet = "sin1(ph) * 0.005", loud = kLoud;
-    const std::string remembers = "sin1(ph) * (0.005 + integ(max(0.0, 0.2 - abs(k1 - 0.5)) * 25000.0))";
     const std::string later = "sin1(ph) * (0.005 + 1000.0 * min(1.0, max(0.0, t - 0.3)))";
+    // Loud only in a voice that lived through a value that is gone again: a knob, a macro, the pad, the tuning.
+    const std::array<std::string, 4> remembers = {"sin1(ph) * (0.005 + integ(max(0.0, 0.2 - abs(k1 - 0.5)) * 25000.0))",
+                                                  "sin1(ph) * (0.005 + integ(max(0.0, 0.2 - abs(m1 - 0.5)) * 25000.0))",
+                                                  "sin1(ph) * (0.005 + integ(max(0.0, 0.2 - abs(xy_x - 0.9)) * 25000.0))",
+                                                  "sin1(ph) * (0.005 + integ(max(0.0, 3.0 - abs(freq - 120.0)) * 2000.0))"};
+    const auto moved = [](int what, bool there) -> Command {  // the value `remembers[what]` reads
+        if (what == 0) return SetParam{ParamKind::Knob, 0, there ? 0.5f : 0.0f};
+        if (what == 1) return SetParam{ParamKind::Macro, 0, there ? 0.5f : 0.0f};
+        if (what == 2) return SetParam{ParamKind::XyX, 0, there ? 0.9f : 0.1f};
+        return SetSetting{Setting::TuningA4, there ? 480.0 : 440.0};
+    };
+    for (const std::string& r : remembers) {  // a formula with a mistake would leave the last good one playing
+        PatchDef def;
+        def.slots = {{Role::Osc, r, -1}};
+        CHECK(compilePatch(def).patch != nullptr);
+    }
     int broken = 0, keptStates = 0;
     for (unsigned seed = 1; seed <= kSeeds && broken == 0; ++seed) {
         std::mt19937 g(seed);
@@ -875,52 +965,105 @@ void testRandomOrder() {
         v.s.execute(SetFormula{v.osc, quiet});
         std::set<std::string> kept;
         std::set<int> keys;
-        const auto oscText = [&] {
-            const int i = v.s.document().slotIndex(v.osc);
-            return i < 0 ? std::string() : v.s.document().slots[static_cast<size_t>(i)].formula;
+        bool was = false;  // the guard at the last block that was rendered
+        const auto robot = [&](const Command& c) {  // the AI; some of its commands do not fit what the dice left
+            v.s.setMcpMark(true);
+            v.s.execute(c);
+            v.s.setMcpMark(false);
+        };
+        const auto osc = [&] {
+            for (const SlotDoc& d : v.s.document().slots)
+                if (d.role == Role::Osc) return d;
+            return SlotDoc{};
+        };
+        const auto formula = [&](const std::string& text) { return SetFormula{osc().id, text}; };
+        const auto keep = [&] {
+            if (!v.s.guarded()) return;
+            kept.insert(osc().formula);
+            ++keptStates;
+            v.s.release();
+        };
+        const auto render = [&](double seconds) {
+            double p = 0.0;
+            float l[kBlock], r[kBlock];
+            for (int i = 0; i < static_cast<int>(seconds * kRate / kBlock); ++i) {
+                v.synth->process(l, r, kBlock);
+                for (float x : l) p = std::max(p, static_cast<double>(std::fabs(x)));
+            }
+            v.exchange.collectGarbage();
+            return p;
+        };
+        const auto hold = [&](int key) {
+            if (keys.insert(key).second) v.on(key);
         };
         for (int step = 0; step < 40 && broken == 0; ++step) {
-            const bool was = v.s.guarded();
             const double master = v.s.document().setting(Setting::MasterGainDb);
-            const int op = pick(20);
+            const int op = pick(31);
             switch (op) {
-                case 0: ai(v.s, SetFormula{v.osc, loud}); break;
-                case 1: ai(v.s, SetFormula{v.osc, quiet}); break;
-                case 2: ai(v.s, SetFormula{v.osc, remembers}); break;
-                case 3: ai(v.s, SetFormula{v.osc, later}); break;
-                case 4: case 5: ai(v.s, SetParam{ParamKind::Knob, 0, pick(2) ? 0.5f : 0.0f}); break;
-                case 6: ai(v.s, SetSetting{Setting::DelayOn, static_cast<double>(pick(2))}); break;
-                case 7: ai(v.s, SetSetting{Setting::DelayFeedback, 0.95}); break;
-                case 8: ai(v.s, SetSetting{Setting::ReverbOn, static_cast<double>(pick(2))}); break;
-                case 9: v.s.execute(SetFormula{v.osc, quiet}); break;
+                case 0: robot(formula(loud)); break;
+                case 1: robot(formula(quiet)); break;
+                case 2: robot(formula(remembers[static_cast<size_t>(pick(4))])); break;
+                case 3: robot(formula(later)); break;
+                case 4: robot(moved(pick(4), pick(2) == 0)); break;
+                case 5: v.s.executeFromHost(moved(pick(2), pick(2) == 0)); break;
+                case 6: robot(SetSetting{Setting::DelayOn, static_cast<double>(pick(2))}); break;
+                case 7: robot(SetSetting{Setting::DelayFeedback, 0.95}); break;
+                case 8: robot(SetSetting{Setting::ReverbOn, static_cast<double>(pick(2))}); break;
+                case 9: v.s.execute(formula(quiet)); break;
                 case 10: v.s.execute(knob(1, pick(2) ? 0.3f : 0.7f)); break;
-                case 11: v.s.undo(); break;
-                case 12: v.s.redo(); break;
-                case 13: case 14: case 15:
-                    if (v.s.guarded()) {
-                        kept.insert(oscText());
-                        ++keptStates;
-                        v.s.release();
-                    }
+                case 11: v.s.execute(SetParam{ParamKind::Morph, 0, pick(2) ? 0.3f : 0.7f}); break;
+                case 12: case 13: v.s.undo(); break;
+                case 14: case 15: v.s.redo(); break;
+                case 16: case 17: case 18: keep(); break;
+                case 19: presets.selectAb(pick(2)); break;
+                case 20: presets.copyAbToOther(); break;
+                case 21: v.s.execute(switchPatchCommand(v.s.document(), initDocument())); break;
+                case 22: {  // a new throw of the dice
+                    DiceRequest q;
+                    q.type = DiceType::Bass;
+                    q.seed = g();
+                    DiceCandidate c = diceCandidate(v.s.document(), q, 0);
+                    if (!c.ok) break;
+                    c.doc.ai = v.s.aiAfterThrow(c.doc);
+                    v.s.execute(switchPatchCommand(v.s.document(), c.doc));
                     break;
-                case 16: presets.selectAb(pick(2)); break;
-                case 17: presets.copyAbToOther(); break;
-                case 18: v.s.execute(switchPatchCommand(v.s.document(), initDocument())); break;
-                default: break;
+                }
+                case 23: v.synth->requestPanic(); break;
+                case 24: v.synth->requestReset(), keys.clear(); break;
+                case 25: case 26: case 27: case 28: {  // a voice remembers a value that goes there and back, then Keep
+                    const int what = op - 25;
+                    robot(moved(what, false));
+                    robot(formula(remembers[static_cast<size_t>(what)]));
+                    if (keys.count(45) != 0) v.off(45), keys.erase(45);
+                    hold(45);  // struck after the formula: only the value changes from here
+                    // The tuning goes to the Synth directly, as a setting the app sets itself does: no new patch tells of it.
+                    if (what == 3) v.synth->setTuning(480.0f);
+                    else robot(moved(what, true));
+                    render(0.2);
+                    if (what == 3) v.synth->setTuning(440.0f);
+                    else robot(moved(what, false));
+                    render(0.1);
+                    was = v.s.guarded();
+                    keep();
+                    break;
+                }
+                default: break;  // only the notes below
             }
+            if (pick(6) == 0) continue;  // the next step comes before the audio thread looks
             // Without the guard before and after, what rings on is the person's own, however loud: start it anew.
             if (!was && !v.s.guarded()) {
                 v.synth->requestReset();
                 keys.clear();
             }
-            if (v.s.document().setting(Setting::MasterGainDb) != master) v.run(0.05);  // their own volume glides over 10 ms
+            if (v.s.document().setting(Setting::MasterGainDb) != master) render(0.05);  // their own volume glides over 10 ms
             const int key = 45 + 7 * pick(2);
-            if (keys.count(key) == 0 && pick(2) == 0) v.on(key), keys.insert(key);
+            if (keys.count(key) == 0 && pick(2) == 0) hold(key);
             else if (keys.count(key) != 0 && pick(3) == 0) v.off(key), keys.erase(key);
-            if (!was && v.s.guarded()) v.run(0.02);  // the ceiling glides down for what already played
-            const double p = v.peak(pick(4) == 0 ? 0.5 : 0.08);
-            const bool isLoud = oscText() == loud || oscText() == later || oscText() == remembers;
-            if (!v.s.guarded() && isLoud && oscText() != remembers && kept.count(oscText()) == 0) {
+            if (!was && v.s.guarded()) render(0.02);  // the ceiling glides down for what already played
+            was = v.s.guarded();
+            const double p = render(pick(4) == 0 ? 0.4 : 0.06);
+            const std::string now = osc().formula;
+            if (!v.s.guarded() && (now == loud || now == later) && kept.count(now) == 0) {
                 std::printf("seed %u step %d op %d: a loud formula without the guard that was never kept\n", seed, step, op);
                 ++broken;
             }
@@ -974,6 +1117,9 @@ int main() {
     testGuardEnds();
     testKeepRaisesOnlyTheKeptSound();
     testReleaseIsThisStateOnly();
+    testReleaseBySound();
+    testKeepAfterPanic();
+    testCutFeedsNoNewEcho();
     testRandomOrder();
     testReleaseRise();
     std::printf("guard tests: %d checks, %d failures\n", checks, failures);

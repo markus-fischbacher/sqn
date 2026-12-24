@@ -101,6 +101,15 @@ void testWaitingLoadsKeepTheNote()
         load.join();
         CHECK (saveSaysGuarded (*p) == (program == 1) && p->session().guarded() == (program == 1));
     }
+
+    // "Klang behalten" clicked while a guarded state waits: that one has not been heard, so it is loaded and not kept.
+    std::thread again ([&] { p->setStateInformation (guarded.getData(), (int) guarded.getSize()); });
+    juce::Thread::sleep (200);
+    p->mcp().keepSound();
+    CHECK (p->session().guarded() && saveSaysGuarded (*p));
+    again.join();
+    p->mcp().keepSound();
+    CHECK (! p->session().guarded() && ! saveSaysGuarded (*p));
 }
 }
 

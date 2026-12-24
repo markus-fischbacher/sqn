@@ -26,44 +26,44 @@ CANCEL = ("Cancel", "Abbrechen")
 
 CLICK_MENU = '''on run argv
 tell application "System Events" to tell process "Live"
-  repeat with m in menu items of menu 1 of menu bar item 2 of menu bar 1
-    if name of m is in argv then
-      click m
-      return "ok"
+  repeat with bar in menu bar items of menu bar 1
+    if name of bar is in {"File", "Datei"} then
+      repeat with m in menu items of menu 1 of bar
+        if name of m is in argv then
+          click m
+          return "ok"
+        end if
+      end repeat
     end if
   end repeat
 end tell
 error "no such menu item in Live"
 end run'''
 
-# The save panel: its first text field is the file name; the folder is the one of the open Set. No typing.
+# The save panel: the name field has the system's identifier; the folder is the one of the open Set. No typing.
 NAME_AND_SAVE = '''on run argv
 tell application "System Events" to tell process "Live"
-  set panel to missing value
   repeat with w in windows
-    if name of w is in {"Save", "Sichern"} then set panel to contents of w
+    if name of w is in {"Save", "Sichern"} then
+      set g to splitter group 1 of w
+      repeat with f in text fields of g
+        if value of attribute "AXIdentifier" of f is "saveAsNameTextField" then
+          set value of f to item 1 of argv
+          delay 0.5
+          repeat with b in buttons of g
+            if name of b is in {"Save", "Sichern"} then
+              click b
+              return "ok"
+            end if
+          end repeat
+          error "no Save button in the save panel"
+        end if
+      end repeat
+      error "no name field in the save panel"
+    end if
   end repeat
-  if panel is missing value then error "Live shows no save panel"
-  set done to false
-  repeat with e in entire contents of panel
-    try
-      if role of e is "AXTextField" and done is false then
-        set value of e to item 1 of argv
-        set done to true
-      end if
-    end try
-  end repeat
-  if done is false then error "no name field in the save panel"
-  repeat with e in entire contents of panel
-    try
-      if role of e is "AXButton" and name of e is in {"Save", "Sichern"} then
-        click e
-        return "ok"
-      end if
-    end try
-  end repeat
-  error "no Save button in the save panel"
 end tell
+error "Live shows no save panel"
 end run'''
 
 # Live's own dialogs (unnamed buttons, the label is the description) and the standard panels (named buttons).
@@ -77,16 +77,19 @@ tell application "System Events" to tell process "Live"
     try
       set found to found & (buttons of group 1 of w)
     end try
+    try
+      set found to found & (buttons of splitter group 1 of w)
+    end try
     repeat with b in found
       set label to ""
       try
         set label to description of b
       end try
-      set title to ""
+      set caption to ""
       try
-        set title to name of b
+        set caption to name of b
       end try
-      if label is in argv or title is in argv then
+      if label is in argv or caption is in argv then
         click b
         return "ok"
       end if

@@ -34,6 +34,8 @@ Gefällt Dir der Klang, drück **„Klang behalten“** in der Statuszeile oder 
 
 Endet der Schutz ohne „Klang behalten“, zum Beispiel durch Rückgängig oder ein neues Preset, blendet SQN alles aus, was gerade klingt, auch die Echos. Eine gehaltene Taste setzt kurz ab und schlägt mit dem neuen Klang neu an.
 
+Beim Behalten wird nur lauter, was der behaltene Klang selbst spielt. Eine gehaltene Note läuft weiter. Stammt sie noch von einer früheren Fassung, schlägt sie neu an. Haben sich Klang oder Regler geändert, während Echos oder Hall ausklingen, blendet SQN diese kurz aus.
+
 Mit „Klang behalten“ gehört der Klang Dir. Ab dann vergleicht SQN Warnungen und die Grenze für den Patch-Pegel mit ihm. Vorschläge, die noch warten, verfallen dabei; die KI kann sie neu machen.
 
 Eines solltest Du wissen: Ein Preset, das die KI gespeichert hat, spielt später **ohne** Schutz.

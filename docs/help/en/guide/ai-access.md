@@ -34,6 +34,8 @@ If you like the sound, press **"Keep sound"** in the status line or on the "Prop
 
 When the guard ends without "Keep sound", for example through undo or a new preset, SQN fades out everything that is sounding, echoes included. A held key drops out briefly and strikes again with the new sound.
 
+On keeping, only what the kept sound itself plays gets louder. A held note goes on. If it still comes from an earlier version, it strikes again. If the sound or a knob changed while echoes or reverb were ringing, SQN fades those out briefly.
+
 With "Keep sound" the sound is yours. From then on SQN compares warnings and the limit for the patch level with it. Proposals that are still waiting expire; the AI can make them again.
 
 One thing to know: a preset the AI saved plays **without** the guard when you load it later.

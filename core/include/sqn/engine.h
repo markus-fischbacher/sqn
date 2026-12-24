@@ -365,8 +365,10 @@ public:
     // -24 dB of the person's setting, and moves smoothly: down within a few milliseconds, up more slowly. Off (default): the
     // output is bit for bit what it was without the guard.
     static constexpr float kGuardOverMasterDb = 5.0f;
-    // setGuard(false) is "Klang behalten": nothing is interrupted, only released voices that still play an earlier patch
-    // fade. endGuard() is every other way the guard ends (undo, a load, ...): what sounds was made under it. Call it after the
+    // setGuard(false) is "Klang behalten": only what the kept patch itself plays may get louder. Voices on an earlier patch
+    // fade out (held keys are struck anew), and the effects lose their tails (wet part only) if anything about the sound
+    // changed since they began; only then the ceiling rises. Held voices of the current patch are not touched.
+    // endGuard() is every other way the guard ends (undo, a load, ...): what sounds was made under it. Call it after the
     // new patch and values are published. The next process() then fades the voices out and clears the effects under the
     // guard, strikes held keys anew, and only when the old sound is silent the ceiling rises. Both: any thread, never block.
     void setGuard(bool on) { guardSet_.store(on, std::memory_order_release); }
@@ -514,6 +516,7 @@ private:
         int fadeTotal = 1;  // 2 ms after a steal, 10 ms after a whole-patch change
         // A voice of a replaced whole patch plays its fade with the values it had before the change (held*), not the new ones.
         bool frozen = false;
+        bool stale = false;  // fading because "Klang behalten" did not keep its patch
         uint32_t heldBypass = 0;
         std::array<float, kNumKnobs> heldKnobs{};
         std::array<float, kNumMacros> heldMacros{};
@@ -625,10 +628,24 @@ private:
     std::atomic<uint32_t> cutReq_{0};
     uint32_t cutSeen_ = 0;
     bool guardWant_ = false;  // guardSet_ as read around the take-over of the patch
-    bool cutting_ = false, dropStale_ = false;
+    bool cutting_ = false, holding_ = false, prevGuardWant_ = false;
+    int holdSettle_ = 0;
+    // Do the effects hold sound, and was anything about the sound changed since (patch, knobs, macros, morphs, effects)?
+    bool fxFed_ = false, tailsDirty_ = false;
+    std::array<float, kNumKnobs> lastKnobs_{};
+    std::array<float, kNumMacros> lastMacros_{};
+    std::array<float, kNumMorphs> lastMorphs_{};
+    std::array<float, 2> lastXy_{};
+    FxValues lastFx_{};
+    uint32_t lastBypass_ = 0;
     uint64_t cutAge_ = 0;  // voices up to this age are of the old sound
     int cutSettle_ = 0;    // samples the DC filter gets to run empty once nothing old sounds
     void beginCut();
+    void takeGuard(float ceilingBefore);
+    // "Klang behalten" (see setGuard): what is not of the kept patch goes first, until then holding_ keeps the guard.
+    void keepWhatPlays();
+    void noteSoundChanges(bool newPatch);
+    void forgetTails() { fxFed_ = tailsDirty_ = false; }
     double limTarget_ = 1.0, limMix_ = 1.0, limStep_ = 0.002;  // limiter share 0..1: ramp state, per-sample step
     double gainCur_ = 0.5, gainTarget_ = 0.5, gainCoef_ = 0.002;
     // Pitch bend: target (-1..1) and the smoothed value in semitones, one value per sample of the current chunk.

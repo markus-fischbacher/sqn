@@ -652,8 +652,9 @@ void Synth::prepare(double sampleRate) {
     }
     limStep_ = 1.0 / (0.010 * sampleRate_);  // full crossfade in about 10 ms
     cutSeen_ = cutReq_.load(std::memory_order_acquire);  // voices and effects start empty: nothing left to fade
-    cutting_ = dropStale_ = false;
-    guard_ = guardMoving_ = guardWant_ = guardSet_.load(std::memory_order_acquire);
+    cutting_ = holding_ = false;
+    forgetTails();
+    guard_ = guardMoving_ = guardWant_ = prevGuardWant_ = guardSet_.load(std::memory_order_acquire);
     limMix_ = limTarget_ = guard_ || limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
     guardCur_ = guardTarget_ = guardTarget();
@@ -778,16 +779,7 @@ void Synth::applySettings() {
     unisonWidth_ = unisonWidthSet_.load(std::memory_order_relaxed);
     const float ceilingBefore = ceiling_;
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
-    const bool wasGuarded = guard_;
-    guard_ = guardWant_ || cutting_;
-    if (wasGuarded && !guard_) dropStale_ = true;
-    if (guard_ && !guardMoving_) {
-        guardMoving_ = true;
-        // With the limiter off there is nothing to come down from: the crossfade into it is the smooth part.
-        guardCur_ = limMix_ > 0.0 ? ceilingBefore : std::min(ceilingBefore, guardTarget());
-    }
-    if (guardMoving_) guardTarget_ = guardTarget();
-    limTarget_ = guard_ || limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+    takeGuard(ceilingBefore);
     gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
     for (int i = 0; i < kNumKnobs; ++i) knobs_[uz(i)] = knobSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
@@ -803,7 +795,8 @@ void Synth::applySettings() {
         pedal_ = false;
         fx_.clear();
         panicLeft_ = 0;
-        cutting_ = false;  // nothing sounds any more
+        cutting_ = holding_ = false;  // nothing sounds any more
+        forgetTails();
         dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
     }
     const uint32_t panicGen = panicReq_.load(std::memory_order_acquire);
@@ -829,9 +822,74 @@ void Synth::applySettings() {
     }
 }
 
+void Synth::takeGuard(float ceilingBefore) {
+    guard_ = guardWant_ || cutting_ || holding_;
+    if (guard_ && !guardMoving_) {
+        guardMoving_ = true;
+        // With the limiter off there is nothing to come down from: the crossfade into it is the smooth part.
+        guardCur_ = limMix_ > 0.0 ? ceilingBefore : std::min(ceilingBefore, guardTarget());
+    }
+    if (guardMoving_) guardTarget_ = guardTarget();
+    limTarget_ = guard_ || limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+}
+
+// Remembers whether the effects may hold sound that was made differently from how it would be made now.
+void Synth::noteSoundChanges(bool newPatch) {
+    const auto differs = [](auto& last, const auto& now) {  // bytes: an unset knob is NaN
+        if (std::memcmp(&last, &now, sizeof last) == 0) return false;
+        last = now;
+        return true;
+    };
+    bool changed = newPatch;
+    changed |= differs(lastKnobs_, knobs_);
+    changed |= differs(lastMacros_, macros_);
+    changed |= differs(lastMorphs_, morphs_);
+    changed |= differs(lastXy_, xy_);
+    changed |= differs(lastFx_, fxCur_);
+    changed |= differs(lastBypass_, bypassTarget_);
+    if (changed && fxFed_) tailsDirty_ = true;
+}
+
+void Synth::keepWhatPlays() {
+    std::array<bool, 128> again{};  // held notes that lose their voice
+    bool any = false, anyHeld = false;
+    for (Voice& v : voices_) {
+        if (!v.active || v.patch == current_) continue;
+        if (v.gate && !v.fading && !v.frozen) again[uz(v.note)] = anyHeld = true;
+        startFade(v);
+        v.stale = any = true;
+    }
+    if (tailsDirty_ && fx_.active()) {
+        fx_.flush(std::max(1, static_cast<int>(0.03 * sampleRate_)));
+        forgetTails();
+        any = true;
+    }
+    holding_ = any;
+    holdSettle_ = static_cast<int>(0.05 * sampleRate_);
+    if (!anyHeld || !current_) return;
+    const auto plays = [this](int note) {
+        return std::any_of(voices_.begin(), voices_.end(), [note](const Voice& v) { return v.active && v.gate && !v.fading && (note < 0 ? v.mono : v.note == note); });
+    };
+    if (voiceMode_ != VoiceMode::Poly) {
+        if (numHeld_ > 0 && !plays(-1)) startNote(held_[uz(numHeld_ - 1)].note, held_[uz(numHeld_ - 1)].velocity, true);
+        return;
+    }
+    for (int note = 0; note < 128; ++note) {
+        const Key& k = keys_[uz(note)];
+        if (!again[uz(note)] || k.order == 0 || plays(note)) continue;
+        const uint64_t before = ageCounter_;
+        startNote(note, k.velocity, false);
+        if (k.sustained)
+            for (Voice& v : voices_)
+                if (v.active && !v.fading && v.age > before) v.sustained = true;
+    }
+}
+
 // The guard ends without "Klang behalten": what sounds now fades, the effects are cleared.
 void Synth::beginCut() {
     cutting_ = true;
+    holding_ = false;
+    forgetTails();
     cutAge_ = ageCounter_;
     cutSettle_ = static_cast<int>(0.05 * sampleRate_);
     for (Voice& v : voices_)
@@ -1337,14 +1395,18 @@ void Synth::process(float* left, float* right, int n, const HostInfo* host, cons
     } else if (cutGen != cutSeen_) {
         guardWant_ = true;
     }
+    // "Klang behalten": hold the guard until keepWhatPlays() has seen what there is to fade.
+    const bool kept = prevGuardWant_ && !guardWant_ && !cut;
+    prevGuardWant_ = guardWant_;
+    if (kept) holding_ = true;
     applySettings();
     updateTransport(host);
     if (next) adoptPatch(next, whole);
+    noteSoundChanges(next != nullptr);
     if (cut && !whole && current_) restartHeldKeys();  // (a whole patch has done it)
-    if (dropStale_) {  // released voices of an earlier patch are not what was kept (a drone the AI left behind)
-        dropStale_ = false;
-        for (Voice& v : voices_)
-            if (v.active && !v.gate && v.patch != current_) startFade(v);
+    if (kept) {
+        keepWhatPlays();
+        if (!holding_) takeGuard(ceiling_);  // nothing to fade: the ceiling rises from here
     }
     int pos = 0, ei = 0;
     while (pos < n || ei < numEvents) {
@@ -1536,6 +1598,10 @@ void Synth::renderChunk(float* left, float* right, int n) {
 
     // Effects on the voice mix (nothing happens while all are off). The tail goes on after the notes end, so it lives here and
     // not in the voices.
+    if (!fx_.active()) forgetTails();
+    else if (!fxFed_)
+        fxFed_ = std::any_of(mixL_.begin(), mixL_.begin() + n, [](float x) { return x != 0.0f; }) ||
+                 std::any_of(mixR_.begin(), mixR_.begin() + n, [](float x) { return x != 0.0f; });
     fx_.process(mixL_.data(), mixR_.data(), n);
     if (panicLeft_ > 0) {  // Panic: linear fade of everything that comes out of the effects, then clear their buffers
         const int m = std::min(n, panicLeft_);
@@ -1630,6 +1696,10 @@ void Synth::renderChunk(float* left, float* right, int n) {
         std::none_of(voices_.begin(), voices_.end(), [this](const Voice& v) { return v.active && v.age <= cutAge_; })) {
         cutSettle_ -= n;
         if (cutSettle_ <= 0) cutting_ = false;  // the next call lets the ceiling rise
+    }
+    if (holding_ && !fx_.flushing() && std::none_of(voices_.begin(), voices_.end(), [](const Voice& v) { return v.active && v.stale; })) {
+        holdSettle_ -= n;
+        if (holdSettle_ <= 0) holding_ = false;
     }
 }
 

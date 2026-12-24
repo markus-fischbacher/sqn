@@ -85,6 +85,10 @@ public:
     // Real-time safe. Panic: forgets all tails at once (buffers and states cleared). The on/off state and the settings stay; an effect that
     // is on starts over (with its short fade-in) at the next process(). The caller fades the output out before.
     void clear();
+    // Real-time safe. Fades what the effects add (the wet part, the dry signal stays) to nothing over `samples`, then forgets all
+    // tails; the effects go on with the input they get from then on. Does nothing while no effect runs.
+    void flush(int samples);
+    bool flushing() const;
     // True while some effect still runs (on, fading out, or idle but on).
     bool active() const;
 

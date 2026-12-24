@@ -3,6 +3,7 @@
 // way into and out of it in the Session.
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -659,6 +660,88 @@ void testGuardEnds() {
     }
 }
 
+// "Klang behalten": only what the kept patch itself plays may get louder.
+void testKeepRaisesOnlyTheKeptSound() {
+    constexpr const char* kQuiet = "sin1(ph) * 0.01";
+    for (const Setting fx : {Setting::DelayOn, Setting::ReverbOn}) {  // echoes and reverb of a loud step, then a quiet one
+        Live v;
+        ai(v.s, SetSetting{fx, 1.0});
+        if (fx == Setting::DelayOn) {
+            ai(v.s, SetSetting{Setting::DelayFeedback, 0.95});
+            ai(v.s, SetSetting{Setting::DelayMix, 1.0});
+        } else {
+            ai(v.s, SetSetting{Setting::ReverbDecay, 10.0});
+            ai(v.s, SetSetting{Setting::ReverbMix, 1.0});
+        }
+        ai(v.s, SetFormula{v.osc, kLoud});
+        v.on();
+        v.run(1.0);
+        v.off();
+        v.run(0.2);
+        ai(v.s, SetFormula{v.osc, kQuiet});
+        CHECK(v.peak(0.4) > 0.1 * v.ownPeak);  // the tail is still there
+        v.s.release();
+        CHECK(v.held(0.2));
+        v.run(0.5);  // the rest in the DC filter
+        CHECK(v.peak(1.0) < 1e-3 * v.ownPeak);
+    }
+    for (const VoiceMode mode : {VoiceMode::Poly, VoiceMode::Mono, VoiceMode::Legato}) {  // a key held over two versions
+        Live v;
+        v.synth->setVoiceMode(mode);
+        ai(v.s, SetFormula{v.osc, kLoud});
+        v.on();
+        v.run(0.3);
+        ai(v.s, SetFormula{v.osc, kQuiet});
+        v.run(0.3);
+        CHECK(v.peak(0.2) > v.ownPeak);  // the key still plays the loud version
+        v.s.release();
+        CHECK(v.held(0.05));
+        v.run(0.3);
+        const double kept = v.peak(0.3);
+        CHECK(kept > 0.0 && kept < 0.1 * v.ownPeak);  // struck anew with the kept sound
+        v.off();
+        v.run(1.0);
+        CHECK(v.peak(0.3) < 1e-4);  // and the key still ends it
+    }
+    {  // the knobs changed, not the patch: the echoes of the louder setting go, the held note stays as it is
+        Live v;
+        ai(v.s, SetSetting{Setting::DelayOn, 1.0});
+        ai(v.s, SetSetting{Setting::DelayFeedback, 0.95});
+        ai(v.s, SetFormula{v.osc, "sin1(ph) * (0.01 + k1 * k1 * 1000.0)"});
+        ai(v.s, SetParam{ParamKind::Knob, 0, 1.0f});
+        v.on();
+        v.run(1.0);
+        v.off();
+        ai(v.s, SetParam{ParamKind::Knob, 0, 0.0f});
+        v.run(0.3);
+        v.s.release();
+        CHECK(v.held(0.2));
+        CHECK(v.peak(1.0) < 0.1 * v.ownPeak);
+    }
+    // Nothing changed since the key was struck: "Klang behalten" changes nothing but the ceiling. The sound stays under half
+    // the guard's ceiling, where the limiter does nothing, so the samples must be the same, echoes included.
+    for (const bool delay : {false, true}) {
+        Live keeps, waits;
+        for (Live* v : {&keeps, &waits}) {
+            if (delay) ai(v->s, SetSetting{Setting::DelayOn, 1.0});
+            ai(v->s, SetFormula{v->osc, "sin1(ph) * 0.2"});
+            v->on();
+            v->run(0.7);
+        }
+        keeps.s.release();
+        bool same = true;
+        double p = 0.0;
+        for (int i = 0; i < 400; ++i) {
+            float al[kBlock], ar[kBlock], bl[kBlock], br[kBlock];
+            keeps.synth->process(al, ar, kBlock);
+            waits.synth->process(bl, br, kBlock);
+            same = same && std::memcmp(al, bl, sizeof al) == 0 && std::memcmp(ar, br, sizeof ar) == 0;
+            for (float x : al) p = std::max(p, static_cast<double>(std::fabs(x)));
+        }
+        CHECK(same && p > 0.0);
+    }
+}
+
 void testReleaseRise() {
     Document d = initDocument();
     d.slots.back().formula = "sin1(ph) * 1000.0";
@@ -678,6 +761,7 @@ int main() {
     testReleaseSetsReference();
     testOwnSoundStays();
     testGuardEnds();
+    testKeepRaisesOnlyTheKeptSound();
     testReleaseRise();
     std::printf("guard tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

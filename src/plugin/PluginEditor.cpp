@@ -200,6 +200,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     cost.setJustificationType (juce::Justification::centredRight);
 
     tabs.setTabBarDepth (28);
+    tabs.getTabbedButtonBar().setFocusContainerType (juce::Component::FocusContainerType::none);  // Tab goes on into the tab names (JUCE keeps them to the bar)
     tabs.addTab (ui::tr (ui::Text::tab_sound), ui::col::bg(), &soundView, false);  // applyTexts() renames them; the tab colour comes from applyTheme()
     tabs.addTab (ui::tr (ui::Text::tab_knobs), ui::col::bg(), &knobs, false);  // (JUCE refuses a tab without a name)
     tabs.addTab (ui::tr (ui::Text::tab_morph), ui::col::bg(), &morphView, false);

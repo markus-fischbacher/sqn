@@ -87,7 +87,7 @@ private:
     std::function<void (const sqn::CommandResult&)> reportErrorFn;
     juce::String baseText, unit;
     juce::Label label, range, hint;
-    juce::Slider slider_;
+    ui::Slider slider_;
     NoWheelComboBox combo;
     RangeBand band;
 };
@@ -162,7 +162,7 @@ private:
     std::function<void (const sqn::CommandResult&)> reportError;
     juce::Label caption, range, hint;  // hint: "Automation ruht, solange M1 steuert." under a bound row
     uint64_t captionPatch = 0;  // Session::patchRevision() the name shown (or being typed) belongs to
-    juce::Slider slider;
+    ui::Slider slider;
     juce::TextButton learnButton;
     RangeBand band;
 };

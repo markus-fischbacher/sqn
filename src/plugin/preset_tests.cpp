@@ -7,9 +7,11 @@
 #include "PresetBrowser.h"
 #include "PluginProcessor.h"
 #include "UserSettings.h"
+#include "sqn/patch_file.h"
 #include "sqn/ui_logic.h"
 
 #include <cstdio>
+#include <thread>
 #include <fstream>
 #if ! JUCE_WINDOWS
 #include <fcntl.h>
@@ -143,9 +145,144 @@ void sampleRateStatusTests()
     p.execute (sqn::SetFormula { p.session().document().slots[0].id, formula });
     const auto& status = p.session().status();
     const int at48 = status.cost.maxVoices;
+    const auto state = stateOf (p);
+    const auto depth = p.session().undoDepth();
+    const bool modified = p.presets().modified();
     p.prepareToPlay (192000.0, 512);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
     CHECK (status.published && status.cost.maxVoices < at48 && status.cost.limited);
+    // only the message changes: the project is not touched, and there is nothing to undo
+    CHECK (stateOf (p) == state && p.session().undoDepth() == depth && p.presets().modified() == modified);
+}
+
+
+// Hosts save the project from threads of their own, while the person goes on working. Such a save must be what was done
+// last, must never wait for the message thread (it may be waiting for this very thread) and must not race with it
+// (that last part is what a ThreadSanitizer build of this test checks).
+void savingThreadTests()
+{
+    std::printf ("saving from a thread of the host\n");
+    SqnProcessor p;
+    const auto fromThread = [&p]  // the message thread stands in join(): a save that needs it would never return
+    {
+        std::string s;
+        std::thread t ([&] { s = stateOf (p); });
+        t.join();
+        return s;
+    };
+    const auto same = [&] { return fromThread() == stateOf (p); };
+    setMaster (p, -20.0);
+    CHECK (same());
+    p.session().undo();
+    CHECK (same());
+    p.setCurrentProgram (2);
+    CHECK (same());
+    const std::string newer = "{ \"format\": \"sqn-patch\", \"formatVersion\": 99 }";
+    p.setStateInformation (newer.data(), static_cast<int> (newer.size()));
+    CHECK (fromThread() == newer);  // a project of a newer SQN is handed back as it is
+    setMaster (p, -18.0);
+    CHECK (same() && fromThread() != newer);
+
+    std::atomic<bool> stop { false };
+    std::atomic<int> saves { 0 }, broken { 0 };
+    std::thread host ([&]
+    {
+        while (! stop)
+        {
+            const auto s = stateOf (p);
+            ++saves;
+            broken += sqn::parsePatch (s).ok ? 0 : 1;
+        }
+    });
+    for (int i = 0; i < 300 || saves < 50; ++i)
+    {
+        setMaster (p, -6.0 - i % 20);
+        p.execute (sqn::SetFormula { p.session().document().slots[0].id, "sin(tau*t*freq*" + std::to_string (1 + i % 5) + ".0)" });
+        p.setCurrentProgram (1 + i % 4);
+        p.session().undo();
+        p.session().redo();
+        if (i % 50 == 0)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (40);  // the timer, too
+    }
+    stop = true;
+    host.join();
+    CHECK (broken == 0);
+    CHECK (same());
+}
+
+#if ! JUCE_WINDOWS
+// The app offers its current sound again and again; a write that failed must not count as saved.
+void failedSettingsWriteTests()
+{
+    std::printf ("settings that cannot be written\n");
+    const auto folder = ui::UserSettings::folder();
+    folder.deleteRecursively();
+    CHECK (folder.createDirectory().wasOk());
+    ui::KeptSetting kept ("app_patch");
+    kept.offer ("yesterday");
+    const auto path = folder.getFullPathName();
+    CHECK (::chmod (path.toRawUTF8(), 0500) == 0);
+    kept.offer ("today");
+    CHECK (ui::UserSettings::get ("app_patch") == "yesterday");
+    CHECK (::chmod (path.toRawUTF8(), 0700) == 0);
+    kept.offer ("today");  // the same sound once more, as the app does at quit
+    CHECK (ui::UserSettings::get ("app_patch") == "today");
+    folder.deleteRecursively();
+}
+#endif
+
+// SPEC-oberflaeche: every control is reachable by Tab and the arrow keys change the sliders.
+void collectTabTargets (juce::Component& c, std::vector<juce::Component*>& out)
+{
+    for (auto* child : c.getChildren())
+    {
+        if (! child->isVisible() || ! child->isEnabled())
+            continue;
+        if (dynamic_cast<juce::Slider*> (child) != nullptr || dynamic_cast<juce::TabBarButton*> (child) != nullptr)
+            out.push_back (child);
+        else
+            collectTabTargets (*child, out);
+    }
+}
+
+void keyboardTests()
+{
+    std::printf ("keyboard: sliders and tabs\n");
+    SqnProcessor p;
+    p.prepareToPlay (48000.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setView (SqnEditor::View::Expert);
+    ed.closeTemplatePicker();
+    ed.setSize (1100, 700);
+    for (int tab = 0; tab <= kTabDice + 1; ++tab)
+    {
+        if (tab <= kTabDice)
+            ed.showTab (tab);
+        else
+            ed.setView (SqnEditor::View::Simple);
+        ed.refreshNow();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+        const auto reached = ed.createKeyboardFocusTraverser()->getAllComponents (&ed);
+        std::vector<juce::Component*> targets;
+        collectTabTargets (ed, targets);
+        CHECK (! targets.empty());
+        int missed = 0;
+        for (auto* c : targets)
+            missed += std::find (reached.begin(), reached.end(), c) == reached.end() ? 1 : 0;
+        CHECK (missed == 0);
+    }
+    ed.setView (SqnEditor::View::Expert);
+    auto& master = ed.masterForTest();
+    std::vector<juce::Component*> found;
+    collectTabTargets (master, found);
+    CHECK (found.size() == 1);
+    if (found.size() == 1)
+    {
+        const double before = p.session().document().setting (sqn::Setting::MasterGainDb);
+        found[0]->keyPressed (juce::KeyPress (juce::KeyPress::leftKey));
+        CHECK (p.session().document().setting (sqn::Setting::MasterGainDb) < before);
+    }
 }
 
 void programTests (const juce::String& root)
@@ -1084,6 +1221,8 @@ int main (int argc, char** argv)
     bypassTests();
     resetTests();
     sampleRateStatusTests();
+    savingThreadTests();
+    keyboardTests();
     programTests (juce::String (argv[1]));
 #if defined(SQN_DEV_TOOLS)
     mailboxTests (juce::File (juce::String (argv[1])));
@@ -1098,6 +1237,7 @@ int main (int argc, char** argv)
     dicePanelFollowsPresetTests();
 #if ! JUCE_WINDOWS
     blockPipeTests();
+    failedSettingsWriteTests();
 #endif
     std::printf ("\npreset plug-in tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

@@ -96,12 +96,7 @@ private:
             return;
         juce::MemoryBlock data;
         processor->getStateInformation (data);
-        const auto text = data.toBase64Encoding();
-        if (text != lastSavedPatch)
-        {
-            ui::UserSettings::set (kPatchKey, text);
-            lastSavedPatch = text;
-        }
+        savedPatch.offer (data.toBase64Encoding());
     }
     void saveAudio()
     {
@@ -139,7 +134,7 @@ private:
     std::unique_ptr<SqnProcessor> processor;
     std::unique_ptr<ui::AppWindow> window;
     std::set<juce::String> knownMidi;
-    juce::String lastSavedPatch;
+    ui::KeptSetting savedPatch { kPatchKey };
     bool lastHadDevice = false;
     int retriesLeft = 0;
 };

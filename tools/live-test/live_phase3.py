@@ -446,47 +446,34 @@ def restart_live(als):
     done.check_returncode()
 
 
-def save_set_as(als, timeout=20.0):
-    """Saves the open Set as the new file `als`, next to the open Set's own file. True once the file is there. Needed once:
-    a plain save of a copy of Live's default Set only asks to save it as a new file."""
-    ui = mac_ui.MacUI()
-    ui.save_as(os.path.splitext(os.path.basename(als))[0])
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if os.path.isfile(als):
-            return True
-        time.sleep(0.5)
-    ui.cancel_dialog()
-    return False
-
-
 def save_set(als, must_contain, timeout=20.0):
-    """Saves a Set that already has a file: no dialog. True once the file on disk holds `must_contain` (an .als is gzip XML)."""
+    """Saves a Set that already has a file (no question). True once the file on disk holds `must_contain` (an .als is gzip
+    XML). Never "Save As": if Live asks anything, the dialog is cancelled and the answer is False."""
     ui = mac_ui.MacUI()
-    ui.save()
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        try:
-            with gzip.open(als, "rb") as f:
-                if must_contain.encode("utf-8") in f.read():
-                    return True
-        except (OSError, EOFError):
-            pass  # being written
-        time.sleep(0.5)
-    ui.cancel_dialog()  # close whatever Live asked instead of saving
+    with ui.no_dialog_left():
+        ui.save()
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            try:
+                with gzip.open(als, "rb") as f:
+                    if must_contain.encode("utf-8") in f.read():
+                        return True
+            except (OSError, EOFError):
+                pass  # being written
+            time.sleep(0.5)
     return False
 
 
 class Reopen(object):
-    """H2 as written: choose a program, change the sound, save the Set, quit Live, open the Set again. A copy of Live's own
-    default Set is opened from a project folder under build/live-test and saved once as a new file of this Live version;
-    from then on Cmd+S saves without a dialog."""
+    """H2 as written: choose a program, change the sound, save the Set, quit Live, open the Set again. The Set is a copy of
+    `template`, a Set saved by this Live version, in a project folder under build/live-test: saving it is a plain save without a
+    question. The template is <out>/h2 Project/template.als (or SQN_LIVE_TEMPLATE); without it Live's own default Set is
+    used, and if Live then asks, the row is not run. Also on that freshly opened Set: "Program" automated from beat 0."""
 
-    def __init__(self, checks, out_dir, restart=restart_live, save=save_set, locked=screen_locked, template=None, wait=3.0,
-                 save_as=save_set_as):
+    def __init__(self, checks, out_dir, restart=restart_live, save=save_set, locked=screen_locked, template=None, wait=3.0):
         self.x, self.out, self.restart, self.save, self.locked, self.wait = checks, out_dir, restart, save, locked, wait
-        self.save_as = save_as
-        self.template = template or DEFAULT_SET % os.environ.get("SQN_LIVE_APP", "Ableton Live 12 Suite")
+        own = os.environ.get("SQN_LIVE_TEMPLATE") or os.path.join(out_dir, "h2 Project", "template.als")
+        self.template = template or (own if os.path.isfile(own) else DEFAULT_SET % os.environ.get("SQN_LIVE_APP", "Ableton Live 12 Suite"))
 
     def run(self):
         self.x.step("P3-2.4", "H2: Set speichern, Live neu starten, öffnen", self.check)
@@ -498,21 +485,15 @@ class Reopen(object):
         if self.locked():
             raise Skip("Bildschirm gesperrt: ein Set lässt sich nicht speichern")
         if not os.path.isfile(self.template):
-            raise Skip("Lives Standard-Set fehlt: %s" % self.template)
+            raise Skip("Die Set-Vorlage fehlt: %s" % self.template)
         folder = os.path.join(self.out, "h2 Project")
         os.makedirs(os.path.join(folder, "Ableton Project Info"), exist_ok=True)  # else Live asks for a project folder
-        copy = os.path.join(folder, "sqn_h2_%s_template.als" % x.r.run_id)
         als = os.path.join(folder, "sqn_h2_%s.als" % x.r.run_id)
-        shutil.copyfile(self.template, copy)
+        shutil.copyfile(self.template, als)
         x.r.cleanup()
         x.r.created = []
-        self.restart(copy)
+        self.restart(als)
         x.c.connect(wait=180)
-        try:
-            if not self.save_as(als):
-                raise Skip("Live hat das Set nicht unter neuem Namen gespeichert (Bedienungshilfen für das Terminal?)")
-        except (subprocess.SubprocessError, mac_ui.Busy) as exc:  # no Accessibility right, or somebody at work
-            raise Skip("„Speichern unter“ ließ sich nicht senden: %s" % exc)
         kept = {}
         for fmt in x.formats:
             x.fresh(fmt, "SAVE", clean=False)
@@ -520,12 +501,14 @@ class Reopen(object):
             x.choose_program(BASS)
             sha = x.change_sound()
             kept[fmt] = (x.midi, marker, sha, x.values(), x.fixed)
+        automated = self.automate()
         try:
-            saved = self.save(als, kept[x.formats[-1]][0])
+            saved = self.save(als, automated[0] if automated else kept[x.formats[-1]][0])
         except (subprocess.SubprocessError, mac_ui.Busy) as exc:  # no Accessibility right, or somebody at work
             raise Skip("Speichern ging nicht: %s" % exc)
         if not saved:
-            raise Skip("Live hat das Set nicht ohne Rückfrage gespeichert (Bedienungshilfen für das Terminal?)")
+            raise Skip("Live speichert dieses Set nur nach einer Rückfrage (abgebrochen). Einmal von Hand: ein leeres Set als "
+                       "%s speichern (oder Bedienungshilfen für das Terminal?)" % os.path.join(folder, "template.als"))
         self.restart(als)
         x.c.connect(wait=180)
         time.sleep(self.wait)
@@ -552,4 +535,39 @@ class Reopen(object):
             notes.append(fmt)
         x.result("P3-2.4", "Programm wählen, ändern, Set speichern, Live neu starten: der geänderte Klang ist da", ok,
                  "%s; Set: %s" % (", ".join(notes), als))
+        if automated:
+            self.play_automation(*automated)
         x.r.created = [t for t in tracks if t.startswith(live_checks.run_prefix())]
+
+    def automate(self):
+        """A further VST3 track with a changed bass and a clip that automates "Program" from beat 0: Kick, then Bass."""
+        x = self.x
+        if "VST3" not in x.formats:
+            return None
+        x.fresh("VST3", "AUTO", clean=False)
+        if "Program" not in x.names:
+            return None
+        marker = x.marker
+        x.choose_program(BASS)
+        x.change_sound()
+        kick, bass = program_norm(KICK), program_norm(BASS)
+        x.c.call("clip.create", {"track": x.midi, "slot": 0, "length": 8, "loop": True, "notes": x.note(0.5, 7.0)})
+        x.c.call("clip.envelope", dict(x.r.dp(x.midi, parameter="Program"), slot=0, points=[[0, kick], [3.9, kick], [4, bass], [8, bass]]))
+        time.sleep(1.0)
+        return x.midi, marker
+
+    def play_automation(self, track, marker):
+        x, sub = self.x, live_checks.Sub()
+        x.midi, x.r.addr, x.instance = track, dict(ADDR), None
+        x.instance = x.identify(marker, timeout=30.0)
+        x.c.call("clip.launch", {"track": track, "slot": 0})
+        seen = []
+        for _ in range(16):  # the clip is 4 s long
+            time.sleep(0.35)
+            name = x.state()["patch_name"]
+            if not seen or seen[-1] != name:
+                seen.append(name)
+        x.c.call("song.set", {"play": False, "stop_all_clips": True})
+        sub.check("Kick" in seen and "Bass" in seen[seen.index("Kick"):], "erst Kick, dann Bass (gesehen: %s)" % seen)
+        x.rep.add("P3-H3b", "Automation von „Program“ ab dem ersten Schlag eines frisch geöffneten Sets",
+                  "ok" if sub.ok() else "nok", sub.note("Reihenfolge %s" % " → ".join(seen)))

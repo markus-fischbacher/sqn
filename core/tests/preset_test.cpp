@@ -665,6 +665,16 @@ void sessionTests() {
     p.copyAbToOther();
     const size_t steps = s.undoDepth();
     CHECK(!p.selectAb(0).changed && p.ab() == 0 && p.key() == "factory:pad" && s.undoDepth() == steps);
+
+    // A repeat of the program the sound already has (PluginProcessor) sets the number only: it is no load, so whoever follows loads
+    // (the dice panel) is not told, and there is no undo step.
+    int loads = 0;
+    p.onPresetLoaded = [&loads](const Document&) { ++loads; };
+    CHECK(p.load(bass).changed && loads == 1);
+    knob(s, 0.2f);
+    const size_t before = s.undoDepth();
+    p.adoptProgram(2);
+    CHECK(loads == 1 && p.program() == 2 && s.undoDepth() == before && s.document().knobs[0].value == 0.2f);
 }
 
 void reloadTests() {

@@ -7,6 +7,8 @@ set -eu
 app="${SQN_LIVE_APP:-Ableton Live 12 Suite}"
 
 here=$(cd "$(dirname "$0")" && pwd)
+# A dialog left open (an interrupted run) blocks Live: cancel it first. A click on a button of Live cannot reach another app.
+python3 "$here/mac_ui.py" close-dialogs >/dev/null || true
 # Not while somebody works on this Mac: a starting Live can take the focus, and their typing would land in it.
 python3 "$here/mac_ui.py" wait-free
 

@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """mac_ui.py with a faked frontmost application: while somebody works elsewhere nothing is sent, and no tool sends keys."""
 import os
+import signal
 import sys
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,7 +29,7 @@ class Mac(object):
 
 class MacUITests(unittest.TestCase):
     def test_nothing_is_sent_while_another_app_is_in_front_and_somebody_is_there(self):
-        for action in (lambda u: u.save(), lambda u: u.save_as("x"), lambda u: u.cancel_dialog()):
+        for action in (lambda u: u.save(),):
             mac = Mac()
             with self.assertRaises(mac_ui.Busy):
                 action(mac.ui())
@@ -41,14 +43,28 @@ class MacUITests(unittest.TestCase):
 
     def test_every_action_is_checked_anew(self):
         mac = Mac(front="Live")
-
-        def switch(seconds):  # somebody clicks elsewhere between the menu and the name field
-            mac.front, mac.now = "Claude", mac.now + seconds
         ui = mac.ui()
-        ui.sleep = switch
+        ui.save()
+        mac.front = "Claude"
         with self.assertRaises(mac_ui.Busy):
-            ui.save_as("name")
-        self.assertEqual(mac.sent, [mac_ui.SAVE_AS_ITEMS])
+            ui.save()
+        self.assertEqual(mac.sent, [mac_ui.SAVE_ITEMS])
+
+    def test_dialogs_are_cancelled_after_an_error_and_a_kill(self):
+        for failure in (ValueError, SystemExit, KeyboardInterrupt):
+            mac = Mac()
+            with self.assertRaises(failure):
+                with mac.ui().no_dialog_left():
+                    raise failure()
+            self.assertEqual(mac.sent, [()])  # CANCEL_DIALOGS, which takes no argument
+
+    def test_sigterm_inside_the_step_still_cancels(self):
+        mac = Mac()
+        with self.assertRaises(SystemExit):
+            with mac.ui().no_dialog_left():
+                os.kill(os.getpid(), signal.SIGTERM)
+                time.sleep(1)
+        self.assertEqual(mac.sent, [()])
 
     def test_an_unreadable_frontmost_app_counts_as_busy(self):
         def broken():

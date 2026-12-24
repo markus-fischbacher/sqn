@@ -433,3 +433,48 @@ Maxx hat alle 20 Fragen am 23.12.2026 entschieden. Wo nichts anderes steht, gilt
 - Ob Logic das AU in einem eigenen Prozess lädt und was das für „ein Server pro Prozess“ heißt.
 - Trockenlauf und Render außerhalb des Message-Threads: ob der Kern dafür frei von gemeinsamem Zustand ist.
 - Windows: Dateirechte für das Token, Firewall (Windows ist zurückgestellt).
+
+## 13. Ergebnisse zu Beginn von Phase 4 (24.12.2026)
+
+Gelesen in der öffentlichen Doku, Revision 2026-07-28. Der freigegebene Text darüber ist unverändert. Wo ein Ergebnis ihm widerspricht, steht **Widerspruch** davor. Diese Punkte entscheidest Du.
+
+### 13.1 Die offenen Fragen
+
+**O2, `subscriptions/listen`.** Gebaut ist: 404 mit `-32601` (unbekannte Methode). Der Server sagt in `server/discover` keine Änderungsmeldungen zu, ein Client hat also keinen Grund zu fragen. Die Transport-Seite verlangt 404 für jede Methode, die ein Server nicht kennt ([Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)).
+**Widerspruch in der MCP-Spezifikation selbst:** Die [Übersicht](https://modelcontextprotocol.io/specification/2026-07-28/basic) sagt, alle Implementierungen **müssen** die Nachrichtenmuster unterstützen, und eines davon ist „abonnieren und melden“ ([Patterns](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns)). Streng gelesen hieße das: einen Datenstrom öffnen, eine leere Bestätigung schicken und schließen ([Subscriptions](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions)). Das wäre der einzige Datenstrom des Servers und widerspräche „immer ein einzelnes JSON-Objekt“ (2.1). Der Inspector (Kommandozeile) hat nicht danach gefragt. Empfehlung: bei 404 bleiben, bis ein Ziel-Client sich daran stört.
+
+**O4, stdio-Clients.** Bedarf hängt vom Programm ab:
+
+| Programm | Direkt an unseren Server? | Quelle |
+| --- | --- | --- |
+| Claude Code | Ja, HTTP mit eigenem Kopf `Authorization: Bearer …` | [Doku](https://code.claude.com/docs/en/mcp) |
+| Gemini CLI | Laut Doku ja, HTTP mit eigenen Köpfen (nicht probiert) | [Doku](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md) |
+| Claude Desktop, Claude im Browser | Nein. Ein Connector mit Adresse wird aus Anthropics Rechenzentrum aufgerufen und erreicht `127.0.0.1` nie. Lokal geht nur eine Desktop-Erweiterung, die als Programm über stdio läuft | [Connector-Doku](https://claude.com/docs/connectors/custom/add-unlisted), [Lokale Server](https://modelcontextprotocol.io/docs/develop/connect-local-servers) |
+
+Für Claude Desktop bräuchte es also eine Brücke. Wir bauen keine (entschieden). Eine fremde Brücke haben wir nicht geprüft und nennen noch keine.
+
+**O20, fertige C++-Bibliothek.** Die [Liste der offiziellen SDKs](https://modelcontextprotocol.io/docs/sdk) enthält kein C++. Eine Websuche fand mehrere private C++-Bibliotheken; keine nennt 2026-07-28 (nur Suchtreffer gelesen, nicht den Code). Die eigene Schicht bleibt; fremder Code ist keiner darin.
+
+**Kommt der Ton beim Modell an?** Die Spezifikation erlaubt Audio im Werkzeugergebnis ([Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Was das Programm damit macht, bestimmt es selbst.
+
+**Widerspruch zu O13 und 5.2:** Die Claude-Schnittstelle nimmt in einem Werkzeugergebnis nur Text, Bild, Dokument und Suchtreffer an, **keinen Ton** ([Doku](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls)). Ein Programm mit Claude-Modellen kann ihnen die Probe also nach dieser Doku nicht als Ton geben. Claude Code beschreibt, was mit Bildern passiert, zu Ton steht dort nichts; lange Textergebnisse (über 50 000 Zeichen) legt es in eine Datei ([Doku](https://code.claude.com/docs/en/mcp)). Unsere Probe wäre als Text rund 1 Million Zeichen lang. Gemini CLI nennt Audio als unterstützt, sagt aber nicht, wie es beim Modell ankommt. Empfehlung: `render_preview` zuerst nur mit Messwerten bauen und den Ton erst, wenn ein Ziel-Client ihn nachweislich hörbar weitergibt. Nichts davon ist mit einem Modell ausprobiert.
+
+### 13.2 Inspector (Version 2.20.0, Kommandozeile)
+
+- Ära `modern`: `tools/list` und beide Werkzeuge laufen. `legacy` (Standard des Inspectors) bekommt `-32022` mit der Liste unserer Versionen.
+- Er schickt keinen `Origin`-Kopf. Die Web-Oberfläche des Inspectors ist nicht probiert.
+- Ohne Token beginnt er eine OAuth-Anmeldung und bricht ab. Mit dem Kopf `Authorization` passiert das nicht.
+
+### 13.3 Beim Bauen des Grundgerüsts
+
+Gebaut (Zweig `mcp/base`, noch nicht in `main`): Server, Prüfungen, Token, Instanzliste, `list_instances`, `get_status`. Noch ohne Oberfläche: Einschalten geht nur über die Einstellung `mcp_enabled` in `settings.xml`.
+
+Wo der Bau vom Text abweicht oder ihn ergänzt:
+
+- **Widerspruch in 3.5:** Fremde Texte sollen nur unter `structuredContent` stehen. Das MCP will dasselbe JSON zusätzlich als Text im Ergebnis, und 5.2 sagt „das tun wir“. Sie stehen deshalb in beiden, immer im Feld `untrusted`.
+- **Ressourcen** (Tabelle 2.1) fehlen noch: `resources/…` antwortet 404. Sie gehören zum zweiten Teil.
+- **Instanzliste** (2.3): eine Datei je Server unter `mcp/instances/`, damit sich zwei Prozesse nicht gegenseitig überschreiben.
+- **401** hat keinen Inhalt, trägt aber den Kopf `WWW-Authenticate: Bearer` (HTTP verlangt ihn).
+- Zusätzlich strenger: nur `Content-Type: application/json` (sonst 415), keine gestückelten Anfragen (`Transfer-Encoding`), eine Anfrage je Verbindung.
+- Die Rate-Grenze zählt erst nach der Token-Prüfung. **Warum:** Sonst könnte ein Fremder Deinem KI-Programm das Kontingent wegnehmen. Vier Verbindungen ohne Token kann er trotzdem für je 5 Sekunden besetzen.
+- Die eigene Nummer aus O11 ist `Session::contentRevision()`.

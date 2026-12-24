@@ -560,6 +560,54 @@ void browserTests()
     ed.themeManager().select ("neon-cyber");
 }
 
+// A question of the browser can stay open while another sound comes in (the DAW's program list, a project state). The answer
+// is about the sound that was asked about: the other one is never written, renamed or made the origin.
+void staleQuestionTests()
+{
+    std::printf ("preset browser: the sound changes under a question\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto& p = rig.proc;
+    auto& b = rig.open();
+    auto saveAsName = [&] (const char* name)
+    {
+        press (b.footerButton ("saveAs"));
+        b.sheet().nameField().setText (name, false);
+        press (b.sheet().answerButton (0));
+        rig.settle();
+    };
+    saveAsName ("Mine");
+    saveAsName ("Other");
+
+    // "Overwrite Mine?" about the sound "Other"; then the DAW picks program 1 (Kick); then either answer that saves.
+    for (const int answer : { 0, 1 })
+    {
+        CHECK (rig.load ("Other"));
+        saveAsName ("Mine");
+        CHECK (b.sheet().isVisible() && b.sheet().answerCount() == 3);
+        p.setCurrentProgram (1);
+        pump();
+        const auto heard = stateOf (p);
+        press (b.sheet().answerButton (answer));
+        rig.settle();
+        CHECK (nameOf (p) == "Kick" && p.presets().key() == "factory:kick" && stateOf (p) == heard);
+    }
+
+    // "Changed outside, save anyway?": the answer is not about the sound that came in meanwhile.
+    CHECK (rig.load ("Other"));
+    p.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.3f });
+    rig.file ("Other").replaceWithText (juce::String::fromUTF8 (patchText ("Other", "0").c_str()), false, false, "\n");
+    press (b.footerButton ("save"));
+    rig.settle();
+    CHECK (b.sheet().isVisible() && b.sheet().questionText().contains ("SQN-R006"));
+    CHECK (rig.load ("Second") || rig.load ("Mine"));
+    p.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.7f });
+    const auto mine = rig.file ("Mine").loadFileAsString();
+    press (b.sheet().answerButton (0));
+    rig.settle();
+    CHECK (rig.file ("Mine").loadFileAsString() == mine && p.presets().modified());
+}
+
 void serviceTests()
 {
     std::printf ("background service\n");
@@ -723,6 +771,7 @@ int main (int argc, char** argv)
     libraryTests();
     serviceTests();
     browserTests();
+    staleQuestionTests();
     std::printf ("\npreset plug-in tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

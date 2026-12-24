@@ -55,7 +55,7 @@ std::vector<int> others(const Match& m) {
 
 // Replaces the formula of slot `at` by variant `v` of its role. Shared knobs keep their value (clamped into the new
 // range), missing ones are drawn as for a new throw, knobs that nothing reads any more become empty. False: no free knob.
-bool swapVariant(Document& d, int at, const Match& m, int v, int raster, const DiceLockSet& locks, const DiceRequest& q, const DiceRandom& rng) {
+bool swapVariant(Document& d, int at, const Match& m, int v, const DiceLockSet& locks, const DiceRequest& q, const DiceRandom& rng) {
     const Variant& next = m.pool->variants[static_cast<size_t>(v)];
     const std::array<bool, kNumKnobs> elsewhere = readKnobs(d, at);
     std::array<bool, kNumKnobs> before{};
@@ -86,7 +86,7 @@ bool swapVariant(Document& d, int at, const Match& m, int v, int raster, const D
         knobOf[static_cast<size_t>(s.number)] = k;
         used[static_cast<size_t>(k - 1)] = true;
     }
-    d.slots[static_cast<size_t>(at)].formula = expand(next.formula, m.raster ? m.raster : raster, knobOf);
+    d.slots[static_cast<size_t>(at)].formula = expand(next.formula, std::max(m.rhythm, 0), knobOf);  // the rhythm stays
 
     auto unbind = [&](int knob) { std::erase_if(d.macroBindings, [&](const MacroBinding& b) { return b.knob == knob; }); };
     for (int k = 0; k < kNumKnobs; ++k) {
@@ -216,7 +216,7 @@ void mutate(const Document& start, const DiceRequest& q, const DiceRandom& rng, 
                 pick = v;
                 break;
             }
-        if (!swapVariant(d, at, m, pick, recipes.front().rasters[0], locks, q, rng)) {
+        if (!swapVariant(d, at, m, pick, locks, q, rng)) {
             out.error = diceError(ErrorId::DiceNoRoom);
             return;
         }

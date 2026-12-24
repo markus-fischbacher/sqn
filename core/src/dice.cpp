@@ -3,7 +3,6 @@
 #include "sqn/dice.h"
 
 #include <algorithm>
-#include <iterator>
 #include <random>
 
 #include "dice_internal.h"
@@ -38,10 +37,14 @@ namespace {
 
 constexpr char kBase32[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";  // Crockford
 constexpr int kSeedChars = 8;
-constexpr const char* kTypeCodes[] = {"KICK", "BASS", "ARP", "PAD", "STAB", "LEAD", "FX"};  // DiceType order
-static_assert(std::size(kTypeCodes) == kDiceTypeCount);
-
 char upper(char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; }
+
+// The word of a type in a full code ("BASS1-..."): the file key in capitals.
+std::string typeCode(DiceType t) {
+    std::string s = diceTypeKey(t);
+    for (char& c : s) c = upper(c);
+    return s;
+}
 
 // Blanks and hyphens removed, upper case.
 std::string squeeze(std::string_view text) {
@@ -90,7 +93,7 @@ std::optional<uint64_t> parseDiceSeed(std::string_view text) {
 std::string formatDiceCode(DiceType type, int strength, uint64_t seed) {
     std::string s = std::to_string(std::clamp(strength, 0, 100));
     s.insert(0, 3 - s.size(), '0');
-    return kTypeCodes[static_cast<int>(type) - 1] + std::to_string(kDiceVersion) + "-" + s + "-" + formatDiceSeed(seed);
+    return typeCode(type) + std::to_string(diceVersionOf(type)) + "-" + s + "-" + formatDiceSeed(seed);
 }
 
 DiceSeedInput parseDiceInput(std::string_view text) {
@@ -101,8 +104,8 @@ DiceSeedInput parseDiceInput(std::string_view text) {
         return out;
     };
     const std::string s = squeeze(text);
-    for (int t = 0; t < kDiceTypeCount; ++t) {
-        const std::string word = kTypeCodes[t];
+    for (const DiceType type : kDiceTypes) {
+        const std::string word = typeCode(type);
         if (s.compare(0, word.size(), word) != 0 || s.size() == kSeedChars) continue;
         // <type><version><3 digits strength><8 seed characters>; the version has one to four digits.
         const size_t tail = 3 + kSeedChars;
@@ -114,9 +117,9 @@ DiceSeedInput parseDiceInput(std::string_view text) {
         if (!digits(version) || !digits(strength) || !seed || std::stoi(strength) > 100) return bad();
         out.ok = true;
         out.seed = *seed;
-        out.type = static_cast<DiceType>(t + 1);
+        out.type = type;
         out.strength = std::stoi(strength);
-        if (std::stoi(version) != kDiceVersion) out.note = dice::diceError(ErrorId::DiceOtherVersion, {version});
+        if (std::stoi(version) != diceVersionOf(type)) out.note = dice::diceError(ErrorId::DiceOtherVersion, {version});
         return out;
     }
     const std::optional<uint64_t> seed = parseDiceSeed(s);
@@ -173,7 +176,7 @@ double unisonForPolyphony(int unison, double polyphony) {
 void stampDiceInfo(Document& d, const DiceInfo& before, DiceType type, const DiceRequest& q) {
     DiceInfo info = before.present ? before : DiceInfo{};
     info.present = true;
-    info.version = kDiceVersion;
+    info.version = diceVersionOf(type);
     info.type = type;
     info.seed = q.seed & kDiceSeedMask;
     info.mode = q.mode;
@@ -265,7 +268,8 @@ DiceCandidate diceCandidate(const Document& start, const DiceRequest& request, i
     DiceRequest q = request;
     q.seed &= kDiceSeedMask;
     q.strength = std::clamp(q.strength, 0, 100);
-    const DiceRandom rng(q.seed, kDiceVersion, q.type, q.mode, attempt);
+    // The version of the type counts for new throws only: the rules of "Mutieren" are still the ones of version 1.
+    const DiceRandom rng(q.seed, q.mode == DiceMode::New ? diceVersionOf(q.type) : kDiceVersion, q.type, q.mode, attempt);
     DiceCandidate out;
     if (q.mode == DiceMode::New) dice::buildNew(start, q, rng, out);
     else dice::mutate(start, q, rng, out);

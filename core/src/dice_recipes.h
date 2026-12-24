@@ -23,7 +23,7 @@ struct KnobSpec {
 };
 
 struct Variant {
-    std::string formula;  // with {k<number>} and {R}; empty = "without a slot"
+    std::string formula;  // with {k<number>} and the rhythm numbers {A} {B} {D}; empty = "without a slot"
     int weight = 1;
     bool rare = false;    // weight * strength / 50
     std::vector<KnobSpec> knobs;
@@ -44,21 +44,21 @@ struct Recipe {
     int detuneLo = 0, detuneHi = 0;     // cents
     int widthLo = 0, widthHi = 0;       // 1/100
     int resonanceLo = 20, resonanceHi = 20;  // 1/100
-    std::array<int, 2> rasters = {2, 4};     // {R}: steps per beat, one of the two
+    int rhythms = 0;                         // number of rhythms a throw draws one of (arp), 0 = none
 };
 
-// `toneCount` is the number of tones of the patch's scale (arp and melody note patterns); other types ignore it.
+// `toneCount` is the number of tones of the patch's scale (arp note figures); other types ignore it.
 Recipe recipe(DiceType type, int toneCount);
-inline constexpr uint32_t kRasterDrawId = 107;
+inline constexpr uint32_t kRhythmDrawId = 107;
 
-// The formula text: {R} becomes `raster`, {k<n>} becomes k<knobs[n]>.
-std::string expand(const std::string& templ, int raster, const std::array<int, kNumKnobs + 1>& knobs);
+// The formula text: {A} {B} {D} become the numbers of rhythm `rhythm`, {k<n>} becomes k<knobs[n]>.
+std::string expand(const std::string& templ, int rhythm, const std::array<int, kNumKnobs + 1>& knobs);
 
 // A slot formula that is literally a variant of the recipe (any knob numbers).
 struct Match {
     const RolePool* pool = nullptr;
     int variant = 0;
-    int raster = 0;  // 0 = the formula has none
+    int rhythm = -1;  // -1 = the formula has none
     std::array<int, kNumKnobs + 1> knobs{};  // recipe number -> knob number in the formula (1-based), 0 = not there
 };
 // `recipes`: recipe(type, n) for every tone count, because the scale may have changed since the throw.

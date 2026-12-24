@@ -218,7 +218,7 @@ add_custom_target(hoermappe_wuerfel COMMAND sqn_dice_hoermappe --presets ${CMAKE
 add_custom_target(hoermappe_wuerfel_netz COMMAND sqn_dice_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-wuerfel-netz --net 1
     DEPENDS sqn_dice_hoermappe COMMENT "Rendering the dice listening files, with the safety net, into build/hoermappe-wuerfel-netz")
 add_custom_target(hoermappe_wuerfel_2 COMMAND sqn_dice_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-wuerfel-2 --more 1
-    DEPENDS sqn_dice_hoermappe COMMENT "Rendering the listening files of stab, melody and FX into build/hoermappe-wuerfel-2")
+    DEPENDS sqn_dice_hoermappe COMMENT "Rendering the listening files of stab and FX into build/hoermappe-wuerfel-2")
 
 # PROTOTYPE listening page for candidate science-pack blocks (presets/science-draft, NOT embedded in the plug-in; no ctest).
 #   cmake --build build --target hoermappe_bausteine   -> <build>/hoermappe-bausteine/index.html

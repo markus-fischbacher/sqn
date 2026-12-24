@@ -541,7 +541,7 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
     }
     // Dice fields (SPEC-wuerfel 12). Locks may name removed slots (undo), like canvas positions.
     if (d.dice.present && (d.dice.version < 1 || d.dice.seed > kDiceSeedMask || d.dice.strengthNew < 0 || d.dice.strengthNew > 100 || d.dice.strengthMutate < 0 ||
-                           d.dice.strengthMutate > 100 || static_cast<int>(d.dice.type) < 1 || static_cast<int>(d.dice.type) > kDiceTypeCount || static_cast<int>(d.dice.mode) > 1))
+                           d.dice.strengthMutate > 100 || !isDiceType(static_cast<int>(d.dice.type)) || static_cast<int>(d.dice.mode) > 1))
         return {err(ErrorId::CmdBadDocument)};
     if (d.locks.slots.size() > 64 || d.locks.knobs.size() > static_cast<size_t>(kNumKnobs)) return {err(ErrorId::CmdBadDocument)};
     for (size_t i = 0; i < d.locks.slots.size(); ++i)

@@ -68,8 +68,7 @@ inline std::string picture(const std::vector<float>& l, const std::vector<float>
 }
 
 inline Remeasure remeasure(const sqn::Document& d, sqn::DiceType type) {
-    const char* const keys[] = {"kick", "bass", "arp", "pad", "stab", "lead", "fx"};
-    const sqn::Phrase* p = sqn::findPhrase(keys[static_cast<int>(type) - 1]);
+    const sqn::Phrase* p = sqn::findPhrase(sqn::diceTypeKey(type));
     std::vector<sqn::Note> notes;
     std::string e;
     sqn::parseScript(p->script, notes, e);

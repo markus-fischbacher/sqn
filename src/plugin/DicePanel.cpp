@@ -120,8 +120,8 @@ DicePanel::DicePanel (SqnProcessor& p, Layout l, std::function<void()> showHelp)
             addAndMakeVisible (b);
     }
     auto& dice = proc.dice();
-    for (int t = 1; t <= sqn::kDiceTypeCount; ++t)
-        type.addItem (juce::String (t), t);
+    for (const auto t : sqn::kDiceTypes)
+        type.addItem (juce::String (static_cast<int> (t)), static_cast<int> (t));  // item id = number of the type
     type.onChange = [this]
     {
         proc.dice().setType (static_cast<sqn::DiceType> (type.getSelectedId()));
@@ -188,10 +188,11 @@ void DicePanel::commitSeed()
 void DicePanel::retext()
 {
     typeLabel.setText (tr (Text::dice_instrument), juce::dontSendNotification);
-    constexpr Text kTypes[sqn::kDiceTypeCount] = { Text::dice_type_kick, Text::dice_type_bass,  Text::dice_type_arp,   Text::dice_type_pad,
-                                                   Text::dice_type_stab, Text::dice_type_melody, Text::dice_type_fx };
-    for (int t = 1; t <= sqn::kDiceTypeCount; ++t)
-        type.changeItemText (t, tr (kTypes[t - 1]));
+    constexpr Text kTypes[] = { Text::dice_type_kick, Text::dice_type_bass, Text::dice_type_arp,
+                                Text::dice_type_pad,  Text::dice_type_stab, Text::dice_type_fx };  // the order of kDiceTypes
+    static_assert (std::size (kTypes) == static_cast<size_t> (sqn::kDiceTypeCount));
+    for (int i = 0; i < sqn::kDiceTypeCount; ++i)
+        type.changeItemText (static_cast<int> (sqn::kDiceTypes[i]), tr (kTypes[i]));
     type.setTooltip (tr (Text::dice_instrument_tooltip));
     type.setTitle (tr (Text::dice_instrument));
     rollNew.setButtonText (tr (Text::dice_new));

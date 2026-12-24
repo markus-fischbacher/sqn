@@ -1,5 +1,7 @@
 #include "dice_recipes.h"
 
+#include <iterator>
+
 namespace sqn::dice {
 
 namespace {
@@ -65,45 +67,81 @@ Recipe bass() {
     return r;
 }
 
+// The rhythms of the arp, one bar of sixteenths each: {A} {B} {D} in its formulas. With s the sixteenth of the bar,
+// floor((A s + B) / D) is the number of steps that have sounded before s, and s sounds when that number goes up. There
+// are no loops or states in the language, so the rhythm has to be one that such a formula can count.
+struct ArpRhythm {
+    int a, b, d;
+};
+constexpr ArpRhythm kArpRhythms[] = {
+    {1, 0, 1},  // sixteenths  xxxx xxxx xxxx xxxx
+    {3, 1, 4},  // gallop      x.xx x.xx x.xx x.xx
+    {3, 0, 4},  // off-beats   .xxx .xxx .xxx .xxx
+    {3, 5, 8},  // 3-3-2       x..x ..x. x..x ..x.
+    {1, 2, 3},  // dotted      x..x ..x. .x.. x..x
+};
+
+// The arp (spec 5.3): sixteenths, two bars of 4/4, locked to the song. The gate picks the sounding steps, the note index
+// counts the steps that have sounded in this bar, so the figure stays whole in every rhythm and starts on the played key.
 Recipe arp(int toneCount) {
     Recipe r{DiceType::Arp, {}};
-    r.resonanceLo = 10, r.resonanceHi = 50;
-    // Note pattern: four steps A B C D, chosen by the number of tones of the scale (the dice never changes the scale).
-    const std::array<const char*, 4> tones = toneCount == 12  ? std::array<const char*, 4>{"0", "3", "7", "12"}
-                                             : toneCount == 7 ? std::array<const char*, 4>{"0", "2", "4", "7"}
-                                             : toneCount == 5 ? std::array<const char*, 4>{"0", "2", "3", "5"}
-                                                              : std::array<const char*, 4>{"0", "1", "2", "3"};
-    // Orders, one weight each: up ABCD, down DCBA, up-down ABCDCB, skip ACBD.
-    const std::vector<std::vector<int>> orders = {{0, 1, 2, 3}, {3, 2, 1, 0}, {0, 1, 2, 3, 2, 1}, {0, 2, 1, 3}};
+    r.resonanceLo = 20, r.resonanceHi = 60;
+    r.rhythms = static_cast<int>(std::size(kArpRhythms));
+
+    const std::string step = "mod(floor(beat * 4), 16)";  // the sixteenth of the bar
+    const std::string count = "floor(({A} * " + step + " + {B}) / {D})";
+    const std::string gate = "floor(({A} * (" + step + " + 1) + {B}) / {D}) - " + count;
+
+    // Chord tones 0..3 = root, third, fifth, octave as steps of the scale, chosen by its number of tones (the dice never
+    // changes the scale). Chromatic: root, fifth, octave, fifth above: no third, so that a held chord never gets a major
+    // and a minor third at once.
+    auto tone = [&](const std::string& i) {
+        if (toneCount == 12) return "7 * (" + i + ") - 2 * floor((" + i + ") / 2)";  // 0 7 12 19
+        if (toneCount == 7) return "floor((" + i + ") * 7 / 3)";                       // 0 2 4 7
+        if (toneCount == 5) return "round((" + i + ") * 5 / 3)";                       // 0 2 3 5
+        return i;                                                                       // 0 1 2 3
+    };
+    // Figures over the chord tones, all starting on the root: up, up and down, octave jumps, 1-5-8-5, pedal on top.
+    const std::string figures[] = {
+        "mod(" + count + ", 4)",
+        "3 - abs(mod(" + count + ", 6) - 3)",
+        "select(mod(" + count + ", 2) < 0.5, mod(" + count + ", 4), 3)",
+        "select(mod(" + count + ", 4) < 0.5, 0, 3 - abs(mod(" + count + ", 4) - 2))",
+        "select(mod(" + count + ", 2) < 0.5, floor(mod(" + count + ", 6) / 2), 3)",
+    };
+    // The arc over two bars: the last {k8} beats of the second bar are an octave higher.
+    const std::string lift = " + " + std::to_string(toneCount) + " * (mod(floor(beat * 4), 32) > 31.5 - 4 * min(round({k8}), 3))";
+    // The two choices by a knob are in tenths around their thresholds: a narrow range of whole numbers would be pulled to
+    // its middle below full strength (spec 2.2) and give the same choice every time.
+    const KnobSpec arc{8, "Bogen", "Arc", 5, 35, 10, 0, 0, false};
     RolePool notes{Role::NoteIndex, 108, {}};
-    for (const std::vector<int>& o : orders) {
-        const std::string n = std::to_string(o.size());
-        const std::string i = "mod(floor(beat * {R}), " + n + ")";
-        std::string f;
-        for (size_t s = 0; s + 1 < o.size(); ++s) f += "select(" + i + " < " + std::to_string(s + 1) + ", " + tones[static_cast<size_t>(o[s])] + ", ";
-        f += tones[static_cast<size_t>(o.back())];
-        f.append(o.size() - 1, ')');
-        notes.variants.push_back({std::move(f), 1, false, {}});
-    }
+    for (const std::string& figure : figures) notes.variants.push_back({tone(figure) + lift, 1, false, {arc}});
     r.roles.push_back(std::move(notes));
-    r.roles.push_back({Role::Gate, 101, {
-        {"floor(mod(floor(beat * {R}), 16) * {k1} / 16) - floor((mod(floor(beat * {R}), 16) - 1) * {k1} / 16)", 1, false,
-         {{1, "Dichte", "Density", 5, 16, 1, 4, 3, false}}},
-    }});
+    r.roles.push_back({Role::Gate, 101, {{gate, 1, false, {}}}});
+
+    // Accents repeat with the bar (knob k1, read by level and filter): on the beats, 3-3-2, or on the off-beats.
+    const std::string accent = "select({k1} < 1.5, mod(" + step + ", 4) < 0.5, select({k1} < 2.5, mod(mod(" + step + ", 8), 3) < 0.5, abs(mod(" + step + ", 4) - 2) < 0.5))";
+    const KnobSpec pattern{1, "Akzent-Muster", "Accent pattern", 0, 40, 10, 0, 0, false};
     r.roles.push_back({Role::Amp, 103, {
-        {"min(frac(beat * {R}) * 200, 1) * clamp(({k2} - frac(beat * {R})) * 30, 0, 1) * exp(-frac(beat * {R}) * {k3}) * " + rel("30"), 1, false,
-         {{2, "Notenl\xC3\xA4nge", "Note length", 45, 95, 100, 2, 20, false}, {3, "Abfall", "Decay", 10, 60, 10, 0, 0, false}}},
+        {"0.5 * min(frac(beat * 4) * 200, 1) * clamp(({k2} - frac(beat * 4)) * 30, 0, 1) * exp(-frac(beat * 4) * {k3}) * (1 - {k9} * (1 - " + accent + ")) * " + rel("30"), 1, false,
+         {pattern, {2, "Notenl\xC3\xA4nge", "Note length", 50, 90, 100, 2, 20, false}, {3, "Abfall", "Decay", 15, 40, 10, 0, 0, false},
+          {9, "Akzent", "Accent", 25, 60, 100, 3, 15, false}}},
     }});
     r.roles.push_back({Role::Osc, 104, {
-        {"0.45 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph) + 0.25 * sin(4 * tau * ph))", 2, false, {}},
-        {"0.6 * sqr(ph, {k4})", 1, false, {{4, "Pulsbreite", "Width", 20, 50, 100, 0, 0, false}}},
-        {"0.9 * tri(ph) + 0.1 * sin(3 * tau * ph)", 2, false, {}},
-        {"0.6 * saw(ph) + 0.3 * sin(tau * ph)", 1, false, {}},
+        {"0.6 * blsaw(ph) + 0.25 * sin(tau * ph)", 3, false, {}},
+        {"0.4 * (blsaw(ph) + blsaw(phasor(freq * 1.007) + 0.5))", 3, false, {}},
+        {"0.5 * blsqr(ph, {k4})", 2, false, {{4, "Pulsbreite", "Width", 20, 50, 100, 0, 0, false}}},
+        {"0.45 * blsaw(ph) + 0.3 * blsqr(phasor(freq * 2.0), 0.5)", 2, false, {}},
+        {"0.5 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph))", 1, true, {}},
     }});
+    r.roles.push_back({Role::Shaper, 105, {
+        {"tanh({k11} * x) / tanh({k11})", 3, false, {{11, "Drive", "Drive", 10, 30, 10, 3, 10, false}}},
+        {"", 1, false, {}},
+    }, 2});
     r.roles.push_back({Role::Filter, 106, {
-        {"{k5} + {k6} * exp(-frac(beat * {R}) * {k7})", 1, false,
-         {{5, "Grundfilter", "Base cutoff", 6, 24, 1, 0, 0, false}, {6, "Filterhub", "Env depth", 12, 48, 1, 1, 12, false},
-          {7, "Filterzeit", "Env time", 40, 160, 10, 0, 0, false}}},
+        {"{k5} + {k6} * exp(-frac(beat * 4) * {k7}) + {k10} * " + accent, 1, false,
+         {pattern, {5, "Grundfilter", "Base cutoff", 8, 24, 1, 1, 8, false}, {6, "Filterhub", "Env depth", 24, 48, 1, 0, 0, false},
+          {7, "Filterzeit", "Env time", 50, 140, 10, 0, 0, false}, {10, "Akzent-Filter", "Accent cutoff", 6, 18, 1, 4, 6, false}}},
     }});
     return r;
 }
@@ -137,7 +175,7 @@ Recipe pad() {
     return r;
 }
 
-// The three types of SPEC-wuerfel section 19. Recipe numbers are the places of the knobs, as above.
+// The two types of SPEC-wuerfel section 19. Recipe numbers are the places of the knobs, as above.
 Recipe stab() {
     Recipe r{DiceType::Stab, {}};
     r.unisonLo = 2, r.unisonHi = 4;
@@ -169,69 +207,6 @@ Recipe stab() {
         {"{k11} + {k12} * vel + {k13} * exp(-t * {k14})", 1, false,
          {{11, "Grundfilter", "Base cutoff", 18, 40, 1, 1, 10, false}, {12, "Anschlag", "Velocity", 0, 18, 1, 0, 0, false},
           {13, "Filterhub", "Env depth", 12, 48, 1, 4, 12, false}, {14, "Filterzeit", "Env time", 50, 200, 10, 0, 0, false}}},
-    }});
-    return r;
-}
-
-Recipe melody(int toneCount) {
-    Recipe r{DiceType::Melody, {}};
-    r.voiceMode = 1;
-    r.unisonLo = 1, r.unisonHi = 2;
-    r.detuneLo = 5, r.detuneHi = 15;
-    r.widthLo = 30, r.widthHi = 80;
-    r.resonanceLo = 10, r.resonanceHi = 45;
-    r.rasters = {1, 2};  // quarters or eighths
-    // Eight steps: the played note (0), then five tones A..E (recipe knobs 1..5, steps of the scale) in a shape that
-    // repeats some of them, so that it sounds like a phrase and not like dice.
-    constexpr int kShapes[4][8] = {{0, 1, 2, 3, 0, 1, 4, 5}, {0, 1, 0, 2, 0, 1, 3, 4}, {0, 1, 2, 3, 4, 3, 2, 1}, {0, 0, 1, 2, 3, 3, 4, 5}};
-    static constexpr const char* kDe[] = {"Ton A", "Ton B", "Ton C", "Ton D", "Ton E"};
-    static constexpr const char* kEn[] = {"Note A", "Note B", "Note C", "Note D", "Note E"};
-    RolePool notes{Role::NoteIndex, 108, {}};
-    for (const auto& shape : kShapes) {
-        std::string f;
-        std::array<bool, 6> used{};
-        auto tone = [](int t) { return t == 0 ? std::string("0") : "{k" + std::to_string(t) + "}"; };
-        for (int s = 0; s < 7; ++s) f += "select(mod(floor(beat * {R}), 8) < " + std::to_string(s + 1) + ", " + tone(shape[s]) + ", ";
-        f += tone(shape[7]);
-        f.append(7, ')');
-        for (const int t : shape) used[static_cast<size_t>(t)] = true;
-        // In the chromatic scale a step is a semitone: the tones are spread to 0, 2, 5, 7, 10, 12 (no wrong notes).
-        if (toneCount == 12) f = "round(round(" + f + ") * 2.4)";
-        Variant v{std::move(f), 1, false, {}};
-        for (int t = 1; t <= 5; ++t)
-            if (used[static_cast<size_t>(t)]) v.knobs.push_back({t, kDe[t - 1], kEn[t - 1], -1, 5, 1, 0, 0, false});
-        notes.variants.push_back(std::move(v));
-    }
-    r.roles.push_back(std::move(notes));
-    r.roles.push_back({Role::Gate, 101, {
-        {"floor(mod(floor(beat * {R}), 8) * {k6} / 8) - floor((mod(floor(beat * {R}), 8) - 1) * {k6} / 8)", 1, false,
-         {{6, "Dichte", "Density", 4, 8, 1, 4, 2, false}}},
-    }});
-    r.roles.push_back({Role::Pitch, 102, {
-        {"", 1, false, {}},
-        {"{k7} * sin(tau * {k8} * t) * min(t, 1)", 2, false,
-         {{7, "Vibrato", "Vibrato", 50, 150, 1000, 0, 0, false}, {8, "Vib-Tempo", "Vib rate", 45, 65, 10, 0, 0, false}}},
-    }});
-    const KnobSpec length{9, "Notenl\xC3\xA4nge", "Note length", 60, 95, 100, 2, 15, false};
-    r.roles.push_back({Role::Amp, 103, {
-        {"min(frac(beat * {R}) * 100, 1) * clamp(({k9} - frac(beat * {R})) * 20, 0, 1) * " + rel("30"), 2, false, {length}},
-        {"min(frac(beat * {R}) * 100, 1) * clamp(({k9} - frac(beat * {R})) * 20, 0, 1) * exp(-frac(beat * {R}) * {k10}) * " + rel("30"), 1, false,
-         {length, {10, "Abfall", "Decay", 10, 40, 10, 0, 0, false}}},
-    }});
-    r.roles.push_back({Role::Osc, 104, {
-        {"{k11} * saw(ph) + (1 - {k11}) * sin(tau * ph)", 2, false, {{11, "S\xC3\xA4geanteil", "Saw mix", 40, 90, 100, 0, 0, false}}},
-        {"0.6 * sqr(ph, 0.5 + {k12} * sin(tau * 0.7 * t))", 2, false, {{12, "Schweb-Tiefe", "PWM depth", 10, 35, 100, 0, 0, false}}},
-        {"sin(tau * ph + {k13} * sin(tau * ph * 2.0))", 1, false, {{13, "FM-St\xC3\xA4rke", "FM amount", 5, 25, 10, 0, 0, false}}},
-        {"0.7 * tri(ph) + 0.3 * sin(2 * tau * ph)", 2, false, {}},
-    }});
-    r.roles.push_back({Role::Shaper, 105, {
-        {"tanh({k14} * x)", 1, false, {{14, "Drive", "Drive", 10, 30, 10, 3, 10, false}}},
-        {"", 1, false, {}},
-    }, 2});
-    r.roles.push_back({Role::Filter, 106, {
-        {"{k15} + {k16} * exp(-frac(beat * {R}) * {k17})", 1, false,
-         {{15, "Grundfilter", "Base cutoff", 18, 42, 1, 1, 10, false}, {16, "Filterhub", "Env depth", 6, 36, 1, 0, 0, false},
-          {17, "Filterzeit", "Env time", 30, 120, 10, 0, 0, false}}},
     }});
     return r;
 }
@@ -284,16 +259,22 @@ Recipe fx() {
 
 bool digit(char c) { return c >= '0' && c <= '9'; }
 
-// Matches `text` against the template with the raster filled in; a placeholder takes any pool knob, the same one each time.
-bool matchText(std::string_view templ, int raster, std::string_view text, std::array<int, kNumKnobs + 1>& knobs) {
+// The number of a rhythm placeholder ({A}, {B}, {D}) of rhythm `rhythm`; all of them are one digit.
+char rhythmDigit(char name, int rhythm) {
+    const ArpRhythm& r = kArpRhythms[static_cast<size_t>(rhythm)];
+    return static_cast<char>('0' + (name == 'A' ? r.a : name == 'B' ? r.b : r.d));
+}
+
+// Matches `text` against the template with the rhythm filled in; {k..} takes any pool knob, the same one each time.
+bool matchText(std::string_view templ, int rhythm, std::string_view text, std::array<int, kNumKnobs + 1>& knobs) {
     knobs.fill(0);
     size_t i = 0, j = 0;
     while (i < templ.size()) {
         if (templ[i] != '{') {
             if (j >= text.size() || text[j] != templ[i]) return false;
             ++i, ++j;
-        } else if (templ[i + 1] == 'R') {
-            if (j >= text.size() || text[j] != static_cast<char>('0' + raster)) return false;
+        } else if (templ[i + 1] != 'k') {
+            if (j >= text.size() || text[j] != rhythmDigit(templ[i + 1], rhythm)) return false;
             i += 3, ++j;
         } else {
             int number = 0;
@@ -320,20 +301,19 @@ Recipe recipe(DiceType type, int toneCount) {
         case DiceType::Arp: return arp(toneCount);
         case DiceType::Pad: return pad();
         case DiceType::Stab: return stab();
-        case DiceType::Melody: return melody(toneCount);
         case DiceType::Fx: return fx();
     }
     return kick();
 }
 
-std::string expand(const std::string& t, int raster, const std::array<int, kNumKnobs + 1>& knobs) {
+std::string expand(const std::string& t, int rhythm, const std::array<int, kNumKnobs + 1>& knobs) {
     std::string out;
     out.reserve(t.size());
     for (size_t i = 0; i < t.size();) {
         if (t[i] != '{') {
             out += t[i++];
-        } else if (t[i + 1] == 'R') {
-            out += std::to_string(raster);
+        } else if (t[i + 1] != 'k') {
+            out += rhythmDigit(t[i + 1], rhythm);
             i += 3;
         } else {
             int number = 0;
@@ -346,7 +326,7 @@ std::string expand(const std::string& t, int raster, const std::array<int, kNumK
 }
 
 std::vector<Recipe> allToneRecipes(DiceType type) {
-    if (type != DiceType::Arp && type != DiceType::Melody) return {recipe(type, 12)};
+    if (type != DiceType::Arp) return {recipe(type, 12)};
     return {recipe(type, 12), recipe(type, 7), recipe(type, 5), recipe(type, 3)};
 }
 
@@ -357,16 +337,15 @@ std::optional<Match> match(const std::vector<Recipe>& recipes, Role role, std::s
             for (size_t v = 0; v < p.variants.size(); ++v) {
                 const std::string& t = p.variants[v].formula;
                 if (t.empty()) continue;
-                const bool grid = t.find("{R}") != std::string::npos;
-                for (int raster : r.rasters) {
+                const bool grid = t.find("{A}") != std::string::npos;
+                for (int rhythm = 0; rhythm < (grid ? r.rhythms : 1); ++rhythm) {
                     Match m;
-                    if (matchText(t, raster, formula, m.knobs)) {
+                    if (matchText(t, rhythm, formula, m.knobs)) {
                         m.pool = &p;
                         m.variant = static_cast<int>(v);
-                        m.raster = grid ? raster : 0;
+                        m.rhythm = grid ? rhythm : -1;
                         return m;
                     }
-                    if (!grid) break;
                 }
             }
         }

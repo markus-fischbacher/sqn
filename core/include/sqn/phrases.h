@@ -118,12 +118,11 @@ inline const Phrase* phrases(size_t& n) {
         {"bass", "0 C2 100 0.4; 0.5 C2 85 0.4; 1 C3 100 0.4; 1.5 C2 85 0.4; 2 Ds2 100 0.4; 2.5 F2 90 0.4; 3 G2 100 0.4; 3.5 As1 95 0.4", 0.6},
         {"arp", "0 C3 100 4; 0 Ds3 100 4; 0 G3 100 4", 0.6},
         {"pad", "0 C3 100 4.5; 0 G3 100 4.5; 0 As3 100 4.5; 0 Ds4 100 4.5", 1.5},
-        // the dice types of SPEC-wuerfel section 19: short chords, one held key for the melody, one for the effect
+        // the dice types of SPEC-wuerfel section 19: short chords, one held key for the effect
         {"stab",
          "0 C3 110 0.2; 0 Ds3 110 0.2; 0 G3 110 0.2; 0.75 C3 90 0.2; 0.75 Ds3 90 0.2; 0.75 G3 90 0.2; 1.5 C3 110 0.2; 1.5 Ds3 110 0.2; "
          "1.5 G3 110 0.2; 2 As2 100 0.2; 2 D3 100 0.2; 2 F3 100 0.2; 2.75 C3 100 0.75; 2.75 Ds3 100 0.75; 2.75 G3 100 0.75",
          0.6},
-        {"lead", "0 C3 100 4", 0.6},
         {"fx", "0 C3 100 6", 0.6},
         // presets/templates (the start choice): one phrase for all, two low held notes
         {"empty", "0 C2 100 2; 2.4 G2 100 2", 1.0},

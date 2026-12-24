@@ -508,8 +508,7 @@ PresetImport PresetFolder::importFiles(const std::vector<fs::path>& files) {
 
 PresetWrite PresetFolder::saveThrow(const Document& d, bool german) {
     if (!d.dice.present) return failed(ErrorId::RNameInvalid, {d.name});
-    static constexpr const char* kCategoryOfType[] = {"kick", "bass", "arp", "pad", "stab", "lead", "fx"};  // the order of DiceType
-    const std::string category = kCategoryOfType[static_cast<int>(d.dice.type) - 1];
+    const std::string category = diceTypeKey(d.dice.type);
     const TagInfo& tag = kTags[static_cast<size_t>(tagIndex(category))];
     std::string name = std::string(german ? "Würfel" : "Dice") + " " + (german ? tag.de : tag.en) + " " + formatDiceSeed(d.dice.seed);
     Document wanted = d;

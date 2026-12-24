@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 
 #include "sqn/dice.h"
 
@@ -11,8 +12,6 @@ namespace {
 
 using json::Value;
 using Type = Value::Type;
-
-const char* const kTypeKeys[] = {"kick", "bass", "arp", "pad", "stab", "lead", "fx"};  // DiceType order
 
 struct Reader {
     Diagnostic& error;
@@ -46,11 +45,9 @@ struct Reader {
         out.version = static_cast<int>(n);
         const Value* type = v.find("type");
         if (!need(type, Type::String, "dice.type")) return false;
-        int t = -1;
-        for (int i = 0; i < kDiceTypeCount; ++i)
-            if (type->text == kTypeKeys[i]) t = i;
-        if (t < 0) return fail(ErrorId::FBadValue, "dice.type");
-        out.type = static_cast<DiceType>(t + 1);
+        const DiceType* t = std::find_if(std::begin(kDiceTypes), std::end(kDiceTypes), [&](DiceType x) { return type->text == diceTypeKey(x); });
+        if (t == std::end(kDiceTypes)) return fail(ErrorId::FBadValue, "dice.type");
+        out.type = *t;
         const Value* seed = v.find("seed");
         if (!need(seed, Type::String, "dice.seed")) return false;
         const std::optional<uint64_t> s = parseDiceSeed(seed->text);
@@ -109,7 +106,7 @@ struct Reader {
 
 void writeDiceFields(std::string& o, const Document& d) {
     if (d.dice.present) {
-        o += "  \"dice\": {\"version\": " + std::to_string(d.dice.version) + ", \"type\": \"" + kTypeKeys[static_cast<int>(d.dice.type) - 1] + "\", \"seed\": \"";
+        o += "  \"dice\": {\"version\": " + std::to_string(d.dice.version) + ", \"type\": \"" + diceTypeKey(d.dice.type) + "\", \"seed\": \"";
         std::string seed = formatDiceSeed(d.dice.seed);
         std::erase(seed, '-');
         o += seed + "\", \"mode\": \"" + (d.dice.mode == DiceMode::New ? "new" : "mutate") + "\", \"strengthNew\": " + std::to_string(d.dice.strengthNew) +

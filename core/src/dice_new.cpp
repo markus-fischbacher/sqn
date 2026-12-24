@@ -12,8 +12,15 @@ namespace {
 
 const char* const kMacroNames[4][2] = {{"Helligkeit", "Brightness"}, {"L\xC3\xA4nge", "Length"}, {"H\xC3\xA4rte", "Hardness"}, {"Bewegung", "Movement"}};
 const char* typeName(DiceType t) {
-    static const char* const kNames[] = {"Kick", "Bass", "Arp", "Pad", "Stab", "Melody", "FX"};
-    return kNames[static_cast<int>(t) - 1];
+    switch (t) {
+        case DiceType::Kick: return "Kick";
+        case DiceType::Bass: return "Bass";
+        case DiceType::Arp: return "Arp";
+        case DiceType::Pad: return "Pad";
+        case DiceType::Stab: return "Stab";
+        case DiceType::Fx: return "FX";
+    }
+    return "";
 }
 
 float units(int n, int div) { return static_cast<float>(static_cast<double>(n) / static_cast<double>(div)); }
@@ -51,7 +58,7 @@ MacroBinding knobBinding(const KnobSpec& s, int knob, int n) {
 void buildNew(const Document& start, const DiceRequest& q, const DiceRandom& rng, DiceCandidate& out) {
     const Recipe rc = recipe(q.type, scale::info(static_cast<int>(start.setting(Setting::Scale))).count);
     const DiceLockSet locks = effectiveDiceLocks(start);
-    const int raster = rc.rasters[rng.pick(kRasterDrawId, static_cast<uint32_t>(rc.rasters.size()))];
+    int rhythm = rc.rhythms > 0 ? static_cast<int>(rng.pick(kRhythmDrawId, static_cast<uint32_t>(rc.rhythms))) : 0;
 
     // The row in role order: the locked slots of a role (in their old order) take the place of the recipe's slot.
     struct Item {
@@ -87,6 +94,19 @@ void buildNew(const Document& start, const DiceRequest& q, const DiceRandom& rng
     std::sort(specs.begin(), specs.end(), [](const KnobSpec* a, const KnobSpec* b) { return a->number < b->number; });
     std::array<int, kNumKnobs + 1> knobOf{};  // recipe number -> knob number (1-based)
     std::vector<std::pair<const KnobSpec*, int>> placed;
+    // A locked arp slot keeps its rhythm and its accent knob (read by level and filter): the new slots share them, so that
+    // note figure and gate, and level and filter accents, stay together.
+    if (q.type == DiceType::Arp) {
+        const std::vector<Recipe> all = allToneRecipes(q.type);
+        for (const Item& it : row) {
+            if (it.old < 0) continue;
+            const SlotDoc& s = start.slots[static_cast<size_t>(it.old)];
+            if (const std::optional<Match> m = match(all, s.role, s.formula)) {
+                if (m->rhythm >= 0) rhythm = m->rhythm;
+                if (const int k = m->knobs[1]; k != 0) knobOf[1] = k;
+            }
+        }
+    }
     int spare = 18;
     for (const KnobSpec* s : specs) {
         if (knobOf[static_cast<size_t>(s->number)] != 0) continue;
@@ -139,7 +159,7 @@ void buildNew(const Document& start, const DiceRequest& q, const DiceRandom& rng
             while (std::find(taken.begin(), taken.end(), next) != taken.end()) ++next;
             s.id = next++;
             s.role = it.pool->role;
-            s.formula = expand(it.variant->formula, raster, knobOf);
+            s.formula = expand(it.variant->formula, rhythm, knobOf);
             s.oversample = it.pool->oversample;
             if (s.role == Role::Osc) s.pitchSource = pitch;
         }

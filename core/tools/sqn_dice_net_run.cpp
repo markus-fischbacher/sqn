@@ -19,7 +19,6 @@ using namespace sqn;
 namespace {
 
 const std::atomic<uint64_t> kJob{0};
-const char* const kTypes[] = {"kick", "bass", "arp", "pad", "stab", "lead", "fx"};
 const int kStrengths[] = {0, 20, 50, 80, 100};
 
 uint64_t fnv(const std::string& s) {
@@ -50,7 +49,7 @@ Document one(std::FILE* f, const Document& start, const DiceRequest& q, int inde
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::string rejected;
     for (const DiceReject r : res.rejected) rejected += (rejected.empty() ? "" : "+") + std::to_string(static_cast<int>(r));
-    std::fprintf(f, "%s,%s,%d,%llu,%d,%d,%d,%s,%s,%.1f", q.mode == DiceMode::New ? "new" : "mutate", kTypes[static_cast<int>(q.type) - 1], index,
+    std::fprintf(f, "%s,%s,%d,%llu,%d,%d,%d,%s,%s,%.1f", q.mode == DiceMode::New ? "new" : "mutate", diceTypeKey(q.type), index,
                  static_cast<unsigned long long>(q.seed), q.strength, res.ok ? 1 : 0, res.attempts, rejected.c_str(), res.ok ? "" : res.error.code.c_str(), ms);
     if (!res.ok) {
         std::fprintf(f, ",,,,,,,,,,,\n");
@@ -78,9 +77,9 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--mutate")) mutations = std::atoi(argv[i + 1]);
         else if (!std::strcmp(argv[i], "--types")) list = argv[i + 1];
     }
-    std::vector<int> types;  // 0-based
-    for (int t = 0; t < kDiceTypeCount; ++t)
-        if (list.empty() || ("," + list + ",").find("," + std::to_string(t + 1) + ",") != std::string::npos) types.push_back(t);
+    std::vector<DiceType> types;
+    for (const DiceType t : kDiceTypes)
+        if (list.empty() || ("," + list + ",").find("," + std::to_string(static_cast<int>(t)) + ",") != std::string::npos) types.push_back(t);
     if (out.empty() || parts < 1 || part < 0 || part >= parts) return std::fprintf(stderr, "usage: sqn_dice_net_run --part i/n --out DIR\n"), 2;
     std::filesystem::create_directories(out);
     std::FILE* f = std::fopen((out + "/part-" + std::to_string(part) + ".csv").c_str(), "w");
@@ -90,26 +89,26 @@ int main(int argc, char** argv) {
     Document init;
     init.slots = {{1, "", Role::Osc, "sin(tau * ph)"}};
     init.nextSlotId = 2;
-    for (const int t : types)
+    for (const DiceType t : types)
         for (int n = part; n < news; n += parts) {
             DiceRequest q;
-            q.type = static_cast<DiceType>(t + 1);
-            q.seed = static_cast<uint64_t>(100000 * (t + 1) + n);
+            q.type = t;
+            q.seed = static_cast<uint64_t>(100000 * static_cast<int>(t) + n);
             q.strength = kStrengths[n % 5];
             one(f, init, q, n);
         }
     // One chain per type, each on one part.
     for (size_t at_ = static_cast<size_t>(part); at_ < types.size(); at_ += static_cast<size_t>(parts)) {
-        const int t = types[at_];
+        const DiceType t = types[at_];
         DiceRequest q;
-        q.type = static_cast<DiceType>(t + 1);
-        q.seed = static_cast<uint64_t>(900000 + t);
+        q.type = t;
+        q.seed = static_cast<uint64_t>(900000 + static_cast<int>(t) - 1);
         const DiceResult first = roll(init, q, kJob, diceSafetyNet());
-        if (!first.ok) return std::fprintf(stderr, "no start patch for %s\n", kTypes[t]), 1;
+        if (!first.ok) return std::fprintf(stderr, "no start patch for %s\n", diceTypeKey(t)), 1;
         Document at = first.doc;
         q.mode = DiceMode::Mutate;
         for (int n = 0; n < mutations; ++n) {
-            q.seed = static_cast<uint64_t>(1000000 * (t + 1) + n);
+            q.seed = static_cast<uint64_t>(1000000 * static_cast<int>(t) + n);
             q.strength = kStrengths[n % 5];
             at = one(f, at, q, n);
         }

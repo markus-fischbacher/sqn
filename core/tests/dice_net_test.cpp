@@ -28,7 +28,6 @@ int gChecks = 0, gFailures = 0;
     } while (0)
 
 const std::atomic<uint64_t> kJob{0};
-const DiceType kTypes[] = {DiceType::Kick, DiceType::Bass, DiceType::Arp, DiceType::Pad, DiceType::Stab, DiceType::Melody, DiceType::Fx};
 
 Document patch(const std::string& osc, const std::string& amp = "gate") {
     Document d;
@@ -133,7 +132,7 @@ void sample() {
         return res.doc;
     };
     const Document init = patch("sin(tau * ph)");
-    for (const DiceType t : kTypes) {
+    for (const DiceType t : kDiceTypes) {
         Document last;
         for (int n = 0; n < 25; ++n) {
             DiceRequest q;
@@ -142,7 +141,7 @@ void sample() {
             q.strength = n % 5 * 25;
             last = one(init, q);
         }
-        for (int n = 0; n < (static_cast<int>(t) < 4 ? 4 : 3); ++n) {  // 24 mutations in all, as chains
+        for (int n = 0; n < 4; ++n) {  // 24 mutations in all, as chains
             DiceRequest q;
             q.type = t;
             q.mode = DiceMode::Mutate;
@@ -151,11 +150,11 @@ void sample() {
             last = one(last, q);
         }
     }
-    CHECK(throws == 199);  // 25 new throws per type and 24 mutations
+    CHECK(throws == 174);  // 25 new throws per type and 24 mutations
     std::printf("  sample: %d throws, %d attempts\n", throws, attempts);
 
     // The same input gives the same bytes, after the net as well.
-    for (const DiceType t : kTypes) {
+    for (const DiceType t : kDiceTypes) {
         DiceRequest q;
         q.type = t;
         q.seed = 4242;

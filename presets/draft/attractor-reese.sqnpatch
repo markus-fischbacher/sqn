@@ -1,0 +1,56 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 2,
+  "name": "Attractor Reese",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Reese bass whose filter is steered by a Lorenz attractor, so the movement never repeats. Legato with glide.",
+    "tags": ["bass", "dnb", "dubstep", "dark", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.55,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.05,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -4.654,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 200.0, 1.0) * (0.65 + 0.35 * vel) * (gate + (1.0 - gate) * exp(-t_off * k6))"},
+    {"id": 2, "role": "osc", "formula": "0.36 * (blsaw(ph) + blsaw(phasor(freq * (1.0 + k1)) + 0.37)) + 0.45 * sin(tau * ph)"},
+    {"id": 3, "role": "shaper", "formula": "tanh(k2 * s2) / tanh(k2)"},
+    {"id": 4, "role": "filter", "formula": "k3 + k4 * lorenz(k5) + 8.0 * vel"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.009, "default": 0.009, "min": 0.002, "max": 0.02, "name": "Verstimmung"},
+    "k2": {"value": 2.35, "default": 2.35, "min": 0.5, "max": 8, "name": "Drive"},
+    "k3": {"value": 24.4, "default": 24.4, "min": 0, "max": 60, "name": "Grundfilter"},
+    "k4": {"value": 16.05, "default": 16.05, "min": 0, "max": 36, "name": "Filterweg"},
+    "k5": {"value": 1.235, "default": 1.235, "min": 0.05, "max": 6, "name": "Chaostempo"},
+    "k6": {"value": 27.4, "default": 27.4, "min": 2, "max": 50, "name": "Loslassen"}
+  },
+  "macros": {
+    "m1": {"value": 0.4, "default": 0.4, "name": "Helligkeit"},
+    "m2": {"value": 0.35, "default": 0.35, "name": "Ausklang"},
+    "m3": {"value": 0.25, "default": 0.25, "name": "Härte"},
+    "m4": {"value": 0.45, "default": 0.45, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k2", "macro": "m3", "min": 0.8, "max": 7},
+    {"knob": "k3", "macro": "m1", "min": 10, "max": 46},
+    {"knob": "k4", "macro": "m4", "min": 3, "max": 32},
+    {"knob": "k5", "macro": "m4", "min": 0.2, "max": 2.5},
+    {"knob": "k6", "macro": "m2", "min": 40, "max": 4}
+  ],
+  "bindings": []
+}

@@ -26,6 +26,8 @@ public:
     void update (float peakLinear, float dtSeconds);
     void paint (juce::Graphics&) override;
     float levelDb = -90.0f, holdDb = -90.0f;
+    std::function<void()> onClick;  // "Kein Ton?"
+    void mouseDown (const juce::MouseEvent&) override { if (onClick) onClick(); }
 
 private:
     float holdAge = 0.0f;
@@ -150,7 +152,13 @@ public:
     juce::PopupMenu buildReferenceMenu();
     std::string referenceChoiceFile (int menuId) const;  // "reference/clamp.md"
     static bool hasHelpPage (const std::string& file);  // embedded, in the UI language
-    std::string statusHelpFile() const { return statusHasHelp ? sqn::helpPageFile (statusHelp) : std::string(); }
+    std::string statusHelpFile() const { return ! statusPage.empty() ? statusPage : statusHasHelp ? sqn::helpPageFile (statusHelp) : std::string(); }
+    // "Kein Ton?" (SPEC-oberflaeche): the status line says on its own why played notes stay silent. askNoSound() is what a click on
+    // the meter or the MIDI lamp and the gear menu do: it answers also when nothing is being played. soundTick() is the timer's part.
+    void askNoSound();
+    void soundTick();
+    static constexpr int kNoSoundMenuId = 5;  // in the settings menu
+    juce::Component& meterForTest() { return meter; }
     bool helpButtonVisible() const { return helpButton.isVisible(); }
     // The help lives inside the editor (an overlay child), never in a window of its own.
     ui::HelpPanel* helpPanel() { return helpOverlay.get(); }
@@ -272,6 +280,10 @@ private:
     void loadFile();
     void saveFile();
     juce::String costMessage() const;
+    bool audioOutputMissing() const;          // standalone app only
+    sqn::SoundChain soundChain() const;
+    juce::String noSoundSentence (const sqn::NoSound&) const;
+    juce::String noSoundHint (int& slot) const;  // "" = nothing to say; `slot`: the slot the sentence names, -1 = none
 
     SqnProcessor& proc;
     juce::SharedResourcePointer<ui::ThemeManager> themes;  // before the look: the look is built from the theme it loads
@@ -331,6 +343,11 @@ private:
     unsigned learnChangesAtStart = 0;
     sqn::Diagnostic statusHelp;
     bool statusHasHelp = false;
+    std::string statusPage, transientPage;  // a guide page instead of an error page ("Kein Ton?")
+    sqn::SilenceMonitor silence;
+    juce::String shownHint;
+    int hintSlot = -1;
+    uint64_t askedRevision = 0;
     bool errorsWereHeld = false;
     juce::String transient;
     sqn::Diagnostic transientDiag;  // a message with a help page (theme problems)

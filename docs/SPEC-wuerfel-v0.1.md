@@ -450,7 +450,7 @@ Mutieren, Sperren, die Kostenregel für die Rezepte, die Bereichsenden aller Reg
 5. **Mutieren laut `PLAN.md`** ändert „Konstanten“. Hier sind das nur Zahlen, die an einem Regler hängen. **Geklärt (W8).** In `PLAN.md` vermerkt.
 6. **Morph und XY** stehen nicht in der Liste dessen, was der Würfel ändern darf, müssen beim Neu würfeln aber weichen, wenn ihre Slots wegfallen. **Geklärt (W5).**
 7. **Seed allein** beschreibt eine Mutation nicht. `PLAN.md` sagt „jeder Wurf hat eine Nummer, mit der er sich exakt wiederfinden und teilen lässt“. Das gilt nur für Neu würfeln ohne Sperren. **Offen** als Wortlaut in `PLAN.md`; dort vermerkt.
-8. **Offen:** „Neu würfeln“ leert `meta`, also auch das Lizenzfeld. Bleibt dabei ein gesperrter Slot aus einem Werks-Preset stehen, geht dessen Lizenzangabe verloren, obwohl „Speichern unter“ sie behält (V14). Vor M3 mit der Bank-Lizenz klären.
+8. **Offen:** „Neu würfeln“ leert `meta`, also auch das Lizenzfeld. Bleibt dabei ein gesperrter Slot aus einem Werks-Preset stehen, geht dessen Lizenzangabe verloren, obwohl „Speichern unter“ sie behält (V14). Vor M3 klären; die Bank steht unter der AGPLv3 (Entscheidung Maxx, 24.12.2026).
 
 ## 18. Entscheidungen (Maxx, 23.12.2026)
 

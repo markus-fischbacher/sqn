@@ -1,0 +1,53 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 1,
+  "name": "Deep Current",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Deep sub bass: a sine that bends its own phase, with a short pitch knock. Legato with glide.",
+    "tags": ["bass", "house", "dnb", "warm", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.06,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -1.526,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "k1 * exp(-t * 35.0)"},
+    {"id": 2, "role": "amp", "formula": "min(t * 250.0, 1.0) * (0.65 + 0.35 * vel) * (0.82 + 0.18 * exp(-t * 3.0)) * (gate + (1.0 - gate) * exp(-t_off * k2))"},
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph + k3 * sin(tau * ph))", "pitchSource": 1},
+    {"id": 4, "role": "shaper", "formula": "tanh(k4 * (0.6 + 0.4 * vel) * s3) / tanh(k4)"}
+  ],
+  "knobs": {
+    "k1": {"value": 6, "default": 6, "min": 0, "max": 24, "name": "Anschlag"},
+    "k2": {"value": 25.2, "default": 25.2, "min": 2, "max": 60, "name": "Loslassen"},
+    "k3": {"value": 0.36, "default": 0.36, "min": 0, "max": 1.5, "name": "Oberton"},
+    "k4": {"value": 1.625, "default": 1.625, "min": 0.3, "max": 6, "name": "Sättigung"}
+  },
+  "macros": {
+    "m1": {"value": 0.3, "default": 0.3, "name": "Helligkeit"},
+    "m2": {"value": 0.4, "default": 0.4, "name": "Ausklang"},
+    "m3": {"value": 0.25, "default": 0.25, "name": "Härte"},
+    "m4": {"value": 0.3, "default": 0.3, "name": "Knack"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 0, "max": 20},
+    {"knob": "k2", "macro": "m2", "min": 40, "max": 3},
+    {"knob": "k3", "macro": "m1", "min": 0, "max": 1.2},
+    {"knob": "k4", "macro": "m3", "min": 0.5, "max": 5}
+  ],
+  "bindings": []
+}

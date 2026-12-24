@@ -11,7 +11,7 @@ Position im Song in Beats. Bei gestopptem Transport zählt ein interner Zähler.
 
 ## Wozu
 
-Damit bindest du einen Klang an das Tempo der DAW, zum Beispiel `mod(beat, 1.0)` für einen Puls pro Beat. Der interne Zähler läuft im letzten bekannten Tempo (ohne bekanntes Tempo 120 BPM). In der Standalone-App gibt es keinen Host: Dort hält „Stopp“ den Zähler an, bis „Start“ gedrückt wird.
+Damit bindest Du einen Klang an das Tempo der DAW, zum Beispiel `mod(beat, 1.0)` für einen Puls pro Beat. Der interne Zähler läuft im letzten bekannten Tempo (ohne bekanntes Tempo 120 BPM). In der Standalone-App gibt es keinen Host: Dort hält „Stopp“ den Zähler an, bis „Start“ gedrückt wird.
 
 ## Beispiel (in einem Amp-Slot)
 

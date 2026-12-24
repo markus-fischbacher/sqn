@@ -83,6 +83,8 @@ public:
     explicit Session(Document initial, PatchExchange* exchange = nullptr, size_t maxHistory = kDefaultHistoryDepth);
 
     const Document& document() const { return doc_; }
+    // True while listeners are being told about a change: every change is refused then (SQN-C018).
+    bool notifying() const { return notifying_; }
     // Counts every change of the content (command, undo, redo, load). MCP clients name it to detect conflicts.
     uint64_t revision() const { return revision_; }
     // The same without the values the host moved (executeFromHost): what MCP clients name, so that running automation

@@ -11,7 +11,7 @@ Integrator: summiert x über die Zeit, beginnt bei jeder Note bei 0.
 
 ## Wozu
 
-`integ(1.0)` ist die Zeit seit dem Notenstart. Mit `integ(freq)` baust du eine eigene Phase, zum Beispiel für Frequenzmodulation. Der Wert ist auf ±10 000 begrenzt. Jede Stimme hat ihren eigenen Zustand, und höchstens 16 Operatoren mit Zustand sind pro Slot erlaubt.
+`integ(1.0)` ist die Zeit seit dem Notenstart. Mit `integ(freq)` baust Du eine eigene Phase, zum Beispiel für Frequenzmodulation. Der Wert ist auf ±10 000 begrenzt. Jede Stimme hat ihren eigenen Zustand, und höchstens 16 Operatoren mit Zustand sind pro Slot erlaubt.
 
 ## Beispiel (in einem Osc-Slot)
 

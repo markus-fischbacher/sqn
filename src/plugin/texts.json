@@ -768,8 +768,8 @@
   "en": "All functions, inputs and constants of the formula language"
  },
  "header.settings_tooltip": {
-  "de": "Einstellungen des Plugins (Sprache)",
-  "en": "Plugin settings (language)"
+  "de": "Einstellungen und Hilfe: Sprache, Erste Schritte, Kein Ton?, Über",
+  "en": "Settings and help: language, First steps, No sound?, About"
  },
  "header.subtitle": {
   "de": "Formel-Synthesizer",
@@ -1456,7 +1456,7 @@
   "en": "Everything is fine"
  },
  "simple.chorus_rate": {
-  "de": "Rate",
+  "de": "Geschwindigkeit",
   "en": "Rate"
  },
  "simple.damping": {
@@ -2724,8 +2724,8 @@
   "en": "No sound: the numbers in slot {slot} get too large."
  },
  "nosound.unknown": {
-  "de": "Noten kommen an, aber es bleibt still. Sieh in die Hilfe.",
-  "en": "Notes arrive, but it stays silent. See the help."
+  "de": "Noten kommen an, aber es bleibt still. Klick auf „Hilfe“.",
+  "en": "Notes arrive, but it stays silent. Click “Help”."
  },
  "mcp.tool_list_instances": {
   "de": "Instanzen ansehen",

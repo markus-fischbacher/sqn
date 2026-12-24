@@ -11,7 +11,7 @@ Klemmt x auf den Bereich von lo bis hi.
 
 ## Wozu
 
-Hält einen Wert in einem Bereich: Was kleiner als `lo` ist, wird `lo`, was größer als `hi` ist, wird `hi`. In Shaper-Slots rechnet SQN zusätzlich gegen Aliasing (ADAA), wenn du den Schalter eingeschaltet hast. So bekommst du hartes Abschneiden (Clipping) mit weniger Störtönen.
+Hält einen Wert in einem Bereich: Was kleiner als `lo` ist, wird `lo`, was größer als `hi` ist, wird `hi`. In Shaper-Slots rechnet SQN zusätzlich gegen Aliasing (ADAA), wenn Du den Schalter eingeschaltet hast. So bekommst Du hartes Abschneiden (Clipping) mit weniger Störtönen.
 
 ## Beispiel (in einem Shaper-Slot)
 

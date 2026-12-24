@@ -60,6 +60,7 @@ public:
 
 private:
     sqn::Session& session() override;
+    void applyPending() override;
     std::string displayName() override;
     bool renderingOffline() override;
     sqn::CommandResult execute (const sqn::Command&) override;

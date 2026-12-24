@@ -4,10 +4,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <thread>
 
 #include "PluginProcessor.h"
 #include "UserSettings.h"
 #include "McpPanel.h"
+#include "sqn/patch_file.h"
+#include "sqn/patches.h"
 
 namespace
 {
@@ -17,7 +20,8 @@ int failures = 0;
 void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
 // A request from a second thread while this one runs the message loop (the plug-in's timer serves it).
-juce::String post (int port, const juce::String& method, const juce::String& name, const juce::String& params)
+juce::String post (int port, const juce::String& method, const juce::String& name, const juce::String& params,
+                   void (*serve) () = [] { pump (5); })
 {
     juce::String body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\",\"params\":{" + params
                         + "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}";
@@ -50,8 +54,53 @@ juce::String post (int port, const juce::String& method, const juce::String& nam
         done.signal();
     });
     while (! done.wait (0))
-        pump (5);
+        serve();
     return answer;
+}
+
+void aiGain (SqnProcessor& p, double db)
+{
+    p.session().setMcpMark (true);
+    p.execute (sqn::SetSetting { sqn::Setting::PatchGainDb, db });
+    p.session().setMcpMark (false);
+}
+
+// A host thread's save: from the message thread's copy.
+bool saveSaysGuarded (SqnProcessor& p)
+{
+    juce::MemoryBlock block;
+    std::thread t ([&] { p.getStateInformation (block); });
+    t.join();
+    return block.toString().contains ("ai_unreleased");
+}
+
+// While a state or a program from another thread waits, a save carries the guard's note exactly if the sound it stands for
+// is guarded: the VST3 repeat of the program keeps the sound and its note, a chosen program ends both.
+void testWaitingLoadsKeepTheNote()
+{
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_VST3);
+    auto p = std::make_unique<SqnProcessor>();
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+    p->setCurrentProgram (1);
+    aiGain (*p, -3.0);
+    juce::MemoryBlock guarded;
+    p->getStateInformation (guarded);
+    CHECK (guarded.toString().contains ("ai_unreleased") && saveSaysGuarded (*p));
+
+    std::thread state ([&] { p->setStateInformation (guarded.getData(), (int) guarded.getSize()); });
+    juce::Thread::sleep (200);
+    CHECK (saveSaysGuarded (*p));
+    pump (200);
+    state.join();
+    for (const int program : { 1, 2 })  // the repeat, then a choice
+    {
+        std::thread load ([&] { p->setCurrentProgram (program); });
+        juce::Thread::sleep (200);
+        CHECK (saveSaysGuarded (*p) == (program == 1));
+        pump (200);
+        load.join();
+        CHECK (saveSaysGuarded (*p) == (program == 1) && p->session().guarded() == (program == 1));
+    }
 }
 }
 
@@ -258,6 +307,51 @@ int main()
         b.reset();
         CHECK (post (port, "tools/call", "get_status", call).contains ("SQN-M005"));
 
+        // A state from another thread waits for the message thread. Whatever the AI asks is answered after it is applied,
+        // also when the request is served before the processor hears of the load (here: only the server's jobs run).
+        {
+            auto doc = sqn::initDocument();
+            doc.name = "Waiting sound";
+            const auto state = sqn::serializePatch (doc);
+            std::thread loader ([&] { a->setStateInformation (state.data(), (int) state.size()); });
+            juce::Thread::sleep (200);
+            const auto answer = post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",",
+                                      [] { ui::McpLink::service().tick(); juce::Thread::sleep (2); });
+            CHECK (answer.contains ("Waiting sound"));
+            loader.join();
+
+            // Accepting a proposal applies the load first: the proposal is for the sound that is about to go.
+            pump (1500);  // the limit of changes per second
+            a->mcp().setConfirmUi (true);
+            uint32_t osc = 0;
+            for (const auto& slot : a->session().document().slots)
+                if (slot.role == sqn::Role::Osc)
+                    osc = slot.id;
+            const auto asked = post (port, "tools/call", "set_formula", "\"name\":\"set_formula\",\"arguments\":{\"instance_id\":\"" + juce::String (a->mcp().instanceId()) + "\",\"revision\":"
+                                                        + juce::String ((int) a->session().contentRevision()) + ",\"slot\":" + juce::String ((int) osc) + ",\"text\":\"sin1(ph * 5)\"},");
+            CHECK (asked.contains ("waiting"));
+            const auto proposals = a->mcp().proposals();
+            const auto proposal = proposals.empty() ? std::string() : proposals.back().id;
+            doc.name = "Another sound";
+            const auto other = sqn::serializePatch (doc);
+            std::thread second ([&] { a->setStateInformation (other.data(), (int) other.size()); });
+            juce::Thread::sleep (200);
+            CHECK (a->mcp().accept (proposal) == sqn::mcp::AcceptStatus::Expired);
+            CHECK (a->session().document().name == "Another sound");
+            second.join();
+
+            // "Klang behalten" while a load waits: the load comes first, so nothing old is released in its place.
+            aiGain (*a, 3.0);
+            doc.name = "Third sound";
+            const auto third = sqn::serializePatch (doc);
+            std::thread last ([&] { a->setStateInformation (third.data(), (int) third.size()); });
+            juce::Thread::sleep (200);
+            const auto releases = a->session().releases();
+            a->mcp().keepSound();
+            CHECK (a->session().document().name == "Third sound" && a->session().releases() == releases);
+            last.join();
+        }
+
         ui::UserSettings::set (ui::McpLink::kEnabledKey, "0");
         pump (1500);
         CHECK (! a->mcp().attached() && ! service.status().running);
@@ -265,6 +359,7 @@ int main()
         pump (1500);
         CHECK (service.status().running);
     }
+    testWaitingLoadsKeepTheNote();
     CHECK (! service.status().running);  // the last instance is gone: port and threads with it
 
     // A start that fails is a problem the panel and the status line show, not "starting" for ever.

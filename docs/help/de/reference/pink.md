@@ -11,7 +11,7 @@ Rosa Rauschen: zu hohen Tönen leiser, weicher als weißes.
 
 ## Wozu
 
-Klingt in jeder Oktave gleich laut, wie Wind oder ein Wasserfall. Es ist rund 10 dB leiser als `noise()`; lauter machst du es mit einem Faktor in der Formel. Seeds wie bei `noise()`.
+Klingt in jeder Oktave gleich laut, wie Wind oder ein Wasserfall. Es ist rund 10 dB leiser als `noise()`; lauter machst Du es mit einem Faktor in der Formel. Seeds wie bei `noise()`.
 
 ## Beispiel (in einem Osc-Slot)
 

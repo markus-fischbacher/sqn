@@ -26,6 +26,10 @@
 
 using namespace sqn;
 
+#define SQN_ROWCOVER_NAME "sqn_dice_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
+
 namespace {
 
 int gChecks = 0, gFailures = 0;
@@ -850,7 +854,9 @@ int main(int argc, char** argv) {
         return 0;
     }
     generator();
+    SQN_COVERS ("P3-1.2");
     determinism(false);
+    SQN_COVERS_END ();
     manyThrows();
     recipes();
     locks();

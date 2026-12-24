@@ -35,5 +35,5 @@ fi
 # commands meant for the plug-in in Live). dev_mailbox.py uses the same default.
 dir="${SQN_LIVETEST_DIR:-$HOME/Library/Klirrwerk/SQN-livetest}"
 mkdir -p "$dir"
-open --env "SQN_USER_DIR=$dir" -a "$app"
+open --env "SQN_USER_DIR=$dir" -a "$app" ${1:+"$1"}  # $1: a test Set to open (run.py --h2-reopen)
 echo "Started $app; connect with: python3 tools/live-test/run.py --connect-wait 90"

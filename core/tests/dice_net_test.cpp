@@ -12,6 +12,10 @@
 
 using namespace sqn;
 
+#define SQN_ROWCOVER_NAME "sqn_dice_net_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
+
 namespace {
 
 int gChecks = 0, gFailures = 0;
@@ -163,7 +167,9 @@ int main() {
     checks();
     cancelling();
     allRejected();
+    SQN_COVERS ("P3-1.1");
     sample();
+    SQN_COVERS_END ();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

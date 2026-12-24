@@ -17,6 +17,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dev_mailbox  # noqa: E402
 import live_checks  # noqa: E402
+import live_phase3  # noqa: E402
 import rowcover  # noqa: E402
 import wav_analysis as wa  # noqa: E402
 from lt_client import Client, LiveError  # noqa: E402
@@ -395,6 +396,10 @@ def main(argv=None):
     ap.add_argument("--no-fx", action="store_true", help="skip the checks that need the effects rack and the dev mailbox (live_checks.py)")
     ap.add_argument("--fx-only", default="", help="comma list of row names for the effects-rack checks, e.g. P2-7.9,P1-5.7 (default all)")
     ap.add_argument("--rows-dir", default=None, help="where the per-row results go (default $SQN_ROWS_DIR or build/product/rows)")
+    ap.add_argument("--phase3-only", action="store_true", help="only the phase 3 checks (live_phase3.py)")
+    ap.add_argument("--no-phase3", action="store_true", help="skip the phase 3 checks")
+    ap.add_argument("--h2-reopen", action="store_true",
+                    help="phase 3: also save a test Set, restart Live twice and check the sound (restart_live.sh, Cmd+S by osascript)")
     ap.add_argument("--connect-wait", type=float, default=0.0)
     args = ap.parse_args(argv)
     formats = [f.strip().upper() for f in args.formats.split(",") if f.strip()]
@@ -436,18 +441,26 @@ def main(argv=None):
     try:
         runner.cleanup()  # leftovers of a crashed run
         c.call("song.set", {"tempo": 120.0, "quantization": 0, "play": False, "record_mode": False})
-        for f in formats:
+        for f in [] if args.phase3_only else formats:
             print("\n== %s ==" % f)
             nr = ("1.1, 1.2", "1.3") if f == "VST3" else ("11.1", "11.1")
             runner.run_format(f, f, nr[0], nr[1], "5" if f == "VST3" else "11.2/5")
             if f != formats[-1]:
                 runner.cleanup()
-        if "VST3" in formats and not args.no_fx:
+        if "VST3" in formats and not args.no_fx and not args.phase3_only:
             print("\n== Effekt-Rack und Dev-Postfach (VST3) ==")
             runner.cleanup()
             live_checks.FxChecks(runner, dev_mailbox.Mailbox(), [x for x in args.fx_only.split(',') if x]).run_all()
         if args.save_reopen:
             runner.save_reopen(formats[0])
+        if not args.no_phase3:
+            print("\n== Phase 3 ==")
+            runner.cleanup()
+            only = [x for x in args.fx_only.split(",") if x]
+            checks = live_phase3.Phase3Checks(runner, dev_mailbox.Mailbox(), formats, only)
+            checks.run_all()
+            if args.h2_reopen:  # last: it restarts Live
+                live_phase3.Reopen(checks, out).run()
     except Exception as exc:
         rep.add("-", "Abbruch", "nok", "%s: %s" % (exc.__class__.__name__, exc))
     finally:

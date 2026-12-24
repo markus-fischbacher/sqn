@@ -95,3 +95,30 @@ def problems(stats, peak_limit=PEAK_LIMIT_DBFS):
     if stats["click_ratio"] > CLICK_RATIO_LIMIT:
         found.append("Knacken verdächtig (Verhältnis %.0f)" % stats["click_ratio"])
     return found
+
+
+def audible_windows(mono, rate, floor_db=-50.0, window_ms=5.0):
+    """(window length in s, [is the window's peak above the floor])."""
+    w = max(1, int(rate * window_ms / 1000.0))
+    floor = 10 ** (floor_db / 20)
+    return w / float(rate), [max(abs(x) for x in mono[i:i + w]) > floor for i in range(0, len(mono) - w + 1, w)]
+
+
+def sounding(mono, rate, floor_db=-50.0):
+    """-> (first audible time, end of the last audible window, longest silent stretch between them), all in s; None if silent.
+    The last number is the gap a patch change leaves in a held note."""
+    step, on = audible_windows(mono, rate, floor_db)
+    if True not in on:
+        return None
+    first, last = on.index(True), len(on) - 1 - on[::-1].index(True)
+    longest = run = 0
+    for a in on[first:last + 1]:
+        run = 0 if a else run + 1
+        longest = max(longest, run)
+    return first * step, (last + 1) * step, longest * step
+
+
+def frequency(mono, rate):
+    """Rising zero crossings per second: the pitch of a simple tone (a sine or its octave)."""
+    n = sum(1 for a, b in zip(mono, mono[1:]) if a <= 0.0 < b)
+    return n * rate / float(len(mono)) if mono else 0.0

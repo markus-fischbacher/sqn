@@ -21,11 +21,18 @@ import sys
 
 USER_LIB = os.path.expanduser("~/Music/Ableton/User Library/Presets/Instruments/Instrument Rack")
 BASE, FX = "SQN Test VST3.adg", "SQN Test FX VST3.adg"
+# The phase 3 rack: the FX rack plus JUCE's program parameter. A rack of its own, so that the effect checks keep working if a Live
+# build should not load a configured program parameter.
+P3 = "SQN Test P3 VST3.adg"
+PROGRAM = "program"  # not a host ID of ours: JUCE's VST3 parameter "Program" has the fixed VST3 ID 'prst'
+PROGRAM_VST3_ID = 0x70727374
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 
 
 def vst3_id(string_id):
+    if string_id == PROGRAM:
+        return PROGRAM_VST3_ID
     h = 0
     for ch in string_id:
         h = (h * 31 + ord(ch)) & 0xFFFFFFFF
@@ -47,7 +54,7 @@ def extra_params(root=ROOT):
     return out
 
 
-def build(xml, params):
+def build(xml, params, name=FX):
     """Adds PluginParameterSettings for `params` to the Vst3Preset's ParameterSettings."""
     ids = [int(x) for x in re.findall(r'<ParameterId Value="(-?\d+)"', xml)]
     count = len(ids)
@@ -66,7 +73,7 @@ def build(xml, params):
             '\t\t\t\t\t\t\t</PluginParameterSettings>\n' % (i, i, i, pid))
     xml = xml.replace("\t\t\t\t\t\t</ParameterSettings>", "".join(items) + "\t\t\t\t\t\t</ParameterSettings>", 1)
     # the rack names itself by file: keep the preset reference pointing at the new file
-    return xml.replace("Instrument Rack/SQN Test VST3.adg", "Instrument Rack/SQN Test FX VST3.adg")
+    return xml.replace("Instrument Rack/SQN Test VST3.adg", "Instrument Rack/" + name)
 
 
 def main(argv=None):
@@ -74,24 +81,31 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--dir", default=USER_LIB, help="folder with the base rack (default: Live's user library)")
     args = ap.parse_args(argv)
-    base, fx = os.path.join(args.dir, BASE), os.path.join(args.dir, FX)
+    base = os.path.join(args.dir, BASE)
     if not os.path.isfile(base):
         print("make_racks: no base rack %s (see docs/live-test.md step 5)" % base, file=sys.stderr)
         return 1
     with gzip.open(base, "rb") as f:
         xml = f.read().decode("utf-8")
-    new = build(xml, extra_params())
-    if os.path.isfile(fx):
-        with gzip.open(fx, "rb") as f:
+    missing = 0
+    for name, params in ((FX, extra_params()), (P3, extra_params() + [(PROGRAM, "Program")])):
+        missing += write_rack(os.path.join(args.dir, name), build(xml, params, name), args.check)
+    return 1 if missing else 0
+
+
+def write_rack(path, new, check_only):
+    name = os.path.basename(path)
+    if os.path.isfile(path):
+        with gzip.open(path, "rb") as f:
             if f.read().decode("utf-8") == new:
-                print("make_racks: %s is up to date" % FX)
+                print("make_racks: %s is up to date" % name)
                 return 0
-    if args.check:
-        print("make_racks: %s is missing or out of date" % FX)
+    if check_only:
+        print("make_racks: %s is missing or out of date" % name)
         return 1
-    with gzip.GzipFile(fx, "wb", mtime=0) as f:
+    with gzip.GzipFile(path, "wb", mtime=0) as f:
         f.write(new.encode("utf-8"))
-    print("make_racks: wrote %s (%d configured parameters)" % (fx, len(re.findall("<PluginParameterSettings ", new))))
+    print("make_racks: wrote %s (%d configured parameters)" % (path, len(re.findall("<PluginParameterSettings ", new))))
     return 0
 
 

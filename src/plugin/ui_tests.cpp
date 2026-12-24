@@ -4958,6 +4958,10 @@ void themeTests (const juce::File&)
         themes.getChildFile ("a-first.json").deleteFile();
         themes.getChildFile ("b-second.json").deleteFile();
         themes.getChildFile ("c-neon.json").deleteFile();
+        tm.rescanNow();  // the list without the deleted files: the loops below go over the themes that exist
+        // The notices above leave the status line after 12 s. The pictures below are compared pixel by pixel, so none may expire in between.
+        pumpUntil ([&] { return ! ed.statusText().contains ("SQN-T"); }, 20000);
+        CHECK (! ed.statusText().contains ("SQN-T"));
 
         // Glow: off draws nothing and caches nothing; weak is half as strong as full; the user's choice wins over the theme.
         ed.applyThemeChoice (1000);
@@ -8203,6 +8207,7 @@ static void libraryTests()
         CHECK (rig.block (buf) == 0.0f);
     }
     // ---- an offline render never contains it, and held notes sound the same with and without a preview asked for
+    SQN_COVERS ("P3-1.8");
     {
         const auto d = libDocument ({ { sqn::Role::Amp, "gate" }, { sqn::Role::Osc, "sin(tau * ph)" } });
         LibraryRig with (&d), without (&d);
@@ -8234,6 +8239,7 @@ static void libraryTests()
         }
         CHECK (same && peak > 0.01f && ! with.proc.previewPlaying());
     }
+    SQN_COVERS_END ();
 
     // ---- the person's folder: broken, too large and too many files; read again at every opening
     {
@@ -8925,6 +8931,14 @@ int main (int argc, char** argv)
     {
         ui::UserSettings::set ("theme", "neon-cyber");
         gapTests (root);
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (std::getenv ("SQN_UI_ONLY_THEMES") != nullptr)  // developer shortcut: just the themes
+    {
+        ui::UserSettings::set ("theme", "neon-cyber");
+        shotDir = shotBase;
+        themeTests (root);
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }

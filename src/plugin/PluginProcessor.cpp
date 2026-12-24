@@ -231,6 +231,9 @@ void SqnProcessor::prepareToPlay (double sampleRate, int)
 void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+#if defined(SQN_DEV_TOOLS)
+    const auto devStart = juce::Time::getHighResolutionTicks();
+#endif
 
     // Host automation straight into the Synth (atomics, no lock, no allocation, no recompile). Taken over by the
     // Synth at the start of its process() call, so automation is block-quantised like everything the host sends us.
@@ -388,6 +391,25 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         peak_.store (peak, std::memory_order_relaxed);
     if (peak >= 0.999f)
         clip_.store (true, std::memory_order_relaxed);
+#if defined(SQN_DEV_TOOLS)
+    const double sampleRate = app_.sampleRate.load (std::memory_order_relaxed);
+    if (n > 0 && sampleRate > 0.0)
+    {
+        const auto load = static_cast<float> (juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - devStart) * sampleRate / n);
+        devLoad.blocks.fetch_add (1, std::memory_order_relaxed);
+        if (load > 1.0f)
+            devLoad.over.fetch_add (1, std::memory_order_relaxed);
+        if (load > devLoad.max.load (std::memory_order_relaxed))
+            devLoad.max.store (load, std::memory_order_relaxed);
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            for (const float* s = buffer.getReadPointer (ch); s != buffer.getReadPointer (ch) + n; ++s)
+                if (! std::isfinite (*s))
+                {
+                    devLoad.nonFinite.fetch_add (1, std::memory_order_relaxed);
+                    return;
+                }
+    }
+#endif
 }
 
 bool SqnProcessor::startPreview (sqn::Document d, int note, double holdSeconds)

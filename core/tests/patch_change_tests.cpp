@@ -28,6 +28,10 @@ static int gChecks = 0;
         }                                                               \
     } while (0)
 
+#define SQN_ROWCOVER_NAME "sqn_patch_change_tests"
+#define SQN_ROWCOVER_COUNTERS gChecks, gFailures
+#include "row_cover.h"
+
 namespace {
 
 using namespace sqn;
@@ -586,7 +590,9 @@ void effectTail() {
 }  // namespace
 
 int main() {
+    SQN_COVERS ("P3-1.4");
     severalWholeChanges();
+    SQN_COVERS_END ();
     manyEditsNeverWait();
     releaseVoicesFade();
     pedalHeld();
@@ -594,11 +600,15 @@ int main() {
     unisonAndVoiceCount();
     changeDuringFade();
     coalescing();
+    SQN_COVERS ("P3-1.4");
     noClick();
+    SQN_COVERS_END ();
     blockSizes();
     memory();
     commandLayer();
+    SQN_COVERS ("P3-1.4");
     effectTail();
+    SQN_COVERS_END ();
     std::printf("patch_change: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

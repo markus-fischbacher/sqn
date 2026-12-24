@@ -915,8 +915,11 @@ CompileResult compileFormula(std::string_view source, const CompileOptions& opti
             Program once;
             try {
                 CodeGen(nodes, once, options.adaa, std::move(uses)).run(root);
-                // Same leaves in the same order, so the same operand table (a test holds that).
-                if (once.inputIds == result.program.inputIds && once.constants.size() == result.program.constants.size()) {
+                // Same leaves in the same order, so the same operand table (a test holds that). The states and histories belong
+                // to their operators by position, so these must come in the same order too.
+                const Program& written = result.program;
+                if (once.inputIds == written.inputIds && once.constants.size() == written.constants.size() &&
+                    once.stateful == written.stateful && once.randomCall == written.randomCall && once.numAdaa == written.numAdaa) {
                     result.program.merged = std::move(once.code);
                     result.program.mergedResult = once.result;
                     result.program.mergedTemps = once.numTemps;

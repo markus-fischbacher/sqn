@@ -159,6 +159,7 @@ public:
     void askNoSound();
     void soundTick();
     static constexpr int kNoSoundMenuId = 5;  // in the settings menu
+    static constexpr int kFirstStepsMenuId = 6;  // in the settings menu: the start page of the help, in both views
     juce::Component& meterForTest() { return meter; }
     bool helpButtonVisible() const { return helpButton.isVisible(); }
     // The help lives inside the editor (an overlay child), never in a window of its own.

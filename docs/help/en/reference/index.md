@@ -147,4 +147,4 @@ All functions, stateful operators, inputs and constants you can write in a formu
 | [phi](phi.md) | The golden ratio phi, about 1.61803. |
 | [e](e.md) | Euler's number e, about 2.71828. |
 
-The page [Signal flow](../guide/signal-flow.md) explains the path of the sound from the key to the output.
+New here? [First steps](../guide/first-steps.md). The page [Signal flow](../guide/signal-flow.md) explains the path of the sound from the key to the output.

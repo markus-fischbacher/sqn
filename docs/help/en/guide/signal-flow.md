@@ -1,6 +1,6 @@
 # The path of the sound: signal flow from key to output
 
-This page explains in plain words what happens inside Sine Qua Non (formula synthesizer), from a key press to the sound from your speakers. You need no synthesizer knowledge and no DAW. A little maths helps, nothing more. Reading time: about 10 minutes.
+This page explains in plain words what happens inside Sine Qua Non (formula synthesizer), from a key press to the sound from your speakers. You need no synthesizer knowledge and no DAW. A little maths helps, nothing more. Reading time: about 10 minutes. New here? Start with [First steps](first-steps.md).
 
 **Protect your ears:** a synthesizer can suddenly get very loud, so start at a low volume, especially with headphones.
 
@@ -126,13 +126,13 @@ voices (left/right) --> sum
 5. **Limiter:** limits to −1 dBFS and bends peaks softly, without delay. You can switch it off in the patch settings, then the output can go above 0 dBFS.
 6. Finally the engine makes sure that only finite numbers leave (never `NaN` or infinity). Then it goes to the **output** and, if you record, into the WAV file (after the limiter, so as you hear it).
 
-**Tails:** The effects sit behind the voices. An echo or reverb therefore goes on sounding after all notes have ended. "All notes off" does not cut it either. Changing the preset cuts nothing. The on/off switch of an effect fades it out in 50 ms.
+**Tails:** The effects sit behind the voices. An echo or reverb therefore goes on sounding after all notes have ended. The MIDI message "All notes off" does not cut it either, only the Panic button does. Changing the preset cuts nothing. The on/off switch of an effect fades it out in 50 ms.
 
 ## 4. Where knobs, macros and automation act
 
 | What | Where it acts |
 |---|---|
-| **Knobs** `k1` to `k64` | Every number you type into a formula (except 0, 1, 2 and exponents) gets a knob. The number in the text is the default value, the knob is the current value. The knob acts **in the middle of the formula**, in every slot that contains this number. Changes apply from the next calculation block. |
+| **Knobs** `k1` to `k64` | A formula reads a knob when you write `k1` to `k64` into it. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob. The knob acts **in the middle of the formula**, in every slot that reads this knob. Changes apply from the next calculation block. |
 | **Macros** `m1` to `m8` | Two ways: a formula reads `m1` directly. Or you bind a macro to a knob with a right-click: the knob then reads "from + macro · (to − from)", and the macro takes priority over the automation of that knob. |
 | **Automation and MIDI learn** | In a DAW the host automates knobs, macros and settings. In the standalone app you assign a MIDI controller by right-clicking a macro, knob, morph position, master or glide ("MIDI learn", value 0 to 127 becomes 0 to 1). The assignment acts where the knob acts, not at a place of its own in the flow. |
 | **Patch settings** | Filter type and resonance (step Filter), unison (step Unison), voice mode, voices, glide and pitch bend range (step "A key is pressed"), scale (Note-Index), master and limiter (at the end), effects (behind the voices). |
@@ -140,14 +140,14 @@ voices (left/right) --> sum
 
 ## 5. An example to type along
 
-In the standalone app, start with the template "Empty". It already has two slots: an Amp (slot 1) and an Osc (slot 2) with `sin(tau * ph)`. Keep playing a key, for example A on the computer keyboard. New slots ("+ Add slot") go to the end of the list.
+In the standalone app, start with the template "Empty" and switch to the Expert view with the "Expert" button at the top. It already has two slots: an Amp (slot 1) and an Osc (slot 2) with `sin(tau * ph)`. Keep playing a key, for example A on the computer keyboard. New slots ("+ Add slot") go to the end of the list.
 
 1. **Only the Osc:** first remove the Amp slot ("Remove slot"). What is left is `sin(tau * ph)`: a pure, round tone, a sine. It sounds as long as you hold the key and stops at once when you let go (without an Amp slot there is only the 2 ms fade).
 2. **Add an Amp slot:** `min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12))`. The tone starts in 5 ms (`t * 200` reaches 1 after 5 ms). While the key is held, `gate` is 1 and the rest of the bracket is 1. After the release `gate` becomes 0, and `exp(-t_off * 12)` lets the loudness fall smoothly (after 0.1 seconds to about a third). That is the loudness over time.
 3. Extend the Amp formula with `* exp(-t * 3)`: `min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12)) * exp(-t * 3)`. The tone now dies away by itself, even with the key held, like a plucked string. `exp(-t * 3)` falls to about 5 % every second.
 4. **Make the Osc richer in overtones:** `0.5 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph) + 0.25 * sin(4 * tau * ph))`. Each extra sine (double, triple, four times the frequency) adds an overtone. The sound gets brighter. The factor 0.5 keeps it quiet enough.
 5. **Add a Filter slot:** `12 + 36 * exp(-t * 6)`. The cutoff starts 48 semitones (four octaves) above the note and falls in about half a second to 12 semitones (one octave) above: the tone starts bright and gets duller, a "wow" effect. The filter lets low parts through and damps high ones (low-pass is the default).
-6. **Add a Shaper slot** (it then sits behind the Osc): `tanh(3 * x)`. `x` is the signal from the Osc. `tanh` flattens large values (like overdrive). That makes the sound rougher and louder. Because the Shaper is now the last Osc or Shaper slot, the signal comes from it. With the knob for the 3 you control how strongly it distorts.
+6. **Add a Shaper slot** (it then sits behind the Osc): `tanh(3 * x)`. `x` is the signal from the Osc. `tanh` flattens large values (like overdrive). That makes the sound rougher and louder. Because the Shaper is now the last Osc or Shaper slot, the signal comes from it. To turn the strength while playing, write `tanh((1 + 4 * k1) * x)` and turn up the knob `k1`.
 7. **Beat pulse:** change the Amp to `min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12)) * exp(-t * 3) * (0.6 + 0.4 * sin(tau * beat))`. `beat` counts quarter notes, `sin(tau * beat)` swings once per beat. The loudness pumps in tempo. Change the tempo in the bar at the top and hear it follow.
 
 Afterwards you can switch on Chorus, Delay or Reverb (tab "Effects") and hear how a tail goes on sounding after you let go.

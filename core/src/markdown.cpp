@@ -97,7 +97,7 @@ std::string resolveLink(std::string_view cur, std::string_view target) {
     }
     std::string t(target);
     if (startsWith(t, "reference/") || startsWith(t, "errors/")) return t;
-    for (const std::string_view folder : {"blocks/", "sounds/"})  // pages of the library: links stay in their folder
+    for (const std::string_view folder : {"blocks/", "sounds/", "guide/"})  // library and guide pages: links stay in their folder
         if (startsWith(cur, folder)) return std::string(folder) + t;
     if (t == "index.md") return inReference ? "reference/index.md" : "errors/index.md";
     return inReference ? "reference/" + t : t;

@@ -29,6 +29,9 @@
 #define SQN_INTERLEAVE4 SQN_NO_LOOP_DEPENDENCY
 #endif
 #define SQN_EACH(expr) SQN_NO_LOOP_DEPENDENCY for (int i = 0; i < n; ++i) d[i] = expr
+// For the polynomial functions: one result hangs on a long chain of operations, so four SIMD chains side by side are
+// faster. Not for the simple operators, which get nothing from it.
+#define SQN_EACH_CHAIN(expr) SQN_INTERLEAVE4 for (int i = 0; i < n; ++i) d[i] = expr
 
 namespace sqn {
 namespace {
@@ -72,11 +75,11 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             case Op::Max: SQN_EACH(O::max(a[i], b[i])); break;
             case Op::Clamp: SQN_EACH(O::clamp(a[i], b[i], c[i])); break;
             case Op::Select: SQN_EACH(O::select(a[i], b[i], c[i])); break;
-            case Op::Sin: SQN_EACH(O::sin(a[i])); break;
-            case Op::Cos: SQN_EACH(O::cos(a[i])); break;
-            case Op::Tanh: SQN_EACH(O::tanh(a[i])); break;
-            case Op::Exp: SQN_EACH(O::exp(a[i])); break;
-            case Op::Log: SQN_EACH(O::log(a[i])); break;
+            case Op::Sin: SQN_EACH_CHAIN(O::sin(a[i])); break;
+            case Op::Cos: SQN_EACH_CHAIN(O::cos(a[i])); break;
+            case Op::Tanh: SQN_EACH_CHAIN(O::tanh(a[i])); break;
+            case Op::Exp: SQN_EACH_CHAIN(O::exp(a[i])); break;
+            case Op::Log: SQN_EACH_CHAIN(O::log(a[i])); break;
             case Op::Sqrt: SQN_EACH(O::sqrt(a[i])); break;
             case Op::Abs: SQN_EACH(O::abs(a[i])); break;
             case Op::Floor: SQN_EACH(O::floor(a[i])); break;
@@ -84,22 +87,22 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             case Op::Ceil: SQN_EACH(O::ceil(a[i])); break;
             case Op::Round: SQN_EACH(O::round(a[i])); break;
             case Op::Frac: SQN_EACH(O::frac(a[i])); break;
-            case Op::Exp2: SQN_EACH(O::exp2(a[i])); break;
-            case Op::Log2: SQN_EACH(O::log2(a[i])); break;
-            case Op::Sin1: SQN_EACH(O::sin1(a[i])); break;
-            case Op::Cos1: SQN_EACH(O::cos1(a[i])); break;
+            case Op::Exp2: SQN_EACH_CHAIN(O::exp2(a[i])); break;
+            case Op::Log2: SQN_EACH_CHAIN(O::log2(a[i])); break;
+            case Op::Sin1: SQN_EACH_CHAIN(O::sin1(a[i])); break;
+            case Op::Cos1: SQN_EACH_CHAIN(O::cos1(a[i])); break;
             case Op::Tan: SQN_EACH(O::tan(a[i])); break;
-            case Op::Arcsin: SQN_EACH(O::arcsin(a[i])); break;
-            case Op::Arccos: SQN_EACH(O::arccos(a[i])); break;
-            case Op::Arctan: SQN_EACH(O::arctan(a[i])); break;
+            case Op::Arcsin: SQN_EACH_CHAIN(O::arcsin(a[i])); break;
+            case Op::Arccos: SQN_EACH_CHAIN(O::arccos(a[i])); break;
+            case Op::Arctan: SQN_EACH_CHAIN(O::arctan(a[i])); break;
             case Op::Tri: SQN_EACH(O::tri(a[i])); break;
             case Op::Saw: SQN_EACH(O::saw(a[i])); break;
-            case Op::Mtof: SQN_EACH(O::mtof(a[i], a4)); break;
-            case Op::Ftom: SQN_EACH(O::ftom(a[i], a4)); break;
-            case Op::Db: SQN_EACH(O::db(a[i])); break;
+            case Op::Mtof: SQN_EACH_CHAIN(O::mtof(a[i], a4)); break;
+            case Op::Ftom: SQN_EACH_CHAIN(O::ftom(a[i], a4)); break;
+            case Op::Db: SQN_EACH_CHAIN(O::db(a[i])); break;
             case Op::Sqr: SQN_EACH(O::sqr(a[i], b[i])); break;
             case Op::Wrapdist: SQN_EACH(O::wrapdist(a[i], b[i])); break;
-            case Op::Gauss: SQN_EACH(O::gauss(a[i], b[i])); break;
+            case Op::Gauss: SQN_EACH_CHAIN(O::gauss(a[i], b[i])); break;
             case Op::Smoothstep: SQN_EACH(O::smoothstep(a[i], b[i], c[i])); break;
             // State advances in sample order inside the loop (d may share a's buffer: read before write).
             case Op::Integ: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::integ(st, a[i], dt); break; }

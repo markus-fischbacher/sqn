@@ -45,14 +45,13 @@ ProposalStore::Item* ProposalStore::find(const std::string& id) {
 
 std::string ProposalStore::add(const std::string& instanceId, InstanceHost& host, Proposal p, Run apply) {
     expire();
-    size_t waiting = 0, kept = 0, theirs = 0;
+    size_t waiting = 0, kept = 0;
     for (const Item& i : items_)
         if (i.p.instanceId == instanceId) {
             ++kept;
             waiting += i.p.state == ProposalState::Waiting;
-            theirs += i.p.state == ProposalState::Waiting && i.p.client == p.client;
         }
-    if (waiting >= kMaxWaiting || theirs >= kMaxPerClient) return {};
+    if (waiting >= kMaxWaiting) return {};
     for (auto it = items_.begin(); kept >= kMaxKept && it != items_.end();)
         if (it->p.instanceId == instanceId && it->p.state != ProposalState::Waiting && !it->pending.valid())
             it = items_.erase(it), --kept;
@@ -108,10 +107,6 @@ AcceptStatus ProposalStore::accept(const std::string& id) {
         }
         return AcceptStatus::Accepted;
     }
-    // The person said yes to this level. Only if the proposal was about the level: else an earlier MCP change would slip in.
-    if (after != nullptr && !done.isError && after->p.before && after->p.after &&
-        after->p.before->setting(Setting::PatchGainDb) != after->p.after->setting(Setting::PatchGainDb))
-        after->host->session().acceptLevel();
     if (after != nullptr) {
         after->p.result = done.structured;
         after->p.failed = done.isError;

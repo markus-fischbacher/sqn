@@ -120,10 +120,9 @@ public:
     size_t undoDepth() const { return undo_.size() + (open_ ? 1 : 0); }
     size_t maxHistory() const { return maxHistory_; }
 
-    // The patch level (patch_gain_db) the person last set or accepted: what MCP may raise from (spec 3.4). It follows
-    // every change of that value that is not MCP's, a load and acceptLevel(). Not saved.
+    // The patch level (patch_gain_db) the person last set themselves: what MCP may raise from (spec 3.4). It follows every
+    // change of that value that is not MCP's, and a load; accepting a proposal does not move it. Not saved.
     double personPatchGain() const { return personGain_; }
-    void acceptLevel() { personGain_ = seenGain_; }
 
     // Who made a step (SPEC-mcp, O16): steps recorded while the mark is set are "from MCP", and only such a step may be
     // taken back by MCP. A step keeps its mark through undo and redo.

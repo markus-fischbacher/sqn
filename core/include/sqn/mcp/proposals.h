@@ -52,9 +52,9 @@ enum class AcceptStatus {
 
 class ProposalStore {
 public:
-    static constexpr size_t kMaxWaiting = 8;  // per instance
+    // Per instance and token. There is one token, and a client names itself as it likes: the share cannot go by name.
+    static constexpr size_t kMaxWaiting = 4;
     static constexpr size_t kMaxKept = 32;    // per instance, old decided ones are dropped
-    static constexpr size_t kMaxPerClient = 4;  // of the waiting ones, so one client cannot shut the others out
     static constexpr std::chrono::minutes kWaitingTimeout{10};
 
     struct Apply {
@@ -66,7 +66,7 @@ public:
     };
     using Run = std::function<Apply(InstanceHost&)>;
 
-    // "": too many are waiting (in all, or of this client).
+    // "": too many are waiting.
     std::string add(const std::string& instanceId, InstanceHost& host, Proposal p, Run apply);
     std::optional<Proposal> get(const std::string& instanceId, const std::string& id);
     std::vector<Proposal> list(const std::string& instanceId);  // oldest first

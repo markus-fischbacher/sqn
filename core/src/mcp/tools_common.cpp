@@ -182,7 +182,7 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
             return ProposalStore::Apply{r.structured, r.isError, {}};
         });
         if (id.empty()) {
-            out = toolError(ErrorId::McpNotNow, "Too many proposals are waiting (of this client or in all). The person has to decide them first; they expire after 10 minutes.");
+            out = toolError(ErrorId::McpNotNow, "Too many proposals are waiting. The person has to decide them first; they expire after 10 minutes.");
             return;
         }
         out = ToolResult::ok("{\"proposal_id\":" + jsonString(id) + ",\"state\":\"waiting\",\"revision\":" + std::to_string(revision) + "}");

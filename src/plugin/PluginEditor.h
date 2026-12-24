@@ -150,7 +150,9 @@ public:
     ui::MorphPanel& morphPanel() { return morph; }
     ui::EffectsPanel& effectsPanel() { return effects; }
     ui::DicePanel& dicePanel() { return dicePanel_; }  // the expert view's tab; the simple view has its own (simpleView()->dice())
-    juce::String diceProgressText() const;  // "Rolling … (try 2 of 8)" from 0.3 s on, else ""
+    // "Rolling … (try 2 of 8)" from 0.3 s of a throw on, else "". Once shown it stays at least half a second: no flicker.
+    juce::String diceProgressText();
+    static constexpr double kDiceShowAfterMs = 300.0, kDiceShownAtLeastMs = 500.0;
     ui::MacroLearn& macroLearn() { return learn; }
     // The library (blocks and whole sounds): over the slot column, expert view only. Cmd/Ctrl+B, the button beside "add slot",
     // the preset menu. Opening reads the Blocks folder again.
@@ -287,7 +289,8 @@ private:
     ui::CanvasView canvas;
     ui::DicePanel dicePanel_;
     juce::Viewport diceView;
-    bool diceWasRolling = false;
+    juce::String diceProgress;
+    double diceProgressSince = 0.0;
     ViewTabs tabs { juce::TabbedButtonBar::TabsAtTop };
 
     View currentView = View::Expert;

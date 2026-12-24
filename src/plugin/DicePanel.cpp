@@ -1,6 +1,8 @@
 #include "DicePanel.h"
 
 #include <algorithm>
+#include <cmath>
+#include <initializer_list>
 
 #include "PluginProcessor.h"
 

@@ -663,10 +663,9 @@ void SqnEditor::timerCallback()
         refreshStatus();  // the delay is over: the errors show now
     errorsWereHeld = held;
     // The progress of a long throw (from 0.3 s on) stands in the status line.
-    const bool rolling = proc.dice().rolling();
-    if (diceProgressText().isNotEmpty() || (diceWasRolling && ! rolling))
+    const bool wasShown = diceProgressSince > 0.0;
+    if (diceProgressText().isNotEmpty() || wasShown)
         refreshStatus();
-    diceWasRolling = rolling;
     appTick();
     displayMaybeChanged();
     if (sizeDirty && juce::Time::getMillisecondCounterHiRes() - sizeDirtyAt > 600.0 && isShowing())
@@ -1428,10 +1427,22 @@ void SqnEditor::closeLibrary()
     grabKeyboardFocus();
 }
 
-juce::String SqnEditor::diceProgressText() const
+juce::String SqnEditor::diceProgressText()
 {
     auto& dice = proc.dice();
-    return dice.rolling() && dice.rollingForMs() >= 300.0 ? ui::tr (ui::Text::dice_rolling, { { "n", juce::String (dice.attempt()) } }) : juce::String();
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (dice.rolling() && dice.rollingForMs() >= kDiceShowAfterMs)
+    {
+        diceProgress = ui::tr (ui::Text::dice_rolling, { { "n", juce::String (dice.attempt()) } });
+        if (diceProgressSince <= 0.0)
+            diceProgressSince = now;
+    }
+    else if (diceProgressSince > 0.0 && now - diceProgressSince >= kDiceShownAtLeastMs)
+    {
+        diceProgressSince = 0.0;
+        diceProgress.clear();
+    }
+    return diceProgress;
 }
 
 void SqnEditor::openDiceHelp()

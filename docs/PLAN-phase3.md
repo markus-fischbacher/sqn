@@ -104,6 +104,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Zwei Knöpfe, zwei Stärke-Regler, Instrumenttyp, Sperren, Seed anzeigen und eingeben, Verlauf vor und zurück, Herz. Auch in der Einfach-Ansicht (Einsteiger-Review). Würfel-Hilfe.
 - **Ergebnis:** Würfeln in Plugin und App, während Du spielst.
 - **Test:** Klickfreier Wechsel bei gehaltener Note, Automation bleibt, Undo, Projekt speichern und laden.
+- **Stand 24.12.2026:** gebaut, wartet auf Deine Abnahme des Aussehens (Aussehen: `SPEC-oberflaeche-v1.0.md` 13). Offen: Das Herz („Merken“) ist ausgeblendet, bis die Preset-Verwaltung (Paket 9) angeschlossen ist; bis dahin wendet der Würfel einen Wurf auch noch nicht über deren Klang-Wechsel an („Speichern“ weiß dann nicht, dass der Klang neu ist). Noch nicht von Hand in Live gehört.
 
 ### 9. Preset-Verwaltung
 

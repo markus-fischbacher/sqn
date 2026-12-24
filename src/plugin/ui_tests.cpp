@@ -8542,6 +8542,7 @@ static void diceTests()
         press (&panel.mutateButton());  // a new throw after going back is appended, nothing is cut off
         CHECK (finishThrow (proc));
         CHECK (dice.historySize() == 6 && dice.historyPosition() == 5 && proc.session().document().dice.mode == Mode::Mutate);
+        dice.setJudge ({});  // the cap needs many throws, not their sound
         for (int i = 0; i < ui::DiceController::kMaxHistory + 3; ++i)
         {
             dice.roll (Mode::New);
@@ -8637,8 +8638,17 @@ static void diceTests()
         gate.open->store (true);
         CHECK (finishThrow (proc));
         CHECK (proc.session().document().dice.type == sqn::DiceType::Pad && dice.historySize() == 2);
+        pumpUntil ([&ed] { return ed.diceProgressText().isEmpty(); }, 3000);
         ed.refreshNow();
         CHECK (ed.diceProgressText().isEmpty());
+        // the real safety net again: it set the level of the throw
+        dice.setJudge (ui::makeDiceJudge());
+        dice.setType (sqn::DiceType::Kick);
+        CHECK (dice.enterSeed ("7K3M-9QXD"));  // a fixed throw: its level is known not to be 0 dB
+        dice.roll (Mode::New);
+        CHECK (finishThrow (proc));
+        CHECK (proc.session().status().ok() && proc.session().document().setting (sqn::Setting::PatchGainDb) != 0.0);
+        dice.setJudge ({});
 
         // the person's own change makes a running throw stale
         gate.open->store (false);
@@ -8647,7 +8657,8 @@ static void diceTests()
         const auto mine = proc.session().document();
         gate.open->store (true);
         CHECK (finishThrow (proc));
-        CHECK (proc.session().document() == mine && dice.historySize() == 2);
+        CHECK (proc.session().document() == mine && dice.historySize() == 3);
+        dice.setJudge (gate.judge());
         // host automation does not
         gate.open->store (false);
         dice.roll (Mode::New);
@@ -8655,7 +8666,7 @@ static void diceTests()
         proc.pollHostParams();
         gate.open->store (true);
         CHECK (finishThrow (proc));
-        CHECK (dice.historySize() == 3);
+        CHECK (dice.historySize() == 4);
 
         // every candidate refused: nothing changes, one message with the reason
         const auto kept = proc.session().document();
@@ -8663,7 +8674,7 @@ static void diceTests()
         dice.roll (Mode::New);
         CHECK (finishThrow (proc));
         ed.refreshNow();
-        CHECK (ed.statusText().contains ("SQN-D001") && proc.session().document() == kept && dice.historySize() == 3);
+        CHECK (ed.statusText().contains ("SQN-D001") && proc.session().document() == kept && dice.historySize() == 4);
         dice.setJudge ({});
 
         // a held note: the throw restarts it with the new sound, nothing breaks

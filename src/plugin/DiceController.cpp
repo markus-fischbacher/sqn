@@ -1,13 +1,16 @@
 #include "DiceController.h"
 
 #include <algorithm>
+#include <string>
+#include <utility>
 
 #include "PluginProcessor.h"
+#include "sqn/dice_net.h"
 #include "Ui.h"
 
 namespace ui
 {
-sqn::DiceJudge makeDiceJudge() { return {}; }
+sqn::DiceJudge makeDiceJudge() { return sqn::diceSafetyNet(); }
 
 namespace
 {

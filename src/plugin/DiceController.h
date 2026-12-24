@@ -8,6 +8,8 @@
 #include <juce_events/juce_events.h>
 
 #include <atomic>
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -29,7 +31,7 @@ public:
     virtual juce::String keep (const sqn::Document& d, sqn::DiceType category) = 0;
 };
 
-// The safety net (package 7) is plugged in HERE, and nowhere else. Empty until it is merged.
+// The safety net (package 7) is plugged in HERE, and nowhere else: it renders each candidate on the dice thread.
 sqn::DiceJudge makeDiceJudge();
 
 class DiceController : public juce::ChangeBroadcaster, private sqn::Listener, private juce::Thread

@@ -37,6 +37,7 @@ public:
     void setType (sqn::DiceType);
     int strength (sqn::DiceMode m) const { return m == sqn::DiceMode::New ? strengthNew_ : strengthMutate_; }
     void setStrength (sqn::DiceMode, int);
+    void adoptRecord (const sqn::DiceInfo&);  // a preset was loaded: type and strength of its record, if it has one
 
     // ---- the seed (spec 2.4). A typed seed counts for the next click on either button.
     juce::String seedText() const;        // the typed one, else the seed of the patch's last throw, else ""

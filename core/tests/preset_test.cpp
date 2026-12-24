@@ -20,7 +20,10 @@
 
 #if !defined(_WIN32)
 #include <csignal>
+#include <fcntl.h>
+#include <sys/file.h>
 #include <sys/resource.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -171,6 +174,83 @@ void searchTests() {
     CHECK(presetNeighbour(all, "factory:bass", 1) == all[2]);
     CHECK(presetNeighbour(all, "gone", 1) == all.front());
     CHECK(presetNeighbour({}, "x", 1) == nullptr);
+}
+
+// The name offered after "taken" must work, also when what holds the name is not in the list (a folder of that name, or a
+// file past the reading limit).
+void suggestionTests() {
+    Sandbox s;
+    fs::create_directories(s.presets() / "Deep.sqnpatch");
+    fs::create_directories(s.presets() / "Deep 2.sqnpatch");
+    Document d = initDocument();
+    d.name = "Deep";
+    const PresetWrite first = s.folder().saveAs(d);
+    CHECK(!first.ok && first.error && first.error->id == ErrorId::RNameTaken);
+    CHECK(first.suggestion == "Deep 3");
+    d.name = first.suggestion;
+    CHECK(s.folder().saveAs(d).ok);
+}
+
+#if !defined(_WIN32)
+// Several processes (two DAWs, the app and a DAW) set favourites at the same time: none is lost, and a process that holds the
+// lock for ever does not hang the others.
+void favouriteProcessTests() {
+    Sandbox s;
+    constexpr int kProcesses = 4, kEach = 60;
+    std::vector<pid_t> children;
+    for (int p = 0; p < kProcesses; ++p) {
+        const pid_t pid = fork();
+        if (pid == 0) {
+            bool ok = true;
+            for (int i = 0; i < kEach; ++i) ok = s.folder().setFavourite("user:" + std::to_string(p) + "-" + std::to_string(i), true).ok && ok;
+            _exit(ok ? 0 : 1);
+        }
+        children.push_back(pid);
+    }
+    for (const pid_t pid : children) {
+        int status = 1;
+        CHECK(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    CHECK(s.scan()->favourites.size() == static_cast<size_t>(kProcesses * kEach));
+
+    const int fd = ::open((s.user / "favourites.lock").c_str(), O_RDWR | O_CREAT, 0600);
+    CHECK(fd >= 0 && flock(fd, LOCK_EX) == 0);
+    const auto r = s.folder().setFavourite("user:late", true);  // gives up instead of waiting for ever, and writes nothing
+    CHECK(!r.ok && r.problem && r.problem->id == ErrorId::RWriteFailed);
+    CHECK(s.scan()->favourites.count("user:late") == 0);
+    ::close(fd);
+    CHECK(s.folder().setFavourite("user:late", true).ok && s.scan()->favourites.count("user:late") == 1);
+}
+#endif
+
+// "Save" over a file with fields this version does not know: the old file goes to the trash first, as with "Rename".
+void unknownFieldsSaveTests() {
+    Sandbox s;
+    auto d = initDocument();
+    d.name = "Newer";
+    CHECK(s.folder().saveAs(d).ok);
+    const fs::path file = s.presets() / "Newer.sqnpatch";
+    std::string newer = read(file);
+    newer.insert(newer.find('{') + 1, "\"sparkle\": 7,");
+    write(file, newer);
+    auto changed = d;
+    changed.slots.back().formula = "gate * 0.25";
+    const std::string key = "user:Newer.sqnpatch";
+
+    s.trash.fails = true;
+    const auto before = s.contents();
+    const auto refused = s.folder().save(changed, key, presetHash(newer), false);
+    CHECK(!refused.ok && refused.error && refused.error->id == ErrorId::RTrashFailed);
+    CHECK(read(file) == newer && s.contents() == before);  // nothing overwritten, no temporary file left
+
+    s.trash.fails = false;
+    const auto saved = s.folder().save(changed, key, presetHash(newer), false);
+    CHECK(saved.ok && saved.fileHash == presetHash(read(file)));
+    CHECK(s.trash.count == 1 && s.contents().count(newer) == 1);
+
+    // A file without unknown fields is replaced as before, nothing goes to the trash.
+    changed.slots.back().formula = "gate * 0.5";
+    CHECK(s.folder().save(changed, key, saved.fileHash, false).ok && s.trash.count == 1);
 }
 
 void folderTests() {
@@ -716,6 +796,11 @@ int main() {
     searchTests();
     SQN_COVERS ("P3-1.9");
     folderTests();
+    suggestionTests();
+    unknownFieldsSaveTests();
+#if !defined(_WIN32)
+    favouriteProcessTests();
+#endif
     SQN_COVERS_END ();
     nameTests();
     SQN_COVERS ("P3-1.9");

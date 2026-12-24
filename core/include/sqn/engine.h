@@ -22,6 +22,7 @@
 #include "exec.h"
 #include "formula.h"
 #include "live.h"
+#include "no_sound.h"
 #include "oversample.h"
 #include "program.h"
 
@@ -434,6 +435,11 @@ public:
     VoiceInfo voiceInfo(int index) const;
     // Live markers of the curve display: written at the end of every process() call (live.h), read by the UI timer. Any thread.
     const LiveSnapshot& live() const { return live_; }
+    // How far the signal got since the last call (no_sound.h): written at the end of every process() call. Any thread, never blocks.
+    SoundReport takeSoundReport() noexcept {
+        return {heardFlags_.exchange(0, std::memory_order_relaxed), heardOsc_.exchange(0, std::memory_order_relaxed),
+                heardBad_.exchange(0, std::memory_order_relaxed), heardSamples_.exchange(0, std::memory_order_relaxed)};
+    }
     float modWheelValue() const { return modCur_; }          // smoothed mod wheel as of the last rendered sample
     bool pedalDown() const { return pedal_; }
     float pitchBendSemitones() const { return bendCur_; }  // smoothed bend as of the last rendered sample
@@ -523,6 +529,8 @@ private:
     void evalTicks(Voice& v, int unit, int numTicks, const int* tickPos);
     const float* runNoteIndex(Voice& v, int n, const int* tickPos, int numTicks);
     void publishLive() noexcept;
+    void publishHeard(int n) noexcept;
+    void markIfAudible(uint32_t flag, const float* x, int n) noexcept;
     void noteEnded(const Voice&, uint64_t tEndSamples) noexcept;
     void renderChunk(float* left, float* right, int n);
     void renderVoice(Voice& v, int n);
@@ -634,6 +642,10 @@ private:
     std::array<Patch*, kVoicePool + 1> old_{};
     int numOld_ = 0;
     PatchExchange* exchange_ = nullptr;
+    // "Kein Ton?" (no_sound.h): gathered in the audio thread during a process() call, then handed over in the atomics.
+    uint32_t callFlags_ = 0, callOsc_ = 0, callBad_ = 0;
+    std::atomic<uint32_t> heardFlags_{0}, heardOsc_{0}, heardBad_{0};
+    std::atomic<uint64_t> heardSamples_{0};
     uint32_t seenWholeSerial_ = 0;
     std::array<Key, 128> keys_{};
     uint64_t keyCounter_ = 0;

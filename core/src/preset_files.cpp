@@ -10,10 +10,17 @@
 #include <cstdio>
 #include <mutex>
 #include <system_error>
+#include <thread>
 
 #if defined(_WIN32)
+#include <fcntl.h>
 #include <io.h>
+#include <share.h>
+#include <sys/stat.h>
 #else
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 #endif
 
@@ -149,6 +156,42 @@ fs::path presetFile(const fs::path& folder, const std::string& name) { return fo
 
 std::mutex favouritesMutex;  // several instances in one process
 
+// Several processes (two hosts, the app beside a host) read and rewrite the favourites one after the other: a lock on an
+// empty file beside them, held by the system, so a process that dies releases it. It is only ever tried, never waited for:
+// after about a second the change is given up (and reported) instead of hanging the message thread.
+class FavouritesLock {
+public:
+    explicit FavouritesLock(const fs::path& file) {
+        for (int i = 0; i < 200; ++i) {
+#if defined(_WIN32)
+            if (_wsopen_s(&fd_, file.c_str(), _O_CREAT | _O_RDWR, _SH_DENYRW, _S_IREAD | _S_IWRITE) == 0) return;
+            fd_ = -1;
+            if (errno != EACCES) return;  // no lock file possible here: go on without
+#else
+            if (fd_ < 0) fd_ = ::open(file.c_str(), O_RDWR | O_CREAT | O_NONBLOCK | O_CLOEXEC, 0600);
+            if (fd_ < 0 || ::flock(fd_, LOCK_EX | LOCK_NB) == 0) return;
+            if (errno != EWOULDBLOCK && errno != EINTR) return;  // a file system without locks: go on without
+#endif
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        busy_ = true;
+    }
+    ~FavouritesLock() {
+#if defined(_WIN32)
+        if (fd_ >= 0) _close(fd_);
+#else
+        if (fd_ >= 0) ::close(fd_);
+#endif
+    }
+    FavouritesLock(const FavouritesLock&) = delete;
+    FavouritesLock& operator=(const FavouritesLock&) = delete;
+    bool busy() const { return busy_; }
+
+private:
+    int fd_ = -1;
+    bool busy_ = false;
+};
+
 }  // namespace
 
 // CON, NUL, COM1 ... are devices on Windows, also with an extension ("con.sqnpatch" cannot be a file there). Superscript
@@ -266,8 +309,11 @@ PresetWrite PresetFolder::saveAs(const Document& d, const std::string& replaceKe
     // Something is in the way of the new file that is not the preset to be replaced.
     const bool unknownFile = present(target) && (holders.empty() || (replaced && !fs::equivalent(folder() / pathFromUtf8(replaced->fileName), target, ec)));
     if (blocked || unknownFile) {
-        PresetWrite r = failed(ErrorId::RNameTaken, {d.name, freePresetName(*list, d.name)});
-        r.suggestion = r.error->args[1];
+        // The offered name must be free on the disk too: a folder of that name, or a file past the reading limit, is not in the list.
+        std::string offered = freePresetName(*list, d.name);
+        for (int n = 2; present(presetFile(folder(), offered)); ++n) offered = freePresetName(*list, numbered(d.name, n));
+        PresetWrite r = failed(ErrorId::RNameTaken, {d.name, offered});
+        r.suggestion = offered;
         if (!factory && holders.size() == 1) r.takenKey = holders.front()->key;
         return r;
     }
@@ -318,7 +364,19 @@ PresetWrite PresetFolder::save(const Document& d, const std::string& key, uint64
     r.fileHash = presetHash(bytes);
     r.document = d;
     r.document.source = nullptr;
-    Replace outcome = present(file) ? replaceIfUnchanged(*temp, file, fileHash) : Replace::Changed;
+    // Fields this version does not know would not be in the new file: then the old one is kept in the trash, as in rename().
+    const auto old = readFileLimited(file);
+    const bool keepOld = old && presetHash(*old) == fileHash && !parsePatch(*old).warnings.empty();
+    Replace outcome = Replace::Changed;
+    if (keepOld) {
+        if (!trash_.moveToTrash(file)) {
+            discard(*temp);
+            return failed(ErrorId::RTrashFailed, {nameOf(file)});
+        }
+        outcome = moveNoReplace(*temp, file) ? Replace::Done : Replace::Failed;
+    } else if (present(file)) {
+        outcome = replaceIfUnchanged(*temp, file, fileHash);
+    }
     if (outcome == Replace::Changed) {
         if (!confirmed) {
             discard(*temp);
@@ -504,6 +562,11 @@ PresetFolder::FavouriteResult PresetFolder::changeFavourites(const std::string& 
     FavouriteResult r;
     std::error_code ec;
     fs::create_directories(dir_, ec);
+    const FavouritesLock processes(dir_ / "favourites.lock");
+    if (processes.busy()) {
+        r.problem = problem(ErrorId::RWriteFailed, {kFavouritesFileName});
+        return r;
+    }
     const fs::path file = dir_ / kFavouritesFileName;
     std::vector<std::string> keys;
     if (present(file)) {

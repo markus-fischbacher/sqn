@@ -12,7 +12,7 @@ Was mit **(entschieden Vx)** oder **(entschieden K1)** markiert ist, hat Maxx am
 | Tags | Feste Liste, die Oberfläche übersetzt sie |
 | Beschreibung | `meta.description` nur Englisch |
 | Werks-Presets | Behalten ihre Baustein-Kopien, nie automatisch aktualisiert |
-| Bank | 30 Presets bis M3, 100 bis zum Release, alle −18 LUFS, eigene Lizenz (welche: vor M3) |
+| Bank | 30 Presets bis M3, 100 bis zum Release, alle −18 LUFS, AGPLv3 wie der Code (Entscheidung Maxx, 24.12.2026) |
 | DAW | Die Preset-Liste ist auch in der DAW-eigenen Auswahl sichtbar |
 | Würfel | Das Herz speichert ein Benutzer-Preset |
 | Sicherheit | Dateien sind nicht vertrauenswürdig, kein Netzwerk |
@@ -166,6 +166,7 @@ Oberster Grundsatz: **SQN verliert nie eine Datei von Dir.**
 | Löschen | Nur eigene, mit Rückfrage, `File::moveToTrash` (auf dem Mac `trashItemAtURL`, `juce_Files_mac.mm:294-306`). Schlägt das fehl, wird **nicht** gelöscht |
 | Export, Import | „Als Datei exportieren“ und „Patch-Datei laden“ bleiben wie heute, mit freier Ortswahl |
 
+- **Unbekannte Felder (Maxx, 24.12.2026):** Hat die Datei Felder, die diese Version nicht kennt (`SQN-F015`), legt „Speichern“ sie erst in den Papierkorb, wie „Umbenennen“. Geht das nicht, wird nichts überschrieben (`SQN-R005`). Ohne unbekannte Felder wird wie bisher ersetzt. **Warum:** Die neue Datei enthält diese Felder nicht.
 - **Atomar schreiben:** in eine versteckte Zwischendatei im Zielordner, Länge prüfen, dann ersetzen. So macht es `savePatchFile` schon (`PluginEditor.cpp:1427-1443`). Bei voller Platte bleibt die alte Datei ganz.
 - Gespeichert wird `serializePatch(document())`, nicht `Session::save()`. **Warum:** Nach einem abgelehnten Zustand liefert `save()` absichtlich die alten, nicht geladenen Bytes (`session.h`, `save()`). Die gehören ins DAW-Projekt, nicht in ein neues Preset.
 - **Name:** 1 bis 64 Zeichen (Patch-Format). Verboten sind `/ \ :`, Steuerzeichen, `_` oder `.` am Anfang und die Gerätenamen von Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, auch mit Endung), auf allen Systemen, damit ein Preset überall eine Datei sein kann (24.12.2026). Geladen wird eine vorhandene Datei mit so einem Namen weiterhin. Dateiname ist Name plus `.sqnpatch`. Ist er für das Dateisystem zu lang, lehnt der Dialog ihn ab.
@@ -330,7 +331,7 @@ Maxx hat alle offenen Fragen am 23.12.2026 entschieden. Wo nichts anderes steht,
 | V11 | Alte Datei beim Überschreiben? | (a) Papierkorb nur beim Überschreiben eines anderen Presets; (b) auch bei jedem Speichern; (c) nie | (a). Schützt vor dem Versehen, ohne den Papierkorb bei jedem Speichern zu füllen |
 | V12 | Doppelte Namen? | (a) beim Speichern verhindern, von außen beide zeigen; (b) erlaubt; (c) nur eigene untereinander eindeutig | (a). `PLAN.md` will eindeutige Namen. Bekommt ein Update ein gleichnamiges Werks-Preset, bleiben beide sichtbar |
 | V13 | Was macht das Herz genau? | (a) sofort speichern mit Auto-Namen und Favorit; (b) Speichern-Dialog öffnen; (c) wie (a), ohne Favorit | (a). Ein Klick beim Würfeln, nichts unterbricht |
-| V14 | Lizenzfeld in abgeleiteten Presets? | (a) übernehmen; (b) leeren; (c) Hinweis mit Wahl | (a). Ein abgeändertes Preset bleibt abgeleitet. Vor M3 mit der Bank-Lizenz rechtlich prüfen |
+| V14 | Lizenzfeld in abgeleiteten Presets? | (a) übernehmen; (b) leeren; (c) Hinweis mit Wahl | (a). Ein abgeändertes Preset bleibt abgeleitet. Die Bank steht unter der AGPLv3 (Entscheidung Maxx, 24.12.2026) |
 | V15 | Gehaltene Noten beim Patch-Wechsel? | (a) ausblenden und neu starten; (b) heutiges Verhalten; (c) mehrere alte Patches ausklingen lassen | **K1**, eine gemeinsame Entscheidung mit W12 der Würfel-Spec: (a) ausblenden und neu starten. Dazu wartet eine neuere Fassung nie auf eine alte Note (Abschnitt 9.1) |
 | V16 | Bleibt Master beim Preset-Wechsel? | (a) ja, sonst alles aus dem Preset; (b) alles aus dem Preset (heute); (c) auch Tonart und A4 bleiben | (a). Deine Abhörlautstärke ist keine Eigenschaft des Klangs, die Presets sind auf −18 LUFS |
 | V17 | Eigene Presets in der DAW-Liste? | (a) nein, nur Werk; (b) Stand beim Erzeugen der Instanz anhängen | (a). Bei (b) verschieben sich Nummern von Instanz zu Instanz |

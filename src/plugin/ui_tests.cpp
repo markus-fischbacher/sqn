@@ -5265,7 +5265,8 @@ float runBlocks (SqnProcessor& proc, int blocks, int skip = 0)
 // ---- Panic: header button in plug-in and app (both layouts), what it silences, Esc in the app only, the SQN-P040 hint.
 void setAmpFormula (SqnProcessor& proc, const char* formula)
 {
-    for (const auto& sl : proc.session().document().slots)
+    const auto slots = proc.session().document().slots;  // a copy: execute() replaces the document
+    for (const auto& sl : slots)
         if (sl.role == sqn::Role::Amp)
             CHECK (proc.execute (sqn::SetFormula { sl.id, formula }).ok);
 }
@@ -5395,7 +5396,8 @@ void appTests()
         std::vector<std::pair<juce::String, int>> items;
         collectItems (menu, items);
         for (auto& it : items)
-            CHECK (it.second < 10 || it.second == 20 || it.second == 100 || it.second == SqnEditor::kMcpMenuId);  // AI access is in the plug-in too
+            CHECK (it.second < 10 || it.second == 15 || it.second == 20 || it.second == 100
+                   || it.second == SqnEditor::kMcpMenuId || it.second == SqnEditor::kNoSoundMenuId);  // AI access, about, no sound: in the plug-in too
         CHECK (ed.macroLearn().macro < 0);
         auto* macro = ed.soundPanel().macro (0);
         std::vector<std::pair<juce::String, int>> mi;
@@ -6039,6 +6041,53 @@ void comboTests()
     ed.removeFromDesktop();
 }
 
+// The plug-in has the same "about" entry as the app: version, source link and licences, in a box inside the editor.
+void pluginAboutTests()
+{
+    ui::setLangEnvIgnoredForTests (true);
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto box = [&ed] () -> juce::AlertWindow* {
+        for (auto* c : ed.getChildren())
+            if (auto* w = dynamic_cast<juce::AlertWindow*> (c))
+                return w;
+        return nullptr;
+    };
+    for (int lang = 1; lang <= 2; ++lang)
+    {
+        ed.applySettingsChoice (lang);
+        const auto menu = ed.buildSettingsMenu();
+        bool hasAbout = false;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            hasAbout = hasAbout || (it.getItem().itemID == 15 && it.getItem().text == ui::tr (ui::Text::app_menu_about));
+        CHECK (hasAbout);
+        const auto t = SqnEditor::aboutText();
+        CHECK (t.contains ("Version ") && t.contains ("https://github.com/markus-fischbacher/sqn") && t.contains ("AGPL-3.0"));
+        CHECK (t.contains ("JUCE") && t.contains ("VST3") && t.contains ("THIRD_PARTY_LICENSES.md"));
+        CHECK (box() == nullptr);
+        ed.applySettingsChoice (15);
+        pumpUntil ([&] { return box() != nullptr; }, 2000);
+        CHECK (box() != nullptr);
+        if (auto* w = box())
+        {
+            CHECK (w->getName() == ui::tr (ui::Text::app_about_title));
+            CHECK (ed.getLocalBounds().contains (w->getBounds()));
+            shot (ed, lang == 1 ? "plugin-about-de" : "plugin-about-en");
+            w->exitModalState (0);
+            pumpUntil ([&] { return box() == nullptr; }, 2000);
+        }
+        CHECK (box() == nullptr);
+    }
+    ed.applySettingsChoice (15);  // left open: closing the plug-in window takes it along
+    pumpUntil ([&] { return box() != nullptr; }, 2000);
+    base.reset();
+    pump (50);
+    CHECK (juce::Component::getNumCurrentlyModalComponents() == 0);
+    ui::UserSettings::set ("language", "de");
+}
+
 // 6.18, 6.19: the about text and the language switch in the standalone app.
 void aboutAndLanguageTests()
 {
@@ -6066,7 +6115,8 @@ void aboutAndLanguageTests()
             CHECK (t.containsIgnoreCase (lang == 1 ? "Formel-Synthesizer" : "formula synthesizer"));
             CHECK (t.contains ("Version ") && t.containsIgnoreCase ("commit "));
             CHECK (! t.contains ("{") && ! t.contains ("}"));
-            // a version number like 0.1.0 and a commit that is a short hash (or "unknown" outside a git checkout)
+            CHECK (t.contains ("Version " JucePlugin_VersionString));  // the one of cmake/SqnVersion.cmake
+            // a version number like 1.2.3 and a commit that is a short hash (or "unknown" outside a git checkout)
             const auto afterVersion = t.fromFirstOccurrenceOf ("Version ", false, false).upToFirstOccurrenceOf (" ", false, false);
             CHECKM (afterVersion.containsOnly ("0123456789.") && afterVersion.contains ("."), "version '%s'", afterVersion.toRawUTF8());
             const auto commit = t.fromFirstOccurrenceOf ("ommit ", false, false).upToFirstOccurrenceOf (")", false, false);
@@ -7206,6 +7256,7 @@ void gapTests (const juce::File&)
     persistenceTests();
     comboTests();
     aboutAndLanguageTests();
+    pluginAboutTests();
     keyFocusTests();
     displayTests();
     canvasGapTests();
@@ -9148,6 +9199,329 @@ void mcpTests (const juce::File& root)
     CHECK (ed.mcpPanel() == nullptr);
 }
 
+// ---- "Kein Ton?" (SPEC-oberflaeche section 13): each cause has its own sentence and goes away when fixed; a playing patch never shows it.
+struct SoundRig
+{
+    SqnProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> base;
+    SqnEditor& ed;
+    explicit SoundRig (bool app = false, juce::AudioDeviceManager* dm = nullptr)
+        : base ((prepare (proc, app, dm), openEditor (proc))), ed (static_cast<SqnEditor&> (*base)) {}
+    static void prepare (SqnProcessor& p, bool app, juce::AudioDeviceManager* dm)
+    {
+        p.setAppMode (app);
+        p.prepareToPlay (48000.0, 480);
+        p.app().deviceManager = dm;
+    }
+    // Slots as (role, formula) pairs; one undo history, like a loaded preset.
+    void load (std::initializer_list<std::pair<sqn::Role, const char*>> slots)
+    {
+        sqn::PatchDef def;
+        for (const auto& s : slots)
+        {
+            sqn::SlotDef d;
+            d.role = s.first;
+            d.formula = s.second;
+            def.slots.push_back (d);
+        }
+        CHECK (proc.session().load (sqn::fromPatchDef (def)).ok);
+        ed.refreshNow();
+    }
+    void formula (int slot, const char* text)
+    {
+        CHECK (proc.execute (sqn::SetFormula { proc.session().document().slots[static_cast<size_t> (slot)].id, text }).ok);
+        ed.refreshNow();
+    }
+    // Renders `seconds` with the editor's 30 Hz step in between; `event` goes into the first block.
+    void run (double seconds, const juce::MidiMessage* event = nullptr)
+    {
+        juce::AudioBuffer<float> buf (2, 480);
+        juce::MidiBuffer midi;
+        if (event != nullptr)
+            midi.addEvent (*event, 0);
+        const int blocks = static_cast<int> (seconds * 100.0 + 0.5);
+        for (int i = 0; i < blocks; ++i)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            midi.clear();
+            if (i % 3 == 2 || i == blocks - 1)
+                ed.soundTick();
+        }
+    }
+    void on (double seconds, int note = 60) { const auto m = juce::MidiMessage::noteOn (1, note, 0.8f); run (seconds, &m); }
+    void off (double seconds, int note = 60) { const auto m = juce::MidiMessage::noteOff (1, note); run (seconds, &m); }
+    bool hinted() const { return ed.statusHelpFile() == (ui::lang() == sqn::Lang::De ? "guide/kein-ton.md" : "guide/no-sound.md"); }
+    juce::String text() const { return ed.statusText(); }
+};
+
+juce::String soundText (ui::Text t, int slot = 0)
+{
+    return ui::tr (t, { { "slot", juce::String (slot) } });
+}
+
+// The whole sentence is visible: the status line neither squeezes nor cuts it.
+void checkSentenceFits (SqnEditor& ed, const juce::String& what)
+{
+    juce::Label* status = nullptr;
+    for (auto* c : ed.getChildren())
+        if (auto* l = dynamic_cast<juce::Label*> (c); l != nullptr && l->getText() == ed.statusText())
+            status = l;
+    CHECKM (status != nullptr, "no status label (%s)", what.toRawUTF8());
+    if (status == nullptr)
+        return;
+    const float need = textWidth (status->getFont(), status->getText());
+    const int have = status->getBorderSize().subtractedFrom (status->getLocalBounds()).getWidth();
+    CHECKM (need <= static_cast<float> (have), "%s: '%s' needs %.0f, has %d", what.toRawUTF8(), status->getText().toRawUTF8(), need, have);
+}
+
+void noSoundTests()
+{
+    SQN_COVERS_END ();
+    std::printf ("ui tests: no sound\n");
+    using ui::Text;
+    using ui::tr;
+    using R = sqn::Role;
+
+    // Nobody plays: nothing, however long. Asking says that no note arrived.
+    {
+        SoundRig r;
+        r.load ({ { R::Osc, "sin(tau * ph)" }, { R::Amp, "0" } });
+        r.run (30.0);
+        CHECK (! r.hinted());
+        r.ed.askNoSound();
+        CHECK (r.text() == tr (Text::nosound_no_notes));
+        CHECK (r.hinted() && r.ed.helpButtonVisible());
+        r.ed.showHelpPage (r.ed.statusHelpFile());
+        CHECK (r.ed.helpPanel() != nullptr);
+        r.ed.closeHelp();
+    }
+
+    // A playing patch never shows it: held, released, long silence, slow attack, percussion, a pattern with long pauses.
+    for (const auto& [amp, gate] : { std::pair<const char*, const char*> { "gate", "1" },
+                                     { "gate * clamp(t / 10, 0, 1)", "1" },
+                                     { "exp(-t * 8)", "1" },
+                                     { "gate", "mod(t, 8) < 0.5" },
+                                     { "gate * clamp(t - 2, 0, 1)", "1" } })
+    {
+        SoundRig r;
+        r.load ({ { R::Osc, "saw(ph)" }, { R::Gate, gate }, { R::Amp, amp } });
+        bool shown = false;
+        const auto watch = [&] (int seconds) { for (int i = 0; i < seconds * 2; ++i) { r.run (0.5); shown = shown || r.hinted(); } };
+        r.on (0.5);
+        watch (30);
+        r.off (0.5);
+        watch (20);
+        r.on (0.2, 64);
+        watch (12);
+        r.off (0.2, 64);
+        watch (10);
+        CHECKM (! shown, "amp %s, gate %s: the hint appeared", amp, gate);
+        r.ed.askNoSound();
+        CHECKM (r.text() != tr (Text::nosound_no_notes), "amp %s", amp);
+    }
+
+    // Amp is zero: not at once, then the sentence with its slot; it beats the warning "does not fall" and goes when fixed.
+    {
+        SoundRig r;
+        r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "0" } });
+        r.on (2.0);
+        CHECK (! r.hinted());
+        r.run (3.0);
+        CHECK (r.hinted() && r.text() == soundText (Text::nosound_amp, 2));
+        r.off (1.0);
+        CHECK (r.hinted());  // it stays after the key is up
+        r.formula (1, "gate");
+        CHECK (! r.hinted());
+        r.on (6.0);
+        CHECK (! r.hinted());
+    }
+
+    // Short taps only: each one is over long before the four seconds, the sentence still comes.
+    {
+        SoundRig r;
+        r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "0 * gate" } });
+        for (int i = 0; i < 4; ++i)
+        {
+            r.on (0.2);
+            r.off (1.0);
+        }
+        CHECK (r.text() == soundText (Text::nosound_amp, 2));
+    }
+
+    // Master all the way down, and almost.
+    for (const double db : { -60.0, -59.0 })
+    {
+        SoundRig r;
+        r.load ({ { R::Osc, "0.02 * saw(ph)" }, { R::Amp, "gate" } });
+        CHECK (r.proc.execute (sqn::SetSetting { sqn::Setting::MasterGainDb, db }).ok);
+        r.run (0.2);  // the master glides there
+        r.on (5.0);
+        CHECKM (r.text() == tr (Text::nosound_master), "%.0f dB: %s", db, r.text().toRawUTF8());
+        r.off (0.2);
+        CHECK (r.proc.execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -6.0 }).ok);
+        r.ed.refreshNow();
+        r.ed.soundTick();
+        CHECK (! r.hinted());
+        r.on (5.0);
+        CHECK (! r.hinted());
+    }
+
+    // Oscillator silent, and switched off.
+    {
+        SoundRig r;
+        r.load ({ { R::Osc, "0" }, { R::Amp, "gate" } });
+        r.on (5.0);
+        CHECK (r.text() == soundText (Text::nosound_osc_silent, 1));
+        r.off (0.2);
+        r.formula (0, "saw(ph)");
+        CHECK (! r.hinted());
+        const auto id = r.proc.session().document().slots[0].id;
+        CHECK (r.proc.execute (sqn::SetSlotOption { id, sqn::SlotOption::Bypass, 1 }).ok);
+        r.run (0.2);
+        r.on (5.0);
+        CHECK (r.text() == soundText (Text::nosound_osc_off, 1));
+        r.off (0.2);
+        CHECK (r.proc.execute (sqn::SetSlotOption { id, sqn::SlotOption::Bypass, 0 }).ok);
+        r.run (0.2);
+        CHECK (! r.hinted());
+        r.on (5.0);
+        CHECK (! r.hinted());
+    }
+
+    // Shaper, filter, gate, and a slot that computes no number.
+    {
+        struct Case { std::initializer_list<std::pair<R, const char*>> slots; Text text; int slot, fix; const char* fixed; int note; };
+        const Case cases[] = {
+            { { { R::Osc, "saw(ph)" }, { R::Shaper, "0 * x" }, { R::Amp, "gate" } }, Text::nosound_shaper, 2, 1, "x", 60 },
+            { { { R::Osc, "sin(tau * ph)" }, { R::Filter, "120" }, { R::Amp, "gate" } }, Text::nosound_filter, 2, 1, "-24", 36 },  // high-pass
+            { { { R::Osc, "saw(ph)" }, { R::Gate, "0" }, { R::Amp, "gate" } }, Text::nosound_gate, 2, 1, "1", 60 },
+            { { { R::Osc, "saw(ph)" }, { R::Amp, "pow(10, 30 * vel) * pow(10, 30 * vel)" } }, Text::nosound_bad_number, 2, 1, "gate", 60 },
+            { { { R::Osc, "pow(10, 30 * vel) * pow(10, 30 * vel)" }, { R::Amp, "gate" } }, Text::nosound_bad_number, 1, 0, "saw(ph)", 60 },
+        };
+        for (const auto& c : cases)
+        {
+            SoundRig r;
+            r.load (c.slots);
+            if (c.text == Text::nosound_filter)
+                CHECK (r.proc.execute (sqn::SetSetting { sqn::Setting::FilterType, 1.0 }).ok);
+            r.on (5.0, c.note);
+            CHECKM (r.text() == soundText (c.text, c.slot), "expected '%s', got '%s'", soundText (c.text, c.slot).toRawUTF8(), r.text().toRawUTF8());
+            r.off (0.2, c.note);
+            r.formula (c.fix, c.fixed);
+            CHECK (! r.hinted());
+            r.on (5.0, c.note);
+            CHECKM (! r.hinted(), "still '%s'", r.text().toRawUTF8());
+        }
+    }
+
+    // An error wins, also over a question.
+    {
+        SoundRig r;
+        r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "0" } });
+        r.on (5.0);
+        CHECK (r.hinted());
+        r.formula (1, "gate *");
+        pump (1600);  // slot errors are shown a moment after typing
+        r.on (5.0);
+        r.ed.refreshNow();
+        CHECK (! r.hinted() && r.text() == tr (Text::status_errors_in_slots, { { "count", "1" } }));
+        r.ed.askNoSound();
+        CHECK (! r.hinted());
+    }
+
+    // The meter and the gear menu ask; the answer while there is sound is not a warning.
+    {
+        SoundRig r;
+        r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "gate" } });
+        r.on (1.0);
+        auto& meter = r.ed.meterForTest();
+        meter.mouseDown (makeMouseEvent (meter, { 2.0f, 2.0f }));
+        CHECK (r.text() == tr (Text::nosound_sounding) && r.hinted());
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (r.ed.buildSettingsMenu(), items);
+        CHECK (std::any_of (items.begin(), items.end(), [] (const auto& e) { return e.second == SqnEditor::kNoSoundMenuId; }));
+        r.off (0.2);
+        CHECK (r.proc.execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -60.0 }).ok);
+        r.ed.soundTick();
+        CHECK (! r.hinted());  // a change takes the old answer away
+        r.ed.applySettingsChoice (SqnEditor::kNoSoundMenuId);
+        CHECK (r.text() == tr (Text::nosound_master));
+    }
+
+    // The app: no audio output, and the MIDI lamp.
+    {
+        juce::AudioDeviceManager dm;  // never initialised: no device
+        SoundRig r (true, &dm);
+        r.ed.askNoSound();
+        CHECK (r.text() == tr (Text::nosound_no_device));
+        r.proc.app().deviceManager = nullptr;  // "fixed"
+        r.ed.askNoSound();
+        CHECK (r.text() == tr (Text::nosound_no_notes));
+        auto& lamp = r.ed.appBar()->midiLamp();
+        r.ed.applySettingsChoice (1);  // any language change drops the answer
+        lamp.mouseDown (makeMouseEvent (lamp, { 2.0f, 2.0f }));
+        CHECK (r.text() == tr (Text::nosound_no_notes));
+    }
+    ui::setLangChoice (ui::LangChoice::System);
+
+    // Every sentence is whole, in both views, plug-in and app, at both sizes.
+    for (const bool app : { false, true })
+        for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+            for (const auto size : { std::pair<int, int> (960, 600), std::pair<int, int> (800, 500) })
+            {
+              for (const bool ai : { false, true })  // with the sign of the AI access in the same line
+              {
+                ui::McpFakeHost host;  // outlives the editor
+                SoundRig r (app);
+                const juce::String what = juce::String (app ? "app" : "plug-in") + (view == SqnEditor::View::Simple ? " simple " : " expert ") + juce::String (size.first)
+                                        + (ai ? " ai" : "");
+                if (ai)
+                {
+                    host.running();
+                    r.ed.setMcpHostForTest (host);
+                    r.ed.updateMcpBadge();
+                    CHECK (r.ed.mcpBadgeButton().isVisible());
+                }
+                r.ed.setView (view);
+                r.ed.setSize (size.first, size.second);
+                r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "0" } });
+                r.ed.askNoSound();
+                checkSentenceFits (r.ed, what + " no notes");
+                r.on (5.0);
+                r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "0" } });
+                r.on (5.0);
+                CHECKM (r.text() == soundText (Text::nosound_amp, 2), "%s: %s", what.toRawUTF8(), r.text().toRawUTF8());
+                checkSentenceFits (r.ed, what + " amp");
+                juce::StringArray problems;
+                checkLayout (r.ed, problems, what);
+                CHECKM (problems.isEmpty(), "%s: %s", what.toRawUTF8(), problems.joinIntoString ("; ").toRawUTF8());
+                shotAt (r.ed, ("no-sound-" + what.replaceCharacter (' ', '-')).toStdString(), 1.0f);
+                if (view == SqnEditor::View::Simple)
+                {
+                    CHECK (r.ed.showExpertButtonForTest().isVisible());
+                    r.ed.showProblemInExpert();
+                    CHECK (r.ed.view() == SqnEditor::View::Expert && r.hinted());
+                }
+                // every sentence, in the narrowest place it can stand
+                r.ed.setView (view);
+                for (const auto t : { Text::nosound_no_device, Text::nosound_no_notes, Text::nosound_sounding, Text::nosound_play_again, Text::nosound_master,
+                                      Text::nosound_osc_off, Text::nosound_osc_silent, Text::nosound_shaper, Text::nosound_filter, Text::nosound_gate,
+                                      Text::nosound_amp, Text::nosound_bad_number, Text::nosound_unknown })
+                {
+                    for (auto* c : r.ed.getChildren())
+                        if (auto* l = dynamic_cast<juce::Label*> (c); l != nullptr && l->getText() == r.ed.statusText())
+                        {
+                            l->setText (soundText (t, 8), juce::dontSendNotification);
+                            break;
+                        }
+                    checkSentenceFits (r.ed, what + " sentence " + juce::String (static_cast<int> (t)));
+                }
+                r.ed.setView (SqnEditor::View::Expert);
+              }
+            }
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -9204,6 +9578,14 @@ int main (int argc, char** argv)
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }
+    if (std::getenv ("SQN_UI_ONLY_SOUND") != nullptr)  // developer shortcut: just "Kein Ton?"
+    {
+        ui::UserSettings::set ("theme", "neon-cyber");
+        shotDir = shotBase;
+        noSoundTests();
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
     if (std::getenv ("SQN_UI_ONLY_LIB") != nullptr)  // developer shortcut: just the library
     {
         ui::UserSettings::set ("theme", "neon-cyber");
@@ -9240,6 +9622,7 @@ int main (int argc, char** argv)
     languageTests();
     appTests();
     panicTests();
+    noSoundTests();
     gapTests (root);
     viewTests();
     liveDisplaysWakeUpTests();

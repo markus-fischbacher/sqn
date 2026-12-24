@@ -2,6 +2,8 @@
 
 This page explains in plain words what happens inside Sine Qua Non (formula synthesizer), from a key press to the sound from your speakers. You need no synthesizer knowledge and no DAW. A little maths helps, nothing more. Reading time: about 10 minutes.
 
+**Protect your ears:** a synthesizer can suddenly get very loud, so start at a low volume, especially with headphones.
+
 The short version:
 
 ```

@@ -1,6 +1,7 @@
 // Preset management inside the plug-in (processor, editor paths and the file thread), without a host and without a window:
 // the DAW program list, the master volume on a change (V16), nothing read while constructing, and the background service.
 // SQN_USER_DIR must point to a folder of its own (ctest sets it); the trash is a folder inside it, never the real one.
+#include "BlockFolder.h"
 #include "LibraryPanel.h"
 #include "PluginEditor.h"
 #include "PresetBrowser.h"
@@ -10,6 +11,11 @@
 
 #include <cstdio>
 #include <fstream>
+#if ! JUCE_WINDOWS
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -560,6 +566,266 @@ void browserTests()
     ed.themeManager().select ("neon-cyber");
 }
 
+// A question of the browser can stay open while another sound comes in (the DAW's program list, a project state). The answer
+// is about the sound that was asked about: the other one is never written, renamed or made the origin.
+void staleQuestionTests()
+{
+    std::printf ("preset browser: the sound changes under a question\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto& p = rig.proc;
+    auto& b = rig.open();
+    auto saveAsName = [&] (const char* name)
+    {
+        press (b.footerButton ("saveAs"));
+        b.sheet().nameField().setText (name, false);
+        press (b.sheet().answerButton (0));
+        rig.settle();
+    };
+    saveAsName ("Mine");
+    saveAsName ("Other");
+
+    // "Overwrite Mine?" about the sound "Other"; then the DAW picks program 1 (Kick); then either answer that saves.
+    for (const int answer : { 0, 1 })
+    {
+        CHECK (rig.load ("Other"));
+        saveAsName ("Mine");
+        CHECK (b.sheet().isVisible() && b.sheet().answerCount() == 3);
+        p.setCurrentProgram (1);
+        pump();
+        const auto heard = stateOf (p);
+        press (b.sheet().answerButton (answer));
+        rig.settle();
+        CHECK (nameOf (p) == "Kick" && p.presets().key() == "factory:kick" && stateOf (p) == heard);
+    }
+
+    // "Changed outside, save anyway?": the answer is not about the sound that came in meanwhile.
+    CHECK (rig.load ("Other"));
+    p.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.3f });
+    rig.file ("Other").replaceWithText (juce::String::fromUTF8 (patchText ("Other", "0").c_str()), false, false, "\n");
+    press (b.footerButton ("save"));
+    rig.settle();
+    CHECK (b.sheet().isVisible() && b.sheet().questionText().contains ("SQN-R006"));
+    CHECK (rig.load ("Second") || rig.load ("Mine"));
+    p.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.7f });
+    const auto mine = rig.file ("Mine").loadFileAsString();
+    press (b.sheet().answerButton (0));
+    rig.settle();
+    CHECK (rig.file ("Mine").loadFileAsString() == mine && p.presets().modified());
+}
+
+// "Save as" is open while another sound comes in: name, texts and sound of the file all belong to one of them, the one the form
+// was opened for.
+void openFormTests()
+{
+    std::printf ("preset browser: the sound changes under the form\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto& p = rig.proc;
+    auto d = sqn::initDocument();
+    d.name = "Alpha";
+    d.meta.author = "Ann";
+    d.meta.description = "about alpha";
+    d.slots.back().formula = "gate * 0.25";
+    p.presets().loadSound (d);
+    auto& b = rig.open();
+    press (b.footerButton ("saveAs"));
+    CHECK (p.presets().load (*sqn::programPreset (1)).ok);
+    pump();
+    const auto heard = stateOf (p);
+    press (b.sheet().answerButton (0));
+    rig.settle();
+    const auto saved = sqn::parsePatch (rig.file ("Alpha").loadFileAsString().toStdString());
+    CHECK (saved.ok && saved.doc.name == "Alpha" && saved.doc.meta.author == "Ann" && saved.doc.meta.description == "about alpha");
+    CHECK (saved.ok && saved.doc.slots.back().formula == "gate * 0.25");
+    CHECK (stateOf (p) == heard && p.presets().key() == "factory:kick");
+}
+
+juce::Label* renamableLabel (juce::Component& c)
+{
+    if (auto* l = dynamic_cast<juce::Label*> (&c); l != nullptr && l->isEditableOnDoubleClick() && l->isShowing())
+        return l;
+    for (auto* k : c.getChildren())
+        if (auto* l = renamableLabel (*k))
+            return l;
+    return nullptr;
+}
+
+// Text that was typed but not yet taken over belongs to the sound it was typed into: a preset, a throw, a program or a project
+// state that lands meanwhile never gets it.
+void typedTextTests()
+{
+    std::printf ("typed text and a sound that comes in\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto& p = rig.proc;
+    auto& ed = *rig.ed;
+    ed.addToDesktop (0);  // the keyboard focus needs a window
+    ed.setVisible (true);
+    ed.setView (SqnEditor::View::Expert);
+    ed.refreshNow();
+    const auto project = sqn::serializePatch (sqn::programPreset (2)->doc);
+    for (int way = 0; way < 3; ++way)
+    {
+        p.presets().initialise();
+        ed.refreshNow();
+        auto& field = ed.slotList().row (0)->formulaField();
+        field.setText ("", false);
+        for (const char c : std::string ("0.125"))
+            field.keyPressed (juce::KeyPress (c, juce::ModifierKeys(), static_cast<juce::juce_wchar> (c)));
+        if (way == 0)
+            CHECK (p.presets().load (*sqn::programPreset (1)).ok);
+        else if (way == 1)
+            CHECK (p.presets().loadSound (sqn::builtinTemplates().front().doc).ok);  // what a throw calls
+        else
+            p.setStateInformation (project.data(), static_cast<int> (project.size()));
+        const auto heard = stateOf (p);
+        pump (ui::SlotRow::kCommitPauseMs + 200);
+        ed.slotList().flush();  // as the focus lost or the window closing would
+        CHECK (stateOf (p) == heard);
+        CHECK (ed.slotList().row (0)->formulaField().getText().toStdString() == p.session().document().slots[0].formula);
+    }
+
+    // The slot's name field and a knob's or macro's name, both open while the sound changes.
+    p.presets().initialise();
+    ed.refreshNow();
+    juce::TextEditor* name = nullptr;
+    for (auto* c : ed.slotList().row (0)->getChildren())
+        if (auto* e = dynamic_cast<juce::TextEditor*> (c); e != nullptr && e != &ed.slotList().row (0)->formulaField() && name == nullptr)
+            name = e;
+    CHECK (name != nullptr);
+    if (name == nullptr)
+        return;
+    // The other sound has the same slots, so the rows (and the open fields) stay.
+    const auto sameRows = [&p]
+    {
+        auto d = p.session().document();
+        d.slots[0].formula = "0.125";
+        return d;
+    };
+    juce::Component::SafePointer<juce::TextEditor> kept (name);
+    name->grabKeyboardFocus();
+    name->setText ("typed", false);
+    CHECK (p.presets().loadSound (sameRows()).ok);
+    auto heard = stateOf (p);
+    name->onReturnKey();  // before the window has caught up
+    CHECK (stateOf (p) == heard);
+    ed.refreshNow();
+    CHECK (kept != nullptr && kept->getText().toStdString() == p.session().document().slots[0].name);
+    if (kept != nullptr)
+        kept->onReturnKey();
+    CHECK (stateOf (p) == heard);
+
+    p.presets().initialise();
+    ed.refreshNow();
+    auto* label = renamableLabel (ed);
+    CHECK (label != nullptr);
+    if (label == nullptr)
+        return;
+    label->showEditor();
+    label->getCurrentTextEditor()->setText ("typed", false);
+    CHECK (p.presets().loadSound (sameRows()).ok);
+    heard = stateOf (p);
+    ed.refreshNow();
+    if (auto* still = renamableLabel (ed))
+        still->hideEditor (false);  // the focus goes elsewhere
+    CHECK (stateOf (p) == heard);
+}
+
+#if ! JUCE_WINDOWS
+// A pipe (or any other special file) in the Blocks folder is refused like any unreadable file; it is never waited for.
+void blockPipeTests()
+{
+    std::printf ("a pipe in the Blocks folder\n");
+    ui::UserSettings::folder().deleteRecursively();
+    const auto dir = ui::blocksFolder();
+    CHECK (dir.createDirectory().wasOk());
+    const auto pipe = dir.getChildFile ("pipe.sqnblock").getFullPathName();
+    CHECK (::mkfifo (pipe.toRawUTF8(), 0600) == 0);
+    std::atomic<bool> done { false };
+    size_t notes = 0;
+    std::thread reader ([&] { notes = ui::loadBlockLibrary (false)->diagnostics().size(); done = true; });
+    for (int i = 0; i < 300 && ! done; ++i)
+        juce::Thread::sleep (10);
+    CHECK (done);
+    while (! done)  // let the reader go: an end of file
+    {
+        if (const int fd = ::open (pipe.toRawUTF8(), O_WRONLY | O_NONBLOCK); fd >= 0)
+            ::close (fd);
+        juce::Thread::sleep (10);
+    }
+    reader.join();
+    CHECK (notes <= 1);
+    ui::UserSettings::folder().deleteRecursively();
+}
+#endif
+
+// A preset made by the dice sets the panel's type and strength on every way of loading it, as a project does; one without the
+// record leaves the panel as it is.
+void dicePanelFollowsPresetTests()
+{
+    std::printf ("dice panel: type and strength of a loaded preset\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto& p = rig.proc;
+    auto& dice = p.dice();
+    const auto folder = rig.folder;
+    CHECK (folder.createDirectory().wasOk());
+    const auto diced = [] (const char* name, sqn::DiceType type, int strengthNew, int strengthMutate)
+    {
+        auto d = sqn::initDocument();
+        d.name = name;
+        d.dice.present = true;
+        d.dice.version = 1;
+        d.dice.type = type;
+        d.dice.seed = 1234;
+        d.dice.strengthNew = strengthNew;
+        d.dice.strengthMutate = strengthMutate;
+        d.locks.slots = { d.slots.back().id };
+        return juce::String (juce::CharPointer_UTF8 (sqn::serializePatch (d).c_str()));
+    };
+    CHECK (folder.getChildFile ("Diced A.sqnpatch").replaceWithText (diced ("Diced A", sqn::DiceType::Pad, 80, 70), false, false, "\n"));
+    CHECK (folder.getChildFile ("Diced B.sqnpatch").replaceWithText (diced ("Diced B", sqn::DiceType::Arp, 20, 10), false, false, "\n"));
+    const auto set = [&dice]
+    {
+        dice.setType (sqn::DiceType::Bass);
+        dice.setStrength (sqn::DiceMode::New, 55);
+        dice.setStrength (sqn::DiceMode::Mutate, 45);
+    };
+    const auto is = [&dice] (sqn::DiceType type, int strengthNew, int strengthMutate)
+    {
+        return dice.type() == type && dice.strength (sqn::DiceMode::New) == strengthNew && dice.strength (sqn::DiceMode::Mutate) == strengthMutate;
+    };
+
+    set();
+    rig.open();
+    rig.load ("Diced A");
+    CHECK (is (sqn::DiceType::Pad, 80, 70));
+    CHECK (p.session().document().locks.slots.size() == 1);  // the preset's own locks, as with a project
+
+    set();
+    rig.load ("Kick");  // no record
+    CHECK (is (sqn::DiceType::Bass, 55, 45));
+
+    rig.load ("Diced A");
+    set();
+    rig.ed->stepPreset (1);  // the arrows
+    CHECK (nameOf (p) == "Diced B");
+    CHECK (is (sqn::DiceType::Arp, 20, 10));
+
+    set();
+    p.setCurrentProgram (1);  // the DAW's list: factory sounds, no record
+    CHECK (is (sqn::DiceType::Bass, 55, 45));
+
+    const auto outside = ui::UserSettings::folder().getChildFile ("Dropped.sqnpatch");
+    CHECK (outside.replaceWithText (diced ("Dropped", sqn::DiceType::Kick, 90, 5), false, false, "\n"));
+    set();
+    rig.ed->importPresets ({ outside.getFullPathName() });  // drag and drop
+    pumpUntil ([&] { return nameOf (p) == "Dropped"; });
+    CHECK (nameOf (p) == "Dropped");
+    CHECK (is (sqn::DiceType::Kick, 90, 5));
+}
+
 void serviceTests()
 {
     std::printf ("background service\n");
@@ -723,6 +989,13 @@ int main (int argc, char** argv)
     libraryTests();
     serviceTests();
     browserTests();
+    staleQuestionTests();
+    openFormTests();
+    typedTextTests();
+    dicePanelFollowsPresetTests();
+#if ! JUCE_WINDOWS
+    blockPipeTests();
+#endif
     std::printf ("\npreset plug-in tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -16,6 +16,7 @@
 #include "sqn/cost.h"
 #include "sqn/engine.h"
 #include "sqn/formula.h"
+#include "sqn/mcp/endpoint.h"
 #include "sqn/patch_file.h"
 #include "sqn/preset_files.h"
 #include "sqn/session.h"
@@ -179,6 +180,54 @@ std::vector<Diagnostic> runCommandGen(const std::string& key) {
         return lib.makeInsertCommand(d, amp, "heartbeat", Lang::En).errors;
     }
     std::printf("unknown command example '%s'\n", key.c_str());
+    return {};
+}
+
+// Examples of the MCP server: a refused request (the log line names the ID) or a tool call that fails with it.
+std::vector<Diagnostic> runMcpGen(const std::string& key) {
+    using namespace sqn::mcp;
+    Hub hub(std::chrono::milliseconds(1));  // nobody serves the message thread: the busy case
+    ToolRegistry tools;
+    addBasicTools(tools);
+    Endpoint endpoint(hub, tools, {});
+    const std::string token(64, 'a');
+    HttpRequest req;
+    req.method = "POST";
+    req.target = "/mcp";
+    req.headers = {{"host", "127.0.0.1:47800"}, {"content-type", "application/json"}, {"authorization", "Bearer " + token}};
+    req.hasContentLength = true;
+    std::string code;
+    if (key == "mcp_unknown_instance" || key == "mcp_plugin_busy") {
+        ToolContext ctx{hub, [] { return false; }};
+        if (key == "mcp_plugin_busy") {
+            struct Host : InstanceHost {
+                Session s;
+                Session& session() override { return s; }
+                std::string displayName() override { return ""; }
+            } host;
+            code = ToolResult::callFailed(hub.onInstance(hub.add(host), [](InstanceHost&) {})).errorId;
+        } else {
+            code = ToolResult::callFailed(hub.onInstance("no-such-id", [](InstanceHost&) {})).errorId;
+        }
+    } else {
+        LogEntry log;
+        if (key == "mcp_token") req.headers.pop_back();
+        else if (key == "mcp_origin") req.headers.emplace_back("origin", "http://example.com");
+        else if (key == "mcp_too_large") {
+            const std::string big = "POST /mcp HTTP/1.1\r\nContent-Length: 3145728\r\n\r\n";
+            if (parseHead(big, req).status != 413) return {};
+            return {makeDiagnostic(ErrorId::McpTooLarge, 0, 1)};
+        } else if (key == "mcp_too_many") {
+            for (int i = 0; i < 20; ++i) (void)endpoint.checkHead(req, 47800, token, log);
+        } else {
+            std::printf("unknown mcp example '%s'\n", key.c_str());
+            return {};
+        }
+        (void)endpoint.checkHead(req, 47800, token, log);
+        code = log.error;
+    }
+    for (const ErrorInfo& e : kErrorCatalog)
+        if (code == e.code) return {makeDiagnostic(e.id, 0, 1)};
     return {};
 }
 
@@ -461,6 +510,7 @@ std::vector<Diagnostic> runGen(const std::string& key) {
         for (auto& e : compilePatch(block(Role::Amp, "buzz(1, 0.1)", 2000)).warnings) d.push_back(e.diag);
         return d;
     }
+    if (key.rfind("mcp_", 0) == 0) return runMcpGen(key);
     std::printf("unknown example generator '%s'\n", key.c_str());
     return {};
 }
@@ -474,7 +524,7 @@ int main() {
     for (const ErrorInfo& info : kErrorCatalog) {
         const std::string code = info.code;
         CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0 || code.rfind("SQN-T", 0) == 0 || code.rfind("SQN-B", 0) == 0 ||
-               code.rfind("SQN-R", 0) == 0 || code.rfind("SQN-D", 0) == 0) && code.size() == 8);
+               code.rfind("SQN-R", 0) == 0 || code.rfind("SQN-D", 0) == 0 || code.rfind("SQN-M", 0) == 0) && code.size() == 8);
         CHECK(codes.insert(code).second);  // no duplicate IDs
         CHECK(names.insert(info.name).second);
         CHECK(&errorInfo(info.id) == &info);

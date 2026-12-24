@@ -23,6 +23,7 @@ HEADER = os.path.join(ROOT, "core", "include", "sqn", "error_catalog.h")
 HELP = os.path.join(ROOT, "docs", "help")
 LANGS = ("de", "en")
 SRCS.append(os.path.join(ROOT, "core", "errors", "errors_dice.json"))  # SQN-D
+SRCS.append(os.path.join(ROOT, "core", "errors", "errors_mcp.json"))  # SQN-M
 GEN_NOTE = "GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand."
 
 

@@ -125,6 +125,13 @@ enum class ErrorId : uint16_t {
     DiceNothingToMutate = 5003,  // SQN-D003
     DiceBadSeed = 5004,  // SQN-D004
     DiceOtherVersion = 5005,  // SQN-D005
+    McpToken = 7001,  // SQN-M001
+    McpOriginOrHost = 7002,  // SQN-M002
+    McpTooLarge = 7003,  // SQN-M003
+    McpTooMany = 7004,  // SQN-M004
+    McpUnknownInstance = 7005,  // SQN-M005
+    McpStaleRevision = 7006,  // SQN-M006
+    McpPluginBusy = 7007,  // SQN-M007
 };
 
 struct ErrorInfo {
@@ -745,6 +752,41 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Der Seed stammt von Würfel-Version {version}",
      "The seed comes from dice version {version}",
      nullptr, "dice_other_version", 0, nullptr, "9", false},
+    {ErrorId::McpToken, "SQN-M001", "mcp_token", "",
+     "Zugangs-Token fehlt oder ist falsch", "Access token missing or wrong",
+     "Das Zugangs-Token fehlt oder ist falsch.",
+     "The access token is missing or wrong.",
+     nullptr, "mcp_token", 0, nullptr, "", false},
+    {ErrorId::McpOriginOrHost, "SQN-M002", "mcp_origin_or_host", "",
+     "Anfrage von unerwarteter Herkunft abgelehnt", "Request with unexpected origin refused",
+     "Die Anfrage nennt eine Herkunft (Origin) oder eine Adresse (Host), die der MCP-Server nicht annimmt.",
+     "The request names an Origin or Host that the MCP server does not accept.",
+     nullptr, "mcp_origin", 0, nullptr, "", false},
+    {ErrorId::McpTooLarge, "SQN-M003", "mcp_too_large", "",
+     "Anfrage zu groß", "Request too large",
+     "Die Anfrage ist größer, als der MCP-Server annimmt.",
+     "The request is larger than the MCP server accepts.",
+     nullptr, "mcp_too_large", 0, nullptr, "", false},
+    {ErrorId::McpTooMany, "SQN-M004", "mcp_too_many", "",
+     "Zu viele Anfragen", "Too many requests",
+     "Es kommen mehr Anfragen, als der MCP-Server annimmt.",
+     "More requests arrive than the MCP server accepts.",
+     nullptr, "mcp_too_many", 0, nullptr, "", false},
+    {ErrorId::McpUnknownInstance, "SQN-M005", "mcp_unknown_instance", "",
+     "Instanz unbekannt oder geschlossen", "Instance unknown or closed",
+     "Diese Instanz gibt es nicht (mehr).",
+     "This instance does not exist (any more).",
+     nullptr, "mcp_unknown_instance", 0, nullptr, "", false},
+    {ErrorId::McpStaleRevision, "SQN-M006", "mcp_stale_revision", "",
+     "Revision veraltet", "Revision out of date",
+     "Der Patch wurde inzwischen geändert.",
+     "The patch has been changed in the meantime.",
+     nullptr, nullptr, 0, nullptr, "", true},
+    {ErrorId::McpPluginBusy, "SQN-M007", "mcp_plugin_busy", "",
+     "Plugin antwortet nicht", "Plug-in does not answer",
+     "Das Plugin hat die Anfrage nicht rechtzeitig angenommen.",
+     "The plug-in did not take the request in time.",
+     nullptr, "mcp_plugin_busy", 0, nullptr, "", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

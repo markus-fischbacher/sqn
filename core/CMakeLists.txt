@@ -170,6 +170,25 @@ target_include_directories(sqn_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generate
 target_link_libraries(sqn_core PUBLIC sqn_flags)
 target_link_libraries(sqn_core PRIVATE $<BUILD_INTERFACE:sqn_warnings>)
 
+# The MCP server (docs/SPEC-mcp-v0.1.md): HTTP, JSON-RPC, token and sockets, without JUCE. A library of its own, so
+# nothing that only renders sound links a socket.
+find_package(Threads REQUIRED)
+add_library(sqn_mcp STATIC
+    src/mcp/http.cpp
+    src/mcp/text.cpp
+    src/mcp/token.cpp
+    src/mcp/hub.cpp
+    src/mcp/tools.cpp
+    src/mcp/endpoint.cpp
+    src/mcp/server.cpp
+)
+add_library(sqn::mcp ALIAS sqn_mcp)
+target_link_libraries(sqn_mcp PUBLIC sqn_core Threads::Threads)
+target_link_libraries(sqn_mcp PRIVATE $<BUILD_INTERFACE:sqn_warnings>)
+if(WIN32)
+    target_link_libraries(sqn_mcp PRIVATE ws2_32 bcrypt)
+endif()
+
 add_executable(sqn_bench bench/bench_main.cpp)
 target_link_libraries(sqn_bench PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_bench PRIVATE bench)
@@ -366,7 +385,7 @@ add_test(NAME sqn_ui_logic_tests COMMAND sqn_ui_logic_tests)
 
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)
-target_link_libraries(sqn_error_catalog_tests PRIVATE sqn_core sqn_warnings)
+target_link_libraries(sqn_error_catalog_tests PRIVATE sqn_mcp sqn_warnings)
 target_compile_definitions(sqn_error_catalog_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_error_catalog_tests COMMAND sqn_error_catalog_tests)
 
@@ -426,6 +445,12 @@ add_executable(sqn_fuzz_replay fuzz/fuzz_libfuzzer.cpp fuzz/fuzz_replay.cpp)
 target_link_libraries(sqn_fuzz_replay PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_fuzz_corpus COMMAND sqn_fuzz_replay ${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus)
 
+# The HTTP and JSON-RPC parsers of the MCP server: seeded run (and the libFuzzer target below).
+add_executable(sqn_mcp_fuzz_run fuzz/fuzz_mcp.cpp)
+target_link_libraries(sqn_mcp_fuzz_run PRIVATE sqn_mcp sqn_warnings)
+target_compile_definitions(sqn_mcp_fuzz_run PRIVATE SQN_FUZZ_MAIN)
+add_test(NAME sqn_mcp_fuzz_run COMMAND sqn_mcp_fuzz_run)
+
 # libFuzzer harness: only where the compiler supports -fsanitize=fuzzer (Linux clang, Homebrew LLVM; not AppleClang).
 # Use together with -DSQN_SANITIZE=ON. Run: build/sqn_fuzz_libfuzzer fuzz/corpus -max_total_time=60
 option(SQN_FUZZ_LIBFUZZER "Build the libFuzzer harness" OFF)
@@ -439,10 +464,22 @@ if(SQN_FUZZ_LIBFUZZER)
         target_link_libraries(sqn_fuzz_libfuzzer PRIVATE sqn_core sqn_warnings)
         target_compile_options(sqn_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer-no-link)
         target_link_options(sqn_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer)
+        add_executable(sqn_mcp_fuzz_libfuzzer fuzz/fuzz_mcp.cpp)
+        target_link_libraries(sqn_mcp_fuzz_libfuzzer PRIVATE sqn_mcp sqn_warnings)
+        target_compile_options(sqn_mcp_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer-no-link)
+        target_link_options(sqn_mcp_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer)
     else()
         message(WARNING "SQN_FUZZ_LIBFUZZER: this compiler has no -fsanitize=fuzzer (AppleClang?), harness not built. See core/fuzz/README.md")
     endif()
 endif()
+
+# The MCP server without a DAW: protocol, the negative tests of SPEC-mcp section 9, real sockets on 127.0.0.1 (free ports).
+add_executable(sqn_mcp_tests tests/mcp_tests.cpp)
+target_link_libraries(sqn_mcp_tests PRIVATE sqn_mcp sqn_warnings)
+target_compile_definitions(sqn_mcp_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_mcp_tests COMMAND sqn_mcp_tests ${CMAKE_CURRENT_BINARY_DIR}/mcp-tests-user)
+# The audio thread under request load (checks something only with -DSQN_RTSAN=ON; the CI job selects tests by this name).
+add_test(NAME sqn_mcp_rtsan COMMAND sqn_mcp_tests ${CMAKE_CURRENT_BINARY_DIR}/mcp-rtsan-user --audio)
 
 # Markdown reader of the help pages (JUCE-free): every feature, malformed input, all shipped pages without fallback warnings.
 add_executable(sqn_markdown_tests tests/markdown_test.cpp)

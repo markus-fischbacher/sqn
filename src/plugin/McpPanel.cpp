@@ -423,6 +423,24 @@ void McpPanel::buildSetup (const McpState& s)
     };
     b.toggle (tr (Text::mcp_access), "access", s.access, [this, later] (bool on) { host.setMcpSwitch (McpSwitch::Access, on); tokenShown = askRenew = false; later(); });
     b.label (tr (Text::mcp_privacy), col::dim(), "privacy");
+    const auto renewRows = [this, &b, later]  // beside the port warning if there is one, else at the end of the steps
+    {
+        if (askRenew)
+        {
+            b.label (tr (Text::mcp_renew_ask), col::warn(), "renewAsk");
+            auto* yes = b.button (tr (Text::mcp_renew_yes), "renewYes", [this, later]
+            {
+                note = tr (host.renewMcpToken() ? Text::mcp_renewed : Text::mcp_renew_failed);
+                askRenew = tokenShown = false;
+                view.setViewPosition (0, 0);
+                later();
+            });
+            auto* no = b.button (tr (Text::mcp_cancel), "renewNo", [this, later] { askRenew = false; later(); });
+            b.row ({ { yes, 0 }, { no, 110 } });
+        }
+        else
+            b.row ({ { b.button (tr (Text::mcp_renew), "renew", [this, later] { askRenew = true; later(); }), 180 } });
+    };
     if (! s.access)
         b.label (tr (Text::mcp_status_off), col::dim(), "status");
     else if (! s.server.problem.empty())
@@ -433,7 +451,10 @@ void McpPanel::buildSetup (const McpState& s)
     else
         b.label (tr (Text::mcp_status_running), col::good(), "status");
     if (s.access && ! s.server.warning.empty())
+    {
         b.label (tr (Text::mcp_warn_port, { { "wished", juce::String (s.wishedPort) }, { "port", juce::String (s.server.port) } }), col::warn(), "warning");
+        renewRows();
+    }
     if (note.isNotEmpty())
         b.label (note, col::accent(), "note");
 
@@ -455,21 +476,8 @@ void McpPanel::buildSetup (const McpState& s)
         b.label (tr (Text::mcp_token_secret), col::dim());
         b.label (tr (Text::mcp_step4), col::text());
         b.label (tr (Text::mcp_desktop_note), col::dim());
-        if (askRenew)
-        {
-            b.label (tr (Text::mcp_renew_ask), col::warn(), "renewAsk");
-            auto* yes = b.button (tr (Text::mcp_renew_yes), "renewYes", [this, later]
-            {
-                note = tr (host.renewMcpToken() ? Text::mcp_renewed : Text::mcp_renew_failed);
-                askRenew = tokenShown = false;
-                view.setViewPosition (0, 0);
-                later();
-            });
-            auto* no = b.button (tr (Text::mcp_cancel), "renewNo", [this, later] { askRenew = false; later(); });
-            b.row ({ { yes, 0 }, { no, 110 } });
-        }
-        else
-            b.row ({ { b.button (tr (Text::mcp_renew), "renew", [this, later] { askRenew = true; later(); }), 180 } });
+        if (s.server.warning.empty())
+            renewRows();
     }
     b.space (8);
     b.toggle (tr (Text::mcp_audio), "audio", s.audio, [this, later] (bool on) { host.setMcpSwitch (McpSwitch::Audio, on); later(); });

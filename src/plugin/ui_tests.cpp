@@ -9025,6 +9025,9 @@ void mcpTests (const juce::File& root)
     host.state.server.warning = "wished port taken";
     ed.mcpPanel()->refresh();
     CHECK (mcpText (ed).contains ("47800") && mcpText (ed).contains ("47801"));
+    CHECK (mcpPart (ed, "warning") != nullptr && mcpPart (ed, "renew") != nullptr && mcpPart (ed, "address") != nullptr
+           && mcpPart (ed, "renew")->getY() > mcpPart (ed, "warning")->getY() && mcpPart (ed, "renew")->getY() < mcpPart (ed, "address")->getY()
+           && mcpPart (ed, "renew")->getY() - mcpPart (ed, "warning")->getBottom() < 12);  // beside the warning, not pages below
     mcpCheckNothingCut (*ed.mcpPanel(), "warning");
     host.state.server = {};
     host.state.server.problem = "no free port";

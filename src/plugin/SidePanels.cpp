@@ -182,6 +182,12 @@ void SettingControl::setSimple (juce::Component& popupParent)
     resized();
 }
 
+int SettingControl::neededLabelWidth() const
+{
+    const auto border = label.getBorderSize().getLeftAndRight();
+    return static_cast<int> (std::ceil (juce::GlyphArrangement::getStringWidth (uiFont (13.0f), label.getText()))) + border;
+}
+
 // The slider's tooltip names the range in the current language; the other texts come from the owner (the label and the choices are arguments).
 void SettingControl::applyTexts()
 {
@@ -252,7 +258,7 @@ void SettingControl::resized()
     auto r = getLocalBounds();
     if (simple)  // narrow columns: half for the name, half for the control, no number box
     {
-        label.setBounds (r.removeFromLeft (getWidth() / 2));
+        label.setBounds (r.removeFromLeft (juce::jmax (getWidth() / 2, simpleLabelWidth)));
         (choices_ ? static_cast<juce::Component&> (combo) : static_cast<juce::Component&> (slider_)).setBounds (r.reduced (0, 2));
         return;
     }
@@ -883,9 +889,13 @@ void EffectsPanel::resizedSimple()
     {
         juce::Rectangle<int> r (i * (w + kGap), 0, w, getHeight());
         titles[i]->setBounds (r.removeFromTop (kSimpleTitle));
+        int labelW = w / 2;
+        for (auto s : columns[i])
+            labelW = juce::jmax (labelW, setting (s)->neededLabelWidth());
         for (auto s : columns[i])
         {
             auto* c = setting (s);
+            c->setSimpleLabelWidth (labelW);
             c->setVisible (true);
             c->setBounds (r.removeFromTop (rowHeight));
         }

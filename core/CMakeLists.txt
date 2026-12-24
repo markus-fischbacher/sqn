@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(sqn_core_project VERSION 0.1.0 LANGUAGES C CXX)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SqnVersion.cmake)
+project(sqn_core_project VERSION ${SQN_VERSION} LANGUAGES C CXX)
 
 # Standalone (cmake -S core) or add_subdirectory(core) from the root project.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)

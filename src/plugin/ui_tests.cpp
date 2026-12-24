@@ -6062,7 +6062,8 @@ void aboutAndLanguageTests()
             CHECK (t.containsIgnoreCase (lang == 1 ? "Formel-Synthesizer" : "formula synthesizer"));
             CHECK (t.contains ("Version ") && t.containsIgnoreCase ("commit "));
             CHECK (! t.contains ("{") && ! t.contains ("}"));
-            // a version number like 0.1.0 and a commit that is a short hash (or "unknown" outside a git checkout)
+            CHECK (t.contains ("Version " JucePlugin_VersionString));  // the one of cmake/SqnVersion.cmake
+            // a version number like 1.2.3 and a commit that is a short hash (or "unknown" outside a git checkout)
             const auto afterVersion = t.fromFirstOccurrenceOf ("Version ", false, false).upToFirstOccurrenceOf (" ", false, false);
             CHECKM (afterVersion.containsOnly ("0123456789.") && afterVersion.contains ("."), "version '%s'", afterVersion.toRawUTF8());
             const auto commit = t.fromFirstOccurrenceOf ("ommit ", false, false).upToFirstOccurrenceOf (")", false, false);

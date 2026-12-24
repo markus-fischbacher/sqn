@@ -1,0 +1,63 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Last Bounce",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Impact and downlifter in one key: a deep boom, a falling sweep and noise that bounces faster and faster until it settles.",
+    "tags": ["fx", "techno", "trance", "dnb", "dark"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.3,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 5.308,
+    "scale": 0,
+    "scale_root": 0,
+    "reverb_on": 1,
+    "reverb_mix": 0.26,
+    "reverb_decay_s": 3.2,
+    "reverb_predelay_ms": 5
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 600.0, 1.0) * (0.7 + 0.3 * vel) * (gate + (1.0 - gate) * exp(-t_off * k6))"},
+    {"id": 2, "role": "osc", "formula": "0.75 * exp(-t * 1.5) * sin(tau * phasor(36.0 + k1 * exp(-t * 14.0)))"},
+    {"id": 3, "role": "osc", "formula": "s2 + exp(-t * k2) * min(t * 12.0, 1.0) * (0.16 * sin(tau * phasor(90.0 + 1700.0 * exp2(-t * k4))) + 0.1 * sin(tau * phasor(135.0 + 2550.0 * exp2(-t * k4))))"},
+    {"id": 4, "role": "osc", "formula": "noise()"},
+    {"id": 5, "role": "shaper", "formula": "0.6 * tanh(1.6 * s3) + 0.9 * s4 * exp(-t * k2 * 0.6) * (1.0 - k5 + k5 * select(t < k3, min(frac(-7.0 * log(max(1.0 - t / k3, 0.03))) * 14.0, 1.0) * exp(-frac(-7.0 * log(max(1.0 - t / k3, 0.03))) * 6.0) * 1.3, 0.12))", "oversample": 2},
+    {"id": 6, "role": "filter", "formula": "ftom(220.0 + 14000.0 * exp(-t * k7) * (0.5 + 0.5 * vel)) - note"}
+  ],
+  "knobs": {
+    "k1": {"value": 210, "default": 210, "min": 0, "max": 500, "name": "Wucht"},
+    "k2": {"value": 0.85, "default": 0.85, "min": 0.3, "max": 3, "name": "Ausschwingen"},
+    "k3": {"value": 3.2, "default": 3.2, "min": 1, "max": 6, "name": "Sprungzeit"},
+    "k4": {"value": 1.4, "default": 1.4, "min": 0.3, "max": 4, "name": "Falltempo"},
+    "k5": {"value": 0.9, "default": 0.9, "name": "Hüpfen"},
+    "k6": {"value": 6, "default": 6, "min": 1, "max": 30, "name": "Loslassen"},
+    "k7": {"value": 1.2, "default": 1.2, "min": 0.3, "max": 4, "name": "Zufallen"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Länge"},
+    "m3": {"value": 0.5, "default": 0.5, "name": "Knack"},
+    "m4": {"value": 0.9, "default": 0.9, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m3", "min": 60, "max": 420},
+    {"knob": "k2", "macro": "m2", "min": 1.8, "max": 0.45},
+    {"knob": "k4", "macro": "m2", "min": 2.6, "max": 0.7},
+    {"knob": "k5", "macro": "m4", "min": 0, "max": 1},
+    {"knob": "k7", "macro": "m1", "min": 3, "max": 0.45}
+  ],
+  "bindings": []
+}

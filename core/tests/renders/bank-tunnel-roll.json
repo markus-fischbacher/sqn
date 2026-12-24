@@ -1,0 +1,17 @@
+{
+  "patch": "tunnel-roll",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 381749,
+  "peak_dbfs": -6.4665,
+  "true_peak_dbfs": -6.4659,
+  "lufs_integrated": -18.0001,
+  "rms_dbfs": -16.3373,
+  "dc_left": -0.0010,
+  "dc_right": -0.0010,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "331e0f58c313960f"
+}

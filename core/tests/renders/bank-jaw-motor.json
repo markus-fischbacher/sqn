@@ -1,0 +1,17 @@
+{
+  "patch": "jaw-motor",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 287174,
+  "peak_dbfs": -10.6384,
+  "true_peak_dbfs": -10.6343,
+  "lufs_integrated": -17.9995,
+  "rms_dbfs": -18.8999,
+  "dc_left": 0.0002,
+  "dc_right": 0.0002,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "662f684e4d5f7db3"
+}

@@ -1,0 +1,62 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Bit Fence",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Trance gate pad: play a chord and it is chopped by a sixteenth pattern that is stored as a single binary number.",
+    "tags": ["pad", "trance", "techno", "bright", "sequence"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 11,
+    "unison_width": 0.9,
+    "filter_resonance": 0.3,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -3.491,
+    "scale": 0,
+    "scale_root": 0,
+    "chorus_on": 1,
+    "delay_on": 1,
+    "delay_mix": 0.16,
+    "delay_note": 7,
+    "delay_feedback": 0.3,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 300,
+    "reverb_on": 1,
+    "reverb_decay_s": 2.8
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "clamp(t * 40.0, 0.0, 1.0) * (0.6 + 0.4 * vel) * (1.0 - k2 + k2 * mod(floor(select(k1 < 1.5, 18761.0, select(k1 < 2.5, 28013.0, 47991.0)) / exp2(mod(floor(beat * 4.0), 16.0))), 2.0) * min(frac(beat * 4.0) * 22.0, 1.0) * clamp((k3 - frac(beat * 4.0)) * 9.0, 0.0, 1.0)) * (gate + (1.0 - gate) * exp(-t_off * k4))"},
+    {"id": 2, "role": "osc", "formula": "0.3 * (blsaw(ph) + blsaw(phasor(freq * 1.006) + 0.41) + blsaw(phasor(freq * 0.994) + 0.73)) + 0.18 * blsqr(phasor(freq * 2.003), 0.5 + 0.3 * sin1(0.19 * t))"},
+    {"id": 3, "role": "filter", "formula": "k5 + 8.0 * vel + 9.0 * mod(floor(select(k1 < 1.5, 18761.0, select(k1 < 2.5, 28013.0, 47991.0)) / exp2(mod(floor(beat * 4.0), 16.0))), 2.0) * exp(-frac(beat * 4.0) * 3.0) + 5.0 * sin1(beat * 0.0625)"}
+  ],
+  "knobs": {
+    "k1": {"value": 2, "default": 2, "min": 1, "max": 3, "name": "Muster"},
+    "k2": {"value": 0.95, "default": 0.95, "name": "Zerhacken"},
+    "k3": {"value": 0.8, "default": 0.8, "min": 0.25, "max": 1, "name": "Torlänge"},
+    "k4": {"value": 5, "default": 5, "min": 1, "max": 40, "name": "Loslassen"},
+    "k5": {"value": 31, "default": 31, "min": 0, "max": 66, "name": "Filter"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.6, "default": 0.6, "name": "Länge"},
+    "m3": {"value": 0.9, "default": 0.9, "name": "Härte"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 1, "max": 3},
+    {"knob": "k2", "macro": "m3", "min": 0, "max": 1},
+    {"knob": "k3", "macro": "m2", "min": 0.35, "max": 1},
+    {"knob": "k5", "macro": "m1", "min": 12, "max": 54}
+  ],
+  "bindings": []
+}

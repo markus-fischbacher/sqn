@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 #include "render_lib.h"
+#include "sqn/phrases.h"
 #include "tools_internal.h"
 
 namespace sqn::mcp {
@@ -58,18 +60,20 @@ std::string wav16(const render::Audio& a, int& channels) {
 }
 
 // False: stopped (server closing) or over the compute limit.
-bool renderNote(const Document& d, PatchCompileResult& compiled, int note, int velocity,
-                double hold, render::Audio& out, const std::function<bool()>& stop, double seconds = kSeconds) {
+bool renderNotes(const Document& d, PatchCompileResult& compiled, const std::vector<int>& notes, int velocity,
+                 double hold, double masterDb, render::Audio& out, const std::function<bool()>& stop, double seconds) {
     Synth synth;
     applyEngineSettings(d, synth);  // voices, unison, filter, limiter, effects: as the patch says
-    synth.setMasterGainDb(static_cast<float>(settingInfo(Setting::MasterGainDb).def));  // the person's volume does not count
+    synth.setMasterGainDb(static_cast<float>(masterDb));
     applyParams(d, synth);
     synth.setSlotBypass(compiled.patch->bypassMask);
     synth.prepare(kRate);
     synth.setPatch(std::move(compiled.patch));
 
     long long frames = 0;
-    std::vector<TimedEvent> events = toEvents({Note{0.0, hold, note, static_cast<double>(velocity)}}, kRate, &frames, 0.0);
+    std::vector<Note> played;
+    for (const int note : notes) played.push_back(Note{0.0, hold, note, static_cast<double>(velocity)});
+    std::vector<TimedEvent> events = toEvents(played, kRate, &frames, 0.0);
     frames = static_cast<long long>(seconds * kRate);
     out.sampleRate = kRate;
     out.l.assign(static_cast<size_t>(frames), 0.0f);
@@ -117,7 +121,8 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     const auto deadline = std::chrono::steady_clock::now() + kComputeLimit;
     const auto stop = [&ctx, deadline] { return ctx.cancelled() || std::chrono::steady_clock::now() > deadline; };
     render::Audio audio;
-    if (!renderNote(d, compiled, note, velocity, hold, audio, stop))
+    // The person's volume does not count here: the client hears every patch alike.
+    if (!renderNotes(d, compiled, {note}, velocity, hold, settingInfo(Setting::MasterGainDb).def, audio, stop, kSeconds))
         return toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.");
     const render::Report m = render::measure(audio);
 
@@ -150,14 +155,62 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
 
 }  // namespace
 
-std::optional<double> loudnessOf(const Document& d, const std::function<bool()>& stop) {
+namespace {
+
+// Where to listen: not one note only, a sound can be loud somewhere else.
+struct Scenario {
+    std::vector<int> notes;
+    int velocity;
+    double hold, seconds;
+    int ends;  // 0: knobs and macros as they are, -1: all down, +1: all up
+};
+
+// The loudest 400 ms of the situation in LUFS; -inf if silent. Nothing: did not compile or was stopped.
+std::optional<double> loudest(Document d, const Scenario& s, const std::function<bool()>& stop) {
+    if (s.ends != 0) {
+        for (ParamDoc& p : d.knobs) p.value = s.ends < 0 ? p.min : p.max;
+        for (ParamDoc& p : d.macros) p.value = s.ends < 0 ? p.min : p.max;
+    }
     PatchCompileResult compiled = compilePatch(toPatchDef(d));
     if (!compiled.patch) return std::nullopt;
     render::Audio audio;
-    if (!renderNote(d, compiled, 48, 100, 1.0, audio, stop, 1.5)) return std::nullopt;
-    const double lufs = render::measure(audio).lufs;
-    if (!std::isfinite(lufs) || lufs < -70.0) return std::nullopt;
-    return lufs;
+    if (!renderNotes(d, compiled, s.notes, s.velocity, s.hold, d.setting(Setting::MasterGainDb), audio, stop, s.seconds)) return std::nullopt;
+    const size_t window = static_cast<size_t>(0.4 * kRate), step = window / 2;
+    double most = -std::numeric_limits<double>::infinity();
+    render::Audio part;
+    part.sampleRate = kRate;
+    for (size_t at = 0; at + window <= audio.l.size(); at += step) {
+        part.l.assign(audio.l.begin() + static_cast<std::ptrdiff_t>(at), audio.l.begin() + static_cast<std::ptrdiff_t>(at + window));
+        part.r.assign(audio.r.begin() + static_cast<std::ptrdiff_t>(at), audio.r.begin() + static_cast<std::ptrdiff_t>(at + window));
+        const double lufs = render::measure(part).lufs;
+        if (std::isfinite(lufs)) most = std::max(most, lufs);
+    }
+    return most;
+}
+
+}  // namespace
+
+std::optional<double> loudnessRise(const Document& before, const Document& after, double masterDb, const std::function<bool()>& stop) {
+    static const Scenario scenarios[] = {
+        {{36}, 100, 1.0, 1.5, 0}, {{60}, 127, 1.0, 1.5, 0}, {{84}, 100, 1.0, 1.5, 0}, {{48, 55, 60, 64}, 127, 1.0, 1.5, 0},
+        // what follows only if the time allows:
+        {{48}, 100, 6.0, 6.0, 0}, {{48}, 100, 1.0, 1.5, -1}, {{48}, 100, 1.0, 1.5, 1}};
+    constexpr size_t kMustRun = 4;
+    Document a = before, b = after;
+    a.settings[static_cast<size_t>(Setting::MasterGainDb)] = b.settings[static_cast<size_t>(Setting::MasterGainDb)] = masterDb;
+    // Where the sound before is silent or very quiet, the new one is compared with the usual level of a preset.
+    const double usual = kPresetLufs + (masterDb - settingInfo(Setting::MasterGainDb).def);
+    double rise = 0.0;
+    for (size_t i = 0; i < std::size(scenarios); ++i) {
+        const std::optional<double> now = loudest(b, scenarios[i], stop);
+        const std::optional<double> was = now ? loudest(a, scenarios[i], stop) : std::nullopt;
+        if (!now || (!was && stop())) {
+            if (i < kMustRun) return std::nullopt;
+            break;
+        }
+        if (std::isfinite(*now)) rise = std::max(rise, *now - (was && std::isfinite(*was) && *was > -70.0 ? *was : usual));
+    }
+    return rise;
 }
 
 void addRenderFunctions(Functions& f) { f.emplace_back("render_preview", renderPreview); }

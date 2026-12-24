@@ -27,6 +27,7 @@ void ProposalStore::expire() {
     collect();
     const auto at = now();
     for (Item& i : items_) {
+        if (i.p.measure == Measure::Pending && at - i.p.made >= kMeasureTimeout) i.p.measure = Measure::Failed;
         if (i.p.state != ProposalState::Waiting) continue;
         const bool late = at - i.p.made >= kWaitingTimeout;
         if (late || i.host->session().contentRevision() != i.p.revision) {
@@ -89,7 +90,7 @@ AcceptStatus ProposalStore::accept(const std::string& id) {
     if (i->p.state == ProposalState::Expired) return AcceptStatus::Expired;
     if (i->p.state != ProposalState::Waiting) return AcceptStatus::Unknown;
     if (i->p.summary.empty() || i->p.after == nullptr) return AcceptStatus::Incomplete;
-    if (i->host->renderingOffline() || i->host->session().inGesture()) return AcceptStatus::Busy;
+    if (i->p.measure == Measure::Pending || i->host->renderingOffline() || i->host->session().inGesture()) return AcceptStatus::Busy;
     InstanceHost* host = i->host;
     Run run = std::move(i->apply);
     i->apply = nullptr;
@@ -130,11 +131,27 @@ void ProposalStore::clearDecided(const std::string& instanceId) {
     });
 }
 
-void ProposalStore::setLouder(const std::string& id, double db) {
-    if (Item* i = find(id)) i->p.louderDb = db;
+void ProposalStore::setMeasured(const std::string& id, std::optional<double> riseDb) {
+    if (Item* i = find(id)) {
+        i->p.measure = riseDb ? Measure::Done : Measure::Failed;
+        i->p.louderDb = riseDb.value_or(0.0);
+    }
+}
+
+void ProposalStore::setNotice(const std::string& instanceId, InstanceHost& host, double riseDb) { notices_[instanceId] = {&host, riseDb}; }
+
+double ProposalStore::notice(const std::string& instanceId) {
+    const auto it = notices_.find(instanceId);
+    if (it == notices_.end()) return 0.0;
+    if (!it->second.first->session().holdsMcpChanges()) {
+        notices_.erase(it);
+        return 0.0;
+    }
+    return it->second.second;
 }
 
 void ProposalStore::dropInstance(const std::string& instanceId) {
+    notices_.erase(instanceId);
     std::erase_if(items_, [&instanceId](const Item& i) { return i.p.instanceId == instanceId; });
 }
 

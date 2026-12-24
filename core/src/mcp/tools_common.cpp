@@ -5,7 +5,6 @@
 
 #include "tools_internal.h"
 #include "sqn/mcp/changes.h"
-#include "sqn/phrases.h"
 
 namespace sqn::mcp {
 
@@ -140,7 +139,9 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
     if (ctx.services == nullptr) return noServices();
     const std::string instance = textArg(args, "instance_id");
     ToolResult out;
-    std::shared_ptr<const Document> before, after;  // of a change that happened or waits, for the loudness check
+    // Of a change that happened or waits, for the loudness check: the person's last own sound and the patch as it is to be.
+    std::shared_ptr<const Document> before, after;
+    double master = 0.0;  // the person's volume
     std::string proposal;
     const CallStatus s = ctx.hub.onInstance(instance, [&](InstanceHost& host) {
         if (auto no = writeGate(host, intArg(args, "revision"))) {
@@ -156,10 +157,16 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
             out = std::move(*no);
             return;
         }
+        // Only where the patch itself would differ; what is compared is the person's own last sound (spec 3.4).
+        const bool measured = plan.after != nullptr && tool != "save_preset" && !(*plan.after == host.session().document());
+        std::shared_ptr<const Document> own;
+        if (measured) {
+            own = std::make_shared<const Document>(host.session().personSound());
+            master = host.session().document().setting(Setting::MasterGainDb);
+        }
         if (!host.confirmRequired() && plan.apply) {
-            if (plan.after != nullptr) before = std::make_shared<const Document>(host.session().document());
             out = plan.apply(host);
-            if (!out.isError) after = plan.after;
+            if (!out.isError && measured) before = own, after = plan.after;
             return;
         }
         Proposal p;
@@ -168,6 +175,7 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
         p.revision = host.session().contentRevision();
         p.before = std::make_shared<const Document>(host.session().document());
         p.after = plan.after;
+        if (measured) p.measure = Measure::Pending;
         // From the two patches, never from the arguments: what the summary does not name cannot slip through.
         if (p.after != nullptr)
             p.summary = "{" + plan.summaryExtra + (plan.summaryExtra.empty() ? "" : ",") + changeMembers(*p.before, *p.after) + "}";
@@ -187,26 +195,29 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
         }
         out = ToolResult::ok("{\"proposal_id\":" + jsonString(id) + ",\"state\":\"waiting\",\"revision\":" + std::to_string(revision) + "}");
         out.note = "proposal";
-        if (tool != "save_preset") before = std::make_shared<const Document>(host.session().document()), after = plan.after;
+        if (measured) before = own, after = plan.after;
         proposal = id;
     });
     if (s != CallStatus::Ok) return ToolResult::callFailed(s);
-    if (before == nullptr || after == nullptr || *before == *after) return out;
+    if (before == nullptr || after == nullptr) return out;
 
-    // Gain is bounded, but a formula, a knob or an effect can make a sound louder too: both patches are played briefly,
-    // here on the server thread, and a clear rise is said to the person and to the client.
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    // Gain is bounded, but a formula, a knob or an effect can make a sound louder too: both are played briefly, here on
+    // the server thread, and a clear rise is said to the person and to the client.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
     const auto stop = [&ctx, deadline] { return ctx.cancelled() || std::chrono::steady_clock::now() > deadline; };
-    const std::optional<double> was = loudnessOf(*before, stop), now = loudnessOf(*after, stop);
-    if (!now) return out;
-    const double rise = *now - was.value_or(kPresetLufs);  // from silence: compared with the usual level
-    if (rise < kClearlyLouderDb) return out;
-    if (!proposal.empty())
-        ctx.hub.onInstance(instance, [&](InstanceHost&) { ctx.services->proposals.setLouder(proposal, rise); });
-    if (!out.structured.empty() && out.structured.back() == '}') {
+    const std::optional<double> rise = loudnessRise(*before, *after, master, stop);
+    const bool louder = rise && *rise >= kClearlyLouderDb;
+    ctx.hub.onInstance(instance, [&](InstanceHost& host) {
+        if (!proposal.empty())
+            ctx.services->proposals.setMeasured(proposal, louder ? rise : rise ? std::optional<double>(0.0) : std::nullopt);
+        else if (louder)
+            ctx.services->proposals.setNotice(instance, host, *rise);
+    });
+    if (!out.structured.empty() && out.structured.back() == '}' && (louder || !rise)) {
         out.structured.pop_back();
-        out.structured += ",\"louder_db\":" + numberJson(std::round(rise * 10.0) / 10.0) + "}";
+        out.structured += louder ? ",\"louder_db\":" + numberJson(std::round(*rise * 10.0) / 10.0) + "}" : std::string(",\"loudness_unknown\":true}");
     }
+    if (louder && proposal.empty()) out.note = "louder " + numberJson(std::round(*rise * 10.0) / 10.0);
     return out;
 }
 

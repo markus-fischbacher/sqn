@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <future>
 #include <memory>
 #include <optional>
@@ -23,6 +24,7 @@ class InstanceHost;
 struct ToolResult;
 
 enum class ProposalState { Waiting, Accepted, Rejected, Expired };
+enum class Measure { Done, Pending, Failed };  // how loud it would be: known, still being played, could not be told
 
 struct Proposal {
     std::string id, instanceId;
@@ -38,6 +40,7 @@ struct Proposal {
     bool timedOut = false;  // Expired because nobody decided it in time
     bool failed = false;    // accepted, but applying gave an error
     double louderDb = 0.0;  // measured rise of loudness if it is clear, else 0
+    Measure measure = Measure::Done;  // Pending: it cannot be accepted yet
     std::chrono::steady_clock::time_point made{};
 };
 
@@ -56,6 +59,7 @@ public:
     static constexpr size_t kMaxWaiting = 4;
     static constexpr size_t kMaxKept = 32;    // per instance, old decided ones are dropped
     static constexpr std::chrono::minutes kWaitingTimeout{10};
+    static constexpr std::chrono::seconds kMeasureTimeout{30};
 
     struct Apply {
         std::string structured;  // JSON
@@ -74,7 +78,12 @@ public:
     bool reject(const std::string& id);
     void clearDecided(const std::string& instanceId);  // the waiting ones stay
     void dropInstance(const std::string& instanceId);  // the instance goes away
-    void setLouder(const std::string& id, double db);
+    void setMeasured(const std::string& id, std::optional<double> riseDb);  // nothing: it could not be measured
+    // Without confirmation: a change made the sound clearly louder. Holds until the person dismisses it or makes a change
+    // of their own. 0: nothing to say.
+    void setNotice(const std::string& instanceId, InstanceHost& host, double riseDb);
+    double notice(const std::string& instanceId);
+    void dismissNotice(const std::string& instanceId) { notices_.erase(instanceId); }
     std::function<std::chrono::steady_clock::time_point()> now = [] { return std::chrono::steady_clock::now(); };  // tests set it
 
 private:
@@ -88,6 +97,7 @@ private:
     void collect();  // takes over the answers of finished background work
     Item* find(const std::string& id);
     std::deque<Item> items_;
+    std::map<std::string, std::pair<InstanceHost*, double>> notices_;
 };
 
 }  // namespace sqn::mcp

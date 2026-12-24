@@ -630,6 +630,55 @@ void testLoudness(const fs::path& dir) {
     CHECK(succeeded(r) && !has(r, "louder_db") && server.services.proposals.list(server.id).back().louderDb == 0.0);
 }
 
+// The louder warning (review round 3): against the person's own last sound, over more than one note, at their master.
+void testLouder(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    h.canAsk = true;
+    ProposalStore& store = server.services.proposals;
+    const SlotId osc = h.slot(Role::Osc);
+    const auto set = [&](const std::string& f) {
+        return server.call("set_formula", server.write("\"slot\":" + num(osc) + ",\"text\":" + jstr(f)));
+    };
+    h.s.execute(makeFormulaEdit(h.s.document(), osc, "0.05 * sin(tau * ph)"));
+
+    // Loud only where one test note would not look: another note, hard velocity, late, a knob turned up.
+    h.confirm = true;
+    for (const char* f : {"sin(tau * ph) * select(note > 70, 0.9, 0.05)", "sin(tau * ph) * select(vel > 0.9, 0.9, 0.05)",
+                          "sin(tau * ph) * select(t > 3, 0.9, 0.05)", "sin(tau * ph) * (0.05 + 0.85 * k7)"}) {
+        CHECK(succeeded(set(f)));
+        if (store.list(server.id).empty()) continue;
+        const Proposal p = store.list(server.id).back();
+        CHECK(p.measure == Measure::Done && p.louderDb >= 3.0);
+        store.reject(p.id);
+        store.clearDecided(server.id);
+    }
+
+    // Small steps add up against the person's own sound, not against the step before.
+    h.confirm = false;
+    CHECK(succeeded(set("0.062 * sin(tau * ph)")) && server.services.proposals.notice(server.id) == 0.0);
+    std::string r = set("0.078 * sin(tau * ph)");
+    CHECK(succeeded(r) && has(r, "louder_db") && server.services.proposals.notice(server.id) >= 3.0);
+    // The person's own change ends it: now it is their sound.
+    h.s.execute(SetParam{ParamKind::Knob, 9, 0.5f});
+    CHECK(server.services.proposals.notice(server.id) == 0.0);
+    r = set("0.08 * sin(tau * ph)");
+    CHECK(succeeded(r) && !has(r, "louder_db"));
+
+    // While it is still being measured a proposal cannot be accepted; a measurement that never ends counts as failed.
+    Proposal p;
+    p.revision = h.revision();
+    p.summary = "{}";
+    p.after = std::make_shared<const Document>(h.s.document());
+    p.measure = Measure::Pending;
+    auto at = std::chrono::steady_clock::time_point{} + std::chrono::hours(1);
+    store.now = [&at] { return at; };
+    const std::string id = store.add(server.id, h, std::move(p), [](InstanceHost&) { return ProposalStore::Apply{}; });
+    CHECK(store.accept(id) == AcceptStatus::Busy && store.get(server.id, id)->state == ProposalState::Waiting);
+    at += ProposalStore::kMeasureTimeout;
+    CHECK(store.get(server.id, id)->measure == Measure::Failed && store.accept(id) == AcceptStatus::Accepted);
+}
+
 // ---------------------------------------------------------------- render_preview (O13)
 
 std::string decode64(const std::string& s) {
@@ -850,6 +899,7 @@ int main(int argc, char** argv) {
     testPersonsUndo();
     testLoudness(dir / "loudness");
     testQueue(dir / "queue");
+    testLouder(dir / "louder");
     testConfirm(dir / "confirm");
     testRender(dir / "render");
     testPresets(dir / "presets");

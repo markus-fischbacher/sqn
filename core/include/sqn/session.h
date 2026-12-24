@@ -123,10 +123,16 @@ public:
     // The patch level (patch_gain_db) the person last set themselves: what MCP may raise from (spec 3.4). It follows every
     // change of that value that is not MCP's, and a load; accepting a proposal does not move it. Not saved.
     double personPatchGain() const { return personGain_; }
+    // The last sound the person made themselves: the patch now, or as it was before the steps of MCP that are on top.
+    const Document& personSound() const { return personSound_ ? *personSound_ : doc_; }
+    bool holdsMcpChanges() const { return personSound_ != nullptr; }
 
     // Who made a step (SPEC-mcp, O16): steps recorded while the mark is set are "from MCP", and only such a step may be
     // taken back by MCP. A step keeps its mark through undo and redo.
-    void setMcpMark(bool on) { mcpMark_ = on; }
+    void setMcpMark(bool on) {
+        if (on && !personSound_) personSound_ = std::make_shared<const Document>(doc_);
+        mcpMark_ = on;
+    }
     bool topStepIsMcp() const { return !open_ && !undo_.empty() && undo_.back().mcp; }
 
     // Replaces the document (file load, preset). Not a command: the history is cleared. Compiles and publishes
@@ -205,6 +211,7 @@ private:
     int gestureDepth_ = 0;
     bool mcpMark_ = false;
     double personGain_ = 0.0, seenGain_ = 0.0;
+    std::shared_ptr<const Document> personSound_;  // see personSound()
     bool notifying_ = false;
     std::vector<Listener*> listeners_;
 };

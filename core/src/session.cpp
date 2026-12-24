@@ -276,6 +276,7 @@ void Session::commit(Cause cause, uint32_t mask) {
     const double gain = doc_.setting(Setting::PatchGainDb);
     if (!mcpMark_ && (cause == Cause::Load || gain != seenGain_)) personGain_ = gain;
     seenGain_ = gain;
+    if (!mcpMark_ && cause != Cause::Host) personSound_.reset();
     if (cause != Cause::Host) {
         ++contentRevision_;
         held_.clear();  // a real change: the rejected state no longer stands in for the patch

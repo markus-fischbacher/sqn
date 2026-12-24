@@ -686,6 +686,16 @@ void Service::clearDecidedProposals(const std::string& instanceId) {
     services_.proposals.clearDecided(instanceId);
 }
 
+double Service::louderNotice(const std::string& instanceId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    return services_.proposals.notice(instanceId);
+}
+
+void Service::dismissLouderNotice(const std::string& instanceId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    services_.proposals.dismissNotice(instanceId);
+}
+
 bool Service::renewToken() { return sqn::mcp::renewToken(options_.userDir); }
 
 ServerStatus Service::status() const {

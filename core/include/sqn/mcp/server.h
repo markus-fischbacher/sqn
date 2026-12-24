@@ -69,6 +69,8 @@ public:
     AcceptStatus acceptProposal(const std::string& proposalId);
     bool rejectProposal(const std::string& proposalId);
     void clearDecidedProposals(const std::string& instanceId);
+    double louderNotice(const std::string& instanceId);  // ProposalStore::notice
+    void dismissLouderNotice(const std::string& instanceId);
     ProposalStore& proposals() { return services_.proposals; }  // for jobs and tests
 
     ServerStatus status() const;

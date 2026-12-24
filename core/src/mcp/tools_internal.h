@@ -79,9 +79,10 @@ std::optional<ToolResult> confirmGate(InstanceHost& host);
 bool gainTooHigh(const Session& session, double wanted);
 double gainCeiling(const Session& session);
 
-// Loudness (LUFS) of one short note of the patch with the default master, on the calling thread; nothing if it does not
-// compile, is silent or `stop` says so.
-std::optional<double> loudnessOf(const Document& d, const std::function<bool()>& stop);
+// How much louder `after` is than `before` at the loudest of a few test situations (low, middle and high note, a hard
+// chord, a long note, all knobs down and up), in dB; both with `masterDb`. 0 if it is nowhere louder; nothing if the
+// patch does not compile or `stop` ended it before the notes and the chord were through. On the calling thread.
+std::optional<double> loudnessRise(const Document& before, const Document& after, double masterDb, const std::function<bool()>& stop);
 inline constexpr double kClearlyLouderDb = 3.0;
 
 // The answer of a change: {revision, changed, problems, warnings, extra}.

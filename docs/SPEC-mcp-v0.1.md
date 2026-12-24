@@ -498,7 +498,7 @@ Eine unabhängige Prüfung fand keinen Weg für eine Webseite, die Anfragen-Zerl
 
 ### 13.5 Beim Bauen der Werkzeuge
 
-Gebaut (Zweig `mcp/tools`): alle Werkzeuge aus Abschnitt 5, 5.1 bis 5.3, die Ressourcen und die Texte aus einer Quelle (`core/reference/mcp_tools.json`). Der Bestätigungsmodus ist fertig, **die Oberfläche dafür noch nicht**: Bis es sie gibt, wird jede Änderung abgelehnt (`SQN-M009`). Zum Ausprobieren geht nur die Einstellung `mcp_confirm` = `0` in `settings.xml`.
+Gebaut (Zweig `mcp/tools`): alle Werkzeuge aus Abschnitt 5, 5.1 bis 5.3, die Ressourcen und die Texte aus einer Quelle (`core/reference/mcp_tools.json`). Die Oberfläche (Abschnitt 7) ist auf dem Zweig `mcp/ui` gebaut (13.6).
 
 Wo der Bau vom Text abweicht:
 
@@ -511,3 +511,26 @@ Für Dich zu entscheiden:
 
 - **Entschieden (Maxx, 24.12.2026):** Der Master-Regler ist für die KI gesperrt, der Patch-Pegel nach oben begrenzt (3.4).
 - **Ton (O13):** Er ist gebaut, wie entschieden. Nach der Doku in 13.1 kommt er bei Claude-Modellen nicht als Ton an.
+
+### 13.6 Oberfläche und zweite Sicherheitsprüfung (Zweig `mcp/ui`)
+
+**Was Du siehst.** Ein Feld rechts über dem Instrument mit drei Seiten: Vorschläge, Verbindung einrichten, Protokoll. Es öffnet sich nie von selbst und nimmt Dir nicht den Fokus; Esc schließt es. Unten in der Statuszeile zeigt ein Knopf, dass ein Client verbunden ist oder ein Vorschlag wartet. Du erreichst das Feld auch über das Einstellungen-Menü.
+
+Lücken in Abschnitt 7, so gelöst (bitte prüfen):
+
+- Der Knopf sitzt in der Statuszeile, weil die Kopfzeile bei 800 Pixel Breite voll ist.
+- Geänderte Knoten und Regler blinken nicht. Es gibt auch keinen Hinweistext „Änderung der KI“ am Rückgängig-Knopf.
+- Vorschläge gehen erst, wenn das Fenster der Instanz einmal offen war. Vorher wird die Änderung abgelehnt (`SQN-M009`).
+- Die Bestätigung abschalten braucht einen zweiten Klick. Die Schalter „Ton senden“ und „Bestätigung“ gelten für alle Instanzen.
+- Das Protokoll zeigt die Werkzeugnamen, wie sie sind (zum Beispiel `set_knob`).
+
+Aus der Prüfung geändert:
+
+- **Zusammenfassung eines Vorschlags:** SQN berechnet sie aus dem Unterschied zwischen dem Patch jetzt und dem Probelauf, nicht aus den Angaben des Clients. Lautstärke steht oben. Ein Vorschlag ohne vollständige Zusammenfassung lässt sich nicht annehmen.
+- **Warten:** Ein Vorschlag verfällt nach 10 Minuten. Ein Client hat höchstens 4 wartende. *Beides sind Startwerte.*
+- **Rückgängig durch die KI** behält Deinen Master und Limiter. Hast Du seit dem Schritt selbst etwas daran geändert (auch über den Host), wird abgelehnt.
+- **Verlauf:** Schritte der KI verdrängen nie Deine eigenen. Von der KI bleiben höchstens 50 Schritte, ältere werden zusammengefasst.
+- **Protokoll:** Änderungen und Speichern stehen in einer eigenen Liste, harmlose Aufrufe können sie nicht hinausschieben.
+- **Verbindungen:** Braucht der Server Platz, gehen zuerst die, die noch nichts geschickt haben.
+- **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
+- Ein angenommenes Speichern schreibt die Datei im Hintergrund. Ein fehlgeschlagener Start steht als Problem im Feld.

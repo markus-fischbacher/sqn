@@ -11,13 +11,13 @@
 
 #include <string>
 
-#include "sqn/mcp/server.h"
+#include "McpHost.h"
 
 class SqnProcessor;
 
 namespace ui
 {
-class McpLink : private sqn::mcp::InstanceHost
+class McpLink : private sqn::mcp::InstanceHost, public McpHost
 {
 public:
     static constexpr const char* kEnabledKey = "mcp_enabled";
@@ -43,6 +43,15 @@ public:
     std::vector<sqn::mcp::Proposal> proposals() const;
     sqn::mcp::AcceptStatus accept (const std::string& proposalId);
     bool reject (const std::string& proposalId);
+
+    // ---- McpHost, for the panel
+    McpState mcpState() override;
+    void setMcpSwitch (McpSwitch, bool on) override;
+    std::string mcpToken() override;
+    bool renewMcpToken() override;
+    sqn::mcp::AcceptStatus acceptProposal (const std::string& proposalId) override { return accept (proposalId); }
+    bool rejectProposal (const std::string& proposalId) override { return reject (proposalId); }
+    void clearDecidedProposals() override;
 
     // The one server of this process. Made at the first use (it starts nothing by itself).
     static sqn::mcp::Service& service();

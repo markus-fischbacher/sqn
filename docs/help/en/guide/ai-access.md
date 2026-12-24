@@ -1,0 +1,39 @@
+# AI access
+
+With AI access, an AI program on your computer can read and operate SQN. It is **off** until you switch it on. You find it in the gear menu under "AI access …". While it is on, the bottom of the window also has a button for it.
+
+SQN contains no AI and sends nothing to the internet. Only programs on this computer can reach it. Your AI program, however, sends what it reads to its provider.
+
+## Setting up the connection
+
+1. Open "AI access …", page "Connection", and switch AI access on.
+2. In your AI program, add an MCP server of type "HTTP".
+3. Enter the address SQN shows. It starts with `http://127.0.0.1:`.
+4. Add a header: name `Authorization`, value `Bearer`, one space and the token. "Copy with Bearer" copies the whole value.
+5. Ask your AI which SQN instances it sees.
+
+The token is like a password. If you think somebody knows it, press "Renew token".
+
+**Claude Desktop and Claude in the browser** cannot connect to SQN directly. Claude Code can.
+
+## Proposals
+
+From the start the AI changes nothing without you. Every change waits on the page "Proposals": you see old and new and press "Accept" or "Reject". SQN never opens the panel by itself and does not interrupt your playing.
+
+If you change something yourself first, the proposal expires, because it no longer fits. Then ask the AI again.
+
+You can switch "Ask before every change" off. The AI then changes your sound at once and saves presets without asking. Every change is one step you take back with Undo. Saved presets stay.
+
+## Send sound to the AI
+
+This switch is off too. When it is on, the AI gets a 4 second sample of your sound. Some AI programs cannot use the sound. The AI always gets the measured values.
+
+## Log
+
+The log shows every request with time, program and result, refused ones too. It is kept in memory only and never contains the token.
+
+## If it does not work
+
+- **No free port:** quit programs you do not need. SQN tries again by itself.
+- **Another program holds the usual port:** enter the new address in your AI program and renew the token. Otherwise the other program receives your old token.
+- **Refused (401) in the log:** the token in the AI program is wrong.

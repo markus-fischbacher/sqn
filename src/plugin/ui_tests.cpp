@@ -17,6 +17,8 @@
 #endif
 #include "TestWindow.h"
 #include "HelpPages.h"
+#include "McpChanges.h"
+#include "McpFakeHost.h"
 #include "ThemeDraw.h"
 #include "UserSettings.h"
 #include "WindowLayout.h"
@@ -4379,10 +4381,13 @@ void runSuite (const juce::File& root, const std::string& themeId)
                 CHECK (hp->selectedText() == page);
                 CHECK (hp->keyPressed (juce::KeyPress ('c', juce::ModifierKeys::commandModifier, 0)));
                 CHECK (copied == page.toStdString());
-                // the real system clipboard (no sink)
-                hp->clipboardSink = nullptr;
-                hp->copySelection();
-                CHECK (juce::SystemClipboard::getTextFromClipboard() == page);
+                // the real system clipboard (no sink); SQN_NO_CLIPBOARD=1 leaves it alone while somebody works on the machine
+                if (std::getenv ("SQN_NO_CLIPBOARD") == nullptr)
+                {
+                    hp->clipboardSink = nullptr;
+                    hp->copySelection();
+                    CHECK (juce::SystemClipboard::getTextFromClipboard() == page);
+                }
                 // a click on a link still navigates; a drag that starts on a link only selects
                 const auto lp = hp->firstLinkPoint();
                 CHECK (lp.x >= 0.0f);
@@ -5390,7 +5395,7 @@ void appTests()
         std::vector<std::pair<juce::String, int>> items;
         collectItems (menu, items);
         for (auto& it : items)
-            CHECK (it.second < 10 || it.second == 20 || it.second == 100);
+            CHECK (it.second < 10 || it.second == 20 || it.second == 100 || it.second == SqnEditor::kMcpMenuId);  // AI access is in the plug-in too
         CHECK (ed.macroLearn().macro < 0);
         auto* macro = ed.soundPanel().macro (0);
         std::vector<std::pair<juce::String, int>> mi;
@@ -8902,6 +8907,228 @@ static void diceTests()
     }
 }
 
+// ---- AI access (SPEC-mcp section 7). A made-up server (McpFakeHost): no socket, no real token, no real clipboard, and the
+// editor is never put on the desktop.
+juce::Component* mcpPart (SqnEditor& ed, const char* id) { return ed.mcpPanel() != nullptr ? ed.mcpPanel()->find (id) : nullptr; }
+bool mcpClick (SqnEditor& ed, const char* id)
+{
+    auto* b = dynamic_cast<juce::Button*> (mcpPart (ed, id));
+    if (b == nullptr)
+        return false;
+    if (b->getClickingTogglesState() || dynamic_cast<juce::ToggleButton*> (b) != nullptr)
+        b->setToggleState (! b->getToggleState(), juce::sendNotificationSync);
+    else if (b->onClick)
+        b->onClick();
+    pump (30);  // the page rebuilds one message later
+    return true;
+}
+juce::String mcpText (SqnEditor& ed) { return ed.mcpPanel() != nullptr ? ed.mcpPanel()->shownText() : juce::String(); }
+
+// Every button and switch text fits its box; every label gets the height its wrapped text needs.
+void mcpCheckNothingCut (juce::Component& root, const char* what)
+{
+    for (auto* c : root.getChildren())
+    {
+        if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->isVisible() && b->getWidth() > 0)
+        {
+            const auto font = b->getLookAndFeel().getTextButtonFont (*b, b->getHeight());
+            const float need = juce::GlyphArrangement::getStringWidth (font, b->getButtonText());
+            CHECKM (need <= static_cast<float> (b->getWidth() - 6), "%s: button \"%s\" needs %.0f of %d", what, b->getButtonText().toRawUTF8(), need, b->getWidth());
+        }
+        mcpCheckNothingCut (*c, what);
+    }
+}
+
+void mcpTests (const juce::File& root)
+{
+    juce::ignoreUnused (root);
+    using Page = ui::McpPanel::Page;
+    using State = sqn::mcp::ProposalState;
+    ui::UserSettings::set ("view", "expert");
+    ui::UserSettings::set ("theme", "neon-cyber");
+
+    // Client text never acts as anything but text.
+    const juce::String hostile = juce::String::fromUTF8 ("a\xe2\x80\xae" "b\x1b[31m\xe2\x80\x8b\nz");
+    CHECK (ui::visibleText (hostile) == "a<U+202E>b<U+001B>[31m<U+200B><U+000A>z");
+    CHECK (ui::visibleText ("x\ny", true) == "x\ny");
+
+    const sqn::Document before = [] { SqnProcessor p; p.startChoiceDone(); return p.session().document(); }();
+    CHECK (! before.slots.empty());
+    auto after = before;
+    after.slots[0].formula = "sin1(ph * 3.0)";
+    after.knobs[0].value = before.knobs[0].value + 0.25;
+    after.knobs[0].max = before.knobs[0].max + 1.0;
+    after.name = std::string ("Evil\xe2\x80\xae" "eman");
+    after.settings[static_cast<size_t> (sqn::Setting::ReverbOn)] = 1.0 - before.setting (sqn::Setting::ReverbOn);
+    const auto text = ui::describeChanges (before, after);
+    CHECK (text.contains (juce::String::fromUTF8 (before.slots[0].formula.c_str())) && text.contains ("sin1(ph * 3.0)"));
+    CHECK (text.contains ("K1") && text.contains ("Evil<U+202E>eman") && text.contains (ui::tr (ui::Text::fx_reverb)));
+    CHECK (ui::describeChanges (before, before).isEmpty());
+    auto fewer = before;
+    fewer.slots.pop_back();
+    CHECK (ui::describeChanges (before, fewer).contains (juce::String::fromUTF8 (before.slots.back().formula.c_str())));
+
+    ui::McpFakeHost host;
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    proc.startChoiceDone();
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = *dynamic_cast<SqnEditor*> (base.get());
+    ed.setSize (800, 500);
+    ed.setMcpHostForTest (host);
+    std::vector<juce::String> copied;
+
+    // off: no sign in the window, but the menu opens the page
+    CHECK (! ed.mcpBadgeButton().isVisible() && ed.mcpPanel() == nullptr);
+    ed.applySettingsChoice (SqnEditor::kMcpMenuId);
+    CHECK (ed.mcpPanel() != nullptr && ed.mcpPanel()->page() == Page::Setup);
+    if (ed.mcpPanel() == nullptr)
+        return;
+    ed.mcpPanel()->copyText = [&] (const juce::String& t) { copied.push_back (t); };
+    CHECK (ed.mcpPanel()->getY() >= 48 && ed.mcpPanel()->getBottom() <= ed.getHeight() - 30 && ed.mcpPanel()->getRight() <= ed.getWidth());  // header and status line stay free
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_privacy)) && mcpText (ed).contains (ui::tr (ui::Text::mcp_status_off)));
+    CHECK (mcpPart (ed, "token") == nullptr && mcpPart (ed, "address") == nullptr);
+    CHECK (! dynamic_cast<juce::Button*> (mcpPart (ed, "access"))->getToggleState() && ! dynamic_cast<juce::Button*> (mcpPart (ed, "audio"))->getToggleState());
+
+    // switch on
+    CHECK (mcpClick (ed, "access") && host.state.access);
+    host.running (47801);
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains ("http://127.0.0.1:47801/mcp") && ! mcpText (ed).contains ("localhost"));
+    CHECK (! mcpText (ed).contains (juce::String (host.token)));  // hidden until asked for
+    shotComponent (ed, "mcp-setup");
+    mcpCheckNothingCut (*ed.mcpPanel(), "setup");
+    CHECK (mcpClick (ed, "copyAddress") && copied.back() == "http://127.0.0.1:47801/mcp");
+    CHECK (mcpClick (ed, "copyToken") && copied.back() == juce::String (host.token));
+    CHECK (mcpClick (ed, "copyHeader") && copied.back() == "Bearer " + juce::String (host.token));
+    CHECK (! mcpText (ed).contains (juce::String (host.token)));  // copying does not show it
+    CHECK (mcpClick (ed, "reveal") && mcpText (ed).contains (juce::String (host.token)));
+    ed.mcpPanel()->showPage (Page::Log);
+    ed.mcpPanel()->showPage (Page::Setup);
+    CHECK (! mcpText (ed).contains (juce::String (host.token)));  // hidden again after leaving the page
+    CHECK (mcpClick (ed, "renew") && host.calls.find ("renew ") == std::string::npos && mcpText (ed).contains (ui::tr (ui::Text::mcp_renew_ask)));
+    CHECK (mcpClick (ed, "renewNo") && host.calls.find ("renew ") == std::string::npos);
+    CHECK (mcpClick (ed, "renew") && mcpClick (ed, "renewYes") && host.calls.find ("renew ") != std::string::npos);
+    CHECK (mcpClick (ed, "audio") && host.state.audio);
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_audio_honest)));
+
+    // the problems and the warning, in words
+    host.state.server.warning = "wished port taken";
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains ("47800") && mcpText (ed).contains ("47801"));
+    mcpCheckNothingCut (*ed.mcpPanel(), "warning");
+    host.state.server = {};
+    host.state.server.problem = "no free port";
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_problem_port)) && mcpPart (ed, "address") == nullptr);
+    host.state.server.problem = "no token file";
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_problem_token)));
+    host.state.server.problem.clear();
+    host.state.server.starting = true;
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_status_starting)));
+
+    // Esc closes
+    CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && ed.mcpPanel() == nullptr);
+
+    // a proposal arrives: the panel does not open by itself, the status line tells
+    host.running();
+    auto longer = after;
+    for (int i = 0; i < 60; ++i)
+        longer.slots[0].formula = "sin1(ph * 2.0) + " + longer.slots[0].formula;
+    host.propose ("set_formula", before, &longer, std::string ("Bad\xe2\x80\xae" "Client"));
+    ed.updateMcpBadge();
+    CHECK (ed.mcpPanel() == nullptr && ed.mcpBadgeButton().isVisible());
+    CHECK (ed.mcpBadgeButton().getButtonText() == ui::tr (ui::Text::mcp_badge_waiting, { { "n", "1" } }));
+    CHECK (ed.getLocalBounds().contains (ed.mcpBadgeButton().getBounds()) && ed.mcpBadgeButton().getWidth() >= 100);
+    CHECK (juce::GlyphArrangement::getStringWidth (ed.mcpBadgeButton().getLookAndFeel().getTextButtonFont (ed.mcpBadgeButton(), ed.mcpBadgeButton().getHeight()),
+                                                   ed.mcpBadgeButton().getButtonText()) <= static_cast<float> (ed.mcpBadgeButton().getWidth() - 6));
+    ed.mcpBadgeButton().onClick();
+    CHECK (ed.mcpPanel() != nullptr && ed.mcpPanel()->page() == Page::Proposals);
+    if (ed.mcpPanel() == nullptr)
+        return;
+    CHECK (mcpText (ed).contains ("Bad<U+202E>Client") && ! mcpText (ed).contains ("sin1(ph * 3.0)"));  // long: cut first
+    CHECK (mcpClick (ed, "all0") && mcpText (ed).contains ("sin1(ph * 3.0)"));
+    host.propose ("undo", before, nullptr);
+    host.propose ("set_knob", before, &after);
+    host.set ("p3", State::Expired);
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_undo_change)) && mcpText (ed).contains (ui::tr (ui::Text::mcp_state_expired)));
+    CHECK (mcpPart (ed, "accept0") != nullptr && mcpPart (ed, "accept1") != nullptr && mcpPart (ed, "accept2") == nullptr);
+    CHECK (mcpPart (ed, "accept0")->getY() < mcpPart (ed, "accept1")->getY());  // oldest first
+    mcpCheckNothingCut (*ed.mcpPanel(), "proposals");
+    shotComponent (ed, "mcp-proposals");
+    host.answer = sqn::mcp::AcceptStatus::Busy;
+    CHECK (mcpClick (ed, "accept0") && mcpText (ed).contains (ui::tr (ui::Text::mcp_state_busy)));
+    host.answer = sqn::mcp::AcceptStatus::Accepted;
+    CHECK (mcpClick (ed, "accept0") && host.state.proposals[0].state == State::Accepted);
+    CHECK (mcpClick (ed, "reject1") && host.state.proposals[1].state == State::Rejected);
+    CHECK (mcpClick (ed, "clear") && host.state.proposals.empty() && mcpText (ed).contains (ui::tr (ui::Text::mcp_no_proposals)));
+
+    // the switch for asking first: off needs a second, explained click
+    CHECK (dynamic_cast<juce::Button*> (mcpPart (ed, "confirm"))->getToggleState());
+    CHECK (mcpClick (ed, "confirm") && host.state.confirm && mcpText (ed).contains (ui::tr (ui::Text::mcp_confirm_ask)));
+    CHECK (mcpClick (ed, "confirmNo") && host.state.confirm);
+    CHECK (mcpClick (ed, "confirm") && mcpClick (ed, "confirmYes") && ! host.state.confirm);
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_confirm_off_note)));
+    CHECK (mcpClick (ed, "confirm") && host.state.confirm);
+
+    // the log
+    host.logSome();
+    ed.mcpPanel()->showPage (Page::Log);
+    const auto log = mcpText (ed);
+    CHECK (log.contains ("Claude Code") && log.contains ("SQN-M014") && log.contains ("401") && log.contains ("x3") && log.contains (ui::tr (ui::Text::mcp_log_audio)));
+    CHECK (log.indexOf ("save_preset") < log.indexOf ("list_instances"));  // newest first
+    CHECK (! log.contains (juce::String (host.token)));
+    shotComponent (ed, "mcp-log");
+
+    // the badge: on, connected, lit, problem, off
+    auto s = host.state;
+    s.proposals.clear();
+    CHECK (ui::mcpBadge (s).text == ui::tr (ui::Text::mcp_badge_connected) && ui::mcpBadge (s).lit);
+    s.nowMs += ui::kMcpActiveMs + 1;
+    CHECK (ui::mcpBadge (s).text == ui::tr (ui::Text::mcp_badge_connected) && ! ui::mcpBadge (s).lit);
+    s.nowMs += ui::kMcpConnectedMs;
+    CHECK (ui::mcpBadge (s).text == ui::tr (ui::Text::mcp_badge_on));
+    s.server.warning = "x";
+    CHECK (ui::mcpBadge (s).warn && ui::mcpBadge (s).text == ui::tr (ui::Text::mcp_badge_problem));
+    s.access = false;
+    s.log.clear();
+    CHECK (ui::mcpBadge (s).text.isEmpty());
+
+    // the keyboard reaches the controls, and the panel takes nothing by being shown
+    CHECK (! ed.mcpPanel()->hasKeyboardFocus (true));
+    for (const char* id : { "tabProposals", "tabSetup", "tabLog", "close", "help" })
+        CHECK (mcpPart (ed, id) != nullptr && mcpPart (ed, id)->getWantsKeyboardFocus());
+
+    // both views, all themes, both sizes, both languages of the texts
+    for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+    {
+        ed.themeManager().select (theme);
+        for (auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+        {
+            ed.setView (view);
+            for (auto size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600) })
+            {
+                ed.setSize (size.x, size.y);
+                host.state.proposals.clear();
+                host.propose ("set_formula", before, &after);
+                for (auto page : { Page::Proposals, Page::Setup, Page::Log })
+                {
+                    ed.openMcpPanel (page);
+                    CHECK (ed.mcpPanel() != nullptr && ed.getLocalBounds().contains (ed.mcpPanel()->getBounds()));
+                    mcpCheckNothingCut (*ed.mcpPanel(), theme);
+                }
+            }
+        }
+    }
+    CHECK (ed.showHelpPage (ui::lang() == sqn::Lang::De ? "guide/ki-zugriff.md" : "guide/ai-access.md"));
+    ed.closeHelp();
+    ed.closeMcpPanel();
+    CHECK (ed.mcpPanel() == nullptr);
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -8939,6 +9166,14 @@ int main (int argc, char** argv)
         ui::UserSettings::set ("theme", "neon-cyber");
         shotDir = shotBase;
         themeTests (root);
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (std::getenv ("SQN_UI_ONLY_MCP") != nullptr)  // developer shortcut: just AI access
+    {
+        ui::UserSettings::set ("theme", "neon-cyber");
+        shotDir = shotBase;
+        mcpTests (root);
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }
@@ -8992,6 +9227,7 @@ int main (int argc, char** argv)
     canvasFlowTests();
     libraryTests();
     diceTests();
+    mcpTests (root);
 #if defined(SQN_DEV_TOOLS)
     testWindowTests();
     devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)

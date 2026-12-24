@@ -120,7 +120,8 @@ std::optional<ToolResult> writeGate(InstanceHost& host, int64_t revision) {
 std::optional<ToolResult> confirmGate(InstanceHost& host) {
     if (host.confirmRequired() && !host.canConfirm())
         return toolError(ErrorId::McpNotNow,
-                         "Confirmation mode is on and this plug-in cannot show proposals yet. Only the person can switch the mode off.");
+                         "Confirmation mode is on and the SQN window of this instance was never opened, so nobody can confirm. Ask the "
+                         "person to open it once. Only the person can switch the mode off.");
     return std::nullopt;
 }
 
@@ -152,6 +153,8 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
         p.summary = plan.summary.empty() ? cleanedJson(args) : plan.summary;
         if (p.summary.size() > 16 * 1024) p.summary = "{}";  // (a whole patch: the tool name says enough)
         p.revision = host.session().contentRevision();
+        p.before = std::make_shared<const Document>(host.session().document());
+        p.after = plan.after;
         const uint64_t revision = p.revision;
         const std::string id = ctx.services->proposals.add(instance, host, std::move(p), [apply = plan.apply](InstanceHost& h) {
             const ToolResult r = apply(h);
@@ -228,6 +231,7 @@ std::optional<ToolResult> planCommand(InstanceHost& host, Plan& plan, Command cm
     if (!d.fresh.empty())
         return diagnosticError(d.fresh.front().second, "Nothing was changed: the result would not compile.", d.fresh.front().first);
     for (const Diagnostic& w : boundConstantWarnings(host.session().document(), cmd)) warnings.add(w);
+    plan.after = std::make_shared<const Document>(d.after);
     plan.apply = [cmd = std::move(cmd), warnings, extra](InstanceHost& h) {
         std::vector<uint32_t> known;
         for (const SlotDoc& s : h.session().document().slots) known.push_back(s.id);

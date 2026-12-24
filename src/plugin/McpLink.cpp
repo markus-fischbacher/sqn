@@ -6,6 +6,7 @@
 #include "PluginProcessor.h"
 #include "Ui.h"
 #include "UserSettings.h"
+#include "sqn/mcp/token.h"
 
 namespace ui
 {
@@ -72,6 +73,42 @@ sqn::mcp::AcceptStatus McpLink::accept (const std::string& proposalId)
     return attached() ? service().proposals().accept (proposalId) : sqn::mcp::AcceptStatus::Unknown;
 }
 bool McpLink::reject (const std::string& proposalId) { return attached() && service().proposals().reject (proposalId); }
+
+McpState McpLink::mcpState()
+{
+    McpState s;
+    s.access = UserSettings::get (kEnabledKey) == "1";
+    s.audio = audioAllowed();
+    s.confirm = confirmRequired();
+    s.nowMs = juce::Time::currentTimeMillis();
+    if (attached())
+    {
+        s.server = service().status();
+        s.proposals = proposals();
+        s.log = service().log();
+    }
+    return s;
+}
+
+void McpLink::setMcpSwitch (McpSwitch which, bool on)
+{
+    const char* key = which == McpSwitch::Access ? kEnabledKey : which == McpSwitch::Audio ? kAudioKey : kConfirmKey;
+    UserSettings::set (key, on ? "1" : "0");
+    if (which == McpSwitch::Access)
+    {
+        ticks = 0;  // the switch counts at once, not after the next second
+        tick();
+    }
+}
+
+std::string McpLink::mcpToken() { return attached() ? sqn::mcp::readToken (service().userDir()) : std::string(); }
+bool McpLink::renewMcpToken() { return attached() && service().renewToken(); }
+
+void McpLink::clearDecidedProposals()
+{
+    if (attached())
+        service().proposals().clearDecided (id);
+}
 
 std::string McpLink::displayName()
 {

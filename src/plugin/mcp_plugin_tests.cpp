@@ -7,6 +7,7 @@
 
 #include "PluginProcessor.h"
 #include "UserSettings.h"
+#include "McpPanel.h"
 
 namespace
 {
@@ -83,6 +84,23 @@ int main()
         CHECK (b->mcp().attached() && b->mcp().instanceId() != a->mcp().instanceId());
 
         const int port = service.status().port;
+
+        // What the panel reads and does, against the real server.
+        {
+            const auto state = a->mcp().mcpState();
+            CHECK (state.access && state.confirm && ! state.audio && state.server.running && state.server.port == port);
+            const auto token = a->mcp().mcpToken();
+            CHECK (token.size() >= 32);
+            CHECK (a->mcp().renewMcpToken() && a->mcp().mcpToken() != token && a->mcp().mcpToken().size() >= 32);
+            a->mcp().setMcpSwitch (ui::McpSwitch::Audio, true);
+            CHECK (a->mcp().mcpState().audio);
+            a->mcp().setMcpSwitch (ui::McpSwitch::Audio, false);
+            a->mcp().setMcpSwitch (ui::McpSwitch::Access, false);
+            CHECK (! a->mcp().attached() && ! a->mcp().mcpState().access && a->mcp().mcpToken().empty());  // at once
+            a->mcp().setMcpSwitch (ui::McpSwitch::Access, true);
+            CHECK (a->mcp().attached());
+            pump (200);
+        }
         const auto list = post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",");
         CHECK (list.contains (a->mcp().instanceId().c_str()) && list.contains (b->mcp().instanceId().c_str()));
         CHECK (list.contains ("Kick track"));
@@ -113,6 +131,8 @@ int main()
             b->mcp().setConfirmUi (true);
             CHECK (write ("sin1(ph * 2)").contains ("\"state\":\"waiting\""));
             CHECK (formula() == before && b->mcp().proposals().size() == 1);
+            CHECK (b->mcp().mcpState().proposals.size() == 1 && b->mcp().mcpState().proposals[0].before && b->mcp().mcpState().proposals[0].after);
+            CHECK (ui::mcpBadge (b->mcp().mcpState()).warn && ! b->mcp().mcpState().log.empty());
             CHECK (b->mcp().accept (b->mcp().proposals()[0].id) == sqn::mcp::AcceptStatus::Accepted);
             CHECK (formula() == "sin1(ph * 2)" && b->session().topStepIsMcp());
             CHECK (write ("sin1(ph * 3)").contains ("waiting"));

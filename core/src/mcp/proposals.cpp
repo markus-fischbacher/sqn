@@ -83,6 +83,11 @@ bool ProposalStore::reject(const std::string& id) {
     return true;
 }
 
+void ProposalStore::clearDecided(const std::string& instanceId) {
+    expire();
+    std::erase_if(items_, [&instanceId](const Item& i) { return i.p.instanceId == instanceId && i.p.state != ProposalState::Waiting; });
+}
+
 void ProposalStore::dropInstance(const std::string& instanceId) {
     std::erase_if(items_, [&instanceId](const Item& i) { return i.p.instanceId == instanceId; });
 }

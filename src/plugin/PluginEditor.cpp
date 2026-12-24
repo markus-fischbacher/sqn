@@ -181,6 +181,11 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     settingsButton.onClick = [this] { settingsMenu(); };
     viewButton.onClick = [this] { setView (currentView == View::Simple ? View::Expert : View::Simple); };
     viewButton.setMouseClickGrabsKeyboardFocus (false);  // reachable with Tab; a click leaves the keys where they are (the app's keyboard)
+    mcpHost = &proc.mcp();
+    proc.mcp().setConfirmUi (true);  // from now on a change can wait as a proposal, also while this window is closed
+    mcpButton.onClick = [this] { openMcpPanel (mcpButton.getToggleState() ? ui::McpPanel::Page::Proposals : ui::McpPanel::Page::Setup); };
+    mcpButton.setMouseClickGrabsKeyboardFocus (false);
+    addChildComponent (mcpButton);
     showExpertButton.onClick = [this] { showProblemInExpert(); };
     showExpertButton.setMouseClickGrabsKeyboardFocus (false);
     simplePort.setScrollBarsShown (true, false);
@@ -244,6 +249,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     applyTheme();
     applyView();
     refreshNow();
+    updateMcpBadge();
     if (proc.startChoicePending())
         openTemplatePicker();
     if (appBarPtr != nullptr && appBarPtr->showsNoAudio())
@@ -299,6 +305,7 @@ SqnEditor::~SqnEditor()
     proc.stopPreview();
     browser.reset();
     library.reset();
+    mcpOverlay.reset();
     learn.onChange = nullptr;
     proc.session().removeListener (this);
     picker.reset();
@@ -406,6 +413,7 @@ void SqnEditor::resized()
 
     r.removeFromBottom (30);
     layoutFooter();
+    mcpArea = r.withTrimmedLeft (getWidth() - ui::McpPanel::widthFor (getWidth())).reduced (4);
     layoutApp (r);
     // The library takes the place of the slot list; over the wide canvas it takes the same column.
     libraryArea = r.withTrimmedRight (juce::jlimit (360, 440, getWidth() * 38 / 100)).reduced (4);
@@ -452,6 +460,8 @@ void SqnEditor::resized()
         picker->setBounds (getLocalBounds());
     if (audioPanel != nullptr)
         audioPanel->setBounds (getLocalBounds());
+    if (mcpOverlay != nullptr)
+        mcpOverlay->setBounds (mcpArea);
 }
 
 void SqnEditor::layoutApp (juce::Rectangle<int>& area)
@@ -473,6 +483,12 @@ void SqnEditor::layoutFooter()
     cost.setBounds (foot.removeFromRight (currentView == View::Simple && cost.getText().isEmpty() ? 0 : juce::jmin (360, foot.getWidth() / 2)));
     if (helpButton.isVisible())
         helpButton.setBounds (foot.removeFromRight (60));
+    if (mcpButton.isVisible())
+    {
+        foot.removeFromRight (4);
+        mcpButton.setBounds (foot.removeFromRight (116));
+        foot.removeFromRight (4);
+    }
     if (showExpertButton.isVisible())
     {
         foot.removeFromRight (4);
@@ -683,6 +699,12 @@ void SqnEditor::timerCallback()
         refreshStatus();
     appTick();
     displayMaybeChanged();
+    if (++mcpTicks % 10 == 0)  // three times a second
+    {
+        updateMcpBadge();
+        if (mcpOverlay != nullptr)
+            mcpOverlay->refresh();
+    }
     if (sizeDirty && juce::Time::getMillisecondCounterHiRes() - sizeDirtyAt > 600.0 && isShowing())
         saveWindowSize();
     meter.update (proc.takePeak(), 1.0f / 30.0f);
@@ -738,7 +760,7 @@ void SqnEditor::applyView()
         simplePort.setViewedComponent (simple.get(), false);
         // The overlays stay above it.
         simplePort.toFront (false);
-        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()) })
+        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (mcpOverlay.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()) })
             if (c != nullptr)
                 c->toFront (false);
     }
@@ -956,6 +978,8 @@ void SqnEditor::languageChanged()
         appKeys->retext();
     if (audioPanel != nullptr)
         audioPanel->retext();
+    if (mcpOverlay != nullptr)
+        mcpOverlay->retext();
     transient = {};  // a message in the old language would stay for seconds
     transientHasDiag = false;
     updateThemeButton();
@@ -987,6 +1011,8 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
     if (currentView == View::Expert)  // legends belong to the slots
         m.addItem (4, ui::tr (ui::Text::settings_legends_always), true, slots.legendDefault());
     m.addItem (20, ui::tr (ui::Text::settings_animate_curves), true, ui::animateCurvesSetting());
+    m.addSeparator();
+    m.addItem (kMcpMenuId, ui::tr (ui::Text::mcp_menu));
     if (proc.appMode())
     {
         m.addSeparator();
@@ -1021,6 +1047,8 @@ void SqnEditor::applySettingsChoice (int id)
     }
     else if (id == 20)
         themes->setAnimateCurves (! ui::animateCurvesSetting());
+    else if (id == kMcpMenuId)
+        openMcpPanel (ui::McpPanel::Page::Setup);
     else if (id == 10)
         openAudioSettings();
     else if (id == 11 && appBarPtr != nullptr)
@@ -1059,6 +1087,8 @@ void SqnEditor::applyTheme()
     for (int i = 0; i < tabs.getNumTabs(); ++i)
         tabs.setTabBackgroundColour (i, ui::col::bg());
     updateThemeButton();
+    if (mcpHost != nullptr)
+        updateMcpBadge();
 }
 
 void SqnEditor::lookAndFeelChanged()
@@ -1203,6 +1233,11 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
     if (learn.active() && k == juce::KeyPress::escapeKey)
     {
         learn.set (-1);
+        return true;
+    }
+    if (mcpOverlay != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
+    {
+        closeMcpPanel();
         return true;
     }
     if (audioPanel != nullptr && k == juce::KeyPress::escapeKey)
@@ -1621,6 +1656,49 @@ void SqnEditor::savePatchFile (juce::File f)
     }
     if (temp.getFile().getSize() != static_cast<juce::int64> (bytes.size()) || ! temp.overwriteTargetFileWithTemporary())
         showMessage (ui::tr (ui::Text::file_unwritable));
+}
+
+// ------------------------------------------------------------------------------------------------ AI access
+
+void SqnEditor::openMcpPanel (ui::McpPanel::Page page)
+{
+    if (mcpOverlay == nullptr)
+    {
+        mcpOverlay = std::make_unique<ui::McpPanel> (
+            *mcpHost,
+            [safe = juce::Component::SafePointer<SqnEditor> (this)]
+            { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeMcpPanel(); }); },  // not from inside its own button
+            [this] { openHelpPage (ui::lang() == sqn::Lang::De ? "guide/ki-zugriff.md" : "guide/ai-access.md"); });
+        addAndMakeVisible (*mcpOverlay);
+        mcpOverlay->setBounds (mcpArea);
+    }
+    mcpOverlay->toFront (false);  // the keyboard stays where it is
+    if (helpOverlay != nullptr)
+        helpOverlay->toFront (false);
+    mcpOverlay->showPage (page);
+}
+
+void SqnEditor::closeMcpPanel()
+{
+    mcpOverlay.reset();
+}
+
+void SqnEditor::updateMcpBadge()
+{
+    const auto state = mcpHost->mcpState();
+    const auto badge = ui::mcpBadge (state);
+    const bool waiting = std::any_of (state.proposals.begin(), state.proposals.end(), [] (const auto& p) { return p.state == sqn::mcp::ProposalState::Waiting; });
+    const bool shown = badge.text.isNotEmpty();
+    const bool changed = shown != mcpButton.isVisible() || badge.text != mcpButton.getButtonText();
+    mcpButton.setButtonText (badge.text);
+    mcpButton.setTooltip (ui::tr (ui::Text::mcp_badge_tooltip));
+    mcpButton.setToggleState (waiting, juce::dontSendNotification);
+    mcpButton.setColour (juce::TextButton::textColourOffId, badge.warn ? ui::col::warn() : badge.lit ? ui::col::accent() : ui::col::dim());
+    mcpButton.setColour (juce::TextButton::textColourOnId, ui::col::warn());
+    mcpButton.setColour (juce::TextButton::buttonOnColourId, ui::col::raised());
+    mcpButton.setVisible (shown);
+    if (changed)
+        layoutFooter();
 }
 
 juce::AudioProcessorEditor* createSqnEditor (SqnProcessor& p) { return new SqnEditor (p); }

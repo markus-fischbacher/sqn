@@ -282,8 +282,8 @@
         "en": "This is not possible right now."
       },
       "was": {
-        "de": "Gerade wird nicht geschrieben oder gerechnet: Du ziehst an einem Regler, das Projekt wird exportiert, eine Probe oder ein Wurf läuft schon, zu viele Vorschläge warten, oder der Bestätigungsmodus ist an und diese Version kann noch nichts bestätigen.",
-        "en": "Right now nothing is written or computed: you are dragging a knob, the project is being exported, a preview or a throw is already running, too many proposals are waiting, or confirmation mode is on and this version cannot confirm anything yet."
+        "de": "Gerade wird nicht geschrieben oder gerechnet: Du ziehst an einem Regler, das Projekt wird exportiert, eine Probe oder ein Wurf läuft schon, zu viele Vorschläge warten, oder der Bestätigungsmodus ist an und das SQN-Fenster dieser Instanz war noch nie offen, sodass niemand bestätigen kann.",
+        "en": "Right now nothing is written or computed: you are dragging a knob, the project is being exported, a preview or a throw is already running, too many proposals are waiting, or confirmation mode is on and the SQN window of this instance has not been opened yet, so nobody can confirm."
       },
       "wo": {
         "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",

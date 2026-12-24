@@ -170,6 +170,8 @@ ToolResult rollDice(const json::Value& args, ToolContext& ctx) {
         keepLimiter(host.session().document(), next, warnings);
         const std::string extra = "\"seed\":" + jsonString(formatDiceCode(request.type, request.strength, request.seed)) +
                                   ",\"attempts\":" + std::to_string(thrown.attempts);
+        const DryRun d = dryRun(host, switchPatchCommand(host.session().document(), next));
+        if (d.result.ok) plan.after = std::make_shared<const Document>(d.after);
         plan.summary = "{" + extra + ",\"mode\":" + quoteClean(textArg(args, "mode")) + "}";
         plan.apply = [next, warnings, extra](InstanceHost& h) {
             CommandResult r;
@@ -244,6 +246,7 @@ ToolResult loadPreset(const json::Value& args, ToolContext& ctx) {
         keepLimiter(host.session().document(), next, warnings);
         const DryRun d = dryRun(host, switchPatchCommand(host.session().document(), next));
         if (!d.result.ok) return d.result.errors.empty() ? noServices() : diagnosticError(d.result.errors.front(), "Nothing was changed.");
+        plan.after = std::make_shared<const Document>(d.after);
         std::optional<PresetEntry> entry = preset;
         if (entry) entry->doc = next;
         plan.apply = [entry, next, warnings](InstanceHost& h) {
@@ -340,6 +343,7 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     return change(ctx, args, "save_preset", [&](InstanceHost&, Plan& plan) -> std::optional<ToolResult> {
         // The person accepts exactly this file; the name is checked again when it is written.
         plan.apply = [userDir, snapshot](InstanceHost&) { return writePreset(userDir, snapshot); };
+        plan.after = std::make_shared<const Document>(snapshot);
         return std::nullopt;
     });
 }

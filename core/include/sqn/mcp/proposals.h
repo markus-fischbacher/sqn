@@ -6,9 +6,14 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+namespace sqn {
+struct Document;
+}
 
 namespace sqn::mcp {
 
@@ -25,6 +30,9 @@ struct Proposal {
     uint64_t revision = 0;  // the content revision it was made for
     ProposalState state = ProposalState::Waiting;
     std::string result;   // once accepted: the tool's answer (JSON)
+    // For the person's view: the patch it was made for, and as it would be. No `after`: an undo. For save_preset `after`
+    // is the file that would be written.
+    std::shared_ptr<const Document> before, after;
 };
 
 enum class AcceptStatus {
@@ -52,6 +60,7 @@ public:
     std::vector<Proposal> list(const std::string& instanceId);  // oldest first
     AcceptStatus accept(const std::string& id);
     bool reject(const std::string& id);
+    void clearDecided(const std::string& instanceId);  // the waiting ones stay
     void dropInstance(const std::string& instanceId);  // the instance goes away
 
 private:

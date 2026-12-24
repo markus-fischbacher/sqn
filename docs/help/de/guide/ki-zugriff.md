@@ -1,0 +1,39 @@
+# KI-Zugriff
+
+Mit dem KI-Zugriff kann ein KI-Programm auf Deinem Rechner SQN lesen und bedienen. Er ist **aus**, bis Du ihn einschaltest. Du findest ihn im Zahnrad-Menü unter „KI-Zugriff …“. Ist er an, steht unten im Fenster auch ein Knopf dafür.
+
+SQN enthält selbst keine KI und sendet nichts ins Internet. Erreichbar ist es nur von Programmen auf diesem Rechner. Dein KI-Programm schickt aber, was es liest, an seinen Anbieter.
+
+## Verbindung einrichten
+
+1. Öffne „KI-Zugriff …“, Reiter „Verbindung“, und schalte den KI-Zugriff ein.
+2. Lege in Deinem KI-Programm einen MCP-Server vom Typ „HTTP“ an.
+3. Trage die Adresse ein, die SQN zeigt. Sie beginnt mit `http://127.0.0.1:`.
+4. Füge eine Kopfzeile hinzu: Name `Authorization`, Wert `Bearer`, ein Leerzeichen und das Token. „Mit Bearer kopieren“ kopiert den ganzen Wert.
+5. Frag Deine KI, welche SQN-Instanzen sie sieht.
+
+Das Token ist wie ein Passwort. Glaubst Du, dass jemand es kennt, drück „Token erneuern“.
+
+**Claude Desktop und Claude im Browser** können sich nicht direkt mit SQN verbinden. Claude Code kann es.
+
+## Vorschläge
+
+Ab Werk ändert die KI nichts ohne Dich. Jede Änderung wartet im Reiter „Vorschläge“: Du siehst alt und neu und drückst „Übernehmen“ oder „Ablehnen“. SQN öffnet das Fenster nie von selbst und unterbricht Dein Spiel nicht.
+
+Änderst Du vorher selbst etwas, verfällt der Vorschlag, denn er passt nicht mehr. Bitte die KI dann noch einmal.
+
+Du kannst „Vor jeder Änderung nachfragen“ ausschalten. Dann ändert die KI Deinen Klang sofort und speichert Presets ohne zu fragen. Jede Änderung ist ein Schritt, den Du mit Rückgängig zurücknimmst. Gespeicherte Presets bleiben.
+
+## Ton an die KI senden
+
+Auch dieser Schalter ist aus. Ist er an, bekommt die KI eine 4-Sekunden-Probe Deines Klangs. Manche KI-Programme können mit dem Ton nichts anfangen. Die Messwerte bekommt die KI immer.
+
+## Protokoll
+
+Das Protokoll zeigt jede Anfrage mit Uhrzeit, Programm und Ergebnis, auch abgelehnte. Es bleibt nur im Speicher und enthält nie das Token.
+
+## Wenn es nicht geht
+
+- **Kein freier Anschluss:** Beende Programme, die Du nicht brauchst. SQN versucht es selbst noch einmal.
+- **Ein anderes Programm belegt den gewohnten Anschluss:** Trage in Deinem KI-Programm die neue Adresse ein und erneuere das Token. Sonst bekommt das andere Programm Dein altes Token.
+- **Abgelehnt (401) im Protokoll:** Das Token im KI-Programm stimmt nicht.

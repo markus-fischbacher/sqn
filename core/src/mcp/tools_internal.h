@@ -3,6 +3,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -62,6 +63,7 @@ struct Warnings {
 struct Plan {
     std::function<ToolResult(InstanceHost&)> apply;
     std::string summary;  // empty: the cleaned arguments
+    std::shared_ptr<const Document> after;  // for the person's view
 };
 // Looks at the instance and either fills the plan or returns why not.
 using Build = std::function<std::optional<ToolResult>(InstanceHost&, Plan&)>;

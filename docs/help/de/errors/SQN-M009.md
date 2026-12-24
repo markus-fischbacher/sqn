@@ -5,7 +5,7 @@
 
 ## Was ist passiert
 
-Gerade wird nicht geschrieben oder gerechnet: Du ziehst an einem Regler, das Projekt wird exportiert, eine Probe oder ein Wurf läuft schon, zu viele Vorschläge warten, oder der Bestätigungsmodus ist an und diese Version kann noch nichts bestätigen.
+Gerade wird nicht geschrieben oder gerechnet: Du ziehst an einem Regler, das Projekt wird exportiert, eine Probe oder ein Wurf läuft schon, zu viele Vorschläge warten, oder der Bestätigungsmodus ist an und das SQN-Fenster dieser Instanz war noch nie offen, sodass niemand bestätigen kann.
 
 ## Wo
 

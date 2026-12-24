@@ -1,0 +1,587 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "McpPanel.h"
+
+#include <algorithm>
+
+#include "McpChanges.h"
+#include "ThemeDraw.h"
+
+namespace ui
+{
+namespace
+{
+constexpr int kGap = 6, kRow = 28, kPreviewLines = 8, kPreviewChars = 420, kMaxTextHeight = 420;
+
+juce::String utf8 (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
+
+juce::String clientName (const std::string& client)
+{
+    const auto name = visibleText (utf8 (client));
+    return name.isEmpty() ? tr (Text::mcp_client_unknown) : name.length() > 40 ? name.substring (0, 40) + " ..." : name;
+}
+
+juce::String toolName (const std::string& tool)
+{
+    static const std::pair<const char*, Text> names[] = {
+        { "set_formula", Text::mcp_tool_set_formula }, { "edit_slots", Text::mcp_tool_edit_slots }, { "set_knob", Text::mcp_tool_set_knob },
+        { "set_macro", Text::mcp_tool_set_macro }, { "set_constant_binding", Text::mcp_tool_set_constant_binding }, { "set_setting", Text::mcp_tool_set_setting },
+        { "set_effect", Text::mcp_tool_set_effect }, { "set_morph", Text::mcp_tool_set_morph }, { "insert_block", Text::mcp_tool_insert_block },
+        { "roll_dice", Text::mcp_tool_roll_dice }, { "undo", Text::mcp_tool_undo }, { "load_preset", Text::mcp_tool_load_preset },
+        { "load_patch", Text::mcp_tool_load_patch }, { "save_preset", Text::mcp_tool_save_preset } };
+    for (const auto& [name, text] : names)
+        if (tool == name)
+            return tr (text);
+    return visibleText (utf8 (tool));
+}
+
+juce::String proposalText (const sqn::mcp::Proposal& p)
+{
+    if (p.tool == "undo")
+        return tr (Text::mcp_undo_change);
+    if (p.before == nullptr || p.after == nullptr)
+        return visibleText (utf8 (p.summary), true);
+    if (p.tool == "save_preset")
+        return describeSave (*p.after);
+    auto changes = describeChanges (*p.before, *p.after);
+    if (changes.isEmpty())
+        changes = tr (Text::mcp_no_change);
+    if (p.tool == "load_preset" || p.tool == "load_patch" || p.tool == "roll_dice")
+        changes = tr (Text::mcp_whole_sound) + "\n" + changes;
+    return changes;
+}
+
+// The first lines of a long text; true: something was left out.
+bool cut (juce::String& text)
+{
+    auto lines = juce::StringArray::fromLines (text);
+    bool shortened = false;
+    if (lines.size() > kPreviewLines)
+    {
+        lines.removeRange (kPreviewLines, lines.size());
+        text = lines.joinIntoString ("\n");
+        shortened = true;
+    }
+    if (text.length() > kPreviewChars)
+    {
+        text = text.substring (0, kPreviewChars);
+        shortened = true;
+    }
+    if (shortened)
+        text += " ...";
+    return shortened;
+}
+
+int textHeight (const juce::String& text, const juce::Font& font, int width)
+{
+    juce::AttributedString a;
+    a.append (text, font, juce::Colours::black);  // theme-exempt: measured, never drawn
+    a.setWordWrap (juce::AttributedString::byWord);
+    juce::TextLayout layout;
+    layout.createLayout (a, static_cast<float> (juce::jmax (20, width)));
+    return juce::roundToInt (std::ceil (layout.getHeight()));
+}
+}  // namespace
+
+McpBadge mcpBadge (const McpState& s)
+{
+    McpBadge b;
+    const auto waiting = std::count_if (s.proposals.begin(), s.proposals.end(), [] (const auto& p) { return p.state == sqn::mcp::ProposalState::Waiting; });
+    long long last = 0;
+    for (const auto& e : s.log)
+        if (e.status == 200 && ! e.what.empty())  // only requests that passed the token
+            last = juce::jmax (last, e.unixMs);
+    if (waiting > 0)
+    {
+        b.text = tr (Text::mcp_badge_waiting, { { "n", juce::String (static_cast<int> (waiting)) } });
+        b.warn = true;
+    }
+    else if (s.access && (! s.server.problem.empty() || ! s.server.warning.empty()))
+    {
+        b.text = tr (Text::mcp_badge_problem);
+        b.warn = true;
+    }
+    else if (s.access)
+        b.text = tr (last != 0 && s.nowMs - last < kMcpConnectedMs ? Text::mcp_badge_connected : Text::mcp_badge_on);
+    b.lit = last != 0 && s.nowMs - last < kMcpActiveMs;
+    return b;
+}
+
+// The scrolled part: components in rows, laid out top to bottom.
+class McpPanel::Body : public juce::Component
+{
+public:
+    struct Cell
+    {
+        juce::Component* component;
+        int width;  // 0: takes what is left
+    };
+    struct Row
+    {
+        std::vector<Cell> cells;
+        std::function<int (int width)> height;
+        int gapAfter = kGap;
+    };
+
+    template <typename T> T* own (T* c, const juce::String& id = {})
+    {
+        owned.add (c);
+        c->setComponentID (id);
+        addAndMakeVisible (c);
+        return c;
+    }
+    juce::Label* label (const juce::String& text, juce::Colour colour, const juce::String& id = {}, bool bold = false)
+    {
+        auto* l = own (new juce::Label ({}, text), id);
+        l->setFont (uiFont (13.0f, bold));
+        l->setColour (juce::Label::textColourId, colour);
+        l->setJustificationType (juce::Justification::topLeft);
+        l->setMinimumHorizontalScale (1.0f);
+        rows.push_back ({ { { l, 0 } }, [text, font = uiFont (13.0f, bold)] (int w) { return textHeight (text, font, w - 10) + 4; } });
+        return l;
+    }
+    juce::TextButton* button (const juce::String& text, const juce::String& id, std::function<void()> onClick)
+    {
+        auto* b = own (new juce::TextButton (text), id);
+        b->onClick = std::move (onClick);
+        b->setMouseClickGrabsKeyboardFocus (false);  // Tab reaches it; a click leaves the keys where they are
+        return b;
+    }
+    juce::ToggleButton* toggle (const juce::String& text, const juce::String& id, bool on, std::function<void (bool)> changed)
+    {
+        auto* b = own (new juce::ToggleButton (text), id);
+        b->setToggleState (on, juce::dontSendNotification);
+        b->setColour (juce::ToggleButton::textColourId, col::text());
+        b->setColour (juce::ToggleButton::tickColourId, col::accent());
+        b->setColour (juce::ToggleButton::tickDisabledColourId, col::dim());
+        b->setMouseClickGrabsKeyboardFocus (false);
+        b->onClick = [b, f = std::move (changed)] { f (b->getToggleState()); };
+        rows.push_back ({ { { b, 0 } }, [] (int) { return kRow; } });
+        return b;
+    }
+    // Plain text that can be selected: what a client wrote never becomes anything else.
+    juce::TextEditor* field (const juce::String& text, const juce::String& id, bool monospaced)
+    {
+        auto* e = own (new juce::TextEditor(), id);
+        e->setMultiLine (true, true);
+        e->setReadOnly (true);
+        e->setCaretVisible (false);
+        e->setScrollbarsShown (true);
+        e->setFont (monospaced ? mono (12.0f) : uiFont (13.0f));
+        e->setColour (juce::TextEditor::textColourId, col::text());
+        e->setText (text, false);
+        return e;
+    }
+    void row (std::vector<Cell> cells, int height = kRow, int gapAfter = kGap)
+    {
+        rows.push_back ({ std::move (cells), [height] (int) { return height; }, gapAfter });
+    }
+    void space (int height) { rows.push_back ({ {}, [height] (int) { return height; }, 0 }); }
+
+    int layout (int width)
+    {
+        int y = kGap;
+        for (const auto& r : rows)
+        {
+            const int h = r.height (width);
+            int fixed = 0, flexible = 0;
+            for (const auto& c : r.cells)
+                (c.width > 0 ? fixed : flexible) += c.width > 0 ? c.width : 1;
+            const int gaps = kGap * juce::jmax (0, static_cast<int> (r.cells.size()) - 1);
+            const int rest = flexible > 0 ? (width - fixed - gaps) / flexible : 0;
+            int x = 0;
+            for (const auto& c : r.cells)
+            {
+                const int w = c.width > 0 ? c.width : rest;
+                c.component->setBounds (x, y, w, h);
+                x += w + kGap;
+            }
+            y += h + r.gapAfter;
+        }
+        return y;
+    }
+
+    juce::OwnedArray<juce::Component> owned;
+    std::vector<Row> rows;
+};
+
+McpPanel::McpPanel (McpHost& h, std::function<void()> close, std::function<void()> help) : host (h), onClose (std::move (close)), onHelp (std::move (help))
+{
+    copyText = [] (const juce::String& t) { juce::SystemClipboard::copyTextToClipboard (t); };
+    setFocusContainerType (juce::Component::FocusContainerType::keyboardFocusContainer);
+    closeButton.onClick = [this] { if (onClose) onClose(); };
+    helpButton.onClick = [this] { if (onHelp) onHelp(); };
+    tabProposals.onClick = [this] { showPage (Page::Proposals); };
+    tabSetup.onClick = [this] { showPage (Page::Setup); };
+    tabLog.onClick = [this] { showPage (Page::Log); };
+    for (auto* b : { &closeButton, &helpButton, &tabProposals, &tabSetup, &tabLog })
+    {
+        b->setMouseClickGrabsKeyboardFocus (false);
+        addAndMakeVisible (b);
+    }
+    closeButton.setComponentID ("close");
+    helpButton.setComponentID ("help");
+    tabProposals.setComponentID ("tabProposals");
+    tabSetup.setComponentID ("tabSetup");
+    tabLog.setComponentID ("tabLog");
+    addAndMakeVisible (title);
+    view.setScrollBarsShown (true, false);
+    view.setScrollBarThickness (12);
+    addAndMakeVisible (view);
+    state = host.mcpState();
+    retext();
+}
+
+McpPanel::~McpPanel() { view.setViewedComponent (nullptr, false); }
+
+void McpPanel::showPage (Page p)
+{
+    if (p != current)
+    {
+        tokenShown = askRenew = askConfirmOff = false;  // the token is hidden again when the page is left
+        note = {};
+        view.setViewPosition (0, 0);
+    }
+    current = p;
+    built = {};
+    refresh();
+}
+
+void McpPanel::retext()
+{
+    title.setText (tr (Text::mcp_title), juce::dontSendNotification);
+    title.setFont (uiFont (17.0f, true));
+    title.setColour (juce::Label::textColourId, col::accent());
+    closeButton.setButtonText (tr (Text::mcp_close));
+    helpButton.setButtonText (tr (Text::mcp_help));
+    helpButton.setTooltip (tr (Text::mcp_help_tooltip));
+    tabSetup.setButtonText (tr (Text::mcp_tab_setup));
+    tabLog.setButtonText (tr (Text::mcp_tab_log));
+    note = {};
+    built = {};
+    refresh();
+}
+
+juce::String McpPanel::signature (const McpState& s) const
+{
+    juce::String o;
+    for (const bool flag : { s.access, s.audio, s.confirm, s.server.running, s.server.starting, tokenShown, askRenew, askConfirmOff })
+        o << (flag ? "1" : "0");
+    o << static_cast<int> (current) << "," << s.server.port << "," << utf8 (s.server.problem) << utf8 (s.server.warning) << note << getWidth() << "x" << getHeight();
+    for (const auto& p : s.proposals)
+        o << utf8 (p.id) << static_cast<int> (p.state) << (expanded.count (p.id) != 0 ? "+" : "-");
+    if (current == Page::Log && ! s.log.empty())
+        o << static_cast<int> (s.log.size()) << juce::String (static_cast<juce::int64> (s.log.back().unixMs)) << s.log.back().count;
+    return o;
+}
+
+void McpPanel::refresh()
+{
+    state = host.mcpState();
+    const auto waiting = std::count_if (state.proposals.begin(), state.proposals.end(), [] (const auto& p) { return p.state == sqn::mcp::ProposalState::Waiting; });
+    tabProposals.setButtonText (waiting > 0 ? tr (Text::mcp_tab_proposals_n, { { "n", juce::String (static_cast<int> (waiting)) } }) : tr (Text::mcp_tab_proposals));
+    tabProposals.setToggleState (current == Page::Proposals, juce::dontSendNotification);
+    tabSetup.setToggleState (current == Page::Setup, juce::dontSendNotification);
+    tabLog.setToggleState (current == Page::Log, juce::dontSendNotification);
+    const auto now = signature (state);
+    if (now != built && getWidth() > 0)
+    {
+        built = now;
+        rebuild();
+    }
+}
+
+void McpPanel::rebuild()
+{
+    const auto scroll = view.getViewPosition();
+    // Which part had the keyboard: it gets it back, so using the keys survives a rebuild.
+    juce::String focused;
+    if (auto* f = juce::Component::getCurrentlyFocusedComponent(); f != nullptr && body != nullptr && body->isParentOf (f))
+        focused = f->getComponentID();
+    view.setViewedComponent (nullptr, false);
+    body = std::make_unique<Body>();
+    if (current == Page::Proposals)
+        buildProposals (state);
+    else if (current == Page::Setup)
+        buildSetup (state);
+    else
+        buildLog (state);
+    const int width = view.getWidth() - view.getScrollBarThickness() - 4;
+    const int height = body->layout (width);
+    body->setSize (width, height);
+    view.setViewedComponent (body.get(), false);
+    view.setViewPosition (scroll);
+    if (focused.isNotEmpty())
+        if (auto* f = find (focused); f != nullptr && f->isShowing())
+            f->grabKeyboardFocus();
+}
+
+void McpPanel::buildProposals (const McpState& s)
+{
+    auto& b = *body;
+    b.toggle (tr (Text::mcp_confirm), "confirm", s.confirm, [this] (bool on)
+    {
+        if (on)
+        {
+            host.setMcpSwitch (McpSwitch::Confirm, true);
+            askConfirmOff = false;
+        }
+        else
+            askConfirmOff = true;  // switching it off asks once more
+        built = {};
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<McpPanel> (this)] { if (safe != nullptr) safe->refresh(); });
+    });
+    const auto later = [this]  // a button rebuilds the page it sits on: not from inside its own click
+    {
+        built = {};
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<McpPanel> (this)] { if (safe != nullptr) safe->refresh(); });
+    };
+    if (askConfirmOff)
+    {
+        b.label (tr (Text::mcp_confirm_ask), col::warn(), "confirmAsk");
+        auto* yes = b.button (tr (Text::mcp_confirm_yes), "confirmYes", [this, later] { host.setMcpSwitch (McpSwitch::Confirm, false); askConfirmOff = false; later(); });
+        auto* no = b.button (tr (Text::mcp_cancel), "confirmNo", [this, later] { askConfirmOff = false; later(); });
+        b.row ({ { yes, 0 }, { no, 110 } });
+    }
+    else if (! s.confirm)
+        b.label (tr (Text::mcp_confirm_off_note), col::warn(), "confirmOffNote");
+    if (! s.access)
+        b.label (tr (Text::mcp_access_off_note), col::dim(), "offNote");
+    if (note.isNotEmpty())
+        b.label (note, col::warn(), "note");
+    if (s.proposals.empty())
+    {
+        b.label (tr (Text::mcp_no_proposals), col::dim(), "empty");
+        return;
+    }
+    b.label (tr (Text::mcp_proposals_note), col::dim());
+    const int width = getWidth() - 56;
+    int n = 0;
+    bool decided = false;
+    for (const auto& p : s.proposals)
+    {
+        const auto index = juce::String (n++);
+        const auto what = tr (Text::mcp_proposal_title, { { "client", clientName (p.client) }, { "what", toolName (p.tool) } });
+        b.space (4);
+        b.label (what, p.state == sqn::mcp::ProposalState::Waiting ? col::text() : col::dim(), "title" + index, true);
+        if (p.state != sqn::mcp::ProposalState::Waiting)
+        {
+            decided = true;
+            b.label (tr (p.state == sqn::mcp::ProposalState::Accepted   ? Text::mcp_state_accepted
+                         : p.state == sqn::mcp::ProposalState::Rejected ? Text::mcp_state_rejected
+                                                                        : Text::mcp_state_expired),
+                     col::dim(), "state" + index);
+            continue;
+        }
+        auto text = proposalText (p);
+        const bool open = expanded.count (p.id) != 0;
+        auto shown = text;
+        const bool longText = cut (shown);
+        if (open)
+            shown = text;
+        auto* field = b.field (shown, "change" + index, false);
+        const int h = juce::jlimit (30, kMaxTextHeight, textHeight (shown, uiFont (13.0f), width - 30) + 16);
+        b.row ({ { field, 0 } }, h);
+        auto* yes = b.button (tr (Text::mcp_accept), "accept" + index, [this, id = p.id, later]
+        {
+            const auto r = host.acceptProposal (id);
+            note = r == sqn::mcp::AcceptStatus::Busy     ? tr (Text::mcp_state_busy)
+                   : r == sqn::mcp::AcceptStatus::Failed ? tr (Text::mcp_state_failed)
+                   : r == sqn::mcp::AcceptStatus::Expired ? tr (Text::mcp_state_expired)
+                                                          : juce::String();
+            later();
+        });
+        auto* no = b.button (tr (Text::mcp_reject), "reject" + index, [this, id = p.id, later] { host.rejectProposal (id); note = {}; later(); });
+        std::vector<Body::Cell> cells { { yes, 110 }, { no, 100 } };
+        if (longText)
+            cells.push_back ({ b.button (tr (open ? Text::mcp_show_less : Text::mcp_show_all), "all" + index, [this, id = p.id, later]
+                               {
+                                   if (expanded.erase (id) == 0)
+                                       expanded.insert (id);
+                                   later();
+                               }),
+                               0 });
+        b.row (std::move (cells));
+    }
+    if (decided)
+    {
+        auto* clear = b.button (tr (Text::mcp_clear), "clear", [this, later] { host.clearDecidedProposals(); note = {}; later(); });
+        b.row ({ { clear, 180 } });
+    }
+}
+
+void McpPanel::buildSetup (const McpState& s)
+{
+    auto& b = *body;
+    const auto later = [this]
+    {
+        built = {};
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<McpPanel> (this)] { if (safe != nullptr) safe->refresh(); });
+    };
+    b.toggle (tr (Text::mcp_access), "access", s.access, [this, later] (bool on) { host.setMcpSwitch (McpSwitch::Access, on); tokenShown = askRenew = false; later(); });
+    b.label (tr (Text::mcp_privacy), col::dim(), "privacy");
+    if (! s.access)
+        b.label (tr (Text::mcp_status_off), col::dim(), "status");
+    else if (! s.server.problem.empty())
+        b.label (tr (s.server.problem == "no free port" ? Text::mcp_problem_port : s.server.problem == "no token file" ? Text::mcp_problem_token : Text::mcp_problem_other),
+                 col::error(), "status");
+    else if (! s.server.running)
+        b.label (tr (Text::mcp_status_starting), col::dim(), "status");
+    else
+        b.label (tr (Text::mcp_status_running), col::good(), "status");
+    if (s.access && ! s.server.warning.empty())
+        b.label (tr (Text::mcp_warn_port, { { "wished", juce::String (s.wishedPort) }, { "port", juce::String (s.server.port) } }), col::warn(), "warning");
+    if (note.isNotEmpty())
+        b.label (note, col::accent(), "note");
+
+    if (s.access && s.server.running)
+    {
+        const auto address = "http://127.0.0.1:" + juce::String (s.server.port) + "/mcp";
+        b.label (tr (Text::mcp_step1), col::text());
+        b.label (tr (Text::mcp_step2), col::text());
+        auto* addressField = b.field (address, "address", true);
+        auto* copyAddress = b.button (tr (Text::mcp_copy), "copyAddress", [this, address, later] { copy (address); later(); });
+        b.row ({ { addressField, 0 }, { copyAddress, 90 } });
+        b.label (tr (Text::mcp_step3), col::text());
+        auto* token = b.field (tokenShown ? juce::String (host.mcpToken()) : juce::String::repeatedString ("*", 24), "token", true);
+        auto* reveal = b.button (tr (tokenShown ? Text::mcp_hide_token : Text::mcp_show_token), "reveal", [this, later] { tokenShown = ! tokenShown; later(); });
+        b.row ({ { token, 0 }, { reveal, 90 } }, tokenShown ? 44 : kRow);
+        auto* copyToken = b.button (tr (Text::mcp_copy), "copyToken", [this, later] { copy (juce::String (host.mcpToken())); later(); });
+        auto* copyHeader = b.button (tr (Text::mcp_copy_header), "copyHeader", [this, later] { copy ("Bearer " + juce::String (host.mcpToken())); later(); });
+        b.row ({ { copyToken, 110 }, { copyHeader, 0 } });
+        b.label (tr (Text::mcp_token_secret), col::dim());
+        b.label (tr (Text::mcp_step4), col::text());
+        b.label (tr (Text::mcp_desktop_note), col::dim());
+        if (askRenew)
+        {
+            b.label (tr (Text::mcp_renew_ask), col::warn(), "renewAsk");
+            auto* yes = b.button (tr (Text::mcp_renew_yes), "renewYes", [this, later]
+            {
+                note = tr (host.renewMcpToken() ? Text::mcp_renewed : Text::mcp_renew_failed);
+                askRenew = tokenShown = false;
+                view.setViewPosition (0, 0);
+                later();
+            });
+            auto* no = b.button (tr (Text::mcp_cancel), "renewNo", [this, later] { askRenew = false; later(); });
+            b.row ({ { yes, 0 }, { no, 110 } });
+        }
+        else
+            b.row ({ { b.button (tr (Text::mcp_renew), "renew", [this, later] { askRenew = true; later(); }), 180 } });
+    }
+    b.space (8);
+    b.toggle (tr (Text::mcp_audio), "audio", s.audio, [this, later] (bool on) { host.setMcpSwitch (McpSwitch::Audio, on); later(); });
+    b.label (tr (Text::mcp_audio_hint), col::dim());
+    b.label (tr (Text::mcp_audio_honest), col::dim(), "audioHonest");
+}
+
+juce::String McpPanel::logText (const McpState& s) const
+{
+    juce::StringArray lines;
+    for (auto it = s.log.rbegin(); it != s.log.rend(); ++it)
+    {
+        const auto& e = *it;
+        const auto time = juce::Time (static_cast<juce::int64> (e.unixMs)).formatted ("%H:%M:%S");
+        const auto who = e.what.empty() ? tr (Text::mcp_log_stranger) : clientName (e.client);
+        auto line = time + "  " + who;
+        if (! e.what.empty())
+            line += "  " + visibleText (utf8 (e.what));
+        if (! e.error.empty())
+            line += "  " + tr (Text::mcp_log_refused) + " (" + utf8 (e.error) + ")";
+        else if (e.status != 200 && e.status != 202)
+            line += "  " + tr (Text::mcp_log_refused) + " (" + juce::String (e.status) + ")";
+        else
+            line += "  " + tr (Text::mcp_log_ok);
+        const auto extra = utf8 (e.note);
+        if (extra == "proposal")
+            line += "  " + tr (Text::mcp_log_proposal);
+        else if (extra == "audio sent")
+            line += "  " + tr (Text::mcp_log_audio);
+        else if (extra.startsWith ("saved preset "))
+            line += "  " + tr (Text::mcp_log_saved, { { "name", visibleText (extra.substring (13)) } });
+        if (e.count > 1)
+            line += "  x" + juce::String (e.count);
+        lines.add (line);
+    }
+    return lines.isEmpty() ? tr (Text::mcp_log_empty) : lines.joinIntoString ("\n");
+}
+
+void McpPanel::buildLog (const McpState& s)
+{
+    auto* field = body->field (logText (s), "log", false);
+    body->row ({ { field, 0 } }, juce::jmax (120, view.getHeight() - 3 * kGap));
+}
+
+void McpPanel::copy (const juce::String& text)
+{
+    if (copyText)
+        copyText (text);
+    note = tr (Text::mcp_copied);
+}
+
+void McpPanel::paint (juce::Graphics& g)
+{
+    g.setColour (col::panel());
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), theme().radiusNode);
+    g.setColour (col::accent().withAlpha (0.7f));
+    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), theme().radiusNode, theme().borderWidth);
+}
+
+void McpPanel::resized()
+{
+    auto r = getLocalBounds().reduced (12, 10);
+    auto head = r.removeFromTop (28);
+    closeButton.setBounds (head.removeFromRight (96));
+    head.removeFromRight (kGap);
+    helpButton.setBounds (head.removeFromRight (64));
+    title.setBounds (head);
+    r.removeFromTop (kGap);
+    auto tabs = r.removeFromTop (28);
+    const int w = (tabs.getWidth() - 2 * kGap) / 3;
+    tabProposals.setBounds (tabs.removeFromLeft (w));
+    tabs.removeFromLeft (kGap);
+    tabSetup.setBounds (tabs.removeFromLeft (w));
+    tabs.removeFromLeft (kGap);
+    tabLog.setBounds (tabs);
+    r.removeFromTop (kGap);
+    view.setBounds (r);
+    built = {};
+    refresh();
+}
+
+bool McpPanel::keyPressed (const juce::KeyPress& k)
+{
+    if (k != juce::KeyPress::escapeKey)
+        return false;  // the editor has the others (undo, the app's keyboard)
+    if (onClose)
+        onClose();
+    return true;
+}
+
+juce::Component* McpPanel::find (const juce::String& id)
+{
+    for (juce::Component* c : { static_cast<juce::Component*> (&closeButton), static_cast<juce::Component*> (&helpButton), static_cast<juce::Component*> (&tabProposals),
+                                static_cast<juce::Component*> (&tabSetup), static_cast<juce::Component*> (&tabLog) })
+        if (id.isNotEmpty() && c->getComponentID() == id)
+            return c;
+    if (body != nullptr)
+        for (auto* c : body->owned)
+            if (c->getComponentID() == id)
+                return c;
+    return nullptr;
+}
+
+juce::String McpPanel::shownText() const
+{
+    juce::StringArray all;
+    if (body != nullptr)
+        for (auto* c : body->owned)
+        {
+            if (auto* l = dynamic_cast<juce::Label*> (c))
+                all.add (l->getText());
+            else if (auto* e = dynamic_cast<juce::TextEditor*> (c))
+                all.add (e->getText());
+            else if (auto* b = dynamic_cast<juce::Button*> (c))
+                all.add (b->getButtonText());
+        }
+    return all.joinIntoString ("\n");
+}
+}

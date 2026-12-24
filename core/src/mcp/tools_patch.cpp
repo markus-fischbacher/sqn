@@ -261,6 +261,7 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
         if (!d.status.slots.empty()) return diagnosticError(d.status.slots.front().errors.front(), hint, d.status.slots.front().slot);
         if (!d.status.nodes.empty()) return diagnosticError(d.status.nodes.front().errors.front(), hint);
         if (!d.status.patch.empty()) return diagnosticError(d.status.patch.front(), hint);
+        plan.after = std::make_shared<const Document>(d.after);
         plan.apply = [next, warnings](InstanceHost& h) {
             CommandResult r;
             {

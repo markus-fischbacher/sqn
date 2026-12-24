@@ -338,6 +338,7 @@ void testConfirm(const fs::path& dir) {
     CHECK(succeeded(r) && has(r, "waiting") && h.formula(osc) == before && h.revision() == revision);
     auto list = server.services.proposals.list(server.id);
     CHECK(list.size() == 1 && list[0].tool == "set_formula" && has(list[0].summary, "sin1(ph * 2.0)"));
+    CHECK(list[0].before && list[0].after && !(*list[0].before == *list[0].after));
     const std::string ask = server.read("\"proposal_id\":" + jstr(list[0].id));
     CHECK(has(server.call("get_proposal", ask), "waiting"));
     h.offline = true;
@@ -358,6 +359,9 @@ void testConfirm(const fs::path& dir) {
     h.s.execute(makeFormulaEdit(h.s.document(), osc, "sin1(ph * 7.0)"));
     CHECK(server.services.proposals.accept(last) == AcceptStatus::Expired && h.formula(osc) == "sin1(ph * 7.0)");
 
+    CHECK(server.services.proposals.list(server.id).size() > 0);
+    server.services.proposals.clearDecided(server.id);
+    CHECK(server.services.proposals.list(server.id).empty());
     for (size_t i = 0; i < ProposalStore::kMaxWaiting; ++i) CHECK(succeeded(set("sin1(ph * 8.0)")));
     CHECK(failed(set("sin1(ph * 8.0)"), "SQN-M009"));
     server.services.proposals.dropInstance(server.id);

@@ -6,6 +6,7 @@
 #include "FormulaAssist.h"
 #include "HelpPanel.h"
 #include "LibraryPanel.h"
+#include "McpPanel.h"
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
 #include "PresetBrowser.h"
@@ -171,6 +172,14 @@ public:
     void closeLibrary();
     ui::LibraryPanel* libraryPanel() { return library.get(); }
     static constexpr int kLibraryMenuId = 103;  // in the preset menu
+    // AI access (SPEC-mcp section 7): opened from the settings menu or the button in the status line, never by itself.
+    void openMcpPanel (ui::McpPanel::Page);
+    void closeMcpPanel();
+    ui::McpPanel* mcpPanel() { return mcpOverlay.get(); }
+    juce::TextButton& mcpBadgeButton() { return mcpButton; }
+    void setMcpHostForTest (ui::McpHost& h) { closeMcpPanel(); mcpHost = &h; updateMcpBadge(); }
+    void updateMcpBadge();
+    static constexpr int kMcpMenuId = 30;  // in the settings menu
     // The start choice: an overlay inside the editor while a new instance has not chosen yet. Tests drive it through these.
     ui::TemplatePicker* templatePicker() { return picker.get(); }
     void closeTemplatePicker();
@@ -280,7 +289,11 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::Label title, subtitle, status, cost;
-    juce::TextButton presetButton, zoomButton, helpButton;
+    juce::TextButton presetButton, zoomButton, helpButton, mcpButton;
+    ui::McpHost* mcpHost = nullptr;
+    std::unique_ptr<ui::McpPanel> mcpOverlay;
+    juce::Rectangle<int> mcpArea;  // where the panel goes: the right side between header and status line
+    int mcpTicks = 0;
     ui::ArrowButton previousPreset { -1 }, nextPreset { 1 };
     sqn::PresetFilter presetFilter;  // until the window closes (section 5)
     std::unique_ptr<ui::PresetBrowser> browser;

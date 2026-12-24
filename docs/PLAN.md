@@ -157,15 +157,15 @@ Morphing ist ein eigener Knoten im Patch, der beliebige Slots stufenlos überble
 
 ## Automatisierung und Parameter-Pool
 
-Alle Parameter sind von Anfang an in der DAW automatisierbar, auch die Konstanten, die erst beim Tippen einer Formel entstehen. DAWs wollen die Parameterliste eines Plugins vorab kennen. Deshalb gibt es einen festen Pool aus 64 generischen Reglern (`k1` bis `k64`), den die Engine dynamisch belegt.
+Alle Parameter sind von Anfang an in der DAW automatisierbar. DAWs wollen die Parameterliste eines Plugins vorab kennen. Deshalb gibt es einen festen Pool aus 64 generischen Reglern (`k1` bis `k64`), den Formeln, Bausteine, Vorlagen und der Würfel nutzen.
 
-- **Belegung:** Tippst du eine Formel, belegt die Engine freie Pool-Regler mit deinen Konstanten und beschriftet sie passend, zum Beispiel “Breite” oder “Drive”. Die Zuordnung steht im Preset.
+- **Belegung** (geändert, Entscheidung Maxx, 24.12.2026): Regler kommen aus `k1` bis `k64` in der Formel, aus Bausteinen, aus Vorlagen und aus dem Würfel. Eine getippte Zahl wird **nicht** von selbst zum Regler. Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Später kommt ein Rechtsklick-Menü „Zahl zum Regler machen“. Ein Name wie „Breite“ oder „Drive“ und die Zuordnung stehen im Preset.
 - **Macros:** 8 Macro-Regler (`m1` bis `m8`), die jede Formel und jeder Regler als Quelle nutzen kann.
 - **XY-Pad:** X und Y sind eigene automatisierbare Parameter.
 - **Feste Parameter:** Gain pro Slot, Quantisierungsstärke pro Slot, Morph-Positionen, Tonart und Skala.
 - **Offen:** Reicht ein Pool von 64? Das messen wir an echten Patches. Die Größe ist eine Konstante und lässt sich anheben, solange alte Projekte ihre Zuordnung behalten.
 
-**Stabile Zuordnung:** Die Zuordnung von Konstante zu Pool-Regler hängt an einer festen Kennung der Konstante im Patch und nicht an ihrer Position im Text. Ändert sich die Formel, behalten unveränderte Konstanten ihren Regler und damit ihre Automation. Wird eine Konstante gelöscht, warnt das Plugin, bevor ihre Automation ins Leere läuft.
+**Stabile Zuordnung** (für Zahlen, die an einem Regler hängen): Die Zuordnung von Konstante zu Pool-Regler hängt an einer festen Kennung der Konstante im Patch und nicht an ihrer Position im Text. Ändert sich die Formel, behalten unveränderte Konstanten ihren Regler und damit ihre Automation. Wird eine Konstante gelöscht, warnt das Plugin, bevor ihre Automation ins Leere läuft.
 
 **Host-Verhalten:** DAWs lesen Parameternamen unterschiedlich oft, und manche zeigen eine Umbenennung zur Laufzeit erst nach dem Neuladen oder gar nicht. Das testen wir in Phase 0 in Ableton Live und am Ende der Phase zusätzlich in Logic Pro. **Ergebnis Live (19.12.2026):** Umbenennen zur Laufzeit klappt, die Automation überlebt Umbenennen und Neuladen. Als Rückfallebene zeigt die Plugin-Oberfläche die Namen, und die DAW kennt nur `k1` bis `k64`.
 
@@ -187,8 +187,8 @@ Die Oberfläche erscheint in zwei Stufen: zuerst eine schlichte Slot-Ansicht, da
 - **Vervollständigung** (entschieden 20.12.2026, Phase 2): Nach zwei Buchstaben erscheint eine Liste der passenden Funktionen, Eingänge, Regler und Konstanten, gefiltert nach der Rolle des Slots (im Note-Index also ohne `freq` und `s1`–`s8`), jeweils mit dem Einzeiler aus der Referenz. Tab oder Enter übernimmt und setzt bei Funktionen die Klammern. Grund: Die Formeleingabe per Text bleibt auf Dauer, und ohne Hilfe müsste man 58 Funktionen auswendig kennen; auf der deutschen Tastatur spart jede nicht getippte Klammer und jedes `^` Mühe.
 - **Hinweis zu den Argumenten** (entschieden 20.12.2026, Phase 2): In einer offenen Klammer steht die Signatur, etwa `clamp(x, lo, hi)`, das fällige Argument hervorgehoben.
 - **Hilfe beim Überfahren:** Ein Funktionsname zeigt seinen Einzeiler, Cmd-Klick öffnet die Hilfeseite. Alles stammt aus derselben Quelle wie Referenz und Tooltips (`core/reference/functions.json`).
-- Die Kurve wird live gezeichnet, ihre Griffe lassen sich mit der Maus ziehen und verändern die Konstanten.
-- Konstanten werden automatisch zu Reglern aus dem Pool.
+- Die Kurve wird live gezeichnet, ihre Griffe lassen sich mit der Maus ziehen. Sie bewegen die Regler, die die Formel liest, nicht die Zahlen im Text.
+- Zahlen werden nicht von selbst zu Reglern (Entscheidung Maxx, 24.12.2026, siehe „Automatisierung und Parameter-Pool“). Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Später: Rechtsklick-Menü „Zahl zum Regler machen“.
 
 **Fenster**
 

@@ -12,7 +12,7 @@ Stand: 24.12.2026. Entwurf. Grundlage: `PLAN.md`, „Abnahme durch echte Einstei
 ## Vorbereitung (nicht in den 30 Minuten)
 
 - SQN ist installiert, die DAW offen, eine leere Instrument-Spur, MIDI-Tastatur oder Computertasten, Kopfhörer **leise** eingestellt.
-- Gleiche Version für alle, Versionsnummer notieren. Zwischen zwei Personen den Ordner `~/Library/Klirrwerk/SQN` auf dem Testrechner beiseite legen (nur auf dem Testrechner, nie beim Tester).
+- Gleiche Version für alle, Version und Commit notieren (Zahnrad → „Über Sine Qua Non“). Zwischen zwei Personen den Ordner `~/Library/Klirrwerk/SQN` auf dem Testrechner beiseite legen (nur auf dem Testrechner, nie beim Tester).
 
 ## Ablauf (höchstens 30 Minuten)
 
@@ -30,7 +30,7 @@ Lies jede Aufgabe genau so vor. Nach **5 Minuten** geht es zur nächsten. Nach 3
 | 6 | „Lass den Klang sich beim Abspielen von selbst verändern (Automation).“ | Eine Macro-Bewegung ist aufgenommen und wird wiedergegeben |
 | 7 | Nur wenn Zeit bleibt. Du hast vorher in der Experten-Ansicht eine Formel kaputt gemacht (eine schließende Klammer gelöscht). „Da steht eine Meldung. Bring den Klang in Ordnung.“ | Ohne Hilfe repariert oder rückgängig gemacht |
 
-Die im Plan vorgesehene Aufgabe „nur mit dem Schnellstart“ fehlt: Den Schnellstart gibt es noch nicht.
+Die im Plan vorgesehene Aufgabe „nur mit dem Schnellstart“ fehlt noch. Im Plugin gibt es die Hilfeseite „Erste Schritte“ (Zahnrad-Menü); ob sie als Schnellstart zählt, ist offen.
 
 ## Was der Beobachter aufschreibt
 

@@ -11,7 +11,7 @@ Eines der 8 Macros m1 bis m8, von 0 bis 1.
 
 ## Wozu
 
-Ein Macro ist ein Regler, den du in beliebig vielen Formeln als Quelle nutzen kannst, so steuert ein einziger Griff mehrere Stellen im Klang.
+Ein Macro ist ein Regler, den Du in beliebig vielen Formeln als Quelle nutzen kannst, so steuert ein einziger Griff mehrere Stellen im Klang.
 
 ## Beispiel (in einem Amp-Slot)
 

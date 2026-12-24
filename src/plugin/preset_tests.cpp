@@ -127,6 +127,27 @@ void resetTests()
     CHECK (there.getMagnitude (0, 512) > 0.01f && diff < 1.0e-4f);
 }
 
+
+// The voice limit that is shown (SQN-P034) is the one of the host's sample rate, not of 48 kHz.
+void sampleRateStatusTests()
+{
+    std::printf ("voice limit at the host's sample rate\n");
+    SqnProcessor p;
+    p.execute (sqn::SetSetting { sqn::Setting::Polyphony, 32.0 });
+    for (const auto on : { sqn::Setting::ChorusOn, sqn::Setting::DelayOn, sqn::Setting::ReverbOn })
+        p.execute (sqn::SetSetting { on, 1.0 });
+    p.execute (sqn::SetSetting { sqn::Setting::ReverbQuality, 2.0 });
+    std::string formula = "sin(tau*t*freq)";
+    for (int i = 2; i <= 24; ++i)
+        formula += " + tan(exp(sin(t*freq*" + std::to_string (i) + ".0)))";
+    p.execute (sqn::SetFormula { p.session().document().slots[0].id, formula });
+    const auto& status = p.session().status();
+    const int at48 = status.cost.maxVoices;
+    p.prepareToPlay (192000.0, 512);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+    CHECK (status.published && status.cost.maxVoices < at48 && status.cost.limited);
+}
+
 void programTests (const juce::String& root)
 {
     std::printf ("program list\n");
@@ -1062,6 +1083,7 @@ int main (int argc, char** argv)
     }
     bypassTests();
     resetTests();
+    sampleRateStatusTests();
     programTests (juce::String (argv[1]));
 #if defined(SQN_DEV_TOOLS)
     mailboxTests (juce::File (juce::String (argv[1])));

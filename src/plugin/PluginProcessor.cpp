@@ -676,6 +676,8 @@ void SqnProcessor::timerCallback()
         serviceMidiLearn();
     if (repeatTicks_ > 0)
         --repeatTicks_;  // counts run time of the message loop, not the clock: a host busy loading a project does not use it up
+    if (const double rate = app_.sampleRate.load (std::memory_order_relaxed); rate > 0.0)
+        session_.setSampleRate (rate);  // the voice limit that is shown (a change only: it returns at once otherwise)
     pollHostParams();
     preview_.collectGarbage();
     dice_->poll();

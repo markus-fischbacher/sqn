@@ -335,6 +335,8 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     p->unisonWidth = std::clamp(def.unisonWidth, 0.0f, 1.0f);
     p->filterResonance = def.filterResonance == def.filterResonance ? std::clamp(def.filterResonance, 0.0f, 1.0f) : 0.2f;
     p->filterType = def.filterType;
+    if (const MacroBind& r = def.resonanceMacro; r.macro >= 0 && r.macro < kNumMacros && std::isfinite(r.lo) && std::isfinite(r.hi))
+        p->resonanceMacro = {r.macro, std::clamp(r.lo, 0.0f, 1.0f), std::clamp(r.hi, 0.0f, 1.0f)};
     p->scale = std::clamp(def.scale, 0, scale::count() - 1);
     p->scaleRoot = std::clamp(def.scaleRoot, 0, 11);
     p->xyPos0 = {def.xy.x == def.xy.x ? std::clamp(def.xy.x, 0.0f, 1.0f) : 0.5f, def.xy.y == def.xy.y ? std::clamp(def.xy.y, 0.0f, 1.0f) : 0.5f};
@@ -616,7 +618,7 @@ void Synth::prepare(double sampleRate) {
     osOut_.assign(kMaxBlock, 0.0f);
     mixL_.assign(kMaxBlock, 0.0f);
     mixR_.assign(kMaxBlock, 0.0f);
-    coef_.assign(static_cast<size_t>(3) * kMaxBlock, 0.0);
+    coef_.assign(static_cast<size_t>(4) * kMaxBlock, 0.0);
     audioCtx_.scratch = ctrlCtx_.scratch = osCtx_.scratch = temps_.data();
     audioCtx_.dt = 1.0 / sampleRate_;
     audioCtx_.a4 = ctrlCtx_.a4 = osCtx_.a4 = a4_;
@@ -1826,6 +1828,7 @@ void Synth::renderVoice(Voice& v, int n) {
     const bool filterOff = p.filterSlot >= 0 && bypassFull_[uz(p.filterSlot)];
     if (filterOff) {
         v.ic1 = v.ic2 = 0.0;  // bypassed: the signal passes unchanged; the state is cleared, switching on starts from silence in the filter
+        v.resonanceInit = false;
     } else if (p.filterSlot >= 0) {
         // Fading in or out of bypass: keep the dry signal, the result crossfades below.
         const bool fadeF = !bypassNone_[uz(p.filterSlot)];
@@ -1843,6 +1846,30 @@ void Synth::renderVoice(Voice& v, int n) {
         int m = 1;
         while (m < n && fc[m] == fc[0] && fq[m] == fq[0]) ++m;
         m = m == n ? 1 : n;  // how many coefficients to compute
+        // Damping: constant, or (a macro drives the resonance) following the macro with a 10 ms one-pole, per sample, so host
+        // steps do not zipper. The TPT form stays stable while k changes, and its states do not scale with k.
+        const auto damping = [](double res) { return 2.0 - 2.0 * std::min(0.98, res); };
+        double k = damping(static_cast<double>(p.filterResonance));
+        const double* ks = nullptr;  // one value per sample while the resonance is on its way
+        if (const MacroBind& r = p.resonanceMacro; r.macro >= 0) {
+            float pos = macros_[uz(r.macro)];
+            pos = pos > 0.0f ? (pos < 1.0f ? pos : 1.0f) : 0.0f;  // NaN counts as 0
+            const double target = static_cast<double>(r.lo + pos * (r.hi - r.lo));
+            if (!v.resonanceInit) v.resonance = target, v.resonanceInit = true;
+            k = damping(target);
+            if (v.resonance != target) {
+                double* out = coef_.data() + 3 * kMaxBlock;
+                for (int i = 0; i < n; ++i) {
+                    v.resonance += posCoef_ * (target - v.resonance);
+                    if (std::fabs(target - v.resonance) < 1.0e-9) v.resonance = target;  // arrived: constant again
+                    out[i] = damping(v.resonance);
+                }
+                ks = out;
+                m = n;
+            }
+        } else {
+            v.resonanceInit = false;  // bound again later: start at the new target, not at an old value
+        }
         for (int i = 0; i < m; ++i) {
             const float st = fc[i] < -120.0f ? -120.0f : (fc[i] > 120.0f ? 120.0f : fc[i]);
             float f = fq[i] * math::exp2(st * (1.0f / 12.0f));  // keytracking (with bend and glide), no unison detune
@@ -1850,7 +1877,6 @@ void Synth::renderVoice(Voice& v, int n) {
             const float w = f * piOverSr;
             g[i] = math::sin(w) / math::cos(w);
         }
-        const double k = 2.0 - 2.0 * std::min(0.98, static_cast<double>(p.filterResonance));
         const FilterType type = p.filterType;
         // Coefficients first (vectorizable), then the serial filter loop.
         double* a1s = coef_.data();
@@ -1858,7 +1884,7 @@ void Synth::renderVoice(Voice& v, int n) {
         double* a3s = a2s + kMaxBlock;
         for (int i = 0; i < m; ++i) {
             const double gg = g[i];
-            const double a1 = 1.0 / (1.0 + gg * (gg + k));
+            const double a1 = 1.0 / (1.0 + gg * (gg + (ks ? ks[i] : k)));
             a1s[i] = a1;
             a2s[i] = gg * a1;
             a3s[i] = gg * a2s[i];
@@ -1878,7 +1904,8 @@ void Synth::renderVoice(Voice& v, int n) {
             ic1 = 2.0 * v1 - ic1;
             ic2 = 2.0 * v2 - ic2;
             // Low-pass v2, band-pass k*v1 (gain 1 at the cutoff), high-pass x - k*v1 - v2.
-            sig[i] = static_cast<float>(type == FilterType::LowPass ? v2 : (type == FilterType::BandPass ? k * v1 : sig[i] - k * v1 - v2));
+            const double kv1 = (ks ? ks[i] : k) * v1;
+            sig[i] = static_cast<float>(type == FilterType::LowPass ? v2 : (type == FilterType::BandPass ? kv1 : sig[i] - kv1 - v2));
         }
         v.ic1 = std::isfinite(ic1) ? ic1 : 0.0;
         v.ic2 = std::isfinite(ic2) ? ic2 : 0.0;

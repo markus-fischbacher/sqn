@@ -69,6 +69,9 @@ int main() {
     arp.slots = {{Role::NoteIndex, "mod(floor(beat * 4), 5) + k1"}, {Role::Amp, "gate + (1 - gate) * exp(-t_off * 20)"}, {Role::Osc, "0.4 * sin1(ph)", -1}};
     arp.scale = 6;
     all.push_back(arp);
+    PatchDef squeal = padPatch();  // macro m2 (moved below) drives the filter resonance: smoothed on the audio thread
+    squeal.resonanceMacro = {1, 0.1f, 0.95f};
+    all.push_back(squeal);
     int blocks = 0;
     for (int round = 0; round < static_cast<int>(all.size()); ++round) {
         exchange.publish(compilePatch(all[static_cast<size_t>(round)]).patch);  // UI thread work: outside the scope

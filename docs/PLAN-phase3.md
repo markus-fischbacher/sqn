@@ -118,6 +118,8 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 - **Inhalt:** 30 Presets bis M3, 100 bis zum Release, die ersten zehn zuerst (Hörprobe und Videos). Beschreibung, Tags, Macro-Namen. Checkliste aus dem Sound-Review. A/B gegen Referenz-Synths.
 - **Ergebnis:** Von Dir abgenommene Bank unter der AGPLv3.
+- **Stand 25.12.2026:** Alle 30 Presets für die Beta sind nach Gehör abgenommen (Maxx), es fehlt nichts. Noch zu tun: Umzug aus `presets/draft` in die feste Bank.
+- **Stand 24.12.2026:** Ein Macro kann die Filter-Resonanz steuern (wird gerade gebaut).
 - **Test:** Automatisch: −18 LUFS, kein NaN, kein Gleichanteil, Mono-Verträglichkeit unter 150 Hz, Referenz-Wiedergabe. Gehört: Hörmappe als HTML, Du wählst je Preset ok oder nicht ok.
 - **Hinweis:** Das ist der größte Anteil Deiner Zeit. Er kann ab Paket 5 nebenher beginnen.
 
@@ -153,7 +155,7 @@ Maxx hat alle elf Fragen **wie empfohlen** entschieden. Die Tabelle zeigt, was z
 | Nr. | Frage | Möglichkeiten | Entschieden und Grund |
 | --- | --- | --- | --- |
 | 1 | Welche neuen Operatoren kommen in Phase 3? | (a) alle; (b) Rauschen, Lorenz, logistische Abbildung, bandbegrenzte Wellen; (c) keine | (b). Rauschen ist „Muss“ für Hi-Hats und Snares, der Würfel braucht es. Primzahlen und Collatz später. **Erweitert (Maxx, 23.12.2026, L14):** zusätzlich `phasor(f)` |
-| 2 | Welche Instrumenttypen kann der Würfel? | (a) Kick, Bass, Arp, Pad, Stab, Melody, FX (Vision); (b) zuerst Kick, Bass, Arp, Pad | (b), dann erweitern. Jeder Typ braucht ein eigenes Rezept und Hörproben |
+| 2 | Welche Instrumenttypen kann der Würfel? | (a) Kick, Bass, Arp, Pad, Stab, Melody, FX (Vision); (b) zuerst Kick, Bass, Arp, Pad | (b), dann erweitern. Jeder Typ braucht ein eigenes Rezept und Hörproben. **Stand (Maxx, 24.12.2026):** Stab und FX nach Gehör abgenommen, Melody entfällt, Arp wird überarbeitet |
 | 3 | Grenzen des Sicherheitsnetzes | (a) fest im Code, in Paket 7 gemessen und von Dir gehört; (b) einstellbar | (a). Startwerte: still unter −50 LUFS, zu laut vor Angleichung mit dauerndem Limiter-Einsatz; danach −18 LUFS wie die Presets |
 | 4 | Was darf der Würfel ändern? | (a) Slots und Regler; (b) zusätzlich Filter, Unison; (c) alles samt Effekten und Skala | (b). Tonart, Skala, Master und Effekte sind Deine Umgebung und bleiben. **Erweitert (Maxx, 23.12.2026, W6):** „Neu würfeln“ setzt auch den Stimmen-Modus je Typ (Bass Mono) |
 | 5 | Wo leben Sperren, Verlauf und Herz? | (a) nur im Speicher; (b) Sperren und Seed im Patch, Verlauf je Instanz, Herz speichert ein Benutzer-Preset | (b). Nach dem Neuladen bleiben die Sperren, und Treffer gehen nie verloren. Braucht ein Zusatzfeld im Patch (ändert den Klang nicht) |
@@ -170,6 +172,6 @@ Maxx hat alle elf Fragen **wie empfohlen** entschieden. Die Tabelle zeigt, was z
 2. **Pegelziel:** Das Sound-Review schlägt Spitze −6 dBFS vor, Phase 1 hat −18 LUFS entschieden. Es gilt −18 LUFS.
 3. **„Muss“-Formeln:** Das Mathe-Review ordnet Pitch-Drop, Pump, Euklid, Wavefolder und bandbegrenzte Reihe der Phase 1 zu. Als Bausteine gibt es sie nicht. Sie wandern hier in Paket 5.
 4. **Science-Pack als Daten:** Chaos, Primzahlen, Collatz und bandbegrenzte Wellen brauchen eingebaute Operatoren und können keine reinen Daten sein.
-5. **`noise()`** ist „Muss in Version 1“, fehlt aber in Sprache und Code. Ebenso Aftertouch als Formel-Eingang.
-6. **DAW-Programme:** Entschieden ist eine sichtbare Preset-Liste in der DAW, das Plugin meldet heute ein Programm.
-7. **Phase pro Note zurücksetzen** (Produzenten-Review, „Muss“) und die **Qualitätsstufen** Live/Standard/Hoch sind nicht als Einstellung vorhanden. Beides betrifft die Preset-Bank und sollte vor Paket 10 geklärt werden.
+5. ~~**`noise()`** fehlt.~~ **Erledigt (Maxx, 24.12.2026):** `noise()` ist gebaut. Aftertouch als Formel-Eingang kommt nach der Beta.
+6. ~~**DAW-Programme:** Das Plugin meldet nur ein Programm.~~ **Erledigt (Maxx, 24.12.2026):** Die Programmliste der DAW ist gebaut (Paket 9).
+7. ~~**Phase pro Note** und **Qualitätsstufen** fehlen.~~ **Entschieden (Maxx, 24.12.2026, nach Hörvergleich):** Es gibt eine Qualitätsstufe, keine Stufen Live/Standard/Hoch. Statt „Phase zurücksetzen“ je Slot kommt je Patch der Schalter „wechselnd“ (standardmäßig aus, bestehende Klänge unverändert, noch nicht gebaut).

@@ -1,7 +1,7 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
 # SQN-F010: File is newer than SQN
 
-**Message:** The file has format version 5, this SQN version understands up to 4
+**Message:** The file has format version 6, this SQN version understands up to 5
 
 ## What happened
 
@@ -17,6 +17,6 @@ Update SQN to the latest version.
 
 ## Example
 
-Format version 5
+Format version 6
 
 [All errors](index.md)

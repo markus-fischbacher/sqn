@@ -67,7 +67,8 @@ public:
     juce::PopupMenu buildContextMenu();
     void applyContextChoice (int id);
     void mouseDown (const juce::MouseEvent&) override;
-    // Effect controls driven by a macro: the slider shows what the macro makes of the control and is read-only, a band under the row edits the range.
+    // Effect controls and the filter resonance driven by a macro: the slider shows what the macro makes of the control and is read-only, a band under
+    // the row edits the range. In the simple view the resonance keeps its band too: it stands where the slider was.
     bool isBound() const { return boundMacro >= 0; }
     int boundMacroIndex() const { return boundMacro; }
     RangeBand& rangeBand() { return band; }
@@ -84,7 +85,9 @@ public:
 
 private:
     void applyTheme();
+    bool compact() const { return simple && setting == sqn::Setting::FilterResonance; }
     void bindTo (int macro);
+    static constexpr int kCompactMacroWidth = 34;
     juce::String macroTitle (int macro) const;
     SqnProcessor& proc;
     sqn::Setting setting;
@@ -183,6 +186,7 @@ public:
     SoundPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
     void refresh();
     void retext();  // the language changed
+    int preferredHeight() const;  // kPreferredHeight plus a band under the control a macro drives
     juce::String voicesLabelText() const { return voices->labelText(); }
     ParamControl* macro (int i) { return macros[i]; }  // tests
     SettingControl* setting (sqn::Setting s) { for (auto* c : settings) if (c->settingId() == s) return c; return nullptr; }

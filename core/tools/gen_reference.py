@@ -192,13 +192,13 @@ LABELS = {
            "what": "Wozu", "ex": "Beispiel", "exrole": "in einem %s-Slot", "see": "Siehe auch", "back": "Alle Einträge",
            "kind": {"function": "Funktion", "stateful": "Operator mit Zustand", "input": "Eingang", "constant": "Konstante"},
            "idx_title": "Referenz der Formelsprache", "idx_intro": "Alle Funktionen, Operatoren mit Zustand, Eingänge und Konstanten, die Du in einer Formel schreiben kannst. Jede Seite sagt, wozu der Eintrag gut ist, in welchen Rollen er gilt und zeigt eine Beispielformel.",
-           "guide": "Neu hier? [Erste Schritte](../guide/erste-schritte.md). Den Weg des Klangs von der Taste bis zum Ausgang erklärt die Seite [Signalfluss](../guide/signalfluss.md).",
+           "guide": "Neu hier? [Erste Schritte](../guide/erste-schritte.md). Den Weg des Klangs von der Taste bis zum Ausgang erklärt die Seite [Signalfluss](../guide/signalfluss.md). Wörter erklärt das [Glossar](../guide/glossar.md), die Bedienung die Seite [Tasten und Maus](../guide/bedienung.md).",
            "name": "Name", "desc": "Kurz"},
     "en": {"sig": "Syntax", "group": "Group", "roles": "Roles", "all": "all roles", "unit": "Unit", "range": "Value range",
            "what": "What for", "ex": "Example", "exrole": "in an %s slot", "see": "See also", "back": "All entries",
            "kind": {"function": "Function", "stateful": "Stateful operator", "input": "Input", "constant": "Constant"},
            "idx_title": "Formula language reference", "idx_intro": "All functions, stateful operators, inputs and constants you can write in a formula. Each page says what the entry is for, in which roles it works and shows an example formula.",
-           "guide": "New here? [First steps](../guide/first-steps.md). The page [Signal flow](../guide/signal-flow.md) explains the path of the sound from the key to the output.",
+           "guide": "New here? [First steps](../guide/first-steps.md). The page [Signal flow](../guide/signal-flow.md) explains the path of the sound from the key to the output. The [Glossary](../guide/glossary.md) explains words, the page [Keys and mouse](../guide/controls.md) the handling.",
            "name": "Name", "desc": "In short"},
 }
 

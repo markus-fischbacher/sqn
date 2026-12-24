@@ -131,7 +131,7 @@ SlotDoc randomSlot(Rng& r, const Document& d) {
 Command randomCommand(Rng& r, const Document& d, int depth) {
     const ParamKind kind = r.chance(70) ? ParamKind::Knob : ParamKind::Macro;
     const int pidx = r.chance(90) ? r.below(kind == ParamKind::Knob ? 8 : 8) : r.below(80) - 8;
-    switch (r.below(26)) {
+    switch (r.below(28)) {
         case 0: return SetPatchName{r.chance(90) ? std::string("patch ") + std::to_string(r.below(5)) : std::string(80, 'x')};
         case 1: return SetSetting{static_cast<Setting>(r.below(5)), r.chance(90) ? r.below(300) / 10.0 - 2.0 : static_cast<double>(NAN)};
         case 2: return AddSlot{0, r.below(12) - 2, randomSlot(r, d)};
@@ -180,6 +180,8 @@ Command randomCommand(Rng& r, const Document& d, int depth) {
         case 22: return UnbindMacro{r.below(10) - 1};
         case 24: return BindEffectMacro{r.below(kFxCount + 2) - 1, r.below(10) - 1, r.pick(kValues), r.pick(kValues)};
         case 25: return UnbindEffectMacro{r.below(kFxCount + 2) - 1};
+        case 26: return BindResonanceMacro{r.below(10) - 1, r.pick(kValues), r.pick(kValues)};
+        case 27: return UnbindResonanceMacro{};
         case 20: return makeFormulaEdit(d, pickSlot(r, d), r.chance(97) ? std::string(r.pick(kFormulas)) : std::string(20000, 'a'));
         default: {
             if (depth >= 5) return ResetParam{kind, pidx};

@@ -245,7 +245,7 @@ std::vector<Diagnostic> runFileGen(const std::string& key) {
     if (key == "number_range") return errors("{\"a\":1e999}");
     if (key == "not_a_patch") return errors("{}");
     if (key == "version_zero") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 0"));
-    if (key == "version_newer") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 5"));
+    if (key == "version_newer") return errors(with("\"formatVersion\": 1", "\"formatVersion\": 6"));
     if (key == "language_newer") return errors(with("\"languageVersion\": 1", "\"languageVersion\": 3"));
     if (key == "missing_field") return errors(with("\"languageVersion\": 1, ", ""));
     if (key == "wrong_type") return errors(with("\"slots\"", "\"name\": 5, \"slots\""));

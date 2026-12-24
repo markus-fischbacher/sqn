@@ -141,7 +141,7 @@ bool sameSource(const std::shared_ptr<const PatchSource>& a, const std::shared_p
 
 bool Document::operator==(const Document& o) const {
     return name == o.name && meta == o.meta && slots == o.slots && knobs == o.knobs && macros == o.macros && blocks == o.blocks && morphs == o.morphs && xy == o.xy &&
-           settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && fxMacroBindings == o.fxMacroBindings && canvas == o.canvas &&
+           settings == o.settings && bindings == o.bindings && macroBindings == o.macroBindings && fxMacroBindings == o.fxMacroBindings && resonanceMacro == o.resonanceMacro && canvas == o.canvas &&
            version1Formulas == o.version1Formulas && dice == o.dice && locks == o.locks;
 }
 
@@ -257,15 +257,21 @@ void applyEngineSettings(const Document& d, Synth& s) {
     for (const FxMacroBinding& b : d.fxMacroBindings) s.setEffectMacro(static_cast<Fx>(b.fx), b.macro, b.lo, b.hi);
 }
 
-double effectiveSetting(const Document& d, Setting s, int* macroOut) {
-    if (macroOut) *macroOut = -1;
+MacroBind settingMacro(const Document& d, Setting s) {
+    if (s == Setting::FilterResonance) return d.resonanceMacro;
     if (isEffectSetting(s))
         for (const FxMacroBinding& b : d.fxMacroBindings)
-            if (b.fx == static_cast<int>(effectOf(s))) {
-                if (macroOut) *macroOut = b.macro;
-                return fxMacroValue(effectOf(s), b.lo, b.hi, d.macros[static_cast<size_t>(b.macro)].value);
-            }
-    return d.setting(s);
+            if (b.fx == static_cast<int>(effectOf(s))) return {b.macro, b.lo, b.hi};
+    return {};
+}
+
+double effectiveSetting(const Document& d, Setting s, int* macroOut) {
+    const MacroBind b = settingMacro(d, s);
+    if (macroOut) *macroOut = b.macro;
+    if (b.macro < 0) return d.setting(s);
+    const float m = d.macros[static_cast<size_t>(b.macro)].value;
+    if (isEffectSetting(s)) return fxMacroValue(effectOf(s), b.lo, b.hi, m);
+    return static_cast<double>(b.lo + m * (b.hi - b.lo));  // in float, like the engine
 }
 
 std::string remapSlotReads(const std::string& text, const std::vector<int>& map) {
@@ -375,6 +381,7 @@ PatchDef toPatchDef(const Document& d) {
     p.unisonWidth = static_cast<float>(d.setting(Setting::UnisonWidth));
     p.filterResonance = static_cast<float>(d.setting(Setting::FilterResonance));
     p.filterType = static_cast<FilterType>(static_cast<int>(d.setting(Setting::FilterType)));
+    p.resonanceMacro = d.resonanceMacro;
     p.scale = static_cast<int>(d.setting(Setting::Scale));
     p.scaleRoot = static_cast<int>(d.setting(Setting::ScaleRoot));
     return p;
@@ -443,6 +450,7 @@ Document fromPatchDef(const PatchDef& p) {
     d.settings[static_cast<size_t>(Setting::UnisonWidth)] = decimalOf(p.unisonWidth);
     d.settings[static_cast<size_t>(Setting::FilterResonance)] = decimalOf(p.filterResonance);
     d.settings[static_cast<size_t>(Setting::FilterType)] = static_cast<double>(p.filterType);
+    d.resonanceMacro = p.resonanceMacro;
     d.settings[static_cast<size_t>(Setting::Scale)] = p.scale;
     d.settings[static_cast<size_t>(Setting::ScaleRoot)] = p.scaleRoot;
     return d;
@@ -572,6 +580,12 @@ std::vector<Diagnostic> validateDocument(const Document& d) {
                 if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
                 else if (v < fi.min || v > fi.max) return {err(ErrorId::CmdValueOutOfRange, {num(fi.min), num(fi.max)})};
         }
+    }
+    if (const MacroBind& r = d.resonanceMacro; r.macro >= 0) {
+        if (r.macro >= kNumMacros) return {err(ErrorId::CmdParamIndex, {std::to_string(r.macro + 1)})};
+        for (float v : {r.lo, r.hi})
+            if (!std::isfinite(v)) return {err(ErrorId::CmdValueNotFinite)};
+            else if (v < 0.0f || v > 1.0f) return {err(ErrorId::CmdValueOutOfRange, {num(0), num(1)})};
     }
     {
         // Canvas positions: finite and within the canvas, a valid number for the kind, sorted by (kind, id), one per node.

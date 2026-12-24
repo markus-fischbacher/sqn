@@ -335,6 +335,11 @@ add_executable(sqn_rtsan_tests tests/rtsan_test.cpp)
 target_link_libraries(sqn_rtsan_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_rtsan_tests COMMAND sqn_rtsan_tests)
 
+# A macro that drives the filter resonance (patch format 5).
+add_executable(sqn_resonance_tests tests/resonance_tests.cpp)
+target_link_libraries(sqn_resonance_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_resonance_tests COMMAND sqn_resonance_tests)
+
 # Effects: chorus, delay, reverb (Phase 2, package 11).
 add_executable(sqn_effects_tests tests/effects_tests.cpp)
 target_link_libraries(sqn_effects_tests PRIVATE sqn_core sqn_warnings)

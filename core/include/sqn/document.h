@@ -219,6 +219,9 @@ struct Document {
     std::vector<ConstBinding> bindings;
     std::vector<MacroBinding> macroBindings;
     std::vector<FxMacroBinding> fxMacroBindings;
+    // The macro that drives the setting filter_resonance (macro < 0: none). lo and hi lie within 0..1; while bound, the
+    // setting's own value does not count, but stays stored.
+    MacroBind resonanceMacro;
     std::vector<CanvasPos> canvas;  // stored node positions, sorted by (kind, id), at most one per node; may hold entries of removed slots (undo)
     // Formulas of a version 1 file that already called a name of language version 2 (a typo at the time): slot id and text,
     // control formulas of morph nodes with id 0x100 + node number. As long as no other formula uses such a name, the names
@@ -265,7 +268,11 @@ std::string effectiveFormula(const Document& d, const SlotDoc& s);
 // Pushes the document's engine settings (voices, mode, glide, pitch bend, A4) into a Synth. Message thread; the Synth
 // setters are atomics. Session::setSynth() calls this after every change.
 void applyEngineSettings(const Document& d, Synth& synth);  // also the effect macro bindings
-// The value a setting has right now: its own, or (an effect control bound to a macro) what the macro makes of it. `macroOut`: the macro (0-based) or -1.
+// The settings a macro can drive: the effect controls and the filter resonance.
+inline bool takesMacro(Setting s) { return isEffectSetting(s) || s == Setting::FilterResonance; }
+// The binding of a setting (macro -1: none), whichever list of the document holds it.
+MacroBind settingMacro(const Document& d, Setting s);
+// The value a setting has right now: its own, or (bound to a macro) what the macro makes of it. `macroOut`: the macro (0-based) or -1.
 double effectiveSetting(const Document& d, Setting s, int* macroOut = nullptr);
 // Pushes the 64 knob and 8 macro values, the morph positions and the pad position into the Synth's live block (the fast path,
 // no recompile).

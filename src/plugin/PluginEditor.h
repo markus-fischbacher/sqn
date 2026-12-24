@@ -308,6 +308,7 @@ private:
     ui::MacroLearn learn;  // before the panels: they keep a reference
     ui::FormulaAssist assist { *this };  // popup and hint are children of the window; before the slot list, which points at it
     ui::SlotList slots;
+    juce::Component slotColumn;  // the left side: the scrolling list and, under it, the fixed row of buttons (one branch for Tab)
     juce::Viewport slotView;
     ui::SoundPanel sound;
     juce::Viewport soundView;

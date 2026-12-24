@@ -182,6 +182,20 @@ void SettingControl::setSimple (juce::Component& popupParent)
     resized();
 }
 
+void SettingControl::setStacked()
+{
+    jassert (! choices_);
+    stacked = true;
+    slider_.setTitle (baseText);
+    // The name becomes a part of the slider's area: a click on it must not move the value, and siblings must not overlap.
+    slider_.addAndMakeVisible (label);
+    label.setBorderSize (juce::BorderSize<int> (0));  // the narrowest header leaves the name little room
+    slider_.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 22);
+    slider_.getProperties().set (Look::kStackedSlider, true);
+    slider_.lookAndFeelChanged();  // lays out the number box again
+    resized();
+}
+
 int SettingControl::neededLabelWidth() const
 {
     const auto border = label.getBorderSize().getLeftAndRight();
@@ -262,6 +276,12 @@ void SettingControl::resized()
         (choices_ ? static_cast<juce::Component&> (combo) : static_cast<juce::Component&> (slider_)).setBounds (r.reduced (0, 2));
         return;
     }
+    if (stacked)
+    {
+        slider_.setBounds (r);
+        label.setBounds (0, 0, juce::jmax (0, r.getWidth() - slider_.getTextBoxWidth()), Look::kStackedTopRow);
+        return;
+    }
     if (boundMacro >= 0)
     {
         hint.setBounds (r.removeFromBottom (kHintHeight));
@@ -329,6 +349,9 @@ void RangeBand::mouseDown (const juce::MouseEvent& e)
         grabOffsetLo = lo_ - valueAt (x);
         grabOffsetHi = hi_ - valueAt (x);
     }
+    // With Shift held a grabbed handle does not come to the pointer: the fine drag starts where the handle is.
+    const float from = e.mods.isShiftDown() && grab != Grab::Both ? xOf (grab == Grab::Lo ? lo_ : hi_) : x;
+    pointer.start (e.position, { from, e.position.y });
     if (onBegin)
         onBegin();
 }
@@ -337,7 +360,8 @@ void RangeBand::mouseDrag (const juce::MouseEvent& e)
 {
     if (grab == Grab::None)
         return;
-    const float v = valueAt (static_cast<float> (e.x));
+    const auto track = juce::Rectangle<float>::leftTopRightBottom (xOf (min_), -1.0e6f, xOf (max_), 1.0e6f);
+    const float v = valueAt (pointer.move (e.position, e.mods.isShiftDown(), track).x);
     float lo = lo_, hi = hi_;
     if (grab == Grab::Lo)
         lo = v;

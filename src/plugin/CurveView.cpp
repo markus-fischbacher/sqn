@@ -749,13 +749,17 @@ void CurveView::mouseDown (const juce::MouseEvent& e)
 {
     if (readOnly)
         return;
-    if (! e.mods.isPopupMenu() && ! startDrag (e.position))
-        startHoldDrag (e.position);
+    pointer.start (e.position, e.position);
+    if (! e.mods.isPopupMenu() && ! startDrag (e.position) && startHoldDrag (e.position) && e.mods.isShiftDown())
+        pointer.start (e.position, { noteOffX(), e.position.y });  // no jump of the marker to the pointer
 }
 void CurveView::mouseDrag (const juce::MouseEvent& e)
 {
-    dragTo (e.position);
-    holdDragTo (e.position);
+    // A grabbed handle keeps its distance to the pointer (grabOffset), so the pointer's room is the plot moved by that distance.
+    const auto area = dragKnob >= 0 ? plotArea() - grabOffset : plotArea();
+    const auto p = pointer.move (e.position, e.mods.isShiftDown(), area);
+    dragTo (p);
+    holdDragTo (p);
 }
 void CurveView::mouseUp (const juce::MouseEvent&)
 {

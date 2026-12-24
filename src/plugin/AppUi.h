@@ -92,7 +92,7 @@ private:
     std::function<void (const juce::String&)> report;
     std::function<void()> openSettings;
     sqn::app::TapTempo taps;
-    juce::Slider tempo;
+    ui::FineSlider tempo;
     juce::TextButton startBtn, tapBtn, recordBtn, audioBtn;
     juce::Label beatLabel, timeLabel;
     MidiLamp lamp;
@@ -153,7 +153,7 @@ private:
     juce::MidiKeyboardState keyState;
     juce::MidiKeyboardComponent piano { keyState, juce::MidiKeyboardComponent::horizontalKeyboard };
     sqn::app::ComputerKeys keys;
-    juce::Slider pitch, mod;
+    ui::FineSlider pitch, mod;
     juce::Label pitchLabel, modLabel, octaveLabel;
     juce::TextButton sustainBtn;
     juce::ToggleButton computerBtn;

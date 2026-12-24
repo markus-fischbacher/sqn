@@ -134,15 +134,20 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout, Knoten auf ein Kab
 
 ## 7. Regler
 
+**Stand 24.12.2026** (Feinmodus entschieden von Maxx, 24.12.2026; die Tabelle beschreibt das Gebaute).
+
 | Geste | Wirkung |
 | --- | --- |
-| Senkrecht ziehen | Wert ändern; der Wert steht beim Ziehen groß neben dem Regler |
-| Umschalt beim Ziehen | fein |
-| Doppelklick | Wert eintippen |
+| Ziehen | Wert ändern: Drehregler senkrecht, Schieber waagrecht. Ein Zug ist ein Rückgängig-Schritt und eine Host-Geste |
+| Umschalt beim Ziehen | fein (ein Zehntel). Gilt für jeden Drehregler und Schieber, den XY-Punkt, die Enden des Macro-Balkens, die Griffe und die Loslass-Marke der Kurven. Umschalt mitten im Zug drücken oder loslassen lässt den Wert nicht springen; ein Umschalt-Klick auf die Bahn eines Schiebers springt nicht |
+| Doppelklick | auf Standardwert zurück |
 | Alt/Opt plus Klick | auf Standardwert zurück |
-| Mausrad | nur bei gedrückter Taste (Cmd/Strg) |
+| Mausrad | allein scrollt es die Ansicht; mit Cmd/Strg ändert es den Wert, mit Umschalt fein. Jeder Rastschritt ist ein Rückgängig-Schritt. Der Tempo-Regler der App (nicht in einem scrollenden Bereich) reagiert auch ohne Taste |
 | Pfeiltasten (mit Fokus) | Wert ändern |
+| Umschalt mit Pfeiltasten | fein (ein Zehntel des Pfeil-Schritts) |
 | Rechtsklick | Menü: Macro verbinden, MIDI-Learn (Standalone, Abschnitt 10), Standardwert |
+
+Gestufte Regler bleiben immer auf ihren Stufen (die Loslass-Marke auf Viertel-Beats).
 
 **Warum:** Ohne feste Regeln bedient jeder Regler anders. Das Mausrad nur mit Taste, damit Scrollen in Panels keine Regler verstellt (Phase-1-Rest: Comboboxen ohne Mausrad, Paket 13). Jeder Reglerzug ist eine Host-Geste (`beginEdit`/`endEdit`), damit die Automation verlustfrei aufnimmt. Pakete: 5, 9.
 
@@ -155,6 +160,10 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout, Knoten auf ein Kab
 | HiDPI | 100, 150 und 200 Prozent: Linien, Kurven, Glow und Text bleiben scharf, Linienstärken aus den Theme-Token sind logische Punkte. Zusätzlich gibt es eine Zoomfunktion in der Kopfzeile (75–200 %, global gespeichert). | Gate-Kriterium. Die Mockups zeigen „150 %“ und „HiDPI“ in der Kopfzeile. | 9 |
 | Monitorwechsel | Zieht man das Fenster auf einen Monitor mit anderer Skalierung (oder ändert man sie), werden Glow-Zwischenspeicher, Schriften und Bitmaps neu erzeugt, ohne dass das Fenster springt oder verschwommen bleibt. | Gate-Kriterium. Glow ist ein Zwischenspeicher und hängt an der Pixeldichte. | 3, 9 |
 | Hilfe-Ebene | Die Hilfe öffnet innerhalb des Plugin-Fensters, nie als eigenes Fenster. | Hosts können Zusatzfenster verdecken. Bleibt wie in Phase 1. | 6 |
+
+**Master in der Kopfzeile (Entscheidung Maxx, 24.12.2026):** Der Master-Schieber ist schon bei 960×600 sichtbar, auch bei 800×500. Dafür stehen Name und Wert oben und die Bahn darunter über die ganze Breite. Den Theme-Namen und das Wort „Panik“ zeigt die Kopfzeile erst ab 1200 Punkten Breite (vorher 1100; dort blieb für den Master kein Platz).
+
+**Feste Leiste (Entscheidung Maxx, 24.12.2026):** In der Experten-Ansicht liegen „+ Slot hinzufügen“ und „Bibliothek“ in einer 36 Punkte hohen Leiste unter der Slot-Liste und scrollen nicht mit. Nach „+ Slot“ scrollt die Liste zum neuen Slot.
 
 **Umsetzung Paket 9 (21.12.2026):** (1) **Zwei Skalierungen, getrennt:** die **Zoom-Einstellung** (75 bis 200 % in Schritten von 25, Knopf „100 %“ in der Kopfzeile, Menü; auch Cmd/Strg + Plus, Minus, 0) ist der eigene Maßstab des Editors (`setScaleFactor`); Breite und Höhe des Editors bleiben logische Punkte, das Fenster ist so groß wie Punkte mal Zoom. Die **HiDPI-Skalierung des Betriebssystems** (100, 150, 200 %) kommt dazu, ohne dass der Code sie kennt: JUCE gibt jedem Zeichnen die Pixeldichte mit. Gespeichert wird nur der Zoom, global in `settings.xml` (Schlüssel `zoom`, Prozent). (2) **Kompakt** unter 960×600 (Breite oder Höhe, zurück erst ab 980×620): Kopfzeile ohne Beschriftungen, Rückgängig, Wiederholen, Referenz und Theme als gezeichnete Symbole (Pfeile, „f(x)“, drei Punkte) mit Tooltip. Die rechte Spalte ist schon seit Phase 1 ein Tab-Feld und die Slot-Liste einspaltig; sie ändern sich nicht. Tab-Leiste: Schrift 13 Punkte (kompakt 12), jeder Tab so breit wie sein Text; der Tab „Regler k1–k64“ heißt jetzt nur „Regler“, weil sonst sechs Tabs nicht nebeneinander passten (Fund der Bilder dieses Pakets; auch bei 960×600). Die rechte Spalte ist mindestens 360 Punkte breit. (3) **Monitor:** die nutzbare Fläche des Monitors, auf dem das Fenster liegt (ohne Menüleiste, Dock, Taskleiste), begrenzt den Zoom so, dass 800×500 plus 40 Punkte Fensterrahmen noch hineinpassen (ein Notebook mit 1093×614 zeigt 200 % als 114 %, die Statuszeile sagt es), und die Größe des Editors auf das, was passt. Der gewählte Zoom bleibt gespeichert und kehrt auf einem größeren Monitor zurück. Der Editor fragt 30-mal pro Sekunde, welcher Monitor es ist und welche Dichte er hat, und passt sich an; Glow-Zwischenspeicher bauen sich beim nächsten Zeichnen mit der neuen Dichte selbst neu. (4) **Größe merken:** ein Plugin-Fenster merkt sich die letzte Größe in logischen Punkten global (`window_size`, „BreitexHöhe“, ein Moment nach der letzten Änderung und beim Schließen); beim Öffnen wird sie auf den Monitor begrenzt; kaputte Werte werden ignoriert. Die Standalone-App speichert stattdessen Lage und Größe ihres Fensters (`app_window`, JUCE-Fensterzustand, auch „maximiert“) und prüft beim Start, dass es auf einem vorhandenen Monitor liegt und hineinpasst. In der App ist der Zoom der Maßstab des Inhalts im Fenster; das Fenster behält seine Pixelgröße und wächst nur, wenn 800×500 mal Zoom sonst nicht hineinpasste. (5) **Freigegeben (Maxx, 21.12.2026):** Zoomschritte 75, 100, 125, 150, 175, 200; der Rahmen von 40 Punkten für Titelleiste und Host-Leiste; Mindestgröße jedes Bedienelements 18 Punkte (13,5 Pixel bei 75 %), im Test geprüft; die Kopfzeilen-Symbole; der Tab „Regler“ ohne „k1–k64“; Zoom-Tasten Cmd/Strg + Plus, Minus, 0. (6) **Grenzen:** unter Windows setzt der VST3-Rahmen die Host-Skalierung mit demselben `setScaleFactor`; sie überschreibt dann den eigenen Zoom (Windows-Test ist aufgeschoben). Das Testfenster des Entwickler-Builds (Paket 12) ist ein eigenes kleines Fenster und folgt nur der HiDPI-Skalierung, nicht dem Zoom.
 
@@ -215,7 +224,7 @@ Warp-Morph, Canvas-Auto-Layout, Knoten auf Kabel ziehen, Theme-Editor in der App
 
 | Thema | So ist es gebaut |
 | --- | --- |
-| Einstieg | Knopf „Bibliothek“ neben „+ Slot hinzufügen“ unter der Slot-Liste, Eintrag „Bibliothek …“ im Preset-Menü und Cmd/Ctrl+B. Nur in der Experten-Ansicht; die Einfach-Ansicht hat keine Bibliothek |
+| Einstieg | Knopf „Bibliothek“ neben „+ Slot hinzufügen“ in einer festen Leiste unter der Slot-Liste, immer sichtbar (Entscheidung Maxx, 24.12.2026; vorher am Ende der Liste), Eintrag „Bibliothek …“ im Preset-Menü und Cmd/Ctrl+B. Nur in der Experten-Ansicht; die Einfach-Ansicht hat keine Bibliothek |
 | Platz | Sie liegt über der Slot-Spalte (links), die rechte Spalte bleibt. „Schließen“ oder Esc schließt sie |
 | Oben | „Für Slot“ (vorgewählt: der Slot, dessen Formel zuletzt bearbeitet wurde, sonst der erste) und die Kategorie |
 | Liste | Nach Kategorie, erst Bausteine, dann ganze Klänge. Je Zeile Name, Art, ein Satz (bricht um), „Anhören“ und „Einsetzen“ bzw. „Laden“. Ein Klick auf die Zeile setzt auch ein. Passt ein Baustein nicht zur Rolle, ist er ausgegraut und die Zeile sagt warum |

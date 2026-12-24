@@ -34,7 +34,16 @@ int failures = 0, checks = 0;
 #define CHECK(c) do { ++checks; if (! (c)) { ++failures; std::printf ("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c); } } while (0)
 #define CHECKM(c, ...) do { ++checks; if (! (c)) { ++failures; std::printf ("FAIL %s:%d  %s   ", __FILE__, __LINE__, #c); std::printf (__VA_ARGS__); std::printf ("\n"); } } while (0)
 
-void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+// Runs the message loop for ms, and then until everything posted up to now is delivered: on a busy machine the loop can use up its
+// time without having handled a single message (change messages, async updates).
+void pump (int ms)
+{
+    auto* mm = juce::MessageManager::getInstance();
+    mm->runDispatchLoopUntil (ms);
+    const auto delivered = std::make_shared<bool> (false);
+    juce::MessageManager::callAsync ([delivered] { *delivered = true; });
+    while (! *delivered && mm->runDispatchLoopUntil (1)) {}
+}
 juce::MouseEvent makeMouseEvent (juce::Component&, juce::Point<float>, bool leftButton = true);
 int pixelsNear (const juce::Image&, juce::Colour, int tolerance);
 // Waits until cond holds (or maxMs passed): fixed waits are flaky on slow CI runners.
@@ -49,17 +58,15 @@ int shotNo = 0;
 // Software-rendered snapshot of the editor in its current state: NN-name.png
 void shot (SqnEditor& ed, const char* name)
 {
-    // Without an output folder (run by hand) the editor is painted all the same: some checks count the paints a picture causes.
-    ed.refreshNow();
-    pump (100);
-    const auto image = ed.createComponentSnapshot (ed.getLocalBounds(), true, 2.0f);
     if (shotDir == juce::File())
         return;
+    ed.refreshNow();
+    pump (100);
     shotDir.createDirectory();
     const auto f = shotDir.getChildFile (juce::String::formatted ("%02d-", ++shotNo) + name + ".png");
     f.deleteFile();
     juce::FileOutputStream out (f);
-    juce::PNGImageFormat().writeImageToStream (image, out);
+    juce::PNGImageFormat().writeImageToStream (ed.createComponentSnapshot (ed.getLocalBounds(), true, 2.0f), out);
 }
 
 // Plays C3 for a moment through the audio path and returns the RMS: "the sound", as a number.
@@ -8529,6 +8536,13 @@ int presetFiles()
 }
 }
 
+// A message of the dice stands in the status line once their change message has arrived and, on a busy machine, once the progress
+// line of a throw that took long has gone (it stays a moment and hides messages).
+static void awaitDiceMessage (SqnEditor& ed, const char* id)
+{
+    pumpUntil ([&] { ed.refreshNow(); return ed.statusText().contains (id); }, 5000);
+}
+
 static void diceTests()
 {
     SQN_COVERS_END ();
@@ -8597,6 +8611,7 @@ static void diceTests()
         press (&panel.newButton());
         CHECK (dice.seedInvalid() && ! dice.rolling() && proc.session().document() == rolled);
         ed.refreshNow();
+        awaitDiceMessage (ed, "SQN-D004");
         CHECK (ed.statusText().contains ("SQN-D004") && ed.statusHelpVisible());
         CHECK (panel.seedField().findColour (juce::TextEditor::textColourId) == ui::col::error());
         panel.seedField().setText ("", false);
@@ -8605,7 +8620,12 @@ static void diceTests()
         CHECK (! dice.seedInvalid() && ! (proc.session().document() == rolled));
         // a code of another dice version: a note, and it rolls with its own
         panel.seedField().setText ("PAD9-050-7K3M-9QXD", false);
-        press (&panel.newButton());
+        // The note has to be read before the throw it starts can take long enough for its progress line to cover it (0.3 s), so the
+        // change message is delivered here instead of by pumping.
+        pumpUntil ([&ed] { return ed.diceProgressText().isEmpty(); }, 5000);  // the line of an earlier throw has gone
+        CHECK (panel.newButton().isEnabled());
+        panel.newButton().onClick();
+        dice.dispatchPendingMessages();
         ed.refreshNow();
         CHECK (ed.statusText().contains ("SQN-D005"));
         CHECK (finishThrow (proc));
@@ -8702,6 +8722,7 @@ static void diceTests()
         proc.dice().roll (Mode::Mutate);  // no knob: nothing to change
         CHECK (finishThrow (proc));
         ed.refreshNow();
+        awaitDiceMessage (ed, "SQN-D003");
         CHECK (ed.statusText().contains ("SQN-D003") && proc.session().document() == plain && proc.dice().historySize() == history);
     }
 
@@ -8762,6 +8783,7 @@ static void diceTests()
         dice.roll (Mode::New);
         CHECK (finishThrow (proc));
         ed.refreshNow();
+        awaitDiceMessage (ed, "SQN-D001");
         CHECK (ed.statusText().contains ("SQN-D001") && proc.session().document() == kept && dice.historySize() == 4);
         dice.setJudge ({});
 
@@ -8884,7 +8906,7 @@ static void diceTests()
         CHECK (folder.deleteRecursively() && folder.replaceWithText ("not a folder"));
         press (&keep);
         // the save is done on the preset thread, the message reaches the status line by a change message after it: wait for both
-        pumpUntil ([&] { return saveDone() && ed.statusText().contains ("SQN-R"); }, 10000);
+        pumpUntil ([&] { ed.refreshNow(); return saveDone() && ed.statusText().contains ("SQN-R"); }, 10000);
         ed.refreshNow();
         CHECK (ed.statusText().contains ("SQN-R") && keep.getButtonText() == tr (Text::dice_keep) && ! proc.presets().canSave());
         CHECK (folder.deleteFile());
@@ -9374,6 +9396,9 @@ int main (int argc, char** argv)
 #endif
     }
     juce::File (std::getenv ("SQN_USER_DIR")).deleteRecursively();
+    // Some checks depend on the painting that writing a picture does: without an output folder the pictures go into the user folder.
+    if (shotBase == juce::File())
+        shotBase = juce::File (std::getenv ("SQN_USER_DIR")).getChildFile ("ui-shots");
     SqnEditor::forceDisplay ({ 0, 0, 3840, 2160 });  // the real display (a small CI runner) must not decide what the tests see
     SqnEditor::storeWindowSize = false;  // the tests set sizes all the time; the window tests switch it on for themselves
     // The tests below are written for the expert view: it is what an editor shows here when no view is stored. The simple view and

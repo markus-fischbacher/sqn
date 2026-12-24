@@ -24,7 +24,9 @@ int failures = 0, checks = 0;
 
 void pumpUntil (const std::function<bool()>& ready)
 {
-    for (int i = 0; i < 500 && ! ready(); ++i)
+    // generous: a throw of the dice takes several times its usual time on a busy machine
+    const auto until = juce::Time::getMillisecondCounter() + 60000;
+    while (! ready() && juce::Time::getMillisecondCounter() < until)
         juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
 }
 
@@ -184,7 +186,15 @@ void libraryTests()
 }
 
 // ---- the browser (section 13: without a window, its own folder and its own trash)
-void pump (int ms = 30) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+// Also delivers everything posted up to then: on a busy machine the loop can use up its time without handling a message (ui_tests.cpp).
+void pump (int ms = 30)
+{
+    auto* mm = juce::MessageManager::getInstance();
+    mm->runDispatchLoopUntil (ms);
+    const auto delivered = std::make_shared<bool> (false);
+    juce::MessageManager::callAsync ([delivered] { *delivered = true; });
+    while (! *delivered && mm->runDispatchLoopUntil (1)) {}
+}
 void press (juce::Button& b)
 {
     CHECK (b.isEnabled() && b.onClick != nullptr);

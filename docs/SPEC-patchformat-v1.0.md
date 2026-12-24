@@ -210,7 +210,7 @@ Regeln des Würfels: `SPEC-wuerfel-v0.1.md`, Abschnitte 7 und 12. Hier nur, wie 
 | Feld | Typ | Pflicht | Bedeutung |
 | --- | --- | --- | --- |
 | `dice.version` | ganze Zahl ab 1 | ja | Würfel-Version des letzten Wurfs. Eine höhere als die eigene ist kein Fehler. |
-| `dice.type` | `kick`, `bass`, `arp`, `pad` | ja | Stellung des Instrumenttyps. |
+| `dice.type` | `kick`, `bass`, `arp`, `pad` (Entwurf, wartet auf Freigabe: auch `stab`, `lead`, `fx`, siehe `SPEC-wuerfel`, Abschnitt 19) | ja | Stellung des Instrumenttyps. |
 | `dice.seed` | 8 Zeichen | ja | Seed (Crockford Base32, ohne Bindestrich). |
 | `dice.mode` | `new`, `mutate` | ja | „Neu würfeln“ oder „Mutieren“. |
 | `dice.strengthNew`, `dice.strengthMutate` | ganze Zahl 0 bis 100 | nein (50, 30) | Stellung der beiden Stärke-Regler. |

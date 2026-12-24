@@ -477,3 +477,166 @@ Maxx hat alle offenen Fragen am 23.12.2026 entschieden. Wo nichts anderes steht,
 | W15 | Sperren in der Einfach-Ansicht? | (a) fünf Schlösser für Klangteile; (b) Schloss je Macro; (c) nur Anzeige und „Alle lösen“ | (a). Verständlich ohne Slots und ohne neues Format |
 | W16 | Woraus bestehen die 10 000 Gate-Würfe? | (a) 8000 neu, 2000 mutiert; (b) alle neu | (a). Auch Mutationsketten müssen sicher sein |
 | W17 | Stimmen die Startwerte der Grenzen aus 8.2 (außer den entschiedenen −50 und −18 LUFS)? | (a) so starten und nach dem 10 000er-Lauf nachstellen; (b) vorher mit Hörproben festlegen | (a). Zahlen aus dem Lauf und Deine Hörmappe entscheiden besser als Schätzen |
+
+## 19. Drei weitere Typen: Stab, Melodie, Effekt-Klang
+
+**Status: Entwurf, wartet auf Freigabe** (24.12.2026). Die Zahlen sind Startwerte. Nichts davon hat schon jemand gehört.
+
+Die Nummern im Zufallsgenerator sind **Stab 5, Melodie 6, Effekt-Klang 7** (englisch Stab, Lead, FX). Die alten Nummern 1 bis 4 bleiben. Neue Typen werden nur hinten angehängt. In der Patch-Datei heißen sie `stab`, `lead` und `fx` (dieselben Wörter wie die Preset-Kategorien), im Code `STAB1-…`, `LEAD1-…`, `FX1-…`.
+
+**Die Würfel-Version bleibt 1.** Die Version steht für „gleicher Seed, anderer Patch“. Für die vier alten Typen ändert sich kein Seed. Eine neue Version würde dagegen **alle** alten Seeds ändern, weil sie in den Zufall eingeht. Solange die drei neuen Typen nicht freigegeben sind, dürfen ihre Zahlen ohne neue Version nachgestellt werden. Danach gilt die Regel aus Abschnitt 5 auch für sie.
+
+**Ältere Programmstände** kennen die drei Wörter nicht: Sie laden einen Patch mit `"type": "stab"` gar nicht (`SQN-F014`).
+
+Alles aus den Abschnitten 4, 6, 7 und 8 gilt auch hier: Macros M1 Helligkeit, M2 Länge, M3 Härte, M4 Bewegung, feste Reglerplätze je Typ, Sperren, Mutieren, Sicherheitsnetz. Ergänzungen:
+
+- **Slot-Reihenfolge** bleibt Note-Index, Gate, Pitch, Amp, Osc, Shaper, Filter.
+- **Keine Bausteine, kein Rauschen:** auch hier nur reine Formeln.
+
+### 19.1 Stab
+
+Ein kurzer, heller Schlag. **Den Akkord spielst Du:** Der Würfel baut keinen festen Akkord ein, weil feste Abstände aus der Tonart führen würden. In den Formeln stehen nur Oktaven.
+
+| Rolle | Variante (Gewicht) | Formel |
+| --- | --- | --- |
+| Pitch | keiner (2) | ohne Slot |
+| Pitch | Anschub (1) | `{k1} * exp(-t * {k2})` |
+| Amp | Abklingen (3) | `0.4 * min(t * 500, 1) * exp(-t * {k3}) * REL({k4})` |
+| Amp | abgehackt (2) | `0.35 * min(t * 500, 1) * clamp(({k5} - t) * 40, 0, 1) * REL({k4})` |
+| Osc | Säge mit Oktave (3) | `{k6} * saw(ph) + (1 - {k6}) * saw(ph * 2)` |
+| Osc | Puls (2) | `0.6 * sqr(ph, {k7}) + 0.4 * saw(ph)` |
+| Osc | Orgel (2) | `0.4 * (sin(tau * ph) + 0.7 * sin(2 * tau * ph) + 0.5 * sin(4 * tau * ph) + 0.3 * sin(8 * tau * ph))` |
+| Osc | FM (2) | `sin(tau * ph + {k8} * exp(-t * {k9}) * sin(tau * ph * 2.0))` |
+| Osc | Säge (1) | `0.7 * saw(ph)` |
+| Shaper | weich (3) | `tanh({k10} * x) / tanh({k10})` |
+| Shaper | keiner (1) | ohne Slot |
+| Filter | (1) | `{k11} + {k12} * vel + {k13} * exp(-t * {k14})` |
+
+| Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
+| --- | --- | --- | --- |
+| k1, k2 | Anschub, Anschub-Zeit / Push time | 3 … 12, 1; 40 … 90, 1 | ohne |
+| k3 | Abfall / Decay | 4,0 … 11,0, 0,1 | M2, 2 umgekehrt |
+| k4 | Loslassen / Release | 20 … 50, 1 | ohne |
+| k5 | Dauer / Duration | 0,10 … 0,35, 0,01 s | M2, 0,08 |
+| k6, k7 | Oktav-Anteil / Octave blend, Pulsbreite / Width | 0,40 … 0,90, 0,01; 0,20 … 0,50, 0,01 | ohne |
+| k8, k9 | FM-Stärke / FM amount, FM-Abfall / FM decay | 1,0 … 4,0, 0,1; 3,0 … 12,0, 0,1 | ohne |
+| k10 | Drive | 1,0 … 4,0, 0,1 | M3, 1 |
+| k11 | Grundfilter / Base cutoff | 18 … 40, 1 | M1, 10 |
+| k12 | Anschlag / Velocity | 0 … 18, 1 | ohne |
+| k13, k14 | Filterhub / Env depth, Filterzeit / Env time | 12 … 48, 1; 5,0 … 20,0, 0,1 | k13: M4, 12 |
+
+Shaper mit `oversample` 2. Unison 2 … 4, Verstimmung 10 … 30 Cent, Breite 0,50 … 1,00, Resonanz 0,10 … 0,60. Stimmen: Poly.
+
+### 19.2 Melodie
+
+Du hältst **eine** Taste, der Klang spielt eine Melodie aus acht Schritten. `R` ist das Raster: 1 (Viertel) oder 2 (Achtel), je Gewicht 1.
+
+**Warum die Melodie in der Tonart bleibt:** Die Töne kommen aus dem Note-Index. Der zählt Stufen der eingestellten Skala, nicht Halbtöne. Schritt 1 ist immer die gespielte Taste. Wie beim Arp folgt das Muster der Songposition: Drückst Du mitten im Muster, hörst Du es von dort. **Bedingung:** Die Taste, die Du hältst, liegt selbst in der Tonart. Das Vibrato ist höchstens 0,15 Halbtöne tief.
+
+**Formen** (je Gewicht 1). `A` bis `E` sind fünf gewürfelte Töne, `0` ist die gespielte Taste:
+
+| Form | Schritte 1 bis 8 |
+| --- | --- |
+| Frage und Antwort | 0 A B C · 0 A D E |
+| Pendel | 0 A 0 B · 0 A C D |
+| Bogen | 0 A B C · D C B A |
+| Echo | 0 0 A B · C C D E |
+
+Formel: `select(mod(floor(beat * {R}), 8) < 1, 0, select(…))`. **Chromatische Skala** (Voreinstellung): Eine Stufe wäre dort ein Halbton. Deshalb steht `round(round(…) * 2.4)` darum: Aus −1 … 5 werden die Halbtöne −2, 0, 2, 5, 7, 10, 12.
+
+| Rolle | Variante (Gewicht) | Formel |
+| --- | --- | --- |
+| Gate | (1) | `floor(mod(floor(beat * {R}), 8) * {k6} / 8) - floor((mod(floor(beat * {R}), 8) - 1) * {k6} / 8)` |
+| Pitch | keiner (1) | ohne Slot |
+| Pitch | Vibrato (2) | `{k7} * sin(tau * {k8} * t) * min(t, 1)` |
+| Amp | gehalten (2) | `min(frac(beat * {R}) * 100, 1) * clamp(({k9} - frac(beat * {R})) * 20, 0, 1) * REL(30)` |
+| Amp | gezupft (1) | wie gehalten, zusätzlich `* exp(-frac(beat * {R}) * {k10})` |
+| Osc | Säge (2) | `{k11} * saw(ph) + (1 - {k11}) * sin(tau * ph)` |
+| Osc | Schwebung (2) | `0.6 * sqr(ph, 0.5 + {k12} * sin(tau * 0.7 * t))` |
+| Osc | FM (1) | `sin(tau * ph + {k13} * sin(tau * ph * 2.0))` |
+| Osc | Weich (2) | `0.7 * tri(ph) + 0.3 * sin(2 * tau * ph)` |
+| Shaper | (1) | `tanh({k14} * x)` |
+| Shaper | keiner (1) | ohne Slot |
+| Filter | (1) | `{k15} + {k16} * exp(-frac(beat * {R}) * {k17})` |
+
+| Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
+| --- | --- | --- | --- |
+| k1 … k5 | Ton A … Ton E / Note A … Note E | −1 … 5, 1 (Stufen) | ohne |
+| k6 | Dichte / Density | 4 … 8, 1 (klingende Schritte von 8) | M4, 2 |
+| k7, k8 | Vibrato, Vib-Tempo / Vib rate | 0,05 … 0,15, 0,001; 4,5 … 6,5, 0,1 | ohne |
+| k9 | Notenlänge / Note length | 0,60 … 0,95, 0,01 | M2, 0,15 |
+| k10 | Abfall / Decay | 1,0 … 4,0, 0,1 | ohne |
+| k11, k12, k13 | Sägeanteil / Saw mix, Schweb-Tiefe / PWM depth, FM-Stärke / FM amount | 0,40 … 0,90, 0,01; 0,10 … 0,35, 0,01; 0,5 … 2,5, 0,1 | ohne |
+| k14 | Drive | 1,0 … 3,0, 0,1 | M3, 1 |
+| k15 | Grundfilter / Base cutoff | 18 … 42, 1 | M1, 10 |
+| k16, k17 | Filterhub / Env depth, Filterzeit / Env time | 6 … 36, 1; 3,0 … 12,0, 0,1 | ohne |
+
+Shaper mit `oversample` 2. Unison 1 oder 2, Verstimmung 5 … 15 Cent, Breite 0,30 … 0,80, Resonanz 0,10 … 0,45. **Stimmen: Mono** (eine Melodie, auch wenn Du mehrere Tasten drückst).
+
+### 19.3 Effekt-Klang (FX)
+
+Aufstieg, Fall, Zap, Alarm oder Treppe. **Er endet von selbst,** auch wenn Du die Taste hältst: Jede Amp-Formel ist nach `{k3}` Sekunden (höchstens 4) bei null. Hier gibt es keine Tonart, die Tonhöhe gleitet frei.
+
+| Rolle | Variante (Gewicht) | Formel |
+| --- | --- | --- |
+| Pitch | Aufstieg (1) | `{k1} * clamp(t / {k3}, 0, 1)^2` |
+| Pitch | Fall (1) | `{k1} * (1 - clamp(t / {k3}, 0, 1))^2` |
+| Pitch | Zap (1) | `{k1} * exp(-t * {k2})` |
+| Pitch | Alarm (1) | `{k1} * sin(tau * {k4} * t)` |
+| Pitch | Treppe (1) | `{k1} * floor(clamp(t / {k3}, 0, 1) * {k5}) / {k5}` |
+| Amp | Anschwellen (2) | `0.6 * min(t * 200, 1) * (0.15 + 0.85 * clamp(t / {k3}, 0, 1)) * clamp(({k3} - t) * 8, 0, 1) * REL(12)` |
+| Amp | Ausklingen (2) | `0.6 * min(t * 500, 1) * exp(-t * 3 / {k3}) * clamp(({k3} - t) * 4, 0, 1) * REL(12)` |
+| Amp | Pulsen (1) | `0.6 * min(t * 200, 1) * (0.55 + 0.45 * sin(tau * {k6} * t)) * clamp(({k3} - t) * 4, 0, 1) * REL(12)` |
+| Osc | Sinus (1) | `0.7 * sin(tau * ph) + 0.3 * sin(3 * tau * ph)` |
+| Osc | Säge (2) | `0.6 * saw(ph) + 0.3 * saw(ph * 2)` |
+| Osc | Puls (1) | `0.6 * sqr(ph, {k7})` |
+| Osc | Metall (2) | `sin(tau * ph + {k8} * sin(tau * {k9} * t))` |
+| Osc | Ring (1) | `sin(tau * ph) * sin(tau * {k10} * t)` |
+| Shaper | weich (2) | `tanh({k11} * x) / tanh({k11})` |
+| Shaper | Faltung (1) | `sin({k11} * x)` |
+| Shaper | keiner (1) | ohne Slot |
+| Filter | Öffnen (2) | `{k12} + {k13} * clamp(t / {k3}, 0, 1)` |
+| Filter | Schließen (2) | `{k12} + {k13} * (1 - clamp(t / {k3}, 0, 1))` |
+| Filter | Wabern (1) | `{k12} + {k13} * (0.5 + 0.5 * sin(tau * {k14} * t))` |
+
+| Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
+| --- | --- | --- | --- |
+| k1 | Hub / Range | 12 … 48, 1 (Halbtöne) | M4, 12 |
+| k2 | Tempo / Speed | 4,0 … 20,0, 0,1 | ohne |
+| k3 | Dauer / Duration | 1,0 … 4,0, 0,1 s | M2, 1 |
+| k4, k5 | Wackeltempo / Wobble rate, Stufen / Steps | 1,0 … 12,0, 0,1; 4 … 16, 1 | ohne |
+| k6, k7 | Puls-Tempo / Pulse rate, Pulsbreite / Width | 2,0 … 16,0, 0,1; 0,20 … 0,50, 0,01 | ohne |
+| k8, k9, k10 | FM-Stärke / FM amount, FM-Tempo / FM rate, Ring-Tempo / Ring rate | 1,0 … 6,0, 0,1; 30 … 600, 1; 30 … 400, 1 | ohne |
+| k11 | Drive | 1,0 … 4,0, 0,1 | M3, 1 |
+| k12 | Grundfilter / Base cutoff | 18 … 42, 1 | M1, 10 |
+| k13, k14 | Filterhub / Env depth, Wellentempo / Sweep rate | 24 … 60, 1; 0,5 … 8,0, 0,1 | ohne |
+
+Shaper mit `oversample` 2. Unison 1 … 3, Verstimmung 5 … 30 Cent, Breite 0,30 … 1,00, Resonanz 0,10 … 0,70. Stimmen: Poly.
+
+### 19.4 Sicherheitsnetz für die neuen Typen
+
+Prüfungen und Grenzen wie in Abschnitt 8.2. Die Probe-Noten:
+
+| Typ | Noten |
+| --- | --- |
+| Stab | fünf Dreiklang-Schläge in 3,5 s (C-Moll, einmal B-Dur), der letzte 0,75 s lang |
+| Melodie | **eine** Taste C3, 4 s gehalten |
+| Effekt-Klang | **eine** Taste C3, 6 s gehalten |
+
+Eine Regel ist neu: Beim **Effekt-Klang** prüft Nummer 9 schon **ab Sekunde 4,5, während die Taste noch gehalten ist**: keine Spitze über −60 dBFS (Ablehnung „klingt nicht aus“). **Warum:** So kann auch ein gesperrter oder mutierter Teil keinen Effekt erzeugen, der nie aufhört.
+
+### 19.5 Hörsätze
+
+| Typ | Hör darauf |
+| --- | --- |
+| Stab | Ist das ein kurzer, klarer Schlag, den Du als Akkord-Stich in einen Track setzen würdest? |
+| Melodie | Klingt das wie eine kleine Melodie in der Tonart, nicht wie zufällige Töne? |
+| Effekt-Klang | Würdest Du das als Übergang oder Akzent benutzen, und endet es sauber? |
+
+### 19.6 Offene Fragen
+
+| Nr. | Frage | Vorschlag |
+| --- | --- | --- |
+| T1 | Soll der Stab auch mit nur einer Taste als Akkord klingen? | Nein. Sonst verlässt er die Tonart. Später möglich mit festem Moll-Akkord als seltener Variante |
+| T2 | Passt Mono für die Melodie? | Ja, eine Taste, eine Melodie |
+| T3 | Reichen höchstens 4 s für Effekte? | Ja für den Anfang, lange Riser wären ein eigener Schritt |

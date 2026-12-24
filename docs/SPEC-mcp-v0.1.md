@@ -477,5 +477,15 @@ Wo der Bau vom Text abweicht oder ihn ergänzt:
 - **Instanzliste** (2.3): eine Datei je Server unter `mcp/instances/`, damit sich zwei Prozesse nicht gegenseitig überschreiben.
 - **401** hat keinen Inhalt, trägt aber den Kopf `WWW-Authenticate: Bearer` (HTTP verlangt ihn).
 - Zusätzlich strenger: nur `Content-Type: application/json` (sonst 415), keine gestückelten Anfragen (`Transfer-Encoding`), eine Anfrage je Verbindung.
-- Die Rate-Grenze zählt erst nach der Token-Prüfung. **Warum:** Sonst könnte ein Fremder Deinem KI-Programm das Kontingent wegnehmen. Vier Verbindungen ohne Token kann er trotzdem für je 5 Sekunden besetzen.
+- Die Rate-Grenze zählt erst nach der Token-Prüfung. **Warum:** Sonst könnte ein Fremder Deinem KI-Programm das Kontingent wegnehmen.
+- Ohne gültigen Kopf samt Token gibt es keinen Verbindungs-Thread. Solche Verbindungen haben 1 s Zeit, höchstens 16 zugleich, die älteste weicht. **Warum:** Fremde sollen Dein KI-Programm nicht aussperren.
+- Die Portsuche läuft nicht auf dem Oberflächen-Thread und hat 3 s Zeit. Schlägt der Start fehl, versucht SQN es nach 10 s wieder.
 - Die eigene Nummer aus O11 ist `Session::contentRevision()`.
+
+### 13.4 Sicherheitsprüfung des Grundgerüsts
+
+Eine unabhängige Prüfung fand keinen Weg für eine Webseite, die Anfragen-Zerlegung oder die Grenzen. Die gefundenen Schwächen sind behoben, bis auf diesen Rest:
+
+**Wer den Wunschport zuerst belegt, bekommt das Token.** Ein anderes Programm auf Deinem Rechner lauscht auf 47800, SQN weicht auf 47801 aus, Dein KI-Programm ist noch auf 47800 eingestellt und schickt sein Token an das fremde Programm. Damit kann es SQN steuern. SQN warnt Dich dann in den Einstellungen und bietet ein neues Token an; die Warnung kommt aber erst, wenn SQN läuft. Ganz verhindern lässt sich das nicht, solange das Token mit der Anfrage mitgeschickt wird (entschieden in 3.1). SQN zeigt und nennt als Adresse nur `127.0.0.1`.
+
+**Entscheidung für Dich (empfohlen: ja):** In 3.2 `localhost:<Port>` aus den erlaubten `Host`-Werten streichen. **Warum:** `localhost` kann auch `[::1]` bedeuten. Dort lauscht SQN nicht, ein fremdes Programm kann aber genau dort lauschen und bekommt das Token, ohne dass SQN etwas merkt. Wer `localhost` eingestellt hat, müsste auf `127.0.0.1` umstellen.

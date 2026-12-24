@@ -185,6 +185,15 @@ void removeDeadLists(const fs::path& dir) {
     }
 }
 
+// A live SQN process lists this port (after removeDeadLists).
+bool servedBySqn(const fs::path& dir, int port) {
+    const std::string end = "-" + std::to_string(port) + ".json";
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), last; !ec && it != last; it.increment(ec))
+        if (it->path().filename().string().ends_with(end)) return true;
+    return false;
+}
+
 }  // namespace
 
 // One thread accepts and reads the heads; a connection thread exists only for a request whose head passed every
@@ -538,6 +547,11 @@ void Service::settle() {
     st.port = listener_->port();
     const fs::path lists = options_.userDir / "mcp" / "instances";
     removeDeadLists(lists);
+    // Another program has the wished port (another SQN process is fine): a client still set to it gives away the token.
+    if (options_.basePort != 0 && st.port != options_.basePort && !servedBySqn(lists, options_.basePort))
+        st.warning = "Another program uses port " + std::to_string(options_.basePort) + ", SQN listens on 127.0.0.1:" +
+                     std::to_string(st.port) + ". An AI program that is still set to the old port sends its token to that "
+                     "program: enter the new address there and renew the token.";
     {
         const std::lock_guard<std::mutex> l(statusMutex_);
         status_ = st;
@@ -636,6 +650,8 @@ void Service::tick() {
     settle();
     if (listener_ == nullptr && !status().problem.empty() && Clock::now() >= retryAt_) start();
 }
+
+bool Service::renewToken() { return sqn::mcp::renewToken(options_.userDir); }
 
 ServerStatus Service::status() const {
     const std::lock_guard<std::mutex> l(statusMutex_);

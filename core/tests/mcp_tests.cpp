@@ -555,6 +555,11 @@ void testPorts(const fs::path& dir) {
         Service first(o);
         const std::string idA = attach(first, a);
         CHECK(first.status().running && first.status().port > taken && first.status().port < taken + 100);
+        // H1: the person is told that the old address now leads to somebody else, and can renew the token.
+        CHECK(has(first.status().warning, "127.0.0.1:" + std::to_string(first.status().port)) &&
+              has(first.status().warning, "token") && !has(first.status().warning, "localhost"));
+        const std::string before = readToken(dir);
+        CHECK(first.renewToken() && readToken(dir).size() == 64 && readToken(dir) != before);
         // Two processes (two servers): each its own port and its own instances.
         Service second(o);
         const std::string idB = attach(second, b);
@@ -577,7 +582,8 @@ void testPorts(const fs::path& dir) {
         std::this_thread::sleep_for(milliseconds(250));
         settle(none);
         settle(none);
-        CHECK(none.status().running && none.status().port == taken && none.status().problem.empty());
+        CHECK(none.status().running && none.status().port == taken && none.status().problem.empty() &&
+              none.status().warning.empty());
         none.detach(idC);
     }
     // A restart takes the same port again, although the old connections still linger.

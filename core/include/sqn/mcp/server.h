@@ -39,6 +39,7 @@ struct ServerStatus {
     bool starting = false;  // the port search is under way; tick() finishes it
     int port = 0;         // the port really in use
     std::string problem;  // why it is not running although it should be; "" otherwise
+    std::string warning;  // for the person: the wished port belongs to somebody else (show it, offer renewToken)
 };
 
 class Listener;  // server.cpp
@@ -59,6 +60,8 @@ public:
     void detach(const std::string& id);      // the last one stops it
     void tick();                             // every instance's timer calls this
 
+    // A new token for every process; the old one stops counting at once. False: it could not be written.
+    bool renewToken();
 
     // Confirmation mode: the waiting proposals, for the plug-in's UI. Message thread, like every access to them.
     ProposalStore& proposals() { return services_.proposals; }

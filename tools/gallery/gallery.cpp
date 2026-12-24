@@ -43,6 +43,11 @@ constexpr double kMaxFraction = 0.0002;
 constexpr long long kMinPixels = 12;
 
 void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+template <typename Cond> void pumpUntil (Cond cond, int maxMs)
+{
+    for (int waited = 0; ! cond() && waited < maxMs; waited += 20)
+        pump (20);
+}
 
 // ---- the pictures
 enum class Scene
@@ -64,6 +69,9 @@ enum class Scene
     Library,                              // the library over the slot column (a patch with an Amp slot chosen)
     LibraryUpdate,                        // a slot whose block has a newer version in the person's folder
     LibraryQuestion,                      // "switch every call to the new version?"
+    Presets,                              // the preset browser with an own preset, a favourite and a file that cannot be read
+    PresetSaveAs,                         // its "save as" form
+    PresetQuestion,                       // the question before another preset is overwritten
     // The simple view (all scenes above show the expert view).
     Simple,                               // the Pad preset with its three macros
     SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
@@ -118,6 +126,9 @@ const char* sceneName (Scene s)
         case Scene::Library: return "bibliothek";
         case Scene::LibraryUpdate: return "bibliothek-neue-version";
         case Scene::LibraryQuestion: return "bibliothek-frage";
+        case Scene::Presets: return "presets";
+        case Scene::PresetSaveAs: return "presets-speichern-unter";
+        case Scene::PresetQuestion: return "presets-frage";
     }
     return "?";
 }
@@ -594,6 +605,40 @@ Rendered renderSpec (const Spec& s)
             ed.slotViewport().setViewPosition (0, ed.slotList().row (1)->getY());
             break;
         }
+        case Scene::Presets:
+        case Scene::PresetSaveAs:
+        case Scene::PresetQuestion:
+        {
+            const auto folder = ui::UserSettings::folder().getChildFile (sqn::kPresetsFolderName);
+            folder.createDirectory();
+            auto own = presetDoc ("bass");
+            own.name = "Mein Bass";
+            folder.getChildFile ("Mein Bass.sqnpatch").replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (own).c_str()), false, false, "\n");
+            folder.getChildFile ("kaputt.sqnpatch").replaceWithText ("{");
+            ui::UserSettings::folder().getChildFile (sqn::kFavouritesFileName).replaceWithText ("{\"version\": 1, \"favourites\": [\"user:Mein Bass.sqnpatch\"]}");
+            loadDoc (presetDoc ("pad"));
+            ed.showTab (0);
+            ed.openPresets();
+            auto* browser = ed.presetBrowser();
+            if (browser == nullptr)
+                return r;
+            pumpUntil ([&] { return browser->findRow ("Mein Bass") >= 0; }, 5000);
+            if (browser->findRow ("Mein Bass") < 0)
+                return r;
+            browser->activate (browser->findRow ("Mein Bass"));
+            if (s.scene == Scene::PresetSaveAs)
+                browser->saveAs();
+            else if (s.scene == Scene::PresetQuestion)
+            {
+                browser->saveAs();
+                browser->sheet().nameField().setText ("Mein Bass", false);
+                browser->sheet().answerButton (0).onClick();
+                pumpUntil ([&] { return ! browser->sheet().isForm(); }, 5000);
+                if (browser->sheet().isForm())
+                    return r;
+            }
+            break;
+        }
         case Scene::Help:
             ed.showTab (0);
             ed.showHelpPage ("reference/clamp.md");
@@ -854,6 +899,14 @@ void runMatrix()
               { mk (Scene::Library, "neon-cyber", 2, 960, 600), mk (Scene::Library, "neon-cyber", 2, 800, 500), mk (Scene::Library, "industrial", 2, 960, 600, 100, 1, true),
                 mk (Scene::Library, "oszilloskop", 2, 960, 600, 100, 1, true), mk (Scene::LibraryUpdate, "neon-cyber", 2, 960, 600), mk (Scene::LibraryQuestion, "neon-cyber", 2, 960, 600, 100, 1, true) });
     galleryBlockFile().deleteFile();
+
+    // 8c. the preset browser (Phase 3, package 9)
+    SQN_COVERS_END ();
+    runGroup ("presets", "Preset-Liste und ihre Dialoge", "Der Name oben öffnet die Liste: Suche, Filter, eigene Presets mit Raute, Favoriten mit Herz, unten „Nicht lesbar“. Dazu „Speichern unter“ und die Frage vor dem Überschreiben. Aussehen zur Abnahme.", {},
+              { mk (Scene::Presets, "neon-cyber", 2, 960, 600), mk (Scene::Presets, "neon-cyber", 2, 800, 500), mk (Scene::Presets, "industrial", 2, 960, 600, 100, 1, true),
+                mk (Scene::Presets, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::PresetSaveAs, "neon-cyber", 2, 800, 500), mk (Scene::PresetQuestion, "neon-cyber", 2, 960, 600, 100, 1, true) });
+    ui::UserSettings::folder().getChildFile (sqn::kPresetsFolderName).deleteRecursively();
+    ui::UserSettings::folder().getChildFile (sqn::kFavouritesFileName).deleteFile();
 
     // 10. the simple view
     SQN_COVERS_END ();

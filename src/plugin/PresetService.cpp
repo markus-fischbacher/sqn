@@ -51,7 +51,23 @@ void PresetService::run (std::function<void (sqn::PresetFolder&)> job, std::func
 
 void PresetService::refreshIfChanged()
 {
-    if (running_ == 0 && (! scanned_ || sqn::presetFolderSignature (folder_.userDir()) != signature_))
-        refresh();
+    if (running_ > 0)
+        return;
+    if (! scanned_)
+        return refresh();
+    ++running_;
+    pool_.addJob ([this, known = signature_, self = juce::WeakReference<PresetService> (this)]
+    {
+        const bool changed = sqn::presetFolderSignature (folder_.userDir()) != known;
+        juce::MessageManager::callAsync ([self, changed]
+        {
+            if (auto* s = self.get())
+            {
+                --s->running_;
+                if (changed)
+                    s->refresh();
+            }
+        });
+    });
 }
 }

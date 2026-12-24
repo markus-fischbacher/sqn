@@ -736,8 +736,8 @@
   "en": "Output level with peak hold"
  },
  "header.preset_tooltip": {
-  "de": "Preset wählen, Patch laden oder speichern",
-  "en": "Choose a preset, load or save a patch"
+  "de": "{name}: Preset-Liste öffnen",
+  "en": "{name}: open the preset list"
  },
  "header.redo": {
   "de": "Wieder",
@@ -928,12 +928,12 @@
   "en": "Drag to change, double-click to reset. To rename: double-click the name."
  },
  "preset.load_file": {
-  "de": "Patch aus Datei laden …",
-  "en": "Load patch from file …"
+  "de": "Patch-Datei laden …",
+  "en": "Load patch file …"
  },
  "preset.save_file": {
-  "de": "Patch in Datei speichern …",
-  "en": "Save patch to file …"
+  "de": "Als Datei exportieren …",
+  "en": "Export as a file …"
  },
  "preset.templates": {
   "de": "Vorlagen und Instrumente …",
@@ -1750,5 +1750,277 @@
  "slot.status_warn_block": {
   "de": "Slot {n}: {message} ({code})",
   "en": "Slot {n}: {message} ({code})"
+ },
+ "header.next_tooltip": {
+  "de": "Lädt das nächste Preset der Liste",
+  "en": "Loads the next preset of the list"
+ },
+ "header.preset_changed_tooltip": {
+  "de": "{name} (geändert): Preset-Liste öffnen",
+  "en": "{name} (changed): open the preset list"
+ },
+ "header.previous_tooltip": {
+  "de": "Lädt das vorige Preset der Liste",
+  "en": "Loads the previous preset of the list"
+ },
+ "preset.ab_tooltip": {
+  "de": "Vergleicht zwei Stände: Platz A und Platz B",
+  "en": "Compares two states: place A and place B"
+ },
+ "preset.back": {
+  "de": "Zurück zum Original",
+  "en": "Back to original"
+ },
+ "preset.back_tooltip": {
+  "de": "Stellt den geladenen Stand wieder her",
+  "en": "Restores the sound as it was loaded"
+ },
+ "preset.cancel": {
+  "de": "Abbrechen",
+  "en": "Cancel"
+ },
+ "preset.category_tooltip": {
+  "de": "Zeigt nur diese Kategorie",
+  "en": "Shows only this category"
+ },
+ "preset.close": {
+  "de": "Schließt die Preset-Liste (Esc)",
+  "en": "Closes the preset list (Esc)"
+ },
+ "preset.copied": {
+  "de": "{from} nach {to} kopiert.",
+  "en": "Copied {from} to {to}."
+ },
+ "preset.copy_tooltip": {
+  "de": "Kopiert den hörbaren Stand auf den anderen Platz",
+  "en": "Copies the sound you hear to the other place"
+ },
+ "preset.delete": {
+  "de": "Willst Du Dein Preset „{name}“ in den Papierkorb legen?",
+  "en": "Do you want to move your preset \"{name}\" to the trash?"
+ },
+ "preset.delete_title": {
+  "de": "In den Papierkorb?",
+  "en": "Move to the trash?"
+ },
+ "preset.delete_yes": {
+  "de": "In den Papierkorb",
+  "en": "Move to trash"
+ },
+ "preset.deleted": {
+  "de": "In den Papierkorb gelegt.",
+  "en": "Moved to the trash."
+ },
+ "preset.details": {
+  "de": "Angaben zum Preset",
+  "en": "About the preset"
+ },
+ "preset.discarded": {
+  "de": "Änderungen verworfen, Rückgängig holt sie zurück.",
+  "en": "Changes discarded, Undo brings them back."
+ },
+ "preset.favourite": {
+  "de": "Als Favorit merken",
+  "en": "Mark as favourite"
+ },
+ "preset.favourite_tooltip": {
+  "de": "Merkt sich das Preset als Favorit oder entfernt die Marke",
+  "en": "Marks the preset as a favourite or removes the mark"
+ },
+ "preset.favourites_only": {
+  "de": "Nur Favoriten",
+  "en": "Favourites only"
+ },
+ "preset.favourites_only_tooltip": {
+  "de": "Zeigt nur Deine Favoriten",
+  "en": "Shows only your favourites"
+ },
+ "preset.field_author": {
+  "de": "Autor",
+  "en": "Author"
+ },
+ "preset.field_category": {
+  "de": "Kategorie",
+  "en": "Category"
+ },
+ "preset.field_description": {
+  "de": "Beschreibung",
+  "en": "Description"
+ },
+ "preset.field_name": {
+  "de": "Name",
+  "en": "Name"
+ },
+ "preset.field_tags": {
+  "de": "Tags",
+  "en": "Tags"
+ },
+ "preset.file": {
+  "de": "Datei",
+  "en": "File"
+ },
+ "preset.help_tooltip": {
+  "de": "Öffnet die Hilfe zu den Presets",
+  "en": "Opens the help for presets"
+ },
+ "preset.import_title": {
+  "de": "Presets importieren",
+  "en": "Import presets"
+ },
+ "preset.imported": {
+  "de": "Importiert: {n}, abgelehnt: {m}.",
+  "en": "Imported: {n}, rejected: {m}."
+ },
+ "preset.init": {
+  "de": "Initialisieren",
+  "en": "Initialise"
+ },
+ "preset.init_tooltip": {
+  "de": "Lädt den Ausgangsklang; Rückgängig holt den alten zurück",
+  "en": "Loads the Init sound; Undo brings the old one back"
+ },
+ "preset.list": {
+  "de": "Preset-Liste",
+  "en": "Preset list"
+ },
+ "preset.menu_folder": {
+  "de": "Ordner öffnen",
+  "en": "Open folder"
+ },
+ "preset.menu_import": {
+  "de": "Importieren …",
+  "en": "Import …"
+ },
+ "preset.menu_rename": {
+  "de": "Umbenennen …",
+  "en": "Rename …"
+ },
+ "preset.menu_trash": {
+  "de": "In den Papierkorb …",
+  "en": "Move to trash …"
+ },
+ "preset.more": {
+  "de": "Mehr ▾",
+  "en": "More ▾"
+ },
+ "preset.more_tooltip": {
+  "de": "Umbenennen, Importieren, Ordner, Vorlagen und mehr",
+  "en": "Rename, import, folder, templates and more"
+ },
+ "preset.nothing_found": {
+  "de": "Kein Preset passt zu Suche und Filtern.",
+  "en": "No preset matches the search and filters."
+ },
+ "preset.origin_all": {
+  "de": "Alle",
+  "en": "All"
+ },
+ "preset.origin_factory": {
+  "de": "Werk",
+  "en": "Factory"
+ },
+ "preset.origin_tooltip": {
+  "de": "Wählt, welche Presets die Liste zeigt",
+  "en": "Chooses which presets the list shows"
+ },
+ "preset.origin_user": {
+  "de": "Eigene",
+  "en": "Own"
+ },
+ "preset.overwrite": {
+  "de": "Willst Du mit „{name}“ Dein Preset „{old}“ (Datei {file}) überschreiben? Die alte Datei kommt in den Papierkorb.",
+  "en": "Do you want \"{name}\" to overwrite your preset \"{old}\" (file {file})? The old file goes to the trash."
+ },
+ "preset.overwrite_title": {
+  "de": "Preset überschreiben?",
+  "en": "Overwrite the preset?"
+ },
+ "preset.overwrite_yes": {
+  "de": "Überschreiben",
+  "en": "Overwrite"
+ },
+ "preset.reading": {
+  "de": "Deine Presets werden gelesen …",
+  "en": "Reading your presets …"
+ },
+ "preset.rename": {
+  "de": "Umbenennen",
+  "en": "Rename"
+ },
+ "preset.rename_title": {
+  "de": "Preset umbenennen",
+  "en": "Rename the preset"
+ },
+ "preset.save": {
+  "de": "Speichern",
+  "en": "Save"
+ },
+ "preset.save_anyway": {
+  "de": "Trotzdem speichern",
+  "en": "Save anyway"
+ },
+ "preset.save_as": {
+  "de": "Speichern unter …",
+  "en": "Save as …"
+ },
+ "preset.save_as_title": {
+  "de": "Speichern unter",
+  "en": "Save as"
+ },
+ "preset.save_as_tooltip": {
+  "de": "Sichert den Klang als neues eigenes Preset",
+  "en": "Saves the sound as a new preset of your own"
+ },
+ "preset.save_tooltip": {
+  "de": "Sichert Dein Preset; sonst fragt SQN nach einem Namen",
+  "en": "Saves your preset; otherwise SQN asks for a name"
+ },
+ "preset.save_under": {
+  "de": "Als „{name}“",
+  "en": "As \"{name}\""
+ },
+ "preset.saved": {
+  "de": "Gespeichert: {name}",
+  "en": "Saved: {name}"
+ },
+ "preset.search": {
+  "de": "Suche",
+  "en": "Search"
+ },
+ "preset.search_tooltip": {
+  "de": "Sucht in Name, Autor, Beschreibung und Tags (Cmd/Strg+F)",
+  "en": "Searches name, author, description and tags (Cmd/Ctrl+F)"
+ },
+ "preset.tag_tooltip": {
+  "de": "Gibt dem Preset das Tag „{tag}“",
+  "en": "Gives the preset the tag \"{tag}\""
+ },
+ "preset.tags_chosen": {
+  "de": "{n} gewählt ▾",
+  "en": "{n} chosen ▾"
+ },
+ "preset.tags_none": {
+  "de": "Tags ▾",
+  "en": "Tags ▾"
+ },
+ "preset.tags_tooltip": {
+  "de": "Zeigt nur Presets mit allen gewählten Tags",
+  "en": "Shows only presets that carry all chosen tags"
+ },
+ "preset.title": {
+  "de": "Presets",
+  "en": "Presets"
+ },
+ "preset.uncategorised": {
+  "de": "Ohne Kategorie",
+  "en": "Uncategorised"
+ },
+ "preset.unfavourite": {
+  "de": "Favorit entfernen",
+  "en": "Remove favourite"
+ },
+ "preset.unreadable": {
+  "de": "Nicht lesbar ({n})",
+  "en": "Not readable ({n})"
  }
 }

@@ -423,7 +423,7 @@ void simpleViewTests()
             ed.redo();
             CHECK (session.document().name == "Heartbeat");
             shot (ed, "start-choice-chosen");
-            // later on request: "Vorlagen und Instrumente" in the preset menu opens the same picker; "keep" changes nothing
+            // later on request: "Vorlagen und Instrumente" in the browser's "More" menu opens the same picker; "keep" changes nothing
             std::vector<std::pair<juce::String, int>> menuItems;
             collectItems (ed.buildPresetMenu(), menuItems);
             const bool hasEntry = std::any_of (menuItems.begin(), menuItems.end(), [] (const auto& e) { return e.second == 102; });
@@ -433,7 +433,7 @@ void simpleViewTests()
             if (auto* again = ed.templatePicker())
             {
                 again->keepButton().triggerClick();
-                pump (50);
+                pumpUntil ([&] { return ed.templatePicker() == nullptr; }, 3000);
             }
             CHECK (ed.templatePicker() == nullptr && session.document().name == "Heartbeat");
             ed.applyPresetChoice (102);
@@ -1672,16 +1672,18 @@ void scrollbarTests()
     fits ("two slots");
     for (int i = 0; i < 2; ++i)  // two legends: the list now overflows
     {
+        const int was = list.row (i)->getHeight();
         list.row (i)->legendButton().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return list.row (i)->getHeight() > was; }, 3000);
     }
     CHECK (sv.getViewedComponent()->getHeight() > sv.getHeight());
     fits ("legends open");
     shot (ed, "scrollbar-legends");
     for (int i = 0; i < 2; ++i)  // closed again: the full width comes back
     {
+        const int was = list.row (i)->getHeight();
         list.row (i)->legendButton().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return list.row (i)->getHeight() < was; }, 3000);
     }
     fits ("legends closed");
     for (int i = 0; i < 4; ++i)  // new slots through the session, as the add button does: the async refresh lays out once
@@ -1824,8 +1826,9 @@ void legendTests()
     CHECK (list.rowCount() == 7);
     auto toggleLegend = [&] (int row)  // a click on the real button: the click message is asynchronous
     {
+        const int was = list.row (row)->getHeight();
         list.row (row)->legendButton().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return list.row (row)->getHeight() != was; }, 3000);
     };
 
     SQN_COVERS ("P2-4.9");
@@ -4432,21 +4435,21 @@ void runSuite (const juce::File& root, const std::string& themeId)
         // ---- 2.x preset menu: Init, Kick, Bass, Arp, Pad, each loads, compiles, makes sound, and is undoable
         {
             std::vector<std::pair<juce::String, int>> items;
-            collectItems (ed.buildPresetMenu(), items);
+            collectItems (ed.buildPresetMenu(), items);  // the browser's "More" menu; the presets themselves are its list
             const auto& list = sqn::builtinPresets();
             const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
-            CHECK (list.size() == 5 && items.size() == 5 + 4);  // presets, templates, library, load, save
+            CHECK (list.size() == 5 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
             for (size_t i = 0; i < 5 && i < list.size(); ++i)
                 CHECK (std::string (list[i].id) == expected[i]);
             session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });
             ed.refreshNow();
-            for (size_t i = 0; i < 5 && i < items.size(); ++i)
+            for (size_t i = 0; i < 5 && i < list.size(); ++i)
             {
-                ed.applyPresetChoice (items[i].second);
+                ed.applyPresetChoice (static_cast<int> (i) + 1);
                 ed.refreshNow();
                 const auto& name = session.document().name;
                 CHECKM (name == list[i].doc.name, "preset %d: document '%s'", (int) i, name.c_str());
-                CHECK (items[i].first == juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? list[i].nameDe.c_str() : list[i].nameEn.c_str()));
+                CHECK (ed.presetNameButton().getButtonText() == juce::String::fromUTF8 (name.c_str()));
                 CHECK (session.status().ok());
                 CHECK (ed.slotList().rowCount() == (int) list[i].doc.slots.size());
                 const float r = soundRms (proc, (i == 1 || i == 2) ? 36 : 48);
@@ -4457,7 +4460,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             ed.undo();  // the Pad load goes back to the Arp, as in 9.3 for files
             ed.refreshNow();
             CHECK (session.document().name == list[3].doc.name);
-            ed.applyPresetChoice (items[0].second);
+            ed.applyPresetChoice (1);
             ed.refreshNow();
         }
 
@@ -4545,6 +4548,8 @@ void runSuite (const juce::File& root, const std::string& themeId)
             };
             CHECK (proc.execute (heavy (5, 14)).ok);
             ed.refreshNow();
+            // (after the "changes discarded" message of the preset switch above has had its time)
+            pumpUntil ([&] { return ed.statusText().contains ("SQN-P033"); }, 8000);
             CHECK (! session.status().ok() && ed.statusText().contains ("SQN-P033"));  // 6.4: refused, the old sound stays
             CHECK (ed.statusHelpFile().empty() || SqnEditor::hasHelpPage (ed.statusHelpFile()));
             shot (ed, "too-expensive");
@@ -5499,10 +5504,10 @@ void appTests()
         keys.setComputerKeys (true);
         // the switch "Computertastatur": off, the keys do not play; on again
         keys.computerToggle().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return ! keys.computerKeys(); }, 3000);
         CHECK (! keys.computerKeys() && ! keys.computerToggle().getToggleState() && ! keys.keyDown ('a') && ! keys.state().isNoteOn (1, 60));
         keys.computerToggle().triggerClick();
-        pump (80);
+        pumpUntil ([&] { return keys.computerKeys(); }, 3000);
         CHECK (keys.computerKeys() && keys.computerToggle().getToggleState() && keys.keyDown ('a'));
         keys.keyUp ('a');
         runBlocks (proc, 800);

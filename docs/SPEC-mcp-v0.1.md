@@ -78,6 +78,7 @@ Die MCP-Autorisierung (OAuth 2.1) ist **optional**. HTTP-Server *sollen* sie nut
 - Datei im Nutzerordner, nur für Dich lesbar. Nie in Logs, Adressen, Patches, Projekten oder im Repository.
 - Vergleich in konstanter Zeit. **Warum:** Die Antwortzeit verrät sonst, wie viele Zeichen stimmen.
 - Knopf „Token erneuern“: Das alte gilt sofort nicht mehr, in allen Prozessen.
+- War die Token-Datei für andere les- oder schreibbar, erzeugt SQN ein neues Token. Den Ordner `mcp` schließt SQN bei jedem Start ab. **Warum:** Wer die Datei lesen oder ändern konnte, kennt den alten Wert vielleicht schon.
 
 ### 3.2 Prüfungen vor jeder Verarbeitung (in dieser Reihenfolge)
 

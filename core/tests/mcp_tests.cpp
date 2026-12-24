@@ -247,8 +247,6 @@ void testToken(const fs::path& dir) {
 #if !defined(_WIN32)
     struct stat st {};
     CHECK(::stat(tokenFile(dir).c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
-    ::chmod(tokenFile(dir).c_str(), 0644);
-    CHECK(readToken(dir) == t && ::stat(tokenFile(dir).c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
 #endif
     CHECK(renewToken(dir) && readToken(dir).size() == 64 && readToken(dir) != t);
     std::ofstream(tokenFile(dir), std::ios::binary | std::ios::trunc) << "short";
@@ -675,6 +673,30 @@ void testManyKeys() {
     (void)parseKeys(10, true);
 }
 
+#if !defined(_WIN32)
+// L3 of the security review: a token that others could read or write is not secured by closing the file.
+void testOpenToken(const fs::path& dir) {
+    const auto mode = [](const fs::path& p) {
+        struct stat st {};
+        return ::stat(p.c_str(), &st) == 0 ? static_cast<int>(st.st_mode & 0777) : -1;
+    };
+    const std::string planted(64, 'a');
+    fs::create_directories(dir / "mcp");
+    std::ofstream(tokenFile(dir)) << planted << "\n";
+    ::chmod(tokenFile(dir).c_str(), 0666);
+    ::chmod((dir / "mcp").c_str(), 0755);
+    CHECK(!ensureToken(dir).empty() && readToken(dir) != planted);
+    CHECK(mode(tokenFile(dir)) == 0600 && mode(dir / "mcp") == 0700);
+    // The directory is closed at every start, also when the token is fine.
+    const std::string good = readToken(dir);
+    ::chmod((dir / "mcp").c_str(), 0755);
+    CHECK(ensureToken(dir) == good && mode(dir / "mcp") == 0700);
+    // Opened while the server runs: the next request already meets a new one.
+    ::chmod(tokenFile(dir).c_str(), 0644);
+    CHECK(!readToken(dir).empty() && readToken(dir) != good && mode(tokenFile(dir)) == 0600);
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -699,6 +721,9 @@ int main(int argc, char** argv) {
         testPorts(dir / "ports");
         testSources();
     testManyKeys();
+#if !defined(_WIN32)
+        testOpenToken(dir / "open-token");
+#endif
     }
     std::printf("mcp tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

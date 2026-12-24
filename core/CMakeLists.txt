@@ -90,6 +90,24 @@ foreach(_id IN LISTS SQN_TEMPLATES)
 endforeach()
 file(GENERATE OUTPUT ${SQN_TEMPLATES_INC} CONTENT "${_sqn_tpl_inc}")
 
+# Whole sounds of the library that are not start templates (PLAN-phase3 package 5), embedded for the library only.
+# presets/templates/draft is never embedded.
+set(SQN_LIBRARY_SOUNDS fm-bell fm-bass marimba membrane-tom cheby-lead hihat-808 log-riser shepard-riser golden-melody
+    euclid-perc doppler pump-pad)
+set(SQN_LIBRARY_SOUNDS_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/library_sounds.inc)
+set(_sqn_snd_inc "")
+foreach(_id IN LISTS SQN_LIBRARY_SOUNDS)
+    file(READ ${SQN_TEMPLATES_DIR}/${_id}.sqnpatch _bytes)
+    string(APPEND _sqn_snd_inc "{\"${_id}\", R\"SQNPATCH(${_bytes})SQNPATCH\"},\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SQN_TEMPLATES_DIR}/${_id}.sqnpatch)
+endforeach()
+file(GENERATE OUTPUT ${SQN_LIBRARY_SOUNDS_INC} CONTENT "${_sqn_snd_inc}")
+
+# Whole sounds of the library: templates and library sounds with their companion file (SPEC-presetverwaltung section 2).
+file(READ ${SQN_TEMPLATES_DIR}/sounds.json _bytes)
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/sounds_json.inc CONTENT "R\"SQNSOUNDS(${_bytes})SQNSOUNDS\"")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SQN_TEMPLATES_DIR}/sounds.json)
+
 # Built-in themes (themes/*.json) are embedded as text too: the files are the single source (id = file name). Order = menu order.
 set(SQN_BUILTIN_THEMES neon-cyber industrial oszilloskop)
 set(SQN_THEMES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../themes)
@@ -140,6 +158,8 @@ add_library(sqn_core STATIC
     src/curves.cpp
     src/graph.cpp
     src/blocks.cpp
+    src/sounds.cpp
+    src/preview.cpp
 )
 add_library(sqn::core ALIAS sqn_core)
 target_include_directories(sqn_core PUBLIC include)

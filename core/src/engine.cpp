@@ -546,7 +546,7 @@ void PatchExchange::collectGarbage() {
 
 // ---------------------------------------------------------------- synth
 
-Synth::Synth() {
+Synth::Synth(int voicePool) : poolSize_(std::clamp(voicePool, 1, kVoicePool)) {
     for (auto& k : knobSet_) k.store(std::nanf(""), std::memory_order_relaxed);  // NaN = never set: the patch value counts
     for (auto& m : macroSet_) m.store(0.0f, std::memory_order_relaxed);
     for (int i = 0; i < kFxCount; ++i) {
@@ -585,7 +585,7 @@ void Synth::prepare(double sampleRate) {
     beatOrigin_ = 0.0;
     beatCount_ = 0;
     beatStep_ = bpm_ / 60.0 / sampleRate_;
-    voices_.assign(kVoicePool, Voice{});
+    voices_.assign(static_cast<size_t>(poolSize_), Voice{});
     inputBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     ctrlBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
     slotOut_.assign(static_cast<size_t>(kNumSlots) * kMaxBlock, 0.0f);

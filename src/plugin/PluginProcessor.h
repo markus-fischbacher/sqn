@@ -3,11 +3,14 @@
 
 #include <array>
 #include <atomic>
+#include <memory>
 #include <vector>
 
 #include "AppSupport.h"
+#include "BlockFolder.h"
 #include "sqn/engine.h"
 #include "sqn/host_params.h"
+#include "sqn/preview.h"
 #include "sqn/session.h"
 #if defined(SQN_DEV_TOOLS)
 #include <memory>
@@ -119,7 +122,20 @@ public:
 
     // Panic (any thread, lock-free): all voices fade out in 2 ms, the sustain pedal goes up and the effect tails fade out (about 30 ms)
     // and are cleared. The audio thread takes it over at the start of its next block.
-    void panic() { synth_.requestPanic(); }
+    void panic() { synth_.requestPanic(); preview_.stop(); }
+
+    // ---- "Listen" in the library (sqn/preview.h): a second engine of its own, mixed on top of the output. Message thread.
+    // Plays one note of `d`; the patch, the undo history, the host parameters and sounding notes stay as they are. It follows the
+    // master down and the host's tempo, is not recorded, and an offline render never contains it. False: `d` does not compile.
+    bool startPreview (sqn::Document d, int note, double holdSeconds);
+    void stopPreview() { preview_.stop(); }
+    bool previewPlaying() const { return preview_.playing(); }
+    bool previewAllocated() const { return preview_.allocated(); }  // tests: the second engine only exists after a first use
+
+    // ---- The blocks: built-in ones and the user's folder (BlockFolder.h). Message thread. The session takes the copies of typed
+    // block calls from the same library. A reference from blockLibrary() is valid until the next reloadBlocks().
+    const sqn::BlockLibrary& blockLibrary() const { return blocks_ != nullptr ? *blocks_ : sqn::BlockLibrary::builtin(); }
+    void reloadBlocks (bool createFolder);
 
     // Output level for the meter. The audio thread only does relaxed atomic stores; the UI timer takes and resets them.
     // takePeak(): largest absolute sample since the last call (linear). takeClip(): a sample reached 0 dBFS since the last call.
@@ -163,7 +179,10 @@ private:
 
     sqn::PatchExchange exchange_;
     sqn::Synth synth_;
+    std::shared_ptr<const sqn::BlockLibrary> blocks_;  // before the session, which points at it
     sqn::Session session_ { &exchange_ };
+    sqn::PreviewPlayer preview_;
+    std::atomic<double> hostBpm_ { 120.0 };  // the last tempo of the host (audio thread writes), for the preview
     std::vector<SqnParam*> params_;  // owned by the AudioProcessor (addParameter), in DAW order
     std::vector<SqnParam*> openGestures_;
     int editDepth_ = 0;

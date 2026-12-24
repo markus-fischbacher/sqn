@@ -278,7 +278,7 @@ void FormulaAssist::update (FormulaEditor& f)
     bool showPopup = false;
     if (! dismissed && f.getHighlightedRegion().getLength() == 0)
     {
-        list = sqn::completions (text, caretByte, info.role, info.index, lang());
+        list = sqn::completions (text, caretByte, info.role, info.index, lang(), blockLibrary());
         showPopup = ! list.items.empty();
     }
     if (showPopup)
@@ -295,7 +295,7 @@ void FormulaAssist::update (FormulaEditor& f)
     else
         popup.setVisible (false);
 
-    const auto h = showPopup ? std::nullopt : sqn::argumentHint (text, caretByte);
+    const auto h = showPopup ? std::nullopt : sqn::argumentHint (text, caretByte, blockLibrary());
     if (h)
     {
         hintBar.setHint (*h);
@@ -316,7 +316,7 @@ bool FormulaAssist::handleKey (FormulaEditor& f, const juce::KeyPress& k)
     const auto full = f.getText();
     if (k == juce::KeyPress (juce::KeyPress::F1Key))
     {
-        const auto page = sqn::helpPageAtCaret (full.toStdString(), byteOfChar (full, f.getCaretPosition()));
+        const auto page = sqn::helpPageAtCaret (full.toStdString(), byteOfChar (full, f.getCaretPosition()), blockLibrary());
         return openHelpFor (f, page);
     }
     if (! popup.isVisible() || popup.count() == 0)

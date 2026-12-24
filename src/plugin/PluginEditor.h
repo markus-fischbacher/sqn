@@ -5,6 +5,7 @@
 #include "CanvasView.h"
 #include "FormulaAssist.h"
 #include "HelpPanel.h"
+#include "LibraryPanel.h"
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
 #include "SidePanels.h"
@@ -68,6 +69,7 @@ public:
 
 inline constexpr int kReferenceFirstId = 2;  // menu id of the first reference entry (1 = overview)
 inline constexpr int kSignalFlowId = 900;    // menu id of the signal flow guide (above every reference entry)
+inline constexpr int kBlockFirstId = 1000;   // the blocks of the library
 
 // The tab bar: tells the editor when the tab changed (the canvas tab takes the whole width, the others share the right side).
 class ViewTabs : public juce::TabbedComponent
@@ -148,6 +150,12 @@ public:
     ui::MorphPanel& morphPanel() { return morph; }
     ui::EffectsPanel& effectsPanel() { return effects; }
     ui::MacroLearn& macroLearn() { return learn; }
+    // The library (blocks and whole sounds): over the slot column, expert view only. Cmd/Ctrl+B, the button beside "add slot",
+    // the preset menu. Opening reads the Blocks folder again.
+    void openLibrary();
+    void closeLibrary();
+    ui::LibraryPanel* libraryPanel() { return library.get(); }
+    static constexpr int kLibraryMenuId = 103;  // in the preset menu
     // The start choice: an overlay inside the editor while a new instance has not chosen yet. Tests drive it through these.
     ui::TemplatePicker* templatePicker() { return picker.get(); }
     void closeTemplatePicker();
@@ -234,8 +242,8 @@ private:
     void learnChanged();
     void openTemplatePicker();
     void applyStartChoice (const sqn::Document&);
-    void showHelp (const sqn::Diagnostic&);
     bool openHelpPage (const std::string& file);
+    void showHelp (const sqn::Diagnostic&);
     void referenceMenu();
     void presetMenu();
     void loadFile();
@@ -282,6 +290,8 @@ private:
 
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<ui::HelpPanel> helpOverlay;
+    std::unique_ptr<ui::LibraryPanel> library;
+    juce::Rectangle<int> libraryArea;  // the slot column (left), where the library goes
     std::unique_ptr<ui::AppBar> appBarPtr;
     std::unique_ptr<ui::AppKeyboard> appKeys;
     std::unique_ptr<ui::AudioSettingsPanel> audioPanel;

@@ -5,8 +5,9 @@
   docs/help/{de,en}/blocks/draft/<id>.md, index.md    the same for the unheard candidates in blocks/draft/
   docs/help/{de,en}/sounds/...                        one page per whole sound in presets/templates/ (and draft/)
 
-Sources: the block files (name, tooltip, roles, knobs), the patch files (knob ranges) and blocks/help.json (what you
-hear, the idea in plain words, one experiment; for whole sounds also name, tooltip and knob texts).
+Sources: the block files (name, tooltip, roles, knobs), the patch files (knob ranges), presets/templates/sounds.json
+(name and tooltip of a whole sound; candidates: presets/templates/draft/sounds.json) and blocks/help.json (what you
+hear, the idea in plain words, one experiment; for whole sounds also the knob texts).
 
 Usage:  gen_block_help.py           write the pages
         gen_block_help.py --check   fail if a page is missing, stale or stray (used by ctest)
@@ -87,10 +88,15 @@ def generate():
                 files[os.path.join(lang, "blocks", sub, "index.md")] = index(lang, "blocks", entries, draft)
 
             entries = []
+            names = read(os.path.join(ROOT, "presets", "templates", sub, "sounds.json"))["sounds"]
             for i, h in helps["sounds"].items():
                 path = os.path.join(ROOT, "presets", "templates", sub, i + ".sqnpatch")
                 if not os.path.exists(path):
                     continue
+                named = next((e for e in names if e["id"] == i), None)
+                if named is None:
+                    fail("sounds.json has no entry for " + i)
+                h = dict(h, name=named["name"], tooltip=named["tooltip"])
                 used["sounds"].add(i)
                 values = [v for _, v in sorted(read(path)["knobs"].items(), key=lambda kv: int(kv[0][1:]))]
                 if len(values) != len(h["knobs"][lang]):

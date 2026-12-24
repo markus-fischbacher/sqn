@@ -71,6 +71,8 @@ static void testLinks() {
     CHECK(resolveLink("reference/clamp.md", "min.md") == "reference/min.md");
     CHECK(resolveLink("reference/clamp.md", "index.md") == "reference/index.md");
     CHECK(resolveLink("SQN-P014.md", "index.md") == "errors/index.md");
+    CHECK(resolveLink("blocks/index.md", "pump.md") == "blocks/pump.md");
+    CHECK(resolveLink("sounds/fm-bell.md", "index.md") == "sounds/index.md");
     CHECK(resolveLink("errors/index.md", "SQN-P014.md") == "SQN-P014.md");
     CHECK(resolveLink("SQN-P014.md", "../reference/clamp.md").empty() == false);
     CHECK(resolveLink("SQN-P014.md", "https://x.org").empty());

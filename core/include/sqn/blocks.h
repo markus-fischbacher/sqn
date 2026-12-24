@@ -81,6 +81,12 @@ std::string blockInsertText(const BlockDef& b, Role role, const std::vector<int>
 // The small patch of `preview` with the knobs at their defaults (k1, k2, ...): what "listen" and the reference render play.
 Document blockPreview(const BlockDef& b);
 
+// "heartbeat(rate, width)": the call with the argument names.
+std::string blockSignature(const BlockDef& b);
+// "heartbeat(1.25, 0.035)": the call with the default values (a signal argument with its signal). What completion inserts:
+// it compiles as it stands, and the numbers get knobs like any typed constant.
+std::string blockDefaultCall(const BlockDef& b);
+
 struct BlockSource {
     std::string file;   // file name inside the Blocks folder
     std::string bytes;  // empty if unreadable or too large
@@ -115,11 +121,19 @@ public:
 
     std::vector<BlockSummary> list(const BlockFilter& filter = {}) const;  // built-in first, then user files
     const BlockDef* get(std::string_view id) const;                       // nullptr if unknown
+    const std::vector<BlockDef>& blocks() const { return blocks_; }       // in list() order
     // SPEC section 6. `knobNames`: the language of the knob names. `updateVersions`: the answer "yes" to "switch every call
     // in the patch to this version" (without it that case is SQN-C029).
     BlockInsert makeInsertCommand(const Document& document, SlotId slot, std::string_view id, Lang knobNames,
                                   bool updateVersions = false) const;
     const std::vector<Diagnostic>& diagnostics() const { return diagnostics_; }
+
+    // The definition of a block that the slot calls whose version here is newer than the copy in the patch (SPEC section 7),
+    // or nullptr. The first such call of the formula.
+    const BlockDef* newerVersion(const Document& document, SlotId slot) const;
+    // "Aktualisieren": replaces the copy of `id` with the library's definition, for every call in the patch. One command;
+    // formulas and knobs stay. Nothing to execute (errors) if a slot would get an error it did not have.
+    BlockInsert makeUpdateCommand(const Document& document, std::string_view id) const;
 
 private:
     std::vector<BlockDef> blocks_;

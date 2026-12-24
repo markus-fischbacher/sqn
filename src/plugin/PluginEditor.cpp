@@ -143,6 +143,9 @@ SqnEditor::SqnEditor (SqnProcessor& p)
       canvas (p, [this] (const sqn::CommandResult& r) { showMessage (r); })
 {
     learn.onChange = [this] { learnChanged(); };
+    proc.reloadBlocks (false);  // the user's blocks: update hints and typed calls know them before the library is opened
+    slots.onLibrary = [this] { openLibrary(); };
+    assist.blocks = [this] { return &proc.blockLibrary(); };
     setLookAndFeel (look);
     setWantsKeyboardFocus (true);
     ui::reloadLangFromSettings();
@@ -282,6 +285,8 @@ SqnEditor::~SqnEditor()
         saveWindowSize();
     cancelPendingUpdate();
     slots.flush();  // a formula typed a moment ago must not get lost when the window closes
+    proc.stopPreview();
+    library.reset();
     learn.onChange = nullptr;
     proc.session().removeListener (this);
     picker.reset();
@@ -386,6 +391,8 @@ void SqnEditor::resized()
     r.removeFromBottom (30);
     layoutFooter();
     layoutApp (r);
+    // The library takes the place of the slot list; over the wide canvas it takes the same column.
+    libraryArea = r.withTrimmedRight (juce::jlimit (360, 440, getWidth() * 38 / 100)).reduced (4);
 
     const bool simpleShown = simple != nullptr;
     simplePort.setVisible (simpleShown);
@@ -412,6 +419,8 @@ void SqnEditor::resized()
         tabs.setBounds (right.reduced (4));
         slotView.setBounds (r.reduced (4));
     }
+    if (library != nullptr)
+        library->setBounds (libraryArea);
     ui::CurveView::parentVisibilityChanged();  // the slot list or the tabs may just have been shown or hidden
     canvas.visibilityChanged();
     layoutSlots();
@@ -489,6 +498,8 @@ void SqnEditor::handleAsyncUpdate()
     effects.refresh();
     functions.refresh();
     canvas.refresh();
+    if (library != nullptr)
+        library->refresh();
     refreshStatus();
 }
 
@@ -604,7 +615,7 @@ void SqnEditor::showMessage (const sqn::CommandResult& r)
 void SqnEditor::showStatusMessage (const juce::String& text, const sqn::Diagnostic* d)
 {
     transientInfo = d == nullptr;
-    transientIsError = d != nullptr;
+    transientIsError = d != nullptr && d->id != sqn::ErrorId::BlockRaisesRate;  // a warning (SQN-P044) stays yellow
     transientHasDiag = d != nullptr;
     if (d != nullptr)
         transientDiag = *d;
@@ -680,6 +691,7 @@ void SqnEditor::applyView()
     {
         learn.set (-1);  // the learn mode needs the knobs of the expert view
         assist.hide();
+        closeLibrary();  // formulas and blocks belong to the expert view
         simple = std::make_unique<ui::SimpleView> (proc, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn);
         simplePort.setViewedComponent (simple.get(), false);
         // The overlays stay above it.
@@ -880,6 +892,8 @@ void SqnEditor::languageChanged()
     effects.retext();
     functions.retext();
     canvas.retext();
+    if (library != nullptr)
+        library->retext();
     if (simple != nullptr)
         simple->retext();
     if (picker != nullptr)
@@ -1103,6 +1117,14 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
         if (k.getModifiers().isShiftDown()) redo(); else undo();
         return true;
     }
+    if ((c == 'B' || c == 'b') && currentView == View::Expert)
+    {
+        if (library != nullptr)
+            closeLibrary();
+        else
+            openLibrary();
+        return true;
+    }
     if (c == 'Y' || c == 'y')
     {
         redo();
@@ -1124,6 +1146,8 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
         closeTemplatePicker();
         return true;
     }
+    if (library != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
+        return library->keyPressed (k);
     if (learn.active() && k == juce::KeyPress::escapeKey)
     {
         learn.set (-1);
@@ -1251,22 +1275,58 @@ void SqnEditor::showHelp (const sqn::Diagnostic& d)
 }
 
 // Opens an embedded help page (in the UI language) in the overlay panel inside the editor; `file` is "SQN-P014.md" or "reference/clamp.md".
+namespace
+{
+const sqn::BlockDef* blockOfPage (const sqn::BlockLibrary& lib, const std::string& file)
+{
+    if (file.rfind ("block/", 0) != 0 || file.size() <= 9 || file.compare (file.size() - 3, 3, ".md") != 0)
+        return nullptr;
+    return lib.get (file.substr (6, file.size() - 9));
+}
+}
+
+namespace
+{
+// The embedded page `file` in the UI language, or null.
+const char* helpText (const std::string& file)
+{
+    const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
+    for (int i = 0; i < sqn_help::kPageCount; ++i)
+        if (file == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
+            return sqn_help::kPages[i].text;
+    return nullptr;
+}
+}
+
 bool SqnEditor::openHelpPage (const std::string& file)
 {
-    if (! hasHelpPage (file))
+    if (! hasHelpPage (file) && blockOfPage (proc.blockLibrary(), file) == nullptr)
         return false;
     if (helpOverlay == nullptr)
     {
         helpOverlay = std::make_unique<ui::HelpPanel> (
-            [] (const std::string& f, std::string& md)
+            [this] (const std::string& f, std::string& md)
             {
-                const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
-                for (int i = 0; i < sqn_help::kPageCount; ++i)
-                    if (f == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
+                // A block is "block/<id>.md" (F1, reference menu, library) or, from the block index, "blocks/<id>.md". A built-in
+                // one shows its written page with the formula below, the person's own a page made from the file.
+                const auto slash = f.find ('/');
+                const auto folder = f.substr (0, slash);
+                if ((folder == "block" || folder == "blocks") && f != "blocks/index.md" && slash != std::string::npos)
+                    if (const auto* b = blockOfPage (proc.blockLibrary(), "block/" + f.substr (slash + 1)))
                     {
-                        md = sqn_help::kPages[i].text;
+                        const auto* shipped = sqn::BlockLibrary::builtin().get (b->id);
+                        const auto* page = shipped != nullptr && shipped->version == b->version && shipped->formula == b->formula
+                                               ? helpText ("blocks/" + b->id + ".md")
+                                               : nullptr;
+                        md = page != nullptr ? std::string (page) + "\n" + ui::blockFormulaMarkdown (*b).toStdString()
+                                             : ui::blockHelpMarkdown (*b, ui::lang()).toStdString();
                         return true;
                     }
+                if (const auto* page = helpText (f))
+                {
+                    md = page;
+                    return true;
+                }
                 return false;
             },
             [safe = juce::Component::SafePointer<SqnEditor> (this)]
@@ -1278,6 +1338,64 @@ bool SqnEditor::openHelpPage (const std::string& file)
     }
     helpOverlay->toFront (true);
     return helpOverlay->open (file);
+}
+
+void SqnEditor::openLibrary()
+{
+    if (currentView != View::Expert || picker != nullptr)
+        return;
+    slots.flush();
+    // The slot a block goes into: the one whose formula was used last, else the first.
+    sqn::SlotId target = 0;
+    for (int i = 0; i < slots.rowCount(); ++i)
+        if (&slots.row (i)->formulaField() == assist.lastField())
+            target = slots.row (i)->id();
+    assist.hide();
+    proc.reloadBlocks (true);  // read again each time (SPEC-bausteine section 5); the first time makes the folder
+    if (library == nullptr)
+    {
+        ui::LibraryPanel::Actions a;
+        const auto safe = juce::Component::SafePointer<SqnEditor> (this);
+        a.close = [safe]
+        {
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeLibrary(); });  // not from inside its own button
+        };
+        a.flush = [this] { slots.flush(); };
+        a.message = [this] (const juce::String& t) { showMessage (t); };
+        a.statusMessage = [this] (const juce::String& t, const sqn::Diagnostic* d) { showStatusMessage (t, d); };
+        a.showHelp = [this] (const sqn::Diagnostic& d) { showHelp (d); };
+        a.openPage = [this] (const std::string& file) { return openHelpPage (file); };
+        a.done = [this, safe] (sqn::SlotId slot, const juce::String& text)
+        {
+            refreshNow();
+            const int i = proc.session().document().slotIndex (slot);
+            if (auto* row = slots.row (i))
+                slotView.setViewPosition (0, row->getY());
+            showStatusMessage (text, nullptr);
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeLibrary(); });  // the panel is calling
+        };
+        library = std::make_unique<ui::LibraryPanel> (proc, std::move (a));
+        addAndMakeVisible (*library);
+        library->setBounds (libraryArea);
+        if (helpOverlay != nullptr)
+            helpOverlay->toFront (false);
+    }
+    else
+        library->retext();
+    if (target != 0)
+        library->setTarget (target);
+    else
+        library->refresh();
+    refreshNow();  // a newer version of a used block shows in its slot
+    library->grabKeyboardFocus();
+}
+
+void SqnEditor::closeLibrary()
+{
+    if (library == nullptr)
+        return;
+    library.reset();  // stops the preview
+    grabKeyboardFocus();
 }
 
 void SqnEditor::closeHelp()
@@ -1305,6 +1423,11 @@ juce::PopupMenu SqnEditor::buildReferenceMenu()
                                                                    : ui::tr (ui::Text::reference_constants);
         m.addSubMenu (name, sub);
     }
+    juce::PopupMenu blocks;
+    int id = kBlockFirstId;
+    for (const auto& b : proc.blockLibrary().blocks())
+        blocks.addItem (id++, juce::String::fromUTF8 (b.name.in (ui::lang()).c_str()));
+    m.addSubMenu (ui::tr (ui::Text::reference_blocks), blocks);
     return m;
 }
 
@@ -1314,16 +1437,20 @@ std::string SqnEditor::referenceChoiceFile (int r) const
         return "reference/index.md";
     if (r == kSignalFlowId)  // the guide has one file per language (the English name is the English title)
         return ui::lang() == sqn::Lang::De ? "guide/signalfluss.md" : "guide/signal-flow.md";
+    if (r >= kBlockFirstId)
+    {
+        const auto i = static_cast<size_t> (r - kBlockFirstId);
+        const auto& blocks = proc.blockLibrary().blocks();
+        return i < blocks.size() ? "block/" + blocks[i].id + ".md" : std::string();
+    }
     return std::string ("reference/") + sqn::kReferenceCatalog[r - kReferenceFirstId].name + ".md";
 }
 
 bool SqnEditor::hasHelpPage (const std::string& file)
 {
-    const char* langCode = ui::lang() == sqn::Lang::De ? "de" : "en";
-    for (int i = 0; i < sqn_help::kPageCount; ++i)
-        if (file == sqn_help::kPages[i].file && std::string (langCode) == sqn_help::kPages[i].lang)
-            return true;
-    return false;
+    if (file.rfind ("block/", 0) == 0)  // the built-in ones; openHelpPage also knows the person's
+        return blockOfPage (sqn::BlockLibrary::builtin(), file) != nullptr;
+    return helpText (file) != nullptr;
 }
 
 void SqnEditor::referenceMenu()
@@ -1343,6 +1470,8 @@ juce::PopupMenu SqnEditor::buildPresetMenu()
         m.addItem (id++, juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? p.nameDe.c_str() : p.nameEn.c_str()));
     m.addSeparator();
     m.addItem (102, ui::tr (ui::Text::preset_templates));
+    if (currentView == View::Expert)
+        m.addItem (kLibraryMenuId, ui::tr (ui::Text::lib_menu));
     m.addItem (100, ui::tr (ui::Text::preset_load_file));
     m.addItem (101, ui::tr (ui::Text::preset_save_file));
     return m;
@@ -1356,6 +1485,8 @@ void SqnEditor::applyPresetChoice (int result)
         saveFile();
     else if (result == 102)
         openTemplatePicker();  // the start picker, on request; a choice is one undoable step as at the start
+    else if (result == kLibraryMenuId)
+        openLibrary();
     else
     {
         const auto& list = sqn::builtinPresets();

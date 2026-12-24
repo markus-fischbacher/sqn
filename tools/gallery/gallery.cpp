@@ -61,6 +61,9 @@ enum class Scene
     Completion,                           // two letters typed into a formula: the completion list
     App,                                  // the standalone app's editor: app bar and on-screen keyboard
     CanvasSelected,                       // the Pad preset's canvas with one slot node selected
+    Library,                              // the library over the slot column (a patch with an Amp slot chosen)
+    LibraryUpdate,                        // a slot whose block has a newer version in the person's folder
+    LibraryQuestion,                      // "switch every call to the new version?"
     // The simple view (all scenes above show the expert view).
     Simple,                               // the Pad preset with its three macros
     SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
@@ -112,6 +115,9 @@ const char* sceneName (Scene s)
         case Scene::Completion: return "vervollstaendigung";
         case Scene::App: return "app";
         case Scene::CanvasSelected: return "canvas-auswahl";
+        case Scene::Library: return "bibliothek";
+        case Scene::LibraryUpdate: return "bibliothek-neue-version";
+        case Scene::LibraryQuestion: return "bibliothek-frage";
     }
     return "?";
 }
@@ -328,6 +334,35 @@ void makeRich (sqn::Session& s)
     GCHECK (ok && s.status().ok());
 }
 
+// The library pictures: an Amp, a Gate and an Osc slot; for the newer version a block of the person's folder that fits Amp and
+// Gate, used in the Gate slot as version 1 while the folder now holds version 2.
+sqn::Document libraryDoc()
+{
+    sqn::Document d;
+    d.name = "Test";
+    for (const auto& [role, formula] : { std::pair<sqn::Role, const char*> { sqn::Role::Amp, "gate" }, { sqn::Role::Gate, "1" }, { sqn::Role::Osc, "sin(tau * ph)" } })
+    {
+        sqn::SlotDoc slot;
+        slot.id = d.nextSlotId++;
+        slot.role = role;
+        slot.formula = formula;
+        d.slots.push_back (slot);
+    }
+    return d;
+}
+
+juce::File galleryBlockFile() { return ui::blocksFolder().getChildFile ("puls.sqnblock"); }
+
+void writeGalleryBlock (int version)
+{
+    auto t = juce::String::fromUTF8 (sqn::builtinBlockFile ("heartbeat"));
+    t = t.replace ("\"id\": \"heartbeat\"", "\"id\": \"puls\"").replace ("\"version\": 1", "\"version\": " + juce::String (version));
+    t = t.replace ("\"roles\": [\"amp\"]", "\"roles\": [\"amp\", \"gate\"]").replace ("\"insert\": {", "\"insert\": {\"gate\": \"heartbeat({rate}, {width})\", ");
+    t = t.replace ("Herzschlag", "Mein Puls").replace ("\"Heartbeat\"", "\"My pulse\"").replace ("heartbeat(", "puls(");
+    galleryBlockFile().getParentDirectory().createDirectory();
+    galleryBlockFile().replaceWithText (t);
+}
+
 // ---- rendering one picture
 struct Rendered
 {
@@ -517,6 +552,48 @@ Rendered renderSpec (const Spec& s)
             if (ed.appBar() == nullptr || ed.appKeyboard() == nullptr)
                 return r;
             break;
+        case Scene::Library:
+        case Scene::LibraryUpdate:
+        case Scene::LibraryQuestion:
+        {
+            galleryBlockFile().deleteFile();
+            if (s.scene != Scene::Library)
+                writeGalleryBlock (1);
+            loadDoc (libraryDoc());
+            ed.showTab (0);
+            ed.openLibrary();
+            auto* lib = ed.libraryPanel();
+            if (lib == nullptr)
+                return r;
+            if (s.scene == Scene::Library)
+                break;
+            lib->setTarget (session.document().slots[1].id);
+            auto* insert = lib->useButton (lib->findRow ("puls"));
+            if (insert == nullptr || ! insert->onClick)
+                return r;
+            insert->onClick();
+            pump (30);  // the library closes itself
+            ed.closeLibrary();
+            writeGalleryBlock (2);
+            ed.openLibrary();
+            lib = ed.libraryPanel();
+            if (lib == nullptr)
+                return r;
+            if (s.scene == Scene::LibraryQuestion)
+            {
+                lib->setTarget (session.document().slots[0].id);
+                insert = lib->useButton (lib->findRow ("puls"));
+                if (insert == nullptr || ! insert->onClick)
+                    return r;
+                insert->onClick();
+                if (! lib->confirmShown())
+                    return r;
+                break;
+            }
+            ed.closeLibrary();
+            ed.slotViewport().setViewPosition (0, ed.slotList().row (1)->getY());
+            break;
+        }
         case Scene::Help:
             ed.showTab (0);
             ed.showHelpPage ("reference/clamp.md");
@@ -770,6 +847,13 @@ void runMatrix()
     runGroup ("overlays", "Startauswahl, Hilfe und Fehlermeldung", "Die Auswahl beim ersten Öffnen, eine Hilfeseite im Fenster, ein Tippfehler in einer Formel (Meldung mit ID und Hilfeknopf).", {},
               { mk (Scene::Picker, "neon-cyber", 2, 960, 600), mk (Scene::Picker, "industrial", 2, 960, 600, 100, 1, true), mk (Scene::Picker, "neon-cyber", 2, 800, 500, 100, 1, true),
                 mk (Scene::Help, "neon-cyber", 2, 960, 600), mk (Scene::Error, "neon-cyber", 2, 960, 600) });
+
+    // 8b. the library (Phase 3, package 4)
+    SQN_COVERS_END ();
+    runGroup ("library", "Bibliothek: Bausteine und ganze Klänge", "Die Liste über der Slot-Spalte: Kategorien, „Anhören“, „Einsetzen“ und „Laden“, ausgegraut mit Grund. Dazu der Hinweis auf eine neue Version im Slot und die Frage beim Einsetzen. Aussehen zur Abnahme.", {},
+              { mk (Scene::Library, "neon-cyber", 2, 960, 600), mk (Scene::Library, "neon-cyber", 2, 800, 500), mk (Scene::Library, "industrial", 2, 960, 600, 100, 1, true),
+                mk (Scene::Library, "oszilloskop", 2, 960, 600, 100, 1, true), mk (Scene::LibraryUpdate, "neon-cyber", 2, 960, 600), mk (Scene::LibraryQuestion, "neon-cyber", 2, 960, 600, 100, 1, true) });
+    galleryBlockFile().deleteFile();
 
     // 10. the simple view
     SQN_COVERS_END ();

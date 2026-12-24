@@ -3,8 +3,6 @@
 
 Springt in festem Tempo auf neue Zufallswerte, etwa für Filter oder Tonhöhe.
 
-*Kandidat, noch nicht gehört.*
-
 Passt in: Filter, Pitch
 
 ## Was Du hörst

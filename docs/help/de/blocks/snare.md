@@ -3,8 +3,6 @@
 
 Eine Snare aus kurzem Trommelton und Rascheln, gespielt auf einer Note.
 
-*Kandidat, noch nicht gehört.*
-
 Passt in: Osc
 
 ## Was Du hörst

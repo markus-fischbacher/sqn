@@ -3,8 +3,6 @@
 
 Eine weiche Hi-Hat aus gefiltertem Rauschen.
 
-*Kandidat, noch nicht gehört.*
-
 ## Was Du hörst
 
 Eine kurze, zischende Hi-Hat ohne Tonhöhe.

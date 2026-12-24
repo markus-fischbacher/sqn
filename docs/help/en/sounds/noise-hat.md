@@ -3,8 +3,6 @@
 
 A soft hi-hat made of filtered noise.
 
-*Candidate, not heard yet.*
-
 ## What you hear
 
 A short, hissing hi-hat without pitch.

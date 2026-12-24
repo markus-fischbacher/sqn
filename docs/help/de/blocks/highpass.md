@@ -3,8 +3,6 @@
 
 Nimmt die tiefen Anteile weg, sodass nur das Helle übrig bleibt.
 
-*Kandidat, noch nicht gehört.*
-
 Passt in: Shaper
 
 ## Was Du hörst

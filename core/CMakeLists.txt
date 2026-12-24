@@ -93,8 +93,8 @@ file(GENERATE OUTPUT ${SQN_TEMPLATES_INC} CONTENT "${_sqn_tpl_inc}")
 
 # Whole sounds of the library that are not start templates (PLAN-phase3 package 5), embedded for the library only.
 # presets/templates/draft is never embedded.
-set(SQN_LIBRARY_SOUNDS fm-bell fm-bass marimba membrane-tom cheby-lead hihat-808 log-riser shepard-riser golden-melody
-    euclid-perc doppler pump-pad)
+set(SQN_LIBRARY_SOUNDS fm-bell fm-bass marimba membrane-tom cheby-lead hihat-808 noise-hat log-riser shepard-riser
+    golden-melody euclid-perc doppler pump-pad)
 set(SQN_LIBRARY_SOUNDS_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/library_sounds.inc)
 set(_sqn_snd_inc "")
 foreach(_id IN LISTS SQN_LIBRARY_SOUNDS)
@@ -123,7 +123,8 @@ file(GENERATE OUTPUT ${SQN_THEMES_INC} CONTENT "${_sqn_theme_inc}")
 
 # Built-in blocks (blocks/*.sqnblock, docs/SPEC-bausteine-v0.1.md) are embedded the same way (id = file name). Order = menu order.
 set(SQN_BUILTIN_BLOCKS heartbeat waterdrop softclip
-    fmbell fmbass marimba membrane cheby pump euclid goldenwalk beatrise)
+    fmbell fmbass marimba membrane cheby pump euclid goldenwalk beatrise
+    pitchdrop wavefold noiseburst highpass snare randsteps drift fmbellglide)
 set(SQN_BLOCKS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../blocks)
 set(SQN_BLOCKS_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/builtin_blocks.inc)
 set(_sqn_block_inc "")
@@ -482,14 +483,6 @@ add_test(NAME sqn_science_pack_tests COMMAND sqn_science_pack_tests)
 if(Python3_Interpreter_FOUND)
     add_test(NAME sqn_block_help_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_block_help.py --check)
 endif()
-
-# Listening material for the unheard candidates of the science pack (WAV at -18 LUFS plus index.json; no page, no ctest).
-#   cmake --build build --target hoermappe_science   -> build/hoermappe-science
-add_executable(sqn_pack_listen tools/sqn_pack_listen.cpp)
-target_link_libraries(sqn_pack_listen PRIVATE sqn_core sqn_warnings)
-target_include_directories(sqn_pack_listen PRIVATE tools)
-add_custom_target(hoermappe_science COMMAND sqn_pack_listen --root ${CMAKE_CURRENT_SOURCE_DIR}/.. --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-science
-    DEPENDS sqn_pack_listen COMMENT "Rendering the science-pack candidates into build/hoermappe-science")
 
 # Preset bank (PLAN-phase3 package 10): level, NaN, DC, mono below 150 Hz, clicks, aliasing, macro extremes and reference
 # renders of the candidates in presets/draft (not embedded in the plug-in, not in the DAW program list). --apply levels them.

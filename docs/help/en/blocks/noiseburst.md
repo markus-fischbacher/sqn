@@ -3,8 +3,6 @@
 
 A short hiss, the base for hi-hats, snares and effects.
 
-*Candidate, not heard yet.*
-
 Fits into: Osc
 
 ## What you hear

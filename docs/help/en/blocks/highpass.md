@@ -3,8 +3,6 @@
 
 Takes away the low parts so that only the bright ones remain.
 
-*Candidate, not heard yet.*
-
 Fits into: Shaper
 
 ## What you hear

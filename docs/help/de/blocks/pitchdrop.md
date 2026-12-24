@@ -3,8 +3,6 @@
 
 Der Ton fällt am Anfang schnell herunter, das macht den Schlag einer Kick.
 
-*Kandidat, noch nicht gehört.*
-
 Passt in: Pitch
 
 ## Was Du hörst

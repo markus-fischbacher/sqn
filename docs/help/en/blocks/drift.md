@@ -3,8 +3,6 @@
 
 A soft, unpredictable movement that never exactly repeats.
 
-*Candidate, not heard yet.*
-
 Fits into: Filter, Pitch
 
 ## What you hear

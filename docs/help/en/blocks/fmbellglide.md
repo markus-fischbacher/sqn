@@ -3,8 +3,6 @@
 
 Like the FM bell, but its character stays the same when you bend the pitch.
 
-*Candidate, not heard yet.*
-
 Fits into: Osc
 
 ## What you hear

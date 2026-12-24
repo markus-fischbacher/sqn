@@ -3,8 +3,6 @@
 
 Wie die FM-Glocke, aber ihr Klang bleibt gleich, wenn Du die Tonhöhe biegst.
 
-*Kandidat, noch nicht gehört.*
-
 Passt in: Osc
 
 ## Was Du hörst

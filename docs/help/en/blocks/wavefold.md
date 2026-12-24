@@ -3,8 +3,6 @@
 
 Folds the wave over itself: the sound gets brighter and more metallic.
 
-*Candidate, not heard yet.*
-
 Fits into: Shaper
 
 ## What you hear

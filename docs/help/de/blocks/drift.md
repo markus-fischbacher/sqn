@@ -3,8 +3,6 @@
 
 Eine weiche, unberechenbare Bewegung, die sich nie genau wiederholt.
 
-*Kandidat, noch nicht gehört.*
-
 Passt in: Filter, Pitch
 
 ## Was Du hörst

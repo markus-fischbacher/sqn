@@ -3,8 +3,6 @@
 
 Ein kurzes Zischen, die Grundlage für Hi-Hats, Snares und Effekte.
 
-*Kandidat, noch nicht gehört.*
-
 Passt in: Osc
 
 ## Was Du hörst

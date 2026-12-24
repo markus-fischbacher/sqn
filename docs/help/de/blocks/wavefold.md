@@ -3,8 +3,6 @@
 
 Faltet die Welle mehrfach um: der Klang wird heller und metallischer.
 
-*Kandidat, noch nicht gehört.*
-
 Passt in: Shaper
 
 ## Was Du hörst

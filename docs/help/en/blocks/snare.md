@@ -3,8 +3,6 @@
 
 A snare made of a short drum tone and a rattle, played on a note.
 
-*Candidate, not heard yet.*
-
 Fits into: Osc
 
 ## What you hear

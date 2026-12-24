@@ -3,8 +3,6 @@
 
 The pitch falls quickly at the start, which gives a kick drum its punch.
 
-*Candidate, not heard yet.*
-
 Fits into: Pitch
 
 ## What you hear

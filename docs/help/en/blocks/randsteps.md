@@ -3,8 +3,6 @@
 
 Jumps to new random values at a steady pace, for filter or pitch.
 
-*Candidate, not heard yet.*
-
 Fits into: Filter, Pitch
 
 ## What you hear

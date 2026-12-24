@@ -8051,7 +8051,7 @@ static void libraryTests()
         CHECK (lib != nullptr);
         if (lib == nullptr)
             return;
-        CHECK (countRows (*lib, Kind::Sound) == (int) sqn::embeddedSoundIds().size() && sqn::embeddedSoundIds().size() == 22);
+        CHECK (countRows (*lib, Kind::Sound) == (int) sqn::embeddedSoundIds().size() && sqn::embeddedSoundIds().size() == 23);
         int pages = 0;
         for (int i = 0; i < lib->rowCount(); ++i)
         {
@@ -8069,7 +8069,7 @@ static void libraryTests()
             CHECK (help != nullptr && help->currentFile() == info.help && ed.libraryPanel() == lib);
             ed.closeHelp();
         }
-        CHECK (pages == (int) sqn::BlockLibrary::builtin().blocks().size() + 12);
+        CHECK (pages == (int) sqn::BlockLibrary::builtin().blocks().size() + 13);
         CHECK (ed.showHelpPage ("blocks/index.md") && ed.showHelpPage ("sounds/index.md") && ed.showHelpPage ("blocks/fmbell.md"));
         ed.closeHelp();
         int embedded = 0;
@@ -8082,8 +8082,8 @@ static void libraryTests()
             const auto id = file.substr (7, file.size() - 10);
             CHECK (id == "index" || (file[0] == 'b' ? sqn::BlockLibrary::builtin().get (id) != nullptr : sqn::findSound (id) != nullptr));
         }
-        CHECK (embedded == 2 * ((int) sqn::BlockLibrary::builtin().blocks().size() + 1 + 12 + 1));
-        CHECK (! ed.showHelpPage ("blocks/snare.md") && ! ed.showHelpPage ("block/snare.md") && ! ed.showHelpPage ("sounds/noise-hat.md"));
+        CHECK (embedded == 2 * ((int) sqn::BlockLibrary::builtin().blocks().size() + 1 + 13 + 1));
+        CHECK (! ed.showHelpPage ("blocks/nothing.md") && ! ed.showHelpPage ("block/nothing.md") && ! ed.showHelpPage ("sounds/nothing.md"));
         ed.closeLibrary();
     }
     blocksDir.deleteRecursively();

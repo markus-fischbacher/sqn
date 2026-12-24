@@ -1,0 +1,43 @@
+# The screen
+
+SQN has two views. Both show the same sound: switching changes nothing you hear. The **Expert** or **Simple** button in the header switches. In small windows some buttons show only a symbol instead of the word (the view switch, for example, two arrows); rest the mouse on it and it says what the button does.
+
+## At the top, in both views
+
+- **Name of the sound** with ◀ and ▶: the [preset list](presets.md).
+- **Undo** and **Redo**. Try anything, you can always go back.
+- **Master** (loudness) and level meter. A click on the meter asks [No sound?](no-sound.md)
+- **Panic**: stops all notes, and the echo and reverb too.
+- **Gear**: language, "First steps", "No sound?", About Sine Qua Non.
+
+## Simple
+
+For playing and changing without formulas:
+
+- **Macros M1 to M8**: see [Macros](macros.md). Faded macros do nothing in this sound.
+- **Sound**: filter, unison, voice mode and so on.
+- **Effects**: Chorus, Delay and Reverb, each with a switch and Dry/Wet (how much of the effect you hear).
+- **Dice**: new sounds from rules, see [Dice](dice.md).
+- **XY pad**: only shown when the sound uses it, see [Morph and XY pad](morph-xy.md).
+
+## Expert
+
+On the left are the **slots**, up to 8 places for formulas, each with a curve. On the right are the tabs:
+
+| Tab | What for |
+| --- | --- |
+| Sound | macros and the settings of the sound |
+| Knobs | the knobs `k1` to `k64` that a formula uses |
+| Morph | [Morph and XY pad](morph-xy.md) |
+| Functions | everything you can write in a formula, with a search |
+| Effects | Chorus, Delay, Reverb |
+| Canvas | the same slots as a picture with cables |
+| Dice | [roll new sounds](dice.md) |
+
+Below the slots you find **+ Add slot** and the **Library** with finished [blocks](../blocks/index.md) and [whole sounds](../sounds/index.md). A block replaces the formula of one slot, a whole sound replaces the whole patch. Undo brings either back.
+
+## Only in the app
+
+Below the header the app has tempo, start and stop for the beat, "Record" (writes a WAV file) and "Audio and MIDI …". At the bottom there is a keyboard. In a DAW all of this is the DAW's job.
+
+[First steps](first-steps.md)

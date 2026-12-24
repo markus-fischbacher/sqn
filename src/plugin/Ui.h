@@ -140,10 +140,27 @@ juce::Font labelFont (bool bold = false);  // small labels and units: the theme'
 // A tab of the main tab bar. The six tabs must fit side by side in the right column (340-440 points), so the font is 13 points, 12 in the
 // compact layout, and a tab is as wide as its text plus a little: JUCE's default (text plus the bar's depth) would make the bar squeeze
 // the texts into two lines (found by the package 9 screenshots).
+// A control the keyboard reaches (SPEC-oberflaeche: all of them by Tab, with a visible frame, arrow keys change them; the
+// arrows are JUCE's own). The frame is drawn only while it has the focus.
+class Slider : public juce::Slider
+{
+public:
+    Slider() { setWantsKeyboardFocus (true); }
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        if (! hasKeyboardFocus (false))
+            return;
+        g.setColour (col::accent());
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 3.0f, 1.0f);
+    }
+    void focusGained (FocusChangeType) override { repaint(); }
+    void focusLost (FocusChangeType) override { repaint(); }
+};
+
 class TabButton : public juce::TabBarButton
 {
 public:
-    TabButton (const juce::String& name, juce::TabbedButtonBar& bar) : juce::TabBarButton (name, bar) {}
+    TabButton (const juce::String& name, juce::TabbedButtonBar& bar) : juce::TabBarButton (name, bar) { setWantsKeyboardFocus (true); }  // Return opens it
     bool compact = false;
     float fontSize() const { return compact ? 12.0f : 13.0f; }
     // Each tab is as wide as its text plus room on both sides. Where the column cannot take all of them with the usual room

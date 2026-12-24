@@ -200,6 +200,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     cost.setJustificationType (juce::Justification::centredRight);
 
     tabs.setTabBarDepth (28);
+    tabs.getTabbedButtonBar().setFocusContainerType (juce::Component::FocusContainerType::none);  // Tab goes on into the tab names (JUCE keeps them to the bar)
     tabs.addTab (ui::tr (ui::Text::tab_sound), ui::col::bg(), &soundView, false);  // applyTexts() renames them; the tab colour comes from applyTheme()
     tabs.addTab (ui::tr (ui::Text::tab_knobs), ui::col::bg(), &knobs, false);  // (JUCE refuses a tab without a name)
     tabs.addTab (ui::tr (ui::Text::tab_morph), ui::col::bg(), &morphView, false);
@@ -1137,6 +1138,7 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
         m.addItem (4, ui::tr (ui::Text::settings_legends_always), true, slots.legendDefault());
     m.addItem (20, ui::tr (ui::Text::settings_animate_curves), true, ui::animateCurvesSetting());
     m.addSeparator();
+    m.addItem (kFirstStepsMenuId, ui::tr (ui::Text::settings_first_steps));
     m.addItem (kNoSoundMenuId, ui::tr (ui::Text::nosound_menu));
     if (proc.appMode())
     {
@@ -1170,6 +1172,8 @@ void SqnEditor::applySettingsChoice (int id)
         ui::UserSettings::set ("slot_legends", on ? "1" : "0");
         slots.setLegendDefault (on);
     }
+    else if (id == kFirstStepsMenuId)
+        openHelpPage (ui::lang() == sqn::Lang::De ? "guide/erste-schritte.md" : "guide/first-steps.md");
     else if (id == kNoSoundMenuId)
         askNoSound();
     else if (id == 20)

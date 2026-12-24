@@ -3,6 +3,7 @@
 
 #include <array>
 #include <atomic>
+#include <mutex>
 #include <memory>
 #include <vector>
 
@@ -77,6 +78,10 @@ public:
         return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
     }
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Bypassed: silent, and nothing keeps sounding behind it (a key let go meanwhile must not hang afterwards).
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // The host wants no leftovers (VST3: processing switched off; AU: Reset): voices and effect tails go. Any thread.
+    void reset() override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -95,6 +100,8 @@ public:
     const juce::String getProgramName (int) override;
     void changeProgramName (int, const juce::String&) override {}
 
+    // A host may save from a thread of its own: it then gets the sound as the message thread last left it (keepForSaving),
+    // without waiting for that thread, which may be waiting for this one.
     // State = the patch file (docs/SPEC-patchformat-v1.0.md): the same JSON bytes as a .sqnpatch file.
     // setStateInformation compiles synchronously (Session::loadFromBytes) before the next block, then the document
     // listener moves the host parameters to the loaded values (no undo step: load clears the history).
@@ -241,6 +248,14 @@ private:
     std::array<double, sqn::kFxCount> fxLastShown_ {};
     void updateKnobBindings();
     std::vector<sqn::MidiEvent> events_;
+    bool bypassed_ = false;  // audio thread
+    // For a save from another thread: a copy of the document (or the rejected bytes that stand in for it), renewed with
+    // every change. The lock is held for two assignments only, never by the audio thread.
+    void keepForSaving();
+    std::mutex savedLock_;
+    std::shared_ptr<const sqn::Document> savedDoc_;
+    std::string savedRejected_;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&, bool bypassed);
 #if defined(SQN_DEV_TOOLS)
     std::unique_ptr<ui::dev::DevMailbox> devMailbox_;  // developer build only: the file mailbox of tools/live-test (DevMailbox.h)
     int devTick_ = 0;

@@ -30,8 +30,9 @@ public:
     bool isOpen() const { return file_ != nullptr; }
     // `frames` interleaved frames. False when the disk refused or the file is full; nothing more is written then.
     bool write(const float* interleaved, int frames);
-    // Fixes the sizes in the header and closes. Returns the frames written.
+    // Fixes the sizes in the header and closes. Returns the frames written; failed() tells if not all of it reached the disk.
     uint64_t close();
+    bool failed() const { return failed_; }  // until the next open()
     uint64_t framesWritten() const { return frames_; }
 
 private:

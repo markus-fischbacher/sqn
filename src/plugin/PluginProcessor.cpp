@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Ui.h"
@@ -199,6 +200,7 @@ SqnProcessor::SqnProcessor()
     session_.load (sqn::initDocument());  // "Sofort Ton": a new instance plays at once (a saved state replaces it)
     updateKnobBindings();
     session_.addListener (this);
+    keepForSaving();
     syncHostFromDocument (true);
     for (auto* p : params_)
         lastNorm_.push_back (p->get());
@@ -230,7 +232,27 @@ void SqnProcessor::prepareToPlay (double sampleRate, int)
         app_.recorder.requestStop();
 }
 
+void SqnProcessor::reset()
+{
+    synth_.requestReset();
+    preview_.stop();
+}
+
 void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    bypassed_ = false;
+    render (buffer, midi, false);
+}
+
+void SqnProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    if (! bypassed_)
+        synth_.requestReset();  // once: from here on the controllers are followed, and no new note starts
+    bypassed_ = true;
+    render (buffer, midi, true);
+}
+
+void SqnProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
 #if defined(SQN_DEV_TOOLS)
@@ -336,6 +358,15 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     for (const auto meta : midi)
         addMessage (meta.getMessage(), meta.samplePosition);
     midi.clear();
+    if (bypassed)
+    {
+        events_.erase (std::remove_if (events_.begin(), events_.end(), [] (const sqn::MidiEvent& e) { return e.type == sqn::MidiEvent::Type::NoteOn; }),
+                       events_.end());
+        if (buffer.getNumChannels() >= 2)
+            synth_.process (buffer.getWritePointer (0), buffer.getWritePointer (1), 0, nullptr, events_.data(), static_cast<int> (events_.size()));
+        buffer.clear();
+        return;
+    }
 
     sqn::HostInfo host;
     if (auto* ph = getPlayHead())
@@ -605,8 +636,22 @@ ui::PresetService& SqnProcessor::presetService()
     return *presetService_;
 }
 
+void SqnProcessor::keepForSaving()
+{
+    std::shared_ptr<const sqn::Document> doc;
+    std::string rejected;
+    if (session_.holdsRejectedState())
+        rejected = session_.save();
+    else
+        doc = std::make_shared<const sqn::Document> (session_.document());
+    const std::lock_guard<std::mutex> lock (savedLock_);
+    savedDoc_ = std::move (doc);
+    savedRejected_ = std::move (rejected);
+}
+
 void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
 {
+    keepForSaving();  // first: whatever a listener or the host does next already finds this change
     updateKnobBindings();
     if (info.cause != sqn::Cause::Load && info.cause != sqn::Cause::Host)
         repeatTicks_ = 0;  // somebody works on the sound: from here on a program from the host is a choice
@@ -647,6 +692,8 @@ void SqnProcessor::timerCallback()
         serviceMidiLearn();
     if (repeatTicks_ > 0)
         --repeatTicks_;  // counts run time of the message loop, not the clock: a host busy loading a project does not use it up
+    if (const double rate = app_.sampleRate.load (std::memory_order_relaxed); rate > 0.0)
+        session_.setSampleRate (rate);  // the voice limit that is shown (a change only: it returns at once otherwise)
     pollHostParams();
     preview_.collectGarbage();
     dice_->poll();
@@ -699,8 +746,21 @@ void SqnProcessor::pollHostParams()
 
 void SqnProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
-    // Hosts call this on the message thread (the Session is message-thread state); the bytes are the file as is.
-    const std::string bytes = session_.save();
+    // The bytes are the file as is. The Session is message-thread state: any other thread takes the copy.
+    std::string bytes;
+    if (juce::MessageManager::getInstance()->isThisTheMessageThread())
+        bytes = session_.save();
+    else
+    {
+        std::shared_ptr<const sqn::Document> doc;
+        {
+            const std::lock_guard<std::mutex> lock (savedLock_);
+            doc = savedDoc_;
+            bytes = savedRejected_;
+        }
+        if (doc != nullptr)
+            bytes = sqn::serializePatch (*doc);
+    }
     dest.replaceAll (bytes.data(), bytes.size());
 }
 
@@ -715,6 +775,8 @@ void SqnProcessor::setStateInformation (const void* data, int size)
     auto load = [this, &bytes]
     {
         const auto r = session_.loadFromBytes (bytes);
+        if (! r.ok)
+            keepForSaving();  // no change to tell listeners about, but a save now hands these bytes back
         // Ableton Live keeps the value of the VST3 parameter "Program" itself and sets it again shortly after restoring a state
         // (seen after a track copy; device delete and undo takes the same way). That repeat is no choice and must not load the factory
         // preset over the restored, possibly changed sound. The AU is not affected: its preset menu stays a choice.

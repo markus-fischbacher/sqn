@@ -75,7 +75,7 @@ private:
     juce::Label typeLabel, newLabel, mutateLabel, keepLabel, count, seedLabel;
     juce::ComboBox type;
     juce::TextButton rollNew, mutate, unlock, copy, previous, next, keep, help;
-    juce::Slider newStrength, mutateStrength;
+    ui::Slider newStrength, mutateStrength;
     std::array<juce::TextButton, kDiceParts> parts;
     juce::TextEditor seed;
 };

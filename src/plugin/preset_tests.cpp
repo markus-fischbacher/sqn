@@ -7,9 +7,11 @@
 #include "PresetBrowser.h"
 #include "PluginProcessor.h"
 #include "UserSettings.h"
+#include "sqn/patch_file.h"
 #include "sqn/ui_logic.h"
 
 #include <cstdio>
+#include <thread>
 #include <fstream>
 #if ! JUCE_WINDOWS
 #include <fcntl.h>
@@ -146,6 +148,61 @@ void sampleRateStatusTests()
     p.prepareToPlay (192000.0, 512);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
     CHECK (status.published && status.cost.maxVoices < at48 && status.cost.limited);
+}
+
+
+// Hosts save the project from threads of their own, while the person goes on working. Such a save must be what was done
+// last, must never wait for the message thread (it may be waiting for this very thread) and must not race with it
+// (that last part is what a ThreadSanitizer build of this test checks).
+void savingThreadTests()
+{
+    std::printf ("saving from a thread of the host\n");
+    SqnProcessor p;
+    const auto fromThread = [&p]  // the message thread stands in join(): a save that needs it would never return
+    {
+        std::string s;
+        std::thread t ([&] { s = stateOf (p); });
+        t.join();
+        return s;
+    };
+    const auto same = [&] { return fromThread() == stateOf (p); };
+    setMaster (p, -20.0);
+    CHECK (same());
+    p.session().undo();
+    CHECK (same());
+    p.setCurrentProgram (2);
+    CHECK (same());
+    const std::string newer = "{ \"format\": \"sqn-patch\", \"formatVersion\": 99 }";
+    p.setStateInformation (newer.data(), static_cast<int> (newer.size()));
+    CHECK (fromThread() == newer);  // a project of a newer SQN is handed back as it is
+    setMaster (p, -18.0);
+    CHECK (same() && fromThread() != newer);
+
+    std::atomic<bool> stop { false };
+    std::atomic<int> saves { 0 }, broken { 0 };
+    std::thread host ([&]
+    {
+        while (! stop)
+        {
+            const auto s = stateOf (p);
+            ++saves;
+            broken += sqn::parsePatch (s).ok ? 0 : 1;
+        }
+    });
+    for (int i = 0; i < 300 || saves < 50; ++i)
+    {
+        setMaster (p, -6.0 - i % 20);
+        p.execute (sqn::SetFormula { p.session().document().slots[0].id, "sin(tau*t*freq*" + std::to_string (1 + i % 5) + ".0)" });
+        p.setCurrentProgram (1 + i % 4);
+        p.session().undo();
+        p.session().redo();
+        if (i % 50 == 0)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (40);  // the timer, too
+    }
+    stop = true;
+    host.join();
+    CHECK (broken == 0);
+    CHECK (same());
 }
 
 void programTests (const juce::String& root)
@@ -1084,6 +1141,7 @@ int main (int argc, char** argv)
     bypassTests();
     resetTests();
     sampleRateStatusTests();
+    savingThreadTests();
     programTests (juce::String (argv[1]));
 #if defined(SQN_DEV_TOOLS)
     mailboxTests (juce::File (juce::String (argv[1])));

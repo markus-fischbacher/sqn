@@ -669,9 +669,8 @@ void SqnProcessor::postLoad (WaitingLoad next)
 void SqnProcessor::applyWaitingLoads()
 {
     // Not while the session is telling its listeners about a change (a host that saves from there): it would refuse the
-    // load. Asked with a command it never takes from a host, which changes nothing. The timer comes back.
-    const auto probe = session_.executeFromHost (sqn::SetFormula {});
-    if (applying_ || (! probe.errors.empty() && probe.errors.front().id == sqn::ErrorId::CmdBusy))
+    // load. The timer comes back.
+    if (applying_ || session_.notifying())
         return;
     const juce::ScopedValueSetter<bool> scope (applying_, true);
     for (;;)

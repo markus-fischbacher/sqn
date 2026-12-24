@@ -45,4 +45,4 @@ Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und m
 - Ableton Live zeigt nicht alle Regler zur Automation an, siehe Installation.
 - Es gibt noch keine „Kein Ton?“-Hilfe. Wenn nichts klingt: Lautstärke, MIDI-Eingang und Spur prüfen, Preset „Init“ laden.
 - KI-Anbindung (MCP): noch nicht gebaut.
-- Die Preset-Bank ist noch klein. Ihre Lizenz ist noch nicht entschieden.
+- Die Preset-Bank ist noch klein. Sie steht wie der Code unter der AGPL-3.0.

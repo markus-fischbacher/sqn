@@ -76,6 +76,10 @@ public:
         return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
     }
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Bypassed: silent, and nothing keeps sounding behind it (a key let go meanwhile must not hang afterwards).
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // The host wants no leftovers (VST3: processing switched off; AU: Reset): voices and effect tails go. Any thread.
+    void reset() override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -236,6 +240,8 @@ private:
     std::array<double, sqn::kFxCount> fxLastShown_ {};
     void updateKnobBindings();
     std::vector<sqn::MidiEvent> events_;
+    bool bypassed_ = false;  // audio thread
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&, bool bypassed);
 #if defined(SQN_DEV_TOOLS)
     std::unique_ptr<ui::dev::DevMailbox> devMailbox_;  // developer build only: the file mailbox of tools/live-test (DevMailbox.h)
     int devTick_ = 0;

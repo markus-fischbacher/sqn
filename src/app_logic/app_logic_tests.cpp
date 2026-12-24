@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Tests of the standalone app's pure logic: key mapping, tap tempo, MIDI learn map, transport, WAV writer, recorder (plain C++, no JUCE).
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <thread>
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#endif
 
 #include "AppTransport.h"
 #include "KeyMap.h"
@@ -288,6 +292,23 @@ static void recorderTests()
     q.push(big.data(), big.data(), 1000);
     q.stop();
     CHECK(q.droppedFrames() + q.framesWritten() >= 1000);
+#if !defined(_WIN32)
+    // A disk that is full only when the last bytes leave the buffer: the recording is cut, and it must say so.
+    {
+        struct rlimit old {};
+        getrlimit(RLIMIT_FSIZE, &old);
+        auto* const handler = std::signal(SIGXFSZ, SIG_IGN);  // the write then fails like on a full disk
+        const struct rlimit small { 1000, old.rlim_max };
+        setrlimit(RLIMIT_FSIZE, &small);
+        Recorder full;
+        CHECK(full.start(path, 48000));
+        full.push(l, rr, 300);  // 1800 bytes: less than the stream buffers, so only close() writes them
+        full.stop();
+        setrlimit(RLIMIT_FSIZE, &old);
+        std::signal(SIGXFSZ, handler);
+        CHECK(full.failed());
+    }
+#endif
     std::filesystem::remove(path);
 }
 

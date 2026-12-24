@@ -243,8 +243,8 @@ void AppBar::toggleRecording()
 void AppBar::finishRecording (const juce::String& why)
 {
     auto& rec = proc.app().recorder;
-    const bool failed = rec.failed();
     rec.stop();
+    const bool failed = rec.failed();  // after the stop: the last writes happen in it
     weStartedRecording = false;
     timerCallback();
     if (! report)

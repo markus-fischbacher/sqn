@@ -647,6 +647,34 @@ void testAudio(const fs::path& dir) {
 #endif
 }
 
+// M3 of the security review: the duplicate-key check must not grow with the square of the keys (a 2 MiB body).
+void testManyKeys() {
+    const auto parseKeys = [](int n, bool duplicate) {
+        std::string text = "{";
+        const std::string common(100, 'a');
+        char number[16];
+        for (int i = 0; i < n; ++i) {
+            std::snprintf(number, sizeof number, "%05d", i);
+            text += (i ? "," : "") + ("\"" + common + number + "\":0");
+        }
+        if (duplicate) text += ",\"" + common + "00007\":0";
+        text += "}";
+        json::Value v;
+        Diagnostic err;
+        const auto start = std::chrono::steady_clock::now();
+        const bool ok = json::parse(text, v, err);
+        const auto took = std::chrono::steady_clock::now() - start;
+        CHECK(ok == !duplicate);
+        if (duplicate) CHECK(err.id == ErrorId::FDuplicateKey && err.args.size() == 1 && err.args[0] == common.substr(0, 40));
+        return std::chrono::duration<double>(took).count();
+    };
+    double small = 1e9, large = 1e9;
+    for (int i = 0; i < 3; ++i) small = std::min(small, parseKeys(4750, false)), large = std::min(large, parseKeys(19000, false));
+    CHECK(large < 10.0 * small);  // four times the keys: about 4.5 times the work, 16 times if quadratic
+    (void)parseKeys(19000, true);
+    (void)parseKeys(10, true);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -670,6 +698,7 @@ int main(int argc, char** argv) {
         testRateLimit(dir / "rate");
         testPorts(dir / "ports");
         testSources();
+    testManyKeys();
     }
     std::printf("mcp tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

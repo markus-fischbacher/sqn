@@ -217,7 +217,7 @@ struct AiParts {
 
 // See Document::ai. Immutable.
 struct AiChange {
-    uint64_t serial = 0;  // one per change; a released one stays released wherever it turns up
+    double personGain = 0.0;  // the patch level the person last set in this sound (Session::personPatchGain)
     AiParts parts;
 };
 

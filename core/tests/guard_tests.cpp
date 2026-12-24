@@ -8,6 +8,8 @@
 #include <cstdlib>
 #include <memory>
 #include <new>
+#include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -54,6 +56,7 @@ int checks = 0, failures = 0;
 double amp(double db) { return std::pow(10.0, db / 20.0); }
 
 constexpr double kRate = 48000.0;
+constexpr unsigned kSeeds = 400;  // of testRandomOrder, about ten seconds
 constexpr int kBlock = 128;
 
 // A running synth with one held note of `formula`.
@@ -231,8 +234,8 @@ void testSession() {
         const uint64_t content = s.contentRevision();
         s.release();
         CHECK(!s.guarded() && s.contentRevision() == content && s.saveState() == s.save());
-        // released stays released through the person's undo and redo of their own steps
-        CHECK(s.undo().ok && !s.guarded());
+        // below the kept state is a state nobody kept; the way back to it is free again
+        CHECK(s.undo().ok && s.guarded());
         CHECK(s.redo().ok && !s.guarded());
     }
     {  // what cannot be heard does not switch it on
@@ -390,7 +393,7 @@ void testPartsOfTheAi() {
         s.execute(SetDiceLocks{DiceLocks{{osc(s)}, {}}});
         Document d = thrown(s, DiceMode::New);
         d.ai = s.aiAfterThrow(d);
-        CHECK(d.ai != nullptr && d.ai->serial == s.document().ai->serial);
+        CHECK(d.ai != nullptr && d.ai->personGain == d.setting(Setting::PatchGainDb));  // a throw brings its level, as a load does
         s.execute(makeSetPatch(d));
         s.execute(SetDiceLocks{});
         CHECK(s.guarded() && s.aiAfterThrow(thrown(s, DiceMode::New)) == nullptr);
@@ -449,7 +452,7 @@ void testReleaseSetsReference() {
     CHECK(s.undo().ok && !s.guarded() && s.personSound() == s.document());
     // back to a step of the AI: that one was never kept and does not become the person's
     CHECK(s.undo().ok && s.guarded() && gain() == before);
-    CHECK(s.personPatchGain() == before + 4.0 && formula(s.personSound()) == "0.3 * sin1(ph * 2.0)");
+    CHECK(s.personPatchGain() == before && formula(s.personSound()) == "0.3 * sin1(ph * 2.0)");  // the level is that of the state
     CHECK(s.redo().ok && !s.guarded() && s.personPatchGain() == before + 4.0 && s.personSound() == s.document());
     // saved and loaded: the kept sound is the person's, without a guard
     Session t(initDocument());
@@ -718,12 +721,11 @@ void testKeepRaisesOnlyTheKeptSound() {
         CHECK(v.held(0.2));
         CHECK(v.peak(1.0) < 0.1 * v.ownPeak);
     }
-    // Nothing changed since the key was struck: "Klang behalten" changes nothing but the ceiling. The sound stays under half
-    // the guard's ceiling, where the limiter does nothing, so the samples must be the same, echoes included.
-    for (const bool delay : {false, true}) {
+    // The key was struck after the last change of the sound: "Klang behalten" changes nothing but the ceiling. The sound
+    // stays under half the guard's ceiling, where the limiter does nothing, so the samples must be the same.
+    {
         Live keeps, waits;
         for (Live* v : {&keeps, &waits}) {
-            if (delay) ai(v->s, SetSetting{Setting::DelayOn, 1.0});
             ai(v->s, SetFormula{v->osc, "sin1(ph) * 0.2"});
             v->on();
             v->run(0.7);
@@ -740,6 +742,215 @@ void testKeepRaisesOnlyTheKeptSound() {
         }
         CHECK(same && p > 0.0);
     }
+    {  // the same patch, but a knob went up and back while the key was held: what the voice kept of it goes
+        Live v;
+        ai(v.s, SetFormula{v.osc, "sin1(ph) * (0.005 + integ(max(0.0, 0.2 - abs(k1 - 0.5)) * 25000.0))"});
+        ai(v.s, SetParam{ParamKind::Knob, 0, 0.0f});
+        v.on();
+        v.run(0.3);
+        ai(v.s, SetParam{ParamKind::Knob, 0, 0.5f});
+        v.run(0.3);
+        ai(v.s, SetParam{ParamKind::Knob, 0, 0.0f});
+        v.run(0.3);
+        CHECK(v.peak(0.2) > v.ownPeak);
+        v.s.release();
+        CHECK(v.held(0.05));
+        v.run(0.5);
+        const double kept = v.peak(0.3);
+        CHECK(kept > 0.0 && kept < 0.1 * v.ownPeak);
+    }
+    {  // echoes of a voice that was still silent when its patch was replaced
+        Live v;
+        ai(v.s, SetSetting{Setting::DelayOn, 1.0});
+        ai(v.s, SetSetting{Setting::DelayFeedback, 0.95});
+        ai(v.s, SetSetting{Setting::DelayMix, 0.6});
+        ai(v.s, SetFormula{v.osc, "sin1(ph) * 1000.0 * min(1.0, max(0.0, (t - 2.0) * 100.0))"});
+        v.on();
+        v.run(0.5);
+        ai(v.s, SetFormula{v.osc, "sin1(ph) * 0.005"});
+        v.run(3.0);
+        v.off();
+        v.run(0.2);
+        v.s.release();
+        CHECK(v.held(0.2));
+        v.run(0.5);
+        CHECK(v.peak(1.0) < 0.1 * v.ownPeak);
+    }
+    for (const bool limiter : {true, false}) {  // a note that starts as the guard comes on is under the ceiling from its first sample
+        Live v;
+        v.synth->setLimiterEnabled(limiter);
+        v.run(0.1);
+        ai(v.s, SetFormula{v.osc, kLoud});
+        MidiEvent e;
+        e.type = MidiEvent::Type::NoteOn;
+        e.note = 57;
+        e.value = 1.0f;
+        float l[kBlock], r[kBlock];
+        double p = 0.0;
+        for (int i = 0; i < 20; ++i) {
+            v.synth->process(l, r, kBlock, nullptr, &e, i == 0 ? 1 : 0);
+            for (float x : l) p = std::max(p, static_cast<double>(std::fabs(x)));
+        }
+        CHECK(p > 0.5 * v.ownPeak && p <= Live::amp_(-25.0) * 1.001);
+    }
+}
+
+// "Klang behalten" releases the state that is heard and what the person makes of it, no other state of the AI.
+void testReleaseIsThisStateOnly() {
+    const auto formula = [](const Session& s, SlotId id) { return s.document().slots[static_cast<size_t>(s.document().slotIndex(id))].formula; };
+    const std::string loud = kLoud;
+    const SlotId osc = initDocument().slots[0].id;
+    for (const bool knobOnly : {false, true}) {  // the person edits, keeps that, then takes their own edit back
+        Session s(initDocument());
+        ai(s, SetFormula{osc, loud});
+        if (knobOnly) s.execute(knob(0, 0.3f));
+        else s.execute(SetFormula{osc, "0.3 * sin1(ph)"});
+        s.release();
+        CHECK(!s.guarded());
+        CHECK(s.undo().ok && s.guarded() && formula(s, osc) == loud);
+        CHECK(s.redo().ok && !s.guarded());  // the kept state again
+        s.execute(knob(1, 0.77f));
+        CHECK(!s.guarded());
+        CHECK(s.undo().ok);
+        CHECK(!s.guarded());
+        CHECK(s.redo().ok);
+        CHECK(!s.guarded());
+    }
+    {  // keep after an undo: the later state of the AI stays unreleased
+        Session s(initDocument());
+        ai(s, SetFormula{osc, "0.3 * sin1(ph)"});
+        ai(s, SetFormula{osc, loud});
+        CHECK(s.undo().ok);
+        s.release();
+        CHECK(s.redo().ok && s.guarded() && s.undo().ok && !s.guarded() && s.undo().ok && !s.guarded());
+    }
+    {  // A/B: the copy of the AI's sound made before is its own state
+        Session s(initDocument());
+        PresetSession presets(s);
+        ai(s, SetFormula{osc, loud});
+        presets.copyAbToOther();
+        CHECK(presets.selectAb(1).ok && s.guarded());
+        s.execute(SetFormula{osc, "0.3 * sin1(ph)"});
+        s.release();
+        CHECK(presets.selectAb(0).ok && s.guarded() && formula(s, osc) == loud);
+        CHECK(presets.selectAb(1).ok && !s.guarded());
+    }
+    {  // in the middle of a gesture
+        Session s(initDocument());
+        ai(s, SetFormula{osc, loud});
+        s.beginGesture();
+        s.execute(knob(0, 0.3f));
+        s.release();
+        s.execute(knob(0, 0.6f));
+        s.endGesture();
+        CHECK(!s.guarded() && s.undo().ok && !s.guarded() && s.undo().ok && s.undo().ok);
+    }
+    {  // the person's level follows their own undo and redo, the steps of an AI do not move it
+        Session s(initDocument());
+        const double start = s.personPatchGain();
+        ai(s, SetFormula{osc, "0.9 * sin1(ph)"});
+        s.execute(SetSetting{Setting::PatchGainDb, 18.0});
+        CHECK(s.personPatchGain() == 18.0);
+        CHECK(s.undo().ok && s.guarded() && s.personPatchGain() == start);
+        CHECK(s.redo().ok && s.personPatchGain() == 18.0);
+        ai(s, SetSetting{Setting::PatchGainDb, -12.0});
+        CHECK(s.personPatchGain() == 18.0 && s.undo().ok && s.personPatchGain() == 18.0);
+        CHECK(s.undo().ok && s.personPatchGain() == start && s.undo().ok && !s.guarded() && s.personPatchGain() == start);
+    }
+}
+
+// Random order of what an AI and a person do, fixed seed. After every step nothing may sound over the larger of the guard's
+// ceiling and what the current patch alone gives with fresh voices; and a loud formula is only ever without the guard if
+// exactly it was kept. Loud formulas come from the AI only, so both hold in every state, kept loud ones too.
+void testRandomOrder() {
+    const std::string quiet = "sin1(ph) * 0.005", loud = kLoud;
+    const std::string remembers = "sin1(ph) * (0.005 + integ(max(0.0, 0.2 - abs(k1 - 0.5)) * 25000.0))";
+    const std::string later = "sin1(ph) * (0.005 + 1000.0 * min(1.0, max(0.0, t - 0.3)))";
+    int broken = 0, keptStates = 0;
+    for (unsigned seed = 1; seed <= kSeeds && broken == 0; ++seed) {
+        std::mt19937 g(seed);
+        const auto pick = [&](int n) { return static_cast<int>(g() % static_cast<unsigned>(n)); };
+        Live v;
+        PresetSession presets(v.s);
+        v.s.execute(SetFormula{v.osc, quiet});
+        std::set<std::string> kept;
+        std::set<int> keys;
+        const auto oscText = [&] {
+            const int i = v.s.document().slotIndex(v.osc);
+            return i < 0 ? std::string() : v.s.document().slots[static_cast<size_t>(i)].formula;
+        };
+        for (int step = 0; step < 40 && broken == 0; ++step) {
+            const bool was = v.s.guarded();
+            const double master = v.s.document().setting(Setting::MasterGainDb);
+            const int op = pick(20);
+            switch (op) {
+                case 0: ai(v.s, SetFormula{v.osc, loud}); break;
+                case 1: ai(v.s, SetFormula{v.osc, quiet}); break;
+                case 2: ai(v.s, SetFormula{v.osc, remembers}); break;
+                case 3: ai(v.s, SetFormula{v.osc, later}); break;
+                case 4: case 5: ai(v.s, SetParam{ParamKind::Knob, 0, pick(2) ? 0.5f : 0.0f}); break;
+                case 6: ai(v.s, SetSetting{Setting::DelayOn, static_cast<double>(pick(2))}); break;
+                case 7: ai(v.s, SetSetting{Setting::DelayFeedback, 0.95}); break;
+                case 8: ai(v.s, SetSetting{Setting::ReverbOn, static_cast<double>(pick(2))}); break;
+                case 9: v.s.execute(SetFormula{v.osc, quiet}); break;
+                case 10: v.s.execute(knob(1, pick(2) ? 0.3f : 0.7f)); break;
+                case 11: v.s.undo(); break;
+                case 12: v.s.redo(); break;
+                case 13: case 14: case 15:
+                    if (v.s.guarded()) {
+                        kept.insert(oscText());
+                        ++keptStates;
+                        v.s.release();
+                    }
+                    break;
+                case 16: presets.selectAb(pick(2)); break;
+                case 17: presets.copyAbToOther(); break;
+                case 18: v.s.execute(switchPatchCommand(v.s.document(), initDocument())); break;
+                default: break;
+            }
+            // Without the guard before and after, what rings on is the person's own, however loud: start it anew.
+            if (!was && !v.s.guarded()) {
+                v.synth->requestReset();
+                keys.clear();
+            }
+            if (v.s.document().setting(Setting::MasterGainDb) != master) v.run(0.05);  // their own volume glides over 10 ms
+            const int key = 45 + 7 * pick(2);
+            if (keys.count(key) == 0 && pick(2) == 0) v.on(key), keys.insert(key);
+            else if (keys.count(key) != 0 && pick(3) == 0) v.off(key), keys.erase(key);
+            if (!was && v.s.guarded()) v.run(0.02);  // the ceiling glides down for what already played
+            const double p = v.peak(pick(4) == 0 ? 0.5 : 0.08);
+            const bool isLoud = oscText() == loud || oscText() == later || oscText() == remembers;
+            if (!v.s.guarded() && isLoud && oscText() != remembers && kept.count(oscText()) == 0) {
+                std::printf("seed %u step %d op %d: a loud formula without the guard that was never kept\n", seed, step, op);
+                ++broken;
+            }
+            // The guard's ceiling: 5 dB above the person's master (their undo may move it), at most their limiter's.
+            const double ceiling = Live::amp_(std::min(v.s.document().setting(Setting::MasterGainDb) + 5.0, v.s.document().setting(Setting::LimiterCeilingDb)));
+            if (p <= ceiling * 1.001) continue;
+            double alone = 0.0;
+            if (!v.s.guarded()) {
+                const Document& d = v.s.document();
+                Synth fresh;
+                applyEngineSettings(d, fresh);
+                applyParams(d, fresh);
+                fresh.prepare(kRate);
+                fresh.setPatch(compilePatch(toPatchDef(d)).patch);
+                float l[kBlock], r[kBlock];
+                for (int i = 0; i < static_cast<int>(1.5 * kRate / kBlock); ++i) {
+                    MidiEvent e[2];
+                    for (int k = 0; k < 2; ++k) e[k].type = MidiEvent::Type::NoteOn, e[k].note = 45 + 7 * k, e[k].value = 1.0f;
+                    fresh.process(l, r, kBlock, nullptr, e, i == 0 ? 2 : 0);
+                    for (float x : l) alone = std::max(alone, static_cast<double>(std::fabs(x)));
+                }
+            }
+            if (p > std::max(ceiling, alone) * 1.05) {
+                std::printf("seed %u step %d op %d: peak %.1f dBFS, allowed %.1f (guard %d)\n", seed, step, op, 20.0 * std::log10(p),
+                            20.0 * std::log10(std::max(ceiling, alone)), static_cast<int>(v.s.guarded()));
+                ++broken;
+            }
+        }
+    }
+    CHECK(broken == 0 && keptStates > 100);
 }
 
 void testReleaseRise() {
@@ -762,6 +973,8 @@ int main() {
     testOwnSoundStays();
     testGuardEnds();
     testKeepRaisesOnlyTheKeptSound();
+    testReleaseIsThisStateOnly();
+    testRandomOrder();
     testReleaseRise();
     std::printf("guard tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

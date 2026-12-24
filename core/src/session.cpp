@@ -115,12 +115,10 @@ CommandResult busy() {
 }  // namespace
 
 Session::Session(PatchExchange* exchange, size_t maxHistory) : exchange_(exchange), maxHistory_(std::max<size_t>(1, maxHistory)) {
-    personGain_ = seenGain_ = doc_.setting(Setting::PatchGainDb);
     compileAndPublish();
 }
 Session::Session(Document initial, PatchExchange* exchange, size_t maxHistory)
     : doc_(std::move(initial)), exchange_(exchange), maxHistory_(std::max<size_t>(1, maxHistory)) {
-    personGain_ = seenGain_ = doc_.setting(Setting::PatchGainDb);
     compileAndPublish();
 }
 
@@ -282,12 +280,9 @@ bool Session::compileAndPublish() {
 
 void Session::commit(Cause cause, uint32_t mask) {
     ++revision_;
-    const double gain = doc_.setting(Setting::PatchGainDb);
     // Undo, redo, A/B or the dice's history between the steps of an AI make nothing the person's: while the sound holds
     // unreleased changes only their own edits (execute) and a load do.
     const bool own = !mcpMark_ && (cause == Cause::Load || !guarded());
-    if (own && (cause == Cause::Load || gain != seenGain_)) personGain_ = gain;
-    seenGain_ = gain;
     if (own && cause != Cause::Host) personSound_.reset();
     // The guard goes on before anything is published: the audio thread takes a new patch first and then reads the settings.
     // It ends after everything is published (below).
@@ -483,16 +478,8 @@ void Session::closeGesture() {
     }
 }
 
-namespace {
-bool setsPatchGain(const Command& cmd) {
-    if (const auto* s = std::get_if<SetSetting>(&cmd.v)) return s->setting == Setting::PatchGainDb;
-    if (const auto* b = std::get_if<Batch>(&cmd.v)) return b->items && std::any_of(b->items->begin(), b->items->end(), setsPatchGain);
-    return false;
-}
-}  // namespace
-
 void Session::keepOwnSound(const Document& next) {
-    if (mcpMark_ || personSound_ || guarded() || next.ai == nullptr || released_.count(next.ai->serial) != 0) return;
+    if (mcpMark_ || personSound_ || guarded() || next.ai == nullptr) return;
     personSound_ = std::make_shared<const Document>(doc_);
 }
 
@@ -522,10 +509,12 @@ CommandResult Session::execute(const Command& cmd) {
     }
     const std::shared_ptr<const AiChange> aiBefore = doc_.ai;
     if (mcpMark_ && (mask & ~kSilentChanges)) markAi(next);
+    // A level the person sets in a sound that carries a mark goes into the mark (a whole patch brings its own).
+    if (!mcpMark_ && next.ai && mask != ChangeAll && next.setting(Setting::PatchGainDb) != doc_.setting(Setting::PatchGainDb))
+        next.ai = std::make_shared<const AiChange>(AiChange{next.setting(Setting::PatchGainDb), next.ai->parts});
     keepOwnSound(next);
     doc_ = std::move(next);
     if (!mcpMark_) {  // the person's own hand: what they edit is theirs (a whole patch only if nothing of an AI comes with it)
-        if (setsPatchGain(cmd)) personGain_ = doc_.setting(Setting::PatchGainDb);
         if (mask != ChangeAll && (mask & ~kSilentChanges)) personSound_.reset();
     }
     record(done, aiBefore);
@@ -666,7 +655,7 @@ CommandResult Session::load(Document d) {
 
 void Session::markAi(Document& d) const {
     auto change = std::make_shared<AiChange>();
-    change->serial = ++aiSerial_;
+    change->personGain = personPatchGain();
     if (guarded()) change->parts = doc_.ai->parts;
     addAiParts(change->parts, doc_, d);
     d.ai = std::move(change);
@@ -681,9 +670,13 @@ void Session::markAi(Document& d) const {
 
 void Session::release() {
     if (notifying_ || !guarded()) return;
-    released_.insert(doc_.ai->serial);
+    closeGesture();
+    // Off the state as it is, also where the history leads back to it; every other state keeps its mark.
+    doc_.ai = nullptr;
+    if (!undo_.empty()) undo_.back().aiAfter = nullptr;
+    if (!redo_.empty()) redo_.back().aiBefore = nullptr;
+    ++releases_;
     personSound_.reset();
-    personGain_ = seenGain_ = doc_.setting(Setting::PatchGainDb);
     synthGuarded_ = false;
     if (synth_) synth_->setGuard(false);
     const ChangeInfo info{revision_, Cause::Host, ChangeStatus};  // no new revision: nothing of the patch changed
@@ -719,7 +712,8 @@ std::shared_ptr<const AiChange> Session::aiAfterThrow(const Document& next) cons
     if (left.macroBindings.empty() && left.bindings.empty() && left.slots.empty() && left.knobs.none() && left.macros.none() && left.settings.none() && left.morphs.none() &&
         left.morphPos.none() && !left.xy && !left.xyPos && !left.fx)
         return nullptr;
-    return std::make_shared<const AiChange>(AiChange{doc_.ai->serial, std::move(left)});
+    return std::make_shared<const AiChange>(
+        AiChange{left.settings[static_cast<size_t>(Setting::PatchGainDb)] ? personPatchGain() : next.setting(Setting::PatchGainDb), std::move(left)});
 }
 
 std::string Session::saveState() const {
@@ -758,7 +752,7 @@ CommandResult Session::loadBytes(std::string_view bytes, std::vector<Diagnostic>
     }
     if (guard) {
         auto change = std::make_shared<AiChange>();  // which parts were the AI's is not part of a state: all but init's
-        change->serial = ++aiSerial_;
+        change->personGain = p.doc.setting(Setting::PatchGainDb);
         addAiParts(change->parts, initDocument(), p.doc);
         p.doc.ai = std::move(change);
     }

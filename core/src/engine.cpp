@@ -653,7 +653,6 @@ void Synth::prepare(double sampleRate) {
     limStep_ = 1.0 / (0.010 * sampleRate_);  // full crossfade in about 10 ms
     cutSeen_ = cutReq_.load(std::memory_order_acquire);  // voices and effects start empty: nothing left to fade
     cutting_ = holding_ = false;
-    forgetTails();
     guard_ = guardMoving_ = guardWant_ = prevGuardWant_ = guardSet_.load(std::memory_order_acquire);
     limMix_ = limTarget_ = guard_ || limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
@@ -796,7 +795,6 @@ void Synth::applySettings() {
         fx_.clear();
         panicLeft_ = 0;
         cutting_ = holding_ = false;  // nothing sounds any more
-        forgetTails();
         dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
     }
     const uint32_t panicGen = panicReq_.load(std::memory_order_acquire);
@@ -847,21 +845,25 @@ void Synth::noteSoundChanges(bool newPatch) {
     changed |= differs(lastXy_, xy_);
     changed |= differs(lastFx_, fxCur_);
     changed |= differs(lastBypass_, bypassTarget_);
-    if (changed && fxFed_) tailsDirty_ = true;
+    // Every other setting that shapes a voice (the person's master volume and limiter are not the sound).
+    const std::array<float, 10> settings{static_cast<float>(polyphony_), static_cast<float>(voiceMode_), glideSeconds_, bendRange_, a4_,
+                                         patchGainSet_.load(std::memory_order_relaxed), unisonOverride_ ? 1.0f : 0.0f,
+                                         static_cast<float>(unisonVoices_), unisonDetune_, unisonWidth_};
+    changed |= differs(lastSettings_, settings);
+    if (changed) changeAge_ = ageCounter_;
 }
 
 void Synth::keepWhatPlays() {
     std::array<bool, 128> again{};  // held notes that lose their voice
     bool any = false, anyHeld = false;
     for (Voice& v : voices_) {
-        if (!v.active || v.patch == current_) continue;
+        if (!v.active || v.age > changeAge_) continue;
         if (v.gate && !v.fading && !v.frozen) again[uz(v.note)] = anyHeld = true;
         startFade(v);
         v.stale = any = true;
     }
-    if (tailsDirty_ && fx_.active()) {
+    if (fx_.active()) {  // the guard came on with a change: what echoes may be older than the kept sound
         fx_.flush(std::max(1, static_cast<int>(0.03 * sampleRate_)));
-        forgetTails();
         any = true;
     }
     holding_ = any;
@@ -889,7 +891,6 @@ void Synth::keepWhatPlays() {
 void Synth::beginCut() {
     cutting_ = true;
     holding_ = false;
-    forgetTails();
     cutAge_ = ageCounter_;
     cutSettle_ = static_cast<int>(0.05 * sampleRate_);
     for (Voice& v : voices_)
@@ -1163,6 +1164,12 @@ void Synth::startNote(int note, float velocity, bool mono) {
     const float detuneCents = unisonOverride_ ? unisonDetune_ : current_->unisonDetuneCents;
     const float width = unisonOverride_ ? unisonWidth_ : current_->unisonWidth;
 
+    // A new voice never sounds over the guard's ceiling: the glide down is only for what already played.
+    if (guard_) {
+        guardCur_ = std::min(guardCur_, guardTarget_);
+        limMix_ = 1.0;
+    }
+
     // Voice limit: the oldest voices yield with a 2 ms fade. Unison voices count.
     stealOldest(poly - unison);
 
@@ -1387,12 +1394,14 @@ void Synth::process(float* left, float* right, int n, const HostInfo* host, cons
     guardWant_ = guardSet_.load(std::memory_order_acquire) || guardBefore;
     const bool whole = next && next->wholeSerial != seenWholeSerial_;
     if (whole) fadeOutForPatchChange();
-    // (A patch still waiting in the exchange because the old ones are not collected: the guard stays until it is here.)
-    const bool cut = cutGen != cutSeen_ && (next || !exchange_ || numOld_ < static_cast<int>(old_.size()));
+    // A patch can wait in the exchange because the old ones are not collected. Then neither way out of the guard is taken
+    // yet: the guard stays until the patch is here.
+    const bool canSee = next || !exchange_ || numOld_ < static_cast<int>(old_.size());
+    const bool cut = cutGen != cutSeen_ && canSee;
     if (cut) {
         cutSeen_ = cutGen;
         beginCut();
-    } else if (cutGen != cutSeen_) {
+    } else if (!canSee && (cutGen != cutSeen_ || prevGuardWant_)) {
         guardWant_ = true;
     }
     // "Klang behalten": hold the guard until keepWhatPlays() has seen what there is to fade.
@@ -1401,8 +1410,8 @@ void Synth::process(float* left, float* right, int n, const HostInfo* host, cons
     if (kept) holding_ = true;
     applySettings();
     updateTransport(host);
+    noteSoundChanges(next != nullptr);  // before any key is struck anew
     if (next) adoptPatch(next, whole);
-    noteSoundChanges(next != nullptr);
     if (cut && !whole && current_) restartHeldKeys();  // (a whole patch has done it)
     if (kept) {
         keepWhatPlays();
@@ -1598,10 +1607,6 @@ void Synth::renderChunk(float* left, float* right, int n) {
 
     // Effects on the voice mix (nothing happens while all are off). The tail goes on after the notes end, so it lives here and
     // not in the voices.
-    if (!fx_.active()) forgetTails();
-    else if (!fxFed_)
-        fxFed_ = std::any_of(mixL_.begin(), mixL_.begin() + n, [](float x) { return x != 0.0f; }) ||
-                 std::any_of(mixR_.begin(), mixR_.begin() + n, [](float x) { return x != 0.0f; });
     fx_.process(mixL_.data(), mixR_.data(), n);
     if (panicLeft_ > 0) {  // Panic: linear fade of everything that comes out of the effects, then clear their buffers
         const int m = std::min(n, panicLeft_);
@@ -1658,7 +1663,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
         if (!guard_ && c == guardTarget_) guardMoving_ = false;
     }
     // While the old sound of a guard runs out, the DC filter forgets fast (3 ms): its rest must be gone before the ceiling rises.
-    const double r = cutting_ ? 1.0 - 1.0 / (0.003 * sampleRate_) : 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
+    const double r = cutting_ || holding_ ? 1.0 - 1.0 / (0.003 * sampleRate_) : 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
     const float ceiling = ceiling_;
     const float knee = 0.5f * ceiling;
     float* outs[2] = {left, right};

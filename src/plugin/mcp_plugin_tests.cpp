@@ -42,7 +42,7 @@ juce::String post (int port, const juce::String& method, const juce::String& nam
             s.write (text.toRawUTF8(), (int) text.getNumBytesAsUTF8());
             juce::MemoryOutputStream all;
             char buf[4096];
-            while (s.waitUntilReady (true, 3000) == 1)
+            while (s.waitUntilReady (true, 30000) == 1)  // a measured answer is slow under a sanitizer
             {
                 const int n = s.read (buf, (int) sizeof (buf), false);
                 if (n <= 0)

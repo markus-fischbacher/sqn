@@ -1,6 +1,7 @@
 // Preset management inside the plug-in (processor, editor paths and the file thread), without a host and without a window:
 // the DAW program list, the master volume on a change (V16), nothing read while constructing, and the background service.
 // SQN_USER_DIR must point to a folder of its own (ctest sets it); the trash is a folder inside it, never the real one.
+#include "BlockFolder.h"
 #include "LibraryPanel.h"
 #include "PluginEditor.h"
 #include "PresetBrowser.h"
@@ -10,6 +11,11 @@
 
 #include <cstdio>
 #include <fstream>
+#if ! JUCE_WINDOWS
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -608,6 +614,34 @@ void staleQuestionTests()
     CHECK (rig.file ("Mine").loadFileAsString() == mine && p.presets().modified());
 }
 
+#if ! JUCE_WINDOWS
+// A pipe (or any other special file) in the Blocks folder is refused like any unreadable file; it is never waited for.
+void blockPipeTests()
+{
+    std::printf ("a pipe in the Blocks folder\n");
+    ui::UserSettings::folder().deleteRecursively();
+    const auto dir = ui::blocksFolder();
+    CHECK (dir.createDirectory().wasOk());
+    const auto pipe = dir.getChildFile ("pipe.sqnblock").getFullPathName();
+    CHECK (::mkfifo (pipe.toRawUTF8(), 0600) == 0);
+    std::atomic<bool> done { false };
+    size_t notes = 0;
+    std::thread reader ([&] { notes = ui::loadBlockLibrary (false)->diagnostics().size(); done = true; });
+    for (int i = 0; i < 300 && ! done; ++i)
+        juce::Thread::sleep (10);
+    CHECK (done);
+    while (! done)  // let the reader go: an end of file
+    {
+        if (const int fd = ::open (pipe.toRawUTF8(), O_WRONLY | O_NONBLOCK); fd >= 0)
+            ::close (fd);
+        juce::Thread::sleep (10);
+    }
+    reader.join();
+    CHECK (notes <= 1);
+    ui::UserSettings::folder().deleteRecursively();
+}
+#endif
+
 void serviceTests()
 {
     std::printf ("background service\n");
@@ -772,6 +806,9 @@ int main (int argc, char** argv)
     serviceTests();
     browserTests();
     staleQuestionTests();
+#if ! JUCE_WINDOWS
+    blockPipeTests();
+#endif
     std::printf ("\npreset plug-in tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

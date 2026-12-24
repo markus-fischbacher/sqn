@@ -7,6 +7,24 @@
 #include "sqn/waves.h"
 #include "sqn/index.h"
 
+// Every element-wise instruction reads and writes index i only, and its destination block is either exactly one of its
+// operand blocks (a temporary reused in place, the normal case) or does not touch it: blocks start kMaxBlock apart and
+// n <= kMaxBlock. So there is no dependency between iterations. Compilers cannot see that and guard their SIMD loop with
+// an overlap check, which sends the in-place case to the scalar loop (sin: about 3.5 times slower on the M3 Pro).
+// The pragma states the fact. SIMD and scalar do the same IEEE operations (no FMA, no fast-math), so the bits are equal.
+#if defined(__clang__)
+#define SQN_NO_LOOP_DEPENDENCY _Pragma("clang loop vectorize(assume_safety)")
+// The pragma also asks for vectorization; with the std:: math (benchmark comparison only) pow and tan cannot be.
+#pragma clang diagnostic ignored "-Wpass-failed"
+#elif defined(__GNUC__)
+#define SQN_NO_LOOP_DEPENDENCY _Pragma("GCC ivdep")
+#elif defined(_MSC_VER)
+#define SQN_NO_LOOP_DEPENDENCY __pragma(loop(ivdep))
+#else
+#define SQN_NO_LOOP_DEPENDENCY
+#endif
+#define SQN_EACH(expr) SQN_NO_LOOP_DEPENDENCY for (int i = 0; i < n; ++i) d[i] = expr
+
 namespace sqn {
 namespace {
 
@@ -31,53 +49,53 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
         const float* b = src[in.b];
         const float* c = src[in.c];
         switch (in.op) {
-            case Op::Copy: for (int i = 0; i < n; ++i) d[i] = a[i]; break;
-            case Op::Neg: for (int i = 0; i < n; ++i) d[i] = O::neg(a[i]); break;
-            case Op::Add: for (int i = 0; i < n; ++i) d[i] = O::add(a[i], b[i]); break;
-            case Op::Sub: for (int i = 0; i < n; ++i) d[i] = O::sub(a[i], b[i]); break;
-            case Op::Mul: for (int i = 0; i < n; ++i) d[i] = O::mul(a[i], b[i]); break;
-            case Op::Div: for (int i = 0; i < n; ++i) d[i] = O::div(a[i], b[i]); break;
-            case Op::Pow: for (int i = 0; i < n; ++i) d[i] = O::pow(a[i], b[i]); break;
-            case Op::Mod: for (int i = 0; i < n; ++i) d[i] = O::mod(a[i], b[i]); break;
-            case Op::Lt: for (int i = 0; i < n; ++i) d[i] = O::lt(a[i], b[i]); break;
-            case Op::Le: for (int i = 0; i < n; ++i) d[i] = O::le(a[i], b[i]); break;
-            case Op::Gt: for (int i = 0; i < n; ++i) d[i] = O::gt(a[i], b[i]); break;
-            case Op::Ge: for (int i = 0; i < n; ++i) d[i] = O::ge(a[i], b[i]); break;
-            case Op::Eq: for (int i = 0; i < n; ++i) d[i] = O::eq(a[i], b[i]); break;
-            case Op::Ne: for (int i = 0; i < n; ++i) d[i] = O::ne(a[i], b[i]); break;
-            case Op::Min: for (int i = 0; i < n; ++i) d[i] = O::min(a[i], b[i]); break;
-            case Op::Max: for (int i = 0; i < n; ++i) d[i] = O::max(a[i], b[i]); break;
-            case Op::Clamp: for (int i = 0; i < n; ++i) d[i] = O::clamp(a[i], b[i], c[i]); break;
-            case Op::Select: for (int i = 0; i < n; ++i) d[i] = O::select(a[i], b[i], c[i]); break;
-            case Op::Sin: for (int i = 0; i < n; ++i) d[i] = O::sin(a[i]); break;
-            case Op::Cos: for (int i = 0; i < n; ++i) d[i] = O::cos(a[i]); break;
-            case Op::Tanh: for (int i = 0; i < n; ++i) d[i] = O::tanh(a[i]); break;
-            case Op::Exp: for (int i = 0; i < n; ++i) d[i] = O::exp(a[i]); break;
-            case Op::Log: for (int i = 0; i < n; ++i) d[i] = O::log(a[i]); break;
-            case Op::Sqrt: for (int i = 0; i < n; ++i) d[i] = O::sqrt(a[i]); break;
-            case Op::Abs: for (int i = 0; i < n; ++i) d[i] = O::abs(a[i]); break;
-            case Op::Floor: for (int i = 0; i < n; ++i) d[i] = O::floor(a[i]); break;
-            case Op::Sign: for (int i = 0; i < n; ++i) d[i] = O::sign(a[i]); break;
-            case Op::Ceil: for (int i = 0; i < n; ++i) d[i] = O::ceil(a[i]); break;
-            case Op::Round: for (int i = 0; i < n; ++i) d[i] = O::round(a[i]); break;
-            case Op::Frac: for (int i = 0; i < n; ++i) d[i] = O::frac(a[i]); break;
-            case Op::Exp2: for (int i = 0; i < n; ++i) d[i] = O::exp2(a[i]); break;
-            case Op::Log2: for (int i = 0; i < n; ++i) d[i] = O::log2(a[i]); break;
-            case Op::Sin1: for (int i = 0; i < n; ++i) d[i] = O::sin1(a[i]); break;
-            case Op::Cos1: for (int i = 0; i < n; ++i) d[i] = O::cos1(a[i]); break;
-            case Op::Tan: for (int i = 0; i < n; ++i) d[i] = O::tan(a[i]); break;
-            case Op::Arcsin: for (int i = 0; i < n; ++i) d[i] = O::arcsin(a[i]); break;
-            case Op::Arccos: for (int i = 0; i < n; ++i) d[i] = O::arccos(a[i]); break;
-            case Op::Arctan: for (int i = 0; i < n; ++i) d[i] = O::arctan(a[i]); break;
-            case Op::Tri: for (int i = 0; i < n; ++i) d[i] = O::tri(a[i]); break;
-            case Op::Saw: for (int i = 0; i < n; ++i) d[i] = O::saw(a[i]); break;
-            case Op::Mtof: for (int i = 0; i < n; ++i) d[i] = O::mtof(a[i], a4); break;
-            case Op::Ftom: for (int i = 0; i < n; ++i) d[i] = O::ftom(a[i], a4); break;
-            case Op::Db: for (int i = 0; i < n; ++i) d[i] = O::db(a[i]); break;
-            case Op::Sqr: for (int i = 0; i < n; ++i) d[i] = O::sqr(a[i], b[i]); break;
-            case Op::Wrapdist: for (int i = 0; i < n; ++i) d[i] = O::wrapdist(a[i], b[i]); break;
-            case Op::Gauss: for (int i = 0; i < n; ++i) d[i] = O::gauss(a[i], b[i]); break;
-            case Op::Smoothstep: for (int i = 0; i < n; ++i) d[i] = O::smoothstep(a[i], b[i], c[i]); break;
+            case Op::Copy: SQN_EACH(a[i]); break;
+            case Op::Neg: SQN_EACH(O::neg(a[i])); break;
+            case Op::Add: SQN_EACH(O::add(a[i], b[i])); break;
+            case Op::Sub: SQN_EACH(O::sub(a[i], b[i])); break;
+            case Op::Mul: SQN_EACH(O::mul(a[i], b[i])); break;
+            case Op::Div: SQN_EACH(O::div(a[i], b[i])); break;
+            case Op::Pow: SQN_EACH(O::pow(a[i], b[i])); break;
+            case Op::Mod: SQN_EACH(O::mod(a[i], b[i])); break;
+            case Op::Lt: SQN_EACH(O::lt(a[i], b[i])); break;
+            case Op::Le: SQN_EACH(O::le(a[i], b[i])); break;
+            case Op::Gt: SQN_EACH(O::gt(a[i], b[i])); break;
+            case Op::Ge: SQN_EACH(O::ge(a[i], b[i])); break;
+            case Op::Eq: SQN_EACH(O::eq(a[i], b[i])); break;
+            case Op::Ne: SQN_EACH(O::ne(a[i], b[i])); break;
+            case Op::Min: SQN_EACH(O::min(a[i], b[i])); break;
+            case Op::Max: SQN_EACH(O::max(a[i], b[i])); break;
+            case Op::Clamp: SQN_EACH(O::clamp(a[i], b[i], c[i])); break;
+            case Op::Select: SQN_EACH(O::select(a[i], b[i], c[i])); break;
+            case Op::Sin: SQN_EACH(O::sin(a[i])); break;
+            case Op::Cos: SQN_EACH(O::cos(a[i])); break;
+            case Op::Tanh: SQN_EACH(O::tanh(a[i])); break;
+            case Op::Exp: SQN_EACH(O::exp(a[i])); break;
+            case Op::Log: SQN_EACH(O::log(a[i])); break;
+            case Op::Sqrt: SQN_EACH(O::sqrt(a[i])); break;
+            case Op::Abs: SQN_EACH(O::abs(a[i])); break;
+            case Op::Floor: SQN_EACH(O::floor(a[i])); break;
+            case Op::Sign: SQN_EACH(O::sign(a[i])); break;
+            case Op::Ceil: SQN_EACH(O::ceil(a[i])); break;
+            case Op::Round: SQN_EACH(O::round(a[i])); break;
+            case Op::Frac: SQN_EACH(O::frac(a[i])); break;
+            case Op::Exp2: SQN_EACH(O::exp2(a[i])); break;
+            case Op::Log2: SQN_EACH(O::log2(a[i])); break;
+            case Op::Sin1: SQN_EACH(O::sin1(a[i])); break;
+            case Op::Cos1: SQN_EACH(O::cos1(a[i])); break;
+            case Op::Tan: SQN_EACH(O::tan(a[i])); break;
+            case Op::Arcsin: SQN_EACH(O::arcsin(a[i])); break;
+            case Op::Arccos: SQN_EACH(O::arccos(a[i])); break;
+            case Op::Arctan: SQN_EACH(O::arctan(a[i])); break;
+            case Op::Tri: SQN_EACH(O::tri(a[i])); break;
+            case Op::Saw: SQN_EACH(O::saw(a[i])); break;
+            case Op::Mtof: SQN_EACH(O::mtof(a[i], a4)); break;
+            case Op::Ftom: SQN_EACH(O::ftom(a[i], a4)); break;
+            case Op::Db: SQN_EACH(O::db(a[i])); break;
+            case Op::Sqr: SQN_EACH(O::sqr(a[i], b[i])); break;
+            case Op::Wrapdist: SQN_EACH(O::wrapdist(a[i], b[i])); break;
+            case Op::Gauss: SQN_EACH(O::gauss(a[i], b[i])); break;
+            case Op::Smoothstep: SQN_EACH(O::smoothstep(a[i], b[i], c[i])); break;
             // State advances in sample order inside the loop (d may share a's buffer: read before write).
             case Op::Integ: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::integ(st, a[i], dt); break; }
             case Op::Delay: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = O::delay(st, a[i], b[i], dt); break; }

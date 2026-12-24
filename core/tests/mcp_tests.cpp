@@ -761,6 +761,75 @@ void testStrangers(const fs::path& dir) {
     service.detach(id);
 }
 
+// L1: a job that closes the last instance (a command can make a host do that) must not dead-lock.
+void testCloseFromJob(const fs::path& dir) {
+    ServerOptions o = options(dir);
+    Service service(o);
+    Host a;
+    std::string id;
+    service.tools().add({"close_me", "Close", "Closes the instance.", R"({"type":"object"})", true,
+                         [&](const json::Value&, ToolContext& ctx) {
+                             ctx.hub.onInstance(id, [&](InstanceHost&) { service.detach(id); });
+                             return ToolResult::ok("{}");
+                         }});
+    id = attach(service, a);
+    const int port = service.status().port;
+    const std::string text = call("close_me").text(port, readToken(dir));
+    auto client = std::async(std::launch::async, [port, text] { return roundTrip(port, text); });
+    std::promise<void> over;
+    std::atomic<bool> stop{false};
+    std::thread message([&] {
+        while (!stop.load()) {
+            service.tick();
+            std::this_thread::sleep_for(milliseconds(1));
+        }
+        over.set_value();
+    });
+    const bool answered = client.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+    stop = true;
+    if (over.get_future().wait_for(std::chrono::seconds(5)) != std::future_status::ready || !answered) {
+        std::printf("FAIL: a job that closes the last instance dead-locks\n");
+        std::fflush(stdout);
+        std::_Exit(1);
+    }
+    message.join();
+    CHECK(!service.status().running);
+    CHECK(roundTrip(port, Request{}.text(port, readToken(dir))) == "no connection");
+}
+
+// An instance destroyed on another thread while a job of it runs: detach() returns only when the job is over.
+void testForeignDestroy(const fs::path& dir) {
+    struct Slow : Host {
+        std::atomic<bool>* inside = nullptr;
+        std::string displayName() override {
+            *inside = true;
+            std::this_thread::sleep_for(milliseconds(300));
+            const std::string copy = name;  // still alive: AddressSanitizer would say otherwise
+            *inside = false;
+            return copy;
+        }
+    };
+    Service service(options(dir));
+    Host keeper;
+    attach(service, keeper);
+    std::atomic<bool> inside{false}, early{false};
+    auto host = std::make_unique<Slow>();
+    host->inside = &inside;
+    const std::string id = attach(service, *host);
+    const int port = service.status().port;
+    const std::string text = call("list_instances").text(port, readToken(dir));  // asks every instance for its name
+    auto client = std::async(std::launch::async, [port, text] { return roundTrip(port, text); });
+    std::thread other([&] {
+        while (!inside.load()) std::this_thread::sleep_for(milliseconds(1));
+        service.detach(id);
+        early = inside.load();
+        if (!early) host.reset();
+    });
+    while (client.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+    other.join();
+    CHECK(!early.load());
+}
+
 #if !defined(_WIN32)
 // M2: ports that are taken by silent programs must not hold the message thread.
 void testSilentPorts(const fs::path& dir) {
@@ -833,9 +902,11 @@ int main(int argc, char** argv) {
         testPorts(dir / "ports");
         testSources();
         testStrangers(dir / "strangers");
+        testForeignDestroy(dir / "foreign");
 #if !defined(_WIN32)
         testSilentPorts(dir / "silent");
 #endif
+        testCloseFromJob(dir / "close");
     testManyKeys();
 #if !defined(_WIN32)
         testOpenToken(dir / "open-token");

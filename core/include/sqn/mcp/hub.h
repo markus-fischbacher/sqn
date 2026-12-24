@@ -3,7 +3,8 @@
 //
 // Rules: only the message thread touches an InstanceHost (and with it the Session). A server thread posts a job and
 // waits; both sides claim the job atomically, so a job that timed out is never run later. The message thread never
-// waits for a server thread. An instance that goes away cancels its waiting jobs first. Nothing here is ever called
+// waits for a server thread. An instance that goes away cancels its waiting jobs first; one that goes away on another
+// thread while a job runs is held back by Service::detach until the job is over. Nothing here is ever called
 // by the audio thread, and nothing here calls the engine.
 #pragma once
 

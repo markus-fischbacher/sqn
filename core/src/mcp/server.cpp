@@ -594,6 +594,7 @@ void Service::writeInstanceList() {
 }
 
 std::string Service::attach(InstanceHost& host) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
     const std::string id = hub_.add(host);
     // A failed start is retried after a while, not by every new instance.
     if (status().problem.empty() || Clock::now() >= retryAt_) start();
@@ -602,16 +603,27 @@ std::string Service::attach(InstanceHost& host) {
 }
 
 void Service::detach(const std::string& id) {
+    // Waits for a running tick() of another thread: no job may still use an instance that is being destroyed.
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
     services_.proposals.dropInstance(id);
     hub_.remove(id);  // waiting jobs for it end now
-    if (hub_.size() == 0)
-        stop();
-    else
+    if (hub_.size() != 0)
         writeInstanceList();
+    else if (ticking_ > 0)
+        stopWanted_ = true;  // called by a job: its server thread waits for the job, so stop() would never return
+    else
+        stop();
 }
 
 void Service::tick() {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    ++ticking_;
     hub_.service();
+    if (--ticking_ > 0) return;
+    if (stopWanted_) {
+        stopWanted_ = false;
+        if (hub_.size() == 0) stop();
+    }
     if (hub_.size() == 0) return;
     settle();
     if (listener_ == nullptr && !status().problem.empty() && Clock::now() >= retryAt_) start();

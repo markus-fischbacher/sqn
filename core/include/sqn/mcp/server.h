@@ -43,7 +43,8 @@ struct ServerStatus {
 
 class Listener;  // server.cpp
 
-// The one object per process. All methods except status() and log() belong to the message thread.
+// The one object per process. All methods except status() and log() belong to the message thread; detach() may also
+// come from another thread (a host that destroys an instance there) and then waits for a running tick().
 class Service {
 public:
     explicit Service(ServerOptions options);
@@ -79,6 +80,9 @@ private:
     ToolServices services_;
     std::unique_ptr<Endpoint> endpoint_;  // lives as long as the listener, before it
     std::unique_ptr<Listener> listener_;
+    std::recursive_mutex lifecycle_;  // attach, detach, tick; never taken by a server thread
+    int ticking_ = 0;
+    bool stopWanted_ = false;
     std::chrono::steady_clock::time_point retryAt_{};
     mutable std::mutex statusMutex_;
     ServerStatus status_;

@@ -614,6 +614,33 @@ void staleQuestionTests()
     CHECK (rig.file ("Mine").loadFileAsString() == mine && p.presets().modified());
 }
 
+// "Save as" is open while another sound comes in: name, texts and sound of the file all belong to one of them, the one the form
+// was opened for.
+void openFormTests()
+{
+    std::printf ("preset browser: the sound changes under the form\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto& p = rig.proc;
+    auto d = sqn::initDocument();
+    d.name = "Alpha";
+    d.meta.author = "Ann";
+    d.meta.description = "about alpha";
+    d.slots.back().formula = "gate * 0.25";
+    p.presets().loadSound (d);
+    auto& b = rig.open();
+    press (b.footerButton ("saveAs"));
+    CHECK (p.presets().load (*sqn::programPreset (1)).ok);
+    pump();
+    const auto heard = stateOf (p);
+    press (b.sheet().answerButton (0));
+    rig.settle();
+    const auto saved = sqn::parsePatch (rig.file ("Alpha").loadFileAsString().toStdString());
+    CHECK (saved.ok && saved.doc.name == "Alpha" && saved.doc.meta.author == "Ann" && saved.doc.meta.description == "about alpha");
+    CHECK (saved.ok && saved.doc.slots.back().formula == "gate * 0.25");
+    CHECK (stateOf (p) == heard && p.presets().key() == "factory:kick");
+}
+
 #if ! JUCE_WINDOWS
 // A pipe (or any other special file) in the Blocks folder is refused like any unreadable file; it is never waited for.
 void blockPipeTests()
@@ -806,6 +833,7 @@ int main (int argc, char** argv)
     serviceTests();
     browserTests();
     staleQuestionTests();
+    openFormTests();
 #if ! JUCE_WINDOWS
     blockPipeTests();
 #endif

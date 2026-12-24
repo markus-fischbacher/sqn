@@ -754,9 +754,11 @@ void PresetBrowser::runSave (bool confirmed, sqn::Document d, std::shared_ptr<co
 void PresetBrowser::saveAs()
 {
     actions.flush();
-    const auto& d = proc.session().document();
+    // The form is about the sound it was opened for, also if another one comes in while it is open (program change, throw).
+    const auto d = proc.session().document();
+    const auto ticket = proc.presets().ticket();
     dialog->openForm (tr (Text::preset_save_as_title), utf8 (d.name), &d);
-    dialog->setAnswers ({ { tr (Text::preset_save), [this] { submitSaveAs (dialog->formDocument (proc.session().document()), {}, proc.presets().ticket()); } },
+    dialog->setAnswers ({ { tr (Text::preset_save), [this, d, ticket] { submitSaveAs (dialog->formDocument (d), {}, ticket); } },
                           { tr (Text::preset_cancel), {} } });
 }
 

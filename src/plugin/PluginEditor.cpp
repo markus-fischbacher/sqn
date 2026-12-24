@@ -1138,6 +1138,7 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
         m.addItem (4, ui::tr (ui::Text::settings_legends_always), true, slots.legendDefault());
     m.addItem (20, ui::tr (ui::Text::settings_animate_curves), true, ui::animateCurvesSetting());
     m.addSeparator();
+    m.addItem (kFirstStepsMenuId, ui::tr (ui::Text::settings_first_steps));
     m.addItem (kNoSoundMenuId, ui::tr (ui::Text::nosound_menu));
     if (proc.appMode())
     {
@@ -1171,6 +1172,8 @@ void SqnEditor::applySettingsChoice (int id)
         ui::UserSettings::set ("slot_legends", on ? "1" : "0");
         slots.setLegendDefault (on);
     }
+    else if (id == kFirstStepsMenuId)
+        openHelpPage (ui::lang() == sqn::Lang::De ? "guide/erste-schritte.md" : "guide/first-steps.md");
     else if (id == kNoSoundMenuId)
         askNoSound();
     else if (id == 20)

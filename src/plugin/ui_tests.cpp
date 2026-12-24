@@ -9239,6 +9239,26 @@ void noSoundTests()
         CHECK (r.text() == tr (Text::nosound_master));
     }
 
+    // "First steps" in the gear menu opens the start page of the help in the chosen language; its links lead on.
+    for (const auto lang : { ui::LangChoice::De, ui::LangChoice::En })
+    {
+        ui::setLangChoice (lang);
+        SoundRig r;
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (r.ed.buildSettingsMenu(), items);
+        CHECK (std::any_of (items.begin(), items.end(), [] (const auto& e) { return e.second == SqnEditor::kFirstStepsMenuId; }));
+        r.ed.applySettingsChoice (SqnEditor::kFirstStepsMenuId);
+        auto* help = r.ed.helpPanel();
+        CHECK (help != nullptr && help->currentFile() == (ui::lang() == sqn::Lang::De ? "guide/erste-schritte.md" : "guide/first-steps.md"));
+        if (help != nullptr)
+        {
+            CHECK (help->warningCount() == 0 && help->linkCount() >= 10);
+            help->followLink ("macros.md");  // a sibling page of the guide
+            CHECK (help->currentFile() == "guide/macros.md");
+        }
+    }
+    ui::setLangChoice (ui::LangChoice::System);
+
     // The app: no audio output, and the MIDI lamp.
     {
         juce::AudioDeviceManager dm;  // never initialised: no device

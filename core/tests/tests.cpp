@@ -820,6 +820,81 @@ void testAdaaExecutors() {
     }
 }
 
+// A value the formula writes twice is computed once (Program::merged). The bits must not differ from the program as
+// written, which stays unchanged for the cost rule.
+void testRepeatedValues() {
+    CompileOptions shaper;
+    shaper.adaa = true;
+    struct Case { const char* src; bool adaa; size_t code, merged; };
+    const Case cases[] = {
+        {"sin(s1 * 3) + sin(s1 * 3)", false, 5, 3},
+        {"(s1 ^ 3) * (s1 ^ 3) - s1 ^ 3", false, 8, 4},
+        {"frac(t / k1) * sin((frac(t / k1) + 1) * s1) + gauss(frac(t / k1), 0.3)", false, 12, 8},
+        {"tanh(2 * s1) + tanh(2 * s1) + abs(2 * s1)", true, 8, 6},        // each tanh keeps its own history
+        {"noise() * s1 + noise() * s1", false, 5, 0},                      // two calls are two sources: nothing to merge
+        {"sin(s1) + cos(s1)", false, 3, 0},
+    };
+    for (const Case& k : cases) {
+        const CompileResult r = k.adaa ? compileFormula(k.src, shaper) : compileFormula(k.src);
+        CHECK(r.ok && r.program.code.size() == k.code && r.program.merged.size() == k.merged);
+        Program written = r.program;
+        written.merged.clear();
+        for (EvalMode mode : {EvalMode::Block, EvalMode::PerSample}) {
+            auto run = [&](const Program& p) {
+                Evaluator e;
+                AdaaState adaa;
+                std::array<OpState, kMaxStateful> ops{};
+                e.set(kInKnob0, 0.7f);
+                for (int i = 0; i < 128; ++i) {
+                    e.inputs[static_cast<size_t>(kInSlot0) * kMaxBlock + uz(i)] = std::sin(0.11f * static_cast<float>(i)) * 1.3f;
+                    e.inputs[static_cast<size_t>(kInT) * kMaxBlock + uz(i)] = 0.01f * static_cast<float>(i);
+                }
+                std::vector<float> out(128);
+                execute(p, e.ctx(), 128, out.data(), mode, MathKind::Sqn, &adaa, ops.data());
+                return out;
+            };
+            CHECK(run(r.program) == run(written));
+        }
+    }
+}
+
+// Block mode runs every element-wise instruction in SIMD, also when it writes into its operand's block; per-sample mode is
+// scalar. Same bits for every operator and every kind of number (NaN payloads aside: the slot outputs zero them).
+void testSimdAgainstScalar() {
+    const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
+    const float special[] = {0.0f, -0.0f, 1.0f, -1.0f, 0.5f, -0.5f, 2.5f, -2.5f, 0.49999997f, 8388609.0f, -8388609.0f,
+                             1e-30f, -1e-30f, 1e-42f, 1e30f, -1e30f, 3e38f, -3e38f, inf, -inf, nan, 100.0f, -100.0f, 1e-9f};
+    constexpr int n = static_cast<int>(std::size(special));
+    Evaluator e;
+    for (int i = 0; i < kMaxBlock; ++i) {
+        e.inputs[uz(i)] = i < 96 ? special[i % n] : 0.0371f * static_cast<float>(i - 110);
+        e.inputs[static_cast<size_t>(kMaxBlock) + uz(i)] = special[(i / n + i) % n];
+        e.inputs[static_cast<size_t>(2 * kMaxBlock) + uz(i)] = special[(i / 7 + 3) % n];
+    }
+    int bad = 0;
+    auto check = [&](Program p) {
+        for (int length : {1, 3, 4, 7, 16, 31, 128}) {
+            AdaaState a, b;
+            std::vector<float> block(128, 0.0f), scalar(128, 0.0f);
+            execute(p, e.ctx(), length, block.data(), EvalMode::Block, MathKind::Sqn, &a);
+            execute(p, e.ctx(), length, scalar.data(), EvalMode::PerSample, MathKind::Sqn, &b);
+            for (size_t i = 0; i < block.size(); ++i)
+                bad += std::isnan(block[i]) ? !std::isnan(scalar[i]) : std::memcmp(&block[i], &scalar[i], sizeof(float)) != 0;
+        }
+    };
+    for (int o = 0; o <= static_cast<int>(Op::ClampAdaa); ++o)
+        for (bool inPlace : {false, true}) {
+            Program p;
+            p.inputIds = {0, 1, 2};
+            p.numTemps = 2;
+            p.numAdaa = static_cast<Op>(o) >= Op::TanhAdaa ? 1 : 0;
+            p.code = {{Op::Copy, 3, 0, 0, 0}, {static_cast<Op>(o), static_cast<uint8_t>(inPlace ? 3 : 4), 3, 1, 2}};
+            p.result = static_cast<uint8_t>(inPlace ? 3 : 4);
+            check(p);
+        }
+    CHECK(bad == 0);
+}
+
 PatchDef shaperPatch(const std::string& shaper, int os, bool adaa, float drive = 1.0f) {
     PatchDef def;
     def.name = "os-test";
@@ -1849,6 +1924,8 @@ int main() {
     testOversamplingFilters();
     testAdaa();
     testAdaaExecutors();
+    testRepeatedValues();
+    testSimdAgainstScalar();
     testOversampledSlot();
     testAliasing();
     std::printf("block-size independence\n");

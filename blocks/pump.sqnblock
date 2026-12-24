@@ -1,0 +1,20 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "pump", "version": 1,
+  "name": {"de": "Pumpen", "en": "Pump"},
+  "tooltip": {"de": "Duckt die Lautstärke auf jedem Beat kurz weg, wie unter einer Kick.", "en": "Ducks the level on every beat, as if a kick drum pushed it down."},
+  "category": "rhythm",
+  "roles": ["amp"],
+  "params": [
+    {"id": "depth", "type": "knob", "name": {"de": "Pump-Tiefe", "en": "Pump depth"}, "tooltip": {"de": "Wie weit die Lautstärke absinkt.", "en": "How far the level drops."}, "min": 0, "max": 1, "default": 0.85},
+    {"id": "recover", "type": "knob", "name": {"de": "Erholung", "en": "Recovery"}, "tooltip": {"de": "Wie schnell es wieder laut wird, in Beats.", "en": "How fast it gets loud again, in beats."}, "min": 0.05, "max": 0.6, "default": 0.2}
+  ],
+  "formula": "smooth(1.0 - depth * exp(-beat_frac / recover), 0.004)",
+  "maxFrequencyHz": 100,
+  "insert": {"amp": "clamp(t * 3.0, 0.0, 1.0) * pump({depth}, {recover}) * (gate + (1.0 - gate) * exp(-t_off * 4.0))"},
+  "preview": {"note": "C3", "slots": [
+    {"role": "amp", "formula": "{call}"},
+    {"role": "osc", "formula": "0.5 * sin(tau * ph) + 0.25 * sin(2.0 * tau * ph) + 0.17 * sin(3.0 * tau * ph) + 0.12 * sin(4.0 * tau * ph) + 0.1 * sin(5.0 * tau * ph)"}
+  ]},
+  "author": "Klirrwerk"
+}

@@ -1,0 +1,41 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 1,
+  "languageVersion": 1,
+  "name": "Euclidean percussion",
+  "meta": {
+    "description": "k1 hits spread as evenly as possible over 16 sixteenth steps, locked to the song position. k2 rotation, k3 decay speed, k4 pitch knock in semitones.",
+    "tags": ["template"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 7.34,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "gate", "formula": "floor((mod(floor(beat * 4.0) + round(k2), 16.0) + 1.0) * round(k1) / 16.0) - floor(mod(floor(beat * 4.0) + round(k2), 16.0) * round(k1) / 16.0)"},
+    {"id": 2, "role": "pitch", "formula": "k4 * exp(-frac(beat * 4.0) * 12.0)"},
+    {"id": 3, "role": "amp", "formula": "min(frac(beat * 4.0) * 150.0, 1.0) * clamp((1.0 - frac(beat * 4.0)) * 6.0, 0.0, 1.0) * exp(-frac(beat * 4.0) * k3) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"id": 4, "role": "osc", "formula": "0.8 * sin1(ph + 0.12 * sin1(2.0 * ph))", "pitchSource": 2}
+  ],
+  "knobs": {
+    "k1": {"value": 5, "default": 5, "min": 1, "max": 16, "name": "Schläge"},
+    "k2": {"value": 0, "default": 0, "min": 0, "max": 15, "name": "Drehung"},
+    "k3": {"value": 5, "default": 5, "min": 1, "max": 20, "name": "Kürze"},
+    "k4": {"value": 14, "default": 14, "min": 0, "max": 36, "name": "Knack"}
+  },
+  "macros": {},
+  "bindings": []
+}

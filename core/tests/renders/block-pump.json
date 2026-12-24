@@ -1,0 +1,17 @@
+{
+  "patch": "block-pump",
+  "script": "preview",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -10.9361,
+  "true_peak_dbfs": -10.9361,
+  "lufs_integrated": -16.8099,
+  "rms_dbfs": -19.2533,
+  "dc_left": 9.2785,
+  "dc_right": 9.2785,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "609a4c816da89e9f"
+}

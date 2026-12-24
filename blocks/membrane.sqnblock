@@ -1,0 +1,20 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "membrane", "version": 1,
+  "name": {"de": "Trommelfell", "en": "Drum head"},
+  "tooltip": {"de": "Ein Trommelschlag wie auf ein gespanntes Fell, der Ton fällt kurz ab.", "en": "A drum hit like on a stretched skin, with a short drop in pitch."},
+  "category": "physics",
+  "roles": ["osc"],
+  "params": [
+    {"id": "length", "type": "knob", "name": {"de": "Länge", "en": "Length"}, "tooltip": {"de": "Wie lange die Trommel klingt, in Sekunden.", "en": "How long the drum rings, in seconds."}, "min": 0.15, "max": 2, "default": 0.7},
+    {"id": "drop", "type": "knob", "name": {"de": "Tonabfall", "en": "Pitch drop"}, "tooltip": {"de": "Wie stark der Ton im ersten Moment abfällt.", "en": "How much the pitch falls at the very start."}, "min": 0, "max": 2, "default": 0.6},
+    {"id": "skin", "type": "knob", "name": {"de": "Fell", "en": "Skin"}, "tooltip": {"de": "Wie viel vom Eigenklang des Fells dazukommt.", "en": "How much of the skin's own sound is added."}, "min": 0, "max": 1, "default": 0.6}
+  ],
+  "formula": "0.45 * (sin1(freq * (t + drop * 0.03 * (1.0 - exp(-t / 0.03)))) * exp(-t * 6.9 / length) + 0.55 * skin * sin1(freq * 1.59 * (t + drop * 0.03 * (1.0 - exp(-t / 0.03)))) * exp(-t * 13.8 / length) + 0.4 * skin * sin1(freq * 2.14 * (t + drop * 0.03 * (1.0 - exp(-t / 0.03)))) * exp(-t * 17.2 / length) + 0.3 * skin * sin1(freq * 2.3 * (t + drop * 0.03 * (1.0 - exp(-t / 0.03)))) * exp(-t * 19.7 / length) + 0.22 * skin * sin1(freq * 2.65 * (t + drop * 0.03 * (1.0 - exp(-t / 0.03)))) * exp(-t * 23.0 / length) + 0.18 * skin * sin1(freq * 2.92 * (t + drop * 0.03 * (1.0 - exp(-t / 0.03)))) * exp(-t * 27.6 / length))",
+  "maxFrequencyHz": 20000,
+  "preview": {"note": "G2", "slots": [
+    {"role": "amp", "formula": "min(t * 2000.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 12.0))"},
+    {"role": "osc", "formula": "{call}"}
+  ]},
+  "author": "Klirrwerk"
+}

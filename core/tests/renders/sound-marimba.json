@@ -1,0 +1,17 @@
+{
+  "patch": "sound-marimba",
+  "script": "phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 288000,
+  "peak_dbfs": -7.5651,
+  "true_peak_dbfs": -7.5630,
+  "lufs_integrated": -17.9981,
+  "rms_dbfs": -23.3291,
+  "dc_left": 0.0000,
+  "dc_right": 0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "86dbbeab565ac3bf"
+}

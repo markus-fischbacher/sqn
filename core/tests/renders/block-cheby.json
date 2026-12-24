@@ -1,0 +1,17 @@
+{
+  "patch": "block-cheby",
+  "script": "preview",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 96000,
+  "peak_dbfs": -9.0254,
+  "true_peak_dbfs": -9.0249,
+  "lufs_integrated": -14.6119,
+  "rms_dbfs": -17.9101,
+  "dc_left": -0.0000,
+  "dc_right": -0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "911f29b43b2da8d3"
+}

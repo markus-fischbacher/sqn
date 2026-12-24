@@ -1,0 +1,17 @@
+{
+  "patch": "sound-noise-hat",
+  "script": "phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 230400,
+  "peak_dbfs": -1.6012,
+  "true_peak_dbfs": -0.1305,
+  "lufs_integrated": -18.7130,
+  "rms_dbfs": -26.7548,
+  "dc_left": 8.7813,
+  "dc_right": 8.7813,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "5e55c85aa1bd0bbf"
+}

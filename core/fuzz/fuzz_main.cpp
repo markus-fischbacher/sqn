@@ -344,7 +344,7 @@ int main(int argc, char** argv) {
             checkBlockFile(rep, st, r, mutate(r, files[r.below(static_cast<uint32_t>(files.size()))], files), r.chance(1));
         // Whole random formulas as the block formula and as the insert text.
         for (int i = 0, n = budget(1500); i < n; ++i) {
-            std::string f = files[3];
+            std::string f = files[builtinBlockIds().size()];  // the renamed heartbeat: a formula and an "amp" insert
             GenOptions go;
             go.maxDepth = 1 + static_cast<int>(r.below(8));
             std::string body = gen.formula(go);

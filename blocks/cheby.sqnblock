@@ -1,0 +1,25 @@
+{
+  "format": "sqn-block", "formatVersion": 1, "languageVersion": 1,
+  "id": "cheby", "version": 1,
+  "name": {"de": "Oberton-Mischer", "en": "Harmonic mixer"},
+  "tooltip": {"de": "Mischt einem reinen Sinus einzelne Obertöne dazu, je Regler einen.", "en": "Adds single overtones to a pure sine, one per knob."},
+  "category": "fractal",
+  "roles": ["shaper"],
+  "params": [
+    {"id": "input", "type": "signal", "signal": "x"},
+    {"id": "third", "type": "knob", "name": {"de": "Quint-Oberton", "en": "Third harm."}, "tooltip": {"de": "Stärke des 3. Obertons, klingt hohl.", "en": "Strength of the 3rd harmonic, sounds hollow."}, "min": 0, "max": 1, "default": 0.6},
+    {"id": "fifth", "type": "knob", "name": {"de": "Glanz", "en": "Shine"}, "tooltip": {"de": "Stärke des 5. Obertons.", "en": "Strength of the 5th harmonic."}, "min": 0, "max": 1, "default": 0.35},
+    {"id": "seventh", "type": "knob", "name": {"de": "Rauigkeit", "en": "Grit"}, "tooltip": {"de": "Stärke des 7. Obertons, macht rauer.", "en": "Strength of the 7th harmonic, adds grit."}, "min": 0, "max": 1, "default": 0.15}
+  ],
+  "formula": "input * (1.0 + third * (4.0 * input * input - 3.0) + fifth * ((16.0 * input * input - 20.0) * input * input + 5.0) + seventh * (((64.0 * input * input - 112.0) * input * input + 56.0) * input * input - 7.0)) / (1.0 + third + fifth + seventh)",
+  "maxFrequencyHz": 20000,
+  "nonlinearity": "strong",
+  "insert": {"shaper": "cheby(x, {third}, {fifth}, {seventh})"},
+  "preview": {"note": "C4", "slots": [
+    {"role": "pitch", "formula": "0.2 * sin1(5.5 * t) * clamp((t - 0.25) * 3.0, 0.0, 1.0)"},
+    {"role": "amp", "formula": "min(t * 200.0, 1.0) * (gate + (1.0 - gate) * exp(-t_off * 25.0))"},
+    {"role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1},
+    {"role": "shaper", "formula": "{call}"}
+  ]},
+  "author": "Klirrwerk"
+}

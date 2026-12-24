@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -29,13 +30,13 @@ static render::Report measureTestNote(const sqn::PatchDef& def, const render::Op
 
 int main(int argc, char** argv) {
     std::string dir = "presets/factory";
-    double lufsTarget = leveltarget::kTargetLufs;
+    double lufsOverride = std::numeric_limits<double>::quiet_NaN();  // --lufs; else the target of the phrase
     bool apply = false, check = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : (std::fputs("missing value\n", stderr), std::exit(2), std::string()); };
         if (a == "--dir") dir = next();
-        else if (a == "--lufs") lufsTarget = std::atof(next().c_str());
+        else if (a == "--lufs") lufsOverride = std::atof(next().c_str());
         else if (a == "--apply") apply = true;
         else if (a == "--check") check = true;
         else return std::fputs("usage: sqn_levels --dir DIR [--lufs LUFS] [--apply | --check]\n", stderr), 2;
@@ -57,6 +58,7 @@ int main(int argc, char** argv) {
         const std::string key = fs::path(file).stem().string();
         const leveltarget::Phrase* ph = leveltarget::findPhrase(key);
         if (!ph) return std::fprintf(stderr, "no phrase for preset %s (add it to level_target.h)\n", key.c_str()), 1;
+        const double lufsTarget = std::isnan(lufsOverride) ? ph->lufs : lufsOverride;
         const sqn::SettingInfo& mi = sqn::settingInfo(sqn::Setting::MasterGainDb);
         const sqn::SettingInfo& pi = sqn::settingInfo(sqn::Setting::PatchGainDb);
         o.masterGainDb = static_cast<float>(mi.def);  // measured at the default master

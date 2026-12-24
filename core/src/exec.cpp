@@ -23,6 +23,11 @@
 #else
 #define SQN_NO_LOOP_DEPENDENCY
 #endif
+#if defined(__clang__)
+#define SQN_INTERLEAVE4 _Pragma("clang loop vectorize(assume_safety) interleave_count(4)")
+#else
+#define SQN_INTERLEAVE4 SQN_NO_LOOP_DEPENDENCY
+#endif
 #define SQN_EACH(expr) SQN_NO_LOOP_DEPENDENCY for (int i = 0; i < n; ++i) d[i] = expr
 
 namespace sqn {
@@ -111,16 +116,29 @@ void runBlock(const Program& p, const ExecContext& ctx, int n, float* out, AdaaS
             case Op::BlSqr: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = waves::blsqr(*p.waves, st, a[i], b[i], c[i], dt); break; }
             case Op::BlTri: { OpState& st = ops[si++]; for (int i = 0; i < n; ++i) d[i] = waves::bltri(*p.waves, st, a[i], b[i], dt); break; }
             case Op::TanhAdaa: {
-                // Two passes: all ln(cosh) values first, then the combination. Neither has a loop-carried
-                // dependency (index 0 holds the history), so both vectorize. Same arithmetic per sample as
-                // math::tanhAdaa.
+                // Three passes over the block (index 0 holds the history), none with a loop-carried dependency. Same
+                // arithmetic per sample as math::tanhAdaa.
                 float xs[kMaxBlock + 1];
                 double fs[kMaxBlock + 1];
                 xs[0] = math::adaaLimit(adaa->x[ai]);
                 fs[0] = adaa->f[ai];
                 for (int i = 0; i < n; ++i) xs[i + 1] = math::adaaLimit(a[i]);  // read first: d may share a's buffer
-                for (int i = 0; i < n; ++i) fs[i + 1] = math::logCoshD(xs[i + 1]);
-                for (int i = 0; i < n; ++i) d[i] = math::tanhAdaaOut(xs[i + 1], xs[i], fs[i + 1], fs[i]);
+                // ln(cosh) is one long chain of double operations: four SIMD chains side by side hide its latency.
+                SQN_INTERLEAVE4 for (int i = 0; i < n; ++i) fs[i + 1] = math::logCoshD(xs[i + 1]);
+                // The quotient for every sample, then the rare tiny steps (and the first sample of a note, x1 = NaN)
+                // again with the midpoint rule of tanhAdaaOut: its branch would keep the whole loop scalar.
+                int tiny = 0;
+                SQN_NO_LOOP_DEPENDENCY for (int i = 0; i < n; ++i) {
+                    const double dx = static_cast<double>(xs[i + 1]) - static_cast<double>(xs[i]);
+                    const double y = (fs[i + 1] - fs[i]) / dx;
+                    d[i] = static_cast<float>(y > 1.0 ? 1.0 : (y < -1.0 ? -1.0 : y));
+                    tiny |= !(dx >= math::kAdaaEps || dx <= -math::kAdaaEps);
+                }
+                if (tiny)
+                    for (int i = 0; i < n; ++i) {
+                        const double dx = static_cast<double>(xs[i + 1]) - static_cast<double>(xs[i]);
+                        if (!(dx >= math::kAdaaEps || dx <= -math::kAdaaEps)) d[i] = math::tanhAdaaOut(xs[i + 1], xs[i], fs[i + 1], fs[i]);
+                    }
                 adaa->x[ai] = xs[n];
                 adaa->f[ai++] = fs[n];
                 break;

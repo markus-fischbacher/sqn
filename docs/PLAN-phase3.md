@@ -88,6 +88,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Jeden Wurf kurz im Hintergrund rendern und messen: still, zu laut, nur Rauschen oder NaN wird verworfen und neu gewürfelt. Danach Pegel angleichen. Grenzwerte: Frage 3. „Nur Rauschen“ heißt: die Energie ist gleichmäßig über alle Tonhöhen verteilt, ohne erkennbare Töne.
 - **Ergebnis:** Kein schlechter Wurf erreicht Dich.
 - **Test:** **10 000 Würfe** mit festen Seeds (Gate-Kriterien 1 und 2). Bericht: Anteil abgelehnt, je Grund und Instrumenttyp. Alle ausgegebenen Patches werden nachgemessen. Zweiter Lauf liefert dieselben Patches.
+- **Stand 24.12.2026:** im Kern gebaut (Prüfungen 3 bis 10, Pegelangleich, Abbrechen). 10 000-er-Lauf mit `sqn_dice_net_run` und `dice_net_report.py` auf Apple Silicon: kein `SQN-D001`, 13 abgelehnte Versuche (alle Pad, Ausklang), zweiter Lauf byte-gleich. Offen: von Maxx gehört (`hoermappe_wuerfel_netz`), Grenzwerte danach bestätigt.
 
 ### 7a. Engine: ganzer Patch-Wechsel beim Spielen (K1) ✅
 

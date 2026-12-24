@@ -190,6 +190,9 @@ target_link_libraries(sqn_dice_hoermappe PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_dice_hoermappe PRIVATE tools)
 add_custom_target(hoermappe_wuerfel COMMAND sqn_dice_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-wuerfel
     DEPENDS sqn_dice_hoermappe COMMENT "Rendering the dice listening files into build/hoermappe-wuerfel")
+#   cmake --build build/coreonly --target hoermappe_wuerfel_netz   -> build/hoermappe-wuerfel-netz (with the safety net, list.json)
+add_custom_target(hoermappe_wuerfel_netz COMMAND sqn_dice_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-wuerfel-netz --net 1
+    DEPENDS sqn_dice_hoermappe COMMENT "Rendering the dice listening files, with the safety net, into build/hoermappe-wuerfel-netz")
 
 # PROTOTYPE listening page for candidate science-pack blocks (presets/science-draft, NOT embedded in the plug-in; no ctest).
 #   cmake --build build --target hoermappe_bausteine   -> <build>/hoermappe-bausteine/index.html
@@ -365,12 +368,22 @@ target_compile_definitions(sqn_graph_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURREN
 add_test(NAME sqn_graph_tests COMMAND sqn_graph_tests)
 
 # The dice core (SPEC-wuerfel, package 6).
-target_sources(sqn_core PRIVATE src/dice.cpp src/dice_new.cpp src/dice_mutate.cpp src/dice_recipes.cpp src/dice_patch.cpp)
+target_sources(sqn_core PRIVATE src/dice.cpp src/dice_new.cpp src/dice_mutate.cpp src/dice_recipes.cpp src/dice_patch.cpp src/dice_net.cpp)
 add_executable(sqn_dice_tests tests/dice_test.cpp)
 target_link_libraries(sqn_dice_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_dice_tests PRIVATE tools)
 target_compile_definitions(sqn_dice_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_dice_tests COMMAND sqn_dice_tests)
+
+# The safety net of the dice (package 7): every check, and a small sample through the whole net.
+add_executable(sqn_dice_net_tests tests/dice_net_test.cpp)
+target_link_libraries(sqn_dice_net_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_dice_net_tests PRIVATE tools)
+add_test(NAME sqn_dice_net_tests COMMAND sqn_dice_net_tests)
+# The 10 000 throws of the gate, a tool run (core/tools/sqn_dice_net_run.cpp, summed up by dice_net_report.py).
+add_executable(sqn_dice_net_run tools/sqn_dice_net_run.cpp)
+target_link_libraries(sqn_dice_net_run PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_dice_net_run PRIVATE tools)
 
 add_executable(sqn_curves_tests tests/curves_test.cpp)
 target_link_libraries(sqn_curves_tests PRIVATE sqn_core sqn_warnings)

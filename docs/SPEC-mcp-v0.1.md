@@ -114,10 +114,15 @@ Keine CORS-Header, `OPTIONS` wird abgelehnt.
   - `load_patch` und `load_preset` laden den Patch, behalten aber **Deine** Limiter-Einstellungen. Das Ergebnis enthält die Warnung `SQN-M014`.
 - Deine Lautstärke ändern (**Entscheidung Maxx, 24.12.2026**). **Warum:** Zusammen mit dem Patch-Pegel konnte eine KI den Ton um etwa 45 dB anheben. Das kann Ohren und Boxen schaden.
   - Der **Master-Regler** (`master_gain_db`) ist gesperrt wie der Limiter, auf jedem Weg: `set_setting` lehnt ab (`SQN-M011`), `load_patch`, `load_preset`, Würfel und `undo` behalten Deinen Wert.
-  - Der **Patch-Pegel** (`patch_gain_db`) darf beliebig nach unten. Nach oben darf die KI höchstens **6 dB** über den Wert, den Du zuletzt selbst eingestellt, geladen oder angenommen hast. Mehrere Schritte zählen zusammen, nicht einzeln. *6 dB ist ein Startwert, den Du noch bestätigen solltest.*
+  - Der **Patch-Pegel** (`patch_gain_db`) darf beliebig nach unten. Nach oben darf die KI höchstens **6 dB** über den Wert, den Du zuletzt **selbst** eingestellt oder geladen hast. Einen Vorschlag anzunehmen hebt diesen Ausgangswert nicht an. Mehrere Schritte zählen zusammen, nicht einzeln. *6 dB ist ein Startwert, den Du noch bestätigen solltest.*
   - `set_setting` und `undo` lehnen darüber ab. `load_patch` senkt den Pegel aus der Datei auf diese Grenze und sagt das als Warnung.
   - `load_preset` und der Würfel behalten ihren Pegel: Presets und Würfe sind auf etwa -18 LUFS ausgeglichen, ein leiser Klang braucht dafür viel Pegel. **Warum:** Die Werks-Presets und Klänge liegen zwischen -8,8 und +21,8 dB, der Start-Patch bei -6,3 dB. 13 von 27 lägen über der Grenze und wären sonst zu leise. Ein Vorschlag, der den Pegel anhebt, sagt das.
-  - Lauter geht es auch über Formel, Regler, Macro oder Effekt. Das verbietet SQN nicht, aber es **misst**: Vor und nach der Änderung spielt der Server kurz eine Note (nicht auf dem Audio-Thread, nicht hörbar). Wird es um mindestens 3 dB lauter, steht das im Vorschlag und als `louder_db` in der Antwort. **Grenze:** Gemessen wird eine Note (C3, Anschlag 100, 1,5 s). Ein Klang, der nur bei anderen Noten oder später laut wird, fällt nicht auf. Dafür bleibt Dein Limiter.
+  - Lauter geht es auch über Formel, Regler, Macro oder Effekt. Das verbietet SQN nicht, aber es **misst**, nicht auf dem Audio-Thread und nicht hörbar:
+    - Verglichen wird mit dem **letzten Klang, den Du selbst gemacht hast**, nicht mit dem vorigen Schritt der KI, und mit Deinem eingestellten Master. **Warum:** Viele kleine Schritte würden sonst nie auffallen.
+    - Gespielt werden tiefe, mittlere und hohe Note, ein hart angeschlagener Akkord, eine lange Note (6 s) und einmal alle Regler und Macros ganz unten und ganz oben. Es zählen die lautesten 0,4 s. Wird die Zeit knapp (8 s), fallen lange Note und Regler weg.
+    - Ab 3 dB mehr steht das im Vorschlag und als `louder_db` in der Antwort. Solange gemessen wird, kann man nicht übernehmen. Klappt die Messung nicht, sagt der Vorschlag das.
+    - **Ohne Bestätigung** steht ein deutlicher Anstieg im Feld, in der Statuszeile und im Protokoll, bis Du „Verstanden“ drückst oder selbst etwas änderst.
+    - **Grenze:** Ein Klang, der nur an einer nicht gespielten Stelle laut wird (andere Note, Modulationsrad, spätere Songposition), fällt nicht auf. Dafür bleibt Dein Limiter.
 - Den Ton der Live-Ausgabe bekommen.
 - Das Rechenbudget sprengen oder Audio-Werte am NaN-Schutz vorbeischieben (gleicher Prüfer, gleiche Kostenregel).
 
@@ -522,15 +527,16 @@ Lücken in Abschnitt 7, so gelöst (bitte prüfen):
 - Geänderte Knoten und Regler blinken nicht. Es gibt auch keinen Hinweistext „Änderung der KI“ am Rückgängig-Knopf.
 - Vorschläge gehen erst, wenn das Fenster der Instanz einmal offen war. Vorher wird die Änderung abgelehnt (`SQN-M009`).
 - Die Bestätigung abschalten braucht einen zweiten Klick. Die Schalter „Ton senden“ und „Bestätigung“ gelten für alle Instanzen.
-- Das Protokoll zeigt die Werkzeugnamen, wie sie sind (zum Beispiel `set_knob`).
 
 Aus der Prüfung geändert:
 
 - **Zusammenfassung eines Vorschlags:** SQN berechnet sie aus dem Unterschied zwischen dem Patch jetzt und dem Probelauf, nicht aus den Angaben des Clients. Lautstärke steht oben. Ein Vorschlag ohne vollständige Zusammenfassung lässt sich nicht annehmen.
-- **Warten:** Ein Vorschlag verfällt nach 10 Minuten. Ein Client hat höchstens 4 wartende. *Beides sind Startwerte.*
+- **Warten:** Ein Vorschlag verfällt nach 10 Minuten. Je Instanz warten höchstens 4; der Name, den sich ein Client gibt, zählt dafür nicht. *Beides sind Startwerte.*
 - **Rückgängig durch die KI** behält Deinen Master und Limiter. Hast Du seit dem Schritt selbst etwas daran geändert (auch über den Host), wird abgelehnt.
-- **Verlauf:** Schritte der KI verdrängen nie Deine eigenen. Von der KI bleiben höchstens 50 Schritte, ältere werden zusammengefasst.
-- **Protokoll:** Änderungen und Speichern stehen in einer eigenen Liste, harmlose Aufrufe können sie nicht hinausschieben.
+- **Verlauf:** Schritte der KI verdrängen nie Deine eigenen. Aufeinanderfolgende Schritte der KI werden ab 50 zusammengefasst; wechseln sie sich mit Deinen ab, bleiben sie einzeln. Auch Dein eigenes Rückgängig lässt bei Schritten der KI Master und Limiter, wie sie gerade sind.
+- **Übernehmen:** Erst wenn alles angezeigt wurde und die Lautstärke gemessen ist. Eine halbe Sekunde nach jeder Entscheidung oder Änderung der Liste wirkt „Übernehmen“ nicht (Doppelklick). Erledigte Vorschläge behalten ihren Platz.
+- **Protokoll:** Änderungen und Speichern stehen in einer eigenen Liste, harmlose Aufrufe können sie nicht hinausschieben. Fallen alte Änderungen heraus, steht da, wie viele. Die Anfragen haben lesbare Namen.
+- **`save_preset`:** höchstens 100 je Programmlauf, und nie in die letzten 100 freien Plätze des Ordners.
 - **Verbindungen:** Braucht der Server Platz, gehen zuerst die, die noch nichts geschickt haben.
 - **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
 - Ein angenommenes Speichern schreibt die Datei im Hintergrund. Ein fehlgeschlagener Start steht als Problem im Feld.

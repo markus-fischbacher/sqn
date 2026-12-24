@@ -5260,7 +5260,8 @@ float runBlocks (SqnProcessor& proc, int blocks, int skip = 0)
 // ---- Panic: header button in plug-in and app (both layouts), what it silences, Esc in the app only, the SQN-P040 hint.
 void setAmpFormula (SqnProcessor& proc, const char* formula)
 {
-    for (const auto& sl : proc.session().document().slots)
+    const auto slots = proc.session().document().slots;  // a copy: execute() replaces the document
+    for (const auto& sl : slots)
         if (sl.role == sqn::Role::Amp)
             CHECK (proc.execute (sqn::SetFormula { sl.id, formula }).ok);
 }
@@ -6108,7 +6109,8 @@ void aboutAndLanguageTests()
             CHECK (t.containsIgnoreCase (lang == 1 ? "Formel-Synthesizer" : "formula synthesizer"));
             CHECK (t.contains ("Version ") && t.containsIgnoreCase ("commit "));
             CHECK (! t.contains ("{") && ! t.contains ("}"));
-            // a version number like 0.1.0 and a commit that is a short hash (or "unknown" outside a git checkout)
+            CHECK (t.contains ("Version " JucePlugin_VersionString));  // the one of cmake/SqnVersion.cmake
+            // a version number like 1.2.3 and a commit that is a short hash (or "unknown" outside a git checkout)
             const auto afterVersion = t.fromFirstOccurrenceOf ("Version ", false, false).upToFirstOccurrenceOf (" ", false, false);
             CHECKM (afterVersion.containsOnly ("0123456789.") && afterVersion.contains ("."), "version '%s'", afterVersion.toRawUTF8());
             const auto commit = t.fromFirstOccurrenceOf ("ommit ", false, false).upToFirstOccurrenceOf (")", false, false);

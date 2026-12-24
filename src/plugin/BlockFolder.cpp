@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <vector>
 
 #include "UserSettings.h"
+#include "sqn/preset_library.h"
 
 namespace ui
 {
@@ -47,7 +49,10 @@ std::shared_ptr<const sqn::BlockLibrary> loadBlockLibrary (bool createFolder)
     {
         sqn::BlockSource s;
         s.file = f.getFileName().toStdString();
-        if (f.getSize() > static_cast<juce::int64> (sqn::kMaxBlockFileBytes))
+        std::error_code ec;
+        if (! std::filesystem::is_regular_file (sqn::pathFromUtf8 (f.getFullPathName().toStdString()), ec))
+            s.readable = false;  // never open a pipe or a device behind a link: it would be waited for (as in readFileLimited)
+        else if (f.getSize() > static_cast<juce::int64> (sqn::kMaxBlockFileBytes))
             s.tooLarge = true;  // not read at all
         else
         {

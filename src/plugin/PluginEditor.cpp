@@ -1835,11 +1835,7 @@ void SqnEditor::appTick()
 
 juce::String SqnEditor::aboutText()
 {
-#if defined(JucePlugin_VersionString)
     const juce::String version = JucePlugin_VersionString;
-#else
-    const juce::String version = "0.1.0";
-#endif
 #if defined(SQN_GIT_COMMIT)
     const juce::String commit = SQN_GIT_COMMIT;
 #else

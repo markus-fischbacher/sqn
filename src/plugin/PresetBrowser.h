@@ -105,8 +105,8 @@ private:
     void updateButtons();
     void applyTheme();
     void setFavourite (const std::string& key, bool on);
-    void runSave (bool confirmed);
-    void submitSaveAs (sqn::Document, const std::string& replaceKey);
+    void runSave (bool confirmed, sqn::Document, std::shared_ptr<const sqn::Document> ticket);
+    void submitSaveAs (sqn::Document, const std::string& replaceKey, std::shared_ptr<const sqn::Document> ticket);
 
     SqnProcessor& proc;
     sqn::PresetFilter& filter;

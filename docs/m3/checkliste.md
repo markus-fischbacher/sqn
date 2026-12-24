@@ -47,7 +47,7 @@ Stand: 24.12.2026, geprüft am Stand `main` (a2dc5e4). „Du“ = Eigentümer. Z
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
 | Skript und Ablauf für das Mac-Paket (bauen, Signatur prüfen, ZIP oder `.pkg`, Prüfsummen) | Agent | „Skripte statt Workflow-Logik“ | nur für den Testprototyp; Vorabversionen bisher nur Windows |
-| Versionsnummer an einer Stelle, Tag passend | Du (Nummer), Agent | „Versionen“ | CMake sagt 0.1.0, Releases heißen 0.2.0-preview.4 |
+| Versionsnummer an einer Stelle, Tag passend | Du (Nummer), Agent | „Versionen“ | 0.2.0 steht in `cmake/SqnVersion.cmake`; Tag und Release noch nicht |
 | Änderungsliste je Release | Agent | ebd. | fehlt |
 | Installation aus dem Browser-Download auf einem sauberen Benutzerkonto prüfen | Du oder Agent mit Dir | Release-Probe | mit Prototyp am 19.12. bestanden, mit SQN nicht |
 | Installationshinweis de/en | Agent, Du liest | Entscheidung 7 | Entwurf (`installation.md`) |

@@ -83,6 +83,9 @@ public:
     const Document& document() const { return doc_; }
     // Counts every change of the content (command, undo, redo, load). MCP clients name it to detect conflicts.
     uint64_t revision() const { return revision_; }
+    // The revision at which the patch was last replaced as a whole (load, SetPatch, undo or redo of one). Text that was
+    // typed before that belongs to another sound.
+    uint64_t patchRevision() const { return patchRevision_; }
     const CompileStatus& status() const { return status_; }
 
     // Validates, applies, publishes, records for undo, notifies. A command that does not change anything returns
@@ -167,7 +170,7 @@ private:
     double sampleRate_ = 48000.0;
     void updateCost(CompileStatus& st, double costPerVoice);
     size_t maxHistory_;
-    uint64_t revision_ = 0;
+    uint64_t revision_ = 0, patchRevision_ = 0;
     CompileStatus status_;
     std::unordered_map<SlotId, std::string> lastGood_;  // last formula text per slot that compiled
     std::array<std::string, kNumMorphs> lastGoodControl_;  // last control formula per morph node that compiled ("" = none)

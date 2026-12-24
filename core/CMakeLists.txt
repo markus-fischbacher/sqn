@@ -504,3 +504,11 @@ add_executable(sqn_theme_tests tests/theme_test.cpp)
 target_link_libraries(sqn_theme_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_theme_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_theme_tests COMMAND sqn_theme_tests)
+
+# PROTOTYPE (draft/phase-quality): start phase and quality levels.
+add_executable(sqn_phase_quality_tests tests/phase_quality_tests.cpp)
+target_link_libraries(sqn_phase_quality_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_phase_quality_tests COMMAND sqn_phase_quality_tests)
+add_executable(sqn_phase_quality tools/sqn_phase_quality.cpp)
+target_include_directories(sqn_phase_quality PRIVATE bench)
+target_link_libraries(sqn_phase_quality PRIVATE sqn_core sqn_warnings)

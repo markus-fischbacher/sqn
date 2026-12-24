@@ -136,7 +136,20 @@ struct XyDef {
     float x = 0.5f, y = 0.5f;
 };
 
+// PROTOTYPE (draft/phase-quality, not approved): where the oscillator phase of a new voice starts. Fixed is the
+// behaviour of the product and the default; the other modes add one offset (in turns) to every Osc phase of the voice.
+//   PerKey:  from the played key and the unison voice. A bounce equals playback bit for bit.
+//   PerSong: from the song position of the note start (in 1/960 beat), key and unison voice.
+//   Free:    as if the oscillator had run since prepare(). Never repeats between two runs.
+enum class PhaseStart : uint8_t { Fixed, PerKey, PerSong, Free };
+
+// PROTOTYPE (draft/phase-quality, not approved): caps (Live) or raises (High, 8x) the oversampling of the Shaper slots
+// that oversample at all. Standard is the behaviour of the product and the default.
+enum class Quality : uint8_t { Live, Standard, High };
+
 struct PatchDef {
+    PhaseStart phaseStart = PhaseStart::Fixed;  // prototype
+    Quality quality = Quality::Standard;        // prototype
     std::string name;
     int languageVersion = kLanguageVersion;  // 1: the names of version 2 are unknown (an old patch with such a typo)
     std::vector<SlotDef> slots;  // s1 is the first entry
@@ -204,6 +217,7 @@ struct CompiledNode {
 
 struct Patch {
     std::string name;
+    PhaseStart phaseStart = PhaseStart::Fixed;  // prototype
     std::vector<CompiledSlot> slots;
     std::array<CompiledNode, kNumMorphs> morphs{};
     CompiledNode xy;
@@ -327,6 +341,8 @@ public:
 
     // Not real-time safe: allocates all memory the audio thread will use.
     void prepare(double sampleRate);
+    // PROTOTYPE (draft/phase-quality): control rate in Hz used by the next prepare(). For measurements only.
+    void setControlRateForMeasurement(double hz) { controlRateHz_ = hz; }
     // Not real-time safe: replaces the patch at once and stops all voices.
     void setPatch(std::unique_ptr<Patch> patch);
     // Real-time path: the newest patch published to this exchange is picked up at the start of process().
@@ -519,6 +535,7 @@ private:
     void handleResetControllers();
     void startNote(int note, float velocity, bool mono);
     void glideTo(Voice& v, int note);
+    double startPhaseOffset(PhaseStart mode, int note, int unison, float detuneRatio) const;  // prototype
     void releaseVoice(Voice& v);
     void pedalUp();
     void monoSwitchToTop();
@@ -565,6 +582,8 @@ private:
 
     double sampleRate_ = 48000.0;
     int controlPeriod_ = 32;
+    double controlRateHz_ = kControlRateHz;  // prototype
+    uint64_t runSamples_ = 0;                // prototype: samples rendered since prepare() (PhaseStart::Free)
     int fadeLen_ = 96;  // 2 ms in samples
     int swapFadeLen_ = 480;  // 10 ms in samples
     int polyphony_ = 16;

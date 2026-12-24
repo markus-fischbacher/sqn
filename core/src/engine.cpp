@@ -401,9 +401,14 @@ PatchCompileResult compilePatch(const PatchDef& def) {
             cs.osLog2 = autoOversampleLog2(cs.program, roles);
             cs.osAuto = true;
         }
+        if (cs.role == Role::Shaper && cs.osLog2 > 0) {  // prototype: quality level
+            if (def.quality == Quality::Live) cs.osLog2 = 1;
+            else if (def.quality == Quality::High) cs.osLog2 = kMaxOsLog2;
+        }
         p->slots.push_back(std::move(cs));
     }
     if (!res.errors.empty()) return res;
+    p->phaseStart = def.phaseStart;
 
     bool hasOsc = false;
     for (int s = 0; s < static_cast<int>(p->slots.size()); ++s) {
@@ -581,7 +586,9 @@ Synth::~Synth() {
 
 void Synth::prepare(double sampleRate) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
-    controlPeriod_ = controlPeriodFor(sampleRate_);
+    controlPeriod_ = controlRateHz_ == kControlRateHz ? controlPeriodFor(sampleRate_)
+                                                     : std::max(1, static_cast<int>(std::lround(sampleRate_ / controlRateHz_)));
+    runSamples_ = 0;
     fadeLen_ = std::max(1, static_cast<int>(std::lround(0.002 * sampleRate_)));  // 2 ms
     swapFadeLen_ = std::max(1, static_cast<int>(std::lround(kPatchChangeFadeSeconds * sampleRate_)));
     clearKeys();
@@ -1113,7 +1120,25 @@ void Synth::startNote(int note, float velocity, bool mono) {
             v.split = width > 0.0f;
             v.lowGain = v.level * 0.70710678f;
         }
+        if (current_->phaseStart != PhaseStart::Fixed) {  // prototype
+            const double off = startPhaseOffset(current_->phaseStart, note, u, v.detuneRatio);
+            const double p = v.phase0 + off;
+            v.phase0 = p - std::floor(p);
+            v.phase.fill(v.phase0);
+        }
     }
+}
+
+// PROTOTYPE (draft/phase-quality): the offset in turns of the start phase of a new voice. No allocation, no lock.
+double Synth::startPhaseOffset(PhaseStart mode, int note, int unison, float detuneRatio) const {
+    if (mode == PhaseStart::Free) {
+        const double hz = static_cast<double>(a4_) * static_cast<double>(math::exp2(static_cast<float>(note - 69) / 12.0f)) * static_cast<double>(detuneRatio);
+        const double turns = hz * static_cast<double>(runSamples_) / sampleRate_;
+        return turns - std::floor(turns);
+    }
+    uint64_t seed = rnd::mix(rnd::mix(static_cast<uint64_t>(note) ^ 0x50484153ull) ^ static_cast<uint64_t>(unison));
+    if (mode == PhaseStart::PerSong) seed = rnd::mix(seed ^ static_cast<uint64_t>(std::llround(beatPosition() * 960.0)));
+    return static_cast<double>(rnd::mix(seed) >> 11) * 0x1.0p-53;
 }
 
 // Legato transition: the same voice plays on with a new pitch. Nothing restarts.
@@ -1465,6 +1490,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
 
     // Effects on the voice mix (nothing happens while all are off). The tail goes on after the notes end, so it lives here and
     // not in the voices.
+    runSamples_ += static_cast<uint64_t>(n);  // prototype (PhaseStart::Free)
     fx_.process(mixL_.data(), mixR_.data(), n);
     if (panicLeft_ > 0) {  // Panic: linear fade of everything that comes out of the effects, then clear their buffers
         const int m = std::min(n, panicLeft_);

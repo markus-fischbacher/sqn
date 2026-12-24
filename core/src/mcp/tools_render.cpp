@@ -62,22 +62,22 @@ std::string wav16(const render::Audio& a, int& channels) {
 
 // False: stopped (server closing) or over the compute limit.
 bool renderNotes(const Document& d, PatchCompileResult& compiled, const std::vector<int>& notes, int velocity,
-                 double hold, double masterDb, render::Audio& out, const std::function<bool()>& stop, double seconds, bool guard = false) {
+                 double hold, double masterDb, render::Audio& out, const std::function<bool()>& stop, double seconds, bool guard = false, double rate = kRate) {
     Synth synth;
     applyEngineSettings(d, synth);  // voices, unison, filter, limiter, effects: as the patch says
     synth.setMasterGainDb(static_cast<float>(masterDb));
     synth.setGuard(guard);
     applyParams(d, synth);
     synth.setSlotBypass(compiled.patch->bypassMask);
-    synth.prepare(kRate);
+    synth.prepare(rate);
     synth.setPatch(std::move(compiled.patch));
 
     long long frames = 0;
     std::vector<Note> played;
     for (const int note : notes) played.push_back(Note{0.0, hold, note, static_cast<double>(velocity)});
-    std::vector<TimedEvent> events = toEvents(played, kRate, &frames, 0.0);
-    frames = static_cast<long long>(seconds * kRate);
-    out.sampleRate = kRate;
+    std::vector<TimedEvent> events = toEvents(played, rate, &frames, 0.0);
+    frames = static_cast<long long>(seconds * rate);
+    out.sampleRate = static_cast<decltype(out.sampleRate)>(rate);
     out.l.assign(static_cast<size_t>(frames), 0.0f);
     out.r.assign(static_cast<size_t>(frames), 0.0f);
     std::vector<MidiEvent> block;
@@ -168,7 +168,7 @@ struct Scenario {
 };
 
 // The loudest 400 ms of the situation in LUFS; -inf if silent. Nothing: did not compile or was stopped.
-std::optional<double> loudest(Document d, const Scenario& s, const std::function<bool()>& stop, bool guard = false) {
+std::optional<double> loudest(Document d, const Scenario& s, const std::function<bool()>& stop, double rate, bool guard = false) {
     if (s.ends != 0) {
         for (ParamDoc& p : d.knobs) p.value = s.ends < 0 ? p.min : p.max;
         for (ParamDoc& p : d.macros) p.value = s.ends < 0 ? p.min : p.max;
@@ -176,11 +176,11 @@ std::optional<double> loudest(Document d, const Scenario& s, const std::function
     PatchCompileResult compiled = compilePatch(toPatchDef(d));
     if (!compiled.patch) return std::nullopt;
     render::Audio audio;
-    if (!renderNotes(d, compiled, s.notes, s.velocity, s.hold, d.setting(Setting::MasterGainDb), audio, stop, s.seconds, guard)) return std::nullopt;
-    const size_t window = static_cast<size_t>(0.4 * kRate), step = window / 2;
+    if (!renderNotes(d, compiled, s.notes, s.velocity, s.hold, d.setting(Setting::MasterGainDb), audio, stop, s.seconds, guard, rate)) return std::nullopt;
+    const size_t window = static_cast<size_t>(0.4 * rate), step = window / 2;
     double most = -std::numeric_limits<double>::infinity();
     render::Audio part;
-    part.sampleRate = kRate;
+    part.sampleRate = audio.sampleRate;
     for (size_t at = 0; at + window <= audio.l.size(); at += step) {
         part.l.assign(audio.l.begin() + static_cast<std::ptrdiff_t>(at), audio.l.begin() + static_cast<std::ptrdiff_t>(at + window));
         part.r.assign(audio.r.begin() + static_cast<std::ptrdiff_t>(at), audio.r.begin() + static_cast<std::ptrdiff_t>(at + window));
@@ -202,13 +202,13 @@ constexpr size_t kMustRun = 4;
 
 }  // namespace
 
-std::optional<double> releaseRise(const Document& d, double masterDb, const std::function<bool()>& stop) {
+std::optional<double> releaseRise(const Document& d, double masterDb, const std::function<bool()>& stop, double sampleRate) {
     Document a = d;
     a.settings[static_cast<size_t>(Setting::MasterGainDb)] = masterDb;
     double rise = 0.0;
     for (size_t i = 0; i < std::size(kScenarios); ++i) {
-        const std::optional<double> open = loudest(a, kScenarios[i], stop);
-        const std::optional<double> held = open ? loudest(a, kScenarios[i], stop, true) : std::nullopt;
+        const std::optional<double> open = loudest(a, kScenarios[i], stop, sampleRate);
+        const std::optional<double> held = open ? loudest(a, kScenarios[i], stop, sampleRate, true) : std::nullopt;
         if (!held) {
             if (i < kMustRun) return std::nullopt;
             break;
@@ -218,15 +218,16 @@ std::optional<double> releaseRise(const Document& d, double masterDb, const std:
     return rise;
 }
 
-std::optional<double> loudnessRise(const Document& before, const Document& after, double masterDb, const std::function<bool()>& stop) {
+std::optional<double> loudnessRise(const Document& before, const Document& after, double masterDb, const std::function<bool()>& stop,
+                                   double sampleRate) {
     Document a = before, b = after;
     a.settings[static_cast<size_t>(Setting::MasterGainDb)] = b.settings[static_cast<size_t>(Setting::MasterGainDb)] = masterDb;
     // Where the sound before is silent or very quiet, the new one is compared with the usual level of a preset.
     const double usual = kPresetLufs + (masterDb - settingInfo(Setting::MasterGainDb).def);
     double rise = 0.0;
     for (size_t i = 0; i < std::size(kScenarios); ++i) {
-        const std::optional<double> now = loudest(b, kScenarios[i], stop);
-        const std::optional<double> was = now ? loudest(a, kScenarios[i], stop) : std::nullopt;
+        const std::optional<double> now = loudest(b, kScenarios[i], stop, sampleRate);
+        const std::optional<double> was = now ? loudest(a, kScenarios[i], stop, sampleRate) : std::nullopt;
         if (!now || (!was && stop())) {
             if (i < kMustRun) return std::nullopt;
             break;

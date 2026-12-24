@@ -142,6 +142,7 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
     // Of a change that happened or waits, for the loudness check: the person's last own sound and the patch as it is to be.
     std::shared_ptr<const Document> before, after;
     double master = 0.0;  // the person's volume
+    double rate = 48000.0;
     std::string proposal;
     const CallStatus s = ctx.hub.onInstance(instance, [&](InstanceHost& host) {
         if (auto no = writeGate(host, intArg(args, "revision"))) {
@@ -163,6 +164,7 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
         if (measured) {
             own = std::make_shared<const Document>(host.session().personSound());
             master = host.session().document().setting(Setting::MasterGainDb);
+            rate = host.session().sampleRate();
         }
         if (!host.confirmRequired() && plan.apply) {
             out = plan.apply(host);
@@ -205,7 +207,7 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
     // the server thread, and a clear rise is said to the person and to the client.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
     const auto stop = [&ctx, deadline] { return ctx.cancelled() || std::chrono::steady_clock::now() > deadline; };
-    const std::optional<double> rise = loudnessRise(*before, *after, master, stop);
+    const std::optional<double> rise = loudnessRise(*before, *after, master, stop, rate);
     const bool louder = rise && *rise >= kClearlyLouderDb;
     ctx.hub.onInstance(instance, [&](InstanceHost& host) {
         if (!proposal.empty())

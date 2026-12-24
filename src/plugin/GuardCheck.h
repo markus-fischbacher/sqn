@@ -27,7 +27,7 @@ public:
     GuardCheck (const GuardCheck&) = delete;
     GuardCheck& operator= (const GuardCheck&) = delete;
 
-    // The state now; starts a new measurement if the sound or the master changed since the last one.
+    // The state now; starts a new measurement if the sound, the master or the sample rate changed since the last one.
     View view();
 
 private:
@@ -39,5 +39,6 @@ private:
     double rise = -1.0;  // written by the worker before `done`; below 0: not measured
     uint64_t revision = 0;
     int master = 0;
+    double rate = 0.0;
 };
 }

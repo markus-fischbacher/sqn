@@ -82,7 +82,7 @@ double gainCeiling(const Session& session);
 // How much louder `after` is than `before` at the loudest of a few test situations (low, middle and high note, a hard
 // chord, a long note, all knobs down and up), in dB; both with `masterDb`. 0 if it is nowhere louder; nothing if the
 // patch does not compile or `stop` ended it before the notes and the chord were through. On the calling thread.
-std::optional<double> loudnessRise(const Document& before, const Document& after, double masterDb, const std::function<bool()>& stop);
+std::optional<double> loudnessRise(const Document& before, const Document& after, double masterDb, const std::function<bool()>& stop, double sampleRate = 48000.0);
 inline constexpr double kClearlyLouderDb = 3.0;
 
 // The answer of a change: {revision, changed, problems, warnings, extra}.

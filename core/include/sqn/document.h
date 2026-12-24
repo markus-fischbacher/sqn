@@ -211,6 +211,8 @@ struct AiParts {
     std::bitset<64> knobs, macros, settings;  // by index
     std::bitset<8> morphs, morphPos;
     bool xy = false, xyPos = false, fx = false;
+    std::vector<MacroBinding> macroBindings;  // the bindings it wrote
+    std::vector<ConstBinding> bindings;
 };
 
 // See Document::ai. Immutable.

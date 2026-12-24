@@ -11,6 +11,6 @@
 namespace sqn::mcp {
 
 // The largest rise in LU over all situations (0 = none). Nothing if the patch does not compile or `stop` ended it early.
-std::optional<double> releaseRise(const Document& d, double masterDb, const std::function<bool()>& stop);
+std::optional<double> releaseRise(const Document& d, double masterDb, const std::function<bool()>& stop, double sampleRate = 48000.0);
 
 }  // namespace sqn::mcp

@@ -667,6 +667,23 @@ void testLouder(const fs::path& dir) {
     r = set("0.08 * sin(tau * ph)");
     CHECK(succeeded(r) && !has(r, "louder_db"));
 
+    // The measurement plays at the host's sample rate: a formula can be quiet at 48 kHz and loud at 44.1 kHz. After a new
+    // rate a waiting proposal is out of date.
+    h.s.execute(makeFormulaEdit(h.s.document(), osc, "0.05 * sin(tau * ph)"));
+    h.confirm = true;
+    const std::string byRate = "sin(tau * ph) * (0.05 + (48000.0 - sr) * (48000.0 - sr) * 0.001)";
+    CHECK(succeeded(set(byRate)));
+    CHECK(store.list(server.id).back().louderDb == 0.0);
+    h.s.setSampleRate(44100.0);
+    CHECK(store.list(server.id).back().state == ProposalState::Expired);
+    store.clearDecided(server.id);
+    CHECK(succeeded(set(byRate)));
+    CHECK(store.list(server.id).back().louderDb >= 3.0);
+    store.reject(store.list(server.id).back().id);
+    store.clearDecided(server.id);
+    h.s.setSampleRate(48000.0);
+    h.confirm = false;
+
     // While it is still being measured a proposal cannot be accepted; a measurement that never ends counts as failed.
     Proposal p;
     p.revision = h.revision();

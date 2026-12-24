@@ -32,6 +32,8 @@ While the sound holds changes of the AI that you have not kept, the limiter is o
 
 If you like the sound, press **"Keep sound"** in the status line or on the "Proposals" page. If it says "louder", keeping the sound makes it louder: turn the master down first. It also ends when nothing of the AI's changes is left in the sound, for example when you load a preset or roll a new one. "Mutate", a new roll that keeps locked parts of the AI, copying A to B and turning knobs leave it on, and so does saving. The AI cannot end it.
 
+When the guard ends without "Keep sound", for example through undo or a new preset, SQN fades out everything that is sounding, echoes included. A held key drops out briefly and strikes again with the new sound.
+
 With "Keep sound" the sound is yours. From then on SQN compares warnings and the limit for the patch level with it. Proposals that are still waiting expire; the AI can make them again.
 
 One thing to know: a preset the AI saved plays **without** the guard when you load it later.

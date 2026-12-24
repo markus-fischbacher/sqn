@@ -651,7 +651,9 @@ void Synth::prepare(double sampleRate) {
         xoA3_ = g * xoA2_;
     }
     limStep_ = 1.0 / (0.010 * sampleRate_);  // full crossfade in about 10 ms
-    guard_ = guardMoving_ = guardSet_.load(std::memory_order_acquire);
+    cutSeen_ = cutReq_.load(std::memory_order_acquire);  // voices and effects start empty: nothing left to fade
+    cutting_ = dropStale_ = false;
+    guard_ = guardMoving_ = guardWant_ = guardSet_.load(std::memory_order_acquire);
     limMix_ = limTarget_ = guard_ || limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
     guardCur_ = guardTarget_ = guardTarget();
@@ -776,7 +778,9 @@ void Synth::applySettings() {
     unisonWidth_ = unisonWidthSet_.load(std::memory_order_relaxed);
     const float ceilingBefore = ceiling_;
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
-    guard_ = guardSet_.load(std::memory_order_acquire);
+    const bool wasGuarded = guard_;
+    guard_ = guardWant_ || cutting_;
+    if (wasGuarded && !guard_) dropStale_ = true;
     if (guard_ && !guardMoving_) {
         guardMoving_ = true;
         // With the limiter off there is nothing to come down from: the crossfade into it is the smooth part.
@@ -799,6 +803,7 @@ void Synth::applySettings() {
         pedal_ = false;
         fx_.clear();
         panicLeft_ = 0;
+        cutting_ = false;  // nothing sounds any more
         dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
     }
     const uint32_t panicGen = panicReq_.load(std::memory_order_acquire);
@@ -821,6 +826,20 @@ void Synth::applySettings() {
         costLimit_ = limit;
         fxCostNs_ = fxCost;
         stealOldest(effectivePoly());
+    }
+}
+
+// The guard ends without "Klang behalten": what sounds now fades, the effects are cleared.
+void Synth::beginCut() {
+    cutting_ = true;
+    cutAge_ = ageCounter_;
+    cutSettle_ = static_cast<int>(0.05 * sampleRate_);
+    for (Voice& v : voices_)
+        if (v.active) startFade(v);
+    if (!fx_.active()) {
+        fx_.clear();
+    } else if (panicLeft_ == 0) {
+        panicTotal_ = panicLeft_ = std::max(1, static_cast<int>(0.03 * sampleRate_));
     }
 }
 
@@ -1303,12 +1322,30 @@ void Synth::process(float* left, float* right, int n, const HostInfo* host, cons
     // The patch swap happens here, at the start of the call: it comes from an edit in the UI, not from the host
     // timeline, so it is the one thing that is not part of the block-size equality rule (core/README.md).
     // The patch is taken before the settings are read: whoever publishes a whole patch sets them first.
+    // The guard is read on both sides of the take-over: switched on it is published before its patch, ended after it.
+    const bool guardBefore = guardSet_.load(std::memory_order_acquire);
+    const uint32_t cutGen = cutReq_.load(std::memory_order_acquire);
     Patch* next = takeNewPatch();
+    guardWant_ = guardSet_.load(std::memory_order_acquire) || guardBefore;
     const bool whole = next && next->wholeSerial != seenWholeSerial_;
     if (whole) fadeOutForPatchChange();
+    // (A patch still waiting in the exchange because the old ones are not collected: the guard stays until it is here.)
+    const bool cut = cutGen != cutSeen_ && (next || !exchange_ || numOld_ < static_cast<int>(old_.size()));
+    if (cut) {
+        cutSeen_ = cutGen;
+        beginCut();
+    } else if (cutGen != cutSeen_) {
+        guardWant_ = true;
+    }
     applySettings();
     updateTransport(host);
     if (next) adoptPatch(next, whole);
+    if (cut && !whole && current_) restartHeldKeys();  // (a whole patch has done it)
+    if (dropStale_) {  // released voices of an earlier patch are not what was kept (a drone the AI left behind)
+        dropStale_ = false;
+        for (Voice& v : voices_)
+            if (v.active && !v.gate && v.patch != current_) startFade(v);
+    }
     int pos = 0, ei = 0;
     while (pos < n || ei < numEvents) {
         // Events at this position (offsets are clamped into the block, never go back in time).
@@ -1554,7 +1591,8 @@ void Synth::renderChunk(float* left, float* right, int n) {
         guardCur_ = c;
         if (!guard_ && c == guardTarget_) guardMoving_ = false;
     }
-    const double r = 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
+    // While the old sound of a guard runs out, the DC filter forgets fast (3 ms): its rest must be gone before the ceiling rises.
+    const double r = cutting_ ? 1.0 - 1.0 / (0.003 * sampleRate_) : 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
     const float ceiling = ceiling_;
     const float knee = 0.5f * ceiling;
     float* outs[2] = {left, right};
@@ -1587,6 +1625,11 @@ void Synth::renderChunk(float* left, float* right, int n) {
         dcX_[ch] = std::isfinite(x1) ? x1 : 0.0;
         dcY_[ch] = std::isfinite(y1) ? y1 : 0.0;
         markIfAudible(heard::kOutput, outs[ch], n);
+    }
+    if (cutting_ && panicLeft_ == 0 &&
+        std::none_of(voices_.begin(), voices_.end(), [this](const Voice& v) { return v.active && v.age <= cutAge_; })) {
+        cutSettle_ -= n;
+        if (cutSettle_ <= 0) cutting_ = false;  // the next call lets the ceiling rise
     }
 }
 

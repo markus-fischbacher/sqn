@@ -180,6 +180,7 @@ public:
     // Sample rate for the cost cap in status().cost (the Synth applies the same rule itself); setSynth takes it from the Synth.
     // Call when the host rate changes. Message thread.
     void setSampleRate(double sampleRate);
+    double sampleRate() const { return sampleRate_; }  // what the host runs at, 48000 while there is none
 
     // The library that typed block calls take their copy from (default: the built-in blocks; nullptr: none). The patch
     // computes with its copies only, so changing the library changes no sound. Must outlive the session.
@@ -237,6 +238,9 @@ private:
     bool mcpMark_ = false;
     double personGain_ = 0.0, seenGain_ = 0.0;
     mutable uint64_t aiSerial_ = 0;      // the last mark given
+    bool synthGuarded_ = false;  // the Synth was told of the guard and not yet of its end
+    // Before doc_ becomes `next` without the MCP mark: the last own sound stays what it was.
+    void keepOwnSound(const Document& next);
     std::set<uint64_t> released_;        // serials the person released
     std::shared_ptr<const Document> personSound_;  // see personSound()
     bool notifying_ = false;

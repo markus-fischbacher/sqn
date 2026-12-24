@@ -4,6 +4,8 @@
 #include <chrono>
 #include <cmath>
 
+#include <juce_core/juce_core.h>
+
 #include "sqn/mcp/loudness.h"
 
 namespace ui
@@ -27,16 +29,17 @@ GuardCheck::View GuardCheck::view()
     }
     const double volume = session.document().setting (sqn::Setting::MasterGainDb);
     const int step = static_cast<int> (std::lround (volume));
-    if (session.contentRevision() != revision || step != master)
+    if (session.contentRevision() != revision || step != master || ! juce::exactlyEqual (session.sampleRate(), rate))
     {
         cancel();
         revision = session.contentRevision();
         master = step;
+        rate = session.sampleRate();
         stop = done = false;
-        worker = std::thread ([this, d = session.document(), volume]
+        worker = std::thread ([this, d = session.document(), volume, hz = rate]
         {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds (8);
-            const auto r = sqn::mcp::releaseRise (d, volume, [this, deadline] { return stop.load() || std::chrono::steady_clock::now() > deadline; });
+            const auto r = sqn::mcp::releaseRise (d, volume, [this, deadline] { return stop.load() || std::chrono::steady_clock::now() > deadline; }, hz);
             rise = r ? *r : -1.0;
             done = true;
         });

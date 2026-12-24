@@ -143,6 +143,72 @@ int main()
             g.mcp().keepSound();
             CHECK (! saved().contains ("ai_unreleased"));
         }
+        // The guard ends by another way than "Klang behalten": whatever the plug-in does then, the AI's sound is never
+        // heard above the guard's ceiling (master -30: -25 dBFS), and a held or a new note sounds again.
+        for (const std::string way : { "undo", "state", "program", "reset", "bypass", "delete" })
+        {
+            auto g = std::make_unique<SqnProcessor>();
+            g->prepareToPlay (48000.0, 256);
+            CHECK (g->session().execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -30.0 }).ok);
+            juce::MemoryBlock own;
+            g->getStateInformation (own);
+            g->session().setMcpMark (true);
+            sqn::SlotId osc = 0;
+            for (const auto& slot : g->session().document().slots)
+                if (slot.role == sqn::Role::Osc)
+                    osc = slot.id;
+            CHECK (g->session().execute (sqn::SetFormula { osc, "sin1(ph) * 1000.0" }).ok);
+            g->session().setMcpMark (false);
+            juce::AudioBuffer<float> buffer (2, 256);
+            float most = 0.0f, last = 0.0f;
+            bool first = true;
+            const auto blocks = [&] (int n, bool bypassed)
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    juce::MidiBuffer midi;
+                    if (std::exchange (first, false))
+                        midi.addEvent (juce::MidiMessage::noteOn (1, 48, 1.0f), 0);
+                    bypassed ? g->processBlockBypassed (buffer, midi) : g->processBlock (buffer, midi);
+                    last = buffer.getMagnitude (0, 256);
+                    most = std::max (most, last);
+                }
+            };
+            blocks (100, false);
+            most = 0.0f;
+            blocks (50, false);
+            const float ceiling = juce::Decibels::decibelsToGain (-25.0f) * 1.001f;
+            CHECK (most > 0.5f * ceiling && most <= ceiling);  // loud, and held
+            if (way == "state")
+                g->setStateInformation (own.getData(), static_cast<int> (own.getSize()));
+            else if (way == "program")
+                g->setCurrentProgram (1);
+            else
+                CHECK (g->session().undo().ok);
+            CHECK (! g->session().guarded());
+            blocks (2, false);  // in the middle of the fade
+            if (way == "reset")
+                g->reset();
+            if (way == "bypass")
+                blocks (3, true);
+            if (way == "delete")
+            {
+                g.reset();  // goes away while the fade runs
+                continue;
+            }
+            blocks (100, false);
+            CHECK (most <= ceiling || way == "program");  // (a factory preset brings its own, levelled, sound)
+            if (way == "program")
+                CHECK (most < 0.9f);
+            if (way == "undo" || way == "state")
+                CHECK (last > 0.0f);  // the held key sounds again, with the person's own sound
+            // a copy of the track has no guard either
+            juce::MemoryBlock copy;
+            g->getStateInformation (copy);
+            SqnProcessor second;
+            second.setStateInformation (copy.getData(), static_cast<int> (copy.getSize()));
+            CHECK (! second.session().guarded());
+        }
         const auto list = post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",");
         CHECK (list.contains (a->mcp().instanceId().c_str()) && list.contains (b->mcp().instanceId().c_str()));
         CHECK (list.contains ("Kick track"));

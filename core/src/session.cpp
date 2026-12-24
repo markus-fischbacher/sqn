@@ -127,7 +127,8 @@ Session::Session(Document initial, PatchExchange* exchange, size_t maxHistory)
 void Session::setSynth(Synth* synth) {
     synth_ = synth;
     if (synth_) {
-        synth_->setGuard(guarded());
+        synthGuarded_ = guarded();
+        synth_->setGuard(synthGuarded_);
         setSampleRate(synth_->sampleRate());
         applyEngineSettings(doc_, *synth_);
         applyParams(doc_, *synth_);
@@ -282,11 +283,23 @@ bool Session::compileAndPublish() {
 void Session::commit(Cause cause, uint32_t mask) {
     ++revision_;
     const double gain = doc_.setting(Setting::PatchGainDb);
-    if (!mcpMark_ && (cause == Cause::Load || gain != seenGain_)) personGain_ = gain;
+    // Undo, redo, A/B or the dice's history between the steps of an AI make nothing the person's: while the sound holds
+    // unreleased changes only their own edits (execute) and a load do.
+    const bool own = !mcpMark_ && (cause == Cause::Load || !guarded());
+    if (own && (cause == Cause::Load || gain != seenGain_)) personGain_ = gain;
     seenGain_ = gain;
-    if (!mcpMark_ && cause != Cause::Host) personSound_.reset();
-    // Before anything is published: the audio thread takes a new patch first and then reads the settings.
-    if (synth_) synth_->setGuard(guarded());
+    if (own && cause != Cause::Host) personSound_.reset();
+    // The guard goes on before anything is published: the audio thread takes a new patch first and then reads the settings.
+    // It ends after everything is published (below).
+    const bool guardEnds = synthGuarded_ && !guarded();
+    if (synth_ && guarded()) {
+        synth_->setGuard(true);
+        synthGuarded_ = true;
+    }
+    if (guardEnds) {  // a last good formula may be the AI's: it must not stand in
+        lastGood_.clear();
+        for (std::string& c : lastGoodControl_) c.clear();
+    }
     if (cause != Cause::Host) {
         ++contentRevision_;
         held_.clear();  // a real change: the rejected state no longer stands in for the patch
@@ -321,6 +334,10 @@ void Session::commit(Cause cause, uint32_t mask) {
         if (whole) synth_->markEffectsPatchSwap();  // nothing could be published, the effect settings are new all the same
     }
     if (synth_ && !handedOver && (mask & (ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeNodes))) applyParams(doc_, *synth_);
+    if (synth_ && guardEnds) {
+        synth_->endGuard();
+        synthGuarded_ = false;
+    }
     const ChangeInfo info{revision_, cause, mask};
     notifying_ = true;
     const std::vector<Listener*> copy = listeners_;
@@ -353,6 +370,12 @@ void addAiParts(AiParts& parts, const Document& before, const Document& after) {
     parts.xy = parts.xy || !(after.xy == before.xy);
     parts.xyPos = parts.xyPos || !(after.xy.x == before.xy.x && after.xy.y == before.xy.y);
     parts.fx = parts.fx || !(after.fxMacroBindings == before.fxMacroBindings);
+    const auto written = [](auto& out, const auto& was, const auto& is) {
+        for (const auto& b : is)
+            if (std::find(was.begin(), was.end(), b) == was.end() && std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
+    };
+    written(parts.macroBindings, before.macroBindings, after.macroBindings);
+    written(parts.bindings, before.bindings, after.bindings);
 }
 }  // namespace
 
@@ -460,6 +483,19 @@ void Session::closeGesture() {
     }
 }
 
+namespace {
+bool setsPatchGain(const Command& cmd) {
+    if (const auto* s = std::get_if<SetSetting>(&cmd.v)) return s->setting == Setting::PatchGainDb;
+    if (const auto* b = std::get_if<Batch>(&cmd.v)) return b->items && std::any_of(b->items->begin(), b->items->end(), setsPatchGain);
+    return false;
+}
+}  // namespace
+
+void Session::keepOwnSound(const Document& next) {
+    if (mcpMark_ || personSound_ || guarded() || next.ai == nullptr || released_.count(next.ai->serial) != 0) return;
+    personSound_ = std::make_shared<const Document>(doc_);
+}
+
 CommandResult Session::execute(const Command& cmd) {
     if (notifying_) return busy();
     Document next = doc_;
@@ -486,7 +522,12 @@ CommandResult Session::execute(const Command& cmd) {
     }
     const std::shared_ptr<const AiChange> aiBefore = doc_.ai;
     if (mcpMark_ && (mask & ~kSilentChanges)) markAi(next);
+    keepOwnSound(next);
     doc_ = std::move(next);
+    if (!mcpMark_) {  // the person's own hand: what they edit is theirs (a whole patch only if nothing of an AI comes with it)
+        if (setsPatchGain(cmd)) personGain_ = doc_.setting(Setting::PatchGainDb);
+        if (mask != ChangeAll && (mask & ~kSilentChanges)) personSound_.reset();
+    }
     record(done, aiBefore);
     commit(Cause::Command, mask);
     return r;
@@ -565,6 +606,7 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
             tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
     tmp.ai = undoing ? e.aiBefore : e.aiAfter;
     r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source) || tmp.ai != doc_.ai;
+    keepOwnSound(tmp);
     doc_ = std::move(tmp);
     to.push_back(std::move(e));
     if (r.changed) commit(undoing ? Cause::Undo : Cause::Redo, mask);
@@ -642,6 +684,7 @@ void Session::release() {
     released_.insert(doc_.ai->serial);
     personSound_.reset();
     personGain_ = seenGain_ = doc_.setting(Setting::PatchGainDb);
+    synthGuarded_ = false;
     if (synth_) synth_->setGuard(false);
     const ChangeInfo info{revision_, Cause::Host, ChangeStatus};  // no new revision: nothing of the patch changed
     notifying_ = true;
@@ -667,7 +710,13 @@ std::shared_ptr<const AiChange> Session::aiAfterThrow(const Document& next) cons
     for (size_t i = 0; i < now.morphs.size(); ++i) left.morphPos[i] = ai.morphPos[i] && next.morphs[i].pos == now.morphs[i].pos;
     left.xyPos = ai.xyPos && next.xy.x == now.xy.x && next.xy.y == now.xy.y;
     left.fx = ai.fx && !now.fxMacroBindings.empty() && next.fxMacroBindings == now.fxMacroBindings;
-    if (left.slots.empty() && left.knobs.none() && left.macros.none() && left.settings.none() && left.morphs.none() &&
+    const auto stays = [](const auto& wrote, const auto& is, const auto& thrown, auto& out) {
+        for (const auto& b : wrote)
+            if (std::find(is.begin(), is.end(), b) != is.end() && std::find(thrown.begin(), thrown.end(), b) != thrown.end()) out.push_back(b);
+    };
+    stays(ai.macroBindings, now.macroBindings, next.macroBindings, left.macroBindings);
+    stays(ai.bindings, now.bindings, next.bindings, left.bindings);
+    if (left.macroBindings.empty() && left.bindings.empty() && left.slots.empty() && left.knobs.none() && left.macros.none() && left.settings.none() && left.morphs.none() &&
         left.morphPos.none() && !left.xy && !left.xyPos && !left.fx)
         return nullptr;
     return std::make_shared<const AiChange>(AiChange{doc_.ai->serial, std::move(left)});

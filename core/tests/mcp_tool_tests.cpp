@@ -362,7 +362,7 @@ void testConfirm(const fs::path& dir) {
     CHECK(server.services.proposals.list(server.id).size() > 0);
     server.services.proposals.clearDecided(server.id);
     CHECK(server.services.proposals.list(server.id).empty());
-    for (size_t i = 0; i < ProposalStore::kMaxPerClient; ++i) CHECK(succeeded(set("sin1(ph * 8.0)")));
+    for (size_t i = 0; i < ProposalStore::kMaxWaiting; ++i) CHECK(succeeded(set("sin1(ph * 8.0)")));
     CHECK(failed(set("sin1(ph * 8.0)"), "SQN-M009"));
     server.services.proposals.dropInstance(server.id);
     CHECK(server.services.proposals.list(server.id).empty());
@@ -508,6 +508,28 @@ void testHistory() {
     CHECK(t.document() == first);
 }
 
+// The person's own undo of joined AI steps keeps the master and the limiter they have now (review R7).
+void testPersonsUndo() {
+    Session s(initDocument(), nullptr, 20);
+    s.execute(SetParam{ParamKind::Knob, 1, 0.9f});
+    s.setMcpMark(true);
+    for (int i = 0; i < 100; ++i) s.execute(SetParam{ParamKind::Knob, 2, i % 2 ? 0.2f : 0.3f});
+    s.setMcpMark(false);
+    s.executeFromHost(SetSetting{Setting::MasterGainDb, -40});
+    while (s.canUndo()) CHECK(s.undo().ok && s.document().setting(Setting::MasterGainDb) == -40);
+    while (s.canRedo()) CHECK(s.redo().ok && s.document().setting(Setting::MasterGainDb) == -40);
+    // Alternating steps: the person's own are never merged with the AI's.
+    Session t(initDocument(), nullptr, 20);
+    for (int i = 1; i <= 20; ++i) {
+        t.execute(SetParam{ParamKind::Knob, 1, static_cast<float>(i) / 40.0f});
+        t.setMcpMark(true);
+        for (int j = 0; j < 3; ++j) t.execute(SetParam{ParamKind::Knob, 2 + j, static_cast<float>(i) / 40.0f});
+        t.setMcpMark(false);
+    }
+    t.executeFromHost(SetSetting{Setting::MasterGainDb, -40});
+    while (t.canUndo()) CHECK(t.undo().ok && t.document().setting(Setting::MasterGainDb) == -40);
+}
+
 // ---------------------------------------------------------------- a full queue (review N5)
 
 void testQueue(const fs::path& dir) {
@@ -523,10 +545,12 @@ void testQueue(const fs::path& dir) {
         p.summary = "{}";
         return store.add(server.id, h, std::move(p), [](InstanceHost&) { return ProposalStore::Apply{}; });
     };
-    for (size_t i = 0; i < ProposalStore::kMaxPerClient; ++i) CHECK(!add("greedy").empty());
-    CHECK(add("greedy").empty());
-    const std::string other = add("other");
-    CHECK(!other.empty());  // the second client still gets through
+    // One token: the share cannot be widened by calling oneself something else (review N5).
+    std::vector<std::string> ids;
+    for (size_t k = 0; k < 4; ++k) ids.push_back(add(("client " + std::to_string(k)).c_str()));
+    for (const std::string& id : ids) CHECK(!id.empty());
+    CHECK(add("yet another").empty());
+    const std::string other = ids.back();
     at += ProposalStore::kWaitingTimeout - std::chrono::seconds(1);
     CHECK(store.get(server.id, other)->state == ProposalState::Waiting);
     at += std::chrono::seconds(1);
@@ -570,12 +594,20 @@ void testLoudness(const fs::path& dir) {
     CHECK(failed(set("patch_gain_db", -3), "SQN-M"));
     h.s.execute(SetSetting{Setting::PatchGainDb, -3});
     CHECK(succeeded(set("patch_gain_db", 3)) && failed(set("patch_gain_db", 3.5), "SQN-M"));
-    // Accepting a proposal is the person saying yes to that level.
+    // Accepting a proposal does not raise the base: only what the person set themselves counts.
     h.s.execute(SetSetting{Setting::PatchGainDb, -12});
     h.confirm = h.canAsk = true;
     CHECK(succeeded(set("patch_gain_db", -6)));
     CHECK(server.services.proposals.accept(server.services.proposals.list(server.id).back().id) == AcceptStatus::Accepted);
-    CHECK(h.s.personPatchGain() == -6 && succeeded(set("patch_gain_db", 0)) && failed(set("patch_gain_db", 0.5), "SQN-M"));
+    CHECK(h.s.personPatchGain() == -12 && failed(set("patch_gain_db", 0), "SQN-M"));
+    // Nor does a load the AI causes, however the host does it.
+    h.s.setMcpMark(true);
+    Document quiet = h.s.document();
+    quiet.settings[static_cast<size_t>(Setting::PatchGainDb)] = 20;
+    h.s.load(quiet);
+    h.s.setMcpMark(false);
+    CHECK(h.s.personPatchGain() == -12);
+    h.s.execute(SetSetting{Setting::PatchGainDb, -12});
 
     // Neither undo by MCP nor accepting an unrelated proposal moves the reference.
     h.confirm = false;
@@ -799,6 +831,7 @@ int main(int argc, char** argv) {
     testSummary(dir / "summary");
     testUndoKeeps(dir / "undo");
     testHistory();
+    testPersonsUndo();
     testLoudness(dir / "loudness");
     testQueue(dir / "queue");
     testConfirm(dir / "confirm");

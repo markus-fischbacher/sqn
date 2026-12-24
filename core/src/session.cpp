@@ -274,7 +274,7 @@ bool Session::compileAndPublish() {
 void Session::commit(Cause cause, uint32_t mask) {
     ++revision_;
     const double gain = doc_.setting(Setting::PatchGainDb);
-    if (cause == Cause::Load || (!mcpMark_ && gain != seenGain_)) personGain_ = gain;
+    if (!mcpMark_ && (cause == Cause::Load || gain != seenGain_)) personGain_ = gain;
     seenGain_ = gain;
     if (cause != Cause::Host) {
         ++contentRevision_;
@@ -371,11 +371,9 @@ void Session::trim() {
         }
         size_t i = 1;
         while (i + 1 < undo_.size() && !(undo_[i].mcp && undo_[i + 1].mcp)) ++i;
-        if (i + 1 >= undo_.size()) {  // no two neighbours: the oldest one joins the step of the person before it
-            i = 1;
-            while (!undo_[i].mcp) ++i;
-            --i;
-        }
+        // No two neighbours: MCP's steps then alternate with the person's, so there are at most one more of them than of
+        // the person's. They are never merged into one of the person's: undoing that one would take theirs with it.
+        if (i + 1 >= undo_.size()) break;
         Entry newer = std::move(undo_[i + 1]);
         undo_.erase(undo_.begin() + static_cast<std::ptrdiff_t>(i + 1));
         join(undo_[i], std::move(newer), i);
@@ -514,6 +512,11 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
         mask |= changeMask(c);
     }
     for (const Setting s : keep) tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
+    // A step of MCP never moved the person's volume or limiter; where it holds whole patches (a load, joined steps) they
+    // are those of then, maybe louder.
+    if (e.mcp)
+        for (const Setting s : {Setting::MasterGainDb, Setting::Limiter, Setting::LimiterCeilingDb})
+            tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
     r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source);
     doc_ = std::move(tmp);
     to.push_back(std::move(e));

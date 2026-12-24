@@ -186,9 +186,18 @@ void buildNew(const Document& start, const DiceRequest& q, const DiceRandom& rng
     for (const MacroBinding& b : start.macroBindings)
         if (b.knob >= 0 && b.knob < kNumKnobs && locks.knobs[static_cast<size_t>(b.knob)]) d.macroBindings.push_back(b);
 
-    // M1..M4: named and centred, unless it drives an effect or a locked knob (or a locked formula reads it).
+    bool oscLocked = false, filterLocked = false;
+    for (const Item& it : row)
+        if (it.old >= 0) {
+            oscLocked = oscLocked || start.slots[static_cast<size_t>(it.old)].role == Role::Osc;
+            filterLocked = filterLocked || start.slots[static_cast<size_t>(it.old)].role == Role::Filter;
+        }
+    if (!filterLocked) d.resonanceMacro = {};  // the thrown resonance counts
+
+    // M1..M4: named and centred, unless it drives an effect, the resonance of a locked Filter or a locked knob (or a locked
+    // formula reads it).
     for (int m = 0; m < 4; ++m) {
-        bool keep = locks.macrosRead[static_cast<size_t>(m)];
+        bool keep = locks.macrosRead[static_cast<size_t>(m)] || d.resonanceMacro.macro == m;
         for (const FxMacroBinding& b : d.fxMacroBindings) keep = keep || b.macro == m;
         for (const MacroBinding& b : d.macroBindings) keep = keep || b.macro == m;
         if (keep) continue;
@@ -206,12 +215,6 @@ void buildNew(const Document& start, const DiceRequest& q, const DiceRandom& rng
 
     auto set = [&](Setting s, double v) { d.settings[static_cast<size_t>(s)] = v; };
     auto ranged = [&](uint32_t id, int lo, int hi) { return rng.value(id, lo, hi, q.strength); };
-    bool oscLocked = false, filterLocked = false;
-    for (const Item& it : row)
-        if (it.old >= 0) {
-            oscLocked = oscLocked || start.slots[static_cast<size_t>(it.old)].role == Role::Osc;
-            filterLocked = filterLocked || start.slots[static_cast<size_t>(it.old)].role == Role::Filter;
-        }
     if (!oscLocked) {  // W9: a locked Osc holds unison, detune and width
         const int unison = rc.unisonLo + static_cast<int>(rng.pick(200, static_cast<uint32_t>(rc.unisonHi - rc.unisonLo + 1)));
         set(Setting::Unison, unisonForPolyphony(unison, d.setting(Setting::Polyphony)));

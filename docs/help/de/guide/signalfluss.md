@@ -101,7 +101,7 @@ Zuerst rechnet der Note-Index (er legt die Tonhöhe fest, die alle anderen sehen
 ### Wie aus den Slots ein Ton wird
 
 1. **Das Signal** kommt vom **letzten Osc- oder Shaper-Slot** (die höchste Nummer). Weitere Osc-Slots darunter sind nur Zutaten, die ein anderer Slot als `sN` liest. Ein Shaper liest als `x` den nächsten Osc- oder Shaper-Slot mit kleinerer Nummer.
-2. Das Signal geht durch den **Filter**. Typ (Tiefpass, Hochpass, Bandpass) und Resonanz sind Einstellungen des Patches. Der Filter-Slot liefert nur die Eckfrequenz, relativ zur Note: Das Filter folgt der gespielten Tonhöhe.
+2. Das Signal geht durch den **Filter**. Typ (Tiefpass, Hochpass, Bandpass) und Resonanz sind Einstellungen des Patches. Die Resonanz kann auch ein [Macro](macros.md) steuern. Der Filter-Slot liefert nur die Eckfrequenz, relativ zur Note: Das Filter folgt der gespielten Tonhöhe.
 3. Dann das **Gate**: Das Signal wird mit der Zahl des Gate-Slots (0 bis 1) multipliziert.
 4. Dann der **Amp**: Das Signal wird mit der Lautstärke (0 bis 1) multipliziert.
 5. Wurde die Stimme verdrängt, blendet sie hier in 2 ms aus.

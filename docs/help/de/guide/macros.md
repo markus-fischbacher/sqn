@@ -29,4 +29,12 @@ sin(tau * ph) + m1 * sin(2 * tau * ph)
 
 Auch die Regler der Effekte lassen sich mit einem Macro verbinden: Rechtsklick auf den Regler.
 
+## Ein Macro an die Resonanz
+
+Die **Resonanz** sagt, wie stark das Filter an seiner Eckfrequenz betont. Du kannst sie an ein Macro hängen, in beiden Ansichten: Rechtsklick auf **Resonanz**, **Mit Macro verbinden**, dann `M1` bis `M8`. In der Experten-Ansicht findest Du sie im Reiter **Klang**.
+
+An dieser Stelle erscheint der Balken mit zwei Enden. Sie sagen, von wo bis wo das Macro die Resonanz dreht. Dreh das Macro, während Du eine Note hältst: Du hörst die Änderung sofort. Weit oben wird der Klang deutlich schärfer als weiter unten. Dein eigener Wert bleibt gespeichert und gilt wieder nach **Verbindung lösen**. In der DAW automatisierst Du das Macro.
+
+Würfelst Du neu, löst der Wurf die Verbindung. Sperrst Du vorher den Filter, bleibt sie.
+
 [Erste Schritte](erste-schritte.md)

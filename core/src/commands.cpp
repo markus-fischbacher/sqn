@@ -9,6 +9,14 @@
 
 namespace sqn {
 
+Command bindSettingMacro(Setting setting, int macro, float lo, float hi) {
+    if (setting == Setting::FilterResonance) return BindResonanceMacro{macro, lo, hi};
+    return BindEffectMacro{isEffectSetting(setting) ? static_cast<int>(effectOf(setting)) : -1, macro, lo, hi};  // -1: refused (SQN-C012)
+}
+Command unbindSettingMacro(Setting setting) {
+    if (setting == Setting::FilterResonance) return UnbindResonanceMacro{};
+    return UnbindEffectMacro{isEffectSetting(setting) ? static_cast<int>(effectOf(setting)) : -1};
+}
 Command makeBatch(std::vector<Command> items) {
     return Batch{std::make_shared<const std::vector<Command>>(std::move(items))};
 }
@@ -422,6 +430,27 @@ struct Applier {
         d.fxMacroBindings.erase(it);
         return true;
     }
+    bool operator()(const BindResonanceMacro& c) {
+        if (c.macro < 0 || c.macro >= kNumMacros) return fail(ErrorId::CmdParamIndex, {std::to_string(c.macro + 1)});
+        for (float v : {c.lo, c.hi}) {
+            if (!std::isfinite(v)) return fail(ErrorId::CmdValueNotFinite);
+            if (v < 0.0f || v > 1.0f) return fail(ErrorId::CmdValueOutOfRange, {numText(0.0f), numText(1.0f)});
+        }
+        if (const MacroBind& r = d.resonanceMacro; r.macro >= 0)
+            inverse = BindResonanceMacro{r.macro, r.lo, r.hi};
+        else
+            inverse = UnbindResonanceMacro{};
+        d.resonanceMacro = {c.macro, c.lo, c.hi};
+        return true;
+    }
+    bool operator()(const UnbindResonanceMacro&) {
+        if (const MacroBind& r = d.resonanceMacro; r.macro >= 0)
+            inverse = BindResonanceMacro{r.macro, r.lo, r.hi};
+        else
+            inverse = UnbindResonanceMacro{};  // nothing to remove: a no-op
+        d.resonanceMacro = {};
+        return true;
+    }
     bool operator()(const ReplaceSlots& c) {
         inverse = snapshotSlots(d);
         d.slots = c.slots;
@@ -577,6 +606,8 @@ struct Mask {
     uint32_t operator()(const UnbindMacro&) const { return ChangeBindings; }
     uint32_t operator()(const BindEffectMacro&) const { return ChangeEffects; }
     uint32_t operator()(const UnbindEffectMacro&) const { return ChangeEffects; }
+    uint32_t operator()(const BindResonanceMacro&) const { return ChangeSettings | ChangeBindings; }  // part of the compiled patch
+    uint32_t operator()(const UnbindResonanceMacro&) const { return ChangeSettings | ChangeBindings; }
     uint32_t operator()(const ReplaceSlots&) const { return ChangeSlots | ChangeBindings; }
     uint32_t operator()(const SetPatch&) const { return ChangeAll; }
     uint32_t operator()(const SetBlocks&) const { return ChangeSlots; }

@@ -101,7 +101,7 @@ First the Note-Index calculates (it sets the pitch that all others see), then th
 ### How the slots become a sound
 
 1. **The signal** comes from the **last Osc or Shaper slot** (the highest number). Further Osc slots below it are only ingredients that another slot reads as `sN`. A Shaper reads as `x` the nearest Osc or Shaper slot with a lower number.
-2. The signal goes through the **Filter**. Type (low-pass, high-pass, band-pass) and resonance are settings of the patch. The Filter slot only delivers the cutoff, relative to the note: the filter follows the played pitch.
+2. The signal goes through the **Filter**. Type (low-pass, high-pass, band-pass) and resonance are settings of the patch. A [macro](macros.md) can drive the resonance too. The Filter slot only delivers the cutoff, relative to the note: the filter follows the played pitch.
 3. Then the **Gate**: the signal is multiplied by the number of the Gate slot (0 to 1).
 4. Then the **Amp**: the signal is multiplied by the loudness (0 to 1).
 5. If the voice was made to yield, it fades out here in 2 ms.

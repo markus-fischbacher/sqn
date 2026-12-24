@@ -767,6 +767,18 @@ void Synth::applySettings() {
     for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMorphs; ++i) morphs_[uz(i)] = morphSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < 2; ++i) xy_[uz(i)] = xySet_[uz(i)].load(std::memory_order_relaxed);
+    const uint32_t resetGen = resetReq_.load(std::memory_order_acquire);
+    if (resetGen != resetSeen_) {
+        resetSeen_ = resetGen;
+        for (Voice& v : voices_)
+            if (v.active) freeVoice(v);
+        numHeld_ = 0;
+        clearKeys();
+        pedal_ = false;
+        fx_.clear();
+        panicLeft_ = 0;
+        dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
+    }
     const uint32_t panicGen = panicReq_.load(std::memory_order_acquire);
     if (panicGen != panicSeen_) {  // Panic: voices yield (2 ms), the effects output fades out and the effects are cleared afterwards
         panicSeen_ = panicGen;

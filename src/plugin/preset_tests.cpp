@@ -58,6 +58,75 @@ struct FolderTrash : sqn::Trash
     }
 };
 
+// ---------------------------------------------------------------- what a host does around playing
+// Peak of `blocks` blocks of 512 samples; the last block is left in `out`.
+float play (SqnProcessor& p, int blocks, juce::MidiBuffer midi = {}, juce::AudioBuffer<float>* first = nullptr)
+{
+    juce::AudioBuffer<float> b (2, 512);
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+    {
+        juce::MidiBuffer m;
+        if (i == 0)
+            m.swapWith (midi);
+        p.processBlock (b, m);
+        if (i == 0 && first != nullptr)
+            first->makeCopyOf (b);
+        peak = juce::jmax (peak, b.getMagnitude (0, 512));
+    }
+    return peak;
+}
+
+juce::MidiBuffer message (const juce::MidiMessage& m)
+{
+    juce::MidiBuffer b;
+    b.addEvent (m, 0);
+    return b;
+}
+const auto down = [] { return message (juce::MidiMessage::noteOn (1, 57, 0.8f)); };
+const auto up = [] { return message (juce::MidiMessage::noteOff (1, 57)); };
+
+// A key released while the host has the plug-in bypassed must not hang when the bypass is taken off again.
+void bypassTests()
+{
+    std::printf ("notes around a bypass\n");
+    SqnProcessor p;
+    p.prepareToPlay (48000.0, 512);
+    CHECK (play (p, 20, down()) > 0.01f);
+    juce::AudioBuffer<float> b (2, 512);
+    auto midi = up();
+    p.processBlockBypassed (b, midi);
+    CHECK (b.getMagnitude (0, 512) == 0.0f);
+    play (p, 200);
+    CHECK (play (p, 20) < 1.0e-4f);
+    CHECK (play (p, 20, down()) > 0.01f);  // and it plays again
+}
+
+
+// AudioProcessor::reset() (VST3: processing is switched off; AU: Reset, also when a bypass ends): voices and tails are gone,
+// and what comes next sounds like on a fresh instance, as an offline render does.
+void resetTests()
+{
+    std::printf ("the host resets the plug-in\n");
+    SqnProcessor p, fresh;
+    for (auto* q : { &p, &fresh })
+    {
+        q->execute (sqn::SetSetting { sqn::Setting::DelayOn, 1.0 });
+        q->prepareToPlay (48000.0, 512);
+    }
+    CHECK (play (p, 20, down()) > 0.01f);
+    p.reset();
+    CHECK (play (p, 100) < 1.0e-4f);  // the held note and its echoes are gone
+    p.reset();
+    juce::AudioBuffer<float> here, there;
+    play (p, 1, down(), &here);
+    play (fresh, 1, down(), &there);
+    float diff = 0.0f;
+    for (int i = 0; i < 512; ++i)
+        diff = juce::jmax (diff, std::abs (here.getSample (0, i) - there.getSample (0, i)));
+    CHECK (there.getMagnitude (0, 512) > 0.01f && diff < 1.0e-4f);
+}
+
 void programTests (const juce::String& root)
 {
     std::printf ("program list\n");
@@ -991,6 +1060,8 @@ int main (int argc, char** argv)
         juce::String name = p.getProgramName (0);
         CHECK (! user.exists());  // constructing the plug-in reads and writes nothing
     }
+    bypassTests();
+    resetTests();
     programTests (juce::String (argv[1]));
 #if defined(SQN_DEV_TOOLS)
     mailboxTests (juce::File (juce::String (argv[1])));

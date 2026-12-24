@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Ui.h"
@@ -229,7 +230,27 @@ void SqnProcessor::prepareToPlay (double sampleRate, int)
         app_.recorder.requestStop();
 }
 
+void SqnProcessor::reset()
+{
+    synth_.requestReset();
+    preview_.stop();
+}
+
 void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    bypassed_ = false;
+    render (buffer, midi, false);
+}
+
+void SqnProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    if (! bypassed_)
+        synth_.requestReset();  // once: from here on the controllers are followed, and no new note starts
+    bypassed_ = true;
+    render (buffer, midi, true);
+}
+
+void SqnProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
 #if defined(SQN_DEV_TOOLS)
@@ -335,6 +356,15 @@ void SqnProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     for (const auto meta : midi)
         addMessage (meta.getMessage(), meta.samplePosition);
     midi.clear();
+    if (bypassed)
+    {
+        events_.erase (std::remove_if (events_.begin(), events_.end(), [] (const sqn::MidiEvent& e) { return e.type == sqn::MidiEvent::Type::NoteOn; }),
+                       events_.end());
+        if (buffer.getNumChannels() >= 2)
+            synth_.process (buffer.getWritePointer (0), buffer.getWritePointer (1), 0, nullptr, events_.data(), static_cast<int> (events_.size()));
+        buffer.clear();
+        return;
+    }
 
     sqn::HostInfo host;
     if (auto* ph = getPlayHead())

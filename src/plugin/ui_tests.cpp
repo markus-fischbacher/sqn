@@ -8479,6 +8479,7 @@ namespace
 bool finishThrow (SqnProcessor& proc)
 {
     pumpUntil ([&proc] { proc.dice().poll(); return ! proc.dice().rolling(); }, 20000);
+    pump (30);  // the dice tell the editor by a change message: deliver it before the status line is read
     return ! proc.dice().rolling();
 }
 
@@ -8882,7 +8883,8 @@ static void diceTests()
         const auto folder = ui::UserSettings::folder().getChildFile ("Presets");
         CHECK (folder.deleteRecursively() && folder.replaceWithText ("not a folder"));
         press (&keep);
-        pumpUntil (saveDone, 10000);
+        // the save is done on the preset thread, the message reaches the status line by a change message after it: wait for both
+        pumpUntil ([&] { return saveDone() && ed.statusText().contains ("SQN-R"); }, 10000);
         ed.refreshNow();
         CHECK (ed.statusText().contains ("SQN-R") && keep.getButtonText() == tr (Text::dice_keep) && ! proc.presets().canSave());
         CHECK (folder.deleteFile());

@@ -158,6 +158,9 @@ public:
     // The live markers of the curve display (core/include/sqn/live.h): written by the audio thread, read by the UI timer. Lock-free.
     const sqn::LiveSnapshot& liveSnapshot() const { return synth_.live(); }
 
+    // "Kein Ton?" (core/include/sqn/no_sound.h): how far the signal got since the last call. Lock-free; the editor's timer takes it.
+    sqn::SoundReport takeSoundReport() { return synth_.takeSoundReport(); }
+
     // The start choice (templates, SPEC-oberflaeche section 3) is offered while this is true: a new instance that has neither loaded
     // a host state nor been through the choice. The editor clears it when the choice was made or closed.
     bool startChoicePending() const { return startChoicePending_.load(); }

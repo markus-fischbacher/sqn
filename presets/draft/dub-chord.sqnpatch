@@ -1,0 +1,65 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Dub Chord",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "One key plays a whole chord: four band-limited saws spaced by formula, plucked into a ping-pong delay.",
+    "tags": ["stab", "techno", "house", "dark", "pluck"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.4,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 9.886,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.3,
+    "delay_note": 7,
+    "delay_feedback": 0.45,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 250,
+    "delay_highcut_hz": 2800,
+    "reverb_on": 1,
+    "reverb_mix": 0.12,
+    "reverb_decay_s": 1.8
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 300.0, 1.0) * (0.45 + 0.55 * vel) * exp(-t * k1) * (gate + (1.0 - gate) * exp(-t_off * 20.0))"},
+    {"id": 2, "role": "osc", "formula": "0.2 * (blsaw(ph) + blsaw(phasor(freq * exp2(round(k2) / 12.0)) + 0.31) + blsaw(phasor(freq * 1.498) + 0.57) + blsaw(phasor(freq * exp2(10.0 / 12.0)) + 0.79))"},
+    {"id": 3, "role": "shaper", "formula": "tanh(2.0 * s2)"},
+    {"id": 4, "role": "filter", "formula": "k3 + 14.0 * vel + k4 * exp(-t * k5)"}
+  ],
+  "knobs": {
+    "k1": {"value": 6.95, "default": 6.95, "min": 1, "max": 30, "name": "Abklingen"},
+    "k2": {"value": 3, "default": 3, "min": 2, "max": 5, "name": "Akkordfarbe"},
+    "k3": {"value": 23.64, "default": 23.64, "min": 0, "max": 60, "name": "Grundfilter"},
+    "k4": {"value": 26, "default": 26, "min": 0, "max": 60, "name": "Filterschlag"},
+    "k5": {"value": 14, "default": 14, "min": 2, "max": 40, "name": "Schlagtempo"}
+  },
+  "macros": {
+    "m1": {"value": 0.42, "default": 0.42, "name": "Helligkeit"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Ausklang"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Härte"},
+    "m4": {"value": 0.6, "default": 0.6, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 11, "max": 2},
+    {"knob": "k3", "macro": "m1", "min": 6, "max": 48},
+    {"knob": "k4", "macro": "m3", "min": 8, "max": 48},
+    {"setting": "delay_mix", "macro": "m4", "min": 0, "max": 0.5},
+    {"setting": "delay_feedback", "macro": "m2", "min": 0.2, "max": 0.65}
+  ],
+  "bindings": []
+}

@@ -2,6 +2,7 @@
 // "changed" mark, back to original, A/B and initialise. No UI, no files. Message thread, like the Session.
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -28,6 +29,8 @@ public:
     PresetSession& operator=(const PresetSession&) = delete;
 
     CommandResult load(const PresetEntry& preset);  // one undo step, like all of the following
+    // Called after load() brought a preset in (browser, arrows, DAW program list, drag and drop): not for the other ways.
+    std::function<void(const Document&)> onPresetLoaded;
     CommandResult initialise();                     // the Init sound, no origin
     CommandResult loadSound(Document d);            // a template, a whole sound or a dice throw: no origin, master stays
     CommandResult loadFile(Document d);             // "load patch file": no origin, brings its own master

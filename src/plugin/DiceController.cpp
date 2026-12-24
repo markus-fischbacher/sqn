@@ -50,11 +50,17 @@ void DiceController::adoptPatchChoices()
     typedSeed_.reset();
     typedText_.clear();
     seedInvalid_ = false;
+    adoptRecord (info);
+}
+
+void DiceController::adoptRecord (const sqn::DiceInfo& info)
+{
     if (! info.present)
         return;
     type_ = info.type;
     strengthNew_ = info.strengthNew;
     strengthMutate_ = info.strengthMutate;
+    sendChangeMessage();
 }
 
 void DiceController::documentChanged (const sqn::ChangeInfo& info)

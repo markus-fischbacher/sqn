@@ -513,7 +513,7 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id,
     name.setInputRestrictions (sqn::kMaxSlotNameChars);
     auto commitName = [this]
     {
-        if (! refreshing)
+        if (! refreshing && ! otherSound())
             run (sqn::SetSlotName { id_, name.getText().toStdString() });
     };
     name.onReturnKey = commitName;
@@ -689,6 +689,8 @@ void SlotRow::run (const sqn::Command& c)
         reportError (r);
 }
 
+bool SlotRow::otherSound() const { return proc.session().patchRevision() != shownPatch; }
+
 void SlotRow::flush()
 {
     stopTimer();
@@ -697,7 +699,7 @@ void SlotRow::flush()
     pending = false;
     const auto& d = proc.session().document();
     const int idx = d.slotIndex (id_);
-    if (idx < 0 || d.slots[static_cast<size_t> (idx)].formula == formula.getText().toStdString())
+    if (otherSound() || idx < 0 || d.slots[static_cast<size_t> (idx)].formula == formula.getText().toStdString())
         return;
     proc.beginEdit();
     const auto r = proc.execute (sqn::makeFormulaEdit (d, id_, formula.getText().toStdString()));
@@ -715,10 +717,18 @@ void SlotRow::refresh()
     const auto& s = d.slots[static_cast<size_t> (idx)];
     const juce::ScopedValueSetter<bool> guard (refreshing, true);
     curves.refresh();
+    const bool replaced = otherSound();
+    if (replaced)
+    {
+        shownPatch = proc.session().patchRevision();
+        pending = false;
+        stopTimer();
+        typedAt = -1.0e9;
+    }
 
     index.setText ("s" + juce::String (idx + 1), juce::dontSendNotification);
     role.setSelectedId (static_cast<int> (s.role) + 1, juce::dontSendNotification);
-    if (! name.hasKeyboardFocus (true))
+    if (replaced || ! name.hasKeyboardFocus (true))
         name.setText (juce::String::fromUTF8 (s.name.c_str()), false);
     if (! pending)
     {

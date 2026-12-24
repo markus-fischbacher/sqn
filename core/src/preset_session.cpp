@@ -64,7 +64,9 @@ CommandResult PresetSession::switchTo(Document next, std::string key, uint64_t f
 }
 
 CommandResult PresetSession::load(const PresetEntry& preset) {
-    return switchTo(preset.doc, preset.key, preset.fileHash, programOfPreset(preset.key));
+    CommandResult r = switchTo(preset.doc, preset.key, preset.fileHash, programOfPreset(preset.key));
+    if (r.ok && onPresetLoaded) onPresetLoaded(preset.doc);
+    return r;
 }
 CommandResult PresetSession::initialise() { return switchTo(initDocument(), {}, 0, 0); }
 CommandResult PresetSession::loadSound(Document d) { return switchTo(std::move(d), {}, 0, 0); }

@@ -1,0 +1,56 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Burst Clap",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Hand clap from white noise: three fast bursts and a short tail, band-passed and spread in stereo.",
+    "tags": ["percussion", "house", "techno", "bright"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 0,
+    "unison_width": 0.7,
+    "filter_resonance": 0.25,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 2,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 9.926,
+    "scale": 0,
+    "scale_root": 0,
+    "reverb_on": 1,
+    "reverb_mix": 0.14,
+    "reverb_decay_s": 0.9,
+    "reverb_predelay_ms": 8
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 2000.0, 1.0) * (0.45 + 0.55 * vel) * select(t < 0.027, exp(-mod(t, 0.009) * k1), exp(-(t - 0.027) * k2)) * (gate + (1.0 - gate) * exp(-t_off * 10.0))"},
+    {"id": 2, "role": "osc", "formula": "noise()"},
+    {"id": 3, "role": "shaper", "formula": "tanh(k3 * s2) / tanh(k3)", "oversample": 1},
+    {"id": 4, "role": "filter", "formula": "ftom(k4 * (0.85 + 0.15 * vel)) - note"}
+  ],
+  "knobs": {
+    "k1": {"value": 320, "default": 320, "min": 80, "max": 600, "name": "Knallabstand"},
+    "k2": {"value": 23.6, "default": 23.6, "min": 6, "max": 60, "name": "Abklingen"},
+    "k3": {"value": 2.705, "default": 2.705, "min": 0.5, "max": 12, "name": "Drive"},
+    "k4": {"value": 1527.5, "default": 1527.5, "min": 600, "max": 4000, "name": "Mittenfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.35, "default": 0.35, "name": "Helligkeit"},
+    "m2": {"value": 0.4, "default": 0.4, "name": "Länge"},
+    "m3": {"value": 0.35, "default": 0.35, "name": "Härte"}
+  },
+  "macroBindings": [
+    {"knob": "k2", "macro": "m2", "min": 32, "max": 11},
+    {"knob": "k3", "macro": "m3", "min": 1.2, "max": 5.5},
+    {"knob": "k4", "macro": "m1", "min": 950, "max": 2600},
+    {"setting": "reverb_mix", "macro": "m2", "min": 0.06, "max": 0.28}
+  ],
+  "bindings": []
+}

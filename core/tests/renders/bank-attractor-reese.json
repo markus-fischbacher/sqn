@@ -1,0 +1,17 @@
+{
+  "patch": "attractor-reese",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 422894,
+  "peak_dbfs": -8.6792,
+  "true_peak_dbfs": -8.6791,
+  "lufs_integrated": -18.0000,
+  "rms_dbfs": -16.5876,
+  "dc_left": -0.0001,
+  "dc_right": -0.0001,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "b9e1402fa17eebc3"
+}

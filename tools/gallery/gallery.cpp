@@ -88,6 +88,7 @@ enum class Scene
     McpProposals,                         // AI access: two waiting proposals and an expired one
     McpSetup,                             // its page to set up the connection (token hidden), with a warning
     McpLog,                               // its activity log
+    McpGuard,                             // unreleased changes of the AI: the guard in the panel and the status line
     // The simple view (all scenes above show the expert view).
     Simple,                               // the Pad preset with its three macros
     SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
@@ -152,6 +153,7 @@ const char* sceneName (Scene s)
         case Scene::McpProposals: return "ki-vorschlaege";
         case Scene::McpSetup: return "ki-verbindung";
         case Scene::McpLog: return "ki-protokoll";
+        case Scene::McpGuard: return "ki-schutz";
     }
     return "?";
 }
@@ -456,6 +458,7 @@ Rendered renderSpec (const Spec& s)
         case Scene::McpProposals:
         case Scene::McpSetup:
         case Scene::McpLog:
+        case Scene::McpGuard:
         {
             loadDoc (presetDoc ("pad"));
             mcp.running (s.scene == Scene::McpSetup ? sqn::mcp::kDefaultPort + 1 : sqn::mcp::kDefaultPort);
@@ -478,8 +481,14 @@ Rendered renderSpec (const Spec& s)
                 mcp.propose ("set_knob", before, &after);
                 mcp.set ("p3", sqn::mcp::ProposalState::Expired);
             }
+            if (s.scene == Scene::McpGuard)
+            {
+                mcp.state.guarded = true;
+                mcp.state.releaseMeasure = sqn::mcp::Measure::Done;
+                mcp.state.releaseRiseDb = 9.4;
+            }
             ed.setMcpHostForTest (mcp);
-            ed.openMcpPanel (s.scene == Scene::McpProposals ? ui::McpPanel::Page::Proposals
+            ed.openMcpPanel (s.scene == Scene::McpProposals || s.scene == Scene::McpGuard ? ui::McpPanel::Page::Proposals
                              : s.scene == Scene::McpSetup   ? ui::McpPanel::Page::Setup
                                                             : ui::McpPanel::Page::Log);
             break;
@@ -1008,7 +1017,8 @@ void runMatrix()
     runGroup ("mcp", "KI-Zugriff", "Vorschläge (zwei wartende, ein verfallener), die Seite „Verbindung“ mit verborgenem Token und Warnung zum Anschluss, das Protokoll. Alles erfunden, kein Server läuft. Aussehen zur Abnahme.", {},
               { mk (Scene::McpProposals, "neon-cyber", 2, 960, 600), mk (Scene::McpProposals, "neon-cyber", 2, 800, 500), mk (Scene::McpProposals, "industrial", 2, 960, 600, 100, 1, true),
                 mk (Scene::McpProposals, "oszilloskop", 2, 960, 600, 100, 1, true), mk (Scene::McpSetup, "neon-cyber", 2, 960, 600), mk (Scene::McpSetup, "neon-cyber", 2, 800, 500),
-                mk (Scene::McpSetup, "industrial", 2, 960, 600, 100, 1, true), mk (Scene::McpLog, "neon-cyber", 2, 960, 600), mk (Scene::McpLog, "neon-cyber", 2, 800, 500, 100, 1, true) });
+                mk (Scene::McpSetup, "industrial", 2, 960, 600, 100, 1, true), mk (Scene::McpLog, "neon-cyber", 2, 960, 600), mk (Scene::McpLog, "neon-cyber", 2, 800, 500, 100, 1, true), mk (Scene::McpGuard, "neon-cyber", 2, 960, 600), mk (Scene::McpGuard, "neon-cyber", 2, 800, 500),
+                mk (Scene::McpGuard, "industrial", 2, 960, 600, 100, 1, true) });
 
     // 8c. the preset browser (Phase 3, package 9)
     SQN_COVERS_END ();

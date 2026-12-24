@@ -185,6 +185,8 @@ public:
     void closeMcpPanel();
     ui::McpPanel* mcpPanel() { return mcpOverlay.get(); }
     juce::TextButton& mcpBadgeButton() { return mcpButton; }
+    juce::TextButton& keepSoundButton() { return keepButton; }  // "Klang behalten", in the status line while the guard is on
+    std::function<double()> keepClockMs = [] { return juce::Time::getMillisecondCounterHiRes(); };  // the tests put their own in
     void setMcpHostForTest (ui::McpHost& h) { closeMcpPanel(); mcpHost = &h; updateMcpBadge(); }
     void updateMcpBadge();
     static constexpr int kMcpMenuId = 30;  // in the settings menu
@@ -301,7 +303,9 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::Label title, subtitle, status, cost;
-    juce::TextButton presetButton, zoomButton, helpButton, mcpButton;
+    juce::TextButton presetButton, zoomButton, helpButton, mcpButton, keepButton;
+    double keepQuietUntil = 0.0;
+    void updateKeepButton (const ui::McpState&);
     ui::McpHost* mcpHost = nullptr;
     std::unique_ptr<ui::McpPanel> mcpOverlay;
     juce::Rectangle<int> mcpArea;  // where the panel goes: the right side between header and status line

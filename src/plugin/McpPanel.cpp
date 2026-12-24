@@ -301,7 +301,7 @@ juce::String McpPanel::signature (const McpState& s) const
     o << static_cast<int> (current) << "," << s.server.port << "," << utf8 (s.server.problem) << utf8 (s.server.warning) << note << getWidth() << "x" << getHeight();
     for (const auto& p : s.proposals)
         o << utf8 (p.id) << static_cast<int> (p.state) << static_cast<int> (p.measure) << (p.failed ? "!" : "") << p.louderDb << (expanded.count (p.id) != 0 ? "+" : "-");
-    o << s.louder << "," << static_cast<int> (s.droppedChanges);
+    o << s.louder << "," << static_cast<int> (s.droppedChanges) << "," << static_cast<int> (s.guarded) << static_cast<int> (s.releaseMeasure) << s.releaseRiseDb;
     if (current == Page::Log && ! s.log.empty())
         o << static_cast<int> (s.log.size()) << juce::String (static_cast<juce::int64> (s.log.back().unixMs)) << s.log.back().count;
     return o;
@@ -316,6 +316,8 @@ void McpPanel::refresh()
     tabSetup.setToggleState (current == Page::Setup, juce::dontSendNotification);
     tabLog.setToggleState (current == Page::Log, juce::dontSendNotification);
     juce::String list = state.louder > 0.0 ? "!" : "";
+    if (state.guarded)
+        list << "guard" << static_cast<int> (state.releaseMeasure) << ";";
     for (const auto& p : state.proposals)
         list << utf8 (p.id) << static_cast<int> (p.state) << static_cast<int> (p.measure) << ";";
     if (list != listed)
@@ -408,6 +410,26 @@ void McpPanel::buildProposals (const McpState& s)
             return h + 4;
         };
     };
+    if (s.guarded)
+    {
+        b.label (tr (Text::mcp_guard), col::warn(), "guard");
+        const auto louder = tr (Text::mcp_guard_louder, { { "db", juce::String (s.releaseRiseDb, 1) } });
+        const auto line = s.releaseMeasure == sqn::mcp::Measure::Pending ? tr (Text::mcp_measuring)
+                        : s.releaseMeasure == sqn::mcp::Measure::Failed  ? tr (Text::mcp_guard_failed)
+                        : s.releaseRiseDb >= 3.0                          ? louder
+                                                                          : tr (Text::mcp_guard_same);
+        steady (line, s.releaseMeasure == sqn::mcp::Measure::Done && s.releaseRiseDb < 3.0 ? col::dim() : col::warn(), "guardLine",
+                { tr (Text::mcp_measuring), tr (Text::mcp_guard_failed), louder, tr (Text::mcp_guard_same) });
+        auto* keep = b.button (tr (Text::mcp_keep), "keep", [this, later]
+        {
+            if (clockMs() < quietUntil)
+                return;
+            host.keepSound();
+            later();
+        });
+        keep->setEnabled (s.releaseMeasure != sqn::mcp::Measure::Pending);
+        b.row ({ { keep, 180 } });
+    }
     if (s.louder > 0.0)
     {
         b.label (tr (Text::mcp_notice, { { "db", juce::String (s.louder, 1) } }), col::warn(), "notice");

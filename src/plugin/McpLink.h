@@ -53,6 +53,7 @@ public:
     bool rejectProposal (const std::string& proposalId) override { return reject (proposalId); }
     void clearDecidedProposals() override;
     void dismissLouderNotice() override;
+    void keepSound() override;
 
     // The one server of this process. Made at the first use (it starts nothing by itself).
     static sqn::mcp::Service& service();

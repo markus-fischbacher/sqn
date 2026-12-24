@@ -9035,9 +9035,9 @@ void mcpEveryFieldNamed (const sqn::Document& base)
 {
     {
         const auto& [source, name, meta, slots, knobs, macros, blocks, morphs, xy, settings, bindings, macroBindings, fxMacroBindings, canvas,
-                     version1Formulas, dice, locks, nextSlotId, nextConstId] = base;
+                     version1Formulas, dice, locks, nextSlotId, nextConstId, aiMark] = base;
         juce::ignoreUnused (source, name, meta, slots, knobs, macros, blocks, morphs, xy, settings, bindings, macroBindings, fxMacroBindings, canvas,
-                            version1Formulas, dice, locks, nextSlotId, nextConstId);
+                            version1Formulas, dice, locks, nextSlotId, nextConstId, aiMark);
         const auto& [author, description, licence, tags] = meta;
         juce::ignoreUnused (author, description, licence, tags);
         const auto& [id, slotName, role, formula, pitchSource, oversample, adaa, bypass] = slots[0];
@@ -9121,6 +9121,46 @@ void mcpEveryFieldNamed (const sqn::Document& base)
     more.id = 99;
     moved.slots.push_back (more);
     CHECK (ui::describeChanges (base, moved).contains (ui::tr (ui::Text::mcp_position)));
+}
+
+// The guard with the real processor: access is off, so this is what a reopened project shows.
+void mcpGuardTest()
+{
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    proc.startChoiceDone();
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = *dynamic_cast<SqnEditor*> (base.get());
+    ed.setSize (800, 500);
+    ed.keepClockMs = [] { return mcpNow; };
+    auto& session = proc.session();
+    session.setMcpMark (true);
+    CHECK (session.execute (sqn::SetFormula { session.document().slots.back().id, "sin1(ph) * 1000.0" }).ok);
+    session.setMcpMark (false);
+    session.executeFromHost (sqn::SetSetting { sqn::Setting::MasterGainDb, -30.0 });
+    CHECK (session.guarded());
+    ed.updateMcpBadge();
+    CHECK (ed.keepSoundButton().isVisible() && ! ed.keepSoundButton().isEnabled());
+    juce::MemoryBlock state;
+    proc.getStateInformation (state);
+    for (int i = 0; i < 600 && ! ed.keepSoundButton().isEnabled(); ++i)
+    {
+        pump (50);
+        ed.updateMcpBadge();
+    }
+    CHECK (ed.keepSoundButton().isEnabled() && ed.keepSoundButton().getButtonText().contains (" dB "));
+    mcpNow += 1000.0;
+    ed.keepSoundButton().onClick();
+    CHECK (! session.guarded() && ! ed.keepSoundButton().isVisible());
+    // the state from before the release brings the guard back, also in a new instance
+    SqnProcessor other;
+    other.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    CHECK (other.session().guarded());
+    juce::MemoryBlock again;
+    other.getStateInformation (again);
+    CHECK (again == state);
+    // closing the window while the measurement runs ends it cleanly
+    CHECK (other.guard().view().guarded);
 }
 
 void mcpTests (const juce::File& root)
@@ -9334,6 +9374,52 @@ void mcpTests (const juce::File& root)
         CHECK (mcpText (ed).contains ("9.4") && ed.mcpBadgeButton().getButtonText() == ui::tr (ui::Text::mcp_badge_louder));
         CHECK (mcpClick (ed, "noticeOk") && host.state.louder == 0.0);
     }
+    // The guard: what releasing does stands on the button's line before the click; nothing releases while it is measured.
+    {
+        using Measure = sqn::mcp::Measure;
+        host.state.proposals.clear();
+        host.calls.clear();
+        ed.keepClockMs = [] { return mcpNow; };
+        const auto show = [&]
+        {
+            ed.mcpPanel()->refresh();
+            ed.updateMcpBadge();
+        };
+        show();
+        CHECK (! ed.keepSoundButton().isVisible() && mcpPart (ed, "keep") == nullptr);
+        host.state.guarded = true;
+        host.state.releaseMeasure = Measure::Pending;
+        show();
+        auto& keep = ed.keepSoundButton();
+        CHECK (keep.isVisible() && ! keep.isEnabled() && keep.getButtonText() == ui::tr (ui::Text::mcp_keep_measuring));
+        CHECK (mcpPart (ed, "keep") != nullptr && ! mcpPart (ed, "keep")->isEnabled() && mcpText (ed).contains (ui::tr (ui::Text::mcp_guard)));
+        CHECK (! keep.getWantsKeyboardFocus());
+        const int y = mcpPart (ed, "keep")->getY();
+        host.state.releaseMeasure = Measure::Done;
+        host.state.releaseRiseDb = 9.4;
+        show();
+        CHECK (keep.isEnabled() && keep.getButtonText().contains ("9.4") && keep.getBestWidthForHeight (keep.getHeight()) <= keep.getWidth() + keep.getHeight());
+        CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_guard_louder, { { "db", "9.4" } })) && mcpPart (ed, "keep")->getY() == y);
+        // a click on its way when the answer arrived decides nothing
+        keep.onClick();
+        dynamic_cast<juce::Button*> (mcpPart (ed, "keep"))->onClick();
+        CHECK (host.calls.empty() && host.state.guarded);
+        host.state.releaseMeasure = Measure::Failed;
+        host.state.releaseRiseDb = 0.0;
+        show();
+        CHECK (keep.isEnabled() && keep.getButtonText() == ui::tr (ui::Text::mcp_keep_unknown) && mcpText (ed).contains (ui::tr (ui::Text::mcp_guard_failed)));
+        host.state.releaseMeasure = Measure::Done;
+        show();
+        CHECK (keep.getButtonText() == ui::tr (ui::Text::mcp_keep) && mcpText (ed).contains (ui::tr (ui::Text::mcp_guard_same)));
+        mcpNow += 1000.0;
+        keep.onClick();
+        CHECK (host.calls == "keep " && ! host.state.guarded && ! keep.isVisible());
+        host.calls.clear();
+        host.state.guarded = true;
+        show();
+        CHECK (mcpClick (ed, "keep") && host.calls == "keep " && mcpPart (ed, "keep") == nullptr);
+        host.calls.clear();
+    }
     host.state.proposals.clear();
     host.propose ("set_formula", before, &longer, std::string ("Bad\xe2\x80\xae" "Client"));
     host.propose ("undo", before, nullptr);
@@ -9435,6 +9521,7 @@ void mcpTests (const juce::File& root)
     ed.closeHelp();
     ed.closeMcpPanel();
     CHECK (ed.mcpPanel() == nullptr);
+    mcpGuardTest();
 }
 
 // ---- "Kein Ton?" (SPEC-oberflaeche section 13): each cause has its own sentence and goes away when fixed; a playing patch never shows it.
@@ -9720,6 +9807,11 @@ void noSoundTests()
                     r.ed.setMcpHostForTest (host);
                     r.ed.updateMcpBadge();
                     CHECK (r.ed.mcpBadgeButton().isVisible());
+                    host.state.guarded = true;  // the widest footer: the guard's button with a level too
+                    host.state.releaseMeasure = sqn::mcp::Measure::Done;
+                    host.state.releaseRiseDb = 25.8;
+                    r.ed.updateMcpBadge();
+                    CHECK (r.ed.keepSoundButton().isVisible());
                 }
                 r.ed.setView (view);
                 r.ed.setSize (size.first, size.second);

@@ -9,6 +9,7 @@
 #include "AppSupport.h"
 #include "BlockFolder.h"
 #include "DiceController.h"
+#include "GuardCheck.h"
 #include "McpLink.h"
 #include "PresetService.h"
 #include "sqn/engine.h"
@@ -150,6 +151,7 @@ public:
 
     // ---- The MCP server (McpLink.h): off unless the person switched it on. Message thread.
     ui::McpLink& mcp() { return mcp_; }
+    ui::GuardCheck& guard() { return guard_; }
     void updateTrackProperties (const TrackProperties& p) override { mcp_.setTrackName (p.name.value_or (juce::String())); }
 
     // ---- The dice (DiceController.h): its own thread, history and choices. Message thread.
@@ -249,6 +251,7 @@ private:
     std::atomic<bool> clip_ { false };
     std::atomic<bool> startChoicePending_ { true };
     AppSupport app_;
+    ui::GuardCheck guard_ { session_ };  // after the session: its thread ends first
     ui::McpLink mcp_ { *this };
     std::unique_ptr<ui::DiceController> dice_;  // last: it uses the session and ends first
 

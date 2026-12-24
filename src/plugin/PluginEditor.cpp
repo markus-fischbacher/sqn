@@ -195,6 +195,16 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     mcpButton.onClick = [this] { openMcpPanel (mcpButton.getToggleState() ? ui::McpPanel::Page::Proposals : ui::McpPanel::Page::Setup); };
     mcpButton.setMouseClickGrabsKeyboardFocus (false);
     addChildComponent (mcpButton);
+    keepButton.onClick = [this]
+    {
+        if (keepClockMs() < keepQuietUntil)
+            return;  // it has only just said what a release would do
+        mcpHost->keepSound();
+        updateMcpBadge();
+    };
+    keepButton.setMouseClickGrabsKeyboardFocus (false);
+    keepButton.setWantsKeyboardFocus (false);  // no Return or Space releases by accident
+    addChildComponent (keepButton);
     showExpertButton.onClick = [this] { showProblemInExpert(); };
     showExpertButton.setMouseClickGrabsKeyboardFocus (false);
     simplePort.setScrollBarsShown (true, false);
@@ -498,6 +508,13 @@ void SqnEditor::layoutFooter()
     {
         foot.removeFromRight (4);
         mcpButton.setBounds (foot.removeFromRight (116));
+        foot.removeFromRight (4);
+    }
+    if (keepButton.isVisible())
+    {
+        const auto font = keepButton.getLookAndFeel().getTextButtonFont (keepButton, foot.getHeight());
+        const int width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, keepButton.getButtonText())) + 20;
+        keepButton.setBounds (foot.removeFromRight (juce::jmax (116, width)));
         foot.removeFromRight (4);
     }
     if (showExpertButton.isVisible())
@@ -1852,6 +1869,28 @@ void SqnEditor::updateMcpBadge()
     mcpButton.setVisible (shown);
     if (changed)
         layoutFooter();
+    updateKeepButton (state);
+}
+
+// The label says before the click what releasing does to the level.
+void SqnEditor::updateKeepButton (const ui::McpState& s)
+{
+    const bool pending = s.releaseMeasure == sqn::mcp::Measure::Pending;
+    const auto text = ! s.guarded ? juce::String()
+                    : pending ? ui::tr (ui::Text::mcp_keep_measuring)
+                    : s.releaseMeasure == sqn::mcp::Measure::Failed ? ui::tr (ui::Text::mcp_keep_unknown)
+                    : s.releaseRiseDb >= 3.0 ? ui::tr (ui::Text::mcp_keep_louder, { { "db", juce::String (s.releaseRiseDb, 1) } })
+                                             : ui::tr (ui::Text::mcp_keep);
+    const bool changed = s.guarded != keepButton.isVisible() || text != keepButton.getButtonText();
+    keepButton.setEnabled (! pending);
+    keepButton.setTooltip (ui::tr (ui::Text::mcp_guard));
+    keepButton.setColour (juce::TextButton::textColourOffId, ui::col::warn());
+    if (! changed)
+        return;
+    keepQuietUntil = keepClockMs() + ui::McpPanel::kQuietMs;
+    keepButton.setButtonText (text);
+    keepButton.setVisible (s.guarded);
+    layoutFooter();
 }
 
 juce::AudioProcessorEditor* createSqnEditor (SqnProcessor& p) { return new SqnEditor (p); }

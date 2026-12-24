@@ -27,6 +27,9 @@ struct McpState
     long long nowMs = 0;                        // the clock the log times are compared with
     size_t droppedChanges = 0;                  // older changes that had to leave the log
     double louder = 0.0;                        // without confirmation: a change made the sound this much louder (dB)
+    bool guarded = false;                       // unreleased changes of the AI: the guard is on (also with access off)
+    sqn::mcp::Measure releaseMeasure = sqn::mcp::Measure::Pending;
+    double releaseRiseDb = 0.0;                 // releasing makes it this much louder
 };
 
 class McpHost
@@ -41,5 +44,6 @@ public:
     virtual bool rejectProposal (const std::string& id) = 0;
     virtual void clearDecidedProposals() = 0;
     virtual void dismissLouderNotice() {}
+    virtual void keepSound() {}  // "Klang behalten": only ever from a click of the person
 };
 }

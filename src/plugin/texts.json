@@ -2818,5 +2818,37 @@
  "mcp.badge_louder": {
   "de": "KI: lauter",
   "en": "AI: louder"
+ },
+ "mcp.keep": {
+  "de": "Klang behalten",
+  "en": "Keep sound"
+ },
+ "mcp.keep_louder": {
+  "de": "Behalten: {db} dB lauter",
+  "en": "Keep: {db} dB louder"
+ },
+ "mcp.keep_measuring": {
+  "de": "Klang behalten …",
+  "en": "Keep sound …"
+ },
+ "mcp.keep_unknown": {
+  "de": "Behalten (ungeprüft)",
+  "en": "Keep (unchecked)"
+ },
+ "mcp.guard": {
+  "de": "Schutz aktiv: Der Klang enthält Änderungen der KI, die Du noch nicht behalten hast. Der Limiter ist an und lässt höchstens 5 dB über Deinem Master durch.",
+  "en": "Guard on: the sound holds changes of the AI that you have not kept yet. The limiter is on and lets through at most 5 dB above your master."
+ },
+ "mcp.guard_louder": {
+  "de": "Behältst Du den Klang, wird er bis zu {db} dB lauter. Dreh vorher den Master zurück.",
+  "en": "If you keep the sound it gets up to {db} dB louder. Turn the master down first."
+ },
+ "mcp.guard_same": {
+  "de": "Beim Behalten wird nichts deutlich lauter.",
+  "en": "Keeping it makes nothing clearly louder."
+ },
+ "mcp.guard_failed": {
+  "de": "Die Lautstärke konnte nicht geprüft werden. Dreh vor dem Behalten den Master zurück.",
+  "en": "The loudness could not be checked. Turn the master down before you keep the sound."
  }
 }

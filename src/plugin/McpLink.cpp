@@ -81,6 +81,10 @@ McpState McpLink::mcpState()
     s.audio = audioAllowed();
     s.confirm = confirmRequired();
     s.nowMs = juce::Time::currentTimeMillis();
+    const auto guard = proc.guard().view();
+    s.guarded = guard.guarded;
+    s.releaseMeasure = guard.measure;
+    s.releaseRiseDb = guard.riseDb;
     if (attached())
     {
         s.server = service().status();
@@ -118,6 +122,12 @@ void McpLink::dismissLouderNotice()
 {
     if (attached())
         service().dismissLouderNotice (id);
+}
+
+void McpLink::keepSound()
+{
+    proc.session().release();
+    dismissLouderNotice();
 }
 
 std::string McpLink::displayName()

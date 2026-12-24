@@ -1,0 +1,17 @@
+{
+  "patch": "wide-dawn",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 451829,
+  "peak_dbfs": -7.5565,
+  "true_peak_dbfs": -7.4901,
+  "lufs_integrated": -18.0002,
+  "rms_dbfs": -22.5504,
+  "dc_left": 0.0009,
+  "dc_right": 0.0024,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "e517e0aaf3643941"
+}

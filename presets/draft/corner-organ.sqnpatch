@@ -1,0 +1,137 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 1,
+  "name": "Corner Organ",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Dry house organ stab: drawbar sines, a percussive third harmonic, tube drive and a turning-speaker shimmer.",
+    "tags": [
+      "stab",
+      "house",
+      "warm",
+      "pluck"
+    ]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -6.0,
+    "scale": 0,
+    "scale_root": 0,
+    "chorus_on": 1,
+    "chorus_mix": 0.3,
+    "chorus_rate_hz": 3.2,
+    "chorus_depth": 0.22,
+    "reverb_on": 1,
+    "reverb_mix": 0.1,
+    "reverb_decay_s": 0.8,
+    "reverb_predelay_ms": 12
+  },
+  "slots": [
+    {
+      "id": 1,
+      "role": "amp",
+      "formula": "min(t * 600.0, 1.0) * (0.55 + 0.45 * vel) * exp(-t * k2) * (gate + (1.0 - gate) * exp(-t_off * 45.0))"
+    },
+    {
+      "id": 2,
+      "role": "osc",
+      "formula": "0.36 * sin(tau * ph) + 0.28 * sin(tau * 2.0 * ph) + k1 * (0.2 * sin(tau * 3.0 * ph) + 0.17 * sin(tau * 4.0 * ph) + 0.1 * sin(tau * 6.0 * ph) + 0.12 * sin(tau * 8.0 * ph)) + k4 * vel * exp(-t * 16.0) * sin(tau * 3.0 * ph)"
+    },
+    {
+      "id": 3,
+      "role": "shaper",
+      "formula": "tanh(k3 * s2) / tanh(k3)"
+    }
+  ],
+  "knobs": {
+    "k1": {
+      "value": 0.7,
+      "default": 0.7,
+      "min": 0,
+      "max": 1.3,
+      "name": "Zugriegel"
+    },
+    "k2": {
+      "value": 1.8,
+      "default": 1.8,
+      "min": 0,
+      "max": 14,
+      "name": "Abklingen"
+    },
+    "k3": {
+      "value": 1.6,
+      "default": 1.6,
+      "min": 0.3,
+      "max": 8,
+      "name": "Röhre"
+    },
+    "k4": {
+      "value": 0.4,
+      "default": 0.4,
+      "min": 0,
+      "max": 0.8,
+      "name": "Anschlagton"
+    }
+  },
+  "macros": {
+    "m1": {
+      "value": 0.5,
+      "default": 0.5,
+      "name": "Helligkeit"
+    },
+    "m2": {
+      "value": 0.6,
+      "default": 0.6,
+      "name": "Länge"
+    },
+    "m3": {
+      "value": 0.25,
+      "default": 0.25,
+      "name": "Härte"
+    },
+    "m4": {
+      "value": 0.55,
+      "default": 0.55,
+      "name": "Knack"
+    }
+  },
+  "macroBindings": [
+    {
+      "knob": "k1",
+      "macro": "m1",
+      "min": 0.25,
+      "max": 1.15
+    },
+    {
+      "knob": "k2",
+      "macro": "m2",
+      "min": 5.5,
+      "max": 0.5
+    },
+    {
+      "knob": "k3",
+      "macro": "m3",
+      "min": 0.8,
+      "max": 3.5
+    },
+    {
+      "knob": "k4",
+      "macro": "m4",
+      "min": 0,
+      "max": 0.75
+    }
+  ],
+  "bindings": []
+}

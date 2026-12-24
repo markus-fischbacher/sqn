@@ -1,0 +1,157 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Wide Dawn",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Trance supersaw lead whose detune blooms open after each attack, with an octave on top, echo and hall.",
+    "tags": [
+      "lead",
+      "trance",
+      "bright",
+      "sustained"
+    ]
+  },
+  "settings": {
+    "unison": 3,
+    "unison_detune_cents": 16,
+    "unison_width": 0.85,
+    "filter_resonance": 0.18,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -6.0,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.18,
+    "delay_note": 7,
+    "delay_feedback": 0.32,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 350,
+    "delay_highcut_hz": 6500,
+    "reverb_on": 1,
+    "reverb_mix": 0.18,
+    "reverb_decay_s": 2.4
+  },
+  "slots": [
+    {
+      "id": 1,
+      "role": "amp",
+      "formula": "min(t * 250.0, 1.0) * (0.6 + 0.4 * vel) * (gate + (1.0 - gate) * exp(-t_off * k4))"
+    },
+    {
+      "id": 2,
+      "role": "osc",
+      "formula": "0.3 * (blsaw(ph) + blsaw(phasor(freq * (1.0 + k1 * (0.35 + 0.65 * min(t * 2.5, 1.0)))) + 0.31) + blsaw(phasor(freq * (1.0 - 0.83 * k1 * (0.35 + 0.65 * min(t * 2.5, 1.0)))) + 0.67) + 0.55 * blsaw(phasor(freq * (2.0 + 1.3 * k1 * (0.35 + 0.65 * min(t * 2.5, 1.0)))) + 0.13))"
+    },
+    {
+      "id": 3,
+      "role": "shaper",
+      "formula": "tanh(k5 * s2) / tanh(k5)"
+    },
+    {
+      "id": 4,
+      "role": "filter",
+      "formula": "k2 + 10.0 * vel + k3 * exp(-t * 7.0)"
+    }
+  ],
+  "knobs": {
+    "k1": {
+      "value": 0.0075,
+      "default": 0.0075,
+      "min": 0,
+      "max": 0.03,
+      "name": "Verstimmung"
+    },
+    "k2": {
+      "value": 36,
+      "default": 36,
+      "min": 0,
+      "max": 72,
+      "name": "Grundfilter"
+    },
+    "k3": {
+      "value": 14,
+      "default": 14,
+      "min": 0,
+      "max": 36,
+      "name": "Filterschlag"
+    },
+    "k4": {
+      "value": 16,
+      "default": 16,
+      "min": 2,
+      "max": 60,
+      "name": "Loslassen"
+    },
+    "k5": {
+      "value": 1.1,
+      "default": 1.1,
+      "min": 0.3,
+      "max": 8,
+      "name": "Drive"
+    }
+  },
+  "macros": {
+    "m1": {
+      "value": 0.55,
+      "default": 0.55,
+      "name": "Helligkeit"
+    },
+    "m2": {
+      "value": 0.45,
+      "default": 0.45,
+      "name": "Ausklang"
+    },
+    "m3": {
+      "value": 0.2,
+      "default": 0.2,
+      "name": "Härte"
+    },
+    "m4": {
+      "value": 0.5,
+      "default": 0.5,
+      "name": "Bewegung"
+    }
+  },
+  "macroBindings": [
+    {
+      "knob": "k1",
+      "macro": "m4",
+      "min": 0.002,
+      "max": 0.013
+    },
+    {
+      "knob": "k2",
+      "macro": "m1",
+      "min": 16,
+      "max": 58
+    },
+    {
+      "knob": "k4",
+      "macro": "m2",
+      "min": 35,
+      "max": 4
+    },
+    {
+      "knob": "k5",
+      "macro": "m3",
+      "min": 0.6,
+      "max": 5.0
+    },
+    {
+      "setting": "reverb_mix",
+      "macro": "m2",
+      "min": 0.08,
+      "max": 0.34
+    }
+  ],
+  "bindings": []
+}

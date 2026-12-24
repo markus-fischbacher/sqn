@@ -43,7 +43,16 @@ constexpr int kPixelTolerance = 6;
 constexpr double kMaxFraction = 0.0002;
 constexpr long long kMinPixels = 12;
 
-void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+// Also delivers everything posted up to then: on a busy machine the loop can use up its time without handling a message, and the
+// two renders of a picture would differ (ui_tests.cpp).
+void pump (int ms)
+{
+    auto* mm = juce::MessageManager::getInstance();
+    mm->runDispatchLoopUntil (ms);
+    const auto delivered = std::make_shared<bool> (false);
+    juce::MessageManager::callAsync ([delivered] { *delivered = true; });
+    while (! *delivered && mm->runDispatchLoopUntil (1)) {}
+}
 template <typename Cond> void pumpUntil (Cond cond, int maxMs)
 {
     for (int waited = 0; ! cond() && waited < maxMs; waited += 20)
@@ -590,6 +599,8 @@ Rendered renderSpec (const Spec& s)
             const auto amp = std::find_if (d.slots.begin(), d.slots.end(), [] (const sqn::SlotDoc& x) { return x.role == sqn::Role::Amp; });
             if (amp == d.slots.end())
                 return r;
+            // a throw that took long leaves its progress line up for a moment: not in the picture
+            pumpUntil ([&ed] { return ed.diceProgressText().isEmpty(); }, 10000);
             dice.setSlotsLocked ({ amp->id }, true);
             if (s.scene == Scene::DiceKnobs)
             {

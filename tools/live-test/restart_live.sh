@@ -6,23 +6,17 @@
 set -eu
 app="${SQN_LIVE_APP:-Ableton Live 12 Suite}"
 
+here=$(cd "$(dirname "$0")" && pwd)
+# A dialog left open (an interrupted run) blocks Live: cancel it first. A click on a button of Live cannot reach another app.
+python3 "$here/mac_ui.py" close-dialogs >/dev/null || true
+# Not while somebody works on this Mac: a starting Live can take the focus, and their typing would land in it.
+python3 "$here/mac_ui.py" wait-free
+
 if pgrep -x Live >/dev/null; then
     osascript -e 'tell application "Live" to quit' >/dev/null 2>&1 &
     i=0
     while pgrep -x Live >/dev/null; do
-        # Save dialog: "Don't Save"; temp-recordings dialog: "Delete" (English or German UI).
-        osascript >/dev/null 2>&1 <<'EOF' || true
-tell application "System Events" to tell process "Live"
-    -- Live's own dialog: unnamed buttons, the label is in the description (with a typographic apostrophe).
-    repeat with w in (windows whose subrole is "AXDialog")
-        repeat with b in buttons of group 1 of w
-            if description of b is in {"Don’t Save", "Don't Save", "Nicht sichern", "Nicht speichern"} then click b
-            -- then: delete the temporary recordings of the unsaved test Set (rightmost button)
-            if description of b is in {"Delete", "Löschen"} then click b
-        end repeat
-    end repeat
-end tell
-EOF
+        python3 "$here/mac_ui.py" answer-quit-dialog >/dev/null 2>&1 || true
         i=$((i + 1))
         [ "$i" -lt 60 ] || { echo "Live did not quit within 60 s" >&2; exit 1; }
         sleep 1
@@ -35,5 +29,5 @@ fi
 # commands meant for the plug-in in Live). dev_mailbox.py uses the same default.
 dir="${SQN_LIVETEST_DIR:-$HOME/Library/Klirrwerk/SQN-livetest}"
 mkdir -p "$dir"
-open --env "SQN_USER_DIR=$dir" -a "$app" ${1:+"$1"}  # $1: a test Set to open (run.py --h2-reopen)
+open -g --env "SQN_USER_DIR=$dir" -a "$app" ${1:+"$1"}  # $1: a test Set to open (run.py --h2-reopen)
 echo "Started $app; connect with: python3 tools/live-test/run.py --connect-wait 90"

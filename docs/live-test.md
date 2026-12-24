@@ -29,16 +29,15 @@ Live lädt ein kleines **Remote Script** `SQN_Test` (abgeleitet von MidiBakery).
 ```sh
 python3 tools/live-test/run.py                  # VST3 und AU
 python3 tools/live-test/run.py --formats VST3   # nur ein Format
-python3 tools/live-test/run.py --save-reopen    # zusätzlich Schritt 9.5
 ```
 
 Live sollte sonst ruhen (kein anderes Set mit Arbeit, keine Wiedergabe). Es läuft hörbar über Deine Lautsprecher, etwa 2 Minuten je Format. Ausgabe: `ok`, `nok` oder `manuell`. Exitcode 1 bei `nok`.
 
-`--save-reopen` bedient Live per `osascript` (Cmd+Umschalt+S in ein Set unter `build/live-test/set/`, dann `open`). Dafür braucht das **Terminal** Rechte unter Systemeinstellungen, Datenschutz & Sicherheit, **Bedienungshilfen**. Achtung: Das aktuelle Live-Set wird dadurch unter neuem Namen gespeichert. Nur in einem leeren Set benutzen. Standardmäßig aus.
+Der Live-Test sendet **keine Tasten** und nutzt die Zwischenablage nicht (`tools/live-test/mac_ui.py`): Er klickt nur Menüpunkte und Knöpfe von Live über die **Bedienungshilfen** (Systemeinstellungen, Datenschutz & Sicherheit, für das Terminal). Arbeitest Du gerade in einer anderen App, wartet er und lässt den Schritt aus. Schritt 9.5 prüfst Du von Hand.
 
 ## Was automatisch läuft
 
-Protokoll 1.1–1.3, 2.1, 2.8 (nur Init), 5.2–5.6 (über das Rack), 11.1, 11.2 (Teile), 9.5 mit `--save-reopen`. Geprüft wird: Ton vorhanden, kein NaN, Spitze ≤ −1 dBFS (mit 0,1 dB Spielraum), kein Knacken (einfache Ableitungsprüfung), Parameter ändern den Pegel, Automation läuft und der Regler folgt.
+Protokoll 1.1–1.3, 2.1, 2.8 (nur Init), 5.2–5.6 (über das Rack), 11.1, 11.2 (Teile), 9.5 von Hand. Geprüft wird: Ton vorhanden, kein NaN, Spitze ≤ −1 dBFS (mit 0,1 dB Spielraum), kein Knacken (einfache Ableitungsprüfung), Parameter ändern den Pegel, Automation läuft und der Regler folgt.
 
 ## Prüfungen je Protokollzeile (Paket 3, 22.12.2026)
 

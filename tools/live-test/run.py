@@ -7,7 +7,6 @@ Python 3 stdlib only, runs outside Live. See tools/live-test/README.md.
 
 import argparse
 import datetime
-import glob
 import os
 import shutil
 import subprocess
@@ -315,43 +314,9 @@ class Runner(object):
         midi = midi[0]
         k1 = next((p["name"] for p in c.call("device.params", self.dp(midi))["parameters"] if p["name"].lower() == "k1"), None)
         before = c.call("device.param", self.dp(midi, parameter=k1))["value"] if k1 else None
-        set_dir = os.path.join(self.out, "set")
-        os.makedirs(set_dir, exist_ok=True)
-        name = "sqn_live_test_%s" % self.run_id
-        script = ('on run argv\ntell application "Live" to activate\ndelay 0.8\n'
-                  'tell application "System Events" to tell process "Live"\n'
-                  'keystroke "s" using {command down, shift down}\ndelay 1.5\n'
-                  'keystroke "g" using {command down, shift down}\ndelay 0.8\n'
-                  'keystroke (item 1 of argv)\ndelay 0.3\nkeystroke return\ndelay 1.0\n'
-                  'keystroke "a" using {command down}\nkeystroke (item 2 of argv)\ndelay 0.3\nkeystroke return\n'
-                  'end tell\nend run\n')
-        try:
-            subprocess.run(["osascript", "-e", script, set_dir, name], check=True, timeout=60, capture_output=True)
-        except (subprocess.SubprocessError, OSError) as exc:
-            rep.add("9.5", "Set speichern (osascript)", "nok", "%s – Accessibility-Recht für das Terminal? (docs/live-test.md)" % exc)
-            return
-        als = None
-        for _ in range(20):
-            found = glob.glob(os.path.join(set_dir, "**", name + "*.als"), recursive=True)
-            if found:
-                als = found[0]
-                break
-            time.sleep(1)
-        if als is None:
-            rep.add("9.5", "Set speichern", "nok", "keine .als-Datei unter %s" % set_dir)
-            return
-        subprocess.run(["open", als], check=True)
-        time.sleep(5)
-        try:
-            c.connect(wait=90)
-            names = [t["name"] for t in c.call("tracks.list", timeout=30)["tracks"]]
-            after = c.call("device.param", self.dp(midi, parameter=k1))["value"] if before is not None else None
-        except (ConnectionError, LiveError, OSError) as exc:
-            rep.add("9.5", "Set neu öffnen, Spur und Parameter noch da (%s)" % tag, "nok", str(exc))
-            return
-        same = midi in names and (before is None or abs(before - after) < 1e-4)
-        rep.add("9.5", "Set speichern, neu öffnen: Spur und Parameter noch da (%s)" % tag, "ok" if same else "nok",
-                "Spur %s, k1 vorher %s nachher %s (Klang selbst bleibt Handprüfung)" % ("da" if midi in names else "fehlt", before, after))
+        # A new folder can only be chosen by typing into the save panel, and the live test sends no keys (mac_ui.py).
+        rep.add("9.5", "Set speichern und neu öffnen", "übersprungen",
+                "von Hand, oder --h2-reopen (live_phase3.py): speichert, startet Live neu und vergleicht, ohne Tasten zu senden")
 
     def cleanup(self):
         try:
@@ -391,7 +356,7 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true", help="only check the connection and list what would run")
     ap.add_argument("--formats", default="VST3,AU", help="comma list of VST3, AU (default both)")
     ap.add_argument("--out", default=os.path.join(ROOT, "build", "live-test"))
-    ap.add_argument("--save-reopen", action="store_true", help="also save the Set and reopen it (osascript, see README)")
+    ap.add_argument("--save-reopen", action="store_true", help="step 9.5 / 11.2: by hand now, see --h2-reopen")
     ap.add_argument("--list-params", action="store_true", help="print every parameter the LOM shows for the plugin, then exit")
     ap.add_argument("--no-fx", action="store_true", help="skip the checks that need the effects rack and the dev mailbox (live_checks.py)")
     ap.add_argument("--fx-only", default="", help="comma list of row names for the effects-rack checks, e.g. P2-7.9,P1-5.7 (default all)")
@@ -399,7 +364,7 @@ def main(argv=None):
     ap.add_argument("--phase3-only", action="store_true", help="only the phase 3 checks (live_phase3.py)")
     ap.add_argument("--no-phase3", action="store_true", help="skip the phase 3 checks")
     ap.add_argument("--h2-reopen", action="store_true",
-                    help="phase 3: also save a test Set, restart Live twice and check the sound (restart_live.sh, Cmd+S by osascript)")
+                    help="phase 3: also save a test Set, restart Live twice and check the sound (restart_live.sh, menu clicks: mac_ui.py)")
     ap.add_argument("--connect-wait", type=float, default=0.0)
     args = ap.parse_args(argv)
     formats = [f.strip().upper() for f in args.formats.split(",") if f.strip()]

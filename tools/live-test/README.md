@@ -19,7 +19,6 @@ tools/live-test/restart_live.sh               # quit Live (Don't Save, delete te
 tools/live-test/cycle.sh                       # all of it: build, ctest, install VST3+AU, codesign, auval, restart Live, run.py (--no-build, --no-live)
 python3 tools/live-test/run.py --dry-run       # connection, plugin found?
 python3 tools/live-test/run.py                 # the run
-python3 tools/live-test/run.py --formats VST3 --save-reopen
 python3 tools/live-test/run.py --list-params   # what the LOM shows for a fresh SQN
 tools/live-test/uninstall.sh
 ```
@@ -36,7 +35,7 @@ Run it in an otherwise idle Live. It sets tempo 120 and launch quantization "Non
 | 5.5 | m1, k1, Master visible in the LOM parameter list |
 | 5.2–5.4 | k1 (else Master) low vs high: level differs by > 1 dB; m1 set and read back |
 | 5.6 | clip envelope on k1: parameter follows while playing, level falls in the recording |
-| 9.5, 11.2 | `--save-reopen`: Set saved under `build/live-test/set/`, opened again, track and k1 compared |
+| 9.5, 11.2 | by hand (`--h2-reopen` covers saving and opening a Set for phase 3) |
 
 ### Per protocol row (effects rack and dev mailbox, `live_checks.py`)
 
@@ -68,9 +67,13 @@ Live gives a Remote Script only the parameters of a VST3/AU that were *configure
 - `run.py --list-params` and `--dry-run` also say whether the rack was found.
 - Not verified in a running Live: that `clip.automation_envelope` works for a plugin parameter inside a rack. If Live refuses, step 5.6 is reported `manuell`.
 
+## The Mac in use (`mac_ui.py`)
+
+System Events sends keys to whatever application is in front, not to the one a script names; on 2026-12-24 a run typed a file path into the text field of another app. So the live test **sends no keys and does not use the clipboard**. `mac_ui.py` is the only code that drives Live's windows: menu items and buttons of the Live process (accessibility), which cannot reach another app. It acts only while Live is in front or the Mac has had no input for `SQN_UI_QUIET_S` (120 s), waits `SQN_UI_WAIT_S` (600 s) for that and then skips. `restart_live.sh` quits or starts Live only when nobody is at work, and starts it in the background (`open -g`). There is no "Save As" (its folder would need typing) and no dialog stays open: every step that can open one runs inside `no_dialog_left()`, which cancels it also after an error or a kill, and `restart_live.sh` cancels first. Add new window actions there, never a `keystroke`; `tests/test_mac_ui.py` checks both.
+
 ## Phase 3 (`live_phase3.py`)
 
-Rows `P3-2.x` of [`docs/TESTPROTOKOLL-phase3.md`](../../docs/TESTPROTOKOLL-phase3.md), for VST3 and (H1, H2) AU: Live's preset list; "Program" in the parameter list and automated; a chosen program never overwrites a changed sound (track duplicate, device delete and undo, and with `--h2-reopen` a saved Set); whole patch changes and a dice throw under a held note (gap, click, NaN, block load); dice undo/redo as Live sees it; "listen" in the library. They run after the other checks by default.
+Rows `P3-2.x` of [`docs/TESTPROTOKOLL-phase3.md`](../../docs/TESTPROTOKOLL-phase3.md), for VST3 and (H1, H2) AU: Live's preset list; "Program" in the parameter list and automated; a chosen program never overwrites a changed sound (Live repeats its stored "Program" value after restoring a state; track duplicate, device delete and undo, and with `--h2-reopen` a saved Set); whole patch changes and a dice throw under a held note (gap, click, NaN, block load); dice undo/redo as Live sees it; "listen" in the library. They run after the other checks by default.
 
 ```sh
 SQN_LIVETEST_DIR="$PWD/build/live-test/user" tools/live-test/cycle.sh --reopen   # everything, the full run
@@ -79,7 +82,7 @@ python3 tools/live-test/run.py --phase3-only    # against a Live that already ru
 ```
 
 - **Racks:** `make_racks.py` also writes "SQN Test P3 VST3" (the FX rack plus JUCE's program parameter, VST3 ID `'prst'`). The AU uses "SQN Test AU".
-- **`--h2-reopen`** restarts Live twice (`restart_live.sh <set>`). The Set is a copy of Live's own default Set under `build/live-test/h2 Project/`, so saving it is a plain Cmd+S (osascript) without a dialog. It needs an unlocked screen and the Accessibility right; otherwise the row is not run.
+- **`--h2-reopen`** restarts Live twice (`restart_live.sh <set>`). The Set is a copy of `build/live-test/h2 Project/template.als` (or `SQN_LIVE_TEMPLATE`), a Set saved by this Live version inside a project folder, so a plain save needs no question. Make it once: an empty Set, File > Save Live Set As, that name. Without it Live's default Set is copied; if Live then asks, the dialog is cancelled and the row is not run. It needs an unlocked screen and the Accessibility right.
 - **Instances:** several plug-ins poll the same mailbox folder. A command says which one it means (`to`, `not`, `where` = the value of a host parameter); the check marks its instance with a Master value of its own.
 - **Extra ops** of `SQN_Test`: `device.preset`, `device.delete_and_undo`. After updating this folder restart Live; if the symlink points to another checkout, run that checkout's `install.sh` first.
 

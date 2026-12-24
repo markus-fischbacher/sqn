@@ -126,7 +126,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Handtests in Live, dann Logic. Eintrag in `PLAN.md`. Vorbereitung M3: Marken- und Domain-Prüfung, Installationshinweis, Testergruppe, Einsteiger-Test, „Kein Ton?“-Hilfe (Frage 10).
 - **Ergebnis:** Gate bestanden, M3 möglich.
 - **Test:** Testprotokoll Phase 3.
-- **Stand 24.12.2026:** Testprotokoll (`TESTPROTOKOLL-phase3.md`) und die automatischen Live-Prüfungen (`tools/live-test/live_phase3.py`) sind gebaut, noch nicht in Live gelaufen.
+- **Stand 24.12.2026:** Die automatischen Prüfungen in Live sind gelaufen, ohne Fehler (nur H1 bleibt Handtest). Der erste Lauf fand einen Fehler: Beim VST3 lud Live nach dem Kopieren einer Spur das Werks-Preset über den geänderten Klang. Er ist behoben. „Kein Ton?“-Hilfe, Mac-Paket (`tools/package-mac.sh`) und Beta-Unterlagen (`docs/m3/`) sind gebaut. Offen: Handtests in Live und Logic, Hörabnahmen.
 
 ## Arbeitsweise
 

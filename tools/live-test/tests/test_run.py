@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -79,6 +80,7 @@ class StubLive(object):
         return {}
 
 
+@mock.patch("time.sleep", lambda s: None)  # run.py waits for a real Live while a take plays; the stub needs no time (as in test_phase3)
 class RunTests(unittest.TestCase):
     def go(self, values=(), **kw):
         with tempfile.TemporaryDirectory() as tmp:

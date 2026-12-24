@@ -1,9 +1,16 @@
 name: product build
 
 # PRs only: the PR run already tests the merge with main, a second run after the merge adds nothing.
+# Drafts: the macOS jobs (scarce runners) do not run; "ready_for_review" starts them when the PR is marked ready.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+
+# A newer push to the same PR cancels the run that is out of date.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Same docs-skip pattern as core.yml: always runs, build jobs always run but skip their steps for docs-only changes.
@@ -26,11 +33,24 @@ jobs:
           if git diff --name-only "$BASE" "$HEAD" | grep -qvE '(\.md$|^docs/|^tools/live-test/)'; then c=true; else c=false; fi
           echo "code=$c" >> "$GITHUB_OUTPUT"
 
+  # A matrix of one on purpose: a matrix job skipped by `if:` (run cancelled by hand) does not report under the required name.
+  # For drafts and "!cancelled()" see core.yml.
   product-macos:
     needs: changes
-    name: Product macOS arm64
-    runs-on: macos-latest # arm64, AppleClang
+    if: ${{ !cancelled() }}
+    strategy:
+      matrix:
+        include:
+          - { name: Product macOS arm64 }
+    name: ${{ github.event.pull_request.draft && 'Product macOS draft (not built)' || matrix.name }}
+    # arm64, AppleClang. No macOS runner where nothing is built (draft, documentation only).
+    runs-on: ${{ (github.event.pull_request.draft || needs.changes.outputs.code == 'false') && 'ubuntu-latest' || 'macos-latest' }}
     env:
+      RUN: ${{ needs.changes.outputs.code != 'false' && !github.event.pull_request.draft }}
+      # Compiler cache for the next push of the same PR. It goes by content (source, flags, compiler), so a hit is the same object.
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 600M
       SQN_REQUIRE_AU: '1' # the host test must run the AU here, a skip is a failure
       JUCE_TAG: '9.0.7' # keep in sync with CMakeLists.txt
       # pluginval is a separate GPLv3 tool, downloaded and run as a program, never linked or shipped.
@@ -39,47 +59,62 @@ jobs:
       # JUCE 9.0.7 bundles SDK 3.8.0 without the hosting samples, so we fetch the same version in full.
       VST3SDK_TAG: 'v3.8.0_build_66'
     steps:
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         uses: actions/checkout@v7
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         uses: actions/cache@v6
         with:
           path: build/_deps-cache
           key: juce-${{ env.JUCE_TAG }}
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
+        uses: actions/cache@v6
+        with:
+          path: build/ccache
+          key: ccache-macos-${{ github.run_id }}
+          restore-keys: ccache-macos-
+      # Without ccache (install failed) the build is only slower.
+      - if: env.RUN == 'true'
+        name: Install ccache
+        run: command -v ccache || HOMEBREW_NO_AUTO_UPDATE=1 brew install ccache || true
+      - if: env.RUN == 'true'
         name: Configure
         run: |
+          launcher=()
+          if command -v ccache; then
+            for lang in C CXX OBJC OBJCXX; do launcher+=("-DCMAKE_${lang}_COMPILER_LAUNCHER=ccache"); done
+          fi
           cmake -S . -B build/product -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            ${launcher[@]+"${launcher[@]}"} \
             -DFETCHCONTENT_BASE_DIR="$PWD/build/_deps-cache"
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: Build
         run: cmake --build build/product
       # Includes sqn_ui_tests (editor in-process, screenshots) and sqn_host_tests (the built VST3 and AU loaded like a DAW does).
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: Test
-        run: ctest --test-dir build/product --output-on-failure
-      - if: needs.changes.outputs.code == 'true'
+        run: ctest --test-dir build/product --output-on-failure -j 3
+      - if: env.RUN == 'true'
         name: Host test summary (did the AU run?)
         run: |
           ctest --test-dir build/product -R sqn_host_tests -V | grep -E "^[0-9]+: (AU: |=== |host tests:)"
       # Screenshots of every UI state (German and English), for people to look at. No image comparison.
-      - if: always() && needs.changes.outputs.code == 'true'
+      - if: always() && env.RUN == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ui-shots
           path: build/product/ui-shots
           if-no-files-found: ignore
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: Verify signatures
         run: |
           for b in build/product/src/plugin/sqn_plugin_artefacts/Release/*/*.{vst3,component,app}; do
             codesign --verify --deep --strict --verbose=2 "$b"
           done
       # The standalone app is built with everything else; it must start (usually without any audio or MIDI device on the runner) and must not ask for the microphone.
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: Standalone app smoke test
         run: tools/standalone_smoke.sh "build/product/src/plugin/sqn_plugin_artefacts/Release/Standalone/Sine Qua Non.app" 6
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: Install plug-ins for the runner user (CI machine only)
         run: |
           art="$PWD/build/product/src/plugin/sqn_plugin_artefacts/Release"
@@ -87,10 +122,10 @@ jobs:
           ditto "$art/AU/Sine Qua Non.component" ~/Library/Audio/Plug-Ins/Components/"Sine Qua Non.component"
           ditto "$art/VST3/Sine Qua Non.vst3" ~/Library/Audio/Plug-Ins/VST3/"Sine Qua Non.vst3"
           killall -9 AudioComponentRegistrar 2>/dev/null || true
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: auval
         run: auval -v aumu Sqn1 Klrw
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: pluginval (strictness 5, VST3 and AU)
         run: |
           curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_TAG/pluginval_macOS.zip"
@@ -98,14 +133,14 @@ jobs:
           pv=./pluginval.app/Contents/MacOS/pluginval
           $pv --strictness-level 5 --validate ~/Library/Audio/Plug-Ins/VST3/"Sine Qua Non.vst3"
           $pv --strictness-level 5 --validate ~/Library/Audio/Plug-Ins/Components/"Sine Qua Non.component"
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: Cache VST3 validator
         id: validator-cache
         uses: actions/cache@v6
         with:
           path: build/vst3-validator
           key: vst3-validator-${{ env.VST3SDK_TAG }}-${{ runner.arch }}
-      - if: needs.changes.outputs.code == 'true' && steps.validator-cache.outputs.cache-hit != 'true'
+      - if: env.RUN == 'true' && steps.validator-cache.outputs.cache-hit != 'true'
         name: Build VST3 validator
         run: |
           git clone -q --depth 1 --branch "$VST3SDK_TAG" --recurse-submodules --shallow-submodules \
@@ -115,7 +150,7 @@ jobs:
             -DSMTG_CREATE_PLUGIN_LINK=OFF -DSMTG_RUN_VST_VALIDATOR=OFF
           cmake --build build/vst3sdk/b --target validator
           mkdir -p build/vst3-validator && cp build/vst3sdk/b/bin/Release/validator build/vst3-validator/
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: VST3 validator (Steinberg)
         run: build/vst3-validator/validator build/product/src/plugin/sqn_plugin_artefacts/Release/VST3/"Sine Qua Non.vst3"
 
@@ -151,7 +186,7 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         name: Test (JUCE-free core and app logic, tool checks)
         shell: bash
-        run: ctest --test-dir build/product -C Release --output-on-failure -E "sqn_host_tests|sqn_ui_tests"
+        run: ctest --test-dir build/product -C Release --output-on-failure -j 4 -E "sqn_host_tests|sqn_ui_tests"
       # Pixel checks of the UI: on Windows 6 of them fail today (theme glow, background patterns, function colour: software-renderer
       # differences, to be looked at with the screenshots). Reported, not hidden: continue-on-error, and the shots are uploaded.
       - if: needs.changes.outputs.code == 'true'
@@ -232,4 +267,4 @@ jobs:
         run: cmake --build build -j 4
       - if: needs.changes.outputs.code == 'true'
         name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -j 4

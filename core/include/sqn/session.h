@@ -167,6 +167,10 @@ private:
         std::vector<std::pair<uint64_t, Command>> moved;  // MCP steps only: what the host moved since (latest per value)
     };
     void record(const std::vector<const CommandResult*>& results);
+    // Keeps the history within its limits. Steps of MCP never push out one of the person's: the limit counts the person's
+    // steps, and MCP's have their own, smaller one; beyond it neighbouring steps are joined into one.
+    void trim();
+    void join(Entry& older, Entry&& newer, size_t olderIndex);
     void closeGesture();
     void commit(Cause cause, uint32_t mask);
     // True if the settings and values went to the Synth before the publish (a whole patch).

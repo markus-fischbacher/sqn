@@ -464,6 +464,41 @@ void testUndoKeeps(const fs::path& dir) {
     CHECK(server.services.proposals.accept(id) == AcceptStatus::Failed && h.s.document().knobs[2].value == 0.6f);
 }
 
+// ---------------------------------------------------------------- the person's history (review N4)
+
+void testHistory() {
+    Session s;
+    s.load(initDocument());
+    const Document start = s.document();
+    for (int i = 1; i <= 10; ++i) s.execute(SetParam{ParamKind::Knob, 1, static_cast<float>(i) / 10.0f});
+    const Document mine = s.document();
+    s.setMcpMark(true);
+    for (int i = 0; i < 1000; ++i) s.execute(SetParam{ParamKind::Knob, 2, i % 2 ? 0.2f : 0.3f});
+    s.setMcpMark(false);
+    const Document theirs = s.document();
+    CHECK(s.undoDepth() <= 10 + s.maxHistory() / 4 && s.topStepIsMcp());
+    while (s.canUndo() && s.document().knobs[2] != mine.knobs[2]) {
+        CHECK(s.undo().ok);
+    }
+    CHECK(s.document() == mine);  // all of the AI's changes can be taken back, then all of the person's
+    while (s.canUndo()) CHECK(s.undo().ok);
+    CHECK(s.document() == start);
+    while (s.canRedo()) CHECK(s.redo().ok);
+    CHECK(s.document() == theirs);
+
+    // Alternating: no two of the AI's steps are neighbours, and still none of the person's goes.
+    Session t(initDocument(), nullptr, 20);
+    const Document first = t.document();
+    for (int i = 1; i <= 20; ++i) {
+        t.execute(SetParam{ParamKind::Knob, 1, static_cast<float>(i) / 40.0f});
+        t.setMcpMark(true);
+        t.execute(SetParam{ParamKind::Knob, 2, static_cast<float>(i) / 40.0f});
+        t.setMcpMark(false);
+    }
+    while (t.canUndo()) CHECK(t.undo().ok);
+    CHECK(t.document() == first);
+}
+
 // ---------------------------------------------------------------- render_preview (O13)
 
 std::string decode64(const std::string& s) {
@@ -664,6 +699,7 @@ int main(int argc, char** argv) {
     testTwoClients(dir / "two");
     testSummary(dir / "summary");
     testUndoKeeps(dir / "undo");
+    testHistory();
     testConfirm(dir / "confirm");
     testRender(dir / "render");
     testPresets(dir / "presets");

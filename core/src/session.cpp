@@ -78,6 +78,8 @@ bool ampCannotFall(std::string_view f) {
 
 namespace {
 
+constexpr size_t kJoinedCommands = 16;
+
 std::string signature(const CompileStatus& s) {
     std::string out = s.published ? "P" : "-";
     if (s.ampNoRelease) out += "A";
@@ -322,7 +324,7 @@ void Session::record(const std::vector<const CommandResult*>& results) {
             e.inverse.insert(e.inverse.begin(), r->inverse);
         }
         undo_.push_back(std::move(e));
-        while (undo_.size() > maxHistory_) undo_.pop_front();
+        trim();
         return;
     }
     if (!open_) {
@@ -348,6 +350,52 @@ void Session::record(const std::vector<const CommandResult*>& results) {
     }
 }
 
+void Session::trim() {
+    const auto mine = [](const Entry& e) { return !e.mcp; };
+    size_t own = static_cast<size_t>(std::count_if(undo_.begin(), undo_.end(), mine));
+    while (own > maxHistory_) {  // the oldest steps go, the person's and whatever of MCP is older than them
+        own -= mine(undo_.front()) ? 1 : 0;
+        undo_.pop_front();
+    }
+    const size_t room = std::max<size_t>(1, maxHistory_ / 4);
+    while (undo_.size() - own > room) {
+        if (undo_.front().mcp) {
+            undo_.pop_front();  // nothing of the person is older: dropping it loses nothing of theirs
+            continue;
+        }
+        size_t i = 1;
+        while (i + 1 < undo_.size() && !(undo_[i].mcp && undo_[i + 1].mcp)) ++i;
+        if (i + 1 >= undo_.size()) {  // no two neighbours: the oldest one joins the step of the person before it
+            i = 1;
+            while (!undo_[i].mcp) ++i;
+            --i;
+        }
+        Entry newer = std::move(undo_[i + 1]);
+        undo_.erase(undo_.begin() + static_cast<std::ptrdiff_t>(i + 1));
+        join(undo_[i], std::move(newer), i);
+    }
+}
+
+// One step that does what `older` and then `newer` did. A long one is replaced by the two whole patches around it, so
+// that any number of changes stays small.
+void Session::join(Entry& older, Entry&& newer, size_t olderIndex) {
+    older.forward.insert(older.forward.end(), std::make_move_iterator(newer.forward.begin()), std::make_move_iterator(newer.forward.end()));
+    older.keys.insert(older.keys.end(), newer.keys.begin(), newer.keys.end());
+    older.inverse.insert(older.inverse.begin(), std::make_move_iterator(newer.inverse.begin()), std::make_move_iterator(newer.inverse.end()));
+    for (auto& m : newer.moved) older.moved.push_back(std::move(m));
+    if (older.forward.size() <= kJoinedCommands) return;
+    Document d = doc_;  // back to the patch after this step, then before it
+    for (size_t i = undo_.size(); i-- > olderIndex + 1;)
+        for (const Command& cmd : undo_[i].inverse)
+            if (!applyCommand(d, cmd, false).ok) return;
+    const Document after = d;
+    for (const Command& cmd : older.inverse)
+        if (!applyCommand(d, cmd, false).ok) return;
+    older.forward = {makeSetPatch(after)};
+    older.inverse = {makeSetPatch(std::move(d))};
+    older.keys = {0};
+}
+
 void Session::beginGesture() {
     if (!notifying_) ++gestureDepth_;
 }
@@ -360,7 +408,7 @@ void Session::closeGesture() {
     if (open_) {
         undo_.push_back(std::move(*open_));
         open_.reset();
-        while (undo_.size() > maxHistory_) undo_.pop_front();
+        trim();
     }
 }
 

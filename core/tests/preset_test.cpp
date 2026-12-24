@@ -173,6 +173,21 @@ void searchTests() {
     CHECK(presetNeighbour({}, "x", 1) == nullptr);
 }
 
+// The name offered after "taken" must work, also when what holds the name is not in the list (a folder of that name, or a
+// file past the reading limit).
+void suggestionTests() {
+    Sandbox s;
+    fs::create_directories(s.presets() / "Deep.sqnpatch");
+    fs::create_directories(s.presets() / "Deep 2.sqnpatch");
+    Document d = initDocument();
+    d.name = "Deep";
+    const PresetWrite first = s.folder().saveAs(d);
+    CHECK(!first.ok && first.error && first.error->id == ErrorId::RNameTaken);
+    CHECK(first.suggestion == "Deep 3");
+    d.name = first.suggestion;
+    CHECK(s.folder().saveAs(d).ok);
+}
+
 void folderTests() {
     Sandbox s;
     CHECK(s.scan()->entries.size() == 4 && !s.scan()->folderProblem && !fs::exists(s.presets()));  // reading creates nothing
@@ -714,6 +729,7 @@ int main() {
     searchTests();
     SQN_COVERS ("P3-1.9");
     folderTests();
+    suggestionTests();
     SQN_COVERS_END ();
     nameTests();
     SQN_COVERS ("P3-1.9");

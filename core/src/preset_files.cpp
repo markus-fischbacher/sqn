@@ -252,8 +252,11 @@ PresetWrite PresetFolder::saveAs(const Document& d, const std::string& replaceKe
     // Something is in the way of the new file that is not the preset to be replaced.
     const bool unknownFile = present(target) && (holders.empty() || (replaced && !fs::equivalent(folder() / pathFromUtf8(replaced->fileName), target, ec)));
     if (blocked || unknownFile) {
-        PresetWrite r = failed(ErrorId::RNameTaken, {d.name, freePresetName(*list, d.name)});
-        r.suggestion = r.error->args[1];
+        // The offered name must be free on the disk too: a folder of that name, or a file past the reading limit, is not in the list.
+        std::string offered = freePresetName(*list, d.name);
+        for (int n = 2; present(presetFile(folder(), offered)); ++n) offered = freePresetName(*list, numbered(d.name, n));
+        PresetWrite r = failed(ErrorId::RNameTaken, {d.name, offered});
+        r.suggestion = offered;
         if (!factory && holders.size() == 1) r.takenKey = holders.front()->key;
         return r;
     }

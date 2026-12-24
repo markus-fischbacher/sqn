@@ -1117,7 +1117,8 @@ void registerBuiltAu (const juce::File& bundle)
     desc.componentType = 'aumu';
     desc.componentSubType = 'Sqn1';
     desc.componentManufacturer = 'Klrw';
-    AudioComponentRegister (&desc, CFSTR ("Klirrwerk: Sine Qua Non"), 0x100, factory);
+    // The highest version there is: with an installed Sine Qua Non of a higher version the system would load that one instead of the built one.
+    AudioComponentRegister (&desc, CFSTR ("Klirrwerk: Sine Qua Non"), 0xFFFFFFFF, factory);
 }
 #endif
 }  // namespace

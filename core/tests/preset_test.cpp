@@ -202,7 +202,14 @@ void favouriteProcessTests() {
         const pid_t pid = fork();
         if (pid == 0) {
             bool ok = true;
-            for (int i = 0; i < kEach; ++i) ok = s.folder().setFavourite("user:" + std::to_string(p) + "-" + std::to_string(i), true).ok && ok;
+            // A change that finds the lock taken for 1 s gives up and says so; on a busy machine four processes in a tight loop
+            // can starve one that long, so it asks again (nothing may be lost all the same).
+            for (int i = 0; i < kEach; ++i) {
+                bool done = false;
+                for (int attempt = 0; attempt < 30 && !done; ++attempt)
+                    done = s.folder().setFavourite("user:" + std::to_string(p) + "-" + std::to_string(i), true).ok;
+                ok = done && ok;
+            }
             _exit(ok ? 0 : 1);
         }
         children.push_back(pid);

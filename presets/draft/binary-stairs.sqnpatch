@@ -1,0 +1,63 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Binary Stairs",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "The melody counts the ones in the binary step number: a self-similar line in C minor, locked to the song. Hold one note or a chord.",
+    "tags": ["arp", "trance", "techno", "bright", "sequence", "pluck"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.35,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -0.173,
+    "scale": 2,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.2,
+    "delay_note": 7,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 250
+  },
+  "slots": [
+    {"id": 1, "role": "note_index", "formula": "mod(round(k1) * (mod(floor(beat * 4.0), 32.0) - floor(mod(floor(beat * 4.0), 32.0) / 2.0) - floor(mod(floor(beat * 4.0), 32.0) / 4.0) - floor(mod(floor(beat * 4.0), 32.0) / 8.0) - floor(mod(floor(beat * 4.0), 32.0) / 16.0) - floor(mod(floor(beat * 4.0), 32.0) / 32.0)), round(k2))"},
+    {"id": 2, "role": "amp", "formula": "min(frac(beat * 4.0) * 120.0, 1.0) * clamp((k3 - frac(beat * 4.0)) * 14.0, 0.0, 1.0) * exp(-frac(beat * 4.0) * k4) * (0.55 + 0.45 * vel) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"id": 3, "role": "osc", "formula": "0.5 * blsqr(ph, k5 + 0.08 * sin1(0.21 * beat)) + 0.4 * sin(tau * ph)"},
+    {"id": 4, "role": "filter", "formula": "k6 + 6.0 * vel + k7 * exp(-frac(beat * 4.0) * 7.0)"}
+  ],
+  "knobs": {
+    "k1": {"value": 2, "default": 2, "min": 1, "max": 4, "name": "Sprungweite"},
+    "k2": {"value": 8, "default": 8, "min": 3, "max": 15, "name": "Tonumfang"},
+    "k3": {"value": 0.7415, "default": 0.7415, "min": 0.3, "max": 1, "name": "Notenlänge"},
+    "k4": {"value": 2.24, "default": 2.24, "min": 0, "max": 10, "name": "Zupfen"},
+    "k5": {"value": 0.356, "default": 0.356, "min": 0.1, "max": 0.5, "name": "Pulsbreite"},
+    "k6": {"value": 25.65, "default": 25.65, "min": 0, "max": 60, "name": "Grundfilter"},
+    "k7": {"value": 20.2, "default": 20.2, "min": 0, "max": 48, "name": "Filterschlag"}
+  },
+  "macros": {
+    "m1": {"value": 0.45, "default": 0.45, "name": "Helligkeit"},
+    "m2": {"value": 0.55, "default": 0.55, "name": "Länge"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Härte"},
+    "m4": {"value": 0.4, "default": 0.4, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k3", "macro": "m2", "min": 0.45, "max": 0.98},
+    {"knob": "k4", "macro": "m2", "min": 4, "max": 0.8},
+    {"knob": "k5", "macro": "m4", "min": 0.5, "max": 0.14},
+    {"knob": "k6", "macro": "m1", "min": 9, "max": 46},
+    {"knob": "k7", "macro": "m3", "min": 4, "max": 40},
+    {"setting": "delay_mix", "macro": "m4", "min": 0.05, "max": 0.45}
+  ],
+  "bindings": []
+}

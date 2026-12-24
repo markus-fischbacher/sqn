@@ -29,7 +29,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 | Befehle | Der Würfel ändert den Patch nur über die Befehlsschicht. Prüfung und Undo gibt es so nur einmal |
 | Rendern | Die Probe-Wiedergabe läuft im Hintergrund auf einer Kopie, nie im Audio-Thread |
 | Preset-Verwaltung | Kategorien nach Instrumenttyp, Tags aus fester Liste, Suche, Favoriten, Vor und Zurück, A/B, Initialisieren, Speichern unter. Sichtbar auch in der DAW-Auswahl |
-| Preset-Bank | 100 Presets mit Schwerpunkt EDM, von Dir abgenommen, eigene Lizenz (welche: vor M3). Siehe Widerspruch 1 |
+| Preset-Bank | 100 Presets mit Schwerpunkt EDM, von Dir abgenommen, AGPLv3 wie der Code (Entscheidung Maxx, 24.12.2026; vorher: eigene Lizenz). Siehe Widerspruch 1 |
 | Pegel | Alle Werks-Presets −18 LUFS (Entscheidung Phase 1). LUFS ist ein Lautheitsmaß, das dem Ohr folgt |
 | Science-Pack | Stufe „Soll“ der Formeltabelle gehört in Phase 3, „Kann“ später |
 
@@ -117,13 +117,13 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 ### 10. Preset-Bank
 
 - **Inhalt:** 30 Presets bis M3, 100 bis zum Release, die ersten zehn zuerst (Hörprobe und Videos). Beschreibung, Tags, Macro-Namen. Checkliste aus dem Sound-Review. A/B gegen Referenz-Synths.
-- **Ergebnis:** Von Dir abgenommene Bank unter eigener Lizenz.
+- **Ergebnis:** Von Dir abgenommene Bank unter der AGPLv3.
 - **Test:** Automatisch: −18 LUFS, kein NaN, kein Gleichanteil, Mono-Verträglichkeit unter 150 Hz, Referenz-Wiedergabe. Gehört: Hörmappe als HTML, Du wählst je Preset ok oder nicht ok.
 - **Hinweis:** Das ist der größte Anteil Deiner Zeit. Er kann ab Paket 5 nebenher beginnen.
 
 ### 11. Abschluss
 
-- **Inhalt:** Handtests in Live, dann Logic. Eintrag in `PLAN.md`. Vorbereitung M3: Preset-Lizenz, Marken- und Domain-Prüfung, Installationshinweis, Testergruppe, Einsteiger-Test, „Kein Ton?“-Hilfe (Frage 10).
+- **Inhalt:** Handtests in Live, dann Logic. Eintrag in `PLAN.md`. Vorbereitung M3: Marken- und Domain-Prüfung, Installationshinweis, Testergruppe, Einsteiger-Test, „Kein Ton?“-Hilfe (Frage 10).
 - **Ergebnis:** Gate bestanden, M3 möglich.
 - **Test:** Testprotokoll Phase 3.
 - **Stand 24.12.2026:** Testprotokoll (`TESTPROTOKOLL-phase3.md`) und die automatischen Live-Prüfungen (`tools/live-test/live_phase3.py`) sind gebaut, noch nicht in Live gelaufen.

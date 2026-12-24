@@ -1,0 +1,53 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 1,
+  "name": "Fold Kick",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Hard kick: a sine folded back on itself at the hit, settling into a clean low tail.",
+    "tags": ["kick", "techno", "hard", "dark"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -1.777,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "k1 * exp(-t * 28.0) + 24.0 * exp(-t * 350.0)"},
+    {"id": 2, "role": "amp", "formula": "min(t * 1500.0, 1.0) * (0.65 + 0.35 * vel) * exp(-max(t - k2, 0.0) * k3) * (gate + (1.0 - gate) * exp(-t_off * 40.0))"},
+    {"id": 3, "role": "osc", "formula": "sin(tau * ph)", "pitchSource": 1},
+    {"id": 4, "role": "shaper", "formula": "sin((1.0 + k4 * (0.25 + 0.75 * exp(-t * k5))) * s3 * 1.5708)", "oversample": 4}
+  ],
+  "knobs": {
+    "k1": {"value": 30.2, "default": 30.2, "min": 0, "max": 60, "name": "Tonsturz"},
+    "k2": {"value": 0.0875, "default": 0.0875, "min": 0, "max": 0.4, "name": "Haltezeit"},
+    "k3": {"value": 9.85, "default": 9.85, "min": 2, "max": 16, "name": "Abklingen"},
+    "k4": {"value": 2.475, "default": 2.475, "min": 0, "max": 6, "name": "Faltung"},
+    "k5": {"value": 14, "default": 14, "min": 4, "max": 40, "name": "Faltdauer"}
+  },
+  "macros": {
+    "m2": {"value": 0.35, "default": 0.35, "name": "Länge"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Härte"},
+    "m4": {"value": 0.45, "default": 0.45, "name": "Knack"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 14, "max": 50},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 0.25},
+    {"knob": "k3", "macro": "m2", "min": 13, "max": 4},
+    {"knob": "k4", "macro": "m3", "min": 0, "max": 5.5}
+  ],
+  "bindings": []
+}

@@ -158,6 +158,19 @@ int main()
         CHECK (service.status().running);
     }
     CHECK (! service.status().running);  // the last instance is gone: port and threads with it
+
+    // A start that fails is a problem the panel and the status line show, not "starting" for ever.
+    {
+        dir.getChildFile ("mcp").deleteRecursively();
+        CHECK (dir.getChildFile ("mcp").replaceWithText ("in the way"));
+        auto c = std::make_unique<SqnProcessor>();
+        pump (1500);
+        const auto state = c->mcp().mcpState();
+        CHECK (state.access && ! state.server.running && ! state.server.problem.empty());
+        CHECK (ui::mcpBadge (state).warn);
+        c.reset();
+        dir.getChildFile ("mcp").deleteFile();
+    }
     dir.deleteRecursively();
     std::printf ("mcp plugin tests: %d failures\n", failures);
     return failures == 0 ? 0 : 1;

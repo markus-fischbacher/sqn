@@ -87,6 +87,8 @@ McpState McpLink::mcpState()
         s.proposals = proposals();
         s.log = service().log();
     }
+    else if (s.access && ticks > 0)
+        s.server.problem = "could not start";  // tried and got no instance id: not "starting" for ever
     return s;
 }
 

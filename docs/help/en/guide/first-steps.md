@@ -25,3 +25,4 @@ Sine Qua Non (formula synthesizer) builds sounds from formulas. A formula is a c
 - [Morph and XY pad](morph-xy.md): blend between sounds.
 - [Blocks](../blocks/index.md) and [Whole sounds](../sounds/index.md): finished formulas to insert and learn from.
 - [Formula language reference](../reference/index.md) and [error catalogue](../errors/index.md).
+- [Save diagnostics](diagnostics.md): the file with technical details for a bug report.

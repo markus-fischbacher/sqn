@@ -662,6 +662,7 @@ Quellen: [JUCE-8-Lizenz im Forum](https://forum.juce.com/t/amendments-to-the-juc
 
 - „Diagnose speichern“ erzeugt eine Datei, die Nutzer an ein GitHub-Issue anhängen können. Issue-Vorlagen fragen System, DAW, Version und Schritte ab.
 - Die Diagnose enthält keine Namen, Pfade oder anderen persönlichen Daten. Das prüft ein Test.
+- *(Entschieden Maxx, 24.12.2026, gebaut vor der Beta)*: Zahnrad → „Diagnose speichern …“. Die Person sieht die Textdatei an, speichert sie und gibt sie selbst weiter; SQN sendet nichts und schreibt von allein nichts. Der aktuelle Klang kommt nur mit einem Haken hinein (Standard aus). Eine lokale Logdatei und ein Absturz-Fänger sind **später**, nicht Teil der Beta.
 
 **Repository-Grundausstattung in Phase 0:** Lizenzdatei, Liste der Drittanbieter-Lizenzen, `README`, `CONTRIBUTING`, `SECURITY.md`, Issue-Vorlagen, geschützter Hauptzweig mit Pflicht-Tests, Secret-Scanning, Dependabot und das erste CI-Gerüst für die drei Systeme.
 
@@ -802,7 +803,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 - **Testhardware und -DAWs fehlen:** Nicht jedes System in der Host-Matrix ist vorhanden. Gegenmaßnahme: Matrix in Phase 0 mit der vorhandenen Hardware abgleichen, virtuelle Maschinen für saubere Windows-Installationen, frühe Beta-Tester für Logic und Cubase.
 - **Fehler nur in fremden DAWs sichtbar:** Jeder Host liest die VST3-Schnittstelle etwas anders. Gegenmaßnahme: pluginval in der CI, Pflicht-DAWs je Release, kleine Beta-Gruppe vor der Veröffentlichung.
 - **Klangtests werden zur Last:** Wenn jede Änderung viele Referenzen bricht, schalten Entwickler die Tests ab. Gegenmaßnahme: Toleranzen, ein Befehl zur bewussten Neu-Freigabe, Referenzen pro Baustein statt pro Preset.
-- **Fehlerberichte ohne Netzwerk:** Der Synth sendet nichts, also kommen Absturzberichte nur von Hand. Gegenmaßnahme: lokale Logdatei und ein „Diagnose speichern“-Knopf, den Nutzer an Berichte anhängen können.
+- **Fehlerberichte ohne Netzwerk:** Der Synth sendet nichts, also kommen Absturzberichte nur von Hand. Gegenmaßnahme: ein „Diagnose speichern“-Knopf, den Nutzer an Berichte anhängen können (gebaut); eine lokale Logdatei kommt später.
 - **Mehr Umfang durch Standalone und Effekte:** Gegenmaßnahme: Die App ist ein dünner Aufsatz auf dem Plugin, die Effekte sind auf drei begrenzt und kommen am Ende von Phase 2. Neues kommt nur hinein, wenn dafür etwas wegfällt.
 
 **Offene Punkte**
@@ -830,7 +831,7 @@ Das Review hat Lücken geschlossen (Formelsprache, Threading, Notenverlauf, Dete
 - **Determinismus:** Exakt reproduzierbar: Zufall, Chaos-Bausteine und die Funktionen der eigenen Mathe-Bibliothek. Der Gesamtklang mit Toleranz (unter -100 dB).
 - **Pflicht-DAWs:** Ableton Live und Logic Pro. Alles andere testen Beta-Tester.
 - **Beta-Gruppe:** Ja, vor dem Release, mit Testern, die weitere DAWs und Systeme abdecken.
-- **Fehlerberichte:** Nur lokal: Logdatei und „Diagnose speichern“, keine automatische Meldung.
+- **Fehlerberichte:** Nur lokal: „Diagnose speichern“ (Logdatei später), keine automatische Meldung.
 - **Zielsysteme:** Aktuelle Betriebssysteme, auf dem Mac nur Apple Silicon. Mindestversionen in Phase 0.
 
 **Ebenfalls entschieden:**

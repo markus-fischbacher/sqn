@@ -641,6 +641,97 @@ void openFormTests()
     CHECK (stateOf (p) == heard && p.presets().key() == "factory:kick");
 }
 
+juce::Label* renamableLabel (juce::Component& c)
+{
+    if (auto* l = dynamic_cast<juce::Label*> (&c); l != nullptr && l->isEditableOnDoubleClick() && l->isShowing())
+        return l;
+    for (auto* k : c.getChildren())
+        if (auto* l = renamableLabel (*k))
+            return l;
+    return nullptr;
+}
+
+// Text that was typed but not yet taken over belongs to the sound it was typed into: a preset, a throw, a program or a project
+// state that lands meanwhile never gets it.
+void typedTextTests()
+{
+    std::printf ("typed text and a sound that comes in\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto& p = rig.proc;
+    auto& ed = *rig.ed;
+    ed.addToDesktop (0);  // the keyboard focus needs a window
+    ed.setVisible (true);
+    ed.setView (SqnEditor::View::Expert);
+    ed.refreshNow();
+    const auto project = sqn::serializePatch (sqn::programPreset (2)->doc);
+    for (int way = 0; way < 3; ++way)
+    {
+        p.presets().initialise();
+        ed.refreshNow();
+        auto& field = ed.slotList().row (0)->formulaField();
+        field.setText ("", false);
+        for (const char c : std::string ("0.125"))
+            field.keyPressed (juce::KeyPress (c, juce::ModifierKeys(), static_cast<juce::juce_wchar> (c)));
+        if (way == 0)
+            CHECK (p.presets().load (*sqn::programPreset (1)).ok);
+        else if (way == 1)
+            CHECK (p.presets().loadSound (sqn::builtinTemplates().front().doc).ok);  // what a throw calls
+        else
+            p.setStateInformation (project.data(), static_cast<int> (project.size()));
+        const auto heard = stateOf (p);
+        pump (ui::SlotRow::kCommitPauseMs + 200);
+        ed.slotList().flush();  // as the focus lost or the window closing would
+        CHECK (stateOf (p) == heard);
+        CHECK (ed.slotList().row (0)->formulaField().getText().toStdString() == p.session().document().slots[0].formula);
+    }
+
+    // The slot's name field and a knob's or macro's name, both open while the sound changes.
+    p.presets().initialise();
+    ed.refreshNow();
+    juce::TextEditor* name = nullptr;
+    for (auto* c : ed.slotList().row (0)->getChildren())
+        if (auto* e = dynamic_cast<juce::TextEditor*> (c); e != nullptr && e != &ed.slotList().row (0)->formulaField() && name == nullptr)
+            name = e;
+    CHECK (name != nullptr);
+    if (name == nullptr)
+        return;
+    // The other sound has the same slots, so the rows (and the open fields) stay.
+    const auto sameRows = [&p]
+    {
+        auto d = p.session().document();
+        d.slots[0].formula = "0.125";
+        return d;
+    };
+    juce::Component::SafePointer<juce::TextEditor> kept (name);
+    name->grabKeyboardFocus();
+    name->setText ("typed", false);
+    CHECK (p.presets().loadSound (sameRows()).ok);
+    auto heard = stateOf (p);
+    name->onReturnKey();  // before the window has caught up
+    CHECK (stateOf (p) == heard);
+    ed.refreshNow();
+    CHECK (kept != nullptr && kept->getText().toStdString() == p.session().document().slots[0].name);
+    if (kept != nullptr)
+        kept->onReturnKey();
+    CHECK (stateOf (p) == heard);
+
+    p.presets().initialise();
+    ed.refreshNow();
+    auto* label = renamableLabel (ed);
+    CHECK (label != nullptr);
+    if (label == nullptr)
+        return;
+    label->showEditor();
+    label->getCurrentTextEditor()->setText ("typed", false);
+    CHECK (p.presets().loadSound (sameRows()).ok);
+    heard = stateOf (p);
+    ed.refreshNow();
+    if (auto* still = renamableLabel (ed))
+        still->hideEditor (false);  // the focus goes elsewhere
+    CHECK (stateOf (p) == heard);
+}
+
 #if ! JUCE_WINDOWS
 // A pipe (or any other special file) in the Blocks folder is refused like any unreadable file; it is never waited for.
 void blockPipeTests()
@@ -834,6 +925,7 @@ int main (int argc, char** argv)
     browserTests();
     staleQuestionTests();
     openFormTests();
+    typedTextTests();
 #if ! JUCE_WINDOWS
     blockPipeTests();
 #endif

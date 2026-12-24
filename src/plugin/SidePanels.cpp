@@ -392,10 +392,16 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     caption.setEditable (false, true);  // double-click renames
     caption.setTooltip (tr (Text::param_rename_tooltip));  // the owner rebuilds the control when the language changes
     caption.setJustificationType (rotary ? juce::Justification::centred : juce::Justification::centredLeft);
+    caption.onEditorShow = [this] { captionPatch = proc.session().patchRevision(); };
     caption.onTextChange = [this]
     {
         if (refreshing)
             return;
+        if (captionPatch != proc.session().patchRevision())  // typed for a sound that is gone
+        {
+            refresh();
+            return;
+        }
         // An empty text goes back to the default name ("k3"), exactly like RenameParam with an empty name.
         toDoc (proc, sqn::RenameParam { kind, index, caption.getText().toStdString() }, reportError);
         refresh();
@@ -508,8 +514,13 @@ void ParamControl::refresh()
     const sqn::ParamDoc& pd = paramDocOf (d, kind, index);
     const juce::ScopedValueSetter<bool> guard (refreshing, true);
     const juce::String def = defaultParamName (kind, index);
+    if (caption.isBeingEdited() && captionPatch != proc.session().patchRevision())
+        caption.hideEditor (true);  // discards what was typed
     if (! caption.isBeingEdited())
+    {
+        captionPatch = proc.session().patchRevision();
         caption.setText (pd.name.empty() ? def : juce::String::fromUTF8 (pd.name.c_str()), juce::dontSendNotification);
+    }
     slider.setRange (pd.min, pd.max, 0.0);
     slider.setDoubleClickReturnValue (true, pd.def);
 

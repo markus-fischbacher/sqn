@@ -61,7 +61,7 @@ private:
     std::string displayName() override;
     bool renderingOffline() override;
     sqn::CommandResult execute (const sqn::Command&) override;
-    sqn::CommandResult undo() override;
+    sqn::CommandResult undo (std::span<const sqn::Setting> keep) override;
     sqn::CommandResult loadPreset (const sqn::PresetEntry&) override;
     sqn::CommandResult loadSound (sqn::Document) override;
     bool confirmRequired() override;

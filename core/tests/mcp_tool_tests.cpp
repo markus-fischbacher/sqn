@@ -430,6 +430,40 @@ void testSummary(const fs::path& dir) {
     CHECK(store.reject(id));
 }
 
+// ---------------------------------------------------------------- undo and the person's hand (review N2)
+
+void testUndoKeeps(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const auto setTo = [&](double master) { h.s.execute(SetSetting{Setting::MasterGainDb, master}); };
+    const auto loadOther = [&] {
+        Document d = h.s.document();
+        d.name = "ai";
+        d.knobs[0].value = d.knobs[0].value > 0.5f ? 0.25f : 0.75f;
+        return succeeded(server.call("load_patch", server.write("\"patch\":" + jstr(serializePatch(d)))));
+    };
+    setTo(-6);
+    CHECK(loadOther());
+    h.s.executeFromHost(SetSetting{Setting::MasterGainDb, -40});  // the person pulls the host's Master down
+    CHECK(succeeded(server.call("undo", server.write())));
+    CHECK(h.setting(Setting::MasterGainDb) == -40 && h.s.document().name != "ai");  // the step is back, the volume is not
+
+    CHECK(loadOther());
+    h.s.executeFromHost(SetParam{ParamKind::Knob, 0, 0.9f});  // and turns a knob the step had changed
+    const uint64_t revision = h.revision();
+    CHECK(failed(server.call("undo", server.write()), "SQN-M"));
+    CHECK(h.s.document().knobs[0].value == 0.9f && h.revision() == revision);
+
+    // A knob the step did not touch may move; and a waiting undo is checked again when accepted.
+    CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k3\",\"value\":0.3}]"))));
+    h.s.executeFromHost(SetParam{ParamKind::Knob, 1, 0.8f});
+    h.confirm = h.canAsk = true;
+    CHECK(succeeded(server.call("undo", server.write())));
+    h.s.executeFromHost(SetParam{ParamKind::Knob, 2, 0.6f});  // k3 itself
+    const std::string id = server.services.proposals.list(server.id).back().id;
+    CHECK(server.services.proposals.accept(id) == AcceptStatus::Failed && h.s.document().knobs[2].value == 0.6f);
+}
+
 // ---------------------------------------------------------------- render_preview (O13)
 
 std::string decode64(const std::string& s) {
@@ -629,6 +663,7 @@ int main(int argc, char** argv) {
     testChange(dir / "change");
     testTwoClients(dir / "two");
     testSummary(dir / "summary");
+    testUndoKeeps(dir / "undo");
     testConfirm(dir / "confirm");
     testRender(dir / "render");
     testPresets(dir / "presets");

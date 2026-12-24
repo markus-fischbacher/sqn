@@ -419,13 +419,24 @@ CommandResult Session::executeFromHost(const Command& cmd) {
             doc_.source = std::move(next);
         }
     }
-    if (r.ok && r.changed) commit(Cause::Host, changeMask(r.resolved));
+    if (r.ok && r.changed) {
+        const uint64_t key = coalesceKey(r.resolved);
+        for (Entry& e : undo_) {
+            if (!e.mcp) continue;
+            const auto it = std::find_if(e.moved.begin(), e.moved.end(), [key](const auto& m) { return key != 0 && m.first == key; });
+            if (it != e.moved.end())
+                it->second = r.resolved;
+            else
+                e.moved.emplace_back(key, r.resolved);
+        }
+        commit(Cause::Host, changeMask(r.resolved));
+    }
     return r;
 }
 
 // Applies a whole history entry atomically. These restore states that were valid, so a failure here means a bug;
 // then the history is dropped rather than left inconsistent.
-CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing) {
+CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing, std::span<const Setting> keep) {
     CommandResult r;
     if (notifying_) return busy();
     closeGesture();
@@ -448,6 +459,7 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
         }
         mask |= changeMask(c);
     }
+    for (const Setting s : keep) tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
     r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source);
     doc_ = std::move(tmp);
     to.push_back(std::move(e));
@@ -455,16 +467,29 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
     return r;
 }
 
-CommandResult Session::undo() { return step(undo_, redo_, true); }
+CommandResult Session::undo(std::span<const Setting> keep) { return step(undo_, redo_, true, keep); }
+CommandResult Session::redo() { return step(redo_, undo_, false); }
 
-std::optional<Document> Session::undoResult() const {
+std::optional<Document> Session::undoResult(std::span<const Setting> keep) const {
     if (open_ || undo_.empty()) return std::nullopt;
     Document tmp = doc_;
     for (const Command& cmd : undo_.back().inverse)
         if (!applyCommand(tmp, cmd, false).ok) return std::nullopt;
+    for (const Setting s : keep) tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
     return tmp;
 }
-CommandResult Session::redo() { return step(redo_, undo_, false); }
+
+bool Session::undoOverwritesHostValue(std::span<const Setting> keep) const {
+    const std::optional<Document> back = undoResult(keep);
+    if (!back) return false;
+    // A host value survives the undo if moving it there again changes nothing.
+    for (const auto& [key, cmd] : undo_.back().moved) {
+        Document again = *back;
+        const CommandResult r = applyCommand(again, cmd, false);
+        if (r.ok && r.changed) return true;
+    }
+    return false;
+}
 
 CommandResult Session::load(Document d) {
     if (notifying_) return busy();

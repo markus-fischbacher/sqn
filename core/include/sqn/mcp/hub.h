@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +25,9 @@
 namespace sqn::mcp {
 
 // Implemented by the plug-in. Every method is called on the message thread only.
+// Loads keep these, and MCP's undo does too: they are the person's (spec O10, O11).
+inline constexpr Setting kPersonsSettings[] = {Setting::MasterGainDb, Setting::Limiter, Setting::LimiterCeilingDb};
+
 class InstanceHost {
 public:
     virtual ~InstanceHost() = default;
@@ -31,7 +35,8 @@ public:
     virtual std::string displayName() = 0;  // the track name from the host, else the patch name (spec O19)
     virtual bool renderingOffline() { return false; }  // then writing is refused (SQN-M009)
     virtual CommandResult execute(const Command& c) { return session().execute(c); }  // so the DAW sees the gesture
-    virtual CommandResult undo() { return session().undo(); }
+    // MCP's undo: the person's volume and limiter stay as they are (kPersonsSettings).
+    virtual CommandResult undo(std::span<const Setting> keep) { return session().undo(keep); }
     // A preset keeps being the origin, a sound (template, patch, throw) has none. Both leave the master volume alone.
     virtual CommandResult loadPreset(const PresetEntry& p) { return execute(switchPatchCommand(session().document(), p.doc)); }
     virtual CommandResult loadSound(Document d) { return execute(switchPatchCommand(session().document(), std::move(d))); }

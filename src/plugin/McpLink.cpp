@@ -55,7 +55,7 @@ sqn::Session& McpLink::session() { return proc.session(); }
 bool McpLink::renderingOffline() { return proc.isNonRealtime(); }
 sqn::CommandResult McpLink::execute (const sqn::Command& c) { return proc.execute (c); }
 
-sqn::CommandResult McpLink::undo() { return proc.undo(); }
+sqn::CommandResult McpLink::undo (std::span<const sqn::Setting> keep) { return proc.undo (keep); }
 sqn::CommandResult McpLink::loadPreset (const sqn::PresetEntry& p) { return proc.presets().load (p); }
 sqn::CommandResult McpLink::loadSound (sqn::Document d) { return proc.presets().loadSound (std::move (d)); }
 bool McpLink::confirmRequired() { return UserSettings::get (kConfirmKey) != "0"; }

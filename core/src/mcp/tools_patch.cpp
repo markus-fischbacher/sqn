@@ -276,16 +276,25 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
     });
 }
 
+std::optional<ToolResult> undoRefused(InstanceHost& host) {
+    if (!host.session().topStepIsMcp()) return toolError(ErrorId::McpNothingToUndo, "Only the person can undo their own steps.");
+    if (host.session().undoOverwritesHostValue(kPersonsSettings))
+        return toolError(ErrorId::McpNothingToUndo,
+                         "A value this step changed was moved from outside since (host automation or the host's controls). Undoing "
+                         "would overwrite it.");
+    return std::nullopt;
+}
+
 ToolResult undo(const json::Value& args, ToolContext& ctx) {
     return change(ctx, args, "undo", [](InstanceHost& host, Plan& plan) -> std::optional<ToolResult> {
-        if (!host.session().topStepIsMcp()) return toolError(ErrorId::McpNothingToUndo, "Only the person can undo their own steps.");
-        const std::optional<Document> back = host.session().undoResult();
+        if (auto no = undoRefused(host)) return no;
+        const std::optional<Document> back = host.session().undoResult(kPersonsSettings);
         if (!back) return noServices();
         plan.after = std::make_shared<const Document>(*back);
         plan.summaryExtra = "\"restores\":\"the patch before the last change of the AI\"";
         plan.apply = [](InstanceHost& h) {
-            if (!h.session().topStepIsMcp()) return toolError(ErrorId::McpNothingToUndo, "Only the person can undo their own steps.");
-            const CommandResult r = h.undo();
+            if (auto no = undoRefused(h)) return std::move(*no);  // the host may have moved something while it waited
+            const CommandResult r = h.undo(kPersonsSettings);
             if (!r.ok) return r.errors.empty() ? noServices() : diagnosticError(r.errors.front(), "Nothing was changed.");
             return ToolResult::ok(changeResult(h, r.changed, {}));
         };

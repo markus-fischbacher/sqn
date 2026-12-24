@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <deque>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -105,9 +106,13 @@ public:
 
     bool canUndo() const { return !undo_.empty() || open_; }
     bool canRedo() const { return !redo_.empty() && !open_; }
-    CommandResult undo();  // ok == false with empty `errors` if there is nothing to undo
+    // `keep`: settings that stay as they are now, whatever the step had (MCP's undo leaves the person's volume and limiter).
+    CommandResult undo(std::span<const Setting> keep = {});  // ok == false with empty `errors` if there is nothing to undo
     // What undo() would give; nothing if there is nothing to undo or a gesture is open.
-    std::optional<Document> undoResult() const;
+    std::optional<Document> undoResult(std::span<const Setting> keep = {}) const;
+    // True if undo() would overwrite a value the host moved after the top step was made. Only steps marked as MCP's are
+    // watched (the person's own undo is theirs to decide).
+    bool undoOverwritesHostValue(std::span<const Setting> keep = {}) const;
     CommandResult redo();
     size_t undoDepth() const { return undo_.size() + (open_ ? 1 : 0); }
     size_t maxHistory() const { return maxHistory_; }
@@ -159,13 +164,14 @@ private:
         std::vector<Command> inverse;  // in undo order (newest first)
         std::vector<uint64_t> keys;    // coalesce key per forward command
         bool mcp = false;              // see setMcpMark
+        std::vector<std::pair<uint64_t, Command>> moved;  // MCP steps only: what the host moved since (latest per value)
     };
     void record(const std::vector<const CommandResult*>& results);
     void closeGesture();
     void commit(Cause cause, uint32_t mask);
     // True if the settings and values went to the Synth before the publish (a whole patch).
     bool compileAndPublish();
-    CommandResult step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing);
+    CommandResult step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing, std::span<const Setting> keep = {});
 
     Document doc_;
     std::string held_;  // raw state that failed to load, see save()

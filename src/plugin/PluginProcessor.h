@@ -107,7 +107,7 @@ public:
     // is reported to the host as a gesture (begin, value, end): one per command, or, between beginEdit and endEdit
     // (a knob drag, the dice), one per parameter for the whole edit. Nesting is counted.
     sqn::CommandResult execute (const sqn::Command& cmd) { return session_.execute (cmd); }
-    sqn::CommandResult undo() { return session_.undo(); }
+    sqn::CommandResult undo (std::span<const sqn::Setting> keep = {}) { return session_.undo (keep); }
     sqn::CommandResult redo() { return session_.redo(); }
     sqn::CommandResult load (sqn::Document d) { return session_.load (std::move (d)); }
     void beginEdit();

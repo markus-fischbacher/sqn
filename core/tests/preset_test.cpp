@@ -223,6 +223,36 @@ void favouriteProcessTests() {
 }
 #endif
 
+// "Save" over a file with fields this version does not know: the old file goes to the trash first, as with "Rename".
+void unknownFieldsSaveTests() {
+    Sandbox s;
+    auto d = initDocument();
+    d.name = "Newer";
+    CHECK(s.folder().saveAs(d).ok);
+    const fs::path file = s.presets() / "Newer.sqnpatch";
+    std::string newer = read(file);
+    newer.insert(newer.find('{') + 1, "\"sparkle\": 7,");
+    write(file, newer);
+    auto changed = d;
+    changed.slots.back().formula = "gate * 0.25";
+    const std::string key = "user:Newer.sqnpatch";
+
+    s.trash.fails = true;
+    const auto before = s.contents();
+    const auto refused = s.folder().save(changed, key, presetHash(newer), false);
+    CHECK(!refused.ok && refused.error && refused.error->id == ErrorId::RTrashFailed);
+    CHECK(read(file) == newer && s.contents() == before);  // nothing overwritten, no temporary file left
+
+    s.trash.fails = false;
+    const auto saved = s.folder().save(changed, key, presetHash(newer), false);
+    CHECK(saved.ok && saved.fileHash == presetHash(read(file)));
+    CHECK(s.trash.count == 1 && s.contents().count(newer) == 1);
+
+    // A file without unknown fields is replaced as before, nothing goes to the trash.
+    changed.slots.back().formula = "gate * 0.5";
+    CHECK(s.folder().save(changed, key, saved.fileHash, false).ok && s.trash.count == 1);
+}
+
 void folderTests() {
     Sandbox s;
     CHECK(s.scan()->entries.size() == 4 && !s.scan()->folderProblem && !fs::exists(s.presets()));  // reading creates nothing
@@ -765,6 +795,7 @@ int main() {
     SQN_COVERS ("P3-1.9");
     folderTests();
     suggestionTests();
+    unknownFieldsSaveTests();
 #if !defined(_WIN32)
     favouriteProcessTests();
 #endif

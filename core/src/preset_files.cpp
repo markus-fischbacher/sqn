@@ -350,7 +350,19 @@ PresetWrite PresetFolder::save(const Document& d, const std::string& key, uint64
     r.fileHash = presetHash(bytes);
     r.document = d;
     r.document.source = nullptr;
-    Replace outcome = present(file) ? replaceIfUnchanged(*temp, file, fileHash) : Replace::Changed;
+    // Fields this version does not know would not be in the new file: then the old one is kept in the trash, as in rename().
+    const auto old = readFileLimited(file);
+    const bool keepOld = old && presetHash(*old) == fileHash && !parsePatch(*old).warnings.empty();
+    Replace outcome = Replace::Changed;
+    if (keepOld) {
+        if (!trash_.moveToTrash(file)) {
+            discard(*temp);
+            return failed(ErrorId::RTrashFailed, {nameOf(file)});
+        }
+        outcome = moveNoReplace(*temp, file) ? Replace::Done : Replace::Failed;
+    } else if (present(file)) {
+        outcome = replaceIfUnchanged(*temp, file, fileHash);
+    }
     if (outcome == Replace::Changed) {
         if (!confirmed) {
             discard(*temp);

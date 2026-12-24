@@ -166,6 +166,7 @@ Oberster Grundsatz: **SQN verliert nie eine Datei von Dir.**
 | Löschen | Nur eigene, mit Rückfrage, `File::moveToTrash` (auf dem Mac `trashItemAtURL`, `juce_Files_mac.mm:294-306`). Schlägt das fehl, wird **nicht** gelöscht |
 | Export, Import | „Als Datei exportieren“ und „Patch-Datei laden“ bleiben wie heute, mit freier Ortswahl |
 
+- **Unbekannte Felder (Maxx, 24.12.2026):** Hat die Datei Felder, die diese Version nicht kennt (`SQN-F015`), legt „Speichern“ sie erst in den Papierkorb, wie „Umbenennen“. Geht das nicht, wird nichts überschrieben (`SQN-R005`). Ohne unbekannte Felder wird wie bisher ersetzt. **Warum:** Die neue Datei enthält diese Felder nicht.
 - **Atomar schreiben:** in eine versteckte Zwischendatei im Zielordner, Länge prüfen, dann ersetzen. So macht es `savePatchFile` schon (`PluginEditor.cpp:1427-1443`). Bei voller Platte bleibt die alte Datei ganz.
 - Gespeichert wird `serializePatch(document())`, nicht `Session::save()`. **Warum:** Nach einem abgelehnten Zustand liefert `save()` absichtlich die alten, nicht geladenen Bytes (`session.h`, `save()`). Die gehören ins DAW-Projekt, nicht in ein neues Preset.
 - **Name:** 1 bis 64 Zeichen (Patch-Format). Verboten sind `/ \ :`, Steuerzeichen und `_` oder `.` am Anfang. Dateiname ist Name plus `.sqnpatch`. Ist er für das Dateisystem zu lang, lehnt der Dialog ihn ab.

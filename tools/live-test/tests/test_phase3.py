@@ -271,7 +271,8 @@ class Phase3Tests(unittest.TestCase):
                         if i:
                             i.sound.update(name="Bass", m1=0.3, k1="K1")
         rowcover.start("sqn_live_tests", d)
-        p3.Reopen(x, d, restart=restart, save=lambda als, text: save_ok, locked=lambda: locked, template=template, wait=0).run()
+        p3.Reopen(x, d, restart=restart, save=lambda als, text: save_ok, locked=lambda: locked, template=template, wait=0,
+                  save_as=lambda als: True).run()
         rowcover.current().end()
         return results(rep), opened, world
 
@@ -280,7 +281,7 @@ class Phase3Tests(unittest.TestCase):
             got, opened, _ = self.reopen(d)
             self.assertEqual(got, {"P3-2.4": "ok"})
             self.assertEqual(len(opened), 2)
-            self.assertEqual(opened[0], opened[1])
+            self.assertEqual(opened[0], opened[1].replace(".als", "_template.als"))  # the copy first, then the file saved from it
             self.assertTrue(opened[0].startswith(os.path.join(d, "h2 Project")))
 
     def test_reopen_fails_when_the_sound_is_lost(self):

@@ -41,6 +41,7 @@ class Phase3Checks(live_checks.FxChecks):
         self.formats = list(formats)
         self.instance = None
         self.markers = 0
+        self.fixed = 0
 
     # ---- a plug-in instance of our own
     def m(self, cmd, **args):
@@ -70,6 +71,7 @@ class Phase3Checks(live_checks.FxChecks):
         c.call("browser.load", {"track": self.midi, "path": path}, timeout=60)
         r.addr = dict(ADDR)
         self.names = [p["name"] for p in self.params()]
+        self.fixed = len(self.names)  # the configured parameters; see values()
         if "Master" not in self.names:
             raise Skip("Das Plugin im Rack '%s' zeigt keinen Master (Rack neu bauen)" % name)
         self.mb.open()
@@ -96,7 +98,9 @@ class Phase3Checks(live_checks.FxChecks):
         return self.c.call("device.params", self.r.dp(track or self.midi))["parameters"]
 
     def values(self):
-        return dict((p["name"], p["value"]) for p in self.params())
+        """Names and values of the parameters configured in the rack. Behind them Live lists, for a while, whatever the plug-in
+        itself last moved (a preset, a throw, an undo): that list differs between two equal sounds."""
+        return dict((p["name"], p["value"]) for p in self.params()[:self.fixed])
 
     def choose_program(self, program):
         """Chooses a factory program the way the host does; returns how. Order: the parameter "Program" (Live stores its value,
@@ -246,6 +250,11 @@ class Phase3Checks(live_checks.FxChecks):
         self.result("P3-2.5", "Automation von „Program“ wechselt das Preset beim Abspielen", ok,
                     "Reihenfolge %s; Knack-Verhältnis %.1f" % (" → ".join(order), s["click_ratio"]))
 
+    def clicks_after_attack(self, stats):
+        """The take's figures with the click ratio from 1 s on. The first note's own attack (a bass is meant to be hard) would
+        otherwise set the figure, and the sound change that is looked at comes later."""
+        return dict(stats, click_ratio=wa.click_ratio(self.mono()[self.rate:]))
+
     def held_take(self, actions, tag):
         """Records 16 beats of one held note and runs `actions` {poll index: fn} while it sounds. -> (stats, load, sounding)."""
         load = []
@@ -286,8 +295,9 @@ class Phase3Checks(live_checks.FxChecks):
         self.fresh("VST3", "K1")
         self.sound("hold_a")
         SQN_COVERS("P3-2.6")
-        s, load, heard = self.held_take({4: lambda: self.sound("hold_b"), 10: lambda: self.sound("hold_a"),
-                                         16: lambda: self.sound("hold_b")}, "switch")
+        # polls are 0.3 s plus the mailbox's time each: the last switch has to be done well before the "late" window at 6 s
+        s, load, heard = self.held_take({4: lambda: self.sound("hold_b"), 8: lambda: self.sound("hold_a"),
+                                         12: lambda: self.sound("hold_b")}, "switch")
         mono = self.mono()
         quarter = len(mono) // 8
         early = wa.frequency(mono[quarter // 2:quarter + quarter // 2], self.rate)
@@ -324,10 +334,12 @@ class Phase3Checks(live_checks.FxChecks):
             self.wait_roll()
             done.append(self.state()["patch_sha"])
         s, load, heard = self.held_take({4: throw}, "throw")
+        s = self.clicks_after_attack(s)
         if not done:
             raise Skip("Der Wurf kam während der Aufnahme nicht an")
         # the thrown sound by itself, played fresh: its own attack and its own click figure are the yardstick
         fresh, _, ref = self.held_take({}, "throw_fresh")
+        fresh = self.clicks_after_attack(fresh)
         attack = max(0.0, ref[0] - 0.25) if ref else 0.0
         limit = max(wa.CLICK_RATIO_LIMIT, 1.5 * fresh["click_ratio"])
         SQN_COVERS("P3-2.8")
@@ -344,7 +356,7 @@ class Phase3Checks(live_checks.FxChecks):
 
         def snapshot():
             time.sleep(1.0)
-            return self.state()["patch_sha"], dict((p["name"], round(p["value"], 3)) for p in self.params())
+            return self.state()["patch_sha"], dict((n, round(v, 3)) for n, v in self.values().items())
         start = snapshot()
         SQN_COVERS("P3-2.9")
         self.m("throw", mode="new", type="bass", seed="7K3M9QXD")
@@ -390,6 +402,27 @@ def keystroke(script):
                     'tell application "System Events" to tell process "Live" to ' + script], check=True, timeout=30, capture_output=True)
 
 
+def save_set_as(als, timeout=20.0):
+    """Cmd+Shift+S into the new file `als` (absolute path): the save panel, "go to folder", the name. True once the file is there.
+    Needed once: Cmd+S on a copy of Live's default Set only asks to save it as a new file."""
+    script = ('on run argv\ntell application "Live" to activate\ndelay 0.8\n'
+              'tell application "System Events" to tell process "Live"\n'
+              'keystroke "s" using {command down, shift down}\ndelay 1.5\n'
+              'keystroke "g" using {command down, shift down}\ndelay 0.8\n'
+              'keystroke (item 1 of argv)\ndelay 0.3\nkeystroke return\ndelay 1.0\n'
+              'keystroke "a" using {command down}\nkeystroke (item 2 of argv)\ndelay 0.3\nkeystroke return\n'
+              'end tell\nend run\n')
+    subprocess.run(["osascript", "-e", script, os.path.dirname(als), os.path.splitext(os.path.basename(als))[0]],
+                   check=True, timeout=60, capture_output=True)
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if os.path.isfile(als):
+            return True
+        time.sleep(0.5)
+    keystroke("key code 53")
+    return False
+
+
 def save_set(als, must_contain, timeout=20.0):
     """Cmd+S on a Set that already has a file: no dialog. True once the file on disk holds `must_contain` (an .als is gzip XML)."""
     keystroke('keystroke "s" using {command down}')
@@ -407,11 +440,14 @@ def save_set(als, must_contain, timeout=20.0):
 
 
 class Reopen(object):
-    """H2 as written: choose a program, change the sound, save the Set, quit Live, open the Set again. Without a dialog: the Set
-    is a copy of Live's own default Set, opened from build/live-test, so saving it is a plain Cmd+S."""
+    """H2 as written: choose a program, change the sound, save the Set, quit Live, open the Set again. A copy of Live's own
+    default Set is opened from a project folder under build/live-test and saved once as a new file of this Live version;
+    from then on Cmd+S saves without a dialog."""
 
-    def __init__(self, checks, out_dir, restart=restart_live, save=save_set, locked=screen_locked, template=None, wait=3.0):
+    def __init__(self, checks, out_dir, restart=restart_live, save=save_set, locked=screen_locked, template=None, wait=3.0,
+                 save_as=save_set_as):
         self.x, self.out, self.restart, self.save, self.locked, self.wait = checks, out_dir, restart, save, locked, wait
+        self.save_as = save_as
         self.template = template or DEFAULT_SET % os.environ.get("SQN_LIVE_APP", "Ableton Live 12 Suite")
 
     def run(self):
@@ -426,20 +462,26 @@ class Reopen(object):
         if not os.path.isfile(self.template):
             raise Skip("Lives Standard-Set fehlt: %s" % self.template)
         folder = os.path.join(self.out, "h2 Project")
-        os.makedirs(folder, exist_ok=True)
+        os.makedirs(os.path.join(folder, "Ableton Project Info"), exist_ok=True)  # else Live asks for a project folder
+        copy = os.path.join(folder, "sqn_h2_%s_template.als" % x.r.run_id)
         als = os.path.join(folder, "sqn_h2_%s.als" % x.r.run_id)
-        shutil.copyfile(self.template, als)
+        shutil.copyfile(self.template, copy)
         x.r.cleanup()
         x.r.created = []
-        self.restart(als)
+        self.restart(copy)
         x.c.connect(wait=180)
+        try:
+            if not self.save_as(als):
+                raise Skip("Live hat das Set nicht unter neuem Namen gespeichert (Bedienungshilfen für das Terminal?)")
+        except subprocess.SubprocessError as exc:  # osascript refused (no Accessibility right)
+            raise Skip("„Speichern unter“ ließ sich nicht senden: %s" % exc)
         kept = {}
         for fmt in x.formats:
             x.fresh(fmt, "SAVE", clean=False)
             marker = x.marker
             x.choose_program(BASS)
             sha = x.change_sound()
-            kept[fmt] = (x.midi, marker, sha, x.values())
+            kept[fmt] = (x.midi, marker, sha, x.values(), x.fixed)
         try:
             saved = self.save(als, kept[x.formats[-1]][0])
         except subprocess.SubprocessError as exc:  # osascript refused (no Accessibility right)
@@ -452,15 +494,20 @@ class Reopen(object):
         ok, notes = [], []
         tracks = [t["name"] for t in x.c.call("tracks.list", timeout=30)["tracks"]]
         SQN_COVERS("P3-2.4")
-        for fmt, (track, marker, sha, values) in kept.items():
+        for fmt, (track, marker, sha, values, fixed) in kept.items():
             ok.append(check(track in tracks, "%s: die Spur ist wieder da" % fmt))
             if track not in tracks:
                 continue
-            x.midi, x.r.addr, x.instance = track, dict(ADDR), None
+            x.midi, x.r.addr, x.instance, x.fixed = track, dict(ADDR), None, fixed  # the racks differ per format
             x.instance = x.identify(marker, timeout=30.0)
             ok.append(check(x.state()["patch_sha"] == sha, "%s: nach dem Öffnen der geänderte Klang" % fmt))
             now = x.values()
-            ok.append(check(sorted(now) == sorted(values) and all(abs(now[n] - values[n]) < 1e-4 for n in values),
+            # "Program" may read "Current sound" again: that is what a loaded project is (SPEC-presetverwaltung section 10),
+            # and unlike after a track copy Live 12 did not send its stored value again when opening a Set.
+            program = now.get("Program")
+            ok.append(check(program is None or min(abs(program), abs(program - values["Program"])) < 1e-4,
+                            "%s: „Program“ steht auf „Current sound“ oder dem gespeicherten Programm" % fmt))
+            ok.append(check(sorted(now) == sorted(values) and all(abs(now[n] - values[n]) < 1e-4 for n in values if n != "Program"),
                             "%s: Reglerwerte und Namen wie gespeichert" % fmt))
             time.sleep(self.wait)
             ok.append(check(x.state()["patch_sha"] == sha, "%s: auch Sekunden später kein Programm darüber" % fmt))

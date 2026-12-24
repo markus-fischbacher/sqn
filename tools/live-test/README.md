@@ -70,7 +70,7 @@ Live gives a Remote Script only the parameters of a VST3/AU that were *configure
 
 ## Phase 3 (`live_phase3.py`)
 
-Rows `P3-2.x` of [`docs/TESTPROTOKOLL-phase3.md`](../../docs/TESTPROTOKOLL-phase3.md), for VST3 and (H1, H2) AU: Live's preset list; "Program" in the parameter list and automated; a chosen program never overwrites a changed sound (track duplicate, device delete and undo, and with `--h2-reopen` a saved Set); whole patch changes and a dice throw under a held note (gap, click, NaN, block load); dice undo/redo as Live sees it; "listen" in the library. They run after the other checks by default.
+Rows `P3-2.x` of [`docs/TESTPROTOKOLL-phase3.md`](../../docs/TESTPROTOKOLL-phase3.md), for VST3 and (H1, H2) AU: Live's preset list; "Program" in the parameter list and automated; a chosen program never overwrites a changed sound (Live repeats its stored "Program" value after restoring a state; track duplicate, device delete and undo, and with `--h2-reopen` a saved Set); whole patch changes and a dice throw under a held note (gap, click, NaN, block load); dice undo/redo as Live sees it; "listen" in the library. They run after the other checks by default.
 
 ```sh
 SQN_LIVETEST_DIR="$PWD/build/live-test/user" tools/live-test/cycle.sh --reopen   # everything, the full run
@@ -79,7 +79,7 @@ python3 tools/live-test/run.py --phase3-only    # against a Live that already ru
 ```
 
 - **Racks:** `make_racks.py` also writes "SQN Test P3 VST3" (the FX rack plus JUCE's program parameter, VST3 ID `'prst'`). The AU uses "SQN Test AU".
-- **`--h2-reopen`** restarts Live twice (`restart_live.sh <set>`). The Set is a copy of Live's own default Set under `build/live-test/h2 Project/`, so saving it is a plain Cmd+S (osascript) without a dialog. It needs an unlocked screen and the Accessibility right; otherwise the row is not run.
+- **`--h2-reopen`** restarts Live twice (`restart_live.sh <set>`). A copy of Live's own default Set under `build/live-test/h2 Project/` (a project folder) is saved once as a new file (Cmd+Shift+S, osascript; Cmd+S on the copy itself only asks for that), after which Cmd+S saves without a dialog. It needs an unlocked screen and the Accessibility right; otherwise the row is not run.
 - **Instances:** several plug-ins poll the same mailbox folder. A command says which one it means (`to`, `not`, `where` = the value of a host parameter); the check marks its instance with a Master value of its own.
 - **Extra ops** of `SQN_Test`: `device.preset`, `device.delete_and_undo`. After updating this folder restart Live; if the symlink points to another checkout, run that checkout's `install.sh` first.
 

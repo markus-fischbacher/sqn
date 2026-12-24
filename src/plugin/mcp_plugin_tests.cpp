@@ -4,9 +4,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <thread>
 
 #include "PluginProcessor.h"
 #include "UserSettings.h"
+#include "sqn/patch_file.h"
+#include "sqn/patches.h"
 
 namespace
 {
@@ -16,7 +19,8 @@ int failures = 0;
 void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
 // A request from a second thread while this one runs the message loop (the plug-in's timer serves it).
-juce::String post (int port, const juce::String& method, const juce::String& name, const juce::String& params)
+juce::String post (int port, const juce::String& method, const juce::String& name, const juce::String& params,
+                   void (*serve) () = [] { pump (5); })
 {
     juce::String body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\",\"params\":{" + params
                         + "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}";
@@ -49,7 +53,7 @@ juce::String post (int port, const juce::String& method, const juce::String& nam
         done.signal();
     });
     while (! done.wait (0))
-        pump (5);
+        serve();
     return answer;
 }
 }
@@ -91,6 +95,20 @@ int main()
         CHECK (post (port, "tools/call", "get_status", call).contains ("\"published\":true"));
         b.reset();
         CHECK (post (port, "tools/call", "get_status", call).contains ("SQN-M005"));
+
+        // A state from another thread waits for the message thread. Whatever the AI asks is answered after it is applied,
+        // also when the request is served before the processor hears of the load (here: only the server's jobs run).
+        {
+            auto doc = sqn::initDocument();
+            doc.name = "Waiting sound";
+            const auto state = sqn::serializePatch (doc);
+            std::thread loader ([&] { a->setStateInformation (state.data(), (int) state.size()); });
+            juce::Thread::sleep (200);
+            const auto answer = post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",",
+                                      [] { ui::McpLink::service().tick(); juce::Thread::sleep (2); });
+            CHECK (answer.contains ("Waiting sound"));
+            loader.join();
+        }
 
         ui::UserSettings::set (ui::McpLink::kEnabledKey, "0");
         pump (1500);

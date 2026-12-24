@@ -59,6 +59,15 @@ void Hub::service() {
         // Without the lock: the job may add or remove instances (a command can lead the host to do that).
         Job::State end = Job::State::Done;
         try {
+            for (const std::string& id : ids()) {
+                if (!job->id.empty() && id != job->id) continue;
+                InstanceHost* host = nullptr;
+                {
+                    const std::lock_guard<std::mutex> l(m_);
+                    host = find(id);
+                }
+                if (host != nullptr) host->applyPending();
+            }
             job->run();
         } catch (...) {
             end = Job::State::Failed;

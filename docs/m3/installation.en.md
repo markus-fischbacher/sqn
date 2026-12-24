@@ -2,7 +2,7 @@
 
 [Deutsche Fassung](installation.md) (authoritative)
 
-As of 24 December 2026. **Draft for the beta (M3).** There is no downloadable Mac package of the synth yet. This note assumes a ZIP with `Sine Qua Non.vst3`, `Sine Qua Non.component` and `Sine Qua Non.app`. Check it once against the real package before sending it out.
+As of 24 December 2026. **Draft for the beta (M3).** No Mac package is published for download yet. `tools/package-mac.sh` builds it (version 0.2.0): a ZIP `SQN-<version>-<commit>-mac-arm64.zip` with `Sine Qua Non.vst3`, `Sine Qua Non.component`, `Sine Qua Non.app`, a short form of these steps (`README.txt`), the licences and `SOURCE.txt` (the source code of exactly this build). Walk through this note once with the real package before sending it out.
 
 ## You need
 

@@ -11,7 +11,7 @@ Weiche Sättigung: drückt große Werte sanft auf ±1.
 
 ## Wozu
 
-Der Standard für Verzerrung. Je stärker du x vorher verstärkst, desto mehr wird die Welle zum Rechteck. In Shaper-Slots rechnet SQN zusätzlich gegen Aliasing (ADAA), wenn du den Schalter eingeschaltet hast.
+Der Standard für Verzerrung. Je stärker Du x vorher verstärkst, desto mehr wird die Welle zum Rechteck. In Shaper-Slots rechnet SQN zusätzlich gegen Aliasing (ADAA), wenn Du den Schalter eingeschaltet hast.
 
 ## Beispiel (in einem Shaper-Slot)
 

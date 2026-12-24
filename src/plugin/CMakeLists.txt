@@ -151,6 +151,19 @@ target_link_libraries(sqn_preset_plugin_tests PRIVATE juce::juce_audio_utils sqn
 add_test(NAME sqn_preset_plugin_tests COMMAND sqn_preset_plugin_tests ${PROJECT_SOURCE_DIR})
 set_tests_properties(sqn_preset_plugin_tests PROPERTIES ENVIRONMENT "SQN_LANG=de;SQN_USER_DIR=${CMAKE_BINARY_DIR}/preset-tests-user")
 
+# A state or a program loaded from a thread of the host (PluginProcessor.cpp, "loads from other threads"). No window.
+juce_add_console_app(sqn_state_thread_tests PRODUCT_NAME "sqn_state_thread_tests")
+target_sources(sqn_state_thread_tests PRIVATE state_thread_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
+target_include_directories(sqn_state_thread_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(sqn_state_thread_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(sqn_state_thread_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+# One ctest per part, they run side by side (one user folder each).
+foreach(part deadlock order lifetime stress)
+    add_test(NAME sqn_state_thread_tests_${part} COMMAND sqn_state_thread_tests ${part})
+    set_tests_properties(sqn_state_thread_tests_${part} PROPERTIES TIMEOUT 600
+        ENVIRONMENT "SQN_LANG=de;SQN_USER_DIR=${CMAKE_BINARY_DIR}/state-thread-tests-user-${part}")
+endforeach()
+
 # Picture gallery with reference images (tools/gallery/gallery.cpp, part of this executable: `sqn_ui_tests <root> <out> --gallery`):
 # every view rendered headless and compared with tests/golden/macos-arm64/<lang>/; the offline page <build>/gallery/index.html shows what is new
 # or changed. Only the reference platform runs it (macOS); it is a view for the person, so it passes unless the render is not reproducible.

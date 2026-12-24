@@ -25,6 +25,9 @@ class InstanceHost {
 public:
     virtual ~InstanceHost() = default;
     virtual Session& session() = 0;
+    // Brings the session up to date before anything of it is read or changed for a client: a load the host asked for from
+    // another thread may still wait. Never in the middle of one request: what arrives then replaces its result.
+    virtual void applyPending() {}
     virtual std::string displayName() = 0;  // the track name from the host, else the patch name (spec O19)
     virtual bool renderingOffline() { return false; }  // then writing is refused (SQN-M009)
     virtual CommandResult execute(const Command& c) { return session().execute(c); }  // so the DAW sees the gesture

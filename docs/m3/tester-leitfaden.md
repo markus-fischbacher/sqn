@@ -12,6 +12,8 @@ SQN sendet nichts ins Netz: keine Telemetrie, keine Update-Prüfung. Der Quellco
 
 ## Was Du tun sollst
 
+Die Hilfe steckt im Plugin: Zahnrad → „Erste Schritte“.
+
 1. Spiel damit, am besten in einem eigenen Track.
 2. Probier: Preset wählen, Macros drehen, „Neu würfeln“ und „Mutieren“, speichern, in der DAW automatisieren, Projekt schließen und wieder öffnen.
 3. Melde, was kaputt, unklar oder langweilig ist. „Das habe ich nicht verstanden“ ist eine gute Meldung.
@@ -22,7 +24,7 @@ Kurzer Fragebogen am Ende: Welcher Mac, welches macOS, welche DAW? Was hat Dir g
 
 Als [GitHub-Issue](https://github.com/markus-fischbacher/sqn/issues/new/choose) (braucht ein GitHub-Konto). **Issues sind öffentlich.** Ein nicht-öffentlicher Weg für Tester: **noch offen**. Sicherheitsprobleme nie als Issue, sondern über „Security“ → „Report a vulnerability“.
 
-Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und macOS, DAW und Format (VST3, AU, App), die SQN-Version (Name des Downloads; in der App: Einstellungsmenü → „Über Sine Qua Non“).
+Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und macOS, DAW und Format (VST3, AU, App), die SQN-Version mit Commit (Zahnrad → „Über Sine Qua Non“, in Plugin und App).
 
 **Schick nichts Privates.** Vor dem Anhängen prüfen:
 
@@ -43,6 +45,6 @@ Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und m
 - In der Preset-Auswahl der DAW stehen nur die Werks-Presets.
 - Rückgängig-Verlauf, A/B und Würfel-Verlauf gehen beim Schließen verloren. Was Du behalten willst, speichere als Preset.
 - Ableton Live zeigt nicht alle Regler zur Automation an, siehe Installation.
-- Es gibt noch keine „Kein Ton?“-Hilfe. Wenn nichts klingt: Lautstärke, MIDI-Eingang und Spur prüfen, Preset „Init“ laden.
+- Wenn nichts klingt: Klick oben auf die Pegelanzeige oder Zahnrad → „Kein Ton?“. SQN nennt den Grund, so weit es ihn messen kann.
 - KI-Anbindung (MCP): noch nicht gebaut.
 - Die Preset-Bank ist noch klein. Sie steht wie der Code unter der AGPL-3.0.

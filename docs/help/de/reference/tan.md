@@ -11,7 +11,7 @@ Tangens, x in Radiant: Sinus geteilt durch Kosinus.
 
 ## Wozu
 
-Wird nahe π/2 sehr groß, bleibt aber endlich (Divisionsregel). Für Klänge brauchst du es selten, eher zum Verbiegen einer Kurve.
+Wird nahe π/2 sehr groß, bleibt aber endlich (Divisionsregel). Für Klänge brauchst Du es selten, eher zum Verbiegen einer Kurve.
 
 ## Beispiel (in einem Osc-Slot)
 

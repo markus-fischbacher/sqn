@@ -142,6 +142,7 @@ public:
     void refresh();  // from the document and the compile status
     void retext();   // the language changed
     void flush();    // commit a formula edit that is still waiting for its pause
+    bool commitPending() const { return pending; }  // tests
     FormulaEditor& formulaField() { return formula; }
     juce::String errorText() const { return errorLabel.getText(); }
     juce::String updateText() const { return updateLabel.isVisible() ? updateLabel.getText() : juce::String(); }  // tests

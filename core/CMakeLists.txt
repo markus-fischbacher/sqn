@@ -549,6 +549,8 @@ foreach(_file IN LISTS _sqn_bank)
     get_filename_component(_id ${_file} NAME_WE)
     add_test(NAME sqn_bank_${_id} COMMAND sqn_bank_tests --only ${_id})
 endforeach()
+# Under `ctest -j` the long ones start first.
+set_tests_properties(sqn_dice_net_tests sqn_fuzz_run sqn_science_pack_tests PROPERTIES COST 40)
 add_custom_target(hoermappe_bank COMMAND sqn_bank_tests --listen ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-bank
     DEPENDS sqn_bank_tests COMMENT "Rendering the preset bank candidates into build/hoermappe-bank")
 

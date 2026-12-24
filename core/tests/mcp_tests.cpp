@@ -796,6 +796,29 @@ void testLogKeepsChanges(const fs::path& dir) {
     service.detach(id);
 }
 
+// N7: a connection that has sent part of its request outlives the silent ones when room is needed.
+void testSilentGoFirst(const fs::path& dir) {
+    ServerOptions o = options(dir);
+    Service service(o);
+    Host a;
+    const std::string id = attach(service, a);
+    const int port = service.status().port;
+    const std::string text = Request{}.text(port, readToken(dir));
+    const Socket real = connectTo(port);
+    sendText(real, text.substr(0, 10));
+    std::this_thread::sleep_for(milliseconds(100));
+    std::vector<Socket> silent;
+    for (int i = 0; i < o.maxPending + 4; ++i) silent.push_back(connectTo(port));
+    std::this_thread::sleep_for(milliseconds(150));
+    sendText(real, text.substr(10));
+    auto answer = std::async(std::launch::async, [real] { return readAll(real); });
+    while (answer.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+    CHECK(statusOf(answer.get()) == 200);
+    closeSocket(real);
+    for (Socket s : silent) closeSocket(s);
+    service.detach(id);
+}
+
 // L1: a job that closes the last instance (a command can make a host do that) must not dead-lock.
 void testCloseFromJob(const fs::path& dir) {
     ServerOptions o = options(dir);
@@ -938,6 +961,7 @@ int main(int argc, char** argv) {
         testSources();
         testStrangers(dir / "strangers");
         testLogKeepsChanges(dir / "keeps");
+        testSilentGoFirst(dir / "silent-first");
         testLogFlood(dir / "flood");
         testForeignDestroy(dir / "foreign");
 #if !defined(_WIN32)

@@ -440,13 +440,19 @@ private:
                 continue;
             }
             if (pending_.size() >= static_cast<size_t>(options_.maxPending)) {  // the oldest stranger makes room
-                LogEntry e;
-                e.unixMs = unixMs();
-                e.status = 429;
-                e.error = errorInfo(ErrorId::McpTooMany).code;
-                if (!pending_.front().closing) log_(e);
-                closeSocket(pending_.front().socket);
-                pending_.erase(pending_.begin());
+                // Who makes room: one that is refused already, else one that has sent nothing, else the oldest.
+                auto out = std::find_if(pending_.begin(), pending_.end(), [](const Pending& p) { return p.closing; });
+                if (out == pending_.end()) out = std::find_if(pending_.begin(), pending_.end(), [](const Pending& p) { return p.in.empty(); });
+                if (out == pending_.end()) out = pending_.begin();
+                if (!out->closing) {
+                    LogEntry e;
+                    e.unixMs = unixMs();
+                    e.status = 429;
+                    e.error = errorInfo(ErrorId::McpTooMany).code;
+                    log_(e);
+                }
+                closeSocket(out->socket);
+                pending_.erase(out);
             }
             Pending p;
             p.socket = c;

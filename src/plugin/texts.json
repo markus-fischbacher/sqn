@@ -112,8 +112,8 @@
   "en": "Show keyboard"
  },
  "app.midi_lamp_tooltip": {
-  "de": "Leuchtet, wenn ein MIDI-Gerät etwas sendet.",
-  "en": "Lights up when a MIDI device sends something."
+  "de": "Leuchtet, wenn ein MIDI-Gerät etwas sendet. Klick: Kein Ton?",
+  "en": "Lights up when a MIDI device sends something. Click: no sound?"
  },
  "app.no_audio": {
   "de": "Kein Audioausgang gewählt",
@@ -732,8 +732,8 @@
   "en": "Clipped (0 dBFS). Click to clear."
  },
  "header.meter_tooltip": {
-  "de": "Ausgangspegel mit Spitzenhalt",
-  "en": "Output level with peak hold"
+  "de": "Ausgangspegel mit Spitzenhalt. Klick: Kein Ton?",
+  "en": "Output level with peak hold. Click: no sound?"
  },
  "header.preset_tooltip": {
   "de": "{name}: Preset-Liste öffnen",
@@ -2194,5 +2194,61 @@
  "dice.locked_along_slot": {
   "de": "Mitgesperrt durch Slot {n}. Klick: selbst sperren.",
   "en": "Locked along by slot {n}. Click to lock it yourself."
+ },
+ "nosound.menu": {
+  "de": "Kein Ton?",
+  "en": "No sound?"
+ },
+ "nosound.no_device": {
+  "de": "Kein Ton: Es ist kein Audioausgang gewählt.",
+  "en": "No sound: no audio output is selected."
+ },
+ "nosound.no_notes": {
+  "de": "Bisher kam keine Note an. Prüfe Keyboard und MIDI.",
+  "en": "No note has arrived yet. Check your keyboard and MIDI."
+ },
+ "nosound.sounding": {
+  "de": "Der Ton ist da. Hörst Du nichts, prüfe Lautsprecher und Mixer.",
+  "en": "There is sound. If you hear none, check speakers and mixer."
+ },
+ "nosound.play_again": {
+  "de": "Spiel eine Note und frag dann noch einmal.",
+  "en": "Play a note, then ask again."
+ },
+ "nosound.master": {
+  "de": "Kein Ton: Der Master ist zugedreht.",
+  "en": "No sound: the Master is turned down."
+ },
+ "nosound.osc_off": {
+  "de": "Kein Ton: Der Oszillator in Slot {slot} ist ausgeschaltet.",
+  "en": "No sound: the oscillator in slot {slot} is switched off."
+ },
+ "nosound.osc_silent": {
+  "de": "Kein Ton: Der Oszillator in Slot {slot} liefert nur Stille.",
+  "en": "No sound: the oscillator in slot {slot} gives only silence."
+ },
+ "nosound.shaper": {
+  "de": "Kein Ton: Der Shaper in Slot {slot} liefert nur Stille.",
+  "en": "No sound: the shaper in slot {slot} gives only silence."
+ },
+ "nosound.filter": {
+  "de": "Kein Ton: Der Filter in Slot {slot} lässt nichts durch.",
+  "en": "No sound: the filter in slot {slot} lets nothing through."
+ },
+ "nosound.gate": {
+  "de": "Kein Ton: Das Gate in Slot {slot} bleibt zu.",
+  "en": "No sound: the gate in slot {slot} stays closed."
+ },
+ "nosound.amp": {
+  "de": "Kein Ton: Die Lautstärke-Formel in Slot {slot} liefert null.",
+  "en": "No sound: the volume formula in slot {slot} gives zero."
+ },
+ "nosound.bad_number": {
+  "de": "Kein Ton: Die Zahlen in Slot {slot} werden zu groß.",
+  "en": "No sound: the numbers in slot {slot} get too large."
+ },
+ "nosound.unknown": {
+  "de": "Noten kommen an, aber es bleibt still. Sieh in die Hilfe.",
+  "en": "Notes arrive, but it stays silent. See the help."
  }
 }

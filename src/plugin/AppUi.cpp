@@ -53,6 +53,7 @@ AppBar::AppBar (SqnProcessor& p, std::function<void (const juce::String&)> rep, 
     timeLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (beatLabel);
     addAndMakeVisible (timeLabel);
+    lamp.setMouseCursor (juce::MouseCursor::PointingHandCursor);
     addAndMakeVisible (lamp);
 
     if (proc.app().deviceManager != nullptr)

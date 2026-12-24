@@ -19,12 +19,23 @@ constexpr int kQuietSamples = 32;  // a released voice ends after this many sile
 }
 namespace {
 
-// Replaces NaN and infinity by 0. The last safety net after every slot.
-void sanitize(float* x, int n) {
+// Replaces NaN and infinity by 0. The last safety net after every slot. True if it had to.
+bool sanitize(float* x, int n) {
+    bool bad = false;
     for (int i = 0; i < n; ++i) {
         const float v = x[i];
-        x[i] = (v - v == 0.0f) ? v : 0.0f;  // false for NaN and +-inf
+        const bool ok = v - v == 0.0f;  // false for NaN and +-inf
+        bad |= !ok;
+        x[i] = ok ? v : 0.0f;
     }
+    return bad;
+}
+
+// Anything above the audible level? Stops at the first one: for a playing patch this costs a few comparisons.
+bool audible(const float* x, int n) {
+    for (int i = 0; i < n; ++i)
+        if (x[i] > kAudibleLevel || x[i] < -kAudibleLevel) return true;
+    return false;
 }
 
 int controlPeriodFor(double sampleRate) {
@@ -903,6 +914,7 @@ void Synth::handleEvent(const MidiEvent& e) {
 }
 
 void Synth::handleNoteOn(int note, float velocity) {
+    callFlags_ |= heard::kNoteOn;
     if (!current_) return;
     note = std::clamp(note, 0, 127);
     velocity = velocity == velocity ? std::clamp(velocity, 0.0f, 1.0f) : 0.0f;
@@ -1280,6 +1292,19 @@ void Synth::process(float* left, float* right, int n, const HostInfo* host, cons
         }
     }
     publishLive();
+    publishHeard(n);
+}
+
+void Synth::markIfAudible(uint32_t flag, const float* x, int n) noexcept {
+    if (!(callFlags_ & flag) && audible(x, n)) callFlags_ |= flag;
+}
+
+void Synth::publishHeard(int n) noexcept {
+    heardFlags_.fetch_or(callFlags_, std::memory_order_relaxed);
+    heardOsc_.fetch_or(callOsc_, std::memory_order_relaxed);
+    heardBad_.fetch_or(callBad_, std::memory_order_relaxed);
+    heardSamples_.fetch_add(static_cast<uint64_t>(std::max(n, 0)), std::memory_order_relaxed);
+    callFlags_ = callOsc_ = callBad_ = 0;
 }
 
 // The values the curve display needs, for at most kLiveMaxVoices sounding voices, newest first. Reads the voices, changes nothing
@@ -1454,6 +1479,9 @@ void Synth::renderChunk(float* left, float* right, int n) {
         if (panicLeft_ == 0) fx_.clear();
     }
 
+    markIfAudible(heard::kMix, mixL_.data(), n);
+    markIfAudible(heard::kMix, mixR_.data(), n);
+
     // Output stage on the sum of all voices: master gain (smoothed per sample), DC filter (about 5 Hz, first order),
     // soft limiter. One DC filter on the bus instead of one per voice: the filter is linear, so the sum of the per-voice
     // results is the same, at 2 instead of up to 64 filters. The limiter has no look-ahead (no latency): below half the
@@ -1509,6 +1537,7 @@ void Synth::renderChunk(float* left, float* right, int n) {
         }
         dcX_[ch] = std::isfinite(x1) ? x1 : 0.0;
         dcY_[ch] = std::isfinite(y1) ? y1 : 0.0;
+        markIfAudible(heard::kOutput, outs[ch], n);
     }
 }
 
@@ -1613,7 +1642,7 @@ void Synth::runOversampled(Voice& v, int u, int n, float* out) {
         osCtx_.dt = 1.0 / (sampleRate_ * factor);
         execute(slot.program, osCtx_, c * factor, osOut_.data(), mode_, math_, &v.adaa[uz(u)], v.ops[uz(u)].data());
         for (int o = 0; o < overrideCount_; ++o) osCtx_.inputs[kInKnob0 + overrideKnob_[o]] = saved[o];
-        sanitize(osOut_.data(), c * factor);
+        if (sanitize(osOut_.data(), c * factor) && u < kNumSlots) callBad_ |= 1u << u;
         osDown(v.osDown[uz(u)], log2, osOut_.data(), c, out + off);
     }
     sanitize(out, n);
@@ -1648,7 +1677,7 @@ void Synth::evalTicks(Voice& v, int u, int numTicks, const int* tickPos) {
     float* vals = buf(tickVals_, u);
     execute(slot.program, ctrlCtx_, numTicks, vals, mode_, math_, nullptr, v.ops[uz(u)].data());
     for (int o = 0; o < overrideCount_; ++o) ctrlCtx_.inputs[kInKnob0 + overrideKnob_[o]] = saved[o];
-    if (u < kNumSlots || ((u - kNumSlots) & 1) == 0) sanitize(vals, numTicks);  // the control formula of a node (odd) keeps NaN and infinity
+    if ((u < kNumSlots || ((u - kNumSlots) & 1) == 0) && sanitize(vals, numTicks) && u < kNumSlots) callBad_ |= 1u << u;  // the control formula of a node (odd) keeps NaN and infinity
 }
 
 // The Note-Index slot (SPEC 1.0.7). Its value is rounded to a whole number (half away from zero, like round()) at every
@@ -1772,6 +1801,15 @@ void Synth::renderVoice(Voice& v, int n) {
     // Signal path: last Osc/Shaper slot -> filter -> gate -> amp -> fade.
     float* sig = buf(work_, 0);
     std::memcpy(sig, buf(slotOut_, p.signalSlot), sizeof(float) * static_cast<size_t>(n));
+    // "Kein Ton?": note how far the signal of this voice gets. Reads only; a voice that just fades out says nothing.
+    const bool listen = !v.fading;
+    if (listen) {
+        callFlags_ |= heard::kVoice;
+        for (int s = 0; s < numSlots && s < kNumSlots; ++s)
+            if (p.slots[uz(s)].role == Role::Osc && p.slotMode[uz(s)] == SlotMode::Normal && !((callOsc_ >> s) & 1u) && audible(buf(slotOut_, s), n))
+                callOsc_ |= 1u << s;
+        markIfAudible(heard::kSignal, sig, n);
+    }
 
     const bool filterOff = p.filterSlot >= 0 && bypassFull_[uz(p.filterSlot)];
     if (filterOff) {
@@ -1829,10 +1867,14 @@ void Synth::renderVoice(Voice& v, int n) {
         }
     }
 
+    if (listen) markIfAudible(heard::kFiltered, sig, n);
+
     if (p.gateSlot >= 0) {
         const float* gt = buf(slotOut_, p.gateSlot);
         for (int i = 0; i < n; ++i) sig[i] *= std::clamp(gt[i], 0.0f, 1.0f);
     }
+
+    if (listen) markIfAudible(heard::kGated, sig, n);
 
     // The voice ends at a sample position that depends only on the voice's own history, never on
     // where this chunk ends: `end` is the number of samples of this chunk that still count.
@@ -1849,6 +1891,12 @@ void Synth::renderVoice(Voice& v, int n) {
             if (!ends && !v.gate && v.quiet >= kQuietSamples && v.tOffSamples + static_cast<uint64_t>(i) + 1 > offMin) end = i + 1, ends = true;
         }
         v.liveLevel = n > 0 ? std::clamp(amp[n - 1], 0.0f, 1.0f) : v.liveLevel;
+        if (listen && !(callFlags_ & heard::kAmpOpen) && std::any_of(amp, amp + n, [](float a) { return a > kAudibleLevel; }))
+            callFlags_ |= heard::kAmpOpen;  // a negative Amp counts as 0 in the sound, and here too
+    }
+    if (listen) {
+        if (p.ampSlot < 0) callFlags_ |= heard::kAmpOpen;
+        markIfAudible(heard::kAfterAmp, sig, n);
     }
     if (!v.gate && v.tOffSamples + static_cast<uint64_t>(n) > offLimit) {
         end = std::min(end, static_cast<int>(offLimit > v.tOffSamples ? offLimit - v.tOffSamples + 1 : 1));

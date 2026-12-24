@@ -15,12 +15,29 @@ namespace
 {
 bool invisible (juce::juce_wchar c)
 {
-    return c < 0x20 || (c >= 0x7f && c <= 0x9f) || c == 0xad || c == 0x061c || c == 0x180e || (c >= 0x200b && c <= 0x200f)
+    // also what looks like a blank but is a letter or a symbol (Hangul filler, Braille blank), and variation selectors
+    return c < 0x20 || (c >= 0x7f && c <= 0x9f) || c == 0xad || c == 0x061c || c == 0x115f || c == 0x1160 || c == 0x17b4 || c == 0x17b5
+           || c == 0x180e || c == 0x2800 || c == 0x3164 || c == 0xffa0 || (c >= 0xfe00 && c <= 0xfe0f) || (c >= 0x200b && c <= 0x200f)
            || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) || c == 0xfeff || (c >= 0xfff9 && c <= 0xfffb)
            || (c >= 0xe0000 && c <= 0xe007f);
 }
 
-juce::String text (const std::string& s) { return visibleText (juce::String::fromUTF8 (s.c_str())); }
+// Runs of blanks, tabs and line breaks become one blank: padding cannot push anything out of sight.
+juce::String oneBlank (const juce::String& in)
+{
+    juce::String out;
+    bool blank = false;
+    for (auto p = in.getCharPointer(); ! p.isEmpty();)
+    {
+        const auto c = p.getAndAdvance();
+        const bool now = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0xa0 || (c >= 0x2000 && c <= 0x200a) || c == 0x202f || c == 0x205f || c == 0x3000;
+        if (! (now && blank))
+            out += now ? juce::String (" ") : juce::String::charToString (c);
+        blank = now;
+    }
+    return out;
+}
+juce::String text (const std::string& s) { return visibleText (oneBlank (juce::String::fromUTF8 (s.c_str()))); }
 juce::String quoted (const std::string& s) { return s.empty() ? tr (Text::mcp_none) : "\"" + text (s) + "\""; }
 
 // Up to four decimals, no trailing zeros, always a decimal point (CLAUDE.md: numbers look the same in both languages).
@@ -140,7 +157,7 @@ void params (Out& out, const juce::String& title, const sqn::ParamDoc& a, const 
         out.change (title + ", " + tr (Text::mcp_name), quoted (a.name), quoted (b.name));
     if (! juce::exactlyEqual (a.value, b.value))
         out.change (title, number (a.value), number (b.value));
-    if (! juce::exactlyEqual (a.def, b.def) && juce::exactlyEqual (a.value, b.value))
+    if (! juce::exactlyEqual (a.def, b.def))
         out.change (title + ", " + tr (Text::mcp_default), number (a.def), number (b.def));
     if (! juce::exactlyEqual (a.min, b.min) || ! juce::exactlyEqual (a.max, b.max))
         out.change (title + ", " + tr (Text::mcp_range), number (a.min) + " ... " + number (a.max), number (b.min) + " ... " + number (b.max));
@@ -161,6 +178,15 @@ void slots (Out& out, const sqn::Document& a, const sqn::Document& b)
     for (size_t i = 0; i < a.slots.size(); ++i)
         if (b.slotIndex (a.slots[i].id) < 0)
             out.lines.add (tr (Text::mcp_slot_removed, { { "what", slotTitle (a, i) }, { "formula", text (a.slots[i].formula) } }));
+    // The order of the slots that stay, whatever else is added or removed.
+    std::vector<sqn::SlotId> was0, now0;
+    for (const auto& s : a.slots)
+        if (b.slotIndex (s.id) >= 0)
+            was0.push_back (s.id);
+    for (const auto& s : b.slots)
+        if (a.slotIndex (s.id) >= 0)
+            now0.push_back (s.id);
+    const bool reordered = was0 != now0;
     for (size_t j = 0; j < b.slots.size(); ++j)
     {
         const auto& now = b.slots[j];
@@ -172,7 +198,7 @@ void slots (Out& out, const sqn::Document& a, const sqn::Document& b)
         }
         const auto& was = a.slots[static_cast<size_t> (i)];
         const auto title = slotTitle (b, j);
-        if (static_cast<size_t> (i) != j && a.slots.size() == b.slots.size())
+        if (static_cast<size_t> (i) != j && (reordered || a.slots.size() == b.slots.size()))
             out.change (title + ", " + tr (Text::mcp_position), juce::String (i + 1), juce::String (static_cast<int> (j) + 1));
         if (was.role != now.role)
             out.change (title + ", " + tr (Text::mcp_role), sqn::roleName (was.role), sqn::roleName (now.role));
@@ -240,18 +266,17 @@ void morphs (Out& out, const sqn::Document& a, const sqn::Document& b)
             out.lines.add (tr (Text::mcp_mix_changed, { { "what", title } }));
         if (was.control != now.control)
             out.formula (title, was.control, now.control);
-        if (! juce::exactlyEqual (was.pos.value, now.pos.value))
-            out.change (title + ", " + tr (Text::mcp_position), number (was.pos.value), number (now.pos.value));
+        params (out, title + ", " + tr (Text::mcp_position), was.pos, now.pos);
     }
     for (size_t c = 0; c < 4; ++c)
         if (a.xy.corner[c] != b.xy.corner[c])
             out.change ("XY " + juce::String::charToString (static_cast<juce::juce_wchar> ('A' + c)), input (a.xy.corner[c], a), input (b.xy.corner[c], b));
     if (a.xy.mix != b.xy.mix)
         out.lines.add (tr (Text::mcp_mix_changed, { { "what", "XY" } }));
-    if (! juce::exactlyEqual (a.xy.x.value, b.xy.x.value))
-        out.change ("XY X", number (a.xy.x.value), number (b.xy.x.value));
-    if (! juce::exactlyEqual (a.xy.y.value, b.xy.y.value))
-        out.change ("XY Y", number (a.xy.y.value), number (b.xy.y.value));
+    if (a.xy.corners != b.xy.corners)
+        out.change ("XY", onOff (a.xy.corners), onOff (b.xy.corners));
+    params (out, "XY X", a.xy.x, b.xy.x);
+    params (out, "XY Y", a.xy.y, b.xy.y);
 }
 }  // namespace
 
@@ -315,7 +340,9 @@ juce::String describeChanges (const sqn::Document& a, const sqn::Document& b)
     }
     if (! (a.blocks == b.blocks))
         out.lines.add (tr (Text::mcp_blocks_changed));
-    if (out.lines.isEmpty() && ! (a == b))
+    // Parts without a sound: the canvas, the dice, what an old file is read with.
+    if (a.canvas != b.canvas || ! (a.dice == b.dice) || ! (a.locks == b.locks) || a.version1Formulas != b.version1Formulas
+        || (out.lines.isEmpty() && ! (a == b)))
         out.lines.add (tr (Text::mcp_other_changed));
     return out.lines.joinIntoString ("\n");
 }
@@ -330,7 +357,14 @@ juce::String describeSave (const sqn::Document& d)
     if (! tags.isEmpty())
         lines.add (tr (Text::mcp_save_tags, { { "tags", tags.joinIntoString (", ") } }));
     if (! d.meta.description.empty())
-        lines.add (tr (Text::mcp_save_description, { { "text", visibleText (juce::String::fromUTF8 (d.meta.description.c_str()), true) } }));
+    {
+        // Every line of the client's text is marked as such: it cannot pass for one of SQN's own.
+        juce::String quote;
+        for (const auto& line : juce::StringArray::fromLines (juce::String::fromUTF8 (d.meta.description.c_str())))
+            if (line.trim().isNotEmpty())
+                quote << "\n  | " << visibleText (oneBlank (line));
+        lines.add (tr (Text::mcp_save_description, { { "text", quote } }));
+    }
     return lines.joinIntoString ("\n");
 }
 }

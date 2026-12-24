@@ -319,6 +319,7 @@ private:
     static View& defaultView() { static View v = View::Simple; return v; }
 
     std::unique_ptr<juce::FileChooser> chooser;
+    juce::ScopedMessageBox aboutBox;  // the "about" dialog: goes away with the editor
     std::unique_ptr<ui::HelpPanel> helpOverlay;
     std::unique_ptr<ui::LibraryPanel> library;
     juce::Rectangle<int> libraryArea;  // the slot column (left), where the library goes

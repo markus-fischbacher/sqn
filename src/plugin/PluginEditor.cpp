@@ -995,9 +995,9 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
         m.addItem (12, ui::tr (ui::Text::app_menu_computer_keys), true, appKeys != nullptr && appKeys->computerKeys());
         m.addItem (13, ui::tr (ui::Text::app_menu_show_keyboard), true, keyboardVisible);
         m.addItem (14, ui::tr (ui::Text::app_menu_clear_midi), proc.app().learn.map().size() > 0);
-        m.addSeparator();
-        m.addItem (15, ui::tr (ui::Text::app_menu_about));
     }
+    m.addSeparator();
+    m.addItem (15, ui::tr (ui::Text::app_menu_about));  // plug-in and app: version, source and licences
 #if defined(SQN_DEV_TOOLS)
     m.addSeparator();
     m.addItem (100, ui::tr (ui::Text::testwin_menu_open));
@@ -1696,5 +1696,9 @@ juce::String SqnEditor::aboutText()
 
 void SqnEditor::showAbout()
 {
-    juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::InfoIcon, ui::tr (ui::Text::app_about_title), aboutText(), ui::tr (ui::Text::app_settings_close), this), nullptr);
+    // Inside the editor (a window of its own could end up behind a DAW's floating plug-in window) and closed with it. Plain text: nothing
+    // here opens a browser or the network.
+    aboutBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::InfoIcon, ui::tr (ui::Text::app_about_title), aboutText(), ui::tr (ui::Text::app_settings_close))
+                                                       .withParentComponent (this),
+                                                   nullptr);
 }

@@ -6,13 +6,7 @@
   "meta": {
     "author": "Klirrwerk",
     "description": "Dark drone for intros and breakdowns: slow beating tones, metallic breath steered by a chaos curve and wind in a long hall.",
-    "tags": [
-      "pad",
-      "ambient",
-      "techno",
-      "dark",
-      "sustained"
-    ]
+    "tags": ["pad", "ambient", "techno", "dark", "sustained"]
   },
   "settings": {
     "unison": 2,
@@ -27,149 +21,46 @@
     "filter_type": 0,
     "master_gain_db": -6.020599913279624,
     "limiter_ceiling_db": -1,
-    "patch_gain_db": -6.0,
+    "patch_gain_db": -1.796,
     "scale": 0,
     "scale_root": 0,
     "chorus_on": 1,
     "chorus_mix": 0.25,
     "chorus_rate_hz": 0.15,
-    "chorus_depth": 0.5,
     "reverb_on": 1,
     "reverb_mix": 0.34,
-    "reverb_decay_s": 5.0,
+    "reverb_decay_s": 5,
     "reverb_damping": 0.55,
     "reverb_predelay_ms": 30
   },
   "slots": [
-    {
-      "id": 1,
-      "role": "amp",
-      "formula": "clamp(t * k4, 0.0, 1.0) * (0.75 + 0.25 * vel) * (gate + (1.0 - gate) * exp(-t_off * k5))"
-    },
-    {
-      "id": 2,
-      "role": "osc",
-      "formula": "0.24 * sin(tau * ph) + 0.18 * sin(tau * phasor(freq + 0.17)) + 0.26 * sin(tau * phasor(freq * 1.5 + 0.11) + k1 * (0.55 + 0.45 * lorenz(k2)) * sin(tau * phasor(freq * 1.4142))) + 0.22 * sin(tau * phasor(freq * 2.0 - 0.23) + k1 * (0.55 - 0.45 * sin1(k2 * 0.43 * t)) * sin(tau * phasor(freq * 0.7071)))"
-    },
-    {
-      "id": 3,
-      "role": "osc",
-      "formula": "pink() * (0.25 + 0.75 * max(lorenz(k2 * 1.6), 0.0))"
-    },
-    {
-      "id": 4,
-      "role": "shaper",
-      "formula": "tanh(1.3 * (s2 + k3 * s3))"
-    },
-    {
-      "id": 5,
-      "role": "filter",
-      "formula": "k6 + 7.0 * sin1(0.07 * t) + 4.0 * vel"
-    }
+    {"id": 1, "role": "amp", "formula": "clamp(t * k4, 0.0, 1.0) * (0.75 + 0.25 * vel) * (gate + (1.0 - gate) * exp(-t_off * k5))"},
+    {"id": 2, "role": "osc", "formula": "0.24 * sin(tau * ph) + 0.18 * sin(tau * phasor(freq + 0.17)) + 0.26 * sin(tau * phasor(freq * 1.5 + 0.11) + k1 * (0.55 + 0.45 * lorenz(k2)) * sin(tau * phasor(freq * 1.4142))) + 0.22 * sin(tau * phasor(freq * 2.0 - 0.23) + k1 * (0.55 - 0.45 * sin1(k2 * 0.43 * t)) * sin(tau * phasor(freq * 0.7071)))"},
+    {"id": 3, "role": "osc", "formula": "pink() * (0.25 + 0.75 * max(lorenz(k2 * 1.6), 0.0))"},
+    {"id": 4, "role": "shaper", "formula": "tanh(1.3 * (s2 + k3 * s3))"},
+    {"id": 5, "role": "filter", "formula": "k6 + 7.0 * sin1(0.07 * t) + 4.0 * vel"}
   ],
   "knobs": {
-    "k1": {
-      "value": 2.2,
-      "default": 2.2,
-      "min": 0,
-      "max": 5,
-      "name": "Metall"
-    },
-    "k2": {
-      "value": 0.12,
-      "default": 0.12,
-      "min": 0.02,
-      "max": 1,
-      "name": "Wetter"
-    },
-    "k3": {
-      "value": 0.9,
-      "default": 0.9,
-      "min": 0,
-      "max": 1.8,
-      "name": "Wind"
-    },
-    "k4": {
-      "value": 0.5,
-      "default": 0.5,
-      "min": 0.1,
-      "max": 4,
-      "name": "Aufblenden"
-    },
-    "k5": {
-      "value": 1.6,
-      "default": 1.6,
-      "min": 0.5,
-      "max": 8,
-      "name": "Loslassen"
-    },
-    "k6": {
-      "value": 26,
-      "default": 26,
-      "min": 0,
-      "max": 60,
-      "name": "Filter"
-    }
+    "k1": {"value": 2.2, "default": 2.2, "min": 0, "max": 5, "name": "Metall"},
+    "k2": {"value": 0.12, "default": 0.12, "min": 0.02, "max": 1, "name": "Wetter"},
+    "k3": {"value": 0.9, "default": 0.9, "min": 0, "max": 1.8, "name": "Wind"},
+    "k4": {"value": 0.5, "default": 0.5, "min": 0.1, "max": 4, "name": "Aufblenden"},
+    "k5": {"value": 1.6, "default": 1.6, "min": 0.5, "max": 8, "name": "Loslassen"},
+    "k6": {"value": 26, "default": 26, "min": 0, "max": 60, "name": "Filter"}
   },
   "macros": {
-    "m1": {
-      "value": 0.4,
-      "default": 0.4,
-      "name": "Helligkeit"
-    },
-    "m2": {
-      "value": 0.45,
-      "default": 0.45,
-      "name": "Ausklang"
-    },
-    "m3": {
-      "value": 0.45,
-      "default": 0.45,
-      "name": "Härte"
-    },
-    "m4": {
-      "value": 0.3,
-      "default": 0.3,
-      "name": "Bewegung"
-    }
+    "m1": {"value": 0.4, "default": 0.4, "name": "Helligkeit"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Ausklang"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Härte"},
+    "m4": {"value": 0.3, "default": 0.3, "name": "Bewegung"}
   },
   "macroBindings": [
-    {
-      "knob": "k1",
-      "macro": "m3",
-      "min": 0.3,
-      "max": 4.5
-    },
-    {
-      "knob": "k2",
-      "macro": "m4",
-      "min": 0.03,
-      "max": 0.6
-    },
-    {
-      "knob": "k3",
-      "macro": "m4",
-      "min": 0.55,
-      "max": 1.5
-    },
-    {
-      "knob": "k5",
-      "macro": "m2",
-      "min": 4,
-      "max": 0.8
-    },
-    {
-      "knob": "k6",
-      "macro": "m1",
-      "min": 22,
-      "max": 62
-    },
-    {
-      "setting": "reverb_decay_s",
-      "macro": "m2",
-      "min": 2.5,
-      "max": 7.0
-    }
+    {"knob": "k1", "macro": "m3", "min": 0.3, "max": 4.5},
+    {"knob": "k2", "macro": "m4", "min": 0.03, "max": 0.6},
+    {"knob": "k3", "macro": "m4", "min": 0.55, "max": 1.5},
+    {"knob": "k5", "macro": "m2", "min": 4, "max": 0.8},
+    {"knob": "k6", "macro": "m1", "min": 22, "max": 62},
+    {"setting": "reverb_decay_s", "macro": "m2", "min": 2.5, "max": 7}
   ],
   "bindings": []
 }

@@ -1,17 +1,12 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 3,
+  "formatVersion": 2,
   "languageVersion": 2,
   "name": "Wire Snare",
   "meta": {
     "author": "Klirrwerk",
     "description": "Snare whose wires buzz with the movement of the drum skin. Harder hits crack brighter. Tune it with the keys.",
-    "tags": [
-      "percussion",
-      "dnb",
-      "techno",
-      "hard"
-    ]
+    "tags": ["percussion", "dnb", "techno", "hard"]
   },
   "settings": {
     "unison": 1,
@@ -26,135 +21,37 @@
     "filter_type": 0,
     "master_gain_db": -6.020599913279624,
     "limiter_ceiling_db": -1,
-    "patch_gain_db": -6.0,
+    "patch_gain_db": 2.042,
     "scale": 0,
     "scale_root": 0
   },
   "slots": [
-    {
-      "id": 1,
-      "role": "amp",
-      "formula": "min(t * 2500.0, 1.0) * (0.5 + 0.5 * vel) * (gate + (1.0 - gate) * exp(-t_off * 9.0))"
-    },
-    {
-      "id": 2,
-      "role": "osc",
-      "formula": "exp(-t * k2) * (0.65 * sin(tau * phasor(k1 * exp2((note - 60.0) / 12.0) * (1.0 + 0.7 * exp(-t * 80.0)))) + 0.4 * sin(tau * phasor(k1 * 1.59 * exp2((note - 60.0) / 12.0) * (1.0 + 0.4 * exp(-t * 60.0)))))"
-    },
-    {
-      "id": 3,
-      "role": "osc",
-      "formula": "noise()"
-    },
-    {
-      "id": 4,
-      "role": "shaper",
-      "formula": "tanh(k5 * (s2 + k3 * (s3 - smooth(s3, 0.00012 - 0.00006 * vel)) * (exp(-t * k4) + 0.7 * vel * exp(-t * 90.0)) * (0.55 + 0.75 * abs(s2)))) / tanh(k5)",
-      "oversample": 2
-    },
-    {
-      "id": 5,
-      "role": "filter",
-      "formula": "ftom(6000.0 + 11000.0 * vel * k6) - note"
-    }
+    {"id": 1, "role": "amp", "formula": "min(t * 2500.0, 1.0) * (0.5 + 0.5 * vel) * (gate + (1.0 - gate) * exp(-t_off * 9.0))"},
+    {"id": 2, "role": "osc", "formula": "exp(-t * k2) * (0.65 * sin(tau * phasor(k1 * exp2((note - 60.0) / 12.0) * (1.0 + 0.7 * exp(-t * 80.0)))) + 0.4 * sin(tau * phasor(k1 * 1.59 * exp2((note - 60.0) / 12.0) * (1.0 + 0.4 * exp(-t * 60.0)))))"},
+    {"id": 3, "role": "osc", "formula": "noise()"},
+    {"id": 4, "role": "shaper", "formula": "tanh(k5 * (s2 + k3 * (s3 - smooth(s3, 0.00012 - 0.00006 * vel)) * (exp(-t * k4) + 0.7 * vel * exp(-t * 90.0)) * (0.55 + 0.75 * abs(s2)))) / tanh(k5)", "oversample": 2},
+    {"id": 5, "role": "filter", "formula": "ftom(6000.0 + 11000.0 * vel * k6) - note"}
   ],
   "knobs": {
-    "k1": {
-      "value": 188,
-      "default": 188,
-      "min": 100,
-      "max": 320,
-      "name": "Fellton"
-    },
-    "k2": {
-      "value": 24,
-      "default": 24,
-      "min": 10,
-      "max": 60,
-      "name": "Fell kurz"
-    },
-    "k3": {
-      "value": 1.5,
-      "default": 1.5,
-      "min": 0,
-      "max": 3,
-      "name": "Teppich"
-    },
-    "k4": {
-      "value": 17,
-      "default": 17,
-      "min": 6,
-      "max": 45,
-      "name": "Rasseln kurz"
-    },
-    "k5": {
-      "value": 1.8,
-      "default": 1.8,
-      "min": 0.3,
-      "max": 8,
-      "name": "Drive"
-    },
-    "k6": {
-      "value": 0.7,
-      "default": 0.7,
-      "min": 0,
-      "max": 1,
-      "name": "Glanz"
-    }
+    "k1": {"value": 188, "default": 188, "min": 100, "max": 320, "name": "Fellton"},
+    "k2": {"value": 24, "default": 24, "min": 10, "max": 60, "name": "Fell kurz"},
+    "k3": {"value": 1.5, "default": 1.5, "min": 0, "max": 3, "name": "Teppich"},
+    "k4": {"value": 17, "default": 17, "min": 6, "max": 45, "name": "Rasseln kurz"},
+    "k5": {"value": 1.8, "default": 1.8, "min": 0.3, "max": 8, "name": "Drive"},
+    "k6": {"value": 0.7, "default": 0.7, "name": "Glanz"}
   },
   "macros": {
-    "m1": {
-      "value": 0.55,
-      "default": 0.55,
-      "name": "Helligkeit"
-    },
-    "m2": {
-      "value": 0.45,
-      "default": 0.45,
-      "name": "Länge"
-    },
-    "m3": {
-      "value": 0.3,
-      "default": 0.3,
-      "name": "Härte"
-    },
-    "m4": {
-      "value": 0.5,
-      "default": 0.5,
-      "name": "Knack"
-    }
+    "m1": {"value": 0.55, "default": 0.55, "name": "Helligkeit"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Länge"},
+    "m3": {"value": 0.3, "default": 0.3, "name": "Härte"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Knack"}
   },
   "macroBindings": [
-    {
-      "knob": "k2",
-      "macro": "m2",
-      "min": 31,
-      "max": 19
-    },
-    {
-      "knob": "k3",
-      "macro": "m4",
-      "min": 0.9,
-      "max": 2.0
-    },
-    {
-      "knob": "k4",
-      "macro": "m2",
-      "min": 22,
-      "max": 10
-    },
-    {
-      "knob": "k5",
-      "macro": "m3",
-      "min": 1.0,
-      "max": 3.5
-    },
-    {
-      "knob": "k6",
-      "macro": "m1",
-      "min": 0.1,
-      "max": 1.0
-    }
+    {"knob": "k2", "macro": "m2", "min": 31, "max": 19},
+    {"knob": "k3", "macro": "m4", "min": 0.9, "max": 2},
+    {"knob": "k4", "macro": "m2", "min": 22, "max": 10},
+    {"knob": "k5", "macro": "m3", "min": 1, "max": 3.5},
+    {"knob": "k6", "macro": "m1", "min": 0.1, "max": 1}
   ],
   "bindings": []
 }

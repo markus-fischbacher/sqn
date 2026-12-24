@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "sqn/cost.h"
+#include "sqn/dice.h"
 
 namespace sqn {
 
@@ -329,13 +330,39 @@ void Session::commit(Cause cause, uint32_t mask) {
 }
 
 // One call of execute() is one undo step, also when it needed two commands (the second one brings block copies).
-void Session::record(const std::vector<const CommandResult*>& results, uint64_t aiBefore) {
+namespace {
+// Flags what differs between the two. The level settings do not count: the guard holds them itself.
+void addAiParts(AiParts& parts, const Document& before, const Document& after) {
+    for (const SlotDoc& s : after.slots) {
+        const int i = before.slotIndex(s.id);
+        if (i < 0 || !(before.slots[static_cast<size_t>(i)] == s)) parts.slots.insert(s.id);
+    }
+    for (size_t k = 0; k < after.knobs.size(); ++k)
+        if (!(after.knobs[k] == before.knobs[k])) parts.knobs.set(k);
+    for (size_t i = 0; i < after.macros.size(); ++i)
+        if (!(after.macros[i] == before.macros[i])) parts.macros.set(i);
+    for (size_t i = 0; i < after.settings.size(); ++i) {
+        const auto which = static_cast<Setting>(i);
+        if (which == Setting::MasterGainDb || which == Setting::Limiter || which == Setting::LimiterCeilingDb || which == Setting::PatchGainDb) continue;
+        if (after.settings[i] != before.settings[i]) parts.settings.set(i);
+    }
+    for (size_t i = 0; i < after.morphs.size(); ++i) {
+        if (!(after.morphs[i] == before.morphs[i])) parts.morphs.set(i);
+        if (!(after.morphs[i].pos == before.morphs[i].pos)) parts.morphPos.set(i);
+    }
+    parts.xy = parts.xy || !(after.xy == before.xy);
+    parts.xyPos = parts.xyPos || !(after.xy.x == before.xy.x && after.xy.y == before.xy.y);
+    parts.fx = parts.fx || !(after.fxMacroBindings == before.fxMacroBindings);
+}
+}  // namespace
+
+void Session::record(const std::vector<const CommandResult*>& results, const std::shared_ptr<const AiChange>& aiBefore) {
     if (gestureDepth_ == 0) {
         redo_.clear();
         Entry e;
         e.mcp = mcpMark_;
         e.aiBefore = aiBefore;
-        e.aiAfter = doc_.aiMark;
+        e.aiAfter = doc_.ai;
         for (const CommandResult* r : results) {
             e.forward.push_back(r->resolved);
             e.keys.push_back(coalesceKey(r->resolved));
@@ -351,7 +378,7 @@ void Session::record(const std::vector<const CommandResult*>& results, uint64_t 
         redo_.clear();
     }
     Entry& e = *open_;
-    e.aiAfter = doc_.aiMark;
+    e.aiAfter = doc_.ai;
     for (const CommandResult* r : results) {
         const uint64_t key = coalesceKey(r->resolved);
         // Same knob/setting/formula again: one edit. Only looks back to the last command that is not mergeable,
@@ -408,10 +435,10 @@ void Session::join(Entry& older, Entry&& newer, size_t olderIndex) {
         for (const Command& cmd : undo_[i].inverse)
             if (!applyCommand(d, cmd, false).ok) return;
     Document after = d;
-    after.aiMark = older.aiAfter;
+    after.ai = older.aiAfter;
     for (const Command& cmd : older.inverse)
         if (!applyCommand(d, cmd, false).ok) return;
-    d.aiMark = older.aiBefore;
+    d.ai = older.aiBefore;
     older.forward = {makeSetPatch(after)};
     older.inverse = {makeSetPatch(std::move(d))};
     older.keys = {0};
@@ -457,7 +484,7 @@ CommandResult Session::execute(const Command& cmd) {
             mask |= changeMask(copies.resolved);
         }
     }
-    const uint64_t aiBefore = doc_.aiMark;
+    const std::shared_ptr<const AiChange> aiBefore = doc_.ai;
     if (mcpMark_ && (mask & ~kSilentChanges)) markAi(next);
     doc_ = std::move(next);
     record(done, aiBefore);
@@ -536,8 +563,8 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
     if (e.mcp)
         for (const Setting s : {Setting::MasterGainDb, Setting::Limiter, Setting::LimiterCeilingDb})
             tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
-    tmp.aiMark = undoing ? e.aiBefore : e.aiAfter;
-    r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source) || tmp.aiMark != doc_.aiMark;
+    tmp.ai = undoing ? e.aiBefore : e.aiAfter;
+    r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source) || tmp.ai != doc_.ai;
     doc_ = std::move(tmp);
     to.push_back(std::move(e));
     if (r.changed) commit(undoing ? Cause::Undo : Cause::Redo, mask);
@@ -596,10 +623,14 @@ CommandResult Session::load(Document d) {
 }
 
 void Session::markAi(Document& d) const {
-    d.aiMark = ++aiSerial_;
+    auto change = std::make_shared<AiChange>();
+    change->serial = ++aiSerial_;
+    if (guarded()) change->parts = doc_.ai->parts;
+    addAiParts(change->parts, doc_, d);
+    d.ai = std::move(change);
     if (d.source && d.source != doc_.source && d.source->original) {
         Document original = *d.source->original;
-        original.aiMark = d.aiMark;
+        original.ai = d.ai;
         auto source = std::make_shared<PatchSource>(*d.source);
         source->original = std::make_shared<const Document>(std::move(original));
         d.source = std::move(source);
@@ -608,13 +639,36 @@ void Session::markAi(Document& d) const {
 
 void Session::release() {
     if (notifying_ || !guarded()) return;
-    released_.insert(doc_.aiMark);
+    released_.insert(doc_.ai->serial);
     if (synth_) synth_->setGuard(false);
     const ChangeInfo info{revision_, Cause::Host, ChangeStatus};  // no new revision: nothing of the patch changed
     notifying_ = true;
     const std::vector<Listener*> copy = listeners_;
     for (Listener* l : copy) l->documentChanged(info);
     notifying_ = false;
+}
+
+std::shared_ptr<const AiChange> Session::aiAfterThrow(const Document& next) const {
+    if (!guarded()) return nullptr;
+    const Document& now = doc_;
+    const AiParts& ai = doc_.ai->parts;
+    const DiceLockSet locks = effectiveDiceLocks(now);
+    AiParts left;
+    for (const SlotId id : locks.slots)
+        if (ai.slots.count(id) != 0) left.slots.insert(id);
+    for (size_t k = 0; k < locks.knobs.size(); ++k) left.knobs[k] = locks.knobs[k] && ai.knobs[k];
+    for (size_t i = 0; i < locks.morphs.size(); ++i) left.morphs[i] = locks.morphs[i] && ai.morphs[i];
+    left.xy = locks.xy && ai.xy;
+    // What any throw takes over: the AI wrote it, and it is still the same.
+    for (size_t i = 0; i < now.settings.size(); ++i) left.settings[i] = ai.settings[i] && next.settings[i] == now.settings[i];
+    for (size_t i = 0; i < now.macros.size(); ++i) left.macros[i] = ai.macros[i] && next.macros[i] == now.macros[i];
+    for (size_t i = 0; i < now.morphs.size(); ++i) left.morphPos[i] = ai.morphPos[i] && next.morphs[i].pos == now.morphs[i].pos;
+    left.xyPos = ai.xyPos && next.xy.x == now.xy.x && next.xy.y == now.xy.y;
+    left.fx = ai.fx && !now.fxMacroBindings.empty() && next.fxMacroBindings == now.fxMacroBindings;
+    if (left.slots.empty() && left.knobs.none() && left.macros.none() && left.settings.none() && left.morphs.none() &&
+        left.morphPos.none() && !left.xy && !left.xyPos && !left.fx)
+        return nullptr;
+    return std::make_shared<const AiChange>(AiChange{doc_.ai->serial, std::move(left)});
 }
 
 std::string Session::saveState() const {
@@ -647,7 +701,12 @@ CommandResult Session::loadBytes(std::string_view bytes, std::vector<Diagnostic>
         if (!bytes.empty()) held_.assign(bytes);
         return r;
     }
-    if (guard) p.doc.aiMark = ++aiSerial_;
+    if (guard) {
+        auto change = std::make_shared<AiChange>();  // which parts were the AI's is not part of a state: all but init's
+        change->serial = ++aiSerial_;
+        addAiParts(change->parts, initDocument(), p.doc);
+        p.doc.ai = std::move(change);
+    }
     auto source = std::make_shared<PatchSource>();
     source->original = std::make_shared<const Document>(p.doc);
     source->byName = true;  // a project or file state: which preset it is, is found by its name (V10)

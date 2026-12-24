@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "sqn/dice.h"
 #include "sqn/engine.h"
 #include "sqn/mcp/loudness.h"
 #include "sqn/preset_session.h"
@@ -313,6 +314,83 @@ void testSession() {
     }
 }
 
+// The dice (spec 3.4): only a throw that leaves nothing of the AI ends the guard. And what moves parts around keeps it.
+void testPartsOfTheAi() {
+    const auto thrown = [](const Session& s, DiceMode mode) {
+        DiceRequest q;
+        q.type = DiceType::Bass;
+        q.mode = mode;
+        q.strength = 50;
+        q.seed = 7;
+        DiceCandidate c = diceCandidate(s.document(), q, 0);
+        CHECK(c.ok);
+        return c.doc;
+    };
+    const auto osc = [](const Session& s) {
+        for (const SlotDoc& d : s.document().slots)
+            if (d.role == Role::Osc) return d.id;
+        return SlotId{0};
+    };
+    {
+        Session s(initDocument());
+        CHECK(s.aiAfterThrow(s.document()) == nullptr);
+        ai(s, SetFormula{osc(s), "0.3 * sin1(ph * 2.0)"});
+        CHECK(s.aiAfterThrow(thrown(s, DiceMode::New)) == nullptr);   // nothing of the AI stays
+        CHECK(thrown(s, DiceMode::Mutate).ai == s.document().ai);  // a mutation is the same sound, changed
+        s.execute(SetDiceLocks{DiceLocks{{osc(s)}, {}}});  // the person locks the AI's formula
+        CHECK(s.guarded() && s.aiAfterThrow(thrown(s, DiceMode::New)) != nullptr);
+        s.release();
+        CHECK(s.aiAfterThrow(thrown(s, DiceMode::New)) == nullptr);
+    }
+    {  // a locked slot the AI did not touch does not count
+        Session s(initDocument());
+        s.execute(SetDiceLocks{DiceLocks{{osc(s)}, {}}});
+        ai(s, SetPatchName{"x"});
+        ai(s, knob(20, 0.5f));
+        CHECK(s.guarded() && s.aiAfterThrow(thrown(s, DiceMode::New)) == nullptr);
+    }
+    {  // effects stay through a throw: with one the AI changed, the guard stays
+        Session s(initDocument());
+        ai(s, SetSetting{Setting::ReverbOn, 1.0});
+        CHECK(s.aiAfterThrow(thrown(s, DiceMode::New)) != nullptr);
+        // one the person set before the AI came is theirs
+        Session t(initDocument());
+        t.execute(SetSetting{Setting::ReverbOn, 1.0});
+        ai(t, SetFormula{osc(t), "0.3 * sin1(ph * 2.0)"});
+        CHECK(t.aiAfterThrow(thrown(t, DiceMode::New)) == nullptr);
+        // after a reload nothing says what was there before: it counts
+        Session u(initDocument());
+        CHECK(u.loadState(s.saveState()).ok && u.guarded() && u.aiAfterThrow(thrown(u, DiceMode::New)) != nullptr);
+    }
+    {  // what the dice wrote themselves is not the AI's: the next full throw releases
+        Session s(initDocument());
+        ai(s, SetFormula{osc(s), "0.3 * sin1(ph * 2.0)"});
+        s.execute(SetDiceLocks{DiceLocks{{osc(s)}, {}}});
+        Document d = thrown(s, DiceMode::New);
+        d.ai = s.aiAfterThrow(d);
+        CHECK(d.ai != nullptr && d.ai->serial == s.document().ai->serial);
+        s.execute(makeSetPatch(d));
+        s.execute(SetDiceLocks{});
+        CHECK(s.guarded() && s.aiAfterThrow(thrown(s, DiceMode::New)) == nullptr);
+    }
+    {  // copying A to B, a morph and an inserted slot keep the AI's parts: the guard stays
+        Session s(initDocument());
+        PresetSession presets(s);
+        ai(s, SetFormula{osc(s), "0.3 * sin1(ph * 2.0)"});
+        presets.copyAbToOther();
+        presets.selectAb(1);
+        CHECK(s.guarded());
+        s.execute(AddSlot{0, -1, SlotDoc{0, "", Role::Shaper, "tanh(x)"}});
+        CHECK(s.guarded());
+        MorphDoc m;
+        m.present = true;
+        m.a = {false, s.document().slots[0].id};
+        m.b = {false, s.document().slots[0].id};
+        s.execute(SetMorph{0, m});
+        CHECK(s.guarded());
+    }
+}
+
 void testReleaseRise() {
     Document d = initDocument();
     d.slots.back().formula = "sin1(ph) * 1000.0";
@@ -328,6 +406,7 @@ void testReleaseRise() {
 int main() {
     testEngine();
     testSession();
+    testPartsOfTheAi();
     testReleaseRise();
     std::printf("guard tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

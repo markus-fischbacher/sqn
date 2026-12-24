@@ -209,7 +209,9 @@ void DiceController::poll()
     if (history_.empty())
         history_.push_back (proc_.session().document());
     sqn::Document thrown = done->result.doc;
-    thrown.aiMark = 0;  // a sound the person threw is theirs (the history keeps the mark of older ones)
+    // A new throw that leaves nothing of the AI ends the guard; a mutation, and a throw with parts of the AI, keep it.
+    if (thrown.dice.mode == sqn::DiceMode::New)
+        thrown.ai = proc_.session().aiAfterThrow (thrown);
     applySound (std::move (thrown));
     history_.push_back (proc_.session().document());
     if (static_cast<int> (history_.size()) > kMaxHistory)

@@ -30,9 +30,9 @@ Du kannst „Vor jeder Änderung nachfragen“ ausschalten. Dann ändert die KI 
 
 Solange der Klang Änderungen der KI enthält, die Du nicht behalten hast, ist der Limiter an und lässt höchstens 5 dB über Deinem Master durch. Das gilt auch, wenn Du den Limiter abgeschaltet hast. Deine Einstellungen bleiben dabei unverändert.
 
-Gefällt Dir der Klang, drück **„Klang behalten“** in der Statuszeile oder auf der Seite „Vorschläge“. Steht dort „lauter“, wird der Klang beim Behalten lauter: Dreh vorher den Master zurück. Lädst Du selbst ein Preset oder würfelst Du, endet der Schutz auch. Regler drehen und Speichern beenden ihn nicht. Die KI kann ihn nicht beenden.
+Gefällt Dir der Klang, drück **„Klang behalten“** in der Statuszeile oder auf der Seite „Vorschläge“. Steht dort „lauter“, wird der Klang beim Behalten lauter: Dreh vorher den Master zurück. Er endet auch, wenn von den Änderungen der KI nichts mehr im Klang ist, zum Beispiel wenn Du ein Preset lädst oder neu würfelst. „Mutieren“, ein Wurf mit gesperrten Teilen der KI, A nach B kopieren und Regler drehen lassen ihn an, ebenso Speichern. Die KI kann ihn nicht beenden.
 
-Zwei Dinge solltest Du wissen: Ein Preset, das die KI gespeichert hat, spielt später **ohne** Schutz. Und „Mutieren“ beendet ihn, auch wenn Formeln der KI im Klang bleiben.
+Eines solltest Du wissen: Ein Preset, das die KI gespeichert hat, spielt später **ohne** Schutz.
 
 ## Ton an die KI senden
 

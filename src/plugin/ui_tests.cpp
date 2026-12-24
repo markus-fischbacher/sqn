@@ -5416,7 +5416,8 @@ void appTests()
         collectItems (menu, items);
         for (auto& it : items)
             CHECK (it.second < 10 || it.second == 15 || it.second == 20 || it.second == 100
-                   || it.second == SqnEditor::kMcpMenuId || it.second == SqnEditor::kNoSoundMenuId);  // AI access, about, no sound: in the plug-in too
+                   || it.second == SqnEditor::kMcpMenuId || it.second == SqnEditor::kNoSoundMenuId
+                   || it.second == SqnEditor::kFirstStepsMenuId);  // AI access, about, no sound, first steps: in the plug-in too
         CHECK (ed.macroLearn().macro < 0);
         auto* macro = ed.soundPanel().macro (0);
         std::vector<std::pair<juce::String, int>> mi;
@@ -9035,9 +9036,9 @@ void mcpEveryFieldNamed (const sqn::Document& base)
 {
     {
         const auto& [source, name, meta, slots, knobs, macros, blocks, morphs, xy, settings, bindings, macroBindings, fxMacroBindings, canvas,
-                     version1Formulas, dice, locks, nextSlotId, nextConstId, aiMark] = base;
+                     version1Formulas, dice, locks, nextSlotId, nextConstId, ai] = base;
         juce::ignoreUnused (source, name, meta, slots, knobs, macros, blocks, morphs, xy, settings, bindings, macroBindings, fxMacroBindings, canvas,
-                            version1Formulas, dice, locks, nextSlotId, nextConstId, aiMark);
+                            version1Formulas, dice, locks, nextSlotId, nextConstId, ai);
         const auto& [author, description, licence, tags] = meta;
         juce::ignoreUnused (author, description, licence, tags);
         const auto& [id, slotName, role, formula, pitchSource, oversample, adaa, bypass] = slots[0];
@@ -9172,6 +9173,25 @@ void mcpGuardTest()
     CHECK (session.redo().ok && ! session.guarded());
     proc.dice().previous();  // back to the sound the first throw started from
     CHECK (session.guarded());
+    // Mutate keeps the guard, and so does a new throw with a locked part of the AI.
+    proc.dice().roll (sqn::DiceMode::Mutate);
+    CHECK (finishThrow (proc));
+    CHECK (session.guarded());
+    session.setMcpMark (true);
+    sqn::SlotId osc = 0;
+    for (const auto& s : session.document().slots)
+        if (s.role == sqn::Role::Osc)
+            osc = s.id;
+    CHECK (session.execute (sqn::SetFormula { osc, "0.3 * sin1(ph * 2.0)" }).ok);
+    session.setMcpMark (false);
+    proc.dice().setSlotsLocked ({ osc }, true);
+    proc.dice().roll (sqn::DiceMode::New);
+    CHECK (finishThrow (proc));
+    CHECK (session.guarded() && session.document().slotIndex (osc) >= 0);
+    proc.dice().unlockAll();
+    proc.dice().roll (sqn::DiceMode::New);
+    CHECK (finishThrow (proc));
+    CHECK (! session.guarded());
     // closing the window while the measurement runs ends it cleanly
     CHECK (other.guard().view().guarded);
 }

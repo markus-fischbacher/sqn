@@ -131,8 +131,12 @@ public:
     // The guard (SPEC-mcp 3.4): true while the sound holds a change of an AI that the person has not released. The Synth is
     // told at once (Synth::setGuard). Undo, redo, A/B and copies of the document carry it; a sound the person loads does
     // not have it. Only release() lifts it from the sound as it is: nothing of the MCP server calls it.
-    bool guarded() const { return doc_.aiMark != 0 && released_.count(doc_.aiMark) == 0; }
+    bool guarded() const { return doc_.ai != nullptr && released_.count(doc_.ai->serial) == 0; }
     void release();
+    // For the dice's new throw, which replaces this sound but takes parts of it along (locked slots, knobs and morphs; the
+    // effects, voice settings, macros and positions): what `next` has to carry. Null: nothing the AI wrote is left in it, or
+    // there is no guard.
+    std::shared_ptr<const AiChange> aiAfterThrow(const Document& next) const;
 
     // Who made a step (SPEC-mcp, O16): steps recorded while the mark is set are "from MCP", and only such a step may be
     // taken back by MCP. A step keeps its mark through undo and redo.
@@ -189,10 +193,10 @@ private:
         std::vector<Command> inverse;  // in undo order (newest first)
         std::vector<uint64_t> keys;    // coalesce key per forward command
         bool mcp = false;              // see setMcpMark
-        uint64_t aiBefore = 0, aiAfter = 0;  // Document::aiMark around the step
+        std::shared_ptr<const AiChange> aiBefore, aiAfter;  // Document::ai around the step
         std::vector<std::pair<uint64_t, Command>> moved;  // MCP steps only: what the host moved since (latest per value)
     };
-    void record(const std::vector<const CommandResult*>& results, uint64_t aiBefore);
+    void record(const std::vector<const CommandResult*>& results, const std::shared_ptr<const AiChange>& aiBefore);
     // Gives the document, and what "back to original" returns to if it is new, the mark of a new change of an AI.
     void markAi(Document& d) const;
     CommandResult loadBytes(std::string_view bytes, std::vector<Diagnostic>* warnings, bool state);
@@ -228,7 +232,7 @@ private:
     bool mcpMark_ = false;
     double personGain_ = 0.0, seenGain_ = 0.0;
     mutable uint64_t aiSerial_ = 0;      // the last mark given
-    std::set<uint64_t> released_;        // marks the person released
+    std::set<uint64_t> released_;        // serials the person released
     std::shared_ptr<const Document> personSound_;  // see personSound()
     bool notifying_ = false;
     std::vector<Listener*> listeners_;

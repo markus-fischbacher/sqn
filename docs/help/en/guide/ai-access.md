@@ -30,9 +30,9 @@ You can only accept once everything has been shown ("Show all") and SQN has chec
 
 While the sound holds changes of the AI that you have not kept, the limiter is on and lets through at most 5 dB above your master. This also applies if you switched the limiter off. Your settings stay as they are.
 
-If you like the sound, press **"Keep sound"** in the status line or on the "Proposals" page. If it says "louder", keeping the sound makes it louder: turn the master down first. Loading a preset or rolling the dice yourself also ends the guard. Turning a knob or saving does not. The AI cannot end it.
+If you like the sound, press **"Keep sound"** in the status line or on the "Proposals" page. If it says "louder", keeping the sound makes it louder: turn the master down first. It also ends when nothing of the AI's changes is left in the sound, for example when you load a preset or roll a new one. "Mutate", a new roll that keeps locked parts of the AI, copying A to B and turning knobs leave it on, and so does saving. The AI cannot end it.
 
-Two things to know: a preset the AI saved plays **without** the guard when you load it later. And "Mutate" ends it, although formulas of the AI may stay in the sound.
+One thing to know: a preset the AI saved plays **without** the guard when you load it later.
 
 ## Send sound to the AI
 

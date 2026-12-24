@@ -23,5 +23,6 @@ Sine Qua Non (formula synthesizer) builds sounds from formulas. A formula is a c
 - [Signal flow](signal-flow.md): why a sound sounds the way it does, from the key to the output.
 - [Dice](dice.md): let rules build new sounds.
 - [Morph and XY pad](morph-xy.md): blend between sounds.
+- [AI access](ai-access.md): connect an AI program to SQN.
 - [Blocks](../blocks/index.md) and [Whole sounds](../sounds/index.md): finished formulas to insert and learn from.
 - [Formula language reference](../reference/index.md) and [error catalogue](../errors/index.md).

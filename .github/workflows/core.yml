@@ -1,12 +1,24 @@
 name: core
 
 # PRs only: the PR run already tests the merge with main, a second run after the merge adds nothing.
+# Drafts: the macOS jobs (scarce runners) do not run; "ready_for_review" starts them when the PR is marked ready.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+
+# A newer push to the same PR cancels the run that is out of date.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Always runs, so required status checks never stay pending. The build job always runs too (a job skipped via if: loses its matrix name and the required check would stay pending), but its steps are skipped for docs-only changes.
+  #
+  # Required checks and skipping: GitHub counts a job skipped by `if:` as passed, so a required job is never skipped that way.
+  #  - "!cancelled()": if "changes" fails (no runner), the build jobs still run and build.
+  #  - A draft PR gets the macOS job under another name (on a Linux runner, nothing built): the required check is not reported at all,
+  #    so it is never green without having run. Marking the PR ready starts the real job.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -34,27 +46,30 @@ jobs:
         include:
           - { name: macOS arm64 AppleClang, os: macos-latest, cc: clang, cxx: clang++ }
           - { name: Linux x86 GCC, os: ubuntu-latest, cc: gcc, cxx: g++ }
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    if: ${{ !cancelled() }}
+    name: ${{ matrix.os == 'macos-latest' && github.event.pull_request.draft && 'macOS draft (not built)' || matrix.name }}
+    # No macOS runner where nothing is built (draft, documentation only).
+    runs-on: ${{ matrix.os == 'macos-latest' && (github.event.pull_request.draft || needs.changes.outputs.code == 'false') && 'ubuntu-latest' || matrix.os }}
     defaults:
       run:
         working-directory: core
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
+      RUN: ${{ needs.changes.outputs.code != 'false' && !(matrix.os == 'macos-latest' && github.event.pull_request.draft) }}
     steps:
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         uses: actions/checkout@v7
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: Build
         run: cmake --build build -j 4
-      - if: needs.changes.outputs.code == 'true'
+      - if: env.RUN == 'true'
         name: Test
-        run: ctest --test-dir build --output-on-failure
-      - if: needs.changes.outputs.code == 'true'
+        run: ctest --test-dir build --output-on-failure -j ${{ matrix.os == 'macos-latest' && 3 || 4 }}
+      - if: env.RUN == 'true'
         name: Render hashes must match the reference (bit-identical across CPUs and compilers)
         run: |
           ./build/sqn_bench --voices 1 --blocks 10 --mode block --math sqn | tee bench.txt
@@ -85,7 +100,7 @@ jobs:
         run: cmake --build build -j 4
       - if: needs.changes.outputs.code == 'true'
         name: Test (core tests, error catalogue, seeded fuzz run, corpus replay)
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -j 4
       - if: needs.changes.outputs.code == 'true'
         name: libFuzzer, 60 s on the seed corpus
         run: |

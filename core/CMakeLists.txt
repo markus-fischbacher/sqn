@@ -490,6 +490,11 @@ add_executable(sqn_mcp_tool_tests tests/mcp_tool_tests.cpp)
 target_link_libraries(sqn_mcp_tool_tests PRIVATE sqn_mcp sqn_warnings)
 add_test(NAME sqn_mcp_tool_tests COMMAND sqn_mcp_tool_tests ${CMAKE_CURRENT_BINARY_DIR}/mcp-tool-tests-user)
 
+# The guard for unreleased changes of an AI (SPEC-mcp 3.4): engine and session.
+add_executable(sqn_guard_tests tests/guard_tests.cpp)
+target_link_libraries(sqn_guard_tests PRIVATE sqn_mcp sqn_warnings)
+add_test(NAME sqn_guard_tests COMMAND sqn_guard_tests)
+
 # The MCP server without a DAW: protocol, the negative tests of SPEC-mcp section 9, real sockets on 127.0.0.1 (free ports).
 add_executable(sqn_mcp_tests tests/mcp_tests.cpp)
 target_link_libraries(sqn_mcp_tests PRIVATE sqn_mcp sqn_warnings)

@@ -651,7 +651,12 @@ void Synth::prepare(double sampleRate) {
         xoA3_ = g * xoA2_;
     }
     limStep_ = 1.0 / (0.010 * sampleRate_);  // full crossfade in about 10 ms
-    limMix_ = limTarget_ = limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+    guard_ = guardMoving_ = guardSet_.load(std::memory_order_acquire);
+    limMix_ = limTarget_ = guard_ || limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+    ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
+    guardCur_ = guardTarget_ = guardTarget();
+    guardDown_ = static_cast<float>(1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.002 * sampleRate_))));
+    guardUp_ = static_cast<float>(1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.030 * sampleRate_))));
     gainCoef_ = 1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.010 * sampleRate_)));  // about 10 ms
     gainCur_ = gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
 }
@@ -700,6 +705,15 @@ void Synth::setLimiterCeilingDb(float db) {
 }
 
 void Synth::setLimiterEnabled(bool on) { limiterSet_.store(on, std::memory_order_relaxed); }
+
+// Where the ceiling is to be: the person's, under the guard never more than 5 dB above the master. Not below 1e-6 (a muted
+// master): the limiter divides by the knee.
+float Synth::guardTarget() const {
+    const float person = ceilingSet_.load(std::memory_order_relaxed);
+    if (!guard_) return person;
+    constexpr float kOver = 1.7782794f;  // kGuardOverMasterDb
+    return std::max(1e-6f, std::min(person, masterGainSet_.load(std::memory_order_relaxed) * kOver));
+}
 
 void Synth::setEffect(Fx which, float value) {
     const int i = static_cast<int>(which);
@@ -760,8 +774,16 @@ void Synth::applySettings() {
     unisonVoices_ = unisonVoicesSet_.load(std::memory_order_relaxed);
     unisonDetune_ = unisonDetuneSet_.load(std::memory_order_relaxed);
     unisonWidth_ = unisonWidthSet_.load(std::memory_order_relaxed);
+    const float ceilingBefore = ceiling_;
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
-    limTarget_ = limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+    guard_ = guardSet_.load(std::memory_order_acquire);
+    if (guard_ && !guardMoving_) {
+        guardMoving_ = true;
+        // With the limiter off there is nothing to come down from: the crossfade into it is the smooth part.
+        guardCur_ = limMix_ > 0.0 ? ceilingBefore : std::min(ceilingBefore, guardTarget());
+    }
+    if (guardMoving_) guardTarget_ = guardTarget();
+    limTarget_ = guard_ || limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
     gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
     for (int i = 0; i < kNumKnobs; ++i) knobs_[uz(i)] = knobSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
@@ -1507,6 +1529,19 @@ void Synth::renderChunk(float* left, float* right, int n) {
         limBuf_[static_cast<size_t>(i)] = static_cast<float>(lm);
     }
     limMix_ = lm;
+    const bool guarded = guardMoving_;
+    if (guarded) {
+        float c = guardCur_;
+        for (int i = 0; i < n; ++i) {
+            if (c != guardTarget_) {
+                c += (guardTarget_ - c) * (guardTarget_ < c ? guardDown_ : guardUp_);
+                if (std::fabs(guardTarget_ - c) <= 1e-4f * guardTarget_) c = guardTarget_;
+            }
+            ceilBuf_[static_cast<size_t>(i)] = c;
+        }
+        guardCur_ = c;
+        if (!guard_ && c == guardTarget_) guardMoving_ = false;
+    }
     const double r = 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
     const float ceiling = ceiling_;
     const float knee = 0.5f * ceiling;
@@ -1527,9 +1562,11 @@ void Synth::renderChunk(float* left, float* right, int n) {
             y1 = y;
             const float yf = static_cast<float>(y);
             const float a = std::fabs(yf);
-            const float soft = knee + knee * math::tanh((a - knee) / knee);
-            float o = a <= knee ? yf : (yf < 0.0f ? -soft : soft);
-            o = o > ceiling ? ceiling : (o < -ceiling ? -ceiling : o);  // the ceiling is a hard guarantee, not only the tanh limit
+            const float top = guarded ? ceilBuf_[static_cast<size_t>(i)] : ceiling;
+            const float bend = guarded ? 0.5f * top : knee;
+            const float soft = bend + bend * math::tanh((a - bend) / bend);
+            float o = a <= bend ? yf : (yf < 0.0f ? -soft : soft);
+            o = o > top ? top : (o < -top ? -top : o);  // the ceiling is a hard guarantee, not only the tanh limit
             const float lmx = limBuf_[static_cast<size_t>(i)];
             if (lmx < 1.0f) o = lmx <= 0.0f ? yf : yf + lmx * (o - yf);  // bypassed or crossfading; at 1 the line above stays bit-identical
             o = (o - o == 0.0f) ? o : 0.0f;

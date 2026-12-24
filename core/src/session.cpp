@@ -80,6 +80,12 @@ namespace {
 
 constexpr size_t kJoinedCommands = 16;
 
+// What a change of these kinds alone cannot make louder.
+constexpr uint32_t kSilentChanges = ChangeLayout | ChangeName | ChangeDice;
+
+// The end of a state whose guard is on, inserted before the closing brace of the patch.
+constexpr std::string_view kGuardField = ",\n  \"ai_unreleased\": true\n}\n";
+
 std::string signature(const CompileStatus& s) {
     std::string out = s.published ? "P" : "-";
     if (s.ampNoRelease) out += "A";
@@ -120,6 +126,7 @@ Session::Session(Document initial, PatchExchange* exchange, size_t maxHistory)
 void Session::setSynth(Synth* synth) {
     synth_ = synth;
     if (synth_) {
+        synth_->setGuard(guarded());
         setSampleRate(synth_->sampleRate());
         applyEngineSettings(doc_, *synth_);
         applyParams(doc_, *synth_);
@@ -277,6 +284,8 @@ void Session::commit(Cause cause, uint32_t mask) {
     if (!mcpMark_ && (cause == Cause::Load || gain != seenGain_)) personGain_ = gain;
     seenGain_ = gain;
     if (!mcpMark_ && cause != Cause::Host) personSound_.reset();
+    // Before anything is published: the audio thread takes a new patch first and then reads the settings.
+    if (synth_) synth_->setGuard(guarded());
     if (cause != Cause::Host) {
         ++contentRevision_;
         held_.clear();  // a real change: the rejected state no longer stands in for the patch
@@ -320,11 +329,13 @@ void Session::commit(Cause cause, uint32_t mask) {
 }
 
 // One call of execute() is one undo step, also when it needed two commands (the second one brings block copies).
-void Session::record(const std::vector<const CommandResult*>& results) {
+void Session::record(const std::vector<const CommandResult*>& results, uint64_t aiBefore) {
     if (gestureDepth_ == 0) {
         redo_.clear();
         Entry e;
         e.mcp = mcpMark_;
+        e.aiBefore = aiBefore;
+        e.aiAfter = doc_.aiMark;
         for (const CommandResult* r : results) {
             e.forward.push_back(r->resolved);
             e.keys.push_back(coalesceKey(r->resolved));
@@ -336,9 +347,11 @@ void Session::record(const std::vector<const CommandResult*>& results) {
     }
     if (!open_) {
         open_.emplace();
+        open_->aiBefore = aiBefore;
         redo_.clear();
     }
     Entry& e = *open_;
+    e.aiAfter = doc_.aiMark;
     for (const CommandResult* r : results) {
         const uint64_t key = coalesceKey(r->resolved);
         // Same knob/setting/formula again: one edit. Only looks back to the last command that is not mergeable,
@@ -388,14 +401,17 @@ void Session::join(Entry& older, Entry&& newer, size_t olderIndex) {
     older.keys.insert(older.keys.end(), newer.keys.begin(), newer.keys.end());
     older.inverse.insert(older.inverse.begin(), std::make_move_iterator(newer.inverse.begin()), std::make_move_iterator(newer.inverse.end()));
     for (auto& m : newer.moved) older.moved.push_back(std::move(m));
+    older.aiAfter = newer.aiAfter;
     if (older.forward.size() <= kJoinedCommands) return;
     Document d = doc_;  // back to the patch after this step, then before it
     for (size_t i = undo_.size(); i-- > olderIndex + 1;)
         for (const Command& cmd : undo_[i].inverse)
             if (!applyCommand(d, cmd, false).ok) return;
-    const Document after = d;
+    Document after = d;
+    after.aiMark = older.aiAfter;
     for (const Command& cmd : older.inverse)
         if (!applyCommand(d, cmd, false).ok) return;
+    d.aiMark = older.aiBefore;
     older.forward = {makeSetPatch(after)};
     older.inverse = {makeSetPatch(std::move(d))};
     older.keys = {0};
@@ -441,8 +457,10 @@ CommandResult Session::execute(const Command& cmd) {
             mask |= changeMask(copies.resolved);
         }
     }
+    const uint64_t aiBefore = doc_.aiMark;
+    if (mcpMark_ && (mask & ~kSilentChanges)) markAi(next);
     doc_ = std::move(next);
-    record(done);
+    record(done, aiBefore);
     commit(Cause::Command, mask);
     return r;
 }
@@ -518,7 +536,8 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
     if (e.mcp)
         for (const Setting s : {Setting::MasterGainDb, Setting::Limiter, Setting::LimiterCeilingDb})
             tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
-    r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source);
+    tmp.aiMark = undoing ? e.aiBefore : e.aiAfter;
+    r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source) || tmp.aiMark != doc_.aiMark;
     doc_ = std::move(tmp);
     to.push_back(std::move(e));
     if (r.changed) commit(undoing ? Cause::Undo : Cause::Redo, mask);
@@ -567,6 +586,7 @@ CommandResult Session::load(Document d) {
         source->original = std::make_shared<const Document>(d);
         d.source = std::move(source);
     }
+    if (mcpMark_) markAi(d);
     doc_ = std::move(d);
     undo_.clear();
     redo_.clear();
@@ -575,9 +595,50 @@ CommandResult Session::load(Document d) {
     return r;
 }
 
-CommandResult Session::loadFromBytes(std::string_view bytes, std::vector<Diagnostic>* warnings) {
+void Session::markAi(Document& d) const {
+    d.aiMark = ++aiSerial_;
+    if (d.source && d.source != doc_.source && d.source->original) {
+        Document original = *d.source->original;
+        original.aiMark = d.aiMark;
+        auto source = std::make_shared<PatchSource>(*d.source);
+        source->original = std::make_shared<const Document>(std::move(original));
+        d.source = std::move(source);
+    }
+}
+
+void Session::release() {
+    if (notifying_ || !guarded()) return;
+    released_.insert(doc_.aiMark);
+    if (synth_) synth_->setGuard(false);
+    const ChangeInfo info{revision_, Cause::Host, ChangeStatus};  // no new revision: nothing of the patch changed
+    notifying_ = true;
+    const std::vector<Listener*> copy = listeners_;
+    for (Listener* l : copy) l->documentChanged(info);
+    notifying_ = false;
+}
+
+std::string Session::saveState() const {
+    std::string out = save();
+    const size_t brace = out.rfind('}');
+    if (!held_.empty() || !guarded() || brace == std::string::npos) return out;
+    out.erase(brace);
+    while (!out.empty() && (out.back() == '\n' || out.back() == ' ')) out.pop_back();
+    return out + std::string(kGuardField);
+}
+
+CommandResult Session::loadFromBytes(std::string_view bytes, std::vector<Diagnostic>* warnings) { return loadBytes(bytes, warnings, false); }
+CommandResult Session::loadState(std::string_view bytes, std::vector<Diagnostic>* warnings) { return loadBytes(bytes, warnings, true); }
+
+CommandResult Session::loadBytes(std::string_view bytes, std::vector<Diagnostic>* warnings, bool state) {
     if (notifying_) return busy();
-    ParseResult p = parsePatch(bytes);
+    std::string plain;
+    bool guard = false;
+    if (state && bytes.size() > kGuardField.size() && bytes.substr(bytes.size() - kGuardField.size()) == kGuardField) {
+        guard = true;
+        plain.assign(bytes.substr(0, bytes.size() - kGuardField.size()));
+        plain += "\n}\n";
+    }
+    ParseResult p = parsePatch(guard ? std::string_view(plain) : bytes);
     if (warnings) *warnings = std::move(p.warnings);
     if (!p.ok) {
         CommandResult r;
@@ -586,6 +647,7 @@ CommandResult Session::loadFromBytes(std::string_view bytes, std::vector<Diagnos
         if (!bytes.empty()) held_.assign(bytes);
         return r;
     }
+    if (guard) p.doc.aiMark = ++aiSerial_;
     auto source = std::make_shared<PatchSource>();
     source->original = std::make_shared<const Document>(p.doc);
     source->byName = true;  // a project or file state: which preset it is, is found by its name (V10)

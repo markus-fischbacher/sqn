@@ -231,6 +231,9 @@ struct Document {
     // operator== ignores them.
     SlotId nextSlotId = 1;
     ConstId nextConstId = 1;
+    // Which change of an AI this sound holds, 0 = none (Session::guarded). Bookkeeping like `source`: not saved, ignored by
+    // operator==, travels with copies of the document (undo, redo, A/B, the dice's history).
+    uint64_t aiMark = 0;
 
     Document();
     int slotIndex(SlotId id) const;  // -1 if unknown

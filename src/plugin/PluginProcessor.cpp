@@ -700,7 +700,7 @@ void SqnProcessor::pollHostParams()
 void SqnProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     // Hosts call this on the message thread (the Session is message-thread state); the bytes are the file as is.
-    const std::string bytes = session_.save();
+    const std::string bytes = session_.saveState();
     dest.replaceAll (bytes.data(), bytes.size());
 }
 
@@ -714,7 +714,7 @@ void SqnProcessor::setStateInformation (const void* data, int size)
     // unchanged until the user edits (a project from a newer SQN is not overwritten by an older one).
     auto load = [this, &bytes]
     {
-        const auto r = session_.loadFromBytes (bytes);
+        const auto r = session_.loadState (bytes);
         // Ableton Live keeps the value of the VST3 parameter "Program" itself and sets it again shortly after restoring a state
         // (seen after a track copy; device delete and undo takes the same way). That repeat is no choice and must not load the factory
         // preset over the restored, possibly changed sound. The AU is not affected: its preset menu stays a choice.

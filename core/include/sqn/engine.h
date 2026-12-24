@@ -360,6 +360,12 @@ public:
     // Limiter on/off (default on). Off: the limiter stage is bypassed, DC filter, master gain and the NaN/inf guard stay, the output may
     // exceed 0 dBFS. Switching crossfades over about 10 ms (per-sample ramp), so it does not click.
     void setLimiterEnabled(bool on);
+    // Guard for changes the person has not released (SPEC-mcp 3.4): the limiter is on whatever setLimiterEnabled said, and the
+    // ceiling is min(setLimiterCeilingDb, master gain + kGuardOverMasterDb). It follows the master, may lie far below the
+    // -24 dB of the person's setting, and moves smoothly: down within a few milliseconds, up more slowly. Off (default): the
+    // output is bit for bit what it was without the guard.
+    static constexpr float kGuardOverMasterDb = 5.0f;
+    void setGuard(bool on) { guardSet_.store(on, std::memory_order_release); }
     // Effects (effects.h): the fixed chain Chorus, Delay, Hall between the voice mix and the output stage. Same rules as the
     // other settings (atomics, taken over at the start of process()). Values are clamped to their range, NaN is ignored.
     void setEffect(Fx which, float value);
@@ -580,7 +586,7 @@ private:
     std::atomic<int> unisonVoicesSet_{1};
     std::atomic<float> unisonDetuneSet_{0.0f}, unisonWidthSet_{0.0f};
     std::atomic<float> masterGainSet_{0.5f}, patchGainSet_{1.0f}, ceilingSet_{0.891f};
-    std::atomic<bool> limiterSet_{true};
+    std::atomic<bool> limiterSet_{true}, guardSet_{false};
     std::array<std::atomic<float>, kFxCount> fxSet_;
     std::array<std::atomic<int>, kFxCount> fxMacroSet_;  // written after lo and hi (release): a reader that sees the macro sees its range
     std::array<std::atomic<float>, kFxCount> fxLoSet_, fxHiSet_;
@@ -598,6 +604,9 @@ private:
     int unisonVoices_ = 1;
     float unisonDetune_ = 0.0f, unisonWidth_ = 0.0f;
     float ceiling_ = 0.891f;
+    bool guard_ = false, guardMoving_ = false;  // moving: the ceiling comes from ceilBuf_ (guard on, or on its way out)
+    float guardTarget_ = 0.891f, guardCur_ = 0.891f, guardDown_ = 0.01f, guardUp_ = 0.001f;
+    float guardTarget() const;
     double limTarget_ = 1.0, limMix_ = 1.0, limStep_ = 0.002;  // limiter share 0..1: ramp state, per-sample step
     double gainCur_ = 0.5, gainTarget_ = 0.5, gainCoef_ = 0.002;
     // Pitch bend: target (-1..1) and the smoothed value in semitones, one value per sample of the current chunk.
@@ -689,7 +698,7 @@ private:
     int overrideCount_ = 0;
     int overrideKnob_[kNumKnobs]{};
     std::vector<double> coef_;      // 3 blocks: filter coefficients
-    std::array<float, kMaxBlock> limBuf_{};  // limiter share per sample of the chunk
+    std::array<float, kMaxBlock> limBuf_{}, ceilBuf_{};  // limiter share per sample of the chunk
     std::array<double, kMaxBlock> gainBuf_{};  // master gain per sample of the chunk
     double xoA1_ = 0, xoA2_ = 0, xoA3_ = 0;    // crossover coefficients (120 Hz, Butterworth, two stages = Linkwitz-Riley 4th order)
     ExecContext audioCtx_;          // input pointers for audio-rate slots

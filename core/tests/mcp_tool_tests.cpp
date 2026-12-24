@@ -882,6 +882,40 @@ void testHostile(const fs::path& dir) {
 
 }  // namespace
 
+// The guard (spec 3.4): every changing tool switches it on, accepting a proposal too, and no tool lifts it.
+void testGuard(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    h.canAsk = true;
+    ProposalStore& store = server.services.proposals;
+    const auto fresh = [&] { CHECK(h.s.load(initDocument()).ok && !h.s.guarded()); };
+
+    h.confirm = true;
+    CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"value\":0.4}]"))) && !h.s.guarded());  // only proposed
+    CHECK(store.accept(store.list(server.id).back().id) == AcceptStatus::Accepted && h.s.guarded());
+
+    h.confirm = false;
+    const std::pair<const char*, std::string> changes[] = {
+        {"set_knob", "\"knobs\":[{\"knob\":\"k1\",\"value\":0.4}]"},
+        {"set_formula", "\"slot\":" + num(h.slot(Role::Osc)) + ",\"text\":\"0.1 * sin1(ph)\""},
+        {"load_preset", "\"id\":\"factory:bass\""},
+        {"roll_dice", "\"mode\":\"new\",\"type\":\"kick\""},
+    };
+    for (const auto& [tool, args] : changes) {
+        fresh();
+        const std::string r = server.call(tool, server.write(args));
+        CHECK(succeeded(r));
+        CHECK(h.s.guarded());
+    }
+    // Neither a later load nor the AI's undo of one of two changes releases.
+    CHECK(succeeded(server.call("load_preset", server.write("\"id\":\"factory:bass\""))) && h.s.guarded());
+    fresh();
+    CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"value\":0.4}]"))));
+    CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k2\",\"value\":0.4}]"))));
+    CHECK(succeeded(server.call("undo", server.write())) && h.s.guarded());
+    CHECK(succeeded(server.call("undo", server.write())) && !h.s.guarded());  // nothing of the AI is left
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("usage: sqn_mcp_tool_tests <user dir>\n");
@@ -900,6 +934,7 @@ int main(int argc, char** argv) {
     testLoudness(dir / "loudness");
     testQueue(dir / "queue");
     testLouder(dir / "louder");
+    testGuard(dir / "guard");
     testConfirm(dir / "confirm");
     testRender(dir / "render");
     testPresets(dir / "presets");

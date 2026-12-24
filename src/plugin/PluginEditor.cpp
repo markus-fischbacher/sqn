@@ -1698,7 +1698,7 @@ void SqnEditor::showAbout()
 {
     // Inside the editor (a window of its own could end up behind a DAW's floating plug-in window) and closed with it. Plain text: nothing
     // here opens a browser or the network.
-    aboutBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::InfoIcon, ui::tr (ui::Text::app_about_title), aboutText(), ui::tr (ui::Text::app_settings_close))
+    aboutBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::NoIcon, ui::tr (ui::Text::app_about_title), aboutText(), ui::tr (ui::Text::app_settings_close))
                                                        .withParentComponent (this),
                                                    nullptr);
 }

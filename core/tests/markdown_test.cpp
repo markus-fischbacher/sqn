@@ -80,6 +80,7 @@ static void testLinks() {
     CHECK(resolveLink("reference/a.md", "b.md#sec") == "reference/b.md");
     CHECK(resolveLink("guide/signalfluss.md", "../reference/index.md") == "reference/index.md");
     CHECK(resolveLink("reference/index.md", "../guide/signalfluss.md") == "guide/signalfluss.md");
+    CHECK(resolveLink("guide/erste-schritte.md", "macros.md") == "guide/macros.md");
 }
 
 static void testShippedPages() {

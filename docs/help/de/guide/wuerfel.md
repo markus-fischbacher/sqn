@@ -2,6 +2,8 @@
 
 Der Würfel baut Dir Klänge nach festen Regeln. Es ist Zufall, keine KI. Ein Wurf ist **ein** Schritt: Mit Rückgängig holst Du den alten Klang zurück.
 
+Du findest ihn in der Ansicht **Einfach** unter den Kurven und in der Ansicht **Experte** im Reiter **Würfel**.
+
 ## Die zwei Knöpfe
 
 - **Neu würfeln** baut den Klang für das gewählte Instrument (Kick, Bass, Arp oder Pad) neu.

@@ -32,8 +32,8 @@
   "en": "Computer keyboard"
  },
  "app.keys_computer_tooltip": {
-  "de": "A S D F G H J K L spielen die weißen Tasten, W E T Z U die schwarzen. Y und X ändern die Oktave, die Leertaste hält die Töne. Ein Textfeld mit Fokus bekommt die Tasten selbst.",
-  "en": "A S D F G H J K L play the white keys, W E T Z U the black ones. Y and X change the octave, the space bar holds the notes. A text field with focus gets the keys itself."
+  "de": "A S D F G H J K L spielen die weißen Tasten, W E T Z U O P die schwarzen. Y und X ändern die Oktave, die Leertaste hält die Töne. Ein Textfeld mit Fokus bekommt die Tasten selbst.",
+  "en": "A S D F G H J K L play the white keys, W E T Z U O P the black ones. Y and X change the octave, the space bar holds the notes. A text field with focus gets the keys itself."
  },
  "app.keys_mod": {
   "de": "Mod",
@@ -1560,7 +1560,7 @@
   "en": "Library"
  },
  "lib.button_tooltip": {
-  "de": "Bausteine und ganze Klänge (Cmd/Ctrl+B)",
+  "de": "Bausteine und ganze Klänge (Cmd/Strg+B)",
   "en": "Blocks and whole sounds (Cmd/Ctrl+B)"
  },
  "lib.menu": {
@@ -1668,11 +1668,11 @@
   "en": "The patch has no slot."
  },
  "lib.inserted": {
-  "de": "„{name}“ steht jetzt in s{n}. Rückgängig mit Cmd/Ctrl+Z.",
+  "de": "„{name}“ steht jetzt in s{n}. Rückgängig mit Cmd/Strg+Z.",
   "en": "\"{name}\" is now in s{n}. Undo with Cmd/Ctrl+Z."
  },
  "lib.loaded": {
-  "de": "„{name}“ geladen. Rückgängig mit Cmd/Ctrl+Z.",
+  "de": "„{name}“ geladen. Rückgängig mit Cmd/Strg+Z.",
   "en": "\"{name}\" loaded. Undo with Cmd/Ctrl+Z."
  },
  "lib.version_question": {
@@ -2194,6 +2194,10 @@
  "dice.locked_along_slot": {
   "de": "Mitgesperrt durch Slot {n}. Klick: selbst sperren.",
   "en": "Locked along by slot {n}. Click to lock it yourself."
+ },
+ "settings.first_steps": {
+  "de": "Erste Schritte",
+  "en": "First steps"
  },
  "nosound.menu": {
   "de": "Kein Ton?",

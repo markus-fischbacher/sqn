@@ -5260,7 +5260,8 @@ float runBlocks (SqnProcessor& proc, int blocks, int skip = 0)
 // ---- Panic: header button in plug-in and app (both layouts), what it silences, Esc in the app only, the SQN-P040 hint.
 void setAmpFormula (SqnProcessor& proc, const char* formula)
 {
-    for (const auto& sl : proc.session().document().slots)
+    const auto slots = proc.session().document().slots;  // a copy: execute() replaces the document
+    for (const auto& sl : slots)
         if (sl.role == sqn::Role::Amp)
             CHECK (proc.execute (sqn::SetFormula { sl.id, formula }).ok);
 }

@@ -9159,6 +9159,19 @@ void mcpGuardTest()
     juce::MemoryBlock again;
     other.getStateInformation (again);
     CHECK (again == state);
+    // The person's own dice end the guard; undo and the dice's own history bring it back with the sound.
+    proc.presets().loadSound (sqn::initDocument());
+    session.setMcpMark (true);
+    CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.7f }).ok);
+    session.setMcpMark (false);
+    CHECK (session.guarded());
+    proc.dice().roll (sqn::DiceMode::New);
+    CHECK (finishThrow (proc));
+    CHECK (! session.guarded() && proc.dice().historySize() >= 2);
+    CHECK (session.undo().ok && session.guarded());
+    CHECK (session.redo().ok && ! session.guarded());
+    proc.dice().previous();  // back to the sound the first throw started from
+    CHECK (session.guarded());
     // closing the window while the measurement runs ends it cleanly
     CHECK (other.guard().view().guarded);
 }

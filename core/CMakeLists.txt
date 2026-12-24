@@ -179,10 +179,19 @@ add_library(sqn_mcp STATIC
     src/mcp/token.cpp
     src/mcp/hub.cpp
     src/mcp/tools.cpp
+    src/mcp/tools_common.cpp
+    src/mcp/tools_read.cpp
+    src/mcp/tools_patch.cpp
+    src/mcp/tools_library.cpp
+    src/mcp/tools_render.cpp
+    src/mcp/proposals.cpp
+    src/mcp/schema.cpp
+    src/mcp/resources.cpp
     src/mcp/endpoint.cpp
     src/mcp/server.cpp
 )
 add_library(sqn::mcp ALIAS sqn_mcp)
+target_include_directories(sqn_mcp PRIVATE tools)  # render_lib.h: the measurements of render_preview
 target_link_libraries(sqn_mcp PUBLIC sqn_core Threads::Threads)
 target_link_libraries(sqn_mcp PRIVATE $<BUILD_INTERFACE:sqn_warnings>)
 if(WIN32)
@@ -392,6 +401,7 @@ add_test(NAME sqn_error_catalog_tests COMMAND sqn_error_catalog_tests)
 # Generated files (error_catalog.h, docs/help/*/errors) must be up to date with core/errors/errors.json.
 find_package(Python3 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME sqn_mcp_tools_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_mcp_tools.py --check)
     add_test(NAME sqn_error_catalog_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_errors.py --check)
     add_test(NAME sqn_operators_v2_golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ref_operators_v2.py --check)
     add_test(NAME sqn_reference_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_reference.py --check)

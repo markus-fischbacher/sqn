@@ -46,7 +46,7 @@ void one(const uint8_t* data, size_t size) {
     static Hub hub(std::chrono::milliseconds(0));  // no message thread: calls to instances time out at once
     static ToolRegistry tools = [] {
         ToolRegistry t;
-        addBasicTools(t);
+        addAllTools(t);
         return t;
     }();
     EndpointOptions o;

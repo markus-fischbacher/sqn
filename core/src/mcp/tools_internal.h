@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What the tool files share. Everything that takes an InstanceHost runs on the message thread, inside a job of the hub.
+#pragma once
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "sqn/mcp/text.h"
+#include "sqn/mcp/tools.h"
+
+namespace sqn::mcp {
+
+struct ToolText {
+    const char *name, *title;
+    bool readOnly;
+    const char *description, *inputSchema, *example;
+};
+
+using ToolFunction = std::function<ToolResult(const json::Value&, ToolContext&)>;
+using Functions = std::vector<std::pair<std::string_view, ToolFunction>>;
+
+void addReadFunctions(Functions&);
+void addPatchFunctions(Functions&);
+void addLibraryFunctions(Functions&);
+void addRenderFunctions(Functions&);
+const char* instructions();
+
+inline constexpr size_t kMaxName = 128, kMaxMessage = 512, kMaxListed = 32;
+
+// ---- arguments (they passed the schema, so types and required members are known to be right)
+std::string textArg(const json::Value& args, std::string_view key, std::string fallback = {});
+std::optional<double> numberArg(const json::Value& args, std::string_view key);
+int64_t intArg(const json::Value& args, std::string_view key, int64_t fallback = 0);
+bool boolArg(const json::Value& args, std::string_view key);
+std::optional<int> poolIndex(std::string_view name, char prefix, int count);  // "k12" -> 11
+
+// ---- JSON
+std::string quoteClean(std::string_view s, size_t maxBytes = kMaxName, bool newlines = false);  // cleaned, then quoted
+std::string cleanedJson(const json::Value& v);  // every string (and member name) cleaned
+std::string numberJson(double v);
+std::string diagnosticJson(const Diagnostic& d, std::optional<uint32_t> slot = {});
+
+// ---- errors
+ToolResult toolError(ErrorId id, std::string_view hint, const std::string& extraMembers = {});
+ToolResult diagnosticError(const Diagnostic& d, std::string_view hint, std::optional<uint32_t> slot = {});
+ToolResult noServices();
+
+// ---- changing (spec sections 4, 5 and 7)
+struct Warnings {
+    std::vector<std::string> items;  // JSON objects
+    void add(ErrorId id, std::vector<std::string> args = {});
+    void add(const Diagnostic& d);
+    void add(const std::string& message);
+    std::string json() const;
+};
+
+// A change that passed its checks. `apply` runs at once, or later when the person accepts the proposal.
+struct Plan {
+    std::function<ToolResult(InstanceHost&)> apply;
+    std::string summary;  // empty: the cleaned arguments
+};
+// Looks at the instance and either fills the plan or returns why not.
+using Build = std::function<std::optional<ToolResult>(InstanceHost&, Plan&)>;
+
+// The one way every change goes: not during a bounce or a gesture (M009), only on the revision named (M006), and in
+// confirmation mode only as a proposal (refused while nothing can confirm it).
+ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view tool, const Build& build);
+std::optional<ToolResult> writeGate(InstanceHost& host, int64_t revision);
+std::optional<ToolResult> confirmGate(InstanceHost& host);
+
+// The answer of a change: {revision, changed, problems, warnings, extra}.
+std::string changeResult(InstanceHost& host, bool changed, const Warnings& warnings, const std::string& extra = {});
+
+// A dry run on a copy (spec O12). `fresh`: the compile errors the command would add, or leave on a slot it writes.
+struct DryRun {
+    CommandResult result;
+    Document after;
+    CompileStatus status;
+    std::vector<std::pair<std::optional<uint32_t>, Diagnostic>> fresh;
+};
+DryRun dryRun(InstanceHost& host, const Command& cmd);
+// Dry run, refusal of a broken result, then the plan that executes `cmd` as a step "from MCP".
+std::optional<ToolResult> planCommand(InstanceHost& host, Plan& plan, Command cmd, Warnings warnings = {}, std::string extra = {});
+
+// Marks the history while an MCP change runs.
+struct McpStep {
+    explicit McpStep(Session& s) : session(s) { session.setMcpMark(true); }
+    ~McpStep() { session.setMcpMark(false); }
+    Session& session;
+};
+
+// A whole patch (load_patch, load_preset, roll_dice) keeps the person's limiter settings (O10); adds M014 if it differed.
+void keepLimiter(const Document& current, Document& next, Warnings& warnings);
+
+}  // namespace sqn::mcp

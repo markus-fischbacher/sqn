@@ -53,6 +53,9 @@ public:
     void detach(const std::string& id);      // the last one stops it
     void tick() { hub_.service(); }          // every instance's timer calls this
 
+    // Confirmation mode: the waiting proposals, for the plug-in's UI. Message thread, like every access to them.
+    ProposalStore& proposals() { return services_.proposals; }
+
     ServerStatus status() const;
     std::vector<LogEntry> log() const;
     const std::filesystem::path& userDir() const { return options_.userDir; }
@@ -65,6 +68,7 @@ private:
     const ServerOptions options_;
     Hub hub_;
     ToolRegistry tools_;
+    ToolServices services_;
     std::unique_ptr<Endpoint> endpoint_;  // lives as long as the listener, before it
     std::unique_ptr<Listener> listener_;
     mutable std::mutex statusMutex_;

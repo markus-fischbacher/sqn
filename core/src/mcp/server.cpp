@@ -356,7 +356,10 @@ private:
     std::thread accept_;
 };
 
-Service::Service(ServerOptions options) : options_(std::move(options)), hub_(options_.jobTimeout) { addBasicTools(tools_); }
+Service::Service(ServerOptions options) : options_(std::move(options)), hub_(options_.jobTimeout) {
+    services_.userDir = options_.userDir;
+    addAllTools(tools_);
+}
 
 Service::~Service() { stop(); }
 
@@ -368,7 +371,9 @@ void Service::start() {
         if (ensureToken(options_.userDir).empty()) {
             st.problem = "no token file";
         } else {
-            auto endpoint = std::make_unique<Endpoint>(hub_, tools_, options_.protocol);
+            EndpointOptions protocol = options_.protocol;
+            protocol.services = &services_;
+            auto endpoint = std::make_unique<Endpoint>(hub_, tools_, protocol);
             auto listener = std::make_unique<Listener>(*endpoint, options_, [this](LogEntry e) {
                 const std::lock_guard<std::mutex> l(statusMutex_);
                 if (log_.size() >= kLogEntries) log_.erase(log_.begin());
@@ -438,6 +443,7 @@ std::string Service::attach(InstanceHost& host) {
 }
 
 void Service::detach(const std::string& id) {
+    services_.proposals.dropInstance(id);
     hub_.remove(id);  // waiting jobs for it end now
     if (hub_.size() == 0)
         stop();

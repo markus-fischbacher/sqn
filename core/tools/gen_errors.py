@@ -21,6 +21,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 SRCS = [os.path.join(ROOT, "core", "errors", n) for n in ("errors.json", "errors_commands.json", "errors_files.json", "errors_themes.json", "errors_blocks.json", "errors_presets.json")]
 HEADER = os.path.join(ROOT, "core", "include", "sqn", "error_catalog.h")
 HELP = os.path.join(ROOT, "docs", "help")
+MCP_HELP = os.path.join(ROOT, "core", "src", "mcp", "error_help.inc")
 LANGS = ("de", "en")
 SRCS.append(os.path.join(ROOT, "core", "errors", "errors_dice.json"))  # SQN-D
 SRCS.append(os.path.join(ROOT, "core", "errors", "errors_mcp.json"))  # SQN-M
@@ -193,9 +194,18 @@ def make_index(errs, lang):
     return "\n".join(out)
 
 
+def make_mcp_help(errs):
+    """What an ID means and what to do, in English, for the MCP resource sqn://errors/{id}."""
+    out = ["// " + GEN_NOTE]
+    for e in errs:
+        out.append("{%s, %s, %s, %s}," % (cstr(tagof(e)), cstr(e["title"]["en"]), cstr(e["was"]["en"]), cstr(e["tun"]["en"])))
+    out.append("")
+    return "\n".join(out)
+
+
 def build():
     errs = load()
-    files = {HEADER: make_header(errs)}
+    files = {HEADER: make_header(errs), MCP_HELP: make_mcp_help(errs)}
     for lang in LANGS:
         d = os.path.join(HELP, lang, "errors")
         files[os.path.join(d, "index.md")] = make_index(errs, lang)

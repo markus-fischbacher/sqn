@@ -280,7 +280,7 @@ void testServer(const fs::path& dir) {
     std::string r = send(*service, discover);
     CHECK(statusOf(r) == 200 && has(r, "Content-Type: application/json"));
     CHECK(has(r, "\"supportedVersions\":[\"2026-07-28\"]") && has(r, "\"resultType\":\"complete\"") && has(r, "\"ttlMs\":0") &&
-          has(r, "\"cacheScope\":\"private\"") && has(r, "\"capabilities\":{\"tools\":{}}") && has(r, "\"version\":\"9.9.9\""));
+          has(r, "\"cacheScope\":\"private\"") && has(r, "\"capabilities\":{\"tools\":{},\"resources\":{}}") && has(r, "\"version\":\"9.9.9\""));
     CHECK(!has(r, "Access-Control"));
     r = send(*service, Request{});
     CHECK(statusOf(r) == 200 && r.find("\"get_status\"") < r.find("\"list_instances\"") && has(r, "\"readOnlyHint\":true"));
@@ -390,7 +390,7 @@ void testServer(const fs::path& dir) {
     q = {};
     q.method = "subscriptions/listen";
     CHECK(expect(q, 404, "-32601"));
-    q.method = "resources/list";
+    q.method = "prompts/list";
     CHECK(expect(q, 404, "-32601"));
     CHECK(expect(call("no_such_tool"), 200, "-32602"));
     CHECK(expect(call("get_status"), 200, "-32602"));
@@ -584,7 +584,11 @@ void testSources() {
         for (const auto& e : fs::directory_iterator(root / sub)) {
             const std::string s = slurp(e.path());
             ++files;
-            CHECK(!has(s, "sqn/engine.h") && !has(s, "Synth") && !has(s, "->process(") && !has(s, ".process("));
+            // render_preview plays a copy through an engine of its own; nothing else names the engine at all, and nobody
+            // reaches the one of an instance.
+            if (e.path().filename() != "tools_render.cpp")
+                CHECK(!has(s, "sqn/engine.h") && !has(s, "Synth") && !has(s, "->process(") && !has(s, ".process("));
+            CHECK(!has(s, "PatchExchange") && !has(s, "setSynth"));
         }
     CHECK(files >= 12);
 }

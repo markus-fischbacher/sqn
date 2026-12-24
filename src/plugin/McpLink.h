@@ -21,6 +21,8 @@ class McpLink : private sqn::mcp::InstanceHost
 {
 public:
     static constexpr const char* kEnabledKey = "mcp_enabled";
+    static constexpr const char* kAudioKey = "mcp_audio";      // "1": the AI may get the sound of a preview
+    static constexpr const char* kConfirmKey = "mcp_confirm";  // "0": changes apply without asking (on by default)
     static constexpr int kTicksPerCheck = 30;  // the switch is read once a second at 30 Hz
 
     explicit McpLink (SqnProcessor& p) : proc (p) {}
@@ -35,6 +37,13 @@ public:
     bool attached() const { return ! id.empty(); }
     const std::string& instanceId() const { return id; }
 
+    // ---- Confirmation mode, for the UI (message thread). A UI that shows the proposals and offers "accept" and "reject"
+    // says so with setConfirmUi; until then every change is refused while confirmation mode is on.
+    void setConfirmUi (bool present) { confirmUi = present; }
+    std::vector<sqn::mcp::Proposal> proposals() const;
+    sqn::mcp::AcceptStatus accept (const std::string& proposalId);
+    bool reject (const std::string& proposalId);
+
     // The one server of this process. Made at the first use (it starts nothing by itself).
     static sqn::mcp::Service& service();
 
@@ -43,10 +52,20 @@ private:
     std::string displayName() override;
     bool renderingOffline() override;
     sqn::CommandResult execute (const sqn::Command&) override;
+    sqn::CommandResult undo() override;
+    sqn::CommandResult loadPreset (const sqn::PresetEntry&) override;
+    sqn::CommandResult loadSound (sqn::Document) override;
+    bool confirmRequired() override;
+    bool canConfirm() override { return confirmUi; }
+    bool audioAllowed() override;
+    bool diceBusy() override;
+    sqn::Lang language() override;
+    const sqn::BlockLibrary& blockLibrary() override;
 
     SqnProcessor& proc;
     std::string id;
     juce::String trackName;
+    bool confirmUi = false;
     int ticks = 0;
 };
 }

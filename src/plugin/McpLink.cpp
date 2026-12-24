@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "PluginProcessor.h"
+#include "Ui.h"
 #include "UserSettings.h"
 
 namespace ui
@@ -50,6 +51,25 @@ void McpLink::detach()
 sqn::Session& McpLink::session() { return proc.session(); }
 bool McpLink::renderingOffline() { return proc.isNonRealtime(); }
 sqn::CommandResult McpLink::execute (const sqn::Command& c) { return proc.execute (c); }
+
+sqn::CommandResult McpLink::undo() { return proc.undo(); }
+sqn::CommandResult McpLink::loadPreset (const sqn::PresetEntry& p) { return proc.presets().load (p); }
+sqn::CommandResult McpLink::loadSound (sqn::Document d) { return proc.presets().loadSound (std::move (d)); }
+bool McpLink::confirmRequired() { return UserSettings::get (kConfirmKey) != "0"; }
+bool McpLink::audioAllowed() { return UserSettings::get (kAudioKey) == "1"; }
+bool McpLink::diceBusy() { return proc.dice().rolling(); }
+sqn::Lang McpLink::language() { return ui::lang(); }
+const sqn::BlockLibrary& McpLink::blockLibrary() { return proc.blockLibrary(); }
+
+std::vector<sqn::mcp::Proposal> McpLink::proposals() const
+{
+    return attached() ? service().proposals().list (id) : std::vector<sqn::mcp::Proposal>();
+}
+sqn::mcp::AcceptStatus McpLink::accept (const std::string& proposalId)
+{
+    return attached() ? service().proposals().accept (proposalId) : sqn::mcp::AcceptStatus::Unknown;
+}
+bool McpLink::reject (const std::string& proposalId) { return attached() && service().proposals().reject (proposalId); }
 
 std::string McpLink::displayName()
 {

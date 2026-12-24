@@ -110,6 +110,11 @@ public:
     size_t undoDepth() const { return undo_.size() + (open_ ? 1 : 0); }
     size_t maxHistory() const { return maxHistory_; }
 
+    // Who made a step (SPEC-mcp, O16): steps recorded while the mark is set are "from MCP", and only such a step may be
+    // taken back by MCP. A step keeps its mark through undo and redo.
+    void setMcpMark(bool on) { mcpMark_ = on; }
+    bool topStepIsMcp() const { return !open_ && !undo_.empty() && undo_.back().mcp; }
+
     // Replaces the document (file load, preset). Not a command: the history is cleared. Compiles and publishes
     // synchronously, so the first audio block already uses the loaded patch.
     CommandResult load(Document d);
@@ -151,6 +156,7 @@ private:
         std::vector<Command> forward;  // in application order
         std::vector<Command> inverse;  // in undo order (newest first)
         std::vector<uint64_t> keys;    // coalesce key per forward command
+        bool mcp = false;              // see setMcpMark
     };
     void record(const std::vector<const CommandResult*>& results);
     void closeGesture();
@@ -178,6 +184,7 @@ private:
     std::deque<Entry> undo_, redo_;
     std::optional<Entry> open_;  // the entry of the open gesture
     int gestureDepth_ = 0;
+    bool mcpMark_ = false;
     bool notifying_ = false;
     std::vector<Listener*> listeners_;
 };

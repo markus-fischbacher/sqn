@@ -16,7 +16,9 @@
 #include <utility>
 #include <vector>
 
+#include "sqn/preset_session.h"
 #include "sqn/session.h"
+#include "sqn/ui_logic.h"
 
 namespace sqn::mcp {
 
@@ -28,6 +30,19 @@ public:
     virtual std::string displayName() = 0;  // the track name from the host, else the patch name (spec O19)
     virtual bool renderingOffline() { return false; }  // then writing is refused (SQN-M009)
     virtual CommandResult execute(const Command& c) { return session().execute(c); }  // so the DAW sees the gesture
+    virtual CommandResult undo() { return session().undo(); }
+    // A preset keeps being the origin, a sound (template, patch, throw) has none. Both leave the master volume alone.
+    virtual CommandResult loadPreset(const PresetEntry& p) { return execute(switchPatchCommand(session().document(), p.doc)); }
+    virtual CommandResult loadSound(Document d) { return execute(switchPatchCommand(session().document(), std::move(d))); }
+
+    // Confirmation mode (spec O18) is on unless the person switched it off. A change then waits as a proposal; while
+    // nothing can show and answer proposals (canConfirm), it is refused. The defaults are the safe ones.
+    virtual bool confirmRequired() { return true; }
+    virtual bool canConfirm() { return false; }
+    virtual bool audioAllowed() { return false; }  // "send audio to the AI" (spec 5.2)
+    virtual bool diceBusy() { return false; }      // the person's own throw is running: it has priority
+    virtual Lang language() { return Lang::En; }   // of the knob names a block or a throw brings
+    virtual const BlockLibrary& blockLibrary() { return BlockLibrary::builtin(); }
 };
 
 enum class CallStatus {

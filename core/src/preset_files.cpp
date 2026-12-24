@@ -10,10 +10,17 @@
 #include <cstdio>
 #include <mutex>
 #include <system_error>
+#include <thread>
 
 #if defined(_WIN32)
+#include <fcntl.h>
 #include <io.h>
+#include <share.h>
+#include <sys/stat.h>
 #else
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 #endif
 
@@ -148,6 +155,42 @@ std::string numbered(std::string base, int n) {
 fs::path presetFile(const fs::path& folder, const std::string& name) { return folder / pathFromUtf8(name + kPatchFileExtension); }
 
 std::mutex favouritesMutex;  // several instances in one process
+
+// Several processes (two hosts, the app beside a host) read and rewrite the favourites one after the other: a lock on an
+// empty file beside them, held by the system, so a process that dies releases it. It is only ever tried, never waited for:
+// after about a second the change is given up (and reported) instead of hanging the message thread.
+class FavouritesLock {
+public:
+    explicit FavouritesLock(const fs::path& file) {
+        for (int i = 0; i < 200; ++i) {
+#if defined(_WIN32)
+            if (_wsopen_s(&fd_, file.c_str(), _O_CREAT | _O_RDWR, _SH_DENYRW, _S_IREAD | _S_IWRITE) == 0) return;
+            fd_ = -1;
+            if (errno != EACCES) return;  // no lock file possible here: go on without
+#else
+            if (fd_ < 0) fd_ = ::open(file.c_str(), O_RDWR | O_CREAT | O_NONBLOCK | O_CLOEXEC, 0600);
+            if (fd_ < 0 || ::flock(fd_, LOCK_EX | LOCK_NB) == 0) return;
+            if (errno != EWOULDBLOCK && errno != EINTR) return;  // a file system without locks: go on without
+#endif
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        busy_ = true;
+    }
+    ~FavouritesLock() {
+#if defined(_WIN32)
+        if (fd_ >= 0) _close(fd_);
+#else
+        if (fd_ >= 0) ::close(fd_);
+#endif
+    }
+    FavouritesLock(const FavouritesLock&) = delete;
+    FavouritesLock& operator=(const FavouritesLock&) = delete;
+    bool busy() const { return busy_; }
+
+private:
+    int fd_ = -1;
+    bool busy_ = false;
+};
 
 }  // namespace
 
@@ -493,6 +536,11 @@ PresetFolder::FavouriteResult PresetFolder::changeFavourites(const std::string& 
     FavouriteResult r;
     std::error_code ec;
     fs::create_directories(dir_, ec);
+    const FavouritesLock processes(dir_ / "favourites.lock");
+    if (processes.busy()) {
+        r.problem = problem(ErrorId::RWriteFailed, {kFavouritesFileName});
+        return r;
+    }
     const fs::path file = dir_ / kFavouritesFileName;
     std::vector<std::string> keys;
     if (present(file)) {

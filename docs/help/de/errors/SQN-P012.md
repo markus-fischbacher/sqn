@@ -13,7 +13,7 @@ Der zweite Wert ist markiert.
 
 ## Was tun
 
-Setze `+`, `-`, `*` oder `/` dazwischen. Ein Malzeichen darfst du nicht weglassen: `2 * t`, nicht `2t`.
+Setze `+`, `-`, `*` oder `/` dazwischen. Ein Malzeichen darfst Du nicht weglassen: `2 * t`, nicht `2t`.
 
 ## Beispiel
 

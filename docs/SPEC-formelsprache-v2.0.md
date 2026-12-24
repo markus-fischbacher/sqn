@@ -355,7 +355,7 @@ Beispiel Glocke mit krummem Verhältnis, ohne Sprung bei Pitch-Bend und ohne Gre
 | NaN und Unendlich | Argumente wie 2.3, Ausgaben geklemmt oder durch Bauart begrenzt, dazu die bestehende Notbremse | Nie NaN am Ausgang |
 | Pegel | Kein neuer Automatismus, Limiter wie heute | Bekannte Pegel stehen bei jedem Operator |
 | Kurven-Vorschau | Gleicher Code, frischer Zustand, Seed der Beispielnote (Unison 0). `bl…` misst `d` wie im Klang | Die Kurve zeigt, was der erste Anschlag spielt. Lange Zeitachsen bleiben durch die Grenzen für `rate` und `freq` schnell |
-| Konstanten | Zahlen in den Argumenten bekommen Regler nach der bestehenden Regel | Kein Sonderfall |
+| Konstanten | Zahlen in den Argumenten bleiben Zahlen, sie werden nicht von selbst zu Reglern (Entscheidung Maxx, 24.12.2026) | Kein Sonderfall |
 | Bausteine | Dürfen die neuen Funktionen nutzen, mit `languageVersion` 2 und `maxFrequencyHz`. Die neun Namen sind reserviert | Ein Baustein `lorenz` wäre nicht mehr möglich, ein `lorenz_wobble` schon |
 
 ## 8. Rechenkosten
@@ -423,7 +423,7 @@ PR #127 hat beim Schreiben von Bausteinen Lücken gefunden. So ist darüber ents
 3. **Geklärt (L11, L12):** `PLAN.md` beschreibt die bandbegrenzte Reihe mit `N = floor(0,45·sr/f)`, Tabellen erst über 64 und Lanczos über alle Obertöne. Hier: Tabellen immer, Obergrenze 20 kHz, Dämpfung nur oben. In `PLAN.md` vermerkt.
 4. **Erledigt (23.12.2026):** `SPEC-formelsprache-v1.0.md` sagte „Jede Formel speichert die Sprachversion“. Patch-Format und Code speichern eine Version je Patch. Abschnitt 9 folgt dem Code, der Satz in v1.0 ist angepasst.
 5. **Folge aus der Entscheidung zu Frage 1:** `PLAN.md` führt Lorenz und logistische Abbildung als **Bausteine** auf. Als eingebaute Funktionen belegen sie die Namen; Bausteine darum herum brauchen andere.
-6. **Teils geklärt (L17):** `PLAN.md` nennt Aftertouch als Formel-Eingang („Muss in Version 1“). Er bekommt einen eigenen Nachtrag und ist nicht Teil von Paket 2. Dieser Nachtrag sollte vor M3 entschieden sein.
+6. **Teils geklärt (L17):** `PLAN.md` nennt Aftertouch als Formel-Eingang („Muss in Version 1“). Er bekommt einen eigenen Nachtrag und ist nicht Teil von Paket 2. **Entschieden (Maxx, 24.12.2026):** Aftertouch als Formel-Eingang kommt nach der Beta.
 
 ## Entscheidungen (Maxx, 23.12.2026)
 

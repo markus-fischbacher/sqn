@@ -16,10 +16,10 @@
     {
       "id": 2, "name": "single_equals_or_bang", "params": ["char"],
       "title": {"de": "Einzelnes = oder !", "en": "Single = or !"},
-      "message": {"de": "Ein einzelnes '{char}' ist nicht erlaubt. Zum Vergleichen nimmst du '==' oder '!='", "en": "A single '{char}' is not allowed. Use '==' or '!=' to compare"},
+      "message": {"de": "Ein einzelnes '{char}' ist nicht erlaubt. Zum Vergleichen nimmst Du '==' oder '!='", "en": "A single '{char}' is not allowed. Use '==' or '!=' to compare"},
       "was": {"de": "Ein einzelnes `=` oder `!` bedeutet in der Formelsprache nichts. Formeln haben keine Zuweisungen, und Verneinung gibt es als `!` nicht.", "en": "A single `=` or `!` has no meaning in the formula language. Formulas have no assignments, and there is no `!` negation."},
       "wo": {"de": "Der Fehler liegt an dem markierten Zeichen.", "en": "The error is at the marked character."},
-      "tun": {"de": "Willst du vergleichen, schreibe `==` (gleich) oder `!=` (ungleich). Willst du etwas umkehren, nimm `select()` oder rechne `1 - x`.", "en": "To compare, write `==` (equal) or `!=` (not equal). To invert something, use `select()` or calculate `1 - x`."},
+      "tun": {"de": "Willst Du vergleichen, schreibe `==` (gleich) oder `!=` (ungleich). Willst Du etwas umkehren, nimm `select()` oder rechne `1 - x`.", "en": "To compare, write `==` (equal) or `!=` (not equal). To invert something, use `select()` or calculate `1 - x`."},
       "example": {"formula": "1 = 2", "args": ["="]}
     },
     {
@@ -37,7 +37,7 @@
       "message": {"de": "Nach dem Dezimalpunkt fehlen Ziffern, zum Beispiel 1.0", "en": "A number needs digits after the decimal point, for example 1.0"},
       "was": {"de": "Eine Zahl endet mit einem Punkt, nach dem keine Ziffer folgt.", "en": "A number ends with a point that is not followed by a digit."},
       "wo": {"de": "Die Zahl mit dem Punkt ist markiert.", "en": "The number with the point is marked."},
-      "tun": {"de": "Schreibe `1.0` statt `1.`. Eine ganze Zahl brauchst du ohne Punkt: `1`.", "en": "Write `1.0` instead of `1.`. A whole number needs no point: `1`."},
+      "tun": {"de": "Schreibe `1.0` statt `1.`. Eine ganze Zahl brauchst Du ohne Punkt: `1`.", "en": "Write `1.0` instead of `1.`. A whole number needs no point: `1`."},
       "example": {"formula": "1. * t", "args": []}
     },
     {
@@ -73,7 +73,7 @@
       "message": {"de": "Unerwartetes Komma. Der Dezimalpunkt ist '.', das Komma trennt nur Argumente einer Funktion", "en": "Unexpected ','. The decimal separator is '.', the comma only separates function arguments"},
       "was": {"de": "Ein Komma steht an einer Stelle, an der kein Funktionsaufruf läuft. Meist ist es als Dezimalzeichen gedacht.", "en": "A comma stands where no function call is running. Most often it was meant as a decimal separator."},
       "wo": {"de": "Das Komma ist markiert.", "en": "The comma is marked."},
-      "tun": {"de": "Schreibe `1.5` statt `1,5`. Das Komma brauchst du nur zwischen Argumenten, zum Beispiel `pow(2, 3)`.", "en": "Write `1.5` instead of `1,5`. You only need the comma between arguments, for example `pow(2, 3)`."},
+      "tun": {"de": "Schreibe `1.5` statt `1,5`. Das Komma brauchst Du nur zwischen Argumenten, zum Beispiel `pow(2, 3)`.", "en": "Write `1.5` instead of `1,5`. You only need the comma between arguments, for example `pow(2, 3)`."},
       "example": {"formula": "1,5 * t", "args": []}
     },
     {
@@ -109,7 +109,7 @@
       "message": {"de": "Vor dieser Stelle fehlt ein Rechenzeichen", "en": "Expected an operator before this"},
       "was": {"de": "Zwei Werte stehen nebeneinander, ohne dass dazwischen ein Rechenzeichen steht.", "en": "Two values stand next to each other without an operator between them."},
       "wo": {"de": "Der zweite Wert ist markiert.", "en": "The second value is marked."},
-      "tun": {"de": "Setze `+`, `-`, `*` oder `/` dazwischen. Ein Malzeichen darfst du nicht weglassen: `2 * t`, nicht `2t`.", "en": "Put `+`, `-`, `*` or `/` between them. You cannot leave out a multiplication sign: `2 * t`, not `2t`."},
+      "tun": {"de": "Setze `+`, `-`, `*` oder `/` dazwischen. Ein Malzeichen darfst Du nicht weglassen: `2 * t`, nicht `2t`.", "en": "Put `+`, `-`, `*` or `/` between them. You cannot leave out a multiplication sign: `2 * t`, not `2t`."},
       "example": {"formula": "1 2", "args": []}
     },
     {
@@ -154,7 +154,7 @@
       "message": {"de": "{name} braucht Klammern: {name}(...)", "en": "{name} needs brackets: {name}(...)"},
       "was": {"de": "Der Name einer Funktion steht allein, ohne Klammern und Argumente.", "en": "The name of a function stands alone, without brackets and arguments."},
       "wo": {"de": "Der Funktionsname ist markiert.", "en": "The function name is marked."},
-      "tun": {"de": "Rufe die Funktion mit Klammern auf: `sin(tau * ph)`. Meintest du einen Eingang? Funktionsnamen sind für Eingänge nicht verfügbar.", "en": "Call the function with brackets: `sin(tau * ph)`. Did you mean an input? Function names cannot be used as inputs."},
+      "tun": {"de": "Rufe die Funktion mit Klammern auf: `sin(tau * ph)`. Meintest Du einen Eingang? Funktionsnamen sind für Eingänge nicht verfügbar.", "en": "Call the function with brackets: `sin(tau * ph)`. Did you mean an input? Function names cannot be used as inputs."},
       "example": {"formula": "sin", "args": ["sin"]}
     },
     {

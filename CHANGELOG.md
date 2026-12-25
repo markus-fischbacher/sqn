@@ -25,6 +25,8 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 - **Fine mode:** hold Shift while you drag, use the wheel or the arrow keys, on every knob, slider and curve handle.
 - **Turn a number into a knob:** right-click a number in a formula. The sound stays exactly the same.
 - **Arrange** on the canvas sorts the nodes and untangles the cables. Cables run around nodes, and you see which macro drives the resonance or an effect.
+- **Canvas:** every slot shows its curve, dropping a node onto a cable switches it in between, a right-click opens a menu, and the way into a
+  Shaper's `x` has a cable.
 - A **MIDI lamp** and SQN's own **CPU load** in the status line.
 - "Add slot" and "Library" stay visible in a bar under the slots; the Master has its slider in small windows too.
 - "About Sine Qua Non" is also in the plug-in's settings menu.
@@ -40,6 +42,8 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 
 - A note could sound for ever after you bypassed the plug-in; held notes and echoes could come back after the DAW asked for silence.
 - Saving a project while you were editing could damage it or crash the DAW; loading from a DAW background thread could hang.
+- A held note could sound for ever if you switched from Poly to Mono or Legato and struck the same key again.
+- Dice throws could vanish without a message in a DAW that runs with German number format.
 - A preset with a faulty formula could play the formula of the sound before it.
 - "Save patch" wrote the wrong sound after the plug-in had rejected a project state.
 - The app could report "Recording saved" for a cut-off file, and could lose the last sound after a restart.

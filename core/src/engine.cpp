@@ -360,8 +360,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         opt.xyLage = def.xy.corners ? pre.xyLage : -1;
         opt.allowPhase = def.slots[s].role == Role::Osc;
         opt.allowX = def.slots[s].role == Role::Shaper;
-        for (int j = static_cast<int>(s) - 1; j >= 0 && opt.xSource < 0; --j)
-            if (isAudioRate(def.slots[uz(j)].role)) opt.xSource = j;  // `x` = the signal entering the Shaper
+        opt.xSource = xSourceSlot(def.slots, static_cast<int>(s));  // `x` = the signal entering the Shaper
         opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
         opt.noteIndex = def.slots[s].role == Role::NoteIndex;
         opt.blocks = &def.blocks;
@@ -967,7 +966,16 @@ void Synth::handleNoteOff(int note) {
     Key& key = keys_[uz(note)];
     if (pedal_ && key.order != 0) key.sustained = true;
     else key = Key{};
+    // Voices held from before a switch to Mono or Legato are released by their own key as in Poly (SPEC "Moduswechsel"),
+    // also if that key was struck again since: the stack below only speaks for the mono voice.
+    auto releaseByKey = [&](Voice& v) {
+        if (!v.active || !v.gate || v.note != note || v.sustained) return;  // a sustained voice has its key up already
+        if (pedal_ && !v.fading) v.sustained = true;  // the pedal holds it: gate stays 1, t_off stays 0
+        else releaseVoice(v);
+    };
     if (voiceMode_ != VoiceMode::Poly && numHeld_ > 0) {
+        for (Voice& v : voices_)
+            if (!v.mono) releaseByKey(v);
         for (int i = 0; i < numHeld_; ++i)
             if (held_[uz(i)].note == note) {
                 if (held_[uz(i)].sustained) return;  // the key is already up, the pedal holds it
@@ -991,11 +999,7 @@ void Synth::handleNoteOff(int note) {
             return;
         }
     }
-    for (Voice& v : voices_) {
-        if (!v.active || !v.gate || v.note != note || v.sustained) continue;  // a sustained voice has its key up already
-        if (pedal_ && !v.fading) v.sustained = true;  // the pedal holds it: gate stays 1, t_off stays 0
-        else releaseVoice(v);
-    }
+    for (Voice& v : voices_) releaseByKey(v);
 }
 
 // Mono and Legato: the sounding key is gone, play the key now on top of the stack.

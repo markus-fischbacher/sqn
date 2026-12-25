@@ -197,6 +197,7 @@ SqnProcessor::SqnProcessor()
     events_.reserve (4096);
     synth_.attachExchange (&exchange_);
     session_.setSynth (&synth_);
+    presets_.onBeforeChange = [this] { interruptStepEdit(); };  // presets work on the session directly
     session_.load (sqn::initDocument());  // "Sofort Ton": a new instance plays at once (a saved state replaces it)
     updateKnobBindings();
     session_.addListener (this);
@@ -215,6 +216,7 @@ SqnProcessor::SqnProcessor()
 SqnProcessor::~SqnProcessor()
 {
     stopTimer();
+    endStepEdit();
     cancelPendingUpdate();  // loads that still wait go with the instance
     dice_.reset();  // ends a running throw before anything it could touch goes away
     session_.removeListener (this);
@@ -730,8 +732,37 @@ void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
         syncHostFromDocument (info.cause != sqn::Cause::Host);
 }
 
+void SqnProcessor::stepEdit (const void* control, int heldKey, const std::function<void()>& change)
+{
+    if (stepOwner_ != control)
+    {
+        beginEdit();  // closes the edit of the control before
+        stepOwner_ = control;
+    }
+    stepKey_ = heldKey;
+    stepPause_.startTimer (kStepPauseMs);
+    const juce::ScopedValueSetter<bool> inStep (stepping_, true);
+    change();
+}
+
+void SqnProcessor::endStepEdit (const void* control)
+{
+    if (stepOwner_ == nullptr || (control != nullptr && control != stepOwner_))
+        return;
+    if (session_.notifying())  // the session would ignore the end: right after the notification
+    {
+        stepKey_ = 0;
+        stepPause_.startTimer (1);
+        return;
+    }
+    stepOwner_ = nullptr;
+    stepPause_.stopTimer();
+    endEdit();
+}
+
 void SqnProcessor::beginEdit()
 {
+    interruptStepEdit();
     applyWaitingLoads();
     ++editDepth_;
     session_.beginGesture();
@@ -818,7 +849,10 @@ void SqnProcessor::getStateInformation (juce::MemoryBlock& dest)
     // The bytes are the file as is. The Session is message-thread state: any other thread takes the copy.
     const bool here = juce::MessageManager::getInstance()->isThisTheMessageThread();
     if (here)
+    {
+        interruptStepEdit();  // a save: what is saved is a finished step
         applyWaitingLoads();
+    }
     std::string bytes;
     bool fromSession = false;
     {
@@ -851,6 +885,7 @@ void SqnProcessor::setStateInformation (const void* data, int size)
 // unchanged until the user edits (a project from a newer SQN is not overwritten by an older one).
 void SqnProcessor::loadStateNow (const std::string& bytes)
 {
+    endStepEdit();
     const auto r = session_.loadFromBytes (bytes);
     if (! r.ok)
         keepForSaving();  // no change to tell listeners about, but a save now hands these bytes back

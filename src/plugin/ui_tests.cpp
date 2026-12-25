@@ -4175,6 +4175,123 @@ void collectSliders (juce::Component& c, std::vector<juce::Slider*>& out)
         collectSliders (*k, out);
 }
 
+// A wheel or trackpad gesture (and repeated arrow keys) on one control is one undo step and one host gesture.
+struct StepCounter : juce::AudioProcessorListener
+{
+    int begun = 0, ended = 0;
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override { ++begun; }
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { ++ended; }
+};
+
+void wheelStepTests()
+{
+    SqnProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    loadInitWithoutMacros (proc);
+    ed.refreshNow();
+    auto& session = proc.session();
+    StepCounter host;
+    proc.addListener (&host);
+    auto& a = ed.soundPanel().macro (0)->sliderRef();
+    auto& b = ed.soundPanel().macro (1)->sliderRef();
+    const auto value = [&] (int i) { return static_cast<double> (session.document().macros[static_cast<size_t> (i)].value); };
+    const auto turn = [] (juce::Slider& s, bool inertial = false)
+    {
+        juce::MouseWheelDetails wheel;
+        wheel.deltaX = 0.0f;
+        wheel.deltaY = 0.1f;
+        wheel.isReversed = wheel.isSmooth = false;
+        wheel.isInertial = inertial;
+        const auto at = s.getLocalBounds().getCentre().toFloat();
+        s.mouseWheelMove (mouseAt (s, at, at, false, juce::ModifierKeys::commandModifier), wheel);
+    };
+    const auto closed = [&] { return ! session.inGesture() && host.begun == host.ended; };
+
+    // 20 ticks: one undo step, one host gesture, closed after the pause
+    auto depth = session.undoDepth();
+    const double start = value (0);
+    for (int i = 0; i < 20; ++i)
+        turn (a);
+    CHECK (value (0) > start);
+    CHECK (session.undoDepth() == depth + 1);
+    CHECK (host.begun == 1 && host.ended == 0);
+    pumpUntil (closed, 5000);
+    CHECK (closed());
+    turn (a);
+    CHECK (session.undoDepth() == depth + 2);  // after the pause a new step
+
+    // momentum moves nothing
+    proc.endStepEdit();
+    const double still = value (0);
+    turn (a, true);
+    CHECK (juce::exactlyEqual (value (0), still) && closed());
+
+    // two controls: two steps
+    depth = session.undoDepth();
+    turn (a);
+    turn (a);
+    turn (b);
+    turn (b);
+    CHECK (session.undoDepth() == depth + 2);
+
+    // a tick, then undo at once: back to where it was
+    proc.endStepEdit();
+    const double before = value (0);
+    turn (a);
+    ed.undo();
+    CHECK (near (value (0), before, 1e-7));
+    CHECK (closed());
+
+    // a command from elsewhere keeps its own step, a preset too (it works on the session itself)
+    ed.refreshNow();
+    depth = session.undoDepth();
+    turn (a);
+    CHECK (proc.execute (sqn::SetSetting { sqn::Setting::PitchBendRange, 7.0 }).ok);
+    turn (a);
+    CHECK (session.undoDepth() == depth + 3);
+    ed.refreshNow();
+    turn (b);
+    const double turned = value (1);
+    CHECK (proc.presets().initialise().changed);
+    CHECK (closed());
+    ed.undo();
+    CHECK (near (value (1), turned, 1e-7));
+
+    // leaving the control, losing the focus and saving finish the step
+    ed.refreshNow();
+    turn (a);
+    a.mouseExit (mouseAt (a, {}, {}, false, 0));
+    CHECK (closed());
+    turn (a);
+    a.focusLost (juce::Component::focusChangedByTabKey);
+    CHECK (closed());
+    turn (a);
+    juce::MemoryBlock state;
+    proc.getStateInformation (state);
+    CHECK (closed());
+
+    // repeated arrow keys, plain and fine: one step per control
+    ed.refreshNow();
+    depth = session.undoDepth();
+    for (int i = 0; i < 10; ++i)
+        CHECK (a.keyPressed (juce::KeyPress (juce::KeyPress::leftKey)));
+    for (int i = 0; i < 10; ++i)
+        a.keyPressed (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0));
+    CHECK (session.undoDepth() == depth + 1);
+
+    // the editor closes in the middle of a gesture
+    proc.endStepEdit();
+    depth = session.undoDepth();
+    turn (a);
+    base.reset();
+    CHECK (session.undoDepth() == depth + 1);
+    CHECK (closed());
+    proc.removeListener (&host);
+}
+
 void slotBarTests()
 {
     SqnProcessor proc;
@@ -4666,12 +4783,14 @@ void runSuite (const juce::File& root, const std::string& themeId)
         slotBarTests();
         masterHeaderTests();
         fineModeTests();
+        wheelStepTests();
         return;
     }
     // first, while the suite's theme is surely the active one
     slotBarTests();
     masterHeaderTests();
     fineModeTests();
+    wheelStepTests();
     {
         SqnProcessor proc;
         proc.prepareToPlay (48000.0, 256);

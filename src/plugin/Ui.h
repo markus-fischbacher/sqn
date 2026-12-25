@@ -162,6 +162,18 @@ struct FinePointer
 class FineSlider : public juce::Slider
 {
 public:
+    // Wheel steps and repeated arrow keys on one control are one undo step: every change goes through stepEdit, which keeps that
+    // step open (SqnProcessor::stepEdit), stepEnd closes it. Unset (a control that is not part of the sound): nothing to group.
+    std::function<void (int heldKey, const std::function<void()>& change)> stepEdit;
+    std::function<void()> stepEnd;
+    ~FineSlider() override { endStep(); }
+    void focusLost (FocusChangeType) override { endStep(); }
+    void mouseExit (const juce::MouseEvent& e) override
+    {
+        juce::Slider::mouseExit (e);
+        if (! isMouseOver (true))  // the pointer on the slider's own number box has not left
+            endStep();
+    }
     void mouseDown (const juce::MouseEvent& e) override
     {
         drag.start (e.position, e.position);
@@ -193,12 +205,14 @@ public:
     // Where the plain wheel is switched off so that it scrolls the panel, it moves the value with Cmd/Ctrl, and finely with Shift.
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
     {
-        const bool fine = e.mods.isShiftDown();
-        if (! (fine || e.mods.isCommandDown()) || ! isEnabled())
+        const bool fine = e.mods.isShiftDown(), forced = fine || e.mods.isCommandDown();
+        if (! isEnabled() || ! (forced || isScrollWheelEnabled()))
         {
-            juce::Slider::mouseWheelMove (e, wheel);
+            juce::Slider::mouseWheelMove (e, wheel);  // the panel scrolls, also with the momentum of a trackpad
             return;
         }
+        if (wheel.isInertial)
+            return;  // the fingers have left the trackpad: momentum moves no value
         auto w = wheel;
         if (fine)
         {
@@ -209,7 +223,10 @@ public:
         }
         const bool enabled = isScrollWheelEnabled();
         setScrollWheelEnabled (true);
-        juce::Slider::mouseWheelMove (e, w);
+        if (e.mods.isAnyMouseButtonDown())
+            juce::Slider::mouseWheelMove (e, w);  // ignored by JUCE: the drag owns the value
+        else
+            step (0, [&] { juce::Slider::mouseWheelMove (e, w); });
         setScrollWheelEnabled (enabled);
     }
     // The plain arrows are JUCE's own (it ignores keys with a modifier). Shift: a tenth of that step, or one step of a stepped control.
@@ -218,14 +235,36 @@ public:
         const int code = k.getKeyCode();
         const int dir = code == juce::KeyPress::upKey || code == juce::KeyPress::rightKey ? 1
                       : code == juce::KeyPress::downKey || code == juce::KeyPress::leftKey ? -1 : 0;
-        if (dir == 0 || k.getModifiers() != juce::ModifierKeys (juce::ModifierKeys::shiftModifier))
+        const bool fine = k.getModifiers() == juce::ModifierKeys (juce::ModifierKeys::shiftModifier);
+        if (dir == 0 || (k.getModifiers().isAnyModifierKeyDown() && ! fine))
             return juce::Slider::keyPressed (k);
-        const double step = getInterval() > 0.0 ? getInterval() : (getMaximum() - getMinimum()) * 0.01 * static_cast<double> (kFine);
-        setValue (getValue() + dir * step, juce::sendNotificationSync);
-        return true;
+        bool used = true;
+        step (code, [&]
+        {
+            if (! fine)
+            {
+                used = juce::Slider::keyPressed (k);
+                return;
+            }
+            const double by = getInterval() > 0.0 ? getInterval() : (getMaximum() - getMinimum()) * 0.01 * static_cast<double> (kFine);
+            setValue (getValue() + dir * by, juce::sendNotificationSync);
+        });
+        return used;
     }
 
 private:
+    void step (int heldKey, const std::function<void()>& change)
+    {
+        if (stepEdit)
+            stepEdit (heldKey, change);
+        else
+            change();
+    }
+    void endStep()
+    {
+        if (stepEnd)
+            stepEnd();
+    }
     bool isLinear() const { return isHorizontal() || isVertical(); }
     float trackLength() { return std::abs (getPositionOfValue (getMaximum()) - getPositionOfValue (getMinimum())); }
     juce::Rectangle<float> valueArea()
@@ -268,7 +307,11 @@ public:
         g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 3.0f, 1.0f);
     }
     void focusGained (FocusChangeType) override { repaint(); }
-    void focusLost (FocusChangeType) override { repaint(); }
+    void focusLost (FocusChangeType cause) override
+    {
+        FineSlider::focusLost (cause);
+        repaint();
+    }
 };
 
 class TabButton : public juce::TabBarButton

@@ -1787,6 +1787,7 @@ void SqnEditor::savePatchFile (juce::File f)
         f = f.withFileExtension (sqn::kPatchFileExtension);
     // The patch that is shown and heard, not Session::save(): after a rejected project state that returns the rejected bytes, which belong
     // to the DAW project (getStateInformation), not to a patch file.
+    proc.interruptStepEdit();
     const std::string bytes = sqn::serializePatch (proc.session().document());
     // Not File::replaceWithData: it puts its temporary file over the target even when the write stopped in the middle (disk full).
     juce::TemporaryFile temp (f, juce::TemporaryFile::useHiddenFile);

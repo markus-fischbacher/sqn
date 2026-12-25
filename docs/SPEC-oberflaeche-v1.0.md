@@ -141,7 +141,7 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout, Knoten auf ein Kab
 | Umschalt beim Ziehen | fein (ein Zehntel). Gilt für jeden Drehregler und Schieber, den XY-Punkt, die Enden des Macro-Balkens, die Griffe und die Loslass-Marke der Kurven. Umschalt mitten im Zug drücken oder loslassen lässt den Wert nicht springen; ein Umschalt-Klick auf die Bahn eines Schiebers springt nicht (Maxx, 24.12.2026) |
 | Doppelklick | ~~Wert eintippen~~ Standardwert; Werte tippt man ins Zahlenfeld (Maxx, 24.12.2026) |
 | Alt/Opt plus Klick | auf Standardwert zurück |
-| Mausrad | allein scrollt es die Ansicht; mit Cmd/Strg ändert es den Wert, mit Umschalt fein. Jeder Rastschritt ist ein Rückgängig-Schritt. Der Tempo-Regler der App (nicht in einem scrollenden Bereich) reagiert auch ohne Taste |
+| Mausrad | allein scrollt es die Ansicht; mit Cmd/Strg ändert es den Wert, mit Umschalt fein. Eine Dreh- oder Wischgeste an einem Regler ist **ein** Rückgängig-Schritt und eine Host-Geste (25.12.2026): Sie endet nach 400 ms ohne Rastschritt, beim nächsten anderen Regler oder Befehl, wenn Fokus oder Mauszeiger den Regler verlassen, bei Rückgängig, Wiederholen, Speichern, Laden und beim Schließen. Gehaltene Pfeiltasten genauso. Der Nachlauf des Trackpads (nach dem Abheben der Finger) verstellt nichts, er scrollt nur. Der Tempo-Regler der App (nicht in einem scrollenden Bereich) reagiert auch ohne Taste |
 | Pfeiltasten (mit Fokus) | Wert ändern |
 | Umschalt mit Pfeiltasten | fein (ein Zehntel des Pfeil-Schritts) |
 | Rechtsklick | Menü: Macro verbinden, MIDI-Learn (Standalone, Abschnitt 10), Standardwert |

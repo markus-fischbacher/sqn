@@ -41,6 +41,13 @@ bool applyMidiLearnChoice (SqnProcessor& proc, const std::string& id, int menuId
     return true;
 }
 
+// The control's wheel and arrow-key steps form one undo step and one host gesture.
+static void groupSteps (SqnProcessor& proc, ui::FineSlider& s)
+{
+    s.stepEdit = [&proc, &s] (int key, const std::function<void()>& change) { proc.stepEdit (&s, key, change); };
+    s.stepEnd = [&proc, &s] { proc.endStepEdit (&s); };
+}
+
 SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::String& text, const juce::String& suffix, std::vector<juce::String> choices,
                                 std::function<void (const sqn::CommandResult&)> reportError)
     : proc (p), setting (s), choices_ (! choices.empty()), reportErrorFn (reportError), baseText (text), unit (suffix)
@@ -89,6 +96,7 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
         slider_.setDoubleClickReturnValue (true, si.def);
         slider_.onDragStart = [this] { proc.beginEdit(); };
         slider_.onDragEnd = [this] { proc.endEdit(); };
+        groupSteps (proc, slider_);
         slider_.onValueChange = [this, reportError]
         {
             if (! refreshing)
@@ -492,6 +500,7 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
         }
         proc.endEdit();
     };
+    groupSteps (proc, slider);
     slider.onValueChange = [this]
     {
         if (! refreshing && ! dragIgnored)

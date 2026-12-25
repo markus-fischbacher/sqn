@@ -9,9 +9,9 @@ Short, warm hits.
 
 ## The knobs
 
-- **Nachklang (ring time)** (0.2 to 4, starts at 1.2)
-- **Schlägel (mallet): soft to hard** (0 to 1, starts at 0.5)
-- **Holz-Metall (wood to metal)** (0 to 1, starts at 0)
+- **Ring time** (0.2 to 4, starts at 1.2)
+- **Mallet: soft to hard** (0 to 1, starts at 0.5)
+- **Wood-Metal** (0 to 1, starts at 0)
 
 ## The idea
 
@@ -19,4 +19,4 @@ Three vibration shapes of a bar, each fading at its own speed.
 
 ## Try this
 
-Set Holz-Metall to 1.
+Set Wood-Metal to 1.

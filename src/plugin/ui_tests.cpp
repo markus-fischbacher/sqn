@@ -20,6 +20,7 @@
 #include "ThemeDraw.h"
 #include "UserSettings.h"
 #include "WindowLayout.h"
+#include "sqn/param_names.h"
 #include "sqn/markdown.h"
 #include "sqn/reference_catalog.h"
 #define SQN_ROWCOVER_NAME "sqn_ui_tests"
@@ -3258,6 +3259,109 @@ void dragCable (ui::CanvasView& cv, const sqn::PortRef& from, const sqn::PortRef
     cv.release (b);
 }
 
+// The items of a menu as texts, with "-" in front of the disabled ones.
+juce::StringArray menuTexts (const juce::PopupMenu& m)
+{
+    juce::StringArray out;
+    for (juce::PopupMenu::MenuItemIterator it (m); it.next();)
+        if (! it.getItem().isSeparator)
+            out.add ((it.getItem().isEnabled ? juce::String() : juce::String ("-")) + it.getItem().text);
+    return out;
+}
+
+// "Turn number into a knob" (number_knob.h): the right-click menu and Shift+F10, one undo step, the messages, both languages, three themes.
+void numberKnobTests()
+{
+    SQN_COVERS_END ();
+    using ui::Text;
+    using ui::tr;
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    for (const char* themeId : { "neon-cyber", "industrial", "oszilloskop" })
+        for (const auto choice : { ui::LangChoice::De, ui::LangChoice::En })
+        {
+            ui::UserSettings::set ("theme", themeId);
+            ui::setLangChoice (choice);
+            SqnProcessor proc;
+            proc.startChoiceDone();
+            proc.prepareToPlay (48000.0, 256);
+            std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+            auto& ed = static_cast<SqnEditor&> (*base);
+            auto& session = proc.session();
+            ed.setSize (960, 600);
+            sqn::PatchDef def;
+            def.name = "number";
+            def.slots = { { sqn::Role::Osc, "sin(tau * ph) * 440.0 + -0.5 + sin(tau * ph) ^ 2", -1 }, { sqn::Role::Amp, "gate", -1 } };
+            CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (def))).ok);
+            ed.refreshNow();
+            auto* row = ed.slotList().row (0);
+            auto& field = row->formulaField();
+            const auto text = field.getText();
+            const int at440 = text.indexOf ("440"), atHalf = text.indexOf ("0.5"), atTwo = text.lastIndexOf ("2");
+
+            // the menu: the entry for the number, then the field's own; no entry off a number
+            const auto items = menuTexts (field.buildMenu (at440));
+            CHECK (items[0] == tr (Text::number_turn, { { "number", "440.0" } }));
+            for (const auto key : { Text::field_cut, Text::field_copy, Text::field_paste, Text::field_select_all, Text::field_undo })
+                CHECK (items.contains (tr (key)) || items.contains ("-" + tr (key)));
+            CHECK (menuTexts (field.buildMenu (0))[0] != items[0] && menuTexts (field.buildMenu (0)).size() + 1 == items.size());
+            // an exponent: off, and the next line says why
+            const auto off = menuTexts (field.buildMenu (atTwo));
+            CHECK (off[0] == "-" + tr (Text::number_off, { { "number", "2" } }) && off[1] == "-" + tr (Text::number_why_calculation));
+            // the place under the mouse
+            const auto r = field.getTextBounds ({ atHalf, atHalf + 3 }).getRectangle (0);
+            CHECK (field.numberCharAt (r.getCentre()) == atHalf);
+            CHECK (field.numberCharAt (field.getTextBounds ({ 0, 3 }).getRectangle (0).getCentre()) == -1);
+            juce::StringArray byKey;
+            field.showKeyMenu = [&byKey] (ui::FormulaEditor&, juce::PopupMenu m, juce::Rectangle<int>) { byKey = menuTexts (m); };
+            field.setCaretPosition (at440 + 1);
+            CHECK (field.keyPressed (juce::KeyPress (juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0)) && byKey == items);
+
+            // choosing it: formula and knob in one undo step, the sound of the engine gets the same number, the host its parameter
+            const auto patch = sqn::serializePatch (session.document());
+            const int params = proc.getParameters().size();
+            field.buildMenu (at440);
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            ed.refreshNow();
+            CHECK (field.getText() == "sin(tau * ph) * k1 + -0.5 + sin(tau * ph) ^ 2");
+            CHECK (session.document().knobs[0].value == 440.0f && session.document().knobs[0].def == 440.0f);
+            CHECK (session.document().knobs[0].min == 0.0f && session.document().knobs[0].max == 512.0f || session.document().knobs[0].max == 1000.0f);
+            CHECK (proc.getParameters().size() == params);
+            CHECK (ed.statusText() == tr (Text::number_done, { { "number", "440.0" }, { "knob", "k1" } }));
+            CHECK (session.undo().ok && sqn::serializePatch (session.document()) == patch);
+            ed.refreshNow();
+            CHECK (field.getText() == text);
+
+            // typed text that is still waiting counts
+            field.setCaretPosition (field.getText().length());
+            field.insertTextAtCaret (" + 0.25");
+            field.onTouched();  // what a key press does
+            CHECK (row->commitPending());
+            field.buildMenu (field.getText().length());
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            ed.refreshNow();
+            CHECK (field.getText().endsWith ("+ k1"));
+            CHECK (session.undo().ok && session.undo().ok && sqn::serializePatch (session.document()) == patch);
+            ed.refreshNow();
+
+            // no free knob, and a formula with an error: the entry says it, the patch stays
+            for (int k = 0; k < sqn::kNumKnobs; ++k)
+                CHECK (proc.execute (sqn::RenameParam { sqn::ParamKind::Knob, k, "n" }).ok);
+            ed.refreshNow();
+            const auto full = sqn::serializePatch (session.document());
+            field.buildMenu (at440);
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            CHECK (ed.statusText() == tr (Text::number_why_no_knob) && sqn::serializePatch (session.document()) == full);
+            CHECK (proc.execute (sqn::SetFormula { session.document().slots[0].id, "sin(0.5" }).ok);
+            ed.refreshNow();
+            field.buildMenu (4);
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            CHECK (ed.statusText() == tr (Text::number_why_formula) && field.getText() == "sin(0.5");
+        }
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+}
+
 void canvasTests()
 {
     SQN_COVERS_END ();
@@ -3301,6 +3405,19 @@ void canvasTests()
             CHECK (cv.graph().find (e.from.kind, e.from.id) != nullptr && cv.graph().find (e.to.kind, e.to.id) != nullptr);
         // the same graph as the core builds from the document: one source of truth
         CHECK (cv.graph().edges == sqn::buildGraph (d).edges);
+        // no cable runs through a node
+        for (const auto& e : cv.graph().edges)
+        {
+            std::vector<sqn::Point2> line;
+            for (const auto& p : cv.cableLine (e))
+                line.push_back ({ p.x, p.y });
+            CHECKM (line.size() >= 2, "%s: a cable without a line", preset.id);
+            for (const auto& n : cv.graph().nodes)
+            {
+                const auto r = cv.nodeRect (n.kind, n.id);
+                CHECKM (! sqn::runsThrough (line, { r.getX(), r.getY(), r.getWidth(), r.getHeight() }), "%s: a cable runs through a node", preset.id);
+            }
+        }
         if (std::string (preset.id) == "kick")
         {
             shot (ed, "canvas-kick");
@@ -3309,6 +3426,71 @@ void canvasTests()
                 pitchCable = pitchCable || e.kind == sqn::EdgeKind::PitchSource;
             CHECK (pitchCable);
         }
+    }
+
+    // a2) a macro on the resonance and on effect settings has a cable, and its tooltip names the setting
+    const auto langBefore = ui::langChoice();
+    for (const auto lang : { ui::LangChoice::De, ui::LangChoice::En })
+    {
+        ui::setLangChoice (lang);
+        for (const auto& preset : sqn::builtinPresets())
+        {
+            const bool reso = preset.doc.resonanceMacro.macro >= 0;
+            if (! reso && preset.doc.fxMacroBindings.empty())
+                continue;
+            CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+            ed.refreshNow();
+            cv.fitAll();
+            for (const auto& e : cv.graph().edges)
+            {
+                if (e.to.fn != sqn::PortFn::Resonance && e.to.fn != sqn::PortFn::EffectParam)
+                    continue;
+                CHECK (e.from.kind == sqn::CanvasKind::Macro && e.kind == sqn::EdgeKind::Derived);
+                const auto line = cv.cableLine (e);
+                bool named = false;  // some point of the cable that is its own shows the tooltip with the setting
+                const auto name = e.to.fn == sqn::PortFn::Resonance ? tr (ui::Text::canvas_port_resonance_long) : ui::CanvasView::effectSettingName (e.to.param);
+                for (size_t i = 0; i + 1 < line.size() && ! named; ++i)
+                    for (float t = 0.1f; t < 1.0f && ! named; t += 0.2f)
+                    {
+                        cv.hover (cv.toScreen (line[i] + (line[i + 1] - line[i]) * t));
+                        named = cv.getTooltip().contains (name);
+                    }
+                CHECKM (named, "%s: the tooltip does not name %s", preset.id, name.toRawUTF8());
+            }
+        }
+    }
+    ui::setLangChoice (langBefore);
+
+    // a3) "Arrange": one click, one undo step, positions only; everything is in view and a second click changes nothing
+    {
+        const auto sizeBefore = std::pair (ed.getWidth(), ed.getHeight());
+        for (const auto& size : { std::pair (960, 600), std::pair (800, 500) })
+        {
+            ed.setSize (size.first, size.second);
+            ed.refreshNow();
+            CHECK (cv.arrangeButton().isVisible() && cv.arrangeButton().getButtonText().isNotEmpty() && cv.arrangeButton().getTooltip().isNotEmpty());
+            CHECK (cv.getLocalBounds().contains (cv.arrangeButton().getBounds()));
+            for (const auto& preset : sqn::builtinPresets())
+            {
+                CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+                ed.refreshNow();
+                const auto before = session.document();
+                const size_t depth = session.undoDepth();
+                cv.arrange();
+                const auto after = session.document();
+                auto rest = after;
+                rest.canvas = before.canvas;
+                CHECKM (rest == before, "%s: arrange changed more than positions", preset.id);
+                CHECK (session.undoDepth() == depth + (after == before ? 0 : 1));
+                for (const auto& n : cv.graph().nodes)
+                    CHECKM (cv.canvasArea().toFloat().expanded (1.0f).contains (cv.toScreen (cv.nodeRect (n.kind, n.id).getCentre())), "%s: a node is out of view", preset.id);
+                cv.arrange();
+                CHECKM (session.document() == after, "%s: a second arrange moved something", preset.id);
+                if (! (after == before))
+                    CHECK (session.undo().ok && session.document() == before);
+            }
+        }
+        ed.setSize (sizeBefore.first, sizeBefore.second);
     }
 
     SQN_COVERS ("P2-8.3", "P2-8.4", "P2-8.5", "P2-8.6");
@@ -4662,7 +4844,7 @@ void resonanceTests (const juce::File& root, const std::string& themeId)
     SqnProcessor proc;
     proc.startChoiceDone();
     proc.prepareToPlay (48000.0, 256);
-    load (proc, "presets/factory/bass.sqnpatch");
+    load (proc, "presets/factory/arp.sqnpatch");  // a factory sound whose resonance no macro drives
     std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
     auto& ed = static_cast<SqnEditor&> (*base);
     auto& session = proc.session();
@@ -8198,6 +8380,154 @@ void diagnosticsTests()
     ui::setLangEnvIgnoredForTests (false);
 }
 
+// ---- macro and knob names of shipped sounds in the English interface (SPEC-presetverwaltung section 3a): shown in the language
+// of the interface, stored as they are; a typed name is kept as typed; every word fits its place in the smallest window.
+void macroNameTests()
+{
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setDisplayForTest ({ 0, 0, 3840, 2160 });
+    ed.setZoomPercent (100);
+    auto& session = proc.session();
+    auto hostName = [&] (const char* id)
+    {
+        for (auto* hp : proc.hostParams())
+            if (hp->spec.id == id)
+                return hp->getName (64);
+        return juce::String ("?");
+    };
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    const auto viewBefore = ed.view();
+    auto language = [&] (ui::LangChoice c)
+    {
+        ui::setLangChoice (c);  // the window is open: it follows
+        ed.refreshNow();
+        pump (30);
+    };
+    std::set<std::string> macroWords { "H\xc3\xa4rte", "Bewegung", "Anstieg" };  // the dice; and every macro name of a shipped sound
+    auto macrosOf = [&] (const sqn::Document& d)
+    {
+        for (const auto& m : d.macros)
+            if (! m.name.empty())
+                macroWords.insert (m.name);
+    };
+    for (const auto& p : sqn::builtinPresets())
+        macrosOf (p.doc);
+    for (const auto& t : sqn::builtinTemplates())
+        macrosOf (t.doc);
+    ed.setSize (800, 500);
+    loadFactoryPreset (proc, "bass");  // M1 Helligkeit, M2 Ausklang; k5 Grundfilter, bound to M1
+    const juce::String bright = "Helligkeit";
+
+    // The simple view, both ways while the window is open.
+    ed.setView (SqnEditor::View::Simple);
+    language (ui::LangChoice::En);
+    CHECK (ed.simpleView() != nullptr);
+    CHECK (ed.simpleView()->macro (0).captionLabel().getText() == "Brightness");
+    CHECK (ed.simpleView()->macro (1).captionLabel().getText() == "Tail");
+    shot (ed, "macro-names-simple-en");
+    language (ui::LangChoice::De);
+    CHECK (ed.simpleView()->macro (0).captionLabel().getText() == bright);
+    shot (ed, "macro-names-simple-de");
+
+    // The stored name, the host's name and the sound are not touched by the display.
+    language (ui::LangChoice::En);
+    CHECK (session.document().macros[0].name == "Helligkeit");
+    CHECK (hostName ("m1") == bright && hostName ("k5") == "Grundfilter");
+
+    // Opening the editor on a translated name and leaving it unchanged renames nothing.
+    ed.setView (SqnEditor::View::Expert);
+    ed.showTab (0);
+    ed.refreshNow();
+    {
+        auto& caption = ed.soundPanel().macro (0)->captionLabel();
+        CHECK (caption.getText() == "Brightness");
+        const auto doc = session.document();
+        const auto title = ed.presetNameButton().getButtonText();
+        caption.showEditor();
+        CHECK (caption.getCurrentTextEditor() != nullptr && caption.getCurrentTextEditor()->getText() == "Brightness");
+        caption.hideEditor (false);
+        ed.refreshNow();
+        CHECK (session.document() == doc);
+        CHECK (ed.presetNameButton().getButtonText() == title);
+
+        // A typed name is stored and shown as typed, in both languages.
+        caption.setText ("Wobble", juce::sendNotificationSync);
+        CHECK (session.document().macros[0].name == "Wobble" && caption.getText() == "Wobble" && hostName ("m1") == "Wobble");
+        language (ui::LangChoice::De);
+        CHECK (ed.soundPanel().macro (0)->captionLabel().getText() == "Wobble");
+        ed.undo();
+        ed.refreshNow();
+        CHECK (ed.soundPanel().macro (0)->captionLabel().getText() == bright);
+        language (ui::LangChoice::En);
+    }
+
+    // The knob rows: the knob's own name and the macro that drives it.
+    ed.showTab (1);
+    ed.refreshNow();
+    {
+        bool found = false;
+        for (int i = 0; ed.knobPanel().row (i) != nullptr; ++i)
+        {
+            auto* row = ed.knobPanel().row (i);
+            if (row->captionLabel().getText() != "Base cutoff")
+                continue;
+            found = true;
+            CHECK (row->rangeLabelText().contains ("M1 Brightness"));
+            CHECK (row->automationHint().contains ("M1 Brightness") && ! row->automationHint().contains (bright));
+        }
+        CHECK (found);
+        shot (ed, "macro-names-knobs-en");
+    }
+
+    // Every word of the list fits where names are shown, in the smallest window and in every theme.
+    for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+    {
+        ed.themeManager().select (theme);
+        language (ui::LangChoice::En);
+        struct Place
+        {
+            const char* what;
+            juce::Label* caption;
+            bool macros, knobs;
+        };
+        std::vector<Place> places;
+        ed.setView (SqnEditor::View::Expert);
+        ed.showTab (0);
+        ed.refreshNow();
+        places.push_back ({ "sound tab", &ed.soundPanel().macro (0)->captionLabel(), true, false });
+        const int soundW = places.back().caption->getWidth();
+        ed.showTab (1);
+        ed.refreshNow();
+        CHECK (ed.knobPanel().row (0) != nullptr);
+        const int knobW = ed.knobPanel().row (0)->captionLabel().getWidth();
+        const auto font = ed.knobPanel().row (0)->captionLabel().getFont();
+        ed.setView (SqnEditor::View::Simple);
+        ed.refreshNow();
+        const int simpleW = ed.simpleView()->macro (0).captionLabel().getWidth();
+        const auto border = ed.simpleView()->macro (0).captionLabel().getBorderSize().getLeftAndRight();
+        for (const sqn::ParamName& n : sqn::kParamNames)
+            for (const auto* word : { n.de, n.en, n.enMacro != nullptr ? n.enMacro : n.en })
+            {
+                const float need = textWidth (font, juce::String::fromUTF8 (word));
+                CHECKM (need <= static_cast<float> (knobW - border), "%s: knob row, '%s' needs %.1f, has %d", theme, word, need, knobW - border);
+                if (macroWords.count (n.de) == 0)
+                    continue;
+                CHECKM (need <= static_cast<float> (simpleW - border) && need <= static_cast<float> (soundW - border),
+                        "%s: macro cell, '%s' needs %.1f, has %d / %d", theme, word, need, simpleW - border, soundW - border);
+            }
+        std::printf ("  macro names (%s, 800x500): knob row %d, sound tab %d, simple view %d points\n", theme, knobW - border, soundW - border, simpleW - border);
+    }
+    ed.themeManager().select ("neon-cyber");
+    ed.setView (viewBefore);
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+}
+
 void gapTests (const juce::File&)
 {
     patchFileTests();
@@ -8215,6 +8545,7 @@ void gapTests (const juce::File&)
     canvasGapTests();
     curveGapTests();
     editorOpenTests();
+    macroNameTests();
 }
 
 }  // namespace
@@ -8389,13 +8720,28 @@ static void canvasFlowTests()
             n += cv.edgeFlows (e);
         return n;
     };
-    // does the picture differ around the resting place of the middle dot of a cable? (the same curve as the canvas draws)
+    // does the picture differ around the resting place of the middle dot of a cable? (a third of the way along its line)
     auto dotMoved = [&] (const juce::Image& a, const juce::Image& b, const sqn::PortRef& from, const sqn::PortRef& to)
     {
-        const auto p0 = cv.portScreenPos (from), p1 = cv.portScreenPos (to);
-        const float dx = juce::jmax (30.0f * cv.zoom(), std::abs (p1.x - p0.x) * 0.5f);
-        const float t = 1.0f / 3.0f, u = 1.0f - t;
-        const auto at = p0 * (u * u * u) + (p0 + juce::Point<float> (dx, 0)) * (3 * u * u * t) + (p1 - juce::Point<float> (dx, 0)) * (3 * u * t * t) + p1 * (t * t * t);
+        std::vector<juce::Point<float>> line;
+        for (const auto& e : cv.graph().edges)
+            if (e.from == from && e.to == to)
+                line = cv.cableLine (e);
+        float total = 0.0f;
+        for (size_t i = 1; i < line.size(); ++i)
+            total += line[i - 1].getDistanceFrom (line[i]);
+        float left = total / 3.0f;
+        juce::Point<float> at;
+        for (size_t i = 1; i < line.size(); ++i)
+        {
+            const float piece = line[i - 1].getDistanceFrom (line[i]);
+            if (left <= piece && piece > 0.0f)
+            {
+                at = cv.toScreen (line[i - 1] + (line[i] - line[i - 1]) * (left / piece));
+                break;
+            }
+            left -= piece;
+        }
         bool differs = false;
         for (int x = -2; x <= 2; ++x)
             for (int y = -2; y <= 2; ++y)
@@ -10223,9 +10569,9 @@ void noSoundTests()
         r.proc.app().deviceManager = nullptr;  // "fixed"
         r.ed.askNoSound();
         CHECK (r.text() == tr (Text::nosound_no_notes));
-        auto& lamp = r.ed.appBar()->midiLamp();
+        auto& lamp = r.ed.midiLampDisplay();
         r.ed.applySettingsChoice (1);  // any language change drops the answer
-        lamp.mouseDown (makeMouseEvent (lamp, { 2.0f, 2.0f }));
+        lamp.onClick();
         CHECK (r.text() == tr (Text::nosound_no_notes));
     }
     ui::setLangChoice (ui::LangChoice::System);
@@ -10275,6 +10621,336 @@ void noSoundTests()
             }
 }
 
+// ---- the MIDI lamp and the CPU meter at the right end of the status line (SPEC-oberflaeche section 15). Runs in both languages.
+void statusMeterTests()
+{
+    std::printf ("ui tests: status line meters\n");
+    using ui::Text;
+    using ui::tr;
+    using R = sqn::Role;
+    using Kind = sqn::MidiActivity::Kind;
+    const bool de = ui::lang() == sqn::Lang::De;
+
+    const auto send = [] (SqnProcessor& p, const juce::MidiMessage& m, bool bypassed = false)
+    {
+        juce::AudioBuffer<float> buf (2, 480);
+        juce::MidiBuffer midi;
+        midi.addEvent (m, 0);
+        if (bypassed)
+            p.processBlockBypassed (buf, midi);
+        else
+            p.processBlock (buf, midi);
+    };
+
+    // Which messages count, plug-in and app, and what the tooltip says.
+    for (const bool app : { false, true })
+    {
+        SoundRig r (app);
+        auto& lamp = r.ed.midiLampDisplay();
+        CHECK (lamp.isShowing() || lamp.isVisible());
+        CHECK (lamp.getTooltip().startsWith (tr (Text::midi_lamp_nothing)));
+        CHECK (lamp.getTitle() == (de ? "MIDI-Lampe" : "MIDI lamp"));
+        lamp.tick (1000.0);
+        CHECK (! lamp.isLit());
+
+        send (r.proc, juce::MidiMessage::noteOn (3, 60, 0.8f));
+        lamp.tick (2000.0);
+        CHECK (lamp.isLit());
+        const juce::String note = de ? "Zuletzt: Note C4 (60), Kanal 3" : "Last: note C4 (60), channel 3";
+        CHECKM (lamp.getTooltip().startsWith (note), "%s", lamp.getTooltip().toRawUTF8());
+        CHECK (lamp.getDescription() == lamp.getTooltip());
+        lamp.tick (2000.0 + ui::MidiLampDisplay::kLitMs - 1.0);
+        CHECK (lamp.isLit());
+        lamp.tick (2000.0 + ui::MidiLampDisplay::kLitMs + 1.0);
+        CHECK (! lamp.isLit());
+
+        send (r.proc, juce::MidiMessage::noteOff (3, 60));
+        send (r.proc, juce::MidiMessage::allNotesOff (1));
+        lamp.tick (3000.0);
+        CHECK (! lamp.isLit() && lamp.getTooltip().startsWith (note));
+
+        const std::pair<juce::MidiMessage, juce::String> others[] = {
+            { juce::MidiMessage::controllerEvent (1, 74, 12), de ? "Controller 74, Wert 12, Kanal 1" : "controller 74, value 12, channel 1" },
+            { juce::MidiMessage::controllerEvent (2, 1, 99), de ? "Modulationsrad (Controller 1), Wert 99, Kanal 2" : "mod wheel (controller 1), value 99, channel 2" },
+            { juce::MidiMessage::controllerEvent (1, 64, 127), de ? "Haltepedal getreten, Kanal 1" : "sustain pedal down, channel 1" },
+            { juce::MidiMessage::controllerEvent (1, 64, 0), de ? "Haltepedal losgelassen, Kanal 1" : "sustain pedal up, channel 1" },
+            { juce::MidiMessage::pitchWheel (16, 12000), de ? "Pitchrad, Kanal 16" : "pitch bend, channel 16" },
+            { juce::MidiMessage::programChange (1, 4), de ? "Programmwechsel 5, Kanal 1" : "program change 5, channel 1" },
+        };
+        double at = 4000.0;
+        for (const auto& [message, words] : others)
+        {
+            send (r.proc, message);
+            lamp.tick (at += 1000.0);
+            CHECKM (lamp.isLit() && lamp.getTooltip().contains (words), "%s", lamp.getTooltip().toRawUTF8());
+        }
+
+        // Bypassed: the notes still arrive.
+        const auto before = r.proc.midiActivity().last().count;
+        send (r.proc, juce::MidiMessage::noteOn (1, 40, 0.5f), true);
+        CHECK (r.proc.midiActivity().last().count == before + 1);
+    }
+
+    // SQN's own keys and "Listen" do not light it: the lamp answers whether the keyboard or the DAW reaches SQN.
+    {
+        SoundRig r (true);
+        r.proc.app().postMidi (0x90, 60, 100);
+        r.proc.app().postMidi (0xB0, 1, 50);
+        r.run (0.1);
+        CHECK (r.proc.startPreview (r.proc.session().document(), 57, 0.2));
+        r.run (0.1);
+        CHECK (r.proc.midiActivity().last().kind == Kind::None);
+        r.ed.midiLampDisplay().tick (1000.0);
+        CHECK (! r.ed.midiLampDisplay().isLit());
+    }
+
+    // The CPU meter: measured per block, not offline, shown smoothed with a peak, warning from kWarnPercent on.
+    {
+        SoundRig r;
+        auto& cpu = r.ed.cpuDisplay();
+        CHECK (cpu.percent() == 0 && ! cpu.warning());
+        CHECK (cpu.getTitle() == (de ? "CPU-Auslastung 0 %" : "CPU load 0 %"));
+        r.proc.setNonRealtime (true);
+        r.run (0.5);
+        CHECK (r.proc.loadMeter().blocks() == 0);
+        r.proc.setNonRealtime (false);
+        r.run (0.5);
+        CHECK (r.proc.loadMeter().blocks() == 50);
+
+        auto& load = r.proc.loadMeterForTest();
+        const auto feed = [&load] (double share, int blocks)
+        {
+            for (int i = 0; i < blocks; ++i)
+                load.add (share * 0.01, 0.01);
+        };
+        load.reset();
+        feed (0.12, 800);
+        cpu.tick (1000.0);
+        CHECKM (cpu.percent() == 12 && cpu.peakPercent() == 12 && ! cpu.warning(), "%d %d", cpu.percent(), cpu.peakPercent());
+        CHECK (cpu.getTooltip().contains ("12 %") && ! cpu.getTooltip().contains (tr (Text::cpu_tooltip_high)));
+        CHECK (! cpu.getTooltip().containsIgnoreCase ("Takt"));
+        feed (0.69, 1);
+        cpu.tick (1300.0);
+        CHECK (cpu.peakPercent() == 69 && ! cpu.warning());
+        feed (0.70, 1);
+        cpu.tick (1400.0);  // not before the next refresh
+        CHECK (cpu.peakPercent() == 69);
+        cpu.tick (1600.0);
+        CHECK (cpu.peakPercent() == 70 && cpu.warning() && cpu.percent() < 20);
+        CHECK (cpu.getTooltip().contains (tr (Text::cpu_tooltip_high)));
+        CHECK (cpu.getTitle().endsWith (de ? "hoch" : "high"));
+        // the host stops calling: nothing is needed, nothing stays on the screen
+        cpu.tick (1600.0 + ui::CpuDisplay::kStalledMs + ui::CpuDisplay::kRefreshMs);
+        CHECK (cpu.percent() == 0 && cpu.peakPercent() == 0 && ! cpu.warning());
+    }
+
+    // Paints only when something shown changes.
+    {
+        SoundRig r;
+        r.ed.setSize (960, 600);
+        auto& cpu = r.ed.cpuDisplay();
+        auto& lamp = r.ed.midiLampDisplay();
+        const auto image = [] (juce::Component& c) { return c.createComponentSnapshot (c.getLocalBounds(), false, 2.0f); };
+        // unlit is a ring, lit is a full dot: the middle differs in shape
+        const auto off = image (lamp);
+        send (r.proc, juce::MidiMessage::noteOn (1, 60, 0.8f));
+        lamp.tick (1000.0);
+        const auto on = image (lamp);
+        const juce::Point<int> middle (16, lamp.getHeight());
+        CHECK (on.getPixelAt (middle.x, middle.y) != off.getPixelAt (middle.x, middle.y));
+        lamp.tick (5000.0);
+
+        // A steady load: after it has settled, the editor's timer brings no new paint (in a window a repaint is what calls paint).
+        auto& load = r.proc.loadMeterForTest();
+        load.reset();
+        for (int i = 0; i < 600; ++i)
+            load.add (0.002, 0.01);
+        cpu.tick (10000.0);
+        int changes = 0;
+        for (int tick = 1; tick < 300; ++tick)  // 10 s at 30 Hz
+        {
+            const auto before = cpu.getTitle() + juce::String (cpu.peakPercent());
+            load.add (0.002, 0.01);
+            cpu.tick (10000.0 + tick * 33.0);
+            if (cpu.getTitle() + juce::String (cpu.peakPercent()) != before)
+                ++changes;
+        }
+        CHECKM (changes == 0 && cpu.percent() == 20, "%d changes of the number at a steady load of %d %%", changes, cpu.percent());
+    }
+
+    // Two instances do not know of each other.
+    {
+        SoundRig a, b;
+        send (a.proc, juce::MidiMessage::noteOn (1, 60, 0.8f));
+        a.proc.loadMeterForTest().reset();
+        for (int i = 0; i < 100; ++i)
+            a.proc.loadMeterForTest().add (0.008, 0.01);
+        for (auto* r : { &a, &b })
+        {
+            r->ed.midiLampDisplay().tick (1000.0);
+            r->ed.cpuDisplay().tick (1000.0);
+        }
+        CHECK (a.ed.midiLampDisplay().isLit() && ! b.ed.midiLampDisplay().isLit());
+        CHECK (a.ed.cpuDisplay().percent() > 50 && b.ed.cpuDisplay().percent() == 0);
+        CHECK (b.proc.midiActivity().last().kind == Kind::None);
+    }
+
+    // Measuring does not change the sound: bit for bit the same with the meter running (realtime) and not (offline).
+    {
+        SqnProcessor measured, offline;
+        std::vector<float> first, second;
+        const auto render = [] (SqnProcessor& p, std::vector<float>& out, bool nonRealtime)
+        {
+            p.setNonRealtime (nonRealtime);
+            p.prepareToPlay (48000.0, 256);
+            juce::AudioBuffer<float> buf (2, 256);
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 48, 0.8f), 3);
+            midi.addEvent (juce::MidiMessage::noteOn (1, 55, 0.6f), 100);
+            for (int i = 0; i < 400; ++i)
+            {
+                buf.clear();
+                p.processBlock (buf, midi);
+                midi.clear();
+                for (int ch = 0; ch < 2; ++ch)
+                    out.insert (out.end(), buf.getReadPointer (ch), buf.getReadPointer (ch) + 256);
+            }
+        };
+        render (measured, first, false);
+        render (offline, second, true);
+        CHECK (measured.loadMeter().blocks() == 400 && offline.loadMeter().blocks() == 0);
+        CHECK (first.size() == second.size() && std::memcmp (first.data(), second.data(), first.size() * sizeof (float)) == 0);
+    }
+
+    // What it costs (printed, not checked: a busy runner says nothing about it). Audio thread: the two clock reads and the stores of
+    // one block. Window: one tick of the editor's timer, and one paint of the two displays with what is under them.
+    {
+        SoundRig r;
+        r.ed.setSize (960, 600);
+        sqn::LoadMeter meter;
+        constexpr int kBlocks = 200000;
+        const auto ticksToSeconds = [] (juce::int64 from) { return juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - from); };
+        auto from = juce::Time::getHighResolutionTicks();
+        for (int i = 0; i < kBlocks; ++i)
+        {
+            const sqn::LoadMeter::Scope measured (meter, 128, 48000.0, true);
+        }
+        std::printf ("meters: %.0f ns per audio block (a block of 128 samples at 48 kHz lasts 2666667 ns)\n", ticksToSeconds (from) / kBlocks * 1.0e9);
+        from = juce::Time::getHighResolutionTicks();
+        for (int i = 0; i < kBlocks; ++i)
+        {
+            r.ed.midiLampDisplay().tick (1000.0 + i * 33.0);
+            r.ed.cpuDisplay().tick (1000.0 + i * 33.0);
+        }
+        std::printf ("meters: %.0f ns per timer tick (30 a second)\n", ticksToSeconds (from) / kBlocks * 1.0e9);
+        const auto area = r.ed.midiLampDisplay().getBounds().getUnion (r.ed.cpuDisplay().getBounds());
+        from = juce::Time::getHighResolutionTicks();
+        for (int i = 0; i < 500; ++i)
+            juce::ignoreUnused (r.ed.createComponentSnapshot (area, true, 2.0f));
+        std::printf ("meters: %.0f us per repaint of the two displays (only when they change: at most 4 a second, plus the lamp)\n",
+                     ticksToSeconds (from) / 500 * 1.0e6);
+    }
+
+    // "Diagnose speichern" has both.
+    {
+        const auto report = [] (SoundRig& r)
+        {
+            r.ed.applySettingsChoice (SqnEditor::kDiagnosticsMenuId);
+            auto* panel = r.ed.diagnosticsPanel();
+            CHECK (panel != nullptr);
+            if (panel == nullptr)
+                return juce::String();
+            pumpUntil ([&] { return panel->saveButton().isEnabled(); }, 10000);
+            return panel->report();
+        };
+        SoundRig quiet;
+        const auto none = report (quiet);
+        CHECK (none.contains ("MIDI last received: nothing") && none.contains ("CPU load of SQN: not measured"));
+        SoundRig r;
+        send (r.proc, juce::MidiMessage::noteOn (2, 61, 0.8f));
+        const auto text = report (r);
+        CHECK (text.contains ("MIDI last received: note 61 (channel 2)"));
+        CHECK (text.contains ("CPU load of SQN: ") && text.contains ("% of the block time (peak of the last seconds "));
+    }
+
+    // Place: at both sizes, both views, plug-in and app, at the right end of the status line, inside the window, over nothing;
+    // also at 200 % zoom. A click on the lamp asks "Kein Ton?".
+    for (const bool app : { false, true })
+        for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+            for (const auto size : { std::pair<int, int> (960, 600), std::pair<int, int> (800, 500) })
+                for (const int zoom : { 100, 200 })
+                {
+                    SoundRig r (app);
+                    r.ed.setView (view);
+                    r.ed.setZoomPercent (zoom);
+                    r.ed.setSize (size.first, size.second);
+                    r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "1" } });
+                    auto& cpu = r.ed.cpuDisplay();
+                    auto& lamp = r.ed.midiLampDisplay();
+                    const juce::String what = juce::String (app ? "app" : "plug-in") + (view == SqnEditor::View::Simple ? " simple " : " expert ") + juce::String (size.first) + " " + juce::String (zoom);
+                    CHECKM (cpu.isVisible() && lamp.isVisible(), "%s", what.toRawUTF8());
+                    CHECKM (cpu.getY() >= r.ed.getHeight() - 30 && cpu.getRight() <= r.ed.getWidth() - 18 && lamp.getRight() < cpu.getX(), "%s", what.toRawUTF8());
+                    juce::StringArray problems;
+                    checkLayout (r.ed, problems, what);
+                    reportProblems (problems, what);
+                    r.ed.askNoSound();
+                    checkSentenceFits (r.ed, what);
+                    r.ed.setZoomPercent (100);
+                }
+    ui::UserSettings::set ("view", "expert");
+    {
+        SoundRig r;
+        r.ed.midiLampDisplay().onClick();
+        CHECK (r.text() == tr (Text::nosound_no_notes) && r.hinted());
+    }
+
+    // Pictures for the eyes, and the colours come from the theme: normal, lit, warning, in every theme and at both sizes.
+    for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+    {
+        ui::UserSettings::set ("theme", theme);
+        for (const bool app : { false, true })
+            for (const auto size : { std::pair<int, int> (960, 600), std::pair<int, int> (800, 500) })
+                for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+                {
+                    SoundRig r (app);
+                    r.ed.setView (view);
+                    r.ed.setSize (size.first, size.second);
+                    r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "gate" } });
+                    auto& load = r.proc.loadMeterForTest();
+                    const juce::String base = juce::String (app ? "app-" : "plugin-") + (view == SqnEditor::View::Simple ? "simple-" : "expert-") + juce::String (size.first) + "-" + theme;
+                    const auto show = [&] (double share, double spike, const char* state, double at)
+                    {
+                        load.reset();
+                        for (int i = 0; i < 600; ++i)
+                            load.add (share * 0.01, 0.01);
+                        load.add (spike * 0.01, 0.01);
+                        r.ed.cpuDisplay().tick (at);
+                        shot (r.ed, (base + "-" + state).toRawUTF8());
+                    };
+                    send (r.proc, juce::MidiMessage::noteOn (1, 60, 0.8f));
+                    r.ed.midiLampDisplay().tick (juce::Time::getMillisecondCounterHiRes() + 100000.0);
+                    show (0.12, 0.31, "normal", juce::Time::getMillisecondCounterHiRes() + 100000.0);
+                    CHECK (! r.ed.cpuDisplay().warning());
+                    show (0.58, 0.86, "warn", juce::Time::getMillisecondCounterHiRes() + 101000.0);
+                    CHECK (r.ed.cpuDisplay().warning());
+                    CHECK (pixelsNear (r.ed.cpuDisplay().createComponentSnapshot (r.ed.cpuDisplay().getLocalBounds(), false, 2.0f), ui::col::warn(), 30) > 40);
+                }
+    }
+    // The narrowest case: a long warning in the line at 800 x 500.
+    ui::UserSettings::set ("theme", "neon-cyber");
+    for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+    {
+        SoundRig r;
+        r.ed.setView (view);
+        r.ed.setSize (800, 500);
+        r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "1" } });  // SQN-P040: the amp never falls
+        shot (r.ed, view == SqnEditor::View::Simple ? "long-simple-800" : "long-expert-800");
+    }
+    ui::UserSettings::set ("theme", "neon-cyber");
+    ui::UserSettings::set ("view", "expert");
+}
+
+
 // The whole run in order, cut into parts that ctest runs side by side (--part <name>), each in a process and SQN_USER_DIR of its own.
 // Without --part everything runs, in this order. A new part also goes into SQN_UI_PARTS in CMakeLists.txt (sqn_ui_tests_parts checks).
 struct UiPart
@@ -10310,6 +10986,8 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               appTests();
               panicTests();
               noSoundTests();
+              numberKnobTests();
+              statusMeterTests();
           } },
         { "gap", [root, shotsTo]
           {
@@ -10332,6 +11010,16 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
           } },
     };
 }
+
+
+
+
+
+
+
+
+
+
 
 int main (int argc, char** argv)
 {
@@ -10410,6 +11098,7 @@ int main (int argc, char** argv)
         ui::UserSettings::set ("theme", "neon-cyber");
         shotDir = shotBase;
         noSoundTests();
+        statusMeterTests();
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }

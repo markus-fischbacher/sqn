@@ -64,6 +64,7 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | **Tab**, **Enter** oder Klick | Vorschlag übernehmen |
 | **Esc** | Vorschläge schließen |
 | **Cmd+C**, **Cmd+X**, **Cmd+V**, **Cmd+A** (mit Strg) oder Rechtsklick | Kopieren, Ausschneiden, Einfügen, alles auswählen |
+| Rechtsklick auf eine Zahl, oder **Umschalt+F10** mit der Schreibmarke in der Zahl | [Zahl zum Regler machen](formeln-aendern.md) und das Menü des Felds |
 | Klick auf den farbigen Punkt eines Slots | Zeigt unten die Meldung zum Slot |
 | Klick auf einen Namen in der Legende | Setzt ihn in die Formel ein |
 | Klick auf einen Eintrag im Reiter **Funktionen**, oder Pfeiltasten und **Enter** | Setzt ihn in die Formel ein |
@@ -98,6 +99,10 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | **Cmd** (Strg) halten und Mausrad, oder zwei Finger zusammen und auseinander | Zoomen |
 | Doppelklick auf einen Slot-Knoten | Den Slot öffnen |
 | Klick auf ein Kabel oder einen Knoten, dann **Entf** oder Rücktaste | Kabel trennen oder Morph-Knoten löschen |
+
+Dreht ein Macro an der Filter-Resonanz oder an einem Effekt, siehst Du das auch als Kabel: zum Filter-Slot (Eingang **Reso**) oder zu einem Knoten **Chorus**, **Delay** oder **Hall** hinter dem Ausgang. Fahr mit der Maus über das Kabel, dann steht da, was das Macro dreht. Diese Kabel zeigen nur etwas an; verbunden und gelöst wird wie gewohnt mit Rechtsklick auf den Regler. Ein Kabel, dem ein Knoten im Weg steht, läuft außen herum.
+
+Ist es unübersichtlich, klick oben auf **Anordnen**. SQN stellt die Knoten von links nach rechts in der Reihenfolge des Signals auf und setzt die Macros neben das, was sie drehen. Der Klang bleibt gleich, und **Zurück** holt die alte Anordnung wieder. Von selbst verschiebt SQN nichts.
 
 ## Preset-Liste
 

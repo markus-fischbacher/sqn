@@ -485,7 +485,7 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         host (c, 1);
         CHECK (juce::String (stateOf (c)).contains ("\"name\": \"Kick\""));
         // A state this version cannot read is held unchanged; the repeat must not put a preset over it.
-        const auto newer = juce::String (unwrapState (false, changed)).replace ("\"formatVersion\": 2", "\"formatVersion\": 99");
+        const auto newer = juce::String (unwrapState (false, changed)).replace ("\"formatVersion\": 5", "\"formatVersion\": 99");
         auto d = makeRig (t, 48000.0);
         juce::MemoryBlock empty;
         d.p->getStateInformation (empty);

@@ -40,6 +40,14 @@ sin(tau * ph) + k1 * sin(3 * tau * ph)
 
 A knob that starts at 0 can make a formula silent, for example when it multiplies everything. Then turn the knob up first.
 
+## Turn a number into a knob
+
+Right-click a number and choose **Turn number … into a knob**. Without a mouse: put the cursor into the number and press **Shift+F10**.
+
+SQN replaces the number with the next free knob, for example `k3`. The knob has the value of the number and the sound stays exactly the same. **Undo** takes both back. The range of the knob runs from 0 to 1, 10, 100 and so on, depending on the size of the number (for some numbers up to the next power of two, such as 512). A minus in front of the number stays in the formula: `-0.5` becomes `-k3`.
+
+Sometimes the entry is grey and the line below says why. Most often: an exponent from 0 to 4, as in `x^2`. SQN multiplies it out, and a knob would give a slightly different sound. In a Shaper, SQN may fix the oversampling so that nothing changes.
+
 ## Find out what there is
 
 - Rest the mouse on a word in the formula: a short sentence explains it. F1 or Cmd-click opens the whole page.

@@ -159,7 +159,7 @@ Morphing ist ein eigener Knoten im Patch, der beliebige Slots stufenlos überble
 
 Alle Parameter sind von Anfang an in der DAW automatisierbar. DAWs wollen die Parameterliste eines Plugins vorab kennen. Deshalb gibt es einen festen Pool aus 64 generischen Reglern (`k1` bis `k64`), den Formeln, Bausteine, Vorlagen und der Würfel nutzen.
 
-- **Belegung** (geändert, Entscheidung Maxx, 24.12.2026): Regler kommen aus `k1` bis `k64` in der Formel, aus Bausteinen, aus Vorlagen und aus dem Würfel. Eine getippte Zahl wird **nicht** von selbst zum Regler. Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Später kommt ein Rechtsklick-Menü „Zahl zum Regler machen“. Ein Name wie „Breite“ oder „Drive“ und die Zuordnung stehen im Preset.
+- **Belegung** (geändert, Entscheidung Maxx, 24.12.2026): Regler kommen aus `k1` bis `k64` in der Formel, aus Bausteinen, aus Vorlagen und aus dem Würfel. Eine getippte Zahl wird **nicht** von selbst zum Regler. Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Das Rechtsklick-Menü „Zahl zum Regler machen“ gibt es (Regeln: SPEC-formelsprache 1.0, „Konstanten und Regler“). Ein Name wie „Breite“ oder „Drive“ und die Zuordnung stehen im Preset.
 - **Macros:** 8 Macro-Regler (`m1` bis `m8`), die jede Formel und jeder Regler als Quelle nutzen kann.
 - **XY-Pad:** X und Y sind eigene automatisierbare Parameter.
 - **Feste Parameter:** Gain pro Slot, Quantisierungsstärke pro Slot, Morph-Positionen, Tonart und Skala.
@@ -179,7 +179,7 @@ Die Oberfläche erscheint in zwei Stufen: zuerst eine schlichte Slot-Ansicht, da
 - **Typprüfung:** Beim Ziehen leuchten nur passende Ports auf, falsche Verbindungen sind unmöglich.
 - **Lebende Kabel:** Kabel sind nach Signaltyp eingefärbt (Audio, Tonhöhe, Steuerung) und zeigen das Signal live.
 - Ein Knoten, der auf ein Kabel gezogen wird, schaltet sich dazwischen.
-- Zoom, Pan, Auto-Layout, Undo und Redo, Rechtsklick-Menü und eine Mini-Kurve in jedem Knoten.
+- Zoom, Pan, Auto-Layout (Knopf „Anordnen“, seit 25.12.2026; SPEC-oberflaeche Abschnitt 6), Undo und Redo, Rechtsklick-Menü und eine Mini-Kurve in jedem Knoten.
 
 **Formeleditor**
 
@@ -188,7 +188,7 @@ Die Oberfläche erscheint in zwei Stufen: zuerst eine schlichte Slot-Ansicht, da
 - **Hinweis zu den Argumenten** (entschieden 20.12.2026, Phase 2): In einer offenen Klammer steht die Signatur, etwa `clamp(x, lo, hi)`, das fällige Argument hervorgehoben.
 - **Hilfe beim Überfahren:** Ein Funktionsname zeigt seinen Einzeiler, Cmd-Klick öffnet die Hilfeseite. Alles stammt aus derselben Quelle wie Referenz und Tooltips (`core/reference/functions.json`).
 - Die Kurve wird live gezeichnet, ihre Griffe lassen sich mit der Maus ziehen. Sie bewegen die Regler, die die Formel liest, nicht die Zahlen im Text.
-- Zahlen werden nicht von selbst zu Reglern (Entscheidung Maxx, 24.12.2026, siehe „Automatisierung und Parameter-Pool“). Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Später: Rechtsklick-Menü „Zahl zum Regler machen“.
+- Zahlen werden nicht von selbst zu Reglern (Entscheidung Maxx, 24.12.2026, siehe „Automatisierung und Parameter-Pool“). Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Das Rechtsklick-Menü „Zahl zum Regler machen“ macht es auf Wunsch für eine Zahl.
 
 **Fenster**
 
@@ -286,7 +286,7 @@ Das Plugin muss in jeder DAW stabil laufen, auch bei kaputten Formeln, extremen 
 - **Audio-Thread:** Keine Speicherzuweisung, keine Locks, keine Dateizugriffe, keine Netzwerkaufrufe. Änderungen wechseln als fertig gebautes Objekt per atomarem Austausch hinein.
 - **Ausgang:** NaN, Unendlich und Division durch null werden abgefangen, ein DC-Filter und ein weicher Limiter schützen die Lautsprecher. Der Limiter ist an, Du kannst ihn ausschalten, eine KI nicht (Maxx, 24.12.2026).
 - **Aliasing:** Oversampling bei steilen Kurven und Verzerrung, mit **einer** Qualitätsstufe *(Maxx, 24.12.2026: Im Blindvergleich gab es keine verlässliche Vorliebe für die genauere Version)*.
-- **CPU:** Control-Rate für langsame Rollen, vektorisierte Auswertung, Morph rechnet nur dann zwei Eingänge, wenn er nicht am Anschlag steht. Eine Anzeige der CPU-Last im Plugin kommt später (Maxx, 24.12.2026: nicht nötig für die Beta).
+- **CPU:** Control-Rate für langsame Rollen, vektorisierte Auswertung, Morph rechnet nur dann zwei Eingänge, wenn er nicht am Anschlag steht. Die Anzeige der CPU-Last steht in der Statuszeile (Maxx, 25.12.2026: für die Beta vorgezogen; vorher „später“).
 - **Tests:** Automatische Tests für den Formel-Parser, den Prüfer und die Patch-Befehle, Klangtests mit Messwerten (kein Rauschen, kein Clipping) und Lasttests mit vielen Stimmen.
 - **Plugin-Validierung:** Prüfung mit dem VST3-Validator und mindestens Ableton Live als Test-Host, bevor ein Release erscheint.
 - **Zustand speichern:** Patches und Parameterzuordnung werden versioniert gespeichert, damit ältere Projekte nach Updates weiter laden.
@@ -449,7 +449,7 @@ Dieser Abschnitt prüft den Plan aus Sicht von jemandem, der Musik machen will u
 
 - **Start:** Das Plugin lädt ein Preset, das auf Tastendruck klingt, in angenehmer Lautstärke. Die Standalone-App wählt das Standard-Audiogerät selbst und zeigt, wenn MIDI oder Ton fehlen.
 - **Kurze Führung:** Beim ersten Start gibt es eine abbrechbare Tour mit vier bis fünf Schritten: Preset wählen, Macro drehen, Würfeln, Speichern. Sie lässt sich im Hilfemenü wiederholen.
-- **„Kein Ton?“-Hilfe:** Ein stiller Patch ist das häufigste Einsteigerproblem. Die Oberfläche zeigt eine MIDI-Lampe, eine Pegelanzeige und bei Stille eine Diagnose in einfachen Worten, zum Beispiel „Keine MIDI-Noten kommen an“ oder „Die Lautstärke-Formel liefert null“. Die MIDI-Lampe gibt es zuerst nur in der App, im Plugin später (Maxx, 24.12.2026).
+- **„Kein Ton?“-Hilfe:** Ein stiller Patch ist das häufigste Einsteigerproblem. Die Oberfläche zeigt eine MIDI-Lampe, eine Pegelanzeige und bei Stille eine Diagnose in einfachen Worten, zum Beispiel „Keine MIDI-Noten kommen an“ oder „Die Lautstärke-Formel liefert null“. Die MIDI-Lampe steht in Plugin und App in der Statuszeile (Maxx, 25.12.2026).
 - **„Zurück zum Original“:** Jedes Preset lässt sich mit einem Klick zurücksetzen, und ein Vergleichsschalter zeigt den Klang vor der Änderung. Nichts, was man ausprobiert, geht kaputt.
 
 **3. Sprache ohne Fachwörter**
@@ -1038,7 +1038,7 @@ Der UI/UX-Designer hat die Abschnitte zu Canvas, Formeleditor, Themes, Macros un
 
 - **Einfach (Standard):** Preset-Browser mit Suche und Pfeilen, acht benannte Macros, XY-Pad, Würfel mit Sperren, Effekte, Klanganzeige, Rückgängig und Wiederholen. Keine Formeln, keine Slots.
 - **Experte:** Slot-Liste mit Statusanzeigen, Formeleditor mit Kurve und Funktionspanel, Regler mit Macro-Verbindungen, Aktivitätsprotokoll. Das Canvas ist die dritte Stufe und bleibt eine Erweiterung dieser Ansicht. Der Master-Regler ist bei 960×600 sichtbar, und der Knopf „Bibliothek“ sitzt fest in einer Leiste unter der Slot-Liste (Maxx, 24.12.2026).
-- **Kopfzeile (immer da):** Preset-Name, Rückgängig und Wiederholen, Ansichtswechsel, Theme, MCP-Anzeige. CPU-Anzeige und MIDI-Lampe kommen im Plugin später (Maxx, 24.12.2026).
+- **Kopfzeile (immer da):** Preset-Name, Rückgängig und Wiederholen, Ansichtswechsel, Theme, MCP-Anzeige. CPU-Anzeige und MIDI-Lampe stehen rechts in der Statuszeile (Maxx, 25.12.2026).
 
 ### Zu entscheiden
 

@@ -516,6 +516,7 @@ struct Applier {
             case CanvasKind::Macro: maxId = kNumMacros; break;
             case CanvasKind::Xy:
             case CanvasKind::Output: break;
+            case CanvasKind::Effect: return fail(ErrorId::CmdParamIndex, {std::to_string(c.id)});  // placed by itself
             default: return fail(ErrorId::CmdBadDocument);
         }
         if (c.kind != CanvasKind::Slot && (c.id < 1 || c.id > maxId)) return fail(ErrorId::CmdParamIndex, {std::to_string(c.id)});

@@ -354,7 +354,7 @@
     {"name": "k", "display": "k1–k64", "kind": "input", "group": "pool", "sig": "k1 … k64", "roles": "all",
      "unit": {"de": "Bereich je Regler", "en": "range per knob"}, "range": {"de": "Bereich je Regler", "en": "range per knob"},
      "short": {"de": "Einer der 64 Regler k1 bis k64, die Du automatisieren kannst.", "en": "One of the 64 knobs k1 to k64 that you can automate."},
-     "what": {"de": "Schreibe `k1` bis `k64` in eine Formel, dann liest sie diesen Regler. Bausteine, Vorlagen und der Würfel bringen ihre Regler selbst mit. Eine Zahl, die Du tippst, bekommt keinen Regler. Die DAW sieht und automatisiert die Regler als Parameter.", "en": "Write `k1` to `k64` into a formula and it reads that knob. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob. The DAW sees and automates the knobs as parameters."},
+     "what": {"de": "Schreibe `k1` bis `k64` in eine Formel, dann liest sie diesen Regler. Bausteine, Vorlagen und der Würfel bringen ihre Regler selbst mit. Eine Zahl, die Du tippst, bekommt keinen Regler; mit Rechtsklick auf die Zahl kannst Du sie zum Regler machen. Die DAW sieht und automatisiert die Regler als Parameter.", "en": "Write `k1` to `k64` into a formula and it reads that knob. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob; right-click the number to turn it into one. The DAW sees and automates the knobs as parameters."},
      "example": {"formula": "sin1(ph) * k1", "role": "Osc", "slot": 1}, "related": ["m", "s"]},
     {"name": "m", "display": "m1–m8", "kind": "input", "group": "pool", "sig": "m1 … m8", "roles": "all",
      "unit": {"de": "ohne Einheit", "en": "no unit"}, "range": {"de": "0 bis 1", "en": "0 to 1"},

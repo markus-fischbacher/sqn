@@ -9,9 +9,9 @@ A bass with a bright attack.
 
 ## The knobs
 
-- **Biss (bite)** (0 to 1, starts at 0.35)
-- **Zupfen (pluck): how fast the bite fades** (1 to 30, starts at 8)
-- **Oberton (partial): whole number** (1 to 4, starts at 1)
+- **Bite** (0 to 1, starts at 0.35)
+- **Pluck: how fast the bite fades** (1 to 30, starts at 8)
+- **Overtone: whole number** (1 to 4, starts at 1)
 
 ## The idea
 
@@ -19,4 +19,4 @@ A whole-number ratio puts the new tones on the overtones.
 
 ## Try this
 
-Play a low bass line and change Zupfen.
+Play a low bass line and change Pluck.

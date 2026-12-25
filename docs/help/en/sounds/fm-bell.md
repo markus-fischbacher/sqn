@@ -9,9 +9,9 @@ A bell that rings for a long time and grows darker.
 
 ## The knobs
 
-- **Glanz (shine): amount of bright side tones** (0 to 1, starts at 0.45)
-- **Nachklang (ring time): duration in seconds** (0.5 to 10, starts at 4)
-- **Verhältnis (ratio): pitch of the second sine** (0.5 to 6, starts at 1.4)
+- **Shine: amount of bright side tones** (0 to 1, starts at 0.45)
+- **Ring time: duration in seconds** (0.5 to 10, starts at 4)
+- **Ratio: pitch of the second sine** (0.5 to 6, starts at 1.4)
 
 ## The idea
 

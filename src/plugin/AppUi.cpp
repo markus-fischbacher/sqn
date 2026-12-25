@@ -6,15 +6,6 @@ namespace ui
 {
 // ------------------------------------------------------------------------------------------------ AppBar
 
-void MidiLamp::paint (juce::Graphics& g)
-{
-    auto r = getLocalBounds().toFloat().reduced (4.0f);
-    if (lit)
-        glow.paint (g, r, r.getHeight() * 0.5f, col::good(), 1.0f);
-    g.setColour (lit ? col::good() : col::line());
-    g.fillEllipse (r);
-}
-
 juce::File AppBar::defaultRecordFolder()
 {
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Sine Qua Non");
@@ -53,8 +44,6 @@ AppBar::AppBar (SqnProcessor& p, std::function<void (const juce::String&)> rep, 
     timeLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (beatLabel);
     addAndMakeVisible (timeLabel);
-    lamp.setMouseCursor (juce::MouseCursor::PointingHandCursor);
-    addAndMakeVisible (lamp);
 
     if (proc.app().deviceManager != nullptr)
     {
@@ -85,7 +74,6 @@ void AppBar::retext()
     tapBtn.setTooltip (tr (Text::app_tap_tooltip));
     beatLabel.setTooltip (tr (Text::app_beat_tooltip));
     timeLabel.setTooltip (tr (Text::app_record_time_tooltip));
-    lamp.setTooltip (tr (Text::app_midi_lamp_tooltip));
     updateAudioButton();
     timerCallback();
 }
@@ -125,8 +113,6 @@ void AppBar::resized()
     recordBtn.setBounds (r.removeFromLeft (juce::jmax (100, tr (Text::app_record_stop).length() * 8 + 20)));
     r.removeFromLeft (4);
     timeLabel.setBounds (r.removeFromLeft (52));
-    lamp.setBounds (r.removeFromRight (22));
-    r.removeFromRight (4);
     audioBtn.setBounds (r);
 }
 
@@ -260,7 +246,6 @@ void AppBar::finishRecording (const juce::String& why)
 
 void AppBar::timerCallback()
 {
-    const auto now = juce::Time::getMillisecondCounterHiRes();
     const auto beat = tr (Text::app_beat, { { "beat", juce::String (proc.app().beat.load(), 1) } });
     if (beat != beatLabel.getText())
         beatLabel.setText (beat, juce::dontSendNotification);
@@ -273,15 +258,6 @@ void AppBar::timerCallback()
         startBtn.setButtonText (startText);
         startBtn.setTooltip (running ? tr (Text::app_stop_tooltip) : tr (Text::app_start_tooltip));
     }
-
-    if (proc.app().midiSeen.exchange (false))
-    {
-        lampOn = true;
-        lampUntil = now + 150.0;
-    }
-    else if (lampOn && now > lampUntil)
-        lampOn = false;
-    lamp.setLit (lampOn);
 
     auto& rec = proc.app().recorder;
     if (weStartedRecording && ! rec.isRecording())  // it ended by itself: the disk refused, or the device changed its sample rate

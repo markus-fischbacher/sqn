@@ -17,6 +17,7 @@
 #include "sqn/preset_session.h"
 #include "sqn/preview.h"
 #include "sqn/session.h"
+#include "sqn/status_meters.h"
 #if defined(SQN_DEV_TOOLS)
 #include <memory>
 #include "DevMailbox.h"
@@ -174,6 +175,13 @@ public:
     float takePeak() { return peak_.exchange (0.0f, std::memory_order_relaxed); }
     bool takeClip() { return clip_.exchange (false, std::memory_order_relaxed); }
 
+    // The status line's two displays (sqn/status_meters.h), per instance. Written by the audio thread, read by the editor's timer.
+    // The load is SQN's own processBlock, measured; offline renders do not count. The MIDI activity is what came in through the
+    // host's (app: the devices') MIDI input: not the app's screen or computer keys, not the library's "listen".
+    const sqn::LoadMeter& loadMeter() const { return loadMeter_; }
+    sqn::LoadMeter& loadMeterForTest() { return loadMeter_; }  // a test cannot make a block slow on purpose
+    const sqn::MidiActivity& midiActivity() const { return midiActivity_; }
+
     // The live markers of the curve display (core/include/sqn/live.h): written by the audio thread, read by the UI timer. Lock-free.
     const sqn::LiveSnapshot& liveSnapshot() const { return synth_.live(); }
 
@@ -296,6 +304,8 @@ private:
     std::unique_ptr<ui::dev::DevMailbox> devMailbox_;  // developer build only: the file mailbox of tools/live-test (DevMailbox.h)
     int devTick_ = 0;
 #endif
+    sqn::LoadMeter loadMeter_;
+    sqn::MidiActivity midiActivity_;
     std::atomic<float> peak_ { 0.0f };
     std::atomic<bool> clip_ { false };
     std::atomic<bool> startChoicePending_ { true };

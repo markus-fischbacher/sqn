@@ -9,9 +9,9 @@ A build-up: pitch, level and brightness rise.
 
 ## The knobs
 
-- **Tonumfang (range)** (7 to 36, starts at 24)
-- **Länge Beats (length)** (2 to 32, starts at 8)
-- **Schärfe (sharpness)** (0 to 0.9, starts at 0.75)
+- **Range** (7 to 36, starts at 24)
+- **Beats: length** (2 to 32, starts at 8)
+- **Sharpness** (0 to 0.9, starts at 0.75)
 
 ## The idea
 

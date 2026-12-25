@@ -9,9 +9,9 @@ A tone that drops and fades as it passes.
 
 ## The knobs
 
-- **Tempo m/s (speed)** (5 to 90, starts at 35)
-- **Abstand m (distance)** (2 to 40, starts at 8)
-- **Vorbei bei s: seconds until closest** (0.5 to 6, starts at 2.5)
+- **Speed m/s** (5 to 90, starts at 35)
+- **Distance m** (2 to 40, starts at 8)
+- **Passes at s: seconds until closest** (0.5 to 6, starts at 2.5)
 
 ## The idea
 

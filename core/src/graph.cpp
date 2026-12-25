@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "sqn/effects.h"
+
 namespace sqn {
 
 namespace {
@@ -125,6 +127,7 @@ bool nodeExists(const Document& d, CanvasKind kind, uint32_t id) {
         case CanvasKind::Macro: return id >= 1 && id <= static_cast<uint32_t>(kNumMacros);
         case CanvasKind::Xy:
         case CanvasKind::Output: return id == 1;
+        case CanvasKind::Effect: return id >= 1 && id <= 3;
     }
     return false;
 }
@@ -138,7 +141,8 @@ SignalType outType(const Document& d, const PortRef& p) {
         case CanvasKind::Morph: return p.id >= 1 && p.id <= static_cast<uint32_t>(kNumMorphs) ? morphType(d, static_cast<int>(p.id) - 1) : SignalType::Audio;
         case CanvasKind::Xy: return p.fn == PortFn::XyPosOut ? SignalType::Control : xyType(d);
         case CanvasKind::Macro: return SignalType::Control;
-        case CanvasKind::Output: return SignalType::Audio;
+        case CanvasKind::Output:
+        case CanvasKind::Effect: return SignalType::Audio;
     }
     return SignalType::Audio;
 }
@@ -201,7 +205,7 @@ const GraphNode* Graph::find(CanvasKind kind, uint32_t id) const {
 const GraphPort* Graph::port(const PortRef& p) const {
     if (const GraphNode* n = find(p.kind, p.id))
         for (const GraphPort& q : n->ports)
-            if (q.fn == p.fn) return &q;
+            if (q.fn == p.fn && q.param == p.param) return &q;
     return nullptr;
 }
 
@@ -318,6 +322,30 @@ Graph buildGraph(const Document& d) {
         if (static_cast<int>(i) == lastSound) edge({CanvasKind::Slot, d.slots[i].id, PortFn::Out}, {CanvasKind::Output, 1, PortFn::AudioIn}, EdgeKind::Derived);
         else if (r == Role::Amp || r == Role::Filter || r == Role::Gate || r == Role::NoteIndex) edge({CanvasKind::Slot, d.slots[i].id, PortFn::Out}, {CanvasKind::Output, 1, PortFn::VoiceIn}, EdgeKind::Derived);
     }
+    // The filter resonance, while a macro drives it: into the Filter slot (without one there is no filter to drive).
+    if (const int m = d.resonanceMacro.macro; m >= 0 && m < kNumMacros)
+        for (GraphNode& n : g.nodes)
+            if (n.kind == CanvasKind::Slot && n.role == Role::Filter) {
+                n.ports.insert(n.ports.end() - 1, {PortFn::Resonance, SignalType::Control});
+                edge(macroOut(m + 1), {CanvasKind::Slot, n.id, PortFn::Resonance}, EdgeKind::Derived);
+                break;
+            }
+    // Effect settings that a macro drives: one node per effect, one port per setting.
+    for (int i = kFirstEffectSetting; i < kSettingCount; ++i) {
+        const Setting s = static_cast<Setting>(i);
+        const int m = settingMacro(d, s).macro;
+        if (m < 0 || m >= kNumMacros) continue;
+        const uint32_t id = effectNodeOf(s);
+        auto it = std::find_if(g.nodes.begin(), g.nodes.end(), [&](const GraphNode& n) { return n.kind == CanvasKind::Effect && n.id == id; });
+        if (it == g.nodes.end()) {
+            GraphNode n;
+            n.kind = CanvasKind::Effect, n.id = id;
+            g.nodes.push_back(std::move(n));
+            it = g.nodes.end() - 1;
+        }
+        it->ports.push_back({PortFn::EffectParam, SignalType::Control, i});
+        edge(macroOut(m + 1), {CanvasKind::Effect, id, PortFn::EffectParam, i}, EdgeKind::Derived);
+    }
     return g;
 }
 
@@ -416,6 +444,10 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
             case CanvasKind::Xy: return padWorks && cornerWeighted(e.to.fn);
             case CanvasKind::Macro:
             case CanvasKind::Output: break;
+            case CanvasKind::Effect: {  // the setting counts while its effect is on (the switch itself always does)
+                const Setting on = e.to.id == 1 ? Setting::ChorusOn : e.to.id == 2 ? Setting::DelayOn : Setting::ReverbOn;
+                return e.to.param == static_cast<int>(on) || effectiveSetting(d, on) >= 0.5;
+            }
         }
         return true;
     };
@@ -429,7 +461,8 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
             case CanvasKind::Slot: return static_cast<bool>(slotPart[static_cast<size_t>(d.slotIndex(p.id))]);
             case CanvasKind::Morph: return static_cast<bool>(morphPart[p.id - 1]);
             case CanvasKind::Xy: return padPart;
-            case CanvasKind::Output: return true;
+            case CanvasKind::Output:
+            case CanvasKind::Effect: return true;
             case CanvasKind::Macro: break;
         }
         return false;
@@ -476,7 +509,38 @@ void nodeSize(CanvasKind kind, float& w, float& h) {
         case CanvasKind::Xy: w = kNodeW, h = kXyH; break;
         case CanvasKind::Macro: w = kMacroW, h = kMacroH; break;
         case CanvasKind::Output: w = kOutputW, h = kOutputH; break;
+        case CanvasKind::Effect: w = kNodeW, h = kHeadH + 24.0f; break;
     }
+}
+
+void nodeSize(const GraphNode& node, float& w, float& h) {
+    nodeSize(node.kind, w, h);
+    if (node.kind == CanvasKind::Effect) h = kHeadH + 10.0f + 16.0f * static_cast<float>(node.ports.size());
+}
+
+uint32_t effectNodeOf(Setting s) {
+    return s < Setting::DelayOn ? 1u : s < Setting::ReverbOn ? 2u : 3u;
+}
+
+Point2 effectNodePos(const Document& d, const Graph& graph, uint32_t id) {
+    float right = 0.0f, top = 0.0f;
+    for (const GraphNode& n : graph.nodes) {
+        if (n.kind == CanvasKind::Effect) continue;
+        float w, h;
+        nodeSize(n, w, h);
+        const Point2 p = nodePos(d, n.kind, n.id);
+        right = std::max(right, p.x + w);
+        if (n.kind == CanvasKind::Output) top = p.y;
+    }
+    float y = top;
+    for (const GraphNode& n : graph.nodes) {
+        if (n.kind != CanvasKind::Effect) continue;
+        if (n.id == id) break;
+        float w, h;
+        nodeSize(n, w, h);
+        y += h + 14.0f;
+    }
+    return {right + kColumn - kNodeW, y};
 }
 
 Point2 defaultNodePos(const Document& d, CanvasKind kind, uint32_t id) {
@@ -504,6 +568,7 @@ Point2 defaultNodePos(const Document& d, CanvasKind kind, uint32_t id) {
         case CanvasKind::Slot: return {static_cast<float>(slotColumn(std::max(0, d.slotIndex(id)))) * kColumn, rowSlots};
         case CanvasKind::Macro: return {static_cast<float>(id - 1) * (kMacroW + 6.0f), rowMacros};
         case CanvasKind::Output: return {static_cast<float>(std::max(1, n) + static_cast<int>(lages.size())) * kColumn + 8.0f, rowSlots};
+        case CanvasKind::Effect: return effectNodePos(d, buildGraph(d), id);
         case CanvasKind::Morph:
         case CanvasKind::Xy: break;
     }
@@ -550,7 +615,8 @@ std::string readTokenFor(const Document& d, const PortRef& from) {
         case CanvasKind::Morph: return "morph" + std::to_string(from.id);
         case CanvasKind::Macro: return "m" + std::to_string(from.id);
         case CanvasKind::Xy: return from.fn == PortFn::XyPosOut ? "xy_x" : "xy";
-        case CanvasKind::Output: break;
+        case CanvasKind::Output:
+        case CanvasKind::Effect: break;
     }
     return {};
 }

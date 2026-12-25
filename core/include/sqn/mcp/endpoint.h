@@ -23,7 +23,9 @@ struct LogEntry {
     std::string client;  // clientInfo name, cleaned; a self-description, nothing depends on it
     std::string what;    // method or tool name
     std::string error;   // "SQN-M001", ... or ""
+    std::string note;    // "saved preset …", "audio sent"
     int status = 0;      // HTTP status
+    int count = 1;       // refused requests of one kind are one line; unixMs is the latest
 };
 
 // At most `limit` events in any window of one second.
@@ -42,6 +44,7 @@ struct EndpointOptions {
     std::string version = "0.0.0";  // of the product, for serverInfo
     size_t requestsPerSecond = 20;
     size_t changesPerSecond = 5;
+    ToolServices* services = nullptr;  // for the tools; without it, tools that need it answer with an error
 };
 
 class Endpoint {

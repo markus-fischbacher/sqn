@@ -1,5 +1,6 @@
 #include "sqn/json.h"
 
+#include <set>
 #include <cstdio>
 #include <clocale>
 #include <cmath>
@@ -74,13 +75,14 @@ private:
         ++i_;
         skipWs();
         if (i_ < s_.size() && s_[i_] == '}') return ++i_, true;
+        std::set<std::string> seen;
         for (;;) {
             skipWs();
             if (i_ >= s_.size() || s_[i_] != '"') return fail(ErrorId::FNotJson);
             std::string key;
             if (!string(key)) return false;
-            for (const auto& m : v.members)
-                if (m.first == key) return fail(ErrorId::FDuplicateKey, {key.substr(0, 40)});
+            // A set, not a walk over the members: the keys of one object may be many thousands of an untrusted text.
+            if (!seen.insert(key).second) return fail(ErrorId::FDuplicateKey, {key.substr(0, 40)});
             skipWs();
             if (i_ >= s_.size() || s_[i_] != ':') return fail(ErrorId::FNotJson);
             ++i_;

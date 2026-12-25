@@ -6,19 +6,34 @@
 // copies and watches ctx.cancelled.
 #pragma once
 
+#include <chrono>
+#include <filesystem>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "sqn/json.h"
 #include "sqn/mcp/hub.h"
+#include "sqn/mcp/proposals.h"
 
 namespace sqn::mcp {
+
+// What the tools of one server share.
+struct ToolServices {
+    std::filesystem::path userDir;  // the presets folder is <userDir>/Presets
+    ProposalStore proposals;        // message thread only
+    std::mutex render, dice;        // one preview and one throw at a time
+    std::mutex save;                // one preset save at a time, at most one per second
+    std::chrono::steady_clock::time_point lastSave{};
+};
 
 struct ToolContext {
     Hub& hub;
     std::function<bool()> cancelled;  // true: the server is stopping, give up
+    ToolServices* services = nullptr;
+    std::string client;  // the client's self-description, cleaned
 };
 
 struct ToolResult {
@@ -28,6 +43,7 @@ struct ToolResult {
     bool badArguments = false;              // a protocol error (-32602): the request does not fit the schema
     bool internalError = false;             // -32603
     std::string errorId;                    // for the activity log
+    std::string note;                       // for the activity log: a saved preset, audio sent
 
     static ToolResult ok(std::string json);
     static ToolResult error(ErrorId id, std::string_view hint, std::vector<std::string> args = {});
@@ -40,7 +56,9 @@ struct Tool {
     std::string name, title, description;
     std::string inputSchema;  // a JSON object (JSON Schema 2020-12, no external $ref)
     bool readOnly = false;    // readOnlyHint; every other tool counts against the change rate limit
-    std::function<ToolResult(const json::Value& arguments, ToolContext& ctx)> call;
+    std::function<ToolResult(const json::Value& arguments, ToolContext& ctx)> call;  // arguments passed inputSchema
+    std::string example;      // arguments of the description, checked by the tests
+    json::Value schema;       // inputSchema, parsed (filled by add)
 };
 
 // Filled before the server starts, read-only afterwards.
@@ -54,7 +72,7 @@ private:
     std::vector<Tool> tools_;
 };
 
-// list_instances and get_status. The other tools of the spec are the second part.
-void addBasicTools(ToolRegistry& registry);
+// All tools of spec section 5, with the texts of core/reference/mcp_tools.json.
+void addAllTools(ToolRegistry& registry);
 
 }  // namespace sqn::mcp

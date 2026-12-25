@@ -132,3 +132,14 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baus
 | [SQN-M005](SQN-M005.md) | Instanz unbekannt oder geschlossen |
 | [SQN-M006](SQN-M006.md) | Revision veraltet |
 | [SQN-M007](SQN-M007.md) | Plugin antwortet nicht |
+| [SQN-M008](SQN-M008.md) | Vorschlag abgelehnt oder verfallen |
+| [SQN-M009](SQN-M009.md) | Gerade nicht möglich |
+| [SQN-M010](SQN-M010.md) | Preset unbekannt |
+| [SQN-M011](SQN-M011.md) | Diese Einstellung darf die KI nicht ändern |
+| [SQN-M012](SQN-M012.md) | Grenze für die Probe überschritten |
+| [SQN-M013](SQN-M013.md) | Referenzeintrag unbekannt |
+| [SQN-M014](SQN-M014.md) | Limiter-Einstellungen des Patches nicht übernommen |
+| [SQN-M015](SQN-M015.md) | Nichts zurückzunehmen |
+| [SQN-M016](SQN-M016.md) | Baustein unbekannt |
+| [SQN-M017](SQN-M017.md) | Andere Version dieses Bausteins im Patch |
+| [SQN-M018](SQN-M018.md) | Ton nicht mitgeschickt |

@@ -196,10 +196,19 @@ add_library(sqn_mcp STATIC
     src/mcp/token.cpp
     src/mcp/hub.cpp
     src/mcp/tools.cpp
+    src/mcp/tools_common.cpp
+    src/mcp/tools_read.cpp
+    src/mcp/tools_patch.cpp
+    src/mcp/tools_library.cpp
+    src/mcp/tools_render.cpp
+    src/mcp/proposals.cpp
+    src/mcp/schema.cpp
+    src/mcp/resources.cpp
     src/mcp/endpoint.cpp
     src/mcp/server.cpp
 )
 add_library(sqn::mcp ALIAS sqn_mcp)
+target_include_directories(sqn_mcp PRIVATE tools)  # render_lib.h: the measurements of render_preview
 target_link_libraries(sqn_mcp PUBLIC sqn_core Threads::Threads)
 target_link_libraries(sqn_mcp PRIVATE $<BUILD_INTERFACE:sqn_warnings>)
 if(WIN32)
@@ -433,6 +442,7 @@ add_test(NAME sqn_error_catalog_tests COMMAND sqn_error_catalog_tests)
 # Generated files (error_catalog.h, docs/help/*/errors) must be up to date with core/errors/errors.json.
 find_package(Python3 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME sqn_mcp_tools_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_mcp_tools.py --check)
     add_test(NAME sqn_error_catalog_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_errors.py --check)
     add_test(NAME sqn_operators_v2_golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ref_operators_v2.py --check)
     add_test(NAME sqn_reference_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_reference.py --check)
@@ -526,6 +536,11 @@ if(SQN_FUZZ_LIBFUZZER)
         message(WARNING "SQN_FUZZ_LIBFUZZER: this compiler has no -fsanitize=fuzzer (AppleClang?), harness not built. See core/fuzz/README.md")
     endif()
 endif()
+
+# The MCP tools and resources (SPEC-mcp sections 5, 6, 8) through the protocol, without sockets.
+add_executable(sqn_mcp_tool_tests tests/mcp_tool_tests.cpp)
+target_link_libraries(sqn_mcp_tool_tests PRIVATE sqn_mcp sqn_warnings)
+add_test(NAME sqn_mcp_tool_tests COMMAND sqn_mcp_tool_tests ${CMAKE_CURRENT_BINARY_DIR}/mcp-tool-tests-user)
 
 # The MCP server without a DAW: protocol, the negative tests of SPEC-mcp section 9, real sockets on 127.0.0.1 (free ports).
 add_executable(sqn_mcp_tests tests/mcp_tests.cpp)

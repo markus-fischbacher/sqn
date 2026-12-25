@@ -93,6 +93,44 @@ int main()
         const juce::String idB (b->mcp().instanceId());
         const auto call = "\"name\":\"get_status\",\"arguments\":{\"instance_id\":\"" + idB + "\"},";
         CHECK (post (port, "tools/call", "get_status", call).contains ("\"published\":true"));
+
+        // Changes: refused while confirmation mode has no UI, then a proposal, then direct with the mode off.
+        {
+            const auto osc = [&] () -> const sqn::SlotDoc&
+            {
+                for (const auto& slot : b->session().document().slots)
+                    if (slot.role == sqn::Role::Osc)
+                        return slot;
+                return b->session().document().slots.front();
+            };
+            const auto write = [&] (const juce::String& text)
+            {
+                const int rev = (int) b->session().contentRevision();
+                return post (port, "tools/call", "set_formula", "\"name\":\"set_formula\",\"arguments\":{\"instance_id\":\"" + idB + "\",\"revision\":"
+                                                             + juce::String (rev) + ",\"slot\":" + juce::String ((int) osc().id)
+                                                             + ",\"text\":\"" + text + "\"},");
+            };
+            const auto formula = [&] { return juce::String (osc().formula); };
+            const auto before = formula();
+            CHECK (write ("sin1(ph * 2)").contains ("SQN-M009"));
+            CHECK (formula() == before && b->mcp().proposals().empty());
+            b->mcp().setConfirmUi (true);
+            CHECK (write ("sin1(ph * 2)").contains ("\"state\":\"waiting\""));
+            CHECK (formula() == before && b->mcp().proposals().size() == 1);
+            CHECK (b->mcp().accept (b->mcp().proposals()[0].id) == sqn::mcp::AcceptStatus::Accepted);
+            CHECK (formula() == "sin1(ph * 2)" && b->session().topStepIsMcp());
+            CHECK (write ("sin1(ph * 3)").contains ("waiting"));
+            CHECK (b->mcp().reject (b->mcp().proposals().back().id));
+            CHECK (formula() == "sin1(ph * 2)");
+            ui::UserSettings::set (ui::McpLink::kConfirmKey, "0");
+            CHECK (write ("sin1(ph * 4)").contains ("\"changed\":true"));
+            CHECK (formula() == "sin1(ph * 4)");
+            // A preset keeps being the origin of the sound, and its change is a step MCP may take back.
+            const auto load = post (port, "tools/call", "load_preset", "\"name\":\"load_preset\",\"arguments\":{\"instance_id\":\"" + idB + "\",\"revision\":"
+                                                                      + juce::String ((int) b->session().contentRevision()) + ",\"id\":\"factory:bass\"},");
+            CHECK (load.contains ("\"changed\":true") && b->presets().key() == "factory:bass" && b->session().topStepIsMcp());
+            ui::UserSettings::set (ui::McpLink::kConfirmKey, "1");
+        }
         b.reset();
         CHECK (post (port, "tools/call", "get_status", call).contains ("SQN-M005"));
 
@@ -108,6 +146,26 @@ int main()
                                       [] { ui::McpLink::service().tick(); juce::Thread::sleep (2); });
             CHECK (answer.contains ("Waiting sound"));
             loader.join();
+
+            // Accepting a proposal applies the load first: the proposal is for the sound that is about to go.
+            pump (1500);  // the limit of changes per second
+            a->mcp().setConfirmUi (true);
+            uint32_t osc = 0;
+            for (const auto& slot : a->session().document().slots)
+                if (slot.role == sqn::Role::Osc)
+                    osc = slot.id;
+            const auto asked = post (port, "tools/call", "set_formula", "\"name\":\"set_formula\",\"arguments\":{\"instance_id\":\"" + juce::String (a->mcp().instanceId()) + "\",\"revision\":"
+                                                        + juce::String ((int) a->session().contentRevision()) + ",\"slot\":" + juce::String ((int) osc) + ",\"text\":\"sin1(ph * 5)\"},");
+            CHECK (asked.contains ("waiting"));
+            const auto proposals = a->mcp().proposals();
+            const auto proposal = proposals.empty() ? std::string() : proposals.back().id;
+            doc.name = "Another sound";
+            const auto other = sqn::serializePatch (doc);
+            std::thread second ([&] { a->setStateInformation (other.data(), (int) other.size()); });
+            juce::Thread::sleep (200);
+            CHECK (a->mcp().accept (proposal) == sqn::mcp::AcceptStatus::Expired);
+            CHECK (a->session().document().name == "Another sound");
+            second.join();
         }
 
         ui::UserSettings::set (ui::McpLink::kEnabledKey, "0");

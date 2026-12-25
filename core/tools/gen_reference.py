@@ -124,6 +124,8 @@ def make_header(groups, entries, role_outputs):
            "    const char* group;     // key of kReferenceGroups",
            "    const char* unitDe;    // unit of the value, may be empty",
            "    const char* unitEn;",
+           "    const char* rangeEn;   // value range",
+           "    const char* whatEn;    // what for, a few sentences",
            "};", "",
            "// What the value of a slot formula means in a role (the legend of the slot in the UI, reference/roles.md).",
            "struct RoleOutputInfo {",
@@ -155,7 +157,9 @@ def make_header(groups, entries, role_outputs):
         out.append("     %s," % cstr(e["short"]["en"]))
         unit = e.get("unit", {})
         out.append("     %s, %s, %d," % (cstr(ex["formula"]), cstr(ex["role"]), ex["slot"]))
-        out.append("     %s, %s, %s}," % (cstr(e["group"]), cstr(unit.get("de", "")), cstr(unit.get("en", ""))))
+        out.append("     %s, %s, %s," % (cstr(e["group"]), cstr(unit.get("de", "")), cstr(unit.get("en", ""))))
+        out.append("     %s," % cstr(e["range"]["en"]))
+        out.append("     %s}," % cstr(e["what"]["en"]))
     out += ["};", "", "inline constexpr RoleOutputInfo kRoleOutputs[] = {"]
     for role, r in role_outputs.items():
         out.append("    {%s," % cstr(role))

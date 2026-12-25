@@ -1,0 +1,586 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The tools of docs/SPEC-mcp-v0.1.md sections 5, 6 and 8 without a DAW and without sockets: requests go through the
+// protocol (Endpoint), the main thread plays the message thread. Usage: sqn_mcp_tool_tests <user dir>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <future>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "sqn/mcp/endpoint.h"
+#include "sqn/mcp/text.h"
+#include "sqn/patch_file.h"
+#include "sqn/patches.h"
+#include "sqn/ui_logic.h"
+
+namespace {
+
+using namespace sqn;
+using namespace sqn::mcp;
+using std::chrono::milliseconds;
+namespace fs = std::filesystem;
+
+int gChecks = 0, gFailures = 0;
+#define CHECK(c)                                                          \
+    do {                                                                  \
+        ++gChecks;                                                        \
+        if (!(c)) {                                                       \
+            ++gFailures;                                                  \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);      \
+        }                                                                 \
+    } while (0)
+
+bool has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+
+struct Host : InstanceHost {
+    Session s;
+    bool offline = false, confirm = false, canAsk = false, audio = false, dice = false;
+    std::atomic<int> sessionCalls{0};
+    Host() { s.load(initDocument()); }
+    Session& session() override {
+        ++sessionCalls;
+        return s;
+    }
+    std::string displayName() override { return "Kick\xE2\x80\xAE"; }
+    bool renderingOffline() override { return offline; }
+    bool confirmRequired() override { return confirm; }
+    bool canConfirm() override { return canAsk; }
+    bool audioAllowed() override { return audio; }
+    bool diceBusy() override { return dice; }
+    SlotId slot(Role role) {
+        for (const SlotDoc& d : s.document().slots)
+            if (d.role == role) return d.id;
+        return 0;
+    }
+    std::string formula(SlotId id) const { return s.document().slots[static_cast<size_t>(s.document().slotIndex(id))].formula; }
+    uint64_t revision() const { return s.contentRevision(); }
+    double setting(Setting which) const { return s.document().setting(which); }
+};
+
+struct Server {
+    Hub hub{milliseconds(2000)};
+    ToolRegistry tools;
+    ToolServices services;
+    Endpoint endpoint;
+    Host host;
+    std::string id;
+    explicit Server(const fs::path& dir) : endpoint(hub, fill(tools), options(services, dir)) { id = hub.add(host); }
+    static const ToolRegistry& fill(ToolRegistry& t) {
+        addAllTools(t);
+        return t;
+    }
+    static EndpointOptions options(ToolServices& s, const fs::path& dir) {
+        s.userDir = dir;
+        EndpointOptions o;
+        o.requestsPerSecond = o.changesPerSecond = 1u << 30;
+        o.services = &s;
+        return o;
+    }
+
+    static HttpRequest request(const std::string& method, const std::string& name, const std::string& params) {
+        HttpRequest q;
+        q.method = "POST";
+        q.target = "/mcp";
+        q.headers = {{"mcp-protocol-version", kProtocolVersion}, {"mcp-method", method}};
+        if (!name.empty()) q.headers.emplace_back("mcp-name", name);
+        q.body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\",\"params\":{" + params +
+                 "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}";
+        return q;
+    }
+    // Runs the request on a second thread while this one serves the jobs.
+    std::future<HttpResponse> start(HttpRequest q) {
+        return std::async(std::launch::async, [this, q = std::move(q)] {
+            LogEntry log;
+            return endpoint.handle(q, [] { return false; }, log);
+        });
+    }
+    HttpResponse finish(std::future<HttpResponse>& f) {
+        while (f.wait_for(milliseconds(1)) != std::future_status::ready) hub.service();
+        return f.get();
+    }
+    HttpResponse send(const HttpRequest& q) {
+        auto f = start(q);
+        return finish(f);
+    }
+    std::string call(const std::string& tool, const std::string& arguments) {
+        return send(request("tools/call", tool, "\"name\":\"" + tool + "\",\"arguments\":" + arguments + ",")).body;
+    }
+    // {"instance_id":...,"revision":<now> + more}
+    std::string write(const std::string& more = {}, long long revision = -1) const {
+        return "{\"instance_id\":\"" + id + "\",\"revision\":" + std::to_string(revision < 0 ? static_cast<long long>(host.revision()) : revision) +
+               (more.empty() ? "" : ",") + more + "}";
+    }
+    std::string read(const std::string& more = {}) const {
+        return "{\"instance_id\":\"" + id + "\"" + (more.empty() ? "" : ",") + more + "}";
+    }
+};
+
+bool failed(const std::string& body, const char* code) { return has(body, "\"isError\":true") && has(body, code); }
+bool succeeded(const std::string& body) { return has(body, "\"result\":") && has(body, "\"isError\":false"); }
+std::string num(uint64_t v) { return std::to_string(v); }
+std::string jstr(const std::string& s) {
+    std::string o;
+    json::writeString(o, s);
+    return o;
+}
+std::string structured(const std::string& body) {
+    json::Value v;
+    Diagnostic err;
+    if (!json::parse(body, v, err)) return {};
+    const json::Value* result = v.find("result");
+    const json::Value* s = result == nullptr ? nullptr : result->find("structuredContent");
+    std::string o;
+    if (s != nullptr) writeValue(o, *s);
+    return o;
+}
+int fileCount(const fs::path& dir) {  // presets (the folder also gets a README)
+    std::error_code ec;
+    int n = 0;
+    for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) n += it->is_regular_file() && it->path().extension() == ".sqnpatch" ? 1 : 0;
+    return n;
+}
+
+// ---------------------------------------------------------------- the list and the texts
+
+void testList(const fs::path& dir) {
+    Server server(dir);
+    const char* names[] = {"edit_slots",   "get_block",   "get_patch",        "get_proposal",   "get_reference", "get_status",
+                           "insert_block", "list_blocks", "list_instances",   "list_presets",   "load_patch",    "load_preset",
+                           "render_preview", "roll_dice", "save_preset",      "set_constant_binding", "set_effect", "set_formula",
+                           "set_knob",     "set_macro",   "set_morph",        "set_setting",    "undo",          "validate_formula"};
+    CHECK(server.tools.all().size() == std::size(names));
+    for (const char* name : names) CHECK(server.tools.find(name) != nullptr);
+    const std::string list = server.send(Server::request("tools/list", "", "")).body;
+    for (const char* name : names) CHECK(has(list, "\"name\":" + jstr(name)));
+    CHECK(!has(list, "@SETTINGS") && !has(list, "@EFFECTS"));
+    // Every example of a description passes the schema of its tool.
+    for (const Tool& t : server.tools.all()) {
+        const std::string r = server.call(t.name, t.example);
+        CHECK(!has(r, "-32602"));
+        if (has(r, "-32602")) std::printf("  %s: %s\n", t.name.c_str(), r.substr(0, 300).c_str());
+    }
+    const std::string discover = server.send(Server::request("server/discover", "", "")).body;
+    CHECK(has(discover, "\"instructions\":") && has(discover, "\"resources\":{}"));
+}
+
+// ---------------------------------------------------------------- reading
+
+void testRead(const fs::path& dir) {
+    Server server(dir);
+    const SlotId osc = server.host.slot(Role::Osc);
+    CHECK(has(server.call("list_instances", "{}"), server.id));
+    CHECK(!has(server.call("list_instances", "{}"), "\xE2\x80\xAE"));
+    CHECK(succeeded(server.call("get_status", server.read())));
+    const std::string patch = server.call("get_patch", server.read());
+    CHECK(succeeded(patch) && has(patch, "untrusted"));
+    CHECK(has(server.call("get_patch", server.read("\"if_revision\":" + num(server.host.revision()))), "unchanged"));
+    const std::string before = server.host.formula(osc);
+    CHECK(has(server.call("validate_formula", server.read("\"slot\":" + num(osc) + ",\"text\":\"sin1(ph * 2.0)\"")), "\\\"valid\\\":true"));
+    CHECK(has(server.call("validate_formula", server.read("\"slot\":" + num(osc) + ",\"text\":\"sin1(\"")), "\\\"valid\\\":false"));
+    CHECK(server.host.formula(osc) == before);
+    CHECK(failed(server.call("validate_formula", server.read("\"slot\":999,\"text\":\"1.0\"")), "SQN-C"));
+    CHECK(succeeded(server.call("get_reference", "{}")) && succeeded(server.call("get_reference", "{\"name\":\"sin1\"}")));
+    CHECK(failed(server.call("get_reference", "{\"name\":\"nothing\"}"), "SQN-M013"));
+    CHECK(failed(server.call("get_status", "{\"instance_id\":\"00000000000000000000000000000000\"}"), "SQN-M005"));
+    CHECK(succeeded(server.call("list_blocks", "{}")) && succeeded(server.call("get_block", "{\"id\":\"heartbeat\"}")));
+    CHECK(failed(server.call("get_block", "{\"id\":\"../heartbeat\"}"), "SQN-M016"));
+}
+
+// ---------------------------------------------------------------- changing
+
+void testChange(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const SlotId osc = h.slot(Role::Osc);
+    const std::string slot = "\"slot\":" + num(osc);
+
+    std::string r = server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph * 2.0)\""));
+    CHECK(succeeded(r) && h.formula(osc) == "sin1(ph * 2.0)" && h.s.topStepIsMcp());
+    // A broken formula is refused and nothing changes (O12).
+    r = server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph * \""));
+    CHECK(failed(r, "SQN-P") && h.formula(osc) == "sin1(ph * 2.0)");
+
+    r = server.call("edit_slots", server.write("\"operations\":[{\"op\":\"add\",\"role\":\"Shaper\",\"formula\":\"tanh(x * 2.0)\"}]"));
+    CHECK(succeeded(r) && has(r, "added_slots") && h.slot(Role::Shaper) != 0);
+    // All operations or none.
+    const size_t slots = h.s.document().slots.size();
+    r = server.call("edit_slots", server.write("\"operations\":[{\"op\":\"add\",\"role\":\"Shaper\",\"formula\":\"x\"},{\"op\":\"remove\",\"slot\":999}]"));
+    CHECK(has(r, "\"isError\":true") && h.s.document().slots.size() == slots);
+
+    CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"range\":[0,10],\"value\":3,\"name\":\"Drive\"}]"))));
+    CHECK(h.s.document().knobs[0].value == 3.0f && h.s.document().knobs[0].name == "Drive");
+    CHECK(has(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k65\",\"value\":1}]")), "-32602"));
+    CHECK(succeeded(server.call("set_macro", server.write("\"macro\":\"m1\",\"value\":0.5,\"bind\":[{\"knob\":\"k1\",\"lo\":0,\"hi\":1}]"))));
+    CHECK(h.s.document().macros[0].value == 0.5f &&
+          std::any_of(h.s.document().macroBindings.begin(), h.s.document().macroBindings.end(), [](const MacroBinding& b) { return b.knob == 0 && b.macro == 0; }));
+    CHECK(has(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"value\":1}]")), "follows macro m1"));
+    CHECK(succeeded(server.call("set_setting", server.write("\"name\":\"unison\",\"value\":4"))) && h.setting(Setting::Unison) == 4);
+    CHECK(succeeded(server.call("set_setting", server.write("\"name\":\"patch_name\",\"value\":\"From the AI\""))) && h.s.document().name == "From the AI");
+    // A resonance that a macro drives keeps its own value without effect, and the answer says so.
+    CHECK(h.s.execute(BindResonanceMacro{1, 0.1f, 0.9f}).ok);
+    CHECK(has(server.call("set_setting", server.write("\"name\":\"filter_resonance\",\"value\":0.5")), "follows macro m2"));
+    CHECK(h.s.execute(UnbindResonanceMacro{}).ok);
+    CHECK(succeeded(server.call("set_effect", server.write("\"name\":\"reverb_on\",\"value\":1"))) && h.setting(Setting::ReverbOn) == 1);
+    r = server.call("set_setting", server.write("\"name\":\"polyphony\",\"value\":1e300"));
+    CHECK(has(r, "\"isError\":true") && h.setting(Setting::Polyphony) >= 1 && h.setting(Setting::Polyphony) <= 32);
+
+    // The limiter stays the person's (O10).
+    CHECK(failed(server.call("set_setting", server.write("\"name\":\"limiter\",\"value\":0")), "SQN-M011"));
+    CHECK(failed(server.call("set_setting", server.write("\"name\":\"limiter_ceiling_db\",\"value\":0")), "SQN-M011"));
+    Document loud = h.s.document();
+    loud.settings[static_cast<size_t>(Setting::Limiter)] = 0;
+    r = server.call("load_patch", server.write("\"patch\":" + jstr(serializePatch(loud))));
+    CHECK(succeeded(r) && has(r, "SQN-M014") && h.setting(Setting::Limiter) == 1);
+    CHECK(failed(server.call("load_patch", server.write("\"patch\":\"{}\"")), "SQN-F"));
+    Document broken = h.s.document();
+    broken.slots.front().formula = "sin1(";
+    CHECK(failed(server.call("load_patch", server.write("\"patch\":" + jstr(serializePatch(broken)))), "SQN-P"));
+    // What get_patch gives, load_patch takes.
+    r = structured(server.call("get_patch", server.read()));
+    json::Value v;
+    Diagnostic err;
+    CHECK(json::parse(r, v, err));
+    if (const json::Value* u = v.find("untrusted"); u != nullptr && u->find("patch") != nullptr) {
+        std::string text;
+        writeValue(text, *u->find("patch"));
+        CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + text))));
+    } else {
+        CHECK(false);
+    }
+
+    // Undo only takes back the AI's own step on top (O16).
+    CHECK(succeeded(server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph * 3.0)\""))));
+    CHECK(succeeded(server.call("undo", server.write())) && h.formula(osc) == "sin1(ph * 2.0)");
+    h.s.execute(makeFormulaEdit(h.s.document(), osc, "sin1(ph * 5.0)"));  // the person
+    CHECK(failed(server.call("undo", server.write()), "SQN-M015") && h.formula(osc) == "sin1(ph * 5.0)");
+
+    // Another version of the state: refused, with the current number. Host automation is not another state (O11).
+    CHECK(failed(server.call("undo", server.write("", 0)), "SQN-M006"));
+    const std::string args = server.write(slot + ",\"text\":\"sin1(ph * 6.0)\"");
+    h.s.executeFromHost(SetParam{ParamKind::Knob, 1, 0.3f});
+    CHECK(succeeded(server.call("set_formula", args)));
+
+    // Not during an export or while a control is held.
+    h.offline = true;
+    CHECK(failed(server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph)\"")), "SQN-M009"));
+    CHECK(failed(server.call("save_preset", server.write("\"name\":\"Bounce\"")), "SQN-M009"));
+    CHECK(succeeded(server.call("get_status", server.read())));
+    h.offline = false;
+    h.s.beginGesture();
+    CHECK(failed(server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph)\"")), "SQN-M009"));
+    h.s.endGesture();
+    CHECK(h.formula(osc) == "sin1(ph * 6.0)");
+}
+
+// Two clients change the same state at once: exactly one wins, the other is told to read again.
+void testTwoClients(const fs::path& dir) {
+    Server server(dir);
+    const SlotId osc = server.host.slot(Role::Osc);
+    const auto set = [&](const char* text) {
+        return Server::request("tools/call", "set_formula",
+                               "\"name\":\"set_formula\",\"arguments\":" + server.write("\"slot\":" + num(osc) + ",\"text\":" + jstr(text)) + ",");
+    };
+    for (int i = 0; i < 20; ++i) {
+        const std::string one = "sin1(ph * " + std::to_string(i + 2) + ".0)", two = "sin1(ph * " + std::to_string(i + 2) + ".5)";
+        const uint64_t before = server.host.revision();
+        auto a = server.start(set(one.c_str()));
+        auto b = server.start(set(two.c_str()));
+        const std::string ra = server.finish(a).body, rb = server.finish(b).body;
+        CHECK(succeeded(ra) != succeeded(rb));
+        CHECK(failed(succeeded(ra) ? rb : ra, "SQN-M006"));
+        CHECK(server.host.revision() == before + 1 && server.host.formula(osc) == (succeeded(ra) ? one : two));
+    }
+}
+
+// ---------------------------------------------------------------- confirmation mode (O18)
+
+void testConfirm(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const SlotId osc = h.slot(Role::Osc);
+    const std::string before = h.formula(osc);
+    const uint64_t revision = h.revision();
+    const auto set = [&](const std::string& text) {
+        return server.call("set_formula", server.write("\"slot\":" + num(osc) + ",\"text\":" + jstr(text)));
+    };
+    h.confirm = true;  // and nothing can show a proposal: every change is refused, none is applied
+    for (const Tool& t : server.tools.all()) {
+        if (t.readOnly) continue;
+        json::Value v;
+        Diagnostic err;
+        CHECK(json::parse(t.example, v, err));
+        std::string args = "{";
+        for (size_t i = 0; i < v.members.size(); ++i) {
+            const std::string& key = v.members[i].first;
+            std::string value;
+            if (key == "instance_id")
+                value = jstr(server.id);
+            else if (key == "revision")
+                value = num(revision);
+            else if (key == "patch")
+                value = jstr(serializePatch(h.s.document()));
+            else if (key == "slot")
+                value = num(osc);
+            else
+                writeValue(value, v.members[i].second);
+            args += (i ? "," : "") + jstr(key) + ":" + value;
+        }
+        const std::string r = server.call(t.name, args + "}");
+        CHECK(has(r, "\"isError\":true") && h.revision() == revision);
+    }
+    CHECK(failed(set("sin1(ph * 2.0)"), "SQN-M009") && h.formula(osc) == before);
+    CHECK(server.services.proposals.list(server.id).empty() && fileCount(dir) == 0);
+
+    h.canAsk = true;
+    std::string r = set("sin1(ph * 2.0)");
+    CHECK(succeeded(r) && has(r, "waiting") && h.formula(osc) == before && h.revision() == revision);
+    auto list = server.services.proposals.list(server.id);
+    CHECK(list.size() == 1 && list[0].tool == "set_formula" && has(list[0].summary, "sin1(ph * 2.0)"));
+    const std::string ask = server.read("\"proposal_id\":" + jstr(list[0].id));
+    CHECK(has(server.call("get_proposal", ask), "waiting"));
+    h.offline = true;
+    CHECK(server.services.proposals.accept(list[0].id) == AcceptStatus::Busy && h.formula(osc) == before);
+    h.offline = false;
+    CHECK(server.services.proposals.accept(list[0].id) == AcceptStatus::Accepted && h.formula(osc) == "sin1(ph * 2.0)" && h.s.topStepIsMcp());
+    CHECK(server.services.proposals.accept(list[0].id) == AcceptStatus::Unknown);
+    CHECK(has(server.call("get_proposal", ask), "accepted"));
+
+    CHECK(succeeded(set("sin1(ph * 3.0)")));
+    std::string last = server.services.proposals.list(server.id).back().id;
+    CHECK(server.services.proposals.reject(last) && h.formula(osc) == "sin1(ph * 2.0)");
+    CHECK(failed(server.call("get_proposal", server.read("\"proposal_id\":" + jstr(last))), "SQN-M008"));
+
+    // The person changes something: what waits can never be applied any more.
+    CHECK(succeeded(set("sin1(ph * 4.0)")));
+    last = server.services.proposals.list(server.id).back().id;
+    h.s.execute(makeFormulaEdit(h.s.document(), osc, "sin1(ph * 7.0)"));
+    CHECK(server.services.proposals.accept(last) == AcceptStatus::Expired && h.formula(osc) == "sin1(ph * 7.0)");
+
+    for (size_t i = 0; i < ProposalStore::kMaxWaiting; ++i) CHECK(succeeded(set("sin1(ph * 8.0)")));
+    CHECK(failed(set("sin1(ph * 8.0)"), "SQN-M009"));
+    server.services.proposals.dropInstance(server.id);
+    CHECK(server.services.proposals.list(server.id).empty());
+
+    // save_preset is a proposal too: no file before the person says so.
+    CHECK(succeeded(server.call("save_preset", server.write("\"name\":\"Waiting one\""))) && fileCount(dir) == 0);
+    list = server.services.proposals.list(server.id);
+    CHECK(list.size() == 1 && server.services.proposals.accept(list[0].id) == AcceptStatus::Accepted && fileCount(dir) == 1);
+}
+
+// ---------------------------------------------------------------- render_preview (O13)
+
+std::string decode64(const std::string& s) {
+    std::string out;
+    uint32_t bits = 0;
+    int n = 0;
+    for (char c : s) {
+        const int v = c >= 'A' && c <= 'Z'   ? c - 'A'
+                      : c >= 'a' && c <= 'z' ? c - 'a' + 26
+                      : c >= '0' && c <= '9' ? c - '0' + 52
+                      : c == '+'             ? 62
+                      : c == '/'             ? 63
+                                             : -1;
+        if (v < 0) break;
+        bits = (bits << 6) | static_cast<uint32_t>(v);
+        n += 6;
+        if (n >= 8) n -= 8, out += static_cast<char>((bits >> n) & 0xffu);
+    }
+    return out;
+}
+
+void testRender(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const uint64_t revision = h.revision();
+    std::string r = server.call("render_preview", server.read("\"hold_seconds\":0.5"));
+    CHECK(succeeded(r) && has(structured(r), "\"nan_count\":0") && has(structured(r), "\"included\":false") && !has(r, "\"type\":\"audio\""));
+    const std::string first = structured(r);
+    CHECK(structured(server.call("render_preview", server.read("\"hold_seconds\":0.5"))) == first);  // the same patch, the same numbers
+    r = server.call("render_preview", server.read("\"include_audio\":true"));
+    CHECK(succeeded(r) && has(r, "SQN-M018") && !has(r, "\"type\":\"audio\""));
+
+    h.audio = true;
+    r = server.call("render_preview", server.read("\"include_audio\":true"));
+    CHECK(succeeded(r) && has(r, "\"type\":\"audio\"") && has(r, "audio/wav") && r.size() < 3 * 1024 * 1024 / 2);
+    const size_t at = r.find("\"data\":\"");
+    CHECK(at != std::string::npos);
+    if (at != std::string::npos) {
+        const std::string wav = decode64(r.substr(at + 8));
+        const auto u16 = [&wav](size_t i) { return static_cast<unsigned>(static_cast<unsigned char>(wav[i])) | (static_cast<unsigned>(static_cast<unsigned char>(wav[i + 1])) << 8); };
+        const auto u32 = [&u16](size_t i) { return u16(i) | (u16(i + 2) << 16); };
+        CHECK(wav.size() > 44 && wav.compare(0, 4, "RIFF") == 0 && wav.compare(8, 8, "WAVEfmt ") == 0);
+        const unsigned channels = u16(22);
+        CHECK(channels == 1 && u32(24) == 48000 && u16(34) == 16 && u32(40) == 4u * 48000u * 2u * channels && wav.size() == 44 + u32(40));
+    }
+    CHECK(h.revision() == revision && fileCount(dir) == 0);
+    CHECK(failed(server.call("render_preview", server.read("\"hold_seconds\":30")), "SQN-M012"));
+    CHECK(has(server.call("render_preview", server.read("\"note\":128")), "-32602"));
+
+    // The instance closes while the preview is computed: the answer says so, nothing else happens.
+    Server closing(dir);
+    auto f = closing.start(Server::request("tools/call", "render_preview",
+                                           "\"name\":\"render_preview\",\"arguments\":" + closing.read() + ","));
+    while (closing.host.sessionCalls.load() == 0) closing.hub.service();  // the copy is taken
+    closing.hub.remove(closing.id);
+    CHECK(failed(closing.finish(f).body, "SQN-M005"));
+}
+
+// ---------------------------------------------------------------- presets (O15) and blocks, dice
+
+void testPresets(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    const uint64_t revision = h.revision();
+    std::string r = server.call("save_preset", server.write("\"name\":\"Deep Bass\",\"category\":\"bass\",\"tags\":[\"dark\"],\"description\":\"Low.\""));
+    CHECK(succeeded(r) && fileCount(dir) == 1 && h.revision() == revision && h.s.document().name != "Deep Bass");
+    std::ifstream in(dir / "Presets" / "Deep Bass.sqnpatch", std::ios::binary);
+    const std::string saved{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    CHECK(has(saved, "Deep Bass") && has(saved, "Low."));
+    CHECK(failed(server.call("save_preset", server.write("\"name\":\"Again\"")), "SQN-M004"));  // one per second
+    std::this_thread::sleep_for(milliseconds(1100));
+    r = server.call("save_preset", server.write("\"name\":\"deep bass\""));
+    CHECK(failed(r, "SQN-R004") && has(r, "suggestion") && fileCount(dir) == 1);
+    for (const char* bad : {"../x", "a/b", "_x", ".x", "a\\b", "C:x", "", "x\xE2\x80\xAE", "a\nb"}) {
+        r = server.call("save_preset", server.write("\"name\":" + jstr(bad)));
+        CHECK((has(r, "\"isError\":true") || has(r, "-32602")) && fileCount(dir) == 1);
+    }
+    CHECK(!fs::exists(dir.parent_path() / "x.sqnpatch") && !fs::exists(dir / "x.sqnpatch"));
+
+    r = server.call("list_presets", "{}");
+    CHECK(succeeded(r) && has(r, "user:Deep Bass") && has(r, "untrusted"));
+    CHECK(succeeded(server.call("load_preset", server.write("\"id\":\"user:Deep Bass.sqnpatch\""))) ||
+          succeeded(server.call("load_preset", server.write("\"id\":\"user:Deep Bass\""))));
+    CHECK(succeeded(server.call("load_preset", server.write("\"id\":\"template:" + std::string(builtinTemplates().front().id) + "\""))));
+    CHECK(failed(server.call("load_preset", server.write("\"id\":\"user:../../etc/passwd\"")), "SQN-M010"));
+    CHECK(failed(server.call("load_preset", server.write("\"id\":\"factory:none\"")), "SQN-M010"));
+}
+
+void testBlocksAndDice(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    std::string r = server.call("insert_block", server.write("\"slot\":" + num(h.slot(Role::Amp)) + ",\"id\":\"heartbeat\""));
+    CHECK(succeeded(r) && has(h.formula(h.slot(Role::Amp)), "heartbeat"));
+    CHECK(failed(server.call("insert_block", server.write("\"slot\":" + num(h.slot(Role::Osc)) + ",\"id\":\"heartbeat\"")), "SQN-P042"));
+
+    const uint64_t revision = h.revision();
+    h.dice = true;
+    CHECK(failed(server.call("roll_dice", server.write("\"mode\":\"new\",\"type\":\"kick\"")), "SQN-M009") && h.revision() == revision);
+    h.dice = false;
+    r = server.call("roll_dice", server.write("\"mode\":\"new\",\"type\":\"kick\""));
+    CHECK(succeeded(r) && has(r, "seed") && h.revision() == revision + 1 && h.s.topStepIsMcp());
+    CHECK(h.setting(Setting::Limiter) == 1);
+    CHECK(has(server.call("roll_dice", server.write("\"mode\":\"new\",\"type\":\"kick\",\"strength\":1000")), "-32602"));
+    for (const DiceType type : kDiceTypes) {  // every type of the buttons, and the thrown patch is of that type
+        r = server.call("roll_dice", server.write("\"mode\":\"new\",\"type\":" + jstr(diceTypeKey(type))));
+        CHECK(succeeded(r) && h.s.document().dice.type == type);
+    }
+}
+
+// ---------------------------------------------------------------- resources (section 6)
+
+void testResources(const fs::path& dir) {
+    Server server(dir);
+    std::string r = server.send(Server::request("resources/list", "", "")).body;
+    CHECK(has(r, "sqn://reference") && has(r, "sqn://roles"));
+    r = server.send(Server::request("resources/templates/list", "", "")).body;
+    CHECK(has(r, "sqn://reference/{name}") && has(r, "sqn://errors/{id}"));
+    const auto read = [&server](const std::string& uri) {
+        return server.send(Server::request("resources/read", uri, "\"uri\":" + jstr(uri) + ",")).body;
+    };
+    CHECK(has(read("sqn://reference"), "sin1") && has(read("sqn://reference/sin1"), "signature"));
+    CHECK(has(read("sqn://roles"), "Osc") && has(read("sqn://errors/SQN-M006"), "remedy"));
+    for (const char* bad : {"sqn://errors/../token", "sqn://reference/", "sqn://reference/sin1/x", "file:///etc/passwd", "sqn://patches"})
+        CHECK(has(read(bad), "-32602"));
+}
+
+// ---------------------------------------------------------------- hostile arguments
+
+void testHostile(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    const std::vector<std::string> hostile = {
+        "null", "true", "-1", "0", "1e999", "-1e308", "9223372036854775807", "0.5", "\"\"", "\"x\"", "\"../../x\"",
+        "\"\\u0000\"", "\"\\u202e\"", "\"" + std::string(100000, 'a') + "\"", "[]", "{}", "[[[[[[1]]]]]]", "[null]", "[{}]",
+        "[1e999,1e999]", "{\"slot\":-5}", "\"k999999999999\""};
+    int calls = 0;
+    for (const Tool& t : server.tools.all()) {
+        json::Value example;
+        Diagnostic err;
+        CHECK(json::parse(t.example, example, err));
+        const json::Value* properties = t.schema.find("properties");
+        std::vector<std::string> keys;
+        if (properties != nullptr)
+            for (const auto& [key, value] : properties->members) keys.push_back(key);
+        keys.push_back("no_such_member");
+        std::vector<std::string> requests = {"null", "[]", "\"x\"", "1", "{}", std::string(5000, '[') + std::string(5000, ']')};
+        for (const std::string& key : keys)
+            for (const std::string& bad : hostile) {
+                std::string args = "{";
+                const auto member = [&](const std::string& name, const std::string& value) {
+                    args += (args.size() > 1 ? "," : "") + jstr(name) + ":" + value;
+                };
+                for (const auto& [name, value] : example.members) {
+                    if (name == key) continue;
+                    std::string text;
+                    if (name == "instance_id")
+                        text = jstr(server.id);
+                    else if (name == "revision")
+                        text = num(h.revision());
+                    else
+                        writeValue(text, value);
+                    member(name, text);
+                }
+                member(key, bad);
+                requests.push_back(args + "}");
+            }
+        for (const std::string& args : requests) {
+            const uint64_t before = h.revision();
+            const HttpResponse response =
+                server.send(Server::request("tools/call", t.name, "\"name\":" + jstr(t.name) + ",\"arguments\":" + args + ","));
+            ++calls;
+            json::Value v;
+            const bool parsed = response.body.empty() || json::parse(response.body, v, err);
+            const bool refused = response.status != 200 || has(response.body, "\"isError\":true") || has(response.body, "\"error\":");
+            CHECK(parsed && (response.status == 200 || response.status == 400));
+            CHECK(!refused || h.revision() == before);
+            if (!parsed) std::printf("  %s %s\n", t.name.c_str(), args.substr(0, 200).c_str());
+        }
+    }
+    // Whatever got through: the limiter is as it was, and no file left the presets folder.
+    CHECK(h.setting(Setting::Limiter) == 1);
+    if (fs::exists(dir))
+        for (const auto& e : fs::recursive_directory_iterator(dir))
+            CHECK(!e.is_regular_file() || e.path().parent_path().filename() == "Presets");
+    std::printf("mcp tools: %d hostile calls\n", calls);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::printf("usage: sqn_mcp_tool_tests <user dir>\n");
+        return 2;
+    }
+    const fs::path dir = argv[1];
+    fs::remove_all(dir);
+    testList(dir / "list");
+    testRead(dir / "read");
+    testChange(dir / "change");
+    testTwoClients(dir / "two");
+    testConfirm(dir / "confirm");
+    testRender(dir / "render");
+    testPresets(dir / "presets");
+    testBlocksAndDice(dir / "blocks");
+    testResources(dir / "resources");
+    testHostile(dir / "hostile");
+    std::printf("mcp tool tests: %d checks, %d failures\n", gChecks, gFailures);
+    return gFailures == 0 ? 0 : 1;
+}

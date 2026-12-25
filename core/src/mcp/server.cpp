@@ -46,9 +46,11 @@ using Length = int;
 constexpr Socket kNoSocket = INVALID_SOCKET;
 void closeSocket(Socket s) { ::closesocket(s); }
 bool wouldBlock() { const int e = ::WSAGetLastError(); return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS; }
+using PollEntry = WSAPOLLFD;
+int pollAll(PollEntry* p, size_t n, int ms) { return ::WSAPoll(p, static_cast<ULONG>(n), ms); }
 int pollOne(Socket s, short events, int ms) {
-    WSAPOLLFD p{s, events, 0};
-    return ::WSAPoll(&p, 1, ms);
+    PollEntry p{s, events, 0};
+    return pollAll(&p, 1, ms);
 }
 constexpr int kSendFlags = 0;
 constexpr int kShutdownWrite = SD_SEND;
@@ -74,14 +76,18 @@ using Length = size_t;
 constexpr Socket kNoSocket = -1;
 void closeSocket(Socket s) { ::close(s); }
 bool wouldBlock() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINPROGRESS || errno == EINTR; }
+using PollEntry = pollfd;
+int pollAll(PollEntry* p, size_t n, int ms) { return ::poll(p, static_cast<nfds_t>(n), ms); }
 int pollOne(Socket s, short events, int ms) {
-    pollfd p{s, events, 0};
-    return ::poll(&p, 1, ms);
+    PollEntry p{s, events, 0};
+    return pollAll(&p, 1, ms);
 }
+// Never SIGPIPE, and without touching the host's signal handlers. Linux has the send flag. The macOS SDK declares it
+// too, but an older macOS may not know it, so there the socket option is what counts (prepare).
 #if defined(MSG_NOSIGNAL)
-constexpr int kSendFlags = MSG_NOSIGNAL;  // never SIGPIPE, and without touching the host's signal handlers
+constexpr int kSendFlags = MSG_NOSIGNAL;
 #else
-constexpr int kSendFlags = 0;             // macOS: SO_NOSIGPIPE, set per socket
+constexpr int kSendFlags = 0;
 #endif
 constexpr int kShutdownWrite = SHUT_WR;
 bool initSockets() { return true; }
@@ -97,7 +103,8 @@ bool prepare(Socket s) {
     ::fcntl(s, F_SETFD, FD_CLOEXEC);  // a program the host starts must not inherit our port
 #if defined(SO_NOSIGPIPE)
     const int one = 1;
-    ::setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+    // A socket that did not take the option (macOS: the peer has reset it already) is never written to.
+    if (::setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one) != 0) return false;
 #endif
     const int flags = ::fcntl(s, F_GETFL, 0);
     return flags >= 0 && ::fcntl(s, F_SETFL, flags | O_NONBLOCK) == 0;
@@ -112,8 +119,8 @@ sockaddr_in loopback(int port) {
     return a;
 }
 
-// Somebody already answers there, also a program that listens on every address.
-bool answers(int port) {
+// Somebody already answers there, also a program that listens on every address. Waits at most `wait`.
+bool answers(int port, milliseconds wait, const std::atomic<bool>& stop) {
     const Socket s = ::socket(AF_INET, SOCK_STREAM, 0);
     if (s == kNoSocket) return false;
     bool yes = false;
@@ -121,7 +128,14 @@ bool answers(int port) {
     if (prepare(s)) {
         if (::connect(s, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0)
             yes = true;
-        else if (wouldBlock() && pollOne(s, POLLOUT, 200) == 1) {
+        else if (wouldBlock()) {
+            const auto until = Clock::now() + wait;
+            int n = 0;
+            while (n == 0 && !stop.load() && Clock::now() < until) n = pollOne(s, POLLOUT, 10);
+            if (n != 1) {
+                closeSocket(s);
+                return false;
+            }
             int err = 0;
             socklen_t len = sizeof err;
             yes = ::getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&err), &len) == 0 && err == 0;
@@ -171,11 +185,23 @@ void removeDeadLists(const fs::path& dir) {
     }
 }
 
+// A live SQN process lists this port (after removeDeadLists).
+bool servedBySqn(const fs::path& dir, int port) {
+    const std::string end = "-" + std::to_string(port) + ".json";
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), last; !ec && it != last; it.increment(ec))
+        if (it->path().filename().string().ends_with(end)) return true;
+    return false;
+}
+
 }  // namespace
 
+// One thread accepts and reads the heads; a connection thread exists only for a request whose head passed every
+// check (token included). So a stranger never holds one of them, and the accept thread never waits for anybody.
 class Listener {
 public:
     using Log = std::function<void(LogEntry)>;
+    enum class State { Searching, Listening, Failed };
 
     Listener(Endpoint& endpoint, const ServerOptions& options, Log log)
         : endpoint_(endpoint), options_(options), log_(std::move(log)), slots_(static_cast<size_t>(options.maxConnections)) {}
@@ -185,31 +211,58 @@ public:
         if (accept_.joinable()) accept_.join();
         for (auto& s : slots_)
             if (s.thread.joinable()) s.thread.join();
+        for (auto& p : pending_) closeSocket(p.socket);
         if (socket_ != kNoSocket) closeSocket(socket_);
     }
 
-    bool open(int& port) {
+    // The port search happens on the accept thread: occupied ports must not hold the caller.
+    bool start() {
         if (!initSockets()) return false;
-        const int count = options_.basePort == 0 ? 1 : options_.portCount;
-        for (int i = 0; i < count && socket_ == kNoSocket; ++i) {
-            const int p = options_.basePort == 0 ? 0 : options_.basePort + i;
-            if (p > 65535) break;
-            if (p != 0 && answers(p)) continue;
-            socket_ = listenOn(p, port_);
-        }
-        if (socket_ == kNoSocket) return false;
-        port = port_;
-        accept_ = std::thread([this] { acceptLoop(); });
+        accept_ = std::thread([this] {
+            try {
+                if (search()) {
+                    state_.store(State::Listening);
+                    acceptLoop();
+                    return;
+                }
+            } catch (...) {
+            }
+            state_.store(State::Failed);
+        });
         return true;
     }
+    State state() const { return state_.load(); }
+    int port() const { return port_; }  // valid once Listening
 
 private:
     struct Slot {
         std::thread thread;
         std::atomic<bool> busy{false};
     };
+    // A connection without a checked head, or one that only still gets its refusal.
+    struct Pending {
+        Socket socket = kNoSocket;
+        std::string in, out;
+        Clock::time_point accepted, deadline;
+        bool closing = false;
+    };
 
     bool stopping() const { return stop_.load(); }
+
+    bool search() {
+        const int count = options_.basePort == 0 ? 1 : options_.portCount;
+        const auto end = Clock::now() + options_.searchBudget;
+        for (int i = 0; i < count && !stopping(); ++i) {
+            const int p = options_.basePort == 0 ? 0 : options_.basePort + i;
+            if (p > 65535) break;
+            const auto left = std::chrono::duration_cast<milliseconds>(end - Clock::now());
+            if (left.count() <= 0) break;
+            if (p != 0 && answers(p, std::min(left, milliseconds(100)), stop_)) continue;
+            socket_ = listenOn(p, port_);
+            if (socket_ != kNoSocket) return true;
+        }
+        return false;
+    }
 
     // Waits for `events` until the deadline; false: time is up or the server stops.
     bool wait(Socket s, short events, Clock::time_point deadline) const {
@@ -260,88 +313,168 @@ private:
         while (total <= kMaxBodyBytes && receive(s, sink, deadline)) total += sink.size(), sink.clear();
     }
 
-    void serve(Socket s) {
-        const auto deadline = Clock::now() + options_.readTimeout;
-        LogEntry log;
-        HttpRequest req;
-        std::string buf;
-        HeadResult head;
-        const auto finish = [&](const HttpResponse& r) {
-            log.unixMs = unixMs();
-            log.status = r.status;
-            log_(log);
-            answer(s, r);
-        };
-        const auto late = [&] {  // the request did not arrive in time, or the client went away
-            if (!stopping() && !buf.empty()) finish({408, {}, {}});
-        };
-        for (;;) {
-            head = parseHead(buf, req);
-            if (head.state != ParseState::NeedMore) break;
-            if (!receive(s, buf, deadline)) return late();
-        }
-        if (head.state == ParseState::Bad) {
-            if (head.status == 413) log.error = errorInfo(ErrorId::McpTooLarge).code;
-            return finish({head.status, {}, {}});
-        }
-        if (auto refused = endpoint_.checkHead(req, port_, readToken(options_.userDir), log)) return finish(*refused);
-        req.body = buf.substr(head.headBytes);
+    void finish(Socket s, const HttpResponse& r, LogEntry log) const {
+        log.unixMs = unixMs();
+        log.status = r.status;
+        log_(log);
+        answer(s, r);
+    }
+
+    // A connection thread: the rest of a request whose head has passed.
+    void serve(Socket s, HttpRequest req, std::string body, LogEntry log, Clock::time_point deadline) {
+        req.body = std::move(body);
         const std::string* expect = req.header("expect");
         if (expect != nullptr && *expect == "100-continue" && req.body.size() < req.contentLength &&
             !sendAll(s, "HTTP/1.1 100 Continue\r\n\r\n"))
             return;
         while (req.body.size() < req.contentLength)
-            if (!receive(s, req.body, deadline)) return late();
+            if (!receive(s, req.body, deadline)) {  // too late, or the client went away
+                if (!stopping()) finish(s, {408, {}, {}}, std::move(log));
+                return;
+            }
         req.body.resize(req.contentLength);
-        finish(endpoint_.handle(req, [this] { return stopping(); }, log));
+        const HttpResponse r = endpoint_.handle(req, [this] { return stopping(); }, log);
+        finish(s, r, std::move(log));
+    }
+
+    // Accept thread: the refusal is sent and drained by the loop, nobody waits for it.
+    void refuse(Pending& p, const HttpResponse& r, LogEntry log) {
+        log.unixMs = unixMs();
+        log.status = r.status;
+        log_(std::move(log));
+        p.out = serialize(r);
+        p.in.clear();
+        p.closing = true;
+        p.deadline = Clock::now() + kLinger;
+    }
+
+    // True: the socket now belongs to a connection thread.
+    bool handOver(Pending& p, HttpRequest& req, size_t headBytes, LogEntry& log) {
+        Slot* free = nullptr;
+        for (auto& s : slots_)
+            if (!s.busy.load()) {
+                free = &s;
+                break;
+            }
+        if (free == nullptr) {
+            log.error = errorInfo(ErrorId::McpTooMany).code;
+            refuse(p, {429, {}, {}}, log);
+            return false;
+        }
+        if (free->thread.joinable()) free->thread.join();
+        free->busy.store(true);
+        const Socket c = p.socket;
+        try {
+            free->thread = std::thread([this, c, free, req = std::move(req), body = p.in.substr(headBytes), log,
+                                        deadline = p.accepted + options_.readTimeout]() mutable {
+                try {
+                    serve(c, std::move(req), std::move(body), std::move(log), deadline);
+                } catch (...) {  // no exception leaves a server thread (spec 3.6)
+                }
+                closeSocket(c);
+                free->busy.store(false);
+            });
+        } catch (...) {
+            closeSocket(c);
+            free->busy.store(false);
+        }
+        return true;
+    }
+
+    // One step of a pending connection; false: it is gone from the list (closed or handed over).
+    bool step(Pending& p) {
+        const bool late = Clock::now() >= p.deadline;
+        char tmp[8192];
+        if (p.closing) {
+            if (!p.out.empty()) {
+                const auto n = ::send(p.socket, p.out.data(), static_cast<Length>(p.out.size()), kSendFlags);
+                if (n > 0)
+                    p.out.erase(0, static_cast<size_t>(n));
+                else if (!wouldBlock())
+                    return drop(p);
+                if (p.out.empty()) ::shutdown(p.socket, kShutdownWrite);
+            }
+            const auto n = ::recv(p.socket, tmp, sizeof tmp, 0);
+            if (n == 0 || (n < 0 && !wouldBlock()) || late) return drop(p);
+            return true;
+        }
+        const auto n = ::recv(p.socket, tmp, sizeof tmp, 0);
+        if (n > 0) p.in.append(tmp, static_cast<size_t>(n));
+        const bool gone = n == 0 || (n < 0 && !wouldBlock());
+        LogEntry log;
+        HttpRequest req;
+        const HeadResult head = parseHead(p.in, req);
+        if (head.state == ParseState::NeedMore) {
+            if (!gone && !late) return true;
+            if (p.in.empty()) return drop(p);
+            refuse(p, {408, {}, {}}, log);  // the head did not arrive in time, or the client went away
+            return true;
+        }
+        if (head.state == ParseState::Bad) {
+            if (head.status == 413) log.error = errorInfo(ErrorId::McpTooLarge).code;
+            refuse(p, {head.status, {}, {}}, log);
+            return true;
+        }
+        if (auto refused = endpoint_.checkHead(req, port_, readToken(options_.userDir), log)) {
+            refuse(p, *refused, log);
+            return true;
+        }
+        return !handOver(p, req, head.headBytes, log);
+    }
+
+    static bool drop(Pending& p) {
+        closeSocket(p.socket);
+        return false;
+    }
+
+    void acceptNew() {
+        for (int i = 0; i < 64; ++i) {  // bounded, so a flood cannot keep the loop from serving
+            const Socket c = ::accept(socket_, nullptr, nullptr);
+            if (c == kNoSocket) {
+                if (!wouldBlock()) std::this_thread::sleep_for(kSlice);  // e.g. the process is out of descriptors
+                return;
+            }
+            if (!prepare(c)) {
+                closeSocket(c);
+                continue;
+            }
+            if (pending_.size() >= static_cast<size_t>(options_.maxPending)) {  // the oldest stranger makes room
+                LogEntry e;
+                e.unixMs = unixMs();
+                e.status = 429;
+                e.error = errorInfo(ErrorId::McpTooMany).code;
+                if (!pending_.front().closing) log_(e);
+                closeSocket(pending_.front().socket);
+                pending_.erase(pending_.begin());
+            }
+            Pending p;
+            p.socket = c;
+            p.accepted = Clock::now();
+            p.deadline = p.accepted + std::min(options_.headTimeout, options_.readTimeout);
+            pending_.push_back(std::move(p));
+        }
     }
 
     void acceptLoop() {
+        std::vector<PollEntry> polled;
         while (!stopping()) {
             try {
-                if (pollOne(socket_, POLLIN, static_cast<int>(kSlice.count())) <= 0) continue;
-                const Socket c = ::accept(socket_, nullptr, nullptr);
-                if (c == kNoSocket) continue;
-                if (!prepare(c)) {
-                    closeSocket(c);
-                    continue;
+                polled.clear();
+                polled.push_back({socket_, POLLIN, 0});
+                for (const auto& p : pending_)
+                    polled.push_back({p.socket, static_cast<short>(p.out.empty() ? POLLIN : (POLLIN | POLLOUT)), 0});
+                const int n = pollAll(polled.data(), polled.size(), static_cast<int>(kSlice.count()));
+                if (n < 0 && !wouldBlock()) std::this_thread::sleep_for(kSlice);
+                for (size_t i = 0; i < pending_.size();) {
+                    if (step(pending_[i]))
+                        ++i;
+                    else
+                        pending_.erase(pending_.begin() + static_cast<std::ptrdiff_t>(i));
                 }
-                Slot* free = nullptr;
-                for (auto& s : slots_)
-                    if (!s.busy.load()) {
-                        free = &s;
-                        break;
-                    }
-                if (free == nullptr) {  // no free connection: say so without ever waiting for this client
-                    LogEntry e;
-                    e.unixMs = unixMs();
-                    e.status = 429;
-                    e.error = errorInfo(ErrorId::McpTooMany).code;
-                    log_(e);
-                    const std::string r = serialize({429, {}, {}});
-                    ::send(c, r.data(), static_cast<Length>(r.size()), kSendFlags);
-                    ::shutdown(c, kShutdownWrite);
-                    char sink[4096];
-                    if (pollOne(c, POLLIN, 20) > 0) (void)::recv(c, sink, sizeof sink, 0);
-                    closeSocket(c);
-                    continue;
-                }
-                if (free->thread.joinable()) free->thread.join();
-                free->busy.store(true);
-                try {
-                    free->thread = std::thread([this, c, free] {
-                        try {
-                            serve(c);
-                        } catch (...) {  // no exception leaves a server thread (spec 3.6)
-                        }
-                        closeSocket(c);
-                        free->busy.store(false);
-                    });
-                } catch (...) {
-                    closeSocket(c);
-                    free->busy.store(false);
-                }
+                // After the steps, so a request that is already here is never the one that makes room.
+                if (n > 0 && (polled[0].revents & POLLIN) != 0) acceptNew();
             } catch (...) {
+                std::this_thread::sleep_for(kSlice);
             }
         }
     }
@@ -350,61 +483,113 @@ private:
     const ServerOptions& options_;
     Log log_;
     std::vector<Slot> slots_;
+    std::vector<Pending> pending_;  // accept thread only, oldest first
     Socket socket_ = kNoSocket;
     int port_ = 0;
     std::atomic<bool> stop_{false};
+    std::atomic<State> state_{State::Searching};
     std::thread accept_;
 };
 
-Service::Service(ServerOptions options) : options_(std::move(options)), hub_(options_.jobTimeout) { addBasicTools(tools_); }
+Service::Service(ServerOptions options) : options_(std::move(options)), hub_(options_.jobTimeout) {
+    services_.userDir = options_.userDir;
+    addAllTools(tools_);
+}
 
 Service::~Service() { stop(); }
 
 void Service::start() {
     if (listener_ != nullptr) return;
-    ServerStatus st;
+    std::string problem;
     try {
         hub_.open();
         if (ensureToken(options_.userDir).empty()) {
-            st.problem = "no token file";
+            problem = "no token file";
         } else {
-            auto endpoint = std::make_unique<Endpoint>(hub_, tools_, options_.protocol);
-            auto listener = std::make_unique<Listener>(*endpoint, options_, [this](LogEntry e) {
-                const std::lock_guard<std::mutex> l(statusMutex_);
-                if (log_.size() >= kLogEntries) log_.erase(log_.begin());
-                log_.push_back(std::move(e));
-            });
-            if (listener->open(st.port)) {
-                st.running = true;
+            EndpointOptions protocol = options_.protocol;
+            protocol.services = &services_;
+            auto endpoint = std::make_unique<Endpoint>(hub_, tools_, protocol);
+            auto listener = std::make_unique<Listener>(*endpoint, options_, [this](LogEntry e) { addLog(std::move(e)); });
+            if (listener->start()) {
                 endpoint_ = std::move(endpoint);
                 listener_ = std::move(listener);
-                removeDeadLists(options_.userDir / "mcp" / "instances");
             } else {
-                st.problem = "no free port";
+                problem = "could not start";
             }
         }
     } catch (...) {
-        st.problem = "could not start";
+        problem = "could not start";
     }
     const std::lock_guard<std::mutex> l(statusMutex_);
-    status_ = st;
+    status_.starting = listener_ != nullptr;
+    if (listener_ == nullptr) {
+        status_.problem = problem;
+        retryAt_ = Clock::now() + options_.retryDelay;
+    }
+}
+
+// The end of the port search, seen by the message thread.
+void Service::settle() {
+    if (listener_ == nullptr || status().running) return;
+    const Listener::State state = listener_->state();
+    if (state == Listener::State::Searching) return;
+    if (state == Listener::State::Failed) {
+        listener_.reset();
+        endpoint_.reset();
+        retryAt_ = Clock::now() + options_.retryDelay;
+        const std::lock_guard<std::mutex> l(statusMutex_);
+        status_ = {};
+        status_.problem = "no free port";
+        return;
+    }
+    ServerStatus st;
+    st.running = true;
+    st.port = listener_->port();
+    const fs::path lists = options_.userDir / "mcp" / "instances";
+    removeDeadLists(lists);
+    // Another program has the wished port (another SQN process is fine): a client still set to it gives away the token.
+    if (options_.basePort != 0 && st.port != options_.basePort && !servedBySqn(lists, options_.basePort))
+        st.warning = "Another program uses port " + std::to_string(options_.basePort) + ", SQN listens on 127.0.0.1:" +
+                     std::to_string(st.port) + ". An AI program that is still set to the old port sends its token to that "
+                     "program: enter the new address there and renew the token.";
+    {
+        const std::lock_guard<std::mutex> l(statusMutex_);
+        status_ = st;
+    }
+    writeInstanceList();
+}
+
+void Service::addLog(LogEntry e) {
+    const std::lock_guard<std::mutex> l(statusMutex_);
+    // Refused requests of the same kind share one line, so a stranger cannot push the real client's lines out.
+    if (e.status != 200 && e.what.empty())
+        for (auto it = log_.begin(); it != log_.end(); ++it)
+            if (it->what.empty() && it->status == e.status && it->error == e.error) {
+                e.count = it->count + 1;
+                log_.erase(it);
+                break;
+            }
+    if (log_.size() >= kLogEntries) log_.erase(log_.begin());
+    log_.push_back(std::move(e));
 }
 
 void Service::stop() {
-    if (listener_ == nullptr) return;
-    hub_.close();  // first: no server thread may wait for us while we wait for it
-    listener_.reset();
-    endpoint_.reset();
-    std::error_code ec;
-    fs::remove(options_.userDir / "mcp" / "instances" /
-                   (std::to_string(processId()) + "-" + std::to_string(status_.port) + ".json"),
-               ec);
+    if (listener_ != nullptr) {
+        hub_.close();  // first: no server thread may wait for us while we wait for it
+        const int port = status().port;
+        listener_.reset();
+        endpoint_.reset();
+        std::error_code ec;
+        fs::remove(options_.userDir / "mcp" / "instances" /
+                       (std::to_string(processId()) + "-" + std::to_string(port) + ".json"),
+                   ec);
+    }
     const std::lock_guard<std::mutex> l(statusMutex_);
     status_ = {};
 }
 
 void Service::writeInstanceList() {
-    if (listener_ == nullptr) return;
+    if (listener_ == nullptr || !status().running) return;
     try {
         const int port = status().port;
         std::string o = "{\"pid\":" + std::to_string(processId()) + ",\"port\":" + std::to_string(port) + ",\"instances\":[";
@@ -431,19 +616,42 @@ void Service::writeInstanceList() {
 }
 
 std::string Service::attach(InstanceHost& host) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
     const std::string id = hub_.add(host);
-    start();
+    // A failed start is retried after a while, not by every new instance.
+    if (status().problem.empty() || Clock::now() >= retryAt_) start();
     writeInstanceList();
     return id;
 }
 
 void Service::detach(const std::string& id) {
+    // Waits for a running tick() of another thread: no job may still use an instance that is being destroyed.
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    services_.proposals.dropInstance(id);
     hub_.remove(id);  // waiting jobs for it end now
-    if (hub_.size() == 0)
-        stop();
-    else
+    if (hub_.size() != 0)
         writeInstanceList();
+    else if (ticking_ > 0)
+        stopWanted_ = true;  // called by a job: its server thread waits for the job, so stop() would never return
+    else
+        stop();
 }
+
+void Service::tick() {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    ++ticking_;
+    hub_.service();
+    if (--ticking_ > 0) return;
+    if (stopWanted_) {
+        stopWanted_ = false;
+        if (hub_.size() == 0) stop();
+    }
+    if (hub_.size() == 0) return;
+    settle();
+    if (listener_ == nullptr && !status().problem.empty() && Clock::now() >= retryAt_) start();
+}
+
+bool Service::renewToken() { return sqn::mcp::renewToken(options_.userDir); }
 
 ServerStatus Service::status() const {
     const std::lock_guard<std::mutex> l(statusMutex_);

@@ -78,6 +78,7 @@ Die MCP-Autorisierung (OAuth 2.1) ist **optional**. HTTP-Server *sollen* sie nut
 - Datei im Nutzerordner, nur für Dich lesbar. Nie in Logs, Adressen, Patches, Projekten oder im Repository.
 - Vergleich in konstanter Zeit. **Warum:** Die Antwortzeit verrät sonst, wie viele Zeichen stimmen.
 - Knopf „Token erneuern“: Das alte gilt sofort nicht mehr, in allen Prozessen.
+- War die Token-Datei für andere les- oder schreibbar, erzeugt SQN ein neues Token. Den Ordner `mcp` schließt SQN bei jedem Start ab. **Warum:** Wer die Datei lesen oder ändern konnte, kennt den alten Wert vielleicht schon.
 
 ### 3.2 Prüfungen vor jeder Verarbeitung (in dieser Reihenfolge)
 
@@ -173,7 +174,7 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `list_blocks` | `role?`, `category?` | Bausteine: `id`, Version, Namen, Tooltip, Rollen, Herkunft; dazu Ladefehler | `BlockLibrary`: `list`, `diagnostics` | B |
 | `get_block` | `id` | die ganze geprüfte Definition | `BlockLibrary`: `get` | M016 |
 | `insert_block` | `slot`, `id`, `update_versions?` | Änderung (ein Undo-Schritt) | `BlockLibrary`: `makeInsertCommand` | M016, M017, C, P |
-| `roll_dice` | `mode` (`new` oder `mutate`), `type` (`kick`, `bass`, `arp`, `pad`), `strength` 0–100, `seed?` | Änderung, dazu Seed-Code und Zahl der Versuche | `Dice`: `roll`, dann `SetPatch` | D001–D005, M009 |
+| `roll_dice` | `mode` (`new` oder `mutate`), `type` (`kick`, `bass`, `arp`, `pad`, `stab`, `fx`), `strength` 0–100, `seed?` | Änderung, dazu Seed-Code und Zahl der Versuche | `Dice`: `roll`, dann `SetPatch` | D001–D005, M009 |
 | `undo` | – | Änderung | `Session` Rückgängig, nur eigene Schritte (O16) | M015 |
 | `list_presets` | `category?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
 | `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |
@@ -472,9 +473,35 @@ Gebaut (Zweig `mcp/base`, noch nicht in `main`): Server, Prüfungen, Token, Inst
 Wo der Bau vom Text abweicht oder ihn ergänzt:
 
 - **Widerspruch in 3.5:** Fremde Texte sollen nur unter `structuredContent` stehen. Das MCP will dasselbe JSON zusätzlich als Text im Ergebnis, und 5.2 sagt „das tun wir“. Sie stehen deshalb in beiden, immer im Feld `untrusted`.
-- **Ressourcen** (Tabelle 2.1) fehlen noch: `resources/…` antwortet 404. Sie gehören zum zweiten Teil.
+- **Ressourcen** (Tabelle 2.1) kamen erst mit dem zweiten Teil (13.5).
 - **Instanzliste** (2.3): eine Datei je Server unter `mcp/instances/`, damit sich zwei Prozesse nicht gegenseitig überschreiben.
 - **401** hat keinen Inhalt, trägt aber den Kopf `WWW-Authenticate: Bearer` (HTTP verlangt ihn).
 - Zusätzlich strenger: nur `Content-Type: application/json` (sonst 415), keine gestückelten Anfragen (`Transfer-Encoding`), eine Anfrage je Verbindung.
-- Die Rate-Grenze zählt erst nach der Token-Prüfung. **Warum:** Sonst könnte ein Fremder Deinem KI-Programm das Kontingent wegnehmen. Vier Verbindungen ohne Token kann er trotzdem für je 5 Sekunden besetzen.
+- Die Rate-Grenze zählt erst nach der Token-Prüfung. **Warum:** Sonst könnte ein Fremder Deinem KI-Programm das Kontingent wegnehmen.
+- Ohne gültigen Kopf samt Token gibt es keinen Verbindungs-Thread. Solche Verbindungen haben 1 s Zeit, höchstens 16 zugleich, die älteste weicht. **Warum:** Fremde sollen Dein KI-Programm nicht aussperren.
+- Die Portsuche läuft nicht auf dem Oberflächen-Thread und hat 3 s Zeit. Schlägt der Start fehl, versucht SQN es nach 10 s wieder.
 - Die eigene Nummer aus O11 ist `Session::contentRevision()`.
+
+### 13.4 Sicherheitsprüfung des Grundgerüsts
+
+Eine unabhängige Prüfung fand keinen Weg für eine Webseite, die Anfragen-Zerlegung oder die Grenzen. Die gefundenen Schwächen sind behoben, bis auf diesen Rest:
+
+**Wer den Wunschport zuerst belegt, bekommt das Token.** Ein anderes Programm auf Deinem Rechner lauscht auf 47800, SQN weicht auf 47801 aus, Dein KI-Programm ist noch auf 47800 eingestellt und schickt sein Token an das fremde Programm. Damit kann es SQN steuern. SQN warnt Dich dann in den Einstellungen und bietet ein neues Token an; die Warnung kommt aber erst, wenn SQN läuft. Ganz verhindern lässt sich das nicht, solange das Token mit der Anfrage mitgeschickt wird (entschieden in 3.1). SQN zeigt und nennt als Adresse nur `127.0.0.1`.
+
+**Entscheidung für Dich (empfohlen: ja):** In 3.2 `localhost:<Port>` aus den erlaubten `Host`-Werten streichen. **Warum:** `localhost` kann auch `[::1]` bedeuten. Dort lauscht SQN nicht, ein fremdes Programm kann aber genau dort lauschen und bekommt das Token, ohne dass SQN etwas merkt. Wer `localhost` eingestellt hat, müsste auf `127.0.0.1` umstellen.
+
+### 13.5 Beim Bauen der Werkzeuge
+
+Gebaut (Zweig `mcp/tools`): alle Werkzeuge aus Abschnitt 5, 5.1 bis 5.3, die Ressourcen und die Texte aus einer Quelle (`core/reference/mcp_tools.json`). Der Bestätigungsmodus ist fertig, **die Oberfläche dafür noch nicht**: Bis es sie gibt, wird jede Änderung abgelehnt (`SQN-M009`). Zum Ausprobieren geht nur die Einstellung `mcp_confirm` = `0` in `settings.xml`.
+
+Wo der Bau vom Text abweicht:
+
+- Die Warnung „ein automatisierter Regler wird vom Host überschrieben“ (5) fehlt. Der Kern weiß nicht, was automatisiert ist. Die Warnung für Regler an einem Macro gibt es.
+- Ein Wurf der KI steht nicht im Verlauf des Würfel-Fensters. Rückgängig geht.
+- `get_patch` entfernt Steuerzeichen aus Texten, auch Tabulatoren in Formeln.
+- Eine abgelehnte Anfrage an `save_preset` zählt nicht für „höchstens einmal je Sekunde“.
+
+Für Dich zu entscheiden:
+
+- `set_setting` darf den **Master-Regler** (`master_gain_db`) ändern. Abschnitt 3.4 sperrt nur den Limiter. Beim Laden von Patches und Presets bleibt der Master dagegen stehen. **Empfehlung:** auch in `set_setting` sperren.
+- **Ton (O13):** Er ist gebaut, wie entschieden. Nach der Doku in 13.1 kommt er bei Claude-Modellen nicht als Ton an.

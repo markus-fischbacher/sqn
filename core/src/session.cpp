@@ -316,6 +316,7 @@ void Session::record(const std::vector<const CommandResult*>& results) {
     if (gestureDepth_ == 0) {
         redo_.clear();
         Entry e;
+        e.mcp = mcpMark_;
         for (const CommandResult* r : results) {
             e.forward.push_back(r->resolved);
             e.keys.push_back(coalesceKey(r->resolved));

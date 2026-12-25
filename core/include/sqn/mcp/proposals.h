@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Confirmation mode (spec section 7, O18): a change of the AI waits here until the person accepts or rejects it in the
+// plug-in. Message thread only: the tools reach it inside a job of the hub, the UI is on that thread anyway.
+#pragma once
+
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace sqn::mcp {
+
+class InstanceHost;
+struct ToolResult;
+
+enum class ProposalState { Waiting, Accepted, Rejected, Expired };
+
+struct Proposal {
+    std::string id, instanceId;
+    std::string tool;     // "set_formula", ...
+    std::string client;   // self-description of the client, cleaned
+    std::string summary;  // JSON of the arguments, texts cleaned: what would change
+    uint64_t revision = 0;  // the content revision it was made for
+    ProposalState state = ProposalState::Waiting;
+    std::string result;   // once accepted: the tool's answer (JSON)
+};
+
+enum class AcceptStatus {
+    Accepted,
+    Failed,   // accepted, but applying gave an error (see result)
+    Expired,  // the patch changed meanwhile
+    Busy,     // a gesture or an offline bounce: still waiting
+    Unknown,  // no waiting proposal with this id
+};
+
+class ProposalStore {
+public:
+    static constexpr size_t kMaxWaiting = 8;  // per instance
+    static constexpr size_t kMaxKept = 32;    // per instance, old decided ones are dropped
+
+    struct Apply {
+        std::string structured;  // JSON
+        bool isError = false;
+    };
+    using Run = std::function<Apply(InstanceHost&)>;
+
+    // "": too many are waiting.
+    std::string add(const std::string& instanceId, InstanceHost& host, Proposal p, Run apply);
+    std::optional<Proposal> get(const std::string& instanceId, const std::string& id);
+    std::vector<Proposal> list(const std::string& instanceId);  // oldest first
+    AcceptStatus accept(const std::string& id);
+    bool reject(const std::string& id);
+    void dropInstance(const std::string& instanceId);  // the instance goes away
+
+private:
+    struct Item {
+        Proposal p;
+        InstanceHost* host;
+        Run apply;
+    };
+    void expire();
+    Item* find(const std::string& id);
+    std::deque<Item> items_;
+};
+
+}  // namespace sqn::mcp

@@ -91,7 +91,9 @@ std::string readToken(const fs::path& userDir) {
 #if !defined(_WIN32)
     struct stat st {};
     if (::stat(file.c_str(), &st) != 0) return {};
-    if ((st.st_mode & 077) != 0 && ::chmod(file.c_str(), 0600) != 0) return {};  // readable by others: close it first
+    // Others could read or write it: closing the file would keep what they may already know or have planted.
+    if ((st.st_mode & 077) != 0 && (!renewToken(userDir) || ::stat(file.c_str(), &st) != 0 || (st.st_mode & 077) != 0))
+        return {};
 #endif
 #if defined(_WIN32)
     FILE* f = _wfopen(file.c_str(), L"rb");
@@ -111,6 +113,9 @@ std::string readToken(const fs::path& userDir) {
 }
 
 std::string ensureToken(const fs::path& userDir) {
+#if !defined(_WIN32)
+    ::chmod(tokenFile(userDir).parent_path().c_str(), 0700);  // at every start, not only when the token is made
+#endif
     std::string t = readToken(userDir);
     if (!t.empty()) return t;
     const fs::path file = tokenFile(userDir), temp = makeTemp(file);

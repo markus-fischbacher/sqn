@@ -141,6 +141,7 @@ public:
     // Presets (message thread): loading, A/B, back to original and initialise go through presets(), files through
     // presetService() (made at the first call; it reads nothing before it is asked to).
     sqn::PresetSession& presets() { applyWaitingLoads(); return presets_; }
+    sqn::PresetSession& presetsAsIs() { return presets_; }  // inside an AI's request: a load that arrived since comes after it
     ui::PresetService& presetService();
 
     const std::vector<SqnParam*>& hostParams() const { return params_; }

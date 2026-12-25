@@ -55,9 +55,18 @@ sqn::Session& McpLink::session() { return proc.session(); }
 void McpLink::applyPending() { proc.applyWaitingLoads(); }
 bool McpLink::renderingOffline() { return proc.isNonRealtime(); }
 // Not proc.execute: it applies waiting loads, and one that arrives after the request was checked must come after it.
-sqn::CommandResult McpLink::execute (const sqn::Command& c) { return proc.session().execute (c); }
+// Like proc.execute it closes an open wheel gesture first, so the command is its own undo step.
+sqn::CommandResult McpLink::execute (const sqn::Command& c)
+{
+    proc.interruptStepEdit();
+    return proc.session().execute (c);
+}
 
-sqn::CommandResult McpLink::undo (std::span<const sqn::Setting> keep) { return proc.session().undo (keep); }
+sqn::CommandResult McpLink::undo (std::span<const sqn::Setting> keep)
+{
+    proc.interruptStepEdit();
+    return proc.session().undo (keep);
+}
 sqn::CommandResult McpLink::loadPreset (const sqn::PresetEntry& p) { return proc.presetsAsIs().load (p); }
 sqn::CommandResult McpLink::loadSound (sqn::Document d) { return proc.presetsAsIs().loadSound (std::move (d)); }
 bool McpLink::confirmRequired() { return UserSettings::get (kConfirmKey) != "0"; }
@@ -72,7 +81,10 @@ std::vector<sqn::mcp::Proposal> McpLink::proposals() const
 }
 sqn::mcp::AcceptStatus McpLink::accept (const std::string& proposalId)
 {
-    return attached() ? service().acceptProposal (proposalId) : sqn::mcp::AcceptStatus::Unknown;
+    if (! attached())
+        return sqn::mcp::AcceptStatus::Unknown;
+    proc.interruptStepEdit();  // the click comes after the wheel: that step is finished
+    return service().acceptProposal (proposalId);
 }
 bool McpLink::reject (const std::string& proposalId) { return attached() && service().rejectProposal (proposalId); }
 
@@ -133,6 +145,7 @@ void McpLink::keepSound()
     applyPending();
     if (proc.session().contentRevision() != heard)
         return;
+    proc.interruptStepEdit();  // release() closes the session's gesture: the host's ends with it
     proc.session().release();
     dismissLouderNotice();
 }

@@ -157,7 +157,6 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     {
         keyboardVisible = ui::UserSettings::get ("app_show_keyboard", "1") != "0";
         appBarPtr = std::make_unique<ui::AppBar> (proc, [this] (const juce::String& t) { showMessage (t); }, [this] { openAudioSettings(); });
-        appBarPtr->setOnLampClick ([this] { askNoSound(); });
         appBarPtr->onFolderChanged = [this] { if (audioPanel != nullptr) audioPanel->refreshFolder(); };
         appKeys = std::make_unique<ui::AppKeyboard> (proc);
         appKeys->setVisible (keyboardVisible);
@@ -181,6 +180,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     };
     meter.onClick = [this] { askNoSound(); };
     meter.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    midiLamp.onClick = [this] { askNoSound(); };
     helpButton.setVisible (false);
     themeButton.onClick = [this] { themeMenu(); };
     panicButton.onClick = [this] { panic(); };
@@ -237,6 +237,12 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     };
     slots.setAssist (&assist);
     slots.onHeightChanged = [this] { layoutSlots(); };
+    slots.onSlotAdded = [this]  // the button stays put, so the list scrolls to the new row
+    {
+        refreshNow();
+        if (auto* row = slots.row (slots.rowCount() - 1))
+            slotView.setViewPosition (0, juce::jmin (row->getY(), juce::jmax (0, slots.getHeight() - slotView.getViewHeight())));
+    };
     assist.fallbackField = [this] () -> ui::FormulaEditor* { auto* r = slots.row (0); return r != nullptr ? &r->formulaField() : nullptr; };
     assist.openHelpPage = [this] (const std::string& file) { return openHelpPage (file); };
     assist.onActiveChanged = [this] { functions.refresh(); };
@@ -258,8 +264,12 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
+    slotColumn.setInterceptsMouseClicks (false, true);
+    slotColumn.addAndMakeVisible (slotView);
+    slotColumn.addAndMakeVisible (slots.bar());
+
     for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &previousPreset, &presetButton, &nextPreset, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &viewButton, &master, &meter, &lamp,
-                                                                        &slotView, &tabs, &status, &cost, &helpButton })
+                                                                        &slotColumn, &tabs, &status, &cost, &helpButton, &midiLamp, &cpu })
         addAndMakeVisible (c);
 
     proc.session().addListener (this);
@@ -267,6 +277,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     proc.presetService().refresh ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->updatePresetHeader(); });
     currentView = storedView();
     applyTheme();
+    master.setStacked();  // after the theme: it makes the number box anew, with the theme's colours
     applyView();
     refreshNow();
     updateMcpBadge();
@@ -313,6 +324,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 
 SqnEditor::~SqnEditor()
 {
+    proc.endOpenEdits();  // closed by a key while the mouse button is down
     proc.onAutomationIgnored = nullptr;
     proc.dice().removeChangeListener (this);
     themes->removeListener (this);
@@ -334,6 +346,7 @@ SqnEditor::~SqnEditor()
     simple.reset();
     helpOverlay.reset();
     audioPanel.reset();
+    diagnostics.reset();
     appKeys.reset();  // releases every note and the pedal
     appBarPtr.reset();
     setLookAndFeel (nullptr);
@@ -395,9 +408,9 @@ void SqnEditor::resized()
     title.setBounds (name.removeFromTop (26));
     subtitle.setBounds (name);
     head.removeFromLeft (4);
-    // Three tiers: compact (below 960x600) has symbols without labels, the normal header has the labels, the wide one (from 1100) also the
+    // Three tiers: compact (below 960x600) has symbols without labels, the normal header has the labels, the wide one (from 1200) also the
     // theme's name. The meter and the preset button follow.
-    const bool wide = ! compact && getWidth() >= 1100;
+    const bool wide = ! compact && getWidth() >= ui::win::kWideHeaderW;
     auto preset = head.removeFromLeft (compact ? 120 : wide ? 190 : 128).reduced (0, 5);  // the arrows are inside it: nothing else moves
     previousPreset.setBounds (preset.removeFromLeft (18));
     nextPreset.setBounds (preset.removeFromRight (18));
@@ -428,8 +441,9 @@ void SqnEditor::resized()
     panicButton.setButtonText (wide ? ui::tr (ui::Text::header_panic) : juce::String());
     lamp.setBounds (head.removeFromRight (20).reduced (0, 8));
     meter.setBounds (head.removeFromRight (compact ? 44 : wide ? 130 : 66));
-    head.removeFromRight (10);
-    master.setBounds (head.removeFromRight (juce::jmin (300, head.getWidth())).withHeight (ui::SettingControl::kHeight).withY (head.getY() + 5));
+    head.removeFromRight (compact ? 4 : 10);
+    // Name and value above, the track below over the whole width: one row left no track at the default size.
+    master.setBounds (head.removeFromRight (juce::jmin (220, head.getWidth())).withTrimmedLeft (compact ? 6 : 4));  // apart from Panic
 
     r.removeFromBottom (30);
     layoutFooter();
@@ -444,6 +458,7 @@ void SqnEditor::resized()
     if (simpleShown)
     {
         slotView.setVisible (false);
+        slotColumn.setVisible (false);
         // Under the header the theme's decoration line stays visible; in the app layoutApp has kept it free already.
         const auto area = appBarPtr == nullptr ? r.withTrimmedTop (3) : r;
         simplePort.setBounds (area);
@@ -454,14 +469,19 @@ void SqnEditor::resized()
     else if (canvasWide())  // the canvas needs room: it replaces the slot list while its tab is open (the tab bar stays, to get back)
     {
         slotView.setVisible (false);
+        slotColumn.setVisible (false);
         tabs.setBounds (r.reduced (4));
     }
     else
     {
         slotView.setVisible (true);
+        slotColumn.setVisible (true);
         auto right = r.removeFromRight (juce::jlimit (360, 440, getWidth() * 38 / 100));
         tabs.setBounds (right.reduced (4));
-        slotView.setBounds (r.reduced (4));
+        slotColumn.setBounds (r.reduced (4));
+        auto column = slotColumn.getLocalBounds();
+        slots.bar().setBounds (column.removeFromBottom (ui::SlotBar::kHeight));
+        slotView.setBounds (column);
     }
     {
         const int h = juce::jmax (diceView.getHeight(), ui::DicePanel::kColumnHeight);
@@ -482,6 +502,8 @@ void SqnEditor::resized()
         audioPanel->setBounds (getLocalBounds());
     if (mcpOverlay != nullptr)
         mcpOverlay->setBounds (mcpArea);
+    if (diagnostics != nullptr)
+        diagnostics->setBounds (getLocalBounds());
 }
 
 void SqnEditor::layoutApp (juce::Rectangle<int>& area)
@@ -494,15 +516,52 @@ void SqnEditor::layoutApp (juce::Rectangle<int>& area)
         appKeys->setBounds (area.removeFromBottom (ui::AppKeyboard::kHeight));
 }
 
-// Status line, help button and cost message. The only part refreshStatus() has to re-lay out.
+// Status line, help button, cost message and the two displays. The only part refreshStatus() has to re-lay out.
 void SqnEditor::layoutFooter()
 {
     auto foot = getLocalBounds().removeFromBottom (30).reduced (10, 3);
     foot.removeFromRight (18);  // the window's resize grip sits in the corner: keep the message clear of it
-    // Without a cost message the simple view gives the whole line to the status, which may have a second button.
-    // The "Kein Ton?" sentence needs the line, too: it must not be cut off at 800 points.
-    const bool noCost = ! statusPage.empty() || (currentView == View::Simple && cost.getText().isEmpty());
-    cost.setBounds (foot.removeFromRight (noCost ? 0 : juce::jmin (360, foot.getWidth() / 2)));
+    int keepWidth = 0;
+    if (keepButton.isVisible())
+    {
+        const auto font = keepButton.getLookAndFeel().getTextButtonFont (keepButton, foot.getHeight());
+        keepWidth = juce::jmax (116, juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, keepButton.getButtonText())) + 20);
+    }
+    const auto widthOf = [] (const juce::Label& l)
+    { return juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (l.getFont(), l.getText()))) + l.getBorderSize().getLeftAndRight() + 4; };
+    // The displays stay at the right end whatever the message does: a tester looks for them in one place. One exception: the
+    // signs of the AI access are in the same line, and a narrow window then has no room for the status sentence ("Kein Ton?"
+    // must be read whole). The CPU meter gives way first, then the MIDI lamp, and only if that makes the sentence fit.
+    const int aiWidth = (mcpButton.isVisible() ? 124 : 0) + (keepButton.isVisible() ? keepWidth + 4 : 0);
+    const int lampRoom = ui::MidiLampDisplay::kWidth + 8, cpuRoom = ui::CpuDisplay::kWidth + 2;
+    const int sentenceRoom = foot.getWidth() - aiWidth - (helpButton.isVisible() ? 60 : 0) - (showExpertButton.isVisible() ? 88 : 0);
+    constexpr int kSoundSentence = 320;  // the longest "Kein Ton?" sentence: any of them must fit where one stands
+    const int needed = statusPage.empty() ? widthOf (status) : juce::jmax (kSoundSentence, widthOf (status));
+    const bool keepBoth = aiWidth == 0 || needed > sentenceRoom;
+    const bool showLamp = keepBoth || needed <= sentenceRoom - lampRoom;
+    const bool showCpu = keepBoth || needed <= sentenceRoom - lampRoom - cpuRoom;
+    cpu.setVisible (showCpu);
+    midiLamp.setVisible (showLamp);
+    if (showCpu)
+    {
+        cpu.setBounds (foot.removeFromRight (ui::CpuDisplay::kWidth));
+        foot.removeFromRight (2);
+    }
+    if (showLamp)
+    {
+        midiLamp.setBounds (foot.removeFromRight (ui::MidiLampDisplay::kWidth));
+        foot.removeFromRight (8);
+    }
+    // The cost message only takes room while there is one. It gets what it needs up to 360, and leaves the status its sentence
+    // as long as both fit; if they do not, each gets half. The "Kein Ton?" sentence gets the whole line: it must not be cut off.
+    int costWidth = 0;
+    if (statusPage.empty() && cost.getText().isNotEmpty())
+    {
+        const int most = juce::jmin (360, widthOf (cost));
+        const int buttons = (helpButton.isVisible() ? 60 : 0) + (showExpertButton.isVisible() ? 88 : 0) + aiWidth;  // beside the status
+        costWidth = juce::jlimit (juce::jmin (most, foot.getWidth() / 2), most, foot.getWidth() - widthOf (status) - buttons);
+    }
+    cost.setBounds (foot.removeFromRight (costWidth));
     if (helpButton.isVisible())
         helpButton.setBounds (foot.removeFromRight (60));
     if (mcpButton.isVisible())
@@ -513,9 +572,7 @@ void SqnEditor::layoutFooter()
     }
     if (keepButton.isVisible())
     {
-        const auto font = keepButton.getLookAndFeel().getTextButtonFont (keepButton, foot.getHeight());
-        const int width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, keepButton.getButtonText())) + 20;
-        keepButton.setBounds (foot.removeFromRight (juce::jmax (116, width)));
+        keepButton.setBounds (foot.removeFromRight (keepWidth));
         foot.removeFromRight (4);
     }
     if (showExpertButton.isVisible())
@@ -543,7 +600,7 @@ void SqnEditor::layoutSlots()
     slots.setSize (sw, slots.preferredHeight (sw));
     slots.resized();  // a legend can change the height of a row while the size of the list stays the same
     const auto fixed = [] (int h) { return [h] (int) { return h; }; };
-    sound.setSize (contentWidth (soundView, fixed (ui::SoundPanel::kPreferredHeight)), ui::SoundPanel::kPreferredHeight);
+    sound.setSize (contentWidth (soundView, fixed (sound.preferredHeight())), sound.preferredHeight());
     morph.setSize (contentWidth (morphView, fixed (ui::MorphPanel::kPreferredHeight)), ui::MorphPanel::kPreferredHeight);
     effects.setSize (contentWidth (effectsView, fixed (effects.preferredHeight())), effects.preferredHeight());
 }
@@ -753,6 +810,9 @@ void SqnEditor::timerCallback()
     if (sizeDirty && juce::Time::getMillisecondCounterHiRes() - sizeDirtyAt > 600.0 && isShowing())
         saveWindowSize();
     meter.update (proc.takePeak(), 1.0f / 30.0f);
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    midiLamp.tick (now);
+    cpu.tick (now);
     if (sizeShownUntil > 0.0)
     {
         repaint();  // draws the size, and once more to remove it
@@ -924,7 +984,7 @@ void SqnEditor::applyView()
         simplePort.setViewedComponent (simple.get(), false);
         // The overlays stay above it.
         simplePort.toFront (false);
-        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (mcpOverlay.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()) })
+        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (mcpOverlay.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()), static_cast<juce::Component*> (diagnostics.get()) })
             if (c != nullptr)
                 c->toFront (false);
     }
@@ -1106,6 +1166,8 @@ void SqnEditor::applyTexts()
     settingsButton.setTooltip (ui::tr (ui::Text::header_settings_tooltip));
     lamp.setTooltip (ui::tr (ui::Text::header_clip_tooltip));
     meter.setTooltip (ui::tr (ui::Text::header_meter_tooltip));
+    midiLamp.retext();
+    cpu.retext();
     tabs.setTabName (0, ui::tr (ui::Text::tab_sound));
     tabs.setTabName (1, ui::tr (ui::Text::tab_knobs));
     tabs.setTabName (2, ui::tr (ui::Text::tab_morph));
@@ -1146,6 +1208,8 @@ void SqnEditor::languageChanged()
         audioPanel->retext();
     if (mcpOverlay != nullptr)
         mcpOverlay->retext();
+    if (diagnostics != nullptr)
+        diagnostics->retext();
     transient = {};  // a message in the old language would stay for seconds
     transientHasDiag = false;
     transientPage.clear();
@@ -1192,6 +1256,7 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
         m.addItem (14, ui::tr (ui::Text::app_menu_clear_midi), proc.app().learn.map().size() > 0);
     }
     m.addSeparator();
+    m.addItem (kDiagnosticsMenuId, ui::tr (ui::Text::diag_menu));
     m.addItem (15, ui::tr (ui::Text::app_menu_about));  // plug-in and app: version, source and licences
 #if defined(SQN_DEV_TOOLS)
     m.addSeparator();
@@ -1238,6 +1303,8 @@ void SqnEditor::applySettingsChoice (int id)
     }
     else if (id == 15)
         showAbout();
+    else if (id == kDiagnosticsMenuId)
+        openDiagnostics();
 #if defined(SQN_DEV_TOOLS)
     else if (id == 100)
         ui::dev::TestWindow::show();
@@ -1283,7 +1350,7 @@ void SqnEditor::updateThemeButton()
     const auto* e = themes->catalog().find (themes->activeKey());
     const juce::String name = e != nullptr ? juce::String::fromUTF8 (e->displayName (ui::lang()).c_str()) : juce::String ("Theme");
     // Only the wide header has room for the name.
-    themeButton.setButtonText (compact ? juce::String() : getWidth() < 1100 ? juce::String ("Theme") : name + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
+    themeButton.setButtonText (compact ? juce::String() : getWidth() < ui::win::kWideHeaderW ? juce::String ("Theme") : name + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
 }
 
 void SqnEditor::showNotice (const sqn::Diagnostic& d)
@@ -1404,6 +1471,11 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
     }
     if (library != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
         return library->keyPressed (k);
+    if (diagnostics != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
+    {
+        closeDiagnostics();
+        return true;
+    }
     if (learn.active() && k == juce::KeyPress::escapeKey)
     {
         learn.set (-1);
@@ -1425,7 +1497,7 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
         appTick();
         return true;
     }
-    if (appKeys != nullptr && audioPanel == nullptr && appKeys->handleKeyPress (k))
+    if (appKeys != nullptr && audioPanel == nullptr && diagnostics == nullptr && appKeys->handleKeyPress (k))
         return true;  // the computer keyboard plays (a text field with focus never gets here: it keeps its keys)
     if (helpOverlay != nullptr && k == juce::KeyPress::escapeKey)
     {
@@ -1492,7 +1564,7 @@ void SqnEditor::learnChanged()
         {
             const auto& d = proc.session().document();
             const auto& k = d.knobs[static_cast<size_t> (learn.lastKnob)];
-            const auto knob = k.name.empty() ? "k" + juce::String (learn.lastKnob + 1) : juce::String::fromUTF8 (k.name.c_str());
+            const auto knob = k.name.empty() ? "k" + juce::String (learn.lastKnob + 1) : ui::paramName (k.name, false);
             showStatusMessage (ui::tr (ui::Text::macro_learned, { { "knob", knob }, { "macro", "M" + juce::String (learn.lastMacro + 1) } }), nullptr);
         }
         learn.lastKnob = -1;
@@ -1820,16 +1892,22 @@ void SqnEditor::savePatchFile (juce::File f)
         f = f.withFileExtension (sqn::kPatchFileExtension);
     // The patch that is shown and heard, not Session::save(): after a rejected project state that returns the rejected bytes, which belong
     // to the DAW project (getStateInformation), not to a patch file.
+    proc.interruptStepEdit();
     const std::string bytes = sqn::serializePatch (proc.session().document());
-    // Not File::replaceWithData: it puts its temporary file over the target even when the write stopped in the middle (disk full).
+    if (! ui::writeWholeFile (f, bytes))
+        showMessage (ui::tr (ui::Text::file_unwritable));
+}
+
+// Not File::replaceWithData: it puts its temporary file over the target even when the write stopped in the middle (disk full).
+bool ui::writeWholeFile (const juce::File& f, const std::string& bytes)
+{
     juce::TemporaryFile temp (f, juce::TemporaryFile::useHiddenFile);
     {
         juce::FileOutputStream out (temp.getFile());
         if (out.openedOk())
             out.write (bytes.data(), bytes.size());
     }
-    if (temp.getFile().getSize() != static_cast<juce::int64> (bytes.size()) || ! temp.overwriteTargetFileWithTemporary())
-        showMessage (ui::tr (ui::Text::file_unwritable));
+    return temp.getFile().getSize() == static_cast<juce::int64> (bytes.size()) && temp.overwriteTargetFileWithTemporary();
 }
 
 // ------------------------------------------------------------------------------------------------ AI access

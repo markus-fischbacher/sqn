@@ -105,6 +105,12 @@ std::string changeMembers(const Document& a, const Document& b) {
         return std::string(settingInfo(settingOf(static_cast<Fx>(m.fx))).name) + " to m" + std::to_string(m.macro + 1) + " " + numberJson(m.lo) + ".." +
                numberJson(m.hi);
     });
+    const auto resonance = [](const Document& d) {  // at most one, listed like the others
+        return d.resonanceMacro.macro < 0 ? std::vector<MacroBind>{} : std::vector<MacroBind>{d.resonanceMacro};
+    };
+    listed(l, "resonance binding", resonance(a), resonance(b), [](const MacroBind& m) {
+        return "filter_resonance to m" + std::to_string(m.macro + 1) + " " + numberJson(m.lo) + ".." + numberJson(m.hi);
+    });
     listed(l, "constant binding", a.bindings, b.bindings, [](const ConstBinding& c) {
         return "slot " + std::to_string(c.slot) + " number " + std::to_string(c.ordinal + 1) + " to k" + std::to_string(c.knob + 1);
     });

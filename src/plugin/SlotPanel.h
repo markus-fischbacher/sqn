@@ -37,6 +37,17 @@ public:
     // Replaces the characters [range) by `text` and puts the caret `caretFromEnd` characters before the end of the new text.
     void replaceRange (juce::Range<int> range, const juce::String& text, int caretFromEnd);
     void mouseDown (const juce::MouseEvent&) override;  // Cmd/Ctrl-click on a name opens its help page
+    // The right-click menu (also Shift+F10, at the caret): cut, copy, paste, delete, select all, undo of the field's typing, and
+    // what the owner adds for the place `at` (a character index; -1: the click was on no number).
+    std::function<void (juce::PopupMenu&, int at)> extendMenu;
+    std::function<void (int itemId, int at)> menuAction;
+    static constexpr int kTurnItem = 900001;  // ids of the owner's items start here, far from JUCE's own
+    juce::PopupMenu buildMenu (int at);
+    // How the keyboard's menu is put on the screen; tests replace it, so that no window opens.
+    std::function<void (FormulaEditor&, juce::PopupMenu, juce::Rectangle<int>)> showKeyMenu;
+    int numberCharAt (juce::Point<int> where) const;  // the character index of the number under that point, -1 = none
+    void performPopupMenuAction (int itemId) override;
+    void addPopupMenuItems (juce::PopupMenu&, const juce::MouseEvent*) override;
     void mouseUp (const juce::MouseEvent&) override;
     void focusGained (FocusChangeType) override;
     void focusLost (FocusChangeType) override;
@@ -55,6 +66,7 @@ private:
         FormulaEditor& owner;
     } overlay { *this };
     juce::Range<int> errorRange;
+    int menuAt = -1;  // the place the open menu belongs to
 };
 
 // The status of a slot as a small mark (SPEC-oberflaeche section 3): green dot with a check (fine), yellow triangle with ! (warning,
@@ -142,6 +154,9 @@ public:
     void refresh();  // from the document and the compile status
     void retext();   // the language changed
     void flush();    // commit a formula edit that is still waiting for its pause
+    // "Turn number into a knob" at a character of the formula field: the menu entry, and what choosing it does.
+    void addNumberItems (juce::PopupMenu&, int at);
+    void turnNumberIntoKnob (int at);
     bool commitPending() const { return pending; }  // tests
     FormulaEditor& formulaField() { return formula; }
     juce::String errorText() const { return errorLabel.getText(); }
@@ -193,6 +208,7 @@ private:
     ShowStatus showStatus;
     bool refreshing = false, pending = false, heldBack = false;
     uint64_t shownPatch = 0;  // Session::patchRevision() the two text fields belong to
+    uint64_t menuPatch = 0;  // the sound the open number menu speaks about
     bool otherSound() const;  // the sound was replaced since then: what the fields hold is not for it
     double typedAt = -1.0e9;  // millisecond counter of the last key
     struct Reveal : juce::Timer
@@ -224,6 +240,29 @@ private:
     juce::Label pitchLabel, osLabel, errorLabel;
 };
 
+// The fixed row under the slot list: "add slot" and "library", always in sight. It belongs to the list, the editor places it.
+class SlotBar : public juce::Component
+{
+public:
+    static constexpr int kHeight = 36;
+    juce::TextButton add, library;
+    SlotBar()
+    {
+        addAndMakeVisible (add);
+        addAndMakeVisible (library);
+    }
+    void resized() override
+    {
+        add.setBounds (8, 4, 180, 28);
+        library.setBounds (add.getRight() + 8, 4, 180, 28);
+    }
+    void paint (juce::Graphics& g) override
+    {
+        g.setColour (col::line());
+        g.fillRect (0, 0, getWidth(), 1);
+    }
+};
+
 class SlotList : public juce::Component
 {
 public:
@@ -242,8 +281,10 @@ public:
     int preferredHeight (int width) const;  // at this width (the legends wrap)
     std::function<void()> onHeightChanged;  // a legend was shown or hidden: the owner resizes the list
     std::function<void()> onLibrary;        // the "Bibliothek" button beside "add slot"
-    juce::Button& libraryButton() { return library; }
-    juce::Button& addButton() { return add; }
+    std::function<void()> onSlotAdded;      // "add slot" added one: the owner brings it into view
+    SlotBar& bar() { return buttons; }
+    juce::Button& libraryButton() { return buttons.library; }
+    juce::Button& addButton() { return buttons.add; }
     void setLegendDefault (bool on);        // "always show legends" (gear menu): every slot follows it again
     bool legendDefault() const { return legendsDefault; }
 
@@ -260,6 +301,6 @@ private:
     FormulaAssist* assist = nullptr;
     sqn::curves::CurveSource curveSource;  // compiled once for all curves of the list
     juce::OwnedArray<SlotRow> rows;
-    juce::TextButton add, library;
+    SlotBar buttons;
 };
 }

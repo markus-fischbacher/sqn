@@ -139,39 +139,46 @@ void searchTests() {
     d.meta.description = "A slow cloud";
     CHECK(s.folder().saveAs(d).ok);
     const auto list = s.scan();
-    CHECK(list->entries.size() == 5 && userCount(*list) == 1);
-    auto find = [&](const std::string& text) {
+    CHECK(list->entries.size() == 35 && userCount(*list) == 1);  // 34 factory presets and mine
+    auto find = [&](const std::string& text, PresetOrigin origin = PresetOrigin::All) {
         PresetFilter f;
         f.search = text;
+        f.origin = origin;
         std::vector<std::string> names;
         for (const auto* e : filterPresets(*list, f)) names.push_back(e->name);
         return names;
     };
     const std::vector<std::string> mine{"Über Größe"};
-    for (const char* q : {"uber", "ÜBER", "grosse", "zoe", "cloud", "dunkel", "DARK", "my own", "cloud  dark"}) CHECK(find(q) == (std::string(q) == "grosse" ? std::vector<std::string>{} : mine));
+    for (const char* q : {"uber", "ÜBER", "grosse", "zoe", "cloud", "dunkel", "DARK", "my own", "cloud  dark"}) CHECK(find(q, PresetOrigin::User) == (std::string(q) == "grosse" ? std::vector<std::string>{} : mine));
     CHECK(find("große") == mine);
-    CHECK((find("flache") == std::vector<std::string>{"Pad", "Über Größe"}));  // the German category word, and the order by name
-    CHECK(find("sequenz") == std::vector<std::string>{"Arp"});
-    CHECK(find("sequence") == std::vector<std::string>{"Arp"});
+    // The German category word, and the order by name.
+    CHECK((find("flache") == std::vector<std::string>{"Bit Fence", "Cellar Weather", "Golden Mist", "Pad", "Slow Quilt", "Über Größe"}));
+    for (const char* word : {"sequenz", "sequence"}) {
+        const auto found = find(word);
+        CHECK(found.size() >= 4 && std::find(found.begin(), found.end(), "Arp") != found.end() && std::find(found.begin(), found.end(), "Pad") == found.end());
+    }
     CHECK(find("sin1").empty());  // formulas are not searched
-    CHECK(find("").size() == 5);
+    CHECK(find("").size() == 35);
     PresetFilter f;
     f.category = tagIndex("pad");
-    CHECK(filterPresets(*list, f).size() == 2);
+    CHECK(filterPresets(*list, f).size() == 6);
     f.tags = {"dark"};
-    CHECK(filterPresets(*list, f).size() == 1);
+    CHECK(filterPresets(*list, f).size() == 2);  // Cellar Weather and mine
     f = {};
     f.origin = PresetOrigin::Factory;
-    CHECK(filterPresets(*list, f).size() == 4);
+    CHECK(filterPresets(*list, f).size() == 34);
     f.origin = PresetOrigin::User;
     CHECK(filterPresets(*list, f).size() == 1);
 
-    // Sorted by category (kick, bass, arp, pad), previous and next wrap, an unknown one gives the first.
+    // Sorted by category, inside it by name; previous and next wrap, an unknown one gives the first.
     const auto all = filterPresets(*list, {});
-    CHECK(all[0]->key == "factory:kick" && all[1]->key == "factory:bass" && all[2]->key == "factory:arp" && all[3]->key == "factory:pad");
-    CHECK(presetNeighbour(all, "factory:kick", -1) == all.back());
+    CHECK(all.size() == 35 && all[0]->key == "factory:fold-kick" && all[1]->key == "factory:kick");
+    for (size_t i = 1; i < all.size(); ++i)
+        CHECK(all[i - 1]->category < all[i]->category ||
+              (all[i - 1]->category == all[i]->category && foldName(all[i - 1]->name, true) <= foldName(all[i]->name, true)));
+    CHECK(presetNeighbour(all, all.front()->key, -1) == all.back());
     CHECK(presetNeighbour(all, all.back()->key, 1) == all.front());
-    CHECK(presetNeighbour(all, "factory:bass", 1) == all[2]);
+    CHECK(presetNeighbour(all, "factory:bass", 1) != nullptr && presetNeighbour(all, "factory:bass", -1) != presetNeighbour(all, "factory:bass", 1));
     CHECK(presetNeighbour(all, "gone", 1) == all.front());
     CHECK(presetNeighbour({}, "x", 1) == nullptr);
 }
@@ -262,8 +269,8 @@ void unknownFieldsSaveTests() {
 
 void folderTests() {
     Sandbox s;
-    CHECK(s.scan()->entries.size() == 4 && !s.scan()->folderProblem && !fs::exists(s.presets()));  // reading creates nothing
-    CHECK(scanPresets({})->entries.size() == 4);
+    CHECK(s.scan()->entries.size() == 34 && !s.scan()->folderProblem && !fs::exists(s.presets()));  // reading creates nothing
+    CHECK(scanPresets({})->entries.size() == 34);
     const std::string good = serializePatch(sound("Good"));
     write(s.presets() / "Good.sqnpatch", good);
     write(s.presets() / "Twin.sqnpatch", good);  // the same name twice, from outside: both are shown
@@ -311,7 +318,7 @@ void folderTests() {
 
     Sandbox blocked;
     write(blocked.presets(), "a file, not a folder");
-    CHECK(code(blocked.scan()->folderProblem) == "SQN-R001" && blocked.scan()->entries.size() == 4);
+    CHECK(code(blocked.scan()->folderProblem) == "SQN-R001" && blocked.scan()->entries.size() == 34);
     CHECK(code(blocked.folder().saveAs(sound("x")).error) == "SQN-R001");
 }
 
@@ -599,6 +606,24 @@ void programTests() {
         if (std::string(p.id) == "init") continue;
         const int n = programOfPreset("factory:" + std::string(p.id));
         CHECK(n > 0 && programPreset(n) && programPreset(n)->doc == p.doc);
+    }
+    // The browser lists every factory preset but Init, with category, author and description; next and previous walk
+    // through all of them and come round.
+    const auto list = scanPresets({});
+    const auto shown = filterPresets(*list, {});
+    CHECK(shown.size() == ids.size());
+    for (const PresetEntry* e : shown) {
+        CHECK(e->factory && e->category >= 0 && !e->doc.meta.description.empty() && !e->doc.meta.tags.empty());
+        if (programOfPreset(e->key) > 4) CHECK(e->doc.meta.author == "Klirrwerk");
+    }
+    for (const int step : {1, -1}) {
+        std::set<std::string> seen;
+        const PresetEntry* e = shown.empty() ? nullptr : shown.front();
+        for (size_t i = 0; e != nullptr && i < shown.size(); ++i) {
+            seen.insert(e->key);
+            e = presetNeighbour(shown, e->key, step);
+        }
+        CHECK(seen.size() == ids.size() && !shown.empty() && e == shown.front());
     }
     CHECK(!programPreset(0) && !programPreset(static_cast<int>(ids.size()) + 1) && !programPreset(127) && !programPreset(-1));
     CHECK(programOfPreset("user:kick") == 0 && programOfPreset("") == 0);

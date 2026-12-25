@@ -414,6 +414,19 @@ void testPartsOfTheAi() {
             CHECK(s.guarded() && s.aiAfterThrow(thrown(s, DiceMode::New)) != nullptr);
         }
     }
+    {  // a macro the AI put on the resonance goes with a throw, and stays with a locked Filter
+        for (const bool locked : {false, true}) {
+            Session s(initDocument());
+            CHECK(s.execute(makeSetPatch(thrown(s, DiceMode::New))).ok);  // a sound with a Filter
+            SlotId filter = 0;
+            for (const SlotDoc& d : s.document().slots)
+                if (d.role == Role::Filter) filter = d.id;
+            CHECK(filter != 0);
+            if (locked) s.execute(SetDiceLocks{DiceLocks{{filter}, {}}});
+            ai(s, BindResonanceMacro{0, 0.2f, 0.9f});
+            CHECK(s.guarded() && (s.aiAfterThrow(thrown(s, DiceMode::New)) != nullptr) == locked);
+        }
+    }
     {  // copying A to B, a morph and an inserted slot keep the AI's parts: the guard stays
         Session s(initDocument());
         PresetSession presets(s);

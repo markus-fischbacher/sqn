@@ -982,7 +982,9 @@
        "kick",
        "bass",
        "arp",
-       "pad"
+       "pad",
+       "stab",
+       "fx"
       ]
      },
      "strength": {

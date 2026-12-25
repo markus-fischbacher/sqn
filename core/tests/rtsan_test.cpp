@@ -9,6 +9,7 @@
 #include "sqn/patches.h"
 #include "sqn/preview.h"
 #include "sqn/sounds.h"
+#include "sqn/status_meters.h"
 
 #if defined(__has_feature)
 #if __has_feature(realtime_sanitizer)
@@ -47,6 +48,13 @@ void processRealtime(sqn::Synth& synth, float* l, float* r, int n, const sqn::Mi
     synth.setEffect(sqn::Fx::DelayLowCut, static_cast<float>(sqn::settingFromNorm(sqn::Setting::DelayLowCut, static_cast<float>(n % 10) / 10.0f)));
     synth.process(l, r, n, nullptr, ev, numEvents);
 }
+
+// The status line's meters (status_meters.h): the clock read and the atomic stores, as the plug-in does them per block.
+void metersRealtime(sqn::LoadMeter& load, sqn::MidiActivity& midi, int n) noexcept SQN_NONBLOCKING {
+    const sqn::LoadMeter::Scope measured(load, n, 48000.0, true);
+    const uint8_t note[3] = {0x90, 60, 100};
+    midi.see(note, 3);
+}
 }  // namespace
 
 int main() {
@@ -70,6 +78,12 @@ int main() {
     arp.slots = {{Role::NoteIndex, "mod(floor(beat * 4), 5) + k1"}, {Role::Amp, "gate + (1 - gate) * exp(-t_off * 20)"}, {Role::Osc, "0.4 * sin1(ph)", -1}};
     arp.scale = 6;
     all.push_back(arp);
+    PatchDef squeal = padPatch();  // macro m2 (moved below) drives the filter resonance: smoothed on the audio thread
+    squeal.resonanceMacro = {1, 0.1f, 0.95f};
+    all.push_back(squeal);
+    PatchDef anywhere = padPatch();  // every strike starts elsewhere
+    anywhere.varyingStartPhase = true;
+    all.push_back(anywhere);
     int blocks = 0;
     for (int round = 0; round < static_cast<int>(all.size()); ++round) {
         exchange.publish(compilePatch(all[static_cast<size_t>(round)]).patch);  // UI thread work: outside the scope
@@ -141,6 +155,13 @@ int main() {
             preview.collectGarbage();
             ++round;
         }
+    }
+    LoadMeter load;
+    MidiActivity midi;
+    for (int b = 0; b < 2000; ++b) metersRealtime(load, midi, 254 + b % 3);
+    if (load.blocks() != 2000 || midi.last().count != 2000) {
+        std::printf("rtsan: the status meters did not count\n");
+        return 1;
     }
 #ifdef SQN_HAVE_RTSAN
     std::printf("rtsan: %d blocks rendered inside a real-time scope, no violation\n", blocks);

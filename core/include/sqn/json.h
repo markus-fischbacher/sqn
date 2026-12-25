@@ -50,6 +50,9 @@ void writeString(std::string& out, std::string_view s);  // invalid UTF-8 become
 void writeDouble(std::string& out, double v);             // v must be finite
 void writeFloat(std::string& out, float v);               // v must be finite
 
+// The value of a number text with a decimal point, whatever locale the host has set (strtod alone would stop at the point).
+double parseNumber(const std::string& s);
+
 // True if `s` is valid UTF-8 (no overlongs, no surrogates, nothing above U+10FFFF).
 bool validUtf8(std::string_view s, size_t* badPos = nullptr);
 

@@ -99,8 +99,8 @@ inline bool isBandLimited(Op op) { return op >= Op::BlSaw && op <= Op::BlTri; }
 // State of one stateful operator for one voice. A new note starts with a default-constructed one
 // (integ = 0, smooth/hold not started, delay ring empty).
 struct OpState {
-    double v = 0.0;        // integ: sum, smooth: output
-    float held = 0.0f;     // hold: held value, smooth: sek of the cached coefficient
+    double v = 0.0;        // integ: sum, smooth: output, bl waves: frequency used last
+    float held = 0.0f;     // hold: held value, smooth: sek of the cached coefficient, bl waves: no holding next sample
     float coef = 0.0f;     // smooth: cached coefficient (w != 0 = valid)
     bool flag = false;     // smooth: started, hold: trigger was high
     uint32_t w = 0;        // delay: next write position

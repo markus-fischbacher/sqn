@@ -24,7 +24,7 @@ static void usage() {
         "  --tail SEC          seconds rendered after the last note-off (default 0.667, i.e. 2 s total with the ref script)\n"
         "  --math sqn|std      math library (default sqn, the bit-identical one)\n"
         "  --approve DIR       write the reference reports (hash + numbers) of all reference patches into DIR\n"
-        "  --presets DIR       with --approve: also one report factory-<file name>.json per .sqnpatch in DIR (ref script, master gain of the file)\n"
+        "  --presets DIR       with --approve: also one report factory-<file name>.json per .sqnpatch in DIR (ref script, master gain of the file); not those in DIR/bank.json\n"
         "  --out FILE.wav      write the audio (32-bit float, stereo)\n"
         "  --report FILE.json  write the report (default: print to stdout)\n"
         "report: peak, true peak (4x), integrated LUFS (ITU-R BS.1770-4), DC, NaN/inf count, FNV-1a hash.");
@@ -77,9 +77,10 @@ int main(int argc, char** argv) {
             std::printf("approved block-%s\n", id.c_str());
         }
         if (!presetsDir.empty()) {
+            const std::set<std::string> bank = render::bankIds(presetsDir);  // their references: sqn_bank_tests --approve
             std::vector<std::string> files;
             for (const auto& e : std::filesystem::directory_iterator(presetsDir))
-                if (e.path().extension() == sqn::kPatchFileExtension) files.push_back(e.path().string());
+                if (e.path().extension() == sqn::kPatchFileExtension && !bank.count(e.path().stem().string())) files.push_back(e.path().string());
             std::sort(files.begin(), files.end());
             for (const std::string& file : files) {
                 sqn::PatchDef def;

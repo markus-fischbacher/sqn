@@ -6,6 +6,7 @@
 
 #include "Ui.h"
 #include "sqn/effects.h"
+#include "sqn/param_names.h"
 #include "sqn/scale.h"
 #include "sqn/tags.h"
 
@@ -73,6 +74,7 @@ juce::String settingLabel (sqn::Setting s)
         case S::Scale: return tr (Text::setting_scale);
         case S::ScaleRoot: return tr (Text::setting_scale_root);
         case S::Limiter: return tr (Text::setting_limiter);
+        case S::StartPhase: return tr (Text::setting_start_phase);
         case S::ChorusOn: return tr (Text::fx_chorus);
         case S::ChorusMix: return fx (Text::fx_chorus, Text::fx_mix);
         case S::ChorusRate: return fx (Text::fx_chorus, Text::fx_chorus_rate);
@@ -103,6 +105,8 @@ juce::String settingValue (sqn::Setting s, double v)
     const int i = juce::roundToInt (v);
     if (s == S::Limiter || s == S::ChorusOn || s == S::DelayOn || s == S::ReverbOn || s == S::DelayPingPong)
         return onOff (i != 0);
+    if (s == S::StartPhase)
+        return tr (i == 0 ? Text::setting_start_same : Text::setting_start_varying);
     if (s == S::VoiceMode)
         return i == 0 ? tr (Text::setting_poly) : i == 1 ? juce::String ("Mono") : juce::String ("Legato");
     if (s == S::FilterType)
@@ -136,6 +140,19 @@ struct Out
     }
 };
 
+// A knob's or macro's name in a title reads as the window shows it (a shipped German name in English); a change of the name
+// itself shows the stored words.
+juce::String shownName (const std::string& stored, bool macro)
+{
+    return text (sqn::shownParamName (stored, lang(), macro));
+}
+
+juce::String macroTitle (const sqn::Document& d, size_t macro)
+{
+    const auto& m = d.macros[macro];
+    return "M" + juce::String (static_cast<int> (macro) + 1) + (m.name.empty() ? juce::String() : " " + shownName (m.name, true));
+}
+
 juce::String slotTitle (const sqn::Document& d, size_t index)
 {
     const auto& s = d.slots[index];
@@ -148,7 +165,7 @@ juce::String slotTitle (const sqn::Document& d, size_t index)
 juce::String knobTitle (const sqn::Document& d, int knob)
 {
     const auto& k = d.knobs[static_cast<size_t> (knob)];
-    return "K" + juce::String (knob + 1) + (k.name.empty() ? juce::String() : " " + text (k.name));
+    return "K" + juce::String (knob + 1) + (k.name.empty() ? juce::String() : " " + shownName (k.name, false));
 }
 
 void params (Out& out, const juce::String& title, const sqn::ParamDoc& a, const sqn::ParamDoc& b)
@@ -235,6 +252,15 @@ void bindings (Out& out, const sqn::Document& a, const sqn::Document& b)
     for (const auto& m : b.fxMacroBindings)
         if (std::find (a.fxMacroBindings.begin(), a.fxMacroBindings.end(), m) == a.fxMacroBindings.end())
             out.lines.add (tr (Text::mcp_binding_added, { { "what", fx (m) } }));
+    if (! (a.resonanceMacro == b.resonanceMacro))
+    {
+        const auto resonance = [] (const sqn::MacroBind& m)
+        { return tr (Text::setting_resonance) + " -> M" + juce::String (m.macro + 1) + " (" + number (m.lo) + " ... " + number (m.hi) + ")"; };
+        if (a.resonanceMacro.macro >= 0)
+            out.lines.add (tr (Text::mcp_binding_removed, { { "what", resonance (a.resonanceMacro) } }));
+        if (b.resonanceMacro.macro >= 0)
+            out.lines.add (tr (Text::mcp_binding_added, { { "what", resonance (b.resonanceMacro) } }));
+    }
     const auto constant = [] (const sqn::Document& d, const sqn::ConstBinding& c)
     {
         const int i = d.slotIndex (c.slot);
@@ -315,7 +341,7 @@ juce::String describeChanges (const sqn::Document& a, const sqn::Document& b)
     for (int k = 0; k < static_cast<int> (b.knobs.size()); ++k)
         params (out, knobTitle (a, k), a.knobs[static_cast<size_t> (k)], b.knobs[static_cast<size_t> (k)]);
     for (size_t m = 0; m < b.macros.size(); ++m)
-        params (out, "M" + juce::String (static_cast<int> (m) + 1) + (a.macros[m].name.empty() ? juce::String() : " " + text (a.macros[m].name)), a.macros[m], b.macros[m]);
+        params (out, macroTitle (a, m), a.macros[m], b.macros[m]);
     bindings (out, a, b);
     for (int i = 0; i < sqn::kSettingCount; ++i)
         if (! loud (static_cast<sqn::Setting> (i)))

@@ -3,12 +3,14 @@
 #pragma once
 #include "AppUi.h"
 #include "CanvasView.h"
+#include "DiagnosticsPanel.h"
 #include "FormulaAssist.h"
 #include "HelpPanel.h"
 #include "LibraryPanel.h"
 #include "McpPanel.h"
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
+#include "StatusMeters.h"
 #include "PresetBrowser.h"
 #include "SidePanels.h"
 #include "SimpleView.h"
@@ -18,8 +20,13 @@
 #include "ThemeManager.h"
 #include "Ui.h"
 
+#include <optional>
+
 namespace ui
 {
+// Writes a file completely or not at all (the old one stays). False: not written.
+bool writeWholeFile (const juce::File&, const std::string&);
+
 // Level bar with peak hold. Values in dBFS, -60..0.
 class MeterBar : public juce::Component, public juce::SettableTooltipClient
 {
@@ -158,6 +165,8 @@ public:
     // the meter or the MIDI lamp and the gear menu do: it answers also when nothing is being played. soundTick() is the timer's part.
     void askNoSound();
     void soundTick();
+    ui::MidiLampDisplay& midiLampDisplay() { return midiLamp; }  // tests
+    ui::CpuDisplay& cpuDisplay() { return cpu; }                 // tests
     static constexpr int kNoSoundMenuId = 5;  // in the settings menu
     static constexpr int kFirstStepsMenuId = 6;  // in the settings menu: the start page of the help, in both views
     juce::Component& meterForTest() { return meter; }
@@ -245,6 +254,22 @@ public:
     void showAbout();
     static juce::String aboutText();
 
+    // "Save diagnostics" (PluginEditorDiagnostics.cpp): a text file for a bug report, saved by the person. Nothing is sent.
+    static constexpr int kDiagnosticsMenuId = 16;  // in the settings menu
+    void openDiagnostics();
+    void closeDiagnostics();
+    ui::DiagnosticsPanel* diagnosticsPanel() { return diagnostics.get(); }
+    void saveDiagnosticsFile (juce::File);  // what the file dialog does with the chosen place
+    // What the file says about the computer. Tests put invented values here, so that their pictures hold nothing of the real one.
+    struct DiagnosticsSystem
+    {
+        juce::String os, cpu;
+        int physicalCores = 0, logicalCores = 0, memoryMb = 0;
+    };
+    static std::optional<DiagnosticsSystem>& diagnosticsSystemForTest() { static std::optional<DiagnosticsSystem> s; return s; }
+    // The dialog for that place: it gets the suggested file and calls `chosen`. Tests replace it; empty = the system's.
+    std::function<void (const juce::File& suggested, std::function<void (juce::File)> chosen)> pickDiagnosticsFile;
+
 private:
     void documentChanged (const sqn::ChangeInfo&) override { triggerAsyncUpdate(); }
     void changeListenerCallback (juce::ChangeBroadcaster*) override;  // the dice: only their own parts
@@ -293,6 +318,8 @@ private:
     void saveFile();
     juce::String costMessage() const;
     bool audioOutputMissing() const;          // standalone app only
+    juce::String diagnosticsText() const;
+    void chooseDiagnosticsFile();
     sqn::SoundChain soundChain() const;
     juce::String noSoundSentence (const sqn::NoSound&) const;
     juce::String noSoundHint (int& slot) const;  // "" = nothing to say; `slot`: the slot the sentence names, -1 = none
@@ -322,9 +349,12 @@ private:
     ui::SettingControl master;
     ui::MeterBar meter;
     ui::ClipLamp lamp;
+    ui::MidiLampDisplay midiLamp { proc };  // the two displays at the right end of the status line (StatusMeters.h)
+    ui::CpuDisplay cpu { proc };
     ui::MacroLearn learn;  // before the panels: they keep a reference
     ui::FormulaAssist assist { *this };  // popup and hint are children of the window; before the slot list, which points at it
     ui::SlotList slots;
+    juce::Component slotColumn;  // the left side: the scrolling list and, under it, the fixed row of buttons (one branch for Tab)
     juce::Viewport slotView;
     ui::SoundPanel sound;
     juce::Viewport soundView;
@@ -356,6 +386,7 @@ private:
     std::unique_ptr<ui::AppBar> appBarPtr;
     std::unique_ptr<ui::AppKeyboard> appKeys;
     std::unique_ptr<ui::AudioSettingsPanel> audioPanel;
+    std::unique_ptr<ui::DiagnosticsPanel> diagnostics;
     bool keyboardVisible = true;
     bool wasLearning = false;
     std::string learnTarget;

@@ -365,6 +365,7 @@ void addAiParts(AiParts& parts, const Document& before, const Document& after) {
     parts.xy = parts.xy || !(after.xy == before.xy);
     parts.xyPos = parts.xyPos || !(after.xy.x == before.xy.x && after.xy.y == before.xy.y);
     parts.fx = parts.fx || !(after.fxMacroBindings == before.fxMacroBindings);
+    parts.resonance = parts.resonance || !(after.resonanceMacro == before.resonanceMacro);
     const auto written = [](auto& out, const auto& was, const auto& is) {
         for (const auto& b : is)
             if (std::find(was.begin(), was.end(), b) == was.end() && std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
@@ -731,6 +732,7 @@ std::shared_ptr<const AiChange> Session::aiAfterThrow(const Document& next) cons
     for (size_t i = 0; i < now.morphs.size(); ++i) left.morphPos[i] = ai.morphPos[i] && next.morphs[i].pos == now.morphs[i].pos;
     left.xyPos = ai.xyPos && next.xy.x == now.xy.x && next.xy.y == now.xy.y;
     left.fx = ai.fx && !now.fxMacroBindings.empty() && next.fxMacroBindings == now.fxMacroBindings;
+    left.resonance = ai.resonance && now.resonanceMacro.macro >= 0 && next.resonanceMacro == now.resonanceMacro;
     const auto stays = [](const auto& wrote, const auto& is, const auto& thrown, auto& out) {
         for (const auto& b : wrote)
             if (std::find(is.begin(), is.end(), b) != is.end() && std::find(thrown.begin(), thrown.end(), b) != thrown.end()) out.push_back(b);
@@ -738,7 +740,7 @@ std::shared_ptr<const AiChange> Session::aiAfterThrow(const Document& next) cons
     stays(ai.macroBindings, now.macroBindings, next.macroBindings, left.macroBindings);
     stays(ai.bindings, now.bindings, next.bindings, left.bindings);
     if (left.macroBindings.empty() && left.bindings.empty() && left.slots.empty() && left.knobs.none() && left.macros.none() && left.settings.none() && left.morphs.none() &&
-        left.morphPos.none() && !left.xy && !left.xyPos && !left.fx)
+        left.morphPos.none() && !left.xy && !left.xyPos && !left.fx && !left.resonance)
         return nullptr;
     return std::make_shared<const AiChange>(
         AiChange{left.settings[static_cast<size_t>(Setting::PatchGainDb)] ? personPatchGain() : next.setting(Setting::PatchGainDb), std::move(left)});

@@ -15,6 +15,7 @@
 
 #include "alias_measure.h"
 #include "render_lib.h"
+#include "sqn/preset_library.h"
 #include "sqn/patches.h"
 #include "sqn/scale.h"
 #include "sqn/ui_logic.h"
@@ -219,8 +220,11 @@ void testClicks() {
         {"note-off", "0 C2 100 0.5", sqn::VoiceMode::Poly, false, true},
         {"note-off high", "0 C5 100 0.5", sqn::VoiceMode::Poly, false, true},
     };
-    // Every factory preset (Init and the reference patches, plus whatever the preset list gets later), no exemptions.
+    // Init and the first factory presets, no exemptions. The presets of the bank have their click check in sqn_bank_tests
+    // (on their own phrase; a step measure says nothing about noise).
+    const std::set<std::string> bank = render::bankIds(SQN_PRESETS_DIR);
     for (const auto& preset : sqn::builtinPresets()) {
+        if (bank.count(preset.id)) continue;
         const sqn::PatchDef def = sqn::toPatchDef(preset.doc);
         for (const Scenario& sc : scs) {
             double step = 0, allowed = 0;
@@ -325,8 +329,9 @@ struct Factory {
 
 std::vector<Factory> loadFactory() {
     std::vector<std::string> files;
+    const std::set<std::string> bank = render::bankIds(SQN_PRESETS_DIR);  // covered by sqn_bank_tests
     for (const auto& e : std::filesystem::directory_iterator(SQN_PRESETS_DIR))
-        if (e.path().extension() == sqn::kPatchFileExtension) files.push_back(e.path().string());
+        if (e.path().extension() == sqn::kPatchFileExtension && !bank.count(e.path().stem().string())) files.push_back(e.path().string());
     std::sort(files.begin(), files.end());
     std::vector<Factory> out;
     for (const std::string& f : files) {
@@ -466,6 +471,19 @@ void testReferences() {
     for (const auto& def : sqn::referencePatches()) checkReference(def.name, def, refOptions());
 #ifdef SQN_PRESETS_DIR
     for (const Factory& f : loadFactory()) checkReference("factory-" + f.id, f.def, f.opt);
+    // The DAW programs 1 to 4 are older than the bank: a project that stored the number still gets the same sound.
+    const char* const first[] = {"kick", "bass", "arp", "pad"};
+    for (int program = 1; program <= 4; ++program) {
+        const sqn::PresetEntry* e = sqn::programPreset(program);
+        CHECK(e != nullptr);
+        if (e == nullptr) continue;
+        Options o = refOptions();
+        o.masterGainDb = static_cast<float>(e->doc.setting(sqn::Setting::MasterGainDb));
+        o.patchGainDb = static_cast<float>(e->doc.setting(sqn::Setting::PatchGainDb));
+        o.limiter = e->doc.setting(sqn::Setting::Limiter) >= 0.5;
+        for (size_t i = 0; i < o.macros.size(); ++i) o.macros[i] = e->doc.macros[i].value;
+        checkReference(std::string("factory-") + first[program - 1], sqn::toPatchDef(e->doc), o);
+    }
 #endif
 }
 

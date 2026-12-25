@@ -112,6 +112,7 @@ enum class Setting : uint8_t {
     PatchGainDb,  // level normalization of the preset (sqn_levels writes it); not a host parameter, the user's master stays free
     Scale, ScaleRoot,  // Note-Index role: index into the scale table (scale.h, 0 = chromatic) and key root (pitch class 0..11, 0 = C)
     Limiter,  // output limiter 1 = on (default), 0 = off (SPEC 1.0.8); patch setting, not a host parameter
+    StartPhase,  // start of the oscillation: 0 = same at every strike (default), 1 = varying (file format 5); not a host parameter
     // Effects (SPEC-effekte): the same order as sqn::Fx (effects.h), appended at the end. All host parameters (appended after the morphs).
     ChorusOn, ChorusMix, ChorusRate, ChorusDepth,
     DelayOn, DelayMix, DelaySync, DelayTimeMs, DelayNote, DelayFeedback, DelayPingPong, DelayLowCut, DelayHighCut,
@@ -181,7 +182,9 @@ bool usesEffects(const Document& d);
 // Position of a node in the patch canvas (package 8, SPEC-oberflaeche section 6c). Logical canvas units, not pixels; the view's zoom and
 // scroll are not part of the patch. A node without an entry sits at its default place (graph.h defaultNodePos). Slots are addressed by
 // SlotId (so moving slots keeps the place), the others by number: morph 1..4, macro 1..8, pad and output 1.
-enum class CanvasKind : uint8_t { Slot, Morph, Xy, Macro, Output };
+// Effect: the node of an effect that a macro drives (id 1 chorus, 2 delay, 3 reverb). It sits behind the output by itself, it has no
+// stored position and never goes into a file.
+enum class CanvasKind : uint8_t { Slot, Morph, Xy, Macro, Output, Effect };
 inline constexpr float kMaxCanvasCoord = 100000.0f;
 struct CanvasPos {
     CanvasKind kind = CanvasKind::Slot;
@@ -210,7 +213,7 @@ struct AiParts {
     std::set<uint32_t> slots;                 // slot ids
     std::bitset<64> knobs, macros, settings;  // by index
     std::bitset<8> morphs, morphPos;
-    bool xy = false, xyPos = false, fx = false;
+    bool xy = false, xyPos = false, fx = false, resonance = false;  // fx, resonance: the macro that drives them
     std::vector<MacroBinding> macroBindings;  // the bindings it wrote
     std::vector<ConstBinding> bindings;
 };
@@ -237,6 +240,9 @@ struct Document {
     std::vector<ConstBinding> bindings;
     std::vector<MacroBinding> macroBindings;
     std::vector<FxMacroBinding> fxMacroBindings;
+    // The macro that drives the setting filter_resonance (macro < 0: none). lo and hi lie within 0..1; while bound, the
+    // setting's own value does not count, but stays stored.
+    MacroBind resonanceMacro;
     std::vector<CanvasPos> canvas;  // stored node positions, sorted by (kind, id), at most one per node; may hold entries of removed slots (undo)
     // Formulas of a version 1 file that already called a name of language version 2 (a typo at the time): slot id and text,
     // control formulas of morph nodes with id 0x100 + node number. As long as no other formula uses such a name, the names
@@ -286,7 +292,11 @@ std::string effectiveFormula(const Document& d, const SlotDoc& s);
 // Pushes the document's engine settings (voices, mode, glide, pitch bend, A4) into a Synth. Message thread; the Synth
 // setters are atomics. Session::setSynth() calls this after every change.
 void applyEngineSettings(const Document& d, Synth& synth);  // also the effect macro bindings
-// The value a setting has right now: its own, or (an effect control bound to a macro) what the macro makes of it. `macroOut`: the macro (0-based) or -1.
+// The settings a macro can drive: the effect controls and the filter resonance.
+inline bool takesMacro(Setting s) { return isEffectSetting(s) || s == Setting::FilterResonance; }
+// The binding of a setting (macro -1: none), whichever list of the document holds it.
+MacroBind settingMacro(const Document& d, Setting s);
+// The value a setting has right now: its own, or (bound to a macro) what the macro makes of it. `macroOut`: the macro (0-based) or -1.
 double effectiveSetting(const Document& d, Setting s, int* macroOut = nullptr);
 // Pushes the 64 knob and 8 macro values, the morph positions and the pad position into the Synth's live block (the fast path,
 // no recompile).

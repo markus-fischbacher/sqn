@@ -13,7 +13,7 @@ Das Komma ist markiert.
 
 ## Was tun
 
-Schreibe `1.5` statt `1,5`. Das Komma brauchst du nur zwischen Argumenten, zum Beispiel `pow(2, 3)`.
+Schreibe `1.5` statt `1,5`. Das Komma brauchst Du nur zwischen Argumenten, zum Beispiel `pow(2, 3)`.
 
 ## Beispiel
 

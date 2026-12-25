@@ -397,6 +397,13 @@ target_link_libraries(sqn_ui_logic_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_ui_logic_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_ui_logic_tests COMMAND sqn_ui_logic_tests)
 
+# Every macro and knob name that ships has an English word (sqn/param_names.h).
+add_executable(sqn_param_names_tests tests/param_names_test.cpp)
+target_link_libraries(sqn_param_names_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_param_names_tests PRIVATE src)  # the dice recipes
+target_compile_definitions(sqn_param_names_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_param_names_tests COMMAND sqn_param_names_tests)
+
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)
 target_link_libraries(sqn_error_catalog_tests PRIVATE sqn_core sqn_warnings)

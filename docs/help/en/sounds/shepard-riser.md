@@ -9,8 +9,8 @@ A rise that never arrives.
 
 ## The knobs
 
-- **Tempo s/Okt: seconds per octave** (1 to 16, starts at 4)
-- **Breite: width of the spectrum** (0.8 to 3, starts at 1.6)
+- **s/octave: seconds per octave** (1 to 16, starts at 4)
+- **Width: width of the spectrum** (0.8 to 3, starts at 1.6)
 
 ## The idea
 

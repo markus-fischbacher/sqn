@@ -1490,7 +1490,7 @@ void SqnEditor::learnChanged()
         {
             const auto& d = proc.session().document();
             const auto& k = d.knobs[static_cast<size_t> (learn.lastKnob)];
-            const auto knob = k.name.empty() ? "k" + juce::String (learn.lastKnob + 1) : juce::String::fromUTF8 (k.name.c_str());
+            const auto knob = k.name.empty() ? "k" + juce::String (learn.lastKnob + 1) : ui::paramName (k.name, false);
             showStatusMessage (ui::tr (ui::Text::macro_learned, { { "knob", knob }, { "macro", "M" + juce::String (learn.lastMacro + 1) } }), nullptr);
         }
         learn.lastKnob = -1;

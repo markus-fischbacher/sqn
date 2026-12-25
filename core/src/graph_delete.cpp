@@ -14,6 +14,7 @@
 #include <algorithm>
 
 #include "sqn/engine.h"
+#include "sqn/session.h"  // ampCannotFall
 
 namespace sqn {
 
@@ -93,6 +94,18 @@ std::optional<Source> signalOfSlot(const Document& d, const Graph& g, int n) {
             if (c.from.kind != CanvasKind::Macro && c.from.fn == PortFn::Out && text.compare(at, len, c.token) == 0) found = c;
     });
     return found;
+}
+
+// A product with the factor 0 (`0`, `0 * 0.5`): what a cut of a factor leaves. Silent, not loud.
+bool plainlyZero(const std::string& text) {
+    if (text.find_first_of("()+-/^") != std::string::npos) return false;
+    for (size_t at = 0; at <= text.size();) {
+        const size_t end = std::min(text.find('*', at), text.size());
+        const size_t from = text.find_first_not_of(" \t\r\n", at);
+        if (from < end && text[from] == '0' && text.find_first_not_of(" \t\r\n", from + 1) >= end) return true;
+        at = end + 1;
+    }
+    return false;
 }
 
 int lastSound(const Document& d) {
@@ -248,6 +261,15 @@ DeletePlan planDeleteSlot(const Document& d, SlotId slot) {
         for (const auto& e : is.errors) plan.errors.push_back(e.diag);
         for (const auto& e : is.nodeErrors) plan.errors.push_back(e.diag);
         return refuse(DeleteIssue::Refused);
+    }
+    // A cut must not take the fall out of an Amp (`exp(-s2)` would become `exp(-0)`, full level until the engine gives up after 30 s).
+    for (const DeleteEffect& e : plan.effects) {
+        if (e.kind != DeleteEffect::Kind::Cut || e.target.kind != CanvasKind::Slot) continue;
+        const SlotDoc& b = after.slots[static_cast<size_t>(after.slotIndex(e.target.id))];
+        if (b.role == Role::Amp && !b.bypass && !plainlyZero(b.formula) && ampCannotFall(b.formula)) {
+            plan.errors.push_back(makeDiagnostic(ErrorId::AmpNoRelease, 0, 1));
+            return refuse(DeleteIssue::Refused);
+        }
     }
     // The deleted slot made the sound, and what makes it now is not what stood in for it.
     if (lastSound(d) == n) {

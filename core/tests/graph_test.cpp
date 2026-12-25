@@ -806,6 +806,17 @@ void testDelete() {
     std::tie(after, p) = deleted(d, 2);
     CHECK(after.canvas.empty());
 
+    // an Amp must not lose its fall: exp(-0) would hold the note at full level
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Gate, "beat"}, {Role::Amp, "exp(-s2)"}});
+    p = planDeleteSlot(d, d.slots[1].id);
+    CHECK(p.issue == DeleteIssue::Refused && !p.command && p.errors.size() == 1 && p.errors[0].id == ErrorId::AmpNoRelease);
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Gate, "beat"}, {Role::Amp, "exp(-t) * s2"}});
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(has(p, K::Cut));
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Gate, "beat"}, {Role::Amp, "s2"}});
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.slots[1].formula == "0" && has(p, K::Cut));
+
     // morph nodes and the pad: the input is joined, or nothing is deleted
     d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "morph1"}});
     d.morphs[0].present = true;

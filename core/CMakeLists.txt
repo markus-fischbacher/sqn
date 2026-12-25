@@ -347,6 +347,11 @@ add_executable(sqn_live_tests tests/live_tests.cpp)
 target_link_libraries(sqn_live_tests PRIVATE sqn_core sqn_warnings Threads::Threads)
 add_test(NAME sqn_live_tests COMMAND sqn_live_tests)
 
+# The CPU meter and the MIDI lamp's data (sqn/status_meters.h).
+add_executable(sqn_status_meters_tests tests/status_meters_tests.cpp)
+target_link_libraries(sqn_status_meters_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_status_meters_tests COMMAND sqn_status_meters_tests)
+
 # Real-time scope run (checks something only with -DSQN_RTSAN=ON and clang >= 20, else it just renders).
 add_executable(sqn_rtsan_tests tests/rtsan_test.cpp)
 target_link_libraries(sqn_rtsan_tests PRIVATE sqn_core sqn_warnings)

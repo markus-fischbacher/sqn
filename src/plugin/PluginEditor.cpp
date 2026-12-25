@@ -157,7 +157,6 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     {
         keyboardVisible = ui::UserSettings::get ("app_show_keyboard", "1") != "0";
         appBarPtr = std::make_unique<ui::AppBar> (proc, [this] (const juce::String& t) { showMessage (t); }, [this] { openAudioSettings(); });
-        appBarPtr->setOnLampClick ([this] { askNoSound(); });
         appBarPtr->onFolderChanged = [this] { if (audioPanel != nullptr) audioPanel->refreshFolder(); };
         appKeys = std::make_unique<ui::AppKeyboard> (proc);
         appKeys->setVisible (keyboardVisible);
@@ -181,6 +180,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     };
     meter.onClick = [this] { askNoSound(); };
     meter.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    midiLamp.onClick = [this] { askNoSound(); };
     helpButton.setVisible (false);
     themeButton.onClick = [this] { themeMenu(); };
     panicButton.onClick = [this] { panic(); };
@@ -254,7 +254,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotColumn.addAndMakeVisible (slots.bar());
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &previousPreset, &presetButton, &nextPreset, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &viewButton, &master, &meter, &lamp,
-                                                                        &slotColumn, &tabs, &status, &cost, &helpButton })
+                                                                        &slotColumn, &tabs, &status, &cost, &helpButton, &midiLamp, &cpu })
         addAndMakeVisible (c);
 
     proc.session().addListener (this);
@@ -495,15 +495,28 @@ void SqnEditor::layoutApp (juce::Rectangle<int>& area)
         appKeys->setBounds (area.removeFromBottom (ui::AppKeyboard::kHeight));
 }
 
-// Status line, help button and cost message. The only part refreshStatus() has to re-lay out.
+// Status line, help button, cost message and the two displays. The only part refreshStatus() has to re-lay out.
 void SqnEditor::layoutFooter()
 {
     auto foot = getLocalBounds().removeFromBottom (30).reduced (10, 3);
     foot.removeFromRight (18);  // the window's resize grip sits in the corner: keep the message clear of it
-    // Without a cost message the simple view gives the whole line to the status, which may have a second button.
-    // The "Kein Ton?" sentence needs the line, too: it must not be cut off at 800 points.
-    const bool noCost = ! statusPage.empty() || (currentView == View::Simple && cost.getText().isEmpty());
-    cost.setBounds (foot.removeFromRight (noCost ? 0 : juce::jmin (360, foot.getWidth() / 2)));
+    // The displays stay at the right end whatever the message does: a tester looks for them in one place.
+    cpu.setBounds (foot.removeFromRight (ui::CpuDisplay::kWidth));
+    foot.removeFromRight (2);
+    midiLamp.setBounds (foot.removeFromRight (ui::MidiLampDisplay::kWidth));
+    foot.removeFromRight (8);
+    // The cost message only takes room while there is one. It gets what it needs up to 360, and leaves the status its sentence
+    // as long as both fit; if they do not, each gets half. The "Kein Ton?" sentence gets the whole line: it must not be cut off.
+    int costWidth = 0;
+    if (statusPage.empty() && cost.getText().isNotEmpty())
+    {
+        const auto widthOf = [] (const juce::Label& l)
+        { return juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (l.getFont(), l.getText()))) + l.getBorderSize().getLeftAndRight() + 4; };
+        const int most = juce::jmin (360, widthOf (cost));
+        const int buttons = (helpButton.isVisible() ? 60 : 0) + (showExpertButton.isVisible() ? 88 : 0);  // beside the status
+        costWidth = juce::jlimit (juce::jmin (most, foot.getWidth() / 2), most, foot.getWidth() - widthOf (status) - buttons);
+    }
+    cost.setBounds (foot.removeFromRight (costWidth));
     if (helpButton.isVisible())
         helpButton.setBounds (foot.removeFromRight (60));
     if (showExpertButton.isVisible())
@@ -735,6 +748,9 @@ void SqnEditor::timerCallback()
     if (sizeDirty && juce::Time::getMillisecondCounterHiRes() - sizeDirtyAt > 600.0 && isShowing())
         saveWindowSize();
     meter.update (proc.takePeak(), 1.0f / 30.0f);
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    midiLamp.tick (now);
+    cpu.tick (now);
     if (sizeShownUntil > 0.0)
     {
         repaint();  // draws the size, and once more to remove it
@@ -1088,6 +1104,8 @@ void SqnEditor::applyTexts()
     settingsButton.setTooltip (ui::tr (ui::Text::header_settings_tooltip));
     lamp.setTooltip (ui::tr (ui::Text::header_clip_tooltip));
     meter.setTooltip (ui::tr (ui::Text::header_meter_tooltip));
+    midiLamp.retext();
+    cpu.retext();
     tabs.setTabName (0, ui::tr (ui::Text::tab_sound));
     tabs.setTabName (1, ui::tr (ui::Text::tab_knobs));
     tabs.setTabName (2, ui::tr (ui::Text::tab_morph));

@@ -1,6 +1,6 @@
 # Kein Ton?
 
-Du spielst, aber Du hörst nichts. SQN misst dann selbst, wie weit der Klang kommt, und schreibt den Grund unten in die Statuszeile. Von allein erscheint der Satz erst, wenn Du Noten gespielt hast und es ein paar Sekunden still geblieben ist. Du kannst auch selbst fragen: Klick auf die Pegelanzeige oben (in der App auch auf die MIDI-Lampe) oder wähle im Zahnrad-Menü „Kein Ton?“.
+Du spielst, aber Du hörst nichts. SQN misst dann selbst, wie weit der Klang kommt, und schreibt den Grund unten in die Statuszeile. Von allein erscheint der Satz erst, wenn Du Noten gespielt hast und es ein paar Sekunden still geblieben ist. Du kannst auch selbst fragen: Klick auf die Pegelanzeige oben oder auf die MIDI-Lampe unten rechts oder wähle im Zahnrad-Menü „Kein Ton?“.
 
 ## Was die Sätze bedeuten
 

@@ -282,7 +282,8 @@ LayoutScore scoreLayout(const Document& d, float areaW, float areaH) {
 }
 
 std::vector<SetNodePos> arrangeCanvas(const Document& d, float areaW, float areaH) {
-    const Graph g = buildGraph(d);
+    Graph g = buildGraph(d);
+    for (GraphNode& node : g.nodes) node.curve = node.kind == CanvasKind::Slot;  // the arranged layout leaves room for every curve
     std::vector<Link> links;
     {
         std::vector<Box> local;

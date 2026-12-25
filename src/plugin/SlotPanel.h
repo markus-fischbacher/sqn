@@ -276,6 +276,7 @@ public:
     bool anyErrorHeldBack() const { for (auto* r : rows) if (r->errorHeldBack()) return true; return false; }
     SlotRow* row (int i) { return rows[i]; }
     sqn::curves::CurveSource& curves() { return curveSource; }
+    static sqn::SlotDoc newSlot (const sqn::Document&);  // what "+ Slot" adds (the canvas menu uses the same)
     void resized() override;
     int preferredHeight() const;            // at the current width
     int preferredHeight (int width) const;  // at this width (the legends wrap)

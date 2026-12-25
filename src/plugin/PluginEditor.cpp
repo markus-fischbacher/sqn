@@ -140,7 +140,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
       knobs (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
       morph (p, [this] (const sqn::CommandResult& r) { showMessage (r); }, learn),
       effects (p, [this] (const sqn::CommandResult& r) { showMessage (r); }),
-      canvas (p, [this] (const sqn::CommandResult& r) { showMessage (r); }),
+      canvas (p, slots.curves(), [this] (const sqn::CommandResult& r) { showMessage (r); }),
       dicePanel_ (p, ui::DicePanel::Layout::Column, [this] { openDiceHelp(); })
 {
     learn.onChange = [this] { learnChanged(); };

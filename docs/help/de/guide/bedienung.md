@@ -100,9 +100,17 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Doppelklick auf einen Slot-Knoten | Den Slot öffnen |
 | Klick auf ein Kabel oder einen Knoten, dann **Entf** oder Rücktaste | Kabel trennen oder Morph-Knoten löschen |
 
+Nimmt ein Shaper das Signal als `x`, führt ein Kabel vom nächsten Osc oder Shaper darunter zu ihm. Dieses Kabel kannst Du nicht lösen: Woher `x` kommt, entscheidet die Slot-Nummer. Ändern lässt es sich in der Formel.
+
 Dreht ein Macro an der Filter-Resonanz oder an einem Effekt, siehst Du das auch als Kabel: zum Filter-Slot (Eingang **Reso**) oder zu einem Knoten **Chorus**, **Delay** oder **Hall** hinter dem Ausgang. Fahr mit der Maus über das Kabel, dann steht da, was das Macro dreht. Diese Kabel zeigen nur etwas an; verbunden und gelöst wird wie gewohnt mit Rechtsklick auf den Regler. Ein Kabel, dem ein Knoten im Weg steht, läuft außen herum.
 
 Ist es unübersichtlich, klick oben auf **Anordnen**. SQN stellt die Knoten von links nach rechts in der Reihenfolge des Signals auf und setzt die Macros neben das, was sie drehen. Der Klang bleibt gleich, und **Zurück** holt die alte Anordnung wieder. Von selbst verschiebt SQN nichts.
+
+In jedem Slot-Knoten siehst Du klein die Kurve des Slots, in der Farbe und Linienart seines Signals. Sehr weit herausgezoomt wird sie weggelassen.
+
+**Einen Knoten in ein Kabel schalten:** Zieh einen Slot auf ein Kabel, bis es leuchtet, und lass los. Aus A → B wird A → Dein Slot → B. Die Zeile unter dem Canvas sagt Dir vorher, was passiert, oder warum es nicht geht. Liest die Formel des Ziels die Quelle an mehreren Stellen, werden **alle** ersetzt. **Zurück** macht alles in einem Schritt rückgängig.
+
+**Rechtsklick** (oder **Umschalt+F10**) auf einen Knoten, ein Kabel, einen Anschluss oder die leere Fläche öffnet ein Menü mit dem, was dort geht. Was gerade nicht geht, ist grau, mit dem Grund darunter.
 
 ## Preset-Liste
 

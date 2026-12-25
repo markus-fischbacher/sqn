@@ -40,6 +40,15 @@ namespace sqn {
 
 enum class Role : uint8_t { Osc, Pitch, Amp, Filter, Shaper, Gate, NoteIndex };
 
+// `x` of the Shaper at position `shaper` is the output of the nearest Osc or Shaper slot below it (SPEC-formelsprache "Variablen"),
+// switched off or not: this is its position, -1 if there is none. Engine, preview curves and canvas all ask here.
+template <class Slots>
+int xSourceSlot(const Slots& slots, int shaper) {
+    for (int j = shaper - 1; j >= 0; --j)
+        if (const Role r = slots[static_cast<size_t>(j)].role; r == Role::Osc || r == Role::Shaper) return j;
+    return -1;
+}
+
 const char* roleName(Role r);
 // Only Osc and Shaper run every sample, the others (also Note-Index) at control rate (about 1.5 kHz).
 // Audio-rate consumers see control-rate values linearly interpolated.

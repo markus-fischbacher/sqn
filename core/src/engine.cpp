@@ -360,8 +360,7 @@ PatchCompileResult compilePatch(const PatchDef& def) {
         opt.xyLage = def.xy.corners ? pre.xyLage : -1;
         opt.allowPhase = def.slots[s].role == Role::Osc;
         opt.allowX = def.slots[s].role == Role::Shaper;
-        for (int j = static_cast<int>(s) - 1; j >= 0 && opt.xSource < 0; --j)
-            if (isAudioRate(def.slots[uz(j)].role)) opt.xSource = j;  // `x` = the signal entering the Shaper
+        opt.xSource = xSourceSlot(def.slots, static_cast<int>(s));  // `x` = the signal entering the Shaper
         opt.adaa = def.slots[s].role == Role::Shaper && def.slots[s].adaa;
         opt.noteIndex = def.slots[s].role == Role::NoteIndex;
         opt.blocks = &def.blocks;

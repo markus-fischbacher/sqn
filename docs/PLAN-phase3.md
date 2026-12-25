@@ -2,7 +2,8 @@
 
 **Status: Freigegeben von Maxx am 23.12.2026.** Die offenen Fragen hat Maxx am 23.12.2026 entschieden (siehe „Entscheidungen“).
 **Ergänzt am 23.12.2026** nach den Spec-Entscheidungen: Paket 7a (Engine), `phasor(f)` in Paket 2, Stimmen-Modus in Entscheidung 4.
-**Phase 3 läuft seit dem 23.12.2026** (Entscheidung Maxx). Der Test mit der Testperson dauert länger, deshalb beginnt der Bau vorher. Das Gate von Phase 2 bleibt bis zu ihrem Ergebnis offen; was sie findet, wird eingeschoben. **Erste Welle:** Pakete 2, 3 und 7a, sie sind voneinander unabhängig.
+**Phase 3 ist seit dem 25.12.2026 geschlossen** (Entscheidung Maxx, zusammen mit Phase 2; was nicht getestet ist, steht in Paket 11).
+**Phase 3 lief ab dem 23.12.2026** (Entscheidung Maxx). Der Test mit der Testperson dauerte länger, deshalb begann der Bau vorher. Was sie findet, wird eingeschoben. **Erste Welle:** Pakete 2, 3 und 7a, sie sind voneinander unabhängig.
 
 Dieser Plan konkretisiert Phase 3 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Was zur Wahl stand, steht in „Entscheidungen vom 23.12.2026“. Gilt nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
 
@@ -131,6 +132,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Ergebnis:** Gate bestanden, M3 möglich.
 - **Test:** Testprotokoll Phase 3.
 - **Stand 24.12.2026:** Die automatischen Prüfungen in Live sind gelaufen, ohne Fehler (nur H1 bleibt Handtest). Der erste Lauf fand einen Fehler: Beim VST3 lud Live nach dem Kopieren einer Spur das Werks-Preset über den geänderten Klang. Er ist behoben. „Kein Ton?“-Hilfe, Mac-Paket (`tools/package-mac.sh`) und Beta-Unterlagen (`docs/m3/`) sind gebaut. Offen: Handtests in Live und Logic, Hörabnahmen.
+- **Stand 25.12.2026, Abschluss:** Maxx schließt Phase 3 mit ok. Die drei Gate-Kriterien sind automatisch geprüft und bestanden, die Hörabnahmen der Presets und Würfe sind da. **Nicht getestet:** die Handtests in Live (Klickliste, nicht durchgespielt; Maxx geht davon aus, dass alles funktioniert) und Logic (zurückgestellt). Beides zählt nicht als bestanden und wird vor dem Release nachgeholt. Die übrige Vorbereitung für M3 steht in `docs/m3/checkliste.md`.
 
 ## Arbeitsweise
 

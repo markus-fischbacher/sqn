@@ -733,6 +733,27 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 
 **Das Phase-1-Gate ist für Apple Silicon bestanden (20.12.2026), M1 „Klingt“ ist erreicht.** Windows bleibt zurückgestellt.
 
+*Stand 25.12.2026 (Phase 2, Gate geschlossen auf Entscheidung von Maxx):*
+
+| Prüfpunkt | Stand |
+| --- | --- |
+| Automation in Live (VST3) und Logic (AU) | bestanden: Live-Testlauf und Logic-Checkliste (23.12.2026) |
+| Skalierung und Monitorwechsel | bestanden: Handtest, `docs/TESTPROTOKOLL-phase2.md`, Abschnitt 9 |
+| Undo und Redo über alle Befehle | bestanden: Kern-Tests in der CI und Handtest |
+| Einfach-Ansicht ohne Hilfe bedienbar (Testperson) | **nicht geprüft:** Die Aufgaben sind am 23.12.2026 verschickt, ein Ergebnis fehlt. Maxx schließt das Gate ohne diesen Punkt. Was die Testperson noch findet, wird eingeschoben. Die Abnahme mit fünf Einsteigern vor dem Release bleibt. |
+
+*Stand 25.12.2026 (Phase 3, Gate geschlossen auf Entscheidung von Maxx):*
+
+| Prüfpunkt | Stand |
+| --- | --- |
+| 10 000 Würfe | bestanden (24.12.2026): 13 abgelehnte Versuche, kein stiller oder zu lauter Klang ausgegeben |
+| Gleiche Seeds, gleiche Patches | bestanden: ctest `sqn_dice_tests`, zweiter Lauf byte-gleich |
+| Jeder Baustein mit Tooltip und Referenz-Wiedergabe | bestanden: ctest `sqn_science_pack_tests` |
+| Live (VST3 und AU) | automatischer Testlauf ohne Fehler (25.12.2026, Stand `c3b1646`: 36 ok, 1 nicht gelaufen). Die Handtests hat Maxx **nicht durchgespielt**. |
+| Logic (AU) | **nicht getestet**, zurückgestellt (Maxx, 25.12.2026). Einmalige Ausnahme von der Regel „Logic am Ende jeder Phase“; vor dem Release wird es nachgeholt. |
+
+**Die Gates von Phase 2 und Phase 3 sind geschlossen (Maxx, 25.12.2026), Phase 4 beginnt.** Gilt für Apple Silicon, Windows bleibt zurückgestellt. Noch vor M3 zu klären sind Marken- und Domain-Prüfung, Testergruppe und Termin (`docs/m3/checkliste.md`).
+
 **Fehlerklassen**
 
 - **A (Release-Blocker):** Absturz, Hänger, Datenverlust (Patch lädt nicht), Lautstärkespitze über dem Limiter, Aussetzer im Audio.
@@ -747,6 +768,8 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 - **MCP-Konfliktfälle:** Instanz wird während einer Anfrage gelöscht, zwei Clients ändern gleichzeitig den Patch (Revisionsnummer lehnt den Zweiten ab), Server-Start bei belegtem Port.
 
 **Testinfrastruktur.** CI baut und testet bei jedem Commit auf macOS, Windows und Linux. Nachts laufen längere Tests (Fuzzing, Messtests). Dauerläufe laufen nicht in der CI, sondern werden bei Bedarf gezielt lokal getestet. Fehlgeschlagene Läufe speichern Audio-Dateien und Patches als Anhang, damit sich jeder Fehler nachstellen lässt. Jede behobene Panne bekommt einen Test, der sie in Zukunft abfängt.
+
+**Handtests nach und nach automatisieren (entschieden, Maxx, 25.12.2026).** Ziel ist, dass so gut wie alles automatisch prüfbar wird. Jede Zeile der Testprotokolle, die heute von Hand läuft, bekommt nach und nach eine automatische Prüfung. Neue Funktionen kommen möglichst ohne neue Handprüfung aus. Von Hand bleibt, was ein Urteil braucht: Klang, Aussehen und Verständlichkeit. Was noch nicht automatisch geht, steht mit Grund im Protokoll und gilt bis dahin als nicht getestet.
 
 **Testfenster für Handtests (entschieden 20.12.2026, Phase 2).** Entwickler-Builds bekommen ein eigenes kleines Fenster, das immer vor dem Plugin bleibt. Es zeigt die Zeilen des Testprotokolls der laufenden Phase, je Zeile mit „ok“/„nok“ und einem Kommentarfeld, und schreibt die Ergebnisse direkt in die Protokolldatei zurück. Es ist ein eigenes Fenster und kein Overlay, weil ein Overlay genau die Oberfläche verdecken würde, die getestet wird. Grund: Beim Handtest in Live muss Maxx sonst ständig zwischen DAW und Editor wechseln. Das Fenster wird nur mit einem CMake-Schalter gebaut, der in CI-Artefakten und Releases aus ist, weil Testwerkzeug nicht ins ausgelieferte Plugin gehört.
 

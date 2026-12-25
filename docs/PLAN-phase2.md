@@ -67,7 +67,7 @@ Dieser Plan konkretisiert Phase 2 aus `docs/PLAN.md`. Er erfindet keine neuen Pr
 | 11 Effekte | erledigt; Effekt-Regler am Ende der Parameterliste; Klangwerte und Vorschläge zur Bestätigung | #83 |
 | 12 Testfenster | erledigt (Handtest in Live steht aus) | #82 |
 | 13 Rest aus Phase 1 | erledigt (Gewichte unverändert, < 10 % Abweichung) | #72 |
-| 14 Abschluss | in Arbeit: Live (VST3 und AU, Testlauf vom 23.12.2026) ohne Fehler; Logic (AU) alle 8 Schritte der Checkliste ok (Maxx, 23.12.2026: Automation, Morph und XY-Pad, Effekte, „Automation ruht“, Tastatur, Projekt laden, Bounce). **Offen:** Test mit der Testperson (Aufgaben am 23.12.2026 verschickt), danach der Eintrag in `PLAN.md`. Phase 3 beginnt auf Entscheidung von Maxx (23.12.2026) schon vorher | #130 |
+| 14 Abschluss | geschlossen auf Entscheidung von Maxx (25.12.2026): Live (VST3 und AU, Testlauf vom 23.12.2026) ohne Fehler; Logic (AU) alle 8 Schritte der Checkliste ok (Maxx, 23.12.2026: Automation, Morph und XY-Pad, Effekte, „Automation ruht“, Tastatur, Projekt laden, Bounce). **Nicht geprüft:** Test mit der Testperson (Aufgaben am 23.12.2026 verschickt, Ergebnis fehlt); was sie findet, wird eingeschoben. Eintrag in `PLAN.md`, Abnahmekriterien | #130 |
 | 15 Sustain und Modrad | erledigt (Host-Test VST3 und AU; Handtest in der Standalone-App) | #74, #78 |
 
 ## Windows-Vorabbuild für die Testperson, 21.12.2026

@@ -788,6 +788,13 @@ void SqnProcessor::endEdit()
     }
 }
 
+void SqnProcessor::endOpenEdits()
+{
+    endStepEdit();
+    while (editDepth_ > 0)
+        endEdit();
+}
+
 // Host-moved values (automation, the host's own parameter UI) become document values. Not undoable, see
 // Session::executeFromHost. Polling is on purpose: it needs no cross-thread queue, and 75 reads at 30 Hz cost nothing.
 void SqnProcessor::timerCallback()

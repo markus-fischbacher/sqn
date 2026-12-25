@@ -201,8 +201,21 @@ void CanvasView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
 
 // ---------------------------------------------------------------- graph
 
+// Another preset or patch came in under a drag (the host, undo): what was picked up is gone, though its number may exist again.
+void CanvasView::dropStaleDrag()
+{
+    if ((drag != Drag::Cable && drag != Drag::Node) || proc.session().patchRevision() == dragPatch)
+        return;
+    drag = Drag::None;
+    dragMoved = false;
+    checks.clear();
+    routedBoxes.clear();
+    hintText = {};
+}
+
 void CanvasView::refresh()
 {
+    dropStaleDrag();
     const auto& d = proc.session().document();
     graph_ = sqn::buildGraph (d);
     rebuildViews();
@@ -242,7 +255,7 @@ void CanvasView::routeAll()
 {
     if (views.size() != graph_.nodes.size())
         return;
-    if (drag == Drag::Node && dragMoved && cables.size() == graph_.edges.size())
+    if (drag == Drag::Node && dragMoved && graph_.edges == routedEdges && cables.size() == graph_.edges.size())
     {
         for (size_t i = 0; i < graph_.edges.size(); ++i)
         {
@@ -534,6 +547,7 @@ void CanvasView::press (juce::Point<float> s, bool spaceHeld)
 {
     grabKeyboardFocus();
     hintText = {};
+    dragPatch = proc.session().patchRevision();
     if (spaceHeld)
     {
         drag = Drag::Pan;
@@ -589,6 +603,7 @@ void CanvasView::press (juce::Point<float> s, bool spaceHeld)
 
 void CanvasView::dragTo (juce::Point<float> s)
 {
+    dropStaleDrag();
     switch (drag)
     {
         case Drag::Cable:
@@ -659,6 +674,7 @@ void CanvasView::connect (const sqn::PortRef& from, const sqn::PortRef& to)
 
 void CanvasView::release (juce::Point<float> s)
 {
+    dropStaleDrag();
     const Drag was = drag;
     drag = Drag::None;
     switch (was)

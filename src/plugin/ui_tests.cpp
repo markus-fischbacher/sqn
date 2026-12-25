@@ -3259,6 +3259,67 @@ void dragCable (ui::CanvasView& cv, const sqn::PortRef& from, const sqn::PortRef
     cv.release (b);
 }
 
+// The sound changes under a drag (a preset of the host; an undo by a key): what was dragged belonged to the sound before, and
+// the cables of the others follow the new one.
+void canvasStaleDragTests()
+{
+    for (const bool refreshedFirst : { false, true })
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.setSize (960, 600);
+        CHECK (proc.load (sqn::fromPatchDef (canvasPatchDef())).ok);
+        ed.showTab (kTabCanvas);
+        ed.refreshNow();
+        auto& cv = ed.canvasView();
+        cv.refresh();
+        const auto node = proc.session().document().slots[1].id;
+        const auto from = nodeCentre (cv, sqn::CanvasKind::Slot, node);
+        cv.press (from, false);
+        cv.dragTo (from.translated (30.0f, 40.0f));
+        auto other = canvasPatchDef();
+        other.slots[0].formula = "saw(ph)";
+        CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (other))).ok);
+        if (refreshedFirst)
+            cv.refresh();
+        const auto loaded = proc.session().document();
+        cv.release (from.translated (30.0f, 40.0f));
+        CHECK (proc.session().document() == loaded && loaded.canvas.empty());
+    }
+
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    sqn::PatchDef def;
+    def.slots = { { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Osc, "tri(ph)", -1 }, { sqn::Role::Shaper, "s1", -1 }, { sqn::Role::Amp, "gate", -1 } };
+    CHECK (proc.load (sqn::fromPatchDef (def)).ok);
+    ed.showTab (kTabCanvas);
+    ed.refreshNow();
+    auto& cv = ed.canvasView();
+    cv.refresh();
+    const auto& d = proc.session().document();
+    const auto amp = d.slots[3].id, shaper = d.slots[2].id;
+    const auto from = nodeCentre (cv, sqn::CanvasKind::Slot, amp);
+    cv.press (from, false);
+    cv.dragTo (from.translated (30.0f, 20.0f));
+    CHECK (proc.execute (sqn::SetFormula { shaper, "s2" }).ok);
+    cv.refresh();
+    bool found = false;
+    for (const auto& e : cv.graph().edges)
+        if (e.to.kind == sqn::CanvasKind::Slot && e.to.id == shaper && e.from.id == d.slots[1].id)
+        {
+            found = true;
+            const auto line = cv.cableLine (e);
+            CHECK (! line.empty() && cv.toScreen (line.front()).getDistanceFrom (cv.portScreenPos (e.from)) < 1.0f);
+        }
+    CHECK (found);
+    cv.release (from.translated (30.0f, 20.0f));
+}
+
 // The items of a menu as texts, with "-" in front of the disabled ones.
 juce::StringArray menuTexts (const juce::PopupMenu& m)
 {
@@ -4366,6 +4427,105 @@ struct StepCounter : juce::AudioProcessorListener
     void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override { ++begun; }
     void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { ++ended; }
 };
+
+// The menu of a formula field stays open while the host changes the preset: what it offered belongs to the sound before, so
+// choosing it does nothing to the new one.
+void staleNumberMenuTests()
+{
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    sqn::PatchDef def;
+    def.slots = { { sqn::Role::Osc, "saw(ph) * 0.5", -1 } };
+    CHECK (proc.load (sqn::fromPatchDef (def)).ok);
+    ed.refreshNow();
+    auto* row = ed.slotList().row (0);
+    CHECK (row != nullptr);
+    if (row == nullptr)
+        return;
+    auto& field = row->formulaField();
+    field.buildMenu (field.getText().indexOf ("0.5"));
+    def.slots = { { sqn::Role::Osc, "tri(ph) * 0.7", -1 } };
+    CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (def))).ok);
+    ed.refreshNow();
+    CHECK (ed.slotList().row (0) == row);  // the same slot number, so the same row
+    field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+    CHECK (proc.session().document().slots[0].formula == "tri(ph) * 0.7");
+    field.buildMenu (field.getText().indexOf ("0.7"));  // a menu of the new sound works
+    field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+    CHECK (proc.session().document().slots[0].formula == "tri(ph) * k1");
+}
+
+// A window that closes while the mouse button is still down (a key of the host) never sends the drag's end: the editor ends it, so
+// that the host is not left with an open gesture and the next changes are steps of their own again.
+void closedMidDragTests()
+{
+    for (const bool curve : { false, true })
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        loadInitWithoutMacros (proc);
+        ed.setSize (960, 600);
+        ed.refreshNow();
+        StepCounter gestures;
+        proc.addListener (&gestures);
+        if (curve)
+        {
+            ui::CurveView* view = nullptr;
+            for (int i = 0; view == nullptr && i < ed.slotList().rowCount(); ++i)
+                if (auto& v = ed.slotList().row (i)->curveView(); ! v.curve().handles.empty() && ! v.curve().handles[0].locked)
+                    view = &v;
+            CHECK (view != nullptr);
+            if (view == nullptr)
+                return;
+            Drag d (*view, view->handlePosition (0), false);
+            d.by (0.0f, 12.0f, false);
+        }
+        else
+        {
+            ed.showTab (2);
+            ed.refreshNow();
+            auto& pad = ed.morphPanel().pad();
+            Drag d (pad, pad.pointForValue (0.5f, 0.5f), false);
+            d.by (20.0f, 0.0f, false);
+        }
+        CHECK (gestures.begun > 0 && gestures.ended < gestures.begun);
+        base.reset();
+        CHECK (gestures.ended == gestures.begun);
+        const auto depth = proc.session().undoDepth();
+        CHECK (proc.execute (sqn::SetParam { sqn::ParamKind::Knob, 40, 0.25f }).ok);
+        CHECK (proc.execute (sqn::SetParam { sqn::ParamKind::Knob, 41, 0.25f }).ok);
+        CHECK (proc.session().undoDepth() == depth + 2);
+        proc.removeListener (&gestures);
+    }
+
+    // the dragged curve itself goes: its slot is removed under the pointer (a preset change of the host does the same)
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    loadInitWithoutMacros (proc);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    StepCounter gestures;
+    proc.addListener (&gestures);
+    for (int i = 0; i < ed.slotList().rowCount(); ++i)
+        if (auto& v = ed.slotList().row (i)->curveView(); ! v.curve().handles.empty() && ! v.curve().handles[0].locked)
+        {
+            const auto id = ed.slotList().row (i)->id();
+            Drag d (v, v.handlePosition (0), false);
+            d.by (0.0f, 12.0f, false);
+            CHECK (gestures.ended < gestures.begun);
+            CHECK (proc.execute (sqn::RemoveSlot { id }).ok);
+            ed.refreshNow();  // the row and its curve are gone, no mouseUp ever comes
+            break;
+        }
+    CHECK (gestures.begun > 0 && gestures.ended == gestures.begun);
+    proc.removeListener (&gestures);
+}
 
 void wheelStepTests()
 {
@@ -11016,6 +11176,9 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               numberKnobTests();
               statusMeterTests();
               shaperRowTests();
+              closedMidDragTests();
+              staleNumberMenuTests();
+              canvasStaleDragTests();
           } },
         { "gap", [root, shotsTo]
           {

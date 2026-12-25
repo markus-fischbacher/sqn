@@ -120,6 +120,8 @@ public:
     sqn::CommandResult load (sqn::Document d) { interruptStepEdit(); applyWaitingLoads(); return session_.load (std::move (d)); }
     void beginEdit();
     void endEdit();
+    // Ends whatever is still open. For the editor that closes: a drag that is under way gets no mouse-up any more.
+    void endOpenEdits();
     // A wheel or trackpad gesture (and a held arrow key) is one edit like a drag, but nothing says when it ends. `change` is one
     // step of it on `control`: the first opens an edit, which stays open until kStepPauseMs pass without a step (and `heldKey`,
     // 0 for the wheel, is up), another control steps, or anything else edits, loads or saves.

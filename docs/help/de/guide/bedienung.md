@@ -64,6 +64,7 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | **Tab**, **Enter** oder Klick | Vorschlag übernehmen |
 | **Esc** | Vorschläge schließen |
 | **Cmd+C**, **Cmd+X**, **Cmd+V**, **Cmd+A** (mit Strg) oder Rechtsklick | Kopieren, Ausschneiden, Einfügen, alles auswählen |
+| Rechtsklick auf eine Zahl, oder **Umschalt+F10** mit der Schreibmarke in der Zahl | [Zahl zum Regler machen](formeln-aendern.md) und das Menü des Felds |
 | Klick auf den farbigen Punkt eines Slots | Zeigt unten die Meldung zum Slot |
 | Klick auf einen Namen in der Legende | Setzt ihn in die Formel ein |
 | Klick auf einen Eintrag im Reiter **Funktionen**, oder Pfeiltasten und **Enter** | Setzt ihn in die Formel ein |

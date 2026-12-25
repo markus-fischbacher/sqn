@@ -1,5 +1,7 @@
 #include "sqn/blocks.h"
 
+#include "sqn/number_knob.h"  // freeKnobs
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -362,35 +364,6 @@ std::string freeName(const std::string& name, const std::vector<std::string>& ta
         }
         out = base + suffix;
     }
-    return out;
-}
-
-// The pool knobs that a block may take: nothing reads them, nothing is bound to them, untouched.
-std::vector<int> freeKnobs(const Document& d) {
-    std::array<bool, kNumKnobs> used{};
-    auto reads = [&](const std::string& f) {
-        size_t i = 0;
-        auto word = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; };
-        while (i < f.size()) {
-            if (!word(f[i])) {
-                ++i;
-                continue;
-            }
-            const size_t from = i;
-            while (i < f.size() && word(f[i])) ++i;
-            if (i - from < 2 || i - from > 3 || f[from] != 'k') continue;
-            int n = 0;
-            for (size_t k = from + 1; k < i; ++k) n = f[k] >= '0' && f[k] <= '9' ? n * 10 + (f[k] - '0') : kNumKnobs + 1;
-            if (n >= 1 && n <= kNumKnobs) used[static_cast<size_t>(n - 1)] = true;
-        }
-    };
-    for (const SlotDoc& s : d.slots) reads(s.formula);
-    for (const MorphDoc& m : d.morphs) reads(m.control);
-    for (const ConstBinding& b : d.bindings) used[static_cast<size_t>(b.knob)] = true;
-    for (const MacroBinding& b : d.macroBindings) used[static_cast<size_t>(b.knob)] = true;
-    std::vector<int> out;
-    for (int k = 0; k < kNumKnobs; ++k)
-        if (!used[static_cast<size_t>(k)] && d.knobs[static_cast<size_t>(k)] == ParamDoc{}) out.push_back(k);
     return out;
 }
 

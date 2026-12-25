@@ -170,6 +170,7 @@ add_library(sqn_core STATIC
     src/theme.cpp
     src/curves.cpp
     src/graph.cpp
+    src/number_knob.cpp
     src/blocks.cpp
     src/preset_library.cpp
     src/preset_session.cpp
@@ -412,6 +413,13 @@ add_executable(sqn_graph_tests tests/graph_test.cpp)
 target_link_libraries(sqn_graph_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_graph_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_graph_tests COMMAND sqn_graph_tests)
+
+# "Turn number into a knob": the rules, and bit-identical sound for every number of every factory preset and template.
+add_executable(sqn_number_knob_tests tests/number_knob_test.cpp)
+target_link_libraries(sqn_number_knob_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_number_knob_tests PRIVATE tools)
+target_compile_definitions(sqn_number_knob_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_number_knob_tests COMMAND sqn_number_knob_tests)
 
 # The dice core (SPEC-wuerfel, package 6).
 target_sources(sqn_core PRIVATE src/dice.cpp src/dice_new.cpp src/dice_mutate.cpp src/dice_recipes.cpp src/dice_patch.cpp src/dice_net.cpp)

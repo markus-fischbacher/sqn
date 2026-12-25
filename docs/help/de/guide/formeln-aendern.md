@@ -40,6 +40,14 @@ Im Reiter **Regler** erscheint `k1`. Er steht am Anfang auf 0, deshalb klingt no
 
 Ein Regler am Anfang auf 0 kann eine Formel stumm machen, zum Beispiel wenn er alles malnimmt. Dann zuerst den Regler aufdrehen.
 
+## Aus einer Zahl einen Regler machen
+
+Klick mit der rechten Maustaste auf eine Zahl und wähle **Zahl … zum Regler machen**. Ohne Maus: Setz die Schreibmarke in die Zahl und drück **Umschalt+F10**.
+
+SQN ersetzt die Zahl durch den nächsten freien Regler, zum Beispiel `k3`. Der Regler steht auf dem Wert der Zahl, der Klang bleibt genau gleich. Ein Klick auf **Zurück** macht beides wieder rückgängig. Der Bereich des Reglers geht von 0 bis 1, 10, 100 und so weiter, je nach Größe der Zahl (bei manchen Zahlen bis zur nächsten Zweierpotenz, etwa 512). Ein Minus vor der Zahl bleibt in der Formel stehen: aus `-0.5` wird `-k3`.
+
+Manchmal ist der Eintrag grau, und darunter steht der Grund. Am häufigsten: eine Hochzahl von 0 bis 4, wie in `x^2`. SQN rechnet das als Malnehmen, mit einem Regler käme ein minimal anderer Klang heraus. Bei einem Shaper kann SQN das Oversampling fest einstellen, damit sich nichts ändert.
+
 ## Herausfinden, was es gibt
 
 - Halte die Maus über ein Wort in der Formel: Ein kurzer Satz erklärt es. F1 oder Cmd-Klick öffnet die ganze Seite.

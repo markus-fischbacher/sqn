@@ -64,6 +64,7 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | **Tab**, **Enter** or a click | Take the suggestion |
 | **Esc** | Close the suggestions |
 | **Cmd+C**, **Cmd+X**, **Cmd+V**, **Cmd+A** (with Ctrl) or right click | Copy, cut, paste, select all |
+| Right click on a number, or **Shift+F10** with the cursor in the number | [Turn the number into a knob](change-formula.md), and the menu of the field |
 | Click the coloured dot of a slot | Shows the message about the slot at the bottom |
 | Click a name in the legend | Puts it into the formula |
 | Click an entry on the **Functions** tab, or arrow keys and **Enter** | Puts it into the formula |

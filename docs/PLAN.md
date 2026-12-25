@@ -159,7 +159,7 @@ Morphing ist ein eigener Knoten im Patch, der beliebige Slots stufenlos überble
 
 Alle Parameter sind von Anfang an in der DAW automatisierbar. DAWs wollen die Parameterliste eines Plugins vorab kennen. Deshalb gibt es einen festen Pool aus 64 generischen Reglern (`k1` bis `k64`), den Formeln, Bausteine, Vorlagen und der Würfel nutzen.
 
-- **Belegung** (geändert, Entscheidung Maxx, 24.12.2026): Regler kommen aus `k1` bis `k64` in der Formel, aus Bausteinen, aus Vorlagen und aus dem Würfel. Eine getippte Zahl wird **nicht** von selbst zum Regler. Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Später kommt ein Rechtsklick-Menü „Zahl zum Regler machen“. Ein Name wie „Breite“ oder „Drive“ und die Zuordnung stehen im Preset.
+- **Belegung** (geändert, Entscheidung Maxx, 24.12.2026): Regler kommen aus `k1` bis `k64` in der Formel, aus Bausteinen, aus Vorlagen und aus dem Würfel. Eine getippte Zahl wird **nicht** von selbst zum Regler. Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Das Rechtsklick-Menü „Zahl zum Regler machen“ gibt es (Regeln: SPEC-formelsprache 1.0, „Konstanten und Regler“). Ein Name wie „Breite“ oder „Drive“ und die Zuordnung stehen im Preset.
 - **Macros:** 8 Macro-Regler (`m1` bis `m8`), die jede Formel und jeder Regler als Quelle nutzen kann.
 - **XY-Pad:** X und Y sind eigene automatisierbare Parameter.
 - **Feste Parameter:** Gain pro Slot, Quantisierungsstärke pro Slot, Morph-Positionen, Tonart und Skala.
@@ -188,7 +188,7 @@ Die Oberfläche erscheint in zwei Stufen: zuerst eine schlichte Slot-Ansicht, da
 - **Hinweis zu den Argumenten** (entschieden 20.12.2026, Phase 2): In einer offenen Klammer steht die Signatur, etwa `clamp(x, lo, hi)`, das fällige Argument hervorgehoben.
 - **Hilfe beim Überfahren:** Ein Funktionsname zeigt seinen Einzeiler, Cmd-Klick öffnet die Hilfeseite. Alles stammt aus derselben Quelle wie Referenz und Tooltips (`core/reference/functions.json`).
 - Die Kurve wird live gezeichnet, ihre Griffe lassen sich mit der Maus ziehen. Sie bewegen die Regler, die die Formel liest, nicht die Zahlen im Text.
-- Zahlen werden nicht von selbst zu Reglern (Entscheidung Maxx, 24.12.2026, siehe „Automatisierung und Parameter-Pool“). Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Später: Rechtsklick-Menü „Zahl zum Regler machen“.
+- Zahlen werden nicht von selbst zu Reglern (Entscheidung Maxx, 24.12.2026, siehe „Automatisierung und Parameter-Pool“). Grund: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler. Das Rechtsklick-Menü „Zahl zum Regler machen“ macht es auf Wunsch für eine Zahl.
 
 **Fenster**
 

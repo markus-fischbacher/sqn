@@ -680,7 +680,17 @@ Alle zehn Empfehlungen der Entwurfsfassung sind angenommen, außer dass die Name
 
 ### Konstanten und Regler
 
-Eine getippte Zahl wird **nicht** von selbst zum Regler (Entscheidung Maxx, 24.12.2026: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler). Regler kommen aus `k1` bis `k64` in der Formel, aus Bausteinen, aus Vorlagen und aus dem Würfel. Zahlen, die schon an einem Regler hängen, behalten ihre feste Kennung im Patch: Ändert sich der Text, behalten unveränderte Zahlen ihren Regler und ihre Automation. Später kommt ein Rechtsklick-Menü „Zahl zum Regler machen“. Die frühere Regel (jede Zahl außer 0, 1, 2 und Exponenten bekommt einen Regler, festpinnen möglich) gilt nicht mehr.
+Eine getippte Zahl wird **nicht** von selbst zum Regler (Entscheidung Maxx, 24.12.2026: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler). Regler kommen aus `k1` bis `k64` in der Formel, aus Bausteinen, aus Vorlagen und aus dem Würfel. Zahlen, die schon an einem Regler hängen, behalten ihre feste Kennung im Patch: Ändert sich der Text, behalten unveränderte Zahlen ihren Regler und ihre Automation. Die frühere Regel (jede Zahl außer 0, 1, 2 und Exponenten bekommt einen Regler, festpinnen möglich) gilt nicht mehr.
+
+**Zahl zum Regler machen (Entscheidung Maxx, 24.12.2026).** Rechtsklick auf eine Zahl in der Formel eines Slots (Tastatur: Umschalt+F10 mit der Schreibmarke in der Zahl). Regeln:
+
+1. Die Zahl wird im Text durch `k<n>` ersetzt; `n` ist der kleinste Regler, den keine Formel liest, der an keinem Macro und keiner Zahl hängt, nicht gesperrt und nicht verändert ist (Wert 0, ohne Namen, Bereich 0 bis 1). Er bleibt ohne Namen.
+2. Wert und Vorgabe sind die Zahl. Bereich wie bei jeder Zahl, die einen Regler übernimmt: 0 bis 1 oder 0 bis 10ⁿ. Gäbe der Host (er speichert 0 bis 1 des Bereichs) die Zahl darin nicht bitgenau zurück, ist das obere Ende die nächste Zweierpotenz.
+3. Ein Minus davor bleibt in der Formel (`-0.5` wird `-k3`, der Regler steht auf 0,5).
+4. Formel und Regler sind **ein** Rückgängig-Schritt. Kennungen an Zahlen dahinter rücken mit.
+5. **Der Klang ist bitgenau gleich**, und das wird vor dem Ändern geprüft (kompilierte Programme beider Fassungen). Ein Test macht jede Zahl jedes Werks-Presets und jeder Vorlage zum Regler und vergleicht die Ausgabe Sample für Sample.
+6. Wählt SQN wegen des Reglers selbst ein anderes Oversampling (Shaper) oder eine andere Mischung (Morph-Knoten, Pad), wird die bisherige fest eingetragen.
+7. Gesperrt ist der Eintrag, mit Grund darunter: Die Stelle würde anders gerechnet (Hochzahlen 0 bis 4 werden ausmultipliziert und was davon abhängt), die Zahl hat schon einen Regler, ein Morph-Knoten braucht sie fest, der Patch würde weniger Stimmen spielen, die Zahl ist zu groß. Kein freier Regler oder ein Formelfehler: Der Eintrag ist wählbar, die Meldung steht in der Statuszeile.
 
 ### Version im Patch
 

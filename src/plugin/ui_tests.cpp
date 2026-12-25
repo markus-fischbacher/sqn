@@ -3258,6 +3258,109 @@ void dragCable (ui::CanvasView& cv, const sqn::PortRef& from, const sqn::PortRef
     cv.release (b);
 }
 
+// The items of a menu as texts, with "-" in front of the disabled ones.
+juce::StringArray menuTexts (const juce::PopupMenu& m)
+{
+    juce::StringArray out;
+    for (juce::PopupMenu::MenuItemIterator it (m); it.next();)
+        if (! it.getItem().isSeparator)
+            out.add ((it.getItem().isEnabled ? juce::String() : juce::String ("-")) + it.getItem().text);
+    return out;
+}
+
+// "Turn number into a knob" (number_knob.h): the right-click menu and Shift+F10, one undo step, the messages, both languages, three themes.
+void numberKnobTests()
+{
+    SQN_COVERS_END ();
+    using ui::Text;
+    using ui::tr;
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    for (const char* themeId : { "neon-cyber", "industrial", "oszilloskop" })
+        for (const auto choice : { ui::LangChoice::De, ui::LangChoice::En })
+        {
+            ui::UserSettings::set ("theme", themeId);
+            ui::setLangChoice (choice);
+            SqnProcessor proc;
+            proc.startChoiceDone();
+            proc.prepareToPlay (48000.0, 256);
+            std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+            auto& ed = static_cast<SqnEditor&> (*base);
+            auto& session = proc.session();
+            ed.setSize (960, 600);
+            sqn::PatchDef def;
+            def.name = "number";
+            def.slots = { { sqn::Role::Osc, "sin(tau * ph) * 440.0 + -0.5 + sin(tau * ph) ^ 2", -1 }, { sqn::Role::Amp, "gate", -1 } };
+            CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (def))).ok);
+            ed.refreshNow();
+            auto* row = ed.slotList().row (0);
+            auto& field = row->formulaField();
+            const auto text = field.getText();
+            const int at440 = text.indexOf ("440"), atHalf = text.indexOf ("0.5"), atTwo = text.lastIndexOf ("2");
+
+            // the menu: the entry for the number, then the field's own; no entry off a number
+            const auto items = menuTexts (field.buildMenu (at440));
+            CHECK (items[0] == tr (Text::number_turn, { { "number", "440.0" } }));
+            for (const auto key : { Text::field_cut, Text::field_copy, Text::field_paste, Text::field_select_all, Text::field_undo })
+                CHECK (items.contains (tr (key)) || items.contains ("-" + tr (key)));
+            CHECK (menuTexts (field.buildMenu (0))[0] != items[0] && menuTexts (field.buildMenu (0)).size() + 1 == items.size());
+            // an exponent: off, and the next line says why
+            const auto off = menuTexts (field.buildMenu (atTwo));
+            CHECK (off[0] == "-" + tr (Text::number_off, { { "number", "2" } }) && off[1] == "-" + tr (Text::number_why_calculation));
+            // the place under the mouse
+            const auto r = field.getTextBounds ({ atHalf, atHalf + 3 }).getRectangle (0);
+            CHECK (field.numberCharAt (r.getCentre()) == atHalf);
+            CHECK (field.numberCharAt (field.getTextBounds ({ 0, 3 }).getRectangle (0).getCentre()) == -1);
+            juce::StringArray byKey;
+            field.showKeyMenu = [&byKey] (ui::FormulaEditor&, juce::PopupMenu m, juce::Rectangle<int>) { byKey = menuTexts (m); };
+            field.setCaretPosition (at440 + 1);
+            CHECK (field.keyPressed (juce::KeyPress (juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0)) && byKey == items);
+
+            // choosing it: formula and knob in one undo step, the sound of the engine gets the same number, the host its parameter
+            const auto patch = sqn::serializePatch (session.document());
+            const int params = proc.getParameters().size();
+            field.buildMenu (at440);
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            ed.refreshNow();
+            CHECK (field.getText() == "sin(tau * ph) * k1 + -0.5 + sin(tau * ph) ^ 2");
+            CHECK (session.document().knobs[0].value == 440.0f && session.document().knobs[0].def == 440.0f);
+            CHECK (session.document().knobs[0].min == 0.0f && session.document().knobs[0].max == 512.0f || session.document().knobs[0].max == 1000.0f);
+            CHECK (proc.getParameters().size() == params);
+            CHECK (ed.statusText() == tr (Text::number_done, { { "number", "440.0" }, { "knob", "k1" } }));
+            CHECK (session.undo().ok && sqn::serializePatch (session.document()) == patch);
+            ed.refreshNow();
+            CHECK (field.getText() == text);
+
+            // typed text that is still waiting counts
+            field.setCaretPosition (field.getText().length());
+            field.insertTextAtCaret (" + 0.25");
+            field.onTouched();  // what a key press does
+            CHECK (row->commitPending());
+            field.buildMenu (field.getText().length());
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            ed.refreshNow();
+            CHECK (field.getText().endsWith ("+ k1"));
+            CHECK (session.undo().ok && session.undo().ok && sqn::serializePatch (session.document()) == patch);
+            ed.refreshNow();
+
+            // no free knob, and a formula with an error: the entry says it, the patch stays
+            for (int k = 0; k < sqn::kNumKnobs; ++k)
+                CHECK (proc.execute (sqn::RenameParam { sqn::ParamKind::Knob, k, "n" }).ok);
+            ed.refreshNow();
+            const auto full = sqn::serializePatch (session.document());
+            field.buildMenu (at440);
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            CHECK (ed.statusText() == tr (Text::number_why_no_knob) && sqn::serializePatch (session.document()) == full);
+            CHECK (proc.execute (sqn::SetFormula { session.document().slots[0].id, "sin(0.5" }).ok);
+            ed.refreshNow();
+            field.buildMenu (4);
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            CHECK (ed.statusText() == tr (Text::number_why_formula) && field.getText() == "sin(0.5");
+        }
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+}
+
 void canvasTests()
 {
     SQN_COVERS_END ();
@@ -10289,6 +10392,7 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               appTests();
               panicTests();
               noSoundTests();
+              numberKnobTests();
           } },
         { "gap", [root, shotsTo]
           {

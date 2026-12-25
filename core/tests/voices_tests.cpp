@@ -860,6 +860,24 @@ void testModeSwitch() {
     rig.s.noteOff(60);
     rig.run(300);
     CHECK(rig.s.activeVoices() == 0);
+    // The same key struck again after the switch (two keyboards or two MIDI channels on one note): the key that is let go
+    // releases the voice from before the switch too, also when Mono or Legato then fall back to another held key.
+    for (const VoiceMode mode : {VoiceMode::Mono, VoiceMode::Legato})
+        for (const bool otherKey : {false, true}) {
+            rig.s.setVoiceMode(VoiceMode::Poly);
+            rig.s.noteOn(64, 1.0f);
+            rig.run(100);
+            rig.s.setVoiceMode(mode);
+            if (otherKey) rig.s.noteOn(70, 1.0f);
+            rig.s.noteOn(64, 1.0f);
+            rig.run(100);
+            rig.s.noteOff(64);
+            rig.run(300);
+            CHECK(rig.held() == (otherKey ? 1 : 0));
+            if (otherKey) rig.s.noteOff(70);
+            rig.run(300);
+            CHECK(rig.s.activeVoices() == 0);
+        }
 }
 
 }  // namespace

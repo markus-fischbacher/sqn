@@ -33,7 +33,7 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
 | Lizenz der Preset-Bank | Du | „Quellcode und GitHub“ | entschieden am 24.12.2026: AGPLv3 wie der Code |
-| Beratung Anwalt und Steuerberater (JUCE-Stufe, Haftung, CRA, Arbeitsvertrag, EULA) | Du | Rechts-Review | nicht belegt |
+| Beratung Anwalt und Steuerberater (JUCE-Stufe, Haftung, CRA, EULA) | Du | Rechts-Review | nicht belegt |
 | Name und Marke prüfen (Liste unten) | Du stimmst zu, dann Agent | Rechts-Review 4; „vor M3“ | **nicht geprüft** |
 | Markenrichtlinie im Repository | Agent, Du und Anwalt prüfen | „Quellcode und GitHub“ | Entwurf liegt bei Dir (nicht im Repository); kommt erst nach Prüfung und Namenssuche hinein |
 | `THIRD_PARTY_LICENSES.md` auf das ausgelieferte Produkt bringen, Lizenztexte ins Paket | Agent | Rechts-Review 3 | gebaut: Liste nach JUCE 9.0.7, Lizenztexte im Paket unter `licenses/` |

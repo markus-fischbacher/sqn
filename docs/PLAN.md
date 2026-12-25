@@ -613,7 +613,6 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 - Selbstständige Tätigkeit anmelden und Steuern klären. Dafür gehört ein Steuerberater dazu.
 - Digitale Produkte an Verbraucher unterliegen der Umsatzsteuer des Käuferlandes. Ein Shop, der als Wiederverkäufer auftritt (Merchant of Record) und Steuer, Rechnungen und Widerruf übernimmt, spart viel Arbeit. Empfehlung: einen solchen Anbieter nutzen.
 - Pflicht zum Impressum für die Webseite, Datenschutzerklärung (DSGVO) für Webseite, Shop und Newsletter, EULA und Widerrufsbelehrung für digitale Inhalte.
-- **Arbeitsvertrag:** Prüfen, ob Nebentätigkeiten gemeldet oder genehmigt werden müssen und ob dein Arbeitgeber Rechte an Arbeitsergebnissen hat. Das Plugin entsteht in der Freizeit, aber der Vertrag entscheidet.
 
 **6. Haftung und Produktsicherheit (EU)**
 
@@ -626,7 +625,7 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 - Mac: Vorerst nur ad-hoc signiert, nicht notarisiert (Entscheidung 19.12.2026, siehe „Signierung ohne Notarisierung“). Mit Developer-ID-Zertifikat, Signierung und Notarisierung (Apple Developer Program) erst, wenn Maxx ein Konto kauft.
 - Windows: Laut Microsoft ist Azure Artifact Signing für Organisationen in den USA, Kanada, der EU und Großbritannien verfügbar, für Einzelpersonen derzeit nur in den USA und Kanada. Sonst bleibt ein OV-Zertifikat einer Zertifizierungsstelle (150 bis 300 US-Dollar im Jahr). In beiden Fällen baut sich der SmartScreen-Ruf erst mit der Zeit auf. Neue Versionen können anfangs Warnungen zeigen, die Installationsanleitung erklärt das.
 
-**Fragen für Anwalt und Steuerberater** (einmalig, vor Meilenstein M3): Welche JUCE-Stufe bei deinen Umsatzerwartungen? Rechtsform und Steuern beim Verkauf von Software? Wirkung der Produkthaftungsrichtlinie auf Haftungsklauseln? Betroffenheit durch den Cyber Resilience Act? Arbeitsvertrag und Nebentätigkeit? Prüfung von EULA und Widerrufstexten?
+**Fragen für Anwalt und Steuerberater** (einmalig, vor Meilenstein M3): Welche JUCE-Stufe bei deinen Umsatzerwartungen? Rechtsform und Steuern beim Verkauf von Software? Wirkung der Produkthaftungsrichtlinie auf Haftungsklauseln? Betroffenheit durch den Cyber Resilience Act? Prüfung von EULA und Widerrufstexten?
 
 **Zu entscheiden:** Lizenzweg beim Verkauf (Start unter AGPLv3 ist entschieden. Ein späterer Wechsel zu geschlossenem Code braucht eine JUCE-Lizenz und die Zustimmung aller Beitragenden), Verkauf über einen Merchant of Record (Empfehlung ja) und eine einmalige anwaltliche und steuerliche Beratung vor der Beta (Empfehlung ja).
 

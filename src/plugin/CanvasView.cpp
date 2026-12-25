@@ -311,12 +311,21 @@ juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
     auto twin = [&] (const sqn::GraphEdge& e)
     {
         for (const auto* o : offered)
-            if (o->from == e.from && o->to.kind == e.to.kind && o->to.id == e.to.id && o->kind == e.kind)
+            if (o->from == e.from && o->to.kind == e.to.kind && o->to.id == e.to.id && o->kind == e.kind && (e.kind == sqn::EdgeKind::Derived || o->to.fn == e.to.fn))
                 return true;
         offered.push_back (&e);
         return false;
     };
-    auto cutFrom = [&] (const sqn::GraphEdge& e) { cut (e, tr (Text::canvas_menu_cut_from, { { "name", nodeName (e.from.kind, e.from.id) } })); };
+    auto cutFrom = [&] (const sqn::GraphEdge& e)
+    {
+        // The pitch cable and the inputs of a morph node or the pad are named, so that two cables from one node can be told apart.
+        auto name = nodeName (e.from.kind, e.from.id);
+        if (e.to.fn == sqn::PortFn::MorphA) name += " (A)";
+        if (e.to.fn == sqn::PortFn::MorphB) name += " (B)";
+        if (e.to.fn >= sqn::PortFn::CornerA && e.to.fn <= sqn::PortFn::CornerD)
+            name += juce::String (" (") + juce::String::charToString (static_cast<juce::juce_wchar> ('A' + (static_cast<int> (e.to.fn) - static_cast<int> (sqn::PortFn::CornerA)))) + ")";
+        cut (e, tr (e.to.fn == sqn::PortFn::PitchSource ? Text::canvas_menu_cut_pitch_from : Text::canvas_menu_cut_from, { { "name", name } }));
+    };
 
     if (h.kind == Hit::Port)
     {
@@ -1579,8 +1588,20 @@ void CanvasView::paint (juce::Graphics& g)
         if (hasSplice)  // the cable the dragged node lies on: a broad light under it, amber where dropping would not switch it in
         {
             const auto geom = geomOf (spliceEdge);
-            g.setColour ((splice.command ? col::accent() : col::warn()).withAlpha (0.45f));
-            g.strokePath (geom.path(), juce::PathStrokeType (theme().wireWidth * 4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            const juce::PathStrokeType broad (theme().wireWidth * 4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+            if (splice.command)
+            {
+                g.setColour (col::accent().withAlpha (0.45f));
+                g.strokePath (geom.path(), broad);
+            }
+            else  // not only by colour (some themes warn in their accent): broken up
+            {
+                const float dashes[2] = { 7.0f, 6.0f };
+                juce::Path dashed;
+                juce::PathStrokeType (broad.getStrokeThickness()).createDashedStroke (dashed, geom.path(), dashes, 2);
+                g.setColour (col::error().withAlpha (0.7f));
+                g.fillPath (dashed);
+            }
         }
         for (const auto& v : views)
         {

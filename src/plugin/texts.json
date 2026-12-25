@@ -2514,5 +2514,9 @@
  "canvas.splice_via_x": {
   "de": "{node} nimmt {old} als x. Dafür zeigt der Canvas kein Kabel.",
   "en": "{node} takes {old} as its x. The canvas draws no cable for that."
+ },
+ "canvas.menu_cut_pitch_from": {
+  "de": "Tonhöhen-Kabel von {name} trennen",
+  "en": "Disconnect pitch cable from {name}"
  }
 }

@@ -3522,9 +3522,10 @@ void canvasExtrasTests()
                     {
                         auto texts = menuTexts (cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, s.id)));
                         texts.removeString ("-" + tr (Text::canvas_menu_why_shown));
-                        const int all = texts.size();
-                        texts.removeDuplicates (false);
-                        CHECKM (texts.size() == all, "%s: a menu entry twice: %s", preset.id, texts.joinIntoString ("|").toRawUTF8());
+                        const auto all = texts.joinIntoString ("|");
+                        auto unique = texts;
+                        unique.removeDuplicates (false);
+                        CHECKM (unique.size() == texts.size(), "%s: a menu entry twice: %s", preset.id, all.toRawUTF8());
                     }
                 }
                 load (canvasPatchDef());
@@ -10808,6 +10809,8 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
           } },
     };
 }
+
+
 
 
 

@@ -125,7 +125,9 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     render::Audio audio;
     // The person's volume does not count here: the client hears every patch alike.
     if (!renderNotes(d, compiled, {note}, velocity, hold, settingInfo(Setting::MasterGainDb).def, audio, stop, kSeconds))
-        return toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.");
+        // Stopping: the server only stops with its last instance, so this one is closed.
+        return ctx.cancelled() ? ToolResult::callFailed(CallStatus::UnknownInstance)
+               : toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.");
     const render::Report m = render::measure(audio);
 
     // The instance may have gone while this thread was computing: then there is nothing to say about it.

@@ -162,6 +162,7 @@ ToolResult rollDice(const json::Value& args, ToolContext& ctx) {
     const std::atomic<uint64_t> newest{1};
     request.job = 1;
     const DiceResult thrown = roll(start, request, newest, judge);
+    if (ctx.cancelled()) return ToolResult::callFailed(CallStatus::UnknownInstance);  // the last instance is closing
     if (thrown.cancelled || stop()) return toolError(ErrorId::McpNotNow, "The throw took too long or was stopped. Try again.");
     if (!thrown.ok) return diagnosticError(thrown.error, "Nothing was changed.");
 

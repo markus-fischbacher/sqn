@@ -576,3 +576,28 @@ Aus der Prüfung geändert:
 - **„Klang behalten“:** Der Knopf (Statuszeile und Panel) gehört zu genau der Messung, deren Zahl auf ihm steht. Hat sich seither der Klang, der Master-Pegel (in ganzen dB) oder die Samplerate geändert, gibt ein Klick nichts frei; es wird neu gemessen und der Knopf zeigt das an. **Warum:** Die Anzeige läuft etwas hinterher, und ohne Bestätigung ändert die KI den Klang direkt. Wortlaut und Aussehen bleiben. *Bitte prüfen.*
 - **Instanz schließen während eines Speicherns:** Wird eine Instanz entfernt, während ihr angenommenes Speichern noch schreibt, wartet der Message-Thread nicht mehr darauf (bisher bis zum Zeitlimit von 2 s, wenn gleichzeitig ein zweites `save_preset` lief). Die Datei wird trotzdem fertig geschrieben.
 - **Beschreibung im Speichern-Vorschlag:** Auch jede umgebrochene Fortsetzungszeile im Kasten beginnt mit „|“, ebenso die eines langen Namens oder langer Tags. **Warum:** Text der KI kann so nie wie ein Satz von SQN aussehen.
+
+### 13.8 Prüfung des Test-Gates (26.12.2026, Zweig `mcp/protocol-tests`)
+
+Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm. **Ein Test mit einem echten KI-Client ist nicht gemacht.**
+
+**Inspector 2.20.0** (Kommandozeile, Node 26.14.0, Ära `modern`) gegen einen lokal gestarteten Server (`sqn_mcp_tests <Ordner> --serve <Sekunden>`, zwei Instanzen):
+
+- `tools/list`: 24 Werkzeuge, 10 davon mit `readOnlyHint`. Alle 24 sind mindestens einmal mit gültiger Eingabe erfolgreich aufgerufen.
+- `resources/list`, `resources/templates/list` und `resources/read` passen zu Abschnitt 6. Unbekannte URIs: `-32602`.
+- `server/discover` kann man in der Kommandozeile nicht einzeln aufrufen; in den Ären `modern` und `auto` verbindet er sich trotzdem, `legacy` bekommt `-32022`.
+- Typische Fehler (unbekannte Instanz M005, alte Revision M006, Formel mit Fehler, Limiter und Master M011, Preset M010, Name vergeben R004, Name mit Pfad R003, Baustein M016, Referenz M013, Render-Grenze M012, `undo` ohne KI-Schritt M015, fehlendes oder falsches Argument, unbekanntes Werkzeug) kommen wie beschrieben an.
+- Probe mit Ton: WAV, 4 s, mono, Antwort rund 0,5 MiB. Bei ausgeschaltetem Schalter nur Messwerte und M018.
+- Ohne oder mit falschem Token beginnt der Inspector eine OAuth-Anmeldung (wie in 13.2), mit `Origin`-Kopf meldet er 403.
+- Mit `--strict` zwei **Hinweise** zur Übertragbarkeit: `load_patch.patch` und `set_setting.value` nennen im Schema keinen Typ. Gültig nach JSON Schema 2020-12; ob ein Ziel-Client sich daran stört, ist offen.
+
+**Automatische Tests** (laufen in `ctest`, ohne Netz außer `127.0.0.1`): neu sind zwei Instanzen in einem Prozess und zwei Prozesse mit gleichzeitigen Clients (Änderungen, Rückgängig, Vorschläge, Speichern unter demselben Namen), Schließen während Anfragen, Vorschau, Wurf und Messung, Last mit kaputten und langsamen Verbindungen, An/Aus und Instanzen, die kommen und gehen, sowie die bisher fehlenden Punkte aus Abschnitt 9.
+
+**Gefunden und behoben:**
+
+- Schloss die letzte Instanz, während eine Anfrage wartete oder rechnete, bekam der Client gar keine Antwort. Jetzt kommt M005 (oder das fertige Ergebnis). Vorschau und Würfel meldeten dabei außerdem „dauert zu lange“ statt M005.
+- Den Stillstand beim Schließen während eines Speicherns (13.7) hat diese Prüfung unabhängig auch gefunden; die Korrektur aus 13.7 gilt.
+
+**Last und Speicher:** 90 s mit 8 Client-Threads (1230 Runden, 410 Mal aus und wieder an, gut 210 000 beantwortete Anfragen, keine falsche Antwort): Speicher bleibt bei rund 7 MB stehen, offene Dateien und Threads sind danach wie vorher. Die Server-Tests liefen mit ThreadSanitizer und mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund. Apples AddressSanitizer findet keine Speicherlecks.
+
+**Nicht geprüft:** ein echter KI-Client, die Web-Oberfläche des Inspectors, RealtimeSanitizer (fehlt im Apple-Compiler, läuft in CI), Windows, Live und Logic.

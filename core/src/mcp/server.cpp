@@ -291,14 +291,15 @@ private:
         }
     }
 
+    // Sends first and waits only when the socket is full: an answer still goes out while the server stops (the last
+    // instance closes and its waiting request says so), and stopping never waits for a client.
     bool sendAll(Socket s, std::string_view bytes) const {
         const auto deadline = Clock::now() + options_.readTimeout;
         while (!bytes.empty()) {
-            if (!wait(s, POLLOUT, deadline)) return false;
             const auto n = ::send(s, bytes.data(), static_cast<Length>(bytes.size()), kSendFlags);
             if (n > 0)
                 bytes.remove_prefix(static_cast<size_t>(n));
-            else if (!wouldBlock())
+            else if (!wouldBlock() || !wait(s, POLLOUT, deadline))
                 return false;
         }
         return true;

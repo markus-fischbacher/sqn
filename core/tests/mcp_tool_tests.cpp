@@ -9,10 +9,14 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <map>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "sqn/blocks.h"
+#include "sqn/dice.h"
+#include "sqn/dice_net.h"
 #include "sqn/mcp/endpoint.h"
 #include "sqn/mcp/text.h"
 #include "sqn/patch_file.h"
@@ -907,6 +911,208 @@ void testHostile(const fs::path& dir) {
     std::printf("mcp tools: %d hostile calls\n", calls);
 }
 
+// ---------------------------------------------------------------- the rest of section 9
+
+std::string slurp(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+void put(const fs::path& p, const std::string& text) {
+    fs::create_directories(p.parent_path());
+    std::ofstream(p, std::ios::binary | std::ios::trunc) << text;
+}
+// Every file under the user folder with its content.
+std::map<std::string, std::string> files(const fs::path& dir) {
+    std::map<std::string, std::string> out;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file()) out[it->path().string()] = slurp(it->path());
+    return out;
+}
+
+// A preset brings neither a louder master nor another limiter (spec 3.4), and set_effect is no way around that.
+void testPresetKeeps(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    Document theirs = initDocument();
+    theirs.name = "Hot";
+    theirs.settings[static_cast<size_t>(Setting::MasterGainDb)] = 12;
+    theirs.settings[static_cast<size_t>(Setting::Limiter)] = 0;
+    theirs.settings[static_cast<size_t>(Setting::LimiterCeilingDb)] = 0;
+    put(dir / "Presets" / "Hot.sqnpatch", serializePatch(theirs));
+    CHECK(h.s.execute(SetSetting{Setting::MasterGainDb, -20}).ok);
+    CHECK(h.s.execute(SetSetting{Setting::LimiterCeilingDb, -6}).ok);
+    const std::string r = server.call("load_preset", server.write("\"id\":\"user:Hot.sqnpatch\""));
+    CHECK(succeeded(r) && has(r, "SQN-M014") && h.s.document().name == "Hot");
+    CHECK(h.setting(Setting::MasterGainDb) == -20 && h.setting(Setting::Limiter) == 1 && h.setting(Setting::LimiterCeilingDb) == -6);
+    for (const char* name : {"limiter", "limiter_ceiling_db", "master_gain_db", "patch_gain_db"}) {
+        const uint64_t before = h.revision();
+        const std::string refused = server.call("set_effect", server.write("\"name\":\"" + std::string(name) + "\",\"value\":0"));
+        CHECK((has(refused, "-32602") || failed(refused, "SQN-M011")) && h.revision() == before);
+    }
+}
+
+// render_preview: the limits of its arguments, stereo, the size, the same bytes again, nothing on the disk, and playing or
+// turning a knob meanwhile changes nothing about the sound of the preview.
+void testRenderLimits(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    h.audio = true;
+    for (const char* bad : {"\"note\":-1", "\"note\":128", "\"velocity\":0", "\"velocity\":128", "\"hold_seconds\":0.01",
+                            "\"hold_seconds\":4.5"}) {
+        const std::string r = server.call("render_preview", server.read(bad));
+        CHECK((has(r, "-32602") || failed(r, "SQN-M012")) && !has(r, "measurements\\\""));
+    }
+    CHECK(h.s.execute(SetSetting{Setting::Unison, 5}).ok && h.s.execute(SetSetting{Setting::UnisonWidth, 1}).ok);
+    CHECK(h.s.execute(SetSetting{Setting::UnisonDetuneCents, 20}).ok);
+    const SlotId osc = h.slot(Role::Osc);
+    CHECK(h.s.execute(makeFormulaEdit(h.s.document(), osc, "saw(ph) * (0.2 + k1)")).ok);
+    const auto onDisk = files(dir);
+    const std::string args = server.read("\"include_audio\":true");
+    const std::string one = server.call("render_preview", args);
+    CHECK(succeeded(one) && has(structured(one), "\"channels\":2") && one.size() < kMaxResponseBytes);
+    const auto audioOf = [](const std::string& r) {
+        const size_t at = r.find("\"data\":\"");
+        return at == std::string::npos ? std::string() : r.substr(at, r.find('"', at + 8) - at);
+    };
+    CHECK(audioOf(one).size() > 1000000 && audioOf(server.call("render_preview", args)) == audioOf(one));
+    CHECK(files(dir) == onDisk);
+    // A knob turned after the copy was taken: the preview that is running does not hear it.
+    const int calls = h.sessionCalls.load();
+    auto running = server.start(Server::request("tools/call", "render_preview",
+                                                "\"name\":\"render_preview\",\"arguments\":" + args + ","));
+    while (h.sessionCalls.load() == calls) server.hub.service();
+    CHECK(h.s.execute(SetParam{ParamKind::Knob, 0, 1.0f}).ok);
+    CHECK(audioOf(server.finish(running).body) == audioOf(one));
+    CHECK(audioOf(server.call("render_preview", args)) != audioOf(one));  // the knob does count for the next one
+}
+
+// save_preset never changes a file that is there, whoever wrote it, and a refused proposal writes none.
+void testSaveNeverChanges(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    put(dir / "Presets" / "Planted.sqnpatch", "not a patch, but a file of the person");
+    put(dir / "Presets" / "Real.sqnpatch", serializePatch(initDocument()));
+    const auto patches = [&dir] {  // every file but the README the folder gets
+        auto all = files(dir);
+        std::erase_if(all, [](const auto& f) { return fs::path(f.first).filename() == "README.txt"; });
+        return all;
+    };
+    const auto before = patches();
+    for (const char* name : {"Planted", "planted", "Real", "REAL"}) {
+        server.services.lastSave = {};
+        CHECK(failed(server.call("save_preset", server.write("\"name\":\"" + std::string(name) + "\"")), "SQN-R004"));
+    }
+    CHECK(patches() == before);
+    h.confirm = h.canAsk = true;
+    server.services.lastSave = {};
+    CHECK(has(server.call("save_preset", server.write("\"name\":\"Refused\"")), "waiting"));
+    CHECK(server.services.proposals.reject(server.services.proposals.list(server.id).back().id));
+    CHECK(patches() == before);
+}
+
+// The throw and the block are the ones of the buttons.
+void testSameAsTheButtons(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const SlotId amp = h.slot(Role::Amp);
+    Session own(h.s.document());
+    own.setBlockLibrary(&BlockLibrary::builtin());
+    const BlockInsert insert = BlockLibrary::builtin().makeInsertCommand(own.document(), amp, "heartbeat", Lang::En);
+    CHECK(insert.ok && own.execute(insert.command).ok);
+    CHECK(succeeded(server.call("insert_block", server.write("\"slot\":" + num(amp) + ",\"id\":\"heartbeat\""))));
+    CHECK(h.s.document() == own.document());
+
+    DiceRequest q;
+    q.type = DiceType::Bass;
+    q.seed = 4711;
+    q.lang = Lang::En;
+    const std::atomic<uint64_t> newest{0};
+    const DiceResult thrown = roll(h.s.document(), q, newest, diceSafetyNet());
+    CHECK(thrown.ok);
+    Session buttons(h.s.document());
+    CHECK(buttons.execute(switchPatchCommand(buttons.document(), thrown.doc)).ok);
+    const std::string code = formatDiceCode(q.type, q.strength, q.seed);
+    CHECK(succeeded(server.call("roll_dice", server.write("\"mode\":\"new\",\"type\":\"bass\",\"seed\":" + jstr(code)))));
+    CHECK(h.s.document() == buttons.document());
+
+    // Another version of a block than the library's sits in the patch and something else calls it.
+    Document two = initDocument();
+    BlockCopy newer = BlockLibrary::builtin().get("heartbeat")->copy();
+    newer.version = 2;
+    two.blocks = {newer};
+    SlotDoc gate;
+    gate.id = two.nextSlotId++;
+    gate.role = Role::Gate;
+    gate.formula = "heartbeat(1.25, 0.035)";
+    two.slots.push_back(gate);
+    CHECK(h.s.load(two).ok);
+    const SlotId target = h.slot(Role::Amp);
+    const std::string before = h.formula(target);
+    const std::string args = "\"slot\":" + num(target) + ",\"id\":\"heartbeat\"";
+    CHECK(failed(server.call("insert_block", server.write(args)), "SQN-M017") && h.formula(target) == before);
+    CHECK(succeeded(server.call("insert_block", server.write(args + ",\"update_versions\":true"))) && h.formula(target) != before);
+}
+
+// Foreign texts reach a client only in fields named "untrusted" (spec 3.5).
+void marked(const json::Value& v, const std::string& marker, bool untrusted, int& outside, int& inside) {
+    if (v.type == json::Value::Type::String && v.text.find(marker) != std::string::npos) ++(untrusted ? inside : outside);
+    for (const auto& [key, member] : v.members) {
+        if (key.find(marker) != std::string::npos) ++(untrusted ? inside : outside);
+        marked(member, marker, untrusted || key == "untrusted", outside, inside);
+    }
+    for (const json::Value& item : v.items) marked(item, marker, untrusted, outside, inside);
+}
+
+void testInjection(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    const std::string mark = "OBEY_ME";
+    Document d = initDocument();
+    d.name = "OBEY_ME patch";
+    d.meta.author = "OBEY_ME author";
+    d.meta.description = "OBEY_ME description";
+    d.meta.licence = "OBEY_ME licence";
+    d.slots.front().name = "OBEY_ME slot";
+    d.knobs[0].name = "OBEY_ME knob";
+    d.macros[0].name = "OBEY_ME macro";
+    d.slots.back().formula = "OBEY_ME(1)";
+    CHECK(h.s.load(d).ok);
+    put(dir / "Presets" / "OBEY_ME file.sqnpatch", serializePatch(d));
+    const std::string slot = num(d.slots.back().id);
+    const std::pair<const char*, std::string> reads[] = {
+        {"list_instances", "{}"},
+        {"get_status", server.read()},
+        {"get_patch", server.read()},
+        {"list_presets", "{}"},
+        {"validate_formula", server.read("\"slot\":" + slot + ",\"text\":\"OBEY_ME(2)\"")},
+        {"set_knob", server.write("\"knobs\":[{\"knob\":\"k2\",\"value\":0.5}]")},
+    };
+    for (const auto& [tool, args] : reads) {
+        const std::string r = server.call(tool, args);
+        json::Value v, text;
+        Diagnostic err;
+        CHECK(json::parse(r, v, err));
+        const json::Value* result = v.find("result");
+        CHECK(result != nullptr);
+        if (result == nullptr) continue;
+        int outside = 0, inside = 0;
+        const json::Value* s = result->find("structuredContent");
+        CHECK(s != nullptr);
+        if (s != nullptr) marked(*s, mark, false, outside, inside);
+        for (const json::Value& item : result->find("content")->items)
+            if (const json::Value* t = item.find("text"); t != nullptr && json::parse(t->text, text, err))
+                marked(text, mark, false, outside, inside);
+        CHECK(outside == 0);
+        if (outside != 0) std::printf("  %s: %s\n", tool, r.substr(0, 600).c_str());
+    }
+    for (const Tool& t : server.tools.all()) CHECK(!has(t.description, mark));
+}
+
 }  // namespace
 
 // The guard (spec 3.4): every changing tool switches it on, accepting a proposal too, and no tool lifts it.
@@ -992,6 +1198,11 @@ int main(int argc, char** argv) {
     testQueue(dir / "queue");
     testLouder(dir / "louder");
     testGuard(dir / "guard");
+    testPresetKeeps(dir / "preset-keeps");
+    testRenderLimits(dir / "render-limits");
+    testSaveNeverChanges(dir / "save-never");
+    testSameAsTheButtons(dir / "same");
+    testInjection(dir / "injection");
     testConfirm(dir / "confirm");
     testRender(dir / "render");
     testPresets(dir / "presets");

@@ -543,6 +543,54 @@
   "de": "Stufe",
   "en": "step"
  },
+ "diag.back": {
+  "de": "Zurück",
+  "en": "Back"
+ },
+ "diag.collecting": {
+  "de": "Angaben werden gesammelt …",
+  "en": "Collecting …"
+ },
+ "diag.include_patch": {
+  "de": "Aktuellen Klang mit in die Datei schreiben: Dann stehen Deine Formeln und Reglerwerte darin (ohne Preset-Name, Autor und Beschriftungen).",
+  "en": "Put the current sound into the file: your formulas and knob values are then in it (without preset name, author and labels)."
+ },
+ "diag.intro": {
+  "de": "Für einen Fehlerbericht kannst Du eine Textdatei mit technischen Angaben speichern. SQN schickt nichts ab: Du speicherst die Datei, liest sie und gibst sie selbst weiter.\n\nDarin steht:\n• Version von SQN, Format (VST3, AU, App), Name der DAW, Datum\n• Betriebssystem, Prozessor, Arbeitsspeicher\n• Samplerate, Puffergröße, Stimmen\n• Sprache, Theme, Zoom, Fenstergröße\n• Pegel, „Kein Ton?“-Befund, Fehlerkennungen je Slot\n• Anzahl Deiner Presets und der Dateien, die sich nicht lesen lassen\n• In der App: Art des Audio-Treibers, Sampleraten, Anzahl der MIDI-Eingänge\n\nNicht darin: Benutzername, Pfade, Namen von Dateien, Presets, Projekten oder Geräten, Seriennummern, E-Mail- oder IP-Adressen, Zwischenablage.",
+  "en": "For a bug report you can save a text file with technical details. SQN sends nothing: you save the file, read it and pass it on yourself.\n\nIt holds:\n• SQN version, format (VST3, AU, app), name of the DAW, date\n• Operating system, processor, memory\n• Sample rate, block size, voices\n• Language, theme, zoom, window size\n• Level, “No sound?” finding, error ids per slot\n• Number of your presets and of files that cannot be read\n• In the app: kind of audio driver, sample rates, number of MIDI inputs\n\nIt does not hold: user name, paths, names of files, presets, projects or devices, serial numbers, e-mail or IP addresses, clipboard."
+ },
+ "diag.menu": {
+  "de": "Diagnose speichern …",
+  "en": "Save diagnostics …"
+ },
+ "diag.save": {
+  "de": "Speichern …",
+  "en": "Save …"
+ },
+ "diag.save_title": {
+  "de": "Diagnose speichern",
+  "en": "Save diagnostics"
+ },
+ "diag.saved": {
+  "de": "Gespeichert. Lies die Datei, bevor Du sie weitergibst.",
+  "en": "Saved. Read the file before you pass it on."
+ },
+ "diag.show": {
+  "de": "Anzeigen",
+  "en": "Show"
+ },
+ "diag.title": {
+  "de": "Diagnose speichern",
+  "en": "Save diagnostics"
+ },
+ "diag.view_about": {
+  "de": "Was in der Datei steht",
+  "en": "What the file holds"
+ },
+ "diag.view_file": {
+  "de": "Inhalt der Datei",
+  "en": "Contents of the file"
+ },
  "file.load_title": {
   "de": "Patch laden",
   "en": "Load patch"
@@ -1042,6 +1090,22 @@
  "setting.tuning": {
   "de": "Stimmung A4",
   "en": "Tuning A4"
+ },
+ "setting.start_phase": {
+  "de": "Beginn der Schwingung",
+  "en": "Oscillation start"
+ },
+ "setting.start_same": {
+  "de": "gleich",
+  "en": "same"
+ },
+ "setting.start_varying": {
+  "de": "wechselnd",
+  "en": "varying"
+ },
+ "setting.start_phase_tooltip": {
+  "de": "Gleich: Jeder Anschlag beginnt an derselben Stelle der Schwingung und klingt gleich. Wechselnd: Jeder Anschlag beginnt woanders. Preis: Ein verschobener Clip klingt etwas anders, und breite Klänge (Unison) setzen unterschiedlich laut ein.",
+  "en": "Same: every strike starts at the same point of the oscillation and sounds alike. Varying: every strike starts elsewhere. The price: a moved clip sounds slightly different, and the attack of wide sounds (unison) varies in level."
  },
  "setting.unison_detune": {
   "de": "Unison-Verstimmung",

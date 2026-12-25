@@ -300,16 +300,16 @@ void programTests (const juce::String& root)
     for (int i = lines.size(); --i >= 0;)
         if (lines[i].startsWithChar ('#'))
             lines.remove (i);
-    CHECK (lines.size() == 4);
+    CHECK (lines.size() == 34);  // the frozen list holds ids; a factory preset is named like its id
     for (int i = 0; i < lines.size(); ++i)
-        CHECK (p.getProgramName (i + 1).equalsIgnoreCase (lines[i]));
-    CHECK (p.getProgramName (5) == "-" && p.getProgramName (127) == "-");
+        CHECK (p.getProgramName (i + 1).equalsIgnoreCase (lines[i].replaceCharacter ('-', ' ')));
+    CHECK (p.getProgramName (35) == "-" && p.getProgramName (127) == "-");
 
     // Program 0, a free place and nonsense do nothing.
     setMaster (p, -20.0);
     const auto before = stateOf (p);
     const auto depth = p.session().undoDepth();
-    for (int i : { 0, 5, 127, 128, -1 })
+    for (int i : { 0, 35, 127, 128, -1 })
         p.setCurrentProgram (i);
     CHECK (stateOf (p) == before && p.session().undoDepth() == depth && counter.changes == 0);
 
@@ -646,11 +646,11 @@ void browserTests()
     press (b->categoryButton (0));
     ed.closePresets();
     ed.stepPreset (1);  // "Deep" is not among the factory presets: the first one
-    CHECK (nameOf (p) == "Kick");
+    CHECK (nameOf (p) == "Fold Kick");
     ed.presetArrow (-1).onClick();  // around the start to the last
-    CHECK (nameOf (p) == "Pad");
+    CHECK (nameOf (p) == "Wrist Wax");
     ed.presetArrow (1).onClick();
-    CHECK (nameOf (p) == "Kick" && juce::exactlyEqual (master (p), -18.5));
+    CHECK (nameOf (p) == "Fold Kick" && juce::exactlyEqual (master (p), -18.5));
 
     // Search in both languages; umlaut dots and case do not count. The filters are still there after reopening.
     b = &rig.open();
@@ -1075,7 +1075,7 @@ void serviceTests()
         SqnProcessor p;
         auto& service = p.presetService();
         service.setTrash (trash);
-        CHECK (! service.scanned() && service.list()->entries.size() == 4);  // the factory presets at once
+        CHECK (! service.scanned() && service.list()->entries.size() == 34);  // the factory presets at once
         CHECK (! user.getChildFile ("Presets").exists());
 
         auto d = sqn::initDocument();

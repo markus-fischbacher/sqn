@@ -4,6 +4,10 @@
 
 **Version:** 1.1.1 (20.12.2026, freigegeben von Maxx am 20.12.2026). Die Sprachversion im Patch bleibt 1.
 
+### Beginn der Schwingung (24.12.2026)
+
+Entschieden von Maxx am 24.12.2026, nach dem Hören: eine Einstellung je Patch, „Beginn der Schwingung: gleich / wechselnd“, Standard „gleich“. Die Grammatik, alle Eingänge und alle Hashes bleiben: **kein bestehender Patch ändert sich**. Regeln im Abschnitt „Filter, Unison und Ausgangsstufe“, unter der Tabelle; Dateiformat 5 (SPEC-patchformat).
+
 ### Änderungen in 1.1.2 (21.12.2026)
 
 Slot aus (Bypass), Wunsch von Maxx am 21.12.2026. Die Grammatik, alle Eingänge und alle Hashes bleiben: **kein bestehender Patch ändert sich**, weil ein Slot ohne das Feld `bypass` an ist. Neuer Abschnitt „Slot aus (Bypass)“ unten, neues optionales Slot-Feld `bypass` (SPEC-patchformat, ohne Versionssprung) und 8 neue Host-Parameter „Slot 1 On“ bis „Slot 8 On“ (hinten angehängt).
@@ -403,6 +407,18 @@ Das sind Einstellungen von Patch und Plugin, keine Formeln. Die Rolle Filter lie
 | Master | In dB, −90 oder weniger = Stille, höchstens +12, Standard −6,02 dB (Faktor 0,5, Spielraum für die Stimmensumme). Weich über etwa 10 ms, sodass es nicht knackt | Die Oberfläche braucht einen Master-Regler, und ein Sprung im Pegel würde knacken |
 | Limiter | Weicher Knick ohne Vorausschau (keine Latenz): unter der halben Ceiling passiert nichts, darüber biegt `tanh` weich zur Ceiling, die nie überschritten wird. Ceiling einstellbar von −24 bis 0 dBFS, **vorläufiger Standard 0,891 = −1 dBFS** (Wert aus dem Plan). **Schaltbar (1.0.8):** Patch-Einstellung `limiter`, Standard an. Aus = die Stufe wird übergangen, der Ausgang kann über 0 dBFS gehen. Beim Umschalten wechselt ein Anteil (0 bis 1) linear in etwa 10 ms, je Sample weitergerechnet (unabhängig von der Blockgröße); der Ausgang ist dazwischen die Mischung aus unbegrenztem und begrenztem Signal. Der Wechsel greift am Anfang des nächsten `process()`-Aufrufs | Er fängt Unfälle ab und macht nichts lauter. **Die endgültigen Pegelziele legt Maxx nach dem Hörtest fest** (Paket 9) |
 | Schutz | Die Summe wird je Sample auf ±1e30 begrenzt, NaN wird 0. Danach Master, DC-Filter, Limiter (wenn an), und ein Endcheck lässt nur endliche Werte durch, auch bei ausgeschaltetem Limiter | Viele riesige Stimmen können Float zu Unendlich überlaufen lassen; die Grenze hält den Filterzustand endlich und das Ergebnis unabhängig von der Blockgröße |
+
+**Beginn der Schwingung: gleich / wechselnd** (Einstellung `start_phase` des Patches, Standard 0 = gleich; Entschieden von Maxx am 24.12.2026). *Gleich* ist das Verhalten der Tabelle oben. *Wechselnd* addiert bei jedem neuen Anschlag je Stimme eine Verschiebung (0 bis kurz unter 1 Umdrehung) auf die Startphase, **dieselbe für alle Osc-Slots dieser Stimme** (ihr Verhältnis zueinander bleibt) und eine eigene je Unison-Stimme (zusätzlich zur Tabelle).
+
+| Frage | Regel | Warum |
+|---|---|---|
+| Woraus entsteht die Verschiebung? | Aus dem eigenen Zufallsgenerator (SPEC v2 2.2) mit **gespielter Taste, Unison-Stimme und Position des Anschlags im Song** (auf 1/960 Beat gerundet). Keine Uhrzeit, kein globaler Zustand | Abspielen und Offline-Bounce an derselben Stelle klingen gleich, bei jeder Blockgröße |
+| Clip im Song verschoben | Er klingt etwas anders, an der neuen Stelle wieder jedes Mal gleich | Die Position geht ein. Eine wiederholte Schleife klingt in jedem Durchlauf gleich |
+| DAW gestoppt | Der interne Beat-Zähler läuft weiter: Jeder Anschlag ist anders, aber nicht gezielt wiederholbar | Regel „bei gestopptem Transport zählt der interne Zähler“ |
+| Standalone-App mit gestopptem Transport | Der Zähler steht; zusätzlich geht die Zahl der Anschläge seit dem Start der Audio-Ausgabe ein | Sonst begänne dieselbe Taste jedes Mal gleich |
+| Was ändert sich nicht? | `t`, `phasor()`, `noise()`, `randstep()` und die anderen Zufallsfunktionen (sie hängen weiter nur an Slot, Aufruf, Taste und Unison-Stimme). Legato und Glide: kein Sprung, die Stimme läuft weiter | Nur `ph` ist „die Schwingung“ des Oszillators |
+| Anschlag ohne Knacken | Bei *wechselnd* steigt die Lautstärke nie schneller als in einer Regelperiode (etwa 0,7 ms) von 0 auf 1. Eine Amp-Formel, die dort ohnehin ansteigt, bleibt unverändert | Eine Welle, die mitten in der Schwingung beginnt, träfe bei `gate` als Amp mit einem Sprung ein |
+| Preis | Breite Klänge (Unison) setzen unterschiedlich laut ein (bei 7 Stimmen Sägezahn mehrere dB von Anschlag zu Anschlag) | Die feste Tabelle war gerade so gewählt, dass nichts schwankt |
 
 ### Note-Index und Skalen (1.0.7)
 

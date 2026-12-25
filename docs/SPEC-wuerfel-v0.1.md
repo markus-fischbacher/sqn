@@ -264,6 +264,7 @@ Zahlen, die ohne Regler in einer Formel stehen, bleiben **(entschieden W8)**. Re
 - **Neu würfeln mit Sperren:** Ein gesperrter Slot ersetzt den Rezept-Slot derselben Rolle. Gesperrte Slots anderer Rollen (oder ein zweiter Osc) kommen in ihrer alten Reihenfolge ans Ende ihrer Rollengruppe. Verschieben sich Positionen, werden die `sN`-Verweise mit `remapSlotReads` mitgezogen.
 - **Rezept braucht einen gesperrten Regler:** Es nimmt den nächsten freien ab k18.
 - Gesperrter Filter-Slot hält auch Filtertyp und Resonanz, gesperrter Osc-Slot auch Unison, Verstimmung und Breite **(entschieden W9)**.
+- Beginn der Schwingung (Maxx, 24.12.2026): „Neu würfeln“ liefert immer „gleich“ (ein gesperrter Osc-Slot behält die Einstellung wie Unison), „Mutieren“ lässt sie, wie sie ist.
 - Steuert ein Macro die Resonanz (Maxx, 24.12.2026): Ohne gesperrten Filter-Slot löst „Neu würfeln“ die Bindung, sonst wäre die gewürfelte Resonanz wirkungslos. Mit gesperrtem Filter-Slot bleiben Bindung, Name und Wert des Macros.
 - Passt nicht alles (mehr als 8 Slots, kein freier Regler): `SQN-D002`, nichts ändert sich.
 - Sperren ändern den Klang nicht. Setzen und Lösen ist ein Befehl und damit rückgängig machbar.

@@ -72,6 +72,9 @@ int main() {
     PatchDef squeal = padPatch();  // macro m2 (moved below) drives the filter resonance: smoothed on the audio thread
     squeal.resonanceMacro = {1, 0.1f, 0.95f};
     all.push_back(squeal);
+    PatchDef anywhere = padPatch();  // every strike starts elsewhere
+    anywhere.varyingStartPhase = true;
+    all.push_back(anywhere);
     int blocks = 0;
     for (int round = 0; round < static_cast<int>(all.size()); ++round) {
         exchange.publish(compilePatch(all[static_cast<size_t>(round)]).patch);  // UI thread work: outside the scope

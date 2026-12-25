@@ -77,6 +77,7 @@ Regeln:
 | `factory/pad` | `pad` | Kategorie Fläche |
 | `factory/arp` | `arp`, `sequence` | Kategorie Arpeggio, Tag Sequenz |
 | `factory/init` | `init` | keine Kategorie, kein Listeneintrag: erreichbar über „Initialisieren“ **(entschieden V5)** |
+| die 30 Presets der Bank (`factory/bank.json`, seit 25.12.2026) | genau eine Kategorie, dazu Genre, Stimmung, Art | Kategorie und Tags aus der Liste oben |
 | `templates/*` | `template` | keine Presets (Abschnitt 2), `template` bleibt nur Kennzeichen |
 
 ## 4. Benutzerordner
@@ -243,6 +244,7 @@ Diese Regel steht nur hier. Die Würfel-Spec verweist darauf.
 - **In der DAW stehen nur Werks-Presets.** Eigene Presets ändern die Liste zur Laufzeit, und das kommt nirgends verlässlich an. Sie sind im SQN-Browser **(entschieden V17)**.
 - Die Liste ist für die ganze Lebenszeit einer Instanz unveränderlich. Damit darf `getProgramName` von jedem Thread kommen.
 - **Nummern sind für immer:** neue Presets nur hinten, nichts umsortieren oder löschen. Ein zurückgezogenes Preset behält seinen Platz. Ein Test vergleicht die Liste mit einer abgelegten Datei, wie `core/tests/host_param_ids.txt`.
+- **Reihenfolge (25.12.2026):** 1 bis 4 sind Kick, Bass, Arp, Pad. Danach folgen die 30 Presets der Bank, nach Kategorie wie im Browser (Abschnitt 3), in der Kategorie in der Reihenfolge von `presets/factory/bank.json` (Programme 5 bis 34). Ab der ersten Beta ist diese Reihenfolge für Hosts eingefroren. Weitere Presets kommen ans Ende, auch wenn ihre Kategorie weiter vorne steht. Der Browser sortiert unabhängig davon.
 - **Programm 0 heißt „Aktueller Klang“** und tut nichts. Es ist auch der Stand nach neuer Instanz und nach dem Laden eines Projekts. **Warum:** Manche Hosts rufen nach dem Laden noch eine Programmwahl auf (**Annahme**, Test H2), die den gespeicherten Klang sonst überschriebe.
 - **Feste Länge (entschieden V18):** Die Liste hat immer 128 Plätze: Programm 0, danach die Werks-Presets, der Rest ist frei und tut nichts. **Warum:** Wüchse die Liste von 30 auf 100, verschöbe sich bei VST3 die Umrechnung, und eine aufgezeichnete Automation von „Program“ wählte ein anderes Preset. Preis: leere Einträge in der DAW.
 - `setCurrentProgram` und `setStateInformation` können von einem anderen Thread kommen. Geladen wird immer auf dem Message-Thread; der Aufrufer wartet darauf höchstens 2 s und kehrt sonst zurück. Das Laden folgt, sobald der Message-Thread frei ist; bis dahin spielt der alte Klang, und Speichern liefert das zuletzt Geladene. **Warum:** Wartet der Host selbst auf den Aufrufer, hingen sonst beide für immer. Eine Programmwahl ist ein `SetPatch` mit denselben Regeln wie im Browser, ein Rückgängig-Schritt.
@@ -309,7 +311,7 @@ Neuer Bereich `SQN-R`, Zahlen ab 6000 (`SQN-B` belegt 4000, `SQN-D` des Würfels
 4. **Werks-Presets im Systemordner:** `PLAN.md` (Zeile „Installer“) legt sie schreibgeschützt in einen Systemordner. Der Code bettet sie ein. Diese Spec folgt dem Code. In `PLAN.md` mit Datum vermerkt.
 5. **Namen „ohne Sonderzeichen“:** so in `PLAN.md`. Die Vorlage „1/x sine“ enthält `/`. Als ganzer Klang hat sie keinen Namen als Dateiname, Abschnitt 7 gilt nur für Presets. Ob Umlaute Sonderzeichen sind, sagt `PLAN.md` nicht; diese Spec erlaubt sie.
 6. **Preset-Checkliste:** `PLAN.md` will Aftertouch ausprobiert haben. Die Sprache hat keinen Aftertouch-Eingang. **Entschieden (Maxx, 24.12.2026):** Aftertouch als Formel-Eingang kommt nach der Beta.
-7. **Vor der Bank zu klären** (`PLAN-phase3`, Widerspruch 7): „Phase pro Note zurücksetzen“ und die Qualitätsstufen fehlen als Einstellung. Beides ist nicht Teil dieser Spec. **Entschieden (Maxx, 24.12.2026):** eine Qualitätsstufe; Schalter „wechselnd“ je Patch statt „Phase zurücksetzen“, noch nicht gebaut.
+7. **Vor der Bank zu klären** (`PLAN-phase3`, Widerspruch 7): „Phase pro Note zurücksetzen“ und die Qualitätsstufen fehlen als Einstellung. Beides ist nicht Teil dieser Spec. **Entschieden (Maxx, 24.12.2026):** eine Qualitätsstufe; Schalter „Beginn der Schwingung: gleich / wechselnd“ je Patch statt „Phase zurücksetzen“.
 8. **Status der Oberflächen-Spec:** Ihr Kopf sagt „Entwurf“, einzelne Abschnitte sind freigegeben.
 9. **Erledigt (23.12.2026):** `SPEC-formelsprache-v1.0.md` sagt, laufende Stimmen behalten beim Patch-Tausch den alten Stand. Dort steht jetzt ein Hinweis: Ab Phase 3 gilt für den Wechsel ganzer Patches K1.
 10. **Erledigt (Maxx, 23.12.2026):** V16 nannte nur den „Preset-Wechsel“. Der Master bleibt auch bei A/B, „Zurück zum Original“, Initialisieren und im Würfel-Verlauf stehen (Abschnitt 9).

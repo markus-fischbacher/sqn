@@ -41,7 +41,7 @@ Operators with state (`integ`, `delay`, `smooth`, `hold`, at most 16 per slot, e
 ```sh
 build/sqn_render --patch kick --script "0 C2 100 1; 0.5 G2 90 1" --sr 44100 --block 256 --out kick.wav   # report (JSON) on stdout
 build/sqn_render --patch my.sqnpatch --random-blocks 7 --report r.json
-cmake --build build --target approve_renders    # re-approve core/tests/renders/*.json on purpose (reference patches and presets/factory)
+cmake --build build --target approve_renders    # re-approve core/tests/renders/*.json on purpose (reference patches and the first five factory presets; the bank: sqn_bank_tests --approve)
 cmake --build build --target normalize_presets  # measure presets/factory (C3, velocity 100, 2 s) and write patch_gain_db (preset level) to the level targets
 ```
 

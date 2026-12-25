@@ -220,6 +220,7 @@ void buildNew(const Document& start, const DiceRequest& q, const DiceRandom& rng
         set(Setting::Unison, unisonForPolyphony(unison, d.setting(Setting::Polyphony)));
         set(Setting::UnisonDetuneCents, ranged(201, rc.detuneLo, rc.detuneHi));
         set(Setting::UnisonWidth, ranged(202, rc.widthLo, rc.widthHi) / 100.0);
+        set(Setting::StartPhase, 0);  // a new sound starts alike at every strike; only the user switches it
     }
     if (!filterLocked) {  // and a locked Filter its type and resonance
         set(Setting::FilterType, 0);

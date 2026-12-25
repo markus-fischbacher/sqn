@@ -3,6 +3,7 @@
 #pragma once
 #include "AppUi.h"
 #include "CanvasView.h"
+#include "DiagnosticsPanel.h"
 #include "FormulaAssist.h"
 #include "HelpPanel.h"
 #include "LibraryPanel.h"
@@ -17,8 +18,13 @@
 #include "ThemeManager.h"
 #include "Ui.h"
 
+#include <optional>
+
 namespace ui
 {
+// Writes a file completely or not at all (the old one stays). False: not written.
+bool writeWholeFile (const juce::File&, const std::string&);
+
 // Level bar with peak hold. Values in dBFS, -60..0.
 class MeterBar : public juce::Component, public juce::SettableTooltipClient
 {
@@ -234,6 +240,22 @@ public:
     void showAbout();
     static juce::String aboutText();
 
+    // "Save diagnostics" (PluginEditorDiagnostics.cpp): a text file for a bug report, saved by the person. Nothing is sent.
+    static constexpr int kDiagnosticsMenuId = 16;  // in the settings menu
+    void openDiagnostics();
+    void closeDiagnostics();
+    ui::DiagnosticsPanel* diagnosticsPanel() { return diagnostics.get(); }
+    void saveDiagnosticsFile (juce::File);  // what the file dialog does with the chosen place
+    // What the file says about the computer. Tests put invented values here, so that their pictures hold nothing of the real one.
+    struct DiagnosticsSystem
+    {
+        juce::String os, cpu;
+        int physicalCores = 0, logicalCores = 0, memoryMb = 0;
+    };
+    static std::optional<DiagnosticsSystem>& diagnosticsSystemForTest() { static std::optional<DiagnosticsSystem> s; return s; }
+    // The dialog for that place: it gets the suggested file and calls `chosen`. Tests replace it; empty = the system's.
+    std::function<void (const juce::File& suggested, std::function<void (juce::File)> chosen)> pickDiagnosticsFile;
+
 private:
     void documentChanged (const sqn::ChangeInfo&) override { triggerAsyncUpdate(); }
     void changeListenerCallback (juce::ChangeBroadcaster*) override;  // the dice: only their own parts
@@ -282,6 +304,8 @@ private:
     void saveFile();
     juce::String costMessage() const;
     bool audioOutputMissing() const;          // standalone app only
+    juce::String diagnosticsText() const;
+    void chooseDiagnosticsFile();
     sqn::SoundChain soundChain() const;
     juce::String noSoundSentence (const sqn::NoSound&) const;
     juce::String noSoundHint (int& slot) const;  // "" = nothing to say; `slot`: the slot the sentence names, -1 = none
@@ -339,6 +363,7 @@ private:
     std::unique_ptr<ui::AppBar> appBarPtr;
     std::unique_ptr<ui::AppKeyboard> appKeys;
     std::unique_ptr<ui::AudioSettingsPanel> audioPanel;
+    std::unique_ptr<ui::DiagnosticsPanel> diagnostics;
     bool keyboardVisible = true;
     bool wasLearning = false;
     std::string learnTarget;

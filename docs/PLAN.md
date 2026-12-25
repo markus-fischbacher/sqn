@@ -313,7 +313,7 @@ Dieser Abschnitt prüft den Plan aus Sicht eines Produzenten, der damit täglich
 - **Rauschquelle:** `noise()` mit weißem und rosa Rauschen, für Hi-Hats, Snares, Risers und Kick-Klick. Der Startwert pro Stimme ist festgelegt, damit Rauschen reproduzierbar bleibt.
 - **Unison, Verstimmung und Stereobreite:** Mehrere Stimmen pro Note mit Detune und Spread, für Supersaw, Reese-Bass und Pads. Tiefe Anteile bleiben in der Mitte, damit Bass-Presets mono-kompatibel sind.
 - **Mono, Legato und Glide:** 808-Slides und Bass-Linien brauchen einen monophonen Modus mit Portamento.
-- **Phase pro Note:** Ein Kick muss bei jedem Treffer gleich beginnen, sonst schwankt die Wucht. Statt „Phase zurücksetzen“ je Slot gibt es je Patch den Schalter „wechselnd“ für den Beginn der Schwingung, standardmäßig aus *(Maxx, 24.12.2026, nach Gehör: Bei Bass, Fläche und breiten Leads klang „wechselnd“ besser)*. Bestehende Klänge ändern sich nicht. Noch nicht gebaut.
+- **Phase pro Note:** Ein Kick muss bei jedem Treffer gleich beginnen, sonst schwankt die Wucht. Statt „Phase zurücksetzen“ je Slot gibt es je Patch den Schalter „Beginn der Schwingung: gleich / wechselnd“, standardmäßig gleich *(Maxx, 24.12.2026, nach Gehör: Bei Bass, Fläche und breiten Leads klang „wechselnd“ besser)*. Bestehende Klänge ändern sich nicht. Wechselnd kommt aus dem festen Zufallsgenerator und der Position im Song.
 - **Spielhilfen:** `vel`, Modulationsrad und Pitch-Bend (Bereich einstellbar) sind Formel-Eingaben, damit sich der Synth spielen lässt. Aftertouch kommt nach der Beta. Das Sustain-Pedal hält Töne, ist aber kein Formel-Eingang (Maxx, 24.12.2026: für Klänge nicht nötig).
 - **Tempo-Bezug:** `beat` treibt Pump-Effekte (Sidechain-Gefühl) und Gate-Muster. Sie bleiben zum Transport synchron, auch nach Loop-Sprüngen. Live meldet Taktart (3/4, 7/8, 6/8, Wechsel), Tempo-Wechsel, Sprung und Loop zuverlässig (Test 19.12.2026), bei stehendem Transport klingen Noten, und Tempo und Taktart sind vorhanden. Logic meldet die Taktart ebenfalls (Test 19.12.2026).
 - **Gleicher Pegel:** Alle Presets werden auf einen gemeinsamen Pegel normalisiert (−18 LUFS, ein Lautheitsmaß, das dem Ohr folgt; entschieden in Phase 1), sonst ist jedes Preset anders laut. Dazu kommt ein Master-Regler.
@@ -411,7 +411,7 @@ Dieser Abschnitt prüft den Plan aus Sicht der Klangqualität. Bei einem Synth, 
 
 **Stereo und Bass**
 
-- **Unison:** Die Stimmen werden mit konstanter Leistung verteilt (Pan-Gesetz -3 dB). Die Startphase ist pro Stimme zufällig aus dem festen Zufallsgenerator, damit Ergebnisse reproduzierbar bleiben. Wie die Schwingung beginnt, regelt der Schalter „wechselnd“ je Patch (Maxx, 24.12.2026, siehe Phase pro Note).
+- **Unison:** Die Stimmen werden mit konstanter Leistung verteilt (Pan-Gesetz -3 dB). Die Startphase kommt je Stimme aus einer festen Tabelle; mit „Beginn der Schwingung: wechselnd“ (24.12.2026) zusätzlich aus dem festen Zufallsgenerator, damit Ergebnisse reproduzierbar bleiben.
 - **Mono-Bass:** Unterhalb einer Trennfrequenz (Vorschlag: 120 Hz) wird die Stereobreite zur Mitte zusammengezogen. Das gilt für Unison, Chorus und Hall, damit der Bass in der Summe nicht auslöscht.
 - **Kompatibilitätstest:** Beim Mono-Summieren darf der Pegel unter 150 Hz nur wenig sinken (Vorschlag: höchstens 1 dB). Die Korrelation wird gemessen.
 
@@ -663,6 +663,7 @@ Quellen: [JUCE-8-Lizenz im Forum](https://forum.juce.com/t/amendments-to-the-juc
 
 - „Diagnose speichern“ erzeugt eine Datei mit technischen Angaben. Du siehst sie Dir an und schickst sie selbst, zum Beispiel an ein GitHub-Issue; SQN sendet nichts. Kommt **vor der Beta** *(Maxx, 24.12.2026: Ohne sie fehlen bei Fehlerberichten die Angaben; noch nicht gebaut)*. Issue-Vorlagen fragen System, DAW, Version und Schritte ab.
 - Die Diagnose enthält keine Namen, Pfade oder anderen persönlichen Daten. Das prüft ein Test.
+- *(Entschieden Maxx, 24.12.2026, gebaut vor der Beta)*: Zahnrad → „Diagnose speichern …“. Die Person sieht die Textdatei an, speichert sie und gibt sie selbst weiter; SQN sendet nichts und schreibt von allein nichts. Der aktuelle Klang kommt nur mit einem Haken hinein (Standard aus). Eine lokale Logdatei und ein Absturz-Fänger sind **später**, nicht Teil der Beta.
 
 **Repository-Grundausstattung in Phase 0:** Lizenzdatei, Liste der Drittanbieter-Lizenzen, `README`, `CONTRIBUTING`, `SECURITY.md`, Issue-Vorlagen, geschützter Hauptzweig mit Pflicht-Tests, Secret-Scanning, Dependabot und das erste CI-Gerüst für die drei Systeme.
 
@@ -803,7 +804,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 - **Testhardware und -DAWs fehlen:** Nicht jedes System in der Host-Matrix ist vorhanden. Gegenmaßnahme: Matrix in Phase 0 mit der vorhandenen Hardware abgleichen, virtuelle Maschinen für saubere Windows-Installationen, frühe Beta-Tester für Logic und Cubase.
 - **Fehler nur in fremden DAWs sichtbar:** Jeder Host liest die VST3-Schnittstelle etwas anders. Gegenmaßnahme: pluginval in der CI, Pflicht-DAWs je Release, kleine Beta-Gruppe vor der Veröffentlichung.
 - **Klangtests werden zur Last:** Wenn jede Änderung viele Referenzen bricht, schalten Entwickler die Tests ab. Gegenmaßnahme: Toleranzen, ein Befehl zur bewussten Neu-Freigabe, Referenzen pro Baustein statt pro Preset.
-- **Fehlerberichte ohne Netzwerk:** Der Synth sendet nichts, also kommen Absturzberichte nur von Hand. Gegenmaßnahme: lokale Logdatei und ein „Diagnose speichern“-Knopf, den Nutzer an Berichte anhängen können.
+- **Fehlerberichte ohne Netzwerk:** Der Synth sendet nichts, also kommen Absturzberichte nur von Hand. Gegenmaßnahme: ein „Diagnose speichern“-Knopf, den Nutzer an Berichte anhängen können (gebaut); eine lokale Logdatei kommt später.
 - **Mehr Umfang durch Standalone und Effekte:** Gegenmaßnahme: Die App ist ein dünner Aufsatz auf dem Plugin, die Effekte sind auf drei begrenzt und kommen am Ende von Phase 2. Neues kommt nur hinein, wenn dafür etwas wegfällt.
 
 **Offene Punkte**
@@ -812,7 +813,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 - Größe des Parameter-Pools
 - Name und Marke: Sine Qua Non ist gewählt, offen bleiben Markenregister, Domains und Plugin-Datenbanken
 - Preismodell und Vertrieb
-- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3; **Stand 25.12.2026:** Alle 30 sind nach Gehör abgenommen, für die Beta fehlt nichts, der Umzug aus `presets/draft` in die feste Bank steht noch aus)
+- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3; **Stand 25.12.2026:** Alle 30 sind nach Gehör abgenommen, für die Beta fehlt nichts, seit dem 25.12.2026 liegen sie in der festen Bank `presets/factory`)
 
 ## Technisches Review: Entscheidungen
 
@@ -830,7 +831,7 @@ Das Review hat Lücken geschlossen (Formelsprache, Threading, Notenverlauf, Dete
 - **Determinismus:** Exakt reproduzierbar: Zufall, Chaos-Bausteine und die Funktionen der eigenen Mathe-Bibliothek. Der Gesamtklang mit Toleranz (unter -100 dB).
 - **Pflicht-DAWs:** Ableton Live und Logic Pro. Alles andere testen Beta-Tester.
 - **Beta-Gruppe:** Ja, vor dem Release, mit Testern, die weitere DAWs und Systeme abdecken.
-- **Fehlerberichte:** Nur lokal: Logdatei und „Diagnose speichern“, keine automatische Meldung.
+- **Fehlerberichte:** Nur lokal: „Diagnose speichern“ (Logdatei später), keine automatische Meldung.
 - **Zielsysteme:** Aktuelle Betriebssysteme, auf dem Mac nur Apple Silicon. Mindestversionen in Phase 0.
 
 **Ebenfalls entschieden:**
@@ -925,7 +926,7 @@ Sortiert nach Rolle. „Muss“ gehört in Phase 1, „Soll“ in das Science-Pa
 | Pump | gain = 1 − d·e^(−beat\_frac/τ) | Amp | Sidechain-Pumpen im Takt, ohne Sidechain-Eingang | Muss |
 | Euklidischer Rhythmus | hit(i) = floor((i+1)·k/n) − floor(i·k/n), i = Schritt, k Schläge auf n Schritte | Gate | Hi-Hats, Percussion, Polyrhythmen ohne Schleife. Das Muster ist eine Drehung des klassischen Euklid-Rhythmus. | Muss |
 | Wavefolder | y = sin(2π·k·x) oder tri(k·x), x von −1 bis 1 | Shaper | Bass und Lead mit FM-artigem Klang. ADAA ist hier Pflicht. | Muss |
-| Bandbegrenzte Reihe | Sägezahn = (2/π)·Σ (−1)^(n+1)·σ\_n·sin(2π·n·ph)/n, Rechteck = (4/π)·Σ σ\_n·sin(2π·n·ph)/n (n ungerade), N = floor(0,45·sr/f), σ\_n = Lanczos-Faktor | Osc | Alias-freie Grundwellen für hohe Noten. Lanczos dämpft den 9-%-Überschwinger (Gibbs). Bei N über 64 wechselt der Baustein auf Wavetable. Stand 23.12.2026 (Maxx, L11 und L12): Tabellen immer, Obergrenze 20 kHz, Lanczos-Dämpfung nur im obersten Viertel als Startwert bis zum Hörvergleich (`SPEC-formelsprache-v2.0.md`, Abschnitt 5). | Muss |
+| Bandbegrenzte Reihe | Sägezahn = (2/π)·Σ (−1)^(n+1)·σ\_n·sin(2π·n·ph)/n, Rechteck = (4/π)·Σ σ\_n·sin(2π·n·ph)/n (n ungerade), N = floor(0,45·sr/f), σ\_n = Lanczos-Faktor | Osc | Alias-freie Grundwellen für hohe Noten. Lanczos dämpft den 9-%-Überschwinger (Gibbs). Bei N über 64 wechselt der Baustein auf Wavetable. Stand 23.12.2026 (Maxx, L11 und L12): Tabellen immer, Obergrenze 20 kHz, Lanczos-Dämpfung nur im obersten Viertel, am 24.12.2026 nach Gehör bestätigt (`SPEC-formelsprache-v2.0.md`, Abschnitt 5). | Muss |
 | Log-Sweep | f(t) = f0·r^(t/T) mit r = f1/f0, Phase = f0·T/ln(r)·(r^(t/T) − 1) | Pitch | Riser, Downlifter, Laser. Gleichmäßig im Ton, nicht in Hz. Bei r = 1 gilt Phase = f0·t. | Soll |
 | 2-Operator-FM | y = sin(2π·(ph + I·sin(2π·r·ph))), I = Index, r = Verhältnis | Osc | Ganze r klingen harmonisch (Bass, E-Piano), krumme r metallisch (Glocke). Eine Hüllkurve auf I formt den Anschlag. | Soll |
 | Modale Resonatoren | y = Σ A\_k·e^(−t/τ\_k)·sin(2π·f·ρ\_k·t). Membran: ρ = 1; 1,59; 2,14; 2,30; 2,65; 2,92. Stab: ρ = 1; 2,76; 5,40; 8,93. | Osc | Toms, Snare-Körper, Marimba, Glocken | Soll |

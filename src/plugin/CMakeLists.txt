@@ -194,6 +194,18 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME sqn_no_hardcoded_colours COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_no_hardcoded_colours.py ${PROJECT_SOURCE_DIR})
 endif()
 
+# Endurance and load run (tools/endurance/endurance.cpp): a developer tool, only with SQN_DEV_TOOLS=ON, never in CI or releases.
+# Long runs are started by hand; ctest only runs a short smoke run of about 10 seconds.
+if(SQN_DEV_TOOLS)
+    juce_add_console_app(sqn_endurance PRODUCT_NAME "sqn_endurance")
+    target_sources(sqn_endurance PRIVATE ${PROJECT_SOURCE_DIR}/tools/endurance/endurance.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
+    target_include_directories(sqn_endurance PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(sqn_endurance PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(sqn_endurance PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    add_test(NAME sqn_endurance_smoke COMMAND sqn_endurance --smoke)
+    set_tests_properties(sqn_endurance_smoke PROPERTIES TIMEOUT 600 ENVIRONMENT "SQN_LANG=de;SQN_USER_DIR=${CMAKE_BINARY_DIR}/endurance-user")
+endif()
+
 if(APPLE)
 # Host test (macOS only for now: it also loads the AU): loads the BUILT VST3 and AU bundles through JUCE's plug-in hosting (like a DAW) and checks sound, parameters,
 # state and voice rules in the real binaries. Hosting is enabled for this target only; the plug-in itself never hosts anything.

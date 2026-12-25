@@ -1,0 +1,56 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 2,
+  "name": "Heavy Tally",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Half-time wobble bass whose rhythm is a number: 1243 means one, two, four and three wobbles, one digit for each beat.",
+    "tags": ["bass", "dubstep", "dark", "hard"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.68,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.06,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -3.768,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "0.5 - 0.5 * cos(tau * beat_frac * mod(floor((select(k1 < 0.5, 1111.0, select(k1 < 1.5, 1122.0, select(k1 < 2.5, 1243.0, select(k1 < 3.5, 2324.0, 4346.0)))) + 0.5) / select(mod(floor(beat), 4.0) == 0.0, 1000.0, select(mod(floor(beat), 4.0) == 1.0, 100.0, select(mod(floor(beat), 4.0) == 2.0, 10.0, 1.0)))), 10.0))"},
+    {"id": 2, "role": "amp", "formula": "min(t * 200.0, 1.0) * (0.55 + 0.45 * vel) * (gate + (1.0 - gate) * exp(-t_off * k6))"},
+    {"id": 3, "role": "osc", "formula": "0.5 * blsaw(ph) + 0.5 * blsaw(phasor(freq * 1.009) + 0.4) + 0.45 * blsqr(phasor(freq * 2.003), 0.5)"},
+    {"id": 4, "role": "osc", "formula": "sin(tau * ph)"},
+    {"id": 5, "role": "shaper", "formula": "0.6 * tanh(k2 * s3) + 0.3 * s4", "oversample": 2},
+    {"id": 6, "role": "filter", "formula": "k3 + k4 * s1 * s1 + 8.0 * vel"}
+  ],
+  "knobs": {
+    "k1": {"value": 2, "default": 2, "min": 0, "max": 4, "name": "Zahl"},
+    "k2": {"value": 3.24, "default": 3.24, "min": 0.5, "max": 8, "name": "Drive"},
+    "k3": {"value": 14, "default": 14, "min": 4, "max": 36, "name": "Zu"},
+    "k4": {"value": 53, "default": 53, "min": 24, "max": 76, "name": "Auf"},
+    "k6": {"value": 29.4, "default": 29.4, "min": 4, "max": 60, "name": "Loslassen"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.4, "default": 0.4, "name": "Ausklang"},
+    "m3": {"value": 0.4, "default": 0.4, "name": "Härte"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 0, "max": 4},
+    {"knob": "k2", "macro": "m3", "min": 1.4, "max": 6},
+    {"knob": "k4", "macro": "m1", "min": 36, "max": 70},
+    {"knob": "k6", "macro": "m2", "min": 45, "max": 6}
+  ],
+  "bindings": []
+}

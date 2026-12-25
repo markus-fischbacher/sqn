@@ -586,7 +586,7 @@ std::string serializePatch(const Document& d) {
     // The smallest version that can say it: 2 only with morph nodes or a pad that is not the default, so old presets stay
     // byte-identical and a patch without nodes still opens in older programs.
     const std::vector<const BlockCopy*> blocks = usedBlocks(d);  // unused copies are not saved
-    indent(o, 1), key(o, "formatVersion"), o += std::to_string(d.resonanceMacro.macro >= 0 ? 5 : !blocks.empty() ? 4 : usesEffects(d) ? 3 : (usesNodes(d) || !d.macroBindings.empty() ? 2 : 1)) + ",\n";
+    indent(o, 1), key(o, "formatVersion"), o += std::to_string(d.resonanceMacro.macro >= 0 || d.setting(Setting::StartPhase) >= 0.5 ? 5 : !blocks.empty() ? 4 : usesEffects(d) ? 3 : (usesNodes(d) || !d.macroBindings.empty() ? 2 : 1)) + ",\n";
     indent(o, 1), key(o, "languageVersion"), o += std::to_string(usesLanguage2(d) ? 2 : 1) + ",\n";
     textField(o, 1, "name", d.name);
     if (!d.meta.empty()) {
@@ -619,13 +619,14 @@ std::string serializePatch(const Document& d) {
         indent(o, 1), o += "},\n";
     }
     indent(o, 1), key(o, "settings"), o += "{\n";
-    // `limiter` is written only when it is off (SPEC 1.0.8), the effect settings only when they differ from their default
+    // `limiter` is written only when it is off (SPEC 1.0.8), `start_phase` only when it varies, the effect settings only when they differ from their default
     // (SPEC-effekte): files without them stay byte-identical to what older versions wrote, so existing presets and archive
     // patches do not change.
     std::vector<int> written;
     for (int i = 0; i < kSettingCount; ++i) {
         const Setting st = static_cast<Setting>(i);
         if (st == Setting::Limiter && d.settings[static_cast<size_t>(i)] >= 0.5) continue;
+        if (st == Setting::StartPhase && d.settings[static_cast<size_t>(i)] < 0.5) continue;  // same start: not written
         if (isEffectSetting(st) && d.settings[static_cast<size_t>(i)] == settingInfo(st).def) continue;
         written.push_back(i);
     }

@@ -192,7 +192,7 @@ public:
     SettingControl* setting (sqn::Setting s) { for (auto* c : settings) if (c->settingId() == s) return c; return nullptr; }
     void resized() override;
     void lookAndFeelChanged() override { applyTheme(); }
-    static constexpr int kPreferredHeight = 22 + 2 * ParamControl::kMacroCellHeight + 6 + 22 + 13 * SettingControl::kHeight + 8;
+    static constexpr int kPreferredHeight = 22 + 2 * ParamControl::kMacroCellHeight + 6 + 22 + 14 * SettingControl::kHeight + 8;
 
 private:
     void applyTheme();

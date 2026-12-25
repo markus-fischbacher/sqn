@@ -12,6 +12,8 @@ body:
         - no whole DAW projects and none of your own tracks. A `.sqnpatch` is usually enough to reproduce a sound; leave its "Author" field empty.
         - macOS crash reports contain paths and details about your computer: read and black them out first, or leave them out.
 
+        **Diagnostics file:** in SQN, gear → **Save diagnostics …** ("Diagnose speichern …"). Read the plain text file, then attach it (drag it into a text field below). It has no names or paths; with the box for the current sound ticked, your formulas are in it.
+
         Report security problems privately, not here: **Security** tab, **Report a vulnerability**.
   - type: textarea
     id: what
@@ -40,3 +42,8 @@ body:
     attributes:
       label: Version or commit
     validations: { required: true }
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: Attach the file from "Save diagnostics …" here, after you have read it. Optional.

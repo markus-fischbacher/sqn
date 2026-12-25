@@ -28,6 +28,7 @@ const SettingInfo kBaseSettings[kFirstEffectSetting] = {
     {"scale", 0, 9, 0, true},  // index into sqn::scale (scale.h); the upper bound must be count() - 1 (checked in the tests)
     {"scale_root", 0, 11, 0, true},
     {"limiter", 0, 1, 1, true},  // output limiter on/off, default on (SPEC 1.0.8)
+    {"start_phase", 0, 1, 0, true},  // 0 same, 1 varying (PatchDef::varyingStartPhase)
 };
 
 static_assert(kSettingCount == kFirstEffectSetting + kFxCount, "the effect settings are the Fx controls, in order");
@@ -381,6 +382,7 @@ PatchDef toPatchDef(const Document& d) {
     p.unisonWidth = static_cast<float>(d.setting(Setting::UnisonWidth));
     p.filterResonance = static_cast<float>(d.setting(Setting::FilterResonance));
     p.filterType = static_cast<FilterType>(static_cast<int>(d.setting(Setting::FilterType)));
+    p.varyingStartPhase = d.setting(Setting::StartPhase) >= 0.5;
     p.resonanceMacro = d.resonanceMacro;
     p.scale = static_cast<int>(d.setting(Setting::Scale));
     p.scaleRoot = static_cast<int>(d.setting(Setting::ScaleRoot));
@@ -450,6 +452,7 @@ Document fromPatchDef(const PatchDef& p) {
     d.settings[static_cast<size_t>(Setting::UnisonWidth)] = decimalOf(p.unisonWidth);
     d.settings[static_cast<size_t>(Setting::FilterResonance)] = decimalOf(p.filterResonance);
     d.settings[static_cast<size_t>(Setting::FilterType)] = static_cast<double>(p.filterType);
+    d.settings[static_cast<size_t>(Setting::StartPhase)] = p.varyingStartPhase ? 1.0 : 0.0;
     d.resonanceMacro = p.resonanceMacro;
     d.settings[static_cast<size_t>(Setting::Scale)] = p.scale;
     d.settings[static_cast<size_t>(Setting::ScaleRoot)] = p.scaleRoot;

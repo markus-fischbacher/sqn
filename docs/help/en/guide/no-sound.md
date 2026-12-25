@@ -32,3 +32,7 @@ SQN sends a signal. The problem is after it: speakers, headphones, the volume of
 ## Error messages
 
 If the status line shows a message with an ID such as `SQN-P001`, it comes first: fix the error, then ask again.
+
+## Nothing helps
+
+Report it. You can write the technical details into a file: [Save diagnostics](diagnostics.md).

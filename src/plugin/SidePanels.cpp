@@ -749,6 +749,8 @@ void SoundPanel::build()
     add (S::Unison, tr (Text::setting_unison_voices));
     add (S::UnisonDetuneCents, tr (Text::setting_unison_detune), " ct");
     add (S::UnisonWidth, tr (Text::setting_unison_width));
+    add (S::StartPhase, tr (Text::setting_start_phase), {}, { tr (Text::setting_start_same), tr (Text::setting_start_varying) });
+    settings.getLast()->setTooltipText (tr (Text::setting_start_phase_tooltip));
     std::vector<juce::String> scales, roots;
     for (int i = 0; i < sqn::scale::count(); ++i)
         scales.push_back (juce::String::fromUTF8 (ui::lang() == sqn::Lang::De ? sqn::scale::info (i).nameDe : sqn::scale::info (i).nameEn));

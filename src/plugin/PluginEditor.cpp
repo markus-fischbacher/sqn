@@ -328,6 +328,7 @@ SqnEditor::~SqnEditor()
     simple.reset();
     helpOverlay.reset();
     audioPanel.reset();
+    diagnostics.reset();
     appKeys.reset();  // releases every note and the pedal
     appBarPtr.reset();
     setLookAndFeel (nullptr);
@@ -480,6 +481,8 @@ void SqnEditor::resized()
         picker->setBounds (getLocalBounds());
     if (audioPanel != nullptr)
         audioPanel->setBounds (getLocalBounds());
+    if (diagnostics != nullptr)
+        diagnostics->setBounds (getLocalBounds());
 }
 
 void SqnEditor::layoutApp (juce::Rectangle<int>& area)
@@ -903,7 +906,7 @@ void SqnEditor::applyView()
         simplePort.setViewedComponent (simple.get(), false);
         // The overlays stay above it.
         simplePort.toFront (false);
-        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()) })
+        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()), static_cast<juce::Component*> (diagnostics.get()) })
             if (c != nullptr)
                 c->toFront (false);
     }
@@ -1123,6 +1126,8 @@ void SqnEditor::languageChanged()
         appKeys->retext();
     if (audioPanel != nullptr)
         audioPanel->retext();
+    if (diagnostics != nullptr)
+        diagnostics->retext();
     transient = {};  // a message in the old language would stay for seconds
     transientHasDiag = false;
     transientPage.clear();
@@ -1168,6 +1173,7 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
         m.addItem (14, ui::tr (ui::Text::app_menu_clear_midi), proc.app().learn.map().size() > 0);
     }
     m.addSeparator();
+    m.addItem (kDiagnosticsMenuId, ui::tr (ui::Text::diag_menu));
     m.addItem (15, ui::tr (ui::Text::app_menu_about));  // plug-in and app: version, source and licences
 #if defined(SQN_DEV_TOOLS)
     m.addSeparator();
@@ -1212,6 +1218,8 @@ void SqnEditor::applySettingsChoice (int id)
     }
     else if (id == 15)
         showAbout();
+    else if (id == kDiagnosticsMenuId)
+        openDiagnostics();
 #if defined(SQN_DEV_TOOLS)
     else if (id == 100)
         ui::dev::TestWindow::show();
@@ -1376,6 +1384,11 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
     }
     if (library != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
         return library->keyPressed (k);
+    if (diagnostics != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
+    {
+        closeDiagnostics();
+        return true;
+    }
     if (learn.active() && k == juce::KeyPress::escapeKey)
     {
         learn.set (-1);
@@ -1392,7 +1405,7 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
         appTick();
         return true;
     }
-    if (appKeys != nullptr && audioPanel == nullptr && appKeys->handleKeyPress (k))
+    if (appKeys != nullptr && audioPanel == nullptr && diagnostics == nullptr && appKeys->handleKeyPress (k))
         return true;  // the computer keyboard plays (a text field with focus never gets here: it keeps its keys)
     if (helpOverlay != nullptr && k == juce::KeyPress::escapeKey)
     {
@@ -1789,15 +1802,20 @@ void SqnEditor::savePatchFile (juce::File f)
     // to the DAW project (getStateInformation), not to a patch file.
     proc.interruptStepEdit();
     const std::string bytes = sqn::serializePatch (proc.session().document());
-    // Not File::replaceWithData: it puts its temporary file over the target even when the write stopped in the middle (disk full).
+    if (! ui::writeWholeFile (f, bytes))
+        showMessage (ui::tr (ui::Text::file_unwritable));
+}
+
+// Not File::replaceWithData: it puts its temporary file over the target even when the write stopped in the middle (disk full).
+bool ui::writeWholeFile (const juce::File& f, const std::string& bytes)
+{
     juce::TemporaryFile temp (f, juce::TemporaryFile::useHiddenFile);
     {
         juce::FileOutputStream out (temp.getFile());
         if (out.openedOk())
             out.write (bytes.data(), bytes.size());
     }
-    if (temp.getFile().getSize() != static_cast<juce::int64> (bytes.size()) || ! temp.overwriteTargetFileWithTemporary())
-        showMessage (ui::tr (ui::Text::file_unwritable));
+    return temp.getFile().getSize() == static_cast<juce::int64> (bytes.size()) && temp.overwriteTargetFileWithTemporary();
 }
 
 juce::AudioProcessorEditor* createSqnEditor (SqnProcessor& p) { return new SqnEditor (p); }

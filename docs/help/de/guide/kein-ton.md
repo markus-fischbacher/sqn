@@ -32,3 +32,7 @@ SQN gibt ein Signal aus. Der Fehler liegt dahinter: Lautsprecher, Kopfhörer, La
 ## Fehlermeldungen
 
 Steht in der Statuszeile eine Meldung mit einer Kennung wie `SQN-P001`, kommt sie zuerst: Behebe den Fehler, dann fragst Du noch einmal.
+
+## Es hilft alles nichts
+
+Melde es. Die technischen Angaben dazu kannst Du in eine Datei schreiben: [Diagnose speichern](diagnose.md).

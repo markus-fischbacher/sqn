@@ -15,15 +15,15 @@ Stand: 24.12.2026, geprüft am Stand `main` (e9ef204); Entscheidungen bis 25.12.
 
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
-| 30 Presets für die Bank, abgenommen | Du (hören), Agent | `PLAN-phase3`, Paket 10 | alle 30 abgenommen (25.12.), für die Beta fehlt nichts; offen: Umzug aus `presets/draft/` in die feste Bank |
-| Neue Bausteine und Rausch-Hi-Hat abnehmen | Du | Paket 5 | 10 Bausteine und 1 Klang in `draft/` |
+| Neue Bausteine und Rausch-Hi-Hat abnehmen | Du | Paket 5 | erledigt am 24.12.: 8 Bausteine und 1 Klang aufgenommen, 2 gestrichen |
+| 30 Presets für die Bank, abgenommen | Du (hören), Agent | `PLAN-phase3`, Paket 10 | alle 30 abgenommen (25.12.), für die Beta fehlt nichts; in der festen Bank (`presets/factory/`, eingebettet, Programme 5 bis 34) |
 | Glossar und Übersicht „Tasten und Maus“ in der Hilfe | Agent, Du liest | Entscheidung 24.12. | geschrieben de/en; von Dir nicht gelesen |
 | „Kein Ton?“-Hilfe | Agent | `PLAN-phase3`, Entscheidung 10 (vor M3) | gebaut (Zahnrad, Pegelanzeige, Statuszeile, Hilfeseite de/en); von Hand in Live nicht belegt |
 | Gehörschutz-Hinweis in der Hilfe | Agent | Rechts-Review 6 | gebaut: Hilfeseite „Erste Schritte“ und `README.txt` im Mac-Paket |
 | Version und Quellcode-Link auch im Plugin sichtbar | Agent | Dokumentations-Review, „Über-Dialog“ | gebaut: Zahnrad → „Über Sine Qua Non“, in Plugin und App (Version, Commit, Quellcode) |
 | Datenschutz- und Lizenzliste im Über-Dialog | Agent | ebd.; Rechts-Review 3 | gebaut: Quellcode, AGPL, Schriften, JUCE, VST3 SDK, Verweis auf `THIRD_PARTY_LICENSES.md`, „kein Netzwerkzugriff“ |
 | Hilfeseiten im Plugin | Agent | Entscheidung 5 (Hilfe im Plugin) | gebaut de/en: Anleitungen (Erste Schritte, Oberfläche, Presets, Würfel, Kein Ton?, DAW und weitere), Referenz, Fehlerkatalog, Bausteine, Klänge; dass Du sie gelesen hast, ist nicht belegt |
-| „Diagnose speichern“ | Agent | „Fehlerberichte“ | entschieden am 24.12.: vor der Beta (Du siehst die Datei an und schickst sie selbst, SQN sendet nichts); noch nicht gebaut |
+| „Diagnose speichern“ | Agent | „Fehlerberichte“ | gebaut (Zahnrad, Plugin und App; Hilfeseite de/en; Test auf Namen und Pfade); von Hand in Live, Logic und App nicht belegt; Logdatei später |
 
 ## Recht und Name
 

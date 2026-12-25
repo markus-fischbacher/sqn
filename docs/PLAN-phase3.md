@@ -36,7 +36,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 ## Was es schon gibt
 
 - **Elf Vorlagen** in `presets/templates/` decken die Zeile „Aus der Vorlage“ als ganze Klänge ab. Sie bleiben Patches. Bausteine entstehen nur aus den Teilen, die eine Formel sind.
-- **Fünf Werks-Presets** in `presets/factory/`, auf −18 LUFS.
+- **Fünf Werks-Presets** in `presets/factory/`, auf −18 LUFS. (Stand beim Planen; seit dem 25.12.2026 liegt dort auch die Bank aus Paket 10.)
 - **Werkzeuge:** `sqn_render` (Offline-Wiedergabe mit Messbericht), `sqn_levels` (Pegel), Hörmappe.
 - **Befehle:** `Batch` (alles oder nichts, ein Undo-Schritt), `SetPatch` („lädt oder würfelt“ einen Patch), Regler mit Bereich und Name.
 
@@ -51,7 +51,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 ### 2. Neue Operatoren der Sprache (Umfang entschieden: Frage 1)
 
 - **Inhalt:** Was sich nicht als Formel schreiben lässt: Rauschen, Chaos (Lorenz, logistische Abbildung), bandbegrenzte Wellen, dazu der Phasenzähler `phasor(f)` (L14, 23.12.2026). Primzahl-Tabelle und Collatz kommen später. Spec: `SPEC-formelsprache-v2.0.md` (freigegeben 23.12.2026). Rechenregeln aus dem Mathe-Review gelten schon.
-- **Stand 23.12.2026:** `noise()`, `pink()`, `randstep`, `logistic`, `lorenz`, `phasor` und Sprachversion 2 im Patch sind gebaut (erste Hälfte). Die bandbegrenzten Wellen (`blsaw`, `blsqr`, `bltri`) sind jetzt auch gebaut (zweite Hälfte). Offen: Dein Hörvergleich zur Dämpfung der oberen Obertöne (L12, `core/tools/hoermappe_wellen.sh`).
+- **Stand 23.12.2026:** `noise()`, `pink()`, `randstep`, `logistic`, `lorenz`, `phasor` und Sprachversion 2 im Patch sind gebaut (erste Hälfte). Die bandbegrenzten Wellen (`blsaw`, `blsqr`, `bltri`) sind jetzt auch gebaut (zweite Hälfte). **Nach Gehör entschieden (Maxx, 24.12.2026):** Dämpfung bleibt beim obersten Viertel; harte Phasensprünge werden überbrückt (L18); bei sehr langsamem Gleiten wird in die letzte Tabelle übergeblendet (L19). Beides ist gebaut und stimmt Byte für Byte mit den gehörten Dateien überein; auf ihren Hörphrasen klingen alle Presets, Vorlagen und Bausteine Bit für Bit wie vorher. Einzige Ausnahme ist der Bank-Entwurf Wrist Wax mit einem Unterschied von etwa −133 dB, also nicht hörbar; Unterschiede bei sehr tiefen Noten (C0) liegen ebenfalls weit unter der Hörbarkeit.
 - **Ergebnis:** Neue eingebaute Funktionen mit Referenzseite.
 - **Test:** Vergleich mit Python in hoher Genauigkeit. Chaos: erste 10 000 Werte immer gleich. Klang bei 44,1 und 96 kHz vergleichbar. Kostenregel zählt die neuen Operatoren mit.
 
@@ -75,7 +75,8 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Bausteine der Stufen „Muss“ und „Soll“, soweit Paket 2 sie ermöglicht. Formeln und Texte selbst geschrieben (nichts aus dem Instagram-Beitrag übernehmen). Je Baustein eine Anleitung oder Hilfeseite.
 - **Ergebnis:** Science-Pack mit Tooltips und Referenzen.
 - **Test:** Jede Datei lädt, klingt, hat Tooltip de/en und Referenz (Gate-Kriterium 3). Hörmappe: Du gibst jeden Baustein frei.
-- **Stand 23.12.2026:** 9 Bausteine und 12 ganze Klänge aus den abgenommenen Entwürfen eingebaut (bitgleich geprüft); 10 neue Bausteine und eine Rausch-Hi-Hat liegen ungehört in `blocks/draft/` und `presets/templates/draft/` und warten auf Deine Abnahme. Offen: Sägezahn ohne Aliasing (wartet auf die bandbegrenzten Wellen).
+- **Stand 23.12.2026:** 9 Bausteine und 12 ganze Klänge aus den abgenommenen Entwürfen eingebaut (bitgleich geprüft). Offen: Sägezahn ohne Aliasing (wartet auf die bandbegrenzten Wellen).
+- **Stand 24.12.2026:** Du hast die Kandidaten gehört. In die Bibliothek aufgenommen: Tonhöhen-Sturz, Wellenfalter, Rausch-Schlag, Höhen durchlassen, Snare, Zufalls-Stufen, Lorenz-Drift, FM-Glocke gleitfest (Bausteine) und Rausch-Hi-Hat (ganzer Klang). **Nach dem Hören gestrichen (Maxx, 24.12.2026):** Zufalls-Melodie (`randmelody`) und Chaos-Melodie (`chaosmelody`); ihre Dateien, Hilfeseiten und Referenzen sind aus dem Repository entfernt. Die Funktionen `randstep` und `logistic` bleiben in der Sprache.
 
 ### 6. Würfel-Kern
 
@@ -118,7 +119,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 - **Inhalt:** 30 Presets bis M3, 100 bis zum Release, die ersten zehn zuerst (Hörprobe und Videos). Beschreibung, Tags, Macro-Namen. Checkliste aus dem Sound-Review. A/B gegen Referenz-Synths.
 - **Ergebnis:** Von Dir abgenommene Bank unter der AGPLv3.
-- **Stand 25.12.2026:** Alle 30 Presets für die Beta sind nach Gehör abgenommen (Maxx), es fehlt nichts. Noch zu tun: Umzug aus `presets/draft` in die feste Bank.
+- **Stand 25.12.2026:** Alle 30 Presets für die Beta sind nach Gehör abgenommen (Maxx), es fehlt nichts. Sie sind in die feste Bank umgezogen (`presets/factory`, mit `bank.json` für Phrasen und Prüfangaben) und ins Programm eingebettet: 34 Presets im Browser und in der DAW (Programme 1 bis 34), dazu Init. Klang unverändert (Referenz-Wiedergaben bitgleich). `presets/draft` bleibt leer für spätere Kandidaten. Offen für M3 ist hier nichts mehr; bis zum Release folgen 70 weitere.
 - **Stand 24.12.2026:** Ein Macro kann die Filter-Resonanz steuern (wird gerade gebaut).
 - **Test:** Automatisch: −18 LUFS, kein NaN, kein Gleichanteil, Mono-Verträglichkeit unter 150 Hz, Referenz-Wiedergabe. Gehört: Hörmappe als HTML, Du wählst je Preset ok oder nicht ok.
 - **Hinweis:** Das ist der größte Anteil Deiner Zeit. Er kann ab Paket 5 nebenher beginnen.
@@ -174,4 +175,4 @@ Maxx hat alle elf Fragen **wie empfohlen** entschieden. Die Tabelle zeigt, was z
 4. **Science-Pack als Daten:** Chaos, Primzahlen, Collatz und bandbegrenzte Wellen brauchen eingebaute Operatoren und können keine reinen Daten sein.
 5. ~~**`noise()`** fehlt.~~ **Erledigt (Maxx, 24.12.2026):** `noise()` ist gebaut. Aftertouch als Formel-Eingang kommt nach der Beta.
 6. ~~**DAW-Programme:** Das Plugin meldet nur ein Programm.~~ **Erledigt (Maxx, 24.12.2026):** Die Programmliste der DAW ist gebaut (Paket 9).
-7. ~~**Phase pro Note** und **Qualitätsstufen** fehlen.~~ **Entschieden (Maxx, 24.12.2026, nach Hörvergleich):** Es gibt eine Qualitätsstufe, keine Stufen Live/Standard/Hoch. Statt „Phase zurücksetzen“ je Slot kommt je Patch der Schalter „wechselnd“ (standardmäßig aus, bestehende Klänge unverändert, noch nicht gebaut).
+7. ~~**Phase pro Note** und **Qualitätsstufen** fehlen.~~ **Entschieden (Maxx, 24.12.2026, nach Hörvergleich):** Es gibt eine Qualitätsstufe, keine Stufen Live/Standard/Hoch. Statt „Phase zurücksetzen“ je Slot gibt es je Patch den Schalter „Beginn der Schwingung: gleich / wechselnd“ (standardmäßig gleich, bestehende Klänge unverändert).

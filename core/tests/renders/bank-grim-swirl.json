@@ -1,0 +1,17 @@
+{
+  "patch": "grim-swirl",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 399086,
+  "peak_dbfs": -6.9099,
+  "true_peak_dbfs": -6.8965,
+  "lufs_integrated": -18.0001,
+  "rms_dbfs": -20.8608,
+  "dc_left": -0.0125,
+  "dc_right": -0.0192,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "86aca464cb0bbb0f"
+}

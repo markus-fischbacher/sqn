@@ -26,6 +26,8 @@ Als [GitHub-Issue](https://github.com/markus-fischbacher/sqn/issues/new/choose) 
 
 Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und macOS, DAW und Format (VST3, AU, App), die SQN-Version mit Commit (Zahnrad → „Über Sine Qua Non“, in Plugin und App).
 
+**Diagnose-Datei mitschicken.** Zahnrad → „Diagnose speichern …“, am besten direkt nachdem der Fehler aufgetreten ist. „Anzeigen“ zeigt den Inhalt, „Speichern …“ legt ihn als Textdatei ab (vorgeschlagen: Schreibtisch, `sqn-diagnose-<Datum>.txt`). Öffne die Datei mit einem Texteditor, lies sie und zieh sie dann in das Feld „Diagnostics file“ des Issues. SQN selbst schickt nichts. Darin stehen Versionen, Rechner, Audio-Einstellungen und Fehlerkennungen, keine Namen und Pfade. Dein Klang steht nur darin, wenn Du den Haken dafür setzt.
+
 **Schick nichts Privates.** Vor dem Anhängen prüfen:
 
 - keine Namen, E-Mail-Adressen oder Pfade wie `/Users/deinname/…`
@@ -47,4 +49,4 @@ Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und m
 - Ableton Live zeigt nicht alle Regler zur Automation an, siehe Installation.
 - Wenn nichts klingt: Klick oben auf die Pegelanzeige oder Zahnrad → „Kein Ton?“. SQN nennt den Grund, so weit es ihn messen kann.
 - KI-Anbindung (MCP): noch nicht gebaut.
-- Die Preset-Bank ist noch klein. Sie steht wie der Code unter der AGPL-3.0.
+- Die Preset-Bank ist mit 34 Werks-Presets noch klein (geplant sind 100). Sie steht wie der Code unter der AGPL-3.0.

@@ -10,9 +10,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -21,6 +23,7 @@
 #include "sqn/document.h"
 #include "sqn/engine.h"
 #include "sqn/exec.h"
+#include "sqn/json.h"
 #include "sqn/meter.h"
 #include "sqn/patch_file.h"
 #include "sqn/phrases.h"
@@ -28,6 +31,22 @@
 namespace render {
 
 constexpr double kPi = 3.14159265358979323846;
+
+// The ids in <dir>/bank.json (empty without that file). A preset of the bank is levelled and referenced on its own phrase by
+// sqn_bank_tests, so the tools and tests of the first factory presets (one fixed phrase or note each) leave it alone.
+inline std::set<std::string> bankIds(const std::filesystem::path& dir) {
+    std::ifstream in(dir / "bank.json", std::ios::binary);
+    std::stringstream bytes;
+    bytes << in.rdbuf();
+    sqn::json::Value root;
+    sqn::Diagnostic err;
+    std::set<std::string> ids;
+    if (!in || !sqn::json::parse(bytes.str(), root, err)) return ids;
+    if (const sqn::json::Value* presets = root.find("presets"))
+        for (const sqn::json::Value& p : presets->items)
+            if (const sqn::json::Value* id = p.find("id")) ids.insert(id->text);
+    return ids;
+}
 
 using sqn::Note;
 using sqn::parseNoteName;

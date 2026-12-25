@@ -6,9 +6,9 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 
 | Was | Wer | Quelle | Stand laut Repository |
 | --- | --- | --- | --- |
-| Gate Phase 2: Test mit der Testperson, Eintrag in `PLAN.md` | Du, dann Agent | Abnahmekriterien; `PLAN-phase2`, Paket 14 | offen (Aufgaben am 23.12. verschickt) |
-| Gate Phase 3: 10 000 Würfe, gleiche Seeds, Tooltip und Referenz je Baustein | Agent | Abnahmekriterien | gebaut und laut `PLAN-phase3` gelaufen; Hörabnahme laut Protokoll offen (Zeile 3.1 leer) |
-| Handtests Phase 3 in Live, dann Logic | Du | `TESTPROTOKOLL-phase3` 3 und 4 | offen, Ergebnisfelder leer; Klickliste (17 Zeilen, etwa 45 Minuten) liegt lokal unter `build/handtests/index.html`, nicht im Repository |
+| Gate Phase 2: Test mit der Testperson, Eintrag in `PLAN.md` | Du, dann Agent | Abnahmekriterien; `PLAN-phase2`, Paket 14 | Gate geschlossen (Maxx, 25.12.2026) ohne Ergebnis der Testperson; es wird nachgetragen |
+| Gate Phase 3: 10 000 Würfe, gleiche Seeds, Tooltip und Referenz je Baustein | Agent | Abnahmekriterien | geschlossen (Maxx, 25.12.2026) |
+| Handtests Phase 3 in Live, dann Logic | Du | `TESTPROTOKOLL-phase3` 3 und 4 | nicht durchgespielt, Logic zurückgestellt (Maxx, 25.12.2026), vor dem Release nachholen; Klickliste (17 Zeilen, etwa 45 Minuten) liegt lokal unter `build/handtests/index.html`, nicht im Repository |
 | Automatische Live-Prüfungen Phase 3 | Agent | ebd. 2 | gelaufen am 24.12., ohne Fehler, und laut PR #181 am 25.12. mit der neuen Preset-Bank; 2.1 (Preset-Liste in Lives eigenem Menü) bleibt Handprüfung |
 
 ## Inhalt

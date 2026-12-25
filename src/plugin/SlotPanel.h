@@ -208,6 +208,7 @@ private:
     ShowStatus showStatus;
     bool refreshing = false, pending = false, heldBack = false;
     uint64_t shownPatch = 0;  // Session::patchRevision() the two text fields belong to
+    uint64_t menuPatch = 0;  // the sound the open number menu speaks about
     bool otherSound() const;  // the sound was replaced since then: what the fields hold is not for it
     double typedAt = -1.0e9;  // millisecond counter of the last key
     struct Reveal : juce::Timer

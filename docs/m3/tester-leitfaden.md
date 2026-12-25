@@ -26,6 +26,8 @@ Als [GitHub-Issue](https://github.com/markus-fischbacher/sqn/issues/new/choose) 
 
 Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und macOS, DAW und Format (VST3, AU, App), die SQN-Version mit Commit (Zahnrad → „Über Sine Qua Non“, in Plugin und App).
 
+**Diagnose-Datei mitschicken.** Zahnrad → „Diagnose speichern …“, am besten direkt nachdem der Fehler aufgetreten ist. „Anzeigen“ zeigt den Inhalt, „Speichern …“ legt ihn als Textdatei ab (vorgeschlagen: Schreibtisch, `sqn-diagnose-<Datum>.txt`). Öffne die Datei mit einem Texteditor, lies sie und zieh sie dann in das Feld „Diagnostics file“ des Issues. SQN selbst schickt nichts. Darin stehen Versionen, Rechner, Audio-Einstellungen und Fehlerkennungen, keine Namen und Pfade. Dein Klang steht nur darin, wenn Du den Haken dafür setzt.
+
 **Schick nichts Privates.** Vor dem Anhängen prüfen:
 
 - keine Namen, E-Mail-Adressen oder Pfade wie `/Users/deinname/…`

@@ -23,7 +23,7 @@ Stand: 24.12.2026, geprüft am Stand `main` (e9ef204); Entscheidungen bis 25.12.
 | Version und Quellcode-Link auch im Plugin sichtbar | Agent | Dokumentations-Review, „Über-Dialog“ | gebaut: Zahnrad → „Über Sine Qua Non“, in Plugin und App (Version, Commit, Quellcode) |
 | Datenschutz- und Lizenzliste im Über-Dialog | Agent | ebd.; Rechts-Review 3 | gebaut: Quellcode, AGPL, Schriften, JUCE, VST3 SDK, Verweis auf `THIRD_PARTY_LICENSES.md`, „kein Netzwerkzugriff“ |
 | Hilfeseiten im Plugin | Agent | Entscheidung 5 (Hilfe im Plugin) | gebaut de/en: Anleitungen (Erste Schritte, Oberfläche, Presets, Würfel, Kein Ton?, DAW und weitere), Referenz, Fehlerkatalog, Bausteine, Klänge; dass Du sie gelesen hast, ist nicht belegt |
-| „Diagnose speichern“ | Agent | „Fehlerberichte“ | entschieden am 24.12.: vor der Beta (Du siehst die Datei an und schickst sie selbst, SQN sendet nichts); noch nicht gebaut |
+| „Diagnose speichern“ | Agent | „Fehlerberichte“ | gebaut (Zahnrad, Plugin und App; Hilfeseite de/en; Test auf Namen und Pfade); von Hand in Live, Logic und App nicht belegt; Logdatei später |
 
 ## Recht und Name
 

@@ -27,3 +27,4 @@ Sine Qua Non (Formel-Synthesizer) baut Klänge aus Formeln. Eine Formel ist eine
 - [Morph und XY-Pad](morph-xy.md): zwischen Klängen überblenden.
 - [Bausteine](../blocks/index.md) und [Ganze Klänge](../sounds/index.md): fertige Formeln zum Einsetzen und Lernen.
 - [Referenz der Formelsprache](../reference/index.md) und [Fehlerkatalog](../errors/index.md).
+- [Diagnose speichern](diagnose.md): die Datei mit technischen Angaben für einen Fehlerbericht.

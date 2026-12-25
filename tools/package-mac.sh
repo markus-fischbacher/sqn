@@ -105,7 +105,8 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"; }
 for b in "$got/$product.vst3" "$got/$product.component" "$got/$product.app"; do
     bin="$b/Contents/MacOS/$(plist "$b" CFBundleExecutable)"
     codesign --verify --deep --strict "$b" || fail "broken signature: $b"
-    codesign -dv "$b" 2>&1 | grep -q '^Signature=adhoc$' || fail "not ad-hoc signed: $b"
+    # not through a pipe into grep -q: it stops reading early, codesign then dies of SIGPIPE and pipefail reports a failure
+    [[ "$(codesign -dv "$b" 2>&1)" == *$'\nSignature=adhoc\n'* ]] || fail "not ad-hoc signed: $b"
     [[ "$(lipo -archs "$bin")" == arm64 ]] || fail "not arm64 only: $b"
     [[ "$(vtool -show-build "$bin" | awk '$1 == "minos" { print $2 }')" == 11.0 ]] || fail "minimum macOS is not 11.0: $b"
     # FROZEN ids (cmake/SqnIds.cmake), written out again here on purpose: a changed id must not pass.

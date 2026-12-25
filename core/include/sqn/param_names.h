@@ -28,7 +28,7 @@ inline constexpr ParamName kParamNames[] = {
     {"Knack", "Snap"},
     {"Quietschen", "Squeal"},
     {"Resonanz", "Resonance"},
-    {"Tempo", "Speed"},
+    {"Tempo", "Tempo"},  // an English word as well: what an English speaker types stays
     {"Abstand", "Interval"},
     {"Anstieg", "Attack", "Rise"},
     // Envelopes and levels.

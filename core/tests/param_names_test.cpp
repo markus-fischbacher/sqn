@@ -130,6 +130,9 @@ int main() {
                  english("", false).empty() && english("12", false) == "12" && english(" 2", false) == " 2",
              "a name that is not in the list stays as typed");
     CHECK_AT(shownParamName("Brightness", Lang::De, true) == "Brightness", "no way back");
+    // Words that English has too are never changed: typed in the English interface, they stay.
+    for (const char* same : {"Tempo", "Drive", "Filter", "Vibrato", "Tremolo", "Wind", "Formant 1"})
+        CHECK_AT(english(same, false) == same && english(same, true) == same, same);
 
     // A block inserted in English next to a German knob does not get a name that reads like it.
     Document d = initDocument();

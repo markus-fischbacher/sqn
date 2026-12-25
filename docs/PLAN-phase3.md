@@ -175,4 +175,4 @@ Maxx hat alle elf Fragen **wie empfohlen** entschieden. Die Tabelle zeigt, was z
 4. **Science-Pack als Daten:** Chaos, Primzahlen, Collatz und bandbegrenzte Wellen brauchen eingebaute Operatoren und können keine reinen Daten sein.
 5. ~~**`noise()`** fehlt.~~ **Erledigt (Maxx, 24.12.2026):** `noise()` ist gebaut. Aftertouch als Formel-Eingang kommt nach der Beta.
 6. ~~**DAW-Programme:** Das Plugin meldet nur ein Programm.~~ **Erledigt (Maxx, 24.12.2026):** Die Programmliste der DAW ist gebaut (Paket 9).
-7. ~~**Phase pro Note** und **Qualitätsstufen** fehlen.~~ **Entschieden (Maxx, 24.12.2026, nach Hörvergleich):** Es gibt eine Qualitätsstufe, keine Stufen Live/Standard/Hoch. Statt „Phase zurücksetzen“ je Slot kommt je Patch der Schalter „wechselnd“ (standardmäßig aus, bestehende Klänge unverändert, noch nicht gebaut).
+7. ~~**Phase pro Note** und **Qualitätsstufen** fehlen.~~ **Entschieden (Maxx, 24.12.2026, nach Hörvergleich):** Es gibt eine Qualitätsstufe, keine Stufen Live/Standard/Hoch. Statt „Phase zurücksetzen“ je Slot gibt es je Patch den Schalter „Beginn der Schwingung: gleich / wechselnd“ (standardmäßig gleich, bestehende Klänge unverändert).

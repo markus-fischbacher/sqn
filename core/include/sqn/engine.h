@@ -153,6 +153,9 @@ struct PatchDef {
     // A macro that drives the resonance: lo + m * (hi - lo), smoothed (10 ms). While bound, filterResonance does not count.
     MacroBind resonanceMacro;
     FilterType filterType = FilterType::LowPass;
+    // "Beginn der Schwingung: wechselnd": every struck note adds its own offset (in turns) to the start phase of all
+    // Osc slots of a voice, see Synth::startPhaseOffset. Off (default): every strike of a note starts alike.
+    bool varyingStartPhase = false;
     // Note-Index role (scale.h): table index and key root (pitch class 0..11, 0 = C). Chromatic by default.
     int scale = 0;
     int scaleRoot = 0;
@@ -230,6 +233,7 @@ struct Patch {
     float filterResonance = 0.2f;
     MacroBind resonanceMacro;  // macro < 0: not bound, filterResonance counts
     FilterType filterType = FilterType::LowPass;
+    bool varyingStartPhase = false;
     int scale = 0, scaleRoot = 0;
     uint32_t bypassMask = 0;  // bit s: slot s is bypassed (SlotDef::bypass). The Synth fades to this mask; the cost rule skips these slots.
     int ampSlot = -1, filterSlot = -1, gateSlot = -1, signalSlot = -1, noteSlot = -1;
@@ -530,6 +534,7 @@ private:
     void handleResetControllers();
     void startNote(int note, float velocity, bool mono);
     void glideTo(Voice& v, int note);
+    double startPhaseOffset(int note, int unison) const;
     void releaseVoice(Voice& v);
     void pedalUp();
     void monoSwitchToTop();
@@ -674,6 +679,7 @@ private:
     double beatOrigin_ = 0.0, beatStep_ = 120.0 / 60.0 / 48000.0;
     uint64_t beatCount_ = 0;
     bool beatHeld_ = false;  // HostInfo::holdBeat of the last call
+    uint64_t heldStrikes_ = 0;  // notes struck while the beat stood still, since prepare() (varying start phase)
     double bpm_ = 120.0;  // last known tempo
     double beatsPerBar_ = 4.0;
     double dcX_[2] = {0, 0}, dcY_[2] = {0, 0};

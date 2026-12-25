@@ -352,6 +352,11 @@ add_executable(sqn_resonance_tests tests/resonance_tests.cpp)
 target_link_libraries(sqn_resonance_tests PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_resonance_tests COMMAND sqn_resonance_tests)
 
+# The patch setting "start of the oscillation: varying" (patch format 5).
+add_executable(sqn_start_phase_tests tests/start_phase_tests.cpp)
+target_link_libraries(sqn_start_phase_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_start_phase_tests COMMAND sqn_start_phase_tests)
+
 # Effects: chorus, delay, reverb (Phase 2, package 11).
 add_executable(sqn_effects_tests tests/effects_tests.cpp)
 target_link_libraries(sqn_effects_tests PRIVATE sqn_core sqn_warnings)

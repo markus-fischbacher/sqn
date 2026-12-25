@@ -1091,6 +1091,22 @@
   "de": "Stimmung A4",
   "en": "Tuning A4"
  },
+ "setting.start_phase": {
+  "de": "Beginn der Schwingung",
+  "en": "Oscillation start"
+ },
+ "setting.start_same": {
+  "de": "gleich",
+  "en": "same"
+ },
+ "setting.start_varying": {
+  "de": "wechselnd",
+  "en": "varying"
+ },
+ "setting.start_phase_tooltip": {
+  "de": "Gleich: Jeder Anschlag beginnt an derselben Stelle der Schwingung und klingt gleich. Wechselnd: Jeder Anschlag beginnt woanders. Preis: Ein verschobener Clip klingt etwas anders, und breite Klänge (Unison) setzen unterschiedlich laut ein.",
+  "en": "Same: every strike starts at the same point of the oscillation and sounds alike. Varying: every strike starts elsewhere. The price: a moved clip sounds slightly different, and the attack of wide sounds (unison) varies in level."
+ },
  "setting.unison_detune": {
   "de": "Unison-Verstimmung",
   "en": "Unison detune"

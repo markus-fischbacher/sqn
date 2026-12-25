@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "sqn/json.h"
+#include "sqn/param_names.h"
 #include "sqn/patch_file.h"
 
 namespace sqn {
@@ -619,7 +620,10 @@ BlockInsert BlockLibrary::makeInsertCommand(const Document& doc, SlotId slot, st
     std::vector<Command> items;
     std::vector<std::string> taken;
     for (const ParamDoc& k : doc.knobs)
-        if (!k.name.empty()) taken.push_back(k.name);
+        if (!k.name.empty()) {
+            taken.push_back(k.name);
+            taken.push_back(shownParamName(k.name, lang, false));  // nor a name that only reads like one of them
+        }
     std::vector<int> knobs;
     for (const BlockParam& p : b->params) {
         if (!p.knob) continue;

@@ -9,7 +9,7 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 
 ### New
 
-- **Dice.** "Roll" builds a new kick, bass, arp or pad from fixed rules (random numbers, no AI), "Mutate" changes the sound you have. Locks keep
+- **Dice.** "Roll" builds a new kick, bass, arp, pad, stab or effect sound from fixed rules (random numbers, no AI), "Mutate" changes the sound you have. Locks keep
   what you like, every throw has a seed you can copy, and every throw is checked for silence and level before you hear it. One undo step per throw.
 - **Block library and science sounds.** 20 building blocks (FM, membranes, Chebyshev shaping, Euclidean rhythms and more) and whole sounds to
   start from, with a "Listen" button before you insert anything.
@@ -22,6 +22,8 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 - **"No sound?"** tells you why the notes you play stay silent.
 - **Save diagnostics** (gear menu): a text file for bug reports that you read and send yourself. SQN sends nothing.
 - **Help:** first steps, the screen, formulas, macros, morph, DAW notes, a glossary and all keys and mouse actions, in German and English.
+- **Fine mode:** hold Shift while you drag, use the wheel or the arrow keys, on every knob, slider and curve handle.
+- "Add slot" and "Library" stay visible in a bar under the slots; the Master has its slider in small windows too.
 - "About Sine Qua Non" is also in the plug-in's settings menu.
 
 ### Changed

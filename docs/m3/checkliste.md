@@ -35,7 +35,7 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 | Lizenz der Preset-Bank | Du | „Quellcode und GitHub“ | entschieden am 24.12.2026: AGPLv3 wie der Code |
 | Beratung Anwalt und Steuerberater (JUCE-Stufe, Haftung, CRA, Arbeitsvertrag, EULA) | Du | Rechts-Review | nicht belegt |
 | Name und Marke prüfen (Liste unten) | Du stimmst zu, dann Agent | Rechts-Review 4; „vor M3“ | **nicht geprüft** |
-| Markenrichtlinie im Repository | Agent, Du und Anwalt prüfen | „Quellcode und GitHub“ | **Entwurf** (`docs/TRADEMARK.md`, `docs/TRADEMARK.de.md`), gilt noch nicht, README verweist nicht darauf; offene Fragen am Ende der Datei |
+| Markenrichtlinie im Repository | Agent, Du und Anwalt prüfen | „Quellcode und GitHub“ | Entwurf liegt bei Dir (nicht im Repository); kommt erst nach Prüfung und Namenssuche hinein |
 | `THIRD_PARTY_LICENSES.md` auf das ausgelieferte Produkt bringen, Lizenztexte ins Paket | Agent | Rechts-Review 3 | gebaut: Liste nach JUCE 9.0.7, Lizenztexte im Paket unter `licenses/` |
 | Stückliste (SBOM) je Release | Agent | Security-Review | gebaut: `tools/make_sbom.py` (SPDX 2.3), liegt im Paket und neben dem ZIP; Test `sqn_sbom_tests` gegen `THIRD_PARTY_LICENSES.md` und die festen Versionen; mit keinem fremden SPDX-Prüfer geprüft |
 | AU-Codes `Klrw`/`Sqn1` auf Belegung prüfen | Du (stimmst zu), Agent | „Kennungen“ | nicht belegt; Kennungen stehen fest in `cmake/SqnIds.cmake` |

@@ -9,18 +9,12 @@
 
 #include "Texts.h"
 #include "sqn/formula_assist.h"
+#include "sqn/param_names.h"
 #include "sqn/theme.h"
 #include "sqn/ui_logic.h"
 
 namespace ui
 {
-// "M1 Helligkeit", or "M1" without a name; `macro` is 0-based.
-inline juce::String macroTitle (const sqn::Document& d, int macro)
-{
-    const auto& m = d.macros[static_cast<size_t> (macro)];
-    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + juce::String::fromUTF8 (m.name.c_str()));
-}
-
 // UI language. The person's choice (Deutsch / English / System) is a user setting, global for all instances and not part of
 // a patch (SPEC-oberflaeche section 9). "System" = the first system language (the host gives plugins no language of its own).
 // SQN_LANG=de|en overrides everything (tests, screenshots). Message thread only.
@@ -42,6 +36,19 @@ void removeLangListener (LangListener*);
 
 sqn::Lang& langStorage();  // resolved on first use
 inline sqn::Lang lang() { return langStorage(); }
+
+// A stored macro or knob name in the language of the interface (sqn/param_names.h); a name of the person stays as typed.
+inline juce::String paramName (const std::string& stored, bool macro)
+{
+    return juce::String::fromUTF8 (sqn::shownParamName (stored, lang(), macro).c_str());
+}
+
+// "M1 Helligkeit" / "M1 Brightness", or "M1" without a name; `macro` is 0-based.
+inline juce::String macroTitle (const sqn::Document& d, int macro)
+{
+    const auto& m = d.macros[static_cast<size_t> (macro)];
+    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + paramName (m.name, true));
+}
 
 // All UI texts live in texts.json (generated Texts.h), keyed by Text ids, one whole sentence per entry. A placeholder {name} is
 // filled from the arguments. Texts that exist in the error catalogue are never in the table: they come from sqn::diagnosticMessage.

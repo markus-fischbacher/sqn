@@ -20,6 +20,7 @@
 #include "ThemeDraw.h"
 #include "UserSettings.h"
 #include "WindowLayout.h"
+#include "sqn/param_names.h"
 #include "sqn/markdown.h"
 #include "sqn/reference_catalog.h"
 #define SQN_ROWCOVER_NAME "sqn_ui_tests"
@@ -7686,6 +7687,154 @@ void diagnosticsTests()
     ui::setLangEnvIgnoredForTests (false);
 }
 
+// ---- macro and knob names of shipped sounds in the English interface (SPEC-presetverwaltung section 3a): shown in the language
+// of the interface, stored as they are; a typed name is kept as typed; every word fits its place in the smallest window.
+void macroNameTests()
+{
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setDisplayForTest ({ 0, 0, 3840, 2160 });
+    ed.setZoomPercent (100);
+    auto& session = proc.session();
+    auto hostName = [&] (const char* id)
+    {
+        for (auto* hp : proc.hostParams())
+            if (hp->spec.id == id)
+                return hp->getName (64);
+        return juce::String ("?");
+    };
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    const auto viewBefore = ed.view();
+    auto language = [&] (ui::LangChoice c)
+    {
+        ui::setLangChoice (c);  // the window is open: it follows
+        ed.refreshNow();
+        pump (30);
+    };
+    std::set<std::string> macroWords { "H\xc3\xa4rte", "Bewegung", "Anstieg" };  // the dice; and every macro name of a shipped sound
+    auto macrosOf = [&] (const sqn::Document& d)
+    {
+        for (const auto& m : d.macros)
+            if (! m.name.empty())
+                macroWords.insert (m.name);
+    };
+    for (const auto& p : sqn::builtinPresets())
+        macrosOf (p.doc);
+    for (const auto& t : sqn::builtinTemplates())
+        macrosOf (t.doc);
+    ed.setSize (800, 500);
+    loadFactoryPreset (proc, "bass");  // M1 Helligkeit, M2 Ausklang; k5 Grundfilter, bound to M1
+    const juce::String bright = "Helligkeit";
+
+    // The simple view, both ways while the window is open.
+    ed.setView (SqnEditor::View::Simple);
+    language (ui::LangChoice::En);
+    CHECK (ed.simpleView() != nullptr);
+    CHECK (ed.simpleView()->macro (0).captionLabel().getText() == "Brightness");
+    CHECK (ed.simpleView()->macro (1).captionLabel().getText() == "Decay");
+    shot (ed, "macro-names-simple-en");
+    language (ui::LangChoice::De);
+    CHECK (ed.simpleView()->macro (0).captionLabel().getText() == bright);
+    shot (ed, "macro-names-simple-de");
+
+    // The stored name, the host's name and the sound are not touched by the display.
+    language (ui::LangChoice::En);
+    CHECK (session.document().macros[0].name == "Helligkeit");
+    CHECK (hostName ("m1") == bright && hostName ("k5") == "Grundfilter");
+
+    // Opening the editor on a translated name and leaving it unchanged renames nothing.
+    ed.setView (SqnEditor::View::Expert);
+    ed.showTab (0);
+    ed.refreshNow();
+    {
+        auto& caption = ed.soundPanel().macro (0)->captionLabel();
+        CHECK (caption.getText() == "Brightness");
+        const auto doc = session.document();
+        const auto title = ed.presetNameButton().getButtonText();
+        caption.showEditor();
+        CHECK (caption.getCurrentTextEditor() != nullptr && caption.getCurrentTextEditor()->getText() == "Brightness");
+        caption.hideEditor (false);
+        ed.refreshNow();
+        CHECK (session.document() == doc);
+        CHECK (ed.presetNameButton().getButtonText() == title);
+
+        // A typed name is stored and shown as typed, in both languages.
+        caption.setText ("Wobble", juce::sendNotificationSync);
+        CHECK (session.document().macros[0].name == "Wobble" && caption.getText() == "Wobble" && hostName ("m1") == "Wobble");
+        language (ui::LangChoice::De);
+        CHECK (ed.soundPanel().macro (0)->captionLabel().getText() == "Wobble");
+        ed.undo();
+        ed.refreshNow();
+        CHECK (ed.soundPanel().macro (0)->captionLabel().getText() == bright);
+        language (ui::LangChoice::En);
+    }
+
+    // The knob rows: the knob's own name and the macro that drives it.
+    ed.showTab (1);
+    ed.refreshNow();
+    {
+        bool found = false;
+        for (int i = 0; ed.knobPanel().row (i) != nullptr; ++i)
+        {
+            auto* row = ed.knobPanel().row (i);
+            if (row->captionLabel().getText() != "Base cutoff")
+                continue;
+            found = true;
+            CHECK (row->rangeLabelText().contains ("M1 Brightness"));
+            CHECK (row->automationHint().contains ("M1 Brightness") && ! row->automationHint().contains (bright));
+        }
+        CHECK (found);
+        shot (ed, "macro-names-knobs-en");
+    }
+
+    // Every word of the list fits where names are shown, in the smallest window and in every theme.
+    for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+    {
+        ed.themeManager().select (theme);
+        language (ui::LangChoice::En);
+        struct Place
+        {
+            const char* what;
+            juce::Label* caption;
+            bool macros, knobs;
+        };
+        std::vector<Place> places;
+        ed.setView (SqnEditor::View::Expert);
+        ed.showTab (0);
+        ed.refreshNow();
+        places.push_back ({ "sound tab", &ed.soundPanel().macro (0)->captionLabel(), true, false });
+        const int soundW = places.back().caption->getWidth();
+        ed.showTab (1);
+        ed.refreshNow();
+        CHECK (ed.knobPanel().row (0) != nullptr);
+        const int knobW = ed.knobPanel().row (0)->captionLabel().getWidth();
+        const auto font = ed.knobPanel().row (0)->captionLabel().getFont();
+        ed.setView (SqnEditor::View::Simple);
+        ed.refreshNow();
+        const int simpleW = ed.simpleView()->macro (0).captionLabel().getWidth();
+        const auto border = ed.simpleView()->macro (0).captionLabel().getBorderSize().getLeftAndRight();
+        for (const sqn::ParamName& n : sqn::kParamNames)
+            for (const auto* word : { n.de, n.en, n.enMacro != nullptr ? n.enMacro : n.en })
+            {
+                const float need = textWidth (font, juce::String::fromUTF8 (word));
+                CHECKM (need <= static_cast<float> (knobW - border), "%s: knob row, '%s' needs %.1f, has %d", theme, word, need, knobW - border);
+                if (macroWords.count (n.de) == 0)
+                    continue;
+                CHECKM (need <= static_cast<float> (simpleW - border) && need <= static_cast<float> (soundW - border),
+                        "%s: macro cell, '%s' needs %.1f, has %d / %d", theme, word, need, simpleW - border, soundW - border);
+            }
+        std::printf ("  macro names (%s, 800x500): knob row %d, sound tab %d, simple view %d points\n", theme, knobW - border, soundW - border, simpleW - border);
+    }
+    ed.themeManager().select ("neon-cyber");
+    ed.setView (viewBefore);
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+}
+
 void gapTests (const juce::File&)
 {
     patchFileTests();
@@ -7703,6 +7852,7 @@ void gapTests (const juce::File&)
     canvasGapTests();
     curveGapTests();
     editorOpenTests();
+    macroNameTests();
 }
 
 }  // namespace

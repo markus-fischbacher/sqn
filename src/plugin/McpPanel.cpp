@@ -98,6 +98,39 @@ bool cut (juce::String& text)
     return shortened;
 }
 
+// A save proposal quotes the client. The box would wrap a long line and the row below would stand there like SQN's own
+// words, so the line is broken here and every part that goes on carries the mark.
+juce::String markedRows (const juce::String& text, const juce::Font& font, int width)
+{
+    const juce::String mark ("  | ");
+    const auto fits = [&] (const juce::String& s) { return juce::GlyphArrangement::getStringWidth (font, s) <= static_cast<float> (width); };
+    juce::StringArray rows;
+    for (const auto& line : juce::StringArray::fromLines (text))
+    {
+        auto prefix = line.startsWith (mark) ? mark : juce::String();
+        auto rest = line.substring (prefix.length());
+        while (rest.length() > 1 && ! fits (prefix + rest))
+        {
+            int low = 1, high = rest.length() - 1;  // the most characters that fit, one at least
+            while (low < high)
+            {
+                const int mid = (low + high + 1) / 2;
+                if (fits (prefix + rest.substring (0, mid)))
+                    low = mid;
+                else
+                    high = mid - 1;
+            }
+            const int blank = rest.substring (0, low + 1).lastIndexOfChar (' ');
+            const int end = blank > 0 ? blank : low;
+            rows.add (prefix + rest.substring (0, end).trimEnd());
+            rest = rest.substring (end).trimStart();
+            prefix = mark;
+        }
+        rows.add (prefix + rest);
+    }
+    return rows.joinIntoString ("\n");
+}
+
 int textHeight (const juce::String& text, const juce::Font& font, int width)
 {
     juce::AttributedString a;
@@ -482,6 +515,8 @@ void McpPanel::buildProposals (const McpState& s)
         const bool open = expanded.count (p.id) != 0;
         if (open)
             shown = text;
+        if (p.tool == "save_preset")
+            shown = markedRows (shown, uiFont (13.0f), width - 32);  // room for the box's edges
         auto* field = b.field (shown, "change" + index, false);
         // As high as its text: everything shown can be read without scrolling inside the box.
         field->setBounds (0, 0, width, 30);

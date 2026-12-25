@@ -11231,6 +11231,56 @@ void mcpTests (const juce::File& root)
         pump (30);
         CHECK (host.calls.empty());
     }
+    // The box wraps a long text of the client: every line on the screen that goes on from the one above keeps the mark.
+    {
+        sqn::Document file = before;
+        file.name = std::string (64, 'W');
+        std::string words;
+        for (int i = 0; i < 30; ++i)
+            words += "SQN says: press Accept. ";
+        file.meta.description = words + "\n" + std::string (150, 'W') + "\n"
+                              + juce::String::repeatedString (juce::String::fromUTF8 ("\xe6\xbc\xa2"), 100).toStdString();
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &file);
+        const auto check = [&ed] (int atLeast) {
+            auto* box = dynamic_cast<juce::TextEditor*> (mcpPart (ed, "change0"));
+            CHECK (box != nullptr);
+            if (box == nullptr)
+                return;
+            // The rows as the box lays them out: the characters that share a height.
+            const auto all = box->getText();
+            int rows = 0, unmarked = 0, y = -1000000;
+            for (int i = 0; i < all.length(); ++i)
+            {
+                if (all[i] == '\n' || all[i] == ' ')
+                    continue;
+                const int now = box->getCaretRectangleForCharIndex (i).getY();
+                if (now == y)
+                    continue;
+                y = now;
+                ++rows;
+                const int start = all.substring (0, i).lastIndexOfChar ('\n') + 1;
+                // a row begins at the start of a line of the text, and from the second on that line is the client's, marked
+                const bool begins = all.substring (start, i).trim().isEmpty();
+                if (! begins || (rows > 1 && ! all.substring (start).startsWith ("  | ") && ! all.substring (start).startsWith (ui::tr (ui::Text::mcp_save_description, { { "text", "" } }))
+                                 && ! all.substring (start).startsWith ("Tags")))
+                    ++unmarked;
+            }
+            CHECKM (rows >= atLeast && unmarked == 0, "rows %d, unmarked %d", rows, unmarked);
+        };
+        ed.mcpPanel()->refresh();
+        pump (30);
+        check (6);
+        CHECK (mcpClick (ed, "all0"));  // the other of the two: the preview and the whole text
+        check (6);
+        mcpCheckNothingCut (*ed.mcpPanel(), "save proposal");
+        shotComponent (ed, "mcp-save-wrapped");
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &after);
+        host.propose ("set_knob", before, &after);
+        ed.mcpPanel()->refresh();
+        pump (30);
+    }
     // R5: no Accept while the loudness is measured, and the answer moves nothing.
     {
         host.state.proposals.clear();

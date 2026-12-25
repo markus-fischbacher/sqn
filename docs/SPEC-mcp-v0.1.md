@@ -573,3 +573,6 @@ Aus der Prüfung geändert:
 - **Texte aus `load_patch`:** Namen, Autor, Lizenz, Beschreibung und Tags werden jetzt wie alle Texte der KI gesäubert (3.5).
 - **Würfel-Sperren:** `load_patch` behält Deine Sperren, auch wenn die Datei andere nennt (5: „Sperren setzt oder löst der Server nicht“).
 
+- **„Klang behalten“:** Der Knopf (Statuszeile und Panel) gehört zu genau der Messung, deren Zahl auf ihm steht. Hat sich seither der Klang, der Master-Pegel (in ganzen dB) oder die Samplerate geändert, gibt ein Klick nichts frei; es wird neu gemessen und der Knopf zeigt das an. **Warum:** Die Anzeige läuft etwas hinterher, und ohne Bestätigung ändert die KI den Klang direkt. Wortlaut und Aussehen bleiben. *Bitte prüfen.*
+- **Instanz schließen während eines Speicherns:** Wird eine Instanz entfernt, während ihr angenommenes Speichern noch schreibt, wartet der Message-Thread nicht mehr darauf (bisher bis zum Zeitlimit von 2 s, wenn gleichzeitig ein zweites `save_preset` lief). Die Datei wird trotzdem fertig geschrieben.
+- **Beschreibung im Speichern-Vorschlag:** Auch jede umgebrochene Fortsetzungszeile im Kasten beginnt mit „|“, ebenso die eines langen Namens oder langer Tags. **Warum:** Text der KI kann so nie wie ein Satz von SQN aussehen.

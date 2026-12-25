@@ -68,6 +68,17 @@ Regeln:
 - Die Grenzen des Formats gelten: höchstens 16 Tags zu je 32 Zeichen (`core/include/sqn/document.h:137-138`).
 - Die Liste ist eine Datei im Kern (eine Quelle für Oberfläche, Würfel und MCP). Kennungen werden nie umbenannt oder wiederverwendet.
 
+### 3a. Namen von Macros und Reglern (25.12.2026)
+
+**Entschieden (Maxx):** Die Namen in den mitgelieferten Klängen bleiben so, wie sie sind (deutsch). Die englische Oberfläche zeigt englische.
+
+- **Die Datei bleibt unverändert.** Gespeichert ist ein Name je Macro und Regler, ohne neues Feld. Eine feste Wortliste im Kern (`core/include/sqn/param_names.h`, wie die Tag-Liste) ordnet jedem mitgelieferten deutschen Namen ein englisches Wort zu (höchstens 14 Zeichen). **Warum:** Bytes und Prüfsummen der Presets bleiben gleich, ältere Versionen lesen die Dateien wie bisher.
+- **Nur die Anzeige übersetzt, und nur ins Englische.** Die deutsche Oberfläche zeigt immer den gespeicherten Namen. Ein Name, der nicht in der Liste steht, erscheint in beiden Sprachen wie getippt.
+- **Umbenennen:** Das Eingabefeld beginnt mit dem angezeigten Namen. Bleibt er unverändert, wird nichts gespeichert und der Klang gilt nicht als geändert. Was Du tippst, wird so gespeichert.
+- **Grenze:** Tippst Du selbst ein deutsches Wort aus der Liste (zum Beispiel „Biss“) und stellst auf Englisch, siehst Du das englische Wort („Bite“). Gespeichert bleibt Dein Wort, und die Bedeutung ist dieselbe. Ob ein Name von Dir oder aus dem Werk stammt, wird bewusst nicht gespeichert.
+- **Nicht übersetzt:** die Parameternamen, die die DAW bekommt (sie bleiben beim gespeicherten Namen, weil Hosts sie merken und die Sprache je Rechner umstellbar ist), Dateien, Diagnose und die Suche (sie durchsucht keine Regler-Namen).
+- **Neue Namen:** `sqn_param_names_tests` sammelt alle Namen aus Werks-Presets, Vorlagen, ganzen Klängen, Würfel-Rezepten und eingebauten Bausteinen und schlägt fehl, wenn einer in der Liste fehlt. Slot-, Morph- und XY-Namen haben die mitgelieferten Klänge keine; bekäme einer welche, schlägt der Test ebenfalls fehl.
+
 **Heutige Dateien:**
 
 | Datei | Tags heute | Ergebnis |

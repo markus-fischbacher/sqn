@@ -1144,7 +1144,9 @@ void Synth::startNote(int note, float velocity, bool mono) {
 // prepare() takes part too; otherwise the same key would start alike every time. No time, no global state.
 double Synth::startPhaseOffset(int note, int unison) const {
     uint64_t seed = rnd::mix(rnd::mix(static_cast<uint64_t>(note) ^ 0x50484153ull) ^ static_cast<uint64_t>(unison));
-    seed = rnd::mix(seed ^ static_cast<uint64_t>(std::llround(beatPosition() * 960.0)));
+    // The position carries the last bits of wherever playback started. A note exactly half way between two 1/960 beats
+    // would round either way by them, so the rounding edge sits 1/256 of a tick below the half.
+    seed = rnd::mix(seed ^ static_cast<uint64_t>(std::llround(beatPosition() * 960.0 + 1.0 / 256.0)));
     if (beatHeld_) seed = rnd::mix(seed ^ heldStrikes_);
     return static_cast<double>(rnd::mix(seed) >> 11) * 0x1.0p-53;
 }

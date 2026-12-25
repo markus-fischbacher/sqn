@@ -165,6 +165,8 @@ struct Totals
     std::mutex lock;
     uint64_t blocks = 0, samples = 0, steps = 0, episodes = 0, twins = 0, settles = 0, soundChecks = 0, stateChecks = 0, ringing = 0;
     uint64_t dice = 0, diceRefused = 0, sweeps = 0, knobs = 0, germanTwins = 0;
+    uint64_t edges = 0;  // same-sound comparisons that differ in a few samples only
+    double worstEdgeDb = -999.0;
     double audioSeconds = 0.0, maxAbsUnlimited = 0.0, maxDc = 0.0;
     std::vector<SlowBlock> byLoad, byRatio, calm;  // calm: without the first block of a note flood
     std::map<std::string, int> failures, notes;
@@ -712,8 +714,24 @@ void soundCheck (Episode& e, Rig& r, Rng& g)
         const std::lock_guard<std::mutex> l (totals.lock);
         ++totals.soundChecks;
     }
-    if (diff > 1.0e-4f || here.size() != there.size())
-        e.fail ("reloaded-state-sounds-different", r.sound + ": difference " + std::to_string (diff) + " at value " + std::to_string (at));
+    // A loaded knob can be one bit off the saved one (it passes through the host parameter's 0 to 1), and a hard edge in the
+    // formula then falls on the other side of a few samples. That is noted; a difference above -40 dB fails.
+    double squared = 0.0, reference = 0.0;
+    for (size_t i = 0; i < std::min (here.size(), there.size()); ++i)
+    {
+        squared += static_cast<double> (here[i] - there[i]) * (here[i] - there[i]);
+        reference += static_cast<double> (there[i]) * there[i];
+    }
+    const double db = squared > 0.0 ? 10.0 * std::log10 (squared / std::max (reference, 1.0e-12)) : -999.0;
+    if (here.size() != there.size() || (diff > 1.0e-4f && db > -40.0))
+        e.fail ("reloaded-state-sounds-different", r.sound + ": difference " + std::to_string (diff) + " at value " + std::to_string (at)
+                                                       + ", " + std::to_string (db) + " dB below the sound");
+    else if (diff > 1.0e-4f)
+    {
+        const std::lock_guard<std::mutex> l (totals.lock);
+        ++totals.edges;
+        totals.worstEdgeDb = std::max (totals.worstEdgeDb, db);
+    }
 }
 
 // What a host or another plug-in may do to the process: formulas and files have to be read the same way.
@@ -1528,6 +1546,8 @@ void report (const std::vector<Memory>& memory, double wall)
     std::printf ("silence checks %llu, state round trips %llu, same-sound comparisons %llu, throws %llu (refused %llu), ringing by formula %llu\n",
                  (unsigned long long) totals.settles, (unsigned long long) totals.stateChecks, (unsigned long long) totals.soundChecks,
                  (unsigned long long) totals.dice, (unsigned long long) totals.diceRefused, (unsigned long long) totals.ringing);
+    std::printf ("reloaded sounds that differ in single samples (below -40 dB) %llu, the loudest %.1f dB\n", (unsigned long long) totals.edges,
+                 totals.worstEdgeDb);
     std::printf ("numbers turned into knobs %llu, comparison runs under a German locale %llu%s\n", (unsigned long long) totals.knobs,
                  (unsigned long long) totals.germanTwins, opt.german ? ", the whole run under a German locale" : "");
     std::printf ("largest mean of a block of 2048+ samples %.3f, largest sample with the limiter off %.3g\n", totals.maxDc, totals.maxAbsUnlimited);

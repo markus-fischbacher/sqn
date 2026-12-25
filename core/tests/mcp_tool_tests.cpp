@@ -222,6 +222,10 @@ void testChange(const fs::path& dir) {
     CHECK(has(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"value\":1}]")), "follows macro m1"));
     CHECK(succeeded(server.call("set_setting", server.write("\"name\":\"unison\",\"value\":4"))) && h.setting(Setting::Unison) == 4);
     CHECK(succeeded(server.call("set_setting", server.write("\"name\":\"patch_name\",\"value\":\"From the AI\""))) && h.s.document().name == "From the AI");
+    // A resonance that a macro drives keeps its own value without effect, and the answer says so.
+    CHECK(h.s.execute(BindResonanceMacro{1, 0.1f, 0.9f}).ok);
+    CHECK(has(server.call("set_setting", server.write("\"name\":\"filter_resonance\",\"value\":0.5")), "follows macro m2"));
+    CHECK(h.s.execute(UnbindResonanceMacro{}).ok);
     CHECK(succeeded(server.call("set_effect", server.write("\"name\":\"reverb_on\",\"value\":1"))) && h.setting(Setting::ReverbOn) == 1);
     r = server.call("set_setting", server.write("\"name\":\"polyphony\",\"value\":1e300"));
     CHECK(has(r, "\"isError\":true") && h.setting(Setting::Polyphony) >= 1 && h.setting(Setting::Polyphony) <= 32);
@@ -473,6 +477,10 @@ void testBlocksAndDice(const fs::path& dir) {
     CHECK(succeeded(r) && has(r, "seed") && h.revision() == revision + 1 && h.s.topStepIsMcp());
     CHECK(h.setting(Setting::Limiter) == 1);
     CHECK(has(server.call("roll_dice", server.write("\"mode\":\"new\",\"type\":\"kick\",\"strength\":1000")), "-32602"));
+    for (const DiceType type : kDiceTypes) {  // every type of the buttons, and the thrown patch is of that type
+        r = server.call("roll_dice", server.write("\"mode\":\"new\",\"type\":" + jstr(diceTypeKey(type))));
+        CHECK(succeeded(r) && h.s.document().dice.type == type);
+    }
 }
 
 // ---------------------------------------------------------------- resources (section 6)

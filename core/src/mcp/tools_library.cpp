@@ -121,7 +121,9 @@ ToolResult rollDice(const json::Value& args, ToolContext& ctx) {
     if (ctx.services == nullptr) return noServices();
     const std::string type = textArg(args, "type");
     DiceRequest request;
-    request.type = type == "bass" ? DiceType::Bass : type == "arp" ? DiceType::Arp : type == "pad" ? DiceType::Pad : DiceType::Kick;
+    request.type = DiceType::Kick;  // the schema admits only the keys of kDiceTypes
+    for (const DiceType t : kDiceTypes)
+        if (type == diceTypeKey(t)) request.type = t;
     request.mode = textArg(args, "mode") == "mutate" ? DiceMode::Mutate : DiceMode::New;
     request.strength = static_cast<int>(intArg(args, "strength", request.mode == DiceMode::New ? 50 : 30));
     if (const std::string seed = textArg(args, "seed"); !seed.empty()) {

@@ -174,7 +174,7 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `list_blocks` | `role?`, `category?` | Bausteine: `id`, Version, Namen, Tooltip, Rollen, Herkunft; dazu Ladefehler | `BlockLibrary`: `list`, `diagnostics` | B |
 | `get_block` | `id` | die ganze geprüfte Definition | `BlockLibrary`: `get` | M016 |
 | `insert_block` | `slot`, `id`, `update_versions?` | Änderung (ein Undo-Schritt) | `BlockLibrary`: `makeInsertCommand` | M016, M017, C, P |
-| `roll_dice` | `mode` (`new` oder `mutate`), `type` (`kick`, `bass`, `arp`, `pad`), `strength` 0–100, `seed?` | Änderung, dazu Seed-Code und Zahl der Versuche | `Dice`: `roll`, dann `SetPatch` | D001–D005, M009 |
+| `roll_dice` | `mode` (`new` oder `mutate`), `type` (`kick`, `bass`, `arp`, `pad`, `stab`, `fx`), `strength` 0–100, `seed?` | Änderung, dazu Seed-Code und Zahl der Versuche | `Dice`: `roll`, dann `SetPatch` | D001–D005, M009 |
 | `undo` | – | Änderung | `Session` Rückgängig, nur eigene Schritte (O16) | M015 |
 | `list_presets` | `category?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
 | `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |

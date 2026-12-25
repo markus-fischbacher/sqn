@@ -153,7 +153,13 @@ ToolResult setSetting(const json::Value& args, ToolContext& ctx) {
         if (value.type != json::Value::Type::Number) return ToolResult::invalid("this setting takes a number");
         cmd = SetSetting{*setting, value.asDouble()};
     }
-    return change(ctx, args, "set_setting", [&](InstanceHost& host, Plan& plan) { return planCommand(host, plan, cmd); });
+    return change(ctx, args, "set_setting", [&](InstanceHost& host, Plan& plan) {
+        Warnings w;
+        const int macro = host.session().document().resonanceMacro.macro;
+        if (name == settingInfo(Setting::FilterResonance).name && macro >= 0)
+            w.add("filter_resonance follows macro m" + std::to_string(macro + 1) + ": its own value has no effect.");
+        return planCommand(host, plan, cmd, w);
+    });
 }
 
 ToolResult setEffect(const json::Value& args, ToolContext& ctx) {

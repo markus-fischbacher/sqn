@@ -99,6 +99,9 @@ private:
     void collect();  // takes over the answers of finished background work
     Item* find(const std::string& id);
     std::deque<Item> items_;
+    // Writes that still run for an instance that is gone. dropInstance() must not wait for them: a write waits for the save
+    // lock, whose holder may wait for the message thread. They touch no instance; the end of the store waits for them.
+    std::vector<std::future<Apply>> orphans_;
     std::map<std::string, std::pair<InstanceHost*, double>> notices_;
 };
 

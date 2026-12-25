@@ -65,6 +65,19 @@ void aiGain (SqnProcessor& p, double db)
     p.session().setMcpMark (false);
 }
 
+// The measurement "Klang behalten" shows once it has its number; then the click on it.
+uint64_t measuredGuard (SqnProcessor& p)
+{
+    auto s = p.mcp().mcpState();
+    for (int i = 0; i < 600 && s.guarded && s.releaseMeasure == sqn::mcp::Measure::Pending; ++i)
+    {
+        juce::Thread::sleep (20);
+        s = p.mcp().mcpState();
+    }
+    return s.releaseMeasured;
+}
+void keep (SqnProcessor& p) { p.mcp().keepSound (measuredGuard (p)); }
+
 // A host thread's save: from the message thread's copy.
 bool saveSaysGuarded (SqnProcessor& p)
 {
@@ -103,12 +116,13 @@ void testWaitingLoadsKeepTheNote()
     }
 
     // "Klang behalten" clicked while a guarded state waits: that one has not been heard, so it is loaded and not kept.
+    const auto shown = measuredGuard (*p);
     std::thread again ([&] { p->setStateInformation (guarded.getData(), (int) guarded.getSize()); });
     juce::Thread::sleep (200);
-    p->mcp().keepSound();
+    p->mcp().keepSound (shown);
     CHECK (p->session().guarded() && saveSaysGuarded (*p));
     again.join();
-    p->mcp().keepSound();
+    keep (*p);
     CHECK (! p->session().guarded() && ! saveSaysGuarded (*p));
 }
 }
@@ -198,7 +212,7 @@ int main()
             CHECK (peak (true) <= ceiling);  // bypassed: what still sounds is held too
             const float back = peak (false);
             CHECK (back > 0.0f && back <= ceiling);
-            g.mcp().keepSound();
+            keep (g);
             CHECK (! saved().contains ("ai_unreleased"));
         }
         // The guard ends by another way than "Klang behalten": whatever the plug-in does then, the AI's sound is never
@@ -353,10 +367,11 @@ int main()
             aiGain (*a, 3.0);
             doc.name = "Third sound";
             const auto third = sqn::serializePatch (doc);
+            const auto label = measuredGuard (*a);
             std::thread last ([&] { a->setStateInformation (third.data(), (int) third.size()); });
             juce::Thread::sleep (200);
             const auto releases = a->session().releases();
-            a->mcp().keepSound();
+            a->mcp().keepSound (label);
             CHECK (a->session().document().name == "Third sound" && a->session().releases() == releases);
             last.join();
         }

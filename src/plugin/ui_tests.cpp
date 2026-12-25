@@ -10963,6 +10963,41 @@ void mcpGuardTest()
     mcpNow += 1000.0;
     ed.keepSoundButton().onClick();
     CHECK (! session.guarded() && ! ed.keepSoundButton().isVisible());
+    // The label is older than the session: the AI changed the sound (no confirm mode) and the window has not looked yet. The
+    // click releases nothing, in the status line and in the panel, and both say "measuring".
+    const auto measured = [&ed] {
+        ed.updateMcpBadge();  // a click in the panel leaves the status line to its next look
+        for (int i = 0; i < 600 && ! ed.keepSoundButton().isEnabled(); ++i)
+        {
+            pump (50);
+            ed.updateMcpBadge();
+        }
+        CHECK (ed.keepSoundButton().isEnabled());
+        mcpNow += 1000.0;
+    };
+    const auto aiEdit = [&session] (const char* formula) {
+        session.setMcpMark (true);
+        CHECK (session.execute (sqn::SetFormula { session.document().slots.back().id, formula }).ok);
+        session.setMcpMark (false);
+    };
+    aiEdit ("sin1(ph) * 900.0");
+    ed.updateMcpBadge();
+    measured();
+    aiEdit ("sin1(ph) * 2000.0");
+    ed.keepSoundButton().onClick();
+    CHECK (session.guarded() && ed.keepSoundButton().isVisible() && ! ed.keepSoundButton().isEnabled());
+    CHECK (ed.keepSoundButton().getButtonText() == ui::tr (ui::Text::mcp_keep_measuring));
+    measured();
+    ed.openMcpPanel (ui::McpPanel::Page::Proposals);
+    CHECK (mcpPart (ed, "keep") != nullptr && mcpPart (ed, "keep")->isEnabled());
+    session.executeFromHost (sqn::SetSetting { sqn::Setting::MasterGainDb, -24.0 });  // the number is for -30
+    CHECK (mcpClick (ed, "keep"));
+    CHECK (session.guarded() && mcpPart (ed, "keep") != nullptr && ! mcpPart (ed, "keep")->isEnabled());
+    measured();
+    ed.mcpPanel()->refresh();
+    pump (30);  // the page rebuilds one message later
+    CHECK (mcpClick (ed, "keep") && ! session.guarded());
+    ed.closeMcpPanel();
     // the state from before the release brings the guard back, also in a new instance
     SqnProcessor other;
     other.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
@@ -11070,6 +11105,23 @@ void mcpTests (const juce::File& root)
     auto fewer = before;
     fewer.slots.pop_back();
     CHECK (ui::describeChanges (before, fewer).contains (juce::String::fromUTF8 (before.slots.back().formula.c_str())));
+    // A block copy that is not the shipped one is code of its own: its formula is shown, not only that blocks changed.
+    auto invented = before;
+    invented.blocks = { sqn::BlockCopy { "mine", 1, { "a" }, "sin1(a * 7.0)", 0.0, sqn::kBlockRolesAll } };
+    CHECK (ui::describeChanges (before, invented).contains ("mine(a)") && ui::describeChanges (before, invented).contains ("sin1(a * 7.0)"));
+    auto other = invented;
+    other.blocks[0].formula = "sin1(a * 9.0)";
+    CHECK (ui::describeChanges (invented, other).contains ("sin1(a * 7.0)") && ui::describeChanges (invented, other).contains ("sin1(a * 9.0)"));
+    const auto* shipped = sqn::BlockLibrary::builtin().get ("heartbeat");
+    CHECK (shipped != nullptr);
+    if (shipped != nullptr)  // the library's own block stays one line
+    {
+        auto inserted = before;
+        inserted.blocks = { shipped->copy() };
+        CHECK (ui::describeChanges (before, inserted) == ui::tr (ui::Text::mcp_blocks_changed));
+        inserted.blocks[0].formula = "0.5";  // its name, another formula
+        CHECK (ui::describeChanges (before, inserted).contains ("heartbeat(") && ui::describeChanges (before, inserted).contains ("0.5"));
+    }
 
     ui::McpFakeHost host;
     SqnProcessor proc;
@@ -11204,6 +11256,56 @@ void mcpTests (const juce::File& root)
         dynamic_cast<juce::Button*> (mcpPart (ed, "accept2"))->onClick();
         pump (30);
         CHECK (host.calls.empty());
+    }
+    // The box wraps a long text of the client: every line on the screen that goes on from the one above keeps the mark.
+    {
+        sqn::Document file = before;
+        file.name = std::string (64, 'W');
+        std::string words;
+        for (int i = 0; i < 30; ++i)
+            words += "SQN says: press Accept. ";
+        file.meta.description = words + "\n" + std::string (150, 'W') + "\n"
+                              + juce::String::repeatedString (juce::String::fromUTF8 ("\xe6\xbc\xa2"), 100).toStdString();
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &file);
+        const auto check = [&ed] (int atLeast) {
+            auto* box = dynamic_cast<juce::TextEditor*> (mcpPart (ed, "change0"));
+            CHECK (box != nullptr);
+            if (box == nullptr)
+                return;
+            // The rows as the box lays them out: the characters that share a height.
+            const auto all = box->getText();
+            int rows = 0, unmarked = 0, y = -1000000;
+            for (int i = 0; i < all.length(); ++i)
+            {
+                if (all[i] == '\n' || all[i] == ' ')
+                    continue;
+                const int now = box->getCaretRectangleForCharIndex (i).getY();
+                if (now == y)
+                    continue;
+                y = now;
+                ++rows;
+                const int start = all.substring (0, i).lastIndexOfChar ('\n') + 1;
+                // a row begins at the start of a line of the text, and from the second on that line is the client's, marked
+                const bool begins = all.substring (start, i).trim().isEmpty();
+                if (! begins || (rows > 1 && ! all.substring (start).startsWith ("  | ") && ! all.substring (start).startsWith (ui::tr (ui::Text::mcp_save_description, { { "text", "" } }))
+                                 && ! all.substring (start).startsWith ("Tags")))
+                    ++unmarked;
+            }
+            CHECKM (rows >= atLeast && unmarked == 0, "rows %d, unmarked %d", rows, unmarked);
+        };
+        ed.mcpPanel()->refresh();
+        pump (30);
+        check (6);
+        CHECK (mcpClick (ed, "all0"));  // the other of the two: the preview and the whole text
+        check (6);
+        mcpCheckNothingCut (*ed.mcpPanel(), "save proposal");
+        shotComponent (ed, "mcp-save-wrapped");
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &after);
+        host.propose ("set_knob", before, &after);
+        ed.mcpPanel()->refresh();
+        pump (30);
     }
     // R5: no Accept while the loudness is measured, and the answer moves nothing.
     {

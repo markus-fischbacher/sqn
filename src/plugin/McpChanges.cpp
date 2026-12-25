@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Ui.h"
+#include "sqn/blocks.h"
 #include "sqn/effects.h"
 #include "sqn/number_knob.h"
 #include "sqn/param_names.h"
@@ -276,6 +277,28 @@ void bindings (Out& out, const sqn::Document& a, const sqn::Document& b)
             out.lines.add (tr (Text::mcp_binding_added, { { "what", constant (b, c) } }));
 }
 
+// A block copy is code that formulas run. One that is not the shipped block of its name (a client's, one of the person's
+// files) is shown like a formula: the slot line alone would only say its name.
+void blocks (Out& out, const sqn::Document& a, const sqn::Document& b)
+{
+    for (const auto& now : b.blocks)
+    {
+        const auto was = std::find_if (a.blocks.begin(), a.blocks.end(), [&now] (const sqn::BlockCopy& c) { return c.id == now.id; });
+        if (was != a.blocks.end() && *was == now)
+            continue;
+        if (const auto* shipped = sqn::BlockLibrary::builtin().get (now.id); shipped != nullptr && shipped->copy() == now)
+            continue;
+        juce::StringArray params;
+        for (const auto& p : now.params)
+            params.add (text (p));
+        const auto title = text (now.id) + "(" + params.joinIntoString (", ") + ")";
+        if (was != a.blocks.end())
+            out.formula (title, was->formula, now.formula);
+        else
+            out.change (title, tr (Text::mcp_none), quoted (now.formula));
+    }
+}
+
 void morphs (Out& out, const sqn::Document& a, const sqn::Document& b)
 {
     for (size_t n = 0; n < b.morphs.size(); ++n)
@@ -373,7 +396,10 @@ juce::String describeChanges (const sqn::Document& a, const sqn::Document& b)
         out.change (tr (Text::mcp_tags), quoted (join (a.meta.tags)), quoted (join (b.meta.tags)));
     }
     if (! (a.blocks == b.blocks))
+    {
         out.lines.add (tr (Text::mcp_blocks_changed));
+        blocks (out, a, b);
+    }
     // Parts without a sound: the canvas, the dice, what an old file is read with.
     if (a.canvas != b.canvas || ! (a.dice == b.dice) || ! (a.locks == b.locks) || a.version1Formulas != b.version1Formulas
         || (out.lines.isEmpty() && ! (a == b)))

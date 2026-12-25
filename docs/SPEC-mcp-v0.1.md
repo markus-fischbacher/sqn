@@ -570,7 +570,17 @@ Aus der Prüfung geändert:
 - **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
 - Ein angenommenes Speichern schreibt die Datei im Hintergrund. Ein fehlgeschlagener Start steht als Problem im Feld.
 
-### 13.7 Zwei Fähigkeiten mehr (Maxx, 26.12.2026)
+### 13.7 Dritte Sicherheitsprüfung (25.12.2026)
+
+- **Zusammenfassung eines Vorschlags:** Ein Patch kann eigene Baustein-Kopien mitbringen, also Formeln, die ein Slot nur beim Namen ruft. Bisher stand im Vorschlag nur „Bausteine geändert“. Jetzt zeigt er die Formel jeder neuen oder geänderten Kopie, die nicht genau der mitgelieferte Baustein ihres Namens ist. **Warum:** Du sollst den Code sehen, den Du übernimmst. Mitgelieferte Bausteine sehen aus wie zuvor. *Bitte prüfen.*
+- **Texte aus `load_patch`:** Namen, Autor, Lizenz, Beschreibung und Tags werden jetzt wie alle Texte der KI gesäubert (3.5).
+- **Würfel-Sperren:** `load_patch` behält Deine Sperren, auch wenn die Datei andere nennt (5: „Sperren setzt oder löst der Server nicht“).
+
+- **„Klang behalten“:** Der Knopf (Statuszeile und Panel) gehört zu genau der Messung, deren Zahl auf ihm steht. Hat sich seither der Klang, der Master-Pegel (in ganzen dB) oder die Samplerate geändert, gibt ein Klick nichts frei; es wird neu gemessen und der Knopf zeigt das an. **Warum:** Die Anzeige läuft etwas hinterher, und ohne Bestätigung ändert die KI den Klang direkt. Wortlaut und Aussehen bleiben. *Bitte prüfen.*
+- **Instanz schließen während eines Speicherns:** Wird eine Instanz entfernt, während ihr angenommenes Speichern noch schreibt, wartet der Message-Thread nicht mehr darauf (bisher bis zum Zeitlimit von 2 s, wenn gleichzeitig ein zweites `save_preset` lief). Die Datei wird trotzdem fertig geschrieben.
+- **Beschreibung im Speichern-Vorschlag:** Auch jede umgebrochene Fortsetzungszeile im Kasten beginnt mit „|“, ebenso die eines langen Namens oder langer Tags. **Warum:** Text der KI kann so nie wie ein Satz von SQN aussehen.
+
+### 13.8 Zwei Fähigkeiten mehr (Maxx, 26.12.2026)
 
 - **Macro an die Filter-Resonanz:** `set_macro` nimmt als Ziel neben Reglern auch die Resonanz: `bind: [{"setting": "filter_resonance", "lo": 0.2, "hi": 0.8}]`, lösen mit `unbind: ["filter_resonance"]`. `lo` und `hi` liegen zwischen 0 und 1. Ohne Filter-Slot wird gebunden, die Antwort warnt, dass es noch nichts bewirkt.
 - **Zahl zum Regler:** neues Werkzeug `number_to_knob` mit `slot` und `ordinal` (Zahl ab 0, von links, wie bei `set_constant_binding`). Es nutzt dieselbe Funktion wie die Oberfläche: nächster freier Regler, Klang Bit für Bit gleich, ein Undo-Schritt.

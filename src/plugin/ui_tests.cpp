@@ -8101,6 +8101,11 @@ void diagnosticsTests()
         ed.saveDiagnosticsFile (target);
         CHECK (target.withFileExtension (".txt").loadFileAsString() == plain);
         CHECK (panel->resultText() == ui::tr (ui::Text::diag_saved));
+        // A name without an ending gets .txt; a file that has that name already is not written over.
+        const auto taken = target.getSiblingFile ("taken.txt");
+        taken.replaceWithText ("mine");
+        ed.saveDiagnosticsFile (target.getSiblingFile ("taken"));
+        CHECK (taken.loadFileAsString() == "mine" && target.getSiblingFile ("taken(2).txt").loadFileAsString() == ed.diagnosticsPanel()->report());
         ed.saveDiagnosticsFile (target.getParentDirectory().getChildFile ("no/such/folder.txt"));
         CHECK (panel->resultText() == ui::tr (ui::Text::file_unwritable));
         target.getParentDirectory().deleteRecursively();

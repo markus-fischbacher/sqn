@@ -68,7 +68,18 @@ endif()
 
 # Factory presets (presets/factory/*.sqnpatch) are embedded as text: the files are the single source of the built-in
 # presets. Order = menu order (Init first). A change of a file re-runs cmake and regenerates the include.
-set(SQN_FACTORY_PRESETS init kick bass arp pad)
+# The bank (PLAN-phase3 package 10) follows the first four, by category as in the browser, then as in presets/factory/bank.json.
+# The same order as programPresetIds() (core/src/preset_library.cpp): a new preset goes to the end.
+set(SQN_BANK_PRESETS
+    fold-kick
+    burst-clap wire-snare tin-lid clay-circle
+    deep-current attractor-reese tunnel-roll jaw-motor floor-weight heavy-tally
+    vowel-line accent-acid wide-dawn stiff-wire amber-tine dew-thread
+    binary-stairs triple-lift night-gears
+    dub-chord corner-organ grim-swirl
+    golden-mist cellar-weather bit-fence slow-quilt
+    countdown-riser last-bounce wrist-wax)
+set(SQN_FACTORY_PRESETS init kick bass arp pad ${SQN_BANK_PRESETS})
 set(SQN_FACTORY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory)
 set(SQN_FACTORY_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/factory_presets.inc)
 set(_sqn_inc "")
@@ -490,22 +501,29 @@ if(Python3_Interpreter_FOUND)
 endif()
 
 # Preset bank (PLAN-phase3 package 10): level, NaN, DC, mono below 150 Hz, clicks, aliasing, macro extremes and reference
-# renders of the candidates in presets/draft (not embedded in the plug-in, not in the DAW program list). --apply levels them.
-#   cmake --build build --target hoermappe_bank   -> build/hoermappe-bank
+# renders of the bank in presets/factory and of candidates in presets/draft (not embedded in the plug-in, not in the DAW
+# program list). --apply levels them.   cmake --build build --target hoermappe_bank   -> build/hoermappe-bank
 add_executable(sqn_bank_tests tests/bank_tests.cpp)
 target_link_libraries(sqn_bank_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_bank_tests PRIVATE tools bench)
 target_compile_definitions(sqn_bank_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 # One ctest per preset, so they run side by side.
-file(GLOB _sqn_bank CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../presets/draft/*.sqnpatch)
-foreach(_file IN LISTS _sqn_bank)
-    get_filename_component(_id ${_file} NAME_WE)
+foreach(_id IN LISTS SQN_BANK_PRESETS)
     add_test(NAME sqn_bank_${_id} COMMAND sqn_bank_tests --only ${_id})
 endforeach()
+set(_sqn_draft_dir ${CMAKE_CURRENT_SOURCE_DIR}/../presets/draft)
+file(GLOB _sqn_drafts CONFIGURE_DEPENDS ${_sqn_draft_dir}/*.sqnpatch)
+foreach(_file IN LISTS _sqn_drafts)
+    get_filename_component(_id ${_file} NAME_WE)
+    add_test(NAME sqn_draft_${_id} COMMAND sqn_bank_tests --dir ${_sqn_draft_dir} --only ${_id})
+endforeach()
+# The two folders and their bank.json agree (also when presets/draft is empty).
+add_test(NAME sqn_bank_folder COMMAND sqn_bank_tests --folder)
+add_test(NAME sqn_draft_folder COMMAND sqn_bank_tests --dir ${_sqn_draft_dir} --folder)
 # Under `ctest -j` the long ones start first.
 set_tests_properties(sqn_dice_net_tests sqn_fuzz_run sqn_science_pack_tests PROPERTIES COST 40)
 add_custom_target(hoermappe_bank COMMAND sqn_bank_tests --listen ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-bank
-    DEPENDS sqn_bank_tests COMMENT "Rendering the preset bank candidates into build/hoermappe-bank")
+    DEPENDS sqn_bank_tests COMMENT "Rendering the preset bank into build/hoermappe-bank")
 
 add_executable(sqn_theme_tests tests/theme_test.cpp)
 target_link_libraries(sqn_theme_tests PRIVATE sqn_core sqn_warnings)

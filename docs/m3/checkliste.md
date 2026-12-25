@@ -16,7 +16,7 @@ Stand: 24.12.2026, geprüft am Stand `main` (e9ef204); Entscheidungen bis 25.12.
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
 | Neue Bausteine und Rausch-Hi-Hat abnehmen | Du | Paket 5 | erledigt am 24.12.: 8 Bausteine und 1 Klang aufgenommen, 2 gestrichen |
-| 30 Presets für die Bank, abgenommen | Du (hören), Agent | `PLAN-phase3`, Paket 10 | alle 30 abgenommen (25.12.), für die Beta fehlt nichts; offen: Umzug aus `presets/draft/` in die feste Bank |
+| 30 Presets für die Bank, abgenommen | Du (hören), Agent | `PLAN-phase3`, Paket 10 | alle 30 abgenommen (25.12.), für die Beta fehlt nichts; in der festen Bank (`presets/factory/`, eingebettet, Programme 5 bis 34) |
 | Glossar und Übersicht „Tasten und Maus“ in der Hilfe | Agent, Du liest | Entscheidung 24.12. | geschrieben de/en; von Dir nicht gelesen |
 | „Kein Ton?“-Hilfe | Agent | `PLAN-phase3`, Entscheidung 10 (vor M3) | gebaut (Zahnrad, Pegelanzeige, Statuszeile, Hilfeseite de/en); von Hand in Live nicht belegt |
 | Gehörschutz-Hinweis in der Hilfe | Agent | Rechts-Review 6 | gebaut: Hilfeseite „Erste Schritte“ und `README.txt` im Mac-Paket |

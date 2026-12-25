@@ -1,14 +1,17 @@
 // The preset bank (docs/PLAN-phase3.md, package 10): automatic checks, level normalization and listening material for a
-// folder of bank presets. Today that folder is presets/draft (candidates, not embedded in the plug-in and not in the DAW
-// program list); the same program works for the later bank.
+// folder of bank presets: presets/factory (the bank, embedded in the plug-in) or presets/draft (candidates, not embedded and
+// not in the DAW program list).
 //
 // The folder holds the .sqnpatch files and bank.json: per preset the phrase it is levelled and heard with (note script of
 // sqn/phrases.h, at `bpm`), the macro of the sweep, German texts for the listening page and how to measure aliasing.
+// presets/factory also holds the five first factory presets; they are not in bank.json (level and references: sqn_levels,
+// sqn_measure_tests).
 //
 // Unlike sqn_levels, the renders here apply every engine setting of the patch (voice mode, glide, effects), as the
 // plug-in does: a bank preset is heard with its delay and reverb, so it is levelled with them.
 //
-//   sqn_bank_tests [--dir DIR] [--only ID]     checks (ctest sqn_bank_tests)
+//   sqn_bank_tests [--dir DIR] [--only ID]     checks (ctest sqn_bank_<id>, sqn_draft_<id>); DIR: presets/factory
+//   sqn_bank_tests [--dir DIR] --folder        only that folder and bank.json agree (ctest sqn_bank_folder, sqn_draft_folder)
 //   sqn_bank_tests [--dir DIR] --apply         writes patch_gain_db (-18 LUFS on the phrase) into the files
 //   sqn_bank_tests [--dir DIR] --approve DIR   writes the reference renders bank-<id>.json
 //   sqn_bank_tests [--dir DIR] --listen OUT    writes the WAV files and list.json
@@ -29,6 +32,8 @@
 #include "level_target.h"
 #include "render_lib.h"
 #include "sqn/json.h"
+#include "sqn/preset_library.h"
+#include "sqn/sounds.h"
 #include "sqn/tags.h"
 #include "sqn/ui_logic.h"
 
@@ -113,7 +118,7 @@ bool loadBank(const fs::path& dir, std::vector<Entry>& out) {
         e.doc = r.doc;
         out.push_back(std::move(e));
     }
-    return !out.empty();
+    return true;  // presets/draft is empty between two rounds of candidates
 }
 
 struct Play {
@@ -201,7 +206,11 @@ void checkText(const Entry& e) {
     CHECK_AT(categories == 1, e.id);
     CHECK_AT(!d.name.empty(), e.id);
     for (const char c : d.name) CHECK_AT(c == ' ' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'), e.id + " name");
-    for (const BuiltinPreset& b : builtinPresets()) CHECK_AT(b.doc.name != d.name && b.id != e.id, e.id + " is built in");
+    // No other sound of the plug-in has the name: factory presets, start templates, whole sounds of the library (both words).
+    for (const BuiltinPreset& b : builtinPresets()) CHECK_AT(b.id == e.id || foldName(b.doc.name) != foldName(d.name), e.id + " name of " + b.id);
+    for (const BuiltinTemplate& t : builtinTemplates()) CHECK_AT(foldName(t.doc.name) != foldName(d.name), e.id + " name of template " + t.id);
+    for (const Sound& s : builtinSounds())
+        CHECK_AT(foldName(s.name.de) != foldName(d.name) && foldName(s.name.en) != foldName(d.name), e.id + " name of sound " + s.id);
     for (const ParamDoc& k : d.knobs)
         if (!(k == ParamDoc{})) CHECK_AT(!k.name.empty() && codePoints(k.name) <= 14 && k.min < k.max, e.id + " knob " + k.name);
     int macros = 0;
@@ -488,28 +497,46 @@ void listen(const std::vector<Entry>& bank, const fs::path& out) {
 
 int main(int argc, char** argv) {
     const fs::path root = SQN_REPO_ROOT;
-    fs::path dir = root / "presets" / "draft", listenDir;
+    fs::path dir = root / "presets" / "factory", listenDir;
     std::string only, approveDir;
-    bool apply = false;
+    bool apply = false, folderOnly = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : (std::fputs("missing value\n", stderr), std::exit(2), std::string()); };
         if (a == "--dir") dir = next();
         else if (a == "--only") only = next();
         else if (a == "--apply") apply = true;
+        else if (a == "--folder") folderOnly = true;
         else if (a == "--approve") approveDir = next();
         else if (a == "--listen") listenDir = next();
-        else return std::fputs("usage: sqn_bank_tests [--dir DIR] [--only ID] [--apply | --approve DIR | --listen OUT]\n", stderr), 2;
+        else return std::fputs("usage: sqn_bank_tests [--dir DIR] [--only ID] [--folder | --apply | --approve DIR | --listen OUT]\n", stderr), 2;
     }
     std::vector<Entry> bank;
     if (!loadBank(dir, bank)) return 1;
 
-    // bank.json and the folder name the same presets, and names are unique.
+    // bank.json and the folder name the same presets, and names are unique. In the factory folder: every entry is built in
+    // and has its program number, and the only other files are the five first factory presets.
+    const bool factory = fs::equivalent(dir, root / "presets" / "factory");
+    const std::set<std::string> first = factory ? std::set<std::string>{"init", "kick", "bass", "arp", "pad"} : std::set<std::string>{};
     std::set<std::string> ids, names;
-    for (const Entry& e : bank) CHECK_AT(ids.insert(e.id).second && names.insert(e.doc.name).second, e.id);
-    for (const auto& f : fs::directory_iterator(dir))
-        if (f.path().extension() == kPatchFileExtension) CHECK_AT(ids.count(f.path().stem().string()) == 1, f.path().string() + " not in bank.json");
-    if (!only.empty()) std::erase_if(bank, [&](const Entry& e) { return e.id != only; });
+    for (const Entry& e : bank) {
+        CHECK_AT(ids.insert(e.id).second && names.insert(foldName(e.doc.name)).second, e.id);
+        const auto built = std::find_if(builtinPresets().begin(), builtinPresets().end(), [&](const BuiltinPreset& b) { return b.id == e.id; });
+        if (factory)
+            CHECK_AT(built != builtinPresets().end() && built->doc == e.doc && programOfPreset(kFactoryKeyPrefix + e.id) > 0, e.id + " not built in");
+        else
+            CHECK_AT(built == builtinPresets().end(), e.id + " is built in");
+    }
+    if (factory) CHECK_AT(builtinPresets().size() == ids.size() + first.size(), "built-in presets and bank.json differ");
+    for (const auto& f : fs::directory_iterator(dir)) {
+        const std::string stem = f.path().stem().string();
+        if (f.path().extension() == kPatchFileExtension) CHECK_AT(ids.count(stem) + first.count(stem) == 1, f.path().string() + " not in bank.json");
+    }
+    if (folderOnly) bank.clear();
+    if (!only.empty()) {
+        std::erase_if(bank, [&](const Entry& e) { return e.id != only; });
+        CHECK_AT(!bank.empty(), only + " not in bank.json");
+    }
 
     if (apply)
         for (Entry& e : bank) level(e);

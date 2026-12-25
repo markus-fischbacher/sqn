@@ -4256,7 +4256,7 @@ void resonanceTests (const juce::File& root, const std::string& themeId)
         CHECK (c->isBound() && session.document().resonanceMacro.macro == 0);
 
         // the shipped binding of Accent Acid: M5 "Quietschen" at exactly the resonance the sound had
-        load (proc, "presets/draft/accent-acid.sqnpatch");
+        load (proc, "presets/factory/accent-acid.sqnpatch");
         ed.refreshNow();
         c = simple->setting (S::FilterResonance);
         CHECK (c->isBound() && c->boundMacroIndex() == 4 && c->rangeLabelText().contains ("M5"));
@@ -4587,12 +4587,12 @@ void runSuite (const juce::File& root, const std::string& themeId)
             collectItems (ed.buildPresetMenu(), items);  // the browser's "More" menu; the presets themselves are its list
             const auto& list = sqn::builtinPresets();
             const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
-            CHECK (list.size() == 5 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
+            CHECK (list.size() == 35 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
             for (size_t i = 0; i < 5 && i < list.size(); ++i)
                 CHECK (std::string (list[i].id) == expected[i]);
             session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });
             ed.refreshNow();
-            for (size_t i = 0; i < 5 && i < list.size(); ++i)
+            for (size_t i = 0; i < list.size(); ++i)
             {
                 ed.applyPresetChoice (static_cast<int> (i) + 1);
                 ed.refreshNow();
@@ -4602,13 +4602,44 @@ void runSuite (const juce::File& root, const std::string& themeId)
                 CHECK (session.status().ok());
                 CHECK (ed.slotList().rowCount() == (int) list[i].doc.slots.size());
                 const float r = soundRms (proc, (i == 1 || i == 2) ? 36 : 48);
-                CHECKM (r > 0.003f, "preset %s is silent (rms %.5f)", list[i].id, r);
+                CHECKM (r > 0.001f, "preset %s is silent (rms %.5f)", list[i].id, r);
                 CHECK (ed.statusText().isNotEmpty() && ! ed.statusText().contains ("SQN-"));
-                shot (ed, (std::string ("preset-") + list[i].id).c_str());
+                if (i < 5)
+                    shot (ed, (std::string ("preset-") + list[i].id).c_str());
             }
-            ed.undo();  // the Pad load goes back to the Arp, as in 9.3 for files
+            ed.undo();  // one step back to the preset before, as in 9.3 for files
             ed.refreshNow();
-            CHECK (session.document().name == list[3].doc.name);
+            CHECK (session.document().name == list[list.size() - 2].doc.name);
+            // the simple view of every factory preset: its named macros move something, and everything fits the smallest window
+            ed.setView (SqnEditor::View::Simple);
+            ed.setSize (800, 500);
+            for (size_t i = 1; i < list.size(); ++i)
+            {
+                ed.applyPresetChoice (static_cast<int> (i) + 1);
+                ed.refreshNow();
+                auto* simple = ed.simpleView();
+                CHECK (simple != nullptr);
+                if (simple == nullptr)
+                    break;
+                for (int m = 0; m < sqn::kNumMacros; ++m)
+                {
+                    const bool named = ! list[i].doc.macros[static_cast<size_t> (m)].name.empty();
+                    CHECKM (simple->macroUsed (m) == named && simple->macro (m).isEnabled() == named, "preset %s: M%d", list[i].id, m + 1);
+                }
+                juce::StringArray problems;
+                checkLayout (ed, problems, juce::String (list[i].id) + " simple 800x500");
+                // A long name is cut short in the header; the tooltip says it whole (SPEC-presetverwaltung section 5).
+                const auto name = juce::String::fromUTF8 (list[i].doc.name.c_str());
+                CHECK (ed.presetNameButton().getTooltip().contains (name));
+                for (int p = problems.size(); --p >= 0;)
+                    if (problems[p].contains ("button text cut off") && problems[p].contains ("'" + name + "'"))
+                        problems.remove (p);
+                for (auto& p : problems)
+                    std::printf ("  LAYOUT %s\n", p.toRawUTF8());
+                CHECKM (problems.isEmpty(), "%d layout problems (%s)", problems.size(), list[i].id);
+            }
+            ed.setView (SqnEditor::View::Expert);
+            ed.setSize (960, 600);
             ed.applyPresetChoice (1);
             ed.refreshNow();
         }

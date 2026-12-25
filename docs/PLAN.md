@@ -812,7 +812,7 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 - Größe des Parameter-Pools
 - Name und Marke: Sine Qua Non ist gewählt, offen bleiben Markenregister, Domains und Plugin-Datenbanken
 - Preismodell und Vertrieb
-- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3; **Stand 25.12.2026:** Alle 30 sind nach Gehör abgenommen, für die Beta fehlt nichts, der Umzug aus `presets/draft` in die feste Bank steht noch aus)
+- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3; **Stand 25.12.2026:** Alle 30 sind nach Gehör abgenommen, für die Beta fehlt nichts, seit dem 25.12.2026 liegen sie in der festen Bank `presets/factory`)
 
 ## Technisches Review: Entscheidungen
 

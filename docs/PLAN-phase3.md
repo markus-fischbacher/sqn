@@ -36,7 +36,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 ## Was es schon gibt
 
 - **Elf Vorlagen** in `presets/templates/` decken die Zeile „Aus der Vorlage“ als ganze Klänge ab. Sie bleiben Patches. Bausteine entstehen nur aus den Teilen, die eine Formel sind.
-- **Fünf Werks-Presets** in `presets/factory/`, auf −18 LUFS.
+- **Fünf Werks-Presets** in `presets/factory/`, auf −18 LUFS. (Stand beim Planen; seit dem 25.12.2026 liegt dort auch die Bank aus Paket 10.)
 - **Werkzeuge:** `sqn_render` (Offline-Wiedergabe mit Messbericht), `sqn_levels` (Pegel), Hörmappe.
 - **Befehle:** `Batch` (alles oder nichts, ein Undo-Schritt), `SetPatch` („lädt oder würfelt“ einen Patch), Regler mit Bereich und Name.
 
@@ -119,7 +119,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 
 - **Inhalt:** 30 Presets bis M3, 100 bis zum Release, die ersten zehn zuerst (Hörprobe und Videos). Beschreibung, Tags, Macro-Namen. Checkliste aus dem Sound-Review. A/B gegen Referenz-Synths.
 - **Ergebnis:** Von Dir abgenommene Bank unter der AGPLv3.
-- **Stand 25.12.2026:** Alle 30 Presets für die Beta sind nach Gehör abgenommen (Maxx), es fehlt nichts. Noch zu tun: Umzug aus `presets/draft` in die feste Bank.
+- **Stand 25.12.2026:** Alle 30 Presets für die Beta sind nach Gehör abgenommen (Maxx), es fehlt nichts. Sie sind in die feste Bank umgezogen (`presets/factory`, mit `bank.json` für Phrasen und Prüfangaben) und ins Programm eingebettet: 34 Presets im Browser und in der DAW (Programme 1 bis 34), dazu Init. Klang unverändert (Referenz-Wiedergaben bitgleich). `presets/draft` bleibt leer für spätere Kandidaten. Offen für M3 ist hier nichts mehr; bis zum Release folgen 70 weitere.
 - **Stand 24.12.2026:** Ein Macro kann die Filter-Resonanz steuern (wird gerade gebaut).
 - **Test:** Automatisch: −18 LUFS, kein NaN, kein Gleichanteil, Mono-Verträglichkeit unter 150 Hz, Referenz-Wiedergabe. Gehört: Hörmappe als HTML, Du wählst je Preset ok oder nicht ok.
 - **Hinweis:** Das ist der größte Anteil Deiner Zeit. Er kann ab Paket 5 nebenher beginnen.

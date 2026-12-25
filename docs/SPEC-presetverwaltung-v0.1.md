@@ -77,6 +77,7 @@ Regeln:
 | `factory/pad` | `pad` | Kategorie Fläche |
 | `factory/arp` | `arp`, `sequence` | Kategorie Arpeggio, Tag Sequenz |
 | `factory/init` | `init` | keine Kategorie, kein Listeneintrag: erreichbar über „Initialisieren“ **(entschieden V5)** |
+| die 30 Presets der Bank (`factory/bank.json`, seit 25.12.2026) | genau eine Kategorie, dazu Genre, Stimmung, Art | Kategorie und Tags aus der Liste oben |
 | `templates/*` | `template` | keine Presets (Abschnitt 2), `template` bleibt nur Kennzeichen |
 
 ## 4. Benutzerordner
@@ -243,6 +244,7 @@ Diese Regel steht nur hier. Die Würfel-Spec verweist darauf.
 - **In der DAW stehen nur Werks-Presets.** Eigene Presets ändern die Liste zur Laufzeit, und das kommt nirgends verlässlich an. Sie sind im SQN-Browser **(entschieden V17)**.
 - Die Liste ist für die ganze Lebenszeit einer Instanz unveränderlich. Damit darf `getProgramName` von jedem Thread kommen.
 - **Nummern sind für immer:** neue Presets nur hinten, nichts umsortieren oder löschen. Ein zurückgezogenes Preset behält seinen Platz. Ein Test vergleicht die Liste mit einer abgelegten Datei, wie `core/tests/host_param_ids.txt`.
+- **Reihenfolge (25.12.2026):** 1 bis 4 sind Kick, Bass, Arp, Pad. Danach folgen die 30 Presets der Bank, nach Kategorie wie im Browser (Abschnitt 3), in der Kategorie in der Reihenfolge von `presets/factory/bank.json` (Programme 5 bis 34). Ab der ersten Beta ist diese Reihenfolge für Hosts eingefroren. Weitere Presets kommen ans Ende, auch wenn ihre Kategorie weiter vorne steht. Der Browser sortiert unabhängig davon.
 - **Programm 0 heißt „Aktueller Klang“** und tut nichts. Es ist auch der Stand nach neuer Instanz und nach dem Laden eines Projekts. **Warum:** Manche Hosts rufen nach dem Laden noch eine Programmwahl auf (**Annahme**, Test H2), die den gespeicherten Klang sonst überschriebe.
 - **Feste Länge (entschieden V18):** Die Liste hat immer 128 Plätze: Programm 0, danach die Werks-Presets, der Rest ist frei und tut nichts. **Warum:** Wüchse die Liste von 30 auf 100, verschöbe sich bei VST3 die Umrechnung, und eine aufgezeichnete Automation von „Program“ wählte ein anderes Preset. Preis: leere Einträge in der DAW.
 - `setCurrentProgram` und `setStateInformation` können von einem anderen Thread kommen. Geladen wird immer auf dem Message-Thread; der Aufrufer wartet darauf höchstens 2 s und kehrt sonst zurück. Das Laden folgt, sobald der Message-Thread frei ist; bis dahin spielt der alte Klang, und Speichern liefert das zuletzt Geladene. **Warum:** Wartet der Host selbst auf den Aufrufer, hingen sonst beide für immer. Eine Programmwahl ist ein `SetPatch` mit denselben Regeln wie im Browser, ein Rückgängig-Schritt.

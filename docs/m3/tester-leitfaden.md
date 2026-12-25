@@ -47,4 +47,4 @@ Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und m
 - Ableton Live zeigt nicht alle Regler zur Automation an, siehe Installation.
 - Wenn nichts klingt: Klick oben auf die Pegelanzeige oder Zahnrad → „Kein Ton?“. SQN nennt den Grund, so weit es ihn messen kann.
 - KI-Anbindung (MCP): noch nicht gebaut.
-- Die Preset-Bank ist noch klein. Sie steht wie der Code unter der AGPL-3.0.
+- Die Preset-Bank ist mit 34 Werks-Presets noch klein (geplant sind 100). Sie steht wie der Code unter der AGPL-3.0.

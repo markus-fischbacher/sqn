@@ -1,7 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Builds the Mac beta package locally: Release without developer tools, VST3 + AU + app (arm64, ad-hoc signed), licence texts and
-# install note, as a ZIP with a SHA-256 next to it. Installs nothing, uploads nothing, creates no tag.
+# install note, change list and bill of materials, as a ZIP with its SHA-256 and the bill of materials next to it.
+# Installs nothing, uploads nothing, creates no tag.
 #
 # Usage: tools/package-mac.sh [out-dir]          (default: <repo>/dist)
 #   SQN_BUILD_DIR  build folder of its own (default <repo>/build/package)
@@ -32,7 +33,7 @@ if [[ -n "$(git -C "$repo" status --porcelain --untracked-files=no)" ]]; then
 fi
 name="SQN-$version-$commit-mac-arm64"
 
-# ---- assemble (ditto keeps the signatures)
+# ---- assemble (the signatures are inside the bundles, ditto copies them whole)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 stage="$work/$name"
@@ -41,8 +42,9 @@ art="$build/src/plugin/sqn_plugin_artefacts/Release"
 ditto "$art/VST3/$product.vst3" "$stage/$product.vst3"
 ditto "$art/AU/$product.component" "$stage/$product.component"
 ditto "$art/Standalone/$product.app" "$stage/$product.app"
-cp "$repo/LICENSE" "$repo/THIRD_PARTY_LICENSES.md" "$repo/packaging/mac/README.txt" "$stage/"
-printf 'Source code of this build (AGPL-3.0-only):\nhttps://github.com/markus-fischbacher/sqn  commit %s\nJUCE: https://github.com/juce-framework/JUCE  tag 9.0.7\n' "$commit" > "$stage/SOURCE.txt"
+cp "$repo/LICENSE" "$repo/THIRD_PARTY_LICENSES.md" "$repo/CHANGELOG.md" "$repo/packaging/mac/README.txt" "$stage/"
+printf 'Source code of this build (AGPL-3.0-only):\nhttps://github.com/markus-fischbacher/sqn  commit %s\nJUCE: https://github.com/juce-framework/JUCE  tag %s\n' "$commit" \
+    "$(sed -n 's/^ *GIT_TAG \([0-9.]*\)$/\1/p' "$repo/CMakeLists.txt")" > "$stage/SOURCE.txt"
 
 # Licence texts from the sources this build used. A missing file stops the script; keep in step with THIRD_PARTY_LICENSES.md.
 lic="$stage/licenses"
@@ -79,16 +81,26 @@ sed -n '/This software is available under 2 licenses/,$p' "$pluto/source/plutovg
 sed -n '1,/owner of the underlying technology/p' "$formats/pslextensions/ipslcontextinfo.h" > "$lic/PreSonus-extensions.txt"
 licences+=(stb.txt PreSonus-extensions.txt)
 
+# Bill of materials (SPDX): the three programs with their hashes, every part with version and licence. Fails on any disagreement with
+# THIRD_PARTY_LICENSES.md, the pins or JUCE's inventory, or a licence text that is missing. A copy lies next to the ZIP.
+binaries=()
+for b in "$stage/$product.vst3" "$stage/$product.component" "$stage/$product.app"; do
+    binaries+=(--binary "$b/Contents/MacOS/$product")
+done
+python3 -I "$repo/tools/make_sbom.py" --juce "$juce" --package "$stage" --commit "$commit" "${binaries[@]}" --out "$stage/SBOM.spdx.json"
+
 # ---- zip, then check what a tester really gets: the unpacked ZIP
 mkdir -p "$out"
 zip="$out/$name.zip"
 rm -f "$zip" "$zip.sha256"
-ditto -c -k --keepParent "$stage" "$zip"
+# Without extended attributes: ditto would add "._" files for them, and an unzip tool that keeps those as files breaks the signatures.
+ditto -c -k --norsrc --noextattr --noqtn --keepParent "$stage" "$zip"
+[[ "$(unzip -Z1 "$zip")" != */._* ]] || fail "the ZIP holds AppleDouble (._) files"
 mkdir "$work/unpacked"
 ditto -x -k "$zip" "$work/unpacked"
 got="$work/unpacked/$name"
 
-for f in LICENSE THIRD_PARTY_LICENSES.md README.txt SOURCE.txt; do [[ -s "$got/$f" ]] || fail "missing in the package: $f"; done
+for f in LICENSE THIRD_PARTY_LICENSES.md CHANGELOG.md README.txt SOURCE.txt SBOM.spdx.json; do [[ -s "$got/$f" ]] || fail "missing in the package: $f"; done
 [[ $(ls "$repo"/src/plugin/fonts/licenses/OFL-*.txt | wc -l) -eq 5 ]] || fail "expected 5 font licences"
 for f in "${licences[@]}"; do [[ -s "$got/licenses/$f" ]] || fail "licence text missing in the package: $f"; done
 
@@ -96,7 +108,8 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"; }
 for b in "$got/$product.vst3" "$got/$product.component" "$got/$product.app"; do
     bin="$b/Contents/MacOS/$(plist "$b" CFBundleExecutable)"
     codesign --verify --deep --strict "$b" || fail "broken signature: $b"
-    codesign -dv "$b" 2>&1 | grep -q '^Signature=adhoc$' || fail "not ad-hoc signed: $b"
+    # not through a pipe into grep -q: it stops reading early, codesign then dies of SIGPIPE and pipefail reports a failure
+    [[ "$(codesign -dv "$b" 2>&1)" == *$'\nSignature=adhoc\n'* ]] || fail "not ad-hoc signed: $b"
     [[ "$(lipo -archs "$bin")" == arm64 ]] || fail "not arm64 only: $b"
     [[ "$(vtool -show-build "$bin" | awk '$1 == "minos" { print $2 }')" == 11.0 ]] || fail "minimum macOS is not 11.0: $b"
     # FROZEN ids (cmake/SqnIds.cmake), written out again here on purpose: a changed id must not pass.
@@ -109,6 +122,7 @@ grep -q '"CID": "88E586DB48B54D1D94430BCE040AB9E8"' "$got/$product.vst3/Contents
 ! plist "$got/$product.app" NSMicrophoneUsageDescription > /dev/null 2>&1 || fail "the app asks for the microphone"
 python3 -I "$repo/tools/check_dev_tools_absent.py" --expect-absent "$got/$product.vst3" "$got/$product.component" "$got/$product.app"
 
+cp "$got/SBOM.spdx.json" "$out/$name.spdx.json"
 (cd "$out" && shasum -a 256 "$name.zip" > "$name.zip.sha256")
 echo "package: $zip"
 cat "$zip.sha256"

@@ -88,5 +88,6 @@ Privacy: no network access, no telemetry, no update check.
 Report bugs: https://github.com/markus-fischbacher/sqn/issues (public - send nothing
 private).
 
-Licence: AGPL-3.0-only, see LICENSE. Third-party software: THIRD_PARTY_LICENSES.md and
-the licenses folder. Source code of exactly this build: SOURCE.txt.
+Licence: AGPL-3.0-only, see LICENSE. What changed: CHANGELOG.md. Third-party software:
+THIRD_PARTY_LICENSES.md, SBOM.spdx.json and the licenses folder. Source code of exactly
+this build: SOURCE.txt.

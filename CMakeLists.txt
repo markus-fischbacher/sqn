@@ -44,6 +44,10 @@ if(Python3_Interpreter_FOUND AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/live-t
     add_test(NAME sqn_live_test_tools
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tools/live-test/tests)
 endif()
+# The bill of materials (tools/make_sbom.py) matches THIRD_PARTY_LICENSES.md and the pinned versions.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME sqn_sbom_tests COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests)
+endif()
 
 # Reader/writer of the test protocol (docs/TESTPROTOKOLL-phase*.md), plain C++. Only the tests are always built; the plugin links the
 # library only with SQN_DEV_TOOLS=ON (see src/plugin/CMakeLists.txt).
@@ -97,5 +101,9 @@ if(SQN_BUILD_PLUGIN)
         GIT_TAG 9.0.7
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(JUCE)
+    # With the JUCE sources at hand, the bill of materials is also checked against JUCE's own inventory.
+    if(Python3_Interpreter_FOUND)
+        set_tests_properties(sqn_sbom_tests PROPERTIES ENVIRONMENT "SQN_JUCE_DIR=${juce_SOURCE_DIR}")
+    endif()
     add_subdirectory(src/plugin)
 endif()

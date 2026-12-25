@@ -2559,10 +2559,6 @@
   "de": "Hier ist kein Kabel.",
   "en": "There is no cable here."
  },
- "canvas.menu_why_read": {
-  "de": "Geht nicht: Andere Slots lesen ihn noch.",
-  "en": "Not possible: other slots still read it."
- },
  "canvas.menu_why_full": {
   "de": "Geht nicht: Alle 8 Slots sind belegt.",
   "en": "Not possible: all 8 slots are used."
@@ -2594,5 +2590,41 @@
  "canvas.msg_read_kept_x": {
   "de": "Slot {n} liest {name} nicht mehr als s-Wert, aber weiter als x. Rückgängig stellt die Formel wieder her.",
   "en": "Slot {n} no longer reads {name} as an s value, but still as x. Undo restores the formula."
+ },
+ "canvas.delete_done": {
+  "de": "{node} ist gelöscht.",
+  "en": "{node} was deleted."
+ },
+ "canvas.delete_joined": {
+  "de": "{to} nimmt jetzt {from}.",
+  "en": "{to} now takes {from}."
+ },
+ "canvas.delete_cut": {
+  "de": "{to}: Kabel getrennt.",
+  "en": "{to}: cable cut."
+ },
+ "canvas.delete_one": {
+  "de": "{to} rechnet dafür mit 1.",
+  "en": "{to} uses 1 instead."
+ },
+ "canvas.delete_note": {
+  "de": "{to} folgt wieder der Note.",
+  "en": "{to} follows the note again."
+ },
+ "canvas.delete_passes": {
+  "de": "{to} (aus) reicht jetzt {from} durch.",
+  "en": "{to} (off) now passes {from} on."
+ },
+ "canvas.delete_output": {
+  "de": "Der Klang kommt jetzt aus {from}.",
+  "en": "The sound now comes from {from}."
+ },
+ "canvas.delete_node": {
+  "de": "Geht nicht: {names} braucht ihn als Eingang.",
+  "en": "Not possible: {names} needs it as an input."
+ },
+ "canvas.delete_refused": {
+  "de": "Geht nicht: {reason}",
+  "en": "Not possible: {reason}"
  }
 }

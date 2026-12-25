@@ -6,9 +6,11 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "sqn/engine.h"
 #include "sqn/graph.h"
 #include "sqn/patch_file.h"
 #include "sqn/session.h"
@@ -673,6 +675,236 @@ void testSplice() {
         if (e.kind == EdgeKind::Derived && !(e.from.kind == CanvasKind::Slot && e.from.id == d.slots[1].id)) CHECK(planSplice(d, e, d.slots[1].id).issue == SpliceIssue::Derived);
 }
 
+// "Delete a slot": the opposite of a splice.
+void testDelete() {
+    using K = DeleteEffect::Kind;
+    auto formulas = [](const Document& d) {
+        std::string s;
+        for (const SlotDoc& slot : d.slots) s += (s.empty() ? "" : " | ") + slot.formula;
+        return s;
+    };
+    // Deletes slot `number` through the session: one undo step, and undo gives the identical document.
+    auto deleted = [&](const Document& d, int number) {
+        const DeletePlan p = planDeleteSlot(d, d.slots[static_cast<size_t>(number - 1)].id);
+        CHECK(p.issue == DeleteIssue::None && p.command.has_value());
+        Session s;
+        CHECK(s.load(d).ok && run(s, p.command));
+        Document after = s.document();
+        CHECK(after.slots.size() == d.slots.size() - 1 && s.undoDepth() == 1 && s.undo().ok && s.document() == d);
+        CHECK(s.redo().ok && s.document() == after);
+        return std::make_pair(after, p);
+    };
+    auto has = [](const DeletePlan& p, K kind) { return std::any_of(p.effects.begin(), p.effects.end(), [&](const DeleteEffect& e) { return e.kind == kind; }); };
+
+    // A -> N -> B, every place of N
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}, {Role::Shaper, "s2 * 0.5 + s2"}});
+    auto [after, p] = deleted(d, 2);
+    CHECK(formulas(after) == "sin(tau * ph) | s1 * 0.5 + s1" && has(p, K::Joined) && p.effects.size() == 1);
+    // nothing to join: cut as "disconnect" does
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "s1 + s2"}});
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(formulas(after) == "sin(tau * ph) | s1" && has(p, K::Cut));
+    // B reads A already: no doubling, the read of N is cut
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "s1 * s1"}, {Role::Shaper, "s2 + s1"}});
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(formulas(after) == "sin(tau * ph) | s1" && has(p, K::Cut) && !has(p, K::Joined));
+    // several sources: the term at the end, before a Shaper's x, before the one written last
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Osc, "s2 * 0.5 + s1"}, {Role::Shaper, "s3"}});
+    std::tie(after, p) = deleted(d, 3);
+    CHECK(formulas(after) == "sin(tau * ph) | tri(ph) | s1");
+    d.slots[2].formula = "s1 * s2";
+    std::tie(after, p) = deleted(d, 3);
+    CHECK(formulas(after) == "sin(tau * ph) | tri(ph) | s2");
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "tanh(x * 3) * s1"}, {Role::Osc, "s3 * 0.5"}});
+    std::tie(after, p) = deleted(d, 3);
+    CHECK(formulas(after) == "sin(tau * ph) | tri(ph) | s2 * 0.5");  // x
+    d.slots[2].formula = "tanh(x * 3) + s1";
+    std::tie(after, p) = deleted(d, 3);
+    CHECK(formulas(after) == "sin(tau * ph) | tri(ph) | s1 * 0.5");  // the added term
+    // a macro counts only as a term of its own
+    d = makeDoc({{Role::Amp, "exp(-t * m1)"}, {Role::Amp, "s1 * 0.5"}, {Role::Osc, "sin(tau * ph) * s2"}});
+    std::tie(after, p) = deleted(d, 1);
+    CHECK(after.slots[0].formula == "0 * 0.5" && has(p, K::Cut));
+    d.slots[0].formula = "0.5 + m1";
+    std::tie(after, p) = deleted(d, 1);
+    CHECK(after.slots[0].formula == "m1 * 0.5" && has(p, K::Joined));
+    // a source of another type is not joined
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Amp, "abs(s1)"}, {Role::Shaper, "s1 * s2"}});
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.slots[1].formula == "s1 * 0" && has(p, K::Cut));
+
+    // a Shaper's x: what the deleted slot took goes on, a stranger never slips in
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "tanh(3 * x)"}});
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.slots[1].formula == "tanh(3 * 0)" && has(p, K::Cut));  // s1 does not become x by the way
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "x * 2"}, {Role::Shaper, "tanh(3 * x)"}});
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.slots[1].formula == "tanh(3 * x)" && has(p, K::Joined));  // x follows by itself
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Osc, "s1 * 0.5"}, {Role::Shaper, "tanh(3 * x)"}});
+    std::tie(after, p) = deleted(d, 3);
+    CHECK(after.slots[2].formula == "tanh(3 * s1)" && has(p, K::Joined));  // not the tri that is now below
+
+    // switched off: nothing changes in the sound
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(9 * x)"}, {Role::Shaper, "s2"}});
+    d.slots[1].bypass = true;
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.slots[1].formula == "s1" && has(p, K::Joined));
+    d = makeDoc({{Role::Amp, "exp(-t)"}, {Role::Osc, "sin(tau * ph) * s1"}});
+    d.slots[0].bypass = true;
+    std::tie(after, p) = deleted(d, 1);
+    CHECK(after.slots[0].formula == "sin(tau * ph) * 1" && has(p, K::Constant));
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "s1 * 0.5"}, {Role::Shaper, "s1 + s2"}});
+    d.slots[1].bypass = true;
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.slots[1].formula == "s1" && has(p, K::Cut));
+    // a switched-off Shaper above passes something else on: said
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "1"}});
+    d.slots[2].bypass = true;
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(has(p, K::Passes) && after.slots[1].formula == "1");
+
+    // the pitch input
+    d = makeDoc({{Role::Pitch, "2"}, {Role::Pitch, "s1 * 2"}, {Role::Osc, "sin(tau * ph)"}});
+    d.slots[2].pitchSource = d.slots[1].id;
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.slots[1].pitchSource == after.slots[0].id && has(p, K::Joined));
+    std::tie(after, p) = deleted(after, 1);
+    CHECK(after.slots[0].pitchSource == 0 && has(p, K::PlainNote));
+
+    // the last sound slot: the message says where the sound comes from now
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}});
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(has(p, K::Output));
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}});
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(p.effects.empty());
+    // refused: what would not compile any more
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Amp, "gate"}});
+    p = planDeleteSlot(d, d.slots[0].id);
+    CHECK(p.issue == DeleteIssue::Refused && !p.command && !p.errors.empty());
+    CHECK(planDeleteSlot(d, 999).issue == DeleteIssue::NoSuchSlot);
+
+    // locks, positions, bound constants: all in the one step (undo is checked inside `deleted`)
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}, {Role::Shaper, "s2 * 0.25"}});
+    d.locks.slots = {d.slots[1].id, d.slots[2].id};
+    d.setCanvasPos(CanvasKind::Slot, d.slots[1].id, 400, 40);
+    d.bindings.push_back({d.nextConstId++, d.slots[2].id, 0, 3});
+    d.knobs[3].value = d.knobs[3].def = 0.25f;
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.slots[1].formula == "s1 * 0.25" && after.bindings.size() == 1 && after.bindings[0].slot == after.slots[1].id && after.bindings[0].ordinal == 0);
+
+    // morph nodes and the pad: the input is joined, or nothing is deleted
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "morph1"}});
+    d.morphs[0].present = true;
+    d.morphs[0].a = {false, d.slots[1].id};
+    d.morphs[0].b = {false, d.slots[2].id};
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.morphs[0].a == (NodeInputDoc{false, after.slots[0].id}) && after.slots[2].formula == "morph1" && has(p, K::Joined));
+    p = planDeleteSlot(d, d.slots[2].id);  // tri takes nothing
+    CHECK(p.issue == DeleteIssue::NodeNeedsIt && p.nodes == std::vector<uint32_t>{1} && !p.command);
+    d.xy.corners = true;
+    d.xy.corner = {NodeInputDoc{false, d.slots[0].id}, {false, d.slots[1].id}, {false, d.slots[2].id}, {false, d.slots[2].id}};
+    p = planDeleteSlot(d, d.slots[2].id);
+    CHECK(p.issue == DeleteIssue::NodeNeedsIt && p.nodes == (std::vector<uint32_t>{1, 0}));
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.xy.corner[1] == (NodeInputDoc{false, after.slots[0].id}));
+    // a control formula: its slot numbers move along, a read of the deleted slot is joined or cut
+    d = makeDoc({{Role::Amp, "0.2"}, {Role::Amp, "exp(-t)"}, {Role::Amp, "0.5 * gate"}, {Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "morph1"}});
+    d.morphs[0].present = true;
+    d.morphs[0].a = {false, d.slots[3].id};
+    d.morphs[0].b = {false, d.slots[4].id};
+    d.morphs[0].control = "s3 * 2";
+    std::tie(after, p) = deleted(d, 1);
+    CHECK(after.morphs[0].control == "s2 * 2");
+    std::tie(after, p) = deleted(d, 3);
+    CHECK(after.morphs[0].control == "0 * 2" && has(p, K::Cut));
+    d.morphs[0].control = "s3";
+    std::tie(after, p) = deleted(d, 3);
+    CHECK(after.morphs[0].control.empty());
+    // ... and so do they when a slot is removed, moved or added by other commands
+    d.morphs[0].control = "s3 * 2";
+    for (const Command& c : {Command(RemoveSlot{d.slots[0].id}), Command(MoveSlot{d.slots[2].id, 0}), Command(AddSlot{0, 0, SlotDoc{0, "", Role::Amp, "1"}})}) {
+        Session s;
+        CHECK(s.load(d).ok && s.execute(c).ok && s.document().morphs[0].control != "s3 * 2" && s.undo().ok && s.document() == d);
+    }
+
+    // splice, then delete: the formulas of before
+    auto back = [&](const Document& before, const PortRef& from, const PortRef& to, int node) {
+        const Graph g = buildGraph(before);
+        const GraphEdge* e = findEdge(g, from, to);
+        CHECK(e != nullptr);
+        if (!e) return;
+        const SlotId id = before.slots[static_cast<size_t>(node - 1)].id;
+        const SplicePlan sp = planSplice(before, *e, id);
+        CHECK(sp.command.has_value());
+        if (!sp.command) return;
+        Document spliced = before;
+        CHECK(applyCommand(spliced, *sp.command).ok);
+        const DeletePlan dp = planDeleteSlot(spliced, id);
+        CHECK(dp.command.has_value());
+        if (!dp.command) return;
+        CHECK(applyCommand(spliced, *dp.command).ok);
+        Document without = before;  // the patch of before, without the node (which nothing read)
+        CHECK(applyCommand(without, RemoveSlot{id}).ok);
+        CHECK(spliced == without);
+    };
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * ph)"}, {Role::Shaper, "s1 * 0.5 + clamp(s1, -0.2, 0.2)"}});
+    back(d, out(d, 1), readIn(d, 3), 2);
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}, {Role::Shaper, "s1"}});
+    back(d, out(d, 1), readIn(d, 3), 2);
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "tanh(3 * x)"}, {Role::Shaper, "s1"}});
+    back(d, out(d, 1), readIn(d, 4), 3);  // x of the node is not what it was put onto: it gets `+ s1`
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph) * 0.5"}, {Role::Osc, "s1"}});
+    back(d, out(d, 1), readIn(d, 3), 2);
+    d = makeDoc({{Role::Pitch, "0"}, {Role::Pitch, "1"}, {Role::Osc, "sin(tau * ph)"}});
+    d.slots[2].pitchSource = d.slots[0].id;
+    back(d, out(d, 1), {CanvasKind::Slot, d.slots[2].id, PortFn::PitchSource}, 2);
+    d = makeDoc({{Role::Amp, "exp(-t)"}, {Role::Filter, "m1 * 40 + m1"}});
+    back(d, macroOut(1), readIn(d, 2), 1);
+    d = makeDoc({{Role::Amp, "gate"}, {Role::Amp, "(t > 1)"}, {Role::Amp, "s1 > 0"}});
+    back(d, out(d, 1), readIn(d, 3), 2);
+}
+
+// Every slot of every shipped patch: deleting it gives a patch that compiles, or is refused with a reason.
+void testDeleteShipped() {
+    int slots = 0, done = 0, refused = 0, nodes = 0;
+    std::vector<std::filesystem::path> files;
+    for (const char* sub : {"factory", "templates"})
+        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(SQN_REPO_ROOT) / "presets" / sub))
+            if (e.path().extension() == kPatchFileExtension) files.push_back(e.path());
+    std::sort(files.begin(), files.end());
+    for (const auto& file : files) {
+        std::ifstream in(file, std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(in)), {});
+        const ParseResult r = parsePatch(bytes);
+        CHECK(r.ok);
+        Session session;
+        CHECK(session.load(r.doc).ok);
+        const Document d = session.document();
+        for (size_t i = 0; i < d.slots.size(); ++i) {
+            ++slots;
+            const DeletePlan p = planDeleteSlot(d, d.slots[i].id);
+            if (!p.command) {
+                const bool node = p.issue == DeleteIssue::NodeNeedsIt;
+                ++(node ? nodes : refused);
+                CHECK(node ? !p.nodes.empty() : p.issue == DeleteIssue::Refused && !p.errors.empty());
+                continue;
+            }
+            ++done;
+            CHECK(session.execute(*p.command).ok && session.undoDepth() == 1);
+            const Document& after = session.document();
+            const PatchCompileResult c = compilePatch(toPatchDef(after));
+            CHECK(c.patch != nullptr && c.errors.empty() && c.nodeErrors.empty());
+            CHECK(validateDocument(after).empty());
+            for (size_t k = 0; k < after.slots.size(); ++k)
+                for (const auto& read : scanFormula(after.slots[k].formula).slotReads) CHECK(read.n <= static_cast<int>(k));
+            CHECK(session.undo().ok && session.document() == d);
+        }
+    }
+    std::printf("delete: %zu patches, %d slots: %d deleted, %d refused (would not compile), %d refused (a node needs it)\n", files.size(), slots, done, refused, nodes);
+    CHECK(done > 100);
+}
+
 // The strip for the small curve: every slot node has it, unless a stored place puts a node right under it.
 void testCurveRoom() {
     Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Amp, "gate"}});
@@ -697,6 +929,8 @@ int main() {
     testRouting();
     testShaperInput();
     testSplice();
+    testDelete();
+    testDeleteShipped();
     testCurveRoom();
     testMorphGraph();
     testFlowChain();

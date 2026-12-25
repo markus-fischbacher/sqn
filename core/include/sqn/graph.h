@@ -217,6 +217,37 @@ struct SplicePlan {
 };
 SplicePlan planSplice(const Document& d, const GraphEdge& edge, SlotId slot);
 
+// Delete a slot and join its cables (graph_delete.cpp), the opposite of planSplice: A -> slot -> B becomes A -> B. A is what the slot
+// takes as its signal (SPEC-oberflaeche section 6 has the rule); what cannot be joined is cut as "disconnect" would.
+enum class DeleteIssue : uint8_t {
+    None,
+    NoSuchSlot,
+    NodeNeedsIt,  // a morph node or the pad reads the slot and nothing can take its place (`nodes` names them)
+    Refused,      // the patch would not compile any more, or the edit itself is not allowed (`errors`)
+};
+struct DeleteEffect {
+    enum class Kind : uint8_t {
+        Joined,     // `target` takes `source` instead of the deleted slot
+        Cut,        // `target` no longer hears it
+        Constant,   // the slot was switched off and gave 1: `target` now has that 1 written out
+        PlainNote,  // `target` (an Osc) follows the played note again
+        Passes,     // `target` is a switched-off Shaper: it now passes `source` on
+        Output,     // the sound of the patch now comes from `source`, which is not what stood in for the deleted slot
+    };
+    Kind kind = Kind::Cut;
+    PortRef target;  // slot, morph node (input or control formula) or pad corner
+    PortRef source;  // Joined, Passes, Output
+    bool operator==(const DeleteEffect&) const = default;
+};
+struct DeletePlan {
+    DeleteIssue issue = DeleteIssue::None;
+    std::optional<Command> command;  // one Batch: the cables, then RemoveSlot
+    std::vector<DeleteEffect> effects;
+    std::vector<uint32_t> nodes;     // NodeNeedsIt: morph node numbers, 0 = the pad
+    std::vector<Diagnostic> errors;  // Refused
+};
+DeletePlan planDeleteSlot(const Document& d, SlotId slot);
+
 // Formula text edits behind the cable commands, public for tests. The token is the name that is read (`s2`, `m1`, `morph1`, `xy`, `xy_x`).
 std::string formulaWithRead(const std::string& text, std::string_view token);
 std::string formulaWithoutRead(const std::string& text, std::string_view token);

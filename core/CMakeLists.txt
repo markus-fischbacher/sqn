@@ -173,6 +173,7 @@ add_library(sqn_core STATIC
     src/graph_route.cpp
     src/graph_arrange.cpp
     src/graph_splice.cpp
+    src/graph_delete.cpp
     src/number_knob.cpp
     src/blocks.cpp
     src/preset_library.cpp

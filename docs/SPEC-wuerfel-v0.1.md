@@ -2,7 +2,7 @@
 
 **Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Konkretisiert die Pakete 6 bis 8 aus `PLAN-phase3.md`. Der Bau läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
 
-**Stand 24.12.2026, nach dem Hören:** Stab und Effekt-Klang (Abschnitt 19) sind freigegeben. Der Melodie-Typ ist gestrichen. Das Arp-Rezept (Abschnitt 5.3) ist neu geschrieben und ein **Entwurf, wartet auf Freigabe**.
+**Stand 25.12.2026, nach dem Hören:** Stab und Effekt-Klang (Abschnitt 19) sind freigegeben. Der Melodie-Typ ist gestrichen. Das Arp-Rezept (Abschnitt 5.3) ist neu geschrieben und seit dem 25.12.2026 ebenfalls freigegeben.
 
 Was mit **(entschieden Wn)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage und Grund stehen in Abschnitt 18. Zahlenwerte der Rezepte und Grenzen sind Startwerte: Sie werden mit dem 10 000er-Lauf und mit Deinen Ohren nachgestellt. Jede Änderung daran erhöht die Würfel-Version.
 
@@ -180,7 +180,7 @@ Shaper mit `oversample` 2. Unison 1, Verstimmung 0, Breite 0, Resonanz 0,10 … 
 
 ### 5.3 Arp
 
-**Status: Entwurf, wartet auf Freigabe** (24.12.2026). Das erste Arp-Rezept war nach dem Hören „nicht brauchbar“: kein klarer Anschlag, kein Antrieb, unmusikalische Töne. Dieses ersetzt es. Arp hat deshalb Würfel-Version 2 (Abschnitt 2.1).
+**Status: freigegeben** (Maxx, nach dem Hören, 25.12.2026). Das erste Arp-Rezept war nach dem Hören „nicht brauchbar“: kein klarer Anschlag, kein Antrieb, unmusikalische Töne. Dieses ersetzt es. Arp hat deshalb Würfel-Version 2 (Abschnitt 2.1).
 
 Sechzehntel, zwei Takte im 4/4, an die Songposition gebunden. `S` steht für `mod(floor(beat * 4), 16)`, die Sechzehntel im Takt (0 bis 15).
 

@@ -225,6 +225,13 @@ void testLocale() {
     const ParseResult r = parsePatch(a);
     CHECK(r.ok && r.doc == d && serializePatch(r.doc) == a && a.find(',') != std::string::npos);
     CHECK(a.find("12.5") != std::string::npos);
+    {  // formulas too: "0.5" must not end at the point
+        const CompileResult f = compileFormula("0.5 * sin(tau * ph) + 1.25e-1");
+        CHECK(f.ok);
+        bool half = false, eighth = false;
+        for (float c : f.program.constants) half = half || c == 0.5f, eighth = eighth || c == 0.125f;
+        CHECK(half && eighth);
+    }
     std::setlocale(LC_NUMERIC, saved.c_str());
     std::printf("  locale test %s\n", set ? "ran with a German locale" : "ran (no German locale installed on this machine)");
 }

@@ -1,0 +1,47 @@
+# Changelog
+
+What changes for people who play Sine Qua Non (formula synthesizer). Newest first. Versions are the tags on
+[GitHub](https://github.com/markus-fischbacher/sqn/releases); sounds and file formats can still change before version 1.0.
+
+## Unreleased
+
+The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`. The first Mac package is prepared, it is not published yet.
+
+### New
+
+- **Dice.** "Roll" builds a new kick, bass, arp or pad from fixed rules (random numbers, no AI), "Mutate" changes the sound you have. Locks keep
+  what you like, every throw has a seed you can copy, and every throw is checked for silence and level before you hear it. One undo step per throw.
+- **Block library and science sounds.** 20 building blocks (FM, membranes, Chebyshev shaping, Euclidean rhythms and more) and whole sounds to
+  start from, with a "Listen" button before you insert anything.
+- **Preset browser** with search, categories, tags, favourites, your own presets, A/B comparison and drag and drop of `.sqnpatch` files.
+- **34 factory presets.** They also appear in your DAW's own preset list.
+- **New formula functions:** `noise()`, `pink()`, `randstep(rate)`, `logistic(r, rate)`, `lorenz(freq)`, `phasor(f)` and the band-limited waves
+  `blsaw`, `blsqr`, `bltri`.
+- **A macro can drive the filter resonance.**
+- **Start of the oscillation:** "same" or "varying", per sound. With "varying", repeated notes sound less mechanical.
+- **"No sound?"** tells you why the notes you play stay silent.
+- **Save diagnostics** (gear menu): a text file for bug reports that you read and send yourself. SQN sends nothing.
+- **Help:** first steps, the screen, formulas, macros, morph, DAW notes, a glossary and all keys and mouse actions, in German and English.
+- "About Sine Qua Non" is also in the plug-in's settings menu.
+
+### Changed
+
+- Much less CPU, with identical sound.
+- Factory presets and start templates have named macros. The dots on the canvas cables move only where signal flows.
+- Loading a preset or throwing the dice keeps your Master volume. Held notes continue with the new sound, echo and reverb tails ring out.
+- "Save" over your own preset file that holds settings this version does not know keeps the old file in the Trash.
+
+### Fixed
+
+- A note could sound for ever after you bypassed the plug-in; held notes and echoes could come back after the DAW asked for silence.
+- Saving a project while you were editing could damage it or crash the DAW; loading from a DAW background thread could hang.
+- A preset with a faulty formula could play the formula of the sound before it.
+- "Save patch" wrote the wrong sound after the plug-in had rejected a project state.
+- The app could report "Recording saved" for a cut-off file, and could lose the last sound after a restart.
+- The voice limit message was wrong at 96 and 192 kHz.
+- Sliders and tab names can be reached with the Tab key; tab names are no longer cut off.
+
+### Files
+
+- A sound that uses a new feature may not open in the preview (building blocks, the new functions, resonance on a macro, varying start). Sounds
+  and projects from the preview open unchanged and sound the same.

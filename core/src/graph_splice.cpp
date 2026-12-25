@@ -4,8 +4,8 @@
 //     a Shaper whose `x` is A).
 //   * B: what the cable led to now leads from N. In a formula EVERY read of A is replaced by N: the one cable stands for all of them.
 //     The number of places is reported, so that the caller can say it.
-//   * Refused: cables that only show something (macro via knob, resonance, effects, output), and a B that reads N already (two reads
-//     would add up to something nobody asked for).
+//   * Refused: cables that only show something (macro via knob, resonance, effects, output), a Shaper's `x` cable (the slot numbers
+//     decide it), and a B that reads N already, as `sN` or as `x` (two reads would add up to something nobody asked for).
 #include "sqn/graph.h"
 
 #include <algorithm>
@@ -43,11 +43,8 @@ bool takesAlready(const Document& d, int n, const PortRef& from, bool& viaX) {
     const SlotDoc& s = d.slots[static_cast<size_t>(n)];
     if (readCount(s.formula, readTokenFor(d, from)) > 0) return true;
     if (s.role != Role::Shaper || from.kind != CanvasKind::Slot || readCount(effectiveFormula(d, s), "x") == 0) return false;
-    for (int i = n - 1; i >= 0; --i) {
-        const Role r = d.slots[static_cast<size_t>(i)].role;
-        if (r == Role::Osc || r == Role::Shaper) return viaX = d.slots[static_cast<size_t>(i)].id == from.id;
-    }
-    return false;
+    const int i = xSourceSlot(d.slots, n);
+    return viaX = i >= 0 && d.slots[static_cast<size_t>(i)].id == from.id;
 }
 
 }  // namespace
@@ -66,6 +63,8 @@ SplicePlan planSplice(const Document& d, const GraphEdge& edge, SlotId slot) {
     const PortRef from = edge.from, to = edge.to;
     if ((from.kind == CanvasKind::Slot && from.id == slot) || (to.kind == CanvasKind::Slot && to.id == slot)) return refuse(SpliceIssue::NotHere);
     if (edge.kind == EdgeKind::Derived) return refuse(SpliceIssue::Derived);
+    // No slot can get between a source and the `x` it feeds: an Osc or Shaper numbered in between would be `x` already.
+    if (edge.kind == EdgeKind::ShaperInput) return refuse(SpliceIssue::ShaperInput);
 
     std::vector<Command> items;
     Document next = d;
@@ -81,7 +80,9 @@ SplicePlan planSplice(const Document& d, const GraphEdge& edge, SlotId slot) {
     if (edge.kind == EdgeKind::Read) {
         const SlotDoc& b = next.slots[static_cast<size_t>(next.slotIndex(to.id))];
         const std::string mine = readTokenFor(next, out);
-        if (readCount(b.formula, mine) > 0) return refuse(SpliceIssue::TargetReadsIt);
+        const GraphEdge heard{out, to, SignalType::Audio, EdgeKind::ShaperInput};  // it hears the slot as `x` already
+        if (readCount(b.formula, mine) > 0 || std::any_of(g.edges.begin(), g.edges.end(), [&](const GraphEdge& e) { return e.from == heard.from && e.to == heard.to && e.kind == heard.kind; }))
+            return refuse(SpliceIssue::TargetReadsIt);
         if (const ConnectIssue why = checkConnection(next, out, to); why != ConnectIssue::None) return refuse(SpliceIssue::Rule, why);
         std::string text = b.formula;
         plan.replaced = renameReads(text, readTokenFor(next, from), mine);

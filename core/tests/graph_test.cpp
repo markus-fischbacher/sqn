@@ -417,7 +417,7 @@ void testFlowBypass() {
     // switched off at the end
     d.slots[2].bypass = false;
     d.slots[3].bypass = true;
-    CHECK(flowAt(d, allSound(), out(d, 3), readIn(d, 4)) == 0);  // ignored by the switched-off Shaper
+    CHECK(flowAt(d, allSound(), out(d, 3), readIn(d, 4)) == 1);  // the switched-off Shaper ignores its formula and passes `x`, slot 3, on
     CHECK(flowAt(d, allSound(), out(d, 4), kOut) == 1);          // it passes slot 3 on
     CHECK(flowAt(d, allSound(), out(d, 1), readIn(d, 3)) == 1);
     // switched-off slots that are no Shaper are no source, although they publish their neutral value (Amp and Gate: 1)
@@ -579,6 +579,49 @@ void testRouting() {
     CHECK(patches > 40 && routed > 0 && routed < cables);
 }
 
+// A Shaper's `x` has a cable from the nearest Osc or Shaper below.
+void testShaperInput() {
+    auto cable = [](const Document& d, int from, int to) -> const GraphEdge* {
+        static Graph g;
+        g = buildGraph(d);
+        return findEdge(g, out(d, from), readIn(d, to));
+    };
+    auto count = [](const Document& d) {
+        int n = 0;
+        for (const GraphEdge& e : buildGraph(d).edges) n += e.kind == EdgeKind::ShaperInput;
+        return n;
+    };
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}, {Role::Amp, "exp(-t)"}, {Role::Shaper, "x * s3"}});
+    CHECK(count(d) == 2);
+    CHECK(cable(d, 1, 2) && cable(d, 1, 2)->kind == EdgeKind::ShaperInput && cable(d, 1, 2)->type == SignalType::Audio);
+    CHECK(cable(d, 2, 4) && cable(d, 2, 4)->kind == EdgeKind::ShaperInput);  // past the Amp
+    const GraphEdge x = *cable(d, 1, 2);
+    DisconnectIssue why = DisconnectIssue::None;
+    CHECK(!disconnectCommand(d, x, &why) && why == DisconnectIssue::ShaperInput);
+    // read as sN too: one cable, the ordinary one; cutting it leaves x
+    Document both = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "x * 0.5 + s1"}});
+    CHECK(count(both) == 0 && cable(both, 1, 2) && cable(both, 1, 2)->kind == EdgeKind::Read);
+    const auto cut = disconnectCommand(both, *cable(both, 1, 2));
+    CHECK(cut && applyCommand(both, *cut).ok && count(both) == 1);
+    // a switched-off Shaper passes x on, whatever its formula says; a switched-off source still is the source
+    Document off = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * ph)"}});
+    CHECK(count(off) == 0);
+    off.slots[1].bypass = true;
+    off.slots[0].bypass = true;
+    CHECK(count(off) == 1 && flowAt(off, allSound(), out(off, 1), readIn(off, 2)) == 0);  // a switched-off Osc delivers nothing
+    off.slots[0].bypass = false;
+    CHECK(flowAt(off, allSound(), out(off, 1), readIn(off, 2)) == 1);
+    // nothing below: no cable
+    CHECK(count(makeDoc({{Role::Shaper, "tanh(x)"}, {Role::Osc, "tri(ph)"}})) == 0);
+    // nothing can be dropped onto it
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Amp, "exp(-t)"}, {Role::Shaper, "tanh(2 * x)"}});
+    const SplicePlan p = planSplice(d, *cable(d, 1, 3), d.slots[1].id);
+    CHECK(p.issue == SpliceIssue::ShaperInput && !p.command);
+    // and a target that hears the slot as x already takes no second read of it
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * ph)"}, {Role::Shaper, "x + s1"}});
+    CHECK(planSplice(d, *cable(d, 1, 3), d.slots[1].id).issue == SpliceIssue::TargetReadsIt);
+}
+
 // Drop a node onto a cable: switched in between, under the rules of the cables.
 void testSplice() {
     auto edge = [](const Document& d, const PortRef& from, const PortRef& to) {
@@ -652,6 +695,7 @@ int main() {
     testGraph();
     testSettingCables();
     testRouting();
+    testShaperInput();
     testSplice();
     testCurveRoom();
     testMorphGraph();

@@ -237,7 +237,8 @@ constants it would lose (SQN-C024); the plugin shows it for automated knobs.
 The patch canvas keeps no state of its own: `buildGraph(doc)` derives nodes and cables from the document on every call, and every change of
 a cable or a node is a command with undo. **Nodes:** the slots (by `SlotId`), the morph nodes that exist, the XY pad, the eight macros, the
 output. **Cables** are what the patch reads: a formula reads `sN`, `mN`, `morphN`, `xy`, `xy_x`/`xy_y` (editable "Read" cable); an Osc slot's
-`pitchSource`; a morph node's inputs A and B; the four corners of the pad; derived cables (not editable on the canvas): a macro that drives a
+`pitchSource`; a morph node's inputs A and B; the four corners of the pad; a Shaper's `x` (`ShaperInput`: from `xSourceSlot`, the
+nearest Osc or Shaper below, also for a bypassed Shaper; not drawn twice if the formula reads that slot as `sN`; cannot be cut or spliced); derived cables (not editable on the canvas): a macro that drives a
 knob a formula reads, what a morph control formula reads, and the output (the last Osc/Shaper slot as sound, Amp/Filter/Gate/Note-Index as
 voice controls). A read to the right of the reader is a formula error and not drawn: there are no backward cables.
 
@@ -258,6 +259,7 @@ and the pad position; the pitch input takes only Pitch slots to the left; a morp
 | Pitch source | `SetSlotOption(PitchSource)` | the same with 0 |
 | Morph input, pad corner | `SetMorph` / `SetXy` with the input replaced | refused: the node needs all inputs (replace the cable instead). Delete on a selected morph node removes it (`SetMorph`, present = false) |
 | Derived | not possible | refused with the reason |
+| Shaper input (`x`) | not possible | refused with the reason (`DisconnectIssue::ShaperInput`) |
 
 **Node positions** (`SetNodePos`, `Document::canvas`, file field `layout`, SPEC-patchformat 3b): canvas units, one entry per node, `clear` removes it (the inverse of
 the first move). A node without an entry sits at `defaultNodePos()`: slots left to right by number, a morph node or pad in a column of its own behind the slot it

@@ -283,6 +283,11 @@ Graph buildGraph(const Document& d) {
         for (int k : r.knobs)
             for (const MacroBinding& b : d.macroBindings)
                 if (b.knob == k - 1) edge(macroOut(b.macro + 1), to, EdgeKind::Derived, b.knob);
+        if (s.role == Role::Shaper && (r.x || s.bypass)) {  // `x`, also through a switched-off Shaper
+            const int j = xSourceSlot(d.slots, static_cast<int>(i));
+            if (j >= 0 && std::none_of(g.edges.begin(), g.edges.end(), [&](const GraphEdge& e) { return e.to == to && e.from == slotOut(j + 1); }))
+                edge(slotOut(j + 1), to, EdgeKind::ShaperInput);
+        }
         if (s.role == Role::Osc && s.pitchSource != 0) edge({CanvasKind::Slot, s.pitchSource, PortFn::Out}, {CanvasKind::Slot, s.id, PortFn::PitchSource}, EdgeKind::PitchSource);
     }
     for (int k = 0; k < kNumMorphs; ++k) {
@@ -375,13 +380,11 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
     auto slot = [&](int i) -> const SlotDoc& { return d.slots[static_cast<size_t>(i)]; };
     auto audioRole = [](Role r) { return r == Role::Osc || r == Role::Shaper; };
 
-    // `x` of a Shaper is the nearest Osc or Shaper below it. It has no cable. A bypassed Shaper passes it on, whatever its formula says.
-    std::array<int, kNumSlots> xFrom{};  // the slot whose signal enters here without a cable, -1 = none
+    // `x` of a Shaper (xSourceSlot). A bypassed Shaper passes it on, whatever its formula says.
+    std::array<int, kNumSlots> xFrom{};  // the slot whose signal enters here as `x`, -1 = none
     xFrom.fill(-1);
-    for (int i = 0, below = -1; i < ns; ++i) {
-        if (slot(i).role == Role::Shaper && (slot(i).bypass || readsOf(effectiveFormula(d, slot(i))).x)) xFrom[static_cast<size_t>(i)] = below;
-        if (audioRole(slot(i).role)) below = i;
-    }
+    for (int i = 0; i < ns; ++i)
+        if (slot(i).role == Role::Shaper && (slot(i).bypass || readsOf(effectiveFormula(d, slot(i))).x)) xFrom[static_cast<size_t>(i)] = xSourceSlot(d.slots, i);
 
     // Positions: the other input of a morph node at 0 or 1 has weight 0 (the engine snaps the last 1e-4, engine_nodes.cpp kEndSnap).
     auto low = [](float p) { return !(p >= 1.0e-4f); };
@@ -454,7 +457,9 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
         switch (e.to.kind) {
             case CanvasKind::Slot: {
                 const int i = d.slotIndex(e.to.id);
-                return !slot(i).bypass || paramOnly(i);  // switched off: the formula does not run
+                // switched off: the formula does not run, only what a Shaper passes on still comes in
+                const bool passed = slot(i).bypass && e.to.fn == PortFn::Read && e.from.kind == CanvasKind::Slot && d.slotIndex(e.from.id) == xFrom[static_cast<size_t>(i)];
+                return !slot(i).bypass || passed || paramOnly(i);
             }
             case CanvasKind::Morph: return e.to.fn == PortFn::MorphPos || (morphWorks(static_cast<int>(e.to.id) - 1) && morphWeighted(static_cast<int>(e.to.id) - 1, e.to.fn));
             case CanvasKind::Xy: return padWorks && cornerWeighted(e.to.fn);
@@ -813,6 +818,7 @@ std::optional<Command> disconnectCommand(const Document& d, const GraphEdge& e, 
     if (std::find(g.edges.begin(), g.edges.end(), e) == g.edges.end()) return fail(DisconnectIssue::NoSuchEdge);
     switch (e.kind) {
         case EdgeKind::Derived: return fail(DisconnectIssue::Derived);
+        case EdgeKind::ShaperInput: return fail(DisconnectIssue::ShaperInput);
         case EdgeKind::MorphInput:
         case EdgeKind::Corner: return fail(DisconnectIssue::NeedsInput);
         case EdgeKind::PitchSource: return Command(SetSlotOption{e.to.id, SlotOption::PitchSource, 0});

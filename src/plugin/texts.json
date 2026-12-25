@@ -2568,11 +2568,31 @@
   "en": "Not possible: all 8 slots are used."
  },
  "canvas.splice_via_x": {
-  "de": "{node} nimmt {old} als x. Dafür zeigt der Canvas kein Kabel.",
-  "en": "{node} takes {old} as its x. The canvas draws no cable for that."
+  "de": "{node} nimmt {old} als x.",
+  "en": "{node} takes {old} as its x."
  },
  "canvas.menu_cut_pitch_from": {
   "de": "Tonhöhen-Kabel von {name} trennen",
   "en": "Disconnect pitch cable from {name}"
+ },
+ "canvas.splice_x": {
+  "de": "Hier nicht: x nimmt immer den nächsten Osc oder Shaper darunter. Das entscheidet die Slot-Nummer, nicht das Kabel. Der Knoten wird nur verschoben.",
+  "en": "Not here: x always takes the nearest Osc or Shaper below. The slot number decides that, not the cable. The node is just moved."
+ },
+ "canvas.hint_x": {
+  "de": "Dieses Kabel ist der Eingang x: Er nimmt immer den nächsten Osc oder Shaper darunter. Ändern kannst Du das nur in der Formel.",
+  "en": "This cable is the input x: it always takes the nearest Osc or Shaper below. You can only change that in the formula."
+ },
+ "canvas.menu_why_x": {
+  "de": "Geht hier nicht: Das ist der Eingang x. Ändere dazu die Formel.",
+  "en": "Not here: this is the input x. Change the formula instead."
+ },
+ "canvas.edge_tooltip_x": {
+  "de": "{from} → {to} ({signal}), Eingang x.",
+  "en": "{from} → {to} ({signal}), input x."
+ },
+ "canvas.msg_read_kept_x": {
+  "de": "Slot {n} liest {name} nicht mehr als s-Wert, aber weiter als x. Rückgängig stellt die Formel wieder her.",
+  "en": "Slot {n} no longer reads {name} as an s value, but still as x. Undo restores the formula."
  }
 }

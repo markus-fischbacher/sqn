@@ -4,6 +4,7 @@
 // morph nodes, the XY pad, the eight macros and the output. A cable is something the patch really reads:
 //   * a slot formula reads `s2`, `m1`, `morph1`, `xy`, `xy_x` (a "Read" cable),
 //   * an Osc slot takes its pitch from a Pitch slot (`pitchSource`),
+//   * a Shaper's `x` comes from the nearest Osc or Shaper slot below (also through a switched-off Shaper, which passes it on),
 //   * a morph node or a pad corner takes a slot or morph node as input,
 //   * a macro drives a knob that a formula reads (derived, not editable here),
 //   * a macro drives the filter resonance (into the Filter slot) or a setting of an effect (into that effect's node, behind the output),
@@ -79,6 +80,7 @@ enum class EdgeKind : uint8_t {
     MorphInput,   // replaceable, not removable (a morph node needs both inputs)
     Corner,       // replaceable, not removable (the pad needs all four corners)
     Derived,      // macro -> knob -> formula, a control formula, the output: shown, not editable on the canvas
+    ShaperInput,  // a Shaper's `x`: the slot numbers decide where it comes from, so it cannot be cut or spliced. Not there if the formula reads that slot as `sN`
 };
 struct GraphEdge {
     PortRef from, to;
@@ -186,7 +188,7 @@ std::vector<PortCheck> checkAllInputs(const Document& d, const PortRef& from);
 //   operators is put in brackets first). The Pitch input sets the pitch source. A morph or pad input is replaced (SetMorph / SetXy).
 std::optional<Command> connectCommand(const Document& d, const PortRef& from, const PortRef& to, ConnectIssue* issue = nullptr);
 
-enum class DisconnectIssue : uint8_t { None, Derived, NeedsInput, NoSuchEdge };
+enum class DisconnectIssue : uint8_t { None, Derived, NeedsInput, ShaperInput, NoSuchEdge };
 // The edit that removes a cable. Read: every read of the source is taken out of the formula (a simple `+ s1` term disappears, otherwise the
 // read becomes `0`, so the formula stays valid). A morph input and a pad corner cannot be removed (replace the cable instead); derived cables
 // belong to a macro binding or to the output.
@@ -196,11 +198,12 @@ std::optional<Command> removeNodeCommand(const Document& d, CanvasKind kind, uin
 
 // Drop a node onto a cable (graph_splice.cpp): slot `slot` is switched in between, A -> B becomes A -> slot -> B, under the rules of
 // checkConnection. In a formula EVERY read of the source is replaced (`replaced` says how often); `added`: the slot got `+ A`;
-// `viaX`: it is a Shaper that takes A as its `x`, for which no cable is drawn.
+// `viaX`: nothing was added because it is a Shaper that takes A as its `x`.
 enum class SpliceIssue : uint8_t {
     None,
     NotHere,        // not a slot, not a cable of this patch, or the slot is already one end of it: nothing to say
     Derived,        // the cable only shows something (macro via knob, resonance, effects, output)
+    ShaperInput,    // the cable is a Shaper's `x`: the slot numbers decide what comes in there
     Rule,           // one of the two new connections is not allowed: `connect` says why
     TargetReadsIt,  // the target reads the slot already
 };

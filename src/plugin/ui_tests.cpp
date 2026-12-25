@@ -3407,8 +3407,21 @@ void canvasExtrasTests()
                 CHECK (session.undoDepth() == depth + 1);
                 CHECK (after.slots[1].formula == "tanh(2.0 * x)");  // its x is slot 1 already
                 CHECK (after.slots[2].formula == "s2 * exp(-t) + s2 * 0.1");
-                CHECKM (cv.hint().contains (": 2)") && cv.hint().contains (" x"), "the message says how many places changed and why a cable is gone: %s", cv.hint().toRawUTF8());
+                CHECKM (cv.hint().contains (": 2)") && cv.hint().contains (" x"), "the message says how many places changed and what the slot takes as x: %s", cv.hint().toRawUTF8());
                 shot (ed, "canvas-splice-done");
+                // the way in front of the Shaper stays visible: its x has a cable, which only the formula can change
+                sqn::GraphEdge x;
+                for (const auto& e : cv.graph().edges)
+                    if (e.from == cvOut (after, 1) && e.to == cvRead (after, 2))
+                        x = e;
+                CHECK (x.kind == sqn::EdgeKind::ShaperInput && cv.cableLine (x).size() > 1);
+                const auto onX = cv.cableLine (x);
+                const auto xItems = menuTexts (cv.buildMenu (cv.portScreenPos (cvRead (after, 2))));
+                CHECKM (xItems.contains ("-" + tr (Text::canvas_menu_why_x)), "the menu says why x cannot be cut: %s", xItems.joinIntoString ("|").toRawUTF8());
+                cv.selectEdge (x);
+                CHECK (cv.deleteSelection() && cv.hint() == tr (Text::canvas_hint_x));
+                cv.clearSelection();
+                CHECK (session.document() == after);
                 ed.undo();
                 ed.refreshNow();
                 CHECK (session.document() == d0);

@@ -228,6 +228,7 @@ juce::String CanvasView::spliceText (const sqn::GraphEdge& e, const sqn::SpliceP
     switch (p.issue)
     {
         case sqn::SpliceIssue::Derived: return tr (Text::canvas_splice_derived);
+        case sqn::SpliceIssue::ShaperInput: return tr (Text::canvas_splice_x);
         case sqn::SpliceIssue::TargetReadsIt: return tr (Text::canvas_splice_reads, { { "to", to }, { "node", node } });
         case sqn::SpliceIssue::Rule: return tr (Text::canvas_splice_rule, { { "reason", issueText (p.connect) } });
         case sqn::SpliceIssue::NotHere: return {};
@@ -236,7 +237,7 @@ juce::String CanvasView::spliceText (const sqn::GraphEdge& e, const sqn::SpliceP
     auto text = tr (Text::canvas_splice_done, { { "node", node }, { "from", from }, { "to", to } });
     if (p.replaced > 0)  // the formula of the target changed: say how
         text += " " + tr (Text::canvas_splice_replaced, { { "to", to }, { "new", node }, { "old", from }, { "count", juce::String (p.replaced) } });
-    if (p.viaX)  // the cable from the source disappears: say why
+    if (p.viaX)  // nothing was added to its formula: say what it takes the source as
         text += " " + tr (Text::canvas_splice_via_x, { { "node", node }, { "old", from } });
     if (p.added)
         text += " " + tr (Text::canvas_splice_added, { { "node", node }, { "old", from } });
@@ -304,7 +305,7 @@ juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
         menuCuts.push_back (e);
         m.addItem (kCut + static_cast<int> (menuCuts.size()) - 1, label, can);
         if (! can)
-            m.addItem (kWhy, tr (issue == sqn::DisconnectIssue::NeedsInput ? Text::canvas_menu_why_input : Text::canvas_menu_why_shown), false);
+            m.addItem (kWhy, tr (issue == sqn::DisconnectIssue::NeedsInput ? Text::canvas_menu_why_input : issue == sqn::DisconnectIssue::ShaperInput ? Text::canvas_menu_why_x : Text::canvas_menu_why_shown), false);
     };
     // Several cables from one node into one place (a macro through two knobs) read the same: offered once.
     std::vector<const sqn::GraphEdge*> offered;
@@ -1141,7 +1142,7 @@ void CanvasView::hover (juce::Point<float> s)
         auto to = nodeName (e.to.kind, e.to.id);
         if (e.to.fn == sqn::PortFn::Resonance || e.to.fn == sqn::PortFn::EffectParam)  // which setting the macro drives
             to += ": " + (e.to.fn == sqn::PortFn::Resonance ? tr (Text::canvas_port_resonance_long) : portName (e.to));
-        tip = tr (derived ? Text::canvas_edge_tooltip_derived : Text::canvas_edge_tooltip,
+        tip = tr (e.kind == sqn::EdgeKind::ShaperInput ? Text::canvas_edge_tooltip_x : derived ? Text::canvas_edge_tooltip_derived : Text::canvas_edge_tooltip,
                   { { "from", nodeName (e.from.kind, e.from.id) }, { "to", to }, { "signal", signalName (e.type) } });
     }
     if (tip != hoverTip)
@@ -1162,7 +1163,7 @@ sqn::DisconnectIssue CanvasView::cutEdge (const sqn::GraphEdge& e)
     const auto cmd = sqn::disconnectCommand (d, e, &issue);
     if (! cmd)
     {
-        setHint (tr (issue == sqn::DisconnectIssue::NeedsInput ? Text::canvas_hint_needs_input : Text::canvas_hint_derived));
+        setHint (tr (issue == sqn::DisconnectIssue::NeedsInput ? Text::canvas_hint_needs_input : issue == sqn::DisconnectIssue::ShaperInput ? Text::canvas_hint_x : Text::canvas_hint_derived));
         return issue;
     }
     const auto r = proc.execute (*cmd);
@@ -1175,8 +1176,10 @@ sqn::DisconnectIssue CanvasView::cutEdge (const sqn::GraphEdge& e)
     const auto from = e.from, to = e.to;
     sel = Sel::None;
     refresh();
+    // A Shaper that also takes the source as `x` keeps the cable.
+    const bool kept = std::any_of (graph_.edges.begin(), graph_.edges.end(), [&] (const auto& o) { return o.from == from && o.to == to && o.kind == sqn::EdgeKind::ShaperInput; });
     if (to.fn == sqn::PortFn::Read)
-        setHint (tr (Text::canvas_msg_read_removed, { { "n", nodeName (to.kind, to.id).fromFirstOccurrenceOf (" ", false, false) }, { "name", nodeName (from.kind, from.id) } }));
+        setHint (tr (kept ? Text::canvas_msg_read_kept_x : Text::canvas_msg_read_removed, { { "n", nodeName (to.kind, to.id).fromFirstOccurrenceOf (" ", false, false) }, { "name", nodeName (from.kind, from.id) } }));
     else
         setHint ({});
     return issue;

@@ -113,12 +113,23 @@ public:
     // Everything that changes the document from inside the plugin goes through these. A change that moves host parameters
     // is reported to the host as a gesture (begin, value, end): one per command, or, between beginEdit and endEdit
     // (a knob drag, the dice), one per parameter for the whole edit. Nesting is counted.
-    sqn::CommandResult execute (const sqn::Command& cmd) { applyWaitingLoads(); return session_.execute (cmd); }
-    sqn::CommandResult undo() { applyWaitingLoads(); return session_.undo(); }
-    sqn::CommandResult redo() { applyWaitingLoads(); return session_.redo(); }
-    sqn::CommandResult load (sqn::Document d) { applyWaitingLoads(); return session_.load (std::move (d)); }
+    sqn::CommandResult execute (const sqn::Command& cmd) { interruptStepEdit(); applyWaitingLoads(); return session_.execute (cmd); }
+    sqn::CommandResult undo() { interruptStepEdit(); applyWaitingLoads(); return session_.undo(); }
+    sqn::CommandResult redo() { interruptStepEdit(); applyWaitingLoads(); return session_.redo(); }
+    sqn::CommandResult load (sqn::Document d) { interruptStepEdit(); applyWaitingLoads(); return session_.load (std::move (d)); }
     void beginEdit();
     void endEdit();
+    // A wheel or trackpad gesture (and a held arrow key) is one edit like a drag, but nothing says when it ends. `change` is one
+    // step of it on `control`: the first opens an edit, which stays open until kStepPauseMs pass without a step (and `heldKey`,
+    // 0 for the wheel, is up), another control steps, or anything else edits, loads or saves.
+    void stepEdit (const void* control, int heldKey, const std::function<void()>& change);
+    void endStepEdit (const void* control = nullptr);  // nullptr: whichever is open
+    void interruptStepEdit()  // for whatever is not a step itself
+    {
+        if (! stepping_)
+            endStepEdit();
+    }
+    static constexpr int kStepPauseMs = 400;
 
     // Presets (message thread): loading, A/B, back to original and initialise go through presets(), files through
     // presetService() (made at the first call; it reads nothing before it is asked to).
@@ -228,6 +239,14 @@ private:
     std::vector<SqnParam*> params_;  // owned by the AudioProcessor (addParameter), in DAW order
     std::vector<SqnParam*> openGestures_;
     int editDepth_ = 0;
+    const void* stepOwner_ = nullptr;  // the control whose wheel or key edit is open (stepEdit)
+    int stepKey_ = 0;
+    bool stepping_ = false;
+    juce::TimedCallback stepPause_ { [this]
+    {
+        if (stepKey_ == 0 || ! juce::KeyPress::isKeyCurrentlyDown (stepKey_))  // key repeat may start later than the pause
+            endStepEdit();
+    } };
     std::vector<float> lastNorm_;  // audio thread only: last value handed to the Synth
     // Bound knobs and ignored host moves: knobBound_ (macro index or -1) is written by the message thread when the document changes and
     // read by the audio thread; ignoredCount_ counts host moves of a bound knob (audio thread), seenIgnored_ and lastIgnoredShown_ are message thread.

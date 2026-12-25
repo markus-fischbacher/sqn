@@ -109,11 +109,6 @@ Spectrum analyse(const std::vector<float>& l, const std::vector<float>& r, const
     return out;
 }
 
-const char* phraseKeyOf(DiceType t) {
-    static const char* const kKeys[] = {"kick", "bass", "arp", "pad"};
-    return kKeys[static_cast<int>(t) - 1];
-}
-
 }  // namespace
 
 bool diceRender(const Document& d, const char* phraseKey, double tailSeconds, double patchGainDb, bool limiter, std::vector<float>& left,
@@ -164,7 +159,7 @@ DiceMeasure diceProbe(Document& candidate, DiceType type, const std::function<bo
         return m;
     };
     const bool pad = type == DiceType::Pad;
-    const char* key = phraseKeyOf(type);
+    const char* key = diceTypeKey(type);  // the phrase of a type has its word
     const Phrase* phrase = findPhrase(key);
     const double tailLimit = pad ? lim.tailSecondsPad : lim.tailSeconds;
     std::vector<float> l, r;
@@ -211,7 +206,8 @@ DiceMeasure diceProbe(Document& candidate, DiceType type, const std::function<bo
     if (m.flatness > lim.flatness) return refuse(DiceReject::Noise);
     if (type == DiceType::Bass && m.lowShare < lim.lowShare) return refuse(DiceReject::BassHigh);
     // 9: the sound ends.
-    const size_t tailFrom = static_cast<size_t>((lastOff + tailLimit) * kRate + 0.5);
+    const double tailStart = type == DiceType::Fx ? lim.fxEndSeconds : lastOff + tailLimit;
+    const size_t tailFrom = static_cast<size_t>(tailStart * kRate + 0.5);
     m.tailDb = rounded(meter::toDb(peakOf(l, r, tailFrom, l.size())), 0.1);
     if (m.tailDb > lim.tailPeakDb) return refuse(DiceReject::Tail);
 

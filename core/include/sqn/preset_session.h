@@ -31,6 +31,8 @@ public:
     CommandResult load(const PresetEntry& preset);  // one undo step, like all of the following
     // Called after load() brought a preset in (browser, arrows, DAW program list, drag and drop): not for the other ways.
     std::function<void(const Document&)> onPresetLoaded;
+    // Called before an action here changes the session, or saving takes its origin: whoever holds a gesture open ends it.
+    std::function<void()> onBeforeChange;
     CommandResult initialise();                     // the Init sound, no origin
     CommandResult loadSound(Document d);            // a template, a whole sound or a dice throw: no origin, master stays
     CommandResult loadFile(Document d);             // "load patch file": no origin, brings its own master
@@ -63,6 +65,8 @@ public:
 private:
     void documentChanged(const ChangeInfo& info) override;
     CommandResult switchTo(Document next, std::string key, uint64_t fileHash, int program);
+
+    CommandResult run(const Command& cmd);
 
     Session& session_;
     Document places_[2];

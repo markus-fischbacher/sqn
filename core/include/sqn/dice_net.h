@@ -26,6 +26,7 @@ struct DiceLimits {
     double tailSeconds = 1.0;      // 9 (pad: tailSecondsPad) after the last note-off
     double tailSecondsPad = 4.0;
     double tailPeakDb = -60.0;
+    double fxEndSeconds = 4.5;     // 9 (FX): silent from here on, although the key is still held (every recipe ends by 4 s)
     double targetLufs = -18.0;     // 10
     double maxPeakDb = -1.5;
     double maxShortfallDb = 3.0;

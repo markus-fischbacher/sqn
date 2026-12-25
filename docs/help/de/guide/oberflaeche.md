@@ -6,9 +6,13 @@ SQN hat zwei Ansichten. Beide zeigen denselben Klang: Beim Umschalten ändert si
 
 - **Name des Klangs** mit ◀ und ▶: die [Preset-Liste](presets.md).
 - **Zurück** und **Wieder**: Rückgängig und Wiederholen. Probiere ruhig alles aus, Du kommst immer zurück.
-- **Master** (Lautstärke) und Pegelanzeige. Ein Klick auf die Anzeige fragt [Kein Ton?](kein-ton.md)
+- **Master** (Lautstärke, mit Schieber und Zahlenfeld) und Pegelanzeige. Ein Klick auf die Anzeige fragt [Kein Ton?](kein-ton.md)
 - **Panik**: stoppt alle Noten und auch das Echo und den Hall.
 - **Zahnrad**: Sprache, „Erste Schritte“, „Kein Ton?“, Über Sine Qua Non.
+
+## Regler fein einstellen
+
+Halte **Umschalt**, während Du ziehst: Der Wert bewegt sich nur ein Zehntel so weit. Das geht bei jedem Drehregler und Schieber, beim XY-Punkt und bei den Griffen der Kurven. **Umschalt** mit dem Mausrad oder den Pfeiltasten stellt ebenfalls fein. Das Mausrad allein scrollt die Ansicht und verstellt keinen Regler; mit **Cmd** (Mac) oder **Strg** (Windows) verstellt es ihn.
 
 ## Einfach
 
@@ -34,7 +38,7 @@ Links stehen die **Slots**, das sind bis zu 8 Plätze für Formeln, mit einer Ku
 | Canvas | dieselben Slots als Bild mit Kabeln |
 | Würfel | [neue Klänge würfeln](wuerfel.md) |
 
-Unter den Slots findest Du **+ Slot hinzufügen** und die **Bibliothek** mit fertigen [Bausteinen](../blocks/index.md) und [ganzen Klängen](../sounds/index.md). Ein Baustein ersetzt die Formel eines Slots, ein ganzer Klang den ganzen Patch. Beides holt Rückgängig zurück.
+Unter den Slots liegt eine feste Leiste, die nicht mitscrollt. Dort findest Du **+ Slot hinzufügen** und die **Bibliothek** mit fertigen [Bausteinen](../blocks/index.md) und [ganzen Klängen](../sounds/index.md). Ein Baustein ersetzt die Formel eines Slots, ein ganzer Klang den ganzen Patch. Beides holt Rückgängig zurück.
 
 ## Nur in der App
 

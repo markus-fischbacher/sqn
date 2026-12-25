@@ -165,6 +165,7 @@ private:
     int hoverKnob = -1, dragKnob = -1;
     sqn::curves::Curve dragAxes;
     juce::Point<float> grabOffset;  // handle centre minus pointer at the moment of the grab
+    FinePointer pointer;            // Shift: handles and the note-off marker move finely
     GlowCache glow;
     sqn::LiveState live;     // the last snapshot taken (message thread)
     std::array<TracePoint, kTraceCap> trace{};

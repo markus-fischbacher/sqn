@@ -6,7 +6,7 @@ Du findest ihn in der Ansicht **Einfach** unter den Kurven und in der Ansicht **
 
 ## Die zwei Knöpfe
 
-- **Neu würfeln** baut den Klang für das gewählte Instrument (Kick, Bass, Arp oder Pad) neu.
+- **Neu würfeln** baut den Klang für das gewählte Instrument (Kick, Bass, Arp, Pad, Stab oder Effekt-Klang) neu. Der Arp spielt ein Muster, solange Du eine Taste hältst: Es läuft mit dem Song, die gehaltene Taste ist sein Grundton, und es bleibt in der Tonart, wenn Deine Taste in der Tonart liegt. Ein Effekt-Klang endet von selbst.
 - **Mutieren** verändert den vorhandenen Klang ein Stück weit.
 
 Jeder Knopf hat seinen eigenen Regler **Stärke**, von ähnlich (0) bis wild (100).

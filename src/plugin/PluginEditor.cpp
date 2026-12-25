@@ -513,7 +513,8 @@ void SqnEditor::layoutFooter()
         const auto widthOf = [] (const juce::Label& l)
         { return juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (l.getFont(), l.getText()))) + l.getBorderSize().getLeftAndRight() + 4; };
         const int most = juce::jmin (360, widthOf (cost));
-        costWidth = juce::jlimit (juce::jmin (most, foot.getWidth() / 2), most, foot.getWidth() - widthOf (status));
+        const int buttons = (helpButton.isVisible() ? 60 : 0) + (showExpertButton.isVisible() ? 88 : 0);  // beside the status
+        costWidth = juce::jlimit (juce::jmin (most, foot.getWidth() / 2), most, foot.getWidth() - widthOf (status) - buttons);
     }
     cost.setBounds (foot.removeFromRight (costWidth));
     if (helpButton.isVisible())

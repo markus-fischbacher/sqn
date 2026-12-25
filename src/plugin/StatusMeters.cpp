@@ -152,7 +152,7 @@ void CpuDisplay::paint (juce::Graphics& g)
     ++paintCount;
     auto r = getLocalBounds().toFloat();
     // The warning has a shape of its own, not only a colour: a triangle with an exclamation mark.
-    const auto mark = r.removeFromLeft (14.0f).withSizeKeepingCentre (12.0f, 11.0f);
+    const auto mark = r.removeFromLeft (14.0f).withSizeKeepingCentre (12.0f, 11.0f).translated (0.0f, -1.0f);
     if (warn)
     {
         juce::Path triangle;
@@ -164,7 +164,7 @@ void CpuDisplay::paint (juce::Graphics& g)
         g.fillRect (mark.getCentreX() - 0.75f, mark.getBottom() - 2.5f, 1.5f, 1.5f);
     }
     // "CPU 12 %" with the bar under it: narrow enough for the status line, and the bar is long enough to read.
-    auto text = r.withTrimmedBottom (5.0f);
+    auto text = r.withTrimmedBottom (2.0f);  // on the line of the status message
     g.setColour (warn ? col::warn() : col::dim());
     g.setFont (uiFont (12.0f, true));
     g.drawText ("CPU", text.removeFromLeft (28.0f).withTrimmedLeft (2.0f), juce::Justification::centredLeft, false);
@@ -172,7 +172,7 @@ void CpuDisplay::paint (juce::Graphics& g)
     g.setColour (warn ? col::warn() : col::text());
     g.drawText (juce::String (juce::jmin (shownPercent, 999)) + " %", text, juce::Justification::centredRight, false);
 
-    const auto bar = juce::Rectangle<float> (r.getX() + 2.0f, r.getBottom() - 6.0f, r.getWidth() - 2.0f, 4.0f);
+    const auto bar = juce::Rectangle<float> (r.getX() + 2.0f, r.getBottom() - 4.0f, r.getWidth() - 2.0f, 3.0f);
     g.setColour (col::field());
     g.fillRect (bar);
     const auto share = [&bar] (int percent) { return bar.getWidth() * static_cast<float> (juce::jmin (percent, 100)) / 100.0f; };

@@ -88,10 +88,7 @@ struct Runner {
         for (size_t i = 0; i < d.slots.size() && i < seedId.size(); ++i) seedId[i] = d.slots[i].id;
         dt = static_cast<double>(at(kInT)[1] - at(kInT)[0]);
         if (!(dt > 0.0)) dt = 1.0 / 48000.0;
-        if (role == Role::Shaper) {
-            for (int j = slot - 1; j >= 0 && xSource < 0; --j)
-                if (isAudioRate(d.slots[uz(j)].role)) xSource = j;
-        }
+        if (role == Role::Shaper) xSource = xSourceSlot(d.slots, slot);
     }
 
     // Runs slot j into dst. `shown`: this is the slot whose curve is wanted (Shaper: its x input becomes the axis ramp).

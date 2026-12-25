@@ -13,7 +13,7 @@ The patch is unchanged and there is no new undo step.
 
 ## What to do
 
-Roll again. If something is locked, a locked slot may be silent or no longer fit its place: unlock it or repair the slot.
+Roll again. If something is locked, a locked slot may be silent or no longer fit its place: unlock it or repair the slot. If the reason is “does not die away”, a locked Amp often does not suit the chosen type: a pad holds its tone, an effect has to end by itself. Unlock the Amp then.
 
 ## Example
 

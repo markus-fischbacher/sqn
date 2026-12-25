@@ -428,7 +428,7 @@ Neuer Bereich `SQN-D`, Datei `errors_dice.json`, Zahlen ab 5000 (`SQN-B` belegt 
 
 | Kennung | Fall | Folge |
 | --- | --- | --- |
-| `SQN-D001` | Kein Versuch hat bestanden (mit Grund, bei Sperren: „Vielleicht ist ein gesperrter Slot stumm“) | nichts ändert sich |
+| `SQN-D001` | Kein Versuch hat bestanden (mit Grund, bei Sperren: „Vielleicht ist ein gesperrter Slot stumm“; bei „klingt nicht aus“ mit gesperrtem Amp nennt der Grund dessen Slot) | nichts ändert sich |
 | `SQN-D002` | Kein Platz neben den Sperren (Slots, Regler) | nichts ändert sich |
 | `SQN-D003` | Nichts zu mutieren (alles gesperrt oder keine Regler) | nichts ändert sich |
 | `SQN-D004` | Seed-Eingabe ungültig | Feld rot |

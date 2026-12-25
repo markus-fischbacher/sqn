@@ -269,12 +269,17 @@ def read(table, p):
 
 
 def blend(wave, q, p):
+    if q >= 1024.0:  # the two largest tables, over q = 1024 .. 1280
+        last = len(HARMONICS) - 1
+        hi = read(wave[last], p)
+        if q >= 1280.0:
+            return hi
+        lo = read(wave[last - 1], p)
+        return lo + (q - 1024.0) / 256.0 * (hi - lo)
     i = 0
     while i + 1 < len(HARMONICS) and HARMONICS[i + 1] <= q:
         i += 1
     hi = read(wave[i], p)
-    if i == len(HARMONICS) - 1:
-        return hi
     w = (q - HARMONICS[i]) / (HARMONICS[i + 1] - HARMONICS[i])
     w = min(max(w, 0.0), 1.0)
     lo = read(wave[i - 1], p) if i > 0 else 0.0
@@ -288,18 +293,27 @@ class Bl:
         self.saw, self.tri = tables
         self.sr = float(whole_rate(1.0 / sr))
         self.last = None
+        self.f = 0.0
+        self.no_hold = True
 
     def __call__(self, kind, ph, freq, width=0.0):
         p = wrap(arg(ph, -3.5e38, 3.5e38))
         if self.last is None:
             f = abs(arg(freq, -3.5e38, 3.5e38))
+            self.no_hold = True
         else:
             d = p - self.last
             d = d - math.floor(d + 0.5)
             f = abs(d) * self.sr
+            # a jump of the phase: hold the last frequency for this one sample
+            jump = not self.no_hold and f > 2.0 * self.f and f - self.f > 0.1 * self.sr
+            self.no_hold = jump
+            if jump:
+                f = self.f
         self.last = p
+        self.f = f
         limit = min(20000.0, 0.45 * self.sr)
-        q = min(limit / max(f, 1e-6), 1024.0)
+        q = min(limit / max(f, 1e-6), 1280.0)
         if q < 1.0:
             return 0.0
         if kind == 0:
@@ -313,16 +327,21 @@ class Bl:
 
 
 def bl_phases(kind, sr, n):
-    """The phase inputs of the golden streams, as floats: a chirp from f0 to f1 (also backwards), jumps, a held phase."""
+    """The phase inputs of the golden streams, as floats: a chirp from f0 to f1 (also backwards), jumps, a held phase,
+    a tone whose phase steps now and then."""
     out = []
     if kind == 1:  # jumps all over the table
         return [f32((mix(i) >> 40) / 16777216.0) for i in range(n)]
     if kind == 2:  # held
         return [f32(0.3)] * n
-    f0, f1 = {0: (5.0, 24000.0), 3: (-30.0, -5000.0), 4: (19.0, 21.0)}[kind]  # 4: across the last table (q = 1024)
+    # 4: across the blend into the last table (q = 1280 .. 1024); 5: 300 Hz, the phase steps every 97 samples, now and
+    # then twice in a row
+    f0, f1 = {0: (5.0, 24000.0), 3: (-30.0, -5000.0), 4: (14.0, 21.0), 5: (300.0, 300.0)}[kind]
     p = 0.0
     for i in range(n):
         out.append(f32(p))
+        if kind == 5 and (i % 97 == 96 or i % 970 == 97):
+            p = wrap(p + 0.4)
         p = wrap(p + (f0 + (f1 - f0) * i / n) / sr)
     return out
 
@@ -341,7 +360,8 @@ def make_waves(lines, table):
     # (phase kind, rate, freq of the first sample, width)
     for kind, sr, first, width in ((0, 48000, 440.0, 0.5), (0, 44100, 5.0, 0.1), (0, 96000, 1e30, 0.93), (0, 1500, 100.0, 0.25),
                                    (0, 192000, -700.0, 0.0), (1, 48000, 261.6, 0.3), (2, 48000, 440.0, 0.7), (3, 48000, 30.0, 1.0),
-                                   (4, 48000, 19.0, 0.4), (4, 44100, 19.0, 0.4)):
+                                   (4, 48000, 14.0, 0.4), (4, 44100, 14.0, 0.4),
+                                   (5, 48000, 300.0, 0.4), (5, 192000, 300.0, 0.2)):
         ph = bl_phases(kind, sr, 20000)
         hashes = []
         for wave in (0, 1, 2):

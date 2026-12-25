@@ -239,7 +239,7 @@ void mutate(const Document& start, const DiceRequest& q, const DiceRandom& rng, 
             const int want = std::clamp(now + static_cast<int>(rng.pick(200, 3)) - 1, std::min(now, rc.unisonLo), std::max(now, rc.unisonHi));
             if (want != now) value(Setting::Unison) = std::min<double>(unisonForPolyphony(want, value(Setting::Polyphony)), std::max(now, want));
         }
-        if (!filterLocked && rc.resonanceHi > rc.resonanceLo) {
+        if (!filterLocked && d.resonanceMacro.macro < 0 && rc.resonanceHi > rc.resonanceLo) {  // (a bound resonance is left alone)
             tweakable = true;
             const double lo = rc.resonanceLo / 100.0, hi = rc.resonanceHi / 100.0;
             double& res = value(Setting::FilterResonance);

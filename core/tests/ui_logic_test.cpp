@@ -7,6 +7,7 @@
 #include <set>
 #include <string>
 
+#include "sqn/preset_library.h"
 #include "sqn/engine.h"
 #include "sqn/session.h"
 #include "sqn/patch_file.h"
@@ -158,7 +159,7 @@ void testPresets() {
         CHECK(!s.status().ampNoRelease);  // no false SQN-P040 for a factory preset
         CHECK(validateDocument(p.doc).empty());
     }
-    CHECK(builtinPresets().size() == 5 && builtinPresets().front().id == std::string("init"));
+    CHECK(builtinPresets().size() == 35 && builtinPresets().front().id == std::string("init"));
     // The embedded text is the file in the repository (a stale build would differ) and the file is in canonical form.
     for (const BuiltinPreset& p : builtinPresets()) {
         std::ifstream f(std::string(SQN_REPO_ROOT) + "/presets/factory/" + p.id + kPatchFileExtension, std::ios::binary);
@@ -232,7 +233,10 @@ void testShippedMacros() {
         {"finalboss", {{1, 6.0f}, {2, 1.8f}}},
     };
     std::vector<std::pair<std::string, const Document*>> shipped;
-    for (const BuiltinPreset& p : builtinPresets()) shipped.push_back({p.id, &p.doc});
+    // Init and the first four factory presets (programs 1-4): their macros were added to sounds that existed, so the values
+    // before are checked here. The bank's macros: sqn_bank_tests (named and bound) and testBankMacros.
+    for (const BuiltinPreset& p : builtinPresets())
+        if (programOfPreset(kFactoryKeyPrefix + std::string(p.id)) <= 4) shipped.push_back({p.id, &p.doc});
     for (const BuiltinTemplate& t : builtinTemplates())
         if (std::string(t.id) != "empty") shipped.push_back({t.id, &t.doc});
     CHECK(shipped.size() == std::size(sounds));
@@ -261,6 +265,16 @@ void testShippedMacros() {
                    static_cast<double>(read), static_cast<double>(k.value), static_cast<double>(value));
             CHECKM(std::min(b->lo, b->hi) >= k.min && std::max(b->lo, b->hi) <= k.max, "%s: k%d macro range leaves the knob range", id.c_str(), knob);
         }
+    }
+}
+
+// The simple view shows the macros that move something (usedMacros): for every factory preset exactly its named ones.
+void testBankMacros() {
+    for (const BuiltinPreset& p : builtinPresets()) {
+        std::vector<int> named;
+        for (int m = 0; m < kNumMacros; ++m)
+            if (!p.doc.macros[static_cast<size_t>(m)].name.empty()) named.push_back(m);
+        CHECKM(named.size() >= 2 && named.size() <= 5 && usedMacros(p.doc) == named, "%s: %zu named, %zu used", p.id, named.size(), usedMacros(p.doc).size());
     }
 }
 
@@ -297,6 +311,7 @@ int main() {
     testUsedKnobs();
     testUsedMacrosAndXy();
     testPresets();
+    testBankMacros();
     testAmpNoRelease();
     testTemplates();
     testShippedMacros();

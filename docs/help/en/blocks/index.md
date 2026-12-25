@@ -3,13 +3,21 @@
 
 - [Beat riser](beatrise.md): The pitch rises evenly over a set number of beats.
 - [Harmonic mixer](cheby.md): Adds single overtones to a pure sine, one per knob.
+- [Lorenz drift](drift.md): A soft, unpredictable movement that never exactly repeats.
 - [Euclid rhythm](euclid.md): Spreads the hits as evenly as possible over 16 sixteenth steps.
 - [FM bass](fmbass.md): A bass with a sharp attack that then turns round and soft.
 - [FM bell](fmbell.md): A bell-like, metallic tone whose shine fades as it rings out.
+- [FM bell (glide safe)](fmbellglide.md): Like the FM bell, but its character stays the same when you bend the pitch.
 - [Golden steps](goldenwalk.md): A melody that visits all notes about equally and never exactly repeats.
 - [Heartbeat](heartbeat.md): Two soft pulses like a heart, the second a bit quieter.
+- [High pass](highpass.md): Takes away the low parts so that only the bright ones remain.
 - [Marimba](marimba.md): A struck wooden bar, or more like metal if you wish.
 - [Drum head](membrane.md): A drum hit like on a stretched skin, with a short drop in pitch.
+- [Noise hit](noiseburst.md): A short hiss, the base for hi-hats, snares and effects.
+- [Pitch drop](pitchdrop.md): The pitch falls quickly at the start, which gives a kick drum its punch.
 - [Pump](pump.md): Ducks the level on every beat, as if a kick drum pushed it down.
+- [Random steps](randsteps.md): Jumps to new random values at a steady pace, for filter or pitch.
+- [Snare](snare.md): A snare made of a short drum tone and a rattle, played on a note.
 - [Soft clip](softclip.md): Makes the sound thicker and rougher without making it much louder.
 - [Water drop](waterdrop.md): The pitch rises quickly, like a drop falling into water.
+- [Wave folder](wavefold.md): Folds the wave over itself: the sound gets brighter and more metallic.

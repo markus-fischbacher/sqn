@@ -1,0 +1,17 @@
+{
+  "patch": "amber-tine",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 471341,
+  "peak_dbfs": -1.8285,
+  "true_peak_dbfs": -1.8283,
+  "lufs_integrated": -18.0010,
+  "rms_dbfs": -21.1673,
+  "dc_left": -5.6352,
+  "dc_right": -5.9931,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "9a1e7c9caee3ae1a"
+}

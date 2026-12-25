@@ -69,7 +69,9 @@ if(NOT SQN_GIT_RESULT EQUAL 0 OR SQN_GIT_COMMIT STREQUAL "")
     set(SQN_GIT_COMMIT "unknown")
 endif()
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp)
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp DiagnosticsPanel.cpp PluginEditorDiagnostics.cpp)
+# The build type in the diagnostics file.
+set_source_files_properties(PluginEditorDiagnostics.cpp PROPERTIES COMPILE_DEFINITIONS "SQN_BUILD_TYPE=\"$<CONFIG>\";SQN_GIT_COMMIT=\"${SQN_GIT_COMMIT}\"")
 # Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists
 # nowhere else; nothing here touches a network.
 set(SQN_DEV_DEFS "")

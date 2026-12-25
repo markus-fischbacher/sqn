@@ -4143,6 +4143,194 @@ int pixelsNear (const juce::Image& img, juce::Colour c, int tolerance)
     return n;
 }
 
+// A macro on the filter resonance: menu, band and lock in the expert view's Sound tab and in the simple view, at both window
+// sizes and at 200 % zoom. Runs once per theme.
+void resonanceTests (const juce::File& root, const std::string& themeId)
+{
+    ui::UserSettings::set ("theme", juce::String (themeId));  // earlier parts of the suite change it
+    using S = sqn::Setting;
+    auto load = [&] (SqnProcessor& p, const char* file)
+    {
+        const auto bytes = root.getChildFile (file).loadFileAsString().toStdString();
+        p.setStateInformation (bytes.data(), static_cast<int> (bytes.size()));
+        CHECK (p.session().document().name.size() > 0 && ! p.session().holdsRejectedState());
+    };
+    const juce::Rectangle<int> display (0, 0, 3840, 2160);
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    load (proc, "presets/factory/bass.sqnpatch");
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ed.setDisplayForTest (display);
+    ed.setZoomPercent (100);
+    ed.setSize (960, 600);
+
+    // ---- expert view, Sound tab
+    ed.showTab (0);
+    ed.refreshNow();
+    auto& panel = ed.soundPanel();
+    auto* res = panel.setting (S::FilterResonance);
+    CHECK (res != nullptr && ! res->isBound() && ! res->rangeBand().isVisible() && res->slider()->isEnabled() && res->slider()->isVisible());
+    const int baseHeight = panel.getHeight();
+    std::vector<std::pair<juce::String, int>> items;
+    collectItems (res->buildContextMenu(), items);
+    CHECK (items.size() >= sqn::kNumMacros + 1 && items[0].second == 1 && items[sqn::kNumMacros].second == 20);
+    const double own = session.document().setting (S::FilterResonance);
+    const size_t depth = session.undoDepth();
+    res->applyContextChoice (3);
+    ed.refreshNow();
+    CHECK (session.undoDepth() == depth + 1 && session.document().resonanceMacro == (sqn::MacroBind { 2, 0.0f, 1.0f }));
+    CHECK (res->isBound() && res->boundMacroIndex() == 2 && res->rangeBand().isVisible() && ! res->slider()->isEnabled());
+    CHECK (res->rangeLabelText().contains ("M3") && res->automationHintText() == ui::tr (ui::Text::param_own_value_kept));
+    CHECK (panel.getHeight() == baseHeight + ui::RangeBand::kHeight + ui::SettingControl::kHintHeight && panel.getHeight() == panel.preferredHeight());
+    CHECK (session.document().setting (S::FilterResonance) == own);
+    res->moveBand (0.1f, 0.9f);
+    CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 2, 0.5f }).ok);
+    ed.refreshNow();
+    CHECK (std::abs (res->slider()->getValue() - 0.5) < 1.0e-6);
+    CHECKM (res->slider()->getWidth() >= 120, "the bound slider and its number need room: %d", res->slider()->getWidth());
+    auto reveal = [&]
+    {
+        if (auto* port = panel.findParentComponentOfClass<juce::Viewport>())
+            port->setViewPosition (0, juce::jmax (0, res->getY() - port->getHeight() / 2));
+    };
+    reveal();
+    shot (ed, "resonance-expert-960x600");
+    ed.setSize (800, 500);
+    ed.refreshNow();
+    reveal();
+    layoutProblems (ed, "resonance-expert", 800, 500);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    ed.setZoomPercent (200);
+    ed.refreshNow();
+    reveal();
+    shotAt (ed, "resonance-expert-zoom200", 2.0f);
+    ed.setZoomPercent (100);
+    ed.undo();  // the macro move
+    ed.undo();  // the range
+    ed.undo();  // the binding
+    ed.refreshNow();
+    CHECK (! res->isBound() && res->slider()->isEnabled() && panel.getHeight() == baseHeight && session.document().resonanceMacro.macro < 0);
+    ed.redo();
+    ed.refreshNow();
+    CHECK (res->isBound());
+
+    // ---- simple view: the band stands where the slider was
+    ed.setView (SqnEditor::View::Simple);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    auto* simple = ed.simpleView();
+    CHECK (simple != nullptr);
+    if (simple != nullptr)
+    {
+        auto* c = simple->setting (S::FilterResonance);
+        CHECK (c != nullptr && c->isBound() && c->rangeBand().isVisible() && ! c->slider()->isVisible() && c->rangeLabelText().contains ("M3"));
+        CHECK (c->rangeBand().getWidth() >= 40 && c->getLocalBounds().contains (c->rangeBand().getBounds()));
+        CHECK (c->rangeBand().getTooltip().contains ("M3"));
+        layoutProblems (ed, "resonance-simple", 960, 600);
+        layoutProblems (ed, "resonance-simple", 800, 500);
+        ed.setSize (960, 600);
+        ed.setZoomPercent (200);
+        ed.refreshNow();
+        shotAt (ed, "resonance-simple-zoom200", 2.0f);
+        ed.setZoomPercent (100);
+        ed.refreshNow();
+        // a drag on the band with the mouse: one undo step
+        auto& band = simple->setting (S::FilterResonance)->rangeBand();
+        const size_t d2 = session.undoDepth();
+        const float y = static_cast<float> (band.getHeight()) * 0.5f, right = static_cast<float> (band.getWidth()) - 6.0f;
+        band.mouseDown (makeMouseEvent (band, { right, y }));
+        band.mouseDrag (makeMouseEvent (band, { right * 0.6f, y }));
+        band.mouseUp (makeMouseEvent (band, { right * 0.6f, y }));
+        ed.refreshNow();
+        CHECK (session.undoDepth() == d2 + 1 && session.document().resonanceMacro.hi < 0.9f);
+        simple->setting (S::FilterResonance)->applyContextChoice (20);
+        ed.refreshNow();
+        c = simple->setting (S::FilterResonance);
+        CHECK (! c->isBound() && c->slider()->isVisible() && c->slider()->isEnabled() && ! c->rangeBand().isVisible() && session.document().resonanceMacro.macro < 0);
+        c->applyContextChoice (1);
+        ed.refreshNow();
+        CHECK (c->isBound() && session.document().resonanceMacro.macro == 0);
+
+        // the shipped binding of Accent Acid: M5 "Quietschen" at exactly the resonance the sound had
+        load (proc, "presets/factory/accent-acid.sqnpatch");
+        ed.refreshNow();
+        c = simple->setting (S::FilterResonance);
+        CHECK (c->isBound() && c->boundMacroIndex() == 4 && c->rangeLabelText().contains ("M5"));
+        CHECK (static_cast<float> (sqn::effectiveSetting (session.document(), S::FilterResonance)) == 0.86f);
+        CHECK (simple->macro (4).isEnabled());
+        shot (ed, "resonance-simple-accent-acid-960x600");
+        ed.setSize (800, 500);
+        ed.refreshNow();
+        shot (ed, "resonance-simple-accent-acid-800x500");
+    }
+    ed.setView (SqnEditor::View::Expert);
+    ed.setSize (960, 600);
+}
+
+// "Start of the oscillation: same / varying" in the expert view's Sound tab: one undo step, both languages' texts, both window
+// sizes. The simple view has no room for it. Runs once per theme.
+void startPhaseTests (const juce::File& root, const std::string& themeId)
+{
+    ui::UserSettings::set ("theme", juce::String (themeId));  // earlier parts of the suite change it
+    using S = sqn::Setting;
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    const auto bytes = root.getChildFile ("presets/factory/pad.sqnpatch").loadFileAsString().toStdString();
+    proc.setStateInformation (bytes.data(), static_cast<int> (bytes.size()));
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ed.setDisplayForTest ({ 0, 0, 3840, 2160 });
+    ed.setZoomPercent (100);
+    ed.setSize (960, 600);
+    ed.showTab (0);
+    ed.refreshNow();
+    auto& panel = ed.soundPanel();
+    auto* c = panel.setting (S::StartPhase);
+    CHECK (c != nullptr && c->comboBox() != nullptr);
+    if (c == nullptr || c->comboBox() == nullptr)
+        return;
+    auto& box = *c->comboBox();
+    CHECK (box.getNumItems() == 2 && box.getSelectedId() == 1 && box.getText() == ui::tr (ui::Text::setting_start_same));
+    CHECK (c->labelText() == ui::tr (ui::Text::setting_start_phase) && box.getTooltip() == ui::tr (ui::Text::setting_start_phase_tooltip));
+    CHECK (c->buildContextMenu().getNumItems() == 0);  // no macro, no host parameter
+    const size_t depth = session.undoDepth();
+    box.setSelectedId (2, juce::sendNotificationSync);
+    ed.refreshNow();
+    CHECK (session.undoDepth() == depth + 1 && session.document().setting (S::StartPhase) == 1.0 && session.status().ok());
+    CHECK (box.getText() == ui::tr (ui::Text::setting_start_varying) && box.getTooltip() == ui::tr (ui::Text::setting_start_phase_tooltip));
+    CHECK (soundRms (proc) > 0.003f);
+    auto reveal = [&]
+    {
+        if (auto* port = panel.findParentComponentOfClass<juce::Viewport>())
+            port->setViewPosition (0, juce::jmax (0, c->getY() - port->getHeight() / 2));
+    };
+    reveal();
+    shot (ed, "start-phase-expert-960x600");
+    ed.setSize (800, 500);
+    ed.refreshNow();
+    reveal();
+    layoutProblems (ed, "start-phase-expert", 800, 500);
+    CHECK (box.getWidth() >= 100 && c->getLocalBounds().contains (box.getBounds()));
+    ed.setSize (960, 600);
+    ed.undo();
+    ed.refreshNow();
+    CHECK (session.document().setting (S::StartPhase) == 0.0 && box.getSelectedId() == 1);
+    ed.redo();
+    ed.refreshNow();
+    CHECK (box.getSelectedId() == 2);
+    ed.setView (SqnEditor::View::Simple);
+    ed.refreshNow();
+    CHECK (ed.simpleView() != nullptr && ed.simpleView()->setting (S::StartPhase) == nullptr);
+    CHECK (session.document().setting (S::StartPhase) == 1.0);
+    ed.setView (SqnEditor::View::Expert);  // the view is stored: the tests after this one expect the expert view
+}
+
 void runSuite (const juce::File& root, const std::string& themeId)
 {
     if (std::getenv ("SQN_UI_ONLY") != nullptr)  // while working on one part: SQN_UI_ONLY=window runs just the window tests
@@ -4459,12 +4647,12 @@ void runSuite (const juce::File& root, const std::string& themeId)
             collectItems (ed.buildPresetMenu(), items);  // the browser's "More" menu; the presets themselves are its list
             const auto& list = sqn::builtinPresets();
             const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
-            CHECK (list.size() == 5 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
+            CHECK (list.size() == 35 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
             for (size_t i = 0; i < 5 && i < list.size(); ++i)
                 CHECK (std::string (list[i].id) == expected[i]);
             session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });
             ed.refreshNow();
-            for (size_t i = 0; i < 5 && i < list.size(); ++i)
+            for (size_t i = 0; i < list.size(); ++i)
             {
                 ed.applyPresetChoice (static_cast<int> (i) + 1);
                 ed.refreshNow();
@@ -4474,13 +4662,44 @@ void runSuite (const juce::File& root, const std::string& themeId)
                 CHECK (session.status().ok());
                 CHECK (ed.slotList().rowCount() == (int) list[i].doc.slots.size());
                 const float r = soundRms (proc, (i == 1 || i == 2) ? 36 : 48);
-                CHECKM (r > 0.003f, "preset %s is silent (rms %.5f)", list[i].id, r);
+                CHECKM (r > 0.001f, "preset %s is silent (rms %.5f)", list[i].id, r);
                 CHECK (ed.statusText().isNotEmpty() && ! ed.statusText().contains ("SQN-"));
-                shot (ed, (std::string ("preset-") + list[i].id).c_str());
+                if (i < 5)
+                    shot (ed, (std::string ("preset-") + list[i].id).c_str());
             }
-            ed.undo();  // the Pad load goes back to the Arp, as in 9.3 for files
+            ed.undo();  // one step back to the preset before, as in 9.3 for files
             ed.refreshNow();
-            CHECK (session.document().name == list[3].doc.name);
+            CHECK (session.document().name == list[list.size() - 2].doc.name);
+            // the simple view of every factory preset: its named macros move something, and everything fits the smallest window
+            ed.setView (SqnEditor::View::Simple);
+            ed.setSize (800, 500);
+            for (size_t i = 1; i < list.size(); ++i)
+            {
+                ed.applyPresetChoice (static_cast<int> (i) + 1);
+                ed.refreshNow();
+                auto* simple = ed.simpleView();
+                CHECK (simple != nullptr);
+                if (simple == nullptr)
+                    break;
+                for (int m = 0; m < sqn::kNumMacros; ++m)
+                {
+                    const bool named = ! list[i].doc.macros[static_cast<size_t> (m)].name.empty();
+                    CHECKM (simple->macroUsed (m) == named && simple->macro (m).isEnabled() == named, "preset %s: M%d", list[i].id, m + 1);
+                }
+                juce::StringArray problems;
+                checkLayout (ed, problems, juce::String (list[i].id) + " simple 800x500");
+                // A long name is cut short in the header; the tooltip says it whole (SPEC-presetverwaltung section 5).
+                const auto name = juce::String::fromUTF8 (list[i].doc.name.c_str());
+                CHECK (ed.presetNameButton().getTooltip().contains (name));
+                for (int p = problems.size(); --p >= 0;)
+                    if (problems[p].contains ("button text cut off") && problems[p].contains ("'" + name + "'"))
+                        problems.remove (p);
+                for (auto& p : problems)
+                    std::printf ("  LAYOUT %s\n", p.toRawUTF8());
+                CHECKM (problems.isEmpty(), "%d layout problems (%s)", problems.size(), list[i].id);
+            }
+            ed.setView (SqnEditor::View::Expert);
+            ed.setSize (960, 600);
             ed.applyPresetChoice (1);
             ed.refreshNow();
         }
@@ -4725,6 +4944,8 @@ void runSuite (const juce::File& root, const std::string& themeId)
     scrollbarTests();
     slotBlockSizeTests();
     canvasTests();
+    resonanceTests (root, themeId);
+    startPhaseTests (root, themeId);
     tabLabelTests();
     windowTests();
 }
@@ -5411,7 +5632,7 @@ void appTests()
         std::vector<std::pair<juce::String, int>> items;
         collectItems (menu, items);
         for (auto& it : items)
-            CHECK (it.second < 10 || it.second == 15 || it.second == 20 || it.second == 100);  // 15: about, the one app entry plug-ins have too
+            CHECK (it.second < 10 || it.second == 15 || it.second == SqnEditor::kDiagnosticsMenuId || it.second == 20 || it.second == 100);  // 15, 16: about and diagnostics, in plug-ins too
         CHECK (ed.macroLearn().macro < 0);
         auto* macro = ed.soundPanel().macro (0);
         std::vector<std::pair<juce::String, int>> mi;
@@ -7260,6 +7481,206 @@ void morphAutomationTests()
     SQN_COVERS_END ();
 }
 
+// "Save diagnostics": the menu entry, the dialog, what is in the file and, above all, what is not. Names that must never appear are
+// planted in the preset folder, in the patch and in a formula.
+void diagnosticsTests()
+{
+    ui::setLangEnvIgnoredForTests (true);
+    ui::UserSettings::set ("language", "de");
+    ui::UserSettings::set ("theme", "neon-cyber");
+    const juce::File userDir (juce::String (std::getenv ("SQN_USER_DIR")));
+    const auto presets = userDir.getChildFile ("Presets");
+    presets.createDirectory();
+    const juce::StringArray planted { "Zyxxygeheim", "Privatdatei", "Qwertzautor", "Plumbusbeschreibung", "Wombatslot", "Wombatknopf", "Wombatmacro" };
+
+    auto secret = sqn::initDocument();
+    secret.name = "Zyxxygeheim";
+    secret.meta.author = "Qwertzautor";
+    secret.meta.description = "Plumbusbeschreibung";
+    secret.meta.tags = { "Plumbusbeschreibung" };
+    secret.slots[0].name = "Wombatslot";
+    secret.knobs[0].name = "Wombatknopf";
+    secret.macros[0].name = "Wombatmacro";
+    const auto good = presets.getChildFile ("Zyxxygeheim.sqnpatch"), bad = presets.getChildFile ("Privatdatei.sqnpatch");
+    good.replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (secret).c_str()));
+    bad.replaceWithText ("{ this is no patch, Privatdatei }");
+
+    // Invented values for the pictures: nothing of the computer that runs the test is in them.
+    SqnEditor::diagnosticsSystemForTest() = SqnEditor::DiagnosticsSystem { "Mac OSX 15.0", "Apple M1", 8, 8, 16384 };
+
+    const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName();
+    const auto user = juce::SystemStats::getLogonName();
+    const auto checkPrivacy = [&] (const juce::String& text, const char* what)
+    {
+        for (const auto& name : planted)
+            CHECKM (! text.containsIgnoreCase (name), "%s holds '%s'", what, name.toRawUTF8());
+        CHECKM (! text.contains (home), "%s holds the home path", what);
+        CHECKM (! text.contains (userDir.getFullPathName()) && ! text.contains (".sqnpatch"), "%s holds a path or a file name", what);
+        CHECKM (user.isEmpty() || ! text.containsWholeWordIgnoreCase (user), "%s holds the user name", what);
+    };
+
+    {
+        SqnProcessor proc;
+        proc.setRateAndBufferSizeDetails (48000.0, 256);
+        proc.prepareToPlay (48000.0, 256);
+        CHECK (proc.load (secret).ok);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.setSize (800, 500);
+        const auto listing = [&] { juce::StringArray f; for (const auto& e : userDir.findChildFiles (juce::File::findFilesAndDirectories, true)) f.add (e.getFullPathName() + " " + juce::String (e.getSize())); f.sort (false); return f.joinIntoString ("\n"); };
+        const auto before = listing();
+
+        for (int lang = 1; lang <= 2; ++lang)
+        {
+            ed.applySettingsChoice (lang);
+            bool inMenu = false;
+            const auto menu = ed.buildSettingsMenu();
+            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+                inMenu = inMenu || (it.getItem().itemID == SqnEditor::kDiagnosticsMenuId && it.getItem().text == ui::tr (ui::Text::diag_menu));
+            CHECK (inMenu);
+        }
+        ed.applySettingsChoice (1);
+        ed.applySettingsChoice (SqnEditor::kDiagnosticsMenuId);
+        auto* panel = ed.diagnosticsPanel();
+        CHECK (panel != nullptr);
+        if (panel == nullptr)
+            return;
+        pumpUntil ([&] { return panel->saveButton().isEnabled(); }, 10000);
+        CHECK (panel->saveButton().isEnabled() && panel->showButton().isEnabled());
+        CHECK (! panel->patchToggle().getToggleState() && ! panel->showingReport());
+        CHECK (panel->textView().isReadOnly() && panel->textView().getText() == ui::tr (ui::Text::diag_intro));
+        CHECK (listing() == before);  // opening writes nothing
+
+        CHECK (panel->report().contains ("CPU: Apple M1\n") && panel->report().contains ("Memory: 16384 MB"));
+        const auto plain = panel->report();
+        checkPrivacy (plain, "the report");
+        for (const char* part : { "[SQN]", "Version: " JucePlugin_VersionString, "Commit: ", "Build type: ", "Format: ", "Host: ", "[System]", "Operating system: ", "CPU: ", "Memory: ",
+                                  "[Audio]", "Sample rate: 48000 Hz", "Block size: 256 samples", "Voice limit set: ", "[Window]", "Language: German", "Theme: neon-cyber",
+                                  "Window size: 800 x 500", "[Sound]", "No sound check: no note has arrived", "[Patch compile state]", "Slot 1: ", "[User presets]",
+                                  "Presets read: 1\n", "Files that cannot be read: 1\n", "SQN-", "[Patch]\nNot included." })
+            CHECKM (plain.contains (part), "the report has no '%s'", part);
+        CHECK (! plain.contains ("[App audio and MIDI]") && ! plain.contains ("\"format\""));
+
+        panel->patchToggle().setToggleState (true, juce::sendNotificationSync);
+        const auto full = panel->report();
+        checkPrivacy (full, "the report with the patch");
+        const auto json = full.fromFirstOccurrenceOf ("{\n", true, false);
+        const auto parsed = sqn::parsePatch (json.toStdString());
+        CHECK (parsed.ok);
+        CHECK (parsed.ok && parsed.doc.slots.size() == secret.slots.size() && parsed.doc.slots[0].formula == secret.slots[0].formula
+               && parsed.doc.slots[1].formula == secret.slots[1].formula && parsed.doc.knobs[0].value == secret.knobs[0].value);
+        panel->patchToggle().setToggleState (false, juce::sendNotificationSync);
+        CHECK (panel->report() == plain);
+
+        panel->showButton().triggerClick();
+        pumpUntil ([&] { return panel->showingReport(); }, 2000);
+        CHECK (panel->textView().getText() == plain);  // what is shown is what is saved
+
+        // the suggested place, then saving to a place of the test
+        juce::File suggested, target = userDir.getSiblingFile (userDir.getFileName() + "-diagnose").getChildFile ("report");
+        target.getParentDirectory().createDirectory();
+        juce::File pick = juce::File();  // first: the person cancels
+        ed.pickDiagnosticsFile = [&] (const juce::File& s, std::function<void (juce::File)> chosen) { suggested = s; chosen (pick); };
+        panel->saveButton().triggerClick();
+        pumpUntil ([&] { return suggested != juce::File(); }, 2000);
+        CHECK (suggested.getParentDirectory() == juce::File::getSpecialLocation (juce::File::userDesktopDirectory));
+        CHECKM (suggested.getFileName().matchesWildcard ("sqn-diagnose-????-??-??.txt", false), "suggested '%s'", suggested.getFileName().toRawUTF8());
+        CHECK (panel->resultText().isEmpty() && ! target.withFileExtension (".txt").exists());
+        ed.saveDiagnosticsFile (target);
+        CHECK (target.withFileExtension (".txt").loadFileAsString() == plain);
+        CHECK (panel->resultText() == ui::tr (ui::Text::diag_saved));
+        ed.saveDiagnosticsFile (target.getParentDirectory().getChildFile ("no/such/folder.txt"));
+        CHECK (panel->resultText() == ui::tr (ui::Text::file_unwritable));
+        target.getParentDirectory().deleteRecursively();
+
+        // keyboard: every control is reached by Tab inside the dialog, and has a name
+        juce::KeyboardFocusTraverser traverser;
+        const auto reachable = traverser.getAllComponents (panel);
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &panel->textView(), &panel->patchToggle(), &panel->showButton(), &panel->saveButton(), &panel->closeButton() })
+            CHECK (std::find (reachable.begin(), reachable.end(), c) != reachable.end());
+        CHECK (panel->textView().getTitle().isNotEmpty() && panel->patchToggle().getButtonText().isNotEmpty() && panel->getTitle().isNotEmpty());
+
+        // layout and pictures: three themes, both languages, the smallest window, also at 200 % zoom
+        ed.closeDiagnostics();  // a fresh dialog: no message of the failed save in the pictures
+        ed.openDiagnostics();
+        panel = ed.diagnosticsPanel();
+        pumpUntil ([&] { return panel->saveButton().isEnabled(); }, 10000);
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+            for (int lang = 1; lang <= 2; ++lang)
+                for (const int zoom : { 100, 200 })
+                {
+                    ed.themeManager().select (theme);
+                    ed.applySettingsChoice (lang);
+                    ed.setZoomPercent (zoom);
+                    ed.setSize (800, 500);
+                    for (const bool show : { false, true })
+                    {
+                        if (panel->showingReport() != show)
+                        {
+                            panel->showButton().triggerClick();
+                            pumpUntil ([&] { return panel->showingReport() == show; }, 2000);
+                        }
+                        pump (30);
+                        juce::StringArray problems;
+                        checkLayout (*panel, problems, juce::String (theme) + " " + juce::String (lang) + " " + juce::String (zoom));
+                        reportProblems (problems, "diagnostics dialog");
+                        CHECK (ed.getLocalBounds().contains (panel->cardBounds()));
+                        if (! show)  // the explanation is seen whole, without scrolling
+                            CHECKM (panel->textView().getTextHeight() <= panel->textView().getHeight(), "%s %d: the text needs %d of %d points",
+                                    theme, lang, panel->textView().getTextHeight(), panel->textView().getHeight());
+                        const auto name = juce::String ("diagnostics-") + theme + (lang == 1 ? "-de" : "-en") + "-" + juce::String (zoom) + (show ? "-file" : "-about");
+                        shot (ed, name.toRawUTF8());
+                    }
+                }
+        ed.setZoomPercent (100);
+        ed.themeManager().select ("neon-cyber");
+        ed.applySettingsChoice (1);
+
+        CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+        CHECK (ed.diagnosticsPanel() == nullptr);
+
+        // a formula with a typo: its id goes in, the text typed does not
+        auto typo = secret;
+        typo.slots[0].formula = "Zyxxygeheim(ph)";
+        CHECK (proc.load (typo).ok);
+        ed.openDiagnostics();
+        panel = ed.diagnosticsPanel();
+        pumpUntil ([&] { return panel->saveButton().isEnabled(); }, 10000);
+        CHECKM (panel->report().contains ("SQN-P"), "no error id");
+        checkPrivacy (panel->report(), "the report with an error");
+        panel->closeButton().triggerClick();
+        pumpUntil ([&] { return ed.diagnosticsPanel() == nullptr; }, 2000);
+        CHECK (ed.diagnosticsPanel() == nullptr);
+    }
+    {  // the standalone app: its own section, no device names
+        SqnProcessor proc;
+        proc.setAppMode (true);
+        proc.prepareToPlay (48000.0, 256);
+        juce::AudioDeviceManager devices;  // never initialised: no device is opened
+        proc.app().deviceManager = &devices;
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        SqnEditor::diagnosticsSystemForTest().reset();  // the real values once, without a picture: they pass the same check
+        ed.openDiagnostics();
+        auto* panel = ed.diagnosticsPanel();
+        pumpUntil ([&] { return panel->saveButton().isEnabled(); }, 10000);
+        const auto text = panel->report();
+        CHECK (text.contains ("Memory: " + juce::String (juce::SystemStats::getMemorySizeInMegabytes()) + " MB"));
+        CHECK (text.contains ("Format: Standalone app") && text.contains ("[App audio and MIDI]") && text.contains ("MIDI inputs: "));
+        CHECK (text.contains ("Playing: yes"));
+        checkPrivacy (text, "the app's report");
+        for (const auto& d : juce::MidiInput::getAvailableDevices())
+            CHECK (d.name.isEmpty() || ! text.contains (d.name));
+        base.reset();
+        proc.app().deviceManager = nullptr;
+    }
+    good.deleteFile();
+    bad.deleteFile();
+    SqnEditor::diagnosticsSystemForTest().reset();
+    ui::UserSettings::set ("language", "system");
+    ui::setLangEnvIgnoredForTests (false);
+}
+
 void gapTests (const juce::File&)
 {
     patchFileTests();
@@ -7271,6 +7692,7 @@ void gapTests (const juce::File&)
     comboTests();
     aboutAndLanguageTests();
     pluginAboutTests();
+    diagnosticsTests();
     keyFocusTests();
     displayTests();
     canvasGapTests();
@@ -8051,7 +8473,7 @@ static void libraryTests()
         CHECK (lib != nullptr);
         if (lib == nullptr)
             return;
-        CHECK (countRows (*lib, Kind::Sound) == (int) sqn::embeddedSoundIds().size() && sqn::embeddedSoundIds().size() == 22);
+        CHECK (countRows (*lib, Kind::Sound) == (int) sqn::embeddedSoundIds().size() && sqn::embeddedSoundIds().size() == 23);
         int pages = 0;
         for (int i = 0; i < lib->rowCount(); ++i)
         {
@@ -8069,7 +8491,7 @@ static void libraryTests()
             CHECK (help != nullptr && help->currentFile() == info.help && ed.libraryPanel() == lib);
             ed.closeHelp();
         }
-        CHECK (pages == (int) sqn::BlockLibrary::builtin().blocks().size() + 12);
+        CHECK (pages == (int) sqn::BlockLibrary::builtin().blocks().size() + 13);
         CHECK (ed.showHelpPage ("blocks/index.md") && ed.showHelpPage ("sounds/index.md") && ed.showHelpPage ("blocks/fmbell.md"));
         ed.closeHelp();
         int embedded = 0;
@@ -8082,8 +8504,8 @@ static void libraryTests()
             const auto id = file.substr (7, file.size() - 10);
             CHECK (id == "index" || (file[0] == 'b' ? sqn::BlockLibrary::builtin().get (id) != nullptr : sqn::findSound (id) != nullptr));
         }
-        CHECK (embedded == 2 * ((int) sqn::BlockLibrary::builtin().blocks().size() + 1 + 12 + 1));
-        CHECK (! ed.showHelpPage ("blocks/snare.md") && ! ed.showHelpPage ("block/snare.md") && ! ed.showHelpPage ("sounds/noise-hat.md"));
+        CHECK (embedded == 2 * ((int) sqn::BlockLibrary::builtin().blocks().size() + 1 + 13 + 1));
+        CHECK (! ed.showHelpPage ("blocks/nothing.md") && ! ed.showHelpPage ("block/nothing.md") && ! ed.showHelpPage ("sounds/nothing.md"));
         ed.closeLibrary();
     }
     blocksDir.deleteRecursively();

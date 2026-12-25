@@ -339,7 +339,7 @@ Curve CurveSource::curve(const Document& d, int slot, float holdBeats, float axi
     c.x = r.xAxis;
     FilterState fs;
     fs.type = static_cast<FilterType>(static_cast<int>(d.setting(Setting::FilterType)));
-    fs.resonance = static_cast<float>(d.setting(Setting::FilterResonance));
+    fs.resonance = static_cast<float>(effectiveSetting(d, Setting::FilterResonance));
     const std::vector<int> used = knobsRead(programs_[uz(slot)]);
 
     if (role == Role::Filter) {
@@ -433,7 +433,7 @@ std::optional<float> CurveSource::dragKnob(const Document& d, int slot, int knob
     for (int j = 0; j < slot; ++j) r.run(j, r.out[uz(j)].data());
     FilterState fs;
     fs.type = static_cast<FilterType>(static_cast<int>(d.setting(Setting::FilterType)));
-    fs.resonance = static_cast<float>(d.setting(Setting::FilterResonance));
+    fs.resonance = static_cast<float>(effectiveSetting(d, Setting::FilterResonance));
     const float e = knobStep(pd);
 
     // Where the handle sits for knob value v, in 0..1 along both axes (the same rule as curve()).

@@ -246,9 +246,10 @@ Phasenlage wie die naiven Funktionen: `blsaw(ph)` ersetzt `saw(ph)` direkt.
 ### 5.1 Verfahren (entschieden L11)
 
 1. **Frequenz messen.** `d` ist der Kreisabstand zwischen `ph` und dem `ph` vom letzten Sample, `f = Betrag(d) * sr_slot`. Beim ersten Sample gilt der Eingang `freq`. So stimmt es auch bei Pitch-Bend, FM oder `frac(2*ph)`.
-2. **Grenze.** `grenze = min(20000, 0.45 * sr_slot)`, `q = grenze / max(f, 1e-6)`, höchstens 1024. Ist `q` kleiner als 1, ist die Ausgabe 0.
+   **Harte Phasensprünge werden überbrückt** (entschieden L18, Maxx, 24.12.2026, nach Gehör): Ist `f` mehr als doppelt so hoch wie die zuletzt verwendete Frequenz **und** um mehr als `0.1 * sr_slot` höher, gilt für dieses eine Sample die zuletzt verwendete Frequenz. Nie zweimal hintereinander, und nicht beim zweiten Sample einer Note (der erste Wert ist keine Messung). **Warum:** Ein Sprung der Phase (Hard-Sync, gestufte Phasenmodulation) ist kein hoher Ton. Ohne Überbrückung würde die Welle für diesen Moment dumpf. Normales Spielen, Gleiten und Pitch-Bend erreichen die Schwelle nicht und klingen Bit für Bit wie vorher. Die Kehrseite: Bei sehr starker, schneller Phasenmodulation hoher Töne ändert sich der Klang. Rechenzeit: etwa 4 bis 7 % mehr je Welle (gemessen auf Apple Silicon).
+2. **Grenze.** `grenze = min(20000, 0.45 * sr_slot)`, `q = grenze / max(f, 1e-6)`, höchstens 1280. Ist `q` kleiner als 1, ist die Ausgabe 0.
 3. **Tabellen.** Je eine fertige Welle mit N Obertönen, N aus 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512, 640, 768, 1024.
-4. **Überblenden.** `i` ist die größte Stufe mit `N_i ≤ q`, `w = clamp((q − N_i) / (N_(i+1) − N_i), 0, 1)`. Ausgabe = `T_(i−1) + w * (T_i − T_(i−1))`, wobei `T_(−1)` still ist. Bei `q` ab 1024 ist die Ausgabe die letzte Tabelle. Beide Tabellen liegen unter der Grenze, und beim Gleiten springt nichts. Bezahlt wird damit, dass oben eine Stufe Obertöne fehlt.
+4. **Überblenden.** `i` ist die größte Stufe mit `N_i ≤ q`, `w = clamp((q − N_i) / (N_(i+1) − N_i), 0, 1)`. Ausgabe = `T_(i−1) + w * (T_i − T_(i−1))`, wobei `T_(−1)` still ist. Bei `q` ab 1024 wird von der Tabelle mit 768 in die mit 1024 Obertönen überblendet, `w = (q − 1024) / 256`; ab `q = 1280` (unter etwa 15,6 Hz) klingt nur die letzte Tabelle (entschieden L19, Maxx, 24.12.2026; vorher sprang die Welle bei `q = 1024`, etwa 19,5 Hz, hörbar messbar auf die letzte Tabelle). Beide Tabellen liegen unter der Grenze, und beim Gleiten springt nichts. Bezahlt wird damit, dass oben eine Stufe Obertöne fehlt.
 5. **Lesen.** 4096 Werte je Tabelle in `float`, geradlinig dazwischen, Stelle `frac(ph)`.
 
 Die Reihen (`n` = Nummer des Obertons, `s(n)` = Dämpfung dieses Obertons, siehe darunter):
@@ -259,7 +260,7 @@ bltri:  (8/π²) * Summe über ungerade n    von (-1)^((n-1)/2) * s(n) * sin(2π
 blsqr(ph, breite) = blsaw(ph + 0.5 - breite) - blsaw(ph + 0.5) + 2*breite - 1
 ```
 
-**Dämpfung (entschieden L12, als Startwert):** Nur das oberste Viertel wird gedämpft.
+**Dämpfung (entschieden L12, nach Gehör bestätigt am 24.12.2026):** Nur das oberste Viertel wird gedämpft.
 
 ```text
 n0 = floor(3 * N / 4)
@@ -267,7 +268,7 @@ n <= n0:  s(n) = 1
 n >  n0:  s(n) = sin(a) / a   mit   a = π * (n - n0) / (N + 1 - n0)
 ```
 
-`sin(a)/a` ist der Lanczos-Faktor aus `PLAN.md`, hier nur auf das oberste Viertel angewendet. **Warum nur dort:** Über alle Obertöne klingt die Welle hörbar dumpfer. Die Dämpfung oben mildert den Überschwinger an der Sprungstelle, beseitigt ihn aber nicht. **Die endgültige Wahl fällt nach einem Hörvergleich, sobald die Wellen gebaut sind.** Ändert sie sich dort, ändern sich auch die Testwerte und Spitzen unten.
+`sin(a)/a` ist der Lanczos-Faktor aus `PLAN.md`, hier nur auf das oberste Viertel angewendet. **Warum nur dort:** Über alle Obertöne klingt die Welle hörbar dumpfer. Die Dämpfung oben mildert den Überschwinger an der Sprungstelle, beseitigt ihn aber nicht. **Endgültig entschieden nach Hörvergleich (Maxx, 24.12.2026):** Es bleibt beim obersten Viertel.
 
 `breite` wird auf 0 bis 1 begrenzt. `blsqr` hat eine Phasen-Historie, nicht zwei.
 
@@ -354,7 +355,7 @@ Beispiel Glocke mit krummem Verhältnis, ohne Sprung bei Pitch-Bend und ohne Gre
 | NaN und Unendlich | Argumente wie 2.3, Ausgaben geklemmt oder durch Bauart begrenzt, dazu die bestehende Notbremse | Nie NaN am Ausgang |
 | Pegel | Kein neuer Automatismus, Limiter wie heute | Bekannte Pegel stehen bei jedem Operator |
 | Kurven-Vorschau | Gleicher Code, frischer Zustand, Seed der Beispielnote (Unison 0). `bl…` misst `d` wie im Klang | Die Kurve zeigt, was der erste Anschlag spielt. Lange Zeitachsen bleiben durch die Grenzen für `rate` und `freq` schnell |
-| Konstanten | Zahlen in den Argumenten bekommen Regler nach der bestehenden Regel | Kein Sonderfall |
+| Konstanten | Zahlen in den Argumenten bleiben Zahlen, sie werden nicht von selbst zu Reglern (Entscheidung Maxx, 24.12.2026) | Kein Sonderfall |
 | Bausteine | Dürfen die neuen Funktionen nutzen, mit `languageVersion` 2 und `maxFrequencyHz`. Die neun Namen sind reserviert | Ein Baustein `lorenz` wäre nicht mehr möglich, ein `lorenz_wobble` schon |
 
 ## 8. Rechenkosten
@@ -422,7 +423,7 @@ PR #127 hat beim Schreiben von Bausteinen Lücken gefunden. So ist darüber ents
 3. **Geklärt (L11, L12):** `PLAN.md` beschreibt die bandbegrenzte Reihe mit `N = floor(0,45·sr/f)`, Tabellen erst über 64 und Lanczos über alle Obertöne. Hier: Tabellen immer, Obergrenze 20 kHz, Dämpfung nur oben. In `PLAN.md` vermerkt.
 4. **Erledigt (23.12.2026):** `SPEC-formelsprache-v1.0.md` sagte „Jede Formel speichert die Sprachversion“. Patch-Format und Code speichern eine Version je Patch. Abschnitt 9 folgt dem Code, der Satz in v1.0 ist angepasst.
 5. **Folge aus der Entscheidung zu Frage 1:** `PLAN.md` führt Lorenz und logistische Abbildung als **Bausteine** auf. Als eingebaute Funktionen belegen sie die Namen; Bausteine darum herum brauchen andere.
-6. **Teils geklärt (L17):** `PLAN.md` nennt Aftertouch als Formel-Eingang („Muss in Version 1“). Er bekommt einen eigenen Nachtrag und ist nicht Teil von Paket 2. Dieser Nachtrag sollte vor M3 entschieden sein.
+6. **Teils geklärt (L17):** `PLAN.md` nennt Aftertouch als Formel-Eingang („Muss in Version 1“). Er bekommt einen eigenen Nachtrag und ist nicht Teil von Paket 2. **Entschieden (Maxx, 24.12.2026):** Aftertouch als Formel-Eingang kommt nach der Beta.
 
 ## Entscheidungen (Maxx, 23.12.2026)
 
@@ -441,9 +442,11 @@ Maxx hat alle offenen Fragen am 23.12.2026 entschieden. Wo nichts anderes steht,
 | L9 | Lorenz-Schrittweite `h`? Später unveränderlich | (a) 0,02; (b) 0,01 (doppelte Kosten, noch glatter) | (a). Stabil, gleicher Pegel, halbe Kosten |
 | L10 | Höchstes `freq` bei `lorenz`? | (a) 2000 Hz; (b) 1000 Hz (rund halbe Kosten im schlimmsten Fall); (c) 8000 Hz | (a). Reicht für raue Texturen; höher klingt es wie Rauschen, dafür gibt es `noise()` |
 | L11 | Verfahren für bandbegrenzte Wellen? | (a) Tabellen mit Frequenzmessung; (b) PolyBLEP; (c) Tabellen mit Frequenz als zweitem Argument | (a). (b) verfehlt das Ziel von −60 dB deutlich. (c) macht Fehler leicht möglich |
-| L12 | Dämpfung der oberen Obertöne (wie hell klingen die sauberen Wellen)? | (a) Lanczos über alle, wie `PLAN.md`; (b) nur das oberste Viertel dämpfen; (c) keine | (b) nur das oberste Viertel, als **Startwert**. Die endgültige Wahl fällt nach einem Hörvergleich, sobald gebaut |
+| L12 | Dämpfung der oberen Obertöne (wie hell klingen die sauberen Wellen)? | (a) Lanczos über alle, wie `PLAN.md`; (b) nur das oberste Viertel dämpfen; (c) keine | (b) nur das oberste Viertel, als **Startwert**. Die endgültige Wahl fällt nach einem Hörvergleich, sobald gebaut. **Nach Gehör bestätigt (24.12.2026)** |
 | L13 | Alter Patch mit einem der neuen Namen? | (a) bleibt Fehler, bis Du die Formel änderst; (b) klingt nach dem Update | (a). Bestehende Patches ändern sich nie von selbst |
 | L14 | Zusätzlich `phasor(f)`, ein Phasenzähler von 0 bis 1? | (a) in Version 2; (b) später; (c) nicht | (a). `phasor(f)` ist in Version 2 (Abschnitt 6). Erweitert den Umfang aus Frage 1 in `PLAN-phase3.md`, von Maxx so entschieden |
 | L15 | Tempo-Eingang `bpm`? | (a) in Version 2; (b) später | (b). Reine Ergänzung ohne Bruch, `hold` und `beat` genügen vorerst |
 | L16 | Pan aus der Formel? | (a) in Version 2; (b) später; (c) nicht | (b). Das ist eine neue Rolle in der Engine, kein Operator |
 | L17 | Aftertouch jetzt mitnehmen? | (a) ja, als Eingang in Version 2; (b) eigener Nachtrag | (b). Hat mit diesen Operatoren nichts zu tun, sollte aber vor M3 entschieden sein |
+| L18 | Harte Phasensprünge in den bandbegrenzten Wellen (Hörmappe 24.12.2026)? | (a) wie bisher: der Sprung zählt als sehr hoher Ton; (b) überbrückt: die letzte Frequenz gilt ein Sample länger | (b), nach Gehör (Maxx, 24.12.2026), Regel in 5.1 |
+| L19 | Sehr langsames Gleiten: Sprung auf die letzte Tabelle bei etwa 19,5 Hz? | (a) wie bisher; (b) über `q` = 1024 bis 1280 überblendet | (b), nach Gehör (Maxx, 24.12.2026), Regel in 5.1 |

@@ -10116,6 +10116,22 @@ static void diceTests()
                         reportProblems (problems, where);
                         CHECK (p.newButton().getWidth() > 40 && p.mutateButton().getWidth() > 40 && p.strengthSlider (Mode::New).getWidth() >= 50);
                         checkAllColoursFromTheme (p, "dice");
+                        // the instrument menu: the six types of the dice, each one readable in its box
+                        CHECK (p.typeBox().getNumItems() == sqn::kDiceTypeCount);
+                        for (const auto type : sqn::kDiceTypes)
+                        {
+                            proc.dice().setType (type);
+                            ed.refreshNow();
+                            pump (10);
+                            CHECK (p.typeBox().getSelectedId() == static_cast<int> (type) && p.typeBox().getText().isNotEmpty());
+                            for (auto* child : p.typeBox().getChildren())
+                                if (auto* label = dynamic_cast<juce::Label*> (child))
+                                    CHECKM (juce::GlyphArrangement::getStringWidth (label->getFont(), label->getText())
+                                                <= static_cast<float> (label->getBorderSize().subtractedFrom (label->getLocalBounds()).getWidth()),
+                                            "%s: \"%s\" does not fit %d", where.toRawUTF8(), label->getText().toRawUTF8(), label->getWidth());
+                        }
+                        proc.dice().setType (sqn::DiceType::Kick);
+                        ed.refreshNow();
                         shot (ed, (std::string ("dice-") + theme + "-" + std::to_string (w) + (view == SqnEditor::View::Expert ? "-expert" : "-simple")).c_str());
                     }
         }

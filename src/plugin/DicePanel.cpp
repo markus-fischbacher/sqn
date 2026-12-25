@@ -120,9 +120,14 @@ DicePanel::DicePanel (SqnProcessor& p, Layout l, std::function<void()> showHelp)
             addAndMakeVisible (b);
     }
     auto& dice = proc.dice();
-    for (int t = 1; t <= 4; ++t)
-        type.addItem (juce::String (t), t);
-    type.onChange = [this] { proc.dice().setType (static_cast<sqn::DiceType> (type.getSelectedId())); };
+    for (const auto t : sqn::kDiceTypes)
+        type.addItem (juce::String (static_cast<int> (t)), static_cast<int> (t));  // item id = number of the type
+    type.onChange = [this]
+    {
+        proc.dice().setType (static_cast<sqn::DiceType> (type.getSelectedId()));
+        if (layout == Layout::Rows)
+            resized();
+    };
     auto slider = [] (juce::Slider& s)
     {
         s.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -183,9 +188,11 @@ void DicePanel::commitSeed()
 void DicePanel::retext()
 {
     typeLabel.setText (tr (Text::dice_instrument), juce::dontSendNotification);
-    constexpr Text kTypes[4] = { Text::dice_type_kick, Text::dice_type_bass, Text::dice_type_arp, Text::dice_type_pad };
-    for (int t = 1; t <= 4; ++t)
-        type.changeItemText (t, tr (kTypes[t - 1]));
+    constexpr Text kTypes[] = { Text::dice_type_kick, Text::dice_type_bass, Text::dice_type_arp,
+                                Text::dice_type_pad,  Text::dice_type_stab, Text::dice_type_fx };  // the order of kDiceTypes
+    static_assert (std::size (kTypes) == static_cast<size_t> (sqn::kDiceTypeCount));
+    for (int i = 0; i < sqn::kDiceTypeCount; ++i)
+        type.changeItemText (static_cast<int> (sqn::kDiceTypes[i]), tr (kTypes[i]));
     type.setTooltip (tr (Text::dice_instrument_tooltip));
     type.setTitle (tr (Text::dice_instrument));
     rollNew.setButtonText (tr (Text::dice_new));
@@ -237,7 +244,12 @@ void DicePanel::refresh()
 {
     auto& dice = proc.dice();
     const auto& d = proc.session().document();
-    type.setSelectedId (static_cast<int> (dice.type()), juce::dontSendNotification);
+    if (type.getSelectedId() != static_cast<int> (dice.type()))
+    {
+        type.setSelectedId (static_cast<int> (dice.type()), juce::dontSendNotification);
+        if (layout == Layout::Rows)
+            resized();  // the box of the simple view is only as wide as the long names need it
+    }
     newStrength.setValue (dice.strength (sqn::DiceMode::New), juce::dontSendNotification);
     mutateStrength.setValue (dice.strength (sqn::DiceMode::Mutate), juce::dontSendNotification);
     auto strengthText = [this] (int v)
@@ -339,7 +351,7 @@ void DicePanel::resized()
         return juce::roundToInt (std::ceil (ga.getBoundingBox (0, -1, true).getWidth()));
     };
     // What the two buttons and the fixed parts leave goes to the two sliders.
-    const int labelW = 66, typeW = 88, newW = textW (rollNew.getButtonText(), 13.0f) + 24, mutateW = textW (mutate.getButtonText(), 13.0f) + 24;
+    const int labelW = 66, typeW = juce::jmax (88, textW (type.getText(), 14.0f) + 40), newW = textW (rollNew.getButtonText(), 13.0f) + 24, mutateW = textW (mutate.getButtonText(), 13.0f) + 24;
     const int keepW = keep.isVisible() ? 80 : 0;
     const int fixed = typeW + newW + mutateW + 2 * labelW + 2 * 28 + 24 + keepW + 10 * 6;
     const int sliderW = juce::jlimit (50, 160, (one.getWidth() - fixed) / 2);

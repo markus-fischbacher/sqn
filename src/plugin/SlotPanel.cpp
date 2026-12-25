@@ -588,8 +588,10 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id,
     formula.extendMenu = [this] (juce::PopupMenu& m, int at) { addNumberItems (m, at); };
     formula.menuAction = [this] (int, int at)
     {
+        proc.beginEdit();  // takes over a project state that waits from a thread of the host, before the check
         if (proc.session().patchRevision() == menuPatch)  // the host may have changed the preset under the open menu
             turnNumberIntoKnob (at);
+        proc.endEdit();
     };
     role.onChange = [this]
     {

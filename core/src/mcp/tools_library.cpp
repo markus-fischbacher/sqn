@@ -6,6 +6,7 @@
 
 #include "sqn/dice.h"
 #include "sqn/dice_net.h"
+#include "sqn/patch_file.h"
 #include "sqn/preset_files.h"
 #include "sqn/sounds.h"
 #include "sqn/tags.h"
@@ -278,17 +279,20 @@ size_t characters(std::string_view utf8) {
 // Why save_preset refuses for now, or nothing.
 std::optional<ToolResult> noRoom(const ToolServices& services, const PresetList& list) {
     if (services.saves >= kMcpSavesPerSession)
-        return toolError(ErrorId::McpTooMany, "At most " + std::to_string(kMcpSavesPerSession) + " saves per run. Ask the person to restart the program.");
+        return toolError(ErrorId::McpTooMany, "At most " + std::to_string(kMcpSavesPerSession) + " saves per run. Ask the person to restart the program.",
+                         retryMembers(-1));
     if (static_cast<size_t>(list.userFiles) + kMcpSaveHeadroom >= static_cast<size_t>(kMaxUserPresets))
-        return toolError(ErrorId::McpTooMany, "The preset folder is nearly full. The person has to tidy it first.");
+        return toolError(ErrorId::McpTooMany, "The preset folder is nearly full. The person has to tidy it first.", retryMembers(-1));
     return std::nullopt;
 }
 
-ToolResult writePreset(ToolServices& services, const std::filesystem::path& userDir, const Document& d) {
+// `extra`: more members of a good answer.
+ToolResult writePreset(ToolServices& services, const std::filesystem::path& userDir, const Document& d, const std::string& extra = {}) {
     const auto list = scanPresets(userDir);
     if (auto no = noRoom(services, *list)) return std::move(*no);
     if (list->userFiles >= kMaxUserPresets)
-        return diagnosticError(makeDiagnostic(ErrorId::RTooManyFiles, 0, 1, {std::to_string(kMaxUserPresets)}), "Nothing was saved.");
+        return diagnosticError(makeDiagnostic(ErrorId::RTooManyFiles, 0, 1, {std::to_string(kMaxUserPresets)}),
+                               "Nothing was saved. Do not retry: the person has to tidy the folder.");
     if (serializePatch(d).size() > kMaxPatchFileBytes) return toolError(ErrorId::McpTooLarge, "Nothing was saved: the file would be too large.");
     NoTrash trash;
     PresetFolder folder(userDir, trash);
@@ -302,9 +306,134 @@ ToolResult writePreset(ToolServices& services, const std::filesystem::path& user
         return r;
     }
     ++services.saves;
-    ToolResult r = ToolResult::ok("{\"saved\":{\"name\":" + quoteClean(written.document.name) + "}}");
+    ToolResult r = ToolResult::ok("{\"saved\":{\"name\":" + quoteClean(written.document.name) + "}" + (extra.empty() ? "" : ",") + extra + "}");
     r.note = "saved preset " + cleanText(written.document.name, kMaxName);
     return r;
+}
+
+constexpr const char* kOnePerSecond = "At most one save per second.";
+
+// The person reads exactly what would be written: everything the summary names comes from the checked document.
+std::string draftSummary(const Document& d, double lufs) {
+    std::string slots, blocks;
+    for (const SlotDoc& s : d.slots)
+        slots += std::string(slots.empty() ? "" : ",") + "{\"slot\":" + std::to_string(s.id) + ",\"role\":" + jsonString(roleName(s.role)) +
+                 ",\"name\":" + quoteClean(s.name) + ",\"bypass\":" + (s.bypass ? "true" : "false") +
+                 ",\"formula\":" + quoteClean(s.formula, kMaxFormulaBytes, true) + "}";
+    for (const BlockCopy* b : usedBlocks(d))
+        blocks += std::string(blocks.empty() ? "" : ",") + "{\"name\":" + quoteClean(b->id) + ",\"formula\":" +
+                  quoteClean(b->formula, kMaxFormulaBytes, true) + "}";
+    std::string control;
+    for (const MorphDoc& m : d.morphs)
+        if (!m.control.empty()) control += std::string(control.empty() ? "" : ",") + quoteClean(m.control, kMaxFormulaBytes, true);
+    return "{\"saves\":{\"new_sound\":true,\"name\":" + quoteClean(d.name) + ",\"category\":" + categoryJson(categoryOf(d.meta.tags)) +
+           ",\"tags\":" + tagsJson(d.meta.tags) + ",\"description\":" + quoteClean(d.meta.description, 4 * kMaxDescriptionChars, true) +
+           ",\"slots\":[" + slots + "],\"blocks\":[" + blocks + "],\"controls\":[" + control + "],\"lufs\":" + numberJson(lufs) + "}}";
+}
+
+// save_preset with a draft: the draft is checked and levelled here and never touches the instance. What is saved, or waits
+// for the person, is that one document; the client's data is not read again.
+ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::string& name, const std::optional<std::string>& description,
+                     const std::optional<std::vector<std::string>>& tags) {
+    const std::string instance = textArg(args, "instance_id"), category = textArg(args, "category");
+    ToolServices& services = *ctx.services;
+    if (!ctx.hub.has(instance)) return ToolResult::callFailed(CallStatus::UnknownInstance);
+
+    // The cheap refusals first: no minutes of computing for a save that cannot happen.
+    {
+        const std::unique_lock<std::mutex> one(services.save);
+        if (std::chrono::steady_clock::now() - services.lastSave < std::chrono::seconds(1))
+            return toolError(ErrorId::McpTooMany, kOnePerSecond, retryMembers(1));
+    }
+    {
+        const auto list = scanPresets(services.userDir);
+        if (auto no = noRoom(services, *list)) return std::move(*no);
+        if (const std::string free = freePresetName(*list, name); free != name) {
+            ToolResult r = diagnosticError(makeDiagnostic(ErrorId::RNameTaken, 0, 1, {name, free}), "Nothing was saved. Use another name.");
+            r.structured.pop_back();
+            r.structured += ",\"suggestion\":{\"untrusted\":{\"name\":" + quoteClean(free) + "}}}";
+            return r;
+        }
+    }
+
+    Document d;
+    if (auto no = readDraft(*args.find("draft"), d)) return std::move(*no);
+    d.name = name;
+    if (description) d.meta.description = *description;
+    if (tags) d.meta.tags = *tags;
+    for (const std::string& t : d.meta.tags)
+        if (tagIndex(t) < 0) return ToolResult::invalid("tags takes only the tag ids of the product, in the draft's meta too");
+    if (characters(d.meta.description) > static_cast<size_t>(kMaxDescriptionChars))
+        return ToolResult::invalid("description is longer than 1024 characters");
+    if (!category.empty()) d.meta.tags = withCategory(d.meta.tags, category);
+
+    double lufs = 0.0;
+    {
+        const std::unique_lock<std::mutex> one(services.render, std::try_to_lock);
+        if (!one.owns_lock()) return toolError(ErrorId::McpNotNow, "Another preview or check is running. Try again.", retryMembers(2));
+        const auto deadline = std::chrono::steady_clock::now() + kDiceDeadline;
+        const auto stop = [&ctx, &instance, deadline] {
+            return ctx.cancelled() || !ctx.hub.has(instance) || std::chrono::steady_clock::now() > deadline;
+        };
+        auto refused = levelDraft(d, stop, lufs);
+        if (!ctx.hub.has(instance)) return ToolResult::callFailed(CallStatus::UnknownInstance);
+        if (refused) return std::move(*refused);
+        if (serializePatch(d).size() > kMaxPatchFileBytes) return toolError(ErrorId::McpTooLarge, "Nothing was saved: the file would be too large.");
+    }
+    const std::string level = "\"level\":{\"lufs\":" + numberJson(lufs) + ",\"patch_gain_db\":" + numberJson(d.setting(Setting::PatchGainDb)) + "}";
+
+    const std::unique_lock<std::mutex> one(services.save);
+    const auto now = std::chrono::steady_clock::now();
+    if (now - services.lastSave < std::chrono::seconds(1)) return toolError(ErrorId::McpTooMany, kOnePerSecond, retryMembers(1));
+
+    // Nothing of this depends on the instance's patch: no revision, and the person may go on playing and turning.
+    ToolResult out;
+    bool write = false;
+    const CallStatus s = ctx.hub.onInstance(instance, [&](InstanceHost& host) {
+        if (host.renderingOffline()) {
+            out = toolError(ErrorId::McpNotNow, "The project is being exported. Try again after the export.", retryMembers(10));
+            return;
+        }
+        if (auto no = confirmGate(host)) {
+            out = std::move(*no);
+            return;
+        }
+        if (!host.confirmRequired()) {
+            write = true;
+            return;
+        }
+        Proposal p;
+        p.tool = "save_preset";
+        p.client = ctx.client;
+        p.revision = host.session().contentRevision();
+        p.newSound = true;
+        p.lufs = lufs;
+        p.before = std::make_shared<const Document>(host.session().document());
+        p.after = std::make_shared<const Document>(d);
+        p.summary = draftSummary(d, lufs);
+        const std::shared_ptr<const Document> saved = p.after;
+        const std::string id = services.proposals.add(instance, host, std::move(p), [saved, level, dir = services.userDir, all = &services](InstanceHost&) {
+            return ProposalStore::Apply{"", false, [saved, level, dir, all] {
+                                            const std::unique_lock<std::mutex> only(all->save);
+                                            const ToolResult r = writePreset(*all, dir, *saved, level);
+                                            return ProposalStore::Apply{r.structured, r.isError, {}};
+                                        }};
+        });
+        if (id.empty()) {
+            out = toolError(ErrorId::McpNotNow, "Too many proposals are waiting. The person has to decide them first; they expire after 10 minutes.",
+                            retryMembers(60));
+            return;
+        }
+        out = ToolResult::ok("{\"proposal_id\":" + jsonString(id) + ",\"state\":\"waiting\"," + level + "}");
+        out.note = "proposal";
+    });
+    if (s != CallStatus::Ok) return ToolResult::callFailed(s);
+    if (!write) {
+        if (!out.isError) services.lastSave = now;
+        return out;
+    }
+    services.lastSave = now;
+    return writePreset(services, services.userDir, d, level);
 }
 
 ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
@@ -326,6 +455,9 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
         if (characters(*description) > static_cast<size_t>(kMaxDescriptionChars))
             return ToolResult::invalid("description is longer than 1024 characters");
     }
+    if (args.find("draft") != nullptr)
+        return saveDraft(args, ctx, name, description, given != nullptr ? std::optional(tags) : std::nullopt);
+    if (args.find("revision") == nullptr) return ToolResult::invalid("arguments lacks the property revision");
     const auto build = [&](const Document& current) {
         Document d = current;
         d.name = name;
@@ -338,7 +470,7 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
 
     const std::unique_lock<std::mutex> one(ctx.services->save);
     const auto now = std::chrono::steady_clock::now();
-    if (now - ctx.services->lastSave < std::chrono::seconds(1)) return toolError(ErrorId::McpTooMany, "At most one save per second.");
+    if (now - ctx.services->lastSave < std::chrono::seconds(1)) return toolError(ErrorId::McpTooMany, kOnePerSecond, retryMembers(1));
 
     Document snapshot;
     bool confirm = true;

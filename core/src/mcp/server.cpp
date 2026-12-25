@@ -359,7 +359,7 @@ private:
             }
         if (free == nullptr) {
             log.error = errorInfo(ErrorId::McpTooMany).code;
-            refuse(p, {429, {}, {}}, log);
+            refuse(p, {429, {{"Retry-After", "1"}}, {}}, log);
             return false;
         }
         if (free->thread.joinable()) free->thread.join();

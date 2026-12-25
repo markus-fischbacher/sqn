@@ -15,7 +15,7 @@
 - Kein KI-Code, kein API-Key und keine ausgehende Netzwerkverbindung im Synth. **Warum:** Projektregel; der Synth sendet nichts.
 - Kein Zugriff von anderen Rechnern. Kein Tunnel.
 - Keine Fernbedienung der DAW (Transport, Speichern, Spuren).
-- Noch nicht (spätere Idee, Entscheidung Maxx, 24.12.2026): `render_preview` spielt keinen wartenden Vorschlag, nur den geltenden Patch.
+- `render_preview` spielt keinen wartenden Vorschlag, nur den geltenden Patch oder einen Entwurf, den die Anfrage selbst mitbringt (5.2, seit 26.12.2026).
 - Keine Noten an die Live-Ausgabe. **Warum:** Ein Client soll nie überraschend Ton erzeugen.
 - Nie Ton aus der Live-Ausgabe an den Client, keine Aufnahme. **Warum:** Dort kann Dein Spiel liegen. Ton gibt es nur als eigene Probe-Wiedergabe des Patches.
 - Kein Dateisystem-Werkzeug. Die einzige Datei, die ein Client entstehen lassen kann, ist ein neues Preset (`save_preset`).
@@ -213,9 +213,9 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `list_presets` | `category?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
 | `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |
 | `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
-| `save_preset` | `name`, `category?`, `tags?`, `description?` | gespeicherter Name | `PresetLibrary`, `serializePatch` | R001–R004, R008, M009 |
+| `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?` | gespeicherter Name, bei `draft` auch der Pegel | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M019 |
 | `get_proposal` | `proposal_id` | wartet, übernommen, abgelehnt oder verfallen | neu (Abschnitt 7) | M005, M008 |
-| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `include_audio?` (Standard `false`) | Messwerte immer, Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
+| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `include_audio?` (Standard `false`), `draft?` | Messwerte immer, Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
 | `get_reference` | `name?` | Referenzeintrag oder Liste | `functions.json` | M013 |
 
 **Messwerte (entschieden O14):** Spitze, True Peak, LUFS, RMS, DC, Zahl der NaN/Inf-Werte. Das gibt es in `render_lib.h` schon und kommt in Version 1. Helligkeit und Attack (Plan) kommen später. Gerendert wird mit eigenem `Synth` auf einer Kopie, außerhalb von Audio- und Message-Thread.
@@ -263,14 +263,19 @@ Zwei Arten ([Tools, Error Handling](https://modelcontextprotocol.io/specificatio
 | M016 | Baustein unbekannt | 200 |
 | M017 | im Patch steckt eine andere Version dieses Bausteins | 200 |
 | M018 | Warnung: Ton nicht mitgeschickt, „Ton an die KI senden“ ist aus | 200 |
+| M019 | Entwurf nicht gespeichert: Die Prüfung hat ihn abgelehnt (5.3) | 200 |
 
 M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
+
+**Grenzen für einen Client, der allein arbeitet (26.12.2026):** Die Fehler der Grenzen sagen, ob und wann er es noch einmal versuchen kann: `retry` (ja/nein) und `retry_after_seconds` im Fehler, bei HTTP 429 der Kopf `Retry-After`. **Warum:** Ohne Person am Rechner muss der Client selbst wissen, ob Warten hilft.
 
 ### 5.2 `render_preview`: Messwerte und Ton (entschieden O13)
 
 **Entschieden:** Die KI darf neben den Messwerten auch den Ton der Probe-Wiedergabe bekommen. Grund (Maxx): Neuere Modelle können hören.
 
-**Was gerendert wird.** Nur der Patch der Instanz, offline, auf einer Kopie, nie die Live-Ausgabe. Eine einzelne Note, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Gerendert wird der Stand im Plugin, nie ein noch wartender Vorschlag.
+**Entwurf (26.12.2026).** Mit `draft` (ein ganzer Patch wie bei `load_patch`, als Objekt oder Text) spielt `render_preview` diesen statt des Patches der Instanz. Er wird geprüft und kompiliert wie bei `load_patch`, samt Kostenregel; Master und Limiter bekommen die Standardwerte. Antwort und Messwerte sind dieselben, dazu `draft: true`. An der Instanz ändert sich nichts: keine Revision, kein Undo-Schritt, kein Vorschlag, nichts wird geschrieben. Wird die Instanz während des Renderns geschlossen, bricht es ab (`SQN-M005`).
+
+**Was gerendert wird.** Der Patch der Instanz oder der Entwurf, offline, auf einer Kopie, nie die Live-Ausgabe. Eine einzelne Note, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Ohne `draft` wird der Stand im Plugin gerendert, nie ein noch wartender Vorschlag.
 
 **Parameter,** alle freiwillig (Standardwerte sind Startwerte):
 
@@ -328,7 +333,7 @@ Das passt in die 4-s-Grenze aus 3.3 und in die Antwort-Grenze von 1,5 MiB. Die 2
 
 ### 5.3 `save_preset` (entschieden O15)
 
-Die KI darf den aktuellen Patch als **neues** Preset in Deiner Bibliothek speichern. Sie überschreibt, benennt und löscht nie etwas und nennt nie einen Pfad. Es gelten die Regeln aus `SPEC-presetverwaltung-v0.1.md`, Abschnitte 3, 4, 7 und 9.
+Die KI darf den aktuellen Patch oder einen eigenen Entwurf als **neues** Preset in Deiner Bibliothek speichern. Sie überschreibt, benennt und löscht nie etwas und nennt nie einen Pfad. Es gelten die Regeln aus `SPEC-presetverwaltung-v0.1.md`, Abschnitte 3, 4, 7 und 9.
 
 | Punkt | Regel |
 | --- | --- |
@@ -345,6 +350,29 @@ Die KI darf den aktuellen Patch als **neues** Preset in Deiner Bibliothek speich
 
 **Mit Bestätigungsmodus** wird auch das Speichern ein Vorschlag: Du siehst Name, Kategorie, Tags und Beschreibung, erst „Übernehmen“ schreibt die Datei. Der Name wird dann noch einmal geprüft. Hat sich der Patch inzwischen geändert, verfällt der Vorschlag. **Warum:** Eine Datei nimmt Rückgängig nicht zurück, das Löschen bleibt Deine Sache. Ohne Bestätigungsmodus wird sofort gespeichert und im Aktivitätsprotokoll vermerkt. Während eines Offline-Bounce gilt `save_preset` als Schreiben (`SQN-M009`).
 
+### Entwurf speichern (26.12.2026)
+
+**Ziel:** Du sagst „bau mir fünf dunkle Bässe“, bestätigst jeden mit einem Klick (oder gar nicht, wenn die Bestätigung aus ist) und hörst sie danach im Preset-Browser. Dein Klang bleibt, wie er ist.
+
+Mit `draft` speichert `save_preset` den **Entwurf**, ohne ihn in die Instanz zu laden. Ohne `draft` bleibt alles wie oben. `revision` braucht es mit `draft` nicht, und eine laufende Geste stört nicht. **Warum:** Der Entwurf hängt nicht an Deinem Patch.
+
+| Punkt | Regel |
+| --- | --- |
+| Prüfung | wie `load_patch`: Format, Grenzen, alle Formeln und Knoten kompilieren, Kostenregel |
+| Was der Client nicht setzen kann | Master, Limiter und Obergrenze bekommen die Standardwerte; Autor und Lizenz sind leer; Würfel-Herkunft, Sperren und Knotenlagen fallen weg; `name` kommt aus dem Argument |
+| Texte | Namen, Beschreibung und Tags werden gesäubert wie in 3.5; aus Formeln fallen unsichtbare Zeichen weg. Tags nur aus der festen Liste |
+| Sicherheitsnetz | das des Würfels (`SPEC-wuerfel`, Abschnitt 8): keine extremen Spitzen, nicht stumm (unter −50 LUFS), still spätestens 4 s nach dem Loslassen. Die Geschmacksregeln des Würfels (Rauschen, Bass-Anteil, sofortiger Einsatz, Anteil lauter Stellen) gelten **nicht**: Sie beurteilen Zufallswürfe, keinen absichtlich geschriebenen Klang |
+| Pegel | `patch_gain_db` wird auf −18 LUFS gesetzt, gemessen auf der Phrase der Kategorie (Schlagzeug: Kick-Phrase, Lead, Arp und ohne Kategorie: gehaltener Akkord), mit den Effekten des Entwurfs, Spitze höchstens −1,5 dB. Mehr als 3 dB darunter: abgelehnt |
+| Ablehnung | `SQN-M019` mit `reason` (`silent`, `never_ends`, `level`, `invalid_audio`) und den Messwerten; Formel- oder Formatfehler mit ihren Kennungen. Nichts wird geschrieben |
+| Rechenzeit | höchstens 30 s wie ein Wurf, nur eine Prüfung oder Probe gleichzeitig; schließt die Instanz, bricht sie ab |
+| Gespeichert wird | genau das geprüfte, ausgepegelte Dokument; die Daten des Clients werden nicht noch einmal gelesen |
+
+**Mit Bestätigungsmodus** wird daraus ein Vorschlag. Er sagt, dass es ein **neuer** Klang ist und nicht der, den Du gerade spielst, und zeigt Name, Kategorie, Tags, Beschreibung, die Slots mit ihren Formeln und alle Werte, die vom Standard abweichen. Weil er nicht an Deinem Patch hängt, **verfällt er nicht**, wenn Du einen anderen Vorschlag annimmst oder selbst etwas änderst. Es bleibt bei höchstens 4 wartenden Vorschlägen je Instanz und 10 Minuten.
+
+**Ohne Bestätigungsmodus** läuft es ganz allein: kein Vorschlag, das Fenster muss nie offen gewesen sein, kein „Klang behalten“. Für die Grenzen gilt 5.1.
+
+**Anleitung für die KI.** `get_reference` mit dem Namen `preset_guide` (und die Ressource `sqn://preset-guide`) erklärt den Aufbau eines Patches, was ein gutes Preset ausmacht und wie die KI ohne Nachfragen arbeitet, mit einem kleinen Beispiel-Patch. Ein Test lädt das Beispiel.
+
 ## 6. Ressourcen
 
 | URI | Inhalt | Quelle |
@@ -353,6 +381,7 @@ Die KI darf den aktuellen Patch als **neues** Preset in Deiner Bibliothek speich
 | `sqn://reference/{name}` | ein Eintrag mit Signatur, Rollen, Einheit, Bereich, Beispiel | ebd. |
 | `sqn://roles` | was die Zahl je Rolle bedeutet | `role_outputs` |
 | `sqn://errors/{id}` | Bedeutung und Abhilfe | `core/errors/*.json` |
+| `sqn://preset-guide` | Anleitung für neue Presets mit Beispiel-Patch (auch `get_reference`, Name `preset_guide`) | Text im Code, Rollen, Tags und Einstellungen aus den Metadaten |
 
 Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_reference` zusätzlich. Unbekannte URI: `-32602`. Die URIs sind feste Namen, kein Dateizugriff. Patches und Presets sind keine Ressourcen (sie enthalten fremde Texte und ändern sich). Auch der Ton aus `render_preview` ist keine: Er steht nur in der einen Antwort, ohne URI.
 
@@ -364,7 +393,7 @@ Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_
 - **Anzeige** in der Kopfzeile: aus = nichts, an = klein, leuchtet bei Aktivität. Geänderte Knoten und Regler blinken kurz.
 - **Aktivitätsprotokoll:** Zeit, Client-Name, Werkzeug, Ergebnis. Auch abgelehnte Anfragen, gespeicherte Presets und ob Ton mitgeschickt wurde. Nur im Speicher, ohne Token.
 - **Anzeigename der Instanz** (entschieden O19): Spurname vom Host, sonst Patch-Name. Den Spurnamen holt der Code noch nicht ab.
-- **Bestätigungsmodus** (entschieden O18): **Standard an.** Ausschalten kannst nur Du, und nur im Plugin. Eine Änderung wird ein **Vorschlag**. Das Werkzeug antwortet sofort mit `proposal_id` und „wartet“; der Client fragt mit `get_proposal` nach. **Warum:** Die Anfrage darf nicht minutenlang offen bleiben. Übernehmen geht nur im Plugin. Hat sich die Revision inzwischen geändert, verfällt der Vorschlag. Das gilt für alles, was ändert oder speichert, auch `undo`, `roll_dice` (der fertige Wurf wartet) und `save_preset`.
+- **Bestätigungsmodus** (entschieden O18): **Standard an.** Ausschalten kannst nur Du, und nur im Plugin. Eine Änderung wird ein **Vorschlag**. Das Werkzeug antwortet sofort mit `proposal_id` und „wartet“; der Client fragt mit `get_proposal` nach. **Warum:** Die Anfrage darf nicht minutenlang offen bleiben. Übernehmen geht nur im Plugin. Hat sich die Revision inzwischen geändert, verfällt der Vorschlag. Das gilt für alles, was ändert oder speichert, auch `undo`, `roll_dice` (der fertige Wurf wartet) und `save_preset` ohne Entwurf. Ein Vorschlag, einen Entwurf zu speichern, verfällt nur durch die Zeit (5.3).
 - **Undo:** Jede Anfrage ist ein Schritt „Von MCP“. Der Verlauf kennt heute keine Beschriftung (`Session::Entry`), das muss ergänzt werden. Eine KI-Änderung leert wie jede Änderung den Wiederholen-Stapel.
 
 Alle Texte der Oberfläche kommen aus der Texttabelle, deutsch und englisch.
@@ -566,3 +595,7 @@ Aus der Prüfung geändert:
 - **Verbindungen:** Braucht der Server Platz, gehen zuerst die, die noch nichts geschickt haben.
 - **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
 - Ein angenommenes Speichern schreibt die Datei im Hintergrund. Ein fehlgeschlagener Start steht als Problem im Feld.
+
+### 13.7 Neue Presets durch die KI (26.12.2026)
+
+Von Maxx freigegeben: Probe eines Entwurfs, Speichern eines Entwurfs, Anleitung für die KI (5.2, 5.3, 6). Ohne Bestätigungsmodus soll eine KI eine ganze Reihe Presets allein bauen können. Startwerte, noch nicht nach Gehör geprüft: die 4 s für den Ausklang, die Phrasen je Kategorie, die 3 dB Spielraum beim Pegel. Die Prüfung spielt nur diese Phrase: Ein Klang, der erst bei einer anderen Note oder Anschlagstärke entgleist, fällt nicht auf.

@@ -143,6 +143,7 @@ enum class ErrorId : uint16_t {
     McpUnknownBlock = 7016,  // SQN-M016
     McpBlockVersion = 7017,  // SQN-M017
     McpAudioOff = 7018,  // SQN-M018
+    McpDraftRefused = 7019,  // SQN-M019
 };
 
 struct ErrorInfo {
@@ -853,6 +854,11 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Der Ton wurde nicht mitgeschickt: „Ton an die KI senden“ ist aus.",
      "The audio was not sent: \"Send audio to the AI\" is off.",
      nullptr, "mcp_audio_off", 0, nullptr, "", false},
+    {ErrorId::McpDraftRefused, "SQN-M019", "mcp_draft_refused", "",
+     "Neuer Klang der KI nicht gespeichert", "New sound of the AI not saved",
+     "Der Entwurf hat die Prüfung nicht bestanden.",
+     "The draft did not pass the check.",
+     nullptr, "mcp_draft_refused", 0, nullptr, "", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

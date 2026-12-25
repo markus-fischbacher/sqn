@@ -393,4 +393,39 @@ juce::String describeSave (const sqn::Document& d)
     }
     return lines.joinIntoString ("\n");
 }
+
+juce::String describeNewPreset (const sqn::Document& d)
+{
+    juce::StringArray lines;
+    lines.add (tr (Text::mcp_new_sound));
+    const int category = sqn::categoryOf (d.meta.tags);
+    const auto saved = juce::StringArray::fromLines (describeSave (d));
+    lines.add (saved[0]);  // the name
+    lines.add (tr (Text::mcp_new_category,
+                   { { "category", category < 0 ? tr (Text::mcp_none)
+                                                : juce::String::fromUTF8 (lang() == sqn::Lang::De ? sqn::kTags[static_cast<size_t> (category)].de
+                                                                                                  : sqn::kTags[static_cast<size_t> (category)].en) } }));
+    for (int i = 1; i < saved.size(); ++i)  // tags and description
+        lines.add (saved[i]);
+    for (size_t i = 0; i < d.slots.size(); ++i)
+        lines.add (slotTitle (d, i) + (d.slots[i].bypass ? " [" + tr (Text::common_off) + "]" : juce::String()) + ": " + text (d.slots[i].formula));
+    for (size_t n = 0; n < d.morphs.size(); ++n)
+        if (! d.morphs[n].control.empty())
+            lines.add ("Morph " + juce::String (static_cast<int> (n) + 1) + ": " + text (d.morphs[n].control));
+    for (const auto* block : sqn::usedBlocks (d))
+        lines.add (tr (Text::mcp_new_block, { { "name", text (block->id) }, { "formula", text (block->formula) } }));
+    // Everything else that is not at its default: knobs, macros and what they drive, settings, effects.
+    sqn::Document plain;
+    plain.name = d.name;
+    plain.meta = d.meta;
+    plain.slots = d.slots;
+    plain.blocks = d.blocks;
+    plain.version1Formulas = d.version1Formulas;
+    if (const auto rest = describeChanges (plain, d); rest.isNotEmpty())
+    {
+        lines.add (tr (Text::mcp_new_rest));
+        lines.add (rest);
+    }
+    return lines.joinIntoString ("\n");
+}
 }

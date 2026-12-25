@@ -34,6 +34,11 @@ InstanceHost* Hub::find(const std::string& id) const {
     return nullptr;
 }
 
+bool Hub::has(const std::string& id) const {
+    const std::lock_guard<std::mutex> l(m_);
+    return find(id) != nullptr;
+}
+
 size_t Hub::size() const {
     const std::lock_guard<std::mutex> l(m_);
     return hosts_.size();

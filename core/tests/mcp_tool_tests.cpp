@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -11,12 +12,17 @@
 #include <future>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
+#include "sqn/dice_net.h"
 #include "sqn/mcp/endpoint.h"
 #include "sqn/mcp/text.h"
+#include "sqn/meter.h"
 #include "sqn/patch_file.h"
 #include "sqn/patches.h"
+#include "sqn/phrases.h"
+#include "sqn/tags.h"
 #include "sqn/ui_logic.h"
 
 namespace {
@@ -828,6 +834,308 @@ void testBlocksAndDice(const fs::path& dir) {
     }
 }
 
+// ---------------------------------------------------------------- drafts: new presets the AI writes itself
+
+std::string slurp(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// A draft in file form: the slots, and whatever else stands in `more`.
+std::string draftOf(const std::string& amp, const std::string& osc, const std::string& more = {}) {
+    return "{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":[{\"id\":1,\"role\":\"amp\",\"formula\":" + jstr(amp) +
+           "},{\"id\":2,\"role\":\"osc\",\"formula\":" + jstr(osc) + "}]" + (more.empty() ? "" : "," + more) + "}";
+}
+const char* const kAmp = "min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12))";
+const char* const kOsc = "0.6 * sin(tau * ph)";
+std::string goodDraft(const std::string& more = {}) { return draftOf(kAmp, kOsc, more); }
+
+// The member of get_reference preset_guide that holds the example patch.
+std::string guideExample(Server& server) {
+    json::Value v;
+    Diagnostic err;
+    std::string o;
+    if (json::parse(structured(server.call("get_reference", "{\"name\":\"preset_guide\"}")), v, err))
+        if (const json::Value* e = v.find("example")) writeValue(o, *e);
+    return o;
+}
+
+// How loud a saved preset is on the phrase of its category, at its own patch level.
+double levelOf(const Document& d, const char* phraseKey) {
+    std::vector<float> l, r;
+    if (!diceRender(d, phraseKey, 0.6, d.setting(Setting::PatchGainDb), true, l, r, {}, true)) return 0.0;
+    return meter::integratedLufs(l.data(), r.data(), l.size(), 48000.0, meter::kShelf48, meter::kRlb48);
+}
+
+// The instance as the person left it.
+struct Snapshot {
+    std::string patch;
+    uint64_t revision;
+    bool undo, redo, guarded;
+    explicit Snapshot(Host& h)
+        : patch(serializePatch(h.s.document())), revision(h.revision()), undo(h.s.canUndo()), redo(h.s.canRedo()), guarded(h.s.guarded()) {}
+    bool operator==(const Snapshot&) const = default;
+};
+
+void testDraftPreview(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    const Snapshot before(h);
+    const std::string args = server.read("\"hold_seconds\":0.5,\"draft\":" + goodDraft());
+    std::string r = server.call("render_preview", args);
+    CHECK(succeeded(r) && has(structured(r), "\"draft\":true") && has(structured(r), "\"nan_count\":0"));
+    CHECK(structured(server.call("render_preview", args)) == structured(r));  // the same draft, the same numbers
+    CHECK(structured(r) != structured(server.call("render_preview", server.read("\"hold_seconds\":0.5"))));
+    CHECK(succeeded(server.call("render_preview", server.read("\"draft\":" + jstr(goodDraft())))));  // as a text too
+    CHECK(Snapshot(h) == before && server.services.proposals.list(server.id).empty() && fileCount(dir) == 0);
+    CHECK(failed(server.call("render_preview", server.read("\"draft\":" + draftOf(kAmp, "sin1("))), "SQN-P"));
+    CHECK(failed(server.call("render_preview", server.read("\"draft\":\"{}\"")), "SQN-F"));
+    CHECK(has(server.call("render_preview", server.read("\"draft\":5")), "-32602"));
+    CHECK(failed(server.call("render_preview", "{\"instance_id\":\"00000000000000000000000000000000\",\"draft\":" + goodDraft() + "}"), "SQN-M005"));
+    CHECK(Snapshot(h) == before);
+}
+
+void testDraftRefused(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    const Snapshot before(h);
+    int n = 0;
+    const auto save = [&](const std::string& draft, const std::string& more = {}) {
+        server.services.lastSave = {};
+        return server.call("save_preset", server.read("\"name\":\"Refused " + std::to_string(++n) + "\"" + (more.empty() ? "" : "," + more) +
+                                                      ",\"draft\":" + draft));
+    };
+    std::string r = save(draftOf("0", kOsc));
+    CHECK(failed(r, "SQN-M019") && has(r, "\\\"reason\\\":\\\"silent\\\"") && has(r, "measured") && has(r, "minimum_lufs"));
+    r = save(draftOf(kAmp, "0.0 / 0.0"));  // no number plays as silence
+    CHECK(failed(r, "SQN-M019") && has(r, "silent"));
+    r = save(draftOf("min(t * 200, 1)", kOsc));  // no release: it never ends
+    CHECK(failed(r, "SQN-M019") && has(r, "never_ends") && has(r, "tail_db"));
+    r = save(draftOf("select(t < 0.001, 1, 0)", "sin(tau * ph)"));  // one click: its peak stops it far below the level
+    CHECK(failed(r, "SQN-M019") && (has(r, "\\\"level\\\"") || has(r, "silent")) && has(r, "lufs"));
+    r = save(draftOf(kAmp, "sin1("));
+    CHECK(failed(r, "SQN-P") && has(r, "slot_id"));
+    CHECK(failed(save("\"not json\""), "SQN-F"));
+    CHECK(failed(save("\"" + std::string(1100000, ' ') + "\""), "SQN-F"));  // more than a patch file may be
+    CHECK(has(save(goodDraft("\"meta\":{\"tags\":[\"mine\"]}")), "-32602"));
+    CHECK(has(save(goodDraft(), "\"tags\":[\"mine\"]"), "-32602"));
+    // Too costly: an oscillator and seven shapers full of expensive functions, each at eight times the rate.
+    std::string heavy = "pow(x + 1.5, 2.5)";
+    for (int i = 0; i < 5; ++i) heavy = "(" + heavy + " + " + heavy + ")";  // 32 powers, five levels deep
+    std::string slots = "{\"id\":1,\"role\":\"osc\",\"formula\":\"sin(tau * ph)\"}";
+    for (int i = 2; i <= 8; ++i) slots += ",{\"id\":" + std::to_string(i) + ",\"role\":\"shaper\",\"oversample\":8,\"formula\":" + jstr(heavy) + "}";
+    const std::string costly = "{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":[" + slots + "]}";
+    r = save(costly);
+    CHECK(failed(r, "SQN-P033"));
+    CHECK(failed(server.call("render_preview", server.read("\"draft\":" + costly)), "SQN-P033"));
+    // Without a draft the revision stays required.
+    CHECK(has(server.call("save_preset", server.read("\"name\":\"No revision\"")), "-32602"));
+    CHECK(fileCount(dir) == 0 && Snapshot(h) == before && server.services.proposals.list(server.id).empty() && server.services.saves == 0);
+}
+
+void testDraftSave(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    CHECK(h.s.execute(SetSetting{Setting::MasterGainDb, -30}).ok);
+    const Snapshot before(h);
+    // Everything a client may not set, and text that hides.
+    const std::string forbidden =
+        "\"name\":\"Ignored\",\"meta\":{\"author\":\"Somebody\",\"licence\":\"MIT\",\"description\":\"Low\\u202e and round.\",\"tags\":[\"dark\"]},"
+        "\"settings\":{\"master_gain_db\":12,\"limiter\":0,\"limiter_ceiling_db\":0,\"patch_gain_db\":24},"
+        "\"knobs\":{\"k1\":{\"value\":0.5,\"name\":\"Dr\\u200bive\"}},\"layout\":{\"slot1\":[10,10]},\"locks\":{\"slots\":[1]}";
+    std::string r = server.call("save_preset", server.read("\"name\":\"Clean\",\"category\":\"bass\",\"draft\":" + goodDraft(forbidden)));
+    CHECK(succeeded(r) && has(r, "\\\"level\\\"") && fileCount(dir) == 1 && Snapshot(h) == before);
+    const std::string bytes = slurp(dir / "Presets" / "Clean.sqnpatch");
+    const ParseResult file = parsePatch(bytes);
+    CHECK(file.ok);
+    const Document& d = file.doc;
+    CHECK(d.name == "Clean" && d.meta.author.empty() && d.meta.licence.empty() && d.meta.description == "Low and round.");
+    CHECK((d.meta.tags == std::vector<std::string>{"bass", "dark"}) && d.knobs[0].name == "Drive" && d.canvas.empty() && d.locks.slots.empty());
+    CHECK(d.setting(Setting::MasterGainDb) == settingInfo(Setting::MasterGainDb).def && d.setting(Setting::Limiter) == 1 &&
+          d.setting(Setting::LimiterCeilingDb) == settingInfo(Setting::LimiterCeilingDb).def && d.setting(Setting::PatchGainDb) != 24);
+    CHECK(std::fabs(levelOf(d, "bass") - kPresetLufs) < 0.5);
+    // It is in the list, loads, and is the checked sound.
+    CHECK(has(server.call("list_presets", "{}"), "user:Clean"));
+    r = server.call("save_preset", server.read("\"name\":\"clean\",\"draft\":" + goodDraft()));
+    CHECK(failed(r, "SQN-M004") && has(r, "\\\"retry_after_seconds\\\":1"));  // one per second
+    server.services.lastSave = {};
+    r = server.call("save_preset", server.read("\"name\":\"clean\",\"draft\":" + goodDraft()));
+    CHECK(failed(r, "SQN-R004") && has(r, "suggestion") && fileCount(dir) == 1 && slurp(dir / "Presets" / "Clean.sqnpatch") == bytes);
+
+    // The level with effects is the level as it sounds; a loud and a quiet draft end up the same.
+    const std::pair<const char*, std::string> more[] = {
+        {"Loud", draftOf(kAmp, "3 * sin(tau * ph)")},
+        {"Quiet", draftOf(kAmp, "0.1 * sin(tau * ph)")},
+        {"Wet", goodDraft("\"settings\":{\"chorus_on\":1,\"reverb_on\":1,\"reverb_mix\":0.5}")},
+    };
+    for (const auto& [name, draft] : more) {
+        server.services.lastSave = {};
+        const std::string made = server.call("save_preset", server.read("\"name\":\"" + std::string(name) + "\",\"category\":\"bass\",\"draft\":" + draft));
+        const ParseResult p = parsePatch(slurp(dir / "Presets" / (std::string(name) + ".sqnpatch")));
+        CHECK(succeeded(made));
+        CHECK(p.ok && std::fabs(levelOf(p.doc, "bass") - kPresetLufs) < 0.6);
+    }
+    // One that 24 dB of gain cannot bring up is refused, with the level it would reach.
+    server.services.lastSave = {};
+    r = server.call("save_preset", server.read("\"name\":\"Faint\",\"category\":\"bass\",\"draft\":" + draftOf(kAmp, "0.02 * sin(tau * ph)")));
+    CHECK(failed(r, "SQN-M019") && has(r, "\\\"level\\\"") && has(r, "reached_lufs") && !fs::exists(dir / "Presets" / "Faint.sqnpatch"));
+    // A slow pad and an effect that ends with its key are no "gap" and no endless sound.
+    for (const auto& [name, draft, category] :
+         {std::tuple{"Slow", draftOf("min(t * 0.7, 1) * (gate + (1 - gate) * exp(-t_off * 3))", kOsc), "pad"}, std::tuple{"Riser", goodDraft(), "fx"}}) {
+        server.services.lastSave = {};
+        r = server.call("save_preset", server.read("\"name\":\"" + std::string(name) + "\",\"category\":\"" + category + "\",\"draft\":" + draft));
+        CHECK(succeeded(r));
+    }
+    // The run's limit and the folder's say that trying again does not help.
+    server.services.lastSave = {};
+    server.services.saves = kMcpSavesPerSession;
+    r = server.call("save_preset", server.read("\"name\":\"Over\",\"draft\":" + goodDraft()));
+    CHECK(failed(r, "SQN-M004") && has(r, "\\\"retry\\\":false"));
+    server.services.saves = 0;
+    // A bounce counts as writing.
+    h.offline = true;
+    r = server.call("save_preset", server.read("\"name\":\"Bounce\",\"draft\":" + goodDraft()));
+    CHECK(failed(r, "SQN-M009") && has(r, "retry_after_seconds") && !fs::exists(dir / "Presets" / "Bounce.sqnpatch"));
+    h.offline = false;
+}
+
+void testDraftConfirm(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    h.confirm = true;
+    ProposalStore& store = server.services.proposals;
+    const auto propose = [&](const std::string& name, const std::string& more = {}) {
+        server.services.lastSave = {};
+        return server.call("save_preset", server.read("\"name\":\"" + name + "\"" + (more.empty() ? "" : "," + more) + ",\"draft\":" + goodDraft()));
+    };
+    // Nobody could answer: refused before anything waits.
+    CHECK(failed(propose("Nobody"), "SQN-M009") && store.list(server.id).empty());
+    h.canAsk = true;
+    const Snapshot before(h);
+
+    const std::string longFormula = std::string("0.6 * sin(tau * ph) + 0.0 * (") + "sin(tau * ph) + sin(tau * ph) + sin(tau * ph) + 0.1)";
+    server.services.lastSave = {};
+    std::string r = server.call("save_preset", server.read("\"name\":\"One\",\"category\":\"bass\",\"tags\":[\"dark\"],\"description\":\"Low and round.\",\"draft\":" +
+                                                           draftOf(kAmp, longFormula, "\"macros\":{\"m1\":{\"value\":0.3,\"name\":\"Bright\"}}")));
+    CHECK(succeeded(r) && has(r, "proposal_id") && has(r, "waiting") && fileCount(dir) == 0 && Snapshot(h) == before);
+    const Proposal one = store.list(server.id).back();
+    CHECK(one.newSound && one.after && one.before);
+    for (const std::string& part : {std::string("\"new_sound\":true"), std::string("\"name\":\"One\""), std::string("\"category\":\"bass\""),
+                                    std::string("\"dark\""), std::string("Low and round."), std::string("\"role\":\"Amp\""), std::string("\"role\":\"Osc\""),
+                                    longFormula, std::string(kAmp)})
+        CHECK(has(one.summary, part));
+    CHECK(succeeded(propose("Two")) && succeeded(propose("Three")) && succeeded(propose("Four")));
+    r = propose("Five");
+    CHECK(failed(r, "SQN-M009") && has(r, "retry_after_seconds") && store.list(server.id).size() == 4);
+
+    // They do not depend on the person's sound: it may change in every way while they wait.
+    CHECK(h.s.execute(SetParam{ParamKind::Knob, 3, 0.7f}).ok);
+    h.s.setSampleRate(44100.0);
+    h.s.release();  // "Keep sound"
+    for (const Proposal& p : store.list(server.id)) CHECK(p.state == ProposalState::Waiting);
+    // A change that does depend on the patch expires as before.
+    CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"value\":0.4}]"))) == false);  // four are waiting
+    CHECK(store.reject(store.list(server.id)[3].id));
+    CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"value\":0.4}]"))));
+
+    const Snapshot turned(h);
+    CHECK(store.accept(one.id) == AcceptStatus::Accepted);
+    std::string answer;
+    for (int i = 0; i < 500 && !has(answer, "accepted"); ++i) {
+        std::this_thread::sleep_for(milliseconds(5));
+        answer = server.call("get_proposal", server.read("\"proposal_id\":\"" + one.id + "\""));
+        if (store.get(server.id, one.id)->result.empty()) answer.clear();
+    }
+    CHECK(has(answer, "One") && has(answer, "level") && Snapshot(h) == turned);
+    // Byte for byte what was checked and shown.
+    CHECK(slurp(dir / "Presets" / "One.sqnpatch") == serializePatch(*one.after));
+    // The others still wait, after the accept and after the person's next edit.
+    CHECK(h.s.execute(SetParam{ParamKind::Knob, 4, 0.2f}).ok);
+    int waiting = 0;
+    for (const Proposal& p : store.list(server.id)) waiting += p.state == ProposalState::Waiting && p.newSound ? 1 : 0;
+    CHECK(waiting == 2);
+    // Rejected: nothing is written.
+    const std::string two = store.list(server.id)[1].id;
+    CHECK(store.reject(two) && fileCount(dir) == 1);
+    CHECK(failed(server.call("get_proposal", server.read("\"proposal_id\":\"" + two + "\"")), "SQN-M008"));
+    // A name that was taken meanwhile: nothing is overwritten.
+    const std::string bytes = slurp(dir / "Presets" / "One.sqnpatch");
+    fs::copy_file(dir / "Presets" / "One.sqnpatch", dir / "Presets" / "Three.sqnpatch");
+    const std::string three = store.list(server.id)[2].id;
+    CHECK(store.accept(three) == AcceptStatus::Accepted);
+    for (int i = 0; i < 500 && store.get(server.id, three)->result.empty(); ++i) std::this_thread::sleep_for(milliseconds(5));
+    CHECK(store.get(server.id, three)->failed && has(store.get(server.id, three)->result, "SQN-R004"));
+    CHECK(slurp(dir / "Presets" / "Three.sqnpatch") == bytes && fileCount(dir) == 2);
+}
+
+// The person switched confirmation off: a batch runs without anybody, with the window never opened.
+void testDraftUnattended(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    CHECK(!h.confirm && !h.canAsk);
+    CHECK(h.s.execute(SetParam{ParamKind::Knob, 3, 0.7f}).ok);
+    const Snapshot before(h);
+    int saved = 0, waited = 0;
+    for (int i = 0; i < 20; ++i) {
+        const std::string name = "Dark " + std::to_string(i + 1);
+        const std::string draft = draftOf(kAmp, "0.6 * sin(tau * ph) + " + std::to_string(0.01 * (i + 1)) + " * sin(2 * tau * ph)");
+        CHECK(succeeded(server.call("render_preview", server.read("\"hold_seconds\":0.3,\"draft\":" + draft))));
+        const std::string args = server.read("\"name\":\"" + name + "\",\"category\":\"bass\",\"draft\":" + draft);
+        std::string r = server.call("save_preset", args);
+        for (int again = 0; again < 3 && has(r, "SQN-M004") && has(r, "\\\"retry_after_seconds\\\":1"); ++again) {
+            ++waited;
+            std::this_thread::sleep_for(milliseconds(1000));  // as the error says
+            r = server.call("save_preset", args);
+        }
+        CHECK(succeeded(r));
+        saved += succeeded(r) ? 1 : 0;
+    }
+    CHECK(saved == 20 && fileCount(dir) == 20 && server.services.saves == 20 && waited > 0);
+    CHECK(Snapshot(h) == before && !h.s.guarded() && server.services.proposals.list(server.id).empty());
+}
+
+void testDraftClosing(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    // Long enough to be caught in the middle: eight unison voices, a slow release, effects.
+    const std::string slow = draftOf("gate + (1 - gate) * exp(-t_off * 3)", "sin(tau * ph) + sin(3 * tau * ph) + sin(5 * tau * ph)",
+                                     "\"settings\":{\"unison\":8,\"reverb_on\":1,\"reverb_quality\":2}");
+    auto f = server.start(Server::request("tools/call", "save_preset",
+                                          "\"name\":\"save_preset\",\"arguments\":" + server.read("\"name\":\"Gone\",\"category\":\"pad\",\"draft\":" + slow) + ","));
+    while (server.services.render.try_lock()) {  // until the check runs
+        server.services.render.unlock();
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+    server.hub.remove(server.id);
+    CHECK(failed(server.finish(f).body, "SQN-M005") && fileCount(dir) == 0 && server.services.saves == 0);
+}
+
+// The guide of get_reference: its example is a patch that previews, saves and loads.
+void testGuide(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    const std::string guide = server.call("get_reference", "{\"name\":\"preset_guide\"}");
+    for (const char* part : {"formatVersion 5", "macroBindings", "render_preview", "save_preset", "note_index", "retry_after_seconds", "Do not ask"})
+        CHECK(has(guide, part));
+    for (const TagInfo& t : kTags) CHECK(has(guide, t.id));
+    CHECK(has(server.call("get_reference", "{}"), "preset_guide"));
+    CHECK(has(server.send(Server::request("resources/list", "", "")).body, "sqn://preset-guide"));
+    CHECK(has(server.send(Server::request("resources/read", "sqn://preset-guide", "\"uri\":\"sqn://preset-guide\",")).body, "formatVersion"));
+    CHECK(has(server.send(Server::request("server/discover", "", "")).body, "preset_guide"));
+    const std::string example = guideExample(server);
+    CHECK(!example.empty() && example != "null");
+    CHECK(succeeded(server.call("render_preview", server.read("\"draft\":" + example))));
+    CHECK(succeeded(server.call("save_preset", server.read("\"name\":\"Guide\",\"category\":\"bass\",\"draft\":" + example))));
+    CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + example))));
+    const ParseResult p = parsePatch(example);
+    CHECK(p.ok && p.warnings.empty());
+}
+
 // ---------------------------------------------------------------- resources (section 6)
 
 void testResources(const fs::path& dir) {
@@ -966,6 +1274,13 @@ int main(int argc, char** argv) {
     testRender(dir / "render");
     testPresets(dir / "presets");
     testBlocksAndDice(dir / "blocks");
+    testDraftPreview(dir / "draft-preview");
+    testDraftRefused(dir / "draft-refused");
+    testDraftSave(dir / "draft-save");
+    testDraftConfirm(dir / "draft-confirm");
+    testDraftUnattended(dir / "draft-unattended");
+    testDraftClosing(dir / "draft-closing");
+    testGuide(dir / "guide");
     testResources(dir / "resources");
     testHostile(dir / "hostile");
     std::printf("mcp tool tests: %d checks, %d failures\n", gChecks, gFailures);

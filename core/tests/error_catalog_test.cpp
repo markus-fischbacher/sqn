@@ -226,6 +226,9 @@ std::vector<Diagnostic> runMcpTool(const std::string& key) {
     else if (key == "mcp_unknown_reference") r = call("get_reference", "{\"name\":\"nothing\"}");
     else if (key == "mcp_nothing_to_undo") r = call("undo", write(""));
     else if (key == "mcp_unknown_block") r = call("get_block", "{\"id\":\"none\"}");
+    else if (key == "mcp_draft_refused")  // a draft that plays nothing; the folder is a temporary one and stays empty
+        services.userDir = std::filesystem::temp_directory_path() / ("sqn-catalog-mcp-" + std::to_string(std::random_device{}())),
+        r = call("save_preset", instance + ",\"name\":\"Nothing\",\"draft\":{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":[{\"id\":1,\"role\":\"osc\",\"formula\":\"0\"}]}}");
     else if (key == "mcp_audio_off") r = call("render_preview", instance + ",\"hold_seconds\":0.1,\"include_audio\":true}");
     else if (key == "mcp_limiter_kept") {
         Document d = initDocument();

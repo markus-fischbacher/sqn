@@ -26,7 +26,8 @@ std::string entry(const char* uri, const char* name, const char* description, co
 
 std::string resourceList() {
     return "\"resources\":[" + entry("sqn://reference", "reference", "All functions, inputs and constants of the formula language.") + "," +
-           entry("sqn://roles", "roles", "What the number of a slot formula means in each role.") + "]";
+           entry("sqn://roles", "roles", "What the number of a slot formula means in each role.") + "," +
+           entry("sqn://preset-guide", "preset guide", "How to write and save new presets, with an example patch.") + "]";
 }
 
 std::string resourceTemplateList() {
@@ -36,6 +37,7 @@ std::string resourceTemplateList() {
 }
 
 std::optional<std::string> readResource(std::string_view uri) {
+    if (uri == "sqn://preset-guide") return content(uri, presetGuideJson());
     if (uri == "sqn://roles") {
         std::string o = "{\"roles\":[";
         bool first = true;

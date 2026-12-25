@@ -105,12 +105,15 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     if (!(hold >= 0.05 && hold <= kSeconds)) return toolError(ErrorId::McpRenderLimit, "hold_seconds must be 0.05 to 4.");
 
     const std::unique_lock<std::mutex> one(ctx.services->render, std::try_to_lock);
-    if (!one.owns_lock()) return toolError(ErrorId::McpNotNow, "Another preview is running. Try again.");
+    if (!one.owns_lock()) return toolError(ErrorId::McpNotNow, "Another preview is running. Try again.", retryMembers(2));
 
     Document d;
+    const json::Value* draft = args.find("draft");
+    if (draft != nullptr)
+        if (auto no = readDraft(*draft, d)) return std::move(*no);
     bool allowed = false;
     CallStatus s = ctx.hub.onInstance(instance, [&](InstanceHost& host) {
-        d = host.session().document();
+        if (draft == nullptr) d = host.session().document();
         allowed = host.audioAllowed();
     });
     if (s != CallStatus::Ok) return ToolResult::callFailed(s);
@@ -121,11 +124,14 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
         return diagnosticError(compiled.errors.front().diag, "The patch does not compile. get_status shows all errors.");
     }
     const auto deadline = std::chrono::steady_clock::now() + kComputeLimit;
-    const auto stop = [&ctx, deadline] { return ctx.cancelled() || std::chrono::steady_clock::now() > deadline; };
+    const auto stop = [&ctx, &instance, deadline] {
+        return ctx.cancelled() || !ctx.hub.has(instance) || std::chrono::steady_clock::now() > deadline;
+    };
     render::Audio audio;
     // The person's volume does not count here: the client hears every patch alike.
     if (!renderNotes(d, compiled, {note}, velocity, hold, settingInfo(Setting::MasterGainDb).def, audio, stop, kSeconds))
-        return toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.");
+        return !ctx.hub.has(instance) ? ToolResult::callFailed(CallStatus::UnknownInstance)
+                                      : toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.");
     const render::Report m = render::measure(audio);
 
     // The instance may have gone while this thread was computing: then there is nothing to say about it.
@@ -136,7 +142,7 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     std::string o = "{\"measurements\":{\"peak_db\":" + db(m.peakDb) + ",\"true_peak_db\":" + db(m.truePeakDb) + ",\"lufs\":" + db(m.lufs) +
                     ",\"rms_db\":" + db(render::toDb(m.rms)) + ",\"dc_left\":" + numberJson(m.dcLeft) + ",\"dc_right\":" + numberJson(m.dcRight) +
                     ",\"nan_count\":" + std::to_string(m.nanCount) + ",\"inf_count\":" + std::to_string(m.infCount) +
-                    "},\"note\":" + std::to_string(note) + ",\"velocity\":" + std::to_string(velocity) + ",\"hold_seconds\":" + numberJson(hold);
+                    "}" + (draft != nullptr ? ",\"draft\":true" : "") + ",\"note\":" + std::to_string(note) + ",\"velocity\":" + std::to_string(velocity) + ",\"hold_seconds\":" + numberJson(hold);
     ToolResult r;
     Warnings warnings;
     o += std::string(",\"audio\":{\"requested\":") + (wantAudio ? "true" : "false") + ",\"included\":" + (wantAudio && allowed ? "true" : "false");

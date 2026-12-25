@@ -143,3 +143,4 @@ Every message from the parser, checker, command layer and patch file, theme load
 | [SQN-M016](SQN-M016.md) | Block unknown |
 | [SQN-M017](SQN-M017.md) | Another version of this block in the patch |
 | [SQN-M018](SQN-M018.md) | Audio not sent |
+| [SQN-M019](SQN-M019.md) | New sound of the AI not saved |

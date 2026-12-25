@@ -137,3 +137,4 @@
 {"SQN-M016", "Block unknown", "The AI named a block id that is not in the library.", "Ask the AI to fetch the list of blocks again."},
 {"SQN-M017", "Another version of this block in the patch", "The patch brings its own copy of the block. The library has another one. Switching changes every call in the patch.", "If every call should change to the new version, tell the AI (update_versions)."},
 {"SQN-M018", "Audio not sent", "The AI asked for the preview as audio. You did not switch this on, so it only got the measured values.", "Switch \"Send audio to the AI\" on if your AI program should get the audio."},
+{"SQN-M019", "New sound of the AI not saved", "The AI wanted to save a new sound as a preset. SQN played and measured it first: it was silent, did not stop after the key was released, could not be brought to the factory level or produced invalid values. Nothing was saved, your sound is unchanged.", "Nothing. The AI can change the draft and send it again."},

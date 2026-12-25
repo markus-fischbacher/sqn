@@ -79,6 +79,7 @@ public:
     void remove(const std::string& id);
     void service();  // runs the waiting jobs
     size_t size() const;
+    bool has(const std::string& id) const;  // any thread: long work asks it, to stop when its instance closes
     std::vector<std::string> ids() const;
 
     // Server threads. `fn` runs on the message thread, inside service(). If it has started, the call waits for its end.

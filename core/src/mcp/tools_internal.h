@@ -32,6 +32,16 @@ const char* instructions();
 
 inline constexpr size_t kMaxName = 128, kMaxMessage = 512, kMaxListed = 32;
 
+// ---- drafts (tools_draft.cpp): a patch of the client's that never becomes the instance's (spec 5.2, 5.3)
+// Parses, cleans and compiles it like load_patch does; nothing: `out` holds it.
+std::optional<ToolResult> readDraft(const json::Value& draft, Document& out);
+// The safety net and the factory level (patch_gain_db is set); nothing: passed, `lufs` is the level reached.
+std::optional<ToolResult> levelDraft(Document& d, const std::function<bool()>& stop, double& lufs);
+// The members that tell an unattended client whether to try again; negative: not by itself.
+std::string retryMembers(int afterSeconds);
+inline constexpr const char* kPresetGuideName = "preset_guide";
+std::string presetGuideJson();
+
 // ---- arguments (they passed the schema, so types and required members are known to be right)
 std::string textArg(const json::Value& args, std::string_view key, std::string fallback = {});
 std::optional<double> numberArg(const json::Value& args, std::string_view key);

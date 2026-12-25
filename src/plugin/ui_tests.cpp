@@ -11196,6 +11196,41 @@ void mcpTests (const juce::File& root)
         ed.mcpPanel()->refresh();
         CHECK (mcpPart (ed, "accept0")->getY() == y && mcpText (ed).contains (ui::tr (ui::Text::mcp_measure_failed)));
     }
+    // A preset the AI wrote itself: the proposal says it is not the playing sound and shows all of it.
+    {
+        host.state.proposals.clear();
+        sqn::Document made = before;
+        made.name = "Dark One";
+        made.meta.tags = { "bass", "dark" };
+        made.meta.description = "Low and round.";
+        for (int i = 0; i < 20; ++i)
+            made.meta.description += "\nand more of it";  // long: all of it has to be opened before it can be accepted
+        made.macros[0].name = "Bright";
+        made.macros[0].value = 0.3f;
+        const auto text = ui::describeNewPreset (made);
+        CHECK (text.startsWith (ui::tr (ui::Text::mcp_new_sound)) && text.contains ("Dark One") && text.contains ("Low and round.") && text.contains ("dark"));
+        CHECK (text.contains (ui::tr (ui::Text::mcp_new_category, { { "category", "Bass" } })) && text.contains ("Bright") && text.contains ("0.3"));
+        for (const auto& slot : made.slots)
+            CHECK (text.contains (juce::String::fromUTF8 (slot.formula.c_str())));
+        host.propose ("undo", before, &before);  // a click takes away what an earlier click left in the hint's place
+        ed.mcpPanel()->refresh();
+        CHECK (mcpClick (ed, "reject0"));
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &made);
+        host.state.proposals[0].id = "new-preset";  // not one that was opened above
+        host.state.proposals[0].newSound = true;
+        host.state.proposals[0].lufs = -18.0;
+        ed.mcpPanel()->refresh();
+        CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_new_sound).upToFirstOccurrenceOf ("\n", false, false)));
+        CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_new_level, { { "lufs", "-18.0" } })) && mcpText (ed).contains (ui::tr (ui::Text::mcp_proposals_note_new)));
+        CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_tool_save_new)) && ! mcpText (ed).contains (ui::tr (ui::Text::mcp_measure_quiet)));
+        CHECK (! mcpPart (ed, "accept0")->isEnabled() && mcpClick (ed, "all0") && mcpPart (ed, "accept0")->isEnabled());  // only once all was shown
+        for (const auto& slot : made.slots)
+            CHECK (mcpText (ed).contains (juce::String::fromUTF8 (slot.formula.c_str())));
+        mcpCheckNothingCut (*ed.mcpPanel(), "new preset");
+        shotComponent (ed, "mcp-new-preset");
+        juce::Logger::writeToLog ("new preset proposal:\n" + text);
+    }
     // Text a client wrote cannot pose as SQN's own, and nothing is filled into its name.
     {
         sqn::Document file = before;

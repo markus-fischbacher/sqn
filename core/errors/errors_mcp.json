@@ -2,7 +2,7 @@
   "_comment": "Error IDs of the MCP server (docs/SPEC-mcp-v0.1.md section 5.1). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. M014 and M018 are warnings inside a good result.",
   "prefix": "SQN-M",
   "id_offset": 7000,
-  "next_free": 19,
+  "next_free": 20,
   "retired": [],
   "errors": [
     {
@@ -595,6 +595,39 @@
         "text": {
           "de": "Probe mit Ton bei ausgeschaltetem Schalter",
           "en": "A preview with audio while the switch is off"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 19,
+      "name": "mcp_draft_refused",
+      "params": [],
+      "title": {
+        "de": "Neuer Klang der KI nicht gespeichert",
+        "en": "New sound of the AI not saved"
+      },
+      "message": {
+        "de": "Der Entwurf hat die Prüfung nicht bestanden.",
+        "en": "The draft did not pass the check."
+      },
+      "was": {
+        "de": "Die KI wollte einen neuen Klang als Preset speichern. SQN hat ihn vorher gespielt und gemessen: Er war stumm, hörte nach dem Loslassen nicht auf, ließ sich nicht auf den Werks-Pegel bringen oder lieferte ungültige Werte. Gespeichert wurde nichts, Dein Klang ist unverändert.",
+        "en": "The AI wanted to save a new sound as a preset. SQN played and measured it first: it was silent, did not stop after the key was released, could not be brought to the factory level or produced invalid values. Nothing was saved, your sound is unchanged."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Die KI bekommt den Grund und die Messwerte.",
+        "en": "In the activity log of the MCP server. The AI gets the reason and the measured values."
+      },
+      "tun": {
+        "de": "Nichts. Die KI kann den Entwurf ändern und erneut schicken.",
+        "en": "Nothing. The AI can change the draft and send it again."
+      },
+      "example": {
+        "gen": "mcp_draft_refused",
+        "text": {
+          "de": "Ein Klang, der nach dem Loslassen weiterklingt",
+          "en": "A sound that keeps playing after the key is released"
         },
         "args": []
       }

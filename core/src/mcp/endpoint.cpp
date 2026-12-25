@@ -75,7 +75,11 @@ std::optional<HttpResponse> Endpoint::checkHead(const HttpRequest& req, int port
     }
 
     // Only now, so that a stranger cannot use up the budget of the real client.
-    if (!requests_.allow(std::chrono::steady_clock::now())) return refuse(429, ErrorId::McpTooMany);
+    if (!requests_.allow(std::chrono::steady_clock::now())) {
+        HttpResponse r = refuse(429, ErrorId::McpTooMany);
+        r.headers.emplace_back("Retry-After", "1");
+        return r;
+    }
     if (req.method != "POST") {  // GET, DELETE and OPTIONS (no CORS)
         HttpResponse r = bare(405);
         r.headers.emplace_back("Allow", "POST");
@@ -204,7 +208,9 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
         return rpcError(200, id, kInvalidParams, "params.arguments must be an object");
     if (!tool->readOnly && !changes_.allow(std::chrono::steady_clock::now())) {
         log.error = errorInfo(ErrorId::McpTooMany).code;
-        return bare(429);
+        HttpResponse r = bare(429);
+        r.headers.emplace_back("Retry-After", "1");
+        return r;
     }
 
     const json::Value& arguments = args != nullptr ? *args : noArguments;

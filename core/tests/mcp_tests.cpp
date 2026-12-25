@@ -525,7 +525,8 @@ void testRateLimit(const fs::path& dir) {
     wrong.token = std::string(64, '0');
     for (int i = 0; i < 10; ++i) CHECK(statusOf(send(service, wrong)) == 401);  // strangers use no budget
     for (int i = 0; i < 3; ++i) CHECK(statusOf(send(service, Request{})) == 200);
-    CHECK(statusOf(send(service, Request{})) == 429);
+    const std::string limited = send(service, Request{});
+    CHECK(statusOf(limited) == 429 && limited.find("Retry-After: 1\r\n") != std::string::npos);  // when to come back
     service.detach(id);
 
     o.protocol.requestsPerSecond = 100;

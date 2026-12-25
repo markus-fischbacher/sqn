@@ -10622,6 +10622,33 @@ void noSoundTests()
 }
 
 // ---- the MIDI lamp and the CPU meter at the right end of the status line (SPEC-oberflaeche section 15). Runs in both languages.
+// A Shaper's options are complete in every window size: ADAA had only "A..." at 960x600.
+void shaperRowTests()
+{
+    std::printf ("ui tests: shaper options\n");
+    SoundRig r;
+    r.load ({ { sqn::Role::Osc, "saw(ph)" }, { sqn::Role::Shaper, "tanh(x)" } });
+    for (const auto [w, h] : { std::pair { 960, 600 }, std::pair { 800, 500 } })
+    {
+        r.ed.setSize (w, h);
+        int seen = 0;
+        std::function<void (juce::Component&)> visit = [&] (juce::Component& c)
+        {
+            for (auto* k : c.getChildren())
+            {
+                if (auto* b = dynamic_cast<juce::ToggleButton*> (k); b != nullptr && b->getButtonText() == "ADAA" && b->isVisible())
+                {
+                    ++seen;
+                    CHECKM (b->getWidth() >= 80 && c.getLocalBounds().contains (b->getBounds()), "%dx%d: ADAA is %d wide", w, h, b->getWidth());
+                }
+                visit (*k);
+            }
+        };
+        visit (r.ed);
+        CHECK (seen == 1);
+    }
+}
+
 void statusMeterTests()
 {
     std::printf ("ui tests: status line meters\n");
@@ -10988,6 +11015,7 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               noSoundTests();
               numberKnobTests();
               statusMeterTests();
+              shaperRowTests();
           } },
         { "gap", [root, shotsTo]
           {

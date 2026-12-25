@@ -1194,8 +1194,9 @@ void SlotRow::resized()
         r.removeFromTop (4);
     }
     auto opts = r.removeFromTop (24);
-    pitchLabel.setBounds (opts.removeFromLeft (90));
-    pitch.setBounds (opts.removeFromLeft (180));
+    auto oscOpts = opts;  // an Osc and a Shaper never show both, so each starts at the left: in a narrow row ADAA was cut off
+    pitchLabel.setBounds (oscOpts.removeFromLeft (90));
+    pitch.setBounds (oscOpts.removeFromLeft (180));
     osLabel.setBounds (opts.removeFromLeft (100));
     oversample.setBounds (opts.removeFromLeft (130));
     opts.removeFromLeft (10);

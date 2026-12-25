@@ -281,3 +281,7 @@ with file bytes. Presets: `presets/reference/*.sqnpatch` are exactly `serializeP
 **Dice** (`dice.h`, SPEC-wuerfel): a throw is one `SetPatch` (`diceCommand`), so it is one undo step. `SetDiceLocks` and `SetDiceInfo` set the locks and the
 origin of the last throw (`Document::locks`, `Document::dice`, file fields `locks` and `dice`, SPEC-patchformat 6a). Their mask is `ChangeDice`: nothing is
 compiled or published.
+
+**Turn a number into a knob** (`number_knob.h`): `planNumberKnob(doc, slot, n)` returns either a reason or one `Batch` (unbind and rebind the constant
+bindings behind, `SetFormula`, `SetParamRange` with value and default, and, where SQN would otherwise choose differently, `SetSlotOption(Oversample)`,
+`SetMorph`, `SetXy`). It compares the compiled programs before and after, so the sound is bit-identical by construction.

@@ -41,7 +41,6 @@ int gChecks = 0, gFailures = 0;
         }                                                                     \
     } while (0)
 
-const DiceType kTypes[] = {DiceType::Kick, DiceType::Bass, DiceType::Arp, DiceType::Pad};
 const std::atomic<uint64_t> kJob{0};
 
 uint64_t fnv(const std::string& s, uint64_t h = 1469598103934665603ull) {
@@ -122,15 +121,19 @@ void generator() {
     }
     const uint64_t seed = *parseDiceSeed("7K3M-9QXD");
     CHECK(formatDiceCode(DiceType::Bass, 50, seed) == "BASS1-050-7K3M-9QXD");
-    for (DiceType t : kTypes)
+    for (DiceType t : kDiceTypes)
         for (int s : {0, 7, 100}) {
             const DiceSeedInput in = parseDiceInput(formatDiceCode(t, s, seed));
             CHECK(in.ok && in.seed == seed && in.type == t && in.strength == s && in.note.code.empty());
         }
-    const DiceSeedInput old = parseDiceInput("arp12-030-7K3M-9QXD");
+    const DiceSeedInput old = parseDiceInput("arp1-030-7K3M-9QXD");  // a code of the first arp: read, with the hint
     CHECK(old.ok && old.type == DiceType::Arp && old.strength == 30 && old.note.code == "SQN-D005");
-    for (const char* bad : {"BASS1-101-7K3M-9QXD", "BASS-050-7K3M-9QXD", "BASSX-050-7K3M-9QXD", "PADS1-050-7K3M-9QXD", "KICK1-050-7K3M"})
+    for (const char* bad : {"BASS1-101-7K3M-9QXD", "BASS-050-7K3M-9QXD", "BASSX-050-7K3M-9QXD", "FXX1-050-7K3M-9QXD", "STAB1-101-7K3M-9QXD", "PADS1-050-7K3M-9QXD", "KICK1-050-7K3M"})
         CHECK(!parseDiceInput(bad).ok);
+    CHECK(formatDiceCode(DiceType::Stab, 50, seed) == "STAB1-050-7K3M-9QXD");
+    CHECK(formatDiceCode(DiceType::Arp, 50, seed) == "ARP2-050-7K3M-9QXD");  // the arp has its own version
+    CHECK(!parseDiceInput("LEAD1-050-7K3M-9QXD").ok);                         // the dropped melody type
+    CHECK(formatDiceCode(DiceType::Fx, 50, seed) == "FX1-050-7K3M-9QXD");
     CHECK(parseDiceInput("BASS7K3M").ok);  // eight characters are always a bare seed
     for (int i = 0; i < 100; ++i) CHECK(diceNewSeed() <= kDiceSeedMask);
 }
@@ -165,23 +168,23 @@ uint64_t goldenSum(DiceType type, int mode /* 0 new, 1 mutate the throw, 2 mutat
 struct Golden {
     uint64_t made, mutated, hand;
 };
-const Golden kGolden[4] = {
+const Golden kGolden[kDiceTypeCount] = {
 #include "dice_golden.inc"
 };
 
 void determinism(bool print) {
     if (print) {
-        for (DiceType t : kTypes)
+        for (DiceType t : kDiceTypes)
             std::printf("    {0x%016" PRIx64 "ull, 0x%016" PRIx64 "ull, 0x%016" PRIx64 "ull},\n", goldenSum(t, 0), goldenSum(t, 1), goldenSum(t, 2));
         return;
     }
     CHECK(kDiceVersion == 1);  // raised: print the sums again (--golden)
-    for (int i = 0; i < 4; ++i) {
-        CHECK(goldenSum(kTypes[i], 0) == kGolden[i].made);
-        CHECK(goldenSum(kTypes[i], 1) == kGolden[i].mutated);
-        CHECK(goldenSum(kTypes[i], 2) == kGolden[i].hand);
+    for (int i = 0; i < kDiceTypeCount; ++i) {
+        CHECK(goldenSum(kDiceTypes[i], 0) == kGolden[i].made);
+        CHECK(goldenSum(kDiceTypes[i], 1) == kGolden[i].mutated);
+        CHECK(goldenSum(kDiceTypes[i], 2) == kGolden[i].hand);
     }
-    for (DiceType t : kTypes) {
+    for (DiceType t : kDiceTypes) {
         const DiceRequest q = request(t, 987654321, 70);
         const std::string a = serializePatch(thrown(startDoc(), q));
         CHECK(a == serializePatch(thrown(startDoc(), q)));
@@ -218,7 +221,7 @@ void manyThrows() {
     const Setting untouched[] = {Setting::Scale,     Setting::ScaleRoot,      Setting::MasterGainDb, Setting::LimiterCeilingDb, Setting::Limiter,
                                  Setting::Polyphony, Setting::GlideTime,      Setting::PitchBendRange, Setting::TuningA4,
                                  Setting::ReverbOn,  Setting::ReverbMix,      Setting::DelayOn};
-    for (DiceType type : kTypes) {
+    for (DiceType type : kDiceTypes) {
         int bad = 0, attempts = 0, maxKnobs = 0, mutateBad = 0;
         for (uint64_t i = 0; i < 1500; ++i) {
             const Document& start = i % 2 ? env : startDoc();
@@ -255,7 +258,7 @@ void manyThrows() {
             }
         }
         CHECK(bad == 0 && mutateBad == 0);
-        static const int kMostKnobs[] = {6, 14, 7, 11};  // the recipe's places: the dice never uses more
+        static const int kMostKnobs[] = {6, 14, 11, 11, 14, 0, 14};  // by type number, the recipe's places: the dice never uses more
         CHECK(maxKnobs <= kMostKnobs[static_cast<int>(type) - 1]);
         std::printf("  type %d: 1500 throws, %d attempts, %d refused throws, %d refused mutations, up to %d knobs\n", static_cast<int>(type), attempts, bad, mutateBad, maxKnobs);
     }
@@ -295,7 +298,7 @@ void renderExtremes(const Document& d, const char* what) {
 }
 
 void recipes() {
-    for (DiceType type : kTypes) {
+    for (DiceType type : kDiceTypes) {
         std::map<std::string, Document> variants;  // role + formula with the knob numbers
         for (uint64_t seed = 0; seed < 600; ++seed) {
             const Document d = thrown(startDoc(), request(type, seed, 100));
@@ -329,15 +332,26 @@ void recipes() {
             } else if (type == DiceType::Arp) {
                 CHECK(slotOf(d, Role::Gate) && slotOf(d, Role::NoteIndex) && slotOf(d, Role::Filter));
                 CHECK(d.slots.front().role == Role::NoteIndex);
-                CHECK(k1 >= 5 && k1 <= 16);
+                CHECK(k1 >= 0.0f && k1 <= 4.0f && d.knobs[1].value >= 0.5f && d.knobs[2].value >= 1.5f);  // accents, note length, decay
+                CHECK(d.setting(Setting::Unison) == 1);
+            } else if (type == DiceType::Stab) {
+                const double u = d.setting(Setting::Unison), c = d.setting(Setting::UnisonDetuneCents);
+                CHECK(u >= 2 && u <= 4 && c >= 10 && c <= 30 && !slotOf(d, Role::NoteIndex));  // chords come from the keys
+                if (pitch) CHECK(pitch->formula.rfind("k1 * exp(-t * k2)", 0) == 0 && k1 <= 12 && d.knobs[1].value >= 40);
+            } else if (type == DiceType::Fx) {
+                CHECK(pitch && osc && osc->pitchSource == pitch->id);
+                CHECK(d.knobs[2].value >= 1 && d.knobs[2].value <= 4);  // the length: every amp ends there
+                CHECK(amp && amp->formula.find("(k3 - t)") != std::string::npos);
             } else {
                 const double u = d.setting(Setting::Unison), w = d.setting(Setting::UnisonWidth), c = d.setting(Setting::UnisonDetuneCents);
                 CHECK(u >= 2 && u <= 4 && w >= 0.5 && w <= 1 && c >= 6 && c <= 20);
                 CHECK(amp && amp->formula.rfind("0.35 * clamp(t * k3, 0, 1)", 0) == 0 && d.knobs[2].value >= 0.5f);
             }
         }
-        // Kick: 2 pitch, 1 amp, 3 osc, 2 shapers. Bass: 2 + 2 + 5 + 1 + 1. Arp: (4 orders + gate + amp + filter) x 2 grids + 4 osc. Pad: 1+1+4+1.
-        static const size_t kCount[] = {8, 11, 18, 7};
+        // Kick: 2 pitch, 1 amp, 3 osc, 2 shapers. Bass: 2 + 2 + 5 + 1 + 1. Arp: (5 figures + gate) x 5 rhythms, amp, 5 osc, shaper, filter.
+        // Pad: 1+1+4+1. Stab: 1+2+5+1+1. FX: 5 pitch, 3 amps, 5 osc, 2 shapers, 3 filters.
+        static const size_t kCount[] = {8, 11, 38, 7, 10, 0, 18};  // by type number; the arp: figures and gate in 5 rhythms
+        std::printf("  type %d: %zu variants\n", static_cast<int>(type), variants.size());
         CHECK(variants.size() == kCount[static_cast<int>(type) - 1]);
         for (const auto& [what, d] : variants) renderExtremes(d, what.c_str());
     }
@@ -349,23 +363,181 @@ void recipes() {
         const Document p = thrown(startDoc(), request(DiceType::Pad, seed, 0));
         CHECK(slotOf(p, Role::Osc)->formula.find("sin(2 * tau * ph))") == std::string::npos || slotOf(p, Role::Osc)->formula.find("k7") == std::string::npos);
     }
-    // The arp note pattern follows the number of tones of the scale, which the dice never changes.
-    const std::pair<int, const char*> patterns[] = {{0, ", 12)"}, {1, ", 7)"}, {6, ", 5)"}, {8, ", 3)"}};
-    for (const auto& [index, top] : patterns) {
+    // The arp's accent pattern and arc length come up in all three, also at strength 0.
+    for (const int strength : {0, 50, 100}) {
+        std::set<int> patterns, arcs;
+        for (uint64_t seed = 0; seed < 200; ++seed) {
+            const Document d = thrown(startDoc(), request(DiceType::Arp, seed, strength));
+            const float p = d.knobs[0].value;
+            patterns.insert(p < 1.5f ? 1 : p < 2.5f ? 2 : 3);
+            arcs.insert(std::min(3, static_cast<int>(std::lround(d.knobs[7].value))));
+        }
+        CHECK((patterns == std::set<int>{1, 2, 3}) && (arcs == std::set<int>{1, 2, 3}));
+    }
+    // The arp's chord tones and its octave follow the number of tones of the scale, which the dice never changes.
+    const std::pair<int, std::pair<const char*, const char*>> patterns[] = {
+        {0, {"7 * (", " + 12 * ("}}, {1, {" * 7 / 3)", " + 7 * ("}}, {6, {" * 5 / 3)", " + 5 * ("}}, {8, {"mod(", " + 3 * ("}}};
+    for (const auto& [index, marks] : patterns) {
         Document start = startDoc();
         start.settings[static_cast<size_t>(Setting::Scale)] = index;
-        bool seen = false;
         for (uint64_t seed = 0; seed < 40; ++seed) {
-            const Document d = thrown(start, request(DiceType::Arp, seed));
-            seen = seen || slotOf(d, Role::NoteIndex)->formula.find(top) != std::string::npos;
+            const std::string f = slotOf(thrown(start, request(DiceType::Arp, seed)), Role::NoteIndex)->formula;
+            CHECK(f.find(marks.first) != std::string::npos && f.find(marks.second) != std::string::npos);
         }
-        CHECK(seen);
     }
     // Unison is cut to polyphony / 4.
     for (int poly : {1, 4, 9, 12}) {
         Document start = startDoc();
         start.settings[static_cast<size_t>(Setting::Polyphony)] = poly;
         for (uint64_t seed = 0; seed < 60; ++seed) CHECK(thrown(start, request(DiceType::Pad, seed)).setting(Setting::Unison) <= std::max(1, poly / 4));
+    }
+}
+
+// ---------------------------------------------------------------- the arp keeps its figure, an effect ends
+
+// The notes of two bars, measured: the throw with a plain sine instead of its tone and an open amp, without filter and
+// shaper, one held key of the scale. Entry i = the MIDI note of sixteenth i, 0 = silent.
+std::array<int, 32> arpRow(Document d, int played) {
+    std::erase_if(d.slots, [](const SlotDoc& s) { return s.role == Role::Shaper || s.role == Role::Filter; });
+    for (SlotDoc& s : d.slots) {
+        if (s.role == Role::Osc) s.formula = "sin(tau * ph)";
+        if (s.role == Role::Amp) s.formula = "gate";
+    }
+    d.macroBindings.clear();
+    Synth synth;
+    synth.prepare(48000.0);
+    applyEngineSettings(d, synth);
+    applyParams(d, synth);
+    synth.setPatch(compilePatch(toPatchDef(d)).patch);
+    constexpr int kStep = 6000;  // a sixteenth at 120 BPM
+    std::vector<float> l(kStep * 32), r(l.size());
+    synth.noteOn(played, 0.8f);
+    synth.process(l.data(), r.data(), static_cast<int>(l.size()));
+    std::array<int, 32> row{};
+    for (int i = 0; i < 32; ++i) {
+        double first = -1, last = -1;
+        int cycles = 0;
+        float peak = 0;
+        for (int n = i * kStep + kStep / 8; n < i * kStep + kStep * 7 / 8; ++n) {
+            const size_t at = static_cast<size_t>(n);
+            peak = std::max(peak, std::fabs(l[at]));
+            if (!(l[at - 1] < 0 && l[at] >= 0)) continue;
+            const double cross = n - 1 + static_cast<double>(-l[at - 1]) / static_cast<double>(l[at] - l[at - 1]);
+            if (first < 0) first = cross;
+            else last = cross, ++cycles;
+        }
+        if (peak < 0.05f) continue;  // a closed step only holds the fade of the gate
+        CHECK(cycles > 2);
+        if (cycles <= 2) continue;
+        const double midi = 69.0 + 12.0 * std::log2(48000.0 * cycles / (last - first) / 440.0);
+        row[static_cast<size_t>(i)] = static_cast<int>(std::lround(midi));
+        CHECK(std::fabs(midi - row[static_cast<size_t>(i)]) < 0.2);
+    }
+    return row;
+}
+
+// The rhythm of a throw, from its gate formula.
+int rhythmOf(const Document& d) {
+    static const std::array<const char*, 5> kMarks = {"+ 1) + 0) / 1)", "+ 1) + 1) / 4)", "+ 1) + 0) / 4)", "+ 5) / 8)", "+ 2) / 3)"};
+    const std::string& f = slotOf(d, Role::Gate)->formula;
+    for (size_t i = 0; i < kMarks.size(); ++i)
+        if (f.find(kMarks[i]) != std::string::npos) return static_cast<int>(i);
+    return -1;
+}
+
+// 200 throws per scale of spec 5.3, every second one mutated: the gate's rhythm, every note in the key, the played key at
+// the start of each bar, the figure whole (it repeats every 4 or 6 sounding steps), and in the second bar only the end an
+// octave higher.
+void arpKeepsItsFigure() {
+    const std::array<const char*, 5> rhythms = {"xxxxxxxxxxxxxxxx", "x.xxx.xxx.xxx.xx", ".xxx.xxx.xxx.xxx", "x..x..x.x..x..x.", "x..x..x..x..x..x"};
+    int heard = 0;
+    std::set<std::string> lines;
+    std::array<int, 5> used{};
+    for (int scaleIndex = 0; scaleIndex < scale::count(); ++scaleIndex) {
+        const scale::Info& sc = scale::info(scaleIndex);
+        for (uint64_t seed = 0; seed < 200; ++seed) {
+            const int root = static_cast<int>(seed % 12);
+            Document start = startDoc();
+            start.settings[static_cast<size_t>(Setting::Scale)] = scaleIndex;
+            start.settings[static_cast<size_t>(Setting::ScaleRoot)] = root;
+            Document d = thrown(start, request(DiceType::Arp, seed, 100));
+            const int rhythm = rhythmOf(d);
+            if (seed % 2) d = thrown(d, request(DiceType::Arp, seed, 100, DiceMode::Mutate));
+            CHECK(rhythm >= 0 && rhythmOf(d) == rhythm);  // mutating keeps the rhythm
+            if (rhythm < 0) continue;
+            ++used[static_cast<size_t>(rhythm)];
+            const int played = 48 + (root + sc.tones[static_cast<int>(seed / 12) % sc.count]) % 12;
+            const std::array<int, 32> row = arpRow(d, played);
+            std::vector<int> bar[2];
+            std::string line = std::to_string(scaleIndex) + ":";
+            for (int i = 0; i < 32; ++i) {
+                const int note = row[static_cast<size_t>(i)];
+                CHECK((note != 0) == (rhythms[static_cast<size_t>(rhythm)][i % 16] == 'x'));
+                line += std::to_string(note ? note - played : -99) + " ";
+                if (note == 0) continue;
+                ++heard;
+                const int pc = ((note - root) % 12 + 12) % 12;
+                CHECK(std::find(sc.tones, sc.tones + sc.count, pc) != sc.tones + sc.count);
+                bar[i / 16].push_back(note);
+            }
+            lines.insert(line);
+            CHECK(!bar[0].empty() && bar[0].size() == bar[1].size());
+            if (bar[0].empty() || bar[0].size() != bar[1].size()) continue;
+            CHECK(bar[0].front() == played && bar[1].front() == played);
+            bool four = true, six = true;
+            for (size_t i = 0; i < bar[0].size(); ++i) {
+                if (i >= 4) four = four && bar[0][i] == bar[0][i - 4];
+                if (i >= 6) six = six && bar[0][i] == bar[0][i - 6];
+                const int up = bar[1][i] - bar[0][i];
+                CHECK(up == 0 || up == 12);
+            }
+            CHECK(four || six);
+            CHECK(bar[1].back() == bar[0].back() + 12);  // the arc
+        }
+    }
+    for (const int n : used) CHECK(n > scale::count() * 20);
+    std::printf("  arp: %d notes in key, %zu different lines of %d\n", heard, lines.size(), scale::count() * 200);
+    CHECK(lines.size() > static_cast<size_t>(scale::count() * 25));  // figure x rhythm x arc
+}
+
+// A locked arp slot keeps its rhythm or accent knob, and the new slots use the same.
+void arpSharedKnobs() {
+    for (uint64_t seed = 0; seed < 60; ++seed) {
+        for (const Role role : {Role::NoteIndex, Role::Gate, Role::Amp, Role::Filter}) {
+            Document d = thrown(startDoc(), request(DiceType::Arp, seed, 100));
+            d.locks.slots = {slotOf(d, role)->id};
+            const Document n = thrown(d, request(DiceType::Arp, seed + 1000, 100));
+            if (role == Role::NoteIndex || role == Role::Gate) CHECK(rhythmOf(n) == rhythmOf(d));
+            const std::string& gate = slotOf(n, Role::Gate)->formula;
+            CHECK(slotOf(n, Role::NoteIndex)->formula.find(gate.substr(gate.find(" - floor(") + 3)) != std::string::npos);  // it counts this gate
+            auto reads = [&](Role r) { return slotOf(n, r)->formula.find("select(k1 < 1.5") != std::string::npos; };
+            CHECK(reads(Role::Amp) && reads(Role::Filter));
+        }
+    }
+}
+
+// Every effect is silent from 4.5 s on although the key is still held, also with all knobs at either end.
+void effectsEnd() {
+    for (uint64_t seed = 0; seed < 150; ++seed) {
+        Document d = thrown(startDoc(), request(DiceType::Fx, seed, 100));
+        for (int end = 0; end < 2; ++end) {
+            Document x = d;
+            x.macroBindings.clear();
+            for (ParamDoc& k : x.knobs)
+                if (!(k == ParamDoc{})) k.value = end ? k.max : k.min;
+            Synth synth;
+            synth.prepare(48000.0);
+            applyEngineSettings(x, synth);
+            synth.setLimiterEnabled(false);
+            applyParams(x, synth);
+            synth.setPatch(compilePatch(toPatchDef(x)).patch);
+            std::vector<float> l(288000), r(288000);  // 6 s
+            synth.noteOn(48, 1.0f);
+            synth.process(l.data(), r.data(), static_cast<int>(l.size()));
+            float late = 0;
+            for (size_t i = 216000; i < l.size(); ++i) late = std::max({late, std::fabs(l[i]), std::fabs(r[i])});
+            CHECK(late < 0.001f);
+        }
     }
 }
 
@@ -382,7 +554,7 @@ void locks() {
     uint32_t id = 0;
     int thrownWithLocks = 0, refused = 0, mutated = 0;
     for (int i = 0; i < 3000; ++i) {
-        const DiceType from = kTypes[r.pick(id++, 4)], to = kTypes[r.pick(id++, 4)];
+        const DiceType from = kDiceTypes[r.pick(id++, kDiceTypeCount)], to = kDiceTypes[r.pick(id++, kDiceTypeCount)];
         Document start = thrown(startDoc(), request(from, static_cast<uint64_t>(i)));
         for (const SlotDoc& s : start.slots)
             if (r.pick(id++, 4) == 0) start.locks.slots.push_back(s.id);
@@ -526,7 +698,7 @@ int changedFormulas(const Document& a, const Document& b) {
 }
 
 void mutation() {
-    for (DiceType type : kTypes) {
+    for (DiceType type : kDiceTypes) {
         int swaps40 = 0, swaps75 = 0, unison = 0, resonance = 0;
         for (uint64_t seed = 0; seed < 300; ++seed) {
             const Document d = thrown(startDoc(), request(type, seed));
@@ -557,11 +729,11 @@ void mutation() {
             }
         }
         CHECK(swaps40 > 0 && swaps75 >= swaps40);
-        CHECK((unison > 0) == (type == DiceType::Pad));
+        CHECK((unison > 0) == (type == DiceType::Pad || type == DiceType::Stab || type == DiceType::Fx));
         CHECK((resonance > 0) == (type != DiceType::Kick));
     }
     // A chain of 400 mutations stays valid and keeps every knob it uses named and in range.
-    for (DiceType type : kTypes) {
+    for (DiceType type : kDiceTypes) {
         Document d = thrown(startDoc(), request(type, 5));
         for (uint64_t i = 0; i < 100; ++i) {
             d = thrown(d, request(type, i, static_cast<int>(i % 101), DiceMode::Mutate));
@@ -859,6 +1031,9 @@ int main(int argc, char** argv) {
     SQN_COVERS_END ();
     manyThrows();
     recipes();
+    arpKeepsItsFigure();
+    arpSharedKnobs();
+    effectsEnd();
     locks();
     mutation();
     session();

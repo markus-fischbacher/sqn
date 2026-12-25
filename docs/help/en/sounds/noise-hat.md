@@ -9,8 +9,8 @@ A short, hissing hi-hat without pitch.
 
 ## The knobs
 
-- **Länge (length)** (0.03 to 1.5, starts at 0.08)
-- **Helligkeit (brightness)** (2000 to 12000, starts at 7000)
+- **Length** (0.03 to 1.5, starts at 0.08)
+- **Brightness** (2000 to 12000, starts at 7000)
 
 ## The idea
 
@@ -18,4 +18,4 @@ Noise contains all pitches; the high pass lets only the bright ones through.
 
 ## Try this
 
-Set Länge to 0.5 for an open hi-hat.
+Set Length to 0.5 for an open hi-hat.

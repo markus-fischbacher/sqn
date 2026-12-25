@@ -138,7 +138,7 @@ voices (left/right) --> sum
 
 | What | Where it acts |
 |---|---|
-| **Knobs** `k1` to `k64` | A formula reads a knob when you write `k1` to `k64` into it. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob. The knob acts **in the middle of the formula**, in every slot that reads this knob. Changes apply from the next calculation block. |
+| **Knobs** `k1` to `k64` | A formula reads a knob when you write `k1` to `k64` into it. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob; right-click the number to turn it into one. The knob acts **in the middle of the formula**, in every slot that reads this knob. Changes apply from the next calculation block. |
 | **Macros** `m1` to `m8` | Two ways: a formula reads `m1` directly. Or you bind a macro to a knob with a right-click: the knob then reads "from + macro · (to − from)", and the macro takes priority over the automation of that knob. |
 | **Automation and MIDI learn** | In a DAW the host automates knobs, macros and settings. In the standalone app you assign a MIDI controller by right-clicking a macro, knob, morph position, master or glide ("MIDI learn", value 0 to 127 becomes 0 to 1). The assignment acts where the knob acts, not at a place of its own in the flow. |
 | **Patch settings** | Filter type and resonance (step Filter), unison (step Unison), voice mode, voices, glide and pitch bend range (step "A key is pressed"), scale (Note-Index), master and limiter (at the end), effects (behind the voices). |

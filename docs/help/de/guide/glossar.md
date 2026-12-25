@@ -30,7 +30,7 @@ Die Wörter, die Dir in SQN und in dieser Hilfe begegnen, in einfachen Sätzen.
 | Note-Index, Skala, Grundton | Die Rolle Note-Index wählt Stufen einer Skala (Tonleiter) ab einem Grundton. So bleiben errechnete Melodien in der Tonart. | [Seite](../reference/roles.md) |
 | Funktion | Eine fertige Rechnung mit Namen, zum Beispiel `sin` oder `clamp`. In Klammern steht, womit sie rechnet. | [Seite](../reference/index.md) |
 | Eingang | Ein Name mit einem Wert, den SQN liefert, zum Beispiel `t` (Sekunden seit dem Anschlag) oder `vel` (wie hart Du spielst). | [Seite](../reference/index.md) |
-| Konstante | Eine Zahl, die Du in eine Formel tippst. Sie bleibt eine Zahl und wird nicht von selbst zum Regler. | [Seite](../reference/k.md) |
+| Konstante | Eine Zahl, die Du in eine Formel tippst. Sie bleibt eine Zahl und wird nicht von selbst zum Regler. Mit Rechtsklick auf die Zahl machst Du einen daraus. | [Seite](../reference/k.md) |
 | Verkettung | Ein Slot liest, was ein Slot mit kleinerer Nummer liefert, als `s1` bis `s8`. | [Seite](../reference/s.md) |
 | Rechenrate schnell, langsam | Wie oft ein Slot rechnet. Schnell heißt jedes Sample (für den Klang), langsam etwa 1500-mal pro Sekunde (für Verläufe). | [Seite](signalfluss.md) |
 | Fehlerkennung | Die Nummer einer Meldung, zum Beispiel `SQN-P001`. Zu jeder gibt es eine Hilfeseite. | [Seite](../errors/index.md) |

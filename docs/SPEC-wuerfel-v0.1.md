@@ -2,6 +2,8 @@
 
 **Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Konkretisiert die Pakete 6 bis 8 aus `PLAN-phase3.md`. Der Bau läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
 
+**Stand 25.12.2026, nach dem Hören:** Stab und Effekt-Klang (Abschnitt 19) sind freigegeben. Der Melodie-Typ ist gestrichen. Das Arp-Rezept (Abschnitt 5.3) ist neu geschrieben und seit dem 25.12.2026 ebenfalls freigegeben.
+
 Was mit **(entschieden Wn)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage und Grund stehen in Abschnitt 18. Zahlenwerte der Rezepte und Grenzen sind Startwerte: Sie werden mit dem 10 000er-Lauf und mit Deinen Ohren nachgestellt. Jede Änderung daran erhöht die Würfel-Version.
 
 ## 1. Wofür der Würfel da ist, und was feststeht
@@ -21,7 +23,7 @@ Der Würfel erzeugt neue Klänge nach Regeln. Es ist klassischer Zufall, keine K
 Schon entschieden (`PLAN.md`, `PLAN-phase3.md`, 23.12.2026):
 
 - Änderungen nur über die Befehlsschicht, ein Wurf ist **ein** Rückgängig-Schritt.
-- Typen zuerst: Kick, Bass, Arp, Pad.
+- Typen zuerst: Kick, Bass, Arp, Pad. Später kamen Stab und Effekt-Klang dazu (Abschnitt 19).
 - Grenzen des Sicherheitsnetzes fest im Code. Startwerte: still unter −50 LUFS, zu laut bei dauerndem Limiter-Einsatz vor der Angleichung, danach −18 LUFS.
 - Der Würfel darf Slots, Regler, Filter und Unison ändern, „Neu würfeln“ außerdem den Stimmen-Modus je Typ **(entschieden W6, erweitert die Entscheidung 4 aus `PLAN-phase3.md`)**. Tonart, Skala, Master und Effekte bleiben.
 - Sperren und Seed stehen im Patch, der Verlauf gilt je Instanz, das Herz speichert ein Benutzer-Preset.
@@ -42,19 +44,23 @@ uint64_t mix64(uint64_t z) {
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBu;
     return z ^ (z >> 31);
 }
-// tag: Würfel-Version, Typ (Kick 1, Bass 2, Arp 3, Pad 4), Art (0 neu, 1 mutieren), Versuch 0..7
+// tag: Würfel-Version, Typ (Kick 1, Bass 2, Arp 3, Pad 4, Stab 5, Effekt-Klang 7), Art (0 neu, 1 mutieren), Versuch 0..7
 uint64_t tag = (uint64_t(diceVersion) << 32) | (uint64_t(type) << 24) | (uint64_t(mode) << 16) | attempt;
 uint64_t key = mix64(mix64(seed) ^ mix64(tag + kGamma));
 uint32_t draw(uint32_t id)            { return mix64(key + (uint64_t(id) + 1) * kGamma) >> 32; }
 uint32_t pick(uint32_t id, uint32_t n) { return uint32_t((uint64_t(draw(id)) * n) >> 32); }  // 0 .. n-1
 ```
 
+**Die Würfel-Version gilt je Typ.** Ändert sich nur das Rezept eines Typs, steigt nur dessen Version, damit die Seeds der anderen Typen gleich bleiben. Stand heute: **Arp 2**, alle anderen 1. Beim **Mutieren** geht immer die 1 in den Zufall ein, weil sich dessen Regeln nicht geändert haben.
+
+**Alte Arp-Seeds:** Ein Patch speichert alle Formeln und Regler, ein alter Arp-Patch klingt deshalb unverändert. Gibst Du seinen Code (`ARP1-…`) neu ein, meldet SQN `SQN-D005` und würfelt mit dem neuen Rezept, das ergibt einen anderen Arp. „Mutieren“ erkennt die alten Arp-Formeln nicht mehr als Rezept und behandelt sie wie von Hand gebaut: Es verstellt Regler, tauscht aber keine Varianten.
+
 **Warum jede Entscheidung eine feste Nummer `id` hat:** Der Zufall ist keine Kette, in der jede Ziehung die nächste verschiebt. Jede Entscheidung holt ihren Wert direkt aus Schlüssel und Nummer. Eine Sperre ändert deshalb nichts an den übrigen Werten, und der Code darf die Reihenfolge ändern.
 
 | `id` | Wofür |
 | --- | --- |
 | 1 bis 64 | Wert des Reglers k1 bis k64 beim Neu würfeln |
-| 100 bis 199 | Variante je Rolle: 100 Note-Index, 101 Gate, 102 Pitch, 103 Amp, 104 Osc, 105 Shaper, 106 Filter, 107 Tempo-Raster, 108 Tonmuster |
+| 100 bis 199 | Variante je Rolle: 100 Note-Index, 101 Gate, 102 Pitch, 103 Amp, 104 Osc, 105 Shaper, 106 Filter, 107 Rhythmus (Arp), 108 Figur (Arp) |
 | 200 bis 299 | Unison, Verstimmung, Breite, Resonanz (in dieser Reihenfolge) |
 | 1000 + k, 2000 + k | Mutieren: Auswahl und Betrag für Regler k |
 | 3000 bis 3099 | Mutieren: Variantentausch |
@@ -174,37 +180,76 @@ Shaper mit `oversample` 2. Unison 1, Verstimmung 0, Breite 0, Resonanz 0,10 … 
 
 ### 5.3 Arp
 
-`R` ist das Raster: 2 (Achtel) oder 4 (Sechzehntel), je Gewicht 1. **Die Rechnung in Worten:** `beat * R` zählt die Schritte, `frac(…)` sagt, wie weit der laufende Schritt ist.
+**Status: freigegeben** (Maxx, nach dem Hören, 25.12.2026). Das erste Arp-Rezept war nach dem Hören „nicht brauchbar“: kein klarer Anschlag, kein Antrieb, unmusikalische Töne. Dieses ersetzt es. Arp hat deshalb Würfel-Version 2 (Abschnitt 2.1).
+
+Sechzehntel, zwei Takte im 4/4, an die Songposition gebunden. `S` steht für `mod(floor(beat * 4), 16)`, die Sechzehntel im Takt (0 bis 15).
+
+**Rhythmus** (je Gewicht 1, Nummer 107). Die Formelsprache kennt keine Schleifen und kein Gedächtnis. Deshalb sind die Rhythmen so gewählt, dass eine einzige Rechnung sagt, wie viele Schritte im Takt schon geklungen haben: `floor((A * S + B) / D)`. Ein Schritt klingt, wenn diese Zahl danach um eins steigt.
+
+| Rhythmus | Ein Takt | Klingende Schritte | A, B, D |
+| --- | --- | --- | --- |
+| Sechzehntel | `xxxx xxxx xxxx xxxx` | 16 | 1, 0, 1 |
+| Galopp | `x.xx x.xx x.xx x.xx` | 12 | 3, 1, 4 |
+| Offbeat | `.xxx .xxx .xxx .xxx` | 12 | 3, 0, 4 |
+| 3-3-2 | `x..x ..x. x..x ..x.` | 6 | 3, 5, 8 |
+| Punktiert | `x..x ..x. .x.. x..x` | 6 | 1, 2, 3 |
 
 | Rolle | Formel |
 | --- | --- |
-| Gate | `floor(mod(floor(beat * R), 16) * {k1} / 16) - floor((mod(floor(beat * R), 16) - 1) * {k1} / 16)` (verteilt `{k1}` Schläge gleichmäßig auf 16 Schritte, der erste klingt immer) |
-| Note-Index | `select(i < 1, a, select(i < 2, b, …))` mit `i` = `mod(floor(beat * R), n)` |
-| Amp | `min(frac(beat * R) * 200, 1) * clamp(({k2} - frac(beat * R)) * 30, 0, 1) * exp(-frac(beat * R) * {k3}) * REL(30)` |
-| Osc | Orgel (2): `0.45 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph) + 0.25 * sin(4 * tau * ph))`; Rechteck (1): `0.6 * sqr(ph, {k4})`; Dreieck (2): `0.9 * tri(ph) + 0.1 * sin(3 * tau * ph)`; Säge (1): `0.6 * saw(ph) + 0.3 * sin(tau * ph)` |
-| Filter | `{k5} + {k6} * exp(-frac(beat * R) * {k7})` |
+| Note-Index | `Ton(Figur) + N * (mod(floor(beat * 4), 32) > 31.5 - 4 * min(round({k8}), 3))` |
+| Gate | `floor((A * (S + 1) + B) / D) - floor((A * S + B) / D)` |
+| Amp | `0.5 * min(frac(beat * 4) * 200, 1) * clamp(({k2} - frac(beat * 4)) * 30, 0, 1) * exp(-frac(beat * 4) * {k3}) * (1 - {k9} * (1 - Akzent)) * REL(30)` |
+| Osc | Säge (3): `0.6 * blsaw(ph) + 0.25 * sin(tau * ph)`; Doppel-Säge (3): `0.4 * (blsaw(ph) + blsaw(phasor(freq * 1.007) + 0.5))`; Rechteck (2): `0.5 * blsqr(ph, {k4})`; Säge mit Oktave (2): `0.45 * blsaw(ph) + 0.3 * blsqr(phasor(freq * 2.0), 0.5)`; Orgel (1, sel.): `0.5 * (sin(tau * ph) + 0.5 * sin(2 * tau * ph) + 0.33 * sin(3 * tau * ph))` |
+| Shaper | weich (3): `tanh({k11} * x) / tanh({k11})`; keiner (1) |
+| Filter | `{k5} + {k6} * exp(-frac(beat * 4) * {k7}) + {k10} * Akzent` |
 
-**Tonmuster:** vier Stufen A, B, C, D, gewählt nach der Zahl der Töne der eingestellten Skala, denn der Würfel darf die Skala nicht ändern:
+**Figur und Takt.** `c` ist die Zahl der in diesem Takt schon geklungenen Schritte (die Formel oben). Jeder klingende Schritt bekommt den **nächsten** Ton der Figur, und jeder Takt fängt mit dem Grundton an, also mit der gehaltenen Taste. So bleibt die Figur in jedem Rhythmus ganz. Beim Offbeat bleibt die Eins frei für den Kick, der Grundton liegt auf der zweiten Sechzehntel.
 
-| Skala | A, B, C, D |
-| --- | --- |
-| Chromatisch (12 Töne) | 0, 3, 7, 12 |
-| 7 Töne (Dur, Moll, Dorisch …) | 0, 2, 4, 7 |
-| Pentatonik (5) | 0, 2, 3, 5 |
-| Dreiklang (3) und alle anderen | 0, 1, 2, 3 |
+Die Figuren spielen vier Akkordtöne 0 bis 3 (je Gewicht 1):
 
-Reihenfolgen, je Gewicht 1: auf `ABCD`, ab `DCBA`, auf-ab `ABCDCB` (n = 6), Sprung `ACBD`.
+| Figur | Töne | Formel für den Akkordton |
+| --- | --- | --- |
+| Auf | 0 1 2 3 | `mod(c, 4)` |
+| Auf und ab | 0 1 2 3 2 1 | `3 - abs(mod(c, 6) - 3)` |
+| Oktavsprung | 0 3 2 3 | `select(mod(c, 2) < 0.5, mod(c, 4), 3)` |
+| 1-5-8-5 | 0 2 3 2 | `select(mod(c, 4) < 0.5, 0, 3 - abs(mod(c, 4) - 2))` |
+| Oberton bleibt | 0 3 1 3 2 3 | `select(mod(c, 2) < 0.5, floor(mod(c, 6) / 2), 3)` |
+
+**Akkordtöne je Skala.** Der Würfel darf die Skala nicht ändern, er rechnet den Akkordton `i` in Stufen der eingestellten Skala um. `N` ist die Zahl der Töne der Skala und damit eine Oktave.
+
+| Skala | Stufen für 0, 1, 2, 3 | Formel |
+| --- | --- | --- |
+| Chromatisch (12 Töne) | 0, 7, 12, 19 | `7 * i - 2 * floor(i / 2)` |
+| 7 Töne | 0, 2, 4, 7 | `floor(i * 7 / 3)` |
+| Pentatonik (5) | 0, 2, 3, 5 | `round(i * 5 / 3)` |
+| Dreiklang (3) | 0, 1, 2, 3 | `i` |
+
+**Warum chromatisch ohne Terz:** Dort kennt SQN keine Tonart. Hältst Du einen Akkord, spielt jede Taste ihr eigenes Muster; eine fest eingebaute Terz ergäbe Dur und Moll gleichzeitig. Grundton, Quinte und Oktave passen zu beidem.
+
+**Bogen über zwei Takte:** Im zweiten Takt liegen die letzten `{k8}` Schläge (1 bis 3) eine Oktave höher.
+
+**Akzente** wiederholen sich mit dem Takt und gelten für Lautstärke und Filter (`{k1}`): auf den Schlägen (`mod(S, 4) < 0.5`), 3-3-2 (`mod(mod(S, 8), 3) < 0.5`) oder auf dem Offbeat (`abs(mod(S, 4) - 2) < 0.5`).
 
 | Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
 | --- | --- | --- | --- |
-| k1 | Dichte / Density | 5 … 16, 1 | M4, 3 |
-| k2 | Notenlänge / Note length | 0,45 … 0,95, 0,01 | M2, 0,2 |
-| k3 | Abfall / Decay | 1,0 … 6,0, 0,1 | ohne |
+| k1 | Akzent-Muster / Accent pattern | 0,0 … 4,0, 0,1 (Schwellen 1,5 und 2,5) | ohne |
+| k2 | Notenlänge / Note length | 0,50 … 0,90, 0,01 | M2, 0,2 |
+| k3 | Abfall / Decay | 1,5 … 4,0, 0,1 | ohne |
 | k4 | Pulsbreite / Width | 0,20 … 0,50, 0,01 | ohne |
-| k5, k7 | Grundfilter / Base cutoff, Filterzeit / Env time | 6 … 24, 1; 4,0 … 16,0, 0,1 | ohne |
-| k6 | Filterhub / Env depth | 12 … 48, 1 | M1, 12 |
+| k5 | Grundfilter / Base cutoff | 8 … 24, 1 | M1, 8 |
+| k6, k7 | Filterhub / Env depth, Filterzeit / Env time | 24 … 48, 1; 5,0 … 14,0, 0,1 | ohne |
+| k8 | Bogen / Arc | 0,5 … 3,5, 0,1 (Schläge, gerundet, höchstens 3) | ohne |
+| k9 | Akzent / Accent | 0,25 … 0,60, 0,01 | M3, 0,15 |
+| k10 | Akzent-Filter / Accent cutoff | 6 … 18, 1 | M4, 6 |
+| k11 | Drive | 1,0 … 3,0, 0,1 | M3, 1 |
 
-Unison 1, Resonanz 0,10 … 0,50. Stimmen: Poly (Du hältst einen Akkord, jede Note spielt das Muster).
+**Warum k1 und k8 in Zehnteln:** Unter Stärke 100 zieht Abschnitt 2.2 einen Bereich zur Mitte. Bei den ganzen Zahlen 1 … 3 bliebe dann nur die 2 übrig.
+
+Shaper mit `oversample` 2. Unison 1, Resonanz 0,20 … 0,60. Stimmen: Poly (jede gehaltene Taste spielt das Muster von ihrem Ton aus).
+
+**Sperren beim Arp:** Figur und Gate müssen denselben Rhythmus zählen. Ein gesperrter Note-Index- oder Gate-Slot gibt dem neuen Wurf seinen Rhythmus vor, ein gesperrter Amp- oder Filter-Slot seinen Regler `Akzent-Muster`. **Mutieren** behält den Rhythmus.
+
+**Kein Delay:** Effekte bleiben beim Würfeln, wie sie sind (Abschnitt 1). Ein Echo im Tempo stellst Du selbst ein.
 
 ### 5.4 Pad
 
@@ -232,7 +277,7 @@ Der Faktor 0,35 ist nötig: Vier Töne mal vier Unison-Stimmen summieren sich so
 
 ### 5.5 Bausteine und Rauschen
 
-- Würfel-Version 1 nutzt **nur reine Formeln**. Sie braucht weder den Baustein-Kern noch die Sprachversion 2, und die Patches bleiben in Format 2 (oder 3, wenn der Ausgangspatch Effekte nutzt, `SPEC-effekte`).
+- Der Würfel nutzt **nur reine Formeln**, keine Bausteine. Kick, Bass, Pad, Stab und Effekt-Klang brauchen die Sprachversion 2 nicht, ihre Patches bleiben in Format 2 (oder 3, wenn der Ausgangspatch Effekte nutzt, `SPEC-effekte`). Der Arp (Version 2) nutzt die bandbegrenzten Wellen `blsaw` und `blsqr` und `phasor`, seine Patches brauchen die Sprachversion 2.
 - Sobald es Bausteine gibt, können sie als Varianten dazukommen (zum Beispiel `softclip` beim Kick-Shaper). Das kommt erst mit Würfel-Version 2 **(entschieden W7)**, und solche Patches brauchen Format 4.
 - **Rauschen würde verbessern:** Anschlaggeräusch beim Kick, Atem bei Pad und Bass, Zupfgeräusch beim Arp. Snare und Hi-Hat als eigene Typen sind ohne Rauschen nicht sinnvoll.
 
@@ -479,3 +524,120 @@ Maxx hat alle offenen Fragen am 23.12.2026 entschieden. Wo nichts anderes steht,
 | W15 | Sperren in der Einfach-Ansicht? | (a) fünf Schlösser für Klangteile; (b) Schloss je Macro; (c) nur Anzeige und „Alle lösen“ | (a). Verständlich ohne Slots und ohne neues Format |
 | W16 | Woraus bestehen die 10 000 Gate-Würfe? | (a) 8000 neu, 2000 mutiert; (b) alle neu | (a). Auch Mutationsketten müssen sicher sein |
 | W17 | Stimmen die Startwerte der Grenzen aus 8.2 (außer den entschiedenen −50 und −18 LUFS)? | (a) so starten und nach dem 10 000er-Lauf nachstellen; (b) vorher mit Hörproben festlegen | (a). Zahlen aus dem Lauf und Deine Hörmappe entscheiden besser als Schätzen |
+
+## 19. Zwei weitere Typen: Stab und Effekt-Klang
+
+**Status: Freigegeben von Maxx am 24.12.2026** (nach dem Hören, samt „Mutieren“).
+
+Die Nummern im Zufallsgenerator sind **Stab 5, Effekt-Klang 7** (englisch Stab, FX). Die alten Nummern 1 bis 4 bleiben. Neue Typen werden nur hinten angehängt. In der Patch-Datei heißen sie `stab` und `fx` (dieselben Wörter wie die Preset-Kategorien), im Code `STAB1-…`, `FX1-…`.
+
+**Gestrichen: Melodie.** Der Entwurf hatte als Nummer 6 einen Melodie-Typ. Maxx hat ihn am 24.12.2026 nach dem Hören gestrichen. Er war nie veröffentlicht. Die Nummer 6 bleibt leer.
+
+**Für die vier alten Typen ändert sich durch die neuen kein Seed.** Seit der Freigabe gilt die Regel aus Abschnitt 5 auch für Stab und Effekt-Klang.
+
+**Ältere Programmstände** kennen die zwei Wörter nicht: Sie laden einen Patch mit `"type": "stab"` gar nicht (`SQN-F014`). Das ist in Ordnung (Maxx, 24.12.2026).
+
+Alles aus den Abschnitten 4, 6, 7 und 8 gilt auch hier: Macros M1 Helligkeit, M2 Länge, M3 Härte, M4 Bewegung, feste Reglerplätze je Typ, Sperren, Mutieren, Sicherheitsnetz. Ergänzungen:
+
+- **Slot-Reihenfolge** bleibt Note-Index, Gate, Pitch, Amp, Osc, Shaper, Filter.
+- **Keine Bausteine, kein Rauschen:** auch hier nur reine Formeln.
+
+### 19.1 Stab
+
+Ein kurzer, heller Schlag. **Den Akkord spielst Du:** Der Würfel baut keinen festen Akkord ein, weil feste Abstände aus der Tonart führen würden. In den Formeln stehen nur Oktaven.
+
+| Rolle | Variante (Gewicht) | Formel |
+| --- | --- | --- |
+| Pitch | keiner (2) | ohne Slot |
+| Pitch | Anschub (1) | `{k1} * exp(-t * {k2})` |
+| Amp | Abklingen (3) | `0.4 * min(t * 500, 1) * exp(-t * {k3}) * REL({k4})` |
+| Amp | abgehackt (2) | `0.35 * min(t * 500, 1) * clamp(({k5} - t) * 40, 0, 1) * REL({k4})` |
+| Osc | Säge mit Oktave (3) | `{k6} * saw(ph) + (1 - {k6}) * saw(ph * 2)` |
+| Osc | Puls (2) | `0.6 * sqr(ph, {k7}) + 0.4 * saw(ph)` |
+| Osc | Orgel (2) | `0.4 * (sin(tau * ph) + 0.7 * sin(2 * tau * ph) + 0.5 * sin(4 * tau * ph) + 0.3 * sin(8 * tau * ph))` |
+| Osc | FM (2) | `sin(tau * ph + {k8} * exp(-t * {k9}) * sin(tau * ph * 2.0))` |
+| Osc | Säge (1) | `0.7 * saw(ph)` |
+| Shaper | weich (3) | `tanh({k10} * x) / tanh({k10})` |
+| Shaper | keiner (1) | ohne Slot |
+| Filter | (1) | `{k11} + {k12} * vel + {k13} * exp(-t * {k14})` |
+
+| Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
+| --- | --- | --- | --- |
+| k1, k2 | Anschub, Anschub-Zeit / Push time | 3 … 12, 1; 40 … 90, 1 | ohne |
+| k3 | Abfall / Decay | 4,0 … 11,0, 0,1 | M2, 2 umgekehrt |
+| k4 | Loslassen / Release | 20 … 50, 1 | ohne |
+| k5 | Dauer / Duration | 0,10 … 0,35, 0,01 s | M2, 0,08 |
+| k6, k7 | Oktav-Anteil / Octave blend, Pulsbreite / Width | 0,40 … 0,90, 0,01; 0,20 … 0,50, 0,01 | ohne |
+| k8, k9 | FM-Stärke / FM amount, FM-Abfall / FM decay | 1,0 … 4,0, 0,1; 3,0 … 12,0, 0,1 | ohne |
+| k10 | Drive | 1,0 … 4,0, 0,1 | M3, 1 |
+| k11 | Grundfilter / Base cutoff | 18 … 40, 1 | M1, 10 |
+| k12 | Anschlag / Velocity | 0 … 18, 1 | ohne |
+| k13, k14 | Filterhub / Env depth, Filterzeit / Env time | 12 … 48, 1; 5,0 … 20,0, 0,1 | k13: M4, 12 |
+
+Shaper mit `oversample` 2. Unison 2 … 4, Verstimmung 10 … 30 Cent, Breite 0,50 … 1,00, Resonanz 0,10 … 0,60. Stimmen: Poly.
+
+### 19.2 Effekt-Klang (FX)
+
+Aufstieg, Fall, Zap, Alarm oder Treppe. **Er endet von selbst,** auch wenn Du die Taste hältst: Jede Amp-Formel ist nach `{k3}` Sekunden (höchstens 4) bei null. Hier gibt es keine Tonart, die Tonhöhe gleitet frei.
+
+| Rolle | Variante (Gewicht) | Formel |
+| --- | --- | --- |
+| Pitch | Aufstieg (1) | `{k1} * clamp(t / {k3}, 0, 1)^2` |
+| Pitch | Fall (1) | `{k1} * (1 - clamp(t / {k3}, 0, 1))^2` |
+| Pitch | Zap (1) | `{k1} * exp(-t * {k2})` |
+| Pitch | Alarm (1) | `{k1} * sin(tau * {k4} * t)` |
+| Pitch | Treppe (1) | `{k1} * floor(clamp(t / {k3}, 0, 1) * {k5}) / {k5}` |
+| Amp | Anschwellen (2) | `0.6 * min(t * 200, 1) * (0.15 + 0.85 * clamp(t / {k3}, 0, 1)) * clamp(({k3} - t) * 8, 0, 1) * REL(12)` |
+| Amp | Ausklingen (2) | `0.6 * min(t * 500, 1) * exp(-t * 3 / {k3}) * clamp(({k3} - t) * 4, 0, 1) * REL(12)` |
+| Amp | Pulsen (1) | `0.6 * min(t * 200, 1) * (0.55 + 0.45 * sin(tau * {k6} * t)) * clamp(({k3} - t) * 4, 0, 1) * REL(12)` |
+| Osc | Sinus (1) | `0.7 * sin(tau * ph) + 0.3 * sin(3 * tau * ph)` |
+| Osc | Säge (2) | `0.6 * saw(ph) + 0.3 * saw(ph * 2)` |
+| Osc | Puls (1) | `0.6 * sqr(ph, {k7})` |
+| Osc | Metall (2) | `sin(tau * ph + {k8} * sin(tau * {k9} * t))` |
+| Osc | Ring (1) | `sin(tau * ph) * sin(tau * {k10} * t)` |
+| Shaper | weich (2) | `tanh({k11} * x) / tanh({k11})` |
+| Shaper | Faltung (1) | `sin({k11} * x)` |
+| Shaper | keiner (1) | ohne Slot |
+| Filter | Öffnen (2) | `{k12} + {k13} * clamp(t / {k3}, 0, 1)` |
+| Filter | Schließen (2) | `{k12} + {k13} * (1 - clamp(t / {k3}, 0, 1))` |
+| Filter | Wabern (1) | `{k12} + {k13} * (0.5 + 0.5 * sin(tau * {k14} * t))` |
+
+| Regler | Name de / en | Bereich, Schritt | Macro, Spanne |
+| --- | --- | --- | --- |
+| k1 | Hub / Range | 12 … 48, 1 (Halbtöne) | M4, 12 |
+| k2 | Tempo / Speed | 4,0 … 20,0, 0,1 | ohne |
+| k3 | Dauer / Duration | 1,0 … 4,0, 0,1 s | M2, 1 |
+| k4, k5 | Wackeltempo / Wobble rate, Stufen / Steps | 1,0 … 12,0, 0,1; 4 … 16, 1 | ohne |
+| k6, k7 | Puls-Tempo / Pulse rate, Pulsbreite / Width | 2,0 … 16,0, 0,1; 0,20 … 0,50, 0,01 | ohne |
+| k8, k9, k10 | FM-Stärke / FM amount, FM-Tempo / FM rate, Ring-Tempo / Ring rate | 1,0 … 6,0, 0,1; 30 … 600, 1; 30 … 400, 1 | ohne |
+| k11 | Drive | 1,0 … 4,0, 0,1 | M3, 1 |
+| k12 | Grundfilter / Base cutoff | 18 … 42, 1 | M1, 10 |
+| k13, k14 | Filterhub / Env depth, Wellentempo / Sweep rate | 24 … 60, 1; 0,5 … 8,0, 0,1 | ohne |
+
+Shaper mit `oversample` 2. Unison 1 … 3, Verstimmung 5 … 30 Cent, Breite 0,30 … 1,00, Resonanz 0,10 … 0,70. Stimmen: Poly.
+
+### 19.3 Sicherheitsnetz für die neuen Typen
+
+Prüfungen und Grenzen wie in Abschnitt 8.2. Die Probe-Noten:
+
+| Typ | Noten |
+| --- | --- |
+| Stab | fünf Dreiklang-Schläge in 3,5 s (C-Moll, einmal B-Dur), der letzte 0,75 s lang |
+| Effekt-Klang | **eine** Taste C3, 6 s gehalten |
+
+Eine Regel ist neu: Beim **Effekt-Klang** prüft Nummer 9 schon **ab Sekunde 4,5, während die Taste noch gehalten ist**: keine Spitze über −60 dBFS (Ablehnung „klingt nicht aus“). **Warum:** So kann auch ein gesperrter oder mutierter Teil keinen Effekt erzeugen, der nie aufhört.
+
+### 19.4 Hörsätze
+
+| Typ | Hör darauf |
+| --- | --- |
+| Stab | Ist das ein kurzer, klarer Schlag, den Du als Akkord-Stich in einen Track setzen würdest? |
+| Effekt-Klang | Würdest Du das als Übergang oder Akzent benutzen, und endet es sauber? |
+
+### 19.5 Entschieden (Maxx, 24.12.2026)
+
+| Nr. | Frage | Entschieden |
+| --- | --- | --- |
+| T1 | Soll der Stab auch mit nur einer Taste als Akkord klingen? | Nein, den Akkord spielst Du. Sonst verlässt er die Tonart |
+| T2 | Passt Mono für die Melodie? | Entfällt, die Melodie ist gestrichen |
+| T3 | Reichen höchstens 4 s für Effekte? | Ja |

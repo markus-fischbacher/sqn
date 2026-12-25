@@ -170,6 +170,9 @@ add_library(sqn_core STATIC
     src/theme.cpp
     src/curves.cpp
     src/graph.cpp
+    src/graph_route.cpp
+    src/graph_arrange.cpp
+    src/number_knob.cpp
     src/blocks.cpp
     src/preset_library.cpp
     src/preset_session.cpp
@@ -229,6 +232,8 @@ add_custom_target(hoermappe_wuerfel COMMAND sqn_dice_hoermappe --presets ${CMAKE
 #   cmake --build build/coreonly --target hoermappe_wuerfel_netz   -> build/hoermappe-wuerfel-netz (with the safety net, list.json)
 add_custom_target(hoermappe_wuerfel_netz COMMAND sqn_dice_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-wuerfel-netz --net 1
     DEPENDS sqn_dice_hoermappe COMMENT "Rendering the dice listening files, with the safety net, into build/hoermappe-wuerfel-netz")
+add_custom_target(hoermappe_wuerfel_2 COMMAND sqn_dice_hoermappe --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory --out ${CMAKE_CURRENT_SOURCE_DIR}/../build/hoermappe-wuerfel-2 --more 1
+    DEPENDS sqn_dice_hoermappe COMMENT "Rendering the listening files of stab and FX into build/hoermappe-wuerfel-2")
 
 # PROTOTYPE listening page for candidate science-pack blocks (presets/science-draft, NOT embedded in the plug-in; no ctest).
 #   cmake --build build --target hoermappe_bausteine   -> <build>/hoermappe-bausteine/index.html
@@ -342,6 +347,11 @@ add_executable(sqn_live_tests tests/live_tests.cpp)
 target_link_libraries(sqn_live_tests PRIVATE sqn_core sqn_warnings Threads::Threads)
 add_test(NAME sqn_live_tests COMMAND sqn_live_tests)
 
+# The CPU meter and the MIDI lamp's data (sqn/status_meters.h).
+add_executable(sqn_status_meters_tests tests/status_meters_tests.cpp)
+target_link_libraries(sqn_status_meters_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_status_meters_tests COMMAND sqn_status_meters_tests)
+
 # Real-time scope run (checks something only with -DSQN_RTSAN=ON and clang >= 20, else it just renders).
 add_executable(sqn_rtsan_tests tests/rtsan_test.cpp)
 target_link_libraries(sqn_rtsan_tests PRIVATE sqn_core sqn_warnings)
@@ -387,6 +397,13 @@ target_link_libraries(sqn_ui_logic_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_ui_logic_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_ui_logic_tests COMMAND sqn_ui_logic_tests)
 
+# Every macro and knob name that ships has an English word (sqn/param_names.h).
+add_executable(sqn_param_names_tests tests/param_names_test.cpp)
+target_link_libraries(sqn_param_names_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_param_names_tests PRIVATE src)  # the dice recipes
+target_compile_definitions(sqn_param_names_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_param_names_tests COMMAND sqn_param_names_tests)
+
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)
 target_link_libraries(sqn_error_catalog_tests PRIVATE sqn_core sqn_warnings)
@@ -412,6 +429,19 @@ add_executable(sqn_graph_tests tests/graph_test.cpp)
 target_link_libraries(sqn_graph_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_graph_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_graph_tests COMMAND sqn_graph_tests)
+
+# "Turn number into a knob": the rules, and bit-identical sound for every number of every factory preset and template.
+add_executable(sqn_number_knob_tests tests/number_knob_test.cpp)
+target_link_libraries(sqn_number_knob_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_number_knob_tests PRIVATE tools)
+target_compile_definitions(sqn_number_knob_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_number_knob_tests COMMAND sqn_number_knob_tests)
+
+# "Arrange" in the canvas, by numbers over every preset and large generated patches.
+add_executable(sqn_arrange_tests tests/arrange_test.cpp)
+target_link_libraries(sqn_arrange_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_arrange_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_arrange_tests COMMAND sqn_arrange_tests)
 
 # The dice core (SPEC-wuerfel, package 6).
 target_sources(sqn_core PRIVATE src/dice.cpp src/dice_new.cpp src/dice_mutate.cpp src/dice_recipes.cpp src/dice_patch.cpp src/dice_net.cpp)

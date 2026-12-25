@@ -6,7 +6,7 @@ You find it in the **Simple** view below the curves and in the **Expert** view i
 
 ## The two buttons
 
-- **Roll new** builds the sound anew for the chosen instrument (kick, bass, arp or pad).
+- **Roll new** builds the sound anew for the chosen instrument (kick, bass, arp, pad, stab or FX). An arp plays a pattern while you hold a key: it follows the song, the held key is its home note, and it stays in the key as long as your key is in the key. An FX sound ends by itself.
 - **Mutate** changes the current sound a little.
 
 Each button has its own **strength**, from similar (0) to wild (100).

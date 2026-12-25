@@ -9,6 +9,7 @@
 #include "sqn/patches.h"
 #include "sqn/preview.h"
 #include "sqn/sounds.h"
+#include "sqn/status_meters.h"
 
 #if defined(__has_feature)
 #if __has_feature(realtime_sanitizer)
@@ -45,6 +46,13 @@ void processRealtime(sqn::Synth& synth, float* l, float* r, int n, const sqn::Mi
     synth.setMacro(2, static_cast<float>(n % 3) / 3.0f);
     synth.setEffect(sqn::Fx::DelayLowCut, static_cast<float>(sqn::settingFromNorm(sqn::Setting::DelayLowCut, static_cast<float>(n % 10) / 10.0f)));
     synth.process(l, r, n, nullptr, ev, numEvents);
+}
+
+// The status line's meters (status_meters.h): the clock read and the atomic stores, as the plug-in does them per block.
+void metersRealtime(sqn::LoadMeter& load, sqn::MidiActivity& midi, int n) noexcept SQN_NONBLOCKING {
+    const sqn::LoadMeter::Scope measured(load, n, 48000.0, true);
+    const uint8_t note[3] = {0x90, 60, 100};
+    midi.see(note, 3);
 }
 }  // namespace
 
@@ -146,6 +154,13 @@ int main() {
             preview.collectGarbage();
             ++round;
         }
+    }
+    LoadMeter load;
+    MidiActivity midi;
+    for (int b = 0; b < 2000; ++b) metersRealtime(load, midi, 254 + b % 3);
+    if (load.blocks() != 2000 || midi.last().count != 2000) {
+        std::printf("rtsan: the status meters did not count\n");
+        return 1;
     }
 #ifdef SQN_HAVE_RTSAN
     std::printf("rtsan: %d blocks rendered inside a real-time scope, no violation\n", blocks);

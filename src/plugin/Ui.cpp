@@ -176,6 +176,28 @@ void Look::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce
     g.drawRoundedRectangle (juce::Rectangle<int> (width, height).toFloat().reduced (bw * 0.5f), theme().radiusControl, focus ? bw + 1.0f : bw);
 }
 
+void Look::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float pos, float startAngle, float endAngle, juce::Slider& s)
+{
+    const auto r = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (10.0f);
+    const float radius = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
+    if (radius <= 0.0f)
+        return;
+    const float line = juce::jmin (8.0f, radius / 3.0f), ring = radius - line * 0.5f;
+    const float angle = startAngle + pos * (endAngle - startAngle);
+    const auto arc = [&] (float to, int colour)
+    {
+        juce::Path p;
+        p.addCentredArc (r.getCentreX(), r.getCentreY(), ring, ring, 0.0f, startAngle, to, true);
+        g.setColour (s.findColour (colour));
+        g.strokePath (p, juce::PathStrokeType (line, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    arc (endAngle, juce::Slider::rotarySliderOutlineColourId);
+    if (s.isEnabled())
+        arc (angle, juce::Slider::rotarySliderFillColourId);
+    g.setColour (s.findColour (juce::Slider::thumbColourId));
+    g.fillEllipse (juce::Rectangle<float> (line * 2.0f, line * 2.0f).withCentre (r.getCentre().getPointOnCircumference (ring, angle)));
+}
+
 void Look::applyTheme()
 {
     using namespace juce;

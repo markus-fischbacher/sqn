@@ -28,7 +28,6 @@ public:
     // The beat the engine will render next (published by the audio thread, shown by the app bar).
     std::atomic<double> beat { 0.0 };
     std::atomic<double> sampleRate { 0.0 };
-    std::atomic<bool> midiSeen { false };  // a MIDI device sent something since the app bar last asked (the MIDI lamp)
 
     // ---- message thread -> audio thread: MIDI from the screen and the computer keyboard.
     // A short message (status + two data bytes). Never blocks; a full queue drops the message (it holds 512, far more than a person plays in one block).

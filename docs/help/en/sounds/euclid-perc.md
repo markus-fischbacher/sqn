@@ -9,10 +9,10 @@ A groove locked to your project's beat.
 
 ## The knobs
 
-- **Schläge (hits)** (1 to 16, starts at 5)
-- **Drehung (rotation)** (0 to 15, starts at 0)
-- **Kürze (shortness)** (1 to 20, starts at 5)
-- **Knack (knock): pitch drop** (0 to 36, starts at 14)
+- **Hits** (1 to 16, starts at 5)
+- **Rotation** (0 to 15, starts at 0)
+- **Tightness** (1 to 20, starts at 5)
+- **Snap: pitch drop** (0 to 36, starts at 14)
 
 ## The idea
 

@@ -13,6 +13,7 @@
 
 #include "sqn/ops.h"
 #include "sqn/index.h"
+#include "sqn/json.h"
 #include "sqn/waves.h"
 
 namespace sqn {
@@ -71,7 +72,7 @@ std::vector<Token> lex(std::string_view s) {
                 }
             }
             const std::string text(s.substr(i, j - i));
-            const double v = std::strtod(text.c_str(), nullptr);
+            const double v = json::parseNumber(text);
             if (!std::isfinite(v) || std::fabs(v) > 3.0e38)
                 throw CompileError{makeDiag(t.pos, static_cast<int>(j - i), ErrorId::NumberTooLarge)};
             t.kind = Tok::Number;

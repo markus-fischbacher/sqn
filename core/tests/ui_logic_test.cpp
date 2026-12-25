@@ -214,13 +214,15 @@ void testShippedMacros() {
     struct Sound {
         const char* id;
         std::vector<std::pair<int, float>> before;  // knob (1-based), the value the sound plays with
+        int resonanceMacro = 0;                     // macro (1-based) that drives the filter resonance, 0 = none
+        float resonance = 0.0f;                     // the resonance the sound plays with, if a macro drives it
     };
     const Sound sounds[] = {
         {"init", {{2, 0.3f}, {3, 12.0f}}},
         {"kick", {{1, 3.0f}, {5, 0.0f}}},
-        {"bass", {{1, 1.5f}, {5, 12.0f}, {6, 20.0f}}},
+        {"bass", {{1, 1.5f}, {5, 12.0f}, {6, 20.0f}}, 1, 0.35f},
         {"arp", {{3, 24.0f}, {5, 0.7f}}},
-        {"pad", {{1, 44.0f}, {2, 14.0f}, {4, 3.0f}}},
+        {"pad", {{1, 44.0f}, {2, 14.0f}, {4, 3.0f}}, 1, 0.15f},
         {"heartbeat", {{1, 1.25f}, {2, 0.035f}}},
         {"waterdrop", {{1, 6.0f}, {2, 9.0f}}},
         {"siren", {{1, 7.0f}, {2, 0.6f}, {3, 0.25f}}},
@@ -247,6 +249,15 @@ void testShippedMacros() {
         if (it == std::end(sounds)) continue;
         std::set<int> used;
         for (const MacroBinding& b : doc->macroBindings) used.insert(b.macro);
+        const MacroBind& res = doc->resonanceMacro;
+        CHECKM(res.macro == it->resonanceMacro - 1, "%s: resonance macro %d", id.c_str(), res.macro + 1);
+        if (res.macro >= 0) {
+            used.insert(res.macro);
+            // Bit for bit what the engine read before the binding: the setting, as a float.
+            const float read = res.lo + doc->macros[static_cast<size_t>(res.macro)].value * (res.hi - res.lo);
+            CHECKM(read == it->resonance && static_cast<float>(doc->setting(Setting::FilterResonance)) == it->resonance,
+                   "%s: resonance reads %.9g, was %.9g", id.c_str(), static_cast<double>(read), static_cast<double>(it->resonance));
+        }
         CHECKM(used.size() >= 2 && used.size() <= 4, "%s: %zu bound macros", id.c_str(), used.size());
         CHECK(doc->fxMacroBindings.empty());
         for (int m = 0; m < kNumMacros; ++m) {

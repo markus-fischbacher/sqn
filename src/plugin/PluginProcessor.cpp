@@ -228,6 +228,7 @@ void SqnProcessor::prepareToPlay (double sampleRate, int)
 {
     synth_.prepare (sampleRate);
     preview_.prepare (sampleRate);
+    loadMeter_.reset();
     app_.sampleRate.store (sampleRate, std::memory_order_relaxed);
     // A recording is a file with one sample rate: a device change to another rate ends it (the editor reports it).
     if (app_.recorder.isRecording() && app_.recorder.sampleRate() != static_cast<int> (std::lround (sampleRate)))
@@ -257,6 +258,8 @@ void SqnProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce:
 void SqnProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
+    // The whole call, from here to whichever return (an offline render is not measured: it has no block time to keep).
+    const sqn::LoadMeter::Scope measured (loadMeter_, buffer.getNumSamples(), app_.sampleRate.load (std::memory_order_relaxed), ! isNonRealtime());
 #if defined(SQN_DEV_TOOLS)
     const auto devStart = juce::Time::getHighResolutionTicks();
 #endif
@@ -355,10 +358,11 @@ void SqnProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& m
     // The app's own messages first (offset 0, so the list stays sorted), then the device's.
     if (app_.enabled())
         app_.drainUiMidi ([&addMessage] (int status, int d1, int d2) { addMessage (juce::MidiMessage (status, d1, d2), 0); });
-    if (app_.enabled() && ! midi.isEmpty())
-        app_.midiSeen.store (true, std::memory_order_relaxed);
     for (const auto meta : midi)
+    {
+        midiActivity_.see (meta.data, meta.numBytes);  // the lamp: only what came from outside, not the app's own keys above
         addMessage (meta.getMessage(), meta.samplePosition);
+    }
     midi.clear();
     if (bypassed)
     {

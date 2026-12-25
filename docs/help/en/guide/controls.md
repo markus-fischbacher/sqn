@@ -64,6 +64,7 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | **Tab**, **Enter** or a click | Take the suggestion |
 | **Esc** | Close the suggestions |
 | **Cmd+C**, **Cmd+X**, **Cmd+V**, **Cmd+A** (with Ctrl) or right click | Copy, cut, paste, select all |
+| Right click on a number, or **Shift+F10** with the cursor in the number | [Turn the number into a knob](change-formula.md), and the menu of the field |
 | Click the coloured dot of a slot | Shows the message about the slot at the bottom |
 | Click a name in the legend | Puts it into the formula |
 | Click an entry on the **Functions** tab, or arrow keys and **Enter** | Puts it into the formula |
@@ -98,6 +99,10 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | Hold **Cmd** (Ctrl) and use the wheel, or pinch with two fingers | Zoom |
 | Double-click a slot node | Open the slot |
 | Click a cable or a node, then **Delete** or Backspace | Cut the cable or remove the morph node |
+
+When a macro turns the filter resonance or an effect, you see that as a cable too: to the Filter slot (input **Reso**) or to a node **Chorus**, **Delay** or **Reverb** behind the output. Point at the cable and it says what the macro turns. These cables only show the connection; you make and remove it as usual by right-clicking the control. A cable with a node in its way goes around it.
+
+If it gets hard to read, click **Arrange** at the top. SQN puts the nodes from left to right in the order of the signal, with the macros next to what they turn. The sound stays the same and **Undo** brings the old layout back. SQN never moves anything by itself.
 
 ## Preset list
 

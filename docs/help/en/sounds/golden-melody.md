@@ -9,9 +9,9 @@ A plucked run in the scale.
 
 ## The knobs
 
-- **Noten/Beat (notes per beat)** (1 to 4, starts at 2)
-- **Tonumfang (scale steps)** (3 to 15, starts at 8)
-- **Zupfen (pluck)** (1 to 20, starts at 5)
+- **Notes/beat** (1 to 4, starts at 2)
+- **Range: scale steps** (3 to 15, starts at 8)
+- **Pluck** (1 to 20, starts at 5)
 
 ## The idea
 
@@ -19,4 +19,4 @@ Each note moves on by the golden ratio.
 
 ## Try this
 
-Change Tonumfang and hold a low note.
+Change Range and hold a low note.

@@ -9,9 +9,9 @@ A bright, short hi-hat; open with a long length.
 
 ## The knobs
 
-- **Länge (length)** (0.03 to 1.5, starts at 0.09)
-- **Helligkeit (brightness): high-pass cutoff** (2000 to 12000, starts at 7000)
-- **Stimmung (tuning)** (0.5 to 2, starts at 1)
+- **Length** (0.03 to 1.5, starts at 0.09)
+- **Brightness: high-pass cutoff** (2000 to 12000, starts at 7000)
+- **Tune** (0.5 to 2, starts at 1)
 
 ## The idea
 
@@ -19,4 +19,4 @@ Six squares at uneven frequencies make a metallic mix; a high pass removes the l
 
 ## Try this
 
-Set Länge to 0.6 for an open hi-hat.
+Set Length to 0.6 for an open hi-hat.

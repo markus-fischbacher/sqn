@@ -197,9 +197,9 @@ std::string readTokenFor(const Document& d, const PortRef& from);
 
 // True when the slot with the 0-based index `slotIndex` may read the output of a morph node (id 1..4) or of the XY pad (id 1): the node exists
 // and all its inputs lie in slots below this one (the same rule the cables follow). For the legend of a slot.
+bool nodeReadableBySlot(const Document& d, CanvasKind kind, uint32_t id, int slotIndex);
+
 // The effect node a setting of an effect belongs to (1 chorus, 2 delay, 3 reverb).
 uint32_t effectNodeOf(Setting s);
-
-bool nodeReadableBySlot(const Document& d, CanvasKind kind, uint32_t id, int slotIndex);
 
 }  // namespace sqn

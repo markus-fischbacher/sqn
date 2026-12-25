@@ -3566,8 +3566,7 @@ void canvasExtrasTests()
                 auto menu = cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, osc));
                 auto items = menuTexts (menu);
                 CHECK (items.contains (tr (Text::canvas_menu_open)) && items.contains (tr (Text::canvas_menu_switch_off)));
-                CHECKM (items.contains ("-" + tr (Text::canvas_menu_delete_slot)) && items.contains ("-" + tr (Text::canvas_menu_why_read)),
-                        "a slot that is read cannot go, and the menu says why: %s", items.joinIntoString ("|").toRawUTF8());
+                CHECKM (items.contains (tr (Text::canvas_menu_delete_slot)), "a slot that is read can go, its cables are cut or joined: %s", items.joinIntoString ("|").toRawUTF8());
                 CHECK (items.contains (tr (Text::canvas_arrange)) && items.contains (tr (Text::canvas_fit_all)));
                 size_t depth = session.undoDepth();
                 cv.performMenu (ui::CanvasView::kSwitch);
@@ -3637,6 +3636,72 @@ void canvasExtrasTests()
                         unique.removeDuplicates (false);
                         CHECKM (unique.size() == texts.size(), "%s: a menu entry twice: %s", preset.id, all.toRawUTF8());
                     }
+                }
+                // ---- delete a slot, join its cables (the opposite of dropping it onto one)
+                {
+                    sqn::PatchDef chain;
+                    chain.name = "delete-test";
+                    chain.slots = { { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Shaper, "tanh(2.0 * x)", -1 }, { sqn::Role::Shaper, "s2 * 0.5 + s2", -1 } };
+                    load (chain);
+                    cv.fitAll();
+                    const auto c0 = session.document();
+                    shot (ed, "canvas-delete-before");
+                    cv.selectNode (sqn::CanvasKind::Slot, c0.slots[1].id);
+                    const size_t steps = session.undoDepth();
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)));
+                    ed.refreshNow();
+                    CHECK (session.undoDepth() == steps + 1 && session.document().slots.size() == 2 && session.document().slots[1].formula == "s1 * 0.5 + s1");
+                    CHECKM (cv.hint().contains (tr (Text::canvas_delete_joined, { { "to", tr (Text::canvas_name_slot, { { "n", "2" } }) }, { "from", tr (Text::canvas_name_slot, { { "n", "1" } }) } })),
+                            "the line says what was joined: %s", cv.hint().toRawUTF8());
+                    shot (ed, "canvas-delete-after");
+                    ed.undo();
+                    ed.refreshNow();
+                    CHECK (session.document() == c0);
+                    // typed, not yet applied: it counts, and it does not come back over the result
+                    replaceFormula (*ed.slotList().row (2), "s2 * 0.25");
+                    CHECK (ed.slotList().row (2)->commitPending());
+                    cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, c0.slots[1].id));
+                    cv.performMenu (ui::CanvasView::kDeleteSlot);
+                    ed.refreshNow();
+                    pump (600);
+                    CHECKM (session.document().slots[1].formula == "s1 * 0.25", "%s", session.document().slots[1].formula.c_str());
+                    // the only Osc stays, and the menu says why
+                    const auto only = menuTexts (cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, session.document().slots[0].id)));
+                    CHECKM (only.contains ("-" + tr (Text::canvas_menu_delete_slot)) && only.joinIntoString ("|").contains (tr (Text::canvas_delete_refused, { { "reason", "" } })),
+                            "%s", only.joinIntoString ("|").toRawUTF8());
+                    const auto kept = session.document();
+                    cv.selectNode (sqn::CanvasKind::Slot, kept.slots[0].id);
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::backspaceKey)) && session.document() == kept && cv.hint().isNotEmpty());
+                    // cut, constant and pitch: the line names each
+                    chain.slots = { { sqn::Role::Pitch, "2.0", -1 }, { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Osc, "tri(ph)", -1 },
+                                    { sqn::Role::Shaper, "s2 + s3", -1 }, { sqn::Role::Amp, "gate * exp(-t)", -1 } };
+                    chain.slots[1].pitchSource = 0;
+                    load (chain);
+                    cv.fitAll();
+                    shot (ed, "canvas-delete-cut-before");
+                    cv.selectNode (sqn::CanvasKind::Slot, session.document().slots[2].id);
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)) && session.document().slots[2].formula == "s2");
+                    ed.refreshNow();
+                    shot (ed, "canvas-delete-cut-after");
+                    cv.selectNode (sqn::CanvasKind::Slot, session.document().slots[0].id);
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)) && session.document().slots[0].pitchSource == 0);
+                    ed.refreshNow();
+                    CHECKM (cv.hint().contains (tr (Text::canvas_delete_note, { { "to", tr (Text::canvas_name_slot, { { "n", "1" } }) } })), "%s", cv.hint().toRawUTF8());
+                    // a morph node needs both inputs: nothing to join, nothing deleted
+                    load (canvasPatchDef());
+                    sqn::MorphDoc m;
+                    m.present = true;
+                    m.a = { false, session.document().slots[0].id };
+                    m.b = { false, session.document().slots[1].id };
+                    CHECK (proc.execute (sqn::SetMorph { 0, m }).ok);
+                    ed.refreshNow();
+                    cv.fitAll();
+                    const auto held = session.document();
+                    cv.selectNode (sqn::CanvasKind::Slot, held.slots[0].id);
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)) && session.document() == held);
+                    CHECK (cv.hint() == tr (Text::canvas_delete_node, { { "names", tr (Text::canvas_name_morph, { { "n", "1" } }) } }));
+                    ed.refreshNow();
+                    shot (ed, "canvas-delete-morph");
                 }
                 load (canvasPatchDef());
                 // eight slots: no more

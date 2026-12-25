@@ -139,7 +139,20 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout („Anordnen“), M
 4. Nimmt N das Signal als `x`, bekommt seine Formel nichts dazu; das Kabel A → N ist dann sein `x`-Kabel, und die Meldung nennt das.
 5. Ohne Kabel unter der Mitte wird der Knoten wie bisher nur verschoben.
 
-**Rechtsklick-Menü (freigegeben von Maxx am 25.12.2026):** Rechtsklick, oder **Umschalt+F10** für das Ausgewählte. Nur Funktionen, die es schon gibt: Slot-Knoten: Formel öffnen, Slot aus- und einschalten, Slot löschen, Kabel hinein trennen, auf Auswahl zoomen; Morph-Knoten: löschen; Kabel und Anschluss: trennen; leere Fläche: Slot hier hinzufügen. Immer dabei: Anordnen, Alles zeigen. Ein Eintrag, der nicht geht, ist grau, und darunter steht der Grund. Kopieren und Einfügen von Slots gibt es nicht, also auch keinen Eintrag.
+**Rechtsklick-Menü (freigegeben von Maxx am 25.12.2026):** Rechtsklick, oder **Umschalt+F10** für das Ausgewählte. Nur Funktionen, die es schon gibt: Slot-Knoten: Formel öffnen, Slot aus- und einschalten, Slot löschen (mit Verbinden, siehe „Slot löschen“), Kabel hinein trennen, auf Auswahl zoomen; Morph-Knoten: löschen; Kabel und Anschluss: trennen; leere Fläche: Slot hier hinzufügen. Immer dabei: Anordnen, Alles zeigen. Ein Eintrag, der nicht geht, ist grau, und darunter steht der Grund. Kopieren und Einfügen von Slots gibt es nicht, also auch keinen Eintrag.
+
+**Slot löschen (freigegeben von Maxx am 25.12.2026):** „Slot löschen“ im Menü und **Entf**/Rücktaste auf einem gewählten Slot-Knoten tun dasselbe: das Gegenteil von „Knoten auf ein Kabel ziehen“. Aus A → N → B wird A → B. Alles ist **ein** Undo-Schritt, die Zeile unter dem Canvas sagt, was verbunden und was getrennt wurde.
+1. **Was ist A?** Eine Quelle derselben Signalart wie der Ausgang von N, die N nimmt. Gibt es mehrere, entscheidet in dieser Reihenfolge: (a) der Name, der ganz am Ende der Formel als eigener Summand steht (`... + s1`; so schreibt ein Kabel) oder allein die Formel ist; (b) bei einem Shaper sein `x`; (c) der in der Formel zuletzt genannte Slot, Morph-Knoten oder Pad. Macros und die Pad-Position zählen nur nach (a): Sonst sind sie Einstellungen, kein Signal.
+2. **B nimmt A statt N**, an jeder Stelle, wenn das nach den Kabel-Regeln geht. Sonst wird die Stelle getrennt wie bei „Kabel trennen“ (ein Summand verschwindet, sonst `0`). Das gilt auch, wenn B A schon liest: Sonst wäre A doppelt und damit lauter. Tonhöhen-Eingang: A, wenn es ein Pitch-Slot ist, sonst wieder die gespielte Note.
+3. **Das `x` eines Shapers**, das N war, rutscht nicht still auf den nächsten Slot darunter: Es wird A, oder es wird getrennt (`0`). Ein ausgeschalteter Shaper hat keine Formel, die man ändern könnte; die Zeile sagt, was er jetzt durchreicht.
+4. **Ausgeschaltetes N:** Der Klang bleibt gleich. Ein Shaper gibt `x` weiter (A ist `x`), Amp und Gate hinterlassen `1`, die anderen `0`.
+5. **Morph-Knoten und Pad** brauchen alle Eingänge. Der Eingang wird A (ein Slot oder Morph-Knoten gleicher Einheit), sonst wird **nichts gelöscht** und die Meldung nennt den Knoten. Eine Steuerformel wird wie eine Formel behandelt; bleibt nur `0`, gilt wieder der Regler. Die Slot-Nummern in Steuerformeln wandern mit (auch beim Verschieben und Einfügen).
+6. **Nichts wird gelöscht**, wenn der Patch danach schlechter liefe, zum Beispiel ohne Osc-Slot, oder wenn ein Amp durch das Trennen nie mehr abfiele (`exp(-s2)` hielte die Note bis zu 30 s auf voller Lautstärke; ein Amp, der nur still wird, ist kein Hindernis). War N der hörbare (letzte Osc- oder Shaper-) Slot und kommt der Klang jetzt nicht aus A, sagt die Zeile, woher er kommt.
+7. **Grenze:** Wer einen Knoten auf ein Kabel zieht und ihn dann löscht, hat die alten Formeln wieder, wenn der Knoten vorher kein anderes Signal gleicher Art genommen hat oder A beim Einschalten neu dazugekommen ist.
+
+**Orte:** Wer im Canvas schon Knoten verschoben oder angeordnet hat, behält alle anderen Knoten, wo sie waren. Sonst rücken die Knoten an ihren Standardorten von selbst nach.
+
+Der **X**-Knopf in der Slot-Liste bleibt wie bisher: Er lehnt ab, solange jemand den Slot liest.
 
 **Signaltypen** (Audio, Tonhöhe, Steuerung) unterscheiden sich nie nur durch die Farbe:
 

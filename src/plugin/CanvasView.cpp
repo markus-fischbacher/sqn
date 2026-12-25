@@ -1249,7 +1249,12 @@ void CanvasView::deleteSlot (uint32_t id)
             setHint (deleteRefusal (plan));
         return;
     }
-    const auto name = nodeName (sqn::CanvasKind::Slot, id);  // its number of now: the others move up
+    // its number and role of now: the slots behind it move up
+    const auto& d = proc.session().document();
+    const int at = d.slotIndex (id);
+    const auto name = nodeName (sqn::CanvasKind::Slot, id);
+    const auto role = juce::String (sqn::roleName (d.slots[static_cast<size_t> (at)].role));
+    const bool moved = at + 1 < static_cast<int> (d.slots.size());
     const auto r = proc.execute (*plan.command);
     if (! r.ok && reportError)
     {
@@ -1258,7 +1263,7 @@ void CanvasView::deleteSlot (uint32_t id)
     }
     clearSelection();
     refresh();
-    setHint (deleteText (name, plan));
+    setHint (deleteText (name, role, moved, plan));
 }
 
 juce::String CanvasView::deleteRefusal (const sqn::DeletePlan& p) const
@@ -1274,10 +1279,12 @@ juce::String CanvasView::deleteRefusal (const sqn::DeletePlan& p) const
 }
 
 // Called after the edit: the numbers are the ones the canvas shows now.
-juce::String CanvasView::deleteText (const juce::String& name, const sqn::DeletePlan& p) const
+juce::String CanvasView::deleteText (const juce::String& name, const juce::String& role, bool moved, const sqn::DeletePlan& p) const
 {
     juce::StringArray lines;
-    lines.add (tr (Text::canvas_delete_done, { { "node", name } }));
+    lines.add (tr (Text::canvas_delete_done, { { "node", name }, { "role", role } }));
+    if (moved)
+        lines.add (tr (Text::canvas_delete_moved));
     for (const auto& e : p.effects)
     {
         const auto to = nodeName (e.target.kind, e.target.id);

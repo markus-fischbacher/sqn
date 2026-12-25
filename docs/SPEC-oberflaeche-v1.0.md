@@ -150,6 +150,8 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout („Anordnen“), M
 6. **Nichts wird gelöscht**, wenn der Patch danach schlechter liefe, zum Beispiel ohne Osc-Slot. War N der hörbare (letzte Osc- oder Shaper-) Slot und kommt der Klang jetzt nicht aus A, sagt die Zeile, woher er kommt.
 7. **Grenze:** Wer einen Knoten auf ein Kabel zieht und ihn dann löscht, hat die alten Formeln wieder, wenn der Knoten vorher kein anderes Signal gleicher Art genommen hat oder A beim Einschalten neu dazugekommen ist.
 
+**Orte:** Wer im Canvas schon Knoten verschoben oder angeordnet hat, behält alle anderen Knoten, wo sie waren. Sonst rücken die Knoten an ihren Standardorten von selbst nach.
+
 Der **X**-Knopf in der Slot-Liste bleibt wie bisher: Er lehnt ab, solange jemand den Slot liest.
 
 **Signaltypen** (Audio, Tonhöhe, Steuerung) unterscheiden sich nie nur durch die Farbe:

@@ -793,6 +793,19 @@ void testDelete() {
     std::tie(after, p) = deleted(d, 2);
     CHECK(after.slots[1].formula == "s1 * 0.25" && after.bindings.size() == 1 && after.bindings[0].slot == after.slots[1].id && after.bindings[0].ordinal == 0);
 
+    // a touched layout: nothing jumps, also not what stood at its default place
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}, {Role::Shaper, "s2"}});
+    d.setCanvasPos(CanvasKind::Slot, d.slots[2].id, 400, 40);
+    std::tie(after, p) = deleted(d, 2);
+    for (const auto& [kind, id] : {std::pair<CanvasKind, uint32_t>{CanvasKind::Output, 1}, {CanvasKind::Slot, after.slots[0].id}, {CanvasKind::Slot, after.slots[1].id}}) {
+        const Point2 was = nodePos(d, kind, id), is = nodePos(after, kind, id);
+        CHECK(was.x == is.x && was.y == is.y);
+    }
+    // ... an untouched one stays untouched
+    d.canvas.clear();
+    std::tie(after, p) = deleted(d, 2);
+    CHECK(after.canvas.empty());
+
     // morph nodes and the pad: the input is joined, or nothing is deleted
     d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}, {Role::Osc, "tri(ph)"}, {Role::Shaper, "morph1"}});
     d.morphs[0].present = true;

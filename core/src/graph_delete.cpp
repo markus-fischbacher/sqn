@@ -226,6 +226,14 @@ DeletePlan planDeleteSlot(const Document& d, SlotId slot) {
     };
     if (!plan.nodes.empty()) return refuse(DeleteIssue::NodeNeedsIt);
 
+    // In a layout the user has touched nothing jumps: a node without a stored place gets the one it has now. Otherwise the default
+    // places close up by themselves.
+    if (!d.canvas.empty())
+        for (const GraphNode& node : g.nodes) {
+            if (node.kind == CanvasKind::Effect || (node.kind == CanvasKind::Slot && node.id == slot) || d.canvasPos(node.kind, node.id)) continue;
+            const Point2 at = nodePos(d, node.kind, node.id);
+            push(SetNodePos{node.kind, node.id, at.x, at.y, false});
+        }
     push(RemoveSlot{slot});
     Command all = makeBatch(std::move(items));
     Document after = d;

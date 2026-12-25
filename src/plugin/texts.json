@@ -2592,8 +2592,8 @@
   "en": "Slot {n} no longer reads {name} as an s value, but still as x. Undo restores the formula."
  },
  "canvas.delete_done": {
-  "de": "{node} ist gelöscht.",
-  "en": "{node} was deleted."
+  "de": "{node} ({role}) ist gelöscht.",
+  "en": "{node} ({role}) was deleted."
  },
  "canvas.delete_joined": {
   "de": "{to} nimmt jetzt {from}.",
@@ -2626,5 +2626,9 @@
  "canvas.delete_refused": {
   "de": "Geht nicht: {reason}",
   "en": "Not possible: {reason}"
+ },
+ "canvas.delete_moved": {
+  "de": "Die Nummern dahinter sind eins kleiner.",
+  "en": "The numbers after it went down by one."
  }
 }

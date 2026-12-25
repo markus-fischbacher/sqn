@@ -28,8 +28,8 @@
         "en": "The patch is unchanged and there is no new undo step."
       },
       "tun": {
-        "de": "Würfle noch einmal. Hast Du etwas gesperrt, ist vielleicht ein gesperrter Slot stumm oder passt nicht mehr an seine Stelle: Löse die Sperre oder repariere den Slot.",
-        "en": "Roll again. If something is locked, a locked slot may be silent or no longer fit its place: unlock it or repair the slot."
+        "de": "Würfle noch einmal. Hast Du etwas gesperrt, ist vielleicht ein gesperrter Slot stumm oder passt nicht mehr an seine Stelle: Löse die Sperre oder repariere den Slot. Heißt der Grund „klingt nicht aus“, passt oft ein gesperrter Amp nicht zur gewählten Klangart: Ein Pad hält den Ton, ein Effekt muss von selbst enden. Löse dann die Sperre des Amp.",
+        "en": "Roll again. If something is locked, a locked slot may be silent or no longer fit its place: unlock it or repair the slot. If the reason is “does not die away”, a locked Amp often does not suit the chosen type: a pad holds its tone, an effect has to end by itself. Unlock the Amp then."
       },
       "example": {
         "gen": "dice_all_rejected",

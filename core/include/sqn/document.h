@@ -180,7 +180,9 @@ bool usesEffects(const Document& d);
 // Position of a node in the patch canvas (package 8, SPEC-oberflaeche section 6c). Logical canvas units, not pixels; the view's zoom and
 // scroll are not part of the patch. A node without an entry sits at its default place (graph.h defaultNodePos). Slots are addressed by
 // SlotId (so moving slots keeps the place), the others by number: morph 1..4, macro 1..8, pad and output 1.
-enum class CanvasKind : uint8_t { Slot, Morph, Xy, Macro, Output };
+// Effect: the node of an effect that a macro drives (id 1 chorus, 2 delay, 3 reverb). It sits behind the output by itself, it has no
+// stored position and never goes into a file.
+enum class CanvasKind : uint8_t { Slot, Morph, Xy, Macro, Output, Effect };
 inline constexpr float kMaxCanvasCoord = 100000.0f;
 struct CanvasPos {
     CanvasKind kind = CanvasKind::Slot;

@@ -30,7 +30,7 @@ The words you meet in SQN and in this help, in plain sentences.
 | Note-Index, scale, root | The role Note-Index picks steps of a scale, counted from a root note. So computed melodies stay in key. | [Page](../reference/roles.md) |
 | Function | A ready-made calculation with a name, for example `sin` or `clamp`. The brackets hold what it works with. | [Page](../reference/index.md) |
 | Input | A name with a value that SQN supplies, for example `t` (seconds since the key went down) or `vel` (how hard you play). | [Page](../reference/index.md) |
-| Constant | A number you type into a formula. It stays a number and does not turn into a knob by itself. | [Page](../reference/k.md) |
+| Constant | A number you type into a formula. It stays a number and does not turn into a knob by itself. Right-click the number to make one. | [Page](../reference/k.md) |
 | Chaining | A slot reads what a slot with a smaller number returns, as `s1` to `s8`. | [Page](../reference/s.md) |
 | Compute rate fast, slow | How often a slot is computed. Fast means every sample (for the sound), slow about 1500 times a second (for movements). | [Page](signal-flow.md) |
 | Error ID | The number of a message, for example `SQN-P001`. Each one has its own help page. | [Page](../errors/index.md) |

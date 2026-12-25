@@ -2119,6 +2119,14 @@
   "de": "Pad",
   "en": "Pad"
  },
+ "dice.type_stab": {
+  "de": "Stab",
+  "en": "Stab"
+ },
+ "dice.type_fx": {
+  "de": "Effekt-Klang",
+  "en": "FX"
+ },
  "dice.new": {
   "de": "Neu würfeln",
   "en": "Roll new"
@@ -2322,5 +2330,97 @@
  "nosound.unknown": {
   "de": "Noten kommen an, aber es bleibt still. Klick auf „Hilfe“.",
   "en": "Notes arrive, but it stays silent. Click “Help”."
+ },
+ "number.turn": {
+  "de": "Zahl {number} zum Regler machen",
+  "en": "Turn number {number} into a knob"
+ },
+ "number.done": {
+  "de": "Die Zahl {number} ist jetzt der Regler {knob}. Du findest ihn im Tab „Regler“.",
+  "en": "The number {number} is now the knob {knob}. You find it in the “Knobs” tab."
+ },
+ "number.done_pinned": {
+  "de": "Die Zahl {number} ist jetzt der Regler {knob} (Tab „Regler“). Das Oversampling bleibt fest auf {factor}, sonst hätte sich der Klang geändert.",
+  "en": "The number {number} is now the knob {knob} (“Knobs” tab). The oversampling stays fixed at {factor}, otherwise the sound would have changed."
+ },
+ "number.why_already": {
+  "de": "   Sie hängt schon an Regler {knob}.",
+  "en": "   It already has the knob {knob}."
+ },
+ "number.why_formula": {
+  "de": "Die Formel hat einen Fehler. Behebe ihn zuerst, dann kannst Du die Zahl zum Regler machen.",
+  "en": "The formula has an error. Fix it first, then you can turn the number into a knob."
+ },
+ "number.why_no_knob": {
+  "de": "Kein Regler ist frei: Alle 64 werden gelesen, sind gebunden, gesperrt oder schon verändert.",
+  "en": "No knob is free: all 64 are read, bound, locked or already changed."
+ },
+ "number.why_calculation": {
+  "de": "   Mit einem Regler klänge es anders (z. B. Exponent 0 bis 4).",
+  "en": "   A knob here would sound different (e.g. exponents 0 to 4)."
+ },
+ "number.why_morph": {
+  "de": "   Ein Morph-Knoten braucht diese Zahl fest.",
+  "en": "   A morph node needs this number fixed."
+ },
+ "number.why_expensive": {
+  "de": "   Der Patch würde dann weniger Stimmen spielen.",
+  "en": "   The patch would then play fewer voices."
+ },
+ "number.why_large": {
+  "de": "   Die Zahl ist zu groß für einen Regler.",
+  "en": "   The number is too large for a knob."
+ },
+ "number.off": {
+  "de": "Zahl {number} zum Regler machen: geht hier nicht",
+  "en": "Turn number {number} into a knob: not possible here"
+ },
+ "field.cut": {
+  "de": "Ausschneiden",
+  "en": "Cut"
+ },
+ "field.copy": {
+  "de": "Kopieren",
+  "en": "Copy"
+ },
+ "field.paste": {
+  "de": "Einfügen",
+  "en": "Paste"
+ },
+ "field.delete": {
+  "de": "Löschen",
+  "en": "Delete"
+ },
+ "field.select_all": {
+  "de": "Alles auswählen",
+  "en": "Select all"
+ },
+ "field.undo": {
+  "de": "Tippen rückgängig",
+  "en": "Undo typing"
+ },
+ "field.redo": {
+  "de": "Tippen wiederholen",
+  "en": "Redo typing"
+ },
+ "canvas.port_resonance": {
+  "de": "Reso",
+  "en": "Reso"
+ },
+ "canvas.port_resonance_long": {
+  "de": "Resonanz",
+  "en": "Resonance"
+ },
+ "canvas.node_effect_tooltip": {
+  "de": "{node}: ein Effekt hinter dem Ausgang. Hier siehst Du, was Macros daran drehen. Einstellen kannst Du ihn im Tab „Effekte“.",
+  "en": "{node}: an effect behind the output. This shows what macros turn there. You set it up in the “Effects” tab."
+ },
+ "canvas.arrange": {
+  "de": "Anordnen",
+  "en": "Arrange"
+ },
+ "canvas.arrange_tooltip": {
+  "de": "Ordnet alle Knoten neu an, damit die Kabel übersichtlich laufen. Der Klang bleibt gleich. Ein Klick auf „Zurück“ stellt die alte Anordnung wieder her.",
+  "en": "Lays all nodes out again so that the cables run clearly. The sound stays the same. “Undo” brings the old layout back."
  }
 }

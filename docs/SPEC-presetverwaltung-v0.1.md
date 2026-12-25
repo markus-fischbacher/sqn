@@ -72,6 +72,8 @@ Regeln:
 
 **Entschieden (Maxx):** Die Namen in den mitgelieferten Klängen bleiben so, wie sie sind (deutsch). Die englische Oberfläche zeigt englische.
 
+**Entschieden (Maxx, 25.12.2026):** „Ausklang“ heißt englisch **„Tail“** (nicht „Decay“: Das Macro steuert je nach Klang auch das Ausklingen nach dem Loslassen). Die Parameternamen für die DAW **bleiben deutsch**. Die übrige Wortliste ist so freigegeben.
+
 - **Die Datei bleibt unverändert.** Gespeichert ist ein Name je Macro und Regler, ohne neues Feld. Eine feste Wortliste im Kern (`core/include/sqn/param_names.h`, wie die Tag-Liste) ordnet jedem mitgelieferten deutschen Namen ein englisches Wort zu (höchstens 14 Zeichen). **Warum:** Bytes und Prüfsummen der Presets bleiben gleich, ältere Versionen lesen die Dateien wie bisher.
 - **Nur die Anzeige übersetzt, und nur ins Englische.** Die deutsche Oberfläche zeigt immer den gespeicherten Namen. Ein Name, der nicht in der Liste steht, erscheint in beiden Sprachen wie getippt. Die Nummer, die ein zweiter Baustein derselben Art anhängt, bleibt („Glanz 2“ wird „Shine 2“). Wörter, die es auch im Englischen gibt (Tempo, Drive, Filter), bleiben unverändert.
 - **Umbenennen:** Das Eingabefeld beginnt mit dem angezeigten Namen. Bleibt er unverändert, wird nichts gespeichert und der Klang gilt nicht als geändert. Was Du tippst, wird so gespeichert.

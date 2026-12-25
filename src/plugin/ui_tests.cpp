@@ -3259,6 +3259,109 @@ void dragCable (ui::CanvasView& cv, const sqn::PortRef& from, const sqn::PortRef
     cv.release (b);
 }
 
+// The items of a menu as texts, with "-" in front of the disabled ones.
+juce::StringArray menuTexts (const juce::PopupMenu& m)
+{
+    juce::StringArray out;
+    for (juce::PopupMenu::MenuItemIterator it (m); it.next();)
+        if (! it.getItem().isSeparator)
+            out.add ((it.getItem().isEnabled ? juce::String() : juce::String ("-")) + it.getItem().text);
+    return out;
+}
+
+// "Turn number into a knob" (number_knob.h): the right-click menu and Shift+F10, one undo step, the messages, both languages, three themes.
+void numberKnobTests()
+{
+    SQN_COVERS_END ();
+    using ui::Text;
+    using ui::tr;
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    for (const char* themeId : { "neon-cyber", "industrial", "oszilloskop" })
+        for (const auto choice : { ui::LangChoice::De, ui::LangChoice::En })
+        {
+            ui::UserSettings::set ("theme", themeId);
+            ui::setLangChoice (choice);
+            SqnProcessor proc;
+            proc.startChoiceDone();
+            proc.prepareToPlay (48000.0, 256);
+            std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+            auto& ed = static_cast<SqnEditor&> (*base);
+            auto& session = proc.session();
+            ed.setSize (960, 600);
+            sqn::PatchDef def;
+            def.name = "number";
+            def.slots = { { sqn::Role::Osc, "sin(tau * ph) * 440.0 + -0.5 + sin(tau * ph) ^ 2", -1 }, { sqn::Role::Amp, "gate", -1 } };
+            CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (def))).ok);
+            ed.refreshNow();
+            auto* row = ed.slotList().row (0);
+            auto& field = row->formulaField();
+            const auto text = field.getText();
+            const int at440 = text.indexOf ("440"), atHalf = text.indexOf ("0.5"), atTwo = text.lastIndexOf ("2");
+
+            // the menu: the entry for the number, then the field's own; no entry off a number
+            const auto items = menuTexts (field.buildMenu (at440));
+            CHECK (items[0] == tr (Text::number_turn, { { "number", "440.0" } }));
+            for (const auto key : { Text::field_cut, Text::field_copy, Text::field_paste, Text::field_select_all, Text::field_undo })
+                CHECK (items.contains (tr (key)) || items.contains ("-" + tr (key)));
+            CHECK (menuTexts (field.buildMenu (0))[0] != items[0] && menuTexts (field.buildMenu (0)).size() + 1 == items.size());
+            // an exponent: off, and the next line says why
+            const auto off = menuTexts (field.buildMenu (atTwo));
+            CHECK (off[0] == "-" + tr (Text::number_off, { { "number", "2" } }) && off[1] == "-" + tr (Text::number_why_calculation));
+            // the place under the mouse
+            const auto r = field.getTextBounds ({ atHalf, atHalf + 3 }).getRectangle (0);
+            CHECK (field.numberCharAt (r.getCentre()) == atHalf);
+            CHECK (field.numberCharAt (field.getTextBounds ({ 0, 3 }).getRectangle (0).getCentre()) == -1);
+            juce::StringArray byKey;
+            field.showKeyMenu = [&byKey] (ui::FormulaEditor&, juce::PopupMenu m, juce::Rectangle<int>) { byKey = menuTexts (m); };
+            field.setCaretPosition (at440 + 1);
+            CHECK (field.keyPressed (juce::KeyPress (juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0)) && byKey == items);
+
+            // choosing it: formula and knob in one undo step, the sound of the engine gets the same number, the host its parameter
+            const auto patch = sqn::serializePatch (session.document());
+            const int params = proc.getParameters().size();
+            field.buildMenu (at440);
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            ed.refreshNow();
+            CHECK (field.getText() == "sin(tau * ph) * k1 + -0.5 + sin(tau * ph) ^ 2");
+            CHECK (session.document().knobs[0].value == 440.0f && session.document().knobs[0].def == 440.0f);
+            CHECK (session.document().knobs[0].min == 0.0f && session.document().knobs[0].max == 512.0f || session.document().knobs[0].max == 1000.0f);
+            CHECK (proc.getParameters().size() == params);
+            CHECK (ed.statusText() == tr (Text::number_done, { { "number", "440.0" }, { "knob", "k1" } }));
+            CHECK (session.undo().ok && sqn::serializePatch (session.document()) == patch);
+            ed.refreshNow();
+            CHECK (field.getText() == text);
+
+            // typed text that is still waiting counts
+            field.setCaretPosition (field.getText().length());
+            field.insertTextAtCaret (" + 0.25");
+            field.onTouched();  // what a key press does
+            CHECK (row->commitPending());
+            field.buildMenu (field.getText().length());
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            ed.refreshNow();
+            CHECK (field.getText().endsWith ("+ k1"));
+            CHECK (session.undo().ok && session.undo().ok && sqn::serializePatch (session.document()) == patch);
+            ed.refreshNow();
+
+            // no free knob, and a formula with an error: the entry says it, the patch stays
+            for (int k = 0; k < sqn::kNumKnobs; ++k)
+                CHECK (proc.execute (sqn::RenameParam { sqn::ParamKind::Knob, k, "n" }).ok);
+            ed.refreshNow();
+            const auto full = sqn::serializePatch (session.document());
+            field.buildMenu (at440);
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            CHECK (ed.statusText() == tr (Text::number_why_no_knob) && sqn::serializePatch (session.document()) == full);
+            CHECK (proc.execute (sqn::SetFormula { session.document().slots[0].id, "sin(0.5" }).ok);
+            ed.refreshNow();
+            field.buildMenu (4);
+            field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+            CHECK (ed.statusText() == tr (Text::number_why_formula) && field.getText() == "sin(0.5");
+        }
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+}
+
 void canvasTests()
 {
     SQN_COVERS_END ();
@@ -3302,6 +3405,19 @@ void canvasTests()
             CHECK (cv.graph().find (e.from.kind, e.from.id) != nullptr && cv.graph().find (e.to.kind, e.to.id) != nullptr);
         // the same graph as the core builds from the document: one source of truth
         CHECK (cv.graph().edges == sqn::buildGraph (d).edges);
+        // no cable runs through a node
+        for (const auto& e : cv.graph().edges)
+        {
+            std::vector<sqn::Point2> line;
+            for (const auto& p : cv.cableLine (e))
+                line.push_back ({ p.x, p.y });
+            CHECKM (line.size() >= 2, "%s: a cable without a line", preset.id);
+            for (const auto& n : cv.graph().nodes)
+            {
+                const auto r = cv.nodeRect (n.kind, n.id);
+                CHECKM (! sqn::runsThrough (line, { r.getX(), r.getY(), r.getWidth(), r.getHeight() }), "%s: a cable runs through a node", preset.id);
+            }
+        }
         if (std::string (preset.id) == "kick")
         {
             shot (ed, "canvas-kick");
@@ -3310,6 +3426,71 @@ void canvasTests()
                 pitchCable = pitchCable || e.kind == sqn::EdgeKind::PitchSource;
             CHECK (pitchCable);
         }
+    }
+
+    // a2) a macro on the resonance and on effect settings has a cable, and its tooltip names the setting
+    const auto langBefore = ui::langChoice();
+    for (const auto lang : { ui::LangChoice::De, ui::LangChoice::En })
+    {
+        ui::setLangChoice (lang);
+        for (const auto& preset : sqn::builtinPresets())
+        {
+            const bool reso = preset.doc.resonanceMacro.macro >= 0;
+            if (! reso && preset.doc.fxMacroBindings.empty())
+                continue;
+            CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+            ed.refreshNow();
+            cv.fitAll();
+            for (const auto& e : cv.graph().edges)
+            {
+                if (e.to.fn != sqn::PortFn::Resonance && e.to.fn != sqn::PortFn::EffectParam)
+                    continue;
+                CHECK (e.from.kind == sqn::CanvasKind::Macro && e.kind == sqn::EdgeKind::Derived);
+                const auto line = cv.cableLine (e);
+                bool named = false;  // some point of the cable that is its own shows the tooltip with the setting
+                const auto name = e.to.fn == sqn::PortFn::Resonance ? tr (ui::Text::canvas_port_resonance_long) : ui::CanvasView::effectSettingName (e.to.param);
+                for (size_t i = 0; i + 1 < line.size() && ! named; ++i)
+                    for (float t = 0.1f; t < 1.0f && ! named; t += 0.2f)
+                    {
+                        cv.hover (cv.toScreen (line[i] + (line[i + 1] - line[i]) * t));
+                        named = cv.getTooltip().contains (name);
+                    }
+                CHECKM (named, "%s: the tooltip does not name %s", preset.id, name.toRawUTF8());
+            }
+        }
+    }
+    ui::setLangChoice (langBefore);
+
+    // a3) "Arrange": one click, one undo step, positions only; everything is in view and a second click changes nothing
+    {
+        const auto sizeBefore = std::pair (ed.getWidth(), ed.getHeight());
+        for (const auto& size : { std::pair (960, 600), std::pair (800, 500) })
+        {
+            ed.setSize (size.first, size.second);
+            ed.refreshNow();
+            CHECK (cv.arrangeButton().isVisible() && cv.arrangeButton().getButtonText().isNotEmpty() && cv.arrangeButton().getTooltip().isNotEmpty());
+            CHECK (cv.getLocalBounds().contains (cv.arrangeButton().getBounds()));
+            for (const auto& preset : sqn::builtinPresets())
+            {
+                CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+                ed.refreshNow();
+                const auto before = session.document();
+                const size_t depth = session.undoDepth();
+                cv.arrange();
+                const auto after = session.document();
+                auto rest = after;
+                rest.canvas = before.canvas;
+                CHECKM (rest == before, "%s: arrange changed more than positions", preset.id);
+                CHECK (session.undoDepth() == depth + (after == before ? 0 : 1));
+                for (const auto& n : cv.graph().nodes)
+                    CHECKM (cv.canvasArea().toFloat().expanded (1.0f).contains (cv.toScreen (cv.nodeRect (n.kind, n.id).getCentre())), "%s: a node is out of view", preset.id);
+                cv.arrange();
+                CHECKM (session.document() == after, "%s: a second arrange moved something", preset.id);
+                if (! (after == before))
+                    CHECK (session.undo().ok && session.document() == before);
+            }
+        }
+        ed.setSize (sizeBefore.first, sizeBefore.second);
     }
 
     SQN_COVERS ("P2-8.3", "P2-8.4", "P2-8.5", "P2-8.6");
@@ -8247,7 +8428,7 @@ void macroNameTests()
     language (ui::LangChoice::En);
     CHECK (ed.simpleView() != nullptr);
     CHECK (ed.simpleView()->macro (0).captionLabel().getText() == "Brightness");
-    CHECK (ed.simpleView()->macro (1).captionLabel().getText() == "Decay");
+    CHECK (ed.simpleView()->macro (1).captionLabel().getText() == "Tail");
     shot (ed, "macro-names-simple-en");
     language (ui::LangChoice::De);
     CHECK (ed.simpleView()->macro (0).captionLabel().getText() == bright);
@@ -8539,13 +8720,28 @@ static void canvasFlowTests()
             n += cv.edgeFlows (e);
         return n;
     };
-    // does the picture differ around the resting place of the middle dot of a cable? (the same curve as the canvas draws)
+    // does the picture differ around the resting place of the middle dot of a cable? (a third of the way along its line)
     auto dotMoved = [&] (const juce::Image& a, const juce::Image& b, const sqn::PortRef& from, const sqn::PortRef& to)
     {
-        const auto p0 = cv.portScreenPos (from), p1 = cv.portScreenPos (to);
-        const float dx = juce::jmax (30.0f * cv.zoom(), std::abs (p1.x - p0.x) * 0.5f);
-        const float t = 1.0f / 3.0f, u = 1.0f - t;
-        const auto at = p0 * (u * u * u) + (p0 + juce::Point<float> (dx, 0)) * (3 * u * u * t) + (p1 - juce::Point<float> (dx, 0)) * (3 * u * t * t) + p1 * (t * t * t);
+        std::vector<juce::Point<float>> line;
+        for (const auto& e : cv.graph().edges)
+            if (e.from == from && e.to == to)
+                line = cv.cableLine (e);
+        float total = 0.0f;
+        for (size_t i = 1; i < line.size(); ++i)
+            total += line[i - 1].getDistanceFrom (line[i]);
+        float left = total / 3.0f;
+        juce::Point<float> at;
+        for (size_t i = 1; i < line.size(); ++i)
+        {
+            const float piece = line[i - 1].getDistanceFrom (line[i]);
+            if (left <= piece && piece > 0.0f)
+            {
+                at = cv.toScreen (line[i - 1] + (line[i] - line[i - 1]) * (left / piece));
+                break;
+            }
+            left -= piece;
+        }
         bool differs = false;
         for (int x = -2; x <= 2; ++x)
             for (int y = -2; y <= 2; ++y)
@@ -10070,6 +10266,22 @@ static void diceTests()
                         reportProblems (problems, where);
                         CHECK (p.newButton().getWidth() > 40 && p.mutateButton().getWidth() > 40 && p.strengthSlider (Mode::New).getWidth() >= 50);
                         checkAllColoursFromTheme (p, "dice");
+                        // the instrument menu: the six types of the dice, each one readable in its box
+                        CHECK (p.typeBox().getNumItems() == sqn::kDiceTypeCount);
+                        for (const auto type : sqn::kDiceTypes)
+                        {
+                            proc.dice().setType (type);
+                            ed.refreshNow();
+                            pump (10);
+                            CHECK (p.typeBox().getSelectedId() == static_cast<int> (type) && p.typeBox().getText().isNotEmpty());
+                            for (auto* child : p.typeBox().getChildren())
+                                if (auto* label = dynamic_cast<juce::Label*> (child))
+                                    CHECKM (juce::GlyphArrangement::getStringWidth (label->getFont(), label->getText())
+                                                <= static_cast<float> (label->getBorderSize().subtractedFrom (label->getLocalBounds()).getWidth()),
+                                            "%s: \"%s\" does not fit %d", where.toRawUTF8(), label->getText().toRawUTF8(), label->getWidth());
+                        }
+                        proc.dice().setType (sqn::DiceType::Kick);
+                        ed.refreshNow();
                         shot (ed, (std::string ("dice-") + theme + "-" + std::to_string (w) + (view == SqnEditor::View::Expert ? "-expert" : "-simple")).c_str());
                     }
         }
@@ -10444,6 +10656,7 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               appTests();
               panicTests();
               noSoundTests();
+              numberKnobTests();
           } },
         { "gap", [root, shotsTo]
           {
@@ -10466,6 +10679,16 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
           } },
     };
 }
+
+
+
+
+
+
+
+
+
+
 
 int main (int argc, char** argv)
 {

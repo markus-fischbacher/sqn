@@ -73,8 +73,8 @@ int main() {
 
     // Dice: the knobs of every recipe variant, and the macros a throw names. A sound thrown with the German interface reads
     // in English like one thrown in English, except where one German word stands for two meanings in the list.
-    const std::set<std::string> otherWord = {"Anschlag", "Pulsbreite"};  // Velocity / Width in the recipes
-    for (const DiceType type : {DiceType::Kick, DiceType::Bass, DiceType::Arp, DiceType::Pad}) {
+    const std::set<std::string> otherWord = {"Anschlag", "Pulsbreite", "Tempo"};  // Velocity / Width / Speed in the recipes
+    for (const DiceType type : {DiceType::Kick, DiceType::Bass, DiceType::Arp, DiceType::Pad, DiceType::Stab, DiceType::Fx}) {
         for (const int tones : {5, 7, 12, 4}) {
             for (const dice::RolePool& role : dice::recipe(type, tones).roles)
                 for (const dice::Variant& v : role.variants)

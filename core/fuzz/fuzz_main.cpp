@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
             Document d = randomDocument(r, gen);
             if (i % 2) {  // and on top of a throw, so that recipe formulas meet random locks
                 DiceRequest first;
-                first.type = static_cast<DiceType>(1 + r.below(4));
+                first.type = static_cast<DiceType>(1 + r.below(kDiceTypeCount));
                 first.seed = r.next();
                 const DiceResult made = roll(Document{}, first, job);
                 if (made.ok) {
@@ -308,7 +308,7 @@ int main(int argc, char** argv) {
             }
             if (!validateDocument(d).empty()) continue;
             DiceRequest q;
-            q.type = static_cast<DiceType>(1 + r.below(4));
+            q.type = static_cast<DiceType>(1 + r.below(kDiceTypeCount));
             q.mode = r.chance(50) ? DiceMode::New : DiceMode::Mutate;
             q.seed = r.next();
             q.strength = static_cast<int>(r.below(101));

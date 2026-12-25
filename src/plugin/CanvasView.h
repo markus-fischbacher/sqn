@@ -63,6 +63,7 @@ public:
     bool deleteSelection();
 
     // ---- inspection (tests, and the editor)
+    std::vector<juce::Point<float>> cableLine (const sqn::GraphEdge& e) const { return geomOf (e).line; }  // canvas units
     const sqn::Graph& graph() const { return graph_; }
     juce::Rectangle<float> nodeRect (sqn::CanvasKind, uint32_t id) const;  // canvas units, with a drag in progress applied
     juce::Point<float> portScreenPos (const sqn::PortRef&) const;
@@ -79,6 +80,9 @@ public:
     void clearSelection();
     juce::Button& fitAllButton() { return fitAllBtn; }
     juce::Button& fitSelectionButton() { return fitSelBtn; }
+    juce::Button& arrangeButton() { return arrangeBtn; }
+    // Lays the nodes out tidily for the visible area: one undo step, nothing but positions. Only ever on the person's click.
+    void arrange();
     bool animating() const { return isTimerRunning(); }  // the timer watches for notes; the dots move only on the cables that flow
     bool edgeFlows (const sqn::GraphEdge&) const;
     float dotPhase() const { return phase; }
@@ -86,6 +90,8 @@ public:
     std::function<double()> clockMs = [] { return juce::Time::getMillisecondCounterHiRes(); };  // tests replace it
     static constexpr double kFlowHoldMs = 150.0;  // so that the zero crossings of an oscillator do not flicker
     static juce::String issueText (sqn::ConnectIssue);
+    static juce::String effectName (uint32_t effectNode);
+    static juce::String effectSettingName (int setting);
 
 private:
     enum class Drag { None, Cable, Node, Pan };
@@ -103,9 +109,11 @@ private:
         uint32_t nodeId = 0;
         int edge = -1;
     };
-    struct Geom
+    struct Geom  // a cable as a line (sqn::Cable), in canvas units
     {
-        juce::Point<float> p0, c0, c1, p1;
+        std::vector<juce::Point<float>> line;
+        juce::Point<float> start() const { return line.empty() ? juce::Point<float>() : line.front(); }
+        juce::Point<float> end() const { return line.empty() ? juce::Point<float>() : line.back(); }
         juce::Path path() const;
         juce::Point<float> at (float t) const;
     };
@@ -117,8 +125,9 @@ private:
     void restDots();
     NodeView* viewOf (sqn::CanvasKind, uint32_t id);
     const NodeView* viewOf (sqn::CanvasKind, uint32_t id) const;
-    juce::Point<float> portPos (const NodeView&, sqn::PortFn) const;
+    juce::Point<float> portPos (const NodeView&, const sqn::PortRef&) const;
     Geom geomOf (const sqn::GraphEdge&) const;
+    void routeAll();
     Hit hitAt (juce::Point<float> screen) const;
     bool portConnected (const sqn::PortRef&) const;
     sqn::DisconnectIssue cutEdge (const sqn::GraphEdge&);
@@ -141,9 +150,12 @@ private:
 
     SqnProcessor& proc;
     std::function<void (const sqn::CommandResult&)> reportError;
-    juce::TextButton fitAllBtn, fitSelBtn;
+    juce::TextButton fitAllBtn, fitSelBtn, arrangeBtn;
     sqn::Graph graph_;
     std::vector<NodeView> views;
+    std::vector<sqn::Cable> cables;  // one per edge of graph_
+    std::vector<float> routedBoxes;       // what `cables` was routed for
+    std::vector<sqn::GraphEdge> routedEdges;
     float zoom_ = 1.0f;
     juce::Point<float> origin;  // canvas point at the top left of the canvas area
     bool needsFit = true;

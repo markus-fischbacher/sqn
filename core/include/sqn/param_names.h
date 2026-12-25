@@ -21,7 +21,7 @@ struct ParamName {
 inline constexpr ParamName kParamNames[] = {
     // Macros of the shipped sounds and of the dice.
     {"Helligkeit", "Brightness"},
-    {"Ausklang", "Decay"},
+    {"Ausklang", "Tail"},
     {"L\xC3\xA4nge", "Length"},
     {"H\xC3\xA4rte", "Hardness"},
     {"Bewegung", "Movement"},
@@ -31,6 +31,19 @@ inline constexpr ParamName kParamNames[] = {
     {"Tempo", "Tempo"},  // an English word as well: what an English speaker types stays
     {"Abstand", "Interval"},
     {"Anstieg", "Attack", "Rise"},
+    // Knobs of the stab and FX recipes of the dice.
+    {"Akzent", "Accent"},
+    {"Akzent-Filter", "Accent cutoff"},
+    {"Akzent-Muster", "Accent pattern"},
+    {"Bogen", "Arc"},
+    {"Dauer", "Duration"},
+    {"FM-Tempo", "FM rate"},
+    {"Hub", "Range"},
+    {"Oktav-Anteil", "Octave blend"},
+    {"Puls-Tempo", "Pulse rate"},
+    {"Ring-Tempo", "Ring rate"},
+    {"Stufen", "Steps"},
+    {"Wackeltempo", "Wobble rate"},
     // Envelopes and levels.
     {"Abklingen", "Decay"},
     {"Abfall", "Decay"},

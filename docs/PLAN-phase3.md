@@ -121,7 +121,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Ergebnis:** Von Dir abgenommene Bank unter der AGPLv3.
 - **Stand 25.12.2026:** Alle 30 Presets für die Beta sind nach Gehör abgenommen (Maxx), es fehlt nichts. Sie sind in die feste Bank umgezogen (`presets/factory`, mit `bank.json` für Phrasen und Prüfangaben) und ins Programm eingebettet: 34 Presets im Browser und in der DAW (Programme 1 bis 34), dazu Init. Klang unverändert (Referenz-Wiedergaben bitgleich). `presets/draft` bleibt leer für spätere Kandidaten. Offen für M3 ist hier nichts mehr; bis zum Release folgen 70 weitere.
 - **Stand 24.12.2026:** Ein Macro kann die Filter-Resonanz steuern (wird gerade gebaut).
-- **Vorschlag 25.12.2026, wartet auf Maxx (Hörmappe):** Bass: M1 „Helligkeit“ dreht auch die Resonanz (0,167 bis 0,9, beim Laden 0,35). Pad: neues M3 „Resonanz“ (0,15 bis 0,8, beim Laden 0,15). Klang beim Laden bitgleich.
+- **Entscheidung Maxx, 25.12.2026 (Hörmappe):** Bei Bass und Pad dreht M1 „Helligkeit“ auch die Resonanz. Bass: 0,167 bis 0,9, beim Laden 0,35. Pad: 0 bis 0,3, beim Laden 0,15 (ein eigenes Macro „Resonanz“ wurde verworfen). Klang beim Laden bitgleich.
 - **Test:** Automatisch: −18 LUFS, kein NaN, kein Gleichanteil, Mono-Verträglichkeit unter 150 Hz, Referenz-Wiedergabe. Gehört: Hörmappe als HTML, Du wählst je Preset ok oder nicht ok.
 - **Hinweis:** Das ist der größte Anteil Deiner Zeit. Er kann ab Paket 5 nebenher beginnen.
 
@@ -157,7 +157,7 @@ Maxx hat alle elf Fragen **wie empfohlen** entschieden. Die Tabelle zeigt, was z
 | Nr. | Frage | Möglichkeiten | Entschieden und Grund |
 | --- | --- | --- | --- |
 | 1 | Welche neuen Operatoren kommen in Phase 3? | (a) alle; (b) Rauschen, Lorenz, logistische Abbildung, bandbegrenzte Wellen; (c) keine | (b). Rauschen ist „Muss“ für Hi-Hats und Snares, der Würfel braucht es. Primzahlen und Collatz später. **Erweitert (Maxx, 23.12.2026, L14):** zusätzlich `phasor(f)` |
-| 2 | Welche Instrumenttypen kann der Würfel? | (a) Kick, Bass, Arp, Pad, Stab, Melody, FX (Vision); (b) zuerst Kick, Bass, Arp, Pad | (b), dann erweitern. Jeder Typ braucht ein eigenes Rezept und Hörproben. **Stand (Maxx, 24.12.2026):** Stab und FX nach Gehör abgenommen, Melody entfällt, Arp wird überarbeitet |
+| 2 | Welche Instrumenttypen kann der Würfel? | (a) Kick, Bass, Arp, Pad, Stab, Melody, FX (Vision); (b) zuerst Kick, Bass, Arp, Pad | (b), dann erweitern. Jeder Typ braucht ein eigenes Rezept und Hörproben. **Stand (Maxx, 25.12.2026):** Stab, FX und der neue Arp nach Gehör abgenommen, Melody entfällt |
 | 3 | Grenzen des Sicherheitsnetzes | (a) fest im Code, in Paket 7 gemessen und von Dir gehört; (b) einstellbar | (a). Startwerte: still unter −50 LUFS, zu laut vor Angleichung mit dauerndem Limiter-Einsatz; danach −18 LUFS wie die Presets |
 | 4 | Was darf der Würfel ändern? | (a) Slots und Regler; (b) zusätzlich Filter, Unison; (c) alles samt Effekten und Skala | (b). Tonart, Skala, Master und Effekte sind Deine Umgebung und bleiben. **Erweitert (Maxx, 23.12.2026, W6):** „Neu würfeln“ setzt auch den Stimmen-Modus je Typ (Bass Mono) |
 | 5 | Wo leben Sperren, Verlauf und Herz? | (a) nur im Speicher; (b) Sperren und Seed im Patch, Verlauf je Instanz, Herz speichert ein Benutzer-Preset | (b). Nach dem Neuladen bleiben die Sperren, und Treffer gehen nie verloren. Braucht ein Zusatzfeld im Patch (ändert den Klang nicht) |

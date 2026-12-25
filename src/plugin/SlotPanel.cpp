@@ -2,6 +2,7 @@
 #include "FormulaAssist.h"
 #include "UserSettings.h"
 #include "sqn/graph.h"
+#include "sqn/number_knob.h"
 #include "sqn/reference_catalog.h"
 
 namespace ui
@@ -250,10 +251,90 @@ void FormulaEditor::replaceRange (juce::Range<int> range, const juce::String& te
     updateAssist();
 }
 
+int FormulaEditor::numberCharAt (juce::Point<int> where) const
+{
+    const auto text = getText();
+    const auto utf8 = text.toStdString();
+    for (const auto& span : sqn::scanFormula (utf8).literals)
+    {
+        const int from = charIndexOfByte (utf8, span.pos), to = charIndexOfByte (utf8, span.pos + span.len);
+        for (const auto& r : getTextBounds ({ from, to }))
+            if (r.expanded (2).contains (where))
+                return from;
+    }
+    return -1;
+}
+
+void FormulaEditor::addPopupMenuItems (juce::PopupMenu& m, const juce::MouseEvent* e)
+{
+    // With a mouse the number under it counts, with the keyboard the one at the caret.
+    menuAt = e != nullptr ? numberCharAt (e->getEventRelativeTo (this).getPosition()) : getCaretPosition();
+    m = buildMenu (menuAt);
+}
+
+juce::PopupMenu FormulaEditor::buildMenu (int at)
+{
+    menuAt = at;
+    juce::PopupMenu m;
+    m.setLookAndFeel (&getLookAndFeel());
+    if (extendMenu && at >= 0)
+    {
+        const int before = m.getNumItems();
+        extendMenu (m, at);
+        if (m.getNumItems() > before)
+            m.addSeparator();
+    }
+    // The field's own entries (which are enabled is JUCE's business), with our texts so that both languages are complete.
+    juce::PopupMenu own;
+    juce::TextEditor::addPopupMenuItems (own, nullptr);
+    const std::pair<int, Text> names[] = { { juce::StandardApplicationCommandIDs::cut, Text::field_cut }, { juce::StandardApplicationCommandIDs::copy, Text::field_copy },
+                                           { juce::StandardApplicationCommandIDs::paste, Text::field_paste }, { juce::StandardApplicationCommandIDs::del, Text::field_delete },
+                                           { juce::StandardApplicationCommandIDs::selectAll, Text::field_select_all }, { juce::StandardApplicationCommandIDs::undo, Text::field_undo },
+                                           { juce::StandardApplicationCommandIDs::redo, Text::field_redo } };
+    for (juce::PopupMenu::MenuItemIterator it (own); it.next();)
+    {
+        auto item = it.getItem();
+        for (const auto& [id, key] : names)
+            if (item.itemID == id)
+                item.text = tr (key);
+        m.addItem (std::move (item));
+    }
+    return m;
+}
+
+void FormulaEditor::performPopupMenuAction (int itemId)
+{
+    if (itemId >= kTurnItem)
+    {
+        if (menuAction)
+            menuAction (itemId, menuAt);
+        return;
+    }
+    if (onTouched)
+        onTouched();
+    juce::TextEditor::performPopupMenuAction (itemId);
+}
+
 bool FormulaEditor::keyPressed (const juce::KeyPress& k)
 {
     if (onShortcut && onShortcut (k))
         return true;
+    if (k == juce::KeyPress (juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0))
+    {
+        const auto carets = getTextBounds ({ juce::jmax (0, getCaretPosition() - 1), juce::jmax (1, getCaretPosition()) });
+        const auto caret = carets.isEmpty() ? juce::Rectangle<int> (0, 0, 1, 1) : carets.getRectangle (0);
+        auto menu = buildMenu (getCaretPosition());
+        if (showKeyMenu)
+            showKeyMenu (*this, std::move (menu), localAreaToGlobal (caret));
+        else
+            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (caret)),
+                                [safe = juce::Component::SafePointer<FormulaEditor> (this)] (int r)
+                                {
+                                    if (safe != nullptr && r != 0)
+                                        safe->performPopupMenuAction (r);
+                                });
+        return true;
+    }
     if (assist != nullptr && assist->handleKey (*this, k))
         return true;
     // Tab never leaves the field: an unhandled key goes back to the host, and Live uses Tab to switch its own view.
@@ -504,6 +585,8 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id,
         const int i = d.slotIndex (id_);
         return FormulaEditor::SlotInfo { i >= 0 ? d.slots[static_cast<size_t> (i)].role : sqn::Role::Osc, juce::jmax (0, i) };
     };
+    formula.extendMenu = [this] (juce::PopupMenu& m, int at) { addNumberItems (m, at); };
+    formula.menuAction = [this] (int, int at) { turnNumberIntoKnob (at); };
     role.onChange = [this]
     {
         if (! refreshing)
@@ -690,6 +773,85 @@ void SlotRow::run (const sqn::Command& c)
 }
 
 bool SlotRow::otherSound() const { return proc.session().patchRevision() != shownPatch; }
+
+namespace
+{
+// The number at a character of the field, if the field shows the formula of the document (nothing typed is waiting).
+int numberOfField (const sqn::Document& d, sqn::SlotId slot, const juce::String& field, int at)
+{
+    const int i = d.slotIndex (slot);
+    if (i < 0 || d.slots[static_cast<size_t> (i)].formula != field.toStdString())
+        return -1;
+    return sqn::numberAt (d.slots[static_cast<size_t> (i)].formula, static_cast<size_t> (field.substring (0, at).getNumBytesAsUTF8()));
+}
+juce::String knobName (int knob) { return "k" + juce::String (knob + 1); }
+juce::String whyNot (const sqn::NumberKnobPlan& p)
+{
+    using I = sqn::NumberKnobIssue;
+    switch (p.issue)
+    {
+        case I::AlreadyKnob: return tr (Text::number_why_already, { { "knob", knobName (p.knob) } });
+        case I::Calculation: return tr (Text::number_why_calculation);
+        case I::MorphShape: return tr (Text::number_why_morph);
+        case I::TooExpensive: return tr (Text::number_why_expensive);
+        case I::TooLarge: return tr (Text::number_why_large);
+        case I::NoFreeKnob: return tr (Text::number_why_no_knob);
+        case I::FormulaError: return tr (Text::number_why_formula);
+        case I::None:
+        case I::NoNumber: break;
+    }
+    return {};
+}
+}
+
+void SlotRow::addNumberItems (juce::PopupMenu& m, int at)
+{
+    flush();  // typed text counts: the menu speaks about the formula as it is now
+    const auto& d = proc.session().document();
+    const int number = numberOfField (d, id_, formula.getText(), at);
+    if (number < 0)
+        return;
+    const auto plan = sqn::planNumberKnob (d, id_, number);
+    const auto text = juce::String (plan.number);
+    // No free knob and a formula with an error can be put right by the person: the entry stays on and says it when chosen.
+    const bool on = plan.issue == sqn::NumberKnobIssue::None || plan.issue == sqn::NumberKnobIssue::NoFreeKnob || plan.issue == sqn::NumberKnobIssue::FormulaError;
+    m.addItem (FormulaEditor::kTurnItem, tr (on ? Text::number_turn : Text::number_off, { { "number", text } }), on);
+    if (! on)
+        m.addItem (FormulaEditor::kTurnItem + 1, whyNot (plan), false);
+}
+
+void SlotRow::turnNumberIntoKnob (int at)
+{
+    flush();
+    const auto& d = proc.session().document();
+    const int number = numberOfField (d, id_, formula.getText(), at);
+    if (number < 0)
+        return;
+    const auto plan = sqn::planNumberKnob (d, id_, number);
+    if (plan.issue != sqn::NumberKnobIssue::None)
+    {
+        if (showStatus)
+            showStatus (whyNot (plan).trim(), nullptr);
+        return;
+    }
+    proc.beginEdit();
+    const auto r = proc.execute (*plan.command);  // formula and knob: one undo step
+    proc.endEdit();
+    if (! r.ok)
+    {
+        reportError (r);
+        return;
+    }
+    if (showStatus)
+    {
+        const int i = proc.session().document().slotIndex (id_);
+        const int factor = i >= 0 ? proc.session().document().slots[static_cast<size_t> (i)].oversample : 0;
+        showStatus (plan.pinnedOversampling ? tr (Text::number_done_pinned, { { "number", juce::String (plan.number) }, { "knob", knobName (plan.knob) },
+                                                                              { "factor", factor == 1 ? tr (Text::slot_os_off) : juce::String (factor) + juce::String::fromUTF8 ("×") } })
+                                            : tr (Text::number_done, { { "number", juce::String (plan.number) }, { "knob", knobName (plan.knob) } }),
+                    nullptr);
+    }
+}
 
 void SlotRow::flush()
 {

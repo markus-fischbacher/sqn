@@ -782,6 +782,7 @@ std::string serializePatch(const Document& d) {
                 case CanvasKind::Xy: name = "xy"; break;
                 case CanvasKind::Macro: name = "m" + std::to_string(p.id); break;
                 case CanvasKind::Output: name = "out"; break;
+                case CanvasKind::Effect: continue;  // never stored
             }
             std::string t;
             indent(t, 2);

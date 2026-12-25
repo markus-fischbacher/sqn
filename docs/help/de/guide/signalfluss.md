@@ -138,7 +138,7 @@ Stimmen (links/rechts) --> Summe
 
 | Was | Wo es wirkt |
 |---|---|
-| **Regler** `k1` bis `k64` | Eine Formel liest einen Regler, wenn Du `k1` bis `k64` hineinschreibst. Bausteine, Vorlagen und der Würfel bringen ihre Regler selbst mit. Eine Zahl, die Du tippst, bekommt keinen Regler. Der Regler wirkt **mitten in der Formel**, in jedem Slot, der diesen Regler liest. Änderungen gelten ab dem nächsten Rechenblock. |
+| **Regler** `k1` bis `k64` | Eine Formel liest einen Regler, wenn Du `k1` bis `k64` hineinschreibst. Bausteine, Vorlagen und der Würfel bringen ihre Regler selbst mit. Eine Zahl, die Du tippst, bekommt keinen Regler; mit Rechtsklick auf die Zahl kannst Du sie zum Regler machen. Der Regler wirkt **mitten in der Formel**, in jedem Slot, der diesen Regler liest. Änderungen gelten ab dem nächsten Rechenblock. |
 | **Macros** `m1` bis `m8` | Zwei Wege: Eine Formel liest `m1` direkt. Oder Du bindest ein Macro per Rechtsklick an einen Regler: Der Regler liest dann „von + Macro · (bis − von)“, und das Macro hat Vorrang vor der Automation des Reglers. |
 | **Automation und MIDI-Learn** | In einer DAW automatisiert der Host Regler, Macros und Einstellungen. In der Standalone-App ordnest Du per Rechtsklick auf Macro, Regler, Morph-Position, Master oder Gleiten einen MIDI-Controller zu („MIDI-Learn“, Wert 0 bis 127 wird 0 bis 1). Die Zuordnung wirkt dort, wo der Regler wirkt, nicht an einer eigenen Stelle im Fluss. |
 | **Patch-Einstellungen** | Filtertyp und Resonanz (Schritt Filter), Unison (Schritt Unison), Stimmen-Modus, Stimmenzahl, Gleiten und Pitch-Bend-Bereich (Schritt „Eine Taste wird gedrückt“), Skala (Note-Index), Master und Limiter (am Ende), Effekte (hinter den Stimmen). |

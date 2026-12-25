@@ -216,7 +216,9 @@ const Value* Value::find(std::string_view key) const {
     return nullptr;
 }
 
-double Value::asDouble() const { return std::strtod(localised(text).c_str(), nullptr); }
+double parseNumber(const std::string& s) { return std::strtod(localised(s).c_str(), nullptr); }
+
+double Value::asDouble() const { return parseNumber(text); }
 float Value::asFloat() const { return std::strtof(localised(text).c_str(), nullptr); }
 bool Value::isInteger() const {
     const double d = asDouble();

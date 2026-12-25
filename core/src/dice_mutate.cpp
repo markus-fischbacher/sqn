@@ -86,7 +86,7 @@ bool swapVariant(Document& d, int at, const Match& m, int v, const DiceLockSet& 
         knobOf[static_cast<size_t>(s.number)] = k;
         used[static_cast<size_t>(k - 1)] = true;
     }
-    d.slots[static_cast<size_t>(at)].formula = expand(next.formula, m.raster ? m.raster : kRasters[0], knobOf);
+    d.slots[static_cast<size_t>(at)].formula = expand(next.formula, std::max(m.rhythm, 0), knobOf);  // the rhythm stays
 
     auto unbind = [&](int knob) { std::erase_if(d.macroBindings, [&](const MacroBinding& b) { return b.knob == knob; }); };
     for (int k = 0; k < kNumKnobs; ++k) {

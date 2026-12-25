@@ -7,6 +7,8 @@
 #include <optional>
 #include <unordered_set>
 
+#include "sqn/json.h"
+
 namespace sqn {
 
 Command bindSettingMacro(Setting setting, int macro, float lo, float hi) {
@@ -69,7 +71,7 @@ void remapFormulas(Document& d, const std::vector<int>& newIndexOf) {
 
 std::vector<double> literalValues(const std::string& text) {
     std::vector<double> out;
-    for (const auto& sp : scanFormula(text).literals) out.push_back(std::strtod(text.substr(static_cast<size_t>(sp.pos), static_cast<size_t>(sp.len)).c_str(), nullptr));
+    for (const auto& sp : scanFormula(text).literals) out.push_back(json::parseNumber(text.substr(static_cast<size_t>(sp.pos), static_cast<size_t>(sp.len))));
     return out;
 }
 
@@ -514,6 +516,7 @@ struct Applier {
             case CanvasKind::Macro: maxId = kNumMacros; break;
             case CanvasKind::Xy:
             case CanvasKind::Output: break;
+            case CanvasKind::Effect: return fail(ErrorId::CmdParamIndex, {std::to_string(c.id)});  // placed by itself
             default: return fail(ErrorId::CmdBadDocument);
         }
         if (c.kind != CanvasKind::Slot && (c.id < 1 || c.id > maxId)) return fail(ErrorId::CmdParamIndex, {std::to_string(c.id)});

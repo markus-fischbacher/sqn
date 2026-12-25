@@ -8,6 +8,7 @@
 //     --mode M          mixed (default: single, threads and sweep in turns), single, threads, sweep
 //     --episode E       replay the episode with this seed (with the same --mode)
 //     --keep a,b,c      replay only these steps of the episode (what the minimiser prints)
+//     --german          run with a German C locale (decimal comma); without it, every other comparison run has one
 //     --no-twin         do not run single episodes a second time to compare the output bits
 //     --minimise        after a failure, shorten the step list (same kind of failure)
 //     --smoke           short fixed run for ctest (about 10 s)
@@ -18,6 +19,7 @@
 // repeatable statistically.
 #include "PluginProcessor.h"
 #include "UserSettings.h"
+#include "sqn/number_knob.h"
 #include "sqn/patch_file.h"
 #include "sqn/preset_library.h"
 #include "sqn/sounds.h"
@@ -26,6 +28,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -121,7 +124,7 @@ Memory memoryNow()
 struct Options
 {
     uint64_t seed = 1, episode = 0;
-    bool haveEpisode = false, twin = true, minimise = false, verbose = false, smoke = false;
+    bool haveEpisode = false, german = false, twin = true, minimise = false, verbose = false, smoke = false;
     int episodes = 1000000;
     double seconds = 60.0;
     std::string mode = "mixed";
@@ -149,7 +152,7 @@ struct Totals
 {
     std::mutex lock;
     uint64_t blocks = 0, samples = 0, steps = 0, episodes = 0, twins = 0, settles = 0, soundChecks = 0, stateChecks = 0, ringing = 0;
-    uint64_t dice = 0, diceRefused = 0, sweeps = 0;
+    uint64_t dice = 0, diceRefused = 0, sweeps = 0, knobs = 0, germanTwins = 0;
     double audioSeconds = 0.0, maxAbsUnlimited = 0.0, maxDc = 0.0;
     std::vector<SlowBlock> byLoad, byRatio, calm;  // calm: without the first block of a note flood
     std::map<std::string, int> failures, notes;
@@ -695,17 +698,84 @@ void soundCheck (Episode& e, Rig& r, Rng& g)
         e.fail ("reloaded-state-sounds-different", r.sound + ": difference " + std::to_string (diff) + " at value " + std::to_string (at));
 }
 
+// What a host or another plug-in may do to the process: formulas and files have to be read the same way.
+bool useLocale (bool german)
+{
+    if (! german)
+        return std::setlocale (LC_ALL, "C") != nullptr;
+    return std::setlocale (LC_ALL, "de_DE.UTF-8") != nullptr || std::setlocale (LC_ALL, "German_Germany.UTF-8") != nullptr;
+}
+
+// ---------------------------------------------------------------- "turn a number into a knob" must not change the sound
+
+std::vector<float> phrase (Episode& e, Rig& r);
+
+void numberKnob (Episode& e, Rig& r, Rng& g, bool threaded)
+{
+    auto& p = *r.p;
+    const auto& doc = p.session().document();
+    if (doc.slots.empty())
+        return;
+    const auto& slot = doc.slots[static_cast<size_t> (g.below (static_cast<int> (doc.slots.size())))];
+    const auto numbers = static_cast<int> (sqn::scanFormula (slot.formula).literals.size());
+    if (numbers == 0)
+        return;
+    const auto plan = sqn::planNumberKnob (doc, slot.id, g.below (numbers));
+    if (! plan.command)
+        return;
+    const auto before = threaded ? std::string() : (p.pollHostParams(), stateOf (p));
+    p.beginEdit();
+    const auto result = p.execute (*plan.command);
+    p.endEdit();
+    if (! result.ok)
+    {
+        e.fail ("number-to-knob-refused", r.sound + ": the planned command fails");
+        return;
+    }
+    {
+        const std::lock_guard<std::mutex> l (totals.lock);
+        ++totals.knobs;
+    }
+    // Held keys keep playing through the change in this instance; the promise about the sound is checked on two fresh ones.
+    const auto& st = p.session().status();
+    if (threaded || g.chance (0.5) || ! st.published || ! st.slots.empty() || ! st.patch.empty() || ! st.nodes.empty()
+        || r.setting (sqn::Setting::StartPhase) >= 0.5)
+        return;
+    const auto after = stateOf (p);
+    std::vector<float> sound[2];
+    int i = 0;
+    for (const auto* state : { &before, &after })
+    {
+        Rig fresh;
+        fresh.sr = r.sr;
+        fresh.p->prepareToPlay (fresh.sr, 4096);
+        fresh.p->setStateInformation (state->data(), static_cast<int> (state->size()));
+        fresh.sound = r.sound.str();
+        sound[i++] = phrase (e, fresh);
+    }
+    if (e.failed)
+        return;
+    float diff = 0.0f;
+    for (size_t k = 0; k < std::min (sound[0].size(), sound[1].size()); ++k)
+        diff = std::max (diff, std::abs (sound[0][k] - sound[1][k]));
+    if (diff > 1.0e-4f)
+    {
+        keepState (before);
+        e.fail ("number-to-knob-changes-the-sound", r.sound + ": difference " + std::to_string (diff) + ", number " + plan.number + " in " + plan.formula);
+    }
+}
+
 // ---------------------------------------------------------------- the operations of the script
 
 enum class Op
 {
     Sound, Dice, Notes, NotesOff, Flood, Pedal, Bend, Controllers, Formula, Slots, UndoRedo, Params, Automation, Settings, Voices,
-    Macros, Nodes, Bypass, Rate, Transport, State, Panic, Settle, SoundCheck, Preview, Program, Count
+    Macros, Nodes, Bypass, Rate, Transport, State, Panic, Settle, SoundCheck, Preview, Program, Knob, Count
 };
 extern const char* const kOpNames[] = { "sound", "dice", "notes", "notesOff", "flood", "pedal", "bend", "controllers", "formula", "slots",
                                  "undoRedo", "params", "automation", "settings", "voices", "macros", "nodes", "bypass", "rate",
-                                 "transport", "state", "panic", "settle", "soundCheck", "preview", "program" };
-const int kOpWeights[] = { 9, 3, 14, 10, 3, 4, 3, 3, 10, 6, 7, 7, 9, 7, 6, 4, 3, 3, 3, 6, 5, 1, 4, 2, 1, 2 };
+                                 "transport", "state", "panic", "settle", "soundCheck", "preview", "program", "knob" };
+const int kOpWeights[] = { 9, 3, 14, 10, 3, 4, 3, 3, 10, 6, 7, 7, 9, 7, 6, 4, 3, 3, 3, 6, 5, 1, 4, 2, 1, 2, 6 };
 static_assert (std::size (kOpNames) == static_cast<size_t> (Op::Count) && std::size (kOpWeights) == static_cast<size_t> (Op::Count));
 
 Op pickOp (Rng& g)
@@ -788,7 +858,7 @@ void runOp (Episode& e, Rig& r, Op op, Rng& g, bool threaded)
         case Op::Dice:
         {
             auto& dice = p.dice();
-            const auto type = static_cast<sqn::DiceType> (1 + g.below (4));
+            const auto type = sqn::kDiceTypes[g.below (sqn::kDiceTypeCount)];
             const auto mode = g.chance (0.3) ? sqn::DiceMode::Mutate : sqn::DiceMode::New;
             const uint64_t seed = g.next() & sqn::kDiceSeedMask;
             dice.setType (type);
@@ -1092,6 +1162,9 @@ void runOp (Episode& e, Rig& r, Op op, Rng& g, bool threaded)
                 p.stopPreview();
             break;
         }
+        case Op::Knob:
+            numberKnob (e, r, g, threaded);
+            break;
         case Op::Count: break;
     }
 }
@@ -1256,7 +1329,12 @@ void threadedRun (Episode& e, const std::vector<int>& steps)
                     if (g.chance (0.1))
                         r.p->reset();
                     break;
-                case 3: r.p->getTailLengthSeconds(); r.p->takePeak(); r.p->takeSoundReport(); break;
+                case 3:
+                    r.p->getTailLengthSeconds();
+                    r.p->takePeak();
+                    r.p->takeSoundReport();
+                    juce::ignoreUnused (r.p->loadMeter().read(), r.p->loadMeter().blocks(), r.p->midiActivity().last());
+                    break;
                 default:
                     for (int i = 0; i < 4; ++i)
                         static_cast<juce::AudioProcessorParameter*> (hp[static_cast<size_t> (g.below (static_cast<int> (hp.size())))])->setValue (g.edge (0.0f, 1.0f));
@@ -1350,7 +1428,7 @@ Outcome runEpisode (uint64_t seed, Mode mode, const std::set<int>& keep)
 std::string command (uint64_t seed, Mode mode, const std::vector<int>& keep = {})
 {
     std::ostringstream s;
-    s << "sqn_endurance --mode " << modeName (mode) << " --episode " << seed;
+    s << "sqn_endurance --mode " << modeName (mode) << " --episode " << seed << (opt.german ? " --german" : "");
     if (! keep.empty())
     {
         s << " --keep ";
@@ -1402,6 +1480,7 @@ bool parse (int argc, char** argv)
                 opt.keep.insert (std::atoi (x.c_str()));
         }
         else if (a == "--no-twin") opt.twin = false;
+        else if (a == "--german") opt.german = true;
         else if (a == "--minimise") opt.minimise = true;
         else if (a == "--verbose") opt.verbose = true;
         else if (a == "--smoke") opt.smoke = true;
@@ -1418,6 +1497,8 @@ void report (const std::vector<Memory>& memory, double wall)
     std::printf ("silence checks %llu, state round trips %llu, same-sound comparisons %llu, throws %llu (refused %llu), ringing by formula %llu\n",
                  (unsigned long long) totals.settles, (unsigned long long) totals.stateChecks, (unsigned long long) totals.soundChecks,
                  (unsigned long long) totals.dice, (unsigned long long) totals.diceRefused, (unsigned long long) totals.ringing);
+    std::printf ("numbers turned into knobs %llu, comparison runs under a German locale %llu%s\n", (unsigned long long) totals.knobs,
+                 (unsigned long long) totals.germanTwins, opt.german ? ", the whole run under a German locale" : "");
     std::printf ("largest mean of a block of 2048+ samples %.3f, largest sample with the limiter off %.3g\n", totals.maxDc, totals.maxAbsUnlimited);
     std::printf ("operations:");
     for (const auto& [name, n] : totals.ops)
@@ -1512,6 +1593,11 @@ int main (int argc, char** argv)
         }
     });
 
+    if (opt.german && ! useLocale (true))
+    {
+        std::printf ("no German locale on this system\n");
+        return 2;
+    }
     pool();
     std::vector<Memory> memory;
     memory.reserve (200000);
@@ -1531,14 +1617,18 @@ int main (int argc, char** argv)
         bool twinDone = false;
         if (! out.failed && mode != Mode::Threads && opt.twin && ((opt.haveEpisode && ! opt.keep.empty()) || i % 4 == 1))
         {
+            // Every other comparison run under the other locale: the bits have to be the same there too.
+            const bool german = totals.twins % 2 == 0 && useLocale (true);
             const auto again = runEpisode (seed, mode, opt.keep);
+            useLocale (opt.german);
             twinDone = true;
+            totals.germanTwins += german ? 1 : 0;
             if (again.failed)
                 out = again;
             else if (again.hashes != out.hashes)
             {
                 out.failed = true;
-                out.failure = { "not-reproducible", "the second run gives other output bits", out.ran.empty() ? 0 : out.ran.back() };
+                out.failure = { "not-reproducible", german ? "the second run, under a German locale, gives other output bits" : "the second run gives other output bits", out.ran.empty() ? 0 : out.ran.back() };
             }
         }
         ++totals.episodes;

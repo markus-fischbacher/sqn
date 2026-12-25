@@ -45,6 +45,7 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 - The app could report "Recording saved" for a cut-off file, and could lose the last sound after a restart.
 - The voice limit message was wrong at 96 and 192 kHz.
 - Sliders and tab names can be reached with the Tab key; tab names are no longer cut off.
+- Closing the window by keyboard while you dragged a control left the DAW recording that move, and Undo took back everything since in one step.
 
 ### Files
 

@@ -155,6 +155,7 @@ private:
     juce::Point<float> portPos (const NodeView&, const sqn::PortRef&) const;
     Geom geomOf (const sqn::GraphEdge&) const;
     void routeAll();
+    void dropStaleDrag();
     Hit hitAt (juce::Point<float> screen) const;
     bool portConnected (const sqn::PortRef&) const;
     sqn::DisconnectIssue cutEdge (const sqn::GraphEdge&);
@@ -205,6 +206,7 @@ private:
     sqn::GraphEdge selEdge;
 
     Drag drag = Drag::None;
+    uint64_t dragPatch = 0;  // the sound a cable or node drag started in
     sqn::PortRef cableFrom;
     juce::Point<float> cableEnd;  // screen
     std::vector<sqn::PortCheck> checks;

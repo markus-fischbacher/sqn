@@ -308,6 +308,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
 
 SqnEditor::~SqnEditor()
 {
+    proc.endOpenEdits();  // closed by a key while the mouse button is down
     proc.onAutomationIgnored = nullptr;
     proc.dice().removeChangeListener (this);
     themes->removeListener (this);

@@ -11041,6 +11041,31 @@ void mcpGuardTest()
     CHECK (other.guard().view().guarded);
 }
 
+// What a proposal of number_to_knob and of a macro on the resonance says, in both languages: nothing of the change is left out.
+void mcpNewKnobAndResonanceText (const sqn::Document& init)
+{
+    ui::setLangEnvIgnoredForTests (true);
+    const auto choice = ui::langChoice();
+    auto before = init;
+    before.slots[0].formula = "sin(tau * ph) + 0.0";
+    auto after = before;
+    after.slots[0].formula = "sin(tau * ph) + k9";  // the knob keeps its default settings: only the formula differs
+    auto bound = before;
+    bound.resonanceMacro = { 3, 0.25f, 0.75f };
+    for (const auto lang : { ui::LangChoice::De, ui::LangChoice::En })
+    {
+        const bool de = lang == ui::LangChoice::De;
+        ui::setLangChoice (lang);
+        const auto knob = ui::describeChanges (before, after);
+        CHECK (knob.contains ("sin(tau * ph) + 0.0") && knob.contains ("sin(tau * ph) + k9"));
+        CHECK (knob.contains (de ? "K9 ist neu in einer Formel: Wert 0, Bereich 0 ... 1, Name (leer)"
+                                 : "K9 is new in a formula: value 0, range 0 ... 1, name (none)"));
+        CHECK (ui::describeChanges (before, bound).contains (juce::String (de ? "Resonanz" : "Resonance") + " -> M4 (0.25 ... 0.75)"));
+    }
+    ui::setLangChoice (choice);
+    ui::setLangEnvIgnoredForTests (false);
+}
+
 void mcpTests (const juce::File& root)
 {
     juce::ignoreUnused (root);
@@ -11057,6 +11082,7 @@ void mcpTests (const juce::File& root)
     const sqn::Document before = [] { SqnProcessor p; p.startChoiceDone(); return p.session().document(); }();
     CHECK (before.slots.size() >= 2);
     mcpEveryFieldNamed (before);
+    mcpNewKnobAndResonanceText (before);
     auto after = before;
     after.slots[0].formula = "sin1(ph * 3.0)";
     after.knobs[0].value = before.knobs[0].value + 0.25;

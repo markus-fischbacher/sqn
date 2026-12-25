@@ -7,6 +7,7 @@
 #include "Ui.h"
 #include "sqn/blocks.h"
 #include "sqn/effects.h"
+#include "sqn/number_knob.h"
 #include "sqn/param_names.h"
 #include "sqn/scale.h"
 #include "sqn/tags.h"
@@ -363,6 +364,13 @@ juce::String describeChanges (const sqn::Document& a, const sqn::Document& b)
     slots (out, a, b);
     for (int k = 0; k < static_cast<int> (b.knobs.size()); ++k)
         params (out, knobTitle (a, k), a.knobs[static_cast<size_t> (k)], b.knobs[static_cast<size_t> (k)]);
+    // A knob a formula reads from now on is named in full: one with the default settings differs in nothing else.
+    const auto readBefore = sqn::formulaKnobs (a), readAfter = sqn::formulaKnobs (b);
+    for (size_t k = 0; k < b.knobs.size(); ++k)
+        if (! readBefore[k] && readAfter[k])
+            out.lines.add (tr (Text::mcp_knob_in_formula, { { "what", "K" + juce::String (static_cast<int> (k) + 1) }, { "value", number (b.knobs[k].value) },
+                                                            { "range", number (b.knobs[k].min) + " ... " + number (b.knobs[k].max) },
+                                                            { "name", quoted (b.knobs[k].name) } }));
     for (size_t m = 0; m < b.macros.size(); ++m)
         params (out, macroTitle (a, m), a.macros[m], b.macros[m]);
     bindings (out, a, b);

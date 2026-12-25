@@ -26,7 +26,8 @@ juce::String knownTool (const std::string& tool)
 {
     static const std::pair<const char*, Text> names[] = {
         { "set_formula", Text::mcp_tool_set_formula }, { "edit_slots", Text::mcp_tool_edit_slots }, { "set_knob", Text::mcp_tool_set_knob },
-        { "set_macro", Text::mcp_tool_set_macro }, { "set_constant_binding", Text::mcp_tool_set_constant_binding }, { "set_setting", Text::mcp_tool_set_setting },
+        { "set_macro", Text::mcp_tool_set_macro }, { "set_constant_binding", Text::mcp_tool_set_constant_binding },
+        { "number_to_knob", Text::mcp_tool_number_to_knob }, { "set_setting", Text::mcp_tool_set_setting },
         { "set_effect", Text::mcp_tool_set_effect }, { "set_morph", Text::mcp_tool_set_morph }, { "insert_block", Text::mcp_tool_insert_block },
         { "roll_dice", Text::mcp_tool_roll_dice }, { "undo", Text::mcp_tool_undo }, { "load_preset", Text::mcp_tool_load_preset },
         { "load_patch", Text::mcp_tool_load_patch }, { "save_preset", Text::mcp_tool_save_preset },

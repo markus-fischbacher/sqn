@@ -2,7 +2,7 @@
   "_comment": "Error IDs of the MCP server (docs/SPEC-mcp-v0.1.md section 5.1). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. M014 and M018 are warnings inside a good result.",
   "prefix": "SQN-M",
   "id_offset": 7000,
-  "next_free": 19,
+  "next_free": 21,
   "retired": [],
   "errors": [
     {
@@ -595,6 +595,72 @@
         "text": {
           "de": "Probe mit Ton bei ausgeschaltetem Schalter",
           "en": "A preview with audio while the switch is off"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 19,
+      "name": "mcp_no_free_knob",
+      "params": [],
+      "title": {
+        "de": "Kein freier Regler",
+        "en": "No free knob"
+      },
+      "message": {
+        "de": "Es gibt keinen freien Regler mehr.",
+        "en": "There is no free knob left."
+      },
+      "was": {
+        "de": "Die KI wollte eine Zahl zum Regler machen. Jeder der 64 Regler wird gelesen, ist gebunden, gesperrt oder von Hand verändert. Es wurde nichts geändert.",
+        "en": "The AI wanted to turn a number into a knob. Each of the 64 knobs is read, bound, locked or was changed by hand. Nothing was changed."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Mach einen Regler frei: Nimm ihn aus Formeln und Bindungen und setze Name, Wert und Bereich zurück.",
+        "en": "Free a knob: remove it from formulas and bindings and reset its name, value and range."
+      },
+      "example": {
+        "gen": "mcp_no_free_knob",
+        "text": {
+          "de": "Eine Zahl zum Regler machen, wenn alle 64 benutzt sind",
+          "en": "Turning a number into a knob when all 64 are in use"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 20,
+      "name": "mcp_no_knob_for_number",
+      "params": [],
+      "title": {
+        "de": "Diese Zahl kann kein Regler werden",
+        "en": "This number cannot become a knob"
+      },
+      "message": {
+        "de": "Aus dieser Zahl kann SQN keinen Regler machen.",
+        "en": "SQN cannot turn this number into a knob."
+      },
+      "was": {
+        "de": "Entweder hat die Formel einen Fehler, oder der Klang würde sich ändern, oder der Patch würde zu rechenintensiv, oder die Zahl ist zu groß. Die Antwort nennt den Grund. Es wurde nichts geändert.",
+        "en": "Either the formula has an error, or the sound would change, or the patch would get too expensive, or the number is too large. The answer says which. Nothing was changed."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Hat die Formel einen Fehler, behebe ihn zuerst. Sonst bleibt die Zahl fest.",
+        "en": "If the formula has an error, fix it first. Otherwise the number stays fixed."
+      },
+      "example": {
+        "gen": "mcp_no_knob_for_number",
+        "text": {
+          "de": "Die 2.0 in x^2.0 zum Regler machen",
+          "en": "Turning the 2.0 of x^2.0 into a knob"
         },
         "args": []
       }

@@ -2607,6 +2607,10 @@
   "de": "eine Zahl an einen Regler legen",
   "en": "put a number on a knob"
  },
+ "mcp.tool_number_to_knob": {
+  "de": "eine Zahl zum Regler machen",
+  "en": "turn a number into a knob"
+ },
  "mcp.tool_set_setting": {
   "de": "eine Einstellung ändern",
   "en": "change a setting"
@@ -2658,6 +2662,10 @@
  "mcp.slot_removed": {
   "de": "Entfernt: {what}\n  Formel war: {formula}",
   "en": "Removed: {what}\n  formula was: {formula}"
+ },
+ "mcp.knob_in_formula": {
+  "de": "{what} ist neu in einer Formel: Wert {value}, Bereich {range}, Name {name}",
+  "en": "{what} is new in a formula: value {value}, range {range}, name {name}"
  },
  "mcp.binding_added": {
   "de": "Neue Verbindung: {what}",

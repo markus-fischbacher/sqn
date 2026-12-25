@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "sqn/number_knob.h"
 #include "tools_internal.h"
 
 namespace sqn::mcp {
@@ -97,6 +98,14 @@ std::string changeMembers(const Document& a, const Document& b) {
         if (was.pitchSource != now.pitchSource) l.change(t + " pitch source", std::to_string(was.pitchSource), std::to_string(now.pitchSource));
     }
     for (size_t k = 0; k < b.knobs.size(); ++k) params(l, "knob k" + std::to_string(k + 1), a.knobs[k], b.knobs[k]);
+    // A knob a formula reads from now on is named in full: one with the default settings differs in nothing else.
+    const auto readBefore = formulaKnobs(a), readAfter = formulaKnobs(b);
+    for (size_t k = 0; k < b.knobs.size(); ++k) {
+        if (readBefore[k] || !readAfter[k]) continue;
+        const ParamDoc& p = b.knobs[k];
+        l.put(l.added, "{\"what\":" + cut("knob k" + std::to_string(k + 1) + " in a formula") + ",\"value\":" + num(p.value) + ",\"range\":[" + num(p.min) +
+                           "," + num(p.max) + "],\"name\":" + cut(p.name) + "}");
+    }
     for (size_t m = 0; m < b.macros.size(); ++m) params(l, "macro m" + std::to_string(m + 1), a.macros[m], b.macros[m]);
     listed(l, "macro binding", a.macroBindings, b.macroBindings, [](const MacroBinding& m) {
         return "k" + std::to_string(m.knob + 1) + " to m" + std::to_string(m.macro + 1) + " " + numberJson(m.lo) + ".." + numberJson(m.hi);

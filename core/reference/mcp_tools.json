@@ -389,7 +389,7 @@
    "name": "set_macro",
    "title": "Set macro",
    "readOnly": false,
-   "description": "Sets value (0 to 1) or name of a macro m1 to m8, lets it drive knobs (bind: the knob reads lo + m*(hi-lo)) or releases knobs (unbind). Returns {revision, changed, problems, warnings}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
+   "description": "Sets value (0 to 1) or name of a macro m1 to m8, lets it drive knobs or the filter resonance (bind: the target reads lo + m*(hi-lo); an entry names a knob, or setting filter_resonance with lo and hi from 0 to 1) or releases them (unbind: knob names or filter_resonance). Returns {revision, changed, problems, warnings}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
    "errors": [
     "M005",
     "M006",
@@ -448,6 +448,12 @@
          "maxLength": 3,
          "description": "A pool knob, k1 to k64."
         },
+        "setting": {
+         "type": "string",
+         "enum": [
+          "filter_resonance"
+         ]
+        },
         "lo": {
          "type": "number"
         },
@@ -457,7 +463,6 @@
        },
        "additionalProperties": false,
        "required": [
-        "knob",
         "lo",
         "hi"
        ]
@@ -468,8 +473,8 @@
       "maxItems": 64,
       "items": {
        "type": "string",
-       "maxLength": 3,
-       "description": "A pool knob, k1 to k64."
+       "maxLength": 16,
+       "description": "A pool knob (k1 to k64) or filter_resonance."
       }
      }
     },
@@ -542,6 +547,63 @@
     "required": [
      "instance_id",
      "revision"
+    ]
+   }
+  },
+  {
+   "name": "number_to_knob",
+   "title": "Turn a number into a knob",
+   "readOnly": false,
+   "description": "Turns the ordinal-th number of a slot formula (from 0, left to right) into the next free pool knob: the formula then reads that knob (k1 to k64) there, and the knob gets the number as its value and default and the range 0 to 1 or larger. The sound stays bit-identical; SQN refuses where it would not. One undo step. Returns {revision, changed, problems, warnings, knob, value, range}. The new knob could make the sound louder when turned, so louder_db may be reported although the sound is the same now. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
+   "errors": [
+    "M005",
+    "M006",
+    "M007",
+    "M008",
+    "M009",
+    "C001",
+    "C015",
+    "C017",
+    "M019",
+    "M020"
+   ],
+   "example": {
+    "instance_id": "0123456789abcdef0123456789abcdef",
+    "revision": 3,
+    "slot": 1,
+    "ordinal": 0
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "instance_id": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "From list_instances."
+     },
+     "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The revision the change is based on (list_instances, get_patch or the last result)."
+     },
+     "slot": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000,
+      "description": "Slot id from get_patch (\"id\" of a slot), not its position."
+     },
+     "ordinal": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "instance_id",
+     "revision",
+     "slot",
+     "ordinal"
     ]
    }
   },

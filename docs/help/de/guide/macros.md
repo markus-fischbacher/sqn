@@ -37,4 +37,6 @@ An dieser Stelle erscheint der Balken mit zwei Enden. Sie sagen, von wo bis wo d
 
 Würfelst Du neu, löst der Wurf die Verbindung. Sperrst Du vorher den Filter, bleibt sie.
 
+Zwei Werks-Presets bringen die Verbindung schon mit: Beim **Bass** dreht `M1` **Helligkeit** auch die Resonanz, beim **Pad** gibt es dafür `M3` **Resonanz**. Solange Du nichts drehst, klingen beide wie ohne die Verbindung.
+
 [Erste Schritte](erste-schritte.md)

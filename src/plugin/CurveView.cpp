@@ -79,6 +79,7 @@ CurveView::CurveView (SqnProcessor& p, sqn::curves::CurveSource& s, sqn::SlotId 
 
 CurveView::~CurveView()
 {
+    endDrag();  // its slot went while a handle was dragged: no mouse-up comes
     auto& v = allViews();
     v.erase (std::remove (v.begin(), v.end(), this), v.end());
 }

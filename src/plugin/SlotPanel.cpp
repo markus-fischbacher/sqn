@@ -586,7 +586,11 @@ SlotRow::SlotRow (SqnProcessor& p, sqn::curves::CurveSource& cs, sqn::SlotId id,
         return FormulaEditor::SlotInfo { i >= 0 ? d.slots[static_cast<size_t> (i)].role : sqn::Role::Osc, juce::jmax (0, i) };
     };
     formula.extendMenu = [this] (juce::PopupMenu& m, int at) { addNumberItems (m, at); };
-    formula.menuAction = [this] (int, int at) { turnNumberIntoKnob (at); };
+    formula.menuAction = [this] (int, int at)
+    {
+        if (proc.session().patchRevision() == menuPatch)  // the host may have changed the preset under the open menu
+            turnNumberIntoKnob (at);
+    };
     role.onChange = [this]
     {
         if (! refreshing)
@@ -807,6 +811,7 @@ juce::String whyNot (const sqn::NumberKnobPlan& p)
 void SlotRow::addNumberItems (juce::PopupMenu& m, int at)
 {
     flush();  // typed text counts: the menu speaks about the formula as it is now
+    menuPatch = proc.session().patchRevision();
     const auto& d = proc.session().document();
     const int number = numberOfField (d, id_, formula.getText(), at);
     if (number < 0)
@@ -1194,8 +1199,9 @@ void SlotRow::resized()
         r.removeFromTop (4);
     }
     auto opts = r.removeFromTop (24);
-    pitchLabel.setBounds (opts.removeFromLeft (90));
-    pitch.setBounds (opts.removeFromLeft (180));
+    auto oscOpts = opts;  // an Osc and a Shaper never show both, so each starts at the left: in a narrow row ADAA was cut off
+    pitchLabel.setBounds (oscOpts.removeFromLeft (90));
+    pitch.setBounds (oscOpts.removeFromLeft (180));
     osLabel.setBounds (opts.removeFromLeft (100));
     oversample.setBounds (opts.removeFromLeft (130));
     opts.removeFromLeft (10);

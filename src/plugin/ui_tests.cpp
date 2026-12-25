@@ -3853,8 +3853,15 @@ void canvasTests()
         for (const auto& e : cv.graph().edges)
             if (e.from == cvOut (session.document(), 2) && e.to == cvRead (session.document(), 4))
                 added = e;
-        const auto p0 = cv.portScreenPos (added.from), p1 = cv.portScreenPos (added.to);
-        const auto middle = (p0 + p1) * 0.5f;  // the curve passes through the middle of its end points
+        const auto line = cv.cableLine (added);  // it may go around a node, so the click is taken from the way it really runs
+        juce::Point<float> middle;
+        float longest = -1.0f;
+        for (size_t i = 1; i < line.size(); ++i)
+            if (line[i - 1].getDistanceFrom (line[i]) > longest)
+            {
+                longest = line[i - 1].getDistanceFrom (line[i]);
+                middle = cv.toScreen ((line[i - 1] + line[i]) * 0.5f);
+            }
         cv.press (middle, false);
         cv.release (middle);
         CHECK (cv.selectedEdge (sel) && sel.to == added.to);

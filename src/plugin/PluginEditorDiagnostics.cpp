@@ -24,6 +24,21 @@ juce::String codes (const std::vector<sqn::Diagnostic>& list)
     return c.joinIntoString (", ");
 }
 
+juce::String midiFact (const sqn::MidiActivity::Message& m)
+{
+    using Kind = sqn::MidiActivity::Kind;
+    const auto channel = " (channel " + juce::String (m.channel) + ")";
+    switch (m.kind)
+    {
+        case Kind::None: break;
+        case Kind::Note: return "note " + juce::String (m.data1) + channel;
+        case Kind::Controller: return "controller " + juce::String (m.data1) + channel;
+        case Kind::PitchBend: return "pitch bend" + channel;
+        case Kind::Program: return "program change " + juce::String (m.data1) + channel;
+    }
+    return "nothing";
+}
+
 const char* causeName (sqn::NoSoundCause c)
 {
     using N = sqn::NoSoundCause;
@@ -137,6 +152,12 @@ juce::String SqnEditor::diagnosticsText() const
     section ("Sound");
     field ("Output level", dbfs (meter.levelDb) + " (peak hold " + dbfs (meter.holdDb) + ")");
     field ("Clip lamp", lamp.lit ? "on" : "off");
+    // SQN alone (its own processBlock), and the last message from outside: kind, numbers and channel, no device name.
+    const auto load = proc.loadMeter().read();
+    field ("CPU load of SQN", proc.loadMeter().blocks() == 0 ? juce::String ("not measured")
+                                  : juce::String (juce::roundToInt (load.average * 100.0f)) + " % of the block time (peak of the last seconds "
+                                        + juce::String (juce::roundToInt (load.peak * 100.0f)) + " %)");
+    field ("MIDI last received", midiFact (proc.midiActivity().last()));
     field ("Master", juce::String (doc.setting (sqn::Setting::MasterGainDb), 1) + " dB");
     juce::String finding;
     int slot = -1;

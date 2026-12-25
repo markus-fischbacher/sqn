@@ -1,6 +1,6 @@
 # No sound?
 
-You play but hear nothing. SQN then measures how far the sound gets and writes the reason into the status line at the bottom. On its own the sentence only appears after you have played notes and it has stayed silent for a few seconds. You can also ask: click the level meter at the top (in the app also the MIDI lamp) or choose "No sound?" in the gear menu.
+You play but hear nothing. SQN then measures how far the sound gets and writes the reason into the status line at the bottom. On its own the sentence only appears after you have played notes and it has stayed silent for a few seconds. You can also ask: click the level meter at the top or the MIDI lamp at the bottom right or choose "No sound?" in the gear menu.
 
 ## What the sentences mean
 

@@ -286,7 +286,7 @@ Das Plugin muss in jeder DAW stabil laufen, auch bei kaputten Formeln, extremen 
 - **Audio-Thread:** Keine Speicherzuweisung, keine Locks, keine Dateizugriffe, keine Netzwerkaufrufe. Änderungen wechseln als fertig gebautes Objekt per atomarem Austausch hinein.
 - **Ausgang:** NaN, Unendlich und Division durch null werden abgefangen, ein DC-Filter und ein weicher Limiter schützen die Lautsprecher. Der Limiter ist an, Du kannst ihn ausschalten, eine KI nicht (Maxx, 24.12.2026).
 - **Aliasing:** Oversampling bei steilen Kurven und Verzerrung, mit **einer** Qualitätsstufe *(Maxx, 24.12.2026: Im Blindvergleich gab es keine verlässliche Vorliebe für die genauere Version)*.
-- **CPU:** Control-Rate für langsame Rollen, vektorisierte Auswertung, Morph rechnet nur dann zwei Eingänge, wenn er nicht am Anschlag steht. Eine Anzeige der CPU-Last im Plugin kommt später (Maxx, 24.12.2026: nicht nötig für die Beta).
+- **CPU:** Control-Rate für langsame Rollen, vektorisierte Auswertung, Morph rechnet nur dann zwei Eingänge, wenn er nicht am Anschlag steht. Die Anzeige der CPU-Last steht in der Statuszeile (Maxx, 25.12.2026: für die Beta vorgezogen; vorher „später“).
 - **Tests:** Automatische Tests für den Formel-Parser, den Prüfer und die Patch-Befehle, Klangtests mit Messwerten (kein Rauschen, kein Clipping) und Lasttests mit vielen Stimmen.
 - **Plugin-Validierung:** Prüfung mit dem VST3-Validator und mindestens Ableton Live als Test-Host, bevor ein Release erscheint.
 - **Zustand speichern:** Patches und Parameterzuordnung werden versioniert gespeichert, damit ältere Projekte nach Updates weiter laden.
@@ -449,7 +449,7 @@ Dieser Abschnitt prüft den Plan aus Sicht von jemandem, der Musik machen will u
 
 - **Start:** Das Plugin lädt ein Preset, das auf Tastendruck klingt, in angenehmer Lautstärke. Die Standalone-App wählt das Standard-Audiogerät selbst und zeigt, wenn MIDI oder Ton fehlen.
 - **Kurze Führung:** Beim ersten Start gibt es eine abbrechbare Tour mit vier bis fünf Schritten: Preset wählen, Macro drehen, Würfeln, Speichern. Sie lässt sich im Hilfemenü wiederholen.
-- **„Kein Ton?“-Hilfe:** Ein stiller Patch ist das häufigste Einsteigerproblem. Die Oberfläche zeigt eine MIDI-Lampe, eine Pegelanzeige und bei Stille eine Diagnose in einfachen Worten, zum Beispiel „Keine MIDI-Noten kommen an“ oder „Die Lautstärke-Formel liefert null“. Die MIDI-Lampe gibt es zuerst nur in der App, im Plugin später (Maxx, 24.12.2026).
+- **„Kein Ton?“-Hilfe:** Ein stiller Patch ist das häufigste Einsteigerproblem. Die Oberfläche zeigt eine MIDI-Lampe, eine Pegelanzeige und bei Stille eine Diagnose in einfachen Worten, zum Beispiel „Keine MIDI-Noten kommen an“ oder „Die Lautstärke-Formel liefert null“. Die MIDI-Lampe steht in Plugin und App in der Statuszeile (Maxx, 25.12.2026).
 - **„Zurück zum Original“:** Jedes Preset lässt sich mit einem Klick zurücksetzen, und ein Vergleichsschalter zeigt den Klang vor der Änderung. Nichts, was man ausprobiert, geht kaputt.
 
 **3. Sprache ohne Fachwörter**
@@ -1038,7 +1038,7 @@ Der UI/UX-Designer hat die Abschnitte zu Canvas, Formeleditor, Themes, Macros un
 
 - **Einfach (Standard):** Preset-Browser mit Suche und Pfeilen, acht benannte Macros, XY-Pad, Würfel mit Sperren, Effekte, Klanganzeige, Rückgängig und Wiederholen. Keine Formeln, keine Slots.
 - **Experte:** Slot-Liste mit Statusanzeigen, Formeleditor mit Kurve und Funktionspanel, Regler mit Macro-Verbindungen, Aktivitätsprotokoll. Das Canvas ist die dritte Stufe und bleibt eine Erweiterung dieser Ansicht. Der Master-Regler ist bei 960×600 sichtbar, und der Knopf „Bibliothek“ sitzt fest in einer Leiste unter der Slot-Liste (Maxx, 24.12.2026).
-- **Kopfzeile (immer da):** Preset-Name, Rückgängig und Wiederholen, Ansichtswechsel, Theme, MCP-Anzeige. CPU-Anzeige und MIDI-Lampe kommen im Plugin später (Maxx, 24.12.2026).
+- **Kopfzeile (immer da):** Preset-Name, Rückgängig und Wiederholen, Ansichtswechsel, Theme, MCP-Anzeige. CPU-Anzeige und MIDI-Lampe stehen rechts in der Statuszeile (Maxx, 25.12.2026).
 
 ### Zu entscheiden
 

@@ -10202,9 +10202,9 @@ void noSoundTests()
         r.proc.app().deviceManager = nullptr;  // "fixed"
         r.ed.askNoSound();
         CHECK (r.text() == tr (Text::nosound_no_notes));
-        auto& lamp = r.ed.appBar()->midiLamp();
+        auto& lamp = r.ed.midiLampDisplay();
         r.ed.applySettingsChoice (1);  // any language change drops the answer
-        lamp.mouseDown (makeMouseEvent (lamp, { 2.0f, 2.0f }));
+        lamp.onClick();
         CHECK (r.text() == tr (Text::nosound_no_notes));
     }
     ui::setLangChoice (ui::LangChoice::System);
@@ -10254,6 +10254,336 @@ void noSoundTests()
             }
 }
 
+// ---- the MIDI lamp and the CPU meter at the right end of the status line (SPEC-oberflaeche section 15). Runs in both languages.
+void statusMeterTests()
+{
+    std::printf ("ui tests: status line meters\n");
+    using ui::Text;
+    using ui::tr;
+    using R = sqn::Role;
+    using Kind = sqn::MidiActivity::Kind;
+    const bool de = ui::lang() == sqn::Lang::De;
+
+    const auto send = [] (SqnProcessor& p, const juce::MidiMessage& m, bool bypassed = false)
+    {
+        juce::AudioBuffer<float> buf (2, 480);
+        juce::MidiBuffer midi;
+        midi.addEvent (m, 0);
+        if (bypassed)
+            p.processBlockBypassed (buf, midi);
+        else
+            p.processBlock (buf, midi);
+    };
+
+    // Which messages count, plug-in and app, and what the tooltip says.
+    for (const bool app : { false, true })
+    {
+        SoundRig r (app);
+        auto& lamp = r.ed.midiLampDisplay();
+        CHECK (lamp.isShowing() || lamp.isVisible());
+        CHECK (lamp.getTooltip().startsWith (tr (Text::midi_lamp_nothing)));
+        CHECK (lamp.getTitle() == (de ? "MIDI-Lampe" : "MIDI lamp"));
+        lamp.tick (1000.0);
+        CHECK (! lamp.isLit());
+
+        send (r.proc, juce::MidiMessage::noteOn (3, 60, 0.8f));
+        lamp.tick (2000.0);
+        CHECK (lamp.isLit());
+        const juce::String note = de ? "Zuletzt: Note C4 (60), Kanal 3" : "Last: note C4 (60), channel 3";
+        CHECKM (lamp.getTooltip().startsWith (note), "%s", lamp.getTooltip().toRawUTF8());
+        CHECK (lamp.getDescription() == lamp.getTooltip());
+        lamp.tick (2000.0 + ui::MidiLampDisplay::kLitMs - 1.0);
+        CHECK (lamp.isLit());
+        lamp.tick (2000.0 + ui::MidiLampDisplay::kLitMs + 1.0);
+        CHECK (! lamp.isLit());
+
+        send (r.proc, juce::MidiMessage::noteOff (3, 60));
+        send (r.proc, juce::MidiMessage::allNotesOff (1));
+        lamp.tick (3000.0);
+        CHECK (! lamp.isLit() && lamp.getTooltip().startsWith (note));
+
+        const std::pair<juce::MidiMessage, juce::String> others[] = {
+            { juce::MidiMessage::controllerEvent (1, 74, 12), de ? "Controller 74, Wert 12, Kanal 1" : "controller 74, value 12, channel 1" },
+            { juce::MidiMessage::controllerEvent (2, 1, 99), de ? "Modulationsrad (Controller 1), Wert 99, Kanal 2" : "mod wheel (controller 1), value 99, channel 2" },
+            { juce::MidiMessage::controllerEvent (1, 64, 127), de ? "Haltepedal getreten, Kanal 1" : "sustain pedal down, channel 1" },
+            { juce::MidiMessage::controllerEvent (1, 64, 0), de ? "Haltepedal losgelassen, Kanal 1" : "sustain pedal up, channel 1" },
+            { juce::MidiMessage::pitchWheel (16, 12000), de ? "Pitchrad, Kanal 16" : "pitch bend, channel 16" },
+            { juce::MidiMessage::programChange (1, 4), de ? "Programmwechsel 5, Kanal 1" : "program change 5, channel 1" },
+        };
+        double at = 4000.0;
+        for (const auto& [message, words] : others)
+        {
+            send (r.proc, message);
+            lamp.tick (at += 1000.0);
+            CHECKM (lamp.isLit() && lamp.getTooltip().contains (words), "%s", lamp.getTooltip().toRawUTF8());
+        }
+
+        // Bypassed: the notes still arrive.
+        const auto before = r.proc.midiActivity().last().count;
+        send (r.proc, juce::MidiMessage::noteOn (1, 40, 0.5f), true);
+        CHECK (r.proc.midiActivity().last().count == before + 1);
+    }
+
+    // SQN's own keys and "Listen" do not light it: the lamp answers whether the keyboard or the DAW reaches SQN.
+    {
+        SoundRig r (true);
+        r.proc.app().postMidi (0x90, 60, 100);
+        r.proc.app().postMidi (0xB0, 1, 50);
+        r.run (0.1);
+        CHECK (r.proc.startPreview (r.proc.session().document(), 57, 0.2));
+        r.run (0.1);
+        CHECK (r.proc.midiActivity().last().kind == Kind::None);
+        r.ed.midiLampDisplay().tick (1000.0);
+        CHECK (! r.ed.midiLampDisplay().isLit());
+    }
+
+    // The CPU meter: measured per block, not offline, shown smoothed with a peak, warning from kWarnPercent on.
+    {
+        SoundRig r;
+        auto& cpu = r.ed.cpuDisplay();
+        CHECK (cpu.percent() == 0 && ! cpu.warning());
+        CHECK (cpu.getTitle() == (de ? "CPU-Auslastung 0 %" : "CPU load 0 %"));
+        r.proc.setNonRealtime (true);
+        r.run (0.5);
+        CHECK (r.proc.loadMeter().blocks() == 0);
+        r.proc.setNonRealtime (false);
+        r.run (0.5);
+        CHECK (r.proc.loadMeter().blocks() == 50);
+
+        auto& load = r.proc.loadMeterForTest();
+        const auto feed = [&load] (double share, int blocks)
+        {
+            for (int i = 0; i < blocks; ++i)
+                load.add (share * 0.01, 0.01);
+        };
+        load.reset();
+        feed (0.12, 800);
+        cpu.tick (1000.0);
+        CHECKM (cpu.percent() == 12 && cpu.peakPercent() == 12 && ! cpu.warning(), "%d %d", cpu.percent(), cpu.peakPercent());
+        CHECK (cpu.getTooltip().contains ("12 %") && ! cpu.getTooltip().contains (tr (Text::cpu_tooltip_high)));
+        CHECK (! cpu.getTooltip().containsIgnoreCase ("Takt"));
+        feed (0.69, 1);
+        cpu.tick (1300.0);
+        CHECK (cpu.peakPercent() == 69 && ! cpu.warning());
+        feed (0.70, 1);
+        cpu.tick (1400.0);  // not before the next refresh
+        CHECK (cpu.peakPercent() == 69);
+        cpu.tick (1600.0);
+        CHECK (cpu.peakPercent() == 70 && cpu.warning() && cpu.percent() < 20);
+        CHECK (cpu.getTooltip().contains (tr (Text::cpu_tooltip_high)));
+        CHECK (cpu.getTitle().endsWith (de ? "hoch" : "high"));
+        // the host stops calling: nothing is needed, nothing stays on the screen
+        cpu.tick (1600.0 + ui::CpuDisplay::kStalledMs + ui::CpuDisplay::kRefreshMs);
+        CHECK (cpu.percent() == 0 && cpu.peakPercent() == 0 && ! cpu.warning());
+    }
+
+    // Paints only when something shown changes.
+    {
+        SoundRig r;
+        r.ed.setSize (960, 600);
+        auto& cpu = r.ed.cpuDisplay();
+        auto& lamp = r.ed.midiLampDisplay();
+        const auto image = [] (juce::Component& c) { return c.createComponentSnapshot (c.getLocalBounds(), false, 2.0f); };
+        // unlit is a ring, lit is a full dot: the middle differs in shape
+        const auto off = image (lamp);
+        send (r.proc, juce::MidiMessage::noteOn (1, 60, 0.8f));
+        lamp.tick (1000.0);
+        const auto on = image (lamp);
+        const juce::Point<int> middle (16, lamp.getHeight());
+        CHECK (on.getPixelAt (middle.x, middle.y) != off.getPixelAt (middle.x, middle.y));
+        lamp.tick (5000.0);
+
+        // A steady load: after it has settled, the editor's timer brings no new paint (in a window a repaint is what calls paint).
+        auto& load = r.proc.loadMeterForTest();
+        load.reset();
+        for (int i = 0; i < 600; ++i)
+            load.add (0.002, 0.01);
+        cpu.tick (10000.0);
+        int changes = 0;
+        for (int tick = 1; tick < 300; ++tick)  // 10 s at 30 Hz
+        {
+            const auto before = cpu.getTitle() + juce::String (cpu.peakPercent());
+            load.add (0.002, 0.01);
+            cpu.tick (10000.0 + tick * 33.0);
+            if (cpu.getTitle() + juce::String (cpu.peakPercent()) != before)
+                ++changes;
+        }
+        CHECKM (changes == 0 && cpu.percent() == 20, "%d changes of the number at a steady load of %d %%", changes, cpu.percent());
+    }
+
+    // Two instances do not know of each other.
+    {
+        SoundRig a, b;
+        send (a.proc, juce::MidiMessage::noteOn (1, 60, 0.8f));
+        a.proc.loadMeterForTest().reset();
+        for (int i = 0; i < 100; ++i)
+            a.proc.loadMeterForTest().add (0.008, 0.01);
+        for (auto* r : { &a, &b })
+        {
+            r->ed.midiLampDisplay().tick (1000.0);
+            r->ed.cpuDisplay().tick (1000.0);
+        }
+        CHECK (a.ed.midiLampDisplay().isLit() && ! b.ed.midiLampDisplay().isLit());
+        CHECK (a.ed.cpuDisplay().percent() > 50 && b.ed.cpuDisplay().percent() == 0);
+        CHECK (b.proc.midiActivity().last().kind == Kind::None);
+    }
+
+    // Measuring does not change the sound: bit for bit the same with the meter running (realtime) and not (offline).
+    {
+        SqnProcessor measured, offline;
+        std::vector<float> first, second;
+        const auto render = [] (SqnProcessor& p, std::vector<float>& out, bool nonRealtime)
+        {
+            p.setNonRealtime (nonRealtime);
+            p.prepareToPlay (48000.0, 256);
+            juce::AudioBuffer<float> buf (2, 256);
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 48, 0.8f), 3);
+            midi.addEvent (juce::MidiMessage::noteOn (1, 55, 0.6f), 100);
+            for (int i = 0; i < 400; ++i)
+            {
+                buf.clear();
+                p.processBlock (buf, midi);
+                midi.clear();
+                for (int ch = 0; ch < 2; ++ch)
+                    out.insert (out.end(), buf.getReadPointer (ch), buf.getReadPointer (ch) + 256);
+            }
+        };
+        render (measured, first, false);
+        render (offline, second, true);
+        CHECK (measured.loadMeter().blocks() == 400 && offline.loadMeter().blocks() == 0);
+        CHECK (first.size() == second.size() && std::memcmp (first.data(), second.data(), first.size() * sizeof (float)) == 0);
+    }
+
+    // What it costs (printed, not checked: a busy runner says nothing about it). Audio thread: the two clock reads and the stores of
+    // one block. Window: one tick of the editor's timer, and one paint of the two displays with what is under them.
+    {
+        SoundRig r;
+        r.ed.setSize (960, 600);
+        sqn::LoadMeter meter;
+        constexpr int kBlocks = 200000;
+        const auto ticksToSeconds = [] (juce::int64 from) { return juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - from); };
+        auto from = juce::Time::getHighResolutionTicks();
+        for (int i = 0; i < kBlocks; ++i)
+        {
+            const sqn::LoadMeter::Scope measured (meter, 128, 48000.0, true);
+        }
+        std::printf ("meters: %.0f ns per audio block (a block of 128 samples at 48 kHz lasts 2666667 ns)\n", ticksToSeconds (from) / kBlocks * 1.0e9);
+        from = juce::Time::getHighResolutionTicks();
+        for (int i = 0; i < kBlocks; ++i)
+        {
+            r.ed.midiLampDisplay().tick (1000.0 + i * 33.0);
+            r.ed.cpuDisplay().tick (1000.0 + i * 33.0);
+        }
+        std::printf ("meters: %.0f ns per timer tick (30 a second)\n", ticksToSeconds (from) / kBlocks * 1.0e9);
+        const auto area = r.ed.midiLampDisplay().getBounds().getUnion (r.ed.cpuDisplay().getBounds());
+        from = juce::Time::getHighResolutionTicks();
+        for (int i = 0; i < 500; ++i)
+            juce::ignoreUnused (r.ed.createComponentSnapshot (area, true, 2.0f));
+        std::printf ("meters: %.0f us per repaint of the two displays (only when they change: at most 4 a second, plus the lamp)\n",
+                     ticksToSeconds (from) / 500 * 1.0e6);
+    }
+
+    // "Diagnose speichern" has both.
+    {
+        const auto report = [] (SoundRig& r)
+        {
+            r.ed.applySettingsChoice (SqnEditor::kDiagnosticsMenuId);
+            auto* panel = r.ed.diagnosticsPanel();
+            CHECK (panel != nullptr);
+            if (panel == nullptr)
+                return juce::String();
+            pumpUntil ([&] { return panel->saveButton().isEnabled(); }, 10000);
+            return panel->report();
+        };
+        SoundRig quiet;
+        const auto none = report (quiet);
+        CHECK (none.contains ("MIDI last received: nothing") && none.contains ("CPU load of SQN: not measured"));
+        SoundRig r;
+        send (r.proc, juce::MidiMessage::noteOn (2, 61, 0.8f));
+        const auto text = report (r);
+        CHECK (text.contains ("MIDI last received: note 61 (channel 2)"));
+        CHECK (text.contains ("CPU load of SQN: ") && text.contains ("% of the block time (peak of the last seconds "));
+    }
+
+    // Place: at both sizes, both views, plug-in and app, at the right end of the status line, inside the window, over nothing;
+    // also at 200 % zoom. A click on the lamp asks "Kein Ton?".
+    for (const bool app : { false, true })
+        for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+            for (const auto size : { std::pair<int, int> (960, 600), std::pair<int, int> (800, 500) })
+                for (const int zoom : { 100, 200 })
+                {
+                    SoundRig r (app);
+                    r.ed.setView (view);
+                    r.ed.setZoomPercent (zoom);
+                    r.ed.setSize (size.first, size.second);
+                    r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "1" } });
+                    auto& cpu = r.ed.cpuDisplay();
+                    auto& lamp = r.ed.midiLampDisplay();
+                    const juce::String what = juce::String (app ? "app" : "plug-in") + (view == SqnEditor::View::Simple ? " simple " : " expert ") + juce::String (size.first) + " " + juce::String (zoom);
+                    CHECKM (cpu.isVisible() && lamp.isVisible(), "%s", what.toRawUTF8());
+                    CHECKM (cpu.getY() >= r.ed.getHeight() - 30 && cpu.getRight() <= r.ed.getWidth() - 18 && lamp.getRight() < cpu.getX(), "%s", what.toRawUTF8());
+                    juce::StringArray problems;
+                    checkLayout (r.ed, problems, what);
+                    reportProblems (problems, what);
+                    r.ed.askNoSound();
+                    checkSentenceFits (r.ed, what);
+                    r.ed.setZoomPercent (100);
+                }
+    ui::UserSettings::set ("view", "expert");
+    {
+        SoundRig r;
+        r.ed.midiLampDisplay().onClick();
+        CHECK (r.text() == tr (Text::nosound_no_notes) && r.hinted());
+    }
+
+    // Pictures for the eyes, and the colours come from the theme: normal, lit, warning, in every theme and at both sizes.
+    for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+    {
+        ui::UserSettings::set ("theme", theme);
+        for (const bool app : { false, true })
+            for (const auto size : { std::pair<int, int> (960, 600), std::pair<int, int> (800, 500) })
+                for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+                {
+                    SoundRig r (app);
+                    r.ed.setView (view);
+                    r.ed.setSize (size.first, size.second);
+                    r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "gate" } });
+                    auto& load = r.proc.loadMeterForTest();
+                    const juce::String base = juce::String (app ? "app-" : "plugin-") + (view == SqnEditor::View::Simple ? "simple-" : "expert-") + juce::String (size.first) + "-" + theme;
+                    const auto show = [&] (double share, double spike, const char* state, double at)
+                    {
+                        load.reset();
+                        for (int i = 0; i < 600; ++i)
+                            load.add (share * 0.01, 0.01);
+                        load.add (spike * 0.01, 0.01);
+                        r.ed.cpuDisplay().tick (at);
+                        shot (r.ed, (base + "-" + state).toRawUTF8());
+                    };
+                    send (r.proc, juce::MidiMessage::noteOn (1, 60, 0.8f));
+                    r.ed.midiLampDisplay().tick (juce::Time::getMillisecondCounterHiRes() + 100000.0);
+                    show (0.12, 0.31, "normal", juce::Time::getMillisecondCounterHiRes() + 100000.0);
+                    CHECK (! r.ed.cpuDisplay().warning());
+                    show (0.58, 0.86, "warn", juce::Time::getMillisecondCounterHiRes() + 101000.0);
+                    CHECK (r.ed.cpuDisplay().warning());
+                    CHECK (pixelsNear (r.ed.cpuDisplay().createComponentSnapshot (r.ed.cpuDisplay().getLocalBounds(), false, 2.0f), ui::col::warn(), 30) > 40);
+                }
+    }
+    // The narrowest case: a long warning in the line at 800 x 500.
+    ui::UserSettings::set ("theme", "neon-cyber");
+    for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+    {
+        SoundRig r;
+        r.ed.setView (view);
+        r.ed.setSize (800, 500);
+        r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "1" } });  // SQN-P040: the amp never falls
+        shot (r.ed, view == SqnEditor::View::Simple ? "long-simple-800" : "long-expert-800");
+    }
+    ui::UserSettings::set ("theme", "neon-cyber");
+    ui::UserSettings::set ("view", "expert");
+}
+
+
 // The whole run in order, cut into parts that ctest runs side by side (--part <name>), each in a process and SQN_USER_DIR of its own.
 // Without --part everything runs, in this order. A new part also goes into SQN_UI_PARTS in CMakeLists.txt (sqn_ui_tests_parts checks).
 struct UiPart
@@ -10289,6 +10619,7 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               appTests();
               panicTests();
               noSoundTests();
+              statusMeterTests();
           } },
         { "gap", [root, shotsTo]
           {
@@ -10389,6 +10720,7 @@ int main (int argc, char** argv)
         ui::UserSettings::set ("theme", "neon-cyber");
         shotDir = shotBase;
         noSoundTests();
+        statusMeterTests();
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }

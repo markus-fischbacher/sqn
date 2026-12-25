@@ -662,8 +662,14 @@ void soundCheck (Episode& e, Rig& r, Rng& g)
     const auto& st = r.p->session().status();
     // A formula with errors keeps playing its last good version in this instance only, and the two states below differ by
     // design. Varying start phases count the strikes of the instance.
+    // Nor can formulas with huge values be compared (the script writes some: " / 0" divides by 1e-9): the sine of 1e9 turns
+    // the last bit of a phase into another sound.
+    bool wild = false;
+    for (const auto& slot : r.p->session().document().slots)
+        for (const char* t : { "/ 0", "1000000.0", "^ -1.0" })
+            wild = wild || slot.formula.find (t) != std::string::npos;
     const bool comparable = st.published && st.slots.empty() && st.patch.empty() && st.nodes.empty()
-                            && r.setting (sqn::Setting::StartPhase) < 0.5;
+                            && r.setting (sqn::Setting::StartPhase) < 0.5 && ! wild;
     const auto state = stateOf (*r.p);
     const auto parsed = sqn::parsePatch (state);
     if (! parsed.ok)

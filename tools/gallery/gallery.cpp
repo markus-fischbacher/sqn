@@ -395,6 +395,7 @@ struct Rendered
 {
     juce::Image image;
     bool ok = false;
+    bool late = false;  // the moment the picture shows was over before it could be drawn: render again
 };
 
 Rendered renderSpec (const Spec& s)
@@ -715,6 +716,12 @@ Rendered renderSpec (const Spec& s)
     if (! live)
         pump (60);
     ed.refreshNow();
+    // On a slow machine the typing pause (400 ms) can be over by now: the formula is taken over and shows its error.
+    if (s.scene == Scene::Completion && session.document().slots[0].formula == "si")
+    {
+        r.late = true;
+        return r;
+    }
     const float scale = static_cast<float> (s.zoom) / 100.0f * static_cast<float> (s.density);
     const auto bounds = target->getLocalBounds();
     juce::Image img (juce::Image::ARGB, juce::roundToInt (static_cast<float> (bounds.getWidth()) * scale), juce::roundToInt (static_cast<float> (bounds.getHeight()) * scale), true, juce::SoftwareImageType());
@@ -757,6 +764,14 @@ bool gFast = false, gInformational = false;
 juce::String gOnly;
 int gRenderErrors = 0;
 
+Rendered renderInTime (const Spec& s)
+{
+    auto r = renderSpec (s);
+    for (int tries = 1; r.late && tries < 5; ++tries)
+        r = renderSpec (s);
+    return r;
+}
+
 const Item* ensure (const Spec& s)
 {
     const auto id = idOf (s);
@@ -765,7 +780,7 @@ const Item* ensure (const Spec& s)
     Item item;
     item.spec = s;
     item.id = id;
-    auto first = renderSpec (s);
+    auto first = renderInTime (s);
     if (! first.ok)
     {
         ++gRenderErrors;
@@ -775,7 +790,7 @@ const Item* ensure (const Spec& s)
     }
     if (! gFast)
     {
-        auto second = renderSpec (s);
+        auto second = renderInTime (s);
         item.deterministic = second.ok && sameBits (first.image, second.image);
         if (! item.deterministic)
         {

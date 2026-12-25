@@ -7,6 +7,7 @@
 - [Trommelfell-Tom](membrane-tom.md): Ein Tom wie auf gespanntem Fell, mit Tonabfall.
 - [Oberton-Lead](cheby-lead.md): Ein hohler Lead mit spätem Vibrato.
 - [808-Hi-Hat](hihat-808.md): Metallische Hi-Hat aus sechs Rechtecken.
+- [Rausch-Hi-Hat](noise-hat.md): Eine weiche Hi-Hat aus gefiltertem Rauschen.
 - [Riser im Takt](log-riser.md): Ein Ton, der gleichmäßig nach oben klettert und heller wird.
 - [Shepard-Riser](shepard-riser.md): Scheint endlos zu steigen. Spiele eine sehr tiefe Note (C1).
 - [Goldene Melodie](golden-melody.md): Eine Melodie, die nie genau wiederkehrt.

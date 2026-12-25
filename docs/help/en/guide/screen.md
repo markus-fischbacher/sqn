@@ -6,9 +6,19 @@ SQN has two views. Both show the same sound: switching changes nothing you hear.
 
 - **Name of the sound** with ◀ and ▶: the [preset list](presets.md).
 - **Undo** and **Redo**. Try anything, you can always go back.
-- **Master** (loudness) and level meter. A click on the meter asks [No sound?](no-sound.md)
+- **Master** (loudness, with slider and number box) and level meter. A click on the meter asks [No sound?](no-sound.md)
 - **Panic**: stops all notes, and the echo and reverb too.
 - **Gear**: language, "First steps", "No sound?", About Sine Qua Non.
+
+## Bottom right: MIDI and CPU
+
+- **MIDI**: the ring turns into a full dot for a moment when a note, a controller, the pitch wheel or a program change arrives. Rest the mouse on it and it says what came last (for example "note C4 (60), channel 1"; Live and Logic call this note C3). The keys in the app window and "Listen" do not light it: it only shows what comes from outside. A click asks [No sound?](no-sound.md)
+- **CPU**: how much of the time for one audio block SQN needs. The mark in the bar holds the highest peak of the last seconds. Your DAW shows another number because it adds up all tracks and plug-ins.
+- If a **triangle** appears (from a peak of 70 %), it may crackle. Then: fewer voices or unison voices ("Sound" tab), less oversampling in the slot, simplify slots with the "fast" compute rate.
+
+## Setting a control finely
+
+Hold **Shift** while you drag: the value moves only a tenth as far. This works on every rotary knob and slider, on the XY dot and on the handles of the curves. **Shift** with the mouse wheel or the arrow keys is fine, too. The wheel alone scrolls the view and changes no control; with **Cmd** (Mac) or **Ctrl** (Windows) it does.
 
 ## Simple
 
@@ -34,7 +44,7 @@ On the left are the **slots**, up to 8 places for formulas, each with a curve. O
 | Canvas | the same slots as a picture with cables |
 | Dice | [roll new sounds](dice.md) |
 
-Below the slots you find **+ Add slot** and the **Library** with finished [blocks](../blocks/index.md) and [whole sounds](../sounds/index.md). A block replaces the formula of one slot, a whole sound replaces the whole patch. Undo brings either back.
+Below the slots there is a fixed bar that does not scroll away. It holds **+ Add slot** and the **Library** with finished [blocks](../blocks/index.md) and [whole sounds](../sounds/index.md). A block replaces the formula of one slot, a whole sound replaces the whole patch. Undo brings either back.
 
 ## Only in the app
 

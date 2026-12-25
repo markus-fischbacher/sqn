@@ -94,6 +94,12 @@ Not every role may read everything (`ph` only in Osc, `x` only in Shaper). The r
 
 A tone is an oscillation, and `ph` says where it currently is: 0 is the start, 0.5 is halfway, 1 is the start again. The engine advances `ph` by `freq / sample rate` per sample and wraps from 1 back to 0. That is why `sin(tau * ph)` makes exactly one sine oscillation per turn and sounds at the pitch of the key. The `tau` converts turns into the angle that `sin` expects. Pitch slots and the pitch wheel change how fast `ph` runs. If an Osc has no Pitch slot as its source, the note plus pitch wheel is used.
 
+### Oscillation start: same or varying
+
+Normally every strike starts at the same point of the oscillation: a kick sounds alike at every hit. In the "Sound" tab you can set **Oscillation start** to **varying**. Then `ph` starts elsewhere at every strike, for all Osc slots and every unison voice. Pads, basses and wide leads sound more alive that way.
+
+The price: the point depends on the key and on the position in the song. Playback and bounce at the same place sound alike, a **moved clip sounds slightly different**. With the DAW stopped every strike differs and you cannot repeat a particular one. The attack of wide sounds (unison) varies in level. Formulas that use `t` or `phasor(f)` instead of `ph` do not change.
+
 ### Order and "read forward only"
 
 First the Note-Index calculates (it sets the pitch that all others see), then the slots 1 to 8. **A slot reads only slots with a lower number** (`s1` to `s(n−1)`). This is the "chaining is forward-only" rule. It exists so that every slot already has all its inputs ready at every moment. A slot that read itself or a later slot would need a value from the future, or a feedback loop, which version 1 does not have. That is also why the canvas runs from left to right.
@@ -101,7 +107,7 @@ First the Note-Index calculates (it sets the pitch that all others see), then th
 ### How the slots become a sound
 
 1. **The signal** comes from the **last Osc or Shaper slot** (the highest number). Further Osc slots below it are only ingredients that another slot reads as `sN`. A Shaper reads as `x` the nearest Osc or Shaper slot with a lower number.
-2. The signal goes through the **Filter**. Type (low-pass, high-pass, band-pass) and resonance are settings of the patch. The Filter slot only delivers the cutoff, relative to the note: the filter follows the played pitch.
+2. The signal goes through the **Filter**. Type (low-pass, high-pass, band-pass) and resonance are settings of the patch. A [macro](macros.md) can drive the resonance too. The Filter slot only delivers the cutoff, relative to the note: the filter follows the played pitch.
 3. Then the **Gate**: the signal is multiplied by the number of the Gate slot (0 to 1).
 4. Then the **Amp**: the signal is multiplied by the loudness (0 to 1).
 5. If the voice was made to yield, it fades out here in 2 ms.
@@ -132,7 +138,7 @@ voices (left/right) --> sum
 
 | What | Where it acts |
 |---|---|
-| **Knobs** `k1` to `k64` | A formula reads a knob when you write `k1` to `k64` into it. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob. The knob acts **in the middle of the formula**, in every slot that reads this knob. Changes apply from the next calculation block. |
+| **Knobs** `k1` to `k64` | A formula reads a knob when you write `k1` to `k64` into it. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob; right-click the number to turn it into one. The knob acts **in the middle of the formula**, in every slot that reads this knob. Changes apply from the next calculation block. |
 | **Macros** `m1` to `m8` | Two ways: a formula reads `m1` directly. Or you bind a macro to a knob with a right-click: the knob then reads "from + macro · (to − from)", and the macro takes priority over the automation of that knob. |
 | **Automation and MIDI learn** | In a DAW the host automates knobs, macros and settings. In the standalone app you assign a MIDI controller by right-clicking a macro, knob, morph position, master or glide ("MIDI learn", value 0 to 127 becomes 0 to 1). The assignment acts where the knob acts, not at a place of its own in the flow. |
 | **Patch settings** | Filter type and resonance (step Filter), unison (step Unison), voice mode, voices, glide and pitch bend range (step "A key is pressed"), scale (Note-Index), master and limiter (at the end), effects (behind the voices). |

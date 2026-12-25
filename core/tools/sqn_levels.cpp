@@ -4,7 +4,7 @@
 // Rule (Maxx, listening test 2026-12-20): equal loudness, -18 LUFS (BS.1770) per preset phrase, the same phrases and the same
 // measurement as the listening folder ("lautheit" row). Target and phrases live in level_target.h. The peak of the phrase must
 // stay under -1.5 dBFS; if it cannot, the target is missed and the report says so. The older single-note C3 peak is still
-// printed for information ("note peak").
+// printed for information ("note peak"). Files listed in <dir>/bank.json are left to sqn_bank_tests (their own phrases).
 //   sqn_levels --dir presets/factory [--lufs -18] [--apply | --check]
 #include <algorithm>
 #include <cmath>
@@ -41,9 +41,10 @@ int main(int argc, char** argv) {
         else if (a == "--check") check = true;
         else return std::fputs("usage: sqn_levels --dir DIR [--lufs LUFS] [--apply | --check]\n", stderr), 2;
     }
+    const std::set<std::string> bank = render::bankIds(dir);  // levelled by sqn_bank_tests
     std::vector<std::string> files;
     for (const auto& e : fs::directory_iterator(dir))
-        if (e.path().extension() == sqn::kPatchFileExtension) files.push_back(e.path().string());
+        if (e.path().extension() == sqn::kPatchFileExtension && !bank.count(e.path().stem().string())) files.push_back(e.path().string());
     std::sort(files.begin(), files.end());
     if (files.empty()) return std::fprintf(stderr, "no %s files in %s\n", sqn::kPatchFileExtension, dir.c_str()), 2;
 

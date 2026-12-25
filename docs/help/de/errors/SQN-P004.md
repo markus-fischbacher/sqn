@@ -13,7 +13,7 @@ Die Zahl mit dem Punkt ist markiert.
 
 ## Was tun
 
-Schreibe `1.0` statt `1.`. Eine ganze Zahl brauchst du ohne Punkt: `1`.
+Schreibe `1.0` statt `1.`. Eine ganze Zahl brauchst Du ohne Punkt: `1`.
 
 ## Beispiel
 

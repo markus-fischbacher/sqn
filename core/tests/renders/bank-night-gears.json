@@ -1,0 +1,17 @@
+{
+  "patch": "night-gears",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 444149,
+  "peak_dbfs": -4.6221,
+  "true_peak_dbfs": -4.6218,
+  "lufs_integrated": -17.9982,
+  "rms_dbfs": -20.6607,
+  "dc_left": -0.1690,
+  "dc_right": -0.0118,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "5203f5f56fa4972e"
+}

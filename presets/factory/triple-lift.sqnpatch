@@ -1,0 +1,71 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Triple Lift",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Trance arpeggio that counts in threes while the beat counts in fours, so each little climb starts elsewhere in the bar.",
+    "tags": ["arp", "trance", "bright", "sequence", "pluck"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.3,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 4.65,
+    "scale": 9,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.22,
+    "delay_note": 7,
+    "delay_feedback": 0.38,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 350,
+    "delay_highcut_hz": 7000,
+    "reverb_on": 1,
+    "reverb_mix": 0.18,
+    "reverb_decay_s": 2.2
+  },
+  "slots": [
+    {"id": 1, "role": "note_index", "formula": "mod(mod(floor(beat * 4.0), 16.0), 3.0) + mod(floor(mod(floor(beat * 4.0), 16.0) / 3.0), round(k1))"},
+    {"id": 2, "role": "amp", "formula": "min(frac(beat * 4.0) * 90.0, 1.0) * clamp((k3 - frac(beat * 4.0)) * 12.0, 0.0, 1.0) * exp(-frac(beat * 4.0) * k4) * (1.0 - 0.25 * min(mod(mod(floor(beat * 4.0), 16.0), 3.0), 1.0)) * (0.45 + 0.55 * vel) * (gate + (1.0 - gate) * exp(-t_off * 30.0))"},
+    {"id": 3, "role": "osc", "formula": "0.34 * (blsaw(ph) + blsaw(phasor(freq * (1.0 + k5)) + 0.37) + blsaw(phasor(freq * (1.0 - 0.9 * k5)) + 0.71)) + 0.2 * blsqr(phasor(freq * 2.0), 0.5)"},
+    {"id": 4, "role": "shaper", "formula": "tanh(k2 * s3) / (tanh(k2) * (0.75 + 0.2 * k2))"},
+    {"id": 5, "role": "filter", "formula": "k6 + 10.0 * vel + k7 * exp(-frac(beat * 4.0) * 6.0)"}
+  ],
+  "knobs": {
+    "k1": {"value": 4, "default": 4, "min": 2, "max": 6, "name": "Höhe"},
+    "k2": {"value": 1.325, "default": 1.325, "min": 0.3, "max": 8, "name": "Drive"},
+    "k3": {"value": 0.75, "default": 0.75, "min": 0.3, "max": 1, "name": "Notenlänge"},
+    "k4": {"value": 2.15, "default": 2.15, "min": 0, "max": 8, "name": "Zupfen"},
+    "k5": {"value": 0.006, "default": 0.006, "min": 0, "max": 0.02, "name": "Verstimmung"},
+    "k6": {"value": 32, "default": 32, "min": 0, "max": 66, "name": "Grundfilter"},
+    "k7": {"value": 19, "default": 19, "min": 0, "max": 48, "name": "Filterschlag"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Länge"},
+    "m3": {"value": 0.25, "default": 0.25, "name": "Härte"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Bewegung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m4", "min": 2, "max": 6},
+    {"knob": "k2", "macro": "m3", "min": 0.6, "max": 3.5},
+    {"knob": "k3", "macro": "m2", "min": 0.55, "max": 0.95},
+    {"knob": "k4", "macro": "m2", "min": 3.2, "max": 1.1},
+    {"knob": "k6", "macro": "m1", "min": 16, "max": 48},
+    {"knob": "k7", "macro": "m4", "min": 10, "max": 28},
+    {"setting": "delay_mix", "macro": "m2", "min": 0.1, "max": 0.34},
+    {"setting": "reverb_mix", "macro": "m2", "min": 0.08, "max": 0.28}
+  ],
+  "bindings": []
+}

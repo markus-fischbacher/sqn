@@ -1,6 +1,36 @@
 # The DAW program list (SPEC-presetverwaltung section 10): program 1, 2, ... (0 is "current sound"). Numbers are for ever:
-# append only, never reorder or remove.
+# append only, never reorder or remove. The order is frozen for hosts from the first beta on.
 kick
 bass
 arp
 pad
+fold-kick
+burst-clap
+wire-snare
+tin-lid
+clay-circle
+deep-current
+attractor-reese
+tunnel-roll
+jaw-motor
+floor-weight
+heavy-tally
+vowel-line
+accent-acid
+wide-dawn
+stiff-wire
+amber-tine
+dew-thread
+binary-stairs
+triple-lift
+night-gears
+dub-chord
+corner-organ
+grim-swirl
+golden-mist
+cellar-weather
+bit-fence
+slow-quilt
+countdown-riser
+last-bounce
+wrist-wax

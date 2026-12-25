@@ -11,7 +11,7 @@ Sägezahn ohne Aliasing: wie saw, aber nur mit den Obertönen, die Platz haben.
 
 ## Wozu
 
-Ersetzt `saw(ph)` direkt und klingt auch bei hohen Tönen sauber. An der Sprungstelle schwingt die Welle über 1 hinaus (bis etwa 1.17), sehr hohe Töne werden leiser. Die Tonhöhe misst `blsaw` aus der Phase selbst, deshalb stimmt es auch bei Pitch-Bend, Glide, `frac(2 * ph)` oder `phasor(f)`. Nur in Osc- und Shaper-Slots.
+Ersetzt `saw(ph)` direkt und klingt auch bei hohen Tönen sauber. An der Sprungstelle schwingt die Welle über 1 hinaus (bis etwa 1.17), sehr hohe Töne werden leiser. Die Tonhöhe misst `blsaw` aus der Phase selbst, deshalb stimmt es auch bei Pitch-Bend, Glide, `frac(2 * ph)` oder `phasor(f)`. Springt die Phase hart (Hard-Sync, gestufte Phasenmodulation), gilt für diesen Moment die letzte Tonhöhe, bei `blsqr` und `bltri` ebenso. Nur in Osc- und Shaper-Slots.
 
 ## Beispiel (in einem Osc-Slot)
 

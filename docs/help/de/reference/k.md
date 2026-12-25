@@ -11,7 +11,7 @@ Einer der 64 Regler k1 bis k64, die Du automatisieren kannst.
 
 ## Wozu
 
-Schreibe `k1` bis `k64` in eine Formel, dann liest sie diesen Regler. Bausteine, Vorlagen und der Würfel bringen ihre Regler selbst mit. Eine Zahl, die Du tippst, bekommt keinen Regler. Die DAW sieht und automatisiert die Regler als Parameter.
+Schreibe `k1` bis `k64` in eine Formel, dann liest sie diesen Regler. Bausteine, Vorlagen und der Würfel bringen ihre Regler selbst mit. Eine Zahl, die Du tippst, bekommt keinen Regler; mit Rechtsklick auf die Zahl kannst Du sie zum Regler machen. Die DAW sieht und automatisiert die Regler als Parameter.
 
 ## Beispiel (in einem Osc-Slot)
 

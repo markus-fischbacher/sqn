@@ -434,7 +434,8 @@ void testInsert() {
         const BlockInsert ins = lib.makeInsertCommand(before, target, id, Lang::De);
         if (!ins.ok) std::printf("  insert %s: %s\n", id.c_str(), ins.errors.empty() ? "?" : ins.errors[0].message.c_str());
         CHECK(ins.ok && s.execute(ins.command).ok && s.status().ok());
-        CHECK(s.document().blocks.size() == 1 && audible(s.document(), 48));
+        // the high pass of 4 kHz takes a low sine nearly away, which is its job: heard on a high note
+        CHECK(s.document().blocks.size() == 1 && audible(s.document(), id == "highpass" ? 96 : 48));
         const Document after = s.document();
         CHECK(s.undo().ok && s.document() == before && !s.undo().ok);  // one undo removes formula, knobs and copy
         CHECK(s.redo().ok && s.document() == after);
@@ -699,16 +700,19 @@ void testSounds() {
     const std::string companion{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
     std::vector<std::string> missing;
     CHECK(parseSounds(companion, &missing).size() == sounds.size() && missing.empty());
-    CHECK(embeddedSoundIds().size() == sounds.size() && sounds.size() == builtinTemplates().size() - 1 + 12);
+    CHECK(embeddedSoundIds().size() == sounds.size() && sounds.size() == builtinTemplates().size() - 1 + 13);
     for (const std::string& id : embeddedSoundIds()) CHECK(findSound(id) != nullptr);
     CHECK(findSound("empty") == nullptr);
     // No candidate (presets/templates/draft, blocks/draft) is embedded.
-    for (const char* dir : {"presets/templates/draft", "blocks/draft"})
-        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(SQN_REPO_ROOT) / dir)) {
+    for (const char* dir : {"presets/templates/draft", "blocks/draft"}) {
+        const std::filesystem::path folder = std::filesystem::path(SQN_REPO_ROOT) / dir;
+        if (!std::filesystem::exists(folder)) continue;  // no candidates
+        for (const auto& e : std::filesystem::directory_iterator(folder)) {
             const std::string id = e.path().stem().string();
             if (e.path().extension() == ".sqnpatch") CHECK(findSound(id) == nullptr);
             if (e.path().extension() == ".sqnblock") CHECK(BlockLibrary::builtin().get(id) == nullptr);
         }
+    }
     for (const Sound& s : sounds) {
         CHECK(s.roles != 0);
         CHECK(!s.name.de.empty() && !s.name.en.empty() && !s.tooltip.de.empty() && !s.tooltip.en.empty());

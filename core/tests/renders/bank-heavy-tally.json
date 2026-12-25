@@ -1,0 +1,17 @@
+{
+  "patch": "heavy-tally",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 355886,
+  "peak_dbfs": -10.0455,
+  "true_peak_dbfs": -10.0455,
+  "lufs_integrated": -18.0001,
+  "rms_dbfs": -18.9001,
+  "dc_left": 0.0000,
+  "dc_right": 0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "94951e8db36eebd3"
+}

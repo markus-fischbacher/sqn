@@ -587,7 +587,7 @@ inline Document randomDocument(Rng& r, Gen& gen) {
         d.settings[static_cast<size_t>(i)] = std::clamp(v, si.min, si.max);
     }
     if (r.chance(40))
-        d.dice = {true, 1 + static_cast<int>(r.below(3)), static_cast<DiceType>(1 + r.below(4)), r.next() & kDiceSeedMask, r.chance(50) ? DiceMode::New : DiceMode::Mutate,
+        d.dice = {true, 1 + static_cast<int>(r.below(3)), static_cast<DiceType>(1 + r.below(kDiceTypeCount)), r.next() & kDiceSeedMask, r.chance(50) ? DiceMode::New : DiceMode::Mutate,
                   static_cast<int>(r.below(101)), static_cast<int>(r.below(101))};
     for (const SlotDoc& sd : d.slots)
         if (r.chance(15)) d.locks.slots.push_back(sd.id);

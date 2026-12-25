@@ -1,0 +1,59 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 2,
+  "name": "Tin Lid",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Closed and open hi-hat in one: sines bending each other at crooked ratios make the metal. Hit hard or play E4 and up to open it.",
+    "tags": ["percussion", "house", "techno", "bright", "hard"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.25,
+    "polyphony": 16,
+    "voice_mode": 1,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 1,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 4.674,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t * 1500.0, 1.0) * (0.3 + 0.7 * vel) * (1.0 + k7 * exp(-t * 140.0)) * exp(-t * select(max(note > 63.5, smoothstep(0.84, 0.98, vel)), k2, k1)) * (gate + (1.0 - gate) * exp(-t_off * 14.0))"},
+    {"id": 2, "role": "osc", "formula": "0.5 * sin(tau * phasor(920.0 * exp2((note - 60.0) / 48.0)) + k4 * sin(tau * phasor(920.0 * exp2((note - 60.0) / 48.0) * 1.4142) + k4 * sin(tau * phasor(920.0 * exp2((note - 60.0) / 48.0) * 2.6458)))) + 0.5 * sin(tau * phasor(920.0 * exp2((note - 60.0) / 48.0) * 1.7321) + k4 * sin(tau * phasor(920.0 * exp2((note - 60.0) / 48.0) * 3.3166) + 0.7 * k4 * sin(tau * phasor(920.0 * exp2((note - 60.0) / 48.0) * 2.2361))))"},
+    {"id": 3, "role": "osc", "formula": "noise()"},
+    {"id": 4, "role": "shaper", "formula": "tanh(k6 * (0.85 * s2 + 0.55 * smooth(s3, 0.00002))) / (tanh(k6) * (0.65 + 0.25 * k6))", "oversample": 2},
+    {"id": 5, "role": "filter", "formula": "ftom(k5 * (0.75 + 0.25 * vel)) - note"}
+  ],
+  "knobs": {
+    "k1": {"value": 62.85, "default": 62.85, "min": 20, "max": 140, "name": "Zu kurz"},
+    "k2": {"value": 7.11, "default": 7.11, "min": 2, "max": 24, "name": "Offen kurz"},
+    "k4": {"value": 1.9, "default": 1.9, "min": 0, "max": 6, "name": "Metall"},
+    "k5": {"value": 7750, "default": 7750, "min": 2000, "max": 14000, "name": "Schnitt Hz"},
+    "k6": {"value": 1.46, "default": 1.46, "min": 0.3, "max": 8, "name": "Drive"},
+    "k7": {"value": 0.45, "default": 0.45, "min": 0, "max": 3, "name": "Spitze"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Länge"},
+    "m3": {"value": 0.3, "default": 0.3, "name": "Härte"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Bewegung"},
+    "m5": {"value": 0.3, "default": 0.3, "name": "Knack"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 75, "max": 48},
+    {"knob": "k2", "macro": "m2", "min": 9, "max": 4.8},
+    {"knob": "k4", "macro": "m4", "min": 0.8, "max": 3},
+    {"knob": "k5", "macro": "m1", "min": 5500, "max": 10000},
+    {"knob": "k6", "macro": "m3", "min": 0.8, "max": 3},
+    {"knob": "k7", "macro": "m5", "min": 0, "max": 1.5}
+  ],
+  "bindings": []
+}

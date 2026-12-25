@@ -197,6 +197,7 @@ SqnProcessor::SqnProcessor()
     events_.reserve (4096);
     synth_.attachExchange (&exchange_);
     session_.setSynth (&synth_);
+    presets_.onBeforeChange = [this] { interruptStepEdit(); };  // presets work on the session directly
     session_.load (sqn::initDocument());  // "Sofort Ton": a new instance plays at once (a saved state replaces it)
     updateKnobBindings();
     session_.addListener (this);
@@ -216,6 +217,7 @@ SqnProcessor::~SqnProcessor()
 {
     stopTimer();
     mcp_.detach();  // first: no request may reach an instance that is going away
+    endStepEdit();
     cancelPendingUpdate();  // loads that still wait go with the instance
     dice_.reset();  // ends a running throw before anything it could touch goes away
     session_.removeListener (this);
@@ -227,6 +229,7 @@ void SqnProcessor::prepareToPlay (double sampleRate, int)
 {
     synth_.prepare (sampleRate);
     preview_.prepare (sampleRate);
+    loadMeter_.reset();
     app_.sampleRate.store (sampleRate, std::memory_order_relaxed);
     // A recording is a file with one sample rate: a device change to another rate ends it (the editor reports it).
     if (app_.recorder.isRecording() && app_.recorder.sampleRate() != static_cast<int> (std::lround (sampleRate)))
@@ -256,6 +259,8 @@ void SqnProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce:
 void SqnProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
+    // The whole call, from here to whichever return (an offline render is not measured: it has no block time to keep).
+    const sqn::LoadMeter::Scope measured (loadMeter_, buffer.getNumSamples(), app_.sampleRate.load (std::memory_order_relaxed), ! isNonRealtime());
 #if defined(SQN_DEV_TOOLS)
     const auto devStart = juce::Time::getHighResolutionTicks();
 #endif
@@ -354,10 +359,11 @@ void SqnProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& m
     // The app's own messages first (offset 0, so the list stays sorted), then the device's.
     if (app_.enabled())
         app_.drainUiMidi ([&addMessage] (int status, int d1, int d2) { addMessage (juce::MidiMessage (status, d1, d2), 0); });
-    if (app_.enabled() && ! midi.isEmpty())
-        app_.midiSeen.store (true, std::memory_order_relaxed);
     for (const auto meta : midi)
+    {
+        midiActivity_.see (meta.data, meta.numBytes);  // the lamp: only what came from outside, not the app's own keys above
         addMessage (meta.getMessage(), meta.samplePosition);
+    }
     midi.clear();
     if (bypassed)
     {
@@ -731,8 +737,37 @@ void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
         syncHostFromDocument (info.cause != sqn::Cause::Host);
 }
 
+void SqnProcessor::stepEdit (const void* control, int heldKey, const std::function<void()>& change)
+{
+    if (stepOwner_ != control)
+    {
+        beginEdit();  // closes the edit of the control before
+        stepOwner_ = control;
+    }
+    stepKey_ = heldKey;
+    stepPause_.startTimer (kStepPauseMs);
+    const juce::ScopedValueSetter<bool> inStep (stepping_, true);
+    change();
+}
+
+void SqnProcessor::endStepEdit (const void* control)
+{
+    if (stepOwner_ == nullptr || (control != nullptr && control != stepOwner_))
+        return;
+    if (session_.notifying())  // the session would ignore the end: right after the notification
+    {
+        stepKey_ = 0;
+        stepPause_.startTimer (1);
+        return;
+    }
+    stepOwner_ = nullptr;
+    stepPause_.stopTimer();
+    endEdit();
+}
+
 void SqnProcessor::beginEdit()
 {
+    interruptStepEdit();
     applyWaitingLoads();
     ++editDepth_;
     session_.beginGesture();
@@ -752,6 +787,13 @@ void SqnProcessor::endEdit()
         }
         openGestures_.clear();
     }
+}
+
+void SqnProcessor::endOpenEdits()
+{
+    endStepEdit();
+    while (editDepth_ > 0)
+        endEdit();
 }
 
 // Host-moved values (automation, the host's own parameter UI) become document values. Not undoable, see
@@ -820,7 +862,10 @@ void SqnProcessor::getStateInformation (juce::MemoryBlock& dest)
     // The bytes are the file as is. The Session is message-thread state: any other thread takes the copy.
     const bool here = juce::MessageManager::getInstance()->isThisTheMessageThread();
     if (here)
+    {
+        interruptStepEdit();  // a save: what is saved is a finished step
         applyWaitingLoads();
+    }
     std::string bytes;
     bool fromSession = false;
     {
@@ -853,6 +898,7 @@ void SqnProcessor::setStateInformation (const void* data, int size)
 // unchanged until the user edits (a project from a newer SQN is not overwritten by an older one).
 void SqnProcessor::loadStateNow (const std::string& bytes)
 {
+    endStepEdit();
     const auto r = session_.loadFromBytes (bytes);
     if (! r.ok)
         keepForSaving();  // no change to tell listeners about, but a save now hands these bytes back

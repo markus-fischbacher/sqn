@@ -2414,5 +2414,97 @@
  "canvas.arrange_tooltip": {
   "de": "Ordnet alle Knoten neu an, damit die Kabel übersichtlich laufen. Der Klang bleibt gleich. Ein Klick auf „Zurück“ stellt die alte Anordnung wieder her.",
   "en": "Lays all nodes out again so that the cables run clearly. The sound stays the same. “Undo” brings the old layout back."
+ },
+ "canvas.splice_over": {
+  "de": "Loslassen schaltet {node} zwischen {from} und {to}.",
+  "en": "Drop to switch {node} in between {from} and {to}."
+ },
+ "canvas.splice_done": {
+  "de": "{node} liegt jetzt zwischen {from} und {to}.",
+  "en": "{node} is now between {from} and {to}."
+ },
+ "canvas.splice_replaced": {
+  "de": "In der Formel von {to} steht jetzt {new} statt {old} (Stellen: {count}).",
+  "en": "The formula of {to} now reads {new} instead of {old} (places: {count})."
+ },
+ "canvas.splice_added": {
+  "de": "{node} liest zusätzlich {old}.",
+  "en": "{node} also reads {old}."
+ },
+ "canvas.splice_derived": {
+  "de": "Hier nicht: Dieses Kabel zeigt nur etwas an. Der Knoten wird nur verschoben.",
+  "en": "Not here: this cable only shows something. The node is just moved."
+ },
+ "canvas.splice_reads": {
+  "de": "Hier nicht: {to} liest {node} schon. Der Knoten wird nur verschoben.",
+  "en": "Not here: {to} reads {node} already. The node is just moved."
+ },
+ "canvas.splice_rule": {
+  "de": "Hier nicht: {reason} Der Knoten wird nur verschoben.",
+  "en": "Not here: {reason} The node is just moved."
+ },
+ "canvas.splice_only_slots": {
+  "de": "Nur Slots lassen sich in ein Kabel schalten. Der Knoten wird nur verschoben.",
+  "en": "Only slots can be switched into a cable. The node is just moved."
+ },
+ "canvas.menu_open": {
+  "de": "Formel öffnen",
+  "en": "Open formula"
+ },
+ "canvas.menu_switch_on": {
+  "de": "Slot einschalten",
+  "en": "Switch slot on"
+ },
+ "canvas.menu_switch_off": {
+  "de": "Slot ausschalten",
+  "en": "Switch slot off"
+ },
+ "canvas.menu_delete_slot": {
+  "de": "Slot löschen",
+  "en": "Delete slot"
+ },
+ "canvas.menu_delete_morph": {
+  "de": "Morph-Knoten löschen",
+  "en": "Delete morph node"
+ },
+ "canvas.menu_add_slot": {
+  "de": "Slot hier hinzufügen",
+  "en": "Add slot here"
+ },
+ "canvas.menu_cut": {
+  "de": "Kabel trennen",
+  "en": "Disconnect cable"
+ },
+ "canvas.menu_cut_from": {
+  "de": "Kabel von {name} trennen",
+  "en": "Disconnect cable from {name}"
+ },
+ "canvas.menu_cut_to": {
+  "de": "Kabel zu {name} trennen",
+  "en": "Disconnect cable to {name}"
+ },
+ "canvas.menu_why_shown": {
+  "de": "Geht hier nicht: Das Kabel zeigt nur etwas an.",
+  "en": "Not here: the cable only shows something."
+ },
+ "canvas.menu_why_input": {
+  "de": "Geht hier nicht: Der Eingang braucht ein Signal. Zieh ein anderes Kabel darauf.",
+  "en": "Not here: the input needs a signal. Drag another cable onto it."
+ },
+ "canvas.menu_why_none": {
+  "de": "Hier ist kein Kabel.",
+  "en": "There is no cable here."
+ },
+ "canvas.menu_why_read": {
+  "de": "Geht nicht: Andere Slots lesen ihn noch.",
+  "en": "Not possible: other slots still read it."
+ },
+ "canvas.menu_why_full": {
+  "de": "Geht nicht: Alle 8 Slots sind belegt.",
+  "en": "Not possible: all 8 slots are used."
+ },
+ "canvas.splice_via_x": {
+  "de": "{node} nimmt {old} als x. Dafür zeigt der Canvas kein Kabel.",
+  "en": "{node} takes {old} as its x. The canvas draws no cable for that."
  }
 }

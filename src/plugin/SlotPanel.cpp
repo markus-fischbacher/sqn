@@ -1227,24 +1227,29 @@ SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResul
     buttons.add.onClick = [this]
     {
         flush();
-        const auto& d = proc.session().document();
-        sqn::Role pick = sqn::Role::Osc;  // the first role that is not used yet (every role exists at most once)
-        for (auto r : kRoles)
-        {
-            bool used = false;
-            for (const auto& s : d.slots)
-                used |= s.role == r;
-            if (! used) { pick = r; break; }
-        }
-        sqn::SlotDoc s;
-        s.role = pick;
-        s.formula = defaultFormula (pick);
+        const auto s = newSlot (proc.session().document());
         const auto res = proc.execute (sqn::AddSlot { 0, -1, s });
         if (! res.ok)
             reportError (res);
         else if (onSlotAdded)
             onSlotAdded();
     };
+}
+
+sqn::SlotDoc SlotList::newSlot (const sqn::Document& d)
+{
+    sqn::Role pick = sqn::Role::Osc;  // the first role that is not used yet (every role exists at most once)
+    for (auto r : kRoles)
+    {
+        bool used = false;
+        for (const auto& s : d.slots)
+            used |= s.role == r;
+        if (! used) { pick = r; break; }
+    }
+    sqn::SlotDoc s;
+    s.role = pick;
+    s.formula = defaultFormula (pick);
+    return s;
 }
 
 void SlotList::setAssist (FormulaAssist* a)

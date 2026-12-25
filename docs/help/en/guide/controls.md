@@ -104,6 +104,12 @@ When a macro turns the filter resonance or an effect, you see that as a cable to
 
 If it gets hard to read, click **Arrange** at the top. SQN puts the nodes from left to right in the order of the signal, with the macros next to what they turn. The sound stays the same and **Undo** brings the old layout back. SQN never moves anything by itself.
 
+Every slot node shows the slot's curve in small, in the colour and line style of its signal. Zoomed far out it is left out.
+
+**Switching a node into a cable:** drag a slot onto a cable until the cable lights up, then let go. A → B becomes A → your slot → B. The line below the canvas tells you beforehand what will happen, or why it cannot. If the formula of the target reads the source in several places, **all** of them are replaced. **Undo** takes the whole thing back in one step.
+
+**Right-click** (or **Shift+F10**) on a node, a cable, a port or the empty area opens a menu with what you can do there. What you cannot do is grey, with the reason below.
+
 ## Preset list
 
 | You do | What happens |

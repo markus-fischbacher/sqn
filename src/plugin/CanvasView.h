@@ -6,10 +6,12 @@
 // Signal types differ by line style and port shape as well as by colour: audio solid + circle, pitch dashed + diamond, control dotted + square.
 // No timer runs while the canvas is hidden.
 #pragma once
+#include <map>
 #include "PluginProcessor.h"
 #include "SlotPanel.h"
 #include "ThemeDraw.h"
 #include "Ui.h"
+#include "sqn/curves.h"
 #include "sqn/graph.h"
 
 namespace ui
@@ -17,10 +19,29 @@ namespace ui
 class CanvasView : public juce::Component, public juce::TooltipClient, private juce::Timer
 {
 public:
-    CanvasView (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError);
+    // `curves`: the preview curves of the slot list, the same data the nodes show in small.
+    CanvasView (SqnProcessor&, sqn::curves::CurveSource& curves, std::function<void (const sqn::CommandResult&)> reportError);
     ~CanvasView() override;
 
     std::function<void (sqn::SlotId)> onOpenSlot;  // double-click on a slot node
+
+    // ---- the context menu (right click, or Shift+F10 for the selection): only things that exist elsewhere too.
+    juce::PopupMenu buildMenu (juce::Point<float> screen);  // for what is at this point
+    juce::PopupMenu buildSelectionMenu();                   // for what is selected, else for the empty canvas
+    void performMenu (int itemId);
+    // How a menu gets on the screen; tests replace it, so that no window opens.
+    std::function<void (CanvasView&, juce::PopupMenu, juce::Rectangle<int>)> showMenu;
+    enum MenuId { kOpen = 1, kSwitch, kDeleteSlot, kDeleteMorph, kZoom, kArrange, kShowAll, kAddSlot, kCut = 100 };  // kCut + n: the n-th cable offered
+
+    // ---- the small curve in a slot node
+    static constexpr float kMiniMinZoom = 0.6f;  // smaller than this it is only noise and is left out
+    juce::Rectangle<float> miniRect (uint32_t slot) const;        // canvas units; empty if the node has none
+    const sqn::curves::Curve* miniCurve (uint32_t slot);          // computed if needed; null if the node has none
+    int miniComputeCount() const { return miniComputes; }
+    bool showMiniCurves = true;                                   // tests and the repaint measurement switch them off
+
+    // The cable a dragged slot node lies on, and what dropping it there would do (tests).
+    bool spliceTarget (sqn::GraphEdge& edge, sqn::SpliceIssue& issue) const;
 
     void refresh();  // the document changed (or the theme/language did)
     void retext();
@@ -29,7 +50,13 @@ public:
     void lookAndFeelChanged() override { applyTheme(); repaint(); }
     void visibilityChanged() override { updateTimer(); }
     void parentHierarchyChanged() override { updateTimer(); }
-    void mouseDown (const juce::MouseEvent& e) override { press (e.position, spaceDown()); }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+            openMenu (buildMenu (e.position), e.position);
+        else
+            press (e.position, spaceDown());
+    }
     // Is the space bar physically down (Space + drag pans): the real state of the machine; tests replace it.
     std::function<bool()> spaceDown = [] { return juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey); };
     void mouseDrag (const juce::MouseEvent& e) override { dragTo (e.position); }
@@ -139,6 +166,12 @@ private:
     juce::Colour signalColour (sqn::SignalType) const;
     juce::String hintFor() const;
     void paintNode (juce::Graphics&, const NodeView&, bool selected);
+    void paintMini (juce::Graphics&, const NodeView&);
+    void refreshMiniCurves();
+    void findSplice();
+    juce::String spliceText (const sqn::GraphEdge&, const sqn::SplicePlan&) const;
+    void openMenu (juce::PopupMenu, juce::Point<float> screen);
+    juce::PopupMenu menuFor (const Hit&, juce::Point<float> screen);
     void paintPort (juce::Graphics&, juce::Point<float> c, sqn::SignalType, bool filled, int state /* 0 normal, 1 lit, 2 greyed */) const;
     void paintEdge (juce::Graphics&, const sqn::GraphEdge&, bool selected, bool moving) const;
     void paintWireEnd (juce::Graphics&, juce::Point<float> p, juce::Colour) const;
@@ -175,6 +208,20 @@ private:
     sqn::PortRef cableFrom;
     juce::Point<float> cableEnd;  // screen
     std::vector<sqn::PortCheck> checks;
+    bool hasSplice = false;  // the dragged node lies on `spliceEdge`
+    sqn::GraphEdge spliceEdge;
+    sqn::SplicePlan splice;
+
+    sqn::curves::CurveSource& curveSource;
+    std::map<uint32_t, sqn::curves::Curve> minis;  // by slot id, valid for `miniKey`
+    std::vector<float> miniKey;
+    int miniComputes = 0;
+
+    // What the open menu was built for.
+    std::vector<sqn::GraphEdge> menuCuts;
+    Hit menuHit;
+    juce::Point<float> menuPoint;  // canvas units
+
     sqn::CanvasKind dragKind = sqn::CanvasKind::Slot;
     uint32_t dragId = 0;
     juce::Point<float> dragGrab;  // canvas offset of the mouse inside the node

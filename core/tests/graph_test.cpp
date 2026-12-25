@@ -579,11 +579,81 @@ void testRouting() {
     CHECK(patches > 40 && routed > 0 && routed < cables);
 }
 
+// Drop a node onto a cable: switched in between, under the rules of the cables.
+void testSplice() {
+    auto edge = [](const Document& d, const PortRef& from, const PortRef& to) {
+        const Graph g = buildGraph(d);
+        const GraphEdge* e = findEdge(g, from, to);
+        CHECK(e != nullptr);
+        return e ? *e : GraphEdge{};
+    };
+    auto applied = [](Document d, const SplicePlan& p) {
+        CHECK(p.issue == SpliceIssue::None && p.command.has_value());
+        if (p.command) CHECK(applyCommand(d, *p.command).ok);
+        return d;
+    };
+    // a filter curve between an Osc and ... every read of the source in the target is replaced, however often
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * ph)"}, {Role::Shaper, "s1 * 0.5 + clamp(s1, -0.2, 0.2) + s1x"}});
+    SplicePlan p = planSplice(d, edge(d, out(d, 1), readIn(d, 3)), d.slots[1].id);
+    Document next = applied(d, p);
+    CHECK(p.replaced == 2 && p.added);
+    CHECK(next.slots[1].formula == "tanh(2 * ph) + s1");
+    CHECK(next.slots[2].formula == "s2 * 0.5 + clamp(s2, -0.2, 0.2) + s1x");  // only the exact name
+    // one command: undo brings both formulas back
+    Session session;
+    CHECK(session.load(d).ok && session.execute(*p.command).ok && session.undoDepth() == 1 && session.undo().ok && session.document() == d);
+    // a Shaper that already takes the source as x gets nothing added
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Shaper, "tanh(2 * x)"}, {Role::Amp, "s1"}});
+    p = planSplice(d, edge(d, out(d, 1), readIn(d, 3)), d.slots[1].id);
+    next = applied(d, p);
+    CHECK(!p.added && p.viaX && p.replaced == 1 && next.slots[1].formula == "tanh(2 * x)" && next.slots[2].formula == "s2");
+    // the pitch input
+    d = makeDoc({{Role::Pitch, "0"}, {Role::Pitch, "1"}, {Role::Osc, "sin(tau * ph)"}});
+    d.slots[2].pitchSource = d.slots[0].id;
+    p = planSplice(d, edge(d, out(d, 1), {CanvasKind::Slot, d.slots[2].id, PortFn::PitchSource}), d.slots[1].id);
+    next = applied(d, p);
+    CHECK(next.slots[2].pitchSource == next.slots[1].id && next.slots[1].formula == "1 + s1");
+    // a macro's read cable
+    d = makeDoc({{Role::Amp, "exp(-t)"}, {Role::Filter, "m1 * 40 + m1"}});
+    p = planSplice(d, edge(d, macroOut(1), readIn(d, 2)), d.slots[0].id);
+    next = applied(d, p);
+    CHECK(p.replaced == 2 && next.slots[0].formula == "exp(-t) + m1" && next.slots[1].formula == "s1 * 40 + s1");
+    // refused: backwards, the target reads it already, a cable that only shows something, its own cable
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Amp, "s1"}, {Role::Osc, "tri(ph)"}});
+    p = planSplice(d, edge(d, out(d, 1), readIn(d, 2)), d.slots[2].id);
+    CHECK(p.issue == SpliceIssue::Rule && p.connect == ConnectIssue::Backward && !p.command);
+    d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Osc, "tri(ph)"}, {Role::Amp, "s1 + s2"}});
+    CHECK(planSplice(d, edge(d, out(d, 1), readIn(d, 3)), d.slots[1].id).issue == SpliceIssue::TargetReadsIt);
+    CHECK(planSplice(d, edge(d, out(d, 2), readIn(d, 3)), d.slots[1].id).issue == SpliceIssue::NotHere);
+    const Graph g = buildGraph(d);
+    for (const GraphEdge& e : g.edges)
+        if (e.kind == EdgeKind::Derived && !(e.from.kind == CanvasKind::Slot && e.from.id == d.slots[1].id)) CHECK(planSplice(d, e, d.slots[1].id).issue == SpliceIssue::Derived);
+}
+
+// The strip for the small curve: every slot node has it, unless a stored place puts a node right under it.
+void testCurveRoom() {
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Amp, "gate"}});
+    auto height = [](const Document& doc, uint32_t id) {
+        const Graph g = buildGraph(doc);
+        float w = 0, h = 0;
+        for (const GraphNode& n : g.nodes)
+            if (n.kind == CanvasKind::Slot && n.id == id) nodeSize(n, w, h);
+        return h;
+    };
+    CHECK(height(d, d.slots[0].id) == kSlotH + kCurveH && height(d, d.slots[1].id) == kSlotH + kCurveH);
+    // a layout from before the curves: slot 2 stacked close under slot 1
+    CHECK(applyCommand(d, SetNodePos{CanvasKind::Slot, d.slots[0].id, 0.0f, 96.0f}).ok);
+    CHECK(applyCommand(d, SetNodePos{CanvasKind::Slot, d.slots[1].id, 0.0f, 96.0f + kSlotH + 6.0f}).ok);
+    CHECK(height(d, d.slots[0].id) == kSlotH && height(d, d.slots[1].id) == kSlotH + kCurveH);
+}
+
 int main() {
     testFormulaEdits();
     testGraph();
     testSettingCables();
     testRouting();
+    testSplice();
+    testCurveRoom();
     testMorphGraph();
     testFlowChain();
     testFlowBypass();

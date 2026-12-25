@@ -195,7 +195,8 @@ std::optional<Command> disconnectCommand(const Document& d, const GraphEdge& e, 
 std::optional<Command> removeNodeCommand(const Document& d, CanvasKind kind, uint32_t id);
 
 // Drop a node onto a cable (graph_splice.cpp): slot `slot` is switched in between, A -> B becomes A -> slot -> B, under the rules of
-// checkConnection. In a formula EVERY read of the source is replaced (`replaced` says how often); `added`: the slot got `+ A`.
+// checkConnection. In a formula EVERY read of the source is replaced (`replaced` says how often); `added`: the slot got `+ A`;
+// `viaX`: it is a Shaper that takes A as its `x`, for which no cable is drawn.
 enum class SpliceIssue : uint8_t {
     None,
     NotHere,        // not a slot, not a cable of this patch, or the slot is already one end of it: nothing to say
@@ -209,6 +210,7 @@ struct SplicePlan {
     std::optional<Command> command;  // one Batch
     int replaced = 0;
     bool added = false;
+    bool viaX = false;
 };
 SplicePlan planSplice(const Document& d, const GraphEdge& edge, SlotId slot);
 

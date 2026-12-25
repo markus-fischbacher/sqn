@@ -3268,6 +3268,284 @@ juce::StringArray menuTexts (const juce::PopupMenu& m)
     return out;
 }
 
+// The canvas extras: the small curve in the slot nodes, "drop a node onto a cable", the context menu.
+void canvasExtrasTests()
+{
+    SQN_COVERS_END ();
+    using ui::Text;
+    using ui::tr;
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    auto overlaps = [] (ui::CanvasView& cv, const char* what, const std::string& id)
+    {
+        const auto& nodes = cv.graph().nodes;
+        for (size_t i = 0; i < nodes.size(); ++i)
+            for (size_t k = i + 1; k < nodes.size(); ++k)
+                CHECKM (! cv.nodeRect (nodes[i].kind, nodes[i].id).intersects (cv.nodeRect (nodes[k].kind, nodes[k].id)), "%s %s: two nodes overlap", id.c_str(), what);
+    };
+    for (const char* themeId : { "neon-cyber", "industrial", "oszilloskop" })
+        for (const auto choice : { ui::LangChoice::De, ui::LangChoice::En })
+        {
+            ui::UserSettings::set ("theme", themeId);
+            ui::setLangChoice (choice);
+            SqnProcessor proc;
+            proc.startChoiceDone();
+            proc.prepareToPlay (48000.0, 256);
+            std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+            auto& ed = static_cast<SqnEditor&> (*base);
+            auto& session = proc.session();
+            ed.setSize (960, 600);
+            ed.showTab (kTabCanvas);
+            auto& cv = ed.canvasView();
+            auto load = [&] (const sqn::PatchDef& def)
+            {
+                CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (def))).ok);
+                ed.refreshNow();
+            };
+            auto picture = [&] { return cv.createComponentSnapshot (cv.getLocalBounds()); };
+            auto differing = [] (const juce::Image& a, const juce::Image& b, juce::Rectangle<int> r)
+            {
+                int n = 0;
+                for (int y = r.getY(); y < r.getBottom(); ++y)
+                    for (int x = r.getX(); x < r.getRight(); ++x)
+                        n += a.getPixelAt (x, y) != b.getPixelAt (x, y);
+                return n;
+            };
+
+            // ---- the small curve
+            load (canvasPatchDef());
+            cv.fitAll();
+            const auto first = session.document().slots[0].id;
+            CHECK (! cv.miniRect (first).isEmpty() && cv.nodeRect (sqn::CanvasKind::Slot, first).contains (cv.miniRect (first)));
+            const auto* curve = cv.miniCurve (first);
+            CHECK (curve != nullptr && curve->valid);
+            picture();
+            const int computed = cv.miniComputeCount();
+            picture();
+            cv.refresh();
+            picture();
+            CHECKM (cv.miniComputeCount() == computed, "an unchanged patch computes no curve again");
+            CHECK (proc.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.7f }).ok);
+            ed.refreshNow();
+            picture();
+            CHECKM (cv.miniComputeCount() > computed, "a moved knob computes the curves again");
+            {
+                const auto box = cv.miniRect (first);
+                const juce::Rectangle<int> onScreen = juce::Rectangle<float> (cv.toScreen (box.getTopLeft()), cv.toScreen (box.getBottomRight())).toNearestInt().reduced (2);
+                const auto with = picture();
+                cv.showMiniCurves = false;
+                const auto without = picture();
+                cv.showMiniCurves = true;
+                CHECKM (differing (with, without, onScreen) > 10, "the curve is drawn");
+                // zoomed far out it is left out
+                while (cv.zoom() >= ui::CanvasView::kMiniMinZoom)
+                    cv.zoomAt (cv.canvasArea().getCentre().toFloat(), 0.8f);
+                const auto farWith = picture();
+                cv.showMiniCurves = false;
+                const auto farWithout = picture();
+                cv.showMiniCurves = true;
+                CHECK (differing (farWith, farWithout, cv.getLocalBounds()) == 0);
+                cv.fitAll();
+            }
+            // Every shipped patch: in the default places and arranged every slot has its curve and nothing overlaps.
+            std::vector<std::pair<std::string, sqn::Document>> shipped;
+            for (const auto& p : sqn::builtinPresets())
+                shipped.emplace_back (p.id, p.doc);
+            for (const auto& p : sqn::builtinTemplates())
+                shipped.emplace_back (p.id, p.doc);
+            for (const auto& [id, doc] : shipped)
+            {
+                CHECK (proc.execute (sqn::makeSetPatch (doc)).ok);
+                ed.refreshNow();
+                for (const bool arranged : { false, true })
+                {
+                    if (arranged)
+                        cv.arrange();
+                    overlaps (cv, arranged ? "arranged" : "default", id);
+                    for (const auto& s : session.document().slots)
+                        CHECKM (! cv.miniRect (s.id).isEmpty(), "%s: no room for a curve", id.c_str());
+                }
+                picture();
+            }
+
+            // ---- drop a node onto a cable: Osc -> Amp, the Shaper (slot 2) is dragged onto it
+            sqn::PatchDef splice;
+            splice.name = "splice";
+            splice.slots = { { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Shaper, "tanh(2.0 * x)", -1 }, { sqn::Role::Amp, "s1 * exp(-t) + s1 * 0.1", -1 } };
+            auto place = [&] (int slot, float x, float y)
+            {
+                CHECK (proc.execute (sqn::SetNodePos { sqn::CanvasKind::Slot, session.document().slots[static_cast<size_t> (slot)].id, x, y, false }).ok);
+                ed.refreshNow();
+            };
+            load (splice);
+            place (0, 0.0f, 96.0f);
+            place (1, 208.0f, 256.0f);
+            place (2, 416.0f, 96.0f);
+            cv.fitAll();
+            const auto d0 = session.document();
+            const auto shaper = d0.slots[1].id;
+            sqn::GraphEdge cable;
+            sqn::SpliceIssue issue = sqn::SpliceIssue::None;
+            std::vector<juce::Point<float>> line;
+            for (const auto& e : cv.graph().edges)
+                if (e.from == cvOut (d0, 1) && e.to == cvRead (d0, 3))
+                    cable = e, line = cv.cableLine (e);
+            CHECK (line.size() > 2);
+            auto lineMiddle = cv.toScreen (line[line.size() / 2]);
+            {
+                const size_t depth = session.undoDepth();
+                cv.press (nodeCentre (cv, sqn::CanvasKind::Slot, shaper), false);
+                cv.dragTo (lineMiddle);
+                sqn::GraphEdge over;
+                CHECK (cv.spliceTarget (over, issue) && issue == sqn::SpliceIssue::None && over == cable);
+                CHECK (cv.hint().isNotEmpty());
+                shot (ed, "canvas-splice-over");
+                cv.release (lineMiddle);
+                ed.refreshNow();
+                const auto after = session.document();
+                CHECK (session.undoDepth() == depth + 1);
+                CHECK (after.slots[1].formula == "tanh(2.0 * x)");  // its x is slot 1 already
+                CHECK (after.slots[2].formula == "s2 * exp(-t) + s2 * 0.1");
+                CHECKM (cv.hint().contains (": 2)") && cv.hint().contains (" x"), "the message says how many places changed and why a cable is gone: %s", cv.hint().toRawUTF8());
+                shot (ed, "canvas-splice-done");
+                ed.undo();
+                ed.refreshNow();
+                CHECK (session.document() == d0);
+            }
+            {
+                // no cable under the node: it only moves
+                cv.press (nodeCentre (cv, sqn::CanvasKind::Slot, shaper), false);
+                const auto away = nodeCentre (cv, sqn::CanvasKind::Slot, shaper) + juce::Point<float> (0.0f, 40.0f);
+                cv.dragTo (away);
+                sqn::GraphEdge over;
+                CHECK (! cv.spliceTarget (over, issue));
+                cv.release (away);
+                ed.refreshNow();
+                auto rest = session.document();
+                rest.canvas = d0.canvas;
+                CHECK (rest == d0);
+                ed.undo();
+                ed.refreshNow();
+            }
+            {
+                // backwards: the Shaper after the Amp cannot go between; the node is only moved and the line says why
+                sqn::PatchDef back = splice;
+                back.slots = { { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Amp, "s1", -1 }, { sqn::Role::Shaper, "tanh(2.0 * x)", -1 } };
+                load (back);
+                place (0, 0.0f, 96.0f);
+                place (1, 416.0f, 96.0f);
+                place (2, 208.0f, 256.0f);
+                cv.fitAll();
+                const auto b0 = session.document();
+                for (const auto& e : cv.graph().edges)
+                    if (e.from == cvOut (b0, 1) && e.to == cvRead (b0, 2))
+                        line = cv.cableLine (e);
+                lineMiddle = cv.toScreen (line[line.size() / 2]);
+                cv.press (nodeCentre (cv, sqn::CanvasKind::Slot, b0.slots[2].id), false);
+                cv.dragTo (lineMiddle);
+                sqn::GraphEdge over;
+                CHECK (cv.spliceTarget (over, issue) && issue == sqn::SpliceIssue::Rule);
+                const auto why = cv.hint();
+                CHECK (why.isNotEmpty());
+                shot (ed, "canvas-splice-refused");
+                cv.release (lineMiddle);
+                ed.refreshNow();
+                CHECK (cv.hint() == why && session.document().slots[1].formula == "s1" && session.document().slots[2].formula == "tanh(2.0 * x)");
+            }
+
+            // ---- the context menu
+            load (canvasPatchDef());
+            CHECK (proc.execute (sqn::makeFormulaEdit (session.document(), session.document().slots[2].id, "exp(-t * 3.0) * s1")).ok);
+            ed.refreshNow();
+            cv.fitAll();
+            {
+                const auto d = session.document();
+                const auto osc = d.slots[0].id;
+                auto menu = cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, osc));
+                auto items = menuTexts (menu);
+                CHECK (items.contains (tr (Text::canvas_menu_open)) && items.contains (tr (Text::canvas_menu_switch_off)));
+                CHECKM (items.contains ("-" + tr (Text::canvas_menu_delete_slot)) && items.contains ("-" + tr (Text::canvas_menu_why_read)),
+                        "a slot that is read cannot go, and the menu says why: %s", items.joinIntoString ("|").toRawUTF8());
+                CHECK (items.contains (tr (Text::canvas_arrange)) && items.contains (tr (Text::canvas_fit_all)));
+                size_t depth = session.undoDepth();
+                cv.performMenu (ui::CanvasView::kSwitch);
+                CHECK (session.document().slots[0].bypass && session.undoDepth() == depth + 1);
+                CHECK (menuTexts (cv.buildSelectionMenu()).contains (tr (Text::canvas_menu_switch_on)));
+                ed.undo();
+                ed.refreshNow();
+                int opened = 0;
+                auto keep = cv.onOpenSlot;
+                cv.onOpenSlot = [&] (sqn::SlotId id) { opened = static_cast<int> (id); };
+                cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, osc));
+                cv.performMenu (ui::CanvasView::kOpen);
+                CHECK (opened == static_cast<int> (osc));
+                cv.onOpenSlot = keep;
+                // delete a slot nobody reads
+                cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, d.slots[3].id));
+                cv.performMenu (ui::CanvasView::kDeleteSlot);
+                CHECK (session.document().slots.size() == 3);
+                ed.undo();
+                ed.refreshNow();
+                // the cable: disconnect
+                sqn::GraphEdge read;
+                for (const auto& e : cv.graph().edges)
+                    if (e.from == cvOut (d, 1) && e.to == cvRead (d, 3))
+                        read = e;
+                auto onCable = cv.cableLine (read);
+                menu = cv.buildMenu (cv.toScreen (onCable[onCable.size() / 2]));
+                CHECK (menuTexts (menu).contains (tr (Text::canvas_menu_cut)));
+                cv.performMenu (ui::CanvasView::kCut);
+                CHECK (session.document().slots[2].formula != d.slots[2].formula);
+                ed.undo();
+                ed.refreshNow();
+                // the input port offers the same, the empty canvas adds a slot at the point
+                CHECK (menuTexts (cv.buildMenu (cv.portScreenPos (cvRead (d, 3))))[0].startsWith (tr (Text::canvas_menu_cut_from, { { "name", "" } }).upToFirstOccurrenceOf (" ", false, false)));
+                const auto empty = cv.canvasArea().getBottomRight().toFloat() - juce::Point<float> (130.0f, 90.0f);
+                items = menuTexts (cv.buildMenu (empty));
+                CHECK (items.contains (tr (Text::canvas_menu_add_slot)));
+                const auto at = cv.toCanvas (empty);
+                depth = session.undoDepth();
+                cv.performMenu (ui::CanvasView::kAddSlot);
+                ed.refreshNow();
+                CHECK (session.document().slots.size() == 5 && session.undoDepth() == depth + 1);
+                CHECK (cv.nodeRect (sqn::CanvasKind::Slot, session.document().slots[4].id).getPosition().getDistanceFrom (at) < 2.0f);
+                ed.undo();
+                ed.refreshNow();
+                CHECK (session.document() == d);
+                // a macro that turns two knobs of one slot: its cable is offered once
+                for (const auto& preset : sqn::builtinPresets())
+                {
+                    CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+                    ed.refreshNow();
+                    cv.fitAll();
+                    for (const auto& s : session.document().slots)
+                    {
+                        auto texts = menuTexts (cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, s.id)));
+                        texts.removeString ("-" + tr (Text::canvas_menu_why_shown));
+                        const int all = texts.size();
+                        texts.removeDuplicates (false);
+                        CHECKM (texts.size() == all, "%s: a menu entry twice: %s", preset.id, texts.joinIntoString ("|").toRawUTF8());
+                    }
+                }
+                load (canvasPatchDef());
+                // eight slots: no more
+                while (session.document().slots.size() < 8)
+                    CHECK (proc.execute (sqn::AddSlot { 0, -1, ui::SlotList::newSlot (session.document()) }).ok);
+                ed.refreshNow();
+                items = menuTexts (cv.buildMenu (cv.canvasArea().getBottomRight().toFloat() - juce::Point<float> (8.0f, 8.0f)));
+                CHECK (items.contains ("-" + tr (Text::canvas_menu_add_slot)) && items.contains ("-" + tr (Text::canvas_menu_why_full)));
+                // Shift+F10 opens the same menu for the selection, without a window here
+                int shown = 0;
+                cv.showMenu = [&] (ui::CanvasView&, juce::PopupMenu m, juce::Rectangle<int>) { shown = m.getNumItems(); };
+                CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0)) && shown > 0);
+                cv.showMenu = nullptr;
+            }
+        }
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+    ui::UserSettings::set ("theme", "neon-cyber");
+}
+
 // "Turn number into a knob" (number_knob.h): the right-click menu and Shift+F10, one undo step, the messages, both languages, three themes.
 void numberKnobTests()
 {
@@ -10491,6 +10769,7 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               panicTests();
               noSoundTests();
               numberKnobTests();
+              canvasExtrasTests();
           } },
         { "gap", [root, shotsTo]
           {
@@ -10513,6 +10792,12 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
           } },
     };
 }
+
+
+
+
+
+
 
 
 

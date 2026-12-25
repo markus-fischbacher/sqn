@@ -104,6 +104,12 @@ Dreht ein Macro an der Filter-Resonanz oder an einem Effekt, siehst Du das auch 
 
 Ist es unübersichtlich, klick oben auf **Anordnen**. SQN stellt die Knoten von links nach rechts in der Reihenfolge des Signals auf und setzt die Macros neben das, was sie drehen. Der Klang bleibt gleich, und **Zurück** holt die alte Anordnung wieder. Von selbst verschiebt SQN nichts.
 
+In jedem Slot-Knoten siehst Du klein die Kurve des Slots, in der Farbe und Linienart seines Signals. Sehr weit herausgezoomt wird sie weggelassen.
+
+**Einen Knoten in ein Kabel schalten:** Zieh einen Slot auf ein Kabel, bis es leuchtet, und lass los. Aus A → B wird A → Dein Slot → B. Die Zeile unter dem Canvas sagt Dir vorher, was passiert, oder warum es nicht geht. Liest die Formel des Ziels die Quelle an mehreren Stellen, werden **alle** ersetzt. **Zurück** macht alles in einem Schritt rückgängig.
+
+**Rechtsklick** (oder **Umschalt+F10**) auf einen Knoten, ein Kabel, einen Anschluss oder die leere Fläche öffnet ein Menü mit dem, was dort geht. Was gerade nicht geht, ist grau, mit dem Grund darunter.
+
 ## Preset-Liste
 
 | Du tust | Es passiert |

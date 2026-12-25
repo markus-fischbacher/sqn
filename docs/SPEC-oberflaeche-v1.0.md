@@ -112,7 +112,7 @@ Paket: 7.
 
 ## 6. Patch-Canvas, Etappen a bis c
 
-Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout (seit 25.12.2026 da, „Anordnen“ unten), Knoten auf ein Kabel ziehen (Einschalten), Rechtsklick-Menü mit allen Funktionen, Mini-Kurve im Knoten und Bausteine-Bibliothek kommen später. **Warum:** Das Canvas ist der größte Einzelposten; die Etappen halten das Gate erreichbar.
+Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout („Anordnen“), Mini-Kurve im Knoten, Knoten auf ein Kabel ziehen und das Rechtsklick-Menü sind seit 25.12.2026 da (unten); die Bausteine-Bibliothek kommt später. **Warum:** Das Canvas ist der größte Einzelposten; die Etappen halten das Gate erreichbar.
 
 | Etappe | Inhalt | Paket |
 | --- | --- | --- |
@@ -126,7 +126,18 @@ Entscheidung 20.12.2026: In Phase 2 nur a bis c. Auto-Layout (seit 25.12.2026 da
 
 **Kabel der Einstellungen und Kabelführung (25.12.2026):** (1) Dreht ein Macro an der **Filter-Resonanz**, hat der Filter-Slot einen Eingang **Reso** und das Kabel führt dorthin. Dreht es an **Effekt-Reglern**, steht für jeden betroffenen Effekt ein Knoten **Chorus**, **Delay** oder **Hall** hinter dem Ausgang, mit einem Eingang je gebundenem Regler, beschriftet wie im Tab „Effekte“. Die Kabel sind abgeleitet: nur Anzeige (Stil Steuerung), der Tooltip nennt das Ziel. Die Effekt-Knoten stehen von selbst, lassen sich nicht ziehen und stehen nicht in der Patch-Datei. Ist der Effekt aus, wandern auf seinen Kabeln keine Punkte (außer zum Ein-Schalter). (2) **Kabelführung:** Ein Kabel bleibt die gewohnte Kurve, solange nichts im Weg ist. Sonst läuft es in freien Bahnen rechtwinklig mit runden Ecken um die Knoten herum, möglichst ohne die Bahn eines anderen Signals zu belegen. Die Führung ist rein rechnerisch (`graph_route.cpp`), ganzzahlig und auf Mac und Windows gleich; ein Test über alle Werks-Presets und Vorlagen verlangt, dass kein Kabel durch einen Knoten läuft. Während man einen Knoten zieht, folgen seine Kabel als Kurve.
 
-**Anordnen (Wunsch Maxx, 25.12.2026):** Knopf „Anordnen“ in der Kopfzeile des Canvas (kein Rechtsklick-Menü und keine Taste: Das Canvas hat keines, und für Tasten gibt es noch keine Regel). Ein Klick ist **ein** Undo-Schritt und ändert nur Positionen: Klang, Slot-Nummern und Reihenfolge bleiben, das Dateiformat auch. Von selbst läuft es nie. Regeln: Spalten folgen dem Signal und den Slot-Nummern (nie ein rückwärts laufendes Kabel; Slots, die nicht voneinander lesen, dürfen untereinander stehen), die Reihenfolge in einer Spalte richtet sich nach den Nachbarn (wenig Kreuzungen, kurze Kabel), Macros stehen links von dem, was sie drehen, Unverbundenes unten. SQN probiert mehrere Varianten und nimmt die, die in den sichtbaren Bereich am größten passt; die Grundanordnung ist eine der Varianten, deshalb gibt es nie mehr Kreuzungen als dort. Danach „Alles zeigen“. Gleiche Eingabe und gleiche Fenstergröße geben auf Mac und Windows dasselbe (`graph_arrange.cpp`, ganzzahlig); zweimal drücken ändert nichts.
+**Anordnen (Wunsch Maxx, 25.12.2026):** Knopf „Anordnen“ in der Kopfzeile des Canvas (auch im Rechtsklick-Menü; eine eigene Taste gibt es nicht). Ein Klick ist **ein** Undo-Schritt und ändert nur Positionen: Klang, Slot-Nummern und Reihenfolge bleiben, das Dateiformat auch. Von selbst läuft es nie. Regeln: Spalten folgen dem Signal und den Slot-Nummern (nie ein rückwärts laufendes Kabel; Slots, die nicht voneinander lesen, dürfen untereinander stehen), die Reihenfolge in einer Spalte richtet sich nach den Nachbarn (wenig Kreuzungen, kurze Kabel), Macros stehen links von dem, was sie drehen, Unverbundenes unten. SQN probiert mehrere Varianten und nimmt die, die in den sichtbaren Bereich am größten passt; die Grundanordnung ist eine der Varianten, deshalb gibt es nie mehr Kreuzungen als dort. Danach „Alles zeigen“. Gleiche Eingabe und gleiche Fenstergröße geben auf Mac und Windows dasselbe (`graph_arrange.cpp`, ganzzahlig); zweimal drücken ändert nichts.
+
+**Mini-Kurve im Slot-Knoten (freigegeben von Maxx am 25.12.2026):** Unter den Anschlüssen zeigt jeder Slot-Knoten die kleine Form seiner Vorschaukurve, aus denselben Daten wie die Kurve in der Slot-Liste (`curves.h`, keine zweite Rechnung). Farbe und Linienart wie bei den Kabeln: Audio durchgezogen, Tonhöhe gestrichelt, Steuerung gepunktet; Gate und Note-Index als Stufen; ein Ersatzbild (Formelfehler) blasser. Keine Achsen, keine Griffe, keine laufenden Punkte. Unter 60 % Zoom wird sie weggelassen. Der Slot-Knoten ist dafür 22 höher; die Anschlüsse bleiben, wo sie waren. **Alte Anordnungen:** Steht an einer gespeicherten Lage ein anderer Knoten genau darunter, bleibt dieser Knoten klein und ohne Kurve, statt etwas zu verdecken. „Anordnen“ rechnet immer mit den hohen Knoten. Berechnet wird nur, was sichtbar ist, und nur neu, wenn sich Formeln oder Werte ändern.
+
+**Knoten auf ein Kabel ziehen (freigegeben von Maxx am 25.12.2026):** Zieht man einen Slot-Knoten so, dass ein Kabel durch seine Mitte läuft (innere Hälfte), leuchtet das Kabel und die Zeile unter dem Canvas sagt, was beim Loslassen passiert. Loslassen schaltet ihn dazwischen (A → B wird A → N → B); Lage und Kabel sind zusammen **ein** Undo-Schritt. Regel:
+1. **N nimmt A:** Tut N das noch nicht (es liest A nicht, und es ist kein Shaper, dessen `x` A ist), bekommt seine Formel `+ A`, wie beim Ziehen eines Kabels von Hand.
+2. **B nimmt N statt A:** In der Formel von B wird **jede** Stelle ersetzt, an der A steht (`s1 * 0.5 + s1` wird `s2 * 0.5 + s2`): Das eine Kabel steht für alle Stellen. Die Meldung nennt B, alt, neu und die Zahl der Stellen. Beim Tonhöhen-Eingang und bei den Eingängen von Morph-Knoten und Pad wird die Auswahl umgestellt.
+3. **Verboten** ist dasselbe wie beim Ziehen von Kabeln (nur vorwärts, passender Typ und Einheit). Außerdem: B liest N schon (es entstünde eine Summe, die niemand wollte), und Kabel, die nur etwas anzeigen (Macro am Regler, Resonanz, Effekte, Ausgang). Dann leuchtet das Kabel in der Warnfarbe, die Zeile nennt den Grund, und der Knoten wird nur verschoben.
+4. Nimmt N das Signal als `x`, verschwindet das Kabel von A (für `x` zeichnet der Canvas keins); die Meldung sagt das.
+5. Ohne Kabel unter der Mitte wird der Knoten wie bisher nur verschoben.
+
+**Rechtsklick-Menü (freigegeben von Maxx am 25.12.2026):** Rechtsklick, oder **Umschalt+F10** für das Ausgewählte. Nur Funktionen, die es schon gibt: Slot-Knoten: Formel öffnen, Slot aus- und einschalten, Slot löschen, Kabel hinein trennen, auf Auswahl zoomen; Morph-Knoten: löschen; Kabel und Anschluss: trennen; leere Fläche: Slot hier hinzufügen. Immer dabei: Anordnen, Alles zeigen. Ein Eintrag, der nicht geht, ist grau, und darunter steht der Grund. Kopieren und Einfügen von Slots gibt es nicht, also auch keinen Eintrag.
 
 **Signaltypen** (Audio, Tonhöhe, Steuerung) unterscheiden sich nie nur durch die Farbe:
 
@@ -220,7 +231,7 @@ Die App ist eine eigene dünne Hülle (`src/plugin/StandaloneApp.cpp`) über dem
 
 ## 11. Nicht in Phase 2
 
-Warp-Morph, Knoten auf Kabel ziehen, Theme-Editor in der App, MCP-Anzeige und Aktivitätsprotokoll (Phase 4), Würfel (Phase 3), Screenreader.
+Warp-Morph, Theme-Editor in der App, MCP-Anzeige und Aktivitätsprotokoll (Phase 4), Würfel (Phase 3), Screenreader.
 
 ## 12. Bibliothek (Phase 3, Paket 4)
 

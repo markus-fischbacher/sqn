@@ -10,8 +10,6 @@
 
 #include <algorithm>
 
-#include "sqn/formula.h"
-
 namespace sqn {
 
 namespace {
@@ -41,13 +39,13 @@ int renameReads(std::string& text, const std::string& from, const std::string& t
 int readCount(std::string text, const std::string& token) { return renameReads(text, token, token); }
 
 // Does the slot take the signal of slot `from` as it is: it reads it, or it is a Shaper whose `x` is that slot.
-bool takesAlready(const Document& d, int n, const PortRef& from) {
+bool takesAlready(const Document& d, int n, const PortRef& from, bool& viaX) {
     const SlotDoc& s = d.slots[static_cast<size_t>(n)];
     if (readCount(s.formula, readTokenFor(d, from)) > 0) return true;
-    if (s.role != Role::Shaper || from.kind != CanvasKind::Slot || !scanFormula(effectiveFormula(d, s)).x) return false;
+    if (s.role != Role::Shaper || from.kind != CanvasKind::Slot || readCount(effectiveFormula(d, s), "x") == 0) return false;
     for (int i = n - 1; i >= 0; --i) {
         const Role r = d.slots[static_cast<size_t>(i)].role;
-        if (r == Role::Osc || r == Role::Shaper) return d.slots[static_cast<size_t>(i)].id == from.id;
+        if (r == Role::Osc || r == Role::Shaper) return viaX = d.slots[static_cast<size_t>(i)].id == from.id;
     }
     return false;
 }
@@ -72,7 +70,7 @@ SplicePlan planSplice(const Document& d, const GraphEdge& edge, SlotId slot) {
     std::vector<Command> items;
     Document next = d;
     const PortRef in{CanvasKind::Slot, slot, PortFn::Read}, out{CanvasKind::Slot, slot, PortFn::Out};
-    if (!takesAlready(d, n, from)) {
+    if (!takesAlready(d, n, from, plan.viaX)) {
         ConnectIssue why = ConnectIssue::None;
         const auto first = connectCommand(d, from, in, &why);
         if (!first) return refuse(SpliceIssue::Rule, why);

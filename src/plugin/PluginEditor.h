@@ -9,6 +9,7 @@
 #include "LibraryPanel.h"
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
+#include "StatusMeters.h"
 #include "PresetBrowser.h"
 #include "SidePanels.h"
 #include "SimpleView.h"
@@ -163,6 +164,8 @@ public:
     // the meter or the MIDI lamp and the gear menu do: it answers also when nothing is being played. soundTick() is the timer's part.
     void askNoSound();
     void soundTick();
+    ui::MidiLampDisplay& midiLampDisplay() { return midiLamp; }  // tests
+    ui::CpuDisplay& cpuDisplay() { return cpu; }                 // tests
     static constexpr int kNoSoundMenuId = 5;  // in the settings menu
     static constexpr int kFirstStepsMenuId = 6;  // in the settings menu: the start page of the help, in both views
     juce::Component& meterForTest() { return meter; }
@@ -329,6 +332,8 @@ private:
     ui::SettingControl master;
     ui::MeterBar meter;
     ui::ClipLamp lamp;
+    ui::MidiLampDisplay midiLamp { proc };  // the two displays at the right end of the status line (StatusMeters.h)
+    ui::CpuDisplay cpu { proc };
     ui::MacroLearn learn;  // before the panels: they keep a reference
     ui::FormulaAssist assist { *this };  // popup and hint are children of the window; before the slot list, which points at it
     ui::SlotList slots;

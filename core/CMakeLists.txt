@@ -348,6 +348,11 @@ add_executable(sqn_live_tests tests/live_tests.cpp)
 target_link_libraries(sqn_live_tests PRIVATE sqn_core sqn_warnings Threads::Threads)
 add_test(NAME sqn_live_tests COMMAND sqn_live_tests)
 
+# The CPU meter and the MIDI lamp's data (sqn/status_meters.h).
+add_executable(sqn_status_meters_tests tests/status_meters_tests.cpp)
+target_link_libraries(sqn_status_meters_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_status_meters_tests COMMAND sqn_status_meters_tests)
+
 # Real-time scope run (checks something only with -DSQN_RTSAN=ON and clang >= 20, else it just renders).
 add_executable(sqn_rtsan_tests tests/rtsan_test.cpp)
 target_link_libraries(sqn_rtsan_tests PRIVATE sqn_core sqn_warnings)
@@ -392,6 +397,13 @@ add_executable(sqn_ui_logic_tests tests/ui_logic_test.cpp)
 target_link_libraries(sqn_ui_logic_tests PRIVATE sqn_core sqn_warnings)
 target_compile_definitions(sqn_ui_logic_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_ui_logic_tests COMMAND sqn_ui_logic_tests)
+
+# Every macro and knob name that ships has an English word (sqn/param_names.h).
+add_executable(sqn_param_names_tests tests/param_names_test.cpp)
+target_link_libraries(sqn_param_names_tests PRIVATE sqn_core sqn_warnings)
+target_include_directories(sqn_param_names_tests PRIVATE src)  # the dice recipes
+target_compile_definitions(sqn_param_names_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_param_names_tests COMMAND sqn_param_names_tests)
 
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)

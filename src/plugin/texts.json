@@ -111,10 +111,6 @@
   "de": "Klaviatur zeigen",
   "en": "Show keyboard"
  },
- "app.midi_lamp_tooltip": {
-  "de": "Leuchtet, wenn ein MIDI-Gerät etwas sendet. Klick: Kein Ton?",
-  "en": "Lights up when a MIDI device sends something. Click: no sound?"
- },
  "app.no_audio": {
   "de": "Kein Audioausgang gewählt",
   "en": "No audio output selected"
@@ -411,6 +407,22 @@
   "de": "An",
   "en": "On"
  },
+ "cpu.name": {
+  "de": "CPU-Auslastung {percent} %",
+  "en": "CPU load {percent} %"
+ },
+ "cpu.name_high": {
+  "de": "CPU-Auslastung {percent} %, hoch",
+  "en": "CPU load {percent} %, high"
+ },
+ "cpu.tooltip": {
+  "de": "SQN braucht {percent} % der Zeit für einen Tonblock (höchstens {peak} % zuletzt).\nEine DAW zeigt etwas anderes: Sie zählt alle Spuren und Plugins zusammen.",
+  "en": "SQN needs {percent} % of the time for one audio block (at most {peak} % lately).\nA DAW shows something else: it adds up all tracks and plug-ins."
+ },
+ "cpu.tooltip_high": {
+  "de": "Hoch, es kann knacksen: weniger Stimmen, weniger Überabtastung,\nSlots mit Rechenrate „schnell“ vereinfachen.",
+  "en": "High, it may crackle: fewer voices, less oversampling,\nsimplify slots with the “fast” compute rate."
+ },
  "curve.fallback": {
   "de": "Die Formel hat einen Fehler. Die Kurve zeigt die letzte Formel, die funktionierte.",
   "en": "The formula has an error. The curve shows the last formula that worked."
@@ -556,8 +568,8 @@
   "en": "Put the current sound into the file: your formulas and knob values are then in it (without preset name, author and labels)."
  },
  "diag.intro": {
-  "de": "Für einen Fehlerbericht kannst Du eine Textdatei mit technischen Angaben speichern. SQN schickt nichts ab: Du speicherst die Datei, liest sie und gibst sie selbst weiter.\n\nDarin steht:\n• Version von SQN, Format (VST3, AU, App), Name der DAW, Datum\n• Betriebssystem, Prozessor, Arbeitsspeicher\n• Samplerate, Puffergröße, Stimmen\n• Sprache, Theme, Zoom, Fenstergröße\n• Pegel, „Kein Ton?“-Befund, Fehlerkennungen je Slot\n• Anzahl Deiner Presets und der Dateien, die sich nicht lesen lassen\n• In der App: Art des Audio-Treibers, Sampleraten, Anzahl der MIDI-Eingänge\n\nNicht darin: Benutzername, Pfade, Namen von Dateien, Presets, Projekten oder Geräten, Seriennummern, E-Mail- oder IP-Adressen, Zwischenablage.",
-  "en": "For a bug report you can save a text file with technical details. SQN sends nothing: you save the file, read it and pass it on yourself.\n\nIt holds:\n• SQN version, format (VST3, AU, app), name of the DAW, date\n• Operating system, processor, memory\n• Sample rate, block size, voices\n• Language, theme, zoom, window size\n• Level, “No sound?” finding, error ids per slot\n• Number of your presets and of files that cannot be read\n• In the app: kind of audio driver, sample rates, number of MIDI inputs\n\nIt does not hold: user name, paths, names of files, presets, projects or devices, serial numbers, e-mail or IP addresses, clipboard."
+  "de": "Für einen Fehlerbericht kannst Du eine Textdatei mit technischen Angaben speichern. SQN schickt nichts ab: Du speicherst die Datei, liest sie und gibst sie selbst weiter.\n\nDarin steht:\n• Version von SQN, Format (VST3, AU, App), Name der DAW, Datum\n• Betriebssystem, Prozessor, Arbeitsspeicher\n• Samplerate, Puffergröße, Stimmen\n• Sprache, Theme, Zoom, Fenstergröße\n• CPU-Auslastung von SQN, letzte MIDI-Nachricht (Art, Nummer, Kanal)\n• Pegel, „Kein Ton?“-Befund, Fehlerkennungen je Slot\n• Anzahl Deiner Presets und der Dateien, die sich nicht lesen lassen\n• In der App: Art des Audio-Treibers, Sampleraten, Anzahl der MIDI-Eingänge\n\nNicht darin: Benutzername, Pfade, Namen von Dateien, Presets, Projekten oder Geräten, Seriennummern, E-Mail- oder IP-Adressen, Zwischenablage.",
+  "en": "For a bug report you can save a text file with technical details. SQN sends nothing: you save the file, read it and pass it on yourself.\n\nIt holds:\n• SQN version, format (VST3, AU, app), name of the DAW, date\n• Operating system, processor, memory\n• Sample rate, block size, voices\n• Language, theme, zoom, window size\n• CPU load of SQN, last MIDI message (kind, number, channel)\n• Level, “No sound?” finding, error ids per slot\n• Number of your presets and of files that cannot be read\n• In the app: kind of audio driver, sample rates, number of MIDI inputs\n\nIt does not hold: user name, paths, names of files, presets, projects or devices, serial numbers, e-mail or IP addresses, clipboard."
  },
  "diag.menu": {
   "de": "Diagnose speichern …",
@@ -886,6 +898,50 @@
  "macro.learned": {
   "de": "{knob} ist jetzt mit {macro} verbunden.",
   "en": "{knob} is now connected to {macro}."
+ },
+ "midi.lamp_click": {
+  "de": "Klick: Kein Ton?",
+  "en": "Click: no sound?"
+ },
+ "midi.lamp_last": {
+  "de": "Zuletzt: {what}",
+  "en": "Last: {what}"
+ },
+ "midi.lamp_name": {
+  "de": "MIDI-Lampe",
+  "en": "MIDI lamp"
+ },
+ "midi.lamp_nothing": {
+  "de": "Bisher kam kein MIDI an.",
+  "en": "No MIDI has arrived yet."
+ },
+ "midi.last_controller": {
+  "de": "Controller {number}, Wert {value}, Kanal {channel}",
+  "en": "controller {number}, value {value}, channel {channel}"
+ },
+ "midi.last_mod_wheel": {
+  "de": "Modulationsrad (Controller 1), Wert {value}, Kanal {channel}",
+  "en": "mod wheel (controller 1), value {value}, channel {channel}"
+ },
+ "midi.last_note": {
+  "de": "Note {name} ({number}), Kanal {channel}",
+  "en": "note {name} ({number}), channel {channel}"
+ },
+ "midi.last_pedal_down": {
+  "de": "Haltepedal getreten, Kanal {channel}",
+  "en": "sustain pedal down, channel {channel}"
+ },
+ "midi.last_pedal_up": {
+  "de": "Haltepedal losgelassen, Kanal {channel}",
+  "en": "sustain pedal up, channel {channel}"
+ },
+ "midi.last_pitch_bend": {
+  "de": "Pitchrad, Kanal {channel}",
+  "en": "pitch bend, channel {channel}"
+ },
+ "midi.last_program": {
+  "de": "Programmwechsel {number}, Kanal {channel}",
+  "en": "program change {number}, channel {channel}"
  },
  "morph.corner_tooltip": {
   "de": "Ziel {corner} des Pads: ein Slot oder Morph-Knoten. Erst wenn alle vier gesetzt sind, blendet das Pad.",

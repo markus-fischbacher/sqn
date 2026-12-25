@@ -23,6 +23,9 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 - **Save diagnostics** (gear menu): a text file for bug reports that you read and send yourself. SQN sends nothing.
 - **Help:** first steps, the screen, formulas, macros, morph, DAW notes, a glossary and all keys and mouse actions, in German and English.
 - **Fine mode:** hold Shift while you drag, use the wheel or the arrow keys, on every knob, slider and curve handle.
+- **Turn a number into a knob:** right-click a number in a formula. The sound stays exactly the same.
+- **Arrange** on the canvas sorts the nodes and untangles the cables. Cables run around nodes, and you see which macro drives the resonance or an effect.
+- A **MIDI lamp** and SQN's own **CPU load** in the status line.
 - "Add slot" and "Library" stay visible in a bar under the slots; the Master has its slider in small windows too.
 - "About Sine Qua Non" is also in the plug-in's settings menu.
 

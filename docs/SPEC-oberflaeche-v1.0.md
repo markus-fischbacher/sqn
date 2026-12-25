@@ -25,7 +25,7 @@ Diese Spec erfindet keine Produktentscheidungen. Wo `PLAN.md` etwas offen lässt
 
 - **Einfach (Standard):** Preset-Auswahl, Macros, Klang-Regler, Effekte, Pegelanzeige, Rückgängig und Wiederholen. Keine Formeln, keine Slots. Beim leeren Start die Vorlagen-Auswahl (Abschnitt 3).
 - **Experte:** Slot-Liste, Formeleditor mit Kurve und Funktionspanel, Regler-Liste mit Macro-Verbindungen. Das Canvas (Abschnitt 6) ist eine Erweiterung dieser Ansicht, kein dritter Modus.
-- **Kopfzeile (immer da):** Name mit Zusatz „Formel-Synthesizer“, Preset-Menü, Rückgängig und Wiederholen, Ansichtswechsel, Theme-Auswahl, Master-Regler, Pegelanzeige mit Clip-Lampe, Einstellungen (Sprache), **Panik** (siehe unten). CPU-Anzeige, MIDI-Lampe und MCP-Anzeige sind laut Review vorgesehen, gehören aber zu späteren Phasen (MCP: Phase 4) und werden in Phase 2 nur als Platz in der Kopfzeile freigehalten. **Geändert (Maxx, 24.12.2026):** CPU-Anzeige und MIDI-Lampe kommen im Plugin später.
+- **Kopfzeile (immer da):** Name mit Zusatz „Formel-Synthesizer“, Preset-Menü, Rückgängig und Wiederholen, Ansichtswechsel, Theme-Auswahl, Master-Regler, Pegelanzeige mit Clip-Lampe, Einstellungen (Sprache), **Panik** (siehe unten). CPU-Anzeige, MIDI-Lampe und MCP-Anzeige sind laut Review vorgesehen, gehören aber zu späteren Phasen (MCP: Phase 4) und werden in Phase 2 nur als Platz in der Kopfzeile freigehalten. **Geändert (Maxx, 24.12.2026):** CPU-Anzeige und MIDI-Lampe kommen im Plugin später. **Geändert (Maxx, 25.12.2026):** Beide werden für die Beta vorgezogen und stehen in der Statuszeile (Abschnitt 15).
 
 **Panik (neu, 21.12.2026; Anlass: Die Testperson trug als Amp `1` ein, losgelassene Noten fallen nie ab und stapeln sich).** Knopf „Panik“ (en „Panic“) in der Kopfzeile, in Plugin **und** App, in der normalen Kopfzeile mit Beschriftung, in der kompakten (unter 960×600) als Symbol (gefülltes Rechteck, mindestens 18 Punkte, Tooltip erklärt ihn). Er wirkt auf dem Audio-Thread ohne Sperre (ein atomarer Zähler, nie blockierend, keine Speicheranforderung): alle Stimmen blenden in 2 ms aus (wie CC 120), das Sustain-Pedal geht hoch, gehaltene Computer- und Bildschirmtasten der App werden losgelassen (damit nichts neu startet), und die Effekt-Schwänze (Chorus, Delay, Hall) blenden in etwa 30 ms linear aus und werden danach gelöscht. **Freigegeben (Maxx, 21.12.2026):** Panik löscht auch die Schwänze, anders als CC 120 (Effekte-Spec Abschnitt 5). **Grund:** Wer Panik drückt, will Ruhe; ein Hall, der noch 6 Sekunden nachklingt, wäre eine Überraschung. Ein Rest unter −80 dB (das 5-Hz-Filter der Ausgangsstufe, kein Hall) klingt noch einige 10 ms ab. Tastenkürzel **nur in der Standalone-App: Esc**, und nur wenn kein Textfeld den Fokus hat; im Plugin gibt es kein Kürzel (die Tasten gehören dem Host). Der Knopf nimmt keinen Tastaturfokus an (die Leertaste bleibt das Halten-Pedal der App).
 
@@ -214,7 +214,7 @@ Die App ist eine eigene dünne Hülle (`src/plugin/StandaloneApp.cpp`) über dem
 
 | Thema | Freigegeben (Maxx, 21.12.2026) | Warum |
 | --- | --- | --- |
-| Leiste unter der Kopfzeile | Tempo (20 bis 300 BPM, Regler und Eingabe), Start/Stopp, Tap, Beat-Anzeige, Aufnehmen mit Zeit, Knopf „Audio und MIDI …“, MIDI-Lampe. Ohne Audioausgang trägt der Knopf den Text „Kein Audioausgang gewählt“ in Warnfarbe und führt zu den Einstellungen | Alles Nötige für den Grundablauf liegt sichtbar an einer Stelle, der Hinweis ist zugleich der Weg |
+| Leiste unter der Kopfzeile | Tempo (20 bis 300 BPM, Regler und Eingabe), Start/Stopp, Tap, Beat-Anzeige, Aufnehmen mit Zeit, Knopf „Audio und MIDI …“. (Die MIDI-Lampe stand bis 25.12.2026 hier, jetzt in der Statuszeile, Abschnitt 15.) Ohne Audioausgang trägt der Knopf den Text „Kein Audioausgang gewählt“ in Warnfarbe und führt zu den Einstellungen | Alles Nötige für den Grundablauf liegt sichtbar an einer Stelle, der Hinweis ist zugleich der Weg |
 | Start und Stopp | **Entschieden (Maxx, 21.12.2026):** Die App öffnet mit laufendem Transport (Beat-Zähler läuft mit dem Tempo ab 0), damit Arpeggio-Presets sofort lebendig klingen. „Stopp“ friert `beat` ein: die Anzeige steht, beat-abhängige Formeln und das Arpeggio-Muster halten ihre Stelle. „Start“ setzt den Zähler auf 0 und lässt ihn laufen. | In der App gibt es keinen DAW-Host; ihr eigener Transport ist der einzige Transport. Die Regel „Host gestoppt → interner Zähler läuft weiter“ aus `CLAUDE.md` gilt für Plugins in einem Host und trifft die App deshalb nicht. Ein Stopp-Knopf, der nichts stoppt, wäre irreführend. Im Plugin ändert sich nichts |
 | Tap-Tempo | Mittel der letzten fünf Tipps, Pause über 2 s beginnt eine neue Reihe, Grenzen 20 bis 300 BPM | üblich, ein Ausreißer stört wenig |
 | Tempo wird nicht gespeichert | Beim nächsten Start gilt wieder 120 BPM | es ist eine Spielgeste, kein Teil des Patches |
@@ -274,13 +274,31 @@ Warp-Morph, Theme-Editor in der App, MCP-Anzeige und Aktivitätsprotokoll (Phase
 | Regel | Warum |
 | --- | --- |
 | Von allein erscheint der Satz nur nach einer angekommenen Note, wenn 4 s nichts hörbar war (unter −60 dB, der untere Rand der Pegelanzeige). Hat derselbe Stand schon einmal geklungen, erst nach 15 s. Ohne Spielen erscheint nichts | Kein Nörgeln bei Pausen, langsamem Einsatz oder Patterns |
-| Fragen kann man selbst: Klick auf die Pegelanzeige, in der App auf die MIDI-Lampe, oder Zahnrad „Kein Ton?“. Dann auch „Bisher kam keine Note an“ oder „Der Ton ist da“ | Ob Noten ankommen, sagt SQN nur auf Nachfrage |
+| Fragen kann man selbst: Klick auf die Pegelanzeige, auf die MIDI-Lampe, oder Zahnrad „Kein Ton?“. Dann auch „Bisher kam keine Note an“ oder „Der Ton ist da“ | Ob Noten ankommen, sagt SQN nur auf Nachfrage |
 | Jede Änderung am Patch oder an Einstellungen nimmt den Satz weg; die nächste stille Note misst neu | Ein behobener Grund darf nicht stehen bleiben |
 | Fehler haben Vorrang. Die Warnung SQN-P040 (Amp fällt nicht ab) tritt hinter „Kein Ton“ zurück | Ein Fehler erklärt die Stille meist selbst; eine stille Note kann nicht „zu lange klingen“ |
 | Ein Grund wird nur genannt, wenn er gemessen ist: die Engine meldet, bis zu welcher Stufe (Oszillator, Shaper, Filter, Gate, Amp, Master) das Signal kam, und ob ein Slot ungültige Zahlen rechnete. Sonst steht da ein Verweis auf die Hilfe mit Checkliste | Ein falscher Grund schickt Einsteiger an die falsche Stelle |
 | Die Sätze haben keine Fehlerkennung (es sind Hinweise wie „Kein Audioausgang gewählt“) | Vorschlag; soll jeder Satz eine `SQN-…`-Kennung bekommen, ist das ein kleiner Nachtrag |
 
 Nicht möglich und deshalb nicht genannt: Die Stimmenzahl sinkt nie unter 1, der Limiter begrenzt nur (er kann nicht stummschalten), ein abgelehnter Patch zeigt schon seine Fehlermeldung.
+
+## 15. CPU-Anzeige und MIDI-Lampe (Maxx, 25.12.2026)
+
+**Stand 25.12.2026: vorgezogen für die Beta, Aussehen wartet auf Deine Abnahme.** Grund: Wer testet, soll auf einen Blick sehen, ob Noten ankommen und ob der Rechner mitkommt. Beide stehen in Plugin und App **rechts in der Statuszeile**, in beiden Ansichten und bei jeder Fenstergröße. In der Kopfzeile ist bei 960×600 und 800×500 kein Platz, ohne etwas zu verdrängen. In der Statuszeile nehmen sie 140 Punkte. Der Platz für die Meldung zur Stimmenzahl wird dafür nur noch freigehalten, wenn es eine gibt. So hat eine Fehlermeldung in der Experten-Ansicht meist mehr Platz als vorher, in der Einfach-Ansicht 140 Punkte weniger.
+
+| Regel | Warum |
+| --- | --- |
+| **MIDI-Lampe:** leuchtet 150 ms bei Note an, Controller, Pitchrad und Programmwechsel. Aus ist ein Ring, an ein voller Punkt mit Schein | Form und nicht nur Farbe |
+| Nicht gezählt: Note aus, CC 120 bis 127, Clock und alles Übrige | Ein Host schickt beim Stoppen „alle Noten aus“, das hat niemand gespielt. Nach dem Loslassen soll noch die Note dastehen |
+| Nicht gezählt: die Bildschirm- und Computer-Tasten der App und „Anhören“ | Die Lampe beantwortet: Kommt mein Keyboard oder meine DAW bei SQN an? Die eigenen Tasten würden „ja“ sagen, obwohl nichts angeschlossen ist |
+| Tooltip: was zuletzt kam, in Worten (Notenname mit Nummer, Controller-Nummer und Wert, Kanal). C4 ist Note 60 | Live und Logic nennen dieselbe Note C3, darum steht die Nummer dabei |
+| Klick auf die Lampe: „Kein Ton?“ | wie bisher in der App |
+| **CPU-Anzeige:** Anteil der Blockzeit, den SQN für einen Block braucht (nur SQN), geglättet (0,5 s), als Zahl mit Balken darunter. Ein Strich im Balken hält die Spitze der letzten 2,5 bis 3 s. Die Zahl ändert sich höchstens viermal je Sekunde | Ein einzelner zu langsamer Block knackst schon; der Mittelwert allein zeigt ihn nicht |
+| Ab einer Spitze von **70 %**: Warnfarbe und ein Dreieck, der Tooltip sagt, was hilft | Das ist nur SQN. In derselben Zeit müssen auch Host, andere Plugins und System rechnen. Der Plan rechnet mit unter 25 % für den schwersten Referenz-Patch |
+| Offline-Rendern zählt nicht. Ruft der Host 0,5 s lang nichts auf, steht 0 % da. Die ersten vier Blöcke nach dem Start zählen nicht | Ein Bounce hat keine Echtzeit; kalte Zwischenspeicher sind kein Dauerzustand |
+| Tooltip: Bedeutung in einfachen Worten, dass eine DAW etwas anderes zeigt, und bei hoher Last: weniger Stimmen, weniger Überabtastung, Slots mit Rechenrate „schnell“ vereinfachen | Er ist länger als der eine Satz aus Abschnitt 1, weil die Zahl sonst falsch gelesen wird |
+| Der Audio-Thread schreibt nur lock-freie Zahlen (kein Speicher, keine Sperre, kein Text). Die Uhr ist `std::chrono::steady_clock`: auf macOS liest sie die Commpage, unter Windows `QueryPerformanceCounter`; beides ohne Sperre. Gezeichnet wird nur, wenn sich etwas Sichtbares ändert. Jede Instanz hat ihre eigenen Werte | Echtzeit-Regeln aus `CLAUDE.md` |
+| „Diagnose speichern“ enthält die CPU-Werte und die letzte MIDI-Nachricht (Art, Nummer, Kanal) | Für Fehlerberichte |
 
 ## Entscheidungen (Maxx, 20.12.2026)
 
@@ -292,6 +310,6 @@ Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.20
 4. **Knotenlage** wird im Patchformat 1.1 gespeichert.
 5. **Computer-Klaviatur in der App:** Reihe A–L weiß, W E T Z U schwarz, Y/X für die Oktave; die Tasten gehören nur der App.
 6. **Linienstil und Port-Form** je Signaltyp wie in Abschnitt 6 (durchgezogen/Kreis, gestrichelt/Raute, gepunktet/Quadrat).
-7. **Kopfzeile:** nur die CPU-Anzeige jetzt, MIDI-Lampe in der App, MCP-Anzeige erst in Phase 4. **Geändert (Maxx, 24.12.2026):** CPU-Anzeige und MIDI-Lampe kommen im Plugin später.
+7. **Kopfzeile:** nur die CPU-Anzeige jetzt, MIDI-Lampe in der App, MCP-Anzeige erst in Phase 4. **Geändert (Maxx, 24.12.2026):** CPU-Anzeige und MIDI-Lampe kommen im Plugin später. **Geändert (Maxx, 25.12.2026):** beide jetzt, in der Statuszeile (Abschnitt 15).
 8. **Funktionshilfe per Tastatur:** F1 versuchen, dazu das Symbol „?“ im Tooltip; kein eigenes Kürzel, bis der Live-Test es zeigt.
 9. **Zeiten der Formelübernahme:** 400 ms bis zur Übernahme, etwa 800 ms bis ein Fehler erscheint. Umgesetzt in Paket 4 (`src/plugin/SlotPanel.h`).

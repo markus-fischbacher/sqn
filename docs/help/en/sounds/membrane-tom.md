@@ -9,9 +9,9 @@ A tom with the sound of a skin.
 
 ## The knobs
 
-- **Länge (length)** (0.15 to 2, starts at 0.7)
-- **Tonabfall (pitch drop)** (0 to 2, starts at 0.6)
-- **Fell (skin): amount of overtones** (0 to 1, starts at 0.6)
+- **Length** (0.15 to 2, starts at 0.7)
+- **Pitch drop** (0 to 2, starts at 0.6)
+- **Skin: amount of overtones** (0 to 1, starts at 0.6)
 
 ## The idea
 

@@ -573,7 +573,8 @@ void ParamControl::refresh()
     if (! caption.isBeingEdited())
     {
         captionPatch = proc.session().patchRevision();
-        caption.setText (pd.name.empty() ? def : juce::String::fromUTF8 (pd.name.c_str()), juce::dontSendNotification);
+        // The shown word, so the editor starts with it; leaving it unchanged renames nothing (Label reports changes only).
+        caption.setText (pd.name.empty() ? def : paramName (pd.name, kind == sqn::ParamKind::Macro), juce::dontSendNotification);
     }
     slider.setRange (pd.min, pd.max, 0.0);
     slider.setDoubleClickReturnValue (true, pd.def);

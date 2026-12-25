@@ -143,6 +143,8 @@ enum class ErrorId : uint16_t {
     McpUnknownBlock = 7016,  // SQN-M016
     McpBlockVersion = 7017,  // SQN-M017
     McpAudioOff = 7018,  // SQN-M018
+    McpNoFreeKnob = 7019,  // SQN-M019
+    McpNoKnobForNumber = 7020,  // SQN-M020
 };
 
 struct ErrorInfo {
@@ -853,6 +855,16 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Der Ton wurde nicht mitgeschickt: „Ton an die KI senden“ ist aus.",
      "The audio was not sent: \"Send audio to the AI\" is off.",
      nullptr, "mcp_audio_off", 0, nullptr, "", false},
+    {ErrorId::McpNoFreeKnob, "SQN-M019", "mcp_no_free_knob", "",
+     "Kein freier Regler", "No free knob",
+     "Es gibt keinen freien Regler mehr.",
+     "There is no free knob left.",
+     nullptr, "mcp_no_free_knob", 0, nullptr, "", false},
+    {ErrorId::McpNoKnobForNumber, "SQN-M020", "mcp_no_knob_for_number", "",
+     "Diese Zahl kann kein Regler werden", "This number cannot become a knob",
+     "Aus dieser Zahl kann SQN keinen Regler machen.",
+     "SQN cannot turn this number into a knob.",
+     nullptr, "mcp_no_knob_for_number", 0, nullptr, "", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

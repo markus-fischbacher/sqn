@@ -200,8 +200,9 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `set_formula` | `slot`, `text` | Änderung; eine fehlerhafte Formel wird abgelehnt (O12) | Trockenlauf, dann `makeFormulaEdit` (`SetFormula` + `RebindConstants`) | P, C001, C007, C013, C024 |
 | `edit_slots` | Liste: hinzufügen, entfernen, verschieben, Rolle, Name, Option | Änderung | `AddSlot`, `RemoveSlot`, `MoveSlot`, `SetRole`, `SetSlotName`, `SetSlotOption` | C001–C009, C021, C027, P027–P031 |
 | `set_knob` | Liste: `knob`, `value?`, `default?`, `range?`, `name?` | Änderung | `SetParam`, `SetParamDefault`, `SetParamRange`, `RenameParam` | C008–C012, C022 |
-| `set_macro` | `macro`, `value?`, `name?`, `bind?`/`unbind?` | Änderung | `SetParam`, `RenameParam`, `BindMacro`, `UnbindMacro` | C008–C012 |
+| `set_macro` | `macro`, `value?`, `name?`, `bind?`/`unbind?` (Ziel: Regler oder Filter-Resonanz) | Änderung | `SetParam`, `RenameParam`, `BindMacro`, `UnbindMacro`, `BindResonanceMacro`, `UnbindResonanceMacro` | C008–C012 |
 | `set_constant_binding` | `slot`, `ordinal`, `knob` oder `id` | Änderung | `BindConstant`, `UnbindConstant` | C014–C017 |
+| `number_to_knob` | `slot`, `ordinal` | Änderung, dazu Regler, Wert, Bereich | `planNumberKnob` („Zahl zum Regler“, ein Undo-Schritt) | C001, C015, C017, M019, M020 |
 | `set_setting` | `name`, `value` (Namen aus `settingInfo`) | Änderung | `SetSetting`, `SetPatchName` | C010, C011, M011 |
 | `set_effect` | Effekt-Regler, `value?`, Macro-Bindung | Änderung | `SetSetting`, `BindEffectMacro`, `UnbindEffectMacro` | C011, M011 |
 | `set_morph` | Knoten oder XY-Pad, Position | Änderung | `SetMorph`, `SetXy`, `SetParam` | C025, C026, P036–P039 |
@@ -263,6 +264,8 @@ Zwei Arten ([Tools, Error Handling](https://modelcontextprotocol.io/specificatio
 | M016 | Baustein unbekannt | 200 |
 | M017 | im Patch steckt eine andere Version dieses Bausteins | 200 |
 | M018 | Warnung: Ton nicht mitgeschickt, „Ton an die KI senden“ ist aus | 200 |
+| M019 | kein freier Regler für eine Zahl | 200 |
+| M020 | aus dieser Zahl kann kein Regler werden (Grund steht im Hinweis) | 200 |
 
 M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
@@ -566,3 +569,10 @@ Aus der Prüfung geändert:
 - **Verbindungen:** Braucht der Server Platz, gehen zuerst die, die noch nichts geschickt haben.
 - **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
 - Ein angenommenes Speichern schreibt die Datei im Hintergrund. Ein fehlgeschlagener Start steht als Problem im Feld.
+
+### 13.7 Zwei Fähigkeiten mehr (Maxx, 26.12.2026)
+
+- **Macro an die Filter-Resonanz:** `set_macro` nimmt als Ziel neben Reglern auch die Resonanz: `bind: [{"setting": "filter_resonance", "lo": 0.2, "hi": 0.8}]`, lösen mit `unbind: ["filter_resonance"]`. `lo` und `hi` liegen zwischen 0 und 1. Ohne Filter-Slot wird gebunden, die Antwort warnt, dass es noch nichts bewirkt.
+- **Zahl zum Regler:** neues Werkzeug `number_to_knob` mit `slot` und `ordinal` (Zahl ab 0, von links, wie bei `set_constant_binding`). Es nutzt dieselbe Funktion wie die Oberfläche: nächster freier Regler, Klang Bit für Bit gleich, ein Undo-Schritt.
+- **Vorschlag:** Ein Regler, den eine Formel neu liest, steht immer mit Wert, Bereich und Name in der Zusammenfassung. **Warum:** Ein Regler mit den Vorgabewerten unterscheidet sich im Patch sonst durch nichts.
+- **Lautheit:** Die Messung dreht auch den neuen Regler ganz auf und zu. Sie kann deshalb `louder_db` melden, obwohl der Klang im Moment gleich ist.

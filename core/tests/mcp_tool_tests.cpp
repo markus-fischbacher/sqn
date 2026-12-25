@@ -943,6 +943,36 @@ void testGuard(const fs::path& dir) {
     CHECK(succeeded(server.call("undo", server.write())) && !h.s.guarded());  // nothing of the AI is left
 }
 
+// load_patch carries whole texts of the client into the patch: cleaned as every other text of the client (spec 3.5), and the
+// person's dice locks stay, whatever the file says (spec 5: the server never sets or releases a lock).
+void testLoadPatchTexts(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    Document mine = h.s.document();
+    mine.locks.knobs = {4};
+    CHECK(h.s.load(mine).ok);
+
+    const std::string mark = "\xE2\x80\xAE\xF3\xA0\x81\x81";  // U+202E and a tag character
+    Document d = mine;
+    d.name = "Na" + mark + "me";
+    d.meta.author = "Au" + mark + "thor";
+    d.meta.licence = "Li" + mark + "cence";
+    d.meta.description = "one\ntwo" + mark;
+    d.meta.tags = {"ta" + mark + "g"};
+    d.slots[0].name = "sl" + mark + "ot";
+    d.knobs[0].name = "kn" + mark + "ob";
+    d.macros[0].name = "ma" + mark + "cro";
+    d.locks.knobs = {0};
+    d.locks.slots = {d.slots[0].id};
+    CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + jstr(serializePatch(d))))));
+    const Document& got = h.s.document();
+    CHECK(got.name == "Name" && got.meta.author == "Author" && got.meta.licence == "Licence");
+    CHECK(got.meta.description == "one\ntwo" && got.meta.tags == std::vector<std::string>{"tag"});
+    CHECK(got.slots[0].name == "slot" && got.knobs[0].name == "knob" && got.macros[0].name == "macro");
+    CHECK(got.locks == mine.locks);
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("usage: sqn_mcp_tool_tests <user dir>\n");
@@ -968,6 +998,7 @@ int main(int argc, char** argv) {
     testBlocksAndDice(dir / "blocks");
     testResources(dir / "resources");
     testHostile(dir / "hostile");
+    testLoadPatchTexts(dir / "load-texts");
     std::printf("mcp tool tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

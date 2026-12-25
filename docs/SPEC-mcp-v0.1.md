@@ -566,3 +566,10 @@ Aus der Prüfung geändert:
 - **Verbindungen:** Braucht der Server Platz, gehen zuerst die, die noch nichts geschickt haben.
 - **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
 - Ein angenommenes Speichern schreibt die Datei im Hintergrund. Ein fehlgeschlagener Start steht als Problem im Feld.
+
+### 13.7 Dritte Sicherheitsprüfung (25.12.2026)
+
+- **Zusammenfassung eines Vorschlags:** Ein Patch kann eigene Baustein-Kopien mitbringen, also Formeln, die ein Slot nur beim Namen ruft. Bisher stand im Vorschlag nur „Bausteine geändert“. Jetzt zeigt er die Formel jeder neuen oder geänderten Kopie, die nicht genau der mitgelieferte Baustein ihres Namens ist. **Warum:** Du sollst den Code sehen, den Du übernimmst. Mitgelieferte Bausteine sehen aus wie zuvor. *Bitte prüfen.*
+- **Texte aus `load_patch`:** Namen, Autor, Lizenz, Beschreibung und Tags werden jetzt wie alle Texte der KI gesäubert (3.5).
+- **Würfel-Sperren:** `load_patch` behält Deine Sperren, auch wenn die Datei andere nennt (5: „Sperren setzt oder löst der Server nicht“).
+

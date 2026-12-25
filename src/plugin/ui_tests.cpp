@@ -11044,6 +11044,23 @@ void mcpTests (const juce::File& root)
     auto fewer = before;
     fewer.slots.pop_back();
     CHECK (ui::describeChanges (before, fewer).contains (juce::String::fromUTF8 (before.slots.back().formula.c_str())));
+    // A block copy that is not the shipped one is code of its own: its formula is shown, not only that blocks changed.
+    auto invented = before;
+    invented.blocks = { sqn::BlockCopy { "mine", 1, { "a" }, "sin1(a * 7.0)", 0.0, sqn::kBlockRolesAll } };
+    CHECK (ui::describeChanges (before, invented).contains ("mine(a)") && ui::describeChanges (before, invented).contains ("sin1(a * 7.0)"));
+    auto other = invented;
+    other.blocks[0].formula = "sin1(a * 9.0)";
+    CHECK (ui::describeChanges (invented, other).contains ("sin1(a * 7.0)") && ui::describeChanges (invented, other).contains ("sin1(a * 9.0)"));
+    const auto* shipped = sqn::BlockLibrary::builtin().get ("heartbeat");
+    CHECK (shipped != nullptr);
+    if (shipped != nullptr)  // the library's own block stays one line
+    {
+        auto inserted = before;
+        inserted.blocks = { shipped->copy() };
+        CHECK (ui::describeChanges (before, inserted) == ui::tr (ui::Text::mcp_blocks_changed));
+        inserted.blocks[0].formula = "0.5";  // its name, another formula
+        CHECK (ui::describeChanges (before, inserted).contains ("heartbeat(") && ui::describeChanges (before, inserted).contains ("0.5"));
+    }
 
     ui::McpFakeHost host;
     SqnProcessor proc;

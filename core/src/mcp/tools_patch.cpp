@@ -242,6 +242,23 @@ ToolResult setMorph(const json::Value& args, ToolContext& ctx) {
     });
 }
 
+// A loaded patch carries texts the client wrote: cleaned like a name from set_setting or edit_slots (spec 3.5). Formulas
+// stay as they are, the compiler takes nothing invisible.
+void cleanTexts(Document& d) {
+    const auto clean = [](std::string& s, bool newlines = false) { s = cleanText(s, s.size(), newlines); };
+    clean(d.name);
+    clean(d.meta.author);
+    clean(d.meta.licence);
+    clean(d.meta.description, true);
+    for (std::string& t : d.meta.tags) clean(t);
+    for (SlotDoc& s : d.slots) clean(s.name);
+    for (ParamDoc& p : d.knobs) clean(p.name);
+    for (ParamDoc& p : d.macros) clean(p.name);
+    for (MorphDoc& m : d.morphs) clean(m.pos.name);
+    clean(d.xy.x.name);
+    clean(d.xy.y.name);
+}
+
 ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
     const json::Value& patch = *args.find("patch");
     std::string bytes;
@@ -260,6 +277,8 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
         Warnings warnings;
         for (const Diagnostic& w : parsed.warnings) warnings.add(w);
         Document next = parsed.doc;
+        cleanTexts(next);
+        next.locks = host.session().document().locks;  // the server never sets or releases a dice lock (spec 5)
         keepLimiter(host.session().document(), next, warnings);
         // The file's own patch level counts only within the bound (spec 3.4).
         const size_t gain = static_cast<size_t>(Setting::PatchGainDb);

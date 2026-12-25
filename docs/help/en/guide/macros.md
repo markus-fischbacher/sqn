@@ -37,6 +37,6 @@ A bar with two ends appears there. They say from where to where the macro turns 
 
 A new dice throw removes the connection. Lock the filter first and it stays.
 
-Two factory presets already have the connection: on **Bass**, `M1` **Helligkeit** (brightness) also turns the resonance, and **Pad** has `M3` **Resonanz** for it. As long as you turn nothing, both sound the same as without the connection.
+Two factory presets already have the connection: on **Bass**, `M1` **Brightness** also turns the resonance, and **Pad** has `M3` **Resonance** for it. As long as you turn nothing, both sound the same as without the connection.
 
 [First steps](first-steps.md)

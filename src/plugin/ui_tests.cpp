@@ -4843,7 +4843,7 @@ void resonanceTests (const juce::File& root, const std::string& themeId)
     SqnProcessor proc;
     proc.startChoiceDone();
     proc.prepareToPlay (48000.0, 256);
-    load (proc, "presets/factory/bass.sqnpatch");
+    load (proc, "presets/factory/arp.sqnpatch");  // a factory sound whose resonance no macro drives
     std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
     auto& ed = static_cast<SqnEditor&> (*base);
     auto& session = proc.session();

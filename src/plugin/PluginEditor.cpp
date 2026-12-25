@@ -422,9 +422,9 @@ void SqnEditor::resized()
     panicButton.setButtonText (wide ? ui::tr (ui::Text::header_panic) : juce::String());
     lamp.setBounds (head.removeFromRight (20).reduced (0, 8));
     meter.setBounds (head.removeFromRight (compact ? 44 : wide ? 130 : 66));
-    head.removeFromRight (10);
+    head.removeFromRight (compact ? 4 : 10);
     // Name and value above, the track below over the whole width: one row left no track at the default size.
-    master.setBounds (head.removeFromRight (juce::jmin (220, head.getWidth())));
+    master.setBounds (head.removeFromRight (juce::jmin (220, head.getWidth())).withTrimmedLeft (compact ? 6 : 4));  // apart from Panic
 
     r.removeFromBottom (30);
     layoutFooter();

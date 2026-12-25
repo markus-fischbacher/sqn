@@ -4269,6 +4269,7 @@ void masterHeaderTests()
             CHECK (name.isVisible() && textWidth (name.getFont(), name.getText()) <= static_cast<float> (name.getWidth() - name.getBorderSize().getLeftAndRight()));
             if (w <= 960)
                 shotAt (ed, std::string (view == SqnEditor::View::Simple ? "master-simple-" : "master-expert-") + std::to_string (w), 1.0f);
+            CHECK (master.getX() - ed.panicButtonForTest().getRight() >= 4);
             CHECK (master.getLocalBounds().contains (s.getBounds()) && ed.getLocalBounds().withHeight (48).contains (ed.getLocalArea (&master, master.getLocalBounds())));
             for (auto* k : s.getChildren())  // the number box and the name do not cover each other, and both are whole
                 if (auto* box = dynamic_cast<juce::Label*> (k); box != nullptr && box != &name)

@@ -4367,6 +4367,76 @@ struct StepCounter : juce::AudioProcessorListener
     void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { ++ended; }
 };
 
+// A window that closes while the mouse button is still down (a key of the host) never sends the drag's end: the editor ends it, so
+// that the host is not left with an open gesture and the next changes are steps of their own again.
+void closedMidDragTests()
+{
+    for (const bool curve : { false, true })
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        loadInitWithoutMacros (proc);
+        ed.setSize (960, 600);
+        ed.refreshNow();
+        StepCounter gestures;
+        proc.addListener (&gestures);
+        if (curve)
+        {
+            ui::CurveView* view = nullptr;
+            for (int i = 0; view == nullptr && i < ed.slotList().rowCount(); ++i)
+                if (auto& v = ed.slotList().row (i)->curveView(); ! v.curve().handles.empty() && ! v.curve().handles[0].locked)
+                    view = &v;
+            CHECK (view != nullptr);
+            if (view == nullptr)
+                return;
+            Drag d (*view, view->handlePosition (0), false);
+            d.by (0.0f, 12.0f, false);
+        }
+        else
+        {
+            ed.showTab (2);
+            ed.refreshNow();
+            auto& pad = ed.morphPanel().pad();
+            Drag d (pad, pad.pointForValue (0.5f, 0.5f), false);
+            d.by (20.0f, 0.0f, false);
+        }
+        CHECK (gestures.begun > 0 && gestures.ended < gestures.begun);
+        base.reset();
+        CHECK (gestures.ended == gestures.begun);
+        const auto depth = proc.session().undoDepth();
+        CHECK (proc.execute (sqn::SetParam { sqn::ParamKind::Knob, 40, 0.25f }).ok);
+        CHECK (proc.execute (sqn::SetParam { sqn::ParamKind::Knob, 41, 0.25f }).ok);
+        CHECK (proc.session().undoDepth() == depth + 2);
+        proc.removeListener (&gestures);
+    }
+
+    // the dragged curve itself goes: its slot is removed under the pointer (a preset change of the host does the same)
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    loadInitWithoutMacros (proc);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    StepCounter gestures;
+    proc.addListener (&gestures);
+    for (int i = 0; i < ed.slotList().rowCount(); ++i)
+        if (auto& v = ed.slotList().row (i)->curveView(); ! v.curve().handles.empty() && ! v.curve().handles[0].locked)
+        {
+            const auto id = ed.slotList().row (i)->id();
+            Drag d (v, v.handlePosition (0), false);
+            d.by (0.0f, 12.0f, false);
+            CHECK (gestures.ended < gestures.begun);
+            CHECK (proc.execute (sqn::RemoveSlot { id }).ok);
+            ed.refreshNow();  // the row and its curve are gone, no mouseUp ever comes
+            break;
+        }
+    CHECK (gestures.begun > 0 && gestures.ended == gestures.begun);
+    proc.removeListener (&gestures);
+}
+
 void wheelStepTests()
 {
     SqnProcessor proc;
@@ -10988,6 +11058,7 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               noSoundTests();
               numberKnobTests();
               statusMeterTests();
+              closedMidDragTests();
           } },
         { "gap", [root, shotsTo]
           {

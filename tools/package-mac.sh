@@ -1,7 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Builds the Mac beta package locally: Release without developer tools, VST3 + AU + app (arm64, ad-hoc signed), licence texts and
-# install note, change list and bill of materials, as a ZIP with its SHA-256 and the bill of materials next to it. Installs nothing, uploads nothing, creates no tag.
+# install note, change list and bill of materials, as a ZIP with its SHA-256 and the bill of materials next to it.
+# Installs nothing, uploads nothing, creates no tag.
 #
 # Usage: tools/package-mac.sh [out-dir]          (default: <repo>/dist)
 #   SQN_BUILD_DIR  build folder of its own (default <repo>/build/package)

@@ -32,7 +32,9 @@ class SbomTest(unittest.TestCase):
         self.assertEqual(len(document["files"]), len(list((ROOT / "src/plugin/fonts").glob("*.ttf"))))
 
     def test_same_input_same_document(self):
-        self.assertEqual(make_sbom.build(ROOT, JUCE, commit="abc1234"), make_sbom.build(ROOT, JUCE, commit="abc1234"))
+        # A fixed time: without git there is no commit time to take.
+        once, again = (make_sbom.build(ROOT, JUCE, commit="abc1234", created="2000-01-01T00:00:00Z") for _ in range(2))
+        self.assertEqual(once, again)
 
     def test_binaries_and_licence_texts_of_a_package(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -51,7 +51,12 @@ sqn::Session& McpLink::session() { return proc.session(); }
 void McpLink::applyPending() { proc.applyWaitingLoads(); }
 bool McpLink::renderingOffline() { return proc.isNonRealtime(); }
 // Not proc.execute: it applies waiting loads, and one that arrives after the request was checked must come after it.
-sqn::CommandResult McpLink::execute (const sqn::Command& c) { return proc.session().execute (c); }
+// Like proc.execute it closes an open wheel gesture first, so the command is its own undo step.
+sqn::CommandResult McpLink::execute (const sqn::Command& c)
+{
+    proc.interruptStepEdit();
+    return proc.session().execute (c);
+}
 
 std::string McpLink::displayName()
 {

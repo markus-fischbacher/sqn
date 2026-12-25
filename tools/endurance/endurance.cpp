@@ -1377,11 +1377,11 @@ void threadedRun (Episode& e, const std::vector<int>& steps)
         if (e.failed)
             break;
         r->sound += " after threads";
+        renderBlock (e, *r, 512, false);  // what was sent and not yet played goes first: a note on must not land behind its off
         for (int n = 0; n < 128; ++n)
             r->send (juce::MidiMessage::noteOff (1, n));
         Rng g (mix64 (e.seed + 3000));
         renderBlock (e, *r, 512, false);
-        r->allUp();
         soundCheck (e, *r, g);
     }
 }

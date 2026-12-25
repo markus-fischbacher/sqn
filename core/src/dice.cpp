@@ -350,7 +350,17 @@ DiceResult roll(const Document& start, const DiceRequest& request, const std::at
     for (int r = 1; r < static_cast<int>(DiceReject::Cancelled); ++r)
         if (const long n = std::count(res.rejected.begin(), res.rejected.end(), static_cast<DiceReject>(r)); n > best)
             best = n, worst = static_cast<DiceReject>(r);
-    res.error = dice::diceError(ErrorId::DiceAllRejected, {diceRejectText(worst, request.lang)});
+    std::string reason = diceRejectText(worst, request.lang);
+    if (worst == DiceReject::Tail) {  // a kept Amp of another type (a held pad in an effect): name the lock, another seed does not help
+        const DiceLockSet locks = effectiveDiceLocks(start);
+        for (size_t i = 0; i < start.slots.size(); ++i)
+            if (start.slots[i].role == Role::Amp && !start.slots[i].bypass && locks.slot(start.slots[i].id)) {
+                const std::string n = std::to_string(i + 1);
+                reason += request.lang == Lang::De ? ", wohl wegen des gesperrten Amp in Slot " + n : ", probably because of the locked Amp in slot " + n;
+                break;
+            }
+    }
+    res.error = dice::diceError(ErrorId::DiceAllRejected, {reason});
     return res;
 }
 

@@ -45,6 +45,7 @@ const std::map<std::string, std::string> kEnglishName = {
     {"guide/formeln-aendern.md", "guide/change-formula.md"}, {"guide/signalfluss.md", "guide/signal-flow.md"},
     {"guide/kein-ton.md", "guide/no-sound.md"}, {"guide/wuerfel.md", "guide/dice.md"},
     {"guide/diagnose.md", "guide/diagnostics.md"},
+    {"guide/glossar.md", "guide/glossary.md"}, {"guide/bedienung.md", "guide/controls.md"},
 };
 std::string english(const std::string& key) {
     const auto it = kEnglishName.find(key);

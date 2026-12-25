@@ -4143,6 +4143,134 @@ int pixelsNear (const juce::Image& img, juce::Colour c, int tolerance)
     return n;
 }
 
+// A macro on the filter resonance: menu, band and lock in the expert view's Sound tab and in the simple view, at both window
+// sizes and at 200 % zoom. Runs once per theme.
+void resonanceTests (const juce::File& root, const std::string& themeId)
+{
+    ui::UserSettings::set ("theme", juce::String (themeId));  // earlier parts of the suite change it
+    using S = sqn::Setting;
+    auto load = [&] (SqnProcessor& p, const char* file)
+    {
+        const auto bytes = root.getChildFile (file).loadFileAsString().toStdString();
+        p.setStateInformation (bytes.data(), static_cast<int> (bytes.size()));
+        CHECK (p.session().document().name.size() > 0 && ! p.session().holdsRejectedState());
+    };
+    const juce::Rectangle<int> display (0, 0, 3840, 2160);
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    load (proc, "presets/factory/bass.sqnpatch");
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& session = proc.session();
+    ed.setDisplayForTest (display);
+    ed.setZoomPercent (100);
+    ed.setSize (960, 600);
+
+    // ---- expert view, Sound tab
+    ed.showTab (0);
+    ed.refreshNow();
+    auto& panel = ed.soundPanel();
+    auto* res = panel.setting (S::FilterResonance);
+    CHECK (res != nullptr && ! res->isBound() && ! res->rangeBand().isVisible() && res->slider()->isEnabled() && res->slider()->isVisible());
+    const int baseHeight = panel.getHeight();
+    std::vector<std::pair<juce::String, int>> items;
+    collectItems (res->buildContextMenu(), items);
+    CHECK (items.size() >= sqn::kNumMacros + 1 && items[0].second == 1 && items[sqn::kNumMacros].second == 20);
+    const double own = session.document().setting (S::FilterResonance);
+    const size_t depth = session.undoDepth();
+    res->applyContextChoice (3);
+    ed.refreshNow();
+    CHECK (session.undoDepth() == depth + 1 && session.document().resonanceMacro == (sqn::MacroBind { 2, 0.0f, 1.0f }));
+    CHECK (res->isBound() && res->boundMacroIndex() == 2 && res->rangeBand().isVisible() && ! res->slider()->isEnabled());
+    CHECK (res->rangeLabelText().contains ("M3") && res->automationHintText() == ui::tr (ui::Text::param_own_value_kept));
+    CHECK (panel.getHeight() == baseHeight + ui::RangeBand::kHeight + ui::SettingControl::kHintHeight && panel.getHeight() == panel.preferredHeight());
+    CHECK (session.document().setting (S::FilterResonance) == own);
+    res->moveBand (0.1f, 0.9f);
+    CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Macro, 2, 0.5f }).ok);
+    ed.refreshNow();
+    CHECK (std::abs (res->slider()->getValue() - 0.5) < 1.0e-6);
+    CHECKM (res->slider()->getWidth() >= 120, "the bound slider and its number need room: %d", res->slider()->getWidth());
+    auto reveal = [&]
+    {
+        if (auto* port = panel.findParentComponentOfClass<juce::Viewport>())
+            port->setViewPosition (0, juce::jmax (0, res->getY() - port->getHeight() / 2));
+    };
+    reveal();
+    shot (ed, "resonance-expert-960x600");
+    ed.setSize (800, 500);
+    ed.refreshNow();
+    reveal();
+    layoutProblems (ed, "resonance-expert", 800, 500);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    ed.setZoomPercent (200);
+    ed.refreshNow();
+    reveal();
+    shotAt (ed, "resonance-expert-zoom200", 2.0f);
+    ed.setZoomPercent (100);
+    ed.undo();  // the macro move
+    ed.undo();  // the range
+    ed.undo();  // the binding
+    ed.refreshNow();
+    CHECK (! res->isBound() && res->slider()->isEnabled() && panel.getHeight() == baseHeight && session.document().resonanceMacro.macro < 0);
+    ed.redo();
+    ed.refreshNow();
+    CHECK (res->isBound());
+
+    // ---- simple view: the band stands where the slider was
+    ed.setView (SqnEditor::View::Simple);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    auto* simple = ed.simpleView();
+    CHECK (simple != nullptr);
+    if (simple != nullptr)
+    {
+        auto* c = simple->setting (S::FilterResonance);
+        CHECK (c != nullptr && c->isBound() && c->rangeBand().isVisible() && ! c->slider()->isVisible() && c->rangeLabelText().contains ("M3"));
+        CHECK (c->rangeBand().getWidth() >= 40 && c->getLocalBounds().contains (c->rangeBand().getBounds()));
+        CHECK (c->rangeBand().getTooltip().contains ("M3"));
+        layoutProblems (ed, "resonance-simple", 960, 600);
+        layoutProblems (ed, "resonance-simple", 800, 500);
+        ed.setSize (960, 600);
+        ed.setZoomPercent (200);
+        ed.refreshNow();
+        shotAt (ed, "resonance-simple-zoom200", 2.0f);
+        ed.setZoomPercent (100);
+        ed.refreshNow();
+        // a drag on the band with the mouse: one undo step
+        auto& band = simple->setting (S::FilterResonance)->rangeBand();
+        const size_t d2 = session.undoDepth();
+        const float y = static_cast<float> (band.getHeight()) * 0.5f, right = static_cast<float> (band.getWidth()) - 6.0f;
+        band.mouseDown (makeMouseEvent (band, { right, y }));
+        band.mouseDrag (makeMouseEvent (band, { right * 0.6f, y }));
+        band.mouseUp (makeMouseEvent (band, { right * 0.6f, y }));
+        ed.refreshNow();
+        CHECK (session.undoDepth() == d2 + 1 && session.document().resonanceMacro.hi < 0.9f);
+        simple->setting (S::FilterResonance)->applyContextChoice (20);
+        ed.refreshNow();
+        c = simple->setting (S::FilterResonance);
+        CHECK (! c->isBound() && c->slider()->isVisible() && c->slider()->isEnabled() && ! c->rangeBand().isVisible() && session.document().resonanceMacro.macro < 0);
+        c->applyContextChoice (1);
+        ed.refreshNow();
+        CHECK (c->isBound() && session.document().resonanceMacro.macro == 0);
+
+        // the shipped binding of Accent Acid: M5 "Quietschen" at exactly the resonance the sound had
+        load (proc, "presets/draft/accent-acid.sqnpatch");
+        ed.refreshNow();
+        c = simple->setting (S::FilterResonance);
+        CHECK (c->isBound() && c->boundMacroIndex() == 4 && c->rangeLabelText().contains ("M5"));
+        CHECK (static_cast<float> (sqn::effectiveSetting (session.document(), S::FilterResonance)) == 0.86f);
+        CHECK (simple->macro (4).isEnabled());
+        shot (ed, "resonance-simple-accent-acid-960x600");
+        ed.setSize (800, 500);
+        ed.refreshNow();
+        shot (ed, "resonance-simple-accent-acid-800x500");
+    }
+    ed.setView (SqnEditor::View::Expert);
+    ed.setSize (960, 600);
+}
+
 void runSuite (const juce::File& root, const std::string& themeId)
 {
     if (std::getenv ("SQN_UI_ONLY") != nullptr)  // while working on one part: SQN_UI_ONLY=window runs just the window tests
@@ -4725,6 +4853,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
     scrollbarTests();
     slotBlockSizeTests();
     canvasTests();
+    resonanceTests (root, themeId);
     tabLabelTests();
     windowTests();
 }

@@ -110,6 +110,7 @@ void writeRegler(std::string& o, const ParamDoc& d) {
 
 struct Loader {
     bool fxBindings = true;  // the file is format 3 or newer: a macro binding may name an effect control ("setting")
+    bool resonanceBinding = true;  // the file is format 5 or newer: a macro binding may name "filter_resonance"
     bool nodes = true;  // the file is format 2 or newer: "morphs" and "xy" are known (in a format 1 file they are unknown fields)
     std::vector<Diagnostic> warnings;
     Diagnostic err;
@@ -387,7 +388,7 @@ struct Loader {
         if (!v) return true;
         if (!nodes) return warn("macroBindings"), true;
         if (!needType(v, Type::Array, "macroBindings")) return false;
-        if (v->items.size() > static_cast<size_t>(kNumKnobs + kFxCount)) return fail(ErrorId::FBadValue, {"macroBindings"});
+        if (v->items.size() > static_cast<size_t>(kNumKnobs + kFxCount + 1)) return fail(ErrorId::FBadValue, {"macroBindings"});
         for (size_t i = 0; i < v->items.size(); ++i) {
             const std::string p = "macroBindings[" + std::to_string(i) + "]";
             const Value& e = v->items[i];
@@ -399,6 +400,16 @@ struct Loader {
                 if (e.find("knob")) return fail(ErrorId::FBadValue, {p + ".knob"});  // a binding drives a knob or a setting, not both
                 std::string sn, m;
                 if (!getString(e.find("setting"), p + ".setting", sn) || !getString(e.find("macro"), p + ".macro", m)) return false;
+                if (sn == settingInfo(Setting::FilterResonance).name) {
+                    const int macro = poolIndex(m, 'm', kNumMacros);
+                    if (!resonanceBinding || d.resonanceMacro.macro >= 0) return fail(ErrorId::FBadValue, {p + ".setting"});
+                    if (macro < 0) return fail(ErrorId::FBadValue, {p + ".macro"});
+                    double lo = 0, hi = 0;
+                    if (!getDouble(e.find("min"), p + ".min", 0, 1, lo) || !getDouble(e.find("max"), p + ".max", 0, 1, hi)) return false;
+                    d.resonanceMacro = {macro, static_cast<float>(lo), static_cast<float>(hi)};
+                    unknown(e, p, {"setting", "macro", "min", "max"});
+                    continue;
+                }
                 int fx = -1;
                 for (int i = 0; i < kFxCount; ++i)
                     if (sn == fxInfo(static_cast<Fx>(i)).name) fx = i;
@@ -560,9 +571,10 @@ std::string versionText(const Value& v) { return v.type == Type::Number ? v.text
 
 }  // namespace
 
-// 1 -> 2, 2 -> 3 and 3 -> 4 change nothing: each version is the one before plus optional fields (SPEC-patchformat 5), so only the number goes up.
+// 1 -> 2 up to 4 -> 5 change nothing: each version is the one before plus optional fields (SPEC-patchformat 5), so only the number goes up.
 const std::vector<Migration>& builtinMigrations() {
-    static const std::vector<Migration> table = {{1, [](json::Value&) { return true; }}, {2, [](json::Value&) { return true; }}, {3, [](json::Value&) { return true; }}};
+    static const std::vector<Migration> table = {{1, [](json::Value&) { return true; }}, {2, [](json::Value&) { return true; }}, {3, [](json::Value&) { return true; }},
+                                                {4, [](json::Value&) { return true; }}};
     return table;
 }
 
@@ -574,7 +586,7 @@ std::string serializePatch(const Document& d) {
     // The smallest version that can say it: 2 only with morph nodes or a pad that is not the default, so old presets stay
     // byte-identical and a patch without nodes still opens in older programs.
     const std::vector<const BlockCopy*> blocks = usedBlocks(d);  // unused copies are not saved
-    indent(o, 1), key(o, "formatVersion"), o += std::to_string(!blocks.empty() ? 4 : usesEffects(d) ? 3 : (usesNodes(d) || !d.macroBindings.empty() ? 2 : 1)) + ",\n";
+    indent(o, 1), key(o, "formatVersion"), o += std::to_string(d.resonanceMacro.macro >= 0 ? 5 : !blocks.empty() ? 4 : usesEffects(d) ? 3 : (usesNodes(d) || !d.macroBindings.empty() ? 2 : 1)) + ",\n";
     indent(o, 1), key(o, "languageVersion"), o += std::to_string(usesLanguage2(d) ? 2 : 1) + ",\n";
     textField(o, 1, "name", d.name);
     if (!d.meta.empty()) {
@@ -727,9 +739,10 @@ std::string serializePatch(const Document& d) {
             o += parts + "},\n";
         }
     }
-    if (!d.macroBindings.empty() || !d.fxMacroBindings.empty()) {  // knob bindings first (sorted by knob), then effect controls (sorted by control)
+    const bool resonanceBound = d.resonanceMacro.macro >= 0;
+    if (!d.macroBindings.empty() || !d.fxMacroBindings.empty() || resonanceBound) {  // knobs first (sorted by knob), then the resonance, then effect controls (sorted by control)
         indent(o, 1), key(o, "macroBindings"), o += "[\n";
-        const size_t total = d.macroBindings.size() + d.fxMacroBindings.size();
+        const size_t total = d.macroBindings.size() + d.fxMacroBindings.size() + (resonanceBound ? 1 : 0);
         size_t n = 0;
         auto range = [&](float lo, float hi) {
             o += ", \"min\": ";
@@ -742,6 +755,11 @@ std::string serializePatch(const Document& d) {
             indent(o, 2);
             o += "{\"knob\": \"k" + std::to_string(b.knob + 1) + "\", \"macro\": \"m" + std::to_string(b.macro + 1) + "\"";
             range(b.lo, b.hi);
+        }
+        if (resonanceBound) {
+            indent(o, 2);
+            o += std::string("{\"setting\": \"") + settingInfo(Setting::FilterResonance).name + "\", \"macro\": \"m" + std::to_string(d.resonanceMacro.macro + 1) + "\"";
+            range(d.resonanceMacro.lo, d.resonanceMacro.hi);
         }
         for (const FxMacroBinding& b : d.fxMacroBindings) {
             indent(o, 2);
@@ -831,6 +849,7 @@ ParseResult parsePatch(std::string_view bytes, const std::vector<Migration>& mig
     if (ver->asDouble() > kPatchFormatVersion) return L.fail(ErrorId::FVersionNewer, {versionText(*ver), std::to_string(kPatchFormatVersion)}), done();
     L.blocks_ = ver->asDouble() >= 4;
     L.fxBindings = ver->asDouble() >= 3;
+    L.resonanceBinding = ver->asDouble() >= 5;
     L.nodes = ver->asDouble() >= 2;  // before the migration changes the number: a format 1 file does not know the node fields
     for (int v = static_cast<int>(ver->asDouble()); v < kPatchFormatVersion; ++v) {
         const Migration* m = nullptr;

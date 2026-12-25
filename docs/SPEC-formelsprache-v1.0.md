@@ -129,7 +129,7 @@ Ein Begriff pro Sache, gleich in Oberfläche, Hilfe, Doku, MCP und Code. Die Tab
 | Operator mit Zustand | stateful operator | Eingebaute Funktion mit Gedächtnis pro Stimme (Integrator, Verzögerung, Glättung) | — |
 | Eingang | input | Vorgegebener Name mit Wert, den jede Formel lesen kann (`t`, `beat`, `note`) | Variable, Parameter |
 | Konstante | constant | Zahl, die du in eine Formel tippst | Regler |
-| Regler | knob | Einer der 64 automatisierbaren Pool-Regler `k1` bis `k64`, den die Engine mit einer Konstante belegt | Pool-Regler, Parameter, Konstante |
+| Regler | knob | Einer der 64 automatisierbaren Pool-Regler `k1` bis `k64`, den eine Formel liest; eine getippte Zahl wird nicht von selbst zum Regler | Pool-Regler, Parameter, Konstante |
 | Macro | macro | Einer der 8 Regler `m1` bis `m8`, den jede Formel als Quelle nutzen kann | Regler |
 | Parameter | parameter | Was die DAW sieht und automatisiert (Regler, Macros, XY, feste Parameter) | Regler, Konstante |
 | Slot-Ausgang | slot output | Wert eines anderen Slots, gelesen als `s1` bis `s8` | Kabel |
@@ -168,7 +168,7 @@ Eine Formel ist genau ein Ausdruck ohne Schleifen, Rekursion, Zuweisungen oder e
 1. Du tippst den Text im Formeleditor (UI-Thread).
 2. Der Parser baut daraus einen Syntaxbaum. Ein Fehler zeigt Kennung, Position und einen Korrekturvorschlag.
 3. Der Prüfer kontrolliert Grenzen, Namen, Verkettung (nur kleinere Slot-Nummern) und Raten.
-4. Der Compiler übersetzt in Bytecode und belegt Regler für neue Konstanten.
+4. Der Compiler übersetzt in Bytecode. Neue Zahlen bekommen keinen Regler.
 5. Das fertige Programm wechselt lock-free in den Audio-Thread. Bei einem Fehler klingt das alte Programm weiter.
 
 ### Zeichen und Zahlen
@@ -393,6 +393,7 @@ Das sind Einstellungen von Patch und Plugin, keine Formeln. Die Rolle Filter lie
 | Filtertyp | Tiefpass, Hochpass oder Bandpass, eine Einstellung des Patches (Standard Tiefpass). Zustandsvariablen-Filter in der Form von Zavalishin (TPT) | Diese Form bleibt stabil, auch wenn der Cutoff schnell wechselt, und die drei Antworten kommen aus demselben Filter |
 | Cutoff | Note mal 2^(Halbtöne/12), untere Grenze 20 Hz, obere Grenze 0,45 mal Samplerate. Pitch-Bend und Glide wirken mit, das Unison-Detune nicht | Der Filter folgt der gespielten Tonhöhe. Über 0,45 mal Samplerate wird die Rechnung ungenau |
 | Resonanz | 0 bis 1, die Dämpfung ist `k = 2 − 2·min(Resonanz, 0,98)`, also Güte Q = 1/k von 0,5 bis 25. Bei 0 Gain 0,5 (−6 dB) am Cutoff, Butterworth (−3 dB) bei 0,293, bei 1 Güte 25 | Es gibt keine Selbst-Schwingung, die Pole bleiben für jeden Cutoff im stabilen Bereich. NaN und Unendlich erreichen den Ausgang nie |
+| Resonanz am Macro (Maxx, 24.12.2026) | Ein Macro kann die Resonanz steuern: `min + m · (max − min)`, mit 10 ms geglättet, auch bei gehaltenen Noten. Die feste Resonanz wirkt dagegen nur auf neu angeschlagene Noten. Datei: `SPEC-patchformat-v1.0.md`, Format 5 | Aufdrehen beim Spielen; ohne Glätten knackten Sprünge der Automation |
 | Gain am Cutoff | Tiefpass und Hochpass 1/k, Bandpass genau 1 | Der Bandpass ist auf 1 am Cutoff normiert, damit er nicht mit der Güte lauter wird |
 | Samplerate | Der Cutoff liegt bei 44,1, 48 und 96 kHz an derselben Stelle (Abweichung am Cutoff unter 0,001 dB, eine Oktave daneben höchstens 0,3 dB gegen die analoge Kurve) | Derselbe Patch klingt bei jeder Samplerate gleich. Der Filter rechnet vorverzerrt (bilinear), deshalb stimmt der Cutoff genau |
 | Unison | 1 bis 8 Stimmen pro Note, Detune 0 bis 100 Cent (gesamte Spreizung −x bis +x), Breite 0 bis 1. Die Stimmen zählen zum Limit. Pegel `1/√N`. Pan mit konstanter Leistung (−3 dB in der Mitte). Einstellbar am Patch oder am Synth (gilt für neue Noten) | Mehr als 8 Stimmen kosten Rechenzeit, ohne dass es besser klingt |
@@ -663,7 +664,7 @@ Alle zehn Empfehlungen der Entwurfsfassung sind angenommen, außer dass die Name
 
 ### Konstanten und Regler
 
-Jede getippte Konstante bekommt eine feste Kennung im Patch und wird einem freien Regler zugeordnet. Ändert sich der Text, behalten unveränderte Konstanten ihren Regler und ihre Automation. Entschieden: Zahlen in Exponenten sowie 0, 1 und 2 bekommen keinen Regler, alle anderen Konstanten schon. Im Editor kannst du eine Zahl zusätzlich festpinnen, dann bleibt auch sie ohne Regler. So reicht der Pool von 64 Reglern länger.
+Eine getippte Zahl wird **nicht** von selbst zum Regler (Entscheidung Maxx, 24.12.2026: Eine Formel mit zehn Zahlen hätte auf einen Schlag zehn namenlose Regler). Regler kommen aus `k1` bis `k64` in der Formel, aus Bausteinen, aus Vorlagen und aus dem Würfel. Zahlen, die schon an einem Regler hängen, behalten ihre feste Kennung im Patch: Ändert sich der Text, behalten unveränderte Zahlen ihren Regler und ihre Automation. Später kommt ein Rechtsklick-Menü „Zahl zum Regler machen“. Die frühere Regel (jede Zahl außer 0, 1, 2 und Exponenten bekommt einen Regler, festpinnen möglich) gilt nicht mehr.
 
 ### Version im Patch
 
@@ -743,7 +744,7 @@ Alle zehn Fragen sind am 19.12.2026 entschieden. Die Annahmen des Entwurfs sind 
 - [x] **1. Determinismus:** Mathe-Bibliothek, Zufall und Chaos-Bausteine sind auf Mac und Windows bitgleich, der Ausgang des ganzen Patches darf um weniger als −100 dB abweichen. Jede eingebaute Funktion nutzt die eigene Mathe-Bibliothek.
 - [x] **2. pow mit negativer Basis:** Bei ganzzahligem Exponenten bleibt das Vorzeichen (`(-2)^3` = −8), sonst gilt der Betrag der Basis.
 - [x] **3. Bedingungen:** Vergleichsoperatoren und `select(c, a, b)` gehören zur Sprache.
-- [x] **4. Konstanten als Regler:** Zahlen in Exponenten sowie 0, 1 und 2 bekommen keinen Regler, alle anderen schon. Im Editor lässt sich eine Zahl festpinnen.
+- [x] **4. Konstanten als Regler:** ~~Alle Zahlen außer 0, 1, 2 und Exponenten bekommen einen Regler.~~ Ersetzt (Entscheidung Maxx, 24.12.2026): Eine getippte Zahl wird nicht von selbst zum Regler.
 - [x] **5. Verbindung Pitch zu Osc:** Jeder Osc-Slot wählt einen Pitch-Slot als Quelle, ohne Auswahl gilt die Note plus Pitch-Bend.
 - [x] **6. Filter-Cutoff:** Halbtöne relativ zur gespielten Note, `note` hilft bei festen Werten.
 - [x] **7. Taktart:** Aus der DAW, wenn alle Pflicht-DAWs sie zuverlässig melden, sonst im Plugin eingestellt. Geprüft im Host-Test in Phase 0. **Entschieden:** Live und Logic melden die Taktart (Test 19.12.2026), sie kommt aus der DAW. Die Einstellung im Plugin bleibt als Rückfall für Hosts, die sie nicht melden.
@@ -776,7 +777,7 @@ Alle neun Empfehlungen sind angenommen (Maxx, 20.12.2026). Die Fragen stehen unt
 
 1. **Name des Eingangs: `modwheel` statt `mod`?** Es gibt schon die Funktion `mod(x, y)`, und Namen von Eingängen und Funktionen sind ein gemeinsamer, reservierter Namensraum. Ein Eingang `mod` würde die Funktion verdecken oder zu Fehlern führen (`mod(x, 1)` wäre unklar). *Empfehlung:* `modwheel` (eindeutig, passt zu `morph1`, `xy_x`). Alternativ `mw`, aber das liest keiner. Der Entwurf benutzt `modwheel`.
 2. **14 Bit (CC 33 als Feinanteil)?** *Empfehlung:* nein in 1.1.1. 127 Stufen mit 10 ms Glättung klingen glatt, und kaum ein Gerät sendet das LSB. Nachrüsten geht später ohne Patch-Änderung.
-3. **Eingang für das Pedal selbst (`pedal`, 0 oder 1)?** Der Plan nennt das Sustain-Pedal unter den „Formel-Eingängen“, doch dieser Entwurf lässt `gate` 1, solange das Pedal hält, und braucht deshalb keinen. *Empfehlung:* jetzt nicht. Wer Pedal-abhängigen Klang will (z. B. Resonanz bei Pedal), bekommt `pedal` später als reine Ergänzung, ohne dass irgendetwas bricht. Sag Bescheid, wenn Du ihn schon jetzt willst; er wäre global, 0 oder 1, ungeglättet.
+3. **Eingang für das Pedal selbst (`pedal`, 0 oder 1)?** Der Plan nennt das Sustain-Pedal unter den „Formel-Eingängen“, doch dieser Entwurf lässt `gate` 1, solange das Pedal hält, und braucht deshalb keinen. *Empfehlung:* jetzt nicht. Wer Pedal-abhängigen Klang will (z. B. Resonanz bei Pedal), bekommt `pedal` später als reine Ergänzung, ohne dass irgendetwas bricht. Sag Bescheid, wenn Du ihn schon jetzt willst; er wäre global, 0 oder 1, ungeglättet. **Nachtrag (Entscheidung Maxx, 24.12.2026):** Das Pedal als Formel-Eingang entfällt.
 4. **Dieselbe Taste noch einmal bei Pedal unten (Poly):** alte Stimme normal loslassen und neue Stimme starten (Regel 5), oder beide weiterklingen lassen? *Empfehlung:* wie im Entwurf. Beide klingen zu lassen stapelt bei schnellen Wiederholungen Stimmen, und der Stimmenklau (Regel 6) müsste öfter eingreifen. Ein Neustart derselben Stimme würde knacken.
 5. **Standalone ohne Rad und Pedal:** Der Plan sagt dazu nichts. Die Testperson hat keine DAW und wahrscheinlich keine Controller-Hardware. *Empfehlung:* In der Bildschirm-Klaviatur ein senkrechter Schieber „Mod“ (0 bis 1) neben dem Pitch-Rad und ein Schalter „Sustain“ (Umschalter, Tastenkürzel Leertaste). Beide senden dasselbe interne Ereignis wie ein MIDI-Gerät (und werden gespeichert wie die anderen Einstellungen der App nicht, weil es Spielgesten sind). Gehört zu Paket 10 (Standalone-App).
 6. **Pedal bei Transport-Stopp zurücksetzen?** Entwurf: nein, nur CC 123 und CC 121 setzen es zurück (Regeln 10 bis 13). *Empfehlung:* so lassen. Hosts, die beim Stopp nichts senden, würden sonst ein absichtlich gehaltenes Pedal (Live-Spiel, Pause im Song) abrupt loslassen. Falls im Live-Test ein Host hängende Stimmen hinterlässt, wird das gemessen und neu entschieden.

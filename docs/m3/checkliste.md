@@ -1,6 +1,6 @@
 # Checkliste vor M3 (geschlossene Beta): Sine Qua Non – Formel-Synthesizer
 
-Stand: 24.12.2026, geprüft am Stand `main` (e9ef204). „Du“ = Eigentümer. Zeilen mit „Agent“ brauchen teils vorher Deine Entscheidung. Nichts an Tester wird ohne Dich verschickt.
+Stand: 24.12.2026, geprüft am Stand `main` (e9ef204); Entscheidungen bis 25.12.2026 eingetragen. „Du“ = Eigentümer. Zeilen mit „Agent“ brauchen teils vorher Deine Entscheidung. Nichts an Tester wird ohne Dich verschickt.
 
 ## Gates davor
 
@@ -15,8 +15,9 @@ Stand: 24.12.2026, geprüft am Stand `main` (e9ef204). „Du“ = Eigentümer. Z
 
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
-| 30 Presets für die Bank, abgenommen | Du (hören), Agent | `PLAN-phase3`, Paket 10 | 0 abgenommen; 20 Entwürfe in `presets/draft/`; 5 Werks-Presets |
+| 30 Presets für die Bank, abgenommen | Du (hören), Agent | `PLAN-phase3`, Paket 10 | alle 30 abgenommen (25.12.), für die Beta fehlt nichts; offen: Umzug aus `presets/draft/` in die feste Bank |
 | Neue Bausteine und Rausch-Hi-Hat abnehmen | Du | Paket 5 | 10 Bausteine und 1 Klang in `draft/` |
+| Glossar und Übersicht „Tasten und Maus“ in der Hilfe | Agent, Du liest | Entscheidung 24.12. | geschrieben de/en; von Dir nicht gelesen |
 | „Kein Ton?“-Hilfe | Agent | `PLAN-phase3`, Entscheidung 10 (vor M3) | gebaut (Zahnrad, Pegelanzeige, Statuszeile, Hilfeseite de/en); von Hand in Live nicht belegt |
 | Gehörschutz-Hinweis in der Hilfe | Agent | Rechts-Review 6 | gebaut: Hilfeseite „Erste Schritte“ und `README.txt` im Mac-Paket |
 | Version und Quellcode-Link auch im Plugin sichtbar | Agent | Dokumentations-Review, „Über-Dialog“ | gebaut: Zahnrad → „Über Sine Qua Non“, in Plugin und App (Version, Commit, Quellcode) |
@@ -47,7 +48,7 @@ Stand: 24.12.2026, geprüft am Stand `main` (e9ef204). „Du“ = Eigentümer. Z
 
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
-| Skript und Ablauf für das Mac-Paket (bauen, Signatur prüfen, ZIP oder `.pkg`, Prüfsummen) | Agent | „Skripte statt Workflow-Logik“ | gebaut: `tools/package-mac.sh` (ZIP mit SHA-256, ad-hoc signiert, prüft Signatur, Kennungen und Lizenztexte); ein Paket für Tester ist noch nicht veröffentlicht |
+| Skript und Ablauf für das Mac-Paket (bauen, Signatur prüfen, ZIP, Prüfsummen; Installer `.pkg` erst in Phase 5, Entscheidung 24.12.) | Agent | „Skripte statt Workflow-Logik“ | gebaut: `tools/package-mac.sh` (ZIP mit SHA-256, ad-hoc signiert, prüft Signatur, Kennungen und Lizenztexte); ein Paket für Tester ist noch nicht veröffentlicht |
 | Versionsnummer an einer Stelle, Tag passend | Du (Nummer), Agent | „Versionen“ | 0.2.0 in `cmake/SqnVersion.cmake`; Vorabversionen `v0.2.0-preview.1` bis `.4` nur für Windows, Tag und Mac-Release für M3 noch nicht |
 | Änderungsliste je Release | Agent | ebd. | fehlt |
 | Installation aus dem Browser-Download auf einem sauberen Benutzerkonto prüfen | Du oder Agent mit Dir | Release-Probe | mit Prototyp am 19.12. bestanden, mit SQN nicht |

@@ -967,6 +967,10 @@
   "de": "Verbindung lösen",
   "en": "Disconnect from macro"
  },
+ "param.own_value_kept": {
+  "de": "Dein eigener Wert gilt wieder nach dem Lösen.",
+  "en": "Your own value counts again once disconnected."
+ },
  "param.rename_tooltip": {
   "de": "Doppelklick: umbenennen",
   "en": "Double-click to rename"

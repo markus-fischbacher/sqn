@@ -1,0 +1,64 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Grim Swirl",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Rave swirl that scoops up into each note. Three saws churn against each other, faster the higher you play.",
+    "tags": ["stab", "techno", "trance", "dark", "hard"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 14,
+    "unison_width": 0.7,
+    "filter_resonance": 0.25,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.07,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -5.506,
+    "scale": 0,
+    "scale_root": 0,
+    "chorus_on": 1,
+    "chorus_rate_hz": 0.9,
+    "chorus_depth": 0.4,
+    "reverb_on": 1,
+    "reverb_mix": 0.168,
+    "reverb_decay_s": 1.8
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "-k1 * exp(-t * 16.0)"},
+    {"id": 2, "role": "amp", "formula": "min(t * 300.0, 1.0) * (0.45 + 0.55 * vel) * (gate + (1.0 - gate) * exp(-t_off * k4))"},
+    {"id": 3, "role": "osc", "formula": "0.34 * (blsaw(ph) - blsaw(ph + 0.5 + (k2 * sin1(phasor(freq / 47.0))))) + 0.3 * blsaw(frac(2.0 * ph) + 0.6 * (k2 * sin1(phasor(freq / 47.0)))) + 0.34 * blsaw(phasor(freq * 0.5 * exp2(s1 / 12.0)) - (k2 * sin1(phasor(freq / 47.0))) + 0.2) + 0.2 * blsaw(phasor(freq * 1.498 * exp2(s1 / 12.0)) + (k2 * sin1(phasor(freq / 47.0))))", "pitchSource": 1},
+    {"id": 4, "role": "shaper", "formula": "tanh(k3 * s3) / tanh(k3)", "oversample": 2},
+    {"id": 5, "role": "filter", "formula": "k5 + 10.0 * vel + 14.0 * exp(-t * 9.0)"}
+  ],
+  "knobs": {
+    "k1": {"value": 7, "default": 7, "min": 0, "max": 24, "name": "Anlauf"},
+    "k2": {"value": 0.24, "default": 0.24, "min": 0, "max": 0.45, "name": "Strudel"},
+    "k3": {"value": 2.27, "default": 2.27, "min": 0.3, "max": 8, "name": "Drive"},
+    "k4": {"value": 18.3, "default": 18.3, "min": 2, "max": 50, "name": "Loslassen"},
+    "k5": {"value": 41, "default": 41, "min": 6, "max": 66, "name": "Grundfilter"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Ausklang"},
+    "m3": {"value": 0.35, "default": 0.35, "name": "Härte"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Bewegung"},
+    "m5": {"value": 0.35, "default": 0.35, "name": "Knack"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m5", "min": 0, "max": 20},
+    {"knob": "k2", "macro": "m4", "min": 0.06, "max": 0.42},
+    {"knob": "k3", "macro": "m3", "min": 0.8, "max": 5},
+    {"knob": "k4", "macro": "m2", "min": 30, "max": 4},
+    {"knob": "k5", "macro": "m1", "min": 24, "max": 58},
+    {"setting": "reverb_mix", "macro": "m2", "min": 0.06, "max": 0.3}
+  ],
+  "bindings": []
+}

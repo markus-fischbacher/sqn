@@ -52,6 +52,17 @@
 
 namespace
 {
+#if defined(__has_feature)
+ #if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+  #define SQN_ENDURANCE_SANITIZER 1
+ #endif
+#endif
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__) || defined(SQN_ENDURANCE_SANITIZER)
+constexpr bool kSanitizer = true;
+#else
+constexpr bool kSanitizer = false;
+#endif
+
 // ---------------------------------------------------------------- random numbers, time, memory
 
 uint64_t mix64 (uint64_t z)
@@ -129,6 +140,7 @@ struct Options
     double seconds = 60.0;
     std::string mode = "mixed";
     std::set<int> keep;
+    int dump = -1;  // --dump N: print the state after step N (with --verbose)
 } opt;
 
 enum class Mode { Single, Threads, Sweep };
@@ -875,7 +887,10 @@ void runOp (Episode& e, Rig& r, Op op, Rng& g, bool threaded)
             }
             if (dice.rolling())
                 e.fail ("dice-does-not-finish", "type " + std::to_string (static_cast<int> (type)) + " seed " + sqn::formatDiceSeed (seed));
-            const bool refused = dice.takeMessage().has_value();
+            const auto message = dice.takeMessage();
+            const bool refused = message.has_value();
+            if (refused && opt.verbose)
+                std::printf ("    throw refused: %s %s\n", message->code.c_str(), message->message.c_str());
             {
                 const std::lock_guard<std::mutex> l (totals.lock);
                 ++totals.dice;
@@ -1401,6 +1416,15 @@ Outcome runEpisode (uint64_t seed, Mode mode, const std::set<int>& keep)
             else
                 stepOnce (e, s, false);
             e.ran.push_back (s);
+            if (opt.verbose)
+                for (auto& r : e.rigs)
+                {
+                    const auto state = stateOf (*r->p);
+                    std::printf ("    bits %016llx state %016llx\n", (unsigned long long) r->hash,
+                                 (unsigned long long) std::hash<std::string>() (state));
+                    if (s == opt.dump)
+                        std::printf ("%s\n", state.c_str());
+                }
             if (e.failed)
                 break;
         }
@@ -1481,6 +1505,7 @@ bool parse (int argc, char** argv)
         }
         else if (a == "--no-twin") opt.twin = false;
         else if (a == "--german") opt.german = true;
+        else if (a == "--dump") opt.dump = std::atoi (value().c_str());
         else if (a == "--minimise") opt.minimise = true;
         else if (a == "--verbose") opt.verbose = true;
         else if (a == "--smoke") opt.smoke = true;
@@ -1515,7 +1540,9 @@ void report (const std::vector<Memory>& memory, double wall)
     }
     // Memory after each episode (all its instances are gone). The first tenth (at least 5) is warm-up.
     const size_t warm = std::min (memory.size() / 2, std::max<size_t> (5, memory.size() / 10));
-    if (memory.size() > warm + 7)
+    if (kSanitizer)
+        std::printf ("memory: not judged in a sanitizer build (its own heap bookkeeping grows)\n");
+    else if (memory.size() > warm + 7)
     {
         const size_t n = memory.size() - warm, parts = 8;
         std::printf ("memory after warm-up, 8 equal parts of %zu episodes (median heap MB / rss MB):\n ", n);
@@ -1615,7 +1642,7 @@ int main (int argc, char** argv)
         const double before = wall();
         auto out = runEpisode (seed, mode, opt.keep);
         bool twinDone = false;
-        if (! out.failed && mode != Mode::Threads && opt.twin && ((opt.haveEpisode && ! opt.keep.empty()) || i % 4 == 1))
+        if (! out.failed && mode != Mode::Threads && opt.twin && (opt.haveEpisode || i % 4 == 1))
         {
             // Every other comparison run under the other locale: the bits have to be the same there too.
             const bool german = totals.twins % 2 == 0 && useLocale (true);

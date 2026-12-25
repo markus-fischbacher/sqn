@@ -102,6 +102,8 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 
 When a macro turns the filter resonance or an effect, you see that as a cable too: to the Filter slot (input **Reso**) or to a node **Chorus**, **Delay** or **Reverb** behind the output. Point at the cable and it says what the macro turns. These cables only show the connection; you make and remove it as usual by right-clicking the control. A cable with a node in its way goes around it.
 
+If it gets hard to read, click **Arrange** at the top. SQN puts the nodes from left to right in the order of the signal, with the macros next to what they turn. The sound stays the same and **Undo** brings the old layout back. SQN never moves anything by itself.
+
 ## Preset list
 
 | You do | What happens |

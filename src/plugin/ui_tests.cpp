@@ -3460,6 +3460,38 @@ void canvasTests()
     }
     ui::setLangChoice (langBefore);
 
+    // a3) "Arrange": one click, one undo step, positions only; everything is in view and a second click changes nothing
+    {
+        const auto sizeBefore = std::pair (ed.getWidth(), ed.getHeight());
+        for (const auto& size : { std::pair (960, 600), std::pair (800, 500) })
+        {
+            ed.setSize (size.first, size.second);
+            ed.refreshNow();
+            CHECK (cv.arrangeButton().isVisible() && cv.arrangeButton().getButtonText().isNotEmpty() && cv.arrangeButton().getTooltip().isNotEmpty());
+            CHECK (cv.getLocalBounds().contains (cv.arrangeButton().getBounds()));
+            for (const auto& preset : sqn::builtinPresets())
+            {
+                CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+                ed.refreshNow();
+                const auto before = session.document();
+                const size_t depth = session.undoDepth();
+                cv.arrange();
+                const auto after = session.document();
+                auto rest = after;
+                rest.canvas = before.canvas;
+                CHECKM (rest == before, "%s: arrange changed more than positions", preset.id);
+                CHECK (session.undoDepth() == depth + (after == before ? 0 : 1));
+                for (const auto& n : cv.graph().nodes)
+                    CHECKM (cv.canvasArea().toFloat().expanded (1.0f).contains (cv.toScreen (cv.nodeRect (n.kind, n.id).getCentre())), "%s: a node is out of view", preset.id);
+                cv.arrange();
+                CHECKM (session.document() == after, "%s: a second arrange moved something", preset.id);
+                if (! (after == before))
+                    CHECK (session.undo().ok && session.document() == before);
+            }
+        }
+        ed.setSize (sizeBefore.first, sizeBefore.second);
+    }
+
     SQN_COVERS ("P2-8.3", "P2-8.4", "P2-8.5", "P2-8.6");
     // b) cables on a small patch
     CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (canvasPatchDef()))).ok);
@@ -10461,6 +10493,12 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
           } },
     };
 }
+
+
+
+
+
+
 
 
 

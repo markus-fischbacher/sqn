@@ -171,6 +171,7 @@ add_library(sqn_core STATIC
     src/curves.cpp
     src/graph.cpp
     src/graph_route.cpp
+    src/graph_arrange.cpp
     src/number_knob.cpp
     src/blocks.cpp
     src/preset_library.cpp
@@ -421,6 +422,12 @@ target_link_libraries(sqn_number_knob_tests PRIVATE sqn_core sqn_warnings)
 target_include_directories(sqn_number_knob_tests PRIVATE tools)
 target_compile_definitions(sqn_number_knob_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_number_knob_tests COMMAND sqn_number_knob_tests)
+
+# "Arrange" in the canvas, by numbers over every preset and large generated patches.
+add_executable(sqn_arrange_tests tests/arrange_test.cpp)
+target_link_libraries(sqn_arrange_tests PRIVATE sqn_core sqn_warnings)
+target_compile_definitions(sqn_arrange_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_arrange_tests COMMAND sqn_arrange_tests)
 
 # The dice core (SPEC-wuerfel, package 6).
 target_sources(sqn_core PRIVATE src/dice.cpp src/dice_new.cpp src/dice_mutate.cpp src/dice_recipes.cpp src/dice_patch.cpp src/dice_net.cpp)

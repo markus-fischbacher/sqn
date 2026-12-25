@@ -179,7 +179,7 @@ Die Oberfläche erscheint in zwei Stufen: zuerst eine schlichte Slot-Ansicht, da
 - **Typprüfung:** Beim Ziehen leuchten nur passende Ports auf, falsche Verbindungen sind unmöglich.
 - **Lebende Kabel:** Kabel sind nach Signaltyp eingefärbt (Audio, Tonhöhe, Steuerung) und zeigen das Signal live.
 - Ein Knoten, der auf ein Kabel gezogen wird, schaltet sich dazwischen.
-- Zoom, Pan, Auto-Layout, Undo und Redo, Rechtsklick-Menü und eine Mini-Kurve in jedem Knoten.
+- Zoom, Pan, Auto-Layout (Knopf „Anordnen“, seit 25.12.2026; SPEC-oberflaeche Abschnitt 6), Undo und Redo, Rechtsklick-Menü und eine Mini-Kurve in jedem Knoten.
 
 **Formeleditor**
 

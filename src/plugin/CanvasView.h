@@ -80,6 +80,9 @@ public:
     void clearSelection();
     juce::Button& fitAllButton() { return fitAllBtn; }
     juce::Button& fitSelectionButton() { return fitSelBtn; }
+    juce::Button& arrangeButton() { return arrangeBtn; }
+    // Lays the nodes out tidily for the visible area: one undo step, nothing but positions. Only ever on the person's click.
+    void arrange();
     bool animating() const { return isTimerRunning(); }  // the timer watches for notes; the dots move only on the cables that flow
     bool edgeFlows (const sqn::GraphEdge&) const;
     float dotPhase() const { return phase; }
@@ -147,7 +150,7 @@ private:
 
     SqnProcessor& proc;
     std::function<void (const sqn::CommandResult&)> reportError;
-    juce::TextButton fitAllBtn, fitSelBtn;
+    juce::TextButton fitAllBtn, fitSelBtn, arrangeBtn;
     sqn::Graph graph_;
     std::vector<NodeView> views;
     std::vector<sqn::Cable> cables;  // one per edge of graph_

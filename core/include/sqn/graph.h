@@ -140,6 +140,18 @@ bool runsThrough(const std::vector<Point2>& line, const Box& box);
 // How often two cables with different sources cross.
 int crossingCount(const Graph& graph, const std::vector<Cable>& cables);
 
+// ---- "Arrange" (graph_arrange.cpp)
+// How a layout (the positions in the document) does: faults, crossings, cable length and the zoom at which all of it fits the area.
+struct LayoutScore {
+    int overlaps = 0, throughNodes = 0, backward = 0, crossings = 0;
+    int detours = 0;  // cables of the signal itself (not from macros) that have to go around a node
+    float length = 0.0f, zoom = 0.0f;
+};
+LayoutScore scoreLayout(const Document& d, float areaW, float areaH);
+// The positions that arrange the canvas for an area of this size (in canvas units at zoom 1): the changes against what is stored,
+// empty when there is nothing to do. The caller puts them in one Batch (one undo step). Effect nodes place themselves.
+std::vector<SetNodePos> arrangeCanvas(const Document& d, float areaW, float areaH);
+
 // ---- connections
 enum class ConnectIssue : uint8_t {
     None,

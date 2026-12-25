@@ -2406,5 +2406,13 @@
  "canvas.node_effect_tooltip": {
   "de": "{node}: ein Effekt hinter dem Ausgang. Hier siehst Du, was Macros daran drehen. Einstellen kannst Du ihn im Tab „Effekte“.",
   "en": "{node}: an effect behind the output. This shows what macros turn there. You set it up in the “Effects” tab."
+ },
+ "canvas.arrange": {
+  "de": "Anordnen",
+  "en": "Arrange"
+ },
+ "canvas.arrange_tooltip": {
+  "de": "Ordnet alle Knoten neu an, damit die Kabel übersichtlich laufen. Der Klang bleibt gleich. Ein Klick auf „Zurück“ stellt die alte Anordnung wieder her.",
+  "en": "Lays all nodes out again so that the cables run clearly. The sound stays the same. “Undo” brings the old layout back."
  }
 }

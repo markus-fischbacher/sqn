@@ -62,6 +62,8 @@ CanvasView::CanvasView (SqnProcessor& p, std::function<void (const sqn::CommandR
     setTitle ("Canvas");
     addAndMakeVisible (fitAllBtn);
     addAndMakeVisible (fitSelBtn);
+    addAndMakeVisible (arrangeBtn);
+    arrangeBtn.onClick = [this] { arrange(); };
     fitAllBtn.onClick = [this] { fitAll(); };
     fitSelBtn.onClick = [this] { fitSelection(); };
     retext();
@@ -78,6 +80,8 @@ void CanvasView::retext()
     fitAllBtn.setTooltip (tr (Text::canvas_fit_all_tooltip));
     fitSelBtn.setButtonText (tr (Text::canvas_fit_selection));
     fitSelBtn.setTooltip (tr (Text::canvas_fit_selection_tooltip));
+    arrangeBtn.setButtonText (tr (Text::canvas_arrange));
+    arrangeBtn.setTooltip (tr (Text::canvas_arrange_tooltip));
     resized();
     repaint();
 }
@@ -104,6 +108,8 @@ void CanvasView::resized()
     fitAllBtn.setBounds (bar.removeFromLeft (fitW (fitAllBtn)));
     bar.removeFromLeft (6);
     fitSelBtn.setBounds (bar.removeFromLeft (fitW (fitSelBtn)));
+    bar.removeFromLeft (6);
+    arrangeBtn.setBounds (bar.removeFromLeft (fitW (arrangeBtn)));
     if (needsFit && canvasArea().getWidth() > 50 && canvasArea().getHeight() > 50)
     {
         needsFit = false;
@@ -147,6 +153,21 @@ void CanvasView::fitSelection()
     uint32_t id;
     if (selectedNode (k, id))
         zoomToRect (nodeRect (k, id).expanded (12.0f), 1.6f);
+}
+
+void CanvasView::arrange()
+{
+    const auto area = canvasArea().toFloat();
+    std::vector<sqn::Command> changes;
+    for (const auto& c : sqn::arrangeCanvas (proc.session().document(), area.getWidth(), area.getHeight()))
+        changes.push_back (c);
+    if (! changes.empty())
+    {
+        if (const auto r = proc.execute (sqn::makeBatch (std::move (changes))); ! r.ok)
+            return;
+        refresh();
+    }
+    fitAll();
 }
 
 void CanvasView::zoomAt (juce::Point<float> screen, float factor)
@@ -1164,7 +1185,7 @@ void CanvasView::paint (juce::Graphics& g)
     }
 
     // toolbar (legend right) and the hint bar
-    paintLegend (g, getLocalBounds().removeFromTop (kToolbarH).withTrimmedLeft (fitSelBtn.getRight() + 12).reduced (6, 0));
+    paintLegend (g, getLocalBounds().removeFromTop (kToolbarH).withTrimmedLeft (arrangeBtn.getRight() + 12).reduced (6, 0));
     auto bar = getLocalBounds().removeFromBottom (kHintH);
     g.setColour (col::panel());
     g.fillRect (bar);

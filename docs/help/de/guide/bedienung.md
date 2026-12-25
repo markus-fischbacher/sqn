@@ -102,6 +102,8 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 
 Dreht ein Macro an der Filter-Resonanz oder an einem Effekt, siehst Du das auch als Kabel: zum Filter-Slot (Eingang **Reso**) oder zu einem Knoten **Chorus**, **Delay** oder **Hall** hinter dem Ausgang. Fahr mit der Maus über das Kabel, dann steht da, was das Macro dreht. Diese Kabel zeigen nur etwas an; verbunden und gelöst wird wie gewohnt mit Rechtsklick auf den Regler. Ein Kabel, dem ein Knoten im Weg steht, läuft außen herum.
 
+Ist es unübersichtlich, klick oben auf **Anordnen**. SQN stellt die Knoten von links nach rechts in der Reihenfolge des Signals auf und setzt die Macros neben das, was sie drehen. Der Klang bleibt gleich, und **Zurück** holt die alte Anordnung wieder. Von selbst verschiebt SQN nichts.
+
 ## Preset-Liste
 
 | Du tust | Es passiert |

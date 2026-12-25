@@ -3259,6 +3259,67 @@ void dragCable (ui::CanvasView& cv, const sqn::PortRef& from, const sqn::PortRef
     cv.release (b);
 }
 
+// The sound changes under a drag (a preset of the host; an undo by a key): what was dragged belonged to the sound before, and
+// the cables of the others follow the new one.
+void canvasStaleDragTests()
+{
+    for (const bool refreshedFirst : { false, true })
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.setSize (960, 600);
+        CHECK (proc.load (sqn::fromPatchDef (canvasPatchDef())).ok);
+        ed.showTab (kTabCanvas);
+        ed.refreshNow();
+        auto& cv = ed.canvasView();
+        cv.refresh();
+        const auto node = proc.session().document().slots[1].id;
+        const auto from = nodeCentre (cv, sqn::CanvasKind::Slot, node);
+        cv.press (from, false);
+        cv.dragTo (from.translated (30.0f, 40.0f));
+        auto other = canvasPatchDef();
+        other.slots[0].formula = "saw(ph)";
+        CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (other))).ok);
+        if (refreshedFirst)
+            cv.refresh();
+        const auto loaded = proc.session().document();
+        cv.release (from.translated (30.0f, 40.0f));
+        CHECK (proc.session().document() == loaded && loaded.canvas.empty());
+    }
+
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    sqn::PatchDef def;
+    def.slots = { { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Osc, "tri(ph)", -1 }, { sqn::Role::Shaper, "s1", -1 }, { sqn::Role::Amp, "gate", -1 } };
+    CHECK (proc.load (sqn::fromPatchDef (def)).ok);
+    ed.showTab (kTabCanvas);
+    ed.refreshNow();
+    auto& cv = ed.canvasView();
+    cv.refresh();
+    const auto& d = proc.session().document();
+    const auto amp = d.slots[3].id, shaper = d.slots[2].id;
+    const auto from = nodeCentre (cv, sqn::CanvasKind::Slot, amp);
+    cv.press (from, false);
+    cv.dragTo (from.translated (30.0f, 20.0f));
+    CHECK (proc.execute (sqn::SetFormula { shaper, "s2" }).ok);
+    cv.refresh();
+    bool found = false;
+    for (const auto& e : cv.graph().edges)
+        if (e.to.kind == sqn::CanvasKind::Slot && e.to.id == shaper && e.from.id == d.slots[1].id)
+        {
+            found = true;
+            const auto line = cv.cableLine (e);
+            CHECK (! line.empty() && cv.toScreen (line.front()).getDistanceFrom (cv.portScreenPos (e.from)) < 1.0f);
+        }
+    CHECK (found);
+    cv.release (from.translated (30.0f, 20.0f));
+}
+
 // The items of a menu as texts, with "-" in front of the disabled ones.
 juce::StringArray menuTexts (const juce::PopupMenu& m)
 {
@@ -11089,6 +11150,7 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               statusMeterTests();
               closedMidDragTests();
               staleNumberMenuTests();
+              canvasStaleDragTests();
           } },
         { "gap", [root, shotsTo]
           {

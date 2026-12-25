@@ -1,0 +1,240 @@
+{
+  "_comment": "Error IDs of the MCP server (docs/SPEC-mcp-v0.1.md section 5.1). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. M006 is used by the changing tools.",
+  "prefix": "SQN-M",
+  "id_offset": 7000,
+  "next_free": 8,
+  "retired": [],
+  "errors": [
+    {
+      "id": 1,
+      "name": "mcp_token",
+      "params": [],
+      "title": {
+        "de": "Zugangs-Token fehlt oder ist falsch",
+        "en": "Access token missing or wrong"
+      },
+      "message": {
+        "de": "Das Zugangs-Token fehlt oder ist falsch.",
+        "en": "The access token is missing or wrong."
+      },
+      "was": {
+        "de": "Ein Programm wollte den MCP-Server benutzen und hat kein gültiges Token mitgeschickt. Es hat nichts erfahren und nichts geändert.",
+        "en": "A program tried to use the MCP server without a valid token. It learned nothing and changed nothing."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Das Programm selbst bekommt nur den Status 401.",
+        "en": "In the activity log of the MCP server. The program itself only gets status 401."
+      },
+      "tun": {
+        "de": "Trage in Deinem KI-Programm das aktuelle Token ein. Hast Du das Token erneuert, gilt das alte nicht mehr. Kennst Du die Anfrage nicht, erneuere das Token.",
+        "en": "Enter the current token in your AI program. After renewing the token, the old one no longer works. If you do not know where the request came from, renew the token."
+      },
+      "example": {
+        "gen": "mcp_token",
+        "text": {
+          "de": "Eine Anfrage ohne Token",
+          "en": "A request without a token"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 2,
+      "name": "mcp_origin_or_host",
+      "params": [],
+      "title": {
+        "de": "Anfrage von unerwarteter Herkunft abgelehnt",
+        "en": "Request with unexpected origin refused"
+      },
+      "message": {
+        "de": "Die Anfrage nennt eine Herkunft (Origin) oder eine Adresse (Host), die der MCP-Server nicht annimmt.",
+        "en": "The request names an Origin or Host that the MCP server does not accept."
+      },
+      "was": {
+        "de": "So sieht eine Anfrage aus, die aus einer Webseite im Browser kommt. Webseiten dürfen den Synth nie bedienen.",
+        "en": "This is what a request from a web page in a browser looks like. Web pages may never operate the synth."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Der Absender bekommt nur den Status 403.",
+        "en": "In the activity log of the MCP server. The sender only gets status 403."
+      },
+      "tun": {
+        "de": "Verbinde Dein KI-Programm direkt mit der angezeigten Adresse auf 127.0.0.1, nicht über eine Webseite, einen Proxy oder einen anderen Namen.",
+        "en": "Connect your AI program directly to the shown address on 127.0.0.1, not through a web page, a proxy or another host name."
+      },
+      "example": {
+        "gen": "mcp_origin",
+        "text": {
+          "de": "Eine Anfrage mit einem Origin-Kopf",
+          "en": "A request with an Origin header"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 3,
+      "name": "mcp_too_large",
+      "params": [],
+      "title": {
+        "de": "Anfrage zu groß",
+        "en": "Request too large"
+      },
+      "message": {
+        "de": "Die Anfrage ist größer, als der MCP-Server annimmt.",
+        "en": "The request is larger than the MCP server accepts."
+      },
+      "was": {
+        "de": "Kopfzeilen dürfen 16 KiB groß sein, der Inhalt 2 MiB. Die Anfrage wurde nicht gelesen.",
+        "en": "Headers may be 16 KiB, the body 2 MiB. The request was not read."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Der Absender bekommt nur den Status 413.",
+        "en": "In the activity log of the MCP server. The sender only gets status 413."
+      },
+      "tun": {
+        "de": "Bitte die KI, kleinere Schritte zu schicken.",
+        "en": "Ask the AI to send smaller steps."
+      },
+      "example": {
+        "gen": "mcp_too_large",
+        "text": {
+          "de": "Eine Anfrage, die 3 MiB ankündigt",
+          "en": "A request announcing 3 MiB"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 4,
+      "name": "mcp_too_many",
+      "params": [],
+      "title": {
+        "de": "Zu viele Anfragen",
+        "en": "Too many requests"
+      },
+      "message": {
+        "de": "Es kommen mehr Anfragen, als der MCP-Server annimmt.",
+        "en": "More requests arrive than the MCP server accepts."
+      },
+      "was": {
+        "de": "Die Grenzen sind 20 Anfragen pro Sekunde, davon 5 Änderungen, und 4 Verbindungen gleichzeitig. Die Anfrage wurde nicht ausgeführt.",
+        "en": "The limits are 20 requests per second, 5 of them changes, and 4 connections at a time. The request was not carried out."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Der Absender bekommt nur den Status 429.",
+        "en": "In the activity log of the MCP server. The sender only gets status 429."
+      },
+      "tun": {
+        "de": "Warte kurz. Passiert es oft, arbeiten vielleicht mehrere KI-Programme gleichzeitig mit dem Synth.",
+        "en": "Wait a moment. If it happens often, several AI programs may be working with the synth at once."
+      },
+      "example": {
+        "gen": "mcp_too_many",
+        "text": {
+          "de": "Die einundzwanzigste Anfrage innerhalb einer Sekunde",
+          "en": "The twenty-first request within one second"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 5,
+      "name": "mcp_unknown_instance",
+      "params": [],
+      "title": {
+        "de": "Instanz unbekannt oder geschlossen",
+        "en": "Instance unknown or closed"
+      },
+      "message": {
+        "de": "Diese Instanz gibt es nicht (mehr).",
+        "en": "This instance does not exist (any more)."
+      },
+      "was": {
+        "de": "Die KI hat eine Kennung genannt, zu der kein offener Synth gehört, zum Beispiel weil Du die Spur gelöscht hast.",
+        "en": "The AI named an id that belongs to no open synth, for example because you deleted the track."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Bitte die KI, die Liste der Instanzen neu zu holen. Kennungen ändern sich mit jedem Öffnen des Projekts.",
+        "en": "Ask the AI to fetch the list of instances again. Ids change every time the project is opened."
+      },
+      "example": {
+        "gen": "mcp_unknown_instance",
+        "text": {
+          "de": "Eine Kennung, die es nicht gibt",
+          "en": "An id that does not exist"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 6,
+      "name": "mcp_stale_revision",
+      "params": [],
+      "title": {
+        "de": "Revision veraltet",
+        "en": "Revision out of date"
+      },
+      "message": {
+        "de": "Der Patch wurde inzwischen geändert.",
+        "en": "The patch has been changed in the meantime."
+      },
+      "was": {
+        "de": "Jede Änderung nennt den Stand, auf dem sie aufbaut. Passt er nicht mehr, wird nichts überschrieben.",
+        "en": "Every change names the state it builds on. If that no longer fits, nothing is overwritten."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Bitte die KI, den Patch neu zu lesen und die Änderung darauf aufzubauen.",
+        "en": "Ask the AI to read the patch again and base its change on it."
+      },
+      "example": {
+        "text": {
+          "de": "Eine Änderung mit alter Revisionsnummer",
+          "en": "A change with an old revision number"
+        },
+        "args": []
+      },
+      "defensive": true
+    },
+    {
+      "id": 7,
+      "name": "mcp_plugin_busy",
+      "params": [],
+      "title": {
+        "de": "Plugin antwortet nicht",
+        "en": "Plug-in does not answer"
+      },
+      "message": {
+        "de": "Das Plugin hat die Anfrage nicht rechtzeitig angenommen.",
+        "en": "The plug-in did not take the request in time."
+      },
+      "was": {
+        "de": "Der Server wartet höchstens 2 Sekunden auf die Oberfläche der DAW. Danach wird der Auftrag verworfen und nie nachträglich ausgeführt.",
+        "en": "The server waits at most 2 seconds for the DAW's user interface thread. Then the job is dropped and never run later."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Schließe offene Dialoge in der DAW und bitte die KI, es noch einmal zu versuchen.",
+        "en": "Close open dialogs in the DAW and ask the AI to try again."
+      },
+      "example": {
+        "gen": "mcp_plugin_busy",
+        "text": {
+          "de": "Ein Aufruf, während die DAW beschäftigt ist",
+          "en": "A call while the DAW is busy"
+        },
+        "args": []
+      }
+    }
+  ]
+}

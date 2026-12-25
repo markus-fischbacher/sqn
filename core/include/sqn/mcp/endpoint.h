@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The protocol of the MCP server without sockets (spec sections 2 and 3, revision 2026-07-28): an HTTP request in,
+// an HTTP response out. Stateless: no session, no initialize, one JSON object per request, never a stream.
+#pragma once
+
+#include <chrono>
+#include <deque>
+#include <mutex>
+#include <optional>
+#include <string>
+
+#include "sqn/mcp/http.h"
+#include "sqn/mcp/tools.h"
+
+namespace sqn::mcp {
+
+inline constexpr const char* kProtocolVersion = "2026-07-28";
+inline constexpr size_t kMaxResponseBytes = 2 * 1024 * 1024;  // audio answers stay under 1.5 MiB (spec 5.2)
+
+// One line of the activity log (spec section 7). Never holds the token or a request body.
+struct LogEntry {
+    long long unixMs = 0;
+    std::string client;  // clientInfo name, cleaned; a self-description, nothing depends on it
+    std::string what;    // method or tool name
+    std::string error;   // "SQN-M001", ... or ""
+    int status = 0;      // HTTP status
+};
+
+// At most `limit` events in any window of one second.
+class RateLimiter {
+public:
+    explicit RateLimiter(size_t limit) : limit_(limit) {}
+    bool allow(std::chrono::steady_clock::time_point now);
+
+private:
+    const size_t limit_;
+    std::mutex m_;
+    std::deque<std::chrono::steady_clock::time_point> seen_;
+};
+
+struct EndpointOptions {
+    std::string version = "0.0.0";  // of the product, for serverInfo
+    size_t requestsPerSecond = 20;
+    size_t changesPerSecond = 5;
+};
+
+class Endpoint {
+public:
+    Endpoint(Hub& hub, const ToolRegistry& tools, EndpointOptions options);
+
+    // The checks before any processing, in the order of spec 3.2: size (parseHead), Host, Origin, token. Then the
+    // rate limit and what the body must be. A value is the answer (the body is then never read); nothing: go on.
+    std::optional<HttpResponse> checkHead(const HttpRequest& req, int port, const std::string& token, LogEntry& log);
+
+    // Only for a request that passed checkHead, with the body filled in. Never throws.
+    HttpResponse handle(const HttpRequest& req, const std::function<bool()>& cancelled, LogEntry& log);
+
+private:
+    HttpResponse dispatch(const HttpRequest& req, const std::function<bool()>& cancelled, LogEntry& log);
+
+    Hub& hub_;
+    const ToolRegistry& tools_;
+    const EndpointOptions options_;
+    RateLimiter requests_, changes_;
+};
+
+}  // namespace sqn::mcp

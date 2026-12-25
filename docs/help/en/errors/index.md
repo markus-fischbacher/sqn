@@ -125,3 +125,10 @@ Every message from the parser, checker, command layer and patch file, theme load
 | [SQN-D003](SQN-D003.md) | Nothing to mutate |
 | [SQN-D004](SQN-D004.md) | Invalid seed |
 | [SQN-D005](SQN-D005.md) | Seed from another dice version |
+| [SQN-M001](SQN-M001.md) | Access token missing or wrong |
+| [SQN-M002](SQN-M002.md) | Request with unexpected origin refused |
+| [SQN-M003](SQN-M003.md) | Request too large |
+| [SQN-M004](SQN-M004.md) | Too many requests |
+| [SQN-M005](SQN-M005.md) | Instance unknown or closed |
+| [SQN-M006](SQN-M006.md) | Revision out of date |
+| [SQN-M007](SQN-M007.md) | Plug-in does not answer |

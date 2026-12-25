@@ -269,7 +269,10 @@ bool Session::compileAndPublish() {
 
 void Session::commit(Cause cause, uint32_t mask) {
     ++revision_;
-    if (cause != Cause::Host) held_.clear();  // a real change: the rejected state no longer stands in for the patch
+    if (cause != Cause::Host) {
+        ++contentRevision_;
+        held_.clear();  // a real change: the rejected state no longer stands in for the patch
+    }
     // Fast path: with a Synth attached, knob and macro values (and names, ranges) go straight to its live block. The
     // patch is not recompiled; its own copy of the knobs is only a fallback for knobs nobody has set.
     const bool valuesOnly = mask == ChangeDice || (synth_ && (mask & ~(ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeEffects)) == 0);  // (ChangeDice alone: locks and dice info, no sound)
@@ -506,6 +509,7 @@ void Session::setSource(std::shared_ptr<const PatchSource> source, const Documen
         doc_.name = saved->name;
         doc_.meta = saved->meta;
         ++revision_;
+        ++contentRevision_;
     }
     const ChangeInfo info{revision_, Cause::Host, ChangeName};
     const std::vector<Listener*> copy = listeners_;

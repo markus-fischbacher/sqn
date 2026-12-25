@@ -125,3 +125,10 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baus
 | [SQN-D003](SQN-D003.md) | Nichts zu mutieren |
 | [SQN-D004](SQN-D004.md) | Seed ungültig |
 | [SQN-D005](SQN-D005.md) | Seed aus anderer Würfel-Version |
+| [SQN-M001](SQN-M001.md) | Zugangs-Token fehlt oder ist falsch |
+| [SQN-M002](SQN-M002.md) | Anfrage von unerwarteter Herkunft abgelehnt |
+| [SQN-M003](SQN-M003.md) | Anfrage zu groß |
+| [SQN-M004](SQN-M004.md) | Zu viele Anfragen |
+| [SQN-M005](SQN-M005.md) | Instanz unbekannt oder geschlossen |
+| [SQN-M006](SQN-M006.md) | Revision veraltet |
+| [SQN-M007](SQN-M007.md) | Plugin antwortet nicht |

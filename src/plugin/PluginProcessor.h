@@ -11,6 +11,7 @@
 #include "AppSupport.h"
 #include "BlockFolder.h"
 #include "DiceController.h"
+#include "McpLink.h"
 #include "PresetService.h"
 #include "sqn/engine.h"
 #include "sqn/host_params.h"
@@ -111,6 +112,9 @@ public:
 
     // ---- Message thread: the way the UI, the dice and MCP change the patch. ----
     sqn::Session& session() { return session_; }
+    // Loads the states and programs that other threads asked for (see WaitingLoad). Message thread.
+    void applyWaitingLoads();
+
     // Everything that changes the document from inside the plugin goes through these. A change that moves host parameters
     // is reported to the host as a gesture (begin, value, end): one per command, or, between beginEdit and endEdit
     // (a knob drag, the dice), one per parameter for the whole edit. Nesting is counted.
@@ -168,6 +172,10 @@ public:
     // block calls from the same library. A reference from blockLibrary() is valid until the next reloadBlocks().
     const sqn::BlockLibrary& blockLibrary() const { return blocks_ != nullptr ? *blocks_ : sqn::BlockLibrary::builtin(); }
     void reloadBlocks (bool createFolder);
+
+    // ---- The MCP server (McpLink.h): off unless the person switched it on. Message thread.
+    ui::McpLink& mcp() { return mcp_; }
+    void updateTrackProperties (const TrackProperties& p) override { mcp_.setTrackName (p.name.value_or (juce::String())); }
 
     // ---- The dice (DiceController.h): its own thread, history and choices. Message thread.
     ui::DiceController& dice() { return *dice_; }
@@ -298,7 +306,6 @@ private:
     std::string lastSaved() const;     // savedLock_ held
     std::string savedAfterProgram (const sqn::PresetEntry&) const;  // savedLock_ held
     void postLoad (WaitingLoad);
-    void applyWaitingLoads();  // message thread
     void loadStateNow (const std::string& bytes);
     void loadProgramNow (int program);
     void render (juce::AudioBuffer<float>&, juce::MidiBuffer&, bool bypassed);
@@ -312,6 +319,7 @@ private:
     std::atomic<bool> clip_ { false };
     std::atomic<bool> startChoicePending_ { true };
     AppSupport app_;
+    ui::McpLink mcp_ { *this };
     std::unique_ptr<ui::DiceController> dice_;  // last: it uses the session and ends first
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SqnProcessor)

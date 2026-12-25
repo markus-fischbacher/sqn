@@ -32,7 +32,7 @@ if [[ -n "$(git -C "$repo" status --porcelain --untracked-files=no)" ]]; then
 fi
 name="SQN-$version-$commit-mac-arm64"
 
-# ---- assemble (ditto keeps the signatures)
+# ---- assemble (the signatures are inside the bundles, ditto copies them whole)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 stage="$work/$name"
@@ -92,7 +92,9 @@ python3 -I "$repo/tools/make_sbom.py" --juce "$juce" --package "$stage" --commit
 mkdir -p "$out"
 zip="$out/$name.zip"
 rm -f "$zip" "$zip.sha256"
-ditto -c -k --keepParent "$stage" "$zip"
+# Without extended attributes: ditto would add "._" files for them, and an unzip tool that keeps those as files breaks the signatures.
+ditto -c -k --norsrc --noextattr --noqtn --keepParent "$stage" "$zip"
+[[ "$(unzip -Z1 "$zip")" != */._* ]] || fail "the ZIP holds AppleDouble (._) files"
 mkdir "$work/unpacked"
 ditto -x -k "$zip" "$work/unpacked"
 got="$work/unpacked/$name"

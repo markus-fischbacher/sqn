@@ -5,7 +5,7 @@ What changes for people who play Sine Qua Non (formula synthesizer). Newest firs
 
 ## Unreleased
 
-The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`. The first Mac package is prepared, it is not published yet.
+The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 
 ### New
 

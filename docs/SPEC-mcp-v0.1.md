@@ -542,6 +542,8 @@ Für Dich zu entscheiden:
 
 ### 13.6 Oberfläche und zweite Sicherheitsprüfung (Zweig `mcp/ui`)
 
+**Aussehen und Bedienung freigegeben (Maxx, 25.12.2026, Bilderseite):** Verbindung, Vorschläge, Schutz vor lauten Klängen, Protokoll und die Knöpfe in der Statuszeile. Bei Platzmangel weicht dort zuerst die CPU-Anzeige, dann die MIDI-Lampe.
+
 **Was Du siehst.** Ein Feld rechts über dem Instrument mit drei Seiten: Vorschläge, Verbindung einrichten, Protokoll. Es öffnet sich nie von selbst und nimmt Dir nicht den Fokus; Esc schließt es. Unten in der Statuszeile zeigt ein Knopf, dass ein Client verbunden ist oder ein Vorschlag wartet. Du erreichst das Feld auch über das Einstellungen-Menü.
 
 Lücken in Abschnitt 7, so gelöst (bitte prüfen):

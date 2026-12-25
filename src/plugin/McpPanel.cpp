@@ -301,7 +301,7 @@ juce::String McpPanel::signature (const McpState& s) const
     o << static_cast<int> (current) << "," << s.server.port << "," << utf8 (s.server.problem) << utf8 (s.server.warning) << note << getWidth() << "x" << getHeight();
     for (const auto& p : s.proposals)
         o << utf8 (p.id) << static_cast<int> (p.state) << static_cast<int> (p.measure) << (p.failed ? "!" : "") << p.louderDb << (expanded.count (p.id) != 0 ? "+" : "-");
-    o << s.louder << "," << static_cast<int> (s.droppedChanges) << "," << static_cast<int> (s.guarded) << static_cast<int> (s.releaseMeasure) << s.releaseRiseDb;
+    o << s.louder << "," << static_cast<int> (s.droppedChanges) << "," << static_cast<int> (s.guarded) << static_cast<int> (s.releaseMeasure) << s.releaseRiseDb << ":" << static_cast<juce::int64> (s.releaseMeasured);
     if (current == Page::Log && ! s.log.empty())
         o << static_cast<int> (s.log.size()) << juce::String (static_cast<juce::int64> (s.log.back().unixMs)) << s.log.back().count;
     return o;
@@ -317,7 +317,7 @@ void McpPanel::refresh()
     tabLog.setToggleState (current == Page::Log, juce::dontSendNotification);
     juce::String list = state.louder > 0.0 ? "!" : "";
     if (state.guarded)
-        list << "guard" << static_cast<int> (state.releaseMeasure) << ";";
+        list << "guard" << static_cast<int> (state.releaseMeasure) << ":" << static_cast<juce::int64> (state.releaseMeasured) << ";";
     for (const auto& p : state.proposals)
         list << utf8 (p.id) << static_cast<int> (p.state) << static_cast<int> (p.measure) << ";";
     if (list != listed)
@@ -420,11 +420,11 @@ void McpPanel::buildProposals (const McpState& s)
                                                                           : tr (Text::mcp_guard_same);
         steady (line, s.releaseMeasure == sqn::mcp::Measure::Done && s.releaseRiseDb < 3.0 ? col::dim() : col::warn(), "guardLine",
                 { tr (Text::mcp_measuring), tr (Text::mcp_guard_failed), louder, tr (Text::mcp_guard_same) });
-        auto* keep = b.button (tr (Text::mcp_keep), "keep", [this, later]
+        auto* keep = b.button (tr (Text::mcp_keep), "keep", [this, later, measured = s.releaseMeasured]
         {
             if (clockMs() < quietUntil)
                 return;
-            host.keepSound();
+            host.keepSound (measured);
             later();
         });
         keep->setEnabled (s.releaseMeasure != sqn::mcp::Measure::Pending);

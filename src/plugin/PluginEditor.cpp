@@ -199,7 +199,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     {
         if (keepClockMs() < keepQuietUntil)
             return;  // it has only just said what a release would do
-        mcpHost->keepSound();
+        mcpHost->keepSound (keepMeasured);
         updateMcpBadge();
     };
     keepButton.setMouseClickGrabsKeyboardFocus (false);
@@ -1963,7 +1963,8 @@ void SqnEditor::updateKeepButton (const ui::McpState& s)
                     : s.releaseMeasure == sqn::mcp::Measure::Failed ? ui::tr (ui::Text::mcp_keep_unknown)
                     : s.releaseRiseDb >= 3.0 ? ui::tr (ui::Text::mcp_keep_louder, { { "db", juce::String (s.releaseRiseDb, 1) } })
                                              : ui::tr (ui::Text::mcp_keep);
-    const bool changed = s.guarded != keepButton.isVisible() || text != keepButton.getButtonText();
+    const bool changed = s.guarded != keepButton.isVisible() || text != keepButton.getButtonText() || s.releaseMeasured != keepMeasured;
+    keepMeasured = s.releaseMeasured;
     keepButton.setEnabled (! pending);
     keepButton.setTooltip (ui::tr (ui::Text::mcp_guard));
     keepButton.setColour (juce::TextButton::textColourOffId, ui::col::warn());

@@ -99,6 +99,7 @@ McpState McpLink::mcpState()
     s.guarded = guard.guarded;
     s.releaseMeasure = guard.measure;
     s.releaseRiseDb = guard.riseDb;
+    s.releaseMeasured = guard.measured;
     if (attached())
     {
         s.server = service().status();
@@ -138,12 +139,13 @@ void McpLink::dismissLouderNotice()
         service().dismissLouderNotice (id);
 }
 
-void McpLink::keepSound()
+void McpLink::keepSound (uint64_t measured)
 {
     // A load that waits replaces the sound. Keep was clicked for the old one: the new one has not been heard.
-    const auto heard = proc.session().contentRevision();
     applyPending();
-    if (proc.session().contentRevision() != heard)
+    // The label may be older than the session (an AI, the host, the sample rate): then this starts the next measurement.
+    const auto guard = proc.guard().view();
+    if (! guard.guarded || guard.measured != measured || guard.measure == sqn::mcp::Measure::Pending)
         return;
     proc.interruptStepEdit();  // release() closes the session's gesture: the host's ends with it
     proc.session().release();

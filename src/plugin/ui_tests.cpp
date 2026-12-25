@@ -10963,6 +10963,41 @@ void mcpGuardTest()
     mcpNow += 1000.0;
     ed.keepSoundButton().onClick();
     CHECK (! session.guarded() && ! ed.keepSoundButton().isVisible());
+    // The label is older than the session: the AI changed the sound (no confirm mode) and the window has not looked yet. The
+    // click releases nothing, in the status line and in the panel, and both say "measuring".
+    const auto measured = [&ed] {
+        ed.updateMcpBadge();  // a click in the panel leaves the status line to its next look
+        for (int i = 0; i < 600 && ! ed.keepSoundButton().isEnabled(); ++i)
+        {
+            pump (50);
+            ed.updateMcpBadge();
+        }
+        CHECK (ed.keepSoundButton().isEnabled());
+        mcpNow += 1000.0;
+    };
+    const auto aiEdit = [&session] (const char* formula) {
+        session.setMcpMark (true);
+        CHECK (session.execute (sqn::SetFormula { session.document().slots.back().id, formula }).ok);
+        session.setMcpMark (false);
+    };
+    aiEdit ("sin1(ph) * 900.0");
+    ed.updateMcpBadge();
+    measured();
+    aiEdit ("sin1(ph) * 2000.0");
+    ed.keepSoundButton().onClick();
+    CHECK (session.guarded() && ed.keepSoundButton().isVisible() && ! ed.keepSoundButton().isEnabled());
+    CHECK (ed.keepSoundButton().getButtonText() == ui::tr (ui::Text::mcp_keep_measuring));
+    measured();
+    ed.openMcpPanel (ui::McpPanel::Page::Proposals);
+    CHECK (mcpPart (ed, "keep") != nullptr && mcpPart (ed, "keep")->isEnabled());
+    session.executeFromHost (sqn::SetSetting { sqn::Setting::MasterGainDb, -24.0 });  // the number is for -30
+    CHECK (mcpClick (ed, "keep"));
+    CHECK (session.guarded() && mcpPart (ed, "keep") != nullptr && ! mcpPart (ed, "keep")->isEnabled());
+    measured();
+    ed.mcpPanel()->refresh();
+    pump (30);  // the page rebuilds one message later
+    CHECK (mcpClick (ed, "keep") && ! session.guarded());
+    ed.closeMcpPanel();
     // the state from before the release brings the guard back, also in a new instance
     SqnProcessor other;
     other.setStateInformation (state.getData(), static_cast<int> (state.getSize()));

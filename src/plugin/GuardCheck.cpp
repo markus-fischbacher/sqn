@@ -36,6 +36,7 @@ GuardCheck::View GuardCheck::view()
         master = step;
         rate = session.sampleRate();
         stop = done = false;
+        ++started;
         worker = std::thread ([this, d = session.document(), volume, hz = rate]
         {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds (8);
@@ -44,6 +45,7 @@ GuardCheck::View GuardCheck::view()
             done = true;
         });
     }
+    v.measured = started;
     if (done)
     {
         v.measure = rise >= 0.0 ? sqn::mcp::Measure::Done : sqn::mcp::Measure::Failed;

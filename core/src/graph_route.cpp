@@ -98,7 +98,7 @@ public:
                 if (d == (dir + 2) % 4) continue;
                 const int nx = x + kDx[d], ny = y + kDy[d];
                 if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-                const size_t seg = d == 0 ? at(x, y) : d == 1 ? at(x, y) : d == 2 ? at(nx, ny) : at(nx, ny);
+                const size_t seg = d < 2 ? at(x, y) : at(nx, ny);  // a piece of lane is stored at its left or upper end
                 const std::vector<int>& grid = d % 2 == 0 ? right_ : down_;
                 if (grid[seg] == kBlocked) continue;
                 const int length = std::abs(xs_[static_cast<size_t>(nx)] - xs_[static_cast<size_t>(x)]) + std::abs(ys_[static_cast<size_t>(ny)] - ys_[static_cast<size_t>(y)]);
@@ -106,7 +106,6 @@ public:
                 if (grid[seg] != 0 && grid[seg] != source) step += 2 * length;                          // the lane of another cable
                 const std::vector<int>& across = d % 2 == 0 ? down_ : right_;                           // a cable running the other way here
                 if (across[at(nx, ny)] != 0 && across[at(nx, ny)] != kBlocked && across[at(nx, ny)] != source) step += kCross;
-                // the end is entered moving right: turning there is a bend like any other
                 const int next = state(nx, ny, d), total = cost[static_cast<size_t>(s)] + step;
                 if (total < cost[static_cast<size_t>(next)]) {
                     cost[static_cast<size_t>(next)] = total;

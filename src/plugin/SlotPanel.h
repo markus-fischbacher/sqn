@@ -41,7 +41,7 @@ public:
     // what the owner adds for the place `at` (a character index; -1: the click was on no number).
     std::function<void (juce::PopupMenu&, int at)> extendMenu;
     std::function<void (int itemId, int at)> menuAction;
-    static constexpr int kTurnItem = 0x53510001;  // ids of the owner's items start here, far from JUCE's own
+    static constexpr int kTurnItem = 900001;  // ids of the owner's items start here, far from JUCE's own
     juce::PopupMenu buildMenu (int at);
     // How the keyboard's menu is put on the screen; tests replace it, so that no window opens.
     std::function<void (FormulaEditor&, juce::PopupMenu, juce::Rectangle<int>)> showKeyMenu;

@@ -253,6 +253,7 @@ void CanvasView::routeAll()
             {
                 const auto from = portPos (*a, e.from), to = portPos (*b, e.to);
                 cables[i] = sqn::curveCable ({ from.x, from.y }, { to.x, to.y });
+                routedBoxes.clear();  // routed anew after the drag, wherever the node ends up
             }
         }
         return;
@@ -260,6 +261,14 @@ void CanvasView::routeAll()
     std::vector<sqn::Box> boxes;
     for (const auto& v : views)
         boxes.push_back ({ v.rect.getX(), v.rect.getY(), v.rect.getWidth(), v.rect.getHeight() });
+    // refresh() also runs when only a value moves (a knob under automation): the same nodes and cables need no new way.
+    std::vector<float> key;
+    for (const auto& b : boxes)
+        key.insert (key.end(), { b.x, b.y, b.w, b.h });
+    if (key == routedBoxes && graph_.edges == routedEdges && cables.size() == graph_.edges.size())
+        return;
+    routedBoxes = std::move (key);
+    routedEdges = graph_.edges;
     cables = sqn::routeCables (graph_, boxes);
 }
 
@@ -434,25 +443,30 @@ juce::String CanvasView::effectName (uint32_t node) { return tr (node == 1 ? Tex
 juce::String CanvasView::effectSettingName (int setting)
 {
     using S = sqn::Setting;
-    switch (static_cast<S> (setting))
-    {
-        case S::ChorusOn: case S::DelayOn: case S::ReverbOn: return tr (Text::fx_onoff);
-        case S::ChorusMix: case S::DelayMix: case S::ReverbMix: return tr (Text::fx_mix);
-        case S::ChorusRate: return tr (Text::fx_chorus_rate);
-        case S::ChorusDepth: return tr (Text::fx_chorus_depth);
-        case S::DelaySync: return tr (Text::fx_delay_sync);
-        case S::DelayTimeMs: return tr (Text::fx_delay_time);
-        case S::DelayNote: return tr (Text::fx_delay_note);
-        case S::DelayFeedback: return tr (Text::fx_delay_feedback);
-        case S::DelayPingPong: return tr (Text::fx_delay_pingpong);
-        case S::DelayLowCut: return tr (Text::fx_delay_lowcut);
-        case S::DelayHighCut: return tr (Text::fx_delay_highcut);
-        case S::ReverbDecay: return tr (Text::fx_reverb_decay);
-        case S::ReverbDamping: return tr (Text::fx_reverb_damping);
-        case S::ReverbPredelay: return tr (Text::fx_reverb_predelay);
-        case S::ReverbQuality: return tr (Text::fx_reverb_quality);
-        default: break;
-    }
+    static constexpr std::pair<S, Text> names[] = {
+        { S::ChorusOn, Text::fx_onoff },
+        { S::DelayOn, Text::fx_onoff },
+        { S::ReverbOn, Text::fx_onoff },
+        { S::ChorusMix, Text::fx_mix },
+        { S::DelayMix, Text::fx_mix },
+        { S::ReverbMix, Text::fx_mix },
+        { S::ChorusRate, Text::fx_chorus_rate },
+        { S::ChorusDepth, Text::fx_chorus_depth },
+        { S::DelaySync, Text::fx_delay_sync },
+        { S::DelayTimeMs, Text::fx_delay_time },
+        { S::DelayNote, Text::fx_delay_note },
+        { S::DelayFeedback, Text::fx_delay_feedback },
+        { S::DelayPingPong, Text::fx_delay_pingpong },
+        { S::DelayLowCut, Text::fx_delay_lowcut },
+        { S::DelayHighCut, Text::fx_delay_highcut },
+        { S::ReverbDecay, Text::fx_reverb_decay },
+        { S::ReverbDamping, Text::fx_reverb_damping },
+        { S::ReverbPredelay, Text::fx_reverb_predelay },
+        { S::ReverbQuality, Text::fx_reverb_quality },
+    };
+    for (const auto& [s, text] : names)
+        if (static_cast<int> (s) == setting)
+            return tr (text);
     return {};
 }
 

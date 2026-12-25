@@ -154,6 +154,8 @@ private:
     sqn::Graph graph_;
     std::vector<NodeView> views;
     std::vector<sqn::Cable> cables;  // one per edge of graph_
+    std::vector<float> routedBoxes;       // what `cables` was routed for
+    std::vector<sqn::GraphEdge> routedEdges;
     float zoom_ = 1.0f;
     juce::Point<float> origin;  // canvas point at the top left of the canvas area
     bool needsFit = true;

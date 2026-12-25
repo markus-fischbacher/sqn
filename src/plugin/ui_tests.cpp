@@ -8570,13 +8570,28 @@ static void canvasFlowTests()
             n += cv.edgeFlows (e);
         return n;
     };
-    // does the picture differ around the resting place of the middle dot of a cable? (the same curve as the canvas draws)
+    // does the picture differ around the resting place of the middle dot of a cable? (a third of the way along its line)
     auto dotMoved = [&] (const juce::Image& a, const juce::Image& b, const sqn::PortRef& from, const sqn::PortRef& to)
     {
-        const auto p0 = cv.portScreenPos (from), p1 = cv.portScreenPos (to);
-        const float dx = juce::jmax (30.0f * cv.zoom(), std::abs (p1.x - p0.x) * 0.5f);
-        const float t = 1.0f / 3.0f, u = 1.0f - t;
-        const auto at = p0 * (u * u * u) + (p0 + juce::Point<float> (dx, 0)) * (3 * u * u * t) + (p1 - juce::Point<float> (dx, 0)) * (3 * u * t * t) + p1 * (t * t * t);
+        std::vector<juce::Point<float>> line;
+        for (const auto& e : cv.graph().edges)
+            if (e.from == from && e.to == to)
+                line = cv.cableLine (e);
+        float total = 0.0f;
+        for (size_t i = 1; i < line.size(); ++i)
+            total += line[i - 1].getDistanceFrom (line[i]);
+        float left = total / 3.0f;
+        juce::Point<float> at;
+        for (size_t i = 1; i < line.size(); ++i)
+        {
+            const float piece = line[i - 1].getDistanceFrom (line[i]);
+            if (left <= piece && piece > 0.0f)
+            {
+                at = cv.toScreen (line[i - 1] + (line[i] - line[i - 1]) * (left / piece));
+                break;
+            }
+            left -= piece;
+        }
         bool differs = false;
         for (int x = -2; x <= 2; ++x)
             for (int y = -2; y <= 2; ++y)

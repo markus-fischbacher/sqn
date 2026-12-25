@@ -599,6 +599,8 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 
 **4. Name und Marke**
 
+- **Rechteinhaber:** Klirrwerk (entschieden, Maxx, 25.12.2026). Steht in der README; der Über-Dialog folgt mit der nächsten Änderung dort.
+
 - Vor dem öffentlichen Auftritt recherchieren: Markenregister (DPMA, EUIPO, USPTO), Domain, Plugin-Datenbanken und Soziale Netzwerke. Für „Sine Qua Non“ ist die Recherche unten ein erster Schritt, die offizielle Markenrecherche steht noch aus.
 
 * **Entschieden:** Produktname „Sine Qua Non“ (lateinisch: „ohne das nicht“), Kürzel „SQN“, Bundle-Kennung com.klirrwerk.sqn. „Math Phonk“ war nur der Arbeitstitel.
@@ -1212,7 +1214,7 @@ Preisanker aus dem breiteren Markt: Surge XT ist kostenlos und quelloffen (GPLv3
 3. **Name mit Zusatz:** „Sine Qua Non – Formel-Synthesizer“ überall, wo jemand das Produkt zum ersten Mal sieht (entschieden).
 4. **Startvertrieb:** eigene Webseite, GitHub-Releases und KVR, Shops erst nach M4 (entschieden).
 5. **Marketing-Kern:** Kurzvideos Formel zu Klang mit eigenen Klirrwerk-Tracks, höchstens ein Entwicklungsbericht pro Phase (entschieden).
-6. **KI bei der Entwicklung offen benennen**, falls du sie nutzt (entschieden).
+6. **KI bei der Entwicklung offen benennen**, falls du sie nutzt (entschieden; steht seit dem 25.12.2026 in der README).
 7. **Offene Frage an dich:** Was heißt für dich „gut genug zum Veröffentlichen“ und „erfolgreich“? Eine Antwort bis Ende von Phase 0 reicht.
 
 ### Quellen

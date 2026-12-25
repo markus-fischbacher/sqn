@@ -71,8 +71,15 @@ uploads nothing. The function reference pages are generated: edit `core/referenc
 
 ## Licence
 
+Copyright © 2026 Klirrwerk.
+
 SPDX-License-Identifier: `AGPL-3.0-only`. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 The factory preset bank (`presets/factory`) is under the same licence.
+
+## Built with AI
+
+AI helps build this project: code, tests and documentation are written with the help of Claude (Anthropic). Decisions, listening tests and
+approvals are made by a human. The synthesizer itself contains no AI and makes no network requests.
 
 ## Contributing
 

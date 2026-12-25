@@ -281,6 +281,6 @@ void SqnEditor::saveDiagnosticsFile (juce::File f)
     if (diagnostics == nullptr)
         return;
     if (f.getFileExtension().isEmpty())
-        f = f.withFileExtension (".txt");
+        f = f.withFileExtension (".txt").getNonexistentSibling();  // the dialog asked about the name without the ending
     diagnostics->say (ui::writeWholeFile (f, diagnostics->report().toStdString()));
 }

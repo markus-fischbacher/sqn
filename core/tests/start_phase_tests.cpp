@@ -212,6 +212,27 @@ void testWhatItDependsOn() {
     }
 }
 
+// A note half way between two 1/960 beats (unquantised playing; 25 of 50 samples at 96 kHz and 120 BPM): the song position
+// comes with the last bits of wherever playback started, and must not decide which way the rounding goes.
+void testHalfTick() {
+    const PatchDef d = patch("0.5 * sin(tau * ph)", true);
+    Opts play;
+    play.host = true;
+    play.sr = 96000.0;
+    int elsewhere = 0;
+    for (int k = 0; k < 100; ++k) {
+        const int at = 25 + 50 * k;
+        const Audio a = render(d, {{at, 400, 57}}, at + 400, play);
+        for (const int lead : {997, 12345}) {  // the same note at the same place, playback started a little earlier
+            Opts early = play;
+            early.hostBeat = play.hostBeat - lead * 2.0 / play.sr;
+            const Audio b = render(d, {{at + lead, 400, 57}}, at + lead + 400, early);
+            elsewhere += maxDiff(a.l, static_cast<size_t>(at), b.l, static_cast<size_t>(at + lead), 400) > 0.01f ? 1 : 0;
+        }
+    }
+    CHECK(elsewhere == 0);
+}
+
 void testModesAndSteps() {
     // Legato: the voice goes on, the phase does not jump. Glide off and on.
     for (const float glide : {0.0f, 0.05f}) {
@@ -344,6 +365,7 @@ int main() {
     testStrikes();
     testSlotsAndUnison();
     testWhatItDependsOn();
+    testHalfTick();
     testModesAndSteps();
     testNoteStart();
     testFileAndCommand();

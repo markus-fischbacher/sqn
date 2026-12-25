@@ -749,6 +749,10 @@ std::vector<float> phrase (Episode& e, Rig& r);
 void numberKnob (Episode& e, Rig& r, Rng& g, bool threaded)
 {
     auto& p = *r.p;
+    const auto before = threaded ? std::string() : (p.pollHostParams(), stateOf (p));
+    // A load from a host thread waits for the next edit. It goes first, so that the plan is made for the sound it is run on.
+    p.beginEdit();
+    const juce::ScopeGuard end { [&p] { p.endEdit(); } };
     const auto& doc = p.session().document();
     if (doc.slots.empty())
         return;
@@ -759,13 +763,11 @@ void numberKnob (Episode& e, Rig& r, Rng& g, bool threaded)
     const auto plan = sqn::planNumberKnob (doc, slot.id, g.below (numbers));
     if (! plan.command)
         return;
-    const auto before = threaded ? std::string() : (p.pollHostParams(), stateOf (p));
-    p.beginEdit();
     const auto result = p.execute (*plan.command);
-    p.endEdit();
     if (! result.ok)
     {
-        e.fail ("number-to-knob-refused", r.sound + ": the planned command fails");
+        e.fail ("number-to-knob-refused", r.sound + ": the planned command fails" + (result.errors.empty() ? std::string() : ": " + result.errors[0].code + " " + result.errors[0].message)
+                                              + (threaded ? " (threaded)" : "") + ", number " + plan.number + " to k" + std::to_string (plan.knob + 1) + " in " + plan.formula);
         return;
     }
     {

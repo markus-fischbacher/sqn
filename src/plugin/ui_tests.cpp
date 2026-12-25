@@ -45,6 +45,7 @@ void pump (int ms)
     while (! *delivered && mm->runDispatchLoopUntil (1)) {}
 }
 juce::MouseEvent makeMouseEvent (juce::Component&, juce::Point<float>, bool leftButton = true);
+void press (juce::Button*);
 int pixelsNear (const juce::Image&, juce::Colour, int tolerance);
 // Waits until cond holds (or maxMs passed): fixed waits are flaky on slow CI runners.
 template <typename Cond> void pumpUntil (Cond cond, int maxMs)
@@ -1361,6 +1362,7 @@ void formulaEditorTests()
         CHECK (assist.completionPopup().getWidth() > 200 && ed.getLocalBounds().contains (assist.completionPopup().getBounds()));
         CHECK (assist.completionPopup().getParentComponent() == &ed);
         shot (ed, "formula-completion");
+        ed.slotViewport().setViewPosition (0, noteIndex.getY());  // nothing pops up for a field that is scrolled out of sight
         replaceFormula (noteIndex, "fr");  // Note-Index: no freq
         names = popupNames (assist);
         CHECK (assist.popupVisible() && contains (names, "frac") && ! contains (names, "freq"));
@@ -1375,6 +1377,7 @@ void formulaEditorTests()
         replaceFormula (noteIndex, "ph");
         names = popupNames (assist);
         CHECK (contains (names, "phi") && ! contains (names, "ph"));  // `ph` only in Osc
+        ed.slotViewport().setViewPosition (0, 0);
         replaceFormula (osc, "ph");
         CHECK (contains (popupNames (assist), "ph"));
         replaceFormula (osc, "mo");
@@ -4143,6 +4146,506 @@ int pixelsNear (const juce::Image& img, juce::Colour c, int tolerance)
     return n;
 }
 
+// ---- Fixed bar under the slot list, fine mode (Shift) and the master slider in the header (decisions Maxx, 24.12.2026).
+juce::MouseEvent mouseAt (juce::Component& c, juce::Point<float> at, juce::Point<float> down, bool shift, int buttons = juce::ModifierKeys::leftButtonModifier)
+{
+    static int tick = 0;  // the wheel drops a second event with the same time
+    const auto now = juce::Time::getCurrentTime() + juce::RelativeTime::milliseconds (++tick);
+    const auto mods = juce::ModifierKeys (buttons | (shift ? juce::ModifierKeys::shiftModifier : 0));
+    return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, down, now, 1, at != down);
+}
+// One drag on a component as a person does it: down, then each point with or without Shift, up.
+struct Drag
+{
+    juce::Component& c;
+    juce::Point<float> down, at;
+    bool shift;
+    Drag (juce::Component& target, juce::Point<float> p, bool withShift) : c (target), down (p), at (p), shift (withShift) { c.mouseDown (mouseAt (c, p, down, shift)); }
+    void to (juce::Point<float> p, bool withShift) { at = p; shift = withShift; c.mouseDrag (mouseAt (c, p, down, shift)); }
+    void by (float dx, float dy, bool withShift) { to (at.translated (dx, dy), withShift); }
+    void up() { c.mouseUp (mouseAt (c, at, down, shift)); }
+};
+bool near (double a, double b, double tolerance) { return std::abs (a - b) <= tolerance; }
+
+void collectSliders (juce::Component& c, std::vector<juce::Slider*>& out)
+{
+    if (auto* s = dynamic_cast<juce::Slider*> (&c))
+        out.push_back (s);
+    for (auto* k : c.getChildren())
+        collectSliders (*k, out);
+}
+
+// A wheel or trackpad gesture (and repeated arrow keys) on one control is one undo step and one host gesture.
+struct StepCounter : juce::AudioProcessorListener
+{
+    int begun = 0, ended = 0;
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override { ++begun; }
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { ++ended; }
+};
+
+void wheelStepTests()
+{
+    SqnProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    loadInitWithoutMacros (proc);
+    ed.refreshNow();
+    auto& session = proc.session();
+    StepCounter host;
+    proc.addListener (&host);
+    auto& a = ed.soundPanel().macro (0)->sliderRef();
+    auto& b = ed.soundPanel().macro (1)->sliderRef();
+    const auto value = [&] (int i) { return static_cast<double> (session.document().macros[static_cast<size_t> (i)].value); };
+    const auto turn = [] (juce::Slider& s, bool inertial = false)
+    {
+        juce::MouseWheelDetails wheel;
+        wheel.deltaX = 0.0f;
+        wheel.deltaY = 0.1f;
+        wheel.isReversed = wheel.isSmooth = false;
+        wheel.isInertial = inertial;
+        const auto at = s.getLocalBounds().getCentre().toFloat();
+        s.mouseWheelMove (mouseAt (s, at, at, false, juce::ModifierKeys::commandModifier), wheel);
+    };
+    const auto closed = [&] { return ! session.inGesture() && host.begun == host.ended; };
+
+    // 20 ticks: one undo step, one host gesture, closed after the pause
+    auto depth = session.undoDepth();
+    const double start = value (0);
+    for (int i = 0; i < 20; ++i)
+        turn (a);
+    CHECK (value (0) > start);
+    CHECK (session.undoDepth() == depth + 1);
+    CHECK (host.begun == 1 && host.ended == 0);
+    pumpUntil (closed, 5000);
+    CHECK (closed());
+    turn (a);
+    CHECK (session.undoDepth() == depth + 2);  // after the pause a new step
+
+    // momentum moves nothing
+    proc.endStepEdit();
+    const double still = value (0);
+    turn (a, true);
+    CHECK (juce::exactlyEqual (value (0), still) && closed());
+
+    // two controls: two steps
+    depth = session.undoDepth();
+    turn (a);
+    turn (a);
+    turn (b);
+    turn (b);
+    CHECK (session.undoDepth() == depth + 2);
+
+    // a tick, then undo at once: back to where it was
+    proc.endStepEdit();
+    const double before = value (0);
+    turn (a);
+    ed.undo();
+    CHECK (near (value (0), before, 1e-7));
+    CHECK (closed());
+
+    // a command from elsewhere keeps its own step, a preset too (it works on the session itself)
+    ed.refreshNow();
+    depth = session.undoDepth();
+    turn (a);
+    CHECK (proc.execute (sqn::SetSetting { sqn::Setting::PitchBendRange, 7.0 }).ok);
+    turn (a);
+    CHECK (session.undoDepth() == depth + 3);
+    ed.refreshNow();
+    turn (b);
+    const double turned = value (1);
+    CHECK (proc.presets().initialise().changed);
+    CHECK (closed());
+    ed.undo();
+    CHECK (near (value (1), turned, 1e-7));
+
+    // leaving the control, losing the focus and saving finish the step
+    ed.refreshNow();
+    turn (a);
+    a.mouseExit (mouseAt (a, {}, {}, false, 0));
+    CHECK (closed());
+    turn (a);
+    a.focusLost (juce::Component::focusChangedByTabKey);
+    CHECK (closed());
+    turn (a);
+    juce::MemoryBlock state;
+    proc.getStateInformation (state);
+    CHECK (closed());
+
+    // repeated arrow keys, plain and fine: one step per control
+    ed.refreshNow();
+    depth = session.undoDepth();
+    for (int i = 0; i < 10; ++i)
+        CHECK (a.keyPressed (juce::KeyPress (juce::KeyPress::leftKey)));
+    for (int i = 0; i < 10; ++i)
+        a.keyPressed (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0));
+    CHECK (session.undoDepth() == depth + 1);
+
+    // the editor closes in the middle of a gesture
+    proc.endStepEdit();
+    depth = session.undoDepth();
+    turn (a);
+    base.reset();
+    CHECK (session.undoDepth() == depth + 1);
+    CHECK (closed());
+    proc.removeListener (&host);
+}
+
+void slotBarTests()
+{
+    SqnProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    for (const auto& preset : sqn::builtinPresets())
+        if (std::string (preset.id) == "arp")  // five slots: the end of the list is far below the window
+            CHECK (proc.session().load (preset.doc).ok);
+    ed.refreshNow();
+    auto& bar = ed.slotList().bar();
+    auto& list = ed.slotViewport();
+    for (int zoom : { 100, 200 })
+        for (auto [w, h] : { std::pair { 800, 500 }, std::pair { 960, 600 }, std::pair { 1400, 900 } })
+        {
+            ed.setSize (960, 600);
+            ed.setZoomPercent (zoom);
+            ed.setSize (w, h);
+            ed.refreshNow();
+            list.setViewPosition (0, 0);
+            const juce::String where = "slot bar " + juce::String (w) + "x" + juce::String (h) + " zoom " + juce::String (zoom);
+            const auto place = ed.getLocalArea (&bar, bar.getLocalBounds());
+            CHECKM (bar.isShowing() || bar.isVisible(), "%s: not shown", where.toRawUTF8());
+            CHECKM (ed.getLocalBounds().contains (place) && bar.getHeight() == ui::SlotBar::kHeight, "%s: at %s", where.toRawUTF8(), place.toString().toRawUTF8());
+            CHECK (ed.getLocalArea (&list, list.getLocalBounds()).getBottom() == place.getY());  // directly under the list, not on it
+            CHECK (bar.getLocalBounds().contains (ed.slotList().addButton().getBounds()) && bar.getLocalBounds().contains (ed.slotList().libraryButton().getBounds()));
+            list.setViewPosition (0, ed.slotList().getHeight());
+            CHECK (list.getViewPositionY() > 0 && ed.getLocalArea (&bar, bar.getLocalBounds()) == place);  // it does not scroll away
+            juce::StringArray problems;
+            checkLayout (ed, problems, where);
+            collectSmallTargets (ed, problems, where);
+            reportProblems (problems, where);
+            list.setViewPosition (0, 0);
+            shotAt (ed, "slot-bar-" + std::to_string (w) + "x" + std::to_string (h) + "-zoom" + std::to_string (zoom), 1.0f);
+        }
+    ed.setZoomPercent (100);
+    ed.setSize (800, 500);
+    ed.refreshNow();
+
+    // Tab: the slots, then the bar, then the tabs on the right
+    {
+        const auto order = ed.createKeyboardFocusTraverser()->getAllComponents (&ed);
+        const auto at = [&order] (juce::Component* c) { return static_cast<int> (std::find (order.begin(), order.end(), c) - order.begin()); };
+        const int last = at (&ed.slotList().row (ed.slotList().rowCount() - 1)->formulaField()), add = at (&ed.slotList().addButton()),
+                  lib = at (&ed.slotList().libraryButton()), klang = at (&ed.soundPanel().macro (0)->sliderRef());
+        CHECKM (last < add && add < lib && lib < klang && klang < static_cast<int> (order.size()), "Tab order: field %d, add %d, library %d, first macro %d", last, add, lib, klang);
+    }
+
+    // "add slot" from the bar: the new row comes into view
+    list.setViewPosition (0, 0);
+    const int before = ed.slotList().rowCount();
+    press (&ed.slotList().addButton());
+    ed.refreshNow();
+    CHECK (ed.slotList().rowCount() == before + 1);
+    if (auto* row = ed.slotList().row (ed.slotList().rowCount() - 1))
+        CHECKM (list.getViewArea().contains (row->getBounds().withHeight (juce::jmin (row->getHeight(), list.getViewHeight()))),
+                "new row %s, view %s", row->getBounds().toString().toRawUTF8(), list.getViewArea().toString().toRawUTF8());
+
+    // Cmd+B stays, and the library covers the bar with the list
+    CHECK (ed.handleShortcut (juce::KeyPress ('b', juce::ModifierKeys::commandModifier, 0)));
+    CHECK (ed.libraryPanel() != nullptr && ed.libraryPanel()->getBounds().contains (ed.getLocalArea (&bar, bar.getLocalBounds())));
+    CHECK (ed.handleShortcut (juce::KeyPress ('b', juce::ModifierKeys::commandModifier, 0)) && ed.libraryPanel() == nullptr);
+
+    // not over the wide canvas, not in the simple view
+    ed.showTab (kTabCanvas);
+    ed.refreshNow();
+    CHECK (! bar.getParentComponent()->isVisible());
+    ed.showTab (0);
+    ed.refreshNow();
+    CHECK (bar.getParentComponent()->isVisible());
+    ed.setView (SqnEditor::View::Simple);
+    CHECK (! bar.getParentComponent()->isVisible());
+    ed.setView (SqnEditor::View::Expert);
+}
+
+void masterHeaderTests()
+{
+    SqnProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    auto& master = ed.masterForTest();
+    for (auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+    {
+        ed.setView (view);
+        for (auto [w, h] : { std::pair { 800, 500 }, std::pair { 960, 600 }, std::pair { 1100, 700 }, std::pair { 1200, 700 }, std::pair { 1400, 900 } })
+        {
+            ed.setSize (w, h);
+            ed.refreshNow();
+            auto& s = *master.slider();
+            const float track = std::abs (s.getPositionOfValue (s.getMaximum()) - s.getPositionOfValue (s.getMinimum()));
+            CHECKM (s.isVisible() && track >= 60.0f, "%dx%d: the master's track is %.0f points", w, h, static_cast<double> (track));
+            auto& name = master.nameLabel();
+            CHECK (name.isVisible() && textWidth (name.getFont(), name.getText()) <= static_cast<float> (name.getWidth() - name.getBorderSize().getLeftAndRight()));
+            if (w <= 960)
+                shotAt (ed, std::string (view == SqnEditor::View::Simple ? "master-simple-" : "master-expert-") + std::to_string (w), 1.0f);
+            CHECK (master.getX() - ed.panicButtonForTest().getRight() >= 4);
+            CHECK (master.getLocalBounds().contains (s.getBounds()) && ed.getLocalBounds().withHeight (48).contains (ed.getLocalArea (&master, master.getLocalBounds())));
+            for (auto* k : s.getChildren())  // the number box and the name do not cover each other, and both are whole
+                if (auto* box = dynamic_cast<juce::Label*> (k); box != nullptr && box != &name)
+                    CHECK (! box->getBounds().intersects (name.getBounds()) && s.getLocalBounds().contains (box->getBounds())
+                           && textWidth (box->getFont(), box->getText()) <= static_cast<float> (box->getWidth() - box->getBorderSize().getLeftAndRight()));
+        }
+    }
+    ed.setView (SqnEditor::View::Expert);
+    ed.setSize (960, 600);
+    ed.refreshNow();
+    auto& s = *master.slider();
+    CHECK (s.getTitle() == "Master");
+    // the name is not a part of the track: a click on it reaches the name
+    CHECK (s.getComponentAt (master.nameLabel().getBounds().getCentre()) == &master.nameLabel());
+    const double gain = proc.session().document().setting (sqn::Setting::MasterGainDb);
+    Drag d (s, { s.getPositionOfValue (s.getValue()), 26.0f }, false);
+    d.by (-20.0f, 0.0f, false);
+    d.up();
+    CHECK (proc.session().document().setting (sqn::Setting::MasterGainDb) < gain);
+}
+
+void fineModeTests()
+{
+    SqnProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    loadInitWithoutMacros (proc);
+    ed.refreshNow();
+    auto& session = proc.session();
+    using S = sqn::Setting;
+
+    // every slider of the editor has the fine mode
+    {
+        std::vector<juce::Slider*> sliders;
+        collectSliders (ed, sliders);
+        CHECK (sliders.size() > 10);
+        for (auto* s : sliders)
+            CHECKM (dynamic_cast<ui::FineSlider*> (s) != nullptr, "a slider without fine mode: %s", describe (s).toRawUTF8());
+    }
+
+    // a linear slider (pitch bend range, 0..24): normal, Shift pressed, moved, released, moved. No jumps, one undo step.
+    {
+        ed.showTab (0);
+        auto* control = ed.soundPanel().setting (S::PitchBendRange);
+        CHECK (control != nullptr);
+        auto& s = *control->slider();
+        const auto value = [&] { return session.document().setting (S::PitchBendRange); };
+        const double start = value();
+        const auto depth = session.undoDepth();
+        const juce::Point<float> thumb (s.getPositionOfValue (s.getValue()), static_cast<float> (s.getHeight()) * 0.5f);
+        Drag d (s, thumb, false);
+        d.by (20.0f, 0.0f, false);
+        const double full = value() - start;
+        CHECK (full > 0.0);
+        const double mid = value();
+        d.by (0.0f, 0.0f, true);
+        CHECKM (near (value(), mid, 1e-4), "pressing Shift jumps from %.4f to %.4f", mid, value());
+        d.by (20.0f, 0.0f, true);
+        CHECKM (near (value() - mid, full * 0.1, full * 0.02), "fine: %.4f, normal: %.4f", value() - mid, full);
+        const double fine = value();
+        d.by (0.0f, 0.0f, false);
+        CHECK (near (value(), fine, 1e-4));
+        d.by (20.0f, 0.0f, false);
+        CHECK (near (value() - fine, full, full * 0.02));
+        d.up();
+        CHECK (session.undoDepth() == depth + 1);
+        ed.undo();
+        ed.refreshNow();
+        CHECK (near (value(), start, 1e-6));
+
+        // Shift held at the click: the value stays where it is, however far from the thumb the click was
+        Drag e (s, { s.getPositionOfValue (s.getMaximum()), thumb.y }, true);
+        CHECKM (near (value(), start, 1e-3), "a Shift-click jumps from %.3f to %.3f", start, value());
+        e.by (-20.0f, 0.0f, true);
+        CHECK (near (start - value(), full * 0.1, full * 0.02));
+        e.up();
+        CHECK (s.getSliderSnapsToMousePosition() && s.getMouseDragSensitivity() == 250);  // as before the drag
+
+        // past the end, then Shift and back: the value moves at once
+        ed.refreshNow();
+        Drag f (s, { s.getPositionOfValue (s.getValue()), thumb.y }, false);
+        f.by (1000.0f, 0.0f, false);
+        CHECK (near (value(), s.getMaximum(), 1e-6));
+        f.by (-20.0f, 0.0f, true);
+        CHECK (value() < s.getMaximum());
+        f.up();
+
+        // double click resets, as before
+        s.mouseDoubleClick (mouseAt (s, thumb, thumb, false));
+        CHECK (near (value(), sqn::settingInfo (S::PitchBendRange).def, 1e-6));
+
+        // arrows: Shift is a tenth
+        ed.refreshNow();
+        const double before = value();
+        CHECK (s.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+        const double arrow = value() - before;
+        CHECK (s.keyPressed (juce::KeyPress (juce::KeyPress::rightKey, juce::ModifierKeys::shiftModifier, 0)));
+        CHECKM (arrow > 0.0 && near (value() - before - arrow, arrow * 0.1, arrow * 0.001), "arrow %.4f, Shift+arrow %.4f", arrow, value() - before - arrow);
+        CHECK (! s.keyPressed (juce::KeyPress (juce::KeyPress::rightKey, juce::ModifierKeys::commandModifier, 0)));
+    }
+
+    // a stepped control stays on its steps
+    {
+        auto& s = *ed.soundPanel().setting (S::Polyphony)->slider();
+        Drag d (s, { s.getPositionOfValue (s.getValue()), static_cast<float> (s.getHeight()) * 0.5f }, true);
+        const double start = session.document().setting (S::Polyphony);
+        for (int i = 0; i < 40; ++i)
+        {
+            d.by (-7.0f, 0.0f, true);
+            CHECK (near (session.document().setting (S::Polyphony), std::round (session.document().setting (S::Polyphony)), 1e-9));
+        }
+        d.up();
+        CHECK (session.document().setting (S::Polyphony) < start);
+        ed.refreshNow();
+        const double before = session.document().setting (S::Polyphony);
+        s.keyPressed (juce::KeyPress (juce::KeyPress::rightKey, juce::ModifierKeys::shiftModifier, 0));
+        CHECK (near (session.document().setting (S::Polyphony), before + 1.0, 1e-9));
+    }
+
+    // a macro knob (rotary, vertical drag)
+    {
+        auto& s = ed.soundPanel().macro (0)->sliderRef();
+        const auto value = [&] { return static_cast<double> (session.document().macros[0].value); };
+        const juce::Point<float> centre = s.getLocalBounds().getCentre().toFloat();
+        Drag d (s, centre, true);
+        const double start = value();
+        d.by (0.0f, -100.0f, true);
+        const double fine = value() - start;
+        d.by (0.0f, -100.0f, false);
+        const double full = value() - start - fine;
+        d.up();
+        CHECKM (fine > 0.0 && near (fine, full * 0.1, full * 0.02), "macro: fine %.4f, normal %.4f", fine, full);
+
+        // the wheel: alone it belongs to the panel, with Shift it moves the value; macOS sends it sideways then
+        juce::MouseWheelDetails wheel;
+        wheel.deltaX = 0.0f;
+        wheel.deltaY = 0.5f;
+        wheel.isReversed = false;
+        wheel.isSmooth = false;
+        wheel.isInertial = false;
+        // no button is down while the wheel turns
+        const auto turn = [&] (bool shift, int keys) { s.mouseWheelMove (mouseAt (s, centre, centre, shift, keys), wheel); };
+        const double before = value();
+        turn (false, 0);
+        CHECK (near (value(), before, 0.0));
+        const auto depth = session.undoDepth();
+        turn (true, 0);
+        CHECKM (near (value() - before, 0.5 * 0.1 * 0.15, 1e-5), "Shift+wheel moved %.5f", value() - before);
+        CHECK (session.undoDepth() == depth + 1);
+        const double cmd = value();
+        turn (false, juce::ModifierKeys::commandModifier);
+        CHECKM (near (value() - cmd, 0.5 * 0.15, 1e-5), "Cmd+wheel moved %.5f", value() - cmd);
+        std::swap (wheel.deltaX, wheel.deltaY);
+        const double up = value();
+        turn (true, 0);
+        CHECKM (value() > up, "the sideways wheel of macOS goes the same way");
+        CHECK (! s.isScrollWheelEnabled());
+    }
+
+    // the range bar of an effect control: a handle moves finely and does not jump to the pointer
+    {
+        CHECK (proc.execute (sqn::BindEffectMacro { static_cast<int> (sqn::effectOf (S::ReverbDecay)), 1, 1.0f, 3.0f }).ok);
+        ed.showTab (kTabEffects);
+        ed.refreshNow();
+        auto* control = ed.effectsPanel().setting (S::ReverbDecay);
+        CHECK (control != nullptr && control->isBound());
+        auto& band = control->rangeBand();
+        const auto& si = sqn::settingInfo (S::ReverbDecay);
+        const auto lo = [&] { return static_cast<double> (session.document().fxMacroBindings[0].lo); };
+        const float perPoint = static_cast<float> (si.max - si.min) / static_cast<float> (band.getWidth() - 12);
+        const float x = 6.0f + (1.0f - static_cast<float> (si.min)) / perPoint;
+        const auto depth = session.undoDepth();
+        Drag d (band, { x + 4.0f, static_cast<float> (band.getHeight()) * 0.5f }, true);  // beside the handle's middle
+        d.by (20.0f, 0.0f, true);
+        CHECKM (near (lo() - 1.0, 2.0 * perPoint, 0.2 * perPoint), "fine handle: %.4f, expected %.4f", lo() - 1.0, static_cast<double> (2.0f * perPoint));
+        d.up();
+        CHECK (session.undoDepth() == depth + 1);
+    }
+
+    // the XY pad: a Shift-click does not move the dot, a fine drag moves it a tenth
+    {
+        ed.showTab (2);
+        ed.refreshNow();
+        auto& pad = ed.morphPanel().pad();
+        const auto dot = pad.pointForValue (0.5f, 0.5f);
+        const float width = pad.pointForValue (1.0f, 0.5f).x - pad.pointForValue (0.0f, 0.5f).x;
+        const auto depth = session.undoDepth();
+        Drag d (pad, dot.translated (30.0f, 0.0f), true);
+        CHECK (near (session.document().xy.x.value, 0.5, 1e-6));
+        d.by (20.0f, 0.0f, true);
+        CHECK (near (session.document().xy.x.value, 0.5 + 2.0 / width, 1e-4));
+        d.by (0.0f, 0.0f, false);
+        CHECK (near (session.document().xy.x.value, 0.5 + 2.0 / width, 1e-4));
+        d.up();
+        CHECK (session.undoDepth() == depth + 1);
+    }
+
+    // a curve handle and the note-off marker
+    {
+        SqnProcessor p2;
+        std::unique_ptr<juce::AudioProcessorEditor> b2 (openEditor (p2));
+        auto& e2 = static_cast<SqnEditor&> (*b2);
+        loadInitWithoutMacros (p2);
+        e2.refreshNow();
+        ui::CurveView* view = nullptr;
+        for (int i = 0; view == nullptr && i < e2.slotList().rowCount(); ++i)
+            if (auto& v = e2.slotList().row (i)->curveView(); ! v.curve().handles.empty() && ! v.curve().handles[0].locked)
+                view = &v;
+        CHECK (view != nullptr);
+        if (view != nullptr)
+        {
+            const int knob = view->curve().handles[0].knob;
+            const auto value = [&] { return static_cast<double> (p2.session().document().knobs[static_cast<size_t> (knob)].value); };
+            const auto hp = view->handlePosition (0);
+            // how far a full drag of 20 points moves the knob (up or down, whichever the handle follows)
+            double full = 0.0;
+            float dir = -20.0f;
+            for (float dy : { -20.0f, 20.0f })
+            {
+                const double start = value();
+                Drag d (*view, hp, false);
+                d.by (0.0f, dy, false);
+                d.up();
+                if (std::abs (value() - start) > std::abs (full))
+                    full = value() - start, dir = dy;
+                e2.undo();
+                e2.refreshNow();
+            }
+            const double start = value();
+            const auto depth = p2.session().undoDepth();
+            Drag d (*view, view->handlePosition (0), true);
+            d.by (0.0f, dir, true);
+            d.up();
+            CHECKM (std::abs (full) > 0.0 && std::abs (value() - start) < std::abs (full) * 0.3 && value() != start, "curve handle: fine %.4f, normal %.4f", value() - start, full);
+            CHECK (p2.session().undoDepth() == depth + 1);
+        }
+        ui::CurveView* timed = nullptr;
+        for (int i = 0; timed == nullptr && i < e2.slotList().rowCount(); ++i)
+            if (auto& v = e2.slotList().row (i)->curveView(); v.hasNoteOffMarker())
+                timed = &v;
+        CHECK (timed != nullptr);
+        if (timed != nullptr)
+        {
+            const float hold = timed->noteOffBeats();
+            const juce::Point<float> marker (timed->noteOffX(), static_cast<float> (timed->getHeight()) * 0.5f);
+            Drag d (*timed, marker.translated (3.0f, 0.0f), true);
+            d.by (0.0f, 0.0f, true);
+            CHECK (near (ui::curveHoldSetting(), hold, 1e-6));  // no jump to the pointer
+            d.by (100.0f, 0.0f, true);
+            const float fine = ui::curveHoldSetting() - hold;
+            d.by (100.0f, 0.0f, false);
+            const float full = ui::curveHoldSetting() - hold - fine;
+            d.up();
+            CHECKM (fine >= 0.0f && full > 2.0f * fine && near (std::round (ui::curveHoldSetting() * 4.0f), ui::curveHoldSetting() * 4.0f, 1e-4), "marker: fine %.2f, normal %.2f", static_cast<double> (fine), static_cast<double> (full));
+            ui::CurveView::setHold (hold, true);
+        }
+    }
+}
+
 // A macro on the filter resonance: menu, band and lock in the expert view's Sound tab and in the simple view, at both window
 // sizes and at 200 % zoom. Runs once per theme.
 void resonanceTests (const juce::File& root, const std::string& themeId)
@@ -4337,8 +4840,17 @@ void runSuite (const juce::File& root, const std::string& themeId)
     {
         tabLabelTests();
         windowTests();
+        slotBarTests();
+        masterHeaderTests();
+        fineModeTests();
+        wheelStepTests();
         return;
     }
+    // first, while the suite's theme is surely the active one
+    slotBarTests();
+    masterHeaderTests();
+    fineModeTests();
+    wheelStepTests();
     {
         SqnProcessor proc;
         proc.prepareToPlay (48000.0, 256);
@@ -5050,7 +5562,7 @@ void themeTests (const juce::File&)
             {
                 if (auto* sl = dynamic_cast<juce::Slider*> (&c))
                     for (auto* ch : sl->getChildren())
-                        if (auto* lab = dynamic_cast<juce::Label*> (ch))
+                        if (auto* lab = dynamic_cast<juce::Label*> (ch); lab != nullptr && lab != &ed.masterForTest().nameLabel())  // the master's name lives in its slider
                         {
                             ++boxes;
                             if (lab->findColour (juce::Label::outlineColourId) != ui::col::line() || lab->findColour (juce::Label::backgroundColourId) != ui::col::field())
@@ -5524,7 +6036,7 @@ void panicTests()
         CHECK (b.getWidth() >= 18 && b.getHeight() >= 18);
         CHECK (dynamic_cast<juce::SettableTooltipClient&> (b).getTooltip() == ui::tr (ui::Text::header_panic_tooltip));
         CHECK (ed.compactLayout() == (size.first < 960 || size.second < 600));
-        CHECK (b.getButtonText().isEmpty());  // the symbol below 1100 points wide, the word from there on
+        CHECK (b.getButtonText().isEmpty());  // the symbol below 1200 points wide, the word from there on
         for (auto* k : ed.getChildren())
             if (k != &b && k->isVisible() && k->getY() < 48 && k->getBottom() <= 48 && dynamic_cast<juce::Label*> (k) == nullptr)
                 CHECKM (! k->getBounds().intersects (b.getBounds()), "panic overlaps %s", describe (k).toRawUTF8());
@@ -5535,9 +6047,9 @@ void panicTests()
         SqnProcessor proc;
         std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
         auto& ed = static_cast<SqnEditor&> (*base);
-        ed.setSize (1099, 700);  // both sides of the boundary
+        ed.setSize (1199, 700);  // both sides of the boundary
         CHECK (ed.panicButtonForTest().getButtonText().isEmpty());
-        ed.setSize (1100, 700);
+        ed.setSize (1200, 700);
         CHECK (ed.panicButtonForTest().getButtonText() == ui::tr (ui::Text::header_panic) && ed.panicButtonForTest().getWidth() >= 60);
     }
 
@@ -8530,7 +9042,7 @@ static void libraryTests()
             return;
         CHECK (blocksDir.getChildFile ("README.txt").existsAsFile());
         CHECK (countRows (*lib, Kind::Block) == (int) sqn::BlockLibrary::builtin().blocks().size() && countRows (*lib, Kind::Sound) == (int) sqn::builtinSounds().size() && countRows (*lib, Kind::Note) == 0);
-        CHECK (ed.slotViewport().getBounds().getCentre().getDistanceFrom (lib->getBounds().getCentre()) < 4);  // it takes the slot column
+        CHECK (ed.slotViewport().getParentComponent()->getBounds().getCentre().getDistanceFrom (lib->getBounds().getCentre()) < 4);  // it takes the slot column
         const int heart = lib->findRow ("heartbeat"), soft = lib->findRow ("softclip"), siren = lib->findRow ("siren");
         CHECK (heart >= 0 && soft >= 0 && siren >= 0);
         CHECK (lib->rowInfo (heart).name == juce::String::fromUTF8 (de ? "Herzschlag" : "Heartbeat"));

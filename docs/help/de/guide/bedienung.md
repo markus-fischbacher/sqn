@@ -34,10 +34,14 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Du tust | Es passiert |
 |---|---|
 | Ziehen | Wert ändern: Drehregler nach oben und unten, Schieber nach links und rechts |
+| **Umschalt** halten und ziehen | Fein verstellen |
+| **Cmd** (Strg) halten und am Mausrad drehen | Wert ändern. Ohne Taste verstellt das Mausrad nichts, es scrollt (nur das Tempo der App reagiert auch so) |
+| **Umschalt** halten und am Mausrad drehen | Fein verstellen |
 | Doppelklick | Zurück auf den Standardwert (nicht bei den Stärke-Reglern des Würfels) |
 | **Opt** (Alt) halten und klicken | Ebenfalls zurück auf den Standardwert |
 | Klick in das Zahlenfeld, tippen, **Enter** | Wert eintippen (wo ein Zahlenfeld zu sehen ist) |
 | Pfeiltasten, wenn der Regler den Rahmen hat | Wert in Schritten ändern |
+| **Umschalt** mit Pfeiltasten | In feineren Schritten ändern (Regler mit festen Stufen gehen eine Stufe) |
 
 ## Experte: Regler, Macros und Effekte
 
@@ -47,7 +51,7 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Rechtsklick auf einen Regler eines Effekts | Mit [Macro](macros.md) verbinden oder Verbindung lösen |
 | Doppelklick auf den Namen eines Reglers oder Macros | Umbenennen |
 | Klick auf **Lernen** unter einem Macro, dann einen Regler ziehen | Verbindet beide |
-| Balken unter einem verbundenen Regler ziehen | An einem Ende: diese Grenze verschieben. In der Mitte: den ganzen Bereich verschieben |
+| Balken unter einem verbundenen Regler ziehen | An einem Ende: diese Grenze verschieben. In der Mitte: den ganzen Bereich verschieben. Mit **Umschalt** fein |
 | Klick auf ein Schloss | Vor dem [Würfel](wuerfel.md) schützen oder wieder freigeben |
 
 ## Experte: Slots und Formeln
@@ -70,6 +74,7 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Du tust | Es passiert |
 |---|---|
 | Griff auf der Kurve ziehen | Den Regler dahinter verstellen |
+| **Umschalt** halten und Griff oder Marke ziehen | Fein verstellen |
 | Doppelklick auf den Griff | Regler zurück auf den Standardwert |
 | Die Marke für das Loslassen ziehen | Ändert, wie lange die Kurve die Taste als gehalten zeigt (in Viertel-Beats). Der Klang bleibt gleich |
 | Doppelklick auf diese Marke | Marke zurück auf den Standard |
@@ -79,6 +84,7 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Du tust | Es passiert |
 |---|---|
 | Klicken oder ziehen | Punkt setzen |
+| **Umschalt** halten und ziehen | Fein verschieben |
 | Doppelklick | Punkt zurück auf den Standardwert |
 
 ## Canvas

@@ -34,10 +34,14 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | You do | What happens |
 |---|---|
 | Drag | Change the value: rotary knobs up and down, sliders left and right |
+| Hold **Shift** and drag | Fine adjustment |
+| Hold **Cmd** (Ctrl) and turn the mouse wheel | Change the value. Without a key the wheel changes nothing, it scrolls (only the app's tempo reacts anyway) |
+| Hold **Shift** and turn the mouse wheel | Fine adjustment |
 | Double-click | Back to the default value (not on the strength sliders of the dice) |
 | Hold **Opt** (Alt) and click | Also back to the default value |
 | Click into the number box, type, **Enter** | Type a value (where a number box is shown) |
 | Arrow keys, when the control has the frame | Change the value in steps |
+| **Shift** with the arrow keys | Change in finer steps (controls with fixed steps move one step) |
 
 ## Expert: knobs, macros and effects
 
@@ -47,7 +51,7 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | Right-click a control of an effect | Connect to a [macro](macros.md) or disconnect |
 | Double-click the name of a knob or macro | Rename |
 | Click **Learn** below a macro, then drag a knob | Connects the two |
-| Drag the bar below a connected knob | At one end: move that limit. In the middle: move the whole range |
+| Drag the bar below a connected knob | At one end: move that limit. In the middle: move the whole range. Fine with **Shift** |
 | Click a lock | Protect from the [dice](dice.md), or release it |
 
 ## Expert: slots and formulas
@@ -70,6 +74,7 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | You do | What happens |
 |---|---|
 | Drag a handle on the curve | Turn the knob behind it |
+| Hold **Shift** and drag a handle or the mark | Move finely |
 | Double-click the handle | Knob back to its default value |
 | Drag the mark for letting go | Changes how long the curve shows the key as held (in quarter beats). The sound stays the same |
 | Double-click that mark | Mark back to the default |
@@ -79,6 +84,7 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | You do | What happens |
 |---|---|
 | Click or drag | Set the dot |
+| Hold **Shift** and drag | Move finely |
 | Double-click | Dot back to the default value |
 
 ## Canvas

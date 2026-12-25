@@ -47,12 +47,15 @@ void XyPad::mouseDown (const juce::MouseEvent& e)
 {
     dragging = true;
     proc.beginEdit();
-    setFromPoint (e.position);
+    // With Shift held the dot does not jump to the click: the fine drag starts where it is.
+    pointer.start (e.position, e.mods.isShiftDown() ? pointForValue (x, y) : e.position);
+    if (! e.mods.isShiftDown())
+        setFromPoint (e.position);
 }
 void XyPad::mouseDrag (const juce::MouseEvent& e)
 {
     if (dragging)
-        setFromPoint (e.position);
+        setFromPoint (pointer.move (e.position, e.mods.isShiftDown(), field().reduced (kDot)));
 }
 void XyPad::mouseUp (const juce::MouseEvent&)
 {

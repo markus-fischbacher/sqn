@@ -878,6 +878,20 @@ void attempts() {
     r = roll(start, q, kJob, [&](Document&, const DiceRequest&, const std::function<bool()>&) { return ++calls % 3 ? DiceReject::Silent : DiceReject::TooLoud; });
     CHECK(!r.ok && !r.cancelled && r.attempts == kDiceAttempts && r.rejected.size() == 8 && r.error.code == "SQN-D001");
     CHECK(r.error.args.size() == 1 && r.error.args[0] == "still");
+    // "Does not die away" names a locked Amp, and only a locked one.
+    const auto rings = [](Document&, const DiceRequest&, const std::function<bool()>&) { return DiceReject::Tail; };
+    CHECK(roll(start, q, kJob, rings).error.args[0] == "klingt nicht aus");
+    Document held = thrown(start, q);
+    const SlotDoc* amp = slotOf(held, Role::Amp);
+    CHECK(amp != nullptr);
+    if (amp) {
+        const std::string n = std::to_string(held.slotIndex(amp->id) + 1);
+        held.locks.slots = {amp->id};
+        CHECK(roll(held, q, kJob, rings).error.args[0] == "klingt nicht aus, wohl wegen des gesperrten Amp in Slot " + n);
+        DiceRequest en = q;
+        en.lang = Lang::En;
+        CHECK(roll(held, en, kJob, rings).error.args[0] == "does not die away, probably because of the locked Amp in slot " + n);
+    }
     // A newer job: the result is dropped, with no error.
     std::atomic<uint64_t> newest{7};
     DiceRequest j = q;

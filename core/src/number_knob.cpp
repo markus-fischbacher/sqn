@@ -4,10 +4,10 @@
 #include <array>
 #include <bit>
 #include <cmath>
-#include <cstdlib>
 #include <map>
 
 #include "sqn/engine.h"
+#include "sqn/json.h"
 #include "sqn/ops.h"
 
 namespace sqn {
@@ -170,7 +170,7 @@ NumberKnobPlan planNumberKnob(const Document& d, SlotId slot, int number) {
     const int knob = pool.front();
 
     // The value the compiler reads from this text.
-    const float value = static_cast<float>(std::strtod(plan.number.c_str(), nullptr));
+    const float value = static_cast<float>(json::parseNumber(plan.number));
     if (!(value <= kMaxKnobAbs)) return refuse(NumberKnobIssue::TooLarge);
     // The range: the one of every number that becomes a knob (rangeFor, 0..1 or 0..10^n). The host keeps the knob as 0..1 of
     // that range; where this would not give back the same bits, the next power of two is the upper end (dividing by it is exact).

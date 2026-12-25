@@ -1,6 +1,6 @@
 {
   "format": "sqn-patch",
-  "formatVersion": 2,
+  "formatVersion": 5,
   "languageVersion": 1,
   "name": "Pad",
   "meta": {
@@ -44,7 +44,8 @@
   "macroBindings": [
     {"knob": "k1", "macro": "m1", "min": 24, "max": 64},
     {"knob": "k2", "macro": "m4", "min": 0, "max": 28},
-    {"knob": "k4", "macro": "m2", "min": 5, "max": 1}
+    {"knob": "k4", "macro": "m2", "min": 5, "max": 1},
+    {"setting": "filter_resonance", "macro": "m1", "min": 0, "max": 0.3}
   ],
   "bindings": []
 }

@@ -14,6 +14,7 @@ inline constexpr int kDefaultW = 960, kDefaultH = 600;
 inline constexpr int kMinW = 800, kMinH = 500;
 inline constexpr int kMaxW = 4000, kMaxH = 3000;
 inline constexpr int kHysteresis = 20;
+inline constexpr int kWideHeaderW = 1200;  // from here the header also has the theme's name and the word "Panic" (and the master keeps its track)
 inline constexpr int kZoomMin = 75, kZoomMax = 200, kZoomStep = 25, kZoomDefault = 100;
 // What a window needs besides its content on a display: title bar, host toolbar, the Dock or the task bar. Proposal, to be confirmed by Maxx.
 inline constexpr int kChromeH = 40;

@@ -119,6 +119,17 @@ juce::Label* Look::createSliderTextBox (juce::Slider& s)
     return l;
 }
 
+juce::Slider::SliderLayout Look::getSliderLayout (juce::Slider& s)
+{
+    if (! s.getProperties()[kStackedSlider])
+        return juce::LookAndFeel_V4::getSliderLayout (s);
+    auto r = s.getLocalBounds();
+    juce::Slider::SliderLayout l;
+    l.textBoxBounds = r.removeFromTop (kStackedTopRow).removeFromRight (juce::jmin (s.getTextBoxWidth(), r.getWidth()));
+    l.sliderBounds = r.reduced (getSliderThumbRadius (s), 0);
+    return l;
+}
+
 void Look::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background, bool highlighted, bool down)
 {
     const float bw = theme().borderWidth, radius = theme().radiusControl;
@@ -163,6 +174,28 @@ void Look::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce
     const bool focus = e.hasKeyboardFocus (true) && ! e.isReadOnly();
     g.setColour (e.findColour (focus ? juce::TextEditor::focusedOutlineColourId : juce::TextEditor::outlineColourId));
     g.drawRoundedRectangle (juce::Rectangle<int> (width, height).toFloat().reduced (bw * 0.5f), theme().radiusControl, focus ? bw + 1.0f : bw);
+}
+
+void Look::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float pos, float startAngle, float endAngle, juce::Slider& s)
+{
+    const auto r = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (10.0f);
+    const float radius = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
+    if (radius <= 0.0f)
+        return;
+    const float line = juce::jmin (8.0f, radius / 3.0f), ring = radius - line * 0.5f;
+    const float angle = startAngle + pos * (endAngle - startAngle);
+    const auto arc = [&] (float to, int colour)
+    {
+        juce::Path p;
+        p.addCentredArc (r.getCentreX(), r.getCentreY(), ring, ring, 0.0f, startAngle, to, true);
+        g.setColour (s.findColour (colour));
+        g.strokePath (p, juce::PathStrokeType (line, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    arc (endAngle, juce::Slider::rotarySliderOutlineColourId);
+    if (s.isEnabled())
+        arc (angle, juce::Slider::rotarySliderFillColourId);
+    g.setColour (s.findColour (juce::Slider::thumbColourId));
+    g.fillEllipse (juce::Rectangle<float> (line * 2.0f, line * 2.0f).withCentre (r.getCentre().getPointOnCircumference (ring, angle)));
 }
 
 void Look::applyTheme()

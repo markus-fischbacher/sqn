@@ -29,7 +29,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 * **Knobs and macros** (`ParamDoc`): `value`, `def` (reset target), `name` (at most 14 characters, UTF-8). Their id is
   their index (`k1` = 0, `m1` = 0) and never changes. Knob values are finite and within ±1e6, macros within 0..1.
 * **Settings**: `Setting` enum + one row in the table in `document.cpp` (name, min, max, default, integer). Today: unison,
-  unison detune, unison width, filter resonance (go into the compiled `Patch`) and polyphony, voice mode, glide time,
+  unison detune, unison width, filter resonance, start of the oscillation (`StartPhase`, 0 same / 1 varying; go into the compiled `Patch`) and polyphony, voice mode, glide time,
   pitch bend range, A4 (ranges and defaults as the `Synth` setters). To add one: an enumerator before `Count`, a table
   row, and a mapping line in `toPatchDef()` or `applyEngineSettings()`. Commands, undo, validation and notification
   need no change. `Session::setSynth(Synth*)` keeps a synth in sync with the engine settings (once at attach, then
@@ -50,7 +50,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | Command | Effect | Inverse |
 | --- | --- | --- |
 | `SetPatchName` | patch name | same, old name |
-| `SetSetting` | a patch setting (integer settings are rounded); `Limiter` (0/1) is one of them, a patch setting without a host parameter | same, old value |
+| `SetSetting` | a patch setting (integer settings are rounded); `Limiter` (0/1) and `StartPhase` (0 same / 1 varying, patch file format 5) are among them, patch settings without a host parameter | same, old value |
 | `AddSlot` (`index` -1 = end) | inserts a slot, allocates an id | `ReplaceSlots` |
 | `RemoveSlot` | removes slot and its bindings | `ReplaceSlots` |
 | `MoveSlot` | moves a slot to an index | `MoveSlot` back |
@@ -67,6 +67,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | `BindConstant` / `UnbindConstant` | bind a literal to a knob / release it | each other. An explicit `id` in `BindConstant` means "restore", it skips the ordinal check (the binding may be dangling) |
 | `BindMacro` (`knob`, `macro`, `lo`, `hi`) / `UnbindMacro` (`knob`) | a pool knob reads `lo + m * (hi - lo)` from macro `m` (its own value is ignored while bound); replaces an earlier binding of the knob, `UnbindMacro` without a binding is a no-op. Needs a recompile (`ChangeBindings`); the macro value itself stays on the fast path. Errors: `SQN-C012` (knob or macro number), `SQN-C010`/`SQN-C011` (`lo`/`hi` not finite or beyond ±1e6) | each other (`BindMacro` with the old values, or `UnbindMacro`) |
 | `BindEffectMacro` (`fx`, `macro`, `lo`, `hi`) / `UnbindEffectMacro` (`fx`) | the same for an effect control (`fx` = `sqn::Fx`, 0 = Chorus On): it reads `fxMacroValue(fx, lo, hi, m)` from macro `m` (linear `lo + m * (hi - lo)`, geometric for the two Hz controls, rounded for switches and choices); its own setting and host automation are ignored while bound. At most one per control; replaces an earlier one; unbind without a binding is a no-op. Values only (`ChangeEffects`): no recompile, the binding goes to the Synth by atomics. Errors: `SQN-C012` (fx or macro number), `SQN-C010`/`SQN-C011` (`lo`/`hi` not finite or outside the control's range). Patch file: SPEC-patchformat 3a, format 3 | each other |
+| `BindResonanceMacro` (`macro`, `lo`, `hi`) / `UnbindResonanceMacro` | the filter resonance reads `lo + m * (hi - lo)` from macro `m` (`lo`, `hi` in 0..1; the setting `filter_resonance` keeps its own value, ignored while bound). Replaces an earlier binding; unbind without one is a no-op. Needs a recompile (`ChangeSettings \| ChangeBindings`); moving the macro afterwards stays on the fast path and reaches held notes (10 ms smoothing). Errors: `SQN-C012` (macro number), `SQN-C010`/`SQN-C011` (`lo`/`hi`). Patch file format 5. `bindSettingMacro` / `unbindSettingMacro` build the right command for any setting that `takesMacro` (effect controls and the resonance) | each other |
 | `ReplaceSlots` | replaces slots and bindings as a whole (also the universal inverse of slot structure changes) | `ReplaceSlots` |
 | `SetPatch` | loads or dices a whole patch, one undo step | `SetPatch` (old document) |
 | `Batch` | a group, all or nothing, in order. At most 1024 commands, 4 levels deep | reversed inverses |
@@ -280,3 +281,7 @@ with file bytes. Presets: `presets/reference/*.sqnpatch` are exactly `serializeP
 **Dice** (`dice.h`, SPEC-wuerfel): a throw is one `SetPatch` (`diceCommand`), so it is one undo step. `SetDiceLocks` and `SetDiceInfo` set the locks and the
 origin of the last throw (`Document::locks`, `Document::dice`, file fields `locks` and `dice`, SPEC-patchformat 6a). Their mask is `ChangeDice`: nothing is
 compiled or published.
+
+**Turn a number into a knob** (`number_knob.h`): `planNumberKnob(doc, slot, n)` returns either a reason or one `Batch` (unbind and rebind the constant
+bindings behind, `SetFormula`, `SetParamRange` with value and default, and, where SQN would otherwise choose differently, `SetSlotOption(Oversample)`,
+`SetMorph`, `SetXy`). It compares the compiled programs before and after, so the sound is bit-identical by construction.

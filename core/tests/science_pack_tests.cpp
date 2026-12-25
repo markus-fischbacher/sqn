@@ -72,8 +72,9 @@ std::vector<BlockFile> blockFiles() {
 }
 
 const std::vector<std::string> kWholeSounds = {"fm-bell",       "fm-bass",       "marimba",       "membrane-tom", "cheby-lead",  "hihat-808",
-                                               "log-riser",     "shepard-riser", "golden-melody", "euclid-perc",  "doppler",     "pump-pad"};
-const std::vector<std::string> kDraftSounds = {"noise-hat"};
+                                               "noise-hat",     "log-riser",     "shepard-riser", "golden-melody", "euclid-perc", "doppler",
+                                               "pump-pad"};
+const std::vector<std::string> kDraftSounds = {};  // candidates nobody has heard yet (presets/templates/draft)
 
 struct Sound {
     std::string id;
@@ -242,6 +243,7 @@ void testSounds(const std::string& approveDir) {
 void testApproved() {
     const fs::path approved = kRoot / "presets" / "science-draft";
     for (const std::string& id : kWholeSounds) {
+        if (id == "noise-hat") continue;  // heard as the shipped file itself, it has no earlier draft
         Sound a, b;
         if (!load(approved / (id + kPatchFileExtension), a, false) || !load(kRoot / "presets" / "templates" / (id + kPatchFileExtension), b)) continue;
         const uint64_t ha = render::fnv1a(playSound(a.def, a.options, id)), hb = render::fnv1a(playSound(b.def, b.options, id));

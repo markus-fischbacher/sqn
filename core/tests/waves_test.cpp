@@ -64,10 +64,12 @@ std::vector<float> goldenPhases(int kind, int sr, int n) {
         return out;
     }
     if (kind == 2) return std::vector<float>(static_cast<size_t>(n), 0.3f);
-    const double f0 = kind == 0 ? 5.0 : (kind == 3 ? -30.0 : 19.0), f1 = kind == 0 ? 24000.0 : (kind == 3 ? -5000.0 : 21.0);
+    const double f0 = kind == 0 ? 5.0 : (kind == 3 ? -30.0 : (kind == 4 ? 14.0 : 300.0));
+    const double f1 = kind == 0 ? 24000.0 : (kind == 3 ? -5000.0 : (kind == 4 ? 21.0 : 300.0));
     double p = 0.0;
     for (int i = 0; i < n; ++i) {
         out[static_cast<size_t>(i)] = static_cast<float>(p);
+        if (kind == 5 && (i % 97 == 96 || i % 970 == 97)) p = waves::wrap(p + 0.4);
         p = waves::wrap(p + (f0 + (f1 - f0) * i / n) / sr);
     }
     return out;
@@ -207,13 +209,13 @@ void testTotality() {
 
 void testSwitching() {
     const waves::Tables& t = waves::tables();
-    // Sweeping the number of harmonics at a fixed phase: the output moves continuously, except at q = 1024 where the spec
-    // puts the last table (5.1, step 4). Largest step over all phases for a sweep in steps of 0.001 harmonics.
+    // Sweeping the number of harmonics at a fixed phase: the output moves continuously, also into the last table, whose
+    // blend runs from q = 1024 to 1280 (5.1, step 4).
     double worst = 0, atTop = 0;
     for (int k = 0; k < 4096; k += 1) {
         const double p = k / 4096.0;
         double last = 0;
-        for (double q = 1.0; q < 1024.0; q += q < 40 ? 0.01 : 1.0) {
+        for (double q = 1.0; q <= waves::kTopHarmonics; q += q < 40 ? 0.01 : 1.0) {
             const double v = waves::blend(t.saw, waves::blendFor(t, q), p);
             // a step of q changes w by dq / (N(i+1) - N(i)), so the change is bounded by the two neighbour tables
             if (q > 1.0) worst = std::max(worst, std::fabs(v - last) / (q < 40 ? 0.01 : 1.0));
@@ -221,10 +223,41 @@ void testSwitching() {
         }
         const double below = waves::blend(t.saw, waves::blendFor(t, 1023.999999), p), top = waves::blend(t.saw, waves::blendFor(t, 1024.0), p);
         atTop = std::max(atTop, std::fabs(top - below));
+        // below the blend only the second largest table, from its end on exactly the last one
+        CHECK(top == waves::read(t.saw[waves::kSteps - 2], p));
+        CHECK(waves::blend(t.saw, waves::blendFor(t, waves::kTopHarmonics), p) == waves::read(t.saw[waves::kSteps - 1], p));
     }
-    std::printf("  blsaw: change per harmonic of q at most %.3f, jump at q = 1024 (f about 19.5 Hz): %.4f\n", worst, atTop);
+    std::printf("  blsaw: change per harmonic of q at most %.3f, step at q = 1024 (f about 19.5 Hz): %.6f\n", worst, atTop);
     CHECK(worst < 1.0);
-    CHECK(atTop < 0.5);
+    CHECK(atTop < 1e-5);
+}
+
+// ---------------------------------------------------------------- phase jumps
+
+void testHold() {
+    constexpr double dt = 1.0 / 48000.0;
+    // q of every sample of a phase sequence; 100 Hz gives q = 200.
+    auto qOf = [&](const std::vector<double>& steps) {
+        OpState s;
+        std::vector<double> q;
+        double p = 0.0;
+        for (double step : steps) {
+            p = waves::wrap(p + step);
+            q.push_back(waves::measure(s, static_cast<float>(p), 100.0f, dt).q);
+        }
+        return q;
+    };
+    const double calm = 100.0 * dt, jump = 0.3;  // 0.3 turns in a sample are 14.4 kHz
+    const std::vector<double> one = qOf({calm, calm, jump, calm, calm});
+    for (double q : one) CHECK(std::fabs(q - 200.0) < 0.1);
+    // Never twice in a row: a tone that really is that high is followed after one sample.
+    const std::vector<double> high = qOf({calm, calm, jump, jump, jump});
+    CHECK(std::fabs(high[2] - 200.0) < 0.1 && std::fabs(high[3] - 20000.0 / 14400.0) < 0.01 && std::fabs(high[4] - high[3]) < 0.01);
+    // The first value is not measured, so the second sample is never held back to it.
+    CHECK(std::fabs(qOf({calm, jump})[1] - 20000.0 / 14400.0) < 0.01);
+    // Less than a tenth of the rate, or less than double: measured as it is.
+    CHECK(std::fabs(qOf({calm, calm, 0.09})[2] - 20000.0 / (0.09 * 48000.0)) < 0.1);
+    CHECK(std::fabs(qOf({calm, 0.2, 0.39})[2] - 20000.0 / (0.39 * 48000.0)) < 0.01);
 }
 
 // ---------------------------------------------------------------- engine
@@ -335,8 +368,7 @@ void testEngine() {
         CHECK(band < 1.2 * naive);  // a band-limited triangle turns its corners with up to about 1.12 times the slope
     }
 
-    // Phase jumps: the measured frequency is huge for that one sample, so it reads a table with few harmonics. The spec
-    // accepts that (5.1 measures per sample); print how far the sample is from the tables of the steady frequency.
+    // Phase jumps: the frequency is held over the jump, so that sample reads the tables of the steady frequency too.
     const std::string jumping = "phasor(k1) + 0.3 * floor(2.0 * phasor(70.0))";
     const std::vector<float> ph = run(jumping, 48000, 48000, 110.0f, 0, 110.0f);
     const std::vector<float> y = run("blsaw(" + jumping + ")", 48000, 48000, 110.0f, 0, 110.0f);
@@ -353,8 +385,8 @@ void testEngine() {
         else
             between = std::max(between, off);
     }
-    std::printf("  phase jumps of 0.3 turns at 110 Hz: %d jumps, the jump sample is up to %.2f away from the steady table (others %.4f)\n", jumps, worst, between);
-    CHECK(jumps > 100 && worst < 1.4 && between < 0.001);
+    std::printf("  phase jumps of 0.3 turns at 110 Hz: %d jumps, the jump sample is up to %.4f away from the steady table (others %.4f)\n", jumps, worst, between);
+    CHECK(jumps > 100 && worst < 0.001 && between < 0.001);
 }
 
 // ---------------------------------------------------------------- aliasing
@@ -431,11 +463,11 @@ void testAliasing() {
             const double measured = i == 0 ? static_cast<double>(static_cast<float>(f)) : std::fabs(d) * 48000.0;
             lastFloat = ph;
             if (i % 37 != 0) continue;  // every 37th sample is enough for the sums
-            const double q = std::min(1024.0, 20000.0 / measured);
+            const double q = std::min(waves::kTopHarmonics, 20000.0 / measured);
             const waves::Blend b = waves::blendFor(t, q);
             double want = 0;
             for (int table : {b.i, b.i - 1}) {
-                const double g = b.i == waves::kSteps - 1 ? (table == b.i ? 1.0 : 0.0) : (table == b.i ? b.w : 1.0 - b.w);
+                const double g = table == b.i ? b.w : 1.0 - b.w;
                 if (table < 0 || g == 0.0) continue;
                 const int N = waves::kHarmonics[static_cast<size_t>(table)], n0 = waves::dampedAbove(N);
                 double sum = 0;
@@ -618,6 +650,7 @@ int main() {
     testExecutors();
     testTotality();
     testSwitching();
+    testHold();
     testEngine();
     testAliasing();
     testLevels();

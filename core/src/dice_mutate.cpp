@@ -86,7 +86,7 @@ bool swapVariant(Document& d, int at, const Match& m, int v, const DiceLockSet& 
         knobOf[static_cast<size_t>(s.number)] = k;
         used[static_cast<size_t>(k - 1)] = true;
     }
-    d.slots[static_cast<size_t>(at)].formula = expand(next.formula, m.raster ? m.raster : kRasters[0], knobOf);
+    d.slots[static_cast<size_t>(at)].formula = expand(next.formula, std::max(m.rhythm, 0), knobOf);  // the rhythm stays
 
     auto unbind = [&](int knob) { std::erase_if(d.macroBindings, [&](const MacroBinding& b) { return b.knob == knob; }); };
     for (int k = 0; k < kNumKnobs; ++k) {
@@ -239,7 +239,7 @@ void mutate(const Document& start, const DiceRequest& q, const DiceRandom& rng, 
             const int want = std::clamp(now + static_cast<int>(rng.pick(200, 3)) - 1, std::min(now, rc.unisonLo), std::max(now, rc.unisonHi));
             if (want != now) value(Setting::Unison) = std::min<double>(unisonForPolyphony(want, value(Setting::Polyphony)), std::max(now, want));
         }
-        if (!filterLocked && rc.resonanceHi > rc.resonanceLo) {
+        if (!filterLocked && d.resonanceMacro.macro < 0 && rc.resonanceHi > rc.resonanceLo) {  // (a bound resonance is left alone)
             tweakable = true;
             const double lo = rc.resonanceLo / 100.0, hi = rc.resonanceHi / 100.0;
             double& res = value(Setting::FilterResonance);

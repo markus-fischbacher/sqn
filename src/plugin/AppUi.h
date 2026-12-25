@@ -1,5 +1,5 @@
 // The standalone app's parts of the editor (docs/SPEC-oberflaeche-v1.0.md section 10): the app bar (tempo, start, tap, beat, recording, audio
-// button, MIDI lamp), the keyboard strip (on-screen keyboard, pitch, mod, sustain, computer keyboard) and the audio/MIDI settings overlay.
+// button), the keyboard strip (on-screen keyboard, pitch, mod, sustain, computer keyboard) and the audio/MIDI settings overlay.
 // All of it exists only when SqnProcessor::appMode() is on; a plug-in editor has none of it.
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -14,28 +14,6 @@
 
 namespace ui
 {
-// The MIDI lamp: lit while a MIDI device is sending.
-class MidiLamp : public juce::Component, public juce::SettableTooltipClient
-{
-public:
-    void setLit (bool on)
-    {
-        if (on != lit)
-        {
-            lit = on;
-            repaint();
-        }
-    }
-    bool isLit() const { return lit; }
-    std::function<void()> onClick;  // "Kein Ton?"
-    void mouseDown (const juce::MouseEvent&) override { if (onClick) onClick(); }
-    void paint (juce::Graphics&) override;
-
-private:
-    bool lit = false;
-    GlowCache glow;
-};
-
 // Tempo, start/stop, tap, beat, recording and the way to the audio settings. One row under the header.
 class AppBar : public juce::Component, private juce::Timer, private juce::ChangeListener
 {
@@ -74,9 +52,6 @@ public:
     juce::TextButton& audioButton() { return audioBtn; }
     juce::String beatText() const { return beatLabel.getText(); }
     juce::String timeText() const { return timeLabel.getText(); }
-    bool midiLampLit() const { return lampOn; }
-    void setOnLampClick (std::function<void()> f) { lamp.onClick = std::move (f); }
-    juce::Component& midiLamp() { return lamp; }
     bool showsNoAudio() const { return noAudio; }
     void timerTick() { timerCallback(); }
 
@@ -92,13 +67,10 @@ private:
     std::function<void (const juce::String&)> report;
     std::function<void()> openSettings;
     sqn::app::TapTempo taps;
-    juce::Slider tempo;
+    ui::FineSlider tempo;
     juce::TextButton startBtn, tapBtn, recordBtn, audioBtn;
     juce::Label beatLabel, timeLabel;
-    MidiLamp lamp;
-    bool lampOn = false;
     bool weStartedRecording = false;
-    double lampUntil = 0.0;
     bool noAudio = false;
     juce::String lastDeviceName;
     juce::File lastFile;
@@ -153,7 +125,7 @@ private:
     juce::MidiKeyboardState keyState;
     juce::MidiKeyboardComponent piano { keyState, juce::MidiKeyboardComponent::horizontalKeyboard };
     sqn::app::ComputerKeys keys;
-    juce::Slider pitch, mod;
+    ui::FineSlider pitch, mod;
     juce::Label pitchLabel, modLabel, octaveLabel;
     juce::TextButton sustainBtn;
     juce::ToggleButton computerBtn;

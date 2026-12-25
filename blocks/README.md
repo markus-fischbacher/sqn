@@ -3,8 +3,8 @@
 `.sqnblock` files (format: `docs/SPEC-bausteine-v0.1.md`), embedded into the core at build time. A new file also goes into
 `SQN_BUILTIN_BLOCKS` (`core/CMakeLists.txt`) and needs a reference render (`cmake --build <build> --target approve_renders`).
 
-`draft/` holds candidates nobody has approved by ear yet: they are **not** embedded, but loaded and tested like the others
-(`sqn_science_pack_tests`). The same goes for whole sounds in `presets/templates/draft/`. To ship one, move the file up one
+Candidates nobody has approved by ear yet go into `draft/` (the folder exists only while there are some): they are **not**
+embedded, but loaded and tested like the others (`sqn_science_pack_tests`). The same goes for whole sounds in `presets/templates/draft/`. To ship one, move the file up one
 folder and add it to `SQN_BUILTIN_BLOCKS`. A sound: move the patch to `presets/templates/`, add its id to
 `SQN_LIBRARY_SOUNDS` (`core/CMakeLists.txt`) and to the list in the test, and move its entry from
 `presets/templates/draft/sounds.json` to `presets/templates/sounds.json` (name, tooltip, category). Then run

@@ -3,13 +3,21 @@
 
 - [Anstieg im Takt](beatrise.md): Die Tonhöhe steigt gleichmäßig über eine feste Zahl von Beats.
 - [Oberton-Mischer](cheby.md): Mischt einem reinen Sinus einzelne Obertöne dazu, je Regler einen.
+- [Lorenz-Drift](drift.md): Eine weiche, unberechenbare Bewegung, die sich nie genau wiederholt.
 - [Euklid-Rhythmus](euclid.md): Verteilt die Schläge so gleichmäßig wie möglich auf 16 Sechzehntel.
 - [FM-Bass](fmbass.md): Ein Bass mit knackigem Anschlag, der danach rund und weich wird.
 - [FM-Glocke](fmbell.md): Ein glockiger, metallischer Ton, dessen Glanz beim Ausklingen nachlässt.
+- [FM-Glocke gleitfest](fmbellglide.md): Wie die FM-Glocke, aber ihr Klang bleibt gleich, wenn Du die Tonhöhe biegst.
 - [Goldene Schritte](goldenwalk.md): Eine Melodie, die alle Töne gleich oft trifft und sich nie genau wiederholt.
 - [Herzschlag](heartbeat.md): Zwei weiche Pulse wie ein Herz, der zweite etwas leiser.
+- [Höhen durchlassen](highpass.md): Nimmt die tiefen Anteile weg, sodass nur das Helle übrig bleibt.
 - [Marimba](marimba.md): Ein angeschlagener Holzstab, auf Wunsch auch mehr wie Metall.
 - [Trommelfell](membrane.md): Ein Trommelschlag wie auf ein gespanntes Fell, der Ton fällt kurz ab.
+- [Rausch-Schlag](noiseburst.md): Ein kurzes Zischen, die Grundlage für Hi-Hats, Snares und Effekte.
+- [Tonhöhen-Sturz](pitchdrop.md): Der Ton fällt am Anfang schnell herunter, das macht den Schlag einer Kick.
 - [Pumpen](pump.md): Duckt die Lautstärke auf jedem Beat kurz weg, wie unter einer Kick.
+- [Zufalls-Stufen](randsteps.md): Springt in festem Tempo auf neue Zufallswerte, etwa für Filter oder Tonhöhe.
+- [Snare](snare.md): Eine Snare aus kurzem Trommelton und Rascheln, gespielt auf einer Note.
 - [Weiche Verzerrung](softclip.md): Macht den Klang dicker und rauer, ohne ihn viel lauter zu machen.
 - [Wassertropfen](waterdrop.md): Die Tonhöhe steigt schnell an, wie bei einem Tropfen ins Wasser.
+- [Wellenfalter](wavefold.md): Faltet die Welle mehrfach um: der Klang wird heller und metallischer.

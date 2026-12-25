@@ -335,6 +335,9 @@ PatchCompileResult compilePatch(const PatchDef& def) {
     p->unisonWidth = std::clamp(def.unisonWidth, 0.0f, 1.0f);
     p->filterResonance = def.filterResonance == def.filterResonance ? std::clamp(def.filterResonance, 0.0f, 1.0f) : 0.2f;
     p->filterType = def.filterType;
+    p->varyingStartPhase = def.varyingStartPhase;
+    if (const MacroBind& r = def.resonanceMacro; r.macro >= 0 && r.macro < kNumMacros && std::isfinite(r.lo) && std::isfinite(r.hi))
+        p->resonanceMacro = {r.macro, std::clamp(r.lo, 0.0f, 1.0f), std::clamp(r.hi, 0.0f, 1.0f)};
     p->scale = std::clamp(def.scale, 0, scale::count() - 1);
     p->scaleRoot = std::clamp(def.scaleRoot, 0, 11);
     p->xyPos0 = {def.xy.x == def.xy.x ? std::clamp(def.xy.x, 0.0f, 1.0f) : 0.5f, def.xy.y == def.xy.y ? std::clamp(def.xy.y, 0.0f, 1.0f) : 0.5f};
@@ -595,6 +598,7 @@ void Synth::prepare(double sampleRate) {
     bpm_ = 120.0;
     beatOrigin_ = 0.0;
     beatCount_ = 0;
+    heldStrikes_ = 0;
     beatStep_ = bpm_ / 60.0 / sampleRate_;
     voices_.assign(static_cast<size_t>(poolSize_), Voice{});
     inputBufs_.assign(static_cast<size_t>(kNumInputs) * kMaxBlock, 0.0f);
@@ -616,7 +620,7 @@ void Synth::prepare(double sampleRate) {
     osOut_.assign(kMaxBlock, 0.0f);
     mixL_.assign(kMaxBlock, 0.0f);
     mixR_.assign(kMaxBlock, 0.0f);
-    coef_.assign(static_cast<size_t>(3) * kMaxBlock, 0.0);
+    coef_.assign(static_cast<size_t>(4) * kMaxBlock, 0.0);
     audioCtx_.scratch = ctrlCtx_.scratch = osCtx_.scratch = temps_.data();
     audioCtx_.dt = 1.0 / sampleRate_;
     audioCtx_.a4 = ctrlCtx_.a4 = osCtx_.a4 = a4_;
@@ -1068,6 +1072,7 @@ void Synth::startNote(int note, float velocity, bool mono) {
     stealOldest(poly - unison);
 
     const size_t usable = current_->delayStride ? std::min<size_t>(kStateVoices, voices_.size()) : voices_.size();
+    if (current_->varyingStartPhase && beatHeld_) ++heldStrikes_;
     for (int u = 0; u < unison; ++u) {
         Voice* slot = nullptr;
         for (size_t i = 0; i < usable; ++i)
@@ -1125,7 +1130,25 @@ void Synth::startNote(int note, float velocity, bool mono) {
             v.split = width > 0.0f;
             v.lowGain = v.level * 0.70710678f;
         }
+        if (current_->varyingStartPhase) {
+            const double p = v.phase0 + startPhaseOffset(note, u);
+            v.phase0 = p >= 1.0 ? p - 1.0 : p;
+            v.phase.fill(v.phase0);
+        }
     }
+}
+
+// The offset in turns, 0 to just below 1, that a new voice adds to its start phase. It depends on the song position of the
+// note (in 1/960 beat), the key and the unison voice: the same notes at the same place give the same sound, whatever the
+// block sizes. While the standalone app's transport is stopped the beat stands still, so the number of notes struck since
+// prepare() takes part too; otherwise the same key would start alike every time. No time, no global state.
+double Synth::startPhaseOffset(int note, int unison) const {
+    uint64_t seed = rnd::mix(rnd::mix(static_cast<uint64_t>(note) ^ 0x50484153ull) ^ static_cast<uint64_t>(unison));
+    // The position carries the last bits of wherever playback started. A note exactly half way between two 1/960 beats
+    // would round either way by them, so the rounding edge sits 1/256 of a tick below the half.
+    seed = rnd::mix(seed ^ static_cast<uint64_t>(std::llround(beatPosition() * 960.0 + 1.0 / 256.0)));
+    if (beatHeld_) seed = rnd::mix(seed ^ heldStrikes_);
+    return static_cast<double>(rnd::mix(seed) >> 11) * 0x1.0p-53;
 }
 
 // Legato transition: the same voice plays on with a new pitch. Nothing restarts.
@@ -1826,6 +1849,7 @@ void Synth::renderVoice(Voice& v, int n) {
     const bool filterOff = p.filterSlot >= 0 && bypassFull_[uz(p.filterSlot)];
     if (filterOff) {
         v.ic1 = v.ic2 = 0.0;  // bypassed: the signal passes unchanged; the state is cleared, switching on starts from silence in the filter
+        v.resonanceInit = false;
     } else if (p.filterSlot >= 0) {
         // Fading in or out of bypass: keep the dry signal, the result crossfades below.
         const bool fadeF = !bypassNone_[uz(p.filterSlot)];
@@ -1843,6 +1867,30 @@ void Synth::renderVoice(Voice& v, int n) {
         int m = 1;
         while (m < n && fc[m] == fc[0] && fq[m] == fq[0]) ++m;
         m = m == n ? 1 : n;  // how many coefficients to compute
+        // Damping: constant, or (a macro drives the resonance) following the macro with a 10 ms one-pole, per sample, so host
+        // steps do not zipper. The TPT form stays stable while k changes, and its states do not scale with k.
+        const auto damping = [](double res) { return 2.0 - 2.0 * std::min(0.98, res); };
+        double k = damping(static_cast<double>(p.filterResonance));
+        const double* ks = nullptr;  // one value per sample while the resonance is on its way
+        if (const MacroBind& r = p.resonanceMacro; r.macro >= 0) {
+            float pos = macros_[uz(r.macro)];
+            pos = pos > 0.0f ? (pos < 1.0f ? pos : 1.0f) : 0.0f;  // NaN counts as 0
+            const double target = static_cast<double>(r.lo + pos * (r.hi - r.lo));
+            if (!v.resonanceInit) v.resonance = target, v.resonanceInit = true;
+            k = damping(target);
+            if (v.resonance != target) {
+                double* out = coef_.data() + 3 * kMaxBlock;
+                for (int i = 0; i < n; ++i) {
+                    v.resonance += posCoef_ * (target - v.resonance);
+                    if (std::fabs(target - v.resonance) < 1.0e-9) v.resonance = target;  // arrived: constant again
+                    out[i] = damping(v.resonance);
+                }
+                ks = out;
+                m = n;
+            }
+        } else {
+            v.resonanceInit = false;  // bound again later: start at the new target, not at an old value
+        }
         for (int i = 0; i < m; ++i) {
             const float st = fc[i] < -120.0f ? -120.0f : (fc[i] > 120.0f ? 120.0f : fc[i]);
             float f = fq[i] * math::exp2(st * (1.0f / 12.0f));  // keytracking (with bend and glide), no unison detune
@@ -1850,7 +1898,6 @@ void Synth::renderVoice(Voice& v, int n) {
             const float w = f * piOverSr;
             g[i] = math::sin(w) / math::cos(w);
         }
-        const double k = 2.0 - 2.0 * std::min(0.98, static_cast<double>(p.filterResonance));
         const FilterType type = p.filterType;
         // Coefficients first (vectorizable), then the serial filter loop.
         double* a1s = coef_.data();
@@ -1858,7 +1905,7 @@ void Synth::renderVoice(Voice& v, int n) {
         double* a3s = a2s + kMaxBlock;
         for (int i = 0; i < m; ++i) {
             const double gg = g[i];
-            const double a1 = 1.0 / (1.0 + gg * (gg + k));
+            const double a1 = 1.0 / (1.0 + gg * (gg + (ks ? ks[i] : k)));
             a1s[i] = a1;
             a2s[i] = gg * a1;
             a3s[i] = gg * a2s[i];
@@ -1878,7 +1925,8 @@ void Synth::renderVoice(Voice& v, int n) {
             ic1 = 2.0 * v1 - ic1;
             ic2 = 2.0 * v2 - ic2;
             // Low-pass v2, band-pass k*v1 (gain 1 at the cutoff), high-pass x - k*v1 - v2.
-            sig[i] = static_cast<float>(type == FilterType::LowPass ? v2 : (type == FilterType::BandPass ? k * v1 : sig[i] - k * v1 - v2));
+            const double kv1 = (ks ? ks[i] : k) * v1;
+            sig[i] = static_cast<float>(type == FilterType::LowPass ? v2 : (type == FilterType::BandPass ? kv1 : sig[i] - kv1 - v2));
         }
         v.ic1 = std::isfinite(ic1) ? ic1 : 0.0;
         v.ic2 = std::isfinite(ic2) ? ic2 : 0.0;
@@ -1903,18 +1951,24 @@ void Synth::renderVoice(Voice& v, int n) {
     if (!v.gate && p.ampSlot >= 0 && ((bypassTarget_ >> p.ampSlot) & 1u)) startFade(v);  // the Amp was switched off while the voice released
     int end = n;
     bool ends = false;
+    // A varying start phase may begin anywhere in the wave. The gain therefore never rises faster than from 0 to 1 over
+    // the first control period (about 0.7 ms). An Amp that already ramps there, or rises more slowly, is not changed.
+    const uint64_t rise = p.varyingStartPhase ? static_cast<uint64_t>(controlPeriod_) : 0u;
+    const auto riseCap = [&](int i) { return static_cast<float>(v.tSamples + static_cast<uint64_t>(i) + 1u) / static_cast<float>(rise); };
     const uint64_t offLimit = static_cast<uint64_t>(30.0 * sampleRate_), offMin = static_cast<uint64_t>(0.01 * sampleRate_);
     if (p.ampSlot >= 0) {
         const float* amp = buf(slotOut_, p.ampSlot);
         for (int i = 0; i < n; ++i) {
             const float a = std::clamp(amp[i], 0.0f, 1.0f);
-            sig[i] *= a;
+            sig[i] *= v.tSamples + static_cast<uint64_t>(i) < rise ? std::min(a, riseCap(i)) : a;
             v.quiet = a < 1e-5f ? v.quiet + 1 : 0;
             if (!ends && !v.gate && v.quiet >= kQuietSamples && v.tOffSamples + static_cast<uint64_t>(i) + 1 > offMin) end = i + 1, ends = true;
         }
         v.liveLevel = n > 0 ? std::clamp(amp[n - 1], 0.0f, 1.0f) : v.liveLevel;
         if (listen && !(callFlags_ & heard::kAmpOpen) && std::any_of(amp, amp + n, [](float a) { return a > kAudibleLevel; }))
             callFlags_ |= heard::kAmpOpen;  // a negative Amp counts as 0 in the sound, and here too
+    } else {
+        for (int i = 0; i < n && v.tSamples + static_cast<uint64_t>(i) < rise; ++i) sig[i] *= riseCap(i);
     }
     if (listen) {
         if (p.ampSlot < 0) callFlags_ |= heard::kAmpOpen;

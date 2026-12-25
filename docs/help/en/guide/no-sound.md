@@ -1,6 +1,6 @@
 # No sound?
 
-You play but hear nothing. SQN then measures how far the sound gets and writes the reason into the status line at the bottom. On its own the sentence only appears after you have played notes and it has stayed silent for a few seconds. You can also ask: click the level meter at the top (in the app also the MIDI lamp) or choose "No sound?" in the gear menu.
+You play but hear nothing. SQN then measures how far the sound gets and writes the reason into the status line at the bottom. On its own the sentence only appears after you have played notes and it has stayed silent for a few seconds. You can also ask: click the level meter at the top or the MIDI lamp at the bottom right or choose "No sound?" in the gear menu.
 
 ## What the sentences mean
 
@@ -32,3 +32,7 @@ SQN sends a signal. The problem is after it: speakers, headphones, the volume of
 ## Error messages
 
 If the status line shows a message with an ID such as `SQN-P001`, it comes first: fix the error, then ask again.
+
+## Nothing helps
+
+Report it. You can write the technical details into a file: [Save diagnostics](diagnostics.md).

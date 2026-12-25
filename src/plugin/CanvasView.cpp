@@ -6,7 +6,7 @@ namespace ui
 {
 namespace
 {
-constexpr float kHeadH = 18.0f;
+using sqn::kHeadH;
 constexpr float kPortR = 4.6f;
 constexpr int kToolbarH = 32, kHintH = 34;
 
@@ -29,15 +29,31 @@ float distanceToSegment (juce::Point<float> p, juce::Point<float> a, juce::Point
 juce::Path CanvasView::Geom::path() const
 {
     juce::Path p;
-    p.startNewSubPath (p0);
-    p.cubicTo (c0, c1, p1);
+    if (line.empty())
+        return p;
+    p.startNewSubPath (line.front());
+    for (size_t i = 1; i < line.size(); ++i)
+        p.lineTo (line[i]);
     return p;
 }
 
+// The point a share `t` of the way along the line (by length, so that the signal dots move evenly).
 juce::Point<float> CanvasView::Geom::at (float t) const
 {
-    const float u = 1.0f - t;
-    return p0 * (u * u * u) + c0 * (3.0f * u * u * t) + c1 * (3.0f * u * t * t) + p1 * (t * t * t);
+    if (line.size() < 2)
+        return start();
+    float total = 0.0f;
+    for (size_t i = 1; i < line.size(); ++i)
+        total += line[i - 1].getDistanceFrom (line[i]);
+    float left = juce::jlimit (0.0f, 1.0f, t) * total;
+    for (size_t i = 1; i < line.size(); ++i)
+    {
+        const float piece = line[i - 1].getDistanceFrom (line[i]);
+        if (left <= piece && piece > 0.0f)
+            return line[i - 1] + (line[i] - line[i - 1]) * (left / piece);
+        left -= piece;
+    }
+    return end();
 }
 
 CanvasView::CanvasView (SqnProcessor& p, std::function<void (const sqn::CommandResult&)> re) : proc (p), reportError (std::move (re))
@@ -46,6 +62,8 @@ CanvasView::CanvasView (SqnProcessor& p, std::function<void (const sqn::CommandR
     setTitle ("Canvas");
     addAndMakeVisible (fitAllBtn);
     addAndMakeVisible (fitSelBtn);
+    addAndMakeVisible (arrangeBtn);
+    arrangeBtn.onClick = [this] { arrange(); };
     fitAllBtn.onClick = [this] { fitAll(); };
     fitSelBtn.onClick = [this] { fitSelection(); };
     retext();
@@ -62,6 +80,8 @@ void CanvasView::retext()
     fitAllBtn.setTooltip (tr (Text::canvas_fit_all_tooltip));
     fitSelBtn.setButtonText (tr (Text::canvas_fit_selection));
     fitSelBtn.setTooltip (tr (Text::canvas_fit_selection_tooltip));
+    arrangeBtn.setButtonText (tr (Text::canvas_arrange));
+    arrangeBtn.setTooltip (tr (Text::canvas_arrange_tooltip));
     resized();
     repaint();
 }
@@ -88,6 +108,8 @@ void CanvasView::resized()
     fitAllBtn.setBounds (bar.removeFromLeft (fitW (fitAllBtn)));
     bar.removeFromLeft (6);
     fitSelBtn.setBounds (bar.removeFromLeft (fitW (fitSelBtn)));
+    bar.removeFromLeft (6);
+    arrangeBtn.setBounds (bar.removeFromLeft (fitW (arrangeBtn)));
     if (needsFit && canvasArea().getWidth() > 50 && canvasArea().getHeight() > 50)
     {
         needsFit = false;
@@ -133,6 +155,21 @@ void CanvasView::fitSelection()
         zoomToRect (nodeRect (k, id).expanded (12.0f), 1.6f);
 }
 
+void CanvasView::arrange()
+{
+    const auto area = canvasArea().toFloat();
+    std::vector<sqn::Command> changes;
+    for (const auto& c : sqn::arrangeCanvas (proc.session().document(), area.getWidth(), area.getHeight()))
+        changes.push_back (c);
+    if (! changes.empty())
+    {
+        if (const auto r = proc.execute (sqn::makeBatch (std::move (changes))); ! r.ok)
+            return;
+        refresh();
+    }
+    fitAll();
+}
+
 void CanvasView::zoomAt (juce::Point<float> screen, float factor)
 {
     if (! (factor > 0.0f) || ! std::isfinite (factor))
@@ -164,8 +201,21 @@ void CanvasView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
 
 // ---------------------------------------------------------------- graph
 
+// Another preset or patch came in under a drag (the host, undo): what was picked up is gone, though its number may exist again.
+void CanvasView::dropStaleDrag()
+{
+    if ((drag != Drag::Cable && drag != Drag::Node) || proc.session().patchRevision() == dragPatch)
+        return;
+    drag = Drag::None;
+    dragMoved = false;
+    checks.clear();
+    routedBoxes.clear();
+    hintText = {};
+}
+
 void CanvasView::refresh()
 {
+    dropStaleDrag();
     const auto& d = proc.session().document();
     graph_ = sqn::buildGraph (d);
     rebuildViews();
@@ -187,8 +237,8 @@ void CanvasView::rebuildViews()
         NodeView v;
         v.node = n;
         float w, h;
-        sqn::nodeSize (n.kind, w, h);
-        const auto p = sqn::nodePos (d, n.kind, n.id);
+        sqn::nodeSize (n, w, h);
+        const auto p = n.kind == sqn::CanvasKind::Effect ? sqn::effectNodePos (d, graph_, n.id) : sqn::nodePos (d, n.kind, n.id);
         v.rect = { p.x, p.y, w, h };
         if (drag == Drag::Node && n.kind == dragKind && n.id == dragId)
             if (const auto* old = viewOf (n.kind, n.id))
@@ -196,6 +246,43 @@ void CanvasView::rebuildViews()
         next.push_back (std::move (v));
     }
     views = std::move (next);
+    routeAll();
+}
+
+// Views and graph nodes are in the same order, so the router gets one box per node. While a node is dragged its own cables are the
+// plain curve (quick, and they follow the hand); the others stay where they are.
+void CanvasView::routeAll()
+{
+    if (views.size() != graph_.nodes.size())
+        return;
+    if (drag == Drag::Node && dragMoved && graph_.edges == routedEdges && cables.size() == graph_.edges.size())
+    {
+        for (size_t i = 0; i < graph_.edges.size(); ++i)
+        {
+            const auto& e = graph_.edges[i];
+            const auto* a = viewOf (e.from.kind, e.from.id);
+            const auto* b = viewOf (e.to.kind, e.to.id);
+            if (a != nullptr && b != nullptr && ((e.from.kind == dragKind && e.from.id == dragId) || (e.to.kind == dragKind && e.to.id == dragId)))
+            {
+                const auto from = portPos (*a, e.from), to = portPos (*b, e.to);
+                cables[i] = sqn::curveCable ({ from.x, from.y }, { to.x, to.y });
+                routedBoxes.clear();  // routed anew after the drag, wherever the node ends up
+            }
+        }
+        return;
+    }
+    std::vector<sqn::Box> boxes;
+    for (const auto& v : views)
+        boxes.push_back ({ v.rect.getX(), v.rect.getY(), v.rect.getWidth(), v.rect.getHeight() });
+    // refresh() also runs when only a value moves (a knob under automation): the same nodes and cables need no new way.
+    std::vector<float> key;
+    for (const auto& b : boxes)
+        key.insert (key.end(), { b.x, b.y, b.w, b.h });
+    if (key == routedBoxes && graph_.edges == routedEdges && cables.size() == graph_.edges.size())
+        return;
+    routedBoxes = std::move (key);
+    routedEdges = graph_.edges;
+    cables = sqn::routeCables (graph_, boxes);
 }
 
 CanvasView::NodeView* CanvasView::viewOf (sqn::CanvasKind k, uint32_t id)
@@ -219,42 +306,25 @@ juce::Rectangle<float> CanvasView::nodeRect (sqn::CanvasKind k, uint32_t id) con
     return v != nullptr ? v->rect : juce::Rectangle<float>();
 }
 
-juce::Point<float> CanvasView::portPos (const NodeView& v, sqn::PortFn fn) const
+juce::Point<float> CanvasView::portPos (const NodeView& v, const sqn::PortRef& port) const
 {
-    const auto& r = v.rect;
-    const bool out = sqn::isOutputPort (fn);
-    if (v.node.kind == sqn::CanvasKind::Macro)
-        return { r.getRight(), r.getCentreY() };
-    int n = 0, idx = 0;
-    for (const auto& p : v.node.ports)
-        if (sqn::isOutputPort (p.fn) == out)
-        {
-            if (p.fn == fn)
-                idx = n;
-            ++n;
-        }
-    const float top = r.getY() + kHeadH + 4.0f, bottom = r.getBottom() - (v.node.kind == sqn::CanvasKind::Slot ? 16.0f : 6.0f);
-    return { out ? r.getRight() : r.getX(), top + (bottom - top) * (static_cast<float> (idx) + 0.5f) / static_cast<float> (juce::jmax (1, n)) };
+    const auto p = sqn::portPoint (v.node, { v.rect.getX(), v.rect.getY(), v.rect.getWidth(), v.rect.getHeight() }, port);
+    return { p.x, p.y };
 }
 
 juce::Point<float> CanvasView::portScreenPos (const sqn::PortRef& p) const
 {
     const auto* v = viewOf (p.kind, p.id);
-    return v != nullptr ? toScreen (portPos (*v, p.fn)) : juce::Point<float>();
+    return v != nullptr ? toScreen (portPos (*v, p)) : juce::Point<float>();
 }
 
 CanvasView::Geom CanvasView::geomOf (const sqn::GraphEdge& e) const
 {
     Geom g;
-    const auto* a = viewOf (e.from.kind, e.from.id);
-    const auto* b = viewOf (e.to.kind, e.to.id);
-    if (a == nullptr || b == nullptr)
-        return g;
-    g.p0 = portPos (*a, e.from.fn);
-    g.p1 = portPos (*b, e.to.fn);
-    const float dx = juce::jmax (30.0f, std::abs (g.p1.x - g.p0.x) * 0.5f);
-    g.c0 = g.p0 + juce::Point<float> (dx, 0.0f);
-    g.c1 = g.p1 - juce::Point<float> (dx, 0.0f);
+    for (size_t i = 0; i < graph_.edges.size() && i < cables.size(); ++i)
+        if (graph_.edges[i] == e)
+            for (const auto& p : cables[i].line)
+                g.line.push_back ({ p.x, p.y });
     return g;
 }
 
@@ -354,6 +424,7 @@ juce::String CanvasView::nodeName (sqn::CanvasKind k, uint32_t id) const
         case sqn::CanvasKind::Macro: return tr (Text::canvas_name_macro, { { "n", juce::String (id) } });
         case sqn::CanvasKind::Xy: return tr (Text::canvas_name_xy);
         case sqn::CanvasKind::Output: return tr (Text::canvas_name_output);
+        case sqn::CanvasKind::Effect: return effectName (id);
     }
     return {};
 }
@@ -373,7 +444,42 @@ juce::String CanvasView::portName (const sqn::PortRef& p) const
         case sqn::PortFn::MorphPos: return tr (Text::canvas_port_pos);
         case sqn::PortFn::AudioIn: return tr (Text::canvas_port_audio);
         case sqn::PortFn::VoiceIn: return tr (Text::canvas_port_voice);
+        case sqn::PortFn::Resonance: return tr (Text::canvas_port_resonance);
+        case sqn::PortFn::EffectParam: return effectSettingName (p.param);
     }
+    return {};
+}
+
+juce::String CanvasView::effectName (uint32_t node) { return tr (node == 1 ? Text::fx_chorus : node == 2 ? Text::fx_delay : Text::fx_reverb); }
+
+// The names the Effects tab gives the controls.
+juce::String CanvasView::effectSettingName (int setting)
+{
+    using S = sqn::Setting;
+    static constexpr std::pair<S, Text> names[] = {
+        { S::ChorusOn, Text::fx_onoff },
+        { S::DelayOn, Text::fx_onoff },
+        { S::ReverbOn, Text::fx_onoff },
+        { S::ChorusMix, Text::fx_mix },
+        { S::DelayMix, Text::fx_mix },
+        { S::ReverbMix, Text::fx_mix },
+        { S::ChorusRate, Text::fx_chorus_rate },
+        { S::ChorusDepth, Text::fx_chorus_depth },
+        { S::DelaySync, Text::fx_delay_sync },
+        { S::DelayTimeMs, Text::fx_delay_time },
+        { S::DelayNote, Text::fx_delay_note },
+        { S::DelayFeedback, Text::fx_delay_feedback },
+        { S::DelayPingPong, Text::fx_delay_pingpong },
+        { S::DelayLowCut, Text::fx_delay_lowcut },
+        { S::DelayHighCut, Text::fx_delay_highcut },
+        { S::ReverbDecay, Text::fx_reverb_decay },
+        { S::ReverbDamping, Text::fx_reverb_damping },
+        { S::ReverbPredelay, Text::fx_reverb_predelay },
+        { S::ReverbQuality, Text::fx_reverb_quality },
+    };
+    for (const auto& [s, text] : names)
+        if (static_cast<int> (s) == setting)
+            return tr (text);
     return {};
 }
 
@@ -396,12 +502,13 @@ CanvasView::Hit CanvasView::hitAt (juce::Point<float> s) const
     for (const auto& v : views)
         for (const auto& p : v.node.ports)
         {
-            const float dist = toScreen (portPos (v, p.fn)).getDistanceFrom (s);
+            const sqn::PortRef ref { v.node.kind, v.node.id, p.fn, p.param };
+            const float dist = toScreen (portPos (v, ref)).getDistanceFrom (s);
             if (dist <= best)
             {
                 best = dist;
                 h.kind = Hit::Port;
-                h.port = { v.node.kind, v.node.id, p.fn };
+                h.port = ref;
             }
         }
     if (h.kind == Hit::Port)
@@ -420,18 +527,15 @@ CanvasView::Hit CanvasView::hitAt (juce::Point<float> s) const
     for (size_t i = 0; i < graph_.edges.size(); ++i)
     {
         const auto g = geomOf (graph_.edges[i]);
-        auto prev = toScreen (g.at (0.0f));
-        for (int k = 1; k <= 24; ++k)
+        for (size_t k = 1; k < g.line.size(); ++k)
         {
-            const auto next = toScreen (g.at (static_cast<float> (k) / 24.0f));
-            const float dist = distanceToSegment (s, prev, next);
+            const float dist = distanceToSegment (s, toScreen (g.line[k - 1]), toScreen (g.line[k]));
             if (dist <= bestEdge)
             {
                 bestEdge = dist;
                 h.kind = Hit::Edge;
                 h.edge = static_cast<int> (i);
             }
-            prev = next;
         }
     }
     return h;
@@ -443,6 +547,7 @@ void CanvasView::press (juce::Point<float> s, bool spaceHeld)
 {
     grabKeyboardFocus();
     hintText = {};
+    dragPatch = proc.session().patchRevision();
     if (spaceHeld)
     {
         drag = Drag::Pan;
@@ -478,6 +583,8 @@ void CanvasView::press (juce::Point<float> s, bool spaceHeld)
         case Hit::Node:
         {
             selectNode (h.nodeKind, h.nodeId);
+            if (h.nodeKind == sqn::CanvasKind::Effect)
+                return;  // it stands behind everything by itself
             drag = Drag::Node;
             dragKind = h.nodeKind;
             dragId = h.nodeId;
@@ -496,6 +603,7 @@ void CanvasView::press (juce::Point<float> s, bool spaceHeld)
 
 void CanvasView::dragTo (juce::Point<float> s)
 {
+    dropStaleDrag();
     switch (drag)
     {
         case Drag::Cable:
@@ -566,6 +674,7 @@ void CanvasView::connect (const sqn::PortRef& from, const sqn::PortRef& to)
 
 void CanvasView::release (juce::Point<float> s)
 {
+    dropStaleDrag();
     const Drag was = drag;
     drag = Drag::None;
     switch (was)
@@ -625,6 +734,8 @@ void CanvasView::hover (juce::Point<float> s)
             tip = tr (Text::canvas_node_slot_tooltip, { { "node", nodeName (h.nodeKind, h.nodeId) }, { "role", i >= 0 ? roleDisplayName (d.slots[static_cast<size_t> (i)].role) : juce::String() },
                                                         { "state", tr (err ? Text::slot_state_error : warn ? Text::slot_state_warn : Text::slot_state_ok) } });
         }
+        else if (h.nodeKind == sqn::CanvasKind::Effect)
+            tip = tr (Text::canvas_node_effect_tooltip, { { "node", nodeName (h.nodeKind, h.nodeId) } });
         else
             tip = tr (h.nodeKind == sqn::CanvasKind::Morph ? Text::canvas_node_morph_tooltip : Text::canvas_node_tooltip, { { "node", nodeName (h.nodeKind, h.nodeId) } });
     }
@@ -632,8 +743,11 @@ void CanvasView::hover (juce::Point<float> s)
     {
         const auto& e = graph_.edges[static_cast<size_t> (h.edge)];
         const bool derived = e.kind == sqn::EdgeKind::Derived || e.kind == sqn::EdgeKind::MorphInput || e.kind == sqn::EdgeKind::Corner;
+        auto to = nodeName (e.to.kind, e.to.id);
+        if (e.to.fn == sqn::PortFn::Resonance || e.to.fn == sqn::PortFn::EffectParam)  // which setting the macro drives
+            to += ": " + (e.to.fn == sqn::PortFn::Resonance ? tr (Text::canvas_port_resonance_long) : portName (e.to));
         tip = tr (derived ? Text::canvas_edge_tooltip_derived : Text::canvas_edge_tooltip,
-                  { { "from", nodeName (e.from.kind, e.from.id) }, { "to", nodeName (e.to.kind, e.to.id) }, { "signal", signalName (e.type) } });
+                  { { "from", nodeName (e.from.kind, e.from.id) }, { "to", to }, { "signal", signalName (e.type) } });
     }
     if (tip != hoverTip)
         hoverTip = tip;
@@ -888,8 +1002,8 @@ void CanvasView::paintEdge (juce::Graphics& g, const sqn::GraphEdge& e, bool sel
         juce::PathStrokeType (width, juce::PathStrokeType::curved, e.type == sqn::SignalType::Pitch ? juce::PathStrokeType::butt : juce::PathStrokeType::rounded).createDashedStroke (dashed, path, dashes, 2);
         g.fillPath (dashed);
     }
-    paintWireEnd (g, geom.p0, colour);
-    paintWireEnd (g, geom.p1, colour);
+    paintWireEnd (g, geom.start(), colour);
+    paintWireEnd (g, geom.end(), colour);
     if (theme().signalDots)  // the signal on its way: three dots along the cable
         for (int k = 0; k < 3; ++k)
         {
@@ -995,8 +1109,8 @@ void CanvasView::paintNode (juce::Graphics& g, const NodeView& v, bool selected)
     // ports and their labels
     for (const auto& p : n.ports)
     {
-        const sqn::PortRef ref { n.kind, n.id, p.fn };
-        const auto c = portPos (v, p.fn);
+        const sqn::PortRef ref { n.kind, n.id, p.fn, p.param };
+        const auto c = portPos (v, ref);
         const int state = portLit (ref) ? 1 : portGreyed (ref) ? 2 : 0;
         paintPort (g, c, p.type, portConnected (ref), state);
         if (n.kind == sqn::CanvasKind::Macro)
@@ -1006,7 +1120,8 @@ void CanvasView::paintNode (juce::Graphics& g, const NodeView& v, bool selected)
             continue;  // the one plain output of a node needs no name
         g.setColour (state == 2 ? col::dim().withAlpha (0.5f) : col::dim());
         g.setFont (labelFont());
-        const auto box = juce::Rectangle<float> (out ? c.x - 54.0f : c.x + 8.0f, c.y - 6.0f, 46.0f, 12.0f);
+        const float labelW = n.kind == sqn::CanvasKind::Effect ? r.getWidth() - 14.0f : 46.0f;
+        const auto box = juce::Rectangle<float> (out ? c.x - 8.0f - labelW : c.x + 8.0f, c.y - 6.0f, labelW, 12.0f);
         g.drawText (portName (ref), box, out ? juce::Justification::centredRight : juce::Justification::centredLeft, true);
     }
 }
@@ -1084,25 +1199,23 @@ void CanvasView::paint (juce::Graphics& g)
             const auto* v = viewOf (cableFrom.kind, cableFrom.id);
             if (port != nullptr && v != nullptr)
             {
+                const auto from = portPos (*v, cableFrom), to = toCanvas (cableEnd);
                 Geom geom;
-                geom.p0 = portPos (*v, cableFrom.fn);
-                geom.p1 = toCanvas (cableEnd);
-                const float dx = juce::jmax (30.0f, std::abs (geom.p1.x - geom.p0.x) * 0.5f);
-                geom.c0 = geom.p0 + juce::Point<float> (dx, 0.0f);
-                geom.c1 = geom.p1 - juce::Point<float> (dx, 0.0f);
+                for (const auto& p : sqn::curveCable ({ from.x, from.y }, { to.x, to.y }).line)
+                    geom.line.push_back ({ p.x, p.y });
                 const float w = theme().wireWidth;
                 g.setColour (signalColour (port->type));
                 juce::Path dashed;
                 const float dashes[2] = { 6.0f, 4.0f };
                 juce::PathStrokeType (w).createDashedStroke (dashed, geom.path(), dashes, 2);
                 g.fillPath (dashed);
-                paintWireEnd (g, geom.p1, signalColour (port->type));
+                paintWireEnd (g, geom.end(), signalColour (port->type));
             }
         }
     }
 
     // toolbar (legend right) and the hint bar
-    paintLegend (g, getLocalBounds().removeFromTop (kToolbarH).withTrimmedLeft (fitSelBtn.getRight() + 12).reduced (6, 0));
+    paintLegend (g, getLocalBounds().removeFromTop (kToolbarH).withTrimmedLeft (arrangeBtn.getRight() + 12).reduced (6, 0));
     auto bar = getLocalBounds().removeFromBottom (kHintH);
     g.setColour (col::panel());
     g.fillRect (bar);

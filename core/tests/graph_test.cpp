@@ -1,5 +1,8 @@
 // Patch graph and canvas commands (package 8): which cables a patch has, which connections are possible, what a cable edit does to
 // the document (with undo), node positions and their round trip through the patch file.
+#include <algorithm>
+#include <fstream>
+#include <filesystem>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -498,9 +501,89 @@ void testFlowNodes() {
 
 }  // namespace
 
+// A macro on the filter resonance or an effect setting shows as a cable, and no cable runs through a node.
+void testSettingCables() {
+    Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Filter, "20.0"}, {Role::Amp, "exp(-t * 3)"}});
+    CHECK(buildGraph(d).find(CanvasKind::Effect, 1) == nullptr);
+    d.resonanceMacro = {4, 0.2f, 0.9f};
+    d.settings[static_cast<size_t>(Setting::ReverbOn)] = 1.0;
+    d.fxMacroBindings.push_back({static_cast<int>(Setting::ReverbMix) - kFirstEffectSetting, 1, 0.0f, 1.0f});
+    d.fxMacroBindings.push_back({static_cast<int>(Setting::ReverbDecay) - kFirstEffectSetting, 2, 0.2f, 4.0f});
+    d.fxMacroBindings.push_back({static_cast<int>(Setting::DelayMix) - kFirstEffectSetting, 3, 0.0f, 0.5f});
+    const Graph g = buildGraph(d);
+    const PortRef reso{CanvasKind::Slot, d.slots[1].id, PortFn::Resonance};
+    const PortRef mix = {CanvasKind::Effect, 3, PortFn::EffectParam, static_cast<int>(Setting::ReverbMix)};
+    const PortRef decay = {CanvasKind::Effect, 3, PortFn::EffectParam, static_cast<int>(Setting::ReverbDecay)};
+    const PortRef dmix = {CanvasKind::Effect, 2, PortFn::EffectParam, static_cast<int>(Setting::DelayMix)};
+    for (const auto& [from, to] : {std::pair{5, reso}, std::pair{2, mix}, std::pair{3, decay}, std::pair{4, dmix}}) {
+        const GraphEdge* e = findEdge(g, macroOut(static_cast<uint32_t>(from)), to);
+        CHECK(e && e->kind == EdgeKind::Derived && e->type == SignalType::Control);
+        CHECK(g.port(to) != nullptr);
+    }
+    CHECK(g.find(CanvasKind::Effect, 2) && g.find(CanvasKind::Effect, 3) && !g.find(CanvasKind::Effect, 1));
+    // behind the output, one below the other, and never stored
+    const Point2 delay = effectNodePos(d, g, 2), reverb = effectNodePos(d, g, 3), out = nodePos(d, CanvasKind::Output, 1);
+    CHECK(delay.x > out.x && delay.x == reverb.x && reverb.y > delay.y);
+    CHECK(!applyCommand(d, SetNodePos{CanvasKind::Effect, 2, 1.0f, 1.0f}).ok);
+    // the delay is off: nothing flows into its cable
+    const std::vector<bool> flow = flowingEdges(d, g, allSound());
+    for (size_t i = 0; i < g.edges.size(); ++i)
+        if (g.edges[i].to.kind == CanvasKind::Effect) CHECK(flow[i] == (g.edges[i].to.id == 3));
+}
+
+std::vector<Box> boxesOf(const Document& d, const Graph& g) {
+    std::vector<Box> boxes;
+    for (const GraphNode& n : g.nodes) {
+        const Point2 p = n.kind == CanvasKind::Effect ? effectNodePos(d, g, n.id) : nodePos(d, n.kind, n.id);
+        float w, h;
+        nodeSize(n, w, h);
+        boxes.push_back({p.x, p.y, w, h});
+    }
+    return boxes;
+}
+
+void testRouting() {
+    // the box test itself
+    const Box box{10, 10, 20, 20};
+    CHECK(runsThrough({{0, 20}, {40, 20}}, box) && !runsThrough({{0, 10}, {40, 10}}, box) && !runsThrough({{0, 0}, {40, 0}}, box));
+    CHECK(!runsThrough({{30, 20}, {40, 20}}, box));
+    int patches = 0, cables = 0, routed = 0;
+    std::vector<std::filesystem::path> files;
+    for (const char* sub : {"factory", "templates"})
+        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(SQN_REPO_ROOT) / "presets" / sub))
+            if (e.path().extension() == kPatchFileExtension) files.push_back(e.path());
+    std::sort(files.begin(), files.end());
+    for (const auto& file : files) {
+        std::ifstream in(file, std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(in)), {});
+        const ParseResult r = parsePatch(bytes);
+        CHECK(r.ok);
+        const Graph g = buildGraph(r.doc);
+        const auto boxes = boxesOf(r.doc, g);
+        const auto lines = routeCables(g, boxes);
+        const auto again = routeCables(g, boxes);
+        CHECK(lines.size() == g.edges.size());
+        ++patches;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            ++cables;
+            routed += lines[i].routed ? 1 : 0;
+            CHECK(lines[i].line.size() >= 2 && lines[i].line == again[i].line);
+            for (size_t b = 0; b < boxes.size(); ++b)
+                if (runsThrough(lines[i].line, boxes[b])) {
+                    ++gFailures;
+                    std::printf("FAIL %s: cable %zu runs through node %zu\n", file.filename().string().c_str(), i, b);
+                }
+        }
+    }
+    std::printf("routing: %d patches, %d cables, %d routed around nodes\n", patches, cables, routed);
+    CHECK(patches > 40 && routed > 0 && routed < cables);
+}
+
 int main() {
     testFormulaEdits();
     testGraph();
+    testSettingCables();
+    testRouting();
     testMorphGraph();
     testFlowChain();
     testFlowBypass();

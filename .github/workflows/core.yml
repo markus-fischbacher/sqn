@@ -149,4 +149,4 @@ jobs:
         run: cmake --build build -j 4
       - if: needs.changes.outputs.code == 'true'
         name: Test (voice, sound and rtsan tests)
-        run: ctest --test-dir build --output-on-failure -R "voices|sound|rtsan"
+        run: ctest --test-dir build --output-on-failure -R "voices|sound|rtsan|status_meters"

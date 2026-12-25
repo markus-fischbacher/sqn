@@ -21,7 +21,10 @@ Sine Qua Non (Formel-Synthesizer) baut Klänge aus Formeln. Eine Formel ist eine
 ## Wenn Du mehr wissen willst
 
 - [Signalfluss](signalfluss.md): warum ein Klang so klingt, vom Tastendruck bis zum Ausgang.
+- [Glossar](glossar.md): die Wörter, die Dir begegnen, kurz erklärt.
+- [Tasten und Maus](bedienung.md): was Du mit Tastatur und Maus tun kannst.
 - [Würfel](wuerfel.md): neue Klänge nach Regeln bauen lassen.
 - [Morph und XY-Pad](morph-xy.md): zwischen Klängen überblenden.
 - [Bausteine](../blocks/index.md) und [Ganze Klänge](../sounds/index.md): fertige Formeln zum Einsetzen und Lernen.
 - [Referenz der Formelsprache](../reference/index.md) und [Fehlerkatalog](../errors/index.md).
+- [Diagnose speichern](diagnose.md): die Datei mit technischen Angaben für einen Fehlerbericht.

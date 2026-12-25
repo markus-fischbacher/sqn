@@ -44,6 +44,11 @@ PresetSession::PresetSession(Session& session) : session_(session) {
 }
 PresetSession::~PresetSession() { session_.removeListener(this); }
 
+CommandResult PresetSession::run(const Command& cmd) {
+    if (onBeforeChange) onBeforeChange();
+    return session_.execute(cmd);
+}
+
 // A project or file state replaces everything: both places start with it.
 void PresetSession::documentChanged(const ChangeInfo& info) {
     if (info.cause == Cause::Load) places_[0] = places_[1] = session_.document();
@@ -60,7 +65,7 @@ CommandResult PresetSession::switchTo(Document next, std::string key, uint64_t f
     source->ab = abOf(now);
     source->original = std::make_shared<const Document>(next);
     next.source = std::move(source);
-    return session_.execute(switchPatchCommand(now, std::move(next)));
+    return run(switchPatchCommand(now, std::move(next)));
 }
 
 CommandResult PresetSession::load(const PresetEntry& preset) {
@@ -77,7 +82,7 @@ CommandResult PresetSession::loadFile(Document d) {
     source->ab = abOf(session_.document());
     source->original = std::make_shared<const Document>(d);
     d.source = std::move(source);
-    return session_.execute(makeSetPatch(std::move(d)));
+    return run(makeSetPatch(std::move(d)));
 }
 
 CommandResult PresetSession::backToOriginal() {
@@ -87,7 +92,7 @@ CommandResult PresetSession::backToOriginal() {
     auto source = std::make_shared<PatchSource>(*now.source);
     source->automated = nullptr;
     next.source = std::move(source);
-    return session_.execute(switchPatchCommand(now, std::move(next)));
+    return run(switchPatchCommand(now, std::move(next)));
 }
 
 std::string PresetSession::key() const { return session_.document().source ? session_.document().source->key : std::string(); }
@@ -131,7 +136,7 @@ CommandResult PresetSession::selectAb(int place) {
         session_.setSource(source);
         return {};
     }
-    return session_.execute(switchPatchCommand(session_.document(), std::move(next)));
+    return run(switchPatchCommand(session_.document(), std::move(next)));
 }
 
 void PresetSession::copyAbToOther() {
@@ -150,6 +155,7 @@ std::shared_ptr<const Document> PresetSession::ticket() const {
 }
 
 void PresetSession::saved(const PresetWrite& written, const std::shared_ptr<const Document>& ticketThen) {
+    if (onBeforeChange) onBeforeChange();
     if (!written.ok || ticket() != ticketThen) return;
     auto next = session_.document().source ? std::make_shared<PatchSource>(*session_.document().source) : std::make_shared<PatchSource>();
     next->key = written.key;

@@ -7,6 +7,7 @@
 #include <set>
 #include <string>
 
+#include "sqn/preset_library.h"
 #include "sqn/engine.h"
 #include "sqn/session.h"
 #include "sqn/patch_file.h"
@@ -158,7 +159,7 @@ void testPresets() {
         CHECK(!s.status().ampNoRelease);  // no false SQN-P040 for a factory preset
         CHECK(validateDocument(p.doc).empty());
     }
-    CHECK(builtinPresets().size() == 5 && builtinPresets().front().id == std::string("init"));
+    CHECK(builtinPresets().size() == 35 && builtinPresets().front().id == std::string("init"));
     // The embedded text is the file in the repository (a stale build would differ) and the file is in canonical form.
     for (const BuiltinPreset& p : builtinPresets()) {
         std::ifstream f(std::string(SQN_REPO_ROOT) + "/presets/factory/" + p.id + kPatchFileExtension, std::ios::binary);
@@ -213,13 +214,15 @@ void testShippedMacros() {
     struct Sound {
         const char* id;
         std::vector<std::pair<int, float>> before;  // knob (1-based), the value the sound plays with
+        int resonanceMacro = 0;                     // macro (1-based) that drives the filter resonance, 0 = none
+        float resonance = 0.0f;                     // the resonance the sound plays with, if a macro drives it
     };
     const Sound sounds[] = {
         {"init", {{2, 0.3f}, {3, 12.0f}}},
         {"kick", {{1, 3.0f}, {5, 0.0f}}},
-        {"bass", {{1, 1.5f}, {5, 12.0f}, {6, 20.0f}}},
+        {"bass", {{1, 1.5f}, {5, 12.0f}, {6, 20.0f}}, 1, 0.35f},
         {"arp", {{3, 24.0f}, {5, 0.7f}}},
-        {"pad", {{1, 44.0f}, {2, 14.0f}, {4, 3.0f}}},
+        {"pad", {{1, 44.0f}, {2, 14.0f}, {4, 3.0f}}, 1, 0.15f},
         {"heartbeat", {{1, 1.25f}, {2, 0.035f}}},
         {"waterdrop", {{1, 6.0f}, {2, 9.0f}}},
         {"siren", {{1, 7.0f}, {2, 0.6f}, {3, 0.25f}}},
@@ -232,7 +235,10 @@ void testShippedMacros() {
         {"finalboss", {{1, 6.0f}, {2, 1.8f}}},
     };
     std::vector<std::pair<std::string, const Document*>> shipped;
-    for (const BuiltinPreset& p : builtinPresets()) shipped.push_back({p.id, &p.doc});
+    // Init and the first four factory presets (programs 1-4): their macros were added to sounds that existed, so the values
+    // before are checked here. The bank's macros: sqn_bank_tests (named and bound) and testBankMacros.
+    for (const BuiltinPreset& p : builtinPresets())
+        if (programOfPreset(kFactoryKeyPrefix + std::string(p.id)) <= 4) shipped.push_back({p.id, &p.doc});
     for (const BuiltinTemplate& t : builtinTemplates())
         if (std::string(t.id) != "empty") shipped.push_back({t.id, &t.doc});
     CHECK(shipped.size() == std::size(sounds));
@@ -243,6 +249,15 @@ void testShippedMacros() {
         if (it == std::end(sounds)) continue;
         std::set<int> used;
         for (const MacroBinding& b : doc->macroBindings) used.insert(b.macro);
+        const MacroBind& res = doc->resonanceMacro;
+        CHECKM(res.macro == it->resonanceMacro - 1, "%s: resonance macro %d", id.c_str(), res.macro + 1);
+        if (res.macro >= 0) {
+            used.insert(res.macro);
+            // Bit for bit what the engine read before the binding: the setting, as a float.
+            const float read = res.lo + doc->macros[static_cast<size_t>(res.macro)].value * (res.hi - res.lo);
+            CHECKM(read == it->resonance && static_cast<float>(doc->setting(Setting::FilterResonance)) == it->resonance,
+                   "%s: resonance reads %.9g, was %.9g", id.c_str(), static_cast<double>(read), static_cast<double>(it->resonance));
+        }
         CHECKM(used.size() >= 2 && used.size() <= 4, "%s: %zu bound macros", id.c_str(), used.size());
         CHECK(doc->fxMacroBindings.empty());
         for (int m = 0; m < kNumMacros; ++m) {
@@ -261,6 +276,16 @@ void testShippedMacros() {
                    static_cast<double>(read), static_cast<double>(k.value), static_cast<double>(value));
             CHECKM(std::min(b->lo, b->hi) >= k.min && std::max(b->lo, b->hi) <= k.max, "%s: k%d macro range leaves the knob range", id.c_str(), knob);
         }
+    }
+}
+
+// The simple view shows the macros that move something (usedMacros): for every factory preset exactly its named ones.
+void testBankMacros() {
+    for (const BuiltinPreset& p : builtinPresets()) {
+        std::vector<int> named;
+        for (int m = 0; m < kNumMacros; ++m)
+            if (!p.doc.macros[static_cast<size_t>(m)].name.empty()) named.push_back(m);
+        CHECKM(named.size() >= 2 && named.size() <= 5 && usedMacros(p.doc) == named, "%s: %zu named, %zu used", p.id, named.size(), usedMacros(p.doc).size());
     }
 }
 
@@ -297,6 +322,7 @@ int main() {
     testUsedKnobs();
     testUsedMacrosAndXy();
     testPresets();
+    testBankMacros();
     testAmpNoRelease();
     testTemplates();
     testShippedMacros();

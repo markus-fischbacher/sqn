@@ -7,6 +7,7 @@
 - [Skin tom](membrane-tom.md): A tom like a stretched skin, with a pitch drop.
 - [Harmonic lead](cheby-lead.md): A hollow lead with a delayed vibrato.
 - [808 hi-hat](hihat-808.md): A metallic hi-hat made of six squares.
+- [Noise hi-hat](noise-hat.md): A soft hi-hat made of filtered noise.
 - [Beat riser](log-riser.md): A tone that climbs evenly and grows brighter.
 - [Shepard riser](shepard-riser.md): Seems to rise forever. Play a very low note (C1).
 - [Golden melody](golden-melody.md): A melody that never exactly repeats.

@@ -321,7 +321,28 @@ const PresetEntry* presetNeighbour(const std::vector<const PresetEntry*>& filter
 }
 
 const std::vector<const char*>& programPresetIds() {
-    static const std::vector<const char*> ids = {"kick", "bass", "arp", "pad"};  // append only: the numbers are for ever
+    // Append only, the numbers are for ever: hosts store them. From the first beta on this order is frozen. 1-4 are the first
+    // factory presets; 5-34 the bank, by category as in the browser and inside a category as in presets/factory/bank.json.
+    // A later preset goes to the end, whatever its category (the browser sorts on its own).
+    static const std::vector<const char*> ids = {
+        "kick", "bass", "arp", "pad",
+        // kick
+        "fold-kick",
+        // percussion
+        "burst-clap", "wire-snare", "tin-lid", "clay-circle",
+        // bass
+        "deep-current", "attractor-reese", "tunnel-roll", "jaw-motor", "floor-weight", "heavy-tally",
+        // lead
+        "vowel-line", "accent-acid", "wide-dawn", "stiff-wire", "amber-tine", "dew-thread",
+        // arp
+        "binary-stairs", "triple-lift", "night-gears",
+        // stab
+        "dub-chord", "corner-organ", "grim-swirl",
+        // pad
+        "golden-mist", "cellar-weather", "bit-fence", "slow-quilt",
+        // fx
+        "countdown-riser", "last-bounce", "wrist-wax",
+    };
     return ids;
 }
 

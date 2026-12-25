@@ -36,6 +36,7 @@ private:
     float min_ = 0.0f, max_ = 1.0f, lo_ = 0.0f, hi_ = 1.0f, macro_ = 0.0f;
     enum class Grab { None, Lo, Hi, Both } grab = Grab::None;
     float grabOffsetLo = 0.0f, grabOffsetHi = 0.0f;
+    FinePointer pointer;
 };
 
 // A slider or a combo that edits one patch setting (sqn::Setting).
@@ -50,6 +51,10 @@ public:
     // The simple view's look: no number box (the value pops up while dragging, `popupParent` holds the bubble), no range band
     // and no automation note under a control a macro drives (the control is only dimmed, its tooltip says why).
     void setSimple (juce::Component& popupParent);
+    // The header's look (the master): one row has no room for name, track and value there, so name and value are above and the
+    // track below over the whole width. Numeric controls only.
+    void setStacked();  // once, for good
+    juce::Label& nameLabel() { return label; }  // tests
     // The simple view gives the name half of the width; a longer name asks for more (its column then moves together).
     int neededLabelWidth() const;
     void setSimpleLabelWidth (int w) { if (w != simpleLabelWidth) { simpleLabelWidth = w; resized(); } }
@@ -62,7 +67,8 @@ public:
     juce::PopupMenu buildContextMenu();
     void applyContextChoice (int id);
     void mouseDown (const juce::MouseEvent&) override;
-    // Effect controls driven by a macro: the slider shows what the macro makes of the control and is read-only, a band under the row edits the range.
+    // Effect controls and the filter resonance driven by a macro: the slider shows what the macro makes of the control and is read-only, a band under
+    // the row edits the range. In the simple view the resonance keeps its band too: it stands where the slider was.
     bool isBound() const { return boundMacro >= 0; }
     int boundMacroIndex() const { return boundMacro; }
     RangeBand& rangeBand() { return band; }
@@ -79,13 +85,16 @@ public:
 
 private:
     void applyTheme();
+    bool compact() const { return simple && setting == sqn::Setting::FilterResonance; }
     void bindTo (int macro);
+    static constexpr int kCompactMacroWidth = 34;
     juce::String macroTitle (int macro) const;
     SqnProcessor& proc;
     sqn::Setting setting;
     bool choices_;
     bool refreshing = false;
     bool simple = false;
+    bool stacked = false;
     int simpleLabelWidth = 0;
     int boundMacro = -1;
     std::function<void (const sqn::CommandResult&)> reportErrorFn;
@@ -177,12 +186,13 @@ public:
     SoundPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
     void refresh();
     void retext();  // the language changed
+    int preferredHeight() const;  // kPreferredHeight plus a band under the control a macro drives
     juce::String voicesLabelText() const { return voices->labelText(); }
     ParamControl* macro (int i) { return macros[i]; }  // tests
     SettingControl* setting (sqn::Setting s) { for (auto* c : settings) if (c->settingId() == s) return c; return nullptr; }
     void resized() override;
     void lookAndFeelChanged() override { applyTheme(); }
-    static constexpr int kPreferredHeight = 22 + 2 * ParamControl::kMacroCellHeight + 6 + 22 + 13 * SettingControl::kHeight + 8;
+    static constexpr int kPreferredHeight = 22 + 2 * ParamControl::kMacroCellHeight + 6 + 22 + 14 * SettingControl::kHeight + 8;
 
 private:
     void applyTheme();

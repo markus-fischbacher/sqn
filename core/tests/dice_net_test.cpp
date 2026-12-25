@@ -28,7 +28,6 @@ int gChecks = 0, gFailures = 0;
     } while (0)
 
 const std::atomic<uint64_t> kJob{0};
-const DiceType kTypes[] = {DiceType::Kick, DiceType::Bass, DiceType::Arp, DiceType::Pad};
 
 Document patch(const std::string& osc, const std::string& amp = "gate") {
     Document d;
@@ -56,6 +55,9 @@ void checks() {
     // 9: still ringing 1 s after the last key.
     CHECK(probe(patch("0.5 * sin(tau * ph)", "exp(-t_off)"), DiceType::Bass) == DiceReject::Tail);
     CHECK(probe(patch("0.5 * sin(tau * ph)", "exp(-t_off * 20)"), DiceType::Bass) == DiceReject::None);
+    // 9 for an effect: it must end by itself, with the key still held.
+    CHECK(probe(patch("0.3 * sin(tau * ph)", "gate"), DiceType::Fx) == DiceReject::Tail);
+    CHECK(probe(patch("0.3 * sin(tau * ph)", "gate * clamp(4 - t, 0, 1)"), DiceType::Fx) == DiceReject::None);
     // 10: a click that cannot reach -18 LUFS with its peak under -1.5 dBFS.
     CHECK(probe(patch("sin(tau * ph * 4)", "exp(-t * 500) * gate"), DiceType::Kick) == DiceReject::Level);
 
@@ -130,7 +132,7 @@ void sample() {
         return res.doc;
     };
     const Document init = patch("sin(tau * ph)");
-    for (const DiceType t : kTypes) {
+    for (const DiceType t : kDiceTypes) {
         Document last;
         for (int n = 0; n < 25; ++n) {
             DiceRequest q;
@@ -139,7 +141,7 @@ void sample() {
             q.strength = n % 5 * 25;
             last = one(init, q);
         }
-        for (int n = 0; n < 7 && (static_cast<int>(t) < 4 || n < 4); ++n) {  // 25 mutations in all, as chains
+        for (int n = 0; n < 4; ++n) {  // 24 mutations in all, as chains
             DiceRequest q;
             q.type = t;
             q.mode = DiceMode::Mutate;
@@ -148,11 +150,11 @@ void sample() {
             last = one(last, q);
         }
     }
-    CHECK(throws == 125);
+    CHECK(throws == 174);  // 25 new throws per type and 24 mutations
     std::printf("  sample: %d throws, %d attempts\n", throws, attempts);
 
     // The same input gives the same bytes, after the net as well.
-    for (const DiceType t : kTypes) {
+    for (const DiceType t : kDiceTypes) {
         DiceRequest q;
         q.type = t;
         q.seed = 4242;

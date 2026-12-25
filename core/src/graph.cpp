@@ -346,6 +346,22 @@ Graph buildGraph(const Document& d) {
         it->ports.push_back({PortFn::EffectParam, SignalType::Control, i});
         edge(macroOut(m + 1), {CanvasKind::Effect, id, PortFn::EffectParam, i}, EdgeKind::Derived);
     }
+    // Room for the small curve under a slot node: unless something stands there.
+    std::vector<Box> boxes;
+    for (const GraphNode& n : g.nodes) {
+        if (n.kind == CanvasKind::Effect) continue;  // they stand to the right of everything
+        const Point2 p = nodePos(d, n.kind, n.id);
+        float w, h;
+        nodeSize(n.kind, w, h);
+        boxes.push_back({p.x, p.y, w, h});
+    }
+    for (GraphNode& n : g.nodes) {
+        if (n.kind != CanvasKind::Slot) continue;
+        const Point2 p = nodePos(d, n.kind, n.id);
+        n.curve = std::none_of(boxes.begin(), boxes.end(), [&](const Box& o) {
+            return o.x < p.x + kNodeW && p.x < o.x + o.w && o.y < p.y + kSlotH + kCurveH && p.y + kSlotH < o.y + o.h;
+        });
+    }
     return g;
 }
 
@@ -515,6 +531,7 @@ void nodeSize(CanvasKind kind, float& w, float& h) {
 
 void nodeSize(const GraphNode& node, float& w, float& h) {
     nodeSize(node.kind, w, h);
+    if (node.curve) h += kCurveH;
     if (node.kind == CanvasKind::Effect) h = kHeadH + 10.0f + 16.0f * static_cast<float>(node.ports.size());
 }
 

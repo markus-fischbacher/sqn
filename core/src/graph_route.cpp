@@ -178,7 +178,8 @@ Point2 portPoint(const GraphNode& node, const Box& r, const PortRef& port) {
             if (p.fn == port.fn && p.param == port.param) index = n;
             ++n;
         }
-    const float top = r.y + kHeadH + 4.0f, bottom = r.y + r.h - (node.kind == CanvasKind::Slot ? 16.0f : 6.0f);
+    // A slot's ports sit where they always did: the curve and the name line come below them.
+    const float top = r.y + kHeadH + 4.0f, bottom = node.kind == CanvasKind::Slot ? r.y + kSlotH - 16.0f : r.y + r.h - 6.0f;
     return {out ? r.x + r.w : r.x, top + (bottom - top) * (static_cast<float>(index) + 0.5f) / static_cast<float>(std::max(1, n))};
 }
 

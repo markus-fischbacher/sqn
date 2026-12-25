@@ -68,6 +68,9 @@ struct GraphNode {
     int slotIndex = -1;  // slots: position 0..7 (slot number = slotIndex + 1)
     Role role = Role::Osc;  // slots
     std::vector<GraphPort> ports;  // inputs first (top to bottom), then outputs
+    // Slot: there is room for the small curve. False only where a stored place puts another node right under this one (a layout made
+    // before nodes had curves): then the node stays small rather than cover it.
+    bool curve = false;
 };
 
 enum class EdgeKind : uint8_t {
@@ -108,6 +111,7 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
 // ---- sizes and default places (canvas units). The canvas draws nodes with these sizes and places a node without a stored position
 // by defaultNodePos(): slots left to right in the order of their number, macros above, morph nodes and the pad below, the output right.
 inline constexpr float kNodeW = 108.0f, kSlotH = 58.0f, kMorphH = 58.0f, kXyH = 74.0f, kMacroW = 52.0f, kMacroH = 26.0f, kOutputW = 88.0f, kOutputH = 58.0f;
+inline constexpr float kCurveH = 22.0f;  // the strip of the small curve a slot node may have below its ports
 inline constexpr float kColumn = 164.0f;  // distance between two slot columns (the gap is room for the cables)
 void nodeSize(CanvasKind kind, float& w, float& h);
 void nodeSize(const GraphNode& node, float& w, float& h);  // an effect node is as tall as its ports need
@@ -189,6 +193,24 @@ enum class DisconnectIssue : uint8_t { None, Derived, NeedsInput, NoSuchEdge };
 std::optional<Command> disconnectCommand(const Document& d, const GraphEdge& e, DisconnectIssue* issue = nullptr);
 // Delete on a selected morph node removes the node (SetMorph with present = false); false for everything else (a slot cannot be removed here).
 std::optional<Command> removeNodeCommand(const Document& d, CanvasKind kind, uint32_t id);
+
+// Drop a node onto a cable (graph_splice.cpp): slot `slot` is switched in between, A -> B becomes A -> slot -> B, under the rules of
+// checkConnection. In a formula EVERY read of the source is replaced (`replaced` says how often); `added`: the slot got `+ A`.
+enum class SpliceIssue : uint8_t {
+    None,
+    NotHere,        // not a slot, not a cable of this patch, or the slot is already one end of it: nothing to say
+    Derived,        // the cable only shows something (macro via knob, resonance, effects, output)
+    Rule,           // one of the two new connections is not allowed: `connect` says why
+    TargetReadsIt,  // the target reads the slot already
+};
+struct SplicePlan {
+    SpliceIssue issue = SpliceIssue::None;
+    ConnectIssue connect = ConnectIssue::None;
+    std::optional<Command> command;  // one Batch
+    int replaced = 0;
+    bool added = false;
+};
+SplicePlan planSplice(const Document& d, const GraphEdge& edge, SlotId slot);
 
 // Formula text edits behind the cable commands, public for tests. The token is the name that is read (`s2`, `m1`, `morph1`, `xy`, `xy_x`).
 std::string formulaWithRead(const std::string& text, std::string_view token);

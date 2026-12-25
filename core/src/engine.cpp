@@ -967,7 +967,16 @@ void Synth::handleNoteOff(int note) {
     Key& key = keys_[uz(note)];
     if (pedal_ && key.order != 0) key.sustained = true;
     else key = Key{};
+    // Voices held from before a switch to Mono or Legato are released by their own key as in Poly (SPEC "Moduswechsel"),
+    // also if that key was struck again since: the stack below only speaks for the mono voice.
+    auto releaseByKey = [&](Voice& v) {
+        if (!v.active || !v.gate || v.note != note || v.sustained) return;  // a sustained voice has its key up already
+        if (pedal_ && !v.fading) v.sustained = true;  // the pedal holds it: gate stays 1, t_off stays 0
+        else releaseVoice(v);
+    };
     if (voiceMode_ != VoiceMode::Poly && numHeld_ > 0) {
+        for (Voice& v : voices_)
+            if (!v.mono) releaseByKey(v);
         for (int i = 0; i < numHeld_; ++i)
             if (held_[uz(i)].note == note) {
                 if (held_[uz(i)].sustained) return;  // the key is already up, the pedal holds it
@@ -991,11 +1000,7 @@ void Synth::handleNoteOff(int note) {
             return;
         }
     }
-    for (Voice& v : voices_) {
-        if (!v.active || !v.gate || v.note != note || v.sustained) continue;  // a sustained voice has its key up already
-        if (pedal_ && !v.fading) v.sustained = true;  // the pedal holds it: gate stays 1, t_off stays 0
-        else releaseVoice(v);
-    }
+    for (Voice& v : voices_) releaseByKey(v);
 }
 
 // Mono and Legato: the sounding key is gone, play the key now on top of the stack.

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "sqn/engine.h"
+#include "sqn/json.h"  // parseNumber: the point, whatever the host's locale is
 
 namespace sqn {
 
@@ -59,9 +60,9 @@ inline bool parseScript(const std::string& textIn, std::vector<Note>& notes, std
         if (!(ls >> t)) continue;
         if (!(ls >> n >> v >> l) || (ls >> extra)) return error = "line " + std::to_string(lineNo) + ": expected: time note velocity length", false;
         Note x;
-        x.time = std::atof(t.c_str());
-        x.length = std::atof(l.c_str());
-        x.velocity = std::atof(v.c_str());
+        x.time = json::parseNumber(t);
+        x.length = json::parseNumber(l);
+        x.velocity = json::parseNumber(v);
         if (!parseNoteName(n, x.note)) return error = "line " + std::to_string(lineNo) + ": bad note '" + n + "'", false;
         if (!(x.time >= 0) || !(x.length > 0) || !(x.velocity >= 1 && x.velocity <= 127))
             return error = "line " + std::to_string(lineNo) + ": time >= 0, length > 0, velocity 1..127", false;

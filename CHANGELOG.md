@@ -40,6 +40,8 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 
 - A note could sound for ever after you bypassed the plug-in; held notes and echoes could come back after the DAW asked for silence.
 - Saving a project while you were editing could damage it or crash the DAW; loading from a DAW background thread could hang.
+- A held note could sound for ever if you switched from Poly to Mono or Legato and struck the same key again.
+- Dice throws could vanish without a message in a DAW that runs with German number format.
 - A preset with a faulty formula could play the formula of the sound before it.
 - "Save patch" wrote the wrong sound after the plug-in had rejected a project state.
 - The app could report "Recording saved" for a cut-off file, and could lose the last sound after a restart.

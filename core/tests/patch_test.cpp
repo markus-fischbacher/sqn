@@ -18,6 +18,7 @@
 
 #include "sqn/engine.h"
 #include "sqn/patches.h"
+#include "sqn/phrases.h"
 #include "sqn/session.h"
 #define SQN_ROWCOVER_NAME "sqn_patch_tests"
 #define SQN_ROWCOVER_COUNTERS gChecks, gFailures
@@ -231,6 +232,12 @@ void testLocale() {
         bool half = false, eighth = false;
         for (float c : f.program.constants) half = half || c == 0.5f, eighth = eighth || c == 0.125f;
         CHECK(half && eighth);
+    }
+    {  // note scripts too: the dice safety net plays them, inside the host's process
+        std::vector<Note> notes;
+        std::string error;
+        CHECK(parseScript("0.5 C3 100.5 0.25", notes, error));
+        CHECK(notes.size() == 1 && notes[0].time == 0.5 && notes[0].velocity == 100.5 && notes[0].length == 0.25);
     }
     std::setlocale(LC_NUMERIC, saved.c_str());
     std::printf("  locale test %s\n", set ? "ran with a German locale" : "ran (no German locale installed on this machine)");

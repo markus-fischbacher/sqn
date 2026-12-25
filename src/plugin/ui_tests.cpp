@@ -4,9 +4,11 @@
 // The whole run is repeated for each built-in theme (pictures in <screenshot dir>/<theme>/), then the theme tests run once.
 // No golden-image comparison in these tests: the pictures here are for eyes, the checks are on data and bounds. The picture gallery with
 // reference images is separate: `sqn_ui_tests <root> <out> --gallery` (tools/gallery/gallery.cpp).
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <regex>
+#include <thread>
 
 #include "PluginEditor.h"
 #include "PresetBrowser.h"
@@ -4455,6 +4457,20 @@ void staleNumberMenuTests()
     field.buildMenu (field.getText().indexOf ("0.7"));  // a menu of the new sound works
     field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
     CHECK (proc.session().document().slots[0].formula == "tri(ph) * k1");
+
+    // The host's state comes from its own thread and still waits when the entry is chosen: it stays as it was saved.
+    juce::MemoryBlock state;
+    proc.getStateInformation (state);
+    def.slots[0].formula = "saw(ph) * 0.7";
+    CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (def))).ok);
+    ed.refreshNow();
+    field.buildMenu (field.getText().indexOf ("0.7"));
+    std::thread host ([&] { proc.setStateInformation (state.getData(), static_cast<int> (state.getSize())); });
+    std::this_thread::sleep_for (std::chrono::milliseconds (100));
+    field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+    pumpUntil ([&] { return proc.session().document().slots[0].formula == "tri(ph) * k1"; }, 2000);
+    host.join();
+    CHECK (proc.session().document().slots[0].formula == "tri(ph) * k1" && proc.session().document().slots.size() == 1);
 }
 
 // A window that closes while the mouse button is still down (a key of the host) never sends the drag's end: the editor ends it, so

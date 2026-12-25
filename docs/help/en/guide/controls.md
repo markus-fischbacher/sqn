@@ -100,6 +100,8 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | Double-click a slot node | Open the slot |
 | Click a cable or a node, then **Delete** or Backspace | Cut the cable or remove the morph node |
 
+When a macro turns the filter resonance or an effect, you see that as a cable too: to the Filter slot (input **Reso**) or to a node **Chorus**, **Delay** or **Reverb** behind the output. Point at the cable and it says what the macro turns. These cables only show the connection; you make and remove it as usual by right-clicking the control. A cable with a node in its way goes around it.
+
 ## Preset list
 
 | You do | What happens |

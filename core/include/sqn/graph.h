@@ -6,6 +6,7 @@
 //   * an Osc slot takes its pitch from a Pitch slot (`pitchSource`),
 //   * a morph node or a pad corner takes a slot or morph node as input,
 //   * a macro drives a knob that a formula reads (derived, not editable here),
+//   * a macro drives the filter resonance (into the Filter slot) or a setting of an effect (into that effect's node, behind the output),
 //   * the output takes the sound and the voice controls (derived).
 // A change of a cable is a Command (connectCommand / disconnectCommand): the canvas has no state of its own. Why: Undo, Redo, host
 // gestures and MCP changes then work exactly as for the slot list. Rules and the mapping of a cable to a formula edit: core/docs/commands.md
@@ -43,6 +44,8 @@ enum class PortFn : uint8_t {
     MorphPos,     // morph node: the control formula reads this (only shown while a control formula exists; not connectable)
     AudioIn,      // output: the sound (not connectable)
     VoiceIn,      // output: the slots that shape the voice (Amp, Filter, Gate, Note-Index; not connectable)
+    Resonance,    // Filter slot: the filter resonance, while a macro drives it (not connectable)
+    EffectParam,  // effect node: one setting a macro drives, named by `param` (not connectable)
 };
 bool isOutputPort(PortFn fn);
 bool isConnectable(PortFn fn);  // can the user drag a cable onto it
@@ -51,11 +54,13 @@ struct PortRef {
     CanvasKind kind = CanvasKind::Slot;
     uint32_t id = 0;
     PortFn fn = PortFn::Out;
+    int param = -1;  // EffectParam: the Setting (document.h), so that a node can have one port per driven setting
     bool operator==(const PortRef&) const = default;
 };
 struct GraphPort {
     PortFn fn = PortFn::Out;
     SignalType type = SignalType::Audio;  // for an input: the shape it is drawn with; what it accepts is decided by checkConnection
+    int param = -1;                       // EffectParam: the Setting
 };
 struct GraphNode {
     CanvasKind kind = CanvasKind::Slot;
@@ -105,9 +110,35 @@ std::vector<bool> flowingEdges(const Document& d, const Graph& g, const FlowStat
 inline constexpr float kNodeW = 108.0f, kSlotH = 58.0f, kMorphH = 58.0f, kXyH = 74.0f, kMacroW = 52.0f, kMacroH = 26.0f, kOutputW = 88.0f, kOutputH = 58.0f;
 inline constexpr float kColumn = 164.0f;  // distance between two slot columns (the gap is room for the cables)
 void nodeSize(CanvasKind kind, float& w, float& h);
-struct Point2 { float x = 0, y = 0; };
+void nodeSize(const GraphNode& node, float& w, float& h);  // an effect node is as tall as its ports need
+struct Point2 {
+    float x = 0, y = 0;
+    bool operator==(const Point2&) const = default;
+};
 Point2 defaultNodePos(const Document& d, CanvasKind kind, uint32_t id);
 Point2 nodePos(const Document& d, CanvasKind kind, uint32_t id);  // stored, else default
+// The effect nodes stand in a column of their own behind everything else, one below the other. `graph` = buildGraph(d).
+Point2 effectNodePos(const Document& d, const Graph& graph, uint32_t id);
+
+// ---- where the cables run (graph_route.cpp). The canvas draws these lines and the tests count on them.
+struct Box { float x = 0, y = 0, w = 0, h = 0; };
+inline constexpr float kHeadH = 18.0f;  // the head line of a node; ports start below it
+// Where a port sits on a node drawn at `box`.
+Point2 portPoint(const GraphNode& node, const Box& box, const PortRef& port);
+// A cable as a line from the output port to the input port.
+struct Cable {
+    std::vector<Point2> line;
+    bool routed = false;  // the plain curve would have run through a node, so this goes around in the free lanes
+};
+// The plain curve between two ports (what a cable looks like when nothing is in its way, and while one is dragged).
+Cable curveCable(Point2 from, Point2 to);
+// One cable per entry of `graph.edges`; `boxes` has one entry per graph.nodes. A cable runs through no node where a way exists.
+// Deterministic (whole canvas units, fixed order), so Mac and Windows draw the same.
+std::vector<Cable> routeCables(const Graph& graph, const std::vector<Box>& boxes);
+// Does the line run through one of the boxes? (Touching an edge, as at a port, does not count.)
+bool runsThrough(const std::vector<Point2>& line, const Box& box);
+// How often two cables with different sources cross.
+int crossingCount(const Graph& graph, const std::vector<Cable>& cables);
 
 // ---- connections
 enum class ConnectIssue : uint8_t {
@@ -154,6 +185,9 @@ std::string readTokenFor(const Document& d, const PortRef& from);
 
 // True when the slot with the 0-based index `slotIndex` may read the output of a morph node (id 1..4) or of the XY pad (id 1): the node exists
 // and all its inputs lie in slots below this one (the same rule the cables follow). For the legend of a slot.
+// The effect node a setting of an effect belongs to (1 chorus, 2 delay, 3 reverb).
+uint32_t effectNodeOf(Setting s);
+
 bool nodeReadableBySlot(const Document& d, CanvasKind kind, uint32_t id, int slotIndex);
 
 }  // namespace sqn

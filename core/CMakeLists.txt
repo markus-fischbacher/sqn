@@ -170,6 +170,7 @@ add_library(sqn_core STATIC
     src/theme.cpp
     src/curves.cpp
     src/graph.cpp
+    src/graph_route.cpp
     src/number_knob.cpp
     src/blocks.cpp
     src/preset_library.cpp

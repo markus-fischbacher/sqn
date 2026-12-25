@@ -2394,5 +2394,17 @@
  "field.redo": {
   "de": "Tippen wiederholen",
   "en": "Redo typing"
+ },
+ "canvas.port_resonance": {
+  "de": "Reso",
+  "en": "Reso"
+ },
+ "canvas.port_resonance_long": {
+  "de": "Resonanz",
+  "en": "Resonance"
+ },
+ "canvas.node_effect_tooltip": {
+  "de": "{node}: ein Effekt hinter dem Ausgang. Hier siehst Du, was Macros daran drehen. Einstellen kannst Du ihn im Tab „Effekte“.",
+  "en": "{node}: an effect behind the output. This shows what macros turn there. You set it up in the “Effects” tab."
  }
 }

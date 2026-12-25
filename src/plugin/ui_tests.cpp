@@ -3404,6 +3404,19 @@ void canvasTests()
             CHECK (cv.graph().find (e.from.kind, e.from.id) != nullptr && cv.graph().find (e.to.kind, e.to.id) != nullptr);
         // the same graph as the core builds from the document: one source of truth
         CHECK (cv.graph().edges == sqn::buildGraph (d).edges);
+        // no cable runs through a node
+        for (const auto& e : cv.graph().edges)
+        {
+            std::vector<sqn::Point2> line;
+            for (const auto& p : cv.cableLine (e))
+                line.push_back ({ p.x, p.y });
+            CHECKM (line.size() >= 2, "%s: a cable without a line", preset.id);
+            for (const auto& n : cv.graph().nodes)
+            {
+                const auto r = cv.nodeRect (n.kind, n.id);
+                CHECKM (! sqn::runsThrough (line, { r.getX(), r.getY(), r.getWidth(), r.getHeight() }), "%s: a cable runs through a node", preset.id);
+            }
+        }
         if (std::string (preset.id) == "kick")
         {
             shot (ed, "canvas-kick");
@@ -3413,6 +3426,39 @@ void canvasTests()
             CHECK (pitchCable);
         }
     }
+
+    // a2) a macro on the resonance and on effect settings has a cable, and its tooltip names the setting
+    const auto langBefore = ui::langChoice();
+    for (const auto lang : { ui::LangChoice::De, ui::LangChoice::En })
+    {
+        ui::setLangChoice (lang);
+        for (const auto& preset : sqn::builtinPresets())
+        {
+            const bool reso = preset.doc.resonanceMacro.macro >= 0;
+            if (! reso && preset.doc.fxMacroBindings.empty())
+                continue;
+            CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+            ed.refreshNow();
+            cv.fitAll();
+            for (const auto& e : cv.graph().edges)
+            {
+                if (e.to.fn != sqn::PortFn::Resonance && e.to.fn != sqn::PortFn::EffectParam)
+                    continue;
+                CHECK (e.from.kind == sqn::CanvasKind::Macro && e.kind == sqn::EdgeKind::Derived);
+                const auto line = cv.cableLine (e);
+                bool named = false;  // some point of the cable that is its own shows the tooltip with the setting
+                const auto name = e.to.fn == sqn::PortFn::Resonance ? tr (ui::Text::canvas_port_resonance_long) : ui::CanvasView::effectSettingName (e.to.param);
+                for (size_t i = 0; i + 1 < line.size() && ! named; ++i)
+                    for (float t = 0.1f; t < 1.0f && ! named; t += 0.2f)
+                    {
+                        cv.hover (cv.toScreen (line[i] + (line[i + 1] - line[i]) * t));
+                        named = cv.getTooltip().contains (name);
+                    }
+                CHECKM (named, "%s: the tooltip does not name %s", preset.id, name.toRawUTF8());
+            }
+        }
+    }
+    ui::setLangChoice (langBefore);
 
     SQN_COVERS ("P2-8.3", "P2-8.4", "P2-8.5", "P2-8.6");
     // b) cables on a small patch
@@ -10415,6 +10461,10 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
           } },
     };
 }
+
+
+
+
 
 int main (int argc, char** argv)
 {

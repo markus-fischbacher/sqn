@@ -1061,9 +1061,8 @@ SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResul
 {
     legendsDefault = UserSettings::get ("slot_legends", "0") == "1";
     applyTexts();
-    library.onClick = [this] { if (onLibrary) onLibrary(); };
-    addAndMakeVisible (library);
-    add.onClick = [this]
+    buttons.library.onClick = [this] { if (onLibrary) onLibrary(); };
+    buttons.add.onClick = [this]
     {
         flush();
         const auto& d = proc.session().document();
@@ -1081,8 +1080,9 @@ SlotList::SlotList (SqnProcessor& p, std::function<void (const sqn::CommandResul
         const auto res = proc.execute (sqn::AddSlot { 0, -1, s });
         if (! res.ok)
             reportError (res);
+        else if (onSlotAdded)
+            onSlotAdded();
     };
-    addAndMakeVisible (add);
 }
 
 void SlotList::setAssist (FormulaAssist* a)
@@ -1094,10 +1094,10 @@ void SlotList::setAssist (FormulaAssist* a)
 
 void SlotList::applyTexts()
 {
-    add.setButtonText (tr (Text::slots_add));
-    add.setTooltip (tr (Text::slots_add_tooltip));
-    library.setButtonText (tr (Text::lib_button));
-    library.setTooltip (tr (Text::lib_button_tooltip));
+    buttons.add.setButtonText (tr (Text::slots_add));
+    buttons.add.setTooltip (tr (Text::slots_add_tooltip));
+    buttons.library.setButtonText (tr (Text::lib_button));
+    buttons.library.setTooltip (tr (Text::lib_button_tooltip));
 }
 
 void SlotList::retext()
@@ -1117,7 +1117,7 @@ int SlotList::preferredHeight() const { return preferredHeight (getWidth()); }
 
 int SlotList::preferredHeight (int width) const
 {
-    int h = 44;
+    int h = 8;  // room below the last slot
     for (auto* r : rows)
         h += r->preferredHeight (width);
     return h;
@@ -1170,7 +1170,7 @@ void SlotList::refresh()
     curveSource.update (d);  // compiles only when a formula, role or node changed, not for a knob move
     for (auto* r : rows)
         r->refresh();
-    add.setEnabled (d.slots.size() < static_cast<size_t> (sqn::kNumSlots));
+    buttons.add.setEnabled (d.slots.size() < static_cast<size_t> (sqn::kNumSlots));
     resized();
 }
 
@@ -1183,7 +1183,5 @@ void SlotList::resized()
         r->setBounds (0, y, getWidth(), h);
         y += h;
     }
-    add.setBounds (8, y + 8, 180, 28);
-    library.setBounds (add.getRight() + 8, y + 8, 180, 28);
 }
 }

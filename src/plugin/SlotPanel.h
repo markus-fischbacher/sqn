@@ -224,6 +224,29 @@ private:
     juce::Label pitchLabel, osLabel, errorLabel;
 };
 
+// The fixed row under the slot list: "add slot" and "library", always in sight. It belongs to the list, the editor places it.
+class SlotBar : public juce::Component
+{
+public:
+    static constexpr int kHeight = 36;
+    juce::TextButton add, library;
+    SlotBar()
+    {
+        addAndMakeVisible (add);
+        addAndMakeVisible (library);
+    }
+    void resized() override
+    {
+        add.setBounds (8, 4, 180, 28);
+        library.setBounds (add.getRight() + 8, 4, 180, 28);
+    }
+    void paint (juce::Graphics& g) override
+    {
+        g.setColour (col::line());
+        g.fillRect (0, 0, getWidth(), 1);
+    }
+};
+
 class SlotList : public juce::Component
 {
 public:
@@ -242,8 +265,10 @@ public:
     int preferredHeight (int width) const;  // at this width (the legends wrap)
     std::function<void()> onHeightChanged;  // a legend was shown or hidden: the owner resizes the list
     std::function<void()> onLibrary;        // the "Bibliothek" button beside "add slot"
-    juce::Button& libraryButton() { return library; }
-    juce::Button& addButton() { return add; }
+    std::function<void()> onSlotAdded;      // "add slot" added one: the owner brings it into view
+    SlotBar& bar() { return buttons; }
+    juce::Button& libraryButton() { return buttons.library; }
+    juce::Button& addButton() { return buttons.add; }
     void setLegendDefault (bool on);        // "always show legends" (gear menu): every slot follows it again
     bool legendDefault() const { return legendsDefault; }
 
@@ -260,6 +285,6 @@ private:
     FormulaAssist* assist = nullptr;
     sqn::curves::CurveSource curveSource;  // compiled once for all curves of the list
     juce::OwnedArray<SlotRow> rows;
-    juce::TextButton add, library;
+    SlotBar buttons;
 };
 }

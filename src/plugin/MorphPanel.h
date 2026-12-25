@@ -29,6 +29,7 @@ private:
     SqnProcessor& proc;
     float x = 0.5f, y = 0.5f;
     bool dragging = false;
+    FinePointer pointer;
 };
 
 class MorphPanel : public juce::Component

@@ -1037,7 +1037,7 @@ Der UI/UX-Designer hat die Abschnitte zu Canvas, Formeleditor, Themes, Macros un
 ### Ansichten im Überblick
 
 - **Einfach (Standard):** Preset-Browser mit Suche und Pfeilen, acht benannte Macros, XY-Pad, Würfel mit Sperren, Effekte, Klanganzeige, Rückgängig und Wiederholen. Keine Formeln, keine Slots.
-- **Experte:** Slot-Liste mit Statusanzeigen, Formeleditor mit Kurve und Funktionspanel, Regler mit Macro-Verbindungen, Aktivitätsprotokoll. Das Canvas ist die dritte Stufe und bleibt eine Erweiterung dieser Ansicht. Der Master-Regler ist bei 960×600 sichtbar, und der Knopf „Bibliothek“ sitzt fest in einer Leiste unter der Slot-Liste (wird gerade gebaut; Maxx, 24.12.2026).
+- **Experte:** Slot-Liste mit Statusanzeigen, Formeleditor mit Kurve und Funktionspanel, Regler mit Macro-Verbindungen, Aktivitätsprotokoll. Das Canvas ist die dritte Stufe und bleibt eine Erweiterung dieser Ansicht. Der Master-Regler ist bei 960×600 sichtbar, und der Knopf „Bibliothek“ sitzt fest in einer Leiste unter der Slot-Liste (Maxx, 24.12.2026).
 - **Kopfzeile (immer da):** Preset-Name, Rückgängig und Wiederholen, Ansichtswechsel, Theme, MCP-Anzeige. CPU-Anzeige und MIDI-Lampe kommen im Plugin später (Maxx, 24.12.2026).
 
 ### Zu entscheiden

@@ -6,6 +6,7 @@
 
 #include <cstdlib>
 #include <initializer_list>
+#include <utility>
 
 #include "Texts.h"
 #include "sqn/formula_assist.h"
@@ -144,12 +145,164 @@ juce::Font mono (float size, bool bold = false);
 void releaseFontCache();
 juce::Font labelFont (bool bold = false);  // small labels and units: the theme's sizeLabel
 
+// ---- Fine mode (SPEC-oberflaeche section 7): while Shift is down, a drag, a wheel step or an arrow key moves a value a tenth as far.
+inline constexpr float kFine = 0.1f;
+
+// The pointer of a fine drag. It adds up the movements of the real pointer (a tenth of each while Shift is down), so pressing or
+// releasing Shift in the middle of a drag moves nothing. `area` holds the positions that still change the value: a fine movement
+// starts from inside it, or a pointer that had left the control would have to come all the way back first.
+struct FinePointer
+{
+    void start (juce::Point<float> pointer, juce::Point<float> from) { last = pointer; at = from; }
+    juce::Point<float> move (juce::Point<float> pointer, bool fine, juce::Rectangle<float> area)
+    {
+        if (fine)
+            at = area.getConstrainedPoint (at);
+        at += (pointer - last) * (fine ? kFine : 1.0f);
+        last = pointer;
+        return at;
+    }
+    juce::Point<float> last, at;
+};
+
+// juce::Slider with the fine mode, for every slider and knob that sets a value.
+class FineSlider : public juce::Slider
+{
+public:
+    // Wheel steps and repeated arrow keys on one control are one undo step: every change goes through stepEdit, which keeps that
+    // step open (SqnProcessor::stepEdit), stepEnd closes it. Unset (a control that is not part of the sound): nothing to group.
+    std::function<void (int heldKey, const std::function<void()>& change)> stepEdit;
+    std::function<void()> stepEnd;
+    ~FineSlider() override { endStep(); }
+    void focusLost (FocusChangeType) override { endStep(); }
+    void mouseExit (const juce::MouseEvent& e) override
+    {
+        juce::Slider::mouseExit (e);
+        if (! isMouseOver (true))  // the pointer on the slider's own number box has not left
+            endStep();
+    }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        drag.start (e.position, e.position);
+        downAt = e.position;
+        downPos = valueToProportionOfLength (getValue());
+        // A linear slider jumps to the click. With Shift held it must not: this drag moves from where the value is.
+        relative = e.mods.isShiftDown() && ! e.mods.isPopupMenu() && isLinear() && getSliderSnapsToMousePosition();
+        if (relative)
+        {
+            sensitivity = getMouseDragSensitivity();
+            setMouseDragSensitivity (juce::jmax (1, juce::roundToInt (trackLength())));
+            setSliderSnapsToMousePosition (false);
+        }
+        juce::Slider::mouseDown (e);
+    }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        juce::Slider::mouseDrag (e.withNewPosition (drag.move (e.position, e.mods.isShiftDown(), valueArea())));
+    }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        juce::Slider::mouseUp (e);
+        if (std::exchange (relative, false))
+        {
+            setSliderSnapsToMousePosition (true);
+            setMouseDragSensitivity (sensitivity);
+        }
+    }
+    // Where the plain wheel is switched off so that it scrolls the panel, it moves the value with Cmd/Ctrl, and finely with Shift.
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+    {
+        const bool fine = e.mods.isShiftDown(), forced = fine || e.mods.isCommandDown();
+        if (! isEnabled() || ! (forced || isScrollWheelEnabled()))
+        {
+            juce::Slider::mouseWheelMove (e, wheel);  // the panel scrolls, also with the momentum of a trackpad
+            return;
+        }
+        if (wheel.isInertial)
+            return;  // the fingers have left the trackpad: momentum moves no value
+        auto w = wheel;
+        if (fine)
+        {
+            if (juce::exactlyEqual (w.deltaY, 0.0f))  // macOS turns the wheel sideways while Shift is down
+                w.deltaY = w.deltaX;
+            w.deltaX = 0.0f;
+            w.deltaY *= kFine;
+        }
+        const bool enabled = isScrollWheelEnabled();
+        setScrollWheelEnabled (true);
+        if (e.mods.isAnyMouseButtonDown())
+            juce::Slider::mouseWheelMove (e, w);  // ignored by JUCE: the drag owns the value
+        else
+            step (0, [&] { juce::Slider::mouseWheelMove (e, w); });
+        setScrollWheelEnabled (enabled);
+    }
+    // The plain arrows are JUCE's own (it ignores keys with a modifier). Shift: a tenth of that step, or one step of a stepped control.
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        const int code = k.getKeyCode();
+        const int dir = code == juce::KeyPress::upKey || code == juce::KeyPress::rightKey ? 1
+                      : code == juce::KeyPress::downKey || code == juce::KeyPress::leftKey ? -1 : 0;
+        const bool fine = k.getModifiers() == juce::ModifierKeys (juce::ModifierKeys::shiftModifier);
+        if (dir == 0 || (k.getModifiers().isAnyModifierKeyDown() && ! fine))
+            return juce::Slider::keyPressed (k);
+        bool used = true;
+        step (code, [&]
+        {
+            if (! fine)
+            {
+                used = juce::Slider::keyPressed (k);
+                return;
+            }
+            const double by = getInterval() > 0.0 ? getInterval() : (getMaximum() - getMinimum()) * 0.01 * static_cast<double> (kFine);
+            setValue (getValue() + dir * by, juce::sendNotificationSync);
+        });
+        return used;
+    }
+
+private:
+    void step (int heldKey, const std::function<void()>& change)
+    {
+        if (stepEdit)
+            stepEdit (heldKey, change);
+        else
+            change();
+    }
+    void endStep()
+    {
+        if (stepEnd)
+            stepEnd();
+    }
+    bool isLinear() const { return isHorizontal() || isVertical(); }
+    float trackLength() { return std::abs (getPositionOfValue (getMaximum()) - getPositionOfValue (getMinimum())); }
+    juce::Rectangle<float> valueArea()
+    {
+        constexpr float far = 1.0e6f;  // the direction that does not count
+        if (isLinear() && ! relative && getSliderSnapsToMousePosition())  // the pointer's place on the track is the value
+        {
+            const float a = getPositionOfValue (getMinimum()), b = getPositionOfValue (getMaximum());
+            return isHorizontal() ? juce::Rectangle<float>::leftTopRightBottom (juce::jmin (a, b), -far, juce::jmax (a, b), far)
+                                  : juce::Rectangle<float>::leftTopRightBottom (-far, juce::jmin (a, b), far, juce::jmax (a, b));
+        }
+        // Relative drag: getMouseDragSensitivity() points from the value at the click are the whole range.
+        const float length = static_cast<float> (getMouseDragSensitivity());
+        const float before = static_cast<float> (downPos) * length, after = length - before;
+        if (isHorizontal())
+            return juce::Rectangle<float>::leftTopRightBottom (downAt.x - before, -far, downAt.x + after, far);
+        return juce::Rectangle<float>::leftTopRightBottom (-far, downAt.y - after, far, downAt.y + before);
+    }
+    FinePointer drag;
+    juce::Point<float> downAt;
+    double downPos = 0.0;
+    int sensitivity = 250;
+    bool relative = false;
+};
+
 // A tab of the main tab bar. The six tabs must fit side by side in the right column (340-440 points), so the font is 13 points, 12 in the
 // compact layout, and a tab is as wide as its text plus a little: JUCE's default (text plus the bar's depth) would make the bar squeeze
 // the texts into two lines (found by the package 9 screenshots).
 // A control the keyboard reaches (SPEC-oberflaeche: all of them by Tab, with a visible frame, arrow keys change them; the
-// arrows are JUCE's own). The frame is drawn only while it has the focus.
-class Slider : public juce::Slider
+// arrows are JUCE's own, Shift plus arrow is FineSlider's). The frame is drawn only while it has the focus.
+class Slider : public FineSlider
 {
 public:
     Slider() { setWantsKeyboardFocus (true); }
@@ -161,7 +314,11 @@ public:
         g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 3.0f, 1.0f);
     }
     void focusGained (FocusChangeType) override { repaint(); }
-    void focusLost (FocusChangeType) override { repaint(); }
+    void focusLost (FocusChangeType cause) override
+    {
+        FineSlider::focusLost (cause);
+        repaint();
+    }
 };
 
 class TabButton : public juce::TabBarButton
@@ -204,6 +361,10 @@ public:
     // system font at half the bar's height: in a narrow theme font the measured tab was too narrow for it ("Funktione").
     void drawTabButton (juce::TabBarButton&, juce::Graphics&, bool highlighted, bool down) override;
     juce::Label* createSliderTextBox (juce::Slider&) override;
+    // A slider with the property kStackedSlider has two rows: the number box at the top right, the track below it over the whole width.
+    static constexpr const char* kStackedSlider = "sqnStacked";
+    static constexpr int kStackedTopRow = 16;
+    juce::Slider::SliderLayout getSliderLayout (juce::Slider&) override;
     // Corner radius and border width of buttons, fields and boxes come from the theme (radiusControl, borderWidth).
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;
     void drawComboBox (juce::Graphics&, int width, int height, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;

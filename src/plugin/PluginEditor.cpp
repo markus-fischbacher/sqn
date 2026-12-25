@@ -222,6 +222,12 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     };
     slots.setAssist (&assist);
     slots.onHeightChanged = [this] { layoutSlots(); };
+    slots.onSlotAdded = [this]  // the button stays put, so the list scrolls to the new row
+    {
+        refreshNow();
+        if (auto* row = slots.row (slots.rowCount() - 1))
+            slotView.setViewPosition (0, juce::jmin (row->getY(), juce::jmax (0, slots.getHeight() - slotView.getViewHeight())));
+    };
     assist.fallbackField = [this] () -> ui::FormulaEditor* { auto* r = slots.row (0); return r != nullptr ? &r->formulaField() : nullptr; };
     assist.openHelpPage = [this] (const std::string& file) { return openHelpPage (file); };
     assist.onActiveChanged = [this] { functions.refresh(); };
@@ -243,8 +249,12 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     slotView.setViewedComponent (&slots, false);
     slotView.setScrollBarsShown (true, false);
 
+    slotColumn.setInterceptsMouseClicks (false, true);
+    slotColumn.addAndMakeVisible (slotView);
+    slotColumn.addAndMakeVisible (slots.bar());
+
     for (juce::Component* c : std::initializer_list<juce::Component*> { &title, &subtitle, &previousPreset, &presetButton, &nextPreset, &undoButton, &redoButton, &referenceButton, &themeButton, &settingsButton, &zoomButton, &panicButton, &viewButton, &master, &meter, &lamp,
-                                                                        &slotView, &tabs, &status, &cost, &helpButton })
+                                                                        &slotColumn, &tabs, &status, &cost, &helpButton })
         addAndMakeVisible (c);
 
     proc.session().addListener (this);
@@ -252,6 +262,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     proc.presetService().refresh ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->updatePresetHeader(); });
     currentView = storedView();
     applyTheme();
+    master.setStacked();  // after the theme: it makes the number box anew, with the theme's colours
     applyView();
     refreshNow();
     if (proc.startChoicePending())
@@ -379,9 +390,9 @@ void SqnEditor::resized()
     title.setBounds (name.removeFromTop (26));
     subtitle.setBounds (name);
     head.removeFromLeft (4);
-    // Three tiers: compact (below 960x600) has symbols without labels, the normal header has the labels, the wide one (from 1100) also the
+    // Three tiers: compact (below 960x600) has symbols without labels, the normal header has the labels, the wide one (from 1200) also the
     // theme's name. The meter and the preset button follow.
-    const bool wide = ! compact && getWidth() >= 1100;
+    const bool wide = ! compact && getWidth() >= ui::win::kWideHeaderW;
     auto preset = head.removeFromLeft (compact ? 120 : wide ? 190 : 128).reduced (0, 5);  // the arrows are inside it: nothing else moves
     previousPreset.setBounds (preset.removeFromLeft (18));
     nextPreset.setBounds (preset.removeFromRight (18));
@@ -412,8 +423,9 @@ void SqnEditor::resized()
     panicButton.setButtonText (wide ? ui::tr (ui::Text::header_panic) : juce::String());
     lamp.setBounds (head.removeFromRight (20).reduced (0, 8));
     meter.setBounds (head.removeFromRight (compact ? 44 : wide ? 130 : 66));
-    head.removeFromRight (10);
-    master.setBounds (head.removeFromRight (juce::jmin (300, head.getWidth())).withHeight (ui::SettingControl::kHeight).withY (head.getY() + 5));
+    head.removeFromRight (compact ? 4 : 10);
+    // Name and value above, the track below over the whole width: one row left no track at the default size.
+    master.setBounds (head.removeFromRight (juce::jmin (220, head.getWidth())).withTrimmedLeft (compact ? 6 : 4));  // apart from Panic
 
     r.removeFromBottom (30);
     layoutFooter();
@@ -427,6 +439,7 @@ void SqnEditor::resized()
     if (simpleShown)
     {
         slotView.setVisible (false);
+        slotColumn.setVisible (false);
         // Under the header the theme's decoration line stays visible; in the app layoutApp has kept it free already.
         const auto area = appBarPtr == nullptr ? r.withTrimmedTop (3) : r;
         simplePort.setBounds (area);
@@ -437,14 +450,19 @@ void SqnEditor::resized()
     else if (canvasWide())  // the canvas needs room: it replaces the slot list while its tab is open (the tab bar stays, to get back)
     {
         slotView.setVisible (false);
+        slotColumn.setVisible (false);
         tabs.setBounds (r.reduced (4));
     }
     else
     {
         slotView.setVisible (true);
+        slotColumn.setVisible (true);
         auto right = r.removeFromRight (juce::jlimit (360, 440, getWidth() * 38 / 100));
         tabs.setBounds (right.reduced (4));
-        slotView.setBounds (r.reduced (4));
+        slotColumn.setBounds (r.reduced (4));
+        auto column = slotColumn.getLocalBounds();
+        slots.bar().setBounds (column.removeFromBottom (ui::SlotBar::kHeight));
+        slotView.setBounds (column);
     }
     {
         const int h = juce::jmax (diceView.getHeight(), ui::DicePanel::kColumnHeight);
@@ -1245,7 +1263,7 @@ void SqnEditor::updateThemeButton()
     const auto* e = themes->catalog().find (themes->activeKey());
     const juce::String name = e != nullptr ? juce::String::fromUTF8 (e->displayName (ui::lang()).c_str()) : juce::String ("Theme");
     // Only the wide header has room for the name.
-    themeButton.setButtonText (compact ? juce::String() : getWidth() < 1100 ? juce::String ("Theme") : name + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
+    themeButton.setButtonText (compact ? juce::String() : getWidth() < ui::win::kWideHeaderW ? juce::String ("Theme") : name + juce::String (juce::CharPointer_UTF8 ("  \xe2\x96\xbe")));
 }
 
 void SqnEditor::showNotice (const sqn::Diagnostic& d)
@@ -1782,6 +1800,7 @@ void SqnEditor::savePatchFile (juce::File f)
         f = f.withFileExtension (sqn::kPatchFileExtension);
     // The patch that is shown and heard, not Session::save(): after a rejected project state that returns the rejected bytes, which belong
     // to the DAW project (getStateInformation), not to a patch file.
+    proc.interruptStepEdit();
     const std::string bytes = sqn::serializePatch (proc.session().document());
     if (! ui::writeWholeFile (f, bytes))
         showMessage (ui::tr (ui::Text::file_unwritable));

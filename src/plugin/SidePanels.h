@@ -36,6 +36,7 @@ private:
     float min_ = 0.0f, max_ = 1.0f, lo_ = 0.0f, hi_ = 1.0f, macro_ = 0.0f;
     enum class Grab { None, Lo, Hi, Both } grab = Grab::None;
     float grabOffsetLo = 0.0f, grabOffsetHi = 0.0f;
+    FinePointer pointer;
 };
 
 // A slider or a combo that edits one patch setting (sqn::Setting).
@@ -50,6 +51,10 @@ public:
     // The simple view's look: no number box (the value pops up while dragging, `popupParent` holds the bubble), no range band
     // and no automation note under a control a macro drives (the control is only dimmed, its tooltip says why).
     void setSimple (juce::Component& popupParent);
+    // The header's look (the master): one row has no room for name, track and value there, so name and value are above and the
+    // track below over the whole width. Numeric controls only.
+    void setStacked();  // once, for good
+    juce::Label& nameLabel() { return label; }  // tests
     // The simple view gives the name half of the width; a longer name asks for more (its column then moves together).
     int neededLabelWidth() const;
     void setSimpleLabelWidth (int w) { if (w != simpleLabelWidth) { simpleLabelWidth = w; resized(); } }
@@ -89,6 +94,7 @@ private:
     bool choices_;
     bool refreshing = false;
     bool simple = false;
+    bool stacked = false;
     int simpleLabelWidth = 0;
     int boundMacro = -1;
     std::function<void (const sqn::CommandResult&)> reportErrorFn;

@@ -119,6 +119,17 @@ juce::Label* Look::createSliderTextBox (juce::Slider& s)
     return l;
 }
 
+juce::Slider::SliderLayout Look::getSliderLayout (juce::Slider& s)
+{
+    if (! s.getProperties()[kStackedSlider])
+        return juce::LookAndFeel_V4::getSliderLayout (s);
+    auto r = s.getLocalBounds();
+    juce::Slider::SliderLayout l;
+    l.textBoxBounds = r.removeFromTop (kStackedTopRow).removeFromRight (juce::jmin (s.getTextBoxWidth(), r.getWidth()));
+    l.sliderBounds = r.reduced (getSliderThumbRadius (s), 0);
+    return l;
+}
+
 void Look::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background, bool highlighted, bool down)
 {
     const float bw = theme().borderWidth, radius = theme().radiusControl;

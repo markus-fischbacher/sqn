@@ -30,6 +30,7 @@ struct McpState
     bool guarded = false;                       // unreleased changes of the AI: the guard is on (also with access off)
     sqn::mcp::Measure releaseMeasure = sqn::mcp::Measure::Pending;
     double releaseRiseDb = 0.0;                 // releasing makes it this much louder
+    uint64_t releaseMeasured = 0;               // the measurement these two belong to
 };
 
 class McpHost
@@ -44,6 +45,8 @@ public:
     virtual bool rejectProposal (const std::string& id) = 0;
     virtual void clearDecidedProposals() = 0;
     virtual void dismissLouderNotice() {}
-    virtual void keepSound() {}  // "Klang behalten": only ever from a click of the person
+    // "Klang behalten": only ever from a click of the person, with releaseMeasured of the state the button showed. Nothing is
+    // released if the session has moved on from it.
+    virtual void keepSound (uint64_t /*measured*/) {}
 };
 }

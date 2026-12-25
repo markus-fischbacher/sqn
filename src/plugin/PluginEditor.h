@@ -333,6 +333,7 @@ private:
     juce::Label title, subtitle, status, cost;
     juce::TextButton presetButton, zoomButton, helpButton, mcpButton, keepButton;
     double keepQuietUntil = 0.0;
+    uint64_t keepMeasured = 0;  // the measurement the label of keepButton says
     void updateKeepButton (const ui::McpState&);
     ui::McpHost* mcpHost = nullptr;
     std::unique_ptr<ui::McpPanel> mcpOverlay;

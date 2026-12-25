@@ -52,7 +52,7 @@ struct McpFakeHost : McpHost
         state.louder = 0.0;
         calls += "dismiss ";
     }
-    void keepSound() override { calls += "keep "; state.guarded = false; }
+    void keepSound (uint64_t) override { calls += "keep "; state.guarded = false; }
     void set (const std::string& id, sqn::mcp::ProposalState s)
     {
         for (auto& p : state.proposals)

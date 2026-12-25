@@ -38,6 +38,9 @@ std::optional<ToolResult> readDraft(const json::Value& draft, Document& out);
 // The safety net and the factory level (patch_gain_db is set); nothing: passed, `lufs` is the level reached.
 std::optional<ToolResult> levelDraft(Document& d, const std::function<bool()>& stop, double& lufs);
 // The members that tell an unattended client whether to try again; negative: not by itself.
+// Cleans every text of a patch a client wrote (spec 3.5): load_patch and drafts.
+void cleanTexts(Document& d);
+
 std::string retryMembers(int afterSeconds);
 inline constexpr const char* kPresetGuideName = "preset_guide";
 std::string presetGuideJson();

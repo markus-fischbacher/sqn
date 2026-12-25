@@ -1,22 +1,22 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# SQN-M019: Neuer Klang der KI nicht gespeichert
+# SQN-M019: Kein freier Regler
 
-**Meldung:** Der Entwurf hat die Prüfung nicht bestanden.
+**Meldung:** Es gibt keinen freien Regler mehr.
 
 ## Was ist passiert
 
-Die KI wollte einen neuen Klang als Preset speichern. SQN hat ihn vorher gespielt und gemessen: Er war stumm, hörte nach dem Loslassen nicht auf, ließ sich nicht auf den Werks-Pegel bringen oder lieferte ungültige Werte. Gespeichert wurde nichts, Dein Klang ist unverändert.
+Die KI wollte eine Zahl zum Regler machen. Jeder der 64 Regler wird gelesen, ist gebunden, gesperrt oder von Hand verändert. Es wurde nichts geändert.
 
 ## Wo
 
-Im Aktivitätsprotokoll des MCP-Servers. Die KI bekommt den Grund und die Messwerte.
+In der Antwort an das KI-Programm und im Aktivitätsprotokoll.
 
 ## Was tun
 
-Nichts. Die KI kann den Entwurf ändern und erneut schicken.
+Mach einen Regler frei: Nimm ihn aus Formeln und Bindungen und setze Name, Wert und Bereich zurück.
 
 ## Beispiel
 
-Ein Klang, der nach dem Loslassen weiterklingt
+Eine Zahl zum Regler machen, wenn alle 64 benutzt sind
 
 [Alle Fehler](index.md)

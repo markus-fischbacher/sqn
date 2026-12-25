@@ -5,7 +5,9 @@
 #include <cmath>
 
 #include "Ui.h"
+#include "sqn/blocks.h"
 #include "sqn/effects.h"
+#include "sqn/number_knob.h"
 #include "sqn/param_names.h"
 #include "sqn/scale.h"
 #include "sqn/tags.h"
@@ -275,6 +277,28 @@ void bindings (Out& out, const sqn::Document& a, const sqn::Document& b)
             out.lines.add (tr (Text::mcp_binding_added, { { "what", constant (b, c) } }));
 }
 
+// A block copy is code that formulas run. One that is not the shipped block of its name (a client's, one of the person's
+// files) is shown like a formula: the slot line alone would only say its name.
+void blocks (Out& out, const sqn::Document& a, const sqn::Document& b)
+{
+    for (const auto& now : b.blocks)
+    {
+        const auto was = std::find_if (a.blocks.begin(), a.blocks.end(), [&now] (const sqn::BlockCopy& c) { return c.id == now.id; });
+        if (was != a.blocks.end() && *was == now)
+            continue;
+        if (const auto* shipped = sqn::BlockLibrary::builtin().get (now.id); shipped != nullptr && shipped->copy() == now)
+            continue;
+        juce::StringArray params;
+        for (const auto& p : now.params)
+            params.add (text (p));
+        const auto title = text (now.id) + "(" + params.joinIntoString (", ") + ")";
+        if (was != a.blocks.end())
+            out.formula (title, was->formula, now.formula);
+        else
+            out.change (title, tr (Text::mcp_none), quoted (now.formula));
+    }
+}
+
 void morphs (Out& out, const sqn::Document& a, const sqn::Document& b)
 {
     for (size_t n = 0; n < b.morphs.size(); ++n)
@@ -340,6 +364,13 @@ juce::String describeChanges (const sqn::Document& a, const sqn::Document& b)
     slots (out, a, b);
     for (int k = 0; k < static_cast<int> (b.knobs.size()); ++k)
         params (out, knobTitle (a, k), a.knobs[static_cast<size_t> (k)], b.knobs[static_cast<size_t> (k)]);
+    // A knob a formula reads from now on is named in full: one with the default settings differs in nothing else.
+    const auto readBefore = sqn::formulaKnobs (a), readAfter = sqn::formulaKnobs (b);
+    for (size_t k = 0; k < b.knobs.size(); ++k)
+        if (! readBefore[k] && readAfter[k])
+            out.lines.add (tr (Text::mcp_knob_in_formula, { { "what", "K" + juce::String (static_cast<int> (k) + 1) }, { "value", number (b.knobs[k].value) },
+                                                            { "range", number (b.knobs[k].min) + " ... " + number (b.knobs[k].max) },
+                                                            { "name", quoted (b.knobs[k].name) } }));
     for (size_t m = 0; m < b.macros.size(); ++m)
         params (out, macroTitle (a, m), a.macros[m], b.macros[m]);
     bindings (out, a, b);
@@ -365,7 +396,10 @@ juce::String describeChanges (const sqn::Document& a, const sqn::Document& b)
         out.change (tr (Text::mcp_tags), quoted (join (a.meta.tags)), quoted (join (b.meta.tags)));
     }
     if (! (a.blocks == b.blocks))
+    {
         out.lines.add (tr (Text::mcp_blocks_changed));
+        blocks (out, a, b);
+    }
     // Parts without a sound: the canvas, the dice, what an old file is read with.
     if (a.canvas != b.canvas || ! (a.dice == b.dice) || ! (a.locks == b.locks) || a.version1Formulas != b.version1Formulas
         || (out.lines.isEmpty() && ! (a == b)))
@@ -412,14 +446,11 @@ juce::String describeNewPreset (const sqn::Document& d)
     for (size_t n = 0; n < d.morphs.size(); ++n)
         if (! d.morphs[n].control.empty())
             lines.add ("Morph " + juce::String (static_cast<int> (n) + 1) + ": " + text (d.morphs[n].control));
-    for (const auto* block : sqn::usedBlocks (d))
-        lines.add (tr (Text::mcp_new_block, { { "name", text (block->id) }, { "formula", text (block->formula) } }));
     // Everything else that is not at its default: knobs, macros and what they drive, settings, effects.
     sqn::Document plain;
     plain.name = d.name;
     plain.meta = d.meta;
     plain.slots = d.slots;
-    plain.blocks = d.blocks;
     plain.version1Formulas = d.version1Formulas;
     if (const auto rest = describeChanges (plain, d); rest.isNotEmpty())
     {

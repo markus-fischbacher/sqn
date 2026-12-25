@@ -11,6 +11,7 @@ namespace sqn::mcp {
 
 // A waiting proposal of an older state can never be applied: the person changed something since it was made.
 void ProposalStore::collect() {
+    std::erase_if(orphans_, [](const std::future<Apply>& f) { return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
     for (Item& i : items_) {
         if (!i.pending.valid() || i.pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
         Apply done{"{}", true, {}};
@@ -157,6 +158,8 @@ double ProposalStore::notice(const std::string& instanceId) {
 
 void ProposalStore::dropInstance(const std::string& instanceId) {
     notices_.erase(instanceId);
+    for (Item& i : items_)
+        if (i.p.instanceId == instanceId && i.pending.valid()) orphans_.push_back(std::move(i.pending));
     std::erase_if(items_, [&instanceId](const Item& i) { return i.p.instanceId == instanceId; });
 }
 

@@ -6,6 +6,7 @@
 // the oversampling of a Shaper by the largest number. A knob is read while the sound runs, so some of that changes.
 #pragma once
 
+#include <bitset>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -41,6 +42,9 @@ struct NumberKnobPlan {
 int numberAt(std::string_view formula, size_t pos);
 
 NumberKnobPlan planNumberKnob(const Document& d, SlotId slot, int number);
+
+// The pool knobs a formula (of a slot or a morph control) reads.
+std::bitset<kNumKnobs> formulaKnobs(const Document& d);
 
 // The pool knobs nothing reads, nothing drives, nobody locked and nobody has changed (value, name, range).
 std::vector<int> freeKnobs(const Document& d);

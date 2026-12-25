@@ -26,7 +26,8 @@ juce::String knownTool (const std::string& tool)
 {
     static const std::pair<const char*, Text> names[] = {
         { "set_formula", Text::mcp_tool_set_formula }, { "edit_slots", Text::mcp_tool_edit_slots }, { "set_knob", Text::mcp_tool_set_knob },
-        { "set_macro", Text::mcp_tool_set_macro }, { "set_constant_binding", Text::mcp_tool_set_constant_binding }, { "set_setting", Text::mcp_tool_set_setting },
+        { "set_macro", Text::mcp_tool_set_macro }, { "set_constant_binding", Text::mcp_tool_set_constant_binding },
+        { "number_to_knob", Text::mcp_tool_number_to_knob }, { "set_setting", Text::mcp_tool_set_setting },
         { "set_effect", Text::mcp_tool_set_effect }, { "set_morph", Text::mcp_tool_set_morph }, { "insert_block", Text::mcp_tool_insert_block },
         { "roll_dice", Text::mcp_tool_roll_dice }, { "undo", Text::mcp_tool_undo }, { "load_preset", Text::mcp_tool_load_preset },
         { "load_patch", Text::mcp_tool_load_patch }, { "save_preset", Text::mcp_tool_save_preset },
@@ -96,6 +97,39 @@ bool cut (juce::String& text)
     if (shortened)
         text += " ...";
     return shortened;
+}
+
+// A save proposal quotes the client. The box would wrap a long line and the row below would stand there like SQN's own
+// words, so the line is broken here and every part that goes on carries the mark.
+juce::String markedRows (const juce::String& text, const juce::Font& font, int width)
+{
+    const juce::String mark ("  | ");
+    const auto fits = [&] (const juce::String& s) { return juce::GlyphArrangement::getStringWidth (font, s) <= static_cast<float> (width); };
+    juce::StringArray rows;
+    for (const auto& line : juce::StringArray::fromLines (text))
+    {
+        auto prefix = line.startsWith (mark) ? mark : juce::String();
+        auto rest = line.substring (prefix.length());
+        while (rest.length() > 1 && ! fits (prefix + rest))
+        {
+            int low = 1, high = rest.length() - 1;  // the most characters that fit, one at least
+            while (low < high)
+            {
+                const int mid = (low + high + 1) / 2;
+                if (fits (prefix + rest.substring (0, mid)))
+                    low = mid;
+                else
+                    high = mid - 1;
+            }
+            const int blank = rest.substring (0, low + 1).lastIndexOfChar (' ');
+            const int end = blank > 0 ? blank : low;
+            rows.add (prefix + rest.substring (0, end).trimEnd());
+            rest = rest.substring (end).trimStart();
+            prefix = mark;
+        }
+        rows.add (prefix + rest);
+    }
+    return rows.joinIntoString ("\n");
 }
 
 int textHeight (const juce::String& text, const juce::Font& font, int width)
@@ -303,7 +337,7 @@ juce::String McpPanel::signature (const McpState& s) const
         o << utf8 (p.id) << static_cast<int> (p.state) << static_cast<int> (p.measure) << (p.failed ? "!" : "") << p.louderDb << (expanded.count (p.id) != 0 ? "+" : "-");
     for (const auto& p : s.proposals)
         o << (p.newSound ? "n" : "-");
-    o << s.louder << "," << static_cast<int> (s.droppedChanges) << "," << static_cast<int> (s.guarded) << static_cast<int> (s.releaseMeasure) << s.releaseRiseDb;
+    o << s.louder << "," << static_cast<int> (s.droppedChanges) << "," << static_cast<int> (s.guarded) << static_cast<int> (s.releaseMeasure) << s.releaseRiseDb << ":" << static_cast<juce::int64> (s.releaseMeasured);
     if (current == Page::Log && ! s.log.empty())
         o << static_cast<int> (s.log.size()) << juce::String (static_cast<juce::int64> (s.log.back().unixMs)) << s.log.back().count;
     return o;
@@ -319,7 +353,7 @@ void McpPanel::refresh()
     tabLog.setToggleState (current == Page::Log, juce::dontSendNotification);
     juce::String list = state.louder > 0.0 ? "!" : "";
     if (state.guarded)
-        list << "guard" << static_cast<int> (state.releaseMeasure) << ";";
+        list << "guard" << static_cast<int> (state.releaseMeasure) << ":" << static_cast<juce::int64> (state.releaseMeasured) << ";";
     for (const auto& p : state.proposals)
         list << utf8 (p.id) << static_cast<int> (p.state) << static_cast<int> (p.measure) << ";";
     if (list != listed)
@@ -422,11 +456,11 @@ void McpPanel::buildProposals (const McpState& s)
                                                                           : tr (Text::mcp_guard_same);
         steady (line, s.releaseMeasure == sqn::mcp::Measure::Done && s.releaseRiseDb < 3.0 ? col::dim() : col::warn(), "guardLine",
                 { tr (Text::mcp_measuring), tr (Text::mcp_guard_failed), louder, tr (Text::mcp_guard_same) });
-        auto* keep = b.button (tr (Text::mcp_keep), "keep", [this, later]
+        auto* keep = b.button (tr (Text::mcp_keep), "keep", [this, later, measured = s.releaseMeasured]
         {
             if (clockMs() < quietUntil)
                 return;
-            host.keepSound();
+            host.keepSound (measured);
             later();
         });
         keep->setEnabled (s.releaseMeasure != sqn::mcp::Measure::Pending);
@@ -493,6 +527,8 @@ void McpPanel::buildProposals (const McpState& s)
         const bool open = expanded.count (p.id) != 0;
         if (open)
             shown = text;
+        if (p.tool == "save_preset")
+            shown = markedRows (shown, uiFont (13.0f), width - 32);  // room for the box's edges
         auto* field = b.field (shown, "change" + index, false);
         // As high as its text: everything shown can be read without scrolling inside the box.
         field->setBounds (0, 0, width, 30);

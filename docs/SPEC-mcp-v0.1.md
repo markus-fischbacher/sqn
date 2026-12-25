@@ -200,8 +200,9 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `set_formula` | `slot`, `text` | Änderung; eine fehlerhafte Formel wird abgelehnt (O12) | Trockenlauf, dann `makeFormulaEdit` (`SetFormula` + `RebindConstants`) | P, C001, C007, C013, C024 |
 | `edit_slots` | Liste: hinzufügen, entfernen, verschieben, Rolle, Name, Option | Änderung | `AddSlot`, `RemoveSlot`, `MoveSlot`, `SetRole`, `SetSlotName`, `SetSlotOption` | C001–C009, C021, C027, P027–P031 |
 | `set_knob` | Liste: `knob`, `value?`, `default?`, `range?`, `name?` | Änderung | `SetParam`, `SetParamDefault`, `SetParamRange`, `RenameParam` | C008–C012, C022 |
-| `set_macro` | `macro`, `value?`, `name?`, `bind?`/`unbind?` | Änderung | `SetParam`, `RenameParam`, `BindMacro`, `UnbindMacro` | C008–C012 |
+| `set_macro` | `macro`, `value?`, `name?`, `bind?`/`unbind?` (Ziel: Regler oder Filter-Resonanz) | Änderung | `SetParam`, `RenameParam`, `BindMacro`, `UnbindMacro`, `BindResonanceMacro`, `UnbindResonanceMacro` | C008–C012 |
 | `set_constant_binding` | `slot`, `ordinal`, `knob` oder `id` | Änderung | `BindConstant`, `UnbindConstant` | C014–C017 |
+| `number_to_knob` | `slot`, `ordinal` | Änderung, dazu Regler, Wert, Bereich | `planNumberKnob` („Zahl zum Regler“, ein Undo-Schritt) | C001, C015, C017, M019, M020 |
 | `set_setting` | `name`, `value` (Namen aus `settingInfo`) | Änderung | `SetSetting`, `SetPatchName` | C010, C011, M011 |
 | `set_effect` | Effekt-Regler, `value?`, Macro-Bindung | Änderung | `SetSetting`, `BindEffectMacro`, `UnbindEffectMacro` | C011, M011 |
 | `set_morph` | Knoten oder XY-Pad, Position | Änderung | `SetMorph`, `SetXy`, `SetParam` | C025, C026, P036–P039 |
@@ -213,7 +214,7 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `list_presets` | `category?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
 | `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |
 | `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
-| `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?` | gespeicherter Name, bei `draft` auch der Pegel | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M019 |
+| `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?` | gespeicherter Name, bei `draft` auch der Pegel | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M021 |
 | `get_proposal` | `proposal_id` | wartet, übernommen, abgelehnt oder verfallen | neu (Abschnitt 7) | M005, M008 |
 | `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `include_audio?` (Standard `false`), `draft?` | Messwerte immer, Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
 | `get_reference` | `name?` | Referenzeintrag oder Liste | `functions.json` | M013 |
@@ -263,7 +264,9 @@ Zwei Arten ([Tools, Error Handling](https://modelcontextprotocol.io/specificatio
 | M016 | Baustein unbekannt | 200 |
 | M017 | im Patch steckt eine andere Version dieses Bausteins | 200 |
 | M018 | Warnung: Ton nicht mitgeschickt, „Ton an die KI senden“ ist aus | 200 |
-| M019 | Entwurf nicht gespeichert: Die Prüfung hat ihn abgelehnt (5.3) | 200 |
+| M019 | kein freier Regler für eine Zahl | 200 |
+| M020 | aus dieser Zahl kann kein Regler werden (Grund steht im Hinweis) | 200 |
+| M021 | Entwurf nicht gespeichert: Die Prüfung hat ihn abgelehnt (5.3) | 200 |
 
 M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
@@ -363,7 +366,7 @@ Mit `draft` speichert `save_preset` den **Entwurf**, ohne ihn in die Instanz zu 
 | Texte | Namen, Beschreibung und Tags werden gesäubert wie in 3.5; aus Formeln fallen unsichtbare Zeichen weg. Tags nur aus der festen Liste |
 | Sicherheitsnetz | das des Würfels (`SPEC-wuerfel`, Abschnitt 8): keine extremen Spitzen, nicht stumm (unter −50 LUFS), still spätestens 4 s nach dem Loslassen. Die Geschmacksregeln des Würfels (Rauschen, Bass-Anteil, sofortiger Einsatz, Anteil lauter Stellen) gelten **nicht**: Sie beurteilen Zufallswürfe, keinen absichtlich geschriebenen Klang |
 | Pegel | `patch_gain_db` wird auf −18 LUFS gesetzt, gemessen auf der Phrase der Kategorie (Schlagzeug: Kick-Phrase, Lead, Arp und ohne Kategorie: gehaltener Akkord), mit den Effekten des Entwurfs, Spitze höchstens −1,5 dB. Mehr als 3 dB darunter: abgelehnt |
-| Ablehnung | `SQN-M019` mit `reason` (`silent`, `never_ends`, `level`, `invalid_audio`) und den Messwerten; Formel- oder Formatfehler mit ihren Kennungen. Nichts wird geschrieben |
+| Ablehnung | `SQN-M021` mit `reason` (`silent`, `never_ends`, `level`, `invalid_audio`) und den Messwerten; Formel- oder Formatfehler mit ihren Kennungen. Nichts wird geschrieben |
 | Rechenzeit | höchstens 30 s wie ein Wurf, nur eine Prüfung oder Probe gleichzeitig; schließt die Instanz, bricht sie ab |
 | Gespeichert wird | genau das geprüfte, ausgepegelte Dokument; die Daten des Clients werden nicht noch einmal gelesen |
 
@@ -596,6 +599,23 @@ Aus der Prüfung geändert:
 - **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
 - Ein angenommenes Speichern schreibt die Datei im Hintergrund. Ein fehlgeschlagener Start steht als Problem im Feld.
 
-### 13.7 Neue Presets durch die KI (26.12.2026)
+### 13.7 Dritte Sicherheitsprüfung (25.12.2026)
+
+- **Zusammenfassung eines Vorschlags:** Ein Patch kann eigene Baustein-Kopien mitbringen, also Formeln, die ein Slot nur beim Namen ruft. Bisher stand im Vorschlag nur „Bausteine geändert“. Jetzt zeigt er die Formel jeder neuen oder geänderten Kopie, die nicht genau der mitgelieferte Baustein ihres Namens ist. **Warum:** Du sollst den Code sehen, den Du übernimmst. Mitgelieferte Bausteine sehen aus wie zuvor. *Bitte prüfen.*
+- **Texte aus `load_patch`:** Namen, Autor, Lizenz, Beschreibung und Tags werden jetzt wie alle Texte der KI gesäubert (3.5).
+- **Würfel-Sperren:** `load_patch` behält Deine Sperren, auch wenn die Datei andere nennt (5: „Sperren setzt oder löst der Server nicht“).
+
+- **„Klang behalten“:** Der Knopf (Statuszeile und Panel) gehört zu genau der Messung, deren Zahl auf ihm steht. Hat sich seither der Klang, der Master-Pegel (in ganzen dB) oder die Samplerate geändert, gibt ein Klick nichts frei; es wird neu gemessen und der Knopf zeigt das an. **Warum:** Die Anzeige läuft etwas hinterher, und ohne Bestätigung ändert die KI den Klang direkt. Wortlaut und Aussehen bleiben. *Bitte prüfen.*
+- **Instanz schließen während eines Speicherns:** Wird eine Instanz entfernt, während ihr angenommenes Speichern noch schreibt, wartet der Message-Thread nicht mehr darauf (bisher bis zum Zeitlimit von 2 s, wenn gleichzeitig ein zweites `save_preset` lief). Die Datei wird trotzdem fertig geschrieben.
+- **Beschreibung im Speichern-Vorschlag:** Auch jede umgebrochene Fortsetzungszeile im Kasten beginnt mit „|“, ebenso die eines langen Namens oder langer Tags. **Warum:** Text der KI kann so nie wie ein Satz von SQN aussehen.
+
+### 13.8 Zwei Fähigkeiten mehr (Maxx, 26.12.2026)
+
+- **Macro an die Filter-Resonanz:** `set_macro` nimmt als Ziel neben Reglern auch die Resonanz: `bind: [{"setting": "filter_resonance", "lo": 0.2, "hi": 0.8}]`, lösen mit `unbind: ["filter_resonance"]`. `lo` und `hi` liegen zwischen 0 und 1. Ohne Filter-Slot wird gebunden, die Antwort warnt, dass es noch nichts bewirkt.
+- **Zahl zum Regler:** neues Werkzeug `number_to_knob` mit `slot` und `ordinal` (Zahl ab 0, von links, wie bei `set_constant_binding`). Es nutzt dieselbe Funktion wie die Oberfläche: nächster freier Regler, Klang Bit für Bit gleich, ein Undo-Schritt.
+- **Vorschlag:** Ein Regler, den eine Formel neu liest, steht immer mit Wert, Bereich und Name in der Zusammenfassung. **Warum:** Ein Regler mit den Vorgabewerten unterscheidet sich im Patch sonst durch nichts.
+- **Lautheit:** Die Messung dreht auch den neuen Regler ganz auf und zu. Sie kann deshalb `louder_db` melden, obwohl der Klang im Moment gleich ist.
+
+### 13.9 Neue Presets durch die KI (26.12.2026)
 
 Von Maxx freigegeben: Probe eines Entwurfs, Speichern eines Entwurfs, Anleitung für die KI (5.2, 5.3, 6). Ohne Bestätigungsmodus soll eine KI eine ganze Reihe Presets allein bauen können. Startwerte, noch nicht nach Gehör geprüft: die 4 s für den Ausklang, die Phrasen je Kategorie, die 3 dB Spielraum beim Pegel. Die Prüfung spielt nur diese Phrase: Ein Klang, der erst bei einer anderen Note oder Anschlagstärke entgleist, fällt nicht auf.

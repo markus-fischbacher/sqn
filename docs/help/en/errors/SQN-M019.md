@@ -1,22 +1,22 @@
 <!-- GENERATED from core/errors/errors*.json by core/tools/gen_errors.py. Do not edit by hand. -->
-# SQN-M019: New sound of the AI not saved
+# SQN-M019: No free knob
 
-**Message:** The draft did not pass the check.
+**Message:** There is no free knob left.
 
 ## What happened
 
-The AI wanted to save a new sound as a preset. SQN played and measured it first: it was silent, did not stop after the key was released, could not be brought to the factory level or produced invalid values. Nothing was saved, your sound is unchanged.
+The AI wanted to turn a number into a knob. Each of the 64 knobs is read, bound, locked or was changed by hand. Nothing was changed.
 
 ## Where
 
-In the activity log of the MCP server. The AI gets the reason and the measured values.
+In the answer to the AI program and in the activity log.
 
 ## What to do
 
-Nothing. The AI can change the draft and send it again.
+Free a knob: remove it from formulas and bindings and reset its name, value and range.
 
 ## Example
 
-A sound that keeps playing after the key is released
+Turning a number into a knob when all 64 are in use
 
 [All errors](index.md)

@@ -935,6 +935,39 @@ void testForeignDestroyWhileAccepting(const fs::path& dir) {
     CHECK(!early.load() && service.listProposals(id).empty());
 }
 
+// An accepted save still writes in the background while a second save_preset holds the save lock and waits for the message
+// thread. Destroying the accepting instance right then must not make the message thread wait for that write: it waits for
+// the lock, and the lock's owner for the message thread.
+void testDetachWhileSaving(const fs::path& dir) {
+    struct Asking : Host {
+        bool canConfirm() override { return true; }
+    };
+    const auto save = [](const std::string& id, const Host& host, const std::string& name) {
+        return call("save_preset", "{\"instance_id\":\"" + id + "\",\"revision\":" +
+                                       std::to_string(host.s.contentRevision()) + ",\"name\":\"" + name + "\"}");
+    };
+    Asking keeper, leaving;
+    {
+        Service service(options(dir));
+        const std::string keeperId = attach(service, keeper), id = attach(service, leaving);
+        CHECK(has(send(service, save(id, leaving, "First")), "proposal_id"));
+        const std::vector<Proposal> waiting = service.listProposals(id);
+        CHECK(waiting.size() == 1);
+        std::this_thread::sleep_for(milliseconds(1100));  // one save per second
+        const int port = service.status().port;
+        const std::string text = save(keeperId, keeper, "Second").text(port, readToken(dir));
+        auto client = std::async(std::launch::async, [port, text] { return roundTrip(port, text); });
+        std::this_thread::sleep_for(milliseconds(300));  // it has the lock and its job waits; nobody ticks
+        CHECK(!waiting.empty() && service.acceptProposal(waiting.front().id) == AcceptStatus::Accepted);
+        const auto start = std::chrono::steady_clock::now();
+        service.detach(id);
+        CHECK(std::chrono::steady_clock::now() - start < milliseconds(1000));
+        while (client.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+        CHECK(has(client.get(), "proposal_id"));
+    }  // the server's end waits for the write
+    CHECK(fs::exists(dir / "Presets" / "First.sqnpatch"));
+}
+
 #if !defined(_WIN32)
 // M2: ports that are taken by silent programs must not hold the message thread.
 void testSilentPorts(const fs::path& dir) {
@@ -1013,6 +1046,7 @@ int main(int argc, char** argv) {
         testLogFlood(dir / "flood");
         testForeignDestroy(dir / "foreign");
         testForeignDestroyWhileAccepting(dir / "accepting");
+        testDetachWhileSaving(dir / "saving");
 #if !defined(_WIN32)
         testSilentPorts(dir / "silent");
 #endif

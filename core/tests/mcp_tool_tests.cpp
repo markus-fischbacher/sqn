@@ -157,7 +157,7 @@ int fileCount(const fs::path& dir) {  // presets (the folder also gets a README)
 void testList(const fs::path& dir) {
     Server server(dir);
     const char* names[] = {"edit_slots",   "get_block",   "get_patch",        "get_proposal",   "get_reference", "get_status",
-                           "insert_block", "list_blocks", "list_instances",   "list_presets",   "load_patch",    "load_preset",
+                           "insert_block", "list_blocks", "list_instances",   "list_presets",   "load_patch",    "load_preset",   "number_to_knob",
                            "render_preview", "roll_dice", "save_preset",      "set_constant_binding", "set_effect", "set_formula",
                            "set_knob",     "set_macro",   "set_morph",        "set_setting",    "undo",          "validate_formula"};
     CHECK(server.tools.all().size() == std::size(names));
@@ -282,6 +282,175 @@ void testChange(const fs::path& dir) {
     CHECK(failed(server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph)\"")), "SQN-M009"));
     h.s.endGesture();
     CHECK(h.formula(osc) == "sin1(ph * 6.0)");
+}
+
+// ---------------------------------------------------------------- a macro on the filter resonance (set_macro)
+
+// The init patch with a Filter slot behind its oscillator.
+SlotId addFilter(Host& h) {
+    SlotDoc f;
+    f.role = Role::Filter;
+    f.formula = "0.5";
+    CHECK(h.s.execute(AddSlot{0, -1, f}).ok);
+    return h.slot(Role::Filter);
+}
+
+std::string bindResonance(const char* macro, const char* lo, const char* hi) {
+    return std::string("\"macro\":\"") + macro + "\",\"bind\":[{\"setting\":\"filter_resonance\",\"lo\":" + lo + ",\"hi\":" + hi + "}]";
+}
+
+void testResonance(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const std::string unbind = "\"macro\":\"m3\",\"unbind\":[\"filter_resonance\"]";
+
+    // Without a Filter slot the binding is made and the answer says that it does nothing yet.
+    std::string r = server.call("set_macro", server.write(bindResonance("m2", "0.1", "0.9")));
+    CHECK(succeeded(r) && has(r, "no Filter slot") && h.s.document().resonanceMacro.macro == 1);
+    CHECK(h.s.undo().ok && h.s.document().resonanceMacro.macro == -1);
+    addFilter(h);
+
+    const size_t depth = h.s.undoDepth();
+    r = server.call("set_macro", server.write(bindResonance("m3", "0.25", "0.75")));
+    CHECK(succeeded(r) && !has(r, "no Filter slot"));
+    CHECK(h.s.document().resonanceMacro == (MacroBind{2, 0.25f, 0.75f}) && h.s.undoDepth() == depth + 1 && h.s.topStepIsMcp());
+    CHECK(h.s.guarded() && h.s.document().ai->parts.resonance);  // the binding counts as the AI's (spec 3.4)
+
+    // One step with everything else set_macro does.
+    r = server.call("set_macro", server.write("\"macro\":\"m3\",\"name\":\"Scream\",\"bind\":[{\"knob\":\"k1\",\"lo\":0,\"hi\":1},"
+                                              "{\"setting\":\"filter_resonance\",\"lo\":1,\"hi\":0}]"));
+    CHECK(succeeded(r) && h.s.undoDepth() == depth + 2 && h.s.document().resonanceMacro == (MacroBind{2, 1.0f, 0.0f}));
+    CHECK(h.s.undo().ok && h.s.document().resonanceMacro == (MacroBind{2, 0.25f, 0.75f}));
+
+    r = server.call("set_macro", server.write(unbind));
+    CHECK(succeeded(r) && h.s.document().resonanceMacro.macro == -1);
+    CHECK(h.s.undo().ok && h.s.document().resonanceMacro == (MacroBind{2, 0.25f, 0.75f}));
+
+    // Refused, and nothing changes.
+    const Document before = h.s.document();
+    const uint64_t revision = h.revision();
+    CHECK(failed(server.call("set_macro", server.write(bindResonance("m3", "-0.1", "1"))), "SQN-C011"));
+    CHECK(failed(server.call("set_macro", server.write(bindResonance("m3", "0", "1.5"))), "SQN-C011"));
+    for (const char* bad : {"\"macro\":\"m3\",\"bind\":[{\"setting\":\"unison\",\"lo\":0,\"hi\":1}]",
+                            "\"macro\":\"m3\",\"bind\":[{\"knob\":\"k1\",\"setting\":\"filter_resonance\",\"lo\":0,\"hi\":1}]",
+                            "\"macro\":\"m3\",\"bind\":[{\"lo\":0,\"hi\":1}]", "\"macro\":\"m3\",\"unbind\":[\"unison\"]",
+                            "\"macro\":\"m9\",\"unbind\":[\"filter_resonance\"]"})
+        CHECK(has(server.call("set_macro", server.write(bad)), "-32602"));
+    CHECK(failed(server.call("set_macro", server.write(unbind, 0)), "SQN-M006"));
+    CHECK(h.s.document() == before && h.revision() == revision);
+
+    // As a proposal: the summary names the binding with its range, and accepting it counts it as the AI's.
+    CHECK(h.s.execute(UnbindResonanceMacro{}).ok);
+    h.s.release();
+    h.confirm = h.canAsk = true;
+    CHECK(succeeded(server.call("set_macro", server.write(bindResonance("m4", "0.25", "0.75")))) && !h.s.guarded());
+    auto p = server.services.proposals.list(server.id).back();
+    CHECK(has(p.summary, "resonance binding filter_resonance to m4 0.25..0.75") && h.s.document().resonanceMacro.macro == -1);
+    CHECK(server.services.proposals.accept(p.id) == AcceptStatus::Accepted);
+    CHECK(h.s.document().resonanceMacro == (MacroBind{3, 0.25f, 0.75f}) && h.s.guarded() && h.s.document().ai->parts.resonance);
+    CHECK(succeeded(server.call("set_macro", server.write(unbind))));
+    p = server.services.proposals.list(server.id).back();
+    CHECK(has(p.summary, "\"removed\":[{\"what\":\"resonance binding filter_resonance to m4 0.25..0.75\"}]"));
+}
+
+// ---------------------------------------------------------------- a number to a knob
+
+void testNumberKnob(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const SlotId osc = h.slot(Role::Osc);
+    const auto formula = [&](const std::string& f) { CHECK(h.s.execute(makeFormulaEdit(h.s.document(), osc, f)).ok); };
+    const auto turn = [&](int ordinal, long long revision = -1) {
+        return server.call("number_to_knob", server.write("\"slot\":" + num(osc) + ",\"ordinal\":" + std::to_string(ordinal), revision));
+    };
+    formula("sin(tau * ph) * 0.5 + 0.0");
+
+    const Document before = h.s.document();
+    const size_t depth = h.s.undoDepth();
+    std::string r = turn(0);
+    CHECK(succeeded(r) && has(r, "\"knob\":\"k4\"") && has(r, "\"value\":0.5,\"range\":[0,1]"));
+    CHECK(h.formula(osc) == "sin(tau * ph) * k4 + 0.0" && h.s.document().knobs[3].value == 0.5f && h.s.document().knobs[3].def == 0.5f);
+    CHECK(h.s.undoDepth() == depth + 1 && h.s.topStepIsMcp());  // formula and knob: one step
+    // The sound is the same now; the measurement also turns the new knob all up (0.5 -> 1 is 6 dB), and says so.
+    CHECK(has(r, "\"louder_db\":6"));
+    CHECK(h.s.guarded() && h.s.document().ai->parts.slots.count(osc) == 1 && h.s.document().ai->parts.knobs[3]);
+    CHECK(succeeded(server.call("undo", server.write())) && h.s.document() == before && !h.s.guarded());
+
+    // A number that is bound already, one that is not there, no such slot, an old state: nothing changes.
+    CHECK(h.s.execute(BindConstant{0, osc, 1, 7}).ok);
+    const Document bound = h.s.document();
+    const uint64_t revision = h.revision();
+    CHECK(failed(turn(1), "SQN-C017") && has(turn(1), "k8"));
+    CHECK(failed(turn(2), "SQN-C015"));
+    CHECK(failed(server.call("number_to_knob", server.write("\"slot\":999,\"ordinal\":0")), "SQN-C001"));
+    CHECK(has(turn(-1), "-32602"));
+    CHECK(failed(turn(0, 0), "SQN-M006"));
+    h.offline = true;
+    CHECK(failed(turn(0), "SQN-M009"));
+    h.offline = false;
+    CHECK(h.s.document() == bound && h.revision() == revision);
+
+    // The bound number behind moves up one place and keeps its knob.
+    CHECK(succeeded(turn(0)) && h.s.document().bindings.size() == 1 && h.s.document().bindings[0].ordinal == 0 &&
+          h.s.document().bindings[0].knob == 7);
+    CHECK(h.s.undo().ok && h.s.document().bindings == bound.bindings && h.formula(osc) == "sin(tau * ph) * 0.5 + 0.0");
+    CHECK(h.s.execute(UnbindConstant{bound.bindings[0].id}).ok);
+
+    // Numbers that cannot become a knob.
+    formula("sin(tau * ph)^2.0");
+    CHECK(failed(turn(0), "SQN-M020") && has(turn(0), "sound would change") && h.formula(osc) == "sin(tau * ph)^2.0");
+    formula("sin(tau * ph) * 0.0 + 2000000.0 * 0.0");
+    CHECK(failed(turn(1), "SQN-M020") && has(turn(1), "too large"));
+    CHECK(h.s.execute(makeFormulaEdit(h.s.document(), osc, "sin(0.5 * ")).ok);  // the person's editor keeps a broken one
+    CHECK(failed(turn(0), "SQN-M020") && has(turn(0), "has an error"));
+
+    // No free knob.
+    formula("sin(tau * ph) * 0.5");
+    for (int k = 0; k < kNumKnobs; ++k) CHECK(h.s.execute(RenameParam{ParamKind::Knob, k, "used"}).ok);
+    const Document full = h.s.document();
+    CHECK(failed(turn(0), "SQN-M019") && h.s.document() == full);
+
+    // As a proposal: formula before and after, the new knob with value, range and name. Nothing changes until accepted.
+    CHECK(h.s.load(initDocument()).ok);
+    formula("sin(tau * ph) * 0.5");
+    h.confirm = h.canAsk = true;
+    ProposalStore& store = server.services.proposals;
+    r = turn(0);
+    CHECK(succeeded(r) && has(r, "waiting") && h.formula(osc) == "sin(tau * ph) * 0.5" && !h.s.guarded());
+    const auto p = store.list(server.id).back();
+    CHECK(has(p.summary, "\"from\":\"sin(tau * ph) * 0.5\",\"to\":\"sin(tau * ph) * k4\""));
+    CHECK(has(p.summary, "{\"what\":\"knob k4 in a formula\",\"value\":0.5,\"range\":[0,1],\"name\":\"\"}"));
+    CHECK(store.accept(p.id) == AcceptStatus::Accepted && h.formula(osc) == "sin(tau * ph) * k4" && h.s.topStepIsMcp());
+    CHECK(h.s.guarded() && h.s.document().ai->parts.knobs[3]);
+    CHECK(has(server.call("get_proposal", server.read("\"proposal_id\":" + jstr(p.id))), "\"knob\":\"k4\""));
+
+    // A number whose knob has the default settings (0, range 0..1) is still named in the summary.
+    h.confirm = false;
+    CHECK(h.s.load(initDocument()).ok);
+    formula("sin(tau * ph) + 0.0");
+    h.confirm = true;
+    CHECK(succeeded(turn(0)));
+    CHECK(has(store.list(server.id).back().summary, "{\"what\":\"knob k4 in a formula\",\"value\":0,\"range\":[0,1],\"name\":\"\"}"));
+    CHECK(store.reject(store.list(server.id).back().id));
+}
+
+// Two instances: each of the two abilities changes the one it names and no other.
+void testTwoInstances(const fs::path& dir) {
+    Server server(dir);
+    Host other;
+    const std::string otherId = server.hub.add(other);
+    for (Host* h : {&server.host, &other}) {
+        CHECK(h->s.execute(makeFormulaEdit(h->s.document(), h->slot(Role::Osc), "sin(tau * ph) * 0.5")).ok);
+        addFilter(*h);
+    }
+    const Document untouched = server.host.s.document();
+    const std::string to = "{\"instance_id\":\"" + otherId + "\",\"revision\":";
+    std::string r = server.call("number_to_knob", to + num(other.revision()) + ",\"slot\":" + num(other.slot(Role::Osc)) + ",\"ordinal\":0}");
+    CHECK(succeeded(r) && other.formula(other.slot(Role::Osc)) == "sin(tau * ph) * k4");
+    r = server.call("set_macro", to + num(other.revision()) + "," + bindResonance("m1", "0", "1") + "}");
+    CHECK(succeeded(r) && other.s.document().resonanceMacro.macro == 0 && other.s.guarded());
+    CHECK(server.host.s.document() == untouched && !server.host.s.guarded());
+    server.hub.remove(otherId);
 }
 
 // Two clients change the same state at once: exactly one wins, the other is told to read again.
@@ -908,13 +1077,13 @@ void testDraftRefused(const fs::path& dir) {
                                                       ",\"draft\":" + draft));
     };
     std::string r = save(draftOf("0", kOsc));
-    CHECK(failed(r, "SQN-M019") && has(r, "\\\"reason\\\":\\\"silent\\\"") && has(r, "measured") && has(r, "minimum_lufs"));
+    CHECK(failed(r, "SQN-M021") && has(r, "\\\"reason\\\":\\\"silent\\\"") && has(r, "measured") && has(r, "minimum_lufs"));
     r = save(draftOf(kAmp, "0.0 / 0.0"));  // no number plays as silence
-    CHECK(failed(r, "SQN-M019") && has(r, "silent"));
+    CHECK(failed(r, "SQN-M021") && has(r, "silent"));
     r = save(draftOf("min(t * 200, 1)", kOsc));  // no release: it never ends
-    CHECK(failed(r, "SQN-M019") && has(r, "never_ends") && has(r, "tail_db"));
+    CHECK(failed(r, "SQN-M021") && has(r, "never_ends") && has(r, "tail_db"));
     r = save(draftOf("select(t < 0.001, 1, 0)", "sin(tau * ph)"));  // one click: its peak stops it far below the level
-    CHECK(failed(r, "SQN-M019") && (has(r, "\\\"level\\\"") || has(r, "silent")) && has(r, "lufs"));
+    CHECK(failed(r, "SQN-M021") && (has(r, "\\\"level\\\"") || has(r, "silent")) && has(r, "lufs"));
     r = save(draftOf(kAmp, "sin1("));
     CHECK(failed(r, "SQN-P") && has(r, "slot_id"));
     CHECK(failed(save("\"not json\""), "SQN-F"));
@@ -981,7 +1150,7 @@ void testDraftSave(const fs::path& dir) {
     // One that 24 dB of gain cannot bring up is refused, with the level it would reach.
     server.services.lastSave = {};
     r = server.call("save_preset", server.read("\"name\":\"Faint\",\"category\":\"bass\",\"draft\":" + draftOf(kAmp, "0.02 * sin(tau * ph)")));
-    CHECK(failed(r, "SQN-M019") && has(r, "\\\"level\\\"") && has(r, "reached_lufs") && !fs::exists(dir / "Presets" / "Faint.sqnpatch"));
+    CHECK(failed(r, "SQN-M021") && has(r, "\\\"level\\\"") && has(r, "reached_lufs") && !fs::exists(dir / "Presets" / "Faint.sqnpatch"));
     // A slow pad and an effect that ends with its key are no "gap" and no endless sound.
     for (const auto& [name, draft, category] :
          {std::tuple{"Slow", draftOf("min(t * 0.7, 1) * (gate + (1 - gate) * exp(-t_off * 3))", kOsc), "pad"}, std::tuple{"Riser", goodDraft(), "fx"}}) {
@@ -1251,6 +1420,36 @@ void testGuard(const fs::path& dir) {
     CHECK(succeeded(server.call("undo", server.write())) && !h.s.guarded());  // nothing of the AI is left
 }
 
+// load_patch carries whole texts of the client into the patch: cleaned as every other text of the client (spec 3.5), and the
+// person's dice locks stay, whatever the file says (spec 5: the server never sets or releases a lock).
+void testLoadPatchTexts(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    Document mine = h.s.document();
+    mine.locks.knobs = {4};
+    CHECK(h.s.load(mine).ok);
+
+    const std::string mark = "\xE2\x80\xAE\xF3\xA0\x81\x81";  // U+202E and a tag character
+    Document d = mine;
+    d.name = "Na" + mark + "me";
+    d.meta.author = "Au" + mark + "thor";
+    d.meta.licence = "Li" + mark + "cence";
+    d.meta.description = "one\ntwo" + mark;
+    d.meta.tags = {"ta" + mark + "g"};
+    d.slots[0].name = "sl" + mark + "ot";
+    d.knobs[0].name = "kn" + mark + "ob";
+    d.macros[0].name = "ma" + mark + "cro";
+    d.locks.knobs = {0};
+    d.locks.slots = {d.slots[0].id};
+    CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + jstr(serializePatch(d))))));
+    const Document& got = h.s.document();
+    CHECK(got.name == "Name" && got.meta.author == "Author" && got.meta.licence == "Licence");
+    CHECK(got.meta.description == "one\ntwo" && got.meta.tags == std::vector<std::string>{"tag"});
+    CHECK(got.slots[0].name == "slot" && got.knobs[0].name == "knob" && got.macros[0].name == "macro");
+    CHECK(got.locks == mine.locks);
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("usage: sqn_mcp_tool_tests <user dir>\n");
@@ -1262,6 +1461,9 @@ int main(int argc, char** argv) {
     testRead(dir / "read");
     testChange(dir / "change");
     testTwoClients(dir / "two");
+    testResonance(dir / "resonance");
+    testNumberKnob(dir / "number");
+    testTwoInstances(dir / "instances");
     testSummary(dir / "summary");
     testUndoKeeps(dir / "undo");
     testHistory();
@@ -1283,6 +1485,7 @@ int main(int argc, char** argv) {
     testGuide(dir / "guide");
     testResources(dir / "resources");
     testHostile(dir / "hostile");
+    testLoadPatchTexts(dir / "load-texts");
     std::printf("mcp tool tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

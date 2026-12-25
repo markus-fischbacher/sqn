@@ -19,7 +19,8 @@ public:
     {
         bool guarded = false;
         sqn::mcp::Measure measure = sqn::mcp::Measure::Pending;
-        double riseDb = 0.0;  // releasing makes it this much louder (only if measured)
+        double riseDb = 0.0;    // releasing makes it this much louder (only if measured)
+        uint64_t measured = 0;  // which measurement this is: another state of the session, another number
     };
 
     explicit GuardCheck (sqn::Session& s) : session (s) {}
@@ -40,5 +41,6 @@ private:
     uint64_t revision = 0;
     int master = 0;
     double rate = 0.0;
+    uint64_t started = 0;  // measurements so far
 };
 }

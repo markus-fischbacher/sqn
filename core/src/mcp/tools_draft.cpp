@@ -19,31 +19,17 @@ namespace {
 constexpr double kDraftTailSeconds = 4.0;
 constexpr double kFxPhraseSeconds = 6.0;  // the held key of the fx phrase (phrases.h)
 
-// Only visible characters, as with every text of a client. Tabs and returns become blanks first, so tokens stay apart.
-std::string cleanFormula(std::string s) {
-    for (char& c : s)
-        if (c == '\t' || c == '\r') c = ' ';
-    return cleanText(s, kMaxFormulaBytes, true);
-}
-
 // What a client may not set, or what is cleaned (spec 3.4, 3.5). Runs BEFORE the compile check, so that what is checked
 // is what is played and saved.
 void sanitise(Document& d) {
     for (const Setting s : kPersonsSettings) d.settings[static_cast<size_t>(s)] = settingInfo(s).def;
     d.source = nullptr;
     d.dice = {};
-    d.locks = {};
+    d.locks = {};  // a client sets no dice lock (spec 5)
     d.canvas.clear();
-    d.name = cleanText(d.name, 4 * kMaxPatchNameChars);
-    d.meta.author.clear();
+    d.meta.author.clear();  // never from a client
     d.meta.licence.clear();
-    d.meta.description = cleanText(d.meta.description, 8 * kMaxDescriptionChars, true);
-    for (std::string& t : d.meta.tags) t = cleanText(t, 4 * kMaxTagChars);
-    for (SlotDoc& s : d.slots) s.name = cleanText(s.name, 4 * kMaxSlotNameChars), s.formula = cleanFormula(s.formula);
-    for (ParamDoc& p : d.knobs) p.name = cleanText(p.name, 4 * kMaxKnobNameChars);
-    for (ParamDoc& p : d.macros) p.name = cleanText(p.name, 4 * kMaxKnobNameChars);
-    for (MorphDoc& m : d.morphs) m.control = cleanFormula(m.control), m.pos.name = cleanText(m.pos.name, 4 * kMaxKnobNameChars);
-    for (ParamDoc* p : {&d.xy.x, &d.xy.y}) p->name = cleanText(p->name, 4 * kMaxKnobNameChars);
+    cleanTexts(d);
 }
 
 std::string db(double v) { return std::isfinite(v) ? numberJson(v) : std::string("null"); }

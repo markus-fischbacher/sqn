@@ -9,9 +9,9 @@ A hollow solo tone that gains vibrato after a moment.
 
 ## The knobs
 
-- **Quint-Oberton: 3rd harmonic** (0 to 1, starts at 0.6)
-- **Glanz: 5th harmonic** (0 to 1, starts at 0.35)
-- **Rauigkeit: 7th harmonic** (0 to 1, starts at 0.15)
+- **Third harm.: 3rd harmonic** (0 to 1, starts at 0.6)
+- **Shine: 5th harmonic** (0 to 1, starts at 0.35)
+- **Grit: 7th harmonic** (0 to 1, starts at 0.15)
 
 ## The idea
 

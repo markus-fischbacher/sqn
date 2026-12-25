@@ -9,9 +9,9 @@ A wide pad that breathes with the beat.
 
 ## The knobs
 
-- **Pump-Tiefe (depth)** (0 to 1, starts at 0.85)
-- **Erholung (recovery, beats)** (0.05 to 0.6, starts at 0.2)
-- **Helligkeit (brightness)** (0 to 60, starts at 30)
+- **Pump depth** (0 to 1, starts at 0.85)
+- **Recovery: in beats** (0.05 to 0.6, starts at 0.2)
+- **Brightness** (0 to 60, starts at 30)
 
 ## The idea
 

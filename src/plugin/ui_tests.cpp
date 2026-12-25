@@ -4367,6 +4367,35 @@ struct StepCounter : juce::AudioProcessorListener
     void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { ++ended; }
 };
 
+// The menu of a formula field stays open while the host changes the preset: what it offered belongs to the sound before, so
+// choosing it does nothing to the new one.
+void staleNumberMenuTests()
+{
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    sqn::PatchDef def;
+    def.slots = { { sqn::Role::Osc, "saw(ph) * 0.5", -1 } };
+    CHECK (proc.load (sqn::fromPatchDef (def)).ok);
+    ed.refreshNow();
+    auto* row = ed.slotList().row (0);
+    CHECK (row != nullptr);
+    if (row == nullptr)
+        return;
+    auto& field = row->formulaField();
+    field.buildMenu (field.getText().indexOf ("0.5"));
+    def.slots = { { sqn::Role::Osc, "tri(ph) * 0.7", -1 } };
+    CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (def))).ok);
+    ed.refreshNow();
+    CHECK (ed.slotList().row (0) == row);  // the same slot number, so the same row
+    field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+    CHECK (proc.session().document().slots[0].formula == "tri(ph) * 0.7");
+    field.buildMenu (field.getText().indexOf ("0.7"));  // a menu of the new sound works
+    field.performPopupMenuAction (ui::FormulaEditor::kTurnItem);
+    CHECK (proc.session().document().slots[0].formula == "tri(ph) * k1");
+}
+
 // A window that closes while the mouse button is still down (a key of the host) never sends the drag's end: the editor ends it, so
 // that the host is not left with an open gesture and the next changes are steps of their own again.
 void closedMidDragTests()
@@ -11059,6 +11088,7 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               numberKnobTests();
               statusMeterTests();
               closedMidDragTests();
+              staleNumberMenuTests();
           } },
         { "gap", [root, shotsTo]
           {

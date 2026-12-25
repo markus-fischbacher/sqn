@@ -222,6 +222,7 @@ private:
     // What the open menu was built for.
     std::vector<sqn::GraphEdge> menuCuts;
     Hit menuHit;
+    uint64_t menuPatch = 0;  // the sound the open menu speaks about
     juce::Point<float> menuPoint;  // canvas units
 
     sqn::CanvasKind dragKind = sqn::CanvasKind::Slot;

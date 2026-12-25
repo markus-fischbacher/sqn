@@ -290,6 +290,7 @@ juce::PopupMenu CanvasView::buildSelectionMenu()
 juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
 {
     menuHit = h;
+    menuPatch = proc.session().patchRevision();
     menuPoint = toCanvas (screen);
     menuCuts.clear();
     juce::PopupMenu m;
@@ -404,6 +405,8 @@ juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
 
 void CanvasView::performMenu (int itemId)
 {
+    if (proc.session().patchRevision() != menuPatch)  // the host may have changed the preset under the open menu
+        return;
     const auto run = [this] (const sqn::Command& cmd)
     {
         const auto r = proc.execute (cmd);
@@ -604,6 +607,7 @@ void CanvasView::dropStaleDrag()
         return;
     drag = Drag::None;
     dragMoved = false;
+    hasSplice = false;
     checks.clear();
     routedBoxes.clear();
     hintText = {};
@@ -1094,6 +1098,8 @@ void CanvasView::release (juce::Point<float> s)
             juce::String done;
             if (dragMoved)
             {
+                if (hasSplice)
+                    findSplice();  // against the formulas as they are now: something else may have edited one since the last move
                 const auto r = nodeRect (dragKind, dragId);
                 sqn::Command cmd = sqn::SetNodePos { dragKind, dragId, r.getX(), r.getY(), false };
                 if (hasSplice)

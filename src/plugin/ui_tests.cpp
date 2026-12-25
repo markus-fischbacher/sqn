@@ -3488,6 +3488,31 @@ void canvasExtrasTests()
                 CHECK (session.document() == d0);
             }
             {
+                // the formula changes while the node is held over the cable: the drop goes by the new one
+                cv.press (nodeCentre (cv, sqn::CanvasKind::Slot, shaper), false);
+                cv.dragTo (lineMiddle);
+                CHECK (proc.execute (sqn::SetFormula { d0.slots[2].id, "s1 * 0.3" }).ok);
+                cv.release (lineMiddle);
+                CHECKM (session.document().slots[2].formula == "s2 * 0.3", "%s", session.document().slots[2].formula.c_str());
+                ed.undo();
+                ed.undo();
+                ed.refreshNow();
+                CHECK (session.document() == d0);
+                // another sound comes in: nothing is switched and no cable stays lit
+                cv.press (nodeCentre (cv, sqn::CanvasKind::Slot, shaper), false);
+                cv.dragTo (lineMiddle);
+                CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (canvasPatchDef()))).ok);
+                cv.refresh();
+                const auto other = session.document();
+                sqn::GraphEdge over;
+                CHECK (! cv.spliceTarget (over, issue));
+                cv.release (lineMiddle);
+                CHECK (session.document() == other);
+                ed.undo();
+                ed.refreshNow();
+                CHECK (session.document() == d0);
+            }
+            {
                 // no cable under the node: it only moves
                 cv.press (nodeCentre (cv, sqn::CanvasKind::Slot, shaper), false);
                 const auto away = nodeCentre (cv, sqn::CanvasKind::Slot, shaper) + juce::Point<float> (0.0f, 40.0f);
@@ -3555,6 +3580,14 @@ void canvasExtrasTests()
                 cv.performMenu (ui::CanvasView::kOpen);
                 CHECK (opened == static_cast<int> (osc));
                 cv.onOpenSlot = keep;
+                // another sound under the open menu: the entry was not about it
+                cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, d.slots[3].id));
+                CHECK (proc.execute (sqn::makeSetPatch (sqn::fromPatchDef (canvasPatchDef()))).ok);
+                const auto other = session.document();
+                cv.performMenu (ui::CanvasView::kDeleteSlot);
+                CHECK (session.document() == other);
+                ed.undo();
+                ed.refreshNow();
                 // delete a slot nobody reads
                 cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, d.slots[3].id));
                 cv.performMenu (ui::CanvasView::kDeleteSlot);

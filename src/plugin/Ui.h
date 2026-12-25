@@ -363,5 +363,7 @@ public:
     void drawComboBox (juce::Graphics&, int width, int height, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
     void fillTextEditorBackground (juce::Graphics&, int width, int height, juce::TextEditor&) override;
     void drawTextEditorOutline (juce::Graphics&, int width, int height, juce::TextEditor&) override;
+    // JUCE's ring is 8 points thick at almost any size, too heavy on a small knob. This one keeps the proportion of a large one.
+    void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float pos, float startAngle, float endAngle, juce::Slider&) override;
 };
 }  // namespace ui

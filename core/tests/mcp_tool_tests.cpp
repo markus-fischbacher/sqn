@@ -1717,6 +1717,18 @@ void testTagsAndMark(const fs::path& dir) {
 
 // ---------------------------------------------------------------- resources (section 6)
 
+// Review of 26.12.2026: the mark fits even a tag list that holds nothing but categories.
+void testMarkFits(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    std::string tags = "\"bass\"";
+    for (int i = 1; i < kMaxTags; ++i) tags += ",\"bass\"";
+    const std::string r = server.call("save_preset", server.read("\"name\":\"Full\",\"draft\":" + goodDraft("\"meta\":{\"tags\":[" + tags + "]}")));
+    CHECK(succeeded(r));
+    const ParseResult file = parsePatch(slurp(dir / "Presets" / "Full.sqnpatch"));
+    CHECK(file.ok && hasAiTag(file.doc.meta.tags) && categoryOf(file.doc.meta.tags) == tagIndex("bass"));
+}
+
 void testResources(const fs::path& dir) {
     Server server(dir);
     std::string r = server.send(Server::request("resources/list", "", "")).body;
@@ -2101,6 +2113,7 @@ int main(int argc, char** argv) {
     testGuide(dir / "guide");
     testGetPreset(dir / "get-preset");
     testTagsAndMark(dir / "mark");
+    testMarkFits(dir / "mark-fits");
     testResources(dir / "resources");
     testHostile(dir / "hostile");
     testLoadPatchTexts(dir / "load-texts");

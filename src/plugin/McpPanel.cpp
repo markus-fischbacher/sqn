@@ -110,9 +110,15 @@ juce::String markedRows (const juce::String& text, const juce::Font& font, int w
     {
         auto prefix = line.startsWith (mark) ? mark : juce::String();
         auto rest = line.substring (prefix.length());
-        while (rest.length() > 1 && ! fits (prefix + rest))
+        while (rest.length() > 1)
         {
-            int low = 1, high = rest.length() - 1;  // the most characters that fit, one at least
+            // Never measures much more than a row: a formula of thousands of characters would else take seconds.
+            int reach = 32;
+            while (reach < rest.length() && fits (prefix + rest.substring (0, reach)))
+                reach *= 2;
+            if (reach >= rest.length() && fits (prefix + rest))
+                break;
+            int low = 1, high = juce::jmin (reach, rest.length()) - 1;  // the most characters that fit, one at least
             while (low < high)
             {
                 const int mid = (low + high + 1) / 2;

@@ -90,6 +90,7 @@ inline void markAi(std::vector<std::string>& tags, bool on) {
         const int t = tagIndex(tags[i]);
         if (t < 0 || t >= kCategoryCount) tags.erase(tags.begin() + static_cast<std::ptrdiff_t>(i));
     }
+    if (tags.size() >= static_cast<size_t>(kMaxTags)) tags.pop_back();  // nothing but categories, repeated
     tags.emplace_back(kAiTag);
 }
 

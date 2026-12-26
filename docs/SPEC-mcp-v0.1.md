@@ -693,3 +693,11 @@ Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm,
 **Last und Speicher** (Stand `8d90028` mit den Korrekturen oben): 90 s mit 8 Client-Threads (1230 Runden, 410 Mal aus und wieder an, gut 210 000 beantwortete Anfragen, keine falsche Antwort): Speicher bleibt bei rund 7 MB stehen, offene Dateien und Threads sind danach wie vorher. Die Server-Tests liefen mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund, mit ThreadSanitizer ebenfalls. Apples AddressSanitizer findet keine Speicherlecks.
 
 **Nicht geprüft:** ein echter KI-Client, die Web-Oberfläche des Inspectors, RealtimeSanitizer (fehlt im Apple-Compiler, läuft in CI), Windows, Live und Logic.
+
+### 13.13 Vierte Sicherheitsprüfung (26.12.2026)
+
+Geprüft wurde, was nach 13.7 dazukam (13.9 bis 13.11). Behoben:
+
+- **Vorschlag „neuer Klang“:** Tonhöhenquelle, Oversampling und ADAA eines Slots fehlten in der Zusammenfassung. Jetzt stehen sie wie bei anderen Vorschlägen unter den Werten, die vom Standard abweichen. **Warum:** 5.3 verlangt alle.
+- **Vorschlag „neuer Klang“ mit langen Formeln:** Das Öffnen hielt das Fenster rund 2 Sekunden an (8 Slots mit je 4096 Zeichen), weil der Umbruch immer die ganze Restzeile vermaß. Jetzt misst er nur etwa eine Zeile voraus (rund 0,2 s). Der Umbruch selbst ist gleich.
+- **Marke „von KI“:** Bestand die Tag-Liste eines Entwurfs aus 16 Kategorien, entstanden 17 Tags, und das Speichern scheiterte mit „Name nicht möglich“. Jetzt weicht dann der letzte Tag.

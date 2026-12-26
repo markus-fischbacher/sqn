@@ -11437,6 +11437,44 @@ void mcpTests (const juce::File& root)
         shotComponent (ed, "mcp-new-preset");
         juce::Logger::writeToLog ("new preset proposal:\n" + text);
     }
+    // Review of 26.12.2026: what a slot carries besides its formula is shown, and a long new preset does not stall the window.
+    {
+        sqn::Document made = before;
+        made.slots[0].role = sqn::Role::Pitch;
+        made.slots[1].pitchSource = made.slots[0].id;
+        made.slots.push_back ({ 99, "", sqn::Role::Shaper, "tanh(x)" });
+        made.slots.back().oversample = 8;
+        made.slots.back().adaa = false;
+        const auto text = ui::describeNewPreset (made);
+        CHECK (text.contains (ui::tr (ui::Text::mcp_pitch_source)) && text.contains ("Oversampling: 0") && text.contains ("ADAA"));
+
+        sqn::Document big = before;
+        big.slots.clear();
+        std::string formula = "ph";
+        while (formula.size() < 4090)
+            formula += "+ph+ph";
+        for (int i = 1; i <= 8; ++i)
+            big.slots.push_back ({ static_cast<sqn::SlotId> (i), "", sqn::Role::Shaper, formula });
+        // Against the same text in a load proposal, which the box wraps by itself: the measure fits any machine.
+        const auto opening = [&] (const char* tool, const char* id)
+        {
+            host.state.proposals.clear();
+            host.propose (tool, before, &big);
+            host.state.proposals[0].id = id;
+            host.state.proposals[0].newSound = juce::String (tool) == "save_preset";
+            ed.mcpPanel()->refresh();
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            CHECK (mcpClick (ed, "all0"));  // the whole text is laid out
+            return juce::Time::getMillisecondCounterHiRes() - start;
+        };
+        const auto plain = opening ("load_patch", "big-load");
+        const auto marked = opening ("save_preset", "big-save");
+        juce::Logger::writeToLog ("long proposal opens in " + juce::String (marked, 0) + " ms, unmarked " + juce::String (plain, 0) + " ms");
+        CHECK (marked < 4.0 * plain + 100.0);
+        host.state.proposals.clear();
+        ed.mcpPanel()->refresh();
+        pump (30);
+    }
     // Text a client wrote cannot pose as SQN's own, and nothing is filled into its name.
     {
         sqn::Document file = before;

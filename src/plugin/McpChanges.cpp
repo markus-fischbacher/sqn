@@ -451,6 +451,8 @@ juce::String describeNewPreset (const sqn::Document& d)
     plain.name = d.name;
     plain.meta = d.meta;
     plain.slots = d.slots;
+    for (auto& s : plain.slots)  // listed above by role and formula only: what else a slot carries counts as a change
+        s.pitchSource = 0, s.oversample = 0, s.adaa = true;
     plain.version1Formulas = d.version1Formulas;
     if (const auto rest = describeChanges (plain, d); rest.isNotEmpty())
     {

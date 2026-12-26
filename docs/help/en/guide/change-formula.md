@@ -50,7 +50,7 @@ Sometimes the entry is grey and the line below says why. Most often: an exponent
 
 ## Find out what there is
 
-- Rest the mouse on a word in the formula: a short sentence explains it. F1 or Cmd-click opens the whole page.
+- Rest the mouse on a word in the formula: a short sentence explains it. F1 or Cmd-click opens the whole page. On `k1`, `m1`, `s2`, `morph1`, `xy_x` and `xy_y`, Cmd-click goes there instead: to the knob, the macro or the formula of the slot. F1 opens their help page.
 - The **Functions** tab lists everything, a click writes the name into the formula.
 - The [reference](../reference/index.md) shows an example for every word.
 

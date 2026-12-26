@@ -41,6 +41,30 @@ bool applyMidiLearnChoice (SqnProcessor& proc, const std::string& id, int menuId
     return true;
 }
 
+std::vector<sqn::Target> addGoToMenu (juce::PopupMenu& m, juce::Component& from, const sqn::Document& d, sqn::Target source)
+{
+    auto* nav = from.findParentComponentOfClass<Navigator>();
+    if (nav == nullptr)
+        return {};
+    const auto targets = sqn::relationsOf (d, source);
+    juce::PopupMenu sub;
+    for (size_t i = 0; i < targets.size(); ++i)
+        sub.addItem (kGoToId + static_cast<int> (i), nav->targetTitle (targets[i]), nav->canGoTo (targets[i]));
+    m.addSubMenu (tr (Text::goto_menu), sub, ! targets.empty());
+    return targets;
+}
+
+bool applyGoToChoice (juce::Component& from, const std::vector<sqn::Target>& offered, int menuId)
+{
+    const int i = menuId - kGoToId;
+    if (i < 0 || i >= static_cast<int> (offered.size()))
+        return false;
+    const auto target = offered[static_cast<size_t> (i)];  // a copy: the caller may go away with its view
+    if (auto* nav = from.findParentComponentOfClass<Navigator>())
+        nav->goTo (target);
+    return true;
+}
+
 // The control's wheel and arrow-key steps form one undo step and one host gesture.
 static void groupSteps (SqnProcessor& proc, ui::FineSlider& s)
 {
@@ -126,6 +150,7 @@ juce::PopupMenu SettingControl::buildContextMenu()
             sub.addItem (1 + i, macroTitle (i), true, boundMacro == i);
         m.addSubMenu (tr (Text::param_menu_connect), sub);
         m.addItem (20, tr (Text::param_menu_disconnect), boundMacro >= 0);
+        offered = addGoToMenu (m, *this, proc.session().document(), { sqn::TargetKind::Setting, static_cast<int> (setting) });
     }
     if (! choices_)
         addMidiLearnItems (m, proc, SqnProcessor::hostParamIdOfSetting (setting));
@@ -150,6 +175,8 @@ void SettingControl::moveBand (float lo, float hi)
 
 void SettingControl::applyContextChoice (int id)
 {
+    if (applyGoToChoice (*this, offered, id))
+        return;
     if (sqn::takesMacro (setting))
     {
         if (id >= 1 && id <= sqn::kNumMacros)
@@ -533,8 +560,8 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
         addChildComponent (band);
         addMouseListener (this, true);  // right-click anywhere on the row opens the menu
     }
-    else if (proc.appMode())
-        addMouseListener (this, true);  // macros and morph positions: the menu holds MIDI learn only
+    else if (kind == sqn::ParamKind::Macro || proc.appMode())
+        addMouseListener (this, true);  // macros: "Go to"; morph positions: MIDI learn only
     applyTheme();
     refresh();
 }
@@ -721,7 +748,7 @@ void ParamControl::resized()
 
 void ParamControl::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu() && (kind == sqn::ParamKind::Knob || proc.appMode()))
+    if (e.mods.isPopupMenu() && (kind == sqn::ParamKind::Knob || kind == sqn::ParamKind::Macro || proc.appMode()))
         showContextMenu();
 }
 
@@ -735,16 +762,27 @@ juce::PopupMenu ParamControl::buildContextMenu()
         m.addSubMenu (tr (Text::param_menu_connect), sub);
         m.addItem (20, tr (Text::param_menu_disconnect), boundMacro >= 0);
         m.addSeparator();
+        offered = addGoToMenu (m, *this, proc.session().document(), { sqn::TargetKind::Knob, index });
+        m.addSeparator();
         m.addItem (21, tr (Text::param_menu_default));
     }
     else
+    {
+        if (kind == sqn::ParamKind::Macro)
+        {
+            offered = addGoToMenu (m, *this, proc.session().document(), { sqn::TargetKind::Macro, index });
+            m.addSeparator();
+        }
         m.addItem (21, tr (Text::param_menu_default));
+    }
     addMidiLearnItems (m, proc, SqnProcessor::hostParamId (kind, index));
     return m;
 }
 
 void ParamControl::applyContextChoice (int id)
 {
+    if (applyGoToChoice (*this, offered, id))
+        return;
     if (applyMidiLearnChoice (proc, SqnProcessor::hostParamId (kind, index), id))
         return;
     if (id >= 1 && id <= sqn::kNumMacros)

@@ -12,6 +12,11 @@ namespace ui
 // `id` is the host parameter ID; ids 30 and 31 are the items.
 void addMidiLearnItems (juce::PopupMenu&, SqnProcessor&, const std::string& hostParamId);
 bool applyMidiLearnChoice (SqnProcessor&, const std::string& hostParamId, int menuId);  // true when the id was one of the two
+// The "Go to" submenu of a control: every place that belongs to `source`; off when there is none. Returns the targets behind the
+// ids kGoToId + i (empty outside an editor).
+std::vector<sqn::Target> addGoToMenu (juce::PopupMenu&, juce::Component& from, const sqn::Document&, sqn::Target source);
+// True when the id was one of them (then it jumped; `from` may be gone).
+bool applyGoToChoice (juce::Component& from, const std::vector<sqn::Target>& offered, int menuId);
 
 // The range a macro sweeps on a knob: a bar under the knob's row with two handles (drag them, or the bar to shift both) and a mark at the
 // macro's current position. The macro runs lo..hi in the knob's own units, drawn over the knob's min..max.
@@ -67,6 +72,7 @@ public:
     juce::PopupMenu buildContextMenu();
     void applyContextChoice (int id);
     void mouseDown (const juce::MouseEvent&) override;
+    const std::vector<sqn::Target>& goToTargets() const { return offered; }  // of the last menu, tests
     // Effect controls and the filter resonance driven by a macro: the slider shows what the macro makes of the control and is read-only, a band under
     // the row edits the range. In the simple view the resonance keeps its band too: it stands where the slider was.
     bool isBound() const { return boundMacro >= 0; }
@@ -97,6 +103,7 @@ private:
     bool stacked = false;
     int simpleLabelWidth = 0;
     int boundMacro = -1;
+    std::vector<sqn::Target> offered;
     std::function<void (const sqn::CommandResult&)> reportErrorFn;
     juce::String baseText, unit;
     juce::Label label, range, hint;
@@ -154,7 +161,9 @@ public:
     RangeBand& rangeBand() { return band; }
     int preferredHeight() const;
     juce::String rangeLabelText() const { return range.getText(); }  // tests: "min … max", or the macro when connected
-    // Context menu of a knob row (ids: 1..8 connect to M1..M8, 20 disconnect, 21 default value) and its action. Tests call these.
+    // Context menu of a knob row (ids: 1..8 connect to M1..M8, 20 disconnect, 21 default value, kGoToId + i "Go to") or a macro
+    // (21, "Go to") and its action. Tests call these.
+    const std::vector<sqn::Target>& goToTargets() const { return offered; }  // of the last menu, tests
     juce::PopupMenu buildContextMenu();
     void applyContextChoice (int id);
     juce::String automationHint() { return range.getTooltip(); }  // tests: the note on a bound row, empty otherwise
@@ -187,6 +196,7 @@ private:
     bool dragIgnored = false;  // a drag that only served to pick the knob in learn mode
     int boundMacro = -1;
     MacroLearn& learn;
+    std::vector<sqn::Target> offered;
     std::function<void (const sqn::CommandResult&)> reportError;
     juce::Label caption, range, hint;  // hint: "Automation ruht, solange M1 steuert." under a bound row
     juce::Label idTag;

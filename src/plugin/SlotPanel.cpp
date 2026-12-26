@@ -166,14 +166,15 @@ juce::String FormulaEditor::hoverTextAt (int charIndex) const
     s += juce::String::fromUTF8 (h->sig.c_str()) + ": " + juce::String::fromUTF8 (h->shortText.c_str());
     if (! h->unit.empty())
         s += "\n" + tr (Text::formula_hover_unit, { { "unit", juce::String::fromUTF8 (h->unit.c_str()) } });
-    if (! h->page.empty())
+    const auto target = targetAt (charIndex);
+    if (! h->page.empty() || target)
     {
 #if JUCE_MAC
         const juce::String mod = "Cmd";
 #else
         const juce::String mod = lang() == sqn::Lang::De ? "Strg" : "Ctrl";
 #endif
-        s += "\n" + tr (Text::formula_hover_help, { { "mod", mod } });
+        s += "\n" + tr (target ? Text::formula_hover_jump : Text::formula_hover_help, { { "mod", mod } });
     }
     return s;
 }
@@ -222,8 +223,22 @@ void FormulaEditor::mouseExit (const juce::MouseEvent& e)
     hoverAt (-1);
 }
 
+std::optional<sqn::Target> FormulaEditor::targetAt (int charIndex) const
+{
+    const auto* doc = assist != nullptr ? assist->documentNow() : nullptr;
+    if (doc == nullptr || charIndex < 0)
+        return std::nullopt;
+    const auto text = getText();
+    const auto utf8 = text.toStdString();
+    const auto w = sqn::wordRangeAt (utf8, static_cast<size_t> (text.substring (0, charIndex).getNumBytesAsUTF8()));
+    return sqn::targetOfWord (*doc, std::string_view (utf8).substr (static_cast<size_t> (w.begin), static_cast<size_t> (w.end - w.begin)));
+}
+
 bool FormulaEditor::commandClickAt (int charIndex)
 {
+    if (const auto target = targetAt (charIndex))
+        if (auto* nav = findParentComponentOfClass<Navigator>(); nav != nullptr && nav->goTo (*target))
+            return true;
     if (assist == nullptr)
         return false;
     const auto text = getText();
@@ -302,6 +317,8 @@ void FormulaEditor::addPopupMenuItems (juce::PopupMenu& m, const juce::MouseEven
 {
     // With a mouse the number under it counts, with the keyboard the one at the caret.
     menuAt = e != nullptr ? numberCharAt (e->getEventRelativeTo (this).getPosition()) : getCaretPosition();
+    if (e != nullptr && menuAt < 0)  // not on a number: maybe on a name that leads somewhere
+        menuAt = wordCharAt (e->getEventRelativeTo (this).getPosition());
     m = buildMenu (menuAt);
 }
 
@@ -310,6 +327,13 @@ juce::PopupMenu FormulaEditor::buildMenu (int at)
     menuAt = at;
     juce::PopupMenu m;
     m.setLookAndFeel (&getLookAndFeel());
+    if (const auto target = targetAt (at); target && findParentComponentOfClass<Navigator>() != nullptr)
+    {
+        const auto text = getText().toStdString();
+        const auto w = sqn::wordRangeAt (text, static_cast<size_t> (getText().substring (0, at).getNumBytesAsUTF8()));
+        m.addItem (kGoToId, tr (Text::goto_word, { { "name", juce::String (text.substr (static_cast<size_t> (w.begin), static_cast<size_t> (w.end - w.begin))) } }));
+        m.addSeparator();
+    }
     if (extendMenu && at >= 0)
     {
         const int before = m.getNumItems();
@@ -337,6 +361,13 @@ juce::PopupMenu FormulaEditor::buildMenu (int at)
 
 void FormulaEditor::performPopupMenuAction (int itemId)
 {
+    if (itemId == kGoToId)
+    {
+        const auto target = targetAt (menuAt);
+        if (auto* nav = findParentComponentOfClass<Navigator>(); target && nav != nullptr)
+            nav->goTo (*target);
+        return;
+    }
     if (itemId >= kTurnItem)
     {
         if (menuAction)

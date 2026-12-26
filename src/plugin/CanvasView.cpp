@@ -1,4 +1,5 @@
 #include "CanvasView.h"
+#include "SidePanels.h"
 
 #include <cmath>
 
@@ -387,6 +388,12 @@ juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
             }
         if (any)
             m.addSeparator();
+        menuTargets.clear();
+        if (h.nodeKind == sqn::CanvasKind::Macro)
+        {
+            menuTargets = addGoToMenu (m, *this, d, { sqn::TargetKind::Macro, static_cast<int> (h.nodeId) - 1 });
+            m.addSeparator();
+        }
         m.addItem (kZoom, tr (Text::canvas_fit_selection));
     }
     else
@@ -405,6 +412,8 @@ juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
 void CanvasView::performMenu (int itemId)
 {
     if (proc.session().patchRevision() != menuPatch)  // the host may have changed the preset under the open menu
+        return;
+    if (applyGoToChoice (*this, menuTargets, itemId))
         return;
     const auto run = [this] (const sqn::Command& cmd)
     {

@@ -50,7 +50,7 @@ Manchmal ist der Eintrag grau, und darunter steht der Grund. Am häufigsten: ein
 
 ## Herausfinden, was es gibt
 
-- Halte die Maus über ein Wort in der Formel: Ein kurzer Satz erklärt es. F1 oder Cmd-Klick öffnet die ganze Seite.
+- Halte die Maus über ein Wort in der Formel: Ein kurzer Satz erklärt es. F1 oder Cmd-Klick öffnet die ganze Seite. Auf `k1`, `m1`, `s2`, `morph1`, `xy_x` und `xy_y` springt Cmd-Klick stattdessen dorthin: zum Regler, zum Macro oder in die Formel des Slots. Die Hilfeseite öffnet dort F1.
 - Der Reiter **Funktionen** listet alles auf, ein Klick schreibt den Namen in die Formel.
 - Die [Referenz](../reference/index.md) zeigt zu jedem Wort ein Beispiel.
 

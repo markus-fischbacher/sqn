@@ -87,6 +87,8 @@ enum class Scene
     AliasKnobs,                           // the knob tab with renamed knobs: "Cutoff (k1)"
     AliasHover,                           // the mouse on k1 in a formula: name and value, the knob lit
     AliasCompletion,                      // the start of a name typed into a formula
+    JumpMenu,                             // "Go to" of a macro, open
+    JumpArrived,                          // a knob just arrived at: the mark
     // The simple view (all scenes above show the expert view).
     Simple,                               // the Pad preset with its three macros
     SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
@@ -151,6 +153,8 @@ const char* sceneName (Scene s)
         case Scene::AliasKnobs: return "namen-regler";
         case Scene::AliasHover: return "namen-hover";
         case Scene::AliasCompletion: return "namen-vervollstaendigung";
+        case Scene::JumpMenu: return "springen-menue";
+        case Scene::JumpArrived: return "springen-ziel";
     }
     return "?";
 }
@@ -757,6 +761,34 @@ Rendered renderSpec (const Spec& s)
                 return r;
             break;
         }
+        case Scene::JumpArrived:
+            loadDoc (aliasDoc());
+            ed.showTab (3);
+            ed.refreshNow();
+            if (! ed.goTo ({ sqn::TargetKind::Knob, 0 }))
+                return r;
+            break;
+        case Scene::JumpMenu:
+        {
+            auto d = aliasDoc();
+            d.fxMacroBindings.push_back ({ static_cast<int> (sqn::effectOf (sqn::Setting::ReverbMix)), 0, 0.0f, 1.0f });
+            loadDoc (d);
+            ed.showTab (0);
+            ed.addToDesktop (0);
+            ed.setVisible (true);
+            pump (60);
+            ed.refreshNow();
+            auto* macro = ed.soundPanel().macro (0);
+            const int before = ed.getNumChildComponents();
+            auto menu = macro->buildContextMenu();
+            menu.showMenuAsync (juce::PopupMenu::Options().withParentComponent (&ed).withTargetScreenArea (macro->getScreenBounds()).withStandardItemHeight (24), [] (int) {});
+            if (ed.getNumChildComponents() <= before)
+                return r;
+            auto* window = ed.getChildComponent (ed.getNumChildComponents() - 1);
+            window->keyPressed (juce::KeyPress (juce::KeyPress::downKey));   // the "Go to" entry
+            window->keyPressed (juce::KeyPress (juce::KeyPress::rightKey));  // opens its lines
+            break;
+        }
         case Scene::Help:
             ed.showTab (0);
             ed.showHelpPage ("reference/clamp.md");
@@ -770,13 +802,13 @@ Rendered renderSpec (const Spec& s)
             break;
         }
     }
-    if (s.scene != Scene::AliasHover)  // a tooltip goes away when the editor moves on
+    if (s.scene != Scene::AliasHover && s.scene != Scene::JumpMenu)  // a tooltip goes away when the editor moves on
         ed.refreshNow();
     // For a still picture the editor must be idle: no pumping after the audio (the level meter decays with real time).
     const bool live = s.scene == Scene::Held || s.scene == Scene::Ended || s.scene == Scene::SimplePlaying;
-    if (! live && s.scene != Scene::AliasHover)
+    if (! live && s.scene != Scene::AliasHover && s.scene != Scene::JumpMenu)
         pump (60);
-    if (s.scene != Scene::AliasHover)
+    if (s.scene != Scene::AliasHover && s.scene != Scene::JumpMenu)
         ed.refreshNow();
     // On a slow machine the typing pause (400 ms) can be over by now: the formula is taken over and shows its error.
     if ((s.scene == Scene::Completion && session.document().slots[0].formula == "si")
@@ -796,7 +828,9 @@ Rendered renderSpec (const Spec& s)
     }
     r.image = img;
     r.ok = true;
-    if (live || s.scene == Scene::AliasHover)
+    if (s.scene == Scene::JumpMenu)
+        juce::PopupMenu::dismissAllActiveMenus();
+    if (live || s.scene == Scene::AliasHover || s.scene == Scene::JumpMenu)
         ed.setVisible (false);
     return r;
 }
@@ -1041,6 +1075,11 @@ void runMatrix()
               { mk (Scene::Dice, "neon-cyber", 2, 960, 600), mk (Scene::Dice, "neon-cyber", 2, 800, 500), mk (Scene::Dice, "industrial", 2, 960, 600, 100, 1, true),
                 mk (Scene::Dice, "oszilloskop", 2, 960, 600, 100, 1, true), mk (Scene::DiceKnobs, "neon-cyber", 2, 960, 600, 100, 1, true),
                 mk (Scene::SimpleDice, "neon-cyber", 2, 960, 600), mk (Scene::SimpleDice, "neon-cyber", 2, 800, 500), mk (Scene::SimpleDice, "industrial", 2, 800, 500, 100, 1, true) });
+
+    SQN_COVERS_END ();
+    runGroup ("jumps", "Zwischen Zusammengehörigem springen", "„Gehe zu“ am Macro nennt Slot, Regler und Effekt; am Ziel steht für etwa eine Sekunde ein Rahmen. Vorschlag, Aussehen zur Abnahme.", {},
+              { mk (Scene::JumpMenu, "neon-cyber", 2, 960, 600), mk (Scene::JumpMenu, "industrial", 2, 800, 500, 100, 1, true),
+                mk (Scene::JumpArrived, "neon-cyber", 2, 960, 600), mk (Scene::JumpArrived, "oszilloskop", 2, 800, 500, 100, 1, true) });
 
     SQN_COVERS_END ();
     runGroup ("aliases", "Umbenannte Regler und Macros", "Am Regler steht hinter dem Namen die ID, „Cutoff (k1)“. Die Maus auf k1 in der Formel zeigt Name und Wert und hebt den Regler hervor. Die Vervollständigung findet den Namen. Vorschlag, Aussehen zur Abnahme.", {},

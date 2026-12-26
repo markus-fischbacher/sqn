@@ -727,7 +727,7 @@ void simpleViewTests()
 
         std::vector<std::pair<juce::String, int>> items;
         collectItems (k1->buildContextMenu(), items);
-        CHECK (items.size() == sqn::kNumMacros + 2);  // M1..M8, disconnect, default value
+        CHECK (items.size() == sqn::kNumMacros + 3);  // M1..M8, disconnect, "Go to" (one slot), default value
         CHECK (items[0].first == "M1" && items[7].first == "M8");
         const auto ctxMenu = k1->buildContextMenu();
         juce::PopupMenu::MenuItemIterator it (ctxMenu);
@@ -9354,6 +9354,225 @@ void aliasTests()
     ui::setLangEnvIgnoredForTests (false);
 }
 
+// ---- jumps between things that belong together: Cmd-click in a formula, "Go to" of a knob, macro, effect control and canvas node.
+void jumpTests()
+{
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setDisplayForTest ({ 0, 0, 3840, 2160 });
+    ed.setZoomPercent (100);
+    auto& session = proc.session();
+    const auto viewBefore = ed.view();
+
+    sqn::Document d;
+    const auto add = [&d] (sqn::Role role, const char* formula)
+    {
+        sqn::SlotDoc x;
+        x.id = d.nextSlotId++;
+        x.role = role;
+        x.formula = formula;
+        d.slots.push_back (x);
+    };
+    add (sqn::Role::Pitch, "k10 * 0.1");
+    add (sqn::Role::Osc, "sin(tau * ph) * k1 + m1 * 0.1 + s1 * 0.0 + xy_x * 0.0 + morph1 * 0.0");
+    add (sqn::Role::Amp, "gate * 0.5");
+    d.knobs[0].name = "Cutoff";
+    d.macros[0].name = "Helligkeit";
+    d.morphs[0].present = true;
+    d.morphs[0].a = d.morphs[0].b = { false, d.slots[0].id };
+    d.macroBindings.push_back ({ 9, 0, 0.0f, 1.0f });
+    d.resonanceMacro.macro = 0;
+    d.fxMacroBindings.push_back ({ static_cast<int> (sqn::effectOf (sqn::Setting::ReverbMix)), 0, 0.0f, 1.0f });
+    session.load (d);
+    CHECK (session.document().slots.size() == 3 && session.status().ok() && session.document().morphs[0].present);
+    ed.setView (SqnEditor::View::Expert);
+    ed.setSize (800, 500);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    ed.showTab (0);
+    ed.refreshNow();
+    pump (50);
+    const auto doc = session.document();
+    const bool couldUndo = session.canUndo();
+    const auto unchanged = [&] { return session.document() == doc && session.canUndo() == couldUndo; };
+    const auto arrived = [&] (juce::Component* c, const char* what)
+    {
+        CHECKM (c != nullptr && ed.jumpMark().target() == c, "%s: the mark is not on the target", what);
+        CHECKM (unchanged(), "%s: the document or the history changed", what);
+        if (c == nullptr)
+            return;
+        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        CHECKM (focused != nullptr && (focused == c || c->isParentOf (focused)), "%s: no keyboard focus", what);
+        for (auto* v = c->findParentComponentOfClass<juce::Viewport>(); v != nullptr; v = v->findParentComponentOfClass<juce::Viewport>())
+            CHECKM (v->getLocalBounds().intersects (v->getLocalArea (c, c->getLocalBounds())), "%s: not scrolled into view", what);
+    };
+    const auto knobRow = [&ed] (int k) -> ui::ParamControl*
+    {
+        for (int i = 0; ed.knobPanel().row (i) != nullptr; ++i)
+            if (ed.knobPanel().row (i)->paramIndex() == k)
+                return ed.knobPanel().row (i);
+        return nullptr;
+    };
+    auto& field = ed.slotList().row (1)->formulaField();
+    const auto at = [&field] (const char* word) { return field.getText().indexOf (word) + 1; };
+    const auto cmdClick = [&] (const char* word)
+    {
+        ed.showTab (3);
+        ed.refreshNow();
+        return field.commandClickAt (at (word));
+    };
+
+    // ---- Cmd-click in a formula
+    CHECK (field.hoverTextAt (at ("k1")).contains (tr (ui::Text::formula_hover_jump, { { "mod", juce::String (JUCE_MAC ? "Cmd" : "Ctrl") } })) || ! JUCE_MAC);
+    CHECK (! field.hoverTextAt (at ("sin")).contains (juce::String (juce::CharPointer_UTF8 ("hinspringen"))) && ! field.hoverTextAt (at ("sin")).contains ("go there"));
+    CHECK (cmdClick ("k1") && ed.currentTab() == 1);
+    arrived (knobRow (0), "k1");
+    shot (ed, "jump-knob");
+    CHECK (cmdClick ("m1") && ed.currentTab() == 0);
+    arrived (ed.soundPanel().macro (0), "m1");
+    CHECK (cmdClick ("s1"));
+    arrived (&ed.slotList().row (0)->formulaField(), "s1");
+    CHECK (cmdClick ("xy_x") && ed.currentTab() == 2);
+    CHECK (ed.jumpMark().target() != nullptr && unchanged());
+    CHECK (cmdClick ("morph1") && ed.currentTab() == 2);
+    CHECK (ed.jumpMark().target() != nullptr && unchanged());
+    CHECK (cmdClick ("sin") && ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == "reference/sin.md");  // functions: help as before
+    ed.closeHelp();
+    field.setCaretPosition (at ("k1"));
+    CHECK (field.keyPressed (juce::KeyPress (juce::KeyPress::F1Key)) && ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == "reference/k.md");
+    ed.closeHelp();
+    // the menu of the field (right click, Shift+F10) offers the same
+    {
+        auto menu = field.buildMenu (at ("m1"));
+        juce::PopupMenu::MenuItemIterator it (menu);
+        CHECK (it.next() && it.getItem().itemID == ui::kGoToId && it.getItem().text == tr (ui::Text::goto_word, { { "name", "m1" } }));
+        ed.showTab (3);
+        field.performPopupMenuAction (ui::kGoToId);
+        arrived (ed.soundPanel().macro (0), "menu of the field");
+    }
+    pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);
+    CHECK (ed.jumpMark().target() == nullptr);  // the mark goes after about a second
+
+    // ---- "Go to" of a knob: its slot and its macro; k1 is not k10
+    ed.showTab (1);
+    ed.refreshNow();
+    const auto submenu = [] (juce::PopupMenu menu)  // the "Go to" entry: whether it is on, and its lines
+    {
+        std::pair<bool, juce::StringArray> out { false, {} };
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (it.getItem().text == tr (ui::Text::goto_menu))
+            {
+                out.first = it.getItem().isEnabled;
+                if (it.getItem().subMenu != nullptr)
+                    for (juce::PopupMenu::MenuItemIterator sub (*it.getItem().subMenu); sub.next();)
+                        out.second.add (sub.getItem().text);
+            }
+        return out;
+    };
+    {
+        const auto go = submenu (knobRow (0)->buildContextMenu());
+        CHECKM (go.first && go.second.size() == 1 && go.second[0].startsWith ("s2 "), "k1: %s", go.second.joinIntoString ("|").toRawUTF8());
+        knobRow (0)->applyContextChoice (ui::kGoToId);
+        arrived (&field, "k1 -> s2");
+        ed.showTab (1);
+        const auto ten = submenu (knobRow (9)->buildContextMenu());
+        CHECKM (ten.second.size() == 2 && ten.second[0].startsWith ("s1 ") && ten.second[1] == ui::macroTitle (session.document(), 0), "k10: %s",
+                ten.second.joinIntoString ("|").toRawUTF8());
+        knobRow (9)->applyContextChoice (ui::kGoToId + 1);
+        arrived (ed.soundPanel().macro (0), "k10 -> macro");
+    }
+
+    // ---- "Go to" of a macro: the slot, the knob, the effect control, the resonance
+    {
+        auto* m = ed.soundPanel().macro (0);
+        const auto go = submenu (m->buildContextMenu());
+        CHECKM (go.first && go.second.size() == 4, "m1: %s", go.second.joinIntoString ("|").toRawUTF8());
+        const auto targets = m->goToTargets();
+        CHECK (targets.size() == 4 && targets[1].kind == sqn::TargetKind::Knob && targets[2].kind == sqn::TargetKind::Setting);
+        m->applyContextChoice (ui::kGoToId + 1);
+        arrived (knobRow (9), "m1 -> k10");
+        ed.showTab (0);
+        m->buildContextMenu();
+        m->applyContextChoice (ui::kGoToId + 3);
+        CHECK (ed.currentTab() == 4);
+        auto* mix = ed.effectsPanel().setting (sqn::Setting::ReverbMix);
+        arrived (mix, "m1 -> reverb mix");
+        // and back: the effect control and the resonance lead to the macro
+        const auto back = submenu (mix->buildContextMenu());
+        CHECK (back.first && back.second == juce::StringArray { ui::macroTitle (session.document(), 0) });
+        mix->applyContextChoice (ui::kGoToId);
+        arrived (ed.soundPanel().macro (0), "reverb mix -> m1");
+        ed.showTab (0);  // a menu belongs to a control on screen
+        m->buildContextMenu();
+        m->applyContextChoice (ui::kGoToId + 2);
+        CHECK (ed.currentTab() == 0);
+        arrived (ed.soundPanel().setting (sqn::Setting::FilterResonance), "m1 -> resonance");
+        // no relations: the entry is off
+        CHECK (! submenu (ed.soundPanel().macro (5)->buildContextMenu()).first);
+        CHECK (! submenu (ed.effectsPanel().setting (sqn::Setting::DelayMix)->buildContextMenu()).first);
+        CHECK (! ed.canGoTo ({ sqn::TargetKind::Knob, 40 }) && ! ed.goTo ({ sqn::TargetKind::Knob, 40 }) && unchanged());  // unused: no row
+    }
+
+    // ---- from the canvas
+    {
+        ed.showTab (5);
+        ed.refreshNow();
+        ed.canvasView().selectNode (sqn::CanvasKind::Macro, 1);
+        const auto go = submenu (ed.canvasView().buildSelectionMenu());
+        CHECKM (go.first && go.second.size() == 4, "canvas m1: %s", go.second.joinIntoString ("|").toRawUTF8());
+        ed.canvasView().performMenu (ui::kGoToId);  // the slot: the canvas makes way for the list
+        CHECK (ed.currentTab() != 5);
+        arrived (&field, "canvas -> s2");
+        ed.showTab (5);
+        ed.canvasView().selectNode (sqn::CanvasKind::Macro, 1);
+        ed.canvasView().buildSelectionMenu();
+        ed.canvasView().performMenu (ui::kGoToId + 1);
+        arrived (knobRow (9), "canvas -> k10");
+    }
+
+    // ---- from the simple view: to the expert view where the target is only there
+    {
+        ed.setView (SqnEditor::View::Simple);
+        ed.refreshNow();
+        pump (30);
+        auto& m = ed.simpleView()->macro (0);
+        m.buildContextMenu();
+        const auto targets = m.goToTargets();
+        CHECK (targets.size() == 4);
+        m.applyContextChoice (ui::kGoToId + 3);  // the reverb's mix is on the simple view too
+        CHECK (ed.view() == SqnEditor::View::Simple);
+        arrived (ed.simpleView()->setting (sqn::Setting::ReverbMix), "simple -> reverb mix");
+        m.buildContextMenu();
+        m.applyContextChoice (ui::kGoToId + 1);
+        CHECK (ed.view() == SqnEditor::View::Expert && ed.currentTab() == 1);
+        arrived (knobRow (9), "simple -> k10");
+    }
+
+    // ---- text being typed stays, and is taken over as after the usual pause
+    {
+        auto& row = *ed.slotList().row (1);
+        auto& typing = row.formulaField();
+        typing.grabKeyboardFocus();
+        typing.setCaretPosition (typing.getText().length());
+        typeInto (typing, " + k5");
+        const auto text = typing.getText();
+        CHECK (row.commitPending());
+        CHECK (typing.commandClickAt (text.length()));  // to the knob that is only just written
+        CHECK (typing.getText() == text && session.document().slots[1].formula == text.toStdString());
+        CHECK (knobRow (4) != nullptr && ed.jumpMark().target() == knobRow (4));
+        ed.undo();  // the typing is one step, the jump none
+        ed.refreshNow();
+        CHECK (session.document() == doc);
+    }
+
+    ed.setVisible (false);
+    ed.removeFromDesktop();
+    ed.setView (viewBefore);
+}
+
 void gapTests (const juce::File&)
 {
     patchFileTests();
@@ -9375,6 +9594,7 @@ void gapTests (const juce::File&)
     editorOpenTests();
     macroNameTests();
     aliasTests();
+    jumpTests();
 }
 
 }  // namespace

@@ -38,6 +38,8 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
     int wordCharAt (juce::Point<int>) const;  // the character under a point on a word, else -1
+    // What Cmd-click on that character goes to (k1, m1, s2, morph1, xy_x); nothing for functions and all other names.
+    std::optional<sqn::Target> targetAt (int charIndex) const;
     void insertTextAtCaret (const juce::String&) override;  // typing, dead keys and paste all end up here
     // Replaces the characters [range) by `text` and puts the caret `caretFromEnd` characters before the end of the new text.
     void replaceRange (juce::Range<int> range, const juce::String& text, int caretFromEnd);

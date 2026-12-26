@@ -631,9 +631,21 @@
   "de": "Einheit: {unit}",
   "en": "Unit: {unit}"
  },
+ "formula.hover_jump": {
+  "de": "{mod}-Klick: hinspringen · F1: Hilfe",
+  "en": "{mod}-click: go there · F1: help"
+ },
  "formula.hover_value": {
   "de": "{name} steht auf {value}",
   "en": "{name} is at {value}"
+ },
+ "goto.menu": {
+  "de": "Gehe zu",
+  "en": "Go to"
+ },
+ "goto.word": {
+  "de": "Gehe zu {name}",
+  "en": "Go to {name}"
  },
  "functions.for_slot": {
   "de": "Gilt für s{n} · {role}",

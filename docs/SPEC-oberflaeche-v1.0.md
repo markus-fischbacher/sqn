@@ -60,7 +60,7 @@ Alle Funktions-, Eingangs-, Regler- und Konstantendaten kommen aus `core/referen
 | **Syntaxfarben** | Eigene Farbe je Art: Funktion, Zustandsoperator (`stateful`), Eingang (`freq`, `s1` …), Regler (`k1`–`k64`, `m1`–`m8`), Konstante, Zahl, Operator und Klammer, Kommentar. Die Farben sind Theme-Token (`syntax*`). Fehlerstelle: roter Unterstrich plus Symbol am Rand, nicht nur Farbe. | 3, 6 |
 | **Vervollständigung** | Nach zwei Buchstaben erscheint eine Liste der passenden Funktionen, Eingänge, Regler und Konstanten, **gefiltert nach der Rolle des Slots** (Note-Index ohne `freq` und `s1`–`s8`). Jede Zeile zeigt den Einzeiler aus der Referenz. Pfeiltasten wählen, Tab oder Enter übernimmt und setzt bei Funktionen die Klammern, Esc schließt. Die Liste öffnet sich nicht in Kommentaren und nicht mitten in Zahlen. | 6 |
 | **Hinweis zu den Argumenten** | In einer offenen Klammer steht die Signatur (`sig` aus der Referenz), etwa `clamp(x, lo, hi)`, das fällige Argument fett. Bei verschachtelten Klammern gilt die innerste offene. | 6 |
-| **Hilfe beim Überfahren** | Ein Funktionsname zeigt nach kurzer Verzögerung Signatur, Einheit und Einzeiler. **Cmd-Klick** (Windows: Strg-Klick) öffnet die Hilfeseite der Funktion in der Hilfe-Ebene im Fenster. Ohne Maus: Cursor auf den Namen, Tastenkürzel (F1) zeigt dasselbe. | 6 |
+| **Hilfe beim Überfahren** | Ein Funktionsname zeigt nach kurzer Verzögerung Signatur, Einheit und Einzeiler. **Cmd-Klick** (Windows: Strg-Klick) öffnet die Hilfeseite der Funktion in der Hilfe-Ebene im Fenster (bei `k1`, `m1`, `s2` usw. springt er stattdessen, siehe „Springen“ unten). Ohne Maus: Cursor auf den Namen, Tastenkürzel (F1) zeigt dasselbe. | 6 |
 | **Panel „Funktionen“** | Suchfeld, Liste nach Rolle und Gruppe sortiert. Klick fügt an der Schreibmarke ein, Hovern zeigt dieselbe Zeile wie die Vervollständigung. Funktionen, die für die Rolle des Slots nicht gelten, sind ausgegraut mit Grund. | 6 |
 | **Umsetzung Paket 6** | Abweichungen und Auslegung: (1) Die Sprache kennt in Version 1 keine Kommentare; die Farbe `syntaxComment` bleibt für später, und es gibt keine Sonderregel „nicht in Kommentaren“. (2) Der Argumenthinweis nimmt die innerste offene Klammer, die zu einer Funktion gehört; einfache Gruppierungsklammern werden übersprungen, damit `clamp(x * (1 + ` weiter `clamp` zeigt. (3) F1 öffnet die Hilfeseite des Namens an der Schreibmarke (oder des Aufrufs, in dem sie steht); ob das Kürzel im Host ankommt, zeigt der Live-Test. (4) Die Vervollständigung bietet `s1` bis `s<n-1>` nur für Slots darunter, `k1`–`k64`, `m1`–`m8`, `morph1`–`morph4` einzeln an. (5) Das Panel „Funktionen“ ist ein vierter Reiter rechts neben „Klang“, „Regler“ und „Morph“. | Festgehalten, damit die Spec den Code beschreibt. | 6 |
 | **Fehler** | Wie in Phase 1: Alltagstext aus dem Fehlerkatalog, Position als Unterstrich und „bei Zeichen N“, Fehler-ID, Knopf „Hilfe“. | 6 |
@@ -197,6 +197,23 @@ Gestufte Regler bleiben immer auf ihren Stufen (die Loslass-Marke auf Viertel-Be
 Unverändert: Menüs und Bereichsanzeige nennen Macros weiter „M1 Helligkeit“ (die ID steht dort vorn und wird nie abgeschnitten). Host-Parameternamen, Morph und XY bleiben wie bisher.
 
 **Warum:** Wer `k1` in „Cutoff“ umbenennt, muss auf dem Bildschirm sehen, dass beides dasselbe ist.
+
+### Springen zwischen Zusammengehörigem (26.12.2026)
+
+**Vorschlag, wartet auf das Urteil von Maxx.** Gewünscht ist: von der Formel zum Regler, vom Macro zu seinen Reglern und so weiter.
+
+| Von | Geste | Ziel |
+| --- | --- | --- |
+| Formel: `k1`, `m1`, `s2`, `morph1`, `xy_x`, `xy_y` | Cmd-Klick (Windows: Strg-Klick); Rechtsklick oder Umschalt+F10 → „Gehe zu k1“ | Regler, Macro, Formel des Slots, Morph-Position, XY-Pad. Alle anderen Namen öffnen wie bisher ihre Hilfe; die Hilfeseite von `k`, `m`, `s` öffnet F1 oder die Referenz |
+| Regler | Rechtsklick → „Gehe zu“ | jede Formel, die ihn liest (auch ein Zahl-Regler), und das Macro, das ihn steuert |
+| Macro (auch Macro-Knoten im Canvas) | Rechtsklick → „Gehe zu“ | Formeln, Regler, Effekt-Regler, Resonanz |
+| Effekt-Regler, Resonanz mit Macro | Rechtsklick → „Gehe zu“ | das Macro |
+
+Ohne Beziehung ist der Eintrag ausgegraut. Die Verwendungen kommen aus den Wörtern der Formel, nicht aus einer Textsuche (`k1` ist nicht `k10`).
+
+**Ankommen** ist überall gleich: Ansicht oder Reiter öffnen (in der Einfach-Ansicht bleiben, wenn das Ziel dort steht), hinscrollen, Tastaturfokus geben und etwa eine Sekunde mit einem ruhigen Rahmen in der Akzentfarbe markieren. Ein Sprung ändert keinen Wert und nichts an Rückgängig; getippter Text wird wie nach der Tipp-Pause übernommen.
+
+**Offen:** kein eigenes Tastenkürzel (ob Live oder Logic eines durchlassen, ist nicht geprüft), kein „Zurück“.
 
 ## 8. Fenster
 

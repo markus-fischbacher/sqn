@@ -7,6 +7,7 @@
 
 #include "sqn/formula.h"
 #include "sqn/formula_assist.h"
+#include "sqn/relations.h"
 #define SQN_ROWCOVER_NAME "sqn_formula_assist_tests"
 #define SQN_ROWCOVER_COUNTERS gChecks, gFailures
 #include "row_cover.h"
@@ -369,6 +370,39 @@ int main() {
         CHECK(hoverHelp("k64", 1, Lang::De, nullptr, &d)->param->index == 63);
         CHECK(! hoverHelp("sin", 1, Lang::De, nullptr, &d)->param);
         CHECK(! paramRefOfWord("k65") && ! paramRefOfWord("m9") && ! paramRefOfWord("k0") && ! paramRefOfWord("k01") && ! paramRefOfWord("morph1"));
+    }
+
+    // ---- what belongs together (the jumps)
+    {
+        Document d;
+        const auto add = [&](const char* formula) {
+            SlotDoc x;
+            x.id = d.nextSlotId++;
+            x.formula = formula;
+            d.slots.push_back(x);
+            return static_cast<int>(x.id);
+        };
+        const int a = add("k10 * 0.5"), b = add("sin(k1) + m1"), c = add("0.5");
+        d.morphs[1].present = true;
+        d.morphs[1].control = "k1";
+        d.macroBindings.push_back({0, 0, 0.0f, 1.0f});
+        d.macroBindings.push_back({4, 0, 0.0f, 1.0f});
+        d.bindings.push_back({1, static_cast<SlotId>(c), 0, 6});  // the number of s3 is the knob k7
+        d.resonanceMacro.macro = 0;
+        using V = std::vector<Target>;
+        const Target k1{TargetKind::Knob, 0}, m1{TargetKind::Macro, 0};
+        CHECK(relationsOf(d, k1) == V({{TargetKind::Slot, b}, {TargetKind::Morph, 1}, m1}));  // not the slot that reads k10
+        CHECK(relationsOf(d, {TargetKind::Knob, 9}) == V({{TargetKind::Slot, a}}));
+        CHECK(relationsOf(d, {TargetKind::Knob, 6}) == V({{TargetKind::Slot, c}}));  // bound to a number
+        CHECK(relationsOf(d, {TargetKind::Knob, 20}).empty());                       // unused
+        CHECK(relationsOf(d, m1) == V({{TargetKind::Slot, b}, k1, {TargetKind::Knob, 4}, {TargetKind::Setting, static_cast<int>(Setting::FilterResonance)}}));
+        CHECK(relationsOf(d, {TargetKind::Setting, static_cast<int>(Setting::FilterResonance)}) == V({m1}));
+        CHECK(relationsOf(d, {TargetKind::Setting, static_cast<int>(Setting::ReverbMix)}).empty());
+        CHECK(targetOfWord(d, "k1") == k1 && targetOfWord(d, "m1") == m1);
+        CHECK(targetOfWord(d, "s2") == (Target{TargetKind::Slot, b}));
+        CHECK(!targetOfWord(d, "s4") && !targetOfWord(d, "s0") && !targetOfWord(d, "s") && !targetOfWord(d, "sin") && !targetOfWord(d, "ph"));
+        CHECK(targetOfWord(d, "morph2") == (Target{TargetKind::Morph, 1}) && !targetOfWord(d, "morph1"));
+        CHECK(targetOfWord(d, "xy_x") == (Target{TargetKind::Xy, 0}) && targetOfWord(d, "xy_y") == (Target{TargetKind::Xy, 1}) && !targetOfWord(d, "xy"));
     }
 
     std::printf("%d checks, %d failures\n", gChecks, gFailures);

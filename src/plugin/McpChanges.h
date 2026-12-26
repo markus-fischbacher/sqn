@@ -16,4 +16,6 @@ juce::String visibleText (const juce::String& text, bool lines = false);
 juce::String describeChanges (const sqn::Document& before, const sqn::Document& after);
 // A preset as it would be written: name, category, tags, description.
 juce::String describeSave (const sqn::Document& file);
+// A preset the AI wrote itself (save_preset with a draft): says that it is not the playing sound, and shows all of it.
+juce::String describeNewPreset (const sqn::Document& file);
 }

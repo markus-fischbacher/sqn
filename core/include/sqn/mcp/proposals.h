@@ -39,6 +39,10 @@ struct Proposal {
     std::shared_ptr<const Document> before, after;
     bool timedOut = false;  // Expired because nobody decided it in time
     bool failed = false;    // accepted, but applying gave an error
+    // save_preset of a draft: `after` is a new sound that has nothing to do with the instance's patch, so it does not
+    // expire when that changes. `lufs`: the level it was matched to.
+    bool newSound = false;
+    double lufs = 0.0;
     double louderDb = 0.0;  // measured rise of loudness if it is clear, else 0
     Measure measure = Measure::Done;  // Pending: it cannot be accepted yet
     std::chrono::steady_clock::time_point made{};

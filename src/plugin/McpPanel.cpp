@@ -65,7 +65,7 @@ juce::String proposalText (const sqn::mcp::Proposal& p)
     if (p.before == nullptr || p.after == nullptr)
         return tr (Text::mcp_incomplete);
     if (p.tool == "save_preset")
-        return describeSave (*p.after);
+        return p.newSound ? describeNewPreset (*p.after) : describeSave (*p.after);
     auto changes = describeChanges (*p.before, *p.after);
     if (changes.isEmpty())
         changes = tr (Text::mcp_no_change);
@@ -335,6 +335,8 @@ juce::String McpPanel::signature (const McpState& s) const
     o << static_cast<int> (current) << "," << s.server.port << "," << utf8 (s.server.problem) << utf8 (s.server.warning) << note << getWidth() << "x" << getHeight();
     for (const auto& p : s.proposals)
         o << utf8 (p.id) << static_cast<int> (p.state) << static_cast<int> (p.measure) << (p.failed ? "!" : "") << p.louderDb << (expanded.count (p.id) != 0 ? "+" : "-");
+    for (const auto& p : s.proposals)
+        o << (p.newSound ? "n" : "-");
     o << s.louder << "," << static_cast<int> (s.droppedChanges) << "," << static_cast<int> (s.guarded) << static_cast<int> (s.releaseMeasure) << s.releaseRiseDb << ":" << static_cast<juce::int64> (s.releaseMeasured);
     if (current == Page::Log && ! s.log.empty())
         o << static_cast<int> (s.log.size()) << juce::String (static_cast<juce::int64> (s.log.back().unixMs)) << s.log.back().count;
@@ -477,8 +479,10 @@ void McpPanel::buildProposals (const McpState& s)
         return;
     }
     // One row: how proposals work, or the answer to the last click in its place.
-    steady (note.isEmpty() ? tr (Text::mcp_proposals_note) : note, note.isEmpty() ? col::dim() : col::warn(), note.isEmpty() ? "hint" : "note",
-            { tr (Text::mcp_proposals_note), tr (Text::mcp_state_busy), tr (Text::mcp_state_failed), tr (Text::mcp_state_expired), tr (Text::mcp_incomplete),
+    const bool newSounds = std::any_of (s.proposals.begin(), s.proposals.end(), [] (const auto& p) { return p.newSound; });
+    const auto how = tr (newSounds ? Text::mcp_proposals_note_new : Text::mcp_proposals_note);
+    steady (note.isEmpty() ? how : note, note.isEmpty() ? col::dim() : col::warn(), note.isEmpty() ? "hint" : "note",
+            { how, tr (Text::mcp_state_busy), tr (Text::mcp_state_failed), tr (Text::mcp_state_expired), tr (Text::mcp_incomplete),
               tr (Text::mcp_list_changed) });
     int n = 0;
     bool decided = false;
@@ -488,7 +492,8 @@ void McpPanel::buildProposals (const McpState& s)
         const auto index = juce::String (n++);
         const auto key = utf8 (p.id);
         const bool waiting = p.state == sqn::mcp::ProposalState::Waiting;
-        const auto what = tr (Text::mcp_proposal_title, { { "client", clientName (p.client) }, { "what", toolName (p.tool) } });
+        const auto what = tr (Text::mcp_proposal_title,
+                              { { "client", clientName (p.client) }, { "what", p.newSound ? tr (Text::mcp_tool_save_new) : toolName (p.tool) } });
         b.space (4);
         b.label (what, waiting ? col::text() : col::dim(), "title" + index, true);
 
@@ -506,9 +511,15 @@ void McpPanel::buildProposals (const McpState& s)
         else
             loud = tr (Text::mcp_measure_quiet);
         const bool warns = p.measure == sqn::mcp::Measure::Failed || p.louderDb > 0.0 || gainUp;
-        steady (loud, warns ? col::warn() : col::dim(), "louder" + index,
-                { tr (Text::mcp_measuring), tr (Text::mcp_measure_failed), tr (Text::mcp_louder_measured, { { "db", "100.0" } }), tr (Text::mcp_louder),
-                  tr (Text::mcp_measure_quiet) });
+        if (p.newSound)  // not compared with the playing sound: it was matched to the factory level
+        {
+            const auto level = tr (Text::mcp_new_level, { { "lufs", juce::String (p.lufs, 1) } });
+            steady (level, col::dim(), "louder" + index, { level });
+        }
+        else
+            steady (loud, warns ? col::warn() : col::dim(), "louder" + index,
+                    { tr (Text::mcp_measuring), tr (Text::mcp_measure_failed), tr (Text::mcp_louder_measured, { { "db", "100.0" } }), tr (Text::mcp_louder),
+                      tr (Text::mcp_measure_quiet) });
 
         auto shown = proposalText (p);
         const auto text = shown;

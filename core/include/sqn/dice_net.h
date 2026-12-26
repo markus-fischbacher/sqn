@@ -32,6 +32,7 @@ struct DiceLimits {
     double maxShortfallDb = 3.0;
     double gainStepDb = 0.25;
     double maxGainDb = 24.0;
+    bool effects = false;  // the level renders play the effects too (drafts of an AI; the dice levels without them)
 };
 
 // What the net heard. Values are rounded as they are compared (spec 9); -inf for silence. A value stays 0 if an earlier
@@ -55,6 +56,6 @@ DiceJudge diceSafetyNet();
 // The probe render itself (spec 8.1), for tests: 48 kHz, blocks of 128, own math, 120 BPM from beat 0, default master,
 // effects off, the candidate's macros, knobs and voice settings. False if cancelled.
 bool diceRender(const Document& candidate, const char* phraseKey, double tailSeconds, double patchGainDb, bool limiter, std::vector<float>& left,
-                std::vector<float>& right, const std::function<bool()>& cancelled = {});
+                std::vector<float>& right, const std::function<bool()>& cancelled = {}, bool effects = false);
 
 }  // namespace sqn

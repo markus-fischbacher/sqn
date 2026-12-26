@@ -112,7 +112,7 @@ Spectrum analyse(const std::vector<float>& l, const std::vector<float>& r, const
 }  // namespace
 
 bool diceRender(const Document& d, const char* phraseKey, double tailSeconds, double patchGainDb, bool limiter, std::vector<float>& left,
-                std::vector<float>& right, const std::function<bool()>& cancelled) {
+                std::vector<float>& right, const std::function<bool()>& cancelled, bool effects) {
     std::vector<Note> notes;
     std::string error;
     const Phrase* phrase = findPhrase(phraseKey);
@@ -131,6 +131,10 @@ bool diceRender(const Document& d, const char* phraseKey, double tailSeconds, do
     synth.setPatchGainDb(static_cast<float>(patchGainDb));
     synth.setLimiterEnabled(limiter);
     applyParams(d, synth);
+    if (effects) {
+        for (int i = 0; i < kFxCount; ++i) synth.setEffect(static_cast<Fx>(i), static_cast<float>(d.setting(settingOf(static_cast<Fx>(i)))));
+        for (const FxMacroBinding& b : d.fxMacroBindings) synth.setEffectMacro(static_cast<Fx>(b.fx), b.macro, b.lo, b.hi);
+    }
     synth.prepare(kRate);
     synth.setPatch(compilePatch(toPatchDef(d)).patch);
 
@@ -217,7 +221,7 @@ DiceMeasure diceProbe(Document& candidate, DiceType type, const std::function<bo
     double lufs = 0, heard = gain;
     for (int i = 0; i < 3; ++i) {
         heard = gain;
-        if (!diceRender(candidate, key, phrase->tail, heard, true, l, r, cancelled)) return refuse(DiceReject::Cancelled);
+        if (!diceRender(candidate, key, phrase->tail, heard, true, l, r, cancelled, lim.effects)) return refuse(DiceReject::Cancelled);
         ++m.renders;
         lufs = loudness();
         const double step = std::min(lim.targetLufs - lufs, lim.maxPeakDb - meter::toDb(peakOf(l, r, 0, l.size())));

@@ -118,7 +118,8 @@ ToolResult getProposal(const json::Value& args, ToolContext& ctx) {
             const bool no = p->state == ProposalState::Rejected;
             out = toolError(ErrorId::McpProposalGone,
                             no ? "The person rejected it. Do not send the same change again unless they ask for it."
-                               : "Read the patch again and propose the change once more.",
+                            : p->newSound ? "Nobody decided in time. Send save_preset with the draft again if it is still wanted."
+                                          : "Read the patch again and propose the change once more.",
                             std::string("\"state\":\"") + (no ? "rejected" : "expired") + "\"");
         }
     });
@@ -138,7 +139,8 @@ std::string rolesJson(const char* roles) {
 
 ToolResult getReference(const json::Value& args, ToolContext&) {
     if (args.find("name") == nullptr) {
-        std::string o = "{\"entries\":[";
+        std::string o = "{\"entries\":[{\"name\":" + jsonString(kPresetGuideName) +
+                        ",\"signature\":\"preset_guide\",\"kind\":\"guide\",\"short\":\"How to write and save new presets, with an example.\"},";
         for (int i = 0; i < kReferenceCatalogSize; ++i) {
             const ReferenceInfo& r = kReferenceCatalog[i];
             o += (i ? "," : "") + std::string("{\"name\":") + jsonString(r.name) + ",\"signature\":" + jsonString(r.sig) +
@@ -147,6 +149,7 @@ ToolResult getReference(const json::Value& args, ToolContext&) {
         return ToolResult::ok(o + "]}");
     }
     const std::string name = textArg(args, "name");
+    if (name == kPresetGuideName) return ToolResult::ok(presetGuideJson());
     const ReferenceInfo* r = findReference(name.c_str());
     if (r == nullptr || std::strlen(name.c_str()) != name.size())
         return toolError(ErrorId::McpUnknownReference, "Call get_reference without a name for the list.");

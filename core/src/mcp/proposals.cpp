@@ -35,7 +35,7 @@ void ProposalStore::expire() {
         // rate that no longer plays: read and propose again.
         const bool stale = i.p.tool != "save_preset" &&
                            (i.host->session().releases() != i.releases || i.host->session().sampleRate() != i.sampleRate);
-        if (late || stale || i.host->session().contentRevision() != i.p.revision) {
+        if (late || (!i.p.newSound && (stale || i.host->session().contentRevision() != i.p.revision))) {
             i.p.state = ProposalState::Expired;
             i.p.timedOut = late;
             i.apply = nullptr;

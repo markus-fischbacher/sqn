@@ -10,6 +10,24 @@
 #include "tools_internal.h"
 
 namespace sqn::mcp {
+
+// A loaded patch carries texts the client wrote: cleaned like a name from set_setting or edit_slots (spec 3.5). Formulas
+// stay as they are, the compiler takes nothing invisible.
+void cleanTexts(Document& d) {
+    const auto clean = [](std::string& s, bool newlines = false) { s = cleanText(s, s.size(), newlines); };
+    clean(d.name);
+    clean(d.meta.author);
+    clean(d.meta.licence);
+    clean(d.meta.description, true);
+    for (std::string& t : d.meta.tags) clean(t);
+    for (SlotDoc& s : d.slots) clean(s.name);
+    for (ParamDoc& p : d.knobs) clean(p.name);
+    for (ParamDoc& p : d.macros) clean(p.name);
+    for (MorphDoc& m : d.morphs) clean(m.pos.name);
+    clean(d.xy.x.name);
+    clean(d.xy.y.name);
+}
+
 namespace {
 
 // Far outside every range: the command layer then refuses it (a plain cast of a huge double would be undefined).
@@ -310,23 +328,6 @@ ToolResult setMorph(const json::Value& args, ToolContext& ctx) {
         if (commands.empty()) return ToolResult::invalid("set_morph changes nothing");
         return planCommand(host, plan, makeBatch(std::move(commands)));
     });
-}
-
-// A loaded patch carries texts the client wrote: cleaned like a name from set_setting or edit_slots (spec 3.5). Formulas
-// stay as they are, the compiler takes nothing invisible.
-void cleanTexts(Document& d) {
-    const auto clean = [](std::string& s, bool newlines = false) { s = cleanText(s, s.size(), newlines); };
-    clean(d.name);
-    clean(d.meta.author);
-    clean(d.meta.licence);
-    clean(d.meta.description, true);
-    for (std::string& t : d.meta.tags) clean(t);
-    for (SlotDoc& s : d.slots) clean(s.name);
-    for (ParamDoc& p : d.knobs) clean(p.name);
-    for (ParamDoc& p : d.macros) clean(p.name);
-    for (MorphDoc& m : d.morphs) clean(m.pos.name);
-    clean(d.xy.x.name);
-    clean(d.xy.y.name);
 }
 
 ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {

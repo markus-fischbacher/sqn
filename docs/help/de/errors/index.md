@@ -145,3 +145,4 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baus
 | [SQN-M018](SQN-M018.md) | Ton nicht mitgeschickt |
 | [SQN-M019](SQN-M019.md) | Kein freier Regler |
 | [SQN-M020](SQN-M020.md) | Diese Zahl kann kein Regler werden |
+| [SQN-M021](SQN-M021.md) | Neuer Klang der KI nicht gespeichert |

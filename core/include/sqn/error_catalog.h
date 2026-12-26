@@ -145,6 +145,7 @@ enum class ErrorId : uint16_t {
     McpAudioOff = 7018,  // SQN-M018
     McpNoFreeKnob = 7019,  // SQN-M019
     McpNoKnobForNumber = 7020,  // SQN-M020
+    McpDraftRefused = 7021,  // SQN-M021
 };
 
 struct ErrorInfo {
@@ -865,6 +866,11 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Aus dieser Zahl kann SQN keinen Regler machen.",
      "SQN cannot turn this number into a knob.",
      nullptr, "mcp_no_knob_for_number", 0, nullptr, "", false},
+    {ErrorId::McpDraftRefused, "SQN-M021", "mcp_draft_refused", "",
+     "Neuer Klang der KI nicht gespeichert", "New sound of the AI not saved",
+     "Der Entwurf hat die Prüfung nicht bestanden.",
+     "The draft did not pass the check.",
+     nullptr, "mcp_draft_refused", 0, nullptr, "", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

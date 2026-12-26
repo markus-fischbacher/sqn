@@ -201,6 +201,7 @@ add_library(sqn_mcp STATIC
     src/mcp/tools_patch.cpp
     src/mcp/tools_library.cpp
     src/mcp/tools_render.cpp
+    src/mcp/tools_draft.cpp
     src/mcp/proposals.cpp
     src/mcp/changes.cpp
     src/mcp/schema.cpp

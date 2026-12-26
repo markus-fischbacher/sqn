@@ -3202,5 +3202,29 @@
  "canvas.msg_read_kept_x": {
   "de": "Slot {n} liest {name} nicht mehr als s-Wert, aber weiter als x. Rückgängig stellt die Formel wieder her.",
   "en": "Slot {n} no longer reads {name} as an s value, but still as x. Undo restores the formula."
+ },
+ "mcp.new_sound": {
+  "de": "Ein NEUER Klang, nicht der, den Du gerade spielst.\nEr wird als Preset gespeichert, Dein Klang bleibt, wie er ist.",
+  "en": "A NEW sound, not the one you are playing.\nIt is stored as a preset, your sound stays as it is."
+ },
+ "mcp.new_category": {
+  "de": "Kategorie: {category}",
+  "en": "Category: {category}"
+ },
+ "mcp.new_rest": {
+  "de": "Weitere Werte (Standard → neu):",
+  "en": "Other values (default → new):"
+ },
+ "mcp.new_level": {
+  "de": "Pegel auf den Werks-Pegel angeglichen ({lufs} LUFS).",
+  "en": "Level matched to the factory level ({lufs} LUFS)."
+ },
+ "mcp.tool_save_new": {
+  "de": "ein neues Preset speichern",
+  "en": "save a new preset"
+ },
+ "mcp.proposals_note_new": {
+  "de": "Übernimmst Du einen Vorschlag oder änderst selbst etwas, verfallen die anderen Änderungen. Neue Presets bleiben liegen.",
+  "en": "When you accept one proposal or change something yourself, the other changes expire. New presets stay."
  }
 }

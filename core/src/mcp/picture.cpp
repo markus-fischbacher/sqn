@@ -298,7 +298,10 @@ void drawNotes(Canvas& c, const std::vector<PlayedNote>& notes, double total) {
         c.fill(x - 1, y, x + 1, std::min(y + 6, kSpecBottom), y < kSpecTop ? Ink : Back);
     }
     const std::string word = "release";
-    c.text(std::min(x - Canvas::width(word, 2) / 2, kRight - Canvas::width(word, 2)), kLevelTop - 18, word, Ink, 2);
+    c.text(std::clamp(x - Canvas::width(word, 2) / 2, kLeft, kRight - Canvas::width(word, 2)), kLevelTop - 18, word, Ink, 2);
+    // The title of the level part on the side the word leaves free.
+    const std::string title = "Level dB";
+    c.text(x > (kLeft + kRight) / 2 ? kLeft : kRight - Canvas::width(title, 2), kLevelTop - 18, title, Ink, 2);
 }
 
 }  // namespace
@@ -315,7 +318,6 @@ std::string picturePng(const Signal& s, const std::vector<PlayedNote>& notes, in
     drawLevel(c, s);
     drawSpectrogram(c, s);
     drawNotes(c, notes, total);
-    c.text(kLeft, kLevelTop - 18, "Level dB", Ink, 2);
     c.right(kLeft - 7, kSpecTop - 20, "Hz", Ink, 2);
     c.text(kRight + 14, kSpecTop - 20, "dB", Ink, 2);
     // The time axis, a tick every half second.

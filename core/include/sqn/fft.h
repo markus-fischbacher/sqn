@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // The one FFT of the project: the dice safety net (dice_net.cpp) and the measurements of the MCP preview use it. Twiddles
 // and window come from the project's own sine, so every machine gets the same bits.
 #pragma once

@@ -15,6 +15,7 @@
 #include <tuple>
 #include <vector>
 
+#include "sound.h"
 #include "sqn/dice_net.h"
 #include "sqn/mcp/endpoint.h"
 #include "sqn/mcp/text.h"
@@ -47,7 +48,7 @@ bool has(const std::string& s, const std::string& part) { return s.find(part) !=
 struct Host : InstanceHost {
     Session s;
     bool offline = false, confirm = false, canAsk = false, audio = false, dice = false;
-    std::atomic<int> sessionCalls{0};
+    std::atomic<int> sessionCalls{0}, previews{0};  // previews: render_preview asked for the switch, its copy is taken
     Host() { s.load(initDocument()); }
     Session& session() override {
         ++sessionCalls;
@@ -57,7 +58,10 @@ struct Host : InstanceHost {
     bool renderingOffline() override { return offline; }
     bool confirmRequired() override { return confirm; }
     bool canConfirm() override { return canAsk; }
-    bool audioAllowed() override { return audio; }
+    bool audioAllowed() override {
+        ++previews;
+        return audio;
+    }
     bool diceBusy() override { return dice; }
     SlotId slot(Role role) {
         for (const SlotDoc& d : s.document().slots)
@@ -1289,7 +1293,8 @@ void testGuide(const fs::path& dir) {
     fs::remove_all(dir);
     Server server(dir);
     const std::string guide = server.call("get_reference", "{\"name\":\"preset_guide\"}");
-    for (const char* part : {"formatVersion 5", "macroBindings", "render_preview", "save_preset", "note_index", "retry_after_seconds", "Do not ask"})
+    for (const char* part : {"formatVersion 5", "macroBindings", "render_preview", "save_preset", "note_index", "retry_after_seconds", "Do not ask", "blsaw(ph)", "brightness_hz", "include_picture",
+                             "macro_test"})
         CHECK(has(guide, part));
     for (const TagInfo& t : kTags) CHECK(has(guide, t.id));
     CHECK(has(server.call("get_reference", "{}"), "preset_guide"));
@@ -1303,6 +1308,266 @@ void testGuide(const fs::path& dir) {
     CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + example))));
     const ParseResult p = parsePatch(example);
     CHECK(p.ok && p.warnings.empty());
+}
+
+// ---------------------------------------------------------------- what render_preview says about a sound (spec 5.2)
+
+// The structured answer of one preview, parsed; the body goes to `body` if given.
+json::Value preview(Server& server, const std::string& arguments, std::string* body = nullptr) {
+    const std::string r = server.call("render_preview", server.read(arguments));
+    if (body != nullptr) *body = r;
+    json::Value v;
+    Diagnostic err;
+    CHECK(succeeded(r) && json::parse(structured(r), v, err));
+    return v;
+}
+const json::Value* member(const json::Value& v, const char* object, const char* key) {
+    const json::Value* o = v.find(object);
+    return o == nullptr ? nullptr : o->find(key);
+}
+bool isNull(const json::Value& v, const char* key) {
+    const json::Value* m = member(v, "sound", key);
+    return m != nullptr && m->type == json::Value::Type::Null;
+}
+double heard(const json::Value& v, const char* key) {  // a number of "sound"; NaN fails every comparison
+    const json::Value* m = member(v, "sound", key);
+    return m != nullptr && m->type == json::Value::Type::Number ? m->asDouble() : std::nan("");
+}
+bool near(double v, double wanted, double by) { return std::fabs(v - wanted) <= by; }
+double share(const json::Value& v, const char* band) {
+    const json::Value* m = member(v, "sound", "energy_share");
+    const json::Value* b = m == nullptr ? nullptr : m->find(band);
+    return b == nullptr ? std::nan("") : b->asDouble();
+}
+const char* const kOpen = "min(t * 1000, 1) * (gate + (1 - gate) * exp(-t_off * 200))";  // instant on, instant off
+std::string soundDraft(const std::string& amp, const std::string& osc, const std::string& more = {}) {
+    std::string d = draftOf(amp, osc, more);
+    d.replace(d.find("\"languageVersion\":1"), 19, "\"languageVersion\":2");  // noise() is of version 2
+    return "\"draft\":" + d;
+}
+
+void testSound(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+
+    // A sine at 440 Hz, the same in both channels.
+    const std::string sine = "\"note\":69," + soundDraft(kOpen, "0.5 * sin(tau * ph)");
+    json::Value v = preview(server, sine);
+    CHECK(near(heard(v, "pitch_hz"), 440.0, 0.5) && near(heard(v, "pitch_cents_from_note"), 0.0, 2.0));
+    CHECK(near(heard(v, "brightness_hz"), 440.0, 5.0) && share(v, "300_to_2000hz") > 0.99 && heard(v, "noise_share") < 0.02);
+    CHECK(heard(v, "stereo_width") == 0 && heard(v, "mono_loss_db") == 0 && heard(v, "left_minus_right_db") == 0);
+    CHECK(heard(v, "attack_ms") <= 5 && isNull(v, "decay_ms") && near(heard(v, "level_at_release_db"), 0.0, 0.5));
+    CHECK(heard(v, "release_ms") < 40);
+
+    // Noise has no pitch, is bright and is noise.
+    v = preview(server, soundDraft(kOpen, "0.3 * noise()"));
+    CHECK(heard(v, "noise_share") > 0.85 && isNull(v, "pitch_hz") && heard(v, "brightness_hz") > 6000 && share(v, "above_8000hz") > 0.5);
+
+    // Attack.
+    v = preview(server, soundDraft("min(t, 1) * gate", "0.5 * sin(tau * ph)"));
+    CHECK(near(heard(v, "attack_ms"), 700, 30));
+    v = preview(server, soundDraft("min(t * 10, 1) * gate", "0.5 * sin(tau * ph)"));
+    CHECK(near(heard(v, "attack_ms"), 70, 12));
+
+    // Dies away while held (20 dB after 0.23 s), and a long tail after the release (40 dB after 0.92 s).
+    v = preview(server, soundDraft("exp(-t * 10)", "0.5 * sin(tau * ph)"));
+    CHECK(near(heard(v, "decay_ms"), 230, 40) && heard(v, "level_at_release_db") < -60 && heard(v, "release_ms") == 0);
+    v = preview(server, "\"hold_seconds\":1," + soundDraft("gate + (1 - gate) * exp(-t_off * 5)", "0.5 * sin(tau * ph)"));
+    CHECK(near(heard(v, "release_ms"), 920, 40) && isNull(v, "decay_ms"));
+    v = preview(server, "\"hold_seconds\":1," + soundDraft("1.0", "0.5 * sin(tau * ph)"));
+    CHECK(isNull(v, "release_ms") && has(structured(server.call("render_preview", server.read(soundDraft("1.0", "0.5 * sin(tau * ph)")))), "\"still_sounding_at_end\":true"));
+
+    // 0.3 semitones up.
+    v = preview(server,
+                "\"note\":57,\"draft\":{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":["
+                "{\"id\":1,\"role\":\"amp\",\"formula\":\"gate\"},{\"id\":2,\"role\":\"pitch\",\"formula\":\"0.3\"},"
+                "{\"id\":3,\"role\":\"osc\",\"formula\":\"0.5 * sin(tau * ph)\",\"pitchSource\":2}]}");
+    CHECK(near(heard(v, "pitch_cents_from_note"), 30.0, 3.0) && near(heard(v, "pitch_hz"), 223.8, 0.6));
+
+    // Silence, and a formula that is no number: nothing to say, and no NaN anywhere.
+    for (const char* osc : {"0.0 * ph", "log(-1.0) * ph", "sqrt(-1.0 - ph)", "1.0 / (ph - ph)"}) {
+        std::string body;
+        v = preview(server, soundDraft(kAmp, osc), &body);
+        CHECK(!has(body, "nan,") && !has(body, ":nan") && !has(body, ":inf") && has(structured(body), "\"nan_count\":0"));
+    }
+    v = preview(server, soundDraft("0.0", "sin(tau * ph)"));
+    CHECK(has(structured(server.call("render_preview", server.read(soundDraft("0.0", "sin(tau * ph)")))), "\"silent\":true"));
+    for (const char* key : {"brightness_hz", "attack_ms", "decay_ms", "level_at_release_db", "release_ms", "pitch_hz",
+                            "pitch_cents_from_note", "noise_share", "stereo_width", "mono_loss_db", "energy_share"})
+        CHECK(isNull(v, key));
+
+    // One note as a list is the single note; the level values are those of the plain call.
+    const std::string plain = structured(server.call("render_preview", server.read("\"hold_seconds\":0.5")));
+    const std::string listed = structured(server.call("render_preview", server.read("\"notes\":[{\"note\":48,\"hold_seconds\":0.5}]")));
+    const std::string more = structured(server.call("render_preview", server.read("\"hold_seconds\":0.5,\"include_picture\":true,\"macro_test\":true")));
+    const auto upTo = [](const std::string& text) { return text.substr(0, text.find("\"note")); };
+    CHECK(has(plain, "\"measurements\":{") && upTo(plain) == upTo(listed) && upTo(plain) == upTo(more) && has(plain, "\"note\":48,\"velocity\":100,\"hold_seconds\":0.5"));
+
+    // A chord and a sequence: no single pitch; the chord sounds different from its root.
+    v = preview(server, "\"notes\":[{\"note\":57},{\"note\":61},{\"note\":64}]," + soundDraft(kOpen, "0.2 * sin(tau * ph)"));
+    CHECK(isNull(v, "pitch_hz") && heard(v, "brightness_hz") > 250 && heard(v, "noise_share") < 0.05);
+    v = preview(server, "\"notes\":[{\"note\":57,\"hold_seconds\":0.5},{\"note\":57,\"start_seconds\":1,\"hold_seconds\":0.5}]," +
+                            soundDraft(kOpen, "0.5 * sin(tau * ph)"));
+    CHECK(near(heard(v, "pitch_hz"), 220, 0.5) && isNull(v, "level_at_release_db") && heard(v, "release_ms") < 40);
+
+    // The tempo reaches the formulas: a gate on every beat.
+    const std::string gate = soundDraft("sqr(beat, 0.5) * 0.5 + 0.5", "0.5 * sin(tau * ph)");
+    CHECK(structured(server.call("render_preview", server.read(gate + ",\"bpm\":90"))) !=
+          structured(server.call("render_preview", server.read(gate))));
+
+    // Macros: m1 drives a knob nothing reads, m2 the level, m3 the colour.
+    const std::string macros =
+        "\"draft\":{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":["
+        "{\"id\":1,\"role\":\"amp\",\"formula\":\"gate * k2\"},"
+        "{\"id\":2,\"role\":\"osc\",\"formula\":\"0.3 * sin(tau * ph) + 0.3 * k3 * sin(9.0 * tau * ph)\"}],"
+        "\"knobs\":{\"k2\":{\"value\":0.5,\"min\":0,\"max\":1},\"k3\":{\"value\":0.5,\"min\":0,\"max\":1},\"k5\":{\"value\":0.5}},"
+        "\"macros\":{\"m1\":{\"value\":0.5},\"m2\":{\"value\":0.5},\"m3\":{\"value\":0.5}},"
+        "\"macroBindings\":[{\"knob\":\"k2\",\"macro\":\"m2\",\"min\":0.05,\"max\":1},{\"knob\":\"k3\",\"macro\":\"m3\",\"min\":0,\"max\":1},"
+        "{\"knob\":\"k5\",\"macro\":\"m1\",\"min\":0,\"max\":1}]}";  // by knob, as a patch keeps them
+    std::string body;
+    v = preview(server, macros + ",\"macro_test\":true", &body);
+    const json::Value* list = member(v, "macro_test", "macros");
+    CHECK(list != nullptr && list->items.size() == 3 && has(structured(body), "\"not_tested\":[]"));
+    if (list != nullptr && list->items.size() == 3) {
+        const auto verdict = [list](size_t i) { return list->items[i].find("verdict")->text; };
+        CHECK(verdict(0) == "no_audible_effect" && list->items[0].find("spectrum_change_db")->asDouble() == 0);
+        CHECK(verdict(1) == "much_louder_at_1" && near(list->items[1].find("level_change_db")->asDouble(), 26.0, 1.0));
+        CHECK(verdict(2) == "changes_the_sound" && list->items[2].find("brightness_change_octaves")->asDouble() > 1.0);
+    }
+    CHECK(structured(server.call("render_preview", server.read(macros + ",\"macro_test\":true"))) == structured(body));  // the same again
+
+    // Limits.
+    CHECK(failed(server.call("render_preview", server.read("\"notes\":[{\"note\":48,\"start_seconds\":3,\"hold_seconds\":1.5}]")), "SQN-M012"));
+    CHECK(failed(server.call("render_preview", server.read("\"notes\":[{\"note\":48,\"start_seconds\":4}]")), "SQN-M012"));
+    CHECK(failed(server.call("render_preview", server.read("\"notes\":[{\"note\":48,\"start_seconds\":-1}]")), "SQN-M012"));
+    std::string many = "{\"note\":48}";
+    for (int i = 0; i < 16; ++i) many += ",{\"note\":48}";
+    for (const std::string& bad : {"\"notes\":[" + many + "]", std::string("\"notes\":[]"), std::string("\"notes\":[{}]"),
+                                   std::string("\"note\":48,\"notes\":[{\"note\":48}]"), std::string("\"bpm\":10"), std::string("\"bpm\":400")})
+        CHECK(has(server.call("render_preview", server.read(bad)), "-32602"));
+
+    // The instance closes while the macros are rendered.
+    Server closing(dir);
+    auto f = closing.start(Server::request("tools/call", "render_preview",
+                                           "\"name\":\"render_preview\",\"arguments\":" + closing.read(macros + ",\"macro_test\":true,\"include_picture\":true") + ","));
+    while (closing.host.previews.load() == 0 && f.wait_for(milliseconds(1)) != std::future_status::ready)
+        closing.hub.service();  // a draft never asks for the session
+    closing.hub.remove(closing.id);
+    CHECK(failed(closing.finish(f).body, "SQN-M005"));
+}
+
+// Stereo values no patch can produce on purpose: one channel only, and channels against each other.
+void testStereo() {
+    Signal s;
+    for (int i = 0; i < 48000; ++i) {
+        s.l.push_back(0.5 * std::sin(6.283185307179586 * 220.0 * i / 48000.0));
+        s.r.push_back(0.0);
+    }
+    const std::vector<PlayedNote> a3{{0.0, 1.0, 57, 100}};
+    Sound v = analyse(s, a3, 440.0);
+    CHECK(near(*v.width, 0.5, 1e-9) && near(*v.monoLossDb, -3.01, 0.01) && *v.balanceDb == 60.0 && near(*v.pitchHz, 220.0, 0.2));
+    s.r = s.l;
+    for (double& x : s.r) x = -x;
+    v = analyse(s, a3, 440.0);
+    CHECK(*v.width == 1.0 && *v.monoLossDb == -60.0 && *v.balanceDb == 0.0 && near(*v.pitchHz, 220.0, 0.2));
+}
+
+// ---------------------------------------------------------------- the picture: a valid PNG
+
+uint32_t big(const std::string& s, size_t at) {
+    uint32_t v = 0;
+    for (size_t i = 0; i < 4; ++i) v = (v << 8) | static_cast<unsigned char>(s[at + i]);
+    return v;
+}
+
+// Inflates a zlib stream of one block with the fixed codes (all the writer makes); empty on anything else.
+std::string inflateFixed(const std::string& z) {
+    size_t bit = 16;
+    const auto take = [&z, &bit](int n) {
+        uint32_t v = 0;
+        for (int i = 0; i < n; ++i, ++bit) v |= (bit / 8 < z.size() ? (static_cast<unsigned char>(z[bit / 8]) >> (bit % 8)) & 1u : 0u) << i;
+        return v;
+    };
+    const auto huffman = [&take](int n) {
+        uint32_t v = 0;
+        for (int i = 0; i < n; ++i) v = (v << 1) | take(1);
+        return v;
+    };
+    static constexpr int kLength[29] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258};
+    if (z.size() < 6 || take(1) != 1 || take(2) != 1) return {};
+    std::string out;
+    while (bit / 8 < z.size()) {
+        uint32_t c = huffman(7), symbol = 0;
+        if (c < 24) {
+            symbol = 256 + c;
+        } else {
+            c = (c << 1) | take(1);
+            if (c < 192) symbol = c - 48;
+            else if (c < 200) symbol = 280 + c - 192;
+            else symbol = 144 + ((c << 1) | take(1)) - 400;
+        }
+        if (symbol < 256) {
+            out += static_cast<char>(symbol);
+        } else if (symbol == 256) {
+            return out;
+        } else {
+            const int i = static_cast<int>(symbol) - 257;
+            const size_t length = static_cast<size_t>(kLength[i]) + take(i < 8 || i == 28 ? 0 : (i - 4) / 4);
+            const int d = static_cast<int>(huffman(5));
+            const int extra = d < 4 ? 0 : (d - 2) / 2;
+            const size_t distance = static_cast<size_t>(d < 4 ? d + 1 : ((2 + d % 2) << extra) + 1) + take(extra);
+            if (distance > out.size()) return {};
+            for (size_t k = 0; k < length; ++k) out += out[out.size() - distance];
+        }
+    }
+    return {};
+}
+
+void testPicture(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    CHECK(!has(server.call("render_preview", server.read()), "\"type\":\"image\""));  // only on request
+    std::string body;
+    // Without the switch "Ton an die KI senden": the picture, but no sound (spec 5.2).
+    const json::Value v = preview(server, "\"include_picture\":true,\"include_audio\":true,\"notes\":[{\"note\":36,\"hold_seconds\":1},"
+                                          "{\"note\":43,\"start_seconds\":1.5,\"hold_seconds\":1}]",
+                                  &body);
+    CHECK(has(body, "\"type\":\"image\"") && has(body, "image/png") && !has(body, "\"type\":\"audio\"") && has(body, "SQN-M018"));
+    CHECK(body.size() < 512 * 1024);
+    const size_t at = body.find("\"data\":\"");
+    CHECK(at != std::string::npos);
+    if (at == std::string::npos) return;
+    const std::string png = decode64(body.substr(at + 8));
+    CHECK(png.size() > 100 && png.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0);
+    std::string names, data;
+    uint32_t width = 0, height = 0;
+    for (size_t i = 8; i + 12 <= png.size();) {
+        const size_t n = big(png, i);
+        if (i + 12 + n > png.size()) break;
+        uint32_t crc = 0xffffffffu;
+        for (size_t k = i + 4; k < i + 8 + n; ++k) {
+            crc ^= static_cast<unsigned char>(png[k]);
+            for (int b = 0; b < 8; ++b) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+        }
+        CHECK(~crc == big(png, i + 8 + n));
+        const std::string type = png.substr(i + 4, 4);
+        names += type + " ";
+        if (type == "IHDR") width = big(png, i + 8), height = big(png, i + 12);
+        if (type == "IDAT") data = png.substr(i + 8, n);
+        i += 12 + n;
+    }
+    CHECK(names == "IHDR PLTE IDAT IEND " && width == 760 && height == 490);
+    CHECK(member(v, "picture", "width") != nullptr && member(v, "picture", "width")->asDouble() == width);
+    const std::string rows = inflateFixed(data);
+    CHECK(rows.size() == static_cast<size_t>(width + 1) * height);
+    uint32_t a = 1, s = 0;
+    for (const char c : rows) a = (a + static_cast<unsigned char>(c)) % 65521u, s = (s + a) % 65521u;
+    CHECK(data.size() > 4 && big(data, data.size() - 4) == ((s << 16) | a));
+    std::string again;
+    preview(server, "\"include_picture\":true,\"include_audio\":true,\"notes\":[{\"note\":36,\"hold_seconds\":1},"
+                    "{\"note\":43,\"start_seconds\":1.5,\"hold_seconds\":1}]",
+            &again);
+    CHECK(again == body);  // the same bytes
 }
 
 // ---------------------------------------------------------------- resources (section 6)
@@ -1474,6 +1739,9 @@ int main(int argc, char** argv) {
     testGuard(dir / "guard");
     testConfirm(dir / "confirm");
     testRender(dir / "render");
+    testSound(dir / "sound");
+    testStereo();
+    testPicture(dir / "picture");
     testPresets(dir / "presets");
     testBlocksAndDice(dir / "blocks");
     testDraftPreview(dir / "draft-preview");

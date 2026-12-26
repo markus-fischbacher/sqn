@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "sqn/fft.h"
 #include "sqn/math.h"
 #include "sqn/meter.h"
 #include "sqn/phrases.h"
@@ -34,37 +35,6 @@ double peakOf(const std::vector<float>& l, const std::vector<float>& r, size_t f
     return p;
 }
 
-// Radix-2 FFT in place, n = kFftSize. Twiddles from the project's own sine, so every machine gets the same bits.
-struct Fft {
-    std::vector<double> cs, sn, window;
-    Fft() : cs(kFftSize / 2), sn(kFftSize / 2), window(kFftSize) {
-        for (int i = 0; i < kFftSize / 2; ++i) {
-            const float a = math::kTau * static_cast<float>(i) / static_cast<float>(kFftSize);
-            cs[static_cast<size_t>(i)] = static_cast<double>(math::cos(a));
-            sn[static_cast<size_t>(i)] = static_cast<double>(math::sin(a));
-        }
-        for (int i = 0; i < kFftSize; ++i) window[static_cast<size_t>(i)] = 0.5 - 0.5 * static_cast<double>(math::cos(math::kTau * static_cast<float>(i) / kFftSize));
-    }
-    void run(std::vector<double>& re, std::vector<double>& im) const {
-        const int n = kFftSize;
-        for (int i = 1, j = 0; i < n; ++i) {
-            int bit = n >> 1;
-            for (; j & bit; bit >>= 1) j ^= bit;
-            j |= bit;
-            if (i < j) std::swap(re[static_cast<size_t>(i)], re[static_cast<size_t>(j)]), std::swap(im[static_cast<size_t>(i)], im[static_cast<size_t>(j)]);
-        }
-        for (int len = 2; len <= n; len <<= 1)
-            for (int i = 0; i < n; i += len)
-                for (int k = 0; k < len / 2; ++k) {
-                    const size_t a = static_cast<size_t>(i + k), b = a + static_cast<size_t>(len / 2), t = static_cast<size_t>(k * (n / len));
-                    const double wr = cs[t], wi = -sn[t];
-                    const double xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
-                    re[b] = re[a] - xr, im[b] = im[a] - xi;
-                    re[a] += xr, im[a] += xi;
-                }
-    }
-};
-
 struct Spectrum {
     double flatness = 0;  // median over the audible windows, 40 Hz to 16 kHz
     double lowShare = 0;  // energy under lowHz of all energy
@@ -73,7 +43,7 @@ struct Spectrum {
 // One FFT per window: left as the real part, right as the imaginary part; |Z(k)|^2 + |Z(n-k)|^2 is then twice the energy
 // of both channels at bin k.
 Spectrum analyse(const std::vector<float>& l, const std::vector<float>& r, const DiceLimits& lim) {
-    static const Fft fft;
+    static const Fft fft(kFftSize);
     Spectrum out;
     std::vector<double> flat, re(kFftSize), im(kFftSize);
     double low = 0, all = 0;

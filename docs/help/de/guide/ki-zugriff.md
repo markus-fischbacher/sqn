@@ -46,7 +46,7 @@ Eines solltest Du wissen: Ein Preset, das die KI gespeichert hat oder das Du bei
 
 ## Ton an die KI senden
 
-Auch dieser Schalter ist aus. Ist er an, bekommt die KI eine 4-Sekunden-Probe Deines Klangs. Manche KI-Programme können mit dem Ton nichts anfangen. Die Messwerte bekommt die KI immer.
+Auch dieser Schalter ist aus. Ist er an, bekommt die KI eine 4-Sekunden-Probe Deines Klangs. Manche KI-Programme können mit dem Ton nichts anfangen. Die Messwerte bekommt die KI immer, auf Wunsch auch als Bild (Pegel und Frequenzen über die Zeit) derselben Probe, nie von Deinem Spiel.
 
 ## Protokoll
 

@@ -164,6 +164,7 @@ private:
     int paints = 0, computes = 0;
     int hoverKnob = -1, dragKnob = -1;
     sqn::curves::Curve dragAxes;
+    std::optional<sqn::curves::Drag> handleDrag;  // set while dragKnob >= 0
     juce::Point<float> grabOffset;  // handle centre minus pointer at the moment of the grab
     FinePointer pointer;            // Shift: handles and the note-off marker move finely
     GlowCache glow;

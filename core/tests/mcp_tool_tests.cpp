@@ -1329,7 +1329,7 @@ void testGuide(const fs::path& dir) {
     fs::remove_all(dir);
     Server server(dir);
     const std::string guide = server.call("get_reference", "{\"name\":\"preset_guide\"}");
-    for (const char* part : {"formatVersion 5", "macroBindings", "render_preview", "save_preset", "note_index", "retry_after_seconds", "Do not ask", "blsaw(ph)", "brightness_hz", "include_picture",
+    for (const char* part : {"formatVersion 5", "macroBindings", "render_preview", "save_preset", "note_index", "\"role\":\"note_index\"", "retry_after_seconds", "Do not ask", "blsaw(ph)", "brightness_hz", "include_picture",
                              "macro_test"})
         CHECK(has(guide, part));
     for (const TagInfo& t : kTags) CHECK(t.group == TagGroup::Mark || has(guide, t.id));
@@ -1472,6 +1472,15 @@ void testSound(const fs::path& dir) {
         CHECK(verdict(2) == "changes_the_sound" && list->items[2].find("brightness_change_octaves")->asDouble() > 1.0);
     }
     CHECK(structured(server.call("render_preview", server.read(macros + ",\"macro_test\":true"))) == structured(body));  // the same again
+    // A macro for the tail says by how much: exp(-4 t) needs about a second longer for 40 dB than exp(-40 t).
+    v = preview(server, "\"hold_seconds\":0.5,\"macro_test\":true,\"draft\":{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":["
+        "{\"id\":1,\"role\":\"amp\",\"formula\":\"gate + (1 - gate) * exp(-t_off * k2)\"},"
+        "{\"id\":2,\"role\":\"osc\",\"formula\":\"0.3 * sin(tau * ph)\"}],"
+        "\"knobs\":{\"k2\":{\"value\":10,\"min\":1,\"max\":50}},\"macros\":{\"m1\":{\"value\":0.5}},"
+        "\"macroBindings\":[{\"knob\":\"k2\",\"macro\":\"m1\",\"min\":4,\"max\":40}]}", &body);
+    list = member(v, "macro_test", "macros");
+    CHECK(list != nullptr && list->items.size() == 1 && near(list->items[0].find("release_change_ms")->asDouble(), -1036.0, 60.0) &&
+          near(list->items[0].find("attack_change_ms")->asDouble(), 0.0, 1.0));
 
     // Limits.
     CHECK(failed(server.call("render_preview", server.read("\"notes\":[{\"note\":48,\"start_seconds\":3,\"hold_seconds\":1.5}]")), "SQN-M012"));

@@ -154,7 +154,8 @@ constexpr const char* kGuide =
     "person is playing.\n"
     "\n"
     "STRUCTURE. A draft is a .sqnpatch JSON object: format \"sqn-patch\", formatVersion 5, languageVersion 1 (2 if a formula uses "
-    "a function of version 2), meta, settings, slots, knobs, macros, macroBindings. Missing values are defaults.\n"
+    "a function of version 2), meta, settings, slots, knobs, macros, macroBindings. Missing values are defaults. "
+    "Presets you read may carry an older formatVersion with other fields: learn the sound from them, write version 5.\n"
     "Slots: at most 8, in order s1..s8, each {id, role, formula, name?}. id is a unique number from 1. role in a file is one of "
     "osc, pitch, amp, filter, shaper, gate, note_index. What the number of a formula means per role: see roles below.\n"
     "Signal: the sound comes from the LAST osc or shaper slot. It then goes through the filter and is multiplied by the amp. A "
@@ -191,9 +192,10 @@ constexpr const char* kGuide =
     "no clear pitch (noise, detuned voices, a glide) or the notes differ.\n"
     "- stereo_width, 0 mono: up to 0.05 narrow, 0.05 to 0.3 wide, 0.5 unrelated channels. mono_loss_db, level lost in mono: "
     "above -1.5 is fine, below -3 a problem.\n"
-    "PICTURE. With include_picture you also get level over time, the notes and a spectrogram: use it if you can see images.\n"
+    "PICTURE. With include_picture you also get level over time (light area: peak, dark line: average), the notes and a spectrogram: use it if you can see images.\n"
     "MACRO TEST. With macro_test true every macro is rendered at 0 and at 1: fix one with verdict no_audible_effect, and tame "
-    "much_louder_at_1 or much_quieter_at_1.\n"
+    "much_louder_at_1 or much_quieter_at_1. attack_change_ms and release_change_ms show what a macro for an envelope does (null: "
+    "nothing to compare, e.g. still sounding at the end; then hold the note shorter).\n"
     "CHORDS AND SEQUENCES. notes is a list of {note, start_seconds, hold_seconds, velocity}; play a pad as a chord and a bass as "
     "a short line, with bpm if the formulas use beat.\n"
     "REFUSED. The error says the reason (silent, never_ends, level, invalid_audio, or a compile error) and what was measured: "
@@ -217,7 +219,11 @@ std::string presetGuideJson() {
     bool first = true;
     for (const RoleOutputInfo& r : kRoleOutputs) {
         std::string key;
-        for (const char c : std::string_view(r.role)) key += c == '-' ? '_' : static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        for (const char c : std::string_view(r.role)) {  // as in a file: note_index
+            const bool upper = c >= 'A' && c <= 'Z';
+            if (upper && !key.empty() && key.back() != '_') key += '_';
+            key += c == '-' ? '_' : static_cast<char>(upper ? c - 'A' + 'a' : c);
+        }
         o += std::string(first ? "" : ",") + "{\"role\":" + jsonString(key) + ",\"unit\":" + jsonString(r.unitEn) +
              ",\"range\":" + jsonString(r.rangeEn) + ",\"text\":" + jsonString(r.textEn) + "}";
         first = false;

@@ -254,8 +254,12 @@ std::string soundJson(const SoundValues& s) {
            ",\"left_minus_right_db\":" + value(s.balanceDb, 10) + "}";
 }
 
-Profile profile(const Signal& s) {
+Profile profile(const Signal& s, const std::vector<PlayedNote>& notes) {
     Profile out;
+    if (SoundValues envelope; !notes.empty() && peakOf(s) > kSilentPeak) {
+        envelopeValues(s, notes, envelope);
+        out.attackMs = envelope.attackMs, out.releaseMs = envelope.releaseMs;
+    }
     std::vector<float> l(s.l.begin(), s.l.end()), r(s.r.begin(), s.r.end());
     const double lufs = meter::integratedLufs(l.data(), r.data(), l.size(), s.rate, meter::kShelf48, meter::kRlb48);
     if (std::isfinite(lufs) && lufs > -90.0) out.lufs = lufs;
@@ -300,6 +304,9 @@ std::string changeMembers(const Profile& at0, const Profile& at1) {
         }
         spectrum = count ? sum / static_cast<double>(count) : 0.0;
     }
+    std::optional<double> attack, release;
+    if (at0.attackMs && at1.attackMs) attack = *at1.attackMs - *at0.attackMs;
+    if (at0.releaseMs && at1.releaseMs) release = *at1.releaseMs - *at0.releaseMs;
     const char* verdict = "changes_the_sound";
     if (!at0.lufs && !at1.lufs)
         verdict = "silent";
@@ -311,10 +318,12 @@ std::string changeMembers(const Profile& at0, const Profile& at1) {
         verdict = "much_louder_at_1";
     else if (*level <= -6.0)
         verdict = "much_quieter_at_1";
-    else if (std::fabs(*level) < 0.5 && *spectrum < 1.0 && std::fabs(brightness.value_or(0.0)) < 0.1 && std::fabs(width.value_or(0.0)) < 0.03)
+    else if (std::fabs(*level) < 0.5 && *spectrum < 1.0 && std::fabs(brightness.value_or(0.0)) < 0.1 && std::fabs(width.value_or(0.0)) < 0.03 &&
+             std::fabs(attack.value_or(0.0)) < 20.0 && std::fabs(release.value_or(0.0)) < 50.0)
         verdict = "no_audible_effect";
     return "\"level_change_db\":" + value(level, 10) + ",\"brightness_change_octaves\":" + value(brightness, 100) +
-           ",\"spectrum_change_db\":" + value(spectrum, 10) + ",\"width_change\":" + value(width, 100) + ",\"verdict\":\"" + verdict + "\"";
+           ",\"spectrum_change_db\":" + value(spectrum, 10) + ",\"width_change\":" + value(width, 100) + ",\"attack_change_ms\":" + value(attack, 1) +
+           ",\"release_change_ms\":" + value(release, 1) + ",\"verdict\":\"" + verdict + "\"";
 }
 
 }  // namespace sqn::mcp

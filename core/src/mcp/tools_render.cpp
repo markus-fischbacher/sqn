@@ -206,7 +206,7 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
                 PatchCompileResult again = compilePatch(toPatchDef(moved));
                 render::Audio other;
                 done = again.patch && renderNotes(moved, again, played(notes), master, other, stop, kSeconds, false, kRate, bpm);
-                if (done) at[static_cast<size_t>(end)] = profile(signalOf(other));
+                if (done) at[static_cast<size_t>(end)] = profile(signalOf(other), notes);
             }
             if (gone()) return stopped();
             if (done)

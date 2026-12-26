@@ -39,11 +39,12 @@ std::string soundJson(const SoundValues& s);
 
 // What the macro test compares: the same notes at two positions of a macro.
 struct Profile {
-    std::optional<double> lufs, brightnessHz, width;
+    std::optional<double> lufs, brightnessHz, width, attackMs, releaseMs;
     std::vector<double> cells;  // dB per half-octave band and time step
 };
-Profile profile(const Signal& s);
-// {"level_change_db":...,"brightness_change_octaves":...,"spectrum_change_db":...,"width_change":...,"verdict":"..."}
+Profile profile(const Signal& s, const std::vector<PlayedNote>& notes);
+// {"level_change_db":...,"brightness_change_octaves":...,"spectrum_change_db":...,"width_change":...,
+// "attack_change_ms":...,"release_change_ms":...,"verdict":"..."}
 std::string changeMembers(const Profile& at0, const Profile& at1);
 
 std::string noteName(int note);  // "C3" is note 48, as the note parameter is described

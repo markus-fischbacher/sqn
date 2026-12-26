@@ -428,12 +428,12 @@
   "en": "The formula has an error. The curve shows the last formula that worked."
  },
  "curve.handle_locked": {
-  "de": "Macro {macro} steuert k{k}. Dreh dort, um den Wert zu ändern.",
-  "en": "Macro {macro} controls k{k}. Turn it there to change the value."
+  "de": "Macro {macro} steuert {knob}. Dreh dort, um den Wert zu ändern.",
+  "en": "Macro {macro} controls {knob}. Turn it there to change the value."
  },
  "curve.handle_tooltip": {
-  "de": "Ziehen ändert den Regler k{k} (nicht den Text). Doppelklick: Standardwert.",
-  "en": "Dragging changes knob k{k} (not the text). Double-click: default value."
+  "de": "Ziehen ändert den Regler {knob} (nicht den Text). Doppelklick: Standardwert.",
+  "en": "Dragging changes knob {knob} (not the text). Double-click: default value."
  },
  "curve.hold_tooltip": {
   "de": "Note-Off der Vorschau bei {beats} Beats. Ziehen verschiebt die Marke (gilt für alle Kurven), Doppelklick: 3 Beats.",
@@ -630,6 +630,10 @@
  "formula.hover_unit": {
   "de": "Einheit: {unit}",
   "en": "Unit: {unit}"
+ },
+ "formula.hover_value": {
+  "de": "{name} steht auf {value}",
+  "en": "{name} is at {value}"
  },
  "functions.for_slot": {
   "de": "Gilt für s{n} · {role}",

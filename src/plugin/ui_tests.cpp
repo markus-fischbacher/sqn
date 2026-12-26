@@ -168,7 +168,9 @@ void checkLayout (juce::Component& c, juce::StringArray& problems, const juce::S
         }
         else if (auto* l = dynamic_cast<juce::Label*> (k))
         {
-            if (l->getText().length() < 40 && ! l->isBeingEdited() && textWidth (l->getFont(), l->getText()) > static_cast<float> (w - l->getBorderSize().getLeftAndRight()))
+            // A label that says how far it may be squeezed (a name beside its id) counts with that width.
+            const float squeeze = l->getMinimumHorizontalScale() > 0.0f ? l->getMinimumHorizontalScale() : 1.0f;
+            if (l->getText().length() < 40 && ! l->isBeingEdited() && squeeze * textWidth (l->getFont(), l->getText()) > static_cast<float> (w - l->getBorderSize().getLeftAndRight()))
                 problems.add (where + ": label text cut off: " + describe (k));
         }
     }
@@ -2402,14 +2404,14 @@ void curveTests()
         CHECK (! view.startDrag (view.handlePosition (0)));
         CHECK (! view.resetAt (view.handlePosition (0)));
         CHECK (session.undoDepth() == depth && session.document().knobs[5].value == before);
-        CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "k", "6" }, { "macro", "M2" } }));
+        CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "knob", "k6" }, { "macro", "M2" } }));
         session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 1, "Tempo" });
         CHECK (view.tooltipForHandle (0).contains ("M2 Tempo"));  // the name says where to turn
         session.undo();
         session.execute (sqn::UnbindMacro { 5 });
         ed.refreshNow();
         CHECK (! ed.slotList().row (6)->curveView().curve().handles[0].locked);
-        CHECK (ed.slotList().row (6)->curveView().tooltipForHandle (0) == tr (Text::curve_handle_tooltip, { { "k", "6" } }));
+        CHECK (ed.slotList().row (6)->curveView().tooltipForHandle (0) == tr (Text::curve_handle_tooltip, { { "knob", "k6" } }));
     }
 
     // ---- an error in the formula: the curve of the last working formula stays, marked; no patch to show: a note instead of a curve
@@ -6687,8 +6689,12 @@ void languageTests()
             t.add (e.soundPanel().macro (0)->sliderRef().getTooltip());
             return t;
         };
-        auto expected = [] { return juce::StringArray { ui::tr (ui::Text::header_undo_tooltip), ui::tr (ui::Text::header_panic_tooltip),
-                                                        ui::tr (ui::Text::param_slider_tooltip), ui::tr (ui::Text::param_slider_tooltip) }; };
+        auto expected = [&proc]  // M1 has a name of its own here: the tooltip names both
+        {
+            const auto& d = proc.session().document();
+            return juce::StringArray { ui::tr (ui::Text::header_undo_tooltip), ui::tr (ui::Text::header_panic_tooltip),
+                                       ui::tr (ui::Text::param_slider_tooltip), ui::controlTitle (d, { sqn::ParamKind::Macro, 0 }) + "\n" + ui::tr (ui::Text::param_slider_tooltip) };
+        };
 
         ea.applySettingsChoice (1);  // Deutsch
         const auto germanTips = expected();
@@ -9163,40 +9169,186 @@ void macroNameTests()
     {
         ed.themeManager().select (theme);
         language (ui::LangChoice::En);
-        struct Place
-        {
-            const char* what;
-            juce::Label* caption;
-            bool macros, knobs;
-        };
-        std::vector<Place> places;
         ed.setView (SqnEditor::View::Expert);
         ed.showTab (0);
         ed.refreshNow();
-        places.push_back ({ "sound tab", &ed.soundPanel().macro (0)->captionLabel(), true, false });
-        const int soundW = places.back().caption->getWidth();
-        ed.showTab (1);
-        ed.refreshNow();
-        CHECK (ed.knobPanel().row (0) != nullptr);
-        const int knobW = ed.knobPanel().row (0)->captionLabel().getWidth();
-        const auto font = ed.knobPanel().row (0)->captionLabel().getFont();
+        // A renamed macro: name and "(m1)" share the cell. A plain knob row keeps its 110 points (renamed rows widen: aliasTests).
+        auto& soundMacro = *ed.soundPanel().macro (0);
+        const auto font = soundMacro.captionLabel().getFont();
+        const int soundW = soundMacro.nameAreaBounds().getWidth() - soundMacro.idLabel().getWidth() - 3;
         ed.setView (SqnEditor::View::Simple);
         ed.refreshNow();
-        const int simpleW = ed.simpleView()->macro (0).captionLabel().getWidth();
-        const auto border = ed.simpleView()->macro (0).captionLabel().getBorderSize().getLeftAndRight();
+        auto& simpleMacro = ed.simpleView()->macro (0);
+        const int simpleW = simpleMacro.nameAreaBounds().getWidth() - simpleMacro.idLabel().getWidth() - 3;
+        const int knobW = ui::ParamControl::kNameWidth - 10;
         for (const sqn::ParamName& n : sqn::kParamNames)
             for (const auto* word : { n.de, n.en, n.enMacro != nullptr ? n.enMacro : n.en })
             {
                 const float need = textWidth (font, juce::String::fromUTF8 (word));
-                CHECKM (need <= static_cast<float> (knobW - border), "%s: knob row, '%s' needs %.1f, has %d", theme, word, need, knobW - border);
+                CHECKM (need <= static_cast<float> (knobW), "%s: knob row, '%s' needs %.1f, has %d", theme, word, need, knobW);
                 if (macroWords.count (n.de) == 0)
                     continue;
-                CHECKM (need <= static_cast<float> (simpleW - border) && need <= static_cast<float> (soundW - border),
-                        "%s: macro cell, '%s' needs %.1f, has %d / %d", theme, word, need, simpleW - border, soundW - border);
+                // At worst a little narrower (the label squeezes down to 0.7), never cut off.
+                CHECKM (0.7f * need <= static_cast<float> (juce::jmin (simpleW, soundW)), "%s: macro cell, '%s' needs %.1f, has %d / %d", theme, word, need, simpleW, soundW);
             }
-        std::printf ("  macro names (%s, 800x500): knob row %d, sound tab %d, simple view %d points\n", theme, knobW - border, soundW - border, simpleW - border);
+        std::printf ("  macro names (%s, 800x500): sound tab %d, simple view %d points beside the id\n", theme, soundW, simpleW);
     }
     ed.themeManager().select ("neon-cyber");
+    ed.setView (viewBefore);
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+}
+
+// ---- renamed knobs and macros: "Cutoff (k1)" on the control, found by the alias in the completion, named by the hover help of the
+// id in a formula, whose control lights up.
+void aliasTests()
+{
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setDisplayForTest ({ 0, 0, 3840, 2160 });
+    ed.setZoomPercent (100);
+    auto& session = proc.session();
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    const auto viewBefore = ed.view();
+    const auto themeBefore = ed.themeManager().activeKey();
+
+    sqn::Document d;
+    sqn::SlotDoc slot;
+    slot.id = d.nextSlotId++;
+    slot.role = sqn::Role::Osc;
+    slot.formula = "k1 * sin(tau * ph) + k2 + m1 * k3";
+    d.slots.push_back (slot);
+    d.knobs[0].name = "Cutoff";
+    d.knobs[0].value = 0.25f;
+    d.knobs[1].name = "K2";                // only repeats the id
+    d.knobs[2].name = "WWWWWWWWWWWWWW";    // as long and as wide as a name can be
+    d.macros[0].name = "Helligkeit";
+    session.load (d);
+
+    const auto idBehind = [] (ui::ParamControl& c, const juce::String& id, const juce::String& where)
+    {
+        auto& tag = c.idLabel();
+        auto& name = c.captionLabel();
+        const auto what = where + " " + id;
+        CHECKM (tag.isVisible() && tag.getText() == "(" + id + ")", "%s: tag '%s'", what.toRawUTF8(), tag.getText().toRawUTF8());
+        // never cut, never over the name, inside the area the two share
+        CHECKM (textWidth (tag.getFont(), tag.getText()) <= static_cast<float> (tag.getWidth()), "%s: id cut off", what.toRawUTF8());
+        CHECKM (name.getRight() <= tag.getX() && c.nameAreaBounds().contains (tag.getBounds()) && c.nameAreaBounds().contains (name.getBounds()),
+                "%s: name %s, id %s, area %s", what.toRawUTF8(), name.getBounds().toString().toRawUTF8(), tag.getBounds().toString().toRawUTF8(),
+                c.nameAreaBounds().toString().toRawUTF8());
+    };
+
+    for (const auto choice : { ui::LangChoice::De, ui::LangChoice::En })
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+            for (const auto size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600) })
+            {
+                ui::setLangChoice (choice);
+                ed.themeManager().select (theme);
+                ed.setView (SqnEditor::View::Expert);
+                ed.setSize (size.x, size.y);
+                ed.showTab (1);
+                ed.refreshNow();
+                pump (30);
+                const bool en = choice == ui::LangChoice::En;
+                const auto where = juce::String (en ? "en " : "de ") + theme + " " + juce::String (size.x);
+                auto* k1 = ed.knobPanel().row (0);
+                auto* k2 = ed.knobPanel().row (1);
+                auto* k3 = ed.knobPanel().row (2);
+                CHECK (k1 != nullptr && k2 != nullptr && k3 != nullptr);
+                CHECK (k1->captionLabel().getText() == "Cutoff");
+                idBehind (*k1, "k1", where);
+                idBehind (*k3, "k3", where);
+                CHECK (! k2->idLabel().isVisible() && k2->captionLabel().getText() == "K2");  // never twice
+                CHECK (k1->captionLabel().getTooltip().startsWith ("Cutoff (k1)\n") && k1->sliderRef().getTooltip().startsWith ("Cutoff (k1)\n"));
+                CHECK (! k2->captionLabel().getTooltip().contains ("(k2)"));
+                CHECK (k1->nameAreaBounds().getWidth() == k3->nameAreaBounds().getWidth());  // the sliders stay in one column
+                shot (ed, ("alias-knobs-" + where.replaceCharacter (' ', '-')).toRawUTF8());
+
+                ed.showTab (0);
+                ed.refreshNow();
+                auto* m1 = ed.soundPanel().macro (0);
+                CHECK (m1->captionLabel().getText() == (en ? "Brightness" : "Helligkeit"));
+                idBehind (*m1, "m1", where + " sound tab");
+                CHECK (m1->sliderRef().getTooltip().startsWith ((en ? "Brightness" : "Helligkeit") + juce::String (" (m1)\n")));
+                CHECK (! ed.soundPanel().macro (1)->idLabel().isVisible() && ed.soundPanel().macro (1)->captionLabel().getText() == "M2");
+                shot (ed, ("alias-sound-" + where.replaceCharacter (' ', '-')).toRawUTF8());
+
+                ed.setView (SqnEditor::View::Simple);
+                ed.refreshNow();
+                pump (30);
+                idBehind (ed.simpleView()->macro (0), "m1", where + " simple");
+                CHECK (ed.simpleView()->macro (0).sliderRef().getTooltip().contains (" (m1)"));
+                shot (ed, ("alias-simple-" + where.replaceCharacter (' ', '-')).toRawUTF8());
+            }
+
+    // A double-click edits only the name, in the whole name area.
+    ui::setLangChoice (ui::LangChoice::De);
+    ed.themeManager().select ("neon-cyber");
+    ed.setView (SqnEditor::View::Expert);
+    ed.setSize (960, 600);
+    ed.showTab (1);
+    ed.refreshNow();
+    {
+        auto* row = ed.knobPanel().row (0);
+        auto& caption = row->captionLabel();
+        caption.showEditor();
+        CHECK (caption.getCurrentTextEditor() != nullptr && caption.getCurrentTextEditor()->getText() == "Cutoff");
+        CHECK (! row->idLabel().isVisible() && caption.getBounds() == row->nameAreaBounds());
+        caption.hideEditor (true);
+        CHECK (row->idLabel().isVisible() && session.document().knobs[0].name == "Cutoff");
+    }
+
+    // The completion finds the alias and inserts the id.
+    auto* slotRow = ed.slotList().row (0);
+    CHECK (slotRow != nullptr);
+    auto& field = slotRow->formulaField();
+    auto& assist = ed.formulaAssist();
+    replaceFormula (*slotRow, "cut");
+    CHECK (assist.popupVisible() && assist.completionPopup().count() == 1);
+    if (assist.popupVisible())
+    {
+        CHECK (assist.completionPopup().item (0).name == "k1" && assist.completionPopup().item (0).shortText == "Cutoff");
+        shot (ed, "alias-completion");
+        CHECK (field.keyPressed (juce::KeyPress (juce::KeyPress::tabKey)));
+    }
+    CHECK (field.getText() == "k1");
+    replaceFormula (*slotRow, "k1 * sin(tau * ph) + k2 + m1 * k3");
+    waitForCommit (*slotRow);
+    ed.refreshNow();
+
+    // Hovering an id: name and value as the control shows them, and the control lights up. Nothing scrolls.
+    {
+        const int atK1 = field.getText().indexOf ("k1") + 1, atM1 = field.getText().indexOf ("m1") + 1, atSin = field.getText().indexOf ("sin") + 1;
+        auto* k1 = ed.knobPanel().row (0);
+        const auto tip = field.hoverTextAt (atK1);
+        const auto value = k1->sliderRef().getTextFromValue (k1->sliderRef().getValue());
+        CHECKM (tip.startsWith (tr (ui::Text::formula_hover_value, { { "name", "Cutoff (k1)" }, { "value", value } }) + "\n"), "tip '%s', slider '%s'",
+                tip.toRawUTF8(), value.toRawUTF8());
+        CHECK (field.hoverTextAt (atSin).startsWith ("sin("));
+        const auto rects = field.getTextBounds ({ atK1 - 1, atK1 + 1 });
+        CHECK (! rects.isEmpty() && field.wordCharAt (rects.getRectangle (0).getCentre()) >= 0);
+        CHECK (field.wordCharAt ({ field.getWidth() - 4, field.getHeight() - 4 }) < 0);  // the empty space behind the text
+
+        const auto doc = session.document();
+        field.hoverAt (atK1);
+        CHECK (k1->isHighlighted() && ! ed.knobPanel().row (1)->isHighlighted() && ! ed.soundPanel().macro (0)->isHighlighted());
+        shot (ed, "alias-hover-k1");
+        ed.refreshNow();
+        CHECK (ed.knobPanel().row (0)->isHighlighted());
+        field.hoverAt (atSin);
+        CHECK (! ed.knobPanel().row (0)->isHighlighted());
+        field.hoverAt (atM1);
+        CHECK (ed.soundPanel().macro (0)->isHighlighted() && ! ed.knobPanel().row (0)->isHighlighted());
+        field.hoverAt (-1);
+        CHECK (! ed.soundPanel().macro (0)->isHighlighted());
+        CHECK (session.document() == doc && ed.currentTab() == 1);
+    }
+
+    ed.themeManager().select (themeBefore);
     ed.setView (viewBefore);
     ui::setLangChoice (before);
     ui::setLangEnvIgnoredForTests (false);
@@ -9222,6 +9374,7 @@ void gapTests (const juce::File&)
     curveGapTests();
     editorOpenTests();
     macroNameTests();
+    aliasTests();
 }
 
 }  // namespace

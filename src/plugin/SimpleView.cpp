@@ -135,7 +135,7 @@ void SimpleView::refresh()
         const bool on = used[static_cast<size_t> (i)];
         m->setEnabled (on);
         m->setAlpha (on ? 1.0f : 0.55f);
-        m->sliderRef().setTooltip (on ? tr (Text::param_slider_tooltip) : tr (Text::simple_macro_unused_tooltip, { { "macro", "M" + juce::String (i + 1) } }));
+        m->setSliderTooltip (on ? tr (Text::param_slider_tooltip) : tr (Text::simple_macro_unused_tooltip, { { "macro", "M" + juce::String (i + 1) } }));
     }
     macroHint.setVisible (std::none_of (used.begin(), used.end(), [] (bool b) { return b; }));
 

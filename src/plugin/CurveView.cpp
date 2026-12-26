@@ -779,8 +779,9 @@ juce::String CurveView::tooltipForHandle (int i)
 {
     curve();
     const auto& h = cur.handles[static_cast<size_t> (i)];
-    return h.locked ? tr (Text::curve_handle_locked, { { "k", juce::String (h.knob + 1) }, { "macro", macroTitle (proc.session().document(), h.macro) } })
-                    : tr (Text::curve_handle_tooltip, { { "k", juce::String (h.knob + 1) } });
+    const auto knob = controlTitle (proc.session().document(), { sqn::ParamKind::Knob, h.knob });
+    return h.locked ? tr (Text::curve_handle_locked, { { "knob", knob }, { "macro", macroTitle (proc.session().document(), h.macro) } })
+                    : tr (Text::curve_handle_tooltip, { { "knob", knob } });
 }
 
 juce::String CurveView::getTooltip()

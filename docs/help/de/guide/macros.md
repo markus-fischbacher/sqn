@@ -4,7 +4,7 @@ Ein **Macro** ist ein großer Griff, `M1` bis `M8`, der mehrere Dinge im Klang a
 
 ## Macros spielen
 
-In der Ansicht **Einfach** stehen die Macros oben. Ist eines blass, tut es in diesem Klang nichts. Ein Doppelklick auf den Namen benennt es um.
+In der Ansicht **Einfach** stehen die Macros oben. Ist eines blass, tut es in diesem Klang nichts. Ein Doppelklick auf den Namen benennt es um. Hinter dem eigenen Namen steht dann klein der Name für Formeln, zum Beispiel **Helligkeit (m1)**.
 
 ## Ein Macro mit einem Regler verbinden
 

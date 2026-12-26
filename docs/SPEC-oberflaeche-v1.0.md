@@ -181,6 +181,23 @@ Gestufte Regler bleiben immer auf ihren Stufen (die Loslass-Marke auf Viertel-Be
 
 **Warum:** Ohne feste Regeln bedient jeder Regler anders. Das Mausrad nur mit Taste, damit Scrollen in Panels keine Regler verstellt (Phase-1-Rest: Comboboxen ohne Mausrad, Paket 13). Jeder Reglerzug ist eine Host-Geste (`beginEdit`/`endEdit`), damit die Automation verlustfrei aufnimmt. Pakete: 5, 9.
 
+### Namen und IDs von Reglern und Macros (26.12.2026)
+
+**Vorschlag, wartet auf das Urteil von Maxx.** Entschieden ist: In Formeln steht immer die ID (`k1`, `m1`), der eigene Name ist nur ein Alias. Formelsprache, Patchformat und Host-Parameter-IDs bleiben, wie sie sind.
+
+| Ort | Regel |
+| --- | --- |
+| Regler, Macro (Reiter „Regler“, „Klang“, Einfach-Ansicht) | Umbenannt: „Cutoff (k1)“, die ID kleiner und blass. Wird es eng, wird der Name gekürzt, nie die ID. Im Reiter „Regler“ wird die Namensspalte aller Zeilen bei Bedarf breiter. Ohne eigenen Namen wie bisher nur „k1“ bzw. „M1“; ein Name, der nur die ID wiederholt, zählt nicht. Doppelklick ändert nur den Alias |
+| Tooltip von Name und Regler | nennt bei umbenannten beides |
+| Canvas, Macro-Knoten | Name (gekürzt), darunter „(m1)“ |
+| Meldungen (Lernmodus, ruhende Automation, „Zahl zum Regler“, Kurvengriffe) | „Cutoff (k1)“ |
+| Maus auf `k1`/`m1` in einer Formel | Die Hilfe nennt zuerst Name und Wert (wie der Regler ihn zeigt); der sichtbare Regler wird hervorgehoben. Nichts scrollt oder springt |
+| Vervollständigung | Der Anfang des Alias oder eines Wortes darin findet den Regler (ohne Groß-/Kleinschreibung), angezeigt als „k1 … Cutoff“, eingefügt wird `k1`. Echte Namen stehen zuerst. Nur benutzte Regler, alle Macros |
+
+Unverändert: Menüs und Bereichsanzeige nennen Macros weiter „M1 Helligkeit“ (die ID steht dort vorn und wird nie abgeschnitten). Host-Parameternamen, Morph und XY bleiben wie bisher.
+
+**Warum:** Wer `k1` in „Cutoff“ umbenennt, muss auf dem Bildschirm sehen, dass beides dasselbe ist.
+
 ## 8. Fenster
 
 | Thema | Regel | Warum | Paket |

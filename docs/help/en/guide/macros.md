@@ -4,7 +4,7 @@ A **macro** is a big handle, `M1` to `M8`, that can move several things in the s
 
 ## Play the macros
 
-In the **Simple** view the macros are at the top. A faded one does nothing in this sound. Double-click the name to rename it.
+In the **Simple** view the macros are at the top. A faded one does nothing in this sound. Double-click the name to rename it. Behind a name of your own the name for formulas stands small, for example **Brightness (m1)**.
 
 ## Connect a macro to a knob
 

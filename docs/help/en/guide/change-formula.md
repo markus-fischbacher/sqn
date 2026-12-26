@@ -36,7 +36,7 @@ A number you type stays fixed. If you want to turn it while playing, write a kno
 sin(tau * ph) + k1 * sin(3 * tau * ph)
 ```
 
-`k1` appears in the **Knobs** tab. It starts at 0, so for now everything still sounds like a sine. Turn it up: a second tone, three times as high, mixes in and the sound gets brighter. Double-click the name to give the knob a name of your own.
+`k1` appears in the **Knobs** tab. It starts at 0, so for now everything still sounds like a sine. Turn it up: a second tone, three times as high, mixes in and the sound gets brighter. Double-click the name to give the knob a name of your own, for example **Cutoff**. In the formula it is still `k1`: the name is only a label. That is why the knob reads **Cutoff (k1)**. Point at `k1` in the formula to see its name and value; the knob is highlighted. If you type the start of the name (`cut`), completion offers `k1`.
 
 A knob that starts at 0 can make a formula silent, for example when it multiplies everything. Then turn the knob up first.
 

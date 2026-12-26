@@ -819,7 +819,12 @@ juce::String CanvasView::nodeName (sqn::CanvasKind k, uint32_t id) const
     {
         case sqn::CanvasKind::Slot: return tr (Text::canvas_name_slot, { { "n", juce::String (proc.session().document().slotIndex (id) + 1) } });
         case sqn::CanvasKind::Morph: return tr (Text::canvas_name_morph, { { "n", juce::String (id) } });
-        case sqn::CanvasKind::Macro: return tr (Text::canvas_name_macro, { { "n", juce::String (id) } });
+        case sqn::CanvasKind::Macro:
+        {
+            const auto text = tr (Text::canvas_name_macro, { { "n", juce::String (id) } });
+            const sqn::ParamRef ref { sqn::ParamKind::Macro, static_cast<int> (id) - 1 };
+            return sqn::paramAlias (proc.session().document(), ref, lang()).empty() ? text : text + " " + controlTitle (proc.session().document(), ref);
+        }
         case sqn::CanvasKind::Xy: return tr (Text::canvas_name_xy);
         case sqn::CanvasKind::Output: return tr (Text::canvas_name_output);
         case sqn::CanvasKind::Effect: return effectName (id);
@@ -1529,8 +1534,22 @@ void CanvasView::paintNode (juce::Graphics& g, const NodeView& v, bool selected)
         g.setColour (selected ? col::accent() : used ? col::signalControl() : col::line());
         g.drawRoundedRectangle (r, juce::jmin (radius, 8.0f), selected ? 2.0f : theme().borderWidth);
         g.setColour (used ? col::text() : col::dim());
-        g.setFont (mono (11.0f, true));
-        g.drawText ("m" + juce::String (n.id), r.withTrimmedRight (8.0f), juce::Justification::centred);
+        const auto id = "m" + juce::String (n.id);
+        const auto alias = juce::String::fromUTF8 (sqn::paramAlias (d, { sqn::ParamKind::Macro, static_cast<int> (n.id) - 1 }, lang()).c_str());
+        if (alias.isEmpty())
+        {
+            g.setFont (mono (11.0f, true));
+            g.drawText (id, r.withTrimmedRight (8.0f), juce::Justification::centred);
+        }
+        else  // the node is small: the name on top (shortened), the id under it
+        {
+            auto text = r.withTrimmedRight (7.0f).withTrimmedLeft (2.0f).reduced (0.0f, 1.0f);
+            g.setFont (uiFont (10.0f));
+            g.drawText (alias, text.removeFromTop (13.0f), juce::Justification::centred, true);
+            g.setColour (col::dim());
+            g.setFont (mono (9.0f));
+            g.drawText ("(" + id + ")", text, juce::Justification::centred, false);
+        }
     }
     else
     {

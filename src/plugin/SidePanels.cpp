@@ -445,7 +445,12 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     caption.setEditable (false, true);  // double-click renames
     caption.setTooltip (tr (Text::param_rename_tooltip));  // the owner rebuilds the control when the language changes
     caption.setJustificationType (rotary ? juce::Justification::centred : juce::Justification::centredLeft);
-    caption.onEditorShow = [this] { captionPatch = proc.session().patchRevision(); };
+    caption.onEditorShow = [this]
+    {
+        captionPatch = proc.session().patchRevision();
+        layoutName();  // the field to type in takes the whole name area
+    };
+    caption.onEditorHide = [this] { layoutName(); };
     caption.onTextChange = [this]
     {
         if (refreshing)
@@ -460,6 +465,10 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
         refresh();
     };
     addAndMakeVisible (caption);
+    idTag.setBorderSize (juce::BorderSize<int> (0));
+    idTag.setJustificationType (juce::Justification::centredLeft);
+    idTag.setInterceptsMouseClicks (false, false);
+    addChildComponent (idTag);
 
     range.setJustificationType (juce::Justification::centredRight);
     if (! rotary)
@@ -534,12 +543,70 @@ void ParamControl::applyTheme()
 {
     caption.setFont (uiFont (13.0f));
     caption.setColour (juce::Label::textColourId, col::text());
+    idTag.setFont (uiFont (11.0f));
+    idTag.setColour (juce::Label::textColourId, col::dim());
     range.setFont (labelFont());
     range.setColour (juce::Label::textColourId, col::dim());
     hint.setFont (labelFont());
     hint.setColour (juce::Label::textColourId, col::dim());
     learnButton.setColour (juce::TextButton::buttonOnColourId, col::accent());
     learnButton.setColour (juce::TextButton::textColourOnId, col::onAccent());
+    layoutName();  // the fonts differ in width
+}
+
+void ParamControl::paint (juce::Graphics& g)
+{
+    if (! highlighted)
+        return;
+    const auto r = getLocalBounds().toFloat().reduced (1.0f);
+    g.setColour (col::accent().withAlpha (0.18f));
+    g.fillRoundedRectangle (r, theme().radiusControl);
+    g.setColour (col::accent());
+    g.drawRoundedRectangle (r, theme().radiusControl, theme().borderWidth);
+}
+
+void ParamControl::setHighlighted (bool on)
+{
+    if (on != highlighted)
+    {
+        highlighted = on;
+        repaint();
+    }
+}
+
+void ParamControl::setSliderTooltip (const juce::String& text)
+{
+    slider.setTooltip (renamed() ? title + "\n" + text : text);
+}
+
+int ParamControl::neededNameWidth() const
+{
+    if (! renamed())
+        return kNameWidth;
+    return static_cast<int> (std::ceil (nameWidthOf (caption.getFont(), caption.getText())) + std::ceil (nameWidthOf (idTag.getFont(), idTag.getText())))
+           + 10;  // the margins of layoutName()
+}
+
+// The name, and behind it the id of a renamed control. Where the room is tight the name is shortened, never the id.
+void ParamControl::layoutName()
+{
+    constexpr int kLeastName = 24;
+    const int idW = static_cast<int> (std::ceil (nameWidthOf (idTag.getFont(), idTag.getText()))) + 2;
+    const bool shown = renamed() && ! caption.isBeingEdited() && nameArea.getWidth() - idW >= kLeastName;
+    idTag.setVisible (shown);
+    caption.setMinimumHorizontalScale (shown ? 0.7f : 0.0f);  // a little narrower before it is cut; 0 = the look's own
+    // Beside an id every point counts: the name gives up most of its margin.
+    caption.setBorderSize (shown ? juce::BorderSize<int> (1, rotary ? 1 : 5, 1, 2) : juce::BorderSize<int> (1, 5, 1, 5));
+    if (! shown)
+    {
+        caption.setBounds (nameArea);
+        return;
+    }
+    const int need = static_cast<int> (std::ceil (nameWidthOf (caption.getFont(), caption.getText()))) + caption.getBorderSize().getLeftAndRight() + 1;
+    const int w = juce::jmin (need, nameArea.getWidth() - idW);
+    const int x = rotary ? nameArea.getX() + (nameArea.getWidth() - w - idW) / 2 : nameArea.getX();
+    caption.setBounds (x, nameArea.getY(), w, nameArea.getHeight());
+    idTag.setBounds (x + w, nameArea.getY(), idW, nameArea.getHeight());
 }
 
 void ParamControl::retext()
@@ -576,6 +643,14 @@ void ParamControl::refresh()
         // The shown word, so the editor starts with it; leaving it unchanged renames nothing (Label reports changes only).
         caption.setText (pd.name.empty() ? def : paramName (pd.name, kind == sqn::ParamKind::Macro), juce::dontSendNotification);
     }
+    title = {};
+    if ((kind == sqn::ParamKind::Knob || kind == sqn::ParamKind::Macro) && ! sqn::paramAlias (d, { kind, index }, lang()).empty())
+    {
+        title = controlTitle (d, { kind, index });
+        idTag.setText ("(" + juce::String (sqn::paramId ({ kind, index })) + ")", juce::dontSendNotification);
+    }
+    const auto renameTip = tr (Text::param_rename_tooltip);
+    caption.setTooltip (renamed() ? title + "\n" + renameTip : renameTip);
     slider.setRange (pd.min, pd.max, 0.0);
     slider.setDoubleClickReturnValue (true, pd.def);
 
@@ -593,13 +668,13 @@ void ParamControl::refresh()
                 // The macro wins: the knob's own host automation is ignored while it is bound (Maxx, 20.12.2026). Say so on the row.
                 const auto paused = tr (Text::param_automation_paused, { { "macro", macroTitle (b.macro) } });
                 band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
-                slider.setTooltip (tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
+                setSliderTooltip (tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
                 range.setTooltip (paused);
                 hint.setText (paused, juce::dontSendNotification);  // visible, not only in a tooltip (Maxx's hand test 3.4, 21.12.2026)
             }
     if (boundMacro < 0)
     {
-        slider.setTooltip (tr (Text::param_slider_tooltip));
+        setSliderTooltip (tr (Text::param_slider_tooltip));
         range.setTooltip ({});
         hint.setText ({}, juce::dontSendNotification);
     }
@@ -613,6 +688,8 @@ void ParamControl::refresh()
         learnButton.setToggleState (learn.macro == index, juce::dontSendNotification);
     if (bandWas != band.isVisible())
         resized();
+    else
+        layoutName();
 }
 
 int ParamControl::preferredHeight() const { return rotary ? kMacroCellHeight : kRowHeight + (boundMacro >= 0 ? RangeBand::kHeight + kHintHeight : 0); }
@@ -622,7 +699,8 @@ void ParamControl::resized()
     auto r = getLocalBounds();
     if (rotary)
     {
-        caption.setBounds (r.removeFromTop (18));
+        nameArea = r.removeFromTop (18);
+        layoutName();
         if (! simple && (learnButton.isShowing() || kind == sqn::ParamKind::Macro))
             learnButton.setBounds (r.removeFromBottom (18).reduced (6, 0));
         slider.setBounds (r);
@@ -633,7 +711,8 @@ void ParamControl::resized()
         hint.setBounds (r.removeFromBottom (kHintHeight));
         band.setBounds (r.removeFromBottom (RangeBand::kHeight));
     }
-    caption.setBounds (r.removeFromLeft (110));
+    nameArea = r.removeFromLeft (nameWidth);
+    layoutName();
     if (kind == sqn::ParamKind::Knob)
         lock.setBounds (r.removeFromRight (22).withSizeKeepingCentre (22, juce::jmin (22, r.getHeight())));
     range.setBounds (r.removeFromRight (96));
@@ -1042,9 +1121,16 @@ void KnobPanel::resized()
     empty.setBounds (r.removeFromTop (60));
     view.setBounds (getLocalBounds().reduced (4));
     const int w = view.getMaximumVisibleWidth();
+    // One name column for all rows, wide enough for the longest renamed knob as long as the slider keeps kLeastSlider points.
+    constexpr int kLeastSlider = 110, kBesideName = 22 + 96;  // lock, range text
+    int name = ParamControl::kNameWidth;
+    for (auto* row : rows)
+        name = juce::jmax (name, row->neededNameWidth());
+    name = juce::jmin (name, juce::jmax (ParamControl::kNameWidth, w - kBesideName - kLeastSlider));
     int y = 0;
     for (auto* row : rows)
     {
+        row->setNameWidth (name);
         row->setBounds (0, y, w, row->preferredHeight());
         y += row->preferredHeight();
     }

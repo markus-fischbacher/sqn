@@ -10,6 +10,7 @@
 
 #include "Texts.h"
 #include "sqn/formula_assist.h"
+#include "sqn/param_alias.h"
 #include "sqn/param_names.h"
 #include "sqn/theme.h"
 #include "sqn/ui_logic.h"
@@ -49,6 +50,22 @@ inline juce::String macroTitle (const sqn::Document& d, int macro)
 {
     const auto& m = d.macros[static_cast<size_t> (macro)];
     return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + paramName (m.name, true));
+}
+
+// Width of one line of text.
+inline float nameWidthOf (const juce::Font& f, const juce::String& t)
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (f, t, 0.0f, 0.0f);
+    return ga.getBoundingBox (0, -1, true).getWidth();
+}
+
+// "Cutoff (k1)": a knob or macro the person renamed, both names together; else its id ("k1", "m1") alone.
+inline juce::String controlTitle (const sqn::Document& d, sqn::ParamRef p)
+{
+    const auto alias = juce::String::fromUTF8 (sqn::paramAlias (d, p, lang()).c_str());
+    const juce::String id (sqn::paramId (p));
+    return alias.isEmpty() ? id : alias + " (" + id + ")";
 }
 
 // All UI texts live in texts.json (generated Texts.h), keyed by Text ids, one whole sentence per entry. A placeholder {name} is

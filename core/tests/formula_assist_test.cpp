@@ -1,5 +1,6 @@
 // Formula help while typing (package 6): syntax spans, completion by role, insertion, argument hint, help target, panel rows.
 // The role rules are checked against the real formula checker, so the help can never offer a name the checker would reject.
+#include <cmath>
 #include <cstdio>
 #include <set>
 #include <string>
@@ -307,6 +308,68 @@ int main() {
     CHECK(panelInsertion(*findReference("k3")).text == "k1" && panelInsertion(*findReference("morph2")).text == "morph1");
     CHECK(panelInsertion(*findReference("ph")).text == "ph" && panelInsertion(*findReference("pi")).caretFromEnd == 0);
     CHECK(panelInsertion(*findReference("integ")).text == "integ()");
+
+    // ---- aliases: knobs and macros the person renamed (the id stays in the formula)
+    {
+        Document d;
+        SlotDoc slot;
+        slot.id = d.nextSlotId++;
+        slot.formula = "k1 + k2 + k3 + k4";
+        d.slots.push_back(slot);
+        d.knobs[0].name = "Cutoff";
+        d.knobs[1].name = "Sine depth";
+        d.knobs[2].name = "L\xC3\xA4nge";      // Länge
+        d.knobs[3].name = "K4";               // only repeats the id
+        d.knobs[9].name = "Curve";            // no formula reads it
+        d.macros[0].name = "Helligkeit";
+        d.macros[1].name = "Cut amount";
+        d.macros[0].value = 0.5f;
+        d.macroBindings.push_back({1, 0, 0.2f, 0.6f});
+        const auto find = [&](const std::string& t, Lang lang = Lang::De) {
+            return completions(t, t.size(), Role::Osc, 0, lang, nullptr, &d);
+        };
+        using V = std::vector<std::string>;
+        CHECK(names(find("cut")) == V({"k1", "m2"}));  // knobs before macros, any case
+        CHECK(names(find("CUT")) == V({"k1", "m2"}));
+        CHECK(find("cut").items[0].shortText == "Cutoff" && find("cut").items[0].kind == SyntaxKind::Knob);
+        CHECK(names(find("dep")) == V({"k2"}));        // the start of a word in the name
+        CHECK(find("utof").items.empty());             // not the middle of a word
+        CHECK(find("cur").items.empty());              // an unused knob
+        CHECK(names(find("am")) == V({"m2"}));         // a macro nothing reads is offered: all macros are on screen
+        // real names first
+        const auto si = find("si");
+        CHECK(si.items.size() == completions("si", 2, Role::Osc, 0, Lang::De).items.size() + 1);
+        CHECK(si.items.front().name == "sin" && si.items.back().name == "k2");
+        // letters beyond ASCII: the whole word is replaced
+        const std::string lae = "2 * l\xC3\xA4";
+        const auto l = find(lae);
+        CHECK(names(l) == V({"k3"}) && l.wordBegin == 4);
+        CHECK(applyCompletion(lae, l, l.items[0]).text == "2 * k3");
+        CHECK(names(find("L\xC3\x84N")) == V({"k3"}));
+        CHECK(find("\xC3\xA4").items.empty());          // one character
+        // the choice inserts the id
+        CHECK(applyCompletion("cut", find("cut"), find("cut").items[0]).text == "k1");
+        // a shipped name is found by the word the person sees
+        CHECK(names(find("bri", Lang::En)) == V({"m1"}));
+        CHECK(find("bri").items.empty());
+        // by the id: the alias is the text of a renamed control, the reference's line otherwise
+        CHECK(completions("k1", 2, Role::Osc, 0, Lang::De, nullptr, &d).items[0].shortText == "Cutoff");
+        CHECK(completions("k64", 3, Role::Osc, 0, Lang::De, nullptr, &d).items.empty());  // as before: nothing to add
+        CHECK(completions("cut", 3, Role::Osc, 0, Lang::De).items.empty());                // no document, no aliases
+
+        // ---- hover: alias and the value the control shows
+        d.knobs[0].value = 0.25f;
+        const auto hk = hoverHelp("k1", 1, Lang::De, nullptr, &d);
+        CHECK(hk && hk->param && hk->param->index == 0 && hk->alias == "Cutoff" && hk->value == 0.25f);
+        const auto bound = hoverHelp("k2", 1, Lang::De, nullptr, &d);
+        CHECK(bound && std::abs(bound->value - 0.4f) < 1.0e-6f);  // what the macro makes of it
+        const auto hm = hoverHelp("m1", 1, Lang::En, nullptr, &d);
+        CHECK(hm && hm->param && hm->param->kind == ParamKind::Macro && hm->alias == "Brightness" && hm->value == 0.5f);
+        CHECK(hoverHelp("k4", 1, Lang::De, nullptr, &d)->alias.empty());  // never the id twice
+        CHECK(hoverHelp("k64", 1, Lang::De, nullptr, &d)->param->index == 63);
+        CHECK(! hoverHelp("sin", 1, Lang::De, nullptr, &d)->param);
+        CHECK(! paramRefOfWord("k65") && ! paramRefOfWord("m9") && ! paramRefOfWord("k0") && ! paramRefOfWord("k01") && ! paramRefOfWord("morph1"));
+    }
 
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

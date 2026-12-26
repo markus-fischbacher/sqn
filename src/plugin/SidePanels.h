@@ -135,6 +135,19 @@ public:
     // The simple view's look of a macro: no "Learn" button (there are no knobs to touch there) and no number box.
     void setSimple (juce::Component& popupParent);
     juce::Label& captionLabel() { return caption; }  // tests: the name that a double-click edits
+    juce::Label& idLabel() { return idTag; }  // "(k1)" behind the name of a renamed knob or macro
+    int paramIndex() const { return index; }
+    juce::Rectangle<int> nameAreaBounds() const { return nameArea; }  // tests: what name and id share
+    // Knob rows: the name column is as wide as the longest renamed control needs (the owner gives all rows the same width).
+    int neededNameWidth() const;
+    void setNameWidth (int w) { if (w != nameWidth) { nameWidth = w; resized(); } }
+    static constexpr int kNameWidth = 110;
+    // The slider's tooltip; a renamed control's names stand in front.
+    void setSliderTooltip (const juce::String&);
+    // The mouse is over this control's id in a formula.
+    void setHighlighted (bool);
+    bool isHighlighted() const { return highlighted; }
+    void paint (juce::Graphics&) override;
     juce::Slider& sliderRef() { return slider; }
     juce::TextButton& learnButtonRef() { return learnButton; }
     LockButton& lockButton() { return lock; }  // knob rows only
@@ -159,6 +172,8 @@ public:
 private:
     void applyTheme();
     void showContextMenu();
+    void layoutName();  // name and "(k1)" within nameArea
+    bool renamed() const { return title.isNotEmpty(); }
     void bindTo (int macro);
     void learnToThis();  // learn mode: this knob was touched
     juce::String macroTitle (int macro) const;
@@ -174,6 +189,11 @@ private:
     MacroLearn& learn;
     std::function<void (const sqn::CommandResult&)> reportError;
     juce::Label caption, range, hint;  // hint: "Automation ruht, solange M1 steuert." under a bound row
+    juce::Label idTag;
+    juce::String title;  // "Cutoff (k1)" of a renamed knob or macro, else empty
+    juce::Rectangle<int> nameArea;
+    int nameWidth = kNameWidth;
+    bool highlighted = false;
     uint64_t captionPatch = 0;  // Session::patchRevision() the name shown (or being typed) belongs to
     ui::Slider slider;
     juce::TextButton learnButton;
@@ -189,6 +209,7 @@ public:
     int preferredHeight() const;  // kPreferredHeight plus a band under the control a macro drives
     juce::String voicesLabelText() const { return voices->labelText(); }
     ParamControl* macro (int i) { return macros[i]; }  // tests
+    void highlightMacro (int m) { for (int i = 0; i < macros.size(); ++i) macros[i]->setHighlighted (i == m); }  // -1 = none
     SettingControl* setting (sqn::Setting s) { for (auto* c : settings) if (c->settingId() == s) return c; return nullptr; }
     void resized() override;
     void lookAndFeelChanged() override { applyTheme(); }
@@ -249,6 +270,7 @@ public:
     void retext();  // the language changed
     int shownKnobs() const { return rows.size(); }
     ParamControl* row (int i) { return rows[i]; }  // tests
+    void highlightKnob (int k) { for (auto* r : rows) r->setHighlighted (r->paramIndex() == k); }  // -1 = none
     void resized() override;
     void lookAndFeelChanged() override { applyTheme(); }
 

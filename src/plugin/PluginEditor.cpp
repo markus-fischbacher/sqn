@@ -147,6 +147,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     proc.reloadBlocks (false);  // the user's blocks: update hints and typed calls know them before the library is opened
     slots.onLibrary = [this] { openLibrary(); };
     assist.blocks = [this] { return &proc.blockLibrary(); };
+    assist.document = [this] { return &proc.session().document(); };
+    assist.onHoverParam = [this] { showHoveredParam(); };
     setLookAndFeel (look);
     setWantsKeyboardFocus (true);
     ui::reloadLangFromSettings();
@@ -296,7 +298,10 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     windowReady = true;
     proc.onAutomationIgnored = [this] (bool effect, int index, int macro)
     {
-        const auto name = effect ? effects.controlLabel (static_cast<sqn::Setting> (sqn::kFirstEffectSetting + index)) : "K" + juce::String (index + 1);
+        const sqn::ParamRef ref { sqn::ParamKind::Knob, index };
+        const auto name = effect ? effects.controlLabel (static_cast<sqn::Setting> (sqn::kFirstEffectSetting + index))
+                          : sqn::paramAlias (proc.session().document(), ref, ui::lang()).empty() ? "K" + juce::String (index + 1)
+                          : ui::controlTitle (proc.session().document(), ref);
         showMessage (ui::tr (ui::Text::param_automation_ignored, { { "knob", name }, { "macro", "M" + juce::String (macro + 1) } }));
     };
     startTimerHz (30);
@@ -565,6 +570,7 @@ void SqnEditor::handleAsyncUpdate()
     layoutSlots();
     sound.refresh();
     knobs.refresh();
+    showHoveredParam();  // the rows may be new ones
     morph.refresh();
     effects.refresh();
     functions.refresh();
@@ -1462,6 +1468,14 @@ void SqnEditor::undo()
     proc.undo();
 }
 
+// The control of the knob or macro whose id the mouse is on in a formula, lit where it is on screen. Nothing scrolls.
+void SqnEditor::showHoveredParam()
+{
+    const auto p = assist.hoveredParam();
+    knobs.highlightKnob (p && p->kind == sqn::ParamKind::Knob ? p->index : -1);
+    sound.highlightMacro (p && p->kind == sqn::ParamKind::Macro ? p->index : -1);
+}
+
 void SqnEditor::redo()
 {
     slots.flush();
@@ -1490,9 +1504,7 @@ void SqnEditor::learnChanged()
         transient = {};
         if (learn.lastKnob >= 0)
         {
-            const auto& d = proc.session().document();
-            const auto& k = d.knobs[static_cast<size_t> (learn.lastKnob)];
-            const auto knob = k.name.empty() ? "k" + juce::String (learn.lastKnob + 1) : ui::paramName (k.name, false);
+            const auto knob = ui::controlTitle (proc.session().document(), { sqn::ParamKind::Knob, learn.lastKnob });
             showStatusMessage (ui::tr (ui::Text::macro_learned, { { "knob", knob }, { "macro", "M" + juce::String (learn.lastMacro + 1) } }), nullptr);
         }
         learn.lastKnob = -1;

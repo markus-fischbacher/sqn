@@ -1329,7 +1329,7 @@ void testGuide(const fs::path& dir) {
     fs::remove_all(dir);
     Server server(dir);
     const std::string guide = server.call("get_reference", "{\"name\":\"preset_guide\"}");
-    for (const char* part : {"formatVersion 5", "macroBindings", "render_preview", "save_preset", "note_index", "\"role\":\"note_index\"", "retry_after_seconds", "Do not ask", "blsaw(ph)", "brightness_hz", "include_picture",
+    for (const char* part : {"formatVersion 5", "macroBindings", "render_preview", "save_preset", "note_index", "\"role\":\"note_index\"", "{\"number\":2,\"name\":\"minor\"}", "retry_after_seconds", "Do not ask", "blsaw(ph)", "brightness_hz", "include_picture",
                              "macro_test"})
         CHECK(has(guide, part));
     for (const TagInfo& t : kTags) CHECK(t.group == TagGroup::Mark || has(guide, t.id));

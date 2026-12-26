@@ -8,6 +8,7 @@
 #include "sqn/patch_file.h"
 #include "sqn/phrases.h"
 #include "sqn/reference_catalog.h"
+#include "sqn/scale.h"
 #include "sqn/tags.h"
 #include "tools_internal.h"
 
@@ -104,7 +105,7 @@ std::optional<ToolResult> levelDraft(Document& d, const std::function<bool()>& s
             break;
         case DiceReject::Tail:
             reason = "never_ends";
-            hint = "The sound does not end after the key is released. Let the Amp formula fall with t_off, e.g. gate + (1 - gate) * exp(-t_off * 8).";
+            hint = "The sound does not end after the key is released. Let the Amp formula fall with t_off, e.g. gate + (1 - gate) * exp(-t_off * 8). A long reverb or delay counts too: shorten reverb_decay_s or lower the feedback.";
             measured = "\"tail_db\":" + db(m.tailDb) + ",\"maximum_tail_db\":" + numberJson(limits.tailPeakDb) +
                        ",\"seconds_after_release\":" + numberJson(kDraftTailSeconds);
             break;
@@ -167,7 +168,10 @@ constexpr const char* kGuide =
     "or sqr() do on high notes.\n"
     "KNOBS k1 to k64: a formula reads them; give each a name (at most 14 characters), value, default and a musical range min..max.\n"
     "MACROS m1 to m8 (0 to 1): the few controls a player turns. A macro drives knobs through macroBindings "
-    "{knob, macro, min, max}, an effect control or filter_resonance through {setting, macro, min, max}.\n"
+    "{knob, macro, min, max}, an effect control or filter_resonance through {setting, macro, min, max}. At most one macro per knob or control.\n"
+    "HELPERS. There are no variables: a pitch slot that no osc names in pitchSource is a free place for a value that later slots "
+    "read as s1.. . Only shaper slots take \"oversample\".\n"
+    "SEQUENCES. A note_index slot counts steps in settings scale (a number, see scales below) and scale_root (0 = C to 11 = B).\n"
     "EFFECTS are settings (chorus_*, delay_*, reverb_*), off by default. Block calls only work if the draft carries the copy under "
     "\"blocks\"; plain formulas are simpler.\n"
     "LEVEL. save_preset sets patch_gain_db itself to the factory level, so do not tune loudness. Keep signals within -1 to 1. Master "
@@ -228,6 +232,9 @@ std::string presetGuideJson() {
              ",\"range\":" + jsonString(r.rangeEn) + ",\"text\":" + jsonString(r.textEn) + "}";
         first = false;
     }
+    std::string scales;
+    for (int i = 0; i < scale::count(); ++i)
+        scales += std::string(i ? "," : "") + "{\"number\":" + std::to_string(i) + ",\"name\":" + jsonString(scale::info(i).key) + "}";
     std::string categories, tags, settings;
     for (size_t i = 0; i < kTags.size(); ++i) {
         if (kTags[i].group == TagGroup::Mark) continue;
@@ -247,7 +254,7 @@ std::string presetGuideJson() {
            "],\"limits\":{\"slots\":8,\"knobs\":" + std::to_string(kNumKnobs) + ",\"macros\":" + std::to_string(kNumMacros) +
            ",\"knob_name_chars\":" + std::to_string(kMaxKnobNameChars) + ",\"slot_name_chars\":" + std::to_string(kMaxSlotNameChars) +
            ",\"preset_level_lufs\":" + numberJson(kPresetLufs) + ",\"saves_per_run\":" + std::to_string(kMcpSavesPerSession) +
-           "},\"example\":" + example() + "}";
+           "},\"scales\":[" + scales + "],\"example\":" + example() + "}";
 }
 
 }  // namespace sqn::mcp

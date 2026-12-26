@@ -702,7 +702,11 @@ bool CurveView::startDrag (juce::Point<float> p)
     const int h = handleAt (p);
     if (h < 0 || cur.handles[static_cast<size_t> (h)].locked)
         return false;
-    dragKnob = cur.handles[static_cast<size_t> (h)].knob;
+    const int knob = cur.handles[static_cast<size_t> (h)].knob;
+    handleDrag = source.startDrag (proc.session().document(), slotIndex(), knob, cur);
+    if (! handleDrag)
+        return false;
+    dragKnob = knob;
     dragAxes = cur;
     grabOffset = handlePosition (h) - p;  // the handle keeps its distance to the pointer: no jump when it is grabbed off-centre
     proc.beginEdit();  // a drag is one host gesture and one undo step
@@ -717,9 +721,7 @@ void CurveView::dragTo (juce::Point<float> p)
     p += grabOffset;
     const float nx = juce::jlimit (0.0f, 1.0f, (p.x - pl.getX()) / pl.getWidth());
     const float ny = juce::jlimit (0.0f, 1.0f, (pl.getBottom() - p.y) / pl.getHeight());
-    const auto v = source.dragKnob (proc.session().document(), slotIndex(), dragKnob, dragAxes.fromNormX (nx), dragAxes.fromNormY (ny), dragAxes);
-    if (v)
-        proc.execute (sqn::SetParam { sqn::ParamKind::Knob, dragKnob, *v });
+    proc.execute (sqn::SetParam { sqn::ParamKind::Knob, dragKnob, handleDrag->moveTo (nx, ny) });
     // The curve and the handle follow at once, not with the next 30 Hz refresh of the slot row.
     compute();
     repaint();
@@ -730,6 +732,7 @@ void CurveView::endDrag()
     if (dragKnob < 0)
         return;
     dragKnob = -1;
+    handleDrag.reset();
     proc.endEdit();
     dirty = true;
     repaint();

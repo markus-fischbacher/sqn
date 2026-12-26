@@ -2215,9 +2215,64 @@ void curveDragSmoothTests()
         session.undo();
         ed.refreshNow();
     }
-    // cost of one mouse event (knob search + curve recompute) for every handle of every factory preset
+    // Init, release handle k3, mouse along the very bottom of the plot: the value used to jump from 2 to 3 and from 2.65 to 100.
     {
-        double worstMs = 0.0, totalMs = 0.0;
+        sqn::Document init = sqn::initDocument();
+        init.macroBindings.clear();  // a bound handle is locked
+        session.load (init);
+        ed.refreshNow();
+        ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
+        auto& amp = ed.slotList().row (0)->curveView();
+        int h = -1;
+        for (int i = 0; i < static_cast<int> (amp.curve().handles.size()); ++i)
+            if (amp.curve().handles[static_cast<size_t> (i)].knob == 2)
+                h = i;
+        CHECK (h >= 0);
+        if (h >= 0)
+        {
+            const auto hp = amp.handlePosition (h);
+            const auto pl = amp.plotArea();
+            const auto depth = session.undoDepth();
+            amp.mouseDown (makeMouseEvent (amp, hp));
+            const juce::Point<float> corner { pl.getRight(), pl.getBottom() };
+            amp.mouseDrag (makeMouseEvent (amp, corner));
+            float prev = knobValue (2);
+            CHECKM (prev > 1.0f && prev < 4.0f, "bottom right corner: k3 = %.3f", static_cast<double> (prev));
+            std::vector<float> there;
+            float worst = 0.0f;
+            const int steps = static_cast<int> (pl.getWidth() * 0.35f);  // one pixel each, to well past the end of the path
+            std::printf ("  Init k3 along the bottom:");
+            for (int px = 1; px <= steps; ++px)
+            {
+                amp.mouseDrag (makeMouseEvent (amp, corner.translated (static_cast<float> (-px), 0.0f)));
+                const float v = knobValue (2);
+                CHECKM (v >= prev - 1.0e-3f, "%d px left: k3 went back from %.3f to %.3f", px, static_cast<double> (prev), static_cast<double> (v));
+                if (prev < 5.0f)
+                    worst = std::max (worst, v - prev);
+                if (px % 8 == 0)
+                    std::printf (" %.2f", static_cast<double> (v));
+                there.push_back (prev);
+                prev = v;
+            }
+            std::printf ("\n");
+            CHECKM (worst < 1.0f, "k3 jumped by %.3f for one pixel", static_cast<double> (worst));
+            CHECKM (prev == 100.0f, "k3 ends at %.3f", static_cast<double> (prev));
+            for (int px = steps - 1; px >= 0; --px)
+            {
+                amp.mouseDrag (makeMouseEvent (amp, corner.translated (static_cast<float> (-px), 0.0f)));
+                if (there[static_cast<size_t> (px)] < 5.0f)
+                    CHECKM (std::abs (knobValue (2) - there[static_cast<size_t> (px)]) < 0.1f, "way back at %d px: %.3f, on the way there %.3f", px,
+                            static_cast<double> (knobValue (2)), static_cast<double> (there[static_cast<size_t> (px)]));
+            }
+            amp.mouseUp (makeMouseEvent (amp, corner));
+            CHECK (session.undoDepth() == depth + 1);
+            session.undo();
+            ed.refreshNow();
+        }
+    }
+    // cost of one mouse event (knob value + curve recompute) and of the grab (the handle's path) for every handle of every factory preset
+    {
+        double worstMs = 0.0, totalMs = 0.0, worstGrabMs = 0.0;
         int events = 0;
         for (const auto& preset : sqn::builtinPresets())
         {
@@ -2232,8 +2287,10 @@ void curveDragSmoothTests()
                     if (cv.curve().handles[static_cast<size_t> (h)].locked)
                         continue;
                     const auto hp = cv.handlePosition (h);
+                    const auto grab0 = juce::Time::getMillisecondCounterHiRes();
                     if (! cv.startDrag (hp))
                         continue;
+                    worstGrabMs = std::max (worstGrabMs, juce::Time::getMillisecondCounterHiRes() - grab0);
                     for (int px = 1; px <= 12; ++px)
                     {
                         const auto t0 = juce::Time::getMillisecondCounterHiRes();
@@ -2247,7 +2304,7 @@ void curveDragSmoothTests()
                 }
             }
         }
-        std::printf ("  curve drag: %d mouse events, mean %.3f ms, worst %.3f ms\n", events, totalMs / std::max (1, events), worstMs);
+        std::printf ("  curve drag: %d mouse events, mean %.3f ms, worst %.3f ms; worst grab %.3f ms\n", events, totalMs / std::max (1, events), worstMs, worstGrabMs);
         CHECK (events > 0);
         CHECKM (totalMs / std::max (1, events) < 4.0, "one dragTo takes %.3f ms on average", totalMs / std::max (1, events));
         while (session.canUndo()) ed.undo();
@@ -2899,8 +2956,8 @@ void curveDimTests()
         const auto depth = session.undoDepth();
         const auto hp = v.handlePosition (0);
         CHECK (v.startDrag (hp));
-        v.dragTo ({ hp.x, hp.y + 10.0f });
-        CHECK (v.previewDim() == 1.0f && session.document().knobs[0].value != k1);
+        v.dragTo ({ hp.x, hp.y - 10.0f });  // upwards: k1 sits at the bottom of its range here
+        CHECK (v.previewDim() == 1.0f && session.document().knobs[0].value > k1);
         v.endDrag();
         CHECK (session.undoDepth() == depth + 1);
         session.undo();

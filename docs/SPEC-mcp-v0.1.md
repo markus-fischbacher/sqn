@@ -622,7 +622,7 @@ Von Maxx freigegeben: Probe eines Entwurfs, Speichern eines Entwurfs, Anleitung 
 
 ### 13.10 Prüfung des Test-Gates (26.12.2026, Zweig `mcp/protocol-tests`)
 
-Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm, auf dem Stand `ea71fd3` (mit 13.7 und 13.8), wo nichts anderes steht. **Ein Test mit einem echten KI-Client ist nicht gemacht.**
+Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm, auf dem Stand `8b88560` (mit 13.7 bis 13.9), wo nichts anderes steht. **Ein Test mit einem echten KI-Client ist nicht gemacht.**
 
 **Inspector 2.20.0** (Kommandozeile, Node 26.14.0, Ära `modern`) gegen einen lokal gestarteten Server (`sqn_mcp_tests <Ordner> --serve <Sekunden>`, zwei Instanzen):
 
@@ -630,6 +630,7 @@ Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm,
 - `resources/list`, `resources/templates/list` und `resources/read` passen zu Abschnitt 6. Unbekannte URIs: `-32602`.
 - `server/discover` kann man in der Kommandozeile nicht einzeln aufrufen; in den Ären `modern` und `auto` verbindet er sich trotzdem, `legacy` bekommt `-32022`.
 - Typische Fehler (unbekannte Instanz M005, alte Revision M006, Formel mit Fehler, Limiter und Master M011, Preset M010, Name vergeben R004, Name mit Pfad R003, Baustein M016, Referenz M013, Render-Grenze M012, `undo` ohne KI-Schritt M015, fehlendes oder falsches Argument, unbekanntes Werkzeug) kommen wie beschrieben an.
+- Entwürfe (13.9): `render_preview` und `save_preset` mit `draft` sowie `get_reference` `preset_guide` laufen.
 - Probe mit Ton: WAV, 4 s, mono, Antwort rund 0,5 MiB. Bei ausgeschaltetem Schalter nur Messwerte und M018.
 - Ohne oder mit falschem Token beginnt der Inspector eine OAuth-Anmeldung (wie in 13.2), mit `Origin`-Kopf meldet er 403.
 - Mit `--strict` zwei **Hinweise** zur Übertragbarkeit: `load_patch.patch` und `set_setting.value` nennen im Schema keinen Typ. Gültig nach JSON Schema 2020-12; ob ein Ziel-Client sich daran stört, ist offen.

@@ -24,6 +24,7 @@ public:
     ~CanvasView() override;
 
     std::function<void (sqn::SlotId)> onOpenSlot;  // double-click on a slot node
+    std::function<void()> flushEdits;             // apply what is still being typed, before an edit that rewrites formulas
 
     // ---- the context menu (right click, or Shift+F10 for the selection): only things that exist elsewhere too.
     juce::PopupMenu buildMenu (juce::Point<float> screen);  // for what is at this point
@@ -171,8 +172,12 @@ private:
     void refreshMiniCurves();
     void findSplice();
     juce::String spliceText (const sqn::GraphEdge&, const sqn::SplicePlan&) const;
+    void deleteSlot (uint32_t id);
+    juce::String deleteRefusal (const sqn::DeletePlan& p) const;
+    juce::String deleteText (const juce::String& deleted, const juce::String& role, bool moved, const sqn::DeletePlan& p) const;
     void openMenu (juce::PopupMenu, juce::Point<float> screen);
     juce::PopupMenu menuFor (const Hit&, juce::Point<float> screen);
+    std::vector<sqn::Target> menuTargets;  // "Go to" of the open menu (a macro node)
     void paintPort (juce::Graphics&, juce::Point<float> c, sqn::SignalType, bool filled, int state /* 0 normal, 1 lit, 2 greyed */) const;
     void paintEdge (juce::Graphics&, const sqn::GraphEdge&, bool selected, bool moving) const;
     void paintWireEnd (juce::Graphics&, juce::Point<float> p, juce::Colour) const;

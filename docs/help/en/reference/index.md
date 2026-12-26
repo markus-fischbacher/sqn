@@ -83,8 +83,8 @@ All functions, stateful operators, inputs and constants you can write in a formu
 | Name | In short |
 |---|---|
 | [integ](integ.md) | Integrator: adds x up over time, starts at 0 with every note. |
-| [delay](delay.md) | Delay: the value of x from sek seconds ago. |
-| [smooth](smooth.md) | Smooths x with the time constant sek (first-order low-pass). |
+| [delay](delay.md) | Delay: the value of x from sec seconds ago. |
+| [smooth](smooth.md) | Smooths x with the time constant sec (first-order low-pass). |
 | [hold](hold.md) | Sample and hold: takes x when trig rises through 0.5 and holds it. |
 | [phasor](phasor.md) | Its own phase, running from 0 to 1 f times per second, independent of the note. |
 

@@ -27,6 +27,7 @@ namespace {
 
 void processRealtime(sqn::Synth& synth, float* l, float* r, int n, const sqn::MidiEvent* ev, int numEvents) noexcept SQN_NONBLOCKING {
     synth.setMasterGainDb(-6.0f - static_cast<float>(n % 3));
+    synth.setGuard(n % 3 == 0);  // the guard switching and moving under the audio thread
     synth.setPolyphony(4 + n % 12);
     // Effects (package 11): switched on and off, times, quality and tempo-synced delay changing under the audio thread.
     synth.setEffect(sqn::Fx::ChorusOn, static_cast<float>(n % 4 != 0));

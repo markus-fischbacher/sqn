@@ -173,6 +173,7 @@ add_library(sqn_core STATIC
     src/graph_route.cpp
     src/graph_arrange.cpp
     src/graph_splice.cpp
+    src/graph_delete.cpp
     src/number_knob.cpp
     src/blocks.cpp
     src/preset_library.cpp
@@ -201,7 +202,11 @@ add_library(sqn_mcp STATIC
     src/mcp/tools_patch.cpp
     src/mcp/tools_library.cpp
     src/mcp/tools_render.cpp
+    src/mcp/sound.cpp
+    src/mcp/picture.cpp
+    src/mcp/tools_draft.cpp
     src/mcp/proposals.cpp
+    src/mcp/changes.cpp
     src/mcp/schema.cpp
     src/mcp/resources.cpp
     src/mcp/endpoint.cpp
@@ -540,7 +545,13 @@ endif()
 # The MCP tools and resources (SPEC-mcp sections 5, 6, 8) through the protocol, without sockets.
 add_executable(sqn_mcp_tool_tests tests/mcp_tool_tests.cpp)
 target_link_libraries(sqn_mcp_tool_tests PRIVATE sqn_mcp sqn_warnings)
+target_include_directories(sqn_mcp_tool_tests PRIVATE src/mcp)  # sound.h: stereo values no patch produces
 add_test(NAME sqn_mcp_tool_tests COMMAND sqn_mcp_tool_tests ${CMAKE_CURRENT_BINARY_DIR}/mcp-tool-tests-user)
+
+# The guard for unreleased changes of an AI (SPEC-mcp 3.4): engine and session.
+add_executable(sqn_guard_tests tests/guard_tests.cpp)
+target_link_libraries(sqn_guard_tests PRIVATE sqn_mcp sqn_warnings)
+add_test(NAME sqn_guard_tests COMMAND sqn_guard_tests)
 
 # The MCP server without a DAW: protocol, the negative tests of SPEC-mcp section 9, real sockets on 127.0.0.1 (free ports).
 add_executable(sqn_mcp_tests tests/mcp_tests.cpp)
@@ -607,6 +618,7 @@ foreach(_file IN LISTS _sqn_drafts)
 endforeach()
 # The two folders and their bank.json agree (also when presets/draft is empty).
 add_test(NAME sqn_bank_folder COMMAND sqn_bank_tests --folder)
+add_test(NAME sqn_factory_clicks COMMAND sqn_bank_tests --builtin-clicks)
 add_test(NAME sqn_draft_folder COMMAND sqn_bank_tests --dir ${_sqn_draft_dir} --folder)
 # Under `ctest -j` the long ones start first.
 set_tests_properties(sqn_dice_net_tests sqn_fuzz_run sqn_science_pack_tests PROPERTIES COST 40)

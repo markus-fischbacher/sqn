@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "sqn/cost.h"
+#include "sqn/dice.h"
 
 namespace sqn {
 
@@ -78,6 +79,14 @@ bool ampCannotFall(std::string_view f) {
 
 namespace {
 
+constexpr size_t kJoinedCommands = 16;
+
+// What a change of these kinds alone cannot make louder.
+constexpr uint32_t kSilentChanges = ChangeLayout | ChangeName | ChangeDice;
+
+// The end of a state whose guard is on, inserted before the closing brace of the patch.
+constexpr std::string_view kGuardField = ",\n  \"ai_unreleased\": true\n}\n";
+
 std::string signature(const CompileStatus& s) {
     std::string out = s.published ? "P" : "-";
     if (s.ampNoRelease) out += "A";
@@ -116,6 +125,8 @@ Session::Session(Document initial, PatchExchange* exchange, size_t maxHistory)
 void Session::setSynth(Synth* synth) {
     synth_ = synth;
     if (synth_) {
+        synthGuarded_ = guarded();
+        synth_->setGuard(synthGuarded_);
         setSampleRate(synth_->sampleRate());
         applyEngineSettings(doc_, *synth_);
         applyParams(doc_, *synth_);
@@ -269,6 +280,21 @@ bool Session::compileAndPublish() {
 
 void Session::commit(Cause cause, uint32_t mask) {
     ++revision_;
+    // Undo, redo, A/B or the dice's history between the steps of an AI make nothing the person's: while the sound holds
+    // unreleased changes only their own edits (execute) and a load do.
+    const bool own = !mcpMark_ && (cause == Cause::Load || !guarded());
+    if (own && cause != Cause::Host) personSound_.reset();
+    // The guard goes on before anything is published: the audio thread takes a new patch first and then reads the settings.
+    // It ends after everything is published (below).
+    const bool guardEnds = synthGuarded_ && !guarded();
+    if (synth_ && guarded()) {
+        synth_->setGuard(true);
+        synthGuarded_ = true;
+    }
+    if (guardEnds) {  // a last good formula may be the AI's: it must not stand in
+        lastGood_.clear();
+        for (std::string& c : lastGoodControl_) c.clear();
+    }
     if (cause != Cause::Host) {
         ++contentRevision_;
         held_.clear();  // a real change: the rejected state no longer stands in for the patch
@@ -303,6 +329,10 @@ void Session::commit(Cause cause, uint32_t mask) {
         if (whole) synth_->markEffectsPatchSwap();  // nothing could be published, the effect settings are new all the same
     }
     if (synth_ && !handedOver && (mask & (ChangeKnobs | ChangeMacros | ChangeMorphs | ChangeNodes))) applyParams(doc_, *synth_);
+    if (synth_ && guardEnds) {
+        synth_->endGuard();
+        synthGuarded_ = false;
+    }
     const ChangeInfo info{revision_, cause, mask};
     notifying_ = true;
     const std::vector<Listener*> copy = listeners_;
@@ -312,25 +342,62 @@ void Session::commit(Cause cause, uint32_t mask) {
 }
 
 // One call of execute() is one undo step, also when it needed two commands (the second one brings block copies).
-void Session::record(const std::vector<const CommandResult*>& results) {
+namespace {
+// Flags what differs between the two. The level settings do not count: the guard holds them itself.
+void addAiParts(AiParts& parts, const Document& before, const Document& after) {
+    for (const SlotDoc& s : after.slots) {
+        const int i = before.slotIndex(s.id);
+        if (i < 0 || !(before.slots[static_cast<size_t>(i)] == s)) parts.slots.insert(s.id);
+    }
+    for (size_t k = 0; k < after.knobs.size(); ++k)
+        if (!(after.knobs[k] == before.knobs[k])) parts.knobs.set(k);
+    for (size_t i = 0; i < after.macros.size(); ++i)
+        if (!(after.macros[i] == before.macros[i])) parts.macros.set(i);
+    for (size_t i = 0; i < after.settings.size(); ++i) {
+        const auto which = static_cast<Setting>(i);
+        if (which == Setting::MasterGainDb || which == Setting::Limiter || which == Setting::LimiterCeilingDb || which == Setting::PatchGainDb) continue;
+        if (after.settings[i] != before.settings[i]) parts.settings.set(i);
+    }
+    for (size_t i = 0; i < after.morphs.size(); ++i) {
+        if (!(after.morphs[i] == before.morphs[i])) parts.morphs.set(i);
+        if (!(after.morphs[i].pos == before.morphs[i].pos)) parts.morphPos.set(i);
+    }
+    parts.xy = parts.xy || !(after.xy == before.xy);
+    parts.xyPos = parts.xyPos || !(after.xy.x == before.xy.x && after.xy.y == before.xy.y);
+    parts.fx = parts.fx || !(after.fxMacroBindings == before.fxMacroBindings);
+    parts.resonance = parts.resonance || !(after.resonanceMacro == before.resonanceMacro);
+    const auto written = [](auto& out, const auto& was, const auto& is) {
+        for (const auto& b : is)
+            if (std::find(was.begin(), was.end(), b) == was.end() && std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
+    };
+    written(parts.macroBindings, before.macroBindings, after.macroBindings);
+    written(parts.bindings, before.bindings, after.bindings);
+}
+}  // namespace
+
+void Session::record(const std::vector<const CommandResult*>& results, const std::shared_ptr<const AiChange>& aiBefore) {
     if (gestureDepth_ == 0) {
         redo_.clear();
         Entry e;
         e.mcp = mcpMark_;
+        e.aiBefore = aiBefore;
+        e.aiAfter = doc_.ai;
         for (const CommandResult* r : results) {
             e.forward.push_back(r->resolved);
             e.keys.push_back(coalesceKey(r->resolved));
             e.inverse.insert(e.inverse.begin(), r->inverse);
         }
         undo_.push_back(std::move(e));
-        while (undo_.size() > maxHistory_) undo_.pop_front();
+        trim();
         return;
     }
     if (!open_) {
-        open_.emplace();
+        open_ = Entry{};  // not emplace(): clang rejects it for a nested type with member initializers
+        open_->aiBefore = aiBefore;
         redo_.clear();
     }
     Entry& e = *open_;
+    e.aiAfter = doc_.ai;
     for (const CommandResult* r : results) {
         const uint64_t key = coalesceKey(r->resolved);
         // Same knob/setting/formula again: one edit. Only looks back to the last command that is not mergeable,
@@ -349,6 +416,53 @@ void Session::record(const std::vector<const CommandResult*>& results) {
     }
 }
 
+void Session::trim() {
+    const auto mine = [](const Entry& e) { return !e.mcp; };
+    size_t own = static_cast<size_t>(std::count_if(undo_.begin(), undo_.end(), mine));
+    while (own > maxHistory_) {  // the oldest steps go, the person's and whatever of MCP is older than them
+        own -= mine(undo_.front()) ? 1 : 0;
+        undo_.pop_front();
+    }
+    const size_t room = std::max<size_t>(1, maxHistory_ / 4);
+    while (undo_.size() - own > room) {
+        if (undo_.front().mcp) {
+            undo_.pop_front();  // nothing of the person is older: dropping it loses nothing of theirs
+            continue;
+        }
+        size_t i = 1;
+        while (i + 1 < undo_.size() && !(undo_[i].mcp && undo_[i + 1].mcp)) ++i;
+        // No two neighbours: MCP's steps then alternate with the person's, so there are at most one more of them than of
+        // the person's. They are never merged into one of the person's: undoing that one would take theirs with it.
+        if (i + 1 >= undo_.size()) break;
+        Entry newer = std::move(undo_[i + 1]);
+        undo_.erase(undo_.begin() + static_cast<std::ptrdiff_t>(i + 1));
+        join(undo_[i], std::move(newer), i);
+    }
+}
+
+// One step that does what `older` and then `newer` did. A long one is replaced by the two whole patches around it, so
+// that any number of changes stays small.
+void Session::join(Entry& older, Entry&& newer, size_t olderIndex) {
+    older.forward.insert(older.forward.end(), std::make_move_iterator(newer.forward.begin()), std::make_move_iterator(newer.forward.end()));
+    older.keys.insert(older.keys.end(), newer.keys.begin(), newer.keys.end());
+    older.inverse.insert(older.inverse.begin(), std::make_move_iterator(newer.inverse.begin()), std::make_move_iterator(newer.inverse.end()));
+    for (auto& m : newer.moved) older.moved.push_back(std::move(m));
+    older.aiAfter = newer.aiAfter;
+    if (older.forward.size() <= kJoinedCommands) return;
+    Document d = doc_;  // back to the patch after this step, then before it
+    for (size_t i = undo_.size(); i-- > olderIndex + 1;)
+        for (const Command& cmd : undo_[i].inverse)
+            if (!applyCommand(d, cmd, false).ok) return;
+    Document after = d;
+    after.ai = older.aiAfter;
+    for (const Command& cmd : older.inverse)
+        if (!applyCommand(d, cmd, false).ok) return;
+    d.ai = older.aiBefore;
+    older.forward = {makeSetPatch(after)};
+    older.inverse = {makeSetPatch(std::move(d))};
+    older.keys = {0};
+}
+
 void Session::beginGesture() {
     if (!notifying_) ++gestureDepth_;
 }
@@ -361,8 +475,36 @@ void Session::closeGesture() {
     if (open_) {
         undo_.push_back(std::move(*open_));
         open_.reset();
-        while (undo_.size() > maxHistory_) undo_.pop_front();
+        trim();
     }
+}
+
+namespace {
+// What of a document can be heard: without names, the canvas, what the dice note down, and the person's master and limiter.
+Document soundOf(Document d) {
+    d.name.clear();
+    d.meta = {};
+    d.canvas.clear();
+    d.dice = {};
+    d.locks = {};
+    d.source.reset();
+    d.ai.reset();
+    for (SlotDoc& s : d.slots) s.name.clear();
+    for (ParamDoc& p : d.knobs) p.name.clear();
+    for (ParamDoc& p : d.macros) p.name.clear();
+    for (const Setting s : {Setting::MasterGainDb, Setting::Limiter, Setting::LimiterCeilingDb}) d.settings[static_cast<size_t>(s)] = 0.0;
+    return d;
+}
+constexpr size_t kKeptSounds = 64;
+}  // namespace
+
+void Session::dropMarkIfKept(Document& d) const {
+    if (d.ai && std::find(kept_.begin(), kept_.end(), soundOf(d)) != kept_.end()) d.ai = nullptr;
+}
+
+void Session::keepOwnSound(const Document& next) {
+    if (mcpMark_ || personSound_ || guarded() || next.ai == nullptr) return;
+    personSound_ = std::make_shared<const Document>(doc_);
 }
 
 CommandResult Session::execute(const Command& cmd) {
@@ -389,8 +531,19 @@ CommandResult Session::execute(const Command& cmd) {
             mask |= changeMask(copies.resolved);
         }
     }
+    const std::shared_ptr<const AiChange> aiBefore = doc_.ai;
+    if (mcpMark_ && (mask & ~kSilentChanges)) markAi(next);
+    // A level the person sets in a sound that carries a mark goes into the mark (a whole patch brings its own).
+    if (!mcpMark_ && next.ai && mask != ChangeAll && next.setting(Setting::PatchGainDb) != doc_.setting(Setting::PatchGainDb))
+        next.ai = std::make_shared<const AiChange>(AiChange{next.setting(Setting::PatchGainDb), next.ai->parts});
+    keepOwnSound(next);
     doc_ = std::move(next);
-    record(done);
+    if (!mcpMark_) {  // the person's own hand: what they edit is theirs (a whole patch only if nothing of an AI comes with it)
+        if (mask != ChangeAll && (mask & ~kSilentChanges)) personSound_.reset();
+    }
+    record(done, aiBefore);
+    // Only now: the history keeps the mark, so that a redo on other values does not lose it. Not in the middle of a drag.
+    if (!mcpMark_ && gestureDepth_ == 0) dropMarkIfKept(doc_);
     commit(Cause::Command, mask);
     return r;
 }
@@ -420,13 +573,24 @@ CommandResult Session::executeFromHost(const Command& cmd) {
             doc_.source = std::move(next);
         }
     }
-    if (r.ok && r.changed) commit(Cause::Host, changeMask(r.resolved));
+    if (r.ok && r.changed) {
+        const uint64_t key = coalesceKey(r.resolved);
+        for (Entry& e : undo_) {
+            if (!e.mcp) continue;
+            const auto it = std::find_if(e.moved.begin(), e.moved.end(), [key](const auto& m) { return key != 0 && m.first == key; });
+            if (it != e.moved.end())
+                it->second = r.resolved;
+            else
+                e.moved.emplace_back(key, r.resolved);
+        }
+        commit(Cause::Host, changeMask(r.resolved));
+    }
     return r;
 }
 
 // Applies a whole history entry atomically. These restore states that were valid, so a failure here means a bug;
 // then the history is dropped rather than left inconsistent.
-CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing) {
+CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing, std::span<const Setting> keep) {
     CommandResult r;
     if (notifying_) return busy();
     closeGesture();
@@ -449,15 +613,48 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
         }
         mask |= changeMask(c);
     }
-    r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source);
+    for (const Setting s : keep) tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
+    // A step of MCP never moved the person's volume or limiter; where it holds whole patches (a load, joined steps) they
+    // are those of then, maybe louder.
+    if (e.mcp)
+        for (const Setting s : {Setting::MasterGainDb, Setting::Limiter, Setting::LimiterCeilingDb})
+            tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
+    // The entry says what the mark was around this step. Where the state is marked otherwise than the entry expects (values
+    // the host moved, or a release in between, so the step runs on another sound than it was recorded on), the mark stays.
+    const std::shared_ptr<const AiChange>& expected = undoing ? e.aiAfter : e.aiBefore;
+    tmp.ai = !doc_.ai || doc_.ai == expected ? (undoing ? e.aiBefore : e.aiAfter) : doc_.ai;
+    if (!mcpMark_) dropMarkIfKept(tmp);
+    r.changed = !(tmp == doc_) || !sameSource(tmp.source, doc_.source) || tmp.ai != doc_.ai;
+    keepOwnSound(tmp);
     doc_ = std::move(tmp);
     to.push_back(std::move(e));
     if (r.changed) commit(undoing ? Cause::Undo : Cause::Redo, mask);
     return r;
 }
 
-CommandResult Session::undo() { return step(undo_, redo_, true); }
+CommandResult Session::undo(std::span<const Setting> keep) { return step(undo_, redo_, true, keep); }
 CommandResult Session::redo() { return step(redo_, undo_, false); }
+
+std::optional<Document> Session::undoResult(std::span<const Setting> keep) const {
+    if (open_ || undo_.empty()) return std::nullopt;
+    Document tmp = doc_;
+    for (const Command& cmd : undo_.back().inverse)
+        if (!applyCommand(tmp, cmd, false).ok) return std::nullopt;
+    for (const Setting s : keep) tmp.settings[static_cast<size_t>(s)] = doc_.setting(s);
+    return tmp;
+}
+
+bool Session::undoOverwritesHostValue(std::span<const Setting> keep) const {
+    const std::optional<Document> back = undoResult(keep);
+    if (!back) return false;
+    // A host value survives the undo if moving it there again changes nothing.
+    for (const auto& [key, cmd] : undo_.back().moved) {
+        Document again = *back;
+        const CommandResult r = applyCommand(again, cmd, false);
+        if (r.ok && r.changed) return true;
+    }
+    return false;
+}
 
 CommandResult Session::load(Document d) {
     if (notifying_) return busy();
@@ -477,6 +674,7 @@ CommandResult Session::load(Document d) {
         source->original = std::make_shared<const Document>(d);
         d.source = std::move(source);
     }
+    if (mcpMark_) markAi(d);
     doc_ = std::move(d);
     undo_.clear();
     redo_.clear();
@@ -485,9 +683,95 @@ CommandResult Session::load(Document d) {
     return r;
 }
 
-CommandResult Session::loadFromBytes(std::string_view bytes, std::vector<Diagnostic>* warnings) {
+void Session::markAi(Document& d) const {
+    auto change = std::make_shared<AiChange>();
+    change->personGain = personPatchGain();
+    if (guarded()) change->parts = doc_.ai->parts;
+    addAiParts(change->parts, doc_, d);
+    d.ai = std::move(change);
+    if (d.source && d.source != doc_.source && d.source->original) {
+        Document original = *d.source->original;
+        original.ai = d.ai;
+        auto source = std::make_shared<PatchSource>(*d.source);
+        source->original = std::make_shared<const Document>(std::move(original));
+        d.source = std::move(source);
+    }
+}
+
+void Session::release() {
+    if (notifying_ || !guarded()) return;
+    closeGesture();
+    kept_.push_back(soundOf(doc_));
+    if (kept_.size() > kKeptSounds) kept_.pop_front();
+    doc_.ai = nullptr;
+    ++releases_;
+    personSound_.reset();
+    synthGuarded_ = false;
+    if (synth_) synth_->setGuard(false);
+    const ChangeInfo info{revision_, Cause::Host, ChangeStatus};  // no new revision: nothing of the patch changed
+    notifying_ = true;
+    const std::vector<Listener*> copy = listeners_;
+    for (Listener* l : copy) l->documentChanged(info);
+    notifying_ = false;
+}
+
+std::shared_ptr<const AiChange> Session::aiAfterThrow(const Document& next) const {
+    if (!guarded()) return nullptr;
+    const Document& now = doc_;
+    const AiParts& ai = doc_.ai->parts;
+    const DiceLockSet locks = effectiveDiceLocks(now);
+    AiParts left;
+    for (const SlotId id : locks.slots)
+        if (ai.slots.count(id) != 0) left.slots.insert(id);
+    for (size_t k = 0; k < locks.knobs.size(); ++k) left.knobs[k] = locks.knobs[k] && ai.knobs[k];
+    for (size_t i = 0; i < locks.morphs.size(); ++i) left.morphs[i] = locks.morphs[i] && ai.morphs[i];
+    left.xy = locks.xy && ai.xy;
+    // What any throw takes over: the AI wrote it, and it is still the same.
+    for (size_t i = 0; i < now.settings.size(); ++i) left.settings[i] = ai.settings[i] && next.settings[i] == now.settings[i];
+    for (size_t i = 0; i < now.macros.size(); ++i) left.macros[i] = ai.macros[i] && next.macros[i] == now.macros[i];
+    for (size_t i = 0; i < now.morphs.size(); ++i) left.morphPos[i] = ai.morphPos[i] && next.morphs[i].pos == now.morphs[i].pos;
+    left.xyPos = ai.xyPos && next.xy.x == now.xy.x && next.xy.y == now.xy.y;
+    left.fx = ai.fx && !now.fxMacroBindings.empty() && next.fxMacroBindings == now.fxMacroBindings;
+    left.resonance = ai.resonance && now.resonanceMacro.macro >= 0 && next.resonanceMacro == now.resonanceMacro;
+    const auto stays = [](const auto& wrote, const auto& is, const auto& thrown, auto& out) {
+        for (const auto& b : wrote)
+            if (std::find(is.begin(), is.end(), b) != is.end() && std::find(thrown.begin(), thrown.end(), b) != thrown.end()) out.push_back(b);
+    };
+    stays(ai.macroBindings, now.macroBindings, next.macroBindings, left.macroBindings);
+    stays(ai.bindings, now.bindings, next.bindings, left.bindings);
+    if (left.macroBindings.empty() && left.bindings.empty() && left.slots.empty() && left.knobs.none() && left.macros.none() && left.settings.none() && left.morphs.none() &&
+        left.morphPos.none() && !left.xy && !left.xyPos && !left.fx && !left.resonance)
+        return nullptr;
+    return std::make_shared<const AiChange>(
+        AiChange{left.settings[static_cast<size_t>(Setting::PatchGainDb)] ? personPatchGain() : next.setting(Setting::PatchGainDb), std::move(left)});
+}
+
+std::string Session::saveState() const {
+    return held_.empty() ? stateBytes(doc_, guarded()) : held_;
+}
+
+std::string Session::stateBytes(const Document& d, bool guarded) {
+    std::string out = serializePatch(d);
+    const size_t brace = out.rfind('}');
+    if (!guarded || brace == std::string::npos) return out;
+    out.erase(brace);
+    while (!out.empty() && (out.back() == '\n' || out.back() == ' ')) out.pop_back();
+    return out + std::string(kGuardField);
+}
+
+CommandResult Session::loadFromBytes(std::string_view bytes, std::vector<Diagnostic>* warnings) { return loadBytes(bytes, warnings, false); }
+CommandResult Session::loadState(std::string_view bytes, std::vector<Diagnostic>* warnings) { return loadBytes(bytes, warnings, true); }
+
+CommandResult Session::loadBytes(std::string_view bytes, std::vector<Diagnostic>* warnings, bool state) {
     if (notifying_) return busy();
-    ParseResult p = parsePatch(bytes);
+    std::string plain;
+    bool guard = false;
+    if (state && bytes.size() > kGuardField.size() && bytes.substr(bytes.size() - kGuardField.size()) == kGuardField) {
+        guard = true;
+        plain.assign(bytes.substr(0, bytes.size() - kGuardField.size()));
+        plain += "\n}\n";
+    }
+    ParseResult p = parsePatch(guard ? std::string_view(plain) : bytes);
     if (warnings) *warnings = std::move(p.warnings);
     if (!p.ok) {
         CommandResult r;
@@ -495,6 +779,12 @@ CommandResult Session::loadFromBytes(std::string_view bytes, std::vector<Diagnos
         r.errors = std::move(p.errors);
         if (!bytes.empty()) held_.assign(bytes);
         return r;
+    }
+    if (guard) {
+        auto change = std::make_shared<AiChange>();  // which parts were the AI's is not part of a state: all but init's
+        change->personGain = p.doc.setting(Setting::PatchGainDb);
+        addAiParts(change->parts, initDocument(), p.doc);
+        p.doc.ai = std::move(change);
     }
     auto source = std::make_shared<PatchSource>();
     source->original = std::make_shared<const Document>(p.doc);

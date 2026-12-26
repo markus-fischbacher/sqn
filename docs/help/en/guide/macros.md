@@ -4,7 +4,7 @@ A **macro** is a big handle, `M1` to `M8`, that can move several things in the s
 
 ## Play the macros
 
-In the **Simple** view the macros are at the top. A faded one does nothing in this sound. Double-click the name to rename it.
+In the **Simple** view the macros are at the top. A faded one does nothing in this sound. Double-click the name to rename it. Behind a name of your own the name for formulas stands small, for example **Brightness (m1)**.
 
 ## Connect a macro to a knob
 
@@ -37,6 +37,6 @@ A bar with two ends appears there. They say from where to where the macro turns 
 
 A new dice throw removes the connection. Lock the filter first and it stays.
 
-Two factory presets already have the connection: on **Bass** and **Pad**, `M1` **Brightness** also turns the resonance, on Pad only a little. As long as you turn nothing, both sound the same as without the connection.
+Two factory presets already have the connection: on **Bass** and **Pad**, **Brightness (m1)** also turns the resonance, on Pad only a little. As long as you turn nothing, both sound the same as without the connection.
 
 [First steps](first-steps.md)

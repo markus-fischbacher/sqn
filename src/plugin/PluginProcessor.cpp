@@ -643,14 +643,14 @@ std::string SqnProcessor::lastSaved() const
 {
     if (! waiting_.empty())
         return waiting_.back().saved;
-    return savedDoc_ != nullptr ? sqn::serializePatch (*savedDoc_) : savedRejected_;
+    return savedDoc_ != nullptr ? sqn::Session::stateBytes (*savedDoc_, savedGuarded_) : savedRejected_;
 }
 
 // What loadProgramNow will make of the program: the repeat rule, and the master volume stays.
 std::string SqnProcessor::savedAfterProgram (const sqn::PresetEntry& preset) const
 {
     const auto before = lastSaved();
-    const auto now = sqn::parsePatch (before);
+    const auto now = sqn::parsePatch (before);  // (the guard's note is an unknown field to it, and the result has none)
     const bool repeat = waiting_.empty() ? repeatTicks_ > 0 : waiting_.back().program < 0 && wrapperType == wrapperType_VST3;
     if (repeat && (! now.ok || now.doc.name == preset.name))
         return before;
@@ -716,12 +716,13 @@ void SqnProcessor::keepForSaving()
     std::shared_ptr<const sqn::Document> doc;
     std::string rejected;
     if (session_.holdsRejectedState())
-        rejected = session_.save();
+        rejected = session_.save();  // as it was read, its note included
     else
         doc = std::make_shared<const sqn::Document> (session_.document());
     const std::lock_guard<std::mutex> lock (savedLock_);
     savedDoc_ = std::move (doc);
     savedRejected_ = std::move (rejected);
+    savedGuarded_ = session_.guarded();
 }
 
 void SqnProcessor::documentChanged (const sqn::ChangeInfo& info)
@@ -859,7 +860,8 @@ void SqnProcessor::pollHostParams()
 
 void SqnProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
-    // The bytes are the file as is. The Session is message-thread state: any other thread takes the copy.
+    // The bytes are the file as is, plus the note that changes of an AI are unreleased (Session::saveState). The Session is
+    // message-thread state: any other thread takes the copy.
     const bool here = juce::MessageManager::getInstance()->isThisTheMessageThread();
     if (here)
     {
@@ -875,7 +877,7 @@ void SqnProcessor::getStateInformation (juce::MemoryBlock& dest)
             bytes = lastSaved();
     }
     if (fromSession)
-        bytes = session_.save();
+        bytes = session_.saveState();
     dest.replaceAll (bytes.data(), bytes.size());
 }
 
@@ -899,7 +901,7 @@ void SqnProcessor::setStateInformation (const void* data, int size)
 void SqnProcessor::loadStateNow (const std::string& bytes)
 {
     endStepEdit();
-    const auto r = session_.loadFromBytes (bytes);
+    const auto r = session_.loadState (bytes);
     if (! r.ok)
         keepForSaving();  // no change to tell listeners about, but a save now hands these bytes back
     // Ableton Live keeps the value of the VST3 parameter "Program" itself and sets it again shortly after restoring a state

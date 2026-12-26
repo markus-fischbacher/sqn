@@ -428,12 +428,12 @@
   "en": "The formula has an error. The curve shows the last formula that worked."
  },
  "curve.handle_locked": {
-  "de": "Macro {macro} steuert k{k}. Dreh dort, um den Wert zu ändern.",
-  "en": "Macro {macro} controls k{k}. Turn it there to change the value."
+  "de": "Macro {macro} steuert {knob}. Dreh dort, um den Wert zu ändern.",
+  "en": "Macro {macro} controls {knob}. Turn it there to change the value."
  },
  "curve.handle_tooltip": {
-  "de": "Ziehen ändert den Regler k{k} (nicht den Text). Doppelklick: Standardwert.",
-  "en": "Dragging changes knob k{k} (not the text). Double-click: default value."
+  "de": "Ziehen ändert den Regler {knob} (nicht den Text). Doppelklick: Standardwert.",
+  "en": "Dragging changes knob {knob} (not the text). Double-click: default value."
  },
  "curve.hold_tooltip": {
   "de": "Note-Off der Vorschau bei {beats} Beats. Ziehen verschiebt die Marke (gilt für alle Kurven), Doppelklick: 3 Beats.",
@@ -630,6 +630,22 @@
  "formula.hover_unit": {
   "de": "Einheit: {unit}",
   "en": "Unit: {unit}"
+ },
+ "formula.hover_jump": {
+  "de": "{mod}-Klick: hinspringen · F1: Hilfe",
+  "en": "{mod}-click: go there · F1: help"
+ },
+ "formula.hover_value": {
+  "de": "{name} steht auf {value}",
+  "en": "{name} is at {value}"
+ },
+ "goto.menu": {
+  "de": "Gehe zu",
+  "en": "Go to"
+ },
+ "goto.word": {
+  "de": "Gehe zu {name}",
+  "en": "Go to {name}"
  },
  "functions.for_slot": {
   "de": "Gilt für s{n} · {role}",
@@ -1891,6 +1907,14 @@
   "de": "Vergleicht zwei Stände: Platz A und Platz B",
   "en": "Compares two states: place A and place B"
  },
+ "preset.ai_only": {
+  "de": "von KI",
+  "en": "by AI"
+ },
+ "preset.ai_only_tooltip": {
+  "de": "Zeigt Dir nur Presets, die eine KI gespeichert hat",
+  "en": "Shows only presets saved by an AI"
+ },
  "preset.back": {
   "de": "Zurück zum Original",
   "en": "Back to original"
@@ -2327,6 +2351,490 @@
   "de": "Mitgesperrt durch Slot {n}. Klick: selbst sperren.",
   "en": "Locked along by slot {n}. Click to lock it yourself."
  },
+ "mcp.menu": {
+  "de": "KI-Zugriff …",
+  "en": "AI access …"
+ },
+ "mcp.title": {
+  "de": "KI-Zugriff",
+  "en": "AI access"
+ },
+ "mcp.close": {
+  "de": "Schließen",
+  "en": "Close"
+ },
+ "mcp.help": {
+  "de": "Hilfe",
+  "en": "Help"
+ },
+ "mcp.help_tooltip": {
+  "de": "Öffnet die Hilfeseite zum KI-Zugriff.",
+  "en": "Opens the help page about AI access."
+ },
+ "mcp.tab_proposals": {
+  "de": "Vorschläge",
+  "en": "Proposals"
+ },
+ "mcp.tab_proposals_n": {
+  "de": "Vorschläge ({n})",
+  "en": "Proposals ({n})"
+ },
+ "mcp.tab_setup": {
+  "de": "Verbindung",
+  "en": "Connection"
+ },
+ "mcp.tab_log": {
+  "de": "Protokoll",
+  "en": "Log"
+ },
+ "mcp.badge_on": {
+  "de": "KI an",
+  "en": "AI on"
+ },
+ "mcp.badge_connected": {
+  "de": "KI verbunden",
+  "en": "AI connected"
+ },
+ "mcp.badge_waiting": {
+  "de": "KI wartet ({n})",
+  "en": "AI waits ({n})"
+ },
+ "mcp.badge_problem": {
+  "de": "KI: Problem",
+  "en": "AI: problem"
+ },
+ "mcp.badge_tooltip": {
+  "de": "Öffnet den KI-Zugriff: Vorschläge, Verbindung und Protokoll.",
+  "en": "Opens AI access: proposals, connection and log."
+ },
+ "mcp.access": {
+  "de": "KI-Zugriff einschalten",
+  "en": "Switch AI access on"
+ },
+ "mcp.privacy": {
+  "de": "Dein KI-Programm schickt Inhalte Deines Patches an seinen Anbieter. SQN selbst sendet nichts ins Internet: Nur Programme auf diesem Rechner erreichen SQN. Der Schalter gilt für alle Projekte und steht nie in einem Patch.",
+  "en": "Your AI program sends contents of your patch to its provider. SQN itself sends nothing to the internet: only programs on this computer can reach SQN. The switch applies to all projects and is never part of a patch."
+ },
+ "mcp.status_off": {
+  "de": "Aus. Kein Programm kann SQN erreichen.",
+  "en": "Off. No program can reach SQN."
+ },
+ "mcp.status_starting": {
+  "de": "Startet …",
+  "en": "Starting …"
+ },
+ "mcp.status_running": {
+  "de": "Läuft. Nur auf diesem Rechner erreichbar.",
+  "en": "Running. Reachable on this computer only."
+ },
+ "mcp.problem_port": {
+  "de": "Kein freier Anschluss gefunden. SQN versucht es gleich noch einmal. Beende Programme, die Du nicht brauchst.",
+  "en": "No free port found. SQN will try again shortly. Quit programs you do not need."
+ },
+ "mcp.problem_token": {
+  "de": "SQN kann die Datei mit dem Token nicht schreiben. Prüfe die Rechte Deines Ordners „Library/Klirrwerk“.",
+  "en": "SQN cannot write the token file. Check the access rights of your folder \"Library/Klirrwerk\"."
+ },
+ "mcp.problem_other": {
+  "de": "Der KI-Zugriff konnte nicht starten. SQN versucht es gleich noch einmal.",
+  "en": "AI access could not start. SQN will try again shortly."
+ },
+ "mcp.warn_port": {
+  "de": "Achtung: Ein anderes Programm belegt den gewohnten Anschluss {wished}. SQN nutzt jetzt {port}. Ist Dein KI-Programm noch auf die alte Adresse eingestellt, bekommt das andere Programm Dein Token. Trage die neue Adresse ein und erneuere das Token.",
+  "en": "Warning: another program holds the usual port {wished}. SQN now uses {port}. If your AI program is still set to the old address, that other program receives your token. Enter the new address and renew the token."
+ },
+ "mcp.step1": {
+  "de": "1. Öffne in Deinem KI-Programm die Einstellungen für MCP-Server und lege einen neuen Server vom Typ „HTTP“ an.",
+  "en": "1. In your AI program, open the settings for MCP servers and add a new server of type \"HTTP\"."
+ },
+ "mcp.step2": {
+  "de": "2. Trage diese Adresse ein:",
+  "en": "2. Enter this address:"
+ },
+ "mcp.step3": {
+  "de": "3. Füge eine Kopfzeile („Header“) hinzu: Name Authorization, Wert Bearer, ein Leerzeichen und dann das Token.",
+  "en": "3. Add a header: name Authorization, value Bearer, one space, then the token."
+ },
+ "mcp.step4": {
+  "de": "4. Frag Deine KI: „Welche SQN-Instanzen siehst Du?“ Danach steht unten im Fenster „KI verbunden“.",
+  "en": "4. Ask your AI: \"Which SQN instances do you see?\" Then the bottom of the window says \"AI connected\"."
+ },
+ "mcp.desktop_note": {
+  "de": "Claude Desktop und Claude im Browser können sich nicht direkt mit SQN verbinden. Mehr dazu in der Hilfe.",
+  "en": "Claude Desktop and Claude in the browser cannot connect to SQN directly. The help says more."
+ },
+ "mcp.copy": {
+  "de": "Kopieren",
+  "en": "Copy"
+ },
+ "mcp.copy_header": {
+  "de": "Mit „Bearer“ kopieren",
+  "en": "Copy with \"Bearer\""
+ },
+ "mcp.copied": {
+  "de": "Kopiert.",
+  "en": "Copied."
+ },
+ "mcp.show_token": {
+  "de": "Anzeigen",
+  "en": "Show"
+ },
+ "mcp.hide_token": {
+  "de": "Verbergen",
+  "en": "Hide"
+ },
+ "mcp.token_secret": {
+  "de": "Das Token ist wie ein Passwort. Zeig es niemandem.",
+  "en": "The token is like a password. Do not show it to anyone."
+ },
+ "mcp.renew": {
+  "de": "Token erneuern",
+  "en": "Renew token"
+ },
+ "mcp.renew_ask": {
+  "de": "Das alte Token gilt dann sofort nicht mehr, wartende Vorschläge verfallen. Du trägst danach das neue in Deinem KI-Programm ein.",
+  "en": "The old token stops working at once, waiting proposals expire. You then enter the new one in your AI program."
+ },
+ "mcp.renew_yes": {
+  "de": "Ja, erneuern",
+  "en": "Yes, renew"
+ },
+ "mcp.renewed": {
+  "de": "Neues Token erzeugt.",
+  "en": "New token made."
+ },
+ "mcp.renew_failed": {
+  "de": "Das Token ließ sich nicht schreiben.",
+  "en": "The token could not be written."
+ },
+ "mcp.cancel": {
+  "de": "Abbrechen",
+  "en": "Cancel"
+ },
+ "mcp.audio": {
+  "de": "Ton an die KI senden",
+  "en": "Send sound to the AI"
+ },
+ "mcp.audio_hint": {
+  "de": "Die KI bekommt eine 4-Sekunden-Probe Deines Klangs. Dein KI-Programm schickt sie an seinen Anbieter.",
+  "en": "The AI gets a 4 second sample of your sound. Your AI program sends it to its provider."
+ },
+ "mcp.audio_honest": {
+  "de": "Manche KI-Programme können mit dem Ton nichts anfangen. Die Messwerte bekommt die KI immer.",
+  "en": "Some AI programs cannot use the sound. The AI always gets the measured values."
+ },
+ "mcp.confirm": {
+  "de": "Vor jeder Änderung nachfragen",
+  "en": "Ask before every change"
+ },
+ "mcp.confirm_ask": {
+  "de": "Ohne Nachfragen ändert die KI Deinen Klang sofort und speichert neue Presets, ohne dass Du vorher etwas siehst. Sicher?",
+  "en": "Without asking, the AI changes your sound at once and saves new presets without showing you first. Are you sure?"
+ },
+ "mcp.confirm_yes": {
+  "de": "Ja, nicht mehr nachfragen",
+  "en": "Yes, stop asking"
+ },
+ "mcp.confirm_off_note": {
+  "de": "Die KI ändert ohne Nachfrage. Rückgängig nimmt ihre Schritte zurück, gespeicherte Presets bleiben.",
+  "en": "The AI changes without asking. Undo takes its steps back; saved presets stay."
+ },
+ "mcp.access_off_note": {
+  "de": "Der KI-Zugriff ist aus. Du schaltest ihn unter „Verbindung“ ein.",
+  "en": "AI access is off. Switch it on under \"Connection\"."
+ },
+ "mcp.no_proposals": {
+  "de": "Es wartet nichts.",
+  "en": "Nothing is waiting."
+ },
+ "mcp.proposals_note": {
+  "de": "Übernimmst Du einen Vorschlag oder änderst selbst etwas, verfallen die anderen.",
+  "en": "When you accept one proposal or change something yourself, the others expire."
+ },
+ "mcp.proposal_title": {
+  "de": "{client} möchte: {what}",
+  "en": "{client} wants to: {what}"
+ },
+ "mcp.client_unknown": {
+  "de": "Ein KI-Programm",
+  "en": "An AI program"
+ },
+ "mcp.accept": {
+  "de": "Übernehmen",
+  "en": "Accept"
+ },
+ "mcp.reject": {
+  "de": "Ablehnen",
+  "en": "Reject"
+ },
+ "mcp.show_all": {
+  "de": "Alles anzeigen",
+  "en": "Show all"
+ },
+ "mcp.show_less": {
+  "de": "Weniger anzeigen",
+  "en": "Show less"
+ },
+ "mcp.state_accepted": {
+  "de": "Übernommen",
+  "en": "Accepted"
+ },
+ "mcp.state_rejected": {
+  "de": "Abgelehnt",
+  "en": "Rejected"
+ },
+ "mcp.state_expired": {
+  "de": "Verfallen: Der Patch hat sich seitdem geändert.",
+  "en": "Expired: the patch has changed since."
+ },
+ "mcp.state_failed": {
+  "de": "Übernehmen ging nicht.",
+  "en": "Accepting did not work."
+ },
+ "mcp.state_busy": {
+  "de": "Gerade nicht möglich: Du hältst einen Regler oder exportierst. Versuch es gleich noch einmal.",
+  "en": "Not possible right now: you are holding a control or exporting. Try again in a moment."
+ },
+ "mcp.clear": {
+  "de": "Erledigte entfernen",
+  "en": "Remove finished"
+ },
+ "mcp.whole_sound": {
+  "de": "Der ganze Klang wird ersetzt.",
+  "en": "The whole sound is replaced."
+ },
+ "mcp.undo_change": {
+  "de": "Nimmt die letzte Änderung der KI zurück.",
+  "en": "Takes back the last change of the AI."
+ },
+ "mcp.no_change": {
+  "de": "Keine sichtbare Änderung.",
+  "en": "No visible change."
+ },
+ "mcp.tool_set_formula": {
+  "de": "eine Formel ändern",
+  "en": "change a formula"
+ },
+ "mcp.tool_edit_slots": {
+  "de": "Slots ändern",
+  "en": "change slots"
+ },
+ "mcp.tool_set_knob": {
+  "de": "Regler ändern",
+  "en": "change knobs"
+ },
+ "mcp.tool_set_macro": {
+  "de": "ein Macro ändern",
+  "en": "change a macro"
+ },
+ "mcp.tool_set_constant_binding": {
+  "de": "eine Zahl an einen Regler legen",
+  "en": "put a number on a knob"
+ },
+ "mcp.tool_number_to_knob": {
+  "de": "eine Zahl zum Regler machen",
+  "en": "turn a number into a knob"
+ },
+ "mcp.tool_set_setting": {
+  "de": "eine Einstellung ändern",
+  "en": "change a setting"
+ },
+ "mcp.tool_set_effect": {
+  "de": "einen Effekt ändern",
+  "en": "change an effect"
+ },
+ "mcp.tool_set_morph": {
+  "de": "das Morphen ändern",
+  "en": "change the morphing"
+ },
+ "mcp.tool_insert_block": {
+  "de": "einen Baustein einsetzen",
+  "en": "insert a block"
+ },
+ "mcp.tool_roll_dice": {
+  "de": "würfeln",
+  "en": "roll the dice"
+ },
+ "mcp.tool_undo": {
+  "de": "rückgängig machen",
+  "en": "undo"
+ },
+ "mcp.tool_load_preset": {
+  "de": "ein Preset laden",
+  "en": "load a preset"
+ },
+ "mcp.tool_load_patch": {
+  "de": "einen neuen Klang laden",
+  "en": "load a new sound"
+ },
+ "mcp.tool_save_preset": {
+  "de": "ein Preset speichern",
+  "en": "save a preset"
+ },
+ "mcp.change_value": {
+  "de": "{what}: {old} → {new}",
+  "en": "{what}: {old} → {new}"
+ },
+ "mcp.change_formula": {
+  "de": "{what}\n  vorher: {old}\n  nachher: {new}",
+  "en": "{what}\n  before: {old}\n  after: {new}"
+ },
+ "mcp.slot_added": {
+  "de": "Neu: {what}\n  Formel: {formula}",
+  "en": "New: {what}\n  formula: {formula}"
+ },
+ "mcp.slot_removed": {
+  "de": "Entfernt: {what}\n  Formel war: {formula}",
+  "en": "Removed: {what}\n  formula was: {formula}"
+ },
+ "mcp.knob_in_formula": {
+  "de": "{what} ist neu in einer Formel: Wert {value}, Bereich {range}, Name {name}",
+  "en": "{what} is new in a formula: value {value}, range {range}, name {name}"
+ },
+ "mcp.binding_added": {
+  "de": "Neue Verbindung: {what}",
+  "en": "New link: {what}"
+ },
+ "mcp.binding_removed": {
+  "de": "Verbindung gelöst: {what}",
+  "en": "Link removed: {what}"
+ },
+ "mcp.mix_changed": {
+  "de": "{what}: Mischart geändert",
+  "en": "{what}: way of mixing changed"
+ },
+ "mcp.number_no": {
+  "de": "Zahl {n}",
+  "en": "number {n}"
+ },
+ "mcp.none": {
+  "de": "(leer)",
+  "en": "(none)"
+ },
+ "mcp.name": {
+  "de": "Name",
+  "en": "name"
+ },
+ "mcp.default": {
+  "de": "Standardwert",
+  "en": "default"
+ },
+ "mcp.range": {
+  "de": "Bereich",
+  "en": "range"
+ },
+ "mcp.position": {
+  "de": "Position",
+  "en": "position"
+ },
+ "mcp.role": {
+  "de": "Rolle",
+  "en": "role"
+ },
+ "mcp.pitch_source": {
+  "de": "Tonhöhe von",
+  "en": "pitch from"
+ },
+ "mcp.patch_name": {
+  "de": "Name des Patches",
+  "en": "patch name"
+ },
+ "mcp.limiter_ceiling": {
+  "de": "Limiter-Grenze (dB)",
+  "en": "Limiter ceiling (dB)"
+ },
+ "mcp.patch_gain": {
+  "de": "Patch-Pegel (dB)",
+  "en": "Patch level (dB)"
+ },
+ "mcp.save_name": {
+  "de": "Neues Preset: {name}",
+  "en": "New preset: {name}"
+ },
+ "mcp.save_tags": {
+  "de": "Tags: {tags}",
+  "en": "Tags: {tags}"
+ },
+ "mcp.save_description": {
+  "de": "Beschreibung: {text}",
+  "en": "Description: {text}"
+ },
+ "mcp.log_empty": {
+  "de": "Noch keine Anfragen. Das Protokoll bleibt nur im Speicher und enthält nie das Token.",
+  "en": "No requests yet. The log is kept in memory only and never contains the token."
+ },
+ "mcp.log_ok": {
+  "de": "ok",
+  "en": "ok"
+ },
+ "mcp.log_refused": {
+  "de": "abgelehnt",
+  "en": "refused"
+ },
+ "mcp.log_proposal": {
+  "de": "als Vorschlag",
+  "en": "as a proposal"
+ },
+ "mcp.log_audio": {
+  "de": "Ton mitgeschickt",
+  "en": "sound sent"
+ },
+ "mcp.log_saved": {
+  "de": "Preset gespeichert: {name}",
+  "en": "preset saved: {name}"
+ },
+ "mcp.log_stranger": {
+  "de": "Unbekannt",
+  "en": "Unknown"
+ },
+ "mcp.incomplete": {
+  "de": "Dieser Vorschlag beschreibt nicht vollständig, was er tun würde. Du kannst ihn nur ablehnen.",
+  "en": "This proposal does not describe completely what it would do. You can only reject it."
+ },
+ "mcp.loads": {
+  "de": "Lädt: {name}",
+  "en": "Loads: {name}"
+ },
+ "mcp.blocks_changed": {
+  "de": "Bausteine, die die Formeln benutzen, werden geändert.",
+  "en": "Blocks the formulas use are changed."
+ },
+ "mcp.other_changed": {
+  "de": "Geändert werden nur Dinge ohne Klang (Anordnung, Schlösser des Würfels).",
+  "en": "Only things without a sound change (layout, dice locks)."
+ },
+ "mcp.description": {
+  "de": "Beschreibung",
+  "en": "description"
+ },
+ "mcp.tags": {
+  "de": "Tags",
+  "en": "tags"
+ },
+ "mcp.author": {
+  "de": "Autor",
+  "en": "author"
+ },
+ "mcp.licence": {
+  "de": "Lizenz",
+  "en": "licence"
+ },
+ "mcp.state_revoked": {
+  "de": "Verfallen: Du hast das Token erneuert.",
+  "en": "Expired: you renewed the token."
+ },
+ "mcp.state_timeout": {
+  "de": "Verfallen: Der Vorschlag hat zu lange gewartet.",
+  "en": "Expired: the proposal waited too long."
+ },
+ "mcp.louder": {
+  "de": "Achtung: Dieser Vorschlag hebt den Pegel des Patches an.",
+  "en": "Careful: this proposal raises the level of the patch."
+ },
+ "mcp.louder_measured": {
+  "de": "Achtung: Dieser Vorschlag macht den Klang deutlich lauter (gemessen: {db} dB).",
+  "en": "Careful: this proposal makes the sound clearly louder (measured: {db} dB)."
+ },
  "settings.first_steps": {
   "de": "Erste Schritte",
   "en": "First steps"
@@ -2386,6 +2894,138 @@
  "nosound.unknown": {
   "de": "Noten kommen an, aber es bleibt still. Klick auf „Hilfe“.",
   "en": "Notes arrive, but it stays silent. Click “Help”."
+ },
+ "mcp.tool_list_instances": {
+  "de": "Instanzen ansehen",
+  "en": "list the instances"
+ },
+ "mcp.tool_get_status": {
+  "de": "Zustand lesen",
+  "en": "read the status"
+ },
+ "mcp.tool_get_patch": {
+  "de": "den Patch lesen",
+  "en": "read the patch"
+ },
+ "mcp.tool_validate_formula": {
+  "de": "eine Formel prüfen",
+  "en": "check a formula"
+ },
+ "mcp.tool_list_blocks": {
+  "de": "Bausteine ansehen",
+  "en": "list the blocks"
+ },
+ "mcp.tool_get_block": {
+  "de": "einen Baustein lesen",
+  "en": "read a block"
+ },
+ "mcp.tool_get_preset": {
+  "de": "ein Preset lesen",
+  "en": "read a preset"
+ },
+ "mcp.tool_list_presets": {
+  "de": "Presets ansehen",
+  "en": "list the presets"
+ },
+ "mcp.tool_get_proposal": {
+  "de": "nach einem Vorschlag fragen",
+  "en": "ask about a proposal"
+ },
+ "mcp.tool_render_preview": {
+  "de": "probehören (gerechnet)",
+  "en": "render a preview"
+ },
+ "mcp.tool_get_reference": {
+  "de": "in der Referenz nachschlagen",
+  "en": "look up the reference"
+ },
+ "mcp.log_method_discover": {
+  "de": "Verbindung aufbauen",
+  "en": "connect"
+ },
+ "mcp.log_method_tools": {
+  "de": "Werkzeuge ansehen",
+  "en": "list the tools"
+ },
+ "mcp.log_method_lookup": {
+  "de": "nachschlagen",
+  "en": "look up"
+ },
+ "mcp.log_method_other": {
+  "de": "sonstige Anfrage",
+  "en": "other request"
+ },
+ "mcp.log_louder": {
+  "de": "deutlich lauter: {db} dB",
+  "en": "clearly louder: {db} dB"
+ },
+ "mcp.log_dropped": {
+  "de": "{n} ältere Änderungen stehen nicht mehr in der Liste.",
+  "en": "{n} older changes are no longer in the list."
+ },
+ "mcp.measuring": {
+  "de": "Die Lautstärke wird geprüft …",
+  "en": "Checking how loud it gets …"
+ },
+ "mcp.measure_quiet": {
+  "de": "Kein deutlicher Lautstärke-Anstieg gemessen.",
+  "en": "No clear rise in loudness measured."
+ },
+ "mcp.measure_failed": {
+  "de": "Die Lautstärke konnte nicht gemessen werden. Stell den Master vorher leiser.",
+  "en": "Loudness could not be measured. Turn the master down first."
+ },
+ "mcp.read_first": {
+  "de": "Sieh Dir alles an, dann kannst Du übernehmen.",
+  "en": "Show everything, then you can accept."
+ },
+ "mcp.list_changed": {
+  "de": "Die Liste hat sich gerade geändert. Klick noch einmal.",
+  "en": "The list has just changed. Click again."
+ },
+ "mcp.notice": {
+  "de": "Achtung: Die KI hat den Klang ohne Nachfrage deutlich lauter gemacht ({db} dB). Rückgängig nimmt das zurück.",
+  "en": "Careful: without asking, the AI made the sound clearly louder ({db} dB). Undo takes it back."
+ },
+ "mcp.notice_ok": {
+  "de": "Verstanden",
+  "en": "Got it"
+ },
+ "mcp.badge_louder": {
+  "de": "KI: lauter",
+  "en": "AI: louder"
+ },
+ "mcp.keep": {
+  "de": "Klang behalten",
+  "en": "Keep sound"
+ },
+ "mcp.keep_louder": {
+  "de": "Behalten: {db} dB lauter",
+  "en": "Keep: {db} dB louder"
+ },
+ "mcp.keep_measuring": {
+  "de": "Klang behalten …",
+  "en": "Keep sound …"
+ },
+ "mcp.keep_unknown": {
+  "de": "Behalten (ungeprüft)",
+  "en": "Keep (unchecked)"
+ },
+ "mcp.guard": {
+  "de": "Schutz aktiv: Der Klang enthält Änderungen der KI, die Du noch nicht behalten hast. Der Limiter ist an und lässt höchstens 5 dB über Deinem Master durch.",
+  "en": "Guard on: the sound holds changes of the AI that you have not kept yet. The limiter is on and lets through at most 5 dB above your master."
+ },
+ "mcp.guard_louder": {
+  "de": "Behältst Du den Klang, wird er bis zu {db} dB lauter. Dreh vorher den Master zurück.",
+  "en": "If you keep the sound it gets up to {db} dB louder. Turn the master down first."
+ },
+ "mcp.guard_same": {
+  "de": "Beim Behalten wird nichts deutlich lauter.",
+  "en": "Keeping it makes nothing clearly louder."
+ },
+ "mcp.guard_failed": {
+  "de": "Die Lautstärke konnte nicht geprüft werden. Dreh vor dem Behalten den Master zurück.",
+  "en": "The loudness could not be checked. Turn the master down before you keep the sound."
  },
  "number.turn": {
   "de": "Zahl {number} zum Regler machen",
@@ -2559,10 +3199,6 @@
   "de": "Hier ist kein Kabel.",
   "en": "There is no cable here."
  },
- "canvas.menu_why_read": {
-  "de": "Geht nicht: Andere Slots lesen ihn noch.",
-  "en": "Not possible: other slots still read it."
- },
  "canvas.menu_why_full": {
   "de": "Geht nicht: Alle 8 Slots sind belegt.",
   "en": "Not possible: all 8 slots are used."
@@ -2594,5 +3230,69 @@
  "canvas.msg_read_kept_x": {
   "de": "Slot {n} liest {name} nicht mehr als s-Wert, aber weiter als x. Rückgängig stellt die Formel wieder her.",
   "en": "Slot {n} no longer reads {name} as an s value, but still as x. Undo restores the formula."
+ },
+ "mcp.new_sound": {
+  "de": "Ein NEUER Klang, nicht der, den Du gerade spielst.\nEr wird als Preset gespeichert, Dein Klang bleibt, wie er ist.",
+  "en": "A NEW sound, not the one you are playing.\nIt is stored as a preset, your sound stays as it is."
+ },
+ "mcp.new_category": {
+  "de": "Kategorie: {category}",
+  "en": "Category: {category}"
+ },
+ "mcp.new_rest": {
+  "de": "Weitere Werte (Standard → neu):",
+  "en": "Other values (default → new):"
+ },
+ "mcp.new_level": {
+  "de": "Pegel auf den Werks-Pegel angeglichen ({lufs} LUFS).",
+  "en": "Level matched to the factory level ({lufs} LUFS)."
+ },
+ "mcp.tool_save_new": {
+  "de": "ein neues Preset speichern",
+  "en": "save a new preset"
+ },
+ "mcp.proposals_note_new": {
+  "de": "Übernimmst Du einen Vorschlag oder änderst selbst etwas, verfallen die anderen Änderungen. Neue Presets bleiben liegen.",
+  "en": "When you accept one proposal or change something yourself, the other changes expire. New presets stay."
+  },
+ "canvas.delete_done": {
+  "de": "{node} ({role}) ist gelöscht.",
+  "en": "{node} ({role}) was deleted."
+ },
+ "canvas.delete_joined": {
+  "de": "{to} nimmt jetzt {from}.",
+  "en": "{to} now takes {from}."
+ },
+ "canvas.delete_cut": {
+  "de": "{to}: Kabel getrennt.",
+  "en": "{to}: cable cut."
+ },
+ "canvas.delete_one": {
+  "de": "{to} rechnet dafür mit 1.",
+  "en": "{to} uses 1 instead."
+ },
+ "canvas.delete_note": {
+  "de": "{to} folgt wieder der Note.",
+  "en": "{to} follows the note again."
+ },
+ "canvas.delete_passes": {
+  "de": "{to} (aus) reicht jetzt {from} durch.",
+  "en": "{to} (off) now passes {from} on."
+ },
+ "canvas.delete_output": {
+  "de": "Der Klang kommt jetzt aus {from}.",
+  "en": "The sound now comes from {from}."
+ },
+ "canvas.delete_node": {
+  "de": "Geht nicht: {names} braucht ihn als Eingang.",
+  "en": "Not possible: {names} needs it as an input."
+ },
+ "canvas.delete_refused": {
+  "de": "Geht nicht: {reason}",
+  "en": "Not possible: {reason}"
+ },
+ "canvas.delete_moved": {
+  "de": "Die Nummern dahinter sind eins kleiner.",
+  "en": "The numbers after it went down by one."
  }
 }

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <deque>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -110,14 +111,46 @@ public:
 
     bool canUndo() const { return !undo_.empty() || open_; }
     bool canRedo() const { return !redo_.empty() && !open_; }
-    CommandResult undo();  // ok == false with empty `errors` if there is nothing to undo
+    // `keep`: settings that stay as they are now, whatever the step had (MCP's undo leaves the person's volume and limiter).
+    CommandResult undo(std::span<const Setting> keep = {});  // ok == false with empty `errors` if there is nothing to undo
+    // What undo() would give; nothing if there is nothing to undo or a gesture is open.
+    std::optional<Document> undoResult(std::span<const Setting> keep = {}) const;
+    // True if undo() would overwrite a value the host moved after the top step was made. Only steps marked as MCP's are
+    // watched (the person's own undo is theirs to decide).
+    bool undoOverwritesHostValue(std::span<const Setting> keep = {}) const;
     CommandResult redo();
     size_t undoDepth() const { return undo_.size() + (open_ ? 1 : 0); }
     size_t maxHistory() const { return maxHistory_; }
 
+    // The patch level (patch_gain_db) the person last set themselves: what MCP may raise from (spec 3.4). It follows every
+    // change of that value that is not MCP's, and a load; accepting a proposal does not move it. It belongs to the state of
+    // the sound, so undo and redo bring back the level of then (Document::ai). Not saved.
+    double personPatchGain() const { return doc_.ai ? doc_.ai->personGain : doc_.setting(Setting::PatchGainDb); }
+    // The last sound the person made themselves: the patch now, or as it was before the steps of MCP that are on top.
+    const Document& personSound() const { return personSound_ ? *personSound_ : doc_; }
+    bool holdsMcpChanges() const { return personSound_ != nullptr; }
+
+    // The guard (SPEC-mcp 3.4): true while the sound holds a change of an AI that the person has not released, which is
+    // exactly while the document carries a mark (Document::ai). The Synth is told at once (Synth::setGuard). The mark is
+    // part of the state: undo, redo, A/B and copies of the document carry it; a sound the person loads does not have it.
+    // Only the person takes it off: release(), or bringing back a sound released before. Nothing of the MCP server does.
+    bool guarded() const { return doc_.ai != nullptr; }
+    // "Klang behalten": the sound that is heard now is the person's, as if they had set it themselves, and so is what they
+    // make of it from here. Wherever exactly this sound comes back by the person's hand (undo, redo, A/B, "back to
+    // original"), it carries no mark; any other sound keeps its own.
+    void release();
+    size_t releases() const { return releases_; }  // grows with every release
+    // For the dice's new throw, which replaces this sound but takes parts of it along (locked slots, knobs and morphs; the
+    // effects, voice settings, macros and positions): what `next` has to carry. Null: nothing the AI wrote is left in it, or
+    // there is no guard.
+    std::shared_ptr<const AiChange> aiAfterThrow(const Document& next) const;
+
     // Who made a step (SPEC-mcp, O16): steps recorded while the mark is set are "from MCP", and only such a step may be
     // taken back by MCP. A step keeps its mark through undo and redo.
-    void setMcpMark(bool on) { mcpMark_ = on; }
+    void setMcpMark(bool on) {
+        if (on && !personSound_) personSound_ = std::make_shared<const Document>(doc_);
+        mcpMark_ = on;
+    }
     bool topStepIsMcp() const { return !open_ && !undo_.empty() && undo_.back().mcp; }
 
     // Replaces the document (file load, preset). Not a command: the history is cleared. Compiles and publishes
@@ -137,6 +170,13 @@ public:
     bool holdsRejectedState() const { return !held_.empty(); }
     CommandResult loadFromBytes(std::string_view bytes, std::vector<Diagnostic>* warnings = nullptr);
 
+    // The plug-in's and the app's state: save(), and in addition that the guard is on. Preset files never carry that.
+    // A state without it loads as released.
+    std::string saveState() const;
+    // The same from a copy of the document, for a thread that may not touch the Session.
+    static std::string stateBytes(const Document& d, bool guarded);
+    CommandResult loadState(std::string_view bytes, std::vector<Diagnostic>* warnings = nullptr);
+
     // The Synth that gets the document's engine settings (voices, mode, glide, pitch bend, A4): once now and after
     // every change of the settings (also undo, redo, load). Message thread; the Synth must outlive the session or be
     // detached with nullptr.
@@ -144,6 +184,7 @@ public:
     // Sample rate for the cost cap in status().cost (the Synth applies the same rule itself); setSynth takes it from the Synth.
     // Call when the host rate changes. Message thread.
     void setSampleRate(double sampleRate);
+    double sampleRate() const { return sampleRate_; }  // what the host runs at, 48000 while there is none
 
     // The library that typed block calls take their copy from (default: the built-in blocks; nullptr: none). The patch
     // computes with its copies only, so changing the library changes no sound. Must outlive the session.
@@ -162,13 +203,22 @@ private:
         std::vector<Command> inverse;  // in undo order (newest first)
         std::vector<uint64_t> keys;    // coalesce key per forward command
         bool mcp = false;              // see setMcpMark
+        std::shared_ptr<const AiChange> aiBefore, aiAfter;  // Document::ai around the step
+        std::vector<std::pair<uint64_t, Command>> moved;  // MCP steps only: what the host moved since (latest per value)
     };
-    void record(const std::vector<const CommandResult*>& results);
+    void record(const std::vector<const CommandResult*>& results, const std::shared_ptr<const AiChange>& aiBefore);
+    // Gives the document, and what "back to original" returns to if it is new, the mark of a new change of an AI.
+    void markAi(Document& d) const;
+    CommandResult loadBytes(std::string_view bytes, std::vector<Diagnostic>* warnings, bool state);
+    // Keeps the history within its limits. Steps of MCP never push out one of the person's: the limit counts the person's
+    // steps, and MCP's have their own, smaller one; beyond it neighbouring steps are joined into one.
+    void trim();
+    void join(Entry& older, Entry&& newer, size_t olderIndex);
     void closeGesture();
     void commit(Cause cause, uint32_t mask);
     // True if the settings and values went to the Synth before the publish (a whole patch).
     bool compileAndPublish();
-    CommandResult step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing);
+    CommandResult step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing, std::span<const Setting> keep = {});
 
     Document doc_;
     std::string held_;  // raw state that failed to load, see save()
@@ -190,6 +240,13 @@ private:
     std::optional<Entry> open_;  // the entry of the open gesture
     int gestureDepth_ = 0;
     bool mcpMark_ = false;
+    bool synthGuarded_ = false;  // the Synth was told of the guard and not yet of its end
+    // Before doc_ becomes `next` without the MCP mark: the last own sound stays what it was.
+    void keepOwnSound(const Document& next);
+    size_t releases_ = 0;
+    std::deque<Document> kept_;  // the sounds released, newest last (soundOf)
+    void dropMarkIfKept(Document& d) const;
+    std::shared_ptr<const Document> personSound_;  // see personSound()
     bool notifying_ = false;
     std::vector<Listener*> listeners_;
 };

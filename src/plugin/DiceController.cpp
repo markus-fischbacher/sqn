@@ -208,7 +208,11 @@ void DiceController::poll()
     }
     if (history_.empty())
         history_.push_back (proc_.session().document());
-    applySound (done->result.doc);
+    sqn::Document thrown = done->result.doc;
+    // A new throw that leaves nothing of the AI ends the guard; a mutation, and a throw with parts of the AI, keep it.
+    if (thrown.dice.mode == sqn::DiceMode::New)
+        thrown.ai = proc_.session().aiAfterThrow (thrown);
+    applySound (std::move (thrown));
     history_.push_back (proc_.session().document());
     if (static_cast<int> (history_.size()) > kMaxHistory)
         history_.erase (history_.begin() + 1);  // entry 0, the starting sound, stays

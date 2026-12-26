@@ -63,11 +63,19 @@ public:
     // A new token for every process; the old one stops counting at once. False: it could not be written.
     bool renewToken();
 
-    // Confirmation mode: the waiting proposals, for the plug-in's UI. Message thread, like every access to them.
-    ProposalStore& proposals() { return services_.proposals; }
+    // Confirmation mode: the waiting proposals, for the plug-in's UI. Message thread. The UI goes through these: they
+    // hold what detach() holds, so an instance that another thread destroys stays until the accept is over.
+    std::vector<Proposal> listProposals(const std::string& instanceId);
+    AcceptStatus acceptProposal(const std::string& proposalId);
+    bool rejectProposal(const std::string& proposalId);
+    void clearDecidedProposals(const std::string& instanceId);
+    double louderNotice(const std::string& instanceId);  // ProposalStore::notice
+    void dismissLouderNotice(const std::string& instanceId);
+    ProposalStore& proposals() { return services_.proposals; }  // for jobs and tests
 
     ServerStatus status() const;
     std::vector<LogEntry> log() const;
+    size_t droppedChanges() const;  // older changes that are no longer in log()
     const std::filesystem::path& userDir() const { return options_.userDir; }
 
 private:
@@ -89,7 +97,10 @@ private:
     std::chrono::steady_clock::time_point retryAt_{};
     mutable std::mutex statusMutex_;
     ServerStatus status_;
-    std::vector<LogEntry> log_;  // under statusMutex_, newest last
+    // Under statusMutex_, newest last. Changes, saves and sent audio have their own list (kLogEntries each), so that any
+    // number of harmless calls cannot flush them.
+    std::vector<LogEntry> log_, changes_;
+    size_t droppedChanges_ = 0;
 };
 
 }  // namespace sqn::mcp

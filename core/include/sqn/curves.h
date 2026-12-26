@@ -8,8 +8,8 @@
 // voices come from a separate snapshot the audio thread writes, live.h; the dot's y is still read from this curve.)
 //
 // Handles: a pool knob that the slot reads and that moves the curve gets a handle. The handle sits where the curve reacts most to
-// the knob. Dragging it asks dragKnob() for the knob value that brings that place closest to the mouse; the UI sends it as an
-// ordinary SetParam command (one undo step per drag).
+// the knob. To drag it, startDrag() samples the path the handle's place takes over the knob range and Drag::moveTo() turns each
+// pointer position into a knob value; the UI sends it as an ordinary SetParam command (one undo step per drag).
 #pragma once
 
 #include <array>
@@ -71,6 +71,37 @@ struct Curve {
     float fromNormY(float n) const { return yMin + n * (yMax - yMin); }
 };
 
+// One drag of one handle. The path (the handle's place for every knob value) is sampled once at the start of the drag, so a mouse
+// move costs only a little geometry. The value follows the pointer without jumps:
+//  - a pointer outside the box the handle can reach counts as on the edge of that box;
+//  - the path is smoothed (the handle's place has a little grid noise) and the pointer picks the nearest place on it, but only
+//    among places the handle can reach: along the path, about as far as the pointer moved. A pointer that is right on the path
+//    elsewhere takes the handle there.
+// Some handles have no usable path: the place the curve reacts most to hops between periods (the rate of an LFO). They move like a
+// knob instead: up or right is more, the width of the plot is the whole range (wild()).
+class Drag {
+public:
+    // The knob value for a pointer at (nx, ny), 0..1 along the axes of the curve the drag started on (y grows upwards).
+    float moveTo(float nx, float ny);
+    bool wild() const { return wild_; }
+
+private:
+    friend class CurveSource;
+    struct Vertex { float x, y, s; };   // the smoothed path and the arc length up to here
+    struct Sample { float s, v; };      // arc length -> knob value, s never falls
+    struct Nearest { float s, dist; };
+    Nearest nearest(float x, float y, float sLo, float sHi) const;
+    float valueAt(float s) const;
+    std::vector<Vertex> path_;
+    std::vector<Sample> table_;
+    float min_ = 0, max_ = 1;
+    float x0_ = 0, x1_ = 1, y0_ = 0, y1_ = 1;  // the box the handle can reach
+    float s_ = 0;                               // where the handle is on the path
+    float lastX_ = 0, lastY_ = 0;               // the last pointer (inside the box; wild: the grab point)
+    float startValue_ = 0;
+    bool wild_ = false;
+};
+
 class CurveSource {
 public:
     // Recompiles when something changed that the compiled formulas depend on (slots, roles, formulas with bound constants, morph
@@ -80,9 +111,11 @@ public:
     // `holdBeats`: where the example key is released (the draggable note-off marker); the axis grows with it.
     // `axisLen`: at least this long (0 = hold + release room), so the axis can stand still while the marker is dragged.
     Curve curve(const Document& d, int slot, float holdBeats = kHeldBeats, float axisLen = 0.0f) const;
-    // The value of knob `handle.knob` (inside its range) that brings the handle's place on the curve closest to (tx, ty) in axis
-    // units. `axes` is the curve the drag started on: its axis ranges give the distance its meaning, so they stay still during a drag.
-    // nullopt when the slot or knob does not exist.
+    // A drag of the handle of knob `knob` (0-based) of slot `slot`, starting at the knob's present value. `axes` is the curve the
+    // drag starts on: its axis ranges give the distances their meaning, so they stay still during the drag. nullopt when the slot or
+    // knob does not exist.
+    std::optional<Drag> startDrag(const Document& d, int slot, int knob, const Curve& axes) const;
+    // A drag with one single move to (tx, ty) in axis units: the knob value (inside its range).
     std::optional<float> dragKnob(const Document& d, int slot, int knob, float tx, float ty, const Curve& axes) const;
     int compileCount() const { return compiles_; }
 

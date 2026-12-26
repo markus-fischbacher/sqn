@@ -111,8 +111,8 @@ int numberAt(std::string_view formula, size_t pos) {
     return behind;
 }
 
-std::vector<int> freeKnobs(const Document& d) {
-    std::array<bool, kNumKnobs> used{};
+std::bitset<kNumKnobs> formulaKnobs(const Document& d) {
+    std::bitset<kNumKnobs> used;
     auto reads = [&](const std::string& f) {
         size_t i = 0;
         auto word = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; };
@@ -126,11 +126,16 @@ std::vector<int> freeKnobs(const Document& d) {
             if (i - from < 2 || i - from > 3 || f[from] != 'k') continue;
             int n = 0;
             for (size_t k = from + 1; k < i; ++k) n = f[k] >= '0' && f[k] <= '9' ? n * 10 + (f[k] - '0') : kNumKnobs + 1;
-            if (n >= 1 && n <= kNumKnobs) used[static_cast<size_t>(n - 1)] = true;
+            if (n >= 1 && n <= kNumKnobs) used.set(static_cast<size_t>(n - 1));
         }
     };
     for (const SlotDoc& s : d.slots) reads(s.formula);
     for (const MorphDoc& m : d.morphs) reads(m.control);
+    return used;
+}
+
+std::vector<int> freeKnobs(const Document& d) {
+    std::bitset<kNumKnobs> used = formulaKnobs(d);
     for (const ConstBinding& b : d.bindings) used[static_cast<size_t>(b.knob)] = true;
     for (const MacroBinding& b : d.macroBindings) used[static_cast<size_t>(b.knob)] = true;
     for (int k : d.locks.knobs)

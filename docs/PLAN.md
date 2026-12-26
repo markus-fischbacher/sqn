@@ -599,6 +599,8 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 
 **4. Name und Marke**
 
+- **Rechteinhaber:** Klirrwerk (entschieden, Maxx, 25.12.2026). Steht in der README; der Über-Dialog folgt mit der nächsten Änderung dort.
+
 - Vor dem öffentlichen Auftritt recherchieren: Markenregister (DPMA, EUIPO, USPTO), Domain, Plugin-Datenbanken und Soziale Netzwerke. Für „Sine Qua Non“ ist die Recherche unten ein erster Schritt, die offizielle Markenrecherche steht noch aus.
 
 * **Entschieden:** Produktname „Sine Qua Non“ (lateinisch: „ohne das nicht“), Kürzel „SQN“, Bundle-Kennung com.klirrwerk.sqn. „Math Phonk“ war nur der Arbeitstitel.
@@ -611,7 +613,6 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 - Selbstständige Tätigkeit anmelden und Steuern klären. Dafür gehört ein Steuerberater dazu.
 - Digitale Produkte an Verbraucher unterliegen der Umsatzsteuer des Käuferlandes. Ein Shop, der als Wiederverkäufer auftritt (Merchant of Record) und Steuer, Rechnungen und Widerruf übernimmt, spart viel Arbeit. Empfehlung: einen solchen Anbieter nutzen.
 - Pflicht zum Impressum für die Webseite, Datenschutzerklärung (DSGVO) für Webseite, Shop und Newsletter, EULA und Widerrufsbelehrung für digitale Inhalte.
-- **Arbeitsvertrag:** Prüfen, ob Nebentätigkeiten gemeldet oder genehmigt werden müssen und ob dein Arbeitgeber Rechte an Arbeitsergebnissen hat. Das Plugin entsteht in der Freizeit, aber der Vertrag entscheidet.
 
 **6. Haftung und Produktsicherheit (EU)**
 
@@ -624,7 +625,7 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 - Mac: Vorerst nur ad-hoc signiert, nicht notarisiert (Entscheidung 19.12.2026, siehe „Signierung ohne Notarisierung“). Mit Developer-ID-Zertifikat, Signierung und Notarisierung (Apple Developer Program) erst, wenn Maxx ein Konto kauft.
 - Windows: Laut Microsoft ist Azure Artifact Signing für Organisationen in den USA, Kanada, der EU und Großbritannien verfügbar, für Einzelpersonen derzeit nur in den USA und Kanada. Sonst bleibt ein OV-Zertifikat einer Zertifizierungsstelle (150 bis 300 US-Dollar im Jahr). In beiden Fällen baut sich der SmartScreen-Ruf erst mit der Zeit auf. Neue Versionen können anfangs Warnungen zeigen, die Installationsanleitung erklärt das.
 
-**Fragen für Anwalt und Steuerberater** (einmalig, vor Meilenstein M3): Welche JUCE-Stufe bei deinen Umsatzerwartungen? Rechtsform und Steuern beim Verkauf von Software? Wirkung der Produkthaftungsrichtlinie auf Haftungsklauseln? Betroffenheit durch den Cyber Resilience Act? Arbeitsvertrag und Nebentätigkeit? Prüfung von EULA und Widerrufstexten?
+**Fragen für Anwalt und Steuerberater** (einmalig, vor Meilenstein M3): Welche JUCE-Stufe bei deinen Umsatzerwartungen? Rechtsform und Steuern beim Verkauf von Software? Wirkung der Produkthaftungsrichtlinie auf Haftungsklauseln? Betroffenheit durch den Cyber Resilience Act? Prüfung von EULA und Widerrufstexten?
 
 **Zu entscheiden:** Lizenzweg beim Verkauf (Start unter AGPLv3 ist entschieden. Ein späterer Wechsel zu geschlossenem Code braucht eine JUCE-Lizenz und die Zustimmung aller Beitragenden), Verkauf über einen Merchant of Record (Empfehlung ja) und eine einmalige anwaltliche und steuerliche Beratung vor der Beta (Empfehlung ja).
 
@@ -733,6 +734,27 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 
 **Das Phase-1-Gate ist für Apple Silicon bestanden (20.12.2026), M1 „Klingt“ ist erreicht.** Windows bleibt zurückgestellt.
 
+*Stand 25.12.2026 (Phase 2, Gate geschlossen auf Entscheidung von Maxx):*
+
+| Prüfpunkt | Stand |
+| --- | --- |
+| Automation in Live (VST3) und Logic (AU) | bestanden: Live-Testlauf und Logic-Checkliste (23.12.2026) |
+| Skalierung und Monitorwechsel | bestanden: Handtest, `docs/TESTPROTOKOLL-phase2.md`, Abschnitt 9 |
+| Undo und Redo über alle Befehle | bestanden: Kern-Tests in der CI und Handtest |
+| Einfach-Ansicht ohne Hilfe bedienbar (Testperson) | **nicht geprüft:** Die Aufgaben sind am 23.12.2026 verschickt, ein Ergebnis fehlt. Maxx schließt das Gate ohne diesen Punkt. Was die Testperson noch findet, wird eingeschoben. Die Abnahme mit fünf Einsteigern vor dem Release bleibt. |
+
+*Stand 25.12.2026 (Phase 3, Gate geschlossen auf Entscheidung von Maxx):*
+
+| Prüfpunkt | Stand |
+| --- | --- |
+| 10 000 Würfe | bestanden (24.12.2026): 13 abgelehnte Versuche, kein stiller oder zu lauter Klang ausgegeben |
+| Gleiche Seeds, gleiche Patches | bestanden: ctest `sqn_dice_tests`, zweiter Lauf byte-gleich |
+| Jeder Baustein mit Tooltip und Referenz-Wiedergabe | bestanden: ctest `sqn_science_pack_tests` |
+| Live (VST3 und AU) | automatischer Testlauf ohne Fehler (25.12.2026, Stand `c3b1646`: 36 ok, 1 nicht gelaufen). Die Handtests hat Maxx **nicht durchgespielt**. |
+| Logic (AU) | **nicht getestet**, zurückgestellt (Maxx, 25.12.2026). Einmalige Ausnahme von der Regel „Logic am Ende jeder Phase“; vor dem Release wird es nachgeholt. |
+
+**Die Gates von Phase 2 und Phase 3 sind geschlossen (Maxx, 25.12.2026), Phase 4 beginnt.** Gilt für Apple Silicon, Windows bleibt zurückgestellt. Noch vor M3 zu klären sind Marken- und Domain-Prüfung, Testergruppe und Termin (`docs/m3/checkliste.md`).
+
 **Fehlerklassen**
 
 - **A (Release-Blocker):** Absturz, Hänger, Datenverlust (Patch lädt nicht), Lautstärkespitze über dem Limiter, Aussetzer im Audio.
@@ -747,6 +769,8 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 - **MCP-Konfliktfälle:** Instanz wird während einer Anfrage gelöscht, zwei Clients ändern gleichzeitig den Patch (Revisionsnummer lehnt den Zweiten ab), Server-Start bei belegtem Port.
 
 **Testinfrastruktur.** CI baut und testet bei jedem Commit auf macOS, Windows und Linux. Nachts laufen längere Tests (Fuzzing, Messtests). Dauerläufe laufen nicht in der CI, sondern werden bei Bedarf gezielt lokal getestet. Fehlgeschlagene Läufe speichern Audio-Dateien und Patches als Anhang, damit sich jeder Fehler nachstellen lässt. Jede behobene Panne bekommt einen Test, der sie in Zukunft abfängt.
+
+**Handtests nach und nach automatisieren (entschieden, Maxx, 25.12.2026).** Ziel ist, dass so gut wie alles automatisch prüfbar wird. Jede Zeile der Testprotokolle, die heute von Hand läuft, bekommt nach und nach eine automatische Prüfung. Neue Funktionen kommen möglichst ohne neue Handprüfung aus. Von Hand bleibt, was ein Urteil braucht: Klang, Aussehen und Verständlichkeit. Was noch nicht automatisch geht, steht mit Grund im Protokoll und gilt bis dahin als nicht getestet.
 
 **Testfenster für Handtests (entschieden 20.12.2026, Phase 2).** Entwickler-Builds bekommen ein eigenes kleines Fenster, das immer vor dem Plugin bleibt. Es zeigt die Zeilen des Testprotokolls der laufenden Phase, je Zeile mit „ok“/„nok“ und einem Kommentarfeld, und schreibt die Ergebnisse direkt in die Protokolldatei zurück. Es ist ein eigenes Fenster und kein Overlay, weil ein Overlay genau die Oberfläche verdecken würde, die getestet wird. Grund: Beim Handtest in Live muss Maxx sonst ständig zwischen DAW und Editor wechseln. Das Fenster wird nur mit einem CMake-Schalter gebaut, der in CI-Artefakten und Releases aus ist, weil Testwerkzeug nicht ins ausgelieferte Plugin gehört.
 
@@ -1189,7 +1213,7 @@ Preisanker aus dem breiteren Markt: Surge XT ist kostenlos und quelloffen (GPLv3
 3. **Name mit Zusatz:** „Sine Qua Non – Formel-Synthesizer“ überall, wo jemand das Produkt zum ersten Mal sieht (entschieden).
 4. **Startvertrieb:** eigene Webseite, GitHub-Releases und KVR, Shops erst nach M4 (entschieden).
 5. **Marketing-Kern:** Kurzvideos Formel zu Klang mit eigenen Klirrwerk-Tracks, höchstens ein Entwicklungsbericht pro Phase (entschieden).
-6. **KI bei der Entwicklung offen benennen**, falls du sie nutzt (entschieden).
+6. **KI bei der Entwicklung offen benennen**, falls du sie nutzt (entschieden; steht seit dem 25.12.2026 in der README).
 7. **Offene Frage an dich:** Was heißt für dich „gut genug zum Veröffentlichen“ und „erfolgreich“? Eine Antwort bis Ende von Phase 0 reicht.
 
 ### Quellen

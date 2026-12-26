@@ -6,8 +6,10 @@
 #pragma once
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -206,6 +208,22 @@ struct PatchSource {
 // Null is only equal to null.
 bool sameSource(const std::shared_ptr<const PatchSource>& a, const std::shared_ptr<const PatchSource>& b);
 
+// Which parts of a sound the unreleased changes of an AI have written (Session::aiAfterThrow).
+struct AiParts {
+    std::set<uint32_t> slots;                 // slot ids
+    std::bitset<64> knobs, macros, settings;  // by index
+    std::bitset<8> morphs, morphPos;
+    bool xy = false, xyPos = false, fx = false, resonance = false;  // fx, resonance: the macro that drives them
+    std::vector<MacroBinding> macroBindings;  // the bindings it wrote
+    std::vector<ConstBinding> bindings;
+};
+
+// See Document::ai. Immutable.
+struct AiChange {
+    double personGain = 0.0;  // the patch level the person last set in this sound (Session::personPatchGain)
+    AiParts parts;
+};
+
 struct Document {
     std::shared_ptr<const PatchSource> source;  // may be null
     std::string name;
@@ -237,6 +255,9 @@ struct Document {
     // operator== ignores them.
     SlotId nextSlotId = 1;
     ConstId nextConstId = 1;
+    // The change of an AI this sound holds, null = none (Session::guarded). Bookkeeping like `source`: not saved, ignored by
+    // operator==, travels with copies of the document (undo, redo, A/B, the dice's history).
+    std::shared_ptr<const AiChange> ai;
 
     Document();
     int slotIndex(SlotId id) const;  // -1 if unknown

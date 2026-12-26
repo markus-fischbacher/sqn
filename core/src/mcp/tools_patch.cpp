@@ -1,13 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The tools that change the patch through the command layer: set_formula, edit_slots, set_knob, set_macro,
-// set_constant_binding, set_setting, set_effect, set_morph, load_patch, undo.
+// number_to_knob, set_constant_binding, set_setting, set_effect, set_morph, load_patch, undo.
 #include <algorithm>
 #include <cstring>
 
+#include "sqn/number_knob.h"
 #include "sqn/patch_file.h"
+#include "sqn/tags.h"
+#include <cmath>
 #include "tools_internal.h"
 
 namespace sqn::mcp {
+
+// A loaded patch carries texts the client wrote: cleaned like a name from set_setting or edit_slots (spec 3.5). Formulas
+// stay as they are, the compiler takes nothing invisible.
+void cleanTexts(Document& d) {
+    const auto clean = [](std::string& s, bool newlines = false) { s = cleanText(s, s.size(), newlines); };
+    clean(d.name);
+    clean(d.meta.author);
+    clean(d.meta.licence);
+    clean(d.meta.description, true);
+    for (std::string& t : d.meta.tags) clean(t);
+    for (SlotDoc& s : d.slots) clean(s.name);
+    for (ParamDoc& p : d.knobs) clean(p.name);
+    for (ParamDoc& p : d.macros) clean(p.name);
+    for (MorphDoc& m : d.morphs) clean(m.pos.name);
+    clean(d.xy.x.name);
+    clean(d.xy.y.name);
+}
+
 namespace {
 
 // Far outside every range: the command layer then refuses it (a plain cast of a huge double would be undefined).
@@ -102,20 +123,38 @@ ToolResult setMacro(const json::Value& args, ToolContext& ctx) {
     std::vector<Command> commands;
     if (const auto v = numberArg(args, "value")) commands.emplace_back(SetParam{ParamKind::Macro, *macro, toFloat(*v)});
     if (args.find("name") != nullptr) commands.emplace_back(RenameParam{ParamKind::Macro, *macro, aiName(args, "name")});
+    bool resonance = false;
     if (const json::Value* bind = args.find("bind"))
         for (const json::Value& b : bind->items) {
+            if ((b.find("knob") != nullptr) == (b.find("setting") != nullptr)) return ToolResult::invalid("bind takes a knob or a setting");
+            const float lo = toFloat(numberArg(b, "lo").value_or(0)), hi = toFloat(numberArg(b, "hi").value_or(1));
+            if (b.find("setting") != nullptr) {  // the schema allows the filter resonance only
+                commands.emplace_back(BindResonanceMacro{*macro, lo, hi});
+                resonance = true;
+                continue;
+            }
             const auto knob = poolIndex(textArg(b, "knob"), 'k', kNumKnobs);
             if (!knob) return ToolResult::invalid("knob must be k1 to k64");
-            commands.emplace_back(BindMacro{*knob, *macro, toFloat(numberArg(b, "lo").value_or(0)), toFloat(numberArg(b, "hi").value_or(1))});
+            commands.emplace_back(BindMacro{*knob, *macro, lo, hi});
         }
     if (const json::Value* unbind = args.find("unbind"))
         for (const json::Value& u : unbind->items) {
+            if (u.text == settingInfo(Setting::FilterResonance).name) {
+                commands.emplace_back(UnbindResonanceMacro{});
+                continue;
+            }
             const auto knob = poolIndex(u.text, 'k', kNumKnobs);
-            if (!knob) return ToolResult::invalid("knob must be k1 to k64");
+            if (!knob) return ToolResult::invalid("unbind takes k1 to k64 or filter_resonance");
             commands.emplace_back(UnbindMacro{*knob});
         }
     if (commands.empty()) return ToolResult::invalid("set_macro changes nothing");
-    return change(ctx, args, "set_macro", [&](InstanceHost& host, Plan& plan) { return planCommand(host, plan, makeBatch(commands)); });
+    return change(ctx, args, "set_macro", [&](InstanceHost& host, Plan& plan) {
+        Warnings w;
+        const auto& slots = host.session().document().slots;
+        if (resonance && std::none_of(slots.begin(), slots.end(), [](const SlotDoc& s) { return s.role == Role::Filter; }))
+            w.add("The patch has no Filter slot: the filter resonance has no effect until there is one.");
+        return planCommand(host, plan, makeBatch(commands), w);
+    });
 }
 
 ToolResult setConstantBinding(const json::Value& args, ToolContext& ctx) {
@@ -131,13 +170,64 @@ ToolResult setConstantBinding(const json::Value& args, ToolContext& ctx) {
     return change(ctx, args, "set_constant_binding", [&](InstanceHost& host, Plan& plan) { return planCommand(host, plan, cmd); });
 }
 
+// Why planNumberKnob refused, for a client. Free knobs, an unknown number and a bound one have their own errors.
+const char* whyNoKnob(NumberKnobIssue why) {
+    switch (why) {
+        case NumberKnobIssue::FormulaError: return "The formula has an error. Fix it first.";
+        case NumberKnobIssue::TooLarge: return "The number is too large for a knob to hold it exactly.";
+        case NumberKnobIssue::Calculation: return "SQN computes this place differently for a fixed number, so the sound would change.";
+        case NumberKnobIssue::MorphShape: return "A morph node needs both of its formulas to have the same shape.";
+        case NumberKnobIssue::TooExpensive: return "The patch would play fewer voices or no longer fit.";
+        default: return "Nothing was changed.";
+    }
+}
+
+float rangeMax(const Command& cmd) {
+    for (const Command& c : *std::get<Batch>(cmd.v).items)
+        if (const auto* r = std::get_if<SetParamRange>(&c.v)) return r->max;
+    return 1.0f;
+}
+
+ToolResult numberToKnob(const json::Value& args, ToolContext& ctx) {
+    return change(ctx, args, "number_to_knob", [&](InstanceHost& host, Plan& plan) -> std::optional<ToolResult> {
+        const Document& d = host.session().document();
+        const int at = d.slotIndex(slotArg(args));
+        if (at < 0)
+            return diagnosticError(makeDiagnostic(ErrorId::CmdSlotNotFound, 0, 1, {std::to_string(intArg(args, "slot"))}), "Use a slot id from get_patch.");
+        const int ordinal = static_cast<int>(intArg(args, "ordinal"));
+        NumberKnobPlan p = planNumberKnob(d, slotArg(args), ordinal);
+        const std::string nothing = "Nothing was changed.";
+        switch (p.issue) {
+            case NumberKnobIssue::None: break;
+            case NumberKnobIssue::NoNumber: {
+                const auto count = scanFormula(d.slots[static_cast<size_t>(at)].formula).literals.size();
+                return diagnosticError(makeDiagnostic(ErrorId::CmdBadConstantOrdinal, 0, 1, {std::to_string(ordinal), std::to_string(count)}),
+                                       "Count the numbers of the formula from 0, left to right.");
+            }
+            case NumberKnobIssue::AlreadyKnob:
+                return diagnosticError(makeDiagnostic(ErrorId::CmdConstantAlreadyBound, 0, 1, {std::to_string(ordinal)}),
+                                       "It follows knob k" + std::to_string(p.knob + 1) + " already. Use set_knob, or release it first.");
+            case NumberKnobIssue::NoFreeKnob:
+                return toolError(ErrorId::McpNoFreeKnob, "Every knob is read, bound, locked or was changed. " + nothing);
+            default: return toolError(ErrorId::McpNoKnobForNumber, std::string(whyNoKnob(p.issue)) + " " + nothing);
+        }
+        Warnings w;
+        if (p.pinnedOversampling)
+            w.add("The oversampling of this slot is now set to the factor SQN had picked, so the sound stays the same.");
+        // The number as the text says it: 0.1 and not the nearest float written out.
+        const std::string extra = "\"knob\":\"k" + std::to_string(p.knob + 1) + "\",\"value\":" + numberJson(json::parseNumber(p.number)) + ",\"range\":[0," +
+                                  numberJson(rangeMax(*p.command)) + "]";
+        return planCommand(host, plan, std::move(*p.command), w, extra);
+    });
+}
+
 std::optional<Setting> settingNamed(const std::string& name) {
     for (int i = 0; i < kSettingCount; ++i)
         if (name == settingInfo(static_cast<Setting>(i)).name) return static_cast<Setting>(i);
     return std::nullopt;
 }
-bool locked(Setting s) { return s == Setting::Limiter || s == Setting::LimiterCeilingDb; }
-ToolResult lockedError() { return toolError(ErrorId::McpSettingLocked, "The limiter is the person's protection. Ask them to change it."); }
+bool locked(Setting s) { return s == Setting::MasterGainDb || s == Setting::Limiter || s == Setting::LimiterCeilingDb; }
+ToolResult lockedError() { return toolError(ErrorId::McpSettingLocked, "The volume and the limiter are the person's. Ask them to change it."); }
 
 ToolResult setSetting(const json::Value& args, ToolContext& ctx) {
     const std::string name = textArg(args, "name");
@@ -259,7 +349,18 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
         Warnings warnings;
         for (const Diagnostic& w : parsed.warnings) warnings.add(w);
         Document next = parsed.doc;
+        cleanTexts(next);
+        // The AI mark is SQN's own (spec 13.11): a client neither sets nor removes it on the sound that is there.
+        markAi(next.meta.tags, hasAiTag(host.session().document().meta.tags));
+        next.locks = host.session().document().locks;  // the server never sets or releases a dice lock (spec 5)
         keepLimiter(host.session().document(), next, warnings);
+        // The file's own patch level counts only within the bound (spec 3.4).
+        const size_t gain = static_cast<size_t>(Setting::PatchGainDb);
+        if (gainTooHigh(host.session(), next.settings[gain])) {
+            next.settings[gain] = std::max(host.session().document().settings[gain], gainCeiling(host.session()));
+            warnings.add("patch_gain_db was lowered to " + numberJson(std::round(next.settings[gain] * 10.0) / 10.0) +
+                         " dB: a loaded patch may raise it at most " + numberJson(kMcpGainRiseDb) + " dB above the person's level.");
+        }
         const DryRun d = dryRun(host, switchPatchCommand(host.session().document(), next));
         if (!d.result.ok) return d.result.errors.empty() ? noServices() : diagnosticError(d.result.errors.front(), "Nothing was changed.");
         // A whole patch must compile as it is (O12): the AI does not leave a broken state behind.
@@ -267,6 +368,8 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
         if (!d.status.slots.empty()) return diagnosticError(d.status.slots.front().errors.front(), hint, d.status.slots.front().slot);
         if (!d.status.nodes.empty()) return diagnosticError(d.status.nodes.front().errors.front(), hint);
         if (!d.status.patch.empty()) return diagnosticError(d.status.patch.front(), hint);
+        plan.after = std::make_shared<const Document>(d.after);
+        plan.summaryExtra = "\"loads\":{\"name\":" + quoteClean(next.name) + "}";
         plan.apply = [next, warnings](InstanceHost& h) {
             CommandResult r;
             {
@@ -280,12 +383,29 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
     });
 }
 
+std::optional<ToolResult> undoRefused(InstanceHost& host) {
+    if (!host.session().topStepIsMcp()) return toolError(ErrorId::McpNothingToUndo, "Only the person can undo their own steps.");
+    if (const auto back = host.session().undoResult(kPersonsSettings);
+        back && gainTooHigh(host.session(), back->setting(Setting::PatchGainDb)))
+        return toolError(ErrorId::McpNothingToUndo, "Undoing would raise patch_gain_db too far above the person's level. The person can undo it.");
+    if (host.session().undoOverwritesHostValue(kPersonsSettings))
+        return toolError(ErrorId::McpNothingToUndo,
+                         "A value this step changed was moved from outside since (host automation or the host's controls). Undoing "
+                         "would overwrite it.");
+    return std::nullopt;
+}
+
 ToolResult undo(const json::Value& args, ToolContext& ctx) {
     return change(ctx, args, "undo", [](InstanceHost& host, Plan& plan) -> std::optional<ToolResult> {
-        if (!host.session().topStepIsMcp()) return toolError(ErrorId::McpNothingToUndo, "Only the person can undo their own steps.");
+        if (auto no = undoRefused(host)) return no;
+        const std::optional<Document> back = host.session().undoResult(kPersonsSettings);
+        if (!back) return noServices();
+        plan.after = std::make_shared<const Document>(*back);
+        plan.summaryExtra = "\"restores\":\"the patch before the last change of the AI\"";
         plan.apply = [](InstanceHost& h) {
-            if (!h.session().topStepIsMcp()) return toolError(ErrorId::McpNothingToUndo, "Only the person can undo their own steps.");
-            const CommandResult r = h.undo();
+            if (auto no = undoRefused(h)) return std::move(*no);  // the host may have moved something while it waited
+            const McpStep step(h.session());  // not the person's level
+            const CommandResult r = h.undo(kPersonsSettings);
             if (!r.ok) return r.errors.empty() ? noServices() : diagnosticError(r.errors.front(), "Nothing was changed.");
             return ToolResult::ok(changeResult(h, r.changed, {}));
         };
@@ -300,6 +420,7 @@ void addPatchFunctions(Functions& f) {
     f.emplace_back("edit_slots", editSlots);
     f.emplace_back("set_knob", setKnob);
     f.emplace_back("set_macro", setMacro);
+    f.emplace_back("number_to_knob", numberToKnob);
     f.emplace_back("set_constant_binding", setConstantBinding);
     f.emplace_back("set_setting", setSetting);
     f.emplace_back("set_effect", setEffect);

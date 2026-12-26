@@ -261,6 +261,11 @@ and the pad position; the pitch input takes only Pitch slots to the left; a morp
 | Derived | not possible | refused with the reason |
 | Shaper input (`x`) | not possible | refused with the reason (`DisconnectIssue::ShaperInput`) |
 
+**Delete a slot** (`planDeleteSlot`, `graph_delete.cpp`, the opposite of `planSplice`; rules: SPEC-oberflaeche section 6): returns one `Batch`
+(formula edits, pitch sources, `SetMorph`, `SetXy`, then `RemoveSlot`) and a list of what was joined and cut, or why not (`NodeNeedsIt`,
+`Refused` with the diagnostics when the patch would compile worse). `RemoveSlot` alone still refuses a slot that is read. `AddSlot`, `MoveSlot`
+and `RemoveSlot` renumber `sN` in control formulas of morph nodes as well as in slot formulas.
+
 **Node positions** (`SetNodePos`, `Document::canvas`, file field `layout`, SPEC-patchformat 3b): canvas units, one entry per node, `clear` removes it (the inverse of
 the first move). A node without an entry sits at `defaultNodePos()`: slots left to right by number, a morph node or pad in a column of its own behind the slot it
 reads last (the slots behind it move one column right), macros above, output right. The command has the mask `ChangeLayout`: nothing is compiled or published.
@@ -283,6 +288,18 @@ with file bytes. Presets: `presets/reference/*.sqnpatch` are exactly `serializeP
 **Dice** (`dice.h`, SPEC-wuerfel): a throw is one `SetPatch` (`diceCommand`), so it is one undo step. `SetDiceLocks` and `SetDiceInfo` set the locks and the
 origin of the last throw (`Document::locks`, `Document::dice`, file fields `locks` and `dice`, SPEC-patchformat 6a). Their mask is `ChangeDice`: nothing is
 compiled or published.
+
+## The guard (SPEC-mcp 3.4)
+
+`Document::ai` says which change of an AI a sound holds (null = none), with the parts the AI wrote. Like `source` it is bookkeeping: not saved in a
+preset file, ignored by `operator==`, carried by every copy of the document and by the history steps. The session gives a
+new mark to each change made with `setMcpMark(true)`. `guarded()` is true while there is a mark and `release()` has
+not been called for it; the Synth is told before a changed patch is published. `saveState()` / `loadState()` (plug-in and
+app state only) keep it.
+A sound that replaces the current one but takes parts of it along (a new dice throw) gets its mark from
+`aiAfterThrow()`.
+`release()` also makes the sound the person's own: `personSound()` and `personPatchGain()` are what is heard then, and
+proposals that were measured before expire (`releases()`).
 
 **Turn a number into a knob** (`number_knob.h`): `planNumberKnob(doc, slot, n)` returns either a reason or one `Batch` (unbind and rebind the constant
 bindings behind, `SetFormula`, `SetParamRange` with value and default, and, where SQN would otherwise choose differently, `SetSlotOption(Oversample)`,

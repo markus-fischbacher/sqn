@@ -6,9 +6,9 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 
 | Was | Wer | Quelle | Stand laut Repository |
 | --- | --- | --- | --- |
-| Gate Phase 2: Test mit der Testperson, Eintrag in `PLAN.md` | Du, dann Agent | Abnahmekriterien; `PLAN-phase2`, Paket 14 | offen (Aufgaben am 23.12. verschickt) |
-| Gate Phase 3: 10 000 Würfe, gleiche Seeds, Tooltip und Referenz je Baustein | Agent | Abnahmekriterien | gebaut und laut `PLAN-phase3` gelaufen; Hörabnahme laut Protokoll offen (Zeile 3.1 leer) |
-| Handtests Phase 3 in Live, dann Logic | Du | `TESTPROTOKOLL-phase3` 3 und 4 | offen, Ergebnisfelder leer; Klickliste (17 Zeilen, etwa 45 Minuten) liegt lokal unter `build/handtests/index.html`, nicht im Repository |
+| Gate Phase 2: Test mit der Testperson, Eintrag in `PLAN.md` | Du, dann Agent | Abnahmekriterien; `PLAN-phase2`, Paket 14 | Gate geschlossen (Maxx, 25.12.2026) ohne Ergebnis der Testperson; es wird nachgetragen |
+| Gate Phase 3: 10 000 Würfe, gleiche Seeds, Tooltip und Referenz je Baustein | Agent | Abnahmekriterien | geschlossen (Maxx, 25.12.2026) |
+| Handtests Phase 3 in Live, dann Logic | Du | `TESTPROTOKOLL-phase3` 3 und 4 | nicht durchgespielt, Logic zurückgestellt (Maxx, 25.12.2026), vor dem Release nachholen; Klickliste (17 Zeilen, etwa 45 Minuten) liegt lokal unter `build/handtests/index.html`, nicht im Repository |
 | Automatische Live-Prüfungen Phase 3 | Agent | ebd. 2 | gelaufen am 24.12., ohne Fehler, und laut PR #181 am 25.12. mit der neuen Preset-Bank; 2.1 (Preset-Liste in Lives eigenem Menü) bleibt Handprüfung |
 
 ## Inhalt
@@ -33,7 +33,7 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
 | Lizenz der Preset-Bank | Du | „Quellcode und GitHub“ | entschieden am 24.12.2026: AGPLv3 wie der Code |
-| Beratung Anwalt und Steuerberater (JUCE-Stufe, Haftung, CRA, Arbeitsvertrag, EULA) | Du | Rechts-Review | nicht belegt |
+| Beratung Anwalt und Steuerberater (JUCE-Stufe, Haftung, CRA, EULA) | Du | Rechts-Review | nicht belegt |
 | Name und Marke prüfen (Liste unten) | Du stimmst zu, dann Agent | Rechts-Review 4; „vor M3“ | **nicht geprüft** |
 | Markenrichtlinie im Repository | Agent, Du und Anwalt prüfen | „Quellcode und GitHub“ | Entwurf liegt bei Dir (nicht im Repository); kommt erst nach Prüfung und Namenssuche hinein |
 | `THIRD_PARTY_LICENSES.md` auf das ausgelieferte Produkt bringen, Lizenztexte ins Paket | Agent | Rechts-Review 3 | gebaut: Liste nach JUCE 9.0.7, Lizenztexte im Paket unter `licenses/` |

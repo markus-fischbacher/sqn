@@ -26,6 +26,7 @@ struct LogEntry {
     std::string note;    // "saved preset …", "audio sent"
     int status = 0;      // HTTP status
     int count = 1;       // refused requests of one kind are one line; unixMs is the latest
+    bool change = false; // a change that happened (or a proposal): kept apart from the harmless calls
 };
 
 // At most `limit` events in any window of one second.

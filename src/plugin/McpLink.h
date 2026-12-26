@@ -11,13 +11,13 @@
 
 #include <string>
 
-#include "sqn/mcp/server.h"
+#include "McpHost.h"
 
 class SqnProcessor;
 
 namespace ui
 {
-class McpLink : private sqn::mcp::InstanceHost
+class McpLink : private sqn::mcp::InstanceHost, public McpHost
 {
 public:
     static constexpr const char* kEnabledKey = "mcp_enabled";
@@ -44,6 +44,17 @@ public:
     sqn::mcp::AcceptStatus accept (const std::string& proposalId);
     bool reject (const std::string& proposalId);
 
+    // ---- McpHost, for the panel
+    McpState mcpState() override;
+    void setMcpSwitch (McpSwitch, bool on) override;
+    std::string mcpToken() override;
+    bool renewMcpToken() override;
+    sqn::mcp::AcceptStatus acceptProposal (const std::string& proposalId) override { return accept (proposalId); }
+    bool rejectProposal (const std::string& proposalId) override { return reject (proposalId); }
+    void clearDecidedProposals() override;
+    void dismissLouderNotice() override;
+    void keepSound (uint64_t measured) override;
+
     // The one server of this process. Made at the first use (it starts nothing by itself).
     static sqn::mcp::Service& service();
 
@@ -53,7 +64,7 @@ private:
     std::string displayName() override;
     bool renderingOffline() override;
     sqn::CommandResult execute (const sqn::Command&) override;
-    sqn::CommandResult undo() override;
+    sqn::CommandResult undo (std::span<const sqn::Setting> keep) override;
     sqn::CommandResult loadPreset (const sqn::PresetEntry&) override;
     sqn::CommandResult loadSound (sqn::Document) override;
     bool confirmRequired() override;

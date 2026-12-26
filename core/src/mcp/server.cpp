@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <iterator>
 #include <system_error>
 #include <thread>
 
@@ -157,7 +158,7 @@ Socket listenOn(int port, int& actual) {
 #endif
     sockaddr_in a = loopback(port);
     socklen_t len = sizeof a;
-    if (::bind(s, reinterpret_cast<const sockaddr*>(&a), sizeof a) != 0 || ::listen(s, 8) != 0 || !prepare(s) ||
+    if (::bind(s, reinterpret_cast<const sockaddr*>(&a), sizeof a) != 0 || ::listen(s, 64) != 0 || !prepare(s) ||
         ::getsockname(s, reinterpret_cast<sockaddr*>(&a), &len) != 0) {
         closeSocket(s);
         return kNoSocket;
@@ -290,14 +291,15 @@ private:
         }
     }
 
+    // Sends first and waits only when the socket is full: an answer still goes out while the server stops (the last
+    // instance closes and its waiting request says so), and stopping never waits for a client.
     bool sendAll(Socket s, std::string_view bytes) const {
         const auto deadline = Clock::now() + options_.readTimeout;
         while (!bytes.empty()) {
-            if (!wait(s, POLLOUT, deadline)) return false;
             const auto n = ::send(s, bytes.data(), static_cast<Length>(bytes.size()), kSendFlags);
             if (n > 0)
                 bytes.remove_prefix(static_cast<size_t>(n));
-            else if (!wouldBlock())
+            else if (!wouldBlock() || !wait(s, POLLOUT, deadline))
                 return false;
         }
         return true;
@@ -358,7 +360,7 @@ private:
             }
         if (free == nullptr) {
             log.error = errorInfo(ErrorId::McpTooMany).code;
-            refuse(p, {429, {}, {}}, log);
+            refuse(p, {429, {{"Retry-After", "1"}}, {}}, log);
             return false;
         }
         if (free->thread.joinable()) free->thread.join();
@@ -428,6 +430,7 @@ private:
     }
 
     void acceptNew() {
+        // As many as listen() lets wait: with a short queue Linux drops a burst and the client tries again only after 1 s.
         for (int i = 0; i < 64; ++i) {  // bounded, so a flood cannot keep the loop from serving
             const Socket c = ::accept(socket_, nullptr, nullptr);
             if (c == kNoSocket) {
@@ -439,13 +442,19 @@ private:
                 continue;
             }
             if (pending_.size() >= static_cast<size_t>(options_.maxPending)) {  // the oldest stranger makes room
-                LogEntry e;
-                e.unixMs = unixMs();
-                e.status = 429;
-                e.error = errorInfo(ErrorId::McpTooMany).code;
-                if (!pending_.front().closing) log_(e);
-                closeSocket(pending_.front().socket);
-                pending_.erase(pending_.begin());
+                // Who makes room: one that is refused already, else one that has sent nothing, else the oldest.
+                auto out = std::find_if(pending_.begin(), pending_.end(), [](const Pending& p) { return p.closing; });
+                if (out == pending_.end()) out = std::find_if(pending_.begin(), pending_.end(), [](const Pending& p) { return p.in.empty(); });
+                if (out == pending_.end()) out = pending_.begin();
+                if (!out->closing) {
+                    LogEntry e;
+                    e.unixMs = unixMs();
+                    e.status = 429;
+                    e.error = errorInfo(ErrorId::McpTooMany).code;
+                    log_(e);
+                }
+                closeSocket(out->socket);
+                pending_.erase(out);
             }
             Pending p;
             p.socket = c;
@@ -493,6 +502,7 @@ private:
 
 Service::Service(ServerOptions options) : options_(std::move(options)), hub_(options_.jobTimeout) {
     services_.userDir = options_.userDir;
+    services_.proposals.tokenKey = [dir = options_.userDir] { return sqn::mcp::tokenKey(readToken(dir)); };
     addAllTools(tools_);
 }
 
@@ -569,8 +579,12 @@ void Service::addLog(LogEntry e) {
                 log_.erase(it);
                 break;
             }
-    if (log_.size() >= kLogEntries) log_.erase(log_.begin());
-    log_.push_back(std::move(e));
+    std::vector<LogEntry>& list = e.change || !e.note.empty() ? changes_ : log_;
+    if (list.size() >= kLogEntries) {
+        droppedChanges_ += &list == &changes_;
+        list.erase(list.begin());
+    }
+    list.push_back(std::move(e));
 }
 
 void Service::stop() {
@@ -651,16 +665,64 @@ void Service::tick() {
     if (listener_ == nullptr && !status().problem.empty() && Clock::now() >= retryAt_) start();
 }
 
-bool Service::renewToken() { return sqn::mcp::renewToken(options_.userDir); }
+std::vector<Proposal> Service::listProposals(const std::string& instanceId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    return services_.proposals.list(instanceId);
+}
+
+AcceptStatus Service::acceptProposal(const std::string& proposalId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    // Like a job: what runs here may close an instance, then stop() waits for the next tick.
+    ++ticking_;
+    const AcceptStatus status = services_.proposals.accept(proposalId);
+    --ticking_;
+    return status;
+}
+
+bool Service::rejectProposal(const std::string& proposalId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    return services_.proposals.reject(proposalId);
+}
+
+void Service::clearDecidedProposals(const std::string& instanceId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    services_.proposals.clearDecided(instanceId);
+}
+
+double Service::louderNotice(const std::string& instanceId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    return services_.proposals.notice(instanceId);
+}
+
+void Service::dismissLouderNotice(const std::string& instanceId) {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    services_.proposals.dismissNotice(instanceId);
+}
+
+bool Service::renewToken() {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    if (!sqn::mcp::renewToken(options_.userDir)) return false;
+    services_.proposals.revoke();
+    return true;
+}
 
 ServerStatus Service::status() const {
     const std::lock_guard<std::mutex> l(statusMutex_);
     return status_;
 }
 
+size_t Service::droppedChanges() const {
+    const std::lock_guard<std::mutex> l(statusMutex_);
+    return droppedChanges_;
+}
+
 std::vector<LogEntry> Service::log() const {
     const std::lock_guard<std::mutex> l(statusMutex_);
-    return log_;
+    std::vector<LogEntry> all;
+    all.reserve(log_.size() + changes_.size());
+    std::merge(log_.begin(), log_.end(), changes_.begin(), changes_.end(), std::back_inserter(all),
+               [](const LogEntry& a, const LogEntry& b) { return a.unixMs < b.unixMs; });
+    return all;
 }
 
 }  // namespace sqn::mcp

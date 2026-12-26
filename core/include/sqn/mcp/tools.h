@@ -6,10 +6,13 @@
 // copies and watches ctx.cancelled.
 #pragma once
 
+#include <atomic>
 #include <chrono>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,12 +24,37 @@
 namespace sqn::mcp {
 
 // What the tools of one server share.
+// save_preset cannot fill the person's folder: this many per run of the program, and it leaves this much room below the
+// limit of kMaxUserPresets files.
+inline constexpr int kMcpSavesPerSession = 500;
+inline constexpr size_t kMcpSaveHeadroom = 100;
+
+// The drafts a client sent, so that it need not send them again (spec 5.2): checked patch texts in memory only, few and
+// small, the one used longest ago is dropped. What another token sent is not there.
+inline constexpr size_t kMaxDrafts = 16, kMaxDraftBytes = 128 * 1024;
+class DraftStore {
+public:
+    // Its random id; the same text again gives the same id. "": too large to keep (or no random bytes).
+    std::string keep(std::string patch, size_t tokenKey);
+    std::optional<std::string> find(const std::string& id, size_t tokenKey);
+
+private:
+    struct Draft {
+        std::string id, patch;
+        size_t tokenKey;
+    };
+    std::mutex m_;
+    std::deque<Draft> items_;  // the one used last is at the back
+};
+
 struct ToolServices {
     std::filesystem::path userDir;  // the presets folder is <userDir>/Presets
-    ProposalStore proposals;        // message thread only
     std::mutex render, dice;        // one preview and one throw at a time
     std::mutex save;                // one preset save at a time, at most one per second
     std::chrono::steady_clock::time_point lastSave{};
+    std::atomic<int> saves{0};      // files written by save_preset
+    DraftStore drafts;
+    ProposalStore proposals;        // message thread only; last, its background work uses the mutex above
 };
 
 struct ToolContext {
@@ -34,6 +62,7 @@ struct ToolContext {
     std::function<bool()> cancelled;  // true: the server is stopping, give up
     ToolServices* services = nullptr;
     std::string client;  // the client's self-description, cleaned
+    size_t tokenKey = 0;  // token.h: with which token it came
 };
 
 struct ToolResult {

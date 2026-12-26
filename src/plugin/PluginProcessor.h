@@ -11,6 +11,7 @@
 #include "AppSupport.h"
 #include "BlockFolder.h"
 #include "DiceController.h"
+#include "GuardCheck.h"
 #include "McpLink.h"
 #include "PresetService.h"
 #include "sqn/engine.h"
@@ -119,7 +120,7 @@ public:
     // is reported to the host as a gesture (begin, value, end): one per command, or, between beginEdit and endEdit
     // (a knob drag, the dice), one per parameter for the whole edit. Nesting is counted.
     sqn::CommandResult execute (const sqn::Command& cmd) { interruptStepEdit(); applyWaitingLoads(); return session_.execute (cmd); }
-    sqn::CommandResult undo() { interruptStepEdit(); applyWaitingLoads(); return session_.undo(); }
+    sqn::CommandResult undo (std::span<const sqn::Setting> keep = {}) { interruptStepEdit(); applyWaitingLoads(); return session_.undo (keep); }
     sqn::CommandResult redo() { interruptStepEdit(); applyWaitingLoads(); return session_.redo(); }
     sqn::CommandResult load (sqn::Document d) { interruptStepEdit(); applyWaitingLoads(); return session_.load (std::move (d)); }
     void beginEdit();
@@ -176,6 +177,7 @@ public:
 
     // ---- The MCP server (McpLink.h): off unless the person switched it on. Message thread.
     ui::McpLink& mcp() { return mcp_; }
+    ui::GuardCheck& guard() { return guard_; }
     void updateTrackProperties (const TrackProperties& p) override { mcp_.setTrackName (p.name.value_or (juce::String())); }
 
     // ---- The dice (DiceController.h): its own thread, history and choices. Message thread.
@@ -290,6 +292,7 @@ private:
     std::mutex savedLock_;
     std::shared_ptr<const sqn::Document> savedDoc_;
     std::string savedRejected_;
+    bool savedGuarded_ = false;
     // A state or a program from another thread is loaded here, on the message thread. The caller waits for that, but not for
     // ever: the host's main thread may be waiting for the caller, and both would hang. After the limit the call returns and
     // the load happens when the message thread is free; only in that case the old sound plays until then. A save meanwhile
@@ -320,6 +323,7 @@ private:
     std::atomic<bool> clip_ { false };
     std::atomic<bool> startChoicePending_ { true };
     AppSupport app_;
+    ui::GuardCheck guard_ { session_ };  // after the session: its thread ends first
     ui::McpLink mcp_ { *this };
     std::unique_ptr<ui::DiceController> dice_;  // last: it uses the session and ends first
 

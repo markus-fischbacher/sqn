@@ -310,9 +310,72 @@ void removeLangListener (LangListener* l) { langListeners().remove (l); }
 
 juce::String tr (Text t, std::initializer_list<TextArg> args)
 {
-    auto s = tr (t);
-    for (const auto& a : args)
-        s = s.replace ("{" + juce::String (a.name) + "}", a.value);
-    return s;
+    // One pass over the text of the table: what is filled in (a client's name, say) is never searched for places itself.
+    const auto pattern = tr (t);
+    juce::String s;
+    int from = 0;
+    for (int open = pattern.indexOfChar (from, '{'); open >= 0; open = pattern.indexOfChar (from, '{'))
+    {
+        const int close = pattern.indexOfChar (open, '}');
+        if (close < 0)
+            break;
+        const auto name = pattern.substring (open + 1, close);
+        const auto* found = std::find_if (args.begin(), args.end(), [&name] (const TextArg& a) { return name == a.name; });
+        s += pattern.substring (from, open);
+        s += found != args.end() ? juce::String (found->value) : pattern.substring (open, close + 1);
+        from = close + 1;
+    }
+    return s + pattern.substring (from);
+}
+
+// ------------------------------------------------------------------------------------------------ JumpMark
+
+JumpMark::JumpMark()
+{
+    setInterceptsMouseClicks (false, false);
+    setVisible (false);
+}
+
+void JumpMark::show (juce::Component& t)
+{
+    aim = &t;
+    until = juce::Time::getMillisecondCounterHiRes() + kMs;
+    setVisible (follow());
+    toFront (false);
+    repaint();
+    startTimer (30);
+}
+
+bool JumpMark::follow()
+{
+    auto* t = aim.getComponent();
+    auto* host = getParentComponent();
+    if (t == nullptr || host == nullptr)
+        return false;
+    for (auto* c = t; c != host; c = c->getParentComponent())
+        if (c == nullptr || ! c->isVisible())
+            return false;
+    auto area = host->getLocalArea (t, t->getLocalBounds()).expanded (2);
+    for (auto* v = t->findParentComponentOfClass<juce::Viewport>(); v != nullptr; v = v->findParentComponentOfClass<juce::Viewport>())
+        area = area.getIntersection (host->getLocalArea (v, v->getLocalBounds()));
+    setBounds (area);
+    return ! area.isEmpty();
+}
+
+void JumpMark::timerCallback()
+{
+    const bool on = juce::Time::getMillisecondCounterHiRes() < until && follow();
+    setVisible (on);
+    if (! on)
+        stopTimer();
+}
+
+void JumpMark::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (1.0f);
+    g.setColour (col::accent().withAlpha (0.14f));
+    g.fillRoundedRectangle (r, theme().radiusControl);
+    g.setColour (col::accent());
+    g.drawRoundedRectangle (r, theme().radiusControl, 2.0f);
 }
 }  // namespace ui

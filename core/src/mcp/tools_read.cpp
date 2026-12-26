@@ -115,8 +115,13 @@ ToolResult getProposal(const json::Value& args, ToolContext& ctx) {
         } else if (p->state == ProposalState::Accepted) {
             out = ToolResult::ok("{\"state\":\"accepted\",\"result\":" + (p->result.empty() ? std::string("{}") : p->result) + "}");
         } else {
-            out = toolError(ErrorId::McpProposalGone, "Read the patch again and propose the change once more.",
-                            std::string("\"state\":\"") + (p->state == ProposalState::Rejected ? "rejected" : "expired") + "\"");
+            const bool no = p->state == ProposalState::Rejected;
+            out = toolError(ErrorId::McpProposalGone,
+                            no ? "The person rejected it. Do not send the same change again unless they ask for it."
+                            : p->revoked  ? "The person renewed the access token since. Propose it again only if it is still wanted."
+                            : p->newSound ? "Nobody decided in time. Send save_preset with the draft again if it is still wanted."
+                                          : "Read the patch again and propose the change once more.",
+                            std::string("\"state\":\"") + (no ? "rejected" : "expired") + "\"");
         }
     });
     return s == CallStatus::Ok ? out : ToolResult::callFailed(s);
@@ -135,19 +140,21 @@ std::string rolesJson(const char* roles) {
 
 ToolResult getReference(const json::Value& args, ToolContext&) {
     if (args.find("name") == nullptr) {
-        std::string o = "{\"entries\":[";
+        std::string o = "{\"entries\":[{\"name\":" + jsonString(kPresetGuideName) +
+                        ",\"signature\":\"preset_guide\",\"kind\":\"guide\",\"short\":\"How to write and save new presets, with an example.\"},";
         for (int i = 0; i < kReferenceCatalogSize; ++i) {
             const ReferenceInfo& r = kReferenceCatalog[i];
-            o += (i ? "," : "") + std::string("{\"name\":") + jsonString(r.name) + ",\"signature\":" + jsonString(r.sig) +
+            o += (i ? "," : "") + std::string("{\"name\":") + jsonString(r.name) + ",\"signature\":" + jsonString(r.sigEn) +
                  ",\"kind\":" + jsonString(r.kind) + ",\"short\":" + jsonString(r.shortEn) + "}";
         }
         return ToolResult::ok(o + "]}");
     }
     const std::string name = textArg(args, "name");
+    if (name == kPresetGuideName) return ToolResult::ok(presetGuideJson());
     const ReferenceInfo* r = findReference(name.c_str());
     if (r == nullptr || std::strlen(name.c_str()) != name.size())
         return toolError(ErrorId::McpUnknownReference, "Call get_reference without a name for the list.");
-    return ToolResult::ok("{\"name\":" + jsonString(r->name) + ",\"signature\":" + jsonString(r->sig) + ",\"kind\":" + jsonString(r->kind) +
+    return ToolResult::ok("{\"name\":" + jsonString(r->name) + ",\"signature\":" + jsonString(r->sigEn) + ",\"kind\":" + jsonString(r->kind) +
                           ",\"roles\":" + rolesJson(r->roles) + ",\"unit\":" + jsonString(r->unitEn) + ",\"range\":" + jsonString(r->rangeEn) +
                           ",\"short\":" + jsonString(r->shortEn) + ",\"what\":" + jsonString(r->whatEn) +
                           ",\"example\":{\"formula\":" + jsonString(r->exampleFormula) + ",\"role\":" + jsonString(r->exampleRole) +

@@ -15,6 +15,7 @@
 - Kein KI-Code, kein API-Key und keine ausgehende Netzwerkverbindung im Synth. **Warum:** Projektregel; der Synth sendet nichts.
 - Kein Zugriff von anderen Rechnern. Kein Tunnel.
 - Keine Fernbedienung der DAW (Transport, Speichern, Spuren).
+- `render_preview` spielt keinen wartenden Vorschlag, nur den geltenden Patch oder einen Entwurf, den die Anfrage selbst mitbringt, oder ein gespeichertes Preset (5.2, seit 26.12.2026).
 - Keine Noten an die Live-Ausgabe. **Warum:** Ein Client soll nie überraschend Ton erzeugen.
 - Nie Ton aus der Live-Ausgabe an den Client, keine Aufnahme. **Warum:** Dort kann Dein Spiel liegen. Ton gibt es nur als eigene Probe-Wiedergabe des Patches.
 - Kein Dateisystem-Werkzeug. Die einzige Datei, die ein Client entstehen lassen kann, ist ein neues Preset (`save_preset`).
@@ -77,13 +78,13 @@ Die MCP-Autorisierung (OAuth 2.1) ist **optional**. HTTP-Server *sollen* sie nut
 - Mindestens 128 Bit aus dem Zufallsgenerator des Betriebssystems, eines pro Installation.
 - Datei im Nutzerordner, nur für Dich lesbar. Nie in Logs, Adressen, Patches, Projekten oder im Repository.
 - Vergleich in konstanter Zeit. **Warum:** Die Antwortzeit verrät sonst, wie viele Zeichen stimmen.
-- Knopf „Token erneuern“: Das alte gilt sofort nicht mehr, in allen Prozessen.
+- Knopf „Token erneuern“: Das alte gilt sofort nicht mehr, in allen Prozessen. Vorschläge, die mit dem alten Token kamen, verfallen: im selben Prozess sofort, in anderen spätestens beim Klick auf „Übernehmen“ (Entscheidung von Maxx, 26.12.2026). **Warum:** Man erneuert das Token meist, weil man einem Programm nicht mehr traut.
 - War die Token-Datei für andere les- oder schreibbar, erzeugt SQN ein neues Token. Den Ordner `mcp` schließt SQN bei jedem Start ab. **Warum:** Wer die Datei lesen oder ändern konnte, kennt den alten Wert vielleicht schon.
 
 ### 3.2 Prüfungen vor jeder Verarbeitung (in dieser Reihenfolge)
 
 1. Größe von Kopfzeilen und Körper.
-2. `Host` ist genau `127.0.0.1:<Port>` oder `localhost:<Port>`, sonst 403.
+2. `Host` ist genau `127.0.0.1:<Port>`, sonst 403, auch bei `localhost:<Port>` (**Entscheidung Maxx, 24.12.2026**). **Warum:** `localhost` kann auch `[::1]` bedeuten. Dort lauscht SQN nicht, ein fremdes Programm kann aber genau dort lauschen und bekäme das Token, ohne dass SQN etwas merkt. Trage in Deinem KI-Programm deshalb `127.0.0.1` ein.
 3. `Origin` vorhanden: 403. Fehlt er, geht es weiter. Die Spezifikation verlangt 403 bei ungültigem `Origin`. **Warum so streng:** Unsere Clients sind keine Webseiten; wir kennen keinen gültigen. So scheitert DNS-Rebinding.
 4. Token.
 5. Erst jetzt wird JSON gelesen, mit dem strengen Leser des Kerns (`sqn/json.h`).
@@ -99,7 +100,7 @@ Keine CORS-Header, `OPTIONS` wird abgelehnt.
 | Gleichzeitige Verbindungen | 4 |
 | Anfragen / davon Änderungen | 20 pro s / 5 pro s |
 | Lesen einer Anfrage / Warten auf Message-Thread | 5 s / 2 s |
-| Render | 1 gleichzeitig, höchstens 4 s Ton, höchstens 10 s Rechenzeit |
+| Render | 1 gleichzeitig, höchstens 4 s Ton und 16 Noten, höchstens 10 s Rechenzeit (mit Macro-Test für alles zusammen) |
 | Befehle in einer Gruppe | 1024, Tiefe 4 (`kMaxBatchCommands`, `kMaxBatchDepth`) |
 | Preset speichern | höchstens 1 pro s, Datei höchstens 1 MiB, Ordner höchstens 2000 Dateien |
 
@@ -112,6 +113,39 @@ Keine CORS-Header, `OPTIONS` wird abgelehnt.
 - Den Limiter ändern (entschieden O10). **Achtung:** `limiter` und `limiter_ceiling_db` sind normale Patch-Einstellungen, `SetSetting` und `SetPatch` würden beides annehmen. Der Server braucht eine eigene Sperre:
   - `set_setting` und `set_effect` lehnen beide mit `SQN-M011` ab.
   - `load_patch` und `load_preset` laden den Patch, behalten aber **Deine** Limiter-Einstellungen. Das Ergebnis enthält die Warnung `SQN-M014`.
+- Deine Lautstärke ändern (**Entscheidung Maxx, 24.12.2026**). **Warum:** Zusammen mit dem Patch-Pegel konnte eine KI den Ton um etwa 45 dB anheben. Das kann Ohren und Boxen schaden.
+  - Der **Master-Regler** (`master_gain_db`) ist gesperrt wie der Limiter, auf jedem Weg: `set_setting` lehnt ab (`SQN-M011`), `load_patch`, `load_preset`, Würfel und `undo` behalten Deinen Wert.
+  - Der **Patch-Pegel** (`patch_gain_db`) darf beliebig nach unten. Nach oben darf die KI höchstens **6 dB** über den Wert, den Du zuletzt **selbst** eingestellt, geladen oder mit „Klang behalten“ behalten hast. Einen Vorschlag anzunehmen hebt diesen Ausgangswert nicht an, ebenso wenig Rückgängig, Wiederholen oder A/B zwischen Schritten der KI. Mehrere Schritte zählen zusammen, nicht einzeln. Dein Wert gehört zum Stand des Klangs: Nimmst Du eine eigene Änderung zurück oder wiederholst sie, geht er mit. **Entscheidung Maxx, 24.12.2026:** 6 dB sind bestätigt.
+  - `set_setting` und `undo` lehnen darüber ab. `load_patch` senkt den Pegel aus der Datei auf diese Grenze und sagt das als Warnung.
+  - `load_preset` und der Würfel behalten ihren Pegel: Presets und Würfe sind auf etwa -18 LUFS ausgeglichen, ein leiser Klang braucht dafür viel Pegel. **Warum:** Die Werks-Presets und Klänge liegen zwischen -8,8 und +21,8 dB, der Start-Patch bei -6,3 dB. 13 von 27 lägen über der Grenze und wären sonst zu leise. Ein Vorschlag, der den Pegel anhebt, sagt das.
+  - Lauter geht es auch über Formel, Regler, Macro oder Effekt. Das verbietet SQN nicht, aber es **misst**, nicht auf dem Audio-Thread und nicht hörbar:
+    - Verglichen wird mit dem **letzten Klang, den Du selbst gemacht hast**, nicht mit dem vorigen Schritt der KI, und mit Deinem eingestellten Master. **Warum:** Viele kleine Schritte würden sonst nie auffallen. Dein eigener Klang ändert sich nur, wenn Du selbst etwas änderst, etwas lädst oder „Klang behalten“ drückst. Rückgängig, Wiederholen, A/B und der Verlauf des Würfels zählen nicht, solange Änderungen der KI im Klang sind.
+    - Gemessen wird mit der Abtastrate, mit der der Host gerade läuft (ohne Host 48 kHz). **Warum:** Eine Formel mit `sr` kann bei 44,1 kHz viel lauter sein als bei 48 kHz. Ändert sich die Rate, verfallen wartende Vorschläge.
+    - Gespielt werden tiefe, mittlere und hohe Note, ein hart angeschlagener Akkord, eine lange Note (6 s) und einmal alle Regler und Macros ganz unten und ganz oben. Es zählen die lautesten 0,4 s. Wird die Zeit knapp (8 s), fallen lange Note und Regler weg.
+    - Ab 3 dB mehr steht das im Vorschlag und als `louder_db` in der Antwort. Solange gemessen wird, kann man nicht übernehmen. Klappt die Messung nicht, sagt der Vorschlag das. Die Hinweistexte sagen der KI, dass `louder_db` gegen Deinen letzten eigenen Klang rechnet, also alle Schritte seither zusammen. Ein abgelehnter Vorschlag sagt ihr außerdem, dass sie dieselbe Änderung nicht ungefragt noch einmal schicken soll.
+    - **„Klang behalten“ setzt den Vergleich neu** (Entscheidung Maxx, 24.12.2026): Der behaltene Klang ist ab dann Dein eigener. `louder_db`, die Warnungen und die 6 dB beim Patch-Pegel rechnen gegen ihn. Eine angezeigte Warnung verschwindet. Noch wartende Vorschläge verfallen (außer „Preset speichern“), denn sie wurden gegen den alten Klang gemessen; die KI kann sie neu vorschlagen. Gehst Du danach mit Rückgängig zu einem Schritt der KI zurück, den Du nie behalten hast, bleibt der behaltene Klang der Vergleich, und der Schutz ist wieder an. Ein gespeichertes und neu geladenes Projekt ist wieder Dein eigener Klang.
+    - **Ohne Bestätigung** steht ein deutlicher Anstieg im Feld, in der Statuszeile und im Protokoll, bis Du „Verstanden“ drückst oder selbst etwas änderst (Rückgängig zwischen Schritten der KI zählt nicht).
+    - **Grenze:** Ein Klang, der nur an einer nicht gespielten Stelle laut wird (andere Note, Modulationsrad, spätere Songposition), fällt nicht auf. Dafür gibt es den Schutz (nächster Punkt).
+- **Schutz, solange Du Änderungen der KI nicht behalten hast** (Entscheidung Maxx, 24.12.2026):
+  - **Was er tut:** Der Limiter ist an, auch wenn Du ihn abgeschaltet hast, und seine Obergrenze ist der kleinere Wert aus Deiner Obergrenze und **Master + 5 dB**. Sie folgt dem Master, während Du oder der Host ihn bewegen, und reicht dafür auch unter die −24 dB Deiner eigenen Einstellung. Sie gleitet: nach unten in wenigen Millisekunden, nach oben langsamer, damit nichts knackt. Deine gespeicherten Limiter-Werte werden nie überschrieben. Patches ohne Änderungen der KI klingen Bit für Bit wie ohne Schutz.
+  - **Warum 5 dB:** Beim Master auf Werkstellung (−6 dB) kostet das nichts, weil Deine Obergrenze von −1 dB ohnehin darunter liegt. Bei leisem Master (−30 dB) wird der schlimmste gemessene Anstieg von 49,5 auf 25,8 LU gedeckelt. Von 46 Klängen (Werk, eingebaute, Entwürfe) ändert sich dabei keiner auf einer Note und 6 auf einem harten Akkord um mehr als 1 LU, höchstens um 2,5 LU.
+  - **Grenze:** Er begrenzt Spitzen, nicht die Lautheit. Ein sehr leiser Klang kann trotzdem rund 25 LU lauter werden. Die Warnung bleibt deshalb nötig.
+  - **Wann er an ist:** nach jeder Änderung der KI am Klang, auch nach einem angenommenen Vorschlag, `load_preset` oder `roll_dice` der KI. Reine Änderungen an Namen oder an der Lage im Canvas zählen nicht. Rückgängig, Wiederholen, A/B und der Verlauf des Würfels bringen ihn so zurück, wie er zu dem Stand gehörte.
+  - **Was „Klang behalten“ freigibt:** genau den Klang, den Du in diesem Moment hörst, und was Du danach daraus machst. Kein anderer Stand der KI: Ein früherer, paralleler oder späterer Klang steht wieder unter dem Schutz. Kommt genau der behaltene Klang durch Deine Hand zurück (Rückgängig, Wiederholen, A/B, „Zurück zum Original“), ist er frei. Namen, Positionen auf dem Canvas, Würfel-Sperren, Master und Limiter zählen dabei nicht zum Klang. Wartet beim Klick ein Ladevorgang des Hosts, wird nur dieser ausgeführt und nichts behalten. **Warum:** Du hast nur das gehört, was Du behalten hast.
+  - **Wann er endet:** durch Deinen Knopf **„Klang behalten“** (Statuszeile und Seite „Vorschläge“, auch bei ausgeschaltetem KI-Zugriff), oder wenn von den Änderungen der KI **nichts mehr im Klang ist**: Du lädst ein Preset, eine Vorlage, eine Datei oder ein Projekt, setzt auf „Init“, nimmst die Änderungen zurück oder würfelst neu, ohne dass Teile der KI stehen bleiben. Regler drehen und Speichern beenden ihn nicht. **Kein Werkzeug der KI** kann ihn beenden.
+  - **Was ihn nicht beendet:** „Mutieren“. Ein neuer Wurf, bei dem ein **gesperrter** Teil der KI stehen bleibt (Slot, Regler, Morph, XY-Pad), oder bei dem etwas stehen bleibt, das jeder Wurf übernimmt und das die KI geändert hat (Effekte, Stimmen-Einstellungen, Macros, Positionen). Außerdem alles, was Teile nur verschiebt: Bausteine einfügen, Morph ändern, A nach B kopieren. **Warum:** Der Schutz gilt, solange nicht behaltene Änderungen der KI im Klang sind.
+  - **Was Du beim Ende des Schutzes hörst** (außer bei „Klang behalten“): Was gerade klingt, war unter dem Schutz und soll nie ohne ihn zu hören sein. SQN übernimmt den neuen Patch, blendet alle Stimmen aus und leert die Effekte, und erst wenn nichts Altes mehr klingt, geht die Obergrenze wieder hoch (nach rund 0,1 s). Eine **gehaltene Taste** setzt kurz ab und schlägt mit dem neuen Klang neu an. Neue Noten klingen sofort, bis zum Ende des Ausblendens noch unter dem Schutz; sind Effekte an, gehen die ersten 30 ms im Ausblenden unter. Das gilt für jeden Weg: Rückgängig, Wiederholen, neuer Wurf, Preset, Programmwechsel des Hosts, Projekt laden, A/B.
+  - **Was Du bei „Klang behalten“ hörst:** Lauter werden darf nur, was der behaltene Klang selbst spielt. **Warum:** Sonst könnte die KI erst laut und dann leise arbeiten, und ein Klick auf eine harmlos aussehende dB-Zahl würde die alten lauten Echos oder Töne hochziehen.
+    - Eine **gehaltene Note**, die **nach der letzten Änderung** am Klang angeschlagen wurde, läuft ohne Lücke und ohne neuen Anschlag weiter.
+    - Alle anderen Stimmen werden ausgeblendet, auch gehaltene. Eine noch gedrückte Taste schlägt sofort mit dem behaltenen Klang neu an. „Änderung“ ist alles, was den Klang ändern kann: Patch, Regler, Makros, Morph, XY-Pad, Effekte, Einstellungen. Auch Deine eigene und die Automation des Hosts zählen. **Warum:** Eine Stimme kann sich merken, was vorher war (zum Beispiel mit `integ`), auch wenn der Regler längst zurücksteht.
+    - **Echos und Hall:** SQN blendet den Effektanteil in 30 ms aus und leert die Effekte. Das trockene Signal bleibt unberührt, danach bauen sich Echos und Hall neu auf. Bei 100 % Effektanteil gibt es kein trockenes Signal: Dann ist auch die gehaltene Note kurz weg.
+    - Erst wenn das Alte still ist, geht die Obergrenze hoch.
+  - **Wie SQN das weiß:** Bei jeder Änderung der KI merkt es sich, welche Teile sie geschrieben hat. Dazu zählen auch die Bindungen, die sie setzt (Macro an Regler, an Effekt oder an die Filter-Resonanz, Zahl an Regler). Was der Würfel selbst neu schreibt, gehört nicht dazu. **Nach dem erneuten Öffnen eines Projekts** ist diese Liste weg. Dann gilt alles als von der KI, was vom Init-Patch abweicht: lieber ein Knopfdruck zu viel.
+  - **Vor dem ersten Klick:** SQN spielt den Klang mit und ohne Schutz. Wird er beim Behalten ab 3 dB lauter, steht die Zahl auf dem Knopf. Solange gemessen wird, ist der Knopf gesperrt, und eine halbe Sekunde danach noch wirkungslos.
+  - **Speichern des Projekts:** Ob der Schutz an ist, steht im Zustand des Plugins und der App, **nicht** in der `.sqnpatch`-Datei. Ein Zustand ohne diese Angabe lädt ohne Schutz.
+  - **Lücke der Messung:** Gemessen werden nur bestimmte Noten, Anschlagstärken und Zeiten. Ein Klang, der erst bei einer nicht gespielten Anschlagstärke laut wird oder später als die gemessene Zeit nach dem Anschlag, fällt nicht auf. Der Schutz selbst wirkt auch dann.
+  - **Beim Einschalten** geht die Obergrenze für das, was schon klingt, in wenigen Millisekunden herunter. Eine Note, die dann beginnt, ist vom ersten Sample an begrenzt.
+  - **Lücke:** Ein Preset, das die KI gespeichert hat und das Du später lädst, spielt ohne Schutz. Die Datei sagt nicht, dass sie von der KI stammt, und das Format wird dafür nicht geändert. Dasselbe gilt für ein Preset, das **Du** speicherst, solange der Schutz an ist.
 - Den Ton der Live-Ausgabe bekommen.
 - Das Rechenbudget sprengen oder Audio-Werte am NaN-Schutz vorbeischieben (gleicher Prüfer, gleiche Kostenregel).
 
@@ -155,7 +189,7 @@ Beim Abbau wartet der Message-Thread nie auf einen Server-Thread, der auf ihn wa
 
 ## 5. Werkzeuge
 
-Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas ändert oder speichert, zusätzlich `revision`. Ohne `instance_id` gehen `list_instances`, `get_reference`, `list_presets`, `list_blocks` und `get_block`. Änderungen antworten mit `{revision, changed, problems[], warnings[]}`; `problems` kommt aus `Session::status()`. Regler heißen wie in Formeln (`k1`, `m1`), intern zählt der Befehl ab 0. Slots werden mit `SlotId` angesprochen, nie mit Position. Die Liste ist sortiert und immer gleich (Vorgabe der [Tools-Seite](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Lesende Werkzeuge tragen den Hinweis `readOnlyHint`; er ist nur ein Hinweis und kein Schutz.
+Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas ändert oder speichert, zusätzlich `revision`. Ohne `instance_id` gehen `list_instances`, `get_reference`, `list_presets`, `get_preset`, `list_blocks` und `get_block`, außerdem `render_preview` mit `draft`, `draft_id` oder `preset_id` (5.2) und `save_preset` mit `draft` oder `draft_id` (5.3). Änderungen antworten mit `{revision, changed, problems[], warnings[]}`; `problems` kommt aus `Session::status()`. Regler heißen wie in Formeln (`k1`, `m1`), intern zählt der Befehl ab 0. Slots werden mit `SlotId` angesprochen, nie mit Position. Die Liste ist sortiert und immer gleich (Vorgabe der [Tools-Seite](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Lesende Werkzeuge tragen den Hinweis `readOnlyHint`; er ist nur ein Hinweis und kein Schutz.
 
 | Name | Eingabe | Ergebnis | Vorhandener Befehl / Funktion | Fehler |
 | --- | --- | --- | --- | --- |
@@ -166,8 +200,9 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `set_formula` | `slot`, `text` | Änderung; eine fehlerhafte Formel wird abgelehnt (O12) | Trockenlauf, dann `makeFormulaEdit` (`SetFormula` + `RebindConstants`) | P, C001, C007, C013, C024 |
 | `edit_slots` | Liste: hinzufügen, entfernen, verschieben, Rolle, Name, Option | Änderung | `AddSlot`, `RemoveSlot`, `MoveSlot`, `SetRole`, `SetSlotName`, `SetSlotOption` | C001–C009, C021, C027, P027–P031 |
 | `set_knob` | Liste: `knob`, `value?`, `default?`, `range?`, `name?` | Änderung | `SetParam`, `SetParamDefault`, `SetParamRange`, `RenameParam` | C008–C012, C022 |
-| `set_macro` | `macro`, `value?`, `name?`, `bind?`/`unbind?` | Änderung | `SetParam`, `RenameParam`, `BindMacro`, `UnbindMacro` | C008–C012 |
+| `set_macro` | `macro`, `value?`, `name?`, `bind?`/`unbind?` (Ziel: Regler oder Filter-Resonanz) | Änderung | `SetParam`, `RenameParam`, `BindMacro`, `UnbindMacro`, `BindResonanceMacro`, `UnbindResonanceMacro` | C008–C012 |
 | `set_constant_binding` | `slot`, `ordinal`, `knob` oder `id` | Änderung | `BindConstant`, `UnbindConstant` | C014–C017 |
+| `number_to_knob` | `slot`, `ordinal` | Änderung, dazu Regler, Wert, Bereich | `planNumberKnob` („Zahl zum Regler“, ein Undo-Schritt) | C001, C015, C017, M019, M020 |
 | `set_setting` | `name`, `value` (Namen aus `settingInfo`) | Änderung | `SetSetting`, `SetPatchName` | C010, C011, M011 |
 | `set_effect` | Effekt-Regler, `value?`, Macro-Bindung | Änderung | `SetSetting`, `BindEffectMacro`, `UnbindEffectMacro` | C011, M011 |
 | `set_morph` | Knoten oder XY-Pad, Position | Änderung | `SetMorph`, `SetXy`, `SetParam` | C025, C026, P036–P039 |
@@ -176,21 +211,22 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `insert_block` | `slot`, `id`, `update_versions?` | Änderung (ein Undo-Schritt) | `BlockLibrary`: `makeInsertCommand` | M016, M017, C, P |
 | `roll_dice` | `mode` (`new` oder `mutate`), `type` (`kick`, `bass`, `arp`, `pad`, `stab`, `fx`), `strength` 0–100, `seed?` | Änderung, dazu Seed-Code und Zahl der Versuche | `Dice`: `roll`, dann `SetPatch` | D001–D005, M009 |
 | `undo` | – | Änderung | `Session` Rückgängig, nur eigene Schritte (O16) | M015 |
-| `list_presets` | `category?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
+| `list_presets` | `category?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags; was mitgeliefert ist, auch mit Beschreibung | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
+| `get_preset` | `id` aus der Liste | der ganze Patch dieses Eintrags, ohne ihn zu laden (13.11) | `PresetLibrary`, `serializePatch` | M010 |
 | `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |
 | `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
-| `save_preset` | `name`, `category?`, `tags?`, `description?` | gespeicherter Name | `PresetLibrary`, `serializePatch` | R001–R004, R008, M009 |
+| `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?`, `draft_id?`, `changes?` | gespeicherter Name und `clicks`, beim Entwurf auch Pegel und `draft_id` | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M011, M021, M022 |
 | `get_proposal` | `proposal_id` | wartet, übernommen, abgelehnt oder verfallen | neu (Abschnitt 7) | M005, M008 |
-| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `include_audio?` (Standard `false`) | Messwerte immer, Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
+| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `notes?`, `bpm?`, `macro_test?`, `include_picture?`, `include_audio?` (Standard `false`), `draft?`, `draft_id?`, `changes?`, `category?`, `preset_id?` | Messwerte immer, Bild und Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M005, M009, M010, M011, M012, M018, M022 |
 | `get_reference` | `name?` | Referenzeintrag oder Liste | `functions.json` | M013 |
 
-**Messwerte (entschieden O14):** Spitze, True Peak, LUFS, RMS, DC, Zahl der NaN/Inf-Werte. Das gibt es in `render_lib.h` schon und kommt in Version 1. Helligkeit und Attack (Plan) kommen später. Gerendert wird mit eigenem `Synth` auf einer Kopie, außerhalb von Audio- und Message-Thread.
+**Messwerte (entschieden O14):** Spitze, True Peak, LUFS, RMS, DC, Zahl der NaN/Inf-Werte. Das gibt es in `render_lib.h` schon und kommt in Version 1. Helligkeit und Attack (Plan) kommen später. (Seit 26.12.2026 gibt es sie, mit weiteren Werten, siehe 5.2.) Gerendert wird mit eigenem `Synth` auf einer Kopie, außerhalb von Audio- und Message-Thread.
 
 **Bausteine.** Der Server nutzt genau die vier Aufrufe aus `SPEC-bausteine`, Abschnitt 11, und nennt Bausteine nur über die `id`. Alles Weitere folgt Abschnitt 6 dort: freie Regler, Namen in der Sprache Deiner Oberfläche, alles als ein Schritt. Steckt im Patch eine andere Version desselben Bausteins, fragt die Oberfläche „Alle Aufrufe umstellen?“. Ohne `update_versions: true` lehnt der Server deshalb ab (`SQN-M017`).
 
 **Würfel.** Der Server ruft dieselbe Funktion wie die Knöpfe (`SPEC-wuerfel`, Abschnitt 15). Sie läuft auf dem Arbeits-Thread und darf länger als die 2 s aus Abschnitt 4 dauern; erst das fertige Ergebnis geht als Auftrag an den Message-Thread. Sperren, Sicherheitsnetz, Verlauf und die Regeln zum Verwerfen gelten unverändert: Hast Du inzwischen etwas geändert, verfällt der Wurf (`SQN-M006`). Ein Klick von Dir hat Vorrang (`SQN-M009`). Sperren setzt oder löst der Server nicht.
 
-**Presets laden.** `id` ist der Schlüssel aus der Liste (`factory:<id>`, `user:<Dateiname>`, dazu die Vorlagen und ganzen Klänge). Der Server vergleicht ihn mit der gelesenen Liste und baut daraus nie einen Pfad. Namen, Tags, Beschreibungen und Schlüssel Deiner eigenen Presets stehen unter `untrusted`. Bei `load_preset` und `load_patch` bleibt der Master-Regler stehen (V16 in `SPEC-presetverwaltung`; für `load_patch` entschieden von Maxx am 23.12.2026, anders als bei „Patch-Datei laden“ von Hand). **Warum:** Sonst könnte es durch die KI plötzlich lauter werden. Beide lassen den Limiter, wie er ist (3.4). `load_patch` lehnt außerdem einen Patch mit fehlerhafter Formel ab (O12, die KI soll keinen kaputten Stand hinterlassen).
+**Presets laden.** `id` ist der Schlüssel aus der Liste (`factory:<id>`, `user:<Dateiname>`, dazu die Vorlagen und ganzen Klänge). Der Server vergleicht ihn mit den Dateinamen der Liste und baut daraus nie einen Pfad. Er liest dafür nur die Datei, die der `id` entspricht, für Mitgeliefertes gar keine (**warum:** ein voller Ordner mit großen Dateien braucht Sekunden zum Lesen). Namen, Tags, Beschreibungen und Schlüssel Deiner eigenen Presets stehen unter `untrusted`. Bei `load_preset` und `load_patch` bleibt der Master-Regler stehen (V16 in `SPEC-presetverwaltung`; für `load_patch` entschieden von Maxx am 23.12.2026, anders als bei „Patch-Datei laden“ von Hand). **Warum:** Sonst könnte es durch die KI plötzlich lauter werden. Beide lassen den Limiter, wie er ist (3.4). `load_patch` lehnt außerdem einen Patch mit fehlerhafter Formel ab (O12, die KI soll keinen kaputten Stand hinterlassen).
 
 **Ganzer Patch wechselt.** Bei `load_patch`, `load_preset`, `roll_dice` und dem `undo` davon gilt die Regel für gehaltene Noten (`SPEC-presetverwaltung`, 9.1): Gehaltene Tasten starten mit dem neuen Klang neu.
 
@@ -229,14 +265,46 @@ Zwei Arten ([Tools, Error Handling](https://modelcontextprotocol.io/specificatio
 | M016 | Baustein unbekannt | 200 |
 | M017 | im Patch steckt eine andere Version dieses Bausteins | 200 |
 | M018 | Warnung: Ton nicht mitgeschickt, „Ton an die KI senden“ ist aus | 200 |
+| M019 | kein freier Regler für eine Zahl | 200 |
+| M020 | aus dieser Zahl kann kein Regler werden (Grund steht im Hinweis) | 200 |
+| M021 | Entwurf nicht gespeichert: Die Prüfung hat ihn abgelehnt (5.3) | 200 |
+| M022 | Diesen Entwurf (`draft_id`) gibt es nicht mehr (5.2) | 200 |
 
 M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
+
+**Grenzen für einen Client, der allein arbeitet (26.12.2026):** Die Fehler der Grenzen sagen, ob und wann er es noch einmal versuchen kann: `retry` (ja/nein) und `retry_after_seconds` im Fehler, bei HTTP 429 der Kopf `Retry-After`. **Warum:** Ohne Person am Rechner muss der Client selbst wissen, ob Warten hilft.
 
 ### 5.2 `render_preview`: Messwerte und Ton (entschieden O13)
 
 **Entschieden:** Die KI darf neben den Messwerten auch den Ton der Probe-Wiedergabe bekommen. Grund (Maxx): Neuere Modelle können hören.
 
-**Was gerendert wird.** Nur der Patch der Instanz, offline, auf einer Kopie, nie die Live-Ausgabe. Eine einzelne Note, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Gerendert wird der Stand im Plugin, nie ein noch wartender Vorschlag.
+**Entwurf (26.12.2026).** Mit `draft` (ein ganzer Patch wie bei `load_patch`, als Objekt oder Text) spielt `render_preview` diesen statt des Patches der Instanz. Er wird geprüft und kompiliert wie bei `load_patch`, samt Kostenregel; Master und Limiter bekommen die Standardwerte. Antwort und Messwerte sind dieselben, dazu `draft: true`. An der Instanz ändert sich nichts: keine Revision, kein Undo-Schritt, kein Vorschlag, nichts wird geschrieben. Wird die Instanz während des Renderns geschlossen, bricht es ab (`SQN-M005`).
+
+**Preset (26.12.2026).** Mit `preset_id` (eine `id` aus `list_presets`, wie bei `get_preset`: eigenes oder Werks-Preset, Vorlage, ganzer Klang) spielt `render_preview` dieses Preset, ohne es zu laden. Geprüft wird wie beim Entwurf (kompiliert, Kostenregel), Master und Limiter bekommen die Standardwerte, die Antwort trägt `preset: true`. Die `id` wird nur mit der gelesenen Liste verglichen, nie als Pfad benutzt; unbekannt: `SQN-M010`. Nichts wird geschrieben. **Warum:** Zum Nachprüfen eines gespeicherten Klangs musste die KI vorher den ganzen Entwurf noch einmal schicken.
+
+**Genau eine Quelle je Aufruf:** der Patch der Instanz, `draft`, `draft_id` oder `preset_id`. Zwei zusammen sind ein Fehler (`-32602`). `instance_id` braucht nur der Patch der Instanz; sonst darf sie fehlen. Wird trotzdem eine genannt, muss es sie geben (`SQN-M005`), und ihr Schließen bricht das Rendern ab. „Ton an die KI senden“ gilt für alle Instanzen gleich und damit auch ohne `instance_id`.
+
+**Entwurf nur einmal schicken (26.12.2026).** Ein Entwurf, der die Prüfung besteht, bekommt eine `draft_id`. `render_preview` und `save_preset` nehmen sie statt `draft`, auf Wunsch mit `changes`: bis zu 32 Änderungen, je eine aus `{slot, formula}`, `{knob oder macro, value, min, max}` (`value` ist auch der neue Standardwert) oder `{setting, value}`. Die Änderungen laufen durch dieselben Befehle wie die Änderungs-Werkzeuge, mit denselben Fehlern; Master und Limiter bleiben gesperrt (`SQN-M011`). Danach wird alles wieder wie ein neuer Entwurf geprüft und unter einer neuen `draft_id` gemerkt. **Warum:** Die KI schickte für jede geänderte Zahl den ganzen Patch noch einmal; das kostet Text und bringt Abschreibfehler.
+
+- Gemerkt wird nur, was der Client selbst als Entwurf geschickt hat, nie Dein Patch oder ein Preset. Es kommt nichts Neues zum Lesen dazu.
+- Nur im Arbeitsspeicher, je Programm, höchstens 16 Entwürfe zu je höchstens 128 KiB (größere bekommen keine `draft_id`). Der am längsten unbenutzte fällt heraus.
+- Die ids sind zufällig (8 Byte). Nach dem Erneuern des Tokens gilt keine mehr. Unbekannt: `SQN-M022`.
+
+**Knackser (26.12.2026).** Jede Antwort hat `clicks`: Sprünge im Pegel, die man als Knacken hört. Dafür wird eine Kopie gespielt, in der jeder Oszillator statt seiner Welle eine feste Zahl ausgibt, Shaper sie durchreichen, Filter und Effekte aus sind (Note 44, 2,6 s gehalten, 3 s lang). Übrig bleibt der Verlauf des Pegels aus Amp und Gate. Den Gleichspannungsfilter am Ausgang rechnet SQN dabei zurück. Ein Sprung ist eine Stelle, an der sich die Steigung plötzlich um mehr als 0,7 % der Spitze je Sample ändert. **Warum so:** Ein Sprung kann sich so nicht im Nulldurchgang einer Welle verstecken, und eine Welle kann keinen vortäuschen. Die ersten 0,1 s zählen nicht (ein harter Anschlag ist erlaubt).
+
+| Feld | Bedeutung |
+| --- | --- |
+| `count` | Zahl der Sprünge (Stellen näher als 20 ms zählen als eine) |
+| `seconds` | die ersten 8 Zeitpunkte seit dem Tastendruck (bei 0 beginnt auch Beat 0) |
+| `strength` | wie weit sich der Pegel an der stärksten Stelle innerhalb von 2 ms bewegt, 1 = ganz |
+
+`clicks` ist `null` bei der Marke `arp` (ein Arpeggio schlägt absichtlich neu an) oder wenn die Zeit nicht reichte. Kein Werks-Preset wird gemeldet (Test). **Grenze:** Die Vorlage „arpeggio“ und die ganzen Klänge „golden-melody“ und „euclid-perc“ werden gemeldet, weil sie in jedem Schritt wirklich neu ansetzen.
+
+**Vorab sagen, was beim Speichern abgelehnt würde (26.12.2026).** Bei `draft` und `draft_id` läuft die Prüfung von `save_preset` (5.3) schon in der Vorschau und steht unter `save_check`: `{would_save: true, lufs, patch_gain_db}` oder `{would_save: false, refusal: {…}}` mit denselben Worten wie die Ablehnung. Mit `category` wird die Phrase dieser Kategorie benutzt. Die Prüfung hat höchstens 6 s von den 10 s; reicht das nicht, steht `save_check: null`. **Warum:** „Klingt nie aus“ zeigte sich sonst erst beim Speichern.
+
+**Tonhöhe je Note (26.12.2026).** Jeder Eintrag von `notes` in der Antwort hat `pitch_hz` und `pitch_cents_from_note`, gemessen dort, wo er gehalten wird und keine andere Note gehalten ist (mindestens 0,15 s), sonst `null`.
+
+**Was gerendert wird.** Der Patch der Instanz, der Entwurf oder das Preset, offline, auf einer Kopie, nie die Live-Ausgabe. Eine Note oder die Liste `notes`, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM (oder `bpm`) ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Ohne `draft` und `preset_id` wird der Stand im Plugin gerendert, nie ein noch wartender Vorschlag.
 
 **Parameter,** alle freiwillig (Standardwerte sind Startwerte):
 
@@ -246,8 +314,42 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 | `velocity` | 1 bis 127 | 100 |
 | `hold_seconds` | 0,05 bis 4 | 3 |
 | `include_audio` | Ja oder Nein | Nein |
+| `preset_id` | `id` aus `list_presets`, statt `draft` | – |
+| `notes` | 1 bis 16 Einträge `{note, start_seconds?, hold_seconds?, velocity?}`, statt `note` | – |
+| `bpm` | 20 bis 300 | 120 |
+| `macro_test` | Ja oder Nein | Nein |
+| `include_picture` | Ja oder Nein | Nein |
 
 **Warum die Note wählbar ist:** Ein Kick gehört eine Oktave tiefer geprüft als ein Lead, und ein kurzer Schlag klingt anders als eine gehaltene Fläche. In Deiner DAW erklingt dabei nichts. Das Ergebnis nennt die benutzten Werte. Die Messwerte kommen **immer** und sind für sich vollständig.
+
+**Mehrere Noten (26.12.2026).** `notes` ist ein Akkord (gleicher Start) oder eine kurze Folge. `velocity` und `hold_seconds` der Anfrage sind der Standard für jeden Eintrag; ohne eigene Dauer endet ein Eintrag spätestens bei 4 s. Start plus Dauer über 4 s: `SQN-M012`. `note` und `notes` zusammen sind ein Fehler. Die Antwort nennt dann `notes` statt `note`, `velocity` und `hold_seconds`. Ein Aufruf ohne die neuen Angaben gibt dieselben bisherigen Werte wie vorher.
+
+**Wie der Klang ist (26.12.2026).** Zusätzlich zu den Pegeln unter `measurements` steht unter `sound`, was eine KI wissen muss, die nicht hören kann. Gerechnet wird nur mit den Grundrechenarten, der Wurzel und der eigenen Mathematik-Bibliothek. **Warum:** Gleicher Ton gibt auf jedem Rechner gleiche Werte. Was keinen Sinn hat (Stille, mehrere Tonhöhen), ist `null`.
+
+| Feld | Bedeutung |
+| --- | --- |
+| `silent` | Spitze unter −100 dBFS; dann ist alles andere `null` |
+| `brightness_hz` | Schwerpunkt des Spektrums (nach Amplitude gewichtet) |
+| `energy_share` | Anteile der Energie in fünf Bändern: unter 80, 80–300, 300–2000, 2000–8000, über 8000 Hz; zusammen 1 |
+| `noise_share` | 0 = nur Töne, 1 = nur Rauschen. Gezählt wird, wie gleichmäßig die Energie je Oktave verteilt ist; schnell gleitende Tonhöhe (Kick) zählt teils mit |
+| `attack_ms` | vom Start der ersten Note (oder des ersten Akkords) bis 70 % (−3 dB) der lautesten Stelle, bevor sie losgelassen wird oder die nächste beginnt |
+| `decay_ms` | bis der Pegel 20 dB unter die lauteste Stelle gefallen ist, noch während gehalten; `null`: er fällt nicht so weit |
+| `level_at_release_db` | Pegel beim Loslassen gegen die lauteste Stelle (0 = hält, unter −40 = schon ausgeklungen) |
+| `release_ms` | vom letzten Loslassen bis 40 dB unter die Spitze |
+| `still_sounding_at_end` | klingt nach 4 s noch; dann ist `release_ms` `null` |
+| `pitch_hz`, `pitch_cents_from_note` | gefundener Grundton und Abstand zur gespielten Note (−1200 = eine Oktave tiefer); `null` ohne klare Tonhöhe oder bei verschiedenen Noten |
+| `stereo_width` | Anteil der Seite: 0 = Mono, 0,5 = unabhängige Kanäle oder nur einer, 1 = gegenphasig |
+| `mono_loss_db` | Pegelverlust, wenn links und rechts addiert werden (0 = keiner, −3 = unabhängig) |
+| `left_minus_right_db` | Schieflage zwischen den Kanälen |
+
+`decay_ms` und `level_at_release_db` gibt es nur, wenn alle Noten gleichzeitig beginnen. Die Orientierung („ab hier dunkel“) steht in der Anleitung für die KI (`preset_guide`) und ist an den Werks-Presets gemessen.
+
+**Warum nur die erste Note (26.12.2026):** Ein KI-Client maß bei einer Tonfolge 844 ms, weil eine lautere spätere Note den Wert nach hinten zog. Die Werte aller 34 Werks-Presets sind unverändert.
+
+**Macro-Test (26.12.2026).** Mit `macro_test: true` wird jedes Macro, das etwas treibt (eine Formel liest es, oder es ist an Regler, Effekt oder Resonanz gebunden), mit denselben Noten auf 0 und auf 1 gerendert; alles andere bleibt. Je Macro: `level_change_db` (LUFS), `brightness_change_octaves`, `spectrum_change_db` (mittlerer Unterschied der Halboktav-Bänder über die Zeit, ohne den Pegelunterschied), `width_change`, `attack_change_ms` und `release_change_ms` (Änderung von Einschwingen und Ausklang; `null`, wenn eines davon nicht messbar ist) und ein `verdict` (`no_audible_effect`, `changes_the_sound`, `much_louder_at_1` und `much_quieter_at_1` ab 6 dB, `silent_at_0`, `silent_at_1`, `silent`). Die 10 s Rechenzeit gelten für alles zusammen; was nicht mehr passt, steht unter `not_tested`. **Warum:** Lieber ein ehrlicher Teil als ein Fehler. Welche Macros das trifft, hängt vom Rechner ab, die Werte selbst nicht.
+
+**Bild (26.12.2026).** Mit `include_picture: true` kommt ein PNG (760 × 490) als weiterer Eintrag in `content` (`type` `image`, `mimeType` `image/png`, [Schema](https://modelcontextprotocol.io/specification/2026-07-28/schema), `ImageContent`): oben der Pegel über der Zeit (Spitze hell, Mittel dunkel, dBFS), in der Mitte die gespielten Noten, unten ein Spektrogramm mit logarithmischer Frequenzachse (30 Hz bis 20 kHz, Farbskala 0 bis −80 dB). Das letzte Loslassen ist als „release“ markiert. Den PNG-Schreiber und die kleine Schrift hat SQN selbst, es gibt keine neue Abhängigkeit. Ein Bild ist je nach Klang etwa 10 bis 130 KiB groß (gemessen an den Werks-Presets), mit Ton zusammen bleibt die Antwort unter 1,5 MiB.
+**Das Bild ist immer erlaubt, wie die Messwerte, auch wenn „Ton an die KI senden“ aus ist** (entschieden, 26.12.2026). **Warum:** Es zeigt nur eine Probe-Wiedergabe des Patches, nie Dein Spiel, und sagt dasselbe wie die Messwerte, nur als Bild. Der Schalter gilt weiter für die WAV.
 
 **So kommt der Ton zurück** ([Tools-Seite, Tool Result und Audio Content](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#audio-content), Typ `AudioContent` im [Schema](https://modelcontextprotocol.io/specification/2026-07-28/schema)):
 
@@ -294,7 +396,7 @@ Das passt in die 4-s-Grenze aus 3.3 und in die Antwort-Grenze von 1,5 MiB. Die 2
 
 ### 5.3 `save_preset` (entschieden O15)
 
-Die KI darf den aktuellen Patch als **neues** Preset in Deiner Bibliothek speichern. Sie überschreibt, benennt und löscht nie etwas und nennt nie einen Pfad. Es gelten die Regeln aus `SPEC-presetverwaltung-v0.1.md`, Abschnitte 3, 4, 7 und 9.
+Die KI darf den aktuellen Patch oder einen eigenen Entwurf als **neues** Preset in Deiner Bibliothek speichern. Sie überschreibt, benennt und löscht nie etwas und nennt nie einen Pfad. Es gelten die Regeln aus `SPEC-presetverwaltung-v0.1.md`, Abschnitte 3, 4, 7 und 9.
 
 | Punkt | Regel |
 | --- | --- |
@@ -302,7 +404,7 @@ Die KI darf den aktuellen Patch als **neues** Preset in Deiner Bibliothek speich
 | Name | 1 bis 64 Zeichen; keine `/ \ :`, keine Steuerzeichen oder unsichtbaren Zeichen, nicht mit `_` oder `.` am Anfang. Sonst `SQN-R003`; der Name wird nie still verändert |
 | Name vergeben | Über Werk und Eigene, ohne Groß/Klein und Unicode-Schreibweise (V12). **Es wird nichts gespeichert**: `SQN-R004` mit dem nächsten freien Vorschlag („Bass 2“). Die KI ruft mit einem neuen Namen erneut auf |
 | Kategorie | eine der acht Kennungen. Sie ersetzt vorhandene Kategorie-Tags. Ohne Angabe bleiben die Tags, wie sie sind |
-| Tags | nur Kennungen aus der festen Liste, höchstens 16 |
+| Tags | nur Kennungen aus der festen Liste, höchstens 16; das Schema nennt sie, die Ablehnung auch. Die Marke `ai` setzt SQN selbst (13.11) |
 | Beschreibung | Englisch, höchstens 1024 Zeichen; Steuerzeichen (außer Zeilenumbruch) und unsichtbare Zeichen werden entfernt. Ohne Angabe bleibt die vorhandene |
 | Autor und Lizenz | nicht setzbar; sie kommen aus dem geladenen Patch (V14) |
 | Schreiben | atomar über eine versteckte Zwischendatei; der letzte Schritt ersetzt nie eine vorhandene Datei, auch wenn sie gerade erst entstanden ist |
@@ -310,6 +412,33 @@ Die KI darf den aktuellen Patch als **neues** Preset in Deiner Bibliothek speich
 | Instanz | bleibt unverändert: kein neuer Name im Patch, kein Undo-Schritt, keine neue Revision |
 
 **Mit Bestätigungsmodus** wird auch das Speichern ein Vorschlag: Du siehst Name, Kategorie, Tags und Beschreibung, erst „Übernehmen“ schreibt die Datei. Der Name wird dann noch einmal geprüft. Hat sich der Patch inzwischen geändert, verfällt der Vorschlag. **Warum:** Eine Datei nimmt Rückgängig nicht zurück, das Löschen bleibt Deine Sache. Ohne Bestätigungsmodus wird sofort gespeichert und im Aktivitätsprotokoll vermerkt. Während eines Offline-Bounce gilt `save_preset` als Schreiben (`SQN-M009`).
+
+### Entwurf speichern (26.12.2026)
+
+**Ziel:** Du sagst „bau mir fünf dunkle Bässe“, bestätigst jeden mit einem Klick (oder gar nicht, wenn die Bestätigung aus ist) und hörst sie danach im Preset-Browser. Dein Klang bleibt, wie er ist.
+
+Mit `draft` (oder `draft_id`, 5.2) speichert `save_preset` den **Entwurf**, ohne ihn in die Instanz zu laden. Ohne beides bleibt alles wie oben. `revision` und `instance_id` braucht es beim Entwurf nicht, und eine laufende Geste stört nicht. **Warum:** Der Entwurf hängt nicht an Deinem Patch.
+
+| Punkt | Regel |
+| --- | --- |
+| Prüfung | wie `load_patch`: Format, Grenzen, alle Formeln und Knoten kompilieren, Kostenregel |
+| Was der Client nicht setzen kann | Master, Limiter und Obergrenze bekommen die Standardwerte; Autor und Lizenz sind leer; Würfel-Herkunft, Sperren und Knotenlagen fallen weg; `name` kommt aus dem Argument |
+| Texte | Namen, Beschreibung und Tags werden gesäubert wie in 3.5; aus Formeln fallen unsichtbare Zeichen weg. Tags nur aus der festen Liste |
+| Sicherheitsnetz | das des Würfels (`SPEC-wuerfel`, Abschnitt 8): keine extremen Spitzen, nicht stumm (unter −50 LUFS), still spätestens 4 s nach dem Loslassen. Die Geschmacksregeln des Würfels (Rauschen, Bass-Anteil, sofortiger Einsatz, Anteil lauter Stellen) gelten **nicht**: Sie beurteilen Zufallswürfe, keinen absichtlich geschriebenen Klang |
+| Pegel | `patch_gain_db` wird auf −18 LUFS gesetzt, gemessen auf der Phrase der Kategorie (Schlagzeug: Kick-Phrase, Lead, Arp und ohne Kategorie: gehaltener Akkord), mit den Effekten des Entwurfs, Spitze höchstens −1,5 dB. Mehr als 3 dB darunter: abgelehnt |
+| Ablehnung | `SQN-M021` mit `reason` (`silent`, `never_ends`, `level`, `invalid_audio`) und den Messwerten; Formel- oder Formatfehler mit ihren Kennungen. Nichts wird geschrieben |
+| Rechenzeit | höchstens 30 s wie ein Wurf, nur eine Prüfung oder Probe gleichzeitig; schließt die Instanz, bricht sie ab |
+| Gespeichert wird | genau das geprüfte, ausgepegelte Dokument; die Daten des Clients werden nicht noch einmal gelesen |
+
+**Mit Bestätigungsmodus** wird daraus ein Vorschlag. Er sagt, dass es ein **neuer** Klang ist und nicht der, den Du gerade spielst, und zeigt Name, Kategorie, Tags, Beschreibung, die Slots mit ihren Formeln und alle Werte, die vom Standard abweichen. Weil er nicht an Deinem Patch hängt, **verfällt er nicht**, wenn Du einen anderen Vorschlag annimmst oder selbst etwas änderst. Je Instanz warten höchstens 20 neue Klänge, jeder 60 Minuten (13.14).
+
+**Ohne `instance_id`** (26.12.2026). Ein Entwurf hängt an keiner Instanz. Die Bestätigung und der Export gelten aber für das ganze Programm, deshalb zählt die strengste Instanz: Exportiert eine, wird nicht gespeichert (`SQN-M009`). Verlangt eine die Bestätigung, wird es ein Vorschlag im Fenster der ersten Instanz, die ihn zeigen kann; die Antwort nennt ihre `instance_id` für `get_proposal`. Kann keine ihn zeigen: `SQN-M009`. Gibt es gar keine Instanz: `SQN-M005`. Die Grenze von 20 wartenden Klängen gilt für dieses eine Fenster; ist es voll, weicht SQN nicht auf ein anderes aus. **Warum:** Ohne Namen darf nichts lockerer sein als mit Namen.
+
+**Knackser** (5.2): Die Antwort von `save_preset` enthält `clicks`, mit und ohne Entwurf. Gespeichert wird trotzdem.
+
+**Ohne Bestätigungsmodus** läuft es ganz allein: kein Vorschlag, das Fenster muss nie offen gewesen sein, kein „Klang behalten“. Für die Grenzen gilt 5.1.
+
+**Anleitung für die KI.** `get_reference` mit dem Namen `preset_guide` (und die Ressource `sqn://preset-guide`) erklärt den Aufbau eines Patches, was ein gutes Preset ausmacht und wie die KI ohne Nachfragen arbeitet, mit einem kleinen Beispiel-Patch. Ein Test lädt das Beispiel.
 
 ## 6. Ressourcen
 
@@ -319,6 +448,7 @@ Die KI darf den aktuellen Patch als **neues** Preset in Deiner Bibliothek speich
 | `sqn://reference/{name}` | ein Eintrag mit Signatur, Rollen, Einheit, Bereich, Beispiel | ebd. |
 | `sqn://roles` | was die Zahl je Rolle bedeutet | `role_outputs` |
 | `sqn://errors/{id}` | Bedeutung und Abhilfe | `core/errors/*.json` |
+| `sqn://preset-guide` | Anleitung für neue Presets mit Beispiel-Patch (auch `get_reference`, Name `preset_guide`) | Text im Code, Rollen, Tags und Einstellungen aus den Metadaten |
 
 Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_reference` zusätzlich. Unbekannte URI: `-32602`. Die URIs sind feste Namen, kein Dateizugriff. Patches und Presets sind keine Ressourcen (sie enthalten fremde Texte und ändern sich). Auch der Ton aus `render_preview` ist keine: Er steht nur in der einen Antwort, ohne URI.
 
@@ -330,7 +460,7 @@ Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_
 - **Anzeige** in der Kopfzeile: aus = nichts, an = klein, leuchtet bei Aktivität. Geänderte Knoten und Regler blinken kurz.
 - **Aktivitätsprotokoll:** Zeit, Client-Name, Werkzeug, Ergebnis. Auch abgelehnte Anfragen, gespeicherte Presets und ob Ton mitgeschickt wurde. Nur im Speicher, ohne Token.
 - **Anzeigename der Instanz** (entschieden O19): Spurname vom Host, sonst Patch-Name. Den Spurnamen holt der Code noch nicht ab.
-- **Bestätigungsmodus** (entschieden O18): **Standard an.** Ausschalten kannst nur Du, und nur im Plugin. Eine Änderung wird ein **Vorschlag**. Das Werkzeug antwortet sofort mit `proposal_id` und „wartet“; der Client fragt mit `get_proposal` nach. **Warum:** Die Anfrage darf nicht minutenlang offen bleiben. Übernehmen geht nur im Plugin. Hat sich die Revision inzwischen geändert, verfällt der Vorschlag. Das gilt für alles, was ändert oder speichert, auch `undo`, `roll_dice` (der fertige Wurf wartet) und `save_preset`.
+- **Bestätigungsmodus** (entschieden O18): **Standard an.** Ausschalten kannst nur Du, und nur im Plugin. Eine Änderung wird ein **Vorschlag**. Das Werkzeug antwortet sofort mit `proposal_id` und „wartet“; der Client fragt mit `get_proposal` nach. **Warum:** Die Anfrage darf nicht minutenlang offen bleiben. Übernehmen geht nur im Plugin. Hat sich die Revision inzwischen geändert, verfällt der Vorschlag. Das gilt für alles, was ändert oder speichert, auch `undo`, `roll_dice` (der fertige Wurf wartet) und `save_preset` ohne Entwurf. Ein Vorschlag, einen Entwurf zu speichern, verfällt nur durch die Zeit (5.3).
 - **Undo:** Jede Anfrage ist ein Schritt „Von MCP“. Der Verlauf kennt heute keine Beschriftung (`Session::Entry`), das muss ergänzt werden. Eine KI-Änderung leert wie jede Änderung den Wiederholen-Stapel.
 
 Alle Texte der Oberfläche kommen aus der Texttabelle, deutsch und englisch.
@@ -359,6 +489,7 @@ CI prüft: jedes Werkzeug hat Beschreibung, Schema, Beispiel; jede genannte ID e
 - Master: `load_patch` und `load_preset` ändern ihn nicht.
 - Limiter: `set_setting` abgelehnt; `load_patch` und `load_preset` laden, Deine Limiter-Einstellungen bleiben, M014 steht im Ergebnis.
 - `render_preview`: ohne `include_audio` kein Ton; mit Ton bei Schalter aus nur Messwerte und M018; bei Schalter an gültige WAV (16 Bit, 48 kHz, 4 s), Mono bei gleichen Kanälen, Antwort unter 1,5 MiB, keine neue Datei auf der Platte; gleicher Patch mit gleichen Angaben zweimal gibt gleiche Bytes; Note, Anschlag und Dauer außerhalb des Bereichs werden abgelehnt; Regler-Drehen und Spielen während des Renders ändern nichts am Ton.
+- `render_preview` (26.12.2026): Messwerte an Klängen mit bekannter Antwort (Sinus 440 Hz, Rauschen, Anschlag, Abfall, Ausklang, Verstimmung, nur ein Kanal, Stille, Formeln ohne Zahl); Macro-Test mit einem wirkungslosen und einem starken Macro; Noten, Tempo und Grenzen; PNG mit gültiger Struktur, gleiche Anfrage gleiche Bytes, Bild auch ohne den Ton-Schalter.
 - `save_preset`: vergebener Name (auch nur anders groß geschrieben) speichert nichts; keine Aktion ändert eine vorhandene Datei; Pfadzeichen abgelehnt; Datei entsteht gleichzeitig von außen; voller Ordner; Vorschlag abgelehnt schreibt nichts.
 - `undo`: nur bei einem MCP-Schritt oben; nach Deiner Änderung M015.
 - Würfel und Bausteine: gleiche Ergebnisse wie über die Oberfläche; abweichende Baustein-Version ohne `update_versions` abgelehnt.
@@ -488,11 +619,11 @@ Eine unabhängige Prüfung fand keinen Weg für eine Webseite, die Anfragen-Zerl
 
 **Wer den Wunschport zuerst belegt, bekommt das Token.** Ein anderes Programm auf Deinem Rechner lauscht auf 47800, SQN weicht auf 47801 aus, Dein KI-Programm ist noch auf 47800 eingestellt und schickt sein Token an das fremde Programm. Damit kann es SQN steuern. SQN warnt Dich dann in den Einstellungen und bietet ein neues Token an; die Warnung kommt aber erst, wenn SQN läuft. Ganz verhindern lässt sich das nicht, solange das Token mit der Anfrage mitgeschickt wird (entschieden in 3.1). SQN zeigt und nennt als Adresse nur `127.0.0.1`.
 
-**Entscheidung für Dich (empfohlen: ja):** In 3.2 `localhost:<Port>` aus den erlaubten `Host`-Werten streichen. **Warum:** `localhost` kann auch `[::1]` bedeuten. Dort lauscht SQN nicht, ein fremdes Programm kann aber genau dort lauschen und bekommt das Token, ohne dass SQN etwas merkt. Wer `localhost` eingestellt hat, müsste auf `127.0.0.1` umstellen.
+**Entschieden (Maxx, 24.12.2026):** `localhost:<Port>` ist aus den erlaubten `Host`-Werten gestrichen (3.2).
 
 ### 13.5 Beim Bauen der Werkzeuge
 
-Gebaut (Zweig `mcp/tools`): alle Werkzeuge aus Abschnitt 5, 5.1 bis 5.3, die Ressourcen und die Texte aus einer Quelle (`core/reference/mcp_tools.json`). Der Bestätigungsmodus ist fertig, **die Oberfläche dafür noch nicht**: Bis es sie gibt, wird jede Änderung abgelehnt (`SQN-M009`). Zum Ausprobieren geht nur die Einstellung `mcp_confirm` = `0` in `settings.xml`.
+Gebaut (Zweig `mcp/tools`): alle Werkzeuge aus Abschnitt 5, 5.1 bis 5.3, die Ressourcen und die Texte aus einer Quelle (`core/reference/mcp_tools.json`). Die Oberfläche (Abschnitt 7) ist auf dem Zweig `mcp/ui` gebaut (13.6).
 
 Wo der Bau vom Text abweicht:
 
@@ -503,5 +634,110 @@ Wo der Bau vom Text abweicht:
 
 Für Dich zu entscheiden:
 
-- `set_setting` darf den **Master-Regler** (`master_gain_db`) ändern. Abschnitt 3.4 sperrt nur den Limiter. Beim Laden von Patches und Presets bleibt der Master dagegen stehen. **Empfehlung:** auch in `set_setting` sperren.
+- **Entschieden (Maxx, 24.12.2026):** Der Master-Regler ist für die KI gesperrt, der Patch-Pegel nach oben begrenzt (3.4).
 - **Ton (O13):** Er ist gebaut, wie entschieden. Nach der Doku in 13.1 kommt er bei Claude-Modellen nicht als Ton an.
+
+### 13.6 Oberfläche und zweite Sicherheitsprüfung (Zweig `mcp/ui`)
+
+**Aussehen und Bedienung freigegeben (Maxx, 25.12.2026, Bilderseite):** Verbindung, Vorschläge, Schutz vor lauten Klängen, Protokoll und die Knöpfe in der Statuszeile. Bei Platzmangel weicht dort zuerst die CPU-Anzeige, dann die MIDI-Lampe.
+
+**Was Du siehst.** Ein Feld rechts über dem Instrument mit drei Seiten: Vorschläge, Verbindung einrichten, Protokoll. Es öffnet sich nie von selbst und nimmt Dir nicht den Fokus; Esc schließt es. Unten in der Statuszeile zeigt ein Knopf, dass ein Client verbunden ist oder ein Vorschlag wartet. Du erreichst das Feld auch über das Einstellungen-Menü.
+
+Lücken in Abschnitt 7, so gelöst (bitte prüfen):
+
+- Der Knopf sitzt in der Statuszeile, weil die Kopfzeile bei 800 Pixel Breite voll ist.
+- Geänderte Knoten und Regler blinken nicht. Es gibt auch keinen Hinweistext „Änderung der KI“ am Rückgängig-Knopf.
+- Vorschläge gehen erst, wenn das Fenster der Instanz einmal offen war. Vorher wird die Änderung abgelehnt (`SQN-M009`).
+- Die Bestätigung abschalten braucht einen zweiten Klick. Die Schalter „Ton senden“ und „Bestätigung“ gelten für alle Instanzen.
+
+Aus der Prüfung geändert:
+
+- **Zusammenfassung eines Vorschlags:** SQN berechnet sie aus dem Unterschied zwischen dem Patch jetzt und dem Probelauf, nicht aus den Angaben des Clients. Lautstärke steht oben. Ein Vorschlag ohne vollständige Zusammenfassung lässt sich nicht annehmen.
+- **Warten:** Ein Vorschlag verfällt nach 10 Minuten, ein neuer Klang nach 60. Je Instanz warten höchstens 4 Änderungen und 20 neue Klänge (Entscheidung von Maxx, 26.12.2026: neue Klänge verfallen nicht gegenseitig und dürfen sich deshalb sammeln); der Name, den sich ein Client gibt, zählt dafür nicht. *Beides sind Startwerte.*
+- **Rückgängig durch die KI** behält Deinen Master und Limiter. Hast Du seit dem Schritt selbst etwas daran geändert (auch über den Host), wird abgelehnt.
+- **Verlauf:** Schritte der KI verdrängen nie Deine eigenen. Aufeinanderfolgende Schritte der KI werden ab 50 zusammengefasst; wechseln sie sich mit Deinen ab, bleiben sie einzeln. Auch Dein eigenes Rückgängig lässt bei Schritten der KI Master und Limiter, wie sie gerade sind.
+- **Übernehmen:** Erst wenn alles angezeigt wurde und die Lautstärke gemessen ist. Eine halbe Sekunde nach jeder Entscheidung oder Änderung der Liste wirkt „Übernehmen“ nicht (Doppelklick). Erledigte Vorschläge behalten ihren Platz.
+- **Protokoll:** Änderungen und Speichern stehen in einer eigenen Liste, harmlose Aufrufe können sie nicht hinausschieben. Fallen alte Änderungen heraus, steht da, wie viele. Die Anfragen haben lesbare Namen.
+- **`save_preset`:** höchstens 500 je Programmlauf (bis 26.12.2026: 100), und nie in die letzten 100 freien Plätze des Ordners.
+- **Schutz für nicht behaltene Änderungen** (Entscheidung Maxx, 24.12.2026): siehe 3.4. Gebaut in Engine (`Synth::setGuard`) und Session (`guarded`, `release`, `saveState`). Geprüft in `sqn_guard_tests`, den Werkzeug-Tests, den Oberflächen-Tests und im Host-Test mit dem gebauten VST3 und AU.
+- **Verbindungen:** Braucht der Server Platz, gehen zuerst die, die noch nichts geschickt haben.
+- **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
+- Ein angenommenes Speichern schreibt die Datei im Hintergrund. Ein fehlgeschlagener Start steht als Problem im Feld.
+
+### 13.7 Dritte Sicherheitsprüfung (25.12.2026)
+
+- **Zusammenfassung eines Vorschlags:** Ein Patch kann eigene Baustein-Kopien mitbringen, also Formeln, die ein Slot nur beim Namen ruft. Bisher stand im Vorschlag nur „Bausteine geändert“. Jetzt zeigt er die Formel jeder neuen oder geänderten Kopie, die nicht genau der mitgelieferte Baustein ihres Namens ist. **Warum:** Du sollst den Code sehen, den Du übernimmst. Mitgelieferte Bausteine sehen aus wie zuvor. *Bitte prüfen.*
+- **Texte aus `load_patch`:** Namen, Autor, Lizenz, Beschreibung und Tags werden jetzt wie alle Texte der KI gesäubert (3.5).
+- **Würfel-Sperren:** `load_patch` behält Deine Sperren, auch wenn die Datei andere nennt (5: „Sperren setzt oder löst der Server nicht“).
+
+- **„Klang behalten“:** Der Knopf (Statuszeile und Panel) gehört zu genau der Messung, deren Zahl auf ihm steht. Hat sich seither der Klang, der Master-Pegel (in ganzen dB) oder die Samplerate geändert, gibt ein Klick nichts frei; es wird neu gemessen und der Knopf zeigt das an. **Warum:** Die Anzeige läuft etwas hinterher, und ohne Bestätigung ändert die KI den Klang direkt. Wortlaut und Aussehen bleiben. *Bitte prüfen.*
+- **Instanz schließen während eines Speicherns:** Wird eine Instanz entfernt, während ihr angenommenes Speichern noch schreibt, wartet der Message-Thread nicht mehr darauf (bisher bis zum Zeitlimit von 2 s, wenn gleichzeitig ein zweites `save_preset` lief). Die Datei wird trotzdem fertig geschrieben.
+- **Beschreibung im Speichern-Vorschlag:** Auch jede umgebrochene Fortsetzungszeile im Kasten beginnt mit „|“, ebenso die eines langen Namens oder langer Tags. **Warum:** Text der KI kann so nie wie ein Satz von SQN aussehen.
+
+### 13.8 Zwei Fähigkeiten mehr (Maxx, 26.12.2026)
+
+- **Macro an die Filter-Resonanz:** `set_macro` nimmt als Ziel neben Reglern auch die Resonanz: `bind: [{"setting": "filter_resonance", "lo": 0.2, "hi": 0.8}]`, lösen mit `unbind: ["filter_resonance"]`. `lo` und `hi` liegen zwischen 0 und 1. Ohne Filter-Slot wird gebunden, die Antwort warnt, dass es noch nichts bewirkt.
+- **Zahl zum Regler:** neues Werkzeug `number_to_knob` mit `slot` und `ordinal` (Zahl ab 0, von links, wie bei `set_constant_binding`). Es nutzt dieselbe Funktion wie die Oberfläche: nächster freier Regler, Klang Bit für Bit gleich, ein Undo-Schritt.
+- **Vorschlag:** Ein Regler, den eine Formel neu liest, steht immer mit Wert, Bereich und Name in der Zusammenfassung. **Warum:** Ein Regler mit den Vorgabewerten unterscheidet sich im Patch sonst durch nichts.
+- **Lautheit:** Die Messung dreht auch den neuen Regler ganz auf und zu. Sie kann deshalb `louder_db` melden, obwohl der Klang im Moment gleich ist.
+
+### 13.9 Neue Presets durch die KI (26.12.2026)
+
+Von Maxx freigegeben: Probe eines Entwurfs, Speichern eines Entwurfs, Anleitung für die KI (5.2, 5.3, 6). Ohne Bestätigungsmodus soll eine KI eine ganze Reihe Presets allein bauen können. Startwerte, noch nicht nach Gehör geprüft: die 4 s für den Ausklang, die Phrasen je Kategorie, die 3 dB Spielraum beim Pegel. Die Prüfung spielt nur diese Phrase: Ein Klang, der erst bei einer anderen Note oder Anschlagstärke entgleist, fällt nicht auf.
+
+### 13.10 Die KI sieht und misst den Klang (26.12.2026)
+
+Von Maxx freigegeben: mehr Messwerte, ein Bild auf Wunsch, mehrere Noten mit Tempo und ein Macro-Test (alles 5.2). Die Anleitung nutzt im Beispiel jetzt `blsaw` statt `2 * ph - 1`, weil die einfache Welle bei hohen Noten aliast. Die Schwellen (70 % für den Anschlag, 20 dB für den Abfall, 40 dB für den Ausklang, die Urteile des Macro-Tests) sind Startwerte, nicht nach Gehör geprüft. Ob einzelne KI-Programme das Bild an ihr Modell weitergeben, ist nicht ausprobiert.
+
+### 13.11 Presets lesen, Tags nennen, Marke „von KI“ (26.12.2026)
+
+Von Maxx freigegeben; das Aussehen im Browser ist noch abzunehmen.
+
+- **`get_preset`:** liefert den ganzen Patch eines Eintrags aus `list_presets`, ohne ihn zu laden. Die `id` wird nur mit der Liste verglichen, nie zu einem Pfad. Antwort: `{id, category, name, tags, patch}`. Bei Deinen eigenen Presets steht alles außer `category` unter `untrusted` und ist gesäubert (3.5). Unbekannte `id`: `SQN-M010`. Braucht keine Instanz. **Warum:** Die KI kann von den freigegebenen Werks-Presets lernen, Dein Klang bleibt unberührt.
+- **Beschreibungen in `list_presets`:** nur für Werks-Presets, Vorlagen und ganze Klänge. **Warum nicht Deine:** bis zu 2000 Dateien mit je 1024 Zeichen; die stehen in `get_preset`.
+- **Tags:** Das Schema von `save_preset` nennt die erlaubten Kennungen (erzeugt aus `core/include/sqn/tags.h`), jede Ablehnung eines Werts aus einer Auswahl-Liste nennt die Liste.
+- **Marke „von KI“:** die Tag-Kennung `ai` (Regeln in `SPEC-presetverwaltung`, 3b). Jedes `save_preset` setzt sie, mit und ohne `draft`. Als `tags` kann ein Client sie nicht übergeben (`-32602`); steht sie im `meta` eines Entwurfs, wird sie überlesen und neu gesetzt. `load_patch` übernimmt sie nicht aus der Datei des Clients, sondern lässt sie so, wie sie im laufenden Patch steht. **Warum:** Sonst könnte ein Client sie über den Umweg „laden, Du speicherst“ setzen oder entfernen.
+- **Grenze:** Die Marke sagt, wer **gespeichert** hat. Speichert die KI einen unveränderten Werks-Klang, trägt auch der sie. Ein Klang, den die KI nur geändert oder mit `load_patch` geladen hat und den Du selbst speicherst, trägt sie nicht.
+
+### 13.12 Prüfung des Test-Gates (26.12.2026, Zweig `mcp/protocol-tests`)
+
+Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm, auf dem Stand von `mcp/ui` `3c409e3` (mit 13.7 bis 13.11), wo nichts anderes steht. **Ein Test mit einem echten KI-Client ist nicht gemacht.**
+
+**Inspector 2.20.0** (Kommandozeile, Node 26.14.0, Ära `modern`) gegen einen lokal gestarteten Server (`sqn_mcp_tests <Ordner> --serve <Sekunden>`, zwei Instanzen):
+
+- `tools/list`: 26 Werkzeuge, 11 davon mit `readOnlyHint`. Alle 26 sind mindestens einmal mit gültiger Eingabe erfolgreich aufgerufen.
+- `resources/list`, `resources/templates/list` und `resources/read` passen zu Abschnitt 6. Unbekannte URIs: `-32602`.
+- `server/discover` kann man in der Kommandozeile nicht einzeln aufrufen; in den Ären `modern` und `auto` verbindet er sich trotzdem, `legacy` bekommt `-32022`.
+- Typische Fehler (unbekannte Instanz M005, alte Revision M006, Formel mit Fehler, Limiter und Master M011, Preset M010, Name vergeben R004, Name mit Pfad R003, Baustein M016, Referenz M013, Render-Grenze M012, `undo` ohne KI-Schritt M015, fehlendes oder falsches Argument, unbekanntes Werkzeug) kommen wie beschrieben an.
+- Entwürfe (13.9): `render_preview` und `save_preset` mit `draft` sowie `get_reference` `preset_guide` laufen.
+- Messen und Sehen (13.10): `render_preview` mit `notes`, `bpm`, `macro_test` und `include_picture`. Das Bild kommt als `image/png` an (760 × 490, rund 25 KB, gültige Prüfsummen). Falsche Argumente werden abgelehnt (`-32602` oder M012). Die Kommandozeile wandelt Texte wie `"90"` vor dem Senden in Zahlen um; direkt gesendet lehnt SQN sie ab.
+- Probe mit Ton: WAV, 4 s, mono, Antwort rund 0,5 MiB. Bei ausgeschaltetem Schalter nur Messwerte und M018.
+- Ohne oder mit falschem Token beginnt der Inspector eine OAuth-Anmeldung (wie in 13.2), mit `Origin`-Kopf meldet er 403.
+- Mit `--strict` zwei **Hinweise** zur Übertragbarkeit: `load_patch.patch` und `set_setting.value` nennen im Schema keinen Typ. Gültig nach JSON Schema 2020-12; ob ein Ziel-Client sich daran stört, ist offen.
+
+**Automatische Tests** (laufen in `ctest`, ohne Netz außer `127.0.0.1`): neu sind zwei Instanzen in einem Prozess und zwei Prozesse mit gleichzeitigen Clients (Änderungen, Rückgängig, Vorschläge, Speichern unter demselben Namen), Schließen während Anfragen, Vorschau, Wurf, Messung, Macro-Test und Speichern eines Entwurfs, Last mit kaputten und langsamen Verbindungen, An/Aus und Instanzen, die kommen und gehen, sowie die bisher fehlenden Punkte aus Abschnitt 9.
+
+**Gefunden und behoben:**
+
+- Schloss die letzte Instanz, während eine Anfrage wartete oder rechnete, bekam der Client gar keine Antwort. Jetzt kommt M005 (oder das fertige Ergebnis). Vorschau und Würfel meldeten dabei außerdem „dauert zu lange“ statt M005.
+- Den Stillstand beim Schließen während eines Speicherns (13.7) hat diese Prüfung unabhängig auch gefunden; die Korrektur aus 13.7 gilt.
+
+**Last und Speicher** (Stand `8d90028` mit den Korrekturen oben): 90 s mit 8 Client-Threads (1230 Runden, 410 Mal aus und wieder an, gut 210 000 beantwortete Anfragen, keine falsche Antwort): Speicher bleibt bei rund 7 MB stehen, offene Dateien und Threads sind danach wie vorher. Die Server-Tests liefen mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund, mit ThreadSanitizer ebenfalls. Apples AddressSanitizer findet keine Speicherlecks.
+
+**Nicht geprüft:** ein echter KI-Client, die Web-Oberfläche des Inspectors, RealtimeSanitizer (fehlt im Apple-Compiler, läuft in CI), Windows, Live und Logic.
+
+### 13.13 Vierte Sicherheitsprüfung (26.12.2026)
+
+Geprüft wurde, was nach 13.7 dazukam (13.9 bis 13.11). Behoben:
+
+- **Vorschlag „neuer Klang“:** Tonhöhenquelle, Oversampling und ADAA eines Slots fehlten in der Zusammenfassung. Jetzt stehen sie wie bei anderen Vorschlägen unter den Werten, die vom Standard abweichen. **Warum:** 5.3 verlangt alle.
+- **Vorschlag „neuer Klang“ mit langen Formeln:** Das Öffnen hielt das Fenster rund 2 Sekunden an (8 Slots mit je 4096 Zeichen), weil der Umbruch immer die ganze Restzeile vermaß. Jetzt misst er nur etwa eine Zeile voraus (rund 0,2 s). Der Umbruch selbst ist gleich.
+- **Marke „von KI“:** Bestand die Tag-Liste eines Entwurfs aus 16 Kategorien, entstanden 17 Tags, und das Speichern scheiterte mit „Name nicht möglich“. Jetzt weicht dann der letzte Tag.
+
+### 13.14 Entscheidungen von Maxx (26.12.2026)
+
+- Kennzeichen und Filter „von KI“ sind so freigegeben, auch die Regel beim Speichern unter neuem Namen (13.11).
+- **Würfel-Sperren:** Sie bleiben, wenn die KI mit `load_preset` ein Preset lädt, wie schon bei `load_patch`. Lädt die Person selbst, ändert sich nichts.
+- **Token erneuern:** Wartende Vorschläge verfallen (3.1).
+- **Wartende Vorschläge:** 4 Änderungen und dazu 20 neue Klänge je Instanz (13.7). Neue Klänge warten 60 Minuten statt 10. **Warum:** So bleibt Zeit, sie in Ruhe durchzusehen.
+- **Viele Presets ohne Aufsicht:** `save_preset` darf 500 Mal je Programmlauf speichern statt 100. **Warum:** Mit ausgeschaltetem Nachfragen soll die KI 100 bis 200 Presets am Stück bauen können. Die letzten 100 Plätze des Ordners bleiben weiter frei.

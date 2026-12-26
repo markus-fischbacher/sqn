@@ -6,6 +6,7 @@
 #include "PluginProcessor.h"
 #include "Ui.h"
 #include "UserSettings.h"
+#include "sqn/mcp/token.h"
 
 namespace ui
 {
@@ -61,7 +62,11 @@ sqn::CommandResult McpLink::execute (const sqn::Command& c)
     return proc.session().execute (c);
 }
 
-sqn::CommandResult McpLink::undo() { return proc.session().undo(); }
+sqn::CommandResult McpLink::undo (std::span<const sqn::Setting> keep)
+{
+    proc.interruptStepEdit();
+    return proc.session().undo (keep);
+}
 sqn::CommandResult McpLink::loadPreset (const sqn::PresetEntry& p) { return proc.presetsAsIs().load (p); }
 sqn::CommandResult McpLink::loadSound (sqn::Document d) { return proc.presetsAsIs().loadSound (std::move (d)); }
 bool McpLink::confirmRequired() { return UserSettings::get (kConfirmKey) != "0"; }
@@ -72,13 +77,80 @@ const sqn::BlockLibrary& McpLink::blockLibrary() { return proc.blockLibrary(); }
 
 std::vector<sqn::mcp::Proposal> McpLink::proposals() const
 {
-    return attached() ? service().proposals().list (id) : std::vector<sqn::mcp::Proposal>();
+    return attached() ? service().listProposals (id) : std::vector<sqn::mcp::Proposal>();
 }
 sqn::mcp::AcceptStatus McpLink::accept (const std::string& proposalId)
 {
-    return attached() ? service().proposals().accept (proposalId) : sqn::mcp::AcceptStatus::Unknown;
+    if (! attached())
+        return sqn::mcp::AcceptStatus::Unknown;
+    proc.interruptStepEdit();  // the click comes after the wheel: that step is finished
+    return service().acceptProposal (proposalId);
 }
-bool McpLink::reject (const std::string& proposalId) { return attached() && service().proposals().reject (proposalId); }
+bool McpLink::reject (const std::string& proposalId) { return attached() && service().rejectProposal (proposalId); }
+
+McpState McpLink::mcpState()
+{
+    McpState s;
+    s.access = UserSettings::get (kEnabledKey) == "1";
+    s.audio = audioAllowed();
+    s.confirm = confirmRequired();
+    s.nowMs = juce::Time::currentTimeMillis();
+    const auto guard = proc.guard().view();
+    s.guarded = guard.guarded;
+    s.releaseMeasure = guard.measure;
+    s.releaseRiseDb = guard.riseDb;
+    s.releaseMeasured = guard.measured;
+    if (attached())
+    {
+        s.server = service().status();
+        s.proposals = proposals();
+        s.log = service().log();
+        s.droppedChanges = service().droppedChanges();
+        s.louder = service().louderNotice (id);
+    }
+    else if (s.access && ticks > 0)
+        s.server.problem = "could not start";  // tried and got no instance id: not "starting" for ever
+    return s;
+}
+
+void McpLink::setMcpSwitch (McpSwitch which, bool on)
+{
+    const char* key = which == McpSwitch::Access ? kEnabledKey : which == McpSwitch::Audio ? kAudioKey : kConfirmKey;
+    UserSettings::set (key, on ? "1" : "0");
+    if (which == McpSwitch::Access)
+    {
+        ticks = 0;  // the switch counts at once, not after the next second
+        tick();
+    }
+}
+
+std::string McpLink::mcpToken() { return attached() ? sqn::mcp::readToken (service().userDir()) : std::string(); }
+bool McpLink::renewMcpToken() { return attached() && service().renewToken(); }
+
+void McpLink::clearDecidedProposals()
+{
+    if (attached())
+        service().clearDecidedProposals (id);
+}
+
+void McpLink::dismissLouderNotice()
+{
+    if (attached())
+        service().dismissLouderNotice (id);
+}
+
+void McpLink::keepSound (uint64_t measured)
+{
+    // A load that waits replaces the sound. Keep was clicked for the old one: the new one has not been heard.
+    applyPending();
+    // The label may be older than the session (an AI, the host, the sample rate): then this starts the next measurement.
+    const auto guard = proc.guard().view();
+    if (! guard.guarded || guard.measured != measured || guard.measure == sqn::mcp::Measure::Pending)
+        return;
+    proc.interruptStepEdit();  // release() closes the session's gesture: the host's ends with it
+    proc.session().release();
+    dismissLouderNotice();
+}
 
 std::string McpLink::displayName()
 {

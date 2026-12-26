@@ -2,7 +2,7 @@
   "_comment": "Error IDs of the MCP server (docs/SPEC-mcp-v0.1.md section 5.1). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. M014 and M018 are warnings inside a good result.",
   "prefix": "SQN-M",
   "id_offset": 7000,
-  "next_free": 19,
+  "next_free": 23,
   "retired": [],
   "errors": [
     {
@@ -282,8 +282,8 @@
         "en": "This is not possible right now."
       },
       "was": {
-        "de": "Gerade wird nicht geschrieben oder gerechnet: Du ziehst an einem Regler, das Projekt wird exportiert, eine Probe oder ein Wurf läuft schon, zu viele Vorschläge warten, oder der Bestätigungsmodus ist an und diese Version kann noch nichts bestätigen.",
-        "en": "Right now nothing is written or computed: you are dragging a knob, the project is being exported, a preview or a throw is already running, too many proposals are waiting, or confirmation mode is on and this version cannot confirm anything yet."
+        "de": "Gerade wird nicht geschrieben oder gerechnet: Du ziehst an einem Regler, das Projekt wird exportiert, eine Probe oder ein Wurf läuft schon, zu viele Vorschläge warten, oder der Bestätigungsmodus ist an und das SQN-Fenster dieser Instanz war noch nie offen, sodass niemand bestätigen kann.",
+        "en": "Right now nothing is written or computed: you are dragging a knob, the project is being exported, a preview or a throw is already running, too many proposals are waiting, or confirmation mode is on and the SQN window of this instance has not been opened yet, so nobody can confirm."
       },
       "wo": {
         "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
@@ -595,6 +595,138 @@
         "text": {
           "de": "Probe mit Ton bei ausgeschaltetem Schalter",
           "en": "A preview with audio while the switch is off"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 19,
+      "name": "mcp_no_free_knob",
+      "params": [],
+      "title": {
+        "de": "Kein freier Regler",
+        "en": "No free knob"
+      },
+      "message": {
+        "de": "Es gibt keinen freien Regler mehr.",
+        "en": "There is no free knob left."
+      },
+      "was": {
+        "de": "Die KI wollte eine Zahl zum Regler machen. Jeder der 64 Regler wird gelesen, ist gebunden, gesperrt oder von Hand verändert. Es wurde nichts geändert.",
+        "en": "The AI wanted to turn a number into a knob. Each of the 64 knobs is read, bound, locked or was changed by hand. Nothing was changed."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Mach einen Regler frei: Nimm ihn aus Formeln und Bindungen und setze Name, Wert und Bereich zurück.",
+        "en": "Free a knob: remove it from formulas and bindings and reset its name, value and range."
+      },
+      "example": {
+        "gen": "mcp_no_free_knob",
+        "text": {
+          "de": "Eine Zahl zum Regler machen, wenn alle 64 benutzt sind",
+          "en": "Turning a number into a knob when all 64 are in use"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 20,
+      "name": "mcp_no_knob_for_number",
+      "params": [],
+      "title": {
+        "de": "Diese Zahl kann kein Regler werden",
+        "en": "This number cannot become a knob"
+      },
+      "message": {
+        "de": "Aus dieser Zahl kann SQN keinen Regler machen.",
+        "en": "SQN cannot turn this number into a knob."
+      },
+      "was": {
+        "de": "Entweder hat die Formel einen Fehler, oder der Klang würde sich ändern, oder der Patch würde zu rechenintensiv, oder die Zahl ist zu groß. Die Antwort nennt den Grund. Es wurde nichts geändert.",
+        "en": "Either the formula has an error, or the sound would change, or the patch would get too expensive, or the number is too large. The answer says which. Nothing was changed."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Hat die Formel einen Fehler, behebe ihn zuerst. Sonst bleibt die Zahl fest.",
+        "en": "If the formula has an error, fix it first. Otherwise the number stays fixed."
+      },
+      "example": {
+        "gen": "mcp_no_knob_for_number",
+        "text": {
+          "de": "Die 2.0 in x^2.0 zum Regler machen",
+          "en": "Turning the 2.0 of x^2.0 into a knob"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 21,
+      "name": "mcp_draft_refused",
+      "params": [],
+      "title": {
+        "de": "Neuer Klang der KI nicht gespeichert",
+        "en": "New sound of the AI not saved"
+      },
+      "message": {
+        "de": "Der Entwurf hat die Prüfung nicht bestanden.",
+        "en": "The draft did not pass the check."
+      },
+      "was": {
+        "de": "Die KI wollte einen neuen Klang als Preset speichern. SQN hat ihn vorher gespielt und gemessen: Er war stumm, hörte nach dem Loslassen nicht auf, ließ sich nicht auf den Werks-Pegel bringen oder lieferte ungültige Werte. Gespeichert wurde nichts, Dein Klang ist unverändert.",
+        "en": "The AI wanted to save a new sound as a preset. SQN played and measured it first: it was silent, did not stop after the key was released, could not be brought to the factory level or produced invalid values. Nothing was saved, your sound is unchanged."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Die KI bekommt den Grund und die Messwerte.",
+        "en": "In the activity log of the MCP server. The AI gets the reason and the measured values."
+      },
+      "tun": {
+        "de": "Nichts. Die KI kann den Entwurf ändern und erneut schicken.",
+        "en": "Nothing. The AI can change the draft and send it again."
+      },
+      "example": {
+        "gen": "mcp_draft_refused",
+        "text": {
+          "de": "Ein Klang, der nach dem Loslassen weiterklingt",
+          "en": "A sound that keeps playing after the key is released"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 22,
+      "name": "mcp_unknown_draft",
+      "params": [],
+      "title": {
+        "de": "Entwurf der KI nicht mehr vorhanden",
+        "en": "Draft of the AI no longer there"
+      },
+      "message": {
+        "de": "Diesen Entwurf gibt es nicht (mehr).",
+        "en": "There is no such draft (any more)."
+      },
+      "was": {
+        "de": "Die KI hat auf einen Entwurf verwiesen, den sie früher geschickt hatte. SQN merkt sich nur wenige, nur im Arbeitsspeicher, und vergisst sie beim Beenden oder wenn Du das Token erneuerst. Geändert wurde nichts.",
+        "en": "The AI referred to a draft it had sent earlier. SQN keeps only a few, only in memory, and forgets them when the program ends or when you renew the token. Nothing was changed."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Die KI bekommt den Hinweis.",
+        "en": "In the activity log of the MCP server. The AI gets the hint."
+      },
+      "tun": {
+        "de": "Nichts. Die KI schickt den ganzen Entwurf noch einmal.",
+        "en": "Nothing. The AI sends the whole draft again."
+      },
+      "example": {
+        "gen": "mcp_unknown_draft",
+        "text": {
+          "de": "Ein Entwurf, den SQN schon vergessen hat",
+          "en": "A draft SQN has already forgotten"
         },
         "args": []
       }

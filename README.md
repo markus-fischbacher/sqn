@@ -6,7 +6,7 @@ You type `sin1(ph) * exp(-t * 5.0)` and hear it. The UI is German or English, th
 [built-in reference](docs/help/en/reference/index.md) (also in German: [Referenz](docs/help/de/reference/index.md)),
 which is also the tooltip text under the mouse in the formula field.
 
-**Status: pre-alpha, Phase 3** (first playable instrument, morphing and the simple view are built; the dice and the building blocks are being tested).
+**Status: pre-alpha, Phase 4** (the instrument, morphing, the simple view, the dice, the building blocks and the preset browser are built; optional AI access is in progress).
 There are preview pre-releases under [Releases](https://github.com/markus-fischbacher/sqn/releases), so far for Windows only; there is no Mac
 download yet. Sounds and file formats can still change. Start at a low volume: a synthesizer can suddenly get very loud.
 
@@ -71,8 +71,15 @@ uploads nothing. The function reference pages are generated: edit `core/referenc
 
 ## Licence
 
+Copyright © 2026 Klirrwerk.
+
 SPDX-License-Identifier: `AGPL-3.0-only`. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 The factory preset bank (`presets/factory`) is under the same licence.
+
+## Built with AI
+
+AI helps build this project: code, tests and documentation are written with the help of Claude (Anthropic). Decisions, listening tests and
+approvals are made by a human. The synthesizer itself contains no AI and makes no network requests.
 
 ## Contributing
 

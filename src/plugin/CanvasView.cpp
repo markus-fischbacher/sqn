@@ -1,4 +1,5 @@
 #include "CanvasView.h"
+#include "SidePanels.h"
 
 #include <cmath>
 
@@ -365,11 +366,10 @@ juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
             {
                 m.addItem (kOpen, tr (Text::canvas_menu_open));
                 m.addItem (kSwitch, tr (d.slots[static_cast<size_t> (i)].bypass ? Text::canvas_menu_switch_on : Text::canvas_menu_switch_off));
-                auto copy = d;
-                const bool can = sqn::applyCommand (copy, sqn::RemoveSlot { h.nodeId }).ok;
-                m.addItem (kDeleteSlot, tr (Text::canvas_menu_delete_slot), can);
-                if (! can)
-                    m.addItem (kWhy, tr (Text::canvas_menu_why_read), false);
+                const auto plan = sqn::planDeleteSlot (d, h.nodeId);
+                m.addItem (kDeleteSlot, tr (Text::canvas_menu_delete_slot), plan.command.has_value());
+                if (! plan.command)
+                    m.addItem (kWhy, deleteRefusal (plan), false);
                 m.addSeparator();
             }
         }
@@ -388,6 +388,12 @@ juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
             }
         if (any)
             m.addSeparator();
+        menuTargets.clear();
+        if (h.nodeKind == sqn::CanvasKind::Macro)
+        {
+            menuTargets = addGoToMenu (m, *this, d, { sqn::TargetKind::Macro, static_cast<int> (h.nodeId) - 1 });
+            m.addSeparator();
+        }
         m.addItem (kZoom, tr (Text::canvas_fit_selection));
     }
     else
@@ -406,6 +412,8 @@ juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
 void CanvasView::performMenu (int itemId)
 {
     if (proc.session().patchRevision() != menuPatch)  // the host may have changed the preset under the open menu
+        return;
+    if (applyGoToChoice (*this, menuTargets, itemId))
         return;
     const auto run = [this] (const sqn::Command& cmd)
     {
@@ -427,8 +435,7 @@ void CanvasView::performMenu (int itemId)
                 run (sqn::SetSlotOption { menuHit.nodeId, sqn::SlotOption::Bypass, d.slots[static_cast<size_t> (i)].bypass ? 0 : 1 });
             break;
         case kDeleteSlot:
-            clearSelection();
-            run (sqn::RemoveSlot { menuHit.nodeId });
+            deleteSlot (menuHit.nodeId);
             break;
         case kDeleteMorph:
             selectNode (menuHit.nodeKind, menuHit.nodeId);
@@ -821,7 +828,12 @@ juce::String CanvasView::nodeName (sqn::CanvasKind k, uint32_t id) const
     {
         case sqn::CanvasKind::Slot: return tr (Text::canvas_name_slot, { { "n", juce::String (proc.session().document().slotIndex (id) + 1) } });
         case sqn::CanvasKind::Morph: return tr (Text::canvas_name_morph, { { "n", juce::String (id) } });
-        case sqn::CanvasKind::Macro: return tr (Text::canvas_name_macro, { { "n", juce::String (id) } });
+        case sqn::CanvasKind::Macro:
+        {
+            const auto text = tr (Text::canvas_name_macro, { { "n", juce::String (id) } });
+            const sqn::ParamRef ref { sqn::ParamKind::Macro, static_cast<int> (id) - 1 };
+            return sqn::paramAlias (proc.session().document(), ref, lang()).empty() ? text : text + " " + controlTitle (proc.session().document(), ref);
+        }
         case sqn::CanvasKind::Xy: return tr (Text::canvas_name_xy);
         case sqn::CanvasKind::Output: return tr (Text::canvas_name_output);
         case sqn::CanvasKind::Effect: return effectName (id);
@@ -1214,6 +1226,11 @@ bool CanvasView::deleteSelection()
         cutEdge (selEdge);
         return true;
     }
+    if (sel == Sel::Node && selKind == sqn::CanvasKind::Slot)
+    {
+        deleteSlot (selId);
+        return true;
+    }
     if (sel == Sel::Node)
     {
         if (const auto cmd = sqn::removeNodeCommand (proc.session().document(), selKind, selId))
@@ -1229,9 +1246,70 @@ bool CanvasView::deleteSelection()
                 setHint (tr (Text::canvas_hint_node_removed, { { "n", juce::String (id) } }));
             }
         }
-        return true;  // a slot, macro, the pad and the output cannot be removed here: nothing happens, the key is still ours
+        return true;  // a macro, the pad and the output cannot be removed here: nothing happens, the key is still ours
     }
     return false;
+}
+
+// The slot goes, its cables are joined or cut (planDeleteSlot): one command, and the line under the canvas says which.
+void CanvasView::deleteSlot (uint32_t id)
+{
+    if (flushEdits)
+        flushEdits();  // a formula typed a moment ago is rewritten too, and must not come back over the result
+    const auto plan = sqn::planDeleteSlot (proc.session().document(), id);
+    if (! plan.command)
+    {
+        if (plan.issue != sqn::DeleteIssue::NoSuchSlot)
+            setHint (deleteRefusal (plan));
+        return;
+    }
+    // its number and role of now: the slots behind it move up
+    const auto& d = proc.session().document();
+    const int at = d.slotIndex (id);
+    const auto name = nodeName (sqn::CanvasKind::Slot, id);
+    const auto role = juce::String (sqn::roleName (d.slots[static_cast<size_t> (at)].role));
+    const bool moved = at + 1 < static_cast<int> (d.slots.size());
+    const auto r = proc.execute (*plan.command);
+    if (! r.ok && reportError)
+    {
+        reportError (r);
+        return;
+    }
+    clearSelection();
+    refresh();
+    setHint (deleteText (name, role, moved, plan));
+}
+
+juce::String CanvasView::deleteRefusal (const sqn::DeletePlan& p) const
+{
+    if (p.issue == sqn::DeleteIssue::NodeNeedsIt)
+    {
+        juce::StringArray names;
+        for (const auto k : p.nodes)
+            names.add (k == 0 ? nodeName (sqn::CanvasKind::Xy, 1) : nodeName (sqn::CanvasKind::Morph, k));
+        return tr (Text::canvas_delete_node, { { "names", names.joinIntoString (", ") } });
+    }
+    return tr (Text::canvas_delete_refused, { { "reason", p.errors.empty() ? juce::String() : msg (p.errors.front()) } });
+}
+
+// Called after the edit: the numbers are the ones the canvas shows now.
+juce::String CanvasView::deleteText (const juce::String& name, const juce::String& role, bool moved, const sqn::DeletePlan& p) const
+{
+    juce::StringArray lines;
+    lines.add (tr (Text::canvas_delete_done, { { "node", name }, { "role", role } }));
+    if (moved)
+        lines.add (tr (Text::canvas_delete_moved));
+    for (const auto& e : p.effects)
+    {
+        const auto to = nodeName (e.target.kind, e.target.id);
+        const auto from = nodeName (e.source.kind, e.source.id);
+        using K = sqn::DeleteEffect::Kind;
+        const auto key = e.kind == K::Joined ? Text::canvas_delete_joined : e.kind == K::Cut ? Text::canvas_delete_cut
+                       : e.kind == K::Constant ? Text::canvas_delete_one : e.kind == K::PlainNote ? Text::canvas_delete_note
+                       : e.kind == K::Passes ? Text::canvas_delete_passes : Text::canvas_delete_output;
+        lines.addIfNotAlreadyThere (tr (key, { { "to", to }, { "from", from } }));
+    }
+    return lines.joinIntoString (" ");
 }
 
 bool CanvasView::keyPressed (const juce::KeyPress& k)
@@ -1465,8 +1543,22 @@ void CanvasView::paintNode (juce::Graphics& g, const NodeView& v, bool selected)
         g.setColour (selected ? col::accent() : used ? col::signalControl() : col::line());
         g.drawRoundedRectangle (r, juce::jmin (radius, 8.0f), selected ? 2.0f : theme().borderWidth);
         g.setColour (used ? col::text() : col::dim());
-        g.setFont (mono (11.0f, true));
-        g.drawText ("m" + juce::String (n.id), r.withTrimmedRight (8.0f), juce::Justification::centred);
+        const auto id = "m" + juce::String (n.id);
+        const auto alias = juce::String::fromUTF8 (sqn::paramAlias (d, { sqn::ParamKind::Macro, static_cast<int> (n.id) - 1 }, lang()).c_str());
+        if (alias.isEmpty())
+        {
+            g.setFont (mono (11.0f, true));
+            g.drawText (id, r.withTrimmedRight (8.0f), juce::Justification::centred);
+        }
+        else  // the node is small: the name on top (shortened), the id under it
+        {
+            auto text = r.withTrimmedRight (7.0f).withTrimmedLeft (2.0f).reduced (0.0f, 1.0f);
+            g.setFont (uiFont (10.0f));
+            g.drawText (alias, text.removeFromTop (13.0f), juce::Justification::centred, true);
+            g.setColour (col::dim());
+            g.setFont (mono (9.0f));
+            g.drawText ("(" + id + ")", text, juce::Justification::centred, false);
+        }
     }
     else
     {

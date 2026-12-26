@@ -8,6 +8,7 @@
 
 #include "PluginProcessor.h"
 #include "UserSettings.h"
+#include "McpPanel.h"
 #include "sqn/patch_file.h"
 #include "sqn/patches.h"
 
@@ -41,7 +42,7 @@ juce::String post (int port, const juce::String& method, const juce::String& nam
             s.write (text.toRawUTF8(), (int) text.getNumBytesAsUTF8());
             juce::MemoryOutputStream all;
             char buf[4096];
-            while (s.waitUntilReady (true, 3000) == 1)
+            while (s.waitUntilReady (true, 30000) == 1)  // a measured answer is slow under a sanitizer
             {
                 const int n = s.read (buf, (int) sizeof (buf), false);
                 if (n <= 0)
@@ -55,6 +56,74 @@ juce::String post (int port, const juce::String& method, const juce::String& nam
     while (! done.wait (0))
         serve();
     return answer;
+}
+
+void aiGain (SqnProcessor& p, double db)
+{
+    p.session().setMcpMark (true);
+    p.execute (sqn::SetSetting { sqn::Setting::PatchGainDb, db });
+    p.session().setMcpMark (false);
+}
+
+// The measurement "Klang behalten" shows once it has its number; then the click on it.
+uint64_t measuredGuard (SqnProcessor& p)
+{
+    auto s = p.mcp().mcpState();
+    for (int i = 0; i < 600 && s.guarded && s.releaseMeasure == sqn::mcp::Measure::Pending; ++i)
+    {
+        juce::Thread::sleep (20);
+        s = p.mcp().mcpState();
+    }
+    return s.releaseMeasured;
+}
+void keep (SqnProcessor& p) { p.mcp().keepSound (measuredGuard (p)); }
+
+// A host thread's save: from the message thread's copy.
+bool saveSaysGuarded (SqnProcessor& p)
+{
+    juce::MemoryBlock block;
+    std::thread t ([&] { p.getStateInformation (block); });
+    t.join();
+    return block.toString().contains ("ai_unreleased");
+}
+
+// While a state or a program from another thread waits, a save carries the guard's note exactly if the sound it stands for
+// is guarded: the VST3 repeat of the program keeps the sound and its note, a chosen program ends both.
+void testWaitingLoadsKeepTheNote()
+{
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_VST3);
+    auto p = std::make_unique<SqnProcessor>();
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+    p->setCurrentProgram (1);
+    aiGain (*p, -3.0);
+    juce::MemoryBlock guarded;
+    p->getStateInformation (guarded);
+    CHECK (guarded.toString().contains ("ai_unreleased") && saveSaysGuarded (*p));
+
+    std::thread state ([&] { p->setStateInformation (guarded.getData(), (int) guarded.getSize()); });
+    juce::Thread::sleep (200);
+    CHECK (saveSaysGuarded (*p));
+    pump (200);
+    state.join();
+    for (const int program : { 1, 2 })  // the repeat, then a choice
+    {
+        std::thread load ([&] { p->setCurrentProgram (program); });
+        juce::Thread::sleep (200);
+        CHECK (saveSaysGuarded (*p) == (program == 1));
+        pump (200);
+        load.join();
+        CHECK (saveSaysGuarded (*p) == (program == 1) && p->session().guarded() == (program == 1));
+    }
+
+    // "Klang behalten" clicked while a guarded state waits: that one has not been heard, so it is loaded and not kept.
+    const auto shown = measuredGuard (*p);
+    std::thread again ([&] { p->setStateInformation (guarded.getData(), (int) guarded.getSize()); });
+    juce::Thread::sleep (200);
+    p->mcp().keepSound (shown);
+    CHECK (p->session().guarded() && saveSaysGuarded (*p));
+    again.join();
+    keep (*p);
+    CHECK (! p->session().guarded() && ! saveSaysGuarded (*p));
 }
 }
 
@@ -87,6 +156,131 @@ int main()
         CHECK (b->mcp().attached() && b->mcp().instanceId() != a->mcp().instanceId());
 
         const int port = service.status().port;
+
+        // What the panel reads and does, against the real server.
+        {
+            const auto state = a->mcp().mcpState();
+            CHECK (state.access && state.confirm && ! state.audio && state.server.running && state.server.port == port);
+            const auto token = a->mcp().mcpToken();
+            CHECK (token.size() >= 32);
+            CHECK (a->mcp().renewMcpToken() && a->mcp().mcpToken() != token && a->mcp().mcpToken().size() >= 32);
+            a->mcp().setMcpSwitch (ui::McpSwitch::Audio, true);
+            CHECK (a->mcp().mcpState().audio);
+            a->mcp().setMcpSwitch (ui::McpSwitch::Audio, false);
+            a->mcp().setMcpSwitch (ui::McpSwitch::Access, false);
+            CHECK (! a->mcp().attached() && ! a->mcp().mcpState().access && a->mcp().mcpToken().empty());  // at once
+            a->mcp().setMcpSwitch (ui::McpSwitch::Access, true);
+            CHECK (a->mcp().attached());
+            pump (200);
+        }
+        {  // the guard in the plug-in: a host thread's save says it, and reset and bypass leave it in place
+            SqnProcessor g;
+            g.prepareToPlay (48000.0, 256);
+            g.session().setMcpMark (true);
+            CHECK (g.session().execute (sqn::SetFormula { g.session().document().slots.front().id, "sin1(ph) * 2.0" }).ok);
+            g.session().setMcpMark (false);
+            const auto saved = [&]
+            {
+                juce::MemoryBlock block;
+                juce::WaitableEvent done;
+                juce::Thread::launch ([&] { g.getStateInformation (block); done.signal(); });
+                done.wait (5000);
+                return block.toString();
+            };
+            CHECK (saved().contains ("ai_unreleased"));
+            CHECK (g.session().execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -30.0 }).ok);
+            const auto peak = [&] (bool bypassed)
+            {
+                juce::AudioBuffer<float> buffer (2, 256);
+                float most = 0.0f;
+                for (int i = 0; i < 200; ++i)
+                {
+                    juce::MidiBuffer midi;
+                    if (i == 0)
+                        midi.addEvent (juce::MidiMessage::noteOn (1, 48, 1.0f), 0);
+                    bypassed ? g.processBlockBypassed (buffer, midi) : g.processBlock (buffer, midi);
+                    most = std::max (most, buffer.getMagnitude (0, 256));
+                }
+                return most;
+            };
+            const float ceiling = juce::Decibels::decibelsToGain (-25.0f) * 1.001f;
+            peak (false);  // the master is still gliding down, and the ceiling with it
+            CHECK (peak (false) <= ceiling);
+            g.reset();
+            const float afterReset = peak (false);
+            CHECK (afterReset > 0.0f && afterReset <= ceiling);
+            CHECK (peak (true) <= ceiling);  // bypassed: what still sounds is held too
+            const float back = peak (false);
+            CHECK (back > 0.0f && back <= ceiling);
+            keep (g);
+            CHECK (! saved().contains ("ai_unreleased"));
+        }
+        // The guard ends by another way than "Klang behalten": whatever the plug-in does then, the AI's sound is never
+        // heard above the guard's ceiling (master -30: -25 dBFS), and a held or a new note sounds again.
+        for (const std::string way : { "undo", "state", "program", "reset", "bypass", "delete" })
+        {
+            auto g = std::make_unique<SqnProcessor>();
+            g->prepareToPlay (48000.0, 256);
+            CHECK (g->session().execute (sqn::SetSetting { sqn::Setting::MasterGainDb, -30.0 }).ok);
+            juce::MemoryBlock own;
+            g->getStateInformation (own);
+            g->session().setMcpMark (true);
+            sqn::SlotId osc = 0;
+            for (const auto& slot : g->session().document().slots)
+                if (slot.role == sqn::Role::Osc)
+                    osc = slot.id;
+            CHECK (g->session().execute (sqn::SetFormula { osc, "sin1(ph) * 1000.0" }).ok);
+            g->session().setMcpMark (false);
+            juce::AudioBuffer<float> buffer (2, 256);
+            float most = 0.0f, last = 0.0f;
+            bool first = true;
+            const auto blocks = [&] (int n, bool bypassed)
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    juce::MidiBuffer midi;
+                    if (std::exchange (first, false))
+                        midi.addEvent (juce::MidiMessage::noteOn (1, 48, 1.0f), 0);
+                    bypassed ? g->processBlockBypassed (buffer, midi) : g->processBlock (buffer, midi);
+                    last = buffer.getMagnitude (0, 256);
+                    most = std::max (most, last);
+                }
+            };
+            blocks (100, false);
+            most = 0.0f;
+            blocks (50, false);
+            const float ceiling = juce::Decibels::decibelsToGain (-25.0f) * 1.001f;
+            CHECK (most > 0.5f * ceiling && most <= ceiling);  // loud, and held
+            if (way == "state")
+                g->setStateInformation (own.getData(), static_cast<int> (own.getSize()));
+            else if (way == "program")
+                g->setCurrentProgram (1);
+            else
+                CHECK (g->session().undo().ok);
+            CHECK (! g->session().guarded());
+            blocks (2, false);  // in the middle of the fade
+            if (way == "reset")
+                g->reset();
+            if (way == "bypass")
+                blocks (3, true);
+            if (way == "delete")
+            {
+                g.reset();  // goes away while the fade runs
+                continue;
+            }
+            blocks (100, false);
+            CHECK (most <= ceiling || way == "program");  // (a factory preset brings its own, levelled, sound)
+            if (way == "program")
+                CHECK (most < 0.9f);
+            if (way == "undo" || way == "state")
+                CHECK (last > 0.0f);  // the held key sounds again, with the person's own sound
+            // a copy of the track has no guard either
+            juce::MemoryBlock copy;
+            g->getStateInformation (copy);
+            SqnProcessor second;
+            second.setStateInformation (copy.getData(), static_cast<int> (copy.getSize()));
+            CHECK (! second.session().guarded());
+        }
         const auto list = post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",");
         CHECK (list.contains (a->mcp().instanceId().c_str()) && list.contains (b->mcp().instanceId().c_str()));
         CHECK (list.contains ("Kick track"));
@@ -117,11 +311,16 @@ int main()
             b->mcp().setConfirmUi (true);
             CHECK (write ("sin1(ph * 2)").contains ("\"state\":\"waiting\""));
             CHECK (formula() == before && b->mcp().proposals().size() == 1);
+            CHECK (b->mcp().mcpState().proposals.size() == 1 && b->mcp().mcpState().proposals[0].before && b->mcp().mcpState().proposals[0].after);
+            CHECK (ui::mcpBadge (b->mcp().mcpState()).warn && ! b->mcp().mcpState().log.empty());
             CHECK (b->mcp().accept (b->mcp().proposals()[0].id) == sqn::mcp::AcceptStatus::Accepted);
             CHECK (formula() == "sin1(ph * 2)" && b->session().topStepIsMcp());
             CHECK (write ("sin1(ph * 3)").contains ("waiting"));
             CHECK (b->mcp().reject (b->mcp().proposals().back().id));
             CHECK (formula() == "sin1(ph * 2)");
+            CHECK (write ("sin1(ph * 3)").contains ("waiting") && b->mcp().proposals().back().state == sqn::mcp::ProposalState::Waiting);
+            CHECK (b->mcp().renewMcpToken() && b->mcp().proposals().back().revoked);
+            CHECK (b->mcp().accept (b->mcp().proposals().back().id) == sqn::mcp::AcceptStatus::Revoked && formula() == "sin1(ph * 2)");
             ui::UserSettings::set (ui::McpLink::kConfirmKey, "0");
             CHECK (write ("sin1(ph * 4)").contains ("\"changed\":true"));
             CHECK (formula() == "sin1(ph * 4)");
@@ -166,6 +365,18 @@ int main()
             CHECK (a->mcp().accept (proposal) == sqn::mcp::AcceptStatus::Expired);
             CHECK (a->session().document().name == "Another sound");
             second.join();
+
+            // "Klang behalten" while a load waits: the load comes first, so nothing old is released in its place.
+            aiGain (*a, 3.0);
+            doc.name = "Third sound";
+            const auto third = sqn::serializePatch (doc);
+            const auto label = measuredGuard (*a);
+            std::thread last ([&] { a->setStateInformation (third.data(), (int) third.size()); });
+            juce::Thread::sleep (200);
+            const auto releases = a->session().releases();
+            a->mcp().keepSound (label);
+            CHECK (a->session().document().name == "Third sound" && a->session().releases() == releases);
+            last.join();
         }
 
         ui::UserSettings::set (ui::McpLink::kEnabledKey, "0");
@@ -175,7 +386,21 @@ int main()
         pump (1500);
         CHECK (service.status().running);
     }
+    testWaitingLoadsKeepTheNote();
     CHECK (! service.status().running);  // the last instance is gone: port and threads with it
+
+    // A start that fails is a problem the panel and the status line show, not "starting" for ever.
+    {
+        dir.getChildFile ("mcp").deleteRecursively();
+        CHECK (dir.getChildFile ("mcp").replaceWithText ("in the way"));
+        auto c = std::make_unique<SqnProcessor>();
+        pump (1500);
+        const auto state = c->mcp().mcpState();
+        CHECK (state.access && ! state.server.running && ! state.server.problem.empty());
+        CHECK (ui::mcpBadge (state).warn);
+        c.reset();
+        dir.getChildFile ("mcp").deleteFile();
+    }
     dir.deleteRecursively();
     std::printf ("mcp plugin tests: %d failures\n", failures);
     return failures == 0 ? 0 : 1;

@@ -654,7 +654,14 @@ void Synth::prepare(double sampleRate) {
         xoA3_ = g * xoA2_;
     }
     limStep_ = 1.0 / (0.010 * sampleRate_);  // full crossfade in about 10 ms
-    limMix_ = limTarget_ = limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+    cutSeen_ = cutReq_.load(std::memory_order_acquire);  // voices and effects start empty: nothing left to fade
+    cutting_ = holding_ = false;
+    guard_ = guardMoving_ = guardWant_ = prevGuardWant_ = guardSet_.load(std::memory_order_acquire);
+    limMix_ = limTarget_ = guard_ || limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+    ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
+    guardCur_ = guardTarget_ = guardTarget();
+    guardDown_ = static_cast<float>(1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.002 * sampleRate_))));
+    guardUp_ = static_cast<float>(1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.030 * sampleRate_))));
     gainCoef_ = 1.0 - static_cast<double>(math::exp(-1.0f / static_cast<float>(0.010 * sampleRate_)));  // about 10 ms
     gainCur_ = gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
 }
@@ -703,6 +710,15 @@ void Synth::setLimiterCeilingDb(float db) {
 }
 
 void Synth::setLimiterEnabled(bool on) { limiterSet_.store(on, std::memory_order_relaxed); }
+
+// Where the ceiling is to be: the person's, under the guard never more than 5 dB above the master. Not below 1e-6 (a muted
+// master): the limiter divides by the knee.
+float Synth::guardTarget() const {
+    const float person = ceilingSet_.load(std::memory_order_relaxed);
+    if (!guard_) return person;
+    constexpr float kOver = 1.7782794f;  // kGuardOverMasterDb
+    return std::max(1e-6f, std::min(person, masterGainSet_.load(std::memory_order_relaxed) * kOver));
+}
 
 void Synth::setEffect(Fx which, float value) {
     const int i = static_cast<int>(which);
@@ -763,8 +779,9 @@ void Synth::applySettings() {
     unisonVoices_ = unisonVoicesSet_.load(std::memory_order_relaxed);
     unisonDetune_ = unisonDetuneSet_.load(std::memory_order_relaxed);
     unisonWidth_ = unisonWidthSet_.load(std::memory_order_relaxed);
+    const float ceilingBefore = ceiling_;
     ceiling_ = ceilingSet_.load(std::memory_order_relaxed);
-    limTarget_ = limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+    takeGuard(ceilingBefore);
     gainTarget_ = static_cast<double>(masterGainSet_.load(std::memory_order_relaxed)) * patchGainSet_.load(std::memory_order_relaxed);
     for (int i = 0; i < kNumKnobs; ++i) knobs_[uz(i)] = knobSet_[uz(i)].load(std::memory_order_relaxed);
     for (int i = 0; i < kNumMacros; ++i) macros_[uz(i)] = macroSet_[uz(i)].load(std::memory_order_relaxed);
@@ -780,6 +797,7 @@ void Synth::applySettings() {
         pedal_ = false;
         fx_.clear();
         panicLeft_ = 0;
+        cutting_ = holding_ = false;  // nothing sounds any more
         dcX_[0] = dcX_[1] = dcY_[0] = dcY_[1] = 0.0;
     }
     const uint32_t panicGen = panicReq_.load(std::memory_order_acquire);
@@ -802,6 +820,95 @@ void Synth::applySettings() {
         costLimit_ = limit;
         fxCostNs_ = fxCost;
         stealOldest(effectivePoly());
+    }
+}
+
+void Synth::takeGuard(float ceilingBefore) {
+    guard_ = guardWant_ || cutting_ || holding_;
+    if (guard_ && !guardMoving_) {
+        guardMoving_ = true;
+        // With the limiter off there is nothing to come down from: the crossfade into it is the smooth part.
+        guardCur_ = limMix_ > 0.0 ? ceilingBefore : std::min(ceilingBefore, guardTarget());
+    }
+    if (guardMoving_) guardTarget_ = guardTarget();
+    limTarget_ = guard_ || limiterSet_.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+}
+
+// Remembers whether the effects may hold sound that was made differently from how it would be made now.
+void Synth::noteSoundChanges(bool newPatch) {
+    const auto differs = [](auto& last, const auto& now) {  // bytes: an unset knob is NaN
+        if (std::memcmp(&last, &now, sizeof last) == 0) return false;
+        last = now;
+        return true;
+    };
+    bool changed = newPatch;
+    changed |= differs(lastKnobs_, knobs_);
+    changed |= differs(lastMacros_, macros_);
+    changed |= differs(lastMorphs_, morphs_);
+    changed |= differs(lastXy_, xy_);
+    changed |= differs(lastFx_, fxCur_);
+    changed |= differs(lastBypass_, bypassTarget_);
+    // Every other setting that shapes a voice (the person's master volume and limiter are not the sound).
+    const std::array<float, 10> settings{static_cast<float>(polyphony_), static_cast<float>(voiceMode_), glideSeconds_, bendRange_, a4_,
+                                         patchGainSet_.load(std::memory_order_relaxed), unisonOverride_ ? 1.0f : 0.0f,
+                                         static_cast<float>(unisonVoices_), unisonDetune_, unisonWidth_};
+    changed |= differs(lastSettings_, settings);
+    if (changed) changeAge_ = ageCounter_;
+}
+
+void Synth::keepWhatPlays() {
+    std::array<bool, 128> again{};  // held notes that lose their voice
+    bool any = false, anyHeld = false;
+    for (Voice& v : voices_) {
+        if (!v.active || v.age > changeAge_) continue;
+        if (v.gate && !v.fading && !v.frozen) again[uz(v.note)] = anyHeld = true;
+        startFade(v);
+        v.stale = any = true;
+    }
+    if (fx_.active()) {  // the guard came on with a change: what echoes may be older than the kept sound
+        fx_.flush(std::max(1, static_cast<int>(0.03 * sampleRate_)));
+        any = true;
+    }
+    // Something was over the ceiling a moment ago: what the DC filter has left of it must be gone before the ceiling rises,
+    // even if its voice is gone already.
+    if (hot_ > 0) any = true;
+    holding_ = any;
+    holdSettle_ = static_cast<int>(0.05 * sampleRate_);
+    if (!anyHeld || !current_) return;
+    const auto plays = [this](int note) {
+        return std::any_of(voices_.begin(), voices_.end(), [note](const Voice& v) { return v.active && v.gate && !v.fading && (note < 0 ? v.mono : v.note == note); });
+    };
+    if (voiceMode_ != VoiceMode::Poly) {
+        if (numHeld_ > 0 && !plays(-1)) startNote(held_[uz(numHeld_ - 1)].note, held_[uz(numHeld_ - 1)].velocity, true);
+        return;
+    }
+    for (int note = 0; note < 128; ++note) {
+        const Key& k = keys_[uz(note)];
+        if (!again[uz(note)] || k.order == 0 || plays(note)) continue;
+        const uint64_t before = ageCounter_;
+        startNote(note, k.velocity, false);
+        if (k.sustained)
+            for (Voice& v : voices_)
+                if (v.active && !v.fading && v.age > before) v.sustained = true;
+    }
+}
+
+// The guard ends without "Klang behalten": what sounds now fades, the effects are cleared.
+void Synth::beginCut() {
+    cutting_ = true;
+    holding_ = false;
+    cutAge_ = ageCounter_;
+    cutSettle_ = static_cast<int>(0.05 * sampleRate_);
+    for (Voice& v : voices_)
+        if (v.active) startFade(v);
+}
+
+// Called with the new effect values: an effect that only they switch on would take in the old voices while they fade.
+void Synth::cutEffects() {
+    if (!fx_.active()) {
+        fx_.clear();
+    } else if (panicLeft_ == 0) {
+        panicTotal_ = panicLeft_ = std::max(1, static_cast<int>(0.03 * sampleRate_));
     }
 }
 
@@ -1072,6 +1179,12 @@ void Synth::startNote(int note, float velocity, bool mono) {
     const float detuneCents = unisonOverride_ ? unisonDetune_ : current_->unisonDetuneCents;
     const float width = unisonOverride_ ? unisonWidth_ : current_->unisonWidth;
 
+    // A new voice never sounds over the guard's ceiling: the glide down is only for what already played.
+    if (guard_) {
+        guardCur_ = std::min(guardCur_, guardTarget_);
+        limMix_ = 1.0;
+    }
+
     // Voice limit: the oldest voices yield with a 2 ms fade. Unison voices count.
     stealOldest(poly - unison);
 
@@ -1308,12 +1421,37 @@ void Synth::process(float* left, float* right, int n, const HostInfo* host, cons
     // The patch swap happens here, at the start of the call: it comes from an edit in the UI, not from the host
     // timeline, so it is the one thing that is not part of the block-size equality rule (core/README.md).
     // The patch is taken before the settings are read: whoever publishes a whole patch sets them first.
+    // The guard is read on both sides of the take-over: switched on it is published before its patch, ended after it.
+    const bool guardBefore = guardSet_.load(std::memory_order_acquire);
+    const uint32_t cutGen = cutReq_.load(std::memory_order_acquire);
     Patch* next = takeNewPatch();
+    guardWant_ = guardSet_.load(std::memory_order_acquire) || guardBefore;
     const bool whole = next && next->wholeSerial != seenWholeSerial_;
     if (whole) fadeOutForPatchChange();
+    // A patch can wait in the exchange because the old ones are not collected. Then neither way out of the guard is taken
+    // yet: the guard stays until the patch is here.
+    const bool canSee = next || !exchange_ || numOld_ < static_cast<int>(old_.size());
+    const bool cut = cutGen != cutSeen_ && canSee;
+    if (cut) {
+        cutSeen_ = cutGen;
+        beginCut();
+    } else if (!canSee && (cutGen != cutSeen_ || prevGuardWant_)) {
+        guardWant_ = true;
+    }
+    // "Klang behalten": hold the guard until keepWhatPlays() has seen what there is to fade.
+    const bool kept = prevGuardWant_ && !guardWant_ && !cut;
+    prevGuardWant_ = guardWant_;
+    if (kept) holding_ = true;
     applySettings();
+    if (cut) cutEffects();
     updateTransport(host);
+    noteSoundChanges(next != nullptr);  // before any key is struck anew
     if (next) adoptPatch(next, whole);
+    if (cut && !whole && current_) restartHeldKeys();  // (a whole patch has done it)
+    if (kept) {
+        keepWhatPlays();
+        if (!holding_) takeGuard(ceiling_);  // nothing to fade: the ceiling rises from here
+    }
     int pos = 0, ei = 0;
     while (pos < n || ei < numEvents) {
         // Events at this position (offsets are clamped into the block, never go back in time).
@@ -1546,11 +1684,26 @@ void Synth::renderChunk(float* left, float* right, int n) {
         limBuf_[static_cast<size_t>(i)] = static_cast<float>(lm);
     }
     limMix_ = lm;
-    const double r = 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
+    const bool guarded = guardMoving_;
+    if (guarded) {
+        float c = guardCur_;
+        for (int i = 0; i < n; ++i) {
+            if (c != guardTarget_) {
+                c += (guardTarget_ - c) * (guardTarget_ < c ? guardDown_ : guardUp_);
+                if (std::fabs(guardTarget_ - c) <= 1e-4f * guardTarget_) c = guardTarget_;
+            }
+            ceilBuf_[static_cast<size_t>(i)] = c;
+        }
+        guardCur_ = c;
+        if (!guard_ && c == guardTarget_) guardMoving_ = false;
+    }
+    // While the old sound of a guard runs out, the DC filter forgets fast (3 ms): its rest must be gone before the ceiling rises.
+    const double r = cutting_ || holding_ ? 1.0 - 1.0 / (0.003 * sampleRate_) : 1.0 - 2.0 * 3.14159265358979 * 5.0 / sampleRate_;
     const float ceiling = ceiling_;
     const float knee = 0.5f * ceiling;
     float* outs[2] = {left, right};
     float* mixes[2] = {mixL_.data(), mixR_.data()};
+    bool over = false;
     for (int ch = 0; ch < 2; ++ch) {
         double x1 = dcX_[ch], y1 = dcY_[ch];
         for (int i = 0; i < n; ++i) {
@@ -1566,9 +1719,12 @@ void Synth::renderChunk(float* left, float* right, int n) {
             y1 = y;
             const float yf = static_cast<float>(y);
             const float a = std::fabs(yf);
-            const float soft = knee + knee * math::tanh((a - knee) / knee);
-            float o = a <= knee ? yf : (yf < 0.0f ? -soft : soft);
-            o = o > ceiling ? ceiling : (o < -ceiling ? -ceiling : o);  // the ceiling is a hard guarantee, not only the tanh limit
+            const float top = guarded ? ceilBuf_[static_cast<size_t>(i)] : ceiling;
+            const float bend = guarded ? 0.5f * top : knee;
+            over = over || (guarded && a > top);
+            const float soft = bend + bend * math::tanh((a - bend) / bend);
+            float o = a <= bend ? yf : (yf < 0.0f ? -soft : soft);
+            o = o > top ? top : (o < -top ? -top : o);  // the ceiling is a hard guarantee, not only the tanh limit
             const float lmx = limBuf_[static_cast<size_t>(i)];
             if (lmx < 1.0f) o = lmx <= 0.0f ? yf : yf + lmx * (o - yf);  // bypassed or crossfading; at 1 the line above stays bit-identical
             o = (o - o == 0.0f) ? o : 0.0f;
@@ -1577,6 +1733,16 @@ void Synth::renderChunk(float* left, float* right, int n) {
         dcX_[ch] = std::isfinite(x1) ? x1 : 0.0;
         dcY_[ch] = std::isfinite(y1) ? y1 : 0.0;
         markIfAudible(heard::kOutput, outs[ch], n);
+    }
+    hot_ = over ? static_cast<int>(0.5 * sampleRate_) : std::max(0, hot_ - n);
+    if (cutting_ && panicLeft_ == 0 &&
+        std::none_of(voices_.begin(), voices_.end(), [this](const Voice& v) { return v.active && v.age <= cutAge_; })) {
+        cutSettle_ -= n;
+        if (cutSettle_ <= 0) cutting_ = false;  // the next call lets the ceiling rise
+    }
+    if (holding_ && !fx_.flushing() && std::none_of(voices_.begin(), voices_.end(), [](const Voice& v) { return v.active && v.stale; })) {
+        holdSettle_ -= n;
+        if (holdSettle_ <= 0) holding_ = false;
     }
 }
 

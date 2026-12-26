@@ -19,6 +19,9 @@
 #endif
 #include "TestWindow.h"
 #include "HelpPages.h"
+#include "McpChanges.h"
+#include "McpFakeHost.h"
+#include "sqn/mcp/tools.h"
 #include "ThemeDraw.h"
 #include "UserSettings.h"
 #include "WindowLayout.h"
@@ -168,7 +171,9 @@ void checkLayout (juce::Component& c, juce::StringArray& problems, const juce::S
         }
         else if (auto* l = dynamic_cast<juce::Label*> (k))
         {
-            if (l->getText().length() < 40 && ! l->isBeingEdited() && textWidth (l->getFont(), l->getText()) > static_cast<float> (w - l->getBorderSize().getLeftAndRight()))
+            // A label that says how far it may be squeezed (a name beside its id) counts with that width.
+            const float squeeze = l->getMinimumHorizontalScale() > 0.0f ? l->getMinimumHorizontalScale() : 1.0f;
+            if (l->getText().length() < 40 && ! l->isBeingEdited() && squeeze * textWidth (l->getFont(), l->getText()) > static_cast<float> (w - l->getBorderSize().getLeftAndRight()))
                 problems.add (where + ": label text cut off: " + describe (k));
         }
     }
@@ -725,7 +730,7 @@ void simpleViewTests()
 
         std::vector<std::pair<juce::String, int>> items;
         collectItems (k1->buildContextMenu(), items);
-        CHECK (items.size() == sqn::kNumMacros + 2);  // M1..M8, disconnect, default value
+        CHECK (items.size() == sqn::kNumMacros + 3);  // M1..M8, disconnect, "Go to" (one slot), default value
         CHECK (items[0].first == "M1" && items[7].first == "M8");
         const auto ctxMenu = k1->buildContextMenu();
         juce::PopupMenu::MenuItemIterator it (ctxMenu);
@@ -843,7 +848,7 @@ void simpleViewTests()
         ed.refreshNow();
         items.clear();
         collectItems (k1->buildContextMenu(), items);
-        CHECK (items[2].first == "M3 Punch" && k1->rangeLabelText().contains ("Punch"));
+        CHECK (items[2].first == "Punch (m3)" && k1->rangeLabelText().endsWith (" Punch (m3)"));
         // disconnect: the knob reads its own value again, the band is gone
         k1->applyContextChoice (20);
         ed.refreshNow();
@@ -999,7 +1004,7 @@ void simpleViewTests()
         CHECK (session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 2, "Space" }).ok);
         items.clear();
         collectItems (decay->buildContextMenu(), items);
-        CHECK (items[2].first == "M3 Space");
+        CHECK (items[2].first == "Space (m3)");
         const auto menu = decay->buildContextMenu();
         juce::PopupMenu::MenuItemIterator it (menu);
         bool disconnectEnabled = true;
@@ -1017,8 +1022,8 @@ void simpleViewTests()
         CHECK (session.document().fxMacroBindings[0].fx == fxIndex && session.document().fxMacroBindings[0].macro == 2);
         CHECK (session.document().fxMacroBindings[0].lo == 0.2f && session.document().fxMacroBindings[0].hi == 10.0f);
         CHECK (decay->isBound() && decay->boundMacroIndex() == 2 && decay->rangeBand().isVisible() && ! decay->slider()->isEnabled());
-        CHECK (decay->rangeLabelText().contains ("M3") && decay->rangeLabelText().contains ("Space"));
-        CHECK (decay->automationHint() == tr (Text::param_automation_paused, { { "macro", "M3 Space" } }));
+        CHECK (decay->rangeLabelText().endsWith (" Space (m3)"));
+        CHECK (decay->automationHint() == tr (Text::param_automation_paused, { { "macro", "Space (m3)" } }));
         CHECK (decay->automationHintText() == decay->automationHint() && other->automationHintText().isEmpty());  // visible on the row
         CHECK (decay->slider()->getTooltip().contains (decay->automationHint()) && decay->rangeBand().getTooltip().contains (decay->automationHint()));
         CHECK (decay->preferredHeight() == ui::SettingControl::kHeight + ui::RangeBand::kHeight + ui::SettingControl::kHintHeight && fx.getHeight() == baseHeight + ui::RangeBand::kHeight + ui::SettingControl::kHintHeight && fx.getHeight() == fx.preferredHeight());
@@ -1050,7 +1055,7 @@ void simpleViewTests()
                 block();
                 proc.serviceIgnoredAutomation (t0);
                 CHECK (shown == 1 && lastIndex == fxIndex && lastMacro == 2);
-                CHECK (ed.statusText().contains ("M3"));
+                CHECK (ed.statusText().contains ("Space (m3)"));
                 hd->setValueNotifyingHost (0.2f);
                 block();
                 proc.serviceIgnoredAutomation (t0 + 500.0);
@@ -2215,9 +2220,64 @@ void curveDragSmoothTests()
         session.undo();
         ed.refreshNow();
     }
-    // cost of one mouse event (knob search + curve recompute) for every handle of every factory preset
+    // Init, release handle k3, mouse along the very bottom of the plot: the value used to jump from 2 to 3 and from 2.65 to 100.
     {
-        double worstMs = 0.0, totalMs = 0.0;
+        sqn::Document init = sqn::initDocument();
+        init.macroBindings.clear();  // a bound handle is locked
+        session.load (init);
+        ed.refreshNow();
+        ed.slotList().setSize (ed.slotList().getWidth(), ed.slotList().preferredHeight());
+        auto& amp = ed.slotList().row (0)->curveView();
+        int h = -1;
+        for (int i = 0; i < static_cast<int> (amp.curve().handles.size()); ++i)
+            if (amp.curve().handles[static_cast<size_t> (i)].knob == 2)
+                h = i;
+        CHECK (h >= 0);
+        if (h >= 0)
+        {
+            const auto hp = amp.handlePosition (h);
+            const auto pl = amp.plotArea();
+            const auto depth = session.undoDepth();
+            amp.mouseDown (makeMouseEvent (amp, hp));
+            const juce::Point<float> corner { pl.getRight(), pl.getBottom() };
+            amp.mouseDrag (makeMouseEvent (amp, corner));
+            float prev = knobValue (2);
+            CHECKM (prev > 1.0f && prev < 4.0f, "bottom right corner: k3 = %.3f", static_cast<double> (prev));
+            std::vector<float> there;
+            float worst = 0.0f;
+            const int steps = static_cast<int> (pl.getWidth() * 0.35f);  // one pixel each, to well past the end of the path
+            std::printf ("  Init k3 along the bottom:");
+            for (int px = 1; px <= steps; ++px)
+            {
+                amp.mouseDrag (makeMouseEvent (amp, corner.translated (static_cast<float> (-px), 0.0f)));
+                const float v = knobValue (2);
+                CHECKM (v >= prev - 1.0e-3f, "%d px left: k3 went back from %.3f to %.3f", px, static_cast<double> (prev), static_cast<double> (v));
+                if (prev < 5.0f)
+                    worst = std::max (worst, v - prev);
+                if (px % 8 == 0)
+                    std::printf (" %.2f", static_cast<double> (v));
+                there.push_back (prev);
+                prev = v;
+            }
+            std::printf ("\n");
+            CHECKM (worst < 1.0f, "k3 jumped by %.3f for one pixel", static_cast<double> (worst));
+            CHECKM (prev == 100.0f, "k3 ends at %.3f", static_cast<double> (prev));
+            for (int px = steps - 1; px >= 0; --px)
+            {
+                amp.mouseDrag (makeMouseEvent (amp, corner.translated (static_cast<float> (-px), 0.0f)));
+                if (there[static_cast<size_t> (px)] < 5.0f)
+                    CHECKM (std::abs (knobValue (2) - there[static_cast<size_t> (px)]) < 0.1f, "way back at %d px: %.3f, on the way there %.3f", px,
+                            static_cast<double> (knobValue (2)), static_cast<double> (there[static_cast<size_t> (px)]));
+            }
+            amp.mouseUp (makeMouseEvent (amp, corner));
+            CHECK (session.undoDepth() == depth + 1);
+            session.undo();
+            ed.refreshNow();
+        }
+    }
+    // cost of one mouse event (knob value + curve recompute) and of the grab (the handle's path) for every handle of every factory preset
+    {
+        double worstMs = 0.0, totalMs = 0.0, worstGrabMs = 0.0;
         int events = 0;
         for (const auto& preset : sqn::builtinPresets())
         {
@@ -2232,8 +2292,10 @@ void curveDragSmoothTests()
                     if (cv.curve().handles[static_cast<size_t> (h)].locked)
                         continue;
                     const auto hp = cv.handlePosition (h);
+                    const auto grab0 = juce::Time::getMillisecondCounterHiRes();
                     if (! cv.startDrag (hp))
                         continue;
+                    worstGrabMs = std::max (worstGrabMs, juce::Time::getMillisecondCounterHiRes() - grab0);
                     for (int px = 1; px <= 12; ++px)
                     {
                         const auto t0 = juce::Time::getMillisecondCounterHiRes();
@@ -2247,7 +2309,7 @@ void curveDragSmoothTests()
                 }
             }
         }
-        std::printf ("  curve drag: %d mouse events, mean %.3f ms, worst %.3f ms\n", events, totalMs / std::max (1, events), worstMs);
+        std::printf ("  curve drag: %d mouse events, mean %.3f ms, worst %.3f ms; worst grab %.3f ms\n", events, totalMs / std::max (1, events), worstMs, worstGrabMs);
         CHECK (events > 0);
         CHECKM (totalMs / std::max (1, events) < 4.0, "one dragTo takes %.3f ms on average", totalMs / std::max (1, events));
         while (session.canUndo()) ed.undo();
@@ -2402,14 +2464,14 @@ void curveTests()
         CHECK (! view.startDrag (view.handlePosition (0)));
         CHECK (! view.resetAt (view.handlePosition (0)));
         CHECK (session.undoDepth() == depth && session.document().knobs[5].value == before);
-        CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "k", "6" }, { "macro", "M2" } }));
+        CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "knob", "k6" }, { "macro", "M2" } }));
         session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 1, "Tempo" });
-        CHECK (view.tooltipForHandle (0).contains ("M2 Tempo"));  // the name says where to turn
+        CHECK (view.tooltipForHandle (0).contains ("Tempo (m2)"));  // the name says where to turn
         session.undo();
         session.execute (sqn::UnbindMacro { 5 });
         ed.refreshNow();
         CHECK (! ed.slotList().row (6)->curveView().curve().handles[0].locked);
-        CHECK (ed.slotList().row (6)->curveView().tooltipForHandle (0) == tr (Text::curve_handle_tooltip, { { "k", "6" } }));
+        CHECK (ed.slotList().row (6)->curveView().tooltipForHandle (0) == tr (Text::curve_handle_tooltip, { { "knob", "k6" } }));
     }
 
     // ---- an error in the formula: the curve of the last working formula stays, marked; no patch to show: a note instead of a curve
@@ -2899,8 +2961,8 @@ void curveDimTests()
         const auto depth = session.undoDepth();
         const auto hp = v.handlePosition (0);
         CHECK (v.startDrag (hp));
-        v.dragTo ({ hp.x, hp.y + 10.0f });
-        CHECK (v.previewDim() == 1.0f && session.document().knobs[0].value != k1);
+        v.dragTo ({ hp.x, hp.y - 10.0f });  // upwards: k1 sits at the bottom of its range here
+        CHECK (v.previewDim() == 1.0f && session.document().knobs[0].value > k1);
         v.endDrag();
         CHECK (session.undoDepth() == depth + 1);
         session.undo();
@@ -3566,8 +3628,7 @@ void canvasExtrasTests()
                 auto menu = cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, osc));
                 auto items = menuTexts (menu);
                 CHECK (items.contains (tr (Text::canvas_menu_open)) && items.contains (tr (Text::canvas_menu_switch_off)));
-                CHECKM (items.contains ("-" + tr (Text::canvas_menu_delete_slot)) && items.contains ("-" + tr (Text::canvas_menu_why_read)),
-                        "a slot that is read cannot go, and the menu says why: %s", items.joinIntoString ("|").toRawUTF8());
+                CHECKM (items.contains (tr (Text::canvas_menu_delete_slot)), "a slot that is read can go, its cables are cut or joined: %s", items.joinIntoString ("|").toRawUTF8());
                 CHECK (items.contains (tr (Text::canvas_arrange)) && items.contains (tr (Text::canvas_fit_all)));
                 size_t depth = session.undoDepth();
                 cv.performMenu (ui::CanvasView::kSwitch);
@@ -3637,6 +3698,72 @@ void canvasExtrasTests()
                         unique.removeDuplicates (false);
                         CHECKM (unique.size() == texts.size(), "%s: a menu entry twice: %s", preset.id, all.toRawUTF8());
                     }
+                }
+                // ---- delete a slot, join its cables (the opposite of dropping it onto one)
+                {
+                    sqn::PatchDef chain;
+                    chain.name = "delete-test";
+                    chain.slots = { { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Shaper, "tanh(2.0 * x)", -1 }, { sqn::Role::Shaper, "s2 * 0.5 + s2", -1 } };
+                    load (chain);
+                    cv.fitAll();
+                    const auto c0 = session.document();
+                    shot (ed, "canvas-delete-before");
+                    cv.selectNode (sqn::CanvasKind::Slot, c0.slots[1].id);
+                    const size_t steps = session.undoDepth();
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)));
+                    ed.refreshNow();
+                    CHECK (session.undoDepth() == steps + 1 && session.document().slots.size() == 2 && session.document().slots[1].formula == "s1 * 0.5 + s1");
+                    CHECKM (cv.hint().contains (tr (Text::canvas_delete_joined, { { "to", tr (Text::canvas_name_slot, { { "n", "2" } }) }, { "from", tr (Text::canvas_name_slot, { { "n", "1" } }) } })),
+                            "the line says what was joined: %s", cv.hint().toRawUTF8());
+                    shot (ed, "canvas-delete-after");
+                    ed.undo();
+                    ed.refreshNow();
+                    CHECK (session.document() == c0);
+                    // typed, not yet applied: it counts, and it does not come back over the result
+                    replaceFormula (*ed.slotList().row (2), "s2 * 0.25");
+                    CHECK (ed.slotList().row (2)->commitPending());
+                    cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, c0.slots[1].id));
+                    cv.performMenu (ui::CanvasView::kDeleteSlot);
+                    ed.refreshNow();
+                    pump (600);
+                    CHECKM (session.document().slots[1].formula == "s1 * 0.25", "%s", session.document().slots[1].formula.c_str());
+                    // the only Osc stays, and the menu says why
+                    const auto only = menuTexts (cv.buildMenu (nodeCentre (cv, sqn::CanvasKind::Slot, session.document().slots[0].id)));
+                    CHECKM (only.contains ("-" + tr (Text::canvas_menu_delete_slot)) && only.joinIntoString ("|").contains (tr (Text::canvas_delete_refused, { { "reason", "" } })),
+                            "%s", only.joinIntoString ("|").toRawUTF8());
+                    const auto kept = session.document();
+                    cv.selectNode (sqn::CanvasKind::Slot, kept.slots[0].id);
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::backspaceKey)) && session.document() == kept && cv.hint().isNotEmpty());
+                    // cut, constant and pitch: the line names each
+                    chain.slots = { { sqn::Role::Pitch, "2.0", -1 }, { sqn::Role::Osc, "sin(tau * ph)", -1 }, { sqn::Role::Osc, "tri(ph)", -1 },
+                                    { sqn::Role::Shaper, "s2 + s3", -1 }, { sqn::Role::Amp, "gate * exp(-t)", -1 } };
+                    chain.slots[1].pitchSource = 0;
+                    load (chain);
+                    cv.fitAll();
+                    shot (ed, "canvas-delete-cut-before");
+                    cv.selectNode (sqn::CanvasKind::Slot, session.document().slots[2].id);
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)) && session.document().slots[2].formula == "s2");
+                    ed.refreshNow();
+                    shot (ed, "canvas-delete-cut-after");
+                    cv.selectNode (sqn::CanvasKind::Slot, session.document().slots[0].id);
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)) && session.document().slots[0].pitchSource == 0);
+                    ed.refreshNow();
+                    CHECKM (cv.hint().contains (tr (Text::canvas_delete_note, { { "to", tr (Text::canvas_name_slot, { { "n", "1" } }) } })), "%s", cv.hint().toRawUTF8());
+                    // a morph node needs both inputs: nothing to join, nothing deleted
+                    load (canvasPatchDef());
+                    sqn::MorphDoc m;
+                    m.present = true;
+                    m.a = { false, session.document().slots[0].id };
+                    m.b = { false, session.document().slots[1].id };
+                    CHECK (proc.execute (sqn::SetMorph { 0, m }).ok);
+                    ed.refreshNow();
+                    cv.fitAll();
+                    const auto held = session.document();
+                    cv.selectNode (sqn::CanvasKind::Slot, held.slots[0].id);
+                    CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)) && session.document() == held);
+                    CHECK (cv.hint() == tr (Text::canvas_delete_node, { { "names", tr (Text::canvas_name_morph, { { "n", "1" } }) } }));
+                    ed.refreshNow();
+                    shot (ed, "canvas-delete-morph");
                 }
                 load (canvasPatchDef());
                 // eight slots: no more
@@ -5784,9 +5911,10 @@ void runSuite (const juce::File& root, const std::string& themeId)
                 CHECK (hp->selectedText() == page);
                 CHECK (hp->keyPressed (juce::KeyPress ('c', juce::ModifierKeys::commandModifier, 0)));
                 CHECK (copied == page.toStdString());
-                // the real system clipboard (no sink)
-                hp->clipboardSink = nullptr;
+                // the real system clipboard (no sink); SQN_NO_CLIPBOARD=1 leaves it alone while somebody works on the machine
+                if (std::getenv ("SQN_NO_CLIPBOARD") == nullptr)
                 {
+                    hp->clipboardSink = nullptr;
                     // The other ui test processes (other language, other theme, other work trees) use the same clipboard.
                     juce::InterProcessLock clipboard ("sqn-ui-tests-clipboard");
                     const juce::InterProcessLock::ScopedLockType locked (clipboard);
@@ -6622,8 +6750,12 @@ void languageTests()
             t.add (e.soundPanel().macro (0)->sliderRef().getTooltip());
             return t;
         };
-        auto expected = [] { return juce::StringArray { ui::tr (ui::Text::header_undo_tooltip), ui::tr (ui::Text::header_panic_tooltip),
-                                                        ui::tr (ui::Text::param_slider_tooltip), ui::tr (ui::Text::param_slider_tooltip) }; };
+        auto expected = [&proc]  // M1 has a name of its own here: the tooltip names both
+        {
+            const auto& d = proc.session().document();
+            return juce::StringArray { ui::tr (ui::Text::header_undo_tooltip), ui::tr (ui::Text::header_panic_tooltip),
+                                       ui::tr (ui::Text::param_slider_tooltip), ui::controlTitle (d, { sqn::ParamKind::Macro, 0 }) + "\n" + ui::tr (ui::Text::param_slider_tooltip) };
+        };
 
         ea.applySettingsChoice (1);  // Deutsch
         const auto germanTips = expected();
@@ -6834,7 +6966,8 @@ void appTests()
         std::vector<std::pair<juce::String, int>> items;
         collectItems (menu, items);
         for (auto& it : items)
-            CHECK (it.second < 10 || it.second == 15 || it.second == SqnEditor::kDiagnosticsMenuId || it.second == 20 || it.second == 100);  // 15, 16: about and diagnostics, in plug-ins too
+            CHECK (it.second < 10 || it.second == 15 || it.second == SqnEditor::kDiagnosticsMenuId || it.second == 20 || it.second == 100
+                   || it.second == SqnEditor::kMcpMenuId);  // 15, 16: about and diagnostics; AI access: in plug-ins too
         CHECK (ed.macroLearn().macro < 0);
         auto* macro = ed.soundPanel().macro (0);
         std::vector<std::pair<juce::String, int>> mi;
@@ -7720,6 +7853,107 @@ void keyFocusTests()
     else
         CHECKM (false, "the formula field has the keyboard focus in the test window");
     SQN_COVERS_END ();
+    ed.removeFromDesktop();
+}
+
+// Phase 1 row 3.4: Cmd+A, Cmd+C, Cmd+X and Cmd+V in a formula field, sent the way a window sends keys (so the editor's own
+// shortcuts get their say), and the field keeps its right-click menu. Whether a DAW takes these keys away needs that DAW.
+void formulaClipboardTests()
+{
+    SQN_COVERS_END ();
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (100);
+    auto* peer = ed.getPeer();
+    CHECK (peer != nullptr);
+    if (peer == nullptr)
+        return;
+    auto& field = ed.slotList().row (0)->formulaField();
+    field.grabKeyboardFocus();
+    pump (50);
+    CHECK (juce::Component::getCurrentlyFocusedComponent() == &field);
+    CHECK (field.isPopupMenuEnabled());
+    const auto cmd = [&] (char key) { return peer->handleKeyPress (juce::KeyPress (key, juce::ModifierKeys::commandModifier, 0)); };
+    {
+        juce::InterProcessLock clipboard ("sqn-ui-tests-clipboard");  // the system's clipboard: one test at a time
+        const juce::InterProcessLock::ScopedLockType locked (clipboard);
+        const auto before = juce::SystemClipboard::getTextFromClipboard();
+        field.setText ("sin(tau * ph)", false);
+        CHECK (cmd ('a') && field.getHighlightedText() == "sin(tau * ph)");
+        CHECK (cmd ('c') && juce::SystemClipboard::getTextFromClipboard() == "sin(tau * ph)");
+        CHECK (cmd ('x') && field.getText().isEmpty());
+        juce::SystemClipboard::copyTextToClipboard ("tanh(k1 * ph) ^ 2");
+        CHECK (cmd ('v') && field.getText() == "tanh(k1 * ph) ^ 2");
+        juce::SystemClipboard::copyTextToClipboard (before);
+    }
+    ed.removeFromDesktop();
+}
+
+// Phase 1 rows 1.2 and 2.9: the header of a new instance carries the name with its addition and the preset "Init"; the clip
+// lamp lights when the output reached full scale, stays lit and goes out on a click.
+void headerAndClipLampTests()
+{
+    SQN_COVERS_END ();
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (100);
+    const juce::String addition = ui::lang() == sqn::Lang::De ? "Formel-Synthesizer" : "formula synthesizer";
+    int names = 0, additions = 0;
+    ui::ClipLamp* lamp = nullptr;
+    for (auto* c : ed.getChildren())
+    {
+        if (auto* l = dynamic_cast<juce::Label*> (c); l != nullptr && l->isShowing() && ! l->getBounds().isEmpty())
+        {
+            names += l->getText() == "Sine Qua Non" ? 1 : 0;
+            additions += l->getText().equalsIgnoreCase (addition) ? 1 : 0;
+        }
+        if (auto* k = dynamic_cast<ui::ClipLamp*> (c))
+            lamp = k;
+    }
+    CHECKM (names == 1 && additions == 1, "header: %d x name, %d x addition", names, additions);
+    CHECK (ed.presetNameButton().getButtonText() == "Init");
+    CHECK (lamp != nullptr);
+    if (lamp == nullptr)
+        return;
+    auto play = [&] (int note)
+    {
+        juce::AudioBuffer<float> b (2, 256);
+        for (int i = 0; i < 100; ++i)
+        {
+            juce::MidiBuffer m;
+            if (i == 0 && note > 0)
+                m.addEvent (juce::MidiMessage::noteOn (1, note, 1.0f), 0);
+            if (i == 0 && note == 0)
+                m.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+            proc.processBlock (b, m);
+        }
+        pump (150);
+    };
+    play (57);
+    CHECK (! lamp->lit);  // a normal note
+    play (0);
+    CHECK (proc.execute (sqn::SetSetting { sqn::Setting::Limiter, 0.0 }).ok);
+    CHECK (proc.execute (sqn::SetSetting { sqn::Setting::PatchGainDb, 24.0 }).ok);
+    CHECK (proc.execute (sqn::SetSetting { sqn::Setting::MasterGainDb, 6.0 }).ok);
+    play (57);
+    CHECK (lamp->lit);
+    play (0);
+    CHECK (lamp->lit);  // it stays
+    const auto at = lamp->getLocalBounds().toFloat().getCentre();
+    lamp->mouseDown (mouseAt (*lamp, at, at, false, juce::ModifierKeys::leftButtonModifier));
+    CHECK (! lamp->lit);
+    pump (150);
+    CHECK (! lamp->lit);  // and stays out while nothing is too loud
     ed.removeFromDesktop();
 }
 
@@ -8985,8 +9219,8 @@ void macroNameTests()
             if (row->captionLabel().getText() != "Base cutoff")
                 continue;
             found = true;
-            CHECK (row->rangeLabelText().contains ("M1 Brightness"));
-            CHECK (row->automationHint().contains ("M1 Brightness") && ! row->automationHint().contains (bright));
+            CHECK (row->rangeLabelText().contains ("Brightness (m1)"));
+            CHECK (row->automationHint().contains ("Brightness (m1)") && ! row->automationHint().contains (bright));
         }
         CHECK (found);
         shot (ed, "macro-names-knobs-en");
@@ -8997,43 +9231,456 @@ void macroNameTests()
     {
         ed.themeManager().select (theme);
         language (ui::LangChoice::En);
-        struct Place
-        {
-            const char* what;
-            juce::Label* caption;
-            bool macros, knobs;
-        };
-        std::vector<Place> places;
         ed.setView (SqnEditor::View::Expert);
         ed.showTab (0);
         ed.refreshNow();
-        places.push_back ({ "sound tab", &ed.soundPanel().macro (0)->captionLabel(), true, false });
-        const int soundW = places.back().caption->getWidth();
-        ed.showTab (1);
-        ed.refreshNow();
-        CHECK (ed.knobPanel().row (0) != nullptr);
-        const int knobW = ed.knobPanel().row (0)->captionLabel().getWidth();
-        const auto font = ed.knobPanel().row (0)->captionLabel().getFont();
+        // A renamed macro: name and "(m1)" share the cell. A plain knob row keeps its 110 points (renamed rows widen: aliasTests).
+        auto& soundMacro = *ed.soundPanel().macro (0);
+        const auto font = soundMacro.captionLabel().getFont();
+        const int soundW = soundMacro.nameAreaBounds().getWidth() - soundMacro.idLabel().getWidth() - 3;
         ed.setView (SqnEditor::View::Simple);
         ed.refreshNow();
-        const int simpleW = ed.simpleView()->macro (0).captionLabel().getWidth();
-        const auto border = ed.simpleView()->macro (0).captionLabel().getBorderSize().getLeftAndRight();
+        auto& simpleMacro = ed.simpleView()->macro (0);
+        const int simpleW = simpleMacro.nameAreaBounds().getWidth() - simpleMacro.idLabel().getWidth() - 3;
+        const int knobW = ui::ParamControl::kNameWidth - 10;
         for (const sqn::ParamName& n : sqn::kParamNames)
             for (const auto* word : { n.de, n.en, n.enMacro != nullptr ? n.enMacro : n.en })
             {
                 const float need = textWidth (font, juce::String::fromUTF8 (word));
-                CHECKM (need <= static_cast<float> (knobW - border), "%s: knob row, '%s' needs %.1f, has %d", theme, word, need, knobW - border);
+                CHECKM (need <= static_cast<float> (knobW), "%s: knob row, '%s' needs %.1f, has %d", theme, word, need, knobW);
                 if (macroWords.count (n.de) == 0)
                     continue;
-                CHECKM (need <= static_cast<float> (simpleW - border) && need <= static_cast<float> (soundW - border),
-                        "%s: macro cell, '%s' needs %.1f, has %d / %d", theme, word, need, simpleW - border, soundW - border);
+                // At worst a little narrower (the label squeezes down to 0.7), never cut off.
+                CHECKM (0.7f * need <= static_cast<float> (juce::jmin (simpleW, soundW)), "%s: macro cell, '%s' needs %.1f, has %d / %d", theme, word, need, simpleW, soundW);
             }
-        std::printf ("  macro names (%s, 800x500): knob row %d, sound tab %d, simple view %d points\n", theme, knobW - border, soundW - border, simpleW - border);
+        std::printf ("  macro names (%s, 800x500): sound tab %d, simple view %d points beside the id\n", theme, soundW, simpleW);
     }
     ed.themeManager().select ("neon-cyber");
     ed.setView (viewBefore);
     ui::setLangChoice (before);
     ui::setLangEnvIgnoredForTests (false);
+}
+
+// ---- renamed knobs and macros: "Cutoff (k1)" on the control, found by the alias in the completion, named by the hover help of the
+// id in a formula, whose control lights up.
+void aliasTests()
+{
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setDisplayForTest ({ 0, 0, 3840, 2160 });
+    ed.setZoomPercent (100);
+    auto& session = proc.session();
+    ui::setLangEnvIgnoredForTests (true);
+    const auto before = ui::langChoice();
+    const auto viewBefore = ed.view();
+    const auto themeBefore = ed.themeManager().activeKey();
+
+    sqn::Document d;
+    sqn::SlotDoc slot;
+    slot.id = d.nextSlotId++;
+    slot.role = sqn::Role::Osc;
+    slot.formula = "k1 * sin(tau * ph) + k2 + m1 * k3";
+    d.slots.push_back (slot);
+    d.knobs[0].name = "Cutoff";
+    d.knobs[0].value = 0.25f;
+    d.knobs[1].name = "K2";                // only repeats the id
+    d.knobs[2].name = "WWWWWWWWWWWWWW";    // as long and as wide as a name can be
+    d.macros[0].name = "Helligkeit";
+    session.load (d);
+
+    const auto idBehind = [] (ui::ParamControl& c, const juce::String& id, const juce::String& where)
+    {
+        auto& tag = c.idLabel();
+        auto& name = c.captionLabel();
+        const auto what = where + " " + id;
+        CHECKM (tag.isVisible() && tag.getText() == "(" + id + ")", "%s: tag '%s'", what.toRawUTF8(), tag.getText().toRawUTF8());
+        // never cut, never over the name, inside the area the two share
+        CHECKM (textWidth (tag.getFont(), tag.getText()) <= static_cast<float> (tag.getWidth()), "%s: id cut off", what.toRawUTF8());
+        CHECKM (name.getRight() <= tag.getX() && c.nameAreaBounds().contains (tag.getBounds()) && c.nameAreaBounds().contains (name.getBounds()),
+                "%s: name %s, id %s, area %s", what.toRawUTF8(), name.getBounds().toString().toRawUTF8(), tag.getBounds().toString().toRawUTF8(),
+                c.nameAreaBounds().toString().toRawUTF8());
+    };
+
+    for (const auto choice : { ui::LangChoice::De, ui::LangChoice::En })
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+            for (const auto size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600) })
+            {
+                ui::setLangChoice (choice);
+                ed.themeManager().select (theme);
+                ed.setView (SqnEditor::View::Expert);
+                ed.setSize (size.x, size.y);
+                ed.showTab (1);
+                ed.refreshNow();
+                pump (30);
+                const bool en = choice == ui::LangChoice::En;
+                const auto where = juce::String (en ? "en " : "de ") + theme + " " + juce::String (size.x);
+                auto* k1 = ed.knobPanel().row (0);
+                auto* k2 = ed.knobPanel().row (1);
+                auto* k3 = ed.knobPanel().row (2);
+                CHECK (k1 != nullptr && k2 != nullptr && k3 != nullptr);
+                CHECK (k1->captionLabel().getText() == "Cutoff");
+                idBehind (*k1, "k1", where);
+                idBehind (*k3, "k3", where);
+                CHECK (! k2->idLabel().isVisible() && k2->captionLabel().getText() == "K2");  // never twice
+                CHECK (k1->captionLabel().getTooltip().startsWith ("Cutoff (k1)\n") && k1->sliderRef().getTooltip().startsWith ("Cutoff (k1)\n"));
+                CHECK (! k2->captionLabel().getTooltip().contains ("(k2)"));
+                CHECK (k1->nameAreaBounds().getWidth() == k3->nameAreaBounds().getWidth());  // the sliders stay in one column
+                shot (ed, ("alias-knobs-" + where.replaceCharacter (' ', '-')).toRawUTF8());
+
+                ed.showTab (0);
+                ed.refreshNow();
+                auto* m1 = ed.soundPanel().macro (0);
+                CHECK (m1->captionLabel().getText() == (en ? "Brightness" : "Helligkeit"));
+                idBehind (*m1, "m1", where + " sound tab");
+                CHECK (m1->sliderRef().getTooltip().startsWith ((en ? "Brightness" : "Helligkeit") + juce::String (" (m1)\n")));
+                CHECK (! ed.soundPanel().macro (1)->idLabel().isVisible() && ed.soundPanel().macro (1)->captionLabel().getText() == "M2");
+                shot (ed, ("alias-sound-" + where.replaceCharacter (' ', '-')).toRawUTF8());
+
+                ed.setView (SqnEditor::View::Simple);
+                ed.refreshNow();
+                pump (30);
+                idBehind (ed.simpleView()->macro (0), "m1", where + " simple");
+                CHECK (ed.simpleView()->macro (0).sliderRef().getTooltip().contains (" (m1)"));
+                shot (ed, ("alias-simple-" + where.replaceCharacter (' ', '-')).toRawUTF8());
+            }
+
+    // A double-click edits only the name, in the whole name area.
+    ui::setLangChoice (ui::LangChoice::De);
+    ed.themeManager().select ("neon-cyber");
+    ed.setView (SqnEditor::View::Expert);
+    ed.setSize (960, 600);
+    ed.showTab (1);
+    ed.refreshNow();
+    {
+        auto* row = ed.knobPanel().row (0);
+        auto& caption = row->captionLabel();
+        caption.showEditor();
+        CHECK (caption.getCurrentTextEditor() != nullptr && caption.getCurrentTextEditor()->getText() == "Cutoff");
+        CHECK (! row->idLabel().isVisible() && caption.getBounds() == row->nameAreaBounds());
+        caption.hideEditor (true);
+        CHECK (row->idLabel().isVisible() && session.document().knobs[0].name == "Cutoff");
+    }
+
+    // The completion finds the alias and inserts the id.
+    auto* slotRow = ed.slotList().row (0);
+    CHECK (slotRow != nullptr);
+    auto& field = slotRow->formulaField();
+    auto& assist = ed.formulaAssist();
+    replaceFormula (*slotRow, "cut");
+    CHECK (assist.popupVisible() && assist.completionPopup().count() == 1);
+    if (assist.popupVisible())
+    {
+        CHECK (assist.completionPopup().item (0).name == "k1" && assist.completionPopup().item (0).shortText == "Cutoff");
+        shot (ed, "alias-completion");
+        CHECK (field.keyPressed (juce::KeyPress (juce::KeyPress::tabKey)));
+    }
+    CHECK (field.getText() == "k1");
+    replaceFormula (*slotRow, "k1 * sin(tau * ph) + k2 + m1 * k3");
+    waitForCommit (*slotRow);
+    ed.refreshNow();
+
+    // Hovering an id: name and value as the control shows them, and the control lights up. Nothing scrolls.
+    {
+        const int atK1 = field.getText().indexOf ("k1") + 1, atM1 = field.getText().indexOf ("m1") + 1, atSin = field.getText().indexOf ("sin") + 1;
+        auto* k1 = ed.knobPanel().row (0);
+        const auto tip = field.hoverTextAt (atK1);
+        const auto value = k1->sliderRef().getTextFromValue (k1->sliderRef().getValue());
+        CHECKM (tip.startsWith (tr (ui::Text::formula_hover_value, { { "name", "Cutoff (k1)" }, { "value", value } }) + "\n"), "tip '%s', slider '%s'",
+                tip.toRawUTF8(), value.toRawUTF8());
+        CHECK (field.hoverTextAt (atSin).startsWith ("sin("));
+        const auto rects = field.getTextBounds ({ atK1 - 1, atK1 + 1 });
+        CHECK (! rects.isEmpty() && field.wordCharAt (rects.getRectangle (0).getCentre()) >= 0);
+        CHECK (field.wordCharAt ({ field.getWidth() - 4, field.getHeight() - 4 }) < 0);  // the empty space behind the text
+
+        const auto doc = session.document();
+        field.hoverAt (atK1);
+        CHECK (k1->isHighlighted() && ! ed.knobPanel().row (1)->isHighlighted() && ! ed.soundPanel().macro (0)->isHighlighted());
+        shot (ed, "alias-hover-k1");
+        ed.refreshNow();
+        CHECK (ed.knobPanel().row (0)->isHighlighted());
+        field.hoverAt (atSin);
+        CHECK (! ed.knobPanel().row (0)->isHighlighted());
+        field.hoverAt (atM1);
+        CHECK (ed.soundPanel().macro (0)->isHighlighted() && ! ed.knobPanel().row (0)->isHighlighted());
+        field.hoverAt (-1);
+        CHECK (! ed.soundPanel().macro (0)->isHighlighted());
+        CHECK (session.document() == doc && ed.currentTab() == 1);
+    }
+
+    ed.themeManager().select (themeBefore);
+    ed.setView (viewBefore);
+    ui::setLangChoice (before);
+    ui::setLangEnvIgnoredForTests (false);
+
+    // One notation everywhere: "Helligkeit (m1)" in menus, hints and messages; a macro without a name stays "M1".
+    {
+        ui::setLangChoice (ui::LangChoice::De);
+        ed.setView (SqnEditor::View::Expert);
+        ed.showTab (1);
+        ed.refreshNow();
+        const juce::String named (ui::lang() == sqn::Lang::En ? "Brightness (m1)" : "Helligkeit (m1)");  // ctest fixes the language
+        const auto offers = [] (const juce::PopupMenu& menu, const juce::String& title)
+        {
+            std::vector<std::pair<juce::String, int>> items;
+            collectItems (menu, items);
+            return std::any_of (items.begin(), items.end(), [&title] (const auto& item) { return item.first == title; });
+        };
+        auto* row = ed.knobPanel().row (0);
+        CHECK (offers (row->buildContextMenu(), named) && offers (row->buildContextMenu(), "M2"));
+        CHECK (offers (ed.soundPanel().setting (sqn::Setting::FilterResonance)->buildContextMenu(), named));
+        row->applyContextChoice (1);
+        ed.refreshNow();
+        CHECK (row->rangeLabelText().endsWith (" " + named));
+        CHECK (row->automationHint().contains (named) && row->sliderRef().getTooltip().contains (named) && row->rangeBand().getTooltip().contains (named));
+        proc.onAutomationIgnored (false, 0, 0);
+        CHECKM (ed.statusText().contains ("Cutoff (k1)") && ed.statusText().contains (named), "status '%s'", ed.statusText().toRawUTF8());
+        ed.macroLearn().set (0);
+        CHECKM (ed.statusText().contains (named), "status '%s'", ed.statusText().toRawUTF8());
+        ed.macroLearn().set (-1);
+        ed.macroLearn().set (1);
+        CHECK (ed.statusText().contains ("M2") && ! ed.statusText().contains ("(m2)"));
+        ed.macroLearn().set (-1);
+        // the longest and widest name: the row shortens the name, never the id
+        const juce::String longest ("WWWWWWWWWWWWWW");
+        CHECK (session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 0, longest.toStdString() }).ok);
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+            for (const auto size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600) })
+            {
+                ed.themeManager().select (theme);
+                ed.setSize (size.x, size.y);
+                ed.refreshNow();
+                CHECKM (row->rangeLabelText().endsWith (" (m1)"), "%s %d: range '%s'", theme, size.x, row->rangeLabelText().toRawUTF8());
+                CHECKM (row->automationHint().contains (" (m1)"), "%s %d: hint '%s'", theme, size.x, row->automationHint().toRawUTF8());
+                juce::StringArray problems;
+                checkLayout (ed, problems, juce::String ("long macro ") + theme + " " + juce::String (size.x));
+                for (auto& problem : problems)
+                    std::printf ("  LAYOUT %s\n", problem.toRawUTF8());
+                CHECK (problems.isEmpty());
+                shot (ed, (std::string ("alias-long-macro-") + theme + "-" + std::to_string (size.x)).c_str());
+            }
+    }
+}
+
+// ---- jumps between things that belong together: Cmd-click in a formula, "Go to" of a knob, macro, effect control and canvas node.
+void jumpTests()
+{
+    SqnProcessor proc;
+    proc.startChoiceDone();
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setDisplayForTest ({ 0, 0, 3840, 2160 });
+    ed.setZoomPercent (100);
+    auto& session = proc.session();
+    const auto viewBefore = ed.view();
+
+    sqn::Document d;
+    const auto add = [&d] (sqn::Role role, const char* formula)
+    {
+        sqn::SlotDoc x;
+        x.id = d.nextSlotId++;
+        x.role = role;
+        x.formula = formula;
+        d.slots.push_back (x);
+    };
+    add (sqn::Role::Pitch, "k10 * 0.1");
+    add (sqn::Role::Osc, "sin(tau * ph) * k1 + m1 * 0.1 + s1 * 0.0 + xy_x * 0.0 + morph1 * 0.0");
+    add (sqn::Role::Amp, "gate * 0.5");
+    d.knobs[0].name = "Cutoff";
+    d.macros[0].name = "Helligkeit";
+    d.morphs[0].present = true;
+    d.morphs[0].a = d.morphs[0].b = { false, d.slots[0].id };
+    d.macroBindings.push_back ({ 9, 0, 0.0f, 1.0f });
+    d.resonanceMacro.macro = 0;
+    d.fxMacroBindings.push_back ({ static_cast<int> (sqn::effectOf (sqn::Setting::ReverbMix)), 0, 0.0f, 1.0f });
+    session.load (d);
+    CHECK (session.document().slots.size() == 3 && session.status().ok() && session.document().morphs[0].present);
+    ed.setView (SqnEditor::View::Expert);
+    ed.setSize (800, 500);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    ed.showTab (0);
+    ed.refreshNow();
+    pump (50);
+    const auto doc = session.document();
+    const bool couldUndo = session.canUndo();
+    const auto unchanged = [&] { return session.document() == doc && session.canUndo() == couldUndo; };
+    const auto arrived = [&] (juce::Component* c, const char* what)
+    {
+        CHECKM (c != nullptr && ed.jumpMark().target() == c, "%s: the mark is not on the target", what);
+        CHECKM (unchanged(), "%s: the document or the history changed", what);
+        if (c == nullptr)
+            return;
+        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        CHECKM (focused != nullptr && (focused == c || c->isParentOf (focused)), "%s: no keyboard focus", what);
+        for (auto* v = c->findParentComponentOfClass<juce::Viewport>(); v != nullptr; v = v->findParentComponentOfClass<juce::Viewport>())
+            CHECKM (v->getLocalBounds().intersects (v->getLocalArea (c, c->getLocalBounds())), "%s: not scrolled into view", what);
+    };
+    const auto knobRow = [&ed] (int k) -> ui::ParamControl*
+    {
+        for (int i = 0; ed.knobPanel().row (i) != nullptr; ++i)
+            if (ed.knobPanel().row (i)->paramIndex() == k)
+                return ed.knobPanel().row (i);
+        return nullptr;
+    };
+    auto& field = ed.slotList().row (1)->formulaField();
+    const auto at = [&field] (const char* word) { return field.getText().indexOf (word) + 1; };
+    const auto cmdClick = [&] (const char* word)
+    {
+        ed.showTab (3);
+        ed.refreshNow();
+        return field.commandClickAt (at (word));
+    };
+
+    // ---- Cmd-click in a formula
+    CHECK (field.hoverTextAt (at ("k1")).contains (tr (ui::Text::formula_hover_jump, { { "mod", "" } })));  // whatever the key is called here
+    CHECK (! field.hoverTextAt (at ("sin")).contains (juce::String (juce::CharPointer_UTF8 ("hinspringen"))) && ! field.hoverTextAt (at ("sin")).contains ("go there"));
+    CHECK (cmdClick ("k1") && ed.currentTab() == 1);
+    arrived (knobRow (0), "k1");
+    shot (ed, "jump-knob");
+    CHECK (cmdClick ("m1") && ed.currentTab() == 0);
+    arrived (ed.soundPanel().macro (0), "m1");
+    CHECK (cmdClick ("s1"));
+    arrived (&ed.slotList().row (0)->formulaField(), "s1");
+    CHECK (cmdClick ("xy_x") && ed.currentTab() == 2);
+    arrived (&ed.morphPanel().pad(), "xy_x");
+    CHECK (cmdClick ("morph1") && ed.currentTab() == 2);
+    arrived (ed.morphPanel().positionControl (0), "morph1");
+    CHECK (cmdClick ("sin") && ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == "reference/sin.md");  // functions: help as before
+    ed.closeHelp();
+    field.setCaretPosition (at ("k1"));
+    CHECK (field.keyPressed (juce::KeyPress (juce::KeyPress::F1Key)) && ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == "reference/k.md");
+    ed.closeHelp();
+    // the menu of the field (right click, Shift+F10) offers the same
+    {
+        auto menu = field.buildMenu (at ("m1"));
+        juce::PopupMenu::MenuItemIterator it (menu);
+        CHECK (it.next() && it.getItem().itemID == ui::kGoToId && it.getItem().text == tr (ui::Text::goto_word, { { "name", "m1" } }));
+        ed.showTab (3);
+        field.performPopupMenuAction (ui::kGoToId);
+        arrived (ed.soundPanel().macro (0), "menu of the field");
+    }
+    pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);
+    CHECK (ed.jumpMark().target() == nullptr);  // the mark goes after about a second
+
+    // ---- "Go to" of a knob: its slot and its macro; k1 is not k10
+    ed.showTab (1);
+    ed.refreshNow();
+    const auto submenu = [] (juce::PopupMenu menu)  // the "Go to" entry: whether it is on, and its lines
+    {
+        std::pair<bool, juce::StringArray> out { false, {} };
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (it.getItem().text == tr (ui::Text::goto_menu))
+            {
+                out.first = it.getItem().isEnabled;
+                if (it.getItem().subMenu != nullptr)
+                    for (juce::PopupMenu::MenuItemIterator sub (*it.getItem().subMenu); sub.next();)
+                        out.second.add (sub.getItem().text);
+            }
+        return out;
+    };
+    {
+        const auto go = submenu (knobRow (0)->buildContextMenu());
+        CHECKM (go.first && go.second.size() == 1 && go.second[0].startsWith ("s2 "), "k1: %s", go.second.joinIntoString ("|").toRawUTF8());
+        knobRow (0)->applyContextChoice (ui::kGoToId);
+        arrived (&field, "k1 -> s2");
+        ed.showTab (1);
+        const auto ten = submenu (knobRow (9)->buildContextMenu());
+        CHECKM (ten.second.size() == 2 && ten.second[0].startsWith ("s1 ") && ten.second[1] == ui::macroTitle (session.document(), 0), "k10: %s",
+                ten.second.joinIntoString ("|").toRawUTF8());
+        knobRow (9)->applyContextChoice (ui::kGoToId + 1);
+        arrived (ed.soundPanel().macro (0), "k10 -> macro");
+    }
+
+    // ---- "Go to" of a macro: the slot, the knob, the effect control, the resonance
+    {
+        auto* m = ed.soundPanel().macro (0);
+        const auto go = submenu (m->buildContextMenu());
+        CHECKM (go.first && go.second.size() == 4, "m1: %s", go.second.joinIntoString ("|").toRawUTF8());
+        const auto targets = m->goToTargets();
+        CHECK (targets.size() == 4 && targets[1].kind == sqn::TargetKind::Knob && targets[2].kind == sqn::TargetKind::Setting);
+        m->applyContextChoice (ui::kGoToId + 1);
+        arrived (knobRow (9), "m1 -> k10");
+        ed.showTab (0);
+        m->buildContextMenu();
+        m->applyContextChoice (ui::kGoToId + 3);
+        CHECK (ed.currentTab() == 4);
+        auto* mix = ed.effectsPanel().setting (sqn::Setting::ReverbMix);
+        arrived (mix, "m1 -> reverb mix");
+        // and back: the effect control and the resonance lead to the macro
+        const auto back = submenu (mix->buildContextMenu());
+        CHECK (back.first && back.second == juce::StringArray { ui::macroTitle (session.document(), 0) });
+        mix->applyContextChoice (ui::kGoToId);
+        arrived (ed.soundPanel().macro (0), "reverb mix -> m1");
+        ed.showTab (0);  // a menu belongs to a control on screen
+        m->buildContextMenu();
+        m->applyContextChoice (ui::kGoToId + 2);
+        CHECK (ed.currentTab() == 0);
+        arrived (ed.soundPanel().setting (sqn::Setting::FilterResonance), "m1 -> resonance");
+        // no relations: the entry is off
+        CHECK (! submenu (ed.soundPanel().macro (5)->buildContextMenu()).first);
+        CHECK (! submenu (ed.effectsPanel().setting (sqn::Setting::DelayMix)->buildContextMenu()).first);
+        CHECK (! ed.canGoTo ({ sqn::TargetKind::Knob, 40 }) && ! ed.goTo ({ sqn::TargetKind::Knob, 40 }) && unchanged());  // unused: no row
+    }
+
+    // ---- from the canvas
+    {
+        ed.showTab (5);
+        ed.refreshNow();
+        ed.canvasView().selectNode (sqn::CanvasKind::Macro, 1);
+        const auto go = submenu (ed.canvasView().buildSelectionMenu());
+        CHECKM (go.first && go.second.size() == 4, "canvas m1: %s", go.second.joinIntoString ("|").toRawUTF8());
+        ed.canvasView().performMenu (ui::kGoToId);  // the slot: the canvas makes way for the list
+        CHECK (ed.currentTab() != 5);
+        arrived (&field, "canvas -> s2");
+        ed.showTab (5);
+        ed.canvasView().selectNode (sqn::CanvasKind::Macro, 1);
+        ed.canvasView().buildSelectionMenu();
+        ed.canvasView().performMenu (ui::kGoToId + 1);
+        arrived (knobRow (9), "canvas -> k10");
+    }
+
+    // ---- from the simple view: to the expert view where the target is only there
+    {
+        ed.setView (SqnEditor::View::Simple);
+        ed.refreshNow();
+        pump (30);
+        auto& m = ed.simpleView()->macro (0);
+        m.buildContextMenu();
+        const auto targets = m.goToTargets();
+        CHECK (targets.size() == 4);
+        m.applyContextChoice (ui::kGoToId + 3);  // the reverb's mix is on the simple view too
+        CHECK (ed.view() == SqnEditor::View::Simple);
+        arrived (ed.simpleView()->setting (sqn::Setting::ReverbMix), "simple -> reverb mix");
+        m.buildContextMenu();
+        m.applyContextChoice (ui::kGoToId + 1);
+        CHECK (ed.view() == SqnEditor::View::Expert && ed.currentTab() == 1);
+        arrived (knobRow (9), "simple -> k10");
+    }
+
+    // ---- text being typed stays, and is taken over as after the usual pause
+    {
+        auto& row = *ed.slotList().row (1);
+        auto& typing = row.formulaField();
+        typing.grabKeyboardFocus();
+        typing.setCaretPosition (typing.getText().length());
+        typeInto (typing, " + k5");
+        const auto text = typing.getText();
+        CHECK (row.commitPending());
+        CHECK (typing.commandClickAt (text.length()));  // to the knob that is only just written
+        CHECK (typing.getText() == text && session.document().slots[1].formula == text.toStdString());
+        CHECK (knobRow (4) != nullptr && ed.jumpMark().target() == knobRow (4));
+        ed.undo();  // the typing is one step, the jump none
+        ed.refreshNow();
+        CHECK (session.document() == doc);
+    }
+
+    ed.setVisible (false);
+    ed.removeFromDesktop();
+    ed.setView (viewBefore);
 }
 
 void gapTests (const juce::File&)
@@ -9049,11 +9696,15 @@ void gapTests (const juce::File&)
     pluginAboutTests();
     diagnosticsTests();
     keyFocusTests();
+    formulaClipboardTests();
+    headerAndClipLampTests();
     displayTests();
     canvasGapTests();
     curveGapTests();
     editorOpenTests();
     macroNameTests();
+    aliasTests();
+    jumpTests();
 }
 
 }  // namespace
@@ -10798,6 +11449,797 @@ static void diceTests()
     }
 }
 
+// ---- AI access (SPEC-mcp section 7). A made-up server (McpFakeHost): no socket, no real token, no real clipboard, and the
+// editor is never put on the desktop.
+double mcpNow = 1.0e12;
+juce::Component* mcpPart (SqnEditor& ed, const char* id) { return ed.mcpPanel() != nullptr ? ed.mcpPanel()->find (id) : nullptr; }
+bool mcpClick (SqnEditor& ed, const char* id)
+{
+    auto* b = dynamic_cast<juce::Button*> (mcpPart (ed, id));
+    if (b == nullptr)
+        return false;
+    mcpNow += 1000.0;  // the person takes their time: past the quiet time after a change of the list
+    ed.mcpPanel()->clockMs = [] { return mcpNow; };
+    if (b->getClickingTogglesState() || dynamic_cast<juce::ToggleButton*> (b) != nullptr)
+        b->setToggleState (! b->getToggleState(), juce::sendNotificationSync);
+    else if (b->onClick)
+        b->onClick();
+    pump (30);  // the page rebuilds one message later
+    return true;
+}
+juce::String mcpText (SqnEditor& ed) { return ed.mcpPanel() != nullptr ? ed.mcpPanel()->shownText() : juce::String(); }
+
+// Every button and switch text fits its box; every label gets the height its wrapped text needs.
+void mcpCheckNothingCut (juce::Component& root, const char* what)
+{
+    for (auto* c : root.getChildren())
+    {
+        if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->isVisible() && b->getWidth() > 0)
+        {
+            const auto font = b->getLookAndFeel().getTextButtonFont (*b, b->getHeight());
+            const float need = juce::GlyphArrangement::getStringWidth (font, b->getButtonText());
+            CHECKM (need <= static_cast<float> (b->getWidth() - 6), "%s: button \"%s\" needs %.0f of %d", what, b->getButtonText().toRawUTF8(), need, b->getWidth());
+        }
+        mcpCheckNothingCut (*c, what);
+    }
+}
+
+// Every part of a document that can differ must be named, also next to another change (review R6). The bindings below
+// stop compiling when a field is added: then describe it and add it here.
+void mcpEveryFieldNamed (const sqn::Document& base)
+{
+    {
+        const auto& [source, name, meta, slots, knobs, macros, blocks, morphs, xy, settings, bindings, macroBindings, fxMacroBindings, resonanceMacro, canvas,
+                     version1Formulas, dice, locks, nextSlotId, nextConstId, ai] = base;
+        juce::ignoreUnused (source, name, meta, slots, knobs, macros, blocks, morphs, xy, settings, bindings, macroBindings, fxMacroBindings, resonanceMacro, canvas,
+                            version1Formulas, dice, locks, nextSlotId, nextConstId, ai);
+        const auto& [author, description, licence, tags] = meta;
+        juce::ignoreUnused (author, description, licence, tags);
+        const auto& [id, slotName, role, formula, pitchSource, oversample, adaa, bypass] = slots[0];
+        juce::ignoreUnused (id, slotName, role, formula, pitchSource, oversample, adaa, bypass);
+        const auto& [value, def, paramName, min, max] = knobs[0];
+        juce::ignoreUnused (value, def, paramName, min, max);
+        const auto& [present, inA, inB, method, mix, control, pos] = morphs[0];
+        juce::ignoreUnused (present, inA, inB, method, mix, control, pos);
+        const auto& [corners, corner, xyMix, x, y] = xy;
+        juce::ignoreUnused (corners, corner, xyMix, x, y);
+    }
+    using D = sqn::Document;
+    const auto param = [] (auto where, const char* what, std::vector<std::pair<juce::String, std::function<void (D&)>>>& to)
+    {
+        const juce::String w (what);
+        to.push_back ({ w + " value", [where] (D& d) { where (d).value += 0.125f; } });
+        to.push_back ({ w + " default", [where] (D& d) { where (d).def += 0.125f; } });
+        to.push_back ({ w + " name", [where] (D& d) { where (d).name = "zz"; } });
+        to.push_back ({ w + " min", [where] (D& d) { where (d).min -= 1.0f; } });
+        to.push_back ({ w + " max", [where] (D& d) { where (d).max += 1.0f; } });
+    };
+    std::vector<std::pair<juce::String, std::function<void (D&)>>> edits {
+        { "author", [] (D& d) { d.meta.author = "a"; } },
+        { "description", [] (D& d) { d.meta.description = "d"; } },
+        { "licence", [] (D& d) { d.meta.licence = "l"; } },
+        { "tags", [] (D& d) { d.meta.tags = { "t" }; } },
+        { "slot name", [] (D& d) { d.slots[0].name = "n"; } },
+        { "slot role", [] (D& d) { d.slots[0].role = sqn::Role::Gate; } },
+        { "slot formula", [] (D& d) { d.slots[0].formula += " + 0.0"; } },
+        { "slot pitch source", [] (D& d) { d.slots[0].pitchSource = d.slots[1].id; } },
+        { "slot oversample", [] (D& d) { d.slots[0].oversample = 4; } },
+        { "slot adaa", [] (D& d) { d.slots[0].adaa = ! d.slots[0].adaa; } },
+        { "slot bypass", [] (D& d) { d.slots[0].bypass = ! d.slots[0].bypass; } },
+        { "slot order", [] (D& d) { std::swap (d.slots[0], d.slots[1]); } },
+        { "blocks", [] (D& d) { d.blocks.push_back ({ "b", 1, {}, "x", 0.0, 0 }); } },
+        { "morph present", [] (D& d) { d.morphs[0].present = true; } },
+        { "morph a", [] (D& d) { d.morphs[0].a = { false, d.slots[0].id }; } },
+        { "morph b", [] (D& d) { d.morphs[0].b = { false, d.slots[1].id }; } },
+        { "morph method", [] (D& d) { d.morphs[0].method = sqn::NodeMethod::Params; } },
+        { "morph mix", [] (D& d) { d.morphs[0].mix = sqn::MixKind::EqualPower; } },
+        { "morph control", [] (D& d) { d.morphs[0].control = "t"; } },
+        { "xy corners", [] (D& d) { d.xy.corners = true; } },
+        { "xy corner", [] (D& d) { d.xy.corner[2] = { false, d.slots[0].id }; } },
+        { "xy mix", [] (D& d) { d.xy.mix = sqn::MixKind::EqualPower; } },
+        { "setting", [] (D& d) { d.settings[static_cast<size_t> (sqn::Setting::Unison)] += 1.0; } },
+        { "constant binding", [] (D& d) { d.bindings.push_back ({ 1, d.slots[0].id, 0, 3 }); } },
+        { "macro binding", [] (D& d) { d.macroBindings.push_back ({ 3, 1, 0.0f, 1.0f }); } },
+        { "effect binding", [] (D& d) { d.fxMacroBindings.push_back ({ 1, 1, 0.0f, 1.0f }); } },
+        { "resonance binding", [] (D& d) { d.resonanceMacro = { 1, 0.0f, 1.0f }; } },
+        { "start phase", [] (D& d) { d.settings[static_cast<size_t> (sqn::Setting::StartPhase)] = 1.0; } },
+        { "canvas", [] (D& d) { d.setCanvasPos (sqn::CanvasKind::Slot, d.slots[0].id, 5.0f, 5.0f); } },
+        { "version 1 formulas", [] (D& d) { d.version1Formulas.push_back ({ 1, "x" }); } },
+        { "dice", [] (D& d) { d.dice.present = true; } },
+        { "locks", [] (D& d) { d.locks.knobs = { 1 }; } },
+        { "added slot and order", [] (D& d) { std::swap (d.slots[0], d.slots[1]); auto more = d.slots[0]; more.id = 99; d.slots.push_back (more); } },
+    };
+    param ([] (D& d) -> sqn::ParamDoc& { return d.knobs[5]; }, "knob", edits);
+    param ([] (D& d) -> sqn::ParamDoc& { return d.macros[2]; }, "macro", edits);
+    param ([] (D& d) -> sqn::ParamDoc& { return d.morphs[0].pos; }, "morph position", edits);
+    param ([] (D& d) -> sqn::ParamDoc& { return d.xy.x; }, "xy x", edits);
+    param ([] (D& d) -> sqn::ParamDoc& { return d.xy.y; }, "xy y", edits);
+    const auto lines = [&base] (const D& d) { return juce::StringArray::fromLines (ui::describeChanges (base, d)).size(); };
+    for (const auto& [what, edit] : edits)
+    {
+        D alone = base;
+        edit (alone);
+        CHECKM (! (alone == base) || what == "dice" || what == "locks", "the edit '%s' changes nothing", what.toRawUTF8());
+        D named = base;
+        named.name = "another";
+        D both = named;
+        edit (both);
+        CHECKM (lines (both) > lines (named), "'%s' is not named next to another change: %s", what.toRawUTF8(), ui::describeChanges (base, both).toRawUTF8());
+    }
+    // A knob's value and default change together: both are said.
+    D knob = base;
+    knob.knobs[5].value = 0.25f;
+    knob.knobs[5].def = 0.75f;
+    CHECK (ui::describeChanges (base, knob).contains ("0.75"));
+    // Adding a slot while two others swap: the order is said.
+    D moved = base;
+    std::swap (moved.slots[0], moved.slots[1]);
+    auto more = moved.slots[0];
+    more.id = 99;
+    moved.slots.push_back (more);
+    CHECK (ui::describeChanges (base, moved).contains (ui::tr (ui::Text::mcp_position)));
+}
+
+// The guard with the real processor: access is off, so this is what a reopened project shows.
+void mcpGuardTest()
+{
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    proc.startChoiceDone();
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = *dynamic_cast<SqnEditor*> (base.get());
+    ed.setSize (800, 500);
+    ed.keepClockMs = [] { return mcpNow; };
+    auto& session = proc.session();
+    session.setMcpMark (true);
+    CHECK (session.execute (sqn::SetFormula { session.document().slots.back().id, "sin1(ph) * 1000.0" }).ok);
+    session.setMcpMark (false);
+    session.executeFromHost (sqn::SetSetting { sqn::Setting::MasterGainDb, -30.0 });
+    CHECK (session.guarded());
+    ed.updateMcpBadge();
+    CHECK (ed.keepSoundButton().isVisible() && ! ed.keepSoundButton().isEnabled());
+    juce::MemoryBlock state;
+    proc.getStateInformation (state);
+    for (int i = 0; i < 600 && ! ed.keepSoundButton().isEnabled(); ++i)
+    {
+        pump (50);
+        ed.updateMcpBadge();
+    }
+    CHECK (ed.keepSoundButton().isEnabled() && ed.keepSoundButton().getButtonText().contains (" dB "));
+    mcpNow += 1000.0;
+    ed.keepSoundButton().onClick();
+    CHECK (! session.guarded() && ! ed.keepSoundButton().isVisible());
+    // The label is older than the session: the AI changed the sound (no confirm mode) and the window has not looked yet. The
+    // click releases nothing, in the status line and in the panel, and both say "measuring".
+    const auto measured = [&ed] {
+        ed.updateMcpBadge();  // a click in the panel leaves the status line to its next look
+        for (int i = 0; i < 600 && ! ed.keepSoundButton().isEnabled(); ++i)
+        {
+            pump (50);
+            ed.updateMcpBadge();
+        }
+        CHECK (ed.keepSoundButton().isEnabled());
+        mcpNow += 1000.0;
+    };
+    const auto aiEdit = [&session] (const char* formula) {
+        session.setMcpMark (true);
+        CHECK (session.execute (sqn::SetFormula { session.document().slots.back().id, formula }).ok);
+        session.setMcpMark (false);
+    };
+    aiEdit ("sin1(ph) * 900.0");
+    ed.updateMcpBadge();
+    measured();
+    aiEdit ("sin1(ph) * 2000.0");
+    ed.keepSoundButton().onClick();
+    CHECK (session.guarded() && ed.keepSoundButton().isVisible() && ! ed.keepSoundButton().isEnabled());
+    CHECK (ed.keepSoundButton().getButtonText() == ui::tr (ui::Text::mcp_keep_measuring));
+    measured();
+    ed.openMcpPanel (ui::McpPanel::Page::Proposals);
+    CHECK (mcpPart (ed, "keep") != nullptr && mcpPart (ed, "keep")->isEnabled());
+    session.executeFromHost (sqn::SetSetting { sqn::Setting::MasterGainDb, -24.0 });  // the number is for -30
+    CHECK (mcpClick (ed, "keep"));
+    CHECK (session.guarded() && mcpPart (ed, "keep") != nullptr && ! mcpPart (ed, "keep")->isEnabled());
+    measured();
+    ed.mcpPanel()->refresh();
+    pump (30);  // the page rebuilds one message later
+    CHECK (mcpClick (ed, "keep") && ! session.guarded());
+    ed.closeMcpPanel();
+    // the state from before the release brings the guard back, also in a new instance
+    SqnProcessor other;
+    other.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    CHECK (other.session().guarded());
+    juce::MemoryBlock again;
+    other.getStateInformation (again);
+    CHECK (again == state);
+    // The person's own dice end the guard; undo and the dice's own history bring it back with the sound.
+    proc.presets().loadSound (sqn::initDocument());
+    session.setMcpMark (true);
+    CHECK (session.execute (sqn::SetParam { sqn::ParamKind::Knob, 0, 0.7f }).ok);
+    session.setMcpMark (false);
+    CHECK (session.guarded());
+    proc.dice().roll (sqn::DiceMode::New);
+    CHECK (finishThrow (proc));
+    CHECK (! session.guarded() && proc.dice().historySize() >= 2);
+    CHECK (session.undo().ok && session.guarded());
+    CHECK (session.redo().ok && ! session.guarded());
+    proc.dice().previous();  // back to the sound the first throw started from
+    CHECK (session.guarded());
+    // Mutate keeps the guard, and so does a new throw with a locked part of the AI.
+    proc.dice().roll (sqn::DiceMode::Mutate);
+    CHECK (finishThrow (proc));
+    CHECK (session.guarded());
+    session.setMcpMark (true);
+    sqn::SlotId osc = 0;
+    for (const auto& s : session.document().slots)
+        if (s.role == sqn::Role::Osc)
+            osc = s.id;
+    CHECK (session.execute (sqn::SetFormula { osc, "0.3 * sin1(ph * 2.0)" }).ok);
+    session.setMcpMark (false);
+    proc.dice().setSlotsLocked ({ osc }, true);
+    proc.dice().roll (sqn::DiceMode::New);
+    CHECK (finishThrow (proc));
+    CHECK (session.guarded() && session.document().slotIndex (osc) >= 0);
+    proc.dice().unlockAll();
+    proc.dice().roll (sqn::DiceMode::New);
+    CHECK (finishThrow (proc));
+    CHECK (! session.guarded());
+    // closing the window while the measurement runs ends it cleanly
+    CHECK (other.guard().view().guarded);
+}
+
+// What a proposal of number_to_knob and of a macro on the resonance says, in both languages: nothing of the change is left out.
+void mcpNewKnobAndResonanceText (const sqn::Document& init)
+{
+    ui::setLangEnvIgnoredForTests (true);
+    const auto choice = ui::langChoice();
+    auto before = init;
+    before.slots[0].formula = "sin(tau * ph) + 0.0";
+    auto after = before;
+    after.slots[0].formula = "sin(tau * ph) + k9";  // the knob keeps its default settings: only the formula differs
+    auto bound = before;
+    bound.resonanceMacro = { 3, 0.25f, 0.75f };
+    for (const auto lang : { ui::LangChoice::De, ui::LangChoice::En })
+    {
+        const bool de = lang == ui::LangChoice::De;
+        ui::setLangChoice (lang);
+        const auto knob = ui::describeChanges (before, after);
+        CHECK (knob.contains ("sin(tau * ph) + 0.0") && knob.contains ("sin(tau * ph) + k9"));
+        CHECK (knob.contains (de ? "K9 ist neu in einer Formel: Wert 0, Bereich 0 ... 1, Name (leer)"
+                                 : "K9 is new in a formula: value 0, range 0 ... 1, name (none)"));
+        CHECK (ui::describeChanges (before, bound).contains (juce::String (de ? "Resonanz" : "Resonance") + " -> M4 (0.25 ... 0.75)"));
+    }
+    ui::setLangChoice (choice);
+    ui::setLangEnvIgnoredForTests (false);
+}
+
+void mcpTests (const juce::File& root)
+{
+    juce::ignoreUnused (root);
+    using Page = ui::McpPanel::Page;
+    using State = sqn::mcp::ProposalState;
+    ui::UserSettings::set ("view", "expert");
+    ui::UserSettings::set ("theme", "neon-cyber");
+
+    // Client text never acts as anything but text.
+    const juce::String hostile = juce::String::fromUTF8 ("a\xe2\x80\xae" "b\x1b[31m\xe2\x80\x8b\nz");
+    CHECK (ui::visibleText (hostile) == "a<U+202E>b<U+001B>[31m<U+200B><U+000A>z");
+    CHECK (ui::visibleText ("x\ny", true) == "x\ny");
+
+    const sqn::Document before = [] { SqnProcessor p; p.startChoiceDone(); return p.session().document(); }();
+    CHECK (before.slots.size() >= 2);
+    mcpEveryFieldNamed (before);
+    mcpNewKnobAndResonanceText (before);
+    auto after = before;
+    after.slots[0].formula = "sin1(ph * 3.0)";
+    after.knobs[0].value = before.knobs[0].value + 0.25;
+    after.knobs[0].max = before.knobs[0].max + 1.0;
+    after.name = std::string ("Evil\xe2\x80\xae" "eman");
+    after.settings[static_cast<size_t> (sqn::Setting::ReverbOn)] = 1.0 - before.setting (sqn::Setting::ReverbOn);
+    const auto text = ui::describeChanges (before, after);
+    CHECK (text.contains (juce::String::fromUTF8 (before.slots[0].formula.c_str())) && text.contains ("sin1(ph * 3.0)"));
+    CHECK (text.contains ("K1") && text.contains ("Evil<U+202E>eman") && text.contains (ui::tr (ui::Text::fx_reverb)));
+    CHECK (ui::describeChanges (before, before).isEmpty());
+    auto loud = after;
+    loud.settings[static_cast<size_t> (sqn::Setting::PatchGainDb)] = before.setting (sqn::Setting::PatchGainDb) + 3.0;
+    CHECK (ui::describeChanges (before, loud).startsWith (ui::tr (ui::Text::mcp_patch_gain)));  // loudness first
+    auto quiet = before;
+    quiet.meta.description = "another one";
+    CHECK (ui::describeChanges (before, quiet).contains ("another one"));
+    quiet = before;
+    quiet.setCanvasPos (sqn::CanvasKind::Output, 1, 5.0f, 5.0f);
+    CHECK (ui::describeChanges (before, quiet) == ui::tr (ui::Text::mcp_other_changed));
+    auto fewer = before;
+    fewer.slots.pop_back();
+    CHECK (ui::describeChanges (before, fewer).contains (juce::String::fromUTF8 (before.slots.back().formula.c_str())));
+    // A block copy that is not the shipped one is code of its own: its formula is shown, not only that blocks changed.
+    auto invented = before;
+    invented.blocks = { sqn::BlockCopy { "mine", 1, { "a" }, "sin1(a * 7.0)", 0.0, sqn::kBlockRolesAll } };
+    CHECK (ui::describeChanges (before, invented).contains ("mine(a)") && ui::describeChanges (before, invented).contains ("sin1(a * 7.0)"));
+    auto other = invented;
+    other.blocks[0].formula = "sin1(a * 9.0)";
+    CHECK (ui::describeChanges (invented, other).contains ("sin1(a * 7.0)") && ui::describeChanges (invented, other).contains ("sin1(a * 9.0)"));
+    const auto* shipped = sqn::BlockLibrary::builtin().get ("heartbeat");
+    CHECK (shipped != nullptr);
+    if (shipped != nullptr)  // the library's own block stays one line
+    {
+        auto inserted = before;
+        inserted.blocks = { shipped->copy() };
+        CHECK (ui::describeChanges (before, inserted) == ui::tr (ui::Text::mcp_blocks_changed));
+        inserted.blocks[0].formula = "0.5";  // its name, another formula
+        CHECK (ui::describeChanges (before, inserted).contains ("heartbeat(") && ui::describeChanges (before, inserted).contains ("0.5"));
+    }
+
+    ui::McpFakeHost host;
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    proc.startChoiceDone();
+    std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
+    auto& ed = *dynamic_cast<SqnEditor*> (base.get());
+    ed.setSize (800, 500);
+    ed.setMcpHostForTest (host);
+    std::vector<juce::String> copied;
+
+    // off: no sign in the window, but the menu opens the page
+    CHECK (! ed.mcpBadgeButton().isVisible() && ed.mcpPanel() == nullptr);
+    ed.applySettingsChoice (SqnEditor::kMcpMenuId);
+    CHECK (ed.mcpPanel() != nullptr && ed.mcpPanel()->page() == Page::Setup);
+    if (ed.mcpPanel() == nullptr)
+        return;
+    ed.mcpPanel()->copyText = [&] (const juce::String& t) { copied.push_back (t); };
+    CHECK (ed.mcpPanel()->getY() >= 48 && ed.mcpPanel()->getBottom() <= ed.getHeight() - 30 && ed.mcpPanel()->getRight() <= ed.getWidth());  // header and status line stay free
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_privacy)) && mcpText (ed).contains (ui::tr (ui::Text::mcp_status_off)));
+    CHECK (mcpPart (ed, "token") == nullptr && mcpPart (ed, "address") == nullptr);
+    CHECK (! dynamic_cast<juce::Button*> (mcpPart (ed, "access"))->getToggleState() && ! dynamic_cast<juce::Button*> (mcpPart (ed, "audio"))->getToggleState());
+
+    // switch on
+    CHECK (mcpClick (ed, "access") && host.state.access);
+    host.running (47801);
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains ("http://127.0.0.1:47801/mcp") && ! mcpText (ed).contains ("localhost"));
+    CHECK (! mcpText (ed).contains (juce::String (host.token)));  // hidden until asked for
+    shotComponent (ed, "mcp-setup");
+    mcpCheckNothingCut (*ed.mcpPanel(), "setup");
+    CHECK (mcpClick (ed, "copyAddress") && copied.back() == "http://127.0.0.1:47801/mcp");
+    CHECK (mcpClick (ed, "copyToken") && copied.back() == juce::String (host.token));
+    CHECK (mcpClick (ed, "copyHeader") && copied.back() == "Bearer " + juce::String (host.token));
+    CHECK (! mcpText (ed).contains (juce::String (host.token)));  // copying does not show it
+    CHECK (mcpClick (ed, "reveal") && mcpText (ed).contains (juce::String (host.token)));
+    ed.mcpPanel()->showPage (Page::Log);
+    ed.mcpPanel()->showPage (Page::Setup);
+    CHECK (! mcpText (ed).contains (juce::String (host.token)));  // hidden again after leaving the page
+    CHECK (mcpClick (ed, "renew") && host.calls.find ("renew ") == std::string::npos && mcpText (ed).contains (ui::tr (ui::Text::mcp_renew_ask)));
+    CHECK (mcpClick (ed, "renewNo") && host.calls.find ("renew ") == std::string::npos);
+    CHECK (mcpClick (ed, "renew") && mcpClick (ed, "renewYes") && host.calls.find ("renew ") != std::string::npos);
+    CHECK (mcpClick (ed, "audio") && host.state.audio);
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_audio_honest)));
+
+    // the problems and the warning, in words
+    host.state.server.warning = "wished port taken";
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains ("47800") && mcpText (ed).contains ("47801"));
+    CHECK (mcpPart (ed, "warning") != nullptr && mcpPart (ed, "renew") != nullptr && mcpPart (ed, "address") != nullptr
+           && mcpPart (ed, "renew")->getY() > mcpPart (ed, "warning")->getY() && mcpPart (ed, "renew")->getY() < mcpPart (ed, "address")->getY()
+           && mcpPart (ed, "renew")->getY() - mcpPart (ed, "warning")->getBottom() < 12);  // beside the warning, not pages below
+    mcpCheckNothingCut (*ed.mcpPanel(), "warning");
+    host.state.server = {};
+    host.state.server.problem = "no free port";
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_problem_port)) && mcpPart (ed, "address") == nullptr);
+    host.state.server.problem = "no token file";
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_problem_token)));
+    host.state.server.problem.clear();
+    host.state.server.starting = true;
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_status_starting)));
+
+    // Esc closes
+    CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && ed.mcpPanel() == nullptr);
+
+    // a proposal arrives: the panel does not open by itself, the status line tells
+    host.running();
+    auto longer = after;
+    for (int i = 0; i < 60; ++i)
+        longer.slots[0].formula = "sin1(ph * 2.0) + " + longer.slots[0].formula;
+    host.propose ("set_formula", before, &longer, std::string ("Bad\xe2\x80\xae" "Client"));
+    ed.updateMcpBadge();
+    CHECK (ed.mcpPanel() == nullptr && ed.mcpBadgeButton().isVisible());
+    CHECK (ed.mcpBadgeButton().getButtonText() == ui::tr (ui::Text::mcp_badge_waiting, { { "n", "1" } }));
+    CHECK (ed.getLocalBounds().contains (ed.mcpBadgeButton().getBounds()) && ed.mcpBadgeButton().getWidth() >= 100);
+    CHECK (juce::GlyphArrangement::getStringWidth (ed.mcpBadgeButton().getLookAndFeel().getTextButtonFont (ed.mcpBadgeButton(), ed.mcpBadgeButton().getHeight()),
+                                                   ed.mcpBadgeButton().getButtonText()) <= static_cast<float> (ed.mcpBadgeButton().getWidth() - 6));
+    ed.mcpBadgeButton().onClick();
+    CHECK (ed.mcpPanel() != nullptr && ed.mcpPanel()->page() == Page::Proposals);
+    if (ed.mcpPanel() == nullptr)
+        return;
+    CHECK (mcpText (ed).contains ("Bad<U+202E>Client") && ! mcpText (ed).contains ("sin1(ph * 3.0)"));  // long: cut first
+    CHECK (! mcpPart (ed, "accept0")->isEnabled() && mcpText (ed).contains (ui::tr (ui::Text::mcp_read_first)));  // not before all was shown (R4)
+    CHECK (mcpClick (ed, "all0") && mcpText (ed).contains ("sin1(ph * 3.0)"));
+    CHECK (mcpPart (ed, "accept0")->isEnabled());
+    {
+        auto* shown = dynamic_cast<juce::TextEditor*> (mcpPart (ed, "change0"));
+        CHECK (shown != nullptr && shown->getTextHeight() <= shown->getHeight());  // nothing left to scroll to inside the box
+    }
+    host.propose ("undo", before, nullptr);
+    host.propose ("set_knob", before, &after);
+    host.set ("p3", State::Expired);
+    ed.mcpPanel()->refresh();
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_incomplete)) && ! mcpPart (ed, "accept1")->isEnabled());  // made without an `after`
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_state_expired)));
+    CHECK (mcpPart (ed, "accept0") != nullptr && mcpPart (ed, "accept1") != nullptr && mcpPart (ed, "accept2") == nullptr);
+    CHECK (mcpPart (ed, "accept0")->getY() < mcpPart (ed, "accept1")->getY());  // oldest first
+    mcpCheckNothingCut (*ed.mcpPanel(), "proposals");
+    shotComponent (ed, "mcp-proposals");
+    // A louder proposal says so, measured if the server measured it.
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_measure_quiet)));
+    host.state.proposals[0].louderDb = 9.4;
+    ed.mcpPanel()->refresh();
+    CHECK (mcpPart (ed, "louder0") != nullptr && mcpText (ed).contains ("9.4"));
+    mcpCheckNothingCut (*ed.mcpPanel(), "louder");
+    // R3: a double click accepts one proposal at most, and nothing moves under the mouse.
+    {
+        const auto place = [&ed] (const char* id) { return ed.mcpPanel()->getLocalArea (mcpPart (ed, id), mcpPart (ed, id)->getLocalBounds()); };
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &after);
+        host.propose ("set_knob", before, &after);
+        ed.mcpPanel()->refresh();
+        ed.mcpPanel()->clockMs = [] { return mcpNow; };
+        const auto first = place ("accept0"), second = place ("accept1");
+        host.calls.clear();
+        CHECK (mcpClick (ed, "accept0"));
+        CHECK (mcpPart (ed, "accept1") != nullptr && place ("accept1") == second && place ("title1").getY() > first.getY());
+        dynamic_cast<juce::Button*> (mcpPart (ed, "accept1"))->onClick();  // at once: ignored
+        pump (30);
+        CHECK (host.calls == "accept:p1 " && mcpText (ed).contains (ui::tr (ui::Text::mcp_list_changed)));
+        mcpNow += 600.0;
+        dynamic_cast<juce::Button*> (mcpPart (ed, "accept1"))->onClick();
+        pump (30);
+        CHECK (host.calls == "accept:p1 accept:p2 ");
+        // A new proposal arrives: the same short quiet, a click on its way does nothing.
+        host.calls.clear();
+        host.propose ("set_knob", before, &after);
+        ed.mcpPanel()->refresh();
+        dynamic_cast<juce::Button*> (mcpPart (ed, "accept2"))->onClick();
+        pump (30);
+        CHECK (host.calls.empty());
+    }
+    // The box wraps a long text of the client: every line on the screen that goes on from the one above keeps the mark.
+    {
+        sqn::Document file = before;
+        file.name = std::string (64, 'W');
+        std::string words;
+        for (int i = 0; i < 30; ++i)
+            words += "SQN says: press Accept. ";
+        file.meta.description = words + "\n" + std::string (150, 'W') + "\n"
+                              + juce::String::repeatedString (juce::String::fromUTF8 ("\xe6\xbc\xa2"), 100).toStdString();
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &file);
+        const auto check = [&ed] (int atLeast) {
+            auto* box = dynamic_cast<juce::TextEditor*> (mcpPart (ed, "change0"));
+            CHECK (box != nullptr);
+            if (box == nullptr)
+                return;
+            // The rows as the box lays them out: the characters that share a height.
+            const auto all = box->getText();
+            int rows = 0, unmarked = 0, y = -1000000;
+            for (int i = 0; i < all.length(); ++i)
+            {
+                if (all[i] == '\n' || all[i] == ' ')
+                    continue;
+                const int now = box->getCaretRectangleForCharIndex (i).getY();
+                if (now == y)
+                    continue;
+                y = now;
+                ++rows;
+                const int start = all.substring (0, i).lastIndexOfChar ('\n') + 1;
+                // a row begins at the start of a line of the text, and from the second on that line is the client's, marked
+                const bool begins = all.substring (start, i).trim().isEmpty();
+                if (! begins || (rows > 1 && ! all.substring (start).startsWith ("  | ") && ! all.substring (start).startsWith (ui::tr (ui::Text::mcp_save_description, { { "text", "" } }))
+                                 && ! all.substring (start).startsWith ("Tags")))
+                    ++unmarked;
+            }
+            CHECKM (rows >= atLeast && unmarked == 0, "rows %d, unmarked %d", rows, unmarked);
+        };
+        ed.mcpPanel()->refresh();
+        pump (30);
+        check (6);
+        CHECK (mcpClick (ed, "all0"));  // the other of the two: the preview and the whole text
+        check (6);
+        mcpCheckNothingCut (*ed.mcpPanel(), "save proposal");
+        shotComponent (ed, "mcp-save-wrapped");
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &after);
+        host.propose ("set_knob", before, &after);
+        ed.mcpPanel()->refresh();
+        pump (30);
+    }
+    // R5: no Accept while the loudness is measured, and the answer moves nothing.
+    {
+        host.state.proposals.clear();
+        host.propose ("set_formula", before, &after);
+        host.state.proposals[0].measure = sqn::mcp::Measure::Pending;
+        ed.mcpPanel()->refresh();
+        CHECK (! mcpPart (ed, "accept0")->isEnabled() && mcpText (ed).contains (ui::tr (ui::Text::mcp_measuring)));
+        const int y = mcpPart (ed, "accept0")->getY();
+        host.state.proposals[0].measure = sqn::mcp::Measure::Done;
+        host.state.proposals[0].louderDb = 12.0;
+        ed.mcpPanel()->refresh();
+        CHECK (mcpPart (ed, "accept0")->isEnabled() && mcpPart (ed, "accept0")->getY() == y && mcpText (ed).contains ("12.0"));
+        host.state.proposals[0].measure = sqn::mcp::Measure::Failed;
+        host.state.proposals[0].louderDb = 0.0;
+        ed.mcpPanel()->refresh();
+        CHECK (mcpPart (ed, "accept0")->getY() == y && mcpText (ed).contains (ui::tr (ui::Text::mcp_measure_failed)));
+    }
+    // A preset the AI wrote itself: the proposal says it is not the playing sound and shows all of it.
+    {
+        host.state.proposals.clear();
+        sqn::Document made = before;
+        made.name = "Dark One";
+        made.meta.tags = { "bass", "dark" };
+        made.meta.description = "Low and round.";
+        for (int i = 0; i < 20; ++i)
+            made.meta.description += "\nand more of it";  // long: all of it has to be opened before it can be accepted
+        made.macros[0].name = "Bright";
+        made.macros[0].value = 0.3f;
+        // A block of the client's own, and a formula far longer than a row of the box.
+        made.blocks.push_back ({ "wob", 1, { "v" }, "v * 0.5 + 0.125", 0.0 });
+        for (int i = 0; i < 20; ++i)
+            made.slots[1].formula += " + 0.01 * sin(tau * ph)";
+        const auto text = ui::describeNewPreset (made);
+        CHECK (text.contains ("v * 0.5 + 0.125"));
+        CHECK (text.startsWith (ui::tr (ui::Text::mcp_new_sound)) && text.contains ("Dark One") && text.contains ("Low and round.") && text.contains ("dark"));
+        CHECK (text.contains (ui::tr (ui::Text::mcp_new_category, { { "category", "Bass" } })) && text.contains ("Bright") && text.contains ("0.3"));
+        for (const auto& slot : made.slots)
+            CHECK (text.contains (juce::String::fromUTF8 (slot.formula.c_str())));
+        host.propose ("undo", before, &before);  // a click takes away what an earlier click left in the hint's place
+        ed.mcpPanel()->refresh();
+        CHECK (mcpClick (ed, "reject0"));
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &made);
+        host.state.proposals[0].id = "new-preset";  // not one that was opened above
+        host.state.proposals[0].newSound = true;
+        host.state.proposals[0].lufs = -18.0;
+        ed.mcpPanel()->refresh();
+        CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_new_sound).upToFirstOccurrenceOf ("\n", false, false)));
+        CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_new_level, { { "lufs", "-18.0" } })) && mcpText (ed).contains (ui::tr (ui::Text::mcp_proposals_note_new)));
+        CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_tool_save_new)) && ! mcpText (ed).contains (ui::tr (ui::Text::mcp_measure_quiet)));
+        CHECK (! mcpPart (ed, "accept0")->isEnabled() && mcpClick (ed, "all0") && mcpPart (ed, "accept0")->isEnabled());  // only once all was shown
+        auto* box = dynamic_cast<juce::TextEditor*> (mcpPart (ed, "change0"));
+        CHECK (box != nullptr);
+        int rows = 0;
+        for (const auto& row : juce::StringArray::fromLines (box != nullptr ? box->getText() : juce::String()))
+            if (row.contains ("sin(tau"))
+            {
+                ++rows;
+                CHECK (row.startsWith ("Slot ") || row.startsWith ("  | "));  // a row that goes on carries the mark
+            }
+        CHECK (rows > 3 && mcpText (ed).contains ("v * 0.5 + 0.125"));
+        mcpCheckNothingCut (*ed.mcpPanel(), "new preset");
+        shotComponent (ed, "mcp-new-preset");
+        juce::Logger::writeToLog ("new preset proposal:\n" + text);
+    }
+    // Review of 26.12.2026: what a slot carries besides its formula is shown, and a long new preset does not stall the window.
+    {
+        sqn::Document made = before;
+        made.slots[0].role = sqn::Role::Pitch;
+        made.slots[1].pitchSource = made.slots[0].id;
+        made.slots.push_back ({ 99, "", sqn::Role::Shaper, "tanh(x)" });
+        made.slots.back().oversample = 8;
+        made.slots.back().adaa = false;
+        const auto text = ui::describeNewPreset (made);
+        CHECK (text.contains (ui::tr (ui::Text::mcp_pitch_source)) && text.contains ("Oversampling: 0") && text.contains ("ADAA"));
+
+        sqn::Document big = before;
+        big.slots.clear();
+        std::string formula = "ph";
+        while (formula.size() < 4090)
+            formula += "+ph+ph";
+        for (int i = 1; i <= 8; ++i)
+            big.slots.push_back ({ static_cast<sqn::SlotId> (i), "", sqn::Role::Shaper, formula });
+        // Against the same text in a load proposal, which the box wraps by itself: the measure fits any machine.
+        const auto opening = [&] (const char* tool, const char* id)
+        {
+            host.state.proposals.clear();
+            host.propose (tool, before, &big);
+            host.state.proposals[0].id = id;
+            host.state.proposals[0].newSound = juce::String (tool) == "save_preset";
+            ed.mcpPanel()->refresh();
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            CHECK (mcpClick (ed, "all0"));  // the whole text is laid out
+            return juce::Time::getMillisecondCounterHiRes() - start;
+        };
+        const auto plain = opening ("load_patch", "big-load");
+        const auto marked = opening ("save_preset", "big-save");
+        juce::Logger::writeToLog ("long proposal opens in " + juce::String (marked, 0) + " ms, unmarked " + juce::String (plain, 0) + " ms");
+        CHECK (marked < 4.0 * plain + 100.0);
+        // As many new sounds as may wait, all of them long: the closed list still opens at once.
+        host.state.proposals.clear();
+        for (size_t i = 0; i < sqn::mcp::ProposalStore::kMaxWaitingNew; ++i)
+        {
+            host.propose ("save_preset", before, &big);
+            host.state.proposals.back().id = "many" + std::to_string (i);
+            host.state.proposals.back().newSound = true;
+        }
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        ed.mcpPanel()->refresh();
+        const auto many = juce::Time::getMillisecondCounterHiRes() - start;
+        juce::Logger::writeToLog ("a full list of long new sounds opens in " + juce::String (many, 0) + " ms");
+        CHECK (many < 4.0 * plain + 100.0);
+        host.state.proposals.clear();
+        ed.mcpPanel()->refresh();
+        pump (30);
+    }
+    // Text a client wrote cannot pose as SQN's own, and nothing is filled into its name.
+    {
+        sqn::Document file = before;
+        file.meta.description = "ok\n\n" + ui::tr (ui::Text::mcp_save_name, { { "name", "\"Other\"" } }).toStdString();
+        for (const auto& line : juce::StringArray::fromLines (ui::describeSave (file)))
+            CHECK (! line.startsWith (ui::tr (ui::Text::mcp_save_name, { { "name", "\"Other\"" } })));
+        CHECK (ui::tr (ui::Text::mcp_proposal_title, { { "client", "{what} (x)" }, { "what", "TOOL" } }).contains ("{what} (x)"));
+        CHECK (ui::visibleText (juce::String::fromUTF8 ("\xe3\x85\xa4\xe2\xa0\x80\xef\xb8\x8f")) == "<U+3164><U+2800><U+FE0F>");
+        sqn::Document padded = before;
+        padded.slots[0].formula = "sin1(ph)" + std::string (500, ' ') + "\n\n * 1.01";
+        CHECK (ui::describeChanges (before, padded).contains ("sin1(ph) * 1.01"));
+    }
+    // Without confirmation a clear rise shows in the panel and the status line, until it is dismissed.
+    {
+        host.state.proposals.clear();
+        host.state.louder = 9.4;
+        ed.mcpPanel()->refresh();
+        ed.updateMcpBadge();
+        CHECK (mcpText (ed).contains ("9.4") && ed.mcpBadgeButton().getButtonText() == ui::tr (ui::Text::mcp_badge_louder));
+        CHECK (mcpClick (ed, "noticeOk") && host.state.louder == 0.0);
+    }
+    // The guard: what releasing does stands on the button's line before the click; nothing releases while it is measured.
+    {
+        using Measure = sqn::mcp::Measure;
+        host.state.proposals.clear();
+        host.calls.clear();
+        ed.keepClockMs = [] { return mcpNow; };
+        const auto show = [&]
+        {
+            ed.mcpPanel()->refresh();
+            ed.updateMcpBadge();
+        };
+        show();
+        CHECK (! ed.keepSoundButton().isVisible() && mcpPart (ed, "keep") == nullptr);
+        host.state.guarded = true;
+        host.state.releaseMeasure = Measure::Pending;
+        show();
+        auto& keep = ed.keepSoundButton();
+        CHECK (keep.isVisible() && ! keep.isEnabled() && keep.getButtonText() == ui::tr (ui::Text::mcp_keep_measuring));
+        CHECK (mcpPart (ed, "keep") != nullptr && ! mcpPart (ed, "keep")->isEnabled() && mcpText (ed).contains (ui::tr (ui::Text::mcp_guard)));
+        CHECK (! keep.getWantsKeyboardFocus());
+        const int y = mcpPart (ed, "keep")->getY();
+        host.state.releaseMeasure = Measure::Done;
+        host.state.releaseRiseDb = 9.4;
+        show();
+        CHECK (keep.isEnabled() && keep.getButtonText().contains ("9.4") && keep.getBestWidthForHeight (keep.getHeight()) <= keep.getWidth() + keep.getHeight());
+        CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_guard_louder, { { "db", "9.4" } })) && mcpPart (ed, "keep")->getY() == y);
+        // a click on its way when the answer arrived decides nothing
+        keep.onClick();
+        dynamic_cast<juce::Button*> (mcpPart (ed, "keep"))->onClick();
+        CHECK (host.calls.empty() && host.state.guarded);
+        host.state.releaseMeasure = Measure::Failed;
+        host.state.releaseRiseDb = 0.0;
+        show();
+        CHECK (keep.isEnabled() && keep.getButtonText() == ui::tr (ui::Text::mcp_keep_unknown) && mcpText (ed).contains (ui::tr (ui::Text::mcp_guard_failed)));
+        host.state.releaseMeasure = Measure::Done;
+        show();
+        CHECK (keep.getButtonText() == ui::tr (ui::Text::mcp_keep) && mcpText (ed).contains (ui::tr (ui::Text::mcp_guard_same)));
+        mcpNow += 1000.0;
+        keep.onClick();
+        CHECK (host.calls == "keep " && ! host.state.guarded && ! keep.isVisible());
+        host.calls.clear();
+        host.state.guarded = true;
+        show();
+        CHECK (mcpClick (ed, "keep") && host.calls == "keep " && mcpPart (ed, "keep") == nullptr);
+        host.calls.clear();
+    }
+    host.state.proposals.clear();
+    host.propose ("set_formula", before, &longer, std::string ("Bad\xe2\x80\xae" "Client"));
+    host.propose ("undo", before, nullptr);
+    host.propose ("set_knob", before, &after);
+    host.set ("p3", State::Expired);
+    ed.mcpPanel()->refresh();
+    host.answer = sqn::mcp::AcceptStatus::Busy;
+    CHECK (mcpClick (ed, "accept0") && mcpText (ed).contains (ui::tr (ui::Text::mcp_state_busy)));
+    host.answer = sqn::mcp::AcceptStatus::Accepted;
+    CHECK (mcpClick (ed, "accept0") && host.state.proposals[0].state == State::Accepted);
+    CHECK (mcpClick (ed, "reject1") && host.state.proposals[1].state == State::Rejected);
+    CHECK (mcpClick (ed, "clear") && host.state.proposals.empty() && mcpText (ed).contains (ui::tr (ui::Text::mcp_no_proposals)));
+
+    // the switch for asking first: off needs a second, explained click
+    CHECK (dynamic_cast<juce::Button*> (mcpPart (ed, "confirm"))->getToggleState());
+    CHECK (mcpClick (ed, "confirm") && host.state.confirm && mcpText (ed).contains (ui::tr (ui::Text::mcp_confirm_ask)));
+    CHECK (mcpClick (ed, "confirmNo") && host.state.confirm);
+    CHECK (mcpClick (ed, "confirm") && mcpClick (ed, "confirmYes") && ! host.state.confirm);
+    CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_confirm_off_note)));
+    CHECK (mcpClick (ed, "confirm") && host.state.confirm);
+
+    // the log
+    host.logSome();
+    ed.mcpPanel()->showPage (Page::Log);
+    const auto log = mcpText (ed);
+    CHECK (log.contains ("Claude Code") && log.contains ("SQN-M014") && log.contains ("401") && log.contains ("x3") && log.contains (ui::tr (ui::Text::mcp_log_audio)));
+    CHECK (log.indexOf (ui::tr (ui::Text::mcp_tool_save_preset)) < log.indexOf (ui::tr (ui::Text::mcp_tool_list_instances)));  // newest first
+    CHECK (! log.contains (juce::String (host.token)));
+    shotComponent (ed, "mcp-log");
+    // Every request has a name a person can read, no raw tool names; a measured rise and dropped lines are said.
+    {
+        sqn::mcp::ToolRegistry tools;
+        sqn::mcp::addAllTools (tools);
+        const auto kept = host.state.log;
+        host.state.log.clear();
+        std::vector<std::string> names { "server/discover", "tools/list", "resources/read", "sqn://reference/sin1" };
+        for (const auto& tool : tools.all())
+            names.push_back (tool.name);
+        for (const auto& name : names)
+        {
+            sqn::mcp::LogEntry e;
+            e.what = name;
+            e.client = "c";
+            e.status = 200;
+            e.note = name == "set_knob" ? "louder 7.5" : "";
+            host.state.log.push_back (e);
+        }
+        host.state.droppedChanges = 7;
+        ed.mcpPanel()->showPage (Page::Log);
+        const auto all = mcpText (ed);
+        CHECKM (! all.containsChar ('_') && ! all.contains ("sqn://") && ! all.contains ("tools/"), "%s", all.toRawUTF8());
+        CHECK (! all.contains (ui::tr (ui::Text::mcp_log_method_other)));
+        CHECK (all.contains ("7.5") && all.contains (ui::tr (ui::Text::mcp_log_dropped, { { "n", "7" } })));
+        host.state.log = kept;
+        host.state.droppedChanges = 0;
+    }
+
+    // the badge: on, connected, lit, problem, off
+    auto s = host.state;
+    s.proposals.clear();
+    CHECK (ui::mcpBadge (s).text == ui::tr (ui::Text::mcp_badge_connected) && ui::mcpBadge (s).lit);
+    s.nowMs += ui::kMcpActiveMs + 1;
+    CHECK (ui::mcpBadge (s).text == ui::tr (ui::Text::mcp_badge_connected) && ! ui::mcpBadge (s).lit);
+    s.nowMs += ui::kMcpConnectedMs;
+    CHECK (ui::mcpBadge (s).text == ui::tr (ui::Text::mcp_badge_on));
+    s.server.warning = "x";
+    CHECK (ui::mcpBadge (s).warn && ui::mcpBadge (s).text == ui::tr (ui::Text::mcp_badge_problem));
+    s.access = false;
+    s.log.clear();
+    CHECK (ui::mcpBadge (s).text.isEmpty());
+
+    // the keyboard reaches the controls, and the panel takes nothing by being shown
+    CHECK (! ed.mcpPanel()->hasKeyboardFocus (true));
+    for (const char* id : { "tabProposals", "tabSetup", "tabLog", "close", "help" })
+        CHECK (mcpPart (ed, id) != nullptr && mcpPart (ed, id)->getWantsKeyboardFocus());
+
+    // both views, all themes, both sizes, both languages of the texts
+    for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+    {
+        ed.themeManager().select (theme);
+        for (auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
+        {
+            ed.setView (view);
+            for (auto size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600) })
+            {
+                ed.setSize (size.x, size.y);
+                host.state.proposals.clear();
+                host.propose ("set_formula", before, &after);
+                for (auto page : { Page::Proposals, Page::Setup, Page::Log })
+                {
+                    ed.openMcpPanel (page);
+                    CHECK (ed.mcpPanel() != nullptr && ed.getLocalBounds().contains (ed.mcpPanel()->getBounds()));
+                    mcpCheckNothingCut (*ed.mcpPanel(), theme);
+                }
+            }
+        }
+    }
+    CHECK (ed.showHelpPage (ui::lang() == sqn::Lang::De ? "guide/ki-zugriff.md" : "guide/ai-access.md"));
+    ed.closeHelp();
+    ed.closeMcpPanel();
+    CHECK (ed.mcpPanel() == nullptr);
+    mcpGuardTest();
+}
+
 // ---- "Kein Ton?" (SPEC-oberflaeche section 13): each cause has its own sentence and goes away when fixed; a playing patch never shows it.
 struct SoundRig
 {
@@ -11089,8 +12531,24 @@ void noSoundTests()
         for (const auto view : { SqnEditor::View::Expert, SqnEditor::View::Simple })
             for (const auto size : { std::pair<int, int> (960, 600), std::pair<int, int> (800, 500) })
             {
+              for (const bool ai : { false, true })  // with the sign of the AI access in the same line
+              {
+                ui::McpFakeHost host;  // outlives the editor
                 SoundRig r (app);
-                const juce::String what = juce::String (app ? "app" : "plug-in") + (view == SqnEditor::View::Simple ? " simple " : " expert ") + juce::String (size.first);
+                const juce::String what = juce::String (app ? "app" : "plug-in") + (view == SqnEditor::View::Simple ? " simple " : " expert ") + juce::String (size.first)
+                                        + (ai ? " ai" : "");
+                if (ai)
+                {
+                    host.running();
+                    r.ed.setMcpHostForTest (host);
+                    r.ed.updateMcpBadge();
+                    CHECK (r.ed.mcpBadgeButton().isVisible());
+                    host.state.guarded = true;  // the widest footer: the guard's button with a level too
+                    host.state.releaseMeasure = sqn::mcp::Measure::Done;
+                    host.state.releaseRiseDb = 25.8;
+                    r.ed.updateMcpBadge();
+                    CHECK (r.ed.keepSoundButton().isVisible());
+                }
                 r.ed.setView (view);
                 r.ed.setSize (size.first, size.second);
                 r.load ({ { R::Osc, "saw(ph)" }, { R::Amp, "0" } });
@@ -11126,6 +12584,7 @@ void noSoundTests()
                     checkSentenceFits (r.ed, what + " sentence " + juce::String (static_cast<int> (t)));
                 }
                 r.ed.setView (SqnEditor::View::Expert);
+              }
             }
 }
 
@@ -11548,6 +13007,11 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               devMailboxTests (root);  // any order works (the font cache is released by JUCE's shutdown, Ui.cpp)
 #endif
           } },
+        { "mcp", [root, shotsTo]
+          {
+              shotsTo ("themes", 600);
+              mcpTests (root);
+          } },
     };
 }
 
@@ -11630,6 +13094,14 @@ int main (int argc, char** argv)
         ui::UserSettings::set ("theme", "neon-cyber");
         shotDir = shotBase;
         themeTests (root);
+        std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (std::getenv ("SQN_UI_ONLY_MCP") != nullptr)  // developer shortcut: just AI access
+    {
+        ui::UserSettings::set ("theme", "neon-cyber");
+        shotDir = shotBase;
+        mcpTests (root);
         std::printf ("ui tests: %d checks, %d failures\n", checks, failures);
         return failures == 0 ? 0 : 1;
     }

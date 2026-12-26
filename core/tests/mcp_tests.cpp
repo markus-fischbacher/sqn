@@ -1,14 +1,20 @@
 // The MCP server without a DAW (docs/SPEC-mcp-v0.1.md section 9): the protocol, and the negative tests over real
-// sockets on 127.0.0.1. The main thread plays the message thread. Usage: sqn_mcp_tests <user dir> [--audio]
+// sockets on 127.0.0.1. The main thread plays the message thread.
+// Usage: sqn_mcp_tests <user dir> [--audio | --stress <seconds> | --serve <seconds>]
+// --serve runs a server with two instances for a second process (testTwoProcesses) or a client tried by hand: it writes
+// "<port> <id> <id>" to <user dir>/serve-ready and ends with the file <user dir>/serve-stop, at the latest after <seconds>.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <future>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -31,6 +37,9 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
+#if defined(__APPLE__)
+#include <mach/mach.h>
 #endif
 
 namespace {
@@ -352,7 +361,7 @@ void testServer(const fs::path& dir) {
     q.host = "127.0.0.1";
     CHECK(expect(q, 403));
     q.host = "localhost:" + std::to_string(port);
-    CHECK(expect(q, 200));
+    CHECK(expect(q, 403));  // may mean [::1], where somebody else can listen
     q = {};
     q.extraHeaders = "Host: other\r\n";
     CHECK(expect(q, 403));
@@ -525,7 +534,8 @@ void testRateLimit(const fs::path& dir) {
     wrong.token = std::string(64, '0');
     for (int i = 0; i < 10; ++i) CHECK(statusOf(send(service, wrong)) == 401);  // strangers use no budget
     for (int i = 0; i < 3; ++i) CHECK(statusOf(send(service, Request{})) == 200);
-    CHECK(statusOf(send(service, Request{})) == 429);
+    const std::string limited = send(service, Request{});
+    CHECK(statusOf(limited) == 429 && limited.find("Retry-After: 1\r\n") != std::string::npos);  // when to come back
     service.detach(id);
 
     o.protocol.requestsPerSecond = 100;
@@ -782,6 +792,59 @@ void testLogFlood(const fs::path& dir) {
     service.detach(id);
 }
 
+// N6: any number of harmless calls leaves the changes in the log.
+void testLogKeepsChanges(const fs::path& dir) {
+    Service service(options(dir));
+    Host a;
+    service.tools().add({"touch", "Touch", "A change.", R"({"type":"object"})", false,
+                         [](const json::Value&, ToolContext&) { return ToolResult::ok("{}"); }});
+    const std::string id = attach(service, a);
+    CHECK(statusOf(send(service, call("touch"))) == 200);
+    for (int i = 0; i < 260; ++i) (void)send(service, Request{});
+    const auto log = service.log();
+    CHECK(std::any_of(log.begin(), log.end(), [](const LogEntry& e) { return e.what == "touch"; }));
+    service.detach(id);
+}
+
+// N6: when real changes have to leave the log, it says how many.
+void testLogSaysDropped(const fs::path& dir) {
+    ServerOptions o = options(dir);
+    o.protocol.changesPerSecond = o.protocol.requestsPerSecond = 1u << 20;
+    Service service(o);
+    Host a;
+    service.tools().add({"touch", "Touch", "A change.", R"({"type":"object"})", false,
+                         [](const json::Value&, ToolContext&) { return ToolResult::ok("{}"); }});
+    const std::string id = attach(service, a);
+    for (size_t i = 0; i < kLogEntries; ++i) CHECK(statusOf(send(service, call("touch"))) == 200);
+    CHECK(service.droppedChanges() == 0);
+    for (int i = 0; i < 7; ++i) CHECK(statusOf(send(service, call("touch"))) == 200);
+    CHECK(service.droppedChanges() == 7 && service.log().size() == kLogEntries);
+    service.detach(id);
+}
+
+// N7: a connection that has sent part of its request outlives the silent ones when room is needed.
+void testSilentGoFirst(const fs::path& dir) {
+    ServerOptions o = options(dir);
+    Service service(o);
+    Host a;
+    const std::string id = attach(service, a);
+    const int port = service.status().port;
+    const std::string text = Request{}.text(port, readToken(dir));
+    const Socket real = connectTo(port);
+    sendText(real, text.substr(0, 10));
+    std::this_thread::sleep_for(milliseconds(100));
+    std::vector<Socket> silent;
+    for (int i = 0; i < o.maxPending + 4; ++i) silent.push_back(connectTo(port));
+    std::this_thread::sleep_for(milliseconds(150));
+    sendText(real, text.substr(10));
+    auto answer = std::async(std::launch::async, [real] { return readAll(real); });
+    while (answer.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+    CHECK(statusOf(answer.get()) == 200);
+    closeSocket(real);
+    for (Socket s : silent) closeSocket(s);
+    service.detach(id);
+}
+
 // L1: a job that closes the last instance (a command can make a host do that) must not dead-lock.
 void testCloseFromJob(const fs::path& dir) {
     ServerOptions o = options(dir);
@@ -851,6 +914,70 @@ void testForeignDestroy(const fs::path& dir) {
     CHECK(!early.load());
 }
 
+// The same while the person accepts a proposal of that instance in the UI.
+void testForeignDestroyWhileAccepting(const fs::path& dir) {
+    Service service(options(dir));
+    Host keeper;
+    attach(service, keeper);
+    auto host = std::make_unique<Host>();
+    const std::string id = attach(service, *host);
+    std::atomic<bool> inside{false}, early{false};
+    Proposal p;
+    p.revision = host->session().contentRevision();
+    p.tokenKey = tokenKey(readToken(dir));  // else it counts as asked for with an old token
+    p.summary = "{}";
+    p.after = std::make_shared<const Document>(host->session().document());
+    const std::string proposal = service.proposals().add(id, *host, std::move(p), [&inside](InstanceHost& h) {
+        inside = true;
+        std::this_thread::sleep_for(milliseconds(300));
+        (void)h.session().revision();  // still alive: AddressSanitizer would say otherwise
+        inside = false;
+        return ProposalStore::Apply{"{}", false, {}};
+    });
+    std::thread other([&] {
+        while (!inside.load()) std::this_thread::sleep_for(milliseconds(1));
+        service.detach(id);
+        early = inside.load();
+        if (!early) host.reset();
+    });
+    CHECK(service.acceptProposal(proposal) == AcceptStatus::Accepted);
+    other.join();
+    CHECK(!early.load() && service.listProposals(id).empty());
+}
+
+// An accepted save still writes in the background while a second save_preset holds the save lock and waits for the message
+// thread. Destroying the accepting instance right then must not make the message thread wait for that write: it waits for
+// the lock, and the lock's owner for the message thread.
+void testDetachWhileSaving(const fs::path& dir) {
+    struct Asking : Host {
+        bool canConfirm() override { return true; }
+    };
+    const auto save = [](const std::string& id, const Host& host, const std::string& name) {
+        return call("save_preset", "{\"instance_id\":\"" + id + "\",\"revision\":" +
+                                       std::to_string(host.s.contentRevision()) + ",\"name\":\"" + name + "\"}");
+    };
+    Asking keeper, leaving;
+    {
+        Service service(options(dir));
+        const std::string keeperId = attach(service, keeper), id = attach(service, leaving);
+        CHECK(has(send(service, save(id, leaving, "First")), "proposal_id"));
+        const std::vector<Proposal> waiting = service.listProposals(id);
+        CHECK(waiting.size() == 1);
+        std::this_thread::sleep_for(milliseconds(1100));  // one save per second
+        const int port = service.status().port;
+        const std::string text = save(keeperId, keeper, "Second").text(port, readToken(dir));
+        auto client = std::async(std::launch::async, [port, text] { return roundTrip(port, text); });
+        std::this_thread::sleep_for(milliseconds(300));  // it has the lock and its job waits; nobody ticks
+        CHECK(!waiting.empty() && service.acceptProposal(waiting.front().id) == AcceptStatus::Accepted);
+        const auto start = std::chrono::steady_clock::now();
+        service.detach(id);
+        CHECK(std::chrono::steady_clock::now() - start < milliseconds(1000));
+        while (client.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+        CHECK(has(client.get(), "proposal_id"));
+    }  // the server's end waits for the write
+    CHECK(fs::exists(dir / "Presets" / "First.sqnpatch"));
+}
+
 #if !defined(_WIN32)
 // M2: ports that are taken by silent programs must not hold the message thread.
 void testSilentPorts(const fs::path& dir) {
@@ -899,6 +1026,525 @@ void testSilentPorts(const fs::path& dir) {
 }
 #endif
 
+
+// ---------------------------------------------------------------- two instances, two processes (the Phase 4 gate)
+
+// An instance that takes changes. Confirmation mode off unless a test switches it on.
+struct Writer : Host {
+    std::atomic<bool> confirm{false};
+    std::atomic<int> reads{0};  // jobs that looked at the session
+    Session& session() override {
+        ++reads;
+        return Host::session();
+    }
+    bool audio = false;
+    explicit Writer(const std::string& n = "Writer") { name = n; }
+    bool audioAllowed() override {
+        ++reads;  // a draft preview asks only this
+        return audio;
+    }
+    bool confirmRequired() override { return confirm; }
+    bool canConfirm() override { return true; }
+};
+
+ServerOptions busyOptions(const fs::path& dir) {
+    ServerOptions o = options(dir);
+    o.protocol.requestsPerSecond = o.protocol.changesPerSecond = 1u << 20;
+    return o;
+}
+
+// One request on the calling thread: somebody else serves the jobs.
+std::string ask(int port, const std::string& token, const Request& r) { return roundTrip(port, r.text(port, token)); }
+
+// The number after "key": in structuredContent (the copy in "content" is escaped and does not match). -1: none.
+long long numberOf(const std::string& r, const std::string& key) {
+    const std::string part = "\"" + key + "\":";
+    const size_t at = r.find(part);
+    return at == std::string::npos ? -1 : std::atoll(r.c_str() + at + part.size());
+}
+std::string stringOf(const std::string& r, const std::string& key) {
+    const std::string part = "\"" + key + "\":\"";
+    const size_t at = r.find(part);
+    if (at == std::string::npos) return {};
+    const size_t from = at + part.size();
+    return r.substr(from, r.find('"', from) - from);
+}
+
+std::string instanceArgs(const std::string& id, const std::string& more = {}) {
+    return "{\"instance_id\":\"" + id + "\"" + (more.empty() ? "" : ",") + more + "}";
+}
+std::string writeArgs(const std::string& id, long long revision, const std::string& more = {}) {
+    return instanceArgs(id, "\"revision\":" + std::to_string(revision) + (more.empty() ? "" : "," + more));
+}
+std::string knobName(int knob, const std::string& name) {
+    return "\"knobs\":[{\"knob\":\"k" + std::to_string(knob) + "\",\"name\":\"" + name + "\"}]";
+}
+
+// A client that works on one instance: names knobs after its own tag, takes every third step back, and looks at what it
+// is told. Returns the number of answers that were not what this instance has to say.
+int work(int port, const std::string& token, const std::string& id, const std::string& tag, const std::string& otherId, int rounds) {
+    int wrong = 0;
+    const auto expect = [&](bool ok, const std::string& r) {
+        if (ok) return;
+        if (++wrong == 1) std::printf("      %s got: %s\n", tag.c_str(), r.substr(0, 600).c_str());
+    };
+    long long revision = numberOf(ask(port, token, statusCall(id)), "revision");
+    for (int i = 0; i < rounds; ++i) {
+        std::string r = ask(port, token, call("set_knob", writeArgs(id, revision, knobName(1 + i % 8, tag + std::to_string(i)))));
+        expect(statusOf(r) == 200 && has(r, "\"isError\":false") && numberOf(r, "revision") > revision, r);
+        revision = numberOf(r, "revision");
+        if (i % 3 == 2) {
+            r = ask(port, token, call("undo", writeArgs(id, revision)));
+            expect(has(r, "\"isError\":false"), r);
+            revision = numberOf(r, "revision");
+        }
+        r = ask(port, token, call("get_patch", instanceArgs(id)));
+        expect(has(r, "\"isError\":false") && numberOf(r, "revision") == revision, r);
+        if (!otherId.empty()) expect(!has(r, otherId), r);
+    }
+    return wrong;
+}
+
+// Every knob name of a document starts with the tag (or is untouched).
+bool onlyNames(const Document& d, const std::string& tag) {
+    const Document init = initDocument();
+    bool any = false;
+    for (size_t i = 0; i < d.knobs.size(); ++i) {
+        if (d.knobs[i].name == init.knobs[i].name) continue;
+        if (d.knobs[i].name.rfind(tag, 0) != 0) return false;
+        any = true;
+    }
+    return any;
+}
+
+// Two instances of one process, two clients each, all at once; then proposals; then one instance closes under load.
+void testTwoInstances(const fs::path& dir) {
+    Service service(busyOptions(dir));
+    Writer a("A"), b("B");
+    a.s.load(initDocument());
+    b.s.load(initDocument());
+    const std::string idA = attach(service, a), idB = attach(service, b);
+    const int port = service.status().port;
+    const std::string token = readToken(dir);
+    const auto serve = [&service](auto&... f) {
+        while (((f.wait_for(milliseconds(0)) != std::future_status::ready) || ...)) {
+            service.tick();
+            std::this_thread::sleep_for(milliseconds(1));
+        }
+    };
+
+    auto wa = std::async(std::launch::async, [&] { return work(port, token, idA, "alpha", idB, 6); });
+    auto wb = std::async(std::launch::async, [&] { return work(port, token, idB, "beta", idA, 6); });
+    serve(wa, wb);
+    CHECK(wa.get() == 0 && wb.get() == 0);
+    CHECK(onlyNames(a.s.document(), "alpha") && onlyNames(b.s.document(), "beta"));
+
+    // Proposals: each instance has its own, and only its own id finds it.
+    a.confirm = b.confirm = true;
+    const auto run = [&](const Request& q) {
+        auto f = std::async(std::launch::async, [&] { return ask(port, token, q); });
+        serve(f);
+        return f.get();
+    };
+    const long long ra = static_cast<long long>(a.s.contentRevision()), rb = static_cast<long long>(b.s.contentRevision());
+    const std::string pa = stringOf(run(call("set_knob", writeArgs(idA, ra, knobName(1, "alphaP")))), "proposal_id");
+    const std::string pb = stringOf(run(call("set_knob", writeArgs(idB, rb, knobName(1, "betaP")))), "proposal_id");
+    CHECK(!pa.empty() && !pb.empty() && pa != pb);
+    CHECK(service.listProposals(idA).size() == 1 && service.listProposals(idB).size() == 1);
+    const auto proposal = [&](const std::string& instance, const std::string& id) {
+        return run(call("get_proposal", instanceArgs(instance, "\"proposal_id\":\"" + id + "\"")));
+    };
+    CHECK(has(proposal(idA, pb), "\"isError\":true") && has(proposal(idB, pa), "\"isError\":true"));
+    CHECK(service.acceptProposal(pb) == AcceptStatus::Accepted);
+    CHECK(b.s.document().knobs[0].name == "betaP" && a.s.document().knobs[0].name != "betaP");
+    CHECK(has(proposal(idA, pa), "waiting") && has(proposal(idB, pb), "accepted"));
+    CHECK(service.acceptProposal(pa) == AcceptStatus::Accepted && a.s.document().knobs[0].name == "alphaP");
+    a.confirm = b.confirm = false;
+
+    // One instance closes while both are asked: it answers "unknown or closed", the other one is not disturbed.
+    std::atomic<bool> closed{false};
+    auto goneClient = std::async(std::launch::async, [&] {
+        int wrong = 0, after = 0;
+        for (int i = 0; after < 10 && i < 100000; ++i) {
+            const bool was = closed.load();
+            const std::string r = ask(port, token, statusCall(idB));
+            const bool gone = has(r, "SQN-M005");
+            if (statusOf(r) != 200 || (!gone && !has(r, "\"isError\":false")) || (was && !gone)) ++wrong;
+            after += was;
+        }
+        return wrong;
+    });
+    auto stays = std::async(std::launch::async, [&] { return work(port, token, idA, "again", idB, 8); });
+    for (int i = 0; i < 40; ++i) {
+        service.tick();
+        std::this_thread::sleep_for(milliseconds(1));
+    }
+    service.detach(idB);
+    closed = true;
+    serve(goneClient, stays);
+    CHECK(goneClient.get() == 0 && stays.get() == 0 && service.status().running);
+    service.detach(idA);
+}
+
+// The server of --serve, see the top of the file. Two instances; the second one asks before it changes.
+int serveForOthers(const fs::path& dir, int seconds) {
+    ServerOptions o = options(dir);
+    o.protocol.requestsPerSecond = o.protocol.changesPerSecond = 1u << 20;
+    Service service(o);
+    Writer one("Served one"), two("Served two");
+    two.confirm = true;
+    one.audio = true;  // the first may send audio, the second may not
+    const std::string idOne = attach(service, one), idTwo = attach(service, two);
+    if (!service.status().running) return 1;
+    {
+        std::ofstream ready(dir / "serve-ready.tmp");
+        ready << service.status().port << ' ' << idOne << ' ' << idTwo << '\n';
+    }
+    fs::rename(dir / "serve-ready.tmp", dir / "serve-ready");
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+    bool first = true;
+    while (std::chrono::steady_clock::now() < end && !fs::exists(dir / "serve-stop")) {
+        if (first && fs::exists(dir / "serve-close-one")) {
+            first = false;
+            service.detach(idOne);
+            std::ofstream(dir / "serve-closed-one") << "\n";
+        }
+        service.tick();
+        std::this_thread::sleep_for(milliseconds(1));
+    }
+    if (first) service.detach(idOne);
+    service.detach(idTwo);
+    return 0;
+}
+
+// Two processes of one person: one token, one presets folder, two ports, nothing shared that could mix.
+void testTwoProcesses(const fs::path& dir, const std::string& self) {
+    fs::remove_all(dir);
+    Service service(busyOptions(dir));
+    Writer a("Mine");
+    const std::string idA = attach(service, a);
+    const int port = service.status().port;
+    const std::string token = readToken(dir);
+
+    const std::string command = "\"\"" + self + "\" \"" + dir.string() + "\" --serve 300\"";
+#if defined(_WIN32)
+    const std::string shell = command;
+#else
+    const std::string shell = command.substr(1, command.size() - 2);
+#endif
+    auto child = std::async(std::launch::async, [shell] { return std::system(shell.c_str()); });
+    const auto wait = [&](const char* file) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (!fs::exists(dir / file) && std::chrono::steady_clock::now() < end &&
+               child.wait_for(milliseconds(1)) != std::future_status::ready)
+            service.tick();
+        return fs::exists(dir / file);
+    };
+    int childPort = 0;
+    std::string idC, idD;
+    if (wait("serve-ready")) std::ifstream(dir / "serve-ready") >> childPort >> idC >> idD;
+    CHECK(childPort > 0 && childPort != port && !idC.empty() && readToken(dir) == token);
+    const auto run = [&](int where, const Request& q) {
+        auto f = std::async(std::launch::async, [&, where] { return ask(where, token, q); });
+        while (f.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+        return f.get();
+    };
+    if (childPort > 0) {
+        std::string list;
+        for (const auto& e : fs::directory_iterator(dir / "mcp" / "instances")) list += slurp(e.path());
+        CHECK(has(list, "\"port\":" + std::to_string(port)) && has(list, "\"port\":" + std::to_string(childPort)) && !has(list, token));
+        std::string r = run(port, call("list_instances"));
+        CHECK(has(r, idA) && !has(r, idC) && !has(r, idD));
+        r = run(childPort, call("list_instances"));
+        CHECK(!has(r, idA) && has(r, idC) && has(r, idD));
+        CHECK(has(run(port, statusCall(idC)), "SQN-M005") && has(run(childPort, statusCall(idA)), "SQN-M005"));
+
+        auto mine = std::async(std::launch::async, [&] { return work(port, token, idA, "mine", idC, 6); });
+        auto theirs = std::async(std::launch::async, [&] { return work(childPort, token, idC, "theirs", idA, 6); });
+        while (mine.wait_for(milliseconds(0)) != std::future_status::ready ||
+               theirs.wait_for(milliseconds(0)) != std::future_status::ready) {
+            service.tick();
+            std::this_thread::sleep_for(milliseconds(1));
+        }
+        CHECK(mine.get() == 0 && theirs.get() == 0);
+        CHECK(onlyNames(a.s.document(), "mine"));
+        r = run(childPort, call("get_patch", instanceArgs(idC)));
+        CHECK(has(r, "theirs") && !has(r, "mine"));
+        // A proposal waits in the process that was asked, and only there.
+        const long long rd = numberOf(run(childPort, statusCall(idD)), "revision");
+        const std::string pd = stringOf(run(childPort, call("set_knob", writeArgs(idD, rd, knobName(1, "asked")))), "proposal_id");
+        CHECK(!pd.empty() && service.listProposals(idA).empty());
+        CHECK(has(run(port, call("get_proposal", instanceArgs(idA, "\"proposal_id\":\"" + pd + "\""))), "\"isError\":true"));
+
+        // Both save the same name at the same moment into the one folder: one file, one answer says it is taken.
+        for (int i = 0; i < 2; ++i) {
+            const std::string name = "Shared " + std::to_string(i);
+            const long long mineRev = static_cast<long long>(a.s.contentRevision());
+            const long long theirRev = numberOf(run(childPort, statusCall(idC)), "revision");
+            const auto save = [&](int where, const std::string& id, long long rev, const char* who) {
+                return std::async(std::launch::async, [&, where, rev, who] {
+                    return ask(where, token,
+                               call("save_preset", writeArgs(id, rev, "\"name\":\"" + name + "\",\"description\":\"" + who + "\"")));
+                });
+            };
+            std::this_thread::sleep_for(milliseconds(1100));  // one save per second and server
+            auto x = save(port, idA, mineRev, "from mine");
+            auto y = save(childPort, idC, theirRev, "from theirs");
+            while (x.wait_for(milliseconds(0)) != std::future_status::ready || y.wait_for(milliseconds(0)) != std::future_status::ready) {
+                service.tick();
+                std::this_thread::sleep_for(milliseconds(1));
+            }
+            const std::string rx = x.get(), ry = y.get();
+            const bool xWon = has(rx, "\"isError\":false"), yWon = has(ry, "\"isError\":false");
+            CHECK(xWon != yWon);
+            CHECK(has(xWon ? ry : rx, "\"isError\":true"));
+            const std::string file = slurp(dir / "Presets" / (name + ".sqnpatch"));
+            CHECK(has(file, xWon ? "from mine" : "from theirs") && !has(file, xWon ? "from theirs" : "from mine"));
+        }
+        for (const auto& e : fs::directory_iterator(dir / "Presets")) CHECK(e.path().extension() != ".tmp");
+
+        // An instance of the other process closes: the one next to it and this process go on.
+        std::ofstream(dir / "serve-close-one") << "\n";
+        CHECK(wait("serve-closed-one"));
+        CHECK(has(run(childPort, statusCall(idC)), "SQN-M005"));
+        CHECK(has(run(childPort, statusCall(idD)), "\"isError\":false"));
+        CHECK(has(run(port, statusCall(idA)), "\"isError\":false"));
+    }
+    std::ofstream(dir / "serve-stop") << "\n";
+    while (child.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+    CHECK(child.get() == 0);
+    if (childPort > 0) CHECK(roundTrip(childPort, Request{}.text(childPort, token)) == "no connection");
+    CHECK(statusOf(run(port, Request{})) == 200);
+    service.detach(idA);
+}
+
+// The last instance goes while the server thread computes (a preview, a throw, the loudness of a change): the client is
+// told M005 or simply gets its result, and nobody waits for the computation.
+void testCloseDuringWork(const fs::path& dir) {
+    for (const char* tool : {"render_preview", "roll_dice", "set_formula"}) {
+        Service service(busyOptions(dir));
+        Writer a;
+        const std::string id = attach(service, a);
+        const int port = service.status().port;
+        const std::string token = readToken(dir);
+        const uint64_t revision = a.s.contentRevision();
+        uint32_t osc = 0;
+        for (const SlotDoc& s : a.s.document().slots)
+            if (s.role == Role::Osc) osc = s.id;
+        Request q = std::string(tool) == "render_preview" ? call(tool, instanceArgs(id, "\"hold_seconds\":4"))
+                    : std::string(tool) == "roll_dice"
+                        ? call(tool, writeArgs(id, static_cast<long long>(revision), "\"mode\":\"new\",\"type\":\"pad\""))
+                        : call(tool, writeArgs(id, static_cast<long long>(revision),
+                                               "\"slot\":" + std::to_string(osc) + ",\"text\":\"sin1(ph * 2.0)\""));
+        auto f = std::async(std::launch::async, [&] { return ask(port, token, q); });
+        // Until the first job of the request has run: from then on the server thread computes.
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        a.reads = 0;
+        while (a.reads == 0 && std::chrono::steady_clock::now() < end) service.tick();
+        std::this_thread::sleep_for(milliseconds(5));
+        const auto start = std::chrono::steady_clock::now();
+        service.detach(id);
+        const auto took = std::chrono::duration_cast<milliseconds>(std::chrono::steady_clock::now() - start).count();
+        const std::string r = f.get();
+        CHECK(!service.status().running);
+        CHECK(took < 2000);
+        const bool told = statusOf(r) == 200 && (has(r, "SQN-M005") || has(r, "\"isError\":false"));
+        CHECK(told);
+        std::printf("mcp: closed during %s: detach %lld ms, answer %s\n", tool, static_cast<long long>(took),
+                    !told ? (r.empty() ? "none" : r.substr(0, 200).c_str()) : has(r, "SQN-M005") ? "M005" : "complete");
+    }
+}
+
+// A draft with eight macros that drive a knob each: with macro_test that is sixteen renders more.
+std::string macroDraft() {
+    std::string knobs, macros, bindings, sum = "0.0", waves = "0.0";
+    for (int i = 1; i <= 16; ++i) waves += " + sin(tau * ph * " + std::to_string(i) + ".0)";  // so that computing takes a while
+    for (int i = 1; i <= 8; ++i) {
+        const std::string n = std::to_string(i), c = i > 1 ? "," : "";
+        sum += " + k" + n;
+        knobs += c + "\"k" + n + "\":{\"value\":0.5,\"min\":0,\"max\":1}";
+        macros += c + "\"m" + n + "\":{\"value\":0.5}";
+        bindings += c + "{\"knob\":\"k" + n + "\",\"macro\":\"m" + n + "\",\"min\":0,\"max\":1}";
+    }
+    return "\"draft\":{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":["
+           "{\"id\":1,\"role\":\"amp\",\"formula\":\"gate * (" + sum + ") / 8\"},"
+           "{\"id\":2,\"role\":\"osc\",\"formula\":\"0.03 * (" + waves + ")\"}],"
+           "\"knobs\":{" + knobs + "},\"macros\":{" + macros + "},\"macroBindings\":[" + bindings + "]}";
+}
+
+// The descriptor count is not known on every system, so the caller declares it.
+int openDescriptors();
+
+// The macro test of a preview and the check of a draft save, while their instance closes: the last one (the server stops)
+// or one of two (the server stays). Either way M005, and nothing is saved.
+void testCloseDuringDraftWork(const fs::path& dir) {
+    for (const bool save : {false, true})
+        for (const bool other : {false, true}) {
+            Service service(busyOptions(dir));
+            Writer a, b("Other");
+            const std::string id = attach(service, a);
+            const std::string second = other ? attach(service, b) : std::string();
+            const int port = service.status().port;
+            const std::string token = readToken(dir);
+            const Request q = save ? call("save_preset", instanceArgs(id, "\"name\":\"Closing Draft\"," + macroDraft()))
+                                   : call("render_preview", instanceArgs(id, "\"macro_test\":true,\"include_picture\":true,"
+                                                                             "\"hold_seconds\":4," + macroDraft()));
+            a.reads = 0;
+            const int before = openDescriptors();
+            auto f = std::async(std::launch::async, [&] { return ask(port, token, q); });
+            // A preview has run its first job. A draft save asks the instance for nothing until its check is done: wait for
+            // both ends of the connection, then give the server a moment to begin.
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while ((save ? before >= 0 && openDescriptors() < before + 2 : a.reads == 0) && std::chrono::steady_clock::now() < end)
+                service.tick();
+            std::this_thread::sleep_for(milliseconds(save ? 15 : 5));
+            CHECK(f.wait_for(milliseconds(0)) != std::future_status::ready);  // it is still computing
+            const auto start = std::chrono::steady_clock::now();
+            service.detach(id);
+            const auto took = std::chrono::duration_cast<milliseconds>(std::chrono::steady_clock::now() - start).count();
+            while (f.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+            const std::string r = f.get();
+            CHECK(service.status().running == other);
+            CHECK(took < 2000);
+            CHECK(statusOf(r) == 200 && has(r, "SQN-M005"));
+            std::error_code ec;
+            for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+                CHECK(it->path().filename().string().rfind("Closing Draft", 0) != 0);
+            std::printf("mcp: closed during %s (%s): detach %lld ms, answer %s\n", save ? "draft save" : "macro test",
+                        other ? "one of two" : "last", static_cast<long long>(took),
+                        has(r, "SQN-M005") ? "M005" : r.empty() ? "none" : r.substr(0, 300).c_str());
+            if (other) service.detach(second);
+        }
+}
+
+// ---------------------------------------------------------------- load
+
+// Open descriptors and threads of this process; -1 where this is not counted.
+int openDescriptors() {
+    std::error_code ec;
+    int n = 0;
+    for (fs::directory_iterator it("/dev/fd", ec), end; !ec && it != end; it.increment(ec)) ++n;
+    return ec ? -1 : n;
+}
+int runningThreads() {
+#if defined(__APPLE__)
+    thread_act_array_t list = nullptr;
+    mach_msg_type_number_t n = 0;
+    if (task_threads(mach_task_self(), &list, &n) != KERN_SUCCESS) return -1;
+    for (mach_msg_type_number_t i = 0; i < n; ++i) mach_port_deallocate(mach_task_self(), list[i]);
+    vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(list), n * sizeof(thread_t));
+    return static_cast<int>(n);
+#else
+    std::error_code ec;
+    int n = 0;
+    for (fs::directory_iterator it("/proc/self/task", ec), end; !ec && it != end; it.increment(ec)) ++n;
+    return ec ? -1 : n;
+#endif
+}
+
+// Parallel good, slow and broken connections while instances open and close and the server goes on and off.
+void load(const fs::path& dir, milliseconds duration) {
+    ServerOptions o = busyOptions(dir);
+    o.readTimeout = milliseconds(300);
+    o.headTimeout = milliseconds(100);
+    o.jobTimeout = milliseconds(500);
+    Service service(o);
+    std::atomic<int> port{0};
+    std::atomic<bool> stop{false};
+    std::atomic<long long> answered{0}, refused{0}, silent{0}, odd{0};
+    std::mutex idMutex;
+    std::string shared;  // an instance that may be there or not
+    ensureToken(dir);
+    const int fds = openDescriptors(), threads = runningThreads();
+    std::vector<std::thread> clients;
+    for (int c = 0; c < 8; ++c)
+        clients.emplace_back([&, c] {
+            const std::string token = readToken(dir);
+            for (unsigned i = static_cast<unsigned>(c); !stop.load(); ++i) {
+                const int p = port.load();
+                if (p == 0) {
+                    std::this_thread::sleep_for(milliseconds(1));
+                    continue;
+                }
+                std::string id;
+                {
+                    const std::lock_guard<std::mutex> l(idMutex);
+                    id = shared;
+                }
+                const std::string whole = (i % 3 == 0 ? call("list_instances") : i % 3 == 1 ? statusCall(id) : call("get_patch", instanceArgs(id))).text(p, token);
+                if (c < 4) {  // good clients
+                    const std::string r = roundTrip(p, whole);
+                    const int status = statusOf(r);
+                    if (status == 200)
+                        ++answered;
+                    else if (status == 429 || status == 408)
+                        ++refused;
+                    else if (r.empty() || r == "no connection")
+                        ++silent;
+                    else
+                        ++odd;
+                    continue;
+                }
+                const Socket s = connectTo(p);
+                if (!valid(s)) continue;
+                switch (i % 6) {
+                    case 0: break;                                          // connect and go
+                    case 1: sendText(s, whole.substr(0, 1 + i % 40)); break;  // half a head
+                    case 2: sendText(s, whole.substr(0, whole.size() - 7)); break;  // half a body
+                    case 3: sendText(s, std::string(20000, 'x')); break;
+                    case 4:  // reset before the answer
+                        sendText(s, whole);
+                        {
+                            linger now{};
+                            now.l_onoff = 1;
+                            ::setsockopt(s, SOL_SOCKET, SO_LINGER, reinterpret_cast<const char*>(&now), sizeof now);
+                        }
+                        break;
+                    default:  // slow: the server gives up
+                        sendText(s, whole.substr(0, 10));
+                        (void)readAll(s);
+                        break;
+                }
+                closeSocket(s);
+            }
+        });
+
+    Writer keeper, other;
+    std::string idKeeper;
+    const auto end = std::chrono::steady_clock::now() + duration;
+    int rounds = 0, offs = 0;
+    for (; std::chrono::steady_clock::now() < end; ++rounds) {
+        if (idKeeper.empty()) idKeeper = attach(service, keeper);
+        port = service.status().port;
+        const std::string idOther = service.attach(other);
+        {
+            const std::lock_guard<std::mutex> l(idMutex);
+            shared = idOther;
+        }
+        const auto until = std::chrono::steady_clock::now() + milliseconds(5 + (rounds * 37) % 120);
+        while (std::chrono::steady_clock::now() < until) {
+            service.tick();
+            std::this_thread::sleep_for(milliseconds(1));
+        }
+        service.detach(idOther);
+        service.tick();
+        if (rounds % 3 != 0) continue;  // the keeper stays: the server runs on
+        service.detach(idKeeper);       // the last one: off, under load
+        idKeeper.clear();
+        ++offs;
+    }
+    stop = true;
+    if (!idKeeper.empty()) service.detach(idKeeper);
+    for (auto& t : clients) t.join();
+    std::printf("mcp load: %d rounds, %d times off, %lld answers, %lld refused (429, 408), %lld without answer, %lld other; "
+                "descriptors %d -> %d, threads %d -> %d\n",
+                rounds, offs, answered.load(), refused.load(), silent.load(), odd.load(), fds, openDescriptors(), threads, runningThreads());
+    CHECK(!service.status().running && answered > 0 && odd == 0);
+    // (A joined thread may stay listed for a moment.)
+    for (int i = 0; i < 100 && (openDescriptors() != fds || runningThreads() != threads); ++i) std::this_thread::sleep_for(milliseconds(10));
+    CHECK(openDescriptors() == fds && runningThreads() == threads);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -907,13 +1553,16 @@ int main(int argc, char** argv) {
     ::WSAStartup(MAKEWORD(2, 2), &data);
 #endif
     if (argc < 2) {
-        std::printf("usage: sqn_mcp_tests <user dir> [--audio]\n");
+        std::printf("usage: sqn_mcp_tests <user dir> [--audio | --stress <seconds> | --serve <seconds>]\n");
         return 2;
     }
     const fs::path dir = argv[1];
+    if (argc > 3 && std::strcmp(argv[2], "--serve") == 0) return serveForOthers(dir, std::atoi(argv[3]));
     fs::remove_all(dir);
     if (argc > 2 && std::strcmp(argv[2], "--audio") == 0) {
         testAudio(dir);
+    } else if (argc > 3 && std::strcmp(argv[2], "--stress") == 0) {
+        load(dir, std::chrono::seconds(std::atoi(argv[3])));
     } else {
         testHttpParser();
         testToken(dir / "token");
@@ -923,13 +1572,23 @@ int main(int argc, char** argv) {
         testPorts(dir / "ports");
         testSources();
         testStrangers(dir / "strangers");
+        testLogKeepsChanges(dir / "keeps");
+        testLogSaysDropped(dir / "dropped");
+        testSilentGoFirst(dir / "silent-first");
         testLogFlood(dir / "flood");
         testForeignDestroy(dir / "foreign");
+        testForeignDestroyWhileAccepting(dir / "accepting");
+        testDetachWhileSaving(dir / "saving");
+        testTwoInstances(dir / "two");
+        testTwoProcesses(dir / "processes", argv[0]);
+        testCloseDuringWork(dir / "work");
+        testCloseDuringDraftWork(dir / "drafts");
+        load(dir / "load", std::chrono::seconds(3));
 #if !defined(_WIN32)
         testSilentPorts(dir / "silent");
 #endif
         testCloseFromJob(dir / "close");
-    testManyKeys();
+        testManyKeys();
 #if !defined(_WIN32)
         testOpenToken(dir / "open-token");
 #endif

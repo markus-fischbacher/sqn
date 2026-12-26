@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "blocks.h"
+#include "param_alias.h"
 #include "reference_catalog.h"
 #include "ui_logic.h"
 
@@ -51,7 +52,11 @@ struct CompletionList {
 // only entries that are allowed in `role`. `slotIndex` is the 0-based index of the slot: only s1..s<slotIndex> are offered
 // (a slot reads only slots below it). Prefix match, shorter names first, then the order of the reference.
 // Blocks of `blocks` that fit the role are offered like functions (SPEC-bausteine F8): choosing one inserts its call.
-CompletionList completions(std::string_view text, size_t caret, Role role, int slotIndex, Lang lang, const BlockLibrary* blocks = nullptr);
+// With `doc`, a knob or macro the person renamed is also found by its alias (from the start of the alias or of a word in it,
+// ignoring case) and shows it as its text; the choice inserts the id. Only knobs that are in use, all macros. Matches on the
+// real names come first.
+CompletionList completions(std::string_view text, size_t caret, Role role, int slotIndex, Lang lang, const BlockLibrary* blocks = nullptr,
+                           const Document* doc = nullptr);
 
 struct TextEdit {
     std::string text;
@@ -72,7 +77,8 @@ struct ArgumentHint {
 };
 // The call the caret is inside of: the innermost open bracket that belongs to a function or stateful operator
 // (plain grouping brackets are skipped, so `clamp(x * (1 + |` still shows clamp).
-std::optional<ArgumentHint> argumentHint(std::string_view text, size_t caret, const BlockLibrary* blocks = nullptr);
+// `lang` chooses the argument names of the signature.
+std::optional<ArgumentHint> argumentHint(std::string_view text, size_t caret, const BlockLibrary* blocks = nullptr, Lang lang = Lang::De);
 
 // ---- the word under hover, caret or click
 struct WordRange {
@@ -84,9 +90,14 @@ WordRange wordRangeAt(std::string_view text, size_t pos);  // a position just be
 // referenceTooltip, plus the unit. Empty when the word is not part of the language.
 struct HoverHelp {
     std::string sig, shortText, unit, page;
+    // Only with a document, when the word is a knob or a macro (k1, m1):
+    std::optional<ParamRef> param;
+    std::string alias;   // empty = not renamed
+    float value = 0.0f;  // as the control shows it
 };
 // A block of `blocks` shows its call, its tooltip and the page "block/<id>.md" (made from the block file by the UI).
-std::optional<HoverHelp> hoverHelp(std::string_view text, size_t pos, Lang lang, const BlockLibrary* blocks = nullptr);
+std::optional<HoverHelp> hoverHelp(std::string_view text, size_t pos, Lang lang, const BlockLibrary* blocks = nullptr,
+                                   const Document* doc = nullptr);
 // Help page of a word: "reference/<name>.md", "block/<id>.md", or empty.
 std::string helpPageOfWord(std::string_view word, const BlockLibrary* blocks = nullptr);
 // Help target for F1: the reference entry of the word at the caret, else of the call the caret is inside of. Empty when none.

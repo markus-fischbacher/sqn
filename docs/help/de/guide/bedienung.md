@@ -47,7 +47,9 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 
 | Du tust | Es passiert |
 |---|---|
-| Rechtsklick auf einen Regler im Reiter **Regler** | Mit Macro verbinden, Verbindung lösen, Standardwert |
+| Rechtsklick auf einen Regler im Reiter **Regler** | Mit Macro verbinden, Verbindung lösen, **Gehe zu**, Standardwert |
+| Rechtsklick auf ein Macro, **Gehe zu** | Alles, was zu ihm gehört: Formeln, die es lesen, Regler, Effekt-Regler und Resonanz. Ein Klick springt hin |
+| **Cmd-Klick** (Windows: Strg-Klick) auf `k1`, `m1` oder `s2` in einer Formel | Springt zum Regler, zum Macro oder in die Formel. Ohne Maus: **Umschalt+F10** in der Formel, dann **Gehe zu …** |
 | Rechtsklick auf einen Regler eines Effekts | Mit [Macro](macros.md) verbinden oder Verbindung lösen |
 | Doppelklick auf den Namen eines Reglers oder Macros | Umbenennen |
 | Klick auf **Lernen** unter einem Macro, dann einen Regler ziehen | Verbindet beide |
@@ -98,7 +100,7 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Mausrad oder zwei Finger auf dem Trackpad | Ansicht verschieben |
 | **Cmd** (Strg) halten und Mausrad, oder zwei Finger zusammen und auseinander | Zoomen |
 | Doppelklick auf einen Slot-Knoten | Den Slot öffnen |
-| Klick auf ein Kabel oder einen Knoten, dann **Entf** oder Rücktaste | Kabel trennen oder Morph-Knoten löschen |
+| Klick auf ein Kabel oder einen Knoten, dann **Entf** oder Rücktaste | Kabel trennen, Slot oder Morph-Knoten löschen |
 
 Nimmt ein Shaper das Signal als `x`, führt ein Kabel vom nächsten Osc oder Shaper darunter zu ihm. Dieses Kabel kannst Du nicht lösen: Woher `x` kommt, entscheidet die Slot-Nummer. Ändern lässt es sich in der Formel.
 
@@ -109,6 +111,8 @@ Ist es unübersichtlich, klick oben auf **Anordnen**. SQN stellt die Knoten von 
 In jedem Slot-Knoten siehst Du klein die Kurve des Slots, in der Farbe und Linienart seines Signals. Sehr weit herausgezoomt wird sie weggelassen.
 
 **Einen Knoten in ein Kabel schalten:** Zieh einen Slot auf ein Kabel, bis es leuchtet, und lass los. Aus A → B wird A → Dein Slot → B. Die Zeile unter dem Canvas sagt Dir vorher, was passiert, oder warum es nicht geht. Liest die Formel des Ziels die Quelle an mehreren Stellen, werden **alle** ersetzt. **Zurück** macht alles in einem Schritt rückgängig.
+
+**Einen Slot löschen** (Rechtsklick oder **Entf**) ist das Gegenteil: Aus A → Slot → B wird A → B. A ist das Signal derselben Art, das der Slot genommen hat: der Name, der ganz am Ende seiner Formel dazugezählt wird (wie `s1` in `sin(tau * ph) + s1`), sonst bei einem Shaper `x`, sonst der zuletzt genannte Slot oder Morph-Knoten. Was sich nicht verbinden lässt, wird getrennt. Ein ausgeschalteter Slot geht, ohne dass sich der Klang ändert. Die Zeile unter dem Canvas sagt, was passiert ist, und **Zurück** holt alles in einem Schritt wieder. Gelöscht wird nichts, wenn ein Morph-Knoten oder das XY-Pad den Slot braucht und nichts an seine Stelle treten kann, oder wenn der Patch ohne ihn nicht mehr liefe (zum Beispiel ohne Osc).
 
 **Rechtsklick** (oder **Umschalt+F10**) auf einen Knoten, ein Kabel, einen Anschluss oder die leere Fläche öffnet ein Menü mit dem, was dort geht. Was gerade nicht geht, ist grau, mit dem Grund darunter.
 

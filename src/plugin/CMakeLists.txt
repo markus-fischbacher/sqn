@@ -69,7 +69,7 @@ if(NOT SQN_GIT_RESULT EQUAL 0 OR SQN_GIT_COMMIT STREQUAL "")
     set(SQN_GIT_COMMIT "unknown")
 endif()
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp StatusMeters.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp DiagnosticsPanel.cpp PluginEditorDiagnostics.cpp McpLink.cpp)
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp StatusMeters.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp DiagnosticsPanel.cpp PluginEditorDiagnostics.cpp McpLink.cpp McpPanel.cpp McpChanges.cpp GuardCheck.cpp)
 # The build type in the diagnostics file.
 set_source_files_properties(PluginEditorDiagnostics.cpp PROPERTIES COMPILE_DEFINITIONS "SQN_BUILD_TYPE=\"$<CONFIG>\";SQN_GIT_COMMIT=\"${SQN_GIT_COMMIT}\"")
 # Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists
@@ -129,7 +129,7 @@ target_compile_definitions(sqn_ui_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name=
 target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 # One ctest per part and language (uiParts() in ui_tests.cpp), so they run side by side under `ctest -j`. `sqn_ui_tests <root> <out>`
 # by hand still runs everything in one go.
-set(SQN_UI_PARTS suite-neon-cyber suite-industrial suite-oszilloskop themes gap library)
+set(SQN_UI_PARTS suite-neon-cyber suite-industrial suite-oszilloskop themes gap library mcp)
 foreach(lang de en)
     foreach(part IN LISTS SQN_UI_PARTS)
         add_test(NAME sqn_ui_tests_${lang}_${part} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang} --part ${part})

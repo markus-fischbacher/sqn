@@ -7,6 +7,7 @@
 #include "FormulaAssist.h"
 #include "HelpPanel.h"
 #include "LibraryPanel.h"
+#include "McpPanel.h"
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
 #include "StatusMeters.h"
@@ -101,7 +102,7 @@ public:
 
 inline constexpr int kTabEffects = 4, kTabCanvas = 5, kTabDice = 6;  // tab indices: 0 Klang, 1 Regler, 2 Morph, 3 Funktionen, 4 Effekte, 5 Canvas, 6 Würfel
 
-class SqnEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener, private juce::ChangeListener
+class SqnEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, public ui::Navigator, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener, private juce::ChangeListener
 {
 public:
     explicit SqnEditor (SqnProcessor&);
@@ -189,12 +190,28 @@ public:
     void closeLibrary();
     ui::LibraryPanel* libraryPanel() { return library.get(); }
     static constexpr int kLibraryMenuId = 103;  // in the preset menu
+    // AI access (SPEC-mcp section 7): opened from the settings menu or the button in the status line, never by itself.
+    void openMcpPanel (ui::McpPanel::Page);
+    void closeMcpPanel();
+    ui::McpPanel* mcpPanel() { return mcpOverlay.get(); }
+    juce::TextButton& mcpBadgeButton() { return mcpButton; }
+    juce::TextButton& keepSoundButton() { return keepButton; }  // "Klang behalten", in the status line while the guard is on
+    std::function<double()> keepClockMs = [] { return juce::Time::getMillisecondCounterHiRes(); };  // the tests put their own in
+    void setMcpHostForTest (ui::McpHost& h) { closeMcpPanel(); mcpHost = &h; updateMcpBadge(); }
+    void updateMcpBadge();
+    static constexpr int kMcpMenuId = 30;  // in the settings menu
     // The start choice: an overlay inside the editor while a new instance has not chosen yet. Tests drive it through these.
     ui::TemplatePicker* templatePicker() { return picker.get(); }
     void closeTemplatePicker();
     void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
     juce::String sizeOverlayText() const;  // what the overlay draws (tests)
+    juce::TooltipWindow& tooltipWindow() { return tooltips; }  // tests
+    // Jumps (ui::Navigator).
+    bool canGoTo (const sqn::Target&) const override;
+    juce::String targetTitle (const sqn::Target&) const override;
+    bool goTo (const sqn::Target&) override;
+    ui::JumpMark& jumpMark() { return mark; }  // tests
     void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte, 5 = Canvas, 6 = Würfel
     ui::CanvasView& canvasView() { return canvas; }
     bool canvasWide() const { return tabs.getCurrentTabIndex() == kTabCanvas; }  // the canvas tab replaces the slot list while it is shown
@@ -277,6 +294,7 @@ private:
     void handleAsyncUpdate() override;
     void timerCallback() override;
     void refreshStatus();
+    void showHoveredParam();
     void layoutSlots();
     void layoutFooter();
     void applyView();
@@ -317,10 +335,19 @@ private:
     juce::SharedResourcePointer<ui::ThemeManager> themes;  // before the look: the look is built from the theme it loads
     juce::SharedResourcePointer<ui::Look> look;
     std::vector<sqn::Diagnostic> themeNotices;  // what the menu lists under "Hinweise"
+    ui::JumpMark mark;
+    int sideTab = 0;  // the last tab beside the slot list (not the wide canvas)
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::Label title, subtitle, status, cost;
-    juce::TextButton presetButton, zoomButton, helpButton;
+    juce::TextButton presetButton, zoomButton, helpButton, mcpButton, keepButton;
+    double keepQuietUntil = 0.0;
+    uint64_t keepMeasured = 0;  // the measurement the label of keepButton says
+    void updateKeepButton (const ui::McpState&);
+    ui::McpHost* mcpHost = nullptr;
+    std::unique_ptr<ui::McpPanel> mcpOverlay;
+    juce::Rectangle<int> mcpArea;  // where the panel goes: the right side between header and status line
+    int mcpTicks = 0;
     ui::ArrowButton previousPreset { -1 }, nextPreset { 1 };
     sqn::PresetFilter presetFilter;  // until the window closes (section 5)
     std::unique_ptr<ui::PresetBrowser> browser;

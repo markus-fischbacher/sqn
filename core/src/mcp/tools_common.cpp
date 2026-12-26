@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 
 #include "tools_internal.h"
+#include "sqn/mcp/changes.h"
 
 namespace sqn::mcp {
 
@@ -117,10 +120,18 @@ std::optional<ToolResult> writeGate(InstanceHost& host, int64_t revision) {
     return std::nullopt;
 }
 
+double gainCeiling(const Session& session) {
+    return std::min(settingInfo(Setting::PatchGainDb).max, session.personPatchGain() + kMcpGainRiseDb);
+}
+bool gainTooHigh(const Session& session, double wanted) {
+    return wanted > session.document().setting(Setting::PatchGainDb) + 1e-6 && wanted > gainCeiling(session) + 1e-6;
+}
+
 std::optional<ToolResult> confirmGate(InstanceHost& host) {
     if (host.confirmRequired() && !host.canConfirm())
         return toolError(ErrorId::McpNotNow,
-                         "Confirmation mode is on and this plug-in cannot show proposals yet. Only the person can switch the mode off.");
+                         "Confirmation mode is on and the SQN window of this instance was never opened, so nobody can confirm. Ask the "
+                         "person to open it once. Only the person can switch the mode off.");
     return std::nullopt;
 }
 
@@ -128,6 +139,11 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
     if (ctx.services == nullptr) return noServices();
     const std::string instance = textArg(args, "instance_id");
     ToolResult out;
+    // Of a change that happened or waits, for the loudness check: the person's last own sound and the patch as it is to be.
+    std::shared_ptr<const Document> before, after;
+    double master = 0.0;  // the person's volume
+    double rate = 48000.0;
+    std::string proposal;
     const CallStatus s = ctx.hub.onInstance(instance, [&](InstanceHost& host) {
         if (auto no = writeGate(host, intArg(args, "revision"))) {
             out = std::move(*no);
@@ -142,29 +158,70 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
             out = std::move(*no);
             return;
         }
-        if (!host.confirmRequired()) {
+        // Only where the patch itself would differ; what is compared is the person's own last sound (spec 3.4).
+        const bool measured = plan.after != nullptr && tool != "save_preset" && !(*plan.after == host.session().document());
+        std::shared_ptr<const Document> own;
+        if (measured) {
+            own = std::make_shared<const Document>(host.session().personSound());
+            master = host.session().document().setting(Setting::MasterGainDb);
+            rate = host.session().sampleRate();
+        }
+        if (!host.confirmRequired() && plan.apply) {
             out = plan.apply(host);
+            if (!out.isError && measured) before = own, after = plan.after;
             return;
         }
         Proposal p;
         p.tool = std::string(tool);
         p.client = ctx.client;
-        p.summary = plan.summary.empty() ? cleanedJson(args) : plan.summary;
-        if (p.summary.size() > 16 * 1024) p.summary = "{}";  // (a whole patch: the tool name says enough)
+        p.tokenKey = ctx.tokenKey;
         p.revision = host.session().contentRevision();
+        p.before = std::make_shared<const Document>(host.session().document());
+        p.after = plan.after;
+        if (measured) p.measure = Measure::Pending;
+        // From the two patches, never from the arguments: what the summary does not name cannot slip through.
+        if (p.after != nullptr)
+            p.summary = "{" + plan.summaryExtra + (plan.summaryExtra.empty() ? "" : ",") + changeMembers(*p.before, *p.after) + "}";
         const uint64_t revision = p.revision;
-        const std::string id = ctx.services->proposals.add(instance, host, std::move(p), [apply = plan.apply](InstanceHost& h) {
+        const std::string id = ctx.services->proposals.add(instance, host, std::move(p), [apply = plan.apply, later = plan.later](InstanceHost& h) {
+            if (later)
+                return ProposalStore::Apply{"", false, [later] {
+                                                const ToolResult r = later();
+                                                return ProposalStore::Apply{r.structured, r.isError, {}};
+                                            }};
             const ToolResult r = apply(h);
-            return ProposalStore::Apply{r.structured, r.isError};
+            return ProposalStore::Apply{r.structured, r.isError, {}};
         });
         if (id.empty()) {
-            out = toolError(ErrorId::McpNotNow, "Too many proposals are waiting. The person has to decide them first.");
+            out = toolError(ErrorId::McpNotNow, "Too many proposals are waiting. The person has to decide them first; they expire after 10 minutes.");
             return;
         }
         out = ToolResult::ok("{\"proposal_id\":" + jsonString(id) + ",\"state\":\"waiting\",\"revision\":" + std::to_string(revision) + "}");
         out.note = "proposal";
+        if (measured) before = own, after = plan.after;
+        proposal = id;
     });
-    return s == CallStatus::Ok ? out : ToolResult::callFailed(s);
+    if (s != CallStatus::Ok) return ToolResult::callFailed(s);
+    if (before == nullptr || after == nullptr) return out;
+
+    // Gain is bounded, but a formula, a knob or an effect can make a sound louder too: both are played briefly, here on
+    // the server thread, and a clear rise is said to the person and to the client.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    const auto stop = [&ctx, deadline] { return ctx.cancelled() || std::chrono::steady_clock::now() > deadline; };
+    const std::optional<double> rise = loudnessRise(*before, *after, master, stop, rate);
+    const bool louder = rise && *rise >= kClearlyLouderDb;
+    ctx.hub.onInstance(instance, [&](InstanceHost& host) {
+        if (!proposal.empty())
+            ctx.services->proposals.setMeasured(proposal, louder ? rise : rise ? std::optional<double>(0.0) : std::nullopt);
+        else if (louder)
+            ctx.services->proposals.setNotice(instance, host, *rise);
+    });
+    if (!out.structured.empty() && out.structured.back() == '}' && (louder || !rise)) {
+        out.structured.pop_back();
+        out.structured += louder ? ",\"louder_db\":" + numberJson(std::round(*rise * 10.0) / 10.0) + "}" : std::string(",\"loudness_unknown\":true}");
+    }
+    if (louder && proposal.empty()) out.note = "louder " + numberJson(std::round(*rise * 10.0) / 10.0);
+    return out;
 }
 
 std::string changeResult(InstanceHost& host, bool changed, const Warnings& warnings, const std::string& extra) {
@@ -221,6 +278,10 @@ DryRun dryRun(InstanceHost& host, const Command& cmd) {
 
 std::optional<ToolResult> planCommand(InstanceHost& host, Plan& plan, Command cmd, Warnings warnings, std::string extra) {
     const DryRun d = dryRun(host, cmd);
+    if (d.result.ok && gainTooHigh(host.session(), d.after.setting(Setting::PatchGainDb)))
+        return toolError(ErrorId::McpSettingLocked,
+                         "patch_gain_db may rise at most " + numberJson(kMcpGainRiseDb) + " dB above the person's level, here up to " +
+                             numberJson(std::round(gainCeiling(host.session()) * 10.0) / 10.0) + " dB. Use a lower value or ask the person.");
     if (!d.result.ok) {
         if (d.result.errors.empty()) return noServices();
         return diagnosticError(d.result.errors.front(), "Nothing was changed.");
@@ -228,6 +289,7 @@ std::optional<ToolResult> planCommand(InstanceHost& host, Plan& plan, Command cm
     if (!d.fresh.empty())
         return diagnosticError(d.fresh.front().second, "Nothing was changed: the result would not compile.", d.fresh.front().first);
     for (const Diagnostic& w : boundConstantWarnings(host.session().document(), cmd)) warnings.add(w);
+    plan.after = std::make_shared<const Document>(d.after);
     plan.apply = [cmd = std::move(cmd), warnings, extra](InstanceHost& h) {
         std::vector<uint32_t> known;
         for (const SlotDoc& s : h.session().document().slots) known.push_back(s.id);
@@ -248,6 +310,7 @@ std::optional<ToolResult> planCommand(InstanceHost& host, Plan& plan, Command cm
 }
 
 void keepLimiter(const Document& current, Document& next, Warnings& warnings) {
+    next.settings[static_cast<size_t>(Setting::MasterGainDb)] = current.settings[static_cast<size_t>(Setting::MasterGainDb)];
     bool differed = false;
     for (const Setting s : {Setting::Limiter, Setting::LimiterCeilingDb}) {
         const size_t i = static_cast<size_t>(s);

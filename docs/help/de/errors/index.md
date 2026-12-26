@@ -143,3 +143,7 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baus
 | [SQN-M016](SQN-M016.md) | Baustein unbekannt |
 | [SQN-M017](SQN-M017.md) | Andere Version dieses Bausteins im Patch |
 | [SQN-M018](SQN-M018.md) | Ton nicht mitgeschickt |
+| [SQN-M019](SQN-M019.md) | Kein freier Regler |
+| [SQN-M020](SQN-M020.md) | Diese Zahl kann kein Regler werden |
+| [SQN-M021](SQN-M021.md) | Neuer Klang der KI nicht gespeichert |
+| [SQN-M022](SQN-M022.md) | Entwurf der KI nicht mehr vorhanden |

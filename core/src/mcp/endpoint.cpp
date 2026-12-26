@@ -58,7 +58,8 @@ std::optional<HttpResponse> Endpoint::checkHead(const HttpRequest& req, int port
     };
     const std::string* host = req.header("host");
     const std::string p = std::to_string(port);
-    if (req.count("host") != 1 || (*host != "127.0.0.1:" + p && *host != "localhost:" + p))
+    // Not "localhost": it may mean [::1], where SQN does not listen and another program can (owner, 24.12.2026).
+    if (req.count("host") != 1 || *host != "127.0.0.1:" + p)
         return refuse(403, ErrorId::McpOriginOrHost);
     // Our clients are no web pages: we know no valid origin, so a browser (DNS rebinding, a local page) is always out.
     if (req.count("origin") != 0) return refuse(403, ErrorId::McpOriginOrHost);
@@ -74,7 +75,11 @@ std::optional<HttpResponse> Endpoint::checkHead(const HttpRequest& req, int port
     }
 
     // Only now, so that a stranger cannot use up the budget of the real client.
-    if (!requests_.allow(std::chrono::steady_clock::now())) return refuse(429, ErrorId::McpTooMany);
+    if (!requests_.allow(std::chrono::steady_clock::now())) {
+        HttpResponse r = refuse(429, ErrorId::McpTooMany);
+        r.headers.emplace_back("Retry-After", "1");
+        return r;
+    }
     if (req.method != "POST") {  // GET, DELETE and OPTIONS (no CORS)
         HttpResponse r = bare(405);
         r.headers.emplace_back("Allow", "POST");
@@ -203,15 +208,19 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
         return rpcError(200, id, kInvalidParams, "params.arguments must be an object");
     if (!tool->readOnly && !changes_.allow(std::chrono::steady_clock::now())) {
         log.error = errorInfo(ErrorId::McpTooMany).code;
-        return bare(429);
+        HttpResponse r = bare(429);
+        r.headers.emplace_back("Retry-After", "1");
+        return r;
     }
 
     const json::Value& arguments = args != nullptr ? *args : noArguments;
     if (const std::string wrong = checkSchema(tool->schema, arguments); !wrong.empty()) return rpcError(200, id, kInvalidParams, wrong);
-    ToolContext ctx{hub_, cancelled, options_.services, log.client};
+    const std::string* auth = req.header("authorization");  // checked in checkHead
+    ToolContext ctx{hub_, cancelled, options_.services, log.client, auth != nullptr && auth->size() > 7 ? tokenKey(std::string_view(*auth).substr(7)) : 0};
     const ToolResult r = tool->call(arguments, ctx);
     log.error = r.errorId;
     log.note = r.note;
+    log.change = !tool->readOnly && !r.isError && !r.badArguments && !r.internalError;
     if (r.badArguments) return rpcError(200, id, kInvalidParams, r.structured);
     if (r.internalError) return rpcError(200, id, kInternalError, "Internal error");
     std::string o = "\"content\":[{\"type\":\"text\",\"text\":" + jsonString(r.structured) + "}";

@@ -26,7 +26,8 @@ std::string entry(const char* uri, const char* name, const char* description, co
 
 std::string resourceList() {
     return "\"resources\":[" + entry("sqn://reference", "reference", "All functions, inputs and constants of the formula language.") + "," +
-           entry("sqn://roles", "roles", "What the number of a slot formula means in each role.") + "]";
+           entry("sqn://roles", "roles", "What the number of a slot formula means in each role.") + "," +
+           entry("sqn://preset-guide", "preset guide", "How to write and save new presets, with an example patch.") + "]";
 }
 
 std::string resourceTemplateList() {
@@ -36,6 +37,7 @@ std::string resourceTemplateList() {
 }
 
 std::optional<std::string> readResource(std::string_view uri) {
+    if (uri == "sqn://preset-guide") return content(uri, presetGuideJson());
     if (uri == "sqn://roles") {
         std::string o = "{\"roles\":[";
         bool first = true;
@@ -50,7 +52,7 @@ std::optional<std::string> readResource(std::string_view uri) {
         std::string o = "{\"entries\":[";
         for (int i = 0; i < kReferenceCatalogSize; ++i)
             o += (i ? "," : "") + std::string("{\"name\":") + jsonString(kReferenceCatalog[i].name) + ",\"signature\":" +
-                 jsonString(kReferenceCatalog[i].sig) + ",\"short\":" + jsonString(kReferenceCatalog[i].shortEn) + "}";
+                 jsonString(kReferenceCatalog[i].sigEn) + ",\"short\":" + jsonString(kReferenceCatalog[i].shortEn) + "}";
         return content(uri, o + "]}");
     }
     constexpr std::string_view kEntry = "sqn://reference/", kError = "sqn://errors/";
@@ -58,7 +60,7 @@ std::optional<std::string> readResource(std::string_view uri) {
         const std::string_view name = uri.substr(kEntry.size());
         for (const ReferenceInfo& r : kReferenceCatalog)
             if (name == r.name)
-                return content(uri, "{\"name\":" + jsonString(r.name) + ",\"signature\":" + jsonString(r.sig) + ",\"roles\":" + jsonString(r.roles) +
+                return content(uri, "{\"name\":" + jsonString(r.name) + ",\"signature\":" + jsonString(r.sigEn) + ",\"roles\":" + jsonString(r.roles) +
                                         ",\"unit\":" + jsonString(r.unitEn) + ",\"range\":" + jsonString(r.rangeEn) + ",\"what\":" +
                                         jsonString(r.whatEn) + ",\"example\":" + jsonString(r.exampleFormula) + "}");
     }

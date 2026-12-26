@@ -5,7 +5,7 @@
 
 ## What happened
 
-Right now nothing is written or computed: you are dragging a knob, the project is being exported, a preview or a throw is already running, too many proposals are waiting, or confirmation mode is on and this version cannot confirm anything yet.
+Right now nothing is written or computed: you are dragging a knob, the project is being exported, a preview or a throw is already running, too many proposals are waiting, or confirmation mode is on and the SQN window of this instance has not been opened yet, so nobody can confirm.
 
 ## Where
 

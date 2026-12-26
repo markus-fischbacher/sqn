@@ -155,42 +155,90 @@ juce::Colour FormulaEditor::syntaxColourAt (int charIndex) const
 juce::String FormulaEditor::hoverTextAt (int charIndex) const
 {
     const auto text = getText();
+    const auto* doc = assist != nullptr ? assist->documentNow() : nullptr;
     const auto h = sqn::hoverHelp (text.toStdString(), static_cast<size_t> (text.substring (0, charIndex).getNumBytesAsUTF8()), lang(),
-                                   assist != nullptr ? assist->blockLibrary() : nullptr);
+                                   assist != nullptr ? assist->blockLibrary() : nullptr, doc);
     if (! h)
         return {};
-    auto s = juce::String::fromUTF8 (h->sig.c_str()) + ": " + juce::String::fromUTF8 (h->shortText.c_str());
+    juce::String s;
+    if (h->param)  // a knob or macro: its name and what the control shows, then the reference's line
+        s = tr (Text::formula_hover_value, { { "name", controlTitle (*doc, *h->param) }, { "value", juce::String (h->value, 3) } }) + "\n";
+    s += juce::String::fromUTF8 (h->sig.c_str()) + ": " + juce::String::fromUTF8 (h->shortText.c_str());
     if (! h->unit.empty())
         s += "\n" + tr (Text::formula_hover_unit, { { "unit", juce::String::fromUTF8 (h->unit.c_str()) } });
-    if (! h->page.empty())
+    const auto target = targetAt (charIndex);
+    if (! h->page.empty() || target)
     {
 #if JUCE_MAC
         const juce::String mod = "Cmd";
 #else
         const juce::String mod = lang() == sqn::Lang::De ? "Strg" : "Ctrl";
 #endif
-        s += "\n" + tr (Text::formula_hover_help, { { "mod", mod } });
+        s += "\n" + tr (target ? Text::formula_hover_jump : Text::formula_hover_help, { { "mod", mod } });
     }
     return s;
 }
 
-juce::String FormulaEditor::getTooltip()
+// The character under a point, -1 unless the point is on a word itself (not on the empty space behind the text).
+int FormulaEditor::wordCharAt (juce::Point<int> p) const
 {
-    const auto p = getMouseXYRelative();
     const int idx = getTextIndexAt (p);
-    // Only on the word itself, not on the empty space behind the text.
     const auto w = sqn::wordRangeAt (getText().toStdString(), static_cast<size_t> (getText().substring (0, idx).getNumBytesAsUTF8()));
     if (w.empty())
-        return {};
+        return -1;
     const auto utf8 = getText().toStdString();
     const auto rects = getTextBounds ({ charIndexOfByte (utf8, w.begin), charIndexOfByte (utf8, w.end) });
-    if (! rects.containsPoint (p.x, p.y))
-        return {};
-    return hoverTextAt (idx);
+    return rects.containsPoint (p.x, p.y) ? idx : -1;
+}
+
+juce::String FormulaEditor::getTooltip()
+{
+    const int idx = wordCharAt (getMouseXYRelative());
+    return idx < 0 ? juce::String() : hoverTextAt (idx);
+}
+
+void FormulaEditor::hoverAt (int charIndex)
+{
+    if (assist == nullptr)
+        return;
+    std::optional<sqn::ParamRef> ref;
+    if (charIndex >= 0)
+    {
+        const auto text = getText().toStdString();
+        const auto w = sqn::wordRangeAt (text, static_cast<size_t> (getText().substring (0, charIndex).getNumBytesAsUTF8()));
+        ref = sqn::paramRefOfWord (std::string_view (text).substr (static_cast<size_t> (w.begin), static_cast<size_t> (w.end - w.begin)));
+    }
+    assist->hoverParam (*this, ref);
+}
+
+void FormulaEditor::mouseMove (const juce::MouseEvent& e)
+{
+    juce::TextEditor::mouseMove (e);
+    hoverAt (wordCharAt (e.getEventRelativeTo (this).getPosition()));
+}
+
+void FormulaEditor::mouseExit (const juce::MouseEvent& e)
+{
+    juce::TextEditor::mouseExit (e);
+    hoverAt (-1);
+}
+
+std::optional<sqn::Target> FormulaEditor::targetAt (int charIndex) const
+{
+    const auto* doc = assist != nullptr ? assist->documentNow() : nullptr;
+    if (doc == nullptr || charIndex < 0)
+        return std::nullopt;
+    const auto text = getText();
+    const auto utf8 = text.toStdString();
+    const auto w = sqn::wordRangeAt (utf8, static_cast<size_t> (text.substring (0, charIndex).getNumBytesAsUTF8()));
+    return sqn::targetOfWord (*doc, std::string_view (utf8).substr (static_cast<size_t> (w.begin), static_cast<size_t> (w.end - w.begin)));
 }
 
 bool FormulaEditor::commandClickAt (int charIndex)
 {
+    if (const auto target = targetAt (charIndex))
+        if (auto* nav = findParentComponentOfClass<Navigator>(); nav != nullptr && nav->goTo (*target))
+            return true;
     if (assist == nullptr)
         return false;
     const auto text = getText();
@@ -269,6 +317,8 @@ void FormulaEditor::addPopupMenuItems (juce::PopupMenu& m, const juce::MouseEven
 {
     // With a mouse the number under it counts, with the keyboard the one at the caret.
     menuAt = e != nullptr ? numberCharAt (e->getEventRelativeTo (this).getPosition()) : getCaretPosition();
+    if (e != nullptr && menuAt < 0)  // not on a number: maybe on a name that leads somewhere
+        menuAt = wordCharAt (e->getEventRelativeTo (this).getPosition());
     m = buildMenu (menuAt);
 }
 
@@ -277,6 +327,13 @@ juce::PopupMenu FormulaEditor::buildMenu (int at)
     menuAt = at;
     juce::PopupMenu m;
     m.setLookAndFeel (&getLookAndFeel());
+    if (const auto target = targetAt (at); target && findParentComponentOfClass<Navigator>() != nullptr)
+    {
+        const auto text = getText().toStdString();
+        const auto w = sqn::wordRangeAt (text, static_cast<size_t> (getText().substring (0, at).getNumBytesAsUTF8()));
+        m.addItem (kGoToId, tr (Text::goto_word, { { "name", juce::String (text.substr (static_cast<size_t> (w.begin), static_cast<size_t> (w.end - w.begin))) } }));
+        m.addSeparator();
+    }
     if (extendMenu && at >= 0)
     {
         const int before = m.getNumItems();
@@ -304,6 +361,13 @@ juce::PopupMenu FormulaEditor::buildMenu (int at)
 
 void FormulaEditor::performPopupMenuAction (int itemId)
 {
+    if (itemId == kGoToId)
+    {
+        const auto target = targetAt (menuAt);
+        if (auto* nav = findParentComponentOfClass<Navigator>(); target && nav != nullptr)
+            nav->goTo (*target);
+        return;
+    }
     if (itemId >= kTurnItem)
     {
         if (menuAction)
@@ -790,13 +854,13 @@ int numberOfField (const sqn::Document& d, sqn::SlotId slot, const juce::String&
         return -1;
     return sqn::numberAt (d.slots[static_cast<size_t> (i)].formula, static_cast<size_t> (field.substring (0, at).getNumBytesAsUTF8()));
 }
-juce::String knobName (int knob) { return "k" + juce::String (knob + 1); }
-juce::String whyNot (const sqn::NumberKnobPlan& p)
+juce::String knobName (const sqn::Document& d, int knob) { return controlTitle (d, { sqn::ParamKind::Knob, knob }); }
+juce::String whyNot (const sqn::Document& d, const sqn::NumberKnobPlan& p)
 {
     using I = sqn::NumberKnobIssue;
     switch (p.issue)
     {
-        case I::AlreadyKnob: return tr (Text::number_why_already, { { "knob", knobName (p.knob) } });
+        case I::AlreadyKnob: return tr (Text::number_why_already, { { "knob", knobName (d, p.knob) } });
         case I::Calculation: return tr (Text::number_why_calculation);
         case I::MorphShape: return tr (Text::number_why_morph);
         case I::TooExpensive: return tr (Text::number_why_expensive);
@@ -824,7 +888,7 @@ void SlotRow::addNumberItems (juce::PopupMenu& m, int at)
     const bool on = plan.issue == sqn::NumberKnobIssue::None || plan.issue == sqn::NumberKnobIssue::NoFreeKnob || plan.issue == sqn::NumberKnobIssue::FormulaError;
     m.addItem (FormulaEditor::kTurnItem, tr (on ? Text::number_turn : Text::number_off, { { "number", text } }), on);
     if (! on)
-        m.addItem (FormulaEditor::kTurnItem + 1, whyNot (plan), false);
+        m.addItem (FormulaEditor::kTurnItem + 1, whyNot (d, plan), false);
 }
 
 void SlotRow::turnNumberIntoKnob (int at)
@@ -838,7 +902,7 @@ void SlotRow::turnNumberIntoKnob (int at)
     if (plan.issue != sqn::NumberKnobIssue::None)
     {
         if (showStatus)
-            showStatus (whyNot (plan).trim(), nullptr);
+            showStatus (whyNot (d, plan).trim(), nullptr);
         return;
     }
     proc.beginEdit();
@@ -853,9 +917,9 @@ void SlotRow::turnNumberIntoKnob (int at)
     {
         const int i = proc.session().document().slotIndex (id_);
         const int factor = i >= 0 ? proc.session().document().slots[static_cast<size_t> (i)].oversample : 0;
-        showStatus (plan.pinnedOversampling ? tr (Text::number_done_pinned, { { "number", juce::String (plan.number) }, { "knob", knobName (plan.knob) },
+        showStatus (plan.pinnedOversampling ? tr (Text::number_done_pinned, { { "number", juce::String (plan.number) }, { "knob", knobName (proc.session().document(), plan.knob) },
                                                                               { "factor", factor == 1 ? tr (Text::slot_os_off) : juce::String (factor) + juce::String::fromUTF8 ("×") } })
-                                            : tr (Text::number_done, { { "number", juce::String (plan.number) }, { "knob", knobName (plan.knob) } }),
+                                            : tr (Text::number_done, { { "number", juce::String (plan.number) }, { "knob", knobName (proc.session().document(), plan.knob) } }),
                     nullptr);
     }
 }

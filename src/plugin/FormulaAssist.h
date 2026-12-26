@@ -76,6 +76,13 @@ public:
     // The blocks that completion, argument hint, hover text and F1 know (asked each time: the library can be read again).
     std::function<const sqn::BlockLibrary*()> blocks;
     const sqn::BlockLibrary* blockLibrary() const { return blocks ? blocks() : nullptr; }
+    // The patch, for the names of knobs and macros in completion and hover help (null: without them).
+    std::function<const sqn::Document*()> document;
+    const sqn::Document* documentNow() const { return document ? document() : nullptr; }
+    // The knob or macro whose id the mouse is on in a formula; the owner highlights its control.
+    std::function<void()> onHoverParam;
+    void hoverParam (FormulaEditor&, std::optional<sqn::ParamRef>);
+    std::optional<sqn::ParamRef> hoveredParam() const { return hoverField != nullptr ? hovered : std::nullopt; }
 
     // tests
     bool popupVisible() const { return popup.isVisible(); }
@@ -92,6 +99,8 @@ private:
     CompletionPopup popup;
     HintBar hintBar;
     juce::Component::SafePointer<FormulaEditor> active;
+    juce::Component::SafePointer<FormulaEditor> hoverField;  // gone with its field: then nothing is hovered
+    std::optional<sqn::ParamRef> hovered;
     std::string dismissedText;  // Esc closed the popup for this text; it reopens when the text changes
     bool dismissed = false;
     sqn::CompletionList list;

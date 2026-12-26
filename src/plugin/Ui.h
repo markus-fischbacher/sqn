@@ -10,6 +10,8 @@
 
 #include "Texts.h"
 #include "sqn/formula_assist.h"
+#include "sqn/param_alias.h"
+#include "sqn/relations.h"
 #include "sqn/param_names.h"
 #include "sqn/theme.h"
 #include "sqn/ui_logic.h"
@@ -44,12 +46,76 @@ inline juce::String paramName (const std::string& stored, bool macro)
     return juce::String::fromUTF8 (sqn::shownParamName (stored, lang(), macro).c_str());
 }
 
-// "M1 Helligkeit" / "M1 Brightness", or "M1" without a name; `macro` is 0-based.
+// Width of one line of text.
+inline float nameWidthOf (const juce::Font& f, const juce::String& t)
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (f, t, 0.0f, 0.0f);
+    return ga.getBoundingBox (0, -1, true).getWidth();
+}
+
+// "Cutoff (k1)": a knob or macro the person renamed, both names together; else its id ("k1", "m1") alone.
+inline juce::String controlTitle (const sqn::Document& d, sqn::ParamRef p)
+{
+    const auto alias = juce::String::fromUTF8 (sqn::paramAlias (d, p, lang()).c_str());
+    const juce::String id (sqn::paramId (p));
+    return alias.isEmpty() ? id : alias + " (" + id + ")";
+}
+
+// How every place of the interface names a macro: "Helligkeit (m1)", or "M1" without a name of its own; `macro` is 0-based.
 inline juce::String macroTitle (const sqn::Document& d, int macro)
 {
-    const auto& m = d.macros[static_cast<size_t> (macro)];
-    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + paramName (m.name, true));
+    const sqn::ParamRef p { sqn::ParamKind::Macro, macro };
+    return sqn::paramAlias (d, p, lang()).empty() ? "M" + juce::String (macro + 1) : controlTitle (d, p);
 }
+
+// `sentence` with the macro's title in it, for a place `width` wide: where the full title does not fit, not even squeezed to
+// kNameSqueeze, the name in it is shortened. The id is never cut.
+constexpr float kNameSqueeze = 0.7f;
+inline juce::String fitMacroSentence (const sqn::Document& d, int macro, const juce::Font& f, int width,
+                                      const std::function<juce::String (const juce::String&)>& sentence)
+{
+    const sqn::ParamRef p { sqn::ParamKind::Macro, macro };
+    auto text = sentence (macroTitle (d, macro));
+    auto name = juce::String::fromUTF8 (sqn::paramAlias (d, p, lang()).c_str());
+    while (width > 0 && name.length() > 1 && kNameSqueeze * nameWidthOf (f, text) > static_cast<float> (width))
+    {
+        name = name.dropLastCharacters (1);
+        text = sentence (name.trimEnd() + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6 (")) + juce::String (sqn::paramId (p)) + ")");
+    }
+    return text;
+}
+
+// ---- jumping between things that belong together (SPEC-oberflaeche "Springen"). The editor is the Navigator; a control or a
+// formula field finds it among its parents.
+struct Navigator
+{
+    virtual ~Navigator() = default;
+    virtual bool canGoTo (const sqn::Target&) const = 0;
+    virtual juce::String targetTitle (const sqn::Target&) const = 0;  // its line in a "Go to" menu
+    // Opens the view and tab, scrolls, gives the keyboard focus and marks the place for a moment. Changes no value. May destroy
+    // the caller (the simple view goes when the expert view comes). False: the target has no control.
+    virtual bool goTo (const sqn::Target&) = 0;
+};
+constexpr int kGoToId = 910000;  // menu ids of "Go to": kGoToId + the place in the list
+
+// The mark where a jump arrived: a steady frame in the theme's accent for about a second. It follows its target while that
+// scrolls and takes no clicks.
+class JumpMark : public juce::Component, private juce::Timer
+{
+public:
+    static constexpr int kMs = 1000;
+    JumpMark();
+    void show (juce::Component& target);
+    juce::Component* target() const { return isVisible() ? aim.getComponent() : nullptr; }
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override;
+    bool follow();  // false: nothing of the target is on screen
+    juce::Component::SafePointer<juce::Component> aim;
+    double until = 0.0;
+};
 
 // All UI texts live in texts.json (generated Texts.h), keyed by Text ids, one whole sentence per entry. A placeholder {name} is
 // filled from the arguments. Texts that exist in the error catalogue are never in the table: they come from sqn::diagnosticMessage.

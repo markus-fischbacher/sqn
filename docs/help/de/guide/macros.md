@@ -4,7 +4,7 @@ Ein **Macro** ist ein großer Griff, `M1` bis `M8`, der mehrere Dinge im Klang a
 
 ## Macros spielen
 
-In der Ansicht **Einfach** stehen die Macros oben. Ist eines blass, tut es in diesem Klang nichts. Ein Doppelklick auf den Namen benennt es um.
+In der Ansicht **Einfach** stehen die Macros oben. Ist eines blass, tut es in diesem Klang nichts. Ein Doppelklick auf den Namen benennt es um. Hinter dem eigenen Namen steht dann klein der Name für Formeln, zum Beispiel **Helligkeit (m1)**.
 
 ## Ein Macro mit einem Regler verbinden
 
@@ -37,6 +37,6 @@ An dieser Stelle erscheint der Balken mit zwei Enden. Sie sagen, von wo bis wo d
 
 Würfelst Du neu, löst der Wurf die Verbindung. Sperrst Du vorher den Filter, bleibt sie.
 
-Zwei Werks-Presets bringen die Verbindung schon mit: Bei **Bass** und **Pad** dreht `M1` **Helligkeit** auch die Resonanz, beim Pad nur ein wenig. Solange Du nichts drehst, klingen beide wie ohne die Verbindung.
+Zwei Werks-Presets bringen die Verbindung schon mit: Bei **Bass** und **Pad** dreht **Helligkeit (m1)** auch die Resonanz, beim Pad nur ein wenig. Solange Du nichts drehst, klingen beide wie ohne die Verbindung.
 
 [Erste Schritte](erste-schritte.md)

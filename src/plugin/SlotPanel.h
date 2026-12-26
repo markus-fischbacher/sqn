@@ -33,6 +33,13 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void resized() override;
     juce::String getTooltip() override;  // signature, one-liner and unit of the function, input or constant under the mouse
+    // The mouse over a knob or macro id highlights its control (FormulaAssist::hoverParam). charIndex < 0: over nothing.
+    void hoverAt (int charIndex);
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    int wordCharAt (juce::Point<int>) const;  // the character under a point on a word, else -1
+    // What Cmd-click on that character goes to (k1, m1, s2, morph1, xy_x); nothing for functions and all other names.
+    std::optional<sqn::Target> targetAt (int charIndex) const;
     void insertTextAtCaret (const juce::String&) override;  // typing, dead keys and paste all end up here
     // Replaces the characters [range) by `text` and puts the caret `caretFromEnd` characters before the end of the new text.
     void replaceRange (juce::Range<int> range, const juce::String& text, int caretFromEnd);

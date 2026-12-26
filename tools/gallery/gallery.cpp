@@ -84,6 +84,11 @@ enum class Scene
     Presets,                              // the preset browser with an own preset, a favourite and a file that cannot be read
     PresetSaveAs,                         // its "save as" form
     PresetQuestion,                       // the question before another preset is overwritten
+    AliasKnobs,                           // the knob tab with renamed knobs: "Cutoff (k1)"
+    AliasHover,                           // the mouse on k1 in a formula: name and value, the knob lit
+    AliasCompletion,                      // the start of a name typed into a formula
+    JumpMenu,                             // "Go to" of a macro, open
+    JumpArrived,                          // a knob just arrived at: the mark
     // The simple view (all scenes above show the expert view).
     Simple,                               // the Pad preset with its three macros
     SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
@@ -145,6 +150,11 @@ const char* sceneName (Scene s)
         case Scene::Presets: return "presets";
         case Scene::PresetSaveAs: return "presets-speichern-unter";
         case Scene::PresetQuestion: return "presets-frage";
+        case Scene::AliasKnobs: return "namen-regler";
+        case Scene::AliasHover: return "namen-hover";
+        case Scene::AliasCompletion: return "namen-vervollstaendigung";
+        case Scene::JumpMenu: return "springen-menue";
+        case Scene::JumpArrived: return "springen-ziel";
     }
     return "?";
 }
@@ -232,6 +242,22 @@ sqn::Document envelopeDoc()
     d.knobs[0].value = d.knobs[0].def = 0.8f;
     d.knobs[0].min = 0.0f;
     d.knobs[0].max = 1.0f;
+    return d;
+}
+
+// Renamed knobs and a renamed macro: short names, a long one, one knob a macro drives.
+sqn::Document aliasDoc()
+{
+    auto d = docOf ({ { sqn::Role::Osc, "sin(tau * ph) + k1 * sin(3.0 * tau * ph) + k4 * m1" }, { sqn::Role::Shaper, "tanh(x * k2)" }, { sqn::Role::Amp, "gate * k3" } });
+    const char* names[3] = { "Cutoff", "Drive", "Akzent-Muster" };
+    for (size_t k = 0; k < 3; ++k)
+    {
+        d.knobs[k].name = names[k];
+        d.knobs[k].value = d.knobs[k].def = 0.25f * static_cast<float> (k + 1);
+    }
+    d.macros[0].name = "Helligkeit";
+    d.macros[0].value = 0.6f;
+    d.macroBindings.push_back ({ 1, 0, 0.0f, 1.0f });
     return d;
 }
 
@@ -697,6 +723,72 @@ Rendered renderSpec (const Spec& s)
             }
             break;
         }
+        case Scene::AliasKnobs:
+            loadDoc (aliasDoc());
+            ed.showTab (1);
+            break;
+        case Scene::AliasHover:
+        {
+            loadDoc (aliasDoc());
+            ed.showTab (1);
+            ed.addToDesktop (0);
+            ed.setVisible (true);
+            pump (60);
+            ed.refreshNow();
+            if (ed.slotList().rowCount() == 0)
+                return r;
+            auto& field = ed.slotList().row (0)->formulaField();
+            const int at = field.getText().indexOf ("k1") + 1;
+            const auto box = field.getTextBounds ({ at - 1, at + 1 });
+            if (box.isEmpty())
+                return r;
+            field.hoverAt (at);
+            ed.tooltipWindow().displayTip (field.localPointToGlobal (box.getRectangle (0).getBottomRight()), field.hoverTextAt (at));
+            break;
+        }
+        case Scene::AliasCompletion:
+        {
+            loadDoc (aliasDoc());
+            ed.showTab (1);
+            if (ed.slotList().rowCount() == 0)
+                return r;
+            auto& field = ed.slotList().row (0)->formulaField();
+            field.setText ("", false);
+            for (const char c : { 'c', 'u', 't' })
+                field.keyPressed (juce::KeyPress (c, juce::ModifierKeys(), static_cast<juce::juce_wchar> (c)));
+            pump (60);
+            if (! ed.formulaAssist().popupVisible())
+                return r;
+            break;
+        }
+        case Scene::JumpArrived:
+            loadDoc (aliasDoc());
+            ed.showTab (3);
+            ed.refreshNow();
+            if (! ed.goTo ({ sqn::TargetKind::Knob, 0 }))
+                return r;
+            break;
+        case Scene::JumpMenu:
+        {
+            auto d = aliasDoc();
+            d.fxMacroBindings.push_back ({ static_cast<int> (sqn::effectOf (sqn::Setting::ReverbMix)), 0, 0.0f, 1.0f });
+            loadDoc (d);
+            ed.showTab (0);
+            ed.addToDesktop (0);
+            ed.setVisible (true);
+            pump (60);
+            ed.refreshNow();
+            auto* macro = ed.soundPanel().macro (0);
+            const int before = ed.getNumChildComponents();
+            auto menu = macro->buildContextMenu();
+            menu.showMenuAsync (juce::PopupMenu::Options().withParentComponent (&ed).withTargetScreenArea (macro->getScreenBounds()).withStandardItemHeight (24), [] (int) {});
+            if (ed.getNumChildComponents() <= before)
+                return r;
+            auto* window = ed.getChildComponent (ed.getNumChildComponents() - 1);
+            window->keyPressed (juce::KeyPress (juce::KeyPress::downKey));   // the "Go to" entry
+            window->keyPressed (juce::KeyPress (juce::KeyPress::rightKey));  // opens its lines
+            break;
+        }
         case Scene::Help:
             ed.showTab (0);
             ed.showHelpPage ("reference/clamp.md");
@@ -710,14 +802,17 @@ Rendered renderSpec (const Spec& s)
             break;
         }
     }
-    ed.refreshNow();
+    if (s.scene != Scene::AliasHover && s.scene != Scene::JumpMenu)  // a tooltip goes away when the editor moves on
+        ed.refreshNow();
     // For a still picture the editor must be idle: no pumping after the audio (the level meter decays with real time).
     const bool live = s.scene == Scene::Held || s.scene == Scene::Ended || s.scene == Scene::SimplePlaying;
-    if (! live)
+    if (! live && s.scene != Scene::AliasHover && s.scene != Scene::JumpMenu)
         pump (60);
-    ed.refreshNow();
+    if (s.scene != Scene::AliasHover && s.scene != Scene::JumpMenu)
+        ed.refreshNow();
     // On a slow machine the typing pause (400 ms) can be over by now: the formula is taken over and shows its error.
-    if (s.scene == Scene::Completion && session.document().slots[0].formula == "si")
+    if ((s.scene == Scene::Completion && session.document().slots[0].formula == "si")
+        || (s.scene == Scene::AliasCompletion && session.document().slots[0].formula == "cut"))
     {
         r.late = true;
         return r;
@@ -733,7 +828,9 @@ Rendered renderSpec (const Spec& s)
     }
     r.image = img;
     r.ok = true;
-    if (live)
+    if (s.scene == Scene::JumpMenu)
+        juce::PopupMenu::dismissAllActiveMenus();
+    if (live || s.scene == Scene::AliasHover || s.scene == Scene::JumpMenu)
         ed.setVisible (false);
     return r;
 }
@@ -978,6 +1075,17 @@ void runMatrix()
               { mk (Scene::Dice, "neon-cyber", 2, 960, 600), mk (Scene::Dice, "neon-cyber", 2, 800, 500), mk (Scene::Dice, "industrial", 2, 960, 600, 100, 1, true),
                 mk (Scene::Dice, "oszilloskop", 2, 960, 600, 100, 1, true), mk (Scene::DiceKnobs, "neon-cyber", 2, 960, 600, 100, 1, true),
                 mk (Scene::SimpleDice, "neon-cyber", 2, 960, 600), mk (Scene::SimpleDice, "neon-cyber", 2, 800, 500), mk (Scene::SimpleDice, "industrial", 2, 800, 500, 100, 1, true) });
+
+    SQN_COVERS_END ();
+    runGroup ("jumps", "Zwischen Zusammengehörigem springen", "„Gehe zu“ am Macro nennt Slot, Regler und Effekt; am Ziel steht für etwa eine Sekunde ein Rahmen. Vorschlag, Aussehen zur Abnahme.", {},
+              { mk (Scene::JumpMenu, "neon-cyber", 2, 960, 600), mk (Scene::JumpMenu, "industrial", 2, 800, 500, 100, 1, true),
+                mk (Scene::JumpArrived, "neon-cyber", 2, 960, 600), mk (Scene::JumpArrived, "oszilloskop", 2, 800, 500, 100, 1, true) });
+
+    SQN_COVERS_END ();
+    runGroup ("aliases", "Umbenannte Regler und Macros", "Am Regler steht hinter dem Namen die ID, „Cutoff (k1)“. Die Maus auf k1 in der Formel zeigt Name und Wert und hebt den Regler hervor. Die Vervollständigung findet den Namen. Vorschlag, Aussehen zur Abnahme.", {},
+              { mk (Scene::AliasKnobs, "neon-cyber", 2, 960, 600), mk (Scene::AliasKnobs, "neon-cyber", 2, 800, 500), mk (Scene::AliasKnobs, "industrial", 2, 800, 500, 100, 1, true),
+                mk (Scene::AliasKnobs, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::AliasHover, "neon-cyber", 2, 960, 600), mk (Scene::AliasHover, "industrial", 2, 800, 500, 100, 1, true),
+                mk (Scene::AliasCompletion, "neon-cyber", 2, 960, 600), mk (Scene::AliasCompletion, "neon-cyber", 2, 800, 500, 100, 1, true) });
 
     // 8c. the preset browser (Phase 3, package 9)
     SQN_COVERS_END ();

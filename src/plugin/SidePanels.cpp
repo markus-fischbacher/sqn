@@ -41,6 +41,30 @@ bool applyMidiLearnChoice (SqnProcessor& proc, const std::string& id, int menuId
     return true;
 }
 
+std::vector<sqn::Target> addGoToMenu (juce::PopupMenu& m, juce::Component& from, const sqn::Document& d, sqn::Target source)
+{
+    auto* nav = from.findParentComponentOfClass<Navigator>();
+    if (nav == nullptr)
+        return {};
+    const auto targets = sqn::relationsOf (d, source);
+    juce::PopupMenu sub;
+    for (size_t i = 0; i < targets.size(); ++i)
+        sub.addItem (kGoToId + static_cast<int> (i), nav->targetTitle (targets[i]), nav->canGoTo (targets[i]));
+    m.addSubMenu (tr (Text::goto_menu), sub, ! targets.empty());
+    return targets;
+}
+
+bool applyGoToChoice (juce::Component& from, const std::vector<sqn::Target>& offered, int menuId)
+{
+    const int i = menuId - kGoToId;
+    if (i < 0 || i >= static_cast<int> (offered.size()))
+        return false;
+    const auto target = offered[static_cast<size_t> (i)];  // a copy: the caller may go away with its view
+    if (auto* nav = from.findParentComponentOfClass<Navigator>())
+        nav->goTo (target);
+    return true;
+}
+
 // The control's wheel and arrow-key steps form one undo step and one host gesture.
 static void groupSteps (SqnProcessor& proc, ui::FineSlider& s)
 {
@@ -56,7 +80,8 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
     label.setText (text, juce::dontSendNotification);
     addAndMakeVisible (label);
     range.setJustificationType (juce::Justification::centredRight);
-    range.setMinimumHorizontalScale (0.6f);
+    range.setMinimumHorizontalScale (kNameSqueeze);
+    hint.setMinimumHorizontalScale (kNameSqueeze);
     addChildComponent (range);
     addChildComponent (hint);
     addChildComponent (band);
@@ -126,6 +151,7 @@ juce::PopupMenu SettingControl::buildContextMenu()
             sub.addItem (1 + i, macroTitle (i), true, boundMacro == i);
         m.addSubMenu (tr (Text::param_menu_connect), sub);
         m.addItem (20, tr (Text::param_menu_disconnect), boundMacro >= 0);
+        offered = addGoToMenu (m, *this, proc.session().document(), { sqn::TargetKind::Setting, static_cast<int> (setting) });
     }
     if (! choices_)
         addMidiLearnItems (m, proc, SqnProcessor::hostParamIdOfSetting (setting));
@@ -150,6 +176,8 @@ void SettingControl::moveBand (float lo, float hi)
 
 void SettingControl::applyContextChoice (int id)
 {
+    if (applyGoToChoice (*this, offered, id))
+        return;
     if (sqn::takesMacro (setting))
     {
         if (id >= 1 && id <= sqn::kNumMacros)
@@ -248,10 +276,8 @@ void SettingControl::refresh()
         const auto driven = tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } });
         band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + (compact() ? driven : note));
         // The simple view's row is narrow: the number of the macro, its name in the tooltip.
-        range.setText (juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + (compact() ? "M" + juce::String (b.macro + 1) : macroTitle (b.macro)),
-                       juce::dontSendNotification);
         range.setTooltip (compact() ? driven : note);
-        hint.setText (note, juce::dontSendNotification);  // visible on the row, not only a tooltip
+        fitMacroTexts();
         const auto tip = driven + " " + note;
         combo.setTooltip (tip);
         slider_.setTooltip (tip);
@@ -279,8 +305,28 @@ void SettingControl::refresh()
         resized();
 }
 
+// The bound row's range label and its hint line; both depend on the width, so this runs after a layout too.
+void SettingControl::fitMacroTexts()
+{
+    if (boundMacro < 0)
+        return;
+    const auto& d = proc.session().document();
+    const juce::String arrow (juce::CharPointer_UTF8 ("\xe2\x86\x90 "));
+    range.setText (compact() ? arrow + "M" + juce::String (boundMacro + 1)
+                             : fitMacroSentence (d, boundMacro, range.getFont(), range.getWidth() - range.getBorderSize().getLeftAndRight(),
+                                                 [&arrow] (const juce::String& m) { return arrow + m; }),
+                   juce::dontSendNotification);
+    // visible on the row, not only a tooltip
+    hint.setText (sqn::isEffectSetting (setting)
+                      ? fitMacroSentence (d, boundMacro, hint.getFont(), hint.getWidth() - hint.getBorderSize().getLeftAndRight(),
+                                          [] (const juce::String& m) { return tr (Text::param_automation_paused, { { "macro", m } }); })
+                      : tr (Text::param_own_value_kept),
+                  juce::dontSendNotification);
+}
+
 void SettingControl::resized()
 {
+    const juce::ScopeGuard fit { [this] { fitMacroTexts(); } };  // once the parts have their widths
     auto r = getLocalBounds();
     if (simple)  // narrow columns: half for the name, half for the control, no number box
     {
@@ -445,7 +491,12 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     caption.setEditable (false, true);  // double-click renames
     caption.setTooltip (tr (Text::param_rename_tooltip));  // the owner rebuilds the control when the language changes
     caption.setJustificationType (rotary ? juce::Justification::centred : juce::Justification::centredLeft);
-    caption.onEditorShow = [this] { captionPatch = proc.session().patchRevision(); };
+    caption.onEditorShow = [this]
+    {
+        captionPatch = proc.session().patchRevision();
+        layoutName();  // the field to type in takes the whole name area
+    };
+    caption.onEditorHide = [this] { layoutName(); };
     caption.onTextChange = [this]
     {
         if (refreshing)
@@ -460,7 +511,13 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
         refresh();
     };
     addAndMakeVisible (caption);
+    idTag.setBorderSize (juce::BorderSize<int> (0));
+    idTag.setJustificationType (juce::Justification::centredLeft);
+    idTag.setInterceptsMouseClicks (false, false);
+    addChildComponent (idTag);
 
+    range.setMinimumHorizontalScale (kNameSqueeze);
+    hint.setMinimumHorizontalScale (kNameSqueeze);
     range.setJustificationType (juce::Justification::centredRight);
     if (! rotary)
     {
@@ -524,8 +581,8 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
         addChildComponent (band);
         addMouseListener (this, true);  // right-click anywhere on the row opens the menu
     }
-    else if (proc.appMode())
-        addMouseListener (this, true);  // macros and morph positions: the menu holds MIDI learn only
+    else if (kind == sqn::ParamKind::Macro || proc.appMode())
+        addMouseListener (this, true);  // macros: "Go to"; morph positions: MIDI learn only
     applyTheme();
     refresh();
 }
@@ -534,12 +591,70 @@ void ParamControl::applyTheme()
 {
     caption.setFont (uiFont (13.0f));
     caption.setColour (juce::Label::textColourId, col::text());
+    idTag.setFont (uiFont (11.0f));
+    idTag.setColour (juce::Label::textColourId, col::dim());
     range.setFont (labelFont());
     range.setColour (juce::Label::textColourId, col::dim());
     hint.setFont (labelFont());
     hint.setColour (juce::Label::textColourId, col::dim());
     learnButton.setColour (juce::TextButton::buttonOnColourId, col::accent());
     learnButton.setColour (juce::TextButton::textColourOnId, col::onAccent());
+    layoutName();  // the fonts differ in width
+}
+
+void ParamControl::paint (juce::Graphics& g)
+{
+    if (! highlighted)
+        return;
+    const auto r = getLocalBounds().toFloat().reduced (1.0f);
+    g.setColour (col::accent().withAlpha (0.18f));
+    g.fillRoundedRectangle (r, theme().radiusControl);
+    g.setColour (col::accent());
+    g.drawRoundedRectangle (r, theme().radiusControl, theme().borderWidth);
+}
+
+void ParamControl::setHighlighted (bool on)
+{
+    if (on != highlighted)
+    {
+        highlighted = on;
+        repaint();
+    }
+}
+
+void ParamControl::setSliderTooltip (const juce::String& text)
+{
+    slider.setTooltip (renamed() ? title + "\n" + text : text);
+}
+
+int ParamControl::neededNameWidth() const
+{
+    if (! renamed())
+        return kNameWidth;
+    return static_cast<int> (std::ceil (nameWidthOf (caption.getFont(), caption.getText())) + std::ceil (nameWidthOf (idTag.getFont(), idTag.getText())))
+           + 10;  // the margins of layoutName()
+}
+
+// The name, and behind it the id of a renamed control. Where the room is tight the name is shortened, never the id.
+void ParamControl::layoutName()
+{
+    constexpr int kLeastName = 24;
+    const int idW = static_cast<int> (std::ceil (nameWidthOf (idTag.getFont(), idTag.getText()))) + 2;
+    const bool shown = renamed() && ! caption.isBeingEdited() && nameArea.getWidth() - idW >= kLeastName;
+    idTag.setVisible (shown);
+    caption.setMinimumHorizontalScale (shown ? 0.7f : 0.0f);  // a little narrower before it is cut; 0 = the look's own
+    // Beside an id every point counts: the name gives up most of its margin.
+    caption.setBorderSize (shown ? juce::BorderSize<int> (1, rotary ? 1 : 5, 1, 2) : juce::BorderSize<int> (1, 5, 1, 5));
+    if (! shown)
+    {
+        caption.setBounds (nameArea);
+        return;
+    }
+    const int need = static_cast<int> (std::ceil (nameWidthOf (caption.getFont(), caption.getText()))) + caption.getBorderSize().getLeftAndRight() + 1;
+    const int w = juce::jmin (need, nameArea.getWidth() - idW);
+    const int x = rotary ? nameArea.getX() + (nameArea.getWidth() - w - idW) / 2 : nameArea.getX();
+    caption.setBounds (x, nameArea.getY(), w, nameArea.getHeight());
+    idTag.setBounds (x + w, nameArea.getY(), idW, nameArea.getHeight());
 }
 
 void ParamControl::retext()
@@ -576,6 +691,14 @@ void ParamControl::refresh()
         // The shown word, so the editor starts with it; leaving it unchanged renames nothing (Label reports changes only).
         caption.setText (pd.name.empty() ? def : paramName (pd.name, kind == sqn::ParamKind::Macro), juce::dontSendNotification);
     }
+    title = {};
+    if ((kind == sqn::ParamKind::Knob || kind == sqn::ParamKind::Macro) && ! sqn::paramAlias (d, { kind, index }, lang()).empty())
+    {
+        title = controlTitle (d, { kind, index });
+        idTag.setText ("(" + juce::String (sqn::paramId ({ kind, index })) + ")", juce::dontSendNotification);
+    }
+    const auto renameTip = tr (Text::param_rename_tooltip);
+    caption.setTooltip (renamed() ? title + "\n" + renameTip : renameTip);
     slider.setRange (pd.min, pd.max, 0.0);
     slider.setDoubleClickReturnValue (true, pd.def);
 
@@ -593,13 +716,13 @@ void ParamControl::refresh()
                 // The macro wins: the knob's own host automation is ignored while it is bound (Maxx, 20.12.2026). Say so on the row.
                 const auto paused = tr (Text::param_automation_paused, { { "macro", macroTitle (b.macro) } });
                 band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
-                slider.setTooltip (tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
+                setSliderTooltip (tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
                 range.setTooltip (paused);
-                hint.setText (paused, juce::dontSendNotification);  // visible, not only in a tooltip (Maxx's hand test 3.4, 21.12.2026)
+                // shown on the row by fitMacroTexts (), not only in a tooltip (Maxx's hand test 3.4, 21.12.2026)
             }
     if (boundMacro < 0)
     {
-        slider.setTooltip (tr (Text::param_slider_tooltip));
+        setSliderTooltip (tr (Text::param_slider_tooltip));
         range.setTooltip ({});
         hint.setText ({}, juce::dontSendNotification);
     }
@@ -608,21 +731,41 @@ void ParamControl::refresh()
     const bool bandWas = band.isVisible();
     band.setVisible (boundMacro >= 0);
     hint.setVisible (boundMacro >= 0);
-    range.setText (boundMacro >= 0 ? juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + macroTitle (boundMacro) : juce::String (pd.min, 2) + " … " + juce::String (pd.max, 2), juce::dontSendNotification);
+    if (boundMacro >= 0)
+        fitMacroTexts();
+    else
+        range.setText (juce::String (pd.min, 2) + " … " + juce::String (pd.max, 2), juce::dontSendNotification);
     if (rotary && kind == sqn::ParamKind::Macro)
         learnButton.setToggleState (learn.macro == index, juce::dontSendNotification);
     if (bandWas != band.isVisible())
         resized();
+    else
+        layoutName();
 }
 
 int ParamControl::preferredHeight() const { return rotary ? kMacroCellHeight : kRowHeight + (boundMacro >= 0 ? RangeBand::kHeight + kHintHeight : 0); }
 
+void ParamControl::fitMacroTexts()
+{
+    if (boundMacro < 0)
+        return;
+    const auto& d = proc.session().document();
+    range.setText (fitMacroSentence (d, boundMacro, range.getFont(), range.getWidth() - range.getBorderSize().getLeftAndRight(),
+                                     [] (const juce::String& m) { return juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + m; }),
+                   juce::dontSendNotification);
+    hint.setText (fitMacroSentence (d, boundMacro, hint.getFont(), hint.getWidth() - hint.getBorderSize().getLeftAndRight(),
+                                    [] (const juce::String& m) { return tr (Text::param_automation_paused, { { "macro", m } }); }),
+                  juce::dontSendNotification);
+}
+
 void ParamControl::resized()
 {
+    const juce::ScopeGuard fit { [this] { fitMacroTexts(); } };  // once the parts have their widths
     auto r = getLocalBounds();
     if (rotary)
     {
-        caption.setBounds (r.removeFromTop (18));
+        nameArea = r.removeFromTop (18);
+        layoutName();
         if (! simple && (learnButton.isShowing() || kind == sqn::ParamKind::Macro))
             learnButton.setBounds (r.removeFromBottom (18).reduced (6, 0));
         slider.setBounds (r);
@@ -633,7 +776,8 @@ void ParamControl::resized()
         hint.setBounds (r.removeFromBottom (kHintHeight));
         band.setBounds (r.removeFromBottom (RangeBand::kHeight));
     }
-    caption.setBounds (r.removeFromLeft (110));
+    nameArea = r.removeFromLeft (nameWidth);
+    layoutName();
     if (kind == sqn::ParamKind::Knob)
         lock.setBounds (r.removeFromRight (22).withSizeKeepingCentre (22, juce::jmin (22, r.getHeight())));
     range.setBounds (r.removeFromRight (96));
@@ -642,7 +786,7 @@ void ParamControl::resized()
 
 void ParamControl::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu() && (kind == sqn::ParamKind::Knob || proc.appMode()))
+    if (e.mods.isPopupMenu() && (kind == sqn::ParamKind::Knob || kind == sqn::ParamKind::Macro || proc.appMode()))
         showContextMenu();
 }
 
@@ -656,16 +800,27 @@ juce::PopupMenu ParamControl::buildContextMenu()
         m.addSubMenu (tr (Text::param_menu_connect), sub);
         m.addItem (20, tr (Text::param_menu_disconnect), boundMacro >= 0);
         m.addSeparator();
+        offered = addGoToMenu (m, *this, proc.session().document(), { sqn::TargetKind::Knob, index });
+        m.addSeparator();
         m.addItem (21, tr (Text::param_menu_default));
     }
     else
+    {
+        if (kind == sqn::ParamKind::Macro)
+        {
+            offered = addGoToMenu (m, *this, proc.session().document(), { sqn::TargetKind::Macro, index });
+            m.addSeparator();
+        }
         m.addItem (21, tr (Text::param_menu_default));
+    }
     addMidiLearnItems (m, proc, SqnProcessor::hostParamId (kind, index));
     return m;
 }
 
 void ParamControl::applyContextChoice (int id)
 {
+    if (applyGoToChoice (*this, offered, id))
+        return;
     if (applyMidiLearnChoice (proc, SqnProcessor::hostParamId (kind, index), id))
         return;
     if (id >= 1 && id <= sqn::kNumMacros)
@@ -1042,9 +1197,16 @@ void KnobPanel::resized()
     empty.setBounds (r.removeFromTop (60));
     view.setBounds (getLocalBounds().reduced (4));
     const int w = view.getMaximumVisibleWidth();
+    // One name column for all rows, wide enough for the longest renamed knob as long as the slider keeps kLeastSlider points.
+    constexpr int kLeastSlider = 110, kBesideName = 22 + 96;  // lock, range text
+    int name = ParamControl::kNameWidth;
+    for (auto* row : rows)
+        name = juce::jmax (name, row->neededNameWidth());
+    name = juce::jmin (name, juce::jmax (ParamControl::kNameWidth, w - kBesideName - kLeastSlider));
     int y = 0;
     for (auto* row : rows)
     {
+        row->setNameWidth (name);
         row->setBounds (0, y, w, row->preferredHeight());
         y += row->preferredHeight();
     }

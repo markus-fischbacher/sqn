@@ -47,7 +47,9 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 
 | You do | What happens |
 |---|---|
-| Right-click a knob on the **Knobs** tab | Connect to a macro, disconnect, default value |
+| Right-click a knob on the **Knobs** tab | Connect to a macro, disconnect, **Go to**, default value |
+| Right-click a macro, **Go to** | Everything that belongs to it: formulas that read it, knobs, effect controls and the resonance. A click goes there |
+| **Cmd-click** (Windows: Ctrl-click) `k1`, `m1` or `s2` in a formula | Goes to the knob, the macro or the formula. Without a mouse: **Shift+F10** in the formula, then **Go to …** |
 | Right-click a control of an effect | Connect to a [macro](macros.md) or disconnect |
 | Double-click the name of a knob or macro | Rename |
 | Click **Learn** below a macro, then drag a knob | Connects the two |

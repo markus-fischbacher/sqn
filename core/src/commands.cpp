@@ -67,6 +67,15 @@ void remapFormulas(Document& d, const std::vector<int>& newIndexOf) {
     std::vector<int> map(newIndexOf.size() + 1, 0);
     for (size_t i = 0; i < newIndexOf.size(); ++i) map[i + 1] = newIndexOf[i] + 1;
     for (SlotDoc& s : d.slots) s.formula = remapSlotReads(s.formula, map);
+    for (MorphDoc& m : d.morphs) m.control = remapSlotReads(m.control, map);  // a control formula reads slots too
+}
+
+// What undoes a change of the chain: the exact slots, and the control formulas as they were (remapping rewrites those too).
+Command snapshotChain(const Document& d, const Document& after) {
+    std::vector<Command> items{snapshotSlots(d)};
+    for (size_t k = 0; k < d.morphs.size(); ++k)
+        if (d.morphs[k].control != after.morphs[k].control) items.push_back(SetMorph{static_cast<int>(k), d.morphs[k]});
+    return items.size() == 1 ? items.front() : makeBatch(std::move(items));
 }
 
 std::vector<double> literalValues(const std::string& text) {
@@ -167,11 +176,12 @@ struct Applier {
         s.id = c.id != 0 ? c.id : d.nextSlotId;
         d.nextSlotId = std::max(d.nextSlotId, s.id + 1);
         resolved = AddSlot{s.id, index, s};
-        inverse = snapshotSlots(d);  // exact texts, also for reads beyond the last slot that remapping leaves alone
+        const Document before = d;  // exact texts, also for reads beyond the last slot that remapping leaves alone
         std::vector<int> moved(static_cast<size_t>(n));
         for (int i = 0; i < n; ++i) moved[static_cast<size_t>(i)] = i < index ? i : i + 1;
         remapFormulas(d, moved);
         d.slots.insert(d.slots.begin() + index, std::move(s));
+        inverse = snapshotChain(before, d);
         return true;
     }
     bool operator()(const RemoveSlot& c) {
@@ -194,13 +204,14 @@ struct Applier {
             if (d.morphs[k].present && (reads(d.morphs[k].a) || reads(d.morphs[k].b))) nodes += (nodes.empty() ? "" : ", ") + std::string("morph") + std::to_string(k + 1);
         if (d.xy.corners && std::any_of(d.xy.corner.begin(), d.xy.corner.end(), reads)) nodes += (nodes.empty() ? "" : ", ") + std::string("xy");
         if (!nodes.empty()) return fail(ErrorId::CmdSlotReadByNode, {std::to_string(c.slot), nodes});
-        inverse = snapshotSlots(d);
+        const Document before = d;
         std::vector<int> moved(d.slots.size());
         for (size_t k = 0; k < moved.size(); ++k) moved[k] = static_cast<int>(k) < i ? static_cast<int>(k) : static_cast<int>(k) - 1;
         moved[static_cast<size_t>(i)] = -1;
         d.slots.erase(d.slots.begin() + i);
         remapFormulas(d, moved);
         std::erase_if(d.bindings, [&](const ConstBinding& b) { return b.slot == c.slot; });
+        inverse = snapshotChain(before, d);
         return true;
     }
     bool operator()(const MoveSlot& c) {

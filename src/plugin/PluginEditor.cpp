@@ -225,6 +225,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     tabs.addTab (ui::tr (ui::Text::tab_dice), ui::col::bg(), &diceView, false);
     proc.dice().addChangeListener (this);
     tabs.onChange = [this] { resized(); };  // the canvas takes the whole width, the other tabs share the right side
+    canvas.flushEdits = [this] { slots.flush(); };
     canvas.onOpenSlot = [this] (sqn::SlotId id)
     {
         showTab (0);

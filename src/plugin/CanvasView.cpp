@@ -365,11 +365,10 @@ juce::PopupMenu CanvasView::menuFor (const Hit& h, juce::Point<float> screen)
             {
                 m.addItem (kOpen, tr (Text::canvas_menu_open));
                 m.addItem (kSwitch, tr (d.slots[static_cast<size_t> (i)].bypass ? Text::canvas_menu_switch_on : Text::canvas_menu_switch_off));
-                auto copy = d;
-                const bool can = sqn::applyCommand (copy, sqn::RemoveSlot { h.nodeId }).ok;
-                m.addItem (kDeleteSlot, tr (Text::canvas_menu_delete_slot), can);
-                if (! can)
-                    m.addItem (kWhy, tr (Text::canvas_menu_why_read), false);
+                const auto plan = sqn::planDeleteSlot (d, h.nodeId);
+                m.addItem (kDeleteSlot, tr (Text::canvas_menu_delete_slot), plan.command.has_value());
+                if (! plan.command)
+                    m.addItem (kWhy, deleteRefusal (plan), false);
                 m.addSeparator();
             }
         }
@@ -427,8 +426,7 @@ void CanvasView::performMenu (int itemId)
                 run (sqn::SetSlotOption { menuHit.nodeId, sqn::SlotOption::Bypass, d.slots[static_cast<size_t> (i)].bypass ? 0 : 1 });
             break;
         case kDeleteSlot:
-            clearSelection();
-            run (sqn::RemoveSlot { menuHit.nodeId });
+            deleteSlot (menuHit.nodeId);
             break;
         case kDeleteMorph:
             selectNode (menuHit.nodeKind, menuHit.nodeId);
@@ -1214,6 +1212,11 @@ bool CanvasView::deleteSelection()
         cutEdge (selEdge);
         return true;
     }
+    if (sel == Sel::Node && selKind == sqn::CanvasKind::Slot)
+    {
+        deleteSlot (selId);
+        return true;
+    }
     if (sel == Sel::Node)
     {
         if (const auto cmd = sqn::removeNodeCommand (proc.session().document(), selKind, selId))
@@ -1229,9 +1232,70 @@ bool CanvasView::deleteSelection()
                 setHint (tr (Text::canvas_hint_node_removed, { { "n", juce::String (id) } }));
             }
         }
-        return true;  // a slot, macro, the pad and the output cannot be removed here: nothing happens, the key is still ours
+        return true;  // a macro, the pad and the output cannot be removed here: nothing happens, the key is still ours
     }
     return false;
+}
+
+// The slot goes, its cables are joined or cut (planDeleteSlot): one command, and the line under the canvas says which.
+void CanvasView::deleteSlot (uint32_t id)
+{
+    if (flushEdits)
+        flushEdits();  // a formula typed a moment ago is rewritten too, and must not come back over the result
+    const auto plan = sqn::planDeleteSlot (proc.session().document(), id);
+    if (! plan.command)
+    {
+        if (plan.issue != sqn::DeleteIssue::NoSuchSlot)
+            setHint (deleteRefusal (plan));
+        return;
+    }
+    // its number and role of now: the slots behind it move up
+    const auto& d = proc.session().document();
+    const int at = d.slotIndex (id);
+    const auto name = nodeName (sqn::CanvasKind::Slot, id);
+    const auto role = juce::String (sqn::roleName (d.slots[static_cast<size_t> (at)].role));
+    const bool moved = at + 1 < static_cast<int> (d.slots.size());
+    const auto r = proc.execute (*plan.command);
+    if (! r.ok && reportError)
+    {
+        reportError (r);
+        return;
+    }
+    clearSelection();
+    refresh();
+    setHint (deleteText (name, role, moved, plan));
+}
+
+juce::String CanvasView::deleteRefusal (const sqn::DeletePlan& p) const
+{
+    if (p.issue == sqn::DeleteIssue::NodeNeedsIt)
+    {
+        juce::StringArray names;
+        for (const auto k : p.nodes)
+            names.add (k == 0 ? nodeName (sqn::CanvasKind::Xy, 1) : nodeName (sqn::CanvasKind::Morph, k));
+        return tr (Text::canvas_delete_node, { { "names", names.joinIntoString (", ") } });
+    }
+    return tr (Text::canvas_delete_refused, { { "reason", p.errors.empty() ? juce::String() : msg (p.errors.front()) } });
+}
+
+// Called after the edit: the numbers are the ones the canvas shows now.
+juce::String CanvasView::deleteText (const juce::String& name, const juce::String& role, bool moved, const sqn::DeletePlan& p) const
+{
+    juce::StringArray lines;
+    lines.add (tr (Text::canvas_delete_done, { { "node", name }, { "role", role } }));
+    if (moved)
+        lines.add (tr (Text::canvas_delete_moved));
+    for (const auto& e : p.effects)
+    {
+        const auto to = nodeName (e.target.kind, e.target.id);
+        const auto from = nodeName (e.source.kind, e.source.id);
+        using K = sqn::DeleteEffect::Kind;
+        const auto key = e.kind == K::Joined ? Text::canvas_delete_joined : e.kind == K::Cut ? Text::canvas_delete_cut
+                       : e.kind == K::Constant ? Text::canvas_delete_one : e.kind == K::PlainNote ? Text::canvas_delete_note
+                       : e.kind == K::Passes ? Text::canvas_delete_passes : Text::canvas_delete_output;
+        lines.addIfNotAlreadyThere (tr (key, { { "to", to }, { "from", from } }));
+    }
+    return lines.joinIntoString (" ");
 }
 
 bool CanvasView::keyPressed (const juce::KeyPress& k)

@@ -27,6 +27,7 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 - **Arrange** on the canvas sorts the nodes and untangles the cables. Cables run around nodes, and you see which macro drives the resonance or an effect.
 - **Canvas:** every slot shows its curve, dropping a node onto a cable switches it in between, a right-click opens a menu, and the way into a
   Shaper's `x` has a cable.
+- **Deleting a slot on the canvas** joins what led into it with what it fed; what cannot be joined is cut. One undo step.
 - A **MIDI lamp** and SQN's own **CPU load** in the status line.
 - "Add slot" and "Library" stay visible in a bar under the slots; the Master has its slider in small windows too.
 - "About Sine Qua Non" is also in the plug-in's settings menu.
@@ -40,6 +41,7 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 
 ### Fixed
 
+- Deleting, moving or inserting a slot now also keeps the control formulas of morph nodes pointing at the same slots.
 - A note could sound for ever after you bypassed the plug-in; held notes and echoes could come back after the DAW asked for silence.
 - Saving a project while you were editing could damage it or crash the DAW; loading from a DAW background thread could hang.
 - A held note could sound for ever if you switched from Poly to Mono or Legato and struck the same key again.

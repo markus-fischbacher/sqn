@@ -261,6 +261,11 @@ and the pad position; the pitch input takes only Pitch slots to the left; a morp
 | Derived | not possible | refused with the reason |
 | Shaper input (`x`) | not possible | refused with the reason (`DisconnectIssue::ShaperInput`) |
 
+**Delete a slot** (`planDeleteSlot`, `graph_delete.cpp`, the opposite of `planSplice`; rules: SPEC-oberflaeche section 6): returns one `Batch`
+(formula edits, pitch sources, `SetMorph`, `SetXy`, then `RemoveSlot`) and a list of what was joined and cut, or why not (`NodeNeedsIt`,
+`Refused` with the diagnostics when the patch would compile worse). `RemoveSlot` alone still refuses a slot that is read. `AddSlot`, `MoveSlot`
+and `RemoveSlot` renumber `sN` in control formulas of morph nodes as well as in slot formulas.
+
 **Node positions** (`SetNodePos`, `Document::canvas`, file field `layout`, SPEC-patchformat 3b): canvas units, one entry per node, `clear` removes it (the inverse of
 the first move). A node without an entry sits at `defaultNodePos()`: slots left to right by number, a morph node or pad in a column of its own behind the slot it
 reads last (the slots behind it move one column right), macros above, output right. The command has the mask `ChangeLayout`: nothing is compiled or published.

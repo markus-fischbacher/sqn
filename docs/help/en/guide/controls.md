@@ -98,7 +98,7 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | Mouse wheel, or two fingers on the trackpad | Move the view |
 | Hold **Cmd** (Ctrl) and use the wheel, or pinch with two fingers | Zoom |
 | Double-click a slot node | Open the slot |
-| Click a cable or a node, then **Delete** or Backspace | Cut the cable or remove the morph node |
+| Click a cable or a node, then **Delete** or Backspace | Cut the cable, delete the slot or the morph node |
 
 When a Shaper takes the signal as `x`, a cable runs to it from the nearest Osc or Shaper below. You cannot cut this cable: the slot number decides where `x` comes from. Change it in the formula.
 
@@ -109,6 +109,8 @@ If it gets hard to read, click **Arrange** at the top. SQN puts the nodes from l
 Every slot node shows the slot's curve in small, in the colour and line style of its signal. Zoomed far out it is left out.
 
 **Switching a node into a cable:** drag a slot onto a cable until the cable lights up, then let go. A → B becomes A → your slot → B. The line below the canvas tells you beforehand what will happen, or why it cannot. If the formula of the target reads the source in several places, **all** of them are replaced. **Undo** takes the whole thing back in one step.
+
+**Deleting a slot** (right-click or **Delete**) is the opposite: A → slot → B becomes A → B. A is the signal of the same kind that the slot took: the name added at the very end of its formula (like `s1` in `sin(tau * ph) + s1`), else for a Shaper its `x`, else the slot or morph node named last. What cannot be joined is cut. A switched-off slot goes without changing the sound. The line below the canvas says what happened, and **Undo** brings it all back in one step. Nothing is deleted if a morph node or the XY pad needs the slot and nothing can take its place, or if the patch would no longer run without it (without an Osc, for example).
 
 **Right-click** (or **Shift+F10**) on a node, a cable, a port or the empty area opens a menu with what you can do there. What you cannot do is grey, with the reason below.
 

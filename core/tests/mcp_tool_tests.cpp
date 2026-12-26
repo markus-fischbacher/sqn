@@ -2235,7 +2235,10 @@ void testSaveNeverChanges(const fs::path& dir) {
         return all;
     };
     const auto before = patches();
+    // Where upper and lower case are different files (Linux), another spelling is a free name.
+    const bool sameFile = fs::exists(dir / "Presets" / "REAL.sqnpatch");
     for (const char* name : {"Planted", "planted", "Real", "REAL"}) {
+        if (!sameFile && !fs::exists(dir / "Presets" / (std::string(name) + ".sqnpatch"))) continue;
         server.services.lastSave = {};
         CHECK(failed(server.call("save_preset", server.write("\"name\":\"" + std::string(name) + "\"")), "SQN-R004"));
     }

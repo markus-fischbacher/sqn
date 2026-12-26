@@ -158,7 +158,7 @@ Socket listenOn(int port, int& actual) {
 #endif
     sockaddr_in a = loopback(port);
     socklen_t len = sizeof a;
-    if (::bind(s, reinterpret_cast<const sockaddr*>(&a), sizeof a) != 0 || ::listen(s, 8) != 0 || !prepare(s) ||
+    if (::bind(s, reinterpret_cast<const sockaddr*>(&a), sizeof a) != 0 || ::listen(s, 64) != 0 || !prepare(s) ||
         ::getsockname(s, reinterpret_cast<sockaddr*>(&a), &len) != 0) {
         closeSocket(s);
         return kNoSocket;
@@ -430,6 +430,7 @@ private:
     }
 
     void acceptNew() {
+        // As many as listen() lets wait: with a short queue Linux drops a burst and the client tries again only after 1 s.
         for (int i = 0; i < 64; ++i) {  // bounded, so a flood cannot keep the loop from serving
             const Socket c = ::accept(socket_, nullptr, nullptr);
             if (c == kNoSocket) {

@@ -392,7 +392,7 @@ void Session::record(const std::vector<const CommandResult*>& results, const std
         return;
     }
     if (!open_) {
-        open_.emplace();
+        open_ = Entry{};  // not emplace(): clang rejects it for a nested type with member initializers
         open_->aiBefore = aiBefore;
         redo_.clear();
     }

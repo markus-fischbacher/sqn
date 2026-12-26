@@ -13,6 +13,27 @@
 #include "tools_internal.h"
 
 namespace sqn::mcp {
+// The id is only compared with the list; it is never made into a path.
+Listed findListed(const std::filesystem::path& userDir, const std::string& id, const std::function<bool()>& cancelled) {
+    Listed found;
+    // Only the file the id names is read; for what comes with the product, none.
+    const auto list = scanPresets(userDir, [&](const std::string& file) {  // held: the entries live as long as it does
+        const std::string key = kUserKeyPrefix + file;
+        return !(cancelled && cancelled()) && (key == id || cleanText(key, 512) == id);
+    });
+    for (const PresetEntry& e : list->entries)
+        if (!found.preset && (e.key == id || cleanText(e.key, 512) == id)) found.preset = e;
+    if (found.preset) found.name = found.preset->name;
+    if (id.rfind("template:", 0) == 0) {
+        if (const BuiltinTemplate* t = findTemplate(std::string_view(id).substr(9))) found.sound = t->doc, found.name = t->doc.name;
+    } else if (id.rfind("sound:", 0) == 0) {
+        if (const Sound* s = findSound(std::string_view(id).substr(6))) found.sound = s->doc, found.name = s->name.en;
+    }
+    return found;
+}
+
+ToolResult unknownPreset() { return toolError(ErrorId::McpUnknownPreset, "Call list_presets and use one of the ids from there."); }
+
 namespace {
 
 constexpr auto kDiceDeadline = std::chrono::seconds(30);
@@ -235,38 +256,10 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
     return ToolResult::ok(o + ",\"warnings\":" + w.json() + "}");
 }
 
-// One id of list_presets: a preset of the library, or a template or whole sound.
-struct Listed {
-    std::optional<PresetEntry> preset;
-    std::optional<Document> sound;
-    std::string name;  // as list_presets gives it
-};
-
-// The id is only compared with the list; it is never made into a path.
-Listed findListed(ToolContext& ctx, const std::string& id) {
-    Listed found;
-    // Only the file the id names is read; for what comes with the product, none.
-    const auto list = scanPresets(ctx.services->userDir, [&](const std::string& file) {  // held: the entries live as long as it does
-        const std::string key = kUserKeyPrefix + file;
-        return !ctx.cancelled() && (key == id || cleanText(key, 512) == id);
-    });
-    for (const PresetEntry& e : list->entries)
-        if (!found.preset && (e.key == id || cleanText(e.key, 512) == id)) found.preset = e;
-    if (found.preset) found.name = found.preset->name;
-    if (id.rfind("template:", 0) == 0) {
-        if (const BuiltinTemplate* t = findTemplate(std::string_view(id).substr(9))) found.sound = t->doc, found.name = t->doc.name;
-    } else if (id.rfind("sound:", 0) == 0) {
-        if (const Sound* s = findSound(std::string_view(id).substr(6))) found.sound = s->doc, found.name = s->name.en;
-    }
-    return found;
-}
-
-ToolResult unknownPreset() { return toolError(ErrorId::McpUnknownPreset, "Call list_presets and use one of the ids from there."); }
-
 ToolResult getPreset(const json::Value& args, ToolContext& ctx) {
     if (ctx.services == nullptr) return noServices();
     const std::string id = textArg(args, "id");
-    const Listed found = findListed(ctx, id);
+    const Listed found = findListed(ctx.services->userDir, id, ctx.cancelled);
     if (!found.preset && !found.sound) return unknownPreset();
     const Document& d = found.preset ? found.preset->doc : *found.sound;
     json::Value patch;
@@ -283,7 +276,7 @@ ToolResult getPreset(const json::Value& args, ToolContext& ctx) {
 ToolResult loadPreset(const json::Value& args, ToolContext& ctx) {
     if (ctx.services == nullptr) return noServices();
     const std::string id = textArg(args, "id");
-    const Listed found = findListed(ctx, id);  // read here, never on the message thread
+    const Listed found = findListed(ctx.services->userDir, id, ctx.cancelled);  // read here, never on the message thread
     const std::optional<PresetEntry>& preset = found.preset;
     const std::optional<Document>& sound = found.sound;
     if (!preset && !sound) return unknownPreset();

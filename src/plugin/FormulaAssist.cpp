@@ -295,7 +295,7 @@ void FormulaAssist::update (FormulaEditor& f)
     else
         popup.setVisible (false);
 
-    const auto h = showPopup ? std::nullopt : sqn::argumentHint (text, caretByte, blockLibrary());
+    const auto h = showPopup ? std::nullopt : sqn::argumentHint (text, caretByte, blockLibrary(), lang());
     if (h)
     {
         hintBar.setHint (*h);
@@ -623,7 +623,7 @@ juce::String FunctionPanel::tooltipForRow (int i) const
     if (r == nullptr)
         return {};
     const bool de = lang() == sqn::Lang::De;
-    auto s = juce::String::fromUTF8 (r->sig) + ": " + juce::String::fromUTF8 (de ? r->shortDe : r->shortEn);
+    auto s = juce::String::fromUTF8 (de ? r->sig : r->sigEn) + ": " + juce::String::fromUTF8 (de ? r->shortDe : r->shortEn);
     const juce::String unit = juce::String::fromUTF8 (de ? r->unitDe : r->unitEn);
     if (unit.isNotEmpty())
         s += "\n" + tr (Text::formula_hover_unit, { { "unit", unit } });
@@ -666,7 +666,7 @@ void FunctionPanel::rebuild()
             RowInfo row;
             row.ref = r;
             row.enabled = g.allowed;
-            row.title = utf8 (std::string (std::strcmp (r->kind, "function") == 0 || std::strcmp (r->kind, "stateful") == 0 ? r->sig : r->display));
+            row.title = utf8 (std::string (std::strcmp (r->kind, "function") == 0 || std::strcmp (r->kind, "stateful") == 0 ? (lang() == sqn::Lang::De ? r->sig : r->sigEn) : r->display));
             if (g.allowed)
                 row.detail = juce::String::fromUTF8 (lang() == sqn::Lang::De ? r->shortDe : r->shortEn);
             else

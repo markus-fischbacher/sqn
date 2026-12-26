@@ -72,7 +72,8 @@ struct ArgumentHint {
 };
 // The call the caret is inside of: the innermost open bracket that belongs to a function or stateful operator
 // (plain grouping brackets are skipped, so `clamp(x * (1 + |` still shows clamp).
-std::optional<ArgumentHint> argumentHint(std::string_view text, size_t caret, const BlockLibrary* blocks = nullptr);
+// `lang` chooses the argument names of the signature.
+std::optional<ArgumentHint> argumentHint(std::string_view text, size_t caret, const BlockLibrary* blocks = nullptr, Lang lang = Lang::De);
 
 // ---- the word under hover, caret or click
 struct WordRange {

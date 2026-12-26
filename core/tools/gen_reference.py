@@ -107,13 +107,18 @@ def display(e):
     return e.get("display", e["name"])
 
 
+def sig(e, lang):
+    return e.get("sig_en", e["sig"]) if lang == "en" else e["sig"]
+
+
 def make_header(groups, entries, role_outputs):
     out = ["#pragma once", "// " + GEN_NOTE, "#include <cstring>", "", "namespace sqn {", "",
            "struct ReferenceInfo {",
            "    const char* name;      // page name and language name; k, m, s stand for k1-k64, m1-m8, s1-s8",
            "    const char* display;   // what the user sees, e.g. \"k1–k64\"",
            "    const char* kind;      // function | stateful | input | constant",
-           "    const char* sig;       // e.g. \"clamp(x, lo, hi)\"",
+           "    const char* sig;       // e.g. \"clamp(x, lo, hi)\", with the German argument names",
+           "    const char* sigEn;     // the same with English argument names",
            "    int arity;             // -1 for inputs and constants",
            "    const char* roles;     // \"all\" or role names separated by '|'",
            "    const char* shortDe;   // one sentence, for tooltips",
@@ -152,7 +157,8 @@ def make_header(groups, entries, role_outputs):
     for e in entries:
         roles = "all" if e["roles"] == "all" else "|".join(e["roles"])
         ex = e["example"]
-        out.append("    {%s, %s, %s, %s, %d, %s," % (cstr(e["name"]), cstr(display(e)), cstr(e["kind"]), cstr(e["sig"]), e.get("arity", -1), cstr(roles)))
+        out.append("    {%s, %s, %s, %s, %s, %d, %s," % (cstr(e["name"]), cstr(display(e)), cstr(e["kind"]), cstr(e["sig"]), cstr(sig(e, "en")),
+                                                     e.get("arity", -1), cstr(roles)))
         out.append("     %s," % cstr(e["short"]["de"]))
         out.append("     %s," % cstr(e["short"]["en"]))
         unit = e.get("unit", {})
@@ -212,7 +218,7 @@ def make_page(e, groups, byname, lang):
     roles = L["all"] if e["roles"] == "all" else ", ".join(e["roles"])
     ex = e["example"]
     out = ["<!-- " + GEN_NOTE + " -->", "# %s: %s" % (display(e), L["kind"][e["kind"]]), "", e["short"][lang], "",
-           "- **%s:** `%s`" % (L["sig"], e["sig"]),
+           "- **%s:** `%s`" % (L["sig"], sig(e, lang)),
            "- **%s:** %s" % (L["group"], groups[e["group"]][lang]),
            "- **%s:** %s" % (L["roles"], roles),
            "- **%s:** %s" % (L["unit"], e["unit"][lang]),

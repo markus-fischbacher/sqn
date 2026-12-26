@@ -103,7 +103,13 @@ void envelopeValues(const Signal& s, const std::vector<PlayedNote>& notes, Sound
         off = std::max(off, n.start + n.hold);
         together = together && n.start == notes.front().start;
     }
-    const size_t from = std::min(count, static_cast<size_t>(start * 1000.0 + 0.5)), to = std::min(count, static_cast<size_t>(off * 1000.0 + 0.5));
+    // The attack belongs to the first note (or chord): until it is released or the next note starts.
+    double firstOff = 0, next = 1e9;
+    for (const PlayedNote& n : notes)
+        if (n.start == start) firstOff = std::max(firstOff, n.start + n.hold);
+        else next = std::min(next, n.start);
+    const auto ms = [count](double seconds) { return std::min(count, static_cast<size_t>(seconds * 1000.0 + 0.5)); };
+    const size_t from = ms(start), to = ms(off), firstTo = ms(std::min(firstOff, next));
 
     // Attack: the highest sample of the last 25 ms, so that a low note does not dip between its crests.
     std::vector<double> crest(count);
@@ -111,10 +117,10 @@ void envelopeValues(const Signal& s, const std::vector<PlayedNote>& notes, Sound
     for (size_t i = 0; i < count; ++i) {
         for (size_t j = i >= 24 ? i - 24 : 0; j <= i; ++j) crest[i] = std::max(crest[i], peak[j]);
         all = std::max(all, peak[i]);
-        if (i >= from && i < to) most = std::max(most, crest[i]);
+        if (i >= from && i < firstTo) most = std::max(most, crest[i]);
     }
     if (most > kSilentPeak)
-        for (size_t i = from; i < to; ++i)
+        for (size_t i = from; i < firstTo; ++i)
             if (crest[i] >= 0.7 * most) {
                 out.attackMs = static_cast<double>(i - from);
                 break;

@@ -46,7 +46,7 @@ One thing to know: a preset the AI saved, or one you save while the guard is on,
 
 ## Send sound to the AI
 
-This switch is off too. When it is on, the AI gets a 4 second sample of your sound. Some AI programs cannot use the sound. The AI always gets the measured values.
+This switch is off too. When it is on, the AI gets a 4 second sample of your sound. Some AI programs cannot use the sound. The AI always gets the measured values and, if it asks, a picture (level and frequencies over time) of the same sample, never of your playing.
 
 ## Log
 

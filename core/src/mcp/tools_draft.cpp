@@ -130,12 +130,12 @@ namespace {
 
 // A small, complete patch. The tests save and load it, so it cannot go stale.
 constexpr const char* kExamplePatch = R"json({
-"format":"sqn-patch","formatVersion":5,"languageVersion":1,
+"format":"sqn-patch","formatVersion":5,"languageVersion":2,
 "meta":{"description":"A dark, round bass with a short filter snap.","tags":["bass","dark"]},
 "settings":{"voice_mode":1,"filter_resonance":0.2},
 "slots":[
 {"id":1,"role":"amp","formula":"min(t * 200, 1) * (gate + (1 - gate) * exp(-t_off * 12))"},
-{"id":2,"role":"osc","formula":"0.6 * (2 * ph - 1) + 0.4 * sin(tau * ph)"},
+{"id":2,"role":"osc","formula":"0.6 * blsaw(ph) + 0.4 * sin(tau * ph)"},
 {"id":3,"role":"shaper","formula":"tanh(k2 * x)"},
 {"id":4,"role":"filter","formula":"k1 + 18 * exp(-t * 8)"}],
 "knobs":{
@@ -162,6 +162,8 @@ constexpr const char* kGuide =
     "may take its pitch from a pitch slot with \"pitchSource\": <id of that slot>. At most one amp, filter, gate and note_index.\n"
     "Phase ph is in turns (0 to 1): sin(tau * ph) or sin1(ph). t is seconds since the key, t_off seconds since release, gate is 1 "
     "while held, vel and the macros are 0 to 1. Round brackets only, decimal point, powers as pow() or ^.\n"
+    "For waves you hear, use blsaw(ph), blsqr(ph, width) and bltri(ph) (languageVersion 2): they do not alias, while 2 * ph - 1 "
+    "or sqr() do on high notes.\n"
     "KNOBS k1 to k64: a formula reads them; give each a name (at most 14 characters), value, default and a musical range min..max.\n"
     "MACROS m1 to m8 (0 to 1): the few controls a player turns. A macro drives knobs through macroBindings "
     "{knob, macro, min, max}, an effect control or filter_resonance through {setting, macro, min, max}.\n"
@@ -174,6 +176,26 @@ constexpr const char* kGuide =
     "A GOOD PRESET. It sounds musical over the range it is meant for (check a low and a high note). The amp makes it end: it falls "
     "with t_off. Two to four macros change something you can clearly hear over their whole travel. It is not costly: few oversampled "
     "shapers, little unison. Look up functions with get_reference.\n"
+    "LISTENING WITHOUT EARS. render_preview returns \"sound\"; the orientation is measured on the factory presets (note 36 for "
+    "basses and kicks, 48 otherwise), and it moves up with the note played.\n"
+    "- brightness_hz, the centre of the spectrum: below 300 deep or sub bass, 300 to 700 dark or soft, 700 to 1500 medium, "
+    "above 1500 bright, above 4000 hissy (claps, snares, hats).\n"
+    "- energy_share, parts of the energy by frequency: a sub bass has most below_80hz, a pad most 80_to_300hz.\n"
+    "- noise_share, 0 pure tone to 1 pure noise: tones below 0.1 (detuned pads up to 0.3), kicks 0.3 (the gliding pitch), snares 0.5, hats 0.6, claps 1.\n"
+    "- attack_ms, time to full level: below 20 immediate, 200 to 600 swelling, above 900 a slow pad.\n"
+    "- decay_ms, time until 20 dB down while the key is held, null if it holds: below 200 very short, 300 to 1000 plucked, "
+    "above 1500 long.\n"
+    "- level_at_release_db, against the loudest moment: 0 to -3 sustained, below -40 died away before the release.\n"
+    "- release_ms, tail after the key: below 100 tight, above 500 long; still_sounding_at_end means longer than the render.\n"
+    "- pitch_hz and pitch_cents_from_note, the fundamental: within 10 in tune, -1200 an octave below the note; null if there is "
+    "no clear pitch (noise, detuned voices, a glide) or the notes differ.\n"
+    "- stereo_width, 0 mono: up to 0.05 narrow, 0.05 to 0.3 wide, 0.5 unrelated channels. mono_loss_db, level lost in mono: "
+    "above -1.5 is fine, below -3 a problem.\n"
+    "PICTURE. With include_picture you also get level over time, the notes and a spectrogram: use it if you can see images.\n"
+    "MACRO TEST. With macro_test true every macro is rendered at 0 and at 1: fix one with verdict no_audible_effect, and tame "
+    "much_louder_at_1 or much_quieter_at_1.\n"
+    "CHORDS AND SEQUENCES. notes is a list of {note, start_seconds, hold_seconds, velocity}; play a pad as a chord and a bass as "
+    "a short line, with bpm if the formulas use beat.\n"
     "REFUSED. The error says the reason (silent, never_ends, level, invalid_audio, or a compile error) and what was measured: "
     "correct the draft and try again. Limits: one save per second and 100 per program run; a limit error says with retry and "
     "retry_after_seconds whether and when to try again. A taken name gives a free suggestion.\n"

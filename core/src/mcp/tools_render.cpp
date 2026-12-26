@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// render_preview (spec 5.2): one note of a COPY of the patch, through an engine of its own, on the server thread. The
+// render_preview (spec 5.2): notes played by a COPY of the patch, through an engine of its own, on the server thread. The
 // live engine is never touched and nothing is written to a file.
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,9 @@
 #include <limits>
 
 #include "render_lib.h"
+#include "sound.h"
 #include "sqn/phrases.h"
+#include "sqn/ui_logic.h"
 #include "tools_internal.h"
 #include "sqn/mcp/loudness.h"
 
@@ -60,9 +62,9 @@ std::string wav16(const render::Audio& a, int& channels) {
     return o;
 }
 
-// False: stopped (server closing) or over the compute limit.
-bool renderNotes(const Document& d, PatchCompileResult& compiled, const std::vector<int>& notes, int velocity,
-                 double hold, double masterDb, render::Audio& out, const std::function<bool()>& stop, double seconds, bool guard = false, double rate = kRate) {
+// False: stopped (server closing) or over the compute limit. bpm <= 0: no host tempo (120).
+bool renderNotes(const Document& d, PatchCompileResult& compiled, const std::vector<Note>& played, double masterDb, render::Audio& out,
+                 const std::function<bool()>& stop, double seconds, bool guard = false, double rate = kRate, double bpm = 0.0) {
     Synth synth;
     applyEngineSettings(d, synth);  // voices, unison, filter, limiter, effects: as the patch says
     synth.setMasterGainDb(static_cast<float>(masterDb));
@@ -73,8 +75,6 @@ bool renderNotes(const Document& d, PatchCompileResult& compiled, const std::vec
     synth.setPatch(std::move(compiled.patch));
 
     long long frames = 0;
-    std::vector<Note> played;
-    for (const int note : notes) played.push_back(Note{0.0, hold, note, static_cast<double>(velocity)});
     std::vector<TimedEvent> events = toEvents(played, rate, &frames, 0.0);
     frames = static_cast<long long>(seconds * rate);
     out.sampleRate = static_cast<decltype(out.sampleRate)>(rate);
@@ -83,6 +83,9 @@ bool renderNotes(const Document& d, PatchCompileResult& compiled, const std::vec
     std::vector<MidiEvent> block;
     size_t next = 0;
     int count = 0;
+    HostInfo host;
+    host.tempoKnown = bpm > 0.0;
+    if (host.tempoKnown) host.bpm = bpm;
     for (long long pos = 0; pos < frames; pos += kBlock, ++count) {
         if (count % 32 == 0 && stop()) return false;
         const int n = static_cast<int>(std::min<long long>(kBlock, frames - pos));
@@ -91,18 +94,69 @@ bool renderNotes(const Document& d, PatchCompileResult& compiled, const std::vec
             block.push_back(events[next].e);
             block.back().offset = static_cast<int>(std::max(0ll, events[next].pos - pos));
         }
-        synth.process(out.l.data() + pos, out.r.data() + pos, n, nullptr, block.data(), static_cast<int>(block.size()));
+        synth.process(out.l.data() + pos, out.r.data() + pos, n, host.tempoKnown ? &host : nullptr, block.data(), static_cast<int>(block.size()));
     }
     return true;
+}
+
+Signal signalOf(const render::Audio& a) {
+    Signal s;
+    s.rate = static_cast<double>(a.sampleRate);
+    for (const float v : a.l) s.l.push_back(std::isfinite(v) ? static_cast<double>(v) : 0.0);
+    for (const float v : a.r) s.r.push_back(std::isfinite(v) ? static_cast<double>(v) : 0.0);
+    return s;
+}
+
+// `note`, `velocity` and `hold_seconds`, or the list `notes` with those two as defaults of its entries.
+std::optional<ToolResult> readNotes(const json::Value& args, std::vector<PlayedNote>& out) {
+    const int velocity = static_cast<int>(intArg(args, "velocity", 100));
+    const std::optional<double> hold = numberArg(args, "hold_seconds");
+    if (hold && !(*hold >= 0.05 && *hold <= kSeconds)) return toolError(ErrorId::McpRenderLimit, "hold_seconds must be 0.05 to 4.");
+    const json::Value* list = args.find("notes");
+    if (list == nullptr) {
+        out.push_back({0.0, hold.value_or(3.0), static_cast<int>(intArg(args, "note", 48)), velocity});
+        return std::nullopt;
+    }
+    if (args.find("note") != nullptr) return ToolResult::invalid("give note or notes, not both");
+    for (const json::Value& item : list->items) {
+        PlayedNote n;
+        n.note = static_cast<int>(intArg(item, "note"));
+        n.velocity = static_cast<int>(intArg(item, "velocity", velocity));
+        n.start = numberArg(item, "start_seconds").value_or(0.0);
+        const std::optional<double> own = numberArg(item, "hold_seconds");
+        n.hold = own ? *own : std::min(hold.value_or(3.0), kSeconds - n.start);
+        if (!(n.start >= 0.0 && n.hold >= 0.05 && n.start + n.hold <= kSeconds))
+            return toolError(ErrorId::McpRenderLimit, "Each note needs start_seconds from 0, hold_seconds from 0.05 and both together at most 4.");
+        out.push_back(n);
+    }
+    // In the order of time: a key released and struck again at the same moment stays struck.
+    std::stable_sort(out.begin(), out.end(), [](const PlayedNote& a, const PlayedNote& b) { return a.start < b.start; });
+    return std::nullopt;
+}
+
+std::vector<Note> played(const std::vector<PlayedNote>& notes) {
+    std::vector<Note> out;
+    for (const PlayedNote& n : notes) out.push_back(Note{n.start, n.hold, n.note, static_cast<double>(n.velocity)});
+    return out;
+}
+
+// The macros that are meant to do something: read by a formula or bound to a knob, an effect or the resonance.
+std::vector<int> drivingMacros(const Document& d) {
+    std::vector<int> out = usedMacros(d);
+    for (const MacroBinding& b : d.macroBindings)
+        if (b.macro >= 0 && b.macro < kNumMacros) out.push_back(b.macro);
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
 }
 
 ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     if (ctx.services == nullptr) return noServices();
     const std::string instance = textArg(args, "instance_id");
-    const int note = static_cast<int>(intArg(args, "note", 48)), velocity = static_cast<int>(intArg(args, "velocity", 100));
-    const double hold = numberArg(args, "hold_seconds").value_or(3.0);
-    const bool wantAudio = boolArg(args, "include_audio");
-    if (!(hold >= 0.05 && hold <= kSeconds)) return toolError(ErrorId::McpRenderLimit, "hold_seconds must be 0.05 to 4.");
+    const bool wantAudio = boolArg(args, "include_audio"), wantPicture = boolArg(args, "include_picture");
+    const double bpm = numberArg(args, "bpm").value_or(0.0);
+    std::vector<PlayedNote> notes;
+    if (auto no = readNotes(args, notes)) return std::move(*no);
 
     const std::unique_lock<std::mutex> one(ctx.services->render, std::try_to_lock);
     if (!one.owns_lock()) return toolError(ErrorId::McpNotNow, "Another preview is running. Try again.", retryMembers(2));
@@ -124,15 +178,50 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
         return diagnosticError(compiled.errors.front().diag, "The patch does not compile. get_status shows all errors.");
     }
     const auto deadline = std::chrono::steady_clock::now() + kComputeLimit;
-    const auto stop = [&ctx, &instance, deadline] {
-        return ctx.cancelled() || !ctx.hub.has(instance) || std::chrono::steady_clock::now() > deadline;
-    };
-    render::Audio audio;
-    // The person's volume does not count here: the client hears every patch alike.
-    if (!renderNotes(d, compiled, {note}, velocity, hold, settingInfo(Setting::MasterGainDb).def, audio, stop, kSeconds))
+    const auto gone = [&ctx, &instance] { return ctx.cancelled() || !ctx.hub.has(instance); };
+    const auto stop = [&gone, deadline] { return gone() || std::chrono::steady_clock::now() > deadline; };
+    const auto stopped = [&ctx, &instance] {
         return !ctx.hub.has(instance) ? ToolResult::callFailed(CallStatus::UnknownInstance)
                                       : toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.");
+    };
+    // The person's volume does not count here: the client hears every patch alike.
+    const double master = settingInfo(Setting::MasterGainDb).def;
+    render::Audio audio;
+    if (!renderNotes(d, compiled, played(notes), master, audio, stop, kSeconds, false, kRate, bpm)) return stopped();
     const render::Report m = render::measure(audio);
+    const Signal signal = signalOf(audio);
+    const SoundValues sound = analyse(signal, notes, d.setting(Setting::TuningA4));
+
+    // Each macro at 0 and at 1, everything else as it is, as long as the time lasts.
+    std::string macroTest;
+    if (boolArg(args, "macro_test")) {
+        std::string tested, missed;
+        for (const int macro : drivingMacros(d)) {
+            const std::string name = "\"m" + std::to_string(macro + 1) + "\"";
+            std::array<Profile, 2> at;
+            bool done = true;
+            for (int end = 0; end < 2 && done; ++end) {
+                Document moved = d;
+                moved.macros[static_cast<size_t>(macro)].value = static_cast<float>(end);
+                PatchCompileResult again = compilePatch(toPatchDef(moved));
+                render::Audio other;
+                done = again.patch && renderNotes(moved, again, played(notes), master, other, stop, kSeconds, false, kRate, bpm);
+                if (done) at[static_cast<size_t>(end)] = profile(signalOf(other));
+            }
+            if (gone()) return stopped();
+            if (done)
+                tested += std::string(tested.empty() ? "" : ",") + "{\"macro\":" + name + "," + changeMembers(at[0], at[1]) + "}";
+            else
+                missed += std::string(missed.empty() ? "" : ",") + name;
+        }
+        macroTest = "{\"macros\":[" + tested + "],\"not_tested\":[" + missed + "]}";
+    }
+
+    ToolResult r;
+    int width = 0, height = 0;
+    if (wantPicture)
+        r.extraContent.push_back("{\"type\":\"image\",\"data\":\"" + base64(picturePng(signal, notes, width, height)) +
+                                 "\",\"mimeType\":\"image/png\",\"annotations\":{\"audience\":[\"assistant\"]}}");
 
     // The instance may have gone while this thread was computing: then there is nothing to say about it.
     s = ctx.hub.onInstance(instance, [](InstanceHost&) {});
@@ -142,8 +231,20 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     std::string o = "{\"measurements\":{\"peak_db\":" + db(m.peakDb) + ",\"true_peak_db\":" + db(m.truePeakDb) + ",\"lufs\":" + db(m.lufs) +
                     ",\"rms_db\":" + db(render::toDb(m.rms)) + ",\"dc_left\":" + numberJson(m.dcLeft) + ",\"dc_right\":" + numberJson(m.dcRight) +
                     ",\"nan_count\":" + std::to_string(m.nanCount) + ",\"inf_count\":" + std::to_string(m.infCount) +
-                    "}" + (draft != nullptr ? ",\"draft\":true" : "") + ",\"note\":" + std::to_string(note) + ",\"velocity\":" + std::to_string(velocity) + ",\"hold_seconds\":" + numberJson(hold);
-    ToolResult r;
+                    "},\"sound\":" + soundJson(sound) + (draft != nullptr ? ",\"draft\":true" : "");
+    if (args.find("notes") == nullptr) {
+        o += ",\"note\":" + std::to_string(notes[0].note) + ",\"velocity\":" + std::to_string(notes[0].velocity) +
+             ",\"hold_seconds\":" + numberJson(notes[0].hold);
+    } else {
+        std::string list;
+        for (const PlayedNote& n : notes)
+            list += std::string(list.empty() ? "" : ",") + "{\"note\":" + std::to_string(n.note) + ",\"velocity\":" + std::to_string(n.velocity) +
+                    ",\"start_seconds\":" + numberJson(n.start) + ",\"hold_seconds\":" + numberJson(n.hold) + "}";
+        o += ",\"notes\":[" + list + "]";
+    }
+    if (bpm > 0.0) o += ",\"bpm\":" + numberJson(bpm);
+    if (!macroTest.empty()) o += ",\"macro_test\":" + macroTest;
+    if (wantPicture) o += ",\"picture\":{\"width\":" + std::to_string(width) + ",\"height\":" + std::to_string(height) + "}";
     Warnings warnings;
     o += std::string(",\"audio\":{\"requested\":") + (wantAudio ? "true" : "false") + ",\"included\":" + (wantAudio && allowed ? "true" : "false");
     if (wantAudio && allowed) {
@@ -182,7 +283,9 @@ std::optional<double> loudest(Document d, const Scenario& s, const std::function
     PatchCompileResult compiled = compilePatch(toPatchDef(d));
     if (!compiled.patch) return std::nullopt;
     render::Audio audio;
-    if (!renderNotes(d, compiled, s.notes, s.velocity, s.hold, d.setting(Setting::MasterGainDb), audio, stop, s.seconds, guard, rate)) return std::nullopt;
+    std::vector<Note> notes;
+    for (const int note : s.notes) notes.push_back(Note{0.0, s.hold, note, static_cast<double>(s.velocity)});
+    if (!renderNotes(d, compiled, notes, d.setting(Setting::MasterGainDb), audio, stop, s.seconds, guard, rate)) return std::nullopt;
     const size_t window = static_cast<size_t>(0.4 * rate), step = window / 2;
     double most = -std::numeric_limits<double>::infinity();
     render::Audio part;

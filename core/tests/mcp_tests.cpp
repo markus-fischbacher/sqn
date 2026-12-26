@@ -1038,7 +1038,10 @@ struct Writer : Host {
     }
     bool audio = false;
     explicit Writer(const std::string& n = "Writer") { name = n; }
-    bool audioAllowed() override { return audio; }
+    bool audioAllowed() override {
+        ++reads;  // a draft preview asks only this
+        return audio;
+    }
     bool confirmRequired() override { return confirm; }
     bool canConfirm() override { return true; }
 };
@@ -1351,6 +1354,61 @@ void testCloseDuringWork(const fs::path& dir) {
     }
 }
 
+// A draft with eight macros that drive a knob each: with macro_test that is sixteen renders more.
+std::string macroDraft() {
+    std::string knobs, macros, bindings, sum = "0.0";
+    for (int i = 1; i <= 8; ++i) {
+        const std::string n = std::to_string(i), c = i > 1 ? "," : "";
+        sum += " + k" + n;
+        knobs += c + "\"k" + n + "\":{\"value\":0.5,\"min\":0,\"max\":1}";
+        macros += c + "\"m" + n + "\":{\"value\":0.5}";
+        bindings += c + "{\"knob\":\"k" + n + "\",\"macro\":\"m" + n + "\",\"min\":0,\"max\":1}";
+    }
+    return "\"draft\":{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":["
+           "{\"id\":1,\"role\":\"amp\",\"formula\":\"gate * (" + sum + ") / 8\"},"
+           "{\"id\":2,\"role\":\"osc\",\"formula\":\"0.5 * sin(tau * ph)\"}],"
+           "\"knobs\":{" + knobs + "},\"macros\":{" + macros + "},\"macroBindings\":[" + bindings + "]}";
+}
+
+// The macro test of a preview and the check of a draft save, while their instance closes: the last one (the server stops)
+// or one of two (the server stays). Either way M005, and nothing is saved.
+void testCloseDuringDraftWork(const fs::path& dir) {
+    for (const bool save : {false, true})
+        for (const bool other : {false, true}) {
+            Service service(busyOptions(dir));
+            Writer a, b("Other");
+            const std::string id = attach(service, a);
+            const std::string second = other ? attach(service, b) : std::string();
+            const int port = service.status().port;
+            const std::string token = readToken(dir);
+            const Request q = save ? call("save_preset", instanceArgs(id, "\"name\":\"Closing Draft\"," + macroDraft()))
+                                   : call("render_preview", instanceArgs(id, "\"macro_test\":true,\"include_picture\":true,"
+                                                                             "\"hold_seconds\":4," + macroDraft()));
+            a.reads = 0;
+            auto f = std::async(std::launch::async, [&] { return ask(port, token, q); });
+            // A preview has run its first job; a draft save asks the instance for nothing until its check is done.
+            const auto begin = std::chrono::steady_clock::now();
+            while (a.reads == 0 && std::chrono::steady_clock::now() < begin + milliseconds(save ? 40 : 5000)) service.tick();
+            std::this_thread::sleep_for(milliseconds(5));
+            CHECK(f.wait_for(milliseconds(0)) != std::future_status::ready);  // it is still computing
+            const auto start = std::chrono::steady_clock::now();
+            service.detach(id);
+            const auto took = std::chrono::duration_cast<milliseconds>(std::chrono::steady_clock::now() - start).count();
+            while (f.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+            const std::string r = f.get();
+            CHECK(service.status().running == other);
+            CHECK(took < 2000);
+            CHECK(statusOf(r) == 200 && has(r, "SQN-M005"));
+            std::error_code ec;
+            for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+                CHECK(it->path().filename().string().rfind("Closing Draft", 0) != 0);
+            std::printf("mcp: closed during %s (%s): detach %lld ms, answer %s\n", save ? "draft save" : "macro test",
+                        other ? "one of two" : "last", static_cast<long long>(took),
+                        has(r, "SQN-M005") ? "M005" : r.empty() ? "none" : r.substr(0, 300).c_str());
+            if (other) service.detach(second);
+        }
+}
+
 // ---------------------------------------------------------------- load
 
 // Open descriptors and threads of this process; -1 where this is not counted.
@@ -1516,6 +1574,7 @@ int main(int argc, char** argv) {
         testTwoInstances(dir / "two");
         testTwoProcesses(dir / "processes", argv[0]);
         testCloseDuringWork(dir / "work");
+        testCloseDuringDraftWork(dir / "drafts");
         load(dir / "load", std::chrono::seconds(3));
 #if !defined(_WIN32)
         testSilentPorts(dir / "silent");

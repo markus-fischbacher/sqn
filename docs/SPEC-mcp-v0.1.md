@@ -100,7 +100,7 @@ Keine CORS-Header, `OPTIONS` wird abgelehnt.
 | Gleichzeitige Verbindungen | 4 |
 | Anfragen / davon Änderungen | 20 pro s / 5 pro s |
 | Lesen einer Anfrage / Warten auf Message-Thread | 5 s / 2 s |
-| Render | 1 gleichzeitig, höchstens 4 s Ton, höchstens 10 s Rechenzeit |
+| Render | 1 gleichzeitig, höchstens 4 s Ton und 16 Noten, höchstens 10 s Rechenzeit (mit Macro-Test für alles zusammen) |
 | Befehle in einer Gruppe | 1024, Tiefe 4 (`kMaxBatchCommands`, `kMaxBatchDepth`) |
 | Preset speichern | höchstens 1 pro s, Datei höchstens 1 MiB, Ordner höchstens 2000 Dateien |
 
@@ -217,10 +217,10 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
 | `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?` | gespeicherter Name, bei `draft` auch der Pegel | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M021 |
 | `get_proposal` | `proposal_id` | wartet, übernommen, abgelehnt oder verfallen | neu (Abschnitt 7) | M005, M008 |
-| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `include_audio?` (Standard `false`), `draft?` | Messwerte immer, Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
+| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `notes?`, `bpm?`, `macro_test?`, `include_picture?`, `include_audio?` (Standard `false`), `draft?` | Messwerte immer, Bild und Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
 | `get_reference` | `name?` | Referenzeintrag oder Liste | `functions.json` | M013 |
 
-**Messwerte (entschieden O14):** Spitze, True Peak, LUFS, RMS, DC, Zahl der NaN/Inf-Werte. Das gibt es in `render_lib.h` schon und kommt in Version 1. Helligkeit und Attack (Plan) kommen später. Gerendert wird mit eigenem `Synth` auf einer Kopie, außerhalb von Audio- und Message-Thread.
+**Messwerte (entschieden O14):** Spitze, True Peak, LUFS, RMS, DC, Zahl der NaN/Inf-Werte. Das gibt es in `render_lib.h` schon und kommt in Version 1. Helligkeit und Attack (Plan) kommen später. (Seit 26.12.2026 gibt es sie, mit weiteren Werten, siehe 5.2.) Gerendert wird mit eigenem `Synth` auf einer Kopie, außerhalb von Audio- und Message-Thread.
 
 **Bausteine.** Der Server nutzt genau die vier Aufrufe aus `SPEC-bausteine`, Abschnitt 11, und nennt Bausteine nur über die `id`. Alles Weitere folgt Abschnitt 6 dort: freie Regler, Namen in der Sprache Deiner Oberfläche, alles als ein Schritt. Steckt im Patch eine andere Version desselben Bausteins, fragt die Oberfläche „Alle Aufrufe umstellen?“. Ohne `update_versions: true` lehnt der Server deshalb ab (`SQN-M017`).
 
@@ -279,7 +279,7 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
 **Entwurf (26.12.2026).** Mit `draft` (ein ganzer Patch wie bei `load_patch`, als Objekt oder Text) spielt `render_preview` diesen statt des Patches der Instanz. Er wird geprüft und kompiliert wie bei `load_patch`, samt Kostenregel; Master und Limiter bekommen die Standardwerte. Antwort und Messwerte sind dieselben, dazu `draft: true`. An der Instanz ändert sich nichts: keine Revision, kein Undo-Schritt, kein Vorschlag, nichts wird geschrieben. Wird die Instanz während des Renderns geschlossen, bricht es ab (`SQN-M005`).
 
-**Was gerendert wird.** Der Patch der Instanz oder der Entwurf, offline, auf einer Kopie, nie die Live-Ausgabe. Eine einzelne Note, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Ohne `draft` wird der Stand im Plugin gerendert, nie ein noch wartender Vorschlag.
+**Was gerendert wird.** Der Patch der Instanz oder der Entwurf, offline, auf einer Kopie, nie die Live-Ausgabe. Eine Note oder die Liste `notes`, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM (oder `bpm`) ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Ohne `draft` wird der Stand im Plugin gerendert, nie ein noch wartender Vorschlag.
 
 **Parameter,** alle freiwillig (Standardwerte sind Startwerte):
 
@@ -289,8 +289,39 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 | `velocity` | 1 bis 127 | 100 |
 | `hold_seconds` | 0,05 bis 4 | 3 |
 | `include_audio` | Ja oder Nein | Nein |
+| `notes` | 1 bis 16 Einträge `{note, start_seconds?, hold_seconds?, velocity?}`, statt `note` | – |
+| `bpm` | 20 bis 300 | 120 |
+| `macro_test` | Ja oder Nein | Nein |
+| `include_picture` | Ja oder Nein | Nein |
 
 **Warum die Note wählbar ist:** Ein Kick gehört eine Oktave tiefer geprüft als ein Lead, und ein kurzer Schlag klingt anders als eine gehaltene Fläche. In Deiner DAW erklingt dabei nichts. Das Ergebnis nennt die benutzten Werte. Die Messwerte kommen **immer** und sind für sich vollständig.
+
+**Mehrere Noten (26.12.2026).** `notes` ist ein Akkord (gleicher Start) oder eine kurze Folge. `velocity` und `hold_seconds` der Anfrage sind der Standard für jeden Eintrag; ohne eigene Dauer endet ein Eintrag spätestens bei 4 s. Start plus Dauer über 4 s: `SQN-M012`. `note` und `notes` zusammen sind ein Fehler. Die Antwort nennt dann `notes` statt `note`, `velocity` und `hold_seconds`. Ein Aufruf ohne die neuen Angaben gibt dieselben bisherigen Werte wie vorher.
+
+**Wie der Klang ist (26.12.2026).** Zusätzlich zu den Pegeln unter `measurements` steht unter `sound`, was eine KI wissen muss, die nicht hören kann. Gerechnet wird nur mit den Grundrechenarten, der Wurzel und der eigenen Mathematik-Bibliothek. **Warum:** Gleicher Ton gibt auf jedem Rechner gleiche Werte. Was keinen Sinn hat (Stille, mehrere Tonhöhen), ist `null`.
+
+| Feld | Bedeutung |
+| --- | --- |
+| `silent` | Spitze unter −100 dBFS; dann ist alles andere `null` |
+| `brightness_hz` | Schwerpunkt des Spektrums (nach Amplitude gewichtet) |
+| `energy_share` | Anteile der Energie in fünf Bändern: unter 80, 80–300, 300–2000, 2000–8000, über 8000 Hz; zusammen 1 |
+| `noise_share` | 0 = nur Töne, 1 = nur Rauschen. Gezählt wird, wie gleichmäßig die Energie je Oktave verteilt ist; schnell gleitende Tonhöhe (Kick) zählt teils mit |
+| `attack_ms` | vom Start der ersten Note bis 70 % (−3 dB) der lautesten Stelle, während die Taste gehalten ist |
+| `decay_ms` | bis der Pegel 20 dB unter die lauteste Stelle gefallen ist, noch während gehalten; `null`: er fällt nicht so weit |
+| `level_at_release_db` | Pegel beim Loslassen gegen die lauteste Stelle (0 = hält, unter −40 = schon ausgeklungen) |
+| `release_ms` | vom letzten Loslassen bis 40 dB unter die Spitze |
+| `still_sounding_at_end` | klingt nach 4 s noch; dann ist `release_ms` `null` |
+| `pitch_hz`, `pitch_cents_from_note` | gefundener Grundton und Abstand zur gespielten Note (−1200 = eine Oktave tiefer); `null` ohne klare Tonhöhe oder bei verschiedenen Noten |
+| `stereo_width` | Anteil der Seite: 0 = Mono, 0,5 = unabhängige Kanäle oder nur einer, 1 = gegenphasig |
+| `mono_loss_db` | Pegelverlust, wenn links und rechts addiert werden (0 = keiner, −3 = unabhängig) |
+| `left_minus_right_db` | Schieflage zwischen den Kanälen |
+
+`decay_ms` und `level_at_release_db` gibt es nur, wenn alle Noten gleichzeitig beginnen. Die Orientierung („ab hier dunkel“) steht in der Anleitung für die KI (`preset_guide`) und ist an den Werks-Presets gemessen.
+
+**Macro-Test (26.12.2026).** Mit `macro_test: true` wird jedes Macro, das etwas treibt (eine Formel liest es, oder es ist an Regler, Effekt oder Resonanz gebunden), mit denselben Noten auf 0 und auf 1 gerendert; alles andere bleibt. Je Macro: `level_change_db` (LUFS), `brightness_change_octaves`, `spectrum_change_db` (mittlerer Unterschied der Halboktav-Bänder über die Zeit, ohne den Pegelunterschied), `width_change` und ein `verdict` (`no_audible_effect`, `changes_the_sound`, `much_louder_at_1` und `much_quieter_at_1` ab 6 dB, `silent_at_0`, `silent_at_1`, `silent`). Die 10 s Rechenzeit gelten für alles zusammen; was nicht mehr passt, steht unter `not_tested`. **Warum:** Lieber ein ehrlicher Teil als ein Fehler. Welche Macros das trifft, hängt vom Rechner ab, die Werte selbst nicht.
+
+**Bild (26.12.2026).** Mit `include_picture: true` kommt ein PNG (760 × 490) als weiterer Eintrag in `content` (`type` `image`, `mimeType` `image/png`, [Schema](https://modelcontextprotocol.io/specification/2026-07-28/schema), `ImageContent`): oben der Pegel über der Zeit (Spitze hell, Mittel dunkel, dBFS), in der Mitte die gespielten Noten, unten ein Spektrogramm mit logarithmischer Frequenzachse (30 Hz bis 20 kHz, Farbskala 0 bis −80 dB). Das letzte Loslassen ist als „release“ markiert. Den PNG-Schreiber und die kleine Schrift hat SQN selbst, es gibt keine neue Abhängigkeit. Ein Bild ist je nach Klang etwa 10 bis 130 KiB groß (gemessen an den Werks-Presets), mit Ton zusammen bleibt die Antwort unter 1,5 MiB.
+**Das Bild ist immer erlaubt, wie die Messwerte, auch wenn „Ton an die KI senden“ aus ist** (entschieden, 26.12.2026). **Warum:** Es zeigt nur eine Probe-Wiedergabe des Patches, nie Dein Spiel, und sagt dasselbe wie die Messwerte, nur als Bild. Der Schalter gilt weiter für die WAV.
 
 **So kommt der Ton zurück** ([Tools-Seite, Tool Result und Audio Content](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#audio-content), Typ `AudioContent` im [Schema](https://modelcontextprotocol.io/specification/2026-07-28/schema)):
 
@@ -426,6 +457,7 @@ CI prüft: jedes Werkzeug hat Beschreibung, Schema, Beispiel; jede genannte ID e
 - Master: `load_patch` und `load_preset` ändern ihn nicht.
 - Limiter: `set_setting` abgelehnt; `load_patch` und `load_preset` laden, Deine Limiter-Einstellungen bleiben, M014 steht im Ergebnis.
 - `render_preview`: ohne `include_audio` kein Ton; mit Ton bei Schalter aus nur Messwerte und M018; bei Schalter an gültige WAV (16 Bit, 48 kHz, 4 s), Mono bei gleichen Kanälen, Antwort unter 1,5 MiB, keine neue Datei auf der Platte; gleicher Patch mit gleichen Angaben zweimal gibt gleiche Bytes; Note, Anschlag und Dauer außerhalb des Bereichs werden abgelehnt; Regler-Drehen und Spielen während des Renders ändern nichts am Ton.
+- `render_preview` (26.12.2026): Messwerte an Klängen mit bekannter Antwort (Sinus 440 Hz, Rauschen, Anschlag, Abfall, Ausklang, Verstimmung, nur ein Kanal, Stille, Formeln ohne Zahl); Macro-Test mit einem wirkungslosen und einem starken Macro; Noten, Tempo und Grenzen; PNG mit gültiger Struktur, gleiche Anfrage gleiche Bytes, Bild auch ohne den Ton-Schalter.
 - `save_preset`: vergebener Name (auch nur anders groß geschrieben) speichert nichts; keine Aktion ändert eine vorhandene Datei; Pfadzeichen abgelehnt; Datei entsteht gleichzeitig von außen; voller Ordner; Vorschlag abgelehnt schreibt nichts.
 - `undo`: nur bei einem MCP-Schritt oben; nach Deiner Änderung M015.
 - Würfel und Bausteine: gleiche Ergebnisse wie über die Oberfläche; abweichende Baustein-Version ohne `update_versions` abgelehnt.
@@ -621,31 +653,9 @@ Aus der Prüfung geändert:
 
 Von Maxx freigegeben: Probe eines Entwurfs, Speichern eines Entwurfs, Anleitung für die KI (5.2, 5.3, 6). Ohne Bestätigungsmodus soll eine KI eine ganze Reihe Presets allein bauen können. Startwerte, noch nicht nach Gehör geprüft: die 4 s für den Ausklang, die Phrasen je Kategorie, die 3 dB Spielraum beim Pegel. Die Prüfung spielt nur diese Phrase: Ein Klang, der erst bei einer anderen Note oder Anschlagstärke entgleist, fällt nicht auf.
 
-### 13.10 Prüfung des Test-Gates (26.12.2026, Zweig `mcp/protocol-tests`)
+### 13.10 Die KI sieht und misst den Klang (26.12.2026)
 
-Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm, auf dem Stand `840f53e` (mit 13.7 bis 13.9 und 13.11), wo nichts anderes steht. **Ein Test mit einem echten KI-Client ist nicht gemacht.**
-
-**Inspector 2.20.0** (Kommandozeile, Node 26.14.0, Ära `modern`) gegen einen lokal gestarteten Server (`sqn_mcp_tests <Ordner> --serve <Sekunden>`, zwei Instanzen):
-
-- `tools/list`: 26 Werkzeuge, 11 davon mit `readOnlyHint`. Alle 26 sind mindestens einmal mit gültiger Eingabe erfolgreich aufgerufen.
-- `resources/list`, `resources/templates/list` und `resources/read` passen zu Abschnitt 6. Unbekannte URIs: `-32602`.
-- `server/discover` kann man in der Kommandozeile nicht einzeln aufrufen; in den Ären `modern` und `auto` verbindet er sich trotzdem, `legacy` bekommt `-32022`.
-- Typische Fehler (unbekannte Instanz M005, alte Revision M006, Formel mit Fehler, Limiter und Master M011, Preset M010, Name vergeben R004, Name mit Pfad R003, Baustein M016, Referenz M013, Render-Grenze M012, `undo` ohne KI-Schritt M015, fehlendes oder falsches Argument, unbekanntes Werkzeug) kommen wie beschrieben an.
-- Entwürfe (13.9): `render_preview` und `save_preset` mit `draft` sowie `get_reference` `preset_guide` laufen.
-- Probe mit Ton: WAV, 4 s, mono, Antwort rund 0,5 MiB. Bei ausgeschaltetem Schalter nur Messwerte und M018.
-- Ohne oder mit falschem Token beginnt der Inspector eine OAuth-Anmeldung (wie in 13.2), mit `Origin`-Kopf meldet er 403.
-- Mit `--strict` zwei **Hinweise** zur Übertragbarkeit: `load_patch.patch` und `set_setting.value` nennen im Schema keinen Typ. Gültig nach JSON Schema 2020-12; ob ein Ziel-Client sich daran stört, ist offen.
-
-**Automatische Tests** (laufen in `ctest`, ohne Netz außer `127.0.0.1`): neu sind zwei Instanzen in einem Prozess und zwei Prozesse mit gleichzeitigen Clients (Änderungen, Rückgängig, Vorschläge, Speichern unter demselben Namen), Schließen während Anfragen, Vorschau, Wurf und Messung, Last mit kaputten und langsamen Verbindungen, An/Aus und Instanzen, die kommen und gehen, sowie die bisher fehlenden Punkte aus Abschnitt 9.
-
-**Gefunden und behoben:**
-
-- Schloss die letzte Instanz, während eine Anfrage wartete oder rechnete, bekam der Client gar keine Antwort. Jetzt kommt M005 (oder das fertige Ergebnis). Vorschau und Würfel meldeten dabei außerdem „dauert zu lange“ statt M005.
-- Den Stillstand beim Schließen während eines Speicherns (13.7) hat diese Prüfung unabhängig auch gefunden; die Korrektur aus 13.7 gilt.
-
-**Last und Speicher** (Stand `8d90028` mit den Korrekturen oben): 90 s mit 8 Client-Threads (1230 Runden, 410 Mal aus und wieder an, gut 210 000 beantwortete Anfragen, keine falsche Antwort): Speicher bleibt bei rund 7 MB stehen, offene Dateien und Threads sind danach wie vorher. Die Server-Tests liefen mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund, mit ThreadSanitizer ebenfalls (Stand `8b88560`, also ohne 13.11). Apples AddressSanitizer findet keine Speicherlecks.
-
-**Nicht geprüft:** ein echter KI-Client, die Web-Oberfläche des Inspectors, RealtimeSanitizer (fehlt im Apple-Compiler, läuft in CI), Windows, Live und Logic.
+Von Maxx freigegeben: mehr Messwerte, ein Bild auf Wunsch, mehrere Noten mit Tempo und ein Macro-Test (alles 5.2). Die Anleitung nutzt im Beispiel jetzt `blsaw` statt `2 * ph - 1`, weil die einfache Welle bei hohen Noten aliast. Die Schwellen (70 % für den Anschlag, 20 dB für den Abfall, 40 dB für den Ausklang, die Urteile des Macro-Tests) sind Startwerte, nicht nach Gehör geprüft. Ob einzelne KI-Programme das Bild an ihr Modell weitergeben, ist nicht ausprobiert.
 
 ### 13.11 Presets lesen, Tags nennen, Marke „von KI“ (26.12.2026)
 
@@ -656,3 +666,30 @@ Von Maxx freigegeben; das Aussehen im Browser ist noch abzunehmen.
 - **Tags:** Das Schema von `save_preset` nennt die erlaubten Kennungen (erzeugt aus `core/include/sqn/tags.h`), jede Ablehnung eines Werts aus einer Auswahl-Liste nennt die Liste.
 - **Marke „von KI“:** die Tag-Kennung `ai` (Regeln in `SPEC-presetverwaltung`, 3b). Jedes `save_preset` setzt sie, mit und ohne `draft`. Als `tags` kann ein Client sie nicht übergeben (`-32602`); steht sie im `meta` eines Entwurfs, wird sie überlesen und neu gesetzt. `load_patch` übernimmt sie nicht aus der Datei des Clients, sondern lässt sie so, wie sie im laufenden Patch steht. **Warum:** Sonst könnte ein Client sie über den Umweg „laden, Du speicherst“ setzen oder entfernen.
 - **Grenze:** Die Marke sagt, wer **gespeichert** hat. Speichert die KI einen unveränderten Werks-Klang, trägt auch der sie. Ein Klang, den die KI nur geändert oder mit `load_patch` geladen hat und den Du selbst speicherst, trägt sie nicht.
+
+### 13.12 Prüfung des Test-Gates (26.12.2026, Zweig `mcp/protocol-tests`)
+
+Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm, auf dem Stand von `mcp/ui` `3c409e3` (mit 13.7 bis 13.11), wo nichts anderes steht. **Ein Test mit einem echten KI-Client ist nicht gemacht.**
+
+**Inspector 2.20.0** (Kommandozeile, Node 26.14.0, Ära `modern`) gegen einen lokal gestarteten Server (`sqn_mcp_tests <Ordner> --serve <Sekunden>`, zwei Instanzen):
+
+- `tools/list`: 26 Werkzeuge, 11 davon mit `readOnlyHint`. Alle 26 sind mindestens einmal mit gültiger Eingabe erfolgreich aufgerufen.
+- `resources/list`, `resources/templates/list` und `resources/read` passen zu Abschnitt 6. Unbekannte URIs: `-32602`.
+- `server/discover` kann man in der Kommandozeile nicht einzeln aufrufen; in den Ären `modern` und `auto` verbindet er sich trotzdem, `legacy` bekommt `-32022`.
+- Typische Fehler (unbekannte Instanz M005, alte Revision M006, Formel mit Fehler, Limiter und Master M011, Preset M010, Name vergeben R004, Name mit Pfad R003, Baustein M016, Referenz M013, Render-Grenze M012, `undo` ohne KI-Schritt M015, fehlendes oder falsches Argument, unbekanntes Werkzeug) kommen wie beschrieben an.
+- Entwürfe (13.9): `render_preview` und `save_preset` mit `draft` sowie `get_reference` `preset_guide` laufen.
+- Messen und Sehen (13.10): `render_preview` mit `notes`, `bpm`, `macro_test` und `include_picture`. Das Bild kommt als `image/png` an (760 × 490, rund 25 KB, gültige Prüfsummen). Falsche Argumente werden abgelehnt (`-32602` oder M012). Die Kommandozeile wandelt Texte wie `"90"` vor dem Senden in Zahlen um; direkt gesendet lehnt SQN sie ab.
+- Probe mit Ton: WAV, 4 s, mono, Antwort rund 0,5 MiB. Bei ausgeschaltetem Schalter nur Messwerte und M018.
+- Ohne oder mit falschem Token beginnt der Inspector eine OAuth-Anmeldung (wie in 13.2), mit `Origin`-Kopf meldet er 403.
+- Mit `--strict` zwei **Hinweise** zur Übertragbarkeit: `load_patch.patch` und `set_setting.value` nennen im Schema keinen Typ. Gültig nach JSON Schema 2020-12; ob ein Ziel-Client sich daran stört, ist offen.
+
+**Automatische Tests** (laufen in `ctest`, ohne Netz außer `127.0.0.1`): neu sind zwei Instanzen in einem Prozess und zwei Prozesse mit gleichzeitigen Clients (Änderungen, Rückgängig, Vorschläge, Speichern unter demselben Namen), Schließen während Anfragen, Vorschau, Wurf, Messung, Macro-Test und Speichern eines Entwurfs, Last mit kaputten und langsamen Verbindungen, An/Aus und Instanzen, die kommen und gehen, sowie die bisher fehlenden Punkte aus Abschnitt 9.
+
+**Gefunden und behoben:**
+
+- Schloss die letzte Instanz, während eine Anfrage wartete oder rechnete, bekam der Client gar keine Antwort. Jetzt kommt M005 (oder das fertige Ergebnis). Vorschau und Würfel meldeten dabei außerdem „dauert zu lange“ statt M005.
+- Den Stillstand beim Schließen während eines Speicherns (13.7) hat diese Prüfung unabhängig auch gefunden; die Korrektur aus 13.7 gilt.
+
+**Last und Speicher** (Stand `8d90028` mit den Korrekturen oben): 90 s mit 8 Client-Threads (1230 Runden, 410 Mal aus und wieder an, gut 210 000 beantwortete Anfragen, keine falsche Antwort): Speicher bleibt bei rund 7 MB stehen, offene Dateien und Threads sind danach wie vorher. Die Server-Tests liefen mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund, mit ThreadSanitizer ebenfalls. Apples AddressSanitizer findet keine Speicherlecks.
+
+**Nicht geprüft:** ein echter KI-Client, die Web-Oberfläche des Inspectors, RealtimeSanitizer (fehlt im Apple-Compiler, läuft in CI), Windows, Live und Logic.

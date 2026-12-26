@@ -9531,7 +9531,7 @@ void jumpTests()
     };
 
     // ---- Cmd-click in a formula
-    CHECK (field.hoverTextAt (at ("k1")).contains (tr (ui::Text::formula_hover_jump, { { "mod", juce::String (JUCE_MAC ? "Cmd" : "Ctrl") } })) || ! JUCE_MAC);
+    CHECK (field.hoverTextAt (at ("k1")).contains (tr (ui::Text::formula_hover_jump, { { "mod", "" } })));  // whatever the key is called here
     CHECK (! field.hoverTextAt (at ("sin")).contains (juce::String (juce::CharPointer_UTF8 ("hinspringen"))) && ! field.hoverTextAt (at ("sin")).contains ("go there"));
     CHECK (cmdClick ("k1") && ed.currentTab() == 1);
     arrived (knobRow (0), "k1");

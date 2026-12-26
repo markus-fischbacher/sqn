@@ -78,6 +78,22 @@ std::optional<ToolResult> readDraft(const json::Value& draft, Document& out) {
     return std::nullopt;
 }
 
+std::optional<ToolResult> readPreset(const std::filesystem::path& userDir, const std::string& id, Document& out) {
+    const Listed found = findListed(userDir, id);
+    if (!found.preset && !found.sound) return unknownPreset();
+    Document d = found.preset ? found.preset->doc : *found.sound;
+    // As a draft: master and limiter at their defaults, so both are heard alike.
+    for (const Setting s : kPersonsSettings) d.settings[static_cast<size_t>(s)] = settingInfo(s).def;
+    const Session session(d);
+    const CompileStatus& st = session.status();
+    const std::string hint = "Nothing was played: the preset does not compile or costs too much.";
+    if (!st.slots.empty()) return diagnosticError(st.slots.front().errors.front(), hint, st.slots.front().slot);
+    if (!st.nodes.empty()) return diagnosticError(st.nodes.front().errors.front(), hint);
+    if (!st.patch.empty()) return diagnosticError(st.patch.front(), hint);
+    out = std::move(d);
+    return std::nullopt;
+}
+
 std::optional<ToolResult> levelDraft(Document& d, const std::function<bool()>& stop, double& lufs) {
     // The safety net of the dice, without its rules of taste (noise, a low bass, a fast start, how much of it is loud):
     // those judge random throws, not a sound that was written on purpose.
@@ -151,7 +167,7 @@ constexpr const char* kExamplePatch = R"json({
 
 constexpr const char* kGuide =
     "Work on your own: write a draft, render_preview it with \"draft\", correct it, then save_preset with \"draft\". Do not ask the "
-    "person after every step. First read two or three factory presets of the category (list_presets, get_preset). When all are done, finish with one short list of what you saved. A draft never touches the sound the "
+    "person after every step. render_preview with \"preset_id\" plays a saved preset again without sending it. First read two or three factory presets of the category (list_presets, get_preset). When all are done, finish with one short list of what you saved. A draft never touches the sound the "
     "person is playing.\n"
     "\n"
     "STRUCTURE. A draft is a .sqnpatch JSON object: format \"sqn-patch\", formatVersion 5, languageVersion 1 (2 if a formula uses "
@@ -187,7 +203,8 @@ constexpr const char* kGuide =
     "above 1500 bright, above 4000 hissy (claps, snares, hats).\n"
     "- energy_share, parts of the energy by frequency: a sub bass has most below_80hz, a pad most 80_to_300hz.\n"
     "- noise_share, 0 pure tone to 1 pure noise: tones below 0.1 (detuned pads up to 0.3), kicks 0.3 (the gliding pitch), snares 0.5, hats 0.6, claps 1.\n"
-    "- attack_ms, time to full level: below 20 immediate, 200 to 600 swelling, above 900 a slow pad.\n"
+    "- attack_ms, how long the first note rises: until 3 dB below its loudest; a sound that is nearly there within 300 ms "
+    "and stays, only creeping up or wavering, counts from there. Below 20 immediate, 200 to 600 swelling, above 900 a slow pad.\n"
     "- decay_ms, time until 20 dB down while the key is held, null if it holds: below 200 very short, 300 to 1000 plucked, "
     "above 1500 long.\n"
     "- level_at_release_db, against the loudest moment: 0 to -3 sustained, below -40 died away before the release.\n"

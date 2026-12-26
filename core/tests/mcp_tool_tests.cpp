@@ -206,6 +206,9 @@ void testRead(const fs::path& dir) {
     CHECK(failed(server.call("validate_formula", server.read("\"slot\":999,\"text\":\"1.0\"")), "SQN-C"));
     CHECK(succeeded(server.call("get_reference", "{}")) && succeeded(server.call("get_reference", "{\"name\":\"sin1\"}")));
     CHECK(failed(server.call("get_reference", "{\"name\":\"nothing\"}"), "SQN-M013"));
+    // English texts, English argument names.
+    for (const std::string& r : {server.call("get_reference", "{\"name\":\"blsqr\"}"), server.call("get_reference", "{}")})
+        CHECK(has(r, "blsqr(ph, width)") && !has(r, "breite") && !has(r, ", sek)"));
     CHECK(failed(server.call("get_status", "{\"instance_id\":\"00000000000000000000000000000000\"}"), "SQN-M005"));
     CHECK(succeeded(server.call("list_blocks", "{}")) && succeeded(server.call("get_block", "{\"id\":\"heartbeat\"}")));
     CHECK(failed(server.call("get_block", "{\"id\":\"../heartbeat\"}"), "SQN-M016"));
@@ -1347,6 +1350,78 @@ void testGuide(const fs::path& dir) {
     CHECK(p.ok && p.warnings.empty());
 }
 
+// ---------------------------------------------------------------- render_preview of a saved preset, and without an instance
+
+void put(const fs::path& p, const std::string& text);
+std::map<std::string, std::string> files(const fs::path& dir);
+
+void testPresetPreview(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    const std::string draft = goodDraft("\"name\":\"Mine\",\"settings\":{\"master_gain_db\":12,\"limiter\":0}");
+    put(dir / "Presets" / "Mine.sqnpatch", draft);
+    put(dir / "outside.sqnpatch", draft);  // next to the library, not in it
+    const Snapshot before(h);
+    const auto onDisk = files(dir);
+    const auto play = [&server](const std::string& arguments) { return server.call("render_preview", "{" + arguments + "}"); };
+    const std::string half = "\"hold_seconds\":0.5";
+
+    // A factory preset, a template, a whole sound and one of the person's own, none of them with an instance.
+    std::vector<std::string> ids = {"user:Mine.sqnpatch", "template:" + std::string(builtinTemplates().front().id), "sound:" + builtinSounds().front().id};
+    const auto list = scanPresets(dir);
+    for (const PresetEntry& e : list->entries)
+        if (e.factory) ids.push_back(e.key);
+    CHECK(ids.size() > 10);
+    const int sessionCalls = h.sessionCalls;
+    for (const std::string& id : ids) {
+        const std::string r = play(half + ",\"preset_id\":" + jstr(id));
+        CHECK(succeeded(r) && has(structured(r), "\"preset\":true") && has(structured(r), "\"silent\":false"));
+        if (!succeeded(r)) std::printf("  %s %s\n", id.c_str(), r.substr(0, 300).c_str());
+    }
+    CHECK(h.sessionCalls == sessionCalls && Snapshot(h) == before && files(dir) == onDisk && server.services.proposals.list(server.id).empty());
+
+    // The preset sounds like the same patch sent as a draft, master and limiter left out; a draft needs no instance either.
+    const std::string asPreset = structured(play(half + ",\"preset_id\":\"user:Mine.sqnpatch\""));
+    std::string asDraft = structured(play(half + ",\"draft\":" + draft));
+    CHECK(has(asDraft, "\"draft\":true"));
+    if (const size_t at = asDraft.find("\"draft\":true"); at != std::string::npos) asDraft.replace(at, 12, "\"preset\":true");
+    CHECK(asDraft == asPreset);
+    // With an instance named the answer is the same.
+    CHECK(structured(server.call("render_preview", server.read(half + ",\"preset_id\":\"user:Mine.sqnpatch\""))) == asPreset);
+
+    // Exactly one source.
+    CHECK(has(play(half), "-32602") && has(play(half), "instance_id"));
+    CHECK(has(play("\"preset_id\":\"user:Mine.sqnpatch\",\"draft\":" + draft), "-32602"));
+    CHECK(has(server.call("render_preview", server.read("\"preset_id\":\"user:Mine.sqnpatch\",\"draft\":" + draft)), "-32602"));
+    CHECK(failed(play("\"instance_id\":\"00000000000000000000000000000000\",\"preset_id\":\"user:Mine.sqnpatch\""), "SQN-M005"));
+    // Ids are only compared with the list, never made into a path.
+    for (const std::string& bad : {std::string("user:../outside.sqnpatch"), std::string("../outside.sqnpatch"), (dir / "outside.sqnpatch").string(),
+                                   std::string("factory:none"), std::string("template:none"), std::string("")})
+        CHECK(failed(play("\"preset_id\":" + jstr(bad)), "SQN-M010"));
+
+    // The limits are those of every preview.
+    CHECK(failed(play("\"hold_seconds\":30,\"preset_id\":\"user:Mine.sqnpatch\""), "SQN-M012"));
+    std::string heavy = "pow(x + 1.5, 2.5)";
+    for (int i = 0; i < 5; ++i) heavy = "(" + heavy + " + " + heavy + ")";
+    std::string slots = "{\"id\":1,\"role\":\"osc\",\"formula\":\"sin(tau * ph)\"}";
+    for (int i = 2; i <= 8; ++i) slots += ",{\"id\":" + std::to_string(i) + ",\"role\":\"shaper\",\"oversample\":8,\"formula\":" + jstr(heavy) + "}";
+    put(dir / "Presets" / "Costly.sqnpatch", "{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":[" + slots + "]}");
+    CHECK(failed(play("\"preset_id\":\"user:Costly.sqnpatch\""), "SQN-P033"));
+    put(dir / "Presets" / "Broken.sqnpatch", draftOf(kAmp, "sin1("));
+    CHECK(failed(play("\"preset_id\":\"user:Broken.sqnpatch\""), "SQN-P"));
+
+    // Sending audio stays the person's switch, with or without an instance.
+    const std::string audio = "\"include_audio\":true,\"preset_id\":\"user:Mine.sqnpatch\"";
+    std::string r = play(audio);
+    CHECK(succeeded(r) && has(r, "SQN-M018") && !has(r, "\"type\":\"audio\""));
+    h.audio = true;
+    CHECK(has(play(audio), "\"type\":\"audio\""));
+    r = play("\"include_picture\":true,\"macro_test\":true,\"preset_id\":" + jstr(ids.back()));
+    CHECK(succeeded(r) && has(r, "\"type\":\"image\"") && has(structured(r), "\"macro_test\""));
+    CHECK(Snapshot(h) == before);
+}
+
 // ---------------------------------------------------------------- what render_preview says about a sound (spec 5.2)
 
 // The structured answer of one preview, parsed; the body goes to `body` if given.
@@ -1405,6 +1480,21 @@ void testSound(const fs::path& dir) {
     CHECK(near(heard(v, "attack_ms"), 700, 30));
     v = preview(server, soundDraft("min(t * 10, 1) * gate", "0.5 * sin(tau * ph)"));
     CHECK(near(heard(v, "attack_ms"), 70, 12));
+
+    // Nearly there at once and then creeping up or wavering: the attack is the fast start, not the last crest (that would be
+    // over 600 ms here).
+    v = preview(server, soundDraft("min(t / 0.07, 1) * gate * (0.62 + 0.38 * min(t / 3, 1))", "0.5 * sin(tau * ph)"));
+    CHECK(near(heard(v, "attack_ms"), 72, 12));
+    v = preview(server, soundDraft("min(t / 0.07, 1) * gate * (0.66 + 0.04 * sin(tau * 6 * t) + 0.3 * min(max(t - 0.8, 0), 1))",
+                                   "0.5 * sin(tau * ph)"));
+    CHECK(near(heard(v, "attack_ms"), 72, 15));
+    // A first pulse that goes away again is not the sound: the swell behind it counts.
+    v = preview(server, soundDraft("gate * max(0.65 * select(t < 0.1, 1, 0), min(t, 1))", "0.5 * sin(tau * ph)"));
+    CHECK(near(heard(v, "attack_ms"), 700, 30));
+    // A sequence: the attack of the first note, not the way to a louder later one.
+    v = preview(server, "\"notes\":[{\"note\":57,\"hold_seconds\":0.5,\"velocity\":40},{\"note\":57,\"start_seconds\":1,\"velocity\":127}]," +
+                            soundDraft("min(t / 0.07, 1) * gate * vel", "0.5 * sin(tau * ph)"));
+    CHECK(near(heard(v, "attack_ms"), 50, 12));
 
     // Dies away while held (20 dB after 0.23 s), and a long tail after the release (40 dB after 0.92 s).
     v = preview(server, soundDraft("exp(-t * 10)", "0.5 * sin(tau * ph)"));
@@ -2143,6 +2233,7 @@ int main(int argc, char** argv) {
     testPresets(dir / "presets");
     testBlocksAndDice(dir / "blocks");
     testDraftPreview(dir / "draft-preview");
+    testPresetPreview(dir / "preset-preview");
     testDraftRefused(dir / "draft-refused");
     testDraftSave(dir / "draft-save");
     testDraftConfirm(dir / "draft-confirm");

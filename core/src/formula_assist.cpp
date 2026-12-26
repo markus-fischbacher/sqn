@@ -22,6 +22,7 @@ SyntaxKind kindOf(const ReferenceInfo& r) {
 }
 
 const char* shortOf(const ReferenceInfo& r, Lang lang) { return lang == Lang::De ? r.shortDe : r.shortEn; }
+const char* sigOf(const ReferenceInfo& r, Lang lang) { return lang == Lang::De ? r.sig : r.sigEn; }
 
 std::string lower(std::string_view s) {
     std::string o(s);
@@ -179,7 +180,7 @@ CompletionList completions(std::string_view text, size_t caret, Role role, int s
         }
         x.kind = kindOf(*c.ref);
         x.isCall = isCallKind(*c.ref);
-        x.sig = isCallKind(*c.ref) ? c.ref->sig : c.name;
+        x.sig = isCallKind(*c.ref) ? sigOf(*c.ref, lang) : c.name;
         x.shortText = shortOf(*c.ref, lang);
         res.items.push_back(std::move(x));
     }
@@ -229,7 +230,7 @@ const BlockDef* blockNamed(std::string_view word, const BlockLibrary* blocks) {
 }
 }  // namespace
 
-std::optional<ArgumentHint> argumentHint(std::string_view text, size_t caret, const BlockLibrary* blocks) {
+std::optional<ArgumentHint> argumentHint(std::string_view text, size_t caret, const BlockLibrary* blocks, Lang lang) {
     caret = std::min(caret, text.size());
     std::vector<Frame> stack;
     for (size_t i = 0; i < caret; ++i) {
@@ -243,7 +244,7 @@ std::optional<ArgumentHint> argumentHint(std::string_view text, size_t caret, co
         ArgumentHint h;
         h.ref = it->call;
         h.block = it->block;
-        h.sig = it->call ? std::string(it->call->sig) : blockSignature(*it->block);
+        h.sig = it->call ? std::string(sigOf(*it->call, lang)) : blockSignature(*it->block);
         h.argIndex = it->commas;
         // Arguments inside the signature: "name(a, b, c)", split at the commas of the outer bracket.
         const size_t open = h.sig.find('(');
@@ -282,7 +283,7 @@ std::optional<HoverHelp> hoverHelp(std::string_view text, size_t pos, Lang lang,
     if (const BlockDef* d = blockNamed(word, blocks))
         return HoverHelp{blockSignature(*d), d->tooltip.in(lang), "", "block/" + d->id + ".md"};
     if (!r) return std::nullopt;
-    return HoverHelp{r->sig, shortOf(*r, lang), lang == Lang::De ? r->unitDe : r->unitEn, referencePageFile(word)};
+    return HoverHelp{sigOf(*r, lang), shortOf(*r, lang), lang == Lang::De ? r->unitDe : r->unitEn, referencePageFile(word)};
 }
 
 std::string helpPageOfWord(std::string_view word, const BlockLibrary* blocks) {
@@ -309,7 +310,7 @@ std::vector<PanelGroup> panelGroups(Role role, Lang lang, std::string_view query
     rest.allowed = false;
     auto matches = [&](const ReferenceInfo& r, const ReferenceGroup& g) {
         if (q.empty()) return true;
-        const std::string hay = lower(std::string(r.name) + " " + r.display + " " + r.sig + " " + shortOf(r, lang) + " " + (lang == Lang::De ? g.nameDe : g.nameEn));
+        const std::string hay = lower(std::string(r.name) + " " + r.display + " " + sigOf(r, lang) + " " + shortOf(r, lang) + " " + (lang == Lang::De ? g.nameDe : g.nameEn));
         return hay.find(q) != std::string::npos;
     };
     for (int gi = 0; gi < kReferenceGroupCount; ++gi) {

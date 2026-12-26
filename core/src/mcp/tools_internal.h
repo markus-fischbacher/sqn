@@ -2,6 +2,7 @@
 // What the tool files share. Everything that takes an InstanceHost runs on the message thread, inside a job of the hub.
 #pragma once
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -12,6 +13,7 @@
 
 #include "sqn/mcp/text.h"
 #include "sqn/mcp/tools.h"
+#include "sqn/preset_files.h"
 
 namespace sqn::mcp {
 
@@ -35,6 +37,8 @@ inline constexpr size_t kMaxName = 128, kMaxMessage = 512, kMaxListed = 32;
 // ---- drafts (tools_draft.cpp): a patch of the client's that never becomes the instance's (spec 5.2, 5.3)
 // Parses, cleans and compiles it like load_patch does; nothing: `out` holds it.
 std::optional<ToolResult> readDraft(const json::Value& draft, Document& out);
+// A saved preset as render_preview plays it: cleared of what belongs to the person and checked like a draft.
+std::optional<ToolResult> readPreset(const std::filesystem::path& userDir, const std::string& id, Document& out);
 // The safety net and the factory level (patch_gain_db is set); nothing: passed, `lufs` is the level reached.
 std::optional<ToolResult> levelDraft(Document& d, const std::function<bool()>& stop, double& lufs);
 // The members that tell an unattended client whether to try again; negative: not by itself.
@@ -44,6 +48,17 @@ void cleanTexts(Document& d);
 std::string retryMembers(int afterSeconds);
 inline constexpr const char* kPresetGuideName = "preset_guide";
 std::string presetGuideJson();
+
+// ---- presets (tools_library.cpp)
+// One id of list_presets: a preset of the library, or a template or whole sound. Empty: no such id.
+struct Listed {
+    std::optional<PresetEntry> preset;
+    std::optional<Document> sound;
+    std::string name;  // as list_presets gives it
+};
+// The id is only compared with the list; it is never made into a path.
+Listed findListed(const std::filesystem::path& userDir, const std::string& id);
+ToolResult unknownPreset();
 
 // ---- arguments (they passed the schema, so types and required members are known to be right)
 std::string textArg(const json::Value& args, std::string_view key, std::string fallback = {});

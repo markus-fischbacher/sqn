@@ -237,6 +237,10 @@ int main() {
         CHECK(h && h->ref == findReference("sin") && h->argIndex == 0);
         h = argumentHint(t, t.size());
         CHECK(h && h->ref == findReference("clamp") && h->argIndex == 2);
+        h = argumentHint("blsqr(ph, ", 10);  // German argument names, or English ones on request
+        CHECK(h && h->sig == "blsqr(ph, breite)");
+        h = argumentHint("blsqr(ph, ", 10, nullptr, Lang::En);
+        CHECK(h && h->sig == "blsqr(ph, width)" && h->sig.substr(static_cast<size_t>(h->argBegin), static_cast<size_t>(h->argEnd - h->argBegin)) == "width");
         h = argumentHint("clamp(x * (1 + ", 15);  // a plain bracket is skipped
         CHECK(h && h->ref == findReference("clamp") && h->argIndex == 0);
     }

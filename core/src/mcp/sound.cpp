@@ -103,7 +103,13 @@ void envelopeValues(const Signal& s, const std::vector<PlayedNote>& notes, Sound
         off = std::max(off, n.start + n.hold);
         together = together && n.start == notes.front().start;
     }
-    const size_t from = std::min(count, static_cast<size_t>(start * 1000.0 + 0.5)), to = std::min(count, static_cast<size_t>(off * 1000.0 + 0.5));
+    // The attack belongs to the first note (or chord): until it is released or the next note starts.
+    double firstOff = 0, next = 1e9;
+    for (const PlayedNote& n : notes)
+        if (n.start == start) firstOff = std::max(firstOff, n.start + n.hold);
+        else next = std::min(next, n.start);
+    const auto ms = [count](double seconds) { return std::min(count, static_cast<size_t>(seconds * 1000.0 + 0.5)); };
+    const size_t from = ms(start), to = ms(off), firstTo = ms(std::min(firstOff, next));
 
     // Attack: the highest sample of the last 25 ms, so that a low note does not dip between its crests.
     std::vector<double> crest(count);
@@ -111,14 +117,28 @@ void envelopeValues(const Signal& s, const std::vector<PlayedNote>& notes, Sound
     for (size_t i = 0; i < count; ++i) {
         for (size_t j = i >= 24 ? i - 24 : 0; j <= i; ++j) crest[i] = std::max(crest[i], peak[j]);
         all = std::max(all, peak[i]);
-        if (i >= from && i < to) most = std::max(most, crest[i]);
+        if (i >= from && i < firstTo) most = std::max(most, crest[i]);
     }
+    // The first moment within 3 dB of the loudest. Earlier only for a sound that is nearly there at once and stays: within the
+    // first 300 ms within 4.4 dB (0.6), and for the next 300 ms neither more than 1 dB (1.12) louder nor more than 4.4 dB
+    // quieter. So a sound that creeps up or wavers afterwards has its attack at the start, not at its last crest; a slower ramp
+    // or swell, or a first pulse that goes away again, keeps the 3 dB value.
+    constexpr size_t kQuick = 300, kAhead = 300;
+    double sofar = 0;
     if (most > kSilentPeak)
-        for (size_t i = from; i < to; ++i)
-            if (crest[i] >= 0.7 * most) {
+        for (size_t i = from; i < firstTo; ++i) {
+            sofar = std::max(sofar, crest[i]);
+            bool there = crest[i] >= 0.7 * most;
+            if (!there && i - from <= kQuick && sofar >= 0.6 * most) {
+                const auto at = crest.begin() + static_cast<std::ptrdiff_t>(i);
+                const auto [low, high] = std::minmax_element(at, at + static_cast<std::ptrdiff_t>(std::min(kAhead, firstTo - i)));
+                there = *high <= 1.12 * sofar && *low >= 0.6 * sofar;
+            }
+            if (there) {
                 out.attackMs = static_cast<double>(i - from);
                 break;
             }
+        }
 
     // Level while held: the mean power of the last 50 ms. Only for notes struck together.
     if (together && to > from) {

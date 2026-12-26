@@ -52,7 +52,7 @@ std::optional<std::string> readResource(std::string_view uri) {
         std::string o = "{\"entries\":[";
         for (int i = 0; i < kReferenceCatalogSize; ++i)
             o += (i ? "," : "") + std::string("{\"name\":") + jsonString(kReferenceCatalog[i].name) + ",\"signature\":" +
-                 jsonString(kReferenceCatalog[i].sig) + ",\"short\":" + jsonString(kReferenceCatalog[i].shortEn) + "}";
+                 jsonString(kReferenceCatalog[i].sigEn) + ",\"short\":" + jsonString(kReferenceCatalog[i].shortEn) + "}";
         return content(uri, o + "]}");
     }
     constexpr std::string_view kEntry = "sqn://reference/", kError = "sqn://errors/";
@@ -60,7 +60,7 @@ std::optional<std::string> readResource(std::string_view uri) {
         const std::string_view name = uri.substr(kEntry.size());
         for (const ReferenceInfo& r : kReferenceCatalog)
             if (name == r.name)
-                return content(uri, "{\"name\":" + jsonString(r.name) + ",\"signature\":" + jsonString(r.sig) + ",\"roles\":" + jsonString(r.roles) +
+                return content(uri, "{\"name\":" + jsonString(r.name) + ",\"signature\":" + jsonString(r.sigEn) + ",\"roles\":" + jsonString(r.roles) +
                                         ",\"unit\":" + jsonString(r.unitEn) + ",\"range\":" + jsonString(r.rangeEn) + ",\"what\":" +
                                         jsonString(r.whatEn) + ",\"example\":" + jsonString(r.exampleFormula) + "}");
     }

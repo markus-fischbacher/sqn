@@ -157,19 +157,31 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     const double bpm = numberArg(args, "bpm").value_or(0.0);
     std::vector<PlayedNote> notes;
     if (auto no = readNotes(args, notes)) return std::move(*no);
+    // What is played: a draft, a saved preset, or without both the instance's patch. Only that one needs an instance; a
+    // named one must exist in any case.
+    const json::Value* draft = args.find("draft");
+    const bool preset = args.find("preset_id") != nullptr, own = draft == nullptr && !preset;
+    const bool named = args.find("instance_id") != nullptr;
+    if (draft != nullptr && preset) return ToolResult::invalid("give draft or preset_id, not both");
+    if (own && !named) return ToolResult::invalid("arguments lacks the property instance_id");
 
     const std::unique_lock<std::mutex> one(ctx.services->render, std::try_to_lock);
     if (!one.owns_lock()) return toolError(ErrorId::McpNotNow, "Another preview is running. Try again.", retryMembers(2));
 
     Document d;
-    const json::Value* draft = args.find("draft");
     if (draft != nullptr)
         if (auto no = readDraft(*draft, d)) return std::move(*no);
+    if (preset)
+        if (auto no = readPreset(ctx.services->userDir, textArg(args, "preset_id"), d)) return std::move(*no);
     bool allowed = false;
-    CallStatus s = ctx.hub.onInstance(instance, [&](InstanceHost& host) {
-        if (draft == nullptr) d = host.session().document();
-        allowed = host.audioAllowed();
-    });
+    CallStatus s = CallStatus::Ok;
+    if (named)
+        s = ctx.hub.onInstance(instance, [&](InstanceHost& host) {
+            if (own) d = host.session().document();
+            allowed = host.audioAllowed();
+        });
+    else if (wantAudio)  // "send audio to the AI" is one setting for all instances
+        s = ctx.hub.onAll([&](const std::vector<HostRef>& hosts) { allowed = !hosts.empty() && hosts.front().host->audioAllowed(); });
     if (s != CallStatus::Ok) return ToolResult::callFailed(s);
 
     PatchCompileResult compiled = compilePatch(toPatchDef(d));
@@ -178,11 +190,13 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
         return diagnosticError(compiled.errors.front().diag, "The patch does not compile. get_status shows all errors.");
     }
     const auto deadline = std::chrono::steady_clock::now() + kComputeLimit;
-    const auto gone = [&ctx, &instance] { return ctx.cancelled() || !ctx.hub.has(instance); };
+    // True if the instance this preview belongs to has gone; without one, only the server's end counts.
+    const auto closed = [&ctx, &instance, named] { return named && !ctx.hub.has(instance); };
+    const auto gone = [&ctx, &closed] { return ctx.cancelled() || closed(); };
     const auto stop = [&gone, deadline] { return gone() || std::chrono::steady_clock::now() > deadline; };
-    const auto stopped = [&ctx, &instance] {
-        return !ctx.hub.has(instance) ? ToolResult::callFailed(CallStatus::UnknownInstance)
-                                      : toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.");
+    const auto stopped = [&gone] {
+        return gone() ? ToolResult::callFailed(CallStatus::UnknownInstance)
+                      : toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.");
     };
     // The person's volume does not count here: the client hears every patch alike.
     const double master = settingInfo(Setting::MasterGainDb).def;
@@ -224,14 +238,15 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
                                  "\",\"mimeType\":\"image/png\",\"annotations\":{\"audience\":[\"assistant\"]}}");
 
     // The instance may have gone while this thread was computing: then there is nothing to say about it.
-    s = ctx.hub.onInstance(instance, [](InstanceHost&) {});
+    if (named) s = ctx.hub.onInstance(instance, [](InstanceHost&) {});
     if (s != CallStatus::Ok) return ToolResult::callFailed(s);
 
     const auto db = [](double v) { return std::isfinite(v) ? numberJson(v) : std::string("null"); };
     std::string o = "{\"measurements\":{\"peak_db\":" + db(m.peakDb) + ",\"true_peak_db\":" + db(m.truePeakDb) + ",\"lufs\":" + db(m.lufs) +
                     ",\"rms_db\":" + db(render::toDb(m.rms)) + ",\"dc_left\":" + numberJson(m.dcLeft) + ",\"dc_right\":" + numberJson(m.dcRight) +
                     ",\"nan_count\":" + std::to_string(m.nanCount) + ",\"inf_count\":" + std::to_string(m.infCount) +
-                    "},\"sound\":" + soundJson(sound) + (draft != nullptr ? ",\"draft\":true" : "");
+                    "},\"sound\":" + soundJson(sound) + (draft != nullptr ? ",\"draft\":true" : "") +
+                    (preset ? ",\"preset\":true" : "");
     if (args.find("notes") == nullptr) {
         o += ",\"note\":" + std::to_string(notes[0].note) + ",\"velocity\":" + std::to_string(notes[0].velocity) +
              ",\"hold_seconds\":" + numberJson(notes[0].hold);

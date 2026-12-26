@@ -1016,6 +1016,34 @@ void testPresets(const fs::path& dir) {
     for (size_t i = 1; i < kMaxUserPresets - kMcpSaveHeadroom; ++i)
         fs::copy_file(dir / "Presets" / "Deep Bass.sqnpatch", dir / "Presets" / ("copy " + std::to_string(i) + ".sqnpatch"));
     CHECK(failed(save("No room"), "SQN-M004") && fileCount(dir) == static_cast<int>(kMaxUserPresets - kMcpSaveHeadroom));
+    // A full library comes in pages; together they are the whole list, each preset once.
+    {
+        const auto count = [](const std::string& text, std::string_view what) {
+            int n = 0;
+            for (size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) ++n;
+            return n;
+        };
+        const int total = static_cast<int>(kMaxUserPresets - kMcpSaveHeadroom);
+        std::string page = structured(server.call("list_presets", "{}"));
+        CHECK(count(page, "\"user:") == 50 && has(page, "\"next_offset\":50") && has(page, "\"user_total\":" + std::to_string(total)) &&
+              has(page, "factory:kick") && page.size() < 40000);
+        std::set<std::string> seen;
+        for (int at = 0; at < total; at += 500) {
+            page = structured(server.call("list_presets", "{\"limit\":500,\"offset\":" + std::to_string(at) + "}"));
+            for (size_t i = page.find("\"user:"); i != std::string::npos; i = page.find("\"user:", i + 1))
+                CHECK(seen.insert(page.substr(i, page.find('"', i + 1) - i)).second);
+            CHECK(has(page, "next_offset") == (at + 500 < total));
+        }
+        CHECK(static_cast<int>(seen.size()) == total);
+        page = structured(server.call("list_presets", R"({"text":"DEEP b"})"));
+        CHECK(has(page, "\"user_total\":" + std::to_string(total)) && has(page, "\"next_offset\":50") && !has(page, "factory:kick"));
+        page = structured(server.call("list_presets", R"({"text":"KICK"})"));
+        CHECK(has(page, "\"user_total\":0") && has(page, "factory:kick") && !has(page, "next_offset") && !has(page, "factory:bass"));
+        page = structured(server.call("list_presets", R"({"limit":0})"));
+        CHECK(count(page, "\"user:") == 0 && has(page, "factory:kick"));
+        CHECK(!has(structured(server.call("list_presets", R"({"offset":2000})")), "next_offset"));
+        for (const char* bad : {R"({"limit":501})", R"({"limit":-1})", R"({"offset":-1})", R"({"offset":2001})"}) CHECK(has(server.call("list_presets", bad), "-32602"));
+    }
     fs::remove(dir / "Presets" / "copy 1.sqnpatch");
     CHECK(succeeded(save("Room")));
 }
@@ -1045,7 +1073,7 @@ void testLargeFiles(const fs::path& dir) {
     };
     std::string r;
     const double all = fastest([&] { r = server.call("list_presets", "{}"); });
-    CHECK(succeeded(r) && has(r, "user:big59"));
+    CHECK(succeeded(r) && has(r, "\"user_total\":60"));
     CHECK(fastest([&] { r = server.call("get_preset", "{\"id\":\"factory:kick\"}"); }) < all / 4 && succeeded(r));
     CHECK(fastest([&] { r = server.call("get_preset", "{\"id\":\"user:big7.sqnpatch\"}"); }) < all / 4 && succeeded(r) && has(r, "big7"));
     // One read of the folder for the names, not one more to count the files.

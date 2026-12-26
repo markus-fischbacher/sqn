@@ -229,6 +229,14 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
     // A folder full of large files takes seconds: a server that is stopping does not wait for the rest of them.
     const auto list = scanPresets(ctx.services->userDir, [&ctx](const std::string&) { return !ctx.cancelled(); });
     std::string factory, user, templates, sounds;
+    // A large library would fill the context of a small model with one answer, so the person's own come in pages.
+    const int64_t limit = intArg(args, "limit", 50), offset = intArg(args, "offset");
+    int64_t users = 0;
+    const std::string text = foldName(textArg(args, "text"), true);
+    const auto fits = [&](int cat, std::string_view name, const std::vector<std::string>& tags) {
+        const auto has = [&text](std::string_view s) { return foldName(s, true).find(text) != std::string::npos; };
+        return (category < 0 || cat == category) && (text.empty() || has(name) || std::any_of(tags.begin(), tags.end(), has));
+    };
     // Descriptions only for what comes with the product: the person's own could make the list very long (get_preset has them).
     const auto entry = [](std::string& to, const std::string& key, const std::string& name, int cat, const std::vector<std::string>& tags,
                           const std::string* description) {
@@ -237,20 +245,23 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
         if (description != nullptr && !description->empty()) to += ",\"description\":" + quoteClean(*description, 4 * kMaxDescriptionChars, true);
         to += "}";
     };
-    for (const PresetEntry& e : list->entries)
-        if (category < 0 || e.category == category)
-            entry(e.factory ? factory : user, e.key, e.name, e.category, e.doc.meta.tags, e.factory ? &e.doc.meta.description : nullptr);
+    for (const PresetEntry& e : list->entries) {
+        if (!fits(e.category, e.name, e.doc.meta.tags)) continue;
+        if (!e.factory && (users++ < offset || users - offset > limit)) continue;
+        entry(e.factory ? factory : user, e.key, e.name, e.category, e.doc.meta.tags, e.factory ? &e.doc.meta.description : nullptr);
+    }
     for (const BuiltinTemplate& t : builtinTemplates()) {
         const int c = categoryOf(t.doc.meta.tags);
-        if (category < 0 || c == category) entry(templates, std::string("template:") + t.id, t.doc.name, c, t.doc.meta.tags, &t.doc.meta.description);
+        if (fits(c, t.doc.name, t.doc.meta.tags)) entry(templates, std::string("template:") + t.id, t.doc.name, c, t.doc.meta.tags, &t.doc.meta.description);
     }
     for (const Sound& sound : builtinSounds()) {
         const int c = categoryOf(sound.doc.meta.tags);
-        if (findTemplate(sound.id) == nullptr && (category < 0 || c == category))
+        if (findTemplate(sound.id) == nullptr && fits(c, sound.name.en, sound.doc.meta.tags))
             entry(sounds, "sound:" + sound.id, sound.name.en, c, sound.doc.meta.tags, &sound.doc.meta.description);
     }
     std::string o = "{\"factory\":[" + factory + "],\"templates\":[" + templates + "],\"sounds\":[" + sounds + "],\"untrusted\":{\"user\":[" +
-                    user + "]},\"unreadable_files\":" + std::to_string(list->unreadable.size());
+                    user + "]},\"user_total\":" + std::to_string(users) +
+                    (offset < users && limit < users - offset ? ",\"next_offset\":" + std::to_string(offset + limit) : "") + ",\"unreadable_files\":" + std::to_string(list->unreadable.size());
     Warnings w;
     if (list->folderProblem) w.add(*list->folderProblem);
     if (list->limitNote) w.add(*list->limitNote);

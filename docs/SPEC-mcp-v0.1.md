@@ -623,11 +623,11 @@ Von Maxx freigegeben: Probe eines Entwurfs, Speichern eines Entwurfs, Anleitung 
 
 ### 13.10 Prüfung des Test-Gates (26.12.2026, Zweig `mcp/protocol-tests`)
 
-Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm, auf dem Stand `8b88560` (mit 13.7 bis 13.9), wo nichts anderes steht. **Ein Test mit einem echten KI-Client ist nicht gemacht.**
+Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm, auf dem Stand `840f53e` (mit 13.7 bis 13.9 und 13.11), wo nichts anderes steht. **Ein Test mit einem echten KI-Client ist nicht gemacht.**
 
 **Inspector 2.20.0** (Kommandozeile, Node 26.14.0, Ära `modern`) gegen einen lokal gestarteten Server (`sqn_mcp_tests <Ordner> --serve <Sekunden>`, zwei Instanzen):
 
-- `tools/list`: 25 Werkzeuge, 10 davon mit `readOnlyHint`. Alle 25 sind mindestens einmal mit gültiger Eingabe erfolgreich aufgerufen.
+- `tools/list`: 26 Werkzeuge, 11 davon mit `readOnlyHint`. Alle 26 sind mindestens einmal mit gültiger Eingabe erfolgreich aufgerufen.
 - `resources/list`, `resources/templates/list` und `resources/read` passen zu Abschnitt 6. Unbekannte URIs: `-32602`.
 - `server/discover` kann man in der Kommandozeile nicht einzeln aufrufen; in den Ären `modern` und `auto` verbindet er sich trotzdem, `legacy` bekommt `-32022`.
 - Typische Fehler (unbekannte Instanz M005, alte Revision M006, Formel mit Fehler, Limiter und Master M011, Preset M010, Name vergeben R004, Name mit Pfad R003, Baustein M016, Referenz M013, Render-Grenze M012, `undo` ohne KI-Schritt M015, fehlendes oder falsches Argument, unbekanntes Werkzeug) kommen wie beschrieben an.
@@ -643,7 +643,7 @@ Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm,
 - Schloss die letzte Instanz, während eine Anfrage wartete oder rechnete, bekam der Client gar keine Antwort. Jetzt kommt M005 (oder das fertige Ergebnis). Vorschau und Würfel meldeten dabei außerdem „dauert zu lange“ statt M005.
 - Den Stillstand beim Schließen während eines Speicherns (13.7) hat diese Prüfung unabhängig auch gefunden; die Korrektur aus 13.7 gilt.
 
-**Last und Speicher** (Stand `8d90028` mit den Korrekturen oben): 90 s mit 8 Client-Threads (1230 Runden, 410 Mal aus und wieder an, gut 210 000 beantwortete Anfragen, keine falsche Antwort): Speicher bleibt bei rund 7 MB stehen, offene Dateien und Threads sind danach wie vorher. Die Server-Tests liefen mit ThreadSanitizer und mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund. Apples AddressSanitizer findet keine Speicherlecks.
+**Last und Speicher** (Stand `8d90028` mit den Korrekturen oben): 90 s mit 8 Client-Threads (1230 Runden, 410 Mal aus und wieder an, gut 210 000 beantwortete Anfragen, keine falsche Antwort): Speicher bleibt bei rund 7 MB stehen, offene Dateien und Threads sind danach wie vorher. Die Server-Tests liefen mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund, mit ThreadSanitizer ebenfalls (Stand `8b88560`, also ohne 13.11). Apples AddressSanitizer findet keine Speicherlecks.
 
 **Nicht geprüft:** ein echter KI-Client, die Web-Oberfläche des Inspectors, RealtimeSanitizer (fehlt im Apple-Compiler, läuft in CI), Windows, Live und Logic.
 

@@ -1346,6 +1346,10 @@ void testGetPreset(const fs::path& dir) {
         CHECK(json::parse(r, v, err) && v.find("id") != nullptr && v.find("id")->text == id && v.find("untrusted") == nullptr);
         const json::Value* patch = v.find("patch");
         CHECK(patch != nullptr && v.find("name") != nullptr && v.find("tags") != nullptr);
+        // The same name as in the list.
+        if (const json::Value* name = v.find("name"))
+            CHECK(has(structured(server.call("list_presets", "{}")), "\"id\":" + jstr(id) + ",\"name\":" + jstr(name->text)) ||
+                  (id.rfind("sound:", 0) == 0 && findTemplate(std::string_view(id).substr(6)) != nullptr));
         std::string text;
         if (patch != nullptr) writeValue(text, *patch);
         CHECK(parsePatch(text).ok && !parsePatch(text).doc.slots.empty());

@@ -237,6 +237,7 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
 struct Listed {
     std::optional<PresetEntry> preset;
     std::optional<Document> sound;
+    std::string name;  // as list_presets gives it
 };
 
 // The id is only compared with the list; it is never made into a path.
@@ -245,10 +246,11 @@ Listed findListed(const std::filesystem::path& userDir, const std::string& id) {
     const auto list = scanPresets(userDir);  // held: the entries live as long as it does
     for (const PresetEntry& e : list->entries)
         if (!found.preset && (e.key == id || cleanText(e.key, 512) == id)) found.preset = e;
+    if (found.preset) found.name = found.preset->name;
     if (id.rfind("template:", 0) == 0) {
-        if (const BuiltinTemplate* t = findTemplate(std::string_view(id).substr(9))) found.sound = t->doc;
+        if (const BuiltinTemplate* t = findTemplate(std::string_view(id).substr(9))) found.sound = t->doc, found.name = t->doc.name;
     } else if (id.rfind("sound:", 0) == 0) {
-        if (const Sound* s = findSound(std::string_view(id).substr(6))) found.sound = s->doc;
+        if (const Sound* s = findSound(std::string_view(id).substr(6))) found.sound = s->doc, found.name = s->name.en;
     }
     return found;
 }
@@ -265,7 +267,7 @@ ToolResult getPreset(const json::Value& args, ToolContext& ctx) {
     Diagnostic err;
     if (!json::parse(serializePatch(d), patch, err)) return noServices();
     const std::string idMember = "\"id\":" + quoteClean(id, 512), category = "\"category\":" + categoryJson(categoryOf(d.meta.tags));
-    const std::string rest = "\"name\":" + quoteClean(found.preset ? found.preset->name : d.name) + ",\"tags\":" + tagsJson(d.meta.tags) +
+    const std::string rest = "\"name\":" + quoteClean(found.name) + ",\"tags\":" + tagsJson(d.meta.tags) +
                              ",\"patch\":" + cleanedJson(patch);
     // What the person's own file says is a foreign text, as in list_presets and get_patch.
     if (found.preset && !found.preset->factory) return ToolResult::ok("{" + category + ",\"untrusted\":{" + idMember + "," + rest + "}}");

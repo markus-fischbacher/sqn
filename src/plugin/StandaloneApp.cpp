@@ -23,6 +23,11 @@ public:
     }
     bool moreThanOneInstanceAllowed() override { return true; }
 
+    // Tests only (sqn_ui_tests includes this file): a stand-in device type goes in before initialise, and no window is opened.
+    juce::AudioDeviceManager& devicesForTest() { return deviceManager; }
+    SqnProcessor& processorForTest() { return *processor; }
+    bool windowlessForTest = false;
+
     void initialise (const juce::String&) override
     {
         processor = std::make_unique<SqnProcessor>();
@@ -49,7 +54,7 @@ public:
         deviceManager.addChangeListener (this);
         saveAudio();
 
-        if (juce::Desktop::getInstance().getDisplays().displays.isEmpty())
+        if (windowlessForTest || juce::Desktop::getInstance().getDisplays().displays.isEmpty())
             return;  // no display: no window (the audio keeps running; used by nothing but odd test set-ups)
         window = std::make_unique<ui::AppWindow> (juce::String::fromUTF8 ("Sine Qua Non \xe2\x80\x93 Formel-Synthesizer"), *processor);
         window->setVisible (true);

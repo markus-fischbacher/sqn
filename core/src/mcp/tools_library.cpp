@@ -287,13 +287,16 @@ ToolResult loadPreset(const json::Value& args, ToolContext& ctx) {
         Warnings warnings;
         Document next = preset ? preset->doc : *sound;
         keepLimiter(host.session().document(), next, warnings);
+        next.locks = host.session().document().locks;  // the person's dice locks stay, as in load_patch (owner, 26.12.2026)
         const DryRun d = dryRun(host, switchPatchCommand(host.session().document(), next));
         if (!d.result.ok) return d.result.errors.empty() ? noServices() : diagnosticError(d.result.errors.front(), "Nothing was changed.");
         plan.after = std::make_shared<const Document>(d.after);
         plan.summaryExtra = "\"loads\":{\"id\":" + quoteClean(id, 512) + ",\"name\":" + quoteClean(next.name) + "}";
-        std::optional<PresetEntry> entry = preset;
-        if (entry) entry->doc = next;
-        plan.apply = [entry, next, warnings](InstanceHost& h) {
+        plan.apply = [preset, loads = next, warnings](InstanceHost& h) {
+            Document next = loads;
+            next.locks = h.session().document().locks;  // as they are now: a proposal may have waited
+            std::optional<PresetEntry> entry = preset;
+            if (entry) entry->doc = next;
             CommandResult r;
             {
                 const McpStep step(h.session());
@@ -454,6 +457,7 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
         Proposal p;
         p.tool = "save_preset";
         p.client = ctx.client;
+        p.tokenKey = ctx.tokenKey;
         p.revision = host.session().contentRevision();
         p.newSound = true;
         p.lufs = lufs;
@@ -469,7 +473,7 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
                                         }};
         });
         if (id.empty()) {
-            out = toolError(ErrorId::McpNotNow, "Too many proposals are waiting. The person has to decide them first; they expire after 10 minutes.",
+            out = toolError(ErrorId::McpNotNow, "Too many proposals are waiting. The person has to decide them first; they expire after 60 minutes.",
                             retryMembers(60));
             return;
         }

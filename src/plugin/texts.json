@@ -2476,8 +2476,8 @@
   "en": "Renew token"
  },
  "mcp.renew_ask": {
-  "de": "Das alte Token gilt dann sofort nicht mehr. Du trägst danach das neue in Deinem KI-Programm ein.",
-  "en": "The old token stops working at once. You then enter the new one in your AI program."
+  "de": "Das alte Token gilt dann sofort nicht mehr, wartende Vorschläge verfallen. Du trägst danach das neue in Deinem KI-Programm ein.",
+  "en": "The old token stops working at once, waiting proposals expire. You then enter the new one in your AI program."
  },
  "mcp.renew_yes": {
   "de": "Ja, erneuern",
@@ -2803,9 +2803,13 @@
   "de": "Lizenz",
   "en": "licence"
  },
+ "mcp.state_revoked": {
+  "de": "Verfallen: Du hast das Token erneuert.",
+  "en": "Expired: you renewed the token."
+ },
  "mcp.state_timeout": {
-  "de": "Verfallen: Der Vorschlag hat länger als 10 Minuten gewartet.",
-  "en": "Expired: the proposal waited longer than 10 minutes."
+  "de": "Verfallen: Der Vorschlag hat zu lange gewartet.",
+  "en": "Expired: the proposal waited too long."
  },
  "mcp.louder": {
   "de": "Achtung: Dieser Vorschlag hebt den Pegel des Patches an.",

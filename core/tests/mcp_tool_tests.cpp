@@ -750,7 +750,29 @@ void testQueue(const fs::path& dir) {
     at += std::chrono::seconds(1);
     CHECK(store.get(server.id, other)->state == ProposalState::Expired && store.get(server.id, other)->timedOut);
     CHECK(store.accept(other) == AcceptStatus::Expired);
-    CHECK(!add("greedy").empty());
+    const std::string greedy = add("greedy");
+    CHECK(!greedy.empty());
+
+    // A new sound waits longer than a change.
+    Proposal sound;
+    sound.newSound = true;
+    sound.revision = h.revision();
+    const std::string fresh = store.add(server.id, h, std::move(sound), [](InstanceHost&) { return ProposalStore::Apply{}; });
+    at += ProposalStore::kWaitingTimeoutNew - std::chrono::seconds(1);
+    CHECK(store.get(server.id, fresh)->state == ProposalState::Waiting && store.get(server.id, greedy)->timedOut);
+    at += std::chrono::seconds(1);
+    CHECK(store.get(server.id, fresh)->timedOut);
+    const std::string next = add("next");
+
+    // The token was renewed, perhaps by another process: what the old one asked for can no longer be accepted.
+    size_t token = 0;
+    store.tokenKey = [&token] { return token; };
+    store.revoke();
+    CHECK(store.get(server.id, next)->state == ProposalState::Waiting);
+    token = 7;
+    CHECK(store.accept(next) == AcceptStatus::Revoked && store.get(server.id, next)->revoked);
+    const std::string late = add("began before the renewal");
+    CHECK(store.get(server.id, late)->state == ProposalState::Expired);
 }
 
 // ---------------------------------------------------------------- loudness (spec 3.4, review N1)
@@ -1211,17 +1233,20 @@ void testDraftConfirm(const fs::path& dir) {
                                     longFormula, std::string(kAmp)})
         CHECK(has(one.summary, part));
     CHECK(succeeded(propose("Two")) && succeeded(propose("Three")) && succeeded(propose("Four")));
-    r = propose("Five");
-    CHECK(failed(r, "SQN-M009") && has(r, "retry_after_seconds") && store.list(server.id).size() == 4);
+    for (size_t i = 4; i < ProposalStore::kMaxWaitingNew; ++i) CHECK(succeeded(propose("More " + std::to_string(i))));
+    r = propose("Too many");
+    CHECK(failed(r, "SQN-M009") && has(r, "retry_after_seconds") && store.list(server.id).size() == ProposalStore::kMaxWaitingNew);
+    for (size_t i = 4; i < ProposalStore::kMaxWaitingNew; ++i) CHECK(store.reject(store.list(server.id)[i].id));
 
     // They do not depend on the person's sound: it may change in every way while they wait.
     CHECK(h.s.execute(SetParam{ParamKind::Knob, 3, 0.7f}).ok);
     h.s.setSampleRate(44100.0);
     h.s.release();  // "Keep sound"
-    for (const Proposal& p : store.list(server.id)) CHECK(p.state == ProposalState::Waiting);
+    for (const Proposal& p : store.list(server.id)) CHECK(p.state != ProposalState::Expired);
     // A change that does depend on the patch expires as before.
-    CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"value\":0.4}]"))) == false);  // four are waiting
     CHECK(store.reject(store.list(server.id)[3].id));
+    for (size_t i = 1; i < ProposalStore::kMaxWaiting; ++i)  // changes have a share of their own
+        CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"value\":0.4}]"))));
     CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"value\":0.4}]"))));
 
     const Snapshot turned(h);
@@ -1263,9 +1288,11 @@ void testDraftUnattended(const fs::path& dir) {
     CHECK(h.s.execute(SetParam{ParamKind::Knob, 3, 0.7f}).ok);
     const Snapshot before(h);
     int saved = 0, waited = 0;
-    for (int i = 0; i < 20; ++i) {
+    constexpr int kBatch = 200;  // what the owner wants to leave alone (26.12.2026)
+    for (int i = 0; i < kBatch; ++i) {
         const std::string name = "Dark " + std::to_string(i + 1);
-        const std::string draft = draftOf(kAmp, "0.6 * sin(tau * ph) + " + std::to_string(0.01 * (i + 1)) + " * sin(2 * tau * ph)");
+        const std::string draft = draftOf(kAmp, "0.6 * sin(tau * ph) + " + std::to_string(0.001 * (i + 1)) + " * sin(2 * tau * ph)");
+        if (i >= 3) server.services.lastSave = {};  // the real wait of a second only for the first ones
         CHECK(succeeded(server.call("render_preview", server.read("\"hold_seconds\":0.3,\"draft\":" + draft))));
         const std::string args = server.read("\"name\":\"" + name + "\",\"category\":\"bass\",\"draft\":" + draft);
         std::string r = server.call("save_preset", args);
@@ -1277,7 +1304,7 @@ void testDraftUnattended(const fs::path& dir) {
         CHECK(succeeded(r));
         saved += succeeded(r) ? 1 : 0;
     }
-    CHECK(saved == 20 && fileCount(dir) == 20 && server.services.saves == 20 && waited > 0);
+    CHECK(saved == kBatch && fileCount(dir) == kBatch && server.services.saves == kBatch && waited > 0);
     CHECK(Snapshot(h) == before && !h.s.guarded() && server.services.proposals.list(server.id).empty());
 }
 
@@ -2068,6 +2095,8 @@ void testLoadPatchTexts(const fs::path& dir) {
     CHECK(got.meta.description == "one\ntwo" && got.meta.tags == std::vector<std::string>{"tag"});
     CHECK(got.slots[0].name == "slot" && got.knobs[0].name == "knob" && got.macros[0].name == "macro");
     CHECK(got.locks == mine.locks);
+    CHECK(succeeded(server.call("load_preset", server.write("\"id\":\"template:" + std::string(builtinTemplates().front().id) + "\""))));
+    CHECK(h.s.document().name != "Name" && h.s.document().locks == mine.locks);
 }
 
 int main(int argc, char** argv) {

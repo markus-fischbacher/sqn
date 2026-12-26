@@ -38,6 +38,8 @@ struct Proposal {
     // is the file that would be written.
     std::shared_ptr<const Document> before, after;
     bool timedOut = false;  // Expired because nobody decided it in time
+    bool revoked = false;   // Expired because the access token was renewed
+    size_t tokenKey = 0;    // which token asked for it (a hash, never the token)
     bool failed = false;    // accepted, but applying gave an error
     // save_preset of a draft: `after` is a new sound that has nothing to do with the instance's patch, so it does not
     // expire when that changes. `lufs`: the level it was matched to.
@@ -52,6 +54,7 @@ enum class AcceptStatus {
     Accepted,
     Failed,   // accepted, but applying gave an error (see result)
     Expired,  // the patch changed meanwhile
+    Revoked,  // the token was renewed meanwhile
     Busy,     // a gesture or an offline bounce: still waiting
     Unknown,  // no waiting proposal with this id
     Incomplete,  // no complete description of what it would do: it can only be rejected
@@ -60,9 +63,11 @@ enum class AcceptStatus {
 class ProposalStore {
 public:
     // Per instance and token. There is one token, and a client names itself as it likes: the share cannot go by name.
-    static constexpr size_t kMaxWaiting = 4;
+    static constexpr size_t kMaxWaiting = 4;      // changes: accepting one makes the others expire
+    static constexpr size_t kMaxWaitingNew = 20;  // new sounds: they wait side by side
     static constexpr size_t kMaxKept = 32;    // per instance, old decided ones are dropped
-    static constexpr std::chrono::minutes kWaitingTimeout{10};
+    static constexpr std::chrono::minutes kWaitingTimeout{10};     // changes
+    static constexpr std::chrono::minutes kWaitingTimeoutNew{60};  // new sounds: time to look through twenty of them
     static constexpr std::chrono::seconds kMeasureTimeout{30};
 
     struct Apply {
@@ -80,6 +85,7 @@ public:
     std::vector<Proposal> list(const std::string& instanceId);  // oldest first
     AcceptStatus accept(const std::string& id);
     bool reject(const std::string& id);
+    void revoke();  // what another token than the current one asked for expires (the person no longer trusts it)
     void clearDecided(const std::string& instanceId);  // the waiting ones stay
     void dropInstance(const std::string& instanceId);  // the instance goes away
     void setMeasured(const std::string& id, std::optional<double> riseDb);  // nothing: it could not be measured
@@ -88,6 +94,7 @@ public:
     void setNotice(const std::string& instanceId, InstanceHost& host, double riseDb);
     double notice(const std::string& instanceId);
     void dismissNotice(const std::string& instanceId) { notices_.erase(instanceId); }
+    std::function<size_t()> tokenKey;  // of the current token, read anew: another process may have renewed it. Empty: no check
     std::function<std::chrono::steady_clock::time_point()> now = [] { return std::chrono::steady_clock::now(); };  // tests set it
 
 private:

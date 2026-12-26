@@ -501,6 +501,7 @@ private:
 
 Service::Service(ServerOptions options) : options_(std::move(options)), hub_(options_.jobTimeout) {
     services_.userDir = options_.userDir;
+    services_.proposals.tokenKey = [dir = options_.userDir] { return sqn::mcp::tokenKey(readToken(dir)); };
     addAllTools(tools_);
 }
 
@@ -697,7 +698,12 @@ void Service::dismissLouderNotice(const std::string& instanceId) {
     services_.proposals.dismissNotice(instanceId);
 }
 
-bool Service::renewToken() { return sqn::mcp::renewToken(options_.userDir); }
+bool Service::renewToken() {
+    const std::lock_guard<std::recursive_mutex> l(lifecycle_);
+    if (!sqn::mcp::renewToken(options_.userDir)) return false;
+    services_.proposals.revoke();
+    return true;
+}
 
 ServerStatus Service::status() const {
     const std::lock_guard<std::mutex> l(statusMutex_);

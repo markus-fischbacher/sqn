@@ -11471,6 +11471,19 @@ void mcpTests (const juce::File& root)
         const auto marked = opening ("save_preset", "big-save");
         juce::Logger::writeToLog ("long proposal opens in " + juce::String (marked, 0) + " ms, unmarked " + juce::String (plain, 0) + " ms");
         CHECK (marked < 4.0 * plain + 100.0);
+        // As many new sounds as may wait, all of them long: the closed list still opens at once.
+        host.state.proposals.clear();
+        for (size_t i = 0; i < sqn::mcp::ProposalStore::kMaxWaitingNew; ++i)
+        {
+            host.propose ("save_preset", before, &big);
+            host.state.proposals.back().id = "many" + std::to_string (i);
+            host.state.proposals.back().newSound = true;
+        }
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        ed.mcpPanel()->refresh();
+        const auto many = juce::Time::getMillisecondCounterHiRes() - start;
+        juce::Logger::writeToLog ("a full list of long new sounds opens in " + juce::String (many, 0) + " ms");
+        CHECK (many < 4.0 * plain + 100.0);
         host.state.proposals.clear();
         ed.mcpPanel()->refresh();
         pump (30);

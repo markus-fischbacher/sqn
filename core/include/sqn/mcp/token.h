@@ -19,6 +19,7 @@ std::string readToken(const std::filesystem::path& userDir);            // "" = 
 std::string ensureToken(const std::filesystem::path& userDir);          // reads it, makes one if there is none
 bool renewToken(const std::filesystem::path& userDir);                  // a new one; the old one stops counting
 
+size_t tokenKey(std::string_view token);  // tells one token from another without keeping it
 bool sameToken(std::string_view a, std::string_view b);  // time does not depend on the content
 
 }  // namespace sqn::mcp

@@ -174,6 +174,7 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
         Proposal p;
         p.tool = std::string(tool);
         p.client = ctx.client;
+        p.tokenKey = ctx.tokenKey;
         p.revision = host.session().contentRevision();
         p.before = std::make_shared<const Document>(host.session().document());
         p.after = plan.after;

@@ -197,10 +197,10 @@ constexpr const char* kGuide =
     "CHORDS AND SEQUENCES. notes is a list of {note, start_seconds, hold_seconds, velocity}; play a pad as a chord and a bass as "
     "a short line, with bpm if the formulas use beat.\n"
     "REFUSED. The error says the reason (silent, never_ends, level, invalid_audio, or a compile error) and what was measured: "
-    "correct the draft and try again. Limits: one save per second and 100 per program run; a limit error says with retry and "
+    "correct the draft and try again. Limits: one save per second and 500 per program run; a limit error says with retry and "
     "retry_after_seconds whether and when to try again. A taken name gives a free suggestion.\n"
-    "CONFIRMATION. If the person has it on (default), save_preset answers {proposal_id, state: \"waiting\"}; at most 4 proposals "
-    "wait at once. Ask get_proposal and tell the person they have to accept. Only the person can switch it off.\n";
+    "CONFIRMATION. If the person has it on (default), save_preset answers {proposal_id, state: \"waiting\"}; at most 20 new "
+    "sounds wait at once. Ask get_proposal and tell the person they have to accept. Only the person can switch it off.\n";
 
 std::string example() {
     json::Value v;

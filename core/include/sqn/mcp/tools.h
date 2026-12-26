@@ -24,7 +24,7 @@ namespace sqn::mcp {
 // What the tools of one server share.
 // save_preset cannot fill the person's folder: this many per run of the program, and it leaves this much room below the
 // limit of kMaxUserPresets files.
-inline constexpr int kMcpSavesPerSession = 100;
+inline constexpr int kMcpSavesPerSession = 500;
 inline constexpr size_t kMcpSaveHeadroom = 100;
 
 struct ToolServices {
@@ -41,6 +41,7 @@ struct ToolContext {
     std::function<bool()> cancelled;  // true: the server is stopping, give up
     ToolServices* services = nullptr;
     std::string client;  // the client's self-description, cleaned
+    size_t tokenKey = 0;  // token.h: with which token it came
 };
 
 struct ToolResult {

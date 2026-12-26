@@ -30,7 +30,7 @@ void ProposalStore::expire() {
     for (Item& i : items_) {
         if (i.p.measure == Measure::Pending && at - i.p.made >= kMeasureTimeout) i.p.measure = Measure::Failed;
         if (i.p.state != ProposalState::Waiting) continue;
-        const bool late = at - i.p.made >= kWaitingTimeout;
+        const bool late = at - i.p.made >= (i.p.newSound ? kWaitingTimeoutNew : kWaitingTimeout);
         // After "Klang behalten" a warning was measured against a sound that no longer counts, after a new sample rate at a
         // rate that no longer plays: read and propose again.
         const bool stale = i.p.tool != "save_preset" &&
@@ -55,9 +55,9 @@ std::string ProposalStore::add(const std::string& instanceId, InstanceHost& host
     for (const Item& i : items_)
         if (i.p.instanceId == instanceId) {
             ++kept;
-            waiting += i.p.state == ProposalState::Waiting;
+            waiting += i.p.state == ProposalState::Waiting && i.p.newSound == p.newSound;
         }
-    if (waiting >= kMaxWaiting) return {};
+    if (waiting >= (p.newSound ? kMaxWaitingNew : kMaxWaiting)) return {};
     for (auto it = items_.begin(); kept >= kMaxKept && it != items_.end();)
         if (it->p.instanceId == instanceId && it->p.state != ProposalState::Waiting && !it->pending.valid())
             it = items_.erase(it), --kept;
@@ -70,7 +70,19 @@ std::string ProposalStore::add(const std::string& instanceId, InstanceHost& host
     p.made = now();
     const std::string id = p.id;
     items_.push_back({std::move(p), &host, std::move(apply), {}, host.session().releases(), host.session().sampleRate()});
+    revoke();  // the token was renewed while the call was computing
     return id;
+}
+
+void ProposalStore::revoke() {
+    if (!tokenKey) return;
+    const size_t current = tokenKey();
+    for (Item& i : items_) {
+        if (i.p.state != ProposalState::Waiting || i.p.tokenKey == current) continue;
+        i.p.state = ProposalState::Expired;
+        i.p.revoked = true;
+        i.apply = nullptr;
+    }
 }
 
 std::optional<Proposal> ProposalStore::get(const std::string& instanceId, const std::string& id) {
@@ -90,10 +102,11 @@ std::vector<Proposal> ProposalStore::list(const std::string& instanceId) {
 
 AcceptStatus ProposalStore::accept(const std::string& id) {
     if (const Item* waiting = find(id)) waiting->host->applyPending();  // a load that waits makes the proposal out of date
+    revoke();
     expire();
     Item* i = find(id);
     if (i == nullptr) return AcceptStatus::Unknown;
-    if (i->p.state == ProposalState::Expired) return AcceptStatus::Expired;
+    if (i->p.state == ProposalState::Expired) return i->p.revoked ? AcceptStatus::Revoked : AcceptStatus::Expired;
     if (i->p.state != ProposalState::Waiting) return AcceptStatus::Unknown;
     if (i->p.summary.empty() || i->p.after == nullptr) return AcceptStatus::Incomplete;
     if (i->p.measure == Measure::Pending || i->host->renderingOffline() || i->host->session().inGesture()) return AcceptStatus::Busy;

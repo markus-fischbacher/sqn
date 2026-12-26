@@ -141,6 +141,8 @@ bool renewToken(const fs::path& userDir) {
     return false;
 }
 
+size_t tokenKey(std::string_view token) { return std::hash<std::string_view>{}(token); }
+
 bool sameToken(std::string_view a, std::string_view b) {
     if (a.size() != b.size() || a.empty()) return false;  // the length is no secret
     unsigned char diff = 0;

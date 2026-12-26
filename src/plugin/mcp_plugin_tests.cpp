@@ -318,6 +318,9 @@ int main()
             CHECK (write ("sin1(ph * 3)").contains ("waiting"));
             CHECK (b->mcp().reject (b->mcp().proposals().back().id));
             CHECK (formula() == "sin1(ph * 2)");
+            CHECK (write ("sin1(ph * 3)").contains ("waiting") && b->mcp().proposals().back().state == sqn::mcp::ProposalState::Waiting);
+            CHECK (b->mcp().renewMcpToken() && b->mcp().proposals().back().revoked);
+            CHECK (b->mcp().accept (b->mcp().proposals().back().id) == sqn::mcp::AcceptStatus::Revoked && formula() == "sin1(ph * 2)");
             ui::UserSettings::set (ui::McpLink::kConfirmKey, "0");
             CHECK (write ("sin1(ph * 4)").contains ("\"changed\":true"));
             CHECK (formula() == "sin1(ph * 4)");

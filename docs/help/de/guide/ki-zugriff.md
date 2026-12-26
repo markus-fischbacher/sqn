@@ -12,7 +12,7 @@ SQN enthält selbst keine KI und sendet nichts ins Internet. Erreichbar ist es n
 4. Füge eine Kopfzeile hinzu: Name `Authorization`, Wert `Bearer`, ein Leerzeichen und das Token. „Mit Bearer kopieren“ kopiert den ganzen Wert.
 5. Frag Deine KI, welche SQN-Instanzen sie sieht.
 
-Das Token ist wie ein Passwort. Glaubst Du, dass jemand es kennt, drück „Token erneuern“.
+Das Token ist wie ein Passwort. Glaubst Du, dass jemand es kennt, drück „Token erneuern“. Wartende Vorschläge verfallen dann.
 
 **Claude Desktop und Claude im Browser** können sich nicht direkt mit SQN verbinden. Claude Code kann es.
 

@@ -118,6 +118,7 @@ ToolResult getProposal(const json::Value& args, ToolContext& ctx) {
             const bool no = p->state == ProposalState::Rejected;
             out = toolError(ErrorId::McpProposalGone,
                             no ? "The person rejected it. Do not send the same change again unless they ask for it."
+                            : p->revoked  ? "The person renewed the access token since. Propose it again only if it is still wanted."
                             : p->newSound ? "Nobody decided in time. Send save_preset with the draft again if it is still wanted."
                                           : "Read the patch again and propose the change once more.",
                             std::string("\"state\":\"") + (no ? "rejected" : "expired") + "\"");

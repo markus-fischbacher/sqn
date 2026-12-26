@@ -12,7 +12,7 @@ SQN contains no AI and sends nothing to the internet. Only programs on this comp
 4. Add a header: name `Authorization`, value `Bearer`, one space and the token. "Copy with Bearer" copies the whole value.
 5. Ask your AI which SQN instances it sees.
 
-The token is like a password. If you think somebody knows it, press "Renew token".
+The token is like a password. If you think somebody knows it, press "Renew token". Waiting proposals then expire.
 
 **Claude Desktop and Claude in the browser** cannot connect to SQN directly. Claude Code can.
 

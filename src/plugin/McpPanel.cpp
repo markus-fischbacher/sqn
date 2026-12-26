@@ -488,7 +488,7 @@ void McpPanel::buildProposals (const McpState& s)
     const bool newSounds = std::any_of (s.proposals.begin(), s.proposals.end(), [] (const auto& p) { return p.newSound; });
     const auto how = tr (newSounds ? Text::mcp_proposals_note_new : Text::mcp_proposals_note);
     steady (note.isEmpty() ? how : note, note.isEmpty() ? col::dim() : col::warn(), note.isEmpty() ? "hint" : "note",
-            { how, tr (Text::mcp_state_busy), tr (Text::mcp_state_failed), tr (Text::mcp_state_expired), tr (Text::mcp_incomplete),
+            { how, tr (Text::mcp_state_busy), tr (Text::mcp_state_failed), tr (Text::mcp_state_expired), tr (Text::mcp_state_revoked), tr (Text::mcp_incomplete),
               tr (Text::mcp_list_changed) });
     int n = 0;
     bool decided = false;
@@ -567,6 +567,7 @@ void McpPanel::buildProposals (const McpState& s)
                 note = r == sqn::mcp::AcceptStatus::Busy         ? tr (Text::mcp_state_busy)
                        : r == sqn::mcp::AcceptStatus::Failed     ? tr (Text::mcp_state_failed)
                        : r == sqn::mcp::AcceptStatus::Expired    ? tr (Text::mcp_state_expired)
+                       : r == sqn::mcp::AcceptStatus::Revoked    ? tr (Text::mcp_state_revoked)
                        : r == sqn::mcp::AcceptStatus::Incomplete ? tr (Text::mcp_incomplete)
                                                                  : juce::String();
                 later();
@@ -589,6 +590,7 @@ void McpPanel::buildProposals (const McpState& s)
             auto* became = b.own (new juce::Label ({}, tr (p.failed                                         ? Text::mcp_state_failed
                                                            : p.state == sqn::mcp::ProposalState::Accepted ? Text::mcp_state_accepted
                                                            : p.state == sqn::mcp::ProposalState::Rejected ? Text::mcp_state_rejected
+                                                           : p.revoked                                    ? Text::mcp_state_revoked
                                                            : p.timedOut                                   ? Text::mcp_state_timeout
                                                                                                           : Text::mcp_state_expired)),
                                   "state" + index);

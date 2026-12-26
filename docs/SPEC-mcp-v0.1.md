@@ -78,7 +78,7 @@ Die MCP-Autorisierung (OAuth 2.1) ist **optional**. HTTP-Server *sollen* sie nut
 - Mindestens 128 Bit aus dem Zufallsgenerator des Betriebssystems, eines pro Installation.
 - Datei im Nutzerordner, nur für Dich lesbar. Nie in Logs, Adressen, Patches, Projekten oder im Repository.
 - Vergleich in konstanter Zeit. **Warum:** Die Antwortzeit verrät sonst, wie viele Zeichen stimmen.
-- Knopf „Token erneuern“: Das alte gilt sofort nicht mehr, in allen Prozessen.
+- Knopf „Token erneuern“: Das alte gilt sofort nicht mehr, in allen Prozessen. Vorschläge, die mit dem alten Token kamen, verfallen: im selben Prozess sofort, in anderen spätestens beim Klick auf „Übernehmen“ (Entscheidung von Maxx, 26.12.2026). **Warum:** Man erneuert das Token meist, weil man einem Programm nicht mehr traut.
 - War die Token-Datei für andere les- oder schreibbar, erzeugt SQN ein neues Token. Den Ordner `mcp` schließt SQN bei jedem Start ab. **Warum:** Wer die Datei lesen oder ändern konnte, kennt den alten Wert vielleicht schon.
 
 ### 3.2 Prüfungen vor jeder Verarbeitung (in dieser Reihenfolge)
@@ -621,12 +621,12 @@ Lücken in Abschnitt 7, so gelöst (bitte prüfen):
 Aus der Prüfung geändert:
 
 - **Zusammenfassung eines Vorschlags:** SQN berechnet sie aus dem Unterschied zwischen dem Patch jetzt und dem Probelauf, nicht aus den Angaben des Clients. Lautstärke steht oben. Ein Vorschlag ohne vollständige Zusammenfassung lässt sich nicht annehmen.
-- **Warten:** Ein Vorschlag verfällt nach 10 Minuten. Je Instanz warten höchstens 4; der Name, den sich ein Client gibt, zählt dafür nicht. *Beides sind Startwerte.*
+- **Warten:** Ein Vorschlag verfällt nach 10 Minuten, ein neuer Klang nach 60. Je Instanz warten höchstens 4 Änderungen und 20 neue Klänge (Entscheidung von Maxx, 26.12.2026: neue Klänge verfallen nicht gegenseitig und dürfen sich deshalb sammeln); der Name, den sich ein Client gibt, zählt dafür nicht. *Beides sind Startwerte.*
 - **Rückgängig durch die KI** behält Deinen Master und Limiter. Hast Du seit dem Schritt selbst etwas daran geändert (auch über den Host), wird abgelehnt.
 - **Verlauf:** Schritte der KI verdrängen nie Deine eigenen. Aufeinanderfolgende Schritte der KI werden ab 50 zusammengefasst; wechseln sie sich mit Deinen ab, bleiben sie einzeln. Auch Dein eigenes Rückgängig lässt bei Schritten der KI Master und Limiter, wie sie gerade sind.
 - **Übernehmen:** Erst wenn alles angezeigt wurde und die Lautstärke gemessen ist. Eine halbe Sekunde nach jeder Entscheidung oder Änderung der Liste wirkt „Übernehmen“ nicht (Doppelklick). Erledigte Vorschläge behalten ihren Platz.
 - **Protokoll:** Änderungen und Speichern stehen in einer eigenen Liste, harmlose Aufrufe können sie nicht hinausschieben. Fallen alte Änderungen heraus, steht da, wie viele. Die Anfragen haben lesbare Namen.
-- **`save_preset`:** höchstens 100 je Programmlauf, und nie in die letzten 100 freien Plätze des Ordners.
+- **`save_preset`:** höchstens 500 je Programmlauf (bis 26.12.2026: 100), und nie in die letzten 100 freien Plätze des Ordners.
 - **Schutz für nicht behaltene Änderungen** (Entscheidung Maxx, 24.12.2026): siehe 3.4. Gebaut in Engine (`Synth::setGuard`) und Session (`guarded`, `release`, `saveState`). Geprüft in `sqn_guard_tests`, den Werkzeug-Tests, den Oberflächen-Tests und im Host-Test mit dem gebauten VST3 und AU.
 - **Verbindungen:** Braucht der Server Platz, gehen zuerst die, die noch nichts geschickt haben.
 - **Preset-Namen:** Windows-Gerätenamen (`CON`, `NUL`, `COM1` usw.) werden beim Speichern, Umbenennen und Importieren abgelehnt, auch auf dem Mac. Vorhandene Dateien laden weiter.
@@ -701,3 +701,11 @@ Geprüft wurde, was nach 13.7 dazukam (13.9 bis 13.11). Behoben:
 - **Vorschlag „neuer Klang“:** Tonhöhenquelle, Oversampling und ADAA eines Slots fehlten in der Zusammenfassung. Jetzt stehen sie wie bei anderen Vorschlägen unter den Werten, die vom Standard abweichen. **Warum:** 5.3 verlangt alle.
 - **Vorschlag „neuer Klang“ mit langen Formeln:** Das Öffnen hielt das Fenster rund 2 Sekunden an (8 Slots mit je 4096 Zeichen), weil der Umbruch immer die ganze Restzeile vermaß. Jetzt misst er nur etwa eine Zeile voraus (rund 0,2 s). Der Umbruch selbst ist gleich.
 - **Marke „von KI“:** Bestand die Tag-Liste eines Entwurfs aus 16 Kategorien, entstanden 17 Tags, und das Speichern scheiterte mit „Name nicht möglich“. Jetzt weicht dann der letzte Tag.
+
+### 13.14 Entscheidungen von Maxx (26.12.2026)
+
+- Kennzeichen und Filter „von KI“ sind so freigegeben, auch die Regel beim Speichern unter neuem Namen (13.11).
+- **Würfel-Sperren:** Sie bleiben, wenn die KI mit `load_preset` ein Preset lädt, wie schon bei `load_patch`. Lädt die Person selbst, ändert sich nichts.
+- **Token erneuern:** Wartende Vorschläge verfallen (3.1).
+- **Wartende Vorschläge:** 4 Änderungen und dazu 20 neue Klänge je Instanz (13.7). Neue Klänge warten 60 Minuten statt 10. **Warum:** So bleibt Zeit, sie in Ruhe durchzusehen.
+- **Viele Presets ohne Aufsicht:** `save_preset` darf 500 Mal je Programmlauf speichern statt 100. **Warum:** Mit ausgeschaltetem Nachfragen soll die KI 100 bis 200 Presets am Stück bauen können. Die letzten 100 Plätze des Ordners bleiben weiter frei.

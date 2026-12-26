@@ -215,7 +215,8 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
 
     const json::Value& arguments = args != nullptr ? *args : noArguments;
     if (const std::string wrong = checkSchema(tool->schema, arguments); !wrong.empty()) return rpcError(200, id, kInvalidParams, wrong);
-    ToolContext ctx{hub_, cancelled, options_.services, log.client};
+    const std::string* auth = req.header("authorization");  // checked in checkHead
+    ToolContext ctx{hub_, cancelled, options_.services, log.client, auth != nullptr && auth->size() > 7 ? tokenKey(std::string_view(*auth).substr(7)) : 0};
     const ToolResult r = tool->call(arguments, ctx);
     log.error = r.errorId;
     log.note = r.note;

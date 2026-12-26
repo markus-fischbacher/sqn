@@ -924,6 +924,7 @@ void testForeignDestroyWhileAccepting(const fs::path& dir) {
     std::atomic<bool> inside{false}, early{false};
     Proposal p;
     p.revision = host->session().contentRevision();
+    p.tokenKey = tokenKey(readToken(dir));  // else it counts as asked for with an old token
     p.summary = "{}";
     p.after = std::make_shared<const Document>(host->session().document());
     const std::string proposal = service.proposals().add(id, *host, std::move(p), [&inside](InstanceHost& h) {

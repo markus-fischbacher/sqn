@@ -7793,6 +7793,107 @@ void keyFocusTests()
     ed.removeFromDesktop();
 }
 
+// Phase 1 row 3.4: Cmd+A, Cmd+C, Cmd+X and Cmd+V in a formula field, sent the way a window sends keys (so the editor's own
+// shortcuts get their say), and the field keeps its right-click menu. Whether a DAW takes these keys away needs that DAW.
+void formulaClipboardTests()
+{
+    SQN_COVERS_END ();
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (100);
+    auto* peer = ed.getPeer();
+    CHECK (peer != nullptr);
+    if (peer == nullptr)
+        return;
+    auto& field = ed.slotList().row (0)->formulaField();
+    field.grabKeyboardFocus();
+    pump (50);
+    CHECK (juce::Component::getCurrentlyFocusedComponent() == &field);
+    CHECK (field.isPopupMenuEnabled());
+    const auto cmd = [&] (char key) { return peer->handleKeyPress (juce::KeyPress (key, juce::ModifierKeys::commandModifier, 0)); };
+    {
+        juce::InterProcessLock clipboard ("sqn-ui-tests-clipboard");  // the system's clipboard: one test at a time
+        const juce::InterProcessLock::ScopedLockType locked (clipboard);
+        const auto before = juce::SystemClipboard::getTextFromClipboard();
+        field.setText ("sin(tau * ph)", false);
+        CHECK (cmd ('a') && field.getHighlightedText() == "sin(tau * ph)");
+        CHECK (cmd ('c') && juce::SystemClipboard::getTextFromClipboard() == "sin(tau * ph)");
+        CHECK (cmd ('x') && field.getText().isEmpty());
+        juce::SystemClipboard::copyTextToClipboard ("tanh(k1 * ph) ^ 2");
+        CHECK (cmd ('v') && field.getText() == "tanh(k1 * ph) ^ 2");
+        juce::SystemClipboard::copyTextToClipboard (before);
+    }
+    ed.removeFromDesktop();
+}
+
+// Phase 1 rows 1.2 and 2.9: the header of a new instance carries the name with its addition and the preset "Init"; the clip
+// lamp lights when the output reached full scale, stays lit and goes out on a click.
+void headerAndClipLampTests()
+{
+    SQN_COVERS_END ();
+    SqnProcessor proc;
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+    auto& ed = static_cast<SqnEditor&> (*base);
+    ed.setSize (960, 600);
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (100);
+    const juce::String addition = ui::lang() == sqn::Lang::De ? "Formel-Synthesizer" : "formula synthesizer";
+    int names = 0, additions = 0;
+    ui::ClipLamp* lamp = nullptr;
+    for (auto* c : ed.getChildren())
+    {
+        if (auto* l = dynamic_cast<juce::Label*> (c); l != nullptr && l->isShowing() && ! l->getBounds().isEmpty())
+        {
+            names += l->getText() == "Sine Qua Non" ? 1 : 0;
+            additions += l->getText().equalsIgnoreCase (addition) ? 1 : 0;
+        }
+        if (auto* k = dynamic_cast<ui::ClipLamp*> (c))
+            lamp = k;
+    }
+    CHECKM (names == 1 && additions == 1, "header: %d x name, %d x addition", names, additions);
+    CHECK (ed.presetNameButton().getButtonText() == "Init");
+    CHECK (lamp != nullptr);
+    if (lamp == nullptr)
+        return;
+    auto play = [&] (int note)
+    {
+        juce::AudioBuffer<float> b (2, 256);
+        for (int i = 0; i < 100; ++i)
+        {
+            juce::MidiBuffer m;
+            if (i == 0 && note > 0)
+                m.addEvent (juce::MidiMessage::noteOn (1, note, 1.0f), 0);
+            if (i == 0 && note == 0)
+                m.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+            proc.processBlock (b, m);
+        }
+        pump (150);
+    };
+    play (57);
+    CHECK (! lamp->lit);  // a normal note
+    play (0);
+    CHECK (proc.execute (sqn::SetSetting { sqn::Setting::Limiter, 0.0 }).ok);
+    CHECK (proc.execute (sqn::SetSetting { sqn::Setting::PatchGainDb, 24.0 }).ok);
+    CHECK (proc.execute (sqn::SetSetting { sqn::Setting::MasterGainDb, 6.0 }).ok);
+    play (57);
+    CHECK (lamp->lit);
+    play (0);
+    CHECK (lamp->lit);  // it stays
+    const auto at = lamp->getLocalBounds().toFloat().getCentre();
+    lamp->mouseDown (mouseAt (*lamp, at, at, false, juce::ModifierKeys::leftButtonModifier));
+    CHECK (! lamp->lit);
+    pump (150);
+    CHECK (! lamp->lit);  // and stays out while nothing is too loud
+    ed.removeFromDesktop();
+}
+
 // 9.13: where a stored window ends up when the displays are not the same any more (the rule the standalone app uses).
 void displayTests()
 {
@@ -9119,6 +9220,8 @@ void gapTests (const juce::File&)
     pluginAboutTests();
     diagnosticsTests();
     keyFocusTests();
+    formulaClipboardTests();
+    headerAndClipLampTests();
     displayTests();
     canvasGapTests();
     curveGapTests();

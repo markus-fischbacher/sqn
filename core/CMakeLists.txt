@@ -618,6 +618,7 @@ foreach(_file IN LISTS _sqn_drafts)
 endforeach()
 # The two folders and their bank.json agree (also when presets/draft is empty).
 add_test(NAME sqn_bank_folder COMMAND sqn_bank_tests --folder)
+add_test(NAME sqn_factory_clicks COMMAND sqn_bank_tests --builtin-clicks)
 add_test(NAME sqn_draft_folder COMMAND sqn_bank_tests --dir ${_sqn_draft_dir} --folder)
 # Under `ctest -j` the long ones start first.
 set_tests_properties(sqn_dice_net_tests sqn_fuzz_run sqn_science_pack_tests PROPERTIES COST 40)

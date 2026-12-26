@@ -11,6 +11,7 @@
 // plug-in does: a bank preset is heard with its delay and reverb, so it is levelled with them.
 //
 //   sqn_bank_tests [--dir DIR] [--only ID]     checks (ctest sqn_bank_<id>, sqn_draft_<id>); DIR: presets/factory
+//   sqn_bank_tests --builtin-clicks            clicks of the five first factory presets (ctest sqn_factory_clicks)
 //   sqn_bank_tests [--dir DIR] --folder        only that folder and bank.json agree (ctest sqn_bank_folder, sqn_draft_folder)
 //   sqn_bank_tests [--dir DIR] --apply         writes patch_gain_db (-18 LUFS on the phrase) into the files
 //   sqn_bank_tests [--dir DIR] --approve DIR   writes the reference renders bank-<id>.json
@@ -269,10 +270,9 @@ double stepPeak(const std::vector<float>& x, long long a, long long b) {
 
 // Note start: the first samples are near silence. Note end and retrigger: no step (second difference) much bigger than
 // what the notes do on their own; not meaningful for noise, so those presets are only checked at the start.
-void checkClicks(const Entry& e) {
+void checkClicks(const Entry& e, int note) {
     Play p;
     p.bpm = e.bpm;
-    const int note = notesOf(e.phrase)[0].note;
     const render::Audio one = playNotes(e.doc, {{0.01, 0.5, note, 127}}, 0.3, p);
     double start = 0;
     for (size_t i = 0; i < 480 + 4; ++i) start = std::max<double>(start, std::fabs(one.l[i]));
@@ -429,13 +429,30 @@ void check(const Entry& e, const fs::path& renders, const std::string& approveDi
     CHECK_AT(std::fabs(at44 - r.lufs) < 1.0 && std::fabs(at96 - r.lufs) < 1.0, e.id + " sample rate");
     CHECK_AT(vel > 1.0, e.id + " velocity");
 
-    checkClicks(e);
+    checkClicks(e, notesOf(e.phrase)[0].note);
     for (const int note : e.alias.notes) {
         const double db = aliasDb(e, note);
         std::printf("  aliasing note %d: %.1f dB\n", note, db);
         CHECK_AT(db < -50.0, e.id + " aliasing note " + std::to_string(note) + " " + std::to_string(db));
     }
     checkExtremes(e);
+}
+
+// The five first factory presets are not in bank.json (level and references: sqn_levels, sqn_measure_tests). The same click
+// checks as for the bank, so that no hand test has to listen for a click at note end or on a repeated note.
+void checkBuiltinClicks() {
+    int checked = 0;
+    static const std::set<std::string> first{"init", "kick", "bass", "arp", "pad"};  // the others are in bank.json
+    for (const BuiltinPreset& b : builtinPresets()) {
+        if (!first.count(b.id)) continue;
+        Entry e;
+        e.id = b.id;
+        e.doc = b.doc;
+        std::printf("%s\n", e.id.c_str());
+        checkClicks(e, e.id == "kick" || e.id == "bass" ? 36 : 60);
+        ++checked;
+    }
+    CHECK_AT(checked == 5, "five built-in presets");
 }
 
 // ---------------------------------------------------------------- listening material
@@ -499,7 +516,7 @@ int main(int argc, char** argv) {
     const fs::path root = SQN_REPO_ROOT;
     fs::path dir = root / "presets" / "factory", listenDir;
     std::string only, approveDir;
-    bool apply = false, folderOnly = false;
+    bool apply = false, folderOnly = false, builtinClicks = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : (std::fputs("missing value\n", stderr), std::exit(2), std::string()); };
@@ -507,9 +524,15 @@ int main(int argc, char** argv) {
         else if (a == "--only") only = next();
         else if (a == "--apply") apply = true;
         else if (a == "--folder") folderOnly = true;
+        else if (a == "--builtin-clicks") builtinClicks = true;
         else if (a == "--approve") approveDir = next();
         else if (a == "--listen") listenDir = next();
         else return std::fputs("usage: sqn_bank_tests [--dir DIR] [--only ID] [--folder | --apply | --approve DIR | --listen OUT]\n", stderr), 2;
+    }
+    if (builtinClicks) {
+        checkBuiltinClicks();
+        std::printf("%d checks, %d failures\n", gChecks, gFailures);
+        return gFailures == 0 ? 0 : 1;
     }
     std::vector<Entry> bank;
     if (!loadBank(dir, bank)) return 1;

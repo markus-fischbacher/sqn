@@ -22,6 +22,7 @@ juce_add_plugin(sqn_plugin
     NEEDS_MIDI_OUTPUT FALSE
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
     VST3_CATEGORIES Instrument Synth
+    ICON_BIG ${PROJECT_SOURCE_DIR}/assets/icon/sqn-1024.png  # drawn in sqn.svg next to it; JUCE makes .icns and .ico of it
     COPY_PLUGIN_AFTER_BUILD FALSE
     MICROPHONE_PERMISSION_ENABLED FALSE)
 

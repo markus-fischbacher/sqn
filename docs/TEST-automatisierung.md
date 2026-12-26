@@ -9,11 +9,13 @@
 
 | Gruppe | Zeilen | davon eigene (ohne Doppel aus der Klickliste) |
 | --- | --- | --- |
-| abgedeckt | 13 | 13 |
-| ohne Host machbar | 1 | 1 |
+| abgedeckt | 14 | 14 |
+| ohne Host machbar | 0 | 0 |
 | braucht Live | 24 | 20 |
 | braucht Mensch | 34 | 28 |
 | **zusammen** | **72** | **62** |
+
+**Zu „braucht Live“ (26.12.2026):** Alle diese Zeilen sind darauf durchgesehen, ob `sqn_host_tests` (die gebauten Plugins, geladen ohne DAW) den Rest prüfen kann. Keine kommt dazu: Was sich so prüfen lässt (Zustand, Schwanzlänge des Halls, „Program“, „Slot n On“), läuft dort oder in den genannten Tests schon. Offen ist jeweils das Verhalten von Live selbst (Tasten, Dialoge, Aufnahme, Ziehen, Fenster, Neustart, was beim Stopp ankommt), und das kann ein eigener Test-Host nicht nachstellen.
 
 | Zeile | Kurz | Stand | Grund |
 | --- | --- | --- | --- |
@@ -43,7 +45,7 @@
 | P1 12.11 | Logic: Projekt speichern und öffnen | braucht Mensch | Logic; Zustand: `stateKeepsEverythingTests` (neu), `sqn_host_tests`. |
 | P2 4.1 | Tab übernimmt, Fokus bleibt (Live) | braucht Live | Übernahme und „Tab geht nicht an den Host“: `sqn_ui_tests` („keys“); Fokus in Live nur dort. |
 | P2 4.3 | Esc schließt die Liste, nicht an Live | braucht Live | wie 4.1. |
-| P2 6.3 | Audio-Wahl bleibt nach Neustart | ohne Host machbar | Braucht einen kleinen Umbau (Speichern und Laden der App-Einstellung mit Ersatz-Gerät); noch nicht gebaut. |
+| P2 6.3 | Audio-Wahl bleibt nach Neustart | abgedeckt | `appRestartTests` in `sqn_ui_tests` (neu): die App selbst mit Ersatz-Audiogerät, Ausgang, Samplerate und Puffer im echten Dialog gewählt, beendet, neu gestartet; Dialogtexte in beiden Sprachen. Mit echter Hardware nicht geprüft. |
 | P2 6.4 | Kopfhörer im Betrieb abziehen | braucht Mensch | Echte Hardware. |
 | P2 6.5 | Keine Mikrofon-Abfrage | abgedeckt | `tools/standalone_smoke.sh` prüft die `Info.plist`, läuft in der CI. |
 | P2 7.4 | Hall nicht metallisch | braucht Mensch | Hörurteil; das Ausklingen prüft `sqn_effects_tests`. |

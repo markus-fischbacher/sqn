@@ -13,6 +13,7 @@
 #include "PluginEditor.h"
 #include "PresetBrowser.h"
 #include "AppWindow.h"
+#include "StandaloneApp.cpp"  // the app itself: its start, its stored choices and its quit (appRestartTests)
 #if ! JUCE_WINDOWS
 #include <csignal>
 #include <sys/resource.h>
@@ -9682,6 +9683,157 @@ void jumpTests()
     ed.setView (viewBefore);
 }
 
+// ---- the standalone app keeps the audio choice (protocol Phase 2, row 6.3): the real app object, a stand-in audio device (no hardware,
+// no sound), the choice made in the real settings dialog, then quit and start again.
+struct StandInDevice : juce::AudioIODevice
+{
+    explicit StandInDevice (const juce::String& n) : juce::AudioIODevice (n, "Stand-in") {}
+    juce::StringArray getOutputChannelNames() override { return { "L", "R" }; }
+    juce::StringArray getInputChannelNames() override { return {}; }
+    juce::Array<double> getAvailableSampleRates() override { return { 44100.0, 48000.0, 96000.0 }; }
+    juce::Array<int> getAvailableBufferSizes() override { return { 256, 512, 1024 }; }
+    int getDefaultBufferSize() override { return 512; }
+    juce::String open (const juce::BigInteger&, const juce::BigInteger& outs, double sr, int size) override
+    {
+        channels = outs;
+        rate = sr;
+        buffer = size;
+        opened = true;
+        return {};
+    }
+    void close() override { opened = false; }
+    bool isOpen() override { return opened; }
+    void start (juce::AudioIODeviceCallback* c) override  // never calls for audio
+    {
+        callback = c;
+        if (c != nullptr)
+            c->audioDeviceAboutToStart (this);
+    }
+    void stop() override
+    {
+        if (auto* c = std::exchange (callback, nullptr))
+            c->audioDeviceStopped();
+    }
+    bool isPlaying() override { return callback != nullptr; }
+    juce::String getLastError() override { return {}; }
+    int getCurrentBufferSizeSamples() override { return buffer; }
+    double getCurrentSampleRate() override { return rate; }
+    int getCurrentBitDepth() override { return 24; }
+    juce::BigInteger getActiveOutputChannels() const override { return channels; }
+    juce::BigInteger getActiveInputChannels() const override { return {}; }
+    int getOutputLatencyInSamples() override { return 0; }
+    int getInputLatencyInSamples() override { return 0; }
+
+    juce::AudioIODeviceCallback* callback = nullptr;
+    juce::BigInteger channels;
+    double rate = 0.0;
+    int buffer = 0;
+    bool opened = false;
+};
+struct StandInDeviceType : juce::AudioIODeviceType
+{
+    StandInDeviceType() : juce::AudioIODeviceType ("Stand-in") {}
+    void scanForDevices() override {}
+    juce::StringArray getDeviceNames (bool inputs) const override { return inputs ? juce::StringArray() : juce::StringArray { "Built-in", "Headphones" }; }
+    int getDefaultDeviceIndex (bool) const override { return 0; }
+    int getIndexOfDevice (juce::AudioIODevice* d, bool) const override { return d != nullptr ? getDeviceNames (false).indexOf (d->getName()) : -1; }
+    bool hasSeparateInputsAndOutputs() const override { return true; }
+    juce::AudioIODevice* createDevice (const juce::String& out, const juce::String&) override { return getDeviceNames (false).contains (out) ? new StandInDevice (out) : nullptr; }
+};
+
+template <typename C> void findAll (juce::Component& c, std::vector<C*>& out)
+{
+    for (auto* k : c.getChildren())
+    {
+        if (auto* t = dynamic_cast<C*> (k))
+            out.push_back (t);
+        findAll (*k, out);
+    }
+}
+
+// Picks the entry beginning with `start` in whichever box of the dialog offers it, as a click in the list does.
+void choose (juce::Component& dialog, const juce::String& start)
+{
+    std::vector<juce::ComboBox*> boxes;
+    findAll (dialog, boxes);
+    for (auto* b : boxes)
+        for (int i = 0; i < b->getNumItems(); ++i)
+            if (b->getItemText (i).startsWith (start))
+            {
+                b->setSelectedItemIndex (i, juce::sendNotificationSync);
+                pump (100);
+                return;
+            }
+    CHECKM (false, "the dialog offers no '%s'", start.toRawUTF8());
+}
+
+std::unique_ptr<SqnStandaloneApp> startApp()
+{
+    auto app = std::make_unique<SqnStandaloneApp>();
+    app->windowlessForTest = true;
+    app->devicesForTest().addAudioDeviceType (std::make_unique<StandInDeviceType>());
+    app->initialise ({});
+    return app;
+}
+
+void appRestartTests()
+{
+    std::printf ("ui tests: the app keeps the audio choice over a restart\n");
+    ui::UserSettings::set ("app_audio", "");
+    ui::UserSettings::set ("app_patch", "");
+    const auto setup = [] (SqnStandaloneApp& a) { return a.devicesForTest().getAudioDeviceSetup(); };
+    {
+        auto app = startApp();
+        CHECK (setup (*app).outputDeviceName == "Built-in");
+        CHECK (! juce::approximatelyEqual (setup (*app).sampleRate, 96000.0) && setup (*app).bufferSize != 1024);
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (app->processorForTest()));
+            auto& ed = static_cast<SqnEditor&> (*base);
+            ed.openAudioSettings();
+            pump (100);
+            auto* panel = ed.audioSettings();
+            CHECK (panel != nullptr && panel->hasSelector());
+            if (panel != nullptr)
+            {
+                // the dialog's own words are in the chosen language, JUCE's included
+                std::vector<juce::Label*> labels;
+                findAll (*panel, labels);
+                juce::StringArray texts;
+                for (auto* l : labels)
+                    texts.add (l->getText());
+                for (const char* english : { "Output:", "Sample rate:", "Audio buffer size:" })
+                {
+                    const auto shown = juce::translate (english);
+                    CHECKM ((shown != english) == (ui::lang() == sqn::Lang::De), "'%s' is shown as '%s'", english, shown.toRawUTF8());
+                    CHECKM (texts.contains (shown), "no label '%s' in: %s", shown.toRawUTF8(), texts.joinIntoString (" | ").toRawUTF8());
+                }
+                choose (*panel, "Headphones");
+                choose (*panel, "96000 ");
+                choose (*panel, "1024 ");
+                ed.closeAudioSettings();
+            }
+        }
+        // stored as soon as it is chosen, not only at quit (a crash or a forced quit loses nothing)
+        const auto stored = juce::parseXML (ui::UserSettings::get ("app_audio"));
+        CHECK (stored != nullptr && stored->getStringAttribute ("audioOutputDeviceName") == "Headphones"
+               && stored->getIntAttribute ("audioDeviceRate") == 96000 && stored->getIntAttribute ("audioDeviceBufferSize") == 1024);
+        app->shutdown();  // not systemRequestedQuit: it would end this process's message loop
+    }
+    {
+        auto app = startApp();
+        const auto s = setup (*app);
+        CHECKM (s.outputDeviceName == "Headphones", "output after the restart: '%s'", s.outputDeviceName.toRawUTF8());
+        CHECKM (juce::approximatelyEqual (s.sampleRate, 96000.0), "sample rate after the restart: %.0f", s.sampleRate);
+        CHECKM (s.bufferSize == 1024, "buffer after the restart: %d", s.bufferSize);
+        auto* device = app->devicesForTest().getCurrentAudioDevice();
+        CHECK (device != nullptr && device->isPlaying() && device->getName() == "Headphones"
+               && juce::approximatelyEqual (device->getCurrentSampleRate(), 96000.0) && device->getCurrentBufferSizeSamples() == 1024);
+        app->shutdown();
+    }
+    ui::UserSettings::set ("app_audio", "");
+    ui::UserSettings::set ("app_patch", "");
+}
+
 void gapTests (const juce::File&)
 {
     patchFileTests();
@@ -9701,6 +9853,7 @@ void gapTests (const juce::File&)
     canvasGapTests();
     curveGapTests();
     editorOpenTests();
+    appRestartTests();
     macroNameTests();
     aliasTests();
     jumpTests();

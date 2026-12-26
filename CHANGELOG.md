@@ -9,6 +9,7 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 
 ### New
 
+- **An icon** for the app and the plug-in: a sine wave between brackets.
 - **Dice.** "Roll" builds a new kick, bass, arp, pad, stab or effect sound from fixed rules (random numbers, no AI), "Mutate" changes the sound you have. Locks keep
   what you like, every throw has a seed you can copy, and every throw is checked for silence and level before you hear it. One undo step per throw.
 - **Block library and science sounds.** 20 building blocks (FM, membranes, Chebyshev shaping, Euclidean rhythms and more) and whole sounds to

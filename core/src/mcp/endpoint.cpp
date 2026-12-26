@@ -37,6 +37,39 @@ bool isJsonType(const std::string& contentType) {
     return t == "application/json";
 }
 
+const char* legacyVersion(std::string_view requested) {
+    for (const char* v : kLegacyVersions)
+        if (requested == v) return v;
+    return nullptr;
+}
+
+// The older revisions name the client only in initialize. The server keeps no sessions, so the session id itself carries the name
+// (a label for the person, never a right: the token is checked with every request).
+constexpr std::string_view kSessionPrefix = "sqn-";
+
+std::string sessionId(std::string_view client) {
+    std::string o(kSessionPrefix);
+    for (const char c : client)
+        for (const int shift : {4, 0}) o += "0123456789abcdef"[(static_cast<unsigned char>(c) >> shift) & 15];
+    return o;
+}
+
+std::string clientOfSession(std::string_view id) {
+    if (id.substr(0, kSessionPrefix.size()) != kSessionPrefix) return {};
+    id.remove_prefix(kSessionPrefix.size());
+    std::string o;
+    for (size_t i = 0; i + 1 < id.size(); i += 2) {
+        int byte = 0;
+        for (const char c : id.substr(i, 2)) {
+            const size_t digit = std::string_view("0123456789abcdef").find(c);
+            if (digit == std::string_view::npos) return {};
+            byte = byte * 16 + static_cast<int>(digit);
+        }
+        o += static_cast<char>(byte);
+    }
+    return cleanText(o, kMaxShownName);
+}
+
 }  // namespace
 
 bool RateLimiter::allow(std::chrono::steady_clock::time_point now) {
@@ -125,40 +158,69 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
                         std::string("{\"supported\":[\"") + kProtocolVersion + "\"],\"requested\":" +
                             jsonString(cleanText(requested, kMaxShownName)) + "}");
     };
-    if (method->text == "initialize") {  // a client of an older revision: say which one we speak
+    const auto one = [&req](std::string_view name) { return req.count(name) == 1 ? req.header(name) : nullptr; };
+    if (method->text == "initialize") {  // a client of an older revision; it decides whether our answer suits it
         const json::Value* v = params != nullptr ? string(params->find("protocolVersion")) : nullptr;
-        return unsupported(v != nullptr ? v->text : "");
+        if (v == nullptr) return rpcError(400, id, kInvalidParams, "params.protocolVersion is required");
+        if (const json::Value* info = object(params->find("clientInfo")))
+            if (const json::Value* name = string(info->find("name"))) log.client = cleanText(name->text, kMaxShownName);
+        const char* speak = legacyVersion(v->text);
+        HttpResponse r{200, {}, "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"protocolVersion\":" +
+                                    jsonString(speak != nullptr ? speak : kLegacyVersions[0]) +
+                                    ",\"capabilities\":{\"tools\":{},\"resources\":{}},\"serverInfo\":{\"name\":\"Sine Qua Non\",\"version\":" +
+                                    jsonString(options_.version) + "},\"instructions\":" + jsonString(instructions()) + "}}"};
+        r.headers.emplace_back("Mcp-Session-Id", sessionId(log.client));
+        return r;
     }
 
     const json::Value* meta = params != nullptr ? object(params->find("_meta")) : nullptr;
     const json::Value* metaVersion = meta != nullptr ? string(meta->find("io.modelcontextprotocol/protocolVersion")) : nullptr;
-    if (metaVersion == nullptr || object(meta->find("io.modelcontextprotocol/clientCapabilities")) == nullptr)
+    const std::string* h = one("mcp-protocol-version");
+    const bool legacy = metaVersion == nullptr && h != nullptr && legacyVersion(*h) != nullptr;
+    if (legacy) {
+        if (const std::string* session = one("mcp-session-id")) log.client = clientOfSession(*session);
+        if (method->text == "ping") return {200, {}, "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{}}"};
+        if (params == nullptr) {
+            static const json::Value none = [] {
+                json::Value v;
+                v.type = json::Value::Type::Object;
+                return v;
+            }();
+            params = &none;
+        }
+    } else if (metaVersion == nullptr || object(meta->find("io.modelcontextprotocol/clientCapabilities")) == nullptr)
         return rpcError(400, id, kInvalidParams, "Missing _meta: protocolVersion and clientCapabilities are required");
-    if (const json::Value* info = object(meta->find("io.modelcontextprotocol/clientInfo")))
+    if (const json::Value* info = legacy ? nullptr : object(meta->find("io.modelcontextprotocol/clientInfo")))
         if (const json::Value* name = string(info->find("name"))) log.client = cleanText(name->text, kMaxShownName);
 
     const auto mismatch = [&id](std::string_view header) {
         return rpcError(400, id, kHeaderMismatch, "Header mismatch: " + std::string(header) + " is missing or differs from the body");
     };
-    const auto one = [&req](std::string_view name) { return req.count(name) == 1 ? req.header(name) : nullptr; };
-    const std::string* h = one("mcp-protocol-version");
-    if (h == nullptr || *h != metaVersion->text) return mismatch("MCP-Protocol-Version");
-    if (metaVersion->text != kProtocolVersion) return unsupported(metaVersion->text);
-    h = one("mcp-method");
-    if (h == nullptr || *h != method->text) return mismatch("Mcp-Method");
+    if (!legacy) {
+        if (h == nullptr || *h != metaVersion->text) return mismatch("MCP-Protocol-Version");
+        if (metaVersion->text != kProtocolVersion) return unsupported(metaVersion->text);
+        h = one("mcp-method");
+        if (h == nullptr || *h != method->text) return mismatch("Mcp-Method");
+    }
+    const auto named = [&](const json::Value& v) {  // Mcp-Name repeats the name or uri; the older revisions have no such header
+        std::string decoded;
+        const std::string* n = one("mcp-name");
+        return legacy || (n != nullptr && decodeHeaderValue(*n, decoded) && decoded == v.text);
+    };
 
     const auto result = [&](std::string body) {
+        if (legacy) return HttpResponse{200, {}, "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{" + body + "}}"};
         std::string o = "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"resultType\":\"complete\"," + body +
                         ",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"Sine Qua Non\",\"version\":" +
                         jsonString(options_.version) + "}}}}";
         return HttpResponse{200, {}, std::move(o)};
     };
     // The lists can change with an update of the plug-in while the client runs: ttlMs 0.
-    constexpr const char* kCache = "\"ttlMs\":0,\"cacheScope\":\"private\"";
+    const std::string kCache = legacy ? "" : ",\"ttlMs\":0,\"cacheScope\":\"private\"";
 
-    if (method->text == "server/discover")
+    if (method->text == "server/discover" && !legacy)
         return result(std::string("\"supportedVersions\":[\"") + kProtocolVersion + "\"],\"capabilities\":{\"tools\":{},\"resources\":{}}," +
-                      "\"instructions\":" + jsonString(instructions()) + "," + kCache);
+                      "\"instructions\":" + jsonString(instructions()) + kCache);
 
     if (method->text == "tools/list") {
         std::string o = "\"tools\":[";
@@ -170,31 +232,27 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
             if (t.readOnly) o += ",\"annotations\":{\"readOnlyHint\":true}";
             o += '}';
         }
-        return result(o + "]," + kCache);
+        return result(o + "]" + kCache);
     }
 
-    if (method->text == "resources/list") return result(resourceList() + "," + kCache);
-    if (method->text == "resources/templates/list") return result(resourceTemplateList() + "," + kCache);
+    if (method->text == "resources/list") return result(resourceList() + kCache);
+    if (method->text == "resources/templates/list") return result(resourceTemplateList() + kCache);
     if (method->text == "resources/read") {
         const json::Value* uri = string(params->find("uri"));
         if (uri == nullptr) return rpcError(200, id, kInvalidParams, "params.uri is required");
-        h = one("mcp-name");
-        std::string decoded;
-        if (h == nullptr || !decodeHeaderValue(*h, decoded) || decoded != uri->text) return mismatch("Mcp-Name");
+        if (!named(*uri)) return mismatch("Mcp-Name");
         log.what = cleanText(uri->text, kMaxShownName);
         const std::optional<std::string> contents = readResource(uri->text);
         if (!contents) return rpcError(200, id, kInvalidParams, "Unknown resource");
-        return result("\"contents\":[" + *contents + "]," + kCache);
+        return result("\"contents\":[" + *contents + "]" + kCache);
     }
 
-    // Also subscriptions/listen: we offer no change notifications (spec 2.1, O2).
-    if (method->text != "tools/call") return rpcError(404, id, kMethodNotFound, "Method not found");
+    // In the older revisions a 404 means that the session is over, so there it is 200. Also subscriptions/listen: we offer no change notifications (spec 2.1, O2).
+    if (method->text != "tools/call") return rpcError(legacy ? 200 : 404, id, kMethodNotFound, "Method not found");
 
     const json::Value* name = string(params->find("name"));
     if (name == nullptr) return rpcError(200, id, kInvalidParams, "params.name is required");
-    h = one("mcp-name");
-    std::string decoded;
-    if (h == nullptr || !decodeHeaderValue(*h, decoded) || decoded != name->text) return mismatch("Mcp-Name");
+    if (!named(*name)) return mismatch("Mcp-Name");
     const Tool* tool = tools_.find(name->text);
     log.what = cleanText(name->text, kMaxShownName);
     if (tool == nullptr) return rpcError(200, id, kInvalidParams, "Unknown tool: " + log.what);

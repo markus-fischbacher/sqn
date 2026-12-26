@@ -14,7 +14,7 @@ SQN enthält selbst keine KI und sendet nichts ins Internet. Erreichbar ist es n
 
 Das Token ist wie ein Passwort. Glaubst Du, dass jemand es kennt, drück „Token erneuern“. Wartende Vorschläge verfallen dann.
 
-**Claude Desktop und Claude im Browser** können sich nicht direkt mit SQN verbinden. Claude Code kann es.
+**Claude Desktop und Claude im Browser** können sich nicht direkt mit SQN verbinden. Claude Code und LM Studio können es.
 
 ## Vorschläge
 

@@ -131,6 +131,9 @@ void one(const uint8_t* data, size_t size) {
         const std::string method = kMethods[(data[0] >> 1) & 7];
         req.headers = {{"mcp-protocol-version", kProtocolVersion}, {"mcp-method", method},
                        {"mcp-name", (data[0] & 16) ? "=?base64?Z2V0X3N0YXR1cw==?=" : "list_instances"}};
+        if ((data[0] & 64) != 0)  // the older revisions; the end of the payload doubles as the session id
+            req.headers = {{"mcp-protocol-version", kLegacyVersions[data[0] >> 7]},
+                           {"mcp-session-id", "sqn-" + payload.substr(payload.size() - std::min<size_t>(payload.size(), 40))}};
     }
     checkResponse(endpoint.handle(req, [] { return true; }, log));
     std::string decoded;
@@ -211,6 +214,9 @@ int main(int argc, char** argv) {
         const uint8_t method = static_cast<uint8_t>(which == 0 ? 0 : which == 1 ? 1 : which == 4 ? 3 : 2);
         const uint8_t cfg = static_cast<uint8_t>(1 | (method << 1) | (which == 3 ? 16 : 0));
         feed(cfg, mutate(bodies[which], r));
+        std::string plain = bodies[which];  // as the older revisions send it: without the version in _meta
+        replace(plain, R"("io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{})", "");
+        feed(static_cast<uint8_t>(cfg | 64 | (i % 2 != 0 ? 128 : 0)), mutate(plain, r));
         std::string head = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:47800\r\nAuthorization: Bearer " + kToken +
                            "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(bodies[which].size()) +
                            "\r\nMCP-Protocol-Version: 2026-07-28\r\nMcp-Method: " + kMethods[method] +

@@ -398,7 +398,55 @@ void testServer(const fs::path& dir) {
     q.rawBody = R"({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}})";
     CHECK(expect(q, 400, "-32602"));
     q.rawBody = R"({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}})";
-    CHECK(expect(q, 400, "\"supported\":[\"2026-07-28\"]"));
+    CHECK(expect(q, 200, "\"protocolVersion\":\"2025-11-25\""));
+    {   // The older revisions, as LM Studio speaks them: initialize, then plain requests with the version and the session in the header.
+        Request old;
+        old.rawBody = R"({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"old client","version":"1"}}})";
+        const std::string hello = send(*service, old);
+        CHECK(statusOf(hello) == 200 && has(hello, "\"serverInfo\"") && has(hello, "\"instructions\"") && !has(hello, "resultType"));
+        const std::string key = "Mcp-Session-Id: ";
+        const size_t at = hello.find(key);
+        CHECK(at != std::string::npos);
+        const std::string session = at == std::string::npos ? "" : hello.substr(at, hello.find("\r\n", at) + 2 - at);
+        old.rawBody = R"({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18"}})";
+        CHECK(expect(old, 200, "\"protocolVersion\":\"2025-06-18\""));
+        old.rawBody = R"({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2024-11-05"}})";
+        CHECK(expect(old, 200, "\"protocolVersion\":\"2025-11-25\""));
+        old.rawBody = R"({"jsonrpc":"2.0","id":0,"method":"initialize"})";
+        CHECK(expect(old, 400, "-32602"));
+        old.version = "2025-11-25";
+        old.headerMethod = "ignored";
+        old.extraHeaders = session;
+        old.rawBody = R"({"jsonrpc":"2.0","method":"notifications/initialized"})";
+        CHECK(expect(old, 202));
+        old.rawBody = R"({"jsonrpc":"2.0","id":1,"method":"ping"})";
+        CHECK(expect(old, 200, "\"result\":{}"));
+        old.rawBody = R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})";
+        const std::string list = send(*service, old);
+        CHECK(statusOf(list) == 200 && has(list, "\"list_instances\"") && !has(list, "resultType") && !has(list, "ttlMs"));
+        old.rawBody = R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_instances","arguments":{},"_meta":{"progressToken":1}}})";
+        CHECK(expect(old, 200, "\"isError\":false"));
+        const std::vector<LogEntry> lines = service->log();
+        CHECK(std::any_of(lines.begin(), lines.end(), [](const LogEntry& e) { return e.client == "old client" && e.what == "list_instances"; }));
+        old.rawBody = R"({"jsonrpc":"2.0","id":4,"method":"resources/list","params":{}})";
+        CHECK(expect(old, 200, "sqn://preset-guide"));
+        old.rawBody = R"({"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"sqn://preset-guide"}})";
+        CHECK(expect(old, 200, "\"contents\""));
+        for (const char* method : {"prompts/list", "server/discover"}) {
+            old.rawBody = std::string(R"({"jsonrpc":"2.0","id":6,"method":")") + method + "\"}";
+            CHECK(expect(old, 200, "-32601"));
+        }
+        for (const char* bad : {"Mcp-Session-Id: sqn-zz\r\n", "Mcp-Session-Id: sqn-4\r\n", "Mcp-Session-Id: x\r\n", ""}) {
+            old.extraHeaders = bad;
+            old.rawBody = R"({"jsonrpc":"2.0","id":7,"method":"ping"})";
+            CHECK(expect(old, 200));
+        }
+        old.version = "2024-11-05";  // never offered
+        CHECK(expect(old, 400, "-32602"));
+        old.version = "2025-11-25";
+        old.token = "wrong";  // the key is asked for in every revision
+        CHECK(expect(old, 401));
+    }
     q.rawBody = "{not json";
     CHECK(expect(q, 400, "-32700"));
     q.rawBody = std::string(100000, '[');

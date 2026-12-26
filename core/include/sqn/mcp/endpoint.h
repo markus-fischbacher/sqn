@@ -15,6 +15,8 @@
 namespace sqn::mcp {
 
 inline constexpr const char* kProtocolVersion = "2026-07-28";
+// Older revisions, which begin with initialize (LM Studio, 27.12.2026). The newest first: it answers a request for any other.
+inline constexpr const char* kLegacyVersions[] = {"2025-11-25", "2025-06-18"};
 inline constexpr size_t kMaxResponseBytes = 2 * 1024 * 1024;  // audio answers stay under 1.5 MiB (spec 5.2)
 
 // One line of the activity log (spec section 7). Never holds the token or a request body.

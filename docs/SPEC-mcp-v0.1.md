@@ -38,7 +38,13 @@ Streamable HTTP, ein Endpunkt `/mcp`, nur `POST` ([Transport](https://modelconte
 
 Der Server antwortet immer mit einem einzelnen JSON-Objekt. Er bietet keine Änderungsmeldungen an (`subscriptions/listen`). **Warum:** Der Plan sagt „kein Push“, und offene Datenströme kosten Verbindungen und Threads. Wie man diese Methode korrekt ablehnt (404 oder leere Bestätigung und schließen), prüfen wir zu Beginn mit Inspector und Ziel-Clients (entschieden O2).
 
-Ältere Clients sprechen Revisionen mit `initialize` (bis 2025-11-25). Wir bedienen sie zunächst nicht; erst, wenn ein Ziel-Client es braucht (entschieden O3). Claude Code spricht 2026-07-28 ([Doku](https://code.claude.com/docs/en/mcp)). Der Inspector steht ab Werk auf „legacy“ ([Protocol eras](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/protocol-eras)): Der Gate-Test muss ihn auf `modern` stellen.
+Ältere Clients sprechen Revisionen mit `initialize`. Seit dem 27.12.2026 bedient SQN auch 2025-11-25 und 2025-06-18, weil LM Studio sie braucht (O3: erst, wenn ein Ziel-Client es braucht). Was dort anders ist:
+
+- `initialize` nennt die gemeinsame Revision (bei einer fremden: 2025-11-25). Danach genügt der Header `MCP-Protocol-Version`; `_meta`, `Mcp-Method` und `Mcp-Name` entfallen.
+- Es gibt keine Sitzung im Server. Die `Mcp-Session-Id` trägt nur den Namen des Clients, damit SQN ihn anzeigen kann. Sie gibt kein Recht: Schlüssel, Adresse und Limits prüft SQN bei jeder Anfrage wie immer.
+- `ping` antwortet leer, eine unbekannte Methode kommt mit 200 und `-32601` (404 hieße dort: Sitzung beendet), `resultType`, `ttlMs` und `cacheScope` entfallen.
+
+Claude Code spricht 2026-07-28 ([Doku](https://code.claude.com/docs/en/mcp)). Der Inspector steht ab Werk auf „legacy“ ([Protocol eras](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/protocol-eras)): Der Gate-Test muss ihn auf `modern` stellen.
 
 Manche Clients starten lokale Server nur über stdio. Dann braucht es eine Brücke zwischen stdio und HTTP. Wir bauen keine eigene: Den Bedarf prüfen wir zu Beginn, eine fremde nennen wir höchstens in der Anleitung (entschieden O4).
 
@@ -522,7 +528,7 @@ Maxx hat alle 20 Fragen am 23.12.2026 entschieden. Wo nichts anderes steht, gilt
 | --- | --- | --- | --- | --- |
 | O1 | Wie nennen wir es? | Versionsnummer im Namen / „MCP (2026-07-28)“ | **abweichend:** einfach „MCP“ | Kurz; die Revision steht dort, wo sie technisch zählt |
 | O2 | `subscriptions/listen` | 404 / leere Bestätigung und schließen | zu Beginn mit Inspector und Clients prüfen | Die Basis-Seite verlangt die Nachrichtenmuster, wir wollen keinen Strom |
-| O3 | Ältere Revisionen | nur 2026-07-28 / zusätzlich 2025-11-25 | nur neu; alt erst, wenn ein Ziel-Client es braucht | Zweiter Protokollweg heißt doppelte Tests |
+| O3 | Ältere Revisionen | nur 2026-07-28 / zusätzlich 2025-11-25 | nur neu; alt erst, wenn ein Ziel-Client es braucht (seit 27.12.2026: LM Studio) | Zweiter Protokollweg heißt doppelte Tests |
 | O4 | stdio-Clients | keine / eigene Brücke / fremde Brücke nennen | Bedarf zu Beginn prüfen, fremde nur nennen | Eigene Brücke ist ein zweites Programm zum Pflegen |
 | O5 | `::1` | nur IPv4 / beide | nur `127.0.0.1` | Weniger Fläche; wir schreiben die Adresse selbst vor |
 | O6 | Port | dynamisch / fest mit Ausweichen | fest mit Ausweichen (47800) | Client-Konfiguration bleibt gültig |

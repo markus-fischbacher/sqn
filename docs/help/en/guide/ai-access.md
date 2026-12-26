@@ -14,7 +14,7 @@ SQN contains no AI and sends nothing to the internet. Only programs on this comp
 
 The token is like a password. If you think somebody knows it, press "Renew token". Waiting proposals then expire.
 
-**Claude Desktop and Claude in the browser** cannot connect to SQN directly. Claude Code can.
+**Claude Desktop and Claude in the browser** cannot connect to SQN directly. Claude Code and LM Studio can.
 
 ## Proposals
 

@@ -1375,7 +1375,7 @@ void testGuide(const fs::path& dir) {
     fs::remove_all(dir);
     Server server(dir);
     const std::string guide = server.call("get_reference", "{\"name\":\"preset_guide\"}");
-    for (const char* part : {"formatVersion 5", "macroBindings", "render_preview", "save_preset", "CLICKS", "note_index", "\"role\":\"note_index\"", "{\"number\":2,\"name\":\"minor\"}", "retry_after_seconds", "Do not ask", "blsaw(ph)", "brightness_hz", "include_picture",
+    for (const char* part : {"formatVersion 5", "macroBindings", "render_preview", "save_preset", "CLICKS", "note_index", "\"role\":\"note_index\"", "{\"number\":2,\"name\":\"minor\"}", "retry_after_seconds", "draft_id", "save_check", "filter_type 0 low-pass", "only osc slots", "Do not ask", "blsaw(ph)", "brightness_hz", "include_picture",
                              "macro_test"})
         CHECK(has(guide, part));
     for (const TagInfo& t : kTags) CHECK(t.group == TagGroup::Mark || has(guide, t.id));
@@ -1391,6 +1391,187 @@ void testGuide(const fs::path& dir) {
     CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + example))));
     const ParseResult p = parsePatch(example);
     CHECK(p.ok && p.warnings.empty());
+}
+
+// ---------------------------------------------------------------- what the AI's first 70 presets asked for
+
+// A string member of the structured answer of `body`; "" if there is none.
+std::string member(const std::string& body, const std::string& key) {
+    const std::string o = structured(body), start = "\"" + key + "\":\"";
+    const size_t at = o.find(start);
+    if (at == std::string::npos) return {};
+    return o.substr(at + start.size(), o.find('"', at + start.size()) - at - start.size());
+}
+std::string from(const std::string& body, const std::string& key) {
+    const std::string o = structured(body);
+    const size_t at = o.find("\"" + key + "\":");
+    return at == std::string::npos ? std::string() : o.substr(at);
+}
+
+void testClicks(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    const auto preview = [&](const std::string& amp, const std::string& more = {}) {
+        return structured(server.call("render_preview", "{\"draft\":" + draftOf(amp, kOsc, "\"knobs\":{\"k1\":{\"value\":0.8}}" + more) + "}"));
+    };
+    // The ducking that was heard: it jumps back on every beat (120 BPM: every half second).
+    const char* const bad = "min(t * 120.0, 1.0) * (1.0 - k1 * (1.0 - smoothstep(0.05, 0.55, frac(beat)))) * (gate + (1 - gate) * exp(-t_off * 12))";
+    std::string r = preview(bad);
+    CHECK(has(r, "\"clicks\":{\"count\":5,\"seconds\":[0.5,1,1.5,2,2.5],\"strength\":0.8"));
+    // The same with a soft way back, and a plain envelope.
+    CHECK(has(preview("min(t * 120.0, 1.0) * (1.0 - k1 * (1.0 - smoothstep(0.05, 0.55, frac(beat)) * (1.0 - smoothstep(0.95, 1.0, frac(beat))))) * "
+                      "(gate + (1 - gate) * exp(-t_off * 12))"),
+              "\"clicks\":{\"count\":0}"));
+    CHECK(has(preview(kAmp), "\"clicks\":{\"count\":0}"));
+    CHECK(has(preview("min(t * 200, 1) * gate"), "\"clicks\":{\"count\":1,\"seconds\":[2.6]"));  // no release at all
+    CHECK(has(preview(bad, ",\"meta\":{\"tags\":[\"arp\"]}"), "\"clicks\":null"));
+    // Waves, shapers and effects do not count.
+    CHECK(has(structured(server.call("render_preview",
+                                     "{\"draft\":" + draftOf(kAmp, "2.0 * frac(ph) - 1.0", "\"settings\":{\"reverb_on\":1,\"delay_on\":1,\"unison\":8}") + "}")),
+              "\"clicks\":{\"count\":0}"));
+    // save_preset keeps it and says so, with and without a draft.
+    r = server.call("save_preset", "{\"instance_id\":\"" + server.id + "\",\"name\":\"Clicking\",\"draft\":" +
+                                       draftOf(bad, kOsc, "\"knobs\":{\"k1\":{\"value\":0.8}}") + "}");
+    CHECK(succeeded(r) && has(structured(r), "\"clicks\":{\"count\":5") && fileCount(dir) == 1);
+    server.services.lastSave = {};
+    r = server.call("save_preset", server.write("\"name\":\"Current\""));
+    CHECK(succeeded(r) && has(structured(r), "\"clicks\":{\"count\":0}") && fileCount(dir) == 2);
+    // No preset of the factory is reported (the arpeggios say null).
+    int checked = 0;
+    const auto list = scanPresets(dir);
+    for (const PresetEntry& e : list->entries) {
+        if (!e.factory) continue;
+        const std::string answer = structured(server.call("render_preview", "{\"preset_id\":" + jstr(e.key) + "}"));
+        CHECK(has(answer, "\"clicks\":{\"count\":0}") || has(answer, "\"clicks\":null"));
+        if (has(answer, "\"clicks\":{\"count\":0}")) ++checked;
+        else if (!has(answer, "\"clicks\":null")) std::printf("  clicks: %s %s\n", e.key.c_str(), answer.substr(answer.find("\"clicks\""), 120).c_str());
+    }
+    CHECK(checked > 20);
+}
+
+void testSaveCheck(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    const auto both = [&](const std::string& draft, const char* reason) {
+        const std::string seen = structured(server.call("render_preview", "{\"draft\":" + draft + "}"));
+        server.services.lastSave = {};
+        const std::string saved = structured(server.call("save_preset", server.read("\"name\":\"Check\",\"draft\":" + draft)));
+        CHECK(has(seen, "\"save_check\":{\"would_save\":false,\"refusal\":" + saved.substr(0, saved.find(",\"draft_id\""))));  // the same words
+        CHECK(has(saved, std::string("\"reason\":\"") + reason));
+    };
+    both(draftOf("min(t * 200, 1)", kOsc), "never_ends");
+    both(draftOf("0", kOsc), "silent");
+    CHECK(fileCount(dir) == 0);
+    std::string r = server.call("render_preview", "{\"category\":\"bass\",\"draft\":" + goodDraft() + "}");
+    CHECK(has(structured(r), "\"save_check\":{\"would_save\":true,\"lufs\":") && has(structured(r), "\"patch_gain_db\":"));
+    server.services.lastSave = {};
+    const std::string saved = structured(server.call("save_preset", server.read("\"name\":\"Good\",\"category\":\"bass\",\"draft\":" + goodDraft())));
+    const size_t at = structured(r).find("\"would_save\":true,") + 18, end = structured(r).find('}', at);
+    CHECK(has(saved, "\"level\":{" + structured(r).substr(at, end - at) + "}"));  // the level it is saved with
+    CHECK(has(server.call("render_preview", server.read("\"category\":\"bass\"")), "-32602"));
+}
+
+void testDraftIds(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    const Snapshot before(h);
+    const std::string draft = draftOf(kAmp, "0.6 * sin(k1 * tau * ph)", "\"knobs\":{\"k1\":{\"value\":1,\"min\":1,\"max\":4}}");
+    const std::string first = server.call("render_preview", "{\"draft\":" + draft + "}");
+    const std::string id = member(first, "draft_id");
+    CHECK(id.size() == 16 && structured(server.call("render_preview", "{\"draft_id\":\"" + id + "\"}")) == structured(first));
+    const auto change = [&](const std::string& changes, const std::string& of) {
+        return server.call("render_preview", "{\"draft_id\":\"" + of + "\",\"changes\":" + changes + "}");
+    };
+    // Formula, knob, macro, setting: a new id, and the same as the whole draft written that way.
+    std::string r = change("[{\"slot\":2,\"formula\":\"0.6 * sin(2.0 * k1 * tau * ph)\"}]", id);
+    CHECK(succeeded(r) && member(r, "draft_id") != id && from(r, "sound") != from(first, "sound"));
+    r = change("[{\"knob\":\"k1\",\"value\":2}]", id);
+    const std::string whole = server.call(
+        "render_preview", "{\"draft\":" + draftOf(kAmp, "0.6 * sin(k1 * tau * ph)", "\"knobs\":{\"k1\":{\"value\":2,\"default\":2,\"min\":1,\"max\":4}}") + "}");
+    CHECK(succeeded(r) && structured(r) == structured(whole));
+    CHECK(succeeded(change("[{\"knob\":\"k1\",\"value\":8,\"max\":8},{\"macro\":\"m1\",\"value\":0.5},{\"setting\":\"reverb_on\",\"value\":1}]", id)));
+    // Refused like the tools that change a patch; the draft stays.
+    CHECK(failed(change("[{\"slot\":9,\"formula\":\"1.0\"}]", id), "SQN-C"));
+    CHECK(failed(change("[{\"slot\":2,\"formula\":\"sin1(\"}]", id), "SQN-P"));
+    CHECK(failed(change("[{\"knob\":\"k1\",\"value\":99}]", id), "SQN-C"));
+    CHECK(failed(change("[{\"setting\":\"master_gain_db\",\"value\":6}]", id), "SQN-M011"));
+    CHECK(failed(change("[{\"setting\":\"limiter\",\"value\":0}]", id), "SQN-M011"));
+    for (const char* wrong : {"[{}]", "[{\"slot\":2}]", "[{\"knob\":\"k1\"}]", "[{\"slot\":2,\"formula\":\"1.0\",\"knob\":\"k1\"}]",
+                              "[{\"setting\":\"nothing\",\"value\":1}]", "[{\"knob\":\"k99\",\"value\":1}]", "[]"})
+        CHECK(has(change(wrong, id), "-32602"));
+    CHECK(succeeded(change("[{\"knob\":\"k1\",\"value\":3}]", id)));
+    CHECK(has(server.call("render_preview", "{\"draft_id\":\"" + id + "\",\"draft\":" + draft + "}"), "-32602"));
+    CHECK(has(server.call("render_preview", "{\"draft\":" + draft + ",\"changes\":[{\"knob\":\"k1\",\"value\":2}]}"), "-32602"));
+    CHECK(has(server.call("render_preview", server.read("\"changes\":[{\"knob\":\"k1\",\"value\":2}]")), "-32602"));
+    CHECK(failed(server.call("render_preview", "{\"draft_id\":\"0123456789abcdef\"}"), "SQN-M022"));
+    CHECK(Snapshot(h) == before && fileCount(dir) == 0);
+    // save_preset takes it too, with changes, and says the new id.
+    server.services.lastSave = {};
+    r = server.call("save_preset", "{\"instance_id\":\"" + server.id + "\",\"name\":\"By id\",\"draft_id\":\"" + id +
+                                       "\",\"changes\":[{\"knob\":\"k1\",\"value\":2}]}");
+    CHECK(succeeded(r) && member(r, "draft_id") == member(whole, "draft_id") && fileCount(dir) == 1);
+    const ParseResult saved = parsePatch(slurp(dir / "Presets" / "By id.sqnpatch"));
+    CHECK(saved.ok && saved.doc.knobs[0].value == 2.0f && saved.doc.knobs[0].def == 2.0f);
+
+    // Few and small, the one used longest ago goes; another token finds nothing.
+    DraftStore store;
+    std::vector<std::string> ids;
+    for (size_t i = 0; i < kMaxDrafts; ++i) ids.push_back(store.keep("patch " + std::to_string(i), 1));
+    CHECK(store.keep("patch 3", 1) == ids[3] && store.find(ids[0], 1) == "patch 0");
+    CHECK(!store.keep("one more", 1).empty() && !store.find(ids[1], 1) && store.find(ids[0], 1) && store.find(ids[2], 1));
+    CHECK(store.keep(std::string(kMaxDraftBytes + 1, 'x'), 1).empty() && store.find(ids[2], 1));
+    CHECK(!store.find(ids[2], 2));  // renewed
+    CHECK(!store.keep("after", 2).empty() && !store.find(ids[2], 1));
+}
+
+void testNotePitches(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    const std::string r = structured(server.call(
+        "render_preview", "{\"notes\":[{\"note\":48,\"hold_seconds\":0.5},{\"note\":55,\"start_seconds\":1,\"hold_seconds\":0.5},"
+                          "{\"note\":60,\"start_seconds\":2,\"hold_seconds\":0.5},{\"note\":64,\"start_seconds\":2,\"hold_seconds\":0.5}],\"draft\":" +
+                              goodDraft() + "}"));
+    CHECK(has(r, "\"note\":48,\"velocity\":100,\"start_seconds\":0,\"hold_seconds\":0.5,\"pitch_hz\":130.8,\"pitch_cents_from_note\":0}"));
+    CHECK(has(r, "\"note\":55,\"velocity\":100,\"start_seconds\":1,\"hold_seconds\":0.5,\"pitch_hz\":196,\"pitch_cents_from_note\":0}"));
+    // Struck together: neither sounds alone.
+    CHECK(has(r, "\"note\":60,\"velocity\":100,\"start_seconds\":2,\"hold_seconds\":0.5,\"pitch_hz\":null,\"pitch_cents_from_note\":null}"));
+}
+
+// A draft needs no instance to be saved either; asking the person stays as it is.
+void testSaveWithoutInstance(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    const auto save = [&](const std::string& name) {
+        server.services.lastSave = {};
+        return server.call("save_preset", "{\"name\":\"" + name + "\",\"draft\":" + goodDraft() + "}");
+    };
+    CHECK(succeeded(save("Alone")) && fileCount(dir) == 1);
+    CHECK(has(server.call("save_preset", "{\"name\":\"Current\"}"), "-32602"));  // the current patch is an instance's
+    h.offline = true;
+    CHECK(failed(save("Bounce"), "SQN-M009") && fileCount(dir) == 1);
+    h.offline = false;
+    // Two instances: the one without a window cannot ask, the proposal goes to the other one.
+    h.confirm = true;
+    CHECK(failed(save("Nobody"), "SQN-M009") && fileCount(dir) == 1);
+    Host second;
+    second.confirm = second.canAsk = true;
+    const std::string other = server.hub.add(second);
+    std::string r = save("Asked");
+    CHECK(succeeded(r) && member(r, "state") == "waiting" && member(r, "instance_id") == other && fileCount(dir) == 1);
+    CHECK(server.services.proposals.list(other).size() == 1 && server.services.proposals.list(server.id).empty());
+    // The share of one window, not one per instance.
+    second.confirm = true;
+    for (size_t i = 1; i < ProposalStore::kMaxWaitingNew; ++i) CHECK(succeeded(save("Asked " + std::to_string(i))));
+    CHECK(failed(save("Full"), "SQN-M009"));
+    // One instance that asks is enough to ask.
+    h.confirm = false;
+    server.services.proposals.dropInstance(other);
+    CHECK(member(save("Still asked"), "state") == "waiting" && fileCount(dir) == 1);
+    server.hub.remove(other);
+    server.hub.remove(server.id);
+    CHECK(failed(save("No instance"), "SQN-M005") && fileCount(dir) == 1);
 }
 
 // ---------------------------------------------------------------- render_preview of a saved preset, and without an instance
@@ -1428,7 +1609,9 @@ void testPresetPreview(const fs::path& dir) {
     const std::string asPreset = structured(play(half + ",\"preset_id\":\"user:Mine.sqnpatch\""));
     std::string asDraft = structured(play(half + ",\"draft\":" + draft));
     CHECK(has(asDraft, "\"draft\":true"));
-    if (const size_t at = asDraft.find("\"draft\":true"); at != std::string::npos) asDraft.replace(at, 12, "\"preset\":true");
+    // (a draft also says its id and what saving it would refuse)
+    if (const size_t at = asDraft.find("\"draft\":true"), end = asDraft.find(",\"note\":", at); at != std::string::npos && end != std::string::npos)
+        asDraft.replace(at, end - at, "\"preset\":true");
     CHECK(asDraft == asPreset);
     // With an instance named the answer is the same.
     CHECK(structured(server.call("render_preview", server.read(half + ",\"preset_id\":\"user:Mine.sqnpatch\""))) == asPreset);
@@ -2274,6 +2457,11 @@ int main(int argc, char** argv) {
     testDraftUnattended(dir / "draft-unattended");
     testDraftClosing(dir / "draft-closing");
     testGuide(dir / "guide");
+    testClicks(dir / "clicks");
+    testSaveCheck(dir / "save-check");
+    testDraftIds(dir / "draft-ids");
+    testNotePitches(dir / "note-pitches");
+    testSaveWithoutInstance(dir / "no-instance");
     testGetPreset(dir / "get-preset");
     testTagsAndMark(dir / "mark");
     testMarkFits(dir / "mark-fits");

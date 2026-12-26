@@ -146,3 +146,4 @@ Every message from the parser, checker, command layer and patch file, theme load
 | [SQN-M019](SQN-M019.md) | No free knob |
 | [SQN-M020](SQN-M020.md) | This number cannot become a knob |
 | [SQN-M021](SQN-M021.md) | New sound of the AI not saved |
+| [SQN-M022](SQN-M022.md) | Draft of the AI no longer there |

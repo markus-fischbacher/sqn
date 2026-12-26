@@ -36,6 +36,9 @@ struct SoundValues {
 };
 SoundValues analyse(const Signal& s, const std::vector<PlayedNote>& notes, double tuningA4);
 std::string soundJson(const SoundValues& s);
+// ,"pitch_hz":...,"pitch_cents_from_note":... of notes[index], measured where it is held and no other note is; null if
+// that is too short or has no clear pitch.
+std::string pitchAloneMembers(const Signal& s, const std::vector<PlayedNote>& notes, size_t index, double tuningA4);
 
 // What the macro test compares: the same notes at two positions of a macro.
 struct Profile {

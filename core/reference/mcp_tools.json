@@ -1257,7 +1257,7 @@
    "name": "save_preset",
    "title": "Save preset",
    "readOnly": false,
-   "description": "Saves the current patch, or \"draft\", as a NEW preset in the person's library. With draft (a whole patch as load_patch takes it, see get_reference preset_guide) the current sound is neither read nor changed and revision is not needed; the draft is played and checked first, its level is matched to the factory level, and a silent, never-ending or invalid one is refused with SQN-M021 and the measured values. Never overwrites: a taken name gives SQN-R004 with a free suggestion. Name 1 to 64 characters without / \\ :, not starting with _ or a dot. Description in English, at most 1024 characters. The instance does not change. SQN itself adds the tag ai (\"by AI\") to every preset saved here; it cannot be passed or left out. Returns {saved}, with a draft also {level}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
+   "description": "Saves the current patch, or \"draft\" (or a kept \"draft_id\"), as a NEW preset in the person's library. A draft (a whole patch as load_patch takes it, see get_reference preset_guide) needs no instance_id and no revision, the current sound is neither read nor changed; it is played and checked first, its level is matched to the factory level, and a silent, never-ending or invalid one is refused with SQN-M021 and the measured values. Never overwrites: a taken name gives SQN-R004 with a free suggestion. Name 1 to 64 characters without / \\ :, not starting with _ or a dot. Description in English, at most 1024 characters. The instance does not change. SQN itself adds the tag ai (\"by AI\") to every preset saved here; it cannot be passed or left out. Returns {saved, clicks} (clicks: jumps of the level, see preset_guide; they do not stop the save), with a draft also {level, draft_id}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\", instance_id} instead: the person accepts it in the plug-in, ask get_proposal with that instance_id.",
    "errors": [
     "M005",
     "M006",
@@ -1270,7 +1270,9 @@
     "R004",
     "R008",
     "M004",
-    "M021"
+    "M021",
+    "M011",
+    "M022"
    ],
    "example": {
     "instance_id": "0123456789abcdef0123456789abcdef",
@@ -1288,15 +1290,61 @@
      "draft": {
       "description": "Optional: a whole patch (object or text) to save instead of the current sound; see get_reference preset_guide."
      },
+     "draft_id": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Instead of draft: the draft_id of a draft sent before (kept in memory, the last 16)."
+     },
+     "changes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "description": "With draft_id: change it, each entry one of {slot, formula}, {knob or macro, value, min, max} (value is also the default) or {setting, value}. The answer has the new draft_id.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "slot": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "formula": {
+         "type": "string",
+         "maxLength": 16384
+        },
+        "knob": {
+         "type": "string",
+         "maxLength": 3
+        },
+        "macro": {
+         "type": "string",
+         "maxLength": 2
+        },
+        "value": {
+         "type": "number"
+        },
+        "min": {
+         "type": "number"
+        },
+        "max": {
+         "type": "number"
+        },
+        "setting": {
+         "type": "string",
+         "maxLength": 64
+        }
+       },
+       "additionalProperties": false
+      }
+     },
      "instance_id": {
       "type": "string",
       "maxLength": 64,
-      "description": "From list_instances."
+      "description": "From list_instances. Needed without draft or draft_id."
      },
      "revision": {
       "type": "integer",
       "minimum": 0,
-      "description": "Required without draft: the revision the change is based on (list_instances, get_patch or the last result). Not used with draft."
+      "description": "Required without draft or draft_id: the revision the change is based on (list_instances, get_patch or the last result)."
      },
      "name": {
       "type": "string",
@@ -1330,7 +1378,6 @@
     },
     "additionalProperties": false,
     "required": [
-     "instance_id",
      "name"
     ]
    }
@@ -1372,13 +1419,15 @@
    "name": "render_preview",
    "title": "Render preview",
    "readOnly": true,
-   "description": "Plays one note, or the list \"notes\" (chord or short sequence), offline and returns what they sound like. What is played, give one: the current patch of instance_id (not a change that is still waiting as a proposal), \"draft\" (a whole patch as load_patch takes it, see get_reference preset_guide) or \"preset_id\" (an id of list_presets). A draft or preset needs no instance_id; nothing is loaded, changed or written (4 s, 48 kHz, 120 BPM unless bpm is given, default master and, for a draft or preset, default limiter; nothing sounds in the DAW). Returns measured values: levels (measurements) and what it sounds like (sound: brightness, energy bands, noise, attack, decay, tail, pitch, stereo); get_reference preset_guide explains each. macro_test renders each macro at 0 and at 1 and says what changes. include_picture adds a small PNG with level over time and a spectrogram, for a client that can see. include_audio adds the sound as WAV: large (about 1 MiB), only ask for it if you can hear it, and only if the person switched sending audio on.",
+   "description": "Plays one note, or the list \"notes\" (chord or short sequence), offline and returns what they sound like. What is played, give one: the current patch of instance_id (not a change that is still waiting as a proposal), \"draft\" (a whole patch as load_patch takes it, see get_reference preset_guide), \"draft_id\" (a draft sent before, optionally with \"changes\") or \"preset_id\" (an id of list_presets). A draft or preset needs no instance_id; nothing is loaded, changed or written (4 s, 48 kHz, 120 BPM unless bpm is given, default master and, for a draft or preset, default limiter; nothing sounds in the DAW). Returns measured values: levels (measurements), what it sounds like (sound: brightness, energy bands, noise, attack, decay, tail, pitch, stereo), clicks (jumps of the level) and, for a draft, draft_id and save_check (what save_preset would refuse); get_reference preset_guide explains each. macro_test renders each macro at 0 and at 1 and says what changes. include_picture adds a small PNG with level over time and a spectrogram, for a client that can see. include_audio adds the sound as WAV: large (about 1 MiB), only ask for it if you can hear it, and only if the person switched sending audio on.",
    "errors": [
     "M005",
     "M009",
     "M010",
     "M012",
-    "M018"
+    "M018",
+    "M011",
+    "M022"
    ],
    "example": {
     "instance_id": "0123456789abcdef0123456789abcdef",
@@ -1392,6 +1441,52 @@
      "draft": {
       "description": "Optional: a whole patch (object or text) to play instead of the instance's; see get_reference preset_guide."
      },
+     "draft_id": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Instead of draft: the draft_id of a draft sent before (kept in memory, the last 16)."
+     },
+     "changes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "description": "With draft_id: change it, each entry one of {slot, formula}, {knob or macro, value, min, max} (value is also the default) or {setting, value}. The answer has the new draft_id.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "slot": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "formula": {
+         "type": "string",
+         "maxLength": 16384
+        },
+        "knob": {
+         "type": "string",
+         "maxLength": 3
+        },
+        "macro": {
+         "type": "string",
+         "maxLength": 2
+        },
+        "value": {
+         "type": "number"
+        },
+        "min": {
+         "type": "number"
+        },
+        "max": {
+         "type": "number"
+        },
+        "setting": {
+         "type": "string",
+         "maxLength": 64
+        }
+       },
+       "additionalProperties": false
+      }
+     },
      "instance_id": {
       "type": "string",
       "maxLength": 64,
@@ -1401,6 +1496,20 @@
       "type": "string",
       "maxLength": 512,
       "description": "Instead of draft or the instance's patch: a saved preset, id from list_presets."
+     },
+     "category": {
+      "type": "string",
+      "enum": [
+       "kick",
+       "percussion",
+       "bass",
+       "lead",
+       "arp",
+       "stab",
+       "pad",
+       "fx"
+      ],
+      "description": "With draft or draft_id: as save_preset would get it (decides the phrase of its level check)."
      },
      "note": {
       "type": "integer",

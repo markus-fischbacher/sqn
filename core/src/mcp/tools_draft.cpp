@@ -2,9 +2,11 @@
 // A draft is a patch the client wrote that is NOT the instance's patch (spec 5.2, 5.3): render_preview plays it and
 // save_preset keeps it as a new preset. Here: reading it, checking and levelling it, and the guide that says how to write
 // one. Everything runs on the server thread, on copies.
+#include <algorithm>
 #include <cmath>
 
 #include "sqn/dice_net.h"
+#include "sqn/mcp/token.h"
 #include "sqn/patch_file.h"
 #include "sqn/phrases.h"
 #include "sqn/reference_catalog.h"
@@ -75,6 +77,116 @@ std::optional<ToolResult> readDraft(const json::Value& draft, Document& out) {
     if (!st.nodes.empty()) return diagnosticError(st.nodes.front().errors.front(), hint);
     if (!st.patch.empty()) return diagnosticError(st.patch.front(), hint);
     out = std::move(parsed.doc);
+    return std::nullopt;
+}
+
+std::string DraftStore::keep(std::string patch, size_t tokenKey) {
+    if (patch.size() > kMaxDraftBytes) return {};
+    const std::lock_guard<std::mutex> lock(m_);
+    std::erase_if(items_, [tokenKey](const Draft& d) { return d.tokenKey != tokenKey; });  // the token was renewed
+    Draft draft{"", std::move(patch), tokenKey};
+    for (auto it = items_.begin(); it != items_.end(); ++it)
+        if (it->patch == draft.patch) {
+            draft.id = std::move(it->id);
+            items_.erase(it);
+            break;
+        }
+    if (draft.id.empty()) draft.id = randomHex(8);
+    if (draft.id.empty()) return {};
+    if (items_.size() >= kMaxDrafts) items_.pop_front();
+    items_.push_back(std::move(draft));
+    return items_.back().id;
+}
+
+std::optional<std::string> DraftStore::find(const std::string& id, size_t tokenKey) {
+    const std::lock_guard<std::mutex> lock(m_);
+    for (auto it = items_.begin(); it != items_.end(); ++it)
+        if (it->id == id && it->tokenKey == tokenKey) {
+            std::rotate(it, it + 1, items_.end());  // used now: dropped last
+            return items_.back().patch;
+        }
+    return std::nullopt;
+}
+
+namespace {
+
+// One entry of `changes` on the draft, through the command layer as the changing tools go.
+std::optional<ToolResult> applyChange(Session& session, const json::Value& change) {
+    const auto has = [&change](std::string_view key) { return change.find(key) != nullptr; };
+    const bool slot = has("slot"), knob = has("knob"), macro = has("macro"), setting = has("setting");
+    const auto value = numberArg(change, "value"), lo = numberArg(change, "min"), hi = numberArg(change, "max");
+    const auto toFloat = [](double v) { return static_cast<float>(std::clamp(v, -1e30, 1e30)); };
+    const auto wrong = [] {
+        return ToolResult::invalid("a change is {slot, formula}, {knob or macro, value, min, max} or {setting, value}");
+    };
+    if (slot + knob + macro + setting != 1 || (slot != has("formula")) || (slot && (value || lo || hi)) || (setting && (!value || lo || hi)))
+        return wrong();
+
+    std::vector<Command> commands;
+    if (slot) {
+        const SlotId id = static_cast<SlotId>(intArg(change, "slot"));
+        if (session.document().slotIndex(id) < 0)
+            return diagnosticError(makeDiagnostic(ErrorId::CmdSlotNotFound, 0, 1, {std::to_string(intArg(change, "slot"))}),
+                                   "Use a slot id of the draft.");
+        commands.push_back(makeFormulaEdit(session.document(), id, textArg(change, "formula")));
+    } else if (setting) {
+        const std::string name = textArg(change, "setting");
+        std::optional<Setting> named;
+        for (int i = 0; i < kSettingCount; ++i)
+            if (name == settingInfo(static_cast<Setting>(i)).name) named = static_cast<Setting>(i);
+        if (!named) return ToolResult::invalid("unknown setting");
+        for (const Setting p : kPersonsSettings)
+            if (*named == p) return toolError(ErrorId::McpSettingLocked, "The volume and the limiter are the person's. Leave them out.");
+        commands.emplace_back(SetSetting{*named, *value});
+    } else {
+        const ParamKind kind = knob ? ParamKind::Knob : ParamKind::Macro;
+        const auto index = poolIndex(textArg(change, knob ? "knob" : "macro"), knob ? 'k' : 'm', knob ? kNumKnobs : kNumMacros);
+        if (!index || (!value && !lo && !hi)) return wrong();
+        if (lo || hi) {
+            const ParamDoc& now = (knob ? session.document().knobs.data() : session.document().macros.data())[*index];
+            SetParamRange range{kind, *index, lo ? toFloat(*lo) : now.min, hi ? toFloat(*hi) : now.max};
+            if (value) range.value = range.def = toFloat(*value);
+            commands.emplace_back(range);
+        } else {  // a new sound starts where its default is
+            commands.emplace_back(SetParam{kind, *index, toFloat(*value)});
+            commands.emplace_back(SetParamDefault{kind, *index, toFloat(*value)});
+        }
+    }
+    for (const Command& c : commands) {
+        const CommandResult r = session.execute(c);
+        if (!r.ok)
+            return r.errors.empty() ? noServices() : diagnosticError(r.errors.front(), "Nothing was saved or played: a change cannot be made.");
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<ToolResult> readSentDraft(const json::Value& args, ToolContext& ctx, Document& out, std::string& draftId) {
+    const json::Value *draft = args.find("draft"), *changes = args.find("changes");
+    if (draft != nullptr) {
+        if (changes != nullptr) return ToolResult::invalid("changes go with draft_id");
+        if (auto no = readDraft(*draft, out)) return no;
+    } else {
+        const std::optional<std::string> kept = ctx.services->drafts.find(textArg(args, "draft_id"), ctx.tokenKey);
+        if (!kept)
+            return toolError(ErrorId::McpUnknownDraft,
+                             "Send the whole patch as draft again: only the last " + std::to_string(kMaxDrafts) +
+                                 " drafts are kept, until the program ends or the token is renewed.");
+        json::Value text;
+        text.type = json::Value::Type::String;
+        text.text = *kept;
+        if (changes != nullptr) {
+            Document d;
+            if (auto no = readDraft(text, d)) return no;
+            Session session(std::move(d));
+            for (const json::Value& change : changes->items)
+                if (auto no = applyChange(session, change)) return no;
+            text.text = serializePatch(session.document());
+        }
+        if (auto no = readDraft(text, out)) return no;  // checked again, whatever was changed
+    }
+    draftId = ctx.services->drafts.keep(serializePatch(out), ctx.tokenKey);
     return std::nullopt;
 }
 
@@ -167,8 +279,9 @@ constexpr const char* kExamplePatch = R"json({
 
 constexpr const char* kGuide =
     "Work on your own: write a draft, render_preview it with \"draft\", correct it, then save_preset with \"draft\". Do not ask the "
-    "person after every step. render_preview with \"preset_id\" plays a saved preset again without sending it. First read two or three factory presets of the category (list_presets, get_preset). When all are done, finish with one short list of what you saved. A draft never touches the sound the "
-    "person is playing.\n"
+    "person after every step. A preview answers draft_id: send that instead of the draft, with \"changes\" for what you alter (a "
+    "formula, a knob, a macro, a setting), to render_preview and save_preset. First read two or three factory presets of the category (list_presets, get_preset). When all are done, finish with one short list of what you saved. A draft never touches the sound the "
+    "person is playing. render_preview with \"preset_id\" plays a saved preset.\n"
     "\n"
     "STRUCTURE. A draft is a .sqnpatch JSON object: format \"sqn-patch\", formatVersion 5, languageVersion 1 (2 if a formula uses "
     "a function of version 2), meta, settings, slots, knobs, macros, macroBindings. Missing values are defaults. "
@@ -178,7 +291,7 @@ constexpr const char* kGuide =
     "Signal: the sound comes from the LAST osc or shaper slot. It then goes through the filter and is multiplied by the amp. A "
     "shaper reads x, the output of the nearest osc or shaper slot above it. A formula may read s1.. of slots above it only. An osc "
     "may take its pitch from a pitch slot with \"pitchSource\": <id of that slot>. At most one amp, filter, gate and note_index.\n"
-    "Phase ph is in turns (0 to 1): sin(tau * ph) or sin1(ph). t is seconds since the key, t_off seconds since release, gate is 1 "
+    "Phase ph is in turns (0 to 1): sin(tau * ph) or sin1(ph); only osc slots have it. t is seconds since the key, t_off seconds since release, gate is 1 "
     "while held, vel and the macros are 0 to 1. Round brackets only, decimal point, powers as pow() or ^.\n"
     "For waves you hear, use blsaw(ph), blsqr(ph, width) and bltri(ph) (languageVersion 2): they do not alias, while 2 * ph - 1 "
     "or sqr() do on high notes.\n"
@@ -188,6 +301,7 @@ constexpr const char* kGuide =
     "HELPERS. There are no variables: a pitch slot that no osc names in pitchSource is a free place for a value that later slots "
     "read as s1.. . Only shaper slots take \"oversample\".\n"
     "SEQUENCES. A note_index slot counts steps in settings scale (a number, see scales below) and scale_root (0 = C to 11 = B).\n"
+    "FILTER: filter_type 0 low-pass, 1 high-pass, 2 band-pass; filter_resonance 0 to 1.\n"
     "EFFECTS are settings (chorus_*, delay_*, reverb_*), off by default. Block calls only work if the draft carries the copy under "
     "\"blocks\"; plain formulas are simpler.\n"
     "LEVEL. save_preset sets patch_gain_db itself to the factory level, so do not tune loudness. Keep signals within -1 to 1. Master "
@@ -210,20 +324,24 @@ constexpr const char* kGuide =
     "- level_at_release_db, against the loudest moment: 0 to -3 sustained, below -40 died away before the release.\n"
     "- release_ms, tail after the key: below 100 tight, above 500 long; still_sounding_at_end means longer than the render.\n"
     "- pitch_hz and pitch_cents_from_note, the fundamental: within 10 in tune, -1200 an octave below the note; null if there is "
-    "no clear pitch (noise, detuned voices, a glide) or the notes differ.\n"
+    "no clear pitch (noise, detuned voices, a glide) or the notes differ. With notes, each entry has its own if it sounds "
+    "alone long enough.\n"
     "- stereo_width, 0 mono: up to 0.05 narrow, 0.05 to 0.3 wide, 0.5 unrelated channels. mono_loss_db, level lost in mono: "
     "above -1.5 is fine, below -3 a problem.\n"
     "PICTURE. With include_picture you also get level over time (light area: peak, dark line: average), the notes and a spectrogram: use it if you can see images.\n"
     "MACRO TEST. With macro_test true every macro is rendered at 0 and at 1: fix one with verdict no_audible_effect, and tame "
-    "much_louder_at_1 or much_quieter_at_1. attack_change_ms and release_change_ms show what a macro for an envelope does (null: "
+    "much_louder_at_1 or much_quieter_at_1 (much_louder_at_1 is normal for a macro that lengthens the sound). The values are "
+    "averaged over time, so a macro for movement reads weaker than it sounds. attack_change_ms and release_change_ms show what a macro for an envelope does (null: "
     "nothing to compare, e.g. still sounding at the end; then hold the note shorter).\n"
-    "CLICKS. A jump in the amp is heard as a click. The usual cause is a repeating shape that ends at another value than it starts: "
+    "CLICKS. render_preview returns \"clicks\": jumps of the level (amp and gate, with plain waves and no effects) after the first "
+    "0.1 s of a held note; count, seconds since the key, strength (how far the level moves there within 2 ms, 1 is all of it). Aim for count 0; "
+    "null for tag arp. The usual cause is a repeating shape that ends at another value than it starts: "
     "frac(beat), ph or a step of select(). Example, ducking on the beat: smoothstep(0.05, 0.5, frac(beat)) falls from 1 to 0 at once "
     "on every beat; times (1 - smoothstep(0.95, 1, frac(beat))) it comes back softly. Let an attack last 2 ms or more, a release 5 ms.\n"
     "CHORDS AND SEQUENCES. notes is a list of {note, start_seconds, hold_seconds, velocity}; play a pad as a chord and a bass as "
     "a short line, with bpm if the formulas use beat.\n"
     "REFUSED. The error says the reason (silent, never_ends, level, invalid_audio, or a compile error) and what was measured: "
-    "correct the draft and try again. Limits: one save per second and 500 per program run; a limit error says with retry and "
+    "correct the draft and try again. A preview of a draft tells the same in save_check (pass it the category). Limits: one save per second and 500 per program run; a limit error says with retry and "
     "retry_after_seconds whether and when to try again. A taken name gives a free suggestion.\n"
     "CONFIRMATION. If the person has it on (default), save_preset answers {proposal_id, state: \"waiting\"}; at most 20 new "
     "sounds wait at once. Ask get_proposal and tell the person they have to accept. Only the person can switch it off.\n";

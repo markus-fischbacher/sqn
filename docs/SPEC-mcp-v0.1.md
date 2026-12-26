@@ -189,7 +189,7 @@ Beim Abbau wartet der Message-Thread nie auf einen Server-Thread, der auf ihn wa
 
 ## 5. Werkzeuge
 
-Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas ändert oder speichert, zusätzlich `revision`. Ohne `instance_id` gehen `list_instances`, `get_reference`, `list_presets`, `get_preset`, `list_blocks` und `get_block`, außerdem `render_preview` mit `draft` oder `preset_id` (5.2). Änderungen antworten mit `{revision, changed, problems[], warnings[]}`; `problems` kommt aus `Session::status()`. Regler heißen wie in Formeln (`k1`, `m1`), intern zählt der Befehl ab 0. Slots werden mit `SlotId` angesprochen, nie mit Position. Die Liste ist sortiert und immer gleich (Vorgabe der [Tools-Seite](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Lesende Werkzeuge tragen den Hinweis `readOnlyHint`; er ist nur ein Hinweis und kein Schutz.
+Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas ändert oder speichert, zusätzlich `revision`. Ohne `instance_id` gehen `list_instances`, `get_reference`, `list_presets`, `get_preset`, `list_blocks` und `get_block`, außerdem `render_preview` mit `draft`, `draft_id` oder `preset_id` (5.2) und `save_preset` mit `draft` oder `draft_id` (5.3). Änderungen antworten mit `{revision, changed, problems[], warnings[]}`; `problems` kommt aus `Session::status()`. Regler heißen wie in Formeln (`k1`, `m1`), intern zählt der Befehl ab 0. Slots werden mit `SlotId` angesprochen, nie mit Position. Die Liste ist sortiert und immer gleich (Vorgabe der [Tools-Seite](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Lesende Werkzeuge tragen den Hinweis `readOnlyHint`; er ist nur ein Hinweis und kein Schutz.
 
 | Name | Eingabe | Ergebnis | Vorhandener Befehl / Funktion | Fehler |
 | --- | --- | --- | --- | --- |
@@ -215,9 +215,9 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `get_preset` | `id` aus der Liste | der ganze Patch dieses Eintrags, ohne ihn zu laden (13.11) | `PresetLibrary`, `serializePatch` | M010 |
 | `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |
 | `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
-| `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?` | gespeicherter Name, bei `draft` auch der Pegel | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M021 |
+| `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?`, `draft_id?`, `changes?` | gespeicherter Name und `clicks`, beim Entwurf auch Pegel und `draft_id` | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M011, M021, M022 |
 | `get_proposal` | `proposal_id` | wartet, übernommen, abgelehnt oder verfallen | neu (Abschnitt 7) | M005, M008 |
-| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `notes?`, `bpm?`, `macro_test?`, `include_picture?`, `include_audio?` (Standard `false`), `draft?`, `preset_id?` | Messwerte immer, Bild und Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M005, M009, M010, M012, M018 |
+| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `notes?`, `bpm?`, `macro_test?`, `include_picture?`, `include_audio?` (Standard `false`), `draft?`, `draft_id?`, `changes?`, `category?`, `preset_id?` | Messwerte immer, Bild und Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M005, M009, M010, M011, M012, M018, M022 |
 | `get_reference` | `name?` | Referenzeintrag oder Liste | `functions.json` | M013 |
 
 **Messwerte (entschieden O14):** Spitze, True Peak, LUFS, RMS, DC, Zahl der NaN/Inf-Werte. Das gibt es in `render_lib.h` schon und kommt in Version 1. Helligkeit und Attack (Plan) kommen später. (Seit 26.12.2026 gibt es sie, mit weiteren Werten, siehe 5.2.) Gerendert wird mit eigenem `Synth` auf einer Kopie, außerhalb von Audio- und Message-Thread.
@@ -268,6 +268,7 @@ Zwei Arten ([Tools, Error Handling](https://modelcontextprotocol.io/specificatio
 | M019 | kein freier Regler für eine Zahl | 200 |
 | M020 | aus dieser Zahl kann kein Regler werden (Grund steht im Hinweis) | 200 |
 | M021 | Entwurf nicht gespeichert: Die Prüfung hat ihn abgelehnt (5.3) | 200 |
+| M022 | Diesen Entwurf (`draft_id`) gibt es nicht mehr (5.2) | 200 |
 
 M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
@@ -281,7 +282,27 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
 **Preset (26.12.2026).** Mit `preset_id` (eine `id` aus `list_presets`, wie bei `get_preset`: eigenes oder Werks-Preset, Vorlage, ganzer Klang) spielt `render_preview` dieses Preset, ohne es zu laden. Geprüft wird wie beim Entwurf (kompiliert, Kostenregel), Master und Limiter bekommen die Standardwerte, die Antwort trägt `preset: true`. Die `id` wird nur mit der gelesenen Liste verglichen, nie als Pfad benutzt; unbekannt: `SQN-M010`. Nichts wird geschrieben. **Warum:** Zum Nachprüfen eines gespeicherten Klangs musste die KI vorher den ganzen Entwurf noch einmal schicken.
 
-**Genau eine Quelle je Aufruf:** der Patch der Instanz, `draft` oder `preset_id`. Beide zusammen sind ein Fehler (`-32602`). `instance_id` braucht nur der Patch der Instanz; mit `draft` oder `preset_id` darf sie fehlen. Wird trotzdem eine genannt, muss es sie geben (`SQN-M005`), und ihr Schließen bricht das Rendern ab. „Ton an die KI senden“ gilt für alle Instanzen gleich und damit auch ohne `instance_id`.
+**Genau eine Quelle je Aufruf:** der Patch der Instanz, `draft`, `draft_id` oder `preset_id`. Zwei zusammen sind ein Fehler (`-32602`). `instance_id` braucht nur der Patch der Instanz; sonst darf sie fehlen. Wird trotzdem eine genannt, muss es sie geben (`SQN-M005`), und ihr Schließen bricht das Rendern ab. „Ton an die KI senden“ gilt für alle Instanzen gleich und damit auch ohne `instance_id`.
+
+**Entwurf nur einmal schicken (26.12.2026).** Ein Entwurf, der die Prüfung besteht, bekommt eine `draft_id`. `render_preview` und `save_preset` nehmen sie statt `draft`, auf Wunsch mit `changes`: bis zu 32 Änderungen, je eine aus `{slot, formula}`, `{knob oder macro, value, min, max}` (`value` ist auch der neue Standardwert) oder `{setting, value}`. Die Änderungen laufen durch dieselben Befehle wie die Änderungs-Werkzeuge, mit denselben Fehlern; Master und Limiter bleiben gesperrt (`SQN-M011`). Danach wird alles wieder wie ein neuer Entwurf geprüft und unter einer neuen `draft_id` gemerkt. **Warum:** Die KI schickte für jede geänderte Zahl den ganzen Patch noch einmal; das kostet Text und bringt Abschreibfehler.
+
+- Gemerkt wird nur, was der Client selbst als Entwurf geschickt hat, nie Dein Patch oder ein Preset. Es kommt nichts Neues zum Lesen dazu.
+- Nur im Arbeitsspeicher, je Programm, höchstens 16 Entwürfe zu je höchstens 128 KiB (größere bekommen keine `draft_id`). Der am längsten unbenutzte fällt heraus.
+- Die ids sind zufällig (8 Byte). Nach dem Erneuern des Tokens gilt keine mehr. Unbekannt: `SQN-M022`.
+
+**Knackser (26.12.2026).** Jede Antwort hat `clicks`: Sprünge im Pegel, die man als Knacken hört. Dafür wird eine Kopie gespielt, in der jeder Oszillator statt seiner Welle eine feste Zahl ausgibt, Shaper sie durchreichen, Filter und Effekte aus sind (Note 44, 2,6 s gehalten, 3 s lang). Übrig bleibt der Verlauf des Pegels aus Amp und Gate. Den Gleichspannungsfilter am Ausgang rechnet SQN dabei zurück. Ein Sprung ist eine Stelle, an der sich die Steigung plötzlich um mehr als 0,7 % der Spitze je Sample ändert. **Warum so:** Ein Sprung kann sich so nicht im Nulldurchgang einer Welle verstecken, und eine Welle kann keinen vortäuschen. Die ersten 0,1 s zählen nicht (ein harter Anschlag ist erlaubt).
+
+| Feld | Bedeutung |
+| --- | --- |
+| `count` | Zahl der Sprünge (Stellen näher als 20 ms zählen als eine) |
+| `seconds` | die ersten 8 Zeitpunkte seit dem Tastendruck (bei 0 beginnt auch Beat 0) |
+| `strength` | wie weit sich der Pegel an der stärksten Stelle innerhalb von 2 ms bewegt, 1 = ganz |
+
+`clicks` ist `null` bei der Marke `arp` (ein Arpeggio schlägt absichtlich neu an) oder wenn die Zeit nicht reichte. Kein Werks-Preset wird gemeldet (Test). **Grenze:** Die Vorlage „arpeggio“ und die ganzen Klänge „golden-melody“ und „euclid-perc“ werden gemeldet, weil sie in jedem Schritt wirklich neu ansetzen.
+
+**Vorab sagen, was beim Speichern abgelehnt würde (26.12.2026).** Bei `draft` und `draft_id` läuft die Prüfung von `save_preset` (5.3) schon in der Vorschau und steht unter `save_check`: `{would_save: true, lufs, patch_gain_db}` oder `{would_save: false, refusal: {…}}` mit denselben Worten wie die Ablehnung. Mit `category` wird die Phrase dieser Kategorie benutzt. Die Prüfung hat höchstens 6 s von den 10 s; reicht das nicht, steht `save_check: null`. **Warum:** „Klingt nie aus“ zeigte sich sonst erst beim Speichern.
+
+**Tonhöhe je Note (26.12.2026).** Jeder Eintrag von `notes` in der Antwort hat `pitch_hz` und `pitch_cents_from_note`, gemessen dort, wo er gehalten wird und keine andere Note gehalten ist (mindestens 0,15 s), sonst `null`.
 
 **Was gerendert wird.** Der Patch der Instanz, der Entwurf oder das Preset, offline, auf einer Kopie, nie die Live-Ausgabe. Eine Note oder die Liste `notes`, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM (oder `bpm`) ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Ohne `draft` und `preset_id` wird der Stand im Plugin gerendert, nie ein noch wartender Vorschlag.
 
@@ -396,7 +417,7 @@ Die KI darf den aktuellen Patch oder einen eigenen Entwurf als **neues** Preset 
 
 **Ziel:** Du sagst „bau mir fünf dunkle Bässe“, bestätigst jeden mit einem Klick (oder gar nicht, wenn die Bestätigung aus ist) und hörst sie danach im Preset-Browser. Dein Klang bleibt, wie er ist.
 
-Mit `draft` speichert `save_preset` den **Entwurf**, ohne ihn in die Instanz zu laden. Ohne `draft` bleibt alles wie oben. `revision` braucht es mit `draft` nicht, und eine laufende Geste stört nicht. **Warum:** Der Entwurf hängt nicht an Deinem Patch.
+Mit `draft` (oder `draft_id`, 5.2) speichert `save_preset` den **Entwurf**, ohne ihn in die Instanz zu laden. Ohne beides bleibt alles wie oben. `revision` und `instance_id` braucht es beim Entwurf nicht, und eine laufende Geste stört nicht. **Warum:** Der Entwurf hängt nicht an Deinem Patch.
 
 | Punkt | Regel |
 | --- | --- |
@@ -409,7 +430,11 @@ Mit `draft` speichert `save_preset` den **Entwurf**, ohne ihn in die Instanz zu 
 | Rechenzeit | höchstens 30 s wie ein Wurf, nur eine Prüfung oder Probe gleichzeitig; schließt die Instanz, bricht sie ab |
 | Gespeichert wird | genau das geprüfte, ausgepegelte Dokument; die Daten des Clients werden nicht noch einmal gelesen |
 
-**Mit Bestätigungsmodus** wird daraus ein Vorschlag. Er sagt, dass es ein **neuer** Klang ist und nicht der, den Du gerade spielst, und zeigt Name, Kategorie, Tags, Beschreibung, die Slots mit ihren Formeln und alle Werte, die vom Standard abweichen. Weil er nicht an Deinem Patch hängt, **verfällt er nicht**, wenn Du einen anderen Vorschlag annimmst oder selbst etwas änderst. Es bleibt bei höchstens 4 wartenden Vorschlägen je Instanz und 10 Minuten.
+**Mit Bestätigungsmodus** wird daraus ein Vorschlag. Er sagt, dass es ein **neuer** Klang ist und nicht der, den Du gerade spielst, und zeigt Name, Kategorie, Tags, Beschreibung, die Slots mit ihren Formeln und alle Werte, die vom Standard abweichen. Weil er nicht an Deinem Patch hängt, **verfällt er nicht**, wenn Du einen anderen Vorschlag annimmst oder selbst etwas änderst. Je Instanz warten höchstens 20 neue Klänge, jeder 60 Minuten (13.14).
+
+**Ohne `instance_id`** (26.12.2026). Ein Entwurf hängt an keiner Instanz. Die Bestätigung und der Export gelten aber für das ganze Programm, deshalb zählt die strengste Instanz: Exportiert eine, wird nicht gespeichert (`SQN-M009`). Verlangt eine die Bestätigung, wird es ein Vorschlag im Fenster der ersten Instanz, die ihn zeigen kann; die Antwort nennt ihre `instance_id` für `get_proposal`. Kann keine ihn zeigen: `SQN-M009`. Gibt es gar keine Instanz: `SQN-M005`. Die Grenze von 20 wartenden Klängen gilt für dieses eine Fenster; ist es voll, weicht SQN nicht auf ein anderes aus. **Warum:** Ohne Namen darf nichts lockerer sein als mit Namen.
+
+**Knackser** (5.2): Die Antwort von `save_preset` enthält `clicks`, mit und ohne Entwurf. Gespeichert wird trotzdem.
 
 **Ohne Bestätigungsmodus** läuft es ganz allein: kein Vorschlag, das Fenster muss nie offen gewesen sein, kein „Klang behalten“. Für die Grenzen gilt 5.1.
 

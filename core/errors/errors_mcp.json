@@ -2,7 +2,7 @@
   "_comment": "Error IDs of the MCP server (docs/SPEC-mcp-v0.1.md section 5.1). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. M014 and M018 are warnings inside a good result.",
   "prefix": "SQN-M",
   "id_offset": 7000,
-  "next_free": 22,
+  "next_free": 23,
   "retired": [],
   "errors": [
     {
@@ -694,6 +694,39 @@
         "text": {
           "de": "Ein Klang, der nach dem Loslassen weiterklingt",
           "en": "A sound that keeps playing after the key is released"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 22,
+      "name": "mcp_unknown_draft",
+      "params": [],
+      "title": {
+        "de": "Entwurf der KI nicht mehr vorhanden",
+        "en": "Draft of the AI no longer there"
+      },
+      "message": {
+        "de": "Diesen Entwurf gibt es nicht (mehr).",
+        "en": "There is no such draft (any more)."
+      },
+      "was": {
+        "de": "Die KI hat auf einen Entwurf verwiesen, den sie früher geschickt hatte. SQN merkt sich nur wenige, nur im Arbeitsspeicher, und vergisst sie beim Beenden oder wenn Du das Token erneuerst. Geändert wurde nichts.",
+        "en": "The AI referred to a draft it had sent earlier. SQN keeps only a few, only in memory, and forgets them when the program ends or when you renew the token. Nothing was changed."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Die KI bekommt den Hinweis.",
+        "en": "In the activity log of the MCP server. The AI gets the hint."
+      },
+      "tun": {
+        "de": "Nichts. Die KI schickt den ganzen Entwurf noch einmal.",
+        "en": "Nothing. The AI sends the whole draft again."
+      },
+      "example": {
+        "gen": "mcp_unknown_draft",
+        "text": {
+          "de": "Ein Entwurf, den SQN schon vergessen hat",
+          "en": "A draft SQN has already forgotten"
         },
         "args": []
       }

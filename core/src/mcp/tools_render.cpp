@@ -9,6 +9,7 @@
 #include "render_lib.h"
 #include "sound.h"
 #include "sqn/phrases.h"
+#include "sqn/tags.h"
 #include "sqn/ui_logic.h"
 #include "tools_internal.h"
 #include "sqn/mcp/loudness.h"
@@ -19,6 +20,7 @@ namespace {
 constexpr double kRate = 48000.0, kSeconds = 4.0;
 constexpr int kBlock = 128;
 constexpr auto kComputeLimit = std::chrono::seconds(10);
+constexpr auto kCheckLimit = std::chrono::seconds(6);  // of it, for the check of save_preset
 
 std::string base64(const std::string& in) {
     static constexpr char kAlphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -140,6 +142,35 @@ std::vector<Note> played(const std::vector<PlayedNote>& notes) {
     return out;
 }
 
+// Jumps of the loudness. Every oscillator plays a constant instead of its wave, shapers pass it through, filters and
+// effects are off: what comes out is the course of the level itself (amp, gate and whatever drives them), so a jump there
+// cannot come from a wave and cannot hide in a zero crossing.
+constexpr double kClickSeconds = 3.0, kClickHold = 2.6;
+constexpr double kClickAfter = 0.1;       // the start of a note may be hard
+constexpr double kClickThreshold = 0.007; // second difference against the peak; measured on the factory and AI presets
+constexpr double kClickApart = 0.02;      // jumps closer than this are one
+constexpr size_t kClickTimes = 8;
+
+Document levelOnly(Document d) {
+    for (SlotDoc& s : d.slots) {
+        if (s.role == Role::Filter) s.bypass = true;  // kept in place: later slots are counted by position
+        const char* formula = s.role == Role::Osc ? "0.5" : s.role == Role::NoteIndex ? "0" : s.role == Role::Shaper ? "x" : nullptr;
+        if (formula == nullptr) continue;
+        s.formula = formula;
+        s.pitchSource = 0;
+        s.oversample = 0;
+        std::erase_if(d.bindings, [&s](const ConstBinding& b) { return b.slot == s.id; });  // its numbers are gone
+    }
+    for (int i = 0; i < kSettingCount; ++i) {
+        const Setting s = static_cast<Setting>(i);
+        if (isEffectSetting(s) && std::string_view(settingInfo(s).name).ends_with("_on")) d.settings[static_cast<size_t>(i)] = 0;
+    }
+    d.settings[static_cast<size_t>(Setting::Unison)] = 1;
+    d.settings[static_cast<size_t>(Setting::PatchGainDb)] = 0;
+    d.settings[static_cast<size_t>(Setting::Limiter)] = 0;
+    return d;
+}
+
 // The macros that are meant to do something: read by a formula or bound to a knob, an effect or the resonance.
 std::vector<int> drivingMacros(const Document& d) {
     std::vector<int> out = usedMacros(d);
@@ -159,18 +190,24 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     if (auto no = readNotes(args, notes)) return std::move(*no);
     // What is played: a draft, a saved preset, or without both the instance's patch. Only that one needs an instance; a
     // named one must exist in any case.
-    const json::Value* draft = args.find("draft");
-    const bool preset = args.find("preset_id") != nullptr, own = draft == nullptr && !preset;
+    const bool draft = args.find("draft") != nullptr || args.find("draft_id") != nullptr;
+    const bool preset = args.find("preset_id") != nullptr, own = !draft && !preset;
     const bool named = args.find("instance_id") != nullptr;
-    if (draft != nullptr && preset) return ToolResult::invalid("give draft or preset_id, not both");
+    if ((args.find("draft") != nullptr) + (args.find("draft_id") != nullptr) + preset > 1)
+        return ToolResult::invalid("give one of draft, draft_id and preset_id");
+    if (!draft && args.find("changes") != nullptr) return ToolResult::invalid("changes go with draft_id");
+    const std::string category = textArg(args, "category");
+    if (!draft && !category.empty()) return ToolResult::invalid("category goes with draft or draft_id");
     if (own && !named) return ToolResult::invalid("arguments lacks the property instance_id");
 
     const std::unique_lock<std::mutex> one(ctx.services->render, std::try_to_lock);
     if (!one.owns_lock()) return toolError(ErrorId::McpNotNow, "Another preview is running. Try again.", retryMembers(2));
 
     Document d;
-    if (draft != nullptr)
-        if (auto no = readDraft(*draft, d)) return std::move(*no);
+    std::string draftId;
+    if (draft)
+        if (auto no = readSentDraft(args, ctx, d, draftId)) return std::move(*no);
+    if (!category.empty()) d.meta.tags = withCategory(d.meta.tags, category);
     if (preset)
         if (auto no = readPreset(ctx.services->userDir, textArg(args, "preset_id"), d)) return std::move(*no);
     bool allowed = false;
@@ -205,6 +242,25 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     const render::Report m = render::measure(audio);
     const Signal signal = signalOf(audio);
     const SoundValues sound = analyse(signal, notes, d.setting(Setting::TuningA4));
+
+    const std::string clicks = clicksJson(d, bpm, stop);
+
+    // What save_preset would refuse, found with its own check, on a copy (it sets the patch level).
+    std::string saveCheck;
+    if (draft) {
+        const auto checkDeadline = std::min(deadline, std::chrono::steady_clock::now() + kCheckLimit);
+        Document checked = d;
+        double lufs = 0.0;
+        const auto refused = levelDraft(checked, [&gone, checkDeadline] { return gone() || std::chrono::steady_clock::now() > checkDeadline; }, lufs);
+        if (gone()) return stopped();
+        if (!refused)
+            saveCheck = "{\"would_save\":true,\"lufs\":" + numberJson(lufs) + ",\"patch_gain_db\":" +
+                        numberJson(checked.setting(Setting::PatchGainDb)) + "}";
+        else if (refused->errorId != makeDiagnostic(ErrorId::McpRenderLimit, 0, 1).code)
+            saveCheck = "{\"would_save\":false,\"refusal\":" + refused->structured + "}";
+        else
+            saveCheck = "null";  // the check did not finish in time: nothing to say
+    }
 
     // Each macro at 0 and at 1, everything else as it is, as long as the time lasts.
     std::string macroTest;
@@ -245,16 +301,21 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     std::string o = "{\"measurements\":{\"peak_db\":" + db(m.peakDb) + ",\"true_peak_db\":" + db(m.truePeakDb) + ",\"lufs\":" + db(m.lufs) +
                     ",\"rms_db\":" + db(render::toDb(m.rms)) + ",\"dc_left\":" + numberJson(m.dcLeft) + ",\"dc_right\":" + numberJson(m.dcRight) +
                     ",\"nan_count\":" + std::to_string(m.nanCount) + ",\"inf_count\":" + std::to_string(m.infCount) +
-                    "},\"sound\":" + soundJson(sound) + (draft != nullptr ? ",\"draft\":true" : "") +
+                    "},\"sound\":" + soundJson(sound) + ",\"clicks\":" + clicks + (draft ? ",\"draft\":true" : "") +
                     (preset ? ",\"preset\":true" : "");
+    if (!draftId.empty()) o += ",\"draft_id\":" + jsonString(draftId);
+    if (!saveCheck.empty()) o += ",\"save_check\":" + saveCheck;
     if (args.find("notes") == nullptr) {
         o += ",\"note\":" + std::to_string(notes[0].note) + ",\"velocity\":" + std::to_string(notes[0].velocity) +
              ",\"hold_seconds\":" + numberJson(notes[0].hold);
     } else {
         std::string list;
-        for (const PlayedNote& n : notes)
+        for (size_t i = 0; i < notes.size(); ++i) {
+            const PlayedNote& n = notes[i];
             list += std::string(list.empty() ? "" : ",") + "{\"note\":" + std::to_string(n.note) + ",\"velocity\":" + std::to_string(n.velocity) +
-                    ",\"start_seconds\":" + numberJson(n.start) + ",\"hold_seconds\":" + numberJson(n.hold) + "}";
+                    ",\"start_seconds\":" + numberJson(n.start) + ",\"hold_seconds\":" + numberJson(n.hold) +
+                    pitchAloneMembers(signal, notes, i, d.setting(Setting::TuningA4)) + "}";
+        }
         o += ",\"notes\":[" + list + "]";
     }
     if (bpm > 0.0) o += ",\"bpm\":" + numberJson(bpm);
@@ -278,6 +339,48 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
 }
 
 }  // namespace
+
+std::string clicksJson(const Document& d, double bpm, const std::function<bool()>& stop) {
+    if (std::find(d.meta.tags.begin(), d.meta.tags.end(), "arp") != d.meta.tags.end()) return "null";
+    const Document plain = levelOnly(d);
+    PatchCompileResult compiled = compilePatch(toPatchDef(plain));
+    render::Audio a;
+    if (!compiled.patch || !renderNotes(plain, compiled, {Note{0.0, kClickHold, 44, 100.0}}, settingInfo(Setting::MasterGainDb).def, a, stop,
+                                        kClickSeconds, false, kRate, bpm))
+        return "null";
+    // The engine ends with a DC filter (5 Hz, engine.cpp), which would let a held level sink to nothing and leave the peak
+    // to whatever moves fastest. Undone here: what is left is the level itself.
+    const double r = 1.0 - 2.0 * 3.14159265358979 * 5.0 / kRate;
+    std::vector<double> level(a.l.size());
+    double peak = 0, before = 0, sum = 0;
+    for (size_t i = 0; i < a.l.size(); ++i) {
+        const double y = std::isfinite(a.l[i]) ? static_cast<double>(a.l[i]) : 0.0;
+        sum += y - r * before;
+        before = y;
+        level[i] = sum;
+        peak = std::max(peak, std::fabs(sum));
+    }
+    int count = 0;
+    std::vector<double> times;
+    double strongest = 0, last = -1;
+    constexpr size_t kAround = 48;  // 1 ms: the engine spreads a jump of a formula over a few samples
+    for (size_t i = std::max<size_t>(2, static_cast<size_t>(kClickAfter * kRate)); peak > 1e-4 && i < level.size(); ++i) {
+        const double bend = std::fabs(level[i] - 2.0 * level[i - 1] + level[i - 2]) / peak;
+        if (!(bend > kClickThreshold)) continue;
+        const double at = static_cast<double>(i) / kRate;
+        if (count > 0 && at - last <= kClickApart) continue;
+        last = at;
+        ++count;
+        if (times.size() < kClickTimes) times.push_back(std::round(at * 1000.0) / 1000.0);
+        const auto from = level.begin() + static_cast<std::ptrdiff_t>(i - kAround);
+        const auto [lo, hi] = std::minmax_element(from, level.begin() + static_cast<std::ptrdiff_t>(std::min(level.size(), i + kAround)));
+        strongest = std::max(strongest, (*hi - *lo) / peak);
+    }
+    if (count == 0) return "{\"count\":0}";
+    std::string list;
+    for (const double t : times) list += (list.empty() ? "" : ",") + numberJson(t);
+    return "{\"count\":" + std::to_string(count) + ",\"seconds\":[" + list + "],\"strength\":" + numberJson(std::round(strongest * 100.0) / 100.0) + "}";
+}
 
 namespace {
 

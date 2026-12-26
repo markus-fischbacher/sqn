@@ -37,6 +37,9 @@ inline constexpr size_t kMaxName = 128, kMaxMessage = 512, kMaxListed = 32;
 // ---- drafts (tools_draft.cpp): a patch of the client's that never becomes the instance's (spec 5.2, 5.3)
 // Parses, cleans and compiles it like load_patch does; nothing: `out` holds it.
 std::optional<ToolResult> readDraft(const json::Value& draft, Document& out);
+// The `draft` of a call, or the kept `draft_id` with its `changes`: exactly one of the two is in `args`. Checked like
+// readDraft; `draftId` is the id it is kept under now ("" if it is too large to keep).
+std::optional<ToolResult> readSentDraft(const json::Value& args, ToolContext& ctx, Document& out, std::string& draftId);
 // A saved preset as render_preview plays it: cleared of what belongs to the person and checked like a draft.
 std::optional<ToolResult> readPreset(const std::filesystem::path& userDir, const std::string& id, Document& out);
 // The safety net and the factory level (patch_gain_db is set); nothing: passed, `lufs` is the level reached.
@@ -48,6 +51,11 @@ void cleanTexts(Document& d);
 std::string retryMembers(int afterSeconds);
 inline constexpr const char* kPresetGuideName = "preset_guide";
 std::string presetGuideJson();
+
+// ---- clicks (tools_render.cpp)
+// Jumps of the loudness, which are heard as clicks (spec 5.2): {"count":n,"seconds":[...],"strength":s}. "null" for an
+// arpeggio (tag arp), which strikes again on purpose, or if it could not be played.
+std::string clicksJson(const Document& d, double bpm, const std::function<bool()>& stop);
 
 // ---- presets (tools_library.cpp)
 // One id of list_presets: a preset of the library, or a template or whole sound. Empty: no such id.

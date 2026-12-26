@@ -179,37 +179,47 @@ std::optional<double> periodAt(const std::vector<double>& x, size_t at, double r
     return std::nullopt;
 }
 
+// The pitch of the first `held` samples of x: what can be heard of them, at most 9 places. `quiet`: under this is not heard.
+std::optional<double> medianPitch(const std::vector<double>& x, size_t held, double quiet, double rate) {
+    const size_t need = 2400 + static_cast<size_t>(rate / kLowestHz) + 2;
+    held = std::min(x.size(), held);
+    size_t first = x.size(), last = 0;
+    for (size_t i = 0; i < held; ++i)
+        if (std::fabs(x[i]) > quiet) first = std::min(first, i), last = i;
+    if (first >= x.size() || x.size() < need) return std::nullopt;
+    const size_t a = std::min(first, x.size() - need), b = std::min(std::max(a, last > need ? last - need : 0), x.size() - need);
+    std::vector<double> found;
+    constexpr size_t kPlaces = 9;
+    for (size_t i = 0; i < kPlaces; ++i)
+        if (const auto period = periodAt(x, a + (b - a) * i / (kPlaces - 1), rate)) found.push_back(rate / *period);
+    if (found.size() * 2 < kPlaces) return std::nullopt;
+    std::sort(found.begin(), found.end());
+    const double median = found[found.size() / 2];
+    size_t agree = 0;  // within 50 cents of the middle one: a gliding pitch has none
+    for (const double f : found) agree += f > median / 1.0293 && f < median * 1.0293;
+    if (agree * 2 < kPlaces) return std::nullopt;
+    return median;
+}
+
+// The louder channel, not the sum: channels against each other would cancel.
+const std::vector<double>& louder(const Signal& s) {
+    double el = 0, er = 0;
+    for (size_t i = 0; i < s.l.size(); ++i) el += s.l[i] * s.l[i], er += s.r[i] * s.r[i];
+    return el >= er ? s.l : s.r;
+}
+
+double centsFrom(double hz, int note, double tuningA4) {
+    return 1200.0 * meter::log2Of(hz / (tuningA4 * static_cast<double>(math::exp2(static_cast<float>(note - 69) / 12.0f))));
+}
+
 void pitchValues(const Signal& s, const std::vector<PlayedNote>& notes, double tuningA4, SoundValues& out) {
     double off = 0;
     for (const PlayedNote& n : notes) {
         if (n.note != notes.front().note) return;  // several pitches: no single answer
         off = std::max(off, n.start + n.hold);
     }
-    // The louder channel, not the sum: channels against each other would cancel.
-    double el = 0, er = 0;
-    for (size_t i = 0; i < s.l.size(); ++i) el += s.l[i] * s.l[i], er += s.r[i] * s.r[i];
-    std::vector<double> x = el >= er ? s.l : s.r;
-    // What can be heard of the held part, at most 9 places of it.
-    const size_t need = 2400 + static_cast<size_t>(s.rate / kLowestHz) + 2, held = std::min(x.size(), static_cast<size_t>(off * s.rate));
-    const double quiet = 0.03 * peakOf(s);
-    size_t first = x.size(), last = 0;
-    for (size_t i = 0; i < held; ++i)
-        if (std::fabs(x[i]) > quiet) first = std::min(first, i), last = i;
-    if (first >= x.size() || x.size() < need) return;
-    const size_t a = std::min(first, x.size() - need), b = std::min(std::max(a, last > need ? last - need : 0), x.size() - need);
-    std::vector<double> found;
-    constexpr size_t kPlaces = 9;
-    for (size_t i = 0; i < kPlaces; ++i)
-        if (const auto period = periodAt(x, a + (b - a) * i / (kPlaces - 1), s.rate)) found.push_back(s.rate / *period);
-    if (found.size() * 2 < kPlaces) return;
-    std::sort(found.begin(), found.end());
-    const double median = found[found.size() / 2];
-    size_t agree = 0;  // within 50 cents of the middle one: a gliding pitch has none
-    for (const double f : found) agree += f > median / 1.0293 && f < median * 1.0293;
-    if (agree * 2 < kPlaces) return;
-    out.pitchHz = median;
-    const double played = tuningA4 * static_cast<double>(math::exp2(static_cast<float>(notes.front().note - 69) / 12.0f));
-    out.pitchCents = 1200.0 * meter::log2Of(median / played);
+    out.pitchHz = medianPitch(louder(s), static_cast<size_t>(off * s.rate), 0.03 * peakOf(s), s.rate);
+    if (out.pitchHz) out.pitchCents = centsFrom(*out.pitchHz, notes.front().note, tuningA4);
 }
 
 void stereoValues(const Signal& s, std::optional<double>& width, std::optional<double>* monoLoss, std::optional<double>* balance) {
@@ -231,6 +241,36 @@ std::string value(const std::optional<double>& v, double perUnit) {
 }
 
 }  // namespace
+
+std::string pitchAloneMembers(const Signal& s, const std::vector<PlayedNote>& notes, size_t index, double tuningA4) {
+    // The longest part of the note in which no other one is held, without its first 20 ms.
+    constexpr double kSettle = 0.02, kShortest = 0.13;
+    const PlayedNote& n = notes[index];
+    std::vector<std::pair<double, double>> others;
+    for (size_t i = 0; i < notes.size(); ++i)
+        if (i != index) others.emplace_back(notes[i].start, notes[i].start + notes[i].hold);
+    std::sort(others.begin(), others.end());
+    const double end = n.start + n.hold;
+    double at = n.start, from = 0, length = 0;
+    const auto gap = [&](double to) {
+        if (to - at > length) from = at, length = to - at;
+    };
+    for (const auto& [a, b] : others) {
+        if (b <= at || a >= end) continue;
+        gap(a);
+        at = std::max(at, b);
+    }
+    gap(end);
+    std::optional<double> hz, cents;
+    if (length - kSettle >= kShortest) {
+        const std::vector<double>& x = louder(s);
+        const size_t a = std::min(x.size(), static_cast<size_t>((from + kSettle) * s.rate)), b = std::min(x.size(), static_cast<size_t>((from + length) * s.rate));
+        const std::vector<double> part(x.begin() + static_cast<std::ptrdiff_t>(a), x.begin() + static_cast<std::ptrdiff_t>(b));
+        hz = medianPitch(part, part.size(), 0.03 * peakOf(s), s.rate);
+        if (hz) cents = centsFrom(*hz, n.note, tuningA4);
+    }
+    return ",\"pitch_hz\":" + value(hz, 10) + ",\"pitch_cents_from_note\":" + value(cents, 1);
+}
 
 SoundValues analyse(const Signal& s, const std::vector<PlayedNote>& notes, double tuningA4) {
     SoundValues out;

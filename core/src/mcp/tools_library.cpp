@@ -37,6 +37,7 @@ ToolResult unknownPreset() { return toolError(ErrorId::McpUnknownPreset, "Call l
 namespace {
 
 constexpr auto kDiceDeadline = std::chrono::seconds(30);
+constexpr auto kClickDeadline = std::chrono::seconds(5);
 
 const char* categoryName(BlockCategory c) {
     constexpr const char* kNames[] = {"template", "chaos", "physics", "sequence", "rhythm", "fractal"};
@@ -388,9 +389,11 @@ std::string draftSummary(const Document& d, double lufs) {
 // for the person, is that one document; the client's data is not read again.
 ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::string& name, const std::optional<std::string>& description,
                      const std::optional<std::vector<std::string>>& tags) {
-    const std::string instance = textArg(args, "instance_id"), category = textArg(args, "category");
+    const std::string named = textArg(args, "instance_id"), category = textArg(args, "category");
+    const bool hasInstance = args.find("instance_id") != nullptr;  // a draft needs none
     ToolServices& services = *ctx.services;
-    if (!ctx.hub.has(instance)) return ToolResult::callFailed(CallStatus::UnknownInstance);
+    if (hasInstance && !ctx.hub.has(named)) return ToolResult::callFailed(CallStatus::UnknownInstance);
+    const auto closed = [&ctx, &named, hasInstance] { return hasInstance && !ctx.hub.has(named); };
 
     // The cheap refusals first: no minutes of computing for a save that cannot happen.
     {
@@ -410,7 +413,16 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
     }
 
     Document d;
-    if (auto no = readDraft(*args.find("draft"), d)) return std::move(*no);
+    std::string draftId;
+    if (auto no = readSentDraft(args, ctx, d, draftId)) return std::move(*no);
+    // What a later call can go on from, also if this one is refused.
+    const auto kept = [&draftId](ToolResult r) {
+        if (!draftId.empty() && !r.structured.empty() && r.structured.back() == '}') {
+            r.structured.pop_back();
+            r.structured += ",\"draft_id\":" + jsonString(draftId) + "}";
+        }
+        return r;
+    };
     d.name = name;
     if (description) d.meta.description = *description;
     if (tags) d.meta.tags = *tags;
@@ -423,19 +435,22 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
     markAi(d.meta.tags, true);
 
     double lufs = 0.0;
+    std::string clicks;
     {
         const std::unique_lock<std::mutex> one(services.render, std::try_to_lock);
         if (!one.owns_lock()) return toolError(ErrorId::McpNotNow, "Another preview or check is running. Try again.", retryMembers(2));
         const auto deadline = std::chrono::steady_clock::now() + kDiceDeadline;
-        const auto stop = [&ctx, &instance, deadline] {
-            return ctx.cancelled() || !ctx.hub.has(instance) || std::chrono::steady_clock::now() > deadline;
+        const auto stop = [&ctx, &closed, deadline] {
+            return ctx.cancelled() || closed() || std::chrono::steady_clock::now() > deadline;
         };
         auto refused = levelDraft(d, stop, lufs);
-        if (!ctx.hub.has(instance)) return ToolResult::callFailed(CallStatus::UnknownInstance);
-        if (refused) return std::move(*refused);
+        if (closed()) return ToolResult::callFailed(CallStatus::UnknownInstance);
+        if (refused) return kept(std::move(*refused));
+        clicks = clicksJson(d, 0.0, stop);
         if (serializePatch(d).size() > kMaxPatchFileBytes) return toolError(ErrorId::McpTooLarge, "Nothing was saved: the file would be too large.");
     }
-    const std::string level = "\"level\":{\"lufs\":" + numberJson(lufs) + ",\"patch_gain_db\":" + numberJson(d.setting(Setting::PatchGainDb)) + "}";
+    const std::string level = "\"level\":{\"lufs\":" + numberJson(lufs) + ",\"patch_gain_db\":" + numberJson(d.setting(Setting::PatchGainDb)) +
+                              "},\"clicks\":" + clicks;
 
     const std::unique_lock<std::mutex> one(services.save);
     const auto now = std::chrono::steady_clock::now();
@@ -444,7 +459,8 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
     // Nothing of this depends on the instance's patch: no revision, and the person may go on playing and turning.
     ToolResult out;
     bool write = false;
-    const CallStatus s = ctx.hub.onInstance(instance, [&](InstanceHost& host) {
+    // In the window of `instance`: the one named, or without a name the first that can show a proposal.
+    const auto decide = [&](InstanceHost& host, const std::string& instance) {
         if (host.renderingOffline()) {
             out = toolError(ErrorId::McpNotNow, "The project is being exported. Try again after the export.", retryMembers(10));
             return;
@@ -480,16 +496,39 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
                             retryMembers(60));
             return;
         }
-        out = ToolResult::ok("{\"proposal_id\":" + jsonString(id) + ",\"state\":\"waiting\"," + level + "}");
+        out = ToolResult::ok("{\"proposal_id\":" + jsonString(id) + ",\"state\":\"waiting\",\"instance_id\":" + jsonString(instance) + "," +
+                             level + "}");
         out.note = "proposal";
-    });
+    };
+    CallStatus s;
+    if (hasInstance) {
+        s = ctx.hub.onInstance(named, [&](InstanceHost& host) { decide(host, named); });
+    } else {
+        // Confirming and the export hold for the whole program: the strictest of the instances counts.
+        bool none = false;
+        s = ctx.hub.onAll([&](const std::vector<HostRef>& hosts) {
+            none = hosts.empty();
+            if (none) return;
+            const HostRef *exporting = nullptr, *asking = nullptr, *window = nullptr;
+            for (const HostRef& h : hosts) {
+                if (h.host->renderingOffline()) exporting = &h;
+                if (h.host->confirmRequired()) {
+                    asking = &h;
+                    if (window == nullptr && h.host->canConfirm()) window = &h;
+                }
+            }
+            const HostRef& chosen = exporting != nullptr ? *exporting : window != nullptr ? *window : asking != nullptr ? *asking : hosts.front();
+            decide(*chosen.host, chosen.id);
+        });
+        if (none) return ToolResult::callFailed(CallStatus::UnknownInstance);
+    }
     if (s != CallStatus::Ok) return ToolResult::callFailed(s);
     if (!write) {
         if (!out.isError) services.lastSave = now;
-        return out;
+        return kept(std::move(out));
     }
     services.lastSave = now;
-    return writePreset(services, services.userDir, d, level);
+    return kept(writePreset(services, services.userDir, d, level));
 }
 
 ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
@@ -512,9 +551,12 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
         if (characters(*description) > static_cast<size_t>(kMaxDescriptionChars))
             return ToolResult::invalid("description is longer than 1024 characters");
     }
-    if (args.find("draft") != nullptr)
-        return saveDraft(args, ctx, name, description, given != nullptr ? std::optional(tags) : std::nullopt);
-    if (args.find("revision") == nullptr) return ToolResult::invalid("arguments lacks the property revision");
+    const bool draft = args.find("draft") != nullptr, draftId = args.find("draft_id") != nullptr;
+    if (draft && draftId) return ToolResult::invalid("give draft or draft_id, not both");
+    if (!draftId && args.find("changes") != nullptr) return ToolResult::invalid("changes go with draft_id");
+    if (draft || draftId) return saveDraft(args, ctx, name, description, given != nullptr ? std::optional(tags) : std::nullopt);
+    for (const char* key : {"instance_id", "revision"})
+        if (args.find(key) == nullptr) return ToolResult::invalid(std::string("arguments lacks the property ") + key);
     const auto build = [&](const Document& current) {
         Document d = current;
         d.name = name;
@@ -542,11 +584,15 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     if (s != CallStatus::Ok) return ToolResult::callFailed(s);
     if (no) return *no;
     ctx.services->lastSave = now;  // a refused call does not use up the second
-    if (!confirm) return writePreset(*ctx.services, ctx.services->userDir, snapshot);  // on this thread: files are not for the message thread
+    const auto deadline = now + kClickDeadline;
+    const std::string clicks = "\"clicks\":" + clicksJson(snapshot, 0.0, [&ctx, deadline] {
+                                   return ctx.cancelled() || std::chrono::steady_clock::now() > deadline;
+                               });
+    if (!confirm) return writePreset(*ctx.services, ctx.services->userDir, snapshot, clicks);  // on this thread: files are not for the message thread
 
     const std::filesystem::path userDir = ctx.services->userDir;
     ToolServices* const services = ctx.services;  // it outlives its proposals
-    return change(ctx, args, "save_preset", [&](InstanceHost&, Plan& plan) -> std::optional<ToolResult> {
+    ToolResult out = change(ctx, args, "save_preset", [&](InstanceHost&, Plan& plan) -> std::optional<ToolResult> {
         // The person accepts exactly this file; the name is checked again when it is written.
         plan.later = [userDir, snapshot, services] {
             const std::unique_lock<std::mutex> one(services->save);  // one save at a time, with those of the server threads
@@ -557,6 +603,8 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
                             ",\"description\":" + quoteClean(snapshot.meta.description, 4 * kMaxDescriptionChars, true) + "}";
         return std::nullopt;
     });
+    if (!out.isError && !out.structured.empty() && out.structured.back() == '}') out.structured.insert(out.structured.size() - 1, "," + clicks);
+    return out;
 }
 
 }  // namespace

@@ -146,6 +146,7 @@ enum class ErrorId : uint16_t {
     McpNoFreeKnob = 7019,  // SQN-M019
     McpNoKnobForNumber = 7020,  // SQN-M020
     McpDraftRefused = 7021,  // SQN-M021
+    McpUnknownDraft = 7022,  // SQN-M022
 };
 
 struct ErrorInfo {
@@ -871,6 +872,11 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Der Entwurf hat die Prüfung nicht bestanden.",
      "The draft did not pass the check.",
      nullptr, "mcp_draft_refused", 0, nullptr, "", false},
+    {ErrorId::McpUnknownDraft, "SQN-M022", "mcp_unknown_draft", "",
+     "Entwurf der KI nicht mehr vorhanden", "Draft of the AI no longer there",
+     "Diesen Entwurf gibt es nicht (mehr).",
+     "There is no such draft (any more).",
+     nullptr, "mcp_unknown_draft", 0, nullptr, "", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

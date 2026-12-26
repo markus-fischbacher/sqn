@@ -719,8 +719,12 @@ void CurveView::dragTo (juce::Point<float> p)
         return;
     const auto pl = plotArea();
     p += grabOffset;
-    const float nx = juce::jlimit (0.0f, 1.0f, (p.x - pl.getX()) / pl.getWidth());
-    const float ny = juce::jlimit (0.0f, 1.0f, (pl.getBottom() - p.y) / pl.getHeight());
+    float nx = (p.x - pl.getX()) / pl.getWidth(), ny = (pl.getBottom() - p.y) / pl.getHeight();
+    if (handleDrag->wild())  // the others know their own room, which may reach beyond the plot
+    {
+        nx = juce::jlimit (0.0f, 1.0f, nx);
+        ny = juce::jlimit (0.0f, 1.0f, ny);
+    }
     proc.execute (sqn::SetParam { sqn::ParamKind::Knob, dragKnob, handleDrag->moveTo (nx, ny) });
     // The curve and the handle follow at once, not with the next 30 Hz refresh of the slot row.
     compute();
@@ -760,7 +764,17 @@ void CurveView::mouseDown (const juce::MouseEvent& e)
 void CurveView::mouseDrag (const juce::MouseEvent& e)
 {
     // A grabbed handle keeps its distance to the pointer (grabOffset), so the pointer's room is the plot moved by that distance.
-    const auto area = dragKnob >= 0 ? plotArea() - grabOffset : plotArea();
+    auto area = plotArea();
+    if (dragKnob >= 0 && handleDrag && ! handleDrag->wild())
+    {
+        const auto b = handleDrag->pointerBox();
+        const auto pl = area;
+        area = juce::Rectangle<float> (juce::Point<float> (pl.getX() + b.x0 * pl.getWidth(), pl.getBottom() - b.y1 * pl.getHeight()),
+                                       juce::Point<float> (pl.getX() + b.x1 * pl.getWidth(), pl.getBottom() - b.y0 * pl.getHeight()))
+                   .expanded (0.03f * pl.getWidth(), 0.03f * pl.getHeight());  // a little past the ends, which snap
+    }
+    if (dragKnob >= 0)
+        area -= grabOffset;
     const auto p = pointer.move (e.position, e.mods.isShiftDown(), area);
     dragTo (p);
     holdDragTo (p);

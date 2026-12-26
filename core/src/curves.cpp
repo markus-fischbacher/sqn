@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <tuple>
 #include <utility>
 
 #include "sqn/engine.h"
@@ -437,11 +438,13 @@ constexpr float kFlatX = 0.004f;         // narrower than this: a vertical piece
 constexpr float kSkeletonTol = 0.012f;   // the smoothed path is reduced to straight pieces that stay this close to it
 constexpr float kReachFactor = 1.5f;     // how far the handle may travel along the path for one pointer move ...
 constexpr float kReachMargin = 0.02f;    // ... plus this
+constexpr float kQuick = 0.05f;          // a pointer move this long is a quick one (some 15 points)
 constexpr float kOnPath = 0.012f;        // the pointer is right on the path ...
 constexpr float kOffPath = 0.04f;        // ... and the reachable places are further than this: go there
 constexpr float kEndSnap = 0.003f;       // this close to an end of the path is the end of the knob range
 constexpr float kPushSnap = 0.02f;       // the same for a pointer pushed past the edge of the box on which that end lies
 constexpr float kBeyond = 0.25f;         // the path is followed this far outside the plot
+constexpr float kLeastWay = 0.3f;        // the pointer's way for the whole knob range is at least this long, everywhere in proportion
 constexpr float kWildLength = 4.0f;      // a longer path only comes from a place that hops back and forth
 
 struct Point {
@@ -562,9 +565,11 @@ float Drag::valueAt(float s) const {
 
 float Drag::moveTo(float nx, float ny) {
     if (wild_) return std::clamp(startValue_ + ((nx - lastX_) + (ny - lastY_)) * (max_ - min_), min_, max_);
+    nx += shiftX_;
+    ny += shiftY_;
     const float x = std::clamp(nx, x0_, x1_), y = std::clamp(ny, y0_, y1_);
     const float moved = len(x - lastX_, y - lastY_);
-    if (moved < 1.0e-6f && nx == x && ny == y) return valueAt(s_);
+    if (moved < 1.0e-6f && nx == x && ny == y) { rawX_ = nx; rawY_ = ny; return valueAt(s_); }
     lastX_ = x;
     lastY_ = y;
     const float reach = kReachFactor * moved + kReachMargin;
@@ -573,6 +578,7 @@ float Drag::moveTo(float nx, float ny) {
         const Nearest anywhere = nearest(x, y, 0.0f, path_.empty() ? 0.0f : path_.back().s);
         if (anywhere.dist <= kOnPath) n = anywhere;
     }
+    const float before = s_;
     s_ = n.s;
     // Past the edge of the box on which the path ends: that is the end, however the last piece of the path is slanted.
     for (const Vertex* end : {&path_.front(), &path_.back()})
@@ -582,6 +588,12 @@ float Drag::moveTo(float nx, float ny) {
                             (high && ((ny < y0_ && end->y <= y0_ + kFlatX) || (ny > y1_ && end->y >= y1_ - kFlatX)));
         if (pushed && std::fabs(s_ - end->s) <= kPushSnap) s_ = end->s;
     }
+    // Where the path bends, the nearest place can leap: the handle runs there, never faster than the pointer allows, and catches up
+    // with the next moves. A quick move goes there at once.
+    const float way = std::max(moved, len(nx - rawX_, ny - rawY_)), most = way > kQuick ? 1.0e30f : kReachFactor * way;
+    rawX_ = nx;
+    rawY_ = ny;
+    s_ = std::clamp(s_, before - most, before + most);
     return valueAt(s_);
 }
 
@@ -677,30 +689,64 @@ std::optional<Drag> CurveSource::startDrag(const Document& d, int slot, int knob
         const float s0 = drag.path_.back().s, l = len(b.x - a.x, b.y - a.y);
         for (int i = keep[k - 1] + 1; i <= keep[k]; ++i) along.push_back(s0 + l * (i == keep[k] ? 1.0f : toSegment(sm[uz(i)].x, sm[uz(i)].y, a.x, a.y, b.x, b.y).second));
         drag.path_.push_back({b.x, b.y, s0 + l});
-        drag.x0_ = std::min(drag.x0_, b.x);
-        drag.x1_ = std::max(drag.x1_, b.x);
-        drag.y0_ = std::min(drag.y0_, b.y);
-        drag.y1_ = std::max(drag.y1_, b.y);
     }
     neverFalling(along);
-    for (size_t i = 0; i < sm.size(); ++i) drag.table_.push_back({along[i], sm[i].v});
     drag.wild_ = drag.path_.back().s > kWildLength;
 
-    // The handle starts where its present value is.
+    // The handle's own place at the start; the path is moved so that it lies exactly there: grabbing changes nothing.
+    const auto at = [&](float s) {
+        size_t k = 1;
+        while (k + 1 < drag.path_.size() && drag.path_[k].s < s) ++k;
+        const Drag::Vertex &a = drag.path_[k - 1], &b = drag.path_[k];
+        const float t = b.s > a.s ? std::clamp((s - a.s) / (b.s - a.s), 0.0f, 1.0f) : 0.0f;
+        return std::pair{a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)};
+    };
+    const auto startOn = [&](const std::vector<float>& s) {
+        size_t i = 1;
+        while (i + 1 < sm.size() && sm[i].v < drag.startValue_) ++i;
+        const float dv = sm[i].v - sm[i - 1].v;
+        return s[i - 1] + (dv > 0.0f ? std::clamp((drag.startValue_ - sm[i - 1].v) / dv, 0.0f, 1.0f) : 0.0f) * (s[i] - s[i - 1]);
+    };
     float px = 0.0f, py = 0.0f;
-    const bool has = place(drag.startValue_, px, py);
-    size_t at = 1;
-    while (at + 1 < drag.table_.size() && drag.table_[at].v < drag.startValue_) ++at;
-    const Drag::Sample &lo = drag.table_[at - 1], &hi = drag.table_[at];
-    const float dv = hi.v - lo.v;
-    drag.s_ = lo.s + (dv > 0.0f ? std::clamp((drag.startValue_ - lo.v) / dv, 0.0f, 1.0f) : 0.0f) * (hi.s - lo.s);
-    if (!has) {
-        const auto seg = std::find_if(drag.path_.begin(), drag.path_.end(), [&](const Drag::Vertex& q) { return q.s >= drag.s_; });
-        px = seg != drag.path_.end() ? seg->x : drag.path_.back().x;
-        py = seg != drag.path_.end() ? seg->y : drag.path_.back().y;
+    if (!place(drag.startValue_, px, py)) std::tie(px, py) = at(startOn(along));
+
+    // Stretched: every piece keeps its direction, or nearly, but is long enough for the values on it.
+    if (!drag.wild_) {
+        const float before = drag.path_.back().s, perValue = kLeastWay / std::max(pd.max - pd.min, 1.0e-9f);
+        std::vector<float> longer{0.0f};
+        for (size_t i = 1; i < along.size(); ++i) longer.push_back(longer.back() + std::max(along[i] - along[i - 1], perValue * (sm[i].v - sm[i - 1].v)));
+        float dx = 1.0f, dy = 0.0f;  // of the last piece with a direction; a handle that never moves is dragged to the right
+        std::vector<Drag::Vertex> path{drag.path_.front()};
+        for (size_t k = 1; k < keep.size(); ++k) {
+            const Drag::Vertex &a = drag.path_[k - 1], &b = drag.path_[k];
+            const float l = b.s - a.s, s = longer[uz(keep[k])], step = s - path.back().s;
+            if (l > 1.0e-6f) { dx = (b.x - a.x) / l; dy = (b.y - a.y) / l; }
+            // A piece that is mostly added runs level or upright, whichever is closer, so that a straight drag reaches its end.
+            const bool level = std::fabs(dx) >= std::fabs(dy), added = step > 1.5f * l;
+            const float ux = !added ? dx : level ? std::copysign(1.0f, dx) : 0.0f, uy = !added ? dy : level ? 0.0f : std::copysign(1.0f, dy);
+            path.push_back({path.back().x + step * ux, path.back().y + step * uy, s});
+        }
+        drag.path_ = std::move(path);
+        along = std::move(longer);
+        drag.stretch_ = drag.path_.back().s / std::max(before, 1.0e-6f);
+        const auto now = at(startOn(along));
+        drag.shiftX_ = now.first - px;
+        drag.shiftY_ = now.second - py;
     }
-    drag.lastX_ = drag.wild_ ? px : std::clamp(px, drag.x0_, drag.x1_);
-    drag.lastY_ = drag.wild_ ? py : std::clamp(py, drag.y0_, drag.y1_);
+    for (const Drag::Vertex& p : drag.path_) {
+        drag.x0_ = std::min(drag.x0_, p.x);
+        drag.x1_ = std::max(drag.x1_, p.x);
+        drag.y0_ = std::min(drag.y0_, p.y);
+        drag.y1_ = std::max(drag.y1_, p.y);
+    }
+    for (size_t i = 0; i < sm.size(); ++i) drag.table_.push_back({along[i], sm[i].v});
+
+    // The handle starts where its present value is.
+    drag.s_ = startOn(along);
+    drag.rawX_ = px + drag.shiftX_;
+    drag.rawY_ = py + drag.shiftY_;
+    drag.lastX_ = drag.wild_ ? px : std::clamp(px + drag.shiftX_, drag.x0_, drag.x1_);
+    drag.lastY_ = drag.wild_ ? py : std::clamp(py + drag.shiftY_, drag.y0_, drag.y1_);
     return drag;
 }
 

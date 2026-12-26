@@ -1481,16 +1481,6 @@ void testSound(const fs::path& dir) {
     v = preview(server, soundDraft("min(t * 10, 1) * gate", "0.5 * sin(tau * ph)"));
     CHECK(near(heard(v, "attack_ms"), 70, 12));
 
-    // Nearly there at once and then creeping up or wavering: the attack is the fast start, not the last crest (that would be
-    // over 600 ms here).
-    v = preview(server, soundDraft("min(t / 0.07, 1) * gate * (0.62 + 0.38 * min(t / 3, 1))", "0.5 * sin(tau * ph)"));
-    CHECK(near(heard(v, "attack_ms"), 72, 12));
-    v = preview(server, soundDraft("min(t / 0.07, 1) * gate * (0.66 + 0.04 * sin(tau * 6 * t) + 0.3 * min(max(t - 0.8, 0), 1))",
-                                   "0.5 * sin(tau * ph)"));
-    CHECK(near(heard(v, "attack_ms"), 72, 15));
-    // A first pulse that goes away again is not the sound: the swell behind it counts.
-    v = preview(server, soundDraft("gate * max(0.65 * select(t < 0.1, 1, 0), min(t, 1))", "0.5 * sin(tau * ph)"));
-    CHECK(near(heard(v, "attack_ms"), 700, 30));
     // A sequence: the attack of the first note, not the way to a louder later one.
     v = preview(server, "\"notes\":[{\"note\":57,\"hold_seconds\":0.5,\"velocity\":40},{\"note\":57,\"start_seconds\":1,\"velocity\":127}]," +
                             soundDraft("min(t / 0.07, 1) * gate * vel", "0.5 * sin(tau * ph)"));

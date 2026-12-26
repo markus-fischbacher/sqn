@@ -311,7 +311,7 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 | `brightness_hz` | Schwerpunkt des Spektrums (nach Amplitude gewichtet) |
 | `energy_share` | Anteile der Energie in fünf Bändern: unter 80, 80–300, 300–2000, 2000–8000, über 8000 Hz; zusammen 1 |
 | `noise_share` | 0 = nur Töne, 1 = nur Rauschen. Gezählt wird, wie gleichmäßig die Energie je Oktave verteilt ist; schnell gleitende Tonhöhe (Kick) zählt teils mit |
-| `attack_ms` | vom Start der ersten Note (oder des ersten Akkords) bis 70 % (−3 dB) der lautesten Stelle, bevor sie losgelassen wird oder die nächste beginnt. Früher zählt nur ein Klang, der fast sofort da ist und bleibt: innerhalb von 300 ms bei 60 % (−4,4 dB) und in den nächsten 300 ms weder mehr als 1 dB lauter noch mehr als 4,4 dB leiser |
+| `attack_ms` | vom Start der ersten Note (oder des ersten Akkords) bis 70 % (−3 dB) der lautesten Stelle, bevor sie losgelassen wird oder die nächste beginnt |
 | `decay_ms` | bis der Pegel 20 dB unter die lauteste Stelle gefallen ist, noch während gehalten; `null`: er fällt nicht so weit |
 | `level_at_release_db` | Pegel beim Loslassen gegen die lauteste Stelle (0 = hält, unter −40 = schon ausgeklungen) |
 | `release_ms` | vom letzten Loslassen bis 40 dB unter die Spitze |
@@ -323,7 +323,7 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
 `decay_ms` und `level_at_release_db` gibt es nur, wenn alle Noten gleichzeitig beginnen. Die Orientierung („ab hier dunkel“) steht in der Anleitung für die KI (`preset_guide`) und ist an den Werks-Presets gemessen.
 
-**Warum `attack_ms` so (26.12.2026):** Ein KI-Client maß 844 ms bei einem Klang mit 70 ms Attack. Ein Klang, der fast sofort da ist und danach langsam weiter steigt oder schwankt, und eine lautere spätere Note zogen den Wert nach hinten. Langsame Anstiege und Schwellklänge messen wie bisher. Die Werte aller 34 Werks-Presets sind unverändert.
+**Warum nur die erste Note (26.12.2026):** Ein KI-Client maß bei einer Tonfolge 844 ms, weil eine lautere spätere Note den Wert nach hinten zog. Die Werte aller 34 Werks-Presets sind unverändert.
 
 **Macro-Test (26.12.2026).** Mit `macro_test: true` wird jedes Macro, das etwas treibt (eine Formel liest es, oder es ist an Regler, Effekt oder Resonanz gebunden), mit denselben Noten auf 0 und auf 1 gerendert; alles andere bleibt. Je Macro: `level_change_db` (LUFS), `brightness_change_octaves`, `spectrum_change_db` (mittlerer Unterschied der Halboktav-Bänder über die Zeit, ohne den Pegelunterschied), `width_change`, `attack_change_ms` und `release_change_ms` (Änderung von Einschwingen und Ausklang; `null`, wenn eines davon nicht messbar ist) und ein `verdict` (`no_audible_effect`, `changes_the_sound`, `much_louder_at_1` und `much_quieter_at_1` ab 6 dB, `silent_at_0`, `silent_at_1`, `silent`). Die 10 s Rechenzeit gelten für alles zusammen; was nicht mehr passt, steht unter `not_tested`. **Warum:** Lieber ein ehrlicher Teil als ein Fehler. Welche Macros das trifft, hängt vom Rechner ab, die Werte selbst nicht.
 

@@ -119,26 +119,12 @@ void envelopeValues(const Signal& s, const std::vector<PlayedNote>& notes, Sound
         all = std::max(all, peak[i]);
         if (i >= from && i < firstTo) most = std::max(most, crest[i]);
     }
-    // The first moment within 3 dB of the loudest. Earlier only for a sound that is nearly there at once and stays: within the
-    // first 300 ms within 4.4 dB (0.6), and for the next 300 ms neither more than 1 dB (1.12) louder nor more than 4.4 dB
-    // quieter. So a sound that creeps up or wavers afterwards has its attack at the start, not at its last crest; a slower ramp
-    // or swell, or a first pulse that goes away again, keeps the 3 dB value.
-    constexpr size_t kQuick = 300, kAhead = 300;
-    double sofar = 0;
     if (most > kSilentPeak)
-        for (size_t i = from; i < firstTo; ++i) {
-            sofar = std::max(sofar, crest[i]);
-            bool there = crest[i] >= 0.7 * most;
-            if (!there && i - from <= kQuick && sofar >= 0.6 * most) {
-                const auto at = crest.begin() + static_cast<std::ptrdiff_t>(i);
-                const auto [low, high] = std::minmax_element(at, at + static_cast<std::ptrdiff_t>(std::min(kAhead, firstTo - i)));
-                there = *high <= 1.12 * sofar && *low >= 0.6 * sofar;
-            }
-            if (there) {
+        for (size_t i = from; i < firstTo; ++i)
+            if (crest[i] >= 0.7 * most) {
                 out.attackMs = static_cast<double>(i - from);
                 break;
             }
-        }
 
     // Level while held: the mean power of the last 50 ms. Only for notes struck together.
     if (together && to > from) {

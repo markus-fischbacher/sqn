@@ -4953,7 +4953,7 @@ void closedMidDragTests()
             if (view == nullptr)
                 return;
             Drag d (*view, view->handlePosition (0), false);
-            d.by (0.0f, 12.0f, false);
+            d.by (-12.0f, 0.0f, false);  // the handle moves sideways only
         }
         else
         {
@@ -4988,7 +4988,7 @@ void closedMidDragTests()
         {
             const auto id = ed.slotList().row (i)->id();
             Drag d (v, v.handlePosition (0), false);
-            d.by (0.0f, 12.0f, false);
+            d.by (-12.0f, 0.0f, false);  // the handle moves sideways only
             CHECK (gestures.ended < gestures.begun);
             CHECK (proc.execute (sqn::RemoveSlot { id }).ok);
             ed.refreshNow();  // the row and its curve are gone, no mouseUp ever comes

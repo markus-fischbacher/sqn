@@ -15,7 +15,7 @@
 - Kein KI-Code, kein API-Key und keine ausgehende Netzwerkverbindung im Synth. **Warum:** Projektregel; der Synth sendet nichts.
 - Kein Zugriff von anderen Rechnern. Kein Tunnel.
 - Keine Fernbedienung der DAW (Transport, Speichern, Spuren).
-- `render_preview` spielt keinen wartenden Vorschlag, nur den geltenden Patch oder einen Entwurf, den die Anfrage selbst mitbringt (5.2, seit 26.12.2026).
+- `render_preview` spielt keinen wartenden Vorschlag, nur den geltenden Patch oder einen Entwurf, den die Anfrage selbst mitbringt, oder ein gespeichertes Preset (5.2, seit 26.12.2026).
 - Keine Noten an die Live-Ausgabe. **Warum:** Ein Client soll nie überraschend Ton erzeugen.
 - Nie Ton aus der Live-Ausgabe an den Client, keine Aufnahme. **Warum:** Dort kann Dein Spiel liegen. Ton gibt es nur als eigene Probe-Wiedergabe des Patches.
 - Kein Dateisystem-Werkzeug. Die einzige Datei, die ein Client entstehen lassen kann, ist ein neues Preset (`save_preset`).
@@ -189,7 +189,7 @@ Beim Abbau wartet der Message-Thread nie auf einen Server-Thread, der auf ihn wa
 
 ## 5. Werkzeuge
 
-Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas ändert oder speichert, zusätzlich `revision`. Ohne `instance_id` gehen `list_instances`, `get_reference`, `list_presets`, `get_preset`, `list_blocks` und `get_block`. Änderungen antworten mit `{revision, changed, problems[], warnings[]}`; `problems` kommt aus `Session::status()`. Regler heißen wie in Formeln (`k1`, `m1`), intern zählt der Befehl ab 0. Slots werden mit `SlotId` angesprochen, nie mit Position. Die Liste ist sortiert und immer gleich (Vorgabe der [Tools-Seite](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Lesende Werkzeuge tragen den Hinweis `readOnlyHint`; er ist nur ein Hinweis und kein Schutz.
+Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas ändert oder speichert, zusätzlich `revision`. Ohne `instance_id` gehen `list_instances`, `get_reference`, `list_presets`, `get_preset`, `list_blocks` und `get_block`, außerdem `render_preview` mit `draft` oder `preset_id` (5.2). Änderungen antworten mit `{revision, changed, problems[], warnings[]}`; `problems` kommt aus `Session::status()`. Regler heißen wie in Formeln (`k1`, `m1`), intern zählt der Befehl ab 0. Slots werden mit `SlotId` angesprochen, nie mit Position. Die Liste ist sortiert und immer gleich (Vorgabe der [Tools-Seite](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Lesende Werkzeuge tragen den Hinweis `readOnlyHint`; er ist nur ein Hinweis und kein Schutz.
 
 | Name | Eingabe | Ergebnis | Vorhandener Befehl / Funktion | Fehler |
 | --- | --- | --- | --- | --- |
@@ -217,7 +217,7 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
 | `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?` | gespeicherter Name, bei `draft` auch der Pegel | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M021 |
 | `get_proposal` | `proposal_id` | wartet, übernommen, abgelehnt oder verfallen | neu (Abschnitt 7) | M005, M008 |
-| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `notes?`, `bpm?`, `macro_test?`, `include_picture?`, `include_audio?` (Standard `false`), `draft?` | Messwerte immer, Bild und Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M009, M012 |
+| `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `notes?`, `bpm?`, `macro_test?`, `include_picture?`, `include_audio?` (Standard `false`), `draft?`, `preset_id?` | Messwerte immer, Bild und Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M005, M009, M010, M012, M018 |
 | `get_reference` | `name?` | Referenzeintrag oder Liste | `functions.json` | M013 |
 
 **Messwerte (entschieden O14):** Spitze, True Peak, LUFS, RMS, DC, Zahl der NaN/Inf-Werte. Das gibt es in `render_lib.h` schon und kommt in Version 1. Helligkeit und Attack (Plan) kommen später. (Seit 26.12.2026 gibt es sie, mit weiteren Werten, siehe 5.2.) Gerendert wird mit eigenem `Synth` auf einer Kopie, außerhalb von Audio- und Message-Thread.
@@ -279,7 +279,11 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
 **Entwurf (26.12.2026).** Mit `draft` (ein ganzer Patch wie bei `load_patch`, als Objekt oder Text) spielt `render_preview` diesen statt des Patches der Instanz. Er wird geprüft und kompiliert wie bei `load_patch`, samt Kostenregel; Master und Limiter bekommen die Standardwerte. Antwort und Messwerte sind dieselben, dazu `draft: true`. An der Instanz ändert sich nichts: keine Revision, kein Undo-Schritt, kein Vorschlag, nichts wird geschrieben. Wird die Instanz während des Renderns geschlossen, bricht es ab (`SQN-M005`).
 
-**Was gerendert wird.** Der Patch der Instanz oder der Entwurf, offline, auf einer Kopie, nie die Live-Ausgabe. Eine Note oder die Liste `notes`, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM (oder `bpm`) ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Ohne `draft` wird der Stand im Plugin gerendert, nie ein noch wartender Vorschlag.
+**Preset (26.12.2026).** Mit `preset_id` (eine `id` aus `list_presets`, wie bei `get_preset`: eigenes oder Werks-Preset, Vorlage, ganzer Klang) spielt `render_preview` dieses Preset, ohne es zu laden. Geprüft wird wie beim Entwurf (kompiliert, Kostenregel), Master und Limiter bekommen die Standardwerte, die Antwort trägt `preset: true`. Die `id` wird nur mit der gelesenen Liste verglichen, nie als Pfad benutzt; unbekannt: `SQN-M010`. Nichts wird geschrieben. **Warum:** Zum Nachprüfen eines gespeicherten Klangs musste die KI vorher den ganzen Entwurf noch einmal schicken.
+
+**Genau eine Quelle je Aufruf:** der Patch der Instanz, `draft` oder `preset_id`. Beide zusammen sind ein Fehler (`-32602`). `instance_id` braucht nur der Patch der Instanz; mit `draft` oder `preset_id` darf sie fehlen. Wird trotzdem eine genannt, muss es sie geben (`SQN-M005`), und ihr Schließen bricht das Rendern ab. „Ton an die KI senden“ gilt für alle Instanzen gleich und damit auch ohne `instance_id`.
+
+**Was gerendert wird.** Der Patch der Instanz, der Entwurf oder das Preset, offline, auf einer Kopie, nie die Live-Ausgabe. Eine Note oder die Liste `notes`, danach der Ausklang, zusammen immer 4 s; 48 kHz; 120 BPM (oder `bpm`) ab Beat 0; Regler und Macros wie im Patch, Effekte und Limiter wie eingestellt, Master fest auf Standard (−6 dB), damit Deine Abhörlautstärke das Ergebnis nicht ändert. **Warum:** Gleicher Patch und gleiche Angaben geben gleichen Ton (auch beim Rauschen, `SPEC-formelsprache-v2.0`, 2.2), zwei Proben sind so vergleichbar. Ohne `draft` und `preset_id` wird der Stand im Plugin gerendert, nie ein noch wartender Vorschlag.
 
 **Parameter,** alle freiwillig (Standardwerte sind Startwerte):
 
@@ -289,6 +293,7 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 | `velocity` | 1 bis 127 | 100 |
 | `hold_seconds` | 0,05 bis 4 | 3 |
 | `include_audio` | Ja oder Nein | Nein |
+| `preset_id` | `id` aus `list_presets`, statt `draft` | – |
 | `notes` | 1 bis 16 Einträge `{note, start_seconds?, hold_seconds?, velocity?}`, statt `note` | – |
 | `bpm` | 20 bis 300 | 120 |
 | `macro_test` | Ja oder Nein | Nein |
@@ -306,7 +311,7 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 | `brightness_hz` | Schwerpunkt des Spektrums (nach Amplitude gewichtet) |
 | `energy_share` | Anteile der Energie in fünf Bändern: unter 80, 80–300, 300–2000, 2000–8000, über 8000 Hz; zusammen 1 |
 | `noise_share` | 0 = nur Töne, 1 = nur Rauschen. Gezählt wird, wie gleichmäßig die Energie je Oktave verteilt ist; schnell gleitende Tonhöhe (Kick) zählt teils mit |
-| `attack_ms` | vom Start der ersten Note bis 70 % (−3 dB) der lautesten Stelle, während die Taste gehalten ist |
+| `attack_ms` | vom Start der ersten Note (oder des ersten Akkords) bis 70 % (−3 dB) der lautesten Stelle, bevor sie losgelassen wird oder die nächste beginnt |
 | `decay_ms` | bis der Pegel 20 dB unter die lauteste Stelle gefallen ist, noch während gehalten; `null`: er fällt nicht so weit |
 | `level_at_release_db` | Pegel beim Loslassen gegen die lauteste Stelle (0 = hält, unter −40 = schon ausgeklungen) |
 | `release_ms` | vom letzten Loslassen bis 40 dB unter die Spitze |
@@ -317,6 +322,8 @@ M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 | `left_minus_right_db` | Schieflage zwischen den Kanälen |
 
 `decay_ms` und `level_at_release_db` gibt es nur, wenn alle Noten gleichzeitig beginnen. Die Orientierung („ab hier dunkel“) steht in der Anleitung für die KI (`preset_guide`) und ist an den Werks-Presets gemessen.
+
+**Warum nur die erste Note (26.12.2026):** Ein KI-Client maß bei einer Tonfolge 844 ms, weil eine lautere spätere Note den Wert nach hinten zog. Die Werte aller 34 Werks-Presets sind unverändert.
 
 **Macro-Test (26.12.2026).** Mit `macro_test: true` wird jedes Macro, das etwas treibt (eine Formel liest es, oder es ist an Regler, Effekt oder Resonanz gebunden), mit denselben Noten auf 0 und auf 1 gerendert; alles andere bleibt. Je Macro: `level_change_db` (LUFS), `brightness_change_octaves`, `spectrum_change_db` (mittlerer Unterschied der Halboktav-Bänder über die Zeit, ohne den Pegelunterschied), `width_change`, `attack_change_ms` und `release_change_ms` (Änderung von Einschwingen und Ausklang; `null`, wenn eines davon nicht messbar ist) und ein `verdict` (`no_audible_effect`, `changes_the_sound`, `much_louder_at_1` und `much_quieter_at_1` ab 6 dB, `silent_at_0`, `silent_at_1`, `silent`). Die 10 s Rechenzeit gelten für alles zusammen; was nicht mehr passt, steht unter `not_tested`. **Warum:** Lieber ein ehrlicher Teil als ein Fehler. Welche Macros das trifft, hängt vom Rechner ab, die Werte selbst nicht.
 

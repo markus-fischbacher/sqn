@@ -13,6 +13,23 @@
 #include "tools_internal.h"
 
 namespace sqn::mcp {
+// The id is only compared with the list; it is never made into a path.
+Listed findListed(const std::filesystem::path& userDir, const std::string& id) {
+    Listed found;
+    const auto list = scanPresets(userDir);  // held: the entries live as long as it does
+    for (const PresetEntry& e : list->entries)
+        if (!found.preset && (e.key == id || cleanText(e.key, 512) == id)) found.preset = e;
+    if (found.preset) found.name = found.preset->name;
+    if (id.rfind("template:", 0) == 0) {
+        if (const BuiltinTemplate* t = findTemplate(std::string_view(id).substr(9))) found.sound = t->doc, found.name = t->doc.name;
+    } else if (id.rfind("sound:", 0) == 0) {
+        if (const Sound* s = findSound(std::string_view(id).substr(6))) found.sound = s->doc, found.name = s->name.en;
+    }
+    return found;
+}
+
+ToolResult unknownPreset() { return toolError(ErrorId::McpUnknownPreset, "Call list_presets and use one of the ids from there."); }
+
 namespace {
 
 constexpr auto kDiceDeadline = std::chrono::seconds(30);
@@ -233,30 +250,6 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
     if (list->limitNote) w.add(*list->limitNote);
     return ToolResult::ok(o + ",\"warnings\":" + w.json() + "}");
 }
-
-// One id of list_presets: a preset of the library, or a template or whole sound.
-struct Listed {
-    std::optional<PresetEntry> preset;
-    std::optional<Document> sound;
-    std::string name;  // as list_presets gives it
-};
-
-// The id is only compared with the list; it is never made into a path.
-Listed findListed(const std::filesystem::path& userDir, const std::string& id) {
-    Listed found;
-    const auto list = scanPresets(userDir);  // held: the entries live as long as it does
-    for (const PresetEntry& e : list->entries)
-        if (!found.preset && (e.key == id || cleanText(e.key, 512) == id)) found.preset = e;
-    if (found.preset) found.name = found.preset->name;
-    if (id.rfind("template:", 0) == 0) {
-        if (const BuiltinTemplate* t = findTemplate(std::string_view(id).substr(9))) found.sound = t->doc, found.name = t->doc.name;
-    } else if (id.rfind("sound:", 0) == 0) {
-        if (const Sound* s = findSound(std::string_view(id).substr(6))) found.sound = s->doc, found.name = s->name.en;
-    }
-    return found;
-}
-
-ToolResult unknownPreset() { return toolError(ErrorId::McpUnknownPreset, "Call list_presets and use one of the ids from there."); }
 
 ToolResult getPreset(const json::Value& args, ToolContext& ctx) {
     if (ctx.services == nullptr) return noServices();

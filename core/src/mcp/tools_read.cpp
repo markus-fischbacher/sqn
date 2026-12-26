@@ -144,7 +144,7 @@ ToolResult getReference(const json::Value& args, ToolContext&) {
                         ",\"signature\":\"preset_guide\",\"kind\":\"guide\",\"short\":\"How to write and save new presets, with an example.\"},";
         for (int i = 0; i < kReferenceCatalogSize; ++i) {
             const ReferenceInfo& r = kReferenceCatalog[i];
-            o += (i ? "," : "") + std::string("{\"name\":") + jsonString(r.name) + ",\"signature\":" + jsonString(r.sig) +
+            o += (i ? "," : "") + std::string("{\"name\":") + jsonString(r.name) + ",\"signature\":" + jsonString(r.sigEn) +
                  ",\"kind\":" + jsonString(r.kind) + ",\"short\":" + jsonString(r.shortEn) + "}";
         }
         return ToolResult::ok(o + "]}");
@@ -154,7 +154,7 @@ ToolResult getReference(const json::Value& args, ToolContext&) {
     const ReferenceInfo* r = findReference(name.c_str());
     if (r == nullptr || std::strlen(name.c_str()) != name.size())
         return toolError(ErrorId::McpUnknownReference, "Call get_reference without a name for the list.");
-    return ToolResult::ok("{\"name\":" + jsonString(r->name) + ",\"signature\":" + jsonString(r->sig) + ",\"kind\":" + jsonString(r->kind) +
+    return ToolResult::ok("{\"name\":" + jsonString(r->name) + ",\"signature\":" + jsonString(r->sigEn) + ",\"kind\":" + jsonString(r->kind) +
                           ",\"roles\":" + rolesJson(r->roles) + ",\"unit\":" + jsonString(r->unitEn) + ",\"range\":" + jsonString(r->rangeEn) +
                           ",\"short\":" + jsonString(r->shortEn) + ",\"what\":" + jsonString(r->whatEn) +
                           ",\"example\":{\"formula\":" + jsonString(r->exampleFormula) + ",\"role\":" + jsonString(r->exampleRole) +

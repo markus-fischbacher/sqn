@@ -1372,10 +1372,11 @@
    "name": "render_preview",
    "title": "Render preview",
    "readOnly": true,
-   "description": "Plays one note, or the list \"notes\" (chord or short sequence), of the current patch offline, not a change that is still waiting as a proposal, or of \"draft\" (a whole patch as load_patch takes it, see get_reference preset_guide; nothing is changed or written) (4 s, 48 kHz, 120 BPM unless bpm is given, default master; nothing sounds in the DAW) and returns measured values: levels (measurements) and what it sounds like (sound: brightness, energy bands, noise, attack, decay, tail, pitch, stereo); get_reference preset_guide explains each. macro_test renders each macro at 0 and at 1 and says what changes. include_picture adds a small PNG with level over time and a spectrogram, for a client that can see. include_audio adds the sound as WAV: large (about 1 MiB), only ask for it if you can hear it, and only if the person switched sending audio on.",
+   "description": "Plays one note, or the list \"notes\" (chord or short sequence), offline and returns what they sound like. What is played, give one: the current patch of instance_id (not a change that is still waiting as a proposal), \"draft\" (a whole patch as load_patch takes it, see get_reference preset_guide) or \"preset_id\" (an id of list_presets). A draft or preset needs no instance_id; nothing is loaded, changed or written (4 s, 48 kHz, 120 BPM unless bpm is given, default master and, for a draft or preset, default limiter; nothing sounds in the DAW). Returns measured values: levels (measurements) and what it sounds like (sound: brightness, energy bands, noise, attack, decay, tail, pitch, stereo); get_reference preset_guide explains each. macro_test renders each macro at 0 and at 1 and says what changes. include_picture adds a small PNG with level over time and a spectrogram, for a client that can see. include_audio adds the sound as WAV: large (about 1 MiB), only ask for it if you can hear it, and only if the person switched sending audio on.",
    "errors": [
     "M005",
     "M009",
+    "M010",
     "M012",
     "M018"
    ],
@@ -1394,7 +1395,12 @@
      "instance_id": {
       "type": "string",
       "maxLength": 64,
-      "description": "From list_instances."
+      "description": "From list_instances. Needed to play that instance's own patch."
+     },
+     "preset_id": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "Instead of draft or the instance's patch: a saved preset, id from list_presets."
      },
      "note": {
       "type": "integer",
@@ -1457,10 +1463,7 @@
       "type": "boolean"
      }
     },
-    "additionalProperties": false,
-    "required": [
-     "instance_id"
-    ]
+    "additionalProperties": false
    }
   },
   {

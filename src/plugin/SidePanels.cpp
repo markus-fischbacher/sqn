@@ -80,7 +80,8 @@ SettingControl::SettingControl (SqnProcessor& p, sqn::Setting s, const juce::Str
     label.setText (text, juce::dontSendNotification);
     addAndMakeVisible (label);
     range.setJustificationType (juce::Justification::centredRight);
-    range.setMinimumHorizontalScale (0.6f);
+    range.setMinimumHorizontalScale (kNameSqueeze);
+    hint.setMinimumHorizontalScale (kNameSqueeze);
     addChildComponent (range);
     addChildComponent (hint);
     addChildComponent (band);
@@ -275,10 +276,8 @@ void SettingControl::refresh()
         const auto driven = tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } });
         band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + (compact() ? driven : note));
         // The simple view's row is narrow: the number of the macro, its name in the tooltip.
-        range.setText (juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + (compact() ? "M" + juce::String (b.macro + 1) : macroTitle (b.macro)),
-                       juce::dontSendNotification);
         range.setTooltip (compact() ? driven : note);
-        hint.setText (note, juce::dontSendNotification);  // visible on the row, not only a tooltip
+        fitMacroTexts();
         const auto tip = driven + " " + note;
         combo.setTooltip (tip);
         slider_.setTooltip (tip);
@@ -306,8 +305,28 @@ void SettingControl::refresh()
         resized();
 }
 
+// The bound row's range label and its hint line; both depend on the width, so this runs after a layout too.
+void SettingControl::fitMacroTexts()
+{
+    if (boundMacro < 0)
+        return;
+    const auto& d = proc.session().document();
+    const juce::String arrow (juce::CharPointer_UTF8 ("\xe2\x86\x90 "));
+    range.setText (compact() ? arrow + "M" + juce::String (boundMacro + 1)
+                             : fitMacroSentence (d, boundMacro, range.getFont(), range.getWidth() - range.getBorderSize().getLeftAndRight(),
+                                                 [&arrow] (const juce::String& m) { return arrow + m; }),
+                   juce::dontSendNotification);
+    // visible on the row, not only a tooltip
+    hint.setText (sqn::isEffectSetting (setting)
+                      ? fitMacroSentence (d, boundMacro, hint.getFont(), hint.getWidth() - hint.getBorderSize().getLeftAndRight(),
+                                          [] (const juce::String& m) { return tr (Text::param_automation_paused, { { "macro", m } }); })
+                      : tr (Text::param_own_value_kept),
+                  juce::dontSendNotification);
+}
+
 void SettingControl::resized()
 {
+    const juce::ScopeGuard fit { [this] { fitMacroTexts(); } };  // once the parts have their widths
     auto r = getLocalBounds();
     if (simple)  // narrow columns: half for the name, half for the control, no number box
     {
@@ -497,6 +516,8 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     idTag.setInterceptsMouseClicks (false, false);
     addChildComponent (idTag);
 
+    range.setMinimumHorizontalScale (kNameSqueeze);
+    hint.setMinimumHorizontalScale (kNameSqueeze);
     range.setJustificationType (juce::Justification::centredRight);
     if (! rotary)
     {
@@ -697,7 +718,7 @@ void ParamControl::refresh()
                 band.setTooltip (tr (Text::param_band_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
                 setSliderTooltip (tr (Text::param_bound_slider_tooltip, { { "macro", macroTitle (b.macro) } }) + " " + paused);
                 range.setTooltip (paused);
-                hint.setText (paused, juce::dontSendNotification);  // visible, not only in a tooltip (Maxx's hand test 3.4, 21.12.2026)
+                // shown on the row by fitMacroTexts (), not only in a tooltip (Maxx's hand test 3.4, 21.12.2026)
             }
     if (boundMacro < 0)
     {
@@ -710,7 +731,10 @@ void ParamControl::refresh()
     const bool bandWas = band.isVisible();
     band.setVisible (boundMacro >= 0);
     hint.setVisible (boundMacro >= 0);
-    range.setText (boundMacro >= 0 ? juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + macroTitle (boundMacro) : juce::String (pd.min, 2) + " … " + juce::String (pd.max, 2), juce::dontSendNotification);
+    if (boundMacro >= 0)
+        fitMacroTexts();
+    else
+        range.setText (juce::String (pd.min, 2) + " … " + juce::String (pd.max, 2), juce::dontSendNotification);
     if (rotary && kind == sqn::ParamKind::Macro)
         learnButton.setToggleState (learn.macro == index, juce::dontSendNotification);
     if (bandWas != band.isVisible())
@@ -721,8 +745,22 @@ void ParamControl::refresh()
 
 int ParamControl::preferredHeight() const { return rotary ? kMacroCellHeight : kRowHeight + (boundMacro >= 0 ? RangeBand::kHeight + kHintHeight : 0); }
 
+void ParamControl::fitMacroTexts()
+{
+    if (boundMacro < 0)
+        return;
+    const auto& d = proc.session().document();
+    range.setText (fitMacroSentence (d, boundMacro, range.getFont(), range.getWidth() - range.getBorderSize().getLeftAndRight(),
+                                     [] (const juce::String& m) { return juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x90 ")) + m; }),
+                   juce::dontSendNotification);
+    hint.setText (fitMacroSentence (d, boundMacro, hint.getFont(), hint.getWidth() - hint.getBorderSize().getLeftAndRight(),
+                                    [] (const juce::String& m) { return tr (Text::param_automation_paused, { { "macro", m } }); }),
+                  juce::dontSendNotification);
+}
+
 void ParamControl::resized()
 {
+    const juce::ScopeGuard fit { [this] { fitMacroTexts(); } };  // once the parts have their widths
     auto r = getLocalBounds();
     if (rotary)
     {

@@ -308,7 +308,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
         const auto name = effect ? effects.controlLabel (static_cast<sqn::Setting> (sqn::kFirstEffectSetting + index))
                           : sqn::paramAlias (proc.session().document(), ref, ui::lang()).empty() ? "K" + juce::String (index + 1)
                           : ui::controlTitle (proc.session().document(), ref);
-        showMessage (ui::tr (ui::Text::param_automation_ignored, { { "knob", name }, { "macro", "M" + juce::String (macro + 1) } }));
+        showMessage (ui::tr (ui::Text::param_automation_ignored, { { "knob", name }, { "macro", ui::macroTitle (proc.session().document(), macro) } }));
     };
     startTimerHz (30);
     ui::addLangListener (this);
@@ -1666,7 +1666,7 @@ void SqnEditor::learnChanged()
     knobs.refresh();
     if (learn.active())
     {
-        const auto macro = "M" + juce::String (learn.macro + 1);
+        const auto macro = ui::macroTitle (proc.session().document(), learn.macro);
         showStatusMessage (ui::tr (ui::Text::macro_learn_hint, { { "macro", macro } }), nullptr);
         transientUntil = juce::Time::getMillisecondCounterHiRes() + 600000.0;  // until it ends
         learnMessageShown = true;
@@ -1680,7 +1680,7 @@ void SqnEditor::learnChanged()
         if (learn.lastKnob >= 0)
         {
             const auto knob = ui::controlTitle (proc.session().document(), { sqn::ParamKind::Knob, learn.lastKnob });
-            showStatusMessage (ui::tr (ui::Text::macro_learned, { { "knob", knob }, { "macro", "M" + juce::String (learn.lastMacro + 1) } }), nullptr);
+            showStatusMessage (ui::tr (ui::Text::macro_learned, { { "knob", knob }, { "macro", ui::macroTitle (proc.session().document(), learn.lastMacro) } }), nullptr);
         }
         learn.lastKnob = -1;
         refreshStatus();

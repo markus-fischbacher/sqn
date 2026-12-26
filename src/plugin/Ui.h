@@ -46,13 +46,6 @@ inline juce::String paramName (const std::string& stored, bool macro)
     return juce::String::fromUTF8 (sqn::shownParamName (stored, lang(), macro).c_str());
 }
 
-// "M1 Helligkeit" / "M1 Brightness", or "M1" without a name; `macro` is 0-based.
-inline juce::String macroTitle (const sqn::Document& d, int macro)
-{
-    const auto& m = d.macros[static_cast<size_t> (macro)];
-    return "M" + juce::String (macro + 1) + (m.name.empty() ? juce::String() : " " + paramName (m.name, true));
-}
-
 // Width of one line of text.
 inline float nameWidthOf (const juce::Font& f, const juce::String& t)
 {
@@ -67,6 +60,30 @@ inline juce::String controlTitle (const sqn::Document& d, sqn::ParamRef p)
     const auto alias = juce::String::fromUTF8 (sqn::paramAlias (d, p, lang()).c_str());
     const juce::String id (sqn::paramId (p));
     return alias.isEmpty() ? id : alias + " (" + id + ")";
+}
+
+// How every place of the interface names a macro: "Helligkeit (m1)", or "M1" without a name of its own; `macro` is 0-based.
+inline juce::String macroTitle (const sqn::Document& d, int macro)
+{
+    const sqn::ParamRef p { sqn::ParamKind::Macro, macro };
+    return sqn::paramAlias (d, p, lang()).empty() ? "M" + juce::String (macro + 1) : controlTitle (d, p);
+}
+
+// `sentence` with the macro's title in it, for a place `width` wide: where the full title does not fit, not even squeezed to
+// kNameSqueeze, the name in it is shortened. The id is never cut.
+constexpr float kNameSqueeze = 0.7f;
+inline juce::String fitMacroSentence (const sqn::Document& d, int macro, const juce::Font& f, int width,
+                                      const std::function<juce::String (const juce::String&)>& sentence)
+{
+    const sqn::ParamRef p { sqn::ParamKind::Macro, macro };
+    auto text = sentence (macroTitle (d, macro));
+    auto name = juce::String::fromUTF8 (sqn::paramAlias (d, p, lang()).c_str());
+    while (width > 0 && name.length() > 1 && kNameSqueeze * nameWidthOf (f, text) > static_cast<float> (width))
+    {
+        name = name.dropLastCharacters (1);
+        text = sentence (name.trimEnd() + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6 (")) + juce::String (sqn::paramId (p)) + ")");
+    }
+    return text;
 }
 
 // ---- jumping between things that belong together (SPEC-oberflaeche "Springen"). The editor is the Navigator; a control or a

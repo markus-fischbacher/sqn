@@ -845,7 +845,7 @@ void simpleViewTests()
         ed.refreshNow();
         items.clear();
         collectItems (k1->buildContextMenu(), items);
-        CHECK (items[2].first == "M3 Punch" && k1->rangeLabelText().contains ("Punch"));
+        CHECK (items[2].first == "Punch (m3)" && k1->rangeLabelText().endsWith (" Punch (m3)"));
         // disconnect: the knob reads its own value again, the band is gone
         k1->applyContextChoice (20);
         ed.refreshNow();
@@ -1001,7 +1001,7 @@ void simpleViewTests()
         CHECK (session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 2, "Space" }).ok);
         items.clear();
         collectItems (decay->buildContextMenu(), items);
-        CHECK (items[2].first == "M3 Space");
+        CHECK (items[2].first == "Space (m3)");
         const auto menu = decay->buildContextMenu();
         juce::PopupMenu::MenuItemIterator it (menu);
         bool disconnectEnabled = true;
@@ -1019,8 +1019,8 @@ void simpleViewTests()
         CHECK (session.document().fxMacroBindings[0].fx == fxIndex && session.document().fxMacroBindings[0].macro == 2);
         CHECK (session.document().fxMacroBindings[0].lo == 0.2f && session.document().fxMacroBindings[0].hi == 10.0f);
         CHECK (decay->isBound() && decay->boundMacroIndex() == 2 && decay->rangeBand().isVisible() && ! decay->slider()->isEnabled());
-        CHECK (decay->rangeLabelText().contains ("M3") && decay->rangeLabelText().contains ("Space"));
-        CHECK (decay->automationHint() == tr (Text::param_automation_paused, { { "macro", "M3 Space" } }));
+        CHECK (decay->rangeLabelText().endsWith (" Space (m3)"));
+        CHECK (decay->automationHint() == tr (Text::param_automation_paused, { { "macro", "Space (m3)" } }));
         CHECK (decay->automationHintText() == decay->automationHint() && other->automationHintText().isEmpty());  // visible on the row
         CHECK (decay->slider()->getTooltip().contains (decay->automationHint()) && decay->rangeBand().getTooltip().contains (decay->automationHint()));
         CHECK (decay->preferredHeight() == ui::SettingControl::kHeight + ui::RangeBand::kHeight + ui::SettingControl::kHintHeight && fx.getHeight() == baseHeight + ui::RangeBand::kHeight + ui::SettingControl::kHintHeight && fx.getHeight() == fx.preferredHeight());
@@ -1052,7 +1052,7 @@ void simpleViewTests()
                 block();
                 proc.serviceIgnoredAutomation (t0);
                 CHECK (shown == 1 && lastIndex == fxIndex && lastMacro == 2);
-                CHECK (ed.statusText().contains ("M3"));
+                CHECK (ed.statusText().contains ("Space (m3)"));
                 hd->setValueNotifyingHost (0.2f);
                 block();
                 proc.serviceIgnoredAutomation (t0 + 500.0);
@@ -2406,7 +2406,7 @@ void curveTests()
         CHECK (session.undoDepth() == depth && session.document().knobs[5].value == before);
         CHECK (view.tooltipForHandle (0) == tr (Text::curve_handle_locked, { { "knob", "k6" }, { "macro", "M2" } }));
         session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 1, "Tempo" });
-        CHECK (view.tooltipForHandle (0).contains ("M2 Tempo"));  // the name says where to turn
+        CHECK (view.tooltipForHandle (0).contains ("Tempo (m2)"));  // the name says where to turn
         session.undo();
         session.execute (sqn::UnbindMacro { 5 });
         ed.refreshNow();
@@ -9157,8 +9157,8 @@ void macroNameTests()
             if (row->captionLabel().getText() != "Base cutoff")
                 continue;
             found = true;
-            CHECK (row->rangeLabelText().contains ("M1 Brightness"));
-            CHECK (row->automationHint().contains ("M1 Brightness") && ! row->automationHint().contains (bright));
+            CHECK (row->rangeLabelText().contains ("Brightness (m1)"));
+            CHECK (row->automationHint().contains ("Brightness (m1)") && ! row->automationHint().contains (bright));
         }
         CHECK (found);
         shot (ed, "macro-names-knobs-en");
@@ -9352,6 +9352,54 @@ void aliasTests()
     ed.setView (viewBefore);
     ui::setLangChoice (before);
     ui::setLangEnvIgnoredForTests (false);
+
+    // One notation everywhere: "Helligkeit (m1)" in menus, hints and messages; a macro without a name stays "M1".
+    {
+        ui::setLangChoice (ui::LangChoice::De);
+        ed.setView (SqnEditor::View::Expert);
+        ed.showTab (1);
+        ed.refreshNow();
+        const juce::String named (ui::lang() == sqn::Lang::En ? "Brightness (m1)" : "Helligkeit (m1)");  // ctest fixes the language
+        const auto offers = [] (const juce::PopupMenu& menu, const juce::String& title)
+        {
+            std::vector<std::pair<juce::String, int>> items;
+            collectItems (menu, items);
+            return std::any_of (items.begin(), items.end(), [&title] (const auto& item) { return item.first == title; });
+        };
+        auto* row = ed.knobPanel().row (0);
+        CHECK (offers (row->buildContextMenu(), named) && offers (row->buildContextMenu(), "M2"));
+        CHECK (offers (ed.soundPanel().setting (sqn::Setting::FilterResonance)->buildContextMenu(), named));
+        row->applyContextChoice (1);
+        ed.refreshNow();
+        CHECK (row->rangeLabelText().endsWith (" " + named));
+        CHECK (row->automationHint().contains (named) && row->sliderRef().getTooltip().contains (named) && row->rangeBand().getTooltip().contains (named));
+        proc.onAutomationIgnored (false, 0, 0);
+        CHECKM (ed.statusText().contains ("Cutoff (k1)") && ed.statusText().contains (named), "status '%s'", ed.statusText().toRawUTF8());
+        ed.macroLearn().set (0);
+        CHECKM (ed.statusText().contains (named), "status '%s'", ed.statusText().toRawUTF8());
+        ed.macroLearn().set (-1);
+        ed.macroLearn().set (1);
+        CHECK (ed.statusText().contains ("M2") && ! ed.statusText().contains ("(m2)"));
+        ed.macroLearn().set (-1);
+        // the longest and widest name: the row shortens the name, never the id
+        const juce::String longest ("WWWWWWWWWWWWWW");
+        CHECK (session.execute (sqn::RenameParam { sqn::ParamKind::Macro, 0, longest.toStdString() }).ok);
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+            for (const auto size : { juce::Point<int> (800, 500), juce::Point<int> (960, 600) })
+            {
+                ed.themeManager().select (theme);
+                ed.setSize (size.x, size.y);
+                ed.refreshNow();
+                CHECKM (row->rangeLabelText().endsWith (" (m1)"), "%s %d: range '%s'", theme, size.x, row->rangeLabelText().toRawUTF8());
+                CHECKM (row->automationHint().contains (" (m1)"), "%s %d: hint '%s'", theme, size.x, row->automationHint().toRawUTF8());
+                juce::StringArray problems;
+                checkLayout (ed, problems, juce::String ("long macro ") + theme + " " + juce::String (size.x));
+                for (auto& problem : problems)
+                    std::printf ("  LAYOUT %s\n", problem.toRawUTF8());
+                CHECK (problems.isEmpty());
+                shot (ed, (std::string ("alias-long-macro-") + theme + "-" + std::to_string (size.x)).c_str());
+            }
+    }
 }
 
 // ---- jumps between things that belong together: Cmd-click in a formula, "Go to" of a knob, macro, effect control and canvas node.
@@ -9436,9 +9484,9 @@ void jumpTests()
     CHECK (cmdClick ("s1"));
     arrived (&ed.slotList().row (0)->formulaField(), "s1");
     CHECK (cmdClick ("xy_x") && ed.currentTab() == 2);
-    CHECK (ed.jumpMark().target() != nullptr && unchanged());
+    arrived (&ed.morphPanel().pad(), "xy_x");
     CHECK (cmdClick ("morph1") && ed.currentTab() == 2);
-    CHECK (ed.jumpMark().target() != nullptr && unchanged());
+    arrived (ed.morphPanel().positionControl (0), "morph1");
     CHECK (cmdClick ("sin") && ed.helpPanel() != nullptr && ed.helpPanel()->currentFile() == "reference/sin.md");  // functions: help as before
     ed.closeHelp();
     field.setCaretPosition (at ("k1"));

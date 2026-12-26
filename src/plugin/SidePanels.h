@@ -78,7 +78,7 @@ public:
     bool isBound() const { return boundMacro >= 0; }
     int boundMacroIndex() const { return boundMacro; }
     RangeBand& rangeBand() { return band; }
-    juce::String rangeLabelText() const { return range.getText(); }  // tests: "← M1 name" when bound
+    juce::String rangeLabelText() const { return range.getText(); }  // tests: "← name (m1)" when bound
     juce::String automationHint() { return range.getTooltip(); }  // tests: the note on a bound row, empty otherwise
     void moveBand (float lo, float hi);  // what dragging the band does, as one command
     int preferredHeight() const { return kHeight + (boundMacro >= 0 && ! simple ? RangeBand::kHeight + kHintHeight : 0); }
@@ -106,6 +106,7 @@ private:
     std::vector<sqn::Target> offered;
     std::function<void (const sqn::CommandResult&)> reportErrorFn;
     juce::String baseText, unit;
+    void fitMacroTexts();  // the range label and hint of a bound row, fitted to their widths
     juce::Label label, range, hint;
     ui::Slider slider_;
     NoWheelComboBox combo;
@@ -198,6 +199,7 @@ private:
     MacroLearn& learn;
     std::vector<sqn::Target> offered;
     std::function<void (const sqn::CommandResult&)> reportError;
+    void fitMacroTexts();  // the range label and hint of a bound row, fitted to their widths
     juce::Label caption, range, hint;  // hint: "Automation ruht, solange M1 steuert." under a bound row
     juce::Label idTag;
     juce::String title;  // "Cutoff (k1)" of a renamed knob or macro, else empty

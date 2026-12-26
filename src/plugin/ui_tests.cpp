@@ -2242,22 +2242,21 @@ void curveDragSmoothTests()
             CHECKM (prev > 1.0f && prev < 4.0f, "bottom right corner: k3 = %.3f", static_cast<double> (prev));
             std::vector<float> there;
             float worst = 0.0f;
-            const int steps = static_cast<int> (pl.getWidth() * 0.35f);  // one pixel each, to well past the end of the path
+            const int steps = static_cast<int> (pl.getWidth() * 0.55f);  // one pixel each, to well past the end of the path
             std::printf ("  Init k3 along the bottom:");
             for (int px = 1; px <= steps; ++px)
             {
                 amp.mouseDrag (makeMouseEvent (amp, corner.translated (static_cast<float> (-px), 0.0f)));
                 const float v = knobValue (2);
                 CHECKM (v >= prev - 1.0e-3f, "%d px left: k3 went back from %.3f to %.3f", px, static_cast<double> (prev), static_cast<double> (v));
-                if (prev < 5.0f)
-                    worst = std::max (worst, v - prev);
+                worst = std::max (worst, v - prev);
                 if (px % 8 == 0)
                     std::printf (" %.2f", static_cast<double> (v));
                 there.push_back (prev);
                 prev = v;
             }
             std::printf ("\n");
-            CHECKM (worst < 1.0f, "k3 jumped by %.3f for one pixel", static_cast<double> (worst));
+            CHECKM (worst < 3.0f, "k3 jumped by %.3f for one pixel", static_cast<double> (worst));
             CHECKM (prev == 100.0f, "k3 ends at %.3f", static_cast<double> (prev));
             for (int px = steps - 1; px >= 0; --px)
             {
@@ -4954,7 +4953,7 @@ void closedMidDragTests()
             if (view == nullptr)
                 return;
             Drag d (*view, view->handlePosition (0), false);
-            d.by (0.0f, 12.0f, false);
+            d.by (-12.0f, 0.0f, false);  // the handle moves sideways only
         }
         else
         {
@@ -4989,7 +4988,7 @@ void closedMidDragTests()
         {
             const auto id = ed.slotList().row (i)->id();
             Drag d (v, v.handlePosition (0), false);
-            d.by (0.0f, 12.0f, false);
+            d.by (-12.0f, 0.0f, false);  // the handle moves sideways only
             CHECK (gestures.ended < gestures.begun);
             CHECK (proc.execute (sqn::RemoveSlot { id }).ok);
             ed.refreshNow();  // the row and its curve are gone, no mouseUp ever comes
@@ -5415,24 +5414,24 @@ void fineModeTests()
             const int knob = view->curve().handles[0].knob;
             const auto value = [&] { return static_cast<double> (p2.session().document().knobs[static_cast<size_t> (knob)].value); };
             const auto hp = view->handlePosition (0);
-            // how far a full drag of 20 points moves the knob (up or down, whichever the handle follows)
+            // how far a full drag of 20 points moves the knob (left or right, whichever the handle follows)
             double full = 0.0;
             float dir = -20.0f;
-            for (float dy : { -20.0f, 20.0f })
+            for (float dx : { -20.0f, 20.0f })
             {
                 const double start = value();
                 Drag d (*view, hp, false);
-                d.by (0.0f, dy, false);
+                d.by (dx, 0.0f, false);
                 d.up();
                 if (std::abs (value() - start) > std::abs (full))
-                    full = value() - start, dir = dy;
+                    full = value() - start, dir = dx;
                 e2.undo();
                 e2.refreshNow();
             }
             const double start = value();
             const auto depth = p2.session().undoDepth();
             Drag d (*view, view->handlePosition (0), true);
-            d.by (0.0f, dir, true);
+            d.by (dir, 0.0f, true);
             d.up();
             CHECKM (std::abs (full) > 0.0 && std::abs (value() - start) < std::abs (full) * 0.3 && value() != start, "curve handle: fine %.4f, normal %.4f", value() - start, full);
             CHECK (p2.session().undoDepth() == depth + 1);

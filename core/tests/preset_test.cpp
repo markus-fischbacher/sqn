@@ -123,7 +123,36 @@ void tagTests() {
     for (size_t i = 0; i < kTags.size(); ++i) {
         CHECK(ids.insert(kTags[i].id).second);
         CHECK((kTags[i].group == TagGroup::Category) == (i < static_cast<size_t>(kCategoryCount)));
+        CHECK((kTags[i].group == TagGroup::Mark) == (std::string(kTags[i].id) == kAiTag));
     }
+    std::vector<std::string> marked{"bass", "ai", "mine", "ai"};
+    markAi(marked, true);
+    CHECK((marked == std::vector<std::string>{"bass", "mine", "ai"}));
+    markAi(marked, false);
+    CHECK((marked == std::vector<std::string>{"bass", "mine"}) && !hasAiTag(marked));
+    // What comes with the product carries no mark.
+    for (const BuiltinPreset& p : builtinPresets()) CHECK(!hasAiTag(p.doc.meta.tags));
+}
+
+// The filter "by AI" (spec section 3b).
+void aiFilterTests() {
+    Sandbox s;
+    Document d = sound("From the machine");
+    d.meta.tags = {"bass", kAiTag};
+    Document mine = sound("Mine");
+    mine.meta.tags = {"bass"};
+    CHECK(s.folder().saveAs(mine).ok);
+    PresetFilter f;
+    f.aiOnly = true;
+    // Without such a preset there is no button, so the filter must not hide anything.
+    CHECK(!hasAiPreset(*s.scan()) && filterPresets(*s.scan(), f).size() == filterPresets(*s.scan(), {}).size());
+    CHECK(s.folder().saveAs(d).ok);
+    const auto list = s.scan();
+    CHECK(hasAiPreset(*list));
+    const auto found = filterPresets(*list, f);
+    CHECK(found.size() == 1 && found.front()->name == "From the machine");
+    f.origin = PresetOrigin::Factory;
+    CHECK(filterPresets(*list, f).empty());
 }
 
 void searchTests() {
@@ -835,6 +864,7 @@ void blockCopyTests() {
 
 int main() {
     tagTests();
+    aiFilterTests();
     searchTests();
     SQN_COVERS ("P3-1.9");
     folderTests();

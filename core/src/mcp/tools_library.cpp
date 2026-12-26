@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Blocks, dice and presets: list_blocks, get_block, insert_block, roll_dice, list_presets, load_preset, save_preset.
+// Blocks, dice and presets: list_blocks, get_block, insert_block, roll_dice, list_presets, get_preset, load_preset, save_preset.
 // The same functions as the buttons of the UI; files are only read and written through the preset library.
 #include <algorithm>
 #include <atomic>
@@ -205,20 +205,25 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
     const int category = wanted.empty() ? -1 : tagIndex(wanted);
     const auto list = scanPresets(ctx.services->userDir);
     std::string factory, user, templates, sounds;
-    const auto entry = [](std::string& to, const std::string& key, const std::string& name, int cat, const std::vector<std::string>& tags) {
+    // Descriptions only for what comes with the product: the person's own could make the list very long (get_preset has them).
+    const auto entry = [](std::string& to, const std::string& key, const std::string& name, int cat, const std::vector<std::string>& tags,
+                          const std::string* description) {
         to += std::string(to.empty() ? "" : ",") + "{\"id\":" + quoteClean(key, 512) + ",\"name\":" + quoteClean(name) +
-              ",\"category\":" + categoryJson(cat) + ",\"tags\":" + tagsJson(tags) + "}";
+              ",\"category\":" + categoryJson(cat) + ",\"tags\":" + tagsJson(tags);
+        if (description != nullptr && !description->empty()) to += ",\"description\":" + quoteClean(*description, 4 * kMaxDescriptionChars, true);
+        to += "}";
     };
     for (const PresetEntry& e : list->entries)
-        if (category < 0 || e.category == category) entry(e.factory ? factory : user, e.key, e.name, e.category, e.doc.meta.tags);
+        if (category < 0 || e.category == category)
+            entry(e.factory ? factory : user, e.key, e.name, e.category, e.doc.meta.tags, e.factory ? &e.doc.meta.description : nullptr);
     for (const BuiltinTemplate& t : builtinTemplates()) {
         const int c = categoryOf(t.doc.meta.tags);
-        if (category < 0 || c == category) entry(templates, std::string("template:") + t.id, t.doc.name, c, t.doc.meta.tags);
+        if (category < 0 || c == category) entry(templates, std::string("template:") + t.id, t.doc.name, c, t.doc.meta.tags, &t.doc.meta.description);
     }
     for (const Sound& sound : builtinSounds()) {
         const int c = categoryOf(sound.doc.meta.tags);
         if (findTemplate(sound.id) == nullptr && (category < 0 || c == category))
-            entry(sounds, "sound:" + sound.id, sound.name.en, c, sound.doc.meta.tags);
+            entry(sounds, "sound:" + sound.id, sound.name.en, c, sound.doc.meta.tags, &sound.doc.meta.description);
     }
     std::string o = "{\"factory\":[" + factory + "],\"templates\":[" + templates + "],\"sounds\":[" + sounds + "],\"untrusted\":{\"user\":[" +
                     user + "]},\"unreadable_files\":" + std::to_string(list->unreadable.size());
@@ -228,21 +233,52 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
     return ToolResult::ok(o + ",\"warnings\":" + w.json() + "}");
 }
 
+// One id of list_presets: a preset of the library, or a template or whole sound.
+struct Listed {
+    std::optional<PresetEntry> preset;
+    std::optional<Document> sound;
+};
+
+// The id is only compared with the list; it is never made into a path.
+Listed findListed(const std::filesystem::path& userDir, const std::string& id) {
+    Listed found;
+    const auto list = scanPresets(userDir);  // held: the entries live as long as it does
+    for (const PresetEntry& e : list->entries)
+        if (!found.preset && (e.key == id || cleanText(e.key, 512) == id)) found.preset = e;
+    if (id.rfind("template:", 0) == 0) {
+        if (const BuiltinTemplate* t = findTemplate(std::string_view(id).substr(9))) found.sound = t->doc;
+    } else if (id.rfind("sound:", 0) == 0) {
+        if (const Sound* s = findSound(std::string_view(id).substr(6))) found.sound = s->doc;
+    }
+    return found;
+}
+
+ToolResult unknownPreset() { return toolError(ErrorId::McpUnknownPreset, "Call list_presets and use one of the ids from there."); }
+
+ToolResult getPreset(const json::Value& args, ToolContext& ctx) {
+    if (ctx.services == nullptr) return noServices();
+    const std::string id = textArg(args, "id");
+    const Listed found = findListed(ctx.services->userDir, id);
+    if (!found.preset && !found.sound) return unknownPreset();
+    const Document& d = found.preset ? found.preset->doc : *found.sound;
+    json::Value patch;
+    Diagnostic err;
+    if (!json::parse(serializePatch(d), patch, err)) return noServices();
+    const std::string idMember = "\"id\":" + quoteClean(id, 512), category = "\"category\":" + categoryJson(categoryOf(d.meta.tags));
+    const std::string rest = "\"name\":" + quoteClean(found.preset ? found.preset->name : d.name) + ",\"tags\":" + tagsJson(d.meta.tags) +
+                             ",\"patch\":" + cleanedJson(patch);
+    // What the person's own file says is a foreign text, as in list_presets and get_patch.
+    if (found.preset && !found.preset->factory) return ToolResult::ok("{" + category + ",\"untrusted\":{" + idMember + "," + rest + "}}");
+    return ToolResult::ok("{" + idMember + "," + category + "," + rest + "}");
+}
+
 ToolResult loadPreset(const json::Value& args, ToolContext& ctx) {
     if (ctx.services == nullptr) return noServices();
     const std::string id = textArg(args, "id");
-    const auto list = scanPresets(ctx.services->userDir);  // read here, never on the message thread
-    std::optional<PresetEntry> preset;
-    std::optional<Document> sound;
-    // The id is only compared with the list; it is never made into a path.
-    for (const PresetEntry& e : list->entries)
-        if (!preset && (e.key == id || cleanText(e.key, 512) == id)) preset = e;
-    if (id.rfind("template:", 0) == 0) {
-        if (const BuiltinTemplate* t = findTemplate(std::string_view(id).substr(9))) sound = t->doc;
-    } else if (id.rfind("sound:", 0) == 0) {
-        if (const Sound* s = findSound(std::string_view(id).substr(6))) sound = s->doc;
-    }
-    if (!preset && !sound) return toolError(ErrorId::McpUnknownPreset, "Call list_presets and use one of the ids from there.");
+    const Listed found = findListed(ctx.services->userDir, id);  // read here, never on the message thread
+    const std::optional<PresetEntry>& preset = found.preset;
+    const std::optional<Document>& sound = found.sound;
+    if (!preset && !sound) return unknownPreset();
 
     return change(ctx, args, "load_preset", [&](InstanceHost& host, Plan& plan) -> std::optional<ToolResult> {
         Warnings warnings;
@@ -271,6 +307,14 @@ ToolResult loadPreset(const json::Value& args, ToolContext& ctx) {
 struct NoTrash : Trash {
     bool moveToTrash(const std::filesystem::path&) override { return false; }
 };
+
+// The ids a client may give, for a refusal.
+std::string tagList() {
+    std::string o;
+    for (const TagInfo& t : kTags)
+        if (t.group != TagGroup::Mark) o += (o.empty() ? "" : ", ") + std::string(t.id);
+    return o;
+}
 
 size_t characters(std::string_view utf8) {
     return static_cast<size_t>(std::count_if(utf8.begin(), utf8.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
@@ -361,11 +405,13 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
     d.name = name;
     if (description) d.meta.description = *description;
     if (tags) d.meta.tags = *tags;
+    markAi(d.meta.tags, false);  // a draft copied from such a preset carries it: ignored, it is set below
     for (const std::string& t : d.meta.tags)
-        if (tagIndex(t) < 0) return ToolResult::invalid("tags takes only the tag ids of the product, in the draft's meta too");
+        if (tagIndex(t) < 0) return ToolResult::invalid("tags takes only the tag ids of the product, in the draft's meta too: " + tagList());
     if (characters(d.meta.description) > static_cast<size_t>(kMaxDescriptionChars))
         return ToolResult::invalid("description is longer than 1024 characters");
     if (!category.empty()) d.meta.tags = withCategory(d.meta.tags, category);
+    markAi(d.meta.tags, true);
 
     double lufs = 0.0;
     {
@@ -446,7 +492,8 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     const json::Value* given = args.find("tags");
     if (given != nullptr)
         for (const json::Value& t : given->items) {
-            if (tagIndex(t.text) < 0) return ToolResult::invalid("tags takes only the tag ids of the product");
+            // (the schema refuses these already, and names the ids)
+            if (tagIndex(t.text) < 0 || t.text == kAiTag) return ToolResult::invalid("tags takes only the tag ids of the product: " + tagList());
             tags.push_back(t.text);
         }
     std::optional<std::string> description;
@@ -464,6 +511,7 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
         if (description) d.meta.description = *description;
         if (given != nullptr) d.meta.tags = tags;
         if (!category.empty()) d.meta.tags = withCategory(d.meta.tags, category);
+        markAi(d.meta.tags, true);  // every preset saved through MCP
         d.source = nullptr;
         return d;
     };
@@ -509,6 +557,7 @@ void addLibraryFunctions(Functions& f) {
     f.emplace_back("insert_block", insertBlock);
     f.emplace_back("roll_dice", rollDice);
     f.emplace_back("list_presets", listPresets);
+    f.emplace_back("get_preset", getPreset);
     f.emplace_back("load_preset", loadPreset);
     f.emplace_back("save_preset", savePreset);
 }

@@ -6,6 +6,7 @@
 #include "sqn/effects.h"
 #include "sqn/mcp/schema.h"
 #include "sqn/mcp/text.h"
+#include "sqn/tags.h"
 #include "tools_internal.h"
 
 namespace sqn::mcp {
@@ -90,6 +91,14 @@ void settingTables(std::string& names, std::string& help, bool effects) {
     names += "]";
 }
 
+// The tags a client may give: the product's list without the marks SQN sets itself.
+std::string tagNames() {
+    std::string o;
+    for (const TagInfo& t : kTags)
+        if (t.group != TagGroup::Mark) o += (o.empty() ? "[" : ",") + jsonString(t.id);
+    return o + "]";
+}
+
 }  // namespace
 
 const char* instructions() { return kInstructions; }
@@ -109,7 +118,7 @@ void addAllTools(ToolRegistry& registry) {
         tool.title = t.title;
         tool.readOnly = t.readOnly;
         tool.description = replaceAll(replaceAll(t.description, "@SETTINGS_HELP@", settingsHelp), "@EFFECTS_HELP@", effectsHelp);
-        tool.inputSchema = replaceAll(replaceAll(t.inputSchema, "\"@SETTINGS@\"", settings), "\"@EFFECTS@\"", effects);
+        tool.inputSchema = replaceAll(replaceAll(replaceAll(t.inputSchema, "\"@SETTINGS@\"", settings), "\"@EFFECTS@\"", effects), "\"@TAGS@\"", tagNames());
         tool.example = t.example;
         for (const auto& [name, function] : functions)
             if (name == tool.name) tool.call = function;

@@ -61,7 +61,9 @@ struct PresetFilter {
     std::vector<std::string> tags;       // tag ids, all must be there
     bool favouritesOnly = false;
     PresetOrigin origin = PresetOrigin::All;
+    bool aiOnly = false;                 // only presets with the AI mark; without any in the list it filters nothing
 };
+bool hasAiPreset(const PresetList& list);
 // The matching entries in list order. The pointers live as long as `list`.
 std::vector<const PresetEntry*> filterPresets(const PresetList& list, const PresetFilter& filter);
 // Previous (step -1) and next (+1) within a filtered list, wrapping around; the first entry if `currentKey` is not in it.

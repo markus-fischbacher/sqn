@@ -102,7 +102,7 @@ public:
 
 inline constexpr int kTabEffects = 4, kTabCanvas = 5, kTabDice = 6;  // tab indices: 0 Klang, 1 Regler, 2 Morph, 3 Funktionen, 4 Effekte, 5 Canvas, 6 Würfel
 
-class SqnEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener, private juce::ChangeListener
+class SqnEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, public ui::Navigator, private sqn::Listener, private juce::AsyncUpdater, private juce::Timer, private ui::ThemeManager::Listener, private ui::LangListener, private juce::ChangeListener
 {
 public:
     explicit SqnEditor (SqnProcessor&);
@@ -206,6 +206,12 @@ public:
     void showSlotStatus (const juce::String& text, const sqn::Diagnostic* d) { showStatusMessage (text, d); }
     bool sizeOverlayShown() const { return sizeShownUntil > 0.0 && juce::Time::getMillisecondCounterHiRes() < sizeShownUntil; }
     juce::String sizeOverlayText() const;  // what the overlay draws (tests)
+    juce::TooltipWindow& tooltipWindow() { return tooltips; }  // tests
+    // Jumps (ui::Navigator).
+    bool canGoTo (const sqn::Target&) const override;
+    juce::String targetTitle (const sqn::Target&) const override;
+    bool goTo (const sqn::Target&) override;
+    ui::JumpMark& jumpMark() { return mark; }  // tests
     void showTab (int i) { tabs.setCurrentTabIndex (i); }  // 0 = Klang, 1 = Regler, 2 = Morph, 3 = Funktionen, 4 = Effekte, 5 = Canvas, 6 = Würfel
     ui::CanvasView& canvasView() { return canvas; }
     bool canvasWide() const { return tabs.getCurrentTabIndex() == kTabCanvas; }  // the canvas tab replaces the slot list while it is shown
@@ -288,6 +294,7 @@ private:
     void handleAsyncUpdate() override;
     void timerCallback() override;
     void refreshStatus();
+    void showHoveredParam();
     void layoutSlots();
     void layoutFooter();
     void applyView();
@@ -328,6 +335,8 @@ private:
     juce::SharedResourcePointer<ui::ThemeManager> themes;  // before the look: the look is built from the theme it loads
     juce::SharedResourcePointer<ui::Look> look;
     std::vector<sqn::Diagnostic> themeNotices;  // what the menu lists under "Hinweise"
+    ui::JumpMark mark;
+    int sideTab = 0;  // the last tab beside the slot list (not the wide canvas)
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::Label title, subtitle, status, cost;

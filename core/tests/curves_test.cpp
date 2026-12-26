@@ -1,12 +1,15 @@
 // Curve display per role (package 7): sampling a compiled formula over the axis of its role, the handles that belong to knobs, and
 // dragging a handle (the knob value that brings the place on the curve to the mouse).
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "sqn/curves.h"
+#include "sqn/ui_logic.h"
 
 static int gFailures = 0, gChecks = 0;
 #define CHECK(cond)                                                     \
@@ -212,6 +215,25 @@ void filterCurve() {
         const auto v = src.dragKnob(d, 1, 0, 880.0f, h->y, c);
         CHECK(v.has_value());
         if (v) NEAR(*v, 1.0f, 0.03);
+        // In small steps over the whole width: the value rises evenly, reaches both ends, and comes back the same way.
+        auto drag = src.startDrag(d, 1, 0, c);
+        CHECK(drag.has_value() && !drag->wild());
+        if (drag)
+            for (float gy : {0.0f, c.normY(h->y), 1.0f}) {
+                float prev = drag->moveTo(0.0f, gy);
+                NEAR(prev, -2.0f, 0);
+                for (int i = 1; i <= 200; ++i) {
+                    const float got = drag->moveTo(static_cast<float>(i) / 200.0f, gy);
+                    CHECK(got >= prev - 1e-4f && got - prev < 0.12f);
+                    prev = got;
+                }
+                NEAR(prev, 3.0f, 0);
+                for (int i = 199; i >= 0; --i) {
+                    const float got = drag->moveTo(static_cast<float>(i) / 200.0f, gy);
+                    CHECK(got <= prev + 1e-4f && prev - got < 0.12f);
+                    prev = got;
+                }
+            }
     }
     // Response of the three filter types at the cutoff and far away (engine.cpp: band-pass has gain 1 there).
     NEAR(filterResponseDb(FilterType::BandPass, 0.2f, 1000.0f, 1000.0f), 0.0f, 1e-3);
@@ -301,6 +323,200 @@ void lowerSlotsAndLimits() {
     NEAR(c.normY(-6), 0.5, 1e-6);
     NEAR(c.fromNormY(0.5f), -6, 1e-5);
 }
+// ---- dragging: the value follows the pointer without jumps, for every handle of Init and of every factory preset
+// Distances are in plot units (0..1 along each axis). The handle's place is read from curve(), so it is what the user sees.
+struct Spot {
+    float x, y;
+};
+float apart(Spot a, Spot b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+constexpr float kStep = 0.005f;    // one mouse event of a slow drag
+constexpr float kCalm = 0.04f;     // the handle may move this far for one such step ...
+constexpr float kSameValue = 0.02f;  // ... or further if the value changed by less than this part of the range (the place itself hops)
+
+struct Dragged {
+    Document d;
+    CurveSource* src;
+    int slot, knob;
+    Curve axes;
+    std::string name;
+    float lo, hi, start;
+
+    Spot place(float v) {
+        d.knobs[static_cast<size_t>(knob)].value = v;
+        const Curve c = src->curve(d, slot, axes.holdBeats, axes.axisLen);
+        d.knobs[static_cast<size_t>(knob)].value = start;
+        const Handle* h = handleFor(c, knob);
+        if (!h) return {-1.0f, -1.0f};  // the knob moves nothing at this value
+        return {std::fmin(std::fmax(axes.normX(h->x), 0.0f), 1.0f), std::fmin(std::fmax(axes.normY(h->y), 0.0f), 1.0f)};
+    }
+    Drag drag() { return *src->startDrag(d, slot, knob, axes); }
+};
+
+struct DragStats {
+    float worstStep = 0;      // largest handle move for one pointer step that also changed the value by more than kSameValue
+    int jumps = 0;            // steps beyond kCalm
+    int wild = 0, handles = 0;
+    float worstOnPath = 0, worstBig = 0;
+};
+
+// Sweeps the pointer in small steps from a to b and back.
+void sweep(Dragged& h, Spot a, Spot b, DragStats& st, std::string& worstWhere) {
+    Drag drag = h.drag();
+    const float range = h.hi - h.lo;
+    const int n = std::max(1, static_cast<int>(std::ceil(apart(a, b) / kStep)));
+    std::vector<float> there(static_cast<size_t>(n + 1));
+    float prevV = drag.moveTo(a.x, a.y);
+    Spot prev = h.place(prevV);
+    there[0] = prevV;
+    for (int i = 1; i <= 2 * n; ++i) {
+        const int at = i <= n ? i : 2 * n - i;
+        const float t = static_cast<float>(at) / static_cast<float>(n);
+        const float v = drag.moveTo(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
+        CHECK(v >= h.lo && v <= h.hi);
+        if (drag.wild()) {
+            CHECK(std::fabs(v - prevV) <= 2.0f * kStep * range + 1e-4f * range);
+        } else if (v != prevV) {
+            const Spot p = h.place(v);
+            if (p.x >= 0.0f && prev.x >= 0.0f) {
+                const float moved = apart(p, prev);
+                if (std::fabs(v - prevV) > kSameValue * range) {
+                    if (moved > st.worstStep) {
+                        st.worstStep = moved;
+                        char buf[160];
+                        std::snprintf(buf, sizeof buf, "%s: pointer %.3f %.3f value %g -> %g", h.name.c_str(), a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), prevV, v);
+                        worstWhere = buf;
+                    }
+                    if (moved > kCalm) ++st.jumps;
+                }
+            }
+            prev = p;
+        }
+        if (i <= n) there[static_cast<size_t>(at)] = v;
+        else {
+            const float other = there[static_cast<size_t>(at)];
+            if (drag.wild()) NEAR(v, other, 1e-4f * range);  // like a knob: exactly the same on the way back
+        }
+        prevV = v;
+    }
+}
+
+// Handles whose place itself hops (two peaks of almost the same sensitivity take turns, or the handle vanishes at some values):
+// the value still follows the pointer, the handle cannot.
+const std::set<std::string> kPlaceHops = {"Kick s1 k3",     "Fold Kick s4 k5",       "Tin Lid s4 k6",       "Vowel Line s3 k4",        "Accent Acid s2 k1",
+                                          "Stiff Wire s2 k1", "Amber Tine s1 k1",    "Amber Tine s2 k3",    "Amber Tine s4 k5",        "Cellar Weather s2 k1",
+                                          "Cellar Weather s4 k3", "Slow Quilt s1 k1", "Last Bounce s2 k1",
+                                          "Countdown Riser s1 k1"};
+
+void dragEveryHandle() {
+    DragStats all;
+    std::string worstWhere;
+    for (const BuiltinPreset& preset : builtinPresets()) {
+        Document d = preset.doc;
+        d.macroBindings.clear();  // a bound handle is locked
+        CurveSource src;
+        src.update(d);
+        for (int slot = 0; slot < static_cast<int>(d.slots.size()); ++slot) {
+            const Curve axes = src.curve(d, slot);
+            for (const Handle& handle : axes.handles) {
+                const ParamDoc& pd = d.knobs[static_cast<size_t>(handle.knob)];
+                Dragged h{d, &src, slot, handle.knob, axes, preset.nameEn + " s" + std::to_string(slot + 1) + " k" + std::to_string(handle.knob + 1), pd.min, pd.max, pd.value};
+                DragStats st;
+                std::string where;
+                ++all.handles;
+                const bool wild = h.drag().wild();
+                all.wild += wild ? 1 : 0;
+                // bottom, top, left and right edge, through the middle both ways
+                const Spot lines[][2] = {{{1, 0}, {0, 0}}, {{1, 1}, {0, 1}}, {{0, 0}, {0, 1}}, {{1, 0}, {1, 1}}, {{1, 0.5f}, {0, 0.5f}}, {{0.5f, 0}, {0.5f, 1}}};
+                for (const auto& l : lines) sweep(h, l[0], l[1], st, where);
+                if (!wild) {
+                    // Along the path: the handle is under the pointer. Where the path itself hops, there is nothing to follow.
+                    constexpr int kN = 400;
+                    Drag drag = h.drag();
+                    Spot prev = h.place(pd.min);
+                    if (prev.x >= 0.0f) drag.moveTo(prev.x, prev.y);
+                    for (int pass = 0; pass < 2; ++pass)
+                        for (int i = 0; i <= kN; ++i) {
+                            const float v = pd.min + (pd.max - pd.min) * static_cast<float>(pass == 0 ? i : kN - i) / kN;
+                            const Spot p = h.place(v);
+                            if (p.x < 0.0f) continue;
+                            const float got = drag.moveTo(p.x, p.y);
+                            const Spot q = h.place(got);
+                            if (q.x >= 0.0f && apart(p, prev) < kCalm) st.worstOnPath = std::max(st.worstOnPath, apart(p, q));
+                            prev = p;
+                        }
+                    // One big move (up to 0.3 of the plot) onto the path.
+                    for (int from = 0; from <= 4; ++from)
+                        for (int to = 0; to <= 4; ++to) {
+                            const float vf = pd.min + (pd.max - pd.min) * 0.25f * static_cast<float>(from), vt = pd.min + (pd.max - pd.min) * 0.25f * static_cast<float>(to);
+                            const Spot a = h.place(vf), b = h.place(vt);
+                            if (a.x < 0.0f || b.x < 0.0f || apart(a, b) > 0.3f) continue;
+                            h.start = vf;
+                            h.d.knobs[static_cast<size_t>(handle.knob)].value = vf;
+                            Drag one = h.drag();
+                            const Spot q = h.place(one.moveTo(b.x, b.y));
+                            if (q.x >= 0.0f) st.worstBig = std::max(st.worstBig, apart(q, b));
+                            h.start = pd.value;
+                            h.d.knobs[static_cast<size_t>(handle.knob)].value = pd.value;
+                        }
+                }
+                if (!kPlaceHops.count(h.name) && !(st.worstStep < 0.1f && st.worstOnPath < 0.08f && st.worstBig < 0.08f)) {
+                    std::printf("  %s: step %.3f, on path %.3f, big move %.3f (%s)\n", h.name.c_str(), st.worstStep, st.worstOnPath, st.worstBig, where.c_str());
+                    CHECK(false);
+                }
+                if (st.worstStep > all.worstStep) worstWhere = where;
+                all.worstStep = std::max(all.worstStep, st.worstStep);
+                all.jumps += st.jumps;
+                all.worstOnPath = std::max(all.worstOnPath, st.worstOnPath);
+                all.worstBig = std::max(all.worstBig, st.worstBig);
+            }
+        }
+    }
+    std::printf("drag: %d handles (%d move like a knob), %d steps over %.2f, worst step %.3f (%s), on path %.3f, big move %.3f\n", all.handles, all.wild, all.jumps,
+                static_cast<double>(kCalm), static_cast<double>(all.worstStep), worstWhere.c_str(), static_cast<double>(all.worstOnPath), static_cast<double>(all.worstBig));
+    CHECK(all.handles > 100);
+}
+
+// The reported bug: Init, release handle k3 of the Amp curve, mouse at the very bottom of the plot.
+void initReleaseAlongBottom() {
+    Document d = initDocument();
+    d.macroBindings.clear();
+    CurveSource src;
+    src.update(d);
+    const Curve axes = src.curve(d, 0);
+    const Handle* handle = handleFor(axes, 2);
+    CHECK(handle != nullptr);
+    if (!handle) return;
+    for (float gy : {0.0f, 0.37f, 0.8f}) {
+        Drag drag = *src.startDrag(d, 0, 2, axes);
+        float prev = drag.moveTo(1.0f, gy);
+        const float first = prev;
+        std::vector<float> there;
+        for (int i = 199; i >= 0; --i) {
+            const float v = drag.moveTo(static_cast<float>(i) / 200.0f, gy);
+            CHECK(v >= prev - 1e-3f);                    // further left: never less
+            if (prev < 5.0f) CHECK(v - prev < 1.0f);     // and no jump (further out the path is so short that the value runs fast)
+            there.push_back(prev);
+            prev = v;
+        }
+        if (gy < 0.5f) NEAR(prev, 100.0f, 0.0);  // past the end of the path (higher up, the pointer stays beside the upper branch)
+        if (gy < 0.5f) CHECK(first > 1.0f && first < 4.0f);
+        for (int i = 1; i <= 200; ++i) {
+            const float v = drag.moveTo(static_cast<float>(i) / 200.0f, gy);
+            d.knobs[2].value = v;
+            const Handle back = *handleFor(src.curve(d, 0), 2);
+            d.knobs[2].value = there[static_cast<size_t>(200 - i)];
+            const Handle out = *handleFor(src.curve(d, 0), 2);
+            d.knobs[2].value = initDocument().knobs[2].value;
+            CHECK(std::hypot(axes.normX(back.x) - axes.normX(out.x), axes.normY(back.y) - axes.normY(out.y)) < 0.05f);  // the same way back
+        }
+    }
+    // Both ends of the knob, with the pointer on their places.
+    Drag drag = *src.startDrag(d, 0, 2, axes);
+    float v = 0;
+    for (int i = 0; i <= 200; ++i) v = drag.moveTo(1.0f, 0.4f + 0.6f * static_cast<float>(i) / 200.0f);
+    NEAR(v, 0.0f, 0.0);
+}
 }  // namespace
 
 int main() {
@@ -312,6 +528,8 @@ int main() {
     macroLock();
     errorsAndInvalid();
     lowerSlotsAndLimits();
+    initReleaseAlongBottom();
+    dragEveryHandle();
     std::printf("curves tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

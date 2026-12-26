@@ -36,7 +36,7 @@ Eine Zahl, die Du tippst, bleibt fest. Willst Du beim Spielen drehen, schreibe e
 sin(tau * ph) + k1 * sin(3 * tau * ph)
 ```
 
-Im Reiter **Regler** erscheint `k1`. Er steht am Anfang auf 0, deshalb klingt noch alles wie ein Sinus. Zieh ihn auf: Ein zweiter, dreimal so hoher Ton mischt sich dazu, der Klang wird heller. Doppelklick auf den Namen gibt dem Regler einen eigenen Namen.
+Im Reiter **Regler** erscheint `k1`. Er steht am Anfang auf 0, deshalb klingt noch alles wie ein Sinus. Zieh ihn auf: Ein zweiter, dreimal so hoher Ton mischt sich dazu, der Klang wird heller. Doppelklick auf den Namen gibt dem Regler einen eigenen Namen, zum Beispiel **Cutoff**. In der Formel heißt er weiter `k1`: Der Name ist nur ein Schild. Deshalb steht am Regler **Cutoff (k1)**. Zeig in der Formel mit der Maus auf `k1`, dann siehst Du Name und Wert, und der Regler wird hervorgehoben. Tippst Du den Anfang des Namens (`cut`), bietet die Vervollständigung `k1` an.
 
 Ein Regler am Anfang auf 0 kann eine Formel stumm machen, zum Beispiel wenn er alles malnimmt. Dann zuerst den Regler aufdrehen.
 
@@ -50,7 +50,7 @@ Manchmal ist der Eintrag grau, und darunter steht der Grund. Am häufigsten: ein
 
 ## Herausfinden, was es gibt
 
-- Halte die Maus über ein Wort in der Formel: Ein kurzer Satz erklärt es. F1 oder Cmd-Klick öffnet die ganze Seite.
+- Halte die Maus über ein Wort in der Formel: Ein kurzer Satz erklärt es. F1 oder Cmd-Klick öffnet die ganze Seite. Auf `k1`, `m1`, `s2`, `morph1`, `xy_x` und `xy_y` springt Cmd-Klick stattdessen dorthin: zum Regler, zum Macro oder in die Formel des Slots. Die Hilfeseite öffnet dort F1.
 - Der Reiter **Funktionen** listet alles auf, ein Klick schreibt den Namen in die Formel.
 - Die [Referenz](../reference/index.md) zeigt zu jedem Wort ein Beispiel.
 

@@ -147,6 +147,8 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     proc.reloadBlocks (false);  // the user's blocks: update hints and typed calls know them before the library is opened
     slots.onLibrary = [this] { openLibrary(); };
     assist.blocks = [this] { return &proc.blockLibrary(); };
+    assist.document = [this] { return &proc.session().document(); };
+    assist.onHoverParam = [this] { showHoveredParam(); };
     setLookAndFeel (look);
     setWantsKeyboardFocus (true);
     ui::reloadLangFromSettings();
@@ -211,6 +213,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     simplePort.setScrollBarThickness (14);
     addChildComponent (simplePort);
     addChildComponent (showExpertButton);
+    addChildComponent (mark);  // where a jump arrived
 
     cost.setJustificationType (juce::Justification::centredRight);
 
@@ -224,7 +227,12 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     tabs.addTab (ui::tr (ui::Text::tab_canvas), ui::col::bg(), &canvas, false);
     tabs.addTab (ui::tr (ui::Text::tab_dice), ui::col::bg(), &diceView, false);
     proc.dice().addChangeListener (this);
-    tabs.onChange = [this] { resized(); };  // the canvas takes the whole width, the other tabs share the right side
+    tabs.onChange = [this]
+    {
+        if (tabs.getCurrentTabIndex() != 5)
+            sideTab = tabs.getCurrentTabIndex();
+        resized();  // the canvas takes the whole width, the other tabs share the right side
+    };
     canvas.flushEdits = [this] { slots.flush(); };
     canvas.onOpenSlot = [this] (sqn::SlotId id)
     {
@@ -312,8 +320,11 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     windowReady = true;
     proc.onAutomationIgnored = [this] (bool effect, int index, int macro)
     {
-        const auto name = effect ? effects.controlLabel (static_cast<sqn::Setting> (sqn::kFirstEffectSetting + index)) : "K" + juce::String (index + 1);
-        showMessage (ui::tr (ui::Text::param_automation_ignored, { { "knob", name }, { "macro", "M" + juce::String (macro + 1) } }));
+        const sqn::ParamRef ref { sqn::ParamKind::Knob, index };
+        const auto name = effect ? effects.controlLabel (static_cast<sqn::Setting> (sqn::kFirstEffectSetting + index))
+                          : sqn::paramAlias (proc.session().document(), ref, ui::lang()).empty() ? "K" + juce::String (index + 1)
+                          : ui::controlTitle (proc.session().document(), ref);
+        showMessage (ui::tr (ui::Text::param_automation_ignored, { { "knob", name }, { "macro", ui::macroTitle (proc.session().document(), macro) } }));
     };
     startTimerHz (30);
     ui::addLangListener (this);
@@ -620,6 +631,7 @@ void SqnEditor::handleAsyncUpdate()
     layoutSlots();
     sound.refresh();
     knobs.refresh();
+    showHoveredParam();  // the rows may be new ones
     morph.refresh();
     effects.refresh();
     functions.refresh();
@@ -1535,6 +1547,183 @@ void SqnEditor::undo()
     proc.undo();
 }
 
+// The control of the knob or macro whose id the mouse is on in a formula, lit where it is on screen. Nothing scrolls.
+void SqnEditor::showHoveredParam()
+{
+    const auto p = assist.hoveredParam();
+    knobs.highlightKnob (p && p->kind == sqn::ParamKind::Knob ? p->index : -1);
+    sound.highlightMacro (p && p->kind == sqn::ParamKind::Macro ? p->index : -1);
+}
+
+// ------------------------------------------------------------------------------------------------ jumps
+
+bool SqnEditor::canGoTo (const sqn::Target& t) const
+{
+    const auto& d = proc.session().document();
+    switch (t.kind)
+    {
+        case sqn::TargetKind::Slot: return d.slotIndex (static_cast<sqn::SlotId> (t.index)) >= 0;
+        case sqn::TargetKind::Knob:  // only knobs that are in use have a row
+        {
+            const auto used = sqn::usedKnobs (d);
+            return std::find (used.begin(), used.end(), t.index) != used.end();
+        }
+        case sqn::TargetKind::Morph: return d.morphs[static_cast<size_t> (t.index)].present;
+        case sqn::TargetKind::Macro:
+        case sqn::TargetKind::Setting:
+        case sqn::TargetKind::Xy: return true;
+    }
+    return false;
+}
+
+juce::String SqnEditor::targetTitle (const sqn::Target& t) const
+{
+    const auto& d = proc.session().document();
+    switch (t.kind)
+    {
+        case sqn::TargetKind::Slot:
+        {
+            const int i = d.slotIndex (static_cast<sqn::SlotId> (t.index));
+            if (i < 0)
+                return {};
+            const auto& s = d.slots[static_cast<size_t> (i)];
+            const auto name = juce::String::fromUTF8 (s.name.c_str());
+            return "s" + juce::String (i + 1) + juce::String::fromUTF8 (" \xc2\xb7 ") + ui::roleDisplayName (s.role)
+                   + (name.isEmpty() ? juce::String() : juce::String::fromUTF8 (" \xc2\xb7 ") + name);
+        }
+        case sqn::TargetKind::Knob: return ui::controlTitle (d, { sqn::ParamKind::Knob, t.index });
+        case sqn::TargetKind::Macro: return ui::macroTitle (d, t.index);
+        case sqn::TargetKind::Setting:
+        {
+            const auto s = static_cast<sqn::Setting> (t.index);
+            if (s == sqn::Setting::FilterResonance)
+                return ui::tr (ui::Text::setting_resonance);
+            const auto effect = s <= sqn::Setting::ChorusDepth ? ui::Text::fx_chorus : s <= sqn::Setting::DelayHighCut ? ui::Text::fx_delay : ui::Text::fx_reverb;
+            const auto* c = const_cast<ui::EffectsPanel&> (effects).setting (s);
+            return ui::tr (effect) + ": " + (c != nullptr ? c->labelText() : juce::String());
+        }
+        case sqn::TargetKind::Morph: return "morph" + juce::String (t.index + 1);
+        case sqn::TargetKind::Xy: return t.index == 0 ? "xy_x" : "xy_y";
+    }
+    return {};
+}
+
+namespace
+{
+// Every list the target is in scrolls just far enough to show it (its top where it is taller than the list).
+void scrollIntoView (juce::Component& target)
+{
+    for (auto* v = target.findParentComponentOfClass<juce::Viewport>(); v != nullptr; v = v->findParentComponentOfClass<juce::Viewport>())
+        if (auto* content = v->getViewedComponent())
+        {
+            const auto r = content->getLocalArea (&target, target.getLocalBounds());
+            const auto view = v->getViewArea();
+            const int y = juce::jmin (r.getY(), juce::jmax (view.getY(), r.getBottom() - view.getHeight()));
+            v->setViewPosition (view.getX(), y);
+        }
+}
+
+// The keyboard goes to the part that changes the value; a part that is read-only (a macro drives it) hands it to the whole row.
+void focusTarget (juce::Component& target)
+{
+    juce::Component* c = &target;
+    if (auto* p = dynamic_cast<ui::ParamControl*> (&target))
+        c = p->sliderRef().isEnabled() ? static_cast<juce::Component*> (&p->sliderRef()) : &target;
+    else if (auto* s = dynamic_cast<ui::SettingControl*> (&target))
+    {
+        juce::Component* part = s->slider() != nullptr ? static_cast<juce::Component*> (s->slider()) : s->comboBox();
+        if (part != nullptr && part->isEnabled() && part->isVisible())
+            c = part;
+    }
+    if (c == &target)
+        c->setWantsKeyboardFocus (true);
+    c->grabKeyboardFocus();
+}
+}
+
+bool SqnEditor::goTo (const sqn::Target& t)
+{
+    slots.flush();  // typing that waits for its pause counts: a knob just written gets its row
+    refreshNow();
+    if (! canGoTo (t))
+        return false;
+    closeHelp();
+    const auto expert = [this] (int tab)
+    {
+        setView (View::Expert);
+        if (tab >= 0)
+            showTab (tab);
+    };
+    const auto i = static_cast<size_t> (t.index);
+    const auto setting = static_cast<sqn::Setting> (t.index);
+    juce::Component* c = nullptr;
+    switch (t.kind)
+    {
+        case sqn::TargetKind::Slot:
+        {
+            expert (-1);
+            if (tabs.getCurrentTabIndex() == 5)  // the canvas lies over the slot list
+                showTab (sideTab);
+            closeLibrary();
+            refreshNow();
+            if (auto* row = slots.row (proc.session().document().slotIndex (static_cast<sqn::SlotId> (t.index))))
+            {
+                scrollIntoView (*row);
+                c = &row->formulaField();
+            }
+            break;
+        }
+        case sqn::TargetKind::Knob:
+            expert (1);
+            refreshNow();
+            for (int k = 0; knobs.row (k) != nullptr; ++k)
+                if (knobs.row (k)->paramIndex() == t.index)
+                    c = knobs.row (k);
+            break;
+        case sqn::TargetKind::Macro:
+            if (simple != nullptr)
+                c = &simple->macro (static_cast<int> (i));
+            else
+            {
+                expert (0);
+                c = sound.macro (static_cast<int> (i));
+            }
+            break;
+        case sqn::TargetKind::Setting:
+            if (simple != nullptr)
+                if (auto* shown = simple->setting (setting); shown != nullptr && shown->isVisible())
+                    c = shown;
+            if (c == nullptr)
+            {
+                expert (sqn::isEffectSetting (setting) ? 4 : 0);
+                refreshNow();
+                c = sqn::isEffectSetting (setting) ? effects.setting (setting) : sound.setting (setting);
+            }
+            break;
+        case sqn::TargetKind::Morph:
+            expert (2);
+            refreshNow();
+            c = morph.positionControl (static_cast<int> (i));
+            break;
+        case sqn::TargetKind::Xy:
+            if (simple != nullptr && simple->xy().isVisible())
+                c = &simple->xy();
+            else
+            {
+                expert (2);
+                c = &morph.pad();
+            }
+            break;
+    }
+    if (c == nullptr)
+        return false;
+    if (t.kind != sqn::TargetKind::Slot)
+        scrollIntoView (*c);
+    focusTarget (*c);
+    mark.show (*c);
+    return true;
+}
+
 void SqnEditor::redo()
 {
     slots.flush();
@@ -1550,7 +1739,7 @@ void SqnEditor::learnChanged()
     knobs.refresh();
     if (learn.active())
     {
-        const auto macro = "M" + juce::String (learn.macro + 1);
+        const auto macro = ui::macroTitle (proc.session().document(), learn.macro);
         showStatusMessage (ui::tr (ui::Text::macro_learn_hint, { { "macro", macro } }), nullptr);
         transientUntil = juce::Time::getMillisecondCounterHiRes() + 600000.0;  // until it ends
         learnMessageShown = true;
@@ -1563,10 +1752,8 @@ void SqnEditor::learnChanged()
         transient = {};
         if (learn.lastKnob >= 0)
         {
-            const auto& d = proc.session().document();
-            const auto& k = d.knobs[static_cast<size_t> (learn.lastKnob)];
-            const auto knob = k.name.empty() ? "k" + juce::String (learn.lastKnob + 1) : ui::paramName (k.name, false);
-            showStatusMessage (ui::tr (ui::Text::macro_learned, { { "knob", knob }, { "macro", "M" + juce::String (learn.lastMacro + 1) } }), nullptr);
+            const auto knob = ui::controlTitle (proc.session().document(), { sqn::ParamKind::Knob, learn.lastKnob });
+            showStatusMessage (ui::tr (ui::Text::macro_learned, { { "knob", knob }, { "macro", ui::macroTitle (proc.session().document(), learn.lastMacro) } }), nullptr);
         }
         learn.lastKnob = -1;
         refreshStatus();

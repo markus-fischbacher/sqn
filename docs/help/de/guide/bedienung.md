@@ -47,7 +47,9 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 
 | Du tust | Es passiert |
 |---|---|
-| Rechtsklick auf einen Regler im Reiter **Regler** | Mit Macro verbinden, Verbindung lösen, Standardwert |
+| Rechtsklick auf einen Regler im Reiter **Regler** | Mit Macro verbinden, Verbindung lösen, **Gehe zu**, Standardwert |
+| Rechtsklick auf ein Macro, **Gehe zu** | Alles, was zu ihm gehört: Formeln, die es lesen, Regler, Effekt-Regler und Resonanz. Ein Klick springt hin |
+| **Cmd-Klick** (Windows: Strg-Klick) auf `k1`, `m1` oder `s2` in einer Formel | Springt zum Regler, zum Macro oder in die Formel. Ohne Maus: **Umschalt+F10** in der Formel, dann **Gehe zu …** |
 | Rechtsklick auf einen Regler eines Effekts | Mit [Macro](macros.md) verbinden oder Verbindung lösen |
 | Doppelklick auf den Namen eines Reglers oder Macros | Umbenennen |
 | Klick auf **Lernen** unter einem Macro, dann einen Regler ziehen | Verbindet beide |

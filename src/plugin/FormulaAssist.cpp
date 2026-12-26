@@ -204,6 +204,16 @@ FormulaEditor* FormulaAssist::activeField() const
     return fallbackField ? fallbackField() : nullptr;
 }
 
+void FormulaAssist::hoverParam (FormulaEditor& f, std::optional<sqn::ParamRef> p)
+{
+    const auto before = hoveredParam();
+    hoverField = &f;
+    hovered = p;
+    const bool same = before.has_value() == p.has_value() && (! p || (before->kind == p->kind && before->index == p->index));
+    if (! same && onHoverParam)
+        onHoverParam();
+}
+
 void FormulaAssist::hide()
 {
     popup.setVisible (false);
@@ -278,7 +288,7 @@ void FormulaAssist::update (FormulaEditor& f)
     bool showPopup = false;
     if (! dismissed && f.getHighlightedRegion().getLength() == 0)
     {
-        list = sqn::completions (text, caretByte, info.role, info.index, lang(), blockLibrary());
+        list = sqn::completions (text, caretByte, info.role, info.index, lang(), blockLibrary(), documentNow());
         showPopup = ! list.items.empty();
     }
     if (showPopup)

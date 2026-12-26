@@ -327,4 +327,55 @@ juce::String tr (Text t, std::initializer_list<TextArg> args)
     }
     return s + pattern.substring (from);
 }
+
+// ------------------------------------------------------------------------------------------------ JumpMark
+
+JumpMark::JumpMark()
+{
+    setInterceptsMouseClicks (false, false);
+    setVisible (false);
+}
+
+void JumpMark::show (juce::Component& t)
+{
+    aim = &t;
+    until = juce::Time::getMillisecondCounterHiRes() + kMs;
+    setVisible (follow());
+    toFront (false);
+    repaint();
+    startTimer (30);
+}
+
+bool JumpMark::follow()
+{
+    auto* t = aim.getComponent();
+    auto* host = getParentComponent();
+    if (t == nullptr || host == nullptr)
+        return false;
+    for (auto* c = t; c != host; c = c->getParentComponent())
+        if (c == nullptr || ! c->isVisible())
+            return false;
+    auto area = host->getLocalArea (t, t->getLocalBounds()).expanded (2);
+    for (auto* v = t->findParentComponentOfClass<juce::Viewport>(); v != nullptr; v = v->findParentComponentOfClass<juce::Viewport>())
+        area = area.getIntersection (host->getLocalArea (v, v->getLocalBounds()));
+    setBounds (area);
+    return ! area.isEmpty();
+}
+
+void JumpMark::timerCallback()
+{
+    const bool on = juce::Time::getMillisecondCounterHiRes() < until && follow();
+    setVisible (on);
+    if (! on)
+        stopTimer();
+}
+
+void JumpMark::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (1.0f);
+    g.setColour (col::accent().withAlpha (0.14f));
+    g.fillRoundedRectangle (r, theme().radiusControl);
+    g.setColour (col::accent());
+    g.drawRoundedRectangle (r, theme().radiusControl, 2.0f);
+}
 }  // namespace ui

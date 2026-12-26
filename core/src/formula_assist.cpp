@@ -130,9 +130,41 @@ void expandNames(const ReferenceInfo& r, int slotIndex, int order, std::vector<C
     else if (n == "morph") numbered("morph", kNumMorphs);
     else out.push_back({n, &r, order});
 }
+
+// ---- aliases. A name may hold letters beyond ASCII ("Länge"), so their UTF-8 bytes count as letters here.
+bool isAliasChar(char c) { return isIdentChar(c) || static_cast<unsigned char>(c) >= 0x80; }
+bool isLetterByte(char c) { return (isAliasChar(c) && !isDigit(c) && c != '_'); }
+
+// Lower case for ASCII and for the Latin-1 capitals (Ä, Ö, Ü, ...: UTF-8 C3 80..9E).
+std::string foldCase(std::string_view s) {
+    std::string o = lower(s);
+    for (size_t i = 0; i + 1 < o.size(); ++i)
+        if (static_cast<unsigned char>(o[i]) == 0xC3) {
+            const auto next = static_cast<unsigned char>(o[i + 1]);
+            if (next >= 0x80 && next <= 0x9E && next != 0x97) o[i + 1] = static_cast<char>(next + 0x20);
+        }
+    return o;
+}
+
+// True when `typed` (folded) starts the alias or a word in it.
+bool aliasMatches(const std::string& alias, const std::string& typed) {
+    const std::string a = foldCase(alias);
+    for (size_t i = 0; i < a.size(); ++i)
+        if ((i == 0 || (!isLetterByte(a[i - 1]) && !isDigit(a[i - 1]))) && a.compare(i, typed.size(), typed) == 0) return true;
+    return false;
+}
+
+// Characters, not bytes.
+size_t utf8Length(std::string_view s) {
+    size_t n = 0;
+    for (char c : s)
+        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) ++n;
+    return n;
+}
 }  // namespace
 
-CompletionList completions(std::string_view text, size_t caret, Role role, int slotIndex, Lang lang, const BlockLibrary* blocks) {
+CompletionList completions(std::string_view text, size_t caret, Role role, int slotIndex, Lang lang, const BlockLibrary* blocks,
+                           const Document* doc) {
     CompletionList res;
     caret = std::min(caret, text.size());
     size_t b = caret;
@@ -141,11 +173,20 @@ CompletionList completions(std::string_view text, size_t caret, Role role, int s
     while (e < text.size() && isIdentChar(text[e])) ++e;
     res.wordBegin = static_cast<int>(b);
     res.wordEnd = static_cast<int>(e);
+    // The word an alias is compared with: the same, unless it holds letters beyond ASCII ("lä").
+    size_t ab = b, ae = e;
+    while (ab > 0 && isAliasChar(text[ab - 1])) --ab;
+    while (ae < text.size() && isAliasChar(text[ae])) ++ae;
+    const std::string_view word = text.substr(ab, caret - ab);
+    const bool beyondAscii = ab != b || ae != e;  // no real name holds such a letter: only aliases then
     const std::string_view typed = text.substr(b, caret - b);
-    if (typed.size() < 2 || !isIdentStart(typed[0])) return res;  // two letters at least, and not the tail of a number like 2e5
+    // two letters at least, and not the tail of a number like 2e5
+    const bool byName = !beyondAscii && typed.size() >= 2 && isIdentStart(typed[0]);
+    const bool byAlias = doc != nullptr && utf8Length(word) >= 2 && isLetterByte(word[0]);
+    if (!byName && !byAlias) return res;
 
     std::vector<Candidate> cands;
-    for (int i = 0; i < kReferenceCatalogSize; ++i) {
+    for (int i = 0; byName && i < kReferenceCatalogSize; ++i) {
         const ReferenceInfo& r = kReferenceCatalog[i];
         if (!referenceAllowedInRole(r, role)) continue;
         std::vector<Candidate> names;
@@ -153,7 +194,7 @@ CompletionList completions(std::string_view text, size_t caret, Role role, int s
         for (auto& c : names)
             if (c.name.size() >= typed.size() && c.name.compare(0, typed.size(), typed) == 0) cands.push_back(std::move(c));
     }
-    if (blocks) {
+    if (byName && blocks) {
         int order = kReferenceCatalogSize;
         for (const BlockDef& d : blocks->blocks())
             if (((d.roles >> static_cast<int>(role)) & 1) != 0 && d.id.size() >= typed.size() && d.id.compare(0, typed.size(), typed) == 0)
@@ -163,8 +204,29 @@ CompletionList completions(std::string_view text, size_t caret, Role role, int s
         if (a.name.size() != c.name.size()) return a.name.size() < c.name.size();
         return a.order < c.order;
     });
+    // Aliases behind the real names, knobs before macros.
+    std::vector<std::pair<std::string, const ReferenceInfo*>> aliased;
+    if (byAlias) {
+        const std::string folded = foldCase(word);
+        std::vector<ParamRef> refs;
+        for (int k : usedKnobs(*doc)) refs.push_back({ParamKind::Knob, k});
+        for (int m = 0; m < kNumMacros; ++m) refs.push_back({ParamKind::Macro, m});
+        for (const ParamRef& p : refs) {
+            const ReferenceInfo* r = findReference(paramId(p).c_str());
+            const std::string alias = paramAlias(*doc, p, lang);
+            if (!r || alias.empty() || !referenceAllowedInRole(*r, role) || !aliasMatches(alias, folded)) continue;
+            const std::string id = paramId(p);
+            if (std::none_of(cands.begin(), cands.end(), [&](const Candidate& x) { return x.name == id; })) aliased.push_back({id, r});
+        }
+    }
     const bool bracketFollows = e < text.size() && text[e] == '(';
-    if (cands.size() == 1 && cands[0].name == typed && ((cands[0].ref && !isCallKind(*cands[0].ref)) || bracketFollows)) return res;  // nothing to add
+    if (aliased.empty() && cands.size() == 1 && cands[0].name == typed && ((cands[0].ref && !isCallKind(*cands[0].ref)) || bracketFollows))
+        return res;  // nothing to add
+    for (const auto& a : aliased) cands.push_back({a.first, a.second, 0});
+    if (beyondAscii) {
+        res.wordBegin = static_cast<int>(ab);
+        res.wordEnd = static_cast<int>(ae);
+    }
     for (const auto& c : cands) {
         Completion x;
         x.name = c.name;
@@ -182,6 +244,8 @@ CompletionList completions(std::string_view text, size_t caret, Role role, int s
         x.isCall = isCallKind(*c.ref);
         x.sig = isCallKind(*c.ref) ? sigOf(*c.ref, lang) : c.name;
         x.shortText = shortOf(*c.ref, lang);
+        if (const auto p = paramRefOfWord(c.name); p && doc)
+            if (const std::string alias = paramAlias(*doc, *p, lang); !alias.empty()) x.shortText = alias;
         res.items.push_back(std::move(x));
     }
     return res;
@@ -275,7 +339,7 @@ WordRange wordRangeAt(std::string_view t, size_t pos) {
     return {static_cast<int>(b), static_cast<int>(e)};
 }
 
-std::optional<HoverHelp> hoverHelp(std::string_view text, size_t pos, Lang lang, const BlockLibrary* blocks) {
+std::optional<HoverHelp> hoverHelp(std::string_view text, size_t pos, Lang lang, const BlockLibrary* blocks, const Document* doc) {
     const WordRange w = wordRangeAt(text, pos);
     if (w.empty()) return std::nullopt;
     const std::string word(text.substr(static_cast<size_t>(w.begin), static_cast<size_t>(w.end - w.begin)));
@@ -283,7 +347,13 @@ std::optional<HoverHelp> hoverHelp(std::string_view text, size_t pos, Lang lang,
     if (const BlockDef* d = blockNamed(word, blocks))
         return HoverHelp{blockSignature(*d), d->tooltip.in(lang), "", "block/" + d->id + ".md"};
     if (!r) return std::nullopt;
-    return HoverHelp{sigOf(*r, lang), shortOf(*r, lang), lang == Lang::De ? r->unitDe : r->unitEn, referencePageFile(word)};
+    HoverHelp h{sigOf(*r, lang), shortOf(*r, lang), lang == Lang::De ? r->unitDe : r->unitEn, referencePageFile(word)};
+    if (const auto p = paramRefOfWord(word); p && doc) {
+        h.param = p;
+        h.alias = paramAlias(*doc, *p, lang);
+        h.value = paramShownValue(*doc, *p);
+    }
+    return h;
 }
 
 std::string helpPageOfWord(std::string_view word, const BlockLibrary* blocks) {

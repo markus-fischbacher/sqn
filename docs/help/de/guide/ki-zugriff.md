@@ -22,7 +22,7 @@ Ab Werk ändert die KI nichts ohne Dich. Jede Änderung wartet im Reiter „Vors
 
 Änderst Du vorher selbst etwas, verfällt der Vorschlag, denn er passt nicht mehr. Bitte die KI dann noch einmal.
 
-Die KI kann auch neue Presets erfinden, zum Beispiel „bau mir fünf dunkle Bässe“. Dein Klang bleibt dabei, wie er ist, und Du hörst sie danach im Preset-Browser. Solche Vorschläge verfallen nicht, wenn Du weiterspielst und etwas änderst. Ohne Nachfragen speichert die KI sie ganz allein.
+Die KI kann auch neue Presets erfinden, zum Beispiel „bau mir fünf dunkle Bässe“. Dein Klang bleibt dabei, wie er ist, und Du hörst sie danach im Preset-Browser. Solche Vorschläge verfallen nicht, wenn Du weiterspielst und etwas änderst. Ohne Nachfragen speichert die KI sie ganz allein. Jedes Preset, das die KI speichert, trägt die Marke „von KI“: Du siehst sie in den Details, und im Preset-Browser zeigt der Knopf „von KI“ nur diese.
 
 „Übernehmen“ geht erst, wenn Du alles gesehen hast („Alles anzeigen“) und SQN die Lautstärke geprüft hat. Deinen Master-Regler und den Limiter kann die KI nicht ändern. Wird ein Klang deutlich lauter als Dein letzter eigener, steht das im Vorschlag. Die Prüfung findet nicht alles: Dreh den Master beim Ausprobieren lieber etwas zurück.
 

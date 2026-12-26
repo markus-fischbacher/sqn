@@ -1891,6 +1891,14 @@
   "de": "Vergleicht zwei Stände: Platz A und Platz B",
   "en": "Compares two states: place A and place B"
  },
+ "preset.ai_only": {
+  "de": "von KI",
+  "en": "by AI"
+ },
+ "preset.ai_only_tooltip": {
+  "de": "Zeigt Dir nur Presets, die eine KI gespeichert hat",
+  "en": "Shows only presets saved by an AI"
+ },
  "preset.back": {
   "de": "Zurück zum Original",
   "en": "Back to original"
@@ -2890,6 +2898,10 @@
  "mcp.tool_get_block": {
   "de": "einen Baustein lesen",
   "en": "read a block"
+ },
+ "mcp.tool_get_preset": {
+  "de": "ein Preset lesen",
+  "en": "read a preset"
  },
  "mcp.tool_list_presets": {
   "de": "Presets ansehen",

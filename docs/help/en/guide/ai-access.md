@@ -22,7 +22,7 @@ From the start the AI changes nothing without you. Every change waits on the pag
 
 If you change something yourself first, the proposal expires, because it no longer fits. Then ask the AI again.
 
-The AI can also invent new presets, for example "build me five dark basses". Your sound stays as it is, and you listen to them in the preset browser afterwards. Such proposals do not expire when you go on playing and change something. Without confirmation the AI saves them entirely on its own.
+The AI can also invent new presets, for example "build me five dark basses". Your sound stays as it is, and you listen to them in the preset browser afterwards. Such proposals do not expire when you go on playing and change something. Without confirmation the AI saves them entirely on its own. Every preset the AI saves carries the mark "by AI": you see it in the details, and the "by AI" button of the preset browser shows only those.
 
 You can switch "Ask before every change" off. The AI then changes your sound at once and saves presets without asking. Every change is one step you take back with Undo. Saved presets stay.
 

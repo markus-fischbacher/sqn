@@ -33,7 +33,7 @@ juce::String knownTool (const std::string& tool)
         { "load_patch", Text::mcp_tool_load_patch }, { "save_preset", Text::mcp_tool_save_preset },
         { "list_instances", Text::mcp_tool_list_instances }, { "get_status", Text::mcp_tool_get_status }, { "get_patch", Text::mcp_tool_get_patch },
         { "validate_formula", Text::mcp_tool_validate_formula }, { "list_blocks", Text::mcp_tool_list_blocks }, { "get_block", Text::mcp_tool_get_block },
-        { "list_presets", Text::mcp_tool_list_presets }, { "get_proposal", Text::mcp_tool_get_proposal },
+        { "list_presets", Text::mcp_tool_list_presets }, { "get_preset", Text::mcp_tool_get_preset }, { "get_proposal", Text::mcp_tool_get_proposal },
         { "render_preview", Text::mcp_tool_render_preview }, { "get_reference", Text::mcp_tool_get_reference } };
     for (const auto& [name, text] : names)
         if (tool == name)

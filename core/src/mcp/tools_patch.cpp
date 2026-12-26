@@ -6,6 +6,7 @@
 
 #include "sqn/number_knob.h"
 #include "sqn/patch_file.h"
+#include "sqn/tags.h"
 #include <cmath>
 #include "tools_internal.h"
 
@@ -349,6 +350,8 @@ ToolResult loadPatch(const json::Value& args, ToolContext& ctx) {
         for (const Diagnostic& w : parsed.warnings) warnings.add(w);
         Document next = parsed.doc;
         cleanTexts(next);
+        // The AI mark is SQN's own (spec 13.11): a client neither sets nor removes it on the sound that is there.
+        markAi(next.meta.tags, hasAiTag(host.session().document().meta.tags));
         next.locks = host.session().document().locks;  // the server never sets or releases a dice lock (spec 5)
         keepLimiter(host.session().document(), next, warnings);
         // The file's own patch level counts only within the bound (spec 3.4).

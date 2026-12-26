@@ -189,7 +189,7 @@ Beim Abbau wartet der Message-Thread nie auf einen Server-Thread, der auf ihn wa
 
 ## 5. Werkzeuge
 
-Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas ändert oder speichert, zusätzlich `revision`. Ohne `instance_id` gehen `list_instances`, `get_reference`, `list_presets`, `list_blocks` und `get_block`. Änderungen antworten mit `{revision, changed, problems[], warnings[]}`; `problems` kommt aus `Session::status()`. Regler heißen wie in Formeln (`k1`, `m1`), intern zählt der Befehl ab 0. Slots werden mit `SlotId` angesprochen, nie mit Position. Die Liste ist sortiert und immer gleich (Vorgabe der [Tools-Seite](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Lesende Werkzeuge tragen den Hinweis `readOnlyHint`; er ist nur ein Hinweis und kein Schutz.
+Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas ändert oder speichert, zusätzlich `revision`. Ohne `instance_id` gehen `list_instances`, `get_reference`, `list_presets`, `get_preset`, `list_blocks` und `get_block`. Änderungen antworten mit `{revision, changed, problems[], warnings[]}`; `problems` kommt aus `Session::status()`. Regler heißen wie in Formeln (`k1`, `m1`), intern zählt der Befehl ab 0. Slots werden mit `SlotId` angesprochen, nie mit Position. Die Liste ist sortiert und immer gleich (Vorgabe der [Tools-Seite](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Lesende Werkzeuge tragen den Hinweis `readOnlyHint`; er ist nur ein Hinweis und kein Schutz.
 
 | Name | Eingabe | Ergebnis | Vorhandener Befehl / Funktion | Fehler |
 | --- | --- | --- | --- | --- |
@@ -211,7 +211,8 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `insert_block` | `slot`, `id`, `update_versions?` | Änderung (ein Undo-Schritt) | `BlockLibrary`: `makeInsertCommand` | M016, M017, C, P |
 | `roll_dice` | `mode` (`new` oder `mutate`), `type` (`kick`, `bass`, `arp`, `pad`, `stab`, `fx`), `strength` 0–100, `seed?` | Änderung, dazu Seed-Code und Zahl der Versuche | `Dice`: `roll`, dann `SetPatch` | D001–D005, M009 |
 | `undo` | – | Änderung | `Session` Rückgängig, nur eigene Schritte (O16) | M015 |
-| `list_presets` | `category?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
+| `list_presets` | `category?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags; was mitgeliefert ist, auch mit Beschreibung | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
+| `get_preset` | `id` aus der Liste | der ganze Patch dieses Eintrags, ohne ihn zu laden (13.11) | `PresetLibrary`, `serializePatch` | M010 |
 | `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |
 | `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
 | `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?` | gespeicherter Name, bei `draft` auch der Pegel | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M021 |
@@ -344,7 +345,7 @@ Die KI darf den aktuellen Patch oder einen eigenen Entwurf als **neues** Preset 
 | Name | 1 bis 64 Zeichen; keine `/ \ :`, keine Steuerzeichen oder unsichtbaren Zeichen, nicht mit `_` oder `.` am Anfang. Sonst `SQN-R003`; der Name wird nie still verändert |
 | Name vergeben | Über Werk und Eigene, ohne Groß/Klein und Unicode-Schreibweise (V12). **Es wird nichts gespeichert**: `SQN-R004` mit dem nächsten freien Vorschlag („Bass 2“). Die KI ruft mit einem neuen Namen erneut auf |
 | Kategorie | eine der acht Kennungen. Sie ersetzt vorhandene Kategorie-Tags. Ohne Angabe bleiben die Tags, wie sie sind |
-| Tags | nur Kennungen aus der festen Liste, höchstens 16 |
+| Tags | nur Kennungen aus der festen Liste, höchstens 16; das Schema nennt sie, die Ablehnung auch. Die Marke `ai` setzt SQN selbst (13.11) |
 | Beschreibung | Englisch, höchstens 1024 Zeichen; Steuerzeichen (außer Zeilenumbruch) und unsichtbare Zeichen werden entfernt. Ohne Angabe bleibt die vorhandene |
 | Autor und Lizenz | nicht setzbar; sie kommen aus dem geladenen Patch (V14) |
 | Schreiben | atomar über eine versteckte Zwischendatei; der letzte Schritt ersetzt nie eine vorhandene Datei, auch wenn sie gerade erst entstanden ist |
@@ -645,3 +646,13 @@ Geprüft auf einem Mac mit Apple Silicon (macOS), ohne DAW und ohne KI-Programm,
 **Last und Speicher** (Stand `8d90028` mit den Korrekturen oben): 90 s mit 8 Client-Threads (1230 Runden, 410 Mal aus und wieder an, gut 210 000 beantwortete Anfragen, keine falsche Antwort): Speicher bleibt bei rund 7 MB stehen, offene Dateien und Threads sind danach wie vorher. Die Server-Tests liefen mit ThreadSanitizer und mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund. Apples AddressSanitizer findet keine Speicherlecks.
 
 **Nicht geprüft:** ein echter KI-Client, die Web-Oberfläche des Inspectors, RealtimeSanitizer (fehlt im Apple-Compiler, läuft in CI), Windows, Live und Logic.
+
+### 13.11 Presets lesen, Tags nennen, Marke „von KI“ (26.12.2026)
+
+Von Maxx freigegeben; das Aussehen im Browser ist noch abzunehmen.
+
+- **`get_preset`:** liefert den ganzen Patch eines Eintrags aus `list_presets`, ohne ihn zu laden. Die `id` wird nur mit der Liste verglichen, nie zu einem Pfad. Antwort: `{id, category, name, tags, patch}`. Bei Deinen eigenen Presets steht alles außer `category` unter `untrusted` und ist gesäubert (3.5). Unbekannte `id`: `SQN-M010`. Braucht keine Instanz. **Warum:** Die KI kann von den freigegebenen Werks-Presets lernen, Dein Klang bleibt unberührt.
+- **Beschreibungen in `list_presets`:** nur für Werks-Presets, Vorlagen und ganze Klänge. **Warum nicht Deine:** bis zu 2000 Dateien mit je 1024 Zeichen; die stehen in `get_preset`.
+- **Tags:** Das Schema von `save_preset` nennt die erlaubten Kennungen (erzeugt aus `core/include/sqn/tags.h`), jede Ablehnung eines Werts aus einer Auswahl-Liste nennt die Liste.
+- **Marke „von KI“:** die Tag-Kennung `ai` (Regeln in `SPEC-presetverwaltung`, 3b). Jedes `save_preset` setzt sie, mit und ohne `draft`. Als `tags` kann ein Client sie nicht übergeben (`-32602`); steht sie im `meta` eines Entwurfs, wird sie überlesen und neu gesetzt. `load_patch` übernimmt sie nicht aus der Datei des Clients, sondern lässt sie so, wie sie im laufenden Patch steht. **Warum:** Sonst könnte ein Client sie über den Umweg „laden, Du speicherst“ setzen oder entfernen.
+- **Grenze:** Die Marke sagt, wer **gespeichert** hat. Speichert die KI einen unveränderten Werks-Klang, trägt auch der sie. Ein Klang, den die KI nur geändert oder mit `load_patch` geladen hat und den Du selbst speicherst, trägt sie nicht.

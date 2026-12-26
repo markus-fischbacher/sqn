@@ -93,6 +93,17 @@ Regeln:
 | die 30 Presets der Bank (`factory/bank.json`, seit 25.12.2026) | genau eine Kategorie, dazu Genre, Stimmung, Art | Kategorie und Tags aus der Liste oben |
 | `templates/*` | `template` | keine Presets (Abschnitt 2), `template` bleibt nur Kennzeichen |
 
+### 3b. Marke „von KI“ (26.12.2026)
+
+**Freigegeben von Maxx am 26.12.2026**, das Aussehen ist noch abzunehmen.
+
+- Die Marke ist die reservierte Tag-Kennung `ai` (Deutsch „von KI“, Englisch „by AI“), in derselben Liste wie die anderen, aber keine gewöhnliche Art: Sie steht weder im Filter „Tags“ noch in den Tags, die eine KI wählen kann. **Warum ein Tag:** Das Dateiformat bleibt, und ältere Versionen behalten unbekannte Tags beim Speichern und zeigen `ai` roh an.
+- **Gesetzt wird sie nur von SQN**, bei jedem Speichern über den KI-Zugriff. Speichern von Hand setzt sie nie.
+- **Sie bleibt**, wenn Du so ein Preset lädst, änderst und unter neuem Namen speicherst: Der Klang stammt von der KI. Im Dialog „Speichern unter“ kannst Du sie abwählen; der Knopf dafür steht nur dort, wo der Klang die Marke hat. „Neu würfeln“ und „Initialisieren“ beginnen ohne sie, „Mutieren“ behält sie.
+- **Browser:** Gibt es mindestens ein Preset mit Marke, steht neben „Tags“ der Knopf **„von KI“**; er zeigt nur diese. Ohne ein solches Preset fehlt der Knopf, und ein vorher gewählter Filter wirkt nicht. In den Details steht die Marke in der Zeile mit Kategorie und Herkunft.
+- Sind schon 16 Tags belegt, weicht der letzte, der keine Kategorie ist.
+- Eine Datei, die schon vorher von Hand den Tag `ai` trug, gilt ab jetzt als markiert. Dateien werden dafür nie umgeschrieben.
+
 ## 4. Benutzerordner
 
 Ordner: `~/Library/Klirrwerk/SQN/Presets/`, neben `Themes/`. Der Elternordner kommt aus `UserSettings::folder()` (`src/plugin/UserSettings.cpp:5-10`), `SQN_USER_DIR` ersetzt ihn (Tests).

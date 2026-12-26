@@ -161,8 +161,8 @@ void PresetBrowser::Sheet::setAnswers (std::vector<Answer> a)
     name.setVisible (form);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &categoryLabel, &tagsLabel, &authorLabel, &descriptionLabel, &author, &description, &category })
         c->setVisible (full);
-    for (auto* b : tagBoxes)
-        b->setVisible (full);
+    for (auto* b : tagBoxes)  // the AI mark is offered only to take it off a sound that has it
+        b->setVisible (full && (b->getName() != sqn::kAiTag || b->getToggleState()));
     applyTheme();
     setVisible (true);
     toFront (false);
@@ -326,7 +326,7 @@ PresetBrowser::PresetBrowser (SqnProcessor& p, sqn::PresetFilter& f, Actions a) 
         int id = 1;
         for (const auto& t : sqn::kTags)
         {
-            if (t.group != sqn::TagGroup::Category)
+            if (t.group != sqn::TagGroup::Category && t.group != sqn::TagGroup::Mark)  // the mark has its own button
                 m.addItem (id, juce::String::fromUTF8 (word (t)), true, std::find (filter.tags.begin(), filter.tags.end(), t.id) != filter.tags.end());
             ++id;
         }
@@ -336,6 +336,8 @@ PresetBrowser::PresetBrowser (SqnProcessor& p, sqn::PresetFilter& f, Actions a) 
                 safe->toggleTag (sqn::kTags[static_cast<size_t> (r - 1)].id);
         });
     };
+    aiOnly.onClick = [this] { filter.aiOnly = ! filter.aiOnly; rebuild(); };
+    addChildComponent (aiOnly);  // only if there is such a preset
     help.onClick = [this] { actions.help(); };
     close.onClick = [this] { actions.close(); };
     favourite.onClick = [this]
@@ -403,6 +405,8 @@ void PresetBrowser::retext()
         categories[i]->setButtonText (i == 0 ? tr (Text::preset_origin_all) : categoryWord (i - 1));
         categories[i]->setTooltip (tr (Text::preset_category_tooltip));
     }
+    aiOnly.setButtonText (tr (Text::preset_ai_only));
+    aiOnly.setTooltip (tr (Text::preset_ai_only_tooltip));
     help.setButtonText ("?");
     help.setTooltip (tr (Text::preset_help_tooltip));
     help.setTitle (tr (Text::common_help));
@@ -501,6 +505,8 @@ void PresetBrowser::rebuild()
     for (int i = 0; i <= sqn::kCategoryCount; ++i)
         categories[i]->setToggleState (filter.category == i - 1, juce::dontSendNotification);
     favouritesOnly.setToggleState (filter.favouritesOnly, juce::dontSendNotification);
+    aiOnly.setVisible (sqn::hasAiPreset (*shown));
+    aiOnly.setToggleState (filter.aiOnly, juce::dontSendNotification);
     tags.setButtonText (filter.tags.empty() ? tr (Text::preset_tags_none) : tr (Text::preset_tags_chosen, { { "n", juce::String (static_cast<int> (filter.tags.size())) } }));
     tags.setTooltip (tr (Text::preset_tags_tooltip));
     const auto keep = selectedKey;  // the old row numbers mean other presets now
@@ -553,12 +559,16 @@ void PresetBrowser::showDetails()
     juce::String t;
     if (e != nullptr)
     {
-        t << utf8 (e->name) << "\n" << categoryWord (e->category) << juce::String::fromUTF8 (" \xc2\xb7 ") << tr (e->factory ? Text::preset_origin_factory : Text::preset_origin_user) << "\n";
+        t << utf8 (e->name) << "\n" << categoryWord (e->category) << juce::String::fromUTF8 (" \xc2\xb7 ") << tr (e->factory ? Text::preset_origin_factory : Text::preset_origin_user);
+        if (sqn::hasAiTag (e->doc.meta.tags))
+            t << juce::String::fromUTF8 (" \xc2\xb7 ") << tr (Text::preset_ai_only);
+        t << "\n";
         if (! e->doc.meta.author.empty())
             t << tr (Text::preset_field_author) << ": " << utf8 (e->doc.meta.author) << "\n";
         juce::StringArray words;
         for (const auto& tag : e->doc.meta.tags)
-            words.add (tagWord (tag));
+            if (tag != sqn::kAiTag)  // said in the line above
+                words.add (tagWord (tag));
         if (! words.isEmpty())
             t << tr (Text::preset_field_tags) << ": " << words.joinIntoString (", ") << "\n";
         if (! e->factory)
@@ -951,7 +961,10 @@ void PresetBrowser::resized()
     for (auto* b : categories)
         b->setBounds (row.removeFromLeft (widthOf (*b, 26) + juce::jmin (spare, 16)));
     r.removeFromTop (4);
-    tags.setBounds (r.removeFromTop (26).withTrimmedLeft (80).removeFromLeft (180));
+    auto tagRow = r.removeFromTop (26).withTrimmedLeft (80);
+    tags.setBounds (tagRow.removeFromLeft (180));
+    tagRow.removeFromLeft (8);
+    aiOnly.setBounds (tagRow.removeFromLeft (widthOf (aiOnly, 26)));
     r.removeFromTop (6);
 
     auto foot = r.removeFromBottom (28);

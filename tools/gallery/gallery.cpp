@@ -85,6 +85,9 @@ enum class Scene
     Presets,                              // the preset browser with an own preset, a favourite and a file that cannot be read
     PresetSaveAs,                         // its "save as" form
     PresetQuestion,                       // the question before another preset is overwritten
+    PresetAiEntry,                        // presets saved by an AI: one loaded (mark in the details), the filter button off
+    PresetAiFilter,                       // the same with the filter "by AI" on
+    PresetAiSaveAs,                       // "save as" of such a preset: the mark can be taken off
     McpProposals,                         // AI access: two waiting proposals and an expired one
     McpSetup,                             // its page to set up the connection (token hidden), with a warning
     McpLog,                               // its activity log
@@ -150,6 +153,9 @@ const char* sceneName (Scene s)
         case Scene::Presets: return "presets";
         case Scene::PresetSaveAs: return "presets-speichern-unter";
         case Scene::PresetQuestion: return "presets-frage";
+        case Scene::PresetAiEntry: return "presets-ki-eintrag";
+        case Scene::PresetAiFilter: return "presets-ki-filter";
+        case Scene::PresetAiSaveAs: return "presets-ki-speichern";
         case Scene::McpProposals: return "ki-vorschlaege";
         case Scene::McpSetup: return "ki-verbindung";
         case Scene::McpLog: return "ki-protokoll";
@@ -714,6 +720,9 @@ Rendered renderSpec (const Spec& s)
         case Scene::Presets:
         case Scene::PresetSaveAs:
         case Scene::PresetQuestion:
+        case Scene::PresetAiEntry:
+        case Scene::PresetAiFilter:
+        case Scene::PresetAiSaveAs:
         {
             const auto folder = ui::UserSettings::folder().getChildFile (sqn::kPresetsFolderName);
             folder.createDirectory();
@@ -721,6 +730,19 @@ Rendered renderSpec (const Spec& s)
             own.name = "Mein Bass";
             folder.getChildFile ("Mein Bass.sqnpatch").replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (own).c_str()), false, false, "\n");
             folder.getChildFile ("kaputt.sqnpatch").replaceWithText ("{");
+            const bool ai = s.scene == Scene::PresetAiEntry || s.scene == Scene::PresetAiFilter || s.scene == Scene::PresetAiSaveAs;
+            for (const auto& [name, id, mood] : { std::tuple { "Nachtfahrt", "bass", "dark" }, std::tuple { "Glasfeld", "pad", "soft" } })
+            {
+                const auto file = folder.getChildFile (juce::String (name) + ".sqnpatch");
+                file.deleteFile();  // the other pictures have no such preset
+                if (! ai)
+                    continue;
+                auto made = presetDoc (id);
+                made.name = name;
+                made.meta.tags = { id, mood, sqn::kAiTag };
+                made.meta.description = std::string ("A ") + mood + " " + id + " made for these pictures.";
+                file.replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (made).c_str()), false, false, "\n");
+            }
             ui::UserSettings::folder().getChildFile (sqn::kFavouritesFileName).replaceWithText ("{\"version\": 1, \"favourites\": [\"user:Mein Bass.sqnpatch\"]}");
             loadDoc (presetDoc ("pad"));
             ed.showTab (0);
@@ -731,8 +753,15 @@ Rendered renderSpec (const Spec& s)
             pumpUntil ([&] { return browser->findRow ("Mein Bass") >= 0; }, 5000);
             if (browser->findRow ("Mein Bass") < 0)
                 return r;
-            browser->activate (browser->findRow ("Mein Bass"));
-            if (s.scene == Scene::PresetSaveAs)
+            const char* const loaded = ai ? "Nachtfahrt" : "Mein Bass";
+            if (browser->findRow (loaded) < 0)
+                return r;
+            browser->activate (browser->findRow (loaded));
+            if (s.scene == Scene::PresetAiFilter)
+                browser->aiButton().onClick();
+            else if (s.scene == Scene::PresetAiSaveAs)
+                browser->saveAs();
+            else if (s.scene == Scene::PresetSaveAs)
                 browser->saveAs();
             else if (s.scene == Scene::PresetQuestion)
             {
@@ -1040,6 +1069,11 @@ void runMatrix()
     runGroup ("presets", "Preset-Liste und ihre Dialoge", "Der Name oben öffnet die Liste: Suche, Filter, eigene Presets mit Raute, Favoriten mit Herz, unten „Nicht lesbar“. Dazu „Speichern unter“ und die Frage vor dem Überschreiben. Aussehen zur Abnahme.", {},
               { mk (Scene::Presets, "neon-cyber", 2, 960, 600), mk (Scene::Presets, "neon-cyber", 2, 800, 500), mk (Scene::Presets, "industrial", 2, 960, 600, 100, 1, true),
                 mk (Scene::Presets, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::PresetSaveAs, "neon-cyber", 2, 800, 500), mk (Scene::PresetQuestion, "neon-cyber", 2, 960, 600, 100, 1, true) });
+    runGroup ("presets-ki", "Presets von der KI", "Zwei Presets mit der Marke „von KI“: ein Eintrag geladen (Marke in den Details, Knopf aus), derselbe mit dem Filter an, und „Speichern unter“, wo sich die Marke abnehmen lässt. Aussehen zur Abnahme.", {},
+              { mk (Scene::PresetAiEntry, "neon-cyber", 2, 960, 600), mk (Scene::PresetAiEntry, "neon-cyber", 2, 800, 500), mk (Scene::PresetAiEntry, "industrial", 2, 960, 600, 100, 1, true),
+                mk (Scene::PresetAiEntry, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::PresetAiFilter, "neon-cyber", 2, 960, 600), mk (Scene::PresetAiFilter, "neon-cyber", 2, 800, 500),
+                mk (Scene::PresetAiFilter, "industrial", 2, 960, 600, 100, 1, true), mk (Scene::PresetAiFilter, "oszilloskop", 2, 800, 500, 100, 1, true),
+                mk (Scene::PresetAiSaveAs, "neon-cyber", 2, 960, 600), mk (Scene::PresetAiSaveAs, "neon-cyber", 2, 800, 500) });
     ui::UserSettings::folder().getChildFile (sqn::kPresetsFolderName).deleteRecursively();
     ui::UserSettings::folder().getChildFile (sqn::kFavouritesFileName).deleteFile();
 

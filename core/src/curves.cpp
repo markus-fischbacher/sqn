@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <utility>
 
 #include "sqn/engine.h"
 #include "sqn/exec.h"
@@ -421,7 +422,170 @@ Curve CurveSource::curve(const Document& d, int slot, float holdBeats, float axi
     return c;
 }
 
-std::optional<float> CurveSource::dragKnob(const Document& d, int slot, int knob, float tx, float ty, const Curve& axes) const {
+// ------------------------------------------------------------------------------------------------ dragging
+
+namespace {
+
+// All distances are in plot units (0..1 along each axis).
+constexpr int kFirstSteps = 64;          // samples over the knob range, then halved where the place moves further than kStepLen
+constexpr float kStepLen = 0.01f;
+constexpr int kMaxDepth = 5;
+constexpr float kSmoothX = 0.035f;       // smoothing: neighbours this close in x ...
+constexpr float kSmoothY = 0.1f;         // ... and y (a larger step belongs to the path)
+constexpr float kNoiseY = 0.045f;        // smoothing moves a place at most this far (about half the grid noise, peak to peak)
+constexpr float kFlatX = 0.004f;         // narrower than this: a vertical piece
+constexpr float kSkeletonTol = 0.012f;   // the smoothed path is reduced to straight pieces that stay this close to it
+constexpr float kReachFactor = 1.5f;     // how far the handle may travel along the path for one pointer move ...
+constexpr float kReachMargin = 0.02f;    // ... plus this
+constexpr float kOnPath = 0.012f;        // the pointer is right on the path ...
+constexpr float kOffPath = 0.04f;        // ... and the reachable places are further than this: go there
+constexpr float kEndSnap = 0.003f;       // this close to an end of the path is the end of the knob range
+constexpr float kPushSnap = 0.02f;       // the same for a pointer pushed past the edge of the box on which that end lies
+constexpr float kBeyond = 0.25f;         // the path is followed this far outside the plot
+constexpr float kWildLength = 4.0f;      // a longer path only comes from a place that hops back and forth
+
+struct Point {
+    float v, x, y;
+};
+
+float len(float dx, float dy) { return std::sqrt(dx * dx + dy * dy); }
+
+// Distance of p from the segment a-b and the position (0..1) of the closest point on it.
+std::pair<float, float> toSegment(float px, float py, float ax, float ay, float bx, float by) {
+    const float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const float t = l2 > 1.0e-12f ? std::clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0.0f, 1.0f) : 0.0f;
+    return {len(px - (ax + t * dx), py - (ay + t * dy)), t};
+}
+
+// The grid noise sits in y (the curve's value between two of its samples): y is replaced by the straight line fitted through the
+// neighbours that are close in x, evaluated at the sample's x. A straight line stays as it is, the ends included, and a vertical
+// piece is left alone.
+std::vector<Point> smoothed(const std::vector<Point>& in) {
+    const int n = static_cast<int>(in.size());
+    std::vector<Point> out = in;
+    for (int i = 0; i < n; ++i) {
+        const Point& c = in[uz(i)];
+        auto near = [&](int j) { return std::fabs(in[uz(j)].x - c.x) <= kSmoothX && std::fabs(in[uz(j)].y - c.y) <= kSmoothY; };
+        int first = i, last = i;
+        while (first > 0 && near(first - 1)) --first;
+        while (last + 1 < n && near(last + 1)) ++last;
+        float mx = 0.0f, my = 0.0f, lo = c.x, hi = c.x;
+        for (int j = first; j <= last; ++j) {
+            mx += in[uz(j)].x;
+            my += in[uz(j)].y;
+            lo = std::min(lo, in[uz(j)].x);
+            hi = std::max(hi, in[uz(j)].x);
+        }
+        if (hi - lo < kFlatX) continue;
+        mx /= static_cast<float>(last - first + 1);
+        my /= static_cast<float>(last - first + 1);
+        float sxx = 0.0f, sxy = 0.0f;
+        for (int j = first; j <= last; ++j) {
+            sxx += (in[uz(j)].x - mx) * (in[uz(j)].x - mx);
+            sxy += (in[uz(j)].x - mx) * (in[uz(j)].y - my);
+        }
+        out[uz(i)].y = std::clamp(my + (sxx > 0.0f ? sxy / sxx : 0.0f) * (c.x - mx), c.y - kNoiseY, c.y + kNoiseY);
+    }
+    return out;
+}
+
+// Makes `s` never fall, keeping it as close to the given values as possible (pool adjacent violators).
+void neverFalling(std::vector<float>& s) {
+    std::vector<std::pair<float, int>> block;  // mean, length
+    for (float v : s) {
+        std::pair<float, int> b{v, 1};
+        while (!block.empty() && block.back().first >= b.first) {
+            const auto a = block.back();
+            block.pop_back();
+            b = {(a.first * static_cast<float>(a.second) + b.first * static_cast<float>(b.second)) / static_cast<float>(a.second + b.second), a.second + b.second};
+        }
+        block.push_back(b);
+    }
+    size_t at = 0;
+    for (const auto& b : block)
+        for (int i = 0; i < b.second; ++i) s[at++] = b.first;
+}
+
+// Douglas-Peucker: the indices of the points that are needed to stay within kSkeletonTol.
+std::vector<int> skeleton(const std::vector<Point>& p) {
+    std::vector<int> keep{0, static_cast<int>(p.size()) - 1};
+    std::vector<std::pair<int, int>> todo{{0, static_cast<int>(p.size()) - 1}};
+    while (!todo.empty()) {
+        const auto [a, b] = todo.back();
+        todo.pop_back();
+        float worst = kSkeletonTol;
+        int at = -1;
+        for (int i = a + 1; i < b; ++i) {
+            const float d = toSegment(p[uz(i)].x, p[uz(i)].y, p[uz(a)].x, p[uz(a)].y, p[uz(b)].x, p[uz(b)].y).first;
+            if (d > worst) { worst = d; at = i; }
+        }
+        if (at < 0) continue;
+        keep.push_back(at);
+        todo.push_back({a, at});
+        todo.push_back({at, b});
+    }
+    std::sort(keep.begin(), keep.end());
+    return keep;
+}
+
+}  // namespace
+
+Drag::Nearest Drag::nearest(float x, float y, float sLo, float sHi) const {
+    Nearest best{s_, 1.0e30f};
+    for (size_t i = 0; i + 1 < path_.size(); ++i) {
+        const Vertex &a = path_[i], &b = path_[i + 1];
+        if (b.s < sLo || a.s > sHi) continue;
+        const float l = b.s - a.s;
+        // The part of the piece inside [sLo, sHi].
+        const float t0 = l > 0.0f ? std::clamp((sLo - a.s) / l, 0.0f, 1.0f) : 0.0f, t1 = l > 0.0f ? std::clamp((sHi - a.s) / l, 0.0f, 1.0f) : 0.0f;
+        const float ax = a.x + t0 * (b.x - a.x), ay = a.y + t0 * (b.y - a.y), bx = a.x + t1 * (b.x - a.x), by = a.y + t1 * (b.y - a.y);
+        const auto [d, t] = toSegment(x, y, ax, ay, bx, by);
+        const float s = a.s + (t0 + t * (t1 - t0)) * l;
+        // Of two places equally near, the one closer to where the handle is.
+        if (d < best.dist - 1.0e-5f || (d < best.dist + 1.0e-5f && std::fabs(s - s_) < std::fabs(best.s - s_))) best = {s, d};
+    }
+    return best;
+}
+
+float Drag::valueAt(float s) const {
+    const float total = path_.empty() ? 0.0f : path_.back().s;
+    if (table_.empty()) return startValue_;
+    if (s <= kEndSnap && total > 2.0f * kEndSnap) return min_;
+    if (s >= total - kEndSnap && total > 2.0f * kEndSnap) return max_;
+    const auto hi = std::lower_bound(table_.begin(), table_.end(), s, [](const Sample& a, float b) { return a.s < b; });
+    if (hi == table_.begin()) return hi->v;
+    if (hi == table_.end()) return table_.back().v;
+    const auto lo = hi - 1;
+    const float l = hi->s - lo->s;
+    return std::clamp(l > 0.0f ? lo->v + (s - lo->s) / l * (hi->v - lo->v) : hi->v, min_, max_);
+}
+
+float Drag::moveTo(float nx, float ny) {
+    if (wild_) return std::clamp(startValue_ + ((nx - lastX_) + (ny - lastY_)) * (max_ - min_), min_, max_);
+    const float x = std::clamp(nx, x0_, x1_), y = std::clamp(ny, y0_, y1_);
+    const float moved = len(x - lastX_, y - lastY_);
+    if (moved < 1.0e-6f && nx == x && ny == y) return valueAt(s_);
+    lastX_ = x;
+    lastY_ = y;
+    const float reach = kReachFactor * moved + kReachMargin;
+    Nearest n = nearest(x, y, s_ - reach, s_ + reach);
+    if (n.dist > kOffPath) {
+        const Nearest anywhere = nearest(x, y, 0.0f, path_.empty() ? 0.0f : path_.back().s);
+        if (anywhere.dist <= kOnPath) n = anywhere;
+    }
+    s_ = n.s;
+    // Past the edge of the box on which the path ends: that is the end, however the last piece of the path is slanted.
+    for (const Vertex* end : {&path_.front(), &path_.back()})
+    {
+        const bool wide = x1_ - x0_ > kPushSnap, high = y1_ - y0_ > kPushSnap;  // a straight path has no edge across it
+        const bool pushed = (wide && ((nx < x0_ && end->x <= x0_ + kFlatX) || (nx > x1_ && end->x >= x1_ - kFlatX))) ||
+                            (high && ((ny < y0_ && end->y <= y0_ + kFlatX) || (ny > y1_ && end->y >= y1_ - kFlatX)));
+        if (pushed && std::fabs(s_ - end->s) <= kPushSnap) s_ = end->s;
+    }
+    return valueAt(s_);
+}
+
+std::optional<Drag> CurveSource::startDrag(const Document& d, int slot, int knob, const Curve& axes) const {
     if (!ok_ || slot < 0 || slot >= static_cast<int>(programs_.size()) || programs_.size() != d.slots.size() || knob < 0 || knob >= kNumKnobs) return std::nullopt;
     const Role role = roles_[uz(slot)];
     const ParamDoc& pd = d.knobs[uz(knob)];
@@ -431,48 +595,119 @@ std::optional<float> CurveSource::dragKnob(const Document& d, int slot, int knob
     FilterState fs;
     fs.type = static_cast<FilterType>(static_cast<int>(d.setting(Setting::FilterType)));
     fs.resonance = static_cast<float>(effectiveSetting(d, Setting::FilterResonance));
-    const float e = knobStep(pd);
+    const float e = knobStep(pd), span = axes.yMax - axes.yMin;
 
-    // Where the handle sits for knob value v, in 0..1 along both axes (the same rule as curve()).
-    auto place = [&](float v) -> std::pair<float, float> {
+    // Where the handle sits for knob value v (the same rule as curve()), inside the plot. false: the knob moves nothing there.
+    auto place = [&](float v, float& x, float& y) {
         Series raw{};
         if (role == Role::Filter) {
             r.run(slot, raw.data(), {knob, v}, true);
             const float fc = filterCutoffHz(raw[0]);
-            return {axes.normX(fc), axes.normY(filterResponseDb(fs.type, fs.resonance, fc, fc))};
+            x = axes.normX(fc);
+            y = axes.normY(filterResponseDb(fs.type, fs.resonance, fc, fc));
+        } else {
+            Series a{}, b{}, da{}, db{}, dm{};
+            r.run(slot, a.data(), {knob, v - e}, true);
+            r.run(slot, raw.data(), {knob, v}, true);
+            r.run(slot, b.data(), {knob, v + e}, true);
+            shape(role, a, da);
+            shape(role, b, db);
+            shape(role, raw, dm);
+            float sens = 0.0f;
+            for (int i = 0; i < kPoints; ++i) sens = std::max(sens, std::fabs(db[uz(i)] - da[uz(i)]));
+            if (sens < 1.0e-3f * span) return false;
+            const Peak pk = sensitivePeak(axes.x, da, db, dm);
+            x = axes.normX(pk.x);
+            y = axes.normY(pk.y);
         }
-        Series a{}, b{}, da{}, db{}, dm{};
-        r.run(slot, a.data(), {knob, v - e}, true);
-        r.run(slot, raw.data(), {knob, v}, true);
-        r.run(slot, b.data(), {knob, v + e}, true);
-        shape(role, a, da);
-        shape(role, b, db);
-        shape(role, raw, dm);
-        const Peak pk = sensitivePeak(axes.x, da, db, dm);
-        return {axes.normX(pk.x), axes.normY(pk.y)};
+        // A place outside the plot is drawn on its edge; the path goes on out there (a little, not to -inf dB), so a pointer on the
+        // edge gives the value that just reaches it, not the far end of the knob.
+        x = std::clamp(x, -kBeyond, 1.0f + kBeyond);
+        y = std::clamp(y, -kBeyond, 1.0f + kBeyond);
+        return true;
     };
-    const float gx = axes.normX(tx), gy = axes.normY(ty);
-    auto dist = [&](float v) {
-        const auto p = place(v);
-        return (p.first - gx) * (p.first - gx) + (p.second - gy) * (p.second - gy);
+
+    Drag drag;
+    drag.min_ = pd.min;
+    drag.max_ = pd.max;
+    drag.startValue_ = std::clamp(effectiveKnob(d, knob), pd.min, pd.max);
+
+    // The path: where the knob moves nothing, the handle stays at the place before (or after) that stretch.
+    std::vector<Point> raw;
+    std::vector<float> missed;  // values before the first place
+    auto add = [&](float v, bool has, float x, float y) {
+        if (!has && raw.empty()) { missed.push_back(v); return; }
+        if (!has) { x = raw.back().x; y = raw.back().y; }
+        for (float m : missed) raw.push_back({m, x, y});
+        missed.clear();
+        raw.push_back({v, x, y});
     };
-    constexpr int kSteps = 48;
-    int bestJ = 0;
-    float bestD = 1.0e30f;
-    for (int j = 0; j <= kSteps; ++j) {
-        const float v = pd.min + (pd.max - pd.min) * static_cast<float>(j) / static_cast<float>(kSteps);
-        const float dd = dist(v);
-        if (dd < bestD) { bestD = dd; bestJ = j; }
+    struct Eval { float v, x, y; bool has; };
+    auto eval = [&](float v) {
+        Eval q{v, 0.0f, 0.0f, false};
+        q.has = place(v, q.x, q.y);
+        return q;
+    };
+    std::function<void(const Eval&, const Eval&, int)> refine = [&](const Eval& a, const Eval& b, int depth) {
+        if (depth < kMaxDepth && a.has && b.has && len(b.x - a.x, b.y - a.y) > kStepLen) {
+            const Eval m = eval(0.5f * (a.v + b.v));
+            refine(a, m, depth + 1);
+            refine(m, b, depth + 1);
+            return;
+        }
+        add(b.v, b.has, b.x, b.y);
+    };
+    Eval prev = eval(pd.min);
+    add(prev.v, prev.has, prev.x, prev.y);
+    for (int j = 1; j <= kFirstSteps; ++j) {
+        const Eval next = eval(j == kFirstSteps ? pd.max : pd.min + (pd.max - pd.min) * static_cast<float>(j) / static_cast<float>(kFirstSteps));
+        refine(prev, next, 0);
+        prev = next;
     }
-    float lo = pd.min + (pd.max - pd.min) * static_cast<float>(std::max(0, bestJ - 1)) / static_cast<float>(kSteps);
-    float hi = pd.min + (pd.max - pd.min) * static_cast<float>(std::min(kSteps, bestJ + 1)) / static_cast<float>(kSteps);
-    constexpr float kInvPhi = 0.6180339887f;
-    for (int it = 0; it < 16; ++it) {
-        const float m1 = hi - (hi - lo) * kInvPhi, m2 = lo + (hi - lo) * kInvPhi;
-        if (dist(m1) < dist(m2)) hi = m2;
-        else lo = m1;
+    if (raw.size() < 2) return std::nullopt;
+
+    const std::vector<Point> sm = smoothed(raw);
+    const std::vector<int> keep = skeleton(sm);
+    drag.path_.push_back({sm.front().x, sm.front().y, 0.0f});
+    drag.x0_ = drag.x1_ = sm.front().x;
+    drag.y0_ = drag.y1_ = sm.front().y;
+    std::vector<float> along{0.0f};  // the arc length of every sample on the skeleton
+    for (size_t k = 1; k < keep.size(); ++k) {
+        const Point &a = sm[uz(keep[k - 1])], &b = sm[uz(keep[k])];
+        const float s0 = drag.path_.back().s, l = len(b.x - a.x, b.y - a.y);
+        for (int i = keep[k - 1] + 1; i <= keep[k]; ++i) along.push_back(s0 + l * (i == keep[k] ? 1.0f : toSegment(sm[uz(i)].x, sm[uz(i)].y, a.x, a.y, b.x, b.y).second));
+        drag.path_.push_back({b.x, b.y, s0 + l});
+        drag.x0_ = std::min(drag.x0_, b.x);
+        drag.x1_ = std::max(drag.x1_, b.x);
+        drag.y0_ = std::min(drag.y0_, b.y);
+        drag.y1_ = std::max(drag.y1_, b.y);
     }
-    return std::clamp(0.5f * (lo + hi), pd.min, pd.max);
+    neverFalling(along);
+    for (size_t i = 0; i < sm.size(); ++i) drag.table_.push_back({along[i], sm[i].v});
+    drag.wild_ = drag.path_.back().s > kWildLength;
+
+    // The handle starts where its present value is.
+    float px = 0.0f, py = 0.0f;
+    const bool has = place(drag.startValue_, px, py);
+    size_t at = 1;
+    while (at + 1 < drag.table_.size() && drag.table_[at].v < drag.startValue_) ++at;
+    const Drag::Sample &lo = drag.table_[at - 1], &hi = drag.table_[at];
+    const float dv = hi.v - lo.v;
+    drag.s_ = lo.s + (dv > 0.0f ? std::clamp((drag.startValue_ - lo.v) / dv, 0.0f, 1.0f) : 0.0f) * (hi.s - lo.s);
+    if (!has) {
+        const auto seg = std::find_if(drag.path_.begin(), drag.path_.end(), [&](const Drag::Vertex& q) { return q.s >= drag.s_; });
+        px = seg != drag.path_.end() ? seg->x : drag.path_.back().x;
+        py = seg != drag.path_.end() ? seg->y : drag.path_.back().y;
+    }
+    drag.lastX_ = drag.wild_ ? px : std::clamp(px, drag.x0_, drag.x1_);
+    drag.lastY_ = drag.wild_ ? py : std::clamp(py, drag.y0_, drag.y1_);
+    return drag;
+}
+
+std::optional<float> CurveSource::dragKnob(const Document& d, int slot, int knob, float tx, float ty, const Curve& axes) const {
+    auto drag = startDrag(d, slot, knob, axes);
+    if (!drag) return std::nullopt;
+    return drag->moveTo(axes.normX(tx), axes.normY(ty));
 }
 
 }  // namespace sqn::curves

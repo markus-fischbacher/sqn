@@ -1356,7 +1356,8 @@ void testCloseDuringWork(const fs::path& dir) {
 
 // A draft with eight macros that drive a knob each: with macro_test that is sixteen renders more.
 std::string macroDraft() {
-    std::string knobs, macros, bindings, sum = "0.0";
+    std::string knobs, macros, bindings, sum = "0.0", waves = "0.0";
+    for (int i = 1; i <= 16; ++i) waves += " + sin(tau * ph * " + std::to_string(i) + ".0)";  // so that computing takes a while
     for (int i = 1; i <= 8; ++i) {
         const std::string n = std::to_string(i), c = i > 1 ? "," : "";
         sum += " + k" + n;
@@ -1366,9 +1367,12 @@ std::string macroDraft() {
     }
     return "\"draft\":{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":["
            "{\"id\":1,\"role\":\"amp\",\"formula\":\"gate * (" + sum + ") / 8\"},"
-           "{\"id\":2,\"role\":\"osc\",\"formula\":\"0.5 * sin(tau * ph)\"}],"
+           "{\"id\":2,\"role\":\"osc\",\"formula\":\"0.03 * (" + waves + ")\"}],"
            "\"knobs\":{" + knobs + "},\"macros\":{" + macros + "},\"macroBindings\":[" + bindings + "]}";
 }
+
+// The descriptor count is not known on every system, so the caller declares it.
+int openDescriptors();
 
 // The macro test of a preview and the check of a draft save, while their instance closes: the last one (the server stops)
 // or one of two (the server stays). Either way M005, and nothing is saved.
@@ -1385,11 +1389,14 @@ void testCloseDuringDraftWork(const fs::path& dir) {
                                    : call("render_preview", instanceArgs(id, "\"macro_test\":true,\"include_picture\":true,"
                                                                              "\"hold_seconds\":4," + macroDraft()));
             a.reads = 0;
+            const int before = openDescriptors();
             auto f = std::async(std::launch::async, [&] { return ask(port, token, q); });
-            // A preview has run its first job; a draft save asks the instance for nothing until its check is done.
-            const auto begin = std::chrono::steady_clock::now();
-            while (a.reads == 0 && std::chrono::steady_clock::now() < begin + milliseconds(save ? 40 : 5000)) service.tick();
-            std::this_thread::sleep_for(milliseconds(5));
+            // A preview has run its first job. A draft save asks the instance for nothing until its check is done: wait for
+            // both ends of the connection, then give the server a moment to begin.
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while ((save ? before >= 0 && openDescriptors() < before + 2 : a.reads == 0) && std::chrono::steady_clock::now() < end)
+                service.tick();
+            std::this_thread::sleep_for(milliseconds(save ? 15 : 5));
             CHECK(f.wait_for(milliseconds(0)) != std::future_status::ready);  // it is still computing
             const auto start = std::chrono::steady_clock::now();
             service.detach(id);

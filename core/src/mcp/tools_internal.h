@@ -56,8 +56,8 @@ struct Listed {
     std::optional<Document> sound;
     std::string name;  // as list_presets gives it
 };
-// The id is only compared with the list; it is never made into a path.
-Listed findListed(const std::filesystem::path& userDir, const std::string& id);
+// The id is only compared with the list; it is never made into a path. `cancelled`: true ends the reading.
+Listed findListed(const std::filesystem::path& userDir, const std::string& id, const std::function<bool()>& cancelled = {});
 ToolResult unknownPreset();
 
 // ---- arguments (they passed the schema, so types and required members are known to be right)

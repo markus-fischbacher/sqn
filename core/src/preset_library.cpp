@@ -213,7 +213,7 @@ const PresetEntry* PresetList::find(std::string_view key) const {
     return nullptr;
 }
 
-std::shared_ptr<const PresetList> scanPresets(const fs::path& userDir) {
+std::shared_ptr<const PresetList> scanPresets(const fs::path& userDir, const std::function<bool(const std::string&)>& wanted) {
     auto list = std::make_shared<PresetList>();
     list->entries = factoryEntries();
     if (!userDir.empty()) {
@@ -229,6 +229,7 @@ std::shared_ptr<const PresetList> scanPresets(const fs::path& userDir) {
                 names.resize(kMaxUserPresets);
             }
             for (const std::string& name : names) {
+                if (wanted && !wanted(name)) continue;
                 const std::optional<std::string> bytes = readFileLimited(folder / pathFromUtf8(name));
                 if (!bytes) {
                     list->unreadable.push_back({withoutControls(name), makeDiagnostic(ErrorId::RFolderUnavailable, 0, 0, {withoutControls(name)})});

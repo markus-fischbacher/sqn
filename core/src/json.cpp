@@ -174,7 +174,16 @@ private:
                 }
                 continue;
             }
-            if (c < 0x80) { out += static_cast<char>(c); ++i_; continue; }
+            if (c < 0x80) {
+                // The whole run of plain characters at once: one by one, a preset folder of long texts took seconds per scan.
+                size_t end = i_ + 1;
+                while (end < s_.size() && static_cast<unsigned char>(s_[end]) >= 0x20 && static_cast<unsigned char>(s_[end]) < 0x80 &&
+                       s_[end] != '"' && s_[end] != '\\')
+                    ++end;
+                out.append(s_.substr(i_, end - i_));
+                i_ = end;
+                continue;
+            }
             // One multi-byte character: validate it as a whole so the error points at its first byte.
             const size_t want = (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
             if (want == 0 || i_ + want > s_.size() || !validUtf8(s_.substr(i_, want))) return fail(ErrorId::FBadUtf8);

@@ -3,6 +3,7 @@
 // temporary folder, and the trash is a folder of its own.
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -11,6 +12,7 @@
 
 #include "sqn/blocks.h"
 #include "sqn/dice.h"
+#include "sqn/json.h"
 #include "sqn/preset_files.h"
 #include "sqn/preset_session.h"
 #include "sqn/ui_logic.h"
@@ -823,6 +825,29 @@ void savedTests() {
     CHECK(code(f.saveAs(sound("Solo", "0"), "user:other file.sqnpatch").error) == "SQN-R004" && box.trash.count == trashed && box.contents() == before);
 }
 
+// A scan reads up to 2000 files of 1 MiB: a long text in one must cost about as much as blank space, not one call per byte.
+void longTextSpeedTest() {
+    constexpr size_t kBytes = 8u << 20;
+    const auto fastest = [](const std::string& text) {
+        double best = 1e18;
+        for (int i = 0; i < 5; ++i) {
+            json::Value v;
+            Diagnostic err;
+            const auto from = std::chrono::steady_clock::now();
+            CHECK(json::parse(text, v, err));
+            best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count());
+        }
+        return best;
+    };
+    const double blank = fastest(std::string(kBytes, ' ') + "1");
+    CHECK(fastest("\"" + std::string(kBytes, 'a') + "\"") < blank * 4);
+    // The runs end where they must: quote, backslash, control character, the first byte of a longer character.
+    json::Value v;
+    Diagnostic err;
+    CHECK(json::parse("\"ab\\ncd\\\"ef\xC3\xA4gh\"", v, err) && v.text == "ab\ncd\"ef\xC3\xA4gh");
+    CHECK(!json::parse("\"ab\ncd\"", v, err) && !json::parse("\"abcd", v, err));
+}
+
 }  // namespace
 
 // Patches with block copies (the block library): the changed mark, back to the original and A/B carry the copies along.
@@ -863,6 +888,7 @@ void blockCopyTests() {
 }
 
 int main() {
+    longTextSpeedTest();
     tagTests();
     aiFilterTests();
     searchTests();

@@ -14,9 +14,13 @@
 
 namespace sqn::mcp {
 // The id is only compared with the list; it is never made into a path.
-Listed findListed(const std::filesystem::path& userDir, const std::string& id) {
+Listed findListed(const std::filesystem::path& userDir, const std::string& id, const std::function<bool()>& cancelled) {
     Listed found;
-    const auto list = scanPresets(userDir);  // held: the entries live as long as it does
+    // Only the file the id names is read; for what comes with the product, none.
+    const auto list = scanPresets(userDir, [&](const std::string& file) {  // held: the entries live as long as it does
+        const std::string key = kUserKeyPrefix + file;
+        return !(cancelled && cancelled()) && (key == id || cleanText(key, 512) == id);
+    });
     for (const PresetEntry& e : list->entries)
         if (!found.preset && (e.key == id || cleanText(e.key, 512) == id)) found.preset = e;
     if (found.preset) found.name = found.preset->name;
@@ -221,7 +225,8 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
     if (ctx.services == nullptr) return noServices();
     const std::string wanted = textArg(args, "category");
     const int category = wanted.empty() ? -1 : tagIndex(wanted);
-    const auto list = scanPresets(ctx.services->userDir);
+    // A folder full of large files takes seconds: a server that is stopping does not wait for the rest of them.
+    const auto list = scanPresets(ctx.services->userDir, [&ctx](const std::string&) { return !ctx.cancelled(); });
     std::string factory, user, templates, sounds;
     // Descriptions only for what comes with the product: the person's own could make the list very long (get_preset has them).
     const auto entry = [](std::string& to, const std::string& key, const std::string& name, int cat, const std::vector<std::string>& tags,
@@ -254,7 +259,7 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
 ToolResult getPreset(const json::Value& args, ToolContext& ctx) {
     if (ctx.services == nullptr) return noServices();
     const std::string id = textArg(args, "id");
-    const Listed found = findListed(ctx.services->userDir, id);
+    const Listed found = findListed(ctx.services->userDir, id, ctx.cancelled);
     if (!found.preset && !found.sound) return unknownPreset();
     const Document& d = found.preset ? found.preset->doc : *found.sound;
     json::Value patch;
@@ -271,7 +276,7 @@ ToolResult getPreset(const json::Value& args, ToolContext& ctx) {
 ToolResult loadPreset(const json::Value& args, ToolContext& ctx) {
     if (ctx.services == nullptr) return noServices();
     const std::string id = textArg(args, "id");
-    const Listed found = findListed(ctx.services->userDir, id);  // read here, never on the message thread
+    const Listed found = findListed(ctx.services->userDir, id, ctx.cancelled);  // read here, never on the message thread
     const std::optional<PresetEntry>& preset = found.preset;
     const std::optional<Document>& sound = found.sound;
     if (!preset && !sound) return unknownPreset();
@@ -329,9 +334,14 @@ std::optional<ToolResult> noRoom(const ToolServices& services, const PresetList&
     return std::nullopt;
 }
 
+// The files counted and nothing read: the folder's content takes seconds to read when it is full.
+std::shared_ptr<const PresetList> countPresets(const std::filesystem::path& userDir) {
+    return scanPresets(userDir, [](const std::string&) { return false; });
+}
+
 // `extra`: more members of a good answer.
 ToolResult writePreset(ToolServices& services, const std::filesystem::path& userDir, const Document& d, const std::string& extra = {}) {
-    const auto list = scanPresets(userDir);
+    const auto list = countPresets(userDir);  // saveAs reads the folder itself
     if (auto no = noRoom(services, *list)) return std::move(*no);
     if (list->userFiles >= kMaxUserPresets)
         return diagnosticError(makeDiagnostic(ErrorId::RTooManyFiles, 0, 1, {std::to_string(kMaxUserPresets)}),

@@ -1020,6 +1020,49 @@ void testPresets(const fs::path& dir) {
     CHECK(succeeded(save("Room")));
 }
 
+// A folder of large foreign files takes long to read: only what a call needs is read, and a stopping server does not wait.
+void testLargeFiles(const fs::path& dir) {
+    fs::remove_all(dir);
+    fs::create_directories(dir / "Presets");
+    Server server(dir);
+    Document d = initDocument();
+    constexpr int kFiles = 60;
+    for (int i = 0; i < kFiles; ++i) {
+        d.name = "big" + std::to_string(i);
+        std::string bytes = serializePatch(d);
+        bytes.insert(1, "\n  \"padding\": \"" + std::string(kMaxPatchFileBytes - bytes.size() - 32, 'a') + "\",");
+        std::ofstream(dir / "Presets" / (d.name + ".sqnpatch"), std::ios::binary) << bytes;
+    }
+    // The fastest of three, so that a busy machine does not decide; all figures are compared with one full read.
+    const auto fastest = [](const std::function<void()>& fn) {
+        double best = 1e18;
+        for (int i = 0; i < 3; ++i) {
+            const auto from = std::chrono::steady_clock::now();
+            fn();
+            best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count());
+        }
+        return best;
+    };
+    std::string r;
+    const double all = fastest([&] { r = server.call("list_presets", "{}"); });
+    CHECK(succeeded(r) && has(r, "user:big59"));
+    CHECK(fastest([&] { r = server.call("get_preset", "{\"id\":\"factory:kick\"}"); }) < all / 4 && succeeded(r));
+    CHECK(fastest([&] { r = server.call("get_preset", "{\"id\":\"user:big7.sqnpatch\"}"); }) < all / 4 && succeeded(r) && has(r, "big7"));
+    // One read of the folder for the names, not one more to count the files.
+    int n = 0;
+    CHECK(fastest([&] {
+              server.services.lastSave = {};
+              r = server.call("save_preset", server.write("\"name\":\"Small " + std::to_string(n++) + "\""));
+          }) < all * 1.6);
+    CHECK(succeeded(r));
+    CHECK(fastest([&] {
+              LogEntry log;
+              server.endpoint.handle(Server::request("tools/call", "list_presets", "\"name\":\"list_presets\",\"arguments\":{},"),
+                                     [] { return true; }, log);
+          }) < all / 4);
+    fs::remove_all(dir);
+}
+
 void testBlocksAndDice(const fs::path& dir) {
     Server server(dir);
     Host& h = server.host;
@@ -2221,6 +2264,7 @@ int main(int argc, char** argv) {
     testStereo();
     testPicture(dir / "picture");
     testPresets(dir / "presets");
+    testLargeFiles(dir / "large");
     testBlocksAndDice(dir / "blocks");
     testDraftPreview(dir / "draft-preview");
     testPresetPreview(dir / "preset-preview");

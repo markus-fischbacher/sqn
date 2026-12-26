@@ -190,7 +190,7 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     if (!renderNotes(d, compiled, played(notes), master, audio, stop, kSeconds, false, kRate, bpm)) return stopped();
     const render::Report m = render::measure(audio);
     const Signal signal = signalOf(audio);
-    const Sound sound = analyse(signal, notes, d.setting(Setting::TuningA4));
+    const SoundValues sound = analyse(signal, notes, d.setting(Setting::TuningA4));
 
     // Each macro at 0 and at 1, everything else as it is, as long as the time lasts.
     std::string macroTest;

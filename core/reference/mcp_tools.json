@@ -1110,7 +1110,7 @@
    "name": "list_presets",
    "title": "List presets",
    "readOnly": true,
-   "description": "The presets that load_preset takes: factory presets, templates, whole sounds and the person's own presets (under \"untrusted\").",
+   "description": "The presets that load_preset takes: factory presets, templates, whole sounds (these with their description) and the person's own presets (under \"untrusted\"). get_preset reads one without loading it.",
    "errors": [
     "R001",
     "R008"
@@ -1136,6 +1136,32 @@
      }
     },
     "additionalProperties": false
+   }
+  },
+  {
+   "name": "get_preset",
+   "title": "Get preset",
+   "readOnly": true,
+   "description": "The whole patch of one entry of list_presets (factory preset, template, whole sound or the person's own) without loading it: the current sound is not touched. Returns {id, category, name, tags, patch}; of the person's own presets all but category stands under \"untrusted\". Read factory presets to learn how a good preset of a category is built. The tag ai marks a preset that was saved by an AI.",
+   "errors": [
+    "M010"
+   ],
+   "example": {
+    "id": "factory:kick"
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "From list_presets."
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "id"
+    ]
    }
   },
   {
@@ -1231,7 +1257,7 @@
    "name": "save_preset",
    "title": "Save preset",
    "readOnly": false,
-   "description": "Saves the current patch, or \"draft\", as a NEW preset in the person's library. With draft (a whole patch as load_patch takes it, see get_reference preset_guide) the current sound is neither read nor changed and revision is not needed; the draft is played and checked first, its level is matched to the factory level, and a silent, never-ending or invalid one is refused with SQN-M021 and the measured values. Never overwrites: a taken name gives SQN-R004 with a free suggestion. Name 1 to 64 characters without / \\ :, not starting with _ or a dot. Description in English, at most 1024 characters. The instance does not change. Returns {saved}, with a draft also {level}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
+   "description": "Saves the current patch, or \"draft\", as a NEW preset in the person's library. With draft (a whole patch as load_patch takes it, see get_reference preset_guide) the current sound is neither read nor changed and revision is not needed; the draft is played and checked first, its level is matched to the factory level, and a silent, never-ending or invalid one is refused with SQN-M021 and the measured values. Never overwrites: a taken name gives SQN-R004 with a free suggestion. Name 1 to 64 characters without / \\ :, not starting with _ or a dot. Description in English, at most 1024 characters. The instance does not change. SQN itself adds the tag ai (\"by AI\") to every preset saved here; it cannot be passed or left out. Returns {saved}, with a draft also {level}. In confirmation mode (the default) it returns {proposal_id, state: \"waiting\"} instead: the person accepts it in the plug-in, ask get_proposal.",
    "errors": [
     "M005",
     "M006",
@@ -1294,7 +1320,7 @@
       "maxItems": 16,
       "items": {
        "type": "string",
-       "maxLength": 32
+       "enum": "@TAGS@"
       }
      },
      "description": {

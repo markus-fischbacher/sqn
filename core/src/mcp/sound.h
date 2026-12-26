@@ -28,14 +28,14 @@ inline constexpr std::array<double, 4> kBandEdges{80.0, 300.0, 2000.0, 8000.0};
 inline constexpr std::array<const char*, 5> kBandNames{"below_80hz", "80_to_300hz", "300_to_2000hz", "2000_to_8000hz", "above_8000hz"};
 
 // Every value without a meaning for this sound is empty (silence: all of them).
-struct Sound {
+struct SoundValues {
     bool silent = true, stillSounding = false;
     std::optional<double> brightnessHz, attackMs, decayMs, levelAtReleaseDb, releaseMs, pitchHz, pitchCents, noiseShare, width,
         monoLossDb, balanceDb;
     std::optional<std::array<double, 5>> energyShare;
 };
-Sound analyse(const Signal& s, const std::vector<PlayedNote>& notes, double tuningA4);
-std::string soundJson(const Sound& s);
+SoundValues analyse(const Signal& s, const std::vector<PlayedNote>& notes, double tuningA4);
+std::string soundJson(const SoundValues& s);
 
 // What the macro test compares: the same notes at two positions of a macro.
 struct Profile {

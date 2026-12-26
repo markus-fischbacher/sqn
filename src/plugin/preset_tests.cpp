@@ -520,6 +520,54 @@ std::string patchText (const std::string& name, const char* amp = "gate")
     return sqn::serializePatch (d);
 }
 
+// The mark of a preset saved by an AI (spec 3b): the button only if there is one, the details, and taking it off.
+void aiMarkTests()
+{
+    std::printf ("preset browser: by AI\n");
+    ui::UserSettings::folder().deleteRecursively();
+    BrowserRig rig;
+    auto* b = &rig.open();
+    CHECK (b->findRow ("Bass") >= 0 && ! b->aiButton().isVisible());
+
+    auto made = sqn::initDocument();
+    made.name = "Machine";
+    made.meta.tags = { "bass", sqn::kAiTag };
+    rig.folder.createDirectory();
+    rig.file ("Machine").replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (made).c_str()), false, false, "\n");
+    const auto bytes = rig.file ("Machine").loadFileAsString();
+    rig.proc.presetService().refresh();
+    rig.settle();
+    CHECK (b->findRow ("Machine") >= 0 && b->aiButton().isVisible() && ! b->aiButton().getToggleState());
+    press (b->aiButton());
+    CHECK (b->aiButton().getToggleState() && b->findRow ("Machine") >= 0 && b->findRow ("Bass") < 0);
+    CHECK (rig.load ("Machine") && b->detailText().contains (ui::tr (ui::Text::preset_ai_only)) && rig.file ("Machine").loadFileAsString() == bytes);
+
+    // Saved again under a new name the mark stays, unless the person takes it off.
+    press (b->footerButton ("saveAs"));
+    int box = -1;
+    for (int i = 0; i < static_cast<int> (sqn::kTags.size()) - sqn::kCategoryCount; ++i)
+        if (b->sheet().tagBox (i).getName() == sqn::kAiTag)
+            box = i;
+    CHECK (box >= 0 && b->sheet().tagBox (box).isVisible() && b->sheet().tagBox (box).getToggleState());
+    b->sheet().nameField().setText ("Machine edited", false);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    CHECK (sqn::hasAiTag (rig.proc.session().document().meta.tags) && b->findRow ("Machine edited") >= 0);
+    press (b->footerButton ("saveAs"));
+    b->sheet().tagBox (box).setToggleState (false, juce::dontSendNotification);
+    b->sheet().nameField().setText ("Mine now", false);
+    press (b->sheet().answerButton (0));
+    rig.settle();
+    CHECK (! sqn::hasAiTag (rig.proc.session().document().meta.tags) && b->findRow ("Mine now") < 0);  // filtered out
+
+    // A sound without the mark is not offered it.
+    press (b->aiButton());
+    CHECK (rig.load ("Bass") && ! b->detailText().contains (ui::tr (ui::Text::preset_ai_only)));
+    press (b->footerButton ("saveAs"));
+    CHECK (b->sheet().isVisible() && ! b->sheet().tagBox (box).isVisible());
+    b->sheet().dismiss();
+}
+
 void browserTests()
 {
     std::printf ("preset browser\n");
@@ -1231,6 +1279,7 @@ int main (int argc, char** argv)
     libraryTests();
     serviceTests();
     browserTests();
+    aiMarkTests();
     staleQuestionTests();
     openFormTests();
     typedTextTests();

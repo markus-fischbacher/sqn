@@ -24,7 +24,11 @@ std::string check(const json::Value& s, const json::Value& v, const std::string&
     if (const json::Value* e = s.find("enum")) {
         bool found = false;
         for (const json::Value& item : e->items) found = found || (v.type == item.type && v.text == item.text);
-        if (!found) return where + " is not one of the allowed values";
+        if (!found) {  // say which there are: a client cannot guess them
+            std::string allowed;
+            for (const json::Value& item : e->items) allowed += (allowed.empty() ? "" : ", ") + item.text;
+            return where + " is not one of the allowed values: " + allowed;
+        }
     }
     if (v.type == Type::Number) {
         if (const json::Value* m = s.find("minimum"); m && v.asDouble() < m->asDouble()) return where + " is below " + m->text;

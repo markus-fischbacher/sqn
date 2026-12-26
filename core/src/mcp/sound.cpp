@@ -49,7 +49,7 @@ double peakOf(const Signal& s) {
 }
 
 // Brightness, band shares and the noise share from the spectrum of the whole render.
-void spectrumValues(const Signal& s, Sound& out) {
+void spectrumValues(const Signal& s, SoundValues& out) {
     static const Fft fft(kSpectrumSize);
     const double binHz = s.rate / kSpectrumSize;
     const size_t first = static_cast<size_t>(kLowestHz / binHz) + 1, last = kSpectrumSize / 2;
@@ -88,7 +88,7 @@ void spectrumValues(const Signal& s, Sound& out) {
 }
 
 // Attack, decay, the level at the release and the tail, from the level in steps of 1 ms.
-void envelopeValues(const Signal& s, const std::vector<PlayedNote>& notes, Sound& out) {
+void envelopeValues(const Signal& s, const std::vector<PlayedNote>& notes, SoundValues& out) {
     const size_t step = static_cast<size_t>(s.rate / 1000.0), count = s.l.size() / step;
     std::vector<double> peak(count), power(count);
     for (size_t i = 0; i < count; ++i)
@@ -173,7 +173,7 @@ std::optional<double> periodAt(const std::vector<double>& x, size_t at, double r
     return std::nullopt;
 }
 
-void pitchValues(const Signal& s, const std::vector<PlayedNote>& notes, double tuningA4, Sound& out) {
+void pitchValues(const Signal& s, const std::vector<PlayedNote>& notes, double tuningA4, SoundValues& out) {
     double off = 0;
     for (const PlayedNote& n : notes) {
         if (n.note != notes.front().note) return;  // several pitches: no single answer
@@ -226,8 +226,8 @@ std::string value(const std::optional<double>& v, double perUnit) {
 
 }  // namespace
 
-Sound analyse(const Signal& s, const std::vector<PlayedNote>& notes, double tuningA4) {
-    Sound out;
+SoundValues analyse(const Signal& s, const std::vector<PlayedNote>& notes, double tuningA4) {
+    SoundValues out;
     out.silent = !(peakOf(s) > kSilentPeak);
     if (out.silent || notes.empty()) return out;
     spectrumValues(s, out);
@@ -237,7 +237,7 @@ Sound analyse(const Signal& s, const std::vector<PlayedNote>& notes, double tuni
     return out;
 }
 
-std::string soundJson(const Sound& s) {
+std::string soundJson(const SoundValues& s) {
     std::string bands = "null";
     if (s.energyShare) {
         bands = "{";

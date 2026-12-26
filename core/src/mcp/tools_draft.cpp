@@ -150,7 +150,7 @@ constexpr const char* kExamplePatch = R"json({
 
 constexpr const char* kGuide =
     "Work on your own: write a draft, render_preview it with \"draft\", correct it, then save_preset with \"draft\". Do not ask the "
-    "person after every step. When all are done, finish with one short list of what you saved. A draft never touches the sound the "
+    "person after every step. First read two or three factory presets of the category (list_presets, get_preset). When all are done, finish with one short list of what you saved. A draft never touches the sound the "
     "person is playing.\n"
     "\n"
     "STRUCTURE. A draft is a .sqnpatch JSON object: format \"sqn-patch\", formatVersion 5, languageVersion 1 (2 if a formula uses "
@@ -171,7 +171,8 @@ constexpr const char* kGuide =
     "\"blocks\"; plain formulas are simpler.\n"
     "LEVEL. save_preset sets patch_gain_db itself to the factory level, so do not tune loudness. Keep signals within -1 to 1. Master "
     "volume and limiter of a draft are ignored, author and licence too.\n"
-    "CATEGORY AND TAGS. Pass category to save_preset and add mood, genre or kind tags from the list below. Description in English.\n"
+    "CATEGORY AND TAGS. Pass category to save_preset and add mood, genre or kind tags from the list below. Description in English. "
+    "SQN marks every preset saved here as made by an AI (tag ai); do not pass that tag.\n"
     "A GOOD PRESET. It sounds musical over the range it is meant for (check a low and a high note). The amp makes it end: it falls "
     "with t_off. Two to four macros change something you can clearly hear over their whole travel. It is not costly: few oversampled "
     "shapers, little unison. Look up functions with get_reference.\n"
@@ -223,6 +224,7 @@ std::string presetGuideJson() {
     }
     std::string categories, tags, settings;
     for (size_t i = 0; i < kTags.size(); ++i) {
+        if (kTags[i].group == TagGroup::Mark) continue;
         std::string& to = static_cast<int>(i) < kCategoryCount ? categories : tags;
         to += std::string(to.empty() ? "" : ",") + jsonString(kTags[i].id);
     }

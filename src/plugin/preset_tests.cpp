@@ -11,6 +11,7 @@
 #include "sqn/ui_logic.h"
 
 #include <cstdio>
+#include <map>
 #include <thread>
 #include <fstream>
 #if ! JUCE_WINDOWS
@@ -422,6 +423,256 @@ void pump (int ms = 30)
     juce::MessageManager::callAsync ([delivered] { *delivered = true; });
     while (! *delivered && mm->runDispatchLoopUntil (1)) {}
 }
+// ---------------------------------------------------------------- what the manual click lists asked a person to check in a DAW
+// A transport as a host shows it to the plug-in.
+struct FakePlayHead : juce::AudioPlayHead
+{
+    bool playing = true;
+    double ppq = 0.0;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo i;
+        i.setBpm (120.0);
+        i.setPpqPosition (ppq);
+        i.setIsPlaying (playing);
+        return i;
+    }
+};
+
+// Appends `blocks` blocks of 512 samples (left channel) to `out`; `midi` goes into the first one.
+void record (SqnProcessor& p, std::vector<float>& out, int blocks, juce::MidiBuffer midi = {}, FakePlayHead* head = nullptr)
+{
+    juce::AudioBuffer<float> b (2, 512);
+    for (int i = 0; i < blocks; ++i)
+    {
+        juce::MidiBuffer m;
+        if (i == 0)
+            m.swapWith (midi);
+        p.processBlock (b, m);
+        out.insert (out.end(), b.getReadPointer (0), b.getReadPointer (0) + 512);
+        if (head != nullptr && head->playing)
+            head->ppq += 512.0 / 48000.0 * 2.0;
+    }
+}
+
+float peakIn (const std::vector<float>& x, size_t from, size_t to)
+{
+    float m = 0.0f;
+    for (size_t i = from; i < juce::jmin (to, x.size()); ++i)
+        m = juce::jmax (m, std::abs (x[i]));
+    return m;
+}
+
+// Largest second difference: a click stands out from what the sound does on its own.
+float stepIn (const std::vector<float>& x, size_t from, size_t to)
+{
+    float m = 0.0f;
+    for (size_t i = juce::jmax (from, size_t (2)); i < juce::jmin (to, x.size()); ++i)
+        m = juce::jmax (m, std::abs (x[i] - 2.0f * x[i - 1] + x[i - 2]));
+    return m;
+}
+
+void reverbOn (SqnProcessor& p)
+{
+    CHECK (p.execute (sqn::SetSetting { sqn::Setting::ReverbOn, 1.0 }).ok);
+    CHECK (p.execute (sqn::SetSetting { sqn::Setting::ReverbMix, 0.4 }).ok);
+}
+
+// Click list "live-hall": the transport stops in the middle of a note. The note releases, the reverb rings out by itself.
+void transportStopTests()
+{
+    std::printf ("the reverb rings out when the transport stops\n");
+    SqnProcessor p;
+    FakePlayHead head;
+    p.setPlayHead (&head);
+    p.presets().load (*sqn::programPreset (4));  // Pad
+    reverbOn (p);
+    p.prepareToPlay (48000.0, 512);
+    std::vector<float> x;
+    record (p, x, 180, down(), &head);
+    const size_t stop = x.size();
+    head.playing = false;
+    record (p, x, 750, up(), &head);  // 8 s: Live ends the clip's notes when it stops
+    CHECK (peakIn (x, stop - 9600, stop) > 0.01f);
+    CHECK (peakIn (x, stop + 24000, stop + 48000) > 0.005f);                 // still there half a second later: not cut off
+    CHECK (stepIn (x, stop - 480, stop + 4800) <= 1.5f * stepIn (x, stop - 9600, stop - 480) + 0.002f);
+    CHECK (peakIn (x, x.size() - 9600, x.size()) < 1.0e-3f);                 // and it ends: nothing hangs
+    head.playing = true;
+    head.ppq = 0.0;
+    std::vector<float> again;
+    record (p, again, 100, down(), &head);
+    CHECK (peakIn (again, 0, again.size()) > 0.01f);
+}
+
+// Phase 2 row 7.8 and phase 3 row 3.7, as far as they go without a DAW: an offline render gives the same samples as playing,
+// and the tail length the plug-in reports (a host renders that much past the clip) holds all of the reverb.
+void offlineRenderTests()
+{
+    std::printf ("an offline render sounds like playing, the reported tail holds the reverb\n");
+    SqnProcessor live, bounce;
+    for (auto* q : { &live, &bounce })
+    {
+        q->presets().load (*sqn::programPreset (2));  // Bass
+        reverbOn (*q);
+        CHECK (q->execute (sqn::SetSetting { sqn::Setting::DelayOn, 1.0 }).ok);
+    }
+    bounce.setNonRealtime (true);
+    live.prepareToPlay (48000.0, 512);
+    bounce.prepareToPlay (48000.0, 512);
+    const double tail = bounce.getTailLengthSeconds();
+    CHECK (tail > 1.0 && tail < 9.0);
+    std::vector<float> a, b;
+    const int after = static_cast<int> ((tail + 2.0) * 48000.0 / 512.0);
+    for (auto [q, x] : { std::pair { &live, &a }, std::pair { &bounce, &b } })
+    {
+        record (*q, *x, 24, down());
+        record (*q, *x, after, up());
+    }
+    CHECK (a.size() == b.size() && std::equal (a.begin(), a.end(), b.begin()));
+    const size_t off = 24 * 512;
+    const size_t end = off + static_cast<size_t> ((0.5 + tail) * 48000.0);  // half a second for the note's own release
+    const float loud = peakIn (b, 0, off);
+    CHECK (loud > 0.05f && peakIn (b, off + 48000, off + 72000) > 0.001f * loud);  // the export holds the reverb
+    CHECK (end < b.size() && peakIn (b, end, b.size()) < 0.001f * loud);           // below -60 dB after the reported length
+}
+
+// What a host records: the edits of each parameter that the plug-in reports.
+struct HostEdits : juce::AudioProcessorParameter::Listener
+{
+    std::map<int, int> begins, ends, values;
+    void parameterValueChanged (int i, float) override { ++values[i]; }
+    void parameterGestureChanged (int i, bool starting) override { ++(starting ? begins : ends)[i]; }
+    void clear() { begins.clear(), ends.clear(), values.clear(); }
+};
+
+// Phase 3 row 3.4 (a track on "Latch" records while the preset changes) and phase 2 row 11.7 (the slot switch is recorded as
+// automation, and an automated switch fades).
+void recordedAutomationTests()
+{
+    std::printf ("what a host records from the plug-in\n");
+    SqnProcessor p;
+    p.prepareToPlay (48000.0, 512);
+    HostEdits edits;
+    for (auto* q : p.hostParams())
+        q->addListener (&edits);
+    std::vector<float> before;
+    for (auto* q : p.hostParams())
+        before.push_back (q->get());
+
+    // A preset change: one closed edit for each parameter whose value changes, nothing for the others, and then silence.
+    // A parameter that stays "touched" or keeps sending would be written on by a latched track.
+    p.presets().load (*sqn::programPreset (2));
+    int moved = 0;
+    const auto params = p.hostParams();
+    for (size_t n = 0; n < params.size(); ++n)
+    {
+        const int i = params[n]->getParameterIndex();
+        const int expected = std::abs (params[n]->get() - before[n]) > 1.0e-6f ? 1 : 0;
+        moved += expected;
+        CHECK (edits.begins[i] == expected && edits.ends[i] == expected && edits.values[i] == expected);
+    }
+    CHECK (moved > 3);
+    edits.clear();
+    std::vector<float> x;
+    for (int i = 0; i < 20; ++i)
+    {
+        record (p, x, 5);
+        pump (30);
+    }
+    int later = 0;
+    for (const auto* m : { &edits.begins, &edits.ends, &edits.values })
+        for (const auto& [index, count] : *m)
+            later += count;
+    CHECK (later == 0);
+
+    // The switch of the first slot, used in the plug-in, reaches the host as one edit.
+    p.presets().loadSound (sqn::initDocument());
+    SqnParam* slotOn[8] = {};
+    for (auto* q : p.hostParams())
+        for (int s = 0; s < 8; ++s)
+            if (q->spec.id == "slot" + std::to_string (s + 1) + "_on")
+                slotOn[s] = q;
+    const auto& slots = p.session().document().slots;
+    int osc = -1;
+    for (size_t s = 0; s < slots.size() && osc < 0; ++s)
+        if (slots[s].role == sqn::Role::Osc)
+            osc = static_cast<int> (s);
+    CHECK (osc >= 0 && slotOn[osc] != nullptr);
+    if (osc < 0 || slotOn[osc] == nullptr)
+        return;
+    auto& on = *slotOn[osc];
+    const int index = on.getParameterIndex();
+    edits.clear();
+    CHECK (p.execute (sqn::SetSlotOption { slots[static_cast<size_t> (osc)].id, sqn::SlotOption::Bypass, 1 }).ok);
+    CHECK (edits.begins[index] == 1 && edits.ends[index] == 1 && edits.values[index] == 1 && on.get() == 0.0f);
+    CHECK (p.execute (sqn::SetSlotOption { slots[static_cast<size_t> (osc)].id, sqn::SlotOption::Bypass, 0 }).ok);
+    CHECK (on.get() == 1.0f);
+
+    // Moved by the host's automation while a note sounds: off, then on again, faded both ways.
+    std::vector<float> y;
+    record (p, y, 40, down());
+    const size_t offAt = y.size();
+    static_cast<juce::AudioProcessorParameter&> (on).setValue (0.0f);
+    record (p, y, 40);
+    const size_t onAt = y.size();
+    static_cast<juce::AudioProcessorParameter&> (on).setValue (1.0f);
+    record (p, y, 40);
+    const float steady = stepIn (y, offAt - 9600, offAt);
+    CHECK (peakIn (y, offAt - 4800, offAt) > 0.05f);
+    CHECK (peakIn (y, onAt - 4800, onAt) < 1.0e-4f);
+    CHECK (peakIn (y, y.size() - 4800, y.size()) > 0.05f);
+    CHECK (stepIn (y, offAt, offAt + 4800) <= 1.5f * steady + 0.002f);
+    CHECK (stepIn (y, onAt, onAt + 4800) <= 1.5f * steady + 0.002f);
+    for (auto* q : p.hostParams())
+        q->removeListener (&edits);
+}
+
+// Phase 2 row 7.10 and phase 3 rows 3.5 and 4.2: a saved project or host preset is the plug-in's state. In a fresh instance
+// the effects, the renamed controls, every value the host shows and the sound are those that were saved.
+void stateKeepsEverythingTests()
+{
+    std::printf ("a saved state brings names, effects, values and sound into a fresh instance\n");
+    SqnProcessor a, b;
+    a.prepareToPlay (48000.0, 512);
+    a.presets().load (*sqn::programPreset (2));
+    CHECK (a.execute (sqn::RenameParam { sqn::ParamKind::Knob, 0, "Cutoff" }).ok);
+    CHECK (a.execute (sqn::RenameParam { sqn::ParamKind::Macro, 0, "Wobble" }).ok);
+    reverbOn (a);
+    CHECK (a.execute (sqn::SetSetting { sqn::Setting::DelayOn, 1.0 }).ok);
+    CHECK (a.execute (sqn::SetSetting { sqn::Setting::DelayFeedback, 0.6 }).ok);
+    CHECK (a.execute (sqn::SetSetting { sqn::Setting::ChorusOn, 1.0 }).ok);
+    for (auto* q : a.hostParams())
+        if (q->spec.id == "m1" || q->spec.id == "k1")
+            q->setValueNotifyingHost (0.83f);
+    a.pollHostParams();
+    const auto saved = stateOf (a);
+
+    b.prepareToPlay (48000.0, 512);
+    b.setStateInformation (saved.data(), static_cast<int> (saved.size()));
+    CHECK (stateOf (b) == saved);
+    const auto pa = a.hostParams(), pb = b.hostParams();
+    CHECK (pa.size() == pb.size() && ! pa.empty());
+    int renamed = 0;
+    for (size_t i = 0; i < pa.size() && i < pb.size(); ++i)
+    {
+        CHECK (pa[i]->getName (64) == pb[i]->getName (64));
+        CHECK (std::abs (pa[i]->get() - pb[i]->get()) < 1.0e-6f);
+        renamed += pb[i]->getName (64) == "Cutoff" || pb[i]->getName (64) == "Wobble" ? 1 : 0;
+    }
+    CHECK (renamed == 2);
+    a.prepareToPlay (48000.0, 512);
+    b.prepareToPlay (48000.0, 512);
+    a.reset();
+    b.reset();
+    std::vector<float> x, y;
+    record (a, x, 100, down());
+    record (b, y, 100, down());
+    float diff = 0.0f;
+    for (size_t i = 0; i < x.size(); ++i)
+        diff = juce::jmax (diff, std::abs (x[i] - y[i]));
+    CHECK (peakIn (x, 0, x.size()) > 0.02f && diff < 1.0e-4f);
+}
+
 void press (juce::Button& b)
 {
     CHECK (b.isEnabled() && b.onClick != nullptr);
@@ -1224,6 +1475,10 @@ int main (int argc, char** argv)
     savingThreadTests();
     keyboardTests();
     programTests (juce::String (argv[1]));
+    transportStopTests();
+    offlineRenderTests();
+    recordedAutomationTests();
+    stateKeepsEverythingTests();
 #if defined(SQN_DEV_TOOLS)
     mailboxTests (juce::File (juce::String (argv[1])));
 #endif

@@ -8,7 +8,7 @@ Ein **Preset** ist ein fertiger Klang zum Spielen. Klick oben auf den Namen: Die
 - **Kategorie**, **Tags**, **Nur Favoriten** und **Werk / Eigene** wirken zusammen.
 - Das Herz vor dem Namen merkt ein Preset als Favorit.
 - Die Raute hinter einem Namen heißt: Das ist Dein eigenes Preset.
-- Mit den Pfeiltasten wählst Du, Enter lädt, Esc schließt.
+- Die Pfeiltasten gehen durch die Liste und laden gleich. So hörst Du durch, während Du spielst. Esc schließt.
 
 ## Speichern und vergleichen
 

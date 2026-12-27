@@ -164,7 +164,7 @@ Tags:      [▾ 2 gewählt]
 - Ein Klick oder Enter lädt. Der Browser bleibt offen, damit man durchhören kann. Ein Doppelklick lädt und schließt ihn (Maxx, 27.12.2026). Kein Anhören beim Überfahren.
 - **Vor und Zurück** gehen durch die gerade gefilterte Liste und springen am Ende an den Anfang. Ist das geladene Preset nicht darin, gilt der erste Eintrag.
 
-**Tastatur:** Pfeil auf/ab wählt, Enter lädt, Esc schließt, Cmd+F setzt in die Suche, Tab wandert durch die Bedienelemente. Tasten wirken nur, wenn das Plugin den Fokus hat. In der App behält das Suchfeld seine Tasten, die Computertastatur spielt dann keine Töne (freigegebene Regel für Textfelder).
+**Tastatur:** Pfeil auf/ab wählt und lädt (Maxx, 27.12.2026; vorher lud erst Enter), bei gehaltener Taste erst nach 0,12 s Ruhe, damit nicht jede Zeile ein Undo-Schritt wird. Enter lädt sofort, Esc schließt, Cmd+F setzt in die Suche, Tab wandert durch die Bedienelemente. Tasten wirken nur, wenn das Plugin den Fokus hat. In der App behält das Suchfeld seine Tasten, die Computertastatur spielt dann keine Töne (freigegebene Regel für Textfelder).
 
 **Marke „geändert“:** Sternchen hinter dem Namen plus Tooltip. SQN merkt sich beim Laden oder Speichern eine Kopie als **Original**. Die Marke steht, wenn sich der Patch nach einem Befehl, Rückgängig oder Wiederholen davon unterscheidet, und geht weg, wenn er wieder gleich ist. Werte, die nur die DAW-Automation bewegt (`Cause::Host`), setzen die Marke nicht.
 

@@ -135,6 +135,11 @@ std::optional<ToolResult> confirmGate(InstanceHost& host) {
     return std::nullopt;
 }
 
+std::optional<ToolResult> tokenGate(const ToolContext& ctx) {
+    if (ctx.services == nullptr || !ctx.services->proposals.tokenKey || ctx.services->proposals.tokenKey() == ctx.tokenKey) return std::nullopt;
+    return toolError(ErrorId::McpToken, "The person renewed the access token. Nothing was changed. Ask them for the new one.");
+}
+
 ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view tool, const Build& build) {
     if (ctx.services == nullptr) return noServices();
     const std::string instance = textArg(args, "instance_id");
@@ -145,6 +150,10 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
     double rate = 48000.0;
     std::string proposal;
     const CallStatus s = ctx.hub.onInstance(instance, [&](InstanceHost& host) {
+        if (auto no = tokenGate(ctx)) {
+            out = std::move(*no);
+            return;
+        }
         if (auto no = writeGate(host, intArg(args, "revision"))) {
             out = std::move(*no);
             return;

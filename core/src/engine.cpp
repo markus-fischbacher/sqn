@@ -15,9 +15,10 @@
 namespace sqn {
 
 namespace {
-constexpr int kQuietSamples = 32;  // a released voice ends after this many silent samples
-}
-namespace {
+
+// A released voice ends after this long a silence: 32 samples at 48 kHz, the same time at every rate. A fixed sample count
+// would end it sooner at high rates and cut the tail of a sound whose Amp closes between its steps.
+constexpr double kQuietSeconds = 32.0 / 48000.0;
 
 // Replaces NaN and infinity by 0. The last safety net after every slot. True if it had to.
 bool sanitize(float* x, int n) {
@@ -559,7 +560,7 @@ void PatchExchange::collectGarbage() {
 
 // ---------------------------------------------------------------- synth
 
-Synth::Synth(int voicePool) : poolSize_(std::clamp(voicePool, 1, kVoicePool)) {
+Synth::Synth(int voicePool) : poolSize_(std::clamp(voicePool, 1, kMaxVoicePool)) {
     for (auto& k : knobSet_) k.store(std::nanf(""), std::memory_order_relaxed);  // NaN = never set: the patch value counts
     for (auto& m : macroSet_) m.store(0.0f, std::memory_order_relaxed);
     for (int i = 0; i < kFxCount; ++i) {
@@ -585,6 +586,7 @@ void Synth::prepare(double sampleRate) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
     controlPeriod_ = controlPeriodFor(sampleRate_);
     fadeLen_ = std::max(1, static_cast<int>(std::lround(0.002 * sampleRate_)));  // 2 ms
+    quietSamples_ = std::max(1, static_cast<int>(std::lround(kQuietSeconds * sampleRate_)));
     swapFadeLen_ = std::max(1, static_cast<int>(std::lround(kPatchChangeFadeSeconds * sampleRate_)));
     clearKeys();
     bendCoef_ = 1.0f - math::exp(-1.0f / static_cast<float>(0.005 * sampleRate_));  // one-pole, time constant 5 ms
@@ -914,7 +916,7 @@ void Synth::cutEffects() {
 
 // Polyphony after the cost rule. A patch with delays has ring memory for kStateVoices voices only: 32 sounding plus those fading out.
 int Synth::effectivePoly() const {
-    int poly = polyphony_;
+    int poly = std::min(polyphony_, poolSize_);  // a small pool yields its oldest voice instead of dropping the new note
     if (current_) {
         if (costLimit_) poly = std::min(poly, cost::voicesAtRate(current_->costPerVoice, sampleRate_, fxCostNs_));  // pure arithmetic, no allocation
         if (current_->delayStride) poly = std::min(poly, kProductPolyphony);
@@ -2132,7 +2134,7 @@ void Synth::renderVoice(Voice& v, int n) {
             const float a = std::clamp(amp[i], 0.0f, 1.0f);
             sig[i] *= v.tSamples + static_cast<uint64_t>(i) < rise ? std::min(a, riseCap(i)) : a;
             v.quiet = a < 1e-5f ? v.quiet + 1 : 0;
-            if (!ends && !v.gate && v.quiet >= kQuietSamples && v.tOffSamples + static_cast<uint64_t>(i) + 1 > offMin) end = i + 1, ends = true;
+            if (!ends && !v.gate && v.quiet >= quietSamples_ && v.tOffSamples + static_cast<uint64_t>(i) + 1 > offMin) end = i + 1, ends = true;
         }
         v.liveLevel = n > 0 ? std::clamp(amp[n - 1], 0.0f, 1.0f) : v.liveLevel;
         if (listen && !(callFlags_ & heard::kAmpOpen) && std::any_of(amp, amp + n, [](float a) { return a > kAudibleLevel; }))

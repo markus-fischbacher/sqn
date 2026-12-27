@@ -944,7 +944,20 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         // the host's automation of the master: the ceiling follows it, far below the person's -24 dB
         const float norm = g.p->getParameters()[(int) iMaster]->getValueForText ("-30");
         g.setParam (iMaster, norm);
-        pump (100);
+        // The document takes a host move over on a timer. Wait for it, not a fixed time: on a busy machine the state saved
+        // below would still hold the old master.
+        const auto savedMaster = [&]
+        {
+            juce::MemoryBlock now;
+            g.p->getStateInformation (now);
+            const auto d = sqn::parsePatch (unwrapState (t.isAu, now));
+            return d.ok ? d.doc.settings[(size_t) sqn::Setting::MasterGainDb] : 0.0;
+        };
+        const auto until = juce::Time::getMillisecondCounter() + 60000;
+        do
+            pump (20);
+        while (savedMaster() > -29.9 && juce::Time::getMillisecondCounter() < until);
+        CHECK (savedMaster() <= -29.9);
         g.run (24000, 512);
         const double low = sounding (g, 50);
         std::printf ("  guard: peak %.1f dBFS at the default master, %.1f dBFS at %s\n", db ((float) usual), db ((float) low),

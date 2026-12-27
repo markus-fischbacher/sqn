@@ -63,7 +63,20 @@ Mit 300 Anschlägen und Loslassen in einem Block (künstlich, wie im Dauerlauf) 
 
 **Ursache:** Das Kostenmodell rechnet nur klingende Stimmen. (1) Jeder Anschlag kostet beim Start selbst Zeit, bei Unison mehrfach. (2) Verdrängte Stimmen rechnen 2 ms weiter, und ihre Zahl ist nur durch den Stimmen-Vorrat begrenzt: `kVoicePool` = 272 (Messgrenze 128 Stimmen), nicht 64. Nur Patches mit `delay` sind auf 64 begrenzt. Die Spec spricht von „32 klingende plus bis zu 32 ausblendende“.
 
-**Vorschlag (ändert den Klang nur in diesen Extremfällen, darum nicht umgesetzt):** den Vorrat im Produkt auf 64 begrenzen (`kStateVoices`) und bei Überlauf die älteste ausblendende Stimme abschneiden. Das begrenzt Punkt 2, nicht die Startkosten aus Punkt 1.
+**Umgesetzt (E10, 27.12.2026, Zweig `feat/voice-pool-tail`):** Der Vorrat im Produkt hat 64 Stimmen; ist er voll, wird die älteste ausblendende abgeschnitten. Die 272 kamen nicht von Unison oder den 2-ms-Blenden, sondern von der Messgrenze: `2 · 128 + 16`. Messwerkzeuge fordern den großen Vorrat weiter an (`kMaxVoicePool`).
+
+**Nachmessung** mit `sqn_bench --burst N` (N Anschläge in **einem** 64-Sample-Block, Anschlagkosten mitgezählt, Polyphonie 32, Werks-Presets). Median aus 15 frischen Prozessen je Fall; Load average 4,9, nebenher Live und Testläufe anderer Arbeiten. Die Werte oben (bis 130 %) stammen aus einem Einzellauf mit anderer Methode und ließen sich so nicht nachstellen.
+
+| Klang | 32 Noten, 48 kHz: vorher → nachher | 16 Noten, 48 kHz | 16 Noten, 176,4 kHz |
+| --- | --- | --- | --- |
+| golden-mist | 45 → 32 % | 22 → 22 % | 85 → 82 % |
+| wide-dawn | 68 → 48 % | 34 → 34 % | 128 → **126 %** |
+| pad | 38 → 25 % | 19 → 18 % | 69 → 66 % |
+| triple-lift | 24 → 23 % | 13 → 13 % | 48 → 46 % |
+
+- Die Grenze nimmt nur den Stau der verdrängten Stimmen weg. Die **Startkosten** je Anschlag bleiben: wide-dawn mit 16 Noten bei 176,4 kHz liegt weiter über 100 %.
+- **Klang:** Alle 69 mitgelieferten Klänge (Presets, Bibliothek, Vorlagen), Akkordfolgen bis 36 Stimmen gleichzeitig, bei 44,1 / 48 / 96 kHz: bitgleich zu vorher. Der Schnitt greift erst, wenn innerhalb von 2 ms (10 ms beim Patch-Wechsel) mehr als 32 Stimmen verdrängt werden.
+- **Knacken beim Schnitt** (künstlich: 3 × 32 Anschläge innerhalb von 2 ms, gegen den Vorrat von 272 verglichen): keine NaN. Weggeschnitten werden bis zu −11 dBFS (triple-lift, Schnitt 1 Sample nach Beginn der Blende), pad bis −30, golden-mist bis −22, wide-dawn bis −18 dBFS. Der Sprung am Schnitt-Sample blieb in allen 16 Fällen unter dem größten Sample-Schritt des gehaltenen Akkords davor (engster Fall triple-lift: −10,6 gegen −9,5 dBFS). Gehört wurde es nicht.
 
 ### B. Ende einer losgelassenen Stimme hängt von der Samplerate ab
 
@@ -71,7 +84,16 @@ Vorlage `euclid-perc`, eine Note, losgelassen nach 0,26 bis 0,27 s, erster Schla
 
 **Ursache:** Eine losgelassene Stimme endet nach `kQuietSamples` = 32 stillen Samples (`core/src/engine.cpp`). Das ist eine feste Zahl von Samples, bei 96 kHz also die halbe Zeit. Klänge, deren Amp an jedem Schrittende kurz auf 0 geht, verlieren ihren Ausklang dann früher.
 
-**Vorschlag:** die Zahl mit der Rate skalieren (`32 · sr / 48000`). Bei 48 kHz bleibt alles bitgleich, die Referenz-Hashes ändern sich nicht. Bei anderen Raten ändert sich der Klang, darum Deine Entscheidung.
+**Umgesetzt (E11, 27.12.2026):** Die Stille wird in Sekunden gemessen (`32/48000` s, gerundet auf Samples: 29 bei 44,1, 32 bei 48, 64 bei 96 kHz).
+
+| `euclid-perc`, Note nach 0,265 s losgelassen | 44,1 | 48 | 88,2 | 96 | 192 kHz |
+| --- | --- | --- | --- | --- | --- |
+| vorher: Spitze nach 0,37 s | −33,0 | −32,9 | Stille | Stille | Stille dBFS |
+| nachher | −33,0 | −32,9 | −32,9 | −32,9 | −32,9 dBFS |
+
+- **48 kHz bitgleich** (alle 69 mitgelieferten Klänge, je ein Lauf mit einzelnen Noten und einer mit schnellen Vierklängen).
+- **Bei anderen Raten ändert sich die Ausgabe**, auch beim normalen Spielen (123 von 138 Läufen bei 44,1 kHz, 122 bei 96 kHz nicht mehr bitgleich). Fast alles liegt unter −96 dBFS. Darüber (größte Sample-Differenz): bei 96 kHz `clay-circle` −20, `euclid-perc` −23, `arpeggio` −42, `golden-melody` −48 dBFS; bei 44,1 kHz nur `euclid-perc` (−37 dBFS: ein Nachschlag nach dem Loslassen entfällt, wie bei 48 kHz). Die RMS der ganzen Läufe ändert sich um höchstens 0,01 dB. Gehört wurde es nicht.
+- Rest: Die Control-Ticks liegen bei 44,1 und 88,2 kHz nicht auf denselben Zeiten wie bei 48 kHz; dort kann das Ende um bis zu einen Tick (0,7 ms) anders liegen.
 
 ## 3. Robustheit
 

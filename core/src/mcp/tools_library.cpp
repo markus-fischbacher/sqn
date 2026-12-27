@@ -351,8 +351,10 @@ std::shared_ptr<const PresetList> countPresets(const std::filesystem::path& user
     return scanPresets(userDir, [](const std::string&) { return false; });
 }
 
-// `extra`: more members of a good answer.
-ToolResult writePreset(ToolServices& services, const std::filesystem::path& userDir, const Document& d, const std::string& extra = {}) {
+// `extra`: more members of a good answer. `stopping` (a write on a server thread): the last instance closes and waits for
+// this thread, so the folder is not read to the end. What the person accepted is written anyway (spec 13.7): no `stopping`.
+ToolResult writePreset(ToolServices& services, const std::filesystem::path& userDir, const Document& d, const std::string& extra = {},
+                       const std::function<bool()>& stopping = {}) {
     const auto list = countPresets(userDir);  // saveAs reads the folder itself
     if (auto no = noRoom(services, *list)) return std::move(*no);
     if (list->userFiles >= kMaxUserPresets)
@@ -361,7 +363,9 @@ ToolResult writePreset(ToolServices& services, const std::filesystem::path& user
     if (serializePatch(d).size() > kMaxPatchFileBytes) return toolError(ErrorId::McpTooLarge, "Nothing was saved: the file would be too large.");
     NoTrash trash;
     PresetFolder folder(userDir, trash);
-    const PresetWrite written = folder.saveAs(d);
+    bool stopped = false;
+    const PresetWrite written = folder.saveAs(d, {}, [&stopping, &stopped] { return stopped = stopping && stopping(); });
+    if (stopped) return ToolResult::callFailed(CallStatus::UnknownInstance);
     if (!written.ok) {
         ToolResult r = diagnosticError(written.error.value_or(Diagnostic{}), "Nothing was saved.");
         if (!written.suggestion.empty()) {
@@ -413,7 +417,10 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
             return toolError(ErrorId::McpTooMany, kOnePerSecond, retryMembers(1));
     }
     {
-        const auto list = scanPresets(services.userDir);
+        // A full folder takes seconds to read: a server that is stopping does not wait for the rest of it.
+        bool stopped = false;
+        const auto list = scanPresets(services.userDir, [&ctx, &stopped](const std::string&) { return !(stopped = stopped || ctx.cancelled()); });
+        if (stopped) return ToolResult::callFailed(CallStatus::UnknownInstance);
         if (auto no = noRoom(services, *list)) return std::move(*no);
         if (const std::string free = freePresetName(*list, name); free != name) {
             ToolResult r = diagnosticError(makeDiagnostic(ErrorId::RNameTaken, 0, 1, {name, free}), "Nothing was saved. Use another name.");
@@ -473,6 +480,10 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
     bool write = false;
     // In the window of `instance`: the one named, or without a name the first that can show a proposal.
     const auto decide = [&](InstanceHost& host, const std::string& instance) {
+        if (auto no = tokenGate(ctx)) {
+            out = std::move(*no);
+            return;
+        }
         if (host.renderingOffline()) {
             out = toolError(ErrorId::McpNotNow, "The project is being exported. Try again after the export.", retryMembers(10));
             return;
@@ -540,7 +551,7 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
         return kept(std::move(out));
     }
     services.lastSave = now;
-    return kept(writePreset(services, services.userDir, d, level));
+    return kept(writePreset(services, services.userDir, d, level, ctx.cancelled));
 }
 
 ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
@@ -601,10 +612,15 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     std::string clicks = "\"clicks\":" + clicksJson(snapshot, 0.0, late);
     clicks += clockClicksMember(snapshot, late);
     if (!confirm) {  // the measurement takes seconds: the person may have switched the confirmation on or closed the access
-        const CallStatus still = ctx.hub.onInstance(textArg(args, "instance_id"), [&](InstanceHost& host) { confirm = host.confirmRequired(); });
+        const CallStatus still = ctx.hub.onInstance(textArg(args, "instance_id"), [&](InstanceHost& host) {
+            no = tokenGate(ctx);
+            confirm = host.confirmRequired();
+        });
         if (still != CallStatus::Ok) return ToolResult::callFailed(still);
+        if (no) return *no;
     }
-    if (!confirm) return writePreset(*ctx.services, ctx.services->userDir, snapshot, clicks);  // on this thread: files are not for the message thread
+    // On this thread: files are not for the message thread.
+    if (!confirm) return writePreset(*ctx.services, ctx.services->userDir, snapshot, clicks, ctx.cancelled);
 
     const std::filesystem::path userDir = ctx.services->userDir;
     ToolServices* const services = ctx.services;  // it outlives its proposals

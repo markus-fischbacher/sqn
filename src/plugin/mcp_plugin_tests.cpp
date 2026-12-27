@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The MCP server inside the plug-in (McpLink.h): off by default, follows the switch through the processor's timer,
 // lists the instances, closes the port with the last one. Needs SQN_USER_DIR (never the real folder) and SQN_MCP_PORT=0.
+#include <atomic>
+#include <chrono>
 #include <functional>
 #include <cstdio>
 #include <cstdlib>
@@ -95,6 +97,14 @@ bool saveSaysGuarded (SqnProcessor& p)
     return block.toString().contains ("ai_unreleased");
 }
 
+// Until the load another thread has posted waits for the message thread: a fixed time is too short on a busy machine.
+void untilWaiting (SqnProcessor& p)
+{
+    for (int i = 0; i < 4000 && ! p.loadWaitingForTest(); ++i)
+        juce::Thread::sleep (2);
+    CHECK (p.loadWaitingForTest());
+}
+
 // While a state or a program from another thread waits, a save carries the guard's note exactly if the sound it stands for
 // is guarded: the VST3 repeat of the program keeps the sound and its note, a chosen program ends both.
 void testWaitingLoadsKeepTheNote()
@@ -109,14 +119,14 @@ void testWaitingLoadsKeepTheNote()
     CHECK (guarded.toString().contains ("ai_unreleased") && saveSaysGuarded (*p));
 
     std::thread state ([&] { p->setStateInformation (guarded.getData(), (int) guarded.getSize()); });
-    juce::Thread::sleep (200);
+    untilWaiting (*p);
     CHECK (saveSaysGuarded (*p));
     pump (200);
     state.join();
     for (const int program : { 1, 2 })  // the repeat, then a choice
     {
         std::thread load ([&] { p->setCurrentProgram (program); });
-        juce::Thread::sleep (200);
+        untilWaiting (*p);
         CHECK (saveSaysGuarded (*p) == (program == 1));
         pump (200);
         load.join();
@@ -126,7 +136,7 @@ void testWaitingLoadsKeepTheNote()
     // "Klang behalten" clicked while a guarded state waits: that one has not been heard, so it is loaded and not kept.
     const auto shown = measuredGuard (*p);
     std::thread again ([&] { p->setStateInformation (guarded.getData(), (int) guarded.getSize()); });
-    juce::Thread::sleep (200);
+    untilWaiting (*p);
     p->mcp().keepSound (shown);
     CHECK (p->session().guarded() && saveSaysGuarded (*p));
     again.join();
@@ -292,6 +302,23 @@ int main()
         const auto list = post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",");
         CHECK (list.contains (a->mcp().instanceId().c_str()) && list.contains (b->mcp().instanceId().c_str()));
         CHECK (list.contains ("Kick track"));
+        {  // an AU host may name the track from a thread of its own, while the list is read (ThreadSanitizer sees a race)
+            std::atomic<bool> stop { false };
+            std::thread host ([&]
+            {
+                for (int i = 0; ! stop; ++i)
+                {
+                    juce::AudioProcessor::TrackProperties renamed;
+                    renamed.name = juce::String (i % 2 != 0 ? "Kick track, renamed by a host thread" : "Kick track");
+                    b->updateTrackProperties (renamed);
+                    std::this_thread::sleep_for (std::chrono::microseconds (100));
+                }
+            });
+            for (int i = 0; i < 5; ++i)
+                CHECK (post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",").contains ("Kick track"));
+            stop = true;
+            host.join();
+        }
         const juce::String idB (b->mcp().instanceId());
         const auto call = "\"name\":\"get_status\",\"arguments\":{\"instance_id\":\"" + idB + "\"},";
         CHECK (post (port, "tools/call", "get_status", call).contains ("\"published\":true"));
@@ -348,7 +375,7 @@ int main()
             doc.name = "Waiting sound";
             const auto state = sqn::serializePatch (doc);
             std::thread loader ([&] { a->setStateInformation (state.data(), (int) state.size()); });
-            juce::Thread::sleep (200);
+            untilWaiting (*a);
             const auto answer = post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",",
                                       [] { ui::McpLink::service().tick(); juce::Thread::sleep (2); });
             CHECK (answer.contains ("Waiting sound"));
@@ -369,7 +396,7 @@ int main()
             doc.name = "Another sound";
             const auto other = sqn::serializePatch (doc);
             std::thread second ([&] { a->setStateInformation (other.data(), (int) other.size()); });
-            juce::Thread::sleep (200);
+            untilWaiting (*a);
             CHECK (a->mcp().accept (proposal) == sqn::mcp::AcceptStatus::Expired);
             CHECK (a->session().document().name == "Another sound");
             second.join();
@@ -380,7 +407,7 @@ int main()
             const auto third = sqn::serializePatch (doc);
             const auto label = measuredGuard (*a);
             std::thread last ([&] { a->setStateInformation (third.data(), (int) third.size()); });
-            juce::Thread::sleep (200);
+            untilWaiting (*a);
             const auto releases = a->session().releases();
             a->mcp().keepSound (label);
             CHECK (a->session().document().name == "Third sound" && a->session().releases() == releases);

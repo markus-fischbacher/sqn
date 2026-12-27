@@ -154,8 +154,11 @@ void McpLink::keepSound (uint64_t measured)
 
 std::string McpLink::displayName()
 {
-    if (trackName.isNotEmpty())
-        return trackName.toStdString();
+    {
+        const std::lock_guard<std::mutex> lock (trackNameMutex);
+        if (trackName.isNotEmpty())
+            return trackName.toStdString();
+    }
     const auto& patch = proc.session().document().name;
     return patch.empty() ? std::string ("Sine Qua Non") : patch;
 }

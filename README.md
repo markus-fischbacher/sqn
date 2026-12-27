@@ -14,7 +14,7 @@ Sounds and file formats can still change. Start at a low volume: a synthesizer c
 
 - **macOS 11 (Big Sur) or newer on Apple Silicon (M1 and later) only.** No Intel Macs, no Rosetta, no Universal Binary.
 - Formats: VST3, AU (Audio Unit) and a standalone app.
-- Tested hosts: **Ableton Live** and **Logic Pro** (Logic: AU). Other hosts may work but are not tested.
+- Tested host: **Ableton Live** (VST3, AU). **Logic Pro** (AU) was last tested by hand with an earlier build (23 December 2026), not with this version; Apple's `auval` passes. Other hosts may work but are not tested.
 - Windows (VST3, app) is planned but **not supported yet**; the preview builds are unsigned and barely tested. Linux is only built in CI, not tested and not supported.
 
 ## Installing a build (unsigned)

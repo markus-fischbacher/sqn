@@ -38,7 +38,7 @@ Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und m
 ## Bekannte Grenzen
 
 - Nur Apple Silicon, ab macOS 11. Windows und Linux gehören nicht zu dieser Beta.
-- Getestet werden Ableton Live und Logic Pro. Andere DAWs sind ungeprüft, Berichte sind willkommen.
+- Getestet ist Ableton Live. In Logic Pro ist diese Version noch nicht von Hand geprüft, Berichte von dort helfen besonders. Andere DAWs sind ungeprüft, Berichte sind willkommen.
 - Nicht notarisiert, deshalb die Warnung von macOS.
 - Bis zu 32 Stimmen (Standard 16). Aufwendige Klänge haben eine kleinere Obergrenze, SQN meldet das.
 - Der Würfel kennt Kick, Bass, Arp, Pad, Stab und FX.

@@ -41,7 +41,7 @@ A ZIP `SQN-<version>-<build>-mac-arm64.zip` (SQN is short for Sine Qua Non, `<bu
 ## You need
 
 - a Mac with **Apple Silicon** (M1 or newer) and **macOS 11** or newer. Intel Macs do not work.
-- Ableton Live (VST3 or AU) or Logic Pro (AU). Without a DAW the app is enough.
+- Ableton Live (VST3 or AU) or Logic Pro (AU). Without a DAW the app is enough. This version has not been tested by hand in Logic; the last one was an earlier build (23 December 2026).
 - about 150 MB of free space for the ZIP, the unzipped folder and the installed files.
 
 ## Why macOS warns you

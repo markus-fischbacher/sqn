@@ -31,7 +31,7 @@ Er baut, testet, installiert, startet Live neu und trägt `auto ok` ein. `auto: 
 
 | Nr | Schritt | Erwartet | Ergebnis | Notiz |
 | --- | --- | --- | --- | --- |
-| 2.1 | H1: Preset-Liste, die Live Skripten zeigt (VST3, AU) | Kick, Bass, Arp, Pad stehen darin. „nicht gelaufen“: Live gibt die Liste nicht heraus, dann zählt Zeile 4.1 | auto: nicht gelaufen (sqn_live_tests) | |
+| 2.1 | H1: Preset-Liste, die Live Skripten zeigt (VST3, AU) | Kick, Bass, Arp, Pad stehen darin. „nicht gelaufen“: Live gibt die Liste nicht heraus, dann zählt Zeile 4.1 | auto: nicht gelaufen (sqn_live_tests) | Von Hand: nicht getestet (Maxx, 27.12.2026: übersprungen, wird nicht nachgeholt) |
 | 2.2 | Parameterliste in Live (VST3) | „Program“ genau einmal, die bisherigen Namen unverändert | auto ok (2026-12-24, sqn_live_tests) | |
 | 2.3 | H2: Programm wählen, ändern, Spur duplizieren, Gerät löschen und Rückgängig (VST3, AU) | Immer der geänderte Klang, nie wieder das Werks-Preset darüber | auto ok (2026-12-24, sqn_live_tests) | |
 | 2.4 | H2: Set speichern, Live neu starten, Set öffnen (VST3, AU, nur mit `--reopen`) | Nach dem Öffnen der geänderte Klang | auto ok (2026-12-24, sqn_live_tests) | |
@@ -48,17 +48,17 @@ Er baut, testet, installiert, startet Live neu und trägt `auto ok` ein. `auto: 
 | --- | --- | --- | --- | --- |
 | 3.1 | Hören: die Hörseite der Würfe (`cmake --build build/coreonly --target hoermappe_wuerfel_netz`, der Agent öffnet sie), etwa 10 Minuten | Die meisten Würfe sind brauchbar, keiner ist unangenehm; Auswahl kopieren und dem Agenten geben | | |
 | 3.2 | Hören: die Entwürfe neuer Bausteine und die Rausch-Hi-Hat (Hörseite vom Agenten), etwa 10 Minuten | Du gibst jeden frei oder lehnst ihn ab | | |
-| 3.3 | Aussehen: Würfel-Bereich, Preset-Browser und Bibliothek in Live bei kleinem und großem Fenster | Verständlich, nichts abgeschnitten, gefällt Dir | | |
-| 3.4 | H6: Spur auf „Latch“, im Arrangement aufnehmen, Preset im Plugin wechseln | Aufgezeichnet wird höchstens der Wechsel selbst; danach lässt sich die Automation normal löschen. Notiere, was aufgezeichnet wurde | | |
-| 3.5 | H4: Klang ändern, in Live als Preset speichern (Diskette am Gerät), anderes wählen, gespeichertes laden | Der geänderte Klang ist wieder da, Regler-Namen wie vorher | | |
-| 3.6 | H5: eine `.sqnpatch`-Datei aus dem Finder ins Plugin-Fenster ziehen | Die Datei lädt; eine andere Datei wird abgelehnt | | |
-| 3.7 | H3: das Set aus 3.4 oder einen Clip mit „Program“-Automation exportieren (Bounce) und die Datei anhören | Die Preset-Wechsel sind wie beim Abspielen zu hören | | |
+| 3.3 | Aussehen: Würfel-Bereich, Preset-Browser und Bibliothek in Live bei kleinem und großem Fenster | Verständlich, nichts abgeschnitten, gefällt Dir | ok | Maxx, 27.12.2026, Stand a88604c |
+| 3.4 | H6: Spur auf „Latch“, im Arrangement aufnehmen, Preset im Plugin wechseln | Aufgezeichnet wird höchstens der Wechsel selbst; danach lässt sich die Automation normal löschen. Notiere, was aufgezeichnet wurde | nicht getestet | Maxx, 27.12.2026, Stand a88604c: übersprungen, wird nicht nachgeholt |
+| 3.5 | H4: Klang ändern, in Live als Preset speichern (Diskette am Gerät), anderes wählen, gespeichertes laden | Der geänderte Klang ist wieder da, Regler-Namen wie vorher | ok | Maxx, 27.12.2026, Stand a88604c |
+| 3.6 | H5: eine `.sqnpatch`-Datei aus dem Finder ins Plugin-Fenster ziehen | Die Datei lädt; eine andere Datei wird abgelehnt | ok | Maxx, 27.12.2026, Stand a88604c |
+| 3.7 | H3: das Set aus 3.4 oder einen Clip mit „Program“-Automation exportieren (Bounce) und die Datei anhören | Die Preset-Wechsel sind wie beim Abspielen zu hören | nicht getestet | Maxx, 27.12.2026, Stand a88604c: übersprungen, wird nicht nachgeholt |
 
 ## 4. Von Hand in Logic Pro, am Ende der Phase (etwa 10 Minuten)
 
 | Nr | Schritt | Erwartet | Ergebnis | Notiz |
 | --- | --- | --- | --- | --- |
-| 4.1 | H1 und H2: Werks-Preset im Preset-Menü des Plugin-Fensters wählen, ein Macro ändern, Projekt speichern, schließen, öffnen; Spur duplizieren | Die Werks-Presets stehen im Menü; nach dem Öffnen und in der Kopie der geänderte Klang | | |
-| 4.2 | H4: in Logic als Einstellung speichern (`.aupreset`), anderes wählen, gespeicherte laden | Der geänderte Klang ist wieder da | | |
-| 4.3 | H7: im Plugin ein Preset speichern, „Ordner öffnen“, das Preset löschen | Datei liegt im Ordner, der Finder öffnet ihn, die gelöschte Datei ist im Papierkorb | | |
-| 4.4 | Während eine Note klingt: Preset vor und zurück, einmal würfeln | Klingt weiter, kein Knacken | | |
+| 4.1 | H1 und H2: Werks-Preset im Preset-Menü des Plugin-Fensters wählen, ein Macro ändern, Projekt speichern, schließen, öffnen; Spur duplizieren | Die Werks-Presets stehen im Menü; nach dem Öffnen und in der Kopie der geänderte Klang | nicht getestet | Maxx, 27.12.2026: übersprungen, wird nicht nachgeholt |
+| 4.2 | H4: in Logic als Einstellung speichern (`.aupreset`), anderes wählen, gespeicherte laden | Der geänderte Klang ist wieder da | nicht getestet | Maxx, 27.12.2026: übersprungen, wird nicht nachgeholt |
+| 4.3 | H7: im Plugin ein Preset speichern, „Ordner öffnen“, das Preset löschen | Datei liegt im Ordner, der Finder öffnet ihn, die gelöschte Datei ist im Papierkorb | nicht getestet | Maxx, 27.12.2026: übersprungen, wird nicht nachgeholt |
+| 4.4 | Während eine Note klingt: Preset vor und zurück, einmal würfeln | Klingt weiter, kein Knacken | nicht getestet | Maxx, 27.12.2026: übersprungen, wird nicht nachgeholt |

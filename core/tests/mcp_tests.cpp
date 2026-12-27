@@ -716,6 +716,17 @@ void testSources() {
             if (e.path().filename() != "tools_render.cpp")
                 CHECK(!has(s, "sqn/engine.h") && !has(s, "Synth") && !has(s, "->process(") && !has(s, ".process("));
             CHECK(!has(s, "PatchExchange") && !has(s, "setSynth"));
+            // Spec 3.4: no client can make SQN start a program or go out into the network.
+            for (const char* call : {"system(", "popen", "posix_spawn", "execv", "execl", "fork(", "CreateProcess", "ShellExecute",
+                                     "getaddrinfo", "gethostbyname", "INADDR_ANY"})
+                CHECK(!has(s, call));
+            // The only socket that connects anywhere is the probe for a free port, and it uses the loopback address.
+            if (e.path().filename() == "server.cpp") {
+                const size_t first = s.find("::connect(");
+                CHECK(first != std::string::npos && s.find("::connect(", first + 1) == std::string::npos);
+            } else {
+                CHECK(!has(s, "::connect("));
+            }
         }
     CHECK(files >= 12);
 }

@@ -11,5 +11,6 @@ You will get a reply as soon as the maintainer can, but this is a one-person hob
 
 SQN is pre-alpha (Phase 3). Only the newest preview pre-release and the `main` branch get fixes; older previews do not.
 
-SQN opens no network connection, has no telemetry and no update check: check the
+SQN makes no connection to the internet, has no telemetry and no update check. Only with AI access switched on (off by default) it
+listens on `127.0.0.1`, reachable from the same computer and protected by a token. Check the
 [releases page](https://github.com/markus-fischbacher/sqn/releases) for a newer version yourself.

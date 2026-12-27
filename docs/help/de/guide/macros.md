@@ -11,7 +11,7 @@ In der Ansicht **Einfach** stehen die Macros oben. Ist eines blass, tut es in di
 Das geht in der Ansicht **Experte**, zwei Wege:
 
 - Reiter **Regler**: Rechtsklick auf den Regler, **Mit Macro verbinden**, dann `M1` bis `M8`.
-- Reiter **Klang**: unter dem Macro auf **Lernen** klicken, dann den Regler bewegen.
+- Reiter **Klang**: Rechtsklick auf das Macro, **Regler verbinden (Lernen)**, dann den Regler bewegen. **Esc** bricht ab.
 
 Unter dem Regler erscheint ein Balken. Seine zwei Enden sagen, welchen Bereich das Macro überstreicht. Solange die Verbindung besteht, bestimmt das Macro den Wert. **Verbindung lösen** im Rechtsklick-Menü trennt sie.
 

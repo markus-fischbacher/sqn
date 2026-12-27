@@ -903,17 +903,13 @@
   "de": "Noch kein Regler in Benutzung. Schreibe zum Beispiel k1 in eine Formel, dann erscheint er hier.",
   "en": "No knob in use yet. Write k1 in a formula, for example, and it appears here."
  },
- "macro.learn_button": {
-  "de": "Lernen",
-  "en": "Learn"
- },
  "macro.learn_hint": {
-  "de": "Lernmodus: Bewege einen Regler, um ihn mit {macro} zu verbinden. Esc oder ein weiterer Klick beendet.",
-  "en": "Learn mode: move a knob to connect it to {macro}. Esc or another click ends it."
+  "de": "Lernmodus: Bewege einen Regler, um ihn mit {macro} zu verbinden. Esc beendet.",
+  "en": "Learn mode: move a knob to connect it to {macro}. Esc ends it."
  },
- "macro.learn_tooltip": {
-  "de": "Klick, dann bewege einen Regler im Tab „Regler“, um ihn mit diesem Macro zu verbinden. Esc beendet.",
-  "en": "Click, then move a knob in the “Knobs” tab to connect it to this macro. Esc ends it."
+ "macro.learn_menu": {
+  "de": "Regler verbinden (Lernen)",
+  "en": "Connect a knob (learn)"
  },
  "macro.learned": {
   "de": "{knob} ist jetzt mit {macro} verbunden.",

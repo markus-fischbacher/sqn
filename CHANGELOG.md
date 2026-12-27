@@ -49,6 +49,7 @@ The coming beta, version 0.3.0. Changes since the preview `v0.2.0-preview.4`.
 
 ### Changed
 
+- The "Learn" button under each macro is gone: right-click a macro in the Expert view and choose "Connect a knob (learn)".
 - Much less CPU, with identical sound.
 - Factory presets and start templates have named macros. The dots on the canvas cables move only where signal flows.
 - Loading a preset or throwing the dice keeps your Master volume. Held notes continue with the new sound, echo and reverb tails ring out.

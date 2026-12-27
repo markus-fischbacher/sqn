@@ -13,7 +13,7 @@ In einer DAW kommen Tasten erst an, wenn Du vorher in das Fenster von SQN geklic
 | **Cmd** (Strg) mit **+** oder **−** | Fenster größer oder kleiner zoomen, 75 bis 200 % |
 | **Cmd+0** (Strg+0) | Zoom zurück auf 100 % |
 | **Cmd+B** (Strg+B), nur Ansicht Experte | [Bibliothek](../blocks/index.md) öffnen und schließen |
-| **Esc** | Schließt, was oben liegt: Preset-Liste, Vorlagen-Auswahl, Bibliothek, Hilfe, „Audio und MIDI“, die kurze Führung. Bricht „Lernen“ und „MIDI-Learn“ ab |
+| **Esc** | Schließt, was oben liegt: Preset-Liste, Vorlagen-Auswahl, Bibliothek, Hilfe, „Audio und MIDI“, die kurze Führung. Bricht „Regler verbinden (Lernen)“ und „MIDI-Learn“ ab |
 | **Tab** | Zum nächsten Bedienelement; **Enter** drückt den Knopf, der den Rahmen hat |
 | Ecke des Fensters ziehen | Fenstergröße ändern |
 
@@ -52,7 +52,7 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | **Cmd-Klick** (Windows: Strg-Klick) auf `k1`, `m1` oder `s2` in einer Formel | Springt zum Regler, zum Macro oder in die Formel. Ohne Maus: **Umschalt+F10** in der Formel, dann **Gehe zu …** |
 | Rechtsklick auf einen Regler eines Effekts | Mit [Macro](macros.md) verbinden oder Verbindung lösen |
 | Doppelklick auf den Namen eines Reglers oder Macros | Umbenennen |
-| Klick auf **Lernen** unter einem Macro, dann einen Regler ziehen | Verbindet beide |
+| Rechtsklick auf ein Macro im Reiter **Klang**, **Regler verbinden (Lernen)**, dann einen Regler ziehen | Verbindet beide |
 | Balken unter einem verbundenen Regler ziehen | An einem Ende: diese Grenze verschieben. In der Mitte: den ganzen Bereich verschieben. Mit **Umschalt** fein |
 | Klick auf ein Schloss | Vor dem [Würfel](wuerfel.md) schützen oder wieder freigeben |
 

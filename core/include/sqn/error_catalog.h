@@ -125,6 +125,28 @@ enum class ErrorId : uint16_t {
     DiceNothingToMutate = 5003,  // SQN-D003
     DiceBadSeed = 5004,  // SQN-D004
     DiceOtherVersion = 5005,  // SQN-D005
+    McpToken = 7001,  // SQN-M001
+    McpOriginOrHost = 7002,  // SQN-M002
+    McpTooLarge = 7003,  // SQN-M003
+    McpTooMany = 7004,  // SQN-M004
+    McpUnknownInstance = 7005,  // SQN-M005
+    McpStaleRevision = 7006,  // SQN-M006
+    McpPluginBusy = 7007,  // SQN-M007
+    McpProposalGone = 7008,  // SQN-M008
+    McpNotNow = 7009,  // SQN-M009
+    McpUnknownPreset = 7010,  // SQN-M010
+    McpSettingLocked = 7011,  // SQN-M011
+    McpRenderLimit = 7012,  // SQN-M012
+    McpUnknownReference = 7013,  // SQN-M013
+    McpLimiterKept = 7014,  // SQN-M014
+    McpNothingToUndo = 7015,  // SQN-M015
+    McpUnknownBlock = 7016,  // SQN-M016
+    McpBlockVersion = 7017,  // SQN-M017
+    McpAudioOff = 7018,  // SQN-M018
+    McpNoFreeKnob = 7019,  // SQN-M019
+    McpNoKnobForNumber = 7020,  // SQN-M020
+    McpDraftRefused = 7021,  // SQN-M021
+    McpUnknownDraft = 7022,  // SQN-M022
 };
 
 struct ErrorInfo {
@@ -745,6 +767,116 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Der Seed stammt von Würfel-Version {version}",
      "The seed comes from dice version {version}",
      nullptr, "dice_other_version", 0, nullptr, "9", false},
+    {ErrorId::McpToken, "SQN-M001", "mcp_token", "",
+     "Zugangs-Token fehlt oder ist falsch", "Access token missing or wrong",
+     "Das Zugangs-Token fehlt oder ist falsch.",
+     "The access token is missing or wrong.",
+     nullptr, "mcp_token", 0, nullptr, "", false},
+    {ErrorId::McpOriginOrHost, "SQN-M002", "mcp_origin_or_host", "",
+     "Anfrage von unerwarteter Herkunft abgelehnt", "Request with unexpected origin refused",
+     "Die Anfrage nennt eine Herkunft (Origin) oder eine Adresse (Host), die der MCP-Server nicht annimmt.",
+     "The request names an Origin or Host that the MCP server does not accept.",
+     nullptr, "mcp_origin", 0, nullptr, "", false},
+    {ErrorId::McpTooLarge, "SQN-M003", "mcp_too_large", "",
+     "Anfrage zu groß", "Request too large",
+     "Die Anfrage ist größer, als der MCP-Server annimmt.",
+     "The request is larger than the MCP server accepts.",
+     nullptr, "mcp_too_large", 0, nullptr, "", false},
+    {ErrorId::McpTooMany, "SQN-M004", "mcp_too_many", "",
+     "Zu viele Anfragen", "Too many requests",
+     "Es kommen mehr Anfragen, als der MCP-Server annimmt.",
+     "More requests arrive than the MCP server accepts.",
+     nullptr, "mcp_too_many", 0, nullptr, "", false},
+    {ErrorId::McpUnknownInstance, "SQN-M005", "mcp_unknown_instance", "",
+     "Instanz unbekannt oder geschlossen", "Instance unknown or closed",
+     "Diese Instanz gibt es nicht (mehr).",
+     "This instance does not exist (any more).",
+     nullptr, "mcp_unknown_instance", 0, nullptr, "", false},
+    {ErrorId::McpStaleRevision, "SQN-M006", "mcp_stale_revision", "",
+     "Revision veraltet", "Revision out of date",
+     "Der Patch wurde inzwischen geändert.",
+     "The patch has been changed in the meantime.",
+     nullptr, "mcp_stale_revision", 0, nullptr, "", false},
+    {ErrorId::McpPluginBusy, "SQN-M007", "mcp_plugin_busy", "",
+     "Plugin antwortet nicht", "Plug-in does not answer",
+     "Das Plugin hat die Anfrage nicht rechtzeitig angenommen.",
+     "The plug-in did not take the request in time.",
+     nullptr, "mcp_plugin_busy", 0, nullptr, "", false},
+    {ErrorId::McpProposalGone, "SQN-M008", "mcp_proposal_gone", "",
+     "Vorschlag abgelehnt oder verfallen", "Proposal rejected or expired",
+     "Der Vorschlag wurde abgelehnt oder ist verfallen.",
+     "The proposal was rejected or has expired.",
+     nullptr, "mcp_proposal_gone", 0, nullptr, "", false},
+    {ErrorId::McpNotNow, "SQN-M009", "mcp_not_now", "",
+     "Gerade nicht möglich", "Not possible right now",
+     "Das geht gerade nicht.",
+     "This is not possible right now.",
+     nullptr, "mcp_not_now", 0, nullptr, "", false},
+    {ErrorId::McpUnknownPreset, "SQN-M010", "mcp_unknown_preset", "",
+     "Preset unbekannt", "Preset unknown",
+     "Dieses Preset gibt es nicht.",
+     "This preset does not exist.",
+     nullptr, "mcp_unknown_preset", 0, nullptr, "", false},
+    {ErrorId::McpSettingLocked, "SQN-M011", "mcp_setting_locked", "",
+     "Diese Einstellung darf die KI nicht ändern", "The AI may not change this setting",
+     "Diese Einstellung darf MCP nicht ändern.",
+     "MCP may not change this setting.",
+     nullptr, "mcp_setting_locked", 0, nullptr, "", false},
+    {ErrorId::McpRenderLimit, "SQN-M012", "mcp_render_limit", "",
+     "Grenze für die Probe überschritten", "Preview limit exceeded",
+     "Die Probe überschreitet eine Grenze.",
+     "The preview exceeds a limit.",
+     nullptr, "mcp_render_limit", 0, nullptr, "", false},
+    {ErrorId::McpUnknownReference, "SQN-M013", "mcp_unknown_reference", "",
+     "Referenzeintrag unbekannt", "Unknown reference entry",
+     "Diesen Referenzeintrag gibt es nicht.",
+     "This reference entry does not exist.",
+     nullptr, "mcp_unknown_reference", 0, nullptr, "", false},
+    {ErrorId::McpLimiterKept, "SQN-M014", "mcp_limiter_kept", "",
+     "Limiter-Einstellungen des Patches nicht übernommen", "Limiter settings of the patch not taken over",
+     "Die Limiter-Einstellungen des Patches wurden nicht übernommen, Deine gelten weiter.",
+     "The limiter settings of the patch were not taken over, yours stay.",
+     nullptr, "mcp_limiter_kept", 0, nullptr, "", false},
+    {ErrorId::McpNothingToUndo, "SQN-M015", "mcp_nothing_to_undo", "",
+     "Nichts zurückzunehmen", "Nothing to undo",
+     "Der oberste Schritt im Verlauf stammt nicht von MCP.",
+     "The newest step in the history was not made by MCP.",
+     nullptr, "mcp_nothing_to_undo", 0, nullptr, "", false},
+    {ErrorId::McpUnknownBlock, "SQN-M016", "mcp_unknown_block", "",
+     "Baustein unbekannt", "Block unknown",
+     "Diesen Baustein gibt es nicht.",
+     "This block does not exist.",
+     nullptr, "mcp_unknown_block", 0, nullptr, "", false},
+    {ErrorId::McpBlockVersion, "SQN-M017", "mcp_block_version", "",
+     "Andere Version dieses Bausteins im Patch", "Another version of this block in the patch",
+     "Im Patch steckt eine andere Version dieses Bausteins.",
+     "The patch holds another version of this block.",
+     nullptr, "mcp_block_version", 0, nullptr, "", false},
+    {ErrorId::McpAudioOff, "SQN-M018", "mcp_audio_off", "",
+     "Ton nicht mitgeschickt", "Audio not sent",
+     "Der Ton wurde nicht mitgeschickt: „Ton an die KI senden“ ist aus.",
+     "The audio was not sent: \"Send audio to the AI\" is off.",
+     nullptr, "mcp_audio_off", 0, nullptr, "", false},
+    {ErrorId::McpNoFreeKnob, "SQN-M019", "mcp_no_free_knob", "",
+     "Kein freier Regler", "No free knob",
+     "Es gibt keinen freien Regler mehr.",
+     "There is no free knob left.",
+     nullptr, "mcp_no_free_knob", 0, nullptr, "", false},
+    {ErrorId::McpNoKnobForNumber, "SQN-M020", "mcp_no_knob_for_number", "",
+     "Diese Zahl kann kein Regler werden", "This number cannot become a knob",
+     "Aus dieser Zahl kann SQN keinen Regler machen.",
+     "SQN cannot turn this number into a knob.",
+     nullptr, "mcp_no_knob_for_number", 0, nullptr, "", false},
+    {ErrorId::McpDraftRefused, "SQN-M021", "mcp_draft_refused", "",
+     "Neuer Klang der KI nicht gespeichert", "New sound of the AI not saved",
+     "Der Entwurf hat die Prüfung nicht bestanden.",
+     "The draft did not pass the check.",
+     nullptr, "mcp_draft_refused", 0, nullptr, "", false},
+    {ErrorId::McpUnknownDraft, "SQN-M022", "mcp_unknown_draft", "",
+     "Entwurf der KI nicht mehr vorhanden", "Draft of the AI no longer there",
+     "Diesen Entwurf gibt es nicht (mehr).",
+     "There is no such draft (any more).",
+     nullptr, "mcp_unknown_draft", 0, nullptr, "", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

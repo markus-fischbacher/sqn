@@ -140,6 +140,20 @@ void testFile() {
     const ParseResult a = parsePatch(serializePatch(all));
     CHECK(a.ok && a.warnings.empty() && a.doc == all && serializePatch(a.doc) == serializePatch(all));
 
+    // The order of the entries means nothing: written backwards, the same document. Twice the same knob names the place.
+    all.knobs[1] = all.knobs[0];
+    all.macroBindings = {{0, 1, 0.2f, 0.8f}, {1, 2, 0.1f, 0.9f}};
+    all.fxMacroBindings = {{static_cast<int>(Fx::DelayMix), 0, 0.0f, 1.0f}, {static_cast<int>(Fx::ReverbMix), 1, 0.0f, 1.0f}};
+    Document backwards = all;
+    std::reverse(backwards.macroBindings.begin(), backwards.macroBindings.end());
+    std::reverse(backwards.fxMacroBindings.begin(), backwards.fxMacroBindings.end());
+    CHECK(serializePatch(backwards) != serializePatch(all));
+    const ParseResult b = parsePatch(serializePatch(backwards));
+    CHECK(b.ok && b.doc == parsePatch(serializePatch(all)).doc && serializePatch(b.doc) == serializePatch(all));
+    backwards.macroBindings[0].knob = 0;
+    const ParseResult twice = parsePatch(serializePatch(backwards));
+    CHECK(!twice.ok && twice.errors[0].code == "SQN-F014" && twice.errors[0].args.at(0) == "macroBindings[1].knob");
+
     d.resonanceMacro = {};
     CHECK(serializePatch(d) == plain);  // unbound: the file of before
 

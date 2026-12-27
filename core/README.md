@@ -15,6 +15,7 @@ Phase 0 prototype (`prototypes/interpreter/`, history kept) without behaviour ch
 | `bench/` | `sqn_bench`: CPU benchmark, aliasing measurement, render hashes |
 | `tools/` | `sqn_levels` (preset level normalization), `design_halfband.py` (halfband filter design), `gen_errors.py` (error catalogue generator), `sqn_render` (offline render CLI: patch + note script to WAV + report) with `render_lib.h` (renderer, BS.1770 loudness, true peak, WAV writer; also used by the measurement tests), `sqn_dice_net_run` + `dice_net_report.py` (the 10 000 throws through the dice safety net), `sqn_dice_hoermappe` |
 | `errors/` | `errors.json`: the one source of all error IDs and texts (DE + EN) |
+| `include/sqn/mcp/`, `src/mcp/` | the MCP server without JUCE (library `sqn_mcp`, `docs/SPEC-mcp-v0.1.md`): HTTP, protocol, tools, token, sockets; `sqn_mcp_tests`, `sqn_mcp_tool_tests`, `sqn_mcp_fuzz_run`; tool texts in `reference/mcp_tools.json` (`tools/gen_mcp_tools.py`) |
 | `fuzz/` | fuzzing: seeded generator run (`sqn_fuzz_run`, ctest) and libFuzzer harness |
 
 Targets: `sqn_core` (static library, alias `sqn::core`), `sqn_core_tests`, `sqn_bench`.
@@ -29,6 +30,8 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 build/sqn_bench --voices 1 --blocks 10 --mode block --math sqn   # render hashes
 build/sqn_bench --quick                                          # about 20 s
+build/sqn_bench --files list.tsv --voices 1,4,8,16,32           # block time of whole sounds; lines "label<TAB>file.sqnpatch"
+build/sqn_sweep_tests --full                                     # every shipped sound at all sample rates and block sizes
 build/sqn_bench --functions                                      # ns per call of every function (audio rate)
 ```
 

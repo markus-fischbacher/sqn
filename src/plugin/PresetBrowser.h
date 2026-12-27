@@ -70,6 +70,7 @@ public:
     juce::Button& originButton (int i) { return *origins[i]; }       // all, factory, own
     juce::Button& favouritesButton() { return favouritesOnly; }
     juce::Button& favouriteButton() { return favourite; }
+    juce::Button& aiButton() { return aiOnly; }  // "by AI"
     juce::Button& footerButton (const juce::String& id);             // "init", "save", "saveAs", "back", "a", "b", "copy", "more"
     juce::Button& closeButton() { return close; }
     juce::Button& tagsButton() { return tags; }
@@ -118,7 +119,7 @@ private:
 
     juce::Label title, categoryLabel, message;
     juce::TextEditor search, details;
-    juce::TextButton favouritesOnly, help, close, tags, favourite;
+    juce::TextButton favouritesOnly, help, close, tags, aiOnly, favourite;
     juce::OwnedArray<juce::TextButton> origins, categories;
     juce::ListBox list;
     juce::TextButton init, saveButton, saveAsButton, back, aButton, bButton, copyButton, more;

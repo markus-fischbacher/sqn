@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -50,7 +51,9 @@ struct PresetList {
 };
 // The factory presets without Init (V5), then the user folder `userDir`/Presets (not there: factory only, no error) and
 // `userDir`/favourites.json. An empty `userDir` reads no file at all.
-std::shared_ptr<const PresetList> scanPresets(const std::filesystem::path& userDir);
+// `wanted`: only the user files whose name it accepts are read (none for a mere count: `userFiles` and the problems stay
+// those of the whole folder). It is asked file by file, so it also ends a scan that nobody waits for any more.
+std::shared_ptr<const PresetList> scanPresets(const std::filesystem::path& userDir, const std::function<bool(const std::string& fileName)>& wanted = {});
 // Names, sizes and time stamps of the presets folder and the favourites file: a different text means "scan again".
 std::string presetFolderSignature(const std::filesystem::path& userDir);
 
@@ -61,7 +64,9 @@ struct PresetFilter {
     std::vector<std::string> tags;       // tag ids, all must be there
     bool favouritesOnly = false;
     PresetOrigin origin = PresetOrigin::All;
+    bool aiOnly = false;                 // only presets with the AI mark; without any in the list it filters nothing
 };
+bool hasAiPreset(const PresetList& list);
 // The matching entries in list order. The pointers live as long as `list`.
 std::vector<const PresetEntry*> filterPresets(const PresetList& list, const PresetFilter& filter);
 // Previous (step -1) and next (+1) within a filtered list, wrapping around; the first entry if `currentKey` is not in it.

@@ -377,6 +377,22 @@ public:
     // Limiter on/off (default on). Off: the limiter stage is bypassed, DC filter, master gain and the NaN/inf guard stay, the output may
     // exceed 0 dBFS. Switching crossfades over about 10 ms (per-sample ramp), so it does not click.
     void setLimiterEnabled(bool on);
+    // Guard for changes the person has not released (SPEC-mcp 3.4): the limiter is on whatever setLimiterEnabled said, and the
+    // ceiling is min(setLimiterCeilingDb, master gain + kGuardOverMasterDb). It follows the master, may lie far below the
+    // -24 dB of the person's setting, and moves smoothly: down within a few milliseconds, up more slowly. Off (default): the
+    // output is bit for bit what it was without the guard.
+    static constexpr float kGuardOverMasterDb = 5.0f;
+    // setGuard(false) is "Klang behalten": only what the kept sound itself plays may get louder. A voice stays if it was
+    // struck after the last change of the sound (patch, knob, macro, morph, pad, effect or setting); every other voice
+    // fades (held keys are struck anew), and the effects lose their tails (wet part only). Only then the ceiling rises.
+    // endGuard() is every other way the guard ends (undo, a load, ...): what sounds was made under it. Call it after the
+    // new patch and values are published. The next process() then fades the voices out and clears the effects under the
+    // guard, strikes held keys anew, and only when the old sound is silent the ceiling rises. Both: any thread, never block.
+    void setGuard(bool on) { guardSet_.store(on, std::memory_order_release); }
+    void endGuard() {
+        cutReq_.fetch_add(1, std::memory_order_release);  // first: who sees the guard off also sees the request
+        guardSet_.store(false, std::memory_order_release);
+    }
     // Effects (effects.h): the fixed chain Chorus, Delay, Hall between the voice mix and the output stage. Same rules as the
     // other settings (atomics, taken over at the start of process()). Values are clamped to their range, NaN is ignored.
     void setEffect(Fx which, float value);
@@ -520,6 +536,7 @@ private:
         int fadeTotal = 1;  // 2 ms after a steal, 10 ms after a whole-patch change
         // A voice of a replaced whole patch plays its fade with the values it had before the change (held*), not the new ones.
         bool frozen = false;
+        bool stale = false;  // fading because "Klang behalten" did not keep its patch
         uint32_t heldBypass = 0;
         std::array<float, kNumKnobs> heldKnobs{};
         std::array<float, kNumMacros> heldMacros{};
@@ -605,7 +622,7 @@ private:
     std::atomic<int> unisonVoicesSet_{1};
     std::atomic<float> unisonDetuneSet_{0.0f}, unisonWidthSet_{0.0f};
     std::atomic<float> masterGainSet_{0.5f}, patchGainSet_{1.0f}, ceilingSet_{0.891f};
-    std::atomic<bool> limiterSet_{true};
+    std::atomic<bool> limiterSet_{true}, guardSet_{false};
     std::array<std::atomic<float>, kFxCount> fxSet_;
     std::array<std::atomic<int>, kFxCount> fxMacroSet_;  // written after lo and hi (release): a reader that sees the macro sees its range
     std::array<std::atomic<float>, kFxCount> fxLoSet_, fxHiSet_;
@@ -625,6 +642,33 @@ private:
     int unisonVoices_ = 1;
     float unisonDetune_ = 0.0f, unisonWidth_ = 0.0f;
     float ceiling_ = 0.891f;
+    bool guard_ = false, guardMoving_ = false;  // moving: the ceiling comes from ceilBuf_ (guard on, or on its way out)
+    float guardTarget_ = 0.891f, guardCur_ = 0.891f, guardDown_ = 0.01f, guardUp_ = 0.001f;
+    float guardTarget() const;
+    // The way out through endGuard(): until the old sound is gone the guard stays.
+    std::atomic<uint32_t> cutReq_{0};
+    uint32_t cutSeen_ = 0;
+    bool guardWant_ = false;  // guardSet_ as read around the take-over of the patch
+    bool cutting_ = false, holding_ = false, prevGuardWant_ = false;
+    int holdSettle_ = 0;
+    int hot_ = 0;  // samples left since something last pushed against the guard's ceiling
+    // Voices up to this age (ageCounter_) were struck before the last change of the sound; the values it was made with.
+    uint64_t changeAge_ = 0;
+    std::array<float, kNumKnobs> lastKnobs_{};
+    std::array<float, kNumMacros> lastMacros_{};
+    std::array<float, kNumMorphs> lastMorphs_{};
+    std::array<float, 2> lastXy_{};
+    FxValues lastFx_{};
+    uint32_t lastBypass_ = 0;
+    std::array<float, 10> lastSettings_{};
+    uint64_t cutAge_ = 0;  // voices up to this age are of the old sound
+    int cutSettle_ = 0;    // samples the DC filter gets to run empty once nothing old sounds
+    void beginCut();
+    void cutEffects();
+    void takeGuard(float ceilingBefore);
+    // "Klang behalten" (see setGuard): what is not of the kept patch goes first, until then holding_ keeps the guard.
+    void keepWhatPlays();
+    void noteSoundChanges(bool newPatch);
     double limTarget_ = 1.0, limMix_ = 1.0, limStep_ = 0.002;  // limiter share 0..1: ramp state, per-sample step
     double gainCur_ = 0.5, gainTarget_ = 0.5, gainCoef_ = 0.002;
     // Pitch bend: target (-1..1) and the smoothed value in semitones, one value per sample of the current chunk.
@@ -717,7 +761,7 @@ private:
     int overrideCount_ = 0;
     int overrideKnob_[kNumKnobs]{};
     std::vector<double> coef_;      // 4 blocks: filter coefficients, and the damping while a macro moves the resonance
-    std::array<float, kMaxBlock> limBuf_{};  // limiter share per sample of the chunk
+    std::array<float, kMaxBlock> limBuf_{}, ceilBuf_{};  // limiter share per sample of the chunk
     std::array<double, kMaxBlock> gainBuf_{};  // master gain per sample of the chunk
     double xoA1_ = 0, xoA2_ = 0, xoA3_ = 0;    // crossover coefficients (120 Hz, Butterworth, two stages = Linkwitz-Riley 4th order)
     ExecContext audioCtx_;          // input pointers for audio-rate slots

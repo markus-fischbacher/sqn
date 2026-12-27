@@ -192,6 +192,21 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     settingsButton.onClick = [this] { settingsMenu(); };
     viewButton.onClick = [this] { setView (currentView == View::Simple ? View::Expert : View::Simple); };
     viewButton.setMouseClickGrabsKeyboardFocus (false);  // reachable with Tab; a click leaves the keys where they are (the app's keyboard)
+    mcpHost = &proc.mcp();
+    proc.mcp().setConfirmUi (true);  // from now on a change can wait as a proposal, also while this window is closed
+    mcpButton.onClick = [this] { openMcpPanel (mcpButton.getToggleState() ? ui::McpPanel::Page::Proposals : ui::McpPanel::Page::Setup); };
+    mcpButton.setMouseClickGrabsKeyboardFocus (false);
+    addChildComponent (mcpButton);
+    keepButton.onClick = [this]
+    {
+        if (keepClockMs() < keepQuietUntil)
+            return;  // it has only just said what a release would do
+        mcpHost->keepSound (keepMeasured);
+        updateMcpBadge();
+    };
+    keepButton.setMouseClickGrabsKeyboardFocus (false);
+    keepButton.setWantsKeyboardFocus (false);  // no Return or Space releases by accident
+    addChildComponent (keepButton);
     showExpertButton.onClick = [this] { showProblemInExpert(); };
     showExpertButton.setMouseClickGrabsKeyboardFocus (false);
     simplePort.setScrollBarsShown (true, false);
@@ -274,6 +289,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     master.setStacked();  // after the theme: it makes the number box anew, with the theme's colours
     applyView();
     refreshNow();
+    updateMcpBadge();
     if (proc.startChoicePending())
         openTemplatePicker();
     if (appBarPtr != nullptr && appBarPtr->showsNoAudio())
@@ -333,6 +349,7 @@ SqnEditor::~SqnEditor()
     proc.stopPreview();
     browser.reset();
     library.reset();
+    mcpOverlay.reset();
     learn.onChange = nullptr;
     proc.session().removeListener (this);
     picker.reset();
@@ -342,6 +359,7 @@ SqnEditor::~SqnEditor()
     helpOverlay.reset();
     audioPanel.reset();
     diagnostics.reset();
+    about.reset();
     appKeys.reset();  // releases every note and the pedal
     appBarPtr.reset();
     setLookAndFeel (nullptr);
@@ -442,6 +460,7 @@ void SqnEditor::resized()
 
     r.removeFromBottom (30);
     layoutFooter();
+    mcpArea = r.withTrimmedLeft (getWidth() - ui::McpPanel::widthFor (getWidth())).reduced (4);
     layoutApp (r);
     // The library takes the place of the slot list; over the wide canvas it takes the same column.
     libraryArea = r.withTrimmedRight (juce::jlimit (360, 440, getWidth() * 38 / 100)).reduced (4);
@@ -494,8 +513,12 @@ void SqnEditor::resized()
         picker->setBounds (getLocalBounds());
     if (audioPanel != nullptr)
         audioPanel->setBounds (getLocalBounds());
+    if (mcpOverlay != nullptr)
+        mcpOverlay->setBounds (mcpArea);
     if (diagnostics != nullptr)
         diagnostics->setBounds (getLocalBounds());
+    if (about != nullptr)
+        about->setBounds (getLocalBounds());
 }
 
 void SqnEditor::layoutApp (juce::Rectangle<int>& area)
@@ -513,25 +536,60 @@ void SqnEditor::layoutFooter()
 {
     auto foot = getLocalBounds().removeFromBottom (30).reduced (10, 3);
     foot.removeFromRight (18);  // the window's resize grip sits in the corner: keep the message clear of it
-    // The displays stay at the right end whatever the message does: a tester looks for them in one place.
-    cpu.setBounds (foot.removeFromRight (ui::CpuDisplay::kWidth));
-    foot.removeFromRight (2);
-    midiLamp.setBounds (foot.removeFromRight (ui::MidiLampDisplay::kWidth));
-    foot.removeFromRight (8);
+    int keepWidth = 0;
+    if (keepButton.isVisible())
+    {
+        const auto font = keepButton.getLookAndFeel().getTextButtonFont (keepButton, foot.getHeight());
+        keepWidth = juce::jmax (116, juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, keepButton.getButtonText())) + 20);
+    }
+    const auto widthOf = [] (const juce::Label& l)
+    { return juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (l.getFont(), l.getText()))) + l.getBorderSize().getLeftAndRight() + 4; };
+    // The displays stay at the right end whatever the message does: a tester looks for them in one place. One exception: the
+    // signs of the AI access are in the same line, and a narrow window then has no room for the status sentence ("Kein Ton?"
+    // must be read whole). The CPU meter gives way first, then the MIDI lamp, and only if that makes the sentence fit.
+    const int aiWidth = (mcpButton.isVisible() ? 124 : 0) + (keepButton.isVisible() ? keepWidth + 4 : 0);
+    const int lampRoom = ui::MidiLampDisplay::kWidth + 8, cpuRoom = ui::CpuDisplay::kWidth + 2;
+    const int sentenceRoom = foot.getWidth() - aiWidth - (helpButton.isVisible() ? 60 : 0) - (showExpertButton.isVisible() ? 88 : 0);
+    constexpr int kSoundSentence = 320;  // the longest "Kein Ton?" sentence: any of them must fit where one stands
+    const int needed = statusPage.empty() ? widthOf (status) : juce::jmax (kSoundSentence, widthOf (status));
+    const bool keepBoth = aiWidth == 0 || needed > sentenceRoom;
+    const bool showLamp = keepBoth || needed <= sentenceRoom - lampRoom;
+    const bool showCpu = keepBoth || needed <= sentenceRoom - lampRoom - cpuRoom;
+    cpu.setVisible (showCpu);
+    midiLamp.setVisible (showLamp);
+    if (showCpu)
+    {
+        cpu.setBounds (foot.removeFromRight (ui::CpuDisplay::kWidth));
+        foot.removeFromRight (2);
+    }
+    if (showLamp)
+    {
+        midiLamp.setBounds (foot.removeFromRight (ui::MidiLampDisplay::kWidth));
+        foot.removeFromRight (8);
+    }
     // The cost message only takes room while there is one. It gets what it needs up to 360, and leaves the status its sentence
     // as long as both fit; if they do not, each gets half. The "Kein Ton?" sentence gets the whole line: it must not be cut off.
     int costWidth = 0;
     if (statusPage.empty() && cost.getText().isNotEmpty())
     {
-        const auto widthOf = [] (const juce::Label& l)
-        { return juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (l.getFont(), l.getText()))) + l.getBorderSize().getLeftAndRight() + 4; };
         const int most = juce::jmin (360, widthOf (cost));
-        const int buttons = (helpButton.isVisible() ? 60 : 0) + (showExpertButton.isVisible() ? 88 : 0);  // beside the status
+        const int buttons = (helpButton.isVisible() ? 60 : 0) + (showExpertButton.isVisible() ? 88 : 0) + aiWidth;  // beside the status
         costWidth = juce::jlimit (juce::jmin (most, foot.getWidth() / 2), most, foot.getWidth() - widthOf (status) - buttons);
     }
     cost.setBounds (foot.removeFromRight (costWidth));
     if (helpButton.isVisible())
         helpButton.setBounds (foot.removeFromRight (60));
+    if (mcpButton.isVisible())
+    {
+        foot.removeFromRight (4);
+        mcpButton.setBounds (foot.removeFromRight (116));
+        foot.removeFromRight (4);
+    }
+    if (keepButton.isVisible())
+    {
+        keepButton.setBounds (foot.removeFromRight (keepWidth));
+        foot.removeFromRight (4);
+    }
     if (showExpertButton.isVisible())
     {
         foot.removeFromRight (4);
@@ -759,6 +817,12 @@ void SqnEditor::timerCallback()
     appTick();
     soundTick();
     displayMaybeChanged();
+    if (++mcpTicks % 10 == 0)  // three times a second
+    {
+        updateMcpBadge();
+        if (mcpOverlay != nullptr)
+            mcpOverlay->refresh();
+    }
     if (sizeDirty && juce::Time::getMillisecondCounterHiRes() - sizeDirtyAt > 600.0 && isShowing())
         saveWindowSize();
     meter.update (proc.takePeak(), 1.0f / 30.0f);
@@ -936,7 +1000,7 @@ void SqnEditor::applyView()
         simplePort.setViewedComponent (simple.get(), false);
         // The overlays stay above it.
         simplePort.toFront (false);
-        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()), static_cast<juce::Component*> (diagnostics.get()) })
+        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (mcpOverlay.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()), static_cast<juce::Component*> (diagnostics.get()), static_cast<juce::Component*> (about.get()) })
             if (c != nullptr)
                 c->toFront (false);
     }
@@ -1158,8 +1222,12 @@ void SqnEditor::languageChanged()
         appKeys->retext();
     if (audioPanel != nullptr)
         audioPanel->retext();
+    if (mcpOverlay != nullptr)
+        mcpOverlay->retext();
     if (diagnostics != nullptr)
         diagnostics->retext();
+    if (about != nullptr)
+        about->retext();
     transient = {};  // a message in the old language would stay for seconds
     transientHasDiag = false;
     transientPage.clear();
@@ -1193,6 +1261,7 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
         m.addItem (4, ui::tr (ui::Text::settings_legends_always), true, slots.legendDefault());
     m.addItem (20, ui::tr (ui::Text::settings_animate_curves), true, ui::animateCurvesSetting());
     m.addSeparator();
+    m.addItem (kMcpMenuId, ui::tr (ui::Text::mcp_menu));
     m.addItem (kFirstStepsMenuId, ui::tr (ui::Text::settings_first_steps));
     m.addItem (kNoSoundMenuId, ui::tr (ui::Text::nosound_menu));
     if (proc.appMode())
@@ -1234,6 +1303,8 @@ void SqnEditor::applySettingsChoice (int id)
         askNoSound();
     else if (id == 20)
         themes->setAnimateCurves (! ui::animateCurvesSetting());
+    else if (id == kMcpMenuId)
+        openMcpPanel (ui::McpPanel::Page::Setup);
     else if (id == 10)
         openAudioSettings();
     else if (id == 11 && appBarPtr != nullptr)
@@ -1274,6 +1345,8 @@ void SqnEditor::applyTheme()
     for (int i = 0; i < tabs.getNumTabs(); ++i)
         tabs.setTabBackgroundColour (i, ui::col::bg());
     updateThemeButton();
+    if (mcpHost != nullptr)
+        updateMcpBadge();
 }
 
 void SqnEditor::lookAndFeelChanged()
@@ -1406,6 +1479,11 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
 
 bool SqnEditor::keyPressed (const juce::KeyPress& k)
 {
+    if (about != nullptr && k == juce::KeyPress::escapeKey)  // on top of everything
+    {
+        closeAbout();
+        return true;
+    }
     if (browser != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
         return browser->keyPressed (k);
     if (picker != nullptr && k == juce::KeyPress::escapeKey)
@@ -1426,6 +1504,11 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
         learn.set (-1);
         return true;
     }
+    if (mcpOverlay != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
+    {
+        closeMcpPanel();
+        return true;
+    }
     if (audioPanel != nullptr && k == juce::KeyPress::escapeKey)
     {
         closeAudioSettings();
@@ -1437,7 +1520,7 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
         appTick();
         return true;
     }
-    if (appKeys != nullptr && audioPanel == nullptr && diagnostics == nullptr && appKeys->handleKeyPress (k))
+    if (appKeys != nullptr && audioPanel == nullptr && diagnostics == nullptr && about == nullptr && appKeys->handleKeyPress (k))
         return true;  // the computer keyboard plays (a text field with focus never gets here: it keeps its keys)
     if (helpOverlay != nullptr && k == juce::KeyPress::escapeKey)
     {
@@ -2025,6 +2108,72 @@ bool ui::writeWholeFile (const juce::File& f, const std::string& bytes)
     return temp.getFile().getSize() == static_cast<juce::int64> (bytes.size()) && temp.overwriteTargetFileWithTemporary();
 }
 
+// ------------------------------------------------------------------------------------------------ AI access
+
+void SqnEditor::openMcpPanel (ui::McpPanel::Page page)
+{
+    if (mcpOverlay == nullptr)
+    {
+        mcpOverlay = std::make_unique<ui::McpPanel> (
+            *mcpHost,
+            [safe = juce::Component::SafePointer<SqnEditor> (this)]
+            { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeMcpPanel(); }); },  // not from inside its own button
+            [this] { openHelpPage (ui::lang() == sqn::Lang::De ? "guide/ki-zugriff.md" : "guide/ai-access.md"); });
+        addAndMakeVisible (*mcpOverlay);
+        mcpOverlay->setBounds (mcpArea);
+    }
+    mcpOverlay->toFront (false);  // the keyboard stays where it is
+    if (helpOverlay != nullptr)
+        helpOverlay->toFront (false);
+    mcpOverlay->showPage (page);
+}
+
+void SqnEditor::closeMcpPanel()
+{
+    mcpOverlay.reset();
+}
+
+void SqnEditor::updateMcpBadge()
+{
+    const auto state = mcpHost->mcpState();
+    const auto badge = ui::mcpBadge (state);
+    const bool waiting = std::any_of (state.proposals.begin(), state.proposals.end(), [] (const auto& p) { return p.state == sqn::mcp::ProposalState::Waiting; });
+    const bool shown = badge.text.isNotEmpty();
+    const bool changed = shown != mcpButton.isVisible() || badge.text != mcpButton.getButtonText();
+    mcpButton.setButtonText (badge.text);
+    mcpButton.setTooltip (ui::tr (ui::Text::mcp_badge_tooltip));
+    mcpButton.setToggleState (waiting, juce::dontSendNotification);
+    mcpButton.setColour (juce::TextButton::textColourOffId, badge.warn ? ui::col::warn() : badge.lit ? ui::col::accent() : ui::col::dim());
+    mcpButton.setColour (juce::TextButton::textColourOnId, ui::col::warn());
+    mcpButton.setColour (juce::TextButton::buttonOnColourId, ui::col::raised());
+    mcpButton.setVisible (shown);
+    if (changed)
+        layoutFooter();
+    updateKeepButton (state);
+}
+
+// The label says before the click what releasing does to the level.
+void SqnEditor::updateKeepButton (const ui::McpState& s)
+{
+    const bool pending = s.releaseMeasure == sqn::mcp::Measure::Pending;
+    const auto text = ! s.guarded ? juce::String()
+                    : pending ? ui::tr (ui::Text::mcp_keep_measuring)
+                    : s.releaseMeasure == sqn::mcp::Measure::Failed ? ui::tr (ui::Text::mcp_keep_unknown)
+                    : s.releaseRiseDb >= 3.0 ? ui::tr (ui::Text::mcp_keep_louder, { { "db", juce::String (s.releaseRiseDb, 1) } })
+                                             : ui::tr (ui::Text::mcp_keep);
+    const bool changed = s.guarded != keepButton.isVisible() || text != keepButton.getButtonText() || s.releaseMeasured != keepMeasured;
+    keepMeasured = s.releaseMeasured;
+    keepButton.setEnabled (! pending);
+    keepButton.setTooltip (ui::tr (ui::Text::mcp_guard));
+    keepButton.setColour (juce::TextButton::textColourOffId, ui::col::warn());
+    if (! changed)
+        return;
+    keepQuietUntil = keepClockMs() + ui::McpPanel::kQuietMs;
+    keepButton.setButtonText (text);
+    keepButton.setVisible (s.guarded);
+    layoutFooter();
+}
+
 juce::AudioProcessorEditor* createSqnEditor (SqnProcessor& p) { return new SqnEditor (p); }
 
 // ------------------------------------------------------------------------------------------------ standalone app
@@ -2081,7 +2230,7 @@ void SqnEditor::appTick()
     wasLearning = learning;
 }
 
-juce::String SqnEditor::aboutText()
+juce::String SqnEditor::aboutVersion()
 {
     const juce::String version = JucePlugin_VersionString;
 #if defined(SQN_GIT_COMMIT)
@@ -2089,14 +2238,35 @@ juce::String SqnEditor::aboutText()
 #else
     const juce::String commit = "unknown";
 #endif
-    return ui::tr (ui::Text::app_about_text, { { "version", version }, { "commit", commit } });
+    return ui::tr (ui::Text::app_about_version, { { "version", version }, { "commit", commit } });
 }
 
+juce::String SqnEditor::aboutText()
+{
+    return juce::String::fromUTF8 ("Sine Qua Non \xe2\x80\x93 ") + ui::tr (ui::Text::header_subtitle) + "\n" + aboutVersion() + "\n\n"
+           + ui::tr (ui::Text::app_about_text);
+}
+
+// Inside the editor (a window of its own could end up behind a DAW's floating plug-in window) and closed with it. Plain text:
+// nothing here opens a browser or the network.
 void SqnEditor::showAbout()
 {
-    // Inside the editor (a window of its own could end up behind a DAW's floating plug-in window) and closed with it. Plain text: nothing
-    // here opens a browser or the network.
-    aboutBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::NoIcon, ui::tr (ui::Text::app_about_title), aboutText(), ui::tr (ui::Text::app_settings_close))
-                                                       .withParentComponent (this),
-                                                   nullptr);
+    if (about != nullptr)
+        return;
+    assist.hide();
+    const auto safe = juce::Component::SafePointer<SqnEditor> (this);
+    about = std::make_unique<ui::AboutPanel> ([] { return aboutVersion(); },
+                                              [safe] { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeAbout(); }); });  // not from inside its own button
+    addAndMakeVisible (*about);
+    about->setBounds (getLocalBounds());
+    about->toFront (false);
+    about->closeButton().grabKeyboardFocus();
+}
+
+void SqnEditor::closeAbout()
+{
+    if (about == nullptr)
+        return;
+    about.reset();
+    grabKeyboardFocus();
 }

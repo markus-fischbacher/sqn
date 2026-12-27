@@ -1,12 +1,14 @@
 // The simple editor (package 8): header with preset, undo/redo, master and meter; slot list on the left; macros, settings
 // and used knobs on the right; status line at the bottom. The patch canvas comes in Phase 2.
 #pragma once
+#include "AboutPanel.h"
 #include "AppUi.h"
 #include "CanvasView.h"
 #include "DiagnosticsPanel.h"
 #include "FormulaAssist.h"
 #include "HelpPanel.h"
 #include "LibraryPanel.h"
+#include "McpPanel.h"
 #include "MorphPanel.h"
 #include "PluginProcessor.h"
 #include "StatusMeters.h"
@@ -189,6 +191,16 @@ public:
     void closeLibrary();
     ui::LibraryPanel* libraryPanel() { return library.get(); }
     static constexpr int kLibraryMenuId = 103;  // in the preset menu
+    // AI access (SPEC-mcp section 7): opened from the settings menu or the button in the status line, never by itself.
+    void openMcpPanel (ui::McpPanel::Page);
+    void closeMcpPanel();
+    ui::McpPanel* mcpPanel() { return mcpOverlay.get(); }
+    juce::TextButton& mcpBadgeButton() { return mcpButton; }
+    juce::TextButton& keepSoundButton() { return keepButton; }  // "Klang behalten", in the status line while the guard is on
+    std::function<double()> keepClockMs = [] { return juce::Time::getMillisecondCounterHiRes(); };  // the tests put their own in
+    void setMcpHostForTest (ui::McpHost& h) { closeMcpPanel(); mcpHost = &h; updateMcpBadge(); }
+    void updateMcpBadge();
+    static constexpr int kMcpMenuId = 30;  // in the settings menu
     // The start choice: an overlay inside the editor while a new instance has not chosen yet. Tests drive it through these.
     ui::TemplatePicker* templatePicker() { return picker.get(); }
     void closeTemplatePicker();
@@ -237,7 +249,7 @@ public:
     juce::String themeButtonText() const { return themeButton.getButtonText(); }
     bool statusHelpVisible() const { return helpButton.isVisible(); }
 
-    // The standalone app's parts (null in a plug-in), the audio settings overlay and the about text. Tests drive them through these.
+    // The standalone app's parts (null in a plug-in), the audio settings overlay and the about dialog. Tests drive them through these.
     ui::AppBar* appBar() { return appBarPtr.get(); }
     ui::AppKeyboard* appKeyboard() { return appKeys.get(); }
     ui::AudioSettingsPanel* audioSettings() { return audioPanel.get(); }
@@ -247,7 +259,10 @@ public:
     bool keyboardShown() const { return keyboardVisible; }
     void appTick();  // what the timer does for the app (computer keys still down, MIDI learn messages); tests call it
     void showAbout();
-    static juce::String aboutText();
+    void closeAbout();
+    ui::AboutPanel* aboutPanel() { return about.get(); }
+    static juce::String aboutVersion();  // version and commit
+    static juce::String aboutText();     // all the dialog says, as plain text
 
     // "Save diagnostics" (PluginEditorDiagnostics.cpp): a text file for a bug report, saved by the person. Nothing is sent.
     static constexpr int kDiagnosticsMenuId = 16;  // in the settings menu
@@ -329,7 +344,14 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::Label title, subtitle, status, cost;
-    juce::TextButton presetButton, zoomButton, helpButton;
+    juce::TextButton presetButton, zoomButton, helpButton, mcpButton, keepButton;
+    double keepQuietUntil = 0.0;
+    uint64_t keepMeasured = 0;  // the measurement the label of keepButton says
+    void updateKeepButton (const ui::McpState&);
+    ui::McpHost* mcpHost = nullptr;
+    std::unique_ptr<ui::McpPanel> mcpOverlay;
+    juce::Rectangle<int> mcpArea;  // where the panel goes: the right side between header and status line
+    int mcpTicks = 0;
     ui::ArrowButton previousPreset { -1 }, nextPreset { 1 };
     sqn::PresetFilter presetFilter;  // until the window closes (section 5)
     std::unique_ptr<ui::PresetBrowser> browser;
@@ -371,7 +393,7 @@ private:
     static View& defaultView() { static View v = View::Simple; return v; }
 
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::ScopedMessageBox aboutBox;  // the "about" dialog: goes away with the editor
+    std::unique_ptr<ui::AboutPanel> about;  // the "about" dialog (AboutPanel.h)
     std::unique_ptr<ui::HelpPanel> helpOverlay;
     std::unique_ptr<ui::LibraryPanel> library;
     juce::Rectangle<int> libraryArea;  // the slot column (left), where the library goes

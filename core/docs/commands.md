@@ -289,6 +289,18 @@ with file bytes. Presets: `presets/reference/*.sqnpatch` are exactly `serializeP
 origin of the last throw (`Document::locks`, `Document::dice`, file fields `locks` and `dice`, SPEC-patchformat 6a). Their mask is `ChangeDice`: nothing is
 compiled or published.
 
+## The guard (SPEC-mcp 3.4)
+
+`Document::ai` says which change of an AI a sound holds (null = none), with the parts the AI wrote. Like `source` it is bookkeeping: not saved in a
+preset file, ignored by `operator==`, carried by every copy of the document and by the history steps. The session gives a
+new mark to each change made with `setMcpMark(true)`. `guarded()` is true while there is a mark and `release()` has
+not been called for it; the Synth is told before a changed patch is published. `saveState()` / `loadState()` (plug-in and
+app state only) keep it.
+A sound that replaces the current one but takes parts of it along (a new dice throw) gets its mark from
+`aiAfterThrow()`.
+`release()` also makes the sound the person's own: `personSound()` and `personPatchGain()` are what is heard then, and
+proposals that were measured before expire (`releases()`).
+
 **Turn a number into a knob** (`number_knob.h`): `planNumberKnob(doc, slot, n)` returns either a reason or one `Batch` (unbind and rebind the constant
 bindings behind, `SetFormula`, `SetParamRange` with value and default, and, where SQN would otherwise choose differently, `SetSlotOption(Oversample)`,
 `SetMorph`, `SetXy`). It compares the compiled programs before and after, so the sound is bit-identical by construction.

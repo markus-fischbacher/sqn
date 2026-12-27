@@ -213,7 +213,7 @@ const PresetEntry* PresetList::find(std::string_view key) const {
     return nullptr;
 }
 
-std::shared_ptr<const PresetList> scanPresets(const fs::path& userDir) {
+std::shared_ptr<const PresetList> scanPresets(const fs::path& userDir, const std::function<bool(const std::string&)>& wanted) {
     auto list = std::make_shared<PresetList>();
     list->entries = factoryEntries();
     if (!userDir.empty()) {
@@ -229,6 +229,7 @@ std::shared_ptr<const PresetList> scanPresets(const fs::path& userDir) {
                 names.resize(kMaxUserPresets);
             }
             for (const std::string& name : names) {
+                if (wanted && !wanted(name)) continue;
                 const std::optional<std::string> bytes = readFileLimited(folder / pathFromUtf8(name));
                 if (!bytes) {
                     list->unreadable.push_back({withoutControls(name), makeDiagnostic(ErrorId::RFolderUnavailable, 0, 0, {withoutControls(name)})});
@@ -290,7 +291,12 @@ std::string presetFolderSignature(const fs::path& userDir) {
     return out;
 }
 
+bool hasAiPreset(const PresetList& list) {
+    return std::any_of(list.entries.begin(), list.entries.end(), [](const PresetEntry& e) { return hasAiTag(e.doc.meta.tags); });
+}
+
 std::vector<const PresetEntry*> filterPresets(const PresetList& list, const PresetFilter& f) {
+    const bool aiOnly = f.aiOnly && hasAiPreset(list);  // the browser shows its button only then
     std::vector<std::string> words;
     const std::string search = foldName(f.search, true);
     for (size_t i = 0; i < search.size();) {
@@ -304,6 +310,7 @@ std::vector<const PresetEntry*> filterPresets(const PresetList& list, const Pres
         if (f.origin != PresetOrigin::All && e.factory != (f.origin == PresetOrigin::Factory)) continue;
         if (f.category >= 0 && e.category != f.category) continue;
         if (f.favouritesOnly && list.favourites.count(e.key) == 0) continue;
+        if (aiOnly && !hasAiTag(e.doc.meta.tags)) continue;
         const auto has = [&e](const std::string& t) { return std::find(e.doc.meta.tags.begin(), e.doc.meta.tags.end(), t) != e.doc.meta.tags.end(); };
         if (!std::all_of(f.tags.begin(), f.tags.end(), has)) continue;
         if (!std::all_of(words.begin(), words.end(), [&e](const std::string& w) { return e.searchText.find(w) != std::string::npos; })) continue;

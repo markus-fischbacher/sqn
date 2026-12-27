@@ -125,3 +125,25 @@ Every message from the parser, checker, command layer and patch file, theme load
 | [SQN-D003](SQN-D003.md) | Nothing to mutate |
 | [SQN-D004](SQN-D004.md) | Invalid seed |
 | [SQN-D005](SQN-D005.md) | Seed from another dice version |
+| [SQN-M001](SQN-M001.md) | Access token missing or wrong |
+| [SQN-M002](SQN-M002.md) | Request with unexpected origin refused |
+| [SQN-M003](SQN-M003.md) | Request too large |
+| [SQN-M004](SQN-M004.md) | Too many requests |
+| [SQN-M005](SQN-M005.md) | Instance unknown or closed |
+| [SQN-M006](SQN-M006.md) | Revision out of date |
+| [SQN-M007](SQN-M007.md) | Plug-in does not answer |
+| [SQN-M008](SQN-M008.md) | Proposal rejected or expired |
+| [SQN-M009](SQN-M009.md) | Not possible right now |
+| [SQN-M010](SQN-M010.md) | Preset unknown |
+| [SQN-M011](SQN-M011.md) | The AI may not change this setting |
+| [SQN-M012](SQN-M012.md) | Preview limit exceeded |
+| [SQN-M013](SQN-M013.md) | Unknown reference entry |
+| [SQN-M014](SQN-M014.md) | Limiter settings of the patch not taken over |
+| [SQN-M015](SQN-M015.md) | Nothing to undo |
+| [SQN-M016](SQN-M016.md) | Block unknown |
+| [SQN-M017](SQN-M017.md) | Another version of this block in the patch |
+| [SQN-M018](SQN-M018.md) | Audio not sent |
+| [SQN-M019](SQN-M019.md) | No free knob |
+| [SQN-M020](SQN-M020.md) | This number cannot become a knob |
+| [SQN-M021](SQN-M021.md) | New sound of the AI not saved |
+| [SQN-M022](SQN-M022.md) | Draft of the AI no longer there |

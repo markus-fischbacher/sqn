@@ -50,3 +50,10 @@ them in patch file mode with bit 0 of the config byte set (seeds `seed_block_*`,
 
 `-DSQN_SANITIZE=ON` builds everything in `core/` with AddressSanitizer and UndefinedBehaviorSanitizer; any UB aborts.
 `ctest` then runs all tests with them.
+
+## MCP server: HTTP and JSON-RPC
+
+`fuzz_mcp.cpp` feeds the bytes of a connection, or the body of an accepted request, to the server's parsers without a
+socket. Checked: no crash or undefined behaviour, only known status codes, every answer body is JSON. `sqn_mcp_fuzz_run
+[--seed N] [--scale PERCENT]` is the seeded run (ctest); `sqn_mcp_fuzz_libfuzzer` is the coverage guided one (same
+option `-DSQN_FUZZ_LIBFUZZER=ON`, CI job "Sanitizers + fuzzing").

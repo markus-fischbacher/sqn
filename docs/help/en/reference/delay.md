@@ -1,13 +1,13 @@
 <!-- GENERATED from core/reference/functions.json by core/tools/gen_reference.py. Do not edit by hand. -->
 # delay: Stateful operator
 
-Delay: the value of x from sek seconds ago.
+Delay: the value of x from sec seconds ago.
 
-- **Syntax:** `delay(x, sek)`
+- **Syntax:** `delay(x, sec)`
 - **Group:** Stateful operators
 - **Roles:** all roles
-- **Unit:** sek in seconds
-- **Value range:** sek 0 to 0.1 (roles Osc, Shaper) or 0 to 1 (other roles)
+- **Unit:** sec in seconds
+- **Value range:** sec 0 to 0.1 (roles Osc, Shaper) or 0 to 1 (other roles)
 
 ## What for
 

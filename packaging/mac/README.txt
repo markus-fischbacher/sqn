@@ -41,7 +41,9 @@ Logic Pro lädt die AU. Fehlt SQN: Plug-in Manager, "Reset & Rescan Selection".
 Deinstallieren: die drei Dateien in den Papierkorb legen. Einstellungen und eigene Presets
 liegen in ~/Library/Klirrwerk/SQN/, Aufnahmen der App in ~/Music/Sine Qua Non/.
 
-Datenschutz: keine Netzwerkzugriffe, keine Telemetrie, keine Update-Prüfung.
+Datenschutz: SQN sendet von sich aus nichts, keine Telemetrie, keine Update-Prüfung. Der
+KI-Zugriff ist aus, bis Du ihn einschaltest. Dann hört SQN nur auf diesem Rechner zu. Was
+Dein KI-Programm liest, geht an dessen Anbieter.
 
 Fehler melden: https://github.com/markus-fischbacher/sqn/issues (öffentlich - schick
 nichts Privates).
@@ -83,7 +85,9 @@ Logic Pro loads the AU. If SQN is missing: Plug-in Manager, "Reset & Rescan Sele
 Uninstall: move the three files to the Trash. Settings and your presets are in
 ~/Library/Klirrwerk/SQN/, recordings of the app in ~/Music/Sine Qua Non/.
 
-Privacy: no network access, no telemetry, no update check.
+Privacy: SQN sends nothing by itself, no telemetry, no update check. AI access is off until
+you switch it on. Then SQN listens only on this computer. What your AI program reads goes
+to that program's provider.
 
 Report bugs: https://github.com/markus-fischbacher/sqn/issues (public - send nothing
 private).

@@ -3,7 +3,7 @@
 
 Square: +1 while frac(x) is below the width, otherwise -1.
 
-- **Syntax:** `sqr(x, breite)`
+- **Syntax:** `sqr(x, width)`
 - **Group:** Waves in turns
 - **Roles:** all roles
 - **Unit:** x in turns, width 0 to 1

@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -32,7 +33,9 @@
 #include "worst_case.h"
 #include "sqn/cost.h"
 #include "sqn/engine.h"
+#include "sqn/patch_file.h"
 #include "sqn/patches.h"
+#include "sqn/session.h"
 
 #ifndef SQN_COMPILER_ID
 #define SQN_COMPILER_ID "unknown"
@@ -61,6 +64,9 @@ struct Options {
     double sampleRate = 48000.0;
     double budget = 25.0;
     std::string csv;
+    std::string files;    // --files: list of sound files to measure instead of the reference patches
+    double seconds = 4.0;  // --seconds: audio measured per file and voice count (--files)
+    int repeat = 2;        // --repeat: best of N runs (--files)
 };
 
 struct Result {
@@ -104,7 +110,9 @@ void usage() {
         "  --sr HZ                   sample rate (default 48000)\n"
         "  --budget PERCENT          CPU budget for the voice estimate (default 25)\n"
         "  --csv FILE                also write all results as CSV\n"
-        "  --quick                   fewer blocks and voice counts, for a first look");
+        "  --quick                   fewer blocks and voice counts, for a first look\n"
+        "  --files LIST              measure whole sounds (lines \"label<TAB>file.sqnpatch\") at --voices, block time in % of the block\n"
+        "  --seconds S, --repeat N   for --files: audio per run (default 4) and best of N runs (default 2)");
 }
 
 bool parseArgs(int argc, char** argv, Options& o) {
@@ -154,6 +162,9 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--sr") o.sampleRate = std::clamp(std::atof(value().c_str()), 8000.0, 384000.0);
         else if (a == "--budget") o.budget = std::clamp(std::atof(value().c_str()), 1.0, 100.0);
         else if (a == "--csv") o.csv = value();
+        else if (a == "--files") o.files = value();
+        else if (a == "--seconds") o.seconds = std::clamp(std::atof(value().c_str()), 0.01, 600.0);
+        else if (a == "--repeat") o.repeat = std::clamp(std::atoi(value().c_str()), 1, 20);
         else if (a == "--quick") { o.blocks = 300; o.warmup = 50; o.voices = {1, 16, 32}; }
         else if (a == "--help" || a == "-h") { usage(); std::exit(0); }
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); usage(); return false; }
@@ -1095,11 +1106,120 @@ void costCheck(const Options& o) {
     std::printf("\nlowest ratio %.2f\n", minRatio);
 }
 
+// ---- --files: whole sounds (.sqnpatch: effects, unison, polyphony, cost limit, limiter) as the product plays them
+
+struct FileRun {
+    int cap = 0, polyphony = 0, unison = 1, active = 0, over = 0, nonFinite = 0;
+    double costNs = 0, fxNs = 0, mean = 0, p99 = 0, max = 0, peakDb = -999, ceilingDb = -1;  // load in % of the block length
+};
+
+// `voices` voices held (or what the voice limit of the sound allows) for o.seconds, from the note-on. False: not loadable.
+bool runFile(const sqn::Document& source, int voices, const Options& o, FileRun& r) {
+    sqn::Document d = source;
+    d.settings[static_cast<size_t>(sqn::Setting::Polyphony)] = voices;
+    sqn::PatchExchange exchange;
+    sqn::Synth synth;
+    sqn::Session session{&exchange};
+    session.setSampleRate(o.sampleRate);
+    synth.prepare(o.sampleRate);
+    synth.attachExchange(&exchange);
+    session.setSynth(&synth);
+    session.load(d);
+    if (!session.status().published) return false;
+    const auto& cost = session.status().cost;
+    r.cap = cost.maxVoices;
+    r.costNs = cost.costPerVoice;
+    sqn::FxValues fx{};
+    for (int i = 0; i < sqn::kFxCount; ++i)
+        fx[static_cast<size_t>(i)] = static_cast<float>(sqn::effectiveSetting(d, sqn::settingOf(static_cast<sqn::Fx>(i))));
+    r.fxNs = sqn::cost::effectsNs(fx);
+    r.polyphony = static_cast<int>(source.setting(sqn::Setting::Polyphony));
+    r.unison = static_cast<int>(sqn::effectiveSetting(d, sqn::Setting::Unison));
+    r.ceilingDb = d.setting(sqn::Setting::Limiter) >= 0.5 ? d.setting(sqn::Setting::LimiterCeilingDb) : 999.0;
+
+    std::vector<float> left(static_cast<size_t>(o.blockSize)), right(static_cast<size_t>(o.blockSize));
+    synth.process(left.data(), right.data(), o.blockSize);  // picks the patch up
+    const bool mono = d.setting(sqn::Setting::VoiceMode) >= 0.5;
+    const int wanted = mono ? 1 : std::max(1, std::min(voices, r.cap));
+    const int notes = std::max(1, wanted / std::max(1, r.unison));
+    for (int i = 0; i < notes; ++i) synth.noteOn(36 + (i * 7) % 48, 0.8f);
+
+    const int blocks = std::max(10, static_cast<int>(o.seconds * o.sampleRate / o.blockSize));
+    const double budgetUs = 1e6 * o.blockSize / o.sampleRate;
+    std::vector<double> times(static_cast<size_t>(blocks));
+    double peak = 0;
+    for (int b = 0; b < blocks; ++b) {
+        const auto t0 = std::chrono::steady_clock::now();
+        synth.process(left.data(), right.data(), o.blockSize);
+        const auto t1 = std::chrono::steady_clock::now();
+        times[static_cast<size_t>(b)] = std::chrono::duration<double, std::micro>(t1 - t0).count() / budgetUs * 100.0;
+        for (int i = 0; i < o.blockSize; ++i) {
+            const float a = left[static_cast<size_t>(i)], c = right[static_cast<size_t>(i)];
+            if (!std::isfinite(a) || !std::isfinite(c)) ++r.nonFinite;
+            else peak = std::max(peak, static_cast<double>(std::max(std::fabs(a), std::fabs(c))));
+        }
+        if (b == std::min(blocks - 1, 8)) r.active = synth.activeVoices();
+    }
+    for (double t : times) r.mean += t / blocks, r.over += t > 100.0 ? 1 : 0;
+    std::sort(times.begin(), times.end());
+    r.p99 = times[static_cast<size_t>(0.99 * (blocks - 1))];
+    r.max = times.back();
+    r.peakDb = peak > 0 ? 20.0 * std::log10(peak) : -999.0;
+    return true;
+}
+
+// List file: one "label<TAB>path" per line. Output: CSV (stdout, or --csv).
+int measureFiles(const Options& o) {
+    std::ifstream list(o.files);
+    if (!list) { std::fprintf(stderr, "cannot read %s\n", o.files.c_str()); return 2; }
+    std::ofstream csv;
+    if (!o.csv.empty()) csv.open(o.csv);
+    std::ostream& out = o.csv.empty() ? std::cout : csv;
+    out << "label,sample_rate,block,voices,cap,polyphony,unison,active,cost_ns,fx_ns,predicted_percent,mean_percent,p99_percent,"
+           "max_percent,blocks_over_100,non_finite,peak_db,ceiling_db\n";
+    int failed = 0;
+    for (std::string line; std::getline(list, line);) {
+        const size_t tab = line.find('\t');
+        if (tab == std::string::npos) continue;
+        const std::string label = line.substr(0, tab), path = line.substr(tab + 1);
+        std::ifstream f(path, std::ios::binary);
+        std::stringstream bytes;
+        bytes << f.rdbuf();
+        const sqn::ParseResult parsed = sqn::parsePatch(bytes.str());
+        if (!f || !parsed.ok) { std::fprintf(stderr, "%s: not loaded\n", label.c_str()); ++failed; continue; }
+        for (int v : o.voices) {
+            FileRun best;
+            bool ok = true;
+            for (int i = 0; i < o.repeat && ok; ++i) {  // best of N: a preempted block is the machine, not the sound
+                FileRun r;
+                ok = runFile(parsed.doc, v, o, r);
+                if (!ok) break;
+                if (i == 0) best = r;
+                else {
+                    best.mean = std::min(best.mean, r.mean);
+                    best.p99 = std::min(best.p99, r.p99);
+                    best.max = std::min(best.max, r.max);
+                    best.over = std::min(best.over, r.over);
+                }
+            }
+            if (!ok) { std::fprintf(stderr, "%s: patch not published\n", label.c_str()); ++failed; break; }
+            const double predicted = (best.costNs * best.active + best.fxNs) * o.sampleRate / 1e7;
+            out << label << ',' << o.sampleRate << ',' << o.blockSize << ',' << v << ',' << best.cap << ',' << best.polyphony << ','
+                << best.unison << ',' << best.active << ',' << best.costNs << ',' << best.fxNs << ',' << predicted << ',' << best.mean
+                << ',' << best.p99 << ',' << best.max << ',' << best.over << ',' << best.nonFinite << ',' << best.peakDb << ','
+                << best.ceilingDb << '\n';
+            out.flush();
+        }
+    }
+    return failed == 0 ? 0 : 1;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     Options o;
     if (!parseArgs(argc, argv, o)) return 2;
+    if (!o.files.empty()) return measureFiles(o);
     if (o.alias) {
         aliasTable();
         return 0;

@@ -775,6 +775,7 @@ Du hast LM Studio angebunden, und es war sehr langsam. Gemessen auf Deinem Mac (
 - Der Satz zum Bestätigungsmodus steht nur noch in den `instructions` und bei `get_proposal`, nicht bei jedem Werkzeug. Die Antwort `{proposal_id, state: "waiting"}` sagt es selbst.
 - `instructions` und Fehlertexte sagen, dass `instance_id` und `revision` aus `list_instances` kommen und nicht beim Menschen erfragt werden. **Warum:** Gemma fragte Dich danach.
 - `set_formula` nennt Slot und Rolle in der Antwort; die Beschreibung sagt, wie man eine Hüllkurve schreibt. Ein unbekanntes Feld wird mit der Liste der erlaubten beantwortet.
+- Die Anleitung (`preset_guide`) sagt jetzt, dass ein springender Pitch-Slot, den ein Osc oder Shaper liest, die Rolle `osc` braucht (sonst Klicks, `clock_clicks`).
 - Kein Werkzeug entfernt oder umbenannt; Rechte, Bestätigung und Grenzen unverändert.
 
 **Ergebnis doppelt (Text und `structuredContent`):** bleibt. Das MCP sagt, ein Werkzeug sollte das JSON auch als Text liefern, und Clients, die nur den Text lesen, bekämen sonst nichts. Doppelt ist es nur auf der Leitung.

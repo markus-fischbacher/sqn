@@ -147,7 +147,7 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
     std::string id;
     if (idv->type == json::Value::Type::String && idv->text.size() <= kMaxIdChars)
         id = jsonString(idv->text);
-    else if (idv->type == json::Value::Type::Number && idv->text.find_first_of(".eE") == std::string::npos)
+    else if (idv->type == json::Value::Type::Number && idv->text.size() <= kMaxIdChars && idv->text.find_first_of(".eE") == std::string::npos)
         id = idv->text;
     else
         return rpcError(400, {}, kInvalidRequest, "Invalid request id");

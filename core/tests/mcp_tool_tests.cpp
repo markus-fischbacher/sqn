@@ -1049,7 +1049,7 @@ void testPresets(const fs::path& dir) {
         page = structured(server.call("list_presets", R"({"text":"KICK"})"));
         CHECK(has(page, "\"user_total\":0") && has(page, "factory:kick") && !has(page, "next_offset") && !has(page, "factory:bass"));
         page = structured(server.call("list_presets", R"({"limit":0})"));
-        CHECK(count(page, "\"user:") == 0 && has(page, "factory:kick"));
+        CHECK(count(page, "\"user:") == 0 && has(page, "factory:kick") && !has(page, "next_offset"));  // no page that never moves on
         CHECK(!has(structured(server.call("list_presets", R"({"offset":2000})")), "next_offset"));
         for (const char* bad : {R"({"limit":501})", R"({"limit":-1})", R"({"offset":-1})", R"({"offset":2001})"}) CHECK(has(server.call("list_presets", bad), "-32602"));
     }
@@ -1289,6 +1289,9 @@ void testDraftSave(const fs::path& dir) {
     h.offline = false;
 }
 
+// The accepted sound is checked and written on another thread: under the sanitizers of a busy CI machine that took longer than 2.5 s.
+std::chrono::steady_clock::time_point saveDeadline() { return std::chrono::steady_clock::now() + std::chrono::seconds(60); }
+
 void testDraftConfirm(const fs::path& dir) {
     fs::remove_all(dir);
     Server server(dir);
@@ -1335,7 +1338,7 @@ void testDraftConfirm(const fs::path& dir) {
     const Snapshot turned(h);
     CHECK(store.accept(one.id) == AcceptStatus::Accepted);
     std::string answer;
-    for (int i = 0; i < 500 && !has(answer, "accepted"); ++i) {
+    for (const auto until = saveDeadline(); std::chrono::steady_clock::now() < until && !has(answer, "accepted");) {
         std::this_thread::sleep_for(milliseconds(5));
         answer = server.call("get_proposal", server.read("\"proposal_id\":\"" + one.id + "\""));
         if (store.get(server.id, one.id)->result.empty()) answer.clear();
@@ -1357,7 +1360,8 @@ void testDraftConfirm(const fs::path& dir) {
     fs::copy_file(dir / "Presets" / "One.sqnpatch", dir / "Presets" / "Three.sqnpatch");
     const std::string three = store.list(server.id)[2].id;
     CHECK(store.accept(three) == AcceptStatus::Accepted);
-    for (int i = 0; i < 500 && store.get(server.id, three)->result.empty(); ++i) std::this_thread::sleep_for(milliseconds(5));
+    for (const auto until = saveDeadline(); std::chrono::steady_clock::now() < until && store.get(server.id, three)->result.empty();)
+        std::this_thread::sleep_for(milliseconds(5));
     CHECK(store.get(server.id, three)->failed && has(store.get(server.id, three)->result, "SQN-R004"));
     CHECK(slurp(dir / "Presets" / "Three.sqnpatch") == bytes && fileCount(dir) == 2);
 }
@@ -1473,17 +1477,49 @@ void testClicks(const fs::path& dir) {
     server.services.lastSave = {};
     r = server.call("save_preset", server.write("\"name\":\"Current\""));
     CHECK(succeeded(r) && has(structured(r), "\"clicks\":{\"count\":0}") && fileCount(dir) == 2);
-    // No preset of the factory is reported (the arpeggios say null).
-    int checked = 0;
+    // No preset of the factory is reported (the arpeggios say null). One has a step clock that clicks, a real one.
+    int checked = 0, clocks = 0;
     const auto list = scanPresets(dir);
     for (const PresetEntry& e : list->entries) {
         if (!e.factory) continue;
         const std::string answer = structured(server.call("render_preview", "{\"preset_id\":" + jstr(e.key) + "}"));
         CHECK(has(answer, "\"clicks\":{\"count\":0}") || has(answer, "\"clicks\":null"));
+        if (has(answer, "\"clock_clicks\"")) ++clocks;
         if (has(answer, "\"clicks\":{\"count\":0}")) ++checked;
         else if (!has(answer, "\"clicks\":null")) std::printf("  clicks: %s %s\n", e.key.c_str(), answer.substr(answer.find("\"clicks\""), 120).c_str());
     }
     CHECK(checked > 20);
+    CHECK(clocks == 1);
+}
+
+// The step clock that clicks: a Pitch slot that jumps and is read per sample by an Osc formula.
+void testClockClicks(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    const auto patch = [](const char* role, const char* clock, const char* osc) {
+        return std::string("{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":[{\"id\":1,\"role\":\"") + role +
+               "\",\"formula\":" + jstr(clock) + "},{\"id\":2,\"role\":\"amp\",\"formula\":" + jstr(kAmp) +
+               "},{\"id\":3,\"role\":\"osc\",\"formula\":" + jstr(osc) + "}]}";
+    };
+    const char* const saw = "frac(beat * 4) / 4";
+    const char* const stepped = "sin(tau * ph) * min(s1 * 40, 1) * (1 - smoothstep(0.15, 0.24, s1)) * exp(-s1 * 6)";
+    const auto preview = [&](const std::string& draft) { return structured(server.call("render_preview", "{\"draft\":" + draft + "}")); };
+    const std::string r = preview(patch("pitch", saw, stepped));
+    CHECK(has(r, "\"clock_clicks\":{\"slots\":[1],\"hint\":\"Click at the steps") && has(r, "give s1 the role osc"));
+    CHECK(!has(preview(patch("osc", saw, stepped)), "clock_clicks"));  // the remedy the hint names
+    // An arpeggio of the usual kind: the steps in Note-Index, the envelope of a step straight from `beat`.
+    CHECK(!has(preview(patch("note_index", "mod(floor(beat * 4), 4) * 2",
+                             "sin(tau * ph) * min(frac(beat * 4) * 40, 1) * (1 - smoothstep(0.6, 0.96, frac(beat * 4)))")),
+               "clock_clicks"));
+    // A Pitch slot that moves without jumping.
+    CHECK(!has(preview(patch("pitch", "0.5 + 0.5 * sin1(beat)", "sin(tau * ph) * s1")), "clock_clicks"));
+    // save_preset says it and saves all the same, with a draft and without.
+    std::string saved = server.call("save_preset", "{\"name\":\"Stepping\",\"draft\":" + patch("pitch", saw, stepped) + "}");
+    CHECK(succeeded(saved) && has(structured(saved), "\"clock_clicks\":{\"slots\":[1]") && fileCount(dir) == 1);
+    CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + patch("pitch", saw, stepped)))));
+    server.services.lastSave = {};
+    saved = server.call("save_preset", server.write("\"name\":\"Stepping two\""));
+    CHECK(succeeded(saved) && has(structured(saved), "\"clock_clicks\":{\"slots\":[1]") && fileCount(dir) == 2);
 }
 
 void testSaveCheck(const fs::path& dir) {
@@ -1538,6 +1574,8 @@ void testDraftIds(const fs::path& dir) {
                               "[{\"setting\":\"nothing\",\"value\":1}]", "[{\"knob\":\"k99\",\"value\":1}]", "[]"})
         CHECK(has(change(wrong, id), "-32602"));
     CHECK(succeeded(change("[{\"knob\":\"k1\",\"value\":3}]", id)));
+    // A slot number beyond 32 bits is no alias of a small one (4294967298 = 2^32 + 2).
+    CHECK(has(change("[{\"slot\":4294967298,\"formula\":\"1.0\"}]", id), "-32602"));
     CHECK(has(server.call("render_preview", "{\"draft_id\":\"" + id + "\",\"draft\":" + draft + "}"), "-32602"));
     CHECK(has(server.call("render_preview", "{\"draft\":" + draft + ",\"changes\":[{\"knob\":\"k1\",\"value\":2}]}"), "-32602"));
     CHECK(has(server.call("render_preview", server.read("\"changes\":[{\"knob\":\"k1\",\"value\":2}]")), "-32602"));
@@ -2454,6 +2492,43 @@ void testLoadPatchTexts(const fs::path& dir) {
     CHECK(h.s.document().name != "Name" && h.s.document().locks == mine.locks);
 }
 
+// What the person switches while a call is computing counts for that call: the confirmation, the access, the audio.
+void testSwitchedMeanwhile(const fs::path& dir) {
+    fs::remove_all(dir);
+    const auto begin = [](Server& server, const std::string& tool, const std::string& arguments, const std::atomic<int>& taken) {
+        auto f = server.start(Server::request("tools/call", tool, "\"name\":\"" + tool + "\",\"arguments\":" + arguments + ","));
+        while (taken.load() == 0) server.hub.service();  // the first job has run; the computing follows
+        return f;
+    };
+    {  // confirmation switched on while save_preset measures the clicks: a proposal, not a file
+        Server server(dir);
+        Host& h = server.host;
+        h.canAsk = true;
+        auto f = begin(server, "save_preset", server.write("\"name\":\"Late\""), h.sessionCalls);
+        h.confirm = true;
+        const std::string r = server.finish(f).body;
+        CHECK(succeeded(r) && has(r, "\"state\":\"waiting\"") && fileCount(dir) == 0);
+    }
+    {  // the instance leaves (AI access switched off) meanwhile: nothing is written
+        Server server(dir);
+        auto f = begin(server, "save_preset", server.write("\"name\":\"Gone\""), server.host.sessionCalls);
+        server.hub.remove(server.id);
+        CHECK(failed(server.finish(f).body, "SQN-M005") && fileCount(dir) == 0);
+    }
+    // "send audio to the AI" switched off while the preview is computed: none is sent, with and without an instance.
+    for (const bool named : {true, false}) {
+        Server server(dir);
+        Host& h = server.host;
+        h.audio = true;
+        const std::string draft = "\"draft\":" + draftOf(kAmp, "0.6 * sin(tau * ph)");
+        auto f = begin(server, "render_preview",
+                       named ? server.read("\"include_audio\":true") : "{" + draft + ",\"include_audio\":true}", h.previews);
+        h.audio = false;
+        const std::string r = server.finish(f).body;
+        CHECK(succeeded(r) && !has(r, "\"type\":\"audio\"") && has(r, "\"included\":false") && has(r, "SQN-M018"));
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("usage: sqn_mcp_tool_tests <user dir>\n");
@@ -2498,6 +2573,7 @@ int main(int argc, char** argv) {
     testDraftClosing(dir / "draft-closing");
     testGuide(dir / "guide");
     testClicks(dir / "clicks");
+    testClockClicks(dir / "clock_clicks");
     testSaveCheck(dir / "save-check");
     testDraftIds(dir / "draft-ids");
     testNotePitches(dir / "note-pitches");
@@ -2508,6 +2584,7 @@ int main(int argc, char** argv) {
     testResources(dir / "resources");
     testHostile(dir / "hostile");
     testLoadPatchTexts(dir / "load-texts");
+    testSwitchedMeanwhile(dir / "switched");
     std::printf("mcp tool tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

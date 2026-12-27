@@ -2,7 +2,8 @@ name: release
 
 # A version tag builds the packages and makes a DRAFT pre-release; publishing stays a click by the owner (docs/release-ablauf.md).
 # Everything else (workflow_dispatch) is a dry run: build, check, workflow artifacts, nothing released.
-# The logic is in tools/, this file only calls it. No caches and no secrets; actions are pinned to commits.
+# The logic is in tools/, this file only calls it. The packages are built without caches and secrets, with actions pinned to commits.
+# All tests run on the same commit; without them there is no draft.
 on:
   push:
     tags: ['v*']
@@ -41,6 +42,20 @@ jobs:
           path: notes
           if-no-files-found: error
           retention-days: 7
+
+  tests-core:
+    name: Core tests
+    needs: check
+    permissions:
+      contents: read
+    uses: ./.github/workflows/core.yml
+
+  tests-product:
+    name: Product tests
+    needs: check
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
 
   mac:
     name: Mac package (arm64)
@@ -100,7 +115,7 @@ jobs:
   attest:
     name: Build provenance
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [mac, windows]
+    needs: [mac, windows, tests-core, tests-product]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

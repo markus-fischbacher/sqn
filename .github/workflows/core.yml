@@ -6,10 +6,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+  workflow_call: # release.yml: the tests of the commit that is released
 
 # A newer push to the same PR cancels the run that is out of date.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A fixed name: called from release.yml, github.workflow would be the name of the caller, and they would cancel each other.
+  group: core-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -34,7 +36,8 @@ jobs:
         run: |
           # Docs and the Live test tool (Python, runs only against a local Live) need no build.
           # shortcut: a new branch or force push has no usable base, then we build. Fine for this repo.
-          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # A tag is a release: always built and tested.
+          if [ "$GITHUB_REF_TYPE" = tag ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           if git diff --name-only "$BASE" "$HEAD" | grep -qvE '(\.md$|^docs/|^tools/live-test/)'; then c=true; else c=false; fi
           echo "code=$c" >> "$GITHUB_OUTPUT"
 

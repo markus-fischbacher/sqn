@@ -9,27 +9,27 @@ Ein Tag `v…` auf `main` lässt GitHub die Pakete bauen und legt einen **Entwur
 1. Per PR nach `main`:
    - In `cmake/SqnVersion.cmake` die Nummer setzen (`0.3.0`). Sie geht nie zurück.
    - In `CHANGELOG.md` die Überschrift `## Unreleased` in `## 0.3.0-beta.1 - JJJJ-MM-TT` ändern. Ohne diesen Abschnitt bricht der Lauf ab. Er wird der Text des Releases. Für `beta.2` braucht es einen eigenen Abschnitt.
-2. Auf `main` unter *Actions* die Abläufe **product build** und **core** starten (*Run workflow*) und auf Grün warten. Nach dem Merge laufen sie nicht von selbst, und der Release-Ablauf führt die Tests nicht aus.
-3. Wenn Du magst: Probelauf, *Actions → release → Run workflow*. Er baut und prüft alles und legt die Dateien als Artefakte ab, ohne Tag und ohne Release. Warnungen zeigen, woran ein echter Lauf scheitern würde.
-4. Tag setzen und hochladen:
+2. Probelauf auf `main`: *Actions → release → Run workflow*. Er führt alle Tests aus, baut und prüft die Pakete und legt die Dateien als Artefakte ab, ohne Tag und ohne Release. Warnungen zeigen, woran ein echter Lauf scheitern würde.
+3. Tag setzen und hochladen:
    ```sh
    git checkout main && git pull
    git tag -a v0.3.0-beta.1 -m "0.3.0-beta.1"
    git push origin v0.3.0-beta.1
    ```
-5. Unter *Actions* den Lauf öffnen und den Schritt **Draft pre-release** freigeben.
-6. Unter *Releases* den Entwurf prüfen. Es sind zehn Dateien, je Plattform: ZIP, `.sha256`, Stückliste (`.spdx.json`), Symbole (`-symbols.zip`) mit `.sha256`.
+4. Unter *Actions* den Lauf öffnen und den Schritt **Draft pre-release** freigeben.
+5. Unter *Releases* den Entwurf prüfen. Es sind zehn Dateien, je Plattform: ZIP, `.sha256`, Stückliste (`.spdx.json`), Symbole (`-symbols.zip`) mit `.sha256`.
    ```sh
    shasum -c SQN-*-mac-arm64.zip.sha256
    gh attestation verify SQN-*-mac-arm64.zip -R markus-fischbacher/sqn
    ```
    Dann das Mac-ZIP nach seiner `README.txt` installieren und kurz spielen.
-7. *Publish release*. Den Haken „Set as a pre-release“ lassen.
+6. *Publish release*. Den Haken „Set as a pre-release“ lassen.
 
 Die Symbol-Dateien nicht löschen: Ohne die Symbole genau dieser Version ist ein Absturzbericht nicht lesbar.
 
 ## Wenn etwas schiefgeht
 
+- **Ein Test ist rot:** Es entsteht kein Entwurf. Auch der Tag-Lauf führt alle Tests auf genau dem getaggten Stand aus.
 - **Prüfung rot:** Die Meldung nennt den Grund. Ursache auf `main` beheben.
 - **Ein Job ohne Runner** („cancelled“, 0 Schritte): *Re-run failed jobs*.
 - **Der Code muss sich ändern:** nicht den Tag verschieben, sondern die nächste Nummer nehmen (`beta.2`). Sonst gibt es zwei verschiedene Stände unter einem Namen.

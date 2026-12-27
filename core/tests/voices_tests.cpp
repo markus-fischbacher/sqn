@@ -447,6 +447,73 @@ void testPolyphonyChange() {
     }
 }
 
+// The pool of the product holds 64 voices: 32 sounding plus up to 32 fading (SPEC formula language 1.0, delay memory; E10).
+// More note-ons than that in one block cut the oldest fading voices; the 32 newest notes are the ones that stay.
+void testVoicePool() {
+    Rig rig(probePatch());
+    CHECK(rig.s.voicePoolSize() == 64);
+    rig.s.setPolyphony(32);
+    std::vector<MidiEvent> ev(96);
+    for (int i = 0; i < 96; ++i) {
+        ev[static_cast<size_t>(i)].type = MidiEvent::Type::NoteOn;
+        ev[static_cast<size_t>(i)].note = 20 + i;
+        ev[static_cast<size_t>(i)].value = 0.8f;
+    }
+    rig.run(64, nullptr, ev.data(), 96);
+    CHECK(rig.held() == 32 && rig.s.activeVoices() == 64);
+    for (float x : rig.out) CHECK(std::isfinite(x));
+    rig.run(64);
+    CHECK(rig.s.activeVoices() == 32);  // the 2 ms fades are over
+    int newest = 0;
+    for (int i = 0; i < rig.s.voicePoolSize(); ++i) {
+        const VoiceInfo v = rig.s.voiceInfo(i);
+        if (v.active) newest += v.note >= 20 + 96 - 32 ? 1 : 0;
+    }
+    CHECK(newest == 32);
+
+    // A larger pool (measurements only) still plays up to the engine limit; a small one never drops a new note.
+    Synth big(kMaxVoicePool), small(8);
+    for (Synth* s : {&big, &small}) {
+        s->prepare(kSr);
+        s->setPatch(compilePatch(probePatch()).patch);
+        s->setCostLimit(false);
+        s->setPolyphony(128);
+        for (int i = 0; i < 100; ++i) s->noteOn(20 + i, 0.8f);
+    }
+    std::vector<float> l(256), r(256);
+    big.process(l.data(), r.data(), 256);
+    small.process(l.data(), r.data(), 256);
+    CHECK(big.activeVoices() == 100);
+    CHECK(small.activeVoices() == 8);
+    bool lastThere = false;
+    for (int i = 0; i < small.voicePoolSize(); ++i) lastThere = lastThere || (small.voiceInfo(i).active && small.voiceInfo(i).note == 119);
+    CHECK(lastThere);
+}
+
+// A released voice ends after the same silent time at every sample rate (E11), so a sound whose Amp closes between its
+// steps keeps its tail at 96 kHz too.
+void testReleaseEndAtEveryRate() {
+    PatchDef p = probePatch();
+    p.slots.push_back({Role::Amp, "clamp((0.02 - t) * 1000, 0, 1)", -1});
+    const auto endSeconds = [&](double sr) {
+        Rig rig(p, sr);
+        rig.s.noteOn(60, 1.0f);
+        rig.s.noteOff(60);
+        int n = 0;
+        while (rig.s.activeVoices() > 0 && n < 100000) {
+            rig.run(1);
+            ++n;
+        }
+        return n / sr;
+    };
+    const double base = endSeconds(48000.0);
+    CHECK(base > 0.02 && base < 0.03);
+    // At 96 and 192 kHz the control ticks fall on the same times as at 48 kHz, so the end does too. In the 44.1 family they
+    // do not quite, and the end may move by up to one control period.
+    for (const double sr : {96000.0, 192000.0}) CHECK(std::fabs(endSeconds(sr) - base) < 1.0e-4);
+    for (const double sr : {44100.0, 88200.0}) CHECK(std::fabs(endSeconds(sr) - base) < 7.0e-4);
+}
+
 // 6. Mono: note stack with last-note priority, retrigger, return to a held note.
 void testMono() {
     Rig rig(probePatch());
@@ -894,6 +961,8 @@ int main() {
     SQN_COVERS ("P1-7.5–7.7");
     testPolyphonyChange();
     SQN_COVERS_END ();
+    testVoicePool();
+    testReleaseEndAtEveryRate();
     std::printf("voices: mono, legato, mode switch\n");
     SQN_COVERS ("P1-7.1–7.4, 10.9");
     testMono();

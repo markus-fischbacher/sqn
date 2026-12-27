@@ -74,7 +74,7 @@ struct Rig {
     PatchExchange exchange;
     Synth synth;
     std::vector<float> out;
-    explicit Rig(const PatchDef& d) {
+    explicit Rig(const PatchDef& d, int pool = kVoicePool) : synth(pool) {
         synth.prepare(kSr);
         synth.setLimiterEnabled(false);
         synth.attachExchange(&exchange);
@@ -442,7 +442,7 @@ void blockSizes() {
 // Delay memory, many old patches, a full retire list: nothing is lost or freed too early (run under ASan).
 void memory() {
     {
-        Rig a(tone(1.0, 0.001, "gate"));
+        Rig a(tone(1.0, 0.001, "gate"), kMaxVoicePool);  // more voices than the product has: many old patches at once
         a.synth.setPolyphony(kMaxPolyphony);
         a.synth.setCostLimit(false);
         for (int i = 0; i < 100; ++i) {  // a hundred versions, each held by one note

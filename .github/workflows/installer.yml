@@ -5,8 +5,6 @@ name: installer
 # The logic is in tools/, this file only calls it.
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/mac-installer] # temporary, to try the workflow once
 
 permissions: {}
 

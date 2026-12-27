@@ -1,6 +1,7 @@
 // In-editor help viewer: an overlay child of the editor (never a separate window, so a host cannot hide it behind its plugin
 // window). Draws the Markdown read by sqn::md (headings, paragraphs, lists, code, tables, bold/italic, links). Internal links
-// open the target page in the same panel; external links are shown as text only (no network, no browser).
+// open the target page in the same panel; external links are shown as text only (no network). "Open in browser" hands the page
+// to the owner, which writes a local file; only on that click.
 #pragma once
 #include <functional>
 
@@ -32,6 +33,9 @@ public:
     int linkCount() const;  // clickable link areas on the current page (tests)
     bool clickFirstLink();  // follows the first link as a click would (tests)
     void close() { if (onClose) onClose(); }
+    // Shows the "open in browser" button; the action gets the page that is shown.
+    void setBrowserAction (std::function<void (const std::string& file, const std::string& markdown)>);
+    juce::TextButton& browserButtonForTest() { return browserButton; }
     void retext();  // the language changed
 
     // Selection and copy. The page is one flat plain text (paragraphs, "- "/"1. " list items, table rows tab-separated, code
@@ -71,7 +75,8 @@ private:
     sqn::md::Document doc;
     juce::Rectangle<int> card;
     juce::Label titleLabel;
-    juce::TextButton backButton, forwardButton, closeButton;
+    juce::TextButton backButton, forwardButton, closeButton, browserButton;
+    std::function<void (const std::string&, const std::string&)> browse;
     juce::Viewport viewport;
     std::unique_ptr<HelpBody> body;
 };

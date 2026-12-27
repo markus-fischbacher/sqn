@@ -9,7 +9,8 @@ The coming beta, version 0.3.0. Changes since the preview `v0.2.0-preview.4`.
 
 ### New
 
-- **A Mac package** (Apple Silicon) with the plug-ins and the app. It is not notarized by Apple; the enclosed note says how to install it.
+- **For the Mac** (Apple Silicon): an installer with an uninstaller, or a ZIP to copy by hand, each with the plug-ins and the app. Neither is notarized by Apple;
+  the [installation note](https://github.com/markus-fischbacher/sqn/blob/main/docs/m3/installation.en.md) says how to get past the warning.
   The earlier previews were for Windows only.
 - **AI access (MCP).** An AI program on your computer can read and change your sound; its changes wait for your OK.
   It can also build new presets, marked "by AI". It is off until you switch it on, and SQN listens only on this computer. What your AI program
@@ -28,6 +29,9 @@ The coming beta, version 0.3.0. Changes since the preview `v0.2.0-preview.4`.
   `blsaw`, `blsqr`, `bltri`.
 - **A macro can drive the filter resonance.**
 - **Start of the oscillation:** "same" or "varying", per sound. With "varying", repeated notes sound less mechanical.
+- **Quick tour** on the first start: four short steps (choose a sound, turn a macro, roll the dice, save). Skip it at once; the gear
+  menu starts it again. The "First steps" help page is now a five-minute quick start.
+- **Open the help in your browser:** a button in the help writes it as a file on your computer. Nothing goes over the network.
 - **"No sound?"** tells you why the notes you play stay silent.
 - **Save diagnostics** (gear menu): a text file for bug reports that you read and send yourself. SQN sends nothing.
 - **Help:** first steps, the screen, formulas, macros, morph, DAW notes, a glossary and all keys and mouse actions, in German and English.

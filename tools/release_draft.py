@@ -18,6 +18,7 @@ from check_release import TITLE, ReleaseError, parse_tag  # noqa: E402
 
 PLATFORMS = ("mac-arm64", "windows-x64")
 ENDINGS = (".zip", ".zip.sha256", ".spdx.json", "-symbols.zip", "-symbols.zip.sha256")
+INSTALLER = ("mac-arm64.pkg", "mac-arm64.pkg.sha256")
 
 
 def files(folder, version):
@@ -27,7 +28,8 @@ def files(folder, version):
     if len(commits) != 1:
         raise ReleaseError(f"expected files of exactly one commit and version {version}, found: {present}")
     commit = commits.pop()
-    want = sorted(f"SQN-{version}-{commit}-{platform}{ending}" for platform in PLATFORMS for ending in ENDINGS)
+    parts = [platform + ending for platform in PLATFORMS for ending in ENDINGS] + list(INSTALLER)
+    want = sorted(f"SQN-{version}-{commit}-{part}" for part in parts)
     if present != want:
         raise ReleaseError(f"not the files of a release, missing {sorted(set(want) - set(present))}, "
                            f"unexpected {sorted(set(present) - set(want))}")

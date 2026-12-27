@@ -8,7 +8,7 @@ SQN hat zwei Ansichten. Beide zeigen denselben Klang: Beim Umschalten ändert si
 - **Zurück** und **Wieder**: Rückgängig und Wiederholen. Probiere ruhig alles aus, Du kommst immer zurück.
 - **Master** (Lautstärke, mit Schieber und Zahlenfeld) und Pegelanzeige. Ein Klick auf die Anzeige fragt [Kein Ton?](kein-ton.md)
 - **Panik**: stoppt alle Noten und auch das Echo und den Hall.
-- **Zahnrad**: Sprache, „Erste Schritte“, „Kein Ton?“, Über Sine Qua Non.
+- **Zahnrad**: Sprache, „Erste Schritte“, „Kurze Führung“, „Kein Ton?“, Über Sine Qua Non.
 
 ## Unten rechts: MIDI und CPU
 

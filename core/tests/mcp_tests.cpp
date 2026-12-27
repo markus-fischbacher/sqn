@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <ctime>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -891,16 +892,18 @@ void testManyKeys() {
         text += "}";
         json::Value v;
         Diagnostic err;
-        const auto start = std::chrono::steady_clock::now();
+        const std::clock_t start = std::clock();  // CPU time: other tests run beside this one
         const bool ok = json::parse(text, v, err);
-        const auto took = std::chrono::steady_clock::now() - start;
+        const std::clock_t took = std::clock() - start;
         CHECK(ok == !duplicate);
         if (duplicate) CHECK(err.id == ErrorId::FDuplicateKey && err.args.size() == 1 && err.args[0] == common.substr(0, 40));
-        return std::chrono::duration<double>(took).count();
+        return static_cast<double>(took) / CLOCKS_PER_SEC;
     };
     double small = 1e9, large = 1e9;
-    for (int i = 0; i < 3; ++i) small = std::min(small, parseKeys(4750, false)), large = std::min(large, parseKeys(19000, false));
-    CHECK(large < 10.0 * small);  // four times the keys: about 4.5 times the work, 16 times if quadratic
+    for (int i = 0; i < 3; ++i) small = std::min(small, parseKeys(1187, false)), large = std::min(large, parseKeys(19000, false));
+    // 16 times the keys: measured 18 to 33 times the work, also on a busy machine; 235 times or more if quadratic.
+    // The floor is for clocks that are too coarse for the small text (Windows: 1 ms).
+    CHECK(large < 80.0 * std::max(small, 0.0005));
     (void)parseKeys(19000, true);
     (void)parseKeys(10, true);
 }

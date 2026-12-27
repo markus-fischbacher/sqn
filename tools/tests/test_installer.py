@@ -102,8 +102,8 @@ class CiTest(unittest.TestCase):
 
     def test_same_pluginval_as_the_product_build(self):
         tags = [re.search(r"PLUGINVAL_TAG: '(v[0-9.]+)'", (ROOT / f".github/workflows/{name}.yml").read_text(encoding="utf-8")).group(1)
-                for name in ("build", "installer")]
-        self.assertEqual(tags[0], tags[1])
+                for name in ("build", "installer", "release")]
+        self.assertEqual(len(set(tags)), 1, tags)
 
 
 if __name__ == "__main__":

@@ -3298,5 +3298,73 @@
  "canvas.delete_moved": {
   "de": "Die Nummern dahinter sind eins kleiner.",
   "en": "The numbers after it went down by one."
+ },
+ "tour.menu": {
+  "de": "Kurze Führung",
+  "en": "Quick tour"
+ },
+ "tour.count": {
+  "de": "Schritt {n} von {total}",
+  "en": "Step {n} of {total}"
+ },
+ "tour.skip": {
+  "de": "Überspringen",
+  "en": "Skip"
+ },
+ "tour.next": {
+  "de": "Weiter",
+  "en": "Next"
+ },
+ "tour.done": {
+  "de": "Fertig",
+  "en": "Done"
+ },
+ "tour.preset_title": {
+  "de": "Einen Klang wählen",
+  "en": "Choose a sound"
+ },
+ "tour.preset_body": {
+  "de": "Hier steht der Name des Klangs. Mit den Pfeilen daneben kommst Du zum nächsten. Spiel dazu ein paar Noten: Diese Führung stört dabei nicht.",
+  "en": "This is the name of the sound. The arrows beside it take you to the next one. Play a few notes while you do: this tour does not get in the way."
+ },
+ "tour.macro_title": {
+  "de": "An einem Macro drehen",
+  "en": "Turn a macro"
+ },
+ "tour.macro_body": {
+  "de": "Die Macros M1 bis M8 verändern den Klang. Dreh an einem, während Du spielst. Hörst Du keinen Unterschied, benutzt dieser Klang das Macro nicht: Nimm ein anderes.",
+  "en": "The macros M1 to M8 change the sound. Turn one while you play. If you hear no difference, this sound does not use that macro: try another one."
+ },
+ "tour.dice_title": {
+  "de": "Würfeln",
+  "en": "Roll the dice"
+ },
+ "tour.dice_body": {
+  "de": "„Neu würfeln“ baut einen neuen Klang, „Mutieren“ ändert Deinen ein Stück. Gefällt er Dir nicht, holt „Zurück“ oben den alten.",
+  "en": "\"Roll new\" builds a new sound, \"Mutate\" changes yours a little. If you do not like it, \"Undo\" at the top brings the old one back."
+ },
+ "tour.save_title": {
+  "de": "Deinen Klang speichern",
+  "en": "Save your sound"
+ },
+ "tour.save_body": {
+  "de": "Klick auf den Namen und dann unten in der Liste auf „Speichern unter …“. Diese Führung findest Du wieder im Zahnrad-Menü.",
+  "en": "Click the name, then \"Save as …\" at the bottom of the list. You find this tour again in the gear menu."
+ },
+ "help.browser": {
+  "de": "Im Browser öffnen",
+  "en": "Open in browser"
+ },
+ "help.browser_tooltip": {
+  "de": "Schreibt die Hilfe als Datei auf diesen Rechner und öffnet sie im Browser. Nichts geht ins Netz.",
+  "en": "Writes the help as a file on this computer and opens it in the browser. Nothing goes over the network."
+ },
+ "help.browser_failed": {
+  "de": "Die Hilfe ließ sich nicht im Browser öffnen.",
+  "en": "The help could not be opened in the browser."
+ },
+ "help.browser_title": {
+  "de": "Sine Qua Non – Hilfe",
+  "en": "Sine Qua Non – help"
  }
 }

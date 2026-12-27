@@ -97,6 +97,7 @@ enum class Scene
     AliasCompletion,                      // the start of a name typed into a formula
     JumpMenu,                             // "Go to" of a macro, open
     JumpArrived,                          // a knob just arrived at: the mark
+    TourExpert,                           // the short tour over the expert view (step "macro")
     // The simple view (all scenes above show the expert view).
     Simple,                               // the Pad preset with its three macros
     SimpleRich,                           // a made-up patch with named, bound macros, the XY pad and an effect on a macro
@@ -104,7 +105,8 @@ enum class Scene
     SimpleError,                          // a formula with a typo: the status line and the way to the expert view
     SimpleApp,                            // the standalone app with keyboard
     SimplePicker,                         // the start choice over the simple view
-    SimpleDice                            // the dice line after a throw, with the volume locked
+    SimpleDice,                           // the dice line after a throw, with the volume locked
+    TourStep                              // the short tour over the simple view, one picture per step
 };
 
 bool isSimple (Scene s) { return s >= Scene::Simple; }
@@ -118,6 +120,7 @@ struct Spec
     int zoom = 100;          // the zoom button: 100, 150, 200 (the picture is rendered at that scale)
     int density = 1;         // 2 = a Retina display (two pixels per point on top of the zoom)
     bool deOnly = false;     // not rendered in the other language (the matrix stays small)
+    int step = 0;            // TourStep: 1..4
 };
 
 const char* sceneName (Scene s)
@@ -170,6 +173,8 @@ const char* sceneName (Scene s)
         case Scene::AliasCompletion: return "namen-vervollstaendigung";
         case Scene::JumpMenu: return "springen-menue";
         case Scene::JumpArrived: return "springen-ziel";
+        case Scene::TourExpert: return "fuehrung-experte";
+        case Scene::TourStep: return "fuehrung";
     }
     return "?";
 }
@@ -178,7 +183,7 @@ std::string themeShort (const std::string& t) { return t == "neon-cyber" ? "neon
 // Industrial has no glow (strength 0): the glow setting cannot change its picture, so it has one picture only.
 std::string idOf (const Spec& s)
 {
-    std::string id = std::string (sceneName (s.scene)) + "-" + themeShort (s.theme);
+    std::string id = std::string (sceneName (s.scene)) + (s.step > 0 ? "-schritt" + std::to_string (s.step) : "") + "-" + themeShort (s.theme);
     if (s.theme != "industrial")
         id += s.glow == 0 ? "-glowaus" : s.glow == 1 ? "-glowschwach" : "-glowvoll";
     id += "-" + std::to_string (s.w) + "x" + std::to_string (s.h);
@@ -866,6 +871,16 @@ Rendered renderSpec (const Spec& s)
             window->keyPressed (juce::KeyPress (juce::KeyPress::rightKey));  // opens its lines
             break;
         }
+        case Scene::TourExpert:
+        case Scene::TourStep:
+        {
+            loadDoc (presetDoc ("bass"));
+            ed.startTour (false);
+            const int step = s.scene == Scene::TourExpert ? 2 : s.step;
+            for (int i = 1; i < step; ++i)
+                ed.tourCard()->nextButton().onClick();
+            break;
+        }
         case Scene::Help:
             ed.showTab (0);
             ed.showHelpPage ("reference/clamp.md");
@@ -1138,6 +1153,22 @@ void runMatrix()
     runGroup ("overlays", "Startauswahl, Hilfe und Fehlermeldung", "Die Auswahl beim ersten Öffnen, eine Hilfeseite im Fenster, ein Tippfehler in einer Formel (Meldung mit ID und Hilfeknopf).", {},
               { mk (Scene::Picker, "neon-cyber", 2, 960, 600), mk (Scene::Picker, "industrial", 2, 960, 600, 100, 1, true), mk (Scene::Picker, "neon-cyber", 2, 800, 500, 100, 1, true),
                 mk (Scene::Help, "neon-cyber", 2, 960, 600), mk (Scene::Error, "neon-cyber", 2, 960, 600) });
+
+    // 8a. the short tour (Phase 5, package 10)
+    SQN_COVERS_END ();
+    {
+        std::vector<Spec> v;
+        for (const auto size : { std::pair<int, int> { 960, 600 }, std::pair<int, int> { 800, 500 } })
+            for (int step = 1; step <= 4; ++step)
+            {
+                v.push_back (mk (Scene::TourStep, "neon-cyber", 2, size.first, size.second));
+                v.back().step = step;
+            }
+        v.push_back (mk (Scene::TourStep, "industrial", 2, 960, 600, 100, 1, true));
+        v.back().step = 2;
+        v.push_back (mk (Scene::TourExpert, "neon-cyber", 2, 960, 600));
+        runGroup ("tour", "Kurze Führung", "Die vier Schritte beim ersten Start über der Einfach-Ansicht, in zwei Größen, dazu Industrial und die Experten-Ansicht. Aussehen und Wortlaut zur Abnahme.", {}, v);
+    }
 
     // 8b. the library (Phase 3, package 4)
     SQN_COVERS_END ();

@@ -349,6 +349,20 @@ Nicht möglich und deshalb nicht genannt: Die Stimmenzahl sinkt nie unter 1, der
 | Der Audio-Thread schreibt nur lock-freie Zahlen (kein Speicher, keine Sperre, kein Text). Die Uhr ist `std::chrono::steady_clock`: auf macOS liest sie die Commpage, unter Windows `QueryPerformanceCounter`; beides ohne Sperre. Gezeichnet wird nur, wenn sich etwas Sichtbares ändert. Jede Instanz hat ihre eigenen Werte | Echtzeit-Regeln aus `CLAUDE.md` |
 | „Diagnose speichern“ enthält die CPU-Werte und die letzte MIDI-Nachricht (Art, Nummer, Kanal) | Für Fehlerberichte |
 
+## 16. Kurze Führung und Hilfe im Browser (Phase 5, Paket 10)
+
+**Freigegeben von Maxx am 27.12.2026 (Aussehen und Wortlaut, alle 13 Punkte).** Grundlage: `PLAN.md`, „Die erste Minute“.
+
+| Punkt | Festlegung | Warum |
+| --- | --- | --- |
+| Schritte | Vier: Klang wählen, Macro drehen, Würfeln, Speichern. Eine Karte neben dem Teil, ein Rahmen darum, „Überspringen“ und „Weiter“, am Ende „Fertig“. Kein „Zurück“ | Die vier Punkte aus `PLAN.md`; so klein wie möglich |
+| Start | Einmal pro Person (Einstellung `tour_seen`, gesetzt sobald sie erscheint), wenn ein Editor sichtbar und die Vorlagen-Auswahl erledigt ist. Wieder nur über Zahnrad, „Kurze Führung“ | „Nie wieder“, auch wenn man nur das Fenster schließt |
+| Nicht modal | Alles andere bleibt bedienbar. Liegt ein Dialog, die Hilfe, die Preset-Liste, die Bibliothek oder der KI-Zugriff darüber, wartet die Karte | Spielen geht immer; die Karte verdeckt keine Dialoge |
+| Tastatur | Die Karte nimmt den Fokus nie von selbst, ein Mausklick auf ihre Knöpfe auch nicht. Aus dem Menü gestartet bekommt „Weiter“ den Fokus, wenn er schon in SQN lag. Sie steht in der Tab-Reihenfolge vorn. Esc beendet sie (in der App ist Esc zugleich weiter Panik) | In der DAW gehören die Tasten oft dem Host |
+| Screenreader | Die Karte ist eine Gruppe mit Titel; jeder Schritt wird angesagt | |
+| Ansichten | In „Experte“ wechselt sie für Macro auf den Reiter „Klang“, fürs Würfeln auf „Würfel“ | Sonst zeigt sie auf nichts |
+| Hilfe im Browser | Knopf in der Hilfe. Schreibt alle Seiten der Oberflächensprache als **eine** HTML-Datei nach `<Einstellungsordner>/Help/` und öffnet sie an der gezeigten Seite. Die Datei lädt nichts nach, externe Links bleiben Text | SQN macht keine Netzwerkanfragen; eine GitHub-Seite passte nicht zur installierten Version |
+
 ## Entscheidungen (Maxx, 20.12.2026)
 
 Alle acht Empfehlungen aus dem Entwurf sind übernommen. Freigegeben am 20.12.2026; die Werte dürfen im umsetzenden Paket am Bildschirm feinjustiert werden.

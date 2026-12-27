@@ -2,8 +2,6 @@
 
 Ein Tag `v…` auf `main` lässt GitHub die Pakete bauen und legt einen **Entwurf** einer Vorabversion an. Sichtbar wird er erst, wenn Du ihn selbst veröffentlichst. Ablauf: `.github/workflows/release.yml`, die Logik steht in `tools/`.
 
-**Vor dem ersten Tag** die beiden Einstellungen unten setzen.
-
 ## Schritt für Schritt (Beispiel 0.3.0-beta.1)
 
 1. Per PR nach `main`:
@@ -17,12 +15,12 @@ Ein Tag `v…` auf `main` lässt GitHub die Pakete bauen und legt einen **Entwur
    git push origin v0.3.0-beta.1
    ```
 4. Unter *Actions* den Lauf öffnen und den Schritt **Draft pre-release** freigeben.
-5. Unter *Releases* den Entwurf prüfen. Es sind zehn Dateien, je Plattform: ZIP, `.sha256`, Stückliste (`.spdx.json`), Symbole (`-symbols.zip`) mit `.sha256`.
+5. Unter *Releases* den Entwurf prüfen. Es sind zwölf Dateien. Je Plattform: ZIP, `.sha256`, Stückliste (`.spdx.json`), Symbole (`-symbols.zip`) mit `.sha256`. Dazu für den Mac der Installer (`.pkg`) mit `.sha256`.
    ```sh
    shasum -c SQN-*-mac-arm64.zip.sha256
    gh attestation verify SQN-*-mac-arm64.zip -R markus-fischbacher/sqn
    ```
-   Dann das Mac-ZIP nach seiner `README.txt` installieren und kurz spielen.
+   Dann den Installer nach [installation.md](m3/installation.md) ausführen und kurz spielen.
 6. *Publish release*. Den Haken „Set as a pre-release“ lassen.
 
 Die Symbol-Dateien nicht löschen: Ohne die Symbole genau dieser Version ist ein Absturzbericht nicht lesbar.
@@ -35,16 +33,16 @@ Die Symbol-Dateien nicht löschen: Ohne die Symbole genau dieser Version ist ein
 - **Der Code muss sich ändern:** nicht den Tag verschieben, sondern die nächste Nummer nehmen (`beta.2`). Sonst gibt es zwei verschiedene Stände unter einem Namen.
 - **Es gibt schon einen Entwurf** zum Tag: Vor einem neuen Lauf den alten Entwurf löschen, sonst kann ein zweiter daneben entstehen.
 
-## Was nur Du einstellen kannst
+## Schutz im Repository
 
-Beides unter *Settings* im Repository. Ich habe nichts davon geändert.
+Eingerichtet am 27.12.2026 im Auftrag von Maxx, zu finden unter *Settings*.
 
 1. **Umgebung `release` mit Deiner Freigabe** (*Environments → New environment*, Name genau `release`):
    - *Required reviewers*: Du. *Prevent self-review* aus, sonst kann niemand freigeben.
    - *Deployment branches and tags*: nur Tags nach dem Muster `v*`.
-   - **Warum:** Wer einen Tag hochladen kann (auch ein Programm mit Deinem Zugang), löst sonst ohne Rückfrage einen Entwurf in Deinem Namen aus. Fehlt die Umgebung beim ersten Lauf, legt GitHub sie selbst an, **ohne** Schutz.
+   - **Warum:** Wer einen Tag hochladen kann (auch ein Programm mit Deinem Zugang), löst sonst ohne Rückfrage einen Entwurf in Deinem Namen aus. **Grenze:** Ein Programm mit Deinem vollen Zugang könnte die Freigabe auch selbst erteilen.
 2. **Tag-Schutz** (*Rules → Rulesets → New tag ruleset*, Ziel `v*`, Status *Active*):
-   - *Restrict updates*, *Restrict deletions* und *Block force pushes*. Wenn nur Du Release-Tags setzen sollst, auch *Restrict creations* mit Dir als Ausnahme.
+   - *Restrict updates*, *Restrict deletions* und *Block force pushes*, ohne Ausnahme. Einen Tag `v…` kann also niemand mehr verschieben oder löschen, auch Du nicht, solange die Regel aktiv ist. Releases und Entwürfe lassen sich weiter löschen.
    - **Warum:** Ein verschobener Tag trennt die Dateien eines Releases von ihrem Quellcode. Die Prüfsummen und der Herkunftsnachweis beziehen sich auf genau einen Stand.
 
 Der Herkunftsnachweis braucht keine Einstellung. Er entsteht nur bei einem echten Tag-Lauf und steht dann dauerhaft in einem öffentlichen Protokoll, auch wenn der Entwurf nie veröffentlicht wird.
@@ -57,7 +55,7 @@ Der Herkunftsnachweis braucht keine Einstellung. Er entsteht nur bei einem echte
 
 ## Der Mac-Installer (.pkg)
 
-Er ist gebaut und auf einem CI-Rechner prüfbar, hängt aber **nicht** am Release-Entwurf. Ob eine Beta ihn mitliefert, entscheidest Du.
+Jede Beta enthält ihn neben dem ZIP (Entscheidung Maxx, 27.12.2026). Der Release-Ablauf baut ihn aus denselben Programmen und testet ihn auf einem frischen Rechner. Schlägt der Test fehl, entsteht kein Entwurf. Von Hand gebaut:
 
 ```sh
 tools/package-mac.sh dist                                # das ZIP, wie bisher
@@ -72,4 +70,4 @@ tools/package-installer-mac.sh dist/SQN-*-mac-arm64.zip  # daraus .pkg und .pkg.
 - **Deinstallieren:** `Uninstall Sine Qua Non.command` doppelklicken. Einstellungen, Presets und Aufnahmen bleiben, außer man tippt ausdrücklich `ja` oder `yes`.
 - **Ohne Apple-Konto** ist das Paket unsigniert. macOS blockiert den Download wie beim ZIP (*Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen*, oder `xattr -d com.apple.quarantine <Datei>.pkg`).
 - **Später mit Konto:** `SQN_SIGN_APPLICATION` (Developer ID Application) und `SQN_SIGN_INSTALLER` (Developer ID Installer) setzen, danach `notarytool submit` und `stapler staple` auf das `.pkg`. Das ZIP braucht dann eine eigene Signierung in `package-mac.sh`.
-- **Installationstest:** *Actions → installer → Run workflow* (erst, wenn der Workflow auf `main` liegt). Er installiert, prüft Signaturen, `auval`, pluginval, Start der App, Installation darüber und Deinstallation. Das Skript `tools/installer_test_mac.sh` läuft absichtlich nur auf einem GitHub-Rechner.
+- **Installationstest:** läuft in jedem Release-Lauf, allein mit *Actions → installer → Run workflow*. Er installiert, prüft Signaturen, `auval`, pluginval, Start der App, Installation darüber und Deinstallation. Das Skript `tools/installer_test_mac.sh` läuft absichtlich nur auf einem GitHub-Rechner.

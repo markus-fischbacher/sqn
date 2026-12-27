@@ -552,6 +552,17 @@ HelpPanel::HelpPanel (Loader l, std::function<void()> c) : load (std::move (l)),
     backButton.onClick = [this] { goBack(); };
     forwardButton.onClick = [this] { goForward(); };
     closeButton.onClick = [this] { close(); };
+    browserButton.onClick = [this]
+    {
+        std::string md;
+        if (browse && ! history.empty() && this->load (currentFile(), md))
+        {
+            const auto action = browse;  // the action may close this panel
+            const auto file = currentFile();
+            action (file, md);
+        }
+    };
+    addChildComponent (browserButton);
     for (juce::Component* c2 : std::initializer_list<juce::Component*> { &titleLabel, &backButton, &forwardButton, &closeButton, &viewport })
         addAndMakeVisible (c2);
     body = std::make_unique<HelpBody> (*this);
@@ -580,12 +591,21 @@ void HelpPanel::lookAndFeelChanged()
     }
 }
 
+void HelpPanel::setBrowserAction (std::function<void (const std::string&, const std::string&)> action)
+{
+    browse = std::move (action);
+    browserButton.setVisible (browse != nullptr);
+    resized();
+}
+
 void HelpPanel::applyTexts()
 {
     closeButton.setButtonText (tr (Text::help_close));
     backButton.setTooltip (tr (Text::help_back_tooltip));
     forwardButton.setTooltip (tr (Text::help_forward_tooltip));
     closeButton.setTooltip (tr (Text::help_close_tooltip));
+    browserButton.setButtonText (tr (Text::help_browser));
+    browserButton.setTooltip (tr (Text::help_browser_tooltip));
 }
 
 // The language changed: the buttons, and the page that is open is read again in the new language (history and scroll position stay).
@@ -689,6 +709,11 @@ void HelpPanel::resized()
     forwardButton.setBounds (head.removeFromLeft (34));
     closeButton.setBounds (head.removeFromRight (86));
     head.removeFromRight (8);
+    if (browse)
+    {
+        browserButton.setBounds (head.removeFromRight (150));
+        head.removeFromRight (8);
+    }
     head.removeFromLeft (8);
     titleLabel.setBounds (head);
     r.removeFromTop (6);

@@ -119,6 +119,9 @@ class Draft(unittest.TestCase):
                 (self.dir / name).write_bytes(name.encode())
                 (self.dir / f"{name}.sha256").write_bytes(f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\n".encode())
             (self.dir / f"SQN-1.2.3-abc1234-{platform}.spdx.json").write_bytes(b"{}")
+        pkg = "SQN-1.2.3-abc1234-mac-arm64.pkg"
+        (self.dir / pkg).write_bytes(pkg.encode())
+        (self.dir / f"{pkg}.sha256").write_bytes(f"{hashlib.sha256(pkg.encode()).hexdigest()}  {pkg}\n".encode())
 
     def command(self, tag="v1.2.3-beta.1"):
         return release_draft.command(tag, self.dir, self.notes, "o/r")
@@ -129,7 +132,7 @@ class Draft(unittest.TestCase):
             self.assertIn("--draft", command)
             self.assertIn("--prerelease", command)
             self.assertIn("--verify-tag", command)
-            self.assertEqual(sum(str(self.dir) in c for c in command), 10)
+            self.assertEqual(sum(str(self.dir) in c for c in command), 12)
 
     def test_stops_on_missing_extra_damaged_or_other_version(self):
         with self.assertRaises(check_release.ReleaseError):
@@ -138,6 +141,16 @@ class Draft(unittest.TestCase):
         with self.assertRaises(check_release.ReleaseError):
             self.command()
         (self.dir / "extra.txt").unlink()
+        pkg = self.dir / "SQN-1.2.3-abc1234-mac-arm64.pkg"
+        good = pkg.read_bytes()
+        pkg.unlink()
+        with self.assertRaises(check_release.ReleaseError):
+            self.command()
+        pkg.write_bytes(b"other")
+        with self.assertRaises(check_release.ReleaseError):
+            self.command()
+        pkg.write_bytes(good)
+        self.command()
         (self.dir / "SQN-1.2.3-abc1234-mac-arm64.zip").write_bytes(b"other")
         with self.assertRaises(check_release.ReleaseError):
             self.command()

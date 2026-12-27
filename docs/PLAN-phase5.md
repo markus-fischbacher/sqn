@@ -1,6 +1,6 @@
 # SQN – Plan für Phase 5 „Release“
 
-**Status: ENTWURF, nicht freigegeben.** Maxx hat am 27.12.2026 alle Fragen aus Abschnitt 6 beantwortet; die Freigabe des Plans selbst steht aus. Begonnen ist nur der Merge von MCP nach `main` (E2). Stand 27.12.2026 früh, `main` bei `d074226`, MCP-Zweig `mcp/ui` bei `e3eb864`.
+**Status: FREIGEGEBEN von Maxx am 27.12.2026,** mit seinen Antworten in Abschnitt 6. Stand 27.12.2026 früh, `main` bei `d074226`, MCP-Zweig `mcp/ui` bei `e3eb864`.
 
 Dieser Plan konkretisiert Phase 5 aus [PLAN.md](PLAN.md). Was nur Du entscheiden konntest, steht mit Deinen Antworten in Abschnitt 6. Gilt für Apple Silicon.
 

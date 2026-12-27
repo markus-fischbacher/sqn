@@ -11,6 +11,7 @@
 #include <fstream>
 #include <future>
 #include <map>
+#include <set>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -186,6 +187,52 @@ void testList(const fs::path& dir) {
     }
     const std::string discover = server.send(Server::request("server/discover", "", "")).body;
     CHECK(has(discover, "\"instructions\":") && has(discover, "\"resources\":{}"));
+}
+
+// What OWASP asks of a tool definition, and whether the read-only hint tells the truth.
+void closedSchema(const json::Value& s, const std::string& tool) {
+    const json::Value* type = s.find("type");
+    if (type != nullptr && type->text == "object") {
+        const json::Value* more = s.find("additionalProperties");
+        const bool closed = more != nullptr && more->type == json::Value::Type::Bool && !more->boolean;
+        CHECK(closed);
+        if (!closed) std::printf("  %s: an object that takes anything\n", tool.c_str());
+    }
+    if (type != nullptr && type->text == "string") CHECK(s.find("maxLength") != nullptr || s.find("enum") != nullptr);
+    // Only keywords that checkSchema enforces (or that only describe): another one would promise a check nobody makes.
+    for (const auto& [key, value] : s.members) {
+        static const std::set<std::string> known = {"type",     "description", "enum",     "minimum",  "maximum",    "maxLength",
+                                                    "minItems", "maxItems",    "items",    "required", "properties", "additionalProperties"};
+        CHECK(known.count(key) == 1);
+        if (key == "items") closedSchema(value, tool);
+        if (key == "properties")
+            for (const auto& [name, property] : value.members) closedSchema(property, tool);
+    }
+}
+
+void testToolDefinitions(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const std::string before = serializePatch(h.s.document());
+    const uint64_t revision = h.revision();
+    for (const Tool& t : server.tools.all()) {
+        closedSchema(t.schema, t.name);
+        if (!t.readOnly) continue;
+        json::Value v;
+        Diagnostic err;
+        CHECK(json::parse(t.example, v, err));
+        std::string args = "{";
+        for (size_t i = 0; i < v.members.size(); ++i) {
+            std::string value;
+            if (v.members[i].first == "instance_id")
+                value = jstr(server.id);
+            else
+                writeValue(value, v.members[i].second);
+            args += (i ? "," : "") + jstr(v.members[i].first) + ":" + value;
+        }
+        (void)server.call(t.name, args + "}");
+        CHECK(serializePatch(h.s.document()) == before && h.revision() == revision && !h.s.canUndo() && fileCount(dir) == 0);
+    }
 }
 
 // ---------------------------------------------------------------- reading
@@ -2528,6 +2575,7 @@ int main(int argc, char** argv) {
     const fs::path dir = argv[1];
     fs::remove_all(dir);
     testList(dir / "list");
+    testToolDefinitions(dir / "definitions");
     testRead(dir / "read");
     testChange(dir / "change");
     testTwoClients(dir / "two");

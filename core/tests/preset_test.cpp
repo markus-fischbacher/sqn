@@ -190,6 +190,43 @@ void searchTests() {
     }
     CHECK(find("sin1").empty());  // formulas are not searched
     CHECK(find("").size() == 35);
+
+    // Where the words were found, in the original spelling: composed, decomposed, several, overlapping, broken UTF-8.
+    const auto hits = [](const std::string& text, const char* search) {
+        std::string out;
+        for (const auto& [from, to] : findSearchWords(text, search)) out += "[" + text.substr(from, to - from) + "]";
+        return out;
+    };
+    CHECK(hits("Über Größe", "uber") == "[Über]" && hits("Über Größe", "GRÖ er") == "[er][Grö]" && hits("Fla\xCC\x88" "che", "fla") == "[Fla\xCC\x88]");
+    CHECK(hits("Bass bass", "bas ass") == "[Bass][bass]" && hits("Bass", "").empty() && hits("Bass", "x").empty() && hits("", "a").empty());
+    CHECK(hits("\xFF" "a\xC3", "a") == "[a]");
+    // Why it is in the list although the word is not in the name.
+    const auto places = [&](const char* search) {
+        std::string out;
+        for (const auto& e : list->entries)
+            if (!e.factory)
+                for (const auto& p : searchPlaces(e, search)) out += std::to_string(static_cast<int>(p.field)) + ":" + p.text + (p.word.empty() ? "" : "=" + p.word) + ";";
+        return out;
+    };
+    CHECK(places("uber").empty() && places("").empty() && places("zoe") == "1:Zoë;" && places("cloud slow") == "2:A slow cloud;");
+    CHECK(places("dunkel") == "0:dark=dunkel;" && places("DARK uber") == "0:dark=dark;" && places("my own") == "0:my own=my own;");
+    // Every result can say where: the name or a place, for every word.
+    for (const char* q : {"bass", "dunkel", "k2", "klirrwerk", "e", "sequenz"}) {
+        PresetFilter g;
+        g.search = q;
+        for (const auto* e : filterPresets(*list, g)) {
+            const auto where = searchPlaces(*e, q);
+            CHECK(!findSearchWords(e->name, q).empty() != !where.empty());
+            for (const auto& p : where) CHECK(!findSearchWords(p.word.empty() ? p.text : p.word, q).empty());
+        }
+    }
+    // A long description: a piece around the word, in one line.
+    PresetEntry far;
+    far.name = "Far";
+    far.doc.meta.description = "One two three four five six seven eight nine\nten needle eleven twelve thirteen fourteen fifteen sixteen.";
+    const auto cut = searchPlaces(far, "needle");
+    CHECK(cut.size() == 1 && cut[0].text.size() < 70 && cut[0].text.find("nine ten needle eleven") != std::string::npos && cut[0].text.starts_with("…") && cut[0].text.ends_with("…"));
+
     PresetFilter f;
     f.category = tagIndex("pad");
     CHECK(filterPresets(*list, f).size() == 6);

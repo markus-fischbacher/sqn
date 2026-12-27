@@ -69,6 +69,15 @@ struct PresetFilter {
 bool hasAiPreset(const PresetList& list);
 // The matching entries in list order. The pointers live as long as `list`.
 std::vector<const PresetEntry*> filterPresets(const PresetList& list, const PresetFilter& filter);
+// Where the words of a search are in `text` (UTF-8): byte ranges, sorted, not overlapping. The same comparison as the filter.
+std::vector<std::pair<size_t, size_t>> findSearchWords(std::string_view text, std::string_view search);
+// Why a preset is in the result although a word is not in its name: the other places, each once, in the order of the words.
+struct SearchPlace {
+    enum class Field : unsigned char { Tag, Author, Description } field = Field::Tag;
+    std::string text;  // tag: its id; author: the whole; description: a piece around the word, in one line
+    std::string word;  // tag: the spelling that fits (id, German or English word)
+};
+std::vector<SearchPlace> searchPlaces(const PresetEntry& e, std::string_view search);
 // Previous (step -1) and next (+1) within a filtered list, wrapping around; the first entry if `currentKey` is not in it.
 const PresetEntry* presetNeighbour(const std::vector<const PresetEntry*>& filtered, std::string_view currentKey, int step);
 

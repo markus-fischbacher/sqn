@@ -295,16 +295,90 @@ bool hasAiPreset(const PresetList& list) {
     return std::any_of(list.entries.begin(), list.entries.end(), [](const PresetEntry& e) { return hasAiTag(e.doc.meta.tags); });
 }
 
-std::vector<const PresetEntry*> filterPresets(const PresetList& list, const PresetFilter& f) {
-    const bool aiOnly = f.aiOnly && hasAiPreset(list);  // the browser shows its button only then
+namespace {
+std::vector<std::string> searchWords(std::string_view text) {
     std::vector<std::string> words;
-    const std::string search = foldName(f.search, true);
+    const std::string search = foldName(text, true);
     for (size_t i = 0; i < search.size();) {
         const size_t start = search.find_first_not_of(" \t\n", i);
         if (start == std::string::npos) break;
         i = std::min(search.find_first_of(" \t\n", start), search.size());
         words.push_back(search.substr(start, i - start));
     }
+    return words;
+}
+
+// About `room` bytes on each side of the hit, cut between words, in one line.
+std::string piece(const std::string& s, size_t from, size_t to, size_t room) {
+    size_t a = from > room ? s.find_first_of(" \n\t", from - room) : 0;
+    a = a == std::string::npos || a > from ? from : a > 0 ? a + 1 : 0;
+    if (a > from) a = from;
+    size_t b = to + room < s.size() ? s.find_last_of(" \n\t", to + room) : s.size();
+    b = b == std::string::npos || b < to ? to : b;
+    std::string out = s.substr(a, b - a);
+    std::replace_if(out.begin(), out.end(), [](char c) { return c == '\n' || c == '\t'; }, ' ');
+    return (a > 0 ? "\xE2\x80\xA6" : "") + out + (b < s.size() ? "\xE2\x80\xA6" : "");
+}
+}  // namespace
+
+std::vector<std::pair<size_t, size_t>> findSearchWords(std::string_view text, std::string_view search) {
+    std::string folded;
+    std::vector<std::pair<size_t, size_t>> from;  // per folded byte: the letter it came from
+    for (size_t i = 0; i < text.size();) {
+        const size_t start = i;
+        nextCodepoint(text, i);
+        const std::string letter = foldName(text.substr(start, i - start), true);
+        if (letter.empty() && !from.empty()) {  // a combining mark belongs to the letter before it
+            const size_t base = from.back().first;
+            for (auto it = from.rbegin(); it != from.rend() && it->first == base; ++it) it->second = i;
+        }
+        folded += letter;
+        from.resize(folded.size(), {start, i});
+    }
+    std::vector<std::pair<size_t, size_t>> hits;
+    for (const std::string& w : searchWords(search))
+        for (size_t at = folded.find(w); at != std::string::npos; at = folded.find(w, at + w.size()))
+            hits.emplace_back(from[at].first, from[at + w.size() - 1].second);
+    std::sort(hits.begin(), hits.end());
+    std::vector<std::pair<size_t, size_t>> out;
+    for (const auto& h : hits)
+        if (!out.empty() && h.first <= out.back().second)
+            out.back().second = std::max(out.back().second, h.second);
+        else
+            out.push_back(h);
+    return out;
+}
+
+std::vector<SearchPlace> searchPlaces(const PresetEntry& e, std::string_view search) {
+    using Field = SearchPlace::Field;
+    std::vector<SearchPlace> out;
+    const auto put = [&out](SearchPlace p) {
+        if (std::none_of(out.begin(), out.end(), [&p](const SearchPlace& q) { return q.field == p.field && (q.text == p.text || p.field == Field::Description); }))
+            out.push_back(std::move(p));
+    };
+    const auto tagWith = [&e](const std::string& w) -> std::optional<SearchPlace> {
+        for (const std::string& t : e.doc.meta.tags) {
+            const int i = tagIndex(t);
+            std::vector<std::string> spellings = {t};
+            if (i >= 0) spellings = {kTags[static_cast<size_t>(i)].de, kTags[static_cast<size_t>(i)].en, t};
+            for (const std::string& s : spellings)
+                if (foldName(s, true).find(w) != std::string::npos) return SearchPlace{Field::Tag, t, s};
+        }
+        return std::nullopt;
+    };
+    for (const std::string& w : searchWords(search)) {
+        if (foldName(e.name, true).find(w) != std::string::npos) continue;
+        if (auto tag = tagWith(w)) put(std::move(*tag));
+        else if (foldName(e.doc.meta.author, true).find(w) != std::string::npos) put({Field::Author, e.doc.meta.author, {}});
+        else if (const auto at = findSearchWords(e.doc.meta.description, w); !at.empty())
+            put({Field::Description, piece(e.doc.meta.description, at.front().first, at.front().second, 24), {}});
+    }
+    return out;
+}
+
+std::vector<const PresetEntry*> filterPresets(const PresetList& list, const PresetFilter& f) {
+    const bool aiOnly = f.aiOnly && hasAiPreset(list);  // the browser shows its button only then
+    const std::vector<std::string> words = searchWords(f.search);
     std::vector<const PresetEntry*> out;
     for (const PresetEntry& e : list.entries) {
         if (f.origin != PresetOrigin::All && e.factory != (f.origin == PresetOrigin::Factory)) continue;

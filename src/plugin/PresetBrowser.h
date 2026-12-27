@@ -98,11 +98,12 @@ private:
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     void returnKeyPressed (int row) override;
     void selectedRowsChanged (int) override;
-    juce::String getNameForRow (int row) override { return rowText (row); }
+    juce::String getNameForRow (int row) override;
     juce::String getTooltipForRow (int row) override;
     void timerCallback() override;
 
     void loadSoon();
+    juce::String placesText (const sqn::PresetEntry&) const;
     void rebuild();
     void showDetails();
     void updateButtons();

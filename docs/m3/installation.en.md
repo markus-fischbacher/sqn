@@ -135,7 +135,7 @@ Projects using SQN will report a missing plug-in. What macOS and your DAW cache 
 As of 27 December 2026:
 
 - **Checked** with a locally built package: file names, sizes, ad-hoc signature, arm64, that `xattr -dr` removes the mark in the unzipped folder and the signature is still valid afterwards.
-- **Installer:** installed, installed over, plug-ins and app checked and uninstalled on a fresh GitHub machine, without windows. Nobody has seen its windows or the macOS message after a download yet.
+- **Installer:** installed, installed over, plug-ins and app checked and uninstalled on a fresh GitHub machine, without windows. Tried by hand on 27 December 2026 with a package without the download mark: fine. Nobody has seen the macOS message after a browser download yet.
 - **Not executed:** with the ZIP the installation itself (nothing was copied into the plug-in folders or "Applications"), a download through a browser, the macOS message and "Open Anyway", the steps in Ableton Live and Logic Pro with this package, the rescan of the Audio Unit, installing over an older version, and uninstalling.
 
 ## Sources (read 24 December 2026, not read again on 27 December)

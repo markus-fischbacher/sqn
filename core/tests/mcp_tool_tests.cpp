@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <map>
 #include <set>
@@ -88,6 +89,7 @@ struct Server {
     Endpoint endpoint;
     Host host;
     std::string id;
+    std::function<bool()> cancelled = [] { return false; };  // true: the server is stopping
     explicit Server(const fs::path& dir) : endpoint(hub, fill(tools), options(services, dir)) { id = hub.add(host); }
     static const ToolRegistry& fill(ToolRegistry& t) {
         addAllTools(t);
@@ -115,7 +117,7 @@ struct Server {
     std::future<HttpResponse> start(HttpRequest q) {
         return std::async(std::launch::async, [this, q = std::move(q)] {
             LogEntry log;
-            return endpoint.handle(q, [] { return false; }, log);
+            return endpoint.handle(q, cancelled, log);
         });
     }
     HttpResponse finish(std::future<HttpResponse>& f) {
@@ -1173,6 +1175,56 @@ void testLargeFiles(const fs::path& dir) {
     fs::remove_all(dir);
 }
 
+// The largest patch that loads still fits an answer (kMaxResponseBytes): every formula at its limit and of characters that
+// are escaped twice (6 bytes in the answer for one). A long page of list_presets can be too large: the client is told so.
+void testAnswerTooLarge(const fs::path& dir) {
+    fs::remove_all(dir);
+    fs::create_directories(dir / "Presets");
+    Server server(dir);
+    Document d = initDocument();
+    d.name = "Long";
+    d.meta.description = std::string(1024, '"');
+    std::string calls;
+    for (int i = 0; i < kMaxBlocksPerPatch; ++i) {
+        BlockCopy b;
+        b.id = "b" + std::to_string(100 + i);
+        for (int k = 0; k < 8; ++k) b.params.push_back("parameter_number_" + std::to_string(k));
+        b.formula = std::string(kMaxSourceLength, '"');
+        calls += b.id + "()";
+        d.blocks.push_back(b);
+    }
+    while (d.slots.size() < static_cast<size_t>(kNumSlots)) {
+        SlotDoc extra = d.slots.front();
+        extra.id = d.nextSlotId++;
+        d.slots.push_back(extra);
+    }
+    for (SlotDoc& sl : d.slots) sl.formula = std::string(kMaxFormulaBytes, '"'), sl.pitchSource = 0, sl.name = std::string(kMaxSlotNameChars, '"');
+    d.slots.front().formula = calls + std::string(kMaxFormulaBytes - calls.size(), '"');
+    for (MorphDoc& m : d.morphs) m.present = true, m.a.ref = m.b.ref = d.slots.front().id, m.control = std::string(kMaxFormulaBytes, '"');
+    for (ParamDoc& k : d.knobs) k.name = std::string(kMaxKnobNameChars, '"');
+    for (ParamDoc& k : d.macros) k.name = std::string(kMaxKnobNameChars, '"');
+    const std::string bytes = serializePatch(d);
+    const ParseResult pr = parsePatch(bytes);
+    CHECK(bytes.size() <= kMaxPatchFileBytes && parsePatch(bytes).ok && parsePatch(bytes).doc.blocks.size() == d.blocks.size());
+    std::ofstream(dir / "Presets" / "Long.sqnpatch", std::ios::binary) << bytes;
+    HttpResponse r = server.send(Server::request("tools/call", "get_preset", "\"name\":\"get_preset\",\"arguments\":{\"id\":\"user:Long.sqnpatch\"},"));
+    CHECK(succeeded(r.body) && r.body.size() <= kMaxResponseBytes);
+    // 500 presets whose names and tags are as long as they can be: not "Internal error" (HTTP 500, no id).
+    Document many = initDocument();
+    many.name = std::string(kMaxPatchNameChars, '"');
+    many.meta.tags.assign(static_cast<size_t>(kMaxTags), std::string(kMaxTagChars, '"'));
+    const std::string listed = serializePatch(many);
+    CHECK(parsePatch(listed).ok);
+    std::string longName;  // 80 characters of three bytes: a long id, and still a short path for Windows
+    for (int i = 0; i < 80; ++i) longName += "\xE2\x82\xAC";
+    for (int i = 0; i < 500; ++i)
+        std::ofstream(dir / "Presets" / pathFromUtf8(longName + std::to_string(i) + ".sqnpatch"), std::ios::binary) << listed;
+    r = server.send(Server::request("tools/call", "list_presets", "\"name\":\"list_presets\",\"arguments\":{\"limit\":500},"));
+    CHECK(r.status == 200 && failed(r.body, "SQN-M003") && has(r.body, "2 MiB") && has(r.body, "\"id\":1"));
+    CHECK(succeeded(server.call("list_presets", "{\"limit\":100}")));
+    fs::remove_all(dir);
+}
+
 void testBlocksAndDice(const fs::path& dir) {
     Server server(dir);
     Host& h = server.host;
@@ -1454,6 +1506,8 @@ void testDraftUnattended(const fs::path& dir) {
         const std::string draft = draftOf(kAmp, "0.6 * sin(tau * ph) + " + std::to_string(0.001 * (i + 1)) + " * sin(2 * tau * ph)");
         if (i >= 3) server.services.lastSave = {};  // the real wait of a second only for the first ones
         CHECK(succeeded(server.call("render_preview", server.read("\"hold_seconds\":0.3,\"draft\":" + draft))));
+        // A save just now, however slow the machine is: the second and third run into the limit and wait.
+        if (i == 1 || i == 2) server.services.lastSave = std::chrono::steady_clock::now();
         const std::string args = server.read("\"name\":\"" + name + "\",\"category\":\"bass\",\"draft\":" + draft);
         std::string r = server.call("save_preset", args);
         for (int again = 0; again < 3 && has(r, "SQN-M004") && has(r, "\\\"retry_after_seconds\\\":1"); ++again) {
@@ -1482,6 +1536,34 @@ void testDraftClosing(const fs::path& dir) {
     }
     server.hub.remove(server.id);
     CHECK(failed(server.finish(f).body, "SQN-M005") && fileCount(dir) == 0 && server.services.saves == 0);
+}
+
+// The server stops (the last instance closes) while save_preset reads the folder: a full one takes seconds, and closing
+// waits for this thread. The rest of the folder is not read, and nothing is written.
+void testSaveStopping(const fs::path& dir) {
+    fs::remove_all(dir);
+    fs::create_directories(dir / "Presets");
+    Document d = initDocument();
+    d.name = "Taken";
+    std::ofstream(dir / "Presets" / "Taken.sqnpatch", std::ios::binary) << serializePatch(d);
+    const std::string draft = draftOf(kAmp, "sin(tau * ph)");
+    Server server(dir);
+    // Stopping from the start: not even the name is looked up (R004 would say that the file was read).
+    server.cancelled = [] { return true; };
+    std::string r = server.call("save_preset", server.read("\"name\":\"Taken\",\"category\":\"bass\",\"draft\":" + draft));
+    CHECK(failed(r, "SQN-M005") && !has(r, "SQN-R004"));
+    // Stopping when the check is done and the write reads the folder once more: with a draft and without.
+    server.cancelled = [&server] { return server.services.lastSave != std::chrono::steady_clock::time_point{}; };
+    r = server.call("save_preset", server.read("\"name\":\"Late\",\"category\":\"bass\",\"draft\":" + draft));
+    CHECK(failed(r, "SQN-M005") && fileCount(dir) == 1 && server.services.saves == 0);
+    server.services.lastSave = {};
+    r = server.call("save_preset", server.write("\"name\":\"Later\""));
+    CHECK(failed(r, "SQN-M005") && fileCount(dir) == 1 && server.services.saves == 0);
+    // Nothing left to read: what is nearly done is finished.
+    fs::remove(dir / "Presets" / "Taken.sqnpatch");
+    server.services.lastSave = {};
+    r = server.call("save_preset", server.write("\"name\":\"Done\""));
+    CHECK(succeeded(r) && fileCount(dir) == 1);
 }
 
 // The guide of get_reference: its example is a patch that previews, saves and loads.
@@ -2638,6 +2720,7 @@ int main(int argc, char** argv) {
     testPicture(dir / "picture");
     testPresets(dir / "presets");
     testLargeFiles(dir / "large");
+    testAnswerTooLarge(dir / "answer");
     testBlocksAndDice(dir / "blocks");
     testDraftPreview(dir / "draft-preview");
     testPresetPreview(dir / "preset-preview");
@@ -2646,6 +2729,7 @@ int main(int argc, char** argv) {
     testDraftConfirm(dir / "draft-confirm");
     testDraftUnattended(dir / "draft-unattended");
     testDraftClosing(dir / "draft-closing");
+    testSaveStopping(dir / "save-stopping");
     testGuide(dir / "guide");
     testClicks(dir / "clicks");
     testClockClicks(dir / "clock_clicks");

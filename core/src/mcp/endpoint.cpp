@@ -281,10 +281,23 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
     log.change = !tool->readOnly && !r.isError && !r.badArguments && !r.internalError;
     if (r.badArguments) return rpcError(200, id, kInvalidParams, r.structured);
     if (r.internalError) return rpcError(200, id, kInternalError, "Internal error");
-    std::string o = "\"content\":[{\"type\":\"text\",\"text\":" + jsonString(r.structured) + "}";
-    for (const auto& item : r.extraContent) o += "," + item;
-    o += "],\"structuredContent\":" + r.structured + ",\"isError\":" + (r.isError ? "true" : "false");
-    return result(std::move(o));
+    const auto content = [](const ToolResult& t) {
+        std::string o = "\"content\":[{\"type\":\"text\",\"text\":" + jsonString(t.structured) + "}";
+        for (const auto& item : t.extraContent) o += "," + item;
+        o += "],\"structuredContent\":" + t.structured + ",\"isError\":" + (t.isError ? "true" : "false");
+        return o;
+    };
+    HttpResponse answer = result(content(r));
+    // A long page of list_presets with long names and tags does not fit (the largest patch does). Only reading tools: a
+    // change has happened and must not be reported as refused.
+    if (answer.body.size() > kMaxResponseBytes && tool->readOnly) {
+        const ToolResult no = toolError(ErrorId::McpTooLarge,
+                                        "Your request was fine, but the answer would be larger than 2 MiB. Ask for less: a smaller "
+                                        "limit or a text filter for list_presets. Do not repeat the same call.");
+        log.error = no.errorId;
+        return result(content(no));
+    }
+    return answer;
 }
 
 }  // namespace sqn::mcp

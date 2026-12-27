@@ -5,6 +5,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -56,7 +57,8 @@ public:
 
     // "Save as": always into Presets/. A taken name gives R004 with a suggestion; `replaceKey` (the takenKey of that answer,
     // after the person confirmed) sends that preset to the trash first (V11).
-    PresetWrite saveAs(const Document& d, const std::string& replaceKey = {});
+    // `giveUp`: asked before each file of the folder is read; once true, nothing more is read and nothing is written.
+    PresetWrite saveAs(const Document& d, const std::string& replaceKey = {}, const std::function<bool()>& giveUp = {});
     // "Save" over the origin (`key` "user:...", `fileHash` as last seen). R006 if the file was changed or removed from
     // outside; `confirmed` writes anyway and sends what is there to the trash first.
     PresetWrite save(const Document& d, const std::string& key, uint64_t fileHash, bool confirmed = false);

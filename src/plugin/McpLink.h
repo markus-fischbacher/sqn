@@ -9,6 +9,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include <mutex>
 #include <string>
 
 #include "McpHost.h"
@@ -32,7 +33,12 @@ public:
 
     void tick();    // every timer step: follows the switch, serves waiting requests
     void detach();  // first thing when the processor goes away
-    void setTrackName (const juce::String& name) { trackName = name; }
+    // Any thread: the AU wrapper passes the host's call on where it arrives (the VST3 wrapper moves it to the message thread).
+    void setTrackName (const juce::String& name)
+    {
+        const std::lock_guard<std::mutex> lock (trackNameMutex);
+        trackName = name;
+    }
 
     bool attached() const { return ! id.empty(); }
     const std::string& instanceId() const { return id; }
@@ -76,6 +82,7 @@ private:
 
     SqnProcessor& proc;
     std::string id;
+    std::mutex trackNameMutex;  // never taken by the audio thread
     juce::String trackName;
     bool confirmUi = false;
     int ticks = 0;

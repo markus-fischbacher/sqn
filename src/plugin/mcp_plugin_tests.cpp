@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The MCP server inside the plug-in (McpLink.h): off by default, follows the switch through the processor's timer,
 // lists the instances, closes the port with the last one. Needs SQN_USER_DIR (never the real folder) and SQN_MCP_PORT=0.
+#include <atomic>
+#include <chrono>
 #include <functional>
 #include <cstdio>
 #include <cstdlib>
@@ -292,6 +294,23 @@ int main()
         const auto list = post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",");
         CHECK (list.contains (a->mcp().instanceId().c_str()) && list.contains (b->mcp().instanceId().c_str()));
         CHECK (list.contains ("Kick track"));
+        {  // an AU host may name the track from a thread of its own, while the list is read (ThreadSanitizer sees a race)
+            std::atomic<bool> stop { false };
+            std::thread host ([&]
+            {
+                for (int i = 0; ! stop; ++i)
+                {
+                    juce::AudioProcessor::TrackProperties renamed;
+                    renamed.name = juce::String (i % 2 != 0 ? "Kick track, renamed by a host thread" : "Kick track");
+                    b->updateTrackProperties (renamed);
+                    std::this_thread::sleep_for (std::chrono::microseconds (100));
+                }
+            });
+            for (int i = 0; i < 5; ++i)
+                CHECK (post (port, "tools/call", "list_instances", "\"name\":\"list_instances\",").contains ("Kick track"));
+            stop = true;
+            host.join();
+        }
         const juce::String idB (b->mcp().instanceId());
         const auto call = "\"name\":\"get_status\",\"arguments\":{\"instance_id\":\"" + idB + "\"},";
         CHECK (post (port, "tools/call", "get_status", call).contains ("\"published\":true"));

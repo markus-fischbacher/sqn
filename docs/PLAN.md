@@ -544,7 +544,7 @@ Der Plan ist inhaltlich dicht, aber für eine einzelne Person sehr groß. Dieser
 | Posten | Stand |
 | --- | --- |
 | JUCE | Kostenlos unter AGPLv3, entschieden für den Start (Quellcode öffentlich). Für geschlossenen Code später eine JUCE-Lizenz nach Umsatzstufe, siehe Rechts-Abschnitt |
-| Apple Developer Program | Jahresgebühr, laut Apple 99 US-Dollar. Zurückgestellt, Entscheidung 19.12.2026: wird vorerst nicht gekauft. Offen, spätestens vor Phase 5 |
+| Apple Developer Program | Jahresgebühr, laut Apple 99 US-Dollar. Zurückgestellt, Entscheidung 19.12.2026: wird vorerst nicht gekauft. **Entscheidung 27.12.2026:** Die Beta erscheint ohne Konto, gekauft wird vor Release 1.0 |
 | Windows-Signierung | OV-Zertifikat 150 bis 300 US-Dollar im Jahr oder Azure Artifact Signing um 10 US-Dollar im Monat (für Einzelpersonen laut Microsoft nur USA und Kanada), siehe Rechts-Abschnitt |
 | Webseite, Domain, Shop | Laufende Gebühren, hängen vom Anbieter ab |
 | CI-Rechenzeit | Im öffentlichen GitHub-Repository sind die Standard-Runner für Linux, Windows und macOS kostenlos. Größere Runner kosten immer Geld und werden nicht genutzt |
@@ -627,7 +627,7 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 
 **Fragen für Anwalt und Steuerberater** (einmalig, vor Meilenstein M3): Welche JUCE-Stufe bei deinen Umsatzerwartungen? Rechtsform und Steuern beim Verkauf von Software? Wirkung der Produkthaftungsrichtlinie auf Haftungsklauseln? Betroffenheit durch den Cyber Resilience Act? Prüfung von EULA und Widerrufstexten?
 
-**Zu entscheiden:** Lizenzweg beim Verkauf (Start unter AGPLv3 ist entschieden. Ein späterer Wechsel zu geschlossenem Code braucht eine JUCE-Lizenz und die Zustimmung aller Beitragenden), Verkauf über einen Merchant of Record (Empfehlung ja) und eine einmalige anwaltliche und steuerliche Beratung vor der Beta (Empfehlung ja).
+**Zu entscheiden:** Lizenzweg beim Verkauf (Start unter AGPLv3 ist entschieden. Ein späterer Wechsel zu geschlossenem Code braucht eine JUCE-Lizenz und die Zustimmung aller Beitragenden), Verkauf über einen Merchant of Record (Empfehlung ja) und eine einmalige anwaltliche und steuerliche Beratung vor der Beta (Empfehlung ja; **entschieden 27.12.2026: keine Beratung**).
 
 Quellen: [JUCE-8-Lizenz im Forum](https://forum.juce.com/t/amendments-to-the-juce-end-user-licence-agreement-for-juce-8/61265), [Sound on Sound zu JUCE 8](https://www.soundonsound.com/news/juce-8-development-platform-released), [VST3-Lizenz](https://steinbergmedia.github.io/vst3_dev_portal/pages/VST+3+Licensing/VST3+License), [VST-Nutzungsrichtlinien](https://steinbergmedia.github.io/vst3_dev_portal/pages/VST+3+Licensing/Usage+guidelines.html), [Microsoft zu Signaturoptionen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), [EU-Kommission zur Produkthaftung](https://single-market-economy.ec.europa.eu/single-market/goods/free-movement-sectors/liability-defective-products_en), [EU-Kommission zum Cyber Resilience Act](https://commission.europa.eu/news-and-media/news/safer-and-more-secure-digital-products-2026-09-11_en).
 
@@ -706,7 +706,7 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | 2 Morph und Oberfläche | Parameter-Automation in Live (VST3) und, am Ende der Phase, in Logic (AU) verlustfrei aufgezeichnet und abgespielt. Oberfläche bei 100, 150 und 200 Prozent Skalierung und bei Monitorwechsel korrekt. Undo und Redo über alle Befehle bestanden. Einfach-Ansicht ohne Hilfe bedienbar, geprüft von einer Testperson mit der Standalone-App (entschieden 20.12.2026; die Abnahme mit fünf Einsteigern vor dem Release bleibt, siehe Abschnitt Bedienung für Einsteiger). |
 | 3 Content und Würfel | 10 000 Würfe: Anteil abgelehnter Patches gemessen, keine stillen oder zu lauten Ergebnisse ausgegeben. Gleiche Seeds ergeben gleiche Patches. Jeder Baustein hat Tooltip und Referenz-Wiedergabe. |
 | 4 MCP-Server | Protokoll-Test gegen den offiziellen Inspector. Negativtests: falsches Token, falscher Origin, zu große Anfrage, Zugriff auf geschlossene Instanz. Zwei Instanzen gleichzeitig ohne Vermischung. |
-| 5 Release | Installation und Deinstallation auf sauberen Rechnern mit macOS und Windows. Der Linux-Build läuft in der CI durch. Mac-Build signiert und notarisiert, falls Maxx bis dahin ein Apple-Developer-Konto kauft; sonst Mac-Build ad-hoc signiert mit Installationshinweis (Entscheidung offen, spätestens vor Phase 5). Windows-Build signiert. Keine offenen Fehler der Klasse A oder B. Lizenzliste vollständig. |
+| 5 Release | **Entscheidung 27.12.2026: 1.0 nur für den Mac, mit Apple-Konto notarisiert; Windows bleibt gekennzeichnete Vorschau, die Windows-Teile gelten ab dem ersten Windows-Release** (`PLAN-phase5.md`). Installation und Deinstallation auf sauberen Rechnern mit macOS und Windows. Der Linux-Build läuft in der CI durch. Mac-Build signiert und notarisiert, falls Maxx bis dahin ein Apple-Developer-Konto kauft; sonst Mac-Build ad-hoc signiert mit Installationshinweis (Entscheidung offen, spätestens vor Phase 5). Windows-Build signiert. Keine offenen Fehler der Klasse A oder B. Lizenzliste vollständig. |
 
 *Stand 19.12.2026 (Phase 0, Gate für Apple Silicon bestanden):*
 
@@ -1214,7 +1214,7 @@ Preisanker aus dem breiteren Markt: Surge XT ist kostenlos und quelloffen (GPLv3
 4. **Startvertrieb:** eigene Webseite, GitHub-Releases und KVR, Shops erst nach M4 (entschieden).
 5. **Marketing-Kern:** Kurzvideos Formel zu Klang mit eigenen Klirrwerk-Tracks, höchstens ein Entwicklungsbericht pro Phase (entschieden).
 6. **KI bei der Entwicklung offen benennen**, falls du sie nutzt (entschieden; steht seit dem 25.12.2026 in der README).
-7. **Offene Frage an dich:** Was heißt für dich „gut genug zum Veröffentlichen“ und „erfolgreich“? Eine Antwort bis Ende von Phase 0 reicht.
+7. **Offene Frage an dich:** Was heißt für dich „gut genug zum Veröffentlichen“ und „erfolgreich“? Eine Antwort bis Ende von Phase 0 reicht. **Entschieden 27.12.2026:** „Gut genug“ ist das Gate aus `PLAN-phase5.md`; für „erfolgreich“ gibt es keine Zahl.
 
 ### Quellen
 

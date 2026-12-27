@@ -1,8 +1,8 @@
 # SQN – Plan für Phase 5 „Release“
 
-**Status: ENTWURF, nicht freigegeben.** Nichts hiervon ist begonnen. Stand 27.12.2026 früh, `main` bei `d074226`, MCP-Zweig `mcp/ui` bei `e3eb864`.
+**Status: ENTWURF, nicht freigegeben.** Maxx hat am 27.12.2026 alle Fragen aus Abschnitt 6 beantwortet; die Freigabe des Plans selbst steht aus. Begonnen ist nur der Merge von MCP nach `main` (E2). Stand 27.12.2026 früh, `main` bei `d074226`, MCP-Zweig `mcp/ui` bei `e3eb864`.
 
-Dieser Plan konkretisiert Phase 5 aus [PLAN.md](PLAN.md). Er trifft keine neuen Produktentscheidungen. Was nur Du entscheiden kannst, steht am Ende. Gilt für Apple Silicon.
+Dieser Plan konkretisiert Phase 5 aus [PLAN.md](PLAN.md). Was nur Du entscheiden konntest, steht mit Deinen Antworten in Abschnitt 6. Gilt für Apple Silicon.
 
 ## 1. Zwei Haltepunkte
 
@@ -20,7 +20,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Thema | Stand | Beleg und Lücke |
 | --- | --- | --- |
 | Mac-Paket (ZIP, Lizenztexte, Stückliste, SHA-256) | fertig | `tools/package-mac.sh` prüft Signatur, arm64, Kennungen, Lizenztexte. Laut Checkliste am 25.12. probeweise gebaut, nicht installiert |
-| Ad-hoc-Signatur, nicht notarisiert | fertig | ebd.; ob notarisiert wird, ist offen (E1) |
+| Ad-hoc-Signatur, nicht notarisiert | fertig | ebd.; notarisiert wird ab Release 1.0 (E1) |
 | Installationshinweis Mac | teilweise | `packaging/mac/README.txt`, [installation.md](m3/installation.md) als Entwurf; nie mit dem echten Paket durchgegangen |
 | Installer `.pkg`, Deinstallation | fehlt | Nur die Probe mit dem Prototyp (`prototypes/host-test/package-mac.sh`) |
 | Windows-Paket (unsigniert) | fertig | Seit 27.12. mit Lizenztexten, Stückliste, `SOURCE.txt`, SHA-256 und Prüfungen (`tools/package_files.py`, PR #217). Auf einem echten Windows-Rechner nicht ausprobiert. Die ZIPs der **veröffentlichten** Vorschauen haben das alles noch nicht (E6) |
@@ -60,8 +60,8 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 **1. MCP abschließen und nach `main`** (mittel)
 - **Ziel:** Ein Stand, der den KI-Zugriff enthält. **Warum:** Jede spätere Prüfung muss an dem Code laufen, der ausgeliefert wird.
 - **Ohne Dich:** Ein PR von `mcp/ui` gegen `main`, als „bereit“ markiert, damit die macOS-Prüfungen laufen; Texte anpassen, die „kein Netzwerk“ sagen oder MCP als nicht gebaut führen (`SECURITY.md`, `README.md`, `CHANGELOG.md`, beide Paket-`README.txt`, `docs/m3/`); Inspector wiederholen.
-- **Braucht Dich:** Ja zum Gate von Phase 4 (E2), erst dann merge ich.
-- **Beweis:** Alle CI-Jobs grün, Abschnitt 4 ohne offene Zeile.
+- **Braucht Dich:** nichts mehr, Dein Ja ist da (E2, „jetzt gleich“).
+- **Beweis:** Alle CI-Jobs grün. Die offenen Zeilen aus Abschnitt 4 (Inspector, Live, Logic) gelten weiter und müssen vor der Beta belegt sein (Gate A).
 
 **2. Abschließende Sicherheitsprüfung MCP** (mittel)
 - **Ziel:** Der Server ist vor dem ersten fremden Nutzer als Ganzes geprüft. **Warum:** Er läuft mit Deinen Rechten in der DAW.
@@ -71,9 +71,9 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 
 **3. Stabilität und Leistung** (mittel)
 - **Ziel:** Gemessene Zahlen statt Vermutungen. **Warum:** Aussetzer und Abstürze sind Klasse A.
-- **Ohne Dich:** Dauerlauf mit `sqn_endurance`; CPU-Messung aller Werks-Presets mit 128 Samples gegen das Budget aus `PLAN.md`; Blockgrößen, Sampleraten, Bounce gegen Echtzeit; nächtlicher Lauf für Fuzzing und Messtests.
-- **Braucht Dich:** nichts.
-- **Beweis:** Messprotokoll im Repository; Dauerlauf ohne Fund.
+- **Ohne Dich:** Dauerlauf mit `sqn_endurance`; CPU-Messung aller Werks-Presets mit 128 Samples gegen das Budget aus `PLAN.md`; Blockgrößen, Sampleraten, Bounce gegen Echtzeit; nächtlicher Lauf für Fuzzing und Messtests; Stimmen-Vorrat auf 64 begrenzen (E10); Ausklang bei allen Sampleraten angleichen (E11).
+- **Braucht Dich:** nichts. Hörst Du bei E11 einen Unterschied, entscheidest Du.
+- **Beweis:** Messprotokoll im Repository; Dauerlauf ohne Fund; Ausgabe bei 48 kHz für E11 bitgleich.
 
 **4. Hosts** (mittel)
 - **Ziel:** Live (VST3, AU) und Logic (AU) mit dem MCP-Stand. **Warum:** Beides ist Pflicht-DAW, und Logic wurde zweimal ausgelassen.
@@ -91,7 +91,7 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 - **Ziel:** Ein Tag erzeugt die Vorabversion. **Warum:** Von Hand geht ein Schritt vergessen.
 - **Regeln:** Nummer nur in `cmake/SqnVersion.cmake`, sie geht nie zurück. Tag `vX.Y.Z-beta.N` für Betas, `vX.Y.Z` für Releases, immer auf einem grünen Commit von `main`. Gespeicherte Dateien behalten ihre eigene Formatnummer. Jedes Release hat einen Eintrag in `CHANGELOG.md`.
 - **Ohne Dich:** Workflow für `v*`, der `tools/package-mac.sh` aufruft; Aktionen und Xcode festlegen; Prüfsummen, Stückliste, Herkunftsnachweis, Debug-Symbole; Probelauf ohne Veröffentlichung.
-- **Braucht Dich:** Freigabe-Umgebung und Tag-Schutz (Einstellungen im Repository), E3.
+- **Braucht Dich:** Freigabe-Umgebung und Tag-Schutz (Einstellungen im Repository).
 - **Beweis:** Probelauf liefert dieselben Dateien wie das Skript auf Deinem Mac.
 
 **7. Mac-Paket und Installationshinweis** (klein)
@@ -102,7 +102,7 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 
 **8. Namen, Meldeweg, Beta veröffentlichen** (klein für mich)
 - **Ziel:** Vorabversion bei den Testern. **Warum der Name vorher:** Ein Wechsel nach der Beta bricht Projekte und Links.
-- **Ohne Dich:** Recherche vorbereiten, Markenrichtlinie entwerfen, Release-Text, Fehlerklassen als Labels.
+- **Ohne Dich:** Markenregister abfragen (E4), Markenrichtlinie entwerfen, Release-Text, Fehlerklassen als Labels.
 - **Braucht Dich:** Bewertung der Ergebnisse (E4), Tester, Freigabe der Veröffentlichung.
 - **Beweis:** Release mit ZIP, SHA-256 und Stückliste.
 
@@ -138,11 +138,11 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 - **Braucht Dich:** Domain, Impressum und Datenschutzerklärung, Veröffentlichung.
 - **Beweis:** Links geprüft, Seite erreichbar.
 
-**14. Windows** (groß, hängt an E5)
-- **Ziel und Warum:** Windows bleibt Zielplattform, ist aber zurückgestellt.
-- **Ohne Dich:** Paket, Installer, CI-Tests (heute ohne Host- und Pflicht-UI-Tests), Rechte der Token-Datei.
-- **Braucht Dich:** Das Notebook: Ton, Leistung, Live.
-- **Beweis:** Installation und Deinstallation auf sauberem Rechner.
+**14. Windows-Vorschau** (mittel, E5)
+- **Ziel und Warum:** Windows bleibt Zielplattform, gehört aber nicht zu 1.0. Es gibt eine gekennzeichnete Vorschau.
+- **Ohne Dich:** Vollständiges Vorschau-Paket veröffentlichen, danach die vier alten Vorschauen entfernen (E6).
+- **Braucht Dich:** Freigabe der Veröffentlichung.
+- **Beweis:** Paketprüfung (`tools/package_files.py`) grün. Installer, Signatur, Token-Rechte und Tests auf dem Notebook kommen mit dem ersten Windows-Release.
 
 **Über Nacht geeignet:** Pakete 1 (ohne Merge), 2, 3 und 6 (ohne Einstellungen).
 
@@ -188,36 +188,36 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 3. Das Paket aus dem Browser-Download lässt sich auf einem sauberen Benutzerkonto nach Anleitung installieren; Live (VST3, AU), Logic (AU) und die App spielen Ton.
 4. Kein offener Fehler der Klasse A.
 5. Über-Dialog, `README.md`, `SECURITY.md`, `CHANGELOG.md` und Installationshinweis beschreiben diesen Stand.
-6. Namensprüfung ohne Befund oder von Dir bewertet.
+6. Markenregister abgefragt, Ergebnis von Dir bewertet (E4).
 
 **Haltepunkt B (Release, aus `PLAN.md` und den dort verlangten Punkten):**
 
-1. Installation und Deinstallation auf sauberen Rechnern mit macOS und Windows (Windows: siehe E5).
+1. Installation und Deinstallation auf einem sauberen Rechner mit macOS.
 2. Linux-Build läuft in der CI durch.
-3. Mac-Build notarisiert (mit Konto) oder ad-hoc signiert mit Installationshinweis.
-4. Windows-Build signiert (siehe E5).
+3. Mac-Build signiert und notarisiert (E1: Konto vor 1.0).
+4. Windows ist als Vorschau gekennzeichnet; Signatur und saubere Rechner gelten ab dem ersten Windows-Release (E5).
 5. Keine offenen Fehler der Klasse A oder B.
 6. Lizenzliste vollständig.
 7. Einsteiger-Test mit fünf Personen bestanden.
 8. 100 Presets abgenommen.
 9. Host-Testliste in Live und Logic ohne Fehler.
 
-## 6. Deine Entscheidungen
+## 6. Deine Entscheidungen (27.12.2026)
 
-| Nr. | Frage | Empfehlung | Warum |
-| --- | --- | --- | --- |
-| E1 | Apple-Developer-Konto (laut `PLAN.md` spätestens jetzt fällig; dort 99 US-Dollar im Jahr)? | Beta ohne, vor Release 1.0 kaufen | Tester kommen mit der Anleitung zurecht. Einsteiger scheitern eher an Terminal und Sicherheitseinstellungen |
-| E2 | Wann ist Phase 4 geschlossen und MCP darf nach `main`? | Wenn Abschnitt 4 keine offene Zeile hat und Du einen Vorschlag in Live angenommen hast | Logic kann in Paket 4 folgen, der eine echte Durchlauf nicht später |
-| E3 | Nummer und Tag der Beta? | Version 0.3.0, Tag `v0.3.0-beta.1` | MCP ist eine große Neuerung. Und `0.2.0-beta.1` würde nach SemVer **vor** die schon veröffentlichte `0.2.0-preview.4` sortiert |
-| E4 | Name und Marke recherchieren | **Erledigt:** Du hast der öffentlichen Suche am 26.12.2026 zugestimmt; eine erste Websuche ist gemacht, die Markenregister stehen noch aus | `PLAN.md` verlangt es vor M3 |
-| E5 | Windows zum Release 1.0? Das Gate verlangt saubere Windows-Rechner und eine Signatur, Windows ist aber zurückgestellt, und entschieden ist „Beta unsigniert, SignPath nach dem ersten Release“ | 1.0 nur für den Mac, Windows als gekennzeichnete Vorschau; Windows-Teile der Kriterien 1 und 4 gelten ab dem ersten Windows-Release | So wie geschrieben ist das Gate nicht erfüllbar. SignPath setzt laut `PLAN.md` womöglich ein Release voraus |
-| E6 | Die vier Windows-Vorschauen ohne Lizenztexte? | Nach Paket 6 durch eine vollständige ersetzen und die alten entfernen | `PLAN.md` verlangt Lizenz und Quellcode-Verweis. Löschen ist nach außen sichtbar, darum Deine Sache |
-| E7 | Beratung Anwalt und Steuerberater vor der Beta? | Wie in `PLAN.md`: ja | Dort stehen Fragen, die ich nicht beantworten kann |
-| E8 | Meldeweg für Tester? | Nur GitHub, Sicherheitslücken privat wie heute | Entschieden ist „ein Ort für Fragen und Fehler“; ein zweiter Weg heißt doppelte Pflege |
-| E9 | Was heißt „gut genug“ und „erfolgreich“ (offen seit Phase 0)? | „Gut genug“ = dieses Gate; für „erfolgreich“ nennst Du eine Zahl, zum Beispiel Tester, die nach einem Monat noch damit arbeiten | Ohne Ziel lässt sich die Beta nicht auswerten |
-| E10 | Sehr viele Anschläge im selben Augenblick (32 Töne in einem Block von 64 Samples) können beim teuersten Klang kurz mehr Rechenzeit brauchen, als da ist. Stimmen-Vorrat von 272 auf 64 begrenzen und bei Überlauf die älteste ausblendende Stimme abschneiden? | Ja, vor der Beta | Ändert den Klang nur in diesem Extremfall und passt zur Spec („32 klingende plus bis zu 32 ausblendende“). Ganz weg ist die Spitze damit nicht: Auch der Anschlag selbst kostet Zeit |
-| E11 | Das Ende einer losgelassenen Stimme hängt von der Samplerate ab: Eine Vorlage klingt bei 48 kHz leise nach, bei 96 kHz nicht. Angleichen? | Ja, vor der Beta | Bei 48 kHz bleibt alles bitgleich, nur andere Raten ändern sich |
-| E12 | Die Stimmengrenze ist etwa doppelt so streng wie nötig. Lockern? | Nach der Beta | Sie schützt zuverlässig; zum Lockern braucht es Messungen auf schwächeren Rechnern |
+| Nr. | Frage | Entscheidung |
+| --- | --- | --- |
+| E1 | Apple-Entwicklerkonto | Die Beta ohne Konto, vor Release 1.0 kaufen |
+| E2 | Wann kommt MCP nach `main`? | Jetzt gleich. Abweichend von der Empfehlung vor dem Durchlauf in Live; der bleibt Bedingung für die Beta (Gate A) |
+| E3 | Nummer und Tag der Beta | Version 0.3.0, Tag `v0.3.0-beta.1` |
+| E4 | Abkürzung SQN („SQN Electronics“ gibt es schon) | Nach außen immer „Sine Qua Non“, SQN nur als Abkürzung. Vor der Beta die Markenregister prüfen |
+| E5 | Windows zum Release 1.0 | 1.0 nur für den Mac, Windows als gekennzeichnete Vorschau |
+| E6 | Vier Windows-Vorschauen ohne Lizenztexte | Nach Paket 6 durch eine vollständige ersetzen, dann die alten entfernen |
+| E7 | Beratung durch Anwalt und Steuerberater vor der Beta | Keine Beratung. Die Fragen dazu in `PLAN.md` bleiben damit unbeantwortet |
+| E8 | Meldeweg für Tester | Nur GitHub, Sicherheitslücken nicht öffentlich |
+| E9 | „Gut genug“ und „erfolgreich“ | „Gut genug“ ist das Gate dieses Plans. Für „erfolgreich“ gibt es keine Zahl |
+| E10 | Stimmen-Vorrat von 272 auf 64 begrenzen, bei Überlauf verstummt die älteste ausklingende | Ja, vor der Beta |
+| E11 | Ausklang bei allen Sampleraten angleichen | Ja, vor der Beta; bei 48 kHz bleibt alles bitgleich |
+| E12 | Stimmengrenze lockern | Erst nach der Beta |
 
 ## 7. Wo `PLAN.md` und der Code auseinanderliegen
 
@@ -227,5 +227,4 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 - **Release bei Versions-Tag:** gibt es nur für die Probe.
 - **Hilfe im Browser öffnen:** nicht gebaut.
 - **MCP-Revision:** `PLAN.md` nennt nur 2026-07-28; `mcp/ui` bedient seit dem 27.12. auch 2025-11-25 und 2025-06-18 (in der Spec vermerkt).
-- **Gate Phase 5 und Windows:** siehe E5.
 - **[Checkliste M3](m3/checkliste.md) veraltet:** [tester-leitfaden.md](m3/tester-leitfaden.md) nennt MCP „noch nicht gebaut“; PR #218 zieht das nach.

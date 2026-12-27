@@ -56,6 +56,9 @@ std::string presetGuideJson();
 // Jumps of the loudness, which are heard as clicks (spec 5.2): {"count":n,"seconds":[...],"strength":s}. "null" for an
 // arpeggio (tag arp), which strikes again on purpose, or if it could not be played.
 std::string clicksJson(const Document& d, double bpm, const std::function<bool()>& stop);
+// ---- the step clock that clicks (sqn/clock_clicks.h; this is in tools_render.cpp)
+// ,"clock_clicks":{"slots":[n],"hint":"..."} for an answer (spec 5.2), or "" (nothing found, or stopped).
+std::string clockClicksMember(const Document& d, const std::function<bool()>& stop);
 
 // ---- presets (tools_library.cpp)
 // One id of list_presets: a preset of the library, or a template or whole sound. Empty: no such id.

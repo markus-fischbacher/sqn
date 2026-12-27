@@ -1468,17 +1468,49 @@ void testClicks(const fs::path& dir) {
     server.services.lastSave = {};
     r = server.call("save_preset", server.write("\"name\":\"Current\""));
     CHECK(succeeded(r) && has(structured(r), "\"clicks\":{\"count\":0}") && fileCount(dir) == 2);
-    // No preset of the factory is reported (the arpeggios say null).
-    int checked = 0;
+    // No preset of the factory is reported (the arpeggios say null). One has a step clock that clicks, a real one.
+    int checked = 0, clocks = 0;
     const auto list = scanPresets(dir);
     for (const PresetEntry& e : list->entries) {
         if (!e.factory) continue;
         const std::string answer = structured(server.call("render_preview", "{\"preset_id\":" + jstr(e.key) + "}"));
         CHECK(has(answer, "\"clicks\":{\"count\":0}") || has(answer, "\"clicks\":null"));
+        if (has(answer, "\"clock_clicks\"")) ++clocks;
         if (has(answer, "\"clicks\":{\"count\":0}")) ++checked;
         else if (!has(answer, "\"clicks\":null")) std::printf("  clicks: %s %s\n", e.key.c_str(), answer.substr(answer.find("\"clicks\""), 120).c_str());
     }
     CHECK(checked > 20);
+    CHECK(clocks == 1);
+}
+
+// The step clock that clicks: a Pitch slot that jumps and is read per sample by an Osc formula.
+void testClockClicks(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    const auto patch = [](const char* role, const char* clock, const char* osc) {
+        return std::string("{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":[{\"id\":1,\"role\":\"") + role +
+               "\",\"formula\":" + jstr(clock) + "},{\"id\":2,\"role\":\"amp\",\"formula\":" + jstr(kAmp) +
+               "},{\"id\":3,\"role\":\"osc\",\"formula\":" + jstr(osc) + "}]}";
+    };
+    const char* const saw = "frac(beat * 4) / 4";
+    const char* const stepped = "sin(tau * ph) * min(s1 * 40, 1) * (1 - smoothstep(0.15, 0.24, s1)) * exp(-s1 * 6)";
+    const auto preview = [&](const std::string& draft) { return structured(server.call("render_preview", "{\"draft\":" + draft + "}")); };
+    const std::string r = preview(patch("pitch", saw, stepped));
+    CHECK(has(r, "\"clock_clicks\":{\"slots\":[1],\"hint\":\"Click at the steps") && has(r, "give s1 the role osc"));
+    CHECK(!has(preview(patch("osc", saw, stepped)), "clock_clicks"));  // the remedy the hint names
+    // An arpeggio of the usual kind: the steps in Note-Index, the envelope of a step straight from `beat`.
+    CHECK(!has(preview(patch("note_index", "mod(floor(beat * 4), 4) * 2",
+                             "sin(tau * ph) * min(frac(beat * 4) * 40, 1) * (1 - smoothstep(0.6, 0.96, frac(beat * 4)))")),
+               "clock_clicks"));
+    // A Pitch slot that moves without jumping.
+    CHECK(!has(preview(patch("pitch", "0.5 + 0.5 * sin1(beat)", "sin(tau * ph) * s1")), "clock_clicks"));
+    // save_preset says it and saves all the same, with a draft and without.
+    std::string saved = server.call("save_preset", "{\"name\":\"Stepping\",\"draft\":" + patch("pitch", saw, stepped) + "}");
+    CHECK(succeeded(saved) && has(structured(saved), "\"clock_clicks\":{\"slots\":[1]") && fileCount(dir) == 1);
+    CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + patch("pitch", saw, stepped)))));
+    server.services.lastSave = {};
+    saved = server.call("save_preset", server.write("\"name\":\"Stepping two\""));
+    CHECK(succeeded(saved) && has(structured(saved), "\"clock_clicks\":{\"slots\":[1]") && fileCount(dir) == 2);
 }
 
 void testSaveCheck(const fs::path& dir) {
@@ -2532,6 +2564,7 @@ int main(int argc, char** argv) {
     testDraftClosing(dir / "draft-closing");
     testGuide(dir / "guide");
     testClicks(dir / "clicks");
+    testClockClicks(dir / "clock_clicks");
     testSaveCheck(dir / "save-check");
     testDraftIds(dir / "draft-ids");
     testNotePitches(dir / "note-pitches");

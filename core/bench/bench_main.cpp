@@ -67,6 +67,7 @@ struct Options {
     std::string files;    // --files: list of sound files to measure instead of the reference patches
     double seconds = 4.0;  // --seconds: audio measured per file and voice count (--files)
     int repeat = 2;        // --repeat: best of N runs (--files)
+    int burst = 0;         // --burst: N note-ons inside one timed block (--files), median of --repeat runs
 };
 
 struct Result {
@@ -112,7 +113,8 @@ void usage() {
         "  --csv FILE                also write all results as CSV\n"
         "  --quick                   fewer blocks and voice counts, for a first look\n"
         "  --files LIST              measure whole sounds (lines \"label<TAB>file.sqnpatch\") at --voices, block time in % of the block\n"
-        "  --seconds S, --repeat N   for --files: audio per run (default 4) and best of N runs (default 2)");
+        "  --seconds S, --repeat N   for --files: audio per run (default 4) and best of N runs (default 2)\n"
+        "  --burst N                 for --files: time one block with N note-ons (median of --repeat runs; that block and the worst of three)");
 }
 
 bool parseArgs(int argc, char** argv, Options& o) {
@@ -164,7 +166,8 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--csv") o.csv = value();
         else if (a == "--files") o.files = value();
         else if (a == "--seconds") o.seconds = std::clamp(std::atof(value().c_str()), 0.01, 600.0);
-        else if (a == "--repeat") o.repeat = std::clamp(std::atoi(value().c_str()), 1, 20);
+        else if (a == "--repeat") o.repeat = std::clamp(std::atoi(value().c_str()), 1, 200);
+        else if (a == "--burst") o.burst = std::clamp(std::atoi(value().c_str()), 1, 128);
         else if (a == "--quick") { o.blocks = 300; o.warmup = 50; o.voices = {1, 16, 32}; }
         else if (a == "--help" || a == "-h") { usage(); std::exit(0); }
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); usage(); return false; }
@@ -217,7 +220,7 @@ const char* archName() {
 }
 
 Result runOne(const sqn::PatchDef& def, int os, int voices, sqn::EvalMode mode, sqn::MathKind math, const Options& o) {
-    sqn::Synth synth;
+    sqn::Synth synth{sqn::kMaxVoicePool};  // measures up to the engine limit, more than the product pool
     synth.prepare(o.sampleRate);
     auto compiled = sqn::compilePatch(def);
     if (!compiled.patch) {
@@ -631,7 +634,7 @@ void functionCosts(const Options& o) {
 // Median over `runs` runs of the time of one process() call, in ns per sounding voice and output sample (32 voices,
 // unison voices count, cost limit off). Heavy patches get fewer blocks per run (each run takes about 25 ms or one block).
 double measureNs(const sqn::PatchDef& def, int voices = 32, int runs = 9) {
-    sqn::Synth synth;
+    sqn::Synth synth{sqn::kMaxVoicePool};
     synth.prepare(48000.0);
     auto compiled = sqn::compilePatch(def);
     if (!compiled.patch) {
@@ -1168,6 +1171,41 @@ bool runFile(const sqn::Document& source, int voices, const Options& o, FileRun&
     return true;
 }
 
+// --burst: o.burst note-ons at sample 0 of one block, timed together with their start. r.mean = that block, r.max = the slower
+// of it and the two blocks after it (the 2 ms fades of yielded voices end there), r.active = voices after the first block.
+bool runBurst(const sqn::Document& source, int voices, const Options& o, FileRun& r) {
+    sqn::Document d = source;
+    d.settings[static_cast<size_t>(sqn::Setting::Polyphony)] = voices;
+    sqn::PatchExchange exchange;
+    sqn::Synth synth;
+    sqn::Session session{&exchange};
+    session.setSampleRate(o.sampleRate);
+    synth.prepare(o.sampleRate);
+    synth.attachExchange(&exchange);
+    session.setSynth(&synth);
+    session.load(d);
+    if (!session.status().published) return false;
+    std::vector<float> left(static_cast<size_t>(o.blockSize)), right(static_cast<size_t>(o.blockSize));
+    synth.process(left.data(), right.data(), o.blockSize);  // picks the patch up
+    std::vector<sqn::MidiEvent> ev(static_cast<size_t>(o.burst));
+    for (int i = 0; i < o.burst; ++i) {
+        auto& e = ev[static_cast<size_t>(i)];
+        e.type = sqn::MidiEvent::Type::NoteOn;
+        e.note = 36 + (i * 7) % 48;
+        e.value = 0.8f;
+    }
+    const double budgetUs = 1e6 * o.blockSize / o.sampleRate;
+    for (int b = 0; b < 3; ++b) {
+        const auto t0 = std::chrono::steady_clock::now();
+        synth.process(left.data(), right.data(), o.blockSize, nullptr, ev.data(), b == 0 ? o.burst : 0);
+        const auto t1 = std::chrono::steady_clock::now();
+        const double load = std::chrono::duration<double, std::micro>(t1 - t0).count() / budgetUs * 100.0;
+        if (b == 0) r.mean = load, r.active = synth.activeVoices();
+        r.max = std::max(r.max, load);
+    }
+    return true;
+}
+
 // List file: one "label<TAB>path" per line. Output: CSV (stdout, or --csv).
 int measureFiles(const Options& o) {
     std::ifstream list(o.files);
@@ -1188,6 +1226,23 @@ int measureFiles(const Options& o) {
         const sqn::ParseResult parsed = sqn::parsePatch(bytes.str());
         if (!f || !parsed.ok) { std::fprintf(stderr, "%s: not loaded\n", label.c_str()); ++failed; continue; }
         for (int v : o.voices) {
+            if (o.burst > 0) {
+                std::vector<double> first, worst;
+                int active = 0;
+                for (int i = 0; i < o.repeat; ++i) {
+                    FileRun r;
+                    if (!runBurst(parsed.doc, v, o, r)) break;
+                    first.push_back(r.mean);
+                    worst.push_back(r.max);
+                    active = r.active;
+                }
+                if (first.empty()) { std::fprintf(stderr, "%s: patch not published\n", label.c_str()); ++failed; break; }
+                std::sort(first.begin(), first.end());
+                std::sort(worst.begin(), worst.end());
+                out << "burst," << label << ',' << o.sampleRate << ',' << o.blockSize << ',' << o.burst << ',' << v << ',' << active << ','
+                    << first[first.size() / 2] << ',' << worst[worst.size() / 2] << '\n';
+                continue;
+            }
             FileRun best;
             bool ok = true;
             for (int i = 0; i < o.repeat && ok; ++i) {  // best of N: a preempted block is the machine, not the sound

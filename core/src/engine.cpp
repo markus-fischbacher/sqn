@@ -559,7 +559,7 @@ void PatchExchange::collectGarbage() {
 
 // ---------------------------------------------------------------- synth
 
-Synth::Synth(int voicePool) : poolSize_(std::clamp(voicePool, 1, kVoicePool)) {
+Synth::Synth(int voicePool) : poolSize_(std::clamp(voicePool, 1, kMaxVoicePool)) {
     for (auto& k : knobSet_) k.store(std::nanf(""), std::memory_order_relaxed);  // NaN = never set: the patch value counts
     for (auto& m : macroSet_) m.store(0.0f, std::memory_order_relaxed);
     for (int i = 0; i < kFxCount; ++i) {
@@ -914,7 +914,7 @@ void Synth::cutEffects() {
 
 // Polyphony after the cost rule. A patch with delays has ring memory for kStateVoices voices only: 32 sounding plus those fading out.
 int Synth::effectivePoly() const {
-    int poly = polyphony_;
+    int poly = std::min(polyphony_, poolSize_);  // a small pool yields its oldest voice instead of dropping the new note
     if (current_) {
         if (costLimit_) poly = std::min(poly, cost::voicesAtRate(current_->costPerVoice, sampleRate_, fxCostNs_));  // pure arithmetic, no allocation
         if (current_->delayStride) poly = std::min(poly, kProductPolyphony);

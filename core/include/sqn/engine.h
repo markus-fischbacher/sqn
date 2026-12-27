@@ -57,7 +57,10 @@ bool isAudioRate(Role r);
 inline constexpr int kMaxPolyphony = 128;  // engine limit for measurements; the product range is 1 to 32
 inline constexpr double kControlRateHz = 1500.0;
 inline constexpr int kMaxUnison = 8;                 // unison voices per note (they count toward the polyphony)
-inline constexpr int kVoicePool = 2 * kMaxPolyphony + 16;  // voices the Synth allocates: sounding ones plus those fading out
+// Voices the Synth allocates: 32 sounding plus up to 32 fading out. When all are taken, a new note cuts the oldest fading one, so
+// a burst of note-ons cannot pile up more work than that.
+inline constexpr int kVoicePool = kStateVoices;
+inline constexpr int kMaxVoicePool = 2 * kMaxPolyphony + 16;  // the largest pool, for measurements up to the engine limit
 inline constexpr double kPatchChangeFadeSeconds = 0.010;   // fade of the old voices when a whole patch changes
 inline constexpr double kUnisonMonoBelowHz = 120.0;  // below this frequency the unison voices stay in the middle
 
@@ -710,7 +713,7 @@ private:
     Patch* current_ = nullptr;
     // Replaced patches that voices still play (or that could not be retired yet). Every one in use has at least one voice,
     // so the list is large enough for any history of edits and a new version never has to wait.
-    std::array<Patch*, kVoicePool + 1> old_{};
+    std::array<Patch*, kMaxVoicePool + 1> old_{};
     int numOld_ = 0;
     PatchExchange* exchange_ = nullptr;
     // "Kein Ton?" (no_sound.h): gathered in the audio thread during a process() call, then handed over in the atomics.

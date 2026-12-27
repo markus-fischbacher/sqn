@@ -447,6 +447,49 @@ void testPolyphonyChange() {
     }
 }
 
+// The pool of the product holds 64 voices: 32 sounding plus up to 32 fading (SPEC formula language 1.0, delay memory; E10).
+// More note-ons than that in one block cut the oldest fading voices; the 32 newest notes are the ones that stay.
+void testVoicePool() {
+    Rig rig(probePatch());
+    CHECK(rig.s.voicePoolSize() == 64);
+    rig.s.setPolyphony(32);
+    std::vector<MidiEvent> ev(96);
+    for (int i = 0; i < 96; ++i) {
+        ev[static_cast<size_t>(i)].type = MidiEvent::Type::NoteOn;
+        ev[static_cast<size_t>(i)].note = 20 + i;
+        ev[static_cast<size_t>(i)].value = 0.8f;
+    }
+    rig.run(64, nullptr, ev.data(), 96);
+    CHECK(rig.held() == 32 && rig.s.activeVoices() == 64);
+    for (float x : rig.out) CHECK(std::isfinite(x));
+    rig.run(64);
+    CHECK(rig.s.activeVoices() == 32);  // the 2 ms fades are over
+    int newest = 0;
+    for (int i = 0; i < rig.s.voicePoolSize(); ++i) {
+        const VoiceInfo v = rig.s.voiceInfo(i);
+        if (v.active) newest += v.note >= 20 + 96 - 32 ? 1 : 0;
+    }
+    CHECK(newest == 32);
+
+    // A larger pool (measurements only) still plays up to the engine limit; a small one never drops a new note.
+    Synth big(kMaxVoicePool), small(8);
+    for (Synth* s : {&big, &small}) {
+        s->prepare(kSr);
+        s->setPatch(compilePatch(probePatch()).patch);
+        s->setCostLimit(false);
+        s->setPolyphony(128);
+        for (int i = 0; i < 100; ++i) s->noteOn(20 + i, 0.8f);
+    }
+    std::vector<float> l(256), r(256);
+    big.process(l.data(), r.data(), 256);
+    small.process(l.data(), r.data(), 256);
+    CHECK(big.activeVoices() == 100);
+    CHECK(small.activeVoices() == 8);
+    bool lastThere = false;
+    for (int i = 0; i < small.voicePoolSize(); ++i) lastThere = lastThere || (small.voiceInfo(i).active && small.voiceInfo(i).note == 119);
+    CHECK(lastThere);
+}
+
 // 6. Mono: note stack with last-note priority, retrigger, return to a held note.
 void testMono() {
     Rig rig(probePatch());
@@ -894,6 +937,7 @@ int main() {
     SQN_COVERS ("P1-7.5–7.7");
     testPolyphonyChange();
     SQN_COVERS_END ();
+    testVoicePool();
     std::printf("voices: mono, legato, mode switch\n");
     SQN_COVERS ("P1-7.1–7.4, 10.9");
     testMono();

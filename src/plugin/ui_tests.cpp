@@ -4375,6 +4375,41 @@ void canvasTests()
         ed.showTab (kTabCanvas);
     }
 
+    // a click on an effect node shows all controls of that effect, a double-click goes to them in the Effects tab
+    {
+        using S = sqn::Setting;
+        const auto hall = sqn::effectNodeOf (S::ReverbMix);
+        CHECK (proc.execute (sqn::BindEffectMacro { static_cast<int> (sqn::effectOf (S::ReverbMix)), 0, 0.0f, 1.0f }).ok);
+        ed.refreshNow();
+        cv.fitAll();
+        const auto at = nodeCentre (cv, sqn::CanvasKind::Effect, hall);
+        cv.press (at, false);
+        cv.release (at);
+        CHECK (cv.openedEffect() != nullptr && cv.openedKnob() == nullptr);
+        if (auto* fx = cv.openedEffect())
+        {
+            auto* decay = fx->setting (S::ReverbDecay);
+            CHECK (decay->isVisible() && fx->setting (S::ReverbMix)->isBound() && ! fx->setting (S::ChorusMix)->isVisible() && ! fx->setting (S::DelayMix)->isVisible());
+            const auto* box = fx->findParentComponentOfClass<juce::Viewport>()->getParentComponent();
+            CHECK (cv.canvasArea().contains (box->getBounds()) && ! box->getBounds().toFloat().contains (at));
+            for (auto s : { S::ReverbOn, S::ReverbMix, S::ReverbDecay, S::ReverbDamping, S::ReverbPredelay, S::ReverbQuality })
+                CHECK (fx->getLocalBounds().contains (fx->setting (s)->getBounds()) && fx->setting (s)->getHeight() == fx->setting (s)->preferredHeight());
+            decay->slider()->setValue (3.0, juce::sendNotificationSync);
+            CHECK (std::abs (session.document().setting (S::ReverbDecay) - 3.0) < 1.0e-3);
+            CHECK (proc.undo().ok);
+            ed.refreshNow();
+            CHECK (cv.openedEffect() == fx && std::abs (decay->slider()->getValue() - session.document().setting (S::ReverbDecay)) < 1.0e-3);
+        }
+        cv.doubleClick (at);
+        CHECK (cv.openedEffect() == nullptr && ed.currentTab() == 4);
+        ed.showTab (kTabCanvas);
+        cv.press (at, false);
+        CHECK (cv.openedEffect() != nullptr);
+        CHECK (proc.undo().ok);  // no macro on it any more: the node goes, and its controls with it
+        ed.refreshNow();
+        CHECK (cv.openedEffect() == nullptr);
+    }
+
     // layout and tooltips at both window sizes, texts of the buttons
     {
         juce::StringArray missing;

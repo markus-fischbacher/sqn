@@ -247,6 +247,7 @@ public:
     // The simple view's arrangement: the three effects side by side, only the controls a player reaches for (the others keep
     // their values and stay in the expert view), no explanation text.
     void setSimple (juce::Component& popupParent);
+    void setOnly (int effect);  // 1 chorus, 2 delay, 3 reverb (the canvas's node ids): nothing else is shown. Once, for good.
     void setRowHeight (int h) { if (h != rowHeight) { rowHeight = h; resized(); } }
     static constexpr int kSimpleRows = 6, kSimpleTitle = 20;
     static int simpleHeight (int rowH) { return kSimpleTitle + kSimpleRows * rowH; }
@@ -268,6 +269,7 @@ private:
     juce::OwnedArray<SettingControl> controls;
     juce::Label hint, chorusTitle, delayTitle, reverbTitle;
     juce::Component* simpleParent = nullptr;  // set = simple arrangement
+    int only = 0;                             // 0 = all three effects
     int rowHeight = SettingControl::kHeight;
 };
 

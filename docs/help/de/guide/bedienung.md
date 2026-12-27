@@ -102,6 +102,8 @@ Gilt für Drehregler und Schieber, also für Macros, Regler, Einstellungen, Effe
 | Doppelklick auf einen Slot-Knoten | Den Slot öffnen |
 | Klick auf einen Macro-Knoten | Seinen Regler zeigen und drehen; ein Klick daneben oder **Esc** schließt ihn |
 | Doppelklick auf einen Macro-Knoten | Zum Regler im Tab **Klang** springen |
+| Klick auf **Chorus**, **Delay** oder **Hall** | Alle Regler dieses Effekts zeigen; was ein Macro dreht, hat einen Balken für den Bereich |
+| Doppelklick auf **Chorus**, **Delay** oder **Hall** | Zu den Reglern im Tab **Effekte** springen |
 | Klick auf ein Kabel oder einen Knoten, dann **Entf** oder Rücktaste | Kabel trennen, Slot oder Morph-Knoten löschen |
 
 Nimmt ein Shaper das Signal als `x`, führt ein Kabel vom nächsten Osc oder Shaper darunter zu ihm. Dieses Kabel kannst Du nicht lösen: Woher `x` kommt, entscheidet die Slot-Nummer. Ändern lässt es sich in der Formel.

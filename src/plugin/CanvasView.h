@@ -16,6 +16,7 @@
 
 namespace ui
 {
+class EffectsPanel;
 class ParamControl;
 struct MacroLearn;
 
@@ -96,10 +97,13 @@ public:
     void hover (juce::Point<float> screen);
     void doubleClick (juce::Point<float> screen);
     bool deleteSelection();
-    // A click on a macro node opens its knob beside the node: the same control as in the Sound tab. A click elsewhere or Esc closes it.
-    void openKnob (int macro);
+    // A click on a macro node opens its knob beside the node, a click on an effect node all controls of the effect: the same as in the
+    // Sound and Effects tabs. A click elsewhere or Esc closes them.
+    void openKnob (int macro) { openControls (sqn::CanvasKind::Macro, static_cast<uint32_t> (macro + 1)); }
+    void openControls (sqn::CanvasKind, uint32_t id);
     void closeKnob();
-    ParamControl* openedKnob() const;  // null = closed
+    ParamControl* openedKnob() const;    // null = closed, or an effect's
+    EffectsPanel* openedEffect() const;  // null = closed, or a macro's
 
     // ---- inspection (tests, and the editor)
     std::vector<juce::Point<float>> cableLine (const sqn::GraphEdge& e) const { return geomOf (e).line; }  // canvas units

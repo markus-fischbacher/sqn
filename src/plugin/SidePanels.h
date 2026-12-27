@@ -113,7 +113,7 @@ private:
     RangeBand band;
 };
 
-// Macro learn mode (SPEC-oberflaeche section 3): click "Learn" on a macro, then move a knob: both are connected. One object per editor,
+// Macro learn mode (SPEC-oberflaeche section 3): "Connect a knob" in a macro's menu, then move a knob: both are connected. One object per editor,
 // shared by the macro cells and the knob rows. `macro` is 0-based, -1 = not learning. onChange tells the editor (message, refresh).
 struct MacroLearn
 {
@@ -139,8 +139,7 @@ class ParamControl : public juce::Component
 public:
     ParamControl (SqnProcessor&, sqn::ParamKind, int index, bool rotary, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
     void refresh();
-    void retext();  // a language change that does not rebuild the control (the learn button)
-    // The simple view's look of a macro: no "Learn" button (there are no knobs to touch there) and no number box.
+    // The simple view's look of a macro: no learn mode in the menu (there are no knobs to touch there) and no number box.
     void setSimple (juce::Component& popupParent);
     juce::Label& captionLabel() { return caption; }  // tests: the name that a double-click edits
     juce::Label& idLabel() { return idTag; }  // "(k1)" behind the name of a renamed knob or macro
@@ -157,13 +156,12 @@ public:
     bool isHighlighted() const { return highlighted; }
     void paint (juce::Graphics&) override;
     juce::Slider& sliderRef() { return slider; }
-    juce::TextButton& learnButtonRef() { return learnButton; }
     LockButton& lockButton() { return lock; }  // knob rows only
     RangeBand& rangeBand() { return band; }
     int preferredHeight() const;
     juce::String rangeLabelText() const { return range.getText(); }  // tests: "min … max", or the macro when connected
     // Context menu of a knob row (ids: 1..8 connect to M1..M8, 20 disconnect, 21 default value, kGoToId + i "Go to") or a macro
-    // (21, "Go to") and its action. Tests call these.
+    // (21, 22 learn mode, "Go to") and its action. Tests call these.
     const std::vector<sqn::Target>& goToTargets() const { return offered; }  // of the last menu, tests
     juce::PopupMenu buildContextMenu();
     void applyContextChoice (int id);
@@ -175,7 +173,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void lookAndFeelChanged() override { applyTheme(); }
     static constexpr int kRowHeight = 28;
-    static constexpr int kMacroCellHeight = 104;
+    static constexpr int kMacroCellHeight = 92;
     static constexpr int kHintHeight = 14;
     juce::String automationHintText() const { return hint.isVisible() ? hint.getText() : juce::String(); }  // tests: the visible note
 
@@ -208,7 +206,6 @@ private:
     bool highlighted = false;
     uint64_t captionPatch = 0;  // Session::patchRevision() the name shown (or being typed) belongs to
     ui::Slider slider;
-    juce::TextButton learnButton;
     RangeBand band;
 };
 

@@ -11,7 +11,7 @@ In the **Simple** view the macros are at the top. A faded one does nothing in th
 This works in the **Expert** view, in two ways:
 
 - **Knobs** tab: right-click the knob, **Connect to macro**, then `M1` to `M8`.
-- **Sound** tab: click **Learn** below the macro, then move the knob.
+- **Sound** tab: right-click the macro, **Connect a knob (learn)**, then move the knob. **Esc** cancels.
 
 A bar appears below the knob. Its two ends say which range the macro sweeps. While they are connected, the macro decides the value. **Disconnect from macro** in the right-click menu separates them.
 

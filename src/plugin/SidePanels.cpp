@@ -565,14 +565,6 @@ ParamControl::ParamControl (SqnProcessor& p, sqn::ParamKind k, int i, bool rot, 
     };
     addAndMakeVisible (slider);
 
-    if (rotary && kind == sqn::ParamKind::Macro)
-    {
-        learnButton.setButtonText (tr (Text::macro_learn_button));
-        learnButton.setTooltip (tr (Text::macro_learn_tooltip));
-        learnButton.setClickingTogglesState (false);
-        learnButton.onClick = [this] { learn.set (learn.macro == index ? -1 : index); };
-        addAndMakeVisible (learnButton);
-    }
     if (! rotary && kind == sqn::ParamKind::Knob)
     {
         band.onBegin = [this] { proc.beginEdit(); };
@@ -597,8 +589,6 @@ void ParamControl::applyTheme()
     range.setColour (juce::Label::textColourId, col::dim());
     hint.setFont (labelFont());
     hint.setColour (juce::Label::textColourId, col::dim());
-    learnButton.setColour (juce::TextButton::buttonOnColourId, col::accent());
-    learnButton.setColour (juce::TextButton::textColourOnId, col::onAccent());
     layoutName();  // the fonts differ in width
 }
 
@@ -657,16 +647,9 @@ void ParamControl::layoutName()
     idTag.setBounds (x + w, nameArea.getY(), idW, nameArea.getHeight());
 }
 
-void ParamControl::retext()
-{
-    learnButton.setButtonText (tr (Text::macro_learn_button));
-    learnButton.setTooltip (tr (Text::macro_learn_tooltip));
-}
-
 void ParamControl::setSimple (juce::Component& popupParent)
 {
     simple = true;
-    learnButton.setVisible (false);
     slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     slider.setPopupDisplayEnabled (true, false, &popupParent);
     resized();
@@ -735,8 +718,6 @@ void ParamControl::refresh()
         fitMacroTexts();
     else
         range.setText (juce::String (pd.min, 2) + " … " + juce::String (pd.max, 2), juce::dontSendNotification);
-    if (rotary && kind == sqn::ParamKind::Macro)
-        learnButton.setToggleState (learn.macro == index, juce::dontSendNotification);
     if (bandWas != band.isVisible())
         resized();
     else
@@ -766,8 +747,8 @@ void ParamControl::resized()
     {
         nameArea = r.removeFromTop (18);
         layoutName();
-        if (! simple && (learnButton.isShowing() || kind == sqn::ParamKind::Macro))
-            learnButton.setBounds (r.removeFromBottom (18).reduced (6, 0));
+        if (! simple)
+            r.removeFromBottom (6);  // the next row's name must not touch this number box
         slider.setBounds (r);
         return;
     }
@@ -810,6 +791,8 @@ juce::PopupMenu ParamControl::buildContextMenu()
         {
             offered = addGoToMenu (m, *this, proc.session().document(), { sqn::TargetKind::Macro, index });
             m.addSeparator();
+            if (! simple)  // the simple view has no knobs to move
+                m.addItem (22, tr (Text::macro_learn_menu), true, learn.macro == index);
         }
         m.addItem (21, tr (Text::param_menu_default));
     }
@@ -829,6 +812,8 @@ void ParamControl::applyContextChoice (int id)
         toDoc (proc, sqn::UnbindMacro { index }, reportError);
     else if (id == 21)
         toDoc (proc, sqn::ResetParam { kind, index }, reportError);
+    else if (id == 22)
+        learn.set (learn.macro == index ? -1 : index);
 }
 
 void ParamControl::showContextMenu()

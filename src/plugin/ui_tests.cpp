@@ -868,24 +868,31 @@ void simpleViewTests()
             ed.undo();
         CHECK (session.document().macroBindings.empty() && session.document().macros[2].name.empty());
 
-        // ---- learn mode: click "Learn" on a macro, then touch a knob
+        // ---- learn mode: "Connect a knob (learn)" in a macro's menu, then touch a knob
         ed.showTab (0);
         ed.refreshNow();
         auto* m3 = ed.soundPanel().macro (2);
-        CHECK (m3 != nullptr && m3->learnButtonRef().isVisible() && m3->learnButtonRef().getTooltip().isNotEmpty());
-        m3->learnButtonRef().onClick();
-        CHECK (ed.macroLearn().macro == 2 && m3->learnButtonRef().getToggleState());
+        CHECK (m3 != nullptr);
+        const auto offersLearn = [] (ui::ParamControl& c)
+        {
+            std::vector<std::pair<juce::String, int>> found;
+            collectItems (c.buildContextMenu(), found);
+            return std::find (found.begin(), found.end(), std::pair<juce::String, int> (tr (Text::macro_learn_menu), 22)) != found.end();
+        };
+        CHECK (offersLearn (*m3) && ! offersLearn (*k1));
+        m3->applyContextChoice (22);
+        CHECK (ed.macroLearn().macro == 2);
         CHECK (ed.currentTab() == 1);  // the knobs are on the other tab
         CHECK (ed.statusText() == tr (Text::macro_learn_hint, { { "macro", "M3" } }));
         shot (ed, "macro-learn");
-        m3->learnButtonRef().onClick();  // a second click ends it
-        CHECK (! ed.macroLearn().active() && ! m3->learnButtonRef().getToggleState() && ! ed.statusText().contains ("M3"));
-        m3->learnButtonRef().onClick();
+        m3->applyContextChoice (22);  // chosen again: ends it
+        CHECK (! ed.macroLearn().active() && ! ed.statusText().contains ("M3"));
+        m3->applyContextChoice (22);
         CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));  // Esc ends it as well
         CHECK (! ed.macroLearn().active() && session.document().macroBindings.empty());
         // learn, then move k2: both are connected (one step), learning ends, a message says so
         ed.showTab (0);
-        m3->learnButtonRef().onClick();
+        m3->applyContextChoice (22);
         CHECK (ed.macroLearn().active());
         const float k2Value = session.document().knobs[1].value;
         k2->sliderRef().onDragStart();
@@ -6736,7 +6743,7 @@ void languageTests()
         std::unique_ptr<juce::AudioProcessorEditor> b (openEditor (proc2));
         auto& ea = static_cast<SqnEditor&> (*a);
         auto& eb = static_cast<SqnEditor&> (*b);
-        // tooltips of a header button, the master volume, a macro's learn button and a knob row: read after every change, in both editors
+        // tooltips of a header button, the master volume, a macro and a knob row: read after every change, in both editors
         for (auto* e : { &ea, &eb })
         {
             e->showTab (1);
@@ -10417,7 +10424,12 @@ static void viewTests()
         loadInitWithoutMacros (proc);
         ed.refreshNow();
         for (int i = 0; i < sqn::kNumMacros; ++i)
-            CHECK (! v->macroUsed (i) && ! v->macro (i).isEnabled() && ! v->macro (i).learnButtonRef().isVisible());
+        {
+            CHECK (! v->macroUsed (i) && ! v->macro (i).isEnabled());
+            std::vector<std::pair<juce::String, int>> found;  // no knobs here, so no learn mode
+            collectItems (v->macro (i).buildContextMenu(), found);
+            CHECK (std::none_of (found.begin(), found.end(), [] (const auto& it) { return it.second == 22; }));
+        }
         CHECK (v->macroHintText() == tr (Text::simple_macros_none));
         CHECK (! v->xy().isVisible());
         CHECK (! v->setting (S::FilterType)->isEnabled() && ! v->setting (S::FilterResonance)->isEnabled());  // Init has no filter

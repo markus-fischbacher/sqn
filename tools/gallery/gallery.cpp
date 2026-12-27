@@ -781,11 +781,10 @@ Rendered renderSpec (const Spec& s)
             auto* browser = ed.presetBrowser();
             if (browser == nullptr)
                 return r;
-            pumpUntil ([&] { return browser->findRow ("Mein Bass") >= 0; }, 5000);
-            if (browser->findRow ("Mein Bass") < 0)
-                return r;
+            // Wait for the preset of this picture: "Mein Bass" may still be in the list from the picture before.
             const char* const loaded = ai ? "Nachtfahrt" : "Mein Bass";
-            if (browser->findRow (loaded) < 0)
+            pumpUntil ([&] { return browser->findRow ("Mein Bass") >= 0 && browser->findRow (loaded) >= 0; }, 5000);
+            if (browser->findRow ("Mein Bass") < 0 || browser->findRow (loaded) < 0)
                 return r;
             browser->activate (browser->findRow (loaded));
             if (s.scene == Scene::PresetAiFilter)

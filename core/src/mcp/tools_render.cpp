@@ -293,8 +293,13 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
         r.extraContent.push_back("{\"type\":\"image\",\"data\":\"" + base64(picturePng(signal, notes, width, height)) +
                                  "\",\"mimeType\":\"image/png\",\"annotations\":{\"audience\":[\"assistant\"]}}");
 
-    // The instance may have gone while this thread was computing: then there is nothing to say about it.
-    if (named) s = ctx.hub.onInstance(instance, [](InstanceHost&) {});
+    // The instance may have gone while this thread was computing: then there is nothing to say about it. And the person may
+    // have switched sending audio off meanwhile.
+    const bool sends = wantAudio && allowed;
+    if (named)
+        s = ctx.hub.onInstance(instance, [&](InstanceHost& host) { allowed = sends && host.audioAllowed(); });
+    else if (sends)
+        s = ctx.hub.onAll([&](const std::vector<HostRef>& hosts) { allowed = !hosts.empty() && hosts.front().host->audioAllowed(); });
     if (s != CallStatus::Ok) return ToolResult::callFailed(s);
 
     const auto db = [](double v) { return std::isfinite(v) ? numberJson(v) : std::string("null"); };

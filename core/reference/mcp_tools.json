@@ -1323,7 +1323,8 @@
        "properties": {
         "slot": {
          "type": "integer",
-         "minimum": 1
+         "minimum": 1,
+         "maximum": 1000000000
         },
         "formula": {
          "type": "string",
@@ -1474,7 +1475,8 @@
        "properties": {
         "slot": {
          "type": "integer",
-         "minimum": 1
+         "minimum": 1,
+         "maximum": 1000000000
         },
         "formula": {
          "type": "string",

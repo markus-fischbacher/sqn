@@ -1533,6 +1533,8 @@ void testDraftIds(const fs::path& dir) {
                               "[{\"setting\":\"nothing\",\"value\":1}]", "[{\"knob\":\"k99\",\"value\":1}]", "[]"})
         CHECK(has(change(wrong, id), "-32602"));
     CHECK(succeeded(change("[{\"knob\":\"k1\",\"value\":3}]", id)));
+    // A slot number beyond 32 bits is no alias of a small one (4294967298 = 2^32 + 2).
+    CHECK(has(change("[{\"slot\":4294967298,\"formula\":\"1.0\"}]", id), "-32602"));
     CHECK(has(server.call("render_preview", "{\"draft_id\":\"" + id + "\",\"draft\":" + draft + "}"), "-32602"));
     CHECK(has(server.call("render_preview", "{\"draft\":" + draft + ",\"changes\":[{\"knob\":\"k1\",\"value\":2}]}"), "-32602"));
     CHECK(has(server.call("render_preview", server.read("\"changes\":[{\"knob\":\"k1\",\"value\":2}]")), "-32602"));
@@ -2449,6 +2451,43 @@ void testLoadPatchTexts(const fs::path& dir) {
     CHECK(h.s.document().name != "Name" && h.s.document().locks == mine.locks);
 }
 
+// What the person switches while a call is computing counts for that call: the confirmation, the access, the audio.
+void testSwitchedMeanwhile(const fs::path& dir) {
+    fs::remove_all(dir);
+    const auto begin = [](Server& server, const std::string& tool, const std::string& arguments, const std::atomic<int>& taken) {
+        auto f = server.start(Server::request("tools/call", tool, "\"name\":\"" + tool + "\",\"arguments\":" + arguments + ","));
+        while (taken.load() == 0) server.hub.service();  // the first job has run; the computing follows
+        return f;
+    };
+    {  // confirmation switched on while save_preset measures the clicks: a proposal, not a file
+        Server server(dir);
+        Host& h = server.host;
+        h.canAsk = true;
+        auto f = begin(server, "save_preset", server.write("\"name\":\"Late\""), h.sessionCalls);
+        h.confirm = true;
+        const std::string r = server.finish(f).body;
+        CHECK(succeeded(r) && has(r, "\"state\":\"waiting\"") && fileCount(dir) == 0);
+    }
+    {  // the instance leaves (AI access switched off) meanwhile: nothing is written
+        Server server(dir);
+        auto f = begin(server, "save_preset", server.write("\"name\":\"Gone\""), server.host.sessionCalls);
+        server.hub.remove(server.id);
+        CHECK(failed(server.finish(f).body, "SQN-M005") && fileCount(dir) == 0);
+    }
+    // "send audio to the AI" switched off while the preview is computed: none is sent, with and without an instance.
+    for (const bool named : {true, false}) {
+        Server server(dir);
+        Host& h = server.host;
+        h.audio = true;
+        const std::string draft = "\"draft\":" + draftOf(kAmp, "0.6 * sin(tau * ph)");
+        auto f = begin(server, "render_preview",
+                       named ? server.read("\"include_audio\":true") : "{" + draft + ",\"include_audio\":true}", h.previews);
+        h.audio = false;
+        const std::string r = server.finish(f).body;
+        CHECK(succeeded(r) && !has(r, "\"type\":\"audio\"") && has(r, "\"included\":false") && has(r, "SQN-M018"));
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("usage: sqn_mcp_tool_tests <user dir>\n");
@@ -2503,6 +2542,7 @@ int main(int argc, char** argv) {
     testResources(dir / "resources");
     testHostile(dir / "hostile");
     testLoadPatchTexts(dir / "load-texts");
+    testSwitchedMeanwhile(dir / "switched");
     std::printf("mcp tool tests: %d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }

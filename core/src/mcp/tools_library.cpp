@@ -599,6 +599,10 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     const std::string clicks = "\"clicks\":" + clicksJson(snapshot, 0.0, [&ctx, deadline] {
                                    return ctx.cancelled() || std::chrono::steady_clock::now() > deadline;
                                });
+    if (!confirm) {  // the measurement takes seconds: the person may have switched the confirmation on or closed the access
+        const CallStatus still = ctx.hub.onInstance(textArg(args, "instance_id"), [&](InstanceHost& host) { confirm = host.confirmRequired(); });
+        if (still != CallStatus::Ok) return ToolResult::callFailed(still);
+    }
     if (!confirm) return writePreset(*ctx.services, ctx.services->userDir, snapshot, clicks);  // on this thread: files are not for the message thread
 
     const std::filesystem::path userDir = ctx.services->userDir;

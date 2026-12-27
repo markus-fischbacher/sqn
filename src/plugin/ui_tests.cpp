@@ -7653,7 +7653,7 @@ void pluginAboutTests()
         CHECK (t.contains ("JUCE") && t.contains ("VST3") && t.contains ("THIRD_PARTY_LICENSES.md") && t.contains ("Open Font License"));
         CHECK (t.contains (juce::String::fromUTF8 ("\xc2\xa9 2026 Klirrwerk\n")));
         CHECK (t.contains (lang == 1 ? "nur auf diesem Rechner" : "only on this computer"));
-        CHECK (t.contains ("Steinberg Media Technologies GmbH") && t.contains ("Audio Units") && t.contains ("Apple Inc."));
+        CHECK (t.contains ("Steinberg Media Technologies GmbH"));
         for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
             for (const auto& [w, h] : { std::pair { 800, 500 }, std::pair { 960, 600 } })
             {

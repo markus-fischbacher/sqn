@@ -248,7 +248,6 @@ jobs:
             note=(--note "Test build of a pull request, do not pass it on: the commit above is a temporary merge of $PR_HEAD into $PR_BASE.")
           fi
           python -I tools/package_files.py windows --build build/product --out dist --require-clean ${note[@]+"${note[@]}"}
-          unzip -Z1 dist/*.zip
       - if: needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v7
         with:

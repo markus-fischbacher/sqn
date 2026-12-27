@@ -224,6 +224,8 @@ def main(argv=None):
                 need(not args.require_clean, "uncommitted changes in the source tree")
                 print("package_files: WARNING: uncommitted changes, do not give this package to anyone", file=sys.stderr)
             archive = windows(ROOT, args.build, args.out, commit, args.note)
+            with zipfile.ZipFile(archive) as z:
+                print("\n".join(z.namelist()))
             print(f"package: {archive}")
             print(Path(f"{archive}.sha256").read_text(), end="")
         else:

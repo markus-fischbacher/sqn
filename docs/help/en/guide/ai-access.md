@@ -16,6 +16,16 @@ The token is like a password. If you think somebody knows it, press "Renew token
 
 **Claude Desktop and Claude in the browser** cannot connect to SQN directly. Claude Code and LM Studio can.
 
+## What to watch out for in your AI program
+
+SQN checks everything that reaches it. What your AI program does by itself, SQN can neither see nor control.
+
+- **Its own questions:** many programs ask before the AI uses a tool. Leave that on for tools that change or save something, especially if you switch off asking in SQN.
+- **Other MCP servers:** the AI sees all servers of your program at once. Hidden instructions in a text, for example in someone else's preset or block, could make it do something there too. Connect only servers you trust.
+- **Token:** your AI program stores it in its settings, often unencrypted. Do not pass that file on. After copying, the token is also in the clipboard.
+- **What goes to the provider:** everything the AI reads. That includes formulas, track name, patch name, author and the names of your presets and blocks.
+- **After an update of SQN** the tools may change. If your program asks again because of that, look at them.
+
 ## Proposals
 
 From the start the AI changes nothing without you. Every change waits on the page "Proposals": you see old and new and press "Accept" or "Reject". SQN never opens the panel by itself and does not interrupt your playing.

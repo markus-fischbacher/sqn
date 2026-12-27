@@ -33,6 +33,9 @@
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <poll.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -664,6 +667,42 @@ void testPorts(const fs::path& dir) {
     s.detach(id);
 }
 
+#if !defined(_WIN32)
+// Spec 2.2: reachable from this computer only. Every other address of this machine must not answer on the port.
+void testLoopbackOnly(const fs::path& dir) {
+    Service service(options(dir));
+    Host a;
+    const std::string id = attach(service, a);
+    const int port = service.status().port;
+    ifaddrs* all = nullptr;
+    CHECK(::getifaddrs(&all) == 0);
+    int tried = 0;
+    for (const ifaddrs* i = all; i != nullptr; i = i->ifa_next) {
+        // A tunnel's own address is routed into the tunnel, not back to us: it says nothing either way.
+        if (i->ifa_addr == nullptr || i->ifa_addr->sa_family != AF_INET || (i->ifa_flags & IFF_UP) == 0 ||
+            (i->ifa_flags & (IFF_LOOPBACK | IFF_POINTOPOINT)) != 0)
+            continue;
+        sockaddr_in to = *reinterpret_cast<const sockaddr_in*>(i->ifa_addr);
+        to.sin_port = htons(static_cast<uint16_t>(port));
+        const Socket s = ::socket(AF_INET, SOCK_STREAM, 0);
+        ::fcntl(s, F_SETFL, O_NONBLOCK);
+        bool connected = ::connect(s, reinterpret_cast<const sockaddr*>(&to), sizeof to) == 0;
+        if (!connected && errno == EINPROGRESS) {
+            pollfd p{s, POLLOUT, 0};
+            int err = 0;
+            socklen_t len = sizeof err;
+            connected = ::poll(&p, 1, 500) == 1 && ::getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err == 0;
+        }
+        closeSocket(s);
+        CHECK(!connected);
+        ++tried;
+    }
+    ::freeifaddrs(all);
+    if (tried == 0) std::printf("mcp: no network address besides loopback, nothing to try from outside\n");
+    service.detach(id);
+}
+#endif
+
 // The server never calls the engine: none of its files names it.
 void testSources() {
     const fs::path root = fs::path(SQN_REPO_ROOT) / "core";
@@ -677,6 +716,17 @@ void testSources() {
             if (e.path().filename() != "tools_render.cpp")
                 CHECK(!has(s, "sqn/engine.h") && !has(s, "Synth") && !has(s, "->process(") && !has(s, ".process("));
             CHECK(!has(s, "PatchExchange") && !has(s, "setSynth"));
+            // Spec 3.4: no client can make SQN start a program or go out into the network.
+            for (const char* call : {"system(", "popen", "posix_spawn", "execv", "execl", "fork(", "CreateProcess", "ShellExecute",
+                                     "getaddrinfo", "gethostbyname", "INADDR_ANY"})
+                CHECK(!has(s, call));
+            // The only socket that connects anywhere is the probe for a free port, and it uses the loopback address.
+            if (e.path().filename() == "server.cpp") {
+                const size_t first = s.find("::connect(");
+                CHECK(first != std::string::npos && s.find("::connect(", first + 1) == std::string::npos);
+            } else {
+                CHECK(!has(s, "::connect("));
+            }
         }
     CHECK(files >= 12);
 }
@@ -1621,6 +1671,9 @@ int main(int argc, char** argv) {
         testRateLimit(dir / "rate");
         testPorts(dir / "ports");
         testSources();
+#if !defined(_WIN32)
+        testLoopbackOnly(dir / "loopback");
+#endif
         testStrangers(dir / "strangers");
         testLogKeepsChanges(dir / "keeps");
         testLogSaysDropped(dir / "dropped");

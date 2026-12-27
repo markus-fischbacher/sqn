@@ -351,7 +351,7 @@ Nicht möglich und deshalb nicht genannt: Die Stimmenzahl sinkt nie unter 1, der
 
 ## 16. Kurze Führung und Hilfe im Browser (Phase 5, Paket 10)
 
-**Stand 27.12.2026: Vorschlag, Aussehen und Wortlaut zur Abnahme durch Maxx.** Grundlage: `PLAN.md`, „Die erste Minute“.
+**Freigegeben von Maxx am 27.12.2026 (Aussehen und Wortlaut, alle 13 Punkte).** Grundlage: `PLAN.md`, „Die erste Minute“.
 
 | Punkt | Festlegung | Warum |
 | --- | --- | --- |

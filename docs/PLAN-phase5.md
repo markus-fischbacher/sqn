@@ -103,7 +103,7 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 **8. Namen, Meldeweg, Beta veröffentlichen** (klein für mich)
 - **Ziel:** Vorabversion bei den Testern. **Warum der Name vorher:** Ein Wechsel nach der Beta bricht Projekte und Links.
 - **Ohne Dich:** Recherche vorbereiten, Markenrichtlinie entwerfen, Release-Text, Fehlerklassen als Labels.
-- **Braucht Dich:** Zustimmung zur Recherche (E4), Tester, Freigabe der Veröffentlichung.
+- **Braucht Dich:** Bewertung der Ergebnisse (E4), Tester, Freigabe der Veröffentlichung.
 - **Beweis:** Release mit ZIP, SHA-256 und Stückliste.
 
 ### Haltepunkt B: Release 1.0
@@ -209,7 +209,7 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 | E1 | Apple-Developer-Konto (laut `PLAN.md` spätestens jetzt fällig; dort 99 US-Dollar im Jahr)? | Beta ohne, vor Release 1.0 kaufen | Tester kommen mit der Anleitung zurecht. Einsteiger scheitern eher an Terminal und Sicherheitseinstellungen |
 | E2 | Wann ist Phase 4 geschlossen und MCP darf nach `main`? | Wenn Abschnitt 4 keine offene Zeile hat und Du einen Vorschlag in Live angenommen hast | Logic kann in Paket 4 folgen, der eine echte Durchlauf nicht später |
 | E3 | Nummer und Tag der Beta? | Version 0.3.0, Tag `v0.3.0-beta.1` | MCP ist eine große Neuerung. Und `0.2.0-beta.1` würde nach SemVer **vor** die schon veröffentlichte `0.2.0-preview.4` sortiert |
-| E4 | Darf ich Name und Marke recherchieren (Namen gehen an fremde Dienste)? | Ja, vor der Beta | `PLAN.md` verlangt es vor M3 |
+| E4 | Name und Marke recherchieren | **Erledigt:** Du hast der öffentlichen Suche am 26.12.2026 zugestimmt; eine erste Websuche ist gemacht, die Markenregister stehen noch aus | `PLAN.md` verlangt es vor M3 |
 | E5 | Windows zum Release 1.0? Das Gate verlangt saubere Windows-Rechner und eine Signatur, Windows ist aber zurückgestellt, und entschieden ist „Beta unsigniert, SignPath nach dem ersten Release“ | 1.0 nur für den Mac, Windows als gekennzeichnete Vorschau; Windows-Teile der Kriterien 1 und 4 gelten ab dem ersten Windows-Release | So wie geschrieben ist das Gate nicht erfüllbar. SignPath setzt laut `PLAN.md` womöglich ein Release voraus |
 | E6 | Die vier Windows-Vorschauen ohne Lizenztexte? | Nach Paket 6 durch eine vollständige ersetzen und die alten entfernen | `PLAN.md` verlangt Lizenz und Quellcode-Verweis. Löschen ist nach außen sichtbar, darum Deine Sache |
 | E7 | Beratung Anwalt und Steuerberater vor der Beta? | Wie in `PLAN.md`: ja | Dort stehen Fragen, die ich nicht beantworten kann |

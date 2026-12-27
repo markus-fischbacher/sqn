@@ -22,12 +22,12 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Mac-Paket (ZIP, Lizenztexte, Stückliste, SHA-256) | fertig | `tools/package-mac.sh` prüft Signatur, arm64, Kennungen, Lizenztexte. Laut Checkliste am 25.12. probeweise gebaut, nicht installiert |
 | Ad-hoc-Signatur, nicht notarisiert | fertig | ebd.; notarisiert wird ab Release 1.0 (E1) |
 | Installationshinweis Mac | teilweise | `packaging/mac/README.txt`, [installation.md](m3/installation.md) als Entwurf; nie mit dem echten Paket durchgegangen |
-| Installer `.pkg`, Deinstallation | teilweise | Seit 27.12.2026 in `main` (PR #229), Installationstest auf einem GitHub-Rechner grün. Liegt schon der Beta bei (Entscheidung Maxx, 27.12.2026). Offen: einmal auf einem sauberen Konto installieren |
+| Installer `.pkg`, Deinstallation | teilweise | Seit 27.12.2026 in `main` (PR #229), Installationstest auf einem GitHub-Rechner grün. Liegt schon der Beta bei (Entscheidung Maxx, 27.12.2026). Probe-Installation mit dem Paket aus dem Probelauf: laut Maxx ok (27.12.2026). Offen: die Meldung von macOS nach einem Browser-Download, das Paket kam ohne sie auf den Rechner |
 | Windows-Paket (unsigniert) | fertig | Seit 27.12. mit Lizenztexten, Stückliste, `SOURCE.txt`, SHA-256 und Prüfungen (`tools/package_files.py`, PR #217). Auf einem echten Windows-Rechner nicht ausprobiert. Die ZIPs der **veröffentlichten** Vorschauen haben das alles noch nicht (E6) |
 | Über-Dialog | fertig | Von Dir abgenommen am 27.12.2026 (PR #218) |
 | Lizenzliste | fertig | `THIRD_PARTY_LICENSES.md`, `tools/make_sbom.py`, `tools/tests/test_make_sbom.py` |
-| Version an einer Stelle | fertig | `cmake/SqnVersion.cmake` (0.2.0) |
-| Release-Ablauf bei Versions-Tag | fehlt | `release-probe.yml` reagiert nur auf `probe-v*` und baut den Prototyp |
+| Version an einer Stelle | fertig | `cmake/SqnVersion.cmake` (0.3.0) |
+| Release-Ablauf bei Versions-Tag | fertig | `release.yml`; Probelauf ohne Veröffentlichung am 27.12.2026 grün (Lauf 52143523190). Mit einem echten Tag noch nie gelaufen |
 | Schutz des Releases | teilweise | Vorhanden: drei Pflicht-Prüfungen auf `main`, Secret-Scanning. Fehlt (`PLAN.md`, Release-Review): Umgebung mit Deiner Freigabe, geschützte Tags, Aktionen auf festem Commit, festes Xcode, Herkunftsnachweis, Aufbewahren der Debug-Symbole |
 | Änderungsliste | fertig mit PR #218 | `CHANGELOG.md`, dort mit KI-Zugriff |
 | Hilfe im Plugin (de, en) | teilweise | `docs/help/`, `HelpPanel.cpp`, `sqn_help_tests`. Der Knopf „im Browser öffnen“ aus `PLAN.md` fehlt. Dass Du die Seiten gelesen hast, ist nicht belegt |
@@ -39,7 +39,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Plugin-Validierung | fertig für `main` | `auval`, pluginval Stufe 5 (VST3 und AU), VST3-Validator in `build.yml`. Auf dem heutigen MCP-Stand nicht gelaufen (siehe Abschnitt 4) |
 | Stabilität | gemessen | 60 Minuten Dauerlauf (41,8 Stunden Ton) ohne Absturz und ohne Speicherleck; 59 mitgelieferte Klänge bei fünf Sampleraten und elf Blockgrößen ohne Fehler (`docs/messwerte-phase5.md` auf `mcp/ui`). Nächtlicher Lauf: PR #222. Offen: zwei Grenzfälle (E10, E11). Der Sanitizer-Job ist keine Pflicht-Prüfung |
 | Leistung | gemessen | 139 Klänge, 48 kHz, 128 Samples, 32 Stimmen: Mittel höchstens 15,4 % eines Kerns, Budget 25 %. Nicht in Live oder Logic gemessen |
-| Hosts Live und Logic | teilweise | Live automatisch geprüft (25.12.). Handtests Phase 3 nicht gespielt, Logic seit Phase 2 nicht getestet, MCP in keiner DAW |
+| Hosts Live und Logic | teilweise | Live automatisch geprüft (25.12.). KI-Vorschlag in Live (AU) angenommen, laut Maxx ok (27.12.2026). Handtests Phase 3 nicht gespielt, Logic seit Phase 2 nicht getestet |
 | Installation auf sauberem Rechner | fehlt | Mit SQN nie ausgeführt, auch kein Lauf in der CI |
 | Einsteiger-Test (fünf Personen) | fehlt | Skript als Entwurf ([einsteiger-test.md](m3/einsteiger-test.md)); auch die Testperson aus Phase 2 hat kein Ergebnis geliefert |
 | Fehlerklassen A und B | fehlt als Liste | Keine Issues und keine Labels, die eine Klasse tragen. „Keine offenen Fehler“ ist so nicht messbar |
@@ -129,7 +129,7 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 **12. Installer** (mittel)
 - **Ziel:** Ein `.pkg` für Plugin und App. **Warum:** Entschieden für Phase 5; das ZIP verlangt Handarbeit.
 - **Ohne Dich:** Skript, Intel-Meldung, Deinstallation (fragt nach Benutzerdaten), Installationstest auf frischem Runner mit pluginval und `auval`.
-- **Braucht Dich:** Einmal auf einem sauberen Konto installieren.
+- **Braucht Dich:** Einmal auf einem sauberen Konto installieren (Probe-Installation am 27.12.2026: ok). Vor der Veröffentlichung einmal mit dem Browser aus dem Release-Entwurf laden und öffnen.
 - **Beweis:** CI-Installationstest grün.
 
 **13. Webseite, KVR, englische Specs** (mittel)

@@ -135,7 +135,7 @@ Projekte, die SQN benutzen, melden danach ein fehlendes Plugin. Was macOS und De
 Stand 27.12.2026:
 
 - **Geprüft** mit einem lokal gebauten Paket: Dateinamen, Größen, ad-hoc-Signatur, arm64, dass `xattr -dr` die Markierung im entpackten Ordner entfernt und die Signatur danach gültig ist.
-- **Installer:** auf einem frischen GitHub-Rechner installiert, darüber installiert, Plugins und App geprüft und deinstalliert, ohne Fenster. Seine Fenster und die Meldung von macOS nach einem Download hat noch niemand gesehen.
+- **Installer:** auf einem frischen GitHub-Rechner installiert, darüber installiert, Plugins und App geprüft und deinstalliert, ohne Fenster. Am 27.12.2026 von Hand probiert, mit einem Paket ohne Download-Markierung: ok. Die Meldung von macOS nach einem Browser-Download hat noch niemand gesehen.
 - **Nicht ausgeführt:** mit dem ZIP die Installation selbst (kein Kopieren in die Plugin-Ordner oder nach „Programme“), ein Download über den Browser, die Meldung von macOS und „Dennoch öffnen“, die Schritte in Ableton Live und Logic Pro mit diesem Paket, das neue Einlesen der Audio Unit, die Installation über eine ältere Version und die Deinstallation.
 
 ## Quellen (abgerufen am 24.12.2026, am 27.12. nicht neu geprüft)

@@ -473,6 +473,10 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
     bool write = false;
     // In the window of `instance`: the one named, or without a name the first that can show a proposal.
     const auto decide = [&](InstanceHost& host, const std::string& instance) {
+        if (auto no = tokenGate(ctx)) {
+            out = std::move(*no);
+            return;
+        }
         if (host.renderingOffline()) {
             out = toolError(ErrorId::McpNotNow, "The project is being exported. Try again after the export.", retryMembers(10));
             return;
@@ -601,8 +605,12 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     std::string clicks = "\"clicks\":" + clicksJson(snapshot, 0.0, late);
     clicks += clockClicksMember(snapshot, late);
     if (!confirm) {  // the measurement takes seconds: the person may have switched the confirmation on or closed the access
-        const CallStatus still = ctx.hub.onInstance(textArg(args, "instance_id"), [&](InstanceHost& host) { confirm = host.confirmRequired(); });
+        const CallStatus still = ctx.hub.onInstance(textArg(args, "instance_id"), [&](InstanceHost& host) {
+            no = tokenGate(ctx);
+            confirm = host.confirmRequired();
+        });
         if (still != CallStatus::Ok) return ToolResult::callFailed(still);
+        if (no) return *no;
     }
     if (!confirm) return writePreset(*ctx.services, ctx.services->userDir, snapshot, clicks);  // on this thread: files are not for the message thread
 

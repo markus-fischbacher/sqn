@@ -113,6 +113,8 @@ using Build = std::function<std::optional<ToolResult>(InstanceHost&, Plan&)>;
 ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view tool, const Build& build);
 std::optional<ToolResult> writeGate(InstanceHost& host, int64_t revision);
 std::optional<ToolResult> confirmGate(InstanceHost& host);
+// The token was renewed while the call waited or computed: the old one counts no more (spec 3.1). Message thread.
+std::optional<ToolResult> tokenGate(const ToolContext& ctx);
 
 // patch_gain_db may always go down (or stay), and up only to kMcpGainRiseDb above the person's level.
 bool gainTooHigh(const Session& session, double wanted);

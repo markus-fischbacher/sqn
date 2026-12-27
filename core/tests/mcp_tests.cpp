@@ -585,6 +585,88 @@ void testBusyAndSlow(const fs::path& dir) {
     service.detach(id);
 }
 
+// A request that waits for a place whose answer is out (testBusyAndSlow) is checked once: it uses one request of the
+// budget, and nothing more of it is read while it waits.
+void testWaitingRequest(const fs::path& dir) {
+    ServerOptions o = options(dir);
+    o.maxConnections = 1;
+    o.protocol.requestsPerSecond = 4;
+    Service service(o);
+    Host a;
+    const std::string id = attach(service, a);
+    const int port = service.status().port;
+    const std::string token = readToken(dir), text = Request{}.text(port, token);
+
+    // The place is taken by an answered client that does not close: the server drains it for half a second.
+    const auto occupy = [&] {
+        const Socket s = connectTo(port);
+        sendText(s, text);
+        CHECK(statusOf(readAll(s)) == 200);
+        return s;
+    };
+    Socket held = occupy();
+    CHECK(statusOf(roundTrip(port, text)) == 200);  // waited, and did not use up the budget by waiting
+    closeSocket(held);
+
+    // While it waits, a client cannot fill the memory of the host's process.
+    std::this_thread::sleep_for(milliseconds(1100));
+    held = occupy();
+    const Socket flood = connectTo(port);
+    sendText(flood, text);
+#if defined(_WIN32)
+    u_long on = 1;
+    ::ioctlsocket(flood, FIONBIO, &on);
+#else
+    ::fcntl(flood, F_SETFL, ::fcntl(flood, F_GETFL, 0) | O_NONBLOCK);
+#endif
+    const std::string junk(64 * 1024, 'x');
+    size_t accepted = 0;
+    const auto until = std::chrono::steady_clock::now() + milliseconds(300);
+    while (std::chrono::steady_clock::now() < until && accepted < 64 * 1024 * 1024) {
+        const auto n = ::send(flood, junk.data(), static_cast<int>(junk.size()), 0);
+        if (n > 0)
+            accepted += static_cast<size_t>(n);
+        else
+            std::this_thread::sleep_for(milliseconds(1));
+    }
+    std::printf("      a waiting request took %zu more bytes\n", accepted);
+    CHECK(accepted < 8 * 1024 * 1024);  // only what the system's socket buffers hold
+    closeSocket(flood);
+    closeSocket(held);
+    service.detach(id);
+}
+
+// A renewed token counts at once, also for a request that came in before and has not acted yet.
+void testRenewWhileWaiting(const fs::path& dir) {
+    struct Unattended : Host {
+        bool confirmRequired() override { return false; }
+    };
+    Service service(options(dir));
+    Unattended a;
+    const std::string id = attach(service, a);
+    const int port = service.status().port;
+    const auto renewedBeforeTheJob = [&](const Request& r) {
+        const std::string text = r.text(port, readToken(dir));
+        auto client = std::async(std::launch::async, [port, text] { return roundTrip(port, text); });
+        std::this_thread::sleep_for(milliseconds(200));  // it is in: its job waits, nobody ticks
+        CHECK(service.renewToken());
+        while (client.wait_for(milliseconds(1)) != std::future_status::ready) service.tick();
+        return client.get();
+    };
+    const std::string revision = std::to_string(a.s.contentRevision()), name = a.s.document().name;
+    std::string r = renewedBeforeTheJob(call("set_setting", "{\"instance_id\":\"" + id + "\",\"revision\":" + revision +
+                                                                ",\"name\":\"patch_name\",\"value\":\"Too late\"}"));
+    CHECK(has(r, "SQN-M001") && a.s.document().name == name);
+    r = renewedBeforeTheJob(call("save_preset", "{\"instance_id\":\"" + id + "\",\"revision\":" + revision + ",\"name\":\"Too late\"}"));
+    CHECK(has(r, "SQN-M001") && !fs::exists(dir / "Presets" / "Too late.sqnpatch"));
+    std::this_thread::sleep_for(milliseconds(1100));  // one save per second
+    r = renewedBeforeTheJob(call("save_preset", "{\"name\":\"Too late too\",\"draft\":{\"format\":\"sqn-patch\",\"formatVersion\":5,"
+                                                "\"languageVersion\":1,\"slots\":[{\"id\":1,\"role\":\"amp\",\"formula\":\"exp(-t * 4.0)\"},"
+                                                "{\"id\":2,\"role\":\"osc\",\"formula\":\"sin(tau * ph)\"}]}}"));
+    CHECK(has(r, "SQN-M001") && !fs::exists(dir / "Presets" / "Too late too.sqnpatch"));
+    service.detach(id);
+}
+
 void testRateLimit(const fs::path& dir) {
     ServerOptions o = options(dir);
     o.protocol.requestsPerSecond = 3;
@@ -1681,6 +1763,8 @@ int main(int argc, char** argv) {
         testToken(dir / "token");
         testServer(dir / "server");
         testBusyAndSlow(dir / "busy");
+        testWaitingRequest(dir / "waiting");
+        testRenewWhileWaiting(dir / "renew");
         testRateLimit(dir / "rate");
         testPorts(dir / "ports");
         testSources();

@@ -102,6 +102,7 @@ private:
     juce::String getTooltipForRow (int row) override;
     void timerCallback() override;
 
+    void loadSoon();
     void rebuild();
     void showDetails();
     void updateButtons();
@@ -117,12 +118,25 @@ private:
     juce::Array<Row> rows;
     std::string selectedKey, loadedKey;
     int ticks = 0;
+    int moves = 0;  // counts key moves and loads: only the last of a quick row of keys loads
 
     juce::Label title, categoryLabel, message;
     juce::TextEditor search, details;
     juce::TextButton favouritesOnly, help, close, tags, aiOnly, favourite;
     juce::OwnedArray<juce::TextButton> origins, categories;
-    juce::ListBox list;
+    struct List : juce::ListBox
+    {
+        std::function<void()> onKeyMove;  // a key, not the mouse or the program, chose another row
+        bool keyPressed (const juce::KeyPress& k) override
+        {
+            const int before = getSelectedRow();
+            const bool used = juce::ListBox::keyPressed (k);
+            if (getSelectedRow() != before)
+                onKeyMove();
+            return used;
+        }
+    };
+    List list;
     juce::TextButton init, saveButton, saveAsButton, back, aButton, bButton, copyButton, more;
     std::unique_ptr<Sheet> dialog;
 

@@ -302,6 +302,7 @@ PresetBrowser::PresetBrowser (SqnProcessor& p, sqn::PresetFilter& f, Actions a) 
     search.onTextChange = [this] { filter.search = search.getText().toStdString(); rebuild(); };
     search.onEscapeKey = [this] { actions.close(); };
     search.onReturnKey = [this] { list.grabKeyboardFocus(); };
+    list.onKeyMove = [this] { loadSoon(); };
     search.setText (utf8 (filter.search), false);
     details.setMultiLine (true, true);
     details.setReadOnly (true);
@@ -670,8 +671,23 @@ void PresetBrowser::listBoxItemDoubleClicked (int i, const juce::MouseEvent& e)
         actions.close();
 }
 
+// The arrow keys load what they choose, for listening through the list. A held key runs over many rows: each load is an undo
+// step, so only the row where it stops is loaded.
+void PresetBrowser::loadSoon()
+{
+    juce::Timer::callAfterDelay (120, [safe = juce::Component::SafePointer<PresetBrowser> (this), n = ++moves]
+    {
+        if (safe == nullptr || safe->moves != n || safe->dialog->isVisible())
+            return;
+        const int i = safe->list.getSelectedRow();
+        if (const auto* e = safe->rowPreset (i); e != nullptr && e->key != safe->loadedKey)
+            safe->returnKeyPressed (i);
+    });
+}
+
 void PresetBrowser::returnKeyPressed (int i)
 {
+    ++moves;  // nothing older loads after this
     if (i < 0 || i >= rows.size())
         return;
     const auto row = rows[i];

@@ -122,7 +122,7 @@ In jedem Slot-Knoten siehst Du klein die Kurve des Slots, in der Farbe und Linie
 |---|---|
 | **Cmd+F** (Strg+F) | In die Suche springen |
 | **Enter** im Suchfeld | Weiter in die Liste |
-| Pfeil hoch und runter | Preset wählen |
+| Pfeil hoch und runter | Nächstes Preset laden (gehalten: erst dort, wo Du loslässt) |
 | **Enter** oder Klick | Laden |
 | Doppelklick | Laden und die Liste schließen |
 | Klick auf das Herz | Als Favorit merken oder entfernen |

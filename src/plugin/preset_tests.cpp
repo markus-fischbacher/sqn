@@ -1075,15 +1075,30 @@ void browserTests()
     CHECK (header && note);
     CHECK (rig.load ("Three") && b->detailText().contains ("A test sound [not](a link)"));
 
-    // Keyboard alone: arrows choose, Enter loads, Cmd+F goes to the search, Esc closes.
+    // Keyboard alone: arrows choose and load, Enter loads at once, Cmd+F goes to the search, Esc closes.
     const int kick = b->findRow ("Kick");
     b->listBox().selectRow (kick);
+    pump (200);
+    CHECK (nameOf (p) == "Three");  // chosen by the program: nothing loads
+    const auto depth = p.session().undoDepth();
+    const auto next = b->rowText (kick + 1), third = b->rowText (kick + 2);
+    CHECK (b->rowPreset (kick + 1) != nullptr && b->rowPreset (kick + 2) != nullptr);
     b->listBox().keyPressed (juce::KeyPress (juce::KeyPress::downKey));
     CHECK (b->listBox().getSelectedRow() == kick + 1 && nameOf (p) == "Three");
+    pumpUntil ([&] { return nameOf (p) == next; });
+    CHECK (nameOf (p) == next && p.session().undoDepth() == depth + 1 && b->listBox().getSelectedRow() == kick + 1);
+    // A held key: only where it stops, one step.
+    for (const int key : { juce::KeyPress::upKey, juce::KeyPress::downKey, juce::KeyPress::downKey })
+        b->listBox().keyPressed (juce::KeyPress (key));
+    pumpUntil ([&] { return nameOf (p) == third; });
+    pump (200);
+    CHECK (nameOf (p) == third && p.session().undoDepth() == depth + 2);
+    b->listBox().keyPressed (juce::KeyPress (juce::KeyPress::upKey));
     b->listBox().keyPressed (juce::KeyPress (juce::KeyPress::upKey));
     b->listBox().keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
-    pump (10);
     CHECK (nameOf (p) == "Kick");
+    pump (200);
+    CHECK (nameOf (p) == "Kick" && p.session().undoDepth() == depth + 3);
     CHECK (b->keyPressed (juce::KeyPress ('f', juce::ModifierKeys::commandModifier, 0)));
     CHECK (ed.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
     pumpUntil ([&] { return ed.presetBrowser() == nullptr; });

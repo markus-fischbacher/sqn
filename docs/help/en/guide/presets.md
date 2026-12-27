@@ -8,7 +8,7 @@ A **preset** is a finished sound to play. Click the name at the top: the preset 
 - **Category**, **tags**, **favourites only** and **factory / own** work together.
 - The heart before a name marks a preset as a favourite.
 - The diamond after a name means: this preset is your own.
-- Choose with the arrow keys, Enter loads, Esc closes.
+- The arrow keys walk through the list and load at once, so you can listen through it while you play. Esc closes.
 
 ## Saving and comparing
 

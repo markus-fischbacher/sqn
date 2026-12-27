@@ -753,7 +753,7 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | Live (VST3 und AU) | automatischer Testlauf ohne Fehler (25.12.2026, Stand `c3b1646`: 36 ok, 1 nicht gelaufen). Die Handtests hat Maxx **nicht durchgespielt**. |
 | Logic (AU) | **nicht getestet**, zurückgestellt (Maxx, 25.12.2026). Einmalige Ausnahme von der Regel „Logic am Ende jeder Phase“; vor dem Release wird es nachgeholt. |
 
-**Die Gates von Phase 2 und Phase 3 sind geschlossen (Maxx, 25.12.2026), Phase 4 beginnt.** Gilt für Apple Silicon, Windows bleibt zurückgestellt. Noch vor M3 zu klären sind Marken- und Domain-Prüfung, Testergruppe und Termin (`docs/m3/checkliste.md`).
+**Die Gates von Phase 2 und Phase 3 sind geschlossen (Maxx, 25.12.2026), Phase 4 beginnt.** **Seit 27.12.2026 ist der MCP-Server in `main` (Maxx: „jetzt gleich“), und der [Plan für Phase 5](PLAN-phase5.md) ist freigegeben.** Vor der Beta fehlen noch: Inspector auf dem aktuellen Stand, ein in Live angenommener Vorschlag, Logic. Gilt für Apple Silicon, Windows bleibt zurückgestellt. Noch vor M3 zu klären sind Marken- und Domain-Prüfung, Testergruppe und Termin (`docs/m3/checkliste.md`).
 
 **Fehlerklassen**
 

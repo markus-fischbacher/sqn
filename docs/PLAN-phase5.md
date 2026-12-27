@@ -24,7 +24,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Installationshinweis Mac | teilweise | `packaging/mac/README.txt`, [installation.md](m3/installation.md) als Entwurf; nie mit dem echten Paket durchgegangen |
 | Installer `.pkg`, Deinstallation | fehlt | Nur die Probe mit dem Prototyp (`prototypes/host-test/package-mac.sh`) |
 | Windows-Paket (unsigniert) | fertig | Seit 27.12. mit Lizenztexten, Stückliste, `SOURCE.txt`, SHA-256 und Prüfungen (`tools/package_files.py`, PR #217). Auf einem echten Windows-Rechner nicht ausprobiert. Die ZIPs der **veröffentlichten** Vorschauen haben das alles noch nicht (E6) |
-| Über-Dialog | gebaut, wartet auf Dich | PR #218 gegen `mcp/ui`: Icon, „Klirrwerk“, Lizenzen, Datenschutz zum KI-Zugriff, Markenhinweis. Bilder: `build/bilder-about/index.html` |
+| Über-Dialog | fertig | Von Dir abgenommen am 27.12.2026 (PR #218) |
 | Lizenzliste | fertig | `THIRD_PARTY_LICENSES.md`, `tools/make_sbom.py`, `tools/tests/test_make_sbom.py` |
 | Version an einer Stelle | fertig | `cmake/SqnVersion.cmake` (0.2.0) |
 | Release-Ablauf bei Versions-Tag | fehlt | `release-probe.yml` reagiert nur auf `probe-v*` und baut den Prototyp |
@@ -45,10 +45,10 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Fehlerklassen A und B | fehlt als Liste | Keine Issues und keine Labels, die eine Klasse tragen. „Keine offenen Fehler“ ist so nicht messbar |
 | Preset-Bank | teilweise | 34 Werks-Presets laut `CHANGELOG.md`, Ziel 100 bis zum Release |
 | Englische Fassung der Specs | fehlt | `PLAN.md`: spätestens vor dem ersten öffentlichen Release |
-| Name und Marke, AU-Codes, Markenrichtlinie | fehlt | Checkliste: nicht geprüft |
-| Beratung Anwalt und Steuerberater | nicht belegt | `PLAN.md`: vor M3 empfohlen |
+| Name und Marke, AU-Codes, Markenrichtlinie | teilweise | Websuche am 27.12. gemacht. Amtliche Register lassen sich nicht automatisch abfragen: Du suchst von Hand in TMview, bevor die Beta kommt |
+| Beratung Anwalt und Steuerberater | entfällt | Entscheidung E7 |
 | Webseite, KVR-Eintrag | fehlt | `PLAN.md`, Markt-Review |
-| MCP in `main` | fehlt | Drei Entwürfe übereinander (PR #154, #161, #163), 125 Commits vor `main` |
+| MCP in `main` | fertig | Seit 27.12.2026, PR #163, alle CI-Jobs samt macOS grün |
 | Abschließende Sicherheitsprüfung MCP, OWASP-Liste | teilweise | Fünfte interne Prüfung am 27.12., drei begrenzte Fehler behoben (PR #216). OWASP-Liste abgearbeitet (`docs/mcp-sicherheits-checkliste.md` auf `mcp/ui`): offen sind eine Schwachstellenprüfung der Fremdteile und ein Lauf mit einem Werkzeug-Scanner. Neuer Code danach braucht vor der Beta noch einen Blick |
 
 ## 3. Arbeitspakete in Reihenfolge
@@ -162,7 +162,7 @@ Quellen: `PLAN.md`, Abnahmekriterien, und [SPEC-mcp-v0.1.md](SPEC-mcp-v0.1.md), 
 **Offen, außerhalb der fünf Kriterien:**
 
 - **CI:** Der Sanitizer-Job war auf `16bce3e` rot, weil ein Test höchstens 2,5 s wartete. Behoben, auf `eabc472` sind alle Jobs grün.
-- **macOS-Produkttests** (`sqn_mcp_plugin_tests`, UI-, Host-Tests, Validatoren): Der letzte Lauf auf `mcp/ui` (24.12., `46b523e`) ist fehlgeschlagen. Seither sind die PRs Entwürfe, und dafür läuft der macOS-Job nicht.
+- **macOS-Produkttests** (`sqn_mcp_plugin_tests`, UI-, Host-Tests, Validatoren): am 27.12. auf dem Stand von PR #163 grün.
 - **Nicht geprüft:** Live und Logic mit KI-Zugriff, Web-Oberfläche des Inspectors. Laut Deiner Rückmeldung verbindet sich LM Studio; ein protokollierter Test mit einem KI-Programm fehlt.
 
 **Inspector wiederholen** (Befehle aus dem Testprogramm und den Optionen von Version 2.20.0 abgeleitet, so von mir nicht ausgeführt):

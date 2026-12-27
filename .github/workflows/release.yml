@@ -1,11 +1,10 @@
 name: release
 
 # A version tag builds the packages and makes a DRAFT pre-release; publishing stays a click by the owner (docs/release-ablauf.md).
-# Everything else (workflow_dispatch, and for now pushes to ci/release) is a dry run: build, check, workflow artifacts, nothing released.
+# Everything else (workflow_dispatch) is a dry run: build, check, workflow artifacts, nothing released.
 # The logic is in tools/, this file only calls it. No caches and no secrets; actions are pinned to commits.
 on:
   push:
-    branches: [ci/release]  # TEMPORARY: the test run before this file is on main, removed before the merge
     tags: ['v*']
   workflow_dispatch:
 

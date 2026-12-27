@@ -371,6 +371,12 @@ target_include_directories(sqn_measure_tests PRIVATE bench tools)
 target_compile_definitions(sqn_measure_tests PRIVATE SQN_RENDERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/renders" SQN_PRESETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory")
 add_test(NAME sqn_measure_tests COMMAND sqn_measure_tests)
 
+# Every shipped sound at several sample rates and block sizes (finite, ceiling, same bits). `sqn_sweep_tests --full` runs all
+# combinations (nightly).
+add_executable(sqn_sweep_tests tests/sweep_tests.cpp)
+target_link_libraries(sqn_sweep_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_sweep_tests COMMAND sqn_sweep_tests)
+
 # Deliberate re-approval of the reference renders (hash + report per reference patch): cmake --build build --target approve_renders
 add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory
     COMMAND sqn_science_pack_tests --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders DEPENDS sqn_render sqn_science_pack_tests

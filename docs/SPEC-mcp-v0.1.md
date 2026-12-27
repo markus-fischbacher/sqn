@@ -1,6 +1,6 @@
 # Spezifikation MCP-Server v0.1
 
-**Status: Freigegeben von Maxx am 23.12.2026.** Phase 4. Nichts davon ist gebaut. Die Entscheidungen stehen in Abschnitt 11 (O1, O2, …).
+**Status: Freigegeben von Maxx am 23.12.2026.** Phase 4. Gebaut; wo der Bau vom Text abweicht, steht es in Abschnitt 13. Die Prüfung gegen die OWASP-Anleitung und die MCP-Sicherheitshinweise steht in [`mcp-sicherheits-checkliste.md`](mcp-sicherheits-checkliste.md). Die Entscheidungen stehen in Abschnitt 11 (O1, O2, …).
 
 **Stand der Protokollrecherche:** MCP-Revision **2026-07-28** (laut [Versionsseite](https://modelcontextprotocol.io/specification/versioning) „current“), gelesen am 23.12.2026.
 
@@ -509,7 +509,7 @@ CI prüft: jedes Werkzeug hat Beschreibung, Schema, Beispiel; jede genannte ID e
 - Schalter aus und Plugin-Scan: kein offener Port.
 - Belegter Port; zwei Prozesse gleichzeitig.
 - RealtimeSanitizer: Audio-Thread bleibt frei von Locks und Allokationen unter Anfragelast.
-- Fuzzing von HTTP- und JSON-RPC-Schicht; OWASP-Checkliste vor dem Release.
+- Fuzzing von HTTP- und JSON-RPC-Schicht; OWASP-Checkliste vor dem Release ([`mcp-sicherheits-checkliste.md`](mcp-sicherheits-checkliste.md)).
 
 Tests laufen ohne DAW gegen den Server mit einer `Session`; dazu Handprüfung in Live, am Phasenende in Logic.
 

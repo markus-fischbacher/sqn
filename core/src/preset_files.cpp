@@ -280,11 +280,16 @@ PresetWrite PresetFolder::writeNew(const Document& d, const fs::path& file) {
     return r;
 }
 
-PresetWrite PresetFolder::saveAs(const Document& d, const std::string& replaceKey) {
+PresetWrite PresetFolder::saveAs(const Document& d, const std::string& replaceKey, const std::function<bool()>& giveUp) {
     if (!validPresetName(d.name)) return failed(ErrorId::RNameInvalid, {d.name});
     if (!validateDocument(d).empty()) return failed(ErrorId::RNameInvalid, {d.name});  // tags or texts over the file's limits
     if (const auto e = createFolder()) return failed(ErrorId::RFolderUnavailable, e->args);
-    const auto list = scanPresets(dir_);
+    bool skipped = false;  // a list with gaps cannot say whether the name is free
+    const auto list = scanPresets(dir_, [&](const std::string&) {
+        skipped = skipped || (giveUp && giveUp());
+        return !skipped;
+    });
+    if (skipped) return failed(ErrorId::RFolderUnavailable, {kPresetsFolderName});
     const fs::path target = presetFile(folder(), d.name);
     const std::string wanted = foldName(d.name);
 

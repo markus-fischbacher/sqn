@@ -9,13 +9,13 @@
 
 ## Ergebnis
 
-Von 146 Zeilen sind 46 erfüllt, 29 teilweise, 4 offen und 67 nicht zutreffend. Darin steckt der Abschnitt „Do und Don’t“, der die Punkte davor wiederholt; ohne ihn sind es 40 erfüllt, 20 teilweise, 2 offen und 58 nicht zutreffend. Der Kern hält: nur `127.0.0.1`, Token bei jeder Anfrage, `Host`- und `Origin`-Prüfung, feste und kleine Werkzeugliste ohne Dateien, Programme oder Netz, Bestätigung ab Werk. Offen sind zwei Dinge: eine automatische Schwachstellenprüfung der Abhängigkeiten und ein Lauf mit einem Werkzeug-Scanner. Die meisten Teilpunkte liegen an der Bauart (Plugin im DAW-Prozess, ein festes Token) oder beim KI-Programm. Das ist eine Selbstprüfung am Quelltext und mit Tests auf einem Mac, keine unabhängige Prüfung; Windows, Live und Logic waren nicht dabei.
+Von 146 Zeilen sind 46 erfüllt, 31 teilweise, 2 offen und 67 nicht zutreffend. Darin steckt der Abschnitt „Do und Don’t“, der die Punkte davor wiederholt; ohne ihn sind es 40 erfüllt, 21 teilweise, 1 offen und 58 nicht zutreffend. Der Kern hält: nur `127.0.0.1`, Token bei jeder Anfrage, `Host`- und `Origin`-Prüfung, feste und kleine Werkzeugliste ohne Dateien, Programme oder Netz, Bestätigung ab Werk. Offen ist ein Lauf mit einem Werkzeug-Scanner. Die Abhängigkeiten sind am 27.12. einmal von Hand auf bekannte Lücken geprüft (Spec 13.17), automatisch prüft noch nichts. Die meisten Teilpunkte liegen an der Bauart (Plugin im DAW-Prozess, ein festes Token) oder beim KI-Programm. Das ist eine Selbstprüfung am Quelltext und mit Tests auf einem Mac, keine unabhängige Prüfung; Windows, Live und Logic waren nicht dabei.
 
 ## Was zu tun bleibt (Empfehlungen)
 
 | Punkte | Sache | Empfehlung |
 | --- | --- | --- |
-| 9.4, D12 | Keine automatische Schwachstellenprüfung, obwohl der Plan sie verlangt | Vor dem Release die Sicherheitshinweise zu JUCE und den in der SBOM genannten Teilen prüfen und als Schritt in die Release-Liste aufnehmen; Dependabot-Warnungen im Repository einschalten (Einstellung: entscheidet Maxx) |
+| 9.4, D12 | Von Hand geprüft (27.12., Spec 13.17), aber nicht automatisch, obwohl der Plan eine Prüfung verlangt | Vor jedem Release wiederholen und als Schritt in die Release-Liste aufnehmen; bei einem neuen JUCE besonders libpng ansehen; Dependabot-Warnungen im Repository einschalten (Einstellung: entscheidet Maxx) |
 | 2.4, D10 | Kein Scanner-Lauf | Einmal vor dem Release, nur wenn er ohne Versand der Texte läuft; sonst weglassen (die Texte sind fest und öffentlich) |
 | M19 | Token erneuern bricht laufende Aufrufe nicht ab | Liegt schon bei Maxx |
 | 1.4 | Token läuft nie ab | So lassen: ein Ablauf zwänge zum Neu-Eintragen, ohne gegen Programme auf demselben Rechner viel zu helfen |
@@ -104,7 +104,7 @@ Die Tests liegen in `core/tests/mcp_tests.cpp` (`testServer`, `testSources` …)
 | 9.1 | Nur Server aus vertrauenswürdiger Quelle installieren | ja, für uns als Quelle | Öffentliches Repository; Server ist Teil des Plugins. Die Hilfe empfiehlt keine fremde Brücke (**kein Test**). | erfüllt |
 | 9.2 | Quelltext und Werkzeuge vor der Installation prüfbar | ja | AGPL, öffentlich; SBOM je Paket (`tools/make_sbom.py`, `tools/tests`). | erfüllt |
 | 9.3 | Unversehrtheit per Prüfsumme oder Signatur | ja | SHA-256 je Paket (`tools/package_files.py`). Mac nur ad-hoc signiert, Windows unsigniert (Entscheidungen in CLAUDE.md). | teilweise |
-| 9.4 | Abhängigkeiten auf bekannte Lücken prüfen | ja | Der Server hat keine fremden Bibliotheken; das Produkt nutzt JUCE (Tag `9.0.7`). Automatisch geprüft wird nichts: Dependabot nur für GitHub Actions. Der Plan verlangt eine Schwachstellenprüfung. | offen |
+| 9.4 | Abhängigkeiten auf bekannte Lücken prüfen | ja | Der Server hat keine fremden Bibliotheken; das Produkt nutzt JUCE (Tag `9.0.7`). Am 27.12. von Hand in NVD, OSV und den GitHub-Hinweisen geprüft: kein Treffer in Code, der fremde Daten verarbeitet (Spec 13.17). Automatisch geprüft wird nichts: Dependabot nur für GitHub Actions. | teilweise |
 | 9.5 | Änderungen der Werkzeuge nach der Installation bemerken | ja (KI-Programm) | Siehe 2.3 und R2. | nicht zutreffend |
 | 9.6 | Paketnamen gegen Tippfehler-Kopien prüfen | nein: SQN wird in keiner Paketquelle für MCP-Server angeboten | – | nicht zutreffend |
 | 9.7 | Installierte Server laufend scannen | ja (KI-Programm) | – | nicht zutreffend |
@@ -144,7 +144,7 @@ Die Tests liegen in `core/tests/mcp_tests.cpp` (`testServer`, `testSources` …)
 | D9 | Platzhalter für Personenangaben | ja (KI-Programm) | Siehe 13.2. | nicht zutreffend |
 | D10 | Vergiftete Werkzeuge mit Scanner suchen | ja | Siehe 2.4. | offen |
 | D11 | Alle Aufrufe zentral protokollieren | ja | Siehe 10.1. | teilweise |
-| D12 | Quellen prüfen, Abhängigkeiten scannen | ja | Siehe 9.4. | offen |
+| D12 | Quellen prüfen, Abhängigkeiten scannen | ja | Siehe 9.4. | teilweise |
 | D13 | `Origin` und Token-Empfänger prüfen | ja | Siehe 6.3, 6.11. | erfüllt |
 | D14 | Definitionen vor jeder Ausführung per Hash prüfen | ja (KI-Programm) | Siehe 2.3. | nicht zutreffend |
 | N1 | Nicht ohne sichtbare Parameter zustimmen | ja | Siehe 4.2, 4.3. | teilweise |

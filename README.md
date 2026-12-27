@@ -79,7 +79,8 @@ The factory preset bank (`presets/factory`) is under the same licence.
 ## Built with AI
 
 AI helps build this project: code, tests and documentation are written with the help of Claude (Anthropic). Decisions, listening tests and
-approvals are made by a human. The synthesizer itself contains no AI and makes no network requests.
+approvals are made by a human. The synthesizer itself contains no AI and sends nothing by itself. AI access (MCP) is off by default; when you switch
+it on, SQN listens only on this computer (`127.0.0.1`), and what your AI program reads goes to that program's provider.
 
 ## Contributing
 

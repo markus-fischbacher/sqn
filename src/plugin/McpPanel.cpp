@@ -99,15 +99,24 @@ bool cut (juce::String& text)
     return shortened;
 }
 
-// A save proposal quotes the client. The box would wrap a long line and the row below would stand there like SQN's own
-// words, so the line is broken here and every part that goes on carries the mark.
+// Proposals quote the client. The box would wrap a long line and the row below would stand there like SQN's own words, so
+// the line is broken here and every part that goes on carries the mark. SQN's own sentences are left to the box.
 juce::String markedRows (const juce::String& text, const juce::Font& font, int width)
 {
     const juce::String mark ("  | ");
     const auto fits = [&] (const juce::String& s) { return juce::GlyphArrangement::getStringWidth (font, s) <= static_cast<float> (width); };
+    juce::StringArray own;
+    for (const auto id : { Text::mcp_whole_sound, Text::mcp_undo_change, Text::mcp_no_change, Text::mcp_blocks_changed, Text::mcp_other_changed,
+                           Text::mcp_new_sound, Text::mcp_new_rest, Text::mcp_incomplete })
+        own.addLines (tr (id));
     juce::StringArray rows;
     for (const auto& line : juce::StringArray::fromLines (text))
     {
+        if (own.contains (line))
+        {
+            rows.add (line);
+            continue;
+        }
         auto prefix = line.startsWith (mark) ? mark : juce::String();
         auto rest = line.substring (prefix.length());
         while (rest.length() > 1)
@@ -533,8 +542,7 @@ void McpPanel::buildProposals (const McpState& s)
         const bool open = expanded.count (p.id) != 0;
         if (open)
             shown = text;
-        if (p.tool == "save_preset")
-            shown = markedRows (shown, uiFont (13.0f), width - 32);  // room for the box's edges
+        shown = markedRows (shown, uiFont (13.0f), width - 32);  // room for the box's edges
         auto* field = b.field (shown, "change" + index, false);
         // As high as its text: everything shown can be read without scrolling inside the box.
         field->setBounds (0, 0, width, 30);

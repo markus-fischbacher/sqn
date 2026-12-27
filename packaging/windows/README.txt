@@ -31,7 +31,9 @@ Wo liegen meine Einstellungen?
   Zum Zuruecksetzen den Ordner Klirrwerk\SQN loeschen.
 
 Datenschutz
-  Keine Netzwerkzugriffe, keine Telemetrie, kein Update-Check.
+  SQN sendet von sich aus nichts: keine Telemetrie, kein Update-Check. Der KI-Zugriff ist
+  aus, bis Du ihn einschaltest. Dann hoert SQN nur auf diesem Rechner zu. Was Dein
+  KI-Programm liest, geht an dessen Anbieter.
 
 VST3-Plugin
   Der Ordner "VST3" enthaelt "Sine Qua Non.vst3". Zum Ausprobieren in einer DAW nach
@@ -67,7 +69,9 @@ Where are my settings?
   to reset everything.
 
 Privacy
-  No network access, no telemetry, no update check.
+  SQN sends nothing by itself: no telemetry, no update check. AI access is off until you
+  switch it on. Then SQN listens only on this computer. What your AI program reads goes to
+  that program's provider.
 
 VST3 plug-in
   The "VST3" folder contains "Sine Qua Non.vst3". To try it in a DAW, copy it to

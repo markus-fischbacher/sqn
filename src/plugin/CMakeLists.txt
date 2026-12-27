@@ -60,9 +60,10 @@ if(NOT SQN_HELP_OLD STREQUAL SQN_HELP_CPP)
     file(WRITE ${SQN_HELP_OUT} "${SQN_HELP_CPP}")
 endif()
 
-# The bundled fonts (src/plugin/fonts, SIL OFL 1.1, unmodified; licence texts in fonts/licenses and THIRD_PARTY_LICENSES.md) as binary data.
+# The bundled fonts (src/plugin/fonts, SIL OFL 1.1, unmodified; licence texts in fonts/licenses and THIRD_PARTY_LICENSES.md) as binary data,
+# and the small copy of the app icon that the about dialog shows.
 file(GLOB SQN_FONT_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf)
-juce_add_binary_data(sqn_fonts NAMESPACE SqnFontData SOURCES ${SQN_FONT_FILES})
+juce_add_binary_data(sqn_fonts NAMESPACE SqnFontData SOURCES ${SQN_FONT_FILES} ${PROJECT_SOURCE_DIR}/assets/icon/sqn-256.png)
 
 # The commit shown in the app's about text (configure time; "unknown" outside a git checkout).
 execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} OUTPUT_VARIABLE SQN_GIT_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE SQN_GIT_RESULT)
@@ -70,7 +71,7 @@ if(NOT SQN_GIT_RESULT EQUAL 0 OR SQN_GIT_COMMIT STREQUAL "")
     set(SQN_GIT_COMMIT "unknown")
 endif()
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp StatusMeters.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp DiagnosticsPanel.cpp PluginEditorDiagnostics.cpp McpLink.cpp McpPanel.cpp McpChanges.cpp GuardCheck.cpp)
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp StatusMeters.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp DiagnosticsPanel.cpp AboutPanel.cpp PluginEditorDiagnostics.cpp McpLink.cpp McpPanel.cpp McpChanges.cpp GuardCheck.cpp)
 # The build type in the diagnostics file.
 set_source_files_properties(PluginEditorDiagnostics.cpp PROPERTIES COMPILE_DEFINITIONS "SQN_BUILD_TYPE=\"$<CONFIG>\";SQN_GIT_COMMIT=\"${SQN_GIT_COMMIT}\"")
 # Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists

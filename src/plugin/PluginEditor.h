@@ -1,6 +1,7 @@
 // The simple editor (package 8): header with preset, undo/redo, master and meter; slot list on the left; macros, settings
 // and used knobs on the right; status line at the bottom. The patch canvas comes in Phase 2.
 #pragma once
+#include "AboutPanel.h"
 #include "AppUi.h"
 #include "CanvasView.h"
 #include "DiagnosticsPanel.h"
@@ -248,7 +249,7 @@ public:
     juce::String themeButtonText() const { return themeButton.getButtonText(); }
     bool statusHelpVisible() const { return helpButton.isVisible(); }
 
-    // The standalone app's parts (null in a plug-in), the audio settings overlay and the about text. Tests drive them through these.
+    // The standalone app's parts (null in a plug-in), the audio settings overlay and the about dialog. Tests drive them through these.
     ui::AppBar* appBar() { return appBarPtr.get(); }
     ui::AppKeyboard* appKeyboard() { return appKeys.get(); }
     ui::AudioSettingsPanel* audioSettings() { return audioPanel.get(); }
@@ -258,7 +259,10 @@ public:
     bool keyboardShown() const { return keyboardVisible; }
     void appTick();  // what the timer does for the app (computer keys still down, MIDI learn messages); tests call it
     void showAbout();
-    static juce::String aboutText();
+    void closeAbout();
+    ui::AboutPanel* aboutPanel() { return about.get(); }
+    static juce::String aboutVersion();  // version and commit
+    static juce::String aboutText();     // all the dialog says, as plain text
 
     // "Save diagnostics" (PluginEditorDiagnostics.cpp): a text file for a bug report, saved by the person. Nothing is sent.
     static constexpr int kDiagnosticsMenuId = 16;  // in the settings menu
@@ -389,7 +393,7 @@ private:
     static View& defaultView() { static View v = View::Simple; return v; }
 
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::ScopedMessageBox aboutBox;  // the "about" dialog: goes away with the editor
+    std::unique_ptr<ui::AboutPanel> about;  // the "about" dialog (AboutPanel.h)
     std::unique_ptr<ui::HelpPanel> helpOverlay;
     std::unique_ptr<ui::LibraryPanel> library;
     juce::Rectangle<int> libraryArea;  // the slot column (left), where the library goes

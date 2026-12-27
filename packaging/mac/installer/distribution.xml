@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SPDX-License-Identifier: AGPL-3.0-only. Template: tools/package-installer-mac.sh writes the version into @VERSION@.
+<!-- SPDX-License-Identifier: AGPL-3.0-only. Template: tools/package-installer-mac.sh writes the version into the pkg-ref lines.
      Texts: resources/<language>.lproj (Localizable.strings and the two pages); the licence is LICENSE of the repository. -->
 <installer-gui-script minSpecVersion="2">
     <title>title</title>

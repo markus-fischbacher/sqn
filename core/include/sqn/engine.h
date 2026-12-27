@@ -612,6 +612,7 @@ private:
     int controlPeriod_ = 32;
     int fadeLen_ = 96;  // 2 ms in samples
     int swapFadeLen_ = 480;  // 10 ms in samples
+    int quietSamples_ = 32;  // silence that ends a released voice, in samples
     int polyphony_ = 16;
     VoiceMode voiceMode_ = VoiceMode::Poly;
     float glideSeconds_ = 0.0f, bendRange_ = 2.0f, a4_ = 440.0f;

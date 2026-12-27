@@ -490,6 +490,30 @@ void testVoicePool() {
     CHECK(lastThere);
 }
 
+// A released voice ends after the same silent time at every sample rate (E11), so a sound whose Amp closes between its
+// steps keeps its tail at 96 kHz too.
+void testReleaseEndAtEveryRate() {
+    PatchDef p = probePatch();
+    p.slots.push_back({Role::Amp, "clamp((0.02 - t) * 1000, 0, 1)", -1});
+    const auto endSeconds = [&](double sr) {
+        Rig rig(p, sr);
+        rig.s.noteOn(60, 1.0f);
+        rig.s.noteOff(60);
+        int n = 0;
+        while (rig.s.activeVoices() > 0 && n < 100000) {
+            rig.run(1);
+            ++n;
+        }
+        return n / sr;
+    };
+    const double base = endSeconds(48000.0);
+    CHECK(base > 0.02 && base < 0.03);
+    // At 96 and 192 kHz the control ticks fall on the same times as at 48 kHz, so the end does too. In the 44.1 family they
+    // do not quite, and the end may move by up to one control period.
+    for (const double sr : {96000.0, 192000.0}) CHECK(std::fabs(endSeconds(sr) - base) < 1.0e-4);
+    for (const double sr : {44100.0, 88200.0}) CHECK(std::fabs(endSeconds(sr) - base) < 7.0e-4);
+}
+
 // 6. Mono: note stack with last-note priority, retrigger, return to a held note.
 void testMono() {
     Rig rig(probePatch());
@@ -938,6 +962,7 @@ int main() {
     testPolyphonyChange();
     SQN_COVERS_END ();
     testVoicePool();
+    testReleaseEndAtEveryRate();
     std::printf("voices: mono, legato, mode switch\n");
     SQN_COVERS ("P1-7.1–7.4, 10.9");
     testMono();

@@ -29,8 +29,9 @@ from make_sbom import REPO_URL, JUCE_URL, SbomError, need  # noqa: E402
 
 PRODUCT = "Sine Qua Non"
 SBOM = "SBOM.spdx.json"
-# FROZEN (cmake/SqnIds.cmake), written out again here on purpose: a changed id must not pass.
-VST3_CID = "88E586DB48B54D1D94430BCE040AB9E8"
+# FROZEN (cmake/SqnIds.cmake), written out again here on purpose: a changed id must not pass. This is how moduleinfo.json writes it on
+# Windows: the same 16 bytes as 88E586DB48B54D1D94430BCE040AB9E8 on the Mac, with the first three groups in COM byte order.
+VST3_CID_WINDOWS = "DB86E588B5481D4D94430BCE040AB9E8"
 
 # Name in the package -> file below JUCE's modules/ (JUCE.md is JUCE's own licence, one level up).
 _PNG = "juce_graphics/image_formats"
@@ -149,7 +150,7 @@ def check_windows_programs(stage, binaries):
         need(all(h.encode() + s not in data for h, s in ((home, b"\\"), (home.replace("\\", "/"), b"/"))),
              f"a path of this computer's user is inside {binary}")
     info = stage / "VST3" / f"{PRODUCT}.vst3" / "Contents/Resources/moduleinfo.json"
-    need(info.is_file() and f'"CID": "{VST3_CID}"' in info.read_text(encoding="utf-8"), "VST3 class id changed or moduleinfo.json missing")
+    need(info.is_file() and f'"CID": "{VST3_CID_WINDOWS}"' in info.read_text(encoding="utf-8"), "VST3 class id changed or moduleinfo.json missing")
     scan = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve().parent / "check_dev_tools_absent.py"),
                            "--expect-absent", str(stage / "VST3"), str(stage / "Standalone")], capture_output=True, text=True)
     need(scan.returncode == 0, scan.stderr.strip())
@@ -172,7 +173,8 @@ def windows(root, build, out, commit, note=None):
     with tempfile.TemporaryDirectory() as work:
         stage = Path(work) / "stage" / name
         for folder in ("Standalone", "VST3"):
-            shutil.copytree(artefacts / folder, stage / folder)
+            # without what only the linker needs
+            shutil.copytree(artefacts / folder, stage / folder, ignore=shutil.ignore_patterns("*.lib", "*.exp", "*.pdb", "*.ilk"))
         assemble(root, "windows", juce, commit, stage, [stage / p for p in programs], note)
 
         archive = out / f"{name}.zip"

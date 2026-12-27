@@ -62,7 +62,8 @@ class PackageTest(unittest.TestCase):
         self.artefacts = self.build / "src/plugin/sqn_plugin_artefacts/Release"
         write(self.artefacts / EXE, program())
         write(self.artefacts / VST3, program())
-        write(self.artefacts / "VST3/Sine Qua Non.vst3/Contents/Resources/moduleinfo.json", f'{{"CID": "{package_files.VST3_CID}"}}')
+        write(self.artefacts / "VST3/Sine Qua Non.lib", "for the linker only")
+        write(self.artefacts / "VST3/Sine Qua Non.vst3/Contents/Resources/moduleinfo.json", f'{{"CID": "{package_files.VST3_CID_WINDOWS}"}}')
 
     def package(self, note=None):
         return package_files.windows(ROOT, self.build, self.out, COMMIT, note)
@@ -88,6 +89,7 @@ class PackageTest(unittest.TestCase):
                      "licenses/JUCE.md", "licenses/VST3-SDK.txt", "licenses/stb.txt", "licenses/font-OFL-ShareTechMono.txt"]:
             self.assertIn(name, names)
         self.assertNotIn("licenses/AudioUnitSDK.txt", names)  # no AU on Windows
+        self.assertNotIn("VST3/Sine Qua Non.lib", names)
         self.assertIn("https://github.com/markus-fischbacher/sqn  commit abc1234\n", source)
         self.assertTrue(source.endswith("a note\n"))
         document = json.loads((self.out / f"{archive.stem}.spdx.json").read_text(encoding="utf-8"))

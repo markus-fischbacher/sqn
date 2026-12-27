@@ -9,6 +9,10 @@ plist="$app/Contents/Info.plist"
 if /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$plist" >/dev/null 2>&1; then
     echo "FAIL: Info.plist asks for the microphone (NSMicrophoneUsageDescription)"; exit 1
 fi
+icon=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$plist" 2>/dev/null) || icon=""
+if [ -z "$icon" ] || [ ! -s "$app/Contents/Resources/$icon" ]; then
+    echo "FAIL: the app has no icon"; exit 1
+fi
 bin="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
 dir="$(mktemp -d)"
 SQN_USER_DIR="$dir" "$bin" >"$dir/out.log" 2>&1 &

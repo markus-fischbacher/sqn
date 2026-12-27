@@ -193,6 +193,12 @@ public:
     // host's (app: the devices') MIDI input: not the app's screen or computer keys, not the library's "listen".
     const sqn::LoadMeter& loadMeter() const { return loadMeter_; }
     sqn::LoadMeter& loadMeterForTest() { return loadMeter_; }  // a test cannot make a block slow on purpose
+    // A state or program from another thread waits for the message thread (tests: they cannot guess how long that takes).
+    bool loadWaitingForTest()
+    {
+        const std::lock_guard<std::mutex> lock (savedLock_);
+        return ! waiting_.empty();
+    }
     const sqn::MidiActivity& midiActivity() const { return midiActivity_; }
 
     // The live markers of the curve display (core/include/sqn/live.h): written by the audio thread, read by the UI timer. Lock-free.

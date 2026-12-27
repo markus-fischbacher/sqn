@@ -167,6 +167,9 @@ int fileCount(const fs::path& dir) {  // presets (the folder also gets a README)
     return n;
 }
 
+// The accepted sound is checked and written on another thread: under the sanitizers of a busy CI machine that took longer than 2.5 s.
+std::chrono::steady_clock::time_point saveDeadline() { return std::chrono::steady_clock::now() + std::chrono::seconds(60); }
+
 struct NoTrash : Trash {
     bool moveToTrash(const fs::path&) override { return false; }
 };
@@ -658,7 +661,7 @@ void testConfirm(const fs::path& dir) {
         CHECK(server.services.proposals.accept(list[0].id) == AcceptStatus::Accepted && fileCount(dir) == 0);
         CHECK(server.services.proposals.get(server.id, list[0].id)->result.empty());
     }
-    for (int i = 0; i < 2000 && server.services.proposals.get(server.id, list[0].id)->result.empty(); ++i)
+    for (const auto until = saveDeadline(); std::chrono::steady_clock::now() < until && server.services.proposals.get(server.id, list[0].id)->result.empty();)
         std::this_thread::sleep_for(milliseconds(1));
     CHECK(fileCount(dir) == 1 && has(server.services.proposals.get(server.id, list[0].id)->result, "Waiting one"));
 }
@@ -1414,8 +1417,6 @@ void testDraftSave(const fs::path& dir) {
     h.offline = false;
 }
 
-// The accepted sound is checked and written on another thread: under the sanitizers of a busy CI machine that took longer than 2.5 s.
-std::chrono::steady_clock::time_point saveDeadline() { return std::chrono::steady_clock::now() + std::chrono::seconds(60); }
 
 void testDraftConfirm(const fs::path& dir) {
     fs::remove_all(dir);

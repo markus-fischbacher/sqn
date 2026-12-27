@@ -107,7 +107,7 @@ jobs:
           mkdir -p work-corpus
           ./build/sqn_fuzz_libfuzzer work-corpus fuzz/corpus -max_total_time=60 -max_len=4200 -print_final_stats=1
       - if: needs.changes.outputs.code == 'true' && failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-crashes
           # one pattern per line: space-separated on one line matches nothing

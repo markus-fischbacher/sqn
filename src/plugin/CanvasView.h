@@ -16,11 +16,14 @@
 
 namespace ui
 {
+class ParamControl;
+struct MacroLearn;
+
 class CanvasView : public juce::Component, public juce::TooltipClient, private juce::Timer
 {
 public:
     // `curves`: the preview curves of the slot list, the same data the nodes show in small.
-    CanvasView (SqnProcessor&, sqn::curves::CurveSource& curves, std::function<void (const sqn::CommandResult&)> reportError);
+    CanvasView (SqnProcessor&, sqn::curves::CurveSource& curves, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
     ~CanvasView() override;
 
     std::function<void (sqn::SlotId)> onOpenSlot;  // double-click on a slot node
@@ -49,8 +52,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override { applyTheme(); repaint(); }
-    void visibilityChanged() override { updateTimer(); }
-    void parentHierarchyChanged() override { updateTimer(); }
+    void visibilityChanged() override { leaveIfHidden(); updateTimer(); }
+    void parentHierarchyChanged() override { leaveIfHidden(); updateTimer(); }
     void mouseDown (const juce::MouseEvent& e) override
     {
         if (e.mods.isPopupMenu())
@@ -60,7 +63,11 @@ public:
     }
     // Is the space bar physically down (Space + drag pans): the real state of the machine; tests replace it.
     std::function<bool()> spaceDown = [] { return juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey); };
-    void mouseDrag (const juce::MouseEvent& e) override { dragTo (e.position); }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (drag != Drag::Node || e.mouseWasDraggedSinceMouseDown())  // a click with a slightly moving hand does not move the node
+            dragTo (e.position);
+    }
     void mouseUp (const juce::MouseEvent& e) override { release (e.position); }
     void mouseMove (const juce::MouseEvent& e) override { hover (e.position); }
     void mouseExit (const juce::MouseEvent&) override { hoverTip = {}; }
@@ -89,6 +96,10 @@ public:
     void hover (juce::Point<float> screen);
     void doubleClick (juce::Point<float> screen);
     bool deleteSelection();
+    // A click on a macro node opens its knob beside the node: the same control as in the Sound tab. A click elsewhere or Esc closes it.
+    void openKnob (int macro);
+    void closeKnob();
+    ParamControl* openedKnob() const;  // null = closed
 
     // ---- inspection (tests, and the editor)
     std::vector<juce::Point<float>> cableLine (const sqn::GraphEdge& e) const { return geomOf (e).line; }  // canvas units
@@ -146,6 +157,10 @@ private:
         juce::Point<float> at (float t) const;
     };
 
+    struct KnobPopup;
+    void leaveIfHidden() { if (! isVisible() || getParentComponent() == nullptr) closeKnob(); }
+    void placeKnob();  // beside its node, wherever the view shows that now
+
     void applyTheme();
     void updateTimer();
     void timerCallback() override { tickDots(); }
@@ -188,6 +203,8 @@ private:
     void zoomToRect (juce::Rectangle<float> canvasRect, float maxZoom);
 
     SqnProcessor& proc;
+    MacroLearn& learn;
+    std::unique_ptr<KnobPopup> knob;
     std::function<void (const sqn::CommandResult&)> reportError;
     juce::TextButton fitAllBtn, fitSelBtn, arrangeBtn;
     sqn::Graph graph_;

@@ -355,6 +355,10 @@
   "de": "XY-Pad",
   "en": "XY pad"
  },
+ "canvas.node_macro_tooltip": {
+  "de": "{node}. Klick zeigt den Regler, Doppelklick springt zu ihm, ziehen verschiebt.",
+  "en": "{node}. Click shows the knob, double-click goes to it, drag to move."
+ },
  "canvas.node_morph_tooltip": {
   "de": "{node}. Ziehen verschiebt, Entf entfernt den Knoten.",
   "en": "{node}. Drag to move, Delete removes the node."

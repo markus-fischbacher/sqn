@@ -45,7 +45,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Fehlerklassen A und B | fehlt als Liste | Keine Issues und keine Labels, die eine Klasse tragen. „Keine offenen Fehler“ ist so nicht messbar |
 | Preset-Bank | teilweise | 34 Werks-Presets laut `CHANGELOG.md`, Ziel 100 bis zum Release |
 | Englische Fassung der Specs | fehlt | `PLAN.md`: spätestens vor dem ersten öffentlichen Release |
-| Name und Marke, AU-Codes, Markenrichtlinie | teilweise | Websuche am 27.12. gemacht. Amtliche Register lassen sich nicht automatisch abfragen: Du suchst von Hand in TMview, bevor die Beta kommt |
+| Name und Marke, AU-Codes, Markenrichtlinie | entfällt für die Beta | Entscheidung Maxx, 27.12.2026: Er will keine Namen sichern, die Registersuche ist derzeit nicht nötig. Die Websuche ist gemacht. AU-Codes `Klrw`/`Sqn1` bleiben fest |
 | Beratung Anwalt und Steuerberater | entfällt | Entscheidung E7 |
 | Webseite, KVR-Eintrag | fehlt | `PLAN.md`, Markt-Review |
 | MCP in `main` | fertig | Seit 27.12.2026, PR #163, alle CI-Jobs samt macOS grün |
@@ -102,8 +102,8 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 
 **8. Namen, Meldeweg, Beta veröffentlichen** (klein für mich)
 - **Ziel:** Vorabversion bei den Testern. **Warum der Name vorher:** Ein Wechsel nach der Beta bricht Projekte und Links.
-- **Ohne Dich:** Markenregister abfragen (E4), Markenrichtlinie entwerfen, Release-Text, Fehlerklassen als Labels.
-- **Braucht Dich:** Bewertung der Ergebnisse (E4), Tester, Freigabe der Veröffentlichung.
+- **Ohne Dich:** Release-Text, Fehlerklassen als Labels.
+- **Braucht Dich:** Tester, Freigabe der Veröffentlichung.
 - **Beweis:** Release mit ZIP, SHA-256 und Stückliste.
 
 ### Haltepunkt B: Release 1.0
@@ -188,7 +188,7 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 3. Das Paket aus dem Browser-Download lässt sich auf einem sauberen Benutzerkonto nach Anleitung installieren; Live (VST3, AU), Logic (AU) und die App spielen Ton.
 4. Kein offener Fehler der Klasse A.
 5. Über-Dialog, `README.md`, `SECURITY.md`, `CHANGELOG.md` und Installationshinweis beschreiben diesen Stand.
-6. Markenregister abgefragt, Ergebnis von Dir bewertet (E4).
+6. Entfällt (Markenregister, Entscheidung 27.12.2026).
 
 **Haltepunkt B (Release, aus `PLAN.md` und den dort verlangten Punkten):**
 
@@ -209,7 +209,7 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 | E1 | Apple-Entwicklerkonto | Die Beta ohne Konto, vor Release 1.0 kaufen |
 | E2 | Wann kommt MCP nach `main`? | Jetzt gleich. Abweichend von der Empfehlung vor dem Durchlauf in Live; der bleibt Bedingung für die Beta (Gate A) |
 | E3 | Nummer und Tag der Beta | Version 0.3.0, Tag `v0.3.0-beta.1` |
-| E4 | Abkürzung SQN („SQN Electronics“ gibt es schon) | Nach außen immer „Sine Qua Non“, SQN nur als Abkürzung. Vor der Beta die Markenregister prüfen |
+| E4 | Abkürzung SQN („SQN Electronics“ gibt es schon) | Nach außen immer „Sine Qua Non“, SQN nur als Abkürzung. Markenregister: zuerst „vor der Beta prüfen“, am 27.12.2026 nachmittags aufgehoben, keine Namen sichern |
 | E5 | Windows zum Release 1.0 | 1.0 nur für den Mac, Windows als gekennzeichnete Vorschau |
 | E6 | Vier Windows-Vorschauen ohne Lizenztexte | Nach Paket 6 durch eine vollständige ersetzen, dann die alten entfernen |
 | E7 | Beratung durch Anwalt und Steuerberater vor der Beta | Keine Beratung. Die Fragen dazu in `PLAN.md` bleiben damit unbeantwortet |

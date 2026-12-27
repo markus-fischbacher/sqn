@@ -17,12 +17,12 @@ Ein Tag `v…` auf `main` lässt GitHub die Pakete bauen und legt einen **Entwur
    git push origin v0.3.0-beta.1
    ```
 4. Unter *Actions* den Lauf öffnen und den Schritt **Draft pre-release** freigeben.
-5. Unter *Releases* den Entwurf prüfen. Es sind zehn Dateien, je Plattform: ZIP, `.sha256`, Stückliste (`.spdx.json`), Symbole (`-symbols.zip`) mit `.sha256`.
+5. Unter *Releases* den Entwurf prüfen. Es sind zwölf Dateien. Je Plattform: ZIP, `.sha256`, Stückliste (`.spdx.json`), Symbole (`-symbols.zip`) mit `.sha256`. Dazu für den Mac der Installer (`.pkg`) mit `.sha256`.
    ```sh
    shasum -c SQN-*-mac-arm64.zip.sha256
    gh attestation verify SQN-*-mac-arm64.zip -R markus-fischbacher/sqn
    ```
-   Dann das Mac-ZIP nach seiner `README.txt` installieren und kurz spielen.
+   Dann den Installer nach [installation.md](m3/installation.md) ausführen und kurz spielen.
 6. *Publish release*. Den Haken „Set as a pre-release“ lassen.
 
 Die Symbol-Dateien nicht löschen: Ohne die Symbole genau dieser Version ist ein Absturzbericht nicht lesbar.
@@ -57,7 +57,7 @@ Der Herkunftsnachweis braucht keine Einstellung. Er entsteht nur bei einem echte
 
 ## Der Mac-Installer (.pkg)
 
-Er ist gebaut und auf einem CI-Rechner prüfbar, hängt aber **nicht** am Release-Entwurf. Ob eine Beta ihn mitliefert, entscheidest Du.
+Jede Beta enthält ihn neben dem ZIP (Entscheidung Maxx, 27.12.2026). Der Release-Ablauf baut ihn aus denselben Programmen und testet ihn auf einem frischen Rechner. Schlägt der Test fehl, entsteht kein Entwurf. Von Hand gebaut:
 
 ```sh
 tools/package-mac.sh dist                                # das ZIP, wie bisher
@@ -72,4 +72,4 @@ tools/package-installer-mac.sh dist/SQN-*-mac-arm64.zip  # daraus .pkg und .pkg.
 - **Deinstallieren:** `Uninstall Sine Qua Non.command` doppelklicken. Einstellungen, Presets und Aufnahmen bleiben, außer man tippt ausdrücklich `ja` oder `yes`.
 - **Ohne Apple-Konto** ist das Paket unsigniert. macOS blockiert den Download wie beim ZIP (*Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen*, oder `xattr -d com.apple.quarantine <Datei>.pkg`).
 - **Später mit Konto:** `SQN_SIGN_APPLICATION` (Developer ID Application) und `SQN_SIGN_INSTALLER` (Developer ID Installer) setzen, danach `notarytool submit` und `stapler staple` auf das `.pkg`. Das ZIP braucht dann eine eigene Signierung in `package-mac.sh`.
-- **Installationstest:** *Actions → installer → Run workflow* (erst, wenn der Workflow auf `main` liegt). Er installiert, prüft Signaturen, `auval`, pluginval, Start der App, Installation darüber und Deinstallation. Das Skript `tools/installer_test_mac.sh` läuft absichtlich nur auf einem GitHub-Rechner.
+- **Installationstest:** läuft in jedem Release-Lauf, allein mit *Actions → installer → Run workflow*. Er installiert, prüft Signaturen, `auval`, pluginval, Start der App, Installation darüber und Deinstallation. Das Skript `tools/installer_test_mac.sh` läuft absichtlich nur auf einem GitHub-Rechner.

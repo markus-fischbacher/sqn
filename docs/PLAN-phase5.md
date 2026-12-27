@@ -22,7 +22,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Mac-Paket (ZIP, Lizenztexte, Stückliste, SHA-256) | fertig | `tools/package-mac.sh` prüft Signatur, arm64, Kennungen, Lizenztexte. Laut Checkliste am 25.12. probeweise gebaut, nicht installiert |
 | Ad-hoc-Signatur, nicht notarisiert | fertig | ebd.; notarisiert wird ab Release 1.0 (E1) |
 | Installationshinweis Mac | teilweise | `packaging/mac/README.txt`, [installation.md](m3/installation.md) als Entwurf; nie mit dem echten Paket durchgegangen |
-| Installer `.pkg`, Deinstallation | fehlt | Nur die Probe mit dem Prototyp (`prototypes/host-test/package-mac.sh`) |
+| Installer `.pkg`, Deinstallation | teilweise | Seit 27.12.2026 in `main` (PR #229), Installationstest auf einem GitHub-Rechner grün. Liegt schon der Beta bei (Entscheidung Maxx, 27.12.2026). Offen: einmal auf einem sauberen Konto installieren |
 | Windows-Paket (unsigniert) | fertig | Seit 27.12. mit Lizenztexten, Stückliste, `SOURCE.txt`, SHA-256 und Prüfungen (`tools/package_files.py`, PR #217). Auf einem echten Windows-Rechner nicht ausprobiert. Die ZIPs der **veröffentlichten** Vorschauen haben das alles noch nicht (E6) |
 | Über-Dialog | fertig | Von Dir abgenommen am 27.12.2026 (PR #218) |
 | Lizenzliste | fertig | `THIRD_PARTY_LICENSES.md`, `tools/make_sbom.py`, `tools/tests/test_make_sbom.py` |

@@ -9,7 +9,8 @@ The coming beta, version 0.3.0. Changes since the preview `v0.2.0-preview.4`.
 
 ### New
 
-- **A Mac package** (Apple Silicon) with the plug-ins and the app. It is not notarized by Apple; the enclosed note says how to install it.
+- **For the Mac** (Apple Silicon): an installer with an uninstaller, or a ZIP to copy by hand, each with the plug-ins and the app. Neither is notarized by Apple;
+  the [installation note](https://github.com/markus-fischbacher/sqn/blob/main/docs/m3/installation.en.md) says how to get past the warning.
   The earlier previews were for Windows only.
 - **AI access (MCP).** An AI program on your computer can read and change your sound; its changes wait for your OK.
   It can also build new presets, marked "by AI". It is off until you switch it on, and SQN listens only on this computer. What your AI program

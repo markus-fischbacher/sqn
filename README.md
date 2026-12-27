@@ -19,7 +19,11 @@ Sounds and file formats can still change. Start at a low volume: a synthesizer c
 
 ## Installing a build (unsigned)
 
-Builds are not notarized by Apple (ad-hoc signed only) and, on Windows later, unsigned. macOS therefore blocks the first start:
+Builds are not notarized by Apple (ad-hoc signed only) and, on Windows later, unsigned. macOS therefore blocks the first start.
+
+**Installer (`.pkg`, easiest):** double-click it, close the macOS message, then **System Settings → Privacy & Security → Open Anyway**. It installs for all users; in Live switch on **Use VST3 Plug-In System Folders**.
+
+**ZIP:**
 
 1. Unzip the download and remove macOS' quarantine flag in Terminal: `xattr -dr com.apple.quarantine "<the unzipped folder>"`.
 2. Copy `Sine Qua Non.vst3` to `~/Library/Audio/Plug-Ins/VST3/`, `Sine Qua Non.component` to `~/Library/Audio/Plug-Ins/Components/` and `Sine Qua Non.app` to `/Applications`.

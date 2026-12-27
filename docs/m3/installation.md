@@ -4,7 +4,27 @@
 
 Stand: 27.12.2026. **Entwurf für die Beta 0.3.0.** Ein Mac-Paket zum Herunterladen ist noch nicht veröffentlicht. Was davon ausprobiert ist, steht [am Ende](#was-nicht-ausprobiert-ist).
 
-## Was im Download steckt
+## Zwei Wege
+
+Beide enthalten dieselben Programme. Nimm nur einen davon, sonst findet Deine DAW zwei Fassungen.
+
+- **Installer** (`SQN-<Version>-<Stand>-mac-arm64.pkg`), der einfachere Weg: kopiert alles selbst an den richtigen Ort und fragt dafür nach dem Passwort eines Administrators.
+- **ZIP** (`SQN-<Version>-<Stand>-mac-arm64.zip`): Du kopierst drei Dateien selbst. Geht ohne Administrator, wenn Du die App nicht nach „Programme“, sondern in einen eigenen Ordner legst.
+
+## Mit dem Installer
+
+1. DAW beenden. Hattest Du SQN schon aus dem ZIP installiert, lege zuerst die drei Dateien aus der Tabelle unter „Mit dem ZIP installieren“ in den Papierkorb.
+2. `.pkg` herunterladen und doppelklicken. macOS blockiert die Datei beim ersten Mal, warum, steht [weiter unten](#warum-macos-warnt). Schließ die Meldung.
+3. Apple-Menü → **Systemeinstellungen** → **Datenschutz & Sicherheit**, nach unten zu **Sicherheit**, **„Dennoch öffnen“** klicken und bestätigen.
+4. Dem Installer folgen. Unter „Anpassen“ kannst Du VST3, AU oder App abwählen.
+5. DAW neu starten. In **Ableton Live** (Einstellungen → Plug-Ins): „Use Audio Units“ (v2) oder „Use VST3 Plug-In System Folders“ einschalten, dann **Rescan**.
+
+Weiter mit [Der erste Ton](#der-erste-ton).
+
+- **Neuere Version:** DAW und App beenden, den neuen Installer ausführen. Er ersetzt die alten Programme ganz.
+- **Deinstallieren:** im Finder „Gehe zu“ → „Gehe zum Ordner …“, `/Library/Application Support/Klirrwerk/SQN` eintippen und dort `Uninstall Sine Qua Non.command` doppelklicken. Deine Presets und Aufnahmen bleiben, außer Du tippst ausdrücklich „ja“.
+
+## Was im ZIP steckt
 
 Ein ZIP `SQN-<Version>-<Stand>-mac-arm64.zip` (SQN ist die Abkürzung für Sine Qua Non, `<Stand>` die Kurzkennung des Quellcodes), etwa 23 MB groß. Entpackt ist es ein Ordner mit demselben Namen (etwa 50 MB):
 
@@ -28,7 +48,7 @@ Ein ZIP `SQN-<Version>-<Stand>-mac-arm64.zip` (SQN ist die Abkürzung für Sine 
 
 Die Beta ist nur „ad-hoc“ signiert und nicht von Apple geprüft (notarisiert). macOS kennt also den Herausgeber nicht und blockiert heruntergeladene Dateien. Mach die folgenden Schritte nur mit Dateien aus dem Link, den Du von uns bekommen hast.
 
-## Installieren
+## Mit dem ZIP installieren
 
 1. ZIP herunterladen und entpacken (Doppelklick). Safari entpackt es vielleicht schon selbst: Dann liegt im Ordner „Downloads“ gleich der Ordner.
 2. **Quarantäne entfernen.** macOS markiert Downloads. Öffne das Terminal, tippe `xattr -dr com.apple.quarantine ` (mit Leerzeichen am Ende), zieh den entpackten Ordner in das Fenster und drücke Enter. Es kommt keine Meldung.
@@ -81,7 +101,7 @@ Fehlt eine der drei Dateien, meldet `xattr` das nur für diese.
 
 **Logic Pro:** Logic neu starten. Es prüft neue Audio Units beim Start. Fehlt SQN, im Plug-in Manager (Logic Pro → Einstellungen → Plug-in Manager) SQN suchen und „Reset & Rescan Selection“ wählen. Steht SQN auch dort nicht, den Mac neu starten.
 
-## Eine neuere Version installieren
+## Eine neuere Version aus dem ZIP installieren
 
 1. DAW und App beenden.
 2. Die alten drei Dateien (Tabelle oben) in den Papierkorb legen. So bleibt nichts Altes zwischen den neuen Dateien zurück.
@@ -98,10 +118,10 @@ Deine Einstellungen, Presets und Aufnahmen bleiben, sie liegen woanders. Projekt
 | wo Du sie ablegst | `.sqnpatch`-Dateien und Diagnose-Dateien |
 | Deine DAW-Projekte | der Klang jeder SQN-Spur |
 
-## Deinstallieren
+## Deinstallieren (aus dem ZIP installiert)
 
 1. DAW und App beenden.
-2. Die drei Dateien aus der Tabelle unter „Installieren“ in den Papierkorb legen.
+2. Die drei Dateien aus der Tabelle unter „Mit dem ZIP installieren“ in den Papierkorb legen.
 
 Danach **bleiben** die Orte aus der Tabelle oben auf dem Mac. Nur wenn Du **alles** loswerden willst:
 
@@ -115,7 +135,8 @@ Projekte, die SQN benutzen, melden danach ein fehlendes Plugin. Was macOS und De
 Stand 27.12.2026:
 
 - **Geprüft** mit einem lokal gebauten Paket: Dateinamen, Größen, ad-hoc-Signatur, arm64, dass `xattr -dr` die Markierung im entpackten Ordner entfernt und die Signatur danach gültig ist.
-- **Nicht ausgeführt:** die Installation selbst (kein Kopieren in die Plugin-Ordner oder nach „Programme“), ein Download über den Browser, die Meldung von macOS und „Dennoch öffnen“, die Schritte in Ableton Live und Logic Pro mit diesem Paket, das neue Einlesen der Audio Unit, die Installation über eine ältere Version und die Deinstallation.
+- **Installer:** auf einem frischen GitHub-Rechner installiert, darüber installiert, Plugins und App geprüft und deinstalliert, ohne Fenster. Seine Fenster und die Meldung von macOS nach einem Download hat noch niemand gesehen.
+- **Nicht ausgeführt:** mit dem ZIP die Installation selbst (kein Kopieren in die Plugin-Ordner oder nach „Programme“), ein Download über den Browser, die Meldung von macOS und „Dennoch öffnen“, die Schritte in Ableton Live und Logic Pro mit diesem Paket, das neue Einlesen der Audio Unit, die Installation über eine ältere Version und die Deinstallation.
 
 ## Quellen (abgerufen am 24.12.2026, am 27.12. nicht neu geprüft)
 

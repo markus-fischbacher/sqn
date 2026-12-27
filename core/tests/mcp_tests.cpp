@@ -572,6 +572,16 @@ void testBusyAndSlow(const fs::path& dir) {
     for (Socket s : open) closeSocket(s);
     std::this_thread::sleep_for(milliseconds(200));
     CHECK(statusOf(send(service, Request{})) == 200);
+
+    // Four answered clients that have not closed yet: their places are free in a moment, the next request waits for one.
+    open.clear();
+    for (int i = 0; i < 4; ++i) {
+        open.push_back(connectTo(port));
+        sendText(open.back(), Request{}.text(port, token));
+        CHECK(statusOf(readAll(open.back())) == 200);
+    }
+    CHECK(statusOf(roundTrip(port, Request{}.text(port, token))) == 200);
+    for (Socket s : open) closeSocket(s);
     service.detach(id);
 }
 
@@ -1269,7 +1279,8 @@ void testTwoInstances(const fs::path& dir) {
             const bool was = closed.load();
             const std::string r = ask(port, token, statusCall(idB));
             const bool gone = has(r, "SQN-M005");
-            if (statusOf(r) != 200 || (!gone && !has(r, "\"isError\":false")) || (was && !gone)) ++wrong;
+            if ((statusOf(r) != 200 || (!gone && !has(r, "\"isError\":false")) || (was && !gone)) && ++wrong == 1)
+                std::printf("      closing client got (%s): %s\n", was ? "after" : "before", r.substr(0, 600).c_str());
             after += was;
         }
         return wrong;
@@ -1555,6 +1566,8 @@ void load(const fs::path& dir, milliseconds duration) {
     std::mutex idMutex;
     std::string shared;  // an instance that may be there or not
     ensureToken(dir);
+    // (A joined thread of the case before may stay listed for a moment: it must not count as the start value.)
+    for (int i = 0; i < 100 && runningThreads() > 1; ++i) std::this_thread::sleep_for(milliseconds(10));
     const int fds = openDescriptors(), threads = runningThreads();
     std::vector<std::thread> clients;
     for (int c = 0; c < 8; ++c)

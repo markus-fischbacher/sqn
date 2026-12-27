@@ -239,6 +239,7 @@ private:
     struct Slot {
         std::thread thread;
         std::atomic<bool> busy{false};
+        std::atomic<bool> answered{false};  // the answer is on its way, the place is free in a moment
     };
     // A connection without a checked head, or one that only still gets its refusal.
     struct Pending {
@@ -306,7 +307,8 @@ private:
     }
 
     // Answers, then reads away what the client still sends: closing with unread data would destroy the answer.
-    void answer(Socket s, const HttpResponse& r) const {
+    void answer(Socket s, const HttpResponse& r, Slot& slot) const {
+        slot.answered.store(true);  // before the client can have it and ask again
         if (!sendAll(s, serialize(r))) return;
         ::shutdown(s, kShutdownWrite);
         const auto deadline = Clock::now() + kLinger;
@@ -315,15 +317,15 @@ private:
         while (total <= kMaxBodyBytes && receive(s, sink, deadline)) total += sink.size(), sink.clear();
     }
 
-    void finish(Socket s, const HttpResponse& r, LogEntry log) const {
+    void finish(Socket s, const HttpResponse& r, LogEntry log, Slot& slot) const {
         log.unixMs = unixMs();
         log.status = r.status;
         log_(log);
-        answer(s, r);
+        answer(s, r, slot);
     }
 
     // A connection thread: the rest of a request whose head has passed.
-    void serve(Socket s, HttpRequest req, std::string body, LogEntry log, Clock::time_point deadline) {
+    void serve(Socket s, HttpRequest req, std::string body, LogEntry log, Clock::time_point deadline, Slot& slot) {
         req.body = std::move(body);
         const std::string* expect = req.header("expect");
         if (expect != nullptr && *expect == "100-continue" && req.body.size() < req.contentLength &&
@@ -331,12 +333,12 @@ private:
             return;
         while (req.body.size() < req.contentLength)
             if (!receive(s, req.body, deadline)) {  // too late, or the client went away
-                if (!stopping()) finish(s, {408, {}, {}}, std::move(log));
+                if (!stopping()) finish(s, {408, {}, {}}, std::move(log), slot);
                 return;
             }
         req.body.resize(req.contentLength);
         const HttpResponse r = endpoint_.handle(req, [this] { return stopping(); }, log);
-        finish(s, r, std::move(log));
+        finish(s, r, std::move(log), slot);
     }
 
     // Accept thread: the refusal is sent and drained by the loop, nobody waits for it.
@@ -350,27 +352,34 @@ private:
         p.deadline = Clock::now() + kLinger;
     }
 
-    // True: the socket now belongs to a connection thread.
+    // True: the socket now belongs to a connection thread. False: it stays pending, refused or to be tried again.
     bool handOver(Pending& p, HttpRequest& req, size_t headBytes, LogEntry& log) {
         Slot* free = nullptr;
-        for (auto& s : slots_)
+        bool soon = false;
+        for (auto& s : slots_) {
             if (!s.busy.load()) {
                 free = &s;
                 break;
             }
+            soon = soon || s.answered.load();
+        }
+        // A client that asks again right after its answer can be faster than the thread that closes the old connection:
+        // then the request waits for that place, but not for long.
+        if (free == nullptr && soon && Clock::now() < p.accepted + 2 * kLinger) return false;
         if (free == nullptr) {
             log.error = errorInfo(ErrorId::McpTooMany).code;
             refuse(p, {429, {{"Retry-After", "1"}}, {}}, log);
             return false;
         }
         if (free->thread.joinable()) free->thread.join();
+        free->answered.store(false);
         free->busy.store(true);
         const Socket c = p.socket;
         try {
             free->thread = std::thread([this, c, free, req = std::move(req), body = p.in.substr(headBytes), log,
                                         deadline = p.accepted + options_.readTimeout]() mutable {
                 try {
-                    serve(c, std::move(req), std::move(body), std::move(log), deadline);
+                    serve(c, std::move(req), std::move(body), std::move(log), deadline, *free);
                 } catch (...) {  // no exception leaves a server thread (spec 3.6)
                 }
                 closeSocket(c);

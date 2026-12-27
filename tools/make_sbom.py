@@ -6,7 +6,7 @@ It invents nothing: versions and licences are read from THIRD_PARTY_LICENSES.md 
 font files, and with --juce JUCE's own inventory JUCE.spdx.json). Any disagreement stops with an error.
 
   make_sbom.py                                        check only, prints nothing but errors
-  make_sbom.py --juce DIR --out FILE [--commit ID] [--binary FILE ...] [--package DIR]
+  make_sbom.py --juce DIR --out FILE [--commit ID] [--binary FILE ...] [--package DIR] [--platform windows]
 
 --binary   a shipped executable, listed with its hashes (inside --package: with its path there)
 --package  the assembled package folder; every part's licence text must be in its licenses/ folder
@@ -47,6 +47,8 @@ PARTS = {
     "opusfile": ("opusfile", ["opusfile.txt"]),
     "libopusenc": ("libopusenc", ["libopusenc.txt"]),
 }
+# Parts a platform's programs do not contain (AU exists only on the Mac).
+NOT_ON = {"windows": {"AudioUnitSDK (Apple; AU)"}}
 # The "Licence" column -> SPDX expression (a text in backticks, "SPDX `X`", wins).
 LICENCES = {
     "MIT": "MIT",
@@ -154,7 +156,7 @@ def with_files(entry, files, licence):
                  packageVerificationCode={"packageVerificationCodeValue": hashlib.sha1("".join(codes).encode()).hexdigest()})
 
 
-def build(root, juce=None, commit=None, binaries=(), package_dir=None, created=None):
+def build(root, juce=None, commit=None, binaries=(), package_dir=None, created=None, platform=None):
     """Returns the SPDX document as a dict; raises SbomError on any disagreement."""
     root = Path(root)
     notice = read(root / "THIRD_PARTY_LICENSES.md")
@@ -205,6 +207,8 @@ def build(root, juce=None, commit=None, binaries=(), package_dir=None, created=N
     relate(sqn["SPDXID"], "STATIC_LINK", juce_package["SPDXID"])
 
     for name, version, licence_text, _ in rows:
+        if name in NOT_ON.get(platform, ()):
+            continue
         juce_name, licence_files = PARTS[name]
         m = re.search(r"SPDX `([^`]+)`", licence_text)
         licence = m.group(1) if m else LICENCES.get(licence_text)
@@ -298,9 +302,10 @@ def main(argv=None):
     parser.add_argument("--binary", action="append", default=[])
     parser.add_argument("--package")
     parser.add_argument("--out")
+    parser.add_argument("--platform", choices=["mac", "windows"])
     args = parser.parse_args(argv)
     try:
-        document = build(args.root, args.juce, args.commit, args.binary, args.package)
+        document = build(args.root, args.juce, args.commit, args.binary, args.package, platform=args.platform)
     except (SbomError, OSError, ValueError, KeyError) as error:
         print(f"make_sbom: {error}", file=sys.stderr)
         return 1

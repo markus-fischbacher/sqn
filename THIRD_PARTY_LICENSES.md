@@ -1,8 +1,9 @@
 # Third-party licenses
 
 SQN itself is licensed under AGPL-3.0-only ([LICENSE](LICENSE)). This file lists what the shipped product (VST3, AU, standalone app) contains from
-others, and the test tools that are not shipped. The Mac package (`tools/package-mac.sh`) carries the full licence text of every shipped part in its
-`licenses/` folder, copied from the sources it was built from; the script fails if one is missing.
+others, and the test tools that are not shipped. The Mac package (`tools/package-mac.sh`) and the Windows package (`tools/package_files.py`) carry the
+full licence text of every shipped part in their `licenses/` folder, copied from the sources they were built from; packaging fails if one is missing.
+The AudioUnitSDK is only in the Mac programs (there is no AU on Windows), so the Windows package leaves it out.
 
 ## Shipped: JUCE 9.0.7
 
@@ -65,7 +66,7 @@ is the repository's `LICENSE.txt` (OFL 1.1).
 
 The files are bundled **unmodified** (no subsetting, no renaming), because several fonts have a Reserved Font Name (Share, Plex). The fonts are data, not
 program parts; the OFL allows embedding in software and requires that the licence text and the copyright notice travel with them (they are in the source
-repository next to the font files; the Mac package carries them in `licenses/`, the about dialog names the licence). The fonts are not sold on their own.
+repository next to the font files; the packages carry them in `licenses/`, the about dialog names the licence). The fonts are not sold on their own.
 
 | Font | Styles bundled | Version | Copyright | Source |
 | --- | --- | --- | --- | --- |

@@ -7715,6 +7715,137 @@ void pluginAboutTests()
     ui::UserSettings::set ("language", "de");
 }
 
+// The short tour (docs/PLAN.md "Die erste Minute") and the help page in the browser.
+void tourTests()
+{
+    const juce::KeyPress esc (juce::KeyPress::escapeKey);
+    const auto settle = [] { pump (60); };
+    ui::UserSettings::set ("tour_seen", {});
+    SqnEditor::autoTour = true;
+    // It starts by itself once: not while off screen, not over the start choice.
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());  // a new instance: with the start choice
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.tourTick (false);
+        CHECK (ed.tourCard() == nullptr && ui::UserSettings::get ("tour_seen").isEmpty());
+        CHECK (ed.templatePicker() != nullptr);
+        ed.tourTick (true);
+        CHECK (ed.tourCard() == nullptr);
+        proc.startChoiceDone();
+        ed.closeTemplatePicker();
+        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        ed.tourTick (true);
+        CHECK (ed.tourCard() != nullptr && ed.tourCard()->isVisible() && ui::UserSettings::get ("tour_seen") == "1");
+        CHECK (juce::Component::getCurrentlyFocusedComponent() == focused);  // it takes no focus
+        CHECK (ed.tourCard() != nullptr && ! ed.tourCard()->nextButton().getMouseClickGrabsKeyboardFocus());
+        // Esc ends it, and it does not come back.
+        CHECK (ed.keyPressed (esc) && ed.tourCard() == nullptr && ! ed.tourFrame().isVisible());
+        ed.tourTick (true);
+        CHECK (ed.tourCard() == nullptr);
+    }
+    {
+        SqnProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+        proc.startChoiceDone();
+        std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
+        auto& ed = static_cast<SqnEditor&> (*base);
+        ed.tourTick (true);
+        CHECK (ed.tourCard() == nullptr);  // seen
+        std::vector<std::pair<juce::String, int>> items;
+        collectItems (ed.buildSettingsMenu(), items);
+        CHECK (std::any_of (items.begin(), items.end(), [] (const auto& e) { return e.second == SqnEditor::kTourMenuId; }));
+
+        // Every step, both views, both sizes (ctest runs this once per language): inside the window, nothing cut, the card beside what it points at.
+        for (const auto view : { SqnEditor::View::Simple, SqnEditor::View::Expert })
+            for (const auto size : { juce::Point<int> (960, 600), juce::Point<int> (800, 500) })
+            {
+                ed.setView (view);
+                ed.setSize (size.x, size.y);
+                ed.applySettingsChoice (SqnEditor::kTourMenuId);
+                for (int step = 0; step < ui::TourCard::kSteps; ++step)
+                {
+                    const auto what = juce::String (view == SqnEditor::View::Simple ? "simple " : "expert ")
+                                      + juce::String (size.x) + " step " + juce::String (step + 1);
+                    settle();
+                    auto* card = ed.tourCard();
+                    CHECKM (card != nullptr && card->step() == step && card->isVisible(), "%s", what.toRawUTF8());
+                    if (card == nullptr)
+                        break;
+                    CHECKM (ed.getLocalBounds().contains (card->getBounds()), "%s: card %s", what.toRawUTF8(), card->getBounds().toString().toRawUTF8());
+                    CHECKM (ed.tourFrame().isVisible() && ! ed.tourFrame().getBounds().isEmpty(), "%s: no frame", what.toRawUTF8());
+                    CHECKM (! card->getBounds().intersects (ed.tourFrame().getBounds()), "%s: card covers its target", what.toRawUTF8());
+                    CHECKM (card->getHeight() == card->heightFor (card->getWidth()), "%s: card squeezed", what.toRawUTF8());
+                    juce::StringArray problems;
+                    checkLayout (*card, problems, what);
+                    reportProblems (problems, what);
+                    CHECK (card->getTitle() == ui::tr (ui::Text::tour_menu) && card->getDescription() == card->announcement());
+                    CHECK (card->getAccessibilityHandler() == nullptr || card->getAccessibilityHandler()->getRole() == juce::AccessibilityRole::group);
+                    card->nextButton().onClick();
+                }
+                pumpUntil ([&] { return ed.tourCard() == nullptr; }, 2000);
+                CHECK (ed.tourCard() == nullptr && ! ed.tourFrame().isVisible());
+            }
+        ed.setView (SqnEditor::View::Simple);
+        ed.setSize (960, 600);
+
+        // Not modal: the rest is still there to click, and a dialog over it hides it until it is closed.
+        ed.startTour (true);
+        auto* card = ed.tourCard();
+        CHECK (card != nullptr);
+        if (card != nullptr)
+        {
+            ed.setVisible (true);  // no window: only so that it can be asked what lies where
+            auto* under = ed.getComponentAt (ed.masterForTest().getBounds().getCentre());
+            CHECK (under != nullptr && (under == &ed.masterForTest() || ed.masterForTest().isParentOf (under)));
+            CHECK (card->getExplicitFocusOrder() == 1 && card->nextButton().getWantsKeyboardFocus() && card->skipButton().getWantsKeyboardFocus());
+            ed.openPresets();
+            ed.tourTick (true);
+            CHECK (! card->isVisible() && ! ed.tourFrame().isVisible());
+            ed.closePresets();
+            ed.tourTick (true);
+            CHECK (card->isVisible() && ed.tourFrame().isVisible());
+            card->skipButton().onClick();
+            pumpUntil ([&] { return ed.tourCard() == nullptr; }, 2000);
+            CHECK (ed.tourCard() == nullptr);
+        }
+
+        // The help in the browser: only on the click, a local file that loads nothing, opened at the page that is shown.
+        std::vector<juce::File> opened;
+        ed.openExternally = [&] (const juce::File& f) { opened.push_back (f); return true; };
+        {
+            CHECK (ed.showHelpPage ("reference/clamp.md"));
+            CHECK (opened.empty());
+            auto* help = ed.helpPanel();
+            CHECK (help != nullptr && help->browserButtonForTest().isVisible());
+            if (help == nullptr)
+                return;
+            help->browserButtonForTest().onClick();
+            CHECK (opened.size() == 1 && opened[0].isAChildOf (ui::UserSettings::folder()) && opened[0].getFileExtension() == ".html");
+            if (opened.size() == 1)
+            {
+                const auto html = opened[0].loadFileAsString();
+                CHECK (html.contains ("location.replace('#reference-clamp')") && html.contains ("<section id=\"reference-clamp\">"));
+                CHECK (html.contains (ui::lang() == sqn::Lang::De ? "<section id=\"guide-erste-schritte\">" : "<section id=\"guide-first-steps\">"));
+                CHECK (html.contains ("default-src 'none'") && ! html.contains ("href=\"http") && ! html.contains ("src="));
+                // every link leads to a section of the file
+                for (int at = html.indexOf ("href=\"#"); at >= 0; at = html.indexOf (at + 1, "href=\"#"))
+                {
+                    const auto id = html.substring (at + 7, html.indexOfChar (at + 7, '"'));
+                    CHECKM (html.contains ("<section id=\"" + id + "\">"), "dead link #%s", id.toRawUTF8());
+                }
+            }
+            ed.openExternally = [] (const juce::File&) { return false; };
+            help->browserButtonForTest().onClick();
+            CHECK (ed.helpPanel() == nullptr && ed.statusText() == ui::tr (ui::Text::help_browser_failed));
+            ed.openExternally = [&] (const juce::File& f) { opened.push_back (f); return true; };
+        }
+    }
+    ui::UserSettings::set ("view", {});  // the tests after this one start from the default view again
+    SqnEditor::autoTour = false;
+}
+
 // 6.18, 6.19: the about text and the language switch in the standalone app.
 void aboutAndLanguageTests()
 {
@@ -13251,6 +13382,7 @@ std::vector<UiPart> uiParts (const juce::File& root, const juce::File& shotBase)
               appTests();
               panicTests();
               noSoundTests();
+              tourTests();
               numberKnobTests();
               canvasExtrasTests();
               statusMeterTests();
@@ -13350,6 +13482,8 @@ int main (int argc, char** argv)
     // The tests below are written for the expert view: it is what an editor shows here when no view is stored. The simple view and
     // the switch (with the real default) are tested in viewTests().
     SqnEditor::setDefaultViewForTests (SqnEditor::View::Expert);
+    // Some tests put the editor on the screen: there the tour would start by itself. tourTests() switches it on for itself.
+    SqnEditor::autoTour = false;
     if (argc > 3 && std::string (argv[3]) == "--gallery")  // the picture gallery (tools/gallery/gallery.cpp): `sqn_ui_tests <root> <out dir> --gallery`
         return galleryMain (root, shotBase);
     std::printf ("ui tests: language %s\n", ui::lang() == sqn::Lang::De ? "de" : "en");

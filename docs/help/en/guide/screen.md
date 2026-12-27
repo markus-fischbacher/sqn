@@ -8,7 +8,7 @@ SQN has two views. Both show the same sound: switching changes nothing you hear.
 - **Undo** and **Redo**. Try anything, you can always go back.
 - **Master** (loudness, with slider and number box) and level meter. A click on the meter asks [No sound?](no-sound.md)
 - **Panic**: stops all notes, and the echo and reverb too.
-- **Gear**: language, "First steps", "No sound?", About Sine Qua Non.
+- **Gear**: language, "First steps", "Quick tour", "No sound?", About Sine Qua Non.
 
 ## Bottom right: MIDI and CPU
 

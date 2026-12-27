@@ -83,6 +83,17 @@ static void testLinks() {
     CHECK(resolveLink("guide/erste-schritte.md", "macros.md") == "guide/macros.md");
 }
 
+static void testHtml() {
+    const Document d = parse("# A <b>\n\ntext **bold** [in](x.md) [out](https://x.org)\n\n- one\n- two\n\n1. first\n\n```\na < b\n```\n\n| h |\n|---|\n| c |\n");
+    const std::string h = toHtml(d, [](const std::string& t) { return isExternal(t) ? std::string() : "#" + t; });
+    CHECK(h.find("<h1>A &lt;b&gt;</h1>") != std::string::npos);
+    CHECK(h.find("<strong>bold</strong> <a href=\"#x.md\">in</a> out</p>") != std::string::npos);
+    CHECK(h.find("<ul>\n<li>one</li>\n<li>two</li>\n</ul>\n<ol>\n<li>first</li>\n</ol>") != std::string::npos);
+    CHECK(h.find("<pre><code>a &lt; b\n</code></pre>") != std::string::npos);
+    CHECK(h.find("<th>h</th>") != std::string::npos && h.find("<td>c</td>") != std::string::npos);
+    CHECK(h.find("x.org") == std::string::npos);  // external links stay text
+}
+
 static void testShippedPages() {
     namespace fs = std::filesystem;
     int pages = 0, withWarnings = 0;
@@ -110,6 +121,7 @@ int main() {
     testInline();
     testMalformed();
     testLinks();
+    testHtml();
     testShippedPages();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

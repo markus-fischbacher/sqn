@@ -13,7 +13,7 @@ In einer DAW kommen Tasten erst an, wenn Du vorher in das Fenster von SQN geklic
 | **Cmd** (Strg) mit **+** oder **−** | Fenster größer oder kleiner zoomen, 75 bis 200 % |
 | **Cmd+0** (Strg+0) | Zoom zurück auf 100 % |
 | **Cmd+B** (Strg+B), nur Ansicht Experte | [Bibliothek](../blocks/index.md) öffnen und schließen |
-| **Esc** | Schließt, was oben liegt: Preset-Liste, Vorlagen-Auswahl, Bibliothek, Hilfe, „Audio und MIDI“. Bricht „Lernen“ und „MIDI-Learn“ ab |
+| **Esc** | Schließt, was oben liegt: Preset-Liste, Vorlagen-Auswahl, Bibliothek, Hilfe, „Audio und MIDI“, die kurze Führung. Bricht „Lernen“ und „MIDI-Learn“ ab |
 | **Tab** | Zum nächsten Bedienelement; **Enter** drückt den Knopf, der den Rahmen hat |
 | Ecke des Fensters ziehen | Fenstergröße ändern |
 
@@ -143,6 +143,7 @@ In jedem Slot-Knoten siehst Du klein die Kurve des Slots, in der Farbe und Linie
 | Mit der Maus über Text ziehen, Doppelklick auf ein Wort | Text auswählen |
 | **Cmd+C** (Strg+C), **Cmd+A** (Strg+A) oder Rechtsklick | Kopieren, alles auswählen |
 | **Esc** oder Klick neben das Fenster | Hilfe schließen |
+| Knopf **Im Browser öffnen** | Zeigt die Hilfe im Browser (eine Datei auf Deinem Rechner, nichts geht ins Netz) |
 
 ## Nur in der App
 

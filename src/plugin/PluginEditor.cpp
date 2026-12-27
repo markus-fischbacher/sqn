@@ -214,6 +214,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
     addChildComponent (simplePort);
     addChildComponent (showExpertButton);
     addChildComponent (mark);  // where a jump arrived
+    addChildComponent (tourMark);
 
     cost.setJustificationType (juce::Justification::centredRight);
 
@@ -519,6 +520,7 @@ void SqnEditor::resized()
         diagnostics->setBounds (getLocalBounds());
     if (about != nullptr)
         about->setBounds (getLocalBounds());
+    layoutTour();
 }
 
 void SqnEditor::layoutApp (juce::Rectangle<int>& area)
@@ -816,6 +818,7 @@ void SqnEditor::timerCallback()
         refreshStatus();
     appTick();
     soundTick();
+    tourTick (isShowing());
     displayMaybeChanged();
     if (++mcpTicks % 10 == 0)  // three times a second
     {
@@ -1011,7 +1014,10 @@ void SqnEditor::applyView()
     }
     updateViewButton();
     if (windowReady)
+    {
         resized();
+        showTourStep();  // the step points at the same part of the other view
+    }
 }
 
 // The button names where it leads.
@@ -1153,6 +1159,7 @@ void SqnEditor::zoomMenu()
 }
 
 bool SqnEditor::storeWindowSize = true;
+bool SqnEditor::autoTour = true;
 
 void SqnEditor::saveWindowSize()
 {
@@ -1228,6 +1235,8 @@ void SqnEditor::languageChanged()
         diagnostics->retext();
     if (about != nullptr)
         about->retext();
+    if (tour != nullptr)
+        tour->retext();
     transient = {};  // a message in the old language would stay for seconds
     transientHasDiag = false;
     transientPage.clear();
@@ -1263,6 +1272,7 @@ juce::PopupMenu SqnEditor::buildSettingsMenu()
     m.addSeparator();
     m.addItem (kMcpMenuId, ui::tr (ui::Text::mcp_menu));
     m.addItem (kFirstStepsMenuId, ui::tr (ui::Text::settings_first_steps));
+    m.addItem (kTourMenuId, ui::tr (ui::Text::tour_menu));
     m.addItem (kNoSoundMenuId, ui::tr (ui::Text::nosound_menu));
     if (proc.appMode())
     {
@@ -1299,6 +1309,8 @@ void SqnEditor::applySettingsChoice (int id)
     }
     else if (id == kFirstStepsMenuId)
         openHelpPage (ui::lang() == sqn::Lang::De ? "guide/erste-schritte.md" : "guide/first-steps.md");
+    else if (id == kTourMenuId)
+        startTour (true);
     else if (id == kNoSoundMenuId)
         askNoSound();
     else if (id == 20)
@@ -1526,6 +1538,12 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
     {
         closeHelp();
         return true;
+    }
+    if (tour != nullptr && tour->isVisible() && k == juce::KeyPress::escapeKey)
+    {
+        endTour();
+        if (! proc.appMode())
+            return true;  // in the app Esc stays Panic as well
     }
     // Standalone app only (hosts own the keys of a plug-in): Esc is Panic, but never while a text field has the focus (Esc is its key then).
     if (proc.appMode() && k == juce::KeyPress::escapeKey && dynamic_cast<juce::TextInputTarget*> (juce::Component::getCurrentlyFocusedComponent()) == nullptr)
@@ -1797,6 +1815,175 @@ void SqnEditor::applyStartChoice (const sqn::Document& d)
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->closeTemplatePicker(); });  // not from inside its own button
 }
 
+// ------------------------------------------------------------------------------------------------ tour
+
+void SqnEditor::startTour (bool fromMenu)
+{
+    tourAsk = false;
+    ui::UserSettings::set ("tour_seen", "1");  // shown is enough: closing the window must not bring it back
+    closeMcpPanel();
+    closeLibrary();
+    const bool hadKeys = hasKeyboardFocus (true);
+    if (tour == nullptr)
+    {
+        const auto safe = juce::Component::SafePointer<SqnEditor> (this);
+        tour = std::make_unique<ui::TourCard> (
+            [this] { nextTourStep(); },
+            [safe] { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->endTour(); }); });  // not from inside its own button
+        addChildComponent (*tour);
+    }
+    tour->setStep (0);
+    showTourStep();
+    // Only when the person asked for it and the keys are in this window anyway: never taken from a DAW.
+    if (fromMenu && hadKeys && tour->isVisible())
+        tour->nextButton().grabKeyboardFocus();
+}
+
+void SqnEditor::endTour()
+{
+    if (tour == nullptr)
+        return;
+    const bool hadKeys = tour->hasKeyboardFocus (true);
+    tour.reset();
+    tourMark.setVisible (false);
+    if (hadKeys)
+        grabKeyboardFocus();
+}
+
+void SqnEditor::nextTourStep()
+{
+    if (tour == nullptr)
+        return;
+    if (tour->step() + 1 < ui::TourCard::kSteps)
+    {
+        tour->setStep (tour->step() + 1);
+        showTourStep();
+        return;
+    }
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SqnEditor> (this)] { if (safe != nullptr) safe->endTour(); });
+}
+
+// Brings the part of the step into sight (tab, scroll position), places the card and says the step to a screen reader.
+void SqnEditor::showTourStep()
+{
+    if (tour == nullptr)
+        return;
+    if (simple == nullptr && tour->step() == 1)
+        showTab (0);
+    if (simple == nullptr && tour->step() == 2)
+        showTab (kTabDice);
+    if (auto* part = tourPart())
+        scrollIntoView (*part);
+    layoutTour();
+    raiseTour();
+    juce::AccessibilityHandler::postAnnouncement (tour->announcement(), juce::AccessibilityHandler::AnnouncementPriority::medium);
+}
+
+juce::Component* SqnEditor::tourPart() const
+{
+    if (tour == nullptr)
+        return nullptr;
+    auto& self = const_cast<SqnEditor&> (*this);
+    if (tour->step() == 1)
+        return simple != nullptr ? static_cast<juce::Component*> (&self.simple->macro (0)) : self.sound.macro (0);
+    if (tour->step() == 2)
+        return simple != nullptr ? static_cast<juce::Component*> (&self.simple->dice()) : &self.dicePanel_;
+    return nullptr;
+}
+
+// The area the current step talks about, in editor coordinates, cut to what is on screen. Empty: it is not shown.
+juce::Rectangle<int> SqnEditor::tourTarget() const
+{
+    auto& self = const_cast<SqnEditor&> (*this);
+    std::vector<juce::Component*> parts;
+    switch (tour->step())
+    {
+        case 0: parts = { &self.previousPreset, &self.presetButton, &self.nextPreset }; break;
+        case 1:
+            for (int i = 0; i < sqn::kNumMacros; ++i)
+                parts.push_back (simple != nullptr ? static_cast<juce::Component*> (&self.simple->macro (i)) : self.sound.macro (i));
+            break;
+        case 2: parts = { tourPart() }; break;
+        default: parts = { &self.presetButton }; break;
+    }
+    juce::Rectangle<int> all;
+    for (auto* part : parts)
+    {
+        bool shown = true;
+        for (auto* c = part; c != this && shown; c = c->getParentComponent())
+            shown = c != nullptr && c->isVisible();
+        if (! shown)
+            continue;
+        auto r = getLocalArea (part, part->getLocalBounds());
+        for (auto* v = part->findParentComponentOfClass<juce::Viewport>(); v != nullptr; v = v->findParentComponentOfClass<juce::Viewport>())
+            r = r.getIntersection (getLocalArea (v, v->getLocalBounds()));
+        if (! r.isEmpty())
+            all = all.isEmpty() ? r : all.getUnion (r);
+    }
+    return all;
+}
+
+// Under a dialog or a full-window layer the tour waits: it would cover it, or point at something that cannot be seen.
+bool SqnEditor::tourCovered() const
+{
+    return picker != nullptr || browser != nullptr || helpOverlay != nullptr || about != nullptr || diagnostics != nullptr
+           || audioPanel != nullptr || library != nullptr || mcpOverlay != nullptr;
+}
+
+void SqnEditor::layoutTour()
+{
+    if (tour == nullptr)
+        return;
+    const bool covered = tourCovered();
+    const bool appears = ! covered && ! tour->isVisible();
+    const auto target = covered ? juce::Rectangle<int>() : tourTarget();
+    tourMark.setVisible (! target.isEmpty());
+    tour->setVisible (! covered);
+    if (covered)
+        return;
+    // Never over the keyboard of the app or the status line: playing and reading the messages stay possible.
+    auto area = getLocalBounds().withBottom (appKeys != nullptr && appKeys->isVisible() ? appKeys->getY() : status.getY()).reduced (8);
+    const int w = juce::jmin (ui::TourCard::kWidth, area.getWidth());
+    const int h = juce::jmin (tour->heightFor (w), area.getHeight());
+    juce::Rectangle<int> place (area.getRight() - w, area.getBottom() - h, w, h);
+    if (! target.isEmpty())
+    {
+        constexpr int kAway = 10;
+        for (const auto& at : { juce::Point<int> (target.getX(), target.getBottom() + kAway), juce::Point<int> (target.getX(), target.getY() - kAway - h),
+                                juce::Point<int> (target.getRight() + kAway, target.getY()), juce::Point<int> (target.getX() - kAway - w, target.getY()) })
+        {
+            const auto r = juce::Rectangle<int> (at.x, at.y, w, h).constrainedWithin (area);
+            if (! r.intersects (target.expanded (4)))
+            {
+                place = r;
+                break;
+            }
+        }
+        tourMark.setBounds (target.expanded (4).getIntersection (getLocalBounds()));
+    }
+    tour->setBounds (place);
+    if (appears)
+        raiseTour();
+}
+
+// Above the views. Only when it appears or a step changes: a formula's completion list opened later stays on top of it.
+void SqnEditor::raiseTour()
+{
+    tourMark.toFront (false);
+    tour->toFront (false);
+}
+
+void SqnEditor::tourTick (bool onScreen)
+{
+    if (autoTour && tourAsk && onScreen && ! proc.startChoicePending() && ! tourCovered())
+    {
+        tourAsk = false;
+        if (ui::UserSettings::get ("tour_seen") != "1")
+            startTour (false);
+    }
+    layoutTour();  // follows scrolling, tabs and layers that open and close
+}
+
 // ------------------------------------------------------------------------------------------------ help, presets, files
 
 void SqnEditor::showHelp (const sqn::Diagnostic& d)
@@ -1864,11 +2051,62 @@ bool SqnEditor::openHelpPage (const std::string& file)
             {
                 juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeHelp(); });  // not from inside its own button
             });
+        helpOverlay->setBrowserAction ([this] (const std::string& page, const std::string& md) { openHelpInBrowser (page, md); });
         addAndMakeVisible (*helpOverlay);
         helpOverlay->setBounds (getLocalBounds());
     }
     helpOverlay->toFront (true);
     return helpOverlay->open (file);
+}
+
+// All embedded pages of the UI language as one HTML file next to the settings, opened at the page that is shown. The file is
+// written and read locally; it loads nothing (its content security policy says so too).
+void SqnEditor::openHelpInBrowser (const std::string& page, const std::string& markdown)
+{
+    const std::string lang = ui::lang() == sqn::Lang::De ? "de" : "en";
+    // A block is "block/<id>.md" when opened from the reference and "blocks/<id>.md" when linked: one section.
+    const auto anchor = [] (std::string file)
+    {
+        if (file.rfind ("block/", 0) == 0)
+            file = "blocks/" + file.substr (6);
+        if (file.size() > 3 && file.compare (file.size() - 3, 3, ".md") == 0)
+            file.resize (file.size() - 3);
+        std::replace (file.begin(), file.end(), '/', '-');
+        return file;
+    };
+    std::map<std::string, std::pair<std::string, std::string>> pages;  // anchor -> (file, markdown)
+    for (int i = 0; i < sqn_help::kPageCount; ++i)
+        if (lang == sqn_help::kPages[i].lang)
+            pages[anchor (sqn_help::kPages[i].file)] = { sqn_help::kPages[i].file, sqn_help::kPages[i].text };
+    pages[anchor (page)] = { page, markdown };  // the person's own blocks have no embedded page
+    const auto title = ui::tr (ui::Text::help_browser_title).toStdString();
+    const auto start = anchor (ui::lang() == sqn::Lang::De ? "guide/erste-schritte.md" : "guide/first-steps.md");
+    std::string html = "<!DOCTYPE html>\n<html lang=\"" + lang + "\"><head><meta charset=\"utf-8\">"
+                       "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+                       "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'\">"
+                       "<title>" + title + "</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:46em;margin:2em auto;padding:0 1em}"
+                       "section{display:none}section:target{display:block}pre{white-space:pre-wrap}table{border-collapse:collapse}td,th{border:1px solid;padding:2px 8px;text-align:left}</style>"
+                       "<noscript><style>section{display:block}</style></noscript></head><body>\n<nav><a href=\"#" + start + "\">" + title + "</a></nav>\n";
+    for (const auto& [id, p] : pages)
+        html += "<section id=\"" + id + "\">\n"
+                + sqn::md::toHtml (sqn::md::parse (p.second),
+                                   [&] (const std::string& target) -> std::string
+                                   {
+                                       if (sqn::md::isExternal (target))
+                                           return {};  // as inside the plug-in: shown as text
+                                       const auto to = anchor (sqn::md::resolveLink (p.first, target));
+                                       return pages.count (to) != 0 ? "#" + to : std::string();
+                                   })
+                + "</section>\n";
+    html += "<script>if(!location.hash)location.replace('#" + anchor (page) + "')</script>\n</body></html>\n";
+
+    const auto folder = ui::UserSettings::folder().getChildFile ("Help");
+    const auto file = folder.getChildFile ("help-" + juce::String (lang) + ".html");
+    if (! folder.createDirectory().wasOk() || ! ui::writeWholeFile (file, html) || ! openExternally (file))
+    {
+        closeHelp();  // the layer would hide the message
+        showMessage (ui::tr (ui::Text::help_browser_failed));
+    }
 }
 
 void SqnEditor::openLibrary()

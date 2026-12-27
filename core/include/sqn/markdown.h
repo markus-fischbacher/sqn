@@ -4,6 +4,7 @@
 // HTML comments (dropped). Anything else is kept as plain text and reported in `warnings` (never an error, never a crash):
 // block quotes, raw HTML lines, images, an unclosed ``` / ** / ` a table without separator line.
 #pragma once
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,6 +42,8 @@ bool isExternal(std::string_view target);
 // Page name of an internal link, relative to the page it is on. Pages are named "SQN-P014.md" (errors) and
 // "reference/clamp.md"; the two index pages are "errors/index.md" and "reference/index.md". Fragments (#x) are cut.
 std::string resolveLink(std::string_view currentPage, std::string_view target);
+// The document as HTML (a fragment, everything escaped). `href` gives the address for a link target; empty = plain text.
+std::string toHtml(const Document& d, const std::function<std::string(const std::string& target)>& href);
 // All text of the spans joined (for titles, tests).
 std::string plainText(const Spans& s);
 

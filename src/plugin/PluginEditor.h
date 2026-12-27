@@ -19,6 +19,7 @@
 #include "TemplatePicker.h"
 #include "ThemeDraw.h"
 #include "ThemeManager.h"
+#include "TourPanel.h"
 #include "Ui.h"
 
 #include <optional>
@@ -171,6 +172,18 @@ public:
     static constexpr int kNoSoundMenuId = 5;  // in the settings menu
     static constexpr int kFirstStepsMenuId = 6;  // in the settings menu: the start page of the help, in both views
     juce::Component& meterForTest() { return meter; }
+    // The short tour (docs/PLAN.md "Die erste Minute", TourPanel.h). It starts by itself once per person, when an editor is on
+    // the screen and the start choice is done, and again only from the gear menu. tourTick() is the timer's part.
+    static constexpr int kTourMenuId = 7;  // in the settings menu
+    void startTour (bool fromMenu);
+    void endTour();
+    void tourTick (bool onScreen);
+    static bool autoTour;  // false in the tests that put editors on the screen
+    ui::TourCard* tourCard() { return tour.get(); }
+    ui::TourFrame& tourFrame() { return tourMark; }
+    // Opens a file the help wrote (only on a click). Tests put their own in.
+    std::function<bool (const juce::File&)> openExternally = [] (const juce::File& f) { return f.startAsProcess(); };
+    void openHelpInBrowser (const std::string& page, const std::string& markdown);
     bool helpButtonVisible() const { return helpButton.isVisible(); }
     // The help lives inside the editor (an overlay child), never in a window of its own.
     ui::HelpPanel* helpPanel() { return helpOverlay.get(); }
@@ -315,6 +328,13 @@ private:
     void showStatusMessage (const juce::String& text, const sqn::Diagnostic* d);  // with a help page when there is a diagnostic
     void learnChanged();
     void openTemplatePicker();
+    void nextTourStep();
+    void showTourStep();
+    void layoutTour();
+    void raiseTour();
+    bool tourCovered() const;
+    juce::Rectangle<int> tourTarget() const;
+    juce::Component* tourPart() const;  // the dice or a macro of the current view, to scroll it into sight
     void applyStartChoice (const sqn::Document&);
     bool openHelpPage (const std::string& file);
     void showHelp (const sqn::Diagnostic&);
@@ -395,6 +415,9 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<ui::AboutPanel> about;  // the "about" dialog (AboutPanel.h)
     std::unique_ptr<ui::HelpPanel> helpOverlay;
+    std::unique_ptr<ui::TourCard> tour;
+    ui::TourFrame tourMark;
+    bool tourAsk = true;  // not yet looked whether this person has seen the tour
     std::unique_ptr<ui::LibraryPanel> library;
     juce::Rectangle<int> libraryArea;  // the slot column (left), where the library goes
     std::unique_ptr<ui::AppBar> appBarPtr;

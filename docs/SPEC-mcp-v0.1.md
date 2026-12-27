@@ -240,6 +240,8 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 
 Knotenlagen (`SetNodePos`) bietet der Server nicht an, sie ändern den Klang nicht. `list_blocks`, `get_block`, `insert_block`, `roll_dice`, `list_presets` mit eigenen Presets und `save_preset` brauchen Teile aus Phase 3 (Baustein-Bibliothek, Würfel, Preset-Bibliothek), die noch nicht gebaut sind.
 
+`set_formula` nennt in der Antwort zusätzlich `slot` und `role`. **Warum:** Ein kleines Modell schrieb eine Hüllkurve in den Pitch-Slot und meldete Erfolg.
+
 **Warnungen statt stiller Wirkungslosigkeit:** Ein gebundener Regler ignoriert seinen Wert; ein automatisierter Regler wird vom Host überschrieben. Das Ergebnis sagt es.
 
 ### 5.1 Fehler
@@ -478,9 +480,9 @@ Alle Texte der Oberfläche kommen aus der Texttabelle, deutsch und englisch.
 | Referenz, `get_reference` | `functions.json` | `core/tools/gen_reference.py` erweitern: heute fehlen `what` und `range` im erzeugten Katalog |
 | Fehlertexte, `hint` | `core/errors/*.json` plus neue Datei `errors_mcp.json` | `gen_errors.py` |
 | Einstellungen: Bereich, Standard | `settingInfo()` | zur Laufzeit ins `inputSchema` |
-| Werkzeugbeschreibungen (englisch: Einheiten, Bereiche, Beispiel, Fehler-IDs) | neu: eine Datei `core/reference/mcp_tools.json` | derselbe Generatorweg |
+| Werkzeugbeschreibungen (englisch, kurz: Einheiten und Bereiche, ohne Beispiel und Fehler-IDs, siehe 13.15) | neu: eine Datei `core/reference/mcp_tools.json` | derselbe Generatorweg |
 
-CI prüft: jedes Werkzeug hat Beschreibung, Schema, Beispiel; jede genannte ID existiert; jedes Beispiel besteht die eigene Prüfung. Schemas sind JSON Schema 2020-12 ohne externe `$ref`.
+CI prüft: jedes Werkzeug hat Beschreibung, Schema, Beispiel; jede genannte ID existiert; jedes Beispiel besteht die eigene Prüfung. Beispiel und Fehler-IDs stehen nur in der Quelldatei, `tools/list` schickt sie nicht mit. Schemas sind JSON Schema 2020-12 ohne externe `$ref`.
 
 ## 9. Tests
 
@@ -748,3 +750,30 @@ Geprüft wurde, was nach 13.7 dazukam (13.9 bis 13.11). Behoben:
 - **Token erneuern:** Wartende Vorschläge verfallen (3.1).
 - **Wartende Vorschläge:** 4 Änderungen und dazu 20 neue Klänge je Instanz (13.7). Neue Klänge warten 60 Minuten statt 10. **Warum:** So bleibt Zeit, sie in Ruhe durchzusehen.
 - **Viele Presets ohne Aufsicht:** `save_preset` darf 500 Mal je Programmlauf speichern statt 100. **Warum:** Mit ausgeschaltetem Nachfragen soll die KI 100 bis 200 Presets am Stück bauen können. Die letzten 100 Plätze des Ordners bleiben weiter frei.
+
+### 13.15 Lokale Modelle: kürzere Texte (27.12.2026, Zweig `feat/mcp-local-models`)
+
+Du hast LM Studio angebunden, und es war sehr langsam. Gemessen auf Deinem Mac (36 GB) mit `tools/local-models/agent_loop.py`, gegen eine eigene SQN-Instanz.
+
+**Warum langsam:** Ein Modell liest vor seiner ersten Antwort die ganze Werkzeugliste. Qwen 3.8 27B und Muse Glimmer lesen dabei rund 100 Token pro Sekunde, das waren **111 Sekunden**, bevor das erste Wort kam. Folgefragen im selben Chat sind schneller, weil LM Studio sich das Gelesene merkt.
+
+| Erste Nachricht | vorher | nachher |
+| --- | --- | --- |
+| `tools/list` (Zeichen) | 33.500 | 23.700 |
+| Qwen 3.8 27B, alle 26 Werkzeuge | 111 s | 75 s |
+| Qwen 3.8 27B, 10 Werkzeuge | 39 s | 27 s |
+| Muse Glimmer, alle / 10 | 111 s / – | 81 s / 30 s |
+| Gemma 4 E4B, alle / 10 | 10,2 s / 3,5 s | 6,5 s / 2,2 s |
+
+**Was geändert ist:**
+
+- Kurze Beschreibungen. Beispiel und Fehler-IDs werden nicht mehr mitgeschickt (sie bleiben in `mcp_tools.json` und werden weiter geprüft). **Warum auch die Beispiele:** Gemma übernahm die erfundene `instance_id` aus einem Beispiel wörtlich in einen Aufruf.
+- Der Satz zum Bestätigungsmodus steht nur noch in den `instructions` und bei `get_proposal`, nicht bei jedem Werkzeug. Die Antwort `{proposal_id, state: "waiting"}` sagt es selbst.
+- `instructions` und Fehlertexte sagen, dass `instance_id` und `revision` aus `list_instances` kommen und nicht beim Menschen erfragt werden. **Warum:** Gemma fragte Dich danach.
+- `set_formula` nennt Slot und Rolle in der Antwort; die Beschreibung sagt, wie man eine Hüllkurve schreibt. Ein unbekanntes Feld wird mit der Liste der erlaubten beantwortet.
+- Kein Werkzeug entfernt oder umbenannt; Rechte, Bestätigung und Grenzen unverändert.
+
+**Ergebnis doppelt (Text und `structuredContent`):** bleibt. Das MCP sagt, ein Werkzeug sollte das JSON auch als Text liefern, und Clients, die nur den Text lesen, bekämen sonst nichts. Doppelt ist es nur auf der Leitung.
+
+**Offen:** Ob LM Studio die `instructions` an das Modell weitergibt, ließ sich nicht prüfen (die Messung gibt sie als System-Text mit). Deshalb steht das Wichtigste auch in Beschreibungen und Fehlertexten.
+

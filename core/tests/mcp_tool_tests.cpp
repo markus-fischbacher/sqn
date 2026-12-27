@@ -178,6 +178,11 @@ void testList(const fs::path& dir) {
     const std::string list = server.send(Server::request("tools/list", "", "")).body;
     for (const char* name : names) CHECK(has(list, "\"name\":" + jstr(name)));
     CHECK(!has(list, "@SETTINGS") && !has(list, "@EFFECTS"));
+    // A local model reads the whole list before its first answer (docs/SPEC-mcp-v0.1.md 13.15): no examples and no
+    // error IDs in the descriptions, and a budget, so that it does not grow back unnoticed.
+    CHECK(!has(list, "Example: {") && !has(list, "Errors: SQN-"));
+    CHECK(list.size() < 26000);
+    if (list.size() >= 26000) std::printf("  tools/list: %zu bytes\n", list.size());
     // Every example of a description passes the schema of its tool.
     for (const Tool& t : server.tools.all()) {
         const std::string r = server.call(t.name, t.example);
@@ -212,6 +217,9 @@ void testRead(const fs::path& dir) {
     CHECK(failed(server.call("get_status", "{\"instance_id\":\"00000000000000000000000000000000\"}"), "SQN-M005"));
     CHECK(succeeded(server.call("list_blocks", "{}")) && succeeded(server.call("get_block", "{\"id\":\"heartbeat\"}")));
     CHECK(failed(server.call("get_block", "{\"id\":\"../heartbeat\"}"), "SQN-M016"));
+    // What a small model gets wrong is answered with what to do (spec 13.15).
+    CHECK(has(server.call("get_patch", "{}"), "lacks the property instance_id (get it from list_instances"));
+    CHECK(has(server.call("get_patch", server.read("\"revision\":1")), "unknown property (allowed: instance_id, if_revision)"));
 }
 
 // ---------------------------------------------------------------- changing
@@ -224,6 +232,7 @@ void testChange(const fs::path& dir) {
 
     std::string r = server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph * 2.0)\""));
     CHECK(succeeded(r) && h.formula(osc) == "sin1(ph * 2.0)" && h.s.topStepIsMcp());
+    CHECK(has(r, "\"role\":\"Osc\""));  // so a model sees which slot it wrote into
     // A broken formula is refused and nothing changes (O12).
     r = server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph * \""));
     CHECK(failed(r, "SQN-P") && h.formula(osc) == "sin1(ph * 2.0)");

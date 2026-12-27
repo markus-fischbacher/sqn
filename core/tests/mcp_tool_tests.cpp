@@ -1410,12 +1410,10 @@ void testDraftConfirm(const fs::path& dir) {
 
     const Snapshot turned(h);
     CHECK(store.accept(one.id) == AcceptStatus::Accepted);
-    std::string answer;
-    for (const auto until = saveDeadline(); std::chrono::steady_clock::now() < until && !has(answer, "accepted");) {
+    for (const auto until = saveDeadline(); std::chrono::steady_clock::now() < until && store.get(server.id, one.id)->result.empty();)
         std::this_thread::sleep_for(milliseconds(5));
-        answer = server.call("get_proposal", server.read("\"proposal_id\":\"" + one.id + "\""));
-        if (store.get(server.id, one.id)->result.empty()) answer.clear();
-    }
+    // Asked only now: an answer from before the file was written has no result in it.
+    const std::string answer = server.call("get_proposal", server.read("\"proposal_id\":\"" + one.id + "\""));
     CHECK(has(answer, "One") && has(answer, "level") && Snapshot(h) == turned);
     // Byte for byte what was checked and shown.
     CHECK(slurp(dir / "Presets" / "One.sqnpatch") == serializePatch(*one.after));

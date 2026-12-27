@@ -782,3 +782,12 @@ Du hast LM Studio angebunden, und es war sehr langsam. Gemessen auf Deinem Mac (
 
 **Offen:** Ob LM Studio die `instructions` an das Modell weitergibt, ließ sich nicht prüfen (die Messung gibt sie als System-Text mit). Deshalb steht das Wichtigste auch in Beschreibungen und Fehlertexten.
 
+
+### 13.16 Abschlussprüfung des Servers (27.12.2026, Zweig `review/mcp-final`)
+
+Geprüft wurde der Server als Ganzes, vor allem das seit 13.13 Dazugekommene: ältere Protokollversionen, Seiten in `list_presets`, `clock_clicks`, Speichern ohne Aufsicht, `retry`-Angaben, die späten Prüfungen der Schalter und das Warten auf einen freien Platz. Kein Weg zu Deinen Dateien, zu fremdem Code oder zu einem Absturz der DAW gefunden. Behoben:
+
+- **Warten auf einen freien Platz:** Eine wartende Anfrage wurde alle 50 ms neu geprüft. Sie verbrauchte so das Kontingent „20 pro Sekunde“ und konnte sich selbst mit „zu viele Anfragen“ abweisen. Und was der Client während des Wartens nachschickte, sammelte SQN ohne Grenze im Speicher der DAW (im Test 64 MiB in 0,3 s; nur mit gültigem Token). Jetzt wird sie einmal geprüft und bis zum freien Platz nicht weiter gelesen.
+- **Token erneuern:** Eine Änderung oder ein Speichern, das schon angekommen war (ein Wurf oder die Prüfung eines Entwurfs rechnet bis zu 30 s), wurde nach dem Erneuern noch ausgeführt. Jetzt kommt `SQN-M001`, und nichts wird geändert. **Warum:** 3.1 sagt, das alte Token gilt sofort nicht mehr. Lesende Anfragen, die schon laufen, werden noch beantwortet.
+
+**Geprüft** auf einem Mac mit Apple Silicon: MCP-, Werkzeug- und Schutz-Tests mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund, mit ThreadSanitizer ohne Befund (dort schlägt nur eine Zeitprüfung im Test „200 Presets ohne Aufsicht“ fehl, weil der Lauf so langsam ist, dass er nie auf die Sekunde zwischen zwei Speichern warten muss), Fuzzer mit drei neuen Startwerten zu je 127 830 Eingaben, dazu alle 121 Tests des Produkt-Builds. **Nicht geprüft:** ein echter KI-Client, Windows, Linux, Live und Logic, ein Scanner für bekannte Schwachstellen in den Abhängigkeiten.

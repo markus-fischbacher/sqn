@@ -247,6 +247,11 @@ private:
         std::string in, out;
         Clock::time_point accepted, deadline;
         bool closing = false;
+        // Its head has passed and it waits for a place (handOver): nothing more is read or checked until then.
+        bool checked = false;
+        HttpRequest request;
+        size_t headBytes = 0;
+        LogEntry entry;
     };
 
     bool stopping() const { return stop_.load(); }
@@ -353,7 +358,7 @@ private:
     }
 
     // True: the socket now belongs to a connection thread. False: it stays pending, refused or to be tried again.
-    bool handOver(Pending& p, HttpRequest& req, size_t headBytes, LogEntry& log) {
+    bool handOver(Pending& p) {
         Slot* free = nullptr;
         bool soon = false;
         for (auto& s : slots_) {
@@ -366,6 +371,7 @@ private:
         // A client that asks again right after its answer can be faster than the thread that closes the old connection:
         // then the request waits for that place, but not for long.
         if (free == nullptr && soon && Clock::now() < p.accepted + 2 * kLinger) return false;
+        LogEntry& log = p.entry;
         if (free == nullptr) {
             log.error = errorInfo(ErrorId::McpTooMany).code;
             refuse(p, {429, {{"Retry-After", "1"}}, {}}, log);
@@ -376,7 +382,7 @@ private:
         free->busy.store(true);
         const Socket c = p.socket;
         try {
-            free->thread = std::thread([this, c, free, req = std::move(req), body = p.in.substr(headBytes), log,
+            free->thread = std::thread([this, c, free, req = std::move(p.request), body = p.in.substr(p.headBytes), log,
                                         deadline = p.accepted + options_.readTimeout]() mutable {
                 try {
                     serve(c, std::move(req), std::move(body), std::move(log), deadline, *free);
@@ -409,11 +415,12 @@ private:
             if (n == 0 || (n < 0 && !wouldBlock()) || late) return drop(p);
             return true;
         }
+        if (p.checked) return !handOver(p);
         const auto n = ::recv(p.socket, tmp, sizeof tmp, 0);
         if (n > 0) p.in.append(tmp, static_cast<size_t>(n));
         const bool gone = n == 0 || (n < 0 && !wouldBlock());
-        LogEntry log;
-        HttpRequest req;
+        LogEntry& log = p.entry;
+        HttpRequest& req = p.request;
         const HeadResult head = parseHead(p.in, req);
         if (head.state == ParseState::NeedMore) {
             if (!gone && !late) return true;
@@ -430,7 +437,9 @@ private:
             refuse(p, *refused, log);
             return true;
         }
-        return !handOver(p, req, head.headBytes, log);
+        p.checked = true;
+        p.headBytes = head.headBytes;
+        return !handOver(p);
     }
 
     static bool drop(Pending& p) {
@@ -480,7 +489,8 @@ private:
                 polled.clear();
                 polled.push_back({socket_, POLLIN, 0});
                 for (const auto& p : pending_)
-                    polled.push_back({p.socket, static_cast<short>(p.out.empty() ? POLLIN : (POLLIN | POLLOUT)), 0});
+                    if (p.closing || !p.checked)  // a waiting one is left alone: its bytes would wake the loop for nothing
+                        polled.push_back({p.socket, static_cast<short>(p.out.empty() ? POLLIN : (POLLIN | POLLOUT)), 0});
                 const int n = pollAll(polled.data(), polled.size(), static_cast<int>(kSlice.count()));
                 if (n < 0 && !wouldBlock()) std::this_thread::sleep_for(kSlice);
                 for (size_t i = 0; i < pending_.size();) {

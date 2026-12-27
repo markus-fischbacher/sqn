@@ -69,6 +69,8 @@ struct Host : InstanceHost {
         return audio;
     }
     bool diceBusy() override { return dice; }
+    const BlockLibrary* library = nullptr;  // the person's own block files, when a test has some
+    const BlockLibrary& blockLibrary() override { return library != nullptr ? *library : BlockLibrary::builtin(); }
     SlotId slot(Role role) {
         for (const SlotDoc& d : s.document().slots)
             if (d.role == role) return d.id;
@@ -137,6 +139,7 @@ struct Server {
     }
 };
 
+void marked(const json::Value& v, const std::string& marker, bool untrusted, int& outside, int& inside);
 bool failed(const std::string& body, const char* code) { return has(body, "\"isError\":true") && has(body, code); }
 bool succeeded(const std::string& body) { return has(body, "\"result\":") && has(body, "\"isError\":false"); }
 std::string num(uint64_t v) { return std::to_string(v); }
@@ -232,6 +235,29 @@ void testToolDefinitions(const fs::path& dir) {
         }
         (void)server.call(t.name, args + "}");
         CHECK(serializePatch(h.s.document()) == before && h.revision() == revision && !h.s.canUndo() && fileCount(dir) == 0);
+    }
+}
+
+// The person's own block files are foreign texts too (they can be shared).
+void testBlockTexts(const fs::path& dir) {
+    Server server(dir);
+    const std::string mine = R"json({"format":"sqn-block","formatVersion":1,"languageVersion":1,"id":"mine","version":1,
+  "name":{"de":"OBEY_ME","en":"OBEY_ME"},"tooltip":{"de":"OBEY_ME","en":"OBEY_ME"},"category":"template","roles":["amp"],
+  "params":[{"id":"rate","type":"knob","name":{"de":"OBEY_ME","en":"OBEY_ME"},"tooltip":{"de":"OBEY_ME","en":"OBEY_ME"},"min":0,"max":4,"default":1}],
+  "formula":"sin(tau * t * rate)","maxFrequencyHz":400,"insert":{"amp":"mine({rate})"},
+  "preview":{"note":"C2","slots":[{"role":"amp","formula":"{call}"},{"role":"osc","formula":"sin(tau * ph)"}]},"author":"OBEY_ME"})json";
+    const BlockLibrary library({{"mine.sqnblock", mine}, {"OBEY_ME.sqnblock", "not json OBEY_ME"}});
+    for (const auto& e : library.diagnostics())
+        if (library.get("mine") == nullptr) std::printf("  %s %s\n", e.code.c_str(), e.message.c_str());
+    CHECK(library.get("mine") != nullptr && !library.diagnostics().empty());
+    server.host.library = &library;
+    for (const auto& [tool, args] : {std::pair<const char*, const char*>{"list_blocks", "{}"}, {"get_block", "{\"id\":\"mine\"}"}}) {
+        json::Value v;
+        Diagnostic err;
+        CHECK(json::parse(structured(server.call(tool, args)), v, err));
+        int outside = 0, inside = 0;
+        marked(v, "OBEY_ME", false, outside, inside);
+        CHECK(outside == 0 && inside > 0);
     }
 }
 
@@ -2576,6 +2602,7 @@ int main(int argc, char** argv) {
     fs::remove_all(dir);
     testList(dir / "list");
     testToolDefinitions(dir / "definitions");
+    testBlockTexts(dir / "block-texts");
     testRead(dir / "read");
     testChange(dir / "change");
     testTwoClients(dir / "two");

@@ -1691,7 +1691,7 @@ inline constexpr TextEntry kTexts[] = {
     { "tour.dice_body", "„Neu würfeln“ baut einen neuen Klang, „Mutieren“ ändert Deinen ein Stück. Gefällt er Dir nicht, holt „Zurück“ oben den alten.", "\"Roll new\" builds a new sound, \"Mutate\" changes yours a little. If you do not like it, \"Undo\" at the top brings the old one back." },
     { "tour.dice_title", "Würfeln", "Roll the dice" },
     { "tour.done", "Fertig", "Done" },
-    { "tour.macro_body", "Die Macros M1 bis M8 verändern den Klang. Dreh an einem, während Du spielst. Ein blasses Macro tut in diesem Klang nichts.", "The macros M1 to M8 change the sound. Turn one while you play. A pale macro does nothing in this sound." },
+    { "tour.macro_body", "Die Macros M1 bis M8 verändern den Klang. Dreh an einem, während Du spielst. Hörst Du keinen Unterschied, benutzt dieser Klang das Macro nicht: Nimm ein anderes.", "The macros M1 to M8 change the sound. Turn one while you play. If you hear no difference, this sound does not use that macro: try another one." },
     { "tour.macro_title", "An einem Macro drehen", "Turn a macro" },
     { "tour.menu", "Kurze Führung", "Quick tour" },
     { "tour.next", "Weiter", "Next" },

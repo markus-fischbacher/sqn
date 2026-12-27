@@ -3332,8 +3332,8 @@
   "en": "Turn a macro"
  },
  "tour.macro_body": {
-  "de": "Die Macros M1 bis M8 verändern den Klang. Dreh an einem, während Du spielst. Ein blasses Macro tut in diesem Klang nichts.",
-  "en": "The macros M1 to M8 change the sound. Turn one while you play. A pale macro does nothing in this sound."
+  "de": "Die Macros M1 bis M8 verändern den Klang. Dreh an einem, während Du spielst. Hörst Du keinen Unterschied, benutzt dieser Klang das Macro nicht: Nimm ein anderes.",
+  "en": "The macros M1 to M8 change the sound. Turn one while you play. If you hear no difference, this sound does not use that macro: try another one."
  },
  "tour.dice_title": {
   "de": "Würfeln",

@@ -2,12 +2,27 @@
 
 [Deutsche Fassung](installation.md) (authoritative)
 
-As of 24 December 2026. **Draft for the beta (M3).** No Mac package is published for download yet. `tools/package-mac.sh` builds it (version 0.2.0): a ZIP `SQN-<version>-<commit>-mac-arm64.zip` with `Sine Qua Non.vst3`, `Sine Qua Non.component`, `Sine Qua Non.app`, a short form of these steps (`README.txt`), the licences and `SOURCE.txt` (the source code of exactly this build). Walk through this note once with the real package before sending it out.
+As of 27 December 2026. **Draft for the beta 0.3.0.** No Mac package is published for download yet. What has been tried is listed [at the end](#what-has-not-been-tried).
+
+## What the download contains
+
+A ZIP `SQN-<version>-<build>-mac-arm64.zip` (SQN is short for Sine Qua Non, `<build>` the short id of the source code), about 23 MB. Unzipped it is a folder of the same name (about 50 MB):
+
+| In the folder | What it is |
+| --- | --- |
+| `Sine Qua Non.vst3` | plug-in, VST3 format |
+| `Sine Qua Non.component` | plug-in, AU (Audio Unit) format |
+| `Sine Qua Non.app` | the app, plays without a DAW |
+| `README.txt` | a short form of these steps, German and English |
+| `CHANGELOG.md` | what is new |
+| `LICENSE`, `THIRD_PARTY_LICENSES.md`, `SBOM.spdx.json`, `licenses/` | licences and bill of materials |
+| `SOURCE.txt` | where the source code of exactly this build is |
 
 ## You need
 
 - a Mac with **Apple Silicon** (M1 or newer) and **macOS 11** or newer. Intel Macs do not work.
 - Ableton Live (VST3 or AU) or Logic Pro (AU). Without a DAW the app is enough.
+- about 150 MB of free space for the ZIP, the unzipped folder and the installed files.
 
 ## Why macOS warns you
 
@@ -15,9 +30,9 @@ The beta is only ad-hoc signed and not notarized by Apple. macOS does not know t
 
 ## Install
 
-1. Download and unzip.
+1. Download and unzip (double-click). Safari may already have unzipped it: then the folder itself is in "Downloads".
 2. **Remove the quarantine flag.** macOS marks downloads. Open Terminal, type `xattr -dr com.apple.quarantine ` (with a trailing space), drag the unzipped folder into the window and press Return. No message appears.
-3. Copy the files (in Finder: Go → Go to Folder…; create `VST3` or `Components` if missing):
+3. Copy the files. Finder hides the `Library` folder in your user folder: use Go → Go to Folder… (Shift+Cmd+G) and type the path from the table. Create `VST3` or `Components` if missing.
 
 | File | Folder |
 | --- | --- |
@@ -29,6 +44,13 @@ The beta is only ad-hoc signed and not notarized by Apple. macOS does not know t
 
 4. Quit your DAW completely and start it again.
 
+## The first sound
+
+- **App:** open `Sine Qua Non` from "Applications", choose a starting point (for example "Bass") and play the keys A, S, D, F.
+- **DAW:** create a MIDI or instrument track, put Sine Qua Non on it (Logic: AU Instruments → Klirrwerk → Sine Qua Non), arm the track and play.
+
+Start quietly. No sound? Click the level meter at the top of the window.
+
 ## If macOS still blocks it
 
 For the app (Apple documents this for apps):
@@ -38,7 +60,15 @@ For the app (Apple documents this for apps):
 3. Click **Open Anyway**. The button stays for about an hour after your attempt.
 4. Confirm ("Open") and enter your login password.
 
-The old way (Control-click → Open) no longer works since macOS 15 (Sequoia). Apple does not document a separate way for plug-ins inside a DAW. Use step 2 above (remove the quarantine flag).
+The old way (Control-click → Open) no longer works since macOS 15 (Sequoia).
+
+Apple does not document a separate way for plug-ins inside a DAW. If you skipped step 2 and the DAW does not find or load SQN, remove the quarantine flag from the copied files and start the DAW again. In Terminal, all on one line:
+
+```sh
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Sine Qua Non.vst3" ~/Library/Audio/Plug-Ins/Components/"Sine Qua Non.component" "/Applications/Sine Qua Non.app"
+```
+
+If one of the three files is not there, `xattr` only says so for that one.
 
 ## Finding the plug-in
 
@@ -49,25 +79,45 @@ The old way (Control-click → Open) no longer works since macOS 15 (Sequoia). A
 - Click **Rescan**. If SQN is still missing, hold Option and click "Rescan".
 - Automation: Live does not list every knob. Press "Configure" in the plug-in title bar and move the knob in SQN.
 
-**Logic Pro:** restart Logic. If SQN is missing, open the Plug-in Manager (Logic Pro → Settings → Plug-in Manager), select SQN and choose "Reset & Rescan Selection".
+**Logic Pro:** restart Logic. It checks new Audio Units at the start. If SQN is missing, open the Plug-in Manager (Logic Pro → Settings → Plug-in Manager), select SQN and choose "Reset & Rescan Selection". If SQN is not listed there either, restart the Mac.
+
+## Installing a newer version
+
+1. Quit the DAW and the app.
+2. Move the three old files (table above) to the Trash. This way nothing old stays between the new files.
+3. Install as above, **including step 2** (quarantine). Every download is marked anew.
+
+Your settings, presets and recordings stay, they are elsewhere. Projects using SQN find the new version because the ids stay the same. A sound that the new version saved with new features may not open in an older one; keep the old ZIP if you want to go back, and copy important projects first.
 
 ## Where your files are
 
 | Location | Content |
 | --- | --- |
-| `~/Library/Klirrwerk/SQN/` | `settings.xml`, folders `Presets`, `Blocks`, `Themes` |
+| `~/Library/Klirrwerk/SQN/` | settings (`settings.xml`, which also holds the app's last sound), folders `Presets`, `Blocks`, `Themes`, `mcp` (token of the AI access) |
 | `~/Music/Sine Qua Non/` | recordings made in the app (default, can be changed) |
+| where you put them | `.sqnpatch` files and diagnostics files |
 | your DAW projects | the sound of every SQN track |
 
 ## Uninstall
 
 1. Quit the DAW and the app.
 2. Move the three files from the table under "Install" to the Trash.
-3. Only if you want to remove **everything**: also `~/Library/Klirrwerk/SQN/` and `~/Music/Sine Qua Non/`. Your presets and recordings are then gone.
 
-Projects using SQN will report a missing plug-in.
+The places in the table above **stay** on your Mac. Only if you want to remove **everything**:
 
-## Sources (read 24 December 2026)
+3. also delete `~/Library/Klirrwerk/SQN/` and `~/Music/Sine Qua Non/`. Your presets and recordings are then gone.
+4. If you had set up AI access, remove the entry for SQN from your AI program.
+
+Projects using SQN will report a missing plug-in. What macOS and your DAW cache themselves (for example the plug-in list) is not listed here.
+
+## What has not been tried
+
+As of 27 December 2026:
+
+- **Checked** with a locally built package: file names, sizes, ad-hoc signature, arm64, that `xattr -dr` removes the mark in the unzipped folder and the signature is still valid afterwards.
+- **Not executed:** the installation itself (nothing was copied into the plug-in folders or "Applications"), a download through a browser, the macOS message and "Open Anyway", the steps in Ableton Live and Logic Pro with this package, the rescan of the Audio Unit, installing over an older version, and uninstalling.
+
+## Sources (read 24 December 2026, not read again on 27 December)
 
 - [Apple: open an app from an unidentified developer](https://support.apple.com/guide/mac-help/mh40616/mac)
 - [Apple: safely open apps on your Mac](https://support.apple.com/en-us/102445)

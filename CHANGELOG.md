@@ -5,12 +5,18 @@ What changes for people who play Sine Qua Non (formula synthesizer). Newest firs
 
 ## Unreleased
 
-The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
+The coming beta, version 0.3.0. Changes since the preview `v0.2.0-preview.4`.
 
 ### New
 
+- **A Mac package** (Apple Silicon) with the plug-ins and the app. It is not notarized by Apple; the enclosed note says how to install it.
+  The earlier previews were for Windows only.
 - **AI access (MCP).** An AI program on your computer can read and change your sound; its changes wait for your OK.
-  It is off until you switch it on, and SQN listens only on this computer. What your AI program reads goes to its provider.
+  It can also build new presets, marked "by AI". It is off until you switch it on, and SQN listens only on this computer. What your AI program
+  reads goes to its provider.
+- **AI without asking:** you can switch "Ask before every change" off. The AI then changes your sound at once and saves presets without showing
+  them first. Undo takes its changes back; saved presets stay.
+- **A guard for AI changes:** until you press "Keep sound", the limiter is on and lets through at most 5 dB above your master.
 - **An icon** for the app and the plug-in: a sine wave between brackets.
 - **Dice.** "Roll" builds a new kick, bass, arp, pad, stab or effect sound from fixed rules (random numbers, no AI), "Mutate" changes the sound you have. Locks keep
   what you like, every throw has a seed you can copy, and every throw is checked for silence and level before you hear it. One undo step per throw.
@@ -33,7 +39,9 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 - **Deleting a slot on the canvas** joins what led into it with what it fed; what cannot be joined is cut. One undo step.
 - A **MIDI lamp** and SQN's own **CPU load** in the status line.
 - "Add slot" and "Library" stay visible in a bar under the slots; the Master has its slider in small windows too.
-- "About Sine Qua Non" is also in the plug-in's settings menu.
+- **Jump** between a formula and what it uses: Cmd-click `k1`, `m1` or `s2` in a formula, or right-click a knob or macro and pick "Go to".
+  A renamed knob or macro still shows its id, for example "Cutoff (k1)".
+- "About Sine Qua Non" is also in the plug-in's settings menu, now with privacy and trademark notes.
 
 ### Changed
 
@@ -45,6 +53,9 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 ### Fixed
 
 - Deleting, moving or inserting a slot now also keeps the control formulas of morph nodes pointing at the same slots.
+- Dragging a handle on a curve could make a value jump.
+- At sample rates other than 48 kHz a released note could stop at another time; at 96 kHz some sounds lost their tail.
+- Very many notes at once could cause dropouts. At most 32 voices now fade out besides the 32 that can play; beyond that the oldest fading one is cut.
 - A note could sound for ever after you bypassed the plug-in; held notes and echoes could come back after the DAW asked for silence.
 - Saving a project while you were editing could damage it or crash the DAW; loading from a DAW background thread could hang.
 - A held note could sound for ever if you switched from Poly to Mono or Legato and struck the same key again.

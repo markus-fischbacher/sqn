@@ -472,7 +472,7 @@ Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_
 - **Anzeige** in der Kopfzeile: aus = nichts, an = klein, leuchtet bei Aktivität. Geänderte Knoten und Regler blinken kurz.
 - **Aktivitätsprotokoll:** Zeit, Client-Name, Werkzeug, Ergebnis. Auch abgelehnte Anfragen, gespeicherte Presets und ob Ton mitgeschickt wurde. Nur im Speicher, ohne Token.
 - **Anzeigename der Instanz** (entschieden O19): Spurname vom Host, sonst Patch-Name. Den Spurnamen holt der Code noch nicht ab.
-- **Bestätigungsmodus** (entschieden O18): **Standard an.** Ausschalten kannst nur Du, und nur im Plugin. Eine Änderung wird ein **Vorschlag**. Das Werkzeug antwortet sofort mit `proposal_id` und „wartet“; der Client fragt mit `get_proposal` nach. **Warum:** Die Anfrage darf nicht minutenlang offen bleiben. Übernehmen geht nur im Plugin. Hat sich die Revision inzwischen geändert, verfällt der Vorschlag. Das gilt für alles, was ändert oder speichert, auch `undo`, `roll_dice` (der fertige Wurf wartet) und `save_preset` ohne Entwurf. Ein Vorschlag, einen Entwurf zu speichern, verfällt nur durch die Zeit (5.3).
+- **Bestätigungsmodus** (entschieden O18): **Standard an.** Ausschalten kannst nur Du, und nur im Plugin. Eine Änderung wird ein **Vorschlag**. Das Werkzeug antwortet sofort mit `proposal_id` und „wartet“; der Client fragt mit `get_proposal` nach. **Warum:** Die Anfrage darf nicht minutenlang offen bleiben. Übernehmen geht nur im Plugin. Hat sich die Revision inzwischen geändert, verfällt der Vorschlag. Der Master zählt nicht mit (Entscheidung von Maxx, 27.12.2026): Drehst Du nur am Master, bleibt der Vorschlag liegen, und Übernehmen lässt den Master, wie er dann steht. **Warum:** Er ist Deine Abhörlautstärke, die KI kann ihn nicht ändern. Nur ein Vorschlag für `undo` verfällt auch dann, denn er gilt nur, solange der Schritt der KI der letzte ist. Das gilt für alles, was ändert oder speichert, auch `undo`, `roll_dice` (der fertige Wurf wartet) und `save_preset` ohne Entwurf. Ein Vorschlag, einen Entwurf zu speichern, verfällt nur durch die Zeit (5.3).
 - **Undo:** Jede Anfrage ist ein Schritt „Von MCP“. Der Verlauf kennt heute keine Beschriftung (`Session::Entry`), das muss ergänzt werden. Eine KI-Änderung leert wie jede Änderung den Wiederholen-Stapel.
 
 Alle Texte der Oberfläche kommen aus der Texttabelle, deutsch und englisch.
@@ -497,7 +497,7 @@ CI prüft: jedes Werkzeug hat Beschreibung, Schema, Beispiel; jede genannte ID e
 - Falscher `Host`, fehlendes Token, abweichende Header, fremde Version, kaputtes und tief verschachteltes JSON, langsame Anfrage, fünfte Verbindung, Rate-Limit.
 - Instanz während eines Auftrags löschen; Projekt während eines Renders schließen; letzte Instanz entladen.
 - Blockierter Message-Thread: Fehler nach Ablauf, **keine** späte Ausführung.
-- Zwei Clients, gleiche Revision: der zweite bekommt M006. Laufende Automation: **kein** M006.
+- Zwei Clients, gleiche Revision: der zweite bekommt M006. Laufende Automation oder nur der Master bewegt: **kein** M006.
 - Master: `load_patch` und `load_preset` ändern ihn nicht.
 - Limiter: `set_setting` abgelehnt; `load_patch` und `load_preset` laden, Deine Limiter-Einstellungen bleiben, M014 steht im Ergebnis.
 - `render_preview`: ohne `include_audio` kein Ton; mit Ton bei Schalter aus nur Messwerte und M018; bei Schalter an gültige WAV (16 Bit, 48 kHz, 4 s), Mono bei gleichen Kanälen, Antwort unter 1,5 MiB, keine neue Datei auf der Platte; gleicher Patch mit gleichen Angaben zweimal gibt gleiche Bytes; Note, Anschlag und Dauer außerhalb des Bereichs werden abgelehnt; Regler-Drehen und Spielen während des Renders ändern nichts am Ton.
@@ -623,7 +623,7 @@ Wo der Bau vom Text abweicht oder ihn ergänzt:
 - Die Rate-Grenze zählt erst nach der Token-Prüfung. **Warum:** Sonst könnte ein Fremder Deinem KI-Programm das Kontingent wegnehmen.
 - Ohne gültigen Kopf samt Token gibt es keinen Verbindungs-Thread. Solche Verbindungen haben 1 s Zeit, höchstens 16 zugleich, die älteste weicht. **Warum:** Fremde sollen Dein KI-Programm nicht aussperren.
 - Die Portsuche läuft nicht auf dem Oberflächen-Thread und hat 3 s Zeit. Schlägt der Start fehl, versucht SQN es nach 10 s wieder.
-- Die eigene Nummer aus O11 ist `Session::contentRevision()`.
+- Die eigene Nummer aus O11 ist `Session::contentRevision()`. Schritte, die nur den Master bewegen, zählt sie seit dem 27.12.2026 auch nicht.
 
 ### 13.4 Sicherheitsprüfung des Grundgerüsts
 

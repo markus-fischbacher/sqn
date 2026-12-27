@@ -643,6 +643,29 @@ void testConfirm(const fs::path& dir) {
     h.s.execute(makeFormulaEdit(h.s.document(), osc, "sin1(ph * 7.0)"));
     CHECK(server.services.proposals.accept(last) == AcceptStatus::Expired && h.formula(osc) == "sin1(ph * 7.0)");
 
+    // Not so the master: it is the person's volume, and nothing a client does can move it (owner, 27.12.2026).
+    CHECK(succeeded(set("sin1(ph * 6.0)")));
+    last = server.services.proposals.list(server.id).back().id;
+    const uint64_t current = h.revision();
+    CHECK(h.s.execute(SetSetting{Setting::MasterGainDb, -20}).ok && h.s.undo().ok && h.s.redo().ok && h.s.execute(SetSetting{Setting::MasterGainDb, -25}).ok);
+    CHECK(h.revision() == current && server.services.proposals.get(server.id, last)->state == ProposalState::Waiting);
+    CHECK(server.services.proposals.accept(last) == AcceptStatus::Accepted && h.formula(osc) == "sin1(ph * 6.0)");
+    CHECK(h.setting(Setting::MasterGainDb) == -25);
+    // A whole patch was read at the old volume: accepting it keeps the one of now.
+    Document whole = h.s.document();
+    whole.name = "whole";
+    CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + jstr(serializePatch(whole))))));
+    last = server.services.proposals.list(server.id).back().id;
+    CHECK(h.s.execute(SetSetting{Setting::MasterGainDb, -40}).ok);
+    CHECK(server.services.proposals.accept(last) == AcceptStatus::Accepted && h.s.document().name == "whole" && h.setting(Setting::MasterGainDb) == -40);
+    // An undo waits only while the AI's step is the last one; the limiter is no volume control.
+    CHECK(succeeded(server.call("undo", server.write())));
+    last = server.services.proposals.list(server.id).back().id;
+    CHECK(h.s.execute(SetSetting{Setting::MasterGainDb, -30}).ok && server.services.proposals.accept(last) == AcceptStatus::Expired);
+    CHECK(succeeded(set("sin1(ph * 9.0)")));
+    last = server.services.proposals.list(server.id).back().id;
+    CHECK(h.s.execute(SetSetting{Setting::LimiterCeilingDb, -9}).ok && server.services.proposals.accept(last) == AcceptStatus::Expired);
+
     CHECK(server.services.proposals.list(server.id).size() > 0);
     server.services.proposals.clearDecided(server.id);
     CHECK(server.services.proposals.list(server.id).empty());

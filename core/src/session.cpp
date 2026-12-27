@@ -278,7 +278,7 @@ bool Session::compileAndPublish() {
     return handedOver;
 }
 
-void Session::commit(Cause cause, uint32_t mask) {
+void Session::commit(Cause cause, uint32_t mask, bool onlyMaster) {
     ++revision_;
     // Undo, redo, A/B or the dice's history between the steps of an AI make nothing the person's: while the sound holds
     // unreleased changes only their own edits (execute) and a load do.
@@ -296,7 +296,7 @@ void Session::commit(Cause cause, uint32_t mask) {
         for (std::string& c : lastGoodControl_) c.clear();
     }
     if (cause != Cause::Host) {
-        ++contentRevision_;
+        if (!onlyMaster) ++contentRevision_;
         held_.clear();  // a real change: the rejected state no longer stands in for the patch
     }
     // Fast path: with a Synth attached, knob and macro values (and names, ranges) go straight to its live block. The
@@ -507,6 +507,13 @@ void Session::keepOwnSound(const Document& next) {
     personSound_ = std::make_shared<const Document>(doc_);
 }
 
+namespace {
+bool movesMaster(const Command& c) {
+    const SetSetting* s = std::get_if<SetSetting>(&c.v);
+    return s != nullptr && s->setting == Setting::MasterGainDb;
+}
+}  // namespace
+
 CommandResult Session::execute(const Command& cmd) {
     if (notifying_) return busy();
     Document next = doc_;
@@ -544,7 +551,7 @@ CommandResult Session::execute(const Command& cmd) {
     record(done, aiBefore);
     // Only now: the history keeps the mark, so that a redo on other values does not lose it. Not in the middle of a drag.
     if (!mcpMark_ && gestureDepth_ == 0) dropMarkIfKept(doc_);
-    commit(Cause::Command, mask);
+    commit(Cause::Command, mask, done.size() == 1 && movesMaster(r.resolved));
     return r;
 }
 
@@ -602,7 +609,9 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
     from.pop_back();
     Document tmp = doc_;
     uint32_t mask = 0;
-    for (const Command& c : undoing ? e.inverse : e.forward) {
+    const std::vector<Command>& steps = undoing ? e.inverse : e.forward;
+    const bool onlyMaster = std::all_of(steps.begin(), steps.end(), movesMaster);
+    for (const Command& c : steps) {
         CommandResult x = applyCommand(tmp, c, false);
         if (!x.ok) {
             undo_.clear();
@@ -628,7 +637,7 @@ CommandResult Session::step(std::deque<Entry>& from, std::deque<Entry>& to, bool
     keepOwnSound(tmp);
     doc_ = std::move(tmp);
     to.push_back(std::move(e));
-    if (r.changed) commit(undoing ? Cause::Undo : Cause::Redo, mask);
+    if (r.changed) commit(undoing ? Cause::Undo : Cause::Redo, mask, onlyMaster);
     return r;
 }
 

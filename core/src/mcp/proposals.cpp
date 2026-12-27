@@ -33,8 +33,10 @@ void ProposalStore::expire() {
         const bool late = at - i.p.made >= (i.p.newSound ? kWaitingTimeoutNew : kWaitingTimeout);
         // After "Klang behalten" a warning was measured against a sound that no longer counts, after a new sample rate at a
         // rate that no longer plays: read and propose again.
+        // An undo is for the AI's own last step only: any step of the person on top, even of the master, ends it.
         const bool stale = i.p.tool != "save_preset" &&
-                           (i.host->session().releases() != i.releases || i.host->session().sampleRate() != i.sampleRate);
+                           (i.host->session().releases() != i.releases || i.host->session().sampleRate() != i.sampleRate ||
+                            (i.p.tool == "undo" && !i.host->session().topStepIsMcp()));
         if (late || (!i.p.newSound && (stale || i.host->session().contentRevision() != i.p.revision))) {
             i.p.state = ProposalState::Expired;
             i.p.timedOut = late;

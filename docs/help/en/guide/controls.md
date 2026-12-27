@@ -124,6 +124,7 @@ Every slot node shows the slot's curve in small, in the colour and line style of
 | **Enter** in the search field | On to the list |
 | Arrow up and down | Choose a preset |
 | **Enter** or a click | Load |
+| Double-click | Load and close the list |
 | Click the heart | Mark or unmark as favourite |
 | Drag a file ending in `.sqnpatch` onto the window | Import it as your own preset |
 

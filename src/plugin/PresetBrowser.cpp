@@ -660,8 +660,14 @@ void PresetBrowser::listBoxItemClicked (int i, const juce::MouseEvent& e)
 {
     if (const auto* p = rowPreset (i); p != nullptr && e.x < kHeartWidth)
         setFavourite (p->key, shown->favourites.count (p->key) == 0);
-    else
+    else if (p == nullptr || e.getNumberOfClicks() < 2 || p->key != loadedKey)  // the first click of a double click has loaded it
         returnKeyPressed (i);
+}
+
+void PresetBrowser::listBoxItemDoubleClicked (int i, const juce::MouseEvent& e)
+{
+    if (rowPreset (i) != nullptr && e.x >= kHeartWidth)
+        actions.close();
 }
 
 void PresetBrowser::returnKeyPressed (int i)

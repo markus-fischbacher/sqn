@@ -124,6 +124,7 @@ In jedem Slot-Knoten siehst Du klein die Kurve des Slots, in der Farbe und Linie
 | **Enter** im Suchfeld | Weiter in die Liste |
 | Pfeil hoch und runter | Preset wählen |
 | **Enter** oder Klick | Laden |
+| Doppelklick | Laden und die Liste schließen |
 | Klick auf das Herz | Als Favorit merken oder entfernen |
 | Eine Datei mit der Endung `.sqnpatch` auf das Fenster ziehen | Als eigenes Preset importieren |
 

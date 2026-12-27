@@ -1,0 +1,12 @@
+"title" = "Sine Qua Non – Formel-Synthesizer";
+"vst3_title" = "VST3-Plugin";
+"vst3_description" = "Für Ableton Live und andere DAWs mit VST3. Nach /Library/Audio/Plug-Ins/VST3.";
+"au_title" = "AU-Plugin (Audio Unit)";
+"au_description" = "Für Logic Pro, GarageBand und Live. Nach /Library/Audio/Plug-Ins/Components.";
+"app_title" = "App";
+"app_description" = "Sine Qua Non ohne DAW spielen. Nach /Programme.";
+"support_title" = "Lizenztexte und Deinstallation";
+"intel_title" = "Dieser Mac hat keinen Apple-Chip";
+"intel_message" = "Sine Qua Non läuft nur auf Macs mit Apple Silicon (M1 oder neuer). Auf einem Intel-Mac funktioniert es nicht, darum wird nichts installiert.";
+"old_macos_title" = "Dein macOS ist zu alt";
+"old_macos_message" = "Du brauchst macOS 11 oder neuer. Aktualisiere macOS und starte die Installation noch einmal.";

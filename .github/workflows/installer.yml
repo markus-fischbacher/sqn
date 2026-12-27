@@ -1,0 +1,46 @@
+name: installer
+
+# The Mac installer (.pkg): build it from the same bundles as the ZIP, install it on a fresh runner, check, uninstall.
+# Started by hand only (macOS runners are scarce, no required check). Nothing is released; the package is a workflow artifact.
+# The logic is in tools/, this file only calls it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/mac-installer] # temporary, to try the workflow once
+
+permissions: {}
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac installer (arm64)
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      SQN_JOBS: '3'
+      PLUGINVAL_TAG: 'v1.0.4' # the same as in build.yml (tools/tests/test_installer.py)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build the ZIP
+        run: tools/package-mac.sh dist
+      - name: Build the installer
+        run: tools/package-installer-mac.sh dist/SQN-*-mac-arm64.zip
+      - name: Install, check, uninstall (this runner only)
+        run: tools/installer_test_mac.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: installer-mac
+          path: |
+            dist/*.pkg
+            dist/*.pkg.sha256
+          if-no-files-found: ignore
+          retention-days: 7

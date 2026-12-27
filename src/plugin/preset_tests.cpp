@@ -886,6 +886,49 @@ void browserTests()
     rig.settle();
     CHECK (nameOf (p) == "My Bass" && p.presets().modified());
 
+    // A double click loads once (the notice about lost changes stays) and closes; on the heart it only marks. One click leaves it open.
+    {
+        const auto click = [&] (const juce::String& name, int x, int clicks)
+        {
+            auto& box = ed.presetBrowser()->listBox();
+            const int row = ed.presetBrowser()->findRow (name);
+            box.scrollToEnsureRowIsOnscreen (row);
+            auto* c = box.getComponentAt (box.getRowPosition (row, true).getCentre());  // the row itself: it passes the clicks on
+            CHECK (row >= 0 && c != nullptr && c != &box);
+            if (c == nullptr)
+                return;
+            const auto now = juce::Time::getCurrentTime();
+            const juce::Point<float> at (static_cast<float> (x), 5.0f);
+            for (int n = 1; n <= clicks; ++n)
+            {
+                const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, now, at, now, n, false);
+                c->mouseDown (e);
+                c->mouseUp (e);
+                if (n == 2)
+                    c->mouseDoubleClick (e);
+            }
+            pump (30);
+        };
+        const auto depth = p.session().undoDepth();
+        click ("Kick", 60, 1);
+        CHECK (ed.presetBrowser() != nullptr && nameOf (p) == "Kick" && p.session().undoDepth() == depth + 1);
+        p.undo();
+        rig.settle();
+        CHECK (nameOf (p) == "My Bass" && p.presets().modified());
+        click ("Kick", 5, 2);
+        rig.settle();
+        CHECK (ed.presetBrowser() != nullptr && nameOf (p) == "My Bass" && p.presetService().list()->favourites.size() == 1);
+        click ("Kick", 5, 1);
+        rig.settle();
+        CHECK (p.presetService().list()->favourites.empty());
+        click ("Kick", 60, 2);
+        CHECK (ed.presetBrowser() == nullptr && nameOf (p) == "Kick" && p.session().undoDepth() == depth + 1);
+        CHECK (ed.statusText().contains (ui::tr (ui::Text::preset_discarded)));
+        p.undo();
+        b = &rig.open();
+        CHECK (nameOf (p) == "My Bass" && p.presets().modified());
+    }
+
     // Save writes over the own preset without a question.
     press (b->footerButton ("save"));
     rig.settle();

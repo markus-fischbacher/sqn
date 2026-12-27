@@ -24,6 +24,7 @@ The coming beta, version 0.3.0. Changes since the preview `v0.2.0-preview.4`.
 - **Block library and science sounds.** 20 building blocks (FM, membranes, Chebyshev shaping, Euclidean rhythms and more) and whole sounds to
   start from, with a "Listen" button before you insert anything.
 - **Preset browser** with search, categories, tags, favourites, your own presets, A/B comparison and drag and drop of `.sqnpatch` files.
+  A click loads a preset, a double-click also closes the browser.
 - **34 factory presets.** They also appear in your DAW's own preset list.
 - **New formula functions:** `noise()`, `pink()`, `randstep(rate)`, `logistic(r, rate)`, `lorenz(freq)`, `phasor(f)` and the band-limited waves
   `blsaw`, `blsqr`, `bltri`.

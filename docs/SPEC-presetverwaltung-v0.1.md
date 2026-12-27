@@ -161,7 +161,7 @@ Tags:      [▾ 2 gewählt]
 - Sortiert nach Kategorie (Reihenfolge aus Abschnitt 3), darin nach Name ohne Groß/Klein. Werks- und eigene Presets stehen gemischt, eigene tragen eine Marke (Form, nicht nur Farbe).
 - Suche in Name, Autor, Beschreibung und Tags (Kennung, deutsches und englisches Wort). Groß/Klein und Umlaut-Punkte zählen nicht. Mehrere Wörter müssen alle vorkommen. Formeltext wird nicht durchsucht.
 - Filter wirken zusammen: genau eine Kategorie oder „Alle“, mehrere Tags (alle müssen passen), Favoriten, Herkunft. Suche und Filter gelten, bis das Plugin-Fenster schließt, und stehen nicht im Patch.
-- Ein Klick oder Enter lädt. Der Browser bleibt offen, damit man durchhören kann. Kein Anhören beim Überfahren.
+- Ein Klick oder Enter lädt. Der Browser bleibt offen, damit man durchhören kann. Ein Doppelklick lädt und schließt ihn (Maxx, 27.12.2026). Kein Anhören beim Überfahren.
 - **Vor und Zurück** gehen durch die gerade gefilterte Liste und springen am Ende an den Anfang. Ist das geladene Preset nicht darin, gilt der erste Eintrag.
 
 **Tastatur:** Pfeil auf/ab wählt, Enter lädt, Esc schließt, Cmd+F setzt in die Suche, Tab wandert durch die Bedienelemente. Tasten wirken nur, wenn das Plugin den Fokus hat. In der App behält das Suchfeld seine Tasten, die Computertastatur spielt dann keine Töne (freigegebene Regel für Textfelder).

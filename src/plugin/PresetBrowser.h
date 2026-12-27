@@ -95,6 +95,7 @@ private:
     int getNumRows() override { return rows.size(); }
     void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
     void listBoxItemClicked (int row, const juce::MouseEvent&) override;
+    void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     void returnKeyPressed (int row) override;
     void selectedRowsChanged (int) override;
     juce::String getNameForRow (int row) override { return rowText (row); }

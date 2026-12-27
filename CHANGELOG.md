@@ -22,6 +22,9 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
   `blsaw`, `blsqr`, `bltri`.
 - **A macro can drive the filter resonance.**
 - **Start of the oscillation:** "same" or "varying", per sound. With "varying", repeated notes sound less mechanical.
+- **Quick tour** on the first start: four short steps (choose a sound, turn a macro, roll the dice, save). Skip it at once; the gear
+  menu starts it again. The "First steps" help page is now a five-minute quick start.
+- **Open the help in your browser:** a button in the help writes it as a file on your computer. Nothing goes over the network.
 - **"No sound?"** tells you why the notes you play stay silent.
 - **Save diagnostics** (gear menu): a text file for bug reports that you read and send yourself. SQN sends nothing.
 - **Help:** first steps, the screen, formulas, macros, morph, DAW notes, a glossary and all keys and mouse actions, in German and English.

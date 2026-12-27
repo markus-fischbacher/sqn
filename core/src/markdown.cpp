@@ -103,6 +103,89 @@ std::string resolveLink(std::string_view cur, std::string_view target) {
     return inReference ? "reference/" + t : t;
 }
 
+namespace {
+std::string escapeHtml(std::string_view s) {
+    std::string r;
+    for (const char c : s)
+        switch (c) {
+            case '&': r += "&amp;"; break;
+            case '<': r += "&lt;"; break;
+            case '>': r += "&gt;"; break;
+            case '"': r += "&quot;"; break;
+            case '\'': r += "&#39;"; break;
+            default: r += c;
+        }
+    return r;
+}
+
+std::string inlineHtml(const Spans& spans, const std::function<std::string(const std::string&)>& href) {
+    std::string r;
+    for (const auto& s : spans) {
+        std::string t = escapeHtml(s.text);
+        if (s.code) t = "<code>" + t + "</code>";
+        if (s.italic) t = "<em>" + t + "</em>";
+        if (s.bold) t = "<strong>" + t + "</strong>";
+        if (!s.link.empty()) {
+            const std::string to = href(s.link);
+            if (!to.empty()) t = "<a href=\"" + escapeHtml(to) + "\">" + t + "</a>";
+        }
+        r += t;
+    }
+    return r;
+}
+}  // namespace
+
+std::string toHtml(const Document& d, const std::function<std::string(const std::string&)>& href) {
+    std::string r;
+    std::string list;  // the open list tag
+    const auto endList = [&] {
+        if (!list.empty()) r += "</" + list + ">\n";
+        list.clear();
+    };
+    for (const auto& b : d.blocks) {
+        const bool item = b.kind == Block::Kind::Bullet || b.kind == Block::Kind::Numbered;
+        const std::string tag = b.kind == Block::Kind::Numbered ? "ol" : "ul";
+        if (!item || tag != list) endList();
+        switch (b.kind) {
+            case Block::Kind::Heading: {
+                const std::string h = "h" + std::to_string(b.level);
+                r += "<" + h + ">" + inlineHtml(b.spans, href) + "</" + h + ">\n";
+                break;
+            }
+            case Block::Kind::Paragraph: r += "<p>" + inlineHtml(b.spans, href) + "</p>\n"; break;
+            case Block::Kind::Bullet:
+            case Block::Kind::Numbered:
+                if (list.empty()) {
+                    list = tag;
+                    r += "<" + tag + (tag == "ol" && b.number > 1 ? " start=\"" + std::to_string(b.number) + "\"" : "") + ">\n";
+                }
+                r += "<li>" + inlineHtml(b.spans, href) + "</li>\n";
+                break;
+            case Block::Kind::Code: {
+                r += "<pre><code>";
+                for (const auto& line : b.lines) r += escapeHtml(line) + "\n";
+                r += "</code></pre>\n";
+                break;
+            }
+            case Block::Kind::Table: {
+                r += "<table>\n<tr>";
+                for (const auto& cell : b.header) r += "<th>" + inlineHtml(cell, href) + "</th>";
+                r += "</tr>\n";
+                for (const auto& row : b.rows) {
+                    r += "<tr>";
+                    for (const auto& cell : row) r += "<td>" + inlineHtml(cell, href) + "</td>";
+                    r += "</tr>\n";
+                }
+                r += "</table>\n";
+                break;
+            }
+            case Block::Kind::Rule: r += "<hr>\n"; break;
+        }
+    }
+    endList();
+    return r;
+}
+
 std::string plainText(const Spans& s) {
     std::string r;
     for (const auto& x : s) r += x.text;

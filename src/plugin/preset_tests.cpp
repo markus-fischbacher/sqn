@@ -1505,6 +1505,7 @@ void mailboxTests (const juce::File& root)
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    SqnEditor::autoTour = false;  // some tests put the editor on the screen
     if (argc < 2 || std::getenv ("SQN_USER_DIR") == nullptr)
     {
         std::printf ("usage: SQN_USER_DIR=<empty folder> sqn_preset_plugin_tests <repo root>\n");

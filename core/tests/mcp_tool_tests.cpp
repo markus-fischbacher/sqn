@@ -1280,6 +1280,9 @@ void testDraftSave(const fs::path& dir) {
     h.offline = false;
 }
 
+// The accepted sound is checked and written on another thread: under the sanitizers of a busy CI machine that took longer than 2.5 s.
+std::chrono::steady_clock::time_point saveDeadline() { return std::chrono::steady_clock::now() + std::chrono::seconds(60); }
+
 void testDraftConfirm(const fs::path& dir) {
     fs::remove_all(dir);
     Server server(dir);
@@ -1326,7 +1329,7 @@ void testDraftConfirm(const fs::path& dir) {
     const Snapshot turned(h);
     CHECK(store.accept(one.id) == AcceptStatus::Accepted);
     std::string answer;
-    for (int i = 0; i < 500 && !has(answer, "accepted"); ++i) {
+    for (const auto until = saveDeadline(); std::chrono::steady_clock::now() < until && !has(answer, "accepted");) {
         std::this_thread::sleep_for(milliseconds(5));
         answer = server.call("get_proposal", server.read("\"proposal_id\":\"" + one.id + "\""));
         if (store.get(server.id, one.id)->result.empty()) answer.clear();
@@ -1348,7 +1351,8 @@ void testDraftConfirm(const fs::path& dir) {
     fs::copy_file(dir / "Presets" / "One.sqnpatch", dir / "Presets" / "Three.sqnpatch");
     const std::string three = store.list(server.id)[2].id;
     CHECK(store.accept(three) == AcceptStatus::Accepted);
-    for (int i = 0; i < 500 && store.get(server.id, three)->result.empty(); ++i) std::this_thread::sleep_for(milliseconds(5));
+    for (const auto until = saveDeadline(); std::chrono::steady_clock::now() < until && store.get(server.id, three)->result.empty();)
+        std::this_thread::sleep_for(milliseconds(5));
     CHECK(store.get(server.id, three)->failed && has(store.get(server.id, three)->result, "SQN-R004"));
     CHECK(slurp(dir / "Presets" / "Three.sqnpatch") == bytes && fileCount(dir) == 2);
 }

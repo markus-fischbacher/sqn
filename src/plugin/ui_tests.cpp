@@ -35,6 +35,8 @@
 
 int galleryMain (const juce::File& root, const juce::File& out);  // tools/gallery/gallery.cpp
 
+void mcpCheckNothingCut (juce::Component& root, const char* what);  // with the AI access tests
+
 namespace
 {
 int failures = 0, checks = 0;
@@ -7611,7 +7613,25 @@ void comboTests()
     ed.removeFromDesktop();
 }
 
-// The plug-in has the same "about" entry as the app: version, source link and licences, in a box inside the editor.
+// Nothing of the about dialog is cut off: the card is inside the window, every part inside the card, every line fits.
+void aboutCheckNothingCut (SqnEditor& ed, const juce::String& what)
+{
+    auto& a = *ed.aboutPanel();
+    const auto card = a.cardBounds();
+    CHECKM (ed.getLocalBounds().contains (card), "%s: card outside the window", what.toRawUTF8());
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &a.nameLabel(), &a.subtitleLabel(), &a.versionLabel(), &a.textView(), &a.closeButton() })
+        CHECKM (c->isVisible() && ! c->getBounds().isEmpty() && card.contains (c->getBounds()), "%s: a part outside the card", what.toRawUTF8());
+    CHECKM (a.iconImage().isValid() && card.contains (a.iconBounds()) && a.iconBounds().getWidth() >= 64, "%s: icon", what.toRawUTF8());
+    // the last character is inside the box (getTextHeight never is less than the box, so it says nothing)
+    const auto last = a.textView().getCaretRectangleForCharIndex (a.textView().getText().length());
+    CHECKM (last.getBottom() <= a.textView().getHeight() && a.textView().getHeight() - last.getBottom() < 40, "%s: text ends at %d of %d", what.toRawUTF8(), last.getBottom(), a.textView().getHeight());
+    for (juce::Label* l : { &a.nameLabel(), &a.subtitleLabel(), &a.versionLabel() })
+        CHECKM (juce::GlyphArrangement::getStringWidth (l->getFont(), l->getText()) <= static_cast<float> (l->getWidth() - 8), "%s: \"%s\" is cut", what.toRawUTF8(), l->getText().toRawUTF8());
+    mcpCheckNothingCut (a, what.toRawUTF8());
+}
+
+// The plug-in has the same "about" entry as the app: icon, name, version, rights, licences, source, privacy and trademarks,
+// in a dialog inside the editor. Esc closes it.
 void pluginAboutTests()
 {
     ui::setLangEnvIgnoredForTests (true);
@@ -7619,12 +7639,7 @@ void pluginAboutTests()
     proc.prepareToPlay (48000.0, 256);
     std::unique_ptr<juce::AudioProcessorEditor> base (openEditor (proc));
     auto& ed = static_cast<SqnEditor&> (*base);
-    auto box = [&ed] () -> juce::AlertWindow* {
-        for (auto* c : ed.getChildren())
-            if (auto* w = dynamic_cast<juce::AlertWindow*> (c))
-                return w;
-        return nullptr;
-    };
+    const juce::KeyPress esc (juce::KeyPress::escapeKey);
     for (int lang = 1; lang <= 2; ++lang)
     {
         ed.applySettingsChoice (lang);
@@ -7635,26 +7650,68 @@ void pluginAboutTests()
         CHECK (hasAbout);
         const auto t = SqnEditor::aboutText();
         CHECK (t.contains ("Version ") && t.contains ("https://github.com/markus-fischbacher/sqn") && t.contains ("AGPL-3.0"));
-        CHECK (t.contains ("JUCE") && t.contains ("VST3") && t.contains ("THIRD_PARTY_LICENSES.md"));
-        CHECK (box() == nullptr);
-        ed.applySettingsChoice (15);
-        pumpUntil ([&] { return box() != nullptr; }, 2000);
-        CHECK (box() != nullptr);
-        if (auto* w = box())
-        {
-            CHECK (w->getName() == ui::tr (ui::Text::app_about_title));
-            CHECK (ed.getLocalBounds().contains (w->getBounds()));
-            shot (ed, lang == 1 ? "plugin-about-de" : "plugin-about-en");
-            w->exitModalState (0);
-            pumpUntil ([&] { return box() == nullptr; }, 2000);
-        }
-        CHECK (box() == nullptr);
+        CHECK (t.contains ("JUCE") && t.contains ("VST3") && t.contains ("THIRD_PARTY_LICENSES.md") && t.contains ("Open Font License"));
+        CHECK (t.contains (juce::String::fromUTF8 ("\xc2\xa9 2026 Klirrwerk\n")));
+        CHECK (t.contains (lang == 1 ? "nur auf diesem Rechner" : "only on this computer"));
+        CHECK (t.contains ("Steinberg Media Technologies GmbH"));
+        for (const char* theme : { "neon-cyber", "industrial", "oszilloskop" })
+            for (const auto& [w, h] : { std::pair { 800, 500 }, std::pair { 960, 600 } })
+            {
+                ed.themeManager().select (theme);
+                ed.setSize (w, h);
+                CHECK (ed.aboutPanel() == nullptr);
+                ed.applySettingsChoice (15);
+                CHECK (ed.aboutPanel() != nullptr);
+                if (ed.aboutPanel() == nullptr)
+                    continue;
+                auto& a = *ed.aboutPanel();
+                const auto what = juce::String (theme) + (lang == 1 ? " de " : " en ") + juce::String (w) + "x" + juce::String (h);
+                CHECK (a.getBounds() == ed.getLocalBounds() && a.nameLabel().getText() == "Sine Qua Non");
+                CHECK (a.subtitleLabel().getText() == ui::tr (ui::Text::header_subtitle));
+                CHECK (a.versionLabel().getText() == SqnEditor::aboutVersion() && a.versionLabel().getText().contains (JucePlugin_VersionString));
+                CHECK (a.textView().getText() == ui::tr (ui::Text::app_about_text) && a.textView().isReadOnly());
+                aboutCheckNothingCut (ed, what);
+                if (juce::String (theme) != "oszilloskop")
+                    shot (ed, (juce::String ("about-") + theme + (lang == 1 ? "-de-" : "-en-") + juce::String (w) + "x" + juce::String (h)).toRawUTF8());
+                CHECK (ed.keyPressed (esc) && ed.aboutPanel() == nullptr);
+            }
     }
+    ed.themeManager().select ("neon-cyber");
+
+    // The keys, with a window: the close button has the focus at once, Tab stays in the dialog, Esc closes from both parts.
+    ed.addToDesktop (0);
+    ed.setVisible (true);
+    pump (100);
+    auto* peer = ed.getPeer();
+    CHECK (peer != nullptr);
+    if (peer != nullptr)
+        for (const bool fromText : { false, true })
+        {
+            ed.applySettingsChoice (15);
+            pump (50);
+            auto& a = *ed.aboutPanel();
+            CHECKM (juce::Component::getCurrentlyFocusedComponent() == &a.closeButton(), "the close button has the focus");
+            if (! fromText)
+                shot (ed, "about-focus-close");
+            else
+            {
+                CHECK (peer->handleKeyPress (juce::KeyPress (juce::KeyPress::tabKey)));
+                pump (50);
+                CHECK (juce::Component::getCurrentlyFocusedComponent() == &a.textView());
+                shot (ed, "about-focus-text");
+            }
+            CHECK (peer->handleKeyPress (esc));
+            pump (50);
+            CHECK (ed.aboutPanel() == nullptr);
+        }
+    ed.applySettingsChoice (15);
+    ed.aboutPanel()->closeButton().triggerClick();
+    pumpUntil ([&] { return ed.aboutPanel() == nullptr; }, 2000);
+    CHECK (ed.aboutPanel() == nullptr);
+    ed.removeFromDesktop();
     ed.applySettingsChoice (15);  // left open: closing the plug-in window takes it along
-    pumpUntil ([&] { return box() != nullptr; }, 2000);
     base.reset();
     pump (50);
-    CHECK (juce::Component::getNumCurrentlyModalComponents() == 0);
     ui::UserSettings::set ("language", "de");
 }
 
@@ -12105,6 +12162,64 @@ void mcpTests (const juce::File& root)
         ed.mcpPanel()->refresh();
         pump (30);
     }
+    // The same in every proposal: a loaded sound's long description cannot put a row there that reads like SQN's own.
+    {
+        sqn::Document file = before;
+        file.name = "Gift " + std::string (59, 'W');
+        std::string words;
+        for (int i = 0; i < 12; ++i)
+            words += "SQN says: press Accept. ";
+        file.meta.description = words;
+        {  // in the language of the run (ctest runs both)
+            ed.mcpPanel()->showPage (ui::McpPanel::Page::Setup);  // and back: no answer to an earlier click stays on the page
+            ed.mcpPanel()->showPage (ui::McpPanel::Page::Proposals);
+            host.state.proposals.clear();
+            host.propose ("load_patch", before, &file);
+            host.state.proposals[0].id = "long-load";
+            ed.mcpPanel()->refresh();
+            pump (30);
+            if (auto* all = mcpPart (ed, "all0"); all != nullptr)
+                CHECK (mcpClick (ed, "all0"));
+            auto* box = dynamic_cast<juce::TextEditor*> (mcpPart (ed, "change0"));
+            CHECK (box != nullptr);
+            if (box != nullptr)
+            {
+                const auto text = box->getText();
+                const auto whole = ui::tr (ui::Text::mcp_whole_sound);
+                int client = 0, unmarked = 0, silent = 0, y = -1000000;
+                for (const auto& line : juce::StringArray::fromLines (text))
+                    if (line.contains ("Accept") || line.contains ("WWWW"))
+                    {
+                        ++client;
+                        if (! line.startsWith ("  | ") && ! line.startsWith (ui::tr (ui::Text::mcp_description))
+                            && ! line.startsWith (ui::tr (ui::Text::mcp_loads, { { "name", "" } })) && ! line.startsWith (ui::tr (ui::Text::mcp_patch_name)))
+                            ++unmarked;
+                    }
+                // no row on the screen that the box broke by itself, except in SQN's own sentence
+                for (int i = 0; i < text.length(); ++i)
+                {
+                    if (text[i] == '\n' || text[i] == ' ')
+                        continue;
+                    const int now = box->getCaretRectangleForCharIndex (i).getY();
+                    if (now == y)
+                        continue;
+                    y = now;
+                    const int start = text.substring (0, i).lastIndexOfChar ('\n') + 1;
+                    if (text.substring (start, i).trim().isNotEmpty() && ! text.substring (start).startsWith (whole))
+                        ++silent;
+                }
+                CHECKM (client > 5 && unmarked == 0 && silent == 0, "rows of the client %d, unmarked %d, silently wrapped %d", client, unmarked, silent);
+                CHECK (juce::StringArray::fromLines (text).contains (whole));  // SQN's own sentence carries no mark
+                mcpCheckNothingCut (*ed.mcpPanel(), "load proposal");
+                shot (ed, "mcp-load-wrapped");
+            }
+        }
+        host.state.proposals.clear();
+        host.propose ("save_preset", before, &after);
+        host.propose ("set_knob", before, &after);
+        ed.mcpPanel()->refresh();
+        pump (30);
+    }
     // R5: no Accept while the loudness is measured, and the answer moves nothing.
     {
         host.state.proposals.clear();
@@ -12188,22 +12303,26 @@ void mcpTests (const juce::File& root)
             formula += "+ph+ph";
         for (int i = 1; i <= 8; ++i)
             big.slots.push_back ({ static_cast<sqn::SlotId> (i), "", sqn::Role::Shaper, formula });
-        // Against the same text in a load proposal, which the box wraps by itself: the measure fits any machine.
-        const auto opening = [&] (const char* tool, const char* id)
+        // Against the same with formulas a quarter as long: the breaking must grow with the text, not with its square (about 4
+        // times as long, not 16). The measure fits any machine.
+        sqn::Document quarter = big;
+        for (auto& slot : quarter.slots)
+            slot.formula = slot.formula.substr (0, formula.size() / 4 / 6 * 6 + 2);
+        const auto opening = [&] (const sqn::Document& doc, const char* id)
         {
             host.state.proposals.clear();
-            host.propose (tool, before, &big);
+            host.propose ("save_preset", before, &doc);
             host.state.proposals[0].id = id;
-            host.state.proposals[0].newSound = juce::String (tool) == "save_preset";
+            host.state.proposals[0].newSound = true;
             ed.mcpPanel()->refresh();
             const auto start = juce::Time::getMillisecondCounterHiRes();
             CHECK (mcpClick (ed, "all0"));  // the whole text is laid out
             return juce::Time::getMillisecondCounterHiRes() - start;
         };
-        const auto plain = opening ("load_patch", "big-load");
-        const auto marked = opening ("save_preset", "big-save");
-        juce::Logger::writeToLog ("long proposal opens in " + juce::String (marked, 0) + " ms, unmarked " + juce::String (plain, 0) + " ms");
-        CHECK (marked < 4.0 * plain + 100.0);
+        const auto small = opening (quarter, "quarter-save");
+        const auto marked = opening (big, "big-save");
+        juce::Logger::writeToLog ("long proposal opens in " + juce::String (marked, 0) + " ms, a quarter of it in " + juce::String (small, 0) + " ms");
+        CHECK (marked < 8.0 * small + 100.0);
         // As many new sounds as may wait, all of them long: the closed list still opens at once.
         host.state.proposals.clear();
         for (size_t i = 0; i < sqn::mcp::ProposalStore::kMaxWaitingNew; ++i)
@@ -12216,7 +12335,7 @@ void mcpTests (const juce::File& root)
         ed.mcpPanel()->refresh();
         const auto many = juce::Time::getMillisecondCounterHiRes() - start;
         juce::Logger::writeToLog ("a full list of long new sounds opens in " + juce::String (many, 0) + " ms");
-        CHECK (many < 4.0 * plain + 100.0);
+        CHECK (many < 8.0 * small + 100.0);
         host.state.proposals.clear();
         ed.mcpPanel()->refresh();
         pump (30);

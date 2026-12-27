@@ -359,6 +359,7 @@ SqnEditor::~SqnEditor()
     helpOverlay.reset();
     audioPanel.reset();
     diagnostics.reset();
+    about.reset();
     appKeys.reset();  // releases every note and the pedal
     appBarPtr.reset();
     setLookAndFeel (nullptr);
@@ -516,6 +517,8 @@ void SqnEditor::resized()
         mcpOverlay->setBounds (mcpArea);
     if (diagnostics != nullptr)
         diagnostics->setBounds (getLocalBounds());
+    if (about != nullptr)
+        about->setBounds (getLocalBounds());
 }
 
 void SqnEditor::layoutApp (juce::Rectangle<int>& area)
@@ -997,7 +1000,7 @@ void SqnEditor::applyView()
         simplePort.setViewedComponent (simple.get(), false);
         // The overlays stay above it.
         simplePort.toFront (false);
-        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (mcpOverlay.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()), static_cast<juce::Component*> (diagnostics.get()) })
+        for (juce::Component* c : { static_cast<juce::Component*> (browser.get()), static_cast<juce::Component*> (picker.get()), static_cast<juce::Component*> (mcpOverlay.get()), static_cast<juce::Component*> (helpOverlay.get()), static_cast<juce::Component*> (audioPanel.get()), static_cast<juce::Component*> (diagnostics.get()), static_cast<juce::Component*> (about.get()) })
             if (c != nullptr)
                 c->toFront (false);
     }
@@ -1223,6 +1226,8 @@ void SqnEditor::languageChanged()
         mcpOverlay->retext();
     if (diagnostics != nullptr)
         diagnostics->retext();
+    if (about != nullptr)
+        about->retext();
     transient = {};  // a message in the old language would stay for seconds
     transientHasDiag = false;
     transientPage.clear();
@@ -1474,6 +1479,11 @@ bool SqnEditor::handleShortcut (const juce::KeyPress& k)
 
 bool SqnEditor::keyPressed (const juce::KeyPress& k)
 {
+    if (about != nullptr && k == juce::KeyPress::escapeKey)  // on top of everything
+    {
+        closeAbout();
+        return true;
+    }
     if (browser != nullptr && helpOverlay == nullptr && k == juce::KeyPress::escapeKey)
         return browser->keyPressed (k);
     if (picker != nullptr && k == juce::KeyPress::escapeKey)
@@ -1510,7 +1520,7 @@ bool SqnEditor::keyPressed (const juce::KeyPress& k)
         appTick();
         return true;
     }
-    if (appKeys != nullptr && audioPanel == nullptr && diagnostics == nullptr && appKeys->handleKeyPress (k))
+    if (appKeys != nullptr && audioPanel == nullptr && diagnostics == nullptr && about == nullptr && appKeys->handleKeyPress (k))
         return true;  // the computer keyboard plays (a text field with focus never gets here: it keeps its keys)
     if (helpOverlay != nullptr && k == juce::KeyPress::escapeKey)
     {
@@ -2220,7 +2230,7 @@ void SqnEditor::appTick()
     wasLearning = learning;
 }
 
-juce::String SqnEditor::aboutText()
+juce::String SqnEditor::aboutVersion()
 {
     const juce::String version = JucePlugin_VersionString;
 #if defined(SQN_GIT_COMMIT)
@@ -2228,14 +2238,35 @@ juce::String SqnEditor::aboutText()
 #else
     const juce::String commit = "unknown";
 #endif
-    return ui::tr (ui::Text::app_about_text, { { "version", version }, { "commit", commit } });
+    return ui::tr (ui::Text::app_about_version, { { "version", version }, { "commit", commit } });
 }
 
+juce::String SqnEditor::aboutText()
+{
+    return juce::String::fromUTF8 ("Sine Qua Non \xe2\x80\x93 ") + ui::tr (ui::Text::header_subtitle) + "\n" + aboutVersion() + "\n\n"
+           + ui::tr (ui::Text::app_about_text);
+}
+
+// Inside the editor (a window of its own could end up behind a DAW's floating plug-in window) and closed with it. Plain text:
+// nothing here opens a browser or the network.
 void SqnEditor::showAbout()
 {
-    // Inside the editor (a window of its own could end up behind a DAW's floating plug-in window) and closed with it. Plain text: nothing
-    // here opens a browser or the network.
-    aboutBox = juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::NoIcon, ui::tr (ui::Text::app_about_title), aboutText(), ui::tr (ui::Text::app_settings_close))
-                                                       .withParentComponent (this),
-                                                   nullptr);
+    if (about != nullptr)
+        return;
+    assist.hide();
+    const auto safe = juce::Component::SafePointer<SqnEditor> (this);
+    about = std::make_unique<ui::AboutPanel> ([] { return aboutVersion(); },
+                                              [safe] { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeAbout(); }); });  // not from inside its own button
+    addAndMakeVisible (*about);
+    about->setBounds (getLocalBounds());
+    about->toFront (false);
+    about->closeButton().grabKeyboardFocus();
+}
+
+void SqnEditor::closeAbout()
+{
+    if (about == nullptr)
+        return;
+    about.reset();
+    grabKeyboardFocus();
 }

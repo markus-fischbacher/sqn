@@ -9,6 +9,8 @@ The coming beta, version 0.2.0. Changes since the preview `v0.2.0-preview.4`.
 
 ### New
 
+- **AI access (MCP).** An AI program on your computer can read and change your sound; its changes wait for your OK.
+  It is off until you switch it on, and SQN listens only on this computer. What your AI program reads goes to its provider.
 - **An icon** for the app and the plug-in: a sine wave between brackets.
 - **Dice.** "Roll" builds a new kick, bass, arp, pad, stab or effect sound from fixed rules (random numbers, no AI), "Mutate" changes the sound you have. Locks keep
   what you like, every throw has a seed you can copy, and every throw is checked for silence and level before you hear it. One undo step per throw.

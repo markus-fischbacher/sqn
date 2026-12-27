@@ -1,0 +1,92 @@
+name: nightly
+
+# The nightly run of docs/PLAN.md: longer fuzzing and the measurement tests. Linux only, no secrets, read access only.
+# GitHub runs `schedule` from the default branch only, and switches it off after 60 days without repository activity.
+on:
+  schedule:
+    - cron: "23 1 * * *"  # UTC; not on the full hour, where runners are busiest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  # All tests including the measurement tests, then seeded fuzz runs with a new seed every night.
+  measure:
+    name: Tests and seeded fuzzing, Linux GCC Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: core
+    env:
+      CC: gcc
+      CXX: g++
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure -j 4
+      - name: Every shipped sound at all sample rates and block sizes
+        run: |
+          # not on every branch yet
+          if [ -x build/sqn_sweep_tests ]; then ./build/sqn_sweep_tests --full; else echo "no sqn_sweep_tests"; fi
+      # The seed is in the log: a failure is repeated with `sqn_fuzz_run --seed N --scale 1000`.
+      - name: Seeded fuzz runs, new seeds
+        env:
+          BASE: ${{ github.run_number }}
+        run: |
+          for i in 1 2 3; do
+            seed=$((BASE * 10 + i))
+            echo "seed $seed"
+            ./build/sqn_fuzz_run --seed "$seed" --scale 1000
+            if [ -x build/sqn_mcp_fuzz_run ]; then ./build/sqn_mcp_fuzz_run --seed "$seed" --scale 1000; fi
+          done
+
+  # Coverage guided fuzzing with AddressSanitizer and UndefinedBehaviorSanitizer, much longer than on a pull request.
+  fuzz:
+    name: libFuzzer with sanitizers, Linux clang
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: core
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Configure (ASan + UBSan, libFuzzer)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSQN_SANITIZE=ON -DSQN_FUZZ_LIBFUZZER=ON
+      - name: Build
+        run: cmake --build build -j 4
+      - name: libFuzzer, 40 min on formulas, patches and blocks
+        run: |
+          mkdir -p work-corpus
+          ./build/sqn_fuzz_libfuzzer work-corpus fuzz/corpus -max_total_time=2400 -max_len=4200 -print_final_stats=1
+      - name: libFuzzer, 15 min on the MCP parsers
+        if: ${{ !cancelled() }}
+        run: |
+          if [ ! -x build/sqn_mcp_fuzz_libfuzzer ]; then echo "no MCP fuzzer"; exit 0; fi
+          mkdir -p work-corpus-mcp
+          ./build/sqn_mcp_fuzz_libfuzzer work-corpus-mcp -max_total_time=900 -max_len=20000 -print_final_stats=1
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-crashes
+          path: |
+            core/crash-*
+            core/oom-*
+            core/timeout-*
+          if-no-files-found: ignore

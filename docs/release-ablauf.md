@@ -2,8 +2,6 @@
 
 Ein Tag `v…` auf `main` lässt GitHub die Pakete bauen und legt einen **Entwurf** einer Vorabversion an. Sichtbar wird er erst, wenn Du ihn selbst veröffentlichst. Ablauf: `.github/workflows/release.yml`, die Logik steht in `tools/`.
 
-**Vor dem ersten Tag** die beiden Einstellungen unten setzen.
-
 ## Schritt für Schritt (Beispiel 0.3.0-beta.1)
 
 1. Per PR nach `main`:
@@ -35,16 +33,16 @@ Die Symbol-Dateien nicht löschen: Ohne die Symbole genau dieser Version ist ein
 - **Der Code muss sich ändern:** nicht den Tag verschieben, sondern die nächste Nummer nehmen (`beta.2`). Sonst gibt es zwei verschiedene Stände unter einem Namen.
 - **Es gibt schon einen Entwurf** zum Tag: Vor einem neuen Lauf den alten Entwurf löschen, sonst kann ein zweiter daneben entstehen.
 
-## Was nur Du einstellen kannst
+## Schutz im Repository
 
-Beides unter *Settings* im Repository. Ich habe nichts davon geändert.
+Eingerichtet am 27.12.2026 im Auftrag von Maxx, zu finden unter *Settings*.
 
 1. **Umgebung `release` mit Deiner Freigabe** (*Environments → New environment*, Name genau `release`):
    - *Required reviewers*: Du. *Prevent self-review* aus, sonst kann niemand freigeben.
    - *Deployment branches and tags*: nur Tags nach dem Muster `v*`.
-   - **Warum:** Wer einen Tag hochladen kann (auch ein Programm mit Deinem Zugang), löst sonst ohne Rückfrage einen Entwurf in Deinem Namen aus. Fehlt die Umgebung beim ersten Lauf, legt GitHub sie selbst an, **ohne** Schutz.
+   - **Warum:** Wer einen Tag hochladen kann (auch ein Programm mit Deinem Zugang), löst sonst ohne Rückfrage einen Entwurf in Deinem Namen aus. **Grenze:** Ein Programm mit Deinem vollen Zugang könnte die Freigabe auch selbst erteilen.
 2. **Tag-Schutz** (*Rules → Rulesets → New tag ruleset*, Ziel `v*`, Status *Active*):
-   - *Restrict updates*, *Restrict deletions* und *Block force pushes*. Wenn nur Du Release-Tags setzen sollst, auch *Restrict creations* mit Dir als Ausnahme.
+   - *Restrict updates*, *Restrict deletions* und *Block force pushes*, ohne Ausnahme. Einen Tag `v…` kann also niemand mehr verschieben oder löschen, auch Du nicht, solange die Regel aktiv ist. Releases und Entwürfe lassen sich weiter löschen.
    - **Warum:** Ein verschobener Tag trennt die Dateien eines Releases von ihrem Quellcode. Die Prüfsummen und der Herkunftsnachweis beziehen sich auf genau einen Stand.
 
 Der Herkunftsnachweis braucht keine Einstellung. Er entsteht nur bei einem echten Tag-Lauf und steht dann dauerhaft in einem öffentlichen Protokoll, auch wenn der Entwurf nie veröffentlicht wird.

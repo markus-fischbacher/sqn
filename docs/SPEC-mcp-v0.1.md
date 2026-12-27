@@ -791,3 +791,28 @@ Geprüft wurde der Server als Ganzes, vor allem das seit 13.13 Dazugekommene: ä
 - **Token erneuern:** Eine Änderung oder ein Speichern, das schon angekommen war (ein Wurf oder die Prüfung eines Entwurfs rechnet bis zu 30 s), wurde nach dem Erneuern noch ausgeführt. Jetzt kommt `SQN-M001`, und nichts wird geändert. **Warum:** 3.1 sagt, das alte Token gilt sofort nicht mehr. Lesende Anfragen, die schon laufen, werden noch beantwortet.
 
 **Geprüft** auf einem Mac mit Apple Silicon: MCP-, Werkzeug- und Schutz-Tests mit AddressSanitizer und UndefinedBehaviorSanitizer ohne Befund, mit ThreadSanitizer ohne Befund (dort schlägt nur eine Zeitprüfung im Test „200 Presets ohne Aufsicht“ fehl, weil der Lauf so langsam ist, dass er nie auf die Sekunde zwischen zwei Speichern warten muss), Fuzzer mit drei neuen Startwerten zu je 127 830 Eingaben, dazu alle 121 Tests des Produkt-Builds. **Nicht geprüft:** ein echter KI-Client, Windows, Linux, Live und Logic, ein Scanner für bekannte Schwachstellen in den Abhängigkeiten.
+
+### 13.17 Abschluss vor der Beta (27.12.2026, Zweig `fix/mcp-closing`)
+
+**Inspector 2.20.0** wiederholt (Kommandozeile, Node 26.14.0, Ären `modern`, `legacy` und `auto`) gegen den Testserver mit eigenem Ordner und freiem Port: 26 Werkzeuge (11 nur lesend), alle mit gültiger Eingabe erfolgreich aufgerufen, außer `set_constant_binding`: dort kam nur die richtige Ablehnung `SQN-C015` an (den gültigen Fall decken die automatischen Tests ab). `resources/list`, `resources/templates/list`, `resources/read` und die Fehlerfälle wie in 13.12. Neu gegenüber 13.12: `legacy` verbindet sich jetzt. Mit `--strict` sind es vier **Hinweise** zu Feldern ohne Typ (`load_patch.patch`, `render_preview.draft`, `save_preset.draft`, `set_setting.value`), keine Fehler.
+
+**Bekannte Lücken in fremden Teilen** (JUCE 9.0.7 und was darin mitkommt; NVD, OSV, GitHub-Hinweise; hingeschickt wurden nur Namen und Versionen). Nichts wurde aktualisiert. Keine Lücke liegt in Code, der bei SQN fremde Daten bekommt:
+
+| Teil | Meldung | Bei SQN |
+| --- | --- | --- |
+| libpng 1.6.58 | CVE-2026-46675 (GHSA-qvg3-h654-xq3j), Absturz bei manipulierter PNG | eingebaut; gelesen werden nur die mitgelieferten Bilder. Mit dem nächsten JUCE erledigen |
+| libvorbis 1.3.7 | CVE-2026-137078, -137079 (Lesen von Ogg-Dateien) | eingebaut, aber SQN öffnet keine Audiodateien |
+| libFLAC 1.5.0 | CVE-2026-137081 (Speicherleck beim Schreiben), OSV-2024-678 (Lautheitsangleich) | SQN schreibt und liest kein FLAC |
+| zlib 1.3.2 | CVE-2026-85091 (`gzwrite`) | nicht eingebaut |
+| stb_image_write 1.16 | CVE-2026-102805 (Überlauf bei riesigen Bildern) | eingebaut, wird mit fremden Daten nicht aufgerufen |
+
+Zu HarfBuzz und SheenBidi (sie setzen auch Texte aus fremden Presets) ist für diese Versionen nichts bekannt. **Warum kein Update:** Die Teile kommen mit JUCE; einzeln getauscht wären sie ein eigener, ungetesteter Stand. Die Prüfung gehört vor jedes Release.
+
+**Vier kleine Punkte:**
+
+- **Schließen während `save_preset`:** Las SQN gerade den Preset-Ordner, wartete das Schließen der letzten Instanz auf das Ende. Jetzt hört es nach der laufenden Datei auf, antwortet `SQN-M005` und schreibt nichts. Ein Speichern, das Du schon bestätigt hast, wird wie bisher fertig geschrieben (13.7).
+- **Antwort über 2 MiB:** Der größte Patch, der sich laden lässt, passt (knapp 2,0 MB). Eine lange Seite von `list_presets` mit sehr langen Namen und Tags passte nicht und kam als „Internal error“ an. Jetzt kommt `SQN-M003` mit dem Rat, weniger auf einmal zu verlangen. Ändernde Werkzeuge sind ausgenommen.
+- **Spurname:** Der AU-Wrapper von JUCE gibt ihn auf dem Thread weiter, auf dem der Host ihn setzt (VST3: immer auf dem Message-Thread). Der Name ist jetzt geschützt. **Warum:** Sonst kann er sich ändern, während die Instanzliste ihn liest.
+- **Test „200 Presets ohne Aufsicht“:** hängt nicht mehr davon ab, wie schnell der Rechner ist.
+- **Weitere Tests mit festen Wartezeiten:** Der Plug-in-Test wartete 200 ms darauf, dass ein fremder Thread seinen Stand abgegeben hat, ein Werkzeug-Test 2 s auf eine geschriebene Datei. Beide warten jetzt auf das Ereignis selbst. **Warum:** Mit künstlich gebremstem Thread oder Schreiben schlugen sie fehl.
+

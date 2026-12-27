@@ -86,8 +86,9 @@ public:
     bool notifying() const { return notifying_; }
     // Counts every change of the content (command, undo, redo, load). MCP clients name it to detect conflicts.
     uint64_t revision() const { return revision_; }
-    // The same without the values the host moved (executeFromHost): what MCP clients name, so that running automation
-    // does not make every change of theirs a conflict (SPEC-mcp, O11).
+    // The same without the values the host moved (executeFromHost) and without steps that only move the master: what MCP
+    // clients name, so that running automation or the person's volume does not make every change of theirs a conflict
+    // (SPEC-mcp, O11). A client can never change the master.
     uint64_t contentRevision() const { return contentRevision_; }
     // The revision at which the patch was last replaced as a whole (load, SetPatch, undo or redo of one). Text that was
     // typed before that belongs to another sound.
@@ -215,7 +216,7 @@ private:
     void trim();
     void join(Entry& older, Entry&& newer, size_t olderIndex);
     void closeGesture();
-    void commit(Cause cause, uint32_t mask);
+    void commit(Cause cause, uint32_t mask, bool onlyMaster = false);
     // True if the settings and values went to the Synth before the publish (a whole patch).
     bool compileAndPublish();
     CommandResult step(std::deque<Entry>& from, std::deque<Entry>& to, bool undoing, std::span<const Setting> keep = {});

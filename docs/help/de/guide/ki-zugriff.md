@@ -30,7 +30,7 @@ SQN prüft alles, was bei ihm ankommt. Was Dein KI-Programm selbst tut, kann SQN
 
 Ab Werk ändert die KI nichts ohne Dich. Jede Änderung wartet im Reiter „Vorschläge“: Du siehst alt und neu und drückst „Übernehmen“ oder „Ablehnen“. SQN öffnet das Fenster nie von selbst und unterbricht Dein Spiel nicht.
 
-Änderst Du vorher selbst etwas, verfällt der Vorschlag, denn er passt nicht mehr. Bitte die KI dann noch einmal.
+Änderst Du vorher selbst etwas, verfällt der Vorschlag, denn er passt nicht mehr. Bitte die KI dann noch einmal. Am Master darfst Du drehen, der Vorschlag bleibt liegen.
 
 Die KI kann auch neue Presets erfinden, zum Beispiel „bau mir fünf dunkle Bässe“. Dein Klang bleibt dabei, wie er ist, und Du hörst sie danach im Preset-Browser. Solche Vorschläge verfallen nicht, wenn Du weiterspielst und etwas änderst. Ohne Nachfragen speichert die KI sie ganz allein. Jedes Preset, das die KI speichert, trägt die Marke „von KI“: Du siehst sie in den Details, und im Preset-Browser zeigt der Knopf „von KI“ nur diese.
 

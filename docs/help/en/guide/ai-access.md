@@ -30,7 +30,7 @@ SQN checks everything that reaches it. What your AI program does by itself, SQN 
 
 From the start the AI changes nothing without you. Every change waits on the page "Proposals": you see old and new and press "Accept" or "Reject". SQN never opens the panel by itself and does not interrupt your playing.
 
-If you change something yourself first, the proposal expires, because it no longer fits. Then ask the AI again.
+If you change something yourself first, the proposal expires, because it no longer fits. Then ask the AI again. You may turn the master: the proposal stays.
 
 The AI can also invent new presets, for example "build me five dark basses". Your sound stays as it is, and you listen to them in the preset browser afterwards. Such proposals do not expire when you go on playing and change something. Without confirmation the AI saves them entirely on its own. Every preset the AI saves carries the mark "by AI": you see it in the details, and the "by AI" button of the preset browser shows only those.
 

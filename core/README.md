@@ -30,6 +30,8 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 build/sqn_bench --voices 1 --blocks 10 --mode block --math sqn   # render hashes
 build/sqn_bench --quick                                          # about 20 s
+build/sqn_bench --files list.tsv --voices 1,4,8,16,32           # block time of whole sounds; lines "label<TAB>file.sqnpatch"
+build/sqn_sweep_tests --full                                     # every shipped sound at all sample rates and block sizes
 build/sqn_bench --functions                                      # ns per call of every function (audio rate)
 ```
 

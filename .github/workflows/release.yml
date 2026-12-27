@@ -65,6 +65,8 @@ jobs:
           ninja --version
       - name: Build, package, check
         run: tools/package-mac.sh dist
+      - name: The shipped files start and load
+        run: tools/release_smoke_mac.sh dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-mac

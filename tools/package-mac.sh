@@ -21,9 +21,9 @@ fail() { echo "package-mac: $*" >&2; exit 1; }
 # ---- build
 args=(-DCMAKE_BUILD_TYPE=Release -DSQN_DEV_TOOLS=OFF)
 [[ -n "${SQN_JUCE_DIR:-}" ]] && args+=("-DFETCHCONTENT_SOURCE_DIR_JUCE=$SQN_JUCE_DIR")
-# The same optimisation as a plain Release build, plus debug information for the symbol files. The maps keep the folders of this
+# The same optimisation as a plain Release build, plus line tables for the symbol files (function names and lines, enough to read a crash report). The maps keep the folders of this
 # computer out of them.
-flags="-O3 -DNDEBUG -g -fdebug-prefix-map=$repo=sqn"
+flags="-O3 -DNDEBUG -gline-tables-only -fdebug-prefix-map=$repo=sqn"
 [[ -n "${SQN_JUCE_DIR:-}" ]] && flags+=" -fdebug-prefix-map=$SQN_JUCE_DIR=juce"
 for lang in C CXX OBJC OBJCXX; do args+=("-DCMAKE_${lang}_FLAGS_RELEASE=$flags"); done
 cmake -S "$repo" -B "$build" -G Ninja "${args[@]}"

@@ -176,6 +176,7 @@ add_library(sqn_core STATIC
     src/graph_delete.cpp
     src/number_knob.cpp
     src/blocks.cpp
+    src/clock_clicks.cpp
     src/preset_library.cpp
     src/preset_session.cpp
     src/preset_files.cpp

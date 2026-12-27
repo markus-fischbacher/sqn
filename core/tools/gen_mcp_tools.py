@@ -59,11 +59,10 @@ def build():
         schema = json.dumps(t["inputSchema"], separators=(",", ":"), ensure_ascii=True)
         if "$ref" in schema:
             fail(n + ": no $ref")
+        # The description goes out as it is: a small local model reads all of them before its first answer. The error IDs
+        # come with every refusal anyway, and Gemma copied the made-up instance_id of an example into a call.
         desc = t["description"]
-        if t["errors"]:
-            desc += " Errors: %s." % ", ".join("SQN-" + i for i in t["errors"])
         example = json.dumps(t["example"], separators=(",", ":"), ensure_ascii=True)
-        desc += " Example: " + example
         out.append("    {%s, %s, %s,\n     %s,\n     %s,\n     %s}," % (cstr(n), cstr(t["title"]), "true" if t["readOnly"] else "false",
                                                                   cstr(desc), cstr(schema), cstr(example)))
     out += ["};", ""]

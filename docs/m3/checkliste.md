@@ -25,8 +25,8 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 | Hilfeseiten im Plugin | Agent | Entscheidung 5 (Hilfe im Plugin) | gebaut de/en: Anleitungen (Erste Schritte, Oberfläche, Presets, Würfel, Kein Ton?, DAW und weitere), Referenz, Fehlerkatalog, Bausteine, Klänge; dass Du sie gelesen hast, ist nicht belegt |
 | „Diagnose speichern“ | Agent | „Fehlerberichte“ | gebaut, am 25.12. auf `main` (PR #178; Zahnrad, Plugin und App; Hilfeseite de/en; Test auf Namen und Pfade); von Hand in Live, Logic und App nicht belegt (Klickliste); Logdatei später |
 | Hörentscheidungen vom 24.12.: Wellen, Resonanz am Macro, Beginn der Schwingung | Agent | Entscheidungen 24.12. | am 25.12. auf `main` (PR #174, #176, #179); Fehler beim „wechselnd“-Start behoben (PR #182) |
-| Feste Leiste, Master-Schieber, Fein-Einstellen mit Umschalt, eine Geste = ein Rückgängig-Schritt | Agent | Entscheidungen 24./25.12. | offen: PR #180 noch nicht auf `main` |
-| Würfel: neuer Arp, Stab, FX | Agent | `PLAN-phase3`, Frage 2 | offen: PR #165 noch nicht auf `main` |
+| Feste Leiste, Master-Schieber, Fein-Einstellen mit Umschalt, eine Geste = ein Rückgängig-Schritt | Agent | Entscheidungen 24./25.12. | am 25.12. auf `main` (PR #180) |
+| Würfel: neuer Arp, Stab, FX | Agent | `PLAN-phase3`, Frage 2 | am 25.12. auf `main` (PR #165) |
 
 ## Recht und Name
 
@@ -52,6 +52,7 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
 | Skript und Ablauf für das Mac-Paket (bauen, Signatur prüfen, ZIP, Prüfsummen; Installer `.pkg` erst in Phase 5, Entscheidung 24.12.) | Agent | „Skripte statt Workflow-Logik“ | gebaut: `tools/package-mac.sh` (ZIP mit SHA-256, ad-hoc signiert, prüft Signatur, Kennungen, Lizenztexte, Stückliste); Probepaket am 25.12. gebaut und geprüft, nicht installiert; ein Paket für Tester ist noch nicht veröffentlicht |
+| Windows-Paket (kein Teil der Mac-Beta) | Agent | `PLAN.md`, „AGPL-Pflichten“ | gebaut: `tools/package_files.py` im Job „Product Windows x64 MSVC“ (ZIP mit Lizenztexten, `SOURCE.txt`, Stückliste, SHA-256); zum Weitergeben nur das Artefakt eines Laufs von Hand auf `main`; auf einem Windows-Rechner nicht geprüft |
 | Versionsnummer an einer Stelle, Tag passend | Du (Nummer), Agent | „Versionen“ | 0.2.0 in `cmake/SqnVersion.cmake`; Vorabversionen `v0.2.0-preview.1` bis `.4` nur für Windows, Tag und Mac-Release für M3 noch nicht |
 | Änderungsliste je Release | Agent, Du liest | ebd. | angelegt: `CHANGELOG.md` mit „Unreleased“ für die Beta, liegt auch im Paket |
 | Installation aus dem Browser-Download auf einem sauberen Benutzerkonto prüfen | Du oder Agent mit Dir | Release-Probe | mit Prototyp am 19.12. bestanden, mit SQN nicht |

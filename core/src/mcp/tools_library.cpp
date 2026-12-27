@@ -446,7 +446,7 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
     markAi(d.meta.tags, true);
 
     double lufs = 0.0;
-    std::string clicks;
+    std::string clicks, clockClicks;
     {
         const std::unique_lock<std::mutex> one(services.render, std::try_to_lock);
         if (!one.owns_lock()) return toolError(ErrorId::McpNotNow, "Another preview or check is running. Try again.", retryMembers(2));
@@ -458,10 +458,11 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
         if (closed()) return ToolResult::callFailed(CallStatus::UnknownInstance);
         if (refused) return kept(std::move(*refused));
         clicks = clicksJson(d, 0.0, stop);
+        clockClicks = clockClicksMember(d, stop);
         if (serializePatch(d).size() > kMaxPatchFileBytes) return toolError(ErrorId::McpTooLarge, "Nothing was saved: the file would be too large.");
     }
     const std::string level = "\"level\":{\"lufs\":" + numberJson(lufs) + ",\"patch_gain_db\":" + numberJson(d.setting(Setting::PatchGainDb)) +
-                              "},\"clicks\":" + clicks;
+                              "},\"clicks\":" + clicks + clockClicks;
 
     const std::unique_lock<std::mutex> one(services.save);
     const auto now = std::chrono::steady_clock::now();
@@ -596,9 +597,9 @@ ToolResult savePreset(const json::Value& args, ToolContext& ctx) {
     if (no) return *no;
     ctx.services->lastSave = now;  // a refused call does not use up the second
     const auto deadline = now + kClickDeadline;
-    const std::string clicks = "\"clicks\":" + clicksJson(snapshot, 0.0, [&ctx, deadline] {
-                                   return ctx.cancelled() || std::chrono::steady_clock::now() > deadline;
-                               });
+    const auto late = [&ctx, deadline] { return ctx.cancelled() || std::chrono::steady_clock::now() > deadline; };
+    std::string clicks = "\"clicks\":" + clicksJson(snapshot, 0.0, late);
+    clicks += clockClicksMember(snapshot, late);
     if (!confirm) {  // the measurement takes seconds: the person may have switched the confirmation on or closed the access
         const CallStatus still = ctx.hub.onInstance(textArg(args, "instance_id"), [&](InstanceHost& host) { confirm = host.confirmRequired(); });
         if (still != CallStatus::Ok) return ToolResult::callFailed(still);

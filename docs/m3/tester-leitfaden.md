@@ -41,7 +41,7 @@ Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und m
 - Getestet werden Ableton Live und Logic Pro. Andere DAWs sind ungeprüft, Berichte sind willkommen.
 - Nicht notarisiert, deshalb die Warnung von macOS.
 - Bis zu 32 Stimmen (Standard 16). Aufwendige Klänge haben eine kleinere Obergrenze, SQN meldet das.
-- Der Würfel kennt Kick, Bass, Arp und Pad.
+- Der Würfel kennt Kick, Bass, Arp, Pad, Stab und FX.
 - Preset-Wechsel ändern Regler. Steht die Spur auf Schreiben (Latch, Touch), kann die DAW das als Automation aufzeichnen. Automation auf `k`-Reglern steuert nach dem Wechsel etwas anderes, nur die Macros `m1`–`m8` bleiben gleich.
 - In der Preset-Auswahl der DAW stehen nur die Werks-Presets.
 - Rückgängig-Verlauf, A/B und Würfel-Verlauf gehen beim Schließen verloren. Was Du behalten willst, speichere als Preset.

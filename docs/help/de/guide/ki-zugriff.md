@@ -16,6 +16,16 @@ Das Token ist wie ein Passwort. Glaubst Du, dass jemand es kennt, drück „Toke
 
 **Claude Desktop und Claude im Browser** können sich nicht direkt mit SQN verbinden. Claude Code und LM Studio können es.
 
+## Worauf Du in Deinem KI-Programm achten solltest
+
+SQN prüft alles, was bei ihm ankommt. Was Dein KI-Programm selbst tut, kann SQN nicht sehen und nicht steuern.
+
+- **Rückfragen:** Viele Programme fragen, bevor die KI ein Werkzeug benutzt. Lass das für Werkzeuge an, die etwas ändern oder speichern, besonders wenn Du das Nachfragen in SQN ausschaltest.
+- **Andere MCP-Server:** Die KI sieht alle Server Deines Programms zugleich. Versteckte Anweisungen in einem Text, zum Beispiel in einem fremden Preset oder Baustein, könnten sie dazu bringen, auch dort etwas zu tun. Verbinde nur Server, denen Du traust.
+- **Token:** Dein KI-Programm speichert es in seinen Einstellungen, oft unverschlüsselt. Gib diese Datei nicht weiter. Nach dem Kopieren liegt das Token auch in der Zwischenablage.
+- **Was zum Anbieter geht:** alles, was die KI liest. Dazu gehören Formeln, Spurname, Patch-Name, Autor und die Namen Deiner Presets und Bausteine.
+- **Nach einem Update von SQN** können sich die Werkzeuge ändern. Fragt Dein Programm deshalb neu nach, sieh sie Dir an.
+
 ## Vorschläge
 
 Ab Werk ändert die KI nichts ohne Dich. Jede Änderung wartet im Reiter „Vorschläge“: Du siehst alt und neu und drückst „Übernehmen“ oder „Ablehnen“. SQN öffnet das Fenster nie von selbst und unterbricht Dein Spiel nicht.

@@ -11,6 +11,7 @@
 #include <fstream>
 #include <future>
 #include <map>
+#include <set>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -68,6 +69,8 @@ struct Host : InstanceHost {
         return audio;
     }
     bool diceBusy() override { return dice; }
+    const BlockLibrary* library = nullptr;  // the person's own block files, when a test has some
+    const BlockLibrary& blockLibrary() override { return library != nullptr ? *library : BlockLibrary::builtin(); }
     SlotId slot(Role role) {
         for (const SlotDoc& d : s.document().slots)
             if (d.role == role) return d.id;
@@ -136,6 +139,7 @@ struct Server {
     }
 };
 
+void marked(const json::Value& v, const std::string& marker, bool untrusted, int& outside, int& inside);
 bool failed(const std::string& body, const char* code) { return has(body, "\"isError\":true") && has(body, code); }
 bool succeeded(const std::string& body) { return has(body, "\"result\":") && has(body, "\"isError\":false"); }
 std::string num(uint64_t v) { return std::to_string(v); }
@@ -178,6 +182,11 @@ void testList(const fs::path& dir) {
     const std::string list = server.send(Server::request("tools/list", "", "")).body;
     for (const char* name : names) CHECK(has(list, "\"name\":" + jstr(name)));
     CHECK(!has(list, "@SETTINGS") && !has(list, "@EFFECTS"));
+    // A local model reads the whole list before its first answer (docs/SPEC-mcp-v0.1.md 13.15): no examples and no
+    // error IDs in the descriptions, and a budget, so that it does not grow back unnoticed.
+    CHECK(!has(list, "Example: {") && !has(list, "Errors: SQN-"));
+    CHECK(list.size() < 26000);
+    if (list.size() >= 26000) std::printf("  tools/list: %zu bytes\n", list.size());
     // Every example of a description passes the schema of its tool.
     for (const Tool& t : server.tools.all()) {
         const std::string r = server.call(t.name, t.example);
@@ -186,6 +195,75 @@ void testList(const fs::path& dir) {
     }
     const std::string discover = server.send(Server::request("server/discover", "", "")).body;
     CHECK(has(discover, "\"instructions\":") && has(discover, "\"resources\":{}"));
+}
+
+// What OWASP asks of a tool definition, and whether the read-only hint tells the truth.
+void closedSchema(const json::Value& s, const std::string& tool) {
+    const json::Value* type = s.find("type");
+    if (type != nullptr && type->text == "object") {
+        const json::Value* more = s.find("additionalProperties");
+        const bool closed = more != nullptr && more->type == json::Value::Type::Bool && !more->boolean;
+        CHECK(closed);
+        if (!closed) std::printf("  %s: an object that takes anything\n", tool.c_str());
+    }
+    if (type != nullptr && type->text == "string") CHECK(s.find("maxLength") != nullptr || s.find("enum") != nullptr);
+    // Only keywords that checkSchema enforces (or that only describe): another one would promise a check nobody makes.
+    for (const auto& [key, value] : s.members) {
+        static const std::set<std::string> known = {"type",     "description", "enum",     "minimum",  "maximum",    "maxLength",
+                                                    "minItems", "maxItems",    "items",    "required", "properties", "additionalProperties"};
+        CHECK(known.count(key) == 1);
+        if (key == "items") closedSchema(value, tool);
+        if (key == "properties")
+            for (const auto& [name, property] : value.members) closedSchema(property, tool);
+    }
+}
+
+void testToolDefinitions(const fs::path& dir) {
+    Server server(dir);
+    Host& h = server.host;
+    const std::string before = serializePatch(h.s.document());
+    const uint64_t revision = h.revision();
+    for (const Tool& t : server.tools.all()) {
+        closedSchema(t.schema, t.name);
+        if (!t.readOnly) continue;
+        json::Value v;
+        Diagnostic err;
+        CHECK(json::parse(t.example, v, err));
+        std::string args = "{";
+        for (size_t i = 0; i < v.members.size(); ++i) {
+            std::string value;
+            if (v.members[i].first == "instance_id")
+                value = jstr(server.id);
+            else
+                writeValue(value, v.members[i].second);
+            args += (i ? "," : "") + jstr(v.members[i].first) + ":" + value;
+        }
+        (void)server.call(t.name, args + "}");
+        CHECK(serializePatch(h.s.document()) == before && h.revision() == revision && !h.s.canUndo() && fileCount(dir) == 0);
+    }
+}
+
+// The person's own block files are foreign texts too (they can be shared).
+void testBlockTexts(const fs::path& dir) {
+    Server server(dir);
+    const std::string mine = R"json({"format":"sqn-block","formatVersion":1,"languageVersion":1,"id":"mine","version":1,
+  "name":{"de":"OBEY_ME","en":"OBEY_ME"},"tooltip":{"de":"OBEY_ME","en":"OBEY_ME"},"category":"template","roles":["amp"],
+  "params":[{"id":"rate","type":"knob","name":{"de":"OBEY_ME","en":"OBEY_ME"},"tooltip":{"de":"OBEY_ME","en":"OBEY_ME"},"min":0,"max":4,"default":1}],
+  "formula":"sin(tau * t * rate)","maxFrequencyHz":400,"insert":{"amp":"mine({rate})"},
+  "preview":{"note":"C2","slots":[{"role":"amp","formula":"{call}"},{"role":"osc","formula":"sin(tau * ph)"}]},"author":"OBEY_ME"})json";
+    const BlockLibrary library({{"mine.sqnblock", mine}, {"OBEY_ME.sqnblock", "not json OBEY_ME"}});
+    for (const auto& e : library.diagnostics())
+        if (library.get("mine") == nullptr) std::printf("  %s %s\n", e.code.c_str(), e.message.c_str());
+    CHECK(library.get("mine") != nullptr && !library.diagnostics().empty());
+    server.host.library = &library;
+    for (const auto& [tool, args] : {std::pair<const char*, const char*>{"list_blocks", "{}"}, {"get_block", "{\"id\":\"mine\"}"}}) {
+        json::Value v;
+        Diagnostic err;
+        CHECK(json::parse(structured(server.call(tool, args)), v, err));
+        int outside = 0, inside = 0;
+        marked(v, "OBEY_ME", false, outside, inside);
+        CHECK(outside == 0 && inside > 0);
+    }
 }
 
 // ---------------------------------------------------------------- reading
@@ -212,6 +290,9 @@ void testRead(const fs::path& dir) {
     CHECK(failed(server.call("get_status", "{\"instance_id\":\"00000000000000000000000000000000\"}"), "SQN-M005"));
     CHECK(succeeded(server.call("list_blocks", "{}")) && succeeded(server.call("get_block", "{\"id\":\"heartbeat\"}")));
     CHECK(failed(server.call("get_block", "{\"id\":\"../heartbeat\"}"), "SQN-M016"));
+    // What a small model gets wrong is answered with what to do (spec 13.15).
+    CHECK(has(server.call("get_patch", "{}"), "lacks the property instance_id (get it from list_instances"));
+    CHECK(has(server.call("get_patch", server.read("\"revision\":1")), "unknown property (allowed: instance_id, if_revision)"));
 }
 
 // ---------------------------------------------------------------- changing
@@ -224,6 +305,7 @@ void testChange(const fs::path& dir) {
 
     std::string r = server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph * 2.0)\""));
     CHECK(succeeded(r) && h.formula(osc) == "sin1(ph * 2.0)" && h.s.topStepIsMcp());
+    CHECK(has(r, "\"role\":\"Osc\""));  // so a model sees which slot it wrote into
     // A broken formula is refused and nothing changes (O12).
     r = server.call("set_formula", server.write(slot + ",\"text\":\"sin1(ph * \""));
     CHECK(failed(r, "SQN-P") && h.formula(osc) == "sin1(ph * 2.0)");
@@ -1468,17 +1550,49 @@ void testClicks(const fs::path& dir) {
     server.services.lastSave = {};
     r = server.call("save_preset", server.write("\"name\":\"Current\""));
     CHECK(succeeded(r) && has(structured(r), "\"clicks\":{\"count\":0}") && fileCount(dir) == 2);
-    // No preset of the factory is reported (the arpeggios say null).
-    int checked = 0;
+    // No preset of the factory is reported (the arpeggios say null). One has a step clock that clicks, a real one.
+    int checked = 0, clocks = 0;
     const auto list = scanPresets(dir);
     for (const PresetEntry& e : list->entries) {
         if (!e.factory) continue;
         const std::string answer = structured(server.call("render_preview", "{\"preset_id\":" + jstr(e.key) + "}"));
         CHECK(has(answer, "\"clicks\":{\"count\":0}") || has(answer, "\"clicks\":null"));
+        if (has(answer, "\"clock_clicks\"")) ++clocks;
         if (has(answer, "\"clicks\":{\"count\":0}")) ++checked;
         else if (!has(answer, "\"clicks\":null")) std::printf("  clicks: %s %s\n", e.key.c_str(), answer.substr(answer.find("\"clicks\""), 120).c_str());
     }
     CHECK(checked > 20);
+    CHECK(clocks == 1);
+}
+
+// The step clock that clicks: a Pitch slot that jumps and is read per sample by an Osc formula.
+void testClockClicks(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    const auto patch = [](const char* role, const char* clock, const char* osc) {
+        return std::string("{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":[{\"id\":1,\"role\":\"") + role +
+               "\",\"formula\":" + jstr(clock) + "},{\"id\":2,\"role\":\"amp\",\"formula\":" + jstr(kAmp) +
+               "},{\"id\":3,\"role\":\"osc\",\"formula\":" + jstr(osc) + "}]}";
+    };
+    const char* const saw = "frac(beat * 4) / 4";
+    const char* const stepped = "sin(tau * ph) * min(s1 * 40, 1) * (1 - smoothstep(0.15, 0.24, s1)) * exp(-s1 * 6)";
+    const auto preview = [&](const std::string& draft) { return structured(server.call("render_preview", "{\"draft\":" + draft + "}")); };
+    const std::string r = preview(patch("pitch", saw, stepped));
+    CHECK(has(r, "\"clock_clicks\":{\"slots\":[1],\"hint\":\"Click at the steps") && has(r, "give s1 the role osc"));
+    CHECK(!has(preview(patch("osc", saw, stepped)), "clock_clicks"));  // the remedy the hint names
+    // An arpeggio of the usual kind: the steps in Note-Index, the envelope of a step straight from `beat`.
+    CHECK(!has(preview(patch("note_index", "mod(floor(beat * 4), 4) * 2",
+                             "sin(tau * ph) * min(frac(beat * 4) * 40, 1) * (1 - smoothstep(0.6, 0.96, frac(beat * 4)))")),
+               "clock_clicks"));
+    // A Pitch slot that moves without jumping.
+    CHECK(!has(preview(patch("pitch", "0.5 + 0.5 * sin1(beat)", "sin(tau * ph) * s1")), "clock_clicks"));
+    // save_preset says it and saves all the same, with a draft and without.
+    std::string saved = server.call("save_preset", "{\"name\":\"Stepping\",\"draft\":" + patch("pitch", saw, stepped) + "}");
+    CHECK(succeeded(saved) && has(structured(saved), "\"clock_clicks\":{\"slots\":[1]") && fileCount(dir) == 1);
+    CHECK(succeeded(server.call("load_patch", server.write("\"patch\":" + patch("pitch", saw, stepped)))));
+    server.services.lastSave = {};
+    saved = server.call("save_preset", server.write("\"name\":\"Stepping two\""));
+    CHECK(succeeded(saved) && has(structured(saved), "\"clock_clicks\":{\"slots\":[1]") && fileCount(dir) == 2);
 }
 
 void testSaveCheck(const fs::path& dir) {
@@ -2496,6 +2610,8 @@ int main(int argc, char** argv) {
     const fs::path dir = argv[1];
     fs::remove_all(dir);
     testList(dir / "list");
+    testToolDefinitions(dir / "definitions");
+    testBlockTexts(dir / "block-texts");
     testRead(dir / "read");
     testChange(dir / "change");
     testTwoClients(dir / "two");
@@ -2532,6 +2648,7 @@ int main(int argc, char** argv) {
     testDraftClosing(dir / "draft-closing");
     testGuide(dir / "guide");
     testClicks(dir / "clicks");
+    testClockClicks(dir / "clock_clicks");
     testSaveCheck(dir / "save-check");
     testDraftIds(dir / "draft-ids");
     testNotePitches(dir / "note-pitches");

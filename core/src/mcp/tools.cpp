@@ -35,7 +35,7 @@ ToolResult ToolResult::invalid(std::string message) {
 
 ToolResult ToolResult::callFailed(CallStatus s) {
     if (s == CallStatus::UnknownInstance)
-        return error(ErrorId::McpUnknownInstance, "Call list_instances and use one of the ids from there.");
+        return error(ErrorId::McpUnknownInstance, "Call list_instances now and repeat the call with its instance_id; do not ask the person.");
     if (s == CallStatus::Timeout)
         return error(ErrorId::McpPluginBusy, "Nothing was changed. The host may show a dialog; try again later.");
     ToolResult r;

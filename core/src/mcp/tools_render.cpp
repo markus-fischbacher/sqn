@@ -8,6 +8,7 @@
 
 #include "render_lib.h"
 #include "sound.h"
+#include "sqn/clock_clicks.h"
 #include "sqn/phrases.h"
 #include "sqn/tags.h"
 #include "sqn/ui_logic.h"
@@ -244,6 +245,7 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     const SoundValues sound = analyse(signal, notes, d.setting(Setting::TuningA4));
 
     const std::string clicks = clicksJson(d, bpm, stop);
+    const std::string clockClicks = clockClicksMember(d, stop);
 
     // What save_preset would refuse, found with its own check, on a copy (it sets the patch level).
     std::string saveCheck;
@@ -306,7 +308,7 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     std::string o = "{\"measurements\":{\"peak_db\":" + db(m.peakDb) + ",\"true_peak_db\":" + db(m.truePeakDb) + ",\"lufs\":" + db(m.lufs) +
                     ",\"rms_db\":" + db(render::toDb(m.rms)) + ",\"dc_left\":" + numberJson(m.dcLeft) + ",\"dc_right\":" + numberJson(m.dcRight) +
                     ",\"nan_count\":" + std::to_string(m.nanCount) + ",\"inf_count\":" + std::to_string(m.infCount) +
-                    "},\"sound\":" + soundJson(sound) + ",\"clicks\":" + clicks + (draft ? ",\"draft\":true" : "") +
+                    "},\"sound\":" + soundJson(sound) + ",\"clicks\":" + clicks + clockClicks + (draft ? ",\"draft\":true" : "") +
                     (preset ? ",\"preset\":true" : "");
     if (!draftId.empty()) o += ",\"draft_id\":" + jsonString(draftId);
     if (!saveCheck.empty()) o += ",\"save_check\":" + saveCheck;
@@ -385,6 +387,20 @@ std::string clicksJson(const Document& d, double bpm, const std::function<bool()
     std::string list;
     for (const double t : times) list += (list.empty() ? "" : ",") + numberJson(t);
     return "{\"count\":" + std::to_string(count) + ",\"seconds\":[" + list + "],\"strength\":" + numberJson(std::round(strongest * 100.0) / 100.0) + "}";
+}
+
+std::string clockClicksMember(const Document& d, const std::function<bool()>& stop) {
+    std::string slots, names;
+    for (const int n : clockClickSlots(d, stop)) {
+        slots += (slots.empty() ? "" : ",") + std::to_string(n);
+        names += (names.empty() ? "s" : ", s") + std::to_string(n);
+    }
+    if (slots.empty()) return {};
+    return ",\"clock_clicks\":{\"slots\":[" + slots + "],\"hint\":" +
+           jsonString("Click at the steps: an Osc or Shaper formula reads " + names +
+                      ", a Pitch slot that jumps and is only computed every 32 samples; give " + names +
+                      " the role osc (computed every sample, and only read by others).") +
+           "}";
 }
 
 namespace {

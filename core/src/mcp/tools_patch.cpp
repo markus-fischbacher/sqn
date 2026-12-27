@@ -41,7 +41,10 @@ ToolResult setFormula(const json::Value& args, ToolContext& ctx) {
         const Document& d = host.session().document();
         if (d.slotIndex(slotArg(args)) < 0)
             return diagnosticError(makeDiagnostic(ErrorId::CmdSlotNotFound, 0, 1, {std::to_string(intArg(args, "slot"))}), "Use a slot id from get_patch.");
-        return planCommand(host, plan, makeFormulaEdit(d, slotArg(args), textArg(args, "text")));
+        // The role in the answer: a model that took the wrong slot sees it (Gemma wrote an envelope into the pitch slot).
+        const uint32_t slot = slotArg(args);
+        const std::string extra = "\"slot\":" + std::to_string(slot) + ",\"role\":\"" + roleName(d.slots[static_cast<size_t>(d.slotIndex(slot))].role) + "\"";
+        return planCommand(host, plan, makeFormulaEdit(d, slot, textArg(args, "text")), {}, extra);
     });
 }
 

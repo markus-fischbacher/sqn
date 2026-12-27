@@ -1,6 +1,6 @@
 # SQN – Plan für Phase 5 „Release“
 
-**Status: ENTWURF, nicht freigegeben.** Nichts hiervon ist begonnen. Stand 27.12.2026 früh, `main` bei `d074226`, MCP-Zweig `mcp/ui` bei `d7f5f7d`.
+**Status: ENTWURF, nicht freigegeben.** Nichts hiervon ist begonnen. Stand 27.12.2026 früh, `main` bei `d074226`, MCP-Zweig `mcp/ui` bei `e3eb864`.
 
 Dieser Plan konkretisiert Phase 5 aus [PLAN.md](PLAN.md). Er trifft keine neuen Produktentscheidungen. Was nur Du entscheiden kannst, steht am Ende. Gilt für Apple Silicon.
 
@@ -37,8 +37,8 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Fehlerhilfe | fertig | Katalog mit Kennungen, Hilfeseite je Kennung, `sqn_error_catalog_tests`; MCP-Kennungen auf `mcp/ui` |
 | Fehler melden | teilweise | „Diagnose speichern“, `.github/ISSUE_TEMPLATE/`, private Sicherheitsmeldung eingeschaltet. `SECURITY.md` nennt noch „Phase 3“ und „keine Netzwerkverbindung“; ein Zeitraum für Sicherheitsupdates steht nirgends (`PLAN.md`, Rechts-Review 6) |
 | Plugin-Validierung | fertig für `main` | `auval`, pluginval Stufe 5 (VST3 und AU), VST3-Validator in `build.yml`. Auf dem heutigen MCP-Stand nicht gelaufen (siehe Abschnitt 4) |
-| Stabilität | teilweise | Sanitizer und Fuzzing in `core.yml`, aber keine Pflicht-Prüfung; RealtimeSanitizer darf fehlschlagen. Kein nächtlicher Lauf (`PLAN.md` verlangt ihn). `tools/endurance/` läuft nur lokal |
-| Leistung | teilweise | Rechenbudget in Phase 0 und 1 gemessen (`sqn_bench`, [messwerte-phase1.md](messwerte-phase1.md)). Ein Messlauf der fertigen App mit der Werks-Bank ist nicht protokolliert |
+| Stabilität | gemessen | 60 Minuten Dauerlauf (41,8 Stunden Ton) ohne Absturz und ohne Speicherleck; 59 mitgelieferte Klänge bei fünf Sampleraten und elf Blockgrößen ohne Fehler (`docs/messwerte-phase5.md` auf `mcp/ui`). Nächtlicher Lauf: PR #222. Offen: zwei Grenzfälle (E10, E11). Der Sanitizer-Job ist keine Pflicht-Prüfung |
+| Leistung | gemessen | 139 Klänge, 48 kHz, 128 Samples, 32 Stimmen: Mittel höchstens 15,4 % eines Kerns, Budget 25 %. Nicht in Live oder Logic gemessen |
 | Hosts Live und Logic | teilweise | Live automatisch geprüft (25.12.). Handtests Phase 3 nicht gespielt, Logic seit Phase 2 nicht getestet, MCP in keiner DAW |
 | Installation auf sauberem Rechner | fehlt | Mit SQN nie ausgeführt, auch kein Lauf in der CI |
 | Einsteiger-Test (fünf Personen) | fehlt | Skript als Entwurf ([einsteiger-test.md](m3/einsteiger-test.md)); auch die Testperson aus Phase 2 hat kein Ergebnis geliefert |
@@ -49,7 +49,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Beratung Anwalt und Steuerberater | nicht belegt | `PLAN.md`: vor M3 empfohlen |
 | Webseite, KVR-Eintrag | fehlt | `PLAN.md`, Markt-Review |
 | MCP in `main` | fehlt | Drei Entwürfe übereinander (PR #154, #161, #163), 125 Commits vor `main` |
-| Abschließende Sicherheitsprüfung MCP, OWASP-Liste | teilweise | Fünfte interne Prüfung am 27.12. auf `16bce3e`, auch der älteren Protokoll-Revisionen: drei begrenzte Fehler, alle behoben und mit Test (PR #216). Die OWASP-Checkliste ist nicht abgearbeitet |
+| Abschließende Sicherheitsprüfung MCP, OWASP-Liste | teilweise | Fünfte interne Prüfung am 27.12., drei begrenzte Fehler behoben (PR #216). OWASP-Liste abgearbeitet (`docs/mcp-sicherheits-checkliste.md` auf `mcp/ui`): offen sind eine Schwachstellenprüfung der Fremdteile und ein Lauf mit einem Werkzeug-Scanner. Neuer Code danach braucht vor der Beta noch einen Blick |
 
 ## 3. Arbeitspakete in Reihenfolge
 
@@ -215,11 +215,14 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 | E7 | Beratung Anwalt und Steuerberater vor der Beta? | Wie in `PLAN.md`: ja | Dort stehen Fragen, die ich nicht beantworten kann |
 | E8 | Meldeweg für Tester? | Nur GitHub, Sicherheitslücken privat wie heute | Entschieden ist „ein Ort für Fragen und Fehler“; ein zweiter Weg heißt doppelte Pflege |
 | E9 | Was heißt „gut genug“ und „erfolgreich“ (offen seit Phase 0)? | „Gut genug“ = dieses Gate; für „erfolgreich“ nennst Du eine Zahl, zum Beispiel Tester, die nach einem Monat noch damit arbeiten | Ohne Ziel lässt sich die Beta nicht auswerten |
+| E10 | Sehr viele Anschläge im selben Augenblick (32 Töne in einem Block von 64 Samples) können beim teuersten Klang kurz mehr Rechenzeit brauchen, als da ist. Stimmen-Vorrat von 272 auf 64 begrenzen und bei Überlauf die älteste ausblendende Stimme abschneiden? | Ja, vor der Beta | Ändert den Klang nur in diesem Extremfall und passt zur Spec („32 klingende plus bis zu 32 ausblendende“). Ganz weg ist die Spitze damit nicht: Auch der Anschlag selbst kostet Zeit |
+| E11 | Das Ende einer losgelassenen Stimme hängt von der Samplerate ab: Eine Vorlage klingt bei 48 kHz leise nach, bei 96 kHz nicht. Angleichen? | Ja, vor der Beta | Bei 48 kHz bleibt alles bitgleich, nur andere Raten ändern sich |
+| E12 | Die Stimmengrenze ist etwa doppelt so streng wie nötig. Lockern? | Nach der Beta | Sie schützt zuverlässig; zum Lockern braucht es Messungen auf schwächeren Rechnern |
 
 ## 7. Wo `PLAN.md` und der Code auseinanderliegen
 
 - **Linux:** Die Host-Matrix sagt „VST3, gebaut, pluginval in der CI“. `build.yml` baut unter Linux nur den JUCE-freien Kern.
-- **Nachtläufe:** angekündigt, kein Workflow hat einen Zeitplan.
+- **Nachtläufe:** angekündigt; PR #222 liefert sie.
 - **Reproduzierbare Builds:** Aktionen hängen an Versions-Tags statt an Commits, `macos-latest` statt fester Version.
 - **Release bei Versions-Tag:** gibt es nur für die Probe.
 - **Hilfe im Browser öffnen:** nicht gebaut.

@@ -33,9 +33,9 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
 | Lizenz der Preset-Bank | Du | „Quellcode und GitHub“ | entschieden am 24.12.2026: AGPLv3 wie der Code |
-| Beratung Anwalt und Steuerberater (JUCE-Stufe, Haftung, CRA, EULA) | Du | Rechts-Review | nicht belegt |
+| Beratung Anwalt und Steuerberater (JUCE-Stufe, Haftung, CRA, EULA) | Du | Rechts-Review | entfällt, Entscheidung vom 27.12.2026 (E7) |
 | Name und Marke prüfen (Liste unten) | Du stimmst zu, dann Agent | Rechts-Review 4; „vor M3“ | **nicht geprüft** |
-| Markenrichtlinie im Repository | Agent, Du und Anwalt prüfen | „Quellcode und GitHub“ | Entwurf liegt bei Dir (nicht im Repository); kommt erst nach Prüfung und Namenssuche hinein |
+| Markenrichtlinie im Repository | Agent, Du prüfst | „Quellcode und GitHub“ | Entwurf vom 27.12. liegt bei Dir (nicht im Repository); kommt erst nach Prüfung und Namenssuche hinein |
 | `THIRD_PARTY_LICENSES.md` auf das ausgelieferte Produkt bringen, Lizenztexte ins Paket | Agent | Rechts-Review 3 | gebaut: Liste nach JUCE 9.0.7, Lizenztexte im Paket unter `licenses/` |
 | Stückliste (SBOM) je Release | Agent | Security-Review | gebaut: `tools/make_sbom.py` (SPDX 2.3), liegt im Paket und neben dem ZIP; Test `sqn_sbom_tests` gegen `THIRD_PARTY_LICENSES.md` und die festen Versionen; mit keinem fremden SPDX-Prüfer geprüft |
 | AU-Codes `Klrw`/`Sqn1` auf Belegung prüfen | Du (stimmst zu), Agent | „Kennungen“ | nicht belegt; Kennungen stehen fest in `cmake/SqnIds.cmake` |
@@ -53,7 +53,7 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 | --- | --- | --- | --- |
 | Skript und Ablauf für das Mac-Paket (bauen, Signatur prüfen, ZIP, Prüfsummen; Installer `.pkg` erst in Phase 5, Entscheidung 24.12.) | Agent | „Skripte statt Workflow-Logik“ | gebaut: `tools/package-mac.sh` (ZIP mit SHA-256, ad-hoc signiert, prüft Signatur, Kennungen, Lizenztexte, Stückliste); Probepaket am 25.12. gebaut und geprüft, nicht installiert; ein Paket für Tester ist noch nicht veröffentlicht |
 | Windows-Paket (kein Teil der Mac-Beta) | Agent | `PLAN.md`, „AGPL-Pflichten“ | gebaut: `tools/package_files.py` im Job „Product Windows x64 MSVC“ (ZIP mit Lizenztexten, `SOURCE.txt`, Stückliste, SHA-256); zum Weitergeben nur das Artefakt eines Laufs von Hand auf `main`; auf einem Windows-Rechner nicht geprüft |
-| Versionsnummer an einer Stelle, Tag passend | Du (Nummer), Agent | „Versionen“ | 0.2.0 in `cmake/SqnVersion.cmake`; Vorabversionen `v0.2.0-preview.1` bis `.4` nur für Windows, Tag und Mac-Release für M3 noch nicht |
+| Versionsnummer an einer Stelle, Tag passend | Du (Nummer), Agent | „Versionen“ | 0.3.0 in `cmake/SqnVersion.cmake` (27.12., Tag wird `v0.3.0-beta.1`); Vorabversionen `v0.2.0-preview.1` bis `.4` nur für Windows, Tag und Mac-Release für M3 noch nicht |
 | Änderungsliste je Release | Agent, Du liest | ebd. | angelegt: `CHANGELOG.md` mit „Unreleased“ für die Beta, liegt auch im Paket |
 | Installation aus dem Browser-Download auf einem sauberen Benutzerkonto prüfen | Du oder Agent mit Dir | Release-Probe | mit Prototyp am 19.12. bestanden, mit SQN nicht |
 | Installationshinweis de/en | Agent, Du liest | Entscheidung 7 | Entwurf (`installation.md`), dazu `README.txt` im Paket (`packaging/mac/`) |
@@ -62,11 +62,7 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 
 ### Schritte je Release
 
-1. In `CHANGELOG.md` die Änderungen seit dem letzten Release nachtragen (für Menschen, die spielen, keine Commit-Texte), „Unreleased“ in Version und Datum umbenennen und darüber einen leeren Abschnitt „Unreleased“ anlegen.
-2. Version in `cmake/SqnVersion.cmake` prüfen (geht nie zurück). `main` ist grün und ohne offene Änderungen.
-3. `tools/package-mac.sh`: baut ZIP, SHA-256 und Stückliste (`.spdx.json`). Bricht es wegen Lizenzliste oder Stückliste ab, erst `THIRD_PARTY_LICENSES.md` in Ordnung bringen.
-4. Das ZIP aus einem Browser-Download auf einem sauberen Benutzerkonto nach `installation.md` installieren.
-5. Erst nach Deiner Freigabe: Tag auf genau diesen Commit, Vorabversion mit ZIP, SHA-256 und Stückliste.
+Der Ablauf steht in [release-ablauf.md](../release-ablauf.md). Davor in `CHANGELOG.md` die Änderungen nachtragen (für Menschen, die spielen, keine Commit-Texte).
 
 ## Tester
 
@@ -76,7 +72,7 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 | Einsteiger finden, mindestens 2 in der Beta (5 vor Release) | Du | „Abnahme durch echte Einsteiger“ | nicht belegt |
 | Testleitfaden und Fragebogen | Agent, Du liest | ebd. | Entwurf (`tester-leitfaden.md`) |
 | Skript Einsteiger-Test | Agent, Du liest | ebd. | Entwurf (`einsteiger-test.md`) |
-| Nicht-öffentlicher Meldeweg oder nur GitHub | Du | nicht im Plan | offen |
+| Nicht-öffentlicher Meldeweg oder nur GitHub | Du | nicht im Plan | entschieden am 27.12.2026: nur GitHub, Sicherheitslücken nicht öffentlich |
 | Hinweis „nichts Privates“ in der Issue-Vorlage | Agent | „Fehlerberichte“ | gebaut (`bug_report.yml`) |
 
 Nicht Teil von M3: Preis („Bis M3 gibt es keinen Preis“), Windows-Signierung, Apple-Developer-Konto (spätestens vor Phase 5).

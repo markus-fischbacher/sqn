@@ -1,10 +1,10 @@
 # Beta-Test: Sine Qua Non – Formel-Synthesizer
 
-Stand: 24.12.2026. Entwurf für M3. Danke, dass Du testest.
+Stand: 27.12.2026. Entwurf für die Beta 0.3.0. Danke, dass Du Sine Qua Non (kurz SQN), den Formel-Synthesizer, testest.
 
 ## Was Du bekommst
 
-Eine **Vorabversion**. Sie kostet nichts, kann Fehler haben, und Klänge und Dateiformate können sich noch ändern. Benutz sie nicht für Projekte, die fertig werden müssen. Installation: [installation.md](installation.md).
+Eine **Vorabversion**. Sie kostet nichts, kann Fehler haben, und Klänge und Dateiformate können sich noch ändern. Benutz sie nicht für Projekte, die fertig werden müssen. Installation: [installation.md](installation.md), dieselben Schritte kurz in der `README.txt` im Download.
 
 SQN sendet von sich aus nichts: keine Telemetrie, keine Update-Prüfung. Der KI-Zugriff ist aus, bis Du ihn einschaltest. Dann hört SQN nur auf diesem Rechner zu; was Dein KI-Programm liest, geht an dessen Anbieter. Der Quellcode ist offen (AGPL-3.0): <https://github.com/markus-fischbacher/sqn>.
 
@@ -14,7 +14,7 @@ SQN sendet von sich aus nichts: keine Telemetrie, keine Update-Prüfung. Der KI-
 
 Die Hilfe steckt im Plugin: Zahnrad → „Erste Schritte“.
 
-1. Spiel damit, am besten in einem eigenen Track.
+1. Spiel damit, am besten in einem eigenen Track. Ohne DAW: die App, Tasten A, S, D, F.
 2. Probier: Preset wählen, Macros drehen, „Neu würfeln“ und „Mutieren“, speichern, in der DAW automatisieren, Projekt schließen und wieder öffnen.
 3. Melde, was kaputt, unklar oder langweilig ist. „Das habe ich nicht verstanden“ ist eine gute Meldung.
 
@@ -22,7 +22,7 @@ Kurzer Fragebogen am Ende: Welcher Mac, welches macOS, welche DAW? Was hat Dir g
 
 ## Fehler melden
 
-Als [GitHub-Issue](https://github.com/markus-fischbacher/sqn/issues/new/choose) (braucht ein GitHub-Konto). **Issues sind öffentlich.** Ein nicht-öffentlicher Weg für Tester: **noch offen**. Sicherheitsprobleme nie als Issue, sondern über „Security“ → „Report a vulnerability“.
+Als [GitHub-Issue](https://github.com/markus-fischbacher/sqn/issues/new/choose) (braucht ein GitHub-Konto). **Issues sind öffentlich.** Einen anderen Meldeweg als GitHub gibt es nicht. Sicherheitsprobleme nie als Issue, sondern über „Security“ → „Report a vulnerability“.
 
 Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und macOS, DAW und Format (VST3, AU, App), die SQN-Version mit Commit (Zahnrad → „Über Sine Qua Non“, in Plugin und App).
 

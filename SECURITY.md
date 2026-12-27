@@ -9,7 +9,7 @@ You will get a reply as soon as the maintainer can, but this is a one-person hob
 
 ## Supported versions
 
-SQN is pre-alpha (Phase 4: AI access). Only the newest preview pre-release and the `main` branch get fixes; older previews do not.
+SQN has no stable release yet. Only the newest pre-release and the `main` branch get fixes; older ones do not.
 
 SQN sends nothing by itself and has no telemetry and no update check: check the
 [releases page](https://github.com/markus-fischbacher/sqn/releases) for a newer version yourself.

@@ -1,6 +1,6 @@
 # SQN – Plan für Phase 5 „Release“
 
-**Status: ENTWURF, nicht freigegeben.** Nichts hiervon ist begonnen. Stand 27.12.2026, `main` bei `d66122e`, MCP-Zweig `mcp/ui` bei `16bce3e`.
+**Status: ENTWURF, nicht freigegeben.** Nichts hiervon ist begonnen. Stand 27.12.2026 früh, `main` bei `d074226`, MCP-Zweig `mcp/ui` bei `d7f5f7d`.
 
 Dieser Plan konkretisiert Phase 5 aus [PLAN.md](PLAN.md). Er trifft keine neuen Produktentscheidungen. Was nur Du entscheiden kannst, steht am Ende. Gilt für Apple Silicon.
 
@@ -23,13 +23,13 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Ad-hoc-Signatur, nicht notarisiert | fertig | ebd.; ob notarisiert wird, ist offen (E1) |
 | Installationshinweis Mac | teilweise | `packaging/mac/README.txt`, [installation.md](m3/installation.md) als Entwurf; nie mit dem echten Paket durchgegangen |
 | Installer `.pkg`, Deinstallation | fehlt | Nur die Probe mit dem Prototyp (`prototypes/host-test/package-mac.sh`) |
-| Windows-Paket (unsigniert) | teilweise | `.github/workflows/build.yml` packt nur VST3, App und `README.txt`: **keine Lizenztexte, keine Stückliste, kein Verweis auf den Commit**. Das ZIP der veröffentlichten Vorschau 4 ist genauso. `PLAN.md` verlangt Lizenztext und Quellcode-Verweis zu jeder weitergegebenen Version |
-| Über-Dialog | teilweise | Version, Commit, Quellcode, Lizenzen (`app.about_text` in `src/plugin/texts.json`). Es fehlen „Klirrwerk“ als Rechteinhaber, der Datenschutzhinweis zum KI-Zugriff und der Markenhinweis. „Kein Netzwerkzugriff“ stimmt mit MCP nicht mehr |
+| Windows-Paket (unsigniert) | fertig | Seit 27.12. mit Lizenztexten, Stückliste, `SOURCE.txt`, SHA-256 und Prüfungen (`tools/package_files.py`, PR #217). Auf einem echten Windows-Rechner nicht ausprobiert. Die ZIPs der **veröffentlichten** Vorschauen haben das alles noch nicht (E6) |
+| Über-Dialog | gebaut, wartet auf Dich | PR #218 gegen `mcp/ui`: Icon, „Klirrwerk“, Lizenzen, Datenschutz zum KI-Zugriff, Markenhinweis. Bilder: `build/bilder-about/index.html` |
 | Lizenzliste | fertig | `THIRD_PARTY_LICENSES.md`, `tools/make_sbom.py`, `tools/tests/test_make_sbom.py` |
 | Version an einer Stelle | fertig | `cmake/SqnVersion.cmake` (0.2.0) |
 | Release-Ablauf bei Versions-Tag | fehlt | `release-probe.yml` reagiert nur auf `probe-v*` und baut den Prototyp |
 | Schutz des Releases | teilweise | Vorhanden: drei Pflicht-Prüfungen auf `main`, Secret-Scanning. Fehlt (`PLAN.md`, Release-Review): Umgebung mit Deiner Freigabe, geschützte Tags, Aktionen auf festem Commit, festes Xcode, Herkunftsnachweis, Aufbewahren der Debug-Symbole |
-| Änderungsliste | teilweise | `CHANGELOG.md` hat „Unreleased“, ohne MCP |
+| Änderungsliste | fertig mit PR #218 | `CHANGELOG.md`, dort mit KI-Zugriff |
 | Hilfe im Plugin (de, en) | teilweise | `docs/help/`, `HelpPanel.cpp`, `sqn_help_tests`. Der Knopf „im Browser öffnen“ aus `PLAN.md` fehlt. Dass Du die Seiten gelesen hast, ist nicht belegt |
 | Schnellstart (eine Seite, fünf Schritte) | teilweise | `guide/erste-schritte.md` hat weder Voraussetzungen noch Installation |
 | Erste-Start-Tour | fehlt | Für Phase 5 entschieden ([PLAN-phase3.md](PLAN-phase3.md), Frage 10). Es gibt nur die Vorlagen-Auswahl beim ersten Öffnen |
@@ -49,7 +49,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Beratung Anwalt und Steuerberater | nicht belegt | `PLAN.md`: vor M3 empfohlen |
 | Webseite, KVR-Eintrag | fehlt | `PLAN.md`, Markt-Review |
 | MCP in `main` | fehlt | Drei Entwürfe übereinander (PR #154, #161, #163), 125 Commits vor `main` |
-| Abschließende Sicherheitsprüfung MCP, OWASP-Liste | fehlt | Vier interne Prüfungen (Spec 13.4, 13.6, 13.7, 13.13). Die älteren Protokoll-Revisionen (27.12.) kamen danach. Die OWASP-Checkliste ist nicht abgearbeitet |
+| Abschließende Sicherheitsprüfung MCP, OWASP-Liste | teilweise | Fünfte interne Prüfung am 27.12. auf `16bce3e`, auch der älteren Protokoll-Revisionen: drei begrenzte Fehler, alle behoben und mit Test (PR #216). Die OWASP-Checkliste ist nicht abgearbeitet |
 
 ## 3. Arbeitspakete in Reihenfolge
 
@@ -59,7 +59,7 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 
 **1. MCP abschließen und nach `main`** (mittel)
 - **Ziel:** Ein Stand, der den KI-Zugriff enthält. **Warum:** Jede spätere Prüfung muss an dem Code laufen, der ausgeliefert wird.
-- **Ohne Dich:** Fehlgeschlagene CI-Prüfung klären; ein PR von `mcp/ui` gegen `main`, als „bereit“ markiert, damit die macOS-Prüfungen laufen; Texte anpassen, die „kein Netzwerk“ sagen oder MCP als nicht gebaut führen (`SECURITY.md`, `README.md`, `CHANGELOG.md`, beide Paket-`README.txt`, `docs/m3/`); Inspector wiederholen.
+- **Ohne Dich:** Ein PR von `mcp/ui` gegen `main`, als „bereit“ markiert, damit die macOS-Prüfungen laufen; Texte anpassen, die „kein Netzwerk“ sagen oder MCP als nicht gebaut führen (`SECURITY.md`, `README.md`, `CHANGELOG.md`, beide Paket-`README.txt`, `docs/m3/`); Inspector wiederholen.
 - **Braucht Dich:** Ja zum Gate von Phase 4 (E2), erst dann merge ich.
 - **Beweis:** Alle CI-Jobs grün, Abschnitt 4 ohne offene Zeile.
 
@@ -90,7 +90,7 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 **6. Release-Ablauf, Versionen, Tags** (mittel)
 - **Ziel:** Ein Tag erzeugt die Vorabversion. **Warum:** Von Hand geht ein Schritt vergessen.
 - **Regeln:** Nummer nur in `cmake/SqnVersion.cmake`, sie geht nie zurück. Tag `vX.Y.Z-beta.N` für Betas, `vX.Y.Z` für Releases, immer auf einem grünen Commit von `main`. Gespeicherte Dateien behalten ihre eigene Formatnummer. Jedes Release hat einen Eintrag in `CHANGELOG.md`.
-- **Ohne Dich:** Workflow für `v*`, der `tools/package-mac.sh` aufruft; Aktionen und Xcode festlegen; Prüfsummen, Stückliste, Herkunftsnachweis, Debug-Symbole; Windows-Paket mit Lizenztexten, Stückliste und `SOURCE.txt`; Probelauf ohne Veröffentlichung.
+- **Ohne Dich:** Workflow für `v*`, der `tools/package-mac.sh` aufruft; Aktionen und Xcode festlegen; Prüfsummen, Stückliste, Herkunftsnachweis, Debug-Symbole; Probelauf ohne Veröffentlichung.
 - **Braucht Dich:** Freigabe-Umgebung und Tag-Schutz (Einstellungen im Repository), E3.
 - **Beweis:** Probelauf liefert dieselben Dateien wie das Skript auf Deinem Mac.
 
@@ -161,7 +161,7 @@ Quellen: `PLAN.md`, Abnahmekriterien, und [SPEC-mcp-v0.1.md](SPEC-mcp-v0.1.md), 
 
 **Offen, außerhalb der fünf Kriterien:**
 
-- **CI ist auf `16bce3e` rot:** Job „Sanitizers + fuzzing“, `sqn_mcp_tool_tests`, `mcp_tool_tests.cpp` Zeile 1334 (1 von 9967 Prüfungen). Lokal besteht der Test. Die Zeile wartet höchstens 2,5 s; vermutlich ist der Sanitizer-Lauf zu langsam, das ist nicht nachgewiesen.
+- **CI:** Der Sanitizer-Job war auf `16bce3e` rot, weil ein Test höchstens 2,5 s wartete. Behoben, auf `eabc472` sind alle Jobs grün.
 - **macOS-Produkttests** (`sqn_mcp_plugin_tests`, UI-, Host-Tests, Validatoren): Der letzte Lauf auf `mcp/ui` (24.12., `46b523e`) ist fehlgeschlagen. Seither sind die PRs Entwürfe, und dafür läuft der macOS-Job nicht.
 - **Nicht geprüft:** Live und Logic mit KI-Zugriff, Web-Oberfläche des Inspectors. Laut Deiner Rückmeldung verbindet sich LM Studio; ein protokollierter Test mit einem KI-Programm fehlt.
 
@@ -225,4 +225,4 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 - **Hilfe im Browser öffnen:** nicht gebaut.
 - **MCP-Revision:** `PLAN.md` nennt nur 2026-07-28; `mcp/ui` bedient seit dem 27.12. auch 2025-11-25 und 2025-06-18 (in der Spec vermerkt).
 - **Gate Phase 5 und Windows:** siehe E5.
-- **[Checkliste M3](m3/checkliste.md) veraltet:** PR #165 und #180 stehen dort als offen, sind aber in `main`; [tester-leitfaden.md](m3/tester-leitfaden.md) nennt vier Würfel-Typen und MCP „noch nicht gebaut“. Paket 1 zieht das nach.
+- **[Checkliste M3](m3/checkliste.md) veraltet:** [tester-leitfaden.md](m3/tester-leitfaden.md) nennt MCP „noch nicht gebaut“; PR #218 zieht das nach.

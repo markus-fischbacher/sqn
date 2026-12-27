@@ -1,6 +1,7 @@
 // Checks the error catalogue (core/errors/errors.json -> error_catalog.h) against the real core:
 // every entry's example produces exactly that ID with the documented placeholder values, IDs are unique,
 // every ID has both help pages, and the 4096-character limit has its own ID.
+#include <future>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -16,6 +17,7 @@
 #include "sqn/cost.h"
 #include "sqn/engine.h"
 #include "sqn/formula.h"
+#include "sqn/mcp/endpoint.h"
 #include "sqn/patch_file.h"
 #include "sqn/preset_files.h"
 #include "sqn/session.h"
@@ -179,6 +181,144 @@ std::vector<Diagnostic> runCommandGen(const std::string& key) {
         return lib.makeInsertCommand(d, amp, "heartbeat", Lang::En).errors;
     }
     std::printf("unknown command example '%s'\n", key.c_str());
+    return {};
+}
+
+// Examples of the MCP server: a refused request (the log line names the ID) or a tool call that fails with it.
+// The MCP examples that need a running tool: the call runs on a second thread while this one is the message thread.
+std::vector<Diagnostic> runMcpTool(const std::string& key) {
+    using namespace sqn::mcp;
+    struct Host : InstanceHost {
+        Session s;
+        bool offline = false;
+        Host() { s.load(initDocument()); }
+        Session& session() override { return s; }
+        std::string displayName() override { return ""; }
+        bool renderingOffline() override { return offline; }
+        bool confirmRequired() override { return false; }
+    } host;
+    Hub hub;
+    ToolServices services;
+    ToolRegistry tools;
+    addAllTools(tools);
+    const std::string id = hub.add(host);
+    const auto call = [&](const char* tool, const std::string& arguments) {
+        json::Value args;
+        Diagnostic err;
+        if (!json::parse(arguments, args, err)) return ToolResult{};
+        ToolContext ctx{hub, [] { return false; }, &services, ""};
+        auto running = std::async(std::launch::async, [&] { return tools.find(tool)->call(args, ctx); });
+        while (running.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) hub.service();
+        return running.get();
+    };
+    const auto write = [&](const std::string& more, long long revision = -1) {
+        if (revision < 0) revision = static_cast<long long>(host.s.contentRevision());
+        return "{\"instance_id\":\"" + id + "\",\"revision\":" + std::to_string(revision) + more + "}";
+    };
+    const std::string instance = "{\"instance_id\":\"" + id + "\"";
+    ToolResult r;
+    if (key == "mcp_proposal_gone") r = call("get_proposal", instance + ",\"proposal_id\":\"none\"}");
+    else if (key == "mcp_not_now") { host.offline = true; r = call("undo", write("")); }
+    else if (key == "mcp_stale_revision") r = call("undo", write("", 0));
+    else if (key == "mcp_unknown_preset") r = call("load_preset", write(",\"id\":\"factory:none\""));
+    else if (key == "mcp_setting_locked") r = call("set_setting", write(",\"name\":\"limiter\",\"value\":0"));
+    else if (key == "mcp_render_limit") r = call("render_preview", instance + ",\"hold_seconds\":30}");
+    else if (key == "mcp_unknown_reference") r = call("get_reference", "{\"name\":\"nothing\"}");
+    else if (key == "mcp_nothing_to_undo") r = call("undo", write(""));
+    else if (key == "mcp_no_free_knob" || key == "mcp_no_knob_for_number") {
+        SlotId osc = 0;
+        for (const SlotDoc& slot : host.s.document().slots)
+            if (slot.role == Role::Osc) osc = slot.id;
+        std::string formula = "sin(tau * ph)^2.0";
+        if (key == "mcp_no_free_knob") {
+            formula = "0.5 * sin(tau * ph)";
+            for (int k = 0; k < kNumKnobs; ++k) host.s.execute(RenameParam{ParamKind::Knob, k, "used"});
+        }
+        host.s.execute(makeFormulaEdit(host.s.document(), osc, formula));
+        r = call("number_to_knob", write(",\"slot\":" + std::to_string(osc) + ",\"ordinal\":0"));
+    }
+    else if (key == "mcp_unknown_block") r = call("get_block", "{\"id\":\"none\"}");
+    else if (key == "mcp_draft_refused")  // a draft that plays nothing; the folder is a temporary one and stays empty
+        services.userDir = std::filesystem::temp_directory_path() / ("sqn-catalog-mcp-" + std::to_string(std::random_device{}())),
+        r = call("save_preset", instance + ",\"name\":\"Nothing\",\"draft\":{\"format\":\"sqn-patch\",\"formatVersion\":5,\"languageVersion\":1,\"slots\":[{\"id\":1,\"role\":\"osc\",\"formula\":\"0\"}]}}");
+    else if (key == "mcp_unknown_draft") r = call("render_preview", "{\"draft_id\":\"none\"}");
+    else if (key == "mcp_audio_off") r = call("render_preview", instance + ",\"hold_seconds\":0.1,\"include_audio\":true}");
+    else if (key == "mcp_limiter_kept") {
+        Document d = initDocument();
+        d.settings[static_cast<size_t>(Setting::Limiter)] = 0;
+        std::string text;
+        json::writeString(text, serializePatch(d));
+        r = call("load_patch", write(",\"patch\":" + text));
+    } else if (key == "mcp_block_version") {
+        SlotId amp = 0;  // heartbeat is an Amp block
+        for (const SlotDoc& slot : host.s.document().slots)
+            if (slot.role == Role::Amp) amp = slot.id;
+        const std::string insert = ",\"slot\":" + std::to_string(amp) + ",\"id\":\"heartbeat\"";
+        r = call("insert_block", write(insert));
+        SlotDoc other;  // another slot calls the block too: switching versions would change it
+        other.role = Role::Gate;
+        other.formula = "heartbeat(1.25, 0.035)";
+        host.s.execute(AddSlot{0, -1, other});
+        std::vector<BlockCopy> blocks = host.s.document().blocks;
+        if (blocks.empty()) return {};
+        blocks[0].version += 1;
+        host.s.execute(SetBlocks{blocks});
+        r = call("insert_block", write(insert));
+    } else {
+        std::printf("unknown mcp example '%s'\n", key.c_str());
+        return {};
+    }
+    // A warning stands inside a good answer, an error names itself.
+    for (const ErrorInfo& e : kErrorCatalog)
+        if (std::string(e.name) == key && (r.errorId == e.code || r.structured.find(std::string("\"") + e.code + "\"") != std::string::npos))
+            return {makeDiagnostic(e.id, 0, 1)};
+    std::printf("  %s: %s\n", key.c_str(), r.structured.substr(0, 300).c_str());
+    return {};
+}
+
+std::vector<Diagnostic> runMcpGen(const std::string& key) {
+    using namespace sqn::mcp;
+    Hub hub(std::chrono::milliseconds(1));  // nobody serves the message thread: the busy case
+    ToolRegistry tools;
+    addAllTools(tools);
+    Endpoint endpoint(hub, tools, {});
+    const std::string token(64, 'a');
+    HttpRequest req;
+    req.method = "POST";
+    req.target = "/mcp";
+    req.headers = {{"host", "127.0.0.1:47800"}, {"content-type", "application/json"}, {"authorization", "Bearer " + token}};
+    req.hasContentLength = true;
+    std::string code;
+    if (key == "mcp_unknown_instance" || key == "mcp_plugin_busy") {
+        ToolContext ctx{hub, [] { return false; }};
+        if (key == "mcp_plugin_busy") {
+            struct Host : InstanceHost {
+                Session s;
+                Session& session() override { return s; }
+                std::string displayName() override { return ""; }
+            } host;
+            code = ToolResult::callFailed(hub.onInstance(hub.add(host), [](InstanceHost&) {})).errorId;
+        } else {
+            code = ToolResult::callFailed(hub.onInstance("no-such-id", [](InstanceHost&) {})).errorId;
+        }
+    } else if (key != "mcp_token" && key != "mcp_origin" && key != "mcp_too_large" && key != "mcp_too_many") {
+        return runMcpTool(key);
+    } else {
+        LogEntry log;
+        if (key == "mcp_token") req.headers.pop_back();
+        else if (key == "mcp_origin") req.headers.emplace_back("origin", "http://example.com");
+        else if (key == "mcp_too_large") {
+            const std::string big = "POST /mcp HTTP/1.1\r\nContent-Length: 3145728\r\n\r\n";
+            if (parseHead(big, req).status != 413) return {};
+            return {makeDiagnostic(ErrorId::McpTooLarge, 0, 1)};
+        } else if (key == "mcp_too_many") {
+            for (int i = 0; i < 20; ++i) (void)endpoint.checkHead(req, 47800, token, log);
+        }
+        (void)endpoint.checkHead(req, 47800, token, log);
+        code = log.error;
+    }
+    for (const ErrorInfo& e : kErrorCatalog)
+        if (code == e.code) return {makeDiagnostic(e.id, 0, 1)};
     return {};
 }
 
@@ -461,6 +601,7 @@ std::vector<Diagnostic> runGen(const std::string& key) {
         for (auto& e : compilePatch(block(Role::Amp, "buzz(1, 0.1)", 2000)).warnings) d.push_back(e.diag);
         return d;
     }
+    if (key.rfind("mcp_", 0) == 0) return runMcpGen(key);
     std::printf("unknown example generator '%s'\n", key.c_str());
     return {};
 }
@@ -474,7 +615,7 @@ int main() {
     for (const ErrorInfo& info : kErrorCatalog) {
         const std::string code = info.code;
         CHECK((code.rfind("SQN-P", 0) == 0 || code.rfind("SQN-C", 0) == 0 || code.rfind("SQN-F", 0) == 0 || code.rfind("SQN-T", 0) == 0 || code.rfind("SQN-B", 0) == 0 ||
-               code.rfind("SQN-R", 0) == 0 || code.rfind("SQN-D", 0) == 0) && code.size() == 8);
+               code.rfind("SQN-R", 0) == 0 || code.rfind("SQN-D", 0) == 0 || code.rfind("SQN-M", 0) == 0) && code.size() == 8);
         CHECK(codes.insert(code).second);  // no duplicate IDs
         CHECK(names.insert(info.name).second);
         CHECK(&errorInfo(info.id) == &info);

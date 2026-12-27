@@ -1,5 +1,6 @@
 #include "sqn/json.h"
 
+#include <set>
 #include <cstdio>
 #include <clocale>
 #include <cmath>
@@ -74,13 +75,14 @@ private:
         ++i_;
         skipWs();
         if (i_ < s_.size() && s_[i_] == '}') return ++i_, true;
+        std::set<std::string> seen;
         for (;;) {
             skipWs();
             if (i_ >= s_.size() || s_[i_] != '"') return fail(ErrorId::FNotJson);
             std::string key;
             if (!string(key)) return false;
-            for (const auto& m : v.members)
-                if (m.first == key) return fail(ErrorId::FDuplicateKey, {key.substr(0, 40)});
+            // A set, not a walk over the members: the keys of one object may be many thousands of an untrusted text.
+            if (!seen.insert(key).second) return fail(ErrorId::FDuplicateKey, {key.substr(0, 40)});
             skipWs();
             if (i_ >= s_.size() || s_[i_] != ':') return fail(ErrorId::FNotJson);
             ++i_;
@@ -172,7 +174,16 @@ private:
                 }
                 continue;
             }
-            if (c < 0x80) { out += static_cast<char>(c); ++i_; continue; }
+            if (c < 0x80) {
+                // The whole run of plain characters at once: one by one, a preset folder of long texts took seconds per scan.
+                size_t end = i_ + 1;
+                while (end < s_.size() && static_cast<unsigned char>(s_[end]) >= 0x20 && static_cast<unsigned char>(s_[end]) < 0x80 &&
+                       s_[end] != '"' && s_[end] != '\\')
+                    ++end;
+                out.append(s_.substr(i_, end - i_));
+                i_ = end;
+                continue;
+            }
             // One multi-byte character: validate it as a whole so the error points at its first byte.
             const size_t want = (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
             if (want == 0 || i_ + want > s_.size() || !validUtf8(s_.substr(i_, want))) return fail(ErrorId::FBadUtf8);

@@ -443,8 +443,13 @@ struct Loader {
             b.lo = static_cast<float>(lo);
             b.hi = static_cast<float>(hi);
             unknown(e, p, {"knob", "macro", "min", "max"});
+            for (const MacroBinding& o : d.macroBindings)
+                if (o.knob == b.knob) return fail(ErrorId::FBadValue, {p + ".knob"});  // at most one per knob
             d.macroBindings.push_back(b);
         }
+        // The order in a file means nothing; the document keeps both lists sorted.
+        std::sort(d.macroBindings.begin(), d.macroBindings.end(), [](const auto& a, const auto& b) { return a.knob < b.knob; });
+        std::sort(d.fxMacroBindings.begin(), d.fxMacroBindings.end(), [](const auto& a, const auto& b) { return a.fx < b.fx; });
         return true;
     }
 

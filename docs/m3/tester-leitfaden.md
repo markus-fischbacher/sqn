@@ -6,7 +6,7 @@ Stand: 24.12.2026. Entwurf für M3. Danke, dass Du testest.
 
 Eine **Vorabversion**. Sie kostet nichts, kann Fehler haben, und Klänge und Dateiformate können sich noch ändern. Benutz sie nicht für Projekte, die fertig werden müssen. Installation: [installation.md](installation.md).
 
-SQN sendet nichts ins Netz: keine Telemetrie, keine Update-Prüfung. Der Quellcode ist offen (AGPL-3.0): <https://github.com/markus-fischbacher/sqn>.
+SQN sendet von sich aus nichts: keine Telemetrie, keine Update-Prüfung. Der KI-Zugriff ist aus, bis Du ihn einschaltest. Dann hört SQN nur auf diesem Rechner zu; was Dein KI-Programm liest, geht an dessen Anbieter. Der Quellcode ist offen (AGPL-3.0): <https://github.com/markus-fischbacher/sqn>.
 
 **Ohren:** Ein Synthesizer kann plötzlich sehr laut sein. Fang leise an.
 
@@ -47,5 +47,5 @@ Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und m
 - Rückgängig-Verlauf, A/B und Würfel-Verlauf gehen beim Schließen verloren. Was Du behalten willst, speichere als Preset.
 - Ableton Live zeigt nicht alle Regler zur Automation an, siehe Installation.
 - Wenn nichts klingt: Klick oben auf die Pegelanzeige oder Zahnrad → „Kein Ton?“. SQN nennt den Grund, so weit es ihn messen kann.
-- KI-Anbindung (MCP): noch nicht gebaut.
+- KI-Zugriff (MCP): neu, ab Werk aus, nur auf diesem Rechner erreichbar. Claude Desktop und Claude im Browser können sich nicht direkt verbinden (Hilfe: „KI-Zugriff“).
 - Die Preset-Bank ist mit 34 Werks-Presets noch klein (geplant sind 100). Sie steht wie der Code unter der AGPL-3.0.

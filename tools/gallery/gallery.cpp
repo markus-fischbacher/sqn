@@ -23,6 +23,7 @@
 
 #include "PluginEditor.h"
 #include "UserSettings.h"
+#include "McpFakeHost.h"
 #include "sqn/ui_logic.h"
 #include "SlotPanel.h"
 #include "CurveView.h"
@@ -84,6 +85,13 @@ enum class Scene
     Presets,                              // the preset browser with an own preset, a favourite and a file that cannot be read
     PresetSaveAs,                         // its "save as" form
     PresetQuestion,                       // the question before another preset is overwritten
+    PresetAiEntry,                        // presets saved by an AI: one loaded (mark in the details), the filter button off
+    PresetAiFilter,                       // the same with the filter "by AI" on
+    PresetAiSaveAs,                       // "save as" of such a preset: the mark can be taken off
+    McpProposals,                         // AI access: two waiting proposals and an expired one
+    McpSetup,                             // its page to set up the connection (token hidden), with a warning
+    McpLog,                               // its activity log
+    McpGuard,                             // unreleased changes of the AI: the guard in the panel and the status line
     AliasKnobs,                           // the knob tab with renamed knobs: "Cutoff (k1)"
     AliasHover,                           // the mouse on k1 in a formula: name and value, the knob lit
     AliasCompletion,                      // the start of a name typed into a formula
@@ -150,6 +158,13 @@ const char* sceneName (Scene s)
         case Scene::Presets: return "presets";
         case Scene::PresetSaveAs: return "presets-speichern-unter";
         case Scene::PresetQuestion: return "presets-frage";
+        case Scene::PresetAiEntry: return "presets-ki-eintrag";
+        case Scene::PresetAiFilter: return "presets-ki-filter";
+        case Scene::PresetAiSaveAs: return "presets-ki-speichern";
+        case Scene::McpProposals: return "ki-vorschlaege";
+        case Scene::McpSetup: return "ki-verbindung";
+        case Scene::McpLog: return "ki-protokoll";
+        case Scene::McpGuard: return "ki-schutz";
         case Scene::AliasKnobs: return "namen-regler";
         case Scene::AliasHover: return "namen-hover";
         case Scene::AliasCompletion: return "namen-vervollstaendigung";
@@ -440,6 +455,7 @@ Rendered renderSpec (const Spec& s)
         proc.startChoiceDone();
     if (s.scene == Scene::App || s.scene == Scene::SimpleApp)
         proc.setAppMode (true);  // without a device manager: no device names in the picture, so it is the same on every Mac
+    ui::McpFakeHost mcp;  // made up: the pictures open no socket and show no real token
     std::unique_ptr<juce::AudioProcessorEditor> base (proc.createEditor());
     auto* edp = dynamic_cast<SqnEditor*> (base.get());
     if (edp == nullptr)
@@ -472,6 +488,44 @@ Rendered renderSpec (const Spec& s)
     juce::Component* target = &ed;
     switch (s.scene)
     {
+        case Scene::McpProposals:
+        case Scene::McpSetup:
+        case Scene::McpLog:
+        case Scene::McpGuard:
+        {
+            loadDoc (presetDoc ("pad"));
+            mcp.running (s.scene == Scene::McpSetup ? sqn::mcp::kDefaultPort + 1 : sqn::mcp::kDefaultPort);
+            mcp.logSome();
+            if (s.scene == Scene::McpSetup)
+                mcp.state.server.warning = "wished port taken";
+            if (s.scene == Scene::McpProposals)
+            {
+                const auto before = presetDoc ("pad");
+                auto after = before;
+                after.slots[0].formula = "saw(ph) * 0.6 + sin1(ph * 2.0) * k1";
+                after.knobs[0].value = after.knobs[0].value > 0.5 ? 0.25 : 0.75;
+                after.settings[static_cast<size_t> (sqn::Setting::ReverbOn)] = 1.0 - after.setting (sqn::Setting::ReverbOn);
+                mcp.propose ("set_formula", before, &after);
+                auto saved = before;
+                saved.name = "Warm Pad";
+                saved.meta.tags = { "pad", "warm" };
+                saved.meta.description = "Soft and wide.";
+                mcp.propose ("save_preset", before, &saved);
+                mcp.propose ("set_knob", before, &after);
+                mcp.set ("p3", sqn::mcp::ProposalState::Expired);
+            }
+            if (s.scene == Scene::McpGuard)
+            {
+                mcp.state.guarded = true;
+                mcp.state.releaseMeasure = sqn::mcp::Measure::Done;
+                mcp.state.releaseRiseDb = 9.4;
+            }
+            ed.setMcpHostForTest (mcp);
+            ed.openMcpPanel (s.scene == Scene::McpProposals || s.scene == Scene::McpGuard ? ui::McpPanel::Page::Proposals
+                             : s.scene == Scene::McpSetup   ? ui::McpPanel::Page::Setup
+                                                            : ui::McpPanel::Page::Log);
+            break;
+        }
         case Scene::Tab0: case Scene::Tab1: case Scene::Tab2: case Scene::Tab3: case Scene::Tab4: case Scene::Tab5:
             loadDoc (presetDoc ("pad"));
             ed.showTab (static_cast<int> (s.scene) - static_cast<int> (Scene::Tab0));
@@ -692,6 +746,9 @@ Rendered renderSpec (const Spec& s)
         case Scene::Presets:
         case Scene::PresetSaveAs:
         case Scene::PresetQuestion:
+        case Scene::PresetAiEntry:
+        case Scene::PresetAiFilter:
+        case Scene::PresetAiSaveAs:
         {
             const auto folder = ui::UserSettings::folder().getChildFile (sqn::kPresetsFolderName);
             folder.createDirectory();
@@ -699,6 +756,19 @@ Rendered renderSpec (const Spec& s)
             own.name = "Mein Bass";
             folder.getChildFile ("Mein Bass.sqnpatch").replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (own).c_str()), false, false, "\n");
             folder.getChildFile ("kaputt.sqnpatch").replaceWithText ("{");
+            const bool ai = s.scene == Scene::PresetAiEntry || s.scene == Scene::PresetAiFilter || s.scene == Scene::PresetAiSaveAs;
+            for (const auto& [name, id, mood] : { std::tuple { "Nachtfahrt", "bass", "dark" }, std::tuple { "Glasfeld", "pad", "soft" } })
+            {
+                const auto file = folder.getChildFile (juce::String (name) + ".sqnpatch");
+                file.deleteFile();  // the other pictures have no such preset
+                if (! ai)
+                    continue;
+                auto made = presetDoc (id);
+                made.name = name;
+                made.meta.tags = { id, mood, sqn::kAiTag };
+                made.meta.description = std::string ("A ") + mood + " " + id + " made for these pictures.";
+                file.replaceWithText (juce::String::fromUTF8 (sqn::serializePatch (made).c_str()), false, false, "\n");
+            }
             ui::UserSettings::folder().getChildFile (sqn::kFavouritesFileName).replaceWithText ("{\"version\": 1, \"favourites\": [\"user:Mein Bass.sqnpatch\"]}");
             loadDoc (presetDoc ("pad"));
             ed.showTab (0);
@@ -709,8 +779,15 @@ Rendered renderSpec (const Spec& s)
             pumpUntil ([&] { return browser->findRow ("Mein Bass") >= 0; }, 5000);
             if (browser->findRow ("Mein Bass") < 0)
                 return r;
-            browser->activate (browser->findRow ("Mein Bass"));
-            if (s.scene == Scene::PresetSaveAs)
+            const char* const loaded = ai ? "Nachtfahrt" : "Mein Bass";
+            if (browser->findRow (loaded) < 0)
+                return r;
+            browser->activate (browser->findRow (loaded));
+            if (s.scene == Scene::PresetAiFilter)
+                browser->aiButton().onClick();
+            else if (s.scene == Scene::PresetAiSaveAs)
+                browser->saveAs();
+            else if (s.scene == Scene::PresetSaveAs)
                 browser->saveAs();
             else if (s.scene == Scene::PresetQuestion)
             {
@@ -1076,6 +1153,13 @@ void runMatrix()
                 mk (Scene::Dice, "oszilloskop", 2, 960, 600, 100, 1, true), mk (Scene::DiceKnobs, "neon-cyber", 2, 960, 600, 100, 1, true),
                 mk (Scene::SimpleDice, "neon-cyber", 2, 960, 600), mk (Scene::SimpleDice, "neon-cyber", 2, 800, 500), mk (Scene::SimpleDice, "industrial", 2, 800, 500, 100, 1, true) });
 
+    // AI access (SPEC-mcp section 7)
+    SQN_COVERS_END ();
+    runGroup ("mcp", "KI-Zugriff", "Vorschläge (zwei wartende, ein verfallener), die Seite „Verbindung“ mit verborgenem Token und Warnung zum Anschluss, das Protokoll. Alles erfunden, kein Server läuft. Aussehen zur Abnahme.", {},
+              { mk (Scene::McpProposals, "neon-cyber", 2, 960, 600), mk (Scene::McpProposals, "neon-cyber", 2, 800, 500), mk (Scene::McpProposals, "industrial", 2, 960, 600, 100, 1, true),
+                mk (Scene::McpProposals, "oszilloskop", 2, 960, 600, 100, 1, true), mk (Scene::McpSetup, "neon-cyber", 2, 960, 600), mk (Scene::McpSetup, "neon-cyber", 2, 800, 500),
+                mk (Scene::McpSetup, "industrial", 2, 960, 600, 100, 1, true), mk (Scene::McpLog, "neon-cyber", 2, 960, 600), mk (Scene::McpLog, "neon-cyber", 2, 800, 500, 100, 1, true), mk (Scene::McpGuard, "neon-cyber", 2, 960, 600), mk (Scene::McpGuard, "neon-cyber", 2, 800, 500),
+                mk (Scene::McpGuard, "industrial", 2, 960, 600, 100, 1, true) });
     SQN_COVERS_END ();
     runGroup ("jumps", "Zwischen Zusammengehörigem springen", "„Gehe zu“ am Macro nennt Slot, Regler und Effekt; am Ziel steht für etwa eine Sekunde ein Rahmen. Vorschlag, Aussehen zur Abnahme.", {},
               { mk (Scene::JumpMenu, "neon-cyber", 2, 960, 600), mk (Scene::JumpMenu, "industrial", 2, 800, 500, 100, 1, true),
@@ -1092,6 +1176,11 @@ void runMatrix()
     runGroup ("presets", "Preset-Liste und ihre Dialoge", "Der Name oben öffnet die Liste: Suche, Filter, eigene Presets mit Raute, Favoriten mit Herz, unten „Nicht lesbar“. Dazu „Speichern unter“ und die Frage vor dem Überschreiben. Aussehen zur Abnahme.", {},
               { mk (Scene::Presets, "neon-cyber", 2, 960, 600), mk (Scene::Presets, "neon-cyber", 2, 800, 500), mk (Scene::Presets, "industrial", 2, 960, 600, 100, 1, true),
                 mk (Scene::Presets, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::PresetSaveAs, "neon-cyber", 2, 800, 500), mk (Scene::PresetQuestion, "neon-cyber", 2, 960, 600, 100, 1, true) });
+    runGroup ("presets-ki", "Presets von der KI", "Zwei Presets mit der Marke „von KI“: ein Eintrag geladen (Marke in den Details, Knopf aus), derselbe mit dem Filter an, und „Speichern unter“, wo sich die Marke abnehmen lässt. Aussehen zur Abnahme.", {},
+              { mk (Scene::PresetAiEntry, "neon-cyber", 2, 960, 600), mk (Scene::PresetAiEntry, "neon-cyber", 2, 800, 500), mk (Scene::PresetAiEntry, "industrial", 2, 960, 600, 100, 1, true),
+                mk (Scene::PresetAiEntry, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::PresetAiFilter, "neon-cyber", 2, 960, 600), mk (Scene::PresetAiFilter, "neon-cyber", 2, 800, 500),
+                mk (Scene::PresetAiFilter, "industrial", 2, 960, 600, 100, 1, true), mk (Scene::PresetAiFilter, "oszilloskop", 2, 800, 500, 100, 1, true),
+                mk (Scene::PresetAiSaveAs, "neon-cyber", 2, 960, 600), mk (Scene::PresetAiSaveAs, "neon-cyber", 2, 800, 500) });
     ui::UserSettings::folder().getChildFile (sqn::kPresetsFolderName).deleteRecursively();
     ui::UserSettings::folder().getChildFile (sqn::kFavouritesFileName).deleteFile();
 

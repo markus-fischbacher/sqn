@@ -46,6 +46,7 @@ const std::map<std::string, std::string> kEnglishName = {
     {"guide/kein-ton.md", "guide/no-sound.md"}, {"guide/wuerfel.md", "guide/dice.md"},
     {"guide/diagnose.md", "guide/diagnostics.md"},
     {"guide/glossar.md", "guide/glossary.md"}, {"guide/bedienung.md", "guide/controls.md"},
+    {"guide/ki-zugriff.md", "guide/ai-access.md"},
 };
 std::string english(const std::string& key) {
     const auto it = kEnglishName.find(key);
@@ -104,7 +105,7 @@ std::vector<int> headings(const Page& p) {
 // Code spans that are notation, not something to type: placeholders (`f`, `n`), signatures, a piece to append, a
 // sign of its own. Each one is listed by name, so a new formula is never skipped by accident.
 const std::set<std::string> kNotation = {
-    "freq / Samplerate", "freq / sample rate", "s(n\xe2\x88\x92" "1)", "s(n-1)", "* exp(-t * 3)", "phasor(f)", "sqr(ph, breite)",
+    "freq / Samplerate", "freq / sample rate", "s(n\xe2\x88\x92" "1)", "s(n-1)", "* exp(-t * 3)", "phasor(f)", "sqr(ph, breite)", "sqr(ph, width)",
     "exp2(n / 12.0)", "log2(f / 440.0)", "x = r * x * (1 - x)", "0^y", "^",
 };
 

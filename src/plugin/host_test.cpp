@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 
+#include "sqn/session.h"
 #include "sqn/document.h"
 #include "sqn/host_params.h"
 #include "sqn/patch_file.h"
@@ -906,6 +907,62 @@ void testFormat (Target& t, const std::string& root, const std::vector<std::stri
         juce::MemoryBlock w3;
         g.p->getStateInformation (w3);
         CHECK (unwrapState (t.isAu, w3) == sqn::serializePatch (presets[2].doc));
+    }
+
+    // ---- the guard for unreleased changes of an AI (SPEC-mcp 3.4) travels with the project state, through this format
+    {
+        sqn::Session ai (sqn::initDocument());
+        ai.setMcpMark (true);
+        for (const auto& slot : ai.document().slots)
+            if (slot.role == sqn::Role::Osc)
+                CHECK (ai.execute (sqn::SetFormula { slot.id, "sin1(ph) * 1000.0" }).ok);
+        ai.setMcpMark (false);
+        const std::string held = ai.saveState(), released = ai.save();
+        size_t iMaster = 0;
+        for (size_t i = 0; i < frozen.size(); ++i)
+            if (frozen[i] == "master")
+                iMaster = i;
+        const auto amp = [] (double v) { return std::pow (10.0, v / 20.0); };
+        const auto sounding = [&] (Rig& g, int note)
+        {
+            const int from = g.pos;
+            g.on (from, note);
+            g.run (24000, 512);
+            g.off (g.pos, note);
+            const float peak = stats (g.l, g.r, (size_t) from + 4800, (size_t) from + 24000).peak;
+            g.run (48000, 512);
+            return (double) peak;
+        };
+        auto g = makeRig (t, 48000.0);
+        loadRaw (t, g, held, templ);
+        pump (100);
+        juce::MemoryBlock project;
+        g.p->getStateInformation (project);
+        CHECK (unwrapState (t.isAu, project) == held);
+        const double usual = sounding (g, 48);
+        CHECKM (usual > 0.7 && usual <= amp (-1.0) * 1.001, "guard at the default master: %f", usual);
+        // the host's automation of the master: the ceiling follows it, far below the person's -24 dB
+        const float norm = g.p->getParameters()[(int) iMaster]->getValueForText ("-30");
+        g.setParam (iMaster, norm);
+        pump (100);
+        g.run (24000, 512);
+        const double low = sounding (g, 50);
+        std::printf ("  guard: peak %.1f dBFS at the default master, %.1f dBFS at %s\n", db ((float) usual), db ((float) low),
+                     g.p->getParameters()[(int) iMaster]->getCurrentValueAsText().toRawUTF8());
+        CHECKM (low <= amp (-25.0) * 1.001 && low > amp (-27.0), "guard after automation: %f", low);
+        // reopened as the host saved it: still on; the same patch without the mark: the person's limiter alone
+        auto again = makeRig (t, 48000.0);
+        juce::MemoryBlock saved;
+        g.p->getStateInformation (saved);
+        again.p->setStateInformation (saved.getData(), (int) saved.getSize());
+        pump (100);
+        again.run (4800, 512);
+        CHECK (sounding (again, 48) <= amp (-25.0) * 1.001);
+        auto open = makeRig (t, 48000.0);
+        loadRaw (t, open, released, templ);
+        pump (100);
+        open.run (4800, 512);
+        CHECK (sounding (open, 48) > 0.7);
     }
 
     // ---- 6.x: heavy test patch: voice cap < 32 (the oldest voices yield)

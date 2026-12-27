@@ -439,6 +439,7 @@ struct EffectsChain::Impl {
     Reverb reverb;
     Common cc, cd, cr;
     bool prepared = false;
+    int wetLeft = 0, wetTotal = 1;  // flush(): samples left of the fade of the wet part
 
     template <class E>
     void run(E& e, Common& c, float* l, float* r, int n, bool monoBass) {
@@ -519,14 +520,29 @@ struct EffectsChain::Impl {
             c.dryOff -= c.dryOff * mixSmooth;
             if (std::fabs(c.dryOff) < 1e-5f) c.dryOff = 0.0f;
             const float dry = c.drain ? c.drainDry : c.gDry + c.dryOff;
-            l[i] = inL * dry + wl * c.gWet;
-            r[i] = inR * dry + wr * c.gWet;
+            const float wet = wetLeft > 0 ? c.gWet * (static_cast<float>(wetLeft - i) / static_cast<float>(wetTotal)) : c.gWet;
+            l[i] = inL * dry + wl * wet;
+            r[i] = inR * dry + wr * wet;
         }
         if (c.bad) {  // a non-finite value was seen: start the effect over (clean state), nothing bad leaves it
             c.bad = false;
             e.reset();
             c.sideLp = 0.0f;
         }
+    }
+
+    void runAll(float* l, float* r, int n) {
+        run(chorus, cc, l, r, n, true);
+        run(delay, cd, l, r, n, false);
+        run(reverb, cr, l, r, n, true);
+    }
+    // The end of a flush: every effect starts over with empty buffers, its input fading in as after switching it on.
+    template <class E>
+    static void empty(E& e, Common& c) {
+        e.reset();
+        c.feed = c.sideLp = 0.0f;
+        c.idle = false;
+        c.silent = 0;
     }
 
     // Takes the new on/off state of one effect. Returns true when its other settings may be applied (false: it rings out, settings frozen).
@@ -644,6 +660,7 @@ void EffectsChain::prepare(double sampleRate) {
     s.delay.prepare(s.sr);
     s.reverb.prepare(s.sr);
     s.cc = s.cd = s.cr = Impl::Common{};
+    s.wetLeft = 0;
     s.prepared = true;
     s.applyValues();
     s.chorus.reset();
@@ -676,6 +693,7 @@ void EffectsChain::setBpm(double bpm) {
 void EffectsChain::clear() {
     Impl& s = *impl_;
     if (!s.prepared) return;
+    s.wetLeft = 0;
     for (Impl::Common* c : {&s.cc, &s.cd, &s.cr}) {
         const bool on = c->on;
         const float mix = c->mixTgt;
@@ -688,11 +706,21 @@ void EffectsChain::clear() {
     s.reverb.reset();
 }
 
+void EffectsChain::flush(int samples) {
+    if (!impl_->prepared || !active() || impl_->wetLeft > 0) return;
+    impl_->wetLeft = impl_->wetTotal = std::max(1, samples);
+}
+
+bool EffectsChain::flushing() const { return impl_->wetLeft > 0; }
+
 bool EffectsChain::active() const { return impl_->cc.running || impl_->cd.running || impl_->cr.running || impl_->cc.on || impl_->cd.on || impl_->cr.on; }
 
 void EffectsChain::process(float* l, float* r, int n) noexcept {
     Impl& s = *impl_;
-    if (!s.prepared || !(s.cc.running || s.cd.running || s.cr.running || s.cc.on || s.cd.on || s.cr.on)) return;
+    if (!s.prepared || !(s.cc.running || s.cd.running || s.cr.running || s.cc.on || s.cd.on || s.cr.on)) {
+        s.wetLeft = 0;  // nothing left that could hold a tail
+        return;
+    }
     // The voice mix may hold huge values or NaN (the output stage guards them as well): the effects only ever see finite input.
     for (int i = 0; i < n; ++i) {
         float a = l[i], b = r[i];
@@ -701,9 +729,18 @@ void EffectsChain::process(float* l, float* r, int n) noexcept {
         l[i] = a == a ? a : 0.0f;
         r[i] = b == b ? b : 0.0f;
     }
-    s.run(s.chorus, s.cc, l, r, n, true);
-    s.run(s.delay, s.cd, l, r, n, false);
-    s.run(s.reverb, s.cr, l, r, n, true);
+    if (s.wetLeft == 0) {
+        s.runAll(l, r, n);
+        return;
+    }
+    const int m = std::min(n, s.wetLeft);
+    s.runAll(l, r, m);
+    s.wetLeft -= m;
+    if (s.wetLeft > 0) return;
+    Impl::empty(s.chorus, s.cc);
+    Impl::empty(s.delay, s.cd);
+    Impl::empty(s.reverb, s.cr);
+    if (n > m) s.runAll(l + m, r + m, n - m);
 }
 
 }  // namespace sqn

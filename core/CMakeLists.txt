@@ -176,6 +176,7 @@ add_library(sqn_core STATIC
     src/graph_delete.cpp
     src/number_knob.cpp
     src/blocks.cpp
+    src/clock_clicks.cpp
     src/preset_library.cpp
     src/preset_session.cpp
     src/preset_files.cpp
@@ -187,6 +188,38 @@ target_include_directories(sqn_core PUBLIC include)
 target_include_directories(sqn_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(sqn_core PUBLIC sqn_flags)
 target_link_libraries(sqn_core PRIVATE $<BUILD_INTERFACE:sqn_warnings>)
+
+# The MCP server (docs/SPEC-mcp-v0.1.md): HTTP, JSON-RPC, token and sockets, without JUCE. A library of its own, so
+# nothing that only renders sound links a socket.
+find_package(Threads REQUIRED)
+add_library(sqn_mcp STATIC
+    src/mcp/http.cpp
+    src/mcp/text.cpp
+    src/mcp/token.cpp
+    src/mcp/hub.cpp
+    src/mcp/tools.cpp
+    src/mcp/tools_common.cpp
+    src/mcp/tools_read.cpp
+    src/mcp/tools_patch.cpp
+    src/mcp/tools_library.cpp
+    src/mcp/tools_render.cpp
+    src/mcp/sound.cpp
+    src/mcp/picture.cpp
+    src/mcp/tools_draft.cpp
+    src/mcp/proposals.cpp
+    src/mcp/changes.cpp
+    src/mcp/schema.cpp
+    src/mcp/resources.cpp
+    src/mcp/endpoint.cpp
+    src/mcp/server.cpp
+)
+add_library(sqn::mcp ALIAS sqn_mcp)
+target_include_directories(sqn_mcp PRIVATE tools)  # render_lib.h: the measurements of render_preview
+target_link_libraries(sqn_mcp PUBLIC sqn_core Threads::Threads)
+target_link_libraries(sqn_mcp PRIVATE $<BUILD_INTERFACE:sqn_warnings>)
+if(WIN32)
+    target_link_libraries(sqn_mcp PRIVATE ws2_32 bcrypt)
+endif()
 
 add_executable(sqn_bench bench/bench_main.cpp)
 target_link_libraries(sqn_bench PRIVATE sqn_core sqn_warnings)
@@ -338,6 +371,12 @@ target_include_directories(sqn_measure_tests PRIVATE bench tools)
 target_compile_definitions(sqn_measure_tests PRIVATE SQN_RENDERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/renders" SQN_PRESETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory")
 add_test(NAME sqn_measure_tests COMMAND sqn_measure_tests)
 
+# Every shipped sound at several sample rates and block sizes (finite, ceiling, same bits). `sqn_sweep_tests --full` runs all
+# combinations (nightly).
+add_executable(sqn_sweep_tests tests/sweep_tests.cpp)
+target_link_libraries(sqn_sweep_tests PRIVATE sqn_core sqn_warnings)
+add_test(NAME sqn_sweep_tests COMMAND sqn_sweep_tests)
+
 # Deliberate re-approval of the reference renders (hash + report per reference patch): cmake --build build --target approve_renders
 add_custom_target(approve_renders COMMAND sqn_render --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders --presets ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory
     COMMAND sqn_science_pack_tests --approve ${CMAKE_CURRENT_SOURCE_DIR}/tests/renders DEPENDS sqn_render sqn_science_pack_tests
@@ -408,13 +447,14 @@ add_test(NAME sqn_param_names_tests COMMAND sqn_param_names_tests)
 
 # Error catalogue: example formulas must produce their IDs, help pages must exist.
 add_executable(sqn_error_catalog_tests tests/error_catalog_test.cpp)
-target_link_libraries(sqn_error_catalog_tests PRIVATE sqn_core sqn_warnings)
+target_link_libraries(sqn_error_catalog_tests PRIVATE sqn_mcp sqn_warnings)
 target_compile_definitions(sqn_error_catalog_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME sqn_error_catalog_tests COMMAND sqn_error_catalog_tests)
 
 # Generated files (error_catalog.h, docs/help/*/errors) must be up to date with core/errors/errors.json.
 find_package(Python3 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME sqn_mcp_tools_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_mcp_tools.py --check)
     add_test(NAME sqn_error_catalog_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_errors.py --check)
     add_test(NAME sqn_operators_v2_golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ref_operators_v2.py --check)
     add_test(NAME sqn_reference_generated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_reference.py --check)
@@ -481,6 +521,12 @@ add_executable(sqn_fuzz_replay fuzz/fuzz_libfuzzer.cpp fuzz/fuzz_replay.cpp)
 target_link_libraries(sqn_fuzz_replay PRIVATE sqn_core sqn_warnings)
 add_test(NAME sqn_fuzz_corpus COMMAND sqn_fuzz_replay ${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus)
 
+# The HTTP and JSON-RPC parsers of the MCP server: seeded run (and the libFuzzer target below).
+add_executable(sqn_mcp_fuzz_run fuzz/fuzz_mcp.cpp)
+target_link_libraries(sqn_mcp_fuzz_run PRIVATE sqn_mcp sqn_warnings)
+target_compile_definitions(sqn_mcp_fuzz_run PRIVATE SQN_FUZZ_MAIN)
+add_test(NAME sqn_mcp_fuzz_run COMMAND sqn_mcp_fuzz_run)
+
 # libFuzzer harness: only where the compiler supports -fsanitize=fuzzer (Linux clang, Homebrew LLVM; not AppleClang).
 # Use together with -DSQN_SANITIZE=ON. Run: build/sqn_fuzz_libfuzzer fuzz/corpus -max_total_time=60
 option(SQN_FUZZ_LIBFUZZER "Build the libFuzzer harness" OFF)
@@ -494,10 +540,33 @@ if(SQN_FUZZ_LIBFUZZER)
         target_link_libraries(sqn_fuzz_libfuzzer PRIVATE sqn_core sqn_warnings)
         target_compile_options(sqn_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer-no-link)
         target_link_options(sqn_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer)
+        add_executable(sqn_mcp_fuzz_libfuzzer fuzz/fuzz_mcp.cpp)
+        target_link_libraries(sqn_mcp_fuzz_libfuzzer PRIVATE sqn_mcp sqn_warnings)
+        target_compile_options(sqn_mcp_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer-no-link)
+        target_link_options(sqn_mcp_fuzz_libfuzzer PRIVATE -fsanitize=fuzzer)
     else()
         message(WARNING "SQN_FUZZ_LIBFUZZER: this compiler has no -fsanitize=fuzzer (AppleClang?), harness not built. See core/fuzz/README.md")
     endif()
 endif()
+
+# The MCP tools and resources (SPEC-mcp sections 5, 6, 8) through the protocol, without sockets.
+add_executable(sqn_mcp_tool_tests tests/mcp_tool_tests.cpp)
+target_link_libraries(sqn_mcp_tool_tests PRIVATE sqn_mcp sqn_warnings)
+target_include_directories(sqn_mcp_tool_tests PRIVATE src/mcp)  # sound.h: stereo values no patch produces
+add_test(NAME sqn_mcp_tool_tests COMMAND sqn_mcp_tool_tests ${CMAKE_CURRENT_BINARY_DIR}/mcp-tool-tests-user)
+
+# The guard for unreleased changes of an AI (SPEC-mcp 3.4): engine and session.
+add_executable(sqn_guard_tests tests/guard_tests.cpp)
+target_link_libraries(sqn_guard_tests PRIVATE sqn_mcp sqn_warnings)
+add_test(NAME sqn_guard_tests COMMAND sqn_guard_tests)
+
+# The MCP server without a DAW: protocol, the negative tests of SPEC-mcp section 9, real sockets on 127.0.0.1 (free ports).
+add_executable(sqn_mcp_tests tests/mcp_tests.cpp)
+target_link_libraries(sqn_mcp_tests PRIVATE sqn_mcp sqn_warnings)
+target_compile_definitions(sqn_mcp_tests PRIVATE SQN_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME sqn_mcp_tests COMMAND sqn_mcp_tests ${CMAKE_CURRENT_BINARY_DIR}/mcp-tests-user)
+# The audio thread under request load (checks something only with -DSQN_RTSAN=ON; the CI job selects tests by this name).
+add_test(NAME sqn_mcp_rtsan COMMAND sqn_mcp_tests ${CMAKE_CURRENT_BINARY_DIR}/mcp-rtsan-user --audio)
 
 # Markdown reader of the help pages (JUCE-free): every feature, malformed input, all shipped pages without fallback warnings.
 add_executable(sqn_markdown_tests tests/markdown_test.cpp)

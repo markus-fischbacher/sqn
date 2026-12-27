@@ -3,6 +3,7 @@
 // temporary folder, and the trash is a folder of its own.
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -11,6 +12,7 @@
 
 #include "sqn/blocks.h"
 #include "sqn/dice.h"
+#include "sqn/json.h"
 #include "sqn/preset_files.h"
 #include "sqn/preset_session.h"
 #include "sqn/ui_logic.h"
@@ -123,7 +125,36 @@ void tagTests() {
     for (size_t i = 0; i < kTags.size(); ++i) {
         CHECK(ids.insert(kTags[i].id).second);
         CHECK((kTags[i].group == TagGroup::Category) == (i < static_cast<size_t>(kCategoryCount)));
+        CHECK((kTags[i].group == TagGroup::Mark) == (std::string(kTags[i].id) == kAiTag));
     }
+    std::vector<std::string> marked{"bass", "ai", "mine", "ai"};
+    markAi(marked, true);
+    CHECK((marked == std::vector<std::string>{"bass", "mine", "ai"}));
+    markAi(marked, false);
+    CHECK((marked == std::vector<std::string>{"bass", "mine"}) && !hasAiTag(marked));
+    // What comes with the product carries no mark.
+    for (const BuiltinPreset& p : builtinPresets()) CHECK(!hasAiTag(p.doc.meta.tags));
+}
+
+// The filter "by AI" (spec section 3b).
+void aiFilterTests() {
+    Sandbox s;
+    Document d = sound("From the machine");
+    d.meta.tags = {"bass", kAiTag};
+    Document mine = sound("Mine");
+    mine.meta.tags = {"bass"};
+    CHECK(s.folder().saveAs(mine).ok);
+    PresetFilter f;
+    f.aiOnly = true;
+    // Without such a preset there is no button, so the filter must not hide anything.
+    CHECK(!hasAiPreset(*s.scan()) && filterPresets(*s.scan(), f).size() == filterPresets(*s.scan(), {}).size());
+    CHECK(s.folder().saveAs(d).ok);
+    const auto list = s.scan();
+    CHECK(hasAiPreset(*list));
+    const auto found = filterPresets(*list, f);
+    CHECK(found.size() == 1 && found.front()->name == "From the machine");
+    f.origin = PresetOrigin::Factory;
+    CHECK(filterPresets(*list, f).empty());
 }
 
 void searchTests() {
@@ -326,6 +357,8 @@ void nameTests() {
     CHECK(validPresetName("Mein Bass 2 (Ü)"));
     CHECK(validPresetName(std::string(64, 'a')) && !validPresetName(std::string(65, 'a')));
     for (const char* bad : {"", "a/b", "a\\b", "a:b", "_x", ".x", "a\nb", "a\x7f", "a\xc2\x85", "a\xff"}) CHECK(!validPresetName(bad));
+    for (const char* device : {"CON", "con", "Prn", "AUX.old", "nul ", "COM1", "lpt9", "COM\xc2\xb9"}) CHECK(!validPresetName(device));
+    for (const char* fine : {"Contra", "CON 2", "COM10", "Common", "lpt", "A CON"}) CHECK(validPresetName(fine));
     Sandbox s;
     const auto list = s.scan();
     CHECK(freePresetName(*list, "Solo") == "Solo");
@@ -792,6 +825,29 @@ void savedTests() {
     CHECK(code(f.saveAs(sound("Solo", "0"), "user:other file.sqnpatch").error) == "SQN-R004" && box.trash.count == trashed && box.contents() == before);
 }
 
+// A scan reads up to 2000 files of 1 MiB: a long text in one must cost about as much as blank space, not one call per byte.
+void longTextSpeedTest() {
+    constexpr size_t kBytes = 8u << 20;
+    const auto fastest = [](const std::string& text) {
+        double best = 1e18;
+        for (int i = 0; i < 5; ++i) {
+            json::Value v;
+            Diagnostic err;
+            const auto from = std::chrono::steady_clock::now();
+            CHECK(json::parse(text, v, err));
+            best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count());
+        }
+        return best;
+    };
+    const double blank = fastest(std::string(kBytes, ' ') + "1");
+    CHECK(fastest("\"" + std::string(kBytes, 'a') + "\"") < blank * 4);
+    // The runs end where they must: quote, backslash, control character, the first byte of a longer character.
+    json::Value v;
+    Diagnostic err;
+    CHECK(json::parse("\"ab\\ncd\\\"ef\xC3\xA4gh\"", v, err) && v.text == "ab\ncd\"ef\xC3\xA4gh");
+    CHECK(!json::parse("\"ab\ncd\"", v, err) && !json::parse("\"abcd", v, err));
+}
+
 }  // namespace
 
 // Patches with block copies (the block library): the changed mark, back to the original and A/B carry the copies along.
@@ -832,7 +888,9 @@ void blockCopyTests() {
 }
 
 int main() {
+    longTextSpeedTest();
     tagTests();
+    aiFilterTests();
     searchTests();
     SQN_COVERS ("P3-1.9");
     folderTests();

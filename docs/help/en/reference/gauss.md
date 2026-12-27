@@ -3,7 +3,7 @@
 
 Bell curve: 1 at d = 0, falls off to both sides with the width.
 
-- **Syntax:** `gauss(d, breite)`
+- **Syntax:** `gauss(d, width)`
 - **Group:** Curves
 - **Roles:** all roles
 - **Unit:** no unit

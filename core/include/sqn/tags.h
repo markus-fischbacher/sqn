@@ -7,9 +7,12 @@
 #include <string_view>
 #include <vector>
 
+#include "document.h"
+
 namespace sqn {
 
-enum class TagGroup : unsigned char { Category, Genre, Mood, Kind };
+// Mark: set by SQN itself, never chosen as an ordinary tag (spec section 3b).
+enum class TagGroup : unsigned char { Category, Genre, Mood, Kind, Mark };
 struct TagInfo {
     const char* id;
     const char* de;
@@ -18,7 +21,7 @@ struct TagInfo {
 };
 // The categories come first; their order is also the precedence and the sort order of the browser.
 inline constexpr int kCategoryCount = 8;
-inline constexpr std::array<TagInfo, 22> kTags{{
+inline constexpr std::array<TagInfo, 23> kTags{{
     {"kick", "Kick", "Kick", TagGroup::Category},
     {"percussion", "Percussion", "Percussion", TagGroup::Category},
     {"bass", "Bass", "Bass", TagGroup::Category},
@@ -41,7 +44,10 @@ inline constexpr std::array<TagInfo, 22> kTags{{
     {"sequence", "Sequenz", "sequence", TagGroup::Kind},
     {"pluck", "gezupft", "pluck", TagGroup::Kind},
     {"sustained", "gehalten", "sustained", TagGroup::Kind},
+    {"ai", "von KI", "by AI", TagGroup::Mark},
 }};
+// The mark of a preset that was saved through MCP.
+inline constexpr const char* kAiTag = "ai";
 
 // Index into kTags, -1 for an unknown tag.
 inline int tagIndex(std::string_view id) {
@@ -68,6 +74,24 @@ inline std::vector<std::string> withCategory(const std::vector<std::string>& tag
         if (i < 0 || i >= kCategoryCount) out.push_back(t);
     }
     return out;
+}
+
+inline bool hasAiTag(const std::vector<std::string>& tags) {
+    for (const std::string& t : tags)
+        if (t == kAiTag) return true;
+    return false;
+}
+// Sets or removes the mark. A full list gives up its last tag that is no category: the mark always fits.
+inline void markAi(std::vector<std::string>& tags, bool on) {
+    for (size_t i = tags.size(); i-- > 0;)
+        if (tags[i] == kAiTag) tags.erase(tags.begin() + static_cast<std::ptrdiff_t>(i));
+    if (!on) return;
+    for (size_t i = tags.size(); tags.size() >= static_cast<size_t>(kMaxTags) && i-- > 0;) {
+        const int t = tagIndex(tags[i]);
+        if (t < 0 || t >= kCategoryCount) tags.erase(tags.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+    if (tags.size() >= static_cast<size_t>(kMaxTags)) tags.pop_back();  // nothing but categories, repeated
+    tags.emplace_back(kAiTag);
 }
 
 }  // namespace sqn

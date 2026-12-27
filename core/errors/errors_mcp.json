@@ -1,0 +1,735 @@
+{
+  "_comment": "Error IDs of the MCP server (docs/SPEC-mcp-v0.1.md section 5.1). Same rules as errors.json. Numeric values of the ErrorId enum are id_offset + id. M014 and M018 are warnings inside a good result.",
+  "prefix": "SQN-M",
+  "id_offset": 7000,
+  "next_free": 23,
+  "retired": [],
+  "errors": [
+    {
+      "id": 1,
+      "name": "mcp_token",
+      "params": [],
+      "title": {
+        "de": "Zugangs-Token fehlt oder ist falsch",
+        "en": "Access token missing or wrong"
+      },
+      "message": {
+        "de": "Das Zugangs-Token fehlt oder ist falsch.",
+        "en": "The access token is missing or wrong."
+      },
+      "was": {
+        "de": "Ein Programm wollte den MCP-Server benutzen und hat kein gültiges Token mitgeschickt. Es hat nichts erfahren und nichts geändert.",
+        "en": "A program tried to use the MCP server without a valid token. It learned nothing and changed nothing."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Das Programm selbst bekommt nur den Status 401.",
+        "en": "In the activity log of the MCP server. The program itself only gets status 401."
+      },
+      "tun": {
+        "de": "Trage in Deinem KI-Programm das aktuelle Token ein. Hast Du das Token erneuert, gilt das alte nicht mehr. Kennst Du die Anfrage nicht, erneuere das Token.",
+        "en": "Enter the current token in your AI program. After renewing the token, the old one no longer works. If you do not know where the request came from, renew the token."
+      },
+      "example": {
+        "gen": "mcp_token",
+        "text": {
+          "de": "Eine Anfrage ohne Token",
+          "en": "A request without a token"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 2,
+      "name": "mcp_origin_or_host",
+      "params": [],
+      "title": {
+        "de": "Anfrage von unerwarteter Herkunft abgelehnt",
+        "en": "Request with unexpected origin refused"
+      },
+      "message": {
+        "de": "Die Anfrage nennt eine Herkunft (Origin) oder eine Adresse (Host), die der MCP-Server nicht annimmt.",
+        "en": "The request names an Origin or Host that the MCP server does not accept."
+      },
+      "was": {
+        "de": "So sieht eine Anfrage aus, die aus einer Webseite im Browser kommt. Webseiten dürfen den Synth nie bedienen.",
+        "en": "This is what a request from a web page in a browser looks like. Web pages may never operate the synth."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Der Absender bekommt nur den Status 403.",
+        "en": "In the activity log of the MCP server. The sender only gets status 403."
+      },
+      "tun": {
+        "de": "Verbinde Dein KI-Programm direkt mit der angezeigten Adresse auf 127.0.0.1, nicht über eine Webseite, einen Proxy oder einen anderen Namen.",
+        "en": "Connect your AI program directly to the shown address on 127.0.0.1, not through a web page, a proxy or another host name."
+      },
+      "example": {
+        "gen": "mcp_origin",
+        "text": {
+          "de": "Eine Anfrage mit einem Origin-Kopf",
+          "en": "A request with an Origin header"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 3,
+      "name": "mcp_too_large",
+      "params": [],
+      "title": {
+        "de": "Anfrage zu groß",
+        "en": "Request too large"
+      },
+      "message": {
+        "de": "Die Anfrage ist größer, als der MCP-Server annimmt.",
+        "en": "The request is larger than the MCP server accepts."
+      },
+      "was": {
+        "de": "Kopfzeilen dürfen 16 KiB groß sein, der Inhalt 2 MiB. Die Anfrage wurde nicht gelesen.",
+        "en": "Headers may be 16 KiB, the body 2 MiB. The request was not read."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Der Absender bekommt nur den Status 413.",
+        "en": "In the activity log of the MCP server. The sender only gets status 413."
+      },
+      "tun": {
+        "de": "Bitte die KI, kleinere Schritte zu schicken.",
+        "en": "Ask the AI to send smaller steps."
+      },
+      "example": {
+        "gen": "mcp_too_large",
+        "text": {
+          "de": "Eine Anfrage, die 3 MiB ankündigt",
+          "en": "A request announcing 3 MiB"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 4,
+      "name": "mcp_too_many",
+      "params": [],
+      "title": {
+        "de": "Zu viele Anfragen",
+        "en": "Too many requests"
+      },
+      "message": {
+        "de": "Es kommen mehr Anfragen, als der MCP-Server annimmt.",
+        "en": "More requests arrive than the MCP server accepts."
+      },
+      "was": {
+        "de": "Die Grenzen sind 20 Anfragen pro Sekunde, davon 5 Änderungen, und 4 Verbindungen gleichzeitig. Die Anfrage wurde nicht ausgeführt.",
+        "en": "The limits are 20 requests per second, 5 of them changes, and 4 connections at a time. The request was not carried out."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Der Absender bekommt nur den Status 429.",
+        "en": "In the activity log of the MCP server. The sender only gets status 429."
+      },
+      "tun": {
+        "de": "Warte kurz. Passiert es oft, arbeiten vielleicht mehrere KI-Programme gleichzeitig mit dem Synth.",
+        "en": "Wait a moment. If it happens often, several AI programs may be working with the synth at once."
+      },
+      "example": {
+        "gen": "mcp_too_many",
+        "text": {
+          "de": "Die einundzwanzigste Anfrage innerhalb einer Sekunde",
+          "en": "The twenty-first request within one second"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 5,
+      "name": "mcp_unknown_instance",
+      "params": [],
+      "title": {
+        "de": "Instanz unbekannt oder geschlossen",
+        "en": "Instance unknown or closed"
+      },
+      "message": {
+        "de": "Diese Instanz gibt es nicht (mehr).",
+        "en": "This instance does not exist (any more)."
+      },
+      "was": {
+        "de": "Die KI hat eine Kennung genannt, zu der kein offener Synth gehört, zum Beispiel weil Du die Spur gelöscht hast.",
+        "en": "The AI named an id that belongs to no open synth, for example because you deleted the track."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Bitte die KI, die Liste der Instanzen neu zu holen. Kennungen ändern sich mit jedem Öffnen des Projekts.",
+        "en": "Ask the AI to fetch the list of instances again. Ids change every time the project is opened."
+      },
+      "example": {
+        "gen": "mcp_unknown_instance",
+        "text": {
+          "de": "Eine Kennung, die es nicht gibt",
+          "en": "An id that does not exist"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 6,
+      "name": "mcp_stale_revision",
+      "params": [],
+      "title": {
+        "de": "Revision veraltet",
+        "en": "Revision out of date"
+      },
+      "message": {
+        "de": "Der Patch wurde inzwischen geändert.",
+        "en": "The patch has been changed in the meantime."
+      },
+      "was": {
+        "de": "Jede Änderung nennt den Stand, auf dem sie aufbaut. Passt er nicht mehr, wird nichts überschrieben.",
+        "en": "Every change names the state it builds on. If that no longer fits, nothing is overwritten."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Bitte die KI, den Patch neu zu lesen und die Änderung darauf aufzubauen.",
+        "en": "Ask the AI to read the patch again and base its change on it."
+      },
+      "example": {
+        "text": {
+          "de": "Eine Änderung mit alter Revisionsnummer",
+          "en": "A change with an old revision number"
+        },
+        "args": [],
+        "gen": "mcp_stale_revision"
+      }
+    },
+    {
+      "id": 7,
+      "name": "mcp_plugin_busy",
+      "params": [],
+      "title": {
+        "de": "Plugin antwortet nicht",
+        "en": "Plug-in does not answer"
+      },
+      "message": {
+        "de": "Das Plugin hat die Anfrage nicht rechtzeitig angenommen.",
+        "en": "The plug-in did not take the request in time."
+      },
+      "was": {
+        "de": "Der Server wartet höchstens 2 Sekunden auf die Oberfläche der DAW. Danach wird der Auftrag verworfen und nie nachträglich ausgeführt.",
+        "en": "The server waits at most 2 seconds for the DAW's user interface thread. Then the job is dropped and never run later."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Schließe offene Dialoge in der DAW und bitte die KI, es noch einmal zu versuchen.",
+        "en": "Close open dialogs in the DAW and ask the AI to try again."
+      },
+      "example": {
+        "gen": "mcp_plugin_busy",
+        "text": {
+          "de": "Ein Aufruf, während die DAW beschäftigt ist",
+          "en": "A call while the DAW is busy"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 8,
+      "name": "mcp_proposal_gone",
+      "params": [],
+      "title": {
+        "de": "Vorschlag abgelehnt oder verfallen",
+        "en": "Proposal rejected or expired"
+      },
+      "message": {
+        "de": "Der Vorschlag wurde abgelehnt oder ist verfallen.",
+        "en": "The proposal was rejected or has expired."
+      },
+      "was": {
+        "de": "Im Bestätigungsmodus wird eine Änderung erst ein Vorschlag. Du hast ihn abgelehnt, der Patch hat sich inzwischen geändert, oder es gibt ihn nicht (mehr).",
+        "en": "In confirmation mode a change first becomes a proposal. You rejected it, the patch changed in the meantime, or it does not exist (any more)."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Bitte die KI, den Patch neu zu lesen und die Änderung noch einmal vorzuschlagen.",
+        "en": "Ask the AI to read the patch again and propose the change once more."
+      },
+      "example": {
+        "gen": "mcp_proposal_gone",
+        "text": {
+          "de": "Nachfrage nach einem unbekannten Vorschlag",
+          "en": "Asking for an unknown proposal"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 9,
+      "name": "mcp_not_now",
+      "params": [],
+      "title": {
+        "de": "Gerade nicht möglich",
+        "en": "Not possible right now"
+      },
+      "message": {
+        "de": "Das geht gerade nicht.",
+        "en": "This is not possible right now."
+      },
+      "was": {
+        "de": "Gerade wird nicht geschrieben oder gerechnet: Du ziehst an einem Regler, das Projekt wird exportiert, eine Probe oder ein Wurf läuft schon, zu viele Vorschläge warten, oder der Bestätigungsmodus ist an und das SQN-Fenster dieser Instanz war noch nie offen, sodass niemand bestätigen kann.",
+        "en": "Right now nothing is written or computed: you are dragging a knob, the project is being exported, a preview or a throw is already running, too many proposals are waiting, or confirmation mode is on and the SQN window of this instance has not been opened yet, so nobody can confirm."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Warte kurz und bitte die KI, es noch einmal zu versuchen. Der Hinweis in der Antwort nennt den Grund.",
+        "en": "Wait a moment and ask the AI to try again. The hint in the answer names the reason."
+      },
+      "example": {
+        "gen": "mcp_not_now",
+        "text": {
+          "de": "Eine Änderung während eines Offline-Bounce",
+          "en": "A change during an offline bounce"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 10,
+      "name": "mcp_unknown_preset",
+      "params": [],
+      "title": {
+        "de": "Preset unbekannt",
+        "en": "Preset unknown"
+      },
+      "message": {
+        "de": "Dieses Preset gibt es nicht.",
+        "en": "This preset does not exist."
+      },
+      "was": {
+        "de": "Die KI hat eine Kennung genannt, die nicht in der Liste steht.",
+        "en": "The AI named an id that is not in the list."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Bitte die KI, die Preset-Liste neu zu holen.",
+        "en": "Ask the AI to fetch the list of presets again."
+      },
+      "example": {
+        "gen": "mcp_unknown_preset",
+        "text": {
+          "de": "Laden mit erfundener Kennung",
+          "en": "Loading with a made-up id"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 11,
+      "name": "mcp_setting_locked",
+      "params": [],
+      "title": {
+        "de": "Diese Einstellung darf die KI nicht ändern",
+        "en": "The AI may not change this setting"
+      },
+      "message": {
+        "de": "Diese Einstellung darf MCP nicht ändern.",
+        "en": "MCP may not change this setting."
+      },
+      "was": {
+        "de": "Die KI wollte den Limiter verändern. Er schützt Deine Ohren und Boxen und bleibt Deine Sache.",
+        "en": "The AI tried to change the limiter. It protects your ears and speakers and stays your choice."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Ändere die Einstellung selbst im Plugin, wenn Du das willst.",
+        "en": "Change the setting yourself in the plug-in if you want to."
+      },
+      "example": {
+        "gen": "mcp_setting_locked",
+        "text": {
+          "de": "Limiter über MCP ausschalten",
+          "en": "Switching the limiter off through MCP"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 12,
+      "name": "mcp_render_limit",
+      "params": [],
+      "title": {
+        "de": "Grenze für die Probe überschritten",
+        "en": "Preview limit exceeded"
+      },
+      "message": {
+        "de": "Die Probe überschreitet eine Grenze.",
+        "en": "The preview exceeds a limit."
+      },
+      "was": {
+        "de": "Eine Probe dauert höchstens 4 Sekunden und darf höchstens 10 Sekunden rechnen.",
+        "en": "A preview lasts at most 4 seconds and may compute at most 10 seconds."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Bitte die KI, eine kürzere Haltedauer zu nehmen oder den Patch einfacher zu machen.",
+        "en": "Ask the AI to use a shorter hold time or to make the patch simpler."
+      },
+      "example": {
+        "gen": "mcp_render_limit",
+        "text": {
+          "de": "Haltedauer 30 Sekunden",
+          "en": "A hold time of 30 seconds"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 13,
+      "name": "mcp_unknown_reference",
+      "params": [],
+      "title": {
+        "de": "Referenzeintrag unbekannt",
+        "en": "Unknown reference entry"
+      },
+      "message": {
+        "de": "Diesen Referenzeintrag gibt es nicht.",
+        "en": "This reference entry does not exist."
+      },
+      "was": {
+        "de": "Die KI hat nach einer Funktion oder einem Eingang gefragt, den die Formelsprache nicht kennt.",
+        "en": "The AI asked for a function or input that the formula language does not know."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Bitte die KI, zuerst die Liste der Referenz zu holen.",
+        "en": "Ask the AI to fetch the reference list first."
+      },
+      "example": {
+        "gen": "mcp_unknown_reference",
+        "text": {
+          "de": "get_reference mit einem erfundenen Namen",
+          "en": "get_reference with a made-up name"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 14,
+      "name": "mcp_limiter_kept",
+      "params": [],
+      "title": {
+        "de": "Limiter-Einstellungen des Patches nicht übernommen",
+        "en": "Limiter settings of the patch not taken over"
+      },
+      "message": {
+        "de": "Die Limiter-Einstellungen des Patches wurden nicht übernommen, Deine gelten weiter.",
+        "en": "The limiter settings of the patch were not taken over, yours stay."
+      },
+      "was": {
+        "de": "Ein geladener Patch wollte den Limiter anders einstellen. Der Patch ist geladen, der Limiter ist wie vorher.",
+        "en": "A loaded patch wanted other limiter settings. The patch is loaded, the limiter is as before."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Nichts zu tun. Willst Du die Werte des Patches, stelle sie selbst im Plugin ein.",
+        "en": "Nothing to do. If you want the values of the patch, set them yourself in the plug-in."
+      },
+      "example": {
+        "gen": "mcp_limiter_kept",
+        "text": {
+          "de": "Einen Patch ohne Limiter laden",
+          "en": "Loading a patch without limiter"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 15,
+      "name": "mcp_nothing_to_undo",
+      "params": [],
+      "title": {
+        "de": "Nichts zurückzunehmen",
+        "en": "Nothing to undo"
+      },
+      "message": {
+        "de": "Der oberste Schritt im Verlauf stammt nicht von MCP.",
+        "en": "The newest step in the history was not made by MCP."
+      },
+      "was": {
+        "de": "Die KI nimmt nur ihre eigenen Schritte zurück, nie Deine.",
+        "en": "The AI only takes back its own steps, never yours."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Nimm Deine Schritte selbst im Plugin zurück.",
+        "en": "Undo your own steps yourself in the plug-in."
+      },
+      "example": {
+        "gen": "mcp_nothing_to_undo",
+        "text": {
+          "de": "Rückgängig ohne Änderung durch die KI",
+          "en": "Undo without a change by the AI"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 16,
+      "name": "mcp_unknown_block",
+      "params": [],
+      "title": {
+        "de": "Baustein unbekannt",
+        "en": "Block unknown"
+      },
+      "message": {
+        "de": "Diesen Baustein gibt es nicht.",
+        "en": "This block does not exist."
+      },
+      "was": {
+        "de": "Die KI hat eine Baustein-Kennung genannt, die nicht in der Bibliothek steht.",
+        "en": "The AI named a block id that is not in the library."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Bitte die KI, die Baustein-Liste neu zu holen.",
+        "en": "Ask the AI to fetch the list of blocks again."
+      },
+      "example": {
+        "gen": "mcp_unknown_block",
+        "text": {
+          "de": "get_block mit erfundener Kennung",
+          "en": "get_block with a made-up id"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 17,
+      "name": "mcp_block_version",
+      "params": [],
+      "title": {
+        "de": "Andere Version dieses Bausteins im Patch",
+        "en": "Another version of this block in the patch"
+      },
+      "message": {
+        "de": "Im Patch steckt eine andere Version dieses Bausteins.",
+        "en": "The patch holds another version of this block."
+      },
+      "was": {
+        "de": "Der Patch bringt seine Kopie des Bausteins mit. Die Bibliothek hat eine andere. Ein Umstellen ändert alle Aufrufe im Patch.",
+        "en": "The patch brings its own copy of the block. The library has another one. Switching changes every call in the patch."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Wenn alle Aufrufe auf die neue Version wechseln sollen, sage das der KI (update_versions).",
+        "en": "If every call should change to the new version, tell the AI (update_versions)."
+      },
+      "example": {
+        "gen": "mcp_block_version",
+        "text": {
+          "de": "Einen neueren Baustein einfügen",
+          "en": "Inserting a newer block"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 18,
+      "name": "mcp_audio_off",
+      "params": [],
+      "title": {
+        "de": "Ton nicht mitgeschickt",
+        "en": "Audio not sent"
+      },
+      "message": {
+        "de": "Der Ton wurde nicht mitgeschickt: „Ton an die KI senden“ ist aus.",
+        "en": "The audio was not sent: \"Send audio to the AI\" is off."
+      },
+      "was": {
+        "de": "Die KI wollte die Probe als Ton. Du hast das nicht eingeschaltet, sie hat nur die Messwerte bekommen.",
+        "en": "The AI asked for the preview as audio. You did not switch this on, so it only got the measured values."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Schalte „Ton an die KI senden“ ein, wenn Dein KI-Programm den Ton bekommen soll.",
+        "en": "Switch \"Send audio to the AI\" on if your AI program should get the audio."
+      },
+      "example": {
+        "gen": "mcp_audio_off",
+        "text": {
+          "de": "Probe mit Ton bei ausgeschaltetem Schalter",
+          "en": "A preview with audio while the switch is off"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 19,
+      "name": "mcp_no_free_knob",
+      "params": [],
+      "title": {
+        "de": "Kein freier Regler",
+        "en": "No free knob"
+      },
+      "message": {
+        "de": "Es gibt keinen freien Regler mehr.",
+        "en": "There is no free knob left."
+      },
+      "was": {
+        "de": "Die KI wollte eine Zahl zum Regler machen. Jeder der 64 Regler wird gelesen, ist gebunden, gesperrt oder von Hand verändert. Es wurde nichts geändert.",
+        "en": "The AI wanted to turn a number into a knob. Each of the 64 knobs is read, bound, locked or was changed by hand. Nothing was changed."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Mach einen Regler frei: Nimm ihn aus Formeln und Bindungen und setze Name, Wert und Bereich zurück.",
+        "en": "Free a knob: remove it from formulas and bindings and reset its name, value and range."
+      },
+      "example": {
+        "gen": "mcp_no_free_knob",
+        "text": {
+          "de": "Eine Zahl zum Regler machen, wenn alle 64 benutzt sind",
+          "en": "Turning a number into a knob when all 64 are in use"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 20,
+      "name": "mcp_no_knob_for_number",
+      "params": [],
+      "title": {
+        "de": "Diese Zahl kann kein Regler werden",
+        "en": "This number cannot become a knob"
+      },
+      "message": {
+        "de": "Aus dieser Zahl kann SQN keinen Regler machen.",
+        "en": "SQN cannot turn this number into a knob."
+      },
+      "was": {
+        "de": "Entweder hat die Formel einen Fehler, oder der Klang würde sich ändern, oder der Patch würde zu rechenintensiv, oder die Zahl ist zu groß. Die Antwort nennt den Grund. Es wurde nichts geändert.",
+        "en": "Either the formula has an error, or the sound would change, or the patch would get too expensive, or the number is too large. The answer says which. Nothing was changed."
+      },
+      "wo": {
+        "de": "In der Antwort an das KI-Programm und im Aktivitätsprotokoll.",
+        "en": "In the answer to the AI program and in the activity log."
+      },
+      "tun": {
+        "de": "Hat die Formel einen Fehler, behebe ihn zuerst. Sonst bleibt die Zahl fest.",
+        "en": "If the formula has an error, fix it first. Otherwise the number stays fixed."
+      },
+      "example": {
+        "gen": "mcp_no_knob_for_number",
+        "text": {
+          "de": "Die 2.0 in x^2.0 zum Regler machen",
+          "en": "Turning the 2.0 of x^2.0 into a knob"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 21,
+      "name": "mcp_draft_refused",
+      "params": [],
+      "title": {
+        "de": "Neuer Klang der KI nicht gespeichert",
+        "en": "New sound of the AI not saved"
+      },
+      "message": {
+        "de": "Der Entwurf hat die Prüfung nicht bestanden.",
+        "en": "The draft did not pass the check."
+      },
+      "was": {
+        "de": "Die KI wollte einen neuen Klang als Preset speichern. SQN hat ihn vorher gespielt und gemessen: Er war stumm, hörte nach dem Loslassen nicht auf, ließ sich nicht auf den Werks-Pegel bringen oder lieferte ungültige Werte. Gespeichert wurde nichts, Dein Klang ist unverändert.",
+        "en": "The AI wanted to save a new sound as a preset. SQN played and measured it first: it was silent, did not stop after the key was released, could not be brought to the factory level or produced invalid values. Nothing was saved, your sound is unchanged."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Die KI bekommt den Grund und die Messwerte.",
+        "en": "In the activity log of the MCP server. The AI gets the reason and the measured values."
+      },
+      "tun": {
+        "de": "Nichts. Die KI kann den Entwurf ändern und erneut schicken.",
+        "en": "Nothing. The AI can change the draft and send it again."
+      },
+      "example": {
+        "gen": "mcp_draft_refused",
+        "text": {
+          "de": "Ein Klang, der nach dem Loslassen weiterklingt",
+          "en": "A sound that keeps playing after the key is released"
+        },
+        "args": []
+      }
+    },
+    {
+      "id": 22,
+      "name": "mcp_unknown_draft",
+      "params": [],
+      "title": {
+        "de": "Entwurf der KI nicht mehr vorhanden",
+        "en": "Draft of the AI no longer there"
+      },
+      "message": {
+        "de": "Diesen Entwurf gibt es nicht (mehr).",
+        "en": "There is no such draft (any more)."
+      },
+      "was": {
+        "de": "Die KI hat auf einen Entwurf verwiesen, den sie früher geschickt hatte. SQN merkt sich nur wenige, nur im Arbeitsspeicher, und vergisst sie beim Beenden oder wenn Du das Token erneuerst. Geändert wurde nichts.",
+        "en": "The AI referred to a draft it had sent earlier. SQN keeps only a few, only in memory, and forgets them when the program ends or when you renew the token. Nothing was changed."
+      },
+      "wo": {
+        "de": "Im Aktivitätsprotokoll des MCP-Servers. Die KI bekommt den Hinweis.",
+        "en": "In the activity log of the MCP server. The AI gets the hint."
+      },
+      "tun": {
+        "de": "Nichts. Die KI schickt den ganzen Entwurf noch einmal.",
+        "en": "Nothing. The AI sends the whole draft again."
+      },
+      "example": {
+        "gen": "mcp_unknown_draft",
+        "text": {
+          "de": "Ein Entwurf, den SQN schon vergessen hat",
+          "en": "A draft SQN has already forgotten"
+        },
+        "args": []
+      }
+    }
+  ]
+}

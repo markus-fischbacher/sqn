@@ -60,9 +60,10 @@ if(NOT SQN_HELP_OLD STREQUAL SQN_HELP_CPP)
     file(WRITE ${SQN_HELP_OUT} "${SQN_HELP_CPP}")
 endif()
 
-# The bundled fonts (src/plugin/fonts, SIL OFL 1.1, unmodified; licence texts in fonts/licenses and THIRD_PARTY_LICENSES.md) as binary data.
+# The bundled fonts (src/plugin/fonts, SIL OFL 1.1, unmodified; licence texts in fonts/licenses and THIRD_PARTY_LICENSES.md) as binary data,
+# and the small copy of the app icon that the about dialog shows.
 file(GLOB SQN_FONT_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf)
-juce_add_binary_data(sqn_fonts NAMESPACE SqnFontData SOURCES ${SQN_FONT_FILES})
+juce_add_binary_data(sqn_fonts NAMESPACE SqnFontData SOURCES ${SQN_FONT_FILES} ${PROJECT_SOURCE_DIR}/assets/icon/sqn-256.png)
 
 # The commit shown in the app's about text (configure time; "unknown" outside a git checkout).
 execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} OUTPUT_VARIABLE SQN_GIT_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE SQN_GIT_RESULT)
@@ -70,7 +71,7 @@ if(NOT SQN_GIT_RESULT EQUAL 0 OR SQN_GIT_COMMIT STREQUAL "")
     set(SQN_GIT_COMMIT "unknown")
 endif()
 
-set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp StatusMeters.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp DiagnosticsPanel.cpp PluginEditorDiagnostics.cpp)
+set(SQN_UI_SOURCES PluginProcessor.cpp PluginEditor.cpp PluginEditorPresets.cpp PresetBrowser.cpp HelpPanel.cpp SlotPanel.cpp CurveView.cpp FormulaAssist.cpp SidePanels.cpp SimpleView.cpp TemplatePicker.cpp MorphPanel.cpp CanvasView.cpp Ui.cpp ThemeManager.cpp UserSettings.cpp PresetService.cpp AppUi.cpp StatusMeters.cpp BlockFolder.cpp LibraryPanel.cpp DiceController.cpp DicePanel.cpp DiagnosticsPanel.cpp AboutPanel.cpp PluginEditorDiagnostics.cpp McpLink.cpp McpPanel.cpp McpChanges.cpp GuardCheck.cpp)
 # The build type in the diagnostics file.
 set_source_files_properties(PluginEditorDiagnostics.cpp PROPERTIES COMPILE_DEFINITIONS "SQN_BUILD_TYPE=\"$<CONFIG>\";SQN_GIT_COMMIT=\"${SQN_GIT_COMMIT}\"")
 # Developer tools (SQN_DEV_TOOLS=ON only): the test window. The repo path for the protocol comes from this definition and exists
@@ -100,7 +101,7 @@ target_link_libraries(sqn_plugin
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 if(TARGET sqn_core)
-    target_link_libraries(sqn_plugin PRIVATE sqn::core)
+    target_link_libraries(sqn_plugin PRIVATE sqn::core sqn::mcp)
 endif()
 
 # The standalone app is our own thin shell (StandaloneApp.cpp) instead of JUCE's default window: own audio/MIDI settings in the editor's
@@ -109,7 +110,7 @@ if(TARGET sqn_plugin_Standalone)
     target_sources(sqn_plugin_Standalone PRIVATE StandaloneApp.cpp)
     target_compile_definitions(sqn_plugin_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
     target_include_directories(sqn_plugin_Standalone PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(sqn_plugin_Standalone PRIVATE juce::juce_audio_utils sqn_app_logic sqn::core)
+    target_link_libraries(sqn_plugin_Standalone PRIVATE juce::juce_audio_utils sqn_app_logic sqn::core sqn::mcp)
 endif()
 
 # Last POST_BUILD step of every bundle (JUCE writes into the bundle after linking).
@@ -127,10 +128,10 @@ juce_add_console_app(sqn_ui_tests PRODUCT_NAME "sqn_ui_tests")
 target_sources(sqn_ui_tests PRIVATE ui_tests.cpp ${PROJECT_SOURCE_DIR}/tools/gallery/gallery.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_ui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sqn_ui_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_link_libraries(sqn_ui_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 # One ctest per part and language (uiParts() in ui_tests.cpp), so they run side by side under `ctest -j`. `sqn_ui_tests <root> <out>`
 # by hand still runs everything in one go.
-set(SQN_UI_PARTS suite-neon-cyber suite-industrial suite-oszilloskop themes gap library)
+set(SQN_UI_PARTS suite-neon-cyber suite-industrial suite-oszilloskop themes gap library mcp)
 foreach(lang de en)
     foreach(part IN LISTS SQN_UI_PARTS)
         add_test(NAME sqn_ui_tests_${lang}_${part} COMMAND sqn_ui_tests ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/ui-shots/${lang} --part ${part})
@@ -150,7 +151,7 @@ juce_add_console_app(sqn_preset_plugin_tests PRODUCT_NAME "sqn_preset_plugin_tes
 target_sources(sqn_preset_plugin_tests PRIVATE preset_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_preset_plugin_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sqn_preset_plugin_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(sqn_preset_plugin_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_link_libraries(sqn_preset_plugin_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 add_test(NAME sqn_preset_plugin_tests COMMAND sqn_preset_plugin_tests ${PROJECT_SOURCE_DIR})
 set_tests_properties(sqn_preset_plugin_tests PROPERTIES ENVIRONMENT "SQN_LANG=de;SQN_USER_DIR=${CMAKE_BINARY_DIR}/preset-tests-user")
 
@@ -159,7 +160,7 @@ juce_add_console_app(sqn_state_thread_tests PRODUCT_NAME "sqn_state_thread_tests
 target_sources(sqn_state_thread_tests PRIVATE state_thread_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
 target_include_directories(sqn_state_thread_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sqn_state_thread_tests PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(sqn_state_thread_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_link_libraries(sqn_state_thread_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 # One ctest per part, they run side by side (one user folder each).
 foreach(part deadlock order lifetime stress)
     add_test(NAME sqn_state_thread_tests_${part} COMMAND sqn_state_thread_tests ${part})
@@ -195,6 +196,15 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME sqn_no_hardcoded_colours COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_no_hardcoded_colours.py ${PROJECT_SOURCE_DIR})
 endif()
 
+# The MCP server inside the plug-in: switch off = nothing, on = the instance is listed, gone = the port is closed.
+juce_add_console_app(sqn_mcp_plugin_tests PRODUCT_NAME "sqn_mcp_plugin_tests")
+target_sources(sqn_mcp_plugin_tests PRIVATE mcp_plugin_tests.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
+target_include_directories(sqn_mcp_plugin_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(sqn_mcp_plugin_tests PRIVATE ${SQN_DEV_DEFS} SQN_MCP_TEST_PORT=1 JucePlugin_Name="Sine Qua Non" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(sqn_mcp_plugin_tests PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+add_test(NAME sqn_mcp_plugin_tests COMMAND sqn_mcp_plugin_tests)
+set_tests_properties(sqn_mcp_plugin_tests PROPERTIES ENVIRONMENT "SQN_LANG=de;SQN_MCP_PORT=0;SQN_USER_DIR=${CMAKE_BINARY_DIR}/mcp-plugin-tests-user")
+
 # Endurance and load run (tools/endurance/endurance.cpp): a developer tool, only with SQN_DEV_TOOLS=ON, never in CI or releases.
 # Long runs are started by hand; ctest only runs a short smoke run of about 10 seconds.
 if(SQN_DEV_TOOLS)
@@ -202,7 +212,7 @@ if(SQN_DEV_TOOLS)
     target_sources(sqn_endurance PRIVATE ${PROJECT_SOURCE_DIR}/tools/endurance/endurance.cpp ${SQN_UI_SOURCES} ${SQN_HELP_OUT})
     target_include_directories(sqn_endurance PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_definitions(sqn_endurance PRIVATE ${SQN_DEV_DEFS} JucePlugin_Name="Sine Qua Non" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-    target_link_libraries(sqn_endurance PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    target_link_libraries(sqn_endurance PRIVATE juce::juce_audio_utils sqn_fonts sqn_app_logic sqn::core sqn::mcp ${SQN_DEV_LIBS} juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
     add_test(NAME sqn_endurance_smoke COMMAND sqn_endurance --smoke)
     set_tests_properties(sqn_endurance_smoke PROPERTIES TIMEOUT 600 ENVIRONMENT "SQN_LANG=de;SQN_USER_DIR=${CMAKE_BINARY_DIR}/endurance-user")
 endif()

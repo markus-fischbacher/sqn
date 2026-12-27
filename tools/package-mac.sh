@@ -37,57 +37,21 @@ name="SQN-$version-$commit-mac-arm64"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 stage="$work/$name"
-mkdir -p "$stage/licenses"
+mkdir -p "$stage"
 art="$build/src/plugin/sqn_plugin_artefacts/Release"
 ditto "$art/VST3/$product.vst3" "$stage/$product.vst3"
 ditto "$art/AU/$product.component" "$stage/$product.component"
 ditto "$art/Standalone/$product.app" "$stage/$product.app"
-cp "$repo/LICENSE" "$repo/THIRD_PARTY_LICENSES.md" "$repo/CHANGELOG.md" "$repo/packaging/mac/README.txt" "$stage/"
-printf 'Source code of this build (AGPL-3.0-only):\nhttps://github.com/markus-fischbacher/sqn  commit %s\nJUCE: https://github.com/juce-framework/JUCE  tag %s\n' "$commit" \
-    "$(sed -n 's/^ *GIT_TAG \([0-9.]*\)$/\1/p' "$repo/CMakeLists.txt")" > "$stage/SOURCE.txt"
 
-# Licence texts from the sources this build used. A missing file stops the script; keep in step with THIRD_PARTY_LICENSES.md.
-lic="$stage/licenses"
-m="$juce/modules"
-png="$m/juce_graphics/image_formats"
-pluto="$m/juce_graphics/drawables/lunasvg/plutovg"
-codecs="$m/juce_audio_formats/codecs"
-formats="$m/juce_audio_processors_headless/format_types"
-licences=()
-text() { cp "$1" "$lic/$2"; licences+=("$2"); }  # <source file> <name in the package>
-text "$juce/LICENSE.md" JUCE.md
-text "$formats/VST3_SDK/LICENSE.txt" VST3-SDK.txt
-text "$m/juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt" AudioUnitSDK.txt
-text "$m/juce_core/zip/zlib/LICENSE" zlib.txt
-text "$m/juce_graphics/fonts/harfbuzz/COPYING" HarfBuzz.txt
-text "$m/juce_graphics/unicode/sheenbidi/LICENSE" SheenBidi.txt
-text "$m/juce_graphics/drawables/lunasvg/LICENSE" LunaSVG.txt
-text "$pluto/LICENSE" PlutoVG.txt
-text "$pluto/source/FTL.TXT" FreeType-FTL.txt
-text "$png/pnglib/LICENSE" libpng.txt
-text "$png/jpglib/README" libjpeg-IJG.txt
-text "$png/libwebp/COPYING" libwebp.txt
-text "$png/libwebp/PATENTS" libwebp-PATENTS.txt
-text "$codecs/flac/Flac Licence.txt" FLAC.txt
-text "$codecs/ogg/COPYING" libogg.txt
-text "$codecs/vorbis/COPYING" libvorbis.txt
-text "$codecs/opus/opus/COPYING" opus.txt
-text "$codecs/opus/opus/LICENSE_PLEASE_READ.txt" opus-patents.txt
-text "$codecs/opus/opusfile/COPYING" opusfile.txt
-text "$codecs/opus/libopusenc/COPYING" libopusenc.txt
-for f in "$repo"/src/plugin/fonts/licenses/OFL-*.txt; do text "$f" "font-$(basename "$f")"; done
-# Two licences live inside source files.
-sed -n '/This software is available under 2 licenses/,$p' "$pluto/source/plutovg-stb-truetype.h" > "$lic/stb.txt"
-sed -n '1,/owner of the underlying technology/p' "$formats/pslextensions/ipslcontextinfo.h" > "$lic/PreSonus-extensions.txt"
-licences+=(stb.txt PreSonus-extensions.txt)
-
-# Bill of materials (SPDX): the three programs with their hashes, every part with version and licence. Fails on any disagreement with
-# THIRD_PARTY_LICENSES.md, the pins or JUCE's inventory, or a licence text that is missing. A copy lies next to the ZIP.
-binaries=()
-for b in "$stage/$product.vst3" "$stage/$product.component" "$stage/$product.app"; do
-    binaries+=(--binary "$b/Contents/MacOS/$product")
-done
-python3 -I "$repo/tools/make_sbom.py" --juce "$juce" --package "$stage" --commit "$commit" "${binaries[@]}" --out "$stage/SBOM.spdx.json"
+# LICENSE, licence texts, install note, change list, SOURCE.txt and the bill of materials (SPDX), the same for every platform:
+# tools/package_files.py. It stops on a missing part. A copy of the bill of materials lies next to the ZIP.
+programs() {  # <folder of the package>: sets "binaries" to the arguments for the three programs
+    binaries=()
+    for b in "$1/$product.vst3" "$1/$product.component" "$1/$product.app"; do binaries+=(--binary "$b/Contents/MacOS/$product"); done
+}
+files() { python3 -I "$repo/tools/package_files.py" "$1" --platform mac --juce "$juce" --commit "$commit" --stage "$2" "${binaries[@]}"; }
+programs "$stage"
+files assemble "$stage"
 
 # ---- zip, then check what a tester really gets: the unpacked ZIP
 mkdir -p "$out"
@@ -100,9 +64,8 @@ mkdir "$work/unpacked"
 ditto -x -k "$zip" "$work/unpacked"
 got="$work/unpacked/$name"
 
-for f in LICENSE THIRD_PARTY_LICENSES.md CHANGELOG.md README.txt SOURCE.txt SBOM.spdx.json; do [[ -s "$got/$f" ]] || fail "missing in the package: $f"; done
-[[ $(ls "$repo"/src/plugin/fonts/licenses/OFL-*.txt | wc -l) -eq 5 ]] || fail "expected 5 font licences"
-for f in "${licences[@]}"; do [[ -s "$got/licenses/$f" ]] || fail "licence text missing in the package: $f"; done
+programs "$got"
+files check "$got"  # every file is there and is the one of this build, the bill of materials matches the unpacked programs
 
 plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"; }
 for b in "$got/$product.vst3" "$got/$product.component" "$got/$product.app"; do

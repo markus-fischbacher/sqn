@@ -234,17 +234,27 @@ jobs:
           $deps = & $dumpbin /dependents $exe
           $deps | Write-Host
           if ($deps -match "vcruntime|msvcp|ucrtbase|api-ms-win-crt") { Write-Warning "dynamic C++ runtime still imported" }
-          $out = "package/sqn-windows-x64"
-          New-Item -ItemType Directory -Force "$out/Standalone", "$out/VST3" | Out-Null
-          Copy-Item "$art/Standalone/*" "$out/Standalone" -Recurse
-          Copy-Item "$art/VST3/*" "$out/VST3" -Recurse
-          Copy-Item packaging/windows/README.txt $out
-          Get-ChildItem $out -Recurse | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 250 | Write-Host
+      # The whole package (programs, licence texts, SOURCE.txt, bill of materials, SHA-256) with its checks: tools/package_files.py.
+      # A pull request builds a temporary merge commit: its SOURCE.txt says so, packages to hand out come from a run on main.
+      - if: needs.changes.outputs.code == 'true'
+        name: Package (fails if a part is missing)
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          note=()
+          if [[ -n "$PR_HEAD" ]]; then
+            note=(--note "Test build of a pull request, do not pass it on: the commit above is a temporary merge of $PR_HEAD into $PR_BASE.")
+          fi
+          python -I tools/package_files.py windows --build build/product --out dist --require-clean ${note[@]+"${note[@]}"}
+          unzip -Z1 dist/*.zip
       - if: needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: sqn-windows-x64
-          path: package/sqn-windows-x64
+          path: dist
+          if-no-files-found: error
           retention-days: 7
 
   # Linux builds only the JUCE-free parts (sqn_core and its tests, once core/ exists). The plugin needs many

@@ -1040,7 +1040,7 @@ void testPresets(const fs::path& dir) {
         page = structured(server.call("list_presets", R"({"text":"KICK"})"));
         CHECK(has(page, "\"user_total\":0") && has(page, "factory:kick") && !has(page, "next_offset") && !has(page, "factory:bass"));
         page = structured(server.call("list_presets", R"({"limit":0})"));
-        CHECK(count(page, "\"user:") == 0 && has(page, "factory:kick"));
+        CHECK(count(page, "\"user:") == 0 && has(page, "factory:kick") && !has(page, "next_offset"));  // no page that never moves on
         CHECK(!has(structured(server.call("list_presets", R"({"offset":2000})")), "next_offset"));
         for (const char* bad : {R"({"limit":501})", R"({"limit":-1})", R"({"offset":-1})", R"({"offset":2001})"}) CHECK(has(server.call("list_presets", bad), "-32602"));
     }

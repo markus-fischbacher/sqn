@@ -261,7 +261,7 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
     }
     std::string o = "{\"factory\":[" + factory + "],\"templates\":[" + templates + "],\"sounds\":[" + sounds + "],\"untrusted\":{\"user\":[" +
                     user + "]},\"user_total\":" + std::to_string(users) +
-                    (offset < users && limit < users - offset ? ",\"next_offset\":" + std::to_string(offset + limit) : "") + ",\"unreadable_files\":" + std::to_string(list->unreadable.size());
+                    (limit > 0 && offset < users && limit < users - offset ? ",\"next_offset\":" + std::to_string(offset + limit) : "") + ",\"unreadable_files\":" + std::to_string(list->unreadable.size());
     Warnings w;
     if (list->folderProblem) w.add(*list->folderProblem);
     if (list->limitNote) w.add(*list->limitNote);

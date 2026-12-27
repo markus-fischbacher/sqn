@@ -457,6 +457,8 @@ void testServer(const fs::path& dir) {
     CHECK(expect(q, 202));
     q.rawBody = R"({"jsonrpc":"2.0","id":null,"method":"tools/list"})";
     CHECK(expect(q, 400, "-32600"));
+    q.rawBody = "{\"jsonrpc\":\"2.0\",\"id\":1" + std::string(300, '0') + ",\"method\":\"tools/list\"}";
+    CHECK(expect(q, 400));
     q = {};
     q.method = "subscriptions/listen";
     CHECK(expect(q, 404, "-32601"));

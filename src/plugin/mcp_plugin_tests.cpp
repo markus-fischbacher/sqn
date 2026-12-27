@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The MCP server inside the plug-in (McpLink.h): off by default, follows the switch through the processor's timer,
 // lists the instances, closes the port with the last one. Needs SQN_USER_DIR (never the real folder) and SQN_MCP_PORT=0.
+#include <functional>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -18,6 +19,13 @@ int failures = 0;
 #define CHECK(cond) do { if (! (cond)) { ++failures; std::printf ("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); } } while (0)
 
 void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+
+// The switch is read every 30 timer steps: about a second, longer on a busy CI machine, where the timer comes late.
+void pumpUntil (const std::function<bool()>& done)
+{
+    for (int i = 0; i < 1000 && ! done(); ++i)
+        pump (20);
+}
 
 // A request from a second thread while this one runs the message loop (the plug-in's timer serves it).
 juce::String post (int port, const juce::String& method, const juce::String& name, const juce::String& params,
@@ -145,14 +153,14 @@ int main()
         CHECK (! a->mcp().attached() && ! service.status().running && ! dir.getChildFile ("mcp").exists());
 
         ui::UserSettings::set (ui::McpLink::kEnabledKey, "1");
-        pump (1500);
+        pumpUntil ([&] { return service.status().running; });
         CHECK (a->mcp().attached() && service.status().running && service.status().port > 0);
         CHECK (dir.getChildFile ("mcp").getChildFile ("token").existsAsFile());
         auto b = std::make_unique<SqnProcessor>();
         juce::AudioProcessor::TrackProperties track;
         track.name = juce::String ("Kick track");
         b->updateTrackProperties (track);
-        pump (200);  // the first timer step of the new instance attaches it
+        pumpUntil ([&] { return b->mcp().attached(); });  // the first timer step of the new instance does it
         CHECK (b->mcp().attached() && b->mcp().instanceId() != a->mcp().instanceId());
 
         const int port = service.status().port;
@@ -171,7 +179,7 @@ int main()
             CHECK (! a->mcp().attached() && ! a->mcp().mcpState().access && a->mcp().mcpToken().empty());  // at once
             a->mcp().setMcpSwitch (ui::McpSwitch::Access, true);
             CHECK (a->mcp().attached());
-            pump (200);
+            pumpUntil ([&] { return service.status().running; });
         }
         {  // the guard in the plug-in: a host thread's save says it, and reset and bypass leave it in place
             SqnProcessor g;
@@ -380,10 +388,10 @@ int main()
         }
 
         ui::UserSettings::set (ui::McpLink::kEnabledKey, "0");
-        pump (1500);
+        pumpUntil ([&] { return ! a->mcp().attached() && ! service.status().running; });
         CHECK (! a->mcp().attached() && ! service.status().running);
         ui::UserSettings::set (ui::McpLink::kEnabledKey, "1");
-        pump (1500);
+        pumpUntil ([&] { return service.status().running; });
         CHECK (service.status().running);
     }
     testWaitingLoadsKeepTheNote();
@@ -394,7 +402,7 @@ int main()
         dir.getChildFile ("mcp").deleteRecursively();
         CHECK (dir.getChildFile ("mcp").replaceWithText ("in the way"));
         auto c = std::make_unique<SqnProcessor>();
-        pump (1500);
+        pumpUntil ([&] { return ! c->mcp().mcpState().server.problem.empty(); });
         const auto state = c->mcp().mcpState();
         CHECK (state.access && ! state.server.running && ! state.server.problem.empty());
         CHECK (ui::mcpBadge (state).warn);

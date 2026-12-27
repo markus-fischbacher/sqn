@@ -1,0 +1,5 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Part "support" only: the licence folder of an older version goes, so that no text of a dropped library stays behind. (The three
+# bundles need no script: the installer replaces them whole.) $3 is the target volume, "/"; the path after it is fixed.
+rm -rf "${3%/}/Library/Application Support/Klirrwerk/SQN/licenses"

@@ -54,3 +54,22 @@ Der Herkunftsnachweis braucht keine Einstellung. Er entsteht nur bei einem echte
 - Runner `macos-26` mit Xcode 26.6, `windows-2025-vs2026`, `ubuntu-26.04`. Entfernt GitHub das Xcode, scheitert der Lauf, und die Zeile in `release.yml` wird bewusst geändert. Die MSVC-Version folgt dem Windows-Image.
 - Die Aktionen in `release.yml` hängen an festen Commits.
 - Der Mac-Build ist ad-hoc signiert und nicht notarisiert, der Windows-Build unsigniert.
+
+## Der Mac-Installer (.pkg)
+
+Er ist gebaut und auf einem CI-Rechner prüfbar, hängt aber **nicht** am Release-Entwurf. Ob eine Beta ihn mitliefert, entscheidest Du.
+
+```sh
+tools/package-mac.sh dist                                # das ZIP, wie bisher
+tools/package-installer-mac.sh dist/SQN-*-mac-arm64.zip  # daraus .pkg und .pkg.sha256
+```
+
+- **Inhalt:** dieselben drei Programme wie im ZIP (VST3, AU, App, einzeln abwählbar), dazu immer Lizenztexte, `SOURCE.txt`, Stückliste und das Deinstallationsprogramm in `/Library/Application Support/Klirrwerk/SQN/`.
+- **Ziel:** für alle Benutzer (`/Library/Audio/Plug-Ins/…`, `/Applications`), wie in `PLAN.md`: Live liest den VST3-Ordner des Benutzers nicht von selbst. Der Installer fragt dafür nach dem Passwort.
+- **Warum nicht verschiebbar:** Sonst sucht macOS eine andere Kopie auf der Platte (etwa im Build-Ordner) und aktualisiert die statt der im Zielordner.
+- **Update:** Jedes Programm wird ganz ersetzt, auch durch eine ältere Version. Alte Dateien bleiben nicht zurück.
+- **Kopien aus dem ZIP** unter `~/Library/Audio/Plug-Ins` rührt weder Installer noch Deinstallation an. Wer beides hat, sollte die von Hand kopierten löschen.
+- **Deinstallieren:** `Uninstall Sine Qua Non.command` doppelklicken. Einstellungen, Presets und Aufnahmen bleiben, außer man tippt ausdrücklich `ja` oder `yes`.
+- **Ohne Apple-Konto** ist das Paket unsigniert. macOS blockiert den Download wie beim ZIP (*Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen*, oder `xattr -d com.apple.quarantine <Datei>.pkg`).
+- **Später mit Konto:** `SQN_SIGN_APPLICATION` (Developer ID Application) und `SQN_SIGN_INSTALLER` (Developer ID Installer) setzen, danach `notarytool submit` und `stapler staple` auf das `.pkg`. Das ZIP braucht dann eine eigene Signierung in `package-mac.sh`.
+- **Installationstest:** *Actions → installer → Run workflow* (erst, wenn der Workflow auf `main` liegt). Er installiert, prüft Signaturen, `auval`, pluginval, Start der App, Installation darüber und Deinstallation. Das Skript `tools/installer_test_mac.sh` läuft absichtlich nur auf einem GitHub-Rechner.

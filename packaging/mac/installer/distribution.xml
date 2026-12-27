@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only. Template: tools/package-installer-mac.sh writes the version into the pkg-ref lines.
+     Texts: resources/<language>.lproj (Localizable.strings and the two pages); the licence is LICENSE of the repository. -->
+<installer-gui-script minSpecVersion="2">
+    <title>title</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <license file="LICENSE.txt" mime-type="text/plain"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <!-- x86_64 is listed only so that the check below runs on an Intel Mac and can say why nothing is installed. -->
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <!-- For all users only: Live does not scan the user's VST3 folder by itself (docs/PLAN.md). -->
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <installation-check script="installationCheck()"/>
+    <script><![CDATA[
+function refuse(key) {
+    my.result.title = system.localizedString(key + '_title');
+    my.result.message = system.localizedString(key + '_message');
+    my.result.type = 'Fatal';
+    return false;
+}
+function installationCheck() {
+    // Set on every Apple Silicon Mac, also under Rosetta; the key does not exist on Intel.
+    if (!system.sysctl('hw.optional.arm64'))
+        return refuse('intel');
+    if (system.compareVersions(system.version.ProductVersion, '11.0') < 0)
+        return refuse('old_macos');
+    return true;
+}
+    ]]></script>
+    <choices-outline>
+        <line choice="vst3"/>
+        <line choice="au"/>
+        <line choice="app"/>
+        <line choice="support"/>
+    </choices-outline>
+    <choice id="vst3" title="vst3_title" description="vst3_description">
+        <pkg-ref id="com.klirrwerk.sqn.pkg.vst3"/>
+    </choice>
+    <choice id="au" title="au_title" description="au_description">
+        <pkg-ref id="com.klirrwerk.sqn.pkg.au"/>
+    </choice>
+    <choice id="app" title="app_title" description="app_description">
+        <pkg-ref id="com.klirrwerk.sqn.pkg.app"/>
+    </choice>
+    <!-- Licence texts, source code note and the uninstaller: always installed. -->
+    <choice id="support" title="support_title" visible="false">
+        <pkg-ref id="com.klirrwerk.sqn.pkg.support"/>
+    </choice>
+    <pkg-ref id="com.klirrwerk.sqn.pkg.vst3" version="@VERSION@">vst3.pkg</pkg-ref>
+    <pkg-ref id="com.klirrwerk.sqn.pkg.au" version="@VERSION@">au.pkg</pkg-ref>
+    <pkg-ref id="com.klirrwerk.sqn.pkg.app" version="@VERSION@">app.pkg</pkg-ref>
+    <pkg-ref id="com.klirrwerk.sqn.pkg.support" version="@VERSION@">support.pkg</pkg-ref>
+</installer-gui-script>

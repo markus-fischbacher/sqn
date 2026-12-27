@@ -6,9 +6,9 @@ You type `sin1(ph) * exp(-t * 5.0)` and hear it. The UI is German or English, th
 [built-in reference](docs/help/en/reference/index.md) (also in German: [Referenz](docs/help/de/reference/index.md)),
 which is also the tooltip text under the mouse in the formula field.
 
-**Status: pre-alpha, Phase 4** (the instrument, morphing, the simple view, the dice, the building blocks and the preset browser are built; optional AI access is in progress).
-There are preview pre-releases under [Releases](https://github.com/markus-fischbacher/sqn/releases), so far for Windows only; there is no Mac
-download yet. Sounds and file formats can still change. Start at a low volume: a synthesizer can suddenly get very loud.
+**Status: beta in preparation** (the instrument, morphing, the simple view, the dice, the building blocks, the preset browser and the optional AI access are built).
+Pre-release builds are under [Releases](https://github.com/markus-fischbacher/sqn/releases); each one says which system it is for.
+Sounds and file formats can still change. Start at a low volume: a synthesizer can suddenly get very loud.
 
 ## System requirements
 
@@ -21,9 +21,11 @@ download yet. Sounds and file formats can still change. Start at a low volume: a
 
 Builds are not notarized by Apple (ad-hoc signed only) and, on Windows later, unsigned. macOS therefore blocks the first start:
 
-1. Copy `Sine Qua Non.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and `Sine Qua Non.component` to `~/Library/Audio/Plug-Ins/Components/` (use `ditto`, not a copy that drops the signature).
-2. Start the host once. If macOS says the plug-in cannot be opened: **System Settings → Privacy & Security**, scroll down to the message about "Sine Qua Non" and choose **Open Anyway**.
-3. If a downloaded file is quarantined and the message does not appear, remove the flag in Terminal: `xattr -dr com.apple.quarantine "Sine Qua Non.vst3"` (same for the `.component` and the `.app`).
+1. Unzip the download and remove macOS' quarantine flag in Terminal: `xattr -dr com.apple.quarantine "<the unzipped folder>"`.
+2. Copy `Sine Qua Non.vst3` to `~/Library/Audio/Plug-Ins/VST3/`, `Sine Qua Non.component` to `~/Library/Audio/Plug-Ins/Components/` and `Sine Qua Non.app` to `/Applications`.
+3. Restart the host. If macOS still blocks the app: **System Settings → Privacy & Security**, scroll down to the message about "Sine Qua Non" and choose **Open Anyway**.
+
+All steps, updating and uninstalling: [installation note](docs/m3/installation.en.md) ([Deutsch](docs/m3/installation.md)).
 
 Host notes:
 

@@ -8,11 +8,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import check_release  # noqa: E402
 import release_draft  # noqa: E402
+import release_windows  # noqa: E402
 
 CHANGELOG = "# Changelog\n\n## Unreleased\n\nSoon.\n\n## 1.2.3-beta.1 - 2027-01-01\n\n### New\n\n- A thing.\n\n## 1.2.3-beta.2\n\n### New\n"
 
@@ -142,6 +144,20 @@ class Draft(unittest.TestCase):
         (self.dir / "SQN-1.2.3-abc1234-mac-arm64.zip").unlink()
         with self.assertRaises(check_release.ReleaseError):
             self.command()
+
+class WindowsSymbols(unittest.TestCase):
+    def test_zips_both_pdbs_and_stops_if_one_is_missing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            artefacts = Path(folder) / "src/plugin/sqn_plugin_artefacts/Release"
+            archive = Path(folder) / "s.zip"
+            for name in release_windows.PDBS:
+                with self.assertRaises(release_windows.package_files.SbomError):
+                    release_windows.symbols(folder, archive)
+                (artefacts / name).parent.mkdir(parents=True, exist_ok=True)
+                (artefacts / name).write_bytes(b"pdb")
+            release_windows.symbols(folder, archive)
+            with zipfile.ZipFile(archive) as z:
+                self.assertEqual(sorted(z.namelist()), sorted(release_windows.PDBS))
 
 
 if __name__ == "__main__":

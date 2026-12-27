@@ -21,7 +21,8 @@ PRODUCT = package_files.PRODUCT
 # folder of the build computer. /OPT: /DEBUG would otherwise switch the linker's size optimisations off.
 COMPILE = "/O2 /Ob2 /DNDEBUG /Zi"
 LINK = "/DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO /PDBALTPATH:%_PDB%"
-PROGRAMS = (f"Standalone/{PRODUCT}.exe", f"VST3/{PRODUCT}.vst3/Contents/x86_64-win/{PRODUCT}.vst3")
+# Where the linker puts them: next to the app, and for the VST3 above the bundle (JUCE sets PDB_OUTPUT_DIRECTORY to VST3/).
+PDBS = (f"Standalone/{PRODUCT}.pdb", f"VST3/{PRODUCT}.pdb")
 
 
 def configure_command(build):
@@ -32,14 +33,13 @@ def configure_command(build):
 
 
 def symbols(build, archive_path):
-    """Zips the PDB of each shipped program (it lies next to the program) and writes the ZIP's SHA-256."""
+    """Zips the PDB of each shipped program and writes the ZIP's SHA-256."""
     artefacts = Path(build) / "src/plugin/sqn_plugin_artefacts/Release"
-    pdbs = [(artefacts / program).with_suffix(".pdb") for program in PROGRAMS]
-    for pdb in pdbs:
-        package_files.need(pdb.is_file(), f"no debug symbols: {pdb}")
+    for name in PDBS:
+        package_files.need((artefacts / name).is_file(), f"no debug symbols: {artefacts / name}")
     with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for pdb, program in zip(pdbs, PROGRAMS):
-            z.write(pdb, f"{program.split('/')[0]}/{pdb.name}")
+        for name in PDBS:
+            z.write(artefacts / name, name)
     digest = hashlib.sha256(Path(archive_path).read_bytes()).hexdigest()
     Path(f"{archive_path}.sha256").write_bytes(f"{digest}  {Path(archive_path).name}\n".encode())
 

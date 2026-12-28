@@ -64,10 +64,11 @@ namespace {
 // Calls fn(word) for every name in the slot formulas (bound constants filled in). Digits first, like "2k3", are a number
 // followed by a word and are skipped whole.
 template <typename Fn>
-void forEachFormulaName(const Document& d, Fn fn) {
+void forEachFormulaName(const Document& d, Fn fn, SlotId only = 0) {
     auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; };
     auto digit = [](char c) { return c >= '0' && c <= '9'; };
     for (const SlotDoc& s : d.slots) {
+        if (only != 0 && s.id != only) continue;
         const std::string t = effectiveFormula(d, s);
         size_t i = 0;
         while (i < t.size()) {
@@ -100,13 +101,15 @@ std::vector<int> ascending(const std::vector<bool>& used) {
 
 }  // namespace
 
-std::vector<int> usedKnobs(const Document& d) {
+std::vector<int> usedKnobs(const Document& d) { return usedKnobs(d, 0); }
+
+std::vector<int> usedKnobs(const Document& d, SlotId slot) {
     std::vector<bool> used(kNumKnobs, false);
     for (const ConstBinding& b : d.bindings)
-        if (b.knob >= 0 && b.knob < kNumKnobs && d.slotIndex(b.slot) >= 0) used[static_cast<size_t>(b.knob)] = true;
+        if (b.knob >= 0 && b.knob < kNumKnobs && d.slotIndex(b.slot) >= 0 && (slot == 0 || b.slot == slot)) used[static_cast<size_t>(b.knob)] = true;
     forEachFormulaName(d, [&](std::string_view w) {
         if (const int n = numberedName(w, 'k', kNumKnobs)) used[static_cast<size_t>(n - 1)] = true;
-    });
+    }, slot);
     return ascending(used);
 }
 

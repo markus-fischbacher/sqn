@@ -4331,9 +4331,9 @@ void canvasTests()
         const auto click = [&] (juce::Point<float> at) { cv.press (at, false); cv.release (at); };
         const auto before = cv.nodeRect (sqn::CanvasKind::Macro, 2);
         click (m2);
-        CHECK (cv.openedKnob() != nullptr && cv.openedKnob()->paramIndex() == 1);
+        CHECK (cv.openedControls() != nullptr && cv.openedControls()->macro != nullptr && cv.openedControls()->macro->paramIndex() == 1);
         CHECK (cv.nodeRect (sqn::CanvasKind::Macro, 2) == before);
-        if (auto* knob = cv.openedKnob())
+        if (auto* knob = cv.openedControls() != nullptr ? cv.openedControls()->macro : nullptr)
         {
             const auto box = cv.getLocalArea (knob, knob->getLocalBounds());
             CHECK (cv.canvasArea().contains (box) && ! box.toFloat().contains (m2));  // in view, and the node stays free for the second click
@@ -4342,7 +4342,7 @@ void canvasTests()
             knob->sliderRef().setValue (wanted, juce::sendNotificationSync);
             CHECK (std::abs (session.document().macros[1].value - wanted) < 1.0e-4f);
             ed.refreshNow();
-            CHECK (cv.openedKnob() == knob);
+            CHECK (cv.openedControls()->macro == knob);
             CHECK (proc.undo().ok);
             ed.refreshNow();
             CHECK (std::abs (knob->sliderRef().getValue() - old) < 1.0e-4);  // it follows
@@ -4352,26 +4352,28 @@ void canvasTests()
             cv.panBy (0.0f, -20.0f);
         }
         click (nodeCentre (cv, sqn::CanvasKind::Macro, 3));
-        CHECK (cv.openedKnob() != nullptr && cv.openedKnob()->paramIndex() == 2);  // one at a time
-        CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && cv.openedKnob() == nullptr);
+        CHECK (cv.openedControls() != nullptr && cv.openedControls()->macro != nullptr && cv.openedControls()->macro->paramIndex() == 2);  // one at a time
+        CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && cv.openedControls() == nullptr);
         CHECK (! cv.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));  // nothing open: Esc is not the canvas's
         click (m2);
         click (nodeCentre (cv, sqn::CanvasKind::Slot, session.document().slots[0].id));
-        CHECK (cv.openedKnob() == nullptr);
+        CHECK (cv.openedControls() != nullptr && cv.openedControls()->slot != nullptr);  // the next node's take their place
+        click ({ static_cast<float> (cv.canvasArea().getX()) + 2.0f, static_cast<float> (cv.canvasArea().getBottom()) - 2.0f });
+        CHECK (cv.openedControls() == nullptr);  // the empty canvas closes them
         cv.press (m2, false);
         cv.dragTo (m2 + juce::Point<float> (0.0f, -12.0f));
         cv.release (m2 + juce::Point<float> (0.0f, -12.0f));
-        CHECK (cv.openedKnob() == nullptr && cv.nodeRect (sqn::CanvasKind::Macro, 2) != before);
+        CHECK (cv.openedControls() == nullptr && cv.nodeRect (sqn::CanvasKind::Macro, 2) != before);
         CHECK (proc.undo().ok);
         ed.refreshNow();
         click (m2);
         ed.showTab (0);
-        CHECK (cv.openedKnob() == nullptr);  // it does not wait on a hidden canvas
+        CHECK (cv.openedControls() == nullptr);  // it does not wait on a hidden canvas
         ed.showTab (kTabCanvas);
         click (m2);
         click (m2);
         cv.doubleClick (m2);
-        CHECK (cv.openedKnob() == nullptr && ed.currentTab() == 0);
+        CHECK (cv.openedControls() == nullptr && ed.currentTab() == 0);
         ed.showTab (kTabCanvas);
         pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);  // it floats over the window: not while the layout is checked
     }
@@ -4386,8 +4388,8 @@ void canvasTests()
         const auto at = nodeCentre (cv, sqn::CanvasKind::Effect, hall);
         cv.press (at, false);
         cv.release (at);
-        CHECK (cv.openedEffect() != nullptr && cv.openedKnob() == nullptr);
-        if (auto* fx = cv.openedEffect())
+        CHECK (cv.openedControls() != nullptr && cv.openedControls()->effect != nullptr && cv.openedControls()->macro == nullptr);
+        if (auto* fx = cv.openedControls() != nullptr ? cv.openedControls()->effect : nullptr)
         {
             auto* decay = fx->setting (S::ReverbDecay);
             CHECK (decay->isVisible() && fx->setting (S::ReverbMix)->isBound() && ! fx->setting (S::ChorusMix)->isVisible() && ! fx->setting (S::DelayMix)->isVisible());
@@ -4399,17 +4401,108 @@ void canvasTests()
             CHECK (std::abs (session.document().setting (S::ReverbDecay) - 3.0) < 1.0e-3);
             CHECK (proc.undo().ok);
             ed.refreshNow();
-            CHECK (cv.openedEffect() == fx && std::abs (decay->slider()->getValue() - session.document().setting (S::ReverbDecay)) < 1.0e-3);
+            CHECK (cv.openedControls()->effect == fx && std::abs (decay->slider()->getValue() - session.document().setting (S::ReverbDecay)) < 1.0e-3);
         }
         cv.doubleClick (at);
-        CHECK (cv.openedEffect() == nullptr && ed.currentTab() == 4);
+        CHECK (cv.openedControls() == nullptr && ed.currentTab() == 4);
         ed.showTab (kTabCanvas);
         pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);
         cv.press (at, false);
-        CHECK (cv.openedEffect() != nullptr);
+        CHECK (cv.openedControls() != nullptr);
         CHECK (proc.undo().ok);  // no macro on it any more: the node goes, and its controls with it
         ed.refreshNow();
-        CHECK (cv.openedEffect() == nullptr);
+        CHECK (cv.openedControls() == nullptr);
+
+        // switched on without a macro: a node too, and the double-click goes to dry/wet
+        CHECK (proc.execute (sqn::SetSetting { S::ReverbOn, 1.0 }).ok);
+        ed.refreshNow();
+        cv.fitAll();
+        const auto alone = nodeCentre (cv, sqn::CanvasKind::Effect, hall);
+        cv.press (alone, false);
+        CHECK (cv.openedControls() != nullptr && ! cv.openedControls()->effect->setting (S::ReverbMix)->isBound());
+        cv.doubleClick (alone);
+        CHECK (ed.currentTab() == 4 && ed.jumpMark().target() == ed.effectsPanel().setting (S::ReverbMix));
+        ed.showTab (kTabCanvas);
+        pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);
+        CHECK (proc.undo().ok);
+        ed.refreshNow();
+    }
+
+    // every other node has its controls too: slot, morph node, pad, output
+    {
+        using K = sqn::CanvasKind;
+        sqn::PatchDef pd;
+        pd.name = "canvas-popups";
+        pd.slots = { { sqn::Role::Amp, "exp(-t * k1)", -1 }, { sqn::Role::Osc, "sin(tau * ph) * k2", -1 }, { sqn::Role::Osc, "tri(ph)", -1 }, { sqn::Role::Filter, "800 + 2000 * s1", -1 } };
+        sqn::Document pdoc = sqn::fromPatchDef (pd);
+        pdoc.morphs[0].present = true;
+        pdoc.morphs[0].a = { false, pdoc.slots[1].id };
+        pdoc.morphs[0].b = { false, pdoc.slots[2].id };
+        CHECK (proc.execute (sqn::makeSetPatch (pdoc)).ok);
+        ed.refreshNow();
+        cv.fitAll();
+        const auto click = [&] (K kind, uint32_t id)
+        {
+            const auto at = nodeCentre (cv, kind, id);
+            cv.press (at, false);
+            cv.release (at);
+            const auto* p = cv.openedControls();
+            CHECK (p != nullptr && p->kind == kind && p->id == id);
+            if (p != nullptr)
+                CHECKM (cv.canvasArea().contains (p->getBounds()) && ! p->getBounds().toFloat().contains (at), "kind %d: the popup lies over its node", static_cast<int> (kind));
+            juce::StringArray problems, missing;
+            checkLayout (*cv.openedControls(), problems, "popup");
+            collectMissingTooltips (*cv.openedControls(), missing);
+            CHECKM (problems.isEmpty() && missing.isEmpty(), "kind %d: %s %s", static_cast<int> (kind), problems.joinIntoString ("; ").toRawUTF8(), missing.joinIntoString ("; ").toRawUTF8());
+        };
+        const auto osc = session.document().slots[1].id, filter = session.document().slots[3].id;
+        click (K::Slot, osc);
+        auto* p = cv.openedControls();
+        CHECK (p->slot != nullptr && p->slot->id() == osc && p->settings == nullptr);
+        CHECK (p->slotKnobs->shownKnobs() == 1 && p->slotKnobs->row (0)->paramIndex() == 1);  // only the knob this slot reads
+        // typed here: heard after the pause, and what the list shows too
+        p->slot->formulaField().setText ("sin(tau * ph) * k2 * k3", true);
+        pump (20);
+        CHECK (p->slot->commitPending());
+        ed.slotList().flush();  // what every action of the editor does first
+        CHECK (session.document().slots[1].formula == "sin(tau * ph) * k2 * k3");
+        ed.refreshNow();
+        CHECK (cv.openedControls() == p && p->slotKnobs->shownKnobs() == 2);
+        CHECK (ed.slotList().row (1)->formulaField().getText() == "sin(tau * ph) * k2 * k3");
+        // typed a moment before the popup closes: not lost
+        p->slot->formulaField().setText ("sin(tau * ph) * k2", true);
+        pump (20);
+        cv.closeControls();
+        CHECK (session.document().slots[1].formula == "sin(tau * ph) * k2" && ed.slotList().guestRow() == nullptr);
+        ed.refreshNow();
+        click (K::Slot, filter);
+        CHECK (cv.openedControls()->settings != nullptr && cv.openedControls()->settings->setting (sqn::Setting::FilterResonance)->isVisible()
+               && ! cv.openedControls()->settings->setting (sqn::Setting::Polyphony)->isVisible());
+        click (K::Morph, 1);
+        CHECK (cv.openedControls()->morph->positionControl (0)->isVisible() && ! cv.openedControls()->morph->positionControl (1)->isVisible() && ! cv.openedControls()->morph->pad().isVisible());
+        cv.openedControls()->morph->positionControl (0)->sliderRef().setValue (0.75, juce::sendNotificationSync);
+        CHECK (std::abs (session.document().morphs[0].pos.value - 0.75f) < 1.0e-4f);
+        click (K::Xy, 1);
+        CHECK (cv.openedControls()->morph->pad().isVisible() && ! cv.openedControls()->morph->positionControl (0)->isVisible());
+        click (K::Output, 1);
+        CHECK (cv.openedControls()->settings->setting (sqn::Setting::VoiceMode)->isVisible() && ! cv.openedControls()->settings->setting (sqn::Setting::FilterType)->isVisible());
+        // the double-clicks
+        const auto twice = [&] (K kind, int tab)
+        {
+            cv.doubleClick (nodeCentre (cv, kind, 1));
+            CHECKM (cv.openedControls() == nullptr && ed.currentTab() == tab, "kind %d: tab %d", static_cast<int> (kind), ed.currentTab());
+            ed.showTab (kTabCanvas);
+            pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);
+        };
+        twice (K::Morph, 2);
+        twice (K::Xy, 2);
+        twice (K::Output, 0);
+        // the slot goes while its controls are open
+        click (K::Slot, filter);
+        cv.selectNode (K::Slot, filter);
+        CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)));
+        ed.refreshNow();
+        CHECK (session.document().slotIndex (filter) < 0 && cv.openedControls() == nullptr);
     }
 
     // layout and tooltips at both window sizes, texts of the buttons

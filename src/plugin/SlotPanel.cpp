@@ -1211,7 +1211,7 @@ int SlotRow::curveWidthFor (int contentWidth)
 
 int SlotRow::preferredHeight (int width) const
 {
-    return kHeight + (newerBlock.empty() ? 0 : kUpdateHeight) + (legendOn ? legendView.heightFor (width - 16) + 4 : 0);
+    return kHeight - (kBlockHeight - blockHeight()) - (28 - optionsHeight()) + (newerBlock.empty() ? 0 : kUpdateHeight) + (legendOn ? legendView.heightFor (width - 16) + 4 : 0);
 }
 
 void SlotRow::resized()
@@ -1254,7 +1254,7 @@ void SlotRow::resized()
     top.removeFromRight (6);
     name.setBounds (top);
     r.removeFromTop (4);
-    auto block = r.removeFromTop (kBlockHeight);  // the formula and, to its right, the curve of the slot
+    auto block = r.removeFromTop (blockHeight());  // the formula and, to its right, the curve of the slot
     curves.setBounds (block.removeFromRight (curveWidthFor (r.getWidth())));
     block.removeFromRight (6);
     formula.setBounds (block);
@@ -1264,7 +1264,7 @@ void SlotRow::resized()
         legendView.setBounds (r.removeFromTop (legendView.heightFor (r.getWidth())));
         r.removeFromTop (4);
     }
-    auto opts = r.removeFromTop (24);
+    auto opts = r.removeFromTop (juce::jmax (0, optionsHeight() - 4));
     auto oscOpts = opts;  // an Osc and a Shaper never show both, so each starts at the left: in a narrow row ADAA was cut off
     pitchLabel.setBounds (oscOpts.removeFromLeft (90));
     pitch.setBounds (oscOpts.removeFromLeft (180));
@@ -1272,7 +1272,7 @@ void SlotRow::resized()
     oversample.setBounds (opts.removeFromLeft (130));
     opts.removeFromLeft (10);
     adaa.setBounds (opts.removeFromLeft (80));
-    r.removeFromTop (4);
+    r.removeFromTop (juce::jmin (4, optionsHeight()));
     help.setBounds (r.removeFromRight (60).removeFromTop (24));
     r.removeFromRight (6);
     errorLabel.setBounds (r);
@@ -1346,8 +1346,19 @@ void SlotList::retext()
         r->retext();
 }
 
+std::unique_ptr<SlotRow> SlotList::makeGuest (sqn::SlotId id)
+{
+    auto row = std::make_unique<SlotRow> (proc, curveSource, id, reportError, showHelp, shortcut, showStatus);
+    row->formulaField().assist = assist;
+    row->setCompact();
+    guest = row.get();
+    return row;
+}
+
 void SlotList::flush()
 {
+    if (guest != nullptr)
+        guest->flush();
     for (auto* r : rows)
         r->flush();
 }

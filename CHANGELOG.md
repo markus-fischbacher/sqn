@@ -39,7 +39,8 @@ The coming beta, version 0.3.0. Changes since the preview `v0.2.0-preview.4`.
 - **Help:** first steps, the screen, formulas, macros, morph, DAW notes, a glossary and all keys and mouse actions, in German and English.
 - **Fine mode:** hold Shift while you drag, use the wheel or the arrow keys, on every knob, slider and curve handle.
 - **Turn a number into a knob:** right-click a number in a formula. The sound stays exactly the same.
-- **Knobs on the canvas:** a click on a macro or effect node shows its controls, a double-click goes to them.
+- **Knobs on the canvas:** a click on a node shows its controls (formula, curve and knobs of a slot, macro, effect, pad, voices), a double-click goes to them.
+  Every effect that is on has a node.
 - **Arrange** on the canvas sorts the nodes and untangles the cables. Cables run around nodes, and you see which macro drives the resonance or an effect.
 - **Canvas:** every slot shows its curve, dropping a node onto a cable switches it in between, a right-click opens a menu, and the way into a
   Shaper's `x` has a cable.

@@ -235,6 +235,7 @@ SqnEditor::SqnEditor (SqnProcessor& p)
         resized();  // the canvas takes the whole width, the other tabs share the right side
     };
     canvas.flushEdits = [this] { slots.flush(); };
+    canvas.makeSlotRow = [this] (sqn::SlotId id) { return slots.makeGuest (id); };
     canvas.onOpenSlot = [this] (sqn::SlotId id)
     {
         showTab (0);
@@ -2119,6 +2120,8 @@ void SqnEditor::openLibrary()
     for (int i = 0; i < slots.rowCount(); ++i)
         if (&slots.row (i)->formulaField() == assist.lastField())
             target = slots.row (i)->id();
+    if (auto* guest = slots.guestRow(); guest != nullptr && &guest->formulaField() == assist.lastField())
+        target = guest->id();
     assist.hide();
     proc.reloadBlocks (true);  // read again each time (SPEC-bausteine section 5); the first time makes the folder
     if (library == nullptr)

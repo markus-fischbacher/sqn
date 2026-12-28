@@ -34,6 +34,7 @@ CharRange diagnosticRange(const std::string& text, const Diagnostic& d);
 
 // Knobs that matter in the UI: read by a formula (after constant binding) as `k1`..`k64`, or bound to a constant. Ascending, 0-based.
 std::vector<int> usedKnobs(const Document& d);
+std::vector<int> usedKnobs(const Document& d, SlotId slot);  // of this slot alone
 
 // Macros that change something (the simple view dims the others): read by a slot formula as `m1`..`m8`, driving a knob that
 // is itself used, or driving an effect control. Ascending, 0-based.

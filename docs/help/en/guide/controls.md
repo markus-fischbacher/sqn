@@ -99,16 +99,15 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | Drag the empty area, or hold the **space bar** and drag | Move the view |
 | Mouse wheel, or two fingers on the trackpad | Move the view |
 | Hold **Cmd** (Ctrl) and use the wheel, or pinch with two fingers | Zoom |
-| Double-click a slot node | Open the slot |
-| Click a macro node | Show its knob and turn it; a click elsewhere or **Esc** closes it |
-| Double-click a macro node | Go to the knob in the **Sound** tab |
-| Click **Chorus**, **Delay** or **Reverb** | Show all controls of this effect; what a macro turns has a bar for its range |
-| Double-click **Chorus**, **Delay** or **Reverb** | Go to the controls in the **Effects** tab |
+| Click a node | Show its controls and change them right there: formula, curve and knobs of a slot, voices, unison and limiter of the output. A click elsewhere or **Esc** closes them |
+| Double-click a node | Go to the same controls in their tab |
 | Click a cable or a node, then **Delete** or Backspace | Cut the cable, delete the slot or the morph node |
 
 When a Shaper takes the signal as `x`, a cable runs to it from the nearest Osc or Shaper below. You cannot cut this cable: the slot number decides where `x` comes from. Change it in the formula.
 
-When a macro turns the filter resonance or an effect, you see that as a cable too: to the Filter slot (input **Reso**) or to a node **Chorus**, **Delay** or **Reverb** behind the output. Point at the cable and it says what the macro turns. These cables only show the connection; you make and remove it as usual by right-clicking the control. A cable with a node in its way goes around it.
+An effect that is on stands behind the output as a node **Chorus**, **Delay** or **Reverb**.
+
+When a macro turns the filter resonance or an effect, you see that as a cable too: to the Filter slot (input **Reso**) or to the node of the effect, even while it is off. Point at the cable and it says what the macro turns. These cables only show the connection; you make and remove it as usual by right-clicking the control. A cable with a node in its way goes around it.
 
 If it gets hard to read, click **Arrange** at the top. SQN puts the nodes from left to right in the order of the signal, with the macros next to what they turn. The sound stays the same and **Undo** brings the old layout back. SQN never moves anything by itself.
 

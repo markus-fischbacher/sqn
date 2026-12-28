@@ -7,6 +7,7 @@
 // No timer runs while the canvas is hidden.
 #pragma once
 #include <map>
+#include "CanvasPopup.h"
 #include "PluginProcessor.h"
 #include "SlotPanel.h"
 #include "ThemeDraw.h"
@@ -16,10 +17,6 @@
 
 namespace ui
 {
-class EffectsPanel;
-class ParamControl;
-struct MacroLearn;
-
 class CanvasView : public juce::Component, public juce::TooltipClient, private juce::Timer
 {
 public:
@@ -97,13 +94,11 @@ public:
     void hover (juce::Point<float> screen);
     void doubleClick (juce::Point<float> screen);
     bool deleteSelection();
-    // A click on a macro node opens its knob beside the node, a click on an effect node all controls of the effect: the same as in the
-    // Sound and Effects tabs. A click elsewhere or Esc closes them.
-    void openKnob (int macro) { openControls (sqn::CanvasKind::Macro, static_cast<uint32_t> (macro + 1)); }
+    // A click on a node opens its controls beside it: the same as in the tabs (CanvasPopup.h). A click elsewhere or Esc closes them.
     void openControls (sqn::CanvasKind, uint32_t id);
-    void closeKnob();
-    ParamControl* openedKnob() const;    // null = closed, or an effect's
-    EffectsPanel* openedEffect() const;  // null = closed, or a macro's
+    void closeControls();
+    CanvasPopup* openedControls() const { return popup.get(); }  // null = closed
+    std::function<std::unique_ptr<SlotRow> (sqn::SlotId)> makeSlotRow;  // from the slot list: the row of a slot, for its popup
 
     // ---- inspection (tests, and the editor)
     std::vector<juce::Point<float>> cableLine (const sqn::GraphEdge& e) const { return geomOf (e).line; }  // canvas units
@@ -161,9 +156,8 @@ private:
         juce::Point<float> at (float t) const;
     };
 
-    struct KnobPopup;
-    void leaveIfHidden() { if (! isVisible() || getParentComponent() == nullptr) closeKnob(); }
-    void placeKnob();  // beside its node, wherever the view shows that now
+    void leaveIfHidden() { if (! isVisible() || getParentComponent() == nullptr) closeControls(); }
+    void placeControls();  // beside their node, wherever the view shows that now
 
     void applyTheme();
     void updateTimer();
@@ -208,7 +202,7 @@ private:
 
     SqnProcessor& proc;
     MacroLearn& learn;
-    std::unique_ptr<KnobPopup> knob;
+    std::unique_ptr<CanvasPopup> popup;
     std::function<void (const sqn::CommandResult&)> reportError;
     juce::TextButton fitAllBtn, fitSelBtn, arrangeBtn;
     sqn::Graph graph_;

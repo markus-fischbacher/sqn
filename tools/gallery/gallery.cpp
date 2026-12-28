@@ -76,7 +76,7 @@ enum class Scene
     Ended,                                // the note was released and the voice has ended: the finished line with the End mark
     Completion,                           // two letters typed into a formula: the completion list
     App,                                  // the standalone app's editor: app bar and on-screen keyboard
-    CanvasSelected, CanvasMacro, CanvasEffect,                       // the Pad preset's canvas with one slot node selected
+    CanvasSelected, CanvasMacro, CanvasEffect, CanvasSlot, CanvasPad, CanvasOutput,                       // the Pad preset's canvas with one slot node selected
     Library,                              // the library over the slot column (a patch with an Amp slot chosen)
     LibraryUpdate,                        // a slot whose block has a newer version in the person's folder
     LibraryQuestion,                      // "switch every call to the new version?"
@@ -155,6 +155,9 @@ const char* sceneName (Scene s)
         case Scene::CanvasSelected: return "canvas-auswahl";
         case Scene::CanvasMacro: return "canvas-macro";
         case Scene::CanvasEffect: return "canvas-effekt";
+        case Scene::CanvasSlot: return "canvas-slot";
+        case Scene::CanvasPad: return "canvas-xy";
+        case Scene::CanvasOutput: return "canvas-ausgang";
         case Scene::Library: return "bibliothek";
         case Scene::LibraryUpdate: return "bibliothek-neue-version";
         case Scene::LibraryQuestion: return "bibliothek-frage";
@@ -555,8 +558,23 @@ Rendered renderSpec (const Spec& s)
             ed.refreshNow();
             ed.canvasView().fitAll();
             ed.canvasView().selectNode (sqn::CanvasKind::Macro, 1);
-            ed.canvasView().openKnob (0);
+            ed.canvasView().openControls (sqn::CanvasKind::Macro, 1);
             break;
+        case Scene::CanvasSlot:
+        case Scene::CanvasPad:
+        case Scene::CanvasOutput:
+        {
+            using K = sqn::CanvasKind;
+            loadDoc (presetDoc ("pad"));
+            const auto kind = s.scene == Scene::CanvasSlot ? K::Slot : s.scene == Scene::CanvasPad ? K::Xy : K::Output;
+            const uint32_t id = kind == K::Slot ? session.document().slots[3].id : 1;
+            ed.showTab (static_cast<int> (Scene::Tab5) - static_cast<int> (Scene::Tab0));
+            ed.refreshNow();
+            ed.canvasView().fitAll();
+            ed.canvasView().selectNode (kind, id);
+            ed.canvasView().openControls (kind, id);
+            break;
+        }
         case Scene::CanvasEffect:
         {
             loadDoc (presetDoc ("pad"));
@@ -1116,7 +1134,9 @@ void runMatrix()
     runGroup ("canvas-selected", "Patch-Canvas mit gewähltem Knoten", "Zeile 8.13: derselbe Canvas, der zweite Slot-Knoten ist gewählt: in Industrial Streifen unter dem Knoten. 960×600, 100 %.",
               { "P2-8.13" }, { mk (Scene::CanvasSelected, "industrial", 2, 960, 600), mk (Scene::CanvasSelected, "neon-cyber", 2, 960, 600, 100, 1, true),
                 mk (Scene::CanvasMacro, "neon-cyber", 2, 960, 600, 100, 1, true), mk (Scene::CanvasMacro, "industrial", 2, 960, 600),
-                mk (Scene::CanvasEffect, "neon-cyber", 2, 960, 600, 100, 1, true), mk (Scene::CanvasEffect, "industrial", 2, 800, 500) });
+                mk (Scene::CanvasEffect, "neon-cyber", 2, 960, 600, 100, 1, true), mk (Scene::CanvasEffect, "industrial", 2, 800, 500),
+                mk (Scene::CanvasSlot, "neon-cyber", 2, 960, 600, 100, 1, true), mk (Scene::CanvasSlot, "industrial", 2, 800, 500), mk (Scene::CanvasPad, "neon-cyber", 2, 960, 600, 100, 1, true),
+                mk (Scene::CanvasOutput, "neon-cyber", 2, 960, 600, 100, 1, true) });
 
     // 3. window sizes
     SQN_COVERS_END ();

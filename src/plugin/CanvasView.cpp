@@ -70,7 +70,12 @@ void CanvasView::openControls (sqn::CanvasKind kind, uint32_t id)
         {
             juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); });
         };
-        popup->slot->onLegendToggled = [this] (sqn::SlotId, bool) { placeControls(); };
+        popup->slot->onLegendToggled = [this, remember = popup->slot->onLegendToggled] (sqn::SlotId slot, bool on)
+        {
+            if (remember)
+                remember (slot, on);
+            placeControls();
+        };
     }
     addAndMakeVisible (*popup);
     placeControls();
@@ -673,7 +678,7 @@ void CanvasView::refresh()
     if (sel == Sel::Edge && std::find (graph_.edges.begin(), graph_.edges.end(), selEdge) == graph_.edges.end())
         sel = Sel::None;
     if (popup != nullptr && graph_.find (popup->kind, popup->id) == nullptr)
-        closeControls();  // no macro drives the effect any more: its node is gone
+        closeControls();  // e.g. a deleted slot, or an effect that is off and that no macro drives
     if (popup != nullptr)
         popup->refresh();
     placeControls();

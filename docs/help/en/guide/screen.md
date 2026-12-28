@@ -41,7 +41,7 @@ On the left are the **slots**, up to 8 places for formulas, each with a curve. O
 | Morph | [Morph and XY pad](morph-xy.md) |
 | Functions | everything you can write in a formula, with a search |
 | Effects | Chorus, Delay, Reverb |
-| Canvas | the same slots as a picture with cables |
+| Canvas | the same slots as a picture with cables; a click on a node shows its controls |
 | Dice | [roll new sounds](dice.md) |
 
 Below the slots there is a fixed bar that does not scroll away. It holds **+ Add slot** and the **Library** with finished [blocks](../blocks/index.md) and [whole sounds](../sounds/index.md). A block replaces the formula of one slot, a whole sound replaces the whole patch. Undo brings either back.

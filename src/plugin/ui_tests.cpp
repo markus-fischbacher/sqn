@@ -4458,7 +4458,7 @@ void canvasTests()
         const auto osc = session.document().slots[1].id, filter = session.document().slots[3].id;
         click (K::Slot, osc);
         auto* p = cv.openedControls();
-        CHECK (p->slot != nullptr && p->slot->id() == osc && p->settings == nullptr);
+        CHECK (p->slot != nullptr && p->slot->id() == osc && ! p->settings->isVisible());
         CHECK (p->slotKnobs->shownKnobs() == 1 && p->slotKnobs->row (0)->paramIndex() == 1);  // only the knob this slot reads
         // typed here: heard after the pause, and what the list shows too
         p->slot->formulaField().setText ("sin(tau * ph) * k2 * k3", true);
@@ -4478,6 +4478,30 @@ void canvasTests()
         click (K::Slot, filter);
         CHECK (cv.openedControls()->settings != nullptr && cv.openedControls()->settings->setting (sqn::Setting::FilterResonance)->isVisible()
                && ! cv.openedControls()->settings->setting (sqn::Setting::Polyphony)->isVisible());
+        // the role changes while the popup is open: the filter's controls go and come
+        CHECK (proc.execute (sqn::SetRole { filter, sqn::Role::Gate }).ok);
+        ed.refreshNow();
+        CHECK (cv.openedControls() != nullptr && ! cv.openedControls()->settings->isVisible());
+        CHECK (proc.undo().ok);
+        ed.refreshNow();
+        CHECK (cv.openedControls()->settings->isVisible() && cv.openedControls()->settings->getHeight() > 0);
+        // the legend is remembered, and the list shows it too
+        cv.openedControls()->slot->legendButton().setToggleState (true, juce::dontSendNotification);
+        cv.openedControls()->slot->legendButton().onClick();
+        cv.closeControls();
+        click (K::Slot, filter);
+        CHECK (cv.openedControls()->slot->legendShown() && ed.slotList().row (3)->legendShown());
+        cv.openedControls()->slot->legendButton().setToggleState (false, juce::dontSendNotification);
+        cv.openedControls()->slot->legendButton().onClick();
+        CHECK (! ed.slotList().row (3)->legendShown());
+        {  // a wheel over the popup leaves the canvas where it is
+            const auto before = cv.viewOrigin();
+            const auto now = juce::Time::getCurrentTime();
+            const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), { 5.0f, 5.0f }, {}, juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f,
+                                      cv.openedControls(), cv.openedControls(), now, { 5.0f, 5.0f }, now, 1, false);
+            static_cast<juce::Component*> (cv.openedControls())->mouseWheelMove (e, { 0.3f, 0.3f, false, false, false });
+            CHECK (cv.viewOrigin() == before);
+        }
         click (K::Morph, 1);
         CHECK (cv.openedControls()->morph->positionControl (0)->isVisible() && ! cv.openedControls()->morph->positionControl (1)->isVisible() && ! cv.openedControls()->morph->pad().isVisible());
         cv.openedControls()->morph->positionControl (0)->sliderRef().setValue (0.75, juce::sendNotificationSync);

@@ -41,7 +41,7 @@ Links stehen die **Slots**, das sind bis zu 8 Plätze für Formeln, mit einer Ku
 | Morph | [Morph und XY-Pad](morph-xy.md) |
 | Funktionen | alles, was Du in eine Formel schreiben kannst, mit Suche |
 | Effekte | Chorus, Delay, Hall |
-| Canvas | dieselben Slots als Bild mit Kabeln |
+| Canvas | dieselben Slots als Bild mit Kabeln; ein Klick auf einen Knoten zeigt seine Regler |
 | Würfel | [neue Klänge würfeln](wuerfel.md) |
 
 Unter den Slots liegt eine feste Leiste, die nicht mitscrollt. Dort findest Du **+ Slot hinzufügen** und die **Bibliothek** mit fertigen [Bausteinen](../blocks/index.md) und [ganzen Klängen](../sounds/index.md). Ein Baustein ersetzt die Formel eines Slots, ein ganzer Klang den ganzen Patch. Beides holt Rückgängig zurück.

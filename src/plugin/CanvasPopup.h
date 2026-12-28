@@ -21,12 +21,15 @@ public:
     CanvasPopup (SqnProcessor&, sqn::CanvasKind, uint32_t id, ReportError, MacroLearn&, std::unique_ptr<SlotRow> slotRow);
     ~CanvasPopup() override;
 
-    void refresh() { page->refresh(); }
-    // Beside the node and never over it, so that the second click of a double-click reaches the node. Where nothing has the room the
-    // popup gets smaller and scrolls.
+    void refresh();
+    // Beside the node, so that the second click of a double-click reaches the node. Where nothing has the room the popup gets smaller
+    // and scrolls; only in a view with less than kLeastHeight on every side does it lie over the node.
     void place (juce::Rectangle<int> node, juce::Rectangle<int> area);
     void resized() override { view.setBounds (getLocalBounds().reduced (kPadX, kPadY)); }
     void paint (juce::Graphics&) override;
+    // The canvas under the popup must not move or zoom when the popup is scrolled to its end.
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override {}
+    void mouseMagnify (const juce::MouseEvent&, float) override {}
 
     const sqn::CanvasKind kind;
     const uint32_t id;
@@ -40,6 +43,8 @@ public:
 
 private:
     static constexpr int kPadX = 6, kPadY = 5, kGap = 4, kLeastHeight = 120;
+    void showFilterSettings();
+    SqnProcessor& proc;
     std::unique_ptr<Page> page;
     juce::Viewport view;  // after `page`: it lets go of the page first
 };

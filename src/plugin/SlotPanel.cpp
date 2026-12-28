@@ -1351,6 +1351,16 @@ std::unique_ptr<SlotRow> SlotList::makeGuest (sqn::SlotId id)
     auto row = std::make_unique<SlotRow> (proc, curveSource, id, reportError, showHelp, shortcut, showStatus);
     row->formulaField().assist = assist;
     row->setCompact();
+    row->setLegendShown (legendFor (id));
+    row->onLegendToggled = [this] (sqn::SlotId slot, bool on)  // the list shows the same
+    {
+        legendChoice[slot] = on;
+        for (auto* r : rows)
+            if (r->id() == slot)
+                r->setLegendShown (on);
+        if (onHeightChanged)
+            onHeightChanged();
+    };
     guest = row.get();
     return row;
 }

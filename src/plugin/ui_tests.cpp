@@ -4324,6 +4324,58 @@ void canvasTests()
     }
 
     SQN_COVERS_END ();
+    // a click on a macro node shows its knob, a double-click goes to the knob in the Sound tab; dragging still moves the node
+    {
+        cv.fitAll();
+        const auto m2 = nodeCentre (cv, sqn::CanvasKind::Macro, 2);
+        const auto click = [&] (juce::Point<float> at) { cv.press (at, false); cv.release (at); };
+        const auto before = cv.nodeRect (sqn::CanvasKind::Macro, 2);
+        click (m2);
+        CHECK (cv.openedKnob() != nullptr && cv.openedKnob()->paramIndex() == 1);
+        CHECK (cv.nodeRect (sqn::CanvasKind::Macro, 2) == before);
+        if (auto* knob = cv.openedKnob())
+        {
+            const auto box = cv.getLocalArea (knob, knob->getLocalBounds());
+            CHECK (cv.canvasArea().contains (box) && ! box.toFloat().contains (m2));  // in view, and the node stays free for the second click
+            const float old = session.document().macros[1].value;
+            const float wanted = old < 0.5f ? 0.8f : 0.2f;
+            knob->sliderRef().setValue (wanted, juce::sendNotificationSync);
+            CHECK (std::abs (session.document().macros[1].value - wanted) < 1.0e-4f);
+            ed.refreshNow();
+            CHECK (cv.openedKnob() == knob);
+            CHECK (proc.undo().ok);
+            ed.refreshNow();
+            CHECK (std::abs (knob->sliderRef().getValue() - old) < 1.0e-4);  // it follows
+            const auto y = box.getY();
+            cv.panBy (0.0f, 20.0f);
+            CHECK (cv.getLocalArea (knob, knob->getLocalBounds()).getY() != y);  // and stays at its node
+            cv.panBy (0.0f, -20.0f);
+        }
+        click (nodeCentre (cv, sqn::CanvasKind::Macro, 3));
+        CHECK (cv.openedKnob() != nullptr && cv.openedKnob()->paramIndex() == 2);  // one at a time
+        CHECK (cv.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && cv.openedKnob() == nullptr);
+        CHECK (! cv.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));  // nothing open: Esc is not the canvas's
+        click (m2);
+        click (nodeCentre (cv, sqn::CanvasKind::Slot, session.document().slots[0].id));
+        CHECK (cv.openedKnob() == nullptr);
+        cv.press (m2, false);
+        cv.dragTo (m2 + juce::Point<float> (0.0f, -12.0f));
+        cv.release (m2 + juce::Point<float> (0.0f, -12.0f));
+        CHECK (cv.openedKnob() == nullptr && cv.nodeRect (sqn::CanvasKind::Macro, 2) != before);
+        CHECK (proc.undo().ok);
+        ed.refreshNow();
+        click (m2);
+        ed.showTab (0);
+        CHECK (cv.openedKnob() == nullptr);  // it does not wait on a hidden canvas
+        ed.showTab (kTabCanvas);
+        click (m2);
+        click (m2);
+        cv.doubleClick (m2);
+        CHECK (cv.openedKnob() == nullptr && ed.currentTab() == 0);
+        ed.showTab (kTabCanvas);
+        pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);  // it floats over the window: not while the layout is checked
+    }
+
     // layout and tooltips at both window sizes, texts of the buttons
     {
         juce::StringArray missing;

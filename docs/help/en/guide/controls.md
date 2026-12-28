@@ -100,6 +100,8 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | Mouse wheel, or two fingers on the trackpad | Move the view |
 | Hold **Cmd** (Ctrl) and use the wheel, or pinch with two fingers | Zoom |
 | Double-click a slot node | Open the slot |
+| Click a macro node | Show its knob and turn it; a click elsewhere or **Esc** closes it |
+| Double-click a macro node | Go to the knob in the **Sound** tab |
 | Click a cable or a node, then **Delete** or Backspace | Cut the cable, delete the slot or the morph node |
 
 When a Shaper takes the signal as `x`, a cable runs to it from the nearest Osc or Shaper below. You cannot cut this cable: the slot number decides where `x` comes from. Change it in the formula.

@@ -335,11 +335,13 @@ Graph buildGraph(const Document& d) {
                 edge(macroOut(m + 1), {CanvasKind::Slot, n.id, PortFn::Resonance}, EdgeKind::Derived);
                 break;
             }
-    // Effect settings that a macro drives: one node per effect, one port per setting.
+    // One node per effect that is on or that a macro drives, one port per driven setting.
     for (int i = kFirstEffectSetting; i < kSettingCount; ++i) {
         const Setting s = static_cast<Setting>(i);
         const int m = settingMacro(d, s).macro;
-        if (m < 0 || m >= kNumMacros) continue;
+        const bool driven = m >= 0 && m < kNumMacros;
+        const bool isSwitch = s == Setting::ChorusOn || s == Setting::DelayOn || s == Setting::ReverbOn;
+        if (!driven && !(isSwitch && d.setting(s) >= 0.5)) continue;
         const uint32_t id = effectNodeOf(s);
         auto it = std::find_if(g.nodes.begin(), g.nodes.end(), [&](const GraphNode& n) { return n.kind == CanvasKind::Effect && n.id == id; });
         if (it == g.nodes.end()) {
@@ -348,6 +350,7 @@ Graph buildGraph(const Document& d) {
             g.nodes.push_back(std::move(n));
             it = g.nodes.end() - 1;
         }
+        if (!driven) continue;
         it->ports.push_back({PortFn::EffectParam, SignalType::Control, i});
         edge(macroOut(m + 1), {CanvasKind::Effect, id, PortFn::EffectParam, i}, EdgeKind::Derived);
     }
@@ -537,7 +540,7 @@ void nodeSize(CanvasKind kind, float& w, float& h) {
 void nodeSize(const GraphNode& node, float& w, float& h) {
     nodeSize(node.kind, w, h);
     if (node.curve) h += kCurveH;
-    if (node.kind == CanvasKind::Effect) h = kHeadH + 10.0f + 16.0f * static_cast<float>(node.ports.size());
+    if (node.kind == CanvasKind::Effect) h = kHeadH + 10.0f + 16.0f * static_cast<float>(std::max<size_t>(1, node.ports.size()));  // without ports: one line for dry/wet
 }
 
 uint32_t effectNodeOf(Setting s) {

@@ -507,6 +507,14 @@ void testFlowNodes() {
 void testSettingCables() {
     Document d = makeDoc({{Role::Osc, "sin(tau * ph)"}, {Role::Filter, "20.0"}, {Role::Amp, "exp(-t * 3)"}});
     CHECK(buildGraph(d).find(CanvasKind::Effect, 1) == nullptr);
+    {  // an effect that is on has a node, without ports as long as no macro turns anything there
+        Document on = d;
+        on.settings[static_cast<size_t>(Setting::ReverbOn)] = 1.0;
+        const Graph with = buildGraph(on);
+        const GraphNode* reverb = with.find(CanvasKind::Effect, 3);
+        CHECK(reverb && reverb->ports.empty() && !with.find(CanvasKind::Effect, 1) && !with.find(CanvasKind::Effect, 2));
+        CHECK(with.edges.size() == buildGraph(d).edges.size());
+    }
     d.resonanceMacro = {4, 0.2f, 0.9f};
     d.settings[static_cast<size_t>(Setting::ReverbOn)] = 1.0;
     d.fxMacroBindings.push_back({static_cast<int>(Setting::ReverbMix) - kFirstEffectSetting, 1, 0.0f, 1.0f});

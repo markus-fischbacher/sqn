@@ -4410,6 +4410,20 @@ void canvasTests()
         CHECK (proc.undo().ok);  // no macro on it any more: the node goes, and its controls with it
         ed.refreshNow();
         CHECK (cv.openedEffect() == nullptr);
+
+        // switched on without a macro: a node too, and the double-click goes to dry/wet
+        CHECK (proc.execute (sqn::SetSetting { S::ReverbOn, 1.0 }).ok);
+        ed.refreshNow();
+        cv.fitAll();
+        const auto alone = nodeCentre (cv, sqn::CanvasKind::Effect, hall);
+        cv.press (alone, false);
+        CHECK (cv.openedEffect() != nullptr && ! cv.openedEffect()->setting (S::ReverbMix)->isBound());
+        cv.doubleClick (alone);
+        CHECK (ed.currentTab() == 4 && ed.jumpMark().target() == ed.effectsPanel().setting (S::ReverbMix));
+        ed.showTab (kTabCanvas);
+        pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);
+        CHECK (proc.undo().ok);
+        ed.refreshNow();
     }
 
     // layout and tooltips at both window sizes, texts of the buttons

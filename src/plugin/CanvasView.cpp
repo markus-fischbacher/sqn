@@ -1311,13 +1311,15 @@ void CanvasView::doubleClick (juce::Point<float> s)
     {
         closeKnob();
         const auto* v = viewOf (h.nodeKind, h.nodeId);
+        using S = sqn::Setting;
+        const auto mix = h.nodeId == 1 ? S::ChorusMix : h.nodeId == 2 ? S::DelayMix : S::ReverbMix;
         int setting = -1;  // the line of the node that was meant
         float best = 0.0f;
         for (const auto& p : v->node.ports)
             if (const float away = std::abs (portPos (*v, { h.nodeKind, h.nodeId, p.fn, p.param }).y - toCanvas (s).y); setting < 0 || away < best)
                 setting = p.param, best = away;
-        if (auto* nav = findParentComponentOfClass<Navigator>(); nav != nullptr && setting >= 0)
-            nav->goTo ({ sqn::TargetKind::Setting, setting });
+        if (auto* nav = findParentComponentOfClass<Navigator>(); nav != nullptr)
+            nav->goTo ({ sqn::TargetKind::Setting, setting >= 0 ? setting : static_cast<int> (mix) });
     }
 }
 
@@ -1752,6 +1754,16 @@ void CanvasView::paintNode (juce::Graphics& g, const NodeView& v, bool selected)
         {
             g.setFont (uiFont (11.0f, true));
             g.drawText (nodeName (n.kind, n.id), inner, juce::Justification::centredLeft, true);
+            if (n.kind == sqn::CanvasKind::Effect && n.ports.empty())  // on, and no macro turns anything there
+            {
+                const auto mix = n.id == 1 ? sqn::Setting::ChorusMix : n.id == 2 ? sqn::Setting::DelayMix : sqn::Setting::ReverbMix;
+                auto line = r.withTrimmedTop (kHeadH).reduced (7.0f, 0.0f);
+                g.setColour (col::dim());
+                g.setFont (labelFont());
+                g.drawText (tr (Text::fx_mix), line, juce::Justification::centredLeft, true);
+                g.setFont (mono (9.0f));
+                g.drawText (juce::String (d.setting (mix), 2), line, juce::Justification::centredRight, true);
+            }
             if (n.kind == sqn::CanvasKind::Morph)
             {
                 const auto& m = d.morphs[n.id - 1];

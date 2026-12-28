@@ -977,7 +977,7 @@ inline constexpr TextEntry kTexts[] = {
     { "canvas.name_output", "Ausgang", "Output" },
     { "canvas.name_slot", "Slot {n}", "Slot {n}" },
     { "canvas.name_xy", "XY-Pad", "XY pad" },
-    { "canvas.node_effect_tooltip", "{node}: ein Effekt hinter dem Ausgang. Hier siehst Du, was Macros daran drehen. Klick zeigt seine Regler, Doppelklick springt in den Tab „Effekte“.", "{node}: an effect behind the output. This shows what macros turn there. Click shows its controls, double-click goes to the “Effects” tab." },
+    { "canvas.node_effect_tooltip", "{node}: ein Effekt hinter dem Ausgang. Klick zeigt seine Regler, Doppelklick springt in den Tab „Effekte“.", "{node}: an effect behind the output. Click shows its controls, double-click goes to the “Effects” tab." },
     { "canvas.node_macro_tooltip", "{node}. Klick zeigt den Regler, Doppelklick springt zu ihm, ziehen verschiebt.", "{node}. Click shows the knob, double-click goes to it, drag to move." },
     { "canvas.node_morph_tooltip", "{node}. Ziehen verschiebt, Entf entfernt den Knoten.", "{node}. Drag to move, Delete removes the node." },
     { "canvas.node_slot_tooltip", "{node} ({role}), Status: {state}. Doppelklick öffnet die Formel, ziehen verschiebt.", "{node} ({role}), status: {state}. Double-click opens the formula, drag to move." },

@@ -2,7 +2,7 @@
 
 [English version](installation.en.md)
 
-Stand: 27.12.2026. **Entwurf für die Beta 0.3.0.** Ein Mac-Paket zum Herunterladen ist noch nicht veröffentlicht. Was davon ausprobiert ist, steht [am Ende](#was-nicht-ausprobiert-ist).
+Stand: 28.12.2026, für die Beta 0.3.0-beta.1. Zum Herunterladen: [Releases](https://github.com/markus-fischbacher/sqn/releases). Was davon ausprobiert ist, steht [am Ende](#was-nicht-ausprobiert-ist).
 
 ## Zwei Wege
 
@@ -14,7 +14,7 @@ Beide enthalten dieselben Programme. Nimm nur einen davon, sonst findet Deine DA
 ## Mit dem Installer
 
 1. DAW beenden. Hattest Du SQN schon aus dem ZIP installiert, lege zuerst die drei Dateien aus der Tabelle unter „Mit dem ZIP installieren“ in den Papierkorb.
-2. `.pkg` herunterladen und doppelklicken. macOS blockiert die Datei beim ersten Mal, warum, steht [weiter unten](#warum-macos-warnt). Schließ die Meldung.
+2. `.pkg` herunterladen und doppelklicken. macOS blockiert die Datei beim ersten Mal, warum, steht [weiter unten](#warum-macos-warnt). In der Meldung steht, dass die Datei nicht geöffnet wurde (englisch: “… .pkg” Not Opened). Klick auf **„Fertig“**, nicht auf „In den Papierkorb legen“.
 3. Apple-Menü → **Systemeinstellungen** → **Datenschutz & Sicherheit**, nach unten zu **Sicherheit**, **„Dennoch öffnen“** klicken und bestätigen.
 4. Dem Installer folgen. Unter „Anpassen“ kannst Du VST3, AU oder App abwählen.
 5. DAW neu starten. In **Ableton Live** (Einstellungen → Plug-Ins): „Use Audio Units“ (v2) oder „Use VST3 Plug-In System Folders“ einschalten, dann **Rescan**.
@@ -132,11 +132,11 @@ Projekte, die SQN benutzen, melden danach ein fehlendes Plugin. Was macOS und De
 
 ## Was nicht ausprobiert ist
 
-Stand 27.12.2026:
+Stand 28.12.2026:
 
 - **Geprüft** mit einem lokal gebauten Paket: Dateinamen, Größen, ad-hoc-Signatur, arm64, dass `xattr -dr` die Markierung im entpackten Ordner entfernt und die Signatur danach gültig ist.
-- **Installer:** auf einem frischen GitHub-Rechner installiert, darüber installiert, Plugins und App geprüft und deinstalliert, ohne Fenster. Am 27.12.2026 von Hand probiert, mit einem Paket ohne Download-Markierung: ok. Die Meldung von macOS nach einem Browser-Download hat noch niemand gesehen.
-- **Nicht ausgeführt:** mit dem ZIP die Installation selbst (kein Kopieren in die Plugin-Ordner oder nach „Programme“), ein Download über den Browser, die Meldung von macOS und „Dennoch öffnen“, die Schritte in Ableton Live und Logic Pro mit diesem Paket, das neue Einlesen der Audio Unit, die Installation über eine ältere Version und die Deinstallation.
+- **Installer:** auf einem frischen GitHub-Rechner installiert, darüber installiert, Plugins und App geprüft und deinstalliert, ohne Fenster. Am 27.12.2026 von Hand probiert, mit einem Paket ohne Download-Markierung: ok. Am 28.12.2026 mit dem Browser aus dem Release-Entwurf geladen: macOS blockiert wie beschrieben, „Dennoch öffnen“ startet den Installer.
+- **Nicht ausgeführt:** mit dem ZIP die Installation selbst (kein Kopieren in die Plugin-Ordner oder nach „Programme“), die Schritte in Ableton Live und Logic Pro mit diesem Paket, das neue Einlesen der Audio Unit, die Installation über eine ältere Version und die Deinstallation.
 
 ## Quellen (abgerufen am 24.12.2026, am 27.12. nicht neu geprüft)
 

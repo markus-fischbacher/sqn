@@ -49,7 +49,8 @@ struct Stack : CanvasPopup::Page
 };
 }
 
-CanvasPopup::CanvasPopup (SqnProcessor& p, sqn::CanvasKind k, uint32_t i, ReportError re, MacroLearn& ml, std::unique_ptr<SlotRow> row) : kind (k), id (i)
+CanvasPopup::CanvasPopup (SqnProcessor& p, sqn::CanvasKind k, uint32_t i, ReportError re, MacroLearn& ml, std::unique_ptr<SlotRow> row)
+    : kind (k), id (i), proc (p)
 {
     using S = sqn::Setting;
     const int n = static_cast<int> (id);
@@ -58,7 +59,7 @@ CanvasPopup::CanvasPopup (SqnProcessor& p, sqn::CanvasKind k, uint32_t i, Report
     {
         auto panel = std::make_unique<SoundPanel> (p, re, ml);
         panel->setOnly (std::move (which));
-        settings = s.add (std::move (panel), [] (SoundPanel& x, int) { return x.preferredHeight(); });
+        settings = s.add (std::move (panel), [] (SoundPanel& x, int) { return x.isVisible() ? x.preferredHeight() : 0; });
     };
     switch (kind)
     {
@@ -80,9 +81,8 @@ CanvasPopup::CanvasPopup (SqnProcessor& p, sqn::CanvasKind k, uint32_t i, Report
             auto knobs = std::make_unique<KnobPanel> (p, re, ml);
             knobs->setOnlySlot (static_cast<sqn::SlotId> (id));
             slotKnobs = s->add (std::move (knobs), [] (KnobPanel& x, int) { return x.preferredHeight(); });
-            const auto& d = p.session().document();
-            if (const int at = d.slotIndex (static_cast<sqn::SlotId> (id)); at >= 0 && d.slots[static_cast<size_t> (at)].role == sqn::Role::Filter)
-                addSettings (*s, { S::FilterType, S::FilterResonance });
+            addSettings (*s, { S::FilterType, S::FilterResonance });
+            showFilterSettings();
             break;
         }
         case sqn::CanvasKind::Morph:
@@ -104,6 +104,21 @@ CanvasPopup::CanvasPopup (SqnProcessor& p, sqn::CanvasKind k, uint32_t i, Report
 }
 
 CanvasPopup::~CanvasPopup() = default;
+
+// The role of a slot can change while its popup is open.
+void CanvasPopup::showFilterSettings()
+{
+    const auto& d = proc.session().document();
+    const int at = d.slotIndex (static_cast<sqn::SlotId> (id));
+    settings->setVisible (at >= 0 && d.slots[static_cast<size_t> (at)].role == sqn::Role::Filter);
+}
+
+void CanvasPopup::refresh()
+{
+    if (kind == sqn::CanvasKind::Slot)
+        showFilterSettings();
+    page->refresh();
+}
 
 void CanvasPopup::place (juce::Rectangle<int> node, juce::Rectangle<int> area)
 {

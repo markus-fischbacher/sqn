@@ -152,6 +152,8 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
     else
         return rpcError(400, {}, kInvalidRequest, "Invalid request id");
 
+    // Read once, so that one answer is of one kind.
+    const bool basic = options_.services != nullptr && options_.services->basicTools;
     const json::Value* params = object(msg.find("params"));
     const auto unsupported = [&id](const std::string& requested) {
         return rpcError(400, id, kUnsupportedVersion, "Unsupported protocol version",
@@ -168,7 +170,7 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
         HttpResponse r{200, {}, "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"protocolVersion\":" +
                                     jsonString(speak != nullptr ? speak : kLegacyVersions[0]) +
                                     ",\"capabilities\":{\"tools\":{},\"resources\":{}},\"serverInfo\":{\"name\":\"Sine Qua Non\",\"version\":" +
-                                    jsonString(options_.version) + "},\"instructions\":" + jsonString(instructions()) + "}}"};
+                                    jsonString(options_.version) + "},\"instructions\":" + jsonString(instructions(basic)) + "}}"};
         r.headers.emplace_back("Mcp-Session-Id", sessionId(log.client));
         return r;
     }
@@ -220,14 +222,17 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
 
     if (method->text == "server/discover" && !legacy)
         return result(std::string("\"supportedVersions\":[\"") + kProtocolVersion + "\"],\"capabilities\":{\"tools\":{},\"resources\":{}}," +
-                      "\"instructions\":" + jsonString(instructions()) + kCache);
+                      "\"instructions\":" + jsonString(instructions(basic)) + kCache);
 
     if (method->text == "tools/list") {
         std::string o = "\"tools\":[";
-        for (size_t i = 0; i < tools_.all().size(); ++i) {
-            const Tool& t = tools_.all()[i];
-            if (i) o += ',';
-            o += "{\"name\":" + jsonString(t.name) + ",\"title\":" + jsonString(t.title) + ",\"description\":" + jsonString(t.description) +
+        bool first = true;
+        for (const Tool& t : tools_.all()) {
+            if (basic && !t.basic) continue;
+            if (!first) o += ',';
+            first = false;
+            const std::string& description = basic && !t.basicDescription.empty() ? t.basicDescription : t.description;
+            o += "{\"name\":" + jsonString(t.name) + ",\"title\":" + jsonString(t.title) + ",\"description\":" + jsonString(description) +
                  ",\"inputSchema\":" + t.inputSchema;
             if (t.readOnly) o += ",\"annotations\":{\"readOnlyHint\":true}";
             o += '}';
@@ -242,7 +247,7 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
         if (uri == nullptr) return rpcError(200, id, kInvalidParams, "params.uri is required");
         if (!named(*uri)) return mismatch("Mcp-Name");
         log.what = cleanText(uri->text, kMaxShownName);
-        const std::optional<std::string> contents = readResource(uri->text);
+        const std::optional<std::string> contents = readResource(uri->text, basic);
         if (!contents) return rpcError(200, id, kInvalidParams, "Unknown resource");
         return result("\"contents\":[" + *contents + "]" + kCache);
     }
@@ -264,6 +269,21 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
     const json::Value* args = params->find("arguments");
     if (args != nullptr && args->type != json::Value::Type::Object)
         return rpcError(200, id, kInvalidParams, "params.arguments must be an object");
+    const auto content = [](const ToolResult& t) {
+        std::string o = "\"content\":[{\"type\":\"text\",\"text\":" + jsonString(t.structured) + "}";
+        for (const auto& item : t.extraContent) o += "," + item;
+        o += "],\"structuredContent\":" + t.structured + ",\"isError\":" + (t.isError ? "true" : "false");
+        return o;
+    };
+    if (basic && !tool->basic) {  // hidden from the list, but a client may still hold the old one
+        const ToolResult no = toolError(
+            ErrorId::McpToolOff,
+            std::string("The person switched on \"Basic tools only\" (German: \"Nur Grundwerkzeuge\") on the AI access page of SQN. "
+                        "Use only the tools of tools/list, or ask them to switch it off.") +
+                (tool->name == "get_proposal" ? " Whether a waiting change was accepted shows in get_patch or list_presets." : ""));
+        log.error = no.errorId;
+        return result(content(no));
+    }
     if (!tool->readOnly && !changes_.allow(std::chrono::steady_clock::now())) {
         log.error = errorInfo(ErrorId::McpTooMany).code;
         HttpResponse r = bare(429);
@@ -281,12 +301,6 @@ HttpResponse Endpoint::dispatch(const HttpRequest& req, const std::function<bool
     log.change = !tool->readOnly && !r.isError && !r.badArguments && !r.internalError;
     if (r.badArguments) return rpcError(200, id, kInvalidParams, r.structured);
     if (r.internalError) return rpcError(200, id, kInternalError, "Internal error");
-    const auto content = [](const ToolResult& t) {
-        std::string o = "\"content\":[{\"type\":\"text\",\"text\":" + jsonString(t.structured) + "}";
-        for (const auto& item : t.extraContent) o += "," + item;
-        o += "],\"structuredContent\":" + t.structured + ",\"isError\":" + (t.isError ? "true" : "false");
-        return o;
-    };
     HttpResponse answer = result(content(r));
     // A long page of list_presets with long names and tags does not fit (the largest patch does). Only reading tools: a
     // change has happened and must not be reported as refused.

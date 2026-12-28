@@ -36,8 +36,8 @@ std::string resourceTemplateList() {
            entry("sqn://errors/{id}", "error", "Meaning and remedy of an error ID, for example SQN-P014.", "uriTemplate") + "]";
 }
 
-std::optional<std::string> readResource(std::string_view uri) {
-    if (uri == "sqn://preset-guide") return content(uri, presetGuideJson());
+std::optional<std::string> readResource(std::string_view uri, bool basic) {
+    if (uri == "sqn://preset-guide") return content(uri, presetGuideJson(basic));
     if (uri == "sqn://roles") {
         std::string o = "{\"roles\":[";
         bool first = true;

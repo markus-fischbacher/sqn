@@ -43,6 +43,7 @@ def build():
     known = error_ids()
     out = ["// GENERATED from core/reference/mcp_tools.json by core/tools/gen_mcp_tools.py. Do not edit by hand.",
            "inline constexpr const char* kInstructions = %s;" % cstr(doc["instructions"]),
+           "inline constexpr const char* kBasicInstructions = %s;" % cstr(doc["basicInstructions"]),
            "inline constexpr ToolText kToolTexts[] = {"]
     names = set()
     for t in doc["tools"]:
@@ -63,8 +64,10 @@ def build():
         # come with every refusal anyway, and Gemma copied the made-up instance_id of an example into a call.
         desc = t["description"]
         example = json.dumps(t["example"], separators=(",", ":"), ensure_ascii=True)
-        out.append("    {%s, %s, %s,\n     %s,\n     %s,\n     %s}," % (cstr(n), cstr(t["title"]), "true" if t["readOnly"] else "false",
-                                                                  cstr(desc), cstr(schema), cstr(example)))
+        # "basic": offered with "basic tools only"; basicDescription replaces a description that names a tool left out.
+        out.append("    {%s, %s, %s,\n     %s,\n     %s,\n     %s,\n     %s, %s}," % (
+            cstr(n), cstr(t["title"]), "true" if t["readOnly"] else "false", cstr(desc), cstr(schema), cstr(example),
+            "true" if t.get("basic") else "false", cstr(t.get("basicDescription", ""))))
     out += ["};", ""]
     return "\n".join(out)
 

@@ -24,6 +24,7 @@ public:
     static constexpr const char* kEnabledKey = "mcp_enabled";
     static constexpr const char* kAudioKey = "mcp_audio";      // "1": the AI may get the sound of a preview
     static constexpr const char* kConfirmKey = "mcp_confirm";  // "0": changes apply without asking (on by default)
+    static constexpr const char* kBasicKey = "mcp_basic";      // "1": the server offers only the basic tools
     static constexpr int kTicksPerCheck = 30;  // the switch is read once a second at 30 Hz
 
     explicit McpLink (SqnProcessor& p) : proc (p) {}

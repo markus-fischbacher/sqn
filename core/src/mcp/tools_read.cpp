@@ -138,7 +138,7 @@ std::string rolesJson(const char* roles) {
     return o + "]";
 }
 
-ToolResult getReference(const json::Value& args, ToolContext&) {
+ToolResult getReference(const json::Value& args, ToolContext& ctx) {
     if (args.find("name") == nullptr) {
         std::string o = "{\"entries\":[{\"name\":" + jsonString(kPresetGuideName) +
                         ",\"signature\":\"preset_guide\",\"kind\":\"guide\",\"short\":\"How to write and save new presets, with an example.\"},";
@@ -150,7 +150,7 @@ ToolResult getReference(const json::Value& args, ToolContext&) {
         return ToolResult::ok(o + "]}");
     }
     const std::string name = textArg(args, "name");
-    if (name == kPresetGuideName) return ToolResult::ok(presetGuideJson());
+    if (name == kPresetGuideName) return ToolResult::ok(presetGuideJson(ctx.services != nullptr && ctx.services->basicTools));
     const ReferenceInfo* r = findReference(name.c_str());
     if (r == nullptr || std::strlen(name.c_str()) != name.size())
         return toolError(ErrorId::McpUnknownReference, "Call get_reference without a name for the list.");

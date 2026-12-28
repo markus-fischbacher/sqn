@@ -277,6 +277,7 @@ Zwei Arten ([Tools, Error Handling](https://modelcontextprotocol.io/specificatio
 | M020 | aus dieser Zahl kann kein Regler werden (Grund steht im Hinweis) | 200 |
 | M021 | Entwurf nicht gespeichert: Die Prüfung hat ihn abgelehnt (5.3) | 200 |
 | M022 | Diesen Entwurf (`draft_id`) gibt es nicht mehr (5.2) | 200 |
+| M023 | Werkzeug abgeschaltet: „Nur Grundwerkzeuge“ ist an (13.18) | 200 |
 
 M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
 
@@ -468,6 +469,7 @@ Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_
 
 - **Schalter „KI-Zugriff“** in den Einstellungen, Standard aus, mit Datenschutzhinweis (der KI-Client sendet Patch-Inhalte an seinen Anbieter). Er gilt global, je Installation (entschieden O17), und steht nie im Patch oder Projekt. **Warum:** Ein fremdes Projekt darf den Server nicht einschalten.
 - **Schalter „Ton an die KI senden“** daneben, Standard aus (entschieden, Maxx, 23.12.2026), siehe 5.2.
+- **Schalter „Nur Grundwerkzeuge“** darunter, Standard aus (E13), siehe 13.18. Er gilt wie die beiden anderen global je Installation und steht nie im Patch oder Projekt.
 - **„Verbindung einrichten“:** Schritt für Schritt, Adresse und Token zum Kopieren.
 - **Anzeige** in der Kopfzeile: aus = nichts, an = klein, leuchtet bei Aktivität. Geänderte Knoten und Regler blinken kurz.
 - **Aktivitätsprotokoll:** Zeit, Client-Name, Werkzeug, Ergebnis. Auch abgelehnte Anfragen, gespeicherte Presets und ob Ton mitgeschickt wurde. Nur im Speicher, ohne Token.
@@ -816,3 +818,17 @@ Zu HarfBuzz und SheenBidi (sie setzen auch Texte aus fremden Presets) ist für d
 - **Test „200 Presets ohne Aufsicht“:** hängt nicht mehr davon ab, wie schnell der Rechner ist.
 - **Weitere Tests mit festen Wartezeiten:** Der Plug-in-Test wartete 200 ms darauf, dass ein fremder Thread seinen Stand abgegeben hat, ein Werkzeug-Test 2 s auf eine geschriebene Datei. Beide warten jetzt auf das Ereignis selbst. **Warum:** Mit künstlich gebremstem Thread oder Schreiben schlugen sie fehl.
 
+### 13.18 Schalter „Nur Grundwerkzeuge“ (28.12.2026, E13)
+
+Für kleine lokale Modelle (13.15). **Standard aus**, dann ändert sich nichts. Gespeichert wie die anderen Schalter des KI-Zugriffs in den Einstellungen (`mcp_basic`), sichtbar auf der Seite „Verbindung“.
+
+**Ist er an:**
+
+- `tools/list` nennt nur zehn Werkzeuge, in der gewohnten Reihenfolge: `get_patch`, `get_reference`, `list_instances`, `list_presets`, `load_preset`, `save_preset`, `set_formula`, `set_knob`, `set_macro`, `undo`. Welche das sind, steht in `mcp_tools.json` (`basic`).
+- `tools/call` für ein anderes Werkzeug wird mit `SQN-M023` abgelehnt, noch vor der Prüfung der Argumente. **Warum ablehnen und nicht nur verstecken:** Ein Client kann die alte Liste noch kennen. Ein unbekannter Name bleibt wie bisher `-32602`.
+- **Texte, die auf fehlende Werkzeuge zeigen würden,** gibt es in einer zweiten Fassung: die `instructions`, die Beschreibung von `list_presets` und die Anleitung (`preset_guide`, auch als Ressource). Die Anleitung lässt das Probehören weg und schreibt Entwürfe direkt mit `save_preset`, das sie wie immer prüft und auf den Pegel bringt. Die anderen neun Beschreibungen sind unverändert.
+- **Bestätigungsmodus:** Ohne `get_proposal` kann der Client nicht nachfragen. Die Antwort „wartet“ trägt deshalb zusätzlich `note`: Du entscheidest im SQN-Fenster, die KI soll es Dir sagen, auf Deine Antwort warten und dann in `get_patch` oder `list_presets` nachsehen. **Folge:** Ob Du abgelehnt hast oder der Vorschlag verfallen ist, erfährt die KI nicht, und mehrere Änderungen gehen nur nacheinander mit Deiner Antwort dazwischen. Ein elftes Werkzeug gibt es dafür nicht.
+
+**Umschalten bei verbundenem Client:** SQN meldet Listenänderungen nicht (2.1: kein `subscriptions/listen`, kein offener Datenstrom, auch bei den älteren Revisionen). Die Listen tragen `ttlMs: 0`, ein Client darf also jederzeit neu fragen, muss aber nicht. Der Server folgt sofort: Abgelehnt wird ab der nächsten Anfrage. Die kurze oder lange Liste und die `instructions` sieht der Client oft erst nach neuem Verbinden. Das sagt der Hinweis am Schalter. Ein zweiter SQN-Prozess übernimmt den Schalter innerhalb etwa einer Sekunde.
+
+**Nicht gemessen:** Wie schnell ein lokales Modell mit diesem Stand antwortet. Die Zahlen in 13.15 stammen von einer Messung mit denselben zehn Werkzeugen vor dem Schalter.

@@ -205,7 +205,8 @@ ToolResult change(ToolContext& ctx, const json::Value& args, std::string_view to
             out = toolError(ErrorId::McpNotNow, "Too many proposals are waiting. The person has to decide them first; they expire after 10 minutes.");
             return;
         }
-        out = ToolResult::ok("{\"proposal_id\":" + jsonString(id) + ",\"state\":\"waiting\",\"revision\":" + std::to_string(revision) + "}");
+        out = ToolResult::ok("{\"proposal_id\":" + jsonString(id) + ",\"state\":\"waiting\",\"revision\":" + std::to_string(revision) +
+                             waitingNote(ctx, tool == "save_preset" ? "list_presets" : "get_patch") + "}");
         out.note = "proposal";
         if (measured) before = own, after = plan.after;
         proposal = id;

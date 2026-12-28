@@ -60,6 +60,9 @@ public:
     void detach(const std::string& id);      // the last one stops it
     void tick();                             // every instance's timer calls this
 
+    // "Basic tools only" (spec 13.18): counts from the next request on. Any thread.
+    void setBasicTools(bool on) { services_.basicTools = on; }
+
     // A new token for every process; the old one stops counting at once. False: it could not be written.
     bool renewToken();
 

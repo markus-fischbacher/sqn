@@ -345,7 +345,7 @@ void McpPanel::retext()
 juce::String McpPanel::signature (const McpState& s) const
 {
     juce::String o;
-    for (const bool flag : { s.access, s.audio, s.confirm, s.server.running, s.server.starting, tokenShown, askRenew, askConfirmOff })
+    for (const bool flag : { s.access, s.audio, s.confirm, s.basic, s.server.running, s.server.starting, tokenShown, askRenew, askConfirmOff })
         o << (flag ? "1" : "0");
     o << static_cast<int> (current) << "," << s.server.port << "," << utf8 (s.server.problem) << utf8 (s.server.warning) << note << getWidth() << "x" << getHeight();
     for (const auto& p : s.proposals)
@@ -691,6 +691,9 @@ void McpPanel::buildSetup (const McpState& s)
     b.toggle (tr (Text::mcp_audio), "audio", s.audio, [this, later] (bool on) { host.setMcpSwitch (McpSwitch::Audio, on); later(); });
     b.label (tr (Text::mcp_audio_hint), col::dim());
     b.label (tr (Text::mcp_audio_honest), col::dim(), "audioHonest");
+    b.space (8);
+    b.toggle (tr (Text::mcp_basic), "basic", s.basic, [this, later] (bool on) { host.setMcpSwitch (McpSwitch::Basic, on); later(); });
+    b.label (tr (Text::mcp_basic_hint), col::dim(), "basicHint");
 }
 
 juce::String McpPanel::logText (const McpState& s) const

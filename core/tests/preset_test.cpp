@@ -170,7 +170,7 @@ void searchTests() {
     d.meta.description = "A slow cloud";
     CHECK(s.folder().saveAs(d).ok);
     const auto list = s.scan();
-    CHECK(list->entries.size() == 80 && userCount(*list) == 1);  // 79 factory presets and mine
+    CHECK(list->entries.size() == 100 && userCount(*list) == 1);  // 99 factory presets and mine
     auto find = [&](const std::string& text, PresetOrigin origin = PresetOrigin::All) {
         PresetFilter f;
         f.search = text;
@@ -183,15 +183,15 @@ void searchTests() {
     for (const char* q : {"uber", "ÜBER", "grosse", "zoe", "cloud", "dunkel", "DARK", "my own", "cloud  dark"}) CHECK(find(q, PresetOrigin::User) == (std::string(q) == "grosse" ? std::vector<std::string>{} : mine));
     CHECK(find("große") == mine);
     // The German category word, and the order by name.
-    CHECK((find("flache") == std::vector<std::string>{"Bit Fence", "Caesura", "Cellar Weather", "Clap Silk", "Coal Window", "Counterweight", "Deep Kiln",
-                                                   "Golden Mist", "Last Light", "Pad", "Season Wheel", "Side Door", "Slow Quilt", "Still Point", "Swaying Reeds",
+    CHECK((find("flache") == std::vector<std::string>{"Bent Horizon", "Bit Fence", "Caesura", "Cellar Weather", "Clap Silk", "Coal Window", "Counterweight", "Deep Kiln",
+                                                   "Golden Mist", "Last Light", "Pad", "Season Wheel", "Serrated Silk", "Side Door", "Slatted Sunlight", "Slow Quilt", "Still Point", "Swaying Reeds",
                                                    "Tidal Press", "Tide Organ", "Tiered Dawn", "Über Größe", "Warm Chimney"}));
     for (const char* word : {"sequenz", "sequence"}) {
         const auto found = find(word);
         CHECK(found.size() >= 4 && std::find(found.begin(), found.end(), "Arp") != found.end() && std::find(found.begin(), found.end(), "Pad") == found.end());
     }
     CHECK(find("sin1").empty());  // formulas are not searched
-    CHECK(find("").size() == 80);
+    CHECK(find("").size() == 100);
 
     // Where the words were found, in the original spelling: composed, decomposed, several, overlapping, broken UTF-8.
     const auto hits = [](const std::string& text, const char* search) {
@@ -231,18 +231,18 @@ void searchTests() {
 
     PresetFilter f;
     f.category = tagIndex("pad");
-    CHECK(filterPresets(*list, f).size() == 20);
+    CHECK(filterPresets(*list, f).size() == 23);
     f.tags = {"dark"};
-    CHECK(filterPresets(*list, f).size() == 6);  // five factory pads and mine
+    CHECK(filterPresets(*list, f).size() == 7);  // six factory pads and mine
     f = {};
     f.origin = PresetOrigin::Factory;
-    CHECK(filterPresets(*list, f).size() == 79);
+    CHECK(filterPresets(*list, f).size() == 99);
     f.origin = PresetOrigin::User;
     CHECK(filterPresets(*list, f).size() == 1);
 
     // Sorted by category, inside it by name; previous and next wrap, an unknown one gives the first.
     const auto all = filterPresets(*list, {});
-    CHECK(all.size() == 80 && all[0]->key == "factory:fold-kick" && all[1]->key == "factory:kick");
+    CHECK(all.size() == 100 && all[0]->key == "factory:fold-kick" && all[1]->key == "factory:kick");
     for (size_t i = 1; i < all.size(); ++i)
         CHECK(all[i - 1]->category < all[i]->category ||
               (all[i - 1]->category == all[i]->category && foldName(all[i - 1]->name, true) <= foldName(all[i]->name, true)));
@@ -339,8 +339,8 @@ void unknownFieldsSaveTests() {
 
 void folderTests() {
     Sandbox s;
-    CHECK(s.scan()->entries.size() == 79 && !s.scan()->folderProblem && !fs::exists(s.presets()));  // reading creates nothing
-    CHECK(scanPresets({})->entries.size() == 79);
+    CHECK(s.scan()->entries.size() == 99 && !s.scan()->folderProblem && !fs::exists(s.presets()));  // reading creates nothing
+    CHECK(scanPresets({})->entries.size() == 99);
     const std::string good = serializePatch(sound("Good"));
     write(s.presets() / "Good.sqnpatch", good);
     write(s.presets() / "Twin.sqnpatch", good);  // the same name twice, from outside: both are shown
@@ -388,7 +388,7 @@ void folderTests() {
 
     Sandbox blocked;
     write(blocked.presets(), "a file, not a folder");
-    CHECK(code(blocked.scan()->folderProblem) == "SQN-R001" && blocked.scan()->entries.size() == 79);
+    CHECK(code(blocked.scan()->folderProblem) == "SQN-R001" && blocked.scan()->entries.size() == 99);
     CHECK(code(blocked.folder().saveAs(sound("x")).error) == "SQN-R001");
 }
 

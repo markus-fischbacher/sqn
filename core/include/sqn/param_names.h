@@ -305,7 +305,7 @@ inline constexpr ParamName kParamNames[] = {
     {"Breitenspiel", "Width move"},
     {"Fensterverh.", "Window ratio"},
     {"Holz", "Wood"},
-    // Macros and knobs of the repair candidates in presets/draft (28.12.2026).
+    // Macros and knobs of the factory bank, the presets repaired before they went in (28.12.2026).
     {"Schlucken", "Absorb"},
     {"Schwebung Hz", "Beat Hz"},
     {"Bl\xC3\xA4hen", "Billow"},
@@ -333,7 +333,7 @@ inline constexpr ParamName kParamNames[] = {
     {"Tr\xC3\xBC" "bung", "Murk"},
     {"Oktave", "Octave"},
     {"Oktavsegel", "Octave sail"},
-    {"Obertonweg", "Overtone Walk"},
+    {"Obertonweg", "Tone Walk"},
     {"Geduld", "Patience"},
     {"Je Beat", "Per beat"},
     {"Pflaume", "Plum"},
@@ -360,6 +360,9 @@ inline constexpr ParamName kParamNames[] = {
     {"Wandertempo", "Walk Speed"},
     {"Wellenrate", "Wave Rate"},
     {"Wellen/Beat", "Waves/beat"},
+    // Macros and knobs of the Break Talker (28.12.2026).
+    {"Kick-Knurren", "Kick Growl"},
+    {"Snare-Stimme", "Snare Voice"},
 };
 
 // The entry of a stored name, nullptr if the name is not in the list (then it is the person's own word).

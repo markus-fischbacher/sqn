@@ -5,9 +5,7 @@ What changes for people who play Sine Qua Non (formula synthesizer). Newest firs
 
 ## Unreleased
 
-### New
-
-- **45 new factory presets** (basses, leads, arpeggios, stabs and pads), 79 in total. They are programs 35 to 79 in your DAW;
+- **65 new factory presets** (basses, leads, arpeggios, stabs and pads), 99 in total. They are programs 35 to 99 in your DAW;
   programs 1 to 34 stay as they were.
 - Many expensive sounds now get more voices at once: formulas with `sin`, `exp`, `tanh` and similar functions were counted as more costly than they are.
   No sound gets fewer voices.

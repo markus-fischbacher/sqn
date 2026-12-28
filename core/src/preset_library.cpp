@@ -423,20 +423,25 @@ const std::vector<const char*>& programPresetIds() {
         "golden-mist", "cellar-weather", "bit-fence", "slow-quilt",
         // fx
         "countdown-riser", "last-bounce", "wrist-wax",
-        // second round (28.12.2026), appended: programs 35 and up, by category again
+        // second round (28.12.2026): programs 35 and up, by category again, by name inside a category
         // bass
-        "bridge-pair", "creased-iron", "dark-terrain", "dovetail-joint", "four-stroke", "hydraulic-press",
-        "lockstep-reese", "moving-bridge", "night-bittern", "phantom-keel", "taut-hide",
+        "bridge-pair", "chrome-gills", "creased-iron", "dark-terrain", "dovetail-joint", "four-stroke",
+        "hydraulic-press", "lockstep-reese", "moving-bridge", "night-bittern", "phantom-keel", "pillow-pump",
+        "rolling-bwah", "taut-hide", "trefoil-turn",
         // lead
-        "anthracite-needle", "bent-blade", "black-halberd", "conch-shore", "crosswind-reed", "widening-breath",
+        "anthracite-needle", "bent-blade", "billow-line", "black-halberd", "cane-pipe", "cedar-horn", "conch-shore",
+        "crosswind-reed", "higher-wins", "lopsided-grin", "plum-mallet", "second-swimmer", "solar-bow",
+        "widening-breath",
         // arp
-        "hollow-syllables", "inverted-chimes", "long-stride", "plunger-parade", "rotating-hands", "sequin-tresillo",
-        "sorting-yard", "steam-ratchet", "switchback-wire", "tower-moves", "wave-carousel",
+        "break-talker", "diving-light", "endless-stair", "hollow-syllables", "inverted-chimes", "long-stride",
+        "plunger-parade", "rotating-hands", "sequin-tresillo", "sorting-yard", "steam-ratchet", "switchback-wire",
+        "tower-moves", "wave-carousel",
         // stab
-        "carousel-chord", "hushed-harmonics", "one-axle",
+        "bell-rope", "carousel-chord", "grotto-chord", "hushed-harmonics", "one-axle",
         // pad
-        "caesura", "clap-silk", "coal-window", "counterweight", "deep-kiln", "last-light", "season-wheel", "side-door",
-        "still-point", "swaying-reeds", "tidal-press", "tide-organ", "tiered-dawn", "warm-chimney",
+        "bent-horizon", "caesura", "clap-silk", "coal-window", "counterweight", "deep-kiln", "last-light",
+        "season-wheel", "serrated-silk", "side-door", "slatted-sunlight", "still-point", "swaying-reeds",
+        "tidal-press", "tide-organ", "tiered-dawn", "warm-chimney"
     };
     return ids;
 }

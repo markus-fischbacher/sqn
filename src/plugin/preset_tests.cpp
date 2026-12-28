@@ -304,16 +304,16 @@ void programTests (const juce::String& root)
     for (int i = lines.size(); --i >= 0;)
         if (lines[i].startsWithChar ('#'))
             lines.remove (i);
-    CHECK (lines.size() == 79);  // the frozen list holds ids; a factory preset is named like its id
+    CHECK (lines.size() == 99);  // the frozen list holds ids; a factory preset is named like its id
     for (int i = 0; i < lines.size(); ++i)
         CHECK (p.getProgramName (i + 1).equalsIgnoreCase (lines[i].replaceCharacter ('-', ' ')));
-    CHECK (p.getProgramName (80) == "-" && p.getProgramName (127) == "-");
+    CHECK (p.getProgramName (100) == "-" && p.getProgramName (127) == "-");
 
     // Program 0, a free place and nonsense do nothing.
     setMaster (p, -20.0);
     const auto before = stateOf (p);
     const auto depth = p.session().undoDepth();
-    for (int i : { 0, 80, 127, 128, -1 })
+    for (int i : { 0, 100, 127, 128, -1 })
         p.setCurrentProgram (i);
     CHECK (stateOf (p) == before && p.session().undoDepth() == depth && counter.changes == 0);
 
@@ -970,7 +970,7 @@ void browserTests()
     press (b->favouriteButton());
     rig.settle();
     CHECK (b->targetIsOwn() && p.presetService().list()->favourites.size() == 1);
-    ed.applyPresetChoice (104);
+    ed.applyPresetChoice (1004);
     CHECK (b->sheet().isVisible() && b->sheet().isForm() && ! b->sheet().categoryBox().isVisible());
     b->sheet().nameField().setText ("Deep", false);
     press (b->sheet().answerButton (0));
@@ -1042,11 +1042,11 @@ void browserTests()
     CHECK (rig.inTrash() == 2 && ! p.presets().modified (p.presetService().list().get()));
 
     // Delete asks, and goes to the trash.
-    ed.applyPresetChoice (105);
+    ed.applyPresetChoice (1005);
     CHECK (b->sheet().isVisible() && b->sheet().answerCount() == 2 && rig.file ("Deep").existsAsFile());
     enterCancels();
     CHECK (rig.file ("Deep").existsAsFile() && rig.inTrash() == 2);
-    ed.applyPresetChoice (105);
+    ed.applyPresetChoice (1005);
     press (b->sheet().answerButton (0));
     rig.settle();
     CHECK (! rig.file ("Deep").existsAsFile() && rig.inTrash() == 3 && b->findRow ("Deep") < 0 && b->messageText() == ui::tr (ui::Text::preset_deleted));
@@ -1125,12 +1125,12 @@ void browserTests()
     for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
         if (it.getItem().itemID != 0)
             ids.insert (it.getItem().itemID);
-    CHECK ((ids == std::set<int> { 100, 101, 102, 104, 105, 106, 107 }));  // the simple view: without the library
+    CHECK ((ids == std::set<int> { 1000, 1001, 1002, 1004, 1005, 1006, 1007 }));  // the simple view: without the library
     ed.setView (SqnEditor::View::Expert);
     CHECK (ed.buildPresetMenu().getNumItems() > menu.getNumItems() - 1);
     juce::File opened;
     b->revealFolder = [&opened] (const juce::File& f) { opened = f; };
-    ed.applyPresetChoice (106);
+    ed.applyPresetChoice (1006);
     rig.settle();
     CHECK (opened == rig.folder && rig.folder.getChildFile ("README.txt").existsAsFile());
     press (b->footerButton ("init"));
@@ -1446,7 +1446,7 @@ void serviceTests()
         SqnProcessor p;
         auto& service = p.presetService();
         service.setTrash (trash);
-        CHECK (! service.scanned() && service.list()->entries.size() == 79);  // the factory presets at once
+        CHECK (! service.scanned() && service.list()->entries.size() == 99);  // the factory presets at once
         CHECK (! user.getChildFile ("Presets").exists());
 
         auto d = sqn::initDocument();
@@ -1511,7 +1511,7 @@ void mailboxTests (const juce::File& root)
     auto st = state();
     CHECK (st.getProperty ("patch_name", {}).toString() == "Bass" && static_cast<int> (st.getProperty ("program", 0)) == 2);
     CHECK (st.getProperty ("preset_key", {}).toString() == "factory:bass");
-    CHECK (! ok (cmd ("{\"cmd\":\"preset\",\"program\":0}")) && ! ok (cmd ("{\"cmd\":\"preset\",\"program\":99}")));
+    CHECK (! ok (cmd ("{\"cmd\":\"preset\",\"program\":0}")) && ! ok (cmd ("{\"cmd\":\"preset\",\"program\":100}")));
     const auto sha = st.getProperty ("patch_sha", {}).toString();
     CHECK (sha.isNotEmpty() && state().getProperty ("patch_sha", {}).toString() == sha);
     CHECK (ok (cmd ("{\"cmd\":\"set_param\",\"id\":\"m1\",\"norm\":0.9}")));

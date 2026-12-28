@@ -3,6 +3,13 @@
 What changes for people who play Sine Qua Non (formula synthesizer). Newest first. Versions are the tags on
 [GitHub](https://github.com/markus-fischbacher/sqn/releases); sounds and file formats can still change before version 1.0.
 
+## Unreleased
+
+### New
+
+- **45 new factory presets** (basses, leads, arpeggios, stabs and pads), 79 in total. They are programs 35 to 79 in your DAW;
+  programs 1 to 34 stay as they were.
+
 ## 0.3.0-beta.1 - 2026-12-28
 
 The first beta. Changes since the preview `v0.2.0-preview.4`.

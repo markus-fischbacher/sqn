@@ -3695,7 +3695,7 @@ void canvasExtrasTests()
                 // a macro that turns two knobs of one slot: its cable is offered once
                 for (const auto& preset : sqn::builtinPresets())
                 {
-                    CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+                    CHECK (session.load (preset.doc).ok);
                     ed.refreshNow();
                     cv.fitAll();
                     for (const auto& s : session.document().slots)
@@ -3996,7 +3996,7 @@ void canvasTests()
             CHECK (cv.getLocalBounds().contains (cv.arrangeButton().getBounds()));
             for (const auto& preset : sqn::builtinPresets())
             {
-                CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+                CHECK (session.load (preset.doc).ok);  // load, not a step: all presets together would fill the undo history
                 ed.refreshNow();
                 const auto before = session.document();
                 const size_t depth = session.undoDepth();
@@ -6191,7 +6191,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             collectItems (ed.buildPresetMenu(), items);  // the browser's "More" menu; the presets themselves are its list
             const auto& list = sqn::builtinPresets();
             const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
-            CHECK (list.size() == 35 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
+            CHECK (list.size() == 80 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
             for (size_t i = 0; i < 5 && i < list.size(); ++i)
                 CHECK (std::string (list[i].id) == expected[i]);
             session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });
@@ -6205,7 +6205,10 @@ void runSuite (const juce::File& root, const std::string& themeId)
                 CHECK (ed.presetNameButton().getButtonText() == juce::String::fromUTF8 (name.c_str()));
                 CHECK (session.status().ok());
                 CHECK (ed.slotList().rowCount() == (int) list[i].doc.slots.size());
-                const float r = soundRms (proc, (i == 1 || i == 2) ? 36 : 48);
+                float r = soundRms (proc, (i == 1 || i == 2) ? 36 : 48);
+                // A rhythmic preset has rests: the beat counter runs on, so a later window hits a step that sounds.
+                for (int tries = 0; tries < 16 && r <= 0.001f; ++tries)
+                    r = soundRms (proc, 48);
                 CHECKM (r > 0.001f, "preset %s is silent (rms %.5f)", list[i].id, r);
                 CHECK (ed.statusText().isNotEmpty() && ! ed.statusText().contains ("SQN-"));
                 if (i < 5)

@@ -1,0 +1,65 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Conch Shore",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Blown conch shell: the tone brightens as the lip pressure builds, then rises and falls with a slow breath over the beat and picks up a late vibrato. Harder playing blows harder. Mono with glide.",
+    "tags": ["lead", "ambient", "house", "warm", "dark", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.42,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.07,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -7.132,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.16,
+    "delay_note": 8,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 250,
+    "delay_highcut_hz": 2500,
+    "reverb_on": 1,
+    "reverb_mix": 0.24,
+    "reverb_decay_s": 3.5,
+    "reverb_damping": 0.65
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "0.13*sin1(4.6*t)*smoothstep(0.6,1.8,t)"},
+    {"id": 2, "role": "pitch", "formula": "smoothstep(0,k1,t)*(0.72+0.28*sin1(beat/k4-0.25))*(0.5+0.6*vel)"},
+    {"id": 3, "role": "amp", "formula": "smoothstep(0,0.05,t)*(0.55+0.45*vel)*(0.7+0.3*smoothstep(0,k1,t))*(gate+(1-gate)*exp(-t_off*5))"},
+    {"id": 4, "role": "osc", "formula": "0.45*sin1(ph+k2*s2*sin1(ph))+0.4*blsqr(ph,0.5-k3*s2)+0.12*sin1(2*ph)", "pitchSource": 1},
+    {"id": 5, "role": "shaper", "formula": "tanh(1.6*x)/tanh(1.6)", "oversample": 2},
+    {"id": 6, "role": "filter", "formula": "k5+16*s2"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.6, "default": 0.6, "min": 0.05, "max": 3, "name": "Blaszeit"},
+    "k2": {"value": 0.22, "default": 0.22, "min": 0, "max": 0.5, "name": "Blech"},
+    "k3": {"value": 0.22, "default": 0.22, "min": 0, "max": 0.36, "name": "Muschelmund"},
+    "k4": {"value": 4, "default": 4, "min": 1, "max": 16, "name": "Atem in Beats"},
+    "k5": {"value": 14, "default": 14, "min": 4, "max": 40, "name": "Muschelgröße"}
+  },
+  "macros": {
+    "m1": {"value": 0.45, "default": 0.45, "name": "Atem"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Muschel"},
+    "m3": {"value": 0.2, "default": 0.2, "name": "Anblasen"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m3", "min": 0.1, "max": 2.8},
+    {"knob": "k2", "macro": "m1", "min": 0.02, "max": 0.48},
+    {"knob": "k3", "macro": "m1", "min": 0.04, "max": 0.36},
+    {"knob": "k5", "macro": "m2", "min": 6, "max": 30}
+  ],
+  "bindings": []
+}

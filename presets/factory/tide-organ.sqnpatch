@@ -1,0 +1,61 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Tide Organ",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "A sea organ: each note has three stopped pipes (root, octave, twelfth) that only sound fully when their own slow wave arrives, so a held chord keeps rising and falling in new places. Play chords.",
+    "tags": ["pad", "ambient", "soft", "warm", "dark", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.08,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -3.303,
+    "scale": 0,
+    "scale_root": 0,
+    "reverb_on": 1,
+    "reverb_mix": 0.34,
+    "reverb_decay_s": 6,
+    "reverb_damping": 0.55,
+    "reverb_predelay_ms": 40
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "smoothstep(0,k4,t)*(0.45+0.55*vel)*(gate+(1-gate)*exp(-t_off*k5))"},
+    {"id": 2, "role": "pitch", "formula": "k1*(0.11+0.09*frac(note*phi))"},
+    {"id": 3, "role": "osc", "formula": "(0.45+0.55*(1-k2+k2*pow(0.5+0.5*sin1(t*s2+frac(note*phi*3)),2)*1.6))*0.3*(sin1(ph+0.06*sin1(ph))+k3*(0.5+0.7*vel)*(0.28*sin1(3*ph)+0.1*sin1(5*ph)))"},
+    {"id": 4, "role": "osc", "formula": "s3+(1-k2*(1-1.9*pow(0.5+0.5*sin1(t*s2*1.618+frac(note*phi*5)+0.55),3)))*0.19*(sin1(phasor(freq*2.002))+k3*(0.5+0.7*vel)*0.16*sin1(phasor(freq*6.006)))"},
+    {"id": 5, "role": "osc", "formula": "s4+(1-k2*(1-2.1*pow(0.5+0.5*sin1(t*s2*1.327+frac(note*phi*7)+0.1),4)))*0.12*(sin1(phasor(freq*2.997))+k3*(0.5+0.7*vel)*0.12*sin1(phasor(freq*8.991)))"},
+    {"id": 6, "role": "filter", "formula": "k6+12*vel+5*sin1(t*s2+note*0.07)"}
+  ],
+  "knobs": {
+    "k1": {"value": 2, "default": 2, "min": 0.6, "max": 5, "name": "Seegang"},
+    "k2": {"value": 0.65, "default": 0.65, "name": "Wellen"},
+    "k3": {"value": 0.45, "default": 0.45, "name": "Rohrblatt"},
+    "k4": {"value": 1.1, "default": 1.1, "min": 0.2, "max": 3, "name": "Steigen"},
+    "k5": {"value": 1.5, "default": 1.5, "min": 0.8, "max": 6, "name": "Loslassen"},
+    "k6": {"value": 36, "default": 36, "min": 20, "max": 56, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.65, "default": 0.65, "name": "Wellen"},
+    "m2": {"value": 0.35, "default": 0.35, "name": "Seegang"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Pfeifenfarbe"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 0.7, "max": 4.5},
+    {"knob": "k2", "macro": "m1", "min": 0, "max": 1},
+    {"knob": "k3", "macro": "m3", "min": 0, "max": 1},
+    {"knob": "k6", "macro": "m3", "min": 24, "max": 50}
+  ],
+  "bindings": []
+}

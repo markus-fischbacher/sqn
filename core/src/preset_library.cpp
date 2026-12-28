@@ -423,6 +423,20 @@ const std::vector<const char*>& programPresetIds() {
         "golden-mist", "cellar-weather", "bit-fence", "slow-quilt",
         // fx
         "countdown-riser", "last-bounce", "wrist-wax",
+        // second round (28.12.2026), appended: programs 35 and up, by category again
+        // bass
+        "bridge-pair", "creased-iron", "dark-terrain", "dovetail-joint", "four-stroke", "hydraulic-press",
+        "lockstep-reese", "moving-bridge", "night-bittern", "phantom-keel", "taut-hide",
+        // lead
+        "anthracite-needle", "bent-blade", "black-halberd", "conch-shore", "crosswind-reed", "widening-breath",
+        // arp
+        "hollow-syllables", "inverted-chimes", "long-stride", "plunger-parade", "rotating-hands", "sequin-tresillo",
+        "sorting-yard", "steam-ratchet", "switchback-wire", "tower-moves", "wave-carousel",
+        // stab
+        "carousel-chord", "hushed-harmonics", "one-axle",
+        // pad
+        "caesura", "clap-silk", "coal-window", "counterweight", "deep-kiln", "last-light", "season-wheel", "side-door",
+        "still-point", "swaying-reeds", "tidal-press", "tide-organ", "tiered-dawn", "warm-chimney",
     };
     return ids;
 }

@@ -1,0 +1,62 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "One Axle",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "One key plays a purely tuned open major chord in which every tone is phase-modulated by the same root, so the sidebands lock into one series and the hit sounds like a single thick bell over an octave below. Echoed in dotted eighths. Harder hits bite more. Bite, Length and Seventh shape it.",
+    "tags": ["stab", "house", "techno", "warm", "pluck"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 7,
+    "unison_width": 0.6,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 7.242,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.16,
+    "delay_note": 7,
+    "delay_feedback": 0.32,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 300,
+    "delay_highcut_hz": 3500,
+    "reverb_on": 1,
+    "reverb_mix": 0.14,
+    "reverb_decay_s": 1.5
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "k1*(0.35+0.75*vel)*min(1.0,350.0/freq)*(0.22+0.78*exp(-t*9.0))"},
+    {"id": 2, "role": "amp", "formula": "min(t*300.0,1.0)*(0.45+0.55*vel)*exp(-t*k2)*(gate+(1.0-gate)*exp(-t_off*14.0))"},
+    {"id": 3, "role": "osc", "formula": "0.3*sin1(ph+s1*sin1(ph)) + 0.25*sin1(phasor(freq*1.5)+0.8*s1*sin1(ph)) + 0.1*sin1(phasor(freq*0.5))"},
+    {"id": 4, "role": "osc", "formula": "0.22*sin1(phasor(freq*2.0)+0.7*s1*sin1(ph)) + 0.2*sin1(phasor(freq*2.5)+0.55*s1*sin1(ph)) + k3*sin1(phasor(freq*3.5)+0.4*s1*sin1(ph))"},
+    {"id": 5, "role": "shaper", "formula": "tanh(1.5*(x+s3))*0.85*pow(k2/6.0,0.45)", "oversample": 2},
+    {"id": 6, "role": "filter", "formula": "44.0+10.0*vel+18.0*exp(-t*8.0)"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.42, "default": 0.42, "min": 0, "max": 0.8, "name": "Biss"},
+    "k2": {"value": 5, "default": 5, "min": 1.8, "max": 12, "name": "Dämpfung"},
+    "k3": {"value": 0.08, "default": 0.08, "min": 0, "max": 0.18, "name": "Septime"}
+  },
+  "macros": {
+    "m1": {"value": 0.55, "default": 0.55, "name": "Biss"},
+    "m2": {"value": 0.65, "default": 0.65, "name": "Länge"},
+    "m3": {"value": 0.4, "default": 0.4, "name": "Septime"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.04, "max": 0.8},
+    {"knob": "k2", "macro": "m2", "min": 12, "max": 1.8},
+    {"knob": "k3", "macro": "m3", "min": 0, "max": 0.18}
+  ],
+  "bindings": []
+}

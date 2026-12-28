@@ -1,0 +1,17 @@
+{
+  "patch": "counterweight",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 518400,
+  "peak_dbfs": -5.7266,
+  "true_peak_dbfs": -5.7240,
+  "lufs_integrated": -17.9997,
+  "rms_dbfs": -20.8340,
+  "dc_left": 1.1795,
+  "dc_right": 1.1551,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "8ebd2d4de5015873"
+}

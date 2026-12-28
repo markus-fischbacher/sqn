@@ -1,0 +1,17 @@
+{
+  "patch": "one-axle",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 441600,
+  "peak_dbfs": -1.5399,
+  "true_peak_dbfs": -1.5399,
+  "lufs_integrated": -18.0985,
+  "rms_dbfs": -23.2614,
+  "dc_left": -70.1619,
+  "dc_right": -73.2704,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "03ece690b386960f"
+}

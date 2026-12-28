@@ -407,7 +407,11 @@ const std::set<std::string> kPlaceHops = {"Kick s1 k3",     "Fold Kick s4 k5",  
                                           "Stiff Wire s2 k1", "Amber Tine s1 k1",    "Amber Tine s2 k3",    "Amber Tine s4 k5",        "Cellar Weather s2 k1",
                                           "Cellar Weather s4 k3", "Slow Quilt s1 k1", "Last Bounce s2 k1",
                                           "Countdown Riser s1 k1",
-                                          "Grim Swirl s3 k2"};  // the last: its folded path is also stretched, the handle can stay 0.39 behind
+                                          "Grim Swirl s3 k2",  // its folded path is also stretched, the handle can stay 0.39 behind
+                                          // presets from program 35 on (28.12.2026)
+                                          "Dark Terrain s2 k1", "Dovetail Joint s3 k1", "Phantom Keel s4 k4", "Conch Shore s2 k1",
+                                          "Inverted Chimes s3 k3", "Coal Window s1 k3", "Coal Window s2 k1", "Counterweight s1 k2",
+                                          "Still Point s2 k3", "Swaying Reeds s1 k2", "Tidal Press s2 k3"};
 
 // How far the value runs for one small pointer step, everywhere the pointer does something: across the box and along its edges.
 struct ValueSteps {

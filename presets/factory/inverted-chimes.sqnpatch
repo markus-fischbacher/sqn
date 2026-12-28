@@ -1,0 +1,62 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Inverted Chimes",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Eighth-note FM line in a major scale that works backwards: every note starts as a pure round tone and grows brighter and more bell-like until it is cut off. Hold one note. Harder hits clang more. Clang, Length and Late Bloom shape it.",
+    "tags": ["arp", "house", "ambient", "warm", "sequence"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 8,
+    "unison_width": 0.6,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -2.255,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.16,
+    "delay_note": 7,
+    "delay_feedback": 0.3,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 300,
+    "delay_highcut_hz": 4500,
+    "reverb_on": 1,
+    "reverb_mix": 0.14,
+    "reverb_decay_s": 1.8
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "beat*2.0"},
+    {"id": 2, "role": "pitch", "formula": "select(mod(floor(s1),8.0)<0.5,0.0,select(mod(floor(s1),8.0)<1.5,4.0,select(mod(floor(s1),8.0)<2.5,9.0,select(mod(floor(s1),8.0)<3.5,7.0,select(mod(floor(s1),8.0)<4.5,14.0,select(mod(floor(s1),8.0)<5.5,12.0,select(mod(floor(s1),8.0)<6.5,7.0,9.0)))))))"},
+    {"id": 3, "role": "pitch", "formula": "pow(frac(s1),k3)*(1.0-smoothstep(0.93,1.0,frac(s1)))"},
+    {"id": 4, "role": "amp", "formula": "(0.45+0.55*vel)*smoothstep(0.0,0.02,frac(s1))*(0.45+0.55*exp(-frac(s1)*5.0))*(1.0-smoothstep(k2,k2+0.1,frac(s1)))*(gate+(1.0-gate)*exp(-t_off*14.0))"},
+    {"id": 5, "role": "osc", "formula": "0.55*sin1(phasor(freq*exp2(s2/12.0))+k1*(0.45+0.75*vel)*s3*min(1.0,500.0/freq)*sin1(phasor(freq*exp2(s2/12.0)))) + 0.25*sin1(phasor(freq*exp2(s2/12.0)*2.0)+0.8*k1*s3*min(1.0,350.0/freq)*sin1(phasor(freq*exp2(s2/12.0)*3.0))) + 0.22*sin1(phasor(freq*exp2(s2/12.0)*0.5)+0.3*s3*sin1(phasor(freq*exp2(s2/12.0))))"},
+    {"id": 6, "role": "shaper", "formula": "tanh(1.5*x)*0.85", "oversample": 2}
+  ],
+  "knobs": {
+    "k1": {"value": 0.65, "default": 0.65, "min": 0, "max": 1.1, "name": "Scheppern"},
+    "k2": {"value": 0.75, "default": 0.75, "min": 0.3, "max": 0.89, "name": "Länge"},
+    "k3": {"value": 2, "default": 2, "min": 0.5, "max": 5, "name": "Kurve"}
+  },
+  "macros": {
+    "m1": {"value": 0.55, "default": 0.55, "name": "Scheppern"},
+    "m2": {"value": 0.75, "default": 0.75, "name": "Länge"},
+    "m3": {"value": 0.4, "default": 0.4, "name": "Spätblüte"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.03, "max": 0.65},
+    {"knob": "k2", "macro": "m2", "min": 0.3, "max": 0.89},
+    {"knob": "k3", "macro": "m3", "min": 0.6, "max": 4.5}
+  ],
+  "bindings": []
+}

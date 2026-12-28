@@ -681,6 +681,1367 @@
       "title": "Wrist Wax (Scratch)",
       "listen": "Klingt es nach einer Hand auf einer Platte, sitzen die Striche im Takt, und taugt es als Übergang oder Fill?",
       "idea": "Die erste Formel ist das, was auf der Platte liegt. Die zweite ist die Hand, die sie vor und zurück zieht. Die Taste stimmt die Aufnahme."
+    },
+    {
+      "id": "bridge-pair",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Bridge Pair (zwei gekoppelte Saiten)",
+      "listen": "Wandern die Obertöne im Tempo hin und her, und bleibt der Grundton klar?",
+      "idea": "Zwei gezupfte Saiten sind am Steg gekoppelt, sodass die Obertöne im Tempo hin- und herwandern.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.55",
+          "t": "0.05"
+        }
+      }
+    },
+    {
+      "id": "creased-iron",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Creased Iron (geknickter Techno-Bass)",
+      "listen": "Wechselt die Faltung hörbar, und macht der Bass der Kick Platz?",
+      "idea": "Ein scharf geknickt gefalteter Sinus, dessen Faltungstiefe alle drei Sechzehntel wechselt und der für die Kick Platz macht.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.05"
+        }
+      }
+    },
+    {
+      "id": "dark-terrain",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Dark Terrain (wandernder Tiefbass)",
+      "listen": "Verändert sich der Klang langsam, während der Grundton stehen bleibt?",
+      "idea": "Die Welle kreist über eine hügelige Fläche, und der Kreis wandert langsam in einer Schleife von drei Schlägen.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.2"
+        }
+      }
+    },
+    {
+      "id": "dovetail-joint",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Dovetail Joint (verzahnter Bass)",
+      "listen": "Hörst Du Grundton und knurrende Obertöne sauber nebeneinander?",
+      "idea": "Sauberer Sinus und knurrende Obertöne greifen innerhalb jeder Schwingung wie Zinken ineinander.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "2.008",
+            "2.0"
+          ],
+          [
+            "1.993",
+            "2.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.2",
+          "t": "0.05"
+        }
+      }
+    },
+    {
+      "id": "four-stroke",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Four Stroke (Motor-Bass)",
+      "listen": "Hörst Du in jedem Schlag vier verschiedene Takte, und bleibt Platz für die Kick?",
+      "idea": "Jeder Schlag läuft wie ein Viertaktmotor in Sechzehnteln: Ansaugen, Verdichten (Faltung), Zünden (FM) und hohler Auspuff.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.05"
+        }
+      }
+    },
+    {
+      "id": "hydraulic-press",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Hydraulic Press (Druck-Bass)",
+      "listen": "Baut sich der Druck von Schlag zu Schlag auf und lässt dann wieder los?",
+      "idea": "Von Kick zu Kick wird ein Sinus immer tiefer in eine schiefe Faltung gepresst und lässt auf dem Schlag wieder los.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.05"
+        }
+      }
+    },
+    {
+      "id": "lockstep-reese",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Lockstep Reese (Reese im Songtempo)",
+      "listen": "Läuft die Schwebung mit dem Tempo, und bleibt der Sub ruhig?",
+      "idea": "Ein Reese, dessen Schwebung im Songtempo läuft statt mit fester Geschwindigkeit.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "3.3",
+          "t": "0.05"
+        }
+      }
+    },
+    {
+      "id": "moving-bridge",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Moving Bridge (Monochord-Bass)",
+      "listen": "Antwortet die kurze Saite bei jedem Schlag auf einem anderen Oberton?",
+      "idea": "Eine tiefe Saite, deren gezupfte kurze Seite bei jedem Schlag einen anderen Oberton antwortet, weil der Steg wandert.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "2.05",
+          "t": "0.05"
+        }
+      }
+    },
+    {
+      "id": "night-bittern",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Night Bittern (weiche Bassklarinette)",
+      "listen": "Klingt es nach Rohrblatt, und setzt das Vibrato erst später ein?",
+      "idea": "Eine weiche Bassklarinette mit FM-Zungenstoß und spät einsetzendem Vibrato.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "t": "0.05"
+        }
+      }
+    },
+    {
+      "id": "phantom-keel",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Phantom Keel (Bass mit gedachtem Grundton)",
+      "listen": "Hörst Du den tiefen Grundton, auch wo er nur in der Sättigung entsteht?",
+      "idea": "Der Grundton wird nicht direkt gespielt, sondern entsteht in der Sättigung zwischen Sinustönen auf der doppelten und dreifachen Frequenz.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "1.55"
+        }
+      }
+    },
+    {
+      "id": "taut-hide",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 36 100 0.4000; 0.5000 36 70 0.4000; 1.0000 31 85 0.4000; 1.5000 36 110 0.4000; 2.0000 39 100 0.4000; 2.5000 36 70 0.4000; 3.0000 34 85 0.4000; 3.5000 31 110 0.4000; 4.0000 24 100 1.6000; 6.0000 48 80 1.0000",
+      "macro": "m1",
+      "sweep": "0.0000 36 100 6.0000",
+      "title": "Taut Hide (Trommelfell-Bass)",
+      "listen": "Blitzt beim Anschlag das Fell auf, und steht darunter ein fester Ton?",
+      "idea": "Ein Trommelfell-Bass: die schiefen Schwingungsformen der Membran blitzen beim Anschlag auf, darunter steht ein fester Ton ohne Tonhöhenfall.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "t": "0.05"
+        },
+        "knobs": {
+          "k1": 0.0
+        }
+      }
+    },
+    {
+      "id": "anthracite-needle",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 90 0.4500; 0.5000 63 70 0.4500; 1.0000 67 100 0.9000; 2.0000 65 80 0.4500; 2.5000 63 70 0.4500; 3.0000 60 110 1.4000; 4.5000 72 100 1.5000; 6.0000 55 60 1.5000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Anthracite Needle (dunkle Techno-Melodie)",
+      "listen": "Hörst Du, wie der Ton zwischen eckig und spitz pendelt?",
+      "idea": "Ein Sinus wird mit wandernder Potenz verformt und schwillt alle drei Sechzehntel von fast rechteckig zu spitz und zurück, neben einem leicht schwebenden Zwilling.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "1.006",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05"
+        }
+      }
+    },
+    {
+      "id": "bent-blade",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 90 0.4500; 0.5000 63 70 0.4500; 1.0000 67 100 0.9000; 2.0000 65 80 0.4500; 2.5000 63 70 0.4500; 3.0000 60 110 1.4000; 4.5000 72 100 1.5000; 6.0000 55 60 1.5000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Bent Blade (Singende Säge)",
+      "listen": "Klingen beim Halten die hohen Teiltöne auf, ohne schrill zu werden?",
+      "idea": "Eine gestrichene Singende Säge mit klarem, warmem Ton, bei der zwei hohe Teiltöne erst beim Halten aufklingen.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "t": "0.3"
+        },
+        "knobs": {
+          "k1": 0.0
+        }
+      }
+    },
+    {
+      "id": "black-halberd",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 90 0.4500; 0.5000 63 70 0.4500; 1.0000 67 100 0.9000; 2.0000 65 80 0.4500; 2.5000 63 70 0.4500; 3.0000 60 110 1.4000; 4.5000 72 100 1.5000; 6.0000 55 60 1.5000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Black Halberd (harte Faltungs-Melodie)",
+      "listen": "Geht die Faltung hörbar auf und zu, ohne dass es kratzt?",
+      "idea": "Ein Sinus mit Oktave und leicht schwebender Duodezime läuft in eine Faltung, die alle anderthalb Schläge auf- und zugeht.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "3.003",
+            "3.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05"
+        }
+      }
+    },
+    {
+      "id": "conch-shore",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 90 0.4500; 0.5000 63 70 0.4500; 1.0000 67 100 0.9000; 2.0000 65 80 0.4500; 2.5000 63 70 0.4500; 3.0000 60 110 1.4000; 4.5000 72 100 1.5000; 6.0000 55 60 1.5000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Conch Shore (Muschelhorn)",
+      "listen": "Klingt es geblasen, und atmet der Ton langsam im Tempo?",
+      "idea": "Ein Muschelhorn, dessen Ton mit dem Lippendruck heller wird und langsam im Tempo atmet.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.05",
+          "t": "0.05"
+        },
+        "replace": [
+          [
+            "0.13*sin1(4.6*t)",
+            "0.0*sin1(4.6*t)"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "crosswind-reed",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 90 0.4500; 0.5000 63 70 0.4500; 1.0000 67 100 0.9000; 2.0000 65 80 0.4500; 2.5000 63 70 0.4500; 3.0000 60 110 1.4000; 4.5000 72 100 1.5000; 6.0000 55 60 1.5000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Crosswind Reed (wechselndes Rohrblatt)",
+      "listen": "Hörst Du, wie die Klangfarbe im Tempo wechselt?",
+      "idea": "Ein Rohrblatt-Ton, dessen Klangfarbe dreimal je zwei Beats zwischen zwei Verzerrungskurven wechselt.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.05",
+          "t": "0.05"
+        },
+        "replace": [
+          [
+            "0.12*smoothstep(0.35,0.9,t)",
+            "0.0*smoothstep(0.35,0.9,t)"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "widening-breath",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 90 0.4500; 0.5000 63 70 0.4500; 1.0000 67 100 0.9000; 2.0000 65 80 0.4500; 2.5000 63 70 0.4500; 3.0000 60 110 1.4000; 4.5000 72 100 1.5000; 6.0000 55 60 1.5000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Widening Breath (immer längere Atemzüge)",
+      "listen": "Werden die Atemzüge beim Halten länger?",
+      "idea": "Ein gehaltener FM-Rohrblattton atmet immer länger: erst einen Beat, dann zwei, dann drei.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "4.004",
+            "4.0"
+          ],
+          [
+            "5.996",
+            "6.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05",
+          "t": "0.05"
+        }
+      }
+    },
+    {
+      "id": "hollow-syllables",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Hollow Syllables (sprechende Sequenz)",
+      "listen": "Hörst Du Vokale, die gegen die Melodie rollen?",
+      "idea": "Pentatonische Sechzehntel-Linie, die spricht: drei Vokale rollen gegen die achttönige Melodie.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "note_index": "0"
+        },
+        "replace": [
+          [
+            "1.002",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.2"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "inverted-chimes",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Inverted Chimes (Glocken rückwärts)",
+      "listen": "Beginnt jede Note rein und wird bis zum Ende glockiger?",
+      "idea": "Achtel in Dur-Pentatonik, bei denen jede Note rein beginnt und bis zum Abschneiden immer glockiger wird.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.35"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "long-stride",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Long Stride (Drei gegen Vier)",
+      "listen": "Hörst Du die Melodie gegen den Puls laufen und das Zusammentreffen heller klingen?",
+      "idea": "Drei gegen vier: Eine warme FM-Melodie in punktierten Achteln schreitet über einem Reese-Fundament, das auf jedem Beat atmet, und immer wenn beide zusammentreffen, klingt die Note härter und heller.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "1.006",
+            "1.0"
+          ],
+          [
+            "0.994",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "plunger-parade",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Plunger Parade (Disco-Bläserlinie)",
+      "listen": "Sagen die langen Noten hörbar „wah“?",
+      "idea": "Eine Disco-Bläserlinie mit Dämpfer, deren lange Noten hörbar „wah“ sagen.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "note_index": "0"
+        },
+        "replace": [
+          [
+            "1.006",
+            "1.0"
+          ],
+          [
+            "0.996",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05"
+        }
+      }
+    },
+    {
+      "id": "rotating-hands",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Rotating Hands (zwei Klatsch-Hände)",
+      "listen": "Verschiebt sich die zweite Hand hörbar gegen die erste?",
+      "idea": "Zwei Hände klatschen denselben Zwölfer-Rhythmus (Holz-FM und helle Zunge), und die zweite rückt alle drei Schläge einen Schritt weiter.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "1.003",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.03"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "sequin-tresillo",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Sequin Tresillo (Disco-Sechzehntel)",
+      "listen": "Blühen die Akzente im 3-3-2-Takt breit auf?",
+      "idea": "Disco-Sechzehntel, bei denen die Akzente im 3-3-2-Takt zu einem breiten Sägezahn-Stapel aufblühen und die Töne dazwischen kurze warme FM-Zupfer sind.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "note_index": "0"
+        },
+        "freeze": {
+          "beat": "0.2"
+        },
+        "knobs": {
+          "k1": 0.0
+        }
+      }
+    },
+    {
+      "id": "sorting-yard",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Sorting Yard (hörbares Sortieren)",
+      "listen": "Ordnen sich die Töne Schritt für Schritt zur Tonleiter?",
+      "idea": "Ein hörbarer Bubblesort: Acht gemischte Töne ordnen sich Schritt für Schritt zur Tonleiter, und richtig einsortierte Töne leuchten.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "note_index": "0"
+        },
+        "freeze": {
+          "beat": "0.45"
+        }
+      }
+    },
+    {
+      "id": "steam-ratchet",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Steam Ratchet (Dampfdruck-Sequenz)",
+      "listen": "Baut sich der Druck auf und entlädt sich beim siebten Schritt?",
+      "idea": "Ein Ton in Sechzehnteln baut über sechs Schritte Faltungsdruck auf und entlädt sich beim siebten als sauberer, längerer Oktavschlag.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "note_index": "0"
+        },
+        "freeze": {
+          "beat": "0.05"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "switchback-wire",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Switchback Wire (gebrochener Rhythmus)",
+      "listen": "Kommen die zwei hellen Akzente je Takt deutlich heraus?",
+      "idea": "Gebrochener Drum-&-Bass-Rhythmus aus Reese-Zupfern mit zwei helleren Akzenten je Takt.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "note_index": "0"
+        },
+        "freeze": {
+          "beat": "0.05"
+        },
+        "knobs": {
+          "k2": 0.0
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "tower-moves",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Tower Moves (Türme von Hanoi)",
+      "listen": "Ticken die kleinen Scheiben hoch und kurz, die großen tief und länger?",
+      "idea": "Die Züge der „Türme von Hanoi“ werden zur Sechzehntelfolge: Kleine Scheiben ticken hoch und kurz, große klingen tief und länger.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "note_index": "0"
+        },
+        "freeze": {
+          "beat": "0.05"
+        }
+      }
+    },
+    {
+      "id": "wave-carousel",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 60 100 0.2000; 0.2500 63 70 0.2000; 0.5000 67 85 0.2000; 0.7500 72 110 0.2000; 1.0000 70 100 0.2000; 1.2500 67 70 0.2000; 1.5000 63 85 0.2000; 1.7500 67 110 0.2000; 2.0000 60 100 0.2000; 2.2500 63 70 0.2000; 2.5000 67 85 0.2000; 2.7500 72 110 0.2000; 3.0000 70 100 0.2000; 3.2500 67 70 0.2000; 3.5000 63 85 0.2000; 3.7500 67 110 0.2000; 4.5000 60 90 3.0000; 4.5000 63 90 3.0000; 4.5000 67 90 3.0000",
+      "macro": "m1",
+      "sweep": "0.0000 60 100 6.0000",
+      "title": "Wave Carousel (Wellenkarussell)",
+      "listen": "Hörst Du, wie jede Note eine andere Wellenform bekommt?",
+      "idea": "Jedes Sechzehntel bekommt die nächste Wellenform (Dreieck, Säge, Rechteck, FM-Sinus), während die Moll-Linie in Dreiergruppen läuft.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1",
+          "note_index": "0"
+        },
+        "replace": [
+          [
+            "0.4995",
+            "0.5"
+          ],
+          [
+            "1.006",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "carousel-chord",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 110 0.2500; 0.7500 48 70 0.2000; 1.5000 46 100 0.2500; 2.5000 44 110 0.5000; 4.0000 60 90 0.2500; 5.0000 48 100 1.2000",
+      "macro": "m1",
+      "sweep": "0.0000 48 100 0.5000; 0.7500 48 100 0.5000; 1.5000 48 100 0.5000; 2.2500 48 100 0.5000; 3.0000 48 100 0.5000; 3.7500 48 100 0.5000; 4.5000 48 100 0.5000; 5.2500 48 100 0.5000",
+      "title": "Carousel Chord (kreisender Akkord)",
+      "listen": "Kreist das Leuchten im Akkord von Stimme zu Stimme?",
+      "idea": "Eine Taste spielt einen Mollseptakkord, in dem ein Leuchten in Sechzehnteln von Stimme zu Stimme kreist.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "7.8"
+        },
+        "ratios": [
+          0.5,
+          1.0,
+          1.189207,
+          1.498307,
+          1.781797
+        ]
+      }
+    },
+    {
+      "id": "hushed-harmonics",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 110 0.2500; 0.7500 48 70 0.2000; 1.5000 46 100 0.2500; 2.5000 44 110 0.5000; 4.0000 60 90 0.2500; 5.0000 48 100 1.2000",
+      "macro": "m1",
+      "sweep": "0.0000 48 100 0.5000; 0.7500 48 100 0.5000; 1.5000 48 100 0.5000; 2.2500 48 100 0.5000; 3.0000 48 100 0.5000; 3.7500 48 100 0.5000; 4.5000 48 100 0.5000; 5.2500 48 100 0.5000",
+      "title": "Hushed Harmonics (stiller Akkord)",
+      "listen": "Steht der Akkord völlig ruhig, ohne zu schweben?",
+      "idea": "Eine Taste spielt einen Moll-Nonen-Akkord aus einer einzigen Obertonreihe, der völlig ruhig steht, ohne zu schweben.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "t": "0.05"
+        },
+        "ratios": [
+          0.5,
+          1.0,
+          1.2,
+          1.5,
+          1.8,
+          2.25
+        ]
+      }
+    },
+    {
+      "id": "one-axle",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 110 0.2500; 0.7500 48 70 0.2000; 1.5000 46 100 0.2500; 2.5000 44 110 0.5000; 4.0000 60 90 0.2500; 5.0000 48 100 1.2000",
+      "macro": "m1",
+      "sweep": "0.0000 48 100 0.5000; 0.7500 48 100 0.5000; 1.5000 48 100 0.5000; 2.2500 48 100 0.5000; 3.0000 48 100 0.5000; 3.7500 48 100 0.5000; 4.5000 48 100 0.5000; 5.2500 48 100 0.5000",
+      "title": "One Axle (rein gestimmter Glockenakkord)",
+      "listen": "Verschmelzen die Töne wie zu einer dicken Glocke?",
+      "idea": "Eine Taste spielt einen rein gestimmten Dur-Akkord, dessen Töne alle vom selben Grundton moduliert werden und wie eine dicke Glocke verschmelzen.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "t": "0.3"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "caesura",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Caesura (Akkord mit Pausen)",
+      "listen": "Bricht der Akkord sauber ab, und antworten in der Lücke zwei helle Ticks?",
+      "idea": "Trockenes Akkord-Pad mit Pausen: Der warme Akkord steht drei Schläge, bricht dann ab, und zwei kleine helle FM-Ticks Deiner Töne antworten in der Lücke, bevor er zurückkommt.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "2.001",
+            "2.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05"
+        },
+        "knobs": {
+          "k4": 0.0
+        }
+      }
+    },
+    {
+      "id": "clap-silk",
+      "bpm": 120,
+      "tail": 1.5,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Clap Silk (klatschende Fläche)",
+      "listen": "Klatscht die Fläche auf Schlag 2 und 4 mit?",
+      "idea": "Eine breite, trockene Supersaw-Fläche klatscht auf Schlag 2 und 4 mit drei schnellen Schlägen mit.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.05"
+        },
+        "knobs": {
+          "k4": 0.0
+        }
+      }
+    },
+    {
+      "id": "coal-window",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Coal Window (glühende Fläche)",
+      "listen": "Wandert die Klangfarbe langsam und auf jeder Note anders?",
+      "idea": "Zwei schwebende Stimmen aus gefensterten Sinuswellen, deren Klangfarbe auf jeder Note anders und langsam wandert.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "1.0045",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "t": "0.05"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "counterweight",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Counterweight (Wippen-Fläche)",
+      "listen": "Schwellen tiefe und hohe Töne im Wechsel an?",
+      "idea": "Tiefe und hohe Akkordtöne schwellen im Tempo gegenläufig, wie auf einer Wippe.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "1.0008",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "1.8"
+        },
+        "knobs": {
+          "k3": 0.0
+        }
+      }
+    },
+    {
+      "id": "deep-kiln",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Deep Kiln (dunkle Ofen-Fläche)",
+      "listen": "Klettert in jedem Ton ein heller Fleck langsam auf und ab?",
+      "idea": "Ein runder heller Fleck klettert in jedem Ton langsam durch die Obertöne und sinkt wieder.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "1.004",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "3.8"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "last-light",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Last Light (Fläche mit Abendschein)",
+      "listen": "Öffnet sich der Klang beim Loslassen und steigt ein leiser Oktavschein auf?",
+      "idea": "Dunkel, solange man hält; beim Loslassen öffnet sich das Filter und ein leiser Oktavschein steigt auf.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "2.002",
+            "2.0"
+          ],
+          [
+            "1.998",
+            "2.0"
+          ]
+        ],
+        "freeze": {
+          "t": "0.05"
+        },
+        "knobs": {
+          "k4": 0.0
+        }
+      }
+    },
+    {
+      "id": "season-wheel",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Season Wheel (Jahreszeiten-Fläche)",
+      "listen": "Wandert jede Note hörbar durch verschiedene Klangfarben?",
+      "idea": "Jede Akkordnote wandert im Songtempo von Sägezahn über Puls zu Dreieck, jede an einer anderen Stelle des Kreises.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "2.8",
+          "t": "0.05"
+        },
+        "knobs": {
+          "k2": 0.0
+        }
+      }
+    },
+    {
+      "id": "side-door",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Side Door (Akkord vor dem Club)",
+      "listen": "Schwingt die Tür alle zwei Takte hörbar auf?",
+      "idea": "Ein dumpfer Akkord wie vor einem Club, dessen Tür alle zwei Takte aufschwingt.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "1.003",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05"
+        },
+        "ratios": [
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "still-point",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Still Point (Fläche mit Stillstand)",
+      "listen": "Kommt die Schwebung alle acht Schläge zur Ruhe und löst sich wieder?",
+      "idea": "Alle acht Schläge kommt die Schwebung zum Stillstand und löst sich wieder, während das Filter mit ihr auf- und zugeht.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "freeze": {
+          "beat": "0.05"
+        },
+        "knobs": {
+          "k1": 0.0
+        }
+      }
+    },
+    {
+      "id": "swaying-reeds",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Swaying Reeds (schaukelnde Zungen)",
+      "listen": "Schaukelt der Akkord in Triolen zwischen hell und dunkel?",
+      "idea": "Der Akkord schaukelt in Triolen zwischen bellenden FM-Zungen und einem dunklen Analogkörper.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "1.003",
+            "1.0"
+          ],
+          [
+            "2.006",
+            "2.0"
+          ],
+          [
+            "0.997",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.7",
+          "t": "3.0"
+        }
+      }
+    },
+    {
+      "id": "tidal-press",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Tidal Press (drückende Flut)",
+      "listen": "Wird der Akkord in jeder Zählzeit dichter und lässt dann los?",
+      "idea": "Der Akkord wird in jeder Zählzeit immer dichter in eine weiche Sättigung gepresst, der Filter geht mit auf, dann lässt der Druck los.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "2.001",
+            "2.0"
+          ],
+          [
+            "1.003",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05"
+        }
+      }
+    },
+    {
+      "id": "tide-organ",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Tide Organ (Meeresorgel)",
+      "listen": "Kommen die Pfeifen nacheinander mit ihren langsamen Wellen?",
+      "idea": "Eine Meeresorgel: Jeder Ton hat drei gedeckte Pfeifen (Grundton, Oktave, Duodezime), die erst voll klingen, wenn ihre eigene langsame Welle ankommt.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "2.002",
+            "2.0"
+          ],
+          [
+            "6.006",
+            "6.0"
+          ],
+          [
+            "2.997",
+            "3.0"
+          ],
+          [
+            "8.991",
+            "9.0"
+          ]
+        ],
+        "freeze": {
+          "t": "0.3"
+        }
+      }
+    },
+    {
+      "id": "tiered-dawn",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Tiered Dawn (Morgen in Stufen)",
+      "listen": "Baut sich der Akkord von unten nach oben auf?",
+      "idea": "Der Akkord baut sich von unten auf: Höhere Töne kommen später, jeder mit einem Schlägeltipp.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "1.003",
+            "1.0"
+          ],
+          [
+            "0.997",
+            "1.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05",
+          "t": "0.6"
+        }
+      }
+    },
+    {
+      "id": "warm-chimney",
+      "bpm": 120,
+      "tail": 3.0,
+      "phrase": "0.0000 48 80 3.8000; 0.0000 51 80 3.8000; 0.0000 55 80 3.8000; 0.0000 58 80 3.8000; 4.0000 44 100 3.8000; 4.0000 48 100 3.8000; 4.0000 51 100 3.8000; 4.0000 55 100 3.8000",
+      "macro": "m1",
+      "sweep": "0.0000 48 90 7.6000; 0.0000 51 90 7.6000; 0.0000 55 90 7.6000; 0.0000 58 90 7.6000",
+      "title": "Warm Chimney (warmer Kamin)",
+      "listen": "Entzünden sich mit der Zeit flackernde Obertöne?",
+      "idea": "Jeder Ton beginnt als runder Rohrton, und mit der Wärme entzünden sich flackernde Obertöne.",
+      "alias": {
+        "notes": [
+          72,
+          84,
+          96
+        ],
+        "formulas": {
+          "amp": "1"
+        },
+        "replace": [
+          [
+            "0.05*pink()",
+            "0.0"
+          ]
+        ],
+        "freeze": {
+          "beat": "0.05",
+          "t": "1.5"
+        }
+      }
     }
   ]
 }

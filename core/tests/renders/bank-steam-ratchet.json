@@ -1,0 +1,17 @@
+{
+  "patch": "steam-ratchet",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 432000,
+  "peak_dbfs": -2.7187,
+  "true_peak_dbfs": -2.7187,
+  "lufs_integrated": -18.0038,
+  "rms_dbfs": -21.4160,
+  "dc_left": -2.2197,
+  "dc_right": -2.2197,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "2bf6286ec244f5d3"
+}

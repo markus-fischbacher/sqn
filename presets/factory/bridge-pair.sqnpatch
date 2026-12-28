@@ -1,0 +1,51 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 1,
+  "name": "Bridge Pair",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Two plucked strings built from their harmonics and joined at the bridge: the second runs a touch ahead in time with the song, so energy passes back and forth and every overtone swells at its own pace. Pick Spot, Coupling and Sustain shape it; harder hits are brighter.",
+    "tags": ["bass", "house", "techno", "ambient", "warm", "pluck", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.1,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 0.069,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t*350,1)*(0.45+0.55*vel)*(k3+(1-k3)*exp(-t*3))/(0.7+0.5*k3)*0.85*(gate+(1-gate)*exp(-t_off*18))"},
+    {"id": 2, "role": "osc", "formula": "0.34*sin1(ph)+(0.45+0.55*vel)*(0.42*sin(2*pi*k1)*sin1(2*ph)*exp(-t*0.4)+0.34*sin(3*pi*k1)*sin1(3*ph)*exp(-t*0.7)+0.26*sin(4*pi*k1)*sin1(4*ph)*exp(-t*1)+0.2*sin(5*pi*k1)*sin1(5*ph)*exp(-t*1.3)+0.17*sin(6*pi*k1)*sin1(6*ph)*exp(-t*1.6)+0.13*sin(7*pi*k1)*sin1(7*ph)*exp(-t*2)+0.1*sin(9*pi*k1)*sin1(9*ph)*exp(-t*2.5))"},
+    {"id": 3, "role": "osc", "formula": "s2+k2*(0.2*sin1(ph+beat*0.25)+(0.45+0.55*vel)*(0.34*sin(2*pi*k1)*sin1(2*ph+beat*0.5)*exp(-t*0.3)+0.27*sin(3*pi*k1)*sin1(3*ph+beat*0.75)*exp(-t*0.5)+0.2*sin(4*pi*k1)*sin1(4*ph+beat)*exp(-t*0.7)+0.16*sin(5*pi*k1)*sin1(5*ph+beat*1.25)*exp(-t*0.9)+0.13*sin(6*pi*k1)*sin1(6*ph+beat*1.5)*exp(-t*1.1)))+0.2*sin1(ph)"},
+    {"id": 4, "role": "shaper", "formula": "tanh(2.6*x+0.25)-0.245", "oversample": 2},
+    {"id": 5, "role": "filter", "formula": "62+14*vel+18*exp(-t*4)"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.22, "default": 0.22, "min": 0.08, "max": 0.5, "name": "Anreißpunkt"},
+    "k2": {"value": 0.8, "default": 0.8, "min": 0, "max": 1.3, "name": "Kopplung"},
+    "k3": {"value": 0.55, "default": 0.55, "min": 0.05, "max": 0.9, "name": "Halten"}
+  },
+  "macros": {
+    "m1": {"value": 0.35, "default": 0.35, "name": "Anreißpunkt"},
+    "m2": {"value": 0.6, "default": 0.6, "name": "Kopplung"},
+    "m3": {"value": 0.6, "default": 0.6, "name": "Halten"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.08, "max": 0.5},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 1.3},
+    {"knob": "k3", "macro": "m3", "min": 0.02, "max": 0.9}
+  ],
+  "bindings": []
+}

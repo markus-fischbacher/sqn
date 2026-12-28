@@ -1,0 +1,56 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 2,
+  "name": "Phantom Keel",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "The bass note is never played directly: sines at two and three times the pitch are leaned into saturation until the fundamental appears between them, swelling over four beats. Sub adds a real sine below. Mono with glide.",
+    "tags": ["bass", "ambient", "techno", "house", "dark", "warm", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.15,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.05,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 5.637,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t*120,1)*(0.6+0.4*vel)*(gate+(1-gate)*exp(-t_off*7))*0.9/(0.55+0.19*k1)"},
+    {"id": 2, "role": "osc", "formula": "0.45*sin1(2*ph)+0.4*sin1(3*ph+0.12*sin1(beat/16))"},
+    {"id": 3, "role": "shaper", "formula": "(tanh((k1*(0.55+0.45*vel)*(1-k2+k2*(0.5-0.5*cos1(beat/4))))*(x+k3))-tanh((k1*(0.55+0.45*vel)*(1-k2+k2*(0.5-0.5*cos1(beat/4))))*k3))*0.7", "oversample": 2},
+    {"id": 4, "role": "shaper", "formula": "(0.75*x+k4*sin1(phasor(freq)))*0.95/(0.8+1.3*k4)"},
+    {"id": 5, "role": "filter", "formula": "k5+8*vel+k6*(0.5-0.5*cos1(beat/4))"}
+  ],
+  "knobs": {
+    "k1": {"value": 2.4, "default": 2.4, "min": 0.8, "max": 6, "name": "Druck"},
+    "k2": {"value": 0.45, "default": 0.45, "min": 0, "max": 0.85, "name": "Anschwellen"},
+    "k3": {"value": 0.45, "default": 0.45, "min": 0.1, "max": 0.9, "name": "Neigung"},
+    "k4": {"value": 0.25, "default": 0.25, "min": 0, "max": 0.7, "name": "Kiel"},
+    "k5": {"value": 20, "default": 20, "min": 6, "max": 48, "name": "Grenzfrequenz"},
+    "k6": {"value": 10, "default": 10, "min": 0, "max": 24, "name": "Auf"}
+  },
+  "macros": {
+    "m1": {"value": 0.4, "default": 0.4, "name": "Druck"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Anschwellen"},
+    "m3": {"value": 0.35, "default": 0.35, "name": "Sub"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 1, "max": 5},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 0.85},
+    {"knob": "k4", "macro": "m3", "min": 0, "max": 0.65},
+    {"knob": "k5", "macro": "m1", "min": 14, "max": 36},
+    {"knob": "k6", "macro": "m2", "min": 0, "max": 22}
+  ],
+  "bindings": []
+}

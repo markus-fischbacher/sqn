@@ -1,0 +1,17 @@
+{
+  "patch": "rotating-hands",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 504000,
+  "peak_dbfs": -2.3750,
+  "true_peak_dbfs": -2.3750,
+  "lufs_integrated": -18.0068,
+  "rms_dbfs": -22.0417,
+  "dc_left": 0.8974,
+  "dc_right": 1.0725,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "7acf81bc86db3be1"
+}

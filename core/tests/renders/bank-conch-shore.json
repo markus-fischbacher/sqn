@@ -1,0 +1,17 @@
+{
+  "patch": "conch-shore",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 504000,
+  "peak_dbfs": -11.2848,
+  "true_peak_dbfs": -11.2848,
+  "lufs_integrated": -17.9999,
+  "rms_dbfs": -21.5565,
+  "dc_left": -0.4851,
+  "dc_right": -0.4777,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "e291008c2d1436cc"
+}

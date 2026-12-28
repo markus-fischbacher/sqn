@@ -1,0 +1,60 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Tidal Press",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Dense chord pad that packs tighter on every beat: a triangle, saw and octave sine are pressed ever harder into soft saturation at nearly the same loudness, the filter opening with them, then let go. Brightness, Pressure, Swell Rate and Attack shape it.",
+    "tags": ["pad", "house", "techno", "warm", "sustained"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 9,
+    "unison_width": 0.8,
+    "filter_resonance": 0.18,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -4.146,
+    "scale": 0,
+    "scale_root": 0,
+    "chorus_on": 1,
+    "chorus_mix": 0.22,
+    "chorus_rate_hz": 0.4,
+    "reverb_on": 1,
+    "reverb_mix": 0.22,
+    "reverb_decay_s": 2.8
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "pow(frac(beat*k2),1.6)*(1-smoothstep(0.82,1,frac(beat*k2)))*1.3"},
+    {"id": 2, "role": "amp", "formula": "smoothstep(0,k3,t)*(0.45+0.55*vel)*(gate+(1-gate)*exp(-t_off*3))"},
+    {"id": 3, "role": "osc", "formula": "0.5*bltri(ph)+0.22*sin1(phasor(freq*2.001))+0.3*blsaw(phasor(freq*1.003))"},
+    {"id": 4, "role": "shaper", "formula": "0.55*tanh(x*(0.9+k1*s1))/tanh(0.9+k1*s1)/(1+0.14*k1*s1)", "oversample": 2},
+    {"id": 5, "role": "filter", "formula": "k4+10*vel+k1*5*s1"}
+  ],
+  "knobs": {
+    "k1": {"value": 4, "default": 4, "min": 0, "max": 7, "name": "Druck"},
+    "k2": {"value": 1, "default": 1, "min": 0.5, "max": 3, "name": "Schwellen/Beat"},
+    "k3": {"value": 0.25, "default": 0.25, "min": 0.01, "max": 2, "name": "Einschwingen"},
+    "k4": {"value": 14, "default": 14, "min": -4, "max": 40, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Helligkeit"},
+    "m2": {"value": 0.6, "default": 0.6, "name": "Druck"},
+    "m3": {"value": 0.2, "default": 0.2, "name": "Schwelltempo"},
+    "m4": {"value": 0.15, "default": 0.15, "name": "Einschwingen"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 0, "max": 7},
+    {"knob": "k2", "macro": "m3", "min": 0.5, "max": 3},
+    {"knob": "k3", "macro": "m4", "min": 0.02, "max": 2},
+    {"knob": "k4", "macro": "m1", "min": 2, "max": 34}
+  ],
+  "bindings": []
+}

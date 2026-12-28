@@ -1,0 +1,57 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Hushed Harmonics",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "One key plays a soft minor ninth chord taken from one harmonic series, so it stands perfectly still without beating; upper voices lose their felt-hammer colour first, and hard hits bring the ninth forward.",
+    "tags": ["stab", "ambient", "house", "soft", "warm", "pluck"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.14,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 10.484,
+    "scale": 0,
+    "scale_root": 0,
+    "chorus_on": 1,
+    "chorus_mix": 0.14,
+    "chorus_rate_hz": 0.3,
+    "reverb_on": 1,
+    "reverb_mix": 0.26,
+    "reverb_decay_s": 2.6,
+    "reverb_damping": 0.55,
+    "reverb_predelay_ms": 18
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "exp(-t*k1)"},
+    {"id": 2, "role": "amp", "formula": "min(t*250,1)*(0.45+0.55*vel)*pow(k1/3.2,0.3)*0.85*(0.8*s1+0.2*exp(-t*k1*0.25))*(gate+(1-gate)*exp(-t_off*9))"},
+    {"id": 3, "role": "osc", "formula": "0.24*sin1(20*phasor(freq*0.05)+k2*(0.3+0.7*vel)*s1*sin1(20*phasor(freq*0.05)))+0.19*sin1(24*phasor(freq*0.05)+k2*(0.3+0.7*vel)*s1*s1*sin1(24*phasor(freq*0.05)))+0.19*sin1(30*phasor(freq*0.05)+k2*(0.3+0.7*vel)*s1*s1*sin1(30*phasor(freq*0.05)))+0.16*sin1(36*phasor(freq*0.05)+k2*(0.3+0.7*vel)*s1*s1*s1*sin1(36*phasor(freq*0.05)))+(0.1+0.14*vel)*sin1(45*phasor(freq*0.05))*(0.4+0.6*s1)+0.11*sin1(10*phasor(freq*0.05))"},
+    {"id": 4, "role": "filter", "formula": "24+8*vel+18*s1"}
+  ],
+  "knobs": {
+    "k1": {"value": 3.2, "default": 3.2, "min": 1, "max": 8, "name": "Fallen"},
+    "k2": {"value": 0.29, "default": 0.29, "min": 0, "max": 0.45, "name": "Filz"}
+  },
+  "macros": {
+    "m1": {"value": 0.65, "default": 0.65, "name": "Hammer"},
+    "m2": {"value": 0.6, "default": 0.6, "name": "Länge"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Raum"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 6, "max": 1.5},
+    {"knob": "k2", "macro": "m1", "min": 0, "max": 0.45},
+    {"setting": "reverb_mix", "macro": "m3", "min": 0.04, "max": 0.55}
+  ],
+  "bindings": []
+}

@@ -1,0 +1,17 @@
+{
+  "patch": "night-bittern",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 480000,
+  "peak_dbfs": -12.9163,
+  "true_peak_dbfs": -12.9162,
+  "lufs_integrated": -17.9998,
+  "rms_dbfs": -18.6991,
+  "dc_left": -0.0000,
+  "dc_right": 0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "8c125838c5805764"
+}

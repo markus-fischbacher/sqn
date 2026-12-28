@@ -260,8 +260,8 @@
   "en": "Zooms to the selected node. Click a node first."
  },
  "canvas.help_default": {
-  "de": "Ziehe von einem Ausgang (rechts am Knoten) zu einem Eingang (links), um zu verbinden. Entf löst das gewählte Kabel. Zwei Finger oder Leertaste + Ziehen verschiebt, Cmd/Strg + Rad zoomt. Doppelklick auf einen Slot öffnet seine Formel.",
-  "en": "Drag from an output (right side of a node) to an input (left side) to connect. Delete removes the selected cable. Two fingers or Space + drag pans, Cmd/Ctrl + wheel zooms. Double-click a slot to open its formula."
+  "de": "Klick auf einen Knoten zeigt seine Regler. Ziehe von einem Ausgang (rechts am Knoten) zu einem Eingang (links), um zu verbinden. Entf löst das gewählte Kabel. Zwei Finger oder Leertaste + Ziehen verschiebt, Cmd/Strg + Rad zoomt.",
+  "en": "Click a node to see its controls. Drag from an output (right side of a node) to an input (left side) to connect. Delete removes the selected cable. Two fingers or Space + drag pans, Cmd/Ctrl + wheel zooms."
  },
  "canvas.hint_already": {
   "de": "Diese Verbindung gibt es schon.",

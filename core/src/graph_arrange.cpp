@@ -311,16 +311,16 @@ std::vector<SetNodePos> arrangeCanvas(const Document& d, float areaW, float area
             for (float gapX : {44.0f, 60.0f})
                 for (bool keepClear : {false, true}) candidates.push_back(layered(d, g, links, {chain, macroColumn, gapX, keepClear}));
 
-    // Clean first, then as large as the area allows (above 1.25 "show all" does not zoom anyway), then few crossings and a signal path
-    // that runs straight, then short cables.
-    using Key = std::tuple<int, int, int, int, long>;
+    // Clean first, then all of it in view, then as large as the area allows (above 1.25 "show all" does not zoom anyway), then few
+    // crossings and a signal path that runs straight, then short cables.
+    using Key = std::tuple<int, int, int, int, int, long>;
     Key best{};
     size_t pick = 0;
     int usualCrossings = 0;
     for (size_t i = 0; i < candidates.size(); ++i) {
         const LayoutScore s = scoreLayout(placed(d, g, candidates[i]), areaW, areaH);
         if (i == 0) usualCrossings = s.crossings;
-        const Key key{s.overlaps + s.throughNodes + s.backward, s.crossings > usualCrossings ? 1 : 0,
+        const Key key{s.overlaps + s.throughNodes + s.backward, s.crossings > usualCrossings ? 1 : 0, s.zoom < kMinFitZoom ? 1 : 0,
                       -static_cast<int>(std::min(s.zoom, 1.25f) * 16.0f), s.crossings + s.detours, std::lround(s.length)};
         if (i == 0 || key < best) best = key, pick = i;
     }

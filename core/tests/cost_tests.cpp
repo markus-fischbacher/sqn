@@ -7,7 +7,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -124,7 +126,7 @@ void run(Synth& s, int blocks) {
 
 void testGolden() {
     // The model numbers (ns per voice and sample, with the safety factor). A change of a weight changes these.
-    const struct { const char* name; double cost; } ref[] = {{"kick", 56.982500}, {"bass", 55.106563}, {"pad", 40.832187}};
+    const struct { const char* name; double cost; } ref[] = {{"kick", 50.197500}, {"bass", 53.381563}, {"pad", 37.382188}};
     const std::vector<PatchDef> refs = referencePatches();
     for (const auto& g : ref) {
         const PatchDef* d = findPatch(refs, g.name);
@@ -138,8 +140,8 @@ void testGolden() {
     // Worst cases of `sqn_bench --worst-case` (they use the same formula generator).
     const struct { const char* name; std::vector<Role> roles; bool expensive; int os; double cost; int voices; } worstCases[] = {
         {"cheap realistic 4x", kRealistic, false, 4, 357.125313, 14},
-        {"expensive realistic 4x", kRealistic, true, 4, 3144.028125, 1},
-        {"expensive 1 Osc + 7 Shaper 8x", kAllShaper, true, 8, 34519.205000, 0},
+        {"expensive realistic 4x", kRealistic, true, 4, 2507.963125, 2},
+        {"expensive 1 Osc + 7 Shaper 8x", kAllShaper, true, 8, 27478.560000, 0},
     };
     for (const auto& w : worstCases) {
         auto p = compiled(worstPatch(w.roles, w.expensive, w.os));
@@ -314,6 +316,53 @@ void testHeavyTestPatch() {
     CHECK(st.limitNote.code == "SQN-P034");
 }
 
+// E12 (2026-12-28): the weights of the functions were lowered. Every one stays at least twice (with the safety factor)
+// what one instruction was measured to cost on the M3 Pro (ns per voice and sample, `sqn_bench --cost-ops`, 48
+// distinct terms each; docs/messwerte-phase5.md, 1a), so the worst admitted patch does not come from them.
+void testWeightsAboveMeasured() {
+    const struct { Op op; double measured; } fns[] = {
+        {Op::Sin, 0.96}, {Op::Cos, 1.00}, {Op::Tanh, 1.31}, {Op::Exp, 0.98}, {Op::Exp2, 0.88}, {Op::Log, 0.76},
+        {Op::Log2, 0.78}, {Op::Sin1, 1.48}, {Op::Cos1, 1.50}, {Op::Arcsin, 1.39}, {Op::Arccos, 1.30}, {Op::Arctan, 0.97},
+        {Op::Mtof, 1.02}, {Op::Ftom, 0.96}, {Op::Db, 0.88}, {Op::Floor, 0.27}, {Op::Ceil, 0.29}, {Op::Round, 0.43},
+        {Op::Frac, 0.28}, {Op::Tri, 0.43}, {Op::Saw, 0.35}};
+    for (const auto& f : fns) CHECK(cost::opCost(f.op).audio * cost::model().safety >= 2.0 * f.measured);
+    // No room there (measured about as high as the table): not lowered.
+    CHECK(cost::opCost(Op::Pow).audio >= 9.5 && cost::opCost(Op::Tan).audio >= 8.3);
+    CHECK(cost::opCost(Op::TanhAdaa).audio >= 7.5 && cost::opCost(Op::ClampAdaa).audio >= 3.8);
+}
+
+// Every shipped sound keeps at least the voices it had in the first beta (v0.3.0-beta.1); limits below 32 are pinned.
+void testShippedVoiceLimits() {
+    const struct { const char* file; int beta, now; } limited[] = {
+        {"factory/cellar-weather", 18, 19},      {"factory/golden-mist", 31, 32},     {"factory/grim-swirl", 24, 27},
+        {"factory/jaw-motor", 28, 32},           {"factory/last-bounce", 31, 32},     {"factory/tin-lid", 28, 32},
+        {"factory/triple-lift", 29, 31},         {"factory/wide-dawn", 29, 30},       {"science-draft/bandlimited-saw", 18, 27},
+        {"science-draft/shepard-riser", 19, 27}, {"templates/shepard-riser", 19, 27}, {"test/heavy", 8, 8}};
+    const std::filesystem::path root = std::filesystem::path(SQN_REPO_ROOT) / "presets";
+    std::map<std::string, int> found;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+        if (entry.path().extension() != ".sqnpatch") continue;
+        std::ifstream f(entry.path(), std::ios::binary);
+        std::stringstream buf;
+        buf << f.rdbuf();
+        Session s(initDocument());
+        CHECK(s.loadFromBytes(buf.str()).ok && s.status().published);
+        std::filesystem::path name = std::filesystem::relative(entry.path(), root);
+        found[name.replace_extension().generic_string()] = s.status().cost.maxVoices;
+    }
+    CHECK(found.size() > 60);
+    for (const auto& l : limited) {
+        CHECK(found.count(l.file) == 1);
+        if (found[l.file] != l.now) std::printf("limit of %s: %d, pinned %d\n", l.file, found[l.file], l.now);
+        CHECK(l.now >= l.beta && found[l.file] == l.now);
+        found.erase(l.file);
+    }
+    for (const auto& [name, voices] : found) {
+        if (voices != kProductPolyphony) std::printf("limit of %s: %d\n", name.c_str(), voices);
+        CHECK(voices == kProductPolyphony);
+    }
+}
+
 void testSession() {
     for (const PatchDef& d : referencePatches()) {
         Session s(fromPatchDef(d));
@@ -455,6 +504,8 @@ int main() {
     testPatchSwap();
     testSession();
     testHeavyTestPatch();
+    testWeightsAboveMeasured();
+    testShippedVoiceLimits();
     testProperties();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

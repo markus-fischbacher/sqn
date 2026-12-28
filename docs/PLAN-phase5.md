@@ -23,7 +23,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Ad-hoc-Signatur, nicht notarisiert | fertig | ebd.; notarisiert wird ab Release 1.0 (E1) |
 | Installationshinweis Mac | teilweise | `packaging/mac/README.txt`, [installation.md](m3/installation.md) als Entwurf; nie mit dem echten Paket durchgegangen |
 | Installer `.pkg`, Deinstallation | teilweise | Seit 27.12.2026 in `main` (PR #229), Installationstest auf einem GitHub-Rechner grün. Liegt schon der Beta bei (Entscheidung Maxx, 27.12.2026). Probe-Installation mit dem Paket aus dem Probelauf: laut Maxx ok (27.12.2026). Browser-Download aus dem Release-Entwurf am 28.12.2026: macOS meldet „Not Opened“, „Dennoch öffnen“ funktioniert (Maxx) |
-| Windows-Paket (unsigniert) | fertig | Seit 27.12. mit Lizenztexten, Stückliste, `SOURCE.txt`, SHA-256 und Prüfungen (`tools/package_files.py`, PR #217). Auf einem echten Windows-Rechner nicht ausprobiert. Die ZIPs der **veröffentlichten** Vorschauen haben das alles noch nicht (E6) |
+| Windows-Paket (unsigniert) | fertig | Seit 27.12. mit Lizenztexten, Stückliste, `SOURCE.txt`, SHA-256 und Prüfungen (`tools/package_files.py`, PR #217). Auf einem echten Windows-Rechner nicht ausprobiert. Veröffentlicht mit `v0.3.0-beta.1` (28.12.2026); die vier alten Vorschauen ohne Lizenztexte sind gelöscht (E6) |
 | Über-Dialog | fertig | Von Dir abgenommen am 27.12.2026 (PR #218) |
 | Lizenzliste | fertig | `THIRD_PARTY_LICENSES.md`, `tools/make_sbom.py`, `tools/tests/test_make_sbom.py` |
 | Version an einer Stelle | fertig | `cmake/SqnVersion.cmake` (0.3.0) |
@@ -211,13 +211,13 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 | E3 | Nummer und Tag der Beta | Version 0.3.0, Tag `v0.3.0-beta.1` |
 | E4 | Abkürzung SQN („SQN Electronics“ gibt es schon) | Nach außen immer „Sine Qua Non“, SQN nur als Abkürzung. Markenregister: zuerst „vor der Beta prüfen“, am 27.12.2026 nachmittags aufgehoben, keine Namen sichern |
 | E5 | Windows zum Release 1.0 | 1.0 nur für den Mac, Windows als gekennzeichnete Vorschau |
-| E6 | Vier Windows-Vorschauen ohne Lizenztexte | Nach Paket 6 durch eine vollständige ersetzen, dann die alten entfernen |
+| E6 | Vier Windows-Vorschauen ohne Lizenztexte | Nach Paket 6 durch eine vollständige ersetzen, dann die alten entfernen. **Erledigt am 28.12.2026**, die Versions-Tags bleiben |
 | E7 | Beratung durch Anwalt und Steuerberater vor der Beta | Keine Beratung. Die Fragen dazu in `PLAN.md` bleiben damit unbeantwortet |
 | E8 | Meldeweg für Tester | Nur GitHub, Sicherheitslücken nicht öffentlich |
 | E9 | „Gut genug“ und „erfolgreich“ | „Gut genug“ ist das Gate dieses Plans. Für „erfolgreich“ gibt es keine Zahl |
 | E10 | Stimmen-Vorrat von 272 auf 64 begrenzen, bei Überlauf verstummt die älteste ausklingende | Ja, vor der Beta |
 | E11 | Ausklang bei allen Sampleraten angleichen | Ja, vor der Beta; bei 48 kHz bleibt alles bitgleich |
-| E12 | Stimmengrenze lockern | Erst nach der Beta |
+| E12 | Stimmengrenze lockern | Erst nach der Beta. **Umgesetzt am 28.12.2026:** kleinere Gewichte für die seit dem 24.12. schnelleren Funktionen, Budget unverändert; kein Klang bekommt weniger Stimmen (`messwerte-phase5.md`, 1a) |
 | E13 | Schalter „Nur Grundwerkzeuge“ im KI-Zugriff (nachgetragen am 27.12.2026) | Nach der Beta. Statt 26 Werkzeugen bietet SQN nur zehn an: `list_instances`, `get_patch`, `set_formula`, `set_knob`, `set_macro`, `undo`, `list_presets`, `load_preset`, `save_preset`, `get_reference`. Warum: Lokale Modelle antworten damit etwa dreimal so schnell und lösen mehr Aufgaben (`SPEC-mcp-v0.1.md`, 13.15). Gebaut, wartet auf Maxx' Blick (13.18) |
 
 ## 7. Wo `PLAN.md` und der Code auseinanderliegen

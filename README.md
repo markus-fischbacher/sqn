@@ -6,7 +6,7 @@ You type `sin1(ph) * exp(-t * 5.0)` and hear it. The UI is German or English, th
 [built-in reference](docs/help/en/reference/index.md) (also in German: [Referenz](docs/help/de/reference/index.md)),
 which is also the tooltip text under the mouse in the formula field.
 
-**Status: beta in preparation** (the instrument, morphing, the simple view, the dice, the building blocks, the preset browser and the optional AI access are built).
+**Status: first beta, 0.3.0-beta.1** (the instrument, morphing, the simple view, the dice, the building blocks, the preset browser and the optional AI access are built).
 Pre-release builds are under [Releases](https://github.com/markus-fischbacher/sqn/releases); each one says which system it is for.
 Sounds and file formats can still change. Start at a low volume: a synthesizer can suddenly get very loud.
 

@@ -1,6 +1,6 @@
 # Beta-Test: Sine Qua Non – Formel-Synthesizer
 
-Stand: 27.12.2026. Entwurf für die Beta 0.3.0. Danke, dass Du Sine Qua Non (kurz SQN), den Formel-Synthesizer, testest.
+Stand: 28.12.2026, für die Beta 0.3.0-beta.1. Danke, dass Du Sine Qua Non (kurz SQN), den Formel-Synthesizer, testest.
 
 ## Was Du bekommst
 

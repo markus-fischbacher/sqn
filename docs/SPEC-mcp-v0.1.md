@@ -806,7 +806,7 @@ Geprüft wurde der Server als Ganzes, vor allem das seit 13.13 Dazugekommene: ä
 | zlib 1.3.2 | CVE-2026-85091 (`gzwrite`) | nicht eingebaut |
 | stb_image_write 1.16 | CVE-2026-102805 (Überlauf bei riesigen Bildern) | eingebaut, wird mit fremden Daten nicht aufgerufen |
 
-Zu HarfBuzz und SheenBidi (sie setzen auch Texte aus fremden Presets) ist für diese Versionen nichts bekannt. **Warum kein Update:** Die Teile kommen mit JUCE; einzeln getauscht wären sie ein eigener, ungetesteter Stand. Die Prüfung gehört vor jedes Release.
+Zu HarfBuzz und SheenBidi (sie setzen auch Texte aus fremden Presets) ist für diese Versionen nichts bekannt. **Warum kein Update:** Die Teile kommen mit JUCE; einzeln getauscht wären sie ein eigener, ungetesteter Stand. Die Prüfung gehört vor jedes Release. Am 28.12.2026 vor der Beta in NVD wiederholt: seit dem 20.12. keine neuen Einträge zu diesen Teilen.
 
 **Vier kleine Punkte:**
 

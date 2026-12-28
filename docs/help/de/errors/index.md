@@ -147,3 +147,4 @@ Jede Meldung von Parser, Prüfer, Befehlsschicht, Patch-Datei, Theme-Lader, Baus
 | [SQN-M020](SQN-M020.md) | Diese Zahl kann kein Regler werden |
 | [SQN-M021](SQN-M021.md) | Neuer Klang der KI nicht gespeichert |
 | [SQN-M022](SQN-M022.md) | Entwurf der KI nicht mehr vorhanden |
+| [SQN-M023](SQN-M023.md) | Werkzeug abgeschaltet |

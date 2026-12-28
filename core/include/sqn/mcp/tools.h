@@ -54,6 +54,7 @@ struct ToolServices {
     std::chrono::steady_clock::time_point lastSave{};
     std::atomic<int> saves{0};      // files written by save_preset
     DraftStore drafts;
+    std::atomic<bool> basicTools{false};  // "basic tools only": only the tools marked basic are listed and called
     ProposalStore proposals;        // message thread only; last, its background work uses the mutex above
 };
 
@@ -88,6 +89,8 @@ struct Tool {
     std::function<ToolResult(const json::Value& arguments, ToolContext& ctx)> call;  // arguments passed inputSchema
     std::string example;      // arguments of the description, checked by the tests
     json::Value schema;       // inputSchema, parsed (filled by add)
+    bool basic = false;       // offered when "basic tools only" is on
+    std::string basicDescription;  // then instead of description, if that names a tool that is not offered; "": the same
 };
 
 // Filled before the server starts, read-only afterwards.

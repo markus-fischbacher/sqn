@@ -147,6 +147,7 @@ enum class ErrorId : uint16_t {
     McpNoKnobForNumber = 7020,  // SQN-M020
     McpDraftRefused = 7021,  // SQN-M021
     McpUnknownDraft = 7022,  // SQN-M022
+    McpToolOff = 7023,  // SQN-M023
 };
 
 struct ErrorInfo {
@@ -877,6 +878,11 @@ inline constexpr ErrorInfo kErrorCatalog[] = {
      "Diesen Entwurf gibt es nicht (mehr).",
      "There is no such draft (any more).",
      nullptr, "mcp_unknown_draft", 0, nullptr, "", false},
+    {ErrorId::McpToolOff, "SQN-M023", "mcp_tool_off", "",
+     "Werkzeug abgeschaltet", "Tool switched off",
+     "Dieses Werkzeug ist abgeschaltet: „Nur Grundwerkzeuge“ ist an.",
+     "This tool is switched off: \"Basic tools only\" is on.",
+     nullptr, "mcp_tool_off", 0, nullptr, "", false},
 };
 
 inline constexpr int kErrorCatalogSize = static_cast<int>(sizeof(kErrorCatalog) / sizeof(kErrorCatalog[0]));

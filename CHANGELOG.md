@@ -3,6 +3,10 @@
 What changes for people who play Sine Qua Non (formula synthesizer). Newest first. Versions are the tags on
 [GitHub](https://github.com/markus-fischbacher/sqn/releases); sounds and file formats can still change before version 1.0.
 
+## Unreleased
+
+- **AI access: "Basic tools only".** A new switch for small AI models on your computer: the AI gets 10 instead of 26 tools and answers faster. It is off unless you switch it on.
+
 ## 0.3.0-beta.1 - 2026-12-28
 
 The first beta. Changes since the preview `v0.2.0-preview.4`.

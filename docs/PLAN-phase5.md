@@ -218,7 +218,7 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 | E10 | Stimmen-Vorrat von 272 auf 64 begrenzen, bei Überlauf verstummt die älteste ausklingende | Ja, vor der Beta |
 | E11 | Ausklang bei allen Sampleraten angleichen | Ja, vor der Beta; bei 48 kHz bleibt alles bitgleich |
 | E12 | Stimmengrenze lockern | Erst nach der Beta |
-| E13 | Schalter „Nur Grundwerkzeuge“ im KI-Zugriff (nachgetragen am 27.12.2026) | Nach der Beta. Statt 26 Werkzeugen bietet SQN nur zehn an: `list_instances`, `get_patch`, `set_formula`, `set_knob`, `set_macro`, `undo`, `list_presets`, `load_preset`, `save_preset`, `get_reference`. Warum: Lokale Modelle antworten damit etwa dreimal so schnell und lösen mehr Aufgaben (`SPEC-mcp-v0.1.md`, 13.15) |
+| E13 | Schalter „Nur Grundwerkzeuge“ im KI-Zugriff (nachgetragen am 27.12.2026) | Nach der Beta. Statt 26 Werkzeugen bietet SQN nur zehn an: `list_instances`, `get_patch`, `set_formula`, `set_knob`, `set_macro`, `undo`, `list_presets`, `load_preset`, `save_preset`, `get_reference`. Warum: Lokale Modelle antworten damit etwa dreimal so schnell und lösen mehr Aufgaben (`SPEC-mcp-v0.1.md`, 13.15). Gebaut, wartet auf Maxx' Blick (13.18) |
 
 ## 7. Wo `PLAN.md` und der Code auseinanderliegen
 

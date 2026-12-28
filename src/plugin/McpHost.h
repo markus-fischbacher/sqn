@@ -15,11 +15,12 @@ enum class McpSwitch
     Access,   // "KI-Zugriff": off by default
     Audio,    // "send audio to the AI": off by default
     Confirm,  // ask before every change: ON by default
+    Basic,    // "basic tools only": off by default
 };
 
 struct McpState
 {
-    bool access = false, audio = false, confirm = true;
+    bool access = false, audio = false, confirm = true, basic = false;
     sqn::mcp::ServerStatus server;
     int wishedPort = sqn::mcp::kDefaultPort;
     std::vector<sqn::mcp::Proposal> proposals;  // oldest first, of this instance

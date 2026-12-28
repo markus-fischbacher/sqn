@@ -289,7 +289,19 @@ std::vector<Diagnostic> runMcpGen(const std::string& key) {
     req.headers = {{"host", "127.0.0.1:47800"}, {"content-type", "application/json"}, {"authorization", "Bearer " + token}};
     req.hasContentLength = true;
     std::string code;
-    if (key == "mcp_unknown_instance" || key == "mcp_plugin_busy") {
+    if (key == "mcp_tool_off") {  // refused by the protocol layer, before the tool is reached
+        ToolServices services;
+        services.basicTools = true;
+        EndpointOptions options;
+        options.services = &services;
+        Endpoint off(hub, tools, options);
+        req.headers.insert(req.headers.end(), {{"mcp-protocol-version", kProtocolVersion}, {"mcp-method", "tools/call"}, {"mcp-name", "render_preview"}});
+        req.body = std::string("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"render_preview\",\"_meta\":{") +
+                   "\"io.modelcontextprotocol/protocolVersion\":\"" + kProtocolVersion + "\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}";
+        LogEntry log;
+        (void)off.handle(req, [] { return false; }, log);
+        code = log.error;
+    } else if (key == "mcp_unknown_instance" || key == "mcp_plugin_busy") {
         ToolContext ctx{hub, [] { return false; }};
         if (key == "mcp_plugin_busy") {
             struct Host : InstanceHost {

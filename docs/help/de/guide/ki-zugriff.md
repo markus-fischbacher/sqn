@@ -58,6 +58,16 @@ Eines solltest Du wissen: Ein Preset, das die KI gespeichert hat oder das Du bei
 
 Auch dieser Schalter ist aus. Ist er an, bekommt die KI eine 4-Sekunden-Probe Deines Klangs. Manche KI-Programme können mit dem Ton nichts anfangen. Die Messwerte bekommt die KI immer, auf Wunsch auch als Bild (Pegel und Frequenzen über die Zeit) derselben Probe, nie von Deinem Spiel.
 
+## Nur Grundwerkzeuge
+
+Für kleine KI-Modelle, die auf Deinem Rechner laufen, zum Beispiel in LM Studio. Den Schalter findest Du im Reiter „Verbindung“. Er ist aus.
+
+Ist er an, bekommt die KI 10 statt 26 Werkzeuge. Kleine Modelle antworten dann schneller und verirren sich seltener. Die KI kann weiter den Klang lesen, Formeln, Regler und Macros setzen, rückgängig machen, Presets laden und speichern und die Formelsprache nachschlagen. Würfeln, Bausteine, Effekte, Slots umbauen und Probehören gehen nicht. „Ton an die KI senden“ hat dann keine Wirkung.
+
+Schaltest Du um, während Dein KI-Programm verbunden ist, verbinde es neu. Sonst kennt es oft noch die alte Liste.
+
+Fragt SQN vor jeder Änderung nach, erfährt die KI nicht, was Du entschieden hast. Sag es ihr.
+
 ## Protokoll
 
 Das Protokoll zeigt jede Anfrage mit Uhrzeit, Programm und Ergebnis, auch abgelehnte. Es bleibt nur im Speicher und enthält nie das Token.

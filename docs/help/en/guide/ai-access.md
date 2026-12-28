@@ -58,6 +58,16 @@ One thing to know: a preset the AI saved, or one you save while the guard is on,
 
 This switch is off too. When it is on, the AI gets a 4 second sample of your sound. Some AI programs cannot use the sound. The AI always gets the measured values and, if it asks, a picture (level and frequencies over time) of the same sample, never of your playing.
 
+## Basic tools only
+
+For small AI models that run on your computer, for example in LM Studio. You find the switch on the page "Connection". It is off.
+
+When it is on, the AI gets 10 instead of 26 tools. Small models then answer faster and lose their way less often. The AI can still read the sound, set formulas, knobs and macros, undo, load and save presets and look up the formula language. Dice, blocks, effects, rebuilding slots and previews are not possible. "Send sound to the AI" has no effect then.
+
+If you switch while your AI program is connected, reconnect it. Otherwise it often still knows the old list.
+
+If SQN asks before every change, the AI does not learn what you decided. Tell it.
+
 ## Log
 
 The log shows every request with time, program and result, refused ones too. It is kept in memory only and never contains the token.

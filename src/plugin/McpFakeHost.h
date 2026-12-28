@@ -19,7 +19,7 @@ struct McpFakeHost : McpHost
     McpState mcpState() override { return state; }
     void setMcpSwitch (McpSwitch s, bool on) override
     {
-        (s == McpSwitch::Access ? state.access : s == McpSwitch::Audio ? state.audio : state.confirm) = on;
+        (s == McpSwitch::Access ? state.access : s == McpSwitch::Audio ? state.audio : s == McpSwitch::Basic ? state.basic : state.confirm) = on;
         calls += std::string ("switch") + std::to_string (static_cast<int> (s)) + (on ? "+ " : "- ");
     }
     std::string mcpToken() override { return token; }

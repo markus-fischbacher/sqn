@@ -101,7 +101,14 @@ std::string tagNames() {
 
 }  // namespace
 
-const char* instructions() { return kInstructions; }
+const char* instructions(bool basic) { return basic ? kBasicInstructions : kInstructions; }
+
+std::string waitingNote(const ToolContext& ctx, const char* shows) {
+    if (ctx.services == nullptr || !ctx.services->basicTools) return {};
+    return ",\"note\":" + jsonString(std::string("The person accepts or rejects this in the SQN window, and you cannot ask for the "
+                                                "outcome: tell them, and wait for their answer before the next change. ") +
+                                    shows + " then shows whether it was accepted.");
+}
 
 void addAllTools(ToolRegistry& registry) {
     std::string settings, settingsHelp, effects, effectsHelp;
@@ -120,6 +127,8 @@ void addAllTools(ToolRegistry& registry) {
         tool.description = replaceAll(replaceAll(t.description, "@SETTINGS_HELP@", settingsHelp), "@EFFECTS_HELP@", effectsHelp);
         tool.inputSchema = replaceAll(replaceAll(replaceAll(t.inputSchema, "\"@SETTINGS@\"", settings), "\"@EFFECTS@\"", effects), "\"@TAGS@\"", tagNames());
         tool.example = t.example;
+        tool.basic = t.basic;
+        tool.basicDescription = t.basicDescription;
         for (const auto& [name, function] : functions)
             if (name == tool.name) tool.call = function;
         registry.add(std::move(tool));  // (a text without a function is not offered; the tests count them)

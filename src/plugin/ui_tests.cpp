@@ -12776,6 +12776,21 @@ void mcpTests (const juce::File& root)
     CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_confirm_off_note)));
     CHECK (mcpClick (ed, "confirm") && host.state.confirm);
 
+    // "basic tools only" (SPEC-mcp 13.18): on the page of the connection, off by default, at the smallest window
+    ed.mcpPanel()->showPage (Page::Setup);
+    {
+        auto* basic = dynamic_cast<juce::ToggleButton*> (mcpPart (ed, "basic"));
+        CHECK (basic != nullptr && ! basic->getToggleState() && basic->getWantsKeyboardFocus() && basic->getButtonText() == ui::tr (ui::Text::mcp_basic));
+        CHECK (mcpText (ed).contains (ui::tr (ui::Text::mcp_basic_hint)));
+        CHECK (mcpClick (ed, "basic") && host.state.basic);
+        CHECK (dynamic_cast<juce::ToggleButton*> (mcpPart (ed, "basic"))->getToggleState());
+        CHECK (mcpClick (ed, "basic") && ! host.state.basic);
+        if (auto* view = mcpPart (ed, "basic")->findParentComponentOfClass<juce::Viewport>())
+            view->setViewPositionProportionately (0.0, 1.0);
+        shotComponent (ed, "mcp-basic");
+    }
+    ed.mcpPanel()->showPage (Page::Proposals);
+
     // the log
     host.logSome();
     ed.mcpPanel()->showPage (Page::Log);

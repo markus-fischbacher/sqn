@@ -1611,6 +1611,77 @@ void testGuide(const fs::path& dir) {
     CHECK(p.ok && p.warnings.empty());
 }
 
+// "Basic tools only" (spec 13.18): ten tools, the others refused, and no text sends the model to one of them.
+void testBasicTools(const fs::path& dir) {
+    fs::remove_all(dir);
+    Server server(dir);
+    Host& h = server.host;
+    const char* basic[] = {"get_patch",   "get_reference", "list_instances", "list_presets", "load_preset",
+                           "save_preset", "set_formula",   "set_knob",       "set_macro",    "undo"};  // in the order of the list
+    std::vector<std::string> hidden;
+    for (const Tool& t : server.tools.all())
+        if (std::find(std::begin(basic), std::end(basic), t.name) == std::end(basic)) hidden.push_back(t.name);
+    CHECK(hidden.size() == 16);
+    const auto namesNoHidden = [&hidden](const std::string& text) {
+        for (const std::string& name : hidden)
+            if (has(text, name)) {
+                std::printf("  names %s\n", name.c_str());
+                return false;
+            }
+        return true;
+    };
+    const auto listed = [&server] {
+        std::vector<std::string> names;
+        json::Value v;
+        Diagnostic err;
+        CHECK(json::parse(server.send(Server::request("tools/list", "", "")).body, v, err));
+        if (const json::Value* result = v.find("result"))
+            if (const json::Value* list = result->find("tools"))
+                for (const json::Value& t : list->items)
+                    if (const json::Value* n = t.find("name")) names.push_back(n->text);
+        return names;
+    };
+    const auto discover = [&server] { return server.send(Server::request("server/discover", "", "")).body; };
+    const auto guide = [&server] { return server.call("get_reference", "{\"name\":\"preset_guide\"}"); };
+
+    CHECK(listed().size() == 26);  // off by default
+    const std::string fullGuide = guide();
+    server.services.basicTools = true;
+    CHECK(listed() == std::vector<std::string>(std::begin(basic), std::end(basic)));
+    CHECK(namesNoHidden(server.send(Server::request("tools/list", "", "")).body));
+    CHECK(namesNoHidden(discover()));
+    CHECK(namesNoHidden(guide()) && has(guide(), "save_preset") && has(guide(), "formatVersion 5") && has(guide(), "A SERIES"));
+    CHECK(namesNoHidden(server.send(Server::request("resources/read", "sqn://preset-guide", "\"uri\":\"sqn://preset-guide\",")).body));
+    // Refused before anything else, also with arguments that would not pass the schema; nothing changes.
+    const uint64_t before = h.revision();
+    for (const std::string& name : hidden) {
+        const std::string r = server.call(name, "{}");
+        CHECK(failed(r, "SQN-M023") && has(r, "Nur Grundwerkzeuge") && has(r, "Basic tools only"));
+    }
+    CHECK(failed(server.call("set_effect", server.write("\"effects\":[]")), "SQN-M023") && h.revision() == before);
+    CHECK(has(server.call("no_such_tool", "{}"), "-32602"));
+    // The ten work, with a draft of the guide's own too.
+    CHECK(succeeded(server.call("list_instances", "{}")) && succeeded(server.call("get_patch", server.read())));
+    CHECK(succeeded(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"name\":\"Basic\"}]"))));
+    CHECK(succeeded(server.call("undo", server.write())));
+    CHECK(succeeded(server.call("save_preset", "{\"name\":\"Basic\",\"category\":\"bass\",\"draft\":" + guideExample(server) + "}")));
+
+    // Waiting for the person: the answer says what to do, without get_proposal.
+    h.confirm = h.canAsk = true;
+    const std::string change = server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k1\",\"name\":\"Ask\"}]"));
+    CHECK(succeeded(change) && has(change, "waiting") && has(change, "get_patch then shows") && namesNoHidden(change));
+    std::this_thread::sleep_for(milliseconds(1100));  // one save a second
+    const std::string save = server.call("save_preset", "{\"name\":\"Basic2\",\"draft\":" + guideExample(server) + "}");
+    CHECK(succeeded(save) && has(save, "waiting") && has(save, "list_presets then shows") && namesNoHidden(save));
+
+    // Off again: everything as before, and no note.
+    server.services.basicTools = false;
+    CHECK(listed().size() == 26 && guide() == fullGuide);
+    CHECK(!has(server.call("set_knob", server.write("\"knobs\":[{\"knob\":\"k2\",\"name\":\"Full\"}]")), "\"note\""));
+    CHECK(succeeded(server.call("get_status", server.read())));
+}
+
+
 // ---------------------------------------------------------------- what the AI's first 70 presets asked for
 
 // A string member of the structured answer of `body`; "" if there is none.
@@ -2753,6 +2824,7 @@ int main(int argc, char** argv) {
     testDraftClosing(dir / "draft-closing");
     testSaveStopping(dir / "save-stopping");
     testGuide(dir / "guide");
+    testBasicTools(dir / "basic");
     testClicks(dir / "clicks");
     testClockClicks(dir / "clock_clicks");
     testSaveCheck(dir / "save-check");

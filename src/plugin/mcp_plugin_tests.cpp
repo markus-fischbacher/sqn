@@ -185,6 +185,21 @@ int main()
             a->mcp().setMcpSwitch (ui::McpSwitch::Audio, true);
             CHECK (a->mcp().mcpState().audio);
             a->mcp().setMcpSwitch (ui::McpSwitch::Audio, false);
+            // "Basic tools only": off by default, kept in the settings, and the server of the process follows at once.
+            const auto listing = [&] { return post (port, "tools/list", "", ""); };
+            CHECK (! state.basic && listing().contains ("render_preview"));
+            a->mcp().setMcpSwitch (ui::McpSwitch::Basic, true);
+            CHECK (b->mcp().mcpState().basic && ui::UserSettings::get (ui::McpLink::kBasicKey) == "1");
+            CHECK (! listing().contains ("render_preview") && listing().contains ("set_formula"));
+            a->mcp().setMcpSwitch (ui::McpSwitch::Basic, false);
+            CHECK (listing().contains ("render_preview"));
+            // Another process wrote the setting: the next look at the settings takes it over.
+            ui::UserSettings::set (ui::McpLink::kBasicKey, "1");
+            pump (1500);
+            CHECK (! listing().contains ("render_preview") && listing().contains ("set_formula"));
+            ui::UserSettings::set (ui::McpLink::kBasicKey, "0");
+            pump (1500);
+            CHECK (listing().contains ("render_preview"));
             a->mcp().setMcpSwitch (ui::McpSwitch::Access, false);
             CHECK (! a->mcp().attached() && ! a->mcp().mcpState().access && a->mcp().mcpToken().empty());  // at once
             a->mcp().setMcpSwitch (ui::McpSwitch::Access, true);

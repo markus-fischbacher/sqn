@@ -1,0 +1,17 @@
+{
+  "patch": "diving-light",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 504000,
+  "peak_dbfs": -1.6763,
+  "true_peak_dbfs": -1.6735,
+  "lufs_integrated": -17.9990,
+  "rms_dbfs": -22.0615,
+  "dc_left": -4.9470,
+  "dc_right": -8.5005,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "572d85f894be214e"
+}

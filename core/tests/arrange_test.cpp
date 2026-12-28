@@ -63,6 +63,8 @@ void check(const Document& d, const std::string& name, Totals& t) {
         const LayoutScore s = scoreLayout(next, area[0], area[1]);
         CHECK_AT(s.overlaps == 0 && s.throughNodes == 0 && s.backward == 0, name + " " + std::to_string(s.overlaps) + "/" + std::to_string(s.throughNodes) + "/" + std::to_string(s.backward));
         CHECK_AT(s.crossings <= before.crossings, name + " crossings " + std::to_string(s.crossings) + " > " + std::to_string(before.crossings));
+        // a clean usual layout that fits "show all" is never given up for one that does not (its nodes would be out of view)
+        CHECK_AT(s.zoom >= kMinFitZoom || before.zoom < kMinFitZoom || before.overlaps + before.throughNodes + before.backward > 0, name + " out of view");
         // slots stand in the order of their numbers
         float x = -1.0e9f;
         for (const SlotDoc& slot : next.slots) {

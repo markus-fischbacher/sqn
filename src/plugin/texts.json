@@ -360,16 +360,16 @@
   "en": "{node}. Click shows the knob, double-click goes to it, drag to move."
  },
  "canvas.node_morph_tooltip": {
-  "de": "{node}. Ziehen verschiebt, Entf entfernt den Knoten.",
-  "en": "{node}. Drag to move, Delete removes the node."
+  "de": "{node}. Klick zeigt die Regler, ziehen verschiebt, Entf entfernt den Knoten.",
+  "en": "{node}. Click shows the controls, drag to move, Delete removes the node."
  },
  "canvas.node_slot_tooltip": {
-  "de": "{node} ({role}), Status: {state}. Doppelklick öffnet die Formel, ziehen verschiebt.",
-  "en": "{node} ({role}), status: {state}. Double-click opens the formula, drag to move."
+  "de": "{node} ({role}), Status: {state}. Klick zeigt Formel und Regler, Doppelklick öffnet die Slot-Liste, ziehen verschiebt.",
+  "en": "{node} ({role}), status: {state}. Click shows formula and knobs, double-click opens the slot list, drag to move."
  },
  "canvas.node_tooltip": {
-  "de": "{node}. Ziehen verschiebt.",
-  "en": "{node}. Drag to move."
+  "de": "{node}. Klick zeigt die Regler, ziehen verschiebt.",
+  "en": "{node}. Click shows the controls, drag to move."
  },
  "canvas.port_audio": {
   "de": "Klang",

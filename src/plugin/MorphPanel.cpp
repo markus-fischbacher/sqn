@@ -339,9 +339,32 @@ void MorphPanel::refresh()
     xyPad.refresh();
 }
 
+void MorphPanel::setOnly (int part)
+{
+    only = part;
+    const bool pad = part == kPadOnly;
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &xyTitle, &xyPad, &cornersTitle, &clearCorners })
+        c->setVisible (pad);
+    for (auto* c : corners)
+    {
+        c->label.setVisible (pad);
+        c->combo.setVisible (pad);
+    }
+    nodesTitle.setVisible (! pad);
+    for (int i = 0; i < nodes.size(); ++i)
+        for (juce::Component* c : std::initializer_list<juce::Component*> { nodes[i]->pos.get(), &nodes[i]->a, &nodes[i]->b, &nodes[i]->method, &nodes[i]->remove })
+            c->setVisible (i == part - 1);
+}
+
 void MorphPanel::resized()
 {
     auto r = getLocalBounds().reduced (8, 4);
+    if (only >= 1 && only < kPadOnly)
+    {
+        nodesTitle.setBounds (r.removeFromTop (22));
+        layoutNode (*nodes[only - 1], r);
+        return;
+    }
     xyTitle.setBounds (r.removeFromTop (22));
     auto top = r.removeFromTop (144);
     const int side = juce::jmin (144, top.getWidth() / 2 - 4);
@@ -359,17 +382,22 @@ void MorphPanel::resized()
     nodesTitle.setBounds (r.removeFromTop (22));
     for (auto* row : nodes)
     {
-        row->pos->setBounds (r.removeFromTop (ParamControl::kRowHeight));
-        auto line = r.removeFromTop (28);
-        row->remove.setBounds (line.removeFromRight (28).reduced (0, 1));
-        line.removeFromRight (4);
-        const int w = (line.getWidth() - 8) / 3;
-        row->a.setBounds (line.removeFromLeft (w).reduced (0, 1));
-        line.removeFromLeft (4);
-        row->b.setBounds (line.removeFromLeft (w).reduced (0, 1));
-        line.removeFromLeft (4);
-        row->method.setBounds (line.reduced (0, 1));
+        layoutNode (*row, r);
         r.removeFromTop (10);
     }
+}
+
+void MorphPanel::layoutNode (NodeRow& row, juce::Rectangle<int>& r)
+{
+    row.pos->setBounds (r.removeFromTop (ParamControl::kRowHeight));
+    auto line = r.removeFromTop (28);
+    row.remove.setBounds (line.removeFromRight (28).reduced (0, 1));
+    line.removeFromRight (4);
+    const int w = (line.getWidth() - 8) / 3;
+    row.a.setBounds (line.removeFromLeft (w).reduced (0, 1));
+    line.removeFromLeft (4);
+    row.b.setBounds (line.removeFromLeft (w).reduced (0, 1));
+    line.removeFromLeft (4);
+    row.method.setBounds (line.reduced (0, 1));
 }
 }

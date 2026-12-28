@@ -57,99 +57,40 @@ juce::Point<float> CanvasView::Geom::at (float t) const
     return end();
 }
 
-struct CanvasView::KnobPopup : juce::Component
-{
-    KnobPopup (SqnProcessor& p, sqn::CanvasKind k, uint32_t i, std::function<void (const sqn::CommandResult&)> re, MacroLearn& ml) : kind (k), id (i)
-    {
-        if (kind == sqn::CanvasKind::Macro)
-        {
-            macro = std::make_unique<ParamControl> (p, sqn::ParamKind::Macro, static_cast<int> (id) - 1, true, std::move (re), ml);
-            addAndMakeVisible (*macro);
-            return;
-        }
-        effect = std::make_unique<EffectsPanel> (p, std::move (re));
-        effect->setOnly (static_cast<int> (id));
-        view.setViewedComponent (effect.get(), false);
-        view.setScrollBarsShown (true, false);
-        addAndMakeVisible (view);
-    }
-    void refresh()
-    {
-        if (macro != nullptr)
-            macro->refresh();
-        else
-            effect->refresh();
-    }
-    // As large as the controls need; a long list scrolls.
-    void fit (juce::Rectangle<int> area)
-    {
-        if (macro != nullptr)
-        {
-            setSize (104, ParamControl::kMacroCellHeight + 10);
-            return;
-        }
-        const int h = effect->preferredHeight();
-        setSize (juce::jmin (400, area.getWidth()), juce::jmin (h + 10, area.getHeight()));
-        effect->setSize (view.getWidth() - (h > view.getHeight() ? view.getScrollBarThickness() : 0), h);
-    }
-    void resized() override
-    {
-        const auto r = getLocalBounds().reduced (6, 5);
-        if (macro != nullptr)
-            macro->setBounds (r);
-        else
-            view.setBounds (r);
-    }
-    void paint (juce::Graphics& g) override
-    {
-        const auto r = getLocalBounds().toFloat().reduced (1.0f);
-        g.setColour (col::raised());
-        g.fillRoundedRectangle (r, 6.0f);
-        g.setColour (col::accent());
-        g.drawRoundedRectangle (r, 6.0f, 1.5f);
-    }
-    const sqn::CanvasKind kind;
-    const uint32_t id;
-    std::unique_ptr<ParamControl> macro;
-    std::unique_ptr<EffectsPanel> effect;
-    juce::Viewport view;  // after `effect`: it lets go of the panel first
-};
-
 void CanvasView::openControls (sqn::CanvasKind kind, uint32_t id)
 {
-    if (knob != nullptr && knob->kind == kind && knob->id == id)
+    if (popup != nullptr && popup->kind == kind && popup->id == id)
         return;
-    knob = std::make_unique<KnobPopup> (proc, kind, id, reportError, learn);
-    addAndMakeVisible (*knob);
-    placeKnob();
+    closeControls();
+    popup = std::make_unique<CanvasPopup> (proc, kind, id, reportError, learn, kind == sqn::CanvasKind::Slot && makeSlotRow ? makeSlotRow (id) : nullptr);
+    if (popup->slot != nullptr)
+    {
+        // Not from inside the field's own key press.
+        popup->slot->formulaField().onEscapeKey = [safe = juce::Component::SafePointer<CanvasView> (this)]
+        {
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); });
+        };
+        popup->slot->onLegendToggled = [this] (sqn::SlotId, bool) { placeControls(); };
+    }
+    addAndMakeVisible (*popup);
+    placeControls();
 }
 
-void CanvasView::closeKnob() { knob.reset(); }
-
-ParamControl* CanvasView::openedKnob() const { return knob != nullptr ? knob->macro.get() : nullptr; }
-EffectsPanel* CanvasView::openedEffect() const { return knob != nullptr ? knob->effect.get() : nullptr; }
-
-void CanvasView::placeKnob()
+void CanvasView::closeControls()
 {
-    if (knob == nullptr)
+    if (popup != nullptr && popup->slot != nullptr)
+        popup->slot->flush();  // while it is still there: what was typed a moment ago counts
+    popup.reset();
+}
+
+void CanvasView::placeControls()
+{
+    if (popup == nullptr)
         return;
-    const auto r = nodeRect (knob->kind, knob->id);
+    const auto r = nodeRect (popup->kind, popup->id);
     const auto node = juce::Rectangle<float> (toScreen (r.getTopLeft()), toScreen (r.getBottomRight())).toNearestInt();
-    const auto area = canvasArea();
-    knob->fit (area);
-    knob->setVisible (area.intersects (node));
-    // Beside the node, not over it: the second click of a double-click must reach the node.
-    constexpr int gap = 4;
-    const int w = knob->getWidth(), h = knob->getHeight();
-    auto at = juce::Rectangle<int> (node.getCentreX() - w / 2, node.getBottom() + gap, w, h);
-    if (at.getBottom() > area.getBottom())
-    {
-        if (node.getY() - gap - h >= area.getY())
-            at.setY (node.getY() - gap - h);
-        else
-            at.setPosition (node.getX() - gap - w >= area.getX() ? node.getX() - gap - w : node.getRight() + gap, node.getCentreY() - h / 2);
-    }
-    knob->setBounds (at.constrainedWithin (area));
+    popup->setVisible (canvasArea().intersects (node));
+    popup->place (node, canvasArea());
 }
 
 CanvasView::CanvasView (SqnProcessor& p, sqn::curves::CurveSource& cs, std::function<void (const sqn::CommandResult&)> re, MacroLearn& ml)
@@ -179,7 +120,7 @@ void CanvasView::retext()
     fitSelBtn.setTooltip (tr (Text::canvas_fit_selection_tooltip));
     arrangeBtn.setButtonText (tr (Text::canvas_arrange));
     arrangeBtn.setTooltip (tr (Text::canvas_arrange_tooltip));
-    closeKnob();  // its texts are in the old language
+    closeControls();  // its texts are in the old language
     resized();
     repaint();
 }
@@ -213,7 +154,7 @@ void CanvasView::resized()
         needsFit = false;
         fitAll();
     }
-    placeKnob();
+    placeControls();
 }
 
 juce::Rectangle<float> CanvasView::contentBounds() const
@@ -241,7 +182,7 @@ void CanvasView::zoomToRect (juce::Rectangle<float> r, float maxZoom)
     const juce::Point<float> size (a.getWidth() / zoom_, a.getHeight() / zoom_);
     origin.x = r.getWidth() <= size.x ? r.getCentreX() - size.x * 0.5f : r.getX() - margin / zoom_;
     origin.y = r.getHeight() <= size.y ? r.getCentreY() - size.y * 0.5f : r.getY() - margin / zoom_;
-    placeKnob();
+    placeControls();
     repaint();
 }
 
@@ -682,7 +623,7 @@ void CanvasView::zoomAt (juce::Point<float> screen, float factor)
     zoom_ = juce::jlimit (kMinZoom, kMaxZoom, zoom_ * factor);
     const auto a = canvasArea().getPosition().toFloat();
     origin = before - (screen - a) / zoom_;  // the canvas point under the cursor stays under it
-    placeKnob();
+    placeControls();
     repaint();
 }
 
@@ -690,7 +631,7 @@ void CanvasView::panBy (float dx, float dy)
 {
     origin.x -= dx / zoom_;
     origin.y -= dy / zoom_;
-    placeKnob();
+    placeControls();
     repaint();
 }
 
@@ -731,11 +672,11 @@ void CanvasView::refresh()
         sel = Sel::None;
     if (sel == Sel::Edge && std::find (graph_.edges.begin(), graph_.edges.end(), selEdge) == graph_.edges.end())
         sel = Sel::None;
-    if (knob != nullptr && graph_.find (knob->kind, knob->id) == nullptr)
-        closeKnob();  // no macro drives the effect any more: its node is gone
-    if (knob != nullptr)
-        knob->refresh();
-    placeKnob();
+    if (popup != nullptr && graph_.find (popup->kind, popup->id) == nullptr)
+        closeControls();  // no macro drives the effect any more: its node is gone
+    if (popup != nullptr)
+        popup->refresh();
+    placeControls();
     updateTimer();
     repaint();
 }
@@ -1073,8 +1014,8 @@ void CanvasView::press (juce::Point<float> s, bool spaceHeld)
         return;
     }
     const Hit h = hitAt (s);
-    if (knob != nullptr && ! (h.kind == Hit::Node && h.nodeKind == knob->kind && h.nodeId == knob->id))
-        closeKnob();
+    if (popup != nullptr && ! (h.kind == Hit::Node && h.nodeKind == popup->kind && h.nodeId == popup->id))
+        closeControls();
     switch (h.kind)
     {
         case Hit::Port:
@@ -1155,7 +1096,7 @@ void CanvasView::dragTo (juce::Point<float> s)
             {
                 v->rect.setPosition (p);
                 dragMoved = true;
-                placeKnob();
+                placeControls();
                 routeAll();
                 findSplice();
                 repaint();
@@ -1219,8 +1160,8 @@ void CanvasView::release (juce::Point<float> s)
         case Drag::Node:
         {
             juce::String done;
-            if (! dragMoved && dragKind == sqn::CanvasKind::Macro)
-                openKnob (static_cast<int> (dragId) - 1);
+            if (! dragMoved)
+                openControls (dragKind, dragId);
             if (dragMoved)
             {
                 if (hasSplice)
@@ -1296,31 +1237,42 @@ void CanvasView::hover (juce::Point<float> s)
         hoverTip = tip;
 }
 
+// A double-click goes to the controls in their tab.
 void CanvasView::doubleClick (juce::Point<float> s)
 {
     const Hit h = hitAt (s);
-    if (h.kind == Hit::Node && h.nodeKind == sqn::CanvasKind::Slot && onOpenSlot)
-        onOpenSlot (h.nodeId);
-    if (h.kind == Hit::Node && h.nodeKind == sqn::CanvasKind::Macro)
+    if (h.kind != Hit::Node)
+        return;
+    closeControls();
+    if (h.nodeKind == sqn::CanvasKind::Slot)
     {
-        closeKnob();
-        if (auto* nav = findParentComponentOfClass<Navigator>())
-            nav->goTo ({ sqn::TargetKind::Macro, static_cast<int> (h.nodeId) - 1 });
+        if (onOpenSlot)
+            onOpenSlot (h.nodeId);
+        return;
     }
-    if (h.kind == Hit::Node && h.nodeKind == sqn::CanvasKind::Effect)
+    using S = sqn::Setting;
+    sqn::Target target;
+    switch (h.nodeKind)
     {
-        closeKnob();
-        const auto* v = viewOf (h.nodeKind, h.nodeId);
-        using S = sqn::Setting;
-        const auto mix = h.nodeId == 1 ? S::ChorusMix : h.nodeId == 2 ? S::DelayMix : S::ReverbMix;
-        int setting = -1;  // the line of the node that was meant
-        float best = 0.0f;
-        for (const auto& p : v->node.ports)
-            if (const float away = std::abs (portPos (*v, { h.nodeKind, h.nodeId, p.fn, p.param }).y - toCanvas (s).y); setting < 0 || away < best)
-                setting = p.param, best = away;
-        if (auto* nav = findParentComponentOfClass<Navigator>(); nav != nullptr)
-            nav->goTo ({ sqn::TargetKind::Setting, setting >= 0 ? setting : static_cast<int> (mix) });
+        case sqn::CanvasKind::Slot: return;
+        case sqn::CanvasKind::Macro: target = { sqn::TargetKind::Macro, static_cast<int> (h.nodeId) - 1 }; break;
+        case sqn::CanvasKind::Morph: target = { sqn::TargetKind::Morph, static_cast<int> (h.nodeId) - 1 }; break;
+        case sqn::CanvasKind::Xy: target = { sqn::TargetKind::Xy, 0 }; break;
+        case sqn::CanvasKind::Output: target = { sqn::TargetKind::Setting, static_cast<int> (S::VoiceMode) }; break;
+        case sqn::CanvasKind::Effect:
+        {
+            const auto* v = viewOf (h.nodeKind, h.nodeId);
+            int setting = static_cast<int> (h.nodeId == 1 ? S::ChorusMix : h.nodeId == 2 ? S::DelayMix : S::ReverbMix);
+            float best = 1.0e9f;  // the line of the node that was meant
+            for (const auto& p : v->node.ports)
+                if (const float away = std::abs (portPos (*v, { h.nodeKind, h.nodeId, p.fn, p.param }).y - toCanvas (s).y); away < best)
+                    setting = p.param, best = away;
+            target = { sqn::TargetKind::Setting, setting };
+            break;
+        }
     }
+    if (auto* nav = findParentComponentOfClass<Navigator>())
+        nav->goTo (target);
 }
 
 sqn::DisconnectIssue CanvasView::cutEdge (const sqn::GraphEdge& e)
@@ -1454,10 +1406,10 @@ bool CanvasView::keyPressed (const juce::KeyPress& k)
         return true;
     }
     if (k == juce::KeyPress::deleteKey || k == juce::KeyPress::backspaceKey)
-        return deleteSelection();
-    if (k == juce::KeyPress::escapeKey && knob != nullptr)
+        return popup != nullptr && popup->hasKeyboardFocus (true) ? false : deleteSelection();  // a key for the popup's controls, not for the node
+    if (k == juce::KeyPress::escapeKey && popup != nullptr)
     {
-        closeKnob();
+        closeControls();
         grabKeyboardFocus();
         return true;
     }

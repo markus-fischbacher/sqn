@@ -48,6 +48,9 @@ public:
     juce::TextButton& removeButton (int node) { return nodes[node]->remove; }
     juce::ComboBox& cornerCombo (int i) { return corners[i]->combo; }
     juce::TextButton& clearCornersButton() { return clearCorners; }
+    static constexpr int kPadOnly = 5;
+    void setOnly (int part);  // the canvas: morph node 1 to 4, or kPadOnly for the pad with its corners. Once, for good.
+    int preferredHeight() const { return only == 0 ? kPreferredHeight : only == kPadOnly ? 22 + 144 + 8 : 22 + ParamControl::kRowHeight + 28 + 8; }
     static constexpr int kPreferredHeight = 22 + 144 + 10 + 22 + 4 * (ParamControl::kRowHeight + 28 + 10) + 8;
 
 private:
@@ -63,6 +66,7 @@ private:
         NoWheelComboBox combo;
     };
     void build();
+    void layoutNode (NodeRow&, juce::Rectangle<int>& below);
     void applyTheme();
     void fillSources (juce::ComboBox&, int nodeBelow);  // nodeBelow: -1 all nodes (the pad), else only nodes with a smaller number
     sqn::NodeInputDoc inputOf (int comboId) const;
@@ -73,6 +77,7 @@ private:
     std::function<void (const sqn::CommandResult&)> reportError;
     MacroLearn& learn;
     bool refreshing = false;
+    int only = 0;
     std::string sourcesKey;
     XyPad xyPad;
     juce::Label xyTitle, cornersTitle, nodesTitle;

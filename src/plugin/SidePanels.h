@@ -215,6 +215,7 @@ public:
     SoundPanel (SqnProcessor&, std::function<void (const sqn::CommandResult&)> reportError, MacroLearn&);
     void refresh();
     void retext();  // the language changed
+    void setOnly (std::vector<sqn::Setting>);  // the canvas: these settings and nothing else. Once, for good.
     int preferredHeight() const;  // kPreferredHeight plus a band under the control a macro drives
     juce::String voicesLabelText() const { return voices->labelText(); }
     ParamControl* macro (int i) { return macros[i]; }  // tests
@@ -230,6 +231,7 @@ private:
     SqnProcessor& proc;
     std::function<void (const sqn::CommandResult&)> reportError;
     MacroLearn& learn;
+    bool some = false;  // setOnly
     SettingControl* voices = nullptr;  // its label shows the voice cap of the cost rule
     juce::OwnedArray<ParamControl> macros;
     juce::OwnedArray<SettingControl> settings;
@@ -280,6 +282,8 @@ public:
     void refresh();
     void retext();  // the language changed
     int shownKnobs() const { return rows.size(); }
+    void setOnlySlot (sqn::SlotId id) { only = id; refresh(); }  // the canvas: the knobs of one slot, no text when there are none
+    int preferredHeight() const;  // of all rows
     ParamControl* row (int i) { return rows[i]; }  // tests
     void highlightKnob (int k) { for (auto* r : rows) r->setHighlighted (r->paramIndex() == k); }  // -1 = none
     void resized() override;
@@ -291,6 +295,7 @@ private:
     std::function<void (const sqn::CommandResult&)> reportError;
     MacroLearn& learn;
     std::vector<int> shown;
+    sqn::SlotId only = 0;
     juce::OwnedArray<ParamControl> rows;
     juce::Label empty;
     juce::Viewport view;

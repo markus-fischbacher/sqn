@@ -902,8 +902,26 @@ void SoundPanel::build()
     add (S::ScaleRoot, tr (Text::setting_scale_root), {}, std::move (roots));
 }
 
+void SoundPanel::setOnly (std::vector<sqn::Setting> which)
+{
+    some = true;
+    macroTitle.setVisible (false);
+    settingTitle.setVisible (false);
+    for (auto* m : macros)
+        m->setVisible (false);
+    for (auto* s : settings)
+        s->setVisible (std::find (which.begin(), which.end(), s->settingId()) != which.end());
+}
+
 int SoundPanel::preferredHeight() const
 {
+    if (some)
+    {
+        int h = 8;
+        for (auto* c : settings)
+            h += c->isVisible() ? c->preferredHeight() : 0;
+        return h;
+    }
     int h = kPreferredHeight;
     for (auto* c : settings)
         h += c->preferredHeight() - SettingControl::kHeight;
@@ -947,6 +965,13 @@ void SoundPanel::refresh()
 void SoundPanel::resized()
 {
     auto r = getLocalBounds().reduced (8, 4);
+    if (some)
+    {
+        for (auto* s : settings)
+            if (s->isVisible())
+                s->setBounds (r.removeFromTop (s->preferredHeight()));
+        return;
+    }
     macroTitle.setBounds (r.removeFromTop (22));
     auto grid = r.removeFromTop (2 * ParamControl::kMacroCellHeight);
     const int w = grid.getWidth() / 4;
@@ -1186,7 +1211,7 @@ void KnobPanel::applyTheme()
 
 void KnobPanel::refresh()
 {
-    const auto now = sqn::usedKnobs (proc.session().document());
+    const auto now = sqn::usedKnobs (proc.session().document(), only);
     if (now != shown)
     {
         shown = now;
@@ -1197,8 +1222,16 @@ void KnobPanel::refresh()
     }
     for (auto* r : rows)
         r->refresh();
-    empty.setVisible (rows.isEmpty());
+    empty.setVisible (rows.isEmpty() && only == 0);
     resized();  // a connected knob has a taller row (the range band)
+}
+
+int KnobPanel::preferredHeight() const
+{
+    int h = rows.isEmpty() ? 0 : 8;
+    for (auto* r : rows)
+        h += r->preferredHeight();
+    return h;
 }
 
 void KnobPanel::resized()

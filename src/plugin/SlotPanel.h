@@ -189,6 +189,7 @@ public:
     static int curveWidthFor (int contentWidth);
     // kHeight plus the legend when it is shown (it needs the width to wrap its lines).
     int preferredHeight (int width) const;
+    void setCompact() { compactRow = true; resized(); }  // the canvas's popup: a lower formula and curve, no empty line of options. Once, for good.
     bool legendShown() const { return legendOn; }
     void setLegendShown (bool on);  // from the owner: the default or the choice made earlier in this session
     std::function<void (sqn::SlotId, bool)> onLegendToggled;  // the person clicked the toggle (the owner remembers it and lays out again)
@@ -207,6 +208,9 @@ private:
     void updateLegend();
     void updateBlockHint();
     void updateBlock();
+    bool compactRow = false;
+    int blockHeight() const { return compactRow ? 76 : kBlockHeight; }
+    int optionsHeight() const { return compactRow && ! pitch.isVisible() && ! oversample.isVisible() ? 0 : 28; }  // with the gap under it
 
     SqnProcessor& proc;
     sqn::SlotId id_;
@@ -280,7 +284,10 @@ public:
     void flush();
     void setAssist (FormulaAssist*);  // formula help for every field (the editor owns it)
     int rowCount() const { return rows.size(); }
-    bool anyErrorHeldBack() const { for (auto* r : rows) if (r->errorHeldBack()) return true; return false; }
+    // A row for the same slot outside the list (the canvas shows it at the node). The list knows it: flush() and the held-back errors count for it too.
+    std::unique_ptr<SlotRow> makeGuest (sqn::SlotId);
+    SlotRow* guestRow() const { return guest.getComponent(); }  // null = none
+    bool anyErrorHeldBack() const { if (guest != nullptr && guest->errorHeldBack()) return true; for (auto* r : rows) if (r->errorHeldBack()) return true; return false; }
     SlotRow* row (int i) { return rows[i]; }
     sqn::curves::CurveSource& curves() { return curveSource; }
     static sqn::SlotDoc newSlot (const sqn::Document&);  // what "+ Slot" adds (the canvas menu uses the same)
@@ -309,6 +316,7 @@ private:
     FormulaAssist* assist = nullptr;
     sqn::curves::CurveSource curveSource;  // compiled once for all curves of the list
     juce::OwnedArray<SlotRow> rows;
+    juce::Component::SafePointer<SlotRow> guest;
     SlotBar buttons;
 };
 }

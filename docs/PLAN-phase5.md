@@ -43,7 +43,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Installation auf sauberem Rechner | fehlt | Mit SQN nie ausgeführt, auch kein Lauf in der CI |
 | Einsteiger-Test (fünf Personen) | fehlt | Skript als Entwurf ([einsteiger-test.md](m3/einsteiger-test.md)); auch die Testperson aus Phase 2 hat kein Ergebnis geliefert |
 | Fehlerklassen A und B | fehlt als Liste | Keine Issues und keine Labels, die eine Klasse tragen. „Keine offenen Fehler“ ist so nicht messbar |
-| Preset-Bank | teilweise | 34 Werks-Presets laut `CHANGELOG.md`, Ziel 100 bis zum Release |
+| Preset-Bank | fast fertig | 99 Werks-Presets seit 28.12.2026 (PR #251), in der ersten Beta 34; Ziel 100 bis zum Release |
 | Englische Fassung der Specs | fehlt | `PLAN.md`: spätestens vor dem ersten öffentlichen Release |
 | Name und Marke, AU-Codes, Markenrichtlinie | entfällt für die Beta | Entscheidung Maxx, 27.12.2026: Er will keine Namen sichern, die Registersuche ist derzeit nicht nötig. Die Websuche ist gemacht. AU-Codes `Klrw`/`Sqn1` bleiben fest |
 | Beratung Anwalt und Steuerberater | entfällt | Entscheidung E7 |
@@ -125,6 +125,7 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 - **Ohne Dich:** Entwürfe bauen und messen, Hörmappen.
 - **Braucht Dich:** Jedes Preset hören und abnehmen.
 - **Beweis:** `sqn_bank_*`, `sqn_factory_levels`, Referenz-Wiedergaben.
+- **Stand 28.12.2026:** 99 Werks-Presets in `main`, alle von Maxx nach Gehör abgenommen.
 
 **12. Installer** (mittel)
 - **Ziel:** Ein `.pkg` für Plugin und App. **Warum:** Entschieden für Phase 5; das ZIP verlangt Handarbeit.

@@ -4404,6 +4404,7 @@ void canvasTests()
         cv.doubleClick (at);
         CHECK (cv.openedEffect() == nullptr && ed.currentTab() == 4);
         ed.showTab (kTabCanvas);
+        pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);
         cv.press (at, false);
         CHECK (cv.openedEffect() != nullptr);
         CHECK (proc.undo().ok);  // no macro on it any more: the node goes, and its controls with it

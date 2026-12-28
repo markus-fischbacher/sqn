@@ -147,6 +147,9 @@ bool runsThrough(const std::vector<Point2>& line, const Box& box);
 int crossingCount(const Graph& graph, const std::vector<Cable>& cables);
 
 // ---- "Arrange" (graph_arrange.cpp)
+// "Show all" zooms out no further: below, the text is too small to read, and what does not fit is out of view.
+inline constexpr float kMinFitZoom = 0.55f;
+
 // How a layout (the positions in the document) does: faults, crossings, cable length and the zoom at which all of it fits the area.
 struct LayoutScore {
     int overlaps = 0, throughNodes = 0, backward = 0, crossings = 0;

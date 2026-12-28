@@ -180,9 +180,9 @@ void CanvasView::zoomToRect (juce::Rectangle<float> r, float maxZoom)
     if (r.isEmpty() || a.isEmpty())
         return;
     const float margin = 24.0f;
-    // Readable first: below 0.55 the text is too small, so a wide patch gets that zoom and is panned instead.
+    // Readable first: below kMinFitZoom the text is too small, so a wide patch gets that zoom and is panned instead.
     const float fit = juce::jmin ((a.getWidth() - 2 * margin) / r.getWidth(), (a.getHeight() - 2 * margin) / r.getHeight());
-    zoom_ = juce::jlimit (0.55f, maxZoom, fit);
+    zoom_ = juce::jlimit (sqn::kMinFitZoom, maxZoom, fit);
     zoom_ = juce::jlimit (kMinZoom, kMaxZoom, zoom_);
     const juce::Point<float> size (a.getWidth() / zoom_, a.getHeight() / zoom_);
     origin.x = r.getWidth() <= size.x ? r.getCentreX() - size.x * 0.5f : r.getX() - margin / zoom_;

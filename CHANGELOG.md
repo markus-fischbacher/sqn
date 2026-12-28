@@ -8,6 +8,7 @@ What changes for people who play Sine Qua Non (formula synthesizer). Newest firs
 - **AI access: "Basic tools only".** A new switch for small AI models on your computer: the AI gets 10 instead of 26 tools and answers faster. It is off unless you switch it on.
 - Many expensive sounds now get more voices at once: formulas with `sin`, `exp`, `tanh` and similar functions were counted as more costly than they are.
   No sound gets fewer voices.
+- "Arrange" on the canvas could leave nodes out of view in a small window although a layout that fits was there.
 
 ## 0.3.0-beta.1 - 2026-12-28
 

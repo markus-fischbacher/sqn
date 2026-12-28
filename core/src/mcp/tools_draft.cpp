@@ -277,12 +277,20 @@ constexpr const char* kExamplePatch = R"json({
 {"setting":"filter_resonance","macro":"m1","min":0.15,"max":0.45}]
 })json";
 
-constexpr const char* kGuide =
+// The guide in pieces: with "basic tools only" it must not send the model to a tool that is not offered (spec 13.18).
+constexpr const char* kGuideIntro =
     "Work on your own: write a draft, render_preview it with \"draft\", correct it, then save_preset with \"draft\". Do not ask the "
     "person after every step. A preview answers draft_id: send that instead of the draft, with \"changes\" for what you alter (a "
     "formula, a knob, a macro, a setting), to render_preview and save_preset. First read two or three factory presets of the category (list_presets, get_preset). When all are done, finish with one short list of what you saved. A draft never touches the sound the "
     "person is playing. render_preview with \"preset_id\" plays a saved preset.\n"
-    "\n"
+    "\n";
+constexpr const char* kGuideIntroBasic =
+    "Work on your own: write a draft and save_preset it with \"draft\": it is played, checked and levelled, and a bad one is refused "
+    "with the reason. Do not ask the person after every step. The answer has draft_id: send that instead of the draft, with "
+    "\"changes\" for what you alter (a formula, a knob, a macro, a setting). When all are done, finish with one short list of what "
+    "you saved. A draft never touches the sound the person is playing.\n"
+    "\n";
+constexpr const char* kGuideStructure =
     "STRUCTURE. A draft is a .sqnpatch JSON object: format \"sqn-patch\", formatVersion 5, languageVersion 1 (2 if a formula uses "
     "a function of version 2), meta, settings, slots, knobs, macros, macroBindings. Missing values are defaults. "
     "Presets you read may carry an older formatVersion with other fields: learn the sound from them, write version 5.\n"
@@ -301,8 +309,12 @@ constexpr const char* kGuide =
     "HELPERS. There are no variables: a pitch slot that no osc names in pitchSource is a free place for a value that later slots "
     "read as s1.. . Only shaper slots take \"oversample\".\n"
     "STEP CLOCKS. A pitch slot that jumps (e.g. frac(beat * 4) / 4) and that an osc or shaper formula reads must have the role "
-    "osc: pitch slots are computed every 32 samples and interpolated, so every jump clicks. render_preview and save_preset report "
-    "it as clock_clicks.\n"
+    "osc: pitch slots are computed every 32 samples and interpolated, so every jump clicks. ";
+constexpr const char* kGuideStepFull =
+    "render_preview and save_preset report it as clock_clicks.\n";
+constexpr const char* kGuideStepBasic =
+    "save_preset reports it as clock_clicks.\n";
+constexpr const char* kGuideRules =
     "SEQUENCES. A note_index slot counts steps in settings scale (a number, see scales below) and scale_root (0 = C to 11 = B).\n"
     "FILTER: filter_type 0 low-pass, 1 high-pass, 2 band-pass; filter_resonance 0 to 1.\n"
     "EFFECTS are settings (chorus_*, delay_*, reverb_*), off by default. Block calls only work if the draft carries the copy under "
@@ -313,7 +325,8 @@ constexpr const char* kGuide =
     "SQN marks every preset saved here as made by an AI (tag ai); do not pass that tag.\n"
     "A GOOD PRESET. It sounds musical over the range it is meant for (check a low and a high note). The amp makes it end: it falls "
     "with t_off. Two to four macros change something you can clearly hear over their whole travel. It is not costly: few oversampled "
-    "shapers, little unison. Look up functions with get_reference.\n"
+    "shapers, little unison. Look up functions with get_reference.\n";
+constexpr const char* kGuideListening =
     "LISTENING WITHOUT EARS. render_preview returns \"sound\"; the orientation is measured on the factory presets (note 36 for "
     "basses and kicks, 48 otherwise), and it moves up with the note played.\n"
     "- brightness_hz, the centre of the spectrum: below 300 deep or sub bass, 300 to 700 dark or soft, 700 to 1500 medium, "
@@ -344,15 +357,39 @@ constexpr const char* kGuide =
     "CHORDS AND SEQUENCES. notes is a list of {note, start_seconds, hold_seconds, velocity}; play a pad as a chord and a bass as "
     "a short line, with bpm if the formulas use beat.\n"
     "A CHORD ON ONE KEY. If an osc or several already sound a chord or stacked intervals from one key, preview it with single notes: a "
-    "chord played on top is dense and out of key. Say \"one key plays a chord\" in the description, so the person plays it that way.\n"
+    "chord played on top is dense and out of key. Say \"one key plays a chord\" in the description, so the person plays it that way.\n";
+constexpr const char* kGuideSeries =
     "A SERIES. When you make many, give each its own idea: vary the kind of synthesis, envelope, movement, register and space, not only "
     "the values. list_presets shows what exists; do not repeat it. Keep one clear pitch: slides, falls and jumps at the attack are an "
-    "effect for a few, not a habit. Presets the person kept are the best guide to their taste: read some.\n"
+    "effect for a few, not a habit. Presets the person kept are the best guide to their taste: read some.\n";
+constexpr const char* kGuideRefused =
     "REFUSED. The error says the reason (silent, never_ends, level, invalid_audio, or a compile error) and what was measured: "
-    "correct the draft and try again. A preview of a draft tells the same in save_check (pass it the category). Limits: one save per second and 500 per program run; a limit error says with retry and "
-    "retry_after_seconds whether and when to try again. A taken name gives a free suggestion.\n"
+    "correct the draft and try again. ";
+constexpr const char* kGuideRefusedPreview =
+    "A preview of a draft tells the same in save_check (pass it the category). ";
+constexpr const char* kGuideLimits =
+    "Limits: one save per second and 500 per program run; a limit error says with retry and "
+    "retry_after_seconds whether and when to try again. A taken name gives a free suggestion.\n";
+constexpr const char* kGuideConfirm =
     "CONFIRMATION. If the person has it on (default), save_preset answers {proposal_id, state: \"waiting\"}; at most 20 new "
     "sounds wait at once. Ask get_proposal and tell the person they have to accept. Only the person can switch it off.\n";
+constexpr const char* kGuideConfirmBasic =
+    "CONFIRMATION. If the person has it on (default), save_preset answers state \"waiting\"; at most 20 new sounds wait at "
+    "once. Tell the person they have to accept in the SQN window. Only the person can switch it off.\n";
+
+std::string guideText(bool basic) {
+    std::string o = basic ? kGuideIntroBasic : kGuideIntro;
+    o += kGuideStructure;
+    o += basic ? kGuideStepBasic : kGuideStepFull;
+    o += kGuideRules;
+    if (!basic) o += kGuideListening;  // all about render_preview
+    o += kGuideSeries;
+    o += kGuideRefused;
+    if (!basic) o += kGuideRefusedPreview;
+    o += kGuideLimits;
+    o += basic ? kGuideConfirmBasic : kGuideConfirm;
+    return o;
+}
 
 std::string example() {
     json::Value v;
@@ -364,8 +401,8 @@ std::string example() {
 
 }  // namespace
 
-std::string presetGuideJson() {
-    std::string o = "{\"name\":" + jsonString(kPresetGuideName) + ",\"guide\":" + jsonString(kGuide) + ",\"roles\":[";
+std::string presetGuideJson(bool basic) {
+    std::string o = "{\"name\":" + jsonString(kPresetGuideName) + ",\"guide\":" + jsonString(guideText(basic)) + ",\"roles\":[";
     bool first = true;
     for (const RoleOutputInfo& r : kRoleOutputs) {
         std::string key;

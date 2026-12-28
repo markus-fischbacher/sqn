@@ -21,6 +21,8 @@ struct ToolText {
     const char *name, *title;
     bool readOnly;
     const char *description, *inputSchema, *example;
+    bool basic;
+    const char* basicDescription;
 };
 
 using ToolFunction = std::function<ToolResult(const json::Value&, ToolContext&)>;
@@ -30,7 +32,9 @@ void addReadFunctions(Functions&);
 void addPatchFunctions(Functions&);
 void addLibraryFunctions(Functions&);
 void addRenderFunctions(Functions&);
-const char* instructions();
+const char* instructions(bool basic);
+// ,"note":... for an answer "waiting" while get_proposal is not offered; "" otherwise. `shows`: the tool that tells.
+std::string waitingNote(const ToolContext& ctx, const char* shows);
 
 inline constexpr size_t kMaxName = 128, kMaxMessage = 512, kMaxListed = 32;
 
@@ -50,7 +54,7 @@ void cleanTexts(Document& d);
 
 std::string retryMembers(int afterSeconds);
 inline constexpr const char* kPresetGuideName = "preset_guide";
-std::string presetGuideJson();
+std::string presetGuideJson(bool basic);
 
 // ---- clicks (tools_render.cpp)
 // Jumps of the loudness, which are heard as clicks (spec 5.2): {"count":n,"seconds":[...],"strength":s}. "null" for an

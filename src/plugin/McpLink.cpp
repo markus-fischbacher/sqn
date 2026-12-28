@@ -34,6 +34,8 @@ void McpLink::tick()
     if (ticks++ % kTicksPerCheck == 0)
     {
         const bool wanted = UserSettings::get (kEnabledKey) == "1";
+        // Kept in the server, not asked per request: listing the tools must not wait for the message thread.
+        service().setBasicTools (UserSettings::get (kBasicKey) == "1");
         if (wanted && ! attached())
             id = service().attach (*this);
         else if (! wanted)
@@ -94,6 +96,7 @@ McpState McpLink::mcpState()
     s.access = UserSettings::get (kEnabledKey) == "1";
     s.audio = audioAllowed();
     s.confirm = confirmRequired();
+    s.basic = UserSettings::get (kBasicKey) == "1";
     s.nowMs = juce::Time::currentTimeMillis();
     const auto guard = proc.guard().view();
     s.guarded = guard.guarded;
@@ -115,8 +118,11 @@ McpState McpLink::mcpState()
 
 void McpLink::setMcpSwitch (McpSwitch which, bool on)
 {
-    const char* key = which == McpSwitch::Access ? kEnabledKey : which == McpSwitch::Audio ? kAudioKey : kConfirmKey;
+    const char* key = which == McpSwitch::Access ? kEnabledKey : which == McpSwitch::Audio ? kAudioKey
+                    : which == McpSwitch::Basic ? kBasicKey : kConfirmKey;
     UserSettings::set (key, on ? "1" : "0");
+    if (which == McpSwitch::Basic)
+        service().setBasicTools (on);
     if (which == McpSwitch::Access)
     {
         ticks = 0;  // the switch counts at once, not after the next second

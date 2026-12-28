@@ -2355,6 +2355,14 @@
   "de": "Mitgesperrt durch Slot {n}. Klick: selbst sperren.",
   "en": "Locked along by slot {n}. Click to lock it yourself."
  },
+ "mcp.basic": {
+  "de": "Nur Grundwerkzeuge",
+  "en": "Basic tools only"
+ },
+ "mcp.basic_hint": {
+  "de": "Für kleine KI-Modelle auf Deinem Rechner: Die KI bekommt 10 statt 26 Werkzeuge und antwortet schneller. Eine Probe Deines Klangs gibt es dann nicht. Dein KI-Programm kennt die neue Liste oft erst, wenn Du es neu verbindest.",
+  "en": "For small AI models on your computer: the AI gets 10 instead of 26 tools and answers faster. It gets no sample of your sound then. Your AI program often learns the new list only after you reconnect it."
+ },
  "mcp.menu": {
   "de": "KI-Zugriff …",
   "en": "AI access …"

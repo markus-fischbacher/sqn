@@ -522,7 +522,7 @@ ToolResult saveDraft(const json::Value& args, ToolContext& ctx, const std::strin
             return;
         }
         out = ToolResult::ok("{\"proposal_id\":" + jsonString(id) + ",\"state\":\"waiting\",\"instance_id\":" + jsonString(instance) + "," +
-                             level + "}");
+                             level + waitingNote(ctx, "list_presets") + "}");
         out.note = "proposal";
     };
     CallStatus s;

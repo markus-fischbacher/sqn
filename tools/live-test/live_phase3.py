@@ -37,6 +37,8 @@ def program_norm(program):
 
 
 class Phase3Checks(live_checks.FxChecks):
+    locked = staticmethod(lambda: screen_locked())  # the tests replace it
+
     def __init__(self, runner, mailbox, formats=("VST3", "AU"), only=None):
         live_checks.FxChecks.__init__(self, runner, mailbox, only)
         self.formats = list(formats)
@@ -337,7 +339,13 @@ class Phase3Checks(live_checks.FxChecks):
         shutil.copyfile(src, dst)
         self.m("sound", path=dst)
 
+    def not_while_locked(self):
+        # macOS slows Live's message thread down then: the switches come up to 1.5 s late and fall on the end of the note (28 December 2026).
+        if self.locked():
+            raise Skip("Bildschirm gesperrt: macOS bremst Live, die Wechsel kommen zu spät für diese Messung")
+
     def check_sound_switch(self):
+        self.not_while_locked()
         self.fresh("VST3", "K1")
         self.sound("hold_a")
         SQN_COVERS("P3-2.6")
@@ -354,6 +362,7 @@ class Phase3Checks(live_checks.FxChecks):
         self.result("P3-2.6", "dreimal ganzer Klangwechsel bei gehaltener Note: klingt weiter, kein Knacken", ok, self.numbers(s, load, heard))
 
     def check_preset_step(self):
+        self.not_while_locked()
         self.fresh("VST3", "K1p")
         ratios = []
         for program in (PAD, BASS):  # how "clicky" each sound is by itself (a saw is not a sine)

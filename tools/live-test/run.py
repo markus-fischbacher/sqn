@@ -371,6 +371,9 @@ def main(argv=None):
     if any(f not in FORMATS for f in formats):
         ap.error("formats: VST3, AU")
 
+    if not args.dry_run and shutil.which("caffeinate"):  # a locked screen slows Live down and hides its dialogs
+        subprocess.Popen(["caffeinate", "-d", "-i", "-w", str(os.getpid())])
+
     c = Client()
     try:
         info = c.connect(wait=args.connect_wait)

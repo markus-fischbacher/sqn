@@ -206,11 +206,13 @@ class Mailbox(object):
         return self.world.mail(cmd, timeout, **args)
 
 
-def checks(tmp, only=None, formats=("VST3", "AU"), **kw):
+def checks(tmp, only=None, formats=("VST3", "AU"), locked=False, **kw):
     world = World(tmp, **kw)
     rep = run.Report()
     runner = run.Runner(world, rep, tmp, "000000")
-    return world, rep, p3.Phase3Checks(runner, Mailbox(world), formats, only)
+    x = p3.Phase3Checks(runner, Mailbox(world), formats, only)
+    x.locked = lambda: locked  # not the state of the Mac the tests run on
+    return world, rep, x
 
 
 def results(rep):
@@ -247,6 +249,12 @@ class Phase3Tests(unittest.TestCase):
     def test_a_gap_after_the_switch_is_a_failure(self):
         got, _, _ = self.run_checks(faults=["gap"], only=["P3-K1"])
         self.assertEqual(got["P3-2.6"], "nok")
+
+    def test_a_locked_screen_skips_the_timed_switches(self):
+        got, rows, _ = self.run_checks(locked=True)
+        self.assertNotIn("nok", got.values())
+        self.assertFalse({"P3-2.6", "P3-2.7"} & {r for x in rows for r in x["rows"]})
+        self.assertEqual(got["P3-2.8"], "ok")
 
     def test_an_undo_that_does_nothing_is_a_failure(self):
         got, _, _ = self.run_checks(faults=["undo"], only=["Undo"])

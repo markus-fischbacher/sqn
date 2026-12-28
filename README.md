@@ -42,7 +42,7 @@ Host notes:
 
 | Path | Content |
 | --- | --- |
-| `docs/` | Planning documents and the specs (German, authoritative; in English: formula language [1.0](docs/en/SPEC-formula-language-v1.0.md) and [2.0](docs/en/SPEC-formula-language-v2.0.md), [patch format](docs/en/SPEC-patch-format-v1.0.md)), help pages (`docs/help/{de,en}`: error catalogue, function reference; generated) |
+| `docs/` | Planning documents and the specs (German, authoritative; in English: formula language [1.0](docs/en/SPEC-formula-language-v1.0.md) and [2.0](docs/en/SPEC-formula-language-v2.0.md), [patch format](docs/en/SPEC-patch-format-v1.0.md), [themes](docs/en/SPEC-themes-v1.0.md), [effects](docs/en/SPEC-effects-v1.0.md)), help pages (`docs/help/{de,en}`: error catalogue, function reference; generated) |
 | `core/` | JUCE-free language core: formula compiler, interpreter, own math, engine, tests, benchmark ([README](core/README.md)) |
 | `src/plugin/`, `cmake/` | Product plugin and standalone (Phase 1 scaffold), shared CMake helpers, frozen IDs in `cmake/SqnIds.cmake` |
 | `tools/live-test/` | Ableton Live remote test ([README](tools/live-test/README.md), derived from MidiBakery by the same author), German guide [docs/live-test.md](docs/live-test.md) |

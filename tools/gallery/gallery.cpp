@@ -87,6 +87,7 @@ enum class Scene
     PresetQuestion,                       // the question before another preset is overwritten
     PresetAiEntry,                        // presets saved by an AI: one loaded (mark in the details), the filter button off
     PresetAiFilter,                       // the same with the filter "by AI" on
+    PresetSearch,                         // a search: the marks in names, categories, other places and the details
     PresetAiSaveAs,                       // "save as" of such a preset: the mark can be taken off
     McpProposals,                         // AI access: two waiting proposals and an expired one
     McpSetup,                             // its page to set up the connection (token hidden), with a warning
@@ -163,6 +164,7 @@ const char* sceneName (Scene s)
         case Scene::PresetQuestion: return "presets-frage";
         case Scene::PresetAiEntry: return "presets-ki-eintrag";
         case Scene::PresetAiFilter: return "presets-ki-filter";
+        case Scene::PresetSearch: return "presets-suche";
         case Scene::PresetAiSaveAs: return "presets-ki-speichern";
         case Scene::McpProposals: return "ki-vorschlaege";
         case Scene::McpSetup: return "ki-verbindung";
@@ -754,6 +756,7 @@ Rendered renderSpec (const Spec& s)
         case Scene::PresetAiEntry:
         case Scene::PresetAiFilter:
         case Scene::PresetAiSaveAs:
+        case Scene::PresetSearch:
         {
             const auto folder = ui::UserSettings::folder().getChildFile (sqn::kPresetsFolderName);
             folder.createDirectory();
@@ -787,7 +790,9 @@ Rendered renderSpec (const Spec& s)
             if (browser->findRow ("Mein Bass") < 0 || browser->findRow (loaded) < 0)
                 return r;
             browser->activate (browser->findRow (loaded));
-            if (s.scene == Scene::PresetAiFilter)
+            if (s.scene == Scene::PresetSearch)
+                browser->searchField().setText ("bas", true);
+            else if (s.scene == Scene::PresetAiFilter)
                 browser->aiButton().onClick();
             else if (s.scene == Scene::PresetAiSaveAs)
                 browser->saveAs();
@@ -1205,7 +1210,9 @@ void runMatrix()
     SQN_COVERS_END ();
     runGroup ("presets", "Preset-Liste und ihre Dialoge", "Der Name oben öffnet die Liste: Suche, Filter, eigene Presets mit Raute, Favoriten mit Herz, unten „Nicht lesbar“. Dazu „Speichern unter“ und die Frage vor dem Überschreiben. Aussehen zur Abnahme.", {},
               { mk (Scene::Presets, "neon-cyber", 2, 960, 600), mk (Scene::Presets, "neon-cyber", 2, 800, 500), mk (Scene::Presets, "industrial", 2, 960, 600, 100, 1, true),
-                mk (Scene::Presets, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::PresetSaveAs, "neon-cyber", 2, 800, 500), mk (Scene::PresetQuestion, "neon-cyber", 2, 960, 600, 100, 1, true) });
+                mk (Scene::Presets, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::PresetSaveAs, "neon-cyber", 2, 800, 500), mk (Scene::PresetQuestion, "neon-cyber", 2, 960, 600, 100, 1, true),
+                mk (Scene::PresetSearch, "neon-cyber", 2, 960, 600), mk (Scene::PresetSearch, "neon-cyber", 2, 800, 500), mk (Scene::PresetSearch, "industrial", 2, 960, 600, 100, 1, true),
+                mk (Scene::PresetSearch, "oszilloskop", 2, 960, 600, 100, 1, true) });
     runGroup ("presets-ki", "Presets von der KI", "Zwei Presets mit der Marke „von KI“: ein Eintrag geladen (Marke in den Details, Knopf aus), derselbe mit dem Filter an, und „Speichern unter“, wo sich die Marke abnehmen lässt. Aussehen zur Abnahme.", {},
               { mk (Scene::PresetAiEntry, "neon-cyber", 2, 960, 600), mk (Scene::PresetAiEntry, "neon-cyber", 2, 800, 500), mk (Scene::PresetAiEntry, "industrial", 2, 960, 600, 100, 1, true),
                 mk (Scene::PresetAiEntry, "oszilloskop", 2, 800, 500, 100, 1, true), mk (Scene::PresetAiFilter, "neon-cyber", 2, 960, 600), mk (Scene::PresetAiFilter, "neon-cyber", 2, 800, 500),

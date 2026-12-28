@@ -39,7 +39,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Plugin-Validierung | fertig für `main` | `auval`, pluginval Stufe 5 (VST3 und AU), VST3-Validator in `build.yml`. Auf dem heutigen MCP-Stand nicht gelaufen (siehe Abschnitt 4) |
 | Stabilität | gemessen | 60 Minuten Dauerlauf (41,8 Stunden Ton) ohne Absturz und ohne Speicherleck; 59 mitgelieferte Klänge bei fünf Sampleraten und elf Blockgrößen ohne Fehler (`docs/messwerte-phase5.md` auf `mcp/ui`). Nächtlicher Lauf: PR #222. Offen: zwei Grenzfälle (E10, E11). Der Sanitizer-Job ist keine Pflicht-Prüfung |
 | Leistung | gemessen | 139 Klänge, 48 kHz, 128 Samples, 32 Stimmen: Mittel höchstens 15,4 % eines Kerns, Budget 25 %. Nicht in Live oder Logic gemessen |
-| Hosts Live und Logic | teilweise | Live automatisch geprüft (25.12.). KI-Vorschlag in Live (AU) angenommen, laut Maxx ok (27.12.2026). Handtests Phase 3 nicht gespielt, Logic seit Phase 2 nicht getestet |
+| Hosts Live und Logic | teilweise | Live automatisch geprüft (25.12.). KI-Vorschlag in Live (AU) angenommen, laut Maxx ok (27.12.2026). Klickliste gespielt (27.12.2026): Live acht Punkte ok, App ok, dazu „Kein Ton?“, Trackpad, Fein einstellen, Hall beim Stopp. **Nicht getestet**, auf Entscheidung von Maxx nicht nachgeholt: Preset-Liste in Lives Geräte-Menü, Latch, Export mit „Program“-Automation und Logic (zuletzt in Phase 2 geprüft) |
 | Installation auf sauberem Rechner | fehlt | Mit SQN nie ausgeführt, auch kein Lauf in der CI |
 | Einsteiger-Test (fünf Personen) | fehlt | Skript als Entwurf ([einsteiger-test.md](m3/einsteiger-test.md)); auch die Testperson aus Phase 2 hat kein Ergebnis geliefert |
 | Fehlerklassen A und B | fehlt als Liste | Keine Issues und keine Labels, die eine Klasse tragen. „Keine offenen Fehler“ ist so nicht messbar |
@@ -61,7 +61,7 @@ Größe: klein, mittel, groß. „Ohne Dich“ heißt: Ich kann es allein fertig
 - **Ziel:** Ein Stand, der den KI-Zugriff enthält. **Warum:** Jede spätere Prüfung muss an dem Code laufen, der ausgeliefert wird.
 - **Ohne Dich:** Ein PR von `mcp/ui` gegen `main`, als „bereit“ markiert, damit die macOS-Prüfungen laufen; Texte anpassen, die „kein Netzwerk“ sagen oder MCP als nicht gebaut führen (`SECURITY.md`, `README.md`, `CHANGELOG.md`, beide Paket-`README.txt`, `docs/m3/`); Inspector wiederholen.
 - **Braucht Dich:** nichts mehr, Dein Ja ist da (E2, „jetzt gleich“).
-- **Beweis:** Alle CI-Jobs grün. Die offenen Zeilen aus Abschnitt 4 (Inspector, Live, Logic) gelten weiter und müssen vor der Beta belegt sein (Gate A).
+- **Beweis:** Alle CI-Jobs grün. Die offenen Zeilen aus Abschnitt 4 (Inspector, Live) gelten weiter und müssen vor der Beta belegt sein (Gate A). Logic und die übersprungenen Live-Zeilen entfallen für die Beta (Entscheidung Maxx, 27.12.2026).
 
 **2. Abschließende Sicherheitsprüfung MCP** (mittel)
 - **Ziel:** Der Server ist vor dem ersten fremden Nutzer als Ganzes geprüft. **Warum:** Er läuft mit Deinen Rechten in der DAW.
@@ -185,7 +185,7 @@ Danach `resources/list`, `resources/read` und je Werkzeug `--method tools/call -
 
 1. Alle fünf Kriterien von Phase 4 auf dem Commit belegt, der getaggt wird.
 2. Auf diesem Commit sind alle CI-Jobs grün, auch Sanitizer und Fuzzing, dazu `auval`, pluginval und VST3-Validator.
-3. Das Paket aus dem Browser-Download lässt sich auf einem sauberen Benutzerkonto nach Anleitung installieren; Live (VST3, AU), Logic (AU) und die App spielen Ton.
+3. Das Paket aus dem Browser-Download lässt sich auf einem sauberen Benutzerkonto nach Anleitung installieren; Live (VST3, AU) und die App spielen Ton. Logic wird für die Beta nicht von Hand geprüft (Entscheidung Maxx, 27.12.2026); die Hinweise für die Tester sagen das.
 4. Kein offener Fehler der Klasse A.
 5. Über-Dialog, `README.md`, `SECURITY.md`, `CHANGELOG.md` und Installationshinweis beschreiben diesen Stand.
 6. Entfällt (Markenregister, Entscheidung 27.12.2026).

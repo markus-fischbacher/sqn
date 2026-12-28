@@ -25,6 +25,7 @@ The coming beta, version 0.3.0. Changes since the preview `v0.2.0-preview.4`.
   start from, with a "Listen" button before you insert anything.
 - **Preset browser** with search, categories, tags, favourites, your own presets, A/B comparison and drag and drop of `.sqnpatch` files.
   A click or the arrow keys load a preset, a double-click also closes the browser.
+  The search marks what it found and says where.
 - **34 factory presets.** They also appear in your DAW's own preset list.
 - **New formula functions:** `noise()`, `pink()`, `randstep(rate)`, `logistic(r, rate)`, `lorenz(freq)`, `phasor(f)` and the band-limited waves
   `blsaw`, `blsqr`, `bltri`.

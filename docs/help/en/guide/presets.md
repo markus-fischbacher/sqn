@@ -4,7 +4,7 @@ A **preset** is a finished sound to play. Click the name at the top: the preset 
 
 ## Finding
 
-- **Search** looks at name, author, description and tags. Cmd+F jumps into it.
+- **Search** looks at name, author, description and tags. Cmd+F jumps into it. What it found is marked. If the word is not in the name, the line says where it is.
 - **Category**, **tags**, **favourites only** and **factory / own** work together.
 - The heart before a name marks a preset as a favourite.
 - The diamond after a name means: this preset is your own.

@@ -4,7 +4,7 @@ Ein **Preset** ist ein fertiger Klang zum Spielen. Klick oben auf den Namen: Die
 
 ## Finden
 
-- **Suche** findet Name, Autor, Beschreibung und Tags. Mit Cmd+F springst Du hinein.
+- **Suche** findet Name, Autor, Beschreibung und Tags. Mit Cmd+F springst Du hinein. Die Fundstellen sind markiert. Steht das Wort nicht im Namen, sagt die Zeile, wo es steht.
 - **Kategorie**, **Tags**, **Nur Favoriten** und **Werk / Eigene** wirken zusammen.
 - Das Herz vor dem Namen merkt ein Preset als Favorit.
 - Die Raute hinter einem Namen heißt: Das ist Dein eigenes Preset.

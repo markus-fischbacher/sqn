@@ -23,6 +23,39 @@ juce::String categoryWord (int category)
 }
 juce::String withCode (const sqn::Diagnostic& d) { return msg (d) + " (" + juce::String (d.code) + ")"; }
 
+// The words of the search in a text, as character ranges.
+juce::Array<juce::Range<int>> marksIn (const juce::String& text, const std::string& search)
+{
+    juce::Array<juce::Range<int>> out;
+    const auto bytes = text.toStdString();
+    const auto chars = [&bytes] (size_t n) { return juce::String::fromUTF8 (bytes.data(), static_cast<int> (n)).length(); };
+    for (const auto& [from, to] : sqn::findSearchWords (bytes, search))
+        out.add ({ chars (from), chars (to) });
+    return out;
+}
+
+float widthOf (const juce::Font& f, const juce::String& t) { return juce::GlyphArrangement::getStringWidth (f, t); }
+
+// One line of text with a box behind what the search found. The box has an outline: it must not be told by its colour alone.
+void drawMarked (juce::Graphics& g, const juce::String& text, juce::Rectangle<int> r, const juce::Font& font, juce::Colour colour, const std::string& search)
+{
+    for (const auto& m : marksIn (text, search))
+    {
+        const auto x = static_cast<float> (r.getX()) + widthOf (font, text.substring (0, m.getStart()));
+        const auto box = juce::Rectangle<float> (x, static_cast<float> (r.getY()) + 3.0f, widthOf (font, text.substring (m.getStart(), m.getEnd())), static_cast<float> (r.getHeight()) - 6.0f)
+                             .expanded (1.0f, 0.0f).getIntersection (r.toFloat().expanded (1.0f, 0.0f));
+        if (box.getWidth() < 3.0f)
+            continue;
+        g.setColour (col::accent().withAlpha (0.22f));
+        g.fillRoundedRectangle (box, 2.0f);
+        g.setColour (col::accent().withAlpha (0.7f));
+        g.drawRoundedRectangle (box, 2.0f, 1.0f);
+    }
+    g.setFont (font);
+    g.setColour (colour);
+    g.drawText (text, r, juce::Justification::centredLeft, true);
+}
+
 void heart (juce::Graphics& g, juce::Rectangle<float> r, bool filled)
 {
     juce::Path p;
@@ -579,6 +612,7 @@ void PresetBrowser::showDetails()
     }
     if (details.getText() != t)
         details.setText (t, false);
+    details.setTemporaryUnderlining (marksIn (t, filter.search));
 }
 
 void PresetBrowser::updateButtons()
@@ -640,13 +674,36 @@ void PresetBrowser::paintListBoxItem (int i, juce::Graphics& g, int width, int h
         g.setColour (col::accent());
         g.fillPath (diamond);
     }
-    const bool loaded = e.key == proc.presets().key();
-    g.setFont (uiFont (13.0f, loaded));
-    g.setColour (col::text());
-    g.drawText (row.text, r, juce::Justification::centredLeft, true);
-    g.setFont (uiFont (11.0f));
-    g.setColour (col::dim());
-    g.drawText (categoryWord (e.category), category, juce::Justification::centredLeft, true);
+    const auto font = uiFont (13.0f, e.key == proc.presets().key());
+    drawMarked (g, row.text, r, font, col::text(), filter.search);
+    drawMarked (g, categoryWord (e.category), category, uiFont (11.0f), col::dim(), filter.search);
+    r.removeFromLeft (static_cast<int> (std::ceil (widthOf (font, row.text))) + 12);
+    if (r.getWidth() >= 60)
+        drawMarked (g, placesText (e), r.withTrimmedRight (8), uiFont (11.0f), col::dim(), filter.search);
+}
+
+// Where the search found a word that is neither in the name nor in the category: "Tags: dunkel", "Beschreibung: …".
+juce::String PresetBrowser::placesText (const sqn::PresetEntry& e) const
+{
+    juce::StringArray out;
+    for (const auto& p : sqn::searchPlaces (e, filter.search))
+    {
+        const auto text = utf8 (p.text), shownTag = tagWord (p.text), found = utf8 (p.word);
+        if (p.field == sqn::SearchPlace::Field::Author)
+            out.add (tr (Text::preset_field_author) + ": " + text);
+        else if (p.field == sqn::SearchPlace::Field::Description)
+            out.add (tr (Text::preset_field_description) + ": " + text);
+        else if (const bool seen = ! marksIn (shownTag, filter.search).isEmpty(); ! seen || sqn::tagIndex (p.text) != e.category || e.category < 0)
+            out.add (tr (Text::preset_field_tags) + ": " + shownTag + (seen ? juce::String() : " (" + found + ")"));
+    }
+    return out.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
+}
+
+juce::String PresetBrowser::getNameForRow (int i)
+{
+    const auto* e = rowPreset (i);
+    const auto places = e != nullptr ? placesText (*e) : juce::String();
+    return places.isEmpty() ? rowText (i) : rowText (i) + ", " + places;
 }
 
 juce::String PresetBrowser::getTooltipForRow (int i)
@@ -654,7 +711,8 @@ juce::String PresetBrowser::getTooltipForRow (int i)
     const auto* e = rowPreset (i);
     if (e == nullptr)
         return rowText (i);
-    return e->factory ? utf8 (e->name) : utf8 (e->name) + " (" + utf8 (e->fileName) + ")";
+    const auto places = placesText (*e);
+    return (e->factory ? utf8 (e->name) : utf8 (e->name) + " (" + utf8 (e->fileName) + ")") + (places.isEmpty() ? places : "\n" + places);
 }
 
 void PresetBrowser::listBoxItemClicked (int i, const juce::MouseEvent& e)

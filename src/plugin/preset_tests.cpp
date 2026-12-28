@@ -1075,6 +1075,17 @@ void browserTests()
     CHECK (header && note);
     CHECK (rig.load ("Three") && b->detailText().contains ("A test sound [not](a link)"));
 
+    // A search says where it found the word: the row is told with the place, the plain name without.
+    b->searchField().setText ("ada", true);
+    rig.settle();
+    const int three = b->findRow ("Three");
+    CHECK (three >= 0 && b->listBox().getListBoxModel()->getNameForRow (three) == "Three, " + ui::tr (ui::Text::preset_field_author) + ": Ada");
+    b->searchField().setText ("three", true);
+    rig.settle();
+    CHECK (b->listBox().getListBoxModel()->getNameForRow (b->findRow ("Three")) == "Three");
+    b->searchField().setText ({}, true);
+    rig.settle();
+
     // Keyboard alone: arrows choose and load, Enter loads at once, Cmd+F goes to the search, Esc closes.
     const int kick = b->findRow ("Kick");
     b->listBox().selectRow (kick);

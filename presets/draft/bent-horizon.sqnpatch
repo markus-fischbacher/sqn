@@ -1,0 +1,59 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Bent Horizon",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Slow, wide chord pad from phase distortion: each voice bends its wave at its own pace, from round to reedy and back, with an octave voice bent the opposite way and a low sub-octave.",
+    "tags": ["pad", "ambient", "techno", "dark", "soft", "sustained"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 6,
+    "unison_width": 0.7,
+    "filter_resonance": 0.45,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -8.073,
+    "scale": 0,
+    "scale_root": 0,
+    "chorus_on": 1,
+    "chorus_mix": 0.18,
+    "chorus_rate_hz": 0.3,
+    "reverb_on": 1,
+    "reverb_mix": 0.3,
+    "reverb_decay_s": 4.5,
+    "reverb_damping": 0.6
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "0.5-k1*(0.6+0.4*vel)*(0.6+0.4*(0.5-0.5*cos1(beat/k2+frac(note*phi)*0.6)))"},
+    {"id": 2, "role": "amp", "formula": "smoothstep(0,k3,t)*(0.55+0.45*vel)*(gate+(1-gate)*exp(-t_off*2))"},
+    {"id": 3, "role": "osc", "formula": "0.14*sin1(phasor(freq*0.5))*min(1,freq/110)"},
+    {"id": 4, "role": "filter", "formula": "k4+6*vel+14*(0.5-0.5*cos1(beat/k2))"},
+    {"id": 5, "role": "shaper", "formula": "x+0.36*cos1(select(phasor(freq)<s1,0.5*phasor(freq)/s1,0.5+0.5*(phasor(freq)-s1)/(1-s1)))+0.3*cos1(select(phasor(freq*2.004)<1-s1,0.5*phasor(freq*2.004)/(1-s1),0.5+0.5*(phasor(freq*2.004)-1+s1)/s1))", "oversample": 2}
+  ],
+  "knobs": {
+    "k1": {"value": 0.35, "default": 0.35, "min": 0, "max": 0.45, "name": "Biegung"},
+    "k2": {"value": 8, "default": 8, "min": 2, "max": 32, "name": "Länge Beats"},
+    "k3": {"value": 1, "default": 1, "min": 0.05, "max": 3, "name": "Einschwingen"},
+    "k4": {"value": 20, "default": 20, "min": 0, "max": 48, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.75, "default": 0.75, "name": "Biegung"},
+    "m2": {"value": 0.75, "default": 0.75, "name": "Regung"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Horizont"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.02, "max": 0.46},
+    {"knob": "k2", "macro": "m2", "min": 24, "max": 2},
+    {"knob": "k4", "macro": "m3", "min": 0, "max": 44}
+  ],
+  "bindings": []
+}

@@ -1,0 +1,17 @@
+{
+  "patch": "grotto-chord",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 441600,
+  "peak_dbfs": -4.0969,
+  "true_peak_dbfs": -4.0969,
+  "lufs_integrated": -18.0003,
+  "rms_dbfs": -21.2790,
+  "dc_left": 1.9343,
+  "dc_right": 1.4291,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "395328d1c4d1bd97"
+}

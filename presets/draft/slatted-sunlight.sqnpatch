@@ -1,0 +1,61 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Slatted Sunlight",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Trance-gated supersaw pad with daylight between the slats: the wide low saws are cut into a sixteenth pattern, and every gap is filled by a glassy layer an octave or two up. Gate Depth, Gap Light, Brightness and Spread shape it.",
+    "tags": ["pad", "trance", "house", "bright", "warm", "sustained", "sequence"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 8,
+    "unison_width": 0.9,
+    "filter_resonance": 0.18,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -0.996,
+    "scale": 0,
+    "scale_root": 0,
+    "reverb_on": 1,
+    "reverb_mix": 0.26,
+    "reverb_decay_s": 3.2,
+    "reverb_damping": 0.25,
+    "reverb_predelay_ms": 20
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "mod(floor(28013 / exp2(mod(floor(beat * 4), 16))), 2) * smoothstep(0, 0.1, frac(beat * 4)) * (1 - smoothstep(k3, k3 + 0.2, frac(beat * 4)))"},
+    {"id": 2, "role": "amp", "formula": "smoothstep(0, 0.25, t) * (0.55 + 0.45 * vel) * (gate + (1 - gate) * exp(-t_off * 3))"},
+    {"id": 3, "role": "osc", "formula": "0.2 * (blsaw(ph) + blsaw(phasor(freq * (1 + k2)) + 0.31) + blsaw(phasor(freq * (1 - 0.93 * k2)) + 0.67) + 0.6 * blsaw(phasor(freq * (1 + 2.1 * k2)) + 0.13) + 0.6 * blsaw(phasor(freq * (1 - 2 * k2)) + 0.83))"},
+    {"id": 4, "role": "osc", "formula": "0.2 * (0.7 * blsaw(phasor(freq * (2 + 2 * k2)) + 0.47) + 0.7 * blsaw(phasor(freq * (2 - 1.8 * k2)) + 0.9) + 0.45 * sin1(phasor(freq * 5.993)))"},
+    {"id": 5, "role": "shaper", "formula": "(s3 * (1 - k1 * (1 - s1)) + (x + 0.2 * sin1(phasor(freq * 4) + 0.18 * sin1(phasor(freq * 4)))) * k4 * (1 - s1)) * (1 + 0.3 * k1) / (1 + 0.45 * k4)", "oversample": 2},
+    {"id": 6, "role": "filter", "formula": "k5 + 8 * vel + 7 * s1 * k1"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.8, "default": 0.8, "name": "Tortiefe"},
+    "k2": {"value": 0.008, "default": 0.008, "min": 0.002, "max": 0.02, "name": "Streuung"},
+    "k3": {"value": 0.62, "default": 0.62, "min": 0.3, "max": 0.8, "name": "Lamellenbreite"},
+    "k4": {"value": 0.4, "default": 0.4, "min": 0, "max": 0.9, "name": "Himmel"},
+    "k5": {"value": 40, "default": 40, "min": 20, "max": 66, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.92, "default": 0.92, "name": "Tortiefe"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Lückenlicht"},
+    "m3": {"value": 0.55, "default": 0.55, "name": "Helligkeit"},
+    "m4": {"value": 0.4, "default": 0.4, "name": "Streuung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0, "max": 1},
+    {"knob": "k2", "macro": "m4", "min": 0.003, "max": 0.018},
+    {"knob": "k4", "macro": "m2", "min": 0, "max": 1.1},
+    {"knob": "k5", "macro": "m3", "min": 24, "max": 62}
+  ],
+  "bindings": []
+}

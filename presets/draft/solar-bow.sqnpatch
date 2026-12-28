@@ -1,0 +1,65 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Solar Bow",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Endlessly sustained lead like a string kept ringing by light: the longer you hold, the more the energy moves from the root into the third harmonic and a shimmering high halo. Legato; the mod wheel adds vibrato.",
+    "tags": ["lead", "ambient", "bright", "warm", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.12,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.03,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -3.718,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.2,
+    "delay_note": 8,
+    "delay_feedback": 0.38,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 300,
+    "reverb_on": 1,
+    "reverb_mix": 0.26,
+    "reverb_decay_s": 4,
+    "reverb_damping": 0.3
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "0.1*sin1(4.6*t)*smoothstep(1.2,2.5,t)*(1.0+2.0*modwheel)"},
+    {"id": 2, "role": "pitch", "formula": "smoothstep(0.15,k1,t)"},
+    {"id": 3, "role": "amp", "formula": "smoothstep(0,0.07,t)*(0.45+0.55*vel)*(gate+(1-gate)*exp(-t_off*k4))"},
+    {"id": 4, "role": "osc", "formula": "sin1(ph)*(1-0.45*s2)+(0.22+0.35*vel)*sin1(2*ph)*(1-0.5*s2)+k2*s2*(0.75*sin1(3*ph+0.06*sin1(ph))+0.28*sin1(ph*5)*(0.5+0.5*sin1(beat/2)))", "pitchSource": 1},
+    {"id": 5, "role": "osc", "formula": "s4", "pitchSource": 1},
+    {"id": 6, "role": "shaper", "formula": "0.75*tanh((1.1+0.5*vel)*(x+k3*smoothstep(0.5*k1,1.6*k1,t)*(0.16*sin1(6*phasor(freq*exp2(s1/12)))*(0.6+0.4*sin1(beat*0.75))+0.11*sin1(8*phasor(freq*exp2(s1/12)))*(0.6+0.4*sin1(beat*0.75+0.33))+0.07*sin1(12*phasor(freq*exp2(s1/12)))*(0.6+0.4*sin1(beat*0.75+0.66)))))", "oversample": 2},
+    {"id": 7, "role": "filter", "formula": "k5+10*vel+10*s2"}
+  ],
+  "knobs": {
+    "k1": {"value": 1.8, "default": 1.8, "min": 0.2, "max": 6, "name": "Blühzeit"},
+    "k2": {"value": 0.9, "default": 0.9, "min": 0, "max": 1.5, "name": "Rückkopplung"},
+    "k3": {"value": 1.6, "default": 1.6, "min": 0, "max": 3.2, "name": "Lichtkranz"},
+    "k4": {"value": 4, "default": 4, "min": 1.5, "max": 20, "name": "Loslassen"},
+    "k5": {"value": 48, "default": 48, "min": 24, "max": 70, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.55, "default": 0.55, "name": "Sonnenzufuhr"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Lichtkranz"},
+    "m3": {"value": 0.35, "default": 0.35, "name": "Geduld"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m3", "min": 0.3, "max": 5},
+    {"knob": "k2", "macro": "m1", "min": 0.05, "max": 1.45},
+    {"knob": "k3", "macro": "m2", "min": 0, "max": 2}
+  ],
+  "bindings": []
+}

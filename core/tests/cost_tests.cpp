@@ -342,7 +342,13 @@ void testShippedVoiceLimits() {
         {"factory/bridge-pair", 24, 24},       {"factory/creased-iron", 25, 25},   {"factory/dovetail-joint", 29, 29},
         {"factory/long-stride", 25, 25},       {"factory/one-axle", 29, 29},       {"factory/plunger-parade", 30, 30},
         {"factory/rotating-hands", 25, 25},    {"factory/season-wheel", 30, 30},   {"factory/steam-ratchet", 29, 29},
-        {"factory/taut-hide", 26, 26},         {"factory/warm-chimney", 25, 25}};
+        {"factory/taut-hide", 26, 26},         {"factory/warm-chimney", 25, 25},
+        // Repaired candidates in presets/draft (mostly the price of more oversampling), never below 16.
+        {"draft/bell-rope", 22, 22}, {"draft/billow-line", 28, 28}, {"draft/cane-pipe", 17, 17},
+        {"draft/chrome-gills", 29, 29}, {"draft/endless-stair", 18, 18}, {"draft/grotto-chord", 22, 22},
+        {"draft/lopsided-grin", 26, 26}, {"draft/plum-mallet", 22, 22}, {"draft/second-swimmer", 29, 29},
+        {"draft/serrated-silk", 29, 29}, {"draft/slatted-sunlight", 23, 23}, {"draft/solar-bow", 24, 24},
+        {"draft/trefoil-turn", 22, 22}};
     const std::filesystem::path root = std::filesystem::path(SQN_REPO_ROOT) / "presets";
     std::map<std::string, int> found;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {

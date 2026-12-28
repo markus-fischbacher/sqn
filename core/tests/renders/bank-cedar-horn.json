@@ -1,0 +1,17 @@
+{
+  "patch": "cedar-horn",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 504000,
+  "peak_dbfs": -6.9352,
+  "true_peak_dbfs": -6.9324,
+  "lufs_integrated": -18.0000,
+  "rms_dbfs": -22.0621,
+  "dc_left": 0.0006,
+  "dc_right": 0.0007,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "1adaa472beb46a17"
+}

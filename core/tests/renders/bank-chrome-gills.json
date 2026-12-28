@@ -1,0 +1,17 @@
+{
+  "patch": "chrome-gills",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 408000,
+  "peak_dbfs": -10.5227,
+  "true_peak_dbfs": -10.5227,
+  "lufs_integrated": -18.0019,
+  "rms_dbfs": -19.2760,
+  "dc_left": 0.0000,
+  "dc_right": 0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "b387b473bd8a5eb3"
+}

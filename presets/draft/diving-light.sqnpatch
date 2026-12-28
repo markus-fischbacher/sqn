@@ -1,0 +1,62 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 1,
+  "name": "Diving Light",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "A sixteenth line that dives down the minor scale and surfaces again; like light under water, every step loses more of its upper harmonics the deeper it goes. Murk darkens the water, Ripple makes the partials shimmer. Hold one note from C3 upwards.",
+    "tags": ["arp", "ambient", "dnb", "sequence", "pluck", "dark"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 6,
+    "unison_width": 0.35,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 8.039,
+    "scale": 2,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.22,
+    "delay_note": 7,
+    "delay_feedback": 0.45,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 200,
+    "delay_highcut_hz": 3500,
+    "reverb_on": 1,
+    "reverb_mix": 0.22,
+    "reverb_decay_s": 4,
+    "reverb_damping": 0.55
+  },
+  "slots": [
+    {"id": 1, "role": "note_index", "formula": "9-select(floor(mod(floor(beat*4),32)/4)<5,2*floor(mod(floor(beat*4),32)/4),2*(10-floor(mod(floor(beat*4),32)/4)))+4-abs(4-2*mod(floor(beat*4),4))"},
+    {"id": 2, "role": "amp", "formula": "min(frac(beat*4)*30,1)*exp(-frac(beat*4)*k3)*(1-smoothstep(0.82,1,frac(beat*4)))*sqrt(k3/6)*(0.35+0.65*vel)*(0.75+0.25*(mod(floor(beat*4),3)<0.5))*min(t*300,1)*(gate+(1-gate)*exp(-t_off*20))"},
+    {"id": 3, "role": "osc", "formula": "0.55*(sin1(ph+0.22*k4*(0.5+0.5*sin1(beat/2))*sin1(ph))+0.71*exp(-(k1+k2*(13-s1)/14))*sin1(2*ph)*(1+k4*sin1(beat/3))+0.58*exp(-2*(k1+k2*(13-s1)/14))*sin1(3*ph)*(1+k4*sin1(beat/2+0.3))+0.5*exp(-3*(k1+k2*(13-s1)/14))*sin1(4*ph)*(1+k4*sin1(beat/1.5+0.6))+0.45*exp(-4*(k1+k2*(13-s1)/14))*sin1(5*ph)*(1+k4*sin1(beat/1.25))+0.4*exp(-5*(k1+k2*(13-s1)/14))*sin1(6*ph)*(1+k4*sin1(beat+0.1)))"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.35, "default": 0.35, "min": 0, "max": 1.2, "name": "Klarheit"},
+    "k2": {"value": 1.2, "default": 1.2, "min": 0, "max": 2.4, "name": "Schlucken"},
+    "k3": {"value": 2.5, "default": 2.5, "min": 0.5, "max": 7, "name": "Verblassen"},
+    "k4": {"value": 0.4, "default": 0.4, "name": "Kräuseln"}
+  },
+  "macros": {
+    "m1": {"value": 0.35, "default": 0.35, "name": "Trübung"},
+    "m2": {"value": 0.6667, "default": 0.6667, "name": "Kräuseln"},
+    "m3": {"value": 0.6, "default": 0.6, "name": "Länge"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0, "max": 1},
+    {"knob": "k2", "macro": "m1", "min": 0.4, "max": 2.4},
+    {"knob": "k3", "macro": "m3", "min": 6, "max": 0.8},
+    {"knob": "k4", "macro": "m2", "min": 0, "max": 0.75}
+  ],
+  "bindings": []
+}

@@ -1,6 +1,7 @@
 #include "SidePanels.h"
 
 #include "sqn/cost.h"
+#include "sqn/graph.h"
 #include "sqn/scale.h"
 
 namespace ui
@@ -1021,6 +1022,17 @@ void EffectsPanel::setSimple (juce::Component& popupParent)
     refresh();
 }
 
+void EffectsPanel::setOnly (int effect)
+{
+    only = effect;
+    hint.setVisible (false);
+    chorusTitle.setVisible (effect == 1);
+    delayTitle.setVisible (effect == 2);
+    reverbTitle.setVisible (effect == 3);
+    for (auto* c : controls)
+        c->setVisible (static_cast<int> (sqn::effectNodeOf (c->settingId())) == effect);
+}
+
 void EffectsPanel::retext()
 {
     build();
@@ -1071,6 +1083,13 @@ void EffectsPanel::refresh()
 
 int EffectsPanel::preferredHeight() const
 {
+    if (only != 0)
+    {
+        int h = 8 + 22;
+        for (auto* c : controls)
+            h += c->isVisible() ? c->preferredHeight() : 0;
+        return h;
+    }
     int h = kPreferredHeight;
     for (auto* c : controls)
         h += c->preferredHeight() - SettingControl::kHeight;
@@ -1114,10 +1133,16 @@ void EffectsPanel::resized()
         return;
     }
     auto r = getLocalBounds().reduced (8, 4);
-    hint.setBounds (r.removeFromTop (kHintHeight));
+    if (only == 0)
+        hint.setBounds (r.removeFromTop (kHintHeight));
     int i = 0;
     auto section = [&] (juce::Label& title, int rows)
     {
+        if (! title.isVisible())
+        {
+            i += rows;
+            return;
+        }
         title.setBounds (r.removeFromTop (22));
         for (int k = 0; k < rows; ++k)
         {

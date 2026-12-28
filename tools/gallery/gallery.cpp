@@ -76,7 +76,7 @@ enum class Scene
     Ended,                                // the note was released and the voice has ended: the finished line with the End mark
     Completion,                           // two letters typed into a formula: the completion list
     App,                                  // the standalone app's editor: app bar and on-screen keyboard
-    CanvasSelected, CanvasMacro,                       // the Pad preset's canvas with one slot node selected
+    CanvasSelected, CanvasMacro, CanvasEffect,                       // the Pad preset's canvas with one slot node selected
     Library,                              // the library over the slot column (a patch with an Amp slot chosen)
     LibraryUpdate,                        // a slot whose block has a newer version in the person's folder
     LibraryQuestion,                      // "switch every call to the new version?"
@@ -154,6 +154,7 @@ const char* sceneName (Scene s)
         case Scene::App: return "app";
         case Scene::CanvasSelected: return "canvas-auswahl";
         case Scene::CanvasMacro: return "canvas-macro";
+        case Scene::CanvasEffect: return "canvas-effekt";
         case Scene::Library: return "bibliothek";
         case Scene::LibraryUpdate: return "bibliothek-neue-version";
         case Scene::LibraryQuestion: return "bibliothek-frage";
@@ -556,6 +557,17 @@ Rendered renderSpec (const Spec& s)
             ed.canvasView().selectNode (sqn::CanvasKind::Macro, 1);
             ed.canvasView().openKnob (0);
             break;
+        case Scene::CanvasEffect:
+        {
+            loadDoc (presetDoc ("pad"));
+            const auto mix = static_cast<int> (sqn::effectOf (sqn::Setting::ReverbMix));
+            session.execute (sqn::BindEffectMacro { mix, 0, 0.0f, 0.6f });
+            ed.showTab (static_cast<int> (Scene::Tab5) - static_cast<int> (Scene::Tab0));
+            ed.refreshNow();
+            ed.canvasView().fitAll();
+            ed.canvasView().openControls (sqn::CanvasKind::Effect, sqn::effectNodeOf (sqn::Setting::ReverbMix));
+            break;
+        }
         case Scene::Curves:
             loadDoc (curvesDoc());
             break;
@@ -1103,7 +1115,8 @@ void runMatrix()
               { "P2-8.13" }, { tab (5, "neon-cyber", 2, 960, 600), tab (5, "industrial", 2, 960, 600), tab (5, "oszilloskop", 2, 960, 600, 100, true) });
     runGroup ("canvas-selected", "Patch-Canvas mit gewähltem Knoten", "Zeile 8.13: derselbe Canvas, der zweite Slot-Knoten ist gewählt: in Industrial Streifen unter dem Knoten. 960×600, 100 %.",
               { "P2-8.13" }, { mk (Scene::CanvasSelected, "industrial", 2, 960, 600), mk (Scene::CanvasSelected, "neon-cyber", 2, 960, 600, 100, 1, true),
-                mk (Scene::CanvasMacro, "neon-cyber", 2, 960, 600, 100, 1, true), mk (Scene::CanvasMacro, "industrial", 2, 960, 600) });
+                mk (Scene::CanvasMacro, "neon-cyber", 2, 960, 600, 100, 1, true), mk (Scene::CanvasMacro, "industrial", 2, 960, 600),
+                mk (Scene::CanvasEffect, "neon-cyber", 2, 960, 600, 100, 1, true), mk (Scene::CanvasEffect, "industrial", 2, 800, 500) });
 
     // 3. window sizes
     SQN_COVERS_END ();

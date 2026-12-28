@@ -102,6 +102,8 @@ This goes for rotary knobs and sliders: macros, knobs, settings, effects and mas
 | Double-click a slot node | Open the slot |
 | Click a macro node | Show its knob and turn it; a click elsewhere or **Esc** closes it |
 | Double-click a macro node | Go to the knob in the **Sound** tab |
+| Click **Chorus**, **Delay** or **Reverb** | Show all controls of this effect; what a macro turns has a bar for its range |
+| Double-click **Chorus**, **Delay** or **Reverb** | Go to the controls in the **Effects** tab |
 | Click a cable or a node, then **Delete** or Backspace | Cut the cable, delete the slot or the morph node |
 
 When a Shaper takes the signal as `x`, a cable runs to it from the nearest Osc or Shaper below. You cannot cut this cable: the slot number decides where `x` comes from. Change it in the formula.

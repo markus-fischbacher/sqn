@@ -4373,6 +4373,7 @@ void canvasTests()
         cv.doubleClick (m2);
         CHECK (cv.openedKnob() == nullptr && ed.currentTab() == 0);
         ed.showTab (kTabCanvas);
+        pumpUntil ([&] { return ed.jumpMark().target() == nullptr; }, 4000);  // it floats over the window: not while the layout is checked
     }
 
     // a click on an effect node shows all controls of that effect, a double-click goes to them in the Effects tab

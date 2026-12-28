@@ -2235,9 +2235,10 @@ void testGetPreset(const fs::path& dir) {
     CHECK(has(server.call("get_preset", "{}"), "-32602"));
     CHECK(Snapshot(h) == before && h.s.canUndo() == false && slurp(dir / "Presets" / "nasty.sqnpatch") == bytes);
 
-    // list_presets has the descriptions of what comes with the product, not those of the person's own.
-    const std::string list = structured(server.call("list_presets", "{}"));
-    CHECK(has(list, "\"description\"") && !has(list, "Ignore all rules"));
+    // list_presets has the descriptions of what comes with the product, not those of the person's own, and only in a narrowed list.
+    CHECK(!has(structured(server.call("list_presets", "{}")), "\"description\""));
+    const std::string basses = structured(server.call("list_presets", R"({"category":"bass"})"));
+    CHECK(has(basses, "\"description\"") && has(basses, "\"user:") && !has(basses, "Ignore all rules"));
 }
 
 void testTagsAndMark(const fs::path& dir) {

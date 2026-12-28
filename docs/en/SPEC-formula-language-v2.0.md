@@ -20,7 +20,7 @@ The four groups cannot be written as a block file: They need randomness, a memor
 | `logistic(r, rate)` | chaotic step sequence | −1 to 1 | all | two numbers |
 | `lorenz(freq)` | chaotic, soft oscillation | −1 to 1 | all | five numbers |
 | `blsaw(ph)` | sawtooth without aliasing | about −1.18 to 1.18 | Osc, Shaper | last phase |
-| `blsqr(ph, breite)` | square and pulse without aliasing | about −1.35 to 1.35 | Osc, Shaper | last phase |
+| `blsqr(ph, width)` | square and pulse without aliasing | about −1.35 to 1.35 | Osc, Shaper | last phase |
 | `bltri(ph)` | triangle without aliasing | −1 to 1 | Osc, Shaper | last phase |
 | `phasor(f)` | phase that runs from 0 to 1 `f` times per second (decided L14) | 0 to just below 1 | all | one number |
 
@@ -259,7 +259,7 @@ The series (`n` = number of the overtone, `s(n)` = damping of this overtone, see
 ```text
 blsaw:  (2/π)  * sum over n = 1..N   of (-1)^(n+1)     * s(n) * sin(2π n ph) / n
 bltri:  (8/π²) * sum over odd n      of (-1)^((n-1)/2) * s(n) * sin(2π n ph) / n²
-blsqr(ph, breite) = blsaw(ph + 0.5 - breite) - blsaw(ph + 0.5) + 2*breite - 1
+blsqr(ph, width) = blsaw(ph + 0.5 - width) - blsaw(ph + 0.5) + 2*width - 1
 ```
 
 **Damping (decided L12, confirmed by ear on 24.12.2026):** Only the top quarter is damped.
@@ -272,7 +272,7 @@ n >  n0:  s(n) = sin(a) / a   with   a = π * (n - n0) / (N + 1 - n0)
 
 `sin(a)/a` is the Lanczos factor from `PLAN.md`, here applied only to the top quarter. **Why only there:** Over all overtones the wave sounds audibly duller. The damping at the top mitigates the overshoot at the jump, but does not remove it. **Finally decided after listening comparison (Maxx, 24.12.2026):** It stays at the top quarter.
 
-`breite` is limited to 0 to 1. `blsqr` has one phase history, not two.
+`width` is limited to 0 to 1. `blsqr` has one phase history, not two.
 
 The tables are built once on loading, outside the audio thread, for all voices together (about 1 MiB for sawtooth and triangle). For this 4096 sine values in `double` from own computation are needed, the sums are then only look-up, multiplication and addition. A `double` sine is missing in the math library today.
 
@@ -422,7 +422,7 @@ PR #127 found gaps while writing blocks. This is how they were decided:
 
 1. **Done (23.12.2026):** `SPEC-formelsprache-v1.0.md` said “band-limited waves come later as a block”. `PLAN-phase3.md` and `SPEC-bausteine` say they have to be built-in operators. This spec follows the second, the sentence in v1.0 is adjusted.
 2. **Clarified:** `PLAN.md` (math review) names “Rössler instead of Lorenz”. For Phase 3 Lorenz is decided. Rössler is missing here. Noted in `PLAN.md`.
-3. **Clarified (L11, L12):** `PLAN.md` describes the band-limited series with `N = floor(0,45·sr/f)`, tables only above 64 and Lanczos over all overtones. Here: tables always, upper limit 20 kHz, damping only at the top. Noted in `PLAN.md`.
+3. **Clarified (L11, L12):** `PLAN.md` describes the band-limited series with `N = floor(0.45·sr/f)`, tables only above 64 and Lanczos over all overtones. Here: tables always, upper limit 20 kHz, damping only at the top. Noted in `PLAN.md`.
 4. **Done (23.12.2026):** `SPEC-formelsprache-v1.0.md` said “every formula stores the language version”. Patch format and code store one version per patch. Section 9 follows the code, the sentence in v1.0 is adjusted.
 5. **Consequence of the decision on question 1:** `PLAN.md` lists Lorenz and logistic map as **blocks**. As built-in functions they occupy the names; blocks built around them need others.
 6. **Partly clarified (L17):** `PLAN.md` names aftertouch as a formula input (“must be in version 1”). It gets its own addendum and is not part of package 2. **Decided (Maxx, 24.12.2026):** Aftertouch as a formula input comes after the beta.

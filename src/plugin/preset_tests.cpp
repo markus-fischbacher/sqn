@@ -143,7 +143,10 @@ void sampleRateStatusTests()
     std::string formula = "sin(tau*t*freq)";
     for (int i = 2; i <= 24; ++i)
         formula += " + tan(exp(sin(t*freq*" + std::to_string (i) + ".0)))";
-    p.execute (sqn::SetFormula { p.session().document().slots[0].id, formula });
+    // into the Osc slot: in a control-rate slot the formula costs next to nothing and no rate would lower the count much
+    for (const auto& slot : p.session().document().slots)
+        if (slot.role == sqn::Role::Osc)
+            p.execute (sqn::SetFormula { slot.id, formula });
     const auto& status = p.session().status();
     const int at48 = status.cost.maxVoices;
     const auto state = stateOf (p);

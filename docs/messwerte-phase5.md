@@ -46,6 +46,55 @@ Kein Block über 100 %, kein Klang über dem Budget. Keine NaN, keine Spitze üb
 - Stimmenlimit bei Polyphonie 32: 178 der 585 eigenen Presets werden gekappt, 10 auf unter 16. Kleinste Grenze bei 48 kHz: 12 (eigene), 18 (mitgelieferte). Bei 192 kHz bis hinunter auf 4 Stimmen, die dann nur etwa 13 % brauchen.
 - **Folge:** Die Grenze schützt, nimmt aber etwa doppelt so früh Stimmen weg wie nötig, bei teuren Klängen und hohen Raten am deutlichsten. Vorschlag: nach der Beta die Gewichte oder den Effektanteil nachkalibrieren. Nicht geändert.
 
+## 1a. Nachtrag 28.12.2026: Stimmengrenze gelockert (E12)
+
+### Was falsch bepreist war
+
+Das Kostenmodell wurde am 19./20.12. geeicht. Am 24.12. wurden die Rechenschleifen beschleunigt (SIMD), die Gewichte blieben. Die verzweigungsfreien Funktionen (`sin`, `cos`, `tanh`, `exp`, `log`, `sin1`, `floor`, `mod` und Verwandte) waren dadurch 3- bis 5-mal so teuer bepreist, wie sie sind. **Geändert:** Nur ihre Gewichte für Audio-Rate, auf etwa 0,6 des alten Werts (`core/src/cost.cpp`). Jedes bleibt mindestens doppelt so hoch wie gemessen. Budget, `pow`, `tan`, ADAA, Zustands-, Rausch- und Wellenoperatoren, Control-Gewichte und Aufschläge sind unverändert.
+
+**Warum nicht das Budget erhöht:** Manche Patches liegen schon heute am Budget (siehe unten). Ein höheres Budget hätte genau diese weiter belastet.
+
+### Gemessen
+
+Apple M3 Pro, Release, 32 Stimmen Polyphonie, 48 kHz, Block 128, wenn nicht anders genannt; Last in Prozent eines Kerns an der Stimmengrenze, bester von 3 Läufen. Der Rechner war **nicht** leer (andere Bauläufe, Load average 3,5 bis 10). Einzelne Werte schwanken dadurch um etwa ±10 %, einmal um 40 % (ein Fall zeigte 28 %, in drei Wiederholungen mit je 5 Läufen 20 bis 21 %).
+
+| | Beta (`v0.3.0-beta.1`) | jetzt |
+| --- | --- | --- |
+| 77 Klänge im Repository: an der Grenze gekappt | 12 | 8 |
+| 561 eigene Presets: gekappt / unter 16 Stimmen / kleinste Grenze | 178 / 9 / 13 | 112 / 1 / 15 |
+| Klänge mit weniger Stimmen als vorher | | 0 |
+| `triple-lift`: Stimmen (Last) | 29 (17,4 %) | 31 (18,3 %) |
+| `wide-dawn` | 29 (16,2 %) | 30 (18,1 %) |
+| `bandlimited-saw` | 18 (7,4 %) | 27 (10,1 %) |
+| `shepard-riser` | 19 (5,7 %) | 27 (6,7 %) |
+| `cellar-weather` | 18 (11,2 %) | 19 (10,9 %) |
+| Höchste Last eines Klangs, der Stimmen gewonnen hat (mitgeliefert / eigene, Stichprobe 58) | | 18,3 / 17,3 % |
+| `sqn_bench --cost-check`: kleinstes Verhältnis Schätzung zu Messung / höchste Last | 1,37 / 18,1 % | 1,30 / 18,8 % |
+
+**Gezielt gebaute Patches** (113 Stück, je eine Funktion möglichst oft, dazu reine Überabtast-Ketten):
+
+| Lauf | höchste Last, unverändert bepreist (schon in der Beta zugelassen) | höchste Last, mit mehr Stimmen als in der Beta |
+| --- | --- | --- |
+| 48 kHz, 128 | 25,2 % (`tan`), 24,4 % (`pow`) | etwa 20 % (`clamp` in 4-fach, fast unverändert: 26 → 27 Stimmen) |
+| 48 kHz, 32 | 22,8 % | 21,1 % |
+| 48 kHz, 16 | 23,3 % | 21,7 % |
+| 96 kHz, 128 | 21,9 % | 20,0 % |
+| 192 kHz, 128 | 21,9 % | 17,9 % |
+
+**Nachmessung der entscheidenden Fälle** (7 Läufe je 3 s, Load average etwa 8), Beta → jetzt: `tan` 23,4 → 23,4 %, `pow` 22,2 → 22,4 %, `heavy` 18,9 → 18,9 %, `clamp` in 4-fach 20,5 → 21,3 %, `triple-lift` 15,5 → 16,5 %, `wide-dawn` 14,1 → 15,6 %. Die Unterschiede zwischen Beta und jetzt folgen den Stimmenzahlen.
+
+### Korrektur zu Abschnitt 1
+
+„Kein zugelassener Patch kommt an seiner Stimmengrenze über 18 %“ und „Kein Fall wurde unterschätzt“ galten nur für die damals gemessenen Fälle. Patches, die fast nur aus `pow` oder `tan` bestehen, und `presets/test/heavy.sqnpatch` liegen **am Budget von 25 %** (Schätzung zu Messung 0,95 bis 1,0). Das war in der Beta schon so und ist unverändert. Ihre Gewichte anzuheben, würde bestehenden Klängen Stimmen wegnehmen.
+
+### Reserve und Grenzen
+
+- Der höchste Wert bleibt der der Beta: etwa 25 % eines M3-Pro-Kerns. Kein Patch kommt durch die Änderung darüber.
+- **Apple M1 und macOS 11 wurden nicht gemessen.** Angenommen, ein M1-Kern ist etwa 1,3-mal langsamer: Dann braucht der schlechteste zugelassene Patch etwa 33 % eines Kerns, ein gekappter Klang mit mehr Stimmen etwa 27 %. Mehrere Instanzen addieren sich.
+- Nicht gemessen: in Live oder Logic, sparsame Kerne, Akkubetrieb, Block 1.
+- Ein Patch, den die Beta knapp mit `SQN-P033` abgelehnt hat, kann jetzt angenommen werden. Ein Projekt, das eine so abgelehnte Formel gespeichert hat, spielt sie dann, statt der Ersatzfassung.
+- Nicht geändert, als nächster Schritt möglich: Die Schätzung zählt doppelt geschriebene Teilausdrücke doppelt, die Engine rechnet sie einmal.
+
 ## 2. Befunde
 
 ### A. Viele Anschläge im selben Block können einen Block sprengen

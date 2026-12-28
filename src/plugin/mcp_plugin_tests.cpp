@@ -195,11 +195,21 @@ int main()
             CHECK (listing().contains ("render_preview"));
             // Another process wrote the setting: the next look at the settings takes it over.
             ui::UserSettings::set (ui::McpLink::kBasicKey, "1");
-            pump (1500);
-            CHECK (! listing().contains ("render_preview") && listing().contains ("set_formula"));
+            // About a second, more on a busy machine. Asked slowly: the server limits the requests per second.
+            const auto becomes = [&] (bool basic)
+            {
+                for (int i = 0; i < 60; ++i)
+                {
+                    pump (300);
+                    const auto l = listing();
+                    if (l.contains ("set_formula") && l.contains ("render_preview") != basic)
+                        return true;
+                }
+                return false;
+            };
+            CHECK (becomes (true));
             ui::UserSettings::set (ui::McpLink::kBasicKey, "0");
-            pump (1500);
-            CHECK (listing().contains ("render_preview"));
+            CHECK (becomes (false));
             a->mcp().setMcpSwitch (ui::McpSwitch::Access, false);
             CHECK (! a->mcp().attached() && ! a->mcp().mcpState().access && a->mcp().mcpToken().empty());  // at once
             a->mcp().setMcpSwitch (ui::McpSwitch::Access, true);

@@ -27,7 +27,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Über-Dialog | fertig | Von Dir abgenommen am 27.12.2026 (PR #218) |
 | Lizenzliste | fertig | `THIRD_PARTY_LICENSES.md`, `tools/make_sbom.py`, `tools/tests/test_make_sbom.py` |
 | Version an einer Stelle | fertig | `cmake/SqnVersion.cmake` (0.3.0) |
-| Release-Ablauf bei Versions-Tag | fertig | `release.yml`; Probelauf ohne Veröffentlichung am 27.12.2026 grün (Lauf 52143523190). Mit einem echten Tag noch nie gelaufen |
+| Release-Ablauf bei Versions-Tag | fertig | `release.yml`; Probelauf ohne Veröffentlichung am 28.12.2026 grün (Lauf 52260592937, Stand 4cc952e; die Kerntests auf dem Mac brauchten mehrere Anläufe, weil GitHub keinen freien Mac-Rechner hatte). Prüfsummen, Version und Signatur der Mac-Pakete geprüft. Mit einem echten Tag noch nie gelaufen |
 | Schutz des Releases | teilweise | Vorhanden: drei Pflicht-Prüfungen auf `main`, Secret-Scanning. Fehlt (`PLAN.md`, Release-Review): Umgebung mit Deiner Freigabe, geschützte Tags, Aktionen auf festem Commit, festes Xcode, Herkunftsnachweis, Aufbewahren der Debug-Symbole |
 | Änderungsliste | fertig mit PR #218 | `CHANGELOG.md`, dort mit KI-Zugriff |
 | Hilfe im Plugin (de, en) | teilweise | `docs/help/`, `HelpPanel.cpp`, `sqn_help_tests`. Der Knopf „im Browser öffnen“ aus `PLAN.md` fehlt. Dass Du die Seiten gelesen hast, ist nicht belegt |

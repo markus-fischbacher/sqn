@@ -1,0 +1,54 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 2,
+  "name": "Steam Ratchet",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "One note in sixteenths over a sub octave: pressure builds step by step, the tone folding brighter for six steps, then the valve opens with a clean, longer octave hit every seventh step. A flat second closes each bar. Hold one low note.",
+    "tags": ["arp", "techno", "dark", "sequence", "pluck", "hard"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.25,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 0.849,
+    "scale": 5,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "note_index", "formula": "select(mod(floor(beat*4),7)<0.5,7,select(mod(floor(beat*4),16)>13.5,1,0))"},
+    {"id": 2, "role": "osc", "formula": "mod(floor(beat*4),7)/6"},
+    {"id": 3, "role": "amp", "formula": "min(t*300,1)*(0.45+0.55*vel)*(gate+(1-gate)*exp(-t_off*25))"},
+    {"id": 4, "role": "osc", "formula": "sin1(ph+k2*(0.1+0.9*s2)*sin1(2*ph))"},
+    {"id": 5, "role": "shaper", "formula": "(0.62*sin1(x*(0.24+k1*s2*(0.5+0.5*vel)*min(1,220/freq)))+0.3*sin1(phasor(freq*0.5)))*min(frac(beat*4)*30,1)*(1-smoothstep(0.82,1,frac(beat*4)))*exp(-frac(beat*4)*k3*(0.35+0.65*min(1,s2*6)))*(0.55+0.16*min(k3,5))", "oversample": 4},
+    {"id": 6, "role": "filter", "formula": "k4+10*vel+18*s2"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.55, "default": 0.55, "min": 0, "max": 1.2, "name": "Dampf"},
+    "k2": {"value": 0.18, "default": 0.18, "min": 0, "max": 0.45, "name": "Zähne"},
+    "k3": {"value": 2.5, "default": 2.5, "min": 0.3, "max": 7, "name": "Abklingen"},
+    "k4": {"value": 20, "default": 20, "min": 4, "max": 48, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Druck"},
+    "m2": {"value": 0.6, "default": 0.6, "name": "Länge"},
+    "m3": {"value": 0.4, "default": 0.4, "name": "Helligkeit"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.02, "max": 1.05},
+    {"knob": "k2", "macro": "m1", "min": 0.02, "max": 0.35},
+    {"knob": "k3", "macro": "m2", "min": 6, "max": 0.6},
+    {"knob": "k4", "macro": "m3", "min": 8, "max": 42}
+  ],
+  "bindings": []
+}

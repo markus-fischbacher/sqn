@@ -454,9 +454,9 @@ void simpleViewTests()
             // later on request: "Vorlagen und Instrumente" in the browser's "More" menu opens the same picker; "keep" changes nothing
             std::vector<std::pair<juce::String, int>> menuItems;
             collectItems (ed.buildPresetMenu(), menuItems);
-            const bool hasEntry = std::any_of (menuItems.begin(), menuItems.end(), [] (const auto& e) { return e.second == 102; });
-            CHECKM (hasEntry, "preset menu has %d items, no id 102", static_cast<int> (menuItems.size()));
-            ed.applyPresetChoice (102);
+            const bool hasEntry = std::any_of (menuItems.begin(), menuItems.end(), [] (const auto& e) { return e.second == SqnEditor::kTemplatesMenuId; });
+            CHECKM (hasEntry, "preset menu has %d items, none for the templates", static_cast<int> (menuItems.size()));
+            ed.applyPresetChoice (SqnEditor::kTemplatesMenuId);
             CHECK (ed.templatePicker() != nullptr);
             if (auto* again = ed.templatePicker())
             {
@@ -464,7 +464,7 @@ void simpleViewTests()
                 pumpUntil ([&] { return ed.templatePicker() == nullptr; }, 3000);
             }
             CHECK (ed.templatePicker() == nullptr && session.document().name == "Heartbeat");
-            ed.applyPresetChoice (102);
+            ed.applyPresetChoice (SqnEditor::kTemplatesMenuId);
             if (auto* again = ed.templatePicker())
                 CHECK (again->choose (1));
             pump (50);
@@ -3490,7 +3490,7 @@ void canvasExtrasTests()
                 shipped.emplace_back (p.id, p.doc);
             for (const auto& [id, doc] : shipped)
             {
-                CHECK (proc.execute (sqn::makeSetPatch (doc)).ok);
+                CHECK (session.load (doc).ok);  // load, not a step: all presets together would fill the undo history
                 ed.refreshNow();
                 for (const bool arranged : { false, true })
                 {
@@ -3695,7 +3695,7 @@ void canvasExtrasTests()
                 // a macro that turns two knobs of one slot: its cable is offered once
                 for (const auto& preset : sqn::builtinPresets())
                 {
-                    CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+                    CHECK (session.load (preset.doc).ok);
                     ed.refreshNow();
                     cv.fitAll();
                     for (const auto& s : session.document().slots)
@@ -3996,7 +3996,7 @@ void canvasTests()
             CHECK (cv.getLocalBounds().contains (cv.arrangeButton().getBounds()));
             for (const auto& preset : sqn::builtinPresets())
             {
-                CHECK (proc.execute (sqn::makeSetPatch (preset.doc)).ok);
+                CHECK (session.load (preset.doc).ok);  // load, not a step: all presets together would fill the undo history
                 ed.refreshNow();
                 const auto before = session.document();
                 const size_t depth = session.undoDepth();
@@ -6191,7 +6191,7 @@ void runSuite (const juce::File& root, const std::string& themeId)
             collectItems (ed.buildPresetMenu(), items);  // the browser's "More" menu; the presets themselves are its list
             const auto& list = sqn::builtinPresets();
             const char* const expected[] = { "init", "kick", "bass", "arp", "pad" };
-            CHECK (list.size() == 35 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
+            CHECK (list.size() == 100 && items.size() == 8);  // rename, trash, folder, import, export, load file, templates, library
             for (size_t i = 0; i < 5 && i < list.size(); ++i)
                 CHECK (std::string (list[i].id) == expected[i]);
             session.execute (sqn::AddSlot { 0, -1, sqn::SlotDoc { 0, "", sqn::Role::Filter, "48" } });
@@ -6205,7 +6205,10 @@ void runSuite (const juce::File& root, const std::string& themeId)
                 CHECK (ed.presetNameButton().getButtonText() == juce::String::fromUTF8 (name.c_str()));
                 CHECK (session.status().ok());
                 CHECK (ed.slotList().rowCount() == (int) list[i].doc.slots.size());
-                const float r = soundRms (proc, (i == 1 || i == 2) ? 36 : 48);
+                float r = soundRms (proc, (i == 1 || i == 2) ? 36 : 48);
+                // A rhythmic preset has rests: the beat counter runs on, so a later window hits a step that sounds.
+                for (int tries = 0; tries < 16 && r <= 0.001f; ++tries)
+                    r = soundRms (proc, 48);
                 CHECKM (r > 0.001f, "preset %s is silent (rms %.5f)", list[i].id, r);
                 CHECK (ed.statusText().isNotEmpty() && ! ed.statusText().contains ("SQN-"));
                 if (i < 5)
@@ -8153,7 +8156,7 @@ void aboutAndLanguageTests()
             for (int l = 0; l < 2; ++l)
             {
                 ed.applySettingsChoice (l + 1);
-                ed.applyPresetChoice (102);
+                ed.applyPresetChoice (SqnEditor::kTemplatesMenuId);
                 CHECK (ed.templatePicker() != nullptr);
                 if (auto* p = ed.templatePicker())
                 {

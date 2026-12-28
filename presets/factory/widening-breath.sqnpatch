@@ -1,0 +1,63 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Widening Breath",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Legato FM reed lead that takes longer breaths while you hold it: a swell of one beat, then two, then three, and again. Each breath opens colour and level from a clear tone and returns to it. Macros: Breath (depth of the swells), Reed (FM colour), Halo (upper overtones).",
+    "tags": ["lead", "ambient", "house", "warm", "soft", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.14,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.08,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -1.761,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.1,
+    "delay_note": 8,
+    "delay_feedback": 0.25,
+    "delay_lowcut_hz": 300,
+    "reverb_on": 1,
+    "reverb_mix": 0.1,
+    "reverb_decay_s": 2.2
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "mod(beat-hold(beat,t>0),6)"},
+    {"id": 2, "role": "pitch", "formula": "sin1(0.5*select(s1<1,s1,select(s1<3,(s1-1)/2,(s1-3)/3)))*select(s1<1,0.6,select(s1<3,0.8,1))"},
+    {"id": 3, "role": "amp", "formula": "smoothstep(0,0.012,t)*(0.45+0.55*vel)*(1-k1*0.5+k1*0.5*s2)*(gate+(1-gate)*exp(-t_off*6))"},
+    {"id": 4, "role": "osc", "formula": "0.46*sin1(ph+(0.04+k2*(0.45+0.75*vel)*(0.3+1.2*s2*k1))*sin1(2*ph))+0.26*sin1(ph+(0.05+0.3*k2*s2)*sin1(ph))+k3*(0.35+0.65*s2)*(0.24*sin1(3*ph+0.2*sin1(beat*0.5))+0.14*sin1(phasor(freq*4.004))+0.08*sin1(phasor(freq*5.996)))"},
+    {"id": 5, "role": "filter", "formula": "k4+12*vel+k5*s2"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.85, "default": 0.85, "name": "Atem"},
+    "k2": {"value": 0.3, "default": 0.3, "min": 0, "max": 0.7, "name": "Rohrblatt"},
+    "k3": {"value": 0.5, "default": 0.5, "name": "Lichtkranz"},
+    "k4": {"value": 28, "default": 28, "min": 16, "max": 48, "name": "Grenzfrequenz"},
+    "k5": {"value": 20, "default": 20, "min": 0, "max": 30, "name": "Öffnung"}
+  },
+  "macros": {
+    "m1": {"value": 0.8, "default": 0.8, "name": "Atem"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Rohrblatt"},
+    "m3": {"value": 0.5, "default": 0.5, "name": "Lichtkranz"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0, "max": 1},
+    {"knob": "k2", "macro": "m2", "min": 0.03, "max": 0.65},
+    {"knob": "k3", "macro": "m3", "min": 0, "max": 1},
+    {"knob": "k4", "macro": "m2", "min": 20, "max": 38},
+    {"knob": "k5", "macro": "m3", "min": 8, "max": 28}
+  ],
+  "bindings": []
+}

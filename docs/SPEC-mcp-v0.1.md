@@ -217,7 +217,7 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `insert_block` | `slot`, `id`, `update_versions?` | Änderung (ein Undo-Schritt) | `BlockLibrary`: `makeInsertCommand` | M016, M017, C, P |
 | `roll_dice` | `mode` (`new` oder `mutate`), `type` (`kick`, `bass`, `arp`, `pad`, `stab`, `fx`), `strength` 0–100, `seed?` | Änderung, dazu Seed-Code und Zahl der Versuche | `Dice`: `roll`, dann `SetPatch` | D001–D005, M009 |
 | `undo` | – | Änderung | `Session` Rückgängig, nur eigene Schritte (O16) | M015 |
-| `list_presets` | `category?`, `text?`, `limit?`, `offset?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags; was mitgeliefert ist, auch mit Beschreibung | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
+| `list_presets` | `category?`, `text?`, `limit?`, `offset?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags; was mitgeliefert ist, in einer eingegrenzten Liste auch mit Beschreibung | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
 | `get_preset` | `id` aus der Liste | der ganze Patch dieses Eintrags, ohne ihn zu laden (13.11) | `PresetLibrary`, `serializePatch` | M010 |
 | `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |
 | `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
@@ -708,7 +708,7 @@ Von Maxx freigegeben: mehr Messwerte, ein Bild auf Wunsch, mehrere Noten mit Tem
 Von Maxx freigegeben; das Aussehen im Browser ist noch abzunehmen.
 
 - **`get_preset`:** liefert den ganzen Patch eines Eintrags aus `list_presets`, ohne ihn zu laden. Die `id` wird nur mit der Liste verglichen, nie zu einem Pfad. Antwort: `{id, category, name, tags, patch}`. Bei Deinen eigenen Presets steht alles außer `category` unter `untrusted` und ist gesäubert (3.5). Unbekannte `id`: `SQN-M010`. Braucht keine Instanz. **Warum:** Die KI kann von den freigegebenen Werks-Presets lernen, Dein Klang bleibt unberührt.
-- **Beschreibungen in `list_presets`:** nur für Werks-Presets, Vorlagen und ganze Klänge. **Warum nicht Deine:** bis zu 2000 Dateien mit je 1024 Zeichen; die stehen in `get_preset`.
+- **Beschreibungen in `list_presets`:** nur für Werks-Presets, Vorlagen und ganze Klänge. **Warum nicht Deine:** bis zu 2000 Dateien mit je 1024 Zeichen; die stehen in `get_preset`. **Seit 28.12.2026 nur in einer eingegrenzten Liste** (`category` oder `text`): Mit 99 Werks-Presets wäre die ganze Liste sonst über 40 KB lang.
 - **Seiten in `list_presets` (27.12.2026):** Deine Presets kommen höchstens zu 50 auf einmal (`limit` bis 500), mit `user_total` und `next_offset`; `text` sucht in Name und Tags. **Warum:** 585 Presets waren 100 KB in einer Antwort. Ein lokales Modell braucht dafür Minuten, und sein Gedächtnis ist danach voll.
 - **Tags:** Das Schema von `save_preset` nennt die erlaubten Kennungen (erzeugt aus `core/include/sqn/tags.h`), jede Ablehnung eines Werts aus einer Auswahl-Liste nennt die Liste.
 - **Marke „von KI“:** die Tag-Kennung `ai` (Regeln in `SPEC-presetverwaltung`, 3b). Jedes `save_preset` setzt sie, mit und ohne `draft`. Als `tags` kann ein Client sie nicht übergeben (`-32602`); steht sie im `meta` eines Entwurfs, wird sie überlesen und neu gesetzt. `load_patch` übernimmt sie nicht aus der Datei des Clients, sondern lässt sie so, wie sie im laufenden Patch steht. **Warum:** Sonst könnte ein Client sie über den Umweg „laden, Du speicherst“ setzen oder entfernen.

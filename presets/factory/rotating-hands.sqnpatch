@@ -1,0 +1,65 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Rotating Hands",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "A clapping pattern for two hands on one key: a warm wooden FM voice repeats a twelve-step rhythm while a higher tine voice plays the same one and moves on a step every three beats, so they drift into new grooves. Hold one key.",
+    "tags": ["arp", "house", "warm", "soft", "sequence"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.15,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 3.917,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.18,
+    "delay_note": 7,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 300,
+    "delay_highcut_hz": 3500,
+    "reverb_on": 1,
+    "reverb_mix": 0.14,
+    "reverb_decay_s": 1.6
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "select(mod(mod(floor(beat*4),12),4)<0.5,0,select(mod(mod(floor(beat*4),12),4)<1.5,7,select(mod(mod(floor(beat*4),12),4)<2.5,3,10)))"},
+    {"id": 2, "role": "pitch", "formula": "12+select(mod(mod(floor(beat*4)+floor(beat/3),12),4)<0.5,0,select(mod(mod(floor(beat*4)+floor(beat/3),12),4)<1.5,7,select(mod(mod(floor(beat*4)+floor(beat/3),12),4)<2.5,3,10)))"},
+    {"id": 3, "role": "osc", "formula": "0.55*sqrt((k3+0.6)/3.2)*mod(floor(1719/exp2(mod(floor(beat*4),12))),2)*min(frac(beat*4)*30,1)*(1-smoothstep(0.82,1,frac(beat*4)))*exp(-frac(beat*4)*k3)*sin1(phasor(freq*exp2(s1/12))+k1*(0.4+0.6*vel)*0.16*exp(-frac(beat*4)*5)*sin1(phasor(freq*exp2(s1/12)*3)))"},
+    {"id": 4, "role": "osc", "formula": "k2*sqrt((k3+0.6)/3.2)*mod(floor(1719/exp2(mod(floor(beat*4)+floor(beat/3),12))),2)*min(frac(beat*4)*30,1)*(1-smoothstep(0.82,1,frac(beat*4)))*exp(-frac(beat*4)*k3*1.3)*(sin1(phasor(freq*exp2(s2/12))+k1*0.1*vel*sin1(phasor(freq*exp2(s2/12)*2)))+0.25*bltri(phasor(freq*exp2(s2/12)*1.003)))"},
+    {"id": 5, "role": "shaper", "formula": "tanh(1.2*(x+s3+0.09*sin1(phasor(freq*0.5))))*0.8", "oversample": 2},
+    {"id": 6, "role": "amp", "formula": "min(t*300,1)*(0.5+0.5*vel)*(gate+(1-gate)*exp(-t_off*12))"},
+    {"id": 7, "role": "filter", "formula": "28+k1*9+10*vel+10*exp(-frac(beat*4)*5)*smoothstep(0,0.08,frac(beat*4))"}
+  ],
+  "knobs": {
+    "k1": {"value": 1.4, "default": 1.4, "min": 0, "max": 4, "name": "Klangfarbe"},
+    "k2": {"value": 0.38, "default": 0.38, "min": 0, "max": 0.6, "name": "Rechte Hand"},
+    "k3": {"value": 2.6, "default": 2.6, "min": 0.5, "max": 8, "name": "Abklingen"}
+  },
+  "macros": {
+    "m1": {"value": 0.35, "default": 0.35, "name": "Klangfarbe"},
+    "m2": {"value": 0.63, "default": 0.63, "name": "Zweite Hand"},
+    "m3": {"value": 0.6, "default": 0.6, "name": "Länge"},
+    "m4": {"value": 0.4, "default": 0.4, "name": "Hallraum"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.2, "max": 3.6},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 0.6},
+    {"knob": "k3", "macro": "m3", "min": 7, "max": 0.8},
+    {"setting": "delay_mix", "macro": "m4", "min": 0.02, "max": 0.4},
+    {"setting": "reverb_mix", "macro": "m4", "min": 0.03, "max": 0.36}
+  ],
+  "bindings": []
+}

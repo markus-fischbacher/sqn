@@ -337,7 +337,16 @@ void testShippedVoiceLimits() {
         {"factory/cellar-weather", 18, 19},      {"factory/golden-mist", 31, 32},     {"factory/grim-swirl", 24, 27},
         {"factory/jaw-motor", 28, 32},           {"factory/last-bounce", 31, 32},     {"factory/tin-lid", 28, 32},
         {"factory/triple-lift", 29, 31},         {"factory/wide-dawn", 29, 30},       {"science-draft/bandlimited-saw", 18, 27},
-        {"science-draft/shepard-riser", 19, 27}, {"templates/shepard-riser", 19, 27}, {"test/heavy", 8, 8}};
+        {"science-draft/shepard-riser", 19, 27}, {"templates/shepard-riser", 19, 27}, {"test/heavy", 8, 8},
+        // Factory presets added after the beta (programs 35 and up): no beta value, the measured limit in both columns.
+        {"factory/bell-rope", 22, 22}, {"factory/billow-line", 28, 28}, {"factory/break-talker", 27, 27}, {"factory/bridge-pair", 24, 24},
+        {"factory/cane-pipe", 17, 17}, {"factory/chrome-gills", 29, 29}, {"factory/creased-iron", 25, 25},
+        {"factory/dovetail-joint", 29, 29}, {"factory/endless-stair", 18, 18}, {"factory/grotto-chord", 22, 22},
+        {"factory/long-stride", 25, 25}, {"factory/lopsided-grin", 26, 26}, {"factory/one-axle", 29, 29},
+        {"factory/plum-mallet", 22, 22}, {"factory/plunger-parade", 30, 30}, {"factory/rotating-hands", 25, 25},
+        {"factory/season-wheel", 30, 30}, {"factory/second-swimmer", 29, 29}, {"factory/serrated-silk", 29, 29},
+        {"factory/slatted-sunlight", 23, 23}, {"factory/solar-bow", 24, 24}, {"factory/steam-ratchet", 29, 29},
+        {"factory/taut-hide", 26, 26}, {"factory/trefoil-turn", 22, 22}, {"factory/warm-chimney", 25, 25}};
     const std::filesystem::path root = std::filesystem::path(SQN_REPO_ROOT) / "presets";
     std::map<std::string, int> found;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {

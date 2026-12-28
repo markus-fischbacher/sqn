@@ -48,4 +48,4 @@ Schreib dazu: was Du erwartet hast und was passiert ist, die Schritte, Mac und m
 - Ableton Live zeigt nicht alle Regler zur Automation an, siehe Installation.
 - Wenn nichts klingt: Klick oben auf die Pegelanzeige oder Zahnrad → „Kein Ton?“. SQN nennt den Grund, so weit es ihn messen kann.
 - KI-Zugriff (MCP): neu, ab Werk aus, nur auf diesem Rechner erreichbar. Claude Desktop und Claude im Browser können sich nicht direkt verbinden (Hilfe: „KI-Zugriff“).
-- Die Preset-Bank ist mit 34 Werks-Presets noch klein (geplant sind 100). Sie steht wie der Code unter der AGPL-3.0.
+- Die Preset-Bank hat in der ersten Beta 34 Werks-Presets, ab der nächsten Version 99 (geplant sind 100). Sie steht wie der Code unter der AGPL-3.0.

@@ -1,0 +1,57 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Warm Chimney",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Chord pad from a heated tube: each note starts as a round pipe tone and, as the air warms, higher overtones catch and flicker in time with the song. Heat drives the flame, Flicker sets how much it trembles, Warm Up how long the glow takes to open.",
+    "tags": ["pad", "ambient", "house", "warm", "bright", "sustained"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 6,
+    "unison_width": 0.7,
+    "filter_resonance": 0.15,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -5.208,
+    "scale": 0,
+    "scale_root": 0,
+    "reverb_on": 1,
+    "reverb_mix": 0.28,
+    "reverb_decay_s": 3.8,
+    "reverb_damping": 0.35
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "smoothstep(0,k3,t)"},
+    {"id": 2, "role": "amp", "formula": "smoothstep(0,0.35,t)*(0.5+0.5*vel)*(gate+(1-gate)*exp(-t_off*2.2))"},
+    {"id": 3, "role": "osc", "formula": "0.5*sin1(ph)+s1*(1-k2*(0.5-0.5*cos1(beat*3+note*phi)))*0.22*sin1(2*ph)+smoothstep(0.2,1,s1)*(1-k2*(0.5-0.5*cos1(beat*2+note*phi)))*0.12*sin1(4*ph)"},
+    {"id": 4, "role": "shaper", "formula": "(tanh(k1*(0.6+0.4*vel)*(0.4+0.6*s1)*(x+0.3))-tanh(k1*(0.6+0.4*vel)*(0.4+0.6*s1)*0.3))*0.5/tanh(0.8*k1*(0.6+0.4*vel)*(0.4+0.6*s1))", "oversample": 2},
+    {"id": 5, "role": "osc", "formula": "s4+(0.25+0.75*vel)*smoothstep(0.5,1,s1)*(0.14*(1-k2*(0.5-0.5*cos1(beat*1.5+note*0.37)))*sin1(3*ph)+0.1*(1-k2*(0.5-0.5*cos1(beat*2+note*0.71)))*sin1(5*ph)+0.07*(1-k2*(0.5-0.5*cos1(beat*3+note*0.13)))*sin1(6*ph)+0.05*(1-k2*(0.5-0.5*cos1(beat*4+note*0.53)))*sin1(8*ph))+0.05*pink()*exp(-t*3)"},
+    {"id": 6, "role": "filter", "formula": "32+k4*s1+8*vel"}
+  ],
+  "knobs": {
+    "k1": {"value": 2, "default": 2, "min": 0.6, "max": 5, "name": "Hitze"},
+    "k2": {"value": 0.6, "default": 0.6, "name": "Flackern"},
+    "k3": {"value": 1.8, "default": 1.8, "min": 0.2, "max": 5, "name": "Aufwärmen"},
+    "k4": {"value": 30, "default": 30, "min": 12, "max": 44, "name": "Steigen"}
+  },
+  "macros": {
+    "m1": {"value": 0.45, "default": 0.45, "name": "Hitze"},
+    "m2": {"value": 0.6, "default": 0.6, "name": "Flackern"},
+    "m3": {"value": 0.35, "default": 0.35, "name": "Aufwärmen"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.6, "max": 5},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 1},
+    {"knob": "k3", "macro": "m3", "min": 0.2, "max": 5}
+  ],
+  "bindings": []
+}

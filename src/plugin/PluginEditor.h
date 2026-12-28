@@ -203,7 +203,8 @@ public:
     void openLibrary();
     void closeLibrary();
     ui::LibraryPanel* libraryPanel() { return library.get(); }
-    static constexpr int kLibraryMenuId = 103;  // in the preset menu
+    // Commands of the preset menu. High numbers: the ids 1, 2, ... choose a factory preset by its place (applyPresetChoice).
+    static constexpr int kLoadFileMenuId = 1000, kSaveFileMenuId = 1001, kTemplatesMenuId = 1002, kLibraryMenuId = 1003;
     // AI access (SPEC-mcp section 7): opened from the settings menu or the button in the status line, never by itself.
     void openMcpPanel (ui::McpPanel::Page);
     void closeMcpPanel();

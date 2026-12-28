@@ -78,7 +78,17 @@ set(SQN_BANK_PRESETS
     binary-stairs triple-lift night-gears
     dub-chord corner-organ grim-swirl
     golden-mist cellar-weather bit-fence slow-quilt
-    countdown-riser last-bounce wrist-wax)
+    countdown-riser last-bounce wrist-wax
+    # programs 35 and up: a second round, by category again (from the next release on append only)
+    bridge-pair chrome-gills creased-iron dark-terrain dovetail-joint four-stroke hydraulic-press lockstep-reese
+    moving-bridge night-bittern phantom-keel pillow-pump rolling-bwah taut-hide trefoil-turn
+    anthracite-needle bent-blade billow-line black-halberd cane-pipe cedar-horn conch-shore crosswind-reed
+    higher-wins lopsided-grin plum-mallet second-swimmer solar-bow widening-breath
+    break-talker diving-light endless-stair hollow-syllables inverted-chimes long-stride plunger-parade
+    rotating-hands sequin-tresillo sorting-yard steam-ratchet switchback-wire tower-moves wave-carousel
+    bell-rope carousel-chord grotto-chord hushed-harmonics one-axle
+    bent-horizon caesura clap-silk coal-window counterweight deep-kiln last-light season-wheel serrated-silk
+    side-door slatted-sunlight still-point swaying-reeds tidal-press tide-organ tiered-dawn warm-chimney)
 set(SQN_FACTORY_PRESETS init kick bass arp pad ${SQN_BANK_PRESETS})
 set(SQN_FACTORY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../presets/factory)
 set(SQN_FACTORY_INC ${CMAKE_CURRENT_BINARY_DIR}/generated/factory_presets.inc)

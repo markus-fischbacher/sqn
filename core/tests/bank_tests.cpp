@@ -17,6 +17,7 @@
 //   sqn_bank_tests [--dir DIR] --approve DIR   writes the reference renders bank-<id>.json
 //   sqn_bank_tests [--dir DIR] --listen OUT    writes the WAV files and list.json
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -33,6 +34,7 @@
 #include "level_target.h"
 #include "render_lib.h"
 #include "sqn/json.h"
+#include "sqn/param_names.h"
 #include "sqn/preset_library.h"
 #include "sqn/sounds.h"
 #include "sqn/tags.h"
@@ -59,11 +61,15 @@ std::string readFile(const fs::path& p) {
 }
 
 // Aliasing measurement: a held note of a steady variant of the preset (no unison, no effects, the given formulas and knob
-// values), see bank.json "alias". `ratios` = the pitches the oscillator plays relative to the note (a chord stab).
+// values), see bank.json "alias". For what a whole role override cannot express (several oscillator slots): `replace` swaps
+// text in every formula (a detune factor for its exact ratio) and `freeze` puts a constant for a name ("beat", "t"), so that
+// no modulation smears the partials while the waveshaping stays as it is. `ratios` = the pitches the oscillator plays relative to the note (a chord stab).
 struct Alias {
     std::vector<int> notes;
     std::vector<std::pair<std::string, std::string>> formulas;  // role name, formula
     std::vector<std::pair<int, float>> knobs;                   // index, value
+    std::vector<std::pair<std::string, std::string>> replace;   // text, replacement
+    std::vector<std::pair<std::string, std::string>> freeze;    // name, value
     std::vector<double> ratios{1.0};
 };
 
@@ -107,6 +113,10 @@ bool loadBank(const fs::path& dir, std::vector<Entry>& out) {
                 for (const json::Member& m : f->members) e.alias.formulas.push_back({m.first, m.second.text});
             if (const Value* k = a->find("knobs"))
                 for (const json::Member& m : k->members) e.alias.knobs.push_back({std::atoi(m.first.c_str() + 1) - 1, m.second.asFloat()});
+            if (const Value* p = a->find("replace"))
+                for (const Value& pair : p->items) e.alias.replace.push_back({pair.items.at(0).text, pair.items.at(1).text});
+            if (const Value* f = a->find("freeze"))
+                for (const json::Member& m : f->members) e.alias.freeze.push_back({m.first, m.second.text});
             if (const Value* r = a->find("ratios")) {
                 e.alias.ratios.clear();
                 for (const Value& n : r->items) e.alias.ratios.push_back(n.asDouble());
@@ -186,8 +196,6 @@ void level(Entry& e) {
 
 // ---------------------------------------------------------------- checks
 
-const std::set<std::string> kMacroNames = {"Helligkeit", "Ausklang", "Länge", "Härte", "Bewegung", "Knack", "Quietschen"};
-
 size_t codePoints(const std::string& s) {
     size_t n = 0;
     for (const char c : s) n += (static_cast<unsigned char>(c) & 0xC0) != 0x80;
@@ -217,7 +225,8 @@ void checkText(const Entry& e) {
     int macros = 0;
     for (size_t m = 0; m < d.macros.size(); ++m) {
         if (d.macros[m].name.empty()) continue;
-        CHECK_AT(kMacroNames.count(d.macros[m].name), e.id + " macro " + d.macros[m].name);
+        // A shipped macro name has an English word (SPEC-presetverwaltung section 3a).
+        CHECK_AT(findParamName(d.macros[m].name) != nullptr, e.id + " macro " + d.macros[m].name);
         bool bound = false;
         for (const MacroBinding& b : d.macroBindings) bound |= b.macro == static_cast<int>(m);
         for (const FxMacroBinding& b : d.fxMacroBindings) bound |= b.macro == static_cast<int>(m);
@@ -354,6 +363,24 @@ const char* roleKey(Role r) {
     return names[static_cast<size_t>(r)];
 }
 
+// `text` with every `from` replaced; `wholeName`: only where `from` is not part of a longer name. False: nothing was found.
+bool replaceAll(std::string& text, const std::string& from, const std::string& to, bool wholeName) {
+    const auto inName = [&](size_t i) {
+        return i < text.size() && (std::isalnum(static_cast<unsigned char>(text[i])) || text[i] == '_');
+    };
+    bool found = false;
+    for (size_t at = text.find(from); at != std::string::npos;) {
+        if (wholeName && ((at > 0 && inName(at - 1)) || inName(at + from.size()))) {
+            at = text.find(from, at + 1);
+            continue;
+        }
+        text.replace(at, from.size(), to);
+        found = true;
+        at = text.find(from, at + to.size());
+    }
+    return found;
+}
+
 // Strongest bin that is no harmonic of the played pitches, up to 20 kHz, against the strongest harmonic bin, in dB.
 double aliasDb(const Entry& e, int note) {
     Document d = e.doc;
@@ -363,6 +390,19 @@ double aliasDb(const Entry& e, int note) {
     for (const auto& [role, formula] : e.alias.formulas)
         for (SlotDoc& s : d.slots)
             if (role == roleKey(s.role)) s.formula = formula;
+    // An entry that matches nothing is a typo: the measurement would not be what bank.json says.
+    for (const auto& [from, to] : e.alias.replace) {
+        bool found = false;
+        for (SlotDoc& s : d.slots) found |= replaceAll(s.formula, from, to, false);
+        CHECK_AT(found, e.id + " alias replace " + from);
+    }
+    for (const auto& [name, value] : e.alias.freeze) {
+        bool found = false;
+        for (SlotDoc& s : d.slots) found |= replaceAll(s.formula, name, "(" + value + ")", true);
+        CHECK_AT(found, e.id + " alias freeze " + name);
+    }
+    const PatchCompileResult steady = compilePatch(toPatchDef(d));
+    CHECK_AT(steady.patch && steady.errors.empty(), e.id + " alias variant does not compile");
     for (const auto& [index, value] : e.alias.knobs) {
         d.knobs[static_cast<size_t>(index)].value = value;
         std::erase_if(d.macroBindings, [&, i = index](const MacroBinding& b) { return b.knob == i; });

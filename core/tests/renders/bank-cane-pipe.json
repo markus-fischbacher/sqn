@@ -1,0 +1,17 @@
+{
+  "patch": "cane-pipe",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 432000,
+  "peak_dbfs": -12.3383,
+  "true_peak_dbfs": -12.3309,
+  "lufs_integrated": -18.0043,
+  "rms_dbfs": -21.2707,
+  "dc_left": -0.0000,
+  "dc_right": -0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "a0a38be3af1ad77b"
+}

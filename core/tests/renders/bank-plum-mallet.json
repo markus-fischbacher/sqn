@@ -1,0 +1,17 @@
+{
+  "patch": "plum-mallet",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 504000,
+  "peak_dbfs": -10.2087,
+  "true_peak_dbfs": -10.1078,
+  "lufs_integrated": -17.9999,
+  "rms_dbfs": -21.8340,
+  "dc_left": -0.0017,
+  "dc_right": -0.0017,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "e4f452c958a525ff"
+}

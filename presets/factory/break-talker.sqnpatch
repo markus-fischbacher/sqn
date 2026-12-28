@@ -1,0 +1,62 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Break Talker",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "A two-step drum break spoken as notes: the kick is a round low FM root, the snare a talking chord tone an octave up, the ghost hits hollow pulses, every other bar ending lower. Hold one note, C2 to C3. Macros: Snare Voice, Kick Growl, Length.",
+    "tags": ["arp", "dnb", "dark", "warm", "sequence", "pluck"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.3,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -0.305,
+    "scale": 2,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.14,
+    "delay_note": 7,
+    "delay_feedback": 0.3,
+    "delay_lowcut_hz": 500,
+    "reverb_on": 1,
+    "reverb_mix": 0.1,
+    "reverb_decay_s": 1.4
+  },
+  "slots": [
+    {"id": 1, "role": "note_index", "formula": "select(mod(floor(beat*4),16)<4,0,select(mod(floor(beat*4),16)<7,7,select(mod(floor(beat*4),16)<9,4,select(mod(floor(beat*4),16)<10,2,select(mod(floor(beat*4),16)<12,0,select(mod(floor(beat*4),16)<15,7,4))))))+select(mod(floor(beat/4),2)==1,select(mod(floor(beat*4),16)<10,0,-2),0)"},
+    {"id": 2, "role": "osc", "formula": "mod(beat*4,16)-select(mod(beat*4,16)<4,0,select(mod(beat*4,16)<7,4,select(mod(beat*4,16)<9,7,select(mod(beat*4,16)<10,9,select(mod(beat*4,16)<12,10,select(mod(beat*4,16)<15,12,15))))))"},
+    {"id": 3, "role": "pitch", "formula": "select(mod(beat*4,16)<4,3.6,select(mod(beat*4,16)<7,3,select(mod(beat*4,16)<9,2,select(mod(beat*4,16)<10,1,select(mod(beat*4,16)<12,2,select(mod(beat*4,16)<15,3,1))))))"},
+    {"id": 4, "role": "osc", "formula": "select(mod(beat*4,16)<4,0,select(mod(beat*4,16)<7,1,select(mod(beat*4,16)<10,2,select(mod(beat*4,16)<12,0,select(mod(beat*4,16)<15,1,2)))))"},
+    {"id": 5, "role": "amp", "formula": "min(s2*14,1)*(1-smoothstep(s3*(0.3+0.68*k3),s3*(0.33+0.68*k3)+0.05,s2))*select(s4==2,0.45,1)*exp(-s2*select(s4==0,0.25,0.4))*(0.45+0.55*vel)*min(t*300,1)*(gate+(1-gate)*exp(-t_off*25))"},
+    {"id": 6, "role": "osc", "formula": "select(s4==0,0.8*sin1(ph+k2*exp(-s2*1.6)*sin1(ph))+0.25*sin1(2*ph)*exp(-s2),select(s4==1,0.2*(blsaw(phasor(freq*1.005))+blsaw(phasor(freq*0.995)+0.5))+(0.5-0.5*cos1(ph))*k1*(0.45*sin1(ph*(1+950/freq*(1+0.5*exp(-s2*2))))+0.3*sin1(ph*(1+1700/freq)))+0.2*sin1(ph),0.55*blsqr(ph,0.25)+0.3*sin1(ph)))"},
+    {"id": 7, "role": "shaper", "formula": "0.8*tanh(1.8*x)", "oversample": 2},
+    {"id": 8, "role": "filter", "formula": "select(s4==0,26,select(s4==1,44,32))+8*vel+14*exp(-s2*1.5)"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.9, "default": 0.9, "min": 0.2, "max": 1.4, "name": "Snare-Stimme"},
+    "k2": {"value": 0.35, "default": 0.35, "min": 0, "max": 0.8, "name": "Kick-Knurren"},
+    "k3": {"value": 0.65, "default": 0.65, "min": 0.1, "max": 1, "name": "Länge"}
+  },
+  "macros": {
+    "m1": {"value": 0.6, "default": 0.6, "name": "Snare-Stimme"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Kick-Knurren"},
+    "m3": {"value": 0.65, "default": 0.65, "name": "Länge"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.1, "max": 1.4},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 0.8},
+    {"knob": "k3", "macro": "m3", "min": 0.05, "max": 1}
+  ],
+  "bindings": []
+}

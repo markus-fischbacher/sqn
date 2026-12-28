@@ -1,0 +1,67 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 1,
+  "name": "Crosswind Reed",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Mono reed lead whose sine is bent by polynomial curves that swap colour three times every two beats. Harder hits add edge; late vibrato and mod wheel.",
+    "tags": ["lead", "techno", "house", "dnb", "warm", "dark", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.03,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -0.613,
+    "scale": 0,
+    "scale_root": 0,
+    "chorus_on": 1,
+    "chorus_mix": 0.14,
+    "chorus_rate_hz": 0.5,
+    "delay_on": 1,
+    "delay_mix": 0.18,
+    "delay_note": 7,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 250,
+    "delay_highcut_hz": 2800,
+    "reverb_on": 1,
+    "reverb_mix": 0.14,
+    "reverb_decay_s": 1.8
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "0.12*smoothstep(0.35,0.9,t)*sin1(t*5.2)+modwheel*0.3*sin1(t*5.8)"},
+    {"id": 2, "role": "amp", "formula": "min(t*150,1)*(0.5+0.5*vel)*(gate+(1-gate)*exp(-t_off*14))"},
+    {"id": 3, "role": "osc", "formula": "sin1(ph)", "pitchSource": 1},
+    {"id": 4, "role": "shaper", "formula": "0.55*x + k1*(0.45+0.55*vel)*min(1,500/freq)*((0.5-0.5*cos1(beat*k2))*(4*x*x*x-3*x)*0.6+(0.5+0.5*cos1(beat*k2))*(2*x*x-1)*0.45) + k3*vel*min(1,300/freq)*(16*x*x*x*x*x-20*x*x*x+5*x)", "oversample": 4},
+    {"id": 5, "role": "shaper", "formula": "tanh(1.3*x)*0.8", "oversample": 2},
+    {"id": 6, "role": "filter", "formula": "k4+10*vel+6*(0.5-0.5*cos1(beat*k2))"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.6, "default": 0.6, "name": "Rohrblatt"},
+    "k2": {"value": 1.5, "default": 1.5, "min": 0.5, "max": 3, "name": "Wechseltempo"},
+    "k3": {"value": 0.14, "default": 0.14, "min": 0, "max": 0.4, "name": "Kante"},
+    "k4": {"value": 30, "default": 30, "min": 8, "max": 50, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.6, "default": 0.6, "name": "Rohrblatt"},
+    "m2": {"value": 0.4, "default": 0.4, "name": "Wechseltempo"},
+    "m3": {"value": 0.35, "default": 0.35, "name": "Kante"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Helligkeit"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.05, "max": 1},
+    {"knob": "k2", "macro": "m2", "min": 0.5, "max": 3},
+    {"knob": "k3", "macro": "m3", "min": 0, "max": 0.4},
+    {"knob": "k4", "macro": "m4", "min": 12, "max": 48}
+  ],
+  "bindings": []
+}

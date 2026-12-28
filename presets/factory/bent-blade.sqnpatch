@@ -1,0 +1,53 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Bent Blade",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Mono bowed saw blade: a clear warm tone that swells in softly and glides between notes; the longer you hold, the more two high partials ring up from the sweet spot of the curve. Vibrato arrives late. Bend sets the colour, Sweet Spot the ringing, Tremble the vibrato.",
+    "tags": ["lead", "ambient", "house", "warm", "soft", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.1,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.07,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -2.303,
+    "scale": 0,
+    "scale_root": 0,
+    "reverb_on": 1,
+    "reverb_mix": 0.12,
+    "reverb_decay_s": 1.6
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "k1*sin1(t*5.4)*smoothstep(0.25,0.8,t)"},
+    {"id": 2, "role": "amp", "formula": "smoothstep(0,0.045,t)*(0.55+0.45*vel)*(gate+(1-gate)*exp(-t_off*6))"},
+    {"id": 3, "role": "osc", "formula": "0.6*sin1(ph+k2*(0.4+0.6*vel)*(0.7+0.3*sin1(t*5.4+0.25))*sin1(ph))+0.14*sin1(2*ph+0.1*sin1(ph))+k3*(0.17*sin1(phasor(freq*3.0+1.7))+0.09*sin1(phasor(freq*5.0-2.3)))*smoothstep(0,0.7,t)", "pitchSource": 1},
+    {"id": 4, "role": "shaper", "formula": "0.9*tanh(1.4*x+0.12)-0.108", "oversample": 2}
+  ],
+  "knobs": {
+    "k1": {"value": 0.18, "default": 0.18, "min": 0, "max": 0.5, "name": "Zittern"},
+    "k2": {"value": 0.18, "default": 0.18, "min": 0, "max": 0.45, "name": "Biegung"},
+    "k3": {"value": 0.6, "default": 0.6, "min": 0, "max": 1.3, "name": "Idealpunkt"}
+  },
+  "macros": {
+    "m1": {"value": 0.4, "default": 0.4, "name": "Biegung"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Idealpunkt"},
+    "m3": {"value": 0.35, "default": 0.35, "name": "Zittern"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m3", "min": 0, "max": 0.5},
+    {"knob": "k2", "macro": "m1", "min": 0, "max": 0.45},
+    {"knob": "k3", "macro": "m2", "min": 0, "max": 1.3}
+  ],
+  "bindings": []
+}

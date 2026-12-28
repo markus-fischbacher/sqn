@@ -1,0 +1,62 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Wave Carousel",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "A wave sequence: every sixteenth takes the next waveform (triangle, saw, square, phase-modulated sine) while the minor chord line runs in threes over a low square.",
+    "tags": ["arp", "techno", "house", "warm", "dark", "sequence", "pluck"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.22,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 6.219,
+    "scale": 9,
+    "scale_root": 0,
+    "chorus_on": 1,
+    "chorus_mix": 0.2,
+    "chorus_rate_hz": 0.35,
+    "chorus_depth": 0.35,
+    "delay_on": 1,
+    "delay_mix": 0.2,
+    "delay_note": 8,
+    "delay_feedback": 0.38,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 200,
+    "delay_highcut_hz": 2500
+  },
+  "slots": [
+    {"id": 1, "role": "note_index", "formula": "mod(floor(beat*4),3)+3*(mod(floor(beat*4/6),2))*(mod(floor(beat*4),6)>2.5)"},
+    {"id": 2, "role": "amp", "formula": "min(frac(beat*4)*40,1)*(1-smoothstep(0.82,0.99,frac(beat*4)))*exp(-frac(beat*4)*k1)*(0.6+0.4*(mod(mod(floor(beat*4),8),3)<0.5))*(0.45+0.55*vel)*(gate+(1-gate)*exp(-t_off*30))"},
+    {"id": 3, "role": "osc", "formula": "0.6*((1-k2)*bltri(ph)+k2*select(mod(floor(beat*4),4)<0.5,bltri(ph),select(mod(floor(beat*4),4)<1.5,0.75*blsaw(ph),select(mod(floor(beat*4),4)<2.5,0.6*blsqr(ph,0.5),0.9*sin(tau*ph+2.2*sin(tau*ph))))))+0.22*blsqr(phasor(freq*0.4995),0.5)+0.18*bltri(phasor(freq*1.006))"},
+    {"id": 4, "role": "filter", "formula": "k3+10*vel+16*exp(-frac(beat*4)*6)+4*sin1(beat/16)"}
+  ],
+  "knobs": {
+    "k1": {"value": 2.4, "default": 2.4, "min": 0.3, "max": 7, "name": "Stufenabfall"},
+    "k2": {"value": 0.85, "default": 0.85, "name": "Wellen"},
+    "k3": {"value": 16, "default": 16, "min": 0, "max": 40, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.4, "default": 0.4, "name": "Helligkeit"},
+    "m2": {"value": 0.85, "default": 0.85, "name": "Kontrast"},
+    "m3": {"value": 0.5, "default": 0.5, "name": "Länge"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m3", "min": 5, "max": 0.7},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 1},
+    {"knob": "k3", "macro": "m1", "min": 4, "max": 38},
+    {"setting": "delay_mix", "macro": "m3", "min": 0.1, "max": 0.3}
+  ],
+  "bindings": []
+}

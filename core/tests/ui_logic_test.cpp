@@ -159,7 +159,7 @@ void testPresets() {
         CHECK(!s.status().ampNoRelease);  // no false SQN-P040 for a factory preset
         CHECK(validateDocument(p.doc).empty());
     }
-    CHECK(builtinPresets().size() == 35 && builtinPresets().front().id == std::string("init"));
+    CHECK(builtinPresets().size() == 100 && builtinPresets().front().id == std::string("init"));
     // The embedded text is the file in the repository (a stale build would differ) and the file is in canonical form.
     for (const BuiltinPreset& p : builtinPresets()) {
         std::ifstream f(std::string(SQN_REPO_ROOT) + "/presets/factory/" + p.id + kPatchFileExtension, std::ios::binary);

@@ -1,0 +1,55 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 2,
+  "name": "Dovetail Joint",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Mono bass whose two halves interlock inside every cycle: a clean sine, and growling upper teeth that are only let through where the sine crosses zero, so they never crowd each other. The growl rocks every half beat. Legato with glide.",
+    "tags": ["bass", "techno", "dnb", "warm", "dark", "hard", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.25,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.03,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -2.325,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t*250,1)*(0.55+0.45*vel)*(gate+(1-gate)*exp(-t_off*28))"},
+    {"id": 2, "role": "osc", "formula": "sin1(ph)"},
+    {"id": 3, "role": "osc", "formula": "0.6*s2+pow(abs(cos1(ph)),k1)*(k2*sin1(3.0*ph+min(1,110/freq)*k3*(0.5+0.7*vel)*(0.55+0.45*cos1(beat*2))*sin1(2.0*ph))+0.24*(blsaw(phasor(freq*2.008))+blsaw(phasor(freq*1.993))))"},
+    {"id": 4, "role": "shaper", "formula": "0.9*tanh(k4*x)/tanh(k4)/(0.64+0.2*k4)", "oversample": 4},
+    {"id": 5, "role": "filter", "formula": "k5+10*vel+12*exp(-t*9)+6*cos1(beat)"}
+  ],
+  "knobs": {
+    "k1": {"value": 2, "default": 2, "min": 0, "max": 8, "name": "Verzahnung"},
+    "k2": {"value": 0.45, "default": 0.45, "min": 0, "max": 0.7, "name": "Zähne"},
+    "k3": {"value": 0.5, "default": 0.5, "name": "Knurren"},
+    "k4": {"value": 1.8, "default": 1.8, "min": 0.6, "max": 5, "name": "Drive"},
+    "k5": {"value": 30, "default": 30, "min": 12, "max": 50, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Knurren"},
+    "m2": {"value": 0.3, "default": 0.3, "name": "Verzahnung"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Drive"},
+    "m4": {"value": 0.5, "default": 0.5, "name": "Helligkeit"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 0, "max": 8},
+    {"knob": "k3", "macro": "m1", "min": 0, "max": 1},
+    {"knob": "k4", "macro": "m3", "min": 0.7, "max": 4.8},
+    {"knob": "k5", "macro": "m4", "min": 14, "max": 48}
+  ],
+  "bindings": []
+}

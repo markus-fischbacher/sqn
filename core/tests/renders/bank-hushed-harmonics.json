@@ -1,0 +1,17 @@
+{
+  "patch": "hushed-harmonics",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 441600,
+  "peak_dbfs": -4.2519,
+  "true_peak_dbfs": -4.2519,
+  "lufs_integrated": -18.0006,
+  "rms_dbfs": -21.8053,
+  "dc_left": -0.9305,
+  "dc_right": -0.0560,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "bbf0b263e409f4f9"
+}

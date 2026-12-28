@@ -237,12 +237,14 @@ ToolResult listPresets(const json::Value& args, ToolContext& ctx) {
         const auto has = [&text](std::string_view s) { return foldName(s, true).find(text) != std::string::npos; };
         return (category < 0 || cat == category) && (text.empty() || has(name) || std::any_of(tags.begin(), tags.end(), has));
     };
-    // Descriptions only for what comes with the product: the person's own could make the list very long (get_preset has them).
-    const auto entry = [](std::string& to, const std::string& key, const std::string& name, int cat, const std::vector<std::string>& tags,
+    // Descriptions only for what comes with the product (the person's own could make the list very long, get_preset has them) and only
+    // in a narrowed list: all of them at once are over 25 KB.
+    const bool narrowed = category >= 0 || !text.empty();
+    const auto entry = [narrowed](std::string& to, const std::string& key, const std::string& name, int cat, const std::vector<std::string>& tags,
                           const std::string* description) {
         to += std::string(to.empty() ? "" : ",") + "{\"id\":" + quoteClean(key, 512) + ",\"name\":" + quoteClean(name) +
               ",\"category\":" + categoryJson(cat) + ",\"tags\":" + tagsJson(tags);
-        if (description != nullptr && !description->empty()) to += ",\"description\":" + quoteClean(*description, 4 * kMaxDescriptionChars, true);
+        if (narrowed && description != nullptr && !description->empty()) to += ",\"description\":" + quoteClean(*description, 4 * kMaxDescriptionChars, true);
         to += "}";
     };
     for (const PresetEntry& e : list->entries) {

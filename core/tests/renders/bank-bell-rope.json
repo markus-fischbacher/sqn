@@ -1,0 +1,17 @@
+{
+  "patch": "bell-rope",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 441600,
+  "peak_dbfs": -3.9049,
+  "true_peak_dbfs": -3.9049,
+  "lufs_integrated": -17.9963,
+  "rms_dbfs": -22.6838,
+  "dc_left": -0.3051,
+  "dc_right": -0.5636,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "5416b81ed9314cd2"
+}

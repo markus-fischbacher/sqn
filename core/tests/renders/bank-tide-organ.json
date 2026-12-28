@@ -1,0 +1,17 @@
+{
+  "patch": "tide-organ",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 518400,
+  "peak_dbfs": -6.7250,
+  "true_peak_dbfs": -6.7250,
+  "lufs_integrated": -17.9997,
+  "rms_dbfs": -20.9945,
+  "dc_left": -0.1942,
+  "dc_right": -0.0929,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "2c1ff886ef3c1aae"
+}

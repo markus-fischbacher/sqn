@@ -1,0 +1,53 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 2,
+  "languageVersion": 1,
+  "name": "Pillow Pump",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Soft mono sub bass that pumps with the beat: after every beat a round sine swells up and grows into a rounded trapezoid with a gentle lean, then softens for the next kick. Legato with glide. Plump, Pump and Lean shape it.",
+    "tags": ["bass", "house", "techno", "soft", "warm", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.15,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.04,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -1.594,
+    "scale": 0,
+    "scale_root": 0
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "smoothstep(0.02,0.55,frac(beat*k4))*(1-smoothstep(0.9,1,frac(beat*k4)))"},
+    {"id": 2, "role": "amp", "formula": "smoothstep(0,0.006,t)*(0.55+0.45*vel)*(1-k3*(1-s1))*(gate+(1-gate)*exp(-t_off*25))"},
+    {"id": 3, "role": "osc", "formula": "sin1(ph+k2*s1*sin1(2*ph))"},
+    {"id": 4, "role": "filter", "formula": "k5+16*s1+8*vel"},
+    {"id": 5, "role": "shaper", "formula": "0.75*tanh((0.25+k1*s1*(0.55+0.45*vel))*x)/tanh(0.25+k1*s1*(0.55+0.45*vel))", "oversample": 2}
+  ],
+  "knobs": {
+    "k1": {"value": 3, "default": 3, "min": 0, "max": 7, "name": "Rundlich"},
+    "k2": {"value": 0.07, "default": 0.07, "min": 0, "max": 0.16, "name": "Neigung"},
+    "k3": {"value": 0.55, "default": 0.55, "min": 0, "max": 0.85, "name": "Pumpen"},
+    "k4": {"value": 1, "default": 1, "min": 1, "max": 2, "name": "Je Beat"},
+    "k5": {"value": 22, "default": 22, "min": 8, "max": 44, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.45, "default": 0.45, "name": "Rundlich"},
+    "m2": {"value": 0.65, "default": 0.65, "name": "Pumpen"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Neigung"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0.2, "max": 6.5},
+    {"knob": "k2", "macro": "m3", "min": 0, "max": 0.16},
+    {"knob": "k3", "macro": "m2", "min": 0, "max": 0.85}
+  ],
+  "bindings": []
+}

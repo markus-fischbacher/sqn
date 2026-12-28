@@ -1,0 +1,58 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Last Light",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Quiet, dark pad that shines when you let go: on release the filter opens, the drift widens and a soft octave halo rises while the chord fades.",
+    "tags": ["pad", "ambient", "techno", "warm", "soft", "sustained"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 4,
+    "unison_width": 0.6,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -2.503,
+    "scale": 0,
+    "scale_root": 0,
+    "reverb_on": 1,
+    "reverb_mix": 0.28,
+    "reverb_decay_s": 4,
+    "reverb_damping": 0.45,
+    "reverb_predelay_ms": 25
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "smoothstep(0,0.25,t)*(0.35+0.34*vel)*(gate+(1-gate)*exp(-t_off*k3))*(1+0.42*(1-exp(-t_off*6)))"},
+    {"id": 2, "role": "osc", "formula": "0.25*(blsaw(phasor(freq*(1+k4*(1+2.5*(1-exp(-t_off*2))))))+blsaw(phasor(freq*(1-k4*(1+2.5*(1-exp(-t_off*2)))))+0.4))+0.35*bltri(ph)+k2*smoothstep(0,0.6,t_off)*(bltri(phasor(freq*2.002))*0.6+blsqr(phasor(freq*1.998),0.5)*0.15)"},
+    {"id": 3, "role": "filter", "formula": "k1+8*vel+k5*(1-exp(-t_off*3))+2*sin1(t*0.2+frac(note*phi))"}
+  ],
+  "knobs": {
+    "k1": {"value": 14, "default": 14, "min": 0, "max": 36, "name": "Grenzfrequenz"},
+    "k2": {"value": 0.4, "default": 0.4, "min": 0, "max": 0.7, "name": "Lichtkranz"},
+    "k3": {"value": 1.3, "default": 1.3, "min": 0.6, "max": 5, "name": "Loslassen"},
+    "k4": {"value": 0.002, "default": 0.002, "min": 0, "max": 0.006, "name": "Drift"},
+    "k5": {"value": 22, "default": 22, "min": 0, "max": 36, "name": "Nachleuchten"}
+  },
+  "macros": {
+    "m1": {"value": 0.45, "default": 0.45, "name": "Helligkeit"},
+    "m2": {"value": 0.65, "default": 0.65, "name": "Nachleuchten"},
+    "m3": {"value": 0.5, "default": 0.5, "name": "Ausklingzeit"},
+    "m4": {"value": 0.35, "default": 0.35, "name": "Drift"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 2, "max": 30},
+    {"knob": "k3", "macro": "m3", "min": 3.5, "max": 0.6},
+    {"knob": "k4", "macro": "m4", "min": 0, "max": 0.0055},
+    {"knob": "k5", "macro": "m2", "min": 0, "max": 34}
+  ],
+  "bindings": []
+}

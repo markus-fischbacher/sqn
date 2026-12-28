@@ -1,0 +1,17 @@
+{
+  "patch": "side-door",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 518400,
+  "peak_dbfs": -7.2065,
+  "true_peak_dbfs": -7.2063,
+  "lufs_integrated": -17.9999,
+  "rms_dbfs": -21.1385,
+  "dc_left": -0.0178,
+  "dc_right": -0.0297,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "a94b076597cd1ab1"
+}

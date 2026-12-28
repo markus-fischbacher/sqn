@@ -1,0 +1,17 @@
+{
+  "patch": "deep-kiln",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 518400,
+  "peak_dbfs": -7.3771,
+  "true_peak_dbfs": -7.3770,
+  "lufs_integrated": -17.9998,
+  "rms_dbfs": -20.4693,
+  "dc_left": -0.0071,
+  "dc_right": -0.0174,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "6bf921c4c7b4ef96"
+}

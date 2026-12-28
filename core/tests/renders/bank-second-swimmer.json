@@ -1,0 +1,17 @@
+{
+  "patch": "second-swimmer",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 504000,
+  "peak_dbfs": -10.4968,
+  "true_peak_dbfs": -10.4937,
+  "lufs_integrated": -17.9966,
+  "rms_dbfs": -21.6356,
+  "dc_left": 0.0044,
+  "dc_right": 0.0012,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "97a5f48864f16141"
+}

@@ -1,0 +1,17 @@
+{
+  "patch": "dovetail-joint",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 408000,
+  "peak_dbfs": -13.3015,
+  "true_peak_dbfs": -13.3015,
+  "lufs_integrated": -17.9998,
+  "rms_dbfs": -18.4448,
+  "dc_left": -0.0000,
+  "dc_right": -0.0000,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "57fe07f7bbc7c10f"
+}

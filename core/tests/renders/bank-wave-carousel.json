@@ -1,0 +1,17 @@
+{
+  "patch": "wave-carousel",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 504000,
+  "peak_dbfs": -1.9650,
+  "true_peak_dbfs": -1.9558,
+  "lufs_integrated": -18.0037,
+  "rms_dbfs": -21.9844,
+  "dc_left": -3.2384,
+  "dc_right": 0.6978,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "73a36602a43a7295"
+}

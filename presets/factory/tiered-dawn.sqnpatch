@@ -1,0 +1,60 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Tiered Dawn",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "A chord that builds from the bottom up: the higher a note, the later it arrives, each announced by a clear FM mallet tap before its warm saw and pulse body rises. Play wide chords. Stagger, Mallet and Open shape it.",
+    "tags": ["pad", "ambient", "house", "bright", "warm", "soft", "sustained"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 6,
+    "unison_width": 0.6,
+    "filter_resonance": 0.16,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -5.378,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.12,
+    "delay_note": 7,
+    "delay_feedback": 0.3,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 400,
+    "reverb_on": 1,
+    "reverb_mix": 0.28,
+    "reverb_decay_s": 3.2,
+    "reverb_damping": 0.3
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "max(t - k1*clamp((note-48)/24,0,1), 0)"},
+    {"id": 2, "role": "amp", "formula": "min(t*300,1) * (0.45+0.55*vel) * (gate + (1-gate)*exp(-t_off*2.5))"},
+    {"id": 3, "role": "osc", "formula": "k2*min(s1*300,1)*exp(-s1*3)*sin1(ph + min(1,500/freq)*(0.2+0.4*vel)*exp(-s1*6)*sin1(5*ph)) + smoothstep(0,0.6,s1)*(0.14*blsaw(phasor(freq*1.003)+0.2) + 0.14*blsqr(phasor(freq*0.997),0.35) + 0.2*sin1(ph + 0.12*sin1(2*ph)))"},
+    {"id": 4, "role": "filter", "formula": "k3 + 10*vel + 16*exp(-s1*2.5) + 4*sin1(beat*0.25 + note*0.21)"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.45, "default": 0.45, "min": 0, "max": 1.2, "name": "Staffelung"},
+    "k2": {"value": 0.5, "default": 0.5, "min": 0, "max": 0.8, "name": "Tippen"},
+    "k3": {"value": 24, "default": 24, "min": 6, "max": 48, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.4, "default": 0.4, "name": "Staffelung"},
+    "m2": {"value": 0.6, "default": 0.6, "name": "Schlägel"},
+    "m3": {"value": 0.45, "default": 0.45, "name": "Auf"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 0, "max": 1.1},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 0.8},
+    {"knob": "k3", "macro": "m3", "min": 10, "max": 42}
+  ],
+  "bindings": []
+}

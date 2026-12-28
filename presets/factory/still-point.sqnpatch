@@ -1,0 +1,60 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Still Point",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Chord pad that turns from stillness to motion and back every eight beats: its saws and pulse start locked and round, beat apart while the filter opens, and settle to a standstill again. Follows the song tempo.",
+    "tags": ["pad", "ambient", "techno", "warm", "soft", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.3,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -4.419,
+    "scale": 0,
+    "scale_root": 0,
+    "chorus_on": 1,
+    "chorus_mix": 0.16,
+    "chorus_rate_hz": 0.2,
+    "chorus_depth": 0.25,
+    "reverb_on": 1,
+    "reverb_mix": 0.1,
+    "reverb_decay_s": 1.4
+  },
+  "slots": [
+    {"id": 1, "role": "pitch", "formula": "0.5-0.5*cos1(beat/8)"},
+    {"id": 2, "role": "amp", "formula": "smoothstep(0,k3,t)*(0.45+0.55*vel)*(gate+(1-gate)*exp(-t_off*3))"},
+    {"id": 3, "role": "osc", "formula": "0.26*(blsaw(phasor(freq*(1+k1*s1)))+blsaw(phasor(freq*(1-k1*s1))+0.02))+0.22*blsqr(phasor(freq*(1+k1*s1*1.7))+0.3,0.5-0.2*s1)+0.26*bltri(ph)"},
+    {"id": 4, "role": "filter", "formula": "k4+8*vel+k2*s1"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.006, "default": 0.006, "min": 0, "max": 0.014, "name": "Schwebung"},
+    "k2": {"value": 14, "default": 14, "min": 0, "max": 30, "name": "Öffnung"},
+    "k3": {"value": 0.6, "default": 0.6, "min": 0.02, "max": 3, "name": "Einschwingen"},
+    "k4": {"value": 14, "default": 14, "min": 0, "max": 40, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.45, "default": 0.45, "name": "Helligkeit"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Schwebung"},
+    "m3": {"value": 0.5, "default": 0.5, "name": "Gezeiten"},
+    "m4": {"value": 0.3, "default": 0.3, "name": "Einschwingen"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 0.0008, "max": 0.012},
+    {"knob": "k2", "macro": "m3", "min": 0, "max": 28},
+    {"knob": "k3", "macro": "m4", "min": 0.05, "max": 2},
+    {"knob": "k4", "macro": "m1", "min": 2, "max": 32}
+  ],
+  "bindings": []
+}

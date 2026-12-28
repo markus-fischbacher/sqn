@@ -1,0 +1,57 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Plum Mallet",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Mono lead that starts as a wooden FM mallet and holds as a plum-dark pulse tone with a low shadow, its width swaying once per beat. Harder hits knock more.",
+    "tags": ["lead", "house", "techno", "dark", "warm", "sustained"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.3,
+    "polyphony": 16,
+    "voice_mode": 2,
+    "glide_time": 0.03,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -0.98,
+    "scale": 0,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.18,
+    "delay_note": 7,
+    "delay_lowcut_hz": 250,
+    "delay_highcut_hz": 2500,
+    "reverb_on": 1,
+    "reverb_mix": 0.14
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "min(t*400,1)*(0.45+0.55*vel)*(0.75+0.25*exp(-t*3))*(gate+(1-gate)*exp(-t_off*14))"},
+    {"id": 2, "role": "osc", "formula": "0.32*blsqr(ph,0.5-k1*(0.5-0.5*cos1(beat)))+0.16*min(1,200/freq)*blsaw(phasor(freq*0.5))"},
+    {"id": 3, "role": "shaper", "formula": "tanh(1.4*(x+0.22*sin1(phasor(freq)+0.4*k2*(0.35+0.65*exp(-t*3))*sin1(phasor(freq*4.0)))+(0.1+0.3*vel)*exp(-t*9)*sin1(phasor(freq)+1.4*k2*(0.4+0.6*vel)*exp(-t*14)*sin1(phasor(freq*4.0)))+0.8*k2*(0.3+0.7*vel)*exp(-t*7)*sin1(phasor(freq*4.0))))*0.85", "oversample": 2},
+    {"id": 4, "role": "filter", "formula": "k3+10*vel+22*exp(-t*6)+5*(0.5-0.5*cos1(beat/2))"}
+  ],
+  "knobs": {
+    "k1": {"value": 0.22, "default": 0.22, "min": 0, "max": 0.38, "name": "Breitenspiel"},
+    "k2": {"value": 0.5, "default": 0.5, "name": "Holz"},
+    "k3": {"value": 9, "default": 9, "min": -4, "max": 32, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.5, "default": 0.5, "name": "Schlägel"},
+    "m2": {"value": 0.6, "default": 0.6, "name": "Schwanken"},
+    "m3": {"value": 0.4, "default": 0.4, "name": "Pflaume"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m2", "min": 0, "max": 0.38},
+    {"knob": "k2", "macro": "m1", "min": 0, "max": 1},
+    {"knob": "k3", "macro": "m3", "min": 0, "max": 28}
+  ],
+  "bindings": []
+}

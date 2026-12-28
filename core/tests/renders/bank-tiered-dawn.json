@@ -1,0 +1,17 @@
+{
+  "patch": "tiered-dawn",
+  "script": "bank.json phrase",
+  "sample_rate": 48000,
+  "block_size": 128,
+  "frames": 518400,
+  "peak_dbfs": -8.1024,
+  "true_peak_dbfs": -8.1024,
+  "lufs_integrated": -17.9995,
+  "rms_dbfs": -20.8821,
+  "dc_left": -1.9504,
+  "dc_right": -1.9330,
+  "dc_unit": "1e-6 of full scale",
+  "nan_count": 0,
+  "inf_count": 0,
+  "hash": "e17e660c9282c3a1"
+}

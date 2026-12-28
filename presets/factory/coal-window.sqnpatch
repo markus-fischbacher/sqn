@@ -1,0 +1,58 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 2,
+  "name": "Coal Window",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "Dark glowing pad: two beating voices of windowed sines whose formant ratio drifts slowly and differently on every note, over a low triangle. Harder keys are louder.",
+    "tags": ["pad", "ambient", "techno", "warm", "dark", "sustained"]
+  },
+  "settings": {
+    "unison": 2,
+    "unison_detune_cents": 7,
+    "unison_width": 0.6,
+    "filter_resonance": 0.15,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": -5.295,
+    "scale": 0,
+    "scale_root": 0,
+    "reverb_on": 1,
+    "reverb_mix": 0.3,
+    "reverb_decay_s": 4,
+    "reverb_damping": 0.6,
+    "reverb_predelay_ms": 25
+  },
+  "slots": [
+    {"id": 1, "role": "amp", "formula": "smoothstep(0,k3,t)*(0.45+0.55*vel)*(gate+(1-gate)*exp(-t_off*k4))"},
+    {"id": 2, "role": "osc", "formula": "0.25*sin(tau*ph)+0.34*(0.5-0.5*cos1(ph))*sin1(ph*(k1+k2*sin1(t*0.11+frac(note*phi))))+0.34*(0.5-0.5*cos1(phasor(freq*1.0045)))*sin1(phasor(freq*1.0045)*(k1+0.8+k2*sin1(t*0.077+frac(note*phi*phi))))+0.14*bltri(phasor(freq*0.5))"},
+    {"id": 3, "role": "filter", "formula": "k5+8*vel+4*sin1(t*0.13+frac(note*phi))"}
+  ],
+  "knobs": {
+    "k1": {"value": 2.4, "default": 2.4, "min": 1, "max": 5, "name": "Fensterverh."},
+    "k2": {"value": 0.9, "default": 0.9, "min": 0, "max": 1.8, "name": "Verh.-Drift"},
+    "k3": {"value": 0.8, "default": 0.8, "min": 0.03, "max": 2.5, "name": "Einschwingen"},
+    "k4": {"value": 2, "default": 2, "min": 0.6, "max": 10, "name": "Loslassen"},
+    "k5": {"value": 30, "default": 30, "min": 6, "max": 56, "name": "Grenzfrequenz"}
+  },
+  "macros": {
+    "m1": {"value": 0.45, "default": 0.45, "name": "Glut"},
+    "m2": {"value": 0.5, "default": 0.5, "name": "Drift"},
+    "m3": {"value": 0.35, "default": 0.35, "name": "Anschwellen"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 1.2, "max": 4.2},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 1.8},
+    {"knob": "k3", "macro": "m3", "min": 0.08, "max": 2},
+    {"knob": "k4", "macro": "m3", "min": 5, "max": 1},
+    {"knob": "k5", "macro": "m1", "min": 20, "max": 44}
+  ],
+  "bindings": []
+}

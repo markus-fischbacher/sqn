@@ -93,7 +93,7 @@ inline constexpr ToolText kToolTexts[] = {
      "{\"instance_id\":\"0123456789abcdef0123456789abcdef\",\"revision\":3}",
      true, ""},
     {"list_presets", "List presets", true,
-     "Presets for load_preset and get_preset: factory presets, templates, whole sounds and the person's own (under \"untrusted\"; in pages of limit, with user_total and next_offset). Narrow it with category and text (part of a name or tag). To use one, call load_preset.",
+     "Presets for load_preset and get_preset: factory presets, templates, whole sounds and the person's own (under \"untrusted\"; in pages of limit, with user_total and next_offset). Narrow it with category and text (part of a name or tag): only then the entries have descriptions. To use one, call load_preset.",
      "{\"type\":\"object\",\"properties\":{\"category\":{\"type\":\"string\",\"enum\":[\"kick\",\"percussion\",\"bass\",\"lead\",\"arp\",\"stab\",\"pad\",\"fx\"]},\"text\":{\"type\":\"string\",\"maxLength\":64,\"description\":\"Only entries whose name or one of whose tags contains this.\"},\"limit\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":500,\"description\":\"How many of the person's own, default 50; 0 for none.\"},\"offset\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":2000,\"description\":\"Where the page of own presets starts: next_offset of the last answer.\"}},\"additionalProperties\":false}",
      "{\"category\":\"bass\",\"text\":\"warm\"}",
      true, "Presets for load_preset: factory presets, templates, whole sounds and the person's own (under \"untrusted\"; in pages of limit, with user_total and next_offset). Narrow it with category and text (part of a name or tag). To use one, call load_preset."},

@@ -4,7 +4,7 @@
 
 namespace
 {
-constexpr int kRenameId = 104, kTrashId = 105, kFolderId = 106, kImportId = 107;
+constexpr int kRenameId = 1004, kTrashId = 1005, kFolderId = 1006, kImportId = 1007;
 
 juce::String utf8 (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
 std::vector<std::filesystem::path> paths (const juce::StringArray& files)
@@ -102,10 +102,10 @@ juce::PopupMenu SqnEditor::buildPresetMenu()
     m.addItem (kFolderId, ui::tr (ui::Text::preset_menu_folder));
     m.addSeparator();
     m.addItem (kImportId, ui::tr (ui::Text::preset_menu_import));
-    m.addItem (101, ui::tr (ui::Text::preset_save_file));
-    m.addItem (100, ui::tr (ui::Text::preset_load_file));
+    m.addItem (kSaveFileMenuId, ui::tr (ui::Text::preset_save_file));
+    m.addItem (kLoadFileMenuId, ui::tr (ui::Text::preset_load_file));
     m.addSeparator();
-    m.addItem (102, ui::tr (ui::Text::preset_templates));
+    m.addItem (kTemplatesMenuId, ui::tr (ui::Text::preset_templates));
     if (currentView == View::Expert)
         m.addItem (kLibraryMenuId, ui::tr (ui::Text::lib_menu));
     return m;
@@ -113,11 +113,11 @@ juce::PopupMenu SqnEditor::buildPresetMenu()
 
 void SqnEditor::applyPresetChoice (int result)
 {
-    if (result == 100)
+    if (result == kLoadFileMenuId)
         loadFile();
-    else if (result == 101)
+    else if (result == kSaveFileMenuId)
         saveFile();
-    else if (result == 102)
+    else if (result == kTemplatesMenuId)
     {
         closePresets();
         openTemplatePicker();  // the start picker, on request; a choice is one undoable step as at the start

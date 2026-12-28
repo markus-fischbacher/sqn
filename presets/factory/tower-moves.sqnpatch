@@ -1,0 +1,61 @@
+{
+  "format": "sqn-patch",
+  "formatVersion": 3,
+  "languageVersion": 1,
+  "name": "Tower Moves",
+  "meta": {
+    "author": "Klirrwerk",
+    "description": "The Tower of Hanoi as a sequence: sixteen steps follow the moves of the discs, small discs tick high and short, big discs sound low and ring longer. Ring sets the decay, Warmth the woody FM colour, Peg Tap the knock on the peg. Hold one note.",
+    "tags": ["arp", "house", "techno", "warm", "soft", "sequence", "pluck"]
+  },
+  "settings": {
+    "unison": 1,
+    "unison_detune_cents": 0,
+    "unison_width": 0,
+    "filter_resonance": 0.2,
+    "polyphony": 16,
+    "voice_mode": 0,
+    "glide_time": 0,
+    "pitch_bend_range": 2,
+    "tuning_a4": 440,
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 2.657,
+    "scale": 7,
+    "scale_root": 0,
+    "delay_on": 1,
+    "delay_mix": 0.17,
+    "delay_note": 7,
+    "delay_feedback": 0.33,
+    "delay_pingpong": 1,
+    "delay_lowcut_hz": 300,
+    "delay_highcut_hz": 3500,
+    "reverb_on": 1,
+    "reverb_mix": 0.14,
+    "reverb_decay_s": 1.8
+  },
+  "slots": [
+    {"id": 1, "role": "note_index", "formula": "select((mod(mod(floor(beat*4),16)+1,2)==0)+(mod(mod(floor(beat*4),16)+1,4)==0)+(mod(mod(floor(beat*4),16)+1,8)==0)+(mod(mod(floor(beat*4),16)+1,16)==0)<0.5,6+mod(floor(beat*2),3),select(mod(mod(floor(beat*4),16)+1,4)!=0,5,select(mod(mod(floor(beat*4),16)+1,8)!=0,3,select(mod(mod(floor(beat*4),16)+1,16)!=0,2,0))))"},
+    {"id": 2, "role": "osc", "formula": "(mod(mod(floor(beat*4),16)+1,2)==0)+(mod(mod(floor(beat*4),16)+1,4)==0)+(mod(mod(floor(beat*4),16)+1,8)==0)+(mod(mod(floor(beat*4),16)+1,16)==0)"},
+    {"id": 3, "role": "amp", "formula": "min(frac(beat*4)*40,1)*(1-smoothstep(0.84,1,frac(beat*4)))*exp(-frac(beat*4)*k1/(1+0.6*s2))*pow(k1/3.5,0.42)*(0.4+0.6*vel)*(0.8+0.07*s2)*(gate+(1-gate)*exp(-t_off*25))"},
+    {"id": 4, "role": "osc", "formula": "0.52*sin1(ph+k2*(0.1+0.16*vel)*exp(-frac(beat*4)*4)*sin1(ph))+0.2*sin1(2*ph+k2*0.08*sin1(ph))*exp(-frac(beat*4)*3)+k3*0.3*sin1(3*ph+0.05*sin1(ph))*exp(-frac(beat*4)*12)+0.07*s2*sin1(ph)"},
+    {"id": 5, "role": "filter", "formula": "38+10*vel+10*k2"}
+  ],
+  "knobs": {
+    "k1": {"value": 3.5, "default": 3.5, "min": 1, "max": 9, "name": "Dämpfung"},
+    "k2": {"value": 0.8, "default": 0.8, "min": 0, "max": 1.8, "name": "Holz"},
+    "k3": {"value": 0.5, "default": 0.5, "min": 0, "max": 1.2, "name": "Stabklopfen"}
+  },
+  "macros": {
+    "m1": {"value": 0.65, "default": 0.65, "name": "Klingen"},
+    "m2": {"value": 0.45, "default": 0.45, "name": "Wärme"},
+    "m3": {"value": 0.4, "default": 0.4, "name": "Stabklopfen"}
+  },
+  "macroBindings": [
+    {"knob": "k1", "macro": "m1", "min": 8, "max": 1.2},
+    {"knob": "k2", "macro": "m2", "min": 0, "max": 1.8},
+    {"knob": "k3", "macro": "m3", "min": 0, "max": 1.2}
+  ],
+  "bindings": []
+}

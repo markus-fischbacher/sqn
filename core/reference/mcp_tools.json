@@ -1119,7 +1119,7 @@
    "basicDescription": "Presets for load_preset: factory presets, templates, whole sounds and the person's own (under \"untrusted\"; in pages of limit, with user_total and next_offset). Narrow it with category and text (part of a name or tag). To use one, call load_preset.",
    "title": "List presets",
    "readOnly": true,
-   "description": "Presets for load_preset and get_preset: factory presets, templates, whole sounds and the person's own (under \"untrusted\"; in pages of limit, with user_total and next_offset). Narrow it with category and text (part of a name or tag). To use one, call load_preset.",
+   "description": "Presets for load_preset and get_preset: factory presets, templates, whole sounds and the person's own (under \"untrusted\"; in pages of limit, with user_total and next_offset). Narrow it with category and text (part of a name or tag): only then the entries have descriptions. To use one, call load_preset.",
    "errors": [
     "R001",
     "R008"

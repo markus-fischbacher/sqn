@@ -80,6 +80,8 @@ build/sqn_bench --cost-check      # estimate vs measured for 22 patches, max voi
 build/sqn_bench --cost-nodes      # morph nodes and XY pad (not part of --cost)
 ```
 
+The table is the calibration of 2026-12-19, with the weights and the engine of that day. On 2026-12-28 the weights of the branch-free functions were lowered after the SIMD work of 2026-12-24 (new numbers: [messwerte-phase5.md](../docs/messwerte-phase5.md), 1a).
+
 Estimate vs measured at 32 voices (ns per voice and sample; ratio = estimate / measured; max = allowed voices; load = measured load at that many voices, budget 25 %):
 
 | Case | estimate | measured | ratio | max | load |

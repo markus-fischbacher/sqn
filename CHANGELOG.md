@@ -3,6 +3,11 @@
 What changes for people who play Sine Qua Non (formula synthesizer). Newest first. Versions are the tags on
 [GitHub](https://github.com/markus-fischbacher/sqn/releases); sounds and file formats can still change before version 1.0.
 
+## Unreleased
+
+- Many expensive sounds now get more voices at once: formulas with `sin`, `exp`, `tanh` and similar functions were counted as more costly than they are.
+  No sound gets fewer voices.
+
 ## 0.3.0-beta.1 - 2026-12-28
 
 The first beta. Changes since the preview `v0.2.0-preview.4`.

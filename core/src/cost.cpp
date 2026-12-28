@@ -9,6 +9,12 @@ namespace sqn::cost {
 // Each value is the cost of one executed instruction with everything else in the probe formula subtracted. Cheap
 // instructions cost the same dispatch (about 0.2 ns audio), so they share one line. A function that works on many
 // samples at once is much cheaper per sample than the single-value cost in `sqn_bench --functions` suggests.
+//
+// Recalibrated on 2026-12-28 (decision E12): the SIMD work of 2026-12-24 made the branch-free math functions several
+// times faster than the table said. Their audio weights (the functions from floor to cos1 below, mod included) are now
+// about 0.6 of the old values, still at least twice the cost measured on the M3 Pro. Everything else is unchanged: pow,
+// tan, the ADAA and stateful operators, noise, chaos, waves, the control weights and the Model below have little or no
+// room, so a change there needs a new measurement first (docs/messwerte-phase5.md, section 1a).
 OpCost opCost(Op op) {
     switch (op) {
         case Op::Copy: case Op::Neg: case Op::Add: case Op::Sub: case Op::Mul: case Op::Min: case Op::Max:
@@ -18,31 +24,31 @@ OpCost opCost(Op op) {
         case Op::Sign: return {0.45, 1.1};
         case Op::Sqrt: return {0.5, 1.4};
         case Op::Div: return {0.8, 1.4};
-        case Op::Floor: return {0.9, 1.4};
-        case Op::Frac: return {1.0, 1.4};
-        case Op::Ceil: return {1.1, 1.6};
-        case Op::Round: return {1.5, 1.7};
-        case Op::Mod: return {1.6, 3.0};
-        case Op::Tri: return {1.7, 1.6};
-        case Op::Saw: return {1.2, 1.2};
+        case Op::Floor: return {0.5, 1.4};
+        case Op::Frac: return {0.6, 1.4};
+        case Op::Ceil: return {0.7, 1.6};
+        case Op::Round: return {0.9, 1.7};
+        case Op::Mod: return {1.0, 3.0};
+        case Op::Tri: return {1.0, 1.6};
+        case Op::Saw: return {0.7, 1.2};
         case Op::Sqr: case Op::Wrapdist: return {1.0, 1.9};
         case Op::Smoothstep: return {1.0, 1.7};
-        case Op::Log: return {2.6, 2.8};
-        case Op::Log2: return {2.9, 3.2};
-        case Op::Exp2: return {3.1, 3.6};
-        case Op::Exp: return {3.6, 4.4};
-        case Op::Db: return {3.4, 4.0};
-        case Op::Ftom: return {3.5, 4.3};
-        case Op::Arctan: return {3.6, 4.1};
-        case Op::Sin: return {3.7, 4.4};
-        case Op::Gauss: return {3.7, 6.2};
-        case Op::Cos: return {3.9, 4.0};
-        case Op::Mtof: return {3.9, 4.6};
-        case Op::Arccos: return {4.8, 5.7};
-        case Op::Arcsin: return {5.5, 6.0};
-        case Op::Tanh: return {5.4, 5.8};
-        case Op::Sin1: return {6.7, 6.6};
-        case Op::Cos1: return {7.1, 7.2};
+        case Op::Log: return {1.6, 2.8};
+        case Op::Log2: return {1.7, 3.2};
+        case Op::Exp2: return {1.9, 3.6};
+        case Op::Exp: return {2.2, 4.4};
+        case Op::Db: return {2.0, 4.0};
+        case Op::Ftom: return {2.1, 4.3};
+        case Op::Arctan: return {2.2, 4.1};
+        case Op::Sin: return {2.2, 4.4};
+        case Op::Gauss: return {2.2, 6.2};
+        case Op::Cos: return {2.3, 4.0};
+        case Op::Mtof: return {2.3, 4.6};
+        case Op::Arccos: return {2.9, 5.7};
+        case Op::Arcsin: return {3.3, 6.0};
+        case Op::Tanh: return {3.2, 5.8};
+        case Op::Sin1: return {4.0, 6.6};
+        case Op::Cos1: return {4.3, 7.2};
         case Op::Tan: return {8.3, 9.0};
         case Op::Pow: return {9.5, 12.0};
         case Op::TanhAdaa: return {7.5, 5.8};   // only emitted in Shaper slots (audio rate); the control value is for completeness

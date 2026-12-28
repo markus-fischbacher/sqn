@@ -11,5 +11,5 @@ What is welcome:
 Rules for the maintainer's own changes (and for contributions once they are accepted):
 
 - Build and test locally before every push or PR. CI runs afterwards and must be green.
-- Code, comments, commit messages and issue texts are in English. Planning docs and specs in `docs/` are German.
+- Code, comments, commit messages and issue texts are in English. Planning docs and specs in `docs/` are German; `docs/en/` has English versions of the most needed specs.
 - Do not add code from other projects without checking its licence first.

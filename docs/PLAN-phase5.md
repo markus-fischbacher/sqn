@@ -44,7 +44,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Einsteiger-Test (fünf Personen) | fehlt | Skript als Entwurf ([einsteiger-test.md](m3/einsteiger-test.md)); auch die Testperson aus Phase 2 hat kein Ergebnis geliefert |
 | Fehlerklassen A und B | fehlt als Liste | Keine Issues und keine Labels, die eine Klasse tragen. „Keine offenen Fehler“ ist so nicht messbar |
 | Preset-Bank | fast fertig | 99 Werks-Presets seit 28.12.2026 (PR #251), in der ersten Beta 34; Ziel 100 bis zum Release |
-| Englische Fassung der Specs | fehlt | `PLAN.md`: spätestens vor dem ersten öffentlichen Release |
+| Englische Fassung der Specs | teilweise | Seit 28.12.2026 in `docs/en/`: Formelsprache 1.0 und 2.0, Patch-Format. Die deutsche Fassung gilt. `PLAN.md`: spätestens vor dem ersten öffentlichen Release |
 | Name und Marke, AU-Codes, Markenrichtlinie | entfällt für die Beta | Entscheidung Maxx, 27.12.2026: Er will keine Namen sichern, die Registersuche ist derzeit nicht nötig. Die Websuche ist gemacht. AU-Codes `Klrw`/`Sqn1` bleiben fest |
 | Beratung Anwalt und Steuerberater | entfällt | Entscheidung E7 |
 | Webseite, KVR-Eintrag | fehlt | `PLAN.md`, Markt-Review |

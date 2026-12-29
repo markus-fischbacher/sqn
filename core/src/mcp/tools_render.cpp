@@ -114,7 +114,7 @@ Signal signalOf(const render::Audio& a) {
 std::optional<ToolResult> readNotes(const json::Value& args, std::vector<PlayedNote>& out) {
     const int velocity = static_cast<int>(intArg(args, "velocity", 100));
     const std::optional<double> hold = numberArg(args, "hold_seconds");
-    if (hold && !(*hold >= 0.05 && *hold <= kSeconds)) return toolError(ErrorId::McpRenderLimit, "hold_seconds must be 0.05 to 4.");
+    if (hold && !(*hold >= 0.05 && *hold <= kSeconds)) return toolError(ErrorId::McpRenderLimit, "hold_seconds must be 0.05 to 4.", retryMembers(-1));
     const json::Value* list = args.find("notes");
     if (list == nullptr) {
         out.push_back({0.0, hold.value_or(3.0), static_cast<int>(intArg(args, "note", 48)), velocity});
@@ -129,7 +129,8 @@ std::optional<ToolResult> readNotes(const json::Value& args, std::vector<PlayedN
         const std::optional<double> own = numberArg(item, "hold_seconds");
         n.hold = own ? *own : std::min(hold.value_or(3.0), kSeconds - n.start);
         if (!(n.start >= 0.0 && n.hold >= 0.05 && n.start + n.hold <= kSeconds))
-            return toolError(ErrorId::McpRenderLimit, "Each note needs start_seconds from 0, hold_seconds from 0.05 and both together at most 4.");
+            return toolError(ErrorId::McpRenderLimit, "Each note needs start_seconds from 0, hold_seconds from 0.05 and both together at most 4.",
+                             retryMembers(-1));
         out.push_back(n);
     }
     // In the order of time: a key released and struck again at the same moment stays struck.
@@ -234,7 +235,7 @@ ToolResult renderPreview(const json::Value& args, ToolContext& ctx) {
     const auto stop = [&gone, deadline] { return gone() || std::chrono::steady_clock::now() > deadline; };
     const auto stopped = [&gone] {
         return gone() ? ToolResult::callFailed(CallStatus::UnknownInstance)
-                      : toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.");
+                      : toolError(ErrorId::McpRenderLimit, "The preview took more than 10 seconds to compute.", retryMembers(-1));
     };
     // The person's volume does not count here: the client hears every patch alike.
     const double master = settingInfo(Setting::MasterGainDb).def;

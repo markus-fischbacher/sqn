@@ -670,7 +670,10 @@ void testConfirm(const fs::path& dir) {
     server.services.proposals.clearDecided(server.id);
     CHECK(server.services.proposals.list(server.id).empty());
     for (size_t i = 0; i < ProposalStore::kMaxWaiting; ++i) CHECK(succeeded(set("sin1(ph * 8.0)")));
-    CHECK(failed(set("sin1(ph * 8.0)"), "SQN-M009"));
+    {
+        const std::string r = set("sin1(ph * 8.0)");
+        CHECK(failed(r, "SQN-M009") && has(r, "\\\"retry_after_seconds\\\":60"));
+    }
     server.services.proposals.dropInstance(server.id);
     CHECK(server.services.proposals.list(server.id).empty());
 
@@ -1071,7 +1074,10 @@ void testRender(const fs::path& dir) {
         CHECK(channels == 1 && u32(24) == 48000 && u16(34) == 16 && u32(40) == 4u * 48000u * 2u * channels && wav.size() == 44 + u32(40));
     }
     CHECK(h.revision() == revision && fileCount(dir) == 0);
-    CHECK(failed(server.call("render_preview", server.read("\"hold_seconds\":30")), "SQN-M012"));
+    {
+        const std::string r = server.call("render_preview", server.read("\"hold_seconds\":30"));
+        CHECK(failed(r, "SQN-M012") && has(r, "\\\"retry\\\":false"));  // waiting does not help
+    }
     CHECK(has(server.call("render_preview", server.read("\"note\":128")), "-32602"));
 
     // The instance closes while the preview is computed: the answer says so, nothing else happens.

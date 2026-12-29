@@ -2,7 +2,7 @@
 
 Dec 19, 2026 · @Markus Fischbacher
 
-**Stand 29.12.2026:** Phase 0 bis 4 sind abgeschlossen (2 und 3 am 25.12.2026 auf Entscheidung von Maxx, nicht alles von Hand geprüft), Phase 5 „Release“ läuft. Die erste Beta `v0.3.0-beta.1` ist seit dem 28.12.2026 als Vorabversion öffentlich, mit MCP-Server. Die Werksbank in `main` hat 99 Presets. Offen sind die Rückmeldungen der Tester (daraus wird `beta.2`), Webseite, Videos, der Test mit fünf Einsteigern, die restlichen englischen Specs und vor 1.0 das Apple-Konto. Einzelheiten: [PLAN-phase5.md](PLAN-phase5.md). Die Reviews weiter unten sind von ihrem jeweiligen Datum.
+**Stand 29.12.2026:** Phase 0 bis 4 sind abgeschlossen (2 und 3 am 25.12.2026 auf Entscheidung von Maxx, nicht alles von Hand geprüft), Phase 5 „Release“ läuft. Die erste Beta `v0.3.0-beta.1` ist seit dem 28.12.2026 als Vorabversion öffentlich, mit MCP-Server. Die Werksbank in `main` hat 99 Presets. Offen sind die Rückmeldungen der Tester (daraus wird `beta.2`), Webseite, Videos, der Test mit fünf Einsteigern und vor 1.0 das Apple-Konto. Einzelheiten: [PLAN-phase5.md](PLAN-phase5.md). Die Reviews weiter unten sind von ihrem jeweiligen Datum.
 
 ## Vision und Leitprinzipien
 

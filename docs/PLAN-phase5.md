@@ -20,7 +20,7 @@ Die Beta `v0.3.0-beta.1` ist seit dem 28.12.2026 als Vorabversion öffentlich (T
 | 10 Schnellstart, Tour, Videos | Schnellstart, Tour und Hilfe im Browser erledigt (#230); Videos und Demo-Track offen |
 | 11 Preset-Bank auf 100 | 99 in `main`; 40 Kandidaten warten auf den Hörtest |
 | 12 Installer | erledigt (#229, #232) |
-| 13 Webseite, englische Specs | Webseite offen. Englisch: Formelsprache 1.0 und 2.0, Patch-Format, Themes, Effekte (#254, #255); Oberfläche, Würfel, MCP, Bausteine und Preset-Verwaltung nur deutsch |
+| 13 Webseite, englische Specs | Webseite offen. Alle zehn Specs gibt es auf Englisch (#254, #255, #260 bis #262) |
 | 14 Windows-Vorschau | veröffentlicht mit der Beta, die vier alten Vorschauen gelöscht |
 
 Vor 1.0 kommt außerdem das Apple-Konto (E1). Entschieden am 28.12.2026: Mehr als 127 Werks-Presets sind erlaubt, die weiteren ohne DAW-Programm nur im Preset-Fenster von SQN (noch nicht gebaut).
@@ -67,7 +67,7 @@ Laut `PLAN.md` enthält die erste öffentliche Version den MCP-Server, und Phase
 | Einsteiger-Test (fünf Personen) | fehlt | Skript als Entwurf ([einsteiger-test.md](m3/einsteiger-test.md)); auch die Testperson aus Phase 2 hat kein Ergebnis geliefert |
 | Fehlerklassen A und B | teilweise | Labels `class A`, `class B`, `class C` angelegt; bisher keine Issues |
 | Preset-Bank | fast fertig | 99 Werks-Presets seit 28.12.2026 (PR #251), in der ersten Beta 34; Ziel 100 bis zum Release |
-| Englische Fassung der Specs | teilweise | Seit 28.12.2026 in `docs/en/`: Formelsprache 1.0 und 2.0, Patch-Format, Themes, Effekte. Die deutsche Fassung gilt. `PLAN.md`: spätestens vor dem ersten öffentlichen Release |
+| Englische Fassung der Specs | fertig | Seit 29.12.2026 alle zehn in `docs/en/`. Die deutsche Fassung gilt. `PLAN.md`: spätestens vor dem ersten öffentlichen Release |
 | Name und Marke, AU-Codes, Markenrichtlinie | entfällt für die Beta | Entscheidung Maxx, 27.12.2026: Er will keine Namen sichern, die Registersuche ist derzeit nicht nötig. Die Websuche ist gemacht. AU-Codes `Klrw`/`Sqn1` bleiben fest |
 | Beratung Anwalt und Steuerberater | entfällt | Entscheidung E7 |
 | Webseite, KVR-Eintrag | fehlt | `PLAN.md`, Markt-Review |

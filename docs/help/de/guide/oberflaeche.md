@@ -8,7 +8,9 @@ SQN hat zwei Ansichten. Beide zeigen denselben Klang: Beim Umschalten ändert si
 - **Zurück** und **Wieder**: Rückgängig und Wiederholen. Probiere ruhig alles aus, Du kommst immer zurück.
 - **Master** (Lautstärke, mit Schieber und Zahlenfeld) und Pegelanzeige. Ein Klick auf die Anzeige fragt [Kein Ton?](kein-ton.md)
 - **Panik**: stoppt alle Noten und auch das Echo und den Hall.
-- **Zahnrad**: Sprache, „Erste Schritte“, „Kurze Führung“, „Kein Ton?“, Über Sine Qua Non.
+- **Referenz** (nur Experte): alle Funktionen, Eingänge und Konstanten der Formelsprache.
+- **Theme**: das Aussehen wählen, den Glow einstellen, eigene Themes.
+- **Zahnrad**: Sprache, „Kurven animieren“, „KI-Zugriff …“, „Erste Schritte“, „Kurze Führung“, „Kein Ton?“, „Diagnose speichern …“, Über Sine Qua Non. In der Ansicht Experte auch „Legenden immer zeigen“, in der App auch Audio und MIDI, Aufnahme-Ordner und Klaviatur.
 
 ## Unten rechts: MIDI und CPU
 

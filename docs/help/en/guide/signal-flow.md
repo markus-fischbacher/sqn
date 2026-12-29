@@ -80,7 +80,7 @@ Every **slot** has a **formula** and a **role**. The role decides what the numbe
 | `t`, `t_off`, `gate` | seconds since the key press, seconds since the release, key held (1) or not (0) |
 | `note`, `freq`, `vel` | note number, frequency in Hz (with pitch wheel), velocity |
 | `x` | Shaper only: the signal coming in |
-| `beat`, `beat_frac`, `bar` | position in beats (quarter notes), its fractional part, position in the bar. In the standalone app the beat counter always runs at the set tempo (Start sets it to 0) |
+| `beat`, `beat_frac`, `bar` | position in beats (quarter notes), its fractional part, position in the bar. In the standalone app the beat counter runs at the set tempo (Stop holds it, Start sets it to 0) |
 | `k1` to `k64` | knobs |
 | `m1` to `m8` | macros |
 | `s1` to `s8` | output of another slot |
@@ -140,7 +140,7 @@ voices (left/right) --> sum
 |---|---|
 | **Knobs** `k1` to `k64` | A formula reads a knob when you write `k1` to `k64` into it. Blocks, templates and the dice bring their knobs with them. A number you type gets no knob; right-click the number to turn it into one. The knob acts **in the middle of the formula**, in every slot that reads this knob. Changes apply from the next calculation block. |
 | **Macros** `m1` to `m8` | Two ways: a formula reads `m1` directly. Or you bind a macro to a knob with a right-click: the knob then reads "from + macro · (to − from)", and the macro takes priority over the automation of that knob. |
-| **Automation and MIDI learn** | In a DAW the host automates knobs, macros and settings. In the standalone app you assign a MIDI controller by right-clicking a macro, knob, morph position, master or glide ("MIDI learn", value 0 to 127 becomes 0 to 1). The assignment acts where the knob acts, not at a place of its own in the flow. |
+| **Automation and MIDI learn** | In a DAW the host automates knobs, macros and settings. In the standalone app you assign a MIDI controller by right-clicking a macro, knob, morph position, master, glide or an effect control ("MIDI learn", value 0 to 127 becomes 0 to 1). The assignment acts where the knob acts, not at a place of its own in the flow. |
 | **Patch settings** | Filter type and resonance (step Filter), unison (step Unison), voice mode, voices, glide and pitch bend range (step "A key is pressed"), scale (Note-Index), master and limiter (at the end), effects (behind the voices). |
 | **Changing a formula** | A new formula is taken over after 400 ms without typing. An error leaves the last working sound playing. |
 

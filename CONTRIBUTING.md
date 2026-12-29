@@ -1,7 +1,7 @@
 # Contributing
 
 **Pull requests from outside are not accepted yet.** There is no contributor agreement, and the licensing of the
-project (code and, later, the preset bank) is not settled for third-party code.
+project (code and preset bank) is not settled for third-party code.
 
 What is welcome:
 

@@ -8,7 +8,7 @@ Ein **Preset** ist ein fertiger Klang zum Spielen. Klick oben auf den Namen: Die
 - **Kategorie**, **Tags**, **Nur Favoriten** und **Werk / Eigene** wirken zusammen.
 - Das Herz vor dem Namen merkt ein Preset als Favorit.
 - Die Raute hinter einem Namen heißt: Das ist Dein eigenes Preset.
-- Die Pfeiltasten gehen durch die Liste und laden gleich. So hörst Du durch, während Du spielst. Esc schließt.
+- Die Pfeiltasten gehen durch die Liste und laden gleich. So hörst Du durch, während Du spielst. Ein Doppelklick lädt und schließt die Liste. Esc schließt.
 
 ## Speichern und vergleichen
 
@@ -23,7 +23,7 @@ Ein **Preset** ist ein fertiger Klang zum Spielen. Klick oben auf den Namen: Die
 
 - **Speichern unter …** sichert den Klang als neues eigenes Preset, mit Name, Kategorie und Tags.
 - **Initialisieren** lädt den Ausgangsklang. Rückgängig holt den alten zurück.
-- **Mehr**: Umbenennen, Papierkorb, Ordner öffnen, Importieren, als Datei exportieren, Vorlagen und Instrumente.
+- **Mehr**: Umbenennen, Papierkorb, Ordner öffnen, Importieren, als Datei exportieren, Patch-Datei laden, Vorlagen und Instrumente, in der Ansicht Experte auch die Bibliothek.
 - In einem DAW-Projekt steckt Dein Klang auch ohne Preset: [In Ableton Live und Logic Pro](daw.md).
 
 ## Was beim Schließen verloren geht

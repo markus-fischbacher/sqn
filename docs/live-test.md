@@ -67,7 +67,7 @@ SQN_LIVETEST_DIR="$PWD/build/live-test/user" tools/live-test/cycle.sh --reopen
 | Schritte | Grund |
 | --- | --- |
 | 1.4, 1.5, 3.x, 4.x, 5.7, 5.8 | Plugin-Fenster, Tastatur, Tooltips |
-| 2.2–2.5 | Werks-Presets: `run.py` wählt sie in diesem Teil nicht (sein Bericht nennt noch den alten Grund „nur ein Programm“; SQN meldet heute 128 Programmplätze, geprüft wird „Program“ im Phase-3-Teil) |
+| 2.2–2.5 | Werks-Presets: `run.py` wählt sie in diesem Teil nicht; „Program“ (128 Plätze) prüft der Phase-3-Teil |
 | 2.6, 2.7, 10.x | Hörentscheidungen |
 | 6.x, 9.1–9.4, 9.6 | Datei-Dialoge im Plugin |
 | 7.x | Modus, Stimmen, Unison sind nicht automatisierbar; Pitch-Bend gibt es in Lives Skript-API nicht als Hüllkurve |

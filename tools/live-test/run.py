@@ -38,7 +38,7 @@ LEVEL_DEFAULTS = {"master": (-6.020599913279624 + 60.0) / 72.0, "k1": 0.6}
 # What stays manual, and why. (protocol number, step, reason)
 MANUAL = [
     ("1.4, 1.5", "Fenstergröße, Zustand nach Schließen/Öffnen", "GUI des Plugins; Live-Skripte erreichen das Fenster nicht"),
-    ("2.2–2.5", "Werks-Presets Kick/Bass/Arp/Pad", "SQN meldet nur 1 Host-Programm (getNumPrograms = 1); ein Preset lässt sich nur im Plugin-Menü wählen"),
+    ("2.2–2.5", "Werks-Presets Kick/Bass/Arp/Pad", "Dieser Teil wählt keine Werks-Presets; „Program“ prüft der Phase-3-Teil"),
     ("2.6, 2.7", "Pegel-/Lautheitsziele", "Hörentscheidung"),
     ("3.x", "Formeln tippen, Tastatur, Fehlermeldung, Hilfe", "Texteingabe im Plugin-Fenster"),
     ("4.x", "Referenz und Tooltips", "GUI"),
@@ -440,7 +440,7 @@ def main(argv=None):
     header = ["Stand: %s, Live %s, SQN_Test %s, Formate: %s." % (
         datetime.date.today().isoformat(), ".".join(map(str, info["live"])), info["script"], ", ".join(formats))]
     extra = ["", "## Befund: was die LOM von SQN zeigt", "", "| Format | Parameter in der LOM | erste Namen |", "| --- | --- | --- |"]
-    extra += ["| %s | %d von 75 | %s |" % (t, n, ", ".join(names)) for t, n, names in runner.lom_findings]
+    extra += ["| %s | %d von 107 | %s |" % (t, n, ", ".join(names)) for t, n, names in runner.lom_findings]
     extra += ["", "Ladeweg: " + "; ".join("%s: %s" % kv for kv in sorted(runner.lom_note.items()))]
     path = os.path.join(out, "report.md")
     with open(path, "w", encoding="utf-8") as fh:

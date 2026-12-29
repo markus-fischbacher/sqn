@@ -46,7 +46,7 @@ Ein ZIP `SQN-<Version>-<Stand>-mac-arm64.zip` (SQN ist die Abkürzung für Sine 
 
 ## Warum macOS warnt
 
-Die Beta ist nur „ad-hoc“ signiert und nicht von Apple geprüft (notarisiert). macOS kennt also den Herausgeber nicht und blockiert heruntergeladene Dateien. Mach die folgenden Schritte nur mit Dateien aus dem Link, den Du von uns bekommen hast.
+Die Beta ist nur „ad-hoc“ signiert und nicht von Apple geprüft (notarisiert). macOS kennt also den Herausgeber nicht und blockiert heruntergeladene Dateien. Mach die folgenden Schritte nur mit Dateien von unserer Seite [Releases](https://github.com/markus-fischbacher/sqn/releases).
 
 ## Mit dem ZIP installieren
 

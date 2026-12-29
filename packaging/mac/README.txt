@@ -14,8 +14,8 @@ Schütz Deine Ohren: Ein Synthesizer kann plötzlich sehr laut werden. Fang leis
 Du brauchst einen Mac mit Apple Silicon (M1 oder neuer) und macOS 11 oder neuer.
 
 Die Beta ist nur "ad-hoc" signiert und nicht von Apple geprüft (notarisiert), darum blockiert
-macOS den Download. Mach die folgenden Schritte nur mit Dateien aus dem Link, den Du von uns
-bekommen hast.
+macOS den Download. Mach die folgenden Schritte nur mit Dateien von unserer Seite
+github.com/markus-fischbacher/sqn/releases.
 
 Installieren
   1. ZIP entpacken.
@@ -76,7 +76,8 @@ Protect your ears: a synthesizer can suddenly get very loud. Start quietly.
 You need a Mac with Apple Silicon (M1 or later) and macOS 11 or newer.
 
 The beta is only ad-hoc signed and not checked (notarized) by Apple, so macOS blocks the
-download. Only follow these steps for files from the link you got from us.
+download. Only follow these steps for files from our page
+github.com/markus-fischbacher/sqn/releases.
 
 Install
   1. Unzip.

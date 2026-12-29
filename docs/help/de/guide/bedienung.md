@@ -13,7 +13,7 @@ In einer DAW kommen Tasten erst an, wenn Du vorher in das Fenster von SQN geklic
 | **Cmd** (Strg) mit **+** oder **−** | Fenster größer oder kleiner zoomen, 75 bis 200 % |
 | **Cmd+0** (Strg+0) | Zoom zurück auf 100 % |
 | **Cmd+B** (Strg+B), nur Ansicht Experte | [Bibliothek](../blocks/index.md) öffnen und schließen |
-| **Esc** | Schließt, was oben liegt: Preset-Liste, Vorlagen-Auswahl, Bibliothek, Hilfe, „Audio und MIDI“, die kurze Führung. Bricht „Regler verbinden (Lernen)“ und „MIDI-Learn“ ab |
+| **Esc** | Schließt, was oben liegt: Preset-Liste, Vorlagen-Auswahl, Bibliothek, Hilfe, „Audio und MIDI“, „KI-Zugriff“, „Diagnose speichern“, „Über Sine Qua Non“, die kurze Führung. Bricht „Regler verbinden (Lernen)“ und „MIDI-Learn“ ab |
 | **Tab** | Zum nächsten Bedienelement; **Enter** drückt den Knopf, der den Rahmen hat |
 | Ecke des Fensters ziehen | Fenstergröße ändern |
 

@@ -2,6 +2,8 @@
 
 Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Zeilen mit „Agent“ brauchen teils vorher Deine Entscheidung. Nichts an Tester wird ohne Dich verschickt.
 
+Nachgetragen am 29.12.2026: Die Beta `v0.3.0-beta.1` ist seit dem 28.12.2026 als öffentliche Vorabversion veröffentlicht. Nachgetragen sind nur die Zeilen zur Veröffentlichung und zur Abnahme des Über-Dialogs.
+
 ## Gates davor
 
 | Was | Wer | Quelle | Stand laut Repository |
@@ -21,7 +23,7 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 | „Kein Ton?“-Hilfe | Agent | `PLAN-phase3`, Entscheidung 10 (vor M3) | gebaut (Zahnrad, Pegelanzeige, Statuszeile, Hilfeseite de/en); von Hand in Live nicht belegt (Klickliste) |
 | Gehörschutz-Hinweis in der Hilfe | Agent | Rechts-Review 6 | gebaut: Hilfeseite „Erste Schritte“ und `README.txt` im Mac-Paket |
 | Version und Quellcode-Link auch im Plugin sichtbar | Agent | Dokumentations-Review, „Über-Dialog“ | gebaut: Zahnrad → „Über Sine Qua Non“, in Plugin und App (Version, Commit, Quellcode) |
-| Datenschutz- und Lizenzliste im Über-Dialog | Agent | ebd.; Rechts-Review 3 | gebaut (27.12.): Icon, Version, Klirrwerk, Quellcode, AGPL, Lizenzen Dritter mit Verweis auf `THIRD_PARTY_LICENSES.md`, Datenschutzsatz zum KI-Zugriff, Markenhinweise VST und Audio Units; Aussehen und Wortlaut von Dir noch nicht abgenommen |
+| Datenschutz- und Lizenzliste im Über-Dialog | Agent | ebd.; Rechts-Review 3 | gebaut (27.12.): Icon, Version, Klirrwerk, Quellcode, AGPL, Lizenzen Dritter mit Verweis auf `THIRD_PARTY_LICENSES.md`, Datenschutzsatz zum KI-Zugriff, Markenhinweise VST und Audio Units; von Dir abgenommen am 27.12.2026 (PR #218) |
 | Hilfeseiten im Plugin | Agent | Entscheidung 5 (Hilfe im Plugin) | gebaut de/en: Anleitungen (Erste Schritte, Oberfläche, Presets, Würfel, Kein Ton?, DAW und weitere), Referenz, Fehlerkatalog, Bausteine, Klänge; dass Du sie gelesen hast, ist nicht belegt |
 | „Diagnose speichern“ | Agent | „Fehlerberichte“ | gebaut, am 25.12. auf `main` (PR #178; Zahnrad, Plugin und App; Hilfeseite de/en; Test auf Namen und Pfade); von Hand in Live, Logic und App nicht belegt (Klickliste); Logdatei später |
 | Hörentscheidungen vom 24.12.: Wellen, Resonanz am Macro, Beginn der Schwingung | Agent | Entscheidungen 24.12. | am 25.12. auf `main` (PR #174, #176, #179); Fehler beim „wechselnd“-Start behoben (PR #182) |
@@ -51,14 +53,14 @@ Stand: 25.12.2026, geprüft am Stand `main` (a50fd35). „Du“ = Eigentümer. Z
 
 | Was | Wer | Quelle | Stand |
 | --- | --- | --- | --- |
-| Skript und Ablauf für das Mac-Paket (bauen, Signatur prüfen, ZIP, Prüfsummen; Installer `.pkg` erst in Phase 5, Entscheidung 24.12.) | Agent | „Skripte statt Workflow-Logik“ | gebaut: `tools/package-mac.sh` (ZIP mit SHA-256, ad-hoc signiert, prüft Signatur, Kennungen, Lizenztexte, Stückliste); Probepaket am 25.12. gebaut und geprüft, nicht installiert; ein Paket für Tester ist noch nicht veröffentlicht |
-| Windows-Paket (kein Teil der Mac-Beta) | Agent | `PLAN.md`, „AGPL-Pflichten“ | gebaut: `tools/package_files.py` im Job „Product Windows x64 MSVC“ (ZIP mit Lizenztexten, `SOURCE.txt`, Stückliste, SHA-256); zum Weitergeben nur das Artefakt eines Laufs von Hand auf `main`; auf einem Windows-Rechner nicht geprüft |
-| Versionsnummer an einer Stelle, Tag passend | Du (Nummer), Agent | „Versionen“ | 0.3.0 in `cmake/SqnVersion.cmake` (27.12., Tag wird `v0.3.0-beta.1`); Vorabversionen `v0.2.0-preview.1` bis `.4` nur für Windows, Tag und Mac-Release für M3 noch nicht |
-| Änderungsliste je Release | Agent, Du liest | ebd. | angelegt: `CHANGELOG.md` mit „Unreleased“ für die Beta, liegt auch im Paket |
-| Installation aus dem Browser-Download auf einem sauberen Benutzerkonto prüfen | Du oder Agent mit Dir | Release-Probe | mit Prototyp am 19.12. bestanden, mit SQN nicht |
+| Skript und Ablauf für das Mac-Paket (bauen, Signatur prüfen, ZIP, Prüfsummen; Installer `.pkg` erst in Phase 5, Entscheidung 24.12.) | Agent | „Skripte statt Workflow-Logik“ | gebaut: `tools/package-mac.sh` (ZIP mit SHA-256, ad-hoc signiert, prüft Signatur, Kennungen, Lizenztexte, Stückliste); Probepaket am 25.12. gebaut und geprüft, nicht installiert; ZIP und Installer am 28.12. mit `v0.3.0-beta.1` veröffentlicht |
+| Windows-Paket (kein Teil der Mac-Beta) | Agent | `PLAN.md`, „AGPL-Pflichten“ | gebaut: `tools/package_files.py` im Job „Product Windows x64 MSVC“ (ZIP mit Lizenztexten, `SOURCE.txt`, Stückliste, SHA-256); veröffentlicht als Vorschau mit `v0.3.0-beta.1` (28.12.); auf einem Windows-Rechner nicht geprüft |
+| Versionsnummer an einer Stelle, Tag passend | Du (Nummer), Agent | „Versionen“ | 0.3.0 in `cmake/SqnVersion.cmake` (27.12., Tag wird `v0.3.0-beta.1`); Tag und Release mit Mac-Paketen am 28.12.; die vier alten Windows-Vorschauen `v0.2.0-preview.1` bis `.4` sind gelöscht |
+| Änderungsliste je Release | Agent, Du liest | ebd. | angelegt: `CHANGELOG.md` mit dem Abschnitt `0.3.0-beta.1`, Späteres unter „Unreleased“; liegt auch im Paket |
+| Installation aus dem Browser-Download auf einem sauberen Benutzerkonto prüfen | Du oder Agent mit Dir | Release-Probe | mit Prototyp am 19.12. bestanden; mit SQN am 28.12. Installer aus dem Browser-Download geöffnet (`PLAN-phase5`); auf einem sauberen Benutzerkonto nicht belegt |
 | Installationshinweis de/en | Agent, Du liest | Entscheidung 7 | Entwurf (`installation.md`), dazu `README.txt` im Paket (`packaging/mac/`) |
-| Beta als öffentliche Vorabversion, Link nur an Tester, Quellcode je Version | Du (Freigabe) | „Beta-Verteilung“ | offen |
-| README und SECURITY auf den Stand bringen | Agent | Grundausstattung | Phase 3, erledigt; README nennt noch keinen Mac-Download |
+| Beta als öffentliche Vorabversion, Link nur an Tester, Quellcode je Version | Du (Freigabe) | „Beta-Verteilung“ | veröffentlicht am 28.12.2026, Quellcode im Tag |
+| README und SECURITY auf den Stand bringen | Agent | Grundausstattung | Phase 3, erledigt; README verweist auf die Releases und beschreibt die Installation |
 
 ### Schritte je Release
 

@@ -30,7 +30,7 @@ Lies jede Aufgabe genau so vor. Nach **5 Minuten** geht es zur nächsten. Nach 3
 | 6 | „Lass den Klang sich beim Abspielen von selbst verändern (Automation).“ | Eine Macro-Bewegung ist aufgenommen und wird wiedergegeben |
 | 7 | Nur wenn Zeit bleibt. Du hast vorher in der Experten-Ansicht eine Formel kaputt gemacht (eine schließende Klammer gelöscht). „Da steht eine Meldung. Bring den Klang in Ordnung.“ | Ohne Hilfe repariert oder rückgängig gemacht |
 
-Die im Plan vorgesehene Aufgabe „nur mit dem Schnellstart“ fehlt noch. Im Plugin gibt es die Hilfeseite „Erste Schritte“ (Zahnrad-Menü); ob sie als Schnellstart zählt, ist offen.
+Die im Plan vorgesehene Aufgabe „nur mit dem Schnellstart“ fehlt noch. Im Plugin gibt es die Hilfeseite „Erste Schritte (Schnellstart)“ (Zahnrad-Menü); ob sie dafür genügt, ist offen.
 
 ## Was der Beobachter aufschreibt
 

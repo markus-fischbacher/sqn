@@ -19,7 +19,7 @@ Sounds and file formats can still change. Start at a low volume: a synthesizer c
 
 ## Installing a build (unsigned)
 
-Builds are not notarized by Apple (ad-hoc signed only) and, on Windows later, unsigned. macOS therefore blocks the first start.
+Mac builds are not notarized by Apple (ad-hoc signed only) and the Windows preview is unsigned. macOS therefore blocks the first start.
 
 **Installer (`.pkg`, easiest):** double-click it, close the macOS message, then **System Settings → Privacy & Security → Open Anyway**. It installs for all users; in Live switch on **Use VST3 Plug-In System Folders**.
 
@@ -42,9 +42,10 @@ Host notes:
 
 | Path | Content |
 | --- | --- |
-| `docs/` | Planning documents and the specs (German, authoritative; in English: formula language [1.0](docs/en/SPEC-formula-language-v1.0.md) and [2.0](docs/en/SPEC-formula-language-v2.0.md), [patch format](docs/en/SPEC-patch-format-v1.0.md), [themes](docs/en/SPEC-themes-v1.0.md), [effects](docs/en/SPEC-effects-v1.0.md)), help pages (`docs/help/{de,en}`: error catalogue, function reference; generated) |
+| `docs/` | Planning documents and the specs (German, authoritative; in English: formula language [1.0](docs/en/SPEC-formula-language-v1.0.md) and [2.0](docs/en/SPEC-formula-language-v2.0.md), [patch format](docs/en/SPEC-patch-format-v1.0.md), [themes](docs/en/SPEC-themes-v1.0.md), [effects](docs/en/SPEC-effects-v1.0.md)), help pages (`docs/help/{de,en}`: guides written by hand; error catalogue, function reference, blocks and whole sounds generated) |
 | `core/` | JUCE-free language core: formula compiler, interpreter, own math, engine, tests, benchmark ([README](core/README.md)) |
-| `src/plugin/`, `cmake/` | Product plugin and standalone (Phase 1 scaffold), shared CMake helpers, frozen IDs in `cmake/SqnIds.cmake` |
+| `src/plugin/`, `cmake/` | Product plug-in and standalone app, shared CMake helpers, frozen IDs in `cmake/SqnIds.cmake` |
+| `presets/`, `packaging/` | Factory bank and templates; files that go into the Mac and Windows packages |
 | `tools/live-test/` | Ableton Live remote test ([README](tools/live-test/README.md), derived from MidiBakery by the same author), German guide [docs/live-test.md](docs/live-test.md) |
 | `prototypes/` | Phase 0 prototypes (historical), e.g. the [interpreter prototype](prototypes/interpreter/README.md) |
 
@@ -73,7 +74,7 @@ ditto "$art/AU/Sine Qua Non.component" ~/Library/Audio/Plug-Ins/Components/"Sine
 Use `ditto`, not `cp`, so the signature survives (host notes: see "Installing a build").
 
 `tools/package-mac.sh` builds the Mac beta package (release without developer tools, ZIP with licence texts, SHA-256) into `dist/`; it installs and
-uploads nothing. The function reference pages are generated: edit `core/reference/functions.json`, then run `python3 core/tools/gen_reference.py` (ctest checks that they are up to date). The language core and its benchmark can also be built alone, see [core/README.md](core/README.md).
+uploads nothing. `tools/package-installer-mac.sh` turns that ZIP into the installer (`.pkg`). The function reference pages are generated: edit `core/reference/functions.json`, then run `python3 core/tools/gen_reference.py` (ctest checks that they are up to date). The language core and its benchmark can also be built alone, see [core/README.md](core/README.md).
 
 ## Licence
 

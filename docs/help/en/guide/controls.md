@@ -13,7 +13,7 @@ In a DAW, keys only arrive after you have clicked into the SQN window. The DAW k
 | **Cmd** (Ctrl) with **+** or **−** | Zoom the window in or out, 75 to 200 % |
 | **Cmd+0** (Ctrl+0) | Zoom back to 100 % |
 | **Cmd+B** (Ctrl+B), Expert view only | Open and close the [library](../blocks/index.md) |
-| **Esc** | Closes what is on top: preset list, template picker, library, help, "Audio and MIDI", the quick tour. Cancels "Connect a knob (learn)" and "MIDI learn" |
+| **Esc** | Closes what is on top: preset list, template picker, library, help, "Audio and MIDI", "AI access", "Save diagnostics", "About Sine Qua Non", the quick tour. Cancels "Connect a knob (learn)" and "MIDI learn" |
 | **Tab** | Go to the next control; **Enter** presses the button that has the frame |
 | Drag a corner of the window | Change the window size |
 
